@@ -365,7 +365,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const dec = m.sixMonths.find((f) => f.month === `${y}-12`) ?? lastOf(m.yearMonths);
   const low = m.nextYear.length ? m.nextYear.reduce((a, f) => (f.end < a.end ? f : a)) : null;
   const ny = withExpected(m.nextYear), lowE = ny.some((f) => f.endExp !== f.end) ? ny.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
-  const { top, bottom } = topBottom(m.projects);
+  const { top, bottom, noCost } = topBottom(m.projects);
   const pcols = ["프로젝트", "팀", "계약 금액|n", "예상 원가|n", "계획 수익률|n", "예상 수익률|n", "상태"];
   const yearRows = [...m.yearMonths, ...m.sixMonths].filter((f, i, a) => f.month.startsWith(y) && a.findIndex((g) => g.month === f.month) === i);
   const tY = m.teams.reduce((a, t) => a + t.targetYtd, 0);
@@ -393,7 +393,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
       item(3, "프로젝트 수익률", sub(0, `수익률 높은 프로젝트 ${top.length}개`, grid(pcols, top.map((x) => projRow(m, x)))) +
         sub(1, `수익률 낮은 프로젝트 ${bottom.length}개`, grid(pcols, bottom.map((x) => projRow(m, x))) +
           (budgetRows(bottom).length ? budgetChart({ label: "진행 중인 수익률 낮은 프로젝트의 예산 집행", rows: budgetRows(bottom) }) : "") +
-          remark("예상 원가 = 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽, 끝난 프로젝트는 쓴 돈). 예상 수익률 = (계약 금액 − 예상 원가) ÷ 계약 금액."))),
+          remark(`예상 원가 = 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽, 끝난 프로젝트는 쓴 돈). 예상 수익률 = (계약 금액 − 예상 원가) ÷ 계약 금액.${noCost.length ? ` 원가 미입력으로 순위 제외 ${noCost.length}건(계약 금액 ${eok(noCost.reduce((a, p) => a + p.planRevenue, 0))}).` : ""}`))),
     attach: [], pending: anyPending(m) });
 }
 

@@ -138,4 +138,13 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toMatch(/매출 1억 10억 비용\(원가 \+ 판관비\) 7,000만 7억 5,000만 이익 3,000만 2억 5,000만/);
     expect(renderCeoYear(m, { added: new Set() })).toContain("예상 원가");
   });
+
+  it("예상 원가 0인 프로젝트는 수익률 순위에서 빼고 건수만 적는다", async () => {
+    const { topBottom } = await import("./derive");
+    const m = makeSample();
+    const z = { ...m.projects[0]!, id: "zero", planCost: 0, actualCost: 0, requested: 0, prior: null, done: false };
+    const r = topBottom([...m.projects, z]);
+    expect([...r.top, ...r.bottom].some((p) => p.id === "zero")).toBe(false);
+    expect(r.noCost.map((p) => p.id)).toContain("zero");
+  });
 });

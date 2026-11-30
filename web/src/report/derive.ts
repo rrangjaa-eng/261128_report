@@ -78,11 +78,13 @@ export const projectRates = (p: Project): ProjectRates => ({
 });
 
 /** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. 예상 수익률을 못 내는(계약 금액 없는) 프로젝트는 뺀다. */
-export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[] } {
-  const scored = ps.map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
+/** 수익률 높은·낮은 프로젝트. 예상 원가가 0(예산·원가 미입력)이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
+export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
+  const noCost = ps.filter((p) => projectRates(p).expected != null && projectBudget(p).endCost === 0);
+  const scored = ps.filter((p) => !noCost.includes(p)).map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
   const top = scored.slice(0, Math.min(n, Math.ceil(scored.length / 2))).map((x) => x.p);
   const bottom = scored.slice(top.length).reverse().slice(0, n).map((x) => x.p);
-  return { top, bottom };
+  return { top, bottom, noCost };
 }
 
 /** 달마다 예상까지 넣은 달말 잔액(예상은 그 달부터 쌓인다). */
