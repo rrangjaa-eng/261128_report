@@ -46,7 +46,7 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
     const account = String(r.account), diff = r.diff as number | null;
     const op = openBal.get(account)?.opening ?? 0;
     return {
-      account, name: names.get(account) ?? "", kind: kindOf(account),
+      account, name: names.get(account) ?? "", kind: kindOf(account, names.get(account) ?? ""),
       computed: r.computed as number, trial: r.trial as number | null, diff,
       flip: diff !== null && op !== 0 && Math.abs(diff - 2 * op) < 1e-6,
     };

@@ -9,8 +9,8 @@ describe("normalizeOpening", () => {
     expect(r.entries).toEqual([{ account: "11100", name: "현금", amount: 5000 }]);
     expect(r.unreadable.map((u) => u.row)).toEqual([bad, { cd_acctit: "", mn_amt: "1" }]);
   });
-  it("방향을 모르는 계정(9xxxx)은 해석 못 함으로", () => {
-    const r = normalizeOpening([{ cd_acctit: "90100", mn_amt: "10" }]);
+  it("방향을 모르는 계정(001~100)은 해석 못 함으로", () => {
+    const r = normalizeOpening([{ cd_acctit: "00100", mn_amt: "10" }]);
     expect(r.entries).toEqual([]);
     expect(r.unreadable[0]!.reason).toMatch(/방향/);
   });
