@@ -58,3 +58,11 @@ describe("자료 출처·입력 소요일(테스트 자료)", () => {
     expect(ledgerLag(l, "2099-03").find((x) => x.src === "카드")!.median).toBe(32);
   });
 });
+
+describe("기타소득(테스트 자료)", () => {
+  it("직접 입력 전표 중 적요에 기타소득…예수가 있는 것만 기타소득", () => {
+    const row = (no: string, remark: string, ex = "0") => ({ da_date: "20990310", no_acct: no, dt_insert: "2099-03-11T09:00:00", nm_yuh: "일반전표", no_exter2: ex, nm_remark: remark });
+    const l = ledgerFrom([row("1", "기타소득지급시 소득세예수"), row("1", "경품"), row("2", "기타소득 지방세예수"), row("3", "기타소득정산"), row("4", "기타소득지급시 소득세예수", "88")] as never);
+    expect(ledgerCount(l, "2099-03-01", "2099-03-31").bySrc).toEqual([{ src: "카드", n: 1 }, { src: "직접 입력", n: 1 }, { src: "기타소득", n: 2 }]);
+  });
+});

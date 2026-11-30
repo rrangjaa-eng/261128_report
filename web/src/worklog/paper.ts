@@ -158,7 +158,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
     return grid(["사용 월", "카드 전표|n", "사용 월 안 입력|n", ...(g ? ["자료 받기 전 입력|n"] : []), "이 기간 입력|n"], cs.map((c) => `<tr><td>${+c.ym.slice(5, 7)}월분</td><td class="n">${nf(c.n)}건</td><td class="n">${nf(c.inMonth)}건</td>${g ? `<td class="n">${c.beforeGot === null ? "–" : `${nf(c.beforeGot)}건(${md(c.got!)} 받음)`}</td>` : ""}<td class="n">${nf(c.inPeriod)}건</td></tr>`), "", false)
       + `<p class="note">카드 전표: 분개장 외부자료 코드 88, 사용 월 = 전표일자 달, 입력일 기준.${g ? " 자료 받은 날은 「카드 전표」로 표시한 반복 업무의 다음 달 회차에 적은 날." : ""}</p>`;
   };
-  const srcLine = (c: { bySrc: { src: string; n: number }[] }) => `자료 출처별: ${c.bySrc.map((x) => `${x.src} ${nf(x.n)}건`).join(" · ")}(분개장 외부자료 코드 기준)`;
+  const srcLine = (c: { bySrc: { src: string; n: number }[] }) => `자료 출처별: ${c.bySrc.map((x) => `${x.src} ${nf(x.n)}건`).join(" · ")}(분개장 외부자료 코드 기준${c.bySrc.some((x) => x.src === "기타소득") ? ", 기타소득은 직접 입력 전표 중 적요에 「기타소득…예수」가 있는 것" : ""})`;
   const ledgerHtml = () => (lc && lc.n ? grid(["전표 유형", "건수|n"], lc.byType.map((x) => `<tr><td>${esc(x.type)}</td><td class="n">${nf(x.n)}건</td></tr>`), `<tr><td>계</td><td class="n">${nf(lc.n)}건</td></tr>`, false) + `<p class="note">${srcLine(lc)}. ${lgNote}.</p>` + cardHtml() : "");
   // 연간: 월별 × 자료 출처(입력일 기준).
   const ledgerYearHtml = () => {
@@ -167,7 +167,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
     const cols = SRC_ORDER.filter((s) => lc.bySrc.some((x) => x.src === s));
     const cell = (c: ReturnType<typeof ledgerCount>, s: string) => nf(c.bySrc.find((x) => x.src === s)?.n ?? 0);
     return grid(["월", ...cols.map((c) => `${c}|n`), "계|n"], ms.map(({ ym, c }) => `<tr><td>${+ym.slice(5, 7)}월</td>${cols.map((s) => `<td class="n">${cell(c, s)}</td>`).join("")}<td class="n">${nf(c.n)}</td></tr>`),
-      `<tr><td>계</td>${cols.map((s) => `<td class="n">${cell(lc, s)}</td>`).join("")}<td class="n">${nf(lc.n)}</td></tr>`, false) + `<p class="note">단위: 건. 자료 출처는 분개장 외부자료 코드 기준. ${lgNote}.</p>`;
+      `<tr><td>계</td>${cols.map((s) => `<td class="n">${cell(lc, s)}</td>`).join("")}<td class="n">${nf(lc.n)}</td></tr>`, false) + `<p class="note">단위: 건. 자료 출처는 분개장 외부자료 코드 기준${cols.includes("기타소득") ? "(기타소득은 직접 입력 전표 중 적요에 「기타소득…예수」가 있는 것)" : ""}. ${lgNote}.</p>`;
   };
   const routine = (...parts: ([string, string] | string)[]) => parts.map((x) => (typeof x === "string" ? x : x[1] ? sub(0, x[0], x[1]) : "")).join("");
   const decHtml = () => { const ds = decisionRows(wl, r.kind, r.start, r.end); return ds.length ? grid(["결정일", "대표 결정", "관련 업무", "보고 자료"], ds.map((d) => `<tr><td>${md(d.date)}</td><td>${esc(d.what)}</td><td>${esc(d.about)}</td><td>${esc(d.mine) || "–"}</td></tr>`), "", false) : ""; };

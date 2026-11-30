@@ -13,7 +13,9 @@ export const CARD_EXTER = "88";
 /** 자료 출처(외부자료 코드, 실제 자료로 확인 2026-11-30): 88 카드 · 86 전자세금계산서(대변 미지급금·매출) · 0 직접 입력. 그 밖은 기타. */
 // 40 위하고 급여 연동(적요 급여등지급·4대보험 예수, 매달 1건) · 129 사업소득 연동(적요 사업소득지급시 소득세예수) — 2026 분개장으로 확인(2026-11-30).
 export const SRC_NAME: Record<string, string> = { "88": "카드", "86": "전자세금계산서", "0": "직접 입력", "40": "급여", "129": "사업소득" };
-export const SRC_ORDER = ["카드", "전자세금계산서", "직접 입력", "급여", "사업소득", "기타"];
+export const SRC_ORDER = ["카드", "전자세금계산서", "직접 입력", "급여", "사업소득", "기타소득", "기타"];
+/** 기타소득은 연동 코드가 없어 직접 입력(0) 전표 중 적요에 「기타소득…예수」가 있는 것(원천세 예수 줄)으로 나눈다(사용자 2026-11-30 질문, 2026 분개장 약 13건). */
+export const OTHER_INCOME = /기타소득.*예수/;
 export const srcName = (code: string) => SRC_NAME[code] ?? "기타";
 export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null }
 
@@ -23,13 +25,13 @@ const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
 /** 분개장 원문 줄(올해·작년 모두 넣어도 됨, 같은 전표는 한 번만) → 전표 목록. */
 export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
-  const by = new Map<string, { ins: string; type: string; date: string; card: boolean; ex: string }>();
+  const by = new Map<string, { ins: string; type: string; date: string; card: boolean; ex: string; oi: boolean }>();
   for (const r of rows) {
     const date = str(r.da_date), no = str(r.no_acct);
     if (!date || !no) continue;
-    const k = `${date}-${no}`, ins = str(r.dt_insert), cur = by.get(k), ex = str(r.no_exter2) || "0", card = ex === CARD_EXTER;
-    if (!cur) by.set(k, { ins, type: str(r.nm_yuh), date, card, ex });
-    else { if (ins && (!cur.ins || ins < cur.ins)) cur.ins = ins; if (card) cur.card = true; if (cur.ex === "0" && ex !== "0") cur.ex = ex; }
+    const k = `${date}-${no}`, ins = str(r.dt_insert), cur = by.get(k), ex = str(r.no_exter2) || "0", card = ex === CARD_EXTER, oi = OTHER_INCOME.test(str(r.nm_remark));
+    if (!cur) by.set(k, { ins, type: str(r.nm_yuh), date, card, ex, oi });
+    else { if (ins && (!cur.ins || ins < cur.ins)) cur.ins = ins; if (card) cur.card = true; if (cur.ex === "0" && ex !== "0") cur.ex = ex; if (oi) cur.oi = true; }
   }
   const vouchers: LedgerVoucher[] = [];
   let noInsert = 0, excluded = 0;
@@ -39,7 +41,7 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     if (!d) { noInsert++; continue; }
     const dd = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v.date);
     const tm = /[T ](\d{2}):(\d{2})/.exec(v.ins);
-    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: srcName(v.ex) });
+    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
   return { vouchers, noInsert, excluded, asOf };
 }
