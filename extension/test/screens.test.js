@@ -89,7 +89,7 @@ describe("단계 순서", () => {
     const ids = STEPS.map((s) => s.id);
     expect(ids[0]).toBe("journal");
     expect(ids[1]).toBe("trial_balance");
-    expect(ids).toEqual(["journal", "trial_balance", "loans", "opening", "card", "journal_prev", "plan", "intranet_projects", "intranet_payments", "intranet_payment_details"]);
+    expect(ids).toEqual(["journal", "trial_balance", "loans", "opening", "card", "journal_prev", "plan", "intranet_projects", "intranet_projects_next", "intranet_payments", "intranet_payment_details"]);
   });
   it("위하고 단계는 위하고 회계 탭이 있어야 한다", () => {
     expect(STEPS.filter((s) => s.wehago).map((s) => s.id)).toEqual(["journal", "trial_balance", "loans", "opening", "card", "journal_prev", "plan"]);

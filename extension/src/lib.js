@@ -17,6 +17,8 @@ export const SOURCES = {
   // 줄마다 전표상태(ty_jungstat: 1 확정가능·2 전표확정·3 확정제외·4 중복전표·5 미추천·6 삭제)와 카드 거래처코드(cd_ctrade). 한 건 상세(/15/번호/)는 받지 않는다.
   wehago_card: { label: "위하고 신용카드(카드사 매입)", re: /\/smarta\/saac0105\/\d+\/?(\?|$)/ },
   intranet_projects: { label: "인트라넷 프로젝트 목록", re: /^\/project\/index(\/\d+)?\/?$/ },
+  // 0.9.0: 내년 프로젝트 목록(gyear=내년). 장부에 이미 내년 프로젝트 코드(27001 등)가 쓰이기 때문. 「지금 모으기」가 이 이름으로 둔다.
+  intranet_projects_next: { label: "인트라넷 프로젝트 목록(내년)", re: /(?!)/ },
   intranet_payments: { label: "인트라넷 지급 요청", re: /^\/payment\/index(\/\d+)?\/?$/ },
   // 0.5.0: 지급 요청서 보기(cmd=check, 읽기만). 프로젝트·업체·금액·지급일·품목·세부사항, 계좌는 은행과 끝 4자리만.
   intranet_payment_details: { label: "인트라넷 지급 요청 상세", re: /^\/preview\/paymentwrite\/?$/ },

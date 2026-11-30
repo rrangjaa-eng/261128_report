@@ -16,6 +16,7 @@ export const ALL_SOURCES: Record<string, string> = {
   wehago_opening: "위하고 거래처별초기이월",
   wehago_card: "위하고 신용카드(카드사 매입)",
   intranet_projects: "인트라넷 프로젝트 목록",
+  intranet_projects_next: "인트라넷 프로젝트 목록(내년)",
   intranet_payments: "인트라넷 지급 요청",
   intranet_payment_details: "인트라넷 지급 요청 상세",
 };

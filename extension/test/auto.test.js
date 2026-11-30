@@ -46,6 +46,9 @@ describe("인트라넷 쪽 넘기기", () => {
     expect(intranetPageUrl("payment", 1, 0)).toBe("https://intranet.plant8.co.kr/payment/index/");
     expect(intranetPageUrl("payment", 2, 10)).toBe("https://intranet.plant8.co.kr/payment/index/?page=2");
     expect(intranetPageUrl("payment", 3, 20)).toBe("https://intranet.plant8.co.kr/payment/index/?page=3");
+    // 내년 프로젝트 목록: 연도 조건 gyear
+    expect(intranetPageUrl("project", 1, 0, 2027)).toBe("https://intranet.plant8.co.kr/project/index/?gyear=2027");
+    expect(intranetPageUrl("project", 2, 10, 2027)).toBe("https://intranet.plant8.co.kr/project/index/?page=10&gyear=2027");
   });
   it("합계 줄은 번호가 아님", () => {
     expect(listNo({ 번호: "1,592,912,664" })).toBe(null);

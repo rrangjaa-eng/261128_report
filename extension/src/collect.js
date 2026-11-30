@@ -260,7 +260,8 @@ export function makeCollector({ replaceSources }) {
 
   // 인트라넷 목록: 첫 쪽부터 차례로 열어 표만 읽는다. 빈 쪽이나 앞 쪽과 같은 쪽이 나오면 끝.
   // 쪽마다 번호가 1씩 이어지는지 보고(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
-  async function intranet(s, kind, source) {
+  // gyear 를 주면 그 연도 목록을 받아 store 이름으로 둔다(내년 프로젝트). 그 연도에 프로젝트가 없으면 빈 채로 둔다.
+  async function intranet(s, kind, source, gyear = 0, store = source) {
     const tab = await chrome.tabs.create({ url: "about:blank", active: false });
     const parts = {};
     const seen = new Set();
@@ -268,13 +269,15 @@ export function makeCollector({ replaceSources }) {
     try {
       for (let n = 1; n <= MAX_PAGES && !ended; n++) {
         const wait = waitCaptured(tab.id, (m) => m.source === source, 30000);
-        await chrome.tabs.update(tab.id, { url: intranetPageUrl(kind, n, rows) });
+        await chrome.tabs.update(tab.id, { url: intranetPageUrl(kind, n, rows, gyear) });
         const got = await wait;
         if (!got) {
           if (n === 1) throw new Error("목록을 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음)");
           throw new Error(`${n}쪽을 읽지 못했습니다`);
         }
         const m = got.at(-1);
+        // 연도 조건이 먹지 않으면(주소에 gyear 가 남지 않음) 올해 목록이 또 들어온 것이라 저장하지 않는다.
+        if (gyear && !String(m.key).includes(`gyear=${gyear}`)) throw new Error(`${gyear}년 목록으로 열리지 않았습니다(받은 주소 조건: ${m.key})`);
         const sig = pageSig(m.rows);
         if (!sig || seen.has(sig)) {
           // 2쪽이 1쪽과 같으면 쪽 넘기기가 안 먹은 것: 1쪽만 남기면 자료가 줄어드니 멈춘다.
@@ -293,7 +296,7 @@ export function makeCollector({ replaceSources }) {
       }
       if (!ended) throw new Error(`${MAX_PAGES}쪽을 넘겨도 끝이 나오지 않았습니다`);
       if (last !== null && last !== 1) throw new Error(`마지막 번호가 ${last}입니다(1까지 와야 함). 이번 목록은 저장하지 않았습니다`);
-      await replaceSources({ [source]: parts });
+      await replaceSources({ [store]: parts });
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});
     }
@@ -354,6 +357,7 @@ export function makeCollector({ replaceSources }) {
       journal_prev: (s, src) => journalPrev(s, src),
       plan: (s, src) => plan(s, src),
       intranet_projects: (s) => intranet(s, "project", "intranet_projects"),
+      intranet_projects_next: (s) => intranet(s, "project", "intranet_projects", new Date().getFullYear() + 1, "intranet_projects_next"),
       intranet_payments: (s) => intranet(s, "payment", "intranet_payments"),
       intranet_payment_details: (s) => paymentDetails(s),
     };
