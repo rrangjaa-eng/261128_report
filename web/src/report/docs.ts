@@ -108,9 +108,17 @@ const vs = (label: string, now: number, prev: number | null | undefined) =>
 /** 늘 남겨 둘 돈(최소 보유현금) 기준으로 돈이 모자라는지 */
 const spare = (m: ReportModel, low: number) => low - m.minCash;
 const keepText = (m: ReportModel) => `늘 남겨 둘 돈(최소 보유현금) ${eok(m.minCash)}원`;
-const lowAnswer = (m: ReportModel, when: string, bal: number) => spare(m, bal) >= 0
-  ? `<b>모자라지 않음.</b> 가장 적은 ${when}에도 ${eok(bal)}원 남음(늘 남겨 둘 돈 ${eok(m.minCash)}원).`
-  : `<b>모자람.</b> ${when}에 ${eok(bal)}원으로, 늘 남겨 둘 돈 ${eok(m.minCash)}원보다 ${eok(-spare(m, bal))}원 적음.`;
+/** 판단은 확정분과 예상까지 넣은 것 중 더 적은 잔액으로 한다(예상 지급을 놓치지 않게). */
+interface Low { when: string; bal: number }
+const worse = (a: Low, e?: Low | null) => (e && e.bal < a.bal ? e : a);
+const lowAnswer = (m: ReportModel, a: Low, e?: Low | null) => {
+  const w = worse(a, e), ok = spare(m, w.bal) >= 0;
+  const head = ok ? `<b>모자라지 않음.</b>` : `<b>모자람.</b>`;
+  const base = `가장 적은 ${a.when}에 ${eok(a.bal)}원 남음.`;
+  const exp = !e ? "" : e.bal === a.bal ? " 예상 지급을 넣어도 같음." : ` 예상 지급·입금까지 넣으면 가장 적은 ${e.when}에 ${eok(e.bal)}원.`;
+  const keep = ok ? ` (늘 남겨 둘 돈 ${eok(m.minCash)}원 포함)` : ` 늘 남겨 둘 돈 ${eok(m.minCash)}원보다 ${eok(-spare(m, w.bal))}원 적음.`;
+  return `${head} ${base}${exp}${keep}`;
+};
 
 // ───────── 확인 필요 사항 ─────────
 
@@ -148,13 +156,17 @@ function fourWeeks(m: ReportModel, pj: Projection) {
   const hasExp = m.fourWeeks.expected.length > 0;
   const lowI = pj.days.findIndex((d) => d.date === pj.low.date);
   const end = lastOf(pj.weeks);
-  const chart = lineChart({ label: "앞으로 4주 날마다 잔액", x: pj.days.map((d) => md(d.date)), xEvery: 7, height: 170,
+  const chart = lineChart({ label: "앞으로 4주 날마다 잔액", x: pj.days.map((d) => md(d.date)), xEvery: 7, height: 150,
     series: [{ label: "확정 잔액", values: pj.days.map((d) => d.bal) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: pj.days.map((d) => d.balExp) }] : [])],
     floor: m.minCash ? { value: m.minCash, label: `늘 남겨 둘 돈 ${short(m.minCash)}` } : undefined,
     low: lowI >= 0 ? { i: lowI, text: `가장 적음 ${md(pj.low.date)} ${short(pj.low.balance)}` } : undefined });
-  return chart + grid(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n"], pj.weeks.map((w, i) =>
-    `<tr><td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
-    remark(`점선은 ${keepText(m)}.${hasExp ? ` 프로젝트 남은 예산 지급·예상 입금까지 넣으면 4주 뒤 잔액은 ${eok(end.endExp)}원, 가장 적을 때 ${eok(pj.lowExp.balance)}원(${md(pj.lowExp.date)}).` : ""}`);
+  const wk = (w: { from: string; to: string }, i: number) => `<td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
+  const ex = m.fourWeeks.expected;
+  const exLine = hasExp
+    ? `<br>※ 예상 지급·입금(자금계획에 아직 없는 돈)까지 넣은 주말 잔액: ${pj.weeks.map((w, i) => `${WEEK[i] ?? `${i + 1}주째`} ${eok(w.endExp)}`).join(", ")}. 예상 내역: ${ex.map((e) => `${md(e.date)} ${e.kind === "나감" ? "지급" : "입금"} ${ref(`exp-${e.id}`, esc(e.label.replace(/\s*[\d,]{5,}\s*(\+\s*부가세)?/, "").trim()))} ${eok(e.amount)}`).join(", ")}.`
+    : "";
+  return chart + grid(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n"], pj.weeks.map((w, i) => `<tr>${wk(w, i)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
+    remark(`주말 잔액 = 오늘 아침 계좌 잔액 + 그 주 일요일까지 자금계획의 입금 − 지급(이번 금요일 출금 포함). ${keepText(m)}이 포함된 금액이며, 그림의 점선이 그 선.${exLine}`);
 }
 
 function overdueTable(m: ReportModel) {
@@ -180,9 +192,10 @@ function monthsTable(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
     series: [{ label: "달말 잔액", values: rows.map((f) => f.end) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: rows.map((f) => f.endExp) }] : [])],
     floor: m.minCash ? { value: m.minCash, label: `늘 남겨 둘 돈 ${short(m.minCash)}` } : undefined,
     low: { i: lowI, text: `가장 적음 ${short(rows[lowI].end)}` } }) : "";
-  return chart + grid(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], rows.map((f) =>
-    `<tr><td>${month(f.month, y)}${mark(f.complete)}</td>${n(eok(f.in))}${n(eok(f.out))}${n(figE(`flow-${f.month}`, f.end))}</tr>`)) +
-    remark(`점선은 ${keepText(m)}.${ev.length ? ` 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}`);
+  const mc = (f: MonthFlow) => `<td>${month(f.month, y)}${mark(f.complete)}</td>`;
+  const expLine = hasExp ? ` 예상 지급·입금(자금계획에 아직 없는 돈)까지 넣은 달말 잔액: ${rows.map((f) => `${month(f.month, y)} ${eok(f.endExp)}`).join(", ")}.` : "";
+  return chart + grid(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(eok(f.in))}${n(eok(f.out))}${n(figE(`flow-${f.month}`, f.end))}</tr>`)) +
+    remark(`달말 잔액에는 ${keepText(m)}이 포함됨(그림의 점선).${expLine}${ev.length ? ` 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}`);
 }
 
 // ───────── 대표 주간 ─────────
@@ -199,7 +212,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
     gist: qTable([
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 나갈 돈`, a: `<b>결재해 주십시오.</b> ${pays.length}건(1항).`, amt: figE("pay", pj.payTotal), strong: true },
-      { q: "4주 안에 돈이 모자라나?", a: lowAnswer(m, `날(${md(pj.low.date)})`, pj.low.balance), amt: figE("fw-low", pj.low.balance) },
+      { q: "4주 안에 돈이 모자라나?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }, m.fourWeeks.expected.length ? { when: `날(${md(pj.lowExp.date)})`, bal: pj.lowExp.balance } : null), amt: figE("fw-low", Math.min(pj.low.balance, m.fourWeeks.expected.length ? pj.lowExp.balance : Infinity)) },
       { q: "못 받고 밀린 돈", a: od.length ? `${od.length}건.${late30 ? ` ${late30}건은 30일 넘게 밀림.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: `목표(${eok(s.target)})의 ${ratio(s.sales, s.target)}%.`, amt: figE("sales", s.sales) },
     ]),
@@ -254,6 +267,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const start = nowEnd - lm.inTotal + lm.outTotal;
   const c = mark(lm.complete);
   const low6 = m.sixMonths.length ? m.sixMonths.reduce((a, f) => (f.end < a.end ? f : a)) : null;
+  const six = withExpected(m.sixMonths), low6e = six.some((f) => f.endExp !== f.end) ? six.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
   const tA = m.teams.reduce((a, t) => a + t.actualYtd, 0);
   const behind = m.teams.filter((t) => t.actualYtd < t.targetYtd);
   const net = lm.inTotal - lm.outTotal;
@@ -261,7 +275,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
     period: `${dot(`${lm.month}-01`)} ~ ${dot(m.asOf)}`,
     gist: qTable([
       { q: `${month(lm.month)}에 돈이 늘었나?${c}`, a: `<b>${net >= 0 ? "늘었음" : "줄었음"}</b>(${net >= 0 ? "+" : "−"}${eok(Math.abs(net))}). 들어온 돈 ${eok(lm.inTotal)}, 나간 돈 ${eok(lm.outTotal)}. 금액은 달말 잔액.`, amt: figE(`flow-${lm.month}`, nowEnd) },
-      { q: "6개월 안에 돈이 모자라나?", a: low6 ? lowAnswer(m, `달(${month(low6.month, y)} 말)`, low6.end) : "자금계획이 없어 알 수 없음.", amt: low6 ? figE(`flow-${low6.month}`, low6.end) : "–" },
+      { q: "6개월 안에 돈이 모자라나?", a: low6 ? lowAnswer(m, { when: `달(${month(low6.month, y)} 말)`, bal: low6.end }, low6e ? { when: `달(${month(low6e.month, y)} 말)`, bal: low6e.endExp } : null) : "자금계획이 없어 알 수 없음.", amt: low6 ? figE(`flow-${low6.month}`, Math.min(low6.end, low6e?.endExp ?? Infinity)) : "–" },
       { q: `${month(lm.month)}에 얼마 남겼나(이익)?${mark(p.month.complete)}`, a: `${profitOf(p.month) >= 0 ? "이익" : "<b>손해</b>"}.${pm ? vs(month(pm.month), profitOf(p.month), pm.profit) : ""} 올해 누계 ${eok(profitOf(p.ytd))}.`, amt: figE("profit-month", profitOf(p.month)), strong: true },
       { q: `${month(lm.month)} 매출${mark(m.monthSales.complete)}`, a: `이달 목표의 ${ratio(m.monthSales.sales, m.monthSales.target)}%.${pm ? vs(month(pm.month), m.monthSales.sales, pm.sales) : ""}`, amt: figE("sales", m.monthSales.sales) },
       { q: "팀들은 올해 목표만큼 하나?", a: behind.length ? `<b>${m.teams.length}팀 중 ${behind.length}팀 모자람.</b> ${behind.map((t) => `${esc(t.name)} ${ratio(t.actualYtd, t.targetYtd)}%`).join(", ")}. 3항.` : "모든 팀 목표 넘음.", amt: eok(tA) },
@@ -288,6 +302,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const y = m.asOf.slice(0, 4), p = m.profit;
   const dec = m.sixMonths.find((f) => f.month === `${y}-12`) ?? lastOf(m.yearMonths);
   const low = m.nextYear.length ? m.nextYear.reduce((a, f) => (f.end < a.end ? f : a)) : null;
+  const ny = withExpected(m.nextYear), lowE = ny.some((f) => f.endExp !== f.end) ? ny.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
   const { top, bottom } = topBottom(m.projects);
   const pcols = ["프로젝트", "팀", "계약 금액|n", "계획 수익률|n", "예상 수익률|n", "상태"];
   const yearRows = [...m.yearMonths, ...m.sixMonths].filter((f, i, a) => f.month.startsWith(y) && a.findIndex((g) => g.month === f.month) === i);
@@ -302,7 +317,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
       { q: "올해 매출", a: `목표(${eok(tY)})의 ${ratio(p.ytd.revenue, tY)}%. 1항.`, amt: eok(p.ytd.revenue) },
       { q: "올해 얼마 남겼나(이익)?", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출의 ${pct(rate)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: "올해 말 돈은 연초보다 늘었나?", a: start == null ? "연초 잔액을 알 수 없음." : `<b>${dec.end >= start ? "늘었음" : "줄었음"}.</b> 연초 ${eok(start)} → 올해 말(계획) ${eok(dec.end)}. 2항.`, amt: figE(`flow-${dec.month}`, dec.end) },
-      { q: "내년 상반기에 돈이 모자라나?", a: low ? lowAnswer(m, `달(${month(low.month, y)} 말)`, low.end) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, low.end) : "–" },
+      { q: "내년 상반기에 돈이 모자라나?", a: low ? lowAnswer(m, { when: `달(${month(low.month, y)} 말)`, bal: low.end }, lowE ? { when: `달(${month(lowE.month, y)} 말)`, bal: lowE.endExp } : null) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, Math.min(low.end, lowE?.endExp ?? Infinity)) : "–" },
       { q: "살펴볼 프로젝트", a: weak.length ? `${weak.length}개. 수익률이 계획보다 낮아졌거나 예산을 넘음. 3항.` : "없음.", amt: "" },
     ]),
     body:
