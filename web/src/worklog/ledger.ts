@@ -11,8 +11,9 @@ export interface LedgerVoucher { inserted: string; type: string; date?: string; 
  *  88 전표는 모두 대변 미지급비용·카드 계좌 거래처이고, 월별 건수가 신용카드 화면 확정 건수와 맞는다(1·3·5월 일치). */
 export const CARD_EXTER = "88";
 /** 자료 출처(외부자료 코드, 실제 자료로 확인 2026-11-30): 88 카드 · 86 전자세금계산서(대변 미지급금·매출) · 0 직접 입력. 그 밖은 기타. */
-export const SRC_NAME: Record<string, string> = { "88": "카드", "86": "전자세금계산서", "0": "직접 입력" };
-export const SRC_ORDER = ["카드", "전자세금계산서", "직접 입력", "기타"];
+// 40 위하고 급여 연동(적요 급여등지급·4대보험 예수, 매달 1건) · 129 사업소득 연동(적요 사업소득지급시 소득세예수) — 2026 분개장으로 확인(2026-11-30).
+export const SRC_NAME: Record<string, string> = { "88": "카드", "86": "전자세금계산서", "0": "직접 입력", "40": "급여", "129": "사업소득" };
+export const SRC_ORDER = ["카드", "전자세금계산서", "직접 입력", "급여", "사업소득", "기타"];
 export const srcName = (code: string) => SRC_NAME[code] ?? "기타";
 export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null }
 

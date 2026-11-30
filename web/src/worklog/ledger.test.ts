@@ -48,12 +48,12 @@ describe("지급요청서 관리팀 승인(테스트 자료)", () => {
 });
 
 describe("자료 출처·입력 소요일(테스트 자료)", () => {
-  it("88 카드 · 86 전자세금계산서 · 0 직접 입력, 소요일은 전표일자 달 기준 중앙값", async () => {
+  it("88 카드 · 86 전자세금계산서 · 0 직접 입력 · 129 사업소득, 소요일은 전표일자 달 기준 중앙값", async () => {
     const { ledgerLag } = await import("./ledger");
     const row = (date: string, no: string, ins: string, ex: string) => ({ da_date: date, no_acct: no, dt_insert: ins, nm_yuh: "매입전표", no_exter2: ex });
     const l = ledgerFrom([row("20990301", "1", "2099-03-02T09:00:00", "86"), row("20990301", "2", "2099-03-05T09:00:00", "86"), row("20990302", "3", "2099-03-09T09:00:00", "86"),
       row("20990310", "4", "2099-04-11T09:00:00", "88"), row("20990311", "5", "2099-03-11T09:00:00", "0"), row("20990312", "6", "2099-03-12T09:00:00", "129")] as never);
-    expect(ledgerCount(l, "2099-03-01", "2099-04-30").bySrc).toEqual([{ src: "카드", n: 1 }, { src: "전자세금계산서", n: 3 }, { src: "직접 입력", n: 1 }, { src: "기타", n: 1 }]);
+    expect(ledgerCount(l, "2099-03-01", "2099-04-30").bySrc).toEqual([{ src: "카드", n: 1 }, { src: "전자세금계산서", n: 3 }, { src: "직접 입력", n: 1 }, { src: "사업소득", n: 1 }]);
     expect(ledgerLag(l, "2099-03").find((x) => x.src === "전자세금계산서")).toEqual({ src: "전자세금계산서", n: 3, median: 4 });
     expect(ledgerLag(l, "2099-03").find((x) => x.src === "카드")!.median).toBe(32);
   });
