@@ -8,22 +8,36 @@
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
-  <main>
-    <header>
-      <h1>자료 살펴보기</h1>
-      <p class="who" id="who"></p>
-    </header>
-    <div class="collect">
-      <button type="button" id="collect" disabled>지금 모으기</button>
-      <p class="status" id="status">확장 프로그램 확인 중…</p>
+  <header class="bar">
+    <div class="bar-in">
+      <span class="brand">대표 보고</span>
+      <nav class="tabs" aria-label="화면">
+        <a href="#home" data-tab="home">현황</a>
+        <a href="#closing" data-tab="closing">결산·세금</a>
+        <a href="#data" data-tab="data">자료</a>
+      </nav>
+      <span class="who" id="who"></span>
     </div>
-    <div id="run"></div>
-    <div id="checks"></div>
-    <div id="closing"></div>
-    <div id="overview"></div>
-    <div class="tools">
-      <div id="upload"></div>
-      <div id="backup"></div>
+  </header>
+  <main>
+    <div class="page" id="page-home">
+      <div class="collect">
+        <button type="button" id="collect" disabled>지금 모으기</button>
+        <p class="status" id="status">확장 프로그램 확인 중…</p>
+      </div>
+      <div id="run"></div>
+      <div id="sources"></div>
+      <div id="checks"></div>
+    </div>
+    <div class="page" id="page-closing" hidden>
+      <div id="closing"></div>
+    </div>
+    <div class="page" id="page-data" hidden>
+      <div id="overview"></div>
+      <div class="tools">
+        <div id="upload"></div>
+        <div id="backup"></div>
+      </div>
     </div>
   </main>
   <script type="module" src="./src/main.ts"></script>

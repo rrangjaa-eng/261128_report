@@ -56,3 +56,12 @@ describe("정합성 점검 칸", () => {
     expect(h).not.toContain("부호");
   });
 });
+
+describe("정합성 점검 요약", () => {
+  it("문제 있는 줄이 위로, 제목 줄에 개수", () => {
+    const h = renderIntegrity(rep());
+    const order = [...h.matchAll(/class="check is-(\w+)"/g)].map((m) => m[1]);
+    expect(order).toEqual(["fail", "fail", "unknown", "note", "ok", "ok"]);
+    expect(h).toContain("문제 2 · 확인 못 함 1 · 통과 2");
+  });
+});

@@ -1,6 +1,6 @@
 // 확장에서 모은 자료를 이 브라우저 안에서만 받아 요약해 보인다. 서버로 보내지 않는다.
 import { profile, type Capture } from "./profile";
-import { renderOverview, renderRun, renderIntegrity, type RunStatus } from "./view";
+import { renderOverview, renderRun, renderIntegrity, renderSources, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
@@ -19,6 +19,20 @@ export const EXTENSION_ID = "dbmdngfeakficegopiglhdhhlkdmcajc";
 declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb: (r: unknown) => void) => void; lastError?: unknown } } | undefined;
 
 const $ = (id: string) => document.getElementById(id)!;
+
+// 위 메뉴: 주소의 #home·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "closing", "data"] as const;
+function showTab() {
+  const want = location.hash.slice(1);
+  const tab = (TABS as readonly string[]).includes(want) ? want : "home";
+  for (const t of TABS) $(`page-${t}`).hidden = t !== tab;
+  document.querySelectorAll<HTMLAnchorElement>(".tabs a").forEach((a) => {
+    if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", showTab);
+showTab();
 
 type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -53,9 +67,11 @@ async function showOverview(extensionOk = true) {
   }
   if (seq !== renderSeq) return ok;
   const all = mergeCaptures(fromExt, uploads);
+  const summaries = profile(all);
+  $("sources").innerHTML = renderSources(summaries);
   $("checks").innerHTML = renderChecks(all);
   closing.show(all).catch(() => {});
-  $("overview").innerHTML = renderOverview(profile(all));
+  $("overview").innerHTML = renderOverview(summaries);
   return ok;
 }
 
@@ -76,7 +92,8 @@ async function watchRun() {
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
     if (!r.ok || !r.value?.ok) { btn.disabled = false; return; }
-    $("run").innerHTML = renderRun(r.value);
+    // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
+    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함") });
     btn.disabled = r.value.running;
     btn.textContent = r.value.running ? "모으는 중…" : "지금 모으기";
     if (!r.value.running) { await showOverview(); return; }
@@ -102,12 +119,12 @@ async function start() {
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store });
   const ping = await ask<{ ok: boolean }>({ type: "ping" });
   if (!ping.ok || !ping.value?.ok) {
-    $("status").textContent = "확장 프로그램이 없습니다. 크롬에 「대표 보고 자료 모으기」를 설치한 뒤 새로고침하세요. 급할 때는 아래 엑셀 올리기를 쓰세요.";
+    $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
     await showOverview(false);
     return;
   }
   extensionReady = true;
-  $("status").textContent = "위하고와 인트라넷에 로그인해 둔 뒤 누르세요. 금액은 정합성 점검에서 펼칠 때만 보입니다.";
+  $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
