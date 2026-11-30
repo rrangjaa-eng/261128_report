@@ -57,7 +57,12 @@ function planItems(c: Captures): { items: PlanItem[]; unreadable: number } {
   return { items, unreadable };
 }
 
-export function buildOwn(c: Captures, today: string, opts: { minCash: number | null } = { minCash: null }): OwnData | null {
+/** 월간 보고가 다룰 달: 기준일이 그 달 마지막 날이면 그 달, 아니면 지난달(마감된 달). YYYYMM */
+export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf)) ? monthOf(asOf) : addMonths(monthOf(asOf), -1));
+
+/** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
+ *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
+export function buildOwn(c: Captures, today: string, opts: { minCash: number | null; focus?: "month" } = { minCash: null }): OwnData | null {
   const missing: string[] = [];
   const inp = inputsFromCaptures(c);
   const j = normalizeJournal(inp.journalRows);
@@ -66,7 +71,12 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   const jDate = bookDate(lines, today), tDate = inp.trial?.asOf && inp.trial.asOf <= today ? inp.trial.asOf : null;
   const asOf = jDate && tDate ? (tDate > jDate ? tDate : jDate) : jDate;
   if (!asOf) return null;
-  const year = asOf.slice(0, 4), thisMonth = monthOf(asOf), lastMonthM = addMonths(thisMonth, -1);
+  const curMonth = monthOf(asOf);
+  const thisMonth = opts.focus === "month" ? reportMonthOf(asOf) : curMonth;
+  const lastMonthM = opts.focus === "month" ? thisMonth : addMonths(curMonth, -1);
+  const year = thisMonth.slice(0, 4);
+  const monthDone = (mo: string) => endOfMonth(mo) <= asOf;
+  const toInMonth = endOfMonth(thisMonth) < asOf ? endOfMonth(thisMonth) : asOf;
   const yearStart = `${year}0101`;
 
   // 근거 줄 표
@@ -178,11 +188,11 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   });
 
   // ── 매출·매입 ──
-  const sales = salesTotal(lines, `${thisMonth}01`, asOf);
+  const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);
   const uninv = uninvoiced(projects, asOf);
   const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote ?? 0 }));
   const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
-    const m = new Map(byTrade(lines, `${thisMonth}01`, asOf, side).map((t) => [t.tradeCode || t.tradeName, t.amount]));
+    const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [t.tradeCode || t.tradeName, t.amount]));
     return byTrade(lines, yearStart, asOf, side).slice(0, 15).map((t) => ({
       id: rid(t.tradeCode || t.tradeName), client: t.tradeName, month: m.get(t.tradeCode || t.tradeName) ?? 0, ytd: t.amount,
     }));
@@ -230,6 +240,18 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   const ytd = pl.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p) }), { revenue: 0, cost: 0, dep: 0 });
   if (pl.some((p) => p.depreciation.estimated)) missing.push("감가상각 전표가 없는 달은 감가상각비를 0으로 두었습니다(월할 추정 안 함).");
 
+  // 그 앞 달(월간 보고의 "지난달보다"): 장부로 바로 계산한 확정 숫자. 밀린 돈은 그때의 자금계획이 있어야 해서 모름(null).
+  const prevM = addMonths(thisMonth, -1);
+  const prevPl = monthlyPL(lines, [prevM], { annualDepreciation: null, asOf })[0]!;
+  const pmv = cashMoves(`${prevM}01`, endOfMonth(prevM));
+  const sumMv = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
+  const prevMonth: ReportModel["prevMonth"] = lines.some((l) => monthOf(l.date) === prevM)
+    ? { month: isoM(prevM), in: sumMv(pmv.ins), out: sumMv(pmv.outs), sales: salesTotal(lines, `${prevM}01`, endOfMonth(prevM)).amount,
+        profit: prevPl.revenue - prevPl.cost - prevPl.sga,
+        end: (start.balance ?? 0) - lines.filter((l) => isCash(l.account) && l.date > endOfMonth(prevM) && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0),
+        overdue: null }
+    : null;
+
   // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00)
   const costMap = new Map<string, { name: string; month: number; ytd: number; subs: Map<string, { name: string; month: number; ytd: number }> }>();
   for (const l of lines) {
@@ -252,7 +274,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   }));
 
   // ── 팀 ──
-  const tm = teamSales(lines, projRows, `${thisMonth}01`, asOf), ty = teamSales(lines, projRows, yearStart, asOf);
+  const tm = teamSales(lines, projRows, `${thisMonth}01`, toInMonth), ty = teamSales(lines, projRows, yearStart, asOf);
   const teamNames = [...new Set([...ty.teams.map((t) => t.team), ...tm.teams.map((t) => t.team)])];
   const teams: Team[] = teamNames.map((n) => ({
     id: rid(n), name: n, targetYtd: 0, targetMonth: 0,
@@ -282,7 +304,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     const sum = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
     return {
       month: isoM(m), in: sum(mv.ins), out: sum(mv.outs), end: (start.balance ?? 0) - netAfter(endOfMonth(m)),
-      expIn: 0, expOut: 0, events: [], complete: m < thisMonth,
+      expIn: 0, expOut: 0, events: [], complete: monthDone(m),
     };
   });
   const mf = forecastMonths({ start, plan: plan.items, extra: [], loans: loanRows, lines, opening, expected: expectedEv });
@@ -332,16 +354,16 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     payouts,
     fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected },
     overdue,
-    monthSales: { month: isoM(thisMonth), sales: sales.amount, target: 0, invoicesDue, complete: false },
+    monthSales: { month: isoM(thisMonth), sales: sales.amount, target: 0, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
-    lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), complete: true },
-    sixMonths, prevMonth: null, teams,
+    lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), complete: monthDone(lastMonthM) },
+    sixMonths, prevMonth, teams,
     profit: {
-      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: false },
+      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth) },
       ytd: { label: `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: false },
       depreciationYear: ytd.dep,
     },
-    yearMonths, nextYear: [], projects: projectsOut,
+    yearMonths, nextYear: sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut,
     plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: exDep(p) })),
     advice, checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },

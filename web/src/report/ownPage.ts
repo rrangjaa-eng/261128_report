@@ -81,6 +81,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
   addEventListener("hashchange", () => { const r = refOf(); if (r && data) focusRef(el, r); });
 
   return {
+    /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
+    state: () => ({ data, st, captures: all, minCash }),
     async show(captures: Captures) {
       all = captures;
       if (!loaded) { const v = await backend.get(MIN_CASH).catch(() => null); minCash = typeof v === "number" ? v : null; loaded = true; }

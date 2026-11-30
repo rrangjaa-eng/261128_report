@@ -95,7 +95,7 @@ export interface ReportModel {
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null } | null;
   teams: Team[];
   profit: Profit;
   // 대표 연간
