@@ -1,0 +1,92 @@
+import { describe, it, expect } from "vitest";
+import { parseProjects, projectResults, uninvoiced } from "./projects";
+import { line } from "./testdata";
+import type { JournalLine } from "./journal";
+
+const L = (d: string, v: string, acct: string, dr: number, cr: number, code: string | null, trade = "", name = ""): JournalLine =>
+  ({ ...line(d, v, acct, dr, cr), projectCode: code, tradeName: trade, accountName: name });
+
+const rows = [
+  { 번호: "1", 행사명: "[P1]봄 행사", 클라이언트: "갑", 국: "1국", 팀: "가팀", 행사일: "2026-10-01", 계산서: "", 사전견적: "900", 견적금액: "1,000", 실행가: "600", 수익률: "40%", 대표이사: "승인" },
+  { 번호: "2", 행사명: "[P2]여름 행사", 팀: "나팀", 행사일: "2026-11-25", 계산서: "500", 사전견적: "800", 견적금액: "", 실행가: "", 수익률: "", 대표이사: "" },
+  { 번호: "3", 행사명: "코드 없는 행사", 팀: "나팀" },
+];
+
+describe("parseProjects", () => {
+  const r = parseProjects(rows);
+  it("행사명 [코드]로 잇고, 견적금액이 비면 사전견적", () => {
+    expect(r.items.map((p) => [p.code, p.team, p.quote, p.quoteFrom, p.budget, p.planRate])).toEqual([
+      ["P1", "가팀", 1_000, "견적금액", 600, 40],
+      ["P2", "나팀", 800, "사전견적", null, null],
+    ]);
+    expect(r.items[0]).toMatchObject({ name: "봄 행사", client: "갑", eventDate: "20261001", ceoApproved: true });
+    expect(r.items[1]!.ceoApproved).toBe(false);
+  });
+  it("코드 없는 줄은 따로", () => {
+    expect(r.unreadable.length).toBe(1);
+  });
+});
+
+describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가)", () => {
+  const lines = [
+    L("20261005", "1", "40100", 0, 1_000, "P1"),
+    L("20261006", "2", "45100", 300, 0, "P1", "(주)가"),
+    L("20261007", "3", "81100", 100, 0, "P1", "", "외주비(도)"),   // 원가로 봄
+    L("20261008", "4", "81100", 50, 0, "P1", "", "복리후생비"),     // 판관비 → 프로젝트 원가 아님
+    L("20261009", "5", "45100", 40, 0, null),                      // 미지정 원가
+    L("20261010", "6", "40100", 0, 70, null),                      // 미지정 매출
+    L("20261011", "7", "45101", 20, 0, "P9"),                       // 인트라넷에 없는 코드(세목 계정)
+    L("20261201", "8", "45100", 999, 0, "P1"),                     // 기준일 뒤
+  ];
+  const payments = [
+    { 번호: "11", 행사명: "[P1]봄 행사", 파트너: "가", 금액: "330원" },   // 장부 300 + 부가세 → 이미 장부에 있음
+    { 번호: "12", 행사명: "[P1]봄 행사", 파트너: "나", 금액: "200원" },   // 아직 장부에 없음
+    { 번호: "13", 행사명: "[P2]여름 행사", 파트너: "다", 금액: "x" },     // 금액 못 읽음
+  ];
+  const r = projectResults(lines, parseProjects(rows).items, payments, "20261130");
+  const p1 = r.projects.find((p) => p.code === "P1")!;
+  it("확정 매출·원가·이익·수익률, 계획과 함께", () => {
+    expect(p1).toMatchObject({ revenue: 1_000, cost: 400, profit: 600, rate: 0.6 });
+    expect(p1.plan).toEqual({ quote: 1_000, budget: 600, profit: 400, rate: 0.4 });
+    expect(p1.budgetUse).toBeCloseTo(400 / 600);
+    expect(p1.evidence.cost).toEqual(["jl:20261006-2-45100-300-0", "jl:20261007-3-81100-100-0"]);
+  });
+  it("지급 요청 중 장부에 없는 것만 예정 비용(확정 원가와 섞지 않음)", () => {
+    expect(p1.pending).toEqual({ amount: 200, ids: ["pay:12"] });
+    expect(p1.cost).toBe(400);
+    expect(r.unreadablePayments.length).toBe(1);
+  });
+  it("매출 0 이면 수익률 null, 인트라넷에 없는 코드도 나온다", () => {
+    const p9 = r.projects.find((p) => p.code === "P9")!;
+    expect(p9).toMatchObject({ revenue: 0, cost: 20, rate: null, inIntranet: false });
+    const p2 = r.projects.find((p) => p.code === "P2")!;
+    expect(p2).toMatchObject({ revenue: 0, cost: 0, inIntranet: true });
+    expect(p2.plan).toEqual({ quote: 800, budget: null, profit: null, rate: null });
+  });
+  it("미지정과 점검", () => {
+    expect(r.unassigned).toMatchObject({ revenue: 70, cost: 40 });
+    expect(r.totals).toEqual({ revenue: 1_070, cost: 460 });
+    expect(r.check.status).toBe("ok");
+    expect(r.unassignedShare).toEqual({ revenue: 70 / 1_070, cost: 40 / 460 });
+  });
+});
+
+describe("uninvoiced (행사일 지났는데 계산서 칸 빔)", () => {
+  it("계산서 칸이 비었거나 0 이면 대상, 지난 날 수", () => {
+    const r = uninvoiced(parseProjects(rows).items, "20261130");
+    expect(r).toEqual([{ code: "P1", name: "봄 행사", eventDate: "20261001", days: 60 }]);
+  });
+  it("행사일이 안 지났으면 빼고, 계산서 칸 값은 금액이든 글자든 발행으로 본다", () => {
+    const r = uninvoiced(parseProjects([{ 행사명: "[A]a", 행사일: "20261201", 계산서: "" }, { 행사명: "[B]b", 행사일: "20261001", 계산서: "발행" }]).items, "20261130");
+    expect(r).toEqual([]);
+  });
+});
+
+describe("parseProjects 리뷰 반영", () => {
+  it("견적금액이 적혀 있는데 못 읽으면 사전견적으로 바꾸지 않고 null + warnings", () => {
+    const p = parseProjects([{ 행사명: "[A]a", 견적금액: "12,000,000원(VAT별도)", 사전견적: "9,000,000" }]).items[0]!;
+    expect(p.quote).toBeNull();
+    expect(p.quoteFrom).toBeNull();
+    expect(p.warnings[0]).toMatch(/견적금액/);
+  });
+});
