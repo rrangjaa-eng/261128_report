@@ -53,15 +53,22 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(m.costAccounts.map((c) => [c.code, c.ytd])).toEqual([["45500", 200]]);
   });
 
-  it("지급 요청 사유는 pro_num 으로 찾은 프로젝트 코드 + 상세, 행사명 코드와 다르면 확인 필요", () => {
-    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
-      { 번호: "9", 파트너: "B", 금액: "300", 지급예정일: "2026-12-04", 행사명: "[P1] 행사", pro_num: "77", 세부사항: "음향" },
-      { 번호: "10", 파트너: "C", 금액: "50", 지급예정일: "2026-12-04", 행사명: "[P9] 다른 행사", pro_num: "77" },
-    ] } } } } as Captures);
+  it("지급 요청: 프로젝트는 pro_num 코드, 품목·세부사항은 상세(pro_num·quo_num 으로 이음), 코드가 엇갈리면 null", () => {
+    const c = caps({
+      intranet_payments: { label: "지급", parts: { p: { at, rows: [
+        { 번호: "9", 파트너: "B", 금액: "300", 지급예정일: "2026-12-04", 행사명: "[P1] 행사", pro_num: "77", quo_num: "5" },
+        { 번호: "10", 파트너: "C", 금액: "50", 지급예정일: "2026-12-04", 행사명: "[P9] 다른 행사", pro_num: "77", quo_num: "6" },
+      ] } } },
+      intranet_payment_details: { label: "상세", parts: { "pro_num=77&quo_num=5&cmd=check": { at, rows: [
+        { pro_num: "77", quo_num: "5", 품목: [{ 품목: "음향" }, { 품목: "조명" }], 세부사항: "본행사" },
+      ] } } },
+    } as Captures);
     c.intranet_projects!.parts.p!.rows[0]!.pro_num = "77";
     const { model: m } = buildOwn(c, "20261130")!;
-    expect(m.payouts[0]!.request?.reason).toBe("[P1] 음향");
-    expect(m.unplannedRequests.find((q) => q.client === "C")?.reason).toBe("(프로젝트 확인 필요) [P9] 다른 행사");
+    const q = m.payouts[0]!.request!;
+    expect([q.project, q.item, q.detail, q.reason]).toEqual([{ code: "P1", name: "행사" }, "음향, 조명", "본행사", "[P1] 행사"]);
+    const q2 = m.unplannedRequests.find((x) => x.client === "C")!;
+    expect([q2.project, q2.item, q2.detail]).toEqual([null, "", ""]);
   });
 
   it("시산표가 없으면 잔액을 모른다고 밝힌다", () => {

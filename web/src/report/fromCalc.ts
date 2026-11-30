@@ -95,6 +95,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   if (plan.unreadable) missing.push(`자금계획 ${plan.unreadable}줄을 읽지 못했습니다.`);
   const projRows = inp.projectRows ?? [], payRows = inp.paymentRows ?? [], loanRows = inp.loanRows ?? [];
   const projects = parseProjects(projRows).items;
+  const projByCode = new Map(projects.map((p) => [p.code, p]));
   if (!projRows.length) missing.push("인트라넷 프로젝트가 없어 예산·팀을 모릅니다.");
 
   // ── 자금 ──
@@ -128,18 +129,24 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   const toRequest = (payId: string): PaymentRequest | null => {
     const r = payById.get(payId);
     if (!r) return null;
-    const d = normDate(str(r.지급예정일) || str(r.지급요청일));
+    const due = normDate(str(r.지급예정일) || str(r.지급요청일));
+    const d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`);
+    const pp = payProject(r, projRef);
     return {
-      id: rid(payId), date: iso(d ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
-      client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: reasonOf(r),
+      id: rid(payId), date: iso(due ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
+      client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: str(r.행사명),
+      // 프로젝트 코드는 pro_num 으로 찾은 것(payProject). 행사명 코드와 다르거나 못 찾으면 null.
+      project: pp.code ? { code: rid(pp.code), name: projByCode.get(pp.code)?.name ?? "" } : null,
+      item: itemsOf(d?.품목), detail: str(d?.세부사항),
     };
   };
-  // 사유 = "[코드] 상세"(docs.ts splitReason 모양). 코드는 pro_num 으로 찾은 프로젝트 먼저(payProject), 둘이 다르면 코드를 쓰지 않는다.
-  const reasonOf = (r: RawRow) => {
-    const pp = payProject(r, projRef);
-    const detail = str(r.세부사항) || str(r.품목) || (pp.code ? "" : str(r.행사명));
-    return pp.conflict ? `(프로젝트 확인 필요) ${str(r.행사명)}` : pp.code ? `[${rid(pp.code)}] ${detail}`.trim() : detail;
-  };
+  // 지급요청서 상세(intranet_payment_details): 목록 줄과 pro_num·quo_num(인트라넷 고유번호)으로만 잇는다.
+  const detailOf = new Map<string, RawRow>();
+  for (const [, rs] of rows(c, "intranet_payment_details")) for (const d of rs) {
+    const k = `${str(d.pro_num)}|${str(d.quo_num)}`;
+    if (str(d.pro_num) && str(d.quo_num)) detailOf.set(k, d);
+  }
+  const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
   const payouts: Payout[] = plan.items.filter((p) => p.direction === "out" && p.date === payDate).map((p) => ({
     id: rid(p.id), client: p.tradeName || p.label, amount: p.amount,
@@ -173,7 +180,6 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, asOf);
   const uninv = uninvoiced(projects, asOf);
-  const projByCode = new Map(projects.map((p) => [p.code, p]));
   const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote ?? 0 }));
   const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
     const m = new Map(byTrade(lines, `${thisMonth}01`, asOf, side).map((t) => [t.tradeCode || t.tradeName, t.amount]));
