@@ -40,7 +40,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[]): RequestsVs
 }
 
 interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; trades: string[] }
-/** 현금·예금 줄 하나 = 돈이 오간 한 건. 같은 전표의 다른 줄 거래처 이름을 붙인다. */
+/** 전표 하나 = 돈이 오간 한 건(현금·예금 줄 합). 같은 전표의 다른 줄 거래처 이름을 붙인다. */
 function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   const byV = new Map<string, JournalLine[]>();
   for (const l of lines) if (l.date >= from && l.date <= to) {
@@ -50,12 +50,12 @@ function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   const out: CashMove[] = [];
   for (const ls of byV.values()) {
     const trades = ls.filter((l) => !inGroup(l.account, "cash") && l.tradeName).map((l) => normName(l.tradeName));
-    ls.forEach((l, i) => {
-      if (!inGroup(l.account, "cash")) return;
-      const net = l.debit - l.credit;
-      if (net === 0) return;
-      out.push({ key: `${l.date}-${l.voucher}-${i}`, date: l.date, voucher: l.voucher, direction: net > 0 ? "in" : "out", amount: Math.abs(net), trades });
-    });
+    // 전표 안 현금·예금 줄은 합쳐 한 건으로(회사 계좌끼리 옮긴 돈은 합이 0 이라 빠짐).
+    const cash = ls.filter((l) => inGroup(l.account, "cash"));
+    const net = cash.reduce((s, l) => s + l.debit - l.credit, 0);
+    if (Math.abs(net) < 1e-6) continue;
+    const l = cash[0]!;
+    out.push({ key: `${l.date}-${l.voucher}`, date: l.date, voucher: l.voucher, direction: net > 0 ? "in" : "out", amount: Math.abs(net), trades });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

@@ -62,3 +62,11 @@ describe("planVsActual (예상과 실제)", () => {
     expect(c.detail).toMatch(/실제 출금을 못 찾은 계획 1건/);
   });
 });
+
+describe("reconcile 리뷰 반영", () => {
+  it("회사 계좌끼리 옮긴 돈은 입출금으로 세지 않는다", () => {
+    const r = planVsActual([], [L("20261115", "9", "10300", 5_000, 0), L("20261115", "9", "10301", 0, 5_000)], "20261101", "20261130");
+    expect(r.actual).toEqual({ inflow: 0, outflow: 0, net: 0 });
+    expect(r.unplanned).toEqual([]);
+  });
+});

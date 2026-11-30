@@ -61,3 +61,24 @@ describe("payables (외상매입금 251·미지급금 253)", () => {
     expect(r.total).toBe(1_000);
   });
 });
+
+describe("receivables 리뷰 반영", () => {
+  it("같은 날 매출과 회수는 매출 먼저", () => {
+    const r = receivables([L("20261110", "1", "10800", 0, 1_000, "X"), L("20261110", "2", "10800", 1_000, 0, "X")], [], "20261130");
+    expect(r.trades.find((t) => t.tradeCode === "X")).toMatchObject({ balance: 0, lastYearCollected: 0 });
+    expect(r.check.status).toBe("ok");
+  });
+  it("음수 차변(매출 취소)은 회수처럼, 음수 대변은 매출처럼", () => {
+    const r = receivables([L("20261101", "1", "10800", 1_000, 0, "X"), L("20261102", "2", "10800", -1_000, 0, "X"), L("20261103", "3", "10800", 0, 500, "X")], [], "20261130");
+    const x = r.trades.find((t) => t.tradeCode === "X")!;
+    expect(x.balance).toBe(0);
+    expect(x.lastYearCollected).toBe(500);
+  });
+  it("거래처 초기이월이 음수(선수)면 뒤 매출을 지운다", () => {
+    const r = receivables([L("20261101", "1", "10800", 300, 0, "B")], [
+      { cd_acctit: "10800", cd_trade: "A", mn_amt: 500 }, { cd_acctit: "10800", cd_trade: "B", mn_amt: -200 },
+    ], "20261130");
+    expect(r.trades.find((t) => t.tradeCode === "B")!.open.map((o) => o.amount)).toEqual([100]);
+    expect(r.check.status).toBe("ok");
+  });
+});

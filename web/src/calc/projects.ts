@@ -17,6 +17,8 @@ export interface Project {
   quote: number | null; quoteFrom: "견적금액" | "사전견적" | null;
   budget: number | null; planRate: number | null;
   ceoApproved: boolean;
+  /** 값이 적혀 있는데 못 읽은 칸. */
+  warnings: string[];
 }
 
 /** 인트라넷 프로젝트 원문 → 프로젝트. 행사명 맨 앞 [코드]가 없으면 unreadable. 견적금액이 비거나 0 이면 사전견적. */
@@ -26,13 +28,23 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
   for (const r of rows) {
     const code = projectCode(r.행사명);
     if (!code) { unreadable.push({ row: r, reason: `행사명에 [코드]가 없음: ${str(r.행사명)}` }); continue; }
-    const q = parseLooseAmount(r.견적금액), pre = parseLooseAmount(r.사전견적);
-    const [quote, quoteFrom] = q !== null && q !== 0 ? [q, "견적금액" as const] : pre !== null ? [pre, "사전견적" as const] : [null, null];
+    const warnings: string[] = [];
+    const read = (k: string) => {
+      const n = parseLooseAmount(r[k]);
+      if (n === null && !isBlank(r[k])) warnings.push(`${k}을 읽을 수 없음: ${str(r[k])}`);
+      return n;
+    };
+    const q = read("견적금액"), pre = read("사전견적"), budget = read("실행가");
+    const planRate = parsePercent(r.수익률);
+    if (planRate === null && !isBlank(r.수익률)) warnings.push(`수익률을 읽을 수 없음: ${str(r.수익률)}`);
+    // 견적금액이 비었거나 0 일 때만 사전견적. 적혀 있는데 못 읽으면 바꾸지 않고 모름.
+    const qBlank = isBlank(r.견적금액) || q === 0;
+    const [quote, quoteFrom] = q !== null && q !== 0 ? [q, "견적금액" as const] : qBlank && pre !== null ? [pre, "사전견적" as const] : [null, null];
     items.push({
       code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
-      quote, quoteFrom, budget: parseLooseAmount(r.실행가), planRate: parsePercent(r.수익률),
-      ceoApproved: !isBlank(r.대표이사),
+      quote, quoteFrom, budget, planRate,
+      ceoApproved: !isBlank(r.대표이사), warnings,
     });
   }
   return { items, unreadable };

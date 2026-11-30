@@ -81,3 +81,12 @@ describe("uninvoiced (행사일 지났는데 계산서 칸 빔)", () => {
     expect(r).toEqual([]);
   });
 });
+
+describe("parseProjects 리뷰 반영", () => {
+  it("견적금액이 적혀 있는데 못 읽으면 사전견적으로 바꾸지 않고 null + warnings", () => {
+    const p = parseProjects([{ 행사명: "[A]a", 견적금액: "12,000,000원(VAT별도)", 사전견적: "9,000,000" }]).items[0]!;
+    expect(p.quote).toBeNull();
+    expect(p.quoteFrom).toBeNull();
+    expect(p.warnings[0]).toMatch(/견적금액/);
+  });
+});

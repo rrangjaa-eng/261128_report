@@ -42,3 +42,11 @@ describe("monthlyPL", () => {
     expect(r[0]!.depreciation).toEqual({ booked: 7, used: 7, estimated: false });
   });
 });
+
+describe("monthlyPL 리뷰 반영", () => {
+  it("추정 감가상각은 그해 장부 감가상각의 원가(518)·판관비(818) 비율대로 나눈다", () => {
+    const lines = [line("20260131", "1", "51800", 300, 0), line("20260131", "2", "81800", 100, 0)];
+    const r = monthlyPL(lines, ["202602"], { annualDepreciation: 1_200, asOf: "20260228" });
+    expect(r[0]).toMatchObject({ cost: 75, sga: 25 });
+  });
+});

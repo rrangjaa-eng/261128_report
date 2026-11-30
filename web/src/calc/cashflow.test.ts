@@ -231,3 +231,21 @@ describe("forecastMonths (6개월)", () => {
     expect(f.excluded.every((e) => e.reason !== "")).toBe(true);
   });
 });
+
+describe("리뷰 반영", () => {
+  it("만기가 지났는데 잔액이 남은 일시상환 차입금은 버리지 않고 notModeled 로", () => {
+    const r = loanMaturities([{ nm_trade: "가은행", mn_janac: 50, da_expire: "20261120", ty_refund2: "만기일시" }], [], "20261130", "20270531");
+    expect(r.notModeled).toEqual([expect.objectContaining({ loanId: "loan:0", due: "20261120", type: "만기 지남(만기일시)" })]);
+  });
+  it("자금계획 짝은 전망 기간 안의 항목만", () => {
+    const p = parsePlan([{ date: "20261128", yn_inout: "지급", nm_trade: "가은행", mn_fplan: "30" }]).items;
+    const r = loanMaturities([{ nm_trade: "가은행", mn_janac: 30, da_expire: "20261205", ty_refund2: "만기일시" }], p, "20261130", "20270531");
+    expect(r.matches[0]!.status).toBe("added");
+    expect(r.events.length).toBe(1);
+  });
+  it("체크한 요청의 예정일이 적혀 있는데 못 읽으면 날짜를 지어내지 않고 unreadable", () => {
+    const r = checkedPayments([{ 번호: "17", 금액: "5", 지급예정일: "2026-12-32" }], ["17"], "20261115");
+    expect(r.events).toEqual([]);
+    expect(r.unreadable.length).toBe(1);
+  });
+});

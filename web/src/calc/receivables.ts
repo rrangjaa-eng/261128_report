@@ -44,7 +44,7 @@ function openingFor(rows: RawRow[], g: Group): OpeningByTrade {
   return o;
 }
 
-/** 외상매출금(가정 4 receivable) 거래처별 잔액과 경과일, asOf(YYYYMMDD) 기준. 점검 7 포함. */
+/** 외상매출금(가정 5 receivable) 거래처별 잔액과 경과일, asOf(YYYYMMDD) 기준. 점검 7 포함. */
 export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, asOf: string): Receivables {
   const op = openingRows ? openingFor(openingRows, "receivable") : null;
   const by = new Map<string, { name: string; lines: JournalLine[] }>();
@@ -60,14 +60,18 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
   const trades: TradeReceivable[] = [];
   let collectedUnknown = 0;
   for (const [code, x] of by) {
-    const sorted = [...x.lines].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // 같은 날은 매출(늘어남) 먼저. 음수 차변은 줄어듦, 음수 대변은 늘어남으로 본다.
+    const inc = (l: JournalLine) => Math.max(l.debit, 0) + Math.max(-l.credit, 0);
+    const dec = (l: JournalLine) => Math.max(l.credit, 0) + Math.max(-l.debit, 0);
+    const sorted = [...x.lines].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (inc(b) > 0 ? 1 : 0) - (inc(a) > 0 ? 1 : 0));
     const queue: OpenItem[] = [];
     const lastYear = op?.byTrade.get(code)?.amount ?? 0;
     if (lastYear > EPS) queue.push({ date: null, amount: lastYear, ageDays: null, evidence: `op:${code}` });
-    let credit = 0, extra = 0;
+    // 거래처 작년 잔액이 음수(선수)면 뒤 매출을 먼저 지울 돈으로 들고 간다.
+    let credit = lastYear < -EPS ? -lastYear : 0, extra = 0;
     for (const l of sorted) {
-      if (l.debit) queue.push({ date: l.date, amount: l.debit, ageDays: daysBetween(l.date, asOf), evidence: lineId(l) });
-      credit += l.credit;
+      if (inc(l) > EPS) queue.push({ date: l.date, amount: inc(l), ageDays: daysBetween(l.date, asOf), evidence: lineId(l) });
+      credit += dec(l);
       while (credit > EPS && queue.length) {
         const q = queue[0]!;
         const use = Math.min(q.amount, credit);

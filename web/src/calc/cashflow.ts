@@ -24,7 +24,7 @@ export interface StartingCash {
 }
 
 /**
- * 시산표 현금·예금(accounts.ts 가정 4 cash) 기준일 잔액 + 기준일 다음 날~장부일 분개장 현금·예금 증감.
+ * 시산표 현금·예금(accounts.ts 가정 5 cash) 기준일 잔액 + 기준일 다음 날~장부일 분개장 현금·예금 증감.
  * 시산표·기준일이 없거나, 현금 줄이 없거나 금액을 못 읽거나, 기준일이 장부일보다 뒤면 balance null.
  */
 export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, lines: JournalLine[], asOf: string): StartingCash {
@@ -119,6 +119,7 @@ export function checkedPayments(rows: RawRow[], checkedIds: string[], asOf: stri
     if (amount === null) { unreadable.push({ row: r, reason: `금액을 읽을 수 없음: ${str(r.금액)}` }); continue; }
     const raw = str(r.지급예정일) || str(r.지급요청일);
     const date = normDate(raw);
+    if (raw && !date) { unreadable.push({ row: r, reason: `예정일을 읽을 수 없음: ${raw}` }); continue; }
     const code = projectCode(r.행사명);
     const ev: CashEvent = { id: `pay:${no}`, date: date ?? addDays(asOf, 1), direction: "out", amount, source: "payment", label: [code ? `[${code}]` : "", str(r.파트너)].filter(Boolean).join(" ") };
     if (!date) ev.dateAssumed = true;
@@ -186,7 +187,7 @@ export interface LoanMatch { loanId: string; tradeName: string; amount: number; 
 export interface LoanResult {
   events: CashEvent[];
   matches: LoanMatch[];
-  /** 일시상환이 아니라 상환 일정을 몰라 전망에 넣지 않은 차입금. */
+  /** 전망에 넣지 않은 차입금: 일시상환이 아니라 일정을 모르거나, 만기가 지났는데 잔액이 남은 것. */
   notModeled: { loanId: string; tradeName: string; amount: number; due: string; type: string }[];
   unreadable: Unreadable[];
 }
@@ -204,11 +205,13 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
     const due = normDate(r.da_expire);
     if (amount === null) { res.unreadable.push({ row: r, reason: `잔액을 읽을 수 없음: ${str(r.mn_janac)}` }); return; }
     if (!due) { res.unreadable.push({ row: r, reason: `만기를 읽을 수 없음: ${str(r.da_expire)}` }); return; }
-    if (due <= from || due > to || amount <= 0) return;
+    if (due > to || amount <= 0) return;
     const tradeName = str(r.nm_trade), type = str(r.ty_refund2);
+    // 만기가 지났는데 잔액이 남음: 연장됐는지 자료가 늦은지 몰라 넣지 않고 보여만 준다.
+    if (due <= from) { res.notModeled.push({ loanId, tradeName, amount, due, type: `만기 지남(${type})` }); return; }
     if (!type.includes("일시")) { res.notModeled.push({ loanId, tradeName, amount, due, type }); return; }
     const hit = plan.find((p) => p.direction === "out" && !used.has(p.id) && p.amount === amount
-      && normName(p.tradeName) === normName(tradeName) && Math.abs(daysBetween(due, p.date)) <= 31);
+      && p.date > from && p.date <= to && normName(p.tradeName) === normName(tradeName) && Math.abs(daysBetween(due, p.date)) <= 31);
     if (hit) {
       used.add(hit.id);
       res.matches.push({ loanId, tradeName, amount, due, status: "inPlan", planId: hit.id });
