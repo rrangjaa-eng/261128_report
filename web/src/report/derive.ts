@@ -70,11 +70,14 @@ export function projectBudget(p: Project) {
 }
 
 export interface ProjectRates { plan: number | null; actual: number | null; expected: number | null }
-/** 계획 / 지금까지 실제 / 끝날 때 예상(계약 − 끝날 때 예상 원가). */
+/** 계획 / 지금까지 실제 / 끝날 때 예상(계약 − 끝날 때 예상 원가).
+ *  끝난 프로젝트의 예상은 매출·원가 모두 원장(작년분 포함)으로 낸다(사용자 원칙 2026-11-30: 실적은 원장, 인트라넷은 사전 견적용). */
 export const projectRates = (p: Project): ProjectRates => ({
   plan: rate(p.planRevenue, p.planCost),
   actual: rate(p.actualRevenue, p.actualCost),
-  expected: rate(p.planRevenue, projectBudget(p).endCost),
+  expected: p.done
+    ? rate(p.actualRevenue + (p.prior?.revenue ?? 0), projectBudget(p).endCost)
+    : rate(p.planRevenue, projectBudget(p).endCost),
 });
 
 /** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. 예상 수익률을 못 내는(계약 금액 없는) 프로젝트는 뺀다. */

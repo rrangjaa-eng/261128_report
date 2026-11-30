@@ -393,7 +393,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
       item(3, "프로젝트 수익률", sub(0, `수익률 높은 프로젝트 ${top.length}개`, grid(pcols, top.map((x) => projRow(m, x)))) +
         sub(1, `수익률 낮은 프로젝트 ${bottom.length}개`, grid(pcols, bottom.map((x) => projRow(m, x))) +
           (budgetRows(bottom).length ? budgetChart({ label: "진행 중인 수익률 낮은 프로젝트의 예산 집행", rows: budgetRows(bottom) }) : "") +
-          remark(`예상 원가 = 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽, 끝난 프로젝트는 쓴 돈). 예상 수익률 = (계약 금액 − 예상 원가) ÷ 계약 금액.${noCost.length ? ` 원가 미입력으로 순위 제외 ${noCost.length}건(계약 금액 ${eok(noCost.reduce((a, p) => a + p.planRevenue, 0))}).` : ""}`))),
+          remark(`예상 원가 = 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽, 끝난 프로젝트는 쓴 돈). 예상 수익률 = (계약 금액 − 예상 원가) ÷ 계약 금액. 끝난 프로젝트는 장부 매출·원가로.${noCost.length ? ` 원가 미입력으로 순위 제외 ${noCost.length}건(계약 금액 ${eok(noCost.reduce((a, p) => a + p.planRevenue, 0))}).` : ""}`))),
     attach: [], pending: anyPending(m) });
 }
 
