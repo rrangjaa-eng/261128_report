@@ -118,8 +118,10 @@ describe("linkStats: 잇는 키 점검", () => {
     expect([g("opening-trade").ok, g("opening-trade").of]).toEqual([1, 2]);
   });
   it("인트라넷 프로젝트·지급 요청 키", () => {
-    expect([g("project-journal").ok, g("project-journal").of]).toEqual([1, 2]);
-    expect(g("project-journal").misses).toEqual(["B2"]);
+    // 장부가 기준: 장부 코드 A1 은 인트라넷에 있음. 인트라넷 B2 는 아직 장부 줄이 없을 뿐 못 이은 것이 아니다.
+    expect([g("project-journal").ok, g("project-journal").of]).toEqual([1, 1]);
+    expect(g("project-journal").misses).toEqual([]);
+    expect(g("project-journal").note).toContain("아직 장부 줄이 없는 인트라넷 프로젝트 1개");
     expect([g("payment-project").ok, g("payment-project").of]).toEqual([1, 3]);
     expect([g("payment-amount").ok, g("payment-amount").of]).toEqual([2, 3]);
   });
@@ -143,5 +145,46 @@ describe("planTaxKind: 분기 부가세 정리 전표(255 차변 / 135 대변 / 
     const r = linkPlanToJournal([p("v", 3_000, "60"), p("c", 4_000, "61")], lines);
     expect(r.map((x) => planTaxKind(x, lines))).toEqual(["vat", null]);   // 법인세 등은 세금 종류를 모름 → null
     expect(planTaxKind(r[0]!)).toBe(null);   // 분개장을 안 주면 판단 안 함
+  });
+});
+
+describe("새로 들어온 자료도 코드로 자동으로 이어진다", () => {
+  const base = { planRows: [], loanRows: [], openingRows: [], paymentRows: [] };
+  const pj = (ls: ReturnType<typeof jl>[], cur: string[], old: string[] = []) => linkStats({ ...base, journal: ls,
+    projectRows: cur.map((c, i) => ({ 행사명: `[${c}]행사`, pro_num: String(i + 1) })), oldProjectRows: old.map((c) => ({ 행사명: `[${c}]예전` })) }).find((s) => s.id === "project-journal")!;
+  const before = [jl("20261005", "11", "40100", 0, 1000, "1", { projectCode: "26100" })];
+  it("새 장부 코드가 생기면 못 이은 것으로 바로 보이고, 인트라넷 목록에 그 코드가 들어오면 손대지 않아도 이어진다", () => {
+    expect(pj(before, ["26100"])).toMatchObject({ ok: 1, of: 1, misses: [] });
+    const after = [...before, jl("20261201", "12", "45100", 300, 0, "2", { projectCode: "27001" })];   // 새 수집에 새 코드
+    expect(pj(after, ["26100"])).toMatchObject({ ok: 1, of: 2, misses: ["27001"] });                   // 점검에 바로 드러남
+    expect(pj(after, ["26100", "27001"])).toMatchObject({ ok: 2, of: 2, misses: [] });                 // 다음 수집에 인트라넷 목록이 오면 자동
+  });
+  it("지금 목록에 없는 장부 코드는 예전 인트라넷 목록에서 찾는다", () => {
+    const ls = [...before, jl("20260110", "13", "40100", 0, 50, "3", { projectCode: "093" })];
+    expect(pj(ls, ["26100"], ["093"])).toMatchObject({ ok: 2, of: 2 });
+    expect(pj(ls, ["26100"], ["093"]).note).toContain("예전 인트라넷 1개");
+  });
+  it("올해 움직임이 없는 차입금은 작년 장부의 차입금 줄로 이어진다", () => {
+    const x = { ...base, journal: [], projectRows: [], loanRows: [{ cd_trade: "0000000256" }, { cd_trade: "0000000300" }] };
+    const before = linkStats(x).find((s) => s.id === "loan-trade")!;
+    expect([before.ok, before.of]).toEqual([0, 2]);
+    const after = linkStats({ ...x, prevJournalRows: [{ cd_acctit: "29300", cd_trade: "00256" }, { cd_acctit: "93100", cd_trade: "00300" }] }).find((s) => s.id === "loan-trade")!;
+    expect([after.ok, after.of]).toEqual([1, 2]);
+    expect(after.misses).toEqual(["300"]); // 이자(931) 줄만으로는 잇지 않는다
+    expect(after.note).toContain("작년 장부 1건");
+  });
+  it("프로젝트 코드가 빈 원가 줄: 넣었다가 되돌려 0원인 줄과 금액이 남는 줄을 나눠 보여 준다", () => {
+    const ls = [
+      jl("20260130", "50004", "63300", 1190000, 0, "107"), jl("20260204", "50001", "63300", -1190000, 0, "107"),   // 서로 지워짐
+      jl("20260128", "50003", "64305", 327273, 0, "937"),                                                           // 남음
+      jl("20260301", "1", "63300", 500, 0, "9", { projectCode: "26001" }),
+    ];
+    const s = linkStats({ ...base, journal: ls, projectRows: [] }).find((x) => x.id === "journal-project")!;
+    expect([s.ok, s.of]).toEqual([1, 4]);
+    expect(s.note).toContain("서로 지워져 0원인 줄 2줄 · 금액이 남는 줄 1줄 327,273원");
+    expect(s.misses[0]).toBe("20260128 전표 50003 계정 64305 327,273원");   // 남는 줄이 먼저
+    // 위하고에서 코드를 넣어 다시 모으면 손대지 않아도 이어진다
+    const fixed = ls.map((l) => (l.voucher === "50003" ? { ...l, projectCode: "26002" } : l));
+    expect(linkStats({ ...base, journal: fixed, projectRows: [] }).find((x) => x.id === "journal-project")!.note).toContain("금액이 남는 줄 0줄 0원");
   });
 });

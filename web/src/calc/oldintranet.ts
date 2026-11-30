@@ -5,7 +5,7 @@
 //   장부 매출이 예전 계산서 금액과 같았다(코드가 맞는 키). 이름은 잇는 데 쓰지 않는다.
 // 쓰는 곳: 프로젝트 표의 계획(견적·실행가)·클라이언트·이름·끝남. 지금 인트라넷 목록에는 넣지 않는다 — 남은 예산·미발행·예상 매출은
 //   지금 인트라넷 프로젝트만(예전 행사는 모두 끝남, 사용자 2026-11-05). 지금 인트라넷에 같은 코드가 있으면 지금 것을 쓴다.
-// 예전 목록에 같은 코드가 둘 이상이면 어느 것인지 모르므로 붙이지 않고 '확인 필요'로 보인다.
+// 예전 목록에 같은 코드가 둘 이상이면 계산서 금액이 그 코드의 장부 매출과 같은 줄이 꼭 하나일 때만 그 줄로 잇고, 아니면 붙이지 않고 '확인 필요'로 보인다.
 // 예전 지급 요청 목록은 읽지 않는다: 예전 요청은 모두 끝난 건이고 원가 줄은 이미 분개장 코드로 프로젝트에 붙어 있다.
 import type { Captures } from "../localstore";
 import type { CheckResult } from "./checks";
@@ -51,9 +51,23 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
   const parsed = parseProjects(rows);
   const count = new Map<string, number>();
   for (const p of parsed.items) count.set(p.code, (count.get(p.code) ?? 0) + 1);
-  const old = new Map(parsed.items.filter((p) => count.get(p.code) === 1).map((p) => [p.code, p]));
-  const dupCodes = [...count].filter(([, n]) => n > 1).map(([c]) => c).sort();
   const cur = new Set(current.map((p) => p.code));
+  // 분개장 두 해의 코드 중 지금 인트라넷에 없는 것의 장부 매출 합(두 해). 예전 계산서 금액과 견줘 코드가 맞는지 본다.
+  const rev = new Map<string, number>();
+  for (const l of [...(prevLines ?? []), ...lines]) {
+    const c = l.projectCode;
+    if (!c || cur.has(c)) continue;
+    rev.set(c, (rev.get(c) ?? 0) + (isRevenue(l.account) ? l.credit - l.debit : 0));
+  }
+  const old = new Map(parsed.items.filter((p) => count.get(p.code) === 1).map((p) => [p.code, p]));
+  // 예전 목록에 같은 코드가 둘 이상이면: 코드가 같고 계산서 금액이 그 코드의 장부 매출과 같은 줄이 꼭 하나일 때만 그 줄로 잇는다(코드 + 금액).
+  const dupFixed: string[] = [];
+  for (const [code, n] of count) {
+    if (n < 2 || !rev.has(code)) continue;
+    const same = parsed.items.filter((p) => p.code === code && parseLooseAmount(p.invoicedRaw) === rev.get(code) && rev.get(code) !== 0);
+    if (same.length === 1) { old.set(code, same[0]!); dupFixed.push(code); }
+  }
+  const dupCodes = [...count].filter(([c, n]) => n > 1 && !old.has(c)).map(([c]) => c).sort();
 
   for (const r of res.projects) {
     if (r.inIntranet || cur.has(r.code)) continue;
@@ -65,13 +79,6 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
     r.old = { client: p.client, eventDate: p.eventDate };
   }
 
-  // 분개장 두 해의 코드 중 지금 인트라넷에 없는 것 → 예전 목록. 매출 합(두 해)과 예전 계산서 금액을 견줘 코드가 맞는지 본다.
-  const rev = new Map<string, number>();
-  for (const l of [...(prevLines ?? []), ...lines]) {
-    const c = l.projectCode;
-    if (!c || cur.has(c)) continue;
-    rev.set(c, (rev.get(c) ?? 0) + (isRevenue(l.account) ? l.credit - l.debit : 0));
-  }
   const codes = [...rev.keys()].sort();
   const hit = codes.filter((c) => old.has(c));
   const dup = codes.filter((c) => dupCodes.includes(c));
@@ -84,6 +91,7 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
   ];
   const detail = `행사명 [코드] = nm_project 두 번째 [코드]: ${hit.length}/${codes.length}`
     + ` · 장부 매출 = 예전 계산서 금액 ${hit.length - invDiff.length}/${hit.length}`
+    + (dupFixed.length ? ` · 예전 목록에 같은 코드가 둘 이상이라 계산서 금액 = 장부 매출인 줄로 이음 ${dupFixed.sort().join(", ")}` : "")
     + (dup.length ? ` · 예전 목록에 같은 코드 둘 이상 ${dup.join(", ")}` : "")
     + (miss.length ? ` · 예전 목록에 없음 ${miss.join(", ")}` : "")
     + (parsed.unreadable.length ? ` · 행사명에 [코드]가 없는 예전 줄 ${parsed.unreadable.length}개` : "");

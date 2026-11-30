@@ -95,7 +95,7 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
     meta: { asOf: inp.trial?.asOf ?? null, asOfFrom: inp.trial?.asOfFrom ?? "", openingPart: inp.opening?.part ?? null, journalLines: j.lines.length },
     links: linkStats({
       journal: j.lines, planRows: inp.planRows ?? [], loanRows: inp.loanRows ?? [], openingRows: inp.openingAllRows ?? [],
-      projectRows: inp.projectRows ?? [], paymentRows: inp.paymentRows ?? [],
+      projectRows: inp.projectRows ?? [], paymentRows: inp.paymentRows ?? [], oldProjectRows: inp.oldProjectRows ?? null, prevJournalRows: inp.prevJournalRows ?? null,
     }),
     nameChecks: [...openingKindChecks(o?.entries ?? []), ...accountNameChecks([...names].map(([code, name]) => ({ code, name })))],
   };

@@ -57,3 +57,23 @@ describe("applyOldProjects", () => {
     expect(res.projects.every((r) => !r.old)).toBe(true);
   });
 });
+
+describe("예전 목록에 같은 코드가 둘 이상일 때", () => {
+  const cur = parseProjects([]).items;
+  const rows = [old("129", "가", "533,850", "533,850", "241,770"), old("129", "나", "11,000,000", "11,000,000", "10,000,000")].map(oldProjectRow);
+  it("계산서 금액이 그 코드의 장부 매출과 같은 줄이 꼭 하나면 그 줄로 잇는다(코드 + 금액)", () => {
+    const lines = [L("20260115", "41200", 0, 11_000_000, "129")];
+    const res = projectResults(lines, cur, [], "20261130", []);
+    const chk = applyOldProjects(res, rows, cur, lines, []);
+    expect(res.projects.find((r) => r.code === "129")).toMatchObject({ name: "나", plan: { quote: 11_000_000, budget: 10_000_000 } });
+    expect(chk.status).toBe("ok");
+    expect(chk.detail).toContain("계산서 금액 = 장부 매출인 줄로 이음 129");
+  });
+  it("금액이 같은 줄이 없거나 둘이면 붙이지 않는다", () => {
+    const lines = [L("20260115", "41200", 0, 777, "129")];
+    const res = projectResults(lines, cur, [], "20261130", []);
+    const chk = applyOldProjects(res, rows, cur, lines, []);
+    expect(res.projects.find((r) => r.code === "129")!.old).toBeUndefined();
+    expect(chk.status).toBe("fail");
+  });
+});

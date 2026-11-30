@@ -8,6 +8,7 @@ import { dedupeAcrossParts, paymentKey, planRowKey, projectKey, rowKey } from ".
 import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
 import { dropTotalRows, listGaps } from "./listgaps";
+import { oldProjectRows } from "./oldintranet";
 
 export interface CheckInputs {
   /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
@@ -27,6 +28,8 @@ export interface CheckInputs {
   /** wehago_card(위하고 신용카드 카드사 매입, 전표상태 포함). 자료가 없으면 null. */
   cardRows?: RawRow[] | null;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
+  /** 올린 예전 인트라넷 프로젝트 줄(지금 줄 모양으로 바꾼 것). 없으면 null. */
+  oldProjectRows?: RawRow[] | null;
   /** 인트라넷 목록 번호(1..가장 큰 번호) 중 빠진 것. 자료가 없거나 번호 칸이 없으면 목록에 없음. */
   listGaps?: { label: string; max: number; have: number; missing: number[] }[];
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
@@ -87,7 +90,7 @@ export function inputsFromCaptures(raw: Captures): CheckInputs {
     cardRows: c.wehago_card ? once("wehago_card", rowKey) : null,
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
-    projectRows, paymentRows: payRaw.map(paymentRow),
+    projectRows, paymentRows: payRaw.map(paymentRow), oldProjectRows: oldProjectRows(c),
     listGaps: gaps, overlap,
   };
 }

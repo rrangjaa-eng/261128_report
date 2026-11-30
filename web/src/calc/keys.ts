@@ -141,6 +141,10 @@ export interface LinkRaw {
   openingRows: RawRow[];
   projectRows: RawRow[];
   paymentRows: RawRow[];
+  /** 예전 인트라넷 프로젝트 줄(oldProjectRows). 지금 목록에 없는 장부 코드를 여기서 찾는다. */
+  oldProjectRows?: RawRow[] | null;
+  /** 작년 분개장 원문 줄. 올해 움직임이 없는 차입금은 작년 장부의 차입금 줄에서 찾는다. */
+  prevJournalRows?: RawRow[] | null;
 }
 
 /** 한 줄: of 줄 중 ok 줄이 키로 이어짐. of=0 이면 자료 없음. examples 는 못 이은 것 몇 개(값 아닌 코드·번호만). */
@@ -156,17 +160,32 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const jTrades = new Set(x.journal.map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   const jProjects = new Set(x.journal.map((l) => l.projectCode).filter((c): c is string => !!c));
 
+  // 서로 지워지는 줄: 키가 빈 줄을 계정 + 거래처코드로 묶어 차변 − 대변 합이 0이면 넣었다가 되돌린 줄이다(금액에 영향 없음). 남는 줄만 손봐야 한다.
+  const won = (v: number) => Math.round(v).toLocaleString("ko-KR");
+  const split = (ls: JournalLine[]) => {
+    const sum = new Map<string, number>();
+    const k = (l: JournalLine) => `${l.account}|${tradeKey(l.tradeCode)}`;
+    for (const l of ls) sum.set(k(l), (sum.get(k(l)) ?? 0) + l.debit - l.credit);
+    const left = ls.filter((l) => sum.get(k(l)) !== 0);
+    return { left, cancelled: ls.length - left.length, amount: left.reduce((t, l) => t + l.debit - l.credit, 0) };
+  };
+  const lineId = (l: JournalLine) => `${l.date} 전표 ${l.voucher} 계정 ${l.account} ${won(l.debit - l.credit)}원`;
+
   // 1. 분개장 안: 거래처가 있어야 하는 계정 줄에 거래처코드가 있나.
   const needTrade = x.journal.filter((l) => ["108", "110", "120", "251", "252", "253", "259", "260", "293"].includes(l.account.slice(0, 3)));
   const noTrade = needTrade.filter((l) => !tradeKey(l.tradeCode));
+  const nt = split(noTrade);
   out.push({ id: "journal-trade", title: "분개장 채권·채무·차입금 줄 → 거래처코드", key: "cd_trade", ok: needTrade.length - noTrade.length, of: needTrade.length,
-    note: "외상매출금·받을어음·미수금·외상매입금·지급어음·미지급금·선수금·차입금 줄", misses: noTrade.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
+    note: `외상매출금·받을어음·미수금·외상매입금·지급어음·미지급금·선수금·차입금 줄${noTrade.length ? ` · 코드 없는 줄 가운데 서로 지워져 0원인 줄 ${nt.cancelled}줄 · 금액이 남는 줄 ${nt.left.length}줄 ${won(nt.amount)}원` : ""}`,
+    misses: (nt.left.length ? nt.left : noTrade).slice(0, MISS_MAX).map(lineId) });
 
   // 2. 분개장 매출·원가 줄 → 프로젝트 [코드].
   const pl = x.journal.filter((l) => { const n = Number(l.account.slice(0, 3)); return n >= 401 && n <= 799; });
   const noProj = pl.filter((l) => !l.projectCode);
+  const np = split(noProj);
   out.push({ id: "journal-project", title: "분개장 매출·원가 줄 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: pl.length - noProj.length, of: pl.length,
-    note: "코드가 없는 줄은 프로젝트·팀 수익률에서 '프로젝트 모름'으로 빠짐", misses: noProj.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
+    note: `코드가 없는 줄은 프로젝트·팀 수익률에서 '프로젝트 모름'으로 빠짐${noProj.length ? ` · 그중 서로 지워져 0원인 줄 ${np.cancelled}줄 · 금액이 남는 줄 ${np.left.length}줄 ${won(np.amount)}원(위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어짐)` : ""}`,
+    misses: (np.left.length ? np.left : noProj).slice(0, MISS_MAX).map(lineId) });
 
   // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).
   const rev = pl.filter((l) => Number(l.account.slice(0, 3)) <= 450);
@@ -194,12 +213,15 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   out.push({ id: "plan-trade", title: "자금계획 거래처코드 → 분개장 거래처", key: "cd_trade", ok: pt.length - ptMiss.length, of: pt.length,
     note: `거래처코드가 빈 자금계획 줄 ${plan.length - pt.length}줄`, misses: [...new Set(ptMiss.map((p) => tradeKey(p.tradeCode)))].slice(0, MISS_MAX) });
 
-  // 5. 차입금현황 → 분개장 차입금(260·293) 거래처.
-  const loanTrades = new Set(x.journal.filter((l) => ["260", "293"].includes(l.account.slice(0, 3))).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+  // 5. 차입금현황 → 분개장 차입금(260·293) 거래처. 올해 장부에 없으면(올해 빌리거나 갚은 적 없음) 작년 장부의 차입금 줄에서 찾는다.
+  const isLoanAcct = (a: unknown) => ["260", "293"].includes(str(a).slice(0, 3));
+  const loanTrades = new Set(x.journal.filter((l) => isLoanAcct(l.account)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+  const prevLoanTrades = new Set((x.prevJournalRows ?? []).filter((r) => isLoanAcct(r.cd_acctit)).map((r) => tradeKey(r.cd_trade)).filter(Boolean));
   const loans = x.loanRows.map((r) => tradeKey(r.cd_trade));
-  const loanMiss = loans.filter((t) => !t || !loanTrades.has(t));
-  out.push({ id: "loan-trade", title: "차입금현황 → 분개장 차입금 거래처", key: "cd_trade", ok: loans.length - loanMiss.length, of: loans.length,
-    note: "올해 분개장에 그 차입금 줄이 없으면(움직임 없음) 못 찾을 수 있음", misses: loanMiss.slice(0, MISS_MAX).map((t) => t || "코드 없음") });
+  const loanPrev = loans.filter((t) => t && !loanTrades.has(t) && prevLoanTrades.has(t));
+  const loanMiss = loans.filter((t) => !t || (!loanTrades.has(t) && !prevLoanTrades.has(t)));
+  out.push({ id: "loan-trade", title: "차입금현황 → 분개장 차입금 거래처(올해·작년)", key: "cd_trade", ok: loans.length - loanMiss.length, of: loans.length,
+    note: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부 ${loanPrev.length}건(올해 빌리거나 갚은 줄이 없는 차입금)`, misses: loanMiss.slice(0, MISS_MAX).map((t) => t || "코드 없음") });
 
   // 6. 거래처별초기이월 거래처 줄 → 거래처코드.
   const opTrade = x.openingRows.filter((r) => "cd_trade" in r);
@@ -207,14 +229,19 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   out.push({ id: "opening-trade", title: "거래처별초기이월 거래처 줄 → 거래처코드", key: "cd_trade", ok: opTrade.length - opMiss.length, of: opTrade.length,
     note: opTrade.length ? "" : "받은 초기이월에 거래처 칸이 없음(계정 합계만)", misses: opMiss.slice(0, MISS_MAX).map((r) => `계정 ${str(r.cd_acctit)}`) });
 
-  // 7. 인트라넷 프로젝트 → 분개장 프로젝트 코드.
+  // 7. 분개장 프로젝트 코드 → 인트라넷 프로젝트(지금 목록, 없으면 예전 목록). 장부가 기준이므로 장부 코드가 인트라넷에서 찾아지는지를 센다.
   const projs = x.projectRows.map((r) => ({ code: projectCode(r.행사명), pro: str(r.pro_num) }));
   const pc = projs.filter((p) => p.code);
-  const pcMiss = pc.filter((p) => !jProjects.has(p.code!));
   const pCodes = new Set(pc.map((p) => p.code!));
-  const jOnly = [...jProjects].filter((c) => !pCodes.has(c)).sort();
-  out.push({ id: "project-journal", title: "인트라넷 프로젝트 → 분개장 프로젝트", key: "행사명 [코드] = nm_project [코드]", ok: pc.length - pcMiss.length, of: pc.length,
-    note: `행사명에 [코드]가 없는 프로젝트 ${projs.length - pc.length}개 · 아직 장부 줄이 없는 프로젝트도 못 찾음으로 셈${jOnly.length ? ` · 인트라넷에 없는 분개장 코드 ${jOnly.length}개(예: ${jOnly.slice(0, 5).join(", ")})` : ""}`, misses: pcMiss.slice(0, MISS_MAX).map((p) => p.code!) });
+  const oCodes = new Set((x.oldProjectRows ?? []).map((r) => projectCode(r.행사명)).filter((c): c is string => !!c));
+  const jCodes = [...jProjects].sort();
+  const viaOld = jCodes.filter((c) => !pCodes.has(c) && oCodes.has(c));
+  const nowhere = jCodes.filter((c) => !pCodes.has(c) && !oCodes.has(c));
+  const noLedger = pc.filter((p) => !jProjects.has(p.code!));
+  out.push({ id: "project-journal", title: "분개장 프로젝트 코드 → 인트라넷 프로젝트(지금·예전)", key: "nm_project 인트라넷 [코드] = 행사명 [코드]", ok: jCodes.length - nowhere.length, of: jCodes.length,
+    note: `지금 인트라넷 ${jCodes.length - viaOld.length - nowhere.length}개 · 예전 인트라넷 ${viaOld.length}개 · 어느 목록에도 없음 ${nowhere.length}개`
+      + ` · 행사명에 [코드]가 없는 인트라넷 프로젝트 ${projs.length - pc.length}개 · 아직 장부 줄이 없는 인트라넷 프로젝트 ${noLedger.length}개(장부에 들어오면 자동으로 이어짐)`,
+    misses: nowhere.slice(0, MISS_MAX) });
 
   // 8. 지급 요청 → 인트라넷 프로젝트(pro_num). 행사명 [코드]와 pro_num 프로젝트의 [코드]가 다르면 못 이음으로 센다.
   const byPro = new Map(projs.filter((p) => p.pro).map((p) => [p.pro, p.code]));
