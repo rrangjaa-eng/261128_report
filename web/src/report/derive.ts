@@ -20,7 +20,10 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
   add(fw.payDate, 0, payTotal);
 
   const expDay = new Map<string, { in: Won; out: Won }>();
+  // 체크해 금요일 출금에 넣은 지급 요청은 '예상'(req_<요청 id>)에서 뺀다(두 번 세지 않게).
+  const taken = new Set(payouts.filter((p) => p.checked).map((p) => `req_${p.id}`));
   for (const e of fw.expected ?? []) {
+    if (taken.has(e.id)) continue;
     const v = expDay.get(e.date) ?? { in: 0, out: 0 };
     if (e.kind === "들어옴") v.in += e.amount; else v.out += e.amount;
     expDay.set(e.date, v);

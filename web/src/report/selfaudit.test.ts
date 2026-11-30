@@ -1,0 +1,51 @@
+// 표 × 규칙 전수 점검(selfaudit.ts)이 손자료에서 돌아가고, 계산 표 규칙이 모두 통과하는지.
+// 실제 자료로는 같은 함수를 스크래치에서 돌린다(회사 자료는 저장소에 두지 않음).
+import { describe, it, expect } from "vitest";
+import { auditAll } from "./selfaudit";
+import { buildOwn } from "./fromCalc";
+import { renderCeoMonth, unlinkOtherMonth } from "./docs";
+import type { Captures } from "../localstore";
+
+const at = "2026-11-30T00:00:00Z";
+const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
+  ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "", nm_dept: "[0001]1팀" });
+const caps = {
+  wehago_journal: { label: "분개장", parts: { a: { at, rows: [
+    j("20261110", "1", "1", "10800", "외상매출금", 500, 0, "1", "A", "[P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, 500, "1", "A", "[P1] 행사"),
+    j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+  ] } } },
+  wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [
+    { cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 }, { cd_acctit: "10800", nm_acctit: "외상매출금", llp: 500, rrp: 0 },
+    { cd_acctit: "40100", nm_acctit: "용역매출", llp: 0, rrp: 500 }, { cd_acctit: "45500", nm_acctit: "외주용역비", llp: 200, rrp: 0 }, { cd_acctit: "33100", nm_acctit: "자본금", llp: 0, rrp: 1000 },
+  ], info: { 기준일: "2026-11-30" } } } },
+  wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 1000 }] } } },
+  wehago_plan: { label: "자금계획 요약", parts: { "gisu=2&date=202612": { at, rows: [{ cd_fitem: "1" }] } } },
+  wehago_plan_detail: { label: "자금계획", parts: { "gisu=2&date=202612&cd_fitem=1": { at, rows: [
+    { date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" },
+    { date: "20261210", yn_inout: "입금", nm_fitem: "매출", cd_trade: "1", nm_trade: "A", mn_fplan: "500" },
+  ] } } },
+  intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 번호: "1", 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "발행", 견적금액: "500", 실행가: "300" }] } } },
+} as unknown as Captures;
+
+describe("표 × 규칙 전수 점검", () => {
+  it("모든 화면을 만들고, 계산 표 규칙에 실패가 없다", () => {
+    const r = auditAll(caps, "20261130")!;
+    expect(r.length).toBeGreaterThan(60);
+    const fails = r.filter((x) => x.status === "실패" && !/점검 \//.test(x.table));
+    expect(fails).toEqual([]);
+  });
+  it("자료가 없으면 null", () => {
+    expect(auditAll({} as Captures, "20261130")).toBeNull();
+  });
+  it("월간 보고의 달이 본인 확인표와 다르면 그 달 숫자 링크를 뗀다(다른 거래처로 가지 않게)", () => {
+    const own = buildOwn(caps, "20261130", { minCash: null })!.model;
+    const mm = buildOwn(caps, "20261130", { minCash: null, focus: "month" })!.model;
+    expect(mm.lastMonth.month).not.toBe(own.lastMonth.month);
+    const raw = renderCeoMonth(mm, { added: new Set() } as never);
+    expect(raw).toMatch(/href="#own\/(in|out)-/);
+    const h = unlinkOtherMonth(raw, mm, own);
+    expect(h).not.toMatch(/href="#own\/(in-|out-|inout")/);
+    expect(h).toMatch(/href="#own\/sales"/); // 11/30 은 두 모델 모두 11월 매출이라 그대로 둔다
+    expect(unlinkOtherMonth(raw, mm, mm)).toBe(raw);
+  });
+});

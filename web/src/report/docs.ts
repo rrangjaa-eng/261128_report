@@ -295,6 +295,16 @@ function inOutAnnex(m: ReportModel) {
     ...(lm.deposit ? [`<tr><th colspan="2">정기예금 ${lm.deposit > 0 ? "넣음" : "뺌"}(위 합계에 없음)</th>${n(eok(Math.abs(lm.deposit)))}</tr>`] : [])]);
 }
 
+/** 월간 보고(그달 모델)의 숫자 링크 중, 본인 확인표(이번 달 모델)와 달이 달라 다른 숫자로 가는 것은 링크를 뗀다.
+ *  예: 11/30 기준 월간은 11월 들고 남, 본인 확인표는 10월 들고 남 → in0 이 다른 거래처를 가리킴. */
+export function unlinkOtherMonth(html: string, mm: ReportModel, own: ReportModel): string {
+  const salesOff = mm.monthSales.month !== own.monthSales.month || mm.profit.month.label !== own.profit.month.label;
+  const flowOff = mm.lastMonth.month !== own.lastMonth.month;
+  const off = (r: string) => (salesOff && /^(sales|profit-|o-dept|team-)/.test(r)) || (flowOff && /^(inout$|in-|out-)/.test(r));
+  if (!salesOff && !flowOff) return html;
+  return html.replace(/<a class="ref" href="#own\/([^"]*)">([\s\S]*?)<\/a>/g, (a, r: string, inner: string) => (off(r) ? inner : a));
+}
+
 export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const lm = m.lastMonth, p = m.profit, y = m.asOf.slice(0, 4), pm = m.prevMonth, od = m.overdue;
   const nowEnd = m.yearMonths.find((f) => f.month === lm.month)?.end ?? m.fourWeeks.opening;
