@@ -3,7 +3,8 @@
 // 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 성과 사례(결과가 확인된 고유 건) / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
 
-export const AREAS = ["자금·출납", "예산·실적", "회계·마감", "비용·정산", "경영진 보고·의사결정 지원", "내부통제·프로세스 개선", "기타"] as const;
+// 분개장 근거로 묶은 5개 분야 + 기타(직접 고르는 다른 업무). 사용자 2026-11-30, 제안 문서 https://claude.ai/artifact/Sqjtg38CtPW1cvC6yQHsio
+export const AREAS = ["회계·마감", "자금·출납", "세무·급여", "프로젝트·경영 보고", "내부통제·개선", "기타"] as const;
 export type Area = (typeof AREAS)[number];
 export const ROLES = ["직접 처리", "검토", "제안", "조율", "최종 승인"] as const;
 export type Role = (typeof ROLES)[number];
@@ -98,8 +99,8 @@ export const SITE_EVENTS = ["이체 파일", "대표 보고 인쇄", "경영관�
 export type SiteEventType = (typeof SITE_EVENTS)[number];
 /** 사이트 기록의 분야(일지로 만들 때·처리량에 넣을 때). */
 export const EVENT_AREA: Record<SiteEventType, Area> = {
-  "이체 파일": "자금·출납", "대표 보고 인쇄": "경영진 보고·의사결정 지원", "경영관리 보고 인쇄": "경영진 보고·의사결정 지원",
-  "대표 보고 고침": "경영진 보고·의사결정 지원", "자료 수집": "회계·마감",
+  "이체 파일": "자금·출납", "대표 보고 인쇄": "프로젝트·경영 보고", "경영관리 보고 인쇄": "프로젝트·경영 보고",
+  "대표 보고 고침": "프로젝트·경영 보고", "자료 수집": "회계·마감",
 };
 export interface SiteEvent {
   id: string;              // 같은 일이 두 번 남지 않게 만든 열쇠(종류|기준)

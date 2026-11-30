@@ -114,7 +114,7 @@ export function yearCases(p: Period, picks: string[] | undefined): Unit[] {
 export function contributions(p: Period) {
   const us = [...p.achievements, ...p.progressed.filter((u) => !p.achievements.includes(u))];
   return {
-    decision: us.filter((u) => u.area === "경영진 보고·의사결정 지원" || u.entries.some((e) => e.date <= p.end && (e.detail?.decision || e.detail?.decisionNeeded?.trim()))),
+    decision: us.filter((u) => u.area === "프로젝트·경영 보고" || u.entries.some((e) => e.date <= p.end && (e.detail?.decision || e.detail?.decisionNeeded?.trim()))),
     risk: us.filter((u) => u.kind === "이슈"),
     improve: us.filter((u) => u.kind === "개선"),
   };

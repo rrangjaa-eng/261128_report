@@ -2,7 +2,10 @@
 // 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
 import type { Backend } from "../localstore";
-import { emptyWorklog, readWorklog, type Report, type Worklog } from "./model";
+import { emptyWorklog, readWorklog as readRaw, type Report, type Worklog } from "./model";
+import { migrateAreas } from "./area";
+/** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). */
+const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? migrateAreas(w) : null; };
 
 type Stamped = { id: string; updatedAt: string };
 function byId<T extends Stamped>(a: T[], b: T[]): T[] {

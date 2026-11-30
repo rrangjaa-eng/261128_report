@@ -8,7 +8,7 @@ const T = "2026-11-30T00:00:00Z";
 let seq = 0;
 const entry = (p: Partial<Entry> & Pick<Entry, "date" | "text">): Entry =>
   ({ id: `e${++seq}`, area: "자금·출납", qty: [], caseId: null, createdAt: T + seq, updatedAt: T, ...p });
-const kase = (id: string, title: string, p: Partial<Case> = {}): Case => ({ id, title, area: "비용·정산", createdAt: T, updatedAt: T, ...p });
+const kase = (id: string, title: string, p: Partial<Case> = {}): Case => ({ id, title, area: "회계·마감", createdAt: T, updatedAt: T, ...p });
 const wl = (entries: Entry[], cases: Case[] = []): Worklog => ({ ...emptyWorklog(), entries, cases });
 const agg = (w: Worklog, kind: "week" | "month" | "year", d: string) => { const p = periodOf(kind, d); return aggregate(w, kind, p.start, p.end); };
 
@@ -42,9 +42,9 @@ describe("2. 전표 100건을 한 줄로", () => {
 const dupCase = () => {
   const c = kase("c1", "거래처 A 중복 청구");
   const es = [
-    entry({ date: "2026-11-30", area: "비용·정산", text: "중복 청구 발견", caseId: "c1", detail: { problem: "같은 세금계산서로 지급요청 2건", action: "지급 보류 요청", role: "직접 처리" } }),
-    entry({ date: "2026-12-02", area: "비용·정산", text: "지급 요청 정정", caseId: "c1", detail: { result: "중복 청구 420만 원을 지급 전에 발견해 정정", resultDate: "2026-12-02", metrics: [{ name: "중복 청구", before: null, after: null, value: 4200000, unit: "원" }] } }),
-    entry({ date: "2026-12-04", area: "내부통제·프로세스 개선", text: "재발 방지 절차 추가", caseId: "c1", detail: { action: "지급 전 계산서 번호 중복 확인 절차 제안", role: "제안", result: "절차 추가", resultDate: "2026-12-04" } }),
+    entry({ date: "2026-11-30", area: "회계·마감", text: "중복 청구 발견", caseId: "c1", detail: { problem: "같은 세금계산서로 지급요청 2건", action: "지급 보류 요청", role: "직접 처리" } }),
+    entry({ date: "2026-12-02", area: "회계·마감", text: "지급 요청 정정", caseId: "c1", detail: { result: "중복 청구 420만 원을 지급 전에 발견해 정정", resultDate: "2026-12-02", metrics: [{ name: "중복 청구", before: null, after: null, value: 4200000, unit: "원" }] } }),
+    entry({ date: "2026-12-04", area: "내부통제·개선", text: "재발 방지 절차 추가", caseId: "c1", detail: { action: "지급 전 계산서 번호 중복 확인 절차 제안", role: "제안", result: "절차 추가", resultDate: "2026-12-04" } }),
   ];
   return wl(es, [c]);
 };
@@ -104,9 +104,9 @@ describe("5. 중복 합산 없음", () => {
 describe("6. 수치 없는 의사결정 지원", () => {
   it("내 역할과 경영진 결정이 따로 나온다", () => {
     const w = wl([
-      entry({ date: "2026-12-01", area: "경영진 보고·의사결정 지원", text: "협력사 지급 일정 변경안 작성", caseId: "c3", detail: { action: "월말 일괄 지급을 15일·말일 두 번으로 나누는 안 제안", role: "제안", decisionNeeded: "변경안 승인 여부" } }),
-      entry({ date: "2026-12-03", area: "경영진 보고·의사결정 지원", text: "대표 보고", caseId: "c3", detail: { decision: { by: "대표이사", what: "지급 일정 변경안", outcome: "승인", date: "2026-12-03" }, result: "1월 지급부터 적용하기로 결정", resultDate: "2026-12-03" } }),
-    ], [kase("c3", "협력사 지급 일정 변경", { area: "경영진 보고·의사결정 지원" })]);
+      entry({ date: "2026-12-01", area: "프로젝트·경영 보고", text: "협력사 지급 일정 변경안 작성", caseId: "c3", detail: { action: "월말 일괄 지급을 15일·말일 두 번으로 나누는 안 제안", role: "제안", decisionNeeded: "변경안 승인 여부" } }),
+      entry({ date: "2026-12-03", area: "프로젝트·경영 보고", text: "대표 보고", caseId: "c3", detail: { decision: { by: "대표이사", what: "지급 일정 변경안", outcome: "승인", date: "2026-12-03" }, result: "1월 지급부터 적용하기로 결정", resultDate: "2026-12-03" } }),
+    ], [kase("c3", "협력사 지급 일정 변경", { area: "프로젝트·경영 보고" })]);
     const t = draftItems(w, "month", "2026-12-01", "2026-12-31").map((x) => x.text).join("\n");
     expect(t).toContain("(역할: 제안)".replace("(역할: 제안)", "결과: 1월 지급부터 적용하기로 결정"));
     expect(t).toContain("대표 결정: 대표이사 「지급 일정 변경안」 승인 (12. 3.)");
@@ -180,8 +180,8 @@ describe("할 일", () => {
       { id: "t1", title: "12월 법인카드 정산", due: "2026-12-01", createdAt: T, updatedAt: T },
       { id: "t2", kind: "개선", title: "지급 승인 절차 개선안", createdAt: T, updatedAt: T }] };
     expect(todoList(w, "2026-12-02").overdue.map((t) => t.id)).toEqual(["t1"]);
-    w = completeTodo(w, "t1", { date: "2026-12-02", area: "비용·정산", now: T, entryId: "x1" });
-    w = completeTodo(w, "t2", { date: "2026-12-03", area: "내부통제·프로세스 개선", result: "대표 결재 단계 1개 줄임", now: T, entryId: "x2" });
+    w = completeTodo(w, "t1", { date: "2026-12-02", area: "회계·마감", now: T, entryId: "x1" });
+    w = completeTodo(w, "t2", { date: "2026-12-03", area: "내부통제·개선", result: "대표 결재 단계 1개 줄임", now: T, entryId: "x2" });
     const p = aggregate(w, "week", "2026-11-30", "2026-12-06");
     expect([p.entries.length, p.achievements.length]).toEqual([2, 1]);
     expect(p.achievements[0]!.confirmedOn).toBe("2026-12-03");
@@ -231,10 +231,12 @@ describe("점검표 근거: 같은 제목 사안·사이트 기록", () => {
       [kase("c1", "중복 지급요청"), kase("c2", "중복 지급요청")]);
     expect(agg(w, "week", "2026-12-01").achievements.length).toBe(2);
   });
-  it("사이트 기록(후보)은 누르기 전에는 어떤 숫자에도 들지 않는다", async () => {
+  it("사이트 기록은 처리량에만 저절로 든다(출처 표시, 성과·일지 건수에는 안 듦, 검토 라-2)", async () => {
     const { addEvents, transferEvent } = await import("./events");
     const w = addEvents(wl([]), [transferEvent({ madeAt: "2026-12-01T01:00:00Z", payDate: "20261204", file: "x.xlsx", items: [{ sig: "s", amount: 10 }] })], T);
     const p = agg(w, "week", "2026-12-01");
-    expect(p.entries.length + p.qty.length + p.achievements.length + p.progressed.length).toBe(0);
+    expect(p.entries.length + p.achievements.length + p.progressed.length).toBe(0);
+    expect(p.qty.every((q) => q.site)).toBe(true);
+    expect(p.qty.length).toBeGreaterThan(0);
   });
 });

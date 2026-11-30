@@ -1,22 +1,21 @@
 // 분야를 사이트가 정한다(사용자 2026-11-30 「분야를 사이트가 측정해서 정하게 해」). 외부 AI 없이 규칙으로만.
 // 순서: 이은 사안의 분야 → 전에 고쳐 준 같은 표현 → 적은 글의 단어 → 근거 번호 종류 → 처리량 항목. 못 정하면 「분야 확인 필요」(기타로 넘기지 않음).
 // 사용자가 고치면 그 표현(숫자·날짜를 뺀 글)을 기억해 다음에 같은 표현이 나오면 그 분야로 정한다.
-import type { Area, Detail, Qty, Worklog } from "./model";
-import { EVENT_AREA } from "./model";
+import type { Area, Detail, Entry, Qty, Worklog } from "./model";
+import { AREAS, EVENT_AREA } from "./model";
 
 export interface AreaGuess { area: Area | null; why: string }
 
-/** 분야별 단어(많이 맞는 쪽, 같으면 앞 줄). */
+/** 분야별 단어(많이 맞는 쪽, 같으면 앞 줄). 분개장 전표 갈래를 5개로 묶은 것(제안 문서). 앞 줄일수록 좁은 분야. */
 const WORDS: [Area, string[]][] = [
-  ["자금·출납", ["대량이체", "이체", "자금계획", "자금", "잔액", "입금", "출금", "출납", "예금", "계좌", "송금", "지급일", "대출", "환전"]],
-  ["회계·마감", ["전표", "분개", "장부", "마감", "결산", "부가세", "원천세", "법인세", "세금계산서", "연말정산", "신고", "계정", "증빙", "자료 수집", "감사"]],
-  ["비용·정산", ["법인카드", "카드", "경비", "정산", "지급요청", "비용", "영수증", "출장비", "급여", "사업소득", "기타소득"]],
-  ["예산·실적", ["예산", "실적", "수익률", "견적", "원가", "프로젝트", "손익", "계획 대비"]],
-  ["경영진 보고·의사결정 지원", ["대표 보고", "경영관리", "의사결정", "보고서", "보고", "결재", "대표"]],
-  ["내부통제·프로세스 개선", ["내부통제", "통제", "절차", "프로세스", "규정", "매뉴얼", "중복", "점검", "개선"]],
+  ["세무·급여", ["4대보험", "사대보험", "급여", "원천세", "사업소득", "기타소득", "연말정산", "퇴직", "상여", "보험료", "부가세", "법인세", "세무", "세금", "신고"]],
+  ["자금·출납", ["대량이체", "카드대금", "지급요청", "자금계획", "이체", "지급", "출금", "입금", "송금", "잔액", "정기예금", "예금", "적금", "대출", "차입", "이자", "지원금", "환전", "계좌", "자금", "출납", "미수", "회수"]],
+  ["회계·마감", ["법인카드", "카드", "전표", "분개", "장부", "마감", "결산", "계산서", "매입", "매출", "선급금", "경비", "영수증", "증빙", "계정", "감사", "자료 수집", "정산", "비용"]],
+  ["프로젝트·경영 보고", ["프로젝트", "수익률", "손익", "견적", "예산", "원가", "실적", "대표 보고", "경영관리", "의사결정", "보고서", "보고", "결재", "대표"]],
+  ["내부통제·개선", ["내부통제", "통제", "절차", "프로세스", "규정", "매뉴얼", "중복", "점검", "개선", "자동화"]],
 ];
 /** 근거 번호 종류 → 분야. */
-const BY_KEY: Record<string, Area> = { 지급요청: "비용·정산", 전표: "회계·마감", 프로젝트: "예산·실적", "세금 신고": "회계·마감" };
+const BY_KEY: Record<string, Area> = { 지급요청: "자금·출납", 전표: "회계·마감", 프로젝트: "프로젝트·경영 보고", "세금 신고": "세무·급여" };
 
 /** 기억용 표현: 숫자·날짜·기호를 빼고 띄어쓰기 하나로. */
 export const phraseKey = (text: string) => text.replace(/[0-9０-９]+/g, " ").replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
@@ -73,4 +72,46 @@ export function suggestAreas(e: { id?: string; text: string; date: string; creat
     for (const ev of wl.events ?? []) if (ev.date === e.date && Math.abs(Date.parse(ev.at) - at) <= 2 * 3600_000) bump(EVENT_AREA[ev.type], 0.5, `같은 시각 사이트 기록 「${ev.label.slice(0, 30)}」`);
   }
   return [...score.entries()].sort((a, b) => b[1].s - a[1].s).slice(0, 2).map(([area, x]) => ({ area, why: x.why }));
+}
+
+// ───────── 예전 분야 → 새 분야(사용자 채택 2026-11-30) ─────────
+/** 이름만 바뀐 분야. */
+const RENAMED: Record<string, Area> = { "예산·실적": "프로젝트·경영 보고", "경영진 보고·의사결정 지원": "프로젝트·경영 보고", "내부통제·프로세스 개선": "내부통제·개선" };
+/** 둘 이상으로 갈린 분야: 단어로 다시 정할 때 고를 수 있는 분야와, 못 정할 때 갈 곳(null = 분야 확인 필요). */
+const SPLIT: Record<string, { to: Area[]; fallback: Area | null }> = {
+  "비용·정산": { to: ["회계·마감", "자금·출납", "세무·급여"], fallback: "회계·마감" },
+};
+const NONE: Pick<Worklog, "cases" | "areaLearn"> = { cases: [], areaLearn: {} };
+const isArea = (x: string): x is Area => (AREAS as readonly string[]).includes(x);
+/** 예전 분야 하나를 옮긴다. check = 못 정해 「분야 확인 필요」. */
+function moveArea(old: string, x: { text: string; qty?: Qty[]; detail?: Detail }): { area: Area; why?: string; check?: true } {
+  if (RENAMED[old]) return { area: RENAMED[old]! };
+  const sp = SPLIT[old];
+  if (!sp) return isArea(old) ? { area: old } : { area: "기타", check: true };
+  const g = guessArea(x, NONE);
+  if (g.area && sp.to.includes(g.area)) return { area: g.area, why: `분야 목록 바뀜(예전 「${old}」) · ${g.why}` };
+  return sp.fallback ? { area: sp.fallback, why: `분야 목록 바뀜(예전 「${old}」)` } : { area: "기타", check: true };
+}
+/** 불러온 일지의 예전 분야 이름을 새 목록으로 옮긴다(확정 보고서는 그대로). 바뀐 것이 없으면 같은 것을 돌려준다. */
+export function migrateAreas(wl: Worklog): Worklog {
+  const old = (a: string | undefined) => a != null && !isArea(a);
+  const autoCheck = (e: Entry) => e.areaCheck && e.area === "기타";
+  if (!wl.entries.some((e) => old(e.area)) && !wl.cases.some((c) => old(c.area)) && !wl.todos.some((t) => old(t.area))
+    && !(wl.routines ?? []).some((r) => old(r.area)) && !Object.values(wl.areaLearn ?? {}).some((x) => old(x.area))) return wl;
+  const cases = wl.cases.map((c) => (old(c.area) ? { ...c, area: moveArea(c.area, { text: c.title }).area } : c));
+  const entries = wl.entries.map((e) => {
+    if (!old(e.area) || autoCheck(e)) return e;
+    const m = moveArea(e.area, e);
+    const { areaWhy: _w, areaCheck: _c, ...rest } = e;
+    return { ...rest, area: m.area, ...(m.check ? { areaCheck: true as const } : m.why ? { areaWhy: m.why } : e.areaWhy ? { areaWhy: e.areaWhy } : {}) };
+  });
+  const todos = wl.todos.map((t) => (old(t.area) ? { ...t, area: moveArea(t.area!, { text: t.title }).area } : t));
+  const routines = wl.routines?.map((r) => (old(r.area) ? { ...r, area: moveArea(r.area!, { text: r.title }).area } : r));
+  const areaLearn: NonNullable<Worklog["areaLearn"]> = {};
+  for (const [k, v] of Object.entries(wl.areaLearn ?? {})) {
+    if (!old(v.area)) { areaLearn[k] = v; continue; }
+    const m = moveArea(v.area, { text: k });
+    if (!m.check) areaLearn[k] = { ...v, area: m.area };   // 못 정한 표현은 잊는다(틀린 기억으로 정하지 않게)
+  }
+  return { ...wl, cases, entries, todos, ...(routines ? { routines } : {}), ...(wl.areaLearn ? { areaLearn } : {}) };
 }

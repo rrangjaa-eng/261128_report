@@ -17,16 +17,19 @@ describe("반복 업무 틀·지킨 것(나-1·가-6)", () => {
     expect(occurrence(base.routines![0]!, "2099-01-06")).toBe("2099-01-08");   // 2099-01-05 월요일 → 목
     expect(occurrence(base.routines![1]!, "2099-02-10")).toBe("2099-02-28");
     const a = syncRoutineTodos(base, "2099-01-06", t, mk);
-    expect(a.todos.map((x) => [x.title, x.due])).toEqual([["주간 자금계획", "2099-01-08"], ["월 마감", "2099-01-31"]]);
+    // 만든 날(1. 1.)부터 오늘까지 빠진 회차도 채운다(검토 나-5).
+    expect(a.todos.map((x) => [x.title, x.due])).toEqual([["주간 자금계획", "2099-01-01"], ["주간 자금계획", "2099-01-08"], ["월 마감", "2099-01-31"]]);
     expect(syncRoutineTodos(a, "2099-01-07", t, mk)).toBe(a);
   });
   it("기한 안에 하면 지킴, 지나도 안 했으면 못 지킴, 기한 전은 셈에서 뺌", () => {
     let w = syncRoutineTodos(base, "2099-01-06", t, mk);
-    const id = w.todos[0]!.id;
+    const id = w.todos.find((x) => x.due === "2099-01-08")!.id;
     w = completeTodo(w, id, { date: "2099-01-09", area: "자금·출납", now: t, entryId: "e1" });
     expect(keptRows(w, "2099-01-05", "2099-01-11", "2099-01-12").map((r) => [r.task, r.kept])).toEqual([["주간 자금계획", false]]);
     expect(keptRows(w, "2099-01-01", "2099-01-31", "2099-01-12").find((r) => r.task === "월 마감")!.kept).toBeNull();
-    expect(yearGrid(w, "2099", "2099-02-01").map((g) => [g.task, g.months[0]])).toEqual([["주간 자금계획", "○"], ["월 마감", "○"]]);
+    // 1. 31.은 토요일 → 2. 2.(월)까지 기한이라 2. 1.에는 아직 셈에서 뺀다.
+    expect(yearGrid(w, "2099", "2099-02-01").map((g) => [g.task, g.months[0]])).toEqual([["주간 자금계획", "○"]]);
+    expect(yearGrid(w, "2099", "2099-02-03").map((g) => [g.task, g.months[0]])).toEqual([["주간 자금계획", "○"], ["월 마감", "○"]]);
   });
 });
 
@@ -89,7 +92,7 @@ describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)"
     expect(feb.decided).toEqual([{ title: "청년 고용 지원금", type: "돈을 받아 옴", amount: 9_000_000 }]);
     const mar = moneyIn(w, "2099-03-01", "2099-03-31");
     expect(mar.rows.map((x) => [x.amount, x.basis])).toEqual([[3_000_000, "전표 V-1"]]);
-    expect(mar.decided).toEqual([]);
+    expect(mar.decided).toEqual([{ title: "청년 고용 지원금", type: "돈을 받아 옴", amount: 6_000_000, rest: true }]);   // 일부 확정 뒤 남은 금액(검토 나-11)
     expect(moneyIn(w, "2099-01-01", "2099-12-31").rows.reduce((a, x) => a + x.amount, 0)).toBe(6_000_000);
   });
   it("성과는 선정한 달에 한 번, 입금 달 보고서엔 확정 금액 표", () => {
@@ -143,10 +146,10 @@ describe("자료 늦음·미리 처리(사용자 2026-11-30, 테스트 자료)",
   const base = (): Worklog => ({ ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·마감", every: "month", day: 15, source: "기획팀", turnDays: 2, ledger: "card", createdAt: t, updatedAt: t }] });
   it("자료가 기한 뒤에 오면 받은 날+처리 날수까지 준수, 넘기면 지연", () => {
     let w = syncRoutineTodos(base(), "2099-03-10", t, mk);
-    const id = w.todos[0]!.id;
-    w = { ...w, todos: w.todos.map((x) => ({ ...x, gotOn: "2099-03-20", doneOn: "2099-03-22" })) };
+    const id = w.todos.find((x) => x.due === "2099-03-15")!.id;
+    w = { ...w, todos: w.todos.map((x) => (x.id === id ? { ...x, gotOn: "2099-03-18", doneOn: "2099-03-20" } : x)) };
     const r = keptRows(w, "2099-03-01", "2099-03-31", "2099-04-01")[0]!;
-    expect([r.kept, r.late, r.dueEff]).toEqual([true, true, "2099-03-22"]);
+    expect([r.kept, r.late, r.dueEff]).toEqual([true, true, "2099-03-20"]);
     w = { ...w, todos: w.todos.map((x) => (x.id === id ? { ...x, doneOn: "2099-03-23" } : x)) };
     expect(keptRows(w, "2099-03-01", "2099-03-31", "2099-04-01")[0]!.kept).toBe(false);
   });
@@ -157,11 +160,11 @@ describe("자료 늦음·미리 처리(사용자 2026-11-30, 테스트 자료)",
   });
   it("일부 처리는 회차에 붙고 일지 1건, 지운 일지는 빠짐 · 다음 회차 미리 올리기", () => {
     let w = syncRoutineTodos(base(), "2099-03-10", t, mk);
-    const id = w.todos[0]!.id;
+    const id = w.todos.find((x) => x.due === "2099-03-15")!.id;
     w = partTodo(w, id, { date: "2099-03-05", area: "회계·마감", now: t, entryId: "p1" });
     w = partTodo(w, id, { date: "2099-03-12", area: "회계·마감", note: "1~10일분", now: t, entryId: "p2" });
     expect(w.entries.map((e) => e.text)).toEqual(["카드 전표 입력 일부 처리", "카드 전표 입력 일부 처리: 1~10일분"]);
-    w = { ...w, todos: w.todos.map((x) => ({ ...x, gotOn: "2099-03-10" })) };
+    w = { ...w, todos: w.todos.map((x) => (x.id === id ? { ...x, gotOn: "2099-03-10" } : x)) };
     expect(keptRows(w, "2099-03-01", "2099-03-31", "2099-03-11")[0]).toMatchObject({ parts: ["2099-03-05", "2099-03-12"], partsBeforeGot: 1 });
     w = { ...w, entries: w.entries.map((e) => (e.id === "p1" ? { ...e, deleted: true as const } : e)) };
     expect(keptRows(w, "2099-03-01", "2099-03-31", "2099-03-11")[0]!.parts).toEqual(["2099-03-12"]);

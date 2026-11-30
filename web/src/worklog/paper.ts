@@ -2,7 +2,7 @@
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Metric, Report, Worklog } from "./model";
-import { AREAS, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL } from "./model";
+import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
@@ -95,17 +95,24 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
 
   const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end) : null;
   const prNote = pr ? `인트라넷 지급요청 등록일 기준, 삭제 건 빼고 관리팀 수락완료만${pr.asOf ? `, ${md(pr.asOf.slice(0, 10))} 수집` : ""}. 승인한 날짜는 자료에 없음` : "";
+  // 업무 범위: 기간 안 일지·사이트 기록이 닿은 분야(목록 순서, 기타는 맨 뒤). 건수 = 일지 + 일지로 옮기지 않은 사이트 기록.
+  const usedEv = new Set(wl.entries.filter((e) => !e.deleted).map((e) => e.fromEvent).filter(Boolean));
+  const spanEv = (wl.events ?? []).filter((ev) => ev.date >= r.start && ev.date <= r.end && !usedEv.has(ev.id) && !(wl.dismissed ?? []).includes(ev.id));
+  const siteN = spanEv.length;
+  const spanAreas = AREAS.filter((a) => p.entries.some((e) => e.area === a && !e.areaCheck) || spanEv.some((ev) => EVENT_AREA[ev.type] === a));
   // 보고 요지: 구분·내용·건수. 숫자 하나씩.
   const gistRows = [
     `<tr class="strong"><td class="q">주요 성과</td><td class="a">${ach.length ? ach.slice(0, 3).map((l) => esc(parse(l.text).title)).join("<br>") + (ach.length > 3 ? `<br>외 ${ach.length - 3}건` : "") + (saved ? `<br>오지급 방지 금액 ${nf(saved.sum)}원` : "") : `${word} 결과가 확인된 성과 없음`}</td><td class="n">${nf(ach.length)}건${lateN ? `<br><span class="sm">지난 기간 추가 ${lateN}건 포함</span>` : ""}</td></tr>`,
     ...miSum.map((x) => `<tr class="strong"><td class="q">${IMPACT_TITLE[x.t]} 확정</td><td class="a">${mi.rows.filter((y) => y.type === x.t).map((y) => `${esc(y.title)} ${nf(y.amount)}원`).join("<br>")}</td><td class="n">${nf(x.sum)}원</td></tr>`),
+    // 업무 범위(사용자 2026-11-30 「분야를 나누면 처리량이 적어 보이지 않나」): 분야는 나눠 세지 않고, 맡은 분야의 넓이로 보인다.
+    ...(spanAreas.length ? [`<tr><td class="q">업무 범위</td><td class="a">담당 분야 ${spanAreas.length}개: ${spanAreas.map(esc).join(", ")}</td><td class="n">${nf(p.entries.length + siteN)}건</td></tr>`] : []),
     `<tr><td class="q">정기 업무 기한 준수</td><td class="a">${ksum.length ? ksum.map((x) => `${esc(x.task)} ${x.kept}/${x.total}${x.late ? `(자료 늦음 ${x.late}회)` : ""}`).join("<br>") : kept.length ? `기한 도래 전 ${kept.length}건` : "기한이 정해진 정기 업무 기록 없음"}</td><td class="n">${kAll ? `${kOk}/${kAll}회` : "–"}</td></tr>`,
     `<tr><td class="q">결재·결정 요청</td><td class="a">${need.length ? need.slice(0, 3).map((u) => `${esc(u.title)}: ${esc(pendingDecision(u, r.end)!)}`).join("<br>") : "없음"}</td><td class="n">${nf(need.length)}건</td></tr>`,
     ...(pc !== null ? [`<tr><td class="q">지급요청서 관리팀 승인</td><td class="a">${pc ? "인트라넷 등록일 기준" : "이 기간 등록된 요청 없음"}</td><td class="n">${nf(pc)}건</td></tr>`] : []),
     ...(lc ? [`<tr><td class="q">장부 전표 처리</td><td class="a">${lc.n ? lgTypes(lc) : "입력한 전표 없음"}</td><td class="n">${nf(lc.n)}건</td></tr>`] : []),
   ];
   const gist = grid(["구분", "내용", "건수·금액|n"], gistRows, "", false)
-    + `<p class="note">주요 성과는 결과가 확인된 이슈·개선만 셉니다(한 건은 한 번만). 업무 일지 ${nf(p.entries.length)}건${lc ? "·장부 전표" : ""}·처리량은 성과에 더하지 않습니다.${lc ? ` 장부 전표: ${lgNote}.` : ""}</p>`;
+    + `<p class="note">주요 성과는 결과가 확인된 이슈·개선만 셉니다(한 건은 한 번만). 업무 일지 ${nf(p.entries.length)}건${siteN ? `·사이트 기록 ${nf(siteN)}건` : ""}${lc ? "·장부 전표" : ""}·처리량은 성과에 더하지 않습니다. 처리량은 분야로 나누지 않고 전체로 셉니다.${lc ? ` 장부 전표: ${lgNote}.` : ""}</p>`;
 
   const body: string[] = [];
   let no = 0, attachAt = -1;
