@@ -3,5 +3,5 @@ import type { JournalLine } from "./journal";
 
 export const line = (date: string, voucher: string, account: string, debit: number, credit: number): JournalLine => ({
   date, voucher, seq: null, account, accountName: "", debit, credit,
-  tradeCode: "", tradeName: "", remark: "", project: "", projectCode: null, dept: "",
+  tradeCode: "", tradeName: "", remark: "", project: "", projectCode: null, wehagoProject: null, dept: "", deptCode: null, deptName: "",
 });

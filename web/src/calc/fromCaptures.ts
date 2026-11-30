@@ -5,6 +5,8 @@ import type { Part } from "../profile";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
 import { dedupeAcrossParts, paymentKey, planRowKey, projectKey, rowKey } from "./parts";
+import { withPlanDirection } from "./plandir";
+import { paymentRow } from "./intranetRows";
 
 export interface CheckInputs {
   /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
@@ -30,7 +32,8 @@ const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
 const entries = (c: Captures, source: string): [string, Part][] => Object.entries(c[source]?.parts ?? {});
 const latest = <T extends [string, Part]>(xs: T[]) => xs.reduce<T | null>((m, x) => (!m || x[1].at > m[1].at ? x : m), null);
 
-export function inputsFromCaptures(c: Captures): CheckInputs {
+export function inputsFromCaptures(raw: Captures): CheckInputs {
+  const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const journalRows = entries(c, "wehago_journal").flatMap(([, p]) => p.rows);
 
   const op = latest(entries(c, "wehago_opening").filter(([k]) => k.split("&")[0] === "bsflist_01"));
@@ -70,7 +73,7 @@ export function inputsFromCaptures(c: Captures): CheckInputs {
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
-    projectRows: once("intranet_projects", projectKey), paymentRows: once("intranet_payments", paymentKey),
+    projectRows: once("intranet_projects", projectKey), paymentRows: once("intranet_payments", paymentKey).map(paymentRow),
     overlap,
   };
 }

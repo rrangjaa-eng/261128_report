@@ -8,8 +8,8 @@ const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: num
   ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
 // 손숫자: 보통예금 1,000 시작, 11/10 매출 500(P1, 거래처 A), 11/20 외주 200(P1, 거래처 B) 지급.
 const journal = [
-  j("20261110", "1", "1", "10800", "외상매출금", 500, 0, "1", "A", "[P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, 500, "1", "A", "[P1] 행사"),
-  j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+  j("20261110", "1", "1", "10800", "외상매출금", 500, 0, "1", "A", "[W1][P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, 500, "1", "A", "[W1][P1] 행사"),
+  j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[W1][P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
 ];
 const caps = (extra: Captures = {}): Captures => ({
   wehago_journal: { label: "분개장", parts: { a: { at, rows: journal } } },
@@ -40,6 +40,15 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["B", 300]]);
     expect(m.fourWeeks.flows).toEqual([{ date: "2026-12-10", in: 500, out: 0 }]);
     expect(missing.some((t) => t.includes("오늘 잔액"))).toBe(false);
+  });
+
+  it("팀은 분개장 부서 코드로(인트라넷 팀 칸 이름은 쓰지 않음)", () => {
+    const dj = journal.map((r) => (r.nm_project ? { ...r, nm_dept: "[0002]기획1팀" } : r));
+    const { model: m } = buildOwn(caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: dj } } } }), "20261130")!;
+    expect(m.teams.map((t) => [t.id, t.name, t.actualYtd])).toEqual([["d0002", "기획1팀", 500]]);
+    expect(m.projects.find((x) => x.id === "P1")!.teamId).toBe("d0002");
+    const { model: m2 } = buildOwn(caps(), "20261130")!;   // 부서 칸이 없으면 팀 모름
+    expect(m2.teams.map((t) => t.name)).toEqual(["팀 모름"]);
   });
 
   it("매출·이익·프로젝트 숫자와 근거 전표 합이 같다", () => {
@@ -102,7 +111,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
 
   it("해를 넘긴 프로젝트: 작년 원가를 예산·예상에 더하고 작년 포함 수익률을 보임", () => {
     const c = caps({ wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: [
-      j("20251201", "1", "1", "45500", "외주용역비", 100, 0, "2", "B", "[P1] 행사"), j("20251201", "1", "2", "10300", "보통예금", 0, 100, "2", "B"),
+      j("20251201", "1", "1", "45500", "외주용역비", 100, 0, "2", "B", "[W1][P1] 행사"), j("20251201", "1", "2", "10300", "보통예금", 0, 100, "2", "B"),
     ] } } } } as Captures);
     const p = buildOwn(c, "20261130")!.model.projects.find((x) => x.id === "P1")!;
     expect(p.prior).toEqual({ revenue: 0, cost: 100 });

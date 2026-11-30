@@ -46,7 +46,7 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
     const qBlank = isBlank(r.견적금액) || q === 0;
     const [quote, quoteFrom] = q !== null && q !== 0 ? [q, "견적금액" as const] : qBlank && pre !== null ? [pre, "사전견적" as const] : [null, null];
     items.push({
-      code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀) || str(r.국), // 팀 칸, 비면 국 칸(sales.ts teamMap 과 같음)
+      code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, budget, planRate,
       ceoApproved: !isBlank(r.대표이사), proNum: str(r.pro_num), warnings,
@@ -56,7 +56,9 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
 }
 
 export interface ProjectResult {
-  code: string; name: string; team: string; inIntranet: boolean;
+  code: string; name: string; inIntranet: boolean;
+  /** 팀 = 이 프로젝트 올해 매출·원가 줄의 분개장 부서 코드. 줄마다 부서가 다르거나(여러 팀) 줄이 없으면 null. team 은 그 부서 이름(표시용). */
+  teamCode: string | null; team: string;
   /** revenue·cost·profit·rate 는 올해 분개장만(전사 합과 맞춰 보는 숫자). */
   revenue: number; cost: number; profit: number; rate: number | null;
   /** 작년 분개장에 있는 이 프로젝트의 매출·원가(해를 넘긴 프로젝트). 작년 분개장을 안 넘기면 null(모름). */
@@ -98,7 +100,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     let r = by.get(code);
     if (!r) {
       const p = intranet.get(code);
-      r = { code, name: p?.name ?? "", team: p?.team ?? "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
+      r = { code, name: p?.name ?? "", teamCode: null, team: "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
         prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null },
         plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
       by.set(code, r);
@@ -108,6 +110,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   for (const p of projects) get(p.code);
   const unassigned = { revenue: 0, cost: 0, evidence: [] as string[] };
   const costLines = new Map<string, JournalLine[]>();
+  const depts = new Map<ProjectResult, Map<string, string>>();
   for (const l of lines) {
     if (l.date > asOf) continue;
     const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
@@ -118,12 +121,17 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       continue;
     }
     const r = get(l.projectCode);
+    // 인트라넷 목록에 없는 프로젝트(3월 이전 예전 인트라넷 등)는 분개장 프로젝트 칸의 이름을 쓴다(표시용).
+    if (!r.name) r.name = l.project.replace(/^\s*(?:\[[^\]]*\]\s*)*/, "");
+    if (l.deptCode) (depts.get(r) ?? depts.set(r, new Map()).get(r)!).set(l.deptCode, l.deptName || l.deptCode);
     if (rev) { r.revenue += l.credit - l.debit; r.evidence.revenue.push(lineId(l)); }
     else {
       r.cost += l.debit - l.credit; r.evidence.cost.push(lineId(l));
       (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l);
     }
   }
+
+  for (const [r, d] of depts) if (d.size === 1) { const [c, n] = [...d.entries()][0]!; r.teamCode = c; r.team = n; }
 
   // 작년 분개장: 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만.
   for (const l of prevLines ?? []) {

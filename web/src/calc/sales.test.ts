@@ -36,46 +36,28 @@ describe("byTrade", () => {
   });
 });
 
-describe("teamSales (점검 5: 팀 합 + 미상 = 전사 매출)", () => {
-  const projects = [
-    { 행사명: "[P1]행사1", 국: "1국", 팀: "가팀" },
-    { 행사명: "[P2]행사2", 국: "1국", 팀: "나팀" },
-    { 행사명: "[P3]행사3", 국: "2국", 팀: "가팀" },
+describe("teamSales: 팀 = 분개장 부서 코드 (점검 5: 팀 합 + 모름 = 전사 매출)", () => {
+  const d1 = { deptCode: "0002", deptName: "기획1팀" }, d2 = { deptCode: "0003", deptName: "기획2팀" };
+  const ls = [
+    L("20261103", "1", "40100", 0, 1_000, d1),
+    L("20261104", "2", "40100", 0, 500, d2),
+    L("20261105", "3", "40100", 100, 0, d1),          // 매출 취소
+    L("20261106", "4", "40100", 0, 70),               // 부서 없음
+    L("20261107", "5", "40100", 0, 30, { deptCode: "0002", deptName: "이름이 달라도" }),  // 코드로만 묶음
+    L("20261201", "6", "40100", 0, 999, d1),          // 기간 밖
+    L("20261108", "7", "45100", 400, 0, d1),          // 매출 아님
   ];
-  const r = teamSales(lines, projects, "20261101", "20261130");
-  it("프로젝트 코드로 팀을 잇는다", () => {
-    expect(r.teams.map((t) => [t.team, t.amount])).toEqual([["가팀", 900], ["나팀", 500]]);
+  const r = teamSales(ls, "20261101", "20261130");
+  it("부서 코드로 묶고, 이름은 처음 본 것", () => {
+    expect(r.teams.map((t) => [t.code, t.team, t.amount])).toEqual([["0002", "기획1팀", 930], ["0003", "기획2팀", 500]]);
   });
-  it("코드 없음·인트라넷에 없는 코드는 팀 미상으로 따로", () => {
-    expect(r.unknown.amount).toBe(100);
-    expect(r.unknown.codes).toEqual(["P9"]);
-    expect(r.unknown.noCode).toBe(70);
-  });
-  it("점검: 팀 합 + 미상 = 전사 매출, 팀 모름이 있으면 '모름'으로 이유를 적는다", () => {
-    expect(r.check.status).toBe("unknown");
-    expect(r.check.detail).toMatch(/인트라넷 목록에 없는 코드 1개\(P9\)/);
-    expect(r.check.detail).toMatch(/\[코드\]가 없는 매출 70원/);
+  it("부서 코드 없는 매출은 팀 모름, 점검은 '모름'", () => {
+    expect(r.unknown.amount).toBe(70);
     expect(r.total).toBe(1_500);
-    expect(r.unknownShare).toBeCloseTo(100 / 1_500);
+    expect(r.check.status).toBe("unknown");
+    expect(r.check.detail).toMatch(/부서 코드가 없는 매출 1줄 70원/);
   });
-  it("팀 칸이 비면 국, 둘 다 비면 미상", () => {
-    const r2 = teamSales(lines, [{ 행사명: "[P1]x", 국: "3국", 팀: "" }, { 행사명: "[P2]y", 국: "", 팀: "" }], "20261101", "20261130");
-    expect(r2.teams.map((t) => t.team)).toEqual(["3국"]);
-    expect(r2.unknown.amount).toBe(600);
-  });
-  it("같은 코드가 다른 팀으로 두 번 나오면 미상으로 보고 conflicts 에 적는다", () => {
-    const r3 = teamSales(lines, [{ 행사명: "[P1]x", 팀: "가팀" }, { 행사명: "[P1]x", 팀: "나팀" }], "20261101", "20261130");
-    expect(r3.conflicts).toEqual(["P1"]);
-    expect(r3.teams).toEqual([]);
-    expect(r3.check.detail).toMatch(/팀이 둘 이상인 코드 1개\(P1\)/);
-  });
-  it("인트라넷 목록에 팀·국 칸 자체가 없으면 받은 칸 이름을 알린다", () => {
-    const r4 = teamSales(lines, [{ 행사명: "[P1]x", "팀 ▼": "가팀" }], "20261101", "20261130");
-    expect(r4.teams).toEqual([]);
-    expect(r4.check.detail).toMatch(/'팀'·'국' 칸이 없습니다\(받은 칸: 행사명, 팀 ▼\)/);
-  });
-  it("팀 모름이 없으면 ok", () => {
-    const r5 = teamSales(lines.filter((l) => l.projectCode && l.projectCode !== "P9"), projects, "20261101", "20261130");
-    expect(r5.check.status).toBe("ok");
+  it("모두 부서 코드가 있으면 ok", () => {
+    expect(teamSales(ls.filter((l) => l.deptCode), "20261101", "20261130").check.status).toBe("ok");
   });
 });

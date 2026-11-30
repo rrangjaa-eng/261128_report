@@ -1,5 +1,6 @@
 // 「지급」 화면: 금요일 출금(자금계획 지급 줄)을 체크하고, 거래처계좌.csv 를 골라 신한 대량이체 파일을 내려받는다.
 // 계좌 파일은 이 화면의 메모리에서만 쓰고 어디에도 저장하지 않는다(새로고침하면 사라짐). 파일은 브라우저에서 만들어 바로 내려받는다.
+import { withPlanDirection } from "../calc/plandir";
 import type { Captures, Backend } from "../localstore";
 import type { RawRow } from "../calc/journal";
 import { AccountFileError, decodeText, readAccountBook, type AccountBook } from "./accounts";
@@ -117,6 +118,6 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   readLog(d.backend).then((l) => { s.log = l; }).catch(() => {});
   return {
     /** 모은 자료가 바뀔 때마다 부른다. */
-    show(c: Captures) { all = c; refresh(); },
+    show(c: Captures) { all = withPlanDirection(c); refresh(); },
   };
 }
