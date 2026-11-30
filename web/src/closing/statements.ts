@@ -2,11 +2,12 @@
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { codeIn, debitNormal, groupOf, type Group } from "./classify";
+import { openingToBalance } from "../calc/accounts";
 
 export const RECEIVABLE = ["108", "110", "120"] as const;           // 외상매출금·받을어음·미수금
 export const BORROWING = ["257", "260", "264", "291", "293"] as const; // 가수금·단기차입금·유동성장기부채·사채·장기차입금
 export const PREPAID_TAX = ["136"] as const;                           // 선납세금
-export const INTEREST = ["931"] as const;                              // 이자비용
+export const INTEREST = ["951"] as const;                              // 이자비용
 
 export interface Statements {
   year: number; asOf: string; months: number;
@@ -35,7 +36,8 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   for (const o of opening) {
     const g = groupOf(o.account, o.name);
     if (!g) { unknown.add(o.account); continue; }
-    add(o.account, o.name, debitNormal(g) ? o.amount : -o.amount);
+    // 초기이월 부호는 계산 쪽 규칙 그대로(차감 계정 누계액·충당금은 대변).
+    add(o.account, o.name, openingToBalance(o.account, o.amount, o.name) ?? 0);
   }
   const plRaw = new Map<string, { name: string; dc: number }>();
   for (const l of lines) {

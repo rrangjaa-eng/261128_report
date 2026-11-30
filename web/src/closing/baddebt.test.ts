@@ -4,7 +4,7 @@ import { badDebtHint } from "./baddebt";
 import { line } from "../calc/testdata";
 
 const mk = (allow: number) => statementsFrom(
-  [{ account: "10800", name: "외상매출금", amount: 500_000_000 }, { account: "10900", name: "대손충당금", amount: -allow }],
+  [{ account: "10800", name: "외상매출금", amount: 500_000_000 }, { account: "10900", name: "대손충당금", amount: allow }],
   [line("20260110", "1", "40100", 0, 400_000_000), line("20260110", "1", "10300", 400_000_000, 0)], "20261130");
 
 describe("대손충당금: 이익에서 빼지 않고 '쌓으면 세금 −X'", () => {
