@@ -1,6 +1,7 @@
 // 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
-import type { Case, Entry, Worklog, ReportKind, Area, WorkKind } from "./model";
+import type { Case, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
+import { REDO_CAUSES } from "./model";
 import { AREAS, entryKind } from "./model";
 
 // ───────── 기간 ─────────
@@ -94,7 +95,9 @@ export interface Period {
   open: Unit[];                   // 기간 끝날 기준 진행 중·결정 대기(후속 관리)
   decisions: { unit: Unit | null; entry: Entry }[];   // 기간 안에 받은 경영진 결정
   byArea: { area: Area; entries: number }[];
+  redo: RedoTotal[];              // 다시 작업: 원인별 기록 수·처리량
 }
+export interface RedoTotal { cause: RedoCause; entries: number; qty: { item: string; unit: string; amount: number }[]; depts: string[] }
 
 export function aggregate(wl: Worklog, kind: ReportKind, start: string, end: string): Period {
   const all = units(wl);
@@ -119,6 +122,7 @@ export function aggregate(wl: Worklog, kind: ReportKind, start: string, end: str
     open: all.filter((u) => started(u) && ["진행 중", "결정 대기"].includes(stateAt(u, end))),
     decisions: live(wl.entries).filter((e) => e.detail?.decision && inP(e.detail.decision.date, start, end)).sort((a, b) => (a.detail!.decision!.date < b.detail!.decision!.date ? -1 : 1))
       .map((e) => ({ unit: unitOf.get(e.id) ?? null, entry: e })),
+    redo: redoTotals(entries),
     byArea: AREAS.map((area) => ({ area, entries: entries.filter((e) => e.area === area).length })).filter((x) => x.entries),
   };
 }
@@ -128,5 +132,15 @@ export function compareQty(now: QtyTotal[], prev: QtyTotal[]) {
   return now.flatMap((t) => {
     const p = prev.find((x) => x.item === t.item && x.unit === t.unit);
     return p ? [{ item: t.item, unit: t.unit, now: t.amount, prev: p.amount }] : [];
+  });
+}
+
+function redoTotals(entries: Entry[]): RedoTotal[] {
+  return REDO_CAUSES.flatMap((cause) => {
+    const es = entries.filter((e) => e.redo?.cause === cause);
+    if (!es.length) return [];
+    const q = new Map<string, { item: string; unit: string; amount: number }>();
+    for (const e of es) for (const x of e.qty) { const k = `${x.item.trim()}|${x.unit.trim()}`; const t = q.get(k) ?? { item: x.item.trim(), unit: x.unit.trim(), amount: 0 }; t.amount += x.amount; q.set(k, t); }
+    return [{ cause, entries: es.length, qty: [...q.values()], depts: [...new Set(es.map((e) => e.redo!.dept?.trim()).filter((x): x is string => !!x))] }];
   });
 }

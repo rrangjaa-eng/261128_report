@@ -45,9 +45,29 @@ export const KIND_HINT: Record<WorkKind, string> = {
 export const entryKind = (e: { caseId?: string | null; kind?: WorkKind }, c?: { kind?: WorkKind } | null): WorkKind =>
   e.kind && e.kind !== "정기" ? e.kind : e.caseId ? (c?.kind && c.kind !== "정기" ? c.kind : "이슈") : e.kind ?? "정기";
 
+/** 다시 작업(사용자 2026-11-30): 정기 업무를 남의 잘못 등으로 고치거나 다시 한 것. 보고서엔 원인 구분·부서만(사람 이름은 memo, 인쇄 안 함). */
+export const REDO_CAUSES = ["다른 담당자·부서", "원자료(거래처·시스템)", "내 실수", "기타"] as const;
+export type RedoCause = (typeof REDO_CAUSES)[number];
+export interface Redo { cause: RedoCause; dept?: string; memo?: string }
+
+/** 사이트에서 한 일의 기록(제안 1·4): 이체 파일·대표 보고 인쇄·경영관리 보고 대조·고친 값·자료 수집. 일지 후보와 정기 운영 기한표에 쓴다. */
+export const SITE_EVENTS = ["이체 파일", "대표 보고 인쇄", "경영관리 보고 인쇄", "대표 보고 고침", "자료 수집"] as const;
+export type SiteEventType = (typeof SITE_EVENTS)[number];
+export interface SiteEvent {
+  id: string;              // 같은 일이 두 번 남지 않게 만든 열쇠(종류|기준)
+  type: SiteEventType; at: string; date: string;   // 한 시각, 그날(서울)
+  label: string;           // 한 줄 설명
+  qty?: { item: string; amount: number; unit: string };
+  amount?: number;         // 원자료 금액 합계(이체 파일 = 지급 합계)
+  due?: string;            // 기한(이체 파일·주간 보고 = 지급일)
+  keys?: string[];         // 근거 열쇠(지급일, 요청 번호, 프로젝트 코드 등)
+}
+
 export interface Entry {
   id: string;
   kind?: WorkKind;         // 없으면 정기
+  redo?: Redo;             // 정기 업무를 다시 작업한 것
+  fromEvent?: string;      // 사이트 기록에서 만든 일지(SiteEvent.id)
   date: string;            // YYYY-MM-DD
   area: Area;
   text: string;            // 오늘 한 일
@@ -97,7 +117,7 @@ export interface Todo {
 /** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
 export type CheckLog = Record<string, { title: string; days: Record<string, "ok" | "fail" | "unknown"> }>;
 
-export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog }
+export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[] }
 export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -126,6 +146,8 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
+  const r = (e as { redo?: Redo }).redo;
+  if (r && !(REDO_CAUSES as readonly string[]).includes(r.cause)) p.push("다시 작업 원인을 고르세요.");
   return [...new Set(p)];
 }
 

@@ -9,7 +9,7 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 /** 일지 모양인지(서버는 모양만 본다. 칸 검사는 화면에서). */
 export function goodWorklog(v) {
   return isObj(v) && v.version === 1 && Array.isArray(v.entries) && Array.isArray(v.cases) && Array.isArray(v.reports)
-    && (v.todos === undefined || Array.isArray(v.todos)) && (v.checks === undefined || isObj(v.checks));
+    && (v.todos === undefined || Array.isArray(v.todos)) && (v.checks === undefined || isObj(v.checks)) && (v.events === undefined || Array.isArray(v.events)) && (v.dismissed === undefined || Array.isArray(v.dismissed));
 }
 
 export function worklogHistoryName(now) {

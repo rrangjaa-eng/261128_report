@@ -1,0 +1,97 @@
+// 사이트 자료와 잇기(제안 1~4, 사용자 채택 2026-11-30). 원칙: 금액은 원자료 값 그대로, 연결은 코드·번호 열쇠로만.
+// 사이트 기록은 일지 "후보"일 뿐이다. 누르기 전에는 어떤 숫자에도 들지 않는다(정기 운영 기한표만 사이트 기록 그대로 보임).
+import type { Area, CheckLog, Entry, Evidence, SiteEvent, SiteEventType, Worklog } from "./model";
+
+const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
+const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+
+// ───────── 사이트 기록 만들기 ─────────
+export function transferEvent(x: { madeAt: string; payDate: string; file: string; items: { sig: string; amount: number }[] }): SiteEvent {
+  const pd = /^\d{8}$/.test(x.payDate) ? `${x.payDate.slice(0, 4)}-${x.payDate.slice(4, 6)}-${x.payDate.slice(6, 8)}` : x.payDate;
+  return { id: `이체 파일|${x.madeAt}`, type: "이체 파일", at: x.madeAt, date: day(x.madeAt), label: `대량이체 파일 작성(지급일 ${md(pd)}, ${x.items.length}건)`,
+    qty: { item: "지급", amount: x.items.length, unit: "건" }, amount: x.items.reduce((a, i) => a + i.amount, 0), due: pd, keys: [`지급일:${pd}`] };
+}
+export function reportPrintEvent(x: { at: string; screen: "week" | "month" | "year" | "team"; payDate?: string; month?: string; team?: string }): SiteEvent {
+  const nm = { week: "주간", month: "월간", year: "연간", team: "팀장" }[x.screen];
+  const base = x.screen === "week" ? x.payDate ?? "" : x.screen === "month" ? x.month ?? "" : x.screen === "team" ? x.team ?? "" : x.at.slice(0, 4);
+  return { id: `대표 보고 인쇄|${x.screen}|${base}|${day(x.at)}`, type: "대표 보고 인쇄", at: x.at, date: day(x.at),
+    label: `${nm} 대표 보고 작성·인쇄${x.screen === "week" && x.payDate ? `(지급일 ${md(x.payDate)})` : x.screen === "month" && x.month ? `(${+x.month.slice(5, 7)}월)` : ""}`,
+    qty: { item: "대표 보고", amount: 1, unit: "회" }, ...(x.screen === "week" && x.payDate ? { due: x.payDate } : {}), keys: [`보고:${x.screen}:${base}`] };
+}
+export function mgmtPrintEvent(x: { at: string; screen: string; figures: number; ok: number }): SiteEvent {
+  return { id: `경영관리 보고 인쇄|${x.screen}|${day(x.at)}`, type: "경영관리 보고 인쇄", at: x.at, date: day(x.at),
+    label: `경영관리 보고(${x.screen}) 근거 대조: 대표 보고 숫자 ${x.figures}개 중 ${x.ok}개 원 단위 일치`,
+    qty: { item: "근거 대조 숫자", amount: x.figures, unit: "개" }, keys: [`근거:${x.screen}`] };
+}
+export function editEvent(x: { at: string; kind: string; key: string; title: string; label: string }): SiteEvent {
+  return { id: `대표 보고 고침|${x.kind}|${x.key}|${day(x.at)}`, type: "대표 보고 고침", at: x.at, date: day(x.at),
+    label: `대표 보고 ${x.title} 고침: ${x.label}`, qty: { item: "대표 보고 고친 줄", amount: 1, unit: "건" }, keys: [`${x.kind}:${x.key}`] };
+}
+export function collectEvent(x: { at: string; sources: number }): SiteEvent {
+  return { id: `자료 수집|${day(x.at)}`, type: "자료 수집", at: x.at, date: day(x.at), label: `위하고·인트라넷 자료 수집(${x.sources}가지)`, qty: { item: "자료 수집", amount: 1, unit: "회" } };
+}
+
+/** 같은 열쇠는 한 번만. 바뀐 게 없으면 같은 객체(저장하지 않게). 400일 지난 것은 버림. */
+export function addEvents(wl: Worklog, evs: SiteEvent[], now: string): Worklog {
+  const have = new Set((wl.events ?? []).map((e) => e.id));
+  const add = evs.filter((e) => !have.has(e.id));
+  if (!add.length) return wl;
+  const cut = new Date(Date.parse(now) - 400 * 86_400_000).toISOString();
+  return { ...wl, events: [...(wl.events ?? []).filter((e) => e.at >= cut), ...add] };
+}
+
+// ───────── 오늘 한 일 후보(제안 1) ─────────
+const AREA_OF: Record<SiteEventType, Area> = {
+  "이체 파일": "자금·출납", "대표 보고 인쇄": "경영진 보고·의사결정 지원", "경영관리 보고 인쇄": "경영진 보고·의사결정 지원",
+  "대표 보고 고침": "경영진 보고·의사결정 지원", "자료 수집": "회계·마감",
+};
+/** 최근 days일 사이트 기록 중 아직 일지로 만들지 않은 것(최근 것 먼저). */
+export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
+  const used = new Set(wl.entries.filter((e) => !e.deleted && e.fromEvent).map((e) => e.fromEvent));
+  const from = new Date(Date.parse(today + "T00:00:00Z") - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !(wl.dismissed ?? []).includes(e.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
+  const evidence: Evidence[] = [{ label: `사이트 기록: ${ev.label}`, url: "" }];
+  return { id, kind: "정기", date: ev.date, area: AREA_OF[ev.type], text: ev.label, qty: ev.qty ? [ev.qty] : [], caseId: null, fromEvent: ev.id,
+    detail: { evidence }, createdAt: now, updatedAt: now };
+}
+
+// ───────── 정기 운영 기한표(제안 4) ─────────
+/** 기한이 있는 사이트 기록(이체 파일·주간 대표 보고): 한 날이 기한(지급일) 이하인가. 같은 기한에 여러 번이면 처음 한 것. */
+export function deadlineRows(wl: Worklog, start: string, end: string) {
+  const first = new Map<string, SiteEvent>();
+  for (const e of [...(wl.events ?? [])].sort((a, b) => (a.at < b.at ? -1 : 1)))
+    if (e.due && e.due >= start && e.due <= end && !first.has(`${e.type}|${e.due}`)) first.set(`${e.type}|${e.due}`, e);
+  return [...first.values()].sort((a, b) => (a.due! < b.due! ? -1 : 1)).map((e) => ({ type: e.type, due: e.due!, date: e.date, onTime: e.date <= e.due!, label: e.label }));
+}
+/** 기간 안 사이트 기록 종류별 횟수. */
+export function eventCounts(wl: Worklog, start: string, end: string) {
+  const m = new Map<SiteEventType, number>();
+  for (const e of wl.events ?? []) if (e.date >= start && e.date <= end) m.set(e.type, (m.get(e.type) ?? 0) + 1);
+  return [...m.entries()].map(([type, count]) => ({ type, count }));
+}
+
+// ───────── 점검 이력(제안 3) ─────────
+/** 수집 뒤 점검 결과를 그날 상태로 남긴다. 직전 상태와 같으면 남기지 않는다(바뀐 날만). */
+export function recordChecks(wl: Worklog, date: string, checks: { id: string; title: string; status: "ok" | "fail" | "unknown" }[]): Worklog {
+  const log: CheckLog = { ...(wl.checks ?? {}) };
+  let changed = false;
+  for (const c of checks) {
+    const cur = log[c.id] ?? { title: c.title, days: {} };
+    const last = Object.keys(cur.days).filter((d) => d <= date).sort().at(-1);
+    if (last && cur.days[last] === c.status) continue;
+    log[c.id] = { title: c.title, days: { ...cur.days, [date]: c.status } };
+    changed = true;
+  }
+  return changed ? { ...wl, checks: log } : wl;
+}
+/** 점검 하나의 발견일(처음 어긋난 날)과 해소일(그 뒤 다시 맞은 날). 사안의 발견일·결과 확인일 "후보"로만 쓴다. */
+export function checkSpan(wl: Worklog, id: string): { title: string; found: string | null; resolved: string | null } | null {
+  const c = wl.checks?.[id];
+  if (!c) return null;
+  const days = Object.keys(c.days).sort();
+  const found = days.find((d) => c.days[d] === "fail") ?? null;
+  const resolved = found ? days.find((d) => d > found && c.days[d] === "ok") ?? null : null;
+  return { title: c.title, found, resolved };
+}

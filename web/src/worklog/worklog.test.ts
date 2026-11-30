@@ -208,3 +208,17 @@ describe("처음 구분: 정기 / 개선·이슈", () => {
     expect(draftItems(w, "month", "2026-12-01", "2026-12-31").find((x) => x.sec === "1")!.text).toContain("결과: 3영업일에 마감");
   });
 });
+
+describe("다시 작업", () => {
+  it("원인별로 따로 세고, 사람 이름(메모)은 문장에 넣지 않는다", () => {
+    const w = wl([
+      entry({ date: "2026-12-01", area: "회계·마감", text: "11월 비용 전표 입력", qty: [{ item: "전표", amount: 100, unit: "건" }] }),
+      entry({ date: "2026-12-02", area: "회계·마감", text: "계정 잘못 입력된 전표 수정", qty: [{ item: "전표", amount: 12, unit: "건" }], redo: { cause: "다른 담당자·부서", dept: "구매팀", memo: "김OO" } })]);
+    const p = agg(w, "month", "2026-12-01");
+    expect(p.qty.find((q) => q.item === "전표")!.amount).toBe(112);
+    expect(p.redo).toEqual([{ cause: "다른 담당자·부서", entries: 1, qty: [{ item: "전표", unit: "건", amount: 12 }], depts: ["구매팀"] }]);
+    const t = draftItems(w, "month", "2026-12-01", "2026-12-31").map((x) => x.text).join("\n");
+    expect(t).toContain("다시 작업(원인: 다른 담당자·부서 · 구매팀) 기록 1건, 전표 12건");
+    expect(t).not.toContain("김OO");
+  });
+});

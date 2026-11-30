@@ -14,7 +14,7 @@ export function metricText(m: Metric): string {
   const v = m.value ?? m.after ?? m.before;
   return v == null ? m.name : `${m.name} ${n(v)}${m.unit}`;
 }
-export const entryText = (e: Entry) => `${e.text.trim()}${e.qty.length ? ` (${e.qty.map(qtyText).join(", ")})` : ""}`;
+export const entryText = (e: Entry) => `${e.text.trim()}${e.qty.length ? ` (${e.qty.map(qtyText).join(", ")})` : ""}${e.redo ? ` [다시 작업: ${e.redo.cause}${e.redo.dept?.trim() ? `·${e.redo.dept.trim()}` : ""}]` : ""}`;
 export const decisionText = (e: Entry) => {
   const d = e.detail!.decision!;
   return `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome} (${md(d.date)})`;
@@ -117,6 +117,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       if (res.length) scope.push(`결과: ${res.join(", ")}`);
       out.push(it(`m1:${a}`, "1", `${a}: ${texts.slice(0, 4).join(", ")}${texts.length > 4 ? ` 외 ${texts.length - 4}가지` : ""}${scope.length ? ` (범위: ${scope.join(", ")})` : ""}`, es.map((e) => e.id)));
     }
+    for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `다시 작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${n(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "2", `[${u.area}] ${achievementLine(u, end)}`, refsOf(u, end)));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "2", `경영진 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
     for (const u of p.progressed) {
