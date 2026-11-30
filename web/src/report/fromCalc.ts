@@ -21,7 +21,7 @@ import { collectionHabits } from "../calc/collection";
 import { payablesNotInPlan } from "../calc/unplannedpay";
 import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
-import { budgetOutlook } from "../calc/budget";
+import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
 import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
 import { linkStats, share, tradeKey } from "../calc/keys";
@@ -140,7 +140,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   } });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${inflow.stale.length}건(${Math.round(inflow.stale.reduce((a, x) => a + x.amount, 0)).toLocaleString("ko-KR")}원)은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 넣지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${inflow.stale.length - 3}건` : ""}`);
   const res = projectResults(lines, projects, payRows, asOf, prev.lines);
-  const budget = budgetOutlook(res, projects, asOf);
+  // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
+  const budget = budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]) });
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
   const lateOut = latePlanOutflows(plan.items, asOf, book);
   // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 직전 달·작년 같은 달·안 낸 카드 대금·평균 중 맞는 근거로 예상 출금(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
@@ -206,7 +207,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     id: rid(e.id), date: iso(e.date), kind: e.direction === "in" ? "들어옴" : "나감", label: e.label, amount: e.amount,
   }));
 
-  // 늦어진 미수: 예정일 지난 자금계획 입금 + 매출 60일 지난(자금계획에 없는) 미수
+  // 늦어진 미수: 예정일 지난 자금계획 입금 + 예상 입금일이 지난(자금계획에 없는) 미수 + 그 거래처가 받아 온 것보다 더 밀린 미수(stale, 예상 입금에는 안 넣음)
   const openEv = new Map<string, string>();
   for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
   const overdue = inflow.events.filter((e) => e.lateFrom).map((e) => {
@@ -215,6 +216,11 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     if (evId) evSigned(`ar-${id}`, [evId], 1);
     return { id, client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
   });
+  for (const x of inflow.stale) {
+    const id = rid(x.id), evId = openEv.get(x.id), due = addDays(x.date, x.limit);
+    if (evId) evSigned(`ar-${id}`, [evId], 1);
+    overdue.push({ id, client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf) });
+  }
 
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);

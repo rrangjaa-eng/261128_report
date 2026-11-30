@@ -7,9 +7,13 @@
 // - 장부에 아직 없는 지급 요청은 남은 예산에서 빠지므로(요청), 그 돈이 예상에서 사라지지 않게 따로 '요청분 예상 지급'으로 둔다:
 //   금액은 요청 금액 그대로(부가세 포함), 날짜는 요청서의 지급예정일(없으면 지급요청일). 그날이 없거나 지났으면 기준일 다음 금요일(dateAssumed).
 //   자금계획에 이미 있거나 본인이 체크해 확정 전망에 넣은 요청(covered)은 두 번 세지 않게 뺀다.
-// - 지급 예정 = 남은 예산 × 1.1, 행사일 다음 달 마지막 금요일. 그날이 기준일 이전·당일이면 기준일 다음 금요일부터
+// - 지급 예정 = 남은 예산 × (1 + 그 프로젝트의 실제 매입 부가세 비율), 행사일 다음 달 마지막 금요일.
+//   부가세 비율(사용자 결정 2026-11-30: 오차 줄이기) = 그 프로젝트 원가 전표에 같이 든 부가세대급금 ÷ 원가(코드로만).
+//   인건비·면세 매입이 많으면 10%보다 작다. 그 프로젝트 원가가 없으면 회사 전체 비율, 그것도 없으면 10%. 그날이 기준일 이전·당일이면 기준일 다음 금요일부터
 //   그달 남은 금요일에 나누고, 남은 금요일이 하나뿐이면 다음 달 끝까지 나눈다.
-import { projectCode } from "./journal";
+import { projectCode, type JournalLine } from "./journal";
+import { inGroup, isCost } from "./accounts";
+import { voucherKey } from "./keys";
 import type { Project, ProjectResults } from "./projects";
 import type { CashEvent } from "./cashflow";
 import { addDays, addMonths, endOfMonth, monthOf } from "./util";
@@ -18,6 +22,30 @@ const VAT = 0.1;
 const weekday = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))).getUTCDay();
 const lastFriday = (m: string) => { const e = endOfMonth(m); return addDays(e, -((weekday(e) - 5 + 7) % 7)); };
 const nextFriday = (d: string) => addDays(d, ((5 - weekday(d) + 7) % 7) || 7);
+
+/** 프로젝트 코드별 실제 매입 부가세 비율(부가세대급금 ÷ 원가). 한 전표에 여러 프로젝트 원가가 있으면 원가 비율로 나눈다. */
+export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, number>; company: number | null } {
+  const vouchers = new Map<string, JournalLine[]>();
+  for (const l of lines) { const k = voucherKey(l); (vouchers.get(k) ?? vouchers.set(k, []).get(k)!).push(l); }
+  const cost = new Map<string, number>(), vat = new Map<string, number>();
+  let allCost = 0, allVat = 0;
+  for (const ls of vouchers.values()) {
+    const cs = ls.filter((l) => !!l.projectCode && isCost(l.account, l.accountName));
+    const c = cs.reduce((a, l) => a + l.debit - l.credit, 0);
+    if (c <= 0) continue;
+    const v = ls.filter((l) => inGroup(l.account, "vatReceivable")).reduce((a, l) => a + l.debit - l.credit, 0);
+    allCost += c; allVat += v;
+    for (const l of cs) {
+      const k = l.projectCode!, share = (l.debit - l.credit) / c;
+      cost.set(k, (cost.get(k) ?? 0) + (l.debit - l.credit));
+      vat.set(k, (vat.get(k) ?? 0) + v * share);
+    }
+  }
+  const clamp = (x: number) => Math.min(VAT, Math.max(0, x));
+  const byCode = new Map<string, number>();
+  for (const [k, c] of cost) if (c > 0) byCode.set(k, clamp((vat.get(k) ?? 0) / c));
+  return { byCode, company: allCost > 0 ? clamp(allVat / allCost) : null };
+}
 
 /** 남은 예산 지급 예정일과 나눈 금액. 행사일을 모르면 빈 목록. 끝전은 마지막 날에. */
 export function budgetDueDates(eventDate: string | null, amount: number, asOf: string): { date: string; amount: number }[] {
@@ -38,8 +66,10 @@ export interface BudgetRow {
   budget: number | null; spent: number; requested: number;
   /** 실행가 − 쓴 돈 − 요청. 실행가가 없거나 금액 모르는 요청이 있으면 null. */
   remain: number | null;
-  /** 지급 예정 현금(남은 예산 × 1.1). 끝났거나 남은 예산이 0 이하·모르면 null. */
+  /** 지급 예정 현금(남은 예산 × (1 + 부가세 비율)). 끝났거나 남은 예산이 0 이하·모르면 null. */
   cash: number | null;
+  /** 쓴 부가세 비율과 근거. */
+  vatRate: number; vatBasis: "project" | "company" | "default";
   due: { date: string; amount: number }[];
   /** 장부·자금계획에 아직 없는 지급 요청 금액 합(부가세 포함). 예상 지급에 따로 들어간다. */
   requestCash: number;
@@ -48,7 +78,7 @@ export interface BudgetRow {
   reason: string;
 }
 
-export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string> } = {}): {
+export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null } } = {}): {
   projects: BudgetRow[]; events: CashEvent[]; undated: string[];
   totals: { remain: number | null; remainUnknown: number; cash: number; requestCash: number };
 } {
@@ -68,7 +98,10 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const amountUnknown = unknown.has(r.code);
     const remain = amountUnknown || p.budget === null ? null : p.budget - committed;
     const costEnd = amountUnknown ? null : closed || p.budget === null ? committed : Math.max(committed, p.budget);
-    const cash = !closed && remain !== null && remain > 0 ? Math.round(remain * (1 + VAT)) : null;
+    const pv = opts.vat?.byCode.get(r.code);
+    const vatBasis: BudgetRow["vatBasis"] = pv !== undefined ? "project" : opts.vat?.company != null ? "company" : "default";
+    const vatRate = pv ?? opts.vat?.company ?? VAT;
+    const cash = !closed && remain !== null && remain > 0 ? Math.round(remain * (1 + vatRate)) : null;
     const due = cash === null ? [] : budgetDueDates(p.eventDate, cash, asOf);
     if (cash !== null && !due.length) undated.push(r.code);
     // 요청분: 끝난 프로젝트라도 요청한 돈은 나가야 하므로 넣는다.
@@ -87,7 +120,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
       : closed ? "끝난 프로젝트라 지급 예정으로 잡지 않습니다."
       : remain !== null && remain <= 0 ? "예산을 다 썼거나 넘었습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
-    rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, due, requestCash, costEnd, reason });
+    rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, vatRate, vatBasis, due, requestCash, costEnd, reason });
   }
   const known = rows.filter((r) => r.remain !== null);
   return {

@@ -134,7 +134,7 @@ ${table(["거래처", "장부 잔액|n", "자금계획 지급|n", "빠진 돈|n"
   `<tr><th colspan="3">합계 ${m.unplannedPayables.length}곳</th><td class="n">${won(m.unplannedPayables.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}` : `<p class="meta" id="r-ap">장부의 갚을 돈은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}
 
 ${m.collection?.length ? `<details class="more" id="r-o-coll"><summary>거래처별 입금까지 걸린 날 (올해 다 받은 매출 ${m.collection.reduce((a, c) => a + c.count, 0)}건)</summary>
-<p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 지금 매출일 + 60일로 예상합니다. 60일보다 늦는 곳은 굵게.</p>
+<p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 이 거래처 평균(받은 기록 2건 이상)으로, 기록이 적으면 회사 평균으로 예상 입금일을 잡습니다. 60일보다 늦는 곳은 굵게.</p>
 ${table(["거래처", "건수|n", "받은 돈|n", "평균|n", "가장 늦음|n"], m.collection.map((c) =>
   `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${c.count}</td><td class="n">${won(c.amount)}</td><td class="n">${c.avgDays > 60 ? `<b>${c.avgDays}일</b>` : `${c.avgDays}일`}</td><td class="n">${c.maxDays}일</td></tr>`))}
 </details>` : ""}
