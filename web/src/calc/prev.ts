@@ -1,6 +1,7 @@
 // 작년 분개장(자료 이름 wehago_journal_prev, 수집 스레드가 따로 보관). 한 번 받아 두고 바뀐 게 없으면 계속 쓴다.
-// 쓰는 곳은 두 군데뿐: 해를 넘긴 프로젝트의 작년 매출·원가(projects.ts), 초기이월 미수의 발생일(receivables.ts).
-// 올해 잔액·시산표 대조·월 손익·세금·결산에는 넣지 않는다(초기이월과 두 번 세게 됨).
+// 쓰는 곳: 해를 넘긴 프로젝트의 작년 매출·원가(projects.ts), 초기이월 미수의 발생일(receivables.ts),
+// 법인세 연말 어림의 한 해 감가상각비 어림(closing/corptax.ts depreciationInput, 작년 합계만).
+// 올해 잔액·시산표 대조·월 손익에 줄을 합치지 않는다(초기이월과 두 번 세게 됨).
 import { normalizeJournal, type JournalLine, type RawRow } from "./journal";
 import type { CheckResult } from "./checks";
 import { readPair } from "./money";
@@ -27,7 +28,7 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: J
   if (j.unreadable.length) bad.push(`못 읽는 줄 ${j.unreadable.length}개`);
   if (Math.abs(debit - credit) > EPS) bad.push(`차변 합(${debit})과 대변 합(${credit})이 다름`);
   if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 쓰지 않았습니다.` } };
-  return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}줄, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가와 작년 미수 발생일에만 씁니다.` } };
+  return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}줄, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 어림의 감가상각비 어림에만 씁니다.` } };
 }
 
 /**
