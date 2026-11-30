@@ -3,14 +3,17 @@ import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from 
 import { parsePlan } from "./cashflow";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
+import { normTradeName } from "./trades";
 
-const L = (d: string, v: string, acct: string, dr: number, cr: number, trade = ""): JournalLine => ({ ...line(d, v, acct, dr, cr), tradeName: trade });
+// 시험용 거래처코드: 정규화한 이름 앞에 C. 실제로는 위하고 cd_trade.
+const C = (name: string) => (name ? `C${normTradeName(name)}` : "");
+const L = (d: string, v: string, acct: string, dr: number, cr: number, trade = "", code = C(trade)): JournalLine => ({ ...line(d, v, acct, dr, cr), tradeName: trade, tradeCode: code });
 
 const plan = parsePlan([
-  { date: "20261105", yn_inout: "지급", nm_trade: "(주)가", mn_fplan: "1,100" },
-  { date: "20261110", yn_inout: "입금", nm_trade: "나", mn_fplan: "5,000" },
-  { date: "20261120", yn_inout: "지급", nm_trade: "다", mn_fplan: "300" },
-  { date: "20261201", yn_inout: "지급", nm_trade: "라", mn_fplan: "50" },
+  { date: "20261105", yn_inout: "지급", nm_trade: "(주)가", cd_trade: C("(주)가"), mn_fplan: "1,100" },
+  { date: "20261110", yn_inout: "입금", nm_trade: "나", cd_trade: C("나"), mn_fplan: "5,000" },
+  { date: "20261120", yn_inout: "지급", nm_trade: "다", cd_trade: C("다"), mn_fplan: "300" },
+  { date: "20261201", yn_inout: "지급", nm_trade: "라", cd_trade: C("라"), mn_fplan: "50" },
 ]).items;
 const payments = [
   { 번호: "1", 행사명: "[P1]a", 파트너: "가", 금액: "1,100원", 지급요청일: "2026-11-05" },
@@ -19,7 +22,7 @@ const payments = [
 
 describe("requestsVsPlan", () => {
   it("거래처 이름·금액이 같으면 같은 건. 자금계획에 없는 요청은 목록으로", () => {
-    const r = requestsVsPlan(payments, plan);
+    const r = requestsVsPlan(payments, plan, lines);
     expect(r.matched).toEqual([{ payId: "pay:1", planId: "plan:0" }]);
     expect(r.requestsNotInPlan).toEqual([{ payId: "pay:2", partner: "마", amount: 700, date: "20261121", projectCode: "P2" }]);
     expect(r.planNotInRequests).toEqual(["plan:2", "plan:3"]);
@@ -56,7 +59,7 @@ describe("planVsActual (예상과 실제)", () => {
     expect(r.unplanned.map((u) => [u.date, u.direction, u.amount])).toEqual([["20261115", "out", 90]]);
   });
   it("점검 8: 대조 안 된 건이 있으면 fail, 건수를 적음", () => {
-    const c = reconcileCheck(requestsVsPlan(payments, plan), requestsVsJournal(payments, lines, "20261130"), r);
+    const c = reconcileCheck(requestsVsPlan(payments, plan, lines), requestsVsJournal(payments, lines, "20261130"), r);
     expect(c.status).toBe("fail");
     expect(c.detail).toMatch(/자금계획에 없는 지급 요청 1건/);
     expect(c.detail).toMatch(/실제 출금을 못 찾은 계획 1건/);
@@ -68,5 +71,74 @@ describe("reconcile 리뷰 반영", () => {
     const r = planVsActual([], [L("20261115", "9", "10300", 5_000, 0), L("20261115", "9", "10301", 0, 5_000)], "20261101", "20261130");
     expect(r.actual).toEqual({ inflow: 0, outflow: 0, net: 0 });
     expect(r.unplanned).toEqual([]);
+  });
+});
+
+describe("후보가 여럿이면 맞추지 않음", () => {
+  it("자금계획에 같은 거래처·금액이 둘이면 요청은 ambiguous", () => {
+    const p2 = parsePlan([
+      { date: "20261105", yn_inout: "지급", nm_trade: "가", cd_trade: C("가"), mn_fplan: "1,100" },
+      { date: "20261112", yn_inout: "지급", nm_trade: "가", cd_trade: C("가"), mn_fplan: "1,100" },
+    ]).items;
+    const r = requestsVsPlan([payments[0]!], p2);
+    expect(r.matched).toEqual([]);
+    expect(r.ambiguous).toEqual(["pay:1"]);
+    expect(r.requestsNotInPlan).toEqual([]);
+  });
+  it("출금 전표가 둘이면 나간 것으로 정하지 않음", () => {
+    const two = [...lines.slice(0, 2), L("20261108", "8", "25300", 1_100, 0, "가"), L("20261108", "8", "10300", 0, 1_100)];
+    const r = requestsVsJournal([payments[0]!], two, "20261130");
+    expect(r.paid).toEqual([]);
+    expect(r.ambiguous).toEqual(["pay:1"]);
+  });
+});
+
+describe("후보 여럿 — 겹침 처리", () => {
+  it("정하지 못한 요청의 후보는 '요청 없는 계획'으로 또 알리지 않고, 같은 요청이 또 오면 그것도 확인 필요", () => {
+    const p2 = parsePlan([
+      { date: "20261105", yn_inout: "지급", nm_trade: "가", cd_trade: C("가"), mn_fplan: "1,100" },
+      { date: "20261112", yn_inout: "지급", nm_trade: "가", cd_trade: C("가"), mn_fplan: "1,100" },
+    ]).items;
+    const r = requestsVsPlan([payments[0]!, { ...payments[0]!, 번호: "9" }], p2);
+    expect(r.ambiguous).toEqual(["pay:1", "pay:9"]);
+    expect(r.planNotInRequests).toEqual([]);
+  });
+  it("점검 8 요약에 출금 전표 후보 여럿도 적는다", () => {
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [] }, { unpaid: [], ambiguous: ["pay:1"] },
+      { items: [], planned: { inflow: 0, outflow: 0, net: 0 }, actual: { inflow: 0, outflow: 0, net: 0 }, unplanned: [] });
+    expect(c.detail).toMatch(/출금 전표 후보가 여럿인 요청 1건/);
+  });
+});
+
+describe("거래처는 코드로 맞춤(이름은 코드를 찾는 데만)", () => {
+  it("자금계획 ↔ 실제 입출금: 이름이 달라도 cd_trade 가 같으면 같은 거래처", () => {
+    const p = parsePlan([{ date: "20261105", yn_inout: "지급", nm_trade: "가 상사", cd_trade: "X1", mn_fplan: "100" }]).items;
+    const r = planVsActual(p, [L("20261106", "1", "25300", 100, 0, "다른 이름", "X1"), L("20261106", "1", "10300", 0, 100)], "20261101", "20261130");
+    expect(r.items[0]!.actual).toBe(100);
+  });
+  it("자금계획 ↔ 실제 입출금: 이름이 같아도 코드가 다르면 다른 거래처", () => {
+    const p = parsePlan([{ date: "20261105", yn_inout: "지급", nm_trade: "가", cd_trade: "X1", mn_fplan: "100" }]).items;
+    const r = planVsActual(p, [L("20261106", "1", "25300", 100, 0, "가", "X2"), L("20261106", "1", "10300", 0, 100)], "20261101", "20261130");
+    expect(r.items[0]!.actual).toBeNull();
+  });
+  it("지급 요청: 파트너 이름 → 장부의 코드 → 자금계획 cd_trade 로 맞춤", () => {
+    const p = parsePlan([{ date: "20261105", yn_inout: "지급", nm_trade: "가 상사", cd_trade: "X1", mn_fplan: "100" }]).items;
+    const r = requestsVsPlan([{ 번호: "1", 파트너: "(주)가", 금액: "100" }], p, [L("20261001", "9", "25300", 0, 1, "가", "X1")]);
+    expect(r.matched).toEqual([{ payId: "pay:1", planId: "plan:0" }]);
+  });
+  it("지급 요청: 이름에 코드가 여럿이면 확인 필요, 표에 없으면 자금계획에 없는 요청", () => {
+    const p = parsePlan([{ date: "20261105", yn_inout: "지급", nm_trade: "가", cd_trade: "X1", mn_fplan: "100" }]).items;
+    const ls = [L("20261001", "9", "25300", 0, 1, "가", "X1"), L("20261001", "9", "25300", 0, 1, "가", "X2")];
+    expect(requestsVsPlan([{ 번호: "1", 파트너: "가", 금액: "100" }], p, ls).ambiguous).toEqual(["pay:1"]);
+    expect(requestsVsPlan([{ 번호: "2", 파트너: "없는곳", 금액: "100" }], p, ls).requestsNotInPlan.map((q) => q.payId)).toEqual(["pay:2"]);
+    expect(requestsVsJournal([{ 번호: "1", 파트너: "가", 금액: "100" }], ls, "20261130").ambiguous).toEqual(["pay:1"]);
+  });
+});
+
+describe("지급 요청의 프로젝트는 pro_num 먼저", () => {
+  it("자금계획에 없는 요청에 pro_num 프로젝트 코드, 행사명과 다르면 코드 없음 + projectConflict", () => {
+    const ps = [{ code: "P7", proNum: "107" }, { code: "P8", proNum: "108" }];
+    const r = requestsVsPlan([{ 번호: "1", 행사명: "", pro_num: "107", 파트너: "없는곳", 금액: "5" }, { 번호: "2", 행사명: "[P7]a", pro_num: "108", 파트너: "없는곳", 금액: "6" }], [], [], ps);
+    expect(r.requestsNotInPlan.map((q) => [q.payId, q.projectCode, q.projectConflict ?? false])).toEqual([["pay:1", "P7", false], ["pay:2", null, true]]);
   });
 });
