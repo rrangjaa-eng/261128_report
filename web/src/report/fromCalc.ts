@@ -20,6 +20,7 @@ import { linkStats, share } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { groupOf, inGroup, isExpense } from "../calc/accounts";
 import { parseLooseAmount } from "../calc/money";
+import { payProject } from "../calc/payments";
 import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "../calc/util";
 import type { CheckResult } from "../calc/checks";
 
@@ -130,8 +131,14 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     const d = normDate(str(r.지급예정일) || str(r.지급요청일));
     return {
       id: rid(payId), date: iso(d ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
-      client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: str(r.행사명),
+      client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: reasonOf(r),
     };
+  };
+  // 사유 = "[코드] 상세"(docs.ts splitReason 모양). 코드는 pro_num 으로 찾은 프로젝트 먼저(payProject), 둘이 다르면 코드를 쓰지 않는다.
+  const reasonOf = (r: RawRow) => {
+    const pp = payProject(r, projRef);
+    const detail = str(r.세부사항) || str(r.품목) || (pp.code ? "" : str(r.행사명));
+    return pp.conflict ? `(프로젝트 확인 필요) ${str(r.행사명)}` : pp.code ? `[${rid(pp.code)}] ${detail}`.trim() : detail;
   };
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
   const payouts: Payout[] = plan.items.filter((p) => p.direction === "out" && p.date === payDate).map((p) => ({
