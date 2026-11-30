@@ -269,7 +269,9 @@ export function makeCollector({ replaceSources }) {
   }
 
   // 인트라넷 지급 요청서 보기(cmd=check): 방금 받은 지급 요청 목록에서 지급요청일이 90일 전부터인 것만 하나씩 열어 읽는다.
-  // 하나라도 못 읽으면 이번 상세는 버리고 예전 것을 둔다(반쯤 바뀐 자료를 만들지 않음).
+  // 못 읽은 건은 새 탭으로 한 번 더 열어 본다(알림창 등으로 탭이 멈췄을 수 있음). 그래도 못 읽으면 그 건만 「못 읽음」으로 남기고
+  // 나머지는 저장한다(0.7.3, 2026-11-30: 한 건 때문에 상세 전체를 못 바꾸던 문제). 사이트 점검이 못 읽은 건을 알린다.
+  // 모두 못 읽으면(로그인 끊김 등) 예전 것을 둔다.
   async function paymentDetails(s) {
     const all = (await chrome.storage.local.get("captures")).captures || {};
     const rows = Object.values(all.intranet_payments?.parts || {}).flatMap((p) => p.rows || []);
@@ -277,19 +279,33 @@ export function makeCollector({ replaceSources }) {
     const today = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
     const queries = pickDetails(rows, today);
     if (!rows.length) throw new Error("지급 요청 목록이 없어 상세를 읽을 수 없습니다");
-    const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+    let tab = await chrome.tabs.create({ url: "about:blank", active: false });
     const parts = {};
+    const failed = [];
+    const open = async (q) => {
+      const wait = waitCaptured(tab.id, (m) => m.source === "intranet_payment_details" && m.key === q, 30000);
+      await chrome.tabs.update(tab.id, { url: `https://intranet.plant8.co.kr/preview/paymentwrite?${q}` });
+      return wait;
+    };
+    // 멈췄을 수 있는 탭은 닫고 새로 연다. 닫기 전에 탭이 간 주소(인트라넷 안 경로만)를 남긴다(원인 찾기용).
+    const fresh = async () => {
+      let where = "";
+      try { const u = new URL((await chrome.tabs.get(tab.id)).url || ""); where = u.host === "intranet.plant8.co.kr" ? u.pathname + u.search : u.host; } catch { /* 모름 */ }
+      chrome.tabs.remove(tab.id).catch(() => {});
+      tab = await chrome.tabs.create({ url: "about:blank", active: false });
+      return where;
+    };
     try {
       for (const [i, q] of queries.entries()) {
-        const wait = waitCaptured(tab.id, (m) => m.source === "intranet_payment_details" && m.key === q, 30000);
-        await chrome.tabs.update(tab.id, { url: `https://intranet.plant8.co.kr/preview/paymentwrite?${q}` });
-        const got = await wait;
-        if (!got) throw new Error(`${i + 1}번째 상세(${q})를 읽지 못했습니다`);
-        parts[q] = got.at(-1).rows;
-        s.note = `${i + 1} / ${queries.length}건`;
+        let got = await open(q);
+        if (!got) { await fresh(); got = await open(q); }
+        if (got) parts[q] = got.at(-1).rows;
+        else { const where = await fresh(); failed.push(q); parts[q] = { rows: [], info: { 못읽음: 1, 열린주소: where } }; }
+        s.note = `${i + 1} / ${queries.length}건${failed.length ? ` · 못 읽음 ${failed.length}` : ""}`;
       }
+      if (queries.length && failed.length === queries.length) throw new Error(`상세 ${queries.length}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음) · 예전 자료는 그대로 둠`);
       await replaceSources({ intranet_payment_details: parts });
-      s.note = `${queries.length.toLocaleString("ko-KR")}건(지급요청일 90일 전부터)`;
+      s.note = `${(queries.length - failed.length).toLocaleString("ko-KR")}건(지급요청일 90일 전부터)${failed.length ? ` · 못 읽은 ${failed.length}건: ${failed.join(", ")}` : ""}`;
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});
     }
@@ -332,6 +348,7 @@ export function makeCollector({ replaceSources }) {
 
   return {
     intercept,
+    paymentDetails,   // 시험용(단계 하나만 돌려 봄)
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
     start() {

@@ -418,6 +418,11 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ? { status: "fail", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 중 ${n.toLocaleString("ko-KR")}줄이 없습니다(받은 것 ${g.have.toLocaleString("ko-KR")}줄, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.` }
       : { status: "ok", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
+  // 지급 요청 상세: 확장 0.7.3 은 못 읽은 건을 빈 조각(info.못읽음)으로 남긴다. 그 건은 품목·세부가 비어 보인다.
+  const unread = Object.entries(c.intranet_payment_details?.parts ?? {}).filter(([, p]) => p.info?.못읽음).map(([k]) => k);
+  if (c.intranet_payment_details) checks.push(unread.length
+    ? { status: "fail", title: "지급 요청 상세 · 못 읽은 건", detail: `${unread.length}건(${unread.slice(0, 3).join(", ")}${unread.length > 3 ? " 등" : ""}). 인트라넷에서 그 요청서가 열리는지 보고 다시 모으세요.` }
+    : { status: "ok", title: "지급 요청 상세 · 못 읽은 건", detail: "없음" });
   // 같은 자료를 여러 번 받아 다른 조각에 또 들어 있던 줄: 한 번만 셌다(예전엔 그대로 더해 같은 건이 여러 번 보였음).
   const overlap = [...(inp.overlap ?? []).filter((o) => o.source !== "wehago_plan_detail"), ...(plan.dropped ? [{ label: "위하고 자금계획(상세)", dropped: plan.dropped }] : [])];
   if (plan.zero) checks.push({ status: "ok", title: "0원 자금계획 줄 · 뺌", detail: `${plan.zero}줄(들고 나는 돈 없음)` });

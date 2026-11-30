@@ -190,3 +190,15 @@ describe("정기예금 오간 돈(사용자 결정 2026-11-30: 빼고 따로)", 
     expect(nov.deposit).toBe(100);
   });
 });
+
+describe("지급 요청 상세 못 읽은 건(확장 0.7.3)", () => {
+  it("빈 조각+못읽음 이면 점검에 실패로, 없으면 통과", () => {
+    const bad = buildOwn(caps({ intranet_payment_details: { label: "상세", parts: {
+      "pro_num=1&quo_num=2&cmd=check": { at, rows: [], info: { 못읽음: 1, 열린주소: "/x" } },
+    } } }), "20261130")!.model.checks.find((c) => c.title === "지급 요청 상세 · 못 읽은 건");
+    expect(bad?.status).toBe("fail");
+    expect(bad?.detail).toContain("pro_num=1&quo_num=2&cmd=check");
+    const ok = buildOwn(caps({ intranet_payment_details: { label: "상세", parts: {} } }), "20261130")!.model.checks.find((c) => c.title === "지급 요청 상세 · 못 읽은 건");
+    expect(ok?.status).toBe("ok");
+  });
+});
