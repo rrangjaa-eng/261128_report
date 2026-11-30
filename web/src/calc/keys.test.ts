@@ -129,7 +129,7 @@ describe("planTaxKind: 세금 납부 줄은 원전표 계정 코드로", () => {
     const lines = [jl("20261010", "21", "25500", 0, 3_000, "50"), jl("20261010", "22", "25400", 0, 700, "51"), jl("20261010", "23", "25300", 0, 900, "52")];
     const p = (id: string, amount: number, code: string): PlanKeyRow => ({ id, direction: "out", amount, tradeCode: code, remark: rmk(code.padStart(10, "0"), "20261010") });
     const r = linkPlanToJournal([p("v", 3_000, "50"), p("w", 700, "51"), p("x", 900, "52"), p("y", 1, "53")], lines);
-    expect(r.map(planTaxKind)).toEqual(["vat", "wht", null, null]);
+    expect(r.map((x) => planTaxKind(x, lines))).toEqual(["vat", "wht", null, null]);
     expect(r[2]!.account).toBe("253");
   });
 });
