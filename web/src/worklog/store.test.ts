@@ -41,4 +41,24 @@ describe("일지 저장(테스트 자료)", () => {
     expect((await st2.load()).note).toContain("안 보낸 일지");
     expect(put!.entries[0]!.id).toBe("x");
   });
+  it("확정본은 다른 기기의 늦은 초안 고침과 합쳐도 확정으로 남는다", () => {
+    const base = { id: "r1", kind: "month", start: "2099-01-01", end: "2099-01-31", generatedAt: "t1", items: [], edits: {} } as never as Worklog["reports"][number];
+    const conf = { ...base, confirmed: { at: "t2", html: "<p>끝</p>" } } as Worklog["reports"][number];
+    const late = { ...base, edits: { x: { text: "고침", at: "t3" } } } as never as Worklog["reports"][number];
+    const m = mergeWorklog({ ...emptyWorklog(), reports: [conf] }, { ...emptyWorklog(), reports: [late] });
+    expect(m.reports[0]!.confirmed?.at).toBe("t2");
+    expect(mergeWorklog({ ...emptyWorklog(), reports: [late] }, { ...emptyWorklog(), reports: [conf] }).reports[0]!.confirmed?.at).toBe("t2");
+  });
+  it("서버 일지 모양이 이상하면 덮어쓰지 않고 이 브라우저에 남긴다", async () => {
+    let puts = 0;
+    const bad = (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) return new Response(JSON.stringify({ data: { 이상한: 1 }, generation: "7" }), { status: 200 });
+      puts++; return new Response(JSON.stringify({ data: { 이상한: 1 }, generation: "7" }), { status: 409 });
+    }) as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), bad);
+    expect((await st.load()).note).toContain("못 읽었습니다");
+    const r = await st.save({ ...emptyWorklog(), entries: [e("n", "t")] });
+    expect(r.note).toContain("못 보냈습니다");
+    expect(puts).toBe(1);
+  });
 });

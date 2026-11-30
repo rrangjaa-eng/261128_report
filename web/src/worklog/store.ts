@@ -12,6 +12,18 @@ function byId<T extends Stamped>(a: T[], b: T[]): T[] {
 }
 /** 보고서는 마지막으로 만든·고친·확정한 때로 비교. */
 const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
+/** 보고서: 확정본은 늘 이긴다(다른 기기의 늦은 초안 고침이 확정을 풀지 않게, 검토 2026-11-30). 둘 다 확정이면 먼저 확정한 것. */
+function mergeReports(a: Report[], b: Report[]): Report[] {
+  const m = new Map(a.map((x) => [x.id, x]));
+  for (const x of b) {
+    const y = m.get(x.id);
+    if (!y) { m.set(x.id, x); continue; }
+    if (x.confirmed && y.confirmed) { if (x.confirmed.at < y.confirmed.at) m.set(x.id, x); continue; }
+    if (x.confirmed || y.confirmed) { m.set(x.id, x.confirmed ? x : y); continue; }
+    if (stamp(x).updatedAt >= stamp(y).updatedAt) m.set(x.id, x);
+  }
+  return [...m.values()];
+}
 /** 서버본(theirs)과 내 것(mine)을 합친다. 지운 것도 updatedAt 으로 비교(지움 표시가 남음). */
 export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const events = [...new Map([...(theirs.events ?? []), ...(mine.events ?? [])].map((e) => [e.id, e])).values()];
@@ -21,7 +33,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const routines = byId(theirs.routines ?? [], mine.routines ?? []);
   const months = { ...(theirs.months ?? {}) };
   for (const [k, v] of Object.entries(mine.months ?? {})) if (!months[k] || v.updatedAt >= months[k]!.updatedAt) months[k] = v;
-  return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: byId(theirs.reports.map(stamp), mine.reports.map(stamp)).map(({ updatedAt: _u, ...r }) => r),
+  return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
     todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}) };
 }
 
@@ -47,7 +59,9 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     const r = await fetchFn("/api/worklog", { method: "PUT", headers: { "content-type": "application/json", "x-report-save": "1", "x-worklog-generation": gen }, body: JSON.stringify(v) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 409 && tries > 0) {
-      const theirs = j.data == null ? emptyWorklog() : readWorklog(j.data) ?? emptyWorklog();
+      // 서버 일지를 못 읽으면(모양 이상) 합치지 않는다 — 빈 일지와 합쳐 서버 것을 덮어쓰지 않게(검토 2026-11-30).
+      const theirs = j.data == null ? emptyWorklog() : readWorklog(j.data);
+      if (!theirs) throw new Error("서버의 일지 모양이 이상해 합치지 못했습니다");
       gen = String(j.generation);
       wl = mergeWorklog(theirs, v);
       await put(wl, tries - 1);

@@ -70,7 +70,8 @@ export type Trigger = (typeof TRIGGERS)[number];
 /** 반복 업무 틀(나-1): 매주(요일)·매월(날짜) 하는 일. 그날 할 일로 올라오고, 약속한 기한 = 그날. */
 // ledger "card": 전월 사용분 카드 전표를 처리하는 회차(장부 카드 전표와 이어 미리 입력 건수를 센다. 이름으로 잇지 않고 이 표시로만).
 // source·turnDays(선택, 사용자 2026-11-30): 다른 부서 자료를 받아야 하는 일. 자료가 기한 뒤에 오면 받은 날 + turnDays 를 기한으로 본다.
-export interface Routine { id: string; title: string; area: Area; every: "week" | "month"; day: number; source?: string; turnDays?: number; ledger?: "card"; createdAt: string; updatedAt: string; deleted?: true }
+/** 반복 주기(검토 2026-11-30: 부가세는 분기, 법인세·연말정산은 매년). month = 분기면 분기의 몇째 달(1~3), 매년이면 몇 월(1~12). */
+export interface Routine { id: string; title: string; area: Area; every: "week" | "month" | "quarter" | "year"; day: number; month?: number; source?: string; turnDays?: number; ledger?: "card"; createdAt: string; updatedAt: string; deleted?: true }
 /** 달마다 직접 넣는 값(가-7): 월 마감 날수. */
 export interface MonthInput { closeDays?: number; updatedAt: string }
 export interface Impact { type: ImpactType; amount?: number; basis?: string; status?: "결정" | "확정" }   // status 는 받아 온 돈·줄어든 세금·비용만   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)

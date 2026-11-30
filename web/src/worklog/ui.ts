@@ -7,7 +7,7 @@ import {
   type Area, type Case, type EvidenceKey, type Routine, type Todo, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
 } from "./model";
 import { aggregate, confirmedWith, md, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
-import { confirm, copyReport, editLine, lines, lint, newReport, orphanEdits, regenerate } from "./draft";
+import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate } from "./draft";
 import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { completeTodo, liveParts, partTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent } from "./events";
@@ -206,12 +206,13 @@ ${routinePart()}`;
   function routinePart() {
     const rs = (wl.routines ?? []).filter((r) => !r.deleted);
     return `<section class="block"><div class="block-head"><h2>반복 업무</h2><span class="count">${rs.length}가지</span></div>
-<p class="meta">매주·매월 하는 일. 그날 할 일로 저절로 올라오고, 그날이 기한입니다(보고서 「정기 업무 기한 준수」). 다른 부서 자료가 있어야 하는 일은 자료 받을 곳을 적으세요. 자료가 기한보다 늦게 오면 받은 날 + 처리 날수까지를 기한으로 봅니다.</p>
+<p class="meta">매주·매월·분기·매년 하는 일. 그날 할 일로 저절로 올라오고, 그날이 기한입니다(보고서 「정기 업무 기한 준수」). 다른 부서 자료가 있어야 하는 일은 자료 받을 곳을 적으세요. 자료가 기한보다 늦게 오면 받은 날 + 처리 날수까지를 기한으로 봅니다.</p>
 ${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${esc(r.title)}<span class="meta wl-sub">${routineLabel(r)} · ${esc(r.area)}${r.source?.trim() ? ` · ${esc(r.source.trim())} 자료 받은 뒤 ${r.turnDays ?? 0}일` : ""}${r.ledger === "card" ? " · 장부 카드 전표와 연결" : ""}</span></span><span class="wl-acts"><button type="button" class="link-btn" data-rtnext="${r.id}">다음 회차 미리 처리</button><button type="button" class="link-btn" data-rtdel="${r.id}">지우기</button></span></li>`).join("")}</ul>` : ""}
 <form class="wl-form" id="wl-routine-form"><div class="wl-grid"><label class="ed-field"><span>반복 업무</span><input name="title" required placeholder="예: 주간 자금계획 보고"></label>
 <label class="ed-field"><span>분야</span><select name="area">${AREAS.map((a) => opt(a)).join("")}</select></label></div>
-<div class="wl-grid"><label class="ed-field"><span>주기</span><select name="every">${opt("week", "매주")}${opt("month", "매월")}</select></label>
-<label class="ed-field"><span>요일(매주) 또는 날짜(매월)</span><select name="day">${["월", "화", "수", "목", "금", "토", "일"].map((w, i) => opt(String(i + 1), `${w}요일 · ${i + 1}일`)).join("")}${Array.from({ length: 24 }, (_, i) => opt(String(i + 8), `${i + 8}일(매월)`)).join("")}</select></label></div>
+<div class="wl-grid3"><label class="ed-field"><span>주기</span><select name="every">${opt("week", "매주")}${opt("month", "매월")}${opt("quarter", "분기마다")}${opt("year", "매년")}</select></label>
+<label class="ed-field"><span>달(분기·매년)</span><select name="month">${[1, 2, 3].map((m) => opt(String(m), `분기 ${["첫째", "둘째", "셋째"][m - 1]} 달 · ${m}월`)).join("")}${Array.from({ length: 9 }, (_, i) => opt(String(i + 4), `${i + 4}월(매년)`)).join("")}</select></label>
+<label class="ed-field"><span>요일(매주) 또는 날짜</span><select name="day">${["월", "화", "수", "목", "금", "토", "일"].map((w, i) => opt(String(i + 1), `${w}요일 · ${i + 1}일`)).join("")}${Array.from({ length: 24 }, (_, i) => opt(String(i + 8), `${i + 8}일`)).join("")}</select></label></div>
 <div class="wl-grid"><label class="ed-field"><span>자료 받을 곳(선택)</span><input name="source" placeholder="예: 기획팀"></label>
 <label class="ed-field"><span>받은 뒤 처리 날수</span><input type="number" name="turnDays" min="0" max="31" inputmode="numeric" placeholder="예: 2"></label></div>
 <div class="ed-field"><label class="ed-check"><input type="checkbox" name="ledgerCard"> 전월 사용분 카드 전표 처리(장부의 카드 전표 입력일로 미리 입력 건수를 셈)</label></div>
@@ -266,7 +267,7 @@ ${rs.length > 1 ? `<select id="wl-rver" aria-label="판">${rs.map((x) => opt(x.i
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
     const tools = `<div class="tool-row wl-rtools">${conf ? `<span class="meta">${md(r.confirmed!.at.slice(0, 10))} 확정본 · 고치려면 사본을 만드세요${after ? ` · <strong class="wl-warn">확정 뒤 더하거나 고친 기록 ${after}건</strong>(사본에 반영)` : ""}</span><button type="button" class="tool-btn" data-ract="copy">사본 만들기</button>`
-      : `<button type="button" class="tool-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "고치기 끝" : "줄 고치기"}</button><button type="button" class="tool-btn" data-ract="regen">다시 만들기</button><button type="button" class="tool-btn primary" data-ract="confirm">확정</button>`}
+      : `<button type="button" class="tool-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "고치기 끝" : "줄 고치기"}</button>${isStale(r, wl) ? `<strong class="wl-warn">초안 뒤 일지가 바뀜 · 다시 만들기 필요</strong>` : ""}<button type="button" class="tool-btn" data-ract="regen">다시 만들기</button><button type="button" class="tool-btn primary" data-ract="confirm">확정</button>`}
 <button type="button" class="tool-btn" data-ract="print">인쇄</button></div>`;
     const ls = lines(r, prevKeys);
     const entries = new Map(wl.entries.map((e) => [e.id, e]));
@@ -393,7 +394,7 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
         const warn = lint(r, wl);
         const go = () => { setReport(confirm(r, buildHtml(r, wl, t, false), isoNow())); rEdit = false; commit(wl, "확정했습니다. 이 판은 이제 바뀌지 않습니다."); };
         if (!warn.length) dialog(`<h2>확정할까요?</h2><p class="meta">확정하면 지금 문서 그대로 얼립니다. 나중에 고치려면 사본(다음 판)을 만듭니다.</p><div class="ed-btns"><button value="ok" class="tool-btn primary">확정</button><button value="cancel" class="tool-btn">취소</button></div>`, go);
-        else dialog(`<h2>확정 전에 볼 문구 ${warn.length}개</h2><ul class="wl-lint">${warn.map((w) => `<li><strong>${esc(w.why)}</strong><span class="sub">${esc(w.text.slice(0, 120))}</span></li>`).join("")}</ul><div class="ed-btns"><button value="ok" class="tool-btn primary">그래도 확정</button><button value="cancel" class="tool-btn">돌아가서 고치기</button></div>`, go);
+        else dialog(`<h2>확정 전에 볼 문구 ${warn.length}개</h2><ul class="wl-lint">${warn.map((w) => `<li><strong>${esc(w.why)}</strong>${w.text ? `<span class="sub">${esc(w.text.slice(0, 120))}</span>` : ""}</li>`).join("")}</ul><div class="ed-btns"><button value="ok" class="tool-btn primary">그래도 확정</button><button value="cancel" class="tool-btn">돌아가서 고치기</button></div>`, go);
       }
     } else if (b.matches("[data-orig]")) {
       const r = curReport()!, key = b.closest<HTMLElement>("li[data-key]")!.dataset.key!, item = r.items.find((x) => x.key === key);
@@ -450,8 +451,10 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
       const fd = new FormData(f), title = String(fd.get("title") ?? "").trim(), every = fd.get("every") as Routine["every"], day = Number(fd.get("day"));
       if (!title) return;
       if (every === "week" && day > 7) { note = "매주는 월~일요일 중에서 고르세요."; render(); return; }
+      const month = Number(fd.get("month")) || 1;
+      if (every === "quarter" && month > 3) { note = "분기는 첫째~셋째 달 중에서 고르세요(예: 부가세 = 첫째 달 25일)."; render(); return; }
       const now = isoNow(), source = String(fd.get("source") ?? "").trim(), turnDays = Math.max(0, Math.min(31, Math.round(Number(fd.get("turnDays")) || 0)));
-      await commit({ ...wl, routines: [...(wl.routines ?? []), { id: newId("rt", new Date()), title, area: fd.get("area") as Area, every, day, ...(source ? { source, turnDays } : {}), ...(fd.get("ledgerCard") ? { ledger: "card" as const } : {}), createdAt: now, updatedAt: now }] }, "반복 업무를 더했습니다. 이번 할 날이 할 일에 올라왔습니다.");
+      await commit({ ...wl, routines: [...(wl.routines ?? []), { id: newId("rt", new Date()), title, area: fd.get("area") as Area, every, day, ...(every === "quarter" || every === "year" ? { month } : {}), ...(source ? { source, turnDays } : {}), ...(fd.get("ledgerCard") ? { ledger: "card" as const } : {}), createdAt: now, updatedAt: now }] }, "반복 업무를 더했습니다. 이번 할 날이 할 일에 올라왔습니다.");
     } else if (f.id === "wl-close-form") {
       ev.preventDefault();
       const v = String(new FormData(f).get("closeDays") ?? "").trim(), m = periodOf("month", rDate).start.slice(0, 7), now = isoNow();

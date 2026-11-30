@@ -38,7 +38,7 @@ describe("계기·결정·지표(가-4·5·7)", () => {
   ], months: { "2099-01": { closeDays: 5, updatedAt: t } } };
   it("대표 지시 2건 중 1건 결과 확인", () => expect(triggerCounts(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ trigger: "대표 지시", total: 2, done: 1, routine: 0 }]));
   it("결정 표는 대표 결정과 내가 준비한 자료를 나눈다", () =>
-    expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ date: "2099-01-20", what: "대표이사 「절차 바꿈」 승인", about: "b", mine: "01. 11. 비교표 작성".replace("01. 11.", "1. 11.") }]));
+    expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ id: "b", date: "2099-01-20", what: "대표이사 「절차 바꿈」 승인", about: "b", mine: "01. 11. 비교표 작성".replace("01. 11.", "1. 11.") }]));
   it("매달 같은 기준 지표", () => expect(monthMetrics(wl, "2099-01-01", 3, "2099-02-01")).toEqual([{ month: "2099-01", closeDays: 5, redo: 1, corrected: 1, kept: 0, keptTotal: 0, dataLate: 0 }]));
 });
 
