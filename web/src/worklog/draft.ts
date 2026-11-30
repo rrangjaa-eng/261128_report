@@ -167,7 +167,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
     }
     for (const u of yearCases(p, picks)) {
       const s = story(u, end);
-      const lines = [u.title.trim(),
+      const lines = [`${impactTag(s.impact)}${u.title.trim()}`,   // 구분 칸·금액 꼬리표(검토 2026-11-30)
         s.problem.length ? `문제: ${s.problem.join("; ")}` : "",
         s.actions.length ? `조치: ${s.actions.join("; ")}` : "",
         s.results.length ? `결과: ${s.results.join("; ")}` : "",
@@ -233,6 +233,13 @@ export function copyReport(r: Report, wl: Worklog, id: string, now: string): Rep
   return { id, kind: r.kind, start: r.start, end: r.end, version, copiedFrom: r.id, items: draftItems(wl, r.kind, r.start, r.end, r.picks), edits: { ...r.edits }, picks: r.picks, generatedAt: now };
 }
 
+/** 초안을 만든 뒤 일지가 바뀌어 다시 세면 줄이 달라지는지(검토 2026-11-30: 요지·표 어긋남 막기). */
+export function isStale(r: Report, wl: Worklog): boolean {
+  if (r.confirmed) return false;
+  const now = draftItems(wl, r.kind, r.start, r.end, r.picks);
+  return now.length !== r.items.length || now.some((x, i) => x.key !== r.items[i]!.key || x.text !== r.items[i]!.text);
+}
+
 // ───────── 과장 문구 점검(제안 6) ─────────
 const BIG = /(절감|창출|수익|이익 증가|효과|연간|매년|억\s*원\s*절약)/;
 const DONE = /(완료|해결|마무리|끝냄|끝났)/;
@@ -242,6 +249,7 @@ const APPROVED = /(승인|결정됨|적용됨|채택)/;
 export function lint(r: Report, wl: Worklog): { key: string; text: string; why: string }[] {
   const all = new Map(units(wl).map((u) => [u.key, u]));
   const out: { key: string; text: string; why: string }[] = [];
+  if (isStale(r, wl)) out.push({ key: "", text: "", why: "초안을 만든 뒤 일지가 바뀌었습니다. 「다시 만들기」를 눌러 다시 센 뒤 확정하세요." });
   for (const l of lines(r)) {
     if (l.hidden) continue;
     const unitKey = l.item.key.replace(/^[a-z0-9]+:/, "");

@@ -36,6 +36,7 @@ export interface Unit {
   entries: Entry[];               // 날짜순, 지운 것 빼고
   confirmedOn: string | null;     // 결과가 처음 확인된 날
   endedOn: string | null;         // 성과 없이 끝낸 날
+  nextDone?: Record<string, string>;   // 일지 id → 그 「다음 조치」 할 일을 완료한 날(검토 2026-11-30: 끝낸 조치는 기한 지남으로 안 셈)
 }
 
 const live = <T extends { deleted?: true }>(xs: T[]) => xs.filter((x) => !x.deleted);
@@ -45,13 +46,16 @@ const hasResult = (e: Entry) => !!e.detail?.result?.trim() && !!e.detail?.result
 export function units(wl: Worklog): Unit[] {
   const entries = live(wl.entries).sort(byDate);
   const out: Unit[] = [];
+  const done: Record<string, string> = {};
+  for (const t of live(wl.todos)) if (t.fromEntry && t.doneOn) done[t.fromEntry] = t.doneOn;
+  const nd = (es: Entry[]) => { const o: Record<string, string> = {}; for (const e of es) if (done[e.id]) o[e.id] = done[e.id]!; return Object.keys(o).length ? { nextDone: o } : {}; };
   for (const c of live(wl.cases)) {
     const es = entries.filter((e) => e.caseId === c.id);
-    out.push({ key: `c:${c.id}`, title: c.title, area: c.area, kind: c.kind && c.kind !== "정기" ? c.kind : "이슈", case: c, entries: es, confirmedOn: firstResult(es), endedOn: c.endedOn ?? null });
+    out.push({ key: `c:${c.id}`, title: c.title, area: c.area, kind: c.kind && c.kind !== "정기" ? c.kind : "이슈", case: c, entries: es, confirmedOn: firstResult(es), endedOn: c.endedOn ?? null, ...nd(es) });
   }
   const caseIds = new Set(live(wl.cases).map((c) => c.id));
   for (const e of entries) if ((!e.caseId || !caseIds.has(e.caseId)) && entryKind(e) !== "정기") {
-    out.push({ key: `e:${e.id}`, title: e.text, area: e.area, kind: entryKind(e), case: null, entries: [e], confirmedOn: hasResult(e) ? e.detail!.resultDate! : null, endedOn: null });
+    out.push({ key: `e:${e.id}`, title: e.text, area: e.area, kind: entryKind(e), case: null, entries: [e], confirmedOn: hasResult(e) ? e.detail!.resultDate! : null, endedOn: null, ...nd([e]) });
   }
   return out;
 }
@@ -73,14 +77,16 @@ export function pendingDecision(u: Unit, end: string): string | null {
   for (const e of u.entries) {
     if (e.date > end) break;
     const d = e.detail;
-    if (d?.decision && d.decision.date <= end) need = null;
+    // 같은 일지에 「필요한 결정」과 「받은 결정」을 함께 적으면 받은 것으로 본다(검토 2026-11-30).
     if (d?.decisionNeeded?.trim()) need = d.decisionNeeded.trim();
+    if (d?.decision && d.decision.date <= end) need = null;
   }
   return need;
 }
 export function latestNext(u: Unit, end: string) {
-  let n: { what: string; who: string; due: string; date: string } | null = null;
-  for (const e of u.entries) if (e.date <= end && e.detail?.next?.what?.trim()) n = { ...e.detail.next, date: e.date };
+  let n: { what: string; who: string; due: string; date: string; id: string } | null = null;
+  for (const e of u.entries) if (e.date <= end && e.detail?.next?.what?.trim()) n = { ...e.detail.next, date: e.date, id: e.id };
+  if (n && u.nextDone?.[n.id] && u.nextDone[n.id]! <= end) return null;   // 할 일로 끝낸 다음 조치
   return n;
 }
 

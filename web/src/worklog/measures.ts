@@ -13,6 +13,11 @@ const seoulDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "
 /** 그 틀이 이 기간(주·달)에 할 날. */
 export function occurrence(r: Routine, today: string): string {
   if (r.every === "week") { const { start } = periodOf("week", today); return addDays(start, Math.min(6, Math.max(0, r.day - 1))); }
+  if (r.every === "quarter" || r.every === "year") {
+    const y = today.slice(0, 4), m0 = +today.slice(5, 7), mm = Math.max(1, r.month ?? 1);
+    const m = r.every === "year" ? Math.min(12, mm) : Math.floor((m0 - 1) / 3) * 3 + Math.min(3, mm);
+    return occurrence({ ...r, every: "month" }, `${y}-${String(m).padStart(2, "0")}-01`);
+  }
   const { start, end } = periodOf("month", today);
   const last = +end.slice(8, 10);
   return start.slice(0, 8) + String(Math.min(r.day, last)).padStart(2, "0");
@@ -33,11 +38,20 @@ export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: 
 export function advanceRoutine(wl: Worklog, routineId: string, today: string, now: string, mkId: () => string): { wl: Worklog; due: string | null } {
   const r = (wl.routines ?? []).find((x) => x.id === routineId && !x.deleted);
   if (!r) return { wl, due: null };
-  const d = occurrence(r, addDays(periodOf(r.every, today).end, 1)), k = `${r.id}|${d}`;
+  const d = occurrence(r, addDays(routinePeriodEnd(r, today), 1)), k = `${r.id}|${d}`;
   if (wl.todos.some((t) => t.fromRoutine === k && !t.deleted)) return { wl, due: d };
   return { wl: { ...wl, todos: [...wl.todos, { id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now }] }, due: d };
 }
-export const routineLabel = (r: Routine) => (r.every === "week" ? `매주 ${"월화수목금토일"[r.day - 1]}요일` : `매월 ${r.day}일`);
+/** 그 틀의 이번 회차 기간 끝(주·달·분기·해). */
+export function routinePeriodEnd(r: Routine, today: string): string {
+  if (r.every === "week" || r.every === "month") return periodOf(r.every, today).end;
+  if (r.every === "year") return periodOf("year", today).end;
+  const qEndMonth = Math.floor((+today.slice(5, 7) - 1) / 3) * 3 + 3;
+  return periodOf("month", `${today.slice(0, 4)}-${String(qEndMonth).padStart(2, "0")}-01`).end;
+}
+export const routineLabel = (r: Routine) => (r.every === "week" ? `매주 ${"월화수목금토일"[r.day - 1]}요일`
+  : r.every === "quarter" ? `분기마다 ${["첫째", "둘째", "셋째"][Math.min(3, r.month ?? 1) - 1]} 달 ${r.day}일`
+  : r.every === "year" ? `매년 ${r.month ?? 1}월 ${r.day}일` : `매월 ${r.day}일`);
 
 // ───────── 가-6 지킨 것 ─────────
 /** kept null = 아직 기한 전(또는 자료 대기). late = 자료가 원래 기한보다 늦게 옴(그때 dueEff = 받은 날 + 처리 날수). */
@@ -124,8 +138,10 @@ export function decisionRows(wl: Worklog, kind: "week" | "month" | "year", start
   return aggregate(wl, kind, start, end).decisions.map(({ unit, entry }) => {
     const d = entry.detail!.decision!;
     const s = unit ? story(unit, d.date) : null;
-    const mine = [...(s?.actions.slice(-1) ?? (entry.detail?.action ? [entry.detail.action] : [])), ...(s?.keys ?? [])];
-    return { date: d.date, what: `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome}`, about: unit?.title ?? entry.text, mine: mine.join(" · ") };
+    // 결정일보다 뒤 날짜 일지에 적은 결정도 그 일지의 조치를 싣는다(검토 2026-11-30).
+    const acts = s?.actions.length ? s.actions.slice(-1) : entry.detail?.action?.trim() ? [entry.detail.action.trim()] : [];
+    const mine = [...acts, ...(s?.keys ?? [])];
+    return { id: entry.id, date: d.date, what: `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome}`, about: unit?.title ?? entry.text, mine: mine.join(" · ") };
   });
 }
 
