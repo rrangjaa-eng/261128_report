@@ -177,3 +177,18 @@ describe("출금 표: 프로젝트와 내용", () => {
     expect(renderCeoWeek(m, { added: new Set() })).toContain("<td>모르는 프로젝트</td>");
   });
 });
+
+describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
+  it("rows 가 있는 점검은 항목 아래에 건별 표가 붙는다(없으면 안 붙음)", () => {
+    const m = makeSample();
+    m.checks = [
+      { status: "fail", title: "가", detail: "2건", rows: [{ 번호: "471", "금액(원)": 3575000 }, { 번호: "469", "금액(원)": 2062500 }] },
+      { status: "ok", title: "나", detail: "없음" },
+    ];
+    const html = renderOwn(m, st(), "check");
+    expect(html).toContain("건별로 보기 (2건)");
+    expect(html).toContain("<td>471</td>");
+    expect(html).toContain("3,575,000");
+    expect(html.match(/check-more/g)?.length).toBe(1);
+  });
+});

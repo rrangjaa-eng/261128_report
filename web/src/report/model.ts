@@ -94,7 +94,8 @@ export interface Project {
 
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
 export interface Advice { text: string; figure: Won | null; ref: string; /** 주의 > 확인 > 참고(없으면 확인으로 봄) */ level?: "주의" | "확인" | "참고" }
-export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string }
+/** rows = 그 점검에 걸린 건 전체(있으면 화면에서 펼쳐 봄). 칸 이름은 첫 줄의 열쇠. */
+export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; rows?: Record<string, string | number | null>[] }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }

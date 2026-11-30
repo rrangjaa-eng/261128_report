@@ -211,8 +211,13 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     ] } } } } as Captures);
     const { model: m } = buildOwn(c, "20261130")!;
     expect(m.unplannedRequests.map((q) => [q.id, q.date])).toEqual([["pay_1", "2026-12-04"], ["pay_3", "2026-11-27"]]);
-    expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음")?.detail).toContain("1건");
-    expect(m.checks.find((x) => x.title === "지급 요청 · 날짜가 이상함")?.detail).toContain("5번");
+    // 5번(2060.09.18)은 등록일(2026-11-01) 근거로 2026.09.18 로 바로잡혀 지난 요청이 된다(2번과 함께 2건).
+    const past = m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음");
+    expect(past?.detail).toContain("2건");
+    expect(past?.rows?.map((r) => r.번호)).toEqual(["2", "5"]);
+    const fixed = m.checks.find((x) => x.title === "지급 요청 · 연도 바로잡음");
+    expect(fixed?.detail).toContain("5번 2060.09.18 → 2026.09.18");
+    expect(fixed?.rows).toEqual([expect.objectContaining({ 번호: "5", "원래 값": "2060.09.18", "고친 값": "2026.09.18", "근거(등록일)": "2026.11.01" })]);
   });
   it("대표 승인까지 끝난 요청은 이미 나간 돈: 날짜가 이번 주여도 금요일 출금 후보·지난 요청 점검에 넣지 않음", () => {
     const ok = (x: Record<string, string>) => ({ ...x, 사장님승인: "수락완료" });

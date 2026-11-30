@@ -134,7 +134,15 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
   }).sort((a, b) => b.score - a.score || a.x.teamId.localeCompare(b.x.teamId) || a.x.id.localeCompare(b.x.id));
   const watch = projRows.filter((q) => q.score > 0).length;
 
-  const checkLi = (c: (typeof m.checks)[number]) => `<li class="check is-${c.status}"><span class="check-state">${st3[c.status]}</span><span class="check-title">${esc(c.title)}</span><span class="check-note">${esc(c.detail)}</span></li>`;
+  // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
+  const checkRows = (c: (typeof m.checks)[number]) => {
+    const rs = c.rows ?? [];
+    if (!rs.length) return "";
+    const heads = Object.keys(rs[0]);
+    const numCol = (h: string) => rs.every((r) => typeof r[h] === "number");
+    return `<details class="check-more"><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건)</summary><div class="check-rows">${table(heads.map((h) => (numCol(h) ? `${h}|n` : h)), rs.map((r) => `<tr>${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
+  };
+  const checkLi = (c: (typeof m.checks)[number]) => `<li class="check is-${c.status}"><span class="check-state">${st3[c.status]}</span><span class="check-title">${esc(c.title)}</span><span class="check-note">${esc(c.detail)}</span>${checkRows(c)}</li>`;
 
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>본인 확인표</h1></div></header>
 <dl class="paper-meta"><div><dt>기준일</dt><dd>${m.asOf}</dd></div><div><dt>금액 단위</dt><dd>원</dd></div><div><dt>계산</dt><dd>이 브라우저 안에서만</dd></div></dl>

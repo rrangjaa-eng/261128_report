@@ -8,6 +8,7 @@ import { dedupeAcrossParts, paymentKey, planRowKey, projectKey, rowKey } from ".
 import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
 import { dropTotalRows, listGaps } from "./listgaps";
+import { fixPaymentDates, type PayDateFix } from "./paydate";
 import { oldProjectRows } from "./oldintranet";
 
 export interface CheckInputs {
@@ -31,6 +32,8 @@ export interface CheckInputs {
   /** 올린 예전 인트라넷 프로젝트 줄(지금 줄 모양으로 바꾼 것). 없으면 null. */
   oldProjectRows?: RawRow[] | null;
   /** 인트라넷 목록 번호(1..가장 큰 번호) 중 빠진 것. 자료가 없거나 번호 칸이 없으면 목록에 없음. */
+  /** 지급 요청 날짜를 등록일 근거로 바로잡은 것과 정할 수 없는 것(paydate.ts). 계산은 고친 줄을 쓴다. */
+  payDateFixes?: PayDateFix[];
   listGaps?: { label: string; max: number; have: number; missing: number[] }[];
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
   overlap?: { source: string; label: string; dropped: number }[];
@@ -87,6 +90,7 @@ export function inputsFromCaptures(raw: Captures): CheckInputs {
     const g = c[s] ? listGaps(rows) : null;
     if (g) gaps.push({ label: c[s]!.label, ...g });
   }
+  const pay = fixPaymentDates(payRaw.map(paymentRow));
   return {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? all("wehago_journal_prev") : null,
@@ -94,7 +98,7 @@ export function inputsFromCaptures(raw: Captures): CheckInputs {
     cardRows: c.wehago_card ? once("wehago_card", rowKey) : null,
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
-    projectRows, paymentRows: payRaw.map(paymentRow), oldProjectRows: oldProjectRows(c),
+    projectRows, paymentRows: pay.rows, payDateFixes: pay.fixes, oldProjectRows: oldProjectRows(c),
     listGaps: gaps, overlap,
   };
 }
