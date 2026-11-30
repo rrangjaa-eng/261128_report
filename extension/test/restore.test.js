@@ -24,4 +24,16 @@ describe("백업에서 되살리기(확장)", () => {
     expect(checkRestore({ wehago_plan: { label: "a", parts: { k: { at: "t", rows: {} } } } }).ok).toBe(false);
     expect(checkRestore({ wehago_plan: { label: "a", parts: { k: { rows: [] } } } }).ok).toBe(false);
   });
+  it("객체 기본 이름(constructor 등)은 모르는 이름으로 거절", () => {
+    for (const k of ["constructor", "toString", "__proto__"]) {
+      const c = JSON.parse(`{"${k}": {"label": "x", "parts": {}}}`);
+      expect(checkRestore(c).ok).toBe(false);
+    }
+  });
+  it("되살릴 때도 개인정보 칸은 버리고 이름표는 확장 것으로 쓴다", () => {
+    const r = checkRestore({ wehago_journal: { label: "아무거나", parts: { k: { at: "t", rows: [{ a: 1, 연락처: "010-1234-5678" }] } } } });
+    expect(r.ok).toBe(true);
+    expect(r.captures.wehago_journal.label).toBe("위하고 분개장");
+    expect(r.captures.wehago_journal.parts.k.rows).toEqual([{ a: 1 }]);
+  });
 });

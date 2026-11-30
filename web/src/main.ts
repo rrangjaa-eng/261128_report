@@ -31,7 +31,10 @@ function ask<T>(msg: unknown): Promise<Answer<T>> {
 fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $("who").textContent = me.email; }).catch(() => {});
 
 // 확장이 모은 자료 + 엑셀로 올린 자료를 합쳐 보인다. 확장이 없거나 답이 없어도 올린 자료는 보인다.
+let renderSeq = 0;   // 늦게 끝난 옛 그리기가 새 결과를 덮지 않게 한다
+
 async function showOverview(extensionOk = true) {
+  const seq = ++renderSeq;
   const uploads = await store.loadUploads().catch(() => ({} as Captures));
   let fromExt: Captures = {};
   let ok = true;
@@ -43,6 +46,7 @@ async function showOverview(extensionOk = true) {
       $("status").textContent = `확장 프로그램에서 자료를 받지 못했습니다(${r.ok ? "응답 없음" : r.error}). 새로고침해 보세요.`;
     }
   }
+  if (seq !== renderSeq) return ok;
   $("overview").innerHTML = renderOverview(profile(mergeCaptures(fromExt, uploads)));
   return ok;
 }

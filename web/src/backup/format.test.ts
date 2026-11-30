@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { makeBackup, readBackup, backupFileName, describeBackup } from "./format";
 
 const ext = { wehago_journal: { label: "위하고 분개장", parts: { a: { at: "t", rows: [{ 금액: 100 }, { 금액: 200 }] } } } };
-const up = { upload_journal: { label: "분개장(엑셀)", parts: { "a.xlsx": { at: "t", rows: [{ x: 1 }] } } } };
+const up = { upload_journal: { label: "위하고 분개장(엑셀)", parts: { "a.xlsx": { at: "t", rows: [{ x: 1 }] } } } };
 const now = new Date("2026-11-30T09:05:00");
 
 describe("백업 파일", () => {
@@ -24,6 +24,27 @@ describe("백업 파일", () => {
     const r = readBackup(JSON.stringify({ ...makeBackup({ extension: {}, uploads: {}, now }), version: 2 }));
     expect(r).toEqual({ ok: false, error: "모르는 백업 판(2)입니다." });
   });
+  it("올린 자료는 아는 종류 이름만 받는다", () => {
+    const b = makeBackup({ extension: {}, uploads: JSON.parse('{"toString": {"label": "x", "parts": {}}}'), now });
+    const r = readBackup(JSON.stringify(b));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("toString");
+  });
+  it("올린 자료도 개인정보 칸은 버리고 주민번호는 가린다", () => {
+    const b = makeBackup({ extension: {}, uploads: { upload_journal: { label: "위하고 분개장(엑셀)", parts: { f: { at: "t", rows: [{ a: 1, 연락처: "010", 비고: "900101-1234567" }] } } } }, now });
+    const r = readBackup(JSON.stringify(b));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      const row = r.backup.uploads.upload_journal.parts.f.rows[0] as Record<string, unknown>;
+      expect(row.연락처).toBeUndefined();
+      expect(row.비고).not.toContain("1234567");
+    }
+  });
+  it("확장이 빠진 백업 표시를 읽는다", () => {
+    const b = { ...makeBackup({ extension: {}, uploads: up, now }), extensionSkipped: true };
+    const r = readBackup(JSON.stringify(b));
+    expect(r.ok && r.backup.extensionSkipped).toBe(true);
+  });
   it("자료 모양이 틀림", () => {
     const base = makeBackup({ extension: {}, uploads: {}, now });
     for (const bad of [
@@ -44,7 +65,7 @@ describe("백업 파일", () => {
   });
   it("안에 든 것: 자료 이름과 줄 수만(금액은 없음)", () => {
     const lines = describeBackup(makeBackup({ extension: ext, uploads: up, now }));
-    expect(lines).toEqual(["확장: 위하고 분개장 2줄", "올린 파일: 분개장(엑셀) 1줄"]);
+    expect(lines).toEqual(["확장: 위하고 분개장 2줄", "올린 파일: 위하고 분개장(엑셀) 1줄"]);
     expect(lines.join(" ")).not.toContain("100");
   });
   it("비어 있으면 그렇다고 알린다", () => {

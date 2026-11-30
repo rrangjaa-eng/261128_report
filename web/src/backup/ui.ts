@@ -14,16 +14,33 @@ function extReply(r: Answer, what: string): Record<string, unknown> {
   return v;
 }
 
-/** 확장 자료 + 올린 자료로 백업을 만든다. 확장이 답하지 않으면 만들지 않는다. */
+/** 확장 자료 + 올린 자료로 백업을 만든다.
+ *  확장에 닿지 못하면(설치 안 됨) 올린 자료만 담고 표시한다. 확장이 오류로 답하면 만들지 않는다. */
 export async function collectBackup(d: { ask: Ask; store: Store; now: Date }): Promise<Backup> {
-  const v = extReply(await d.ask({ type: "getAll" }), "자료 요청");
-  return makeBackup({ extension: (v.captures ?? {}) as Captures, uploads: await d.store.loadUploads(), now: d.now });
+  const r = await d.ask({ type: "getAll" });
+  const uploads = await d.store.loadUploads();
+  if (!r.ok) return makeBackup({ extension: {}, uploads, now: d.now, extensionSkipped: true });
+  const v = extReply(r, "자료 요청");
+  return makeBackup({ extension: (v.captures ?? {}) as Captures, uploads, now: d.now });
 }
 
-/** 확장 자료를 먼저 바꾸고, 된 뒤에 올린 자료를 바꾼다. */
-export async function restoreBackup(b: Backup, d: { ask: Ask; store: Store }): Promise<void> {
-  extReply(await d.ask({ type: "restore", captures: b.extension }), "되살리기");
+export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachable" };
+
+/** 올린 자료를 먼저 바꾸고(실패하면 아무것도 안 바뀜), 그다음 확장 자료를 바꾼다.
+ *  확장이 거절하면 올린 자료를 원래대로 돌린다. 확장에 닿지 못하면 올린 자료만 되살린다. */
+export async function restoreBackup(b: Backup, d: { ask: Ask; store: Store }): Promise<RestoreResult> {
+  const before = await d.store.loadUploads();
   await d.store.replaceAll(b.uploads);
+  if (b.extensionSkipped) return { extension: "notInBackup" };
+  const r = await d.ask({ type: "restore", captures: b.extension });
+  if (!r.ok) return { extension: "unreachable" };
+  try {
+    extReply(r, "되살리기");
+  } catch (e) {
+    await d.store.replaceAll(before);
+    throw e;
+  }
+  return { extension: "restored" };
 }
 
 function download(name: string, text: string) {
@@ -77,7 +94,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
       const now = new Date();
       const b = await collectBackup({ ask: deps.ask, store, now });
       download(backupFileName(now), JSON.stringify(b));
-      say("백업 파일을 내려받았습니다.", describeBackup(b));
+      say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 올린 엑셀만 담았습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
     } catch (e) {
       say(`백업하지 못했습니다: ${(e as Error).message}`);
     } finally {
@@ -89,17 +106,26 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
     const f = file.files?.[0];
     file.value = "";
     if (!f) return;
-    const r = readBackup(await f.text());
-    if (!r.ok) return say(r.error);
-    const lines = describeBackup(r.backup);
-    say(`이 백업에 든 것(${new Date(r.backup.madeAt).toLocaleString("ko-KR")} 만듦):`, lines);
-    if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("되살리기를 그만두었습니다.");
+    file.disabled = true;
+    pick.classList.add("is-busy");
     try {
-      await restoreBackup(r.backup, { ask: deps.ask, store });
-      say("백업에서 되살렸습니다.", lines);
+      const r = readBackup(await f.text());
+      if (!r.ok) return say(r.error);
+      const lines = describeBackup(r.backup);
+      say(`이 백업에 든 것(${new Date(r.backup.madeAt).toLocaleString("ko-KR")} 만듦):`, lines);
+      if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("되살리기를 그만두었습니다.");
+      const done = await restoreBackup(r.backup, { ask: deps.ask, store });
+      say({
+        restored: "백업에서 되살렸습니다.",
+        notInBackup: "올린 엑셀을 되살렸습니다. 이 백업에는 확장 자료가 없어 확장 자료는 그대로 두었습니다.",
+        unreachable: "올린 엑셀만 되살렸습니다. 확장 프로그램이 없어 확장 자료는 되살리지 못했습니다.",
+      }[done.extension], lines);
       deps.onRestored();
     } catch (e) {
       say(`되살리지 못했습니다: ${(e as Error).message}`);
+    } finally {
+      file.disabled = false;
+      pick.classList.remove("is-busy");
     }
   });
 }

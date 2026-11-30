@@ -1,5 +1,7 @@
 // 백업 파일 모양. 이 PC에 내려받고, 되살릴 때 고른 파일을 읽는다. 어디로도 보내지 않는다.
 import type { Captures } from "../localstore";
+import { KINDS } from "../upload/parse";
+import { scrubRow } from "../upload/scrub";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -10,10 +12,14 @@ export interface Backup {
   madeAt: string;
   extension: Captures;
   uploads: Captures;
+  /** 확장에 닿지 못해 확장 자료 없이 만든 백업. 되살릴 때 확장 자료를 건드리지 않는다. */
+  extensionSkipped?: true;
 }
 
-export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date }): Backup {
-  return { kind: BACKUP_KIND, version: BACKUP_VERSION, madeAt: a.now.toISOString(), extension: a.extension, uploads: a.uploads };
+export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean }): Backup {
+  const b: Backup = { kind: BACKUP_KIND, version: BACKUP_VERSION, madeAt: a.now.toISOString(), extension: a.extension, uploads: a.uploads };
+  if (a.extensionSkipped) b.extensionSkipped = true;
+  return b;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -35,7 +41,15 @@ export function readBackup(text: string): ReadResult {
   if (typeof j.madeAt !== "string") return { ok: false, error: "백업 파일 모양이 맞지 않습니다(만든 때)." };
   if (!goodCaptures(j.extension)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(확장 자료)." };
   if (!goodCaptures(j.uploads)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(올린 파일 자료)." };
-  return { ok: true, backup: j as unknown as Backup };
+  const bad = Object.keys(j.uploads).find((k) => !Object.hasOwn(KINDS, k));
+  if (bad !== undefined) return { ok: false, error: `백업 파일 모양이 맞지 않습니다(모르는 올린 자료 이름: ${bad}).` };
+  // 손으로 고친 백업이어도 개인정보 칸은 다시 걸러 낸다.
+  const uploads: Captures = {};
+  for (const [k, c] of Object.entries(j.uploads)) {
+    uploads[k] = { label: KINDS[k as keyof typeof KINDS].label, parts: Object.fromEntries(Object.entries(c.parts).map(([pk, p]) =>
+      [pk, { at: p.at, rows: p.rows.map((row) => (isObj(row) ? scrubRow(row) : row)) }])) };
+  }
+  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true }) };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

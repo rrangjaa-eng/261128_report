@@ -34,7 +34,7 @@ export function renderOverview(summaries: Summary[]): string {
     return s ? section(s) : `<section class="empty"><h2>${esc(label)}</h2><p class="meta">아직 없음</p></section>`;
   });
   // 엑셀로 올린 자료처럼 기본 5가지 밖의 것은 있을 때만 뒤에 붙인다.
-  const extra = summaries.filter((s) => !(s.source in ALL_SOURCES)).map(section);
+  const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).map(section);
   return [...base, ...extra].join("\n");
 }
 

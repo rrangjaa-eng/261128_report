@@ -10,7 +10,7 @@ export const KINDS: Record<UploadKind, { label: string; short: string; need: str
   upload_journal: { label: "위하고 분개장(엑셀)", short: "분개장(엑셀)", need: "전표번호·계정과목·차변·대변" },
   upload_sales_purchase: { label: "위하고 매입매출장(엑셀)", short: "매입매출장(엑셀)", need: "구분·전표일자·공급가액·부가세·매입/매출유형" },
   upload_tax_invoice: { label: "전자세금계산서(엑셀)", short: "전자세금계산서(엑셀)", need: "일자·공급가액·부가세·차변계정·대변계정" },
-  upload_fundplan: { label: "자금계획서(.xls)", short: "자금계획서(.xls)", need: "자금구분, 또는 일자·항목명·입금액·지출액" },
+  upload_fundplan: { label: "자금계획서(엑셀)", short: "자금계획서(엑셀)", need: "자금구분, 또는 일자·항목명·입금액·지출액" },
 };
 
 export class UploadError extends Error {}
@@ -33,14 +33,19 @@ const has = (h: string[], ...names: string[]) => names.every((n) => h.includes(n
 const kindOfRow = (row: unknown[]) => RULES.find(([, ok]) => ok(row.map(squash)))?.[0] ?? null;
 
 const TOTAL = /^(합계|소계|총계|월계|누계|일계|분기누계|반기누계)/;
+const TOTAL_EXACT = /^(합계|소계|총계|월계|누계|일계|분기누계|반기누계|거래처별소계)$/;
 const PAGE_HEAD = /^(회사명|기간:|계획기간|단위\(원\)|자금계획서$|분개장$)/;
 const DATE_LIKE = /^(\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-/]\d{1,2})/;
 
-/** 합계·소계 같은 묶음 줄인가. 날짜가 읽히는 줄은 실제 전표로 본다. */
+/** 합계·소계 같은 묶음 줄인가. 날짜가 읽히는 줄은 실제 전표로 본다.
+ *  이어지는 전표 줄(일자 빈칸)의 적요가 '합계…'로 시작할 수 있으므로, 표시가 있는 줄을 알아보는 데는
+ *  앞 두 칸과 '[ 월계 ]'처럼 괄호로 감싼 칸만 본다. */
 function isTotal(vals: unknown[], dateVal: unknown): boolean {
   if (dateVal !== undefined && DATE_LIKE.test(squash(dateVal))) return false;
-  return vals.some((v) => {
-    const s = squash(v).replace(/^[[\]()<>【】「」]+/, "");
+  return vals.some((v, i) => {
+    const raw = squash(v);
+    const s = raw.replace(/^[[\]()<>【】「」]+/, "");
+    if (i > 1 && s === raw && !TOTAL_EXACT.test(s)) return false;   // 셋째 칸부터는 괄호로 감싸거나 낱말 하나뿐인 칸만
     return TOTAL.test(s) || s.includes("거래처별소계");
   });
 }

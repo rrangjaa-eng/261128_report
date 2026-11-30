@@ -19,6 +19,10 @@ describe("자료 살펴보기 화면", () => {
   it("칸 이름의 글자는 그대로 보이게 바꾼다(태그로 해석하지 않음)", () => {
     expect(renderOverview([s])).toContain("nm_&lt;b&gt;");
   });
+  it("객체 기본 이름(toString 등)의 자료도 빠뜨리지 않는다", () => {
+    const html = renderOverview([{ ...s, source: "toString", label: "이상한 이름" }]);
+    expect(html).toContain("이상한 이름");
+  });
   it("아직 안 모은 자료도 목록에 '아직 없음'으로 보인다", () => {
     const html = renderOverview([s]);
     for (const label of Object.values(ALL_SOURCES)) expect(html).toContain(label);

@@ -42,16 +42,19 @@ const tags = (xml: string, name: string) => xml.match(new RegExp(`<(?:\\w+:)?${n
 const texts = (xml: string) => tags(xml.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, ""), "t")
   .map((t) => unesc(t.replace(/^<[^>]*>/, "").replace(/<[^>]*>$/, ""))).join("");
 
-/** 서식 번호가 날짜 모양인가. */
-function dateStyles(styles: string | undefined): boolean[] {
+/** 서식 번호가 날짜 모양인가. 시간만 있는 서식(h:mm 등)은 날짜로 바꾸지 않는다. */
+export function dateStyles(styles: string | undefined): boolean[] {
   if (!styles) return [];
   const custom = new Map(tags(styles, "numFmt").map((t) => [Number(attr(t, "numFmtId")), unesc(attr(t, "formatCode") ?? "")]));
   const xfs = /<(?:\w+:)?cellXfs\b[\s\S]*?<\/(?:\w+:)?cellXfs>/.exec(styles)?.[0] ?? "";
   return tags(xfs, "xf").map((t) => {
     const id = Number(attr(t, "numFmtId") ?? 0);
-    if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47)) return true;
+    if ((id >= 14 && id <= 17) || id === 22) return true;
+    if (!custom.has(id)) return false;
     const code = (custom.get(id) ?? "").replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
-    return /[ymd]/i.test(code);
+    if (/[yd]/i.test(code)) return true;
+    // m 은 h 뒤나 s 앞이면 분, 아니면 월
+    return /m/i.test(code.replace(/(h+[^a-z]*)m+|m+([^a-z]*s)/gi, "$1$2"));
   });
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readWorkbook } from "./xlsx";
+import { readWorkbook, dateStyles } from "./xlsx";
 import { UploadError } from "./parse";
 
 // 시험용으로 아주 작은 .xlsx(zip)를 만든다. 가짜 자료만 쓴다.
@@ -72,5 +72,19 @@ describe("엑셀(.xlsx) 읽기", () => {
   });
   it("엑셀이 아닌 파일은 오류를 낸다", async () => {
     await expect(readWorkbook(enc.encode("그냥 글").buffer as ArrayBuffer, "a.xlsx")).rejects.toBeInstanceOf(UploadError);
+  });
+});
+
+describe("날짜 서식 알아보기", () => {
+  const st = (fmts: string, ids: number[]) => `<styleSheet><numFmts>${fmts}</numFmts><cellXfs>${ids.map((i) => `<xf numFmtId="${i}"/>`).join("")}</cellXfs></styleSheet>`;
+  it("기본 날짜 서식(14~17, 22)은 날짜", () => {
+    expect(dateStyles(st("", [14, 15, 16, 17, 22]))).toEqual([true, true, true, true, true]);
+  });
+  it("기본 시간 서식(18~21, 45~47)은 날짜가 아니다", () => {
+    expect(dateStyles(st("", [18, 19, 20, 21, 45, 46, 47]))).toEqual(Array(7).fill(false));
+  });
+  it("직접 만든 서식: 시:분은 시간, 연·월·일이 있으면 날짜", () => {
+    const f = `<numFmt numFmtId="164" formatCode="hh:mm"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd"/><numFmt numFmtId="166" formatCode="mm/dd"/><numFmt numFmtId="167" formatCode="[h]:mm:ss"/><numFmt numFmtId="168" formatCode="yyyy-mm-dd hh:mm"/>`;
+    expect(dateStyles(st(f, [164, 165, 166, 167, 168]))).toEqual([false, true, true, false, true]);
   });
 });

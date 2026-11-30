@@ -26,6 +26,13 @@ describe("분개장(엑셀)", () => {
     ]], "a.xlsx");
     expect(r.rows.length).toBe(1);
   });
+  it("일자가 비어 있는 이어지는 줄은 적요가 '합계'로 시작해도 남긴다", () => {
+    const r = parseSheets([[J_HEAD,
+      ["2026-10-01", "12", "차변", "", "x", 1, "", "", "", "첫 줄"],
+      ["", "12", "대변", "", "y", "", 5000, "", "", "합계표 수수료"],
+    ]], "a.xlsx");
+    expect(r.rows.length).toBe(2);
+  });
   it("날짜가 있는 줄은 적요가 '합계'로 시작해도 남긴다", () => {
     const r = parseSheets([[J_HEAD, ["2026-10-01", "1", "", "", "x", 1, "", "", "", "합계 정리"]]], "a.xlsx");
     expect(r.rows.length).toBe(1);
