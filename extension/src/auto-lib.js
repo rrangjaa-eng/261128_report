@@ -109,3 +109,6 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
   }
   return info;
 }
+
+/** 위하고 [조회] 단추 글자인가. 단축키가 붙은 '조회(F12)'·'조회 F12'도 받는다. */
+export const isQueryLabel = (t) => /^조회(\s*\(?F\d{1,2}\)?)?$/.test(String(t ?? "").trim());
