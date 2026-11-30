@@ -52,6 +52,10 @@ describe("budgetOutlook (남은 예산·지급 예정·끝날 때 예상 원가)
     expect(at("P1")).toMatchObject({ spent: 300, requested: 200, remain: 500, cash: 550, costEnd: 1_000, closed: false });
     expect(at("P1").due).toEqual([{ date: "20261225", amount: 550 }]);
   });
+  it("해를 넘긴 프로젝트: 작년에 쓴 원가도 쓴 돈에 넣어 남은 예산을 셈(예상 출금이 작년 원가만큼 부풀지 않게)", () => {
+    const res2 = projectResults(lines, projects, [], "20261130", [L("20251220", "9", "45100", 400, 0, "P1")]);
+    expect(budgetOutlook(res2, projects, "20261130").projects.find((p) => p.code === "P1")).toMatchObject({ spent: 700, remain: 300, cash: 330 });
+  });
   it("끝난 프로젝트는 지급 예정 없음, 끝날 때 원가 = 쓴 돈+요청", () => {
     expect(at("P2")).toMatchObject({ remain: 400, cash: null, costEnd: 600, closed: true });
     expect(at("P2").due).toEqual([]);
