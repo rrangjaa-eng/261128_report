@@ -95,7 +95,8 @@ describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)"
   it("성과는 선정한 달에 한 번, 입금 달 보고서엔 확정 금액 표", () => {
     const feb = buildHtml({ ...newReport(w, "month", "2099-02-01", "r1", t) }, w, "2099-03-01", true);
     expect(feb).toContain("받아 온 돈");
-    expect(feb).toContain("확정 전");
+    expect(feb).toContain("결정 9,000,000원");   // 선정 달: 성과 꼬리표에 결정 금액, 확정 금액 표는 없음
+    expect(feb).not.toContain("확정 금액은 입금 전표");
     const mar = buildHtml({ ...newReport(w, "month", "2099-03-01", "r2", t) }, w, "2099-04-01", true);
     expect(mar).toContain("받아 온 돈 확정 3,000,000원");
     expect(mar).not.toContain("9,000,000원(");

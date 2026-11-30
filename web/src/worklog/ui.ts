@@ -226,7 +226,7 @@ ${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${
 ${span ? `<span class="meta wl-sub">점검 「${esc(span.title)}」: ${span.found ? `${md(span.found)} 어긋남` : "어긋난 기록 없음"}${span.resolved ? ` → ${md(span.resolved)} 다시 맞음` : ""}</span>` : ""}</span>
 <span class="wl-acts">${!c.endedOn ? `<button type="button" class="tool-btn" data-cont="${c.id}">이어서 기록</button>` : ""}${span?.resolved && !u.confirmedOn ? `<button type="button" class="link-btn" data-res="${c.id}">${md(span.resolved)}로 결과 적기</button>` : ""}
 ${checks.length ? `<select data-chk="${c.id}" aria-label="점검 잇기">${opt("", "점검 잇기 없음")}${checks.map(([id, v]) => opt(id, v.title, id === c.checkId)).join("")}</select>` : ""}
-<button type="button" class="link-btn" data-end="${c.id}">${c.endedOn ? "다시 열기" : "성과 없이 끝냄"}</button></span></li>`;
+${c.endedOn ? `<button type="button" class="link-btn" data-end="${c.id}">다시 열기</button>` : u.confirmedOn ? "" : `<button type="button" class="link-btn" data-end="${c.id}">성과 없이 끝냄</button>`}</span></li>`;
     };
     return `<section class="block"><div class="block-head"><h2>사안</h2><span class="count">${nf(cases().length)}건</span></div>
 <p class="meta">여러 날 이어지는 이슈·개선. 제목이 같아도 저절로 합치지 않습니다.</p>
@@ -263,7 +263,7 @@ ${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${l.item
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 고친 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const picks = rKind === "year" && !conf ? yearPicks(r) : "";
     const dl = deadlineTable(wl, start, end);
-    return `<section class="block no-print">${nav}${tools}${extra}</section>${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t > end ? end : t)}</div>${editor}
+    return `<section class="block no-print">${nav}${tools}${extra}</section>${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t)}</div>${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
   /** 금요일 마무리(나-2): 주간 초안 전에 한 화면. */
@@ -361,7 +361,7 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
       else if (ds.ract === "copy") { setReport(copyReport(r, wl, newId("r", new Date()), now)); await commit(wl, `${r.version + 1}판 사본을 만들었습니다.`); }
       else if (ds.ract === "confirm") {
         const warn = lint(r, wl);
-        const go = () => { const end = r.end < t ? r.end : t; setReport(confirm(r, buildHtml(r, wl, end, false), isoNow())); rEdit = false; commit(wl, "확정했습니다. 이 판은 이제 바뀌지 않습니다."); };
+        const go = () => { setReport(confirm(r, buildHtml(r, wl, t, false), isoNow())); rEdit = false; commit(wl, "확정했습니다. 이 판은 이제 바뀌지 않습니다."); };
         if (!warn.length) dialog(`<h2>확정할까요?</h2><p class="meta">확정하면 지금 문서 그대로 얼립니다. 나중에 고치려면 사본(다음 판)을 만듭니다.</p><div class="ed-btns"><button value="ok" class="tool-btn primary">확정</button><button value="cancel" class="tool-btn">취소</button></div>`, go);
         else dialog(`<h2>확정 전에 볼 문구 ${warn.length}개</h2><ul class="wl-lint">${warn.map((w) => `<li><strong>${esc(w.why)}</strong><span class="sub">${esc(w.text.slice(0, 120))}</span></li>`).join("")}</ul><div class="ed-btns"><button value="ok" class="tool-btn primary">그래도 확정</button><button value="cancel" class="tool-btn">돌아가서 고치기</button></div>`, go);
       }

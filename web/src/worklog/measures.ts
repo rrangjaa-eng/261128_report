@@ -68,7 +68,8 @@ export function aheadRows(wl: Worklog, start: string, end: string): AheadRow[] {
     .map((e) => ({ key: `e:${e.id}`, title: e.text, area: e.area, kind: "정기", case: null, entries: [e], confirmedOn: null, endedOn: null }));
   return [...units(wl), ...loose].filter((u) => u.entries.some((e) => e.date >= start && e.date <= end) && story(u, end).trigger === "스스로").map((u) => {
     const es = u.entries.filter((e) => e.date <= end), last = <K extends "toldOn" | "askedOn">(k: K) => es.map((e) => e.detail?.[k]).filter((x): x is string => !!x).at(-1) ?? null;
-    const did = es.find((e) => e.detail?.resultDate)?.detail!.resultDate ?? es.at(-1)!.date;
+    // 처리한 날 = 기간 끝까지의 마지막 결과 확인일, 없으면 기간 안 마지막 기록일.
+    const did = es.map((e) => e.detail?.resultDate).filter((x): x is string => !!x && x <= end).at(-1) ?? es.filter((e) => e.date >= start).at(-1)?.date ?? es.at(-1)!.date;
     const st = u.kind === "정기" ? "완료" : stateAt(u, end) === "결과 확인" ? "완료" : stateAt(u, end);
     return { did, what: u.title.trim(), told: last("toldOn"), asked: last("askedOn"), state: st };
   }).sort((a, b) => (a.did < b.did ? -1 : a.did > b.did ? 1 : 0));
