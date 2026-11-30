@@ -36,3 +36,12 @@ describe("금요일 출금에 체크한 지급 요청은 예상에서 뺀다", (
     expect(off.weeks[0]!.end).toBe(1000);
   });
 });
+
+describe("끝난 프로젝트 예상 수익률은 원장 기준", () => {
+  it("끝났으면 견적이 아니라 장부 매출(작년 포함)·원가로", () => {
+    const base = { id: "p", name: "p", teamId: "t", client: "", planRevenue: 1000, planCost: 800, actualRevenue: 900, actualCost: 600, requested: 0, prior: { revenue: 100, cost: 100 } };
+    expect(projectRates({ ...base, done: true }).expected).toBeCloseTo(30);    // (1000 − 700) ÷ 1000, 견적 1000이 아니라 장부 900+100
+    expect(projectRates({ ...base, done: true, actualRevenue: 500 }).expected).toBeCloseTo(((600 - 700) / 600) * 100);
+    expect(projectRates({ ...base, done: false }).expected).toBeCloseTo(20);   // 진행 중은 계약(견적) − 예상 원가(실행가 800)
+  });
+});
