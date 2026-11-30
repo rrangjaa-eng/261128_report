@@ -171,3 +171,22 @@ describe("자료 늦음·미리 처리(사용자 2026-11-30, 테스트 자료)",
     expect(syncRoutineTodos(a.wl, "2099-04-02", t, mk).todos.length).toBe(a.wl.todos.length);
   });
 });
+
+describe("할 일 처리 소요일(사용자 2026-11-30, 테스트 자료)", () => {
+  it("직접 등록은 등록 시각→완료를 누른 시각, 정기는 자료 받은 날→완료, 자료 없는 정기는 안 잼", async () => {
+    const { todoLead, leadSummary, leadText } = await import("./measures");
+    const w: Worklog = { ...emptyWorklog(), routines: [{ id: "ra", title: "A", area: "회계·마감", every: "month", day: 5, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t },
+      { id: "rb", title: "B", area: "회계·마감", every: "month", day: 5, createdAt: t, updatedAt: t }],
+      todos: [{ id: "x1", title: "직접", createdAt: "2099-03-02T01:00:00Z", updatedAt: t, doneOn: "2099-03-02", doneAt: "2099-03-02T06:00:00Z" },
+        { id: "x2", title: "A", fromRoutine: "ra|2099-03-05", due: "2099-03-05", gotOn: "2099-03-06", doneOn: "2099-03-08", doneAt: "2099-03-08T03:00:00Z", createdAt: t, updatedAt: t },
+        { id: "x3", title: "B", fromRoutine: "rb|2099-03-05", due: "2099-03-05", doneOn: "2099-03-05", doneAt: "2099-03-05T03:00:00Z", createdAt: t, updatedAt: t }] };
+    expect(w.todos.map((x) => todoLead(w, x))).toEqual([5, 60, null]);   // 3/6 0시(서울)=3/5 15시Z → 3/8 3시Z
+    expect([leadText(5), leadText(60)]).toEqual(["5시간", "2.5일"]);
+    expect(leadSummary(w, "2099-03-01", "2099-03-31")).toEqual({ n: 2, median: 32.5 });
+  });
+  it("완료를 누르면 누른 시각이 남고, 풀면 지워짐", () => {
+    const w: Worklog = { ...emptyWorklog(), todos: [{ id: "y", title: "직접", createdAt: t, updatedAt: t }] };
+    const c = completeTodo(w, "y", { date: "2099-01-01", area: "기타", now: "2099-01-01T05:00:00Z", entryId: "ey" });
+    expect(c.todos[0]!.doneAt).toBe("2099-01-01T05:00:00Z");
+  });
+});

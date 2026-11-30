@@ -14,6 +14,7 @@ import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { factsFrom } from "./worklog/facts";
 import { ledgerFrom, setLedger } from "./worklog/ledger";
+import { payReviewsFrom, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import type { SiteEvent } from "./worklog/model";
 
@@ -113,7 +114,9 @@ async function showOverview(extensionOk = true) {
   try {
     const inp = inputsFromCaptures(all), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
     setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
-  } catch { setLedger(null); }
+    const pat = Object.values(all.intranet_payments?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+    setPayReviews(inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null);
+  } catch { setLedger(null); setPayReviews(null); }
   worklog.setData(factsFrom(all));
   const report = integrityOf(all);
   $("checks").innerHTML = renderChecks(report);

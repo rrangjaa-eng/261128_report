@@ -156,6 +156,7 @@ export interface Todo {
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
   doneOn?: string; entryId?: string;
+  doneAt?: string;         // 완료를 누른 시각(사용자 2026-11-30 「완료를 누르는 시점으로」). doneOn = 그 시각의 서울 날짜
   gotOn?: string;          // 자료 받은 날(반복 업무에 자료 받을 곳이 있을 때)
   parts?: { date: string; entryId: string }[];   // 완료 전에 나눠서 미리 해 둔 날(각각 일지 1건)
   createdAt: string; updatedAt: string; deleted?: true;

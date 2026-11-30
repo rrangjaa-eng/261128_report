@@ -66,6 +66,30 @@ export function keptSummary(rows: KeptRow[]) {
   return [...m.entries()].map(([task, x]) => ({ task, ...x }));
 }
 
+// ───────── 할 일 처리 소요일(사용자 2026-11-30) ─────────
+/** 완료까지 걸린 시간(시간 단위). 직접 등록·다음 조치 = 등록 시각→완료를 누른 시각.
+ *  정기 = 자료 받은 날(서울 0시)→완료를 누른 시각(자료 받을 곳·받은 날이 있을 때만). 그 밖은 null.
+ *  누른 시각이 없는 옛 기록은 완료일(서울 0시)로 잰다. */
+export function todoLead(wl: Worklog, t: Todo): number | null {
+  if (t.deleted || !t.doneOn) return null;
+  const kst = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
+  let from: number | null;
+  if (t.fromRoutine) { const r = (wl.routines ?? []).find((x) => x.id === t.fromRoutine!.split("|")[0]); from = r?.source?.trim() && t.gotOn ? kst(t.gotOn) : null; }
+  else from = Date.parse(t.createdAt);
+  if (from === null) return null;
+  const to = t.doneAt ? Date.parse(t.doneAt) : kst(t.doneOn);
+  return Math.max(0, (to - from) / 36e5);
+}
+/** 시간 → 「n시간」(하루 안) 또는 「n.n일」. */
+export const leadText = (h: number) => (h < 24 ? `${Math.max(1, Math.round(h))}시간` : `${Math.round((h / 24) * 10) / 10}일`);
+/** 기간 안에 완료한 할 일의 소요시간 중앙값(잰 것만, 시간). */
+export function leadSummary(wl: Worklog, start: string, end: string): { n: number; median: number } | null {
+  const xs = wl.todos.filter((t) => t.doneOn && t.doneOn >= start && t.doneOn <= end).map((t) => todoLead(wl, t)).filter((x): x is number => x !== null).sort((a, b) => a - b);
+  if (!xs.length) return null;
+  const h = xs.length >> 1;
+  return { n: xs.length, median: xs.length % 2 ? xs[h]! : (xs[h - 1]! + xs[h]!) / 2 };
+}
+
 // ───────── 가-4 시작 계기 ─────────
 /** 기간에 다룬 일을 계기별로: 이슈·개선은 n건 중 m건 결과 확인, 정기는 기록 건수만(계기를 고른 것만). */
 export function triggerCounts(wl: Worklog, kind: "month" | "year", start: string, end: string) {

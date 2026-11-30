@@ -12,7 +12,7 @@ import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { completeTodo, liveParts, partTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
-import { advanceRoutine, routineLabel, syncRoutineTodos, wrapUp, writtenLater } from "./measures";
+import { advanceRoutine, leadText, routineLabel, todoLead, syncRoutineTodos, wrapUp, writtenLater } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 
 type Part = "write" | "todo" | "case" | "report";
@@ -188,7 +188,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     const got = (x: { id: string; title: string; fromRoutine?: string; gotOn?: string }) => { const r = srcOf(x); return r ? `<label class="wl-got meta">${esc(r.source!.trim())} 자료 받은 날 <input type="date" data-got="${x.id}" value="${x.gotOn ?? ""}" aria-label="${esc(x.title)}: 자료 받은 날"></label>` : ""; };
     const parts = (x: Todo) => { const ps = liveParts(wl, x); return ps.length ? `<span class="meta wl-sub">미리 일부 처리 ${ps.length}회: ${ps.map(md).join("·")}</span>` : ""; };
     const row = (x: (typeof L.open)[number]) => { const waitSrc = srcOf(x) && !x.gotOn && over.has(x.id); return `<li class="${over.has(x.id) && !waitSrc ? "is-over" : ""}"><button type="button" class="wl-box" data-done="${x.id}" aria-label="완료: ${esc(x.title)}"></button><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${waitSrc ? " · 자료 대기" : over.has(x.id) ? " · 기한 지남" : soon.has(x.id) ? " · 곧" : ""}` : "기한 없음"}${x.kind ? ` · ${x.kind}` : ""}${caseOf(x.caseId) ? ` · 사안: ${esc(caseOf(x.caseId)!.title)}` : ""}${x.fromEntry ? " · 일지의 다음 조치" : ""}</span>${parts(x)}${got(x)}</span><span class="wl-acts">${x.fromRoutine ? `<button type="button" class="link-btn" data-part="${x.id}">일부 처리</button>` : ""}<button type="button" class="link-btn" data-tdel="${x.id}">지우기</button></span></li>`; };
-    const done = L.done.slice(0, 10).map((x) => `<li class="is-done"><button type="button" class="wl-box is-on" data-undo="${x.id}" aria-label="완료 풀기: ${esc(x.title)}">✓</button><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${md(x.doneOn!)} 완료 · 일지 1건</span>${parts(x)}${got(x)}</span></li>`).join("");
+    const done = L.done.slice(0, 10).map((x) => `<li class="is-done"><button type="button" class="wl-box is-on" data-undo="${x.id}" aria-label="완료 풀기: ${esc(x.title)}">✓</button><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${md(x.doneOn!)} 완료${(() => { const d = todoLead(wl, x); return d === null ? "" : x.fromRoutine ? ` · 자료 받은 뒤 ${leadText(d)}` : ` · 등록 후 ${leadText(d)}`; })()} · 일지 1건</span>${parts(x)}${got(x)}</span></li>`).join("");
     return `<section class="block"><form class="wl-form" id="wl-todo-form"><h2>할 일 더하기</h2>
 <div class="wl-grid"><label class="ed-field"><span>할 일</span><input name="title" required placeholder="예: 12월 법인카드 미확정 전표 확인"></label>
 <label class="ed-field"><span>기한(선택)</span><input type="date" name="due"></label></div>
@@ -330,13 +330,13 @@ ${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? caseP
     else if (ds.part) {
       const td = wl.todos.find((x) => x.id === ds.part)!;
       dialog(`<h2>일부 처리: ${esc(td.title)}</h2>
-<div class="ed-field"><label>처리한 날</label><input type="date" name="date" value="${t}"></div>
+<p class="meta">기록을 누른 지금(${md(t)})을 처리한 날로 남깁니다.</p>
 ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area">${AREAS.map((a) => opt(a)).join("")}</select></div>`}
 <div class="ed-field"><label>한 것(선택)</label><input name="note" placeholder="예: 11월 1~15일 사용분 입력"></div>
 <p class="meta">이 회차에 붙고 일지 1건이 남습니다. 완료는 나머지를 마친 날 누르세요.</p>
 <div class="ed-btns"><button value="ok" class="tool-btn primary">기록</button><button value="cancel" class="tool-btn">취소</button></div>`, (f) => {
         const fd = new FormData(f);
-        commit(partTodo(wl, td.id, { date: String(fd.get("date") || t), area: (fd.get("area") as Area) ?? td.area ?? "기타", note: String(fd.get("note") ?? ""), now: isoNow(), entryId: newId("e", new Date()) }), "일부 처리를 이 회차에 붙이고 일지 1건을 남겼습니다.");
+        commit(partTodo(wl, td.id, { date: today(), area: (fd.get("area") as Area) ?? td.area ?? "기타", note: String(fd.get("note") ?? ""), now: isoNow(), entryId: newId("e", new Date()) }), "일부 처리를 이 회차에 붙이고 일지 1건을 남겼습니다.");
       });
     }
     else if (ds.rtdel) { const id = ds.rtdel; await commit({ ...wl, routines: (wl.routines ?? []).map((r) => (r.id === id ? { ...r, deleted: true as const, updatedAt: now } : r)) }, "반복 업무를 지웠습니다(이미 올라온 할 일은 그대로)."); }
@@ -350,12 +350,12 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
     else if (ds.done) {
       const td = wl.todos.find((x) => x.id === ds.done)!;
       dialog(`<h2>완료: ${esc(td.title)}</h2>
-<div class="ed-field"><label>완료한 날</label><input type="date" name="date" value="${t}"></div>
+<p class="meta">완료를 누른 지금(${md(t)})을 완료일로 기록합니다.</p>
 ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area">${AREAS.map((a) => opt(a)).join("")}</select></div>`}
 <div class="ed-field"><label>확인된 결과(선택)</label><input name="result" placeholder="확인한 것만"><span class="sub">적으면 ${td.kind && td.kind !== "정기" ? "성과로 셉니다" : "그 일지에 결과로 남습니다(정기 업무는 성과로 세지 않음)"}.</span></div>
 <div class="ed-btns"><button value="ok" class="tool-btn primary">완료</button><button value="cancel" class="tool-btn">취소</button></div>`, (f) => {
         const fd = new FormData(f);
-        commit(completeTodo(wl, td.id, { date: String(fd.get("date") || t), area: (fd.get("area") as Area) ?? td.area ?? "기타", result: String(fd.get("result") ?? ""), now: isoNow(), entryId: newId("e", new Date()) }), "완료하고 일지 1건을 남겼습니다.");
+        commit(completeTodo(wl, td.id, { date: today(), area: (fd.get("area") as Area) ?? td.area ?? "기타", result: String(fd.get("result") ?? ""), now: isoNow(), entryId: newId("e", new Date()) }), "완료하고 일지 1건을 남겼습니다.");
       });
     } else if (ds.undo) {
       const id = ds.undo, why = reopenGuard(wl, id);

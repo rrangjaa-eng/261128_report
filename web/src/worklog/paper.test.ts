@@ -46,7 +46,7 @@ describe("업무 성과 보고 문서(테스트 자료)", () => {
     expect(h).toContain("준수(자료 늦음)");
     expect(h).toContain("자료 받은 날");
     expect(h).toContain("일부 1회(1. 8.), 자료 받기 전 1회");
-    expect(h).toContain("기한 1일 전 완료");
+    expect(h).not.toContain("기한 1일 전 완료");   // 자료 늦은 회차는 늘어난 기한 기준이라 「먼저 완료」로 쓰지 않음
     expect(h).not.toMatch(/기획팀(이|의) (늦|지연)|탓/);
   });
 });
