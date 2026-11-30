@@ -1,9 +1,10 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig } from "./auto-lib.js";
+import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, STEPS, WEHAGO_SCREENS, screenInfo } from "./auto-lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
 const MAX_PAGES = 300;
+const SCREEN_MS = 60000;       // 새 화면: [조회] 뒤 첫 응답을 기다리는 시간
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function makeCollector({ replaceSources }) {
@@ -20,6 +21,7 @@ export function makeCollector({ replaceSources }) {
   function intercept(tabId, msg) {
     const f = listeners.get(tabId);
     if (!f) return false;
+    msg.at = new Date().toISOString();   // 받은 시각(시산표·분개장을 같은 때 받았는지 맞춰 볼 때 씀)
     f(msg);
     return true;
   }
@@ -81,10 +83,56 @@ export function makeCollector({ replaceSources }) {
       }
       await replaceSources({ wehago_journal: { [m.key]: m.rows } });
       s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
+      return m.at;
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});
       if (prev?.id) chrome.tabs.update(prev.id, { active: true }).catch(() => {});
     }
+  }
+
+  // 0.4.0 화면(시산표·차입금현황·거래처별초기이월): 화면을 열고 [조회]만 누른다('불러오시겠습니까' 읽기 확인만 함께).
+  // 그 화면 자료 응답(응답 주소로 알아봄)이 하나라도 와야 바꿔 넣는다. 조각마다 받은 시각·줄 수·화면 전체 건수(있으면)를 붙인다.
+  async function screen(s, src, id, ctx) {
+    const def = WEHAGO_SCREENS[id];
+    const url = smartaScreenUrl(src.url, def.code);
+    if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
+    const [prev] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tab = await chrome.tabs.create({ url, active: true, windowId: prev?.windowId });
+    const got = [];
+    let r;
+    try {
+      await loaded(tab.id, 30000);
+      // 확장이 [조회]를 누른 뒤 온 그 화면 응답만 받는다.
+      listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
+      r = await tell(tab.id, { type: "queryScreen", source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      await sleep(300);   // 화면이 답하기 전에 보낸 마지막 응답까지
+    } finally {
+      listeners.delete(tab.id);
+      chrome.tabs.remove(tab.id).catch(() => {});
+      if (prev?.id) chrome.tabs.update(prev.id, { active: true }).catch(() => {});
+    }
+    if (!r?.clicked) throw new Error(r?.error || "[조회] 버튼을 찾지 못했습니다(위하고 로그인이 풀렸을 수 있음)");
+    if (!got.length) throw new Error(`${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다(조건·오류 응답만 왔을 수 있음)`);
+    const last = new Map();
+    for (const m of got) last.set(m.key, m);   // 같은 열쇠는 마지막 것
+    const parts = {};
+    let rows = 0, total = null, counted = 0;   // counted: 전체 건수를 알려 준 조각의 줄 수
+    for (const [key, m] of last) {
+      const info = screenInfo({ id, key, rows: m.rows.length, total: m.total ?? null, at: m.at, journalAt: ctx.journalAt, now: new Date() });
+      parts[key] = { rows: m.rows, info };
+      rows += m.rows.length;
+      if (typeof m.total === "number") { total = (total ?? 0) + m.total; counted += m.rows.length; }
+    }
+    await replaceSources({ [def.source]: parts });
+    const bits = [`${rows.toLocaleString("ko-KR")}줄`];
+    if (total !== null) bits.push(counted >= total ? `화면 전체 ${total.toLocaleString("ko-KR")}건` : `화면 전체 ${total.toLocaleString("ko-KR")}건 중 ${counted.toLocaleString("ko-KR")}줄만 받음`);
+    if (id === "trial_balance") {
+      const i = Object.values(parts).at(-1).info;
+      bits.push(`기준일 ${i.기준일}`);
+      if (!ctx.journalAt) bits.push("분개장을 못 받아 같은 때 비교는 안 됨");
+    }
+    if (r.dialog) bits.push(`'${r.dialog}' 확인`);
+    s.note = bits.join(" · ");
   }
 
   // 자금계획: 위하고 표가 보이는 탭에서만 그려져 잠깐 앞에 띄운다. 기수가 해마다 달라 해마다 화면을 따로 연다.
@@ -159,12 +207,18 @@ export function makeCollector({ replaceSources }) {
 
   async function run() {
     status = { running: true, steps: [], finishedAt: "" };
-    const jobs = [
-      [step("위하고 분개장"), (s, src) => journal(s, src), true],
-      [step("위하고 자금계획"), (s, src) => plan(s, src), true],
-      [step("인트라넷 프로젝트 목록"), (s) => intranet(s, "project", "intranet_projects"), false],
-      [step("인트라넷 지급 요청"), (s) => intranet(s, "payment", "intranet_payments"), false],
-    ];
+    const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
+    const work = {
+      journal: async (s, src) => { ctx.journalAt = (await journal(s, src)) || ""; },
+      trial_balance: (s, src) => screen(s, src, "trial_balance", ctx),
+      loans: (s, src) => screen(s, src, "loans", ctx),
+      opening: (s, src) => screen(s, src, "opening", ctx),
+      plan: (s, src) => plan(s, src),
+      intranet_projects: (s) => intranet(s, "project", "intranet_projects"),
+      intranet_payments: (s) => intranet(s, "payment", "intranet_payments"),
+    };
+    // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.
+    const jobs = STEPS.map((d) => [step(d.label), work[d.id], d.wehago]);
     // 모으는 동안 크롬이 확장 배경을 재우지 않도록 20초마다 깨운다.
     const beat = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
     try {

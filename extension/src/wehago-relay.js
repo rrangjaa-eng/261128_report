@@ -1,7 +1,7 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
-// 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoKey } from "./lib.js";
+// 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey } from "./lib.js";
 import { monthLabel } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
@@ -13,9 +13,9 @@ window.addEventListener("message", (e) => {
   if (e.source !== window || !m || m.__r261128 !== 1 || typeof m.url !== "string" || typeof m.text !== "string") return;
   const source = wehagoSourceOf(m.url);
   if (!source) return;
-  const rows = wehagoRows(m.text);
+  const rows = wehagoRows(m.text, source);
   if (!rows) return;
-  const c = { type: "captured", source, key: wehagoKey(m.url, typeof m.body === "string" ? m.body : ""), rows, auto };
+  const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto };
   if (auto) recent.push(c);
   chrome.runtime.sendMessage(c);
 });
@@ -81,12 +81,52 @@ async function collectMonth(ym) {
   }
 }
 
+// 위하고 안내 창 중 '불러오시겠습니까'(읽기용)만 [확인]을 누른다. 저장·삭제·변경·마감을 묻는 창은 건드리지 않는다
+// (실제 위하고에서 쓰던 예전 확장 clickLoadDialog 와 같은 규칙).
+function clickLoadDialog() {
+  const oks = [...document.querySelectorAll("button, a, span, div")].filter((el) => visible(el) && el.children.length === 0 && (el.innerText || el.textContent || "").trim() === "확인");
+  next: for (const b of oks) {
+    let box = b;
+    for (let i = 0; i < 8 && box; i++) {
+      box = box.parentElement;
+      const t = box ? (box.innerText || box.textContent || "") : "";
+      if (t.length > 400) break;
+      if (/저장하시겠|삭제|변경하시겠|마감|승인하시겠/.test(t)) continue next;   // 이 창은 건드리지 않고 다른 [확인]을 본다
+      if (/불러오시겠/.test(t)) { (b.closest("button") || b).click(); return "불러오기"; }
+    }
+  }
+  return "";
+}
+
+// 0.4.0 화면 하나: [조회]를 누르고, 그 화면 자료 응답(source)이 올 때까지 기다린 뒤 딸린 응답까지 2초 조용할 때까지 더 받는다.
+// 기다리는 동안 '불러오시겠습니까' 창만 [확인]한다. 받은 것은 위의 captured 로 배경에 이미 갔다.
+async function queryScreen(source, ms) {
+  recent = [];
+  const b = await waitFor(queryButton, 20000);
+  if (!b) return { ok: false, clicked: false, error: "[조회] 버튼을 찾지 못했습니다(위하고 로그인이 풀렸을 수 있음)" };
+  auto = true;
+  b.click();
+  let dialog = "";
+  const mine = () => recent.filter((c) => c.source === source).length;
+  for (const t0 = Date.now(); Date.now() - t0 < ms && !mine(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
+  for (let n = -1, quiet = 0, t1 = Date.now(); mine() && quiet < 2000 && Date.now() - t1 < ms; ) {
+    dialog = clickLoadDialog() || dialog;
+    await sleep(250);
+    if (mine() !== n) { n = mine(); quiet = 0; } else quiet += 250;
+  }
+  return { ok: mine() > 0, clicked: true, count: mine(), dialog };
+}
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "clickQuery") {
     // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
     // 화면 스크립트(다른 세계)에는 문서 이벤트로 알린다(postMessage 는 보낸 쪽 창이 달라 보여 걸러짐).
     if (m.range) document.dispatchEvent(new CustomEvent("r261128-range", { detail: JSON.stringify({ start: m.range.start, end: m.range.end }) }));
     waitFor(queryButton, 20000).then((b) => { if (b) { auto = true; b.click(); } reply({ ok: !!b }); });
+    return true;
+  }
+  if (m?.type === "queryScreen") {
+    queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
     return true;
   }
   if (m?.type === "collectMonth") {
