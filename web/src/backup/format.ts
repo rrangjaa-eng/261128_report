@@ -2,6 +2,7 @@
 import type { Captures } from "../localstore";
 import { KINDS } from "../upload/parse";
 import { scrubRow } from "../upload/scrub";
+import { ALL_SOURCES } from "../view";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -24,10 +25,13 @@ export function makeBackup(a: { extension: Captures; uploads: Captures; now: Dat
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** {이름: {label, parts:{열쇠:{at, rows:[]}}}} 모양인지. */
+/** 조각 설명(info)은 없거나 글자·숫자 값만 든 객체. */
+const goodInfo = (i: unknown) => i === undefined || (isObj(i) && Object.values(i).every((v) => typeof v === "string" || typeof v === "number"));
+
+/** {이름: {label, parts:{열쇠:{at, rows:[], info?}}}} 모양인지. */
 function goodCaptures(v: unknown): v is Captures {
   return isObj(v) && Object.values(v).every((c) => isObj(c) && typeof c.label === "string" && isObj(c.parts)
-    && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows)));
+    && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows) && goodInfo(p.info)));
 }
 
 export type ReadResult = { ok: true; backup: Backup } | { ok: false; error: string };
@@ -41,6 +45,8 @@ export function readBackup(text: string): ReadResult {
   if (typeof j.madeAt !== "string") return { ok: false, error: "백업 파일 모양이 맞지 않습니다(만든 때)." };
   if (!goodCaptures(j.extension)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(확장 자료)." };
   if (!goodCaptures(j.uploads)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(올린 파일 자료)." };
+  const badExt = Object.keys(j.extension).find((k) => !Object.hasOwn(ALL_SOURCES, k));
+  if (badExt !== undefined) return { ok: false, error: `백업 파일 모양이 맞지 않습니다(모르는 확장 자료 이름: ${badExt}).` };
   const bad = Object.keys(j.uploads).find((k) => !Object.hasOwn(KINDS, k));
   if (bad !== undefined) return { ok: false, error: `백업 파일 모양이 맞지 않습니다(모르는 올린 자료 이름: ${bad}).` };
   // 손으로 고친 백업이어도 개인정보 칸은 다시 걸러 낸다.

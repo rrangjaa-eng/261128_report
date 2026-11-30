@@ -61,3 +61,12 @@ describe("올린 자료도 살펴보기에 보인다", () => {
     expect(h.indexOf("인트라넷 지급 요청")).toBeLessThan(h.indexOf("위하고 분개장(엑셀)"));
   });
 });
+
+describe("자료 종류 목록(확장 0.4.0)", () => {
+  it("확장 SOURCES 와 같은 이름·이름표", async () => {
+    // @ts-expect-error 확장 쪽은 JS
+    const { SOURCES } = await import("../../extension/src/lib.js");
+    expect(Object.entries(ALL_SOURCES)).toEqual(Object.entries(SOURCES as Record<string, { label: string }>).map(([k, v]) => [k, v.label]));
+    expect(ALL_SOURCES.wehago_trial_balance).toBe("위하고 합계잔액시산표");
+  });
+});
