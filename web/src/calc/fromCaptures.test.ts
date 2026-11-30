@@ -1,0 +1,57 @@
+import { describe, it, expect } from "vitest";
+import { inputsFromCaptures } from "./fromCaptures";
+import type { Captures } from "../localstore";
+
+const j = (sq: string) => ({ da_date: "20260105", no_acct: "1", sq_acttax2: sq, cd_acctit: "11100", mn_bungae1: "100", mn_bungae2: "0" });
+
+const caps: Captures = {
+  wehago_journal: { label: "위하고 분개장", parts: {
+    "start_date=20260101&end_date=20261231": { at: "2026-11-30T01:00:00Z", rows: [j("1"), j("2")] },
+    "start_date=20250101&end_date=20251231": { at: "2026-11-29T01:00:00Z", rows: [j("3")] },
+  } },
+  wehago_opening: { label: "위하고 거래처별초기이월", parts: {
+    bsflist: { at: "2026-11-30T01:00:00Z", rows: [{ cd_acctit: "11100", mn_amt: 999 }], info: { 받은줄수: 1 } },
+    "bsflist_01&gisu=4": { at: "2026-11-29T01:00:00Z", rows: [{ cd_acctit: "11100", mn_amt: 1 }], info: { 받은줄수: 1 } },
+    "bsflist_01&gisu=5": { at: "2026-11-30T01:00:00Z", rows: [{ cd_acctit: "11100", mn_amt: 2 }, { cd_acctit: "25100", mn_amt: 3 }], info: { 받은줄수: 2, 전체건수: 2 } },
+  } },
+  wehago_trial_balance: { label: "위하고 합계잔액시산표", parts: {
+    "end_date=20261031": { at: "2026-11-30T02:00:00Z", rows: [{ cd_acctit: "11100", llp: 1, rrp: 0 }], info: { 기준일: "2026-10-31", 기준일근거: "조회 조건(end_date)", 받은줄수: 1, 전체건수: 1 } },
+    "end_date=20261127": { at: "2026-11-30T01:00:00Z", rows: [{ cd_acctit: "11100", llp: 2, rrp: 0 }, { cd_acctit: "1", llp: 2, rrp: 0 }], info: { 기준일: "2026-11-27", 기준일근거: "조회 조건(end_date)", 받은줄수: 2, 전체건수: 3 } },
+  } },
+  intranet_projects: { label: "인트라넷 프로젝트 목록", parts: { all: { at: "x", rows: [{ a: 1 }] } } },
+};
+
+describe("inputsFromCaptures", () => {
+  const inp = inputsFromCaptures(caps);
+  it("분개장은 모든 조각의 줄을 모은다", () => {
+    expect(inp.journalRows.map((r) => r.sq_acttax2)).toEqual(["1", "2", "3"]);
+  });
+  it("초기이월은 bsflist_01 조각만, 여럿이면 가장 늦게 받은 것", () => {
+    expect(inp.opening).toEqual({ part: "bsflist_01&gisu=5", rows: [{ cd_acctit: "11100", mn_amt: 2 }, { cd_acctit: "25100", mn_amt: 3 }] });
+  });
+  it("시산표는 기준일이 가장 늦은 조각, 기준일은 YYYYMMDD 로", () => {
+    expect(inp.trial).toEqual({
+      part: "end_date=20261127", asOf: "20261127", asOfFrom: "조회 조건(end_date)",
+      rows: [{ cd_acctit: "11100", llp: 2, rrp: 0 }, { cd_acctit: "1", llp: 2, rrp: 0 }],
+    });
+  });
+  it("받은 줄 수와 화면 전체 건수(조각마다 다 있을 때만 더함)", () => {
+    expect(inp.counts).toEqual([
+      { source: "wehago_journal", label: "위하고 분개장", received: 3, reported: null },
+      { source: "wehago_trial_balance", label: "위하고 합계잔액시산표", received: 3, reported: 4 },
+      { source: "wehago_opening", label: "위하고 거래처별초기이월", received: 4, reported: null },
+    ]);
+  });
+  it("자료가 없으면 비우고 null", () => {
+    const e = inputsFromCaptures({});
+    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [] });
+  });
+  it("bsflist_01 이 없으면 초기이월 null, 기준일이 없거나 이상하면 asOf null", () => {
+    const e = inputsFromCaptures({
+      wehago_opening: { label: "o", parts: { bsflist: { at: "a", rows: [] } } },
+      wehago_trial_balance: { label: "t", parts: { 전체: { at: "a", rows: [], info: { 기준일: "모름" } } } },
+    });
+    expect(e.opening).toBeNull();
+    expect(e.trial).toMatchObject({ part: "전체", asOf: null, asOfFrom: "" });
+  });
+});

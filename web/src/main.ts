@@ -1,6 +1,8 @@
 // 확장에서 모은 자료를 이 브라우저 안에서만 받아 요약해 보인다. 서버로 보내지 않는다.
 import { profile, type Capture } from "./profile";
-import { renderOverview, renderRun, type RunStatus } from "./view";
+import { renderOverview, renderRun, renderIntegrity, type RunStatus } from "./view";
+import { inputsFromCaptures } from "./calc/fromCaptures";
+import { runIntegrity } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
 import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
@@ -47,8 +49,21 @@ async function showOverview(extensionOk = true) {
     }
   }
   if (seq !== renderSeq) return ok;
-  $("overview").innerHTML = renderOverview(profile(mergeCaptures(fromExt, uploads)));
+  const all = mergeCaptures(fromExt, uploads);
+  $("checks").innerHTML = renderChecks(all);
+  $("overview").innerHTML = renderOverview(profile(all));
   return ok;
+}
+
+/** 오늘(서울) YYYYMMDD. */
+const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, "");
+
+// 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산해 보인다.
+function renderChecks(all: Captures): string {
+  const inp = inputsFromCaptures(all);
+  if (!inp.journalRows.length && !inp.opening && !inp.trial) return "";
+  try { return renderIntegrity(runIntegrity(inp, todaySeoul())); }
+  catch (e) { return `<section class="checks"><h2>정합성 점검</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; }
 }
 
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
@@ -88,7 +103,7 @@ async function start() {
     return;
   }
   extensionReady = true;
-  $("status").textContent = "위하고와 인트라넷에 로그인해 둔 뒤 누르세요. 금액은 보이지 않습니다.";
+  $("status").textContent = "위하고와 인트라넷에 로그인해 둔 뒤 누르세요. 금액은 정합성 점검에서 펼칠 때만 보입니다.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다

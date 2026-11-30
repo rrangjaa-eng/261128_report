@@ -148,3 +148,17 @@ describe("되살리기 허용 목록(새 종류)", () => {
     expect(checkRestore({ wehago_loans: { label: "x", parts: { k: { at: "t", rows: [], info: { a: { b: 1 } } } } } }).ok).toBe(false);
   });
 });
+
+import { isQueryLabel } from "../src/auto-lib.js";
+describe("isQueryLabel", () => {
+  it("[조회] 글자와 단축키가 붙은 모양을 알아본다", () => {
+    expect(isQueryLabel("조회")).toBe(true);
+    expect(isQueryLabel(" 조회(F12) ")).toBe(true);
+    expect(isQueryLabel("조회 F12")).toBe(true);
+  });
+  it("다른 단추는 고르지 않는다", () => {
+    expect(isQueryLabel("조회조건")).toBe(false);
+    expect(isQueryLabel("거래처조회")).toBe(false);
+    expect(isQueryLabel("저장")).toBe(false);
+  });
+});

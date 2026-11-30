@@ -2,11 +2,14 @@
 // 단 하나의 예외: 「지금 모으기」가 분개장 [조회]를 누를 때만, 그 조회 요청의 기간(start_date·end_date)을
 // 올해 1/1~12/31로 바꾼다(사용자 결정 2026-11-30, 화면이 끝날짜를 오늘로 잡기 때문). 읽기 전용 조회이며 3분 뒤 저절로 풀린다.
 import { wehagoSourceOf, bodyText, setRange } from "./lib.js";
+import { installKeepVisible } from "./keep-visible.js";
 
 (() => {
   if (window.__report261128Watch) return;
   window.__report261128Watch = true;
   let range = null;   // { start, end, until }
+  // 「지금 모으기」 작업 탭이면(확장 쪽 스크립트가 알려 줌) 가려진 창에서도 화면을 그리게 한다.
+  document.addEventListener("r261128-keepvisible", () => installKeepVisible(window, document), { once: true });
   document.addEventListener("r261128-range", (e) => {
     let m;
     try { m = JSON.parse(e.detail); } catch { return; }

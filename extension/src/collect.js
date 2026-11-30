@@ -63,12 +63,28 @@ export function makeCollector({ replaceSources }) {
     return tabs.find((t) => { try { return smartaScreenUrl(t.url || "", "SABK0113"); } catch { return false; } }) || null;
   }
 
+  // 위하고 화면은 확장이 따로 연 작은 창(앞으로 나오지 않음)에서 연다. 사용자가 보던 창·탭은 그대로 두고 다른 일을 해도 된다.
+  // 그 창의 탭에는 화면 스크립트가 '보이는 중'으로 알고 그리게 하는 장치를 켠다(isCollectTab). 창을 내려 두거나 다른 창에 가려도 받는다.
+  let workWin = null;
+  const collectTabs = new Set();
+  async function workTab(url) {
+    if (workWin) { try { await chrome.windows.get(workWin); } catch { workWin = null; } }
+    // 창은 빈 탭 하나로 열어 두고(화면 탭을 닫아도 창이 남게), 화면은 그 창의 새 탭(창 안에서 앞쪽)으로 연다.
+    if (!workWin) workWin = (await chrome.windows.create({ url: "about:blank", focused: false, state: "normal", width: 1200, height: 860 })).id;
+    const tab = await chrome.tabs.create({ windowId: workWin, url: "about:blank", active: true });
+    collectTabs.add(tab.id);   // 화면 스크립트가 묻기 전에 표시해 둔다
+    await chrome.tabs.update(tab.id, { url });
+    return tab;
+  }
+  function closeTab(id) {
+    collectTabs.delete(id);
+    chrome.tabs.remove(id).catch(() => {});
+  }
+
   // 분개장: 화면을 열고 [조회]만 누른다. 화면은 끝날짜를 오늘로 잡으므로 조회 요청의 기간을 올해 1/1~12/31로 바꾼다(사용자 결정).
   async function journal(s, src) {
     const year = new Date().getFullYear();
-    // 뒤쪽 탭은 크롬이 화면을 그리지 않을 수 있어 잠깐 앞에 띄우고, 끝나면 보던 탭으로 돌아간다.
-    const [prev] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const tab = await chrome.tabs.create({ url: smartaScreenUrl(src.url, "SABK0113"), active: true, windowId: prev?.windowId });
+    const tab = await workTab(smartaScreenUrl(src.url, "SABK0113"));
     try {
       await loaded(tab.id, 30000);
       // 확장이 [조회]를 누른 뒤 온 응답만 받는다(화면이 열릴 때 스스로 부른 조회는 버림).
@@ -85,8 +101,7 @@ export function makeCollector({ replaceSources }) {
       s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
       return m.at;
     } finally {
-      chrome.tabs.remove(tab.id).catch(() => {});
-      if (prev?.id) chrome.tabs.update(prev.id, { active: true }).catch(() => {});
+      closeTab(tab.id);
     }
   }
 
@@ -96,8 +111,7 @@ export function makeCollector({ replaceSources }) {
     const def = WEHAGO_SCREENS[id];
     const url = smartaScreenUrl(src.url, def.code);
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
-    const [prev] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const tab = await chrome.tabs.create({ url, active: true, windowId: prev?.windowId });
+    const tab = await workTab(url);
     const got = [];
     let r;
     try {
@@ -108,10 +122,9 @@ export function makeCollector({ replaceSources }) {
       await sleep(300);   // 화면이 답하기 전에 보낸 마지막 응답까지
     } finally {
       listeners.delete(tab.id);
-      chrome.tabs.remove(tab.id).catch(() => {});
-      if (prev?.id) chrome.tabs.update(prev.id, { active: true }).catch(() => {});
+      closeTab(tab.id);
     }
-    if (!r?.clicked) throw new Error(r?.error || "[조회] 버튼을 찾지 못했습니다(위하고 로그인이 풀렸을 수 있음)");
+    if (!got.length && r?.error) throw new Error(r.error);
     if (!got.length) throw new Error(`${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다(조건·오류 응답만 왔을 수 있음)`);
     const last = new Map();
     for (const m of got) last.set(m.key, m);   // 같은 열쇠는 마지막 것
@@ -135,17 +148,16 @@ export function makeCollector({ replaceSources }) {
     s.note = bits.join(" · ");
   }
 
-  // 자금계획: 위하고 표가 보이는 탭에서만 그려져 잠깐 앞에 띄운다. 기수가 해마다 달라 해마다 화면을 따로 연다.
+  // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
   // 달마다 계획월 고르기 → [조회] → 자금항목 줄마다 상세. 모든 달을 받았을 때만 바꿔 넣는다.
   async function plan(s, src) {
     const months = planMonths(new Date(), PLAN_AHEAD);
-    const [prev] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     const buf = [];
     try {
       for (const [year, yms] of monthsByYear(months)) {
         const url = smartaScreenUrl(src.url, "SAFM0102", year);
         if (!url) throw new Error("열린 위하고 회계 화면 주소에서 기수·연도를 찾지 못했습니다");
-        const tab = await chrome.tabs.create({ url, active: true, windowId: prev?.windowId });
+        const tab = await workTab(url);
         listeners.set(tab.id, (m) => buf.push(m));
         try {
           await loaded(tab.id, 30000);
@@ -157,7 +169,7 @@ export function makeCollector({ replaceSources }) {
           }
         } finally {
           listeners.delete(tab.id);
-          chrome.tabs.remove(tab.id).catch(() => {});
+          closeTab(tab.id);
         }
       }
       const by = { wehago_plan: {}, wehago_plan_detail: {} };
@@ -165,9 +177,7 @@ export function makeCollector({ replaceSources }) {
       await replaceSources(by);
       const n = Object.values(by.wehago_plan_detail).reduce((a, r) => a + r.length, 0);
       s.note = `${months.length}개월 · 상세 ${n.toLocaleString("ko-KR")}줄`;
-    } finally {
-      if (prev?.id) chrome.tabs.update(prev.id, { active: true }).catch(() => {});
-    }
+    } finally { /* 탭은 위에서 닫음 */ }
   }
 
   // 인트라넷 목록: 1쪽부터 차례로 열어 표만 읽는다. 빈 쪽이나 앞 쪽과 같은 쪽이 나오면 끝.
@@ -231,6 +241,8 @@ export function makeCollector({ replaceSources }) {
     }
     } finally {
       clearInterval(beat);
+      if (workWin) { chrome.windows.remove(workWin).catch(() => {}); workWin = null; }
+      collectTabs.clear();
       status.running = false;
       status.finishedAt = new Date().toISOString();
     }
@@ -238,6 +250,7 @@ export function makeCollector({ replaceSources }) {
 
   return {
     intercept,
+    isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
     start() {
       if (status.running) return false;

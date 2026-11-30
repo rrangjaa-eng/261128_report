@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey } from "./lib.js";
-import { monthLabel } from "./auto-lib.js";
+import { monthLabel, isQueryLabel } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -21,6 +21,11 @@ window.addEventListener("message", (e) => {
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 「지금 모으기」가 연 작업 탭이면, 창이 가려지거나 내려가 있어도 위하고가 표를 그리도록 화면 스크립트에 알린다.
+chrome.runtime.sendMessage({ type: "isCollectTab" }).then((r) => {
+  if (r?.yes) document.dispatchEvent(new CustomEvent("r261128-keepvisible"));
+}).catch(() => {});
 async function waitFor(fn, ms, step = 150) {
   for (let t = 0; t < ms; t += step) { const v = fn(); if (v) return v; await sleep(step); }
   return null;
@@ -29,8 +34,14 @@ const visible = (el) => el.getBoundingClientRect().width > 0;
 
 function queryButton() {
   const el = [...document.querySelectorAll("button, a, span, div")]
-    .find((x) => x.children.length === 0 && visible(x) && (x.innerText || x.textContent || "").trim() === "조회");
+    .find((x) => x.children.length === 0 && visible(x) && isQueryLabel(x.innerText || x.textContent));
   return el ? el.closest("button") || el : null;
+}
+
+// 진단용: 화면에 보이는 단추 글자 몇 개(자료 값은 담지 않음)
+function buttonLabels() {
+  const t = [...document.querySelectorAll("button")].filter(visible).map((b) => (b.innerText || "").trim().replace(/\s+/g, " ")).filter((x) => x && x.length <= 12);
+  return [...new Set(t)].slice(0, 12).join(", ") || "없음";
 }
 
 function clickAt(el, x, y) {
@@ -102,19 +113,21 @@ function clickLoadDialog() {
 // 기다리는 동안 '불러오시겠습니까' 창만 [확인]한다. 받은 것은 위의 captured 로 배경에 이미 갔다.
 async function queryScreen(source, ms) {
   recent = [];
-  const b = await waitFor(queryButton, 20000);
-  if (!b) return { ok: false, clicked: false, error: "[조회] 버튼을 찾지 못했습니다(위하고 로그인이 풀렸을 수 있음)" };
-  auto = true;
-  b.click();
-  let dialog = "";
+  auto = true;   // [조회]가 없는 화면(열거나 '불러오시겠습니까'만 확인하면 오는 화면)도 받게 먼저 켠다
+  let dialog = clickLoadDialog() || "";
   const mine = () => recent.filter((c) => c.source === source).length;
+  // [조회]가 보이면 누르고, 그 전에 화면이 스스로 자료를 보내면(열기·'불러오시겠습니까' 확인만으로 오는 화면) 누르지 않는다.
+  const found = await waitFor(() => { dialog = clickLoadDialog() || dialog; return queryButton() || (mine() ? "data" : null); }, 15000);
+  const b = found && found !== "data" ? found : null;
+  if (b) b.click();
   for (const t0 = Date.now(); Date.now() - t0 < ms && !mine(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
   for (let n = -1, quiet = 0, t1 = Date.now(); mine() && quiet < 2000 && Date.now() - t1 < ms; ) {
     dialog = clickLoadDialog() || dialog;
     await sleep(250);
     if (mine() !== n) { n = mine(); quiet = 0; } else quiet += 250;
   }
-  return { ok: mine() > 0, clicked: true, count: mine(), dialog };
+  if (!mine() && !b) return { ok: false, clicked: false, dialog, error: `[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()})` };
+  return { ok: mine() > 0, clicked: !!b, count: mine(), dialog };
 }
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
