@@ -49,7 +49,8 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
       code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, budget, planRate,
-      ceoApproved: !isBlank(r.대표이사), proNum: str(r.pro_num), warnings,
+      // 대표이사 칸은 늘 글자가 있다(실제 2026-11-30: 미승인 112·승인완료 40). '승인…'만 승인(예전엔 칸이 차 있으면 승인으로 봐 모두 끝난 것이 됐음).
+      ceoApproved: /^승인/.test(str(r.대표이사)), proNum: str(r.pro_num), warnings,
     });
   }
   return { items, unreadable };
@@ -73,6 +74,8 @@ export interface ProjectResult {
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
+  /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
+  old?: { client: string; eventDate: string | null };
 }
 
 export interface ProjectResults {

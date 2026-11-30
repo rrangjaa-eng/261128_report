@@ -21,6 +21,7 @@ import { collectionHabits } from "../calc/collection";
 import { payablesNotInPlan } from "../calc/unplannedpay";
 import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
+import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
 import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
@@ -141,6 +142,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   } });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${inflow.stale.length}건(${Math.round(inflow.stale.reduce((a, x) => a + x.amount, 0)).toLocaleString("ko-KR")}원)은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 넣지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${inflow.stale.length - 3}건` : ""}`);
   const res = projectResults(lines, projects, payRows, asOf, prev.lines);
+  const oldCheck = applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);   // 3월 이전 프로젝트 계획(예전 인트라넷)
   // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
   const budget = budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]) });
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
@@ -165,14 +167,17 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const projRef = projects.map((p) => ({ code: p.code, proNum: p.proNum }));
   const rvp = requestsVsPlan(payRows, plan.items, lines, projRef);
   const payById = new Map(payRows.map((r) => [`pay:${str(r.번호)}`, r]));
+  const withDetail = new Set<string>();   // 상세가 들어온 요청(화면 id)
   const toRequest = (payId: string): PaymentRequest | null => {
     const r = payById.get(payId);
     if (!r) return null;
     const due = normDate(str(r.지급예정일) || str(r.지급요청일));
     const d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`);
     const pp = payProject(r, projRef);
+    if (d) withDetail.add(rid(payId));
     return {
-      id: rid(payId), date: iso(due ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
+      // 지급요청일이 없으면 등록일(인트라넷 칸)을 보인다. 둘 다 없을 때만 오늘.
+      id: rid(payId), date: iso(due ?? normDate(str(r.등록일).slice(0, 10)) ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
       client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: str(r.행사명),
       // 프로젝트 코드는 pro_num 으로 찾은 것(payProject). 행사명 코드와 다르거나 못 찾으면 null.
       project: pp.code ? { code: rid(pp.code), name: projByCode.get(pp.code)?.name ?? "" } : null,
@@ -191,7 +196,24 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     id: rid(p.id), client: p.tradeName || p.label, amount: p.amount,
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true,
   }));
-  const unplannedRequests = rvp.requestsNotInPlan.map((q) => toRequest(q.payId)).filter((q): q is PaymentRequest => !!q);
+  // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제: 올해 요청 659건 15.8억이 다 들어가 있었음).
+  // ① 장부에서 이미 나간 것으로 찾은 요청은 뺀다. ② 지급요청일이 오늘~이번 금요일. ③ 지급요청일이 비었으면 등록일이 2주 안.
+  // 지난 지급요청일인데 장부에서 출금을 못 찾은 요청은 목록에 넣지 않고 점검에 건수로 알린다(이름으로 거래처를 못 찾아 못 맞춘 것이 많음).
+  const rj = requestsVsJournal(payRows, lines, asOf);
+  const paidReq = new Set(rj.paid.map((x) => x.payId));
+  const reqWhen = (payId: string) => {
+    const r = payById.get(payId);
+    const due = normDate(str(r?.지급예정일) || str(r?.지급요청일));
+    return { due, reg: normDate(str(r?.등록일).slice(0, 10)) };
+  };
+  const notInPlan = rvp.requestsNotInPlan.filter((q) => !paidReq.has(q.payId));
+  const pickReq = notInPlan.filter((q) => {
+    const { due, reg } = reqWhen(q.payId);
+    return due ? due >= asOf && due <= payDate.replace(/-/g, "") : !!reg && reg >= addDays(asOf, -14) && reg <= asOf;
+  });
+  const pastUnfound = notInPlan.filter((q) => { const { due } = reqWhen(q.payId); return !!due && due < asOf; });
+  const oddDate = payRows.filter((r) => { const d = normDate(str(r.지급예정일) || str(r.지급요청일)); return !!d && (d.slice(0, 4) < String(+asOf.slice(0, 4) - 1) || d.slice(0, 4) > String(+asOf.slice(0, 4) + 1)); });
+  const unplannedRequests = pickReq.map((q) => toRequest(q.payId)).filter((q): q is PaymentRequest => !!q);
 
   const flowsBy = new Map<string, { in: number; out: number }>();
   const end4 = addDays(asOf, 28);
@@ -213,7 +235,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 늦어진 미수: 예정일 지난 자금계획 입금 + 예상 입금일이 지난(자금계획에 없는) 미수 + 그 거래처가 받아 온 것보다 더 밀린 미수(stale, 예상 입금에는 안 넣음)
   const openEv = new Map<string, string>();
   for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
-  const overdue = inflow.events.filter((e) => e.lateFrom).map((e) => {
+  // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
+  const overdue = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
     const evId = openEv.get(e.id);
     if (evId) evSigned(`ar-${id}`, [evId], 1);
@@ -228,7 +251,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);
   const uninv = uninvoiced(projects, asOf);
-  const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote ?? null }));
+  const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote || null }));   // 견적 0 = 견적 없음
   const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
     // byTrade 와 같은 열쇠(tradeKey, 코드 없는 줄만 이름)로 이번 달과 올해를 잇는다. 원문 코드(앞 0)가 달라도 같은 거래처.
     const k = (t: { tradeCode: string; tradeName: string }) => tradeKey(t.tradeCode) || t.tradeName;
@@ -371,16 +394,16 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // ── 프로젝트 ──
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
-  // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트, 계획 숫자는 없음).
+  // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).
   const projectsOut: Project[] = res.projects.filter((r) => r.inIntranet || r.evidence.revenue.length || r.evidence.cost.length).map((r) => {
     const p = projByCode.get(r.code), b = bRow.get(r.code);
     const id = rid(r.code);
     // 매출은 +, 원가는 −로: 줄 합 = 이 프로젝트 지금까지 이익
     evSigned(`proj-${id}`, [...r.evidence.revenue, ...r.evidence.cost], -1);
     return {
-      id, name: r.name || p?.name || r.code, teamId: r.teamCode ? rid(`d${r.teamCode}`) : "unknown", client: p?.client ?? "",
+      id, name: r.name || p?.name || r.code, teamId: r.teamCode ? rid(`d${r.teamCode}`) : "unknown", client: p?.client ?? r.old?.client ?? "",
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0,
-      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? false,
+      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
     };
   });
@@ -412,11 +435,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const coll = collectionHabits(ar.trades, yearStart);
   const recurringTrades = new Set(recurring.items.flatMap((x) => x.trades).map(tradeKey).filter(Boolean));
   const unpaid = payablesNotInPlan(calcPayables(lines, book.openingRows, asOf).trades, plan.items, lateOut.paid, recurringTrades);
-  const rj = requestsVsJournal(payRows, lines, asOf);
   const pa = planVsActual(plan.items, lines, `${lastMonthM}01`, asOf);
   const idx = buildTradeIndex(lines, plan.items);
   const calcChecks: CheckResult[] = [
-    ...integ.checks, ty.check, res.check, ar.check, reconcileCheck(rvp, rj, pa), tradeCodeCheck(payRows, idx),
+    ...integ.checks, ty.check, res.check, ar.check, reconcileCheck({ ...rvp, requestsNotInPlan: pickReq }, rj, pa), tradeCodeCheck(payRows, idx),
     tpY.check, dup.check, unpaid.check, coll.check,
     late.check, prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year),
   ];
@@ -425,6 +447,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     const p = share(s);
     checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}` });
   }
+  checks.push({ status: oldCheck.status, title: oldCheck.title, detail: oldCheck.detail });
   // 인트라넷 목록이 빠짐없이 들어왔는지(번호 1..가장 큰 번호). 빠졌으면 예산·지급 요청 숫자가 모자라다.
   for (const g of inp.listGaps ?? []) {
     const n = g.missing.length;
@@ -432,6 +455,21 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ? { status: "fail", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 중 ${n.toLocaleString("ko-KR")}줄이 없습니다(받은 것 ${g.have.toLocaleString("ko-KR")}줄, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.` }
       : { status: "ok", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
+  checks.push(pastUnfound.length
+    ? { status: "unknown", title: "지난 지급 요청 · 출금 못 찾음", detail: `지급요청일이 지났는데 자금계획에도 없고 장부 출금도 못 찾은 요청 ${pastUnfound.length.toLocaleString("ko-KR")}건, ${pastUnfound.reduce((a, q) => a + q.amount, 0).toLocaleString("ko-KR")}원. 대부분 거래처 이름으로 위하고 거래처코드를 못 찾아 못 맞춘 것입니다. 금요일 출금 목록에는 넣지 않았습니다.` }
+    : { status: "ok", title: "지난 지급 요청 · 출금 못 찾음", detail: "없음" });
+  if (oddDate.length) checks.push({ status: "fail", title: "지급 요청 · 날짜가 이상함", detail: `지급요청일이 올해 앞뒤 1년 밖인 요청 ${oddDate.length}건: ${oddDate.slice(0, 5).map((r) => `${str(r.번호)}번 ${str(r.지급예정일) || str(r.지급요청일)}`).join(", ")}. 인트라넷에서 날짜를 고쳐 주세요.` });
+  // 화면에 보이는 지급 요청(금요일 출금 짝 + 자금계획에 없는 요청)마다 상세(프로젝트·품목·세부)가 들어왔는지.
+  const shownReq = [...payouts.map((p) => p.request).filter((q): q is PaymentRequest => !!q), ...unplannedRequests];
+  const noDetail = shownReq.filter((q) => !withDetail.has(q.id));
+  if (c.intranet_payment_details) checks.push(noDetail.length
+    ? { status: "fail", title: "지급 요청 상세 · 화면에 보이는 요청", detail: `${shownReq.length}건 중 ${noDetail.length}건은 상세(프로젝트·품목·세부)가 없습니다. 「지금 모으기」로 상세를 다시 받으세요.` }
+    : { status: "ok", title: "지급 요청 상세 · 화면에 보이는 요청", detail: `${shownReq.length}건 모두 상세가 있습니다.` });
+  // 지급 요청 상세: 확장 0.7.3 은 못 읽은 건을 빈 조각(info.못읽음)으로 남긴다. 그 건은 품목·세부가 비어 보인다.
+  const unread = Object.entries(c.intranet_payment_details?.parts ?? {}).filter(([, p]) => p.info?.못읽음).map(([k]) => k);
+  if (c.intranet_payment_details) checks.push(unread.length
+    ? { status: "fail", title: "지급 요청 상세 · 못 읽은 건", detail: `${unread.length}건(${unread.slice(0, 3).join(", ")}${unread.length > 3 ? " 등" : ""}). 인트라넷에서 그 요청서가 열리는지 보고 다시 모으세요.` }
+    : { status: "ok", title: "지급 요청 상세 · 못 읽은 건", detail: "없음" });
   // 같은 자료를 여러 번 받아 다른 조각에 또 들어 있던 줄: 한 번만 셌다(예전엔 그대로 더해 같은 건이 여러 번 보였음).
   const overlap = [...(inp.overlap ?? []).filter((o) => o.source !== "wehago_plan_detail"), ...(plan.dropped ? [{ label: "위하고 자금계획(상세)", dropped: plan.dropped }] : [])];
   if (plan.zero) checks.push({ status: "ok", title: "0원 자금계획 줄 · 뺌", detail: `${plan.zero}줄(들고 나는 돈 없음)` });

@@ -51,13 +51,17 @@ export const rate = (revenue: Won, cost: Won): number | null => (revenue ? ((rev
 /** 예산 계산(옛 프로그램 규칙):
  *  남은 예산 = 실행가 − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
  *  끝날 때 예상 원가 = 끝났으면 쓴 돈, 아니면 (쓴 돈 + 요청)과 실행가 중 큰 쪽. */
+/** 예산(실행가)이 있는 프로젝트인지. 인트라넷에 없거나 실행가가 0이면 예산 비교를 하지 않는다. */
+export const hasBudget = (p: Project) => p.planCost > 0;
+
 export function projectBudget(p: Project) {
   const spent = p.actualCost + (p.prior?.cost ?? 0);   // 작년에 쓴 돈도 같은 예산에서 나간 것
   const committed = spent + p.requested;
   return {
     committed,
     remain: p.done ? 0 : Math.max(0, p.planCost - committed),
-    over: Math.max(0, committed - p.planCost),
+    // 예산이 없으면 '넘음'이 아니다(예전엔 쓴 돈 전체가 넘은 것으로 잡혔음).
+    over: hasBudget(p) ? Math.max(0, committed - p.planCost) : 0,
     endCost: p.done ? spent : Math.max(committed, p.planCost),
   };
 }
@@ -70,9 +74,9 @@ export const projectRates = (p: Project): ProjectRates => ({
   expected: rate(p.planRevenue, projectBudget(p).endCost),
 });
 
-/** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. */
+/** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. 예상 수익률을 못 내는(계약 금액 없는) 프로젝트는 뺀다. */
 export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[] } {
-  const scored = ps.map((p) => ({ p, r: projectRates(p).expected ?? -Infinity })).sort((a, b) => b.r - a.r);
+  const scored = ps.map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
   const top = scored.slice(0, Math.min(n, Math.ceil(scored.length / 2))).map((x) => x.p);
   const bottom = scored.slice(top.length).reverse().slice(0, n).map((x) => x.p);
   return { top, bottom };

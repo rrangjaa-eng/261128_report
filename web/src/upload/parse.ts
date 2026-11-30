@@ -4,13 +4,15 @@ import type { Capture } from "../profile";
 import { scrubRow } from "./scrub";
 
 export type Grid = unknown[][];
-export type UploadKind = "upload_journal" | "upload_sales_purchase" | "upload_tax_invoice" | "upload_fundplan";
+export type UploadKind = "upload_journal" | "upload_sales_purchase" | "upload_tax_invoice" | "upload_fundplan" | "upload_old_projects";
 
 export const KINDS: Record<UploadKind, { label: string; short: string; need: string }> = {
   upload_journal: { label: "위하고 분개장(엑셀)", short: "분개장(엑셀)", need: "전표번호·계정과목·차변·대변" },
   upload_sales_purchase: { label: "위하고 매입매출장(엑셀)", short: "매입매출장(엑셀)", need: "구분·전표일자·공급가액·부가세·매입/매출유형" },
   upload_tax_invoice: { label: "전자세금계산서(엑셀)", short: "전자세금계산서(엑셀)", need: "일자·공급가액·부가세·차변계정·대변계정" },
   upload_fundplan: { label: "자금계획서(엑셀)", short: "자금계획서(엑셀)", need: "자금구분, 또는 일자·항목명·입금액·지출액" },
+  // 예전 인트라넷(2025~2026.3) 완료보고서 목록. 예전 프로그램이 PC 수집\예전인트라넷\old_projects_연도.csv 로 저장해 둔 것.
+  upload_old_projects: { label: "예전 인트라넷 프로젝트(CSV)", short: "예전 인트라넷 프로젝트", need: "내부번호·행사명·사전견적·실행가·수익율" },
 };
 
 export class UploadError extends Error {}
@@ -24,6 +26,7 @@ const blank = (v: unknown) => squash(v) === "";
 
 // 머리글 줄(공백 뺀 칸 이름들)이 어떤 자료인가. 먼저 맞는 것을 쓴다.
 const RULES: [UploadKind, (h: string[]) => boolean][] = [
+  ["upload_old_projects", (h) => has(h, "내부번호", "행사명", "사전견적", "견적금액", "실행가") && (h.includes("수익율") || h.includes("수익률"))],
   ["upload_sales_purchase", (h) => has(h, "구분", "전표일자", "공급가액", "부가세", "매입/매출유형")],
   ["upload_tax_invoice", (h) => has(h, "일자", "공급가액", "부가세", "차변계정", "대변계정")],
   ["upload_journal", (h) => has(h, "전표번호", "계정과목", "차변", "대변")],

@@ -190,3 +190,28 @@ describe("정기예금 오간 돈(사용자 결정 2026-11-30: 빼고 따로)", 
     expect(nov.deposit).toBe(100);
   });
 });
+
+describe("지급 요청 상세 못 읽은 건(확장 0.7.3)", () => {
+  it("빈 조각+못읽음 이면 점검에 실패로, 없으면 통과", () => {
+    const bad = buildOwn(caps({ intranet_payment_details: { label: "상세", parts: {
+      "pro_num=1&quo_num=2&cmd=check": { at, rows: [], info: { 못읽음: 1, 열린주소: "/x" } },
+    } } }), "20261130")!.model.checks.find((c) => c.title === "지급 요청 상세 · 못 읽은 건");
+    expect(bad?.status).toBe("fail");
+    expect(bad?.detail).toContain("pro_num=1&quo_num=2&cmd=check");
+    const ok = buildOwn(caps({ intranet_payment_details: { label: "상세", parts: {} } }), "20261130")!.model.checks.find((c) => c.title === "지급 요청 상세 · 못 읽은 건");
+    expect(ok?.status).toBe("ok");
+  });
+});
+
+describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것만(2026-11-30 실제 659건 오류)", () => {
+  const pay = (no: string, date: string, reg = "2026-11-01 10:00:00") => ({ 번호: no, 파트너: "Z", 금액: "70", 지급요청일: date, 등록일: reg, 행사명: "[P1] 행사", pro_num: "77", quo_num: no });
+  it("지급요청일 오늘~금요일, 날짜 없으면 등록일 2주 안만. 지난 요청·이상한 날짜는 점검으로", () => {
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      pay("1", "2026.12.04"), pay("2", "2026.11.13"), pay("3", "", "2026-11-27 09:00:00"), pay("4", "", "2026-10-01 09:00:00"), pay("5", "2060.09.18"), pay("6", "2026.12.11"),
+    ] } } } } as Captures);
+    const { model: m } = buildOwn(c, "20261130")!;
+    expect(m.unplannedRequests.map((q) => [q.id, q.date])).toEqual([["pay_1", "2026-12-04"], ["pay_3", "2026-11-27"]]);
+    expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음")?.detail).toContain("1건");
+    expect(m.checks.find((x) => x.title === "지급 요청 · 날짜가 이상함")?.detail).toContain("5번");
+  });
+});
