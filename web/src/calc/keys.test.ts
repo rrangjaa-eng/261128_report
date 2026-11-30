@@ -17,7 +17,7 @@ describe("tradeKey: 거래처코드 비교", () => {
   it("코드가 없으면 빈 글자(이름으로 대신하지 않음)", () => {
     expect(tradeKey("")).toBe("");
     expect(tradeKey(null)).toBe("");
-    expect(tradeKey("가상상사")).toBe("");
+    expect(tradeKey(" B01 ")).toBe("B01");
     expect(tradeKey("0000")).toBe("");
   });
 });

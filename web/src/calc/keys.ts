@@ -2,7 +2,7 @@
 //
 // 키(모두 원문 칸에서 바로 읽음):
 // - 거래처코드: 분개장·자금계획·차입금현황·거래처별초기이월의 cd_trade. 자료마다 앞 0 개수가 달라(예: "0000000256"·"256")
-//   숫자만 남기고 앞 0을 뗀 값으로 비교한다(tradeKey). 예전 프로그램도 같은 규칙(_code)으로 실제 자료를 이었다.
+//   앞 0을 뗀 값으로 비교한다(tradeKey). 예전 프로그램도 같은 규칙(_code)으로 실제 자료를 이었다.
 // - 원전표: 자금계획 비고(rmk_fplan)의 '구분 - 거래처코드(10자리)-원전표일자(8자리)+순번(2자리)-[지급예정일:YYYY.MM.DD]-…'.
 //   (예전 프로그램 ceo_report/fundplan.py, 2026-11-14 실제 152줄 모두 이 모양, 코드는 늘 그 줄 cd_trade 와 같음.
 //    순번은 분개장 전표번호와 달라 쓰지 않는다.) 자금계획 줄 ↔ 그 돈을 만든 분개장 전표(외상매출금 차변·미지급금 대변).
@@ -14,10 +14,10 @@ import { parseAmount, parseLooseAmount } from "./money";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-/** 거래처코드 비교용: 숫자만 남기고 앞 0을 뗀다. 숫자가 없으면 "" (코드 없음). */
+/** 거래처코드 비교용: 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 숫자 아닌 코드는 앞뒤 공백만 뗀 그대로. 비었거나 0뿐이면 "" (코드 없음). */
 export function tradeKey(v: unknown): string {
-  const d = str(v).replace(/\D/g, "").replace(/^0+/, "");
-  return d;
+  const s = str(v);
+  return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s;
 }
 
 const ORIGIN = /-\s*(\d{10})\s*-\s*(\d{8})(\d{2})\s*-/;
