@@ -34,3 +34,15 @@ export function renderOverview(summaries: Summary[]): string {
     return s ? section(s) : `<section class="empty"><h2>${esc(label)}</h2><p class="meta">아직 없음</p></section>`;
   }).join("\n");
 }
+
+export interface RunStep { label: string; state: string; note: string }
+export interface RunStatus { running: boolean; finishedAt: string; steps: RunStep[] }
+
+/** 지금 모으기 진행: 단계마다 한 줄(이름 · 상태 · 설명). */
+export function renderRun(st: RunStatus): string {
+  if (!st.steps.length) return "";
+  const li = st.steps.map((s) =>
+    `<li class="step ${esc(s.state.replace(/\s+/g, "-"))}"><span class="step-label">${esc(s.label)}</span>` +
+    `<span class="step-state">${esc(s.state)}</span>${s.note ? `<span class="step-note">${esc(s.note)}</span>` : ""}</li>`).join("");
+  return `<ol class="run">${li}</ol>`;
+}
