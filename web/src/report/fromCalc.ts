@@ -151,6 +151,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const recurring = recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, inp.cardRows ?? null);
   if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
   else if (recurring.cardPending?.unlinked.count) missing.push(`장부에 아직 없는 카드 사용 ${recurring.cardPending.unlinked.count}건(${Math.round(recurring.cardPending.unlinked.amount).toLocaleString("ko-KR")}원)은 카드 거래처코드가 장부의 카드 거래처와 이어지지 않아 예상 카드 대금에 넣지 못했습니다`);
+  { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용보다 낸 돈이 훨씬 많아(선결제 등) 다음 카드 대금에 넣지 않았습니다`); }
   const recCheck = recurring.skipped.filter((x) => x.reason === "check");
   if (recCheck.length) missing.push(`매달 나가던 돈 ${recCheck.length}건은 자금계획의 거래처 없는 지급 줄일 수 있어 예상 출금에 넣지 않았습니다(확인 필요): ${[...new Set(recCheck.map((x) => x.label))].slice(0, 3).join(", ")}`);
   const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events];

@@ -149,6 +149,12 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
       const q = card([...base, ...k2]);
       expect(ev(q)).toEqual([["20261220", 750_000], ["20270120", 412_500]]);
     });
+    it("카드 한 장씩 세고, 두 달 사용의 두 배 넘게 낸 카드(실제 롯데_1842 선결제)는 0으로 두고 다른 카드에서 빼지 않는다", () => {
+      const k3 = pay("20261110", "k3p", 5_000_000, "K3", "가상카드_3333");
+      const q = recurringOutflows([...base, ...k3], [], "20261130", "20261231", [], null, [...booked, ...nov, C("20261010", 2, 100_000, "K3")]);
+      expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ cardGross: 800_000, cardIrregular: ["K3"] });
+      expect(ev(q)).toEqual([["20261215", 600_000]]);
+    });
     it("오래전 사용과 결제가 어긋나도(실제 신한 3월 815만) 다음 결제에 남지 않는다", () => {
       const old = [C("20260315", 2, 8_000_000)]; // 3월 사용, 장부엔 결제 없음
       const q = recurringOutflows(base, [], "20261130", "20261231", [], null, [...booked, ...nov, ...old]);

@@ -70,6 +70,8 @@ export interface RecurringItem {
   cardUnpaid: number | null;
   /** 카드 목록 방식의 다음 결제(원가 몫 빼기 전, 실제 결제와 견줄 값). 모르면 null. */
   cardGross: number | null;
+  /** 카드 목록 방식에서 사용과 낸 돈이 크게 어긋나 0으로 둔 카드 거래처코드. */
+  cardIrregular: string[];
   /** 석 달 실제 지급(원가 몫 빼기 전). */
   paid: { month: string; amount: number }[];
   /** 미지급금으로 나간 돈 중 원가 몫 비율(0~1). 프로젝트 남은 예산과 겹쳐 뺀 부분. */
@@ -225,8 +227,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   }
 
   // 카드 목록 방식: 카드사별 안 낸 대금 = 카드 목록 사용 − 그 카드로 낸 돈. 최근 쓴 달부터 채워 쓴 달별로 나눈다(원가 줄 몫은 뺌).
-  /** 카드 목록 방식 카드사별: gross 다음 결제(원가 몫 빼기 전, 실제 결제와 견줄 값) · next 원가 몫 뺀 것(음수 = 미리 냄) · curUse 아직 안 끝난 달 사용(원가 뺌) · paid 낸 돈 · extra 목록 밖 코드 평균. */
-  const listBy = new Map<string, { gross: number; next: number; curUse: number; paid: number; extra: number }>();
+  /** 카드 목록 방식 카드사별: gross 다음 결제(원가 몫 빼기 전, 실제 결제와 견줄 값) · next 원가 몫 뺀 것(음수 = 미리 냄) · curUse 아직 안 끝난 달 사용(원가 뺌) · paid 낸 돈 · extra 목록 밖 코드 평균 · irregular 목록으로 셀 수 없는 카드 거래처코드. */
+  const listBy = new Map<string, { gross: number; next: number; curUse: number; paid: number; extra: number; irregular: string[] }>();
   if (cardRows) {
     const use = new Map<string, Map<string, { all: number; cost: number }>>(), codes = new Map<string, Set<string>>();
     for (const r of cardRows) {
@@ -236,7 +238,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       const t = tradeKey(r.cd_ctrade), card = companyOf.get(t);
       if (!card) continue;
       (codes.get(card) ?? codes.set(card, new Set()).get(card)!).add(t);
-      const bm = use.get(card) ?? use.set(card, new Map()).get(card)!;
+      const bm = use.get(t) ?? use.set(t, new Map()).get(t)!; // 카드 거래처코드(카드 한 장)별
       const c = bm.get(d.slice(0, 6)) ?? { all: 0, cost: 0 };
       c.all += amt;
       if (plSection(String(r.cd_acctit_cha ?? "").trim(), String(r.nm_acctit_cha ?? "")) === "원가") c.cost += amt;
@@ -244,18 +246,28 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     }
     // 다음 결제 = 끝난 달과 그 앞 달 사용 − 끝난 달 1일부터 낸 돈(1월부터 누적하면 예전 어긋남이 그대로 남아서, 실제 자료 2026-11-30: 신한 3월 815만·롯데 1842).
     const m1 = lastClosed, m2 = addMonths(lastClosed, -1), payFrom = m1 + "01";
-    for (const [card, bm] of use) {
-      const cs = codes.get(card)!;
-      let paid = 0;
-      for (const t of cs) for (const p of cardPaid.get(t) ?? []) if (p.date >= payFrom && p.date <= asOf) paid += p.amount;
-      const u1 = bm.get(m1) ?? { all: 0, cost: 0 }, u2 = bm.get(m2) ?? { all: 0, cost: 0 };
-      const gross = u1.all + u2.all - paid;
-      const costRate = u1.all + u2.all > 0 ? (u1.cost + u2.cost) / (u1.all + u2.all) : 0;
-      const cur = bm.get(addMonths(m1, 1)) ?? { all: 0, cost: 0 };
+    // 카드 한 장(거래처코드)씩 센다. 사용보다 낸 돈이 두 달 사용보다도 많이 많으면(실제 롯데_1842: 행사장 임대료 선결제 6,680만,
+    // 목록·장부 불일치) 그 카드는 목록으로 셀 수 없어 0으로 두고 미리 낸 돈으로도 빼지 않는다(irregular).
+    for (const [card, cs] of codes) {
+      let gross = 0, net = 0, curUse = 0, paid = 0;
+      const irregular: string[] = [];
+      for (const t of cs) {
+        const bm = use.get(t)!;
+        let pd = 0;
+        for (const p of cardPaid.get(t) ?? []) if (p.date >= payFrom && p.date <= asOf) pd += p.amount;
+        const u1 = bm.get(m1) ?? { all: 0, cost: 0 }, u2 = bm.get(m2) ?? { all: 0, cost: 0 }, u = u1.all + u2.all;
+        const g = u - pd;
+        if (g < 0 && -g > Math.max(u, 0)) { irregular.push(t); continue; }
+        const costRate = u > 0 ? (u1.cost + u2.cost) / u : 0;
+        gross += g; paid += pd;
+        net += g > 0 ? g * (1 - costRate) : g;
+        const c = bm.get(addMonths(m1, 1));
+        if (c && c.all > 0) curUse += c.all - c.cost;
+      }
       // 카드 목록에 없는 카드 거래처코드: 앞 석 달 낸 돈 평균.
       let extra = 0;
       for (const t of cardTrades.get(card) ?? []) if (!cs.has(t)) for (const p of cardPaid.get(t) ?? []) if (base.includes(monthOf(p.date))) extra += p.amount / 3;
-      listBy.set(card, { gross, next: gross > 0 ? gross * (1 - costRate) : gross, curUse: cur.all > 0 ? cur.all - cur.cost : 0, paid, extra });
+      listBy.set(card, { gross, next: net, curUse, paid, extra, irregular });
     }
   }
 
@@ -296,7 +308,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const g = groupOfKey(key);
     const fixed = key.startsWith("sga:") || key.startsWith("nonop:") ? FIXED.includes(g) : false;
     const seasonal = key.startsWith("sga:") && SEASONAL.includes(g);
-    items.push({ key, label: s.label, average, lastMonth, cardUnpaid, cardGross: list ? Math.round(list.gross) : null, paid, costShare, usualDay, trades });
+    items.push({ key, label: s.label, average, lastMonth, cardUnpaid, cardGross: list ? Math.round(list.gross) : null, cardIrregular: list?.irregular ?? [], paid, costShare, usualDay, trades });
     let firstPay = true; // 카드: 다음 결제는 장부의 안 낸 몫 그대로, 그다음 결제는 장부 몫과 평균 중 큰 것(그달 사용이 아직 다 안 들어옴)
 
     for (let m = curClosed ? addMonths(cur, 1) : cur; m <= monthOf(to); m = addMonths(m, 1)) {
