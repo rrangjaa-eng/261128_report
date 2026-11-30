@@ -15,7 +15,7 @@ const old = (code: string, name: string, inv: string, quote: string, budget: str
 describe("예전 인트라넷 줄 모양", () => {
   it("행사일 범위는 끝 날짜, 수익율은 수익률, pro_num 은 비우고 끝난 것으로", () => {
     const r = oldProjectRow(old("001", "가", "110", "110", "90"));
-    expect(r).toMatchObject({ 행사일: "2026-02-03", 수익률: "10%", pro_num: "", 대표이사: "예전 인트라넷" });
+    expect(r).toMatchObject({ 행사일: "2026-02-03", 수익률: "10%", pro_num: "", 대표이사: "승인완료(예전 인트라넷)" });
     expect(parseProjects([r]).items[0]).toMatchObject({ code: "001", eventDate: "20260203", quote: 110, budget: 90, ceoApproved: true });
   });
   it("올린 자료가 없으면 null", () => {

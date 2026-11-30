@@ -27,7 +27,7 @@ export function oldProjectRow(r: RawRow): RawRow {
   const range = /^\s*\S+\s*~\s*(\S+)\s*$/.exec(str(out.행사일));
   if (range) out.행사일 = range[1];
   out.pro_num = "";             // 예전 내부번호는 지금 인트라넷 pro_num 과 다른 번호다(겹치지 않게 비움)
-  out.대표이사 = "예전 인트라넷"; // 끝난 행사(남은 예산 없음)
+  out.대표이사 = "승인완료(예전 인트라넷)"; // 끝난 행사(남은 예산 없음)
   return out;
 }
 
