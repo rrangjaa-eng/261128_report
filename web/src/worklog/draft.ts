@@ -1,4 +1,4 @@
-// 업무 성과 보고 초안: 기간 집계(aggregate.ts)를 보고 줄(Item)로. 문장은 입력한 칸을 그대로 잇는다.
+// 업무 보고 초안: 기간 집계(aggregate.ts)를 보고 줄(Item)로. 문장은 입력한 칸을 그대로 잇는다.
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";

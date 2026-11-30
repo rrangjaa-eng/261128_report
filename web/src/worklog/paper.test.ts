@@ -9,7 +9,7 @@ const wl: Worklog = { ...emptyWorklog(), entries: [
     detail: { result: "지급 전 취소", resultDate: "2099-01-05", evidence: [{ label: "메일", url: "https://mail.example/secret" }] } },
   { id: "e2", date: "2099-01-06", area: "회계·마감", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], caseId: null, createdAt: t, updatedAt: t },
 ] };
-describe("업무 성과 보고 문서(테스트 자료)", () => {
+describe("업무 보고 문서(테스트 자료)", () => {
   it("성과가 요지 첫 줄, 초안 표시, 증빙 주소는 안 나감", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = reportHtml(r, wl, "2099-01-07");

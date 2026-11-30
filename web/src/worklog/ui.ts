@@ -1,4 +1,4 @@
-// 「업무일지」 메뉴: 기록 · 할 일 · 사안 · 성과 보고. 맨 위에 요약 숫자(서로 더하지 않음).
+// 「업무일지」 메뉴: 기록 · 할 일 · 사안 · 업무 보고. 맨 위에 요약 숫자(서로 더하지 않음).
 // 흐름(사용자 요청): 짧게 기록 → 같은 사안에 이어서 기록 → 기간 고르면 초안 → 고치기 → 확정(사본으로만 다시 고침).
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
@@ -18,7 +18,7 @@ import { advanceRoutine, leadText, routineLabel, todoLead, syncRoutineTodos, wra
 import { setFacts, type FactsOf } from "./draft";
 
 type Part = "write" | "todo" | "case" | "flow" | "report";
-const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["flow", "하루 흐름"], ["report", "성과 보고"]];
+const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["flow", "하루 흐름"], ["report", "업무 보고"]];
 const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 const nf = (v: number) => v.toLocaleString("ko-KR");
 const isoNow = () => new Date().toISOString();
@@ -244,7 +244,7 @@ ${c.endedOn ? `<button type="button" class="link-btn" data-end="${c.id}">다시 
 ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p class="meta">${caseQ ? "찾는 사안이 없습니다." : "아직 사안이 없습니다. 기록에서 「새 사안 만들기」를 고르면 생깁니다."}</p>`}</section>`;
   }
 
-  // ───────── 성과 보고 ─────────
+  // ───────── 업무 보고 ─────────
   function reportsOf(kind: ReportKind, start: string) { return wl.reports.filter((r) => !r.deleted && r.kind === kind && r.start === start).sort((a, b) => a.version - b.version); }
   function curReport(): Report | null {
     const { start } = periodOf(rKind, rDate), rs = reportsOf(rKind, start);

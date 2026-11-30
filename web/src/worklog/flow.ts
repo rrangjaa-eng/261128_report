@@ -62,7 +62,7 @@ export function dayFlow(wl: Worklog, lg: Ledger | null, day: string) {
 }
 
 // ───────── 인쇄 문서(사용자 2026-11-30 「인쇄해서 대표에게 전달할 수도」) ─────────
-// 업무 성과 보고와 같은 결재 양식: 결재란 · 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 · 끝. 흑백.
+// 업무 보고와 같은 결재 양식: 결재란 · 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 · 끝. 흑백.
 
 const nf = (v: number) => v.toLocaleString("ko-KR");
 const WD = "일월화수목금토";

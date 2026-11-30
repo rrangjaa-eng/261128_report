@@ -1,4 +1,4 @@
-// 업무 성과 보고 문서: 대표 보고와 같은 결재 양식(결재란·제목·문서 정보·보고 요지·1. 2. 3.·괘선 표·끝.).
+// 업무 보고 문서(사용자 2026-11-30 「성과」는 주요 성과 절에만): 대표 보고와 같은 결재 양식(결재란·제목·문서 정보·보고 요지·1. 2. 3.·괘선 표·끝.).
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Metric, Report, Worklog } from "./model";
@@ -231,7 +231,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   return `<article class="doc kdoc wl-doc">
 ${draft ? `<p class="wl-draft">초안</p>` : ""}<div class="kdoc-top">${approve}</div>
-<h1 class="kdoc-title">업무 성과 보고(${KIND_LABEL[r.kind]})</h1>
+<h1 class="kdoc-title">업무 보고(${KIND_LABEL[r.kind]})</h1>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(r, today)}</td><th>작성일</th><td>${dot(today)}</td></tr>
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
