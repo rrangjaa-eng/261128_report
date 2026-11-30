@@ -1,6 +1,6 @@
 // 국가법령정보센터 Open API 로 조문 받기. 보내는 것은 법령 이름·조문 번호(와 OC)뿐 — 회사 자료는 절대 안 보낸다.
-// 센터는 등록한 IP 에서 온 요청만 받는다. 그래서 사이트 서버(Cloud Run, IP 고정 아님)가 아니라
-// 확장(이 PC — 예전 프로그램이 부르던 곳)에서 부른다.
+// 센터는 OC 에 등록한 IP 또는 도메인에서 온 요청만 받는다. 사이트 서버(Cloud Run)는 IP 가 고정이 아니므로
+// 등록한 사이트 주소를 Referer 로 실어 보낸다(referer). 확장(이 PC)도 같은 코드를 쓴다(PC IP 를 등록한 경우).
 // ※ 작성 때 law.go.kr 접속이 막혀 실제 응답 모양은 확인 못 함 — 응답 읽기는 너그럽게 짰다.
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))]
   .map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -64,10 +64,11 @@ function inForce(cands, ymd) {
   return cands.reduce((a, b) => ((b.effective || "99999999") < (a.effective || "99999999") ? b : a), cands[0]);
 }
 
-export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), ttlMs = 12 * 3600e3 }) {
+export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), ttlMs = 12 * 3600e3, referer = "" }) {
   const cache = new Map();
   const getJson = async (path, params) => {
-    const r = await fetchImpl(BASE + path + "?" + new URLSearchParams({ OC: oc, target: "law", type: "JSON", ...params }));
+    const r = await fetchImpl(BASE + path + "?" + new URLSearchParams({ OC: oc, target: "law", type: "JSON", ...params }),
+      referer ? { headers: { Referer: referer } } : {});
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
@@ -91,7 +92,7 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
           cands.push({ mst: String(mst), effective: String(d["시행일자"] ?? "") });
       }
       if (!cands.length && [...walk(found)].some((d) => /검증에\s*실패/.test(String(d.result ?? d.msg ?? ""))))
-        return { status: 403, error: "법령정보센터가 이 PC 를 허용하지 않음 — open.law.go.kr 에서 이 OC 의 IP 주소에 지금 PC 의 공인 IP 를 등록해 주세요 (" + describe(found) + ")" };
+        return { status: 403, error: "법령정보센터가 이 요청을 허용하지 않음 — open.law.go.kr 에서 이 OC 에 사이트 주소(도메인)나 이 PC 의 공인 IP 를 등록해 주세요 (" + describe(found) + ")" };
       if (!cands.length) return { status: 404, error: `법령 검색에서 '${law}'을 찾지 못함 (${describe(found)})` };
       const pick = inForce(cands, ymd);
       const JO = String(jo).padStart(4, "0") + String(sub).padStart(2, "0");

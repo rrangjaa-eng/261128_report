@@ -1,5 +1,5 @@
-// 근거 조문 확인: 법령정보센터는 등록한 IP 에서만 받으므로 확장이 이 PC 에서 받는다.
-// 서버(/api/law-oc)에서는 OC 만 받고, 확장에 보내는 것은 법령 이름·조문 번호·OC 뿐.
+// 근거 조문 확인: 먼저 사이트 서버(/api/law, 등록한 사이트 주소로)에 묻고, 못 받으면 확장(이 PC)에 묻는다.
+// 어느 쪽이든 보내는 것은 법령 이름·조문 번호(와 OC)뿐.
 export type ArticleRef = { law: string; jo: number; sub?: number };
 export type Article = { status: number; law: string; jo: number; sub: number; title: string; mst: string;
   effective: string; text: string; hash: string; fetchedAt: string };
@@ -12,18 +12,24 @@ export function articleLabel(ref: ArticleRef): string {
 
 export async function fetchArticle(ref: ArticleRef, deps: { ask: Ask; fetchImpl?: typeof fetch }): Promise<ArticleResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  let oc: string;
+  const sub = ref.sub ?? 0;
+  let reason = "조문을 받지 못함(연결 또는 응답 오류)";
+  try {
+    const r = await fetchImpl("/api/law?" + new URLSearchParams({ law: ref.law, jo: String(ref.jo), sub: String(sub) }));
+    const body = await r.json();
+    if (r.ok && body?.status === 200) return { ok: true, ...(body as Article) };
+    reason = body?.error || `서버 응답 ${r.status}`;
+  } catch { /* 확장으로 */ }
+  // 서버가 못 받으면 확장이 이 PC 에서(PC IP 를 등록한 경우)
   try {
     const r = await fetchImpl("/api/law-oc");
-    oc = r.ok ? String((await r.json())?.oc ?? "") : "";
-  } catch { return { ok: false, reason: "사이트 서버에 연결하지 못함" }; }
-  if (!oc) return { ok: false, reason: "서버에 법령정보센터 아이디(LAW_OC)가 없음" };
-  const a = await deps.ask({ type: "law", law: ref.law, jo: ref.jo, sub: ref.sub ?? 0, oc });
-  if (!a.ok) return { ok: false, reason: "조문은 확장 프로그램(0.6.0 이상)이 이 PC 에서 받습니다 — 확장을 켜 주세요" };
-  const body = a.value as Partial<Article> & { error?: string } | undefined;
-  if (!body || typeof body.status !== "number") return { ok: false, reason: "확장 프로그램을 0.6.0 으로 바꿔 주세요(지금 것은 조문 받기를 모름)" };
-  if (body.status !== 200) return { ok: false, reason: body.error || `확장 응답 ${body.status}` };
-  return { ok: true, ...(body as Article) };
+    const oc = r.ok ? String((await r.json())?.oc ?? "") : "";
+    if (!oc) return { ok: false, reason };
+    const a = await deps.ask({ type: "law", law: ref.law, jo: ref.jo, sub, oc });
+    const body = a.ok ? (a.value as Partial<Article> | undefined) : undefined;
+    if (body?.status === 200) return { ok: true, ...(body as Article) };
+  } catch { /* 서버 이유를 보인다 */ }
+  return { ok: false, reason };
 }
 
 export function compareArticle(saved: { hash: string; effective: string } | undefined, got: { hash: string }): "처음 받음" | "그대로" | "바뀜" {
