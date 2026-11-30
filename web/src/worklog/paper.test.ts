@@ -20,6 +20,12 @@ describe("업무 보고 문서(테스트 자료)", () => {
     expect(h).toContain("전표 100건");
     expect(h).not.toContain("mail.example");
   });
+  it("제목: 주간은 업무 보고, 월간·연간은 업무 실적 및 성과 보고", () => {
+    const h = (k: "week" | "month" | "year") => reportHtml(newReport(wl, k, "2099-01-05", "rt" + k, t), wl, "2099-01-07");
+    expect(h("week")).toContain("업무 보고(주간)");
+    expect(h("month")).toContain("업무 실적 및 성과 보고(월간)");
+    expect(h("year")).toContain("업무 실적 및 성과 보고(연간)");
+  });
   it("확정본은 얼린 문서 그대로", () => {
     const r = newReport(wl, "month", "2099-01-05", "r2", t);
     const c = confirm(r, buildHtml(r, wl, "2099-02-01", false), t);

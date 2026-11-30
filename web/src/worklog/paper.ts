@@ -231,7 +231,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   return `<article class="doc kdoc wl-doc">
 ${draft ? `<p class="wl-draft">초안</p>` : ""}<div class="kdoc-top">${approve}</div>
-<h1 class="kdoc-title">업무 보고(${KIND_LABEL[r.kind]})</h1>
+<h1 class="kdoc-title">${r.kind === "week" ? "업무 보고" : "업무 실적 및 성과 보고"}(${KIND_LABEL[r.kind]})</h1>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(r, today)}</td><th>작성일</th><td>${dot(today)}</td></tr>
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
