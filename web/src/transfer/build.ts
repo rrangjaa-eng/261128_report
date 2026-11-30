@@ -1,7 +1,7 @@
 // 금요일 출금(자금계획 지급 줄) 중 본인이 체크한 것 → 신한 대량이체 파일 줄.
 // 거래처코드(cd_trade ↔ 계좌 목록 거래처코드, tradeKey)로만 잇는다. 이름으로 맞추지 않는다.
 // 못 넣는 줄은 짐작해 넣지 않고 이유와 함께 따로 돌려준다(돈이 엉뚱한 데로 가지 않게).
-import { parsePlan } from "../calc/cashflow";
+import { planFromParts } from "../calc/parts";
 import { tradeKey } from "../calc/keys";
 import type { RawRow } from "../calc/journal";
 import type { AccountBook, AccountRow } from "./accounts";
@@ -15,24 +15,19 @@ export interface TransferPick {
   date: string; tradeCode: string; tradeName: string; itemName: string; amount: number;
 }
 
-const param = (key: string, name: string) => new URLSearchParams(key).get(name) ?? "";
 
 /** 자금계획 상세 조각들 → payDate(YYYYMMDD) 에 나갈 지급 줄. 조각 열쇠의 date(YYYYMM…)를 계획월로 쓴다. */
-export function payoutsOn(parts: Record<string, { rows: RawRow[] }>, payDate: string): { picks: TransferPick[]; unreadable: number } {
+export function payoutsOn(parts: Record<string, { rows: RawRow[]; at?: string }>, payDate: string): { picks: TransferPick[]; unreadable: number } {
   const picks: TransferPick[] = [];
   const seen = new Map<string, number>();
-  let unreadable = 0;
-  for (const [key, part] of Object.entries(parts)) {
-    const month = param(key, "date").replace(/\D/g, "").slice(0, 6) || undefined;
-    const { items, unreadable: bad } = parsePlan(part.rows, month);
-    unreadable += bad.length;
-    items.forEach((p) => {
-      if (p.direction !== "out" || p.date !== payDate) return;
-      const base = [p.date, tradeKey(p.tradeCode), p.amount, p.itemCode].join("|");
-      const n = (seen.get(base) ?? 0) + 1;
-      seen.set(base, n);
-      picks.push({ id: `${key}#${p.id}`, sig: `${base}|${n}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
-    });
+  // 같은 줄이 다른 조각에 또 있으면 한 번만(두 번 이체하지 않게, calc/parts.ts).
+  const { items, unreadable } = planFromParts(Object.entries(parts).map(([key, p]) => ({ key, at: p.at ?? "", rows: p.rows })));
+  for (const p of items) {
+    if (p.direction !== "out" || p.date !== payDate) continue;
+    const base = [p.date, tradeKey(p.tradeCode), p.amount, p.itemCode].join("|");
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, sig: `${base}|${n}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
   }
   picks.sort((a, b) => a.tradeName.localeCompare(b.tradeName, "ko") || a.amount - b.amount);
   return { picks, unreadable };

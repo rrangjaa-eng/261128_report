@@ -119,7 +119,7 @@ ${profitTable(p, false)}
 <p class="meta">감가상각비 한 해 ${won(p.depreciationYear)}원, 달마다 나눠 뺌.</p>
 </div>
 <h3>계산서 낼 것</h3>
-${s.invoicesDue.length ? table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${won(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
+${s.invoicesDue.length ? table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${v.amount == null ? "견적 없음" : won(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
 <h3 id="r-o-team">팀별 실적</h3>
 ${table(m.teams.some((t) => t.targetYtd) ? ["팀", "이번 달 / 목표|n", "올해 / 목표|n", "달성|n"] : ["팀", "이번 달|n", "올해|n"], m.teams.map((t) =>
   `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">${won(t.targetYtd)}</span>` : ""}</td>${m.teams.some((x) => x.targetYtd) ? `<td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td>` : ""}</tr>`))}

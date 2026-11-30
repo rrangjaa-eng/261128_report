@@ -56,12 +56,13 @@ jobs:
           test -n "${{ vars.ALLOWED_EMAIL }}" || { echo "저장소 Variables 에 ALLOWED_EMAIL 이 없어 배포하지 않음"; exit 1; }
           # 법령 조문 확인(서버가 등록한 사이트 주소를 Referer 로 실어 조문을 받음, 확장 대체 경로는 /api/law-oc) 국가법령정보센터 OC 아이디. 없으면 조문 확인만 '아이디 없음'으로 꺼진다.
           # 값에 쉼표가 있어도 깨지지 않게 구분자를 ## 로 바꿈(gcloud ^구분자^ 문법).
+          # 모은 자료는 본인 버킷 <프로젝트>-data 에 둔다(비공개, 서버만 쓰기·Claude 읽기 계정만 읽기). 버킷이 없으면 저장만 실패한다.
           test -n "${{ secrets.LAW_OC }}" || echo "저장소 Secrets 에 LAW_OC 가 없어 조문 확인은 꺼진 채 배포"
           PROJECT="${{ vars.GCP_PROJECT_ID }}"
           NUM=$(echo "${{ vars.GCP_WIF_PROVIDER }}" | sed -E 's#^projects/([0-9]+)/.*#\1#')
           gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
             --no-allow-unauthenticated --iap \
-            --set-env-vars "^##^ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }}##IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE##LAW_OC=${{ secrets.LAW_OC }}" \
+            --set-env-vars "^##^ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }}##IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE##LAW_OC=${{ secrets.LAW_OC }}##DATA_BUCKET=$PROJECT-data" \
             --quiet
           gcloud run services add-iam-policy-binding "$SERVICE" --region "$REGION" --project "$PROJECT" \
             --member "serviceAccount:service-$NUM@gcp-sa-iap.iam.gserviceaccount.com" --role roles/run.invoker --quiet

@@ -1,0 +1,57 @@
+import { describe, it, expect } from "vitest";
+import { gzipSync } from "node:zlib";
+import { makeCloudSave, readBody, historyName, LATEST } from "../cloudsave.mjs";
+
+const backup = (extra = {}) => ({ kind: "report-261128-backup", version: 1, madeAt: "2026-11-30T07:00:00.000Z",
+  extension: { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [{ 금액: 1 }] } } } }, uploads: {}, ...extra });
+const gz = (o) => gzipSync(Buffer.from(JSON.stringify(o)));
+
+function fakeGcs(start = null) {
+  const store = new Map(start ? [[LATEST, start]] : []);
+  const calls = [];
+  const fetchFn = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET", auth: init.headers?.authorization });
+    if (url.includes("/upload/")) {
+      const text = init.body.toString("latin1");
+      const meta = JSON.parse(text.split("\r\n\r\n")[1].split("\r\n--")[0]);
+      store.set(meta.name, meta.metadata.sha256);
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
+    if (!store.has(name)) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ metadata: { sha256: store.get(name) } }) };
+  };
+  return { store, calls, fetchFn };
+}
+
+describe("본인 버킷에 두기", () => {
+  it("처음이면 history 와 latest 를 쓰고, 같은 내용이면(시각만 달라도) 다시 쓰지 않는다", async () => {
+    const g = fakeGcs();
+    const save = makeCloudSave({ bucket: "report-516015-data", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-11-30T07:35:01Z") });
+    const r = await save(gz(backup()));
+    expect(r).toMatchObject({ status: 200, saved: true, name: "history/2026-11-30T16-35-01.json.gz" });
+    expect([...g.store.keys()]).toEqual(["history/2026-11-30T16-35-01.json.gz", LATEST]);
+    expect(g.calls.every((c) => c.auth === "Bearer T")).toBe(true);
+    const again = await save(gz(backup({ madeAt: "2026-11-30T08:00:00.000Z" })));
+    expect(again).toMatchObject({ status: 200, saved: false, same: true });
+    expect(g.calls.filter((c) => c.method === "POST")).toHaveLength(2);
+  });
+  it("자료가 바뀌면 다시 쓴다", async () => {
+    const g = fakeGcs();
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn });
+    await save(gz(backup()));
+    const r = await save(gz(backup({ uploads: { x: { label: "x", parts: {} } } })));
+    expect(r.saved).toBe(true);
+  });
+  it("압축 아님·백업 아님·확장 자료 없는 백업은 받지 않는다", () => {
+    expect(readBody(Buffer.from("{}")).error).toBeTruthy();
+    expect(readBody(gz({ kind: "x" })).error).toBeTruthy();
+    expect(readBody(gz(backup({ extensionSkipped: true }))).error).toMatch(/확장 자료 없이/);
+    expect(readBody(gz(backup())).backup).toBeTruthy();
+  });
+  it("저장이 실패하면 502 로 알린다", async () => {
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: async () => ({ ok: false, status: 403, json: async () => ({}) }) });
+    expect(await save(gz(backup()))).toMatchObject({ status: 502, saved: false });
+  });
+  it("history 이름은 서울 시각", () => { expect(historyName(new Date("2026-12-31T15:00:00Z"))).toBe("history/2027-01-01T00-00-00.json.gz"); });
+});

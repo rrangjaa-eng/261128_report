@@ -50,7 +50,9 @@ export function smartaScreenUrl(fromUrl, screen, year) {
 }
 
 /** 인트라넷 목록 쪽 주소 */
-export const intranetPageUrl = (kind, n) => `https://intranet.plant8.co.kr/${kind}/index/?page=${n}`;
+/** 인트라넷 목록 주소. page 는 쪽 번호가 아니라 '건너뛸 줄 수'(실제 2쪽 링크가 ?page=10). 0 이면 첫 쪽(page 없음).
+ *  예전에 page=1,2,3…으로 열어 한 줄씩 밀린 쪽을 받아 같은 프로젝트·지급 요청이 최대 10번 쌓였다(2026-11-30 주간 보고 중복). */
+export const intranetPageUrl = (kind, offset) => `https://intranet.plant8.co.kr/${kind}/index/${offset ? `?page=${offset}` : ""}`;
 
 /** 쪽 내용 표시(같은 줄이 다시 나오면 끝쪽을 지난 것) */
 export const pageSig = (rows) => (rows.length ? JSON.stringify(rows) : "");

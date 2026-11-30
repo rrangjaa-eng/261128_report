@@ -1,4 +1,4 @@
-// 확장에서 모은 자료를 이 브라우저 안에서만 받아 요약해 보인다. 서버로 보내지 않는다.
+// 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
 import { profile, type Capture } from "./profile";
 import { renderOverview, renderRun, renderIntegrity, renderSources, homeFigures, renderHomeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
@@ -10,6 +10,7 @@ import { makeClosing } from "./closing/ui";
 import { mountOwn } from "./report/ownPage";
 import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
+import { saveToCloud, cloudLine } from "./cloud";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
@@ -73,6 +74,13 @@ async function showOverview(extensionOk = true) {
     }
   }
   if (seq !== renderSeq) return ok;
+  // 확장에서 자료를 받았을 때만 본인 클라우드에 올린다(같은 내용이면 서버가 다시 쓰지 않음).
+  if (extensionOk && ok) {
+    const now = new Date();
+    saveToCloud({ extension: fromExt, uploads, now }).then((r) => {
+      $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
+    });
+  }
   const all = mergeCaptures(fromExt, uploads);
   const summaries = profile(all);
   $("sources").innerHTML = renderSources(summaries);
