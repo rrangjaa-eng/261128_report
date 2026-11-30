@@ -22,7 +22,7 @@ import { payablesNotInPlan } from "../calc/unplannedpay";
 import { monthlyPL } from "../calc/profit";
 import { isPaidApproval, parseProjects, projectResults, uninvoiced } from "../calc/projects";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
-import { budgetOutlook } from "../calc/budget";
+import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
 import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
 import { linkStats, share, tradeKey } from "../calc/keys";
@@ -133,14 +133,25 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
   const book = { lines, openingRows: openingAll.length ? openingAll : null };
   const ar = calcReceivables(lines, book.openingRows, asOf, prev.lines);
-  const inflow = expectedInflows({ plan: plan.items, receivables: ar, asOf, book });
+  // 자금계획에 없는 미수의 예상 입금일: 거래처별 실제 입금 습관(지난 1년 다 받은 매출)으로(사용자 결정 2026-11-30: 오차 줄이기).
+  const habitAll = collectionHabits(ar.trades, addDays(asOf, -365)).habits;
+  const habitAmt = habitAll.reduce((a, h) => a + h.amount, 0);
+  const inflow = expectedInflows({ plan: plan.items, receivables: ar, asOf, book, habits: {
+    byTrade: new Map(habitAll.map((h) => [tradeKey(h.tradeCode), { avgDays: h.avgDays, maxDays: h.maxDays, count: h.count }])),
+    companyDays: habitAmt ? Math.round(habitAll.reduce((a, h) => a + h.avgDays * h.amount, 0) / habitAmt) : null,
+  } });
+  if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${inflow.stale.length}건(${Math.round(inflow.stale.reduce((a, x) => a + x.amount, 0)).toLocaleString("ko-KR")}원)은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 넣지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${inflow.stale.length - 3}건` : ""}`);
   const res = projectResults(lines, projects, payRows, asOf, prev.lines);
   const oldCheck = applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);   // 3월 이전 프로젝트 계획(예전 인트라넷)
-  const budget = budgetOutlook(res, projects, asOf);
+  // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
+  const budget = budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]) });
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
   const lateOut = latePlanOutflows(plan.items, asOf, book);
-  // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 앞 석 달 평균을 예상 출금으로(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
-  const recurring = recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? []);
+  // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 직전 달·작년 같은 달·안 낸 카드 대금·평균 중 맞는 근거로 예상 출금(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
+  const recurring = recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, inp.cardRows ?? null);
+  if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
+  else if (recurring.cardPending?.unlinked.count) missing.push(`장부에 아직 없는 카드 사용 ${recurring.cardPending.unlinked.count}건(${Math.round(recurring.cardPending.unlinked.amount).toLocaleString("ko-KR")}원)은 카드 거래처코드가 장부의 카드 거래처와 이어지지 않아 예상 카드 대금에 넣지 못했습니다`);
+  { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용보다 낸 돈이 훨씬 많아(선결제 등) 다음 카드 대금에 넣지 않았습니다`); }
   const recCheck = recurring.skipped.filter((x) => x.reason === "check");
   if (recCheck.length) missing.push(`매달 나가던 돈 ${recCheck.length}건은 자금계획의 거래처 없는 지급 줄일 수 있어 예상 출금에 넣지 않았습니다(확인 필요): ${[...new Set(recCheck.map((x) => x.label))].slice(0, 3).join(", ")}`);
   const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events];
@@ -224,7 +235,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     id: rid(e.id), date: iso(e.date), kind: e.direction === "in" ? "들어옴" : "나감", label: e.label, amount: e.amount,
   }));
 
-  // 늦어진 미수: 예정일 지난 자금계획 입금 + 매출 60일 지난(자금계획에 없는) 미수
+  // 늦어진 미수: 예정일 지난 자금계획 입금 + 예상 입금일이 지난(자금계획에 없는) 미수 + 그 거래처가 받아 온 것보다 더 밀린 미수(stale, 예상 입금에는 안 넣음)
   const openEv = new Map<string, string>();
   for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
   // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
@@ -240,6 +251,11 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     }
     return { id, client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
   });
+  for (const x of inflow.stale) {
+    const id = rid(x.id), evId = openEv.get(x.id), due = addDays(x.date, x.limit);
+    if (evId) evSigned(`ar-${id}`, [evId], 1);
+    overdue.push({ id, client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf) });
+  }
 
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);

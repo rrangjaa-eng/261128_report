@@ -4,13 +4,15 @@
 //   1) 자금계획 비고(rmk_fplan)의 원전표(거래처코드·원전표일자)와 금액이 같은 미수.
 //   2) 비고에 원전표가 없는 자금계획 입금은 거래처코드(tradeKey)·금액이 같은 미수. 그런 미수가 둘 이상이면 고르지 않고 '확인 필요'(ambiguous).
 //   3) 같은 거래처의 자금계획 입금이 남았는데 금액·날짜가 안 맞으면 예상에 더하지 않고 '금액 다름(mismatch)'으로 보여 준다.
-//   4) 자금계획에 그 거래처 입금이 없는 미수만 매출 전표일 + 60일을 예상 입금일로 짐작(dateAssumed)하고 notInPlan 에 적는다.
-//      그날이 지났으면 이번 주 금요일. 날짜 모르는 작년 잔액은 날짜 없음 목록.
+//   4) 자금계획에 그 거래처 입금이 없는 미수만 예상 입금일을 짐작(dateAssumed)하고 notInPlan 에 적는다(사용자 결정 2026-11-30: 오차 줄이기).
+//      걸리는 날 = 그 거래처(코드)의 실제 입금 습관(다 받은 매출 2건 이상, 금액 가중 평균) → 없으면 회사 전체 실제 평균 → 그것도 없으면 60일.
+//      그날이 지났으면 이번 주 금요일. 다만 그 거래처가 지금까지 가장 늦게 받은 날(습관 없으면 회사 평균의 두 배)보다 더 밀린 미수는
+//      이번 주에 들어온다고 보지 않고 '밀린 미수'(stale)로 따로 둔다(예상 입금에 넣지 않음). 날짜 모르는 작년 잔액은 날짜 없음 목록.
 // - 예정일이 지났는데 아직 남은 자금계획 지급도 같은 방식으로 이번 주 금요일 '예상 출금'(latePlanOutflows).
 // - 거래처 이름은 쓰지 않는다. 정기예금 만기 해제는 예적금 자료를 모으지 않아 넣지 않는다.
 import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
-import { addDays } from "./util";
+import { addDays, daysBetween } from "./util";
 import { linkPlanToJournal, planOrigin, tradeKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 
@@ -73,12 +75,18 @@ export interface ExpectedOut extends CashEvent { lateFrom: string }
 export interface ExpectedIn extends CashEvent { lateFrom?: string }
 export interface InflowMismatch { tradeCode: string; tradeName: string; open: number[]; plan: { planId: string; date: string; amount: number }[] }
 
-export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string; book?: { lines: JournalLine[]; openingRows: RawRow[] | null } }): {
+/** 거래처코드(tradeKey)별 실제 입금 습관. collection.ts collectionHabits 의 결과를 넘긴다. */
+export interface InflowHabits { byTrade: Map<string, { avgDays: number; maxDays: number; count: number }>; companyDays: number | null }
+const MIN_HABIT = 2;
+
+export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string; book?: { lines: JournalLine[]; openingRows: RawRow[] | null }; habits?: InflowHabits }): {
   events: ExpectedIn[]; inPlan: { id: string; planId: string }[]; notInPlan: string[]; mismatch: InflowMismatch[];
   ambiguous: { planId: string; ids: string[] }[];
   /** 날짜를 짐작한(자금계획에 없는) 미수 금액 합. */
   assumedTotal: number;
   undated: { tradeName: string; amount: number }[];
+  /** 그 거래처가 지금까지 받은 것보다 더 밀린 미수(예상 입금에 넣지 않음). */
+  stale: { id: string; tradeName: string; date: string; amount: number; days: number; limit: number }[];
 } {
   const { asOf } = inp;
   const fri = thisWeekFriday(asOf);
@@ -88,6 +96,14 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
   const mismatch: InflowMismatch[] = [];
   const ambiguous: { planId: string; ids: string[] }[] = [];
   const undated: { tradeName: string; amount: number }[] = [];
+  const stale: { id: string; tradeName: string; date: string; amount: number; days: number; limit: number }[] = [];
+  const daysFor = (key: string): { days: number; limit: number; basis: string } => {
+    const h = key ? inp.habits?.byTrade.get(key) : undefined;
+    if (h && h.count >= MIN_HABIT) return { days: h.avgDays, limit: Math.max(h.maxDays, h.avgDays), basis: `이 거래처 실제 평균 ${h.avgDays}일` };
+    const c = inp.habits?.companyDays;
+    if (c) return { days: c, limit: 2 * c, basis: `회사 실제 평균 ${c}일` };
+    return { days: AR_DAYS, limit: Infinity, basis: `${AR_DAYS}일 가정` };
+  };
   const planIn = inp.plan.filter((p) => p.direction === "in").map((p) => { const o = planOrigin(p.remark, p.tradeCode); return { p, key: tradeKey(p.tradeCode), origin: o.ok ? o.date : null }; });
   const used = new Set<string>();
 
@@ -132,11 +148,14 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
       continue;
     }
     notInPlan.push(o.id);
-    const due = addDays(o.date, AR_DAYS);
-    const ev: ExpectedIn = { id: o.id, date: due > asOf ? due : fri, direction: "in", amount: o.amount, source: "receivable", label: `${o.t.tradeName} 미수(매출 ${o.date}, 자금계획에 없음)`, dateAssumed: true };
+    const d = daysFor(o.key);
+    const age = daysBetween(o.date, asOf);
+    if (age > d.limit) { stale.push({ id: o.id, tradeName: o.t.tradeName, date: o.date, amount: o.amount, days: age, limit: d.limit }); continue; }
+    const due = addDays(o.date, d.days);
+    const ev: ExpectedIn = { id: o.id, date: due > asOf ? due : fri, direction: "in", amount: o.amount, source: "receivable", label: `${o.t.tradeName} 미수(매출 ${o.date}, 자금계획에 없음, ${d.basis})`, dateAssumed: true };
     if (due <= asOf) ev.lateFrom = due;
     events.push(ev);
   }
   const assumedTotal = events.filter((e) => e.source === "receivable").reduce((a, e) => a + e.amount, 0);
-  return { events, inPlan, notInPlan, mismatch, ambiguous, assumedTotal, undated };
+  return { events, inPlan, notInPlan, mismatch, ambiguous, assumedTotal, undated, stale };
 }

@@ -93,6 +93,7 @@ export const STEPS = [
   { id: "trial_balance", label: WEHAGO_SCREENS.trial_balance.label, wehago: true },
   { id: "loans", label: WEHAGO_SCREENS.loans.label, wehago: true },
   { id: "opening", label: WEHAGO_SCREENS.opening.label, wehago: true },
+  { id: "card", label: "위하고 신용카드(카드사 매입)", wehago: true },
   { id: "journal_prev", label: "위하고 작년 분개장", wehago: true },
   { id: "plan", label: "위하고 자금계획", wehago: true },
   { id: "intranet_projects", label: "인트라넷 프로젝트 목록", wehago: false },
@@ -131,6 +132,17 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
     info.같은때분개장 = journalAt || "";
   }
   return info;
+}
+
+/** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, status: /^전체$/ };
+
+/** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
+export function checkCardRows(rows) {
+  if (!rows.length) return "카드 목록이 비었습니다";
+  const bad = rows.filter((r) => !/^[1-6]$/.test(String(r.ty_jungstat ?? "")) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
+  if (bad.length) return `전표상태·카드 거래처코드·날짜가 없는 줄이 ${bad.length}줄 있습니다(매입·카드사 목록이 아닐 수 있음)`;
+  return "";
 }
 
 /** 위하고 [조회] 단추 글자인가. 단축키가 붙은 '조회(F12)'·'조회 F12'도 받는다. */

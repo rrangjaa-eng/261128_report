@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { budgetOutlook, budgetDueDates } from "./budget";
+import { budgetOutlook, budgetDueDates, projectVatRates } from "./budget";
 import { parseProjects, projectResults } from "./projects";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
@@ -104,5 +104,32 @@ describe("budgetOutlook (남은 예산·지급 예정·끝날 때 예상 원가)
     const c = budgetOutlook(projectResults(lines, projects, pays, "20261130"), projects, "20261130");
     expect(c.projects.find((p) => p.code === "P2")).toMatchObject({ cash: null, requestCash: 110 });
     expect(c.events.find((e) => e.id === "req:pay:7")!.amount).toBe(110);
+  });
+});
+
+describe("projectVatRates (남은 예산 부가세 = 그 프로젝트 실제 매입 부가세 비율)", () => {
+  const lines = [
+    // P1: 과세 매입 1,000 + 부가세 100, 인건비(면세) 1,000 → 5%
+    L("20261001", "a", "45100", 1_000, 0, "P1"), L("20261001", "a", "13500", 100, 0, ""), L("20261001", "a", "25100", 0, 1_100, ""),
+    L("20261002", "b", "45100", 1_000, 0, "P1"), L("20261002", "b", "10300", 0, 1_000, ""),
+    // P2: 한 전표에 P2 300·P3 100, 부가세 40 → P2 10%, P3 10%
+    L("20261003", "c", "45100", 300, 0, "P2"), L("20261003", "c", "45100", 100, 0, "P3"), L("20261003", "c", "13500", 40, 0, ""), L("20261003", "c", "25100", 0, 440, ""),
+  ];
+  const v = projectVatRates(lines);
+  it("프로젝트별 비율, 한 전표 여러 프로젝트는 원가 비율로 나눔", () => {
+    expect(v.byCode.get("P1")).toBeCloseTo(0.05);
+    expect(v.byCode.get("P2")).toBeCloseTo(0.1);
+    expect(v.byCode.get("P3")).toBeCloseTo(0.1);
+    expect(v.company).toBeCloseTo(140 / 2_400);
+  });
+  it("budgetOutlook 에 넘기면 1.1 대신 그 비율, 원가 없는 프로젝트는 회사 비율", () => {
+    const projects = parseProjects([
+      { 행사명: "[P1]하나", 실행가: "3,000", 행사일: "2026-12-10" },
+      { 행사명: "[P9]아홉", 실행가: "1,000", 행사일: "2026-12-10" },
+    ]).items;
+    const res = projectResults(lines, projects, [], "20261130");
+    const r = budgetOutlook(res, projects, "20261130", { vat: { byCode: v.byCode, company: 0.08 } });
+    expect(r.projects.find((p) => p.code === "P1")).toMatchObject({ remain: 1_000, cash: 1_050, vatBasis: "project" });
+    expect(r.projects.find((p) => p.code === "P9")).toMatchObject({ remain: 1_000, cash: 1_080, vatBasis: "company" });
   });
 });

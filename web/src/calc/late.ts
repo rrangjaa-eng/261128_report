@@ -65,10 +65,11 @@ export function lateEntries(lines: JournalLine[], asOf: string, history: Journal
     if (plSection(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation")) {
       const g = groupOf(l.account)!;
       add(`sga:${g}`, l.accountName ? `${l.accountName.replace(/\(.*\)$/, "")}(${g})` : `판관비 ${g}`, l, l.debit - l.credit);
-    } else if (inGroup(l.account, "accrued") && l.credit > 0) {
+    } else if ((inGroup(l.account, "accrued") || groupOf(l.account) === "262") && l.credit > 0) {
+      // 카드 전표는 미지급금(253)이나 미지급비용(262, 예전 프로그램 실제 자료)에 들어온다.
       const card = cardCompany(l.tradeName), t = tradeKey(l.tradeCode);
       if (card) add(`card:${card}`, `${card} 카드(카드사 합계)`, l, l.credit);
-      else if (t) add(`ap:${t}`, `${l.tradeName || t} 미지급금`, l, l.credit);
+      else if (t && inGroup(l.account, "accrued")) add(`ap:${t}`, `${l.tradeName || t} 미지급금`, l, l.credit);
     }
   }
 
@@ -123,6 +124,7 @@ export function lateEvidence(lines: JournalLine[], key: string, month: string): 
   const [kind, v] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
   return lines.filter((l) => monthOf(l.date) === month && (
     kind === "sga" ? groupOf(l.account) === v && plSection(l.account, l.accountName) === "판관비"
-      : inGroup(l.account, "accrued") && l.credit > 0 && (kind === "card" ? cardCompany(l.tradeName) === v : tradeKey(l.tradeCode) === v)
+      : kind === "card" ? (inGroup(l.account, "accrued") || groupOf(l.account) === "262") && l.credit > 0 && cardCompany(l.tradeName) === v
+      : inGroup(l.account, "accrued") && l.credit > 0 && tradeKey(l.tradeCode) === v
   )).map(lineId);
 }
