@@ -358,7 +358,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
 
 function projRow(m: ReportModel, p: Project) {
   const r = projectRates(p), b = projectBudget(p);
-  return `<tr${edRow("proj", p.id)}><td>${ref(`proj-${p.id}`, esc(p.name))}${edTag(m, "proj", p.id, "name")}</td><td>${esc(teamName(m, p.teamId))}${edTag(m, "proj", p.id, "teamId")}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(b.endCost) + edTag(m, "proj", p.id, "planCost"))}${n(pct(r.plan))}${n(pct(r.expected))}<td>${edTag(m, "proj", p.id, "done")}${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : "진행"}</td></tr>`;
+  return `<tr${edRow("proj", p.id)}><td>${ref(`proj-${p.id}`, esc(p.name))}${edTag(m, "proj", p.id, "name")}</td><td>${esc(teamName(m, p.teamId))}${edTag(m, "proj", p.id, "teamId")}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(b.endCost) + edTag(m, "proj", p.id, "planCost"))}${n(pct(r.expected))}<td>${edTag(m, "proj", p.id, "done")}${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : "진행"}</td></tr>`;
 }
 export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const y = m.asOf.slice(0, 4), p = m.profit;
@@ -366,13 +366,13 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const low = m.nextYear.length ? m.nextYear.reduce((a, f) => (f.end < a.end ? f : a)) : null;
   const ny = withExpected(m.nextYear), lowE = ny.some((f) => f.endExp !== f.end) ? ny.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
   const { top, bottom, noCost } = topBottom(m.projects);
-  const pcols = ["프로젝트", "팀", "계약 금액|n", "예상 원가|n", "계획 수익률|n", "예상 수익률|n", "상태"];
+  const pcols = ["프로젝트", "팀", "계약 금액|n", "예상 원가|n", "예상 수익률|n", "상태"];
   const yearRows = [...m.yearMonths, ...m.sixMonths].filter((f, i, a) => f.month.startsWith(y) && a.findIndex((g) => g.month === f.month) === i);
   const tY = m.teams.reduce((a, t) => a + t.targetYtd, 0);
   const first = m.yearMonths[0];
   const start = first ? first.end - first.in + first.out + (first.deposit ?? 0) : null;
   const rate = p.ytd.revenue ? (profitOf(p.ytd) / p.ytd.revenue) * 100 : null;
-  const weak = m.projects.filter((x) => { const r = projectRates(x); return (r.plan != null && r.expected != null && r.expected < r.plan - 5) || projectBudget(x).over > 0; });
+  const weak = m.projects.filter((x) => { const r = projectRates(x); return (r.expected != null && r.expected < 0) || projectBudget(x).over > 0; });
   return paper({ m, kind: "연간", title: `${y}년 연간 경영 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
     gist: qTable([
@@ -380,7 +380,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
       { q: "올해 얼마 남겼나(이익)?", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pct(rate)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: "올해 말 돈은 연초보다 늘었나?", a: start == null ? "연초 잔액을 알 수 없음." : `<b>${dec.end >= start ? "늘었음" : "줄었음"}.</b> 연초 ${eok(start)} → 올해 말(계획) ${eok(dec.end)}. 2항.`, amt: figE(`flow-${dec.month}`, dec.end) },
       { q: "내년 상반기에 돈이 모자라나?", a: low ? lowAnswer(m, { when: `달(${month(low.month, y)} 말)`, bal: low.end }, lowE ? { when: `달(${month(lowE.month, y)} 말)`, bal: lowE.endExp } : null) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, Math.min(low.end, lowE?.endExp ?? Infinity)) : "–" },
-      { q: "살펴볼 프로젝트", a: weak.length ? `${weak.length}개. 수익률이 계획보다 낮아졌거나 예산을 넘음. 3항.` : "없음.", amt: "" },
+      { q: "살펴볼 프로젝트", a: weak.length ? `${weak.length}개. 손해가 예상되거나 예산을 넘음. 3항.` : "없음.", amt: "" },
     ]),
     body:
       item(1, "실적", sub(0, "손익", profitGrid(m) +
@@ -415,17 +415,16 @@ export function renderTeam(m: ReportModel, teamId: string): string {
   const t = m.teams.find((x) => x.id === teamId) ?? m.teams[0];
   if (!t) return `<article class="doc kdoc"><p>팀 자료가 없습니다.</p></article>`;
   const ps = m.projects.filter((p) => p.teamId === t.id);
-  const watch = ps.filter((p) => { const r = projectRates(p); return r.plan != null && r.expected != null && r.expected < r.plan - 5; });
+  const watch = ps.filter((p) => { const r = projectRates(p); return r.expected != null && r.expected < 0; });
   const over = ps.filter((p) => projectBudget(p).over > 0);
   const picker = `<label class="picker no-print">팀 <select id="team-pick">${m.teams.map((x) => `<option value="${esc(x.id)}"${x.id === t.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
   const mo = `${month(m.monthSales.month)}${mark(m.monthSales.complete)}`;
   const rows = ps.map((p) => {
     const r = projectRates(p), b = projectBudget(p);
-    const gap = r.plan != null && r.expected != null ? r.expected - r.plan : null;
-    return `<tr${edRow("proj", p.id)}><td>${ref(`proj-${p.id}`, esc(p.name))}${edTag(m, "proj", p.id, "name", "teamId")}</td><td>${esc(p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(b.endCost) + edTag(m, "proj", p.id, "planCost"))}${n(pct(r.plan))}${n(pct(r.expected))}${n(gap == null ? "–" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}`)}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : hasBudget(p) ? `남은 예산 ${short(b.remain)}` : "예산 없음"}</td></tr>`;
+    return `<tr${edRow("proj", p.id)}><td>${ref(`proj-${p.id}`, esc(p.name))}${edTag(m, "proj", p.id, "name", "teamId")}</td><td>${esc(p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue"))}${n(eok(b.endCost) + edTag(m, "proj", p.id, "planCost"))}${n(pct(r.expected))}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : hasBudget(p) ? `남은 예산 ${short(b.remain)}` : "예산 없음"}</td></tr>`;
   });
   const items: Issue[] = [
-    ...watch.map((p) => { const r = projectRates(p); return { kind: "수익률", target: ref(`proj-${p.id}`, esc(p.name)), what: `예상 ${pct(r.expected)} (계획 ${pct(r.plan)})`, amount: null, todo: "남은 비용 확인" }; }),
+    ...watch.map((p) => { const r = projectRates(p); return { kind: "수익률", target: ref(`proj-${p.id}`, esc(p.name)), what: `손해 예상(예상 수익률 ${pct(r.expected)})`, amount: null, todo: "남은 비용 확인" }; }),
     ...over.map((p) => ({ kind: "예산", target: ref(`proj-${p.id}`, esc(p.name)), what: "쓴 돈+요청이 예산 넘음", amount: projectBudget(p).over, todo: "남은 외주 계약 확인" })),
   ];
   return paper({ m, lead: picker, kind: `팀${m.teams.indexOf(t) + 1}`, title: `${t.name} ${month(m.monthSales.month)} 실적 보고`, to: `${t.name}장`, approve: ["담당", "팀장"],
@@ -436,9 +435,9 @@ export function renderTeam(m: ReportModel, teamId: string): string {
         `<tr class="strong"><td>올해 누계</td>${n(figE(`team-${t.id}`, t.actualYtd))}${n(t.targetYtd ? eok(t.targetYtd) : "–")}${n(rate100(t.actualYtd, t.targetYtd))}<td>${teamJudge(t.actualYtd, t.targetYtd)}</td></tr>`]),
     body:
       item(1, "팀 손익", teamPL(m, t, mo)) +
-      item(2, "프로젝트 수익률", grid(["프로젝트", "거래처", "계약 금액|n", "예상 원가|n", "계획|n", "예상|n", "차이(%p)|n", "예산"], rows) +
+      item(2, "프로젝트 수익률", grid(["프로젝트", "거래처", "계약 금액|n", "예상 원가|n", "예상 수익률|n", "예산"], rows) +
         (budgetRows(ps).length ? budgetChart({ label: `${t.name} 진행 중 프로젝트 예산 집행`, rows: budgetRows(ps) }) : "") +
-        remark("예상 원가 = 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽, 끝난 프로젝트는 쓴 돈). 예상 = (계약 금액 − 예상 원가) ÷ 계약 금액.")) +
+        remark("예상 원가 = 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽, 끝난 프로젝트는 쓴 돈). 예상 수익률 = (계약 금액 − 예상 원가) ÷ 계약 금액. 끝난 프로젝트는 장부 매출·원가로.")) +
       item(3, "확인 필요 사항", issueTable(items)),
     attach: [], pending: !m.monthSales.complete });
 }
