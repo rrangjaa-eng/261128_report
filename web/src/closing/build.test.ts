@@ -1,0 +1,82 @@
+import { describe, it, expect } from "vitest";
+import { buildClosing } from "./build";
+import type { Captures } from "../localstore";
+
+// 손자료(실제 금액 아님)
+const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
+  ({ da_date, no_acct, cd_acctit, nm_acctit, mn_bungae1, mn_bungae2, nm_remark: "" });
+const caps: Captures = {
+  wehago_journal: { label: "분개장", parts: { a: { at: "2026-11-30T00:00:00Z", rows: [
+    j("20260105", "1", "10800", "외상매출금", 500_000_000, 0), j("20260105", "1", "40100", "용역매출", 0, 500_000_000),
+    j("20260110", "2", "81300", "접대비", 10_000_000, 0), j("20260110", "2", "10300", "보통예금", 0, 10_000_000),
+  ] } } },
+};
+
+describe("결산 칸 모델", () => {
+  it("분개장이 없으면 null", () => { expect(buildClosing({}, {}, "20261130")).toBeNull(); });
+  it("지금까지·연말 어림 두 가지 법인세 예상, 감면·공제, 대손충당금", () => {
+    const m = buildClosing(caps, {}, "20261130")!;
+    expect(m.now.base).toBeGreaterThan(0);
+    expect(m.yearEnd.pretax).toBeGreaterThan(m.now.pretax);
+    expect(m.credits.results.length).toBeGreaterThan(10);
+    expect(m.badDebt.amount).toBe(5_000_000);
+  });
+  it("'해당' 감면은 연말 어림 법인세에서 뺀다", () => {
+    const m = buildClosing(caps, { founded: "2025-03-02", industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "예", independent: "아니오" }, "20261130")!;
+    expect(m.yearEnd.credits).toBeGreaterThan(0);
+  });
+});
+
+describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", () => {
+  it("신용평가 등급 범위와 대표용 요약(등급 범위와 할 일만)", () => {
+    const m = buildClosing(caps, { founded: "2025-03-02", cr_delinq: "없음" }, "20261130")!;
+    expect(m.credit.grade.hi).toBeTruthy();
+    expect(m.annual.gradeRange).toContain("추정");
+    expect(Object.keys(m.annual)).toEqual(["gradeRange", "todo"]);
+  });
+  it("주주를 넣으면 배당 권장, 안 넣으면 null", () => {
+    expect(buildClosing(caps, {}, "20261130")!.dividend).toBeNull();
+    const m = buildClosing(caps, { shareholders: "가 / 100 / 아니오 / 50,000,000 / 0" }, "20261130")!;
+    expect(m.dividend!.recommended).toBeGreaterThanOrEqual(0);
+  });
+  it("예산: 성장률 답을 %로 받아 12달", () => {
+    const m = buildClosing(caps, { bg_growth: 10 }, "20261130")!;
+    expect(m.budget.months).toHaveLength(12);
+  });
+  it("처분계산서: 순이익 = 연말 어림 세전이익 − 법인세·지방세", () => {
+    const m = buildClosing(caps, {}, "20261130")!;
+    expect(m.netIncome).toBe(m.yearEnd.pretax - m.yearEnd.afterCredits - m.yearEnd.local);
+    expect(m.surplus.rows.length).toBeGreaterThan(3);
+  });
+});
+describe("주주 글 읽기", () => {
+  it("한 줄에 한 명, 칸은 / 로 나눔(금액의 쉼표와 헷갈리지 않게)", async () => {
+    const { parseShareholders } = await import("./build");
+    expect(parseShareholders("가 / 60 / 아니오 / 1,000 / \n나 / 40 / 예")).toEqual([
+      { name: "가", share: 0.6, minor: false, wage: 1000, otherFinancial: null, otherIncome: null },
+      { name: "나", share: 0.4, minor: true, wage: null, otherFinancial: null, otherIncome: null },
+    ]);
+  });
+});
+
+describe("기준일 고르기", async () => {
+  const { pickAsOf } = await import("./build");
+  it("오늘보다 앞선 가장 늦은 분개장 날짜(빈 달은 세지 않음)", () => {
+    expect(pickAsOf(["20261115", "20261130", "20261205"], "20261201")).toBe("20261130");
+  });
+  it("결산할 해를 고르면 그해 12월 31일", () => {
+    expect(pickAsOf(["20261115", "20270210"], "20270215", 2026)).toBe("20261231");
+  });
+  it("분개장 날짜가 없으면 오늘", () => { expect(pickAsOf([], "20261201")).toBe("20261201"); });
+});
+describe("중소기업이 아니면", () => {
+  it("매출이 중소기업 기준을 넘으면 세무조정·최저한세도 일반 기업으로", () => {
+    const big: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [
+      j("20260105", "1", "10800", "외상매출금", 2000e8, 0), j("20260105", "1", "40100", "용역매출", 0, 2000e8),
+      j("20260110", "2", "81300", "접대비", 100_000_000, 0), j("20260110", "2", "10300", "보통예금", 0, 100_000_000),
+    ] } } } };
+    const m = buildClosing(big, {}, "20261130")!;
+    expect(m.sme).toBe(false);
+    expect(m.adjNow.find((a) => a.id === "entertain")!.why).not.toContain("중소기업");
+  });
+});

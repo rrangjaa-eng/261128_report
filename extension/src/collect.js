@@ -1,6 +1,7 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
 import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, STEPS, WEHAGO_SCREENS, screenInfo } from "./auto-lib.js";
+import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
 const MAX_PAGES = 300;
@@ -215,6 +216,33 @@ export function makeCollector({ replaceSources }) {
     }
   }
 
+  // 인트라넷 지급 요청서 보기(cmd=check): 방금 받은 지급 요청 목록에서 지급요청일이 90일 전부터인 것만 하나씩 열어 읽는다.
+  // 하나라도 못 읽으면 이번 상세는 버리고 예전 것을 둔다(반쯤 바뀐 자료를 만들지 않음).
+  async function paymentDetails(s) {
+    const all = (await chrome.storage.local.get("captures")).captures || {};
+    const rows = Object.values(all.intranet_payments?.parts || {}).flatMap((p) => p.rows || []);
+    const d = new Date();
+    const today = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    const queries = pickDetails(rows, today);
+    if (!rows.length) throw new Error("지급 요청 목록이 없어 상세를 읽을 수 없습니다");
+    const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+    const parts = {};
+    try {
+      for (const [i, q] of queries.entries()) {
+        const wait = waitCaptured(tab.id, (m) => m.source === "intranet_payment_details" && m.key === q, 30000);
+        await chrome.tabs.update(tab.id, { url: `https://intranet.plant8.co.kr/preview/paymentwrite?${q}` });
+        const got = await wait;
+        if (!got) throw new Error(`${i + 1}번째 상세(${q})를 읽지 못했습니다`);
+        parts[q] = got.at(-1).rows;
+        s.note = `${i + 1} / ${queries.length}건`;
+      }
+      await replaceSources({ intranet_payment_details: parts });
+      s.note = `${queries.length.toLocaleString("ko-KR")}건(지급요청일 90일 전부터)`;
+    } finally {
+      chrome.tabs.remove(tab.id).catch(() => {});
+    }
+  }
+
   async function run() {
     status = { running: true, steps: [], finishedAt: "" };
     const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
@@ -226,6 +254,7 @@ export function makeCollector({ replaceSources }) {
       plan: (s, src) => plan(s, src),
       intranet_projects: (s) => intranet(s, "project", "intranet_projects"),
       intranet_payments: (s) => intranet(s, "payment", "intranet_payments"),
+      intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.
     const jobs = STEPS.map((d) => [step(d.label), work[d.id], d.wehago]);

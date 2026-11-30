@@ -1,0 +1,135 @@
+import { describe, it, expect } from "vitest";
+import { createHash } from "node:crypto";
+import { makeLawProxy } from "../lawwatch.mjs";
+
+const NOW = Date.UTC(2026, 10, 30, 3);   // 2026-11-30
+const SEARCH = { LawSearch: { law: [
+  { 법령명한글: "조세특례제한법 시행령", 법령일련번호: "900", 시행일자: "20260101" },
+  { 법령명한글: "조세특례제한법", 법령일련번호: "100", 시행일자: "20250101" },
+  { 법령명한글: "조세특례제한법", 법령일련번호: "200", 시행일자: "20260701" },
+  { 법령명한글: "조세특례제한법", 법령일련번호: "300", 시행일자: "20270101" },   // 아직 시행 전
+] } };
+const ARTICLE = { 법령: { 조문: { 조문단위: { 조문내용: "제29조의8(통합고용세액공제)", 항: [{ 항내용: "① 가 항" }, { 항내용: "② 나 항" }] } } } };
+
+// 주소에 따라 가짜 응답. calls 에 보낸 주소를 모은다.
+function fake({ search = SEARCH, article = ARTICLE, fail = false } = {}) {
+  const calls = [];
+  const fetchImpl = async (u) => {
+    calls.push(String(u));
+    if (fail) throw new Error("연결 안 됨");
+    const body = String(u).includes("lawSearch.do") ? search : article;
+    return { ok: true, status: 200, json: async () => body };
+  };
+  return { calls, fetchImpl };
+}
+const mk = (f, extra = {}) => makeLawProxy({ oc: "testoc", fetchImpl: f.fetchImpl, now: () => NOW, ...extra });
+
+describe("법령 중계", () => {
+  it("조문을 받아 글·해시·시행일을 준다", async () => {
+    const f = fake();
+    const r = await mk(f)({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(r.status).toBe(200);
+    expect(r.title).toBe("제29조의8");
+    expect(r.mst).toBe("200");
+    expect(r.effective).toBe("20260701");
+    expect(r.text).toBe("제29조의8(통합고용세액공제)\n① 가 항\n② 나 항");
+    expect(r.hash).toBe(createHash("sha256").update(r.text).digest("hex"));
+    expect(r.fetchedAt).toBe(new Date(NOW).toISOString());
+    expect(f.calls[1]).toContain("MST=200");
+    expect(f.calls[1]).toContain("JO=002908");
+  });
+  it("가지 0 은 제55조, JO=005500", async () => {
+    const f = fake({ search: { law: { 법령명한글: "법인세법", 법령일련번호: "7", 시행일자: "20260101" } } });
+    const r = await mk(f)({ law: "법인세법", jo: 55, sub: 0 });
+    expect(r.title).toBe("제55조");
+    expect(f.calls[1]).toContain("JO=005500");
+  });
+  it("시행본이 모두 미래면 가장 이른 것", async () => {
+    const f = fake({ search: { law: [
+      { 법령명한글: "상법", 법령일련번호: "2", 시행일자: "20280101" },
+      { 법령명한글: "상법", 법령일련번호: "1", 시행일자: "20270101" }] } });
+    expect((await mk(f)({ law: "상법", jo: 1 })).mst).toBe("1");
+  });
+  it("보내는 주소엔 법령 이름·조문 번호(와 OC)뿐", async () => {
+    const f = fake();
+    await mk(f)({ law: "조세특례제한법", jo: 29, sub: 8 });
+    const keys = f.calls.map((u) => [...new URL(u).searchParams.keys()].sort().join(","));
+    expect(keys[0]).toBe("OC,display,query,target,type");
+    expect(keys[1]).toBe("JO,MST,OC,target,type");
+    expect(new URL(f.calls[0]).searchParams.get("query")).toBe("조세특례제한법");
+    expect(f.calls.every((u) => u.startsWith("https://www.law.go.kr/DRF/"))).toBe(true);
+  });
+  it("허용 목록 밖 이름·잘못된 번호는 400, 아무것도 안 보냄", async () => {
+    const f = fake();
+    const p = mk(f);
+    for (const q of [{ law: "근로기준법", jo: 1 }, { law: "법인세법", jo: 0 }, { law: "법인세법", jo: 10000 },
+      { law: "법인세법", jo: 1.5 }, { law: "법인세법", jo: 1, sub: 100 }, { law: "법인세법", jo: 1, sub: -1 },
+      { law: "법인세법", jo: "abc" }]) {
+      expect((await p(q)).status).toBe(400);
+    }
+    expect(f.calls).toEqual([]);
+  });
+  it("OC 없으면 503", async () => {
+    const f = fake();
+    const r = await makeLawProxy({ oc: "", fetchImpl: f.fetchImpl })({ law: "법인세법", jo: 55 });
+    expect(r).toEqual({ status: 503, error: "LAW_OC 없음" });
+    expect(f.calls).toEqual([]);
+  });
+  it("조문 글이 비면 404", async () => {
+    const r = await mk(fake({ article: { 법령: {} } }))({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(r.status).toBe(404);
+    expect(r.error).toContain("조문 받기에서 글을 찾지 못함");
+  });
+  it("법령을 못 찾아도 404", async () => {
+    const r = await mk(fake({ search: { law: [] } }))({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(r.status).toBe(404);
+  });
+  it("네트워크 오류는 502", async () => {
+    expect((await mk(fake({ fail: true }))({ law: "법인세법", jo: 55 })).status).toBe(502);
+  });
+  it("JSON 오류는 502", async () => {
+    const fetchImpl = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("x"); } });
+    expect((await makeLawProxy({ oc: "o", fetchImpl })({ law: "법인세법", jo: 55 })).status).toBe(502);
+  });
+  it("같은 조문은 캐시, 시간이 지나면 다시 받음", async () => {
+    const f = fake();
+    let t = NOW;
+    const p = makeLawProxy({ oc: "o", fetchImpl: f.fetchImpl, now: () => t, ttlMs: 1000 });
+    const a = await p({ law: "조세특례제한법", jo: 29, sub: 8 });
+    const b = await p({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(b).toEqual(a);
+    expect(f.calls.length).toBe(2);
+    t += 1001;
+    await p({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(f.calls.length).toBe(4);
+  });
+
+  it("부칙·개정이유 등 조문 밖 '내용'과 다른 조문은 넣지 않는다", async () => {
+    const article = { 법령: { 부칙: { 부칙내용: "부칙 글" }, 개정문: { 개정문내용: "개정 글" }, 조문: { 조문단위: [
+      { 조문번호: "29", 조문가지번호: "8", 조문내용: "제29조의8 본문", 항: [{ 항내용: "① 가", 호: [{ 호내용: "1. 호" }] }] },
+      { 조문번호: "29", 조문가지번호: "7", 조문내용: "제29조의7 다른 조문" },
+    ] } } };
+    const r = await mk(fake({ article }))({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(r.text).toBe("제29조의8 본문\n① 가\n1. 호");
+  });
+  it("시행일은 한국 날짜로 고른다(한국 1월 1일 오전 8시 = 시행일)", async () => {
+    const search = { law: [{ 법령명한글: "법인세법", 법령일련번호: "1", 시행일자: "20260101" }, { 법령명한글: "법인세법", 법령일련번호: "2", 시행일자: "20270101" }] };
+    const r = await makeLawProxy({ oc: "o", fetchImpl: fake({ search }).fetchImpl, now: () => Date.UTC(2026, 11, 31, 23) })({ law: "법인세법", jo: 55 });
+    expect(r.mst).toBe("2");
+  });
+  it("가지번호 칸이 없어도 조문 글 머리(제7조의4)로 맞춘다", async () => {
+    const article = { 법령: { 조문: { 조문단위: [
+      { 조문번호: "7", 조문내용: "제7조의2 다른 것" }, { 조문번호: "7", 조문내용: "제7조의4(상생결제) 본문" }] } } };
+    const r = await mk(fake({ article }))({ law: "조세특례제한법", jo: 7, sub: 4 });
+    expect(r.text).toBe("제7조의4(상생결제) 본문");
+  });
+  it("못 찾으면 어느 단계인지와 받은 칸 이름·센터 안내를 알린다(값은 안내 글만)", async () => {
+    const s1 = await mk(fake({ search: { result: "사용자 정보 검증에 실패하였습니다.", msg: "OC 확인" } }))({ law: "법인세법", jo: 55 });
+    expect(s1.status).toBe(404);
+    expect(s1.error).toContain("법령 검색");
+    expect(s1.error).toContain("사용자 정보 검증에 실패하였습니다.");
+    const s2 = await mk(fake({ article: { 법령: { 기본정보: { 법령명_한글: "x" } } } }))({ law: "조세특례제한법", jo: 7, sub: 4 });
+    expect(s2.error).toContain("조문 받기");
+    expect(s2.error).toContain("기본정보");
+  });
+});

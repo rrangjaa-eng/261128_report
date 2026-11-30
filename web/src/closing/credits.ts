@@ -1,0 +1,273 @@
+// 법인세 감면·공제 판정. 고정 목록이 아니라 넓은 후보 목록을 지금 회사 자료와 답에 맞춰 판정한다(사용자 2026-11-30).
+// 판정: 해당(조건이 모두 맞음) · 확인 필요(모르는 조건이 있음 → 질문) · 해당 없음 · 조건 되면 가능(바꿀 수 있는 조건만 안 맞음).
+// 결과마다 근거(자료 줄·답)와 조문을 붙인다. 감면율·공제율은 간이 계산이며 모두 세무사 확인이 필요하다.
+import type { JournalLine } from "../calc/journal";
+import { kindOf, isCode } from "../calc/accounts";
+import type { ArticleRef } from "./lawcheck";
+import type { Statements } from "./statements";
+import type { CreditUse, LineRef } from "./corptax";
+import { won } from "./corptax";
+
+export type Verdict = "해당" | "확인 필요" | "해당 없음" | "조건 되면 가능";
+export type Source = "자료" | "답" | "모름";
+
+export const REGIONS = ["수도권 과밀억제권역", "수도권 안(과밀억제권역 밖)", "수도권 밖"] as const;
+// 업종: 창업감면(6조)·중소기업 특별감면(7조) 대상 여부, 소기업 매출 기준(원). null = 세부 업종에 따라 다름 → 확인 필요.
+export const INDUSTRIES: Record<string, { s6: boolean | null; s7: boolean | null; smallLimit: number | null; retail?: boolean; knowledge?: boolean }> = {
+  "전시·행사 대행업": { s6: true, s7: true, smallLimit: 30e8 },
+  "제조업": { s6: true, s7: true, smallLimit: 80e8 },
+  "건설업": { s6: true, s7: true, smallLimit: 80e8 },
+  "도매·소매업": { s6: false, s7: true, smallLimit: 50e8, retail: true },
+  "정보통신업(소프트웨어 등)": { s6: true, s7: true, smallLimit: 50e8, knowledge: true },
+  "광고업": { s6: null, s7: null, smallLimit: 30e8 },
+  "전문·과학·기술 서비스업": { s6: null, s7: null, smallLimit: 30e8 },
+  "음식점업": { s6: true, s7: null, smallLimit: 10e8 },
+  "그 밖의 업종": { s6: null, s7: null, smallLimit: null },
+};
+
+export interface Question { key: string; label: string; why: string; options?: readonly string[]; input?: "date" | "number"; affects: string[] }
+const Q: Record<string, Omit<Question, "key" | "affects">> = {
+  founded: { label: "회사를 세운 날(법인 설립일)", why: "창업 뒤 몇 해째인지로 창업감면·벤처감면 기간을 봅니다.", input: "date" },
+  industry: { label: "주된 업종", why: "업종마다 받을 수 있는 감면이 다릅니다.", options: Object.keys(INDUSTRIES) },
+  region: { label: "본점(사업장) 위치", why: "수도권 과밀억제권역 안팎으로 감면율이 다릅니다.", options: REGIONS },
+  youngFounder: { label: "창업할 때 대표가 만 34세 이하였나요? (군 복무 기간은 최대 6년 빼고 셈)", why: "청년 창업이면 창업감면율이 커집니다.", options: ["예", "아니오"] },
+  independent: { label: "대기업 계열이거나 다른 회사가 지분 30% 이상을 가진 회사인가요?", why: "그렇다면 중소기업 혜택을 못 받을 수 있습니다.", options: ["아니오", "예"] },
+  headcountNow: { label: "올해 상시근로자 수(월평균, 명)", why: "작년보다 늘면 통합고용 세액공제를 받습니다.", input: "number" },
+  headcountPrev: { label: "작년 상시근로자 수(월평균, 명)", why: "올해와 비교합니다.", input: "number" },
+  labApproved: { label: "기업부설연구소나 연구개발전담부서를 인정받았나요?", why: "인정받아야 연구개발비 세액공제를 받습니다.", options: ["예", "아니오"] },
+  venture: { label: "벤처기업 확인을 받았나요?", why: "창업 3년 안에 받으면 벤처 창업감면을 받습니다.", options: ["예", "아니오"] },
+  wageGrowth: { label: "올해 직원 평균 임금 상승률이 지난 3년 평균보다 높나요?", why: "근로소득 증대 세액공제 조건입니다.", options: ["예", "아니오"] },
+  profitShare: { label: "직원에게 경영성과급을 주고 성과공유 중소기업 확인을 받았나요?", why: "성과공유 세액공제 조건입니다.", options: ["예", "아니오"] },
+  winwinPay: { label: "협력사 대금을 상생결제(또는 어음 대신 현금성 결제)로 줬나요?", why: "상생결제 지급금액 세액공제 조건입니다.", options: ["예", "아니오"] },
+  videoContent: { label: "영상콘텐츠(방송·영화·OTT 등)를 직접 제작했나요?", why: "영상콘텐츠 제작비 세액공제 조건입니다.", options: ["예", "아니오"] },
+  techIncome: { label: "특허·기술을 팔거나 빌려주고 받은 돈이 있나요?", why: "기술이전 소득 감면 조건입니다.", options: ["예", "아니오"] },
+  ventureInvest: { label: "벤처기업에 투자(출자)했나요?", why: "벤처투자 세액공제 조건입니다.", options: ["예", "아니오"] },
+  foreignTax: { label: "해외에서 세금을 떼이고 받은 돈이 있나요?", why: "외국납부세액공제 조건입니다.", options: ["예", "아니오"] },
+  moved: { label: "수도권 과밀억제권역에서 2년 넘게 사업하다 지방으로 옮겼나요?", why: "지방이전 감면 조건입니다.", options: ["예", "아니오"] },
+};
+
+export type Answers = Partial<Record<keyof typeof Q, string | number>>;
+/** 이미 답한 질문(고칠 수 있게 보이기용). */
+export const answeredQuestions = (a: Answers) =>
+  (Object.keys(Q) as (keyof typeof Q)[]).filter((k) => a[k] !== undefined && a[k] !== "").map((key) => ({ key, ...Q[key] }));
+
+export interface Check { label: string; ok: boolean | null; fixable?: boolean; source: Source; detail: string; ask?: string[] }
+export interface CreditResult {
+  id: string; name: string; plain: string; kind: "감면" | "공제" | "과세표준" | "익금불산입";
+  verdict: Verdict; checks: Check[]; ref: ArticleRef;
+  amount: number | null; amountNote: string; minTax: boolean; howTo?: string; lines: LineRef[];
+}
+
+interface Ctx { st: Statements; lines: JournalLine[]; answers: Answers; computedTax: number }
+
+const ref = (l: JournalLine, amount: number): LineRef =>
+  ({ date: l.date, voucher: l.voucher, account: l.account, accountName: l.accountName, remark: l.remark, amount });
+
+function verdictOf(checks: Check[]): Verdict {
+  if (checks.some((c) => c.ok === false && !c.fixable)) return "해당 없음";
+  if (checks.some((c) => c.ok === false)) return "조건 되면 가능";
+  if (checks.some((c) => c.ok === null)) return "확인 필요";
+  return "해당";
+}
+
+export function judgeCredits(ctx: Ctx) {
+  const { st, lines, answers: A, computedTax } = ctx;
+  const ans = (k: keyof typeof Q) => (A[k] === undefined || A[k] === "" ? null : A[k]!);
+  const yes = (k: keyof typeof Q): boolean | null => { const v = ans(k); return v === null ? null : v === "예"; };
+  const said = (k: keyof typeof Q, label: string, ok: boolean | null, detail: string, fixable = false): Check =>
+    ({ label, ok, fixable, source: ans(k) === null ? "모름" : "답", detail: ans(k) === null ? "모름 — 답해 주세요" : `${detail}(답: ${ans(k)})`, ask: [k] });
+
+  // ── 회사 자료에서 바로 읽는 값 ──
+  const year = st.year, f = st.months ? 12 / st.months : 1;
+  const revenueYear = Math.round(st.revenue * f);
+  const revenueDetail = `1~${st.months}월 매출 ${won(st.revenue)} × 12/${st.months} = 연 ${won(revenueYear)}(어림)`;
+  const ind = ans("industry") === null ? null : INDUSTRIES[String(ans("industry"))] ?? INDUSTRIES["그 밖의 업종"]!;
+  const region = ans("region") as (typeof REGIONS)[number] | null;
+  const foundedYear = ans("founded") === null ? null : Number(String(ans("founded")).slice(0, 4));
+  const age = foundedYear === null ? null : year - foundedYear; // 0 = 창업한 해
+
+  const smeCheck = ((): Check => {
+    const indep = ans("independent");
+    if (revenueYear >= 1500e8) return { label: "중소기업(매출 기준)", ok: false, source: "자료", detail: `${revenueDetail} — 어느 업종이든 중소기업 기준을 넘음` };
+    if (indep === "예") return { label: "중소기업(독립성)", ok: false, source: "답", detail: "대기업 계열·다른 회사 지분 30% 이상이라고 답함" };
+    const byRevenue = revenueYear < 400e8;
+    if (!byRevenue) return { label: "중소기업(매출 기준)", ok: null, source: "자료", detail: `${revenueDetail} — 업종별 기준(400억~1,500억) 확인 필요` };
+    if (indep === null) return { label: "중소기업", ok: null, source: "자료", detail: `${revenueDetail} — 매출 기준은 맞음. 계열·지분 여부를 답해 주세요`, ask: ["independent"] };
+    return { label: "중소기업", ok: true, source: "자료", detail: `${revenueDetail} — 매출 기준 맞음, 계열 아님(답)` };
+  })();
+  const smallCheck = ((): Check => {
+    if (!ind) return { label: "소기업(매출 기준)", ok: null, source: "모름", detail: "업종을 알아야 소기업 기준을 압니다", ask: ["industry"] };
+    if (ind.smallLimit === null) return { label: "소기업(매출 기준)", ok: null, source: "자료", detail: `${revenueDetail} — 이 업종은 세부 업종별 기준(10억~120억) 확인 필요` };
+    return { label: "소기업(매출 기준)", ok: revenueYear <= ind.smallLimit, source: "자료", detail: `${revenueDetail} ${revenueYear <= ind.smallLimit ? "≤" : ">"} 소기업 기준 ${won(ind.smallLimit)}` };
+  })();
+
+  const thisYear = lines.filter((l) => l.date >= `${year}0101` && l.date <= st.asOf);
+  const rndLines = thisYear.filter((l) => isCode(l.account, "rnd"));
+  const rndSpend = Math.round(rndLines.reduce((n, l) => n + l.debit - l.credit, 0));
+  const assetLines = thisYear.filter((l) => {
+    const n = Number(l.account.slice(0, 3));
+    return kindOf(l.account) === "자산" && n >= 201 && n <= 250 && l.debit > 0 && !isCode(l.account, "accumDep") && !isCode(l.account, "allowance");
+  });
+  const carLines = assetLines.filter((l) => isCode(l.account, "vehicle"));
+  const investLines = assetLines.filter((l) => !isCode(l.account, "vehicle"));
+  const invest = investLines.reduce((n, l) => n + l.debit, 0);
+  const divLines = thisYear.filter((l) => isCode(l.account, "dividendIncome"));
+
+  const hcNow = ans("headcountNow"), hcPrev = ans("headcountPrev");
+  const hcUp: Check = hcNow === null || hcPrev === null
+    ? { label: "상시근로자 증가", ok: null, source: "모름", detail: "올해·작년 상시근로자 수를 답해 주세요", ask: ["headcountNow", "headcountPrev"] }
+    : { label: "상시근로자 증가", ok: Number(hcNow) > Number(hcPrev), fixable: true, source: "답", detail: `작년 ${hcPrev}명 → 올해 ${hcNow}명` };
+
+  const regionCheck = (label: string, ok: (r: (typeof REGIONS)[number]) => boolean | null, fixable = false): Check =>
+    region === null ? { label, ok: null, source: "모름", detail: "본점 위치를 답해 주세요", ask: ["region"] }
+      : { label, ok: ok(region), fixable, source: "답", detail: `본점: ${region}` };
+  const indCheck = (label: string, key: "s6" | "s7"): Check =>
+    !ind ? { label, ok: null, source: "모름", detail: "업종을 답해 주세요", ask: ["industry"] }
+      : { label, ok: ind[key], source: "답", detail: `업종: ${ans("industry")}${ind[key] === null ? " — 세부 업종(한국표준산업분류)에 따라 다름" : ""}` };
+
+  const R: CreditResult[] = [];
+  const push = (r: Omit<CreditResult, "verdict"> & { verdict?: Verdict }) => R.push({ ...r, verdict: r.verdict ?? verdictOf(r.checks) });
+
+  // 1. 창업중소기업 세액감면(6조①)
+  {
+    const young = yes("youngFounder");
+    const dense = region === "수도권 과밀억제권역";
+    const rate = region === null || young === null ? null : young ? (dense ? 0.5 : 1) : dense ? 0 : 0.5;
+    const period: Check = age === null ? { label: "창업 뒤 감면 기간(첫 소득 해부터 5년)", ok: null, source: "모름", detail: "설립일을 답해 주세요", ask: ["founded"] }
+      : age <= 4 ? { label: "창업 뒤 감면 기간(첫 소득 해부터 5년)", ok: true, source: "답", detail: `${foundedYear}년 설립 → 올해 ${age + 1}년째` }
+      : age <= 9 ? { label: "창업 뒤 감면 기간(첫 소득 해부터 5년)", ok: null, source: "답", detail: `${foundedYear}년 설립 → 올해 ${age + 1}년째. 처음 이익 난 해가 언제인지 세무사 확인` }
+      : { label: "창업 뒤 감면 기간", ok: false, source: "답", detail: `${foundedYear}년 설립 → 기간 지남` };
+    const checks = [period, indCheck("감면 대상 업종", "s6"),
+      regionCheck("지역·청년 조건에 맞는 감면율", () => (rate === null ? null : rate > 0)),
+      said("youngFounder", "창업 당시 청년 대표 여부", young === null ? null : true, young ? "청년 창업" : "청년 아님")];
+    push({ id: "startup", name: "창업중소기업 세액감면", kind: "감면", plain: "창업 뒤 5년 동안 법인세를 50~100% 깎아 줍니다.",
+      checks, ref: { law: "조세특례제한법", jo: 6 }, minTax: true, lines: [],
+      amount: rate ? Math.round(computedTax * rate) : null,
+      amountNote: rate ? `산출세액 × ${rate * 100}%(창업 당시 기준, 소득 전부 감면 대상으로 본 어림)` : "감면율을 알면 계산합니다",
+    });
+  }
+  // 2. 벤처 창업감면(6조②)
+  {
+    const v = yes("venture");
+    const within = age === null ? null : age <= 2;
+    const checks: Check[] = [
+      age === null ? { label: "창업 3년 안 벤처 확인", ok: null, source: "모름", detail: "설립일을 답해 주세요", ask: ["founded"] }
+        : { label: "창업 3년 안", ok: within, source: "답", detail: `${foundedYear}년 설립 → 올해 ${age + 1}년째` },
+      said("venture", "벤처기업 확인", v === null ? null : v, v ? "받음" : "아직 안 받음", true),
+    ];
+    push({ id: "venture", name: "창업벤처중소기업 세액감면", kind: "감면", plain: "창업 3년 안에 벤처 확인을 받으면 5년 동안 법인세 50%를 깎아 줍니다.",
+      checks, ref: { law: "조세특례제한법", jo: 6 }, minTax: true, lines: [], amount: Math.round(computedTax * 0.5),
+      amountNote: "산출세액 × 50%", howTo: "창업 3년 안에 벤처기업 확인을 받으면 됩니다." });
+  }
+  // 3. 중소기업 특별세액감면(7조)
+  {
+    const small = smallCheck.ok, capital = region === null ? null : region !== "수도권 밖";
+    let rate: number | null = null;
+    if (ind && small !== null && capital !== null) {
+      if (small) rate = ind.retail ? 0.1 : capital ? 0.2 : 0.3;
+      else rate = capital ? (ind.knowledge ? 0.1 : 0) : ind.retail ? 0.05 : 0.15;
+    }
+    const checks = [smeCheck, indCheck("감면 대상 업종", "s7"), smallCheck,
+      regionCheck("규모·지역에 맞는 감면율", () => (rate === null ? null : rate > 0))];
+    const amt = rate ? Math.min(Math.round(computedTax * rate), 100_000_000) : null;
+    push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 1억).",
+      checks, ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [], amount: amt,
+      amountNote: rate ? `산출세액 × ${rate * 100}%, 한도 1억(상시근로자가 줄면 한도 감소)` : "감면율을 알면 계산합니다" });
+  }
+  // 4. 통합고용 세액공제(29조의8)
+  push({ id: "employment", name: "통합고용 세액공제", kind: "공제", plain: "상시근로자가 작년보다 늘면 늘어난 1명당 정해진 금액을 공제합니다(청년 등은 더 큼).",
+    checks: [hcUp], ref: { law: "조세특례제한법", jo: 29, sub: 8 }, minTax: true, lines: [], amount: null,
+    amountNote: "2026년 개정으로 근속 연차별 금액이 달라져 금액은 세무사 확인", howTo: "직원을 늘리면 받습니다." });
+  // 5. 연구·인력개발비 세액공제(10조)
+  {
+    const lab = yes("labApproved");
+    const checks: Check[] = [
+      { label: "연구개발비 지출", ok: rndSpend > 0, fixable: true, source: "자료", detail: rndSpend > 0 ? `연구·개발 계정 ${rndLines.length}줄 ${won(rndSpend)}` : "장부에 연구·개발 계정 지출이 없음" },
+      said("labApproved", "연구소·전담부서 인정", lab, lab ? "인정받음" : "인정 안 받음", true), smeCheck,
+    ];
+    push({ id: "rnd", name: "연구·인력개발비 세액공제", kind: "공제", plain: "연구소·전담부서의 연구 인건비 등을 쓰면 중소기업은 그 25%를 공제합니다.",
+      checks, ref: { law: "조세특례제한법", jo: 10 }, minTax: false, lines: rndLines.map((l) => ref(l, l.debit - l.credit)),
+      amount: rndSpend > 0 ? Math.round(rndSpend * 0.25) : null, amountNote: "올해 연구개발비 × 25%(중소기업 당기분 방식, 증가분 방식이 더 클 수 있음). 중소기업은 최저한세를 적용하지 않음",
+      howTo: "기업부설연구소나 연구개발전담부서를 인정받고 연구 인건비를 그 부서로 쓰면 됩니다." });
+  }
+  // 6. 통합투자 세액공제(24조)
+  {
+    const checks: Check[] = [
+      { label: "사업용 자산 투자", ok: invest > 0, fixable: true, source: "자료", detail: invest > 0 ? `유형·무형자산 취득 ${investLines.length}줄 ${won(invest)}` : "올해 산 사업용 자산이 장부에 없음" },
+      smeCheck,
+    ];
+    if (carLines.length) checks.push({ label: "차량은 승용차가 아닌지", ok: null, source: "자료", detail: `차량 취득 ${carLines.length}줄 — 승용차는 공제 안 됨, 금액에서 뺌` });
+    push({ id: "investment", name: "통합투자 세액공제", kind: "공제", plain: "사업용 설비·장비를 사면 중소기업은 산 금액의 10%를 공제합니다.",
+      checks, ref: { law: "조세특례제한법", jo: 24 }, minTax: true, lines: [...investLines, ...carLines].map((l) => ref(l, l.debit)),
+      amount: invest > 0 ? Math.round(invest * 0.1) : null, amountNote: "취득액 × 10%(중소기업 기본, 3년 평균보다 늘면 추가 공제 있음). 농어촌특별세 20% 따로",
+      howTo: "업무용 설비·장비·소프트웨어를 사면 됩니다(토지·건물·승용차 제외)." });
+  }
+  // 7. 근로소득 증대 세액공제(29조의4)
+  push({ id: "wage", name: "근로소득 증대 세액공제", kind: "공제", plain: "직원 평균 임금을 지난 3년 평균보다 더 올리면 초과분의 20%(중소기업)를 공제합니다.",
+    checks: [said("wageGrowth", "평균 임금 상승률 > 3년 평균", yes("wageGrowth"), "", true), { ...hcUp, label: "상시근로자가 줄지 않음", ok: hcUp.ok === null ? null : Number(hcNow) >= Number(hcPrev) }],
+    ref: { law: "조세특례제한법", jo: 29, sub: 4 }, minTax: true, lines: [], amount: null, amountNote: "임금 자료로 세무사 계산", howTo: "올해 임금 인상률을 지난 3년 평균보다 높이면 됩니다." });
+  // 8. 성과공유 중소기업 경영성과급(19조)
+  push({ id: "profit-share", name: "성과공유 중소기업 경영성과급 세액공제", kind: "공제", plain: "직원에게 경영성과급을 주면 그 일부를 공제합니다.",
+    checks: [said("profitShare", "경영성과급 지급·성과공유 확인", yes("profitShare"), "", true), smeCheck],
+    ref: { law: "조세특례제한법", jo: 19 }, minTax: true, lines: [], amount: null, amountNote: "성과급 금액으로 세무사 계산", howTo: "성과공유 중소기업 확인을 받고 경영성과급을 주면 됩니다." });
+  // 9. 상생결제 지급금액(7조의4)
+  push({ id: "winwin", name: "상생결제 지급금액 세액공제", kind: "공제", plain: "협력사 대금을 상생결제로 빨리 주면 지급액의 일부를 공제합니다.",
+    checks: [said("winwinPay", "상생결제로 대금 지급", yes("winwinPay"), "", true), smeCheck],
+    ref: { law: "조세특례제한법", jo: 7, sub: 4 }, minTax: true, lines: [], amount: null, amountNote: "결제 금액·기간으로 세무사 계산", howTo: "협력사 대금을 상생결제 시스템으로 주면 됩니다." });
+  // 10. 영상콘텐츠 제작비(25조의6)
+  push({ id: "video", name: "영상콘텐츠 제작비용 세액공제", kind: "공제", plain: "방송·영화·OTT 영상을 직접 만들면 제작비의 일부를 공제합니다.",
+    checks: [said("videoContent", "영상콘텐츠 직접 제작", yes("videoContent"), "")],
+    ref: { law: "조세특례제한법", jo: 25, sub: 6 }, minTax: true, lines: [], amount: null, amountNote: "제작비로 세무사 계산" });
+  // 11. 기술이전 소득 감면(12조)
+  push({ id: "tech", name: "기술이전·대여 소득 세액감면", kind: "감면", plain: "특허·기술을 팔거나 빌려주고 번 소득의 세금을 깎아 줍니다.",
+    checks: [said("techIncome", "기술이전·대여 소득", yes("techIncome"), ""), smeCheck],
+    ref: { law: "조세특례제한법", jo: 12 }, minTax: true, lines: [], amount: null, amountNote: "기술 소득으로 세무사 계산" });
+  // 12. 벤처투자 세액공제(13조의2)
+  push({ id: "venture-invest", name: "내국법인의 벤처기업 등 출자 세액공제", kind: "공제", plain: "벤처기업에 출자하면 출자액의 일부를 공제합니다.",
+    checks: [said("ventureInvest", "벤처기업 출자", yes("ventureInvest"), "", true)],
+    ref: { law: "조세특례제한법", jo: 13, sub: 2 }, minTax: true, lines: [], amount: null, amountNote: "출자액으로 세무사 계산", howTo: "벤처기업 신주를 사면 됩니다." });
+  // 13. 지방이전 중소기업 감면(63조)
+  push({ id: "relocate", name: "수도권 밖으로 이전한 중소기업 세액감면", kind: "감면", plain: "과밀억제권역에서 2년 넘게 사업하다 지방으로 옮기면 법인세를 깎아 줍니다.",
+    checks: [said("moved", "과밀억제권역 → 지방 이전", yes("moved"), ""), smeCheck], ref: { law: "조세특례제한법", jo: 63 }, minTax: true, lines: [],
+    amount: null, amountNote: "이전 시기·지역으로 세무사 계산" });
+  // 14. 외국납부세액공제(법인세법 57조)
+  push({ id: "foreign", name: "외국납부세액공제", kind: "공제", plain: "해외에서 이미 떼인 세금을 우리 법인세에서 빼 줍니다.",
+    checks: [said("foreignTax", "해외 원천징수 소득", yes("foreignTax"), "")], ref: { law: "법인세법", jo: 57 }, minTax: false, lines: [],
+    amount: null, amountNote: "해외 납부 증빙으로 계산" });
+  // 15. 수입배당금 익금불산입(법인세법 18조의2)
+  push({ id: "dividend-in", name: "수입배당금 익금불산입", kind: "익금불산입", plain: "다른 회사에서 받은 배당금 일부는 이익에서 뺍니다(지분율별).",
+    checks: [{ label: "받은 배당금", ok: divLines.length ? null : false, source: "자료", detail: divLines.length ? `배당금수익 ${divLines.length}줄 — 지분율 확인 필요` : "장부에 배당금수익 없음" }],
+    ref: { law: "법인세법", jo: 18, sub: 2 }, minTax: false, lines: divLines.map((l) => ref(l, l.credit - l.debit)), amount: null, amountNote: "지분율에 따라 30~100%" });
+
+  // ── 고르기: 감면(6조·7조·63조 등)은 하나만, 감면과 통합투자 공제는 같은 해 함께 못 받음(조특법 127조) ──
+  const ok = R.filter((r) => r.verdict === "해당" && r.amount !== null && r.amount > 0);
+  const reductions = ok.filter((r) => ["startup", "venture", "sme-special", "relocate"].includes(r.id));
+  const bestRed = reductions.reduce<CreditResult | null>((m, r) => (!m || r.amount! > m.amount! ? r : m), null);
+  const inv = ok.find((r) => r.id === "investment");
+  const rest = ok.filter((r) => !reductions.includes(r) && r !== inv);
+  const notes: string[] = [];
+  let picks = rest;
+  if (bestRed && inv) {
+    picks = bestRed.amount! >= inv.amount! ? [bestRed, ...rest] : [inv, ...rest];
+    notes.push(`${bestRed.name}과 통합투자 세액공제는 같은 해에 함께 받을 수 없어(조세특례제한법 127조) 큰 쪽(${picks[0]!.name})만 넣었습니다.`);
+  } else picks = [...(bestRed ? [bestRed] : []), ...(inv ? [inv] : []), ...rest];
+  if (reductions.length > 1) notes.push(`감면은 한 해에 하나만 받을 수 있어 ${reductions.map((r) => r.name).join(", ")} 중 가장 큰 ${bestRed!.name}을 골랐습니다.`);
+  notes.push("통합고용 공제와 감면을 함께 받을 수 있는지, 최저한세·농어촌특별세는 세무사 확인이 필요합니다.");
+  const chosen: CreditUse[] = picks.map((r) => ({ id: r.id, amount: r.amount!, minTax: r.minTax }));
+
+  // ── 질문: 해당 없음이 아닌 후보의 모르는 조건만, 많이 걸린 순 ──
+  const affects = new Map<string, Set<string>>();
+  for (const r of R) {
+    if (r.verdict === "해당 없음") continue;
+    for (const c of r.checks) if (c.ok === null) for (const k of c.ask ?? []) {
+      if (ans(k as keyof typeof Q) !== null) continue;
+      (affects.get(k) ?? affects.set(k, new Set()).get(k)!).add(r.name);
+    }
+  }
+  const questions: Question[] = [...affects].map(([key, s]) => ({ key, ...Q[key]!, affects: [...s] }))
+    .sort((a, b) => b.affects.length - a.affects.length);
+
+  const order: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
+  R.sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict));
+  return { results: R, questions, chosen, notes };
+}

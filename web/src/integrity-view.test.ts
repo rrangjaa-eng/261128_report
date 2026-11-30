@@ -16,6 +16,7 @@ const rep = (o: Partial<IntegrityReport> = {}): IntegrityReport => ({
   flip: { matched: 1, of: 2, kinds: { 부채: 1 } },
   duplicates: 3, unreadable: [{ source: "분개장", reason: "차변 금액을 읽을 수 없음: x" }],
   meta: { asOf: "20261127", asOfFrom: "조회 조건(end_date)", openingPart: "bsflist_01", journalLines: 10 },
+  links: [], nameChecks: [],
   ...o,
 });
 
@@ -23,7 +24,7 @@ describe("정합성 점검 칸", () => {
   it("점검마다 한 줄: 통과/어긋남/확인 못 함", () => {
     const h = renderIntegrity(rep());
     expect(h).toContain("정합성 점검");
-    expect(h.match(/class="check is-/g)?.length).toBe(6);  // 4 + 중복 + 못 읽은 줄
+    expect(h.match(/class="check is-/g)?.length).toBe(7);  // 4 + 중복 + 못 읽은 줄 + 계정코드 표
     expect(h).toContain("어긋남");
     expect(h).toContain("통과");
     expect(h).toContain("확인 못 함");
@@ -54,5 +55,32 @@ describe("정합성 점검 칸", () => {
     const h = renderIntegrity(rep({ mismatches: [], flip: null, duplicates: 0, unreadable: [] }));
     expect(h).not.toContain("<table");
     expect(h).not.toContain("부호");
+  });
+});
+
+describe("잇는 키 점검·계정코드 표", () => {
+  it("다 이어지면 통과, 못 이은 게 있으면 목록, 자료 없으면 확인 못 함", () => {
+    const h = renderIntegrity(rep({
+      links: [
+        { id: "a", title: "자금계획 → 분개장 원전표", key: "원전표", ok: 3, of: 4, note: "", misses: ["plan:2 장부에 없음"] },
+        { id: "b", title: "차입금현황 → 분개장", key: "cd_trade", ok: 2, of: 2, note: "", misses: [] },
+        { id: "c", title: "지급 요청 → 프로젝트", key: "pro_num", ok: 0, of: 0, note: "다시 모으면 생김", misses: [] },
+      ],
+      nameChecks: [{ code: "11900", name: "대손<충당금>", problem: "표에 없음" }],
+    }));
+    expect(h).toContain("3 / 4 (75%)");
+    expect(h).toContain("plan:2 장부에 없음");
+    expect(h).toContain("못 이음 있음");
+    expect(h).toContain("자료 없음 · 다시 모으면 생김");
+    expect(h).toContain("11900 대손&lt;충당금&gt;");
+  });
+});
+
+describe("정합성 점검 요약", () => {
+  it("문제 있는 줄이 위로, 제목 줄에 개수", () => {
+    const h = renderIntegrity(rep());
+    const order = [...h.matchAll(/class="check is-(\w+)"/g)].map((m) => m[1]);
+    expect(order).toEqual(["fail", "fail", "unknown", "note", "ok", "ok", "ok"]);   // 마지막 ok 는 계정코드 표
+    expect(h).toContain("문제 2 · 확인 못 함 1 · 통과 3");
   });
 });

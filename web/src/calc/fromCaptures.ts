@@ -14,6 +14,8 @@ export interface CheckInputs {
   trial: { part: string; rows: RawRow[]; asOf: string | null; asOfFrom: string } | null;
   /** 자료마다 받은 줄 수와 화면 전체 건수(모든 조각에 전체건수가 있을 때만 더함, 아니면 null). */
   counts: { source: string; label: string; received: number; reported: number | null }[];
+  /** 잇는 키 점검용 원문 줄(없으면 빈 목록). 자금계획은 상세(거래처 줄), 초기이월은 모든 조각. */
+  planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
 }
 
 const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
@@ -45,5 +47,10 @@ export function inputsFromCaptures(c: Captures): CheckInputs {
     return { source, label: c[source]!.label, received, reported };
   });
 
-  return { journalRows, opening, trial, counts };
+  const all = (s: string) => entries(c, s).flatMap(([, p]) => p.rows);
+  return {
+    journalRows, opening, trial, counts,
+    planRows: all("wehago_plan_detail"), loanRows: all("wehago_loans"), openingAllRows: all("wehago_opening"),
+    projectRows: all("intranet_projects"), paymentRows: all("intranet_payments"),
+  };
 }

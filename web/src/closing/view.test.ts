@@ -1,0 +1,76 @@
+import { describe, it, expect } from "vitest";
+import { buildClosing } from "./build";
+import { renderClosing } from "./view";
+import type { Captures } from "../localstore";
+
+const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number, nm_remark = "") =>
+  ({ da_date, no_acct, cd_acctit, nm_acctit, mn_bungae1, mn_bungae2, nm_remark });
+const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [
+  j("20260105", "1", "10800", "외상매출금", 500_000_000, 0), j("20260105", "1", "40100", "용역매출", 0, 500_000_000),
+  j("20260110", "2", "81300", "접대비", 30_000_000, 0, "<b>거래처</b>"), j("20260110", "2", "10300", "보통예금", 0, 30_000_000),
+] } } } };
+
+describe("결산·세금 준비 칸", () => {
+  const h = renderClosing(buildClosing(caps, {}, "20261130")!);
+  it("세무사 확인 필요 어림값임을 맨 위에 밝힌다", () => { expect(h).toContain("세무사 확인 필요"); });
+  it("맨 위에 요약 표(더 낼 돈·감면 판정 수·등급)와 칸 목차", () => {
+    const top = h.slice(0, h.indexOf("<h3"));
+    expect(top).toContain("법인세 더 낼 돈");
+    expect(top).toContain("확인 필요");
+    expect(top).toContain("신용등급 추정");
+    expect(top).toContain('data-jump="c-credits"');
+    expect(h).toContain('id="c-credits"');
+  });
+  it("모르는 조건 질문은 접어 둔다(폼·칸 이름은 그대로)", () => {
+    expect(h).toMatch(/<details class="ask" data-key="questions"><summary>모르는 조건 \d+개 답하기<\/summary><form class="closing-form questions">/);
+  });
+  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 어림"); expect(h).toContain("더 낼 돈"); });
+  it("감면·공제: 판정 네 가지와 조문, 질문 칸", () => {
+    expect(h).toContain("확인 필요");
+    expect(h).toContain("조세특례제한법 제6조");
+    expect(h).toContain('data-q="founded"');
+    expect(h).toContain('data-law="조세특례제한법"');
+  });
+  it("대손충당금은 '쌓으면 세금 −'", () => { expect(h).toContain("쌓으면 세금 −"); });
+  it("근거 줄의 글자는 이스케이프한다", () => { expect(h).not.toContain("<b>거래처</b>"); });
+});
+
+describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", () => {
+  const m = buildClosing(caps, { shareholders: "가 / 100 / 아니오 / 50,000,000 / 0" }, "20261130")!;
+  const h = renderClosing(m);
+  it("신용평가 미리보기: 등급 범위·추정 문구·비재무 질문", () => {
+    expect(h).toContain("신용평가 미리보기");
+    expect(h).toContain("추정");
+    expect(h).toContain('data-q="cr_ceo"');
+    expect(h).toContain('data-q="cr_lastGrade"');
+  });
+  it("이익잉여금처분계산서·배당 권장·내년 예산 칸", () => {
+    expect(h).toContain("이익잉여금처분계산서");
+    expect(h).toContain("배당 권장");
+    expect(h).toContain('data-q="shareholders"');
+    expect(h).toContain("내년 예산 초안");
+    expect(h).toContain('data-q="bg_growth"');
+  });
+  it("대표 연간 보고에 들어갈 것은 등급 범위와 할 일만", () => {
+    expect(h).toContain("대표 연간 보고에 들어갈 것");
+  });
+  it("답 칸은 모두 저장 가능한 폼 안에 있다", () => {
+    expect((h.match(/<form class="closing-form"/g) ?? []).length).toBeGreaterThanOrEqual(3);
+  });
+});
+describe("답한 조건 고치기", () => {
+  it("답한 질문도 고칠 수 있게 접어서 보인다", () => {
+    const h = renderClosing(buildClosing(caps, { region: "수도권 밖" }, "20261130")!);
+    expect(h).toContain("답한 조건 1개");
+    expect(h.match(/data-q="region"/g)).toHaveLength(1);
+  });
+});
+
+describe("근거 줄", () => {
+  it("큰 금액 순으로 보인다", async () => {
+    const { lineTableHtml } = await import("./view");
+    const l = (v: string, amount: number) => ({ date: "20260101", voucher: v, account: "1", accountName: "", remark: "", amount });
+    const h = lineTableHtml([l("작은", 1), l("큰", 100)]);
+    expect(h.indexOf("큰")).toBeLessThan(h.indexOf("작은"));
+  });
+});
