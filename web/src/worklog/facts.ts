@@ -5,16 +5,18 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import { normDate } from "../calc/journal";
 import { parseLooseAmount } from "../calc/money";
 import type { FactsOf } from "./draft";
+import { checkVoucher, getLedger } from "./ledger";
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 const md = (d: string) => `${+d.slice(4, 6)}. ${+d.slice(6, 8)}.`;
 
 export function factsFrom(all: Captures): FactsOf | null {
   let rows: Record<string, unknown>[] = [];
-  try { rows = (inputsFromCaptures(all).paymentRows ?? []) as Record<string, unknown>[]; } catch { return null; }
-  if (!rows.length) return null;
+  try { rows = (inputsFromCaptures(all).paymentRows ?? []) as Record<string, unknown>[]; } catch { rows = []; }
   const by = new Map(rows.map((r) => [str(r.번호), r]));
+  // 전표 번호: 지금 장부(분개장) 값 그대로(원장 우선). 못 찾으면 쓰지 않는다(화면에서 「장부에 없음」으로 알림).
   return (kind, id) => {
+    if (kind === "전표") return checkVoucher(getLedger(), id).text;
     if (kind !== "지급요청") return null;
     const r = by.get(id.replace(/^(R-|pay:)/i, "").trim());
     if (!r) return null;
