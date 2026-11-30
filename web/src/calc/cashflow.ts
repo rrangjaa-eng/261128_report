@@ -268,7 +268,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     if (it.amount === null) status = "unknown";
     else if (it.amount <= 0) status = "none";
     else {
-      const hit = outs.find((p) => sameMonth(p, it.due) && planTaxKind(links.get(p.id)!) === it.kind);
+      const hit = outs.find((p) => sameMonth(p, it.due) && planTaxKind(links.get(p.id)!, lines) === it.kind);
       const unlinked = outs.filter((p) => sameMonth(p, it.due) && !["하나", "여럿"].includes(links.get(p.id)!.status));
       if (hit) { used.add(hit.id); planId = hit.id; status = "inPlan"; }
       else if (unlinked.length) { status = "check"; candidates = unlinked.map((p) => p.id); }

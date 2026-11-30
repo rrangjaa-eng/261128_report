@@ -193,6 +193,12 @@ describe("taxPayments", () => {
     expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ status: "check", planId: null, candidates: ["plan:0"], amount: 700_000 });
     expect(r.events.map((e) => e.id)).not.toContain("tax:vat:2026Q4");
   });
+  it("분기 정리 전표(255 차변·135 대변·261 미지급세금 대변)의 261 줄이 원전표여도 부가세로 안다", () => {
+    const settle = [line("20261231", "9", "25500", 700_000, 0), line("20261231", "9", "13500", 0, 300_000), { ...line("20261231", "9", "26100", 0, 400_000), tradeCode: "0000000900" }];
+    const plan = parsePlan([{ date: "20270125", yn_inout: "지급", cd_trade: "900", mn_fplan: "400,000", rmk_fplan: "부가세 - 0000000900-2026123101-[지급예정일:2027.01.25]-x" }]).items;
+    const r = taxPayments([...taxLines, ...settle], plan, "20261231", "20270131");
+    expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ status: "inPlan", planId: "plan:0" });
+  });
   it("같은 달에 원전표로 이어진(세금 아닌) 지급만 있으면 더한다", () => {
     const ls = [...taxLines, { ...line("20261210", "8", "25300", 0, 50), tradeCode: "77" }];
     const plan = parsePlan([{ date: "20270120", yn_inout: "지급", cd_trade: "77", mn_fplan: "50", rmk_fplan: "매입 - 0000000077-2026121001-[지급예정일:2027.01.20]-" }]).items;
