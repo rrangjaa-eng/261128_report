@@ -246,3 +246,8 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .grid td.c { text-align: center; }
 .kdoc .item > h2, .kdoc .sub-item > p { break-after: avoid; }
 .kdoc figure.chart { break-inside: avoid; break-before: avoid; }
+.grid td.q { width: 30%; font-weight: 700; }
+.grid td.a { line-height: 1.5; }
+.grid tr.strong td.a { font-weight: 400; }
+.kdoc .end-only, .kdoc .note, .kdoc .attach { break-before: avoid; }
+@media print { html, body, main, #report-view { margin-bottom: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; height: auto !important; } .kdoc { margin-bottom: 0; padding-bottom: 0; } .kdoc .end-only { margin-bottom: 0; } }

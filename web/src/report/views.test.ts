@@ -92,13 +92,10 @@ describe("지급 요청 대조", () => {
     expect(own).toContain("요청서 없음");
     expect(own).toContain("요청 금액 12,100,000");
     expect(own).toContain("김민수 <span class=\"nowrap\">11/24</span>");
-    const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 있음·없음·금액 다름만
+    const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 지급요청서 칸 없음(사용자 2026-11-30)
     expect(h).toContain("[P2611] 시상식 음향");
-    expect(h).toContain("금액 다름");
-    expect(h).toContain("요청 1,210만");
-    expect(h).toContain("지급요청서 없음");
-    const h2 = renderCeoWeek(m, { added: new Set(["q1"]) });
-    expect(h2).toContain("자금계획에 없던 요청");
+    expect(h).not.toContain("지급요청서");
+    expect(renderCeoWeek(m, { added: new Set() })).not.toContain("확인 필요 사항");   // 대표 보고엔 확인 필요 사항 없음(사용자 2026-11-30)
   });
 });
 
@@ -134,15 +131,15 @@ describe("대표가 한 번에 알아보는 보고", () => {
     const m = makeSample();
     const pj = projection(m, { added: new Set() });
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain(eok(pj.low.balance - m.minCash));
-    expect(h).toContain("최소 보유현금");
+    expect(h).toContain(eok(pj.low.balance));
+    expect(h).toContain("늘 남겨 둘 돈(최소 보유현금)");
     expect(h.replace(/<title>[^<]*<\/title>/g, "")).not.toMatch(/\d{1,3},\d{3},\d{3}/);   // 원 단위 9자리 숫자가 보고서 글에 없음(그림에 올리면 나오는 것만 원 단위)
   });
   it("최소 보유현금보다 적어지면 판단이 '모자람'이고 확인 필요 사항에 오른다", () => {
     const m = makeSample();
     m.minCash = 400_000_000;
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain("<b>모자람</b>");
-    expect(h).toContain("최소 보유현금보다 적어짐");
+    expect(h).toContain("<b>모자람.</b>");
+
   });
 });

@@ -95,18 +95,22 @@ const sub = (no: number, title: string, body: string) => `<div class="sub-item">
 const remark = (s: string) => `<p class="remark">※ ${s}</p>`;
 const n = (s: string) => `<td class="n">${s}</td>`;
 
-/** 보고 요지 표: 확인할 것 | 이번 | 비교 | 판단. 결론 한 줄을 표 위에. */
-interface KRow { item: string; now: string; prev?: string; judge: string; strong?: boolean }
-const kTable = (cols: [string, string], rows: KRow[], conclusion: string) =>
-  `<p class="gist-line">${conclusion}</p>` +
-  grid(["확인할 것", `${cols[0]}|n`, `${cols[1]}|n`, "판단"], rows.map((r) =>
-    `<tr${r.strong ? ` class="strong"` : ""}><td>${r.item}</td>${n(r.now)}${n(r.prev ?? "–")}<td>${r.judge}</td></tr>`));
+/** 보고 요지 표: 번호 | 대표가 궁금한 것(질문) | 답(맨 앞에 판단 한 마디) | 금액. 질문 순서 = 본문 항목 순서. */
+interface QRow { q: string; a: string; amt: string; strong?: boolean }
+const qTable = (rows: QRow[]) =>
+  grid(["확인할 것", "답", "금액|n"], rows.map((r) =>
+    `<tr${r.strong ? ` class="strong"` : ""}><td class="q">${r.q}</td><td class="a">${r.a}</td>${n(r.amt)}</tr>`));
 const pe = (v: number | null | undefined) => (v == null ? "–" : eok(v));
+/** 지난번과 비교한 말: "지난주보다 870만 늘어남" */
+const vs = (label: string, now: number, prev: number | null | undefined) =>
+  prev == null ? "" : now === prev ? ` ${label}와 같음.` : ` ${label}보다 ${eok(Math.abs(now - prev))} ${now > prev ? "많음" : "적음"}.`;
 
-/** 여유 = 가장 적을 때 잔액 − 최소 보유현금 */
+/** 늘 남겨 둘 돈(최소 보유현금) 기준으로 돈이 모자라는지 */
 const spare = (m: ReportModel, low: number) => low - m.minCash;
-const spareJudge = (v: number) => (v >= 0 ? "괜찮음" : `<b>모자람</b>`);
-const minCashNote = (m: ReportModel) => `여유 = 가장 적을 때 잔액 − 최소 보유현금 ${eok(m.minCash)}원`;
+const keepText = (m: ReportModel) => `늘 남겨 둘 돈(최소 보유현금) ${eok(m.minCash)}원`;
+const lowAnswer = (m: ReportModel, when: string, bal: number) => spare(m, bal) >= 0
+  ? `<b>모자라지 않음.</b> 가장 적은 ${when}에도 ${eok(bal)}원 남음(늘 남겨 둘 돈 ${eok(m.minCash)}원).`
+  : `<b>모자람.</b> ${when}에 ${eok(bal)}원으로, 늘 남겨 둘 돈 ${eok(m.minCash)}원보다 ${eok(-spare(m, bal))}원 적음.`;
 
 // ───────── 확인 필요 사항 ─────────
 
@@ -114,12 +118,12 @@ interface Issue { kind: string; target: string; what: string; amount: number | n
 function issues(m: ReportModel, st: ViewState, kinds: ("pay" | "ar" | "budget" | "team" | "cash")[], low?: { label: string; balance: number }): Issue[] {
   const out: Issue[] = [];
   const pays = payoutsOf(m, st).filter((p) => p.checked);
-  if (kinds.includes("cash") && low && spare(m, low.balance) < 0) out.push({ kind: "자금", target: low.label, what: "최소 보유현금보다 적어짐", amount: -spare(m, low.balance), todo: "지급 미루기·입금 당기기 검토" });
+  if (kinds.includes("cash") && low && spare(m, low.balance) < 0) out.push({ kind: "자금", target: low.label, what: "늘 남겨 둘 돈(최소 보유현금)보다 적어짐", amount: -spare(m, low.balance), todo: "지급 미루기·입금 당기기 검토" });
   if (kinds.includes("pay")) {
     for (const p of pays.filter((x) => !x.request)) out.push({ kind: "지급", target: ref(payRef(m, p.id), esc(p.client)), what: "지급요청서 없음", amount: p.amount, todo: "요청서 받은 뒤 지급" });
     for (const p of pays.filter((x) => x.request && x.request.amount !== x.amount)) out.push({ kind: "지급", target: ref(payRef(m, p.id), esc(p.client)), what: `요청서 금액(${eok(p.request!.amount)})과 다름`, amount: p.amount, todo: "금액 확인" });
   }
-  if (kinds.includes("ar")) for (const r of m.overdue.filter((x) => x.daysLate >= 30)) out.push({ kind: "받을 돈", target: ref(`ar-${r.id}`, esc(r.client)), what: `입금일에서 ${r.daysLate}일 지남`, amount: r.amount, todo: "입금 날짜 확인" });
+  if (kinds.includes("ar")) for (const r of m.overdue.filter((x) => x.daysLate >= 30)) out.push({ kind: "받을 돈", target: ref(`ar-${r.id}`, esc(r.client)), what: `받기로 한 날에서 ${r.daysLate}일 지남`, amount: r.amount, todo: "입금 날짜 확인" });
   if (kinds.includes("budget")) for (const p of m.projects) { const b = projectBudget(p); if (b.over) out.push({ kind: "예산", target: ref(`proj-${p.id}`, esc(p.name)), what: "쓴 돈+요청이 예산 넘음", amount: b.over, todo: "남은 외주 계약 확인" }); }
   if (kinds.includes("team")) for (const t of m.teams.filter((x) => x.actualYtd < x.targetYtd * 0.85)) out.push({ kind: "실적", target: ref(`team-${t.id}`, esc(t.name)), what: `목표의 ${ratio(t.actualYtd, t.targetYtd)}%`, amount: t.targetYtd - t.actualYtd, todo: "남은 달 계획 확인" });
   return out;
@@ -132,19 +136,11 @@ const anyPending = (m: ReportModel) => [m.monthSales, m.lastMonth, m.profit.mont
 
 // ───────── 자금 표 ─────────
 
-/** 대표용 지급요청서 칸: 있음 / 없음 / 금액 다름 */
-function reqShort(m: ReportModel, p: Payout) {
-  const q = p.request;
-  if (!q) return `<span class="warn">없음</span>`;
-  const extra = m.unplannedRequests.some((x) => x.id === p.id) ? `<span class="sub">자금계획에 없던 요청</span>` : "";
-  return (q.amount !== p.amount ? `<span class="warn">금액 다름</span><span class="sub">요청 ${eok(q.amount)}</span>` : "있음") + extra;
-}
 function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   const pays = payoutsOf(m, st).filter((p) => p.checked);
-  return grid(["거래처", "내용", "금액|n", "지급요청서"], pays.map((p) =>
-    `<tr><td>${ref(payRef(m, p.id), esc(p.client))}</td><td>${p.request ? esc(p.request.reason) : ""}</td>${n(figE(payRef(m, p.id), p.amount))}<td>${reqShort(m, p)}</td></tr>`),
-    `<tr><th colspan="2">합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}<td></td></tr>`) +
-    remark("지급요청서는 자금계획의 출금을 인트라넷 지급요청서와 맞춰 본 결과");
+  return grid(["거래처", "내용", "금액|n"], pays.map((p) =>
+    `<tr><td>${ref(payRef(m, p.id), esc(p.client))}</td><td>${p.request ? esc(p.request.reason) : ""}</td>${n(figE(payRef(m, p.id), p.amount))}</tr>`),
+    `<tr><th colspan="2">합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`);
 }
 
 const WEEK = ["이번 주", "다음 주", "3주째", "4주째"];
@@ -152,20 +148,18 @@ function fourWeeks(m: ReportModel, pj: Projection) {
   const hasExp = m.fourWeeks.expected.length > 0;
   const lowI = pj.days.findIndex((d) => d.date === pj.low.date);
   const end = lastOf(pj.weeks);
-  const chart = lineChart({ label: "앞으로 4주 날마다 잔액", x: pj.days.map((d) => md(d.date)), xEvery: 7,
+  const chart = lineChart({ label: "앞으로 4주 날마다 잔액", x: pj.days.map((d) => md(d.date)), xEvery: 7, height: 170,
     series: [{ label: "확정 잔액", values: pj.days.map((d) => d.bal) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: pj.days.map((d) => d.balExp) }] : [])],
-    floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${short(m.minCash)}` } : undefined,
+    floor: m.minCash ? { value: m.minCash, label: `늘 남겨 둘 돈 ${short(m.minCash)}` } : undefined,
     low: lowI >= 0 ? { i: lowI, text: `가장 적음 ${md(pj.low.date)} ${short(pj.low.balance)}` } : undefined });
-  return chart + grid(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n", "여유|n"], pj.weeks.map((w, i) => {
-    const wl = pj.days.filter((d) => d.date >= w.from && d.date <= w.to).reduce((a, d) => Math.min(a, d.bal), Infinity);
-    return `<tr><td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}${n(eok(spare(m, wl)))}</tr>`;
-  })) +
-    remark(`${minCashNote(m)}(그 주에서).${hasExp ? ` 프로젝트 남은 예산 지급·예상 입금까지 넣으면 4주 뒤 잔액은 ${eok(end.endExp)}원, 가장 적을 때 ${eok(pj.lowExp.balance)}원(${md(pj.lowExp.date)}).` : ""}`);
+  return chart + grid(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n"], pj.weeks.map((w, i) =>
+    `<tr><td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
+    remark(`점선은 ${keepText(m)}.${hasExp ? ` 프로젝트 남은 예산 지급·예상 입금까지 넣으면 4주 뒤 잔액은 ${eok(end.endExp)}원, 가장 적을 때 ${eok(pj.lowExp.balance)}원(${md(pj.lowExp.date)}).` : ""}`);
 }
 
 function overdueTable(m: ReportModel) {
   const od = m.overdue;
-  return od.length ? grid(["거래처", "입금일", "지난 날|n", "금액|n"], od.map((r) =>
+  return od.length ? grid(["거래처", "받기로 한 날", "지난 날|n", "금액|n"], od.map((r) =>
     `<tr><td>${ref(`ar-${r.id}`, esc(r.client))}</td><td>${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}${n(figE(`ar-${r.id}`, r.amount))}</tr>`),
     `<tr><th colspan="3">합계 ${od.length}건</th>${n(figE("ar", sum(od)))}</tr>`) : `<p class="plain">없음</p>`;
 }
@@ -184,11 +178,11 @@ function monthsTable(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   const lowI = rows.reduce((b, f, i) => (f.end < rows[b].end ? i : b), 0);
   const chart = rows.length > 1 ? lineChart({ label: chartLabel, x: rows.map((f) => `${f.month.slice(0, 4) !== y ? `${f.month.slice(2, 4)}.` : ""}${+f.month.slice(5)}월`), height: 190,
     series: [{ label: "달말 잔액", values: rows.map((f) => f.end) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: rows.map((f) => f.endExp) }] : [])],
-    floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${short(m.minCash)}` } : undefined,
+    floor: m.minCash ? { value: m.minCash, label: `늘 남겨 둘 돈 ${short(m.minCash)}` } : undefined,
     low: { i: lowI, text: `가장 적음 ${short(rows[lowI].end)}` } }) : "";
-  return chart + grid(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n", "여유|n"], rows.map((f) =>
-    `<tr><td>${month(f.month, y)}${mark(f.complete)}</td>${n(eok(f.in))}${n(eok(f.out))}${n(figE(`flow-${f.month}`, f.end))}${n(eok(spare(m, f.end)))}</tr>`)) +
-    remark(`${minCashNote(m)}.${ev.length ? ` 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}`);
+  return chart + grid(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], rows.map((f) =>
+    `<tr><td>${month(f.month, y)}${mark(f.complete)}</td>${n(eok(f.in))}${n(eok(f.out))}${n(figE(`flow-${f.month}`, f.end))}</tr>`)) +
+    remark(`점선은 ${keepText(m)}.${ev.length ? ` 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}`);
 }
 
 // ───────── 대표 주간 ─────────
@@ -200,22 +194,19 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const s = m.monthSales, od = m.overdue, lw = m.lastWeek;
   const end4 = lastOf(pj.weeks);
   const sp = spare(m, pj.low.balance);
-  const iss = issues(m, st, ["cash", "pay", "ar"], { label: `${md(pj.low.date)} 잔액`, balance: pj.low.balance });
   const late30 = od.filter((r) => r.daysLate >= 30).length;
   return paper({ m, kind: "주간", title: "주간 자금 보고", to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
-    gist: kTable(["이번 주", "지난주"], [
-      { item: `${day(m.fourWeeks.payDate)} 출금`, now: figE("pay", pj.payTotal), prev: pe(lw?.payTotal), judge: `${pays.length}건 결재 요청 (1항)`, strong: true },
-      { item: "4주 동안 여유(가장 적을 때)", now: figE("fw-low", sp), prev: lw ? eok(spare(m, lw.low)) : "–", judge: `${spareJudge(sp)} · ${md(pj.low.date)}`, strong: true },
-      { item: "입금일 지난 받을 돈", now: figE("ar", sum(od)), prev: pe(lw?.overdue), judge: `${od.length}건${late30 ? `, 30일 넘음 ${late30}건` : ""}` },
-      { item: `${month(s.month)} 매출${mark(s.complete)}`, now: figE("sales", s.sales), prev: pe(lw?.sales), judge: `목표의 ${ratio(s.sales, s.target)}%` },
-      { item: "확인 필요 사항", now: `${iss.length}건`, judge: "4항" },
-    ], `${day(m.fourWeeks.payDate)} 출금 ${eok(pj.payTotal)}원(${pays.length}건)을 결재해 주십시오. 4주 동안 돈은 ${sp >= 0 ? `최소 보유현금을 남기고도 ${eok(sp)}원 여유가 있습니다` : `<b>최소 보유현금보다 ${eok(-sp)}원 모자라는 때가 있습니다</b>`}.`),
+    gist: qTable([
+      { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 나갈 돈`, a: `<b>결재해 주십시오.</b> ${pays.length}건(1항).`, amt: figE("pay", pj.payTotal), strong: true },
+      { q: "4주 안에 돈이 모자라나?", a: lowAnswer(m, `날(${md(pj.low.date)})`, pj.low.balance), amt: figE("fw-low", pj.low.balance) },
+      { q: "못 받고 밀린 돈", a: od.length ? `${od.length}건.${late30 ? ` ${late30}건은 30일 넘게 밀림.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
+      { q: `${month(s.month)} 매출${mark(s.complete)}`, a: `목표(${eok(s.target)})의 ${ratio(s.sales, s.target)}%.`, amt: figE("sales", s.sales) },
+    ]),
     body:
       item(1, `${day(m.fourWeeks.payDate)} 출금 (결재 요청)`, payTable(m, st, pj)) +
       item(2, "앞으로 4주 돈", fourWeeks(m, pj)) +
-      item(3, "받을 돈", sub(0, "입금일 지난 것", overdueTable(m)) + sub(1, "계산서 아직 안 낸 것", invoiceTable(m))) +
-      item(4, "확인 필요 사항", issueTable(iss)),
+      item(3, "받을 돈", sub(0, "받기로 한 날이 지난 것", overdueTable(m)) + sub(1, "계산서 아직 안 낸 것", invoiceTable(m))),
     attach: [],
     pending: !s.complete });
 }
@@ -263,28 +254,25 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const start = nowEnd - lm.inTotal + lm.outTotal;
   const c = mark(lm.complete);
   const low6 = m.sixMonths.length ? m.sixMonths.reduce((a, f) => (f.end < a.end ? f : a)) : null;
-  const sp6 = low6 ? spare(m, low6.end) : null;
-  const tA = m.teams.reduce((a, t) => a + t.actualYtd, 0), tT = m.teams.reduce((a, t) => a + t.targetYtd, 0);
+  const tA = m.teams.reduce((a, t) => a + t.actualYtd, 0);
   const behind = m.teams.filter((t) => t.actualYtd < t.targetYtd);
   const net = lm.inTotal - lm.outTotal;
-  const iss = issues(m, st, ["cash", "budget", "team", "ar"], low6 ? { label: `${month(low6.month, y)} 말 잔액`, balance: low6.end } : undefined);
   return paper({ m, kind: "월간", title: `${y}년 ${month(lm.month)} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${lm.month}-01`)} ~ ${dot(m.asOf)}`,
-    gist: kTable([`${month(lm.month)}`, pm ? `${month(pm.month)}` : "지난달"], [
-      { item: `달말 잔액${c}`, now: figE(`flow-${lm.month}`, nowEnd), prev: pe(pm?.end), judge: `한 달 ${net >= 0 ? "+" : "−"}${eok(Math.abs(net))} (1항)` },
-      { item: "6개월 동안 여유(가장 적을 때)", now: sp6 == null ? "–" : figE(`flow-${low6!.month}`, sp6), judge: sp6 == null ? "" : `${spareJudge(sp6)} · ${month(low6!.month, y)} 말`, strong: true },
-      { item: `이익${mark(p.month.complete)}`, now: figE("profit-month", profitOf(p.month)), prev: pe(pm?.profit), judge: `올해 누계 ${eok(profitOf(p.ytd))} (2항)`, strong: true },
-      { item: `매출${mark(m.monthSales.complete)}`, now: figE("sales", m.monthSales.sales), prev: pe(pm?.sales), judge: `이달 목표의 ${ratio(m.monthSales.sales, m.monthSales.target)}%` },
-      { item: "올해 매출 누계", now: eok(tA), judge: `목표의 ${ratio(tA, tT)}% · 모자란 팀 ${behind.length}곳 (3항)` },
-      { item: "입금일 지난 받을 돈", now: figE("ar", sum(od)), prev: pe(pm?.overdue), judge: `${od.length}건` },
-    ], `${month(lm.month)} 이익은 ${eok(profitOf(p.month))}원입니다. 앞으로 6개월 돈은 ${sp6 == null ? "자금계획이 없어 알 수 없습니다" : sp6 >= 0 ? `최소 보유현금을 남기고도 ${eok(sp6)}원 여유가 있습니다` : `<b>${month(low6!.month, y)}에 최소 보유현금보다 ${eok(-sp6)}원 모자랍니다</b>`}.`),
+    gist: qTable([
+      { q: `${month(lm.month)}에 돈이 늘었나?${c}`, a: `<b>${net >= 0 ? "늘었음" : "줄었음"}</b>(${net >= 0 ? "+" : "−"}${eok(Math.abs(net))}). 들어온 돈 ${eok(lm.inTotal)}, 나간 돈 ${eok(lm.outTotal)}. 금액은 달말 잔액.`, amt: figE(`flow-${lm.month}`, nowEnd) },
+      { q: "6개월 안에 돈이 모자라나?", a: low6 ? lowAnswer(m, `달(${month(low6.month, y)} 말)`, low6.end) : "자금계획이 없어 알 수 없음.", amt: low6 ? figE(`flow-${low6.month}`, low6.end) : "–" },
+      { q: `${month(lm.month)}에 얼마 남겼나(이익)?${mark(p.month.complete)}`, a: `${profitOf(p.month) >= 0 ? "이익" : "<b>손해</b>"}.${pm ? vs(month(pm.month), profitOf(p.month), pm.profit) : ""} 올해 누계 ${eok(profitOf(p.ytd))}.`, amt: figE("profit-month", profitOf(p.month)), strong: true },
+      { q: `${month(lm.month)} 매출${mark(m.monthSales.complete)}`, a: `이달 목표의 ${ratio(m.monthSales.sales, m.monthSales.target)}%.${pm ? vs(month(pm.month), m.monthSales.sales, pm.sales) : ""}`, amt: figE("sales", m.monthSales.sales) },
+      { q: "팀들은 올해 목표만큼 하나?", a: behind.length ? `<b>${m.teams.length}팀 중 ${behind.length}팀 모자람.</b> ${behind.map((t) => `${esc(t.name)} ${ratio(t.actualYtd, t.targetYtd)}%`).join(", ")}. 3항.` : "모든 팀 목표 넘음.", amt: eok(tA) },
+      { q: "못 받고 밀린 돈", a: od.length ? `${od.length}건.${pm ? vs(month(pm.month), sum(od), pm.overdue) : ""}` : "없음.", amt: figE("ar", sum(od)) },
+    ]),
     body:
       item(1, "돈", sub(0, `${month(lm.month)} 돈 흐름${c}`, grid(["달초 잔액|n", "들어온 돈|n", "나간 돈|n", "달말 잔액|n"],
           [`<tr>${n(eok(start))}${n(figE("inout", lm.inTotal))}${n(figE("inout", lm.outTotal))}${n(figE(`flow-${lm.month}`, nowEnd))}</tr>`]) + remark("들고 난 큰 항목은 붙임 1")) +
         sub(1, "앞으로 6개월(자금계획 기준)", monthsTable(m, m.sixMonths, y))) +
       item(2, "이익", profitGrid(m, pm?.profit)) +
-      item(3, "팀별 실적", teamTable(m, true)) +
-      item(4, "확인 필요 사항", issueTable(iss)),
+      item(3, "팀별 실적", teamTable(m, true)),
     attach: [{ title: `${month(lm.month)} 들고 난 큰 항목`, body: inOutAnnex(m) }],
     pending: anyPending(m) });
 }
@@ -300,7 +288,6 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const y = m.asOf.slice(0, 4), p = m.profit;
   const dec = m.sixMonths.find((f) => f.month === `${y}-12`) ?? lastOf(m.yearMonths);
   const low = m.nextYear.length ? m.nextYear.reduce((a, f) => (f.end < a.end ? f : a)) : null;
-  const spN = low ? spare(m, low.end) : null;
   const { top, bottom } = topBottom(m.projects);
   const pcols = ["프로젝트", "팀", "계약 금액|n", "계획 수익률|n", "예상 수익률|n", "상태"];
   const yearRows = [...m.yearMonths, ...m.sixMonths].filter((f, i, a) => f.month.startsWith(y) && a.findIndex((g) => g.month === f.month) === i);
@@ -309,16 +296,15 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const start = first ? first.end - first.in + first.out : null;
   const rate = p.ytd.revenue ? (profitOf(p.ytd) / p.ytd.revenue) * 100 : null;
   const weak = m.projects.filter((x) => { const r = projectRates(x); return (r.plan != null && r.expected != null && r.expected < r.plan - 5) || projectBudget(x).over > 0; });
-  const iss = issues(m, st, ["cash", "budget", "team"], low ? { label: `${month(low.month, y)} 말 잔액`, balance: low.end } : undefined);
   return paper({ m, kind: "연간", title: `${y}년 연간 경영 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
-    gist: kTable([`${p.ytd.label}${mark(p.ytd.complete)}`, "목표·연초"], [
-      { item: "매출", now: eok(p.ytd.revenue), prev: eok(tY), judge: `목표의 ${ratio(p.ytd.revenue, tY)}% (1항)` },
-      { item: "이익", now: figE("profit-ytd", profitOf(p.ytd)), judge: `이익률 ${pct(rate)}`, strong: true },
-      { item: "올해 말 잔액(계획)", now: figE(`flow-${dec.month}`, dec.end), prev: start == null ? "–" : eok(start), judge: start == null ? "" : `연초보다 ${dec.end >= start ? "+" : "−"}${eok(Math.abs(dec.end - start))} (2항)` },
-      { item: "내년 상반기 여유(가장 적을 때)", now: spN == null ? "–" : figE(`flow-${low!.month}`, spN), judge: spN == null ? "" : `${spareJudge(spN)} · ${month(low!.month, y)} 말`, strong: true },
-      { item: "살펴볼 프로젝트", now: `${weak.length}개`, judge: "수익률 낮아짐·예산 넘음 (3항)" },
-    ], `${p.ytd.label} 매출은 목표의 ${ratio(p.ytd.revenue, tY)}%, 이익은 ${eok(profitOf(p.ytd))}원(이익률 ${pct(rate)})입니다.`),
+    gist: qTable([
+      { q: "올해 매출", a: `목표(${eok(tY)})의 ${ratio(p.ytd.revenue, tY)}%. 1항.`, amt: eok(p.ytd.revenue) },
+      { q: "올해 얼마 남겼나(이익)?", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출의 ${pct(rate)}.`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
+      { q: "올해 말 돈은 연초보다 늘었나?", a: start == null ? "연초 잔액을 알 수 없음." : `<b>${dec.end >= start ? "늘었음" : "줄었음"}.</b> 연초 ${eok(start)} → 올해 말(계획) ${eok(dec.end)}. 2항.`, amt: figE(`flow-${dec.month}`, dec.end) },
+      { q: "내년 상반기에 돈이 모자라나?", a: low ? lowAnswer(m, `달(${month(low.month, y)} 말)`, low.end) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, low.end) : "–" },
+      { q: "살펴볼 프로젝트", a: weak.length ? `${weak.length}개. 수익률이 계획보다 낮아졌거나 예산을 넘음. 3항.` : "없음.", amt: "" },
+    ]),
     body:
       item(1, "실적", sub(0, "손익", profitGrid(m) +
           columnsChart({ label: "달마다 매출과 이익", x: m.plMonths.map((x) => `${+x.month.slice(5)}월`), pendingLast: !p.ytd.complete,
@@ -330,8 +316,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
       item(3, "프로젝트 수익률", sub(0, `수익률 높은 프로젝트 ${top.length}개`, grid(pcols, top.map((x) => projRow(m, x)))) +
         sub(1, `수익률 낮은 프로젝트 ${bottom.length}개`, grid(pcols, bottom.map((x) => projRow(m, x))) +
           budgetChart({ label: "진행 중인 수익률 낮은 프로젝트의 예산 집행", rows: budgetRows(bottom) }) +
-          remark("예상 수익률 = 계약 금액 − 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽)"))) +
-      item(4, "확인 필요 사항", issueTable(iss)),
+          remark("예상 수익률 = 계약 금액 − 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽)"))),
     attach: [], pending: anyPending(m) });
 }
 
