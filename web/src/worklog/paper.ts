@@ -5,7 +5,7 @@ import type { Metric, Report, Worklog } from "./model";
 import { IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES } from "./model";
 import { aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
-import { decisionRows, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
+import { aheadRows, decisionRows, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
 import { esc } from "../report/format";
 import { grid, item, sub } from "../report/docs";
@@ -38,6 +38,11 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean)
   const mi = moneyIn(wl, r.start, r.end);
   const miSum = MONEY_IN.map((t) => ({ t, sum: mi.rows.filter((x) => x.type === t).reduce((a, x) => a + x.amount, 0), n: mi.rows.filter((x) => x.type === t).length })).filter((x) => x.n);
   const miLine = miSum.map((x) => `${IMPACT_TITLE[x.t]} 확정 ${nf(x.sum)}원`).join(", ");
+  // 지시 없이 스스로 한 일(사용자 2026-11-30): 날짜를 나란히, 판단 문구 없이. 없으면 절을 만들지 않는다.
+  const ahead = aheadRows(wl, r.start, r.end);
+  const d2 = (x: string) => md(x);
+  const aheadAdd = () => { if (ahead.length) add("지시 없이 스스로 한 일", grid(["처리한 날", "한 일", "대표께 알린 날", "지금 상태"], ahead.map((x) =>
+    `<tr><td>${d2(x.did)}</td><td>${esc(x.what)}</td><td>${x.told ? d2(x.told) : "–"}</td><td>${x.asked ? `${d2(x.did)} 처리, ${d2(x.asked)} 대표 문의 때 이미 ${x.asked >= x.did ? "완료" : "진행 중"}` : esc(x.state)}</td></tr>`), "", false)); };
   const moneyHtml = () => {
     if (!mi.rows.length && !mi.decided.length) return "";
     const tbl = mi.rows.length ? grid(["날짜", "사안", "구분", "확정 금액|n", "근거"], mi.rows.map((x) => `<tr><td>${md(x.date)}</td><td>${esc(x.title)}</td><td>${IMPACT_TITLE[x.type]}</td><td class="n">${nf(x.amount)}원</td><td>${esc(x.basis)}</td></tr>`), "", false) : `<p class="plain">이 기간에 확정된 금액 없음</p>`;
@@ -72,7 +77,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean)
   const keptHtml = () => (kept.length ? grid(["업무", "약속한 기한", "실제", "지킴"], kept.map((k) => `<tr><td>${esc(k.task)}</td><td>${md(k.due)}</td><td>${k.done ? md(k.done) : "안 함"}</td><td>${k.kept === null ? "기한 전" : k.kept ? "지킴" : "못 지킴"}</td></tr>`), "", false) : `<p class="plain">약속한 기한이 있는 정기 업무 기록 없음</p>`);
   const decHtml = () => { const ds = decisionRows(wl, r.kind, r.start, r.end); return ds.length ? grid(["결정한 날", "대표 결정", "사안", "내가 준비한 자료"], ds.map((d) => `<tr><td>${md(d.date)}</td><td>${esc(d.what)}</td><td>${esc(d.about)}</td><td>${esc(d.mine) || "–"}</td></tr>`), "", false) : `<p class="plain">없음</p>`; };
   const needHtml = () => (need.length ? grid(["사안", "필요한 결정", "기한"], need.map((u) => { const nx = latestNext(u, r.end); return `<tr><td>${esc(u.title)}</td><td>${esc(pendingDecision(u, r.end)!)}</td><td>${nx?.due ? md(nx.due) : "–"}</td></tr>`; }), "", false) : `<p class="plain">없음</p>`);
-  const trig = () => { if (r.kind === "week") return ""; const ts = triggerCounts(wl, r.kind, r.start, r.end); return ts.length ? sub(8, "시작 계기", `<p class="plain">${ts.map((t) => `${t.trigger} ${t.total}건 중 ${t.done}건 결과 확인`).join(", ")}</p>`) : ""; };
+  const trig = () => { if (r.kind === "week") return ""; const ts = triggerCounts(wl, r.kind, r.start, r.end); return ts.length ? sub(8, "시작 계기", `<p class="plain">${ts.map((t) => `${t.trigger} ${[t.total ? `${t.total}건 중 ${t.done}건 결과 확인` : "", t.routine ? `정기 ${t.routine}건` : ""].filter(Boolean).join(" · ")}`).join(", ")}</p>`) : ""; };
   const metrics = (n: number) => {
     const ms = monthMetrics(wl, periodOf("month", r.end).start, n, asOf);
     if (!ms.length) return `<p class="plain">쌓인 값 없음</p>`;
@@ -85,6 +90,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean)
     add("확인된 성과", moneyHtml() + grouped(sec("1c"), "이번 주 확인된 성과 없음") + (sec("1d").length ? sub(5, "받은 경영진 결정", listTable(sec("1d"), "")) : ""));
     add("지킨 것", keptHtml());
     add("대표께 필요한 것", listTable(sec("4"), "없음"));
+    aheadAdd();
     add("문제 발견과 내 조치", listTable(sec("2"), "없음"));
     add("진행 중과 다음 주 우선순위", listTable(sec("3"), "없음") + check());
     add("이번 주 업무 기록", listTable(sec("1"), "없음"));
@@ -92,6 +98,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean)
     add("확인된 성과", moneyHtml() + grouped(ls.filter((l) => l.item.sec === "2" && l.item.key.startsWith("a:")), "이번 달 확인된 성과 없음"));
     add("대표께서 내린 결정", decHtml());
     add("대표께 필요한 것", needHtml());
+    aheadAdd();
     add("지킨 것", keptHtml());
     add("매달 같은 기준 지표", metrics(6));
     add("정기 운영", listTable(sec("1", "1r"), "없음") + monthQty(wl, r) + monthRedo(wl, r) + trig());
@@ -102,6 +109,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean)
     add("대표 사례", moneyHtml() + listTable(sec("2"), "올해 결과가 확인된 건 없음") + bars(sec("2").map(unitOfLine).filter((u): u is Unit => !!u), r.end));
     add("매출 외 기여", [["3a", "의사결정 지원"], ["3b", "리스크 사전 발견"], ["3c", "반복 업무 개선"]].map(([s, t], i) => sub(i, t!, listTable(sec(s!), "없음"))).join("") + trig());
     add("대표께서 내린 결정", decHtml());
+    aheadAdd();
     add("지킨 것(정기 업무 × 달)", yg.length ? grid(["업무", ...Array.from({ length: 12 }, (_, i) => `${i + 1}`)], yg.map((g) => `<tr><td>${esc(g.task)}</td>${g.months.map((m) => `<td class="c">${m}</td>`).join("")}</tr>`), "", false) + `<p class="note">● 모두 기한 안 · ○ 못 지킨 회차 있음 · 빈칸 기록 없음</p>` : `<p class="plain">약속한 기한이 있는 정기 업무 기록 없음</p>`);
     add("매달 같은 기준 지표", metrics(12));
     add("업무 범위", listTable(sec("1"), "없음"));

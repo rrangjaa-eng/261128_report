@@ -618,3 +618,4 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-bar figcaption { font-size: 12.5px; }
 .wl-bar svg { max-width: 100%; height: auto; }
 @media (max-width: 600px) { #wl-ev .wl-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } #wl-ev .wl-line input[name="el"] { grid-column: 1 / -1; } }
+.wl-span { grid-column: 1 / -1; }

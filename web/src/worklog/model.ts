@@ -34,7 +34,9 @@ export interface Detail {
   next?: { what: string; who: string; due: string };   // 다음 조치·담당·기한
   decisionNeeded?: string; // 필요한 경영진 결정
   decision?: Decision;     // 받은 결정
-  trigger?: Trigger;       // 시작 계기(가-4, 이슈·개선)
+  trigger?: Trigger;       // 시작 계기(가-4, 모든 구분에서 선택)
+  toldOn?: string;         // 대표께 알린 날
+  askedOn?: string;        // 대표가 나중에 묻거나 지시한 날
   impact?: Impact;         // 대표에게 주는 의미(사용자 2026-11-30: 대표가 성과로 알아보게)
 }
 
@@ -59,7 +61,8 @@ export const IMPACT_HINT: Record<ImpactType, string> = {
   "정확하게 맞춤": "장부·자료 오류, 중복·누락을 찾아 맞춤",
 };
 /** 시작 계기(가-4). 월간·연간엔 건수로만. */
-export const TRIGGERS = ["대표 지시", "다른 부서 요청", "스스로 발견"] as const;
+// 스스로 = 지시·요청 없이 찾아내거나 먼저 처리한 일(사용자 2026-11-30: 「먼저 챙김」은 따로 두지 않음). 정기 업무에도 고를 수 있음.
+export const TRIGGERS = ["대표 지시", "다른 부서 요청", "스스로"] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 /** 반복 업무 틀(나-1): 매주(요일)·매월(날짜) 하는 일. 그날 할 일로 올라오고, 약속한 기한 = 그날. */
 export interface Routine { id: string; title: string; area: Area; every: "week" | "month"; day: number; createdAt: string; updatedAt: string; deleted?: true }
@@ -184,6 +187,8 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
   if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("회사에 남은 것을 고르세요.");
+  if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");
+  if (d?.askedOn && !isDate(d.askedOn)) p.push("대표가 묻거나 지시한 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("시작 계기를 고르세요.");
   if (d?.impact?.amount != null && (!Number.isFinite(d.impact.amount) || d.impact.amount < 0)) p.push("금액은 0 이상 숫자로 넣으세요.");
   if (d?.impact?.amount != null && !d.impact.basis?.trim() && !d.evidence?.length) p.push("금액은 어느 원자료 값인지(근거)를 함께 적으세요.");

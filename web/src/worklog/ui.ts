@@ -99,7 +99,9 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <label class="ed-field"><span>내 역할</span><select name="role">${opt("", "고르지 않음")}${ROLES.map((r) => opt(r, r, r === d.role)).join("")}</select></label></div>
  <div class="wl-grid"><label class="ed-field"><span>확인된 결과</span><input name="result" value="${esc(d.result ?? "")}" placeholder="확인한 것만"></label>
  <label class="ed-field"><span>결과 확인일</span><input type="date" name="resultDate" value="${esc(d.resultDate ?? "")}"></label></div>
- <label class="ed-field"><span>시작 계기(이슈·개선)</span><select name="trigger">${opt("", "고르지 않음")}${TRIGGERS.map((x) => opt(x, x, x === d.trigger)).join("")}</select></label>
+ <div class="wl-grid3"><label class="ed-field"><span>시작 계기(선택)</span><select name="trigger">${opt("", "고르지 않음")}${TRIGGERS.map((x) => opt(x, x === "스스로" ? "스스로(지시·요청 없이 찾거나 먼저 처리)" : x, x === d.trigger)).join("")}</select></label>
+ <label class="ed-field"><span>대표께 알린 날</span><input type="date" name="toldOn" value="${esc(d.toldOn ?? "")}"></label>
+ <label class="ed-field"><span>대표가 묻거나 지시한 날</span><input type="date" name="askedOn" value="${esc(d.askedOn ?? "")}"></label></div>
  <div class="ed-field"><span class="lab">회사에 남은 것(결과를 적을 때 하나)</span><div class="wl-grid">
   <select name="impType" aria-label="회사에 남은 것">${opt("", "고르지 않음")}${IMPACTS.map((x) => opt(x, x, x === d.impact?.type)).join("")}</select>
   <select name="impSt" aria-label="금액 상태"${d.impact && MONEY_IN.includes(d.impact.type) ? "" : " hidden"}>${opt("", "금액 상태")}${opt("결정", "결정(아직 안 들어옴·신고 전 예상)", d.impact?.status === "결정")}${opt("확정", "확정(입금 전표·신고서 있음)", d.impact?.status === "확정")}</select>
@@ -143,6 +145,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     if (s("nextWhat")) d.next = { what: s("nextWhat"), who: s("nextWho"), due: s("nextDue") };
     if (s("decBy") || s("decWhat") || s("decDate")) d.decision = { by: s("decBy"), what: s("decWhat"), outcome: s("decOut") as never, date: s("decDate") };
     if (s("trigger")) d.trigger = s("trigger") as Detail["trigger"];
+    if (s("toldOn")) d.toldOn = s("toldOn");
+    if (s("askedOn")) d.askedOn = s("askedOn");
     if (s("impType")) d.impact = { type: s("impType") as never, ...(s("impAmt") ? { amount: Number(s("impAmt")) } : {}), ...(s("impBasis") ? { basis: s("impBasis") } : {}), ...(s("impSt") && MONEY_IN.includes(s("impType") as never) ? { status: s("impSt") as "결정" | "확정" } : {}) };
     let caseId: string | null = s("caseId") || null, newCase: Case | null = null;
     if (caseId === "__new") {

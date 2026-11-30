@@ -1,8 +1,8 @@
 // 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
 import type { Area, Routine, Todo, Worklog } from "./model";
-import { TRIGGERS, REDO_CAUSES, MONEY_IN, type ImpactType } from "./model";
-import { addDays, aggregate, periodOf, type Unit } from "./aggregate";
+import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, type ImpactType } from "./model";
+import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggregate";
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 
@@ -48,14 +48,30 @@ export function keptSummary(rows: KeptRow[]) {
 }
 
 // ───────── 가-4 시작 계기 ─────────
-/** 기간에 다룬 이슈·개선(결과 확인 + 진행)을 계기별로: n건 중 m건 결과 확인. */
+/** 기간에 다룬 일을 계기별로: 이슈·개선은 n건 중 m건 결과 확인, 정기는 기록 건수만(계기를 고른 것만). */
 export function triggerCounts(wl: Worklog, kind: "month" | "year", start: string, end: string) {
   const p = aggregate(wl, kind, start, end);
-  const us = [...p.achievements, ...p.progressed.filter((u) => !p.achievements.includes(u))];
+  const us = [...p.achievements, ...p.progressed.filter((u) => !p.achievements.includes(u))].filter((u) => u.kind !== "정기");
+  const routine = wl.entries.filter((e) => !e.deleted && e.date >= start && e.date <= end && entryKind(e) === "정기" && e.detail?.trigger);
   return TRIGGERS.map((t) => {
     const xs = us.filter((u) => story(u, end).trigger === t);
-    return { trigger: t, total: xs.length, done: xs.filter((u) => p.achievements.includes(u)).length };
-  }).filter((x) => x.total);
+    return { trigger: t, total: xs.length, done: xs.filter((u) => p.achievements.includes(u)).length, routine: routine.filter((e) => e.detail!.trigger === t).length };
+  }).filter((x) => x.total || x.routine);
+}
+
+// ───────── 지시 없이 스스로 한 일 ─────────
+export interface AheadRow { did: string; what: string; told: string | null; asked: string | null; state: string }
+/** 계기 「스스로」인 일 중 기간 안에 기록이 있는 것. 판단 문구는 쓰지 않고 날짜·상태만. */
+export function aheadRows(wl: Worklog, start: string, end: string): AheadRow[] {
+  // 사안 없는 정기 일지는 units 에 없으므로 한 건짜리로 더한다.
+  const loose: Unit[] = wl.entries.filter((e) => !e.deleted && !e.caseId && entryKind(e) === "정기" && e.detail?.trigger === "스스로")
+    .map((e) => ({ key: `e:${e.id}`, title: e.text, area: e.area, kind: "정기", case: null, entries: [e], confirmedOn: null, endedOn: null }));
+  return [...units(wl), ...loose].filter((u) => u.entries.some((e) => e.date >= start && e.date <= end) && story(u, end).trigger === "스스로").map((u) => {
+    const es = u.entries.filter((e) => e.date <= end), last = <K extends "toldOn" | "askedOn">(k: K) => es.map((e) => e.detail?.[k]).filter((x): x is string => !!x).at(-1) ?? null;
+    const did = es.find((e) => e.detail?.resultDate)?.detail!.resultDate ?? es.at(-1)!.date;
+    const st = u.kind === "정기" ? "완료" : stateAt(u, end) === "결과 확인" ? "완료" : stateAt(u, end);
+    return { did, what: u.title.trim(), told: last("toldOn"), asked: last("askedOn"), state: st };
+  }).sort((a, b) => (a.did < b.did ? -1 : a.did > b.did ? 1 : 0));
 }
 
 // ───────── 가-5 대표께서 내린 결정 ─────────

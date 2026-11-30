@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
 import { completeTodo } from "./todos";
-import { decisionRows, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
+import { aheadRows, decisionRows, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
 import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
 import { buildHtml } from "./paper";
 
@@ -36,7 +36,7 @@ describe("계기·결정·지표(가-4·5·7)", () => {
     E({ id: "b", kind: "개선", date: "2099-01-11", detail: { trigger: "대표 지시", action: "비교표 작성", decision: { by: "대표이사", what: "절차 바꿈", outcome: "승인", date: "2099-01-20" } } }),
     E({ id: "c", date: "2099-01-15", redo: { cause: "다른 담당자·부서" } }),
   ], months: { "2099-01": { closeDays: 5, updatedAt: t } } };
-  it("대표 지시 2건 중 1건 결과 확인", () => expect(triggerCounts(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ trigger: "대표 지시", total: 2, done: 1 }]));
+  it("대표 지시 2건 중 1건 결과 확인", () => expect(triggerCounts(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ trigger: "대표 지시", total: 2, done: 1, routine: 0 }]));
   it("결정 표는 대표 결정과 내가 준비한 자료를 나눈다", () =>
     expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ date: "2099-01-20", what: "대표이사 「절차 바꿈」 승인", about: "b", mine: "01. 11. 비교표 작성".replace("01. 11.", "1. 11.") }]));
   it("매달 같은 기준 지표", () => expect(monthMetrics(wl, "2099-01-01", 3, "2099-02-01")).toEqual([{ month: "2099-01", closeDays: 5, redo: 1, corrected: 1, kept: 0, keptTotal: 0 }]));
@@ -113,5 +113,26 @@ describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)"
       r = editLine(r, k, r.items.find((x) => x.key === k)!.text + " 세액 절감", t);
       expect(lint(r, ww).some((x) => x.key === k && /절감/.test(x.why))).toBe(flagged);
     }
+  });
+});
+
+describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
+  const w: Worklog = { ...emptyWorklog(), entries: [
+    E({ id: "p1", date: "2099-01-05", kind: "정기", text: "인증 만료 전 갱신 신청", detail: { trigger: "스스로", toldOn: "2099-01-06", askedOn: "2099-01-09" } }),
+    E({ id: "p2", date: "2099-01-07", kind: "개선", text: "예금 만기 운용안", detail: { trigger: "스스로" } }),
+    E({ id: "p3", date: "2099-01-07", kind: "정기", text: "주간 보고" }),
+  ] };
+  it("처리한 날·대표께 알린 날·지금 상태, 뒤에 물으면 날짜를 나란히", () => {
+    const rows = aheadRows(w, "2099-01-05", "2099-01-11");
+    expect(rows.map((x) => [x.what, x.told, x.asked, x.state])).toEqual([
+      ["인증 만료 전 갱신 신청", "2099-01-06", "2099-01-09", "완료"],
+      ["예금 만기 운용안", null, null, "진행 중"]]);
+    const html = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
+    expect(html).toContain("지시 없이 스스로 한 일");
+    expect(html).toContain("1. 5. 처리, 1. 9. 대표 문의 때 이미 완료");
+    expect(html).not.toMatch(/지시했어야|먼저 챙김/);
+  });
+  it("정기 업무의 계기는 건수로만", () => {
+    expect(triggerCounts(w, "month", "2099-01-01", "2099-01-31").find((x) => x.trigger === "스스로")).toEqual({ trigger: "스스로", total: 1, done: 0, routine: 1 });
   });
 });
