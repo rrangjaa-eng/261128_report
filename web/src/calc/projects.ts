@@ -159,7 +159,8 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const net = Math.round(amt / 1.1);
     const r = get(code);
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
-    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net));
+    // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
+    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net || Math.abs(l.debit - amt / 1.1) < 1));
     if (!cands.length) {
       r.pending.amount += amt; r.pending.ids.push(pid);
       r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너) });
