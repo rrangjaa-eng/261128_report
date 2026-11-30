@@ -1,0 +1,82 @@
+// 모은 자료로 점검 4가지를 돌리고, 화면에 보일 것(어긋난 계정·부호 반대 비율·중복·못 읽은 줄)을 모은다. 브라우저 안 계산.
+import { normalizeJournal } from "./journal";
+import { normalizeOpening, accountBalances } from "./ledger";
+import { kindOf, type Kind } from "./accounts";
+import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
+import type { CheckInputs } from "./fromCaptures";
+
+export interface MismatchRow {
+  account: string; name: string; kind: Kind | null;
+  computed: number; trial: number | null; diff: number | null;
+  /** 차이가 우리가 읽은 초기이월 잔액의 2배 — 초기이월 부호를 뒤집으면 맞는 계정. */
+  flip: boolean;
+}
+export interface IntegrityReport {
+  checks: CheckResult[];
+  mismatches: MismatchRow[];
+  /** 어긋난 계정(차이를 아는 것) 중 부호를 뒤집으면 맞는 수와 그 종류. 어긋남이 없으면 null. */
+  flip: { matched: number; of: number; kinds: Partial<Record<Kind, number>> } | null;
+  duplicates: number;
+  unreadable: { source: string; reason: string }[];
+  meta: { asOf: string | null; asOfFrom: string; openingPart: string | null; journalLines: number };
+}
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+
+export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
+  const j = normalizeJournal(inp.journalRows);
+  const o = inp.opening ? normalizeOpening(inp.opening.rows) : null;
+
+  let trialCheck: CheckResult;
+  if (inp.trial && !inp.trial.asOf) {
+    trialCheck = { id: "trial-balance", status: "unknown", title: "시산표와 계정 잔액", detail: "시산표 기준일을 몰라 맞춰 볼 수 없습니다." };
+  } else {
+    trialCheck = trialBalanceMatch(o?.entries ?? null, j.lines, inp.trial?.rows ?? null, inp.trial?.asOf ?? "");
+  }
+
+  // 계정 이름: 시산표 → 분개장 → 초기이월 순으로 먼저 나온 것.
+  const names = new Map<string, string>();
+  const name = (code: string, n: unknown) => { const s = str(n); if (s && !names.has(code)) names.set(code, s); };
+  for (const r of inp.trial?.rows ?? []) name(str(r.cd_acctit), r.nm_acctit);
+  for (const l of j.lines) name(l.account, l.accountName);
+  for (const e of o?.entries ?? []) name(e.account, e.name);
+
+  const openBal = accountBalances(o?.entries ?? [], []);
+  const mismatches: MismatchRow[] = (trialCheck.rows ?? []).map((r) => {
+    const account = String(r.account), diff = r.diff as number | null;
+    const op = openBal.get(account)?.opening ?? 0;
+    return {
+      account, name: names.get(account) ?? "", kind: kindOf(account),
+      computed: r.computed as number, trial: r.trial as number | null, diff,
+      flip: diff !== null && op !== 0 && Math.abs(diff - 2 * op) < 1e-6,
+    };
+  }).sort((a, b) => (b.diff === null ? -1 : Math.abs(b.diff)) - (a.diff === null ? -1 : Math.abs(a.diff)));
+
+  const known = mismatches.filter((m) => m.diff !== null);
+  let flip: IntegrityReport["flip"] = null;
+  if (known.length) {
+    const kinds: Partial<Record<Kind, number>> = {};
+    for (const m of known) if (m.flip && m.kind) kinds[m.kind] = (kinds[m.kind] ?? 0) + 1;
+    flip = { matched: known.filter((m) => m.flip).length, of: known.length, kinds };
+  }
+
+  // 받은 줄 수: 자료마다 비교해 하나라도 모자라면 어긋남, 하나라도 모르면 확인 못 함.
+  const per = inp.counts.map((c) => ({ c, r: countMatch(c.received, c.reported) }));
+  const status = !per.length ? "unknown" : per.some((x) => x.r.status === "fail") ? "fail" : per.some((x) => x.r.status === "unknown") ? "unknown" : "ok";
+  const countCheck: CheckResult = {
+    id: "count-match", status, title: "받은 줄 수",
+    detail: per.length
+      ? per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄${c.reported === null ? "(전체 건수 모름)" : c.reported === c.received ? "" : ` / 전체 ${c.reported.toLocaleString("ko-KR")}건`}`).join(" · ")
+      : "받은 자료가 없습니다.",
+  };
+
+  return {
+    checks: [trialCheck, voucherBalanced(j.lines), countCheck, freshness(j.lines, today)],
+    mismatches, flip, duplicates: j.duplicates,
+    unreadable: [
+      ...j.unreadable.map((u) => ({ source: "분개장", reason: u.reason })),
+      ...(o?.unreadable ?? []).map((u) => ({ source: "초기이월", reason: u.reason })),
+    ],
+    meta: { asOf: inp.trial?.asOf ?? null, asOfFrom: inp.trial?.asOfFrom ?? "", openingPart: inp.opening?.part ?? null, journalLines: j.lines.length },
+  };
+}

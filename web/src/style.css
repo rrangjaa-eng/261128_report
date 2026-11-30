@@ -43,3 +43,22 @@ td:first-child { word-break: break-all; }
 .tool-msg { margin: 10px 0 2px; font-size: 14px; }
 .tool-list { margin: 8px 0 0; padding-left: 1.2em; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .tool-btn { flex: 1 1 100%; } }
+/* 정합성 점검: 지금 모으기 진행(.step)과 같은 줄 모양 */
+.checks { border-bottom: 1px solid var(--ink); }
+.check-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.check { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.check-state { flex: 0 0 5.5em; color: var(--muted); }
+.check.is-ok .check-state { color: var(--ink); }
+.check.is-fail .check-state { color: #a12020; font-weight: 600; }
+.check-title { font-weight: 600; flex: 0 0 9em; }
+.check-note { color: var(--muted); flex: 1 1 200px; overflow-wrap: anywhere; }
+.check-sub { flex: 1 1 100%; margin: 0; color: #8a4b00; }
+.check-more { flex: 1 1 100%; min-width: 0; }
+.check-more summary { cursor: pointer; color: var(--ink); padding: 4px 0; }
+.check-more table { margin-top: 4px; }
+.check-more .meta { margin-top: 2px; }
+.mm td:first-child { word-break: normal; overflow-wrap: anywhere; }
+.mm-kind { display: block; color: var(--muted); font-size: 12px; }
+.mm.is-flip .mm-kind { color: #8a4b00; }
+.check-reasons { margin: 4px 0 0; padding-left: 1.2em; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 480px) { .check-title { flex-basis: auto; } .check-more th, .check-more td { padding: 6px 4px; } }
