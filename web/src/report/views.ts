@@ -141,7 +141,8 @@ ${table(["거래처", "건수|n", "받은 돈|n", "평균|n", "가장 늦음|n"]
 
 <details class="more" id="r-o-flow"><summary>달마다 자금 (${month(m.asOf.slice(0, 7))}까지 실제, 그 뒤 자금계획)</summary>
 ${table(["달", "들어온·올|n", "나간·갈|n", "달말 잔액|n"], allFlows.map((f) =>
-  `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n">${won(f.end)}</td></tr>`))}
+  `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${f.deposit ? ` <span class="meta">정기예금 ${f.deposit > 0 ? "넣음" : "뺌"} ${won(Math.abs(f.deposit))}</span>` : ""}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n">${won(f.end)}</td></tr>`))}
+<p class="meta">보통예금과 정기예금 사이에 옮긴 돈은 들어온·나간 돈에 넣지 않고 달 옆에 따로 적었습니다.</p>
 </details>
 </section>`)}
 
@@ -160,7 +161,7 @@ ${teamSection(m)}
 ${table(["내용", "금액(원)|n", ""], [
   ...lm.inItems.map((x) => row(m, `in-${x.id}`, `<td>들어옴 · ${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td class="n">${evBtn(m, `in-${x.id}`)}</td>`, 3)),
   ...lm.outItems.map((x) => row(m, `out-${x.id}`, `<td>나감 · ${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td class="n">${evBtn(m, `out-${x.id}`)}</td>`, 3)),
-], `<tr><th>들어온 합계</th><td class="n">${won(lm.inTotal)}</td><td></td></tr><tr><th>나간 합계</th><td class="n">${won(lm.outTotal)}</td><td></td></tr>`)}
+], `<tr><th>들어온 합계</th><td class="n">${won(lm.inTotal)}</td><td></td></tr><tr><th>나간 합계</th><td class="n">${won(lm.outTotal)}</td><td></td></tr>${lm.deposit ? `<tr><th>정기예금 ${lm.deposit > 0 ? "넣음" : "뺌"}(위 합계에 없음)</th><td class="n">${won(Math.abs(lm.deposit))}</td><td></td></tr>` : ""}`)}
 <details class="more" id="r-cost"><summary>비용 계정별 ${m.costAccounts.length}개 (세목은 펼쳐 봄)</summary>
 ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAccounts.map((c) => {
   const r = `acc-${c.code}`;

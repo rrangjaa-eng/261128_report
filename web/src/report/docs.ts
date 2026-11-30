@@ -198,9 +198,11 @@ function monthsTable(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
     low: { i: lowI, text: `가장 적음 ${short(rows[lowI].end)}` } }) : "";
   const mc = (f: MonthFlow) => `<td>${month(f.month, y)}${mark(f.complete)}</td>`;
   const lastR = rows[rows.length - 1];
+  const deps = ms.filter((f) => f.deposit);
+  const depLine = deps.length ? `<br>※ 정기예금에 넣고 뺀 돈은 들어올·나갈 돈에 넣지 않음: ${deps.map((f) => `${month(f.month, y)} ${f.deposit! > 0 ? "넣음" : "뺌"} ${eok(Math.abs(f.deposit!))}`).join(", ")}.` : "";
   const expLine = hasExp && lastR ? `<br>※ 예상 지급·입금(자금계획에 아직 없는 돈)까지 넣으면 ${month(lastR.month, y)} 말 잔액 <b>${eok(lastR.endExp)}원</b>.` : "";
   return chart + grid(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(eok(f.in))}${n(eok(f.out))}${n(figE(`flow-${f.month}`, f.end))}</tr>`)) +
-    remark(`달말 잔액: 자금계획대로 돈이 오간 뒤 남는 돈${keepIncl(m)}.${ev.length ? `<br>※ 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}${expLine}`);
+    remark(`달말 잔액: 자금계획대로 돈이 오간 뒤 남는 돈${keepIncl(m)}.${ev.length ? `<br>※ 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}${depLine}${expLine}`);
 }
 
 // ───────── 대표 주간 ─────────
@@ -289,13 +291,15 @@ function inOutAnnex(m: ReportModel) {
   const rows = (xs: { id: string; label: string; amount: number }[], pre: string, kind: string) =>
     xs.map((x, i) => `<tr>${i === 0 ? `<td rowspan="${xs.length}">${kind}</td>` : ""}<td>${ref(`${pre}-${x.id}`, esc(x.label))}</td>${n(figE(`${pre}-${x.id}`, x.amount))}</tr>`);
   return grid(["구분", "내용", "금액|n"], [...rows(lm.inItems, "in", "들어온 돈"), `<tr class="subtotal"><th colspan="2">들어온 돈 합계</th>${n(eok(lm.inTotal))}</tr>`,
-    ...rows(lm.outItems, "out", "나간 돈"), `<tr class="subtotal"><th colspan="2">나간 돈 합계</th>${n(eok(lm.outTotal))}</tr>`]);
+    ...rows(lm.outItems, "out", "나간 돈"), `<tr class="subtotal"><th colspan="2">나간 돈 합계</th>${n(eok(lm.outTotal))}</tr>`,
+    ...(lm.deposit ? [`<tr><th colspan="2">정기예금 ${lm.deposit > 0 ? "넣음" : "뺌"}(위 합계에 없음)</th>${n(eok(Math.abs(lm.deposit)))}</tr>`] : [])]);
 }
 
 export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const lm = m.lastMonth, p = m.profit, y = m.asOf.slice(0, 4), pm = m.prevMonth, od = m.overdue;
   const nowEnd = m.yearMonths.find((f) => f.month === lm.month)?.end ?? m.fourWeeks.opening;
-  const start = nowEnd - lm.inTotal + lm.outTotal;
+  const dep = lm.deposit ?? 0;   // 정기예금에 넣은 돈(뺀 돈 −): 들어온·나간 돈에 없음
+  const start = nowEnd - lm.inTotal + lm.outTotal + dep;
   const c = mark(lm.complete);
   const low6 = m.sixMonths.length ? m.sixMonths.reduce((a, f) => (f.end < a.end ? f : a)) : null;
   const six = withExpected(m.sixMonths), low6e = six.some((f) => f.endExp !== f.end) ? six.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
@@ -314,7 +318,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
     ]),
     body:
       item(1, "돈", sub(0, `${month(lm.month)} 돈 흐름${c}`, grid(["달초 잔액|n", "들어온 돈|n", "나간 돈|n", "달말 잔액|n"],
-          [`<tr>${n(eok(start))}${n(figE("inout", lm.inTotal))}${n(figE("inout", lm.outTotal))}${n(figE(`flow-${lm.month}`, nowEnd))}</tr>`]) + remark("들고 난 큰 항목은 붙임 1")) +
+          [`<tr>${n(eok(start))}${n(figE("inout", lm.inTotal))}${n(figE("inout", lm.outTotal))}${n(figE(`flow-${lm.month}`, nowEnd))}</tr>`]) + remark(`들고 난 큰 항목은 붙임 1.${dep ? ` 정기예금에 ${dep > 0 ? "넣은" : "뺀"} ${eok(Math.abs(dep))}은 들어온·나간 돈에 넣지 않음.` : ""}`)) +
         sub(1, "앞으로 6개월(자금계획 기준)", monthsTable(m, m.sixMonths, y))) +
       item(2, "이익", m.teams.some((t) => t.profitYtd != null) ? sub(0, "회사", profitGrid(m, pm?.profit)) + sub(1, "팀별(올해)", teamProfitTable(m)) : profitGrid(m, pm?.profit)) +
       item(3, "팀별 실적", teamTable(m, true)),
@@ -339,7 +343,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const yearRows = [...m.yearMonths, ...m.sixMonths].filter((f, i, a) => f.month.startsWith(y) && a.findIndex((g) => g.month === f.month) === i);
   const tY = m.teams.reduce((a, t) => a + t.targetYtd, 0);
   const first = m.yearMonths[0];
-  const start = first ? first.end - first.in + first.out : null;
+  const start = first ? first.end - first.in + first.out + (first.deposit ?? 0) : null;
   const rate = p.ytd.revenue ? (profitOf(p.ytd) / p.ytd.revenue) * 100 : null;
   const weak = m.projects.filter((x) => { const r = projectRates(x); return (r.plan != null && r.expected != null && r.expected < r.plan - 5) || projectBudget(x).over > 0; });
   return paper({ m, kind: "연간", title: `${y}년 연간 경영 보고`, to: "대표이사", approve: ["담당", "대표이사"],

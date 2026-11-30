@@ -230,23 +230,41 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const byVoucher = new Map<string, JournalLine[]>();
   for (const l of lines) { const k = `${l.date}-${l.voucher}`; (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
   // 묶는 열쇠는 거래처코드(없으면 상대 계정코드). 이름은 보이는 글자로만 쓴다(이름이 같은 다른 거래처를 합치거나, 이름 표기가 다른 같은 거래처를 나누지 않게).
+  const isDeposit = (code: string) => inGroup(code, "deposit");
   const cashMoves = (from: string, to: string) => {
     const ins = new Map<string, { label: string; amount: number; ids: string[] }>(), outs = new Map<string, { label: string; amount: number; ids: string[] }>();
-    for (const l of lines) {
-      if (l.date < from || l.date > to || !isCash(l.account)) continue;
-      const other = byVoucher.get(`${l.date}-${l.voucher}`)!.find((x) => !isCash(x.account));
-      if (!other) continue; // 계좌 간 이체
-      // 예금 줄 자기 거래처는 은행(신한은행 등)이라 묶는 열쇠로 쓰지 않는다(쓰면 한 달 돈이 '신한은행' 한 줄로 묶였음). 상대 줄 거래처, 없으면 상대 계정.
-      const oth = tradeKey(other.tradeCode);
-      const key = oth ? `t:${oth}` : `a:${other.account}`;
-      const label = oth ? other.tradeName || other.tradeCode : other.accountName || other.account;
-      const net = l.debit - l.credit;
+    let deposit = 0;   // 정기예금에 넣은 돈(뺀 돈은 −): 들어온·나간 돈에 넣지 않는다(사용자 결정 2026-11-30)
+    const add = (net: number, key: string, label: string, id: string) => {
+      if (!net) return;
       const bucket = net >= 0 ? ins : outs;
       const v = bucket.get(key) ?? { label, amount: 0, ids: [] };
-      v.amount += Math.abs(net); v.ids.push(lineId(l));
+      v.amount += Math.abs(net); v.ids.push(id);
       bucket.set(key, v);
+    };
+    const doneV = new Set<string>();
+    for (const l of lines) {
+      if (l.date < from || l.date > to || !isCash(l.account)) continue;
+      const vk = `${l.date}-${l.voucher}`;
+      const vls = byVoucher.get(vk)!;
+      const others = vls.filter((x) => !isCash(x.account) && !isDeposit(x.account));
+      // 예금 줄 자기 거래처는 은행(신한은행 등)이라 묶는 열쇠로 쓰지 않는다(쓰면 한 달 돈이 '신한은행' 한 줄로 묶였음). 상대 줄 거래처, 없으면 상대 계정.
+      const keyOf = (o: JournalLine) => { const t = tradeKey(o.tradeCode); return t ? [`t:${t}`, o.tradeName || o.tradeCode] : [`a:${o.account}`, o.accountName || o.account]; };
+      if (vls.some((x) => isDeposit(x.account))) {
+        // 정기예금이 낀 전표는 전표 하나로 본다: 정기예금 몫은 deposit, 나머지(만기 이자 등)만 들고 난 돈.
+        if (doneV.has(vk)) continue;
+        doneV.add(vk);
+        const cashNet = vls.filter((x) => isCash(x.account)).reduce((t, x) => t + x.debit - x.credit, 0);
+        const dep = vls.filter((x) => isDeposit(x.account)).reduce((t, x) => t + x.debit - x.credit, 0);
+        deposit += dep;
+        const rest = cashNet + dep;
+        if (rest && others[0]) { const [k, lb] = keyOf(others[0]); add(rest, k!, lb!, lineId(l)); }
+        continue;
+      }
+      if (!others[0]) continue; // 계좌 간 이체
+      const [k, lb] = keyOf(others[0]);
+      add(l.debit - l.credit, k!, lb!, lineId(l));
     }
-    return { ins, outs };
+    return { ins, outs, deposit };
   };
   const top = (m: Map<string, { label: string; amount: number; ids: string[] }>, pre: "in" | "out"): FlowItem[] => {
     const xs = [...m.entries()].sort((a, b) => b[1].amount - a[1].amount);
@@ -360,7 +378,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     const sum = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
     return {
       month: isoM(m), in: sum(mv.ins), out: sum(mv.outs), end: (start.balance ?? 0) - netAfter(endOfMonth(m)),
-      expIn: 0, expOut: 0, events: [], complete: monthDone(m),
+      expIn: 0, expOut: 0, events: [], complete: monthDone(m), deposit: mv.deposit,
     };
   });
   const mf = forecastMonths({ start, plan: plan.items, extra: [], loans: loanRows, lines, opening, expected: expectedEv });
@@ -439,7 +457,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, target: teams.reduce((t, x) => t + x.targetMonth, 0), invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
-    lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), complete: monthDone(lastMonthM) },
+    lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), deposit: lm.deposit, complete: monthDone(lastMonthM) },
     sixMonths, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth) },
