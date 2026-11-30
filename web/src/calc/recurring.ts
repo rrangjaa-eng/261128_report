@@ -19,20 +19,22 @@
 // - 자금계획에 같은 거래처코드의 지급이 그달에 있으면 넣지 않는다(inPlan). 거래처코드가 없는 돈(급여 등)은
 //   그달 자금계획에 원전표·거래처코드가 없는 지급 줄이 평균의 50~150% 금액으로 있으면 그 줄일 수 있어 넣지 않고 확인 필요(check).
 // - 확정 잔액에는 넣지 않는다. forecastWeeks·forecastMonths 의 expected 로만 넘긴다.
-import { groupOf, inGroup, plSection } from "./accounts";
+import { groupOf, inGroup, openingToBalance, plSection } from "./accounts";
+import { parseAmount } from "./money";
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
 import { linkPlanToJournal, tradeKey, voucherKey } from "./keys";
 import { thisWeekFriday } from "./inflow";
 import { addMonths, endOfMonth, monthOf } from "./util";
 import type { RawRow } from "./journal";
-import { payables } from "./receivables";
 
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
 const cardCompany = (name: string) => /^([^_\s]+)_\d{3,4}$/.exec(name.trim())?.[1] ?? null;
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
 const isAccrual = (l: JournalLine) => inGroup(l.account, "accrued") || groupOf(l.account) === "262";
+/** 카드 전표 줄: 미지급금(253) 또는 미지급비용(262, 예전 프로그램 실제 자료는 이쪽) 중 거래처 이름이 '카드사_끝번호'. */
+const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompany(l.tradeName) : null);
 
 /** 금액을 정한 근거. lastMonth 직전 달 실제 · lastYear 작년 같은 달 실제 · cardUnpaid 장부의 안 낸 카드 대금 · average 앞 석 달 평균. */
 export type RecurringBasis = "lastMonth" | "lastYear" | "cardUnpaid" | "average";
@@ -65,9 +67,9 @@ function keyOf(l: JournalLine): { key: string; label: string } | null {
   const name = l.accountName ? l.accountName.replace(/\(.*\)$/, "") : g;
   if (sec === "판관비" && !inGroup(l.account, "depreciation")) return { key: `sga:${g}${t ? `:${t}` : ""}`, label: t ? `${name} ${l.tradeName || t}` : name };
   if (sec === "영업외비용") return { key: `nonop:${g}${t ? `:${t}` : ""}`, label: t ? `${name} ${l.tradeName || t}` : name };
+  const card = cardOf(l);
+  if (card) return { key: `card:${card}`, label: `${card} 카드 대금` };
   if (inGroup(l.account, "accrued")) {
-    const card = cardCompany(l.tradeName);
-    if (card) return { key: `card:${card}`, label: `${card} 카드 대금` };
     return { key: `ap:${t}`, label: t ? `${l.tradeName || t} 미지급금 지급` : "미지급금 지급(거래처코드 없음)" };
   }
   if (g === "262") return { key: `acc:${t}`, label: t ? `${l.tradeName || t} 미지급비용 지급` : "미지급비용 지급(거래처코드 없음)" };
@@ -75,7 +77,9 @@ function keyOf(l: JournalLine): { key: string; label: string } | null {
 }
 const accrualKey = (l: JournalLine): string | null => {
   const t = tradeKey(l.tradeCode);
-  if (inGroup(l.account, "accrued")) { const card = cardCompany(l.tradeName); return card ? `card:${card}` : `ap:${t}`; }
+  const card = cardOf(l);
+  if (card) return `card:${card}`;
+  if (inGroup(l.account, "accrued")) return `ap:${t}`;
   return groupOf(l.account) === "262" ? `acc:${t}` : null;
 };
 
@@ -132,18 +136,26 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   // 카드사별 안 낸 미지급금(장부일). 카드 거래처코드는 미지급금 줄의 거래처 이름 모양(카드사_끝번호)으로 고른 줄의 코드만 쓴다.
   const cardTrades = new Map<string, Set<string>>();
   for (const l of all) {
-    if (!inGroup(l.account, "accrued")) continue;
-    const card = cardCompany(l.tradeName), t = tradeKey(l.tradeCode);
+    const card = cardOf(l), t = tradeKey(l.tradeCode);
     if (card && t) (cardTrades.get(card) ?? cardTrades.set(card, new Set()).get(card)!).add(t);
   }
   // 안 낸 금액을 최근 카드 전표부터 채워 '쓴 달'별로 나눈다(먼저 세운 것부터 갚는다고 봄). 결제 달 m 은 m 앞 달까지 세운 몫을 낸다고 본다.
   const unpaidBy = new Map<string, Map<string, number>>();
   if (openingRows) {
-    const bal = new Map(payables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance]));
+    // 카드 거래처의 미지급금·미지급비용 잔액(대변 +) = 초기이월 + 올해 분개장.
+    const bal = new Map<string, number>();
+    const addBal = (t: string, v: number) => bal.set(t, (bal.get(t) ?? 0) + v);
+    for (const r of openingRows) {
+      const code = String(r.cd_acctit ?? ""), amt = parseAmount(r.mn_amt), t = tradeKey(r.cd_trade);
+      if (!t || amt === null || !(inGroup(code, "accrued") || groupOf(code) === "262")) continue;
+      const b = openingToBalance(code, amt, String(r.nm_acctit ?? ""));
+      if (b !== null) addBal(t, -b);
+    }
+    for (const l of lines) if (l.date <= asOf && isAccrual(l)) addBal(tradeKey(l.tradeCode), l.credit - l.debit);
     for (const [card, ts] of cardTrades) {
       let left = Math.max(0, [...ts].reduce((a, t) => a + (bal.get(t) ?? 0), 0));
       const byMonth = new Map<string, number>();
-      const credits = all.filter((l) => inGroup(l.account, "accrued") && l.credit > 0 && ts.has(tradeKey(l.tradeCode))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+      const credits = all.filter((l) => isAccrual(l) && l.credit > 0 && ts.has(tradeKey(l.tradeCode))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
       for (const l of credits) {
         if (left <= 0) break;
         const v = Math.min(left, l.credit); left -= v;

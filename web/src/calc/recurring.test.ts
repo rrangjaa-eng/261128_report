@@ -109,5 +109,13 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     // 초기이월이 없으면 평균
     expect(recurringOutflows(more, [], "20261110", "20261231").events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 300_000]);
   });
+  it("카드 전표가 미지급비용(262)에 있어도 카드사로 묶고 안 낸 금액을 셈", () => {
+    const to262 = (l: JournalLine) => (l.account === "25300" ? { ...l, account: "26200" } : l);
+    const opening = [{ cd_acctit: "26200", cd_trade: "K1", nm_trade: "가상카드_1111", mn_amt: 400_000 }];
+    const more = [...lines, L("20261105", "c2", "81100", 450_000, 0), L("20261105", "c2", "45100", 150_000, 0), L("20261105", "c2", "25300", 0, 600_000, "K1", "가상카드_1111")].map(to262);
+    const q = recurringOutflows(more, [], "20261110", "20261231", [], opening);
+    expect(q.items.map((i) => i.key)).toContain("card:가상카드");
+    expect(q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 450_000]);
+  });
 });
 
