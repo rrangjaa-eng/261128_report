@@ -97,3 +97,23 @@ describe("지급 요청 대조", () => {
     expect(h2).toContain("자금계획에 없던 요청");
   });
 });
+
+describe("프로젝트 예산", () => {
+  it("남은 예산·예산 넘음·끝날 때 예상 원가(옛 규칙)", async () => {
+    const { projectBudget } = await import("./derive");
+    const m = makeSample();
+    const p = (id: string) => projectBudget(m.projects.find((x) => x.id === id)!);
+    expect(p("P2604")).toMatchObject({ remain: 14_000_000, over: 0, endCost: 262_000_000 });
+    expect(p("P2611")).toMatchObject({ remain: 0, over: 14_000_000, endCost: 182_000_000 });
+    expect(p("P2601")).toMatchObject({ remain: 0, endCost: 133_000_000 });   // 끝난 프로젝트는 쓴 돈만
+    expect(renderOwn(m, { added: new Set() })).toContain("예산 넘음 14,000,000");
+  });
+  it("예상 금액은 확정 잔액에 들어가지 않고 따로 쌓인다", () => {
+    const m = makeSample();
+    const pj = projection(m, { added: new Set() });
+    const net = m.fourWeeks.expected.reduce((a, e) => a + (e.kind === "들어옴" ? e.amount : -e.amount), 0);
+    expect(pj.weeks[3].endExp - pj.weeks[3].end).toBe(net);
+    m.fourWeeks.expected = [];
+    expect(projection(m, { added: new Set() }).weeks[3].end).toBe(pj.weeks[3].end);
+  });
+});

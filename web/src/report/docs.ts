@@ -1,7 +1,7 @@
 // 대표 주간·월간·연간, 팀장 월간 보고서. 종이 보고서 양식(결재란·기준일·핵심 숫자·번호 절·"끝.")으로 그린다.
 // 월간은 주간에, 연간은 월간에 절을 더한다. 숫자·글자는 #own/<ref> 로 본인 확인표와 이어진다.
 import type { MonthFlow, Payout, Project, ReportModel } from "./model";
-import { projectFourWeeks, projectRates, profitOf, sum, topBottom, type Projection } from "./derive";
+import { projectFourWeeks, projectRates, profitOf, sum, topBottom, withExpected, type Projection } from "./derive";
 import { PENDING, day, esc, fig, md, month, pct, ratio, ref, won } from "./format";
 
 export interface ViewState { added: Set<string> }
@@ -16,6 +16,8 @@ const payRef = (m: ReportModel, id: string) => (m.unplannedRequests.some((q) => 
 export const teamName = (m: ReportModel, id: string) => m.teams.find((t) => t.id === id)?.name ?? "";
 export const pend = (complete: boolean) => (complete ? "" : ` ${PENDING}`);
 const lastOf = <T,>(xs: T[]) => xs[xs.length - 1];
+/** 표 안 작은 글씨: "예상 +44,000,000 별도" */
+const expLine = (n: number, sign: string) => (n ? `<span class="sub">예상 ${sign}${won(n)}</span>` : "");
 const mark = (complete: boolean) => (complete ? "" : "*");
 
 export const table = (cols: string[], rows: string[], foot = "") =>
@@ -72,8 +74,9 @@ function cashWeek(m: ReportModel, st: ViewState, pj: Projection): string {
       `${pays.length}건 · 합계 ${won(pj.payTotal)}원 · 지급 요청은 인트라넷 지급요청서와 대조한 결과`),
     sub("앞으로 4주 잔액",
       table(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n"], pj.weeks.map((w, i) =>
-        `<tr><td><b>${["이번 주", "다음 주", "3주째", "4주째"][i] ?? `${i + 1}주째`}</b><span class="sub">${md(w.from)}~${md(w.to)}</span></td><td class="n">${won(w.in)}</td><td class="n">${won(w.out)}</td><td class="n"><b>${fig(`fw-w${i}`, w.end)}</b></td></tr>`)),
-      `시작: 오늘 계좌 잔액 ${fig("acct", m.fourWeeks.opening)}원 · 가장 적은 날 ${day(pj.low.date)} ${fig("fw-low", pj.low.balance)}원`),
+        `<tr><td><b>${["이번 주", "다음 주", "3주째", "4주째"][i] ?? `${i + 1}주째`}</b><span class="sub">${md(w.from)}~${md(w.to)}</span></td><td class="n">${won(w.in)}${expLine(w.expIn, "+")}</td><td class="n">${won(w.out)}${expLine(w.expOut, "−")}</td><td class="n"><b>${fig(`fw-w${i}`, w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${fig("exp", w.endExp)}</span>` : ""}</td></tr>`)),
+      `시작: 오늘 계좌 잔액 ${fig("acct", m.fourWeeks.opening)}원 · 가장 적은 날 ${day(pj.low.date)} ${fig("fw-low", pj.low.balance)}원` +
+      (m.fourWeeks.expected.length ? `<br>잔액은 확정분(자금계획·금요일 출금)만 셈. 작은 글씨 「예상」·「예상 포함」은 프로젝트 지급·입금 예상 ${m.fourWeeks.expected.length}건으로, 잔액에 넣지 않고 따로 적음.` : "")),
     sub("입금일 지난 미수금",
       od.length ? table(["거래처", "입금 약속일", "지난 날|n", "금액|n"], od.map((r) =>
         `<tr><td>${ref(`ar-${r.id}`, esc(r.client))}</td><td>${md(r.dueDate)}</td><td class="n">${r.daysLate}일</td><td class="n">${fig(`ar-${r.id}`, r.amount)}</td></tr>`),
@@ -90,10 +93,14 @@ function cashMonth(m: ReportModel): string {
     sub(`${month(lm.month)}${mark(lm.complete)} 들어온 돈`, items(lm.inItems, "in", lm.inTotal)),
     sub(`${month(lm.month)}${mark(lm.complete)} 나간 돈`, items(lm.outItems, "out", lm.outTotal)),
     sub("앞으로 6개월 잔액",
-      table(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], m.sixMonths.map((f) =>
-        `<tr><td>${monthCell(f, y)}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n"><b>${fig(`flow-${f.month}`, f.end)}</b></td></tr>`)),
-      "자금계획 기준 · 대출 상환과 세금은 달 아래에 적음"),
+      flowTable(m.sixMonths, y), "잔액은 자금계획(확정) 기준 · 작은 글씨 「예상 포함」은 예상까지 넣었을 때 · 대출 상환과 세금은 달 아래"),
   ].join("");
+}
+
+/** 앞으로 달마다 잔액: 확정 잔액(굵게) + 예상 들고 남·예상까지 넣은 잔액(작은 글씨). 예상은 첫 달부터 쌓는다. */
+function flowTable(ms: MonthFlow[], y: string) {
+  return table(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], withExpected(ms).map((f) =>
+    `<tr><td>${monthCell(f, y)}</td><td class="n">${won(f.in)}${expLine(f.expIn, "+")}</td><td class="n">${won(f.out)}${expLine(f.expOut, "−")}</td><td class="n"><b>${fig(`flow-${f.month}`, f.end)}</b>${f.endExp !== f.end ? `<span class="sub">예상 포함 ${won(f.endExp)}</span>` : ""}</td></tr>`));
 }
 
 // ───────── 2. 매출·실적 ─────────
@@ -148,9 +155,7 @@ function yearPart(m: ReportModel): string {
     sub(`수익률 높은 프로젝트 ${top.length}개`, table(pcols, top.map((p) => projRow(m, p))), "예상 수익률 = 지금까지 쓴 비용 + 앞으로 들 비용 기준"),
     sub(`수익률 낮은 프로젝트 ${bottom.length}개`, table(pcols, bottom.map((p) => projRow(m, p)))),
     sub("내년 상반기 잔액",
-      table(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], m.nextYear.map((f) =>
-        `<tr><td>${monthCell(f, y)}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n"><b>${fig(`flow-${f.month}`, f.end)}</b></td></tr>`)),
-      "자금계획 기준"),
+      flowTable(m.nextYear, y), "잔액은 자금계획(확정) 기준 · 작은 글씨 「예상 포함」은 예상까지 넣었을 때"),
   ].join("");
 }
 
@@ -161,7 +166,8 @@ function weekKeys(m: ReportModel, st: ViewState, pj: Projection): Key[] {
   const od = m.overdue, s = m.monthSales;
   return [
     { label: `${md(m.fourWeeks.payDate)}(금) 출금`, value: fig("pay", pj.payTotal), note: `${pays.length}건` },
-    { label: "4주 중 가장 적은 잔액", value: fig("fw-low", pj.low.balance), note: pj.low.balance >= 0 ? `${day(pj.low.date)} · 모자라지 않음` : `<b class="bad">${day(pj.low.date)} 모자람</b>` },
+    { label: "4주 중 최저 잔액", value: fig("fw-low", pj.low.balance), note: (pj.low.balance >= 0 ? `${day(pj.low.date)}` : `<b class="bad">${day(pj.low.date)} 모자람</b>`) +
+      (m.fourWeeks.expected.length ? `<br>예상 포함 ${pj.lowExp.balance < 0 ? `<b class="bad">${won(pj.lowExp.balance)}</b>` : won(pj.lowExp.balance)}` : "") },
     { label: "입금일 지난 미수금", value: od.length ? fig("ar", sum(od)) : "없음", note: od.length ? `${od.length}건 · 가장 오래된 것 ${Math.max(...od.map((r) => r.daysLate))}일` : "" },
     { label: `${month(s.month)}${mark(s.complete)} 매출`, value: fig("sales", s.sales), note: `목표의 ${ratio(s.sales, s.target)}%` },
   ];

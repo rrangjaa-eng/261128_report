@@ -166,3 +166,10 @@ a.ref:hover { text-decoration-style: solid; }
 }
 .doc .warn { color: #8a4b00; font-weight: 600; }
 .doc .sub.warn { font-weight: 400; }
+.doc td.n .sub { font-size: 11px; }
+@media (max-width: 560px) { .doc td.n .sub { font-size: 10.5px; letter-spacing: -0.02em; } }
+@media (max-width: 560px) {
+  .paper table { font-size: 12.5px; }
+  .paper th, .paper td { padding: 6px 3px; }
+  .paper td:first-child { word-break: break-all; }
+}

@@ -17,8 +17,12 @@ export interface FourWeeks {
   opening: Won;                                   // 오늘 아침 잔액(계좌 합)
   payDate: string;                                // 이번 금요일
   weeks: { from: string; to: string }[];          // 4개
-  flows: { date: string; in: Won; out: Won }[];   // 날마다 들어올·나갈(금요일 출금 빼고)
+  flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)
+  expected: ExpectedItem[];                        // 예상: 잔액에 넣지 않고 "예상까지 넣으면"으로 따로 보인다
 }
+
+/** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
+export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 
 /** 3. 늦어진 미수금. */
 export interface Receivable { id: string; client: string; amount: Won; dueDate: string; daysLate: number }
@@ -35,7 +39,8 @@ export interface MonthInOut extends Completeness { month: string; inItems: FlowI
 
 /** 6·연간: 한 달 자금 흐름. events: 대출 상환·세금 낼 날. */
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
-export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; events: CashEvent[] }
+/** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
+export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[] }
 
 /** 7. 팀별 실적 대 목표. */
 export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won; targetMonth: Won; actualMonth: Won }
@@ -44,12 +49,12 @@ export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won
 export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won }
 export interface Profit { month: ProfitPeriod; ytd: ProfitPeriod; depreciationYear: Won }
 
-/** 프로젝트: 계획 대 실제, 앞으로 들 예정 비용은 따로. */
+/** 프로젝트: 계획(계약·실행가=원가 예산) 대 실제. requested: 요청·계획됐지만 아직 장부에 없는 비용. done: 끝난 프로젝트. */
 export interface Project {
   id: string; name: string; teamId: string; client: string;
   planRevenue: Won; planCost: Won;
   actualRevenue: Won; actualCost: Won;
-  scheduledCost: Won;
+  requested: Won; done: boolean;
 }
 
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */

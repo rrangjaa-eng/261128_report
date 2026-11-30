@@ -5,16 +5,16 @@ import type { EvidenceLine, MonthFlow, Project, ReportModel, Won } from "../repo
 const M = 1_000_000;
 
 const projects: Project[] = [
-  { id: "P2601", name: "봄 신제품 발표회", teamId: "t1", client: "하늘전자", planRevenue: 180 * M, planCost: 140 * M, actualRevenue: 180 * M, actualCost: 133 * M, scheduledCost: 0 },
-  { id: "P2604", name: "지역 축제 운영", teamId: "t1", client: "푸른시청", planRevenue: 320 * M, planCost: 262 * M, actualRevenue: 240 * M, actualCost: 228 * M, scheduledCost: 51 * M },
-  { id: "P2607", name: "임직원 체육대회", teamId: "t1", client: "바다건설", planRevenue: 95 * M, planCost: 71 * M, actualRevenue: 95 * M, actualCost: 69 * M, scheduledCost: 0 },
-  { id: "P2611", name: "연말 시상식", teamId: "t1", client: "하늘전자", planRevenue: 210 * M, planCost: 168 * M, actualRevenue: 60 * M, actualCost: 92 * M, scheduledCost: 90 * M },
-  { id: "P2602", name: "산업 박람회 부스", teamId: "t2", client: "들녘식품", planRevenue: 140 * M, planCost: 105 * M, actualRevenue: 140 * M, actualCost: 98 * M, scheduledCost: 0 },
-  { id: "P2605", name: "모터쇼 전시관", teamId: "t2", client: "별빛자동차", planRevenue: 460 * M, planCost: 382 * M, actualRevenue: 300 * M, actualCost: 310 * M, scheduledCost: 98 * M },
-  { id: "P2609", name: "도서전 특별관", teamId: "t2", client: "푸른시청", planRevenue: 75 * M, planCost: 60 * M, actualRevenue: 40 * M, actualCost: 31 * M, scheduledCost: 22 * M },
-  { id: "P2603", name: "브랜드 리뉴얼", teamId: "t3", client: "들녘식품", planRevenue: 60 * M, planCost: 36 * M, actualRevenue: 60 * M, actualCost: 33 * M, scheduledCost: 0 },
-  { id: "P2608", name: "홍보 영상 제작", teamId: "t3", client: "바다건설", planRevenue: 42 * M, planCost: 30 * M, actualRevenue: 21 * M, actualCost: 17 * M, scheduledCost: 11 * M },
-  { id: "P2610", name: "전시 그래픽 일체", teamId: "t3", client: "별빛자동차", planRevenue: 38 * M, planCost: 25 * M, actualRevenue: 0, actualCost: 9 * M, scheduledCost: 14 * M },
+  { id: "P2601", name: "봄 신제품 발표회", teamId: "t1", client: "하늘전자", planRevenue: 180 * M, planCost: 140 * M, actualRevenue: 180 * M, actualCost: 133 * M, requested: 0, done: true },
+  { id: "P2604", name: "지역 축제 운영", teamId: "t1", client: "푸른시청", planRevenue: 320 * M, planCost: 262 * M, actualRevenue: 240 * M, actualCost: 228 * M, requested: 20 * M, done: false },
+  { id: "P2607", name: "임직원 체육대회", teamId: "t1", client: "바다건설", planRevenue: 95 * M, planCost: 71 * M, actualRevenue: 95 * M, actualCost: 69 * M, requested: 0, done: true },
+  { id: "P2611", name: "연말 시상식", teamId: "t1", client: "하늘전자", planRevenue: 210 * M, planCost: 168 * M, actualRevenue: 60 * M, actualCost: 92 * M, requested: 90 * M, done: false },
+  { id: "P2602", name: "산업 박람회 부스", teamId: "t2", client: "들녘식품", planRevenue: 140 * M, planCost: 105 * M, actualRevenue: 140 * M, actualCost: 98 * M, requested: 0, done: true },
+  { id: "P2605", name: "모터쇼 전시관", teamId: "t2", client: "별빛자동차", planRevenue: 460 * M, planCost: 382 * M, actualRevenue: 300 * M, actualCost: 310 * M, requested: 98 * M, done: false },
+  { id: "P2609", name: "도서전 특별관", teamId: "t2", client: "푸른시청", planRevenue: 75 * M, planCost: 60 * M, actualRevenue: 40 * M, actualCost: 31 * M, requested: 22 * M, done: false },
+  { id: "P2603", name: "브랜드 리뉴얼", teamId: "t3", client: "들녘식품", planRevenue: 60 * M, planCost: 36 * M, actualRevenue: 60 * M, actualCost: 33 * M, requested: 0, done: true },
+  { id: "P2608", name: "홍보 영상 제작", teamId: "t3", client: "바다건설", planRevenue: 42 * M, planCost: 30 * M, actualRevenue: 21 * M, actualCost: 17 * M, requested: 11 * M, done: false },
+  { id: "P2610", name: "전시 그래픽 일체", teamId: "t3", client: "별빛자동차", planRevenue: 38 * M, planCost: 25 * M, actualRevenue: 0, actualCost: 9 * M, requested: 14 * M, done: false },
 ];
 
 // 월별 자금: 올해 1~11월(11월은 아직 다 안 들어옴) + 앞으로 12월~내년 6월(계획).
@@ -34,10 +34,16 @@ const events: Record<string, MonthFlow["events"]> = {
   "2027-01": [{ date: "2027-01-25", kind: "세금", label: "부가가치세", amount: 46 * M }],
   "2027-03": [{ date: "2027-03-31", kind: "세금", label: "법인세", amount: 41 * M }],
 };
+// 앞으로 달마다 예상(자금계획에 아직 없는 프로젝트 입금·지급 예상). 잔액에 넣지 않고 따로 보인다.
+const expected: Record<string, [Won, Won]> = {
+  "2026-12": [44 * M, 23_100_000], "2027-01": [60 * M, 45 * M], "2027-02": [30 * M, 52 * M],
+  "2027-03": [0, 38 * M], "2027-04": [55 * M, 20 * M], "2027-05": [0, 30 * M], "2027-06": [40 * M, 25 * M],
+};
 let bal = 401_200_000;
 const months: MonthFlow[] = monthRows.map(([month, i, o, complete]) => {
   bal += i - o;
-  return { month, in: i, out: o, end: bal, complete, events: events[month] ?? [] };
+  const [expIn, expOut] = expected[month] ?? [0, 0];
+  return { month, in: i, out: o, end: bal, expIn, expOut, complete, events: events[month] ?? [] };
 });
 
 // 근거 전표: 숫자 하나를 2~3줄로 나눠 만든다(줄 합 = 숫자).
@@ -156,6 +162,11 @@ export function makeSample(): ReportModel {
         { from: "2026-12-14", to: "2026-12-20" }, { from: "2026-12-21", to: "2026-12-27" },
       ],
       flows,
+      expected: [
+        { id: "e1", date: "2026-12-18", kind: "들어옴", label: "[P2604] 푸른시청 축제 잔금(계산서 전)", amount: 44_000_000 },
+        { id: "e2", date: "2026-12-25", kind: "나감", label: "[P2604] 축제 남은 예산 14,000,000 + 부가세", amount: 15_400_000 },
+        { id: "e3", date: "2026-12-25", kind: "나감", label: "[P2609] 도서전 남은 예산 7,000,000 + 부가세", amount: 7_700_000 },
+      ],
     },
     overdue,
     monthSales: { month: "2026-11", complete: false, sales: 142 * M, target: 155 * M, invoicesDue },
@@ -168,7 +179,7 @@ export function makeSample(): ReportModel {
     projects,
     advice: [
       { text: "12월 10~11일 급여·외주 대금이 나간 뒤 잔액이 4주 중 가장 낮습니다. 별빛자동차 미수금이 그 전에 들어오는지 확인하세요.", figure: 66_000_000, ref: "ar-r1" },
-      { text: "연말 시상식은 앞으로 들 비용까지 더하면 손해입니다. 남은 외주 계약을 다시 보세요.", figure: 90_000_000, ref: "proj-P2611" },
+      { text: "연말 시상식은 요청된 비용까지 더하면 예산(실행가)을 넘습니다. 남은 외주 계약을 다시 보세요.", figure: 14_000_000, ref: "proj-P2611" },
       { text: "자금계획에 없는 지급 요청이 2건 있습니다. 넣을지 정하세요.", figure: 9_350_000, ref: "req" },
     ],
     checks: [

@@ -1,7 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import type { ReportModel } from "./model";
-import { projectRates, profitOf, sum } from "./derive";
+import { projectBudget, projectRates, profitOf, sum } from "./derive";
 import { day, esc, md, month, pct, ratio, won } from "./format";
 
 import { eventsText, monthCell, payoutsOf, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
@@ -57,8 +57,12 @@ ${m.unplannedRequests.length ? table(["", "요청일", "거래처 · 내용", "�
 
 <h3>앞으로 4주</h3>
 ${table(["주", "들어올|n", "나갈|n", "주말 잔액|n"], pj.weeks.map((w, i) =>
-  `<tr id="r-fw-w${i}"><td>${md(w.from)}~${md(w.to)}</td><td class="n">${won(w.in)}</td><td class="n">${won(w.out)}</td><td class="n">${won(w.end)}</td></tr>`))}
-<p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>. 나갈 돈은 자금계획과 위 금요일 출금만 셉니다.</p>
+  `<tr id="r-fw-w${i}"><td>${md(w.from)}~${md(w.to)}</td><td class="n">${won(w.in)}${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n"><b>${won(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${won(w.endExp)}</span>` : ""}</td></tr>`))}
+<p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분: 자금계획과 위 금요일 출금). 예상까지 넣으면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.</p>
+<h3 id="r-exp">예상 금액(잔액에 안 넣음)</h3>
+<p class="meta">자금계획에 아직 없는 프로젝트 지급·입금 예상. 대표 보고에는 "예상까지" 작은 글씨로만 나갑니다.</p>
+${m.fourWeeks.expected.length ? table(["날", "내용", "금액(원)|n"], m.fourWeeks.expected.map((e) =>
+  `<tr id="r-exp-${esc(e.id)}"><td>${md(e.date)}</td><td>${e.kind} · ${esc(e.label)}</td><td class="n">${e.kind === "나감" ? "−" : "+"}${won(e.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
 
 <h3 id="r-ar">약속일 지난 미수금</h3>
 ${table(["거래처", "약속일", "금액(원)|n", ""], m.overdue.map((r) => row(m, `ar-${r.id}`,
@@ -99,12 +103,13 @@ ${table(["팀", "이번 달 / 목표|n", "올해 / 목표|n", "달성|n"], m.tea
   `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}<span class="sub">${won(t.targetMonth)}</span></td><td class="n">${won(t.actualYtd)}<span class="sub">${won(t.targetYtd)}</span></td><td class="n">${ratio(t.actualYtd, t.targetYtd)}%</td></tr>`))}
 </section>
 
-<section class="doc-sec" id="r-o-proj"><h2>프로젝트별 수익률</h2>
-<p class="meta">계획 · 지금까지 실제 · 끝날 때 예상(실제 비용 + 앞으로 들 비용). 금액 단위 원.</p>
-${table(["프로젝트", "계약|n", "계획|n", "실제|n", "예상|n", ""], sortedProjects.map((x) => {
-  const r = projectRates(x);
+<section class="doc-sec" id="r-o-proj"><h2>프로젝트별 예산·수익률</h2>
+<p class="meta">예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 끝날 때 예상 원가 = (쓴 돈 + 요청)과 예산 중 큰 쪽. 금액 단위 원.</p>
+${table(["프로젝트", "계약 · 예산|n", "계획|n", "예상|n", ""], sortedProjects.map((x) => {
+  const r = projectRates(x), b = projectBudget(x);
   const bad = r.plan != null && r.expected != null && r.expected < r.plan - 5;
-  return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">쓴 비용 ${won(x.actualCost)} · 남은 예정 ${won(x.scheduledCost)}</span></td><td class="n">${won(x.planRevenue)}</td><td class="n">${pct(r.plan)}</td><td class="n">${pct(r.actual)}</td><td class="n${bad ? " bad" : ""}">${pct(r.expected)}</td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 6);
+  const state = x.done ? "끝남" : b.over ? `<span class="warn">예산 넘음 ${won(b.over)}</span>` : `남은 예산 ${won(b.remain)}`;
+  return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">쓴 돈 ${won(x.actualCost)} · 요청 ${won(x.requested)} · ${state}</span></td><td class="n">${won(x.planRevenue)}<span class="sub">${won(x.planCost)}</span></td><td class="n">${pct(r.plan)}</td><td class="n${bad ? " bad" : ""}">${pct(r.expected)}</td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 5);
 }))}
 </section>
 
