@@ -27,9 +27,9 @@ describe("조문 확인(브라우저)", () => {
       .toEqual({ ok: false, reason: "서버에 법령정보센터 아이디(LAW_OC)가 없음" });
     expect((await fetchArticle({ law: "법인세법", jo: 55 }, { fetchImpl: async () => { throw new Error("x"); }, ask: noAsk })).ok).toBe(false);
     expect(await fetchArticle({ law: "법인세법", jo: 55 }, { fetchImpl: okOc, ask: async () => ({ ok: false, error: "없음" }) }))
-      .toEqual({ ok: false, reason: "조문은 확장 프로그램(0.6.0 이상)이 이 PC 에서 받습니다 — 확장을 켜 주세요" });
+      .toEqual({ ok: false, reason: "조문은 확장 프로그램(0.6.1 이상)이 이 PC 에서 받습니다 — 확장을 켜 주세요" });
     expect(await fetchArticle({ law: "법인세법", jo: 55 }, { fetchImpl: okOc, ask: async () => ({ ok: true, value: undefined }) }))
-      .toEqual({ ok: false, reason: "확장 프로그램을 0.6.0 으로 바꿔 주세요(지금 것은 조문 받기를 모름)" });
+      .toEqual({ ok: false, reason: "확장 프로그램을 0.6.1 으로 바꿔 주세요(지금 것은 조문 받기를 모름)" });
     expect(await fetchArticle({ law: "법인세법", jo: 55 }, { fetchImpl: okOc, ask: async () => ({ ok: true, value: { status: 403, error: "IP 등록 필요" } }) }))
       .toEqual({ ok: false, reason: "IP 등록 필요" });
   });

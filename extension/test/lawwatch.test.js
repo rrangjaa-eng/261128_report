@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { makeLawProxy, lawForOc } from "../src/lawwatch.js";
+import { makeLawProxy, lawForOc, LAW_HEADER_RULE } from "../src/lawwatch.js";
 
 const NOW = Date.UTC(2026, 10, 30, 3);   // 2026-11-30
 const SEARCH = { LawSearch: { law: [
@@ -142,5 +142,16 @@ describe("법령 중계", () => {
     expect(lawForOc("a")).toBe(lawForOc("a"));
     expect(lawForOc("a")).not.toBe(lawForOc("b"));
     expect(await lawForOc("")({ law: "법인세법", jo: 55 })).toEqual({ status: 503, error: "LAW_OC 없음" });
+  });
+  it("예전 프로그램(파이썬)처럼 Referer·쿠키 없이 부른다", async () => {
+    const inits = [];
+    const fetchImpl = async (u, init) => { inits.push(init); return { ok: true, status: 200, json: async () => SEARCH }; };
+    await makeLawProxy({ oc: "o", fetchImpl, now: () => NOW })({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(inits[0]).toEqual({ referrerPolicy: "no-referrer", credentials: "omit" });
+  });
+  it("확장 요청(탭 밖)에서만 law.go.kr 로 가는 Origin·Referer 를 뺀다", () => {
+    expect(LAW_HEADER_RULE.condition).toEqual({ requestDomains: ["www.law.go.kr"], tabIds: [-1] });
+    expect(LAW_HEADER_RULE.action).toEqual({ type: "modifyHeaders", requestHeaders: [
+      { header: "origin", operation: "remove" }, { header: "referer", operation: "remove" }] });
   });
 });

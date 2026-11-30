@@ -67,7 +67,9 @@ function inForce(cands, ymd) {
 export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), ttlMs = 12 * 3600e3 }) {
   const cache = new Map();
   const getJson = async (path, params) => {
-    const r = await fetchImpl(BASE + path + "?" + new URLSearchParams({ OC: oc, target: "law", type: "JSON", ...params }));
+    // 예전 프로그램(파이썬 urllib)은 Referer·Origin·쿠키 없이 불렀다. 같은 모양으로 부른다.
+    const r = await fetchImpl(BASE + path + "?" + new URLSearchParams({ OC: oc, target: "law", type: "JSON", ...params }),
+      { referrerPolicy: "no-referrer", credentials: "omit" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
@@ -108,6 +110,12 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
     return result;
   };
 }
+
+// 센터는 Referer·Origin 이 있으면 그 도메인을 등록된 것과 맞춰 본다(chrome-extension:// 은 등록될 수 없음).
+// 확장이 보낸 요청(탭 밖, tabId -1)에서만 두 머리글을 뺀다 — 사용자가 law.go.kr 누리집을 쓸 때는 건드리지 않음.
+export const LAW_HEADER_RULE = { id: 1, priority: 1,
+  action: { type: "modifyHeaders", requestHeaders: [{ header: "origin", operation: "remove" }, { header: "referer", operation: "remove" }] },
+  condition: { requestDomains: ["www.law.go.kr"], tabIds: [-1] } };
 
 // OC 마다 하나(캐시 공유). 서비스 워커가 잠들면 캐시는 사라진다 — 괜찮다.
 const byOc = new Map();

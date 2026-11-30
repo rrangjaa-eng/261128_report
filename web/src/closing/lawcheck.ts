@@ -19,9 +19,9 @@ export async function fetchArticle(ref: ArticleRef, deps: { ask: Ask; fetchImpl?
   } catch { return { ok: false, reason: "사이트 서버에 연결하지 못함" }; }
   if (!oc) return { ok: false, reason: "서버에 법령정보센터 아이디(LAW_OC)가 없음" };
   const a = await deps.ask({ type: "law", law: ref.law, jo: ref.jo, sub: ref.sub ?? 0, oc });
-  if (!a.ok) return { ok: false, reason: "조문은 확장 프로그램(0.6.0 이상)이 이 PC 에서 받습니다 — 확장을 켜 주세요" };
+  if (!a.ok) return { ok: false, reason: "조문은 확장 프로그램(0.6.1 이상)이 이 PC 에서 받습니다 — 확장을 켜 주세요" };
   const body = a.value as Partial<Article> & { error?: string } | undefined;
-  if (!body || typeof body.status !== "number") return { ok: false, reason: "확장 프로그램을 0.6.0 으로 바꿔 주세요(지금 것은 조문 받기를 모름)" };
+  if (!body || typeof body.status !== "number") return { ok: false, reason: "확장 프로그램을 0.6.1 으로 바꿔 주세요(지금 것은 조문 받기를 모름)" };
   if (body.status !== 200) return { ok: false, reason: body.error || `확장 응답 ${body.status}` };
   return { ok: true, ...(body as Article) };
 }
