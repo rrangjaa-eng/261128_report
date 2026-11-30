@@ -99,3 +99,10 @@ export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms
 export const profitOf = (p: ProfitPeriod): Won => p.revenue - p.cost - p.depreciation;
 /** 세전 이익 = 영업이익 + 영업외수익 − 영업외비용(위하고 손익계산서의 법인세 차감 전 이익). */
 export const preTaxOf = (p: ProfitPeriod): Won => profitOf(p) + (p.nonOpIncome ?? 0) - (p.nonOpExpense ?? 0);
+
+/** 대표 주간 '금요일 출금' 표에서 한 줄로 묶는 것: 지급요청서가 없고 같은 자금항목(위하고 자금항목 코드)인 줄이 3건 이상. 자금항목 코드 → 줄. */
+export function payGroups<T extends { request: unknown; item?: string }>(pays: T[]): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const p of pays) if (!p.request && p.item) by.set(p.item, [...(by.get(p.item) ?? []), p]);
+  return new Map([...by].filter(([, g]) => g.length >= 3));
+}

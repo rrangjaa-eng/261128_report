@@ -2,8 +2,8 @@
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요지 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임 · 끝.
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
 import type { ExpectedItem, MonthFlow, Payout, Project, ReportModel } from "./model";
-import { hasBudget, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, sum, topBottom, withExpected, type Projection } from "./derive";
-import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, ref, won } from "./format";
+import { hasBudget, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, sum, topBottom, withExpected, type Projection } from "./derive";
+import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, won } from "./format";
 import { editId, type EditKind } from "./edits";
 import { budgetChart, bulletChart, columnsChart, lineChart, short } from "./charts";
 
@@ -185,17 +185,16 @@ function expectedAnnex(xs: ExpectedItem[], until: string): { title: string; body
 function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   // 지급요청서가 없고 같은 자금항목(위하고 자금항목 코드)인 줄이 3건 이상이면 한 줄로 묶는다(예: 직원별 10만 원 8줄). 내역은 본인 확인표.
-  const cnt = new Map<string, number>();
-  for (const p of pays) if (!p.request && p.item) cnt.set(p.item, (cnt.get(p.item) ?? 0) + 1);
-  const grouped = (p: Payout) => !p.request && !!p.item && (cnt.get(p.item) ?? 0) >= 3;
+  const groups = payGroups(pays);
+  const grouped = (p: Payout) => !p.request && !!p.item && groups.has(p.item);
   const done = new Set<string>();
   const rows: string[] = [];
   for (const p of pays) {
     if (grouped(p)) {
       if (done.has(p.item!)) continue;
       done.add(p.item!);
-      const g = pays.filter((x) => grouped(x) && x.item === p.item);
-      rows.push(`<tr><td>${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</td><td></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)</td>${n(figE("pay-h", sum(g)))}</tr>`);
+      const g = groups.get(p.item!)!;
+      rows.push(`<tr><td>${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</td><td></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
       continue;
     }
     const q = p.request, pr = p.project !== undefined ? p.project : q?.project ?? null;
