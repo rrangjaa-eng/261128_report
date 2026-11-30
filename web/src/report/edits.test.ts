@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { makeSample } from "../mock/sample";
+import { applyEdits, editStatus, readEdits, setRow, editId } from "./edits";
+import { projection, renderCeoWeek, renderCeoYear } from "./docs";
+import { editsList, editForm, formValues } from "./reportPage";
+import { planRef } from "../calc/cashflow";
+import { sum } from "./derive";
+
+const now = new Date("2026-11-30T10:00:00Z");
+function model() {
+  const m = makeSample();
+  m.payouts.forEach((p, i) => (p.key = `plan:000000010${i}-202611300${i}`));
+  m.overdue.forEach((r, i) => (r.key = `ar:10${i}:jl:${i}`));
+  return m;
+}
+
+describe("자금계획 원 전표 열쇠", () => {
+  it("비고에서 거래처코드-전표번호를 뽑는다", () => {
+    expect(planRef("매입 - 0000000101-2026100603-[지급예정일:2026.12.04]-(세금계산서교부분)[인스토리]")).toBe("0000000101-2026100603");
+    expect(planRef("메모")).toBeNull();
+  });
+});
+
+describe("대표 보고 고친 값", () => {
+  it("출금 금액을 고치면 합계·잔액이 그 값으로 다시 계산되고, 원래 모델은 그대로", () => {
+    const m = model();
+    const p = m.payouts[0]!;
+    const before = projection(m, { added: new Set() });
+    const e = setRow(m, {}, "pay", p.key!, { amount: p.amount + 1_000_000 }, now);
+    const m2 = applyEdits(m, e);
+    const after = projection(m2, { added: new Set() });
+    expect(after.payTotal - before.payTotal).toBe(1_000_000);
+    expect(after.low.balance).toBeLessThanOrEqual(before.low.balance);
+    expect(m.payouts[0]!.amount).toBe(p.amount);       // 본인 확인표 모델은 안 바뀜
+    expect(m2.edited?.has(editId("pay", p.key!, "amount"))).toBe(true);
+    expect(renderCeoWeek(m2, { added: new Set() })).toContain(`class="ed no-print"`);
+  });
+
+  it("빼기: 출금은 체크 해제, 받을 돈은 목록에서 빠져 합계가 줄어든다", () => {
+    const m = model();
+    const r = m.overdue[0]!;
+    let e = setRow(m, {}, "pay", m.payouts[0]!.key!, { drop: true }, now);
+    e = setRow(m, e, "ar", r.key!, { drop: true }, now);
+    const m2 = applyEdits(m, e);
+    expect(m2.payouts[0]!.checked).toBe(false);
+    expect(sum(m2.overdue)).toBe(sum(m.overdue) - r.amount);
+  });
+
+  it("프로젝트·내용을 고치면 출금 표에 그 프로젝트 이름과 내용이 나온다", () => {
+    const m = model();
+    const proj = m.projects[1]!;
+    const e = setRow(m, {}, "pay", m.payouts[0]!.key!, { project: proj.id, what: "현장 설치비" }, now);
+    const html = renderCeoWeek(applyEdits(m, e), { added: new Set() });
+    expect(html).toContain("현장 설치비");
+    expect(html).toContain(proj.name);
+  });
+
+  it("프로젝트 이름·계약 금액을 고치면 연간 보고에 반영", () => {
+    const m = model();
+    const p = m.projects[0]!;
+    const e = setRow(m, {}, "proj", p.id, { name: "고친 이름", planRevenue: 123_450_000 }, now);
+    const m2 = applyEdits(m, e);
+    expect(m2.projects[0]!.name).toBe("고친 이름");
+    expect(m2.projects[0]!.planRevenue).toBe(123_450_000);
+    expect(renderCeoYear(m2, { added: new Set() })).toContain(`data-edit="proj|${p.id}"`);
+  });
+
+  it("원래 값으로 되돌리면 고친 것에서 빠진다", () => {
+    const m = model();
+    const p = m.payouts[0]!;
+    let e = setRow(m, {}, "pay", p.key!, { amount: 1 }, now);
+    e = setRow(m, e, "pay", p.key!, { amount: p.amount }, now);
+    expect(e).toEqual({});
+  });
+
+  it("상태: 원자료가 바뀌면 '원자료 바뀜', 줄이 사라지면 '자료에 없음'", () => {
+    const m = model();
+    const p = m.payouts[0]!;
+    const e = setRow(m, {}, "pay", p.key!, { amount: 5 }, now);
+    expect(editStatus(m, e)[0]!.state).toBe("적용");
+    const changed = model(); changed.payouts[0]!.amount += 10;
+    expect(editStatus(changed, e)[0]!.state).toBe("원자료 바뀜");
+    const gone = model(); gone.payouts.shift();
+    expect(editStatus(gone, e)[0]!.state).toBe("자료에 없음");
+    expect(applyEdits(gone, e).payouts.length).toBe(gone.payouts.length);   // 없는 줄은 건드리지 않음
+    expect(editsList(gone, e)).toContain("자료에 없음");
+  });
+
+  it("열쇠가 없는 줄은 고칠 수 없다(data-edit 없음)", () => {
+    const m = makeSample();   // 열쇠 없음
+    expect(renderCeoWeek(m, { added: new Set() })).not.toContain(`data-edit="pay|`);
+  });
+
+  it("입력 창: 원자료 값을 보이고, 입력 값을 칸 모양으로 바꾼다", () => {
+    const m = model();
+    const p = m.payouts[0]!;
+    const html = editForm(m, {}, "pay", p.key!)!;
+    expect(html).toContain("금요일 출금 고치기");
+    const v = formValues("pay", (n) => ({ project: "", what: "x", amount: "1,234,000" } as Record<string, string>)[n] ?? null, () => false);
+    expect(v).toEqual({ project: "", what: "x", amount: 1_234_000, drop: false });
+    expect(editForm(m, {}, "pay", "없는 열쇠")).toBeNull();
+  });
+
+  it("금액만 고치면 줄바꿈 든 내용은 고친 것으로 잡히지 않는다", () => {
+    const m = model();
+    const p = m.payouts[0]!;
+    p.request = { id: "q", date: "2026-12-04", requester: "", client: p.client, amount: p.amount, reason: "", project: null, item: "세팅 4일\n세팅 팀장", detail: "" };
+    const vals = formValues("pay", (n) => ({ project: "", what: "세팅 4일 세팅 팀장", amount: "1,000" } as Record<string, string>)[n] ?? null, () => false);
+    expect(Object.keys(setRow(m, {}, "pay", p.key!, vals, now))).toEqual([editId("pay", p.key!, "amount")]);
+  });
+
+  it("저장 값이 망가졌으면 버린다", () => {
+    expect(readEdits(null)).toEqual({});
+    expect(readEdits({ a: { kind: "zzz", key: "k", field: "f", value: 1, orig: 1 } })).toEqual({});
+    const ok = { "pay|k|amount": { kind: "pay", key: "k", field: "amount", value: 1, orig: 2, at: "" } };
+    expect(readEdits(ok)).toEqual(ok);
+  });
+});

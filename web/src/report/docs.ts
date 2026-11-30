@@ -4,6 +4,7 @@
 import type { MonthFlow, Payout, Project, ReportModel } from "./model";
 import { hasBudget, projectBudget, projectFourWeeks, projectRates, profitOf, sum, topBottom, withExpected, type Projection } from "./derive";
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, ref, won } from "./format";
+import { editId, type EditKind } from "./edits";
 import { budgetChart, bulletChart, columnsChart, lineChart, short } from "./charts";
 
 export interface ViewState { added: Set<string> }
@@ -94,6 +95,11 @@ const KO = ["가", "나", "다", "라", "마", "바", "사"];
 const sub = (no: number, title: string, body: string) => `<div class="sub-item"><p><span class="ko">${KO[no]}.</span>${title}</p>${body}</div>`;
 const remark = (s: string) => `<p class="remark">※ ${s}</p>`;
 const n = (s: string) => `<td class="n">${s}</td>`;
+/** 대표 보고에서 고칠 수 있는 줄: [고치기] 때 이 줄을 누르면 입력 창이 열린다(edits.ts). 열쇠가 없으면 고칠 수 없음. */
+const edRow = (kind: EditKind, key: string | null | undefined) => (key ? ` data-edit="${esc(kind)}|${esc(key)}"` : "");
+/** 고친 칸 표시(화면에만). */
+const edTag = (m: ReportModel, kind: EditKind, key: string | null | undefined, ...fields: string[]) =>
+  key && fields.some((f) => m.edited?.has(editId(kind, key, f))) ? `<sup class="ed no-print">고침</sup>` : "";
 
 /** 보고 요지 표: 번호 | 대표가 궁금한 것(질문) | 답(맨 앞에 판단 한 마디) | 금액. 질문 순서 = 본문 항목 순서. */
 interface QRow { q: string; a: string; amt: string; strong?: boolean }
@@ -149,10 +155,14 @@ const anyPending = (m: ReportModel) => [m.monthSales, m.lastMonth, m.profit.mont
 function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   return grid(["거래처", "프로젝트", "내용", "금액|n"], pays.map((p) => {
-    const q = p.request, pr = q?.project ?? null;
+    const q = p.request, pr = p.project !== undefined ? p.project : q?.project ?? null;
     const known = pr && m.projects.some((x) => x.id === pr.code);   // 프로젝트 코드로만 잇는다
-    const what = q ? [q.item, q.detail].filter(Boolean).join(" · ") : "";
-    return `<tr><td>${ref(payRef(m, p.id), esc(p.client))}</td><td>${pr ? (known ? ref(`proj-${pr.code}`, esc(pr.name)) : esc(pr.name || pr.code)) : ""}</td><td>${esc(what)}</td>${n(figE(payRef(m, p.id), p.amount))}</tr>`;
+    const what = p.what !== undefined ? p.what : q ? [q.item, q.detail].filter(Boolean).join(" · ") : "";
+    // 자금계획에 없던 요청은 요청 번호(=id), 자금계획 출금은 원 전표 열쇠로 고친다.
+    const isReq = m.unplannedRequests.some((x) => x.id === p.id);
+    const [kind, key]: [EditKind, string | null | undefined] = isReq ? ["req", p.id] : ["pay", p.key];
+    const proj = m.projects.find((x) => x.id === pr?.code)?.name ?? pr?.name ?? "";
+    return `<tr${edRow(kind, key)}><td>${ref(payRef(m, p.id), esc(p.client))}</td><td>${pr ? (known ? ref(`proj-${pr.code}`, esc(proj)) : esc(proj || pr.code)) : ""}${edTag(m, kind, key, "project")}</td><td>${esc(what)}${edTag(m, kind, key, "what")}</td>${n(figE(payRef(m, p.id), p.amount) + edTag(m, kind, key, "amount"))}</tr>`;
   }), `<tr><th colspan="3">합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`);
 }
 
@@ -176,13 +186,13 @@ function fourWeeks(m: ReportModel, pj: Projection) {
 function overdueTable(m: ReportModel) {
   const od = m.overdue;
   return od.length ? grid(["거래처", "받기로 한 날", "지난 날|n", "금액|n"], od.map((r) =>
-    `<tr><td>${ref(`ar-${r.id}`, esc(r.client))}</td><td>${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}${n(figE(`ar-${r.id}`, r.amount))}</tr>`),
+    `<tr${edRow("ar", r.key)}><td>${ref(`ar-${r.id}`, esc(r.client))}</td><td>${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}${n(figE(`ar-${r.id}`, r.amount) + edTag(m, "ar", r.key, "amount"))}</tr>`),
     `<tr><th colspan="3">합계 ${od.length}건</th>${n(figE("ar", sum(od)))}</tr>`) : `<p class="plain">없음</p>`;
 }
 function invoiceTable(m: ReportModel) {
   const inv = m.monthSales.invoicesDue;
   return inv.length ? grid(["거래처", "계산서 낼 날", "금액|n"], inv.map((v) =>
-    `<tr><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td>${dot(v.date)}</td>${n(v.amount == null ? "견적 없음" : figE(`inv-${v.id}`, v.amount))}</tr>`),
+    `<tr${edRow("inv", v.id)}><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td>${dot(v.date)}${edTag(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : figE(`inv-${v.id}`, v.amount)) + edTag(m, "inv", v.id, "amount"))}</tr>`),
     `<tr><th colspan="2">합계 ${inv.length}건</th>${n(eok(inv.reduce((a, v) => a + (v.amount ?? 0), 0)))}</tr>`) : `<p class="plain">없음</p>`;
 }
 
@@ -341,7 +351,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
 
 function projRow(m: ReportModel, p: Project) {
   const r = projectRates(p), b = projectBudget(p);
-  return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}</td><td>${esc(teamName(m, p.teamId))}</td>${n(figE(`proj-${p.id}`, p.planRevenue))}${n(pct(r.plan))}${n(pct(r.expected))}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : "진행"}</td></tr>`;
+  return `<tr${edRow("proj", p.id)}><td>${ref(`proj-${p.id}`, esc(p.name))}${edTag(m, "proj", p.id, "name")}</td><td>${esc(teamName(m, p.teamId))}${edTag(m, "proj", p.id, "teamId")}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue", "planCost"))}${n(pct(r.plan))}${n(pct(r.expected))}<td>${edTag(m, "proj", p.id, "done")}${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : "진행"}</td></tr>`;
 }
 export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const y = m.asOf.slice(0, 4), p = m.profit;
@@ -393,7 +403,7 @@ export function renderTeam(m: ReportModel, teamId: string): string {
   const rows = ps.map((p) => {
     const r = projectRates(p), b = projectBudget(p);
     const gap = r.plan != null && r.expected != null ? r.expected - r.plan : null;
-    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}</td><td>${esc(p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue))}${n(pct(r.plan))}${n(pct(r.expected))}${n(gap == null ? "–" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}`)}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : hasBudget(p) ? `남은 예산 ${short(b.remain)}` : "예산 없음"}</td></tr>`;
+    return `<tr${edRow("proj", p.id)}><td>${ref(`proj-${p.id}`, esc(p.name))}${edTag(m, "proj", p.id, "name", "teamId")}</td><td>${esc(p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue) + edTag(m, "proj", p.id, "planRevenue", "planCost"))}${n(pct(r.plan))}${n(pct(r.expected))}${n(gap == null ? "–" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}`)}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : hasBudget(p) ? `남은 예산 ${short(b.remain)}` : "예산 없음"}</td></tr>`;
   });
   const items: Issue[] = [
     ...watch.map((p) => { const r = projectRates(p); return { kind: "수익률", target: ref(`proj-${p.id}`, esc(p.name)), what: `예상 ${pct(r.expected)} (계획 ${pct(r.plan)})`, amount: null, todo: "남은 비용 확인" }; }),

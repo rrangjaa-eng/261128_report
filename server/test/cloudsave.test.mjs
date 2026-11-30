@@ -24,6 +24,15 @@ function fakeGcs(start = null) {
   return { store, calls, fetchFn };
 }
 
+describe("지문", () => {
+  it("고친 값이 없으면 예전 지문과 같고, 고친 값이 바뀌면 지문도 바뀐다", async () => {
+    const { fingerprint } = await import("../cloudsave.mjs");
+    expect(fingerprint(backup())).toBe(fingerprint(backup({ reportEdits: {} })));
+    expect(fingerprint(backup({ reportEdits: { a: { value: 1 } } }))).not.toBe(fingerprint(backup()));
+    expect(fingerprint(backup({ reportEdits: { a: { value: 1 } } }))).not.toBe(fingerprint(backup({ reportEdits: { a: { value: 2 } } })));
+  });
+});
+
 describe("본인 버킷에 두기", () => {
   it("처음이면 history 와 latest 를 쓰고, 같은 내용이면(시각만 달라도) 다시 쓰지 않는다", async () => {
     const g = fakeGcs();
