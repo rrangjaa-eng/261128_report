@@ -93,7 +93,7 @@ describe("지급 요청 대조", () => {
     expect(h).toContain("요청 금액 12,100,000");
     expect(h).toContain("[P2611] 시상식 음향");
     expect(h).toContain("김민수 <span class=\"nowrap\">11/24</span>");
-    expect(h).toContain("지급요청서가 없음");
+    expect(h).toContain("지급요청서 없음");
     const h2 = renderCeoWeek(m, { added: new Set(["q1"]) });
     expect(h2).toContain("자금계획에 없던 요청");
   });

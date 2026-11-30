@@ -169,6 +169,8 @@ export function makeSample(): ReportModel {
       ],
     },
     overdue,
+    lastWeek: { payTotal: 24_500_000, opening: 512_300_000, low: 301_000_000, end4w: 340_200_000, overdue: 93_500_000, sales: 98 * M },
+    prevMonth: { month: "2026-10", in: 415 * M, out: 438 * M, sales: 179 * M, profit: 28_900_000, end: 482_200_000, overdue: 74_800_000 },
     monthSales: { month: "2026-11", complete: false, sales: 142 * M, target: 155 * M, invoicesDue },
     lastMonth: { month: "2026-11", complete: false, inItems, outItems, inTotal: inItems.reduce((a, x) => a + x.amount, 0), outTotal: outItems.reduce((a, x) => a + x.amount, 0) },
     sixMonths: months.filter((m) => m.month >= "2026-12" && m.month <= "2027-05"),

@@ -83,9 +83,13 @@ export interface ReportModel {
   fourWeeks: FourWeeks;
   overdue: Receivable[];
   monthSales: MonthSales;
+  /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */
+  lastWeek: { payTotal: Won; opening: Won; low: Won; end4w: Won; overdue: Won; sales: Won } | null;
   // 대표 월간
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
+  /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won } | null;
   teams: Team[];
   profit: Profit;
   // 대표 연간
