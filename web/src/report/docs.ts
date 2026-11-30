@@ -144,18 +144,13 @@ const anyPending = (m: ReportModel) => [m.monthSales, m.lastMonth, m.profit.mont
 
 // ───────── 자금 표 ─────────
 
-/** 지급요청서 사유 "[P2611] 시상식 음향" → 프로젝트(코드로 찾은 이름, 없으면 코드)와 상세로 나눈다. 이름으로 맞추지 않는다. */
-export function splitReason(m: ReportModel, reason: string): { id: string | null; project: string; detail: string } {
-  const mt = reason.match(/^\s*\[([^\]]+)\]\s*(.*)$/);
-  if (!mt) return { id: null, project: "", detail: reason.trim() };
-  const pr = m.projects.find((x) => x.id === mt[1]);
-  return { id: pr ? pr.id : null, project: pr ? pr.name : mt[1], detail: mt[2].trim() };
-}
 function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   return grid(["거래처", "프로젝트", "내용", "금액|n"], pays.map((p) => {
-    const r = splitReason(m, p.request?.reason ?? "");
-    return `<tr><td>${ref(payRef(m, p.id), esc(p.client))}</td><td>${r.project ? (r.id ? ref(`proj-${r.id}`, esc(r.project)) : esc(r.project)) : ""}</td><td>${esc(r.detail)}</td>${n(figE(payRef(m, p.id), p.amount))}</tr>`;
+    const q = p.request, pr = q?.project ?? null;
+    const known = pr && m.projects.some((x) => x.id === pr.code);   // 프로젝트 코드로만 잇는다
+    const what = q ? [q.item, q.detail].filter(Boolean).join(" · ") : "";
+    return `<tr><td>${ref(payRef(m, p.id), esc(p.client))}</td><td>${pr ? (known ? ref(`proj-${pr.code}`, esc(pr.name)) : esc(pr.name || pr.code)) : ""}</td><td>${esc(what)}</td>${n(figE(payRef(m, p.id), p.amount))}</tr>`;
   }), `<tr><th colspan="3">합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`);
 }
 
