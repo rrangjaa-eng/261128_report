@@ -121,13 +121,13 @@ describe("지급 요청 대조", () => {
 });
 
 describe("프로젝트 예산", () => {
-  it("남은 예산·예산 넘음·끝날 때 예상 원가(옛 규칙)", async () => {
+  it("남은 예산·예산 넘음·장부 원가", async () => {
     const { projectBudget } = await import("./derive");
     const m = makeSample();
     const p = (id: string) => projectBudget(m.projects.find((x) => x.id === id)!);
-    expect(p("P2604")).toMatchObject({ remain: 14_000_000, over: 0, endCost: 262_000_000 });
-    expect(p("P2611")).toMatchObject({ remain: 0, over: 14_000_000, endCost: 182_000_000 });
-    expect(p("P2601")).toMatchObject({ remain: 0, endCost: 133_000_000 });   // 끝난 프로젝트는 쓴 돈만
+    expect(p("P2604")).toMatchObject({ remain: 14_000_000, over: 0 });
+    expect(p("P2611")).toMatchObject({ remain: 0, over: 14_000_000 });
+    expect(p("P2601")).toMatchObject({ remain: 0, spent: 133_000_000 });   // 원가는 장부에 적힌 것만
     expect(renderOwn(m, { added: new Set() })).toContain("예산 넘음 14,000,000");
   });
   it("예상 금액은 확정 잔액에 들어가지 않고 따로 쌓인다", () => {

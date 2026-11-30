@@ -53,7 +53,7 @@ export const rate = (revenue: Won, cost: Won): number | null => (revenue ? ((rev
 
 /** 예산 계산(옛 프로그램 규칙):
  *  남은 예산 = 실행가 − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
- *  끝날 때 예상 원가 = 끝났으면 쓴 돈, 아니면 (쓴 돈 + 요청)과 실행가 중 큰 쪽. */
+ */
 /** 예산(실행가)이 있는 프로젝트인지. 인트라넷에 없거나 실행가가 0이면 예산 비교를 하지 않는다. */
 export const hasBudget = (p: Project) => p.planCost > 0;
 
@@ -65,25 +65,28 @@ export function projectBudget(p: Project) {
     remain: p.done ? 0 : Math.max(0, p.planCost - committed),
     // 예산이 없으면 '넘음'이 아니다(예전엔 쓴 돈 전체가 넘은 것으로 잡혔음).
     over: hasBudget(p) ? Math.max(0, committed - p.planCost) : 0,
-    endCost: p.done ? spent : Math.max(committed, p.planCost),
+    /** 장부 원가(올해 + 작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30). */
+    spent,
   };
 }
 
-export interface ProjectRates { plan: number | null; actual: number | null; expected: number | null }
-/** 계획 / 지금까지 실제 / 끝날 때 예상(계약 − 끝날 때 예상 원가).
- *  끝난 프로젝트의 예상은 매출·원가 모두 원장(작년분 포함)으로 낸다(사용자 원칙 2026-11-30: 실적은 원장, 인트라넷은 사전 견적용). */
+export interface ProjectRates { plan: number | null; actual: number | null; ledger: number | null }
+/** 계획(사전 견적) / 올해 장부 / 장부 전체(작년 몫 포함).
+ *  수익률은 원장의 프로젝트 매출·원가로만 낸다. 예상 원가(예산·요청으로 어림한 값)는 쓰지 않는다(사용자 원칙 2026-11-30).
+ *  장부 매출이 아직 없으면 null(매출 전). */
 export const projectRates = (p: Project): ProjectRates => ({
   plan: rate(p.planRevenue, p.planCost),
   actual: rate(p.actualRevenue, p.actualCost),
-  expected: p.done
-    ? rate(p.actualRevenue + (p.prior?.revenue ?? 0), projectBudget(p).endCost)
-    : rate(p.planRevenue, projectBudget(p).endCost),
+  ledger: rate(p.actualRevenue + (p.prior?.revenue ?? 0), p.actualCost + (p.prior?.cost ?? 0)),
 });
+/** 장부 매출(올해 + 작년 몫). */
+export const ledgerRevenue = (p: Project): Won => p.actualRevenue + (p.prior?.revenue ?? 0);
 
-/** 수익률 높은·낮은 프로젝트. 예상 원가가 0(예산·원가 미입력)이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
+/** 수익률(장부) 높은·낮은 프로젝트. 장부 매출이 없는 프로젝트는 수익률을 못 내 순위에 없다.
+ *  장부 매출은 있는데 장부 원가가 0이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
 export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
-  const noCost = ps.filter((p) => projectRates(p).expected != null && projectBudget(p).endCost === 0);
-  const scored = ps.filter((p) => !noCost.includes(p)).map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
+  const noCost = ps.filter((p) => projectRates(p).ledger != null && projectBudget(p).spent === 0);
+  const scored = ps.filter((p) => !noCost.includes(p)).map((p) => ({ p, r: projectRates(p).ledger })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
   const top = scored.slice(0, Math.min(n, Math.ceil(scored.length / 2))).map((x) => x.p);
   const bottom = scored.slice(top.length).reverse().slice(0, n).map((x) => x.p);
   return { top, bottom, noCost };
