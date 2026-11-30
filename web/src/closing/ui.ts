@@ -1,9 +1,9 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
-// 조문 확인 단추만 우리 서버(/api/law)에 법령 이름·조문 번호를 보낸다.
+// 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import type { Backend, Captures } from "../localstore";
 import { buildClosing, type ClosingAnswers } from "./build";
 import { renderClosing } from "./view";
-import { compareArticle, fetchArticle, type ArticleResult } from "./lawcheck";
+import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
 
 const ANSWERS = "closing-answers", ARTICLES = "closing-articles";
 const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend"]);
@@ -63,7 +63,7 @@ export async function confirmArticle(b: Backend, r: { law: string; jo: number; s
 const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, "");
 
 /** 칸 하나를 만든다(이벤트는 한 번만 붙임). show(자료) 로 다시 그린다. */
-export function makeClosing(el: HTMLElement, backend: Backend) {
+export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask) {
   let captures: Captures = {};
   let today = todaySeoul();
   type F = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -119,7 +119,7 @@ export function makeClosing(el: HTMLElement, backend: Backend) {
     btn.disabled = true;
     if (state) state.textContent = " 받는 중…";
     try {
-      const r = await fetchArticle({ law: btn.dataset.law!, jo: Number(btn.dataset.jo), sub: Number(btn.dataset.sub) });
+      const r = await fetchArticle({ law: btn.dataset.law!, jo: Number(btn.dataset.jo), sub: Number(btn.dataset.sub) }, { ask });
       const rec = await recordArticle(backend, r);
       if (state) {
         state.textContent = ` ${rec.text}`;
