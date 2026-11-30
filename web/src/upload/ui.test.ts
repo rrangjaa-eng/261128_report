@@ -1,0 +1,34 @@
+import { describe, it, expect } from "vitest";
+import { uploadFiles, type FileLike } from "./ui";
+import { makeStore, memoryBackend } from "../localstore";
+import type { Grid } from "./parse";
+
+// 읽기는 가짜로 바꿔 끼운다(칸 표를 바로 준다). 가짜 자료만 쓴다.
+const J_HEAD = ["전표일자", "전표번호", "구분", "Code", "계정과목", "차변", "대변", "거래처", "Code", "적요"];
+const line = (n: number) => ["2026-10-01", String(n), "", "", "x", 1, "", "", "", ""];
+const file = (name: string): FileLike => ({ name, arrayBuffer: async () => new ArrayBuffer(0) });
+
+describe("엑셀 올리기", () => {
+  it("파일마다 읽어 저장하고, 같은 자료의 다른 파일과 합친다", async () => {
+    const store = makeStore(memoryBackend());
+    const grids: Record<string, Grid[]> = {
+      "a.xlsx": [[J_HEAD, ...Array.from({ length: 1234 }, (_, i) => line(i))]],
+      "b.xlsx": [[J_HEAD, line(1)]],
+      "z.xlsx": [[["이름"], ["가"]]],
+    };
+    const read = async (_: ArrayBuffer, name: string) => grids[name]!;
+    const lines = await uploadFiles([file("a.xlsx"), file("z.xlsx")], store, read, () => "t1");
+    expect(lines[0]).toBe("a.xlsx: 분개장(엑셀) 1,234줄 저장");
+    expect(lines[1]).toContain("z.xlsx: 어떤 자료인지 알 수 없습니다");
+    await uploadFiles([file("b.xlsx")], store, read, () => "t2");
+    const up = (await store.loadUploads()).upload_journal!;
+    expect(up.label).toBe("위하고 분개장(엑셀)");
+    expect(Object.keys(up.parts)).toEqual(["a.xlsx", "b.xlsx"]);
+    expect(up.parts["b.xlsx"]).toEqual({ at: "t2", rows: [expect.objectContaining({ 전표번호: "1" })] });
+  });
+  it("뜻밖의 오류도 줄 하나로 알린다", async () => {
+    const store = makeStore(memoryBackend());
+    const lines = await uploadFiles([file("a.xlsx")], store, async () => { throw new Error("깨짐"); }, () => "t");
+    expect(lines).toEqual(["a.xlsx: 읽지 못했습니다 (깨짐)"]);
+  });
+});
