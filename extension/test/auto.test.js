@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planMonths, smartaScreenUrl, intranetPageUrl, pageSig, monthLabel, monthsByYear } from "../src/auto-lib.js";
+import { planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
 
@@ -39,11 +39,26 @@ describe("위하고 화면 주소", () => {
 });
 
 describe("인트라넷 쪽 넘기기", () => {
-  it("쪽 주소", () => {
-    // page 는 건너뛸 줄 수(실제 2쪽 링크 ?page=10). 첫 쪽은 page 없이.
-    expect(intranetPageUrl("project", 0)).toBe("https://intranet.plant8.co.kr/project/index/");
-    expect(intranetPageUrl("project", 10)).toBe("https://intranet.plant8.co.kr/project/index/?page=10");
-    expect(intranetPageUrl("payment", 20)).toBe("https://intranet.plant8.co.kr/payment/index/?page=20");
+  it("쪽 주소: 프로젝트는 건너뛸 줄 수, 지급 요청은 쪽 번호", () => {
+    // 실제(2026-11-30): 프로젝트 ?page=11 → 152번 다음 11줄 건너뜀, 지급 요청 ?page=10 → 10쪽(732−90=642번부터).
+    expect(intranetPageUrl("project", 1, 0)).toBe("https://intranet.plant8.co.kr/project/index/");
+    expect(intranetPageUrl("project", 2, 10)).toBe("https://intranet.plant8.co.kr/project/index/?page=10");
+    expect(intranetPageUrl("payment", 1, 0)).toBe("https://intranet.plant8.co.kr/payment/index/");
+    expect(intranetPageUrl("payment", 2, 10)).toBe("https://intranet.plant8.co.kr/payment/index/?page=2");
+    expect(intranetPageUrl("payment", 3, 20)).toBe("https://intranet.plant8.co.kr/payment/index/?page=3");
+  });
+  it("합계 줄은 번호가 아님", () => {
+    expect(listNo({ 번호: "1,592,912,664" })).toBe(null);
+    expect(listNo({ 번호: "152" })).toBe(152);
+  });
+  it("쪽 사이 번호가 끊기거나 겹치면 알린다", () => {
+    const pg = (...ns) => ns.map((n) => ({ 번호: String(n) }));
+    expect(pageGap(null, pg(152, 151, 150))).toBe("");
+    expect(pageGap(150, pg(149, 148))).toBe("");
+    expect(pageGap(143, pg(141, 140))).toMatch(/빠짐/);        // 0.7.1 프로젝트: 합계 줄을 세어 한 줄씩 빠짐
+    expect(pageGap(723, pg(642, 641))).toMatch(/빠짐/);        // 0.7.1 지급 요청: 9쪽씩 빠짐
+    expect(pageGap(150, pg(150, 149))).toMatch(/겹침/);
+    expect(pageGap(null, [{ 이름: "가" }])).toBe("");         // 번호 칸 없는 목록은 보지 않음
   });
   it("같은 줄이 다시 나오면 같은 쪽으로 본다(끝쪽 다음)", () => {
     const a = [{ 번호: "1", 이름: "가" }], b = [{ 번호: "1", 이름: "가" }], c = [{ 번호: "2", 이름: "나" }];

@@ -90,6 +90,8 @@ export function naturalAmount(code: string, balance: number, name?: string): num
 //   묶음을 바꿀 때는 이 표만 고친다.
 export const ACCOUNT_ASSUMPTIONS = {
   cash: { label: "현금·예금", prefixes: ["101", "102", "103"] },
+  /** 정기예금·적금: 잔액(현금)에는 넣지 않고, 보통예금과 오간 돈은 들어온·나간 돈에서 빼 따로 보인다(사용자 결정 2026-11-30). */
+  deposit: { label: "정기예금·적금", prefixes: ["105"] },
   receivable: { label: "외상매출금", prefixes: ["108"] },
   vatReceivable: { label: "부가세대급금", prefixes: ["135"] },
   payable: { label: "외상매입금", prefixes: ["251"] },

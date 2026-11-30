@@ -41,12 +41,13 @@ export interface MonthSales extends Completeness {
 
 /** 5. 지난달 들고 남(큰 항목). */
 export interface FlowItem { id: string; label: string; amount: Won }
-export interface MonthInOut extends Completeness { month: string; inItems: FlowItem[]; outItems: FlowItem[]; inTotal: Won; outTotal: Won }
+/** deposit: 정기예금·적금에 넣은 돈(뺀 돈은 −). 들어온·나간 돈에 넣지 않는다. 달초 잔액 = 달말 − 들어온 + 나간 + deposit. */
+export interface MonthInOut extends Completeness { month: string; inItems: FlowItem[]; outItems: FlowItem[]; inTotal: Won; outTotal: Won; deposit?: Won }
 
 /** 6·연간: 한 달 자금 흐름. events: 대출 상환·세금 낼 날. */
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
 /** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
-export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[] }
+export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won }
 
 /** 7. 팀별 실적 대 목표. 팀 = 분개장 부서 코드. 목표는 본인이 넣은 한 해 매출 목표(달마다 1/12).
  *  profit: 그 부서의 매출 − 원가 − 판관비(급여 포함, 장부 감가상각 그대로). 모르면 null. */

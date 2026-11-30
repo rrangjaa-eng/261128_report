@@ -1,4 +1,5 @@
 // 인트라넷 목록·지급 요청서 보기 쪽이 열리면(본인이 열었거나 「지금 모으기」가 열었거나) 보이는 값만 읽는다. 누르거나 보내지 않는다.
+import { listNo } from "./auto-lib.js";
 import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, previewRow } from "./lib.js";
 
 (() => {
@@ -31,5 +32,7 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
   const rows = body.length
     ? tableRows([...table.rows[0].cells].map(text), body.map((tr) => [...tr.cells].map(text)), body.map((tr) => rowIds(kind, refsOf(tr))))
     : [];
-  chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows });
+  // 맨 위 합계 줄(번호 칸에 금액, pro_num 없음)은 줄이 아니다. 번호 칸이 있는 목록에서 번호가 정수가 아닌 줄은 버린다.
+  const listRows = rows.some((r) => listNo(r) !== null) ? rows.filter((r) => listNo(r) !== null) : rows;
+  chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows: listRows });
 })();

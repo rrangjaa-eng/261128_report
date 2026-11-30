@@ -48,8 +48,9 @@ export function planFromParts(parts: PartRows<RawRow>[]): { items: (PlanItem & {
     const ym = planMonthOf(p.key);
     const r = parsePlan(p.rows, ym);
     unreadable += r.unreadable.length;
-    // id 는 조각 안 줄 번호라 조각끼리 겹친다 → 조각 열쇠를 붙여 하나로.
-    return { key: p.key, at: p.at, rows: r.items.map((it) => ({ ...it, id: `${it.id}@${ym ?? p.key}`, part: p.key })) };
+    // id 는 조각 안 줄 번호라 조각끼리 겹친다 → 조각 열쇠 전체를 붙여 하나로.
+    // (예전엔 달만 붙여, 같은 달 다른 자금항목 조각(cd_fitem=102·601…)의 0번 줄이 같은 id 가 됐다: 금요일 출금 표 plan_0_202612 가 3번)
+    return { key: p.key, at: p.at, rows: r.items.map((it) => ({ ...it, id: `${it.id}@${p.key}`, part: p.key })) };
   });
   const r = dedupeAcrossParts(parsed, (x) => [x.date, x.direction, x.itemCode, x.tradeCode, x.amount, x.remark].join("\u0000"));
   // 0원 줄은 들고 나는 돈이 없어 표에 '0'으로만 보인다 → 뺀다(수는 zero 로 알림).

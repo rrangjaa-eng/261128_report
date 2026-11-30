@@ -151,3 +151,42 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(m.checks.find((x) => x.title.startsWith("겹쳐 받은 줄"))?.detail).toBe("프로젝트 2줄, 지급 1줄, 위하고 자금계획(상세) 1줄");
   });
 });
+
+describe("실제 자료 점검(2026-11-30)에서 고친 것", () => {
+  it("지난달 들고 남은 은행이 아니라 상대 거래처로 묶는다", () => {
+    const bankJ = journal.map((r) => (r.cd_acctit === "10300" ? { ...r, cd_trade: "99", nm_trade: "신한은행" } : r));
+    const { model: m } = buildOwn(caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: bankJ } } } } as Captures), "20261130", { minCash: null, focus: "month" })!;
+    const out = m.lastMonth.outItems.map((x) => [x.label, x.amount]);
+    expect(out).toContainEqual(["B", 200]);
+    expect(out.map((x) => x[0])).not.toContain("신한은행");
+  });
+  it("시산표 계정 이름은 nm_acctitpr 칸", () => {
+    const { model: m } = buildOwn(caps({ wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [{ cd_acctit: "10300", nm_acctitpr: "보통예금", llp: 800, rrp: 0 }], info: { 기준일: "20261130" } } } } } as Captures), "20261130")!;
+    expect(m.accounts[0]!.name).toBe("보통예금");
+  });
+  it("자금계획 줄 id 는 표 안에서 한 번씩(같은 달 다른 자금항목 조각)", () => {
+    const { model: m } = buildOwn(caps({ wehago_plan_detail: { label: "자금계획", parts: {
+      "date=202612&cd_fitem=1": { at, rows: [{ date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" }] },
+      "date=202612&cd_fitem=2": { at, rows: [{ date: "20261204", yn_inout: "지급", nm_fitem: "급여", cd_trade: "3", nm_trade: "C", mn_fplan: "100" }] },
+    } } } as Captures), "20261130")!;
+    expect(m.payouts).toHaveLength(2);
+    expect(new Set(m.payouts.map((p) => p.id)).size).toBe(2);
+    expect(m.checks.find((c) => c.title === "같은 건 두 번 · 표마다")!.status).toBe("ok");
+  });
+});
+
+describe("정기예금 오간 돈(사용자 결정 2026-11-30: 빼고 따로)", () => {
+  it("보통예금 → 정기예금 옮김은 나간 돈이 아니고 deposit 으로, 만기 이자는 들어온 돈", () => {
+    const dj = [
+      ...journal,
+      j("20261105", "50", "50", "10500", "정기예금", 200, 0, "", ""), j("20261105", "50", "51", "10300", "보통예금", 0, 200, "99", "신한은행"),
+      j("20261125", "51", "52", "10300", "보통예금", 105, 0, "99", "신한은행"), j("20261125", "51", "53", "10500", "정기예금", 0, 100, "", ""), j("20261125", "51", "54", "90100", "이자수익", 0, 5, "", ""),
+    ];
+    const { model: m } = buildOwn(caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: dj } } } } as Captures), "20261130", { minCash: null, focus: "month" })!;
+    expect(m.lastMonth.deposit).toBe(100);
+    expect(m.lastMonth.outItems.map((x) => x.label)).not.toContain("정기예금");
+    expect(m.lastMonth.inItems).toContainEqual(expect.objectContaining({ label: "이자수익", amount: 5 }));
+    const nov = m.yearMonths.find((f) => f.month === "2026-11")!;
+    expect(nov.deposit).toBe(100);
+  });
+});
