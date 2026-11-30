@@ -10,7 +10,15 @@ export interface Completeness { complete: boolean }
 
 /** 1. 이번 금요일 출금 한 건(자금계획). request: 인트라넷 지급요청서와 대조해 찾은 요청(없으면 null).
  *  checked: 본인 화면에서 내보낼지(기본 true). */
-export interface Payout { id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean; /** 위하고 자금항목 코드·이름(자금계획 줄). 대표 주간 표에서 요청서 없는 같은 항목을 한 줄로 묶는 데 쓴다. */ item?: string; itemName?: string }
+export interface Payout {
+  id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean;
+  /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 비고의 원 전표 "plan:거래처코드-YYYYMMDDNN"). 없으면 고칠 수 없음. */
+  key?: string | null;
+  /** 대표 보고에서 고친 프로젝트·내용(없으면 지급요청서 것). */
+  project?: { code: string; name: string } | null; what?: string;
+  /** 위하고 자금항목 코드·이름(자금계획 줄). 대표 주간 표에서 요청서 없는 같은 항목을 한 줄로 묶는 데 쓴다. */
+  item?: string; itemName?: string;
+}
 
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */
 export interface FourWeeks {
@@ -30,8 +38,15 @@ export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나�
 /** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
 export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: string }
 
+/** 6개월 전망 잔액에 넣은 입출금 한 건(자금계획 줄·대출 만기·세금). key = 거래처코드(t:) · 자금항목(item:) · 대출·세금 id. */
+export interface ForecastLine { date: string; kind: "들어옴" | "나감"; source: "자금계획" | "대출 상환" | "세금" | "그 밖"; key: string; label: string; amount: Won }
+
 /** 3. 늦어진 미수금. notExpected: 그 거래처가 받아 온 것보다 더 밀려 예상 입금에는 넣지 않은 미수. */
-export interface Receivable { id: string; client: string; amount: Won; dueDate: string; daysLate: number; notExpected?: boolean }
+export interface Receivable {
+  id: string; client: string; amount: Won; dueDate: string; daysLate: number; notExpected?: boolean;
+  /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 원 전표 또는 거래처코드+매출 전표 줄). 없으면 고칠 수 없음. */
+  key?: string | null;
+}
 
 /** 4. 이번 달 매출과 계산서 날 것. */
 export interface MonthSales extends Completeness {
@@ -143,5 +158,9 @@ export interface ReportModel {
   unbooked?: UnbookedRequest[];
   /** 6개월 예상 금액 전부(4주 밖 포함). 잔액에 안 넣음. 계산 방법을 보이는 데 쓴다. */
   expectedAll?: ExpectedItem[];
+  /** 대표 보고에서 고친 칸("종류|열쇠|칸"). 화면에서 표시만 한다. */
+  edited?: Set<string>;
+  /** 6개월 전망(sixMonths)에 넣은 입출금 건별. 달별 합 = sixMonths 의 들어올·나갈 돈. */
+  forecastLines?: ForecastLine[];
   planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;
 }

@@ -70,20 +70,23 @@ export function projectBudget(p: Project) {
 }
 
 export interface ProjectRates { plan: number | null; actual: number | null; expected: number | null }
-/** 계획 / 지금까지 실제 / 끝날 때 예상(계약 − 끝날 때 예상 원가). */
+/** 계획 / 지금까지 실제 / 끝날 때 예상(계약 − 끝날 때 예상 원가).
+ *  끝난 프로젝트의 예상은 매출·원가 모두 원장(작년분 포함)으로 낸다(사용자 원칙 2026-11-30: 실적은 원장, 인트라넷은 사전 견적용). */
 export const projectRates = (p: Project): ProjectRates => ({
   plan: rate(p.planRevenue, p.planCost),
   actual: rate(p.actualRevenue, p.actualCost),
-  expected: rate(p.planRevenue, projectBudget(p).endCost),
+  expected: p.done
+    ? rate(p.actualRevenue + (p.prior?.revenue ?? 0), projectBudget(p).endCost)
+    : rate(p.planRevenue, projectBudget(p).endCost),
 });
 
-/** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. 예상 수익률을 못 내는(계약 금액 없는) 프로젝트는 뺀다.
- *  예산(실행가)도 없고 장부 원가도 없는 프로젝트는 원가를 몰라 수익률 100%로 보이므로 뺀다. */
-export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[] } {
-  const scored = ps.filter((p) => hasBudget(p) || p.actualCost + (p.prior?.cost ?? 0) + p.requested > 0).map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
+/** 수익률 높은·낮은 프로젝트. 예상 원가가 0(예산·원가 미입력)이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
+export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
+  const noCost = ps.filter((p) => projectRates(p).expected != null && projectBudget(p).endCost === 0);
+  const scored = ps.filter((p) => !noCost.includes(p)).map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
   const top = scored.slice(0, Math.min(n, Math.ceil(scored.length / 2))).map((x) => x.p);
   const bottom = scored.slice(top.length).reverse().slice(0, n).map((x) => x.p);
-  return { top, bottom };
+  return { top, bottom, noCost };
 }
 
 /** 달마다 예상까지 넣은 달말 잔액(예상은 그 달부터 쌓인다). */

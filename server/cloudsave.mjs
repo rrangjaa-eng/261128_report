@@ -25,7 +25,10 @@ export function metadataToken(fetchFn = globalThis.fetch) {
 
 /** 백업 본문(압축 풀린 JSON 글자) → 비교용 지문. 만든 시각은 빼고 자료만 본다. */
 export function fingerprint(b) {
-  return createHash("sha256").update(JSON.stringify({ extension: b.extension, uploads: b.uploads })).digest("hex");
+  // 대표 보고에서 고친 값이 있을 때만 지문에 넣는다(없으면 예전 지문과 같게).
+  const d = { extension: b.extension, uploads: b.uploads };
+  if (isObj(b.reportEdits) && Object.keys(b.reportEdits).length) d.reportEdits = b.reportEdits;
+  return createHash("sha256").update(JSON.stringify(d)).digest("hex");
 }
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);

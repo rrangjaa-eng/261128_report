@@ -18,7 +18,17 @@ export const ratio = (a: Won, b: Won) => (b ? Math.round((a / b) * 100) : 0);
 
 /** 대표·팀장 보고의 숫자·글자: 누르면 본인 화면의 그 항목(ref)으로 간다. 인쇄하면 보통 글자. */
 export const ref = (r: string, html: string) => `<a class="ref" href="#own/${esc(r)}">${html}</a>`;
-export const fig = (r: string, n: Won) => ref(r, won(n));
+
+/** 그린 보고의 누르는 숫자(항목, 원 단위 값)를 모은다. 경영관리 보고가 대표 보고와 같은 숫자인지 대조할 때 쓴다. */
+export interface Figure { ref: string; value: Won }
+let sink: Figure[] | null = null;
+export const record = (r: string, n: Won) => { sink?.push({ ref: r, value: n }); };
+export function collectFigures<T>(draw: () => T): { out: T; figs: Figure[] } {
+  const prev = sink, figs: Figure[] = [];
+  sink = figs;
+  try { return { out: draw(), figs }; } finally { sink = prev; }
+}
+export const fig = (r: string, n: Won) => (record(r, n), ref(r, won(n)));
 
 export const PENDING = `<span class="pending">아직 다 안 들어옴</span>`;
 
@@ -30,4 +40,4 @@ export const eok = (n: Won) => {
   if (!e && !m) return "0";
   return s + [e ? `${e.toLocaleString("ko-KR")}억` : "", m ? `${m.toLocaleString("ko-KR")}만` : ""].filter(Boolean).join(" ");
 };
-export const figE = (r: string, n: Won) => ref(r, eok(n));
+export const figE = (r: string, n: Won) => (record(r, n), ref(r, eok(n)));

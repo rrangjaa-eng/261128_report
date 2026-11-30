@@ -9,8 +9,9 @@ import { groupOf } from "../closing/classify";
 import { renderOwn } from "./views";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
 import { renderIntegrity } from "../view";
+import { collectFigures, eok } from "./format";
+import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
 import { projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
-import { eok } from "./format";
 
 import type { Captures } from "../localstore";
 
@@ -334,5 +335,20 @@ for (const [k, h] of Object.entries(pages)) {
 }
 for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.title)) ok("본인·점검 / " + c.title, "통과", c.status === "ok" ? true : c.status === "fail" ? false : null, c.detail.slice(0, 160));
 
+// ── 경영관리 보고: 대표 보고의 누르는 숫자 = 건별 근거 합계(원 단위) ──
+{
+  const st = { added: new Set<string>() };
+  const ctx = (ceo: ReturnType<typeof collectFigures>["figs"]) => ({ ceo, edits: [], missing: own.missing });
+  const screens: [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }][] = [
+    ["주간", () => renderCeoWeek(m, st), (c) => renderMgmtWeek(m, st, c)],
+    ["월간", () => renderCeoMonth(mm, st), (c) => renderMgmtMonth(mm, c)],
+    ["연간", () => renderCeoYear(m, st), (c) => renderMgmtYear(m, c)],
+    ...m.teams.map((t) => [`팀장 ${t.name}`, () => renderTeam(m, t.id), (c: ReturnType<typeof ctx>) => renderMgmtTeam(m, t.id, c)] as [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }]),
+  ];
+  for (const [k, ceoF, mgF] of screens) {
+    const rec = mgF(ctx(collectFigures(ceoF).figs)).rec, bad = rec.filter((x) => !x.ok);
+    ok(`경영관리 보고 / ${k}`, "대표 보고 숫자 = 근거 합계", rec.length ? bad.length === 0 : null, `${rec.length}개 대조, 어긋남 ${bad.length}${bad.length ? ` (${bad.slice(0, 5).map((x) => x.ref).join(", ")})` : ""}`);
+  }
+}
 return R;
 }

@@ -217,7 +217,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
   const payouts: Payout[] = plan.items.filter((p) => p.direction === "out" && p.date === payDate).map((p) => ({
-    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount,
+    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: p.ref ? `plan:${p.ref}` : null,
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
   }));
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제: 올해 요청 659건 15.8억이 다 들어가 있었음).
@@ -263,7 +263,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // 늦어진 미수: 예정일 지난 자금계획 입금 + 예상 입금일이 지난(자금계획에 없는) 미수 + 그 거래처가 받아 온 것보다 더 밀린 미수(stale, 예상 입금에는 안 넣음)
   const openEv = new Map<string, string>();
-  for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
+  const arKey = new Map<string, string>();   // 대표 보고에서 고칠 열쇠: 거래처코드 + 매출 전표 줄(순번 i 는 바뀔 수 있어 안 씀)
+  for (const t of ar.trades) t.open.forEach((o, i) => { openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence); arKey.set(`ar:${t.tradeCode}:${i}`, `ar:${tradeKey(t.tradeCode)}:${o.evidence}`); });
+  const planRefOf = new Map(plan.items.map((p) => [`late:${p.id}`, p.ref ? `plan:${p.ref}` : null]));
+  const keyOfAr = (eid: string) => arKey.get(eid) ?? planRefOf.get(eid) ?? null;
   // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
   // 근거 전표: 매출 일부만 받은 미수는 매출 줄 금액에서 이미 받은 만큼을 한 줄로 빼서 줄 합 = 남은 미수(실제: 4,081만 매출 중 140만 남음).
   const arEvidence = (id: string, evId: string | undefined, amount: number) => {
@@ -276,12 +279,12 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const overdue: ReportModel["overdue"] = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
     arEvidence(id, openEv.get(e.id), e.amount);
-    return { id, client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
+    return { id, key: keyOfAr(e.id), client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
   });
   for (const x of inflow.stale) {
     const id = rid(x.id), due = addDays(x.date, x.limit);
     arEvidence(id, openEv.get(x.id), x.amount);
-    overdue.push({ id, client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf), notExpected: true });
+    overdue.push({ id, key: keyOfAr(x.id), client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf), notExpected: true });
   }
 
   // ── 매출·매입 ──
@@ -621,6 +624,15 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
     unbooked, expectedAll,
     planChanges: null,
+    forecastLines: mf.events.map((e) => {
+      const pi = e.source === "plan" ? (e as typeof plan.items[number]) : null;
+      return {
+        date: iso(e.date), kind: e.direction === "in" ? "들어옴" as const : "나감" as const,
+        source: pi ? "자금계획" as const : e.source === "loan" ? "대출 상환" as const : e.source === "tax" ? "세금" as const : "그 밖" as const,
+        key: pi ? (tradeKey(pi.tradeCode) ? `t:${tradeKey(pi.tradeCode)}` : `item:${pi.itemCode}`) : e.id,
+        label: pi ? (pi.tradeName || pi.itemName || pi.label) : e.label, amount: e.amount,
+      };
+    }).sort((a, b) => a.date.localeCompare(b.date)),
   };
   model.checks.push(repeatsCheck(model));
   return { model, missing };

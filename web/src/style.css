@@ -426,6 +426,9 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .report-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 4px; color: var(--ink); text-decoration: none; font-size: 14px; }
 .report-nav a[aria-current="page"] { background: #1f2731; color: #fff; font-weight: 600; }
 .report-nav .tool-btn { margin-left: auto; }
+.report-nav .tool-btn + .tool-btn { margin-left: 0; }
+@media (max-width: 480px) { .report-nav .tool-btn { flex: 0 0 auto; } }
+.report-nav #report-edit[aria-pressed="true"] { background: #1f2731; color: #fff; }
 .report-miss { margin: 0 0 10px; }
 .report-doc { background: #fff; border: 1px solid #d5dae0; border-radius: 6px; padding: 28px 32px; }
 @media (max-width: 600px) { .report-doc { padding: 16px 12px; } .report-nav a { padding: 0 10px; } }
@@ -435,6 +438,30 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   body { background: #fff !important; }
   .report-doc { border: 0; padding: 0; border-radius: 0; }
 }
+
+/* 대표 보고 고치기(2026-11-30): [고치기]를 누르면 고칠 수 있는 줄에 점선, 누르면 입력 창. 고친 칸은 "고침"(화면에만). */
+.report-edit-tip { margin: 0 0 10px; }
+.report-doc.editing tr[data-edit] { outline: 1px dashed #1f2731; outline-offset: -2px; cursor: pointer; }
+.report-doc.editing tr[data-edit]:hover td { background: #eef1f4; }
+.report-doc sup.ed { font-size: 10px; font-weight: 600; color: var(--warn); margin-left: 3px; }
+.report-edits { margin-top: 16px; padding: 16px; background: #fff; border: 1px solid #d5dae0; border-radius: 6px; }
+.report-edits h2 { font-size: 15px; margin: 0 0 8px; }
+.report-edits .sub { display: block; font-size: 12px; color: var(--muted); }
+.report-edits .warn { color: var(--warn); font-weight: 600; } .report-edits .sub.warn { font-weight: 400; }
+.report-edits .tw { overflow-x: auto; }
+.ed-dialog { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid #d5dae0; border-radius: 6px; }
+.ed-dialog::backdrop { background: rgba(31, 39, 49, .35); }
+.ed-form { padding: 18px 20px; }
+.ed-form h2 { font-size: 16px; margin: 0 0 2px; }
+.ed-field { margin: 12px 0 0; }
+.ed-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.ed-field label.ed-check { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 14px; min-height: 40px; }
+.ed-field input:not([type="checkbox"]), .ed-field select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 10px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
+.ed-field .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+.ed-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.ed-btns .primary { background: #1f2731; color: #fff; border-color: #1f2731; }
+.ed-btns button[value="cancel"] { margin-left: auto; }
+@media print { .report-edits, .ed-dialog, .report-edit-tip, sup.ed { display: none !important; } .report-doc.editing tr[data-edit] { outline: 0; } }
 
 /* ── 본인 확인표(2026-11-30 다시 짬): 숫자 줄 → 확인할 것 → 네 부분 버튼, 긴 표·설명은 접음 ── */
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -461,3 +488,39 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .todo { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; }
   .todo > a.ref { grid-column: 2; justify-self: end; }
 }
+
+/* 경영관리 보고(대표 보고 근거): 원 단위 근거 표, 접는 건별 일정·근거 전표. 인쇄하면 모두 펼침. */
+.report-nav .report-basis { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+.report-nav .report-basis + .tool-btn { margin-left: 0; }
+.mgdoc .mg-ed { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mgdoc details { margin: 6px 0; }
+.mgdoc summary { cursor: pointer; min-height: 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13.5px; }
+.mgdoc summary .mg-sum { color: #333; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.mgdoc .mg-fold { border-top: 1px solid #000; }
+.mgdoc .mg-fold > summary { font-weight: 600; }
+.mgdoc .mg-ev > summary { font-size: 12.5px; color: #333; }
+.mgdoc .mg-evt th, .mgdoc .mg-evt td { font-size: 12px; }
+.mgdoc .mg-list { margin: 4px 0 0 1.4em; padding: 0; font-size: 13.5px; }
+.mg-bad { color: #000; font-weight: 700; }
+.report-miss.mg-bad { border: 2px solid #000; padding: 8px 10px; background: #fff; }
+@media print {
+  .mgdoc summary { min-height: 0; }
+  .mgdoc summary::marker, .mgdoc summary::-webkit-details-marker { content: ""; display: none; }
+  .mgdoc .mg-ev > summary { list-style: none; }
+}
+/* 칸이 많은 근거 표: 이름 칸이 눌리지 않게. 화면에서는 표 안에서 옆으로 밀고, 인쇄는 글자를 줄인다. */
+.mgdoc .grid td:first-child { min-width: 9em; }
+.mgdoc .grid td.n, .mgdoc .grid th.n { white-space: nowrap; }
+.mgdoc table.grid:has(thead th:nth-child(7)) { min-width: 900px; }
+@media print {
+  .mgdoc table.grid:has(thead th:nth-child(7)) { min-width: 0; }
+  .mgdoc table.grid:has(thead th:nth-child(7)) th, .mgdoc table.grid:has(thead th:nth-child(7)) td { font-size: 7.5pt; padding: 2px 3px; }
+  .mgdoc .grid td:first-child { min-width: 7em; }
+}
+/* 메뉴가 일곱 개라 폰에서는 메뉴 줄만 옆으로 민다(쪽 전체는 밀리지 않게). */
+@media (max-width: 600px) {
+  .tabs { overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { flex: 0 0 auto; padding: 0 8px; }
+}
+@media print { .mgdoc tfoot { display: table-row-group; } }
