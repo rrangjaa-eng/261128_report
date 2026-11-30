@@ -222,3 +222,19 @@ describe("다시 작업", () => {
     expect(t).not.toContain("김OO");
   });
 });
+
+describe("점검표 근거: 같은 제목 사안·사이트 기록", () => {
+  it("제목이 같아도 사안은 따로 센다(저절로 합치지 않음)", () => {
+    const w = wl([
+      entry({ date: "2026-12-01", kind: "이슈", text: "a", caseId: "c1", detail: { result: "고침", resultDate: "2026-12-01" } }),
+      entry({ date: "2026-12-02", kind: "이슈", text: "b", caseId: "c2", detail: { result: "고침", resultDate: "2026-12-02" } })],
+      [kase("c1", "중복 지급요청"), kase("c2", "중복 지급요청")]);
+    expect(agg(w, "week", "2026-12-01").achievements.length).toBe(2);
+  });
+  it("사이트 기록(후보)은 누르기 전에는 어떤 숫자에도 들지 않는다", async () => {
+    const { addEvents, transferEvent } = await import("./events");
+    const w = addEvents(wl([]), [transferEvent({ madeAt: "2026-12-01T01:00:00Z", payDate: "20261204", file: "x.xlsx", items: [{ sig: "s", amount: 10 }] })], T);
+    const p = agg(w, "week", "2026-12-01");
+    expect(p.entries.length + p.qty.length + p.achievements.length + p.progressed.length).toBe(0);
+  });
+});
