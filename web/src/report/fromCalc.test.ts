@@ -82,4 +82,20 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(m.minCash).toBe(600);
     expect(m.advice.some((a) => a.ref === "fw-low" && a.figure === 500)).toBe(true);
   });
+
+  it("월간 보고용(focus: month): 기준일이 달 끝이면 그 달, 아니면 지난달 한 달로 매출·이익·들고 남을 맞춘다", () => {
+    const a = buildOwn(caps(), "20261130", { minCash: null, focus: "month" })!.model;
+    expect([a.lastMonth.month, a.monthSales.month, a.profit.month.label, a.monthSales.complete]).toEqual(["2026-11", "2026-11", "11월", true]);
+    expect(a.monthSales.sales).toBe(500);
+    const c = caps(); c.wehago_journal!.parts.a!.rows.push(j("20261202", "3", "5", "81100", "복리후생비", 10, 0), j("20261202", "3", "6", "10300", "보통예금", 0, 10));
+    const b = buildOwn(c, "20261203", { minCash: null, focus: "month" })!.model;
+    expect([b.lastMonth.month, b.monthSales.month, b.monthSales.sales, b.profit.month.cost]).toEqual(["2026-11", "2026-11", 500, 200]);
+  });
+
+  it("지난달 비교는 분개장에서 바로 계산(첫 보고부터 나옴), 그 달 전표가 없으면 null", () => {
+    const c = caps(); c.wehago_journal!.parts.a!.rows.push(j("20261202", "3", "5", "81100", "복리후생비", 10, 0), j("20261202", "3", "6", "10300", "보통예금", 0, 10));
+    const m = buildOwn(c, "20261203")!.model;
+    expect(m.prevMonth).toEqual({ month: "2026-11", in: 0, out: 200, sales: 500, profit: 300, end: 800, overdue: null });
+    expect(buildOwn(caps(), "20261130", { minCash: null, focus: "month" })!.model.prevMonth).toBeNull();   // 10월 전표 없음
+  });
 });

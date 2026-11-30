@@ -414,3 +414,18 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .closing-check { margin: 12px 0 4px; }
 .closing-check h4 { margin: 0; font-size: 14px; }
 .check.is-unknown .check-state { color: #8a4b00; }
+
+/* 대표 보고(실제 자료): 보고서 고르기·인쇄 줄. 인쇄할 때는 메뉴·이 줄을 숨기고 문서만 A4로. */
+.report-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 12px; padding: 6px; background: #fff; border: 1px solid #d5dae0; border-radius: 6px; }
+.report-nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 4px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.report-nav a[aria-current="page"] { background: #1f2731; color: #fff; font-weight: 600; }
+.report-nav .tool-btn { margin-left: auto; }
+.report-miss { margin: 0 0 10px; }
+.report-doc { background: #fff; border: 1px solid #d5dae0; border-radius: 6px; padding: 28px 32px; }
+@media (max-width: 600px) { .report-doc { padding: 16px 12px; } .report-nav a { padding: 0 10px; } }
+@media print {
+  .bar, .report-nav, .report-miss { display: none !important; }
+  main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  body { background: #fff !important; }
+  .report-doc { border: 0; padding: 0; border-radius: 0; }
+}
