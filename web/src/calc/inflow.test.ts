@@ -13,13 +13,13 @@ const ar = receivables([
   L("20261015", "1", "10800", 1_000, 0, "A", "가"),   // +60 = 12-14 → 예상 입금 12-14
   L("20260901", "2", "10800", 500, 0, "B", "나"),     // +60 = 10-31 지남 → 이번 주(12-04) 예상
   L("20261020", "3", "10800", 700, 0, "C", "(주)다"), // 자금계획 입금에 같은 거래처·금액 → 한 번만
-  L("20261021", "4", "10800", 900, 0, "000E", "사"),   // 자금계획에 같은 거래처(코드 앞 0 다름) 입금이 있는데 금액이 다름
+  L("20261021", "4", "10800", 900, 0, "0000000005", "사"),   // 자금계획에 같은 거래처(코드 앞 0 다름) 입금이 있는데 금액이 다름
 ], [{ cd_acctit: "10800", cd_trade: "D", nm_trade: "라", mn_amt: 300 }], "20261130");
 const plan = parsePlan([
   { date: "20261210", yn_inout: "입금", nm_trade: "다", cd_trade: "C", mn_fplan: "700" },
   { date: "20261211", yn_inout: "입금", nm_trade: "가", cd_trade: "ZZ", mn_fplan: "1,000" }, // 이름은 같아도 코드가 달라 다른 거래처
   { date: "20261125", yn_inout: "입금", nm_trade: "마", mn_fplan: "400" },
-  { date: "20261218", yn_inout: "입금", nm_trade: "사", cd_trade: "E", mn_fplan: "1,000" },   // 예정일 지났는데 안 들어옴
+  { date: "20261218", yn_inout: "입금", nm_trade: "사", cd_trade: "5", mn_fplan: "1,000" },   // 예정일 지났는데 안 들어옴
   { date: "20261125", yn_inout: "지급", nm_trade: "바", mn_fplan: "9" },     // 지급은 해당 없음
 ]).items;
 
@@ -39,8 +39,8 @@ describe("expectedInflows (들어올 돈 예상)", () => {
     expect(r.events.map((e) => e.id)).toContain("ar:A:0");
   });
   it("같은 거래처 자금계획 입금이 있는데 금액이 다르면 예상에 넣지 않고 '금액 다름'으로(자금계획 날짜·금액이 확정 일정)", () => {
-    expect(r.events.map((e) => e.id)).not.toContain("ar:000E:0");
-    expect(r.mismatch).toEqual([{ tradeCode: "000E", tradeName: "사", open: [900], plan: [{ planId: "plan:3", date: "20261218", amount: 1_000 }] }]);
+    expect(r.events.map((e) => e.id)).not.toContain("ar:0000000005:0");
+    expect(r.mismatch).toEqual([{ tradeCode: "0000000005", tradeName: "사", open: [900], plan: [{ planId: "plan:3", date: "20261218", amount: 1_000 }] }]);
   });
   it("자금계획에 없는 미수 목록", () => {
     expect(r.notInPlan.sort()).toEqual(["ar:A:0", "ar:B:0"]);
@@ -70,5 +70,20 @@ describe("미수 ↔ 자금계획 입금: 비고의 원전표(거래처코드·�
     expect(r.inPlan).toEqual([{ id: "ar:0000000256:1", planId: "plan:0" }]);
     expect(r.notInPlan).toEqual(["ar:0000000256:0"]);
     expect(r.mismatch).toEqual([]);
+  });
+});
+
+describe("원전표 없는 자금계획 입금: 같은 거래처·금액 미수가 둘 이상이면 고르지 않음", () => {
+  const ar3 = receivables([
+    L("20261020", "1", "10800", 700, 0, "7", "가"),
+    L("20261022", "2", "10800", 700, 0, "7", "가"),
+  ], [], "20261130");
+  const p3 = parsePlan([{ date: "20261215", yn_inout: "입금", nm_trade: "가", cd_trade: "7", mn_fplan: "700" }]).items;
+  const r = expectedInflows({ plan: p3, receivables: ar3, asOf: "20261130" });
+  it("둘 다 확인 필요(ambiguous), 예상에도 자금계획에 없음에도 넣지 않음", () => {
+    expect(r.inPlan).toEqual([]);
+    expect(r.ambiguous).toEqual([{ planId: "plan:0", ids: ["ar:7:0", "ar:7:1"] }]);
+    expect(r.notInPlan).toEqual([]);
+    expect(r.events.filter((e) => e.source === "receivable")).toEqual([]);
   });
 });

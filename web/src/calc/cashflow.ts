@@ -6,7 +6,7 @@ import { inGroup, naturalAmount } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween } from "./util";
-import { tradeKey } from "./trades";
+import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 

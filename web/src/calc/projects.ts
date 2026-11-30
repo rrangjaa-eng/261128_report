@@ -4,7 +4,8 @@ import { parseLooseAmount, parsePercent, isBlank } from "./money";
 import { isRevenue, isCost } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
-import { buildTradeIndex, resolveTrade, tradeKey } from "./trades";
+import { buildTradeIndex, resolveTrade } from "./trades";
+import { tradeKey } from "./keys";
 import type { CheckResult } from "./checks";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());

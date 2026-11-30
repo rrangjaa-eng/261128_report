@@ -27,28 +27,9 @@ describe("거래처 이름 → 위하고 거래처코드 표", () => {
   });
 });
 
-import { tradeKey } from "./trades";
-describe("tradeKey", () => {
-  it("숫자 코드는 앞 0 을 떼고 비교", () => {
-    expect(tradeKey("0000000256")).toBe("256");
-    expect(tradeKey(" 256 ")).toBe("256");
-    expect(tradeKey("0000")).toBe("0");
-    expect(tradeKey("")).toBe("");
-  });
-  it("이름→코드 표도 앞 0 을 뗀 코드로 묶는다", () => {
+describe("이름→코드 표는 앞 0 을 뗀 코드로 묶는다(keys.ts tradeKey)", () => {
+  it("00012 와 12 는 같은 코드", () => {
     const idx = buildTradeIndex([T("00012", "가"), T("12", "가")]);
     expect(resolveTrade(idx, "가")).toEqual({ status: "ok", code: "12" });
-  });
-});
-
-import { planOrigin } from "./trades";
-describe("planOrigin (자금계획 비고의 원전표)", () => {
-  it("'구분 - 거래처코드10-원전표일자8+순번2-[지급예정일:…]' 에서 거래처코드·원전표일자", () => {
-    expect(planOrigin("외상매출금 - 0000000256-2026102001-[지급예정일:2026.12.10]-x")).toEqual({ tradeKey: "256", date: "20261020" });
-    expect(planOrigin(" 미지급금-0000000300 - 2026110503 -[지급예정일:2026.11.30]")).toEqual({ tradeKey: "300", date: "20261105" });
-  });
-  it("모양이 아니면 null", () => {
-    expect(planOrigin("")).toBeNull();
-    expect(planOrigin("12월 입금 예정")).toBeNull();
   });
 });

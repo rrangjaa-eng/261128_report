@@ -6,7 +6,8 @@ import { normDate, projectCode, type JournalLine, type RawRow } from "./journal"
 import type { Direction, PlanItem } from "./cashflow";
 import type { CheckResult } from "./checks";
 import { daysBetween } from "./util";
-import { buildTradeIndex, resolveTrade, tradeKey, type TradeIndex } from "./trades";
+import { buildTradeIndex, resolveTrade, type TradeIndex } from "./trades";
+import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 

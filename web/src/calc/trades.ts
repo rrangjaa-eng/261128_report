@@ -2,23 +2,12 @@
 // 코드를 찾은 뒤에는 코드로만 맞춘다. 한 이름에 코드가 여럿이면 '확인 필요', 표에 없으면 '못 찾음'(수집 스레드 결정 2026-11-30).
 import type { JournalLine, RawRow } from "./journal";
 import type { CheckResult } from "./checks";
+import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** (주)·주식회사·㈜·공백·괄호 글자를 뗀 이름. */
 export const normTradeName = (s: string) => s.replace(/\(주\)|㈜|주식회사/g, "").replace(/[\s()[\]{}]/g, "");
-
-/** 거래처코드 비교 키: 공백을 떼고 앞의 0 을 뗀다(위하고 10자리 "0000000256" = 자금계획 "256"). 수집 스레드 keys.ts 와 같은 규칙. */
-export const tradeKey = (code: unknown) => str(code).replace(/^0+(?=.)/, "");
-
-/**
- * 자금계획 비고(rmk_fplan)의 원전표: '구분 - 거래처코드(10자리)-원전표일자(8자리)+순번(2자리)-[지급예정일:…]'.
- * 순번은 전표번호와 달라 날짜만 쓴다. 모양이 아니면 null.
- */
-export function planOrigin(remark: string): { tradeKey: string; date: string } | null {
-  const m = /(\d{10})\s*-\s*(\d{8})\d{2}(?!\d)/.exec(remark ?? "");
-  return m ? { tradeKey: tradeKey(m[1]), date: m[2]! } : null;
-}
 
 export type TradeIndex = Map<string, Set<string>>;
 
