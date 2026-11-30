@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { makeLawProxy, lawForOc } from "../src/lawwatch.js";
+import { makeLawProxy, lawForOc } from "../lawwatch.mjs";
 
 const NOW = Date.UTC(2026, 10, 30, 3);   // 2026-11-30
 const SEARCH = { LawSearch: { law: [
@@ -132,7 +132,7 @@ describe("법령 중계", () => {
     expect(s2.error).toContain("조문 받기");
     expect(s2.error).toContain("기본정보");
   });
-  it("센터가 사용자 검증에 실패하면 403 과 'IP 등록' 안내", async () => {
+  it("센터가 사용자 검증에 실패하면 403 과 '등록' 안내", async () => {
     const r = await mk(fake({ search: { result: "사용자 정보 검증에 실패하였습니다.", msg: "정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요." } }))({ law: "법인세법", jo: 57 });
     expect(r.status).toBe(403);
     expect(r.error).toContain("IP");
@@ -142,5 +142,14 @@ describe("법령 중계", () => {
     expect(lawForOc("a")).toBe(lawForOc("a"));
     expect(lawForOc("a")).not.toBe(lawForOc("b"));
     expect(await lawForOc("")({ law: "법인세법", jo: 55 })).toEqual({ status: 503, error: "LAW_OC 없음" });
+  });
+  it("referer 를 주면 등록한 사이트 주소를 Referer 로 실어 보낸다", async () => {
+    const inits = [];
+    const fetchImpl = async (u, init) => { inits.push(init); return { ok: true, status: 200, json: async () => SEARCH }; };
+    await makeLawProxy({ oc: "o", fetchImpl, now: () => NOW, referer: "https://site.example/" })({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(inits[0]).toEqual({ headers: { Referer: "https://site.example/" } });
+    const plain = [];
+    await makeLawProxy({ oc: "o", fetchImpl: async (u, init) => { plain.push(init); return { ok: true, status: 200, json: async () => SEARCH }; }, now: () => NOW })({ law: "법인세법", jo: 55 });
+    expect(plain[0]).toEqual({});
   });
 });

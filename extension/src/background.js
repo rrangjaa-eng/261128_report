@@ -3,7 +3,7 @@
 import { SOURCES } from "./lib.js";
 import { makeCollector } from "./collect.js";
 import { checkRestore } from "./restore-lib.js";
-import { lawForOc } from "./lawwatch.js";
+import { lawForOc } from "../../server/lawwatch.mjs";
 
 const STORE = "captures";
 
