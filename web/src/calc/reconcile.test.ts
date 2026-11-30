@@ -70,3 +70,22 @@ describe("reconcile 리뷰 반영", () => {
     expect(r.unplanned).toEqual([]);
   });
 });
+
+describe("후보가 여럿이면 맞추지 않음", () => {
+  it("자금계획에 같은 거래처·금액이 둘이면 요청은 ambiguous", () => {
+    const p2 = parsePlan([
+      { date: "20261105", yn_inout: "지급", nm_trade: "가", mn_fplan: "1,100" },
+      { date: "20261112", yn_inout: "지급", nm_trade: "가", mn_fplan: "1,100" },
+    ]).items;
+    const r = requestsVsPlan([payments[0]!], p2);
+    expect(r.matched).toEqual([]);
+    expect(r.ambiguous).toEqual(["pay:1"]);
+    expect(r.requestsNotInPlan).toEqual([]);
+  });
+  it("출금 전표가 둘이면 나간 것으로 정하지 않음", () => {
+    const two = [...lines.slice(0, 2), L("20261108", "8", "25300", 1_100, 0, "가"), L("20261108", "8", "10300", 0, 1_100)];
+    const r = requestsVsJournal([payments[0]!], two, "20261130");
+    expect(r.paid).toEqual([]);
+    expect(r.ambiguous).toEqual(["pay:1"]);
+  });
+});

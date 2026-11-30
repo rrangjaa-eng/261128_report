@@ -90,3 +90,13 @@ describe("parseProjects 리뷰 반영", () => {
     expect(p.warnings[0]).toMatch(/견적금액/);
   });
 });
+
+describe("지급 요청 ↔ 장부: 후보가 여럿이면 맞추지 않고 확인 필요", () => {
+  it("같은 프로젝트·이름·금액 원가 줄이 둘이면 ambiguous", () => {
+    const lines = [L("20261101", "1", "45100", 300, 0, "P1", "가"), L("20261102", "2", "45100", 300, 0, "P1", "가")];
+    const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
+    const p1 = r.projects.find((p) => p.code === "P1")!;
+    expect(p1.pending).toEqual({ amount: 0, ids: [] });
+    expect(p1.ambiguous).toEqual(["pay:5"]);
+  });
+});

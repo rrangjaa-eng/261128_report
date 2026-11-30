@@ -23,20 +23,25 @@ function readRequests(rows: RawRow[]): Req[] {
 export interface RequestsVsPlan {
   matched: { payId: string; planId: string }[];
   requestsNotInPlan: Req[];
+  /** 같은 거래처·금액 자금계획 지급이 둘 이상이라 정하지 못한 요청. */
+  ambiguous: string[];
   /** 지급 요청과 짝이 없는 자금계획 지급 id. */
   planNotInRequests: string[];
 }
 
-/** 지급 요청 ↔ 자금계획 지급: 거래처 이름(normName)과 금액이 같으면 같은 건. 하나는 하나에만. */
+/** 지급 요청 ↔ 자금계획 지급: 거래처 이름(normName)과 금액이 같으면 같은 건. 하나는 하나에만, 후보가 여럿이면 ambiguous. */
 export function requestsVsPlan(payments: RawRow[], plan: PlanItem[]): RequestsVsPlan {
   const used = new Set<string>();
   const matched: RequestsVsPlan["matched"] = [];
   const requestsNotInPlan: Req[] = [];
+  const ambiguous: string[] = [];
   for (const q of readRequests(payments)) {
-    const p = plan.find((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && normName(x.tradeName) === normName(q.partner));
-    if (p) { used.add(p.id); matched.push({ payId: q.payId, planId: p.id }); } else requestsNotInPlan.push(q);
+    const ps = plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && normName(x.tradeName) === normName(q.partner));
+    if (ps.length === 1) { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); }
+    else if (ps.length > 1) ambiguous.push(q.payId);
+    else requestsNotInPlan.push(q);
   }
-  return { matched, requestsNotInPlan, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id)).map((p) => p.id) };
+  return { matched, requestsNotInPlan, ambiguous, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id)).map((p) => p.id) };
 }
 
 interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; trades: string[] }
@@ -61,16 +66,19 @@ function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
 }
 
 /** 지급 요청 ↔ 분개장 출금: asOf 까지 현금 출금 전표에 같은 거래처·같은 금액이 있으면 나간 것. */
-export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[] } {
+export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[]; ambiguous: string[] } {
   const moves = cashMoves(lines, "00000000", asOf).filter((m) => m.direction === "out");
   const used = new Set<string>();
   const paid: { payId: string; date: string; voucher: string }[] = [];
   const unpaid: string[] = [];
+  const ambiguous: string[] = [];
   for (const q of readRequests(payments)) {
-    const m = moves.find((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(normName(q.partner)));
-    if (m) { used.add(m.key); paid.push({ payId: q.payId, date: m.date, voucher: m.voucher }); } else unpaid.push(q.payId);
+    const ms = moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(normName(q.partner)));
+    if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
+    else if (ms.length > 1) ambiguous.push(q.payId);
+    else unpaid.push(q.payId);
   }
-  return { paid, unpaid };
+  return { paid, unpaid, ambiguous };
 }
 
 export interface PlanVsActual {
@@ -120,6 +128,7 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[] }, pa:
   const missingActual = pa.items.filter((i) => i.actual === null).length;
   const parts = [
     rp.requestsNotInPlan.length ? `자금계획에 없는 지급 요청 ${rp.requestsNotInPlan.length}건` : "",
+    rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${rp.ambiguous.length}건` : "",
     missingActual ? `실제 출금을 못 찾은 계획 ${missingActual}건` : "",
     pa.unplanned.length ? `계획에 없던 실제 입출금 ${pa.unplanned.length}건` : "",
   ].filter(Boolean);

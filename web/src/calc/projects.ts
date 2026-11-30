@@ -57,6 +57,8 @@ export interface ProjectResult {
   /** 확정 원가 ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
   pending: { amount: number; ids: string[] };
+  /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
+  ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
 }
 
@@ -72,7 +74,7 @@ export interface ProjectResults {
 /**
  * asOf(포함)까지 분개장 줄로 프로젝트별 확정 매출(매출 계정)·원가(accounts.ts isCost). 판관비는 프로젝트 원가가 아님.
  * 지급 요청이 이미 장부에 있는지: 같은 프로젝트의 원가 줄 중 거래처 이름(normName)이 같고 금액이 요청액 또는 요청액÷1.1(부가세 뺌, 반올림)과 같은 줄.
- * 장부 줄 하나는 요청 하나에만 맞춘다. 점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가(따로 셈).
+ * 장부 줄 하나는 요청 하나에만 맞춘다. 후보가 둘 이상이면 맞추지 않고 ambiguous(확인 필요). 점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가(따로 셈).
  */
 export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string): ProjectResults {
   const intranet = new Map(projects.map((p) => [p.code, p]));
@@ -82,7 +84,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (!r) {
       const p = intranet.get(code);
       r = { code, name: p?.name ?? "", team: p?.team ?? "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
-        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [] }, evidence: { revenue: [], cost: [] } };
+        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
       by.set(code, r);
     }
     return r;
@@ -116,9 +118,10 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (amt === null) { unreadablePayments.push({ row: pay, reason: `금액을 읽을 수 없음: ${str(pay.금액)}` }); continue; }
     const partner = normName(str(pay.파트너));
     const net = Math.round(amt / 1.1);
-    const hit = (costLines.get(code) ?? []).find((l) => !used.has(l) && normName(l.tradeName) === partner && (l.debit === amt || l.debit === net));
-    if (hit) { used.add(hit); continue; }
+    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && normName(l.tradeName) === partner && (l.debit === amt || l.debit === net));
+    if (cands.length === 1) { used.add(cands[0]!); continue; }
     const r = get(code);
+    if (cands.length > 1) { r.ambiguous.push(`pay:${str(pay.번호)}`); continue; }
     r.pending.amount += amt; r.pending.ids.push(`pay:${str(pay.번호)}`);
   }
 
