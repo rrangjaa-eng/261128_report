@@ -132,7 +132,7 @@ describe("대표가 한 번에 알아보는 보고", () => {
     const pj = projection(m, { added: new Set() });
     const h = renderCeoWeek(m, { added: new Set() });
     expect(h).toContain(eok(pj.low.balance));
-    expect(h).toContain("늘 남겨 둘 돈(최소 보유현금)");
+    expect(h).toContain("늘 남겨 둘 돈 1억원 포함");
     expect(h.replace(/<title>[^<]*<\/title>/g, "")).not.toMatch(/\d{1,3},\d{3},\d{3}/);   // 원 단위 9자리 숫자가 보고서 글에 없음(그림에 올리면 나오는 것만 원 단위)
   });
   it("최소 보유현금보다 적어지면 판단이 '모자람'이고 확인 필요 사항에 오른다", () => {
