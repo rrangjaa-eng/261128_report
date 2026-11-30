@@ -149,3 +149,26 @@ export function renderIntegrity(r: IntegrityReport): string {
   return `<section class="block checks"><div class="block-head"><h2>정합성 점검</h2><span class="count${n(0) ? " is-bad" : ""}">${esc(parts)}</span></div>` +
     `<p class="meta">${esc(meta.join(" · "))}</p><ul class="check-list">${sorted.map((x) => x.h).join("")}</ul></section>`;
 }
+
+// ── 현황 맨 위 숫자 줄 ──────────────────────────────────────────
+export interface HomeFigures { have: number; total: number; lastAt: string; problems: number | null; unknown: number | null; payable: number | null }
+
+export function homeFigures(summaries: Summary[], r: IntegrityReport | null, payable: number | null): HomeFigures {
+  const total = Object.keys(ALL_SOURCES).length;
+  const have = Object.keys(ALL_SOURCES).filter((k) => summaries.some((s) => s.source === k)).length;
+  const lastAt = summaries.map((s) => s.updatedAt).filter(Boolean).sort().at(-1) ?? "";
+  if (!r) return { have, total, lastAt, problems: null, unknown: null, payable };
+  const problems = r.checks.filter((c) => c.status === "fail").length + (r.unreadable.length ? 1 : 0);
+  const unknown = r.checks.filter((c) => c.status === "unknown").length;
+  return { have, total, lastAt, problems, unknown, payable };
+}
+
+export function renderHomeFigures(f: HomeFigures): string {
+  const fig = (label: string, sub: string, value: string, cls = "", href = "") =>
+    `<div class="fig${cls}">${href ? `<a href="${href}">` : ""}<dt>${esc(label)}<small>${esc(sub)}</small></dt><dd>${value}</dd>${href ? "</a>" : ""}</div>`;
+  return `<dl class="figs">${[
+    fig("모은 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : ""),
+    fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `확인 못 함 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : ""),
+    fig("법인세 더 낼 돈", "연말 어림", f.payable === null ? "—" : `${Math.round(f.payable).toLocaleString("ko-KR")}원`, "", "#closing"),
+  ].join("")}</dl>`;
+}

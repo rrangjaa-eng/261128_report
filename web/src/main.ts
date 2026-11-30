@@ -1,8 +1,8 @@
 // 확장에서 모은 자료를 이 브라우저 안에서만 받아 요약해 보인다. 서버로 보내지 않는다.
 import { profile, type Capture } from "./profile";
-import { renderOverview, renderRun, renderIntegrity, renderSources, type RunStatus } from "./view";
+import { renderOverview, renderRun, renderIntegrity, renderSources, homeFigures, renderHomeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
-import { runIntegrity } from "./calc/integrity";
+import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
 import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
@@ -71,9 +71,12 @@ async function showOverview(extensionOk = true) {
   const all = mergeCaptures(fromExt, uploads);
   const summaries = profile(all);
   $("sources").innerHTML = renderSources(summaries);
-  $("checks").innerHTML = renderChecks(all);
-  closing.show(all).catch(() => {});
   transfer.show(all);
+  const report = integrityOf(all);
+  $("checks").innerHTML = renderChecks(report);
+  const m = await closing.show(all).catch(() => null);
+  if (seq !== renderSeq) return ok;
+  $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, report && !("error" in report) ? report : null, m ? (m.yearEnd.steps.at(-1)?.amount ?? null) : null));
   $("overview").innerHTML = renderOverview(summaries);
   return ok;
 }
@@ -81,12 +84,17 @@ async function showOverview(extensionOk = true) {
 /** 오늘(서울) YYYYMMDD. */
 function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, ""); }
 
-// 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산해 보인다.
-function renderChecks(all: Captures): string {
+// 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산한다.
+function integrityOf(all: Captures): IntegrityReport | { error: string } | null {
   const inp = inputsFromCaptures(all);
-  if (!inp.journalRows.length && !inp.opening && !inp.trial) return "";
-  try { return renderIntegrity(runIntegrity(inp, todaySeoul())); }
-  catch (e) { return `<section class="checks"><h2>정합성 점검</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; }
+  if (!inp.journalRows.length && !inp.opening && !inp.trial) return null;
+  try { return runIntegrity(inp, todaySeoul()); }
+  catch (e) { return { error: String((e as Error).message ?? e) }; }
+}
+function renderChecks(r: ReturnType<typeof integrityOf>): string {
+  if (!r) return "";
+  if ("error" in r) return `<section class="block checks"><h2>정합성 점검</h2><p class="meta">계산하다 멈췄습니다: ${r.error.replace(/[<>&]/g, "")}</p></section>`;
+  return renderIntegrity(r);
 }
 
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
