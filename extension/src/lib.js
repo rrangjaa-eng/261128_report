@@ -11,11 +11,13 @@ export const SOURCES = {
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
   intranet_projects: { label: "인트라넷 프로젝트 목록", re: /^\/project\/index(\/\d+)?\/?$/ },
   intranet_payments: { label: "인트라넷 지급 요청", re: /^\/payment\/index(\/\d+)?\/?$/ },
+  // 0.5.0: 지급 요청서 보기(cmd=check, 읽기만). 프로젝트·업체·금액·지급일·품목·세부사항, 계좌는 은행과 끝 4자리만.
+  intranet_payment_details: { label: "인트라넷 지급 요청 상세", re: /^\/preview\/paymentwrite\/?$/ },
 };
 
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
 export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_opening"], String(url));
-export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments"], pathname);
+export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.
 const DROP_KEY = /(passw|^pw_|token|secret|^tel_|^cel_|phone|mobile|email|^em_|^zip|addr|^add_|account_no|acnum|bnkacct|card_no|no_card|ftnumber|profile_url|^ip_|social|jumin|no_res|연락처|전화|휴대|핸드폰|이메일|메일|주소|계좌|카드|주민|비밀번호)/i;
@@ -151,17 +153,41 @@ export function wehagoKey(url, body) {
 const TOTAL = /^(합계|총계|소계|total)$/i;
 
 /** 표(머리글 + 줄의 칸 글자) → 줄 객체 목록. 빈 줄·합계 줄은 버린다. 겹친 머리글엔 _2, _3, 빈 머리글엔 칸N. */
-export function tableRows(header, body) {
+export function tableRows(header, body, extras = []) {
   const seen = {};
   const names = header.map((h, i) => {
     const base = (h || "").trim() || `칸${i + 1}`;
     seen[base] = (seen[base] || 0) + 1;
     return seen[base] === 1 ? base : `${base}_${seen[base]}`;
   });
+  // extras[i]: 그 줄에 붙일 칸(링크 속 고유번호 등). 표 머리글과 이름이 겹치면 표 글자를 남긴다.
   return body
-    .map((cells) => cells.map((c) => (c || "").replace(/\s+/g, " ").trim()))
-    .filter((vals) => vals.some(Boolean) && !vals.some((v) => TOTAL.test(v)))
-    .map((vals) => scrub(Object.fromEntries(names.map((n, i) => [n, vals[i] ?? ""]))));
+    .map((cells, i) => [cells.map((c) => (c || "").replace(/\s+/g, " ").trim()), extras[i] || {}])
+    .filter(([vals]) => vals.some(Boolean) && !vals.some((v) => TOTAL.test(v)))
+    .map(([vals, ex]) => scrub({ ...ex, ...Object.fromEntries(names.map((n, i) => [n, vals[i] ?? ""])) }));
+}
+
+// 인트라넷 줄 안의 링크·onclick 에 든 고유번호(표 글자에는 안 보임). 예전 프로그램(ceo_report/intranet.py)이 실제 인트라넷에서 쓰던 모양:
+//   프로젝트 목록: /project/payment?pro_num=N   지급 요청 목록: /preview/paymentwrite?pro_num=N&quo_num=N[,N]&cmd=check
+// pro_num = 인트라넷 프로젝트 고유번호(지급 요청 ↔ 프로젝트를 행사명 글자 없이 잇는 키), quo_num = 견적 줄 번호.
+const PRO_NUM = /[?&](?:amp;)?pro_num=(\d{1,9})(?!\d)/;
+const QUO_NUM = /[?&](?:amp;)?quo_num=(\d{1,9}(?:,\d{1,9}){0,49})(?![\d,])/;
+
+/** 한 줄의 링크·onclick 글자 목록 → { pro_num, quo_num } (없으면 빈 글자). 프로젝트 쪽은 /project/payment 링크, 지급 쪽은 /preview/paymentwrite 링크만 본다. */
+export function rowIds(kind, refs) {
+  const path = kind === "project" ? "/project/payment" : "/preview/paymentwrite";
+  let pro = "", quo = "";
+  for (const raw of refs || []) {
+    let t = String(raw || "");
+    try { t = decodeURIComponent(t); } catch { /* 그대로 */ }
+    if (!t.includes(path)) continue;
+    const p = PRO_NUM.exec(t)?.[1] || "";
+    if (!p) continue;
+    if (pro && pro !== p) return { pro_num: "", quo_num: "", 고유번호확인: `한 줄에 서로 다른 pro_num(${pro}, ${p})` };
+    pro = p;
+    if (kind === "payment") quo = QUO_NUM.exec(t)?.[1] || quo;
+  }
+  return kind === "payment" ? { pro_num: pro, quo_num: quo } : { pro_num: pro };
 }
 
 /** 조회 요청 글자(쿼리·JSON·주소)의 start_date·end_date 값만 바꾼다. 「지금 모으기」의 분개장 조회에만 쓴다(사용자 결정 2026-11-30). */
@@ -169,4 +195,58 @@ export function setRange(text, start, end) {
   return String(text)
     .replace(/(["']?start_date["']?\s*[:=]\s*["']?)\d{8}/, `$1${start}`)
     .replace(/(["']?end_date["']?\s*[:=]\s*["']?)\d{8}/, `$1${end}`);
+}
+
+// ── 인트라넷 지급 요청 상세(0.5.0) ──
+const PREVIEW = /\/preview\/paymentwrite\?pro_num=([0-9]{1,9})&(?:amp;)?quo_num=([0-9]{1,9}(?:,[0-9]{1,9}){0,49})&(?:amp;)?cmd=check(?![&\w])/;
+
+/** 목록 링크(javascript:payment_pop('...') 등) → 보기 쪽 쿼리 "pro_num=..&quo_num=..&cmd=check". 보기(cmd=check)가 아니면 null. */
+export function previewQuery(href) {
+  const m = String(href ?? "").match(PREVIEW);
+  return m ? `pro_num=${m[1]}&quo_num=${m[2]}&cmd=check` : null;
+}
+
+/** 계좌 글자 → 은행 이름과 번호 끝 4자리. 번호 원문은 남기지 않는다. 숫자가 4자리 안 되면 둘 다 빈 글자. */
+export function splitAccount(text) {
+  const t = String(text ?? "");
+  const digits = t.replace(/\D/g, "");
+  if (digits.length < 4) return { bank: "", tail: "" };
+  const bank = (t.replace(/\([^)]*\)/g, " ").match(/[가-힣A-Za-z]+/g) || [])[0] || "";
+  return { bank, tail: digits.slice(-4) };
+}
+
+const amountOf = (v) => { const t = String(v ?? "").replace(/[,\s원]/g, ""); return /^-?\d+$/.test(t) ? Number(t) : null; };
+const after = (cells, label) => { const i = cells.findIndex((c) => label.test(String(c).trim())); return i >= 0 ? String(cells[i + 1] ?? "").trim() : ""; };
+
+/** 보기 쪽에서 읽은 입력칸·표 칸·품목 표 → 한 줄. 계좌 원문은 버리고 은행·끝 4자리만 남긴다. */
+export function previewRow({ query, inputs, cells, items = [] }) {
+  const { bank, tail } = splitAccount(inputs.pay_account);
+  const projText = after(cells, /^프로젝트\s*명\s*:?$/);
+  const pm = projText.match(/^\s*\[([0-9A-Za-z-]+)\]\s*(.*)$/);
+  const q = new URLSearchParams(query);
+  const remark = String(inputs.pay_remark ?? "").split(/\r\n|\r|\n/).map((l) => l.trim()).filter(Boolean).join("\n").slice(0, 1000);
+  return scrub({
+    상세: query, pro_num: q.get("pro_num") ?? "", quo_num: q.get("quo_num") ?? "",
+    프로젝트: pm?.[1] ?? "", 프로젝트명: pm ? pm[2].trim() : projText,
+    업체명: after(cells, /^업체명$/) || String(inputs.quo_company ?? "").trim(),
+    금액: amountOf(inputs.pay_money), 지급희망일: String(inputs.pay_date ?? "").trim(), 은행: bank, 번호끝4: tail,
+    품목: items, 세부사항: remark,
+  });
+}
+
+const ymd = (v) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(0, 8) : ""; };
+
+/** 상세를 읽을 지급 요청: 목록 줄의 pro_num·quo_num(rowIds)이 있고 지급요청일이 기준일(YYYYMMDD) 90일 전부터(날짜를 모르면 읽음). 같은 주소는 한 번. */
+export function pickDetails(rows, today) {
+  const t = new Date(Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8) - 90));
+  const from = t.toISOString().slice(0, 10).replace(/-/g, "");
+  const out = [];
+  for (const r of rows) {
+    const q = r?.pro_num && r?.quo_num ? `pro_num=${r.pro_num}&quo_num=${r.quo_num}&cmd=check` : "";
+    if (!q || !previewQuery(`/preview/paymentwrite?${q}`) || out.includes(q)) continue;
+    const d = ymd(r.지급요청일);
+    if (d && d < from) continue;
+    out.push(q);
+  }
+  return out;
 }

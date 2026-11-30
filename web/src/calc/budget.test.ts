@@ -1,0 +1,104 @@
+import { describe, it, expect } from "vitest";
+import { budgetOutlook, budgetDueDates } from "./budget";
+import { parseProjects, projectResults } from "./projects";
+import { line } from "./testdata";
+import type { JournalLine } from "./journal";
+
+const L = (d: string, v: string, acct: string, dr: number, cr: number, code: string, trade = ""): JournalLine =>
+  ({ ...line(d, v, acct, dr, cr), projectCode: code, tradeName: trade });
+
+describe("budgetDueDates (행사 다음 달 마지막 금요일, 지났으면 남은 금요일에 나눔)", () => {
+  it("다음 달 마지막 금요일이 기준일 뒤면 그날 한 번", () => {
+    expect(budgetDueDates("20261115", 1_000, "20261130")).toEqual([{ date: "20261225", amount: 1_000 }]);
+  });
+  it("이미 지났으면 기준일 다음 금요일부터 그달 남은 금요일에 나눔(끝전은 마지막 날)", () => {
+    expect(budgetDueDates("20261005", 1_001, "20261130")).toEqual([
+      { date: "20261204", amount: 250 }, { date: "20261211", amount: 250 },
+      { date: "20261218", amount: 250 }, { date: "20261225", amount: 251 },
+    ]);
+  });
+  it("남은 금요일이 하나뿐이면 다음 달 끝까지 나눔", () => {
+    const r = budgetDueDates("20261005", 600, "20261222");
+    expect(r.map((x) => x.date)).toEqual(["20261225", "20270101", "20270108", "20270115", "20270122", "20270129"]);
+    expect(r.reduce((s, x) => s + x.amount, 0)).toBe(600);
+  });
+  it("행사일을 모르면 빈 목록", () => {
+    expect(budgetDueDates(null, 100, "20261130")).toEqual([]);
+  });
+});
+
+describe("budgetOutlook (남은 예산·지급 예정·끝날 때 예상 원가)", () => {
+  const projects = parseProjects([
+    { 행사명: "[P1]진행", 행사일: "2026-11-15", 실행가: "1,000" },
+    { 행사명: "[P2]끝남", 행사일: "2026-10-01", 실행가: "1,000", 대표이사: "승인" },
+    { 행사명: "[P3]초과", 행사일: "2026-11-10", 실행가: "100" },
+    { 행사명: "[P4]금액 모름", 행사일: "2026-11-10", 실행가: "1,000" },
+    { 행사명: "[P5]예산 없음", 행사일: "2026-11-10" },
+  ]).items;
+  const lines = [
+    L("20261101", "1", "45100", 300, 0, "P1"),
+    L("20261101", "2", "45100", 600, 0, "P2"),
+    L("20261101", "3", "45100", 150, 0, "P3"),
+    L("20261101", "4", "45100", 10, 0, "P5"),
+  ];
+  const payments = [
+    { 번호: "1", 행사명: "[P1]진행", 파트너: "가", 금액: "220원" },   // 장부에 없음 → 요청, 공급가 200
+    { 번호: "2", 행사명: "[P4]금액 모름", 파트너: "나", 금액: "미정" },
+  ];
+  const res = projectResults(lines, projects, payments, "20261130");
+  const r = budgetOutlook(res, projects, "20261130");
+  const at = (c: string) => r.projects.find((p) => p.code === c)!;
+  it("남은 예산 = 실행가 − 쓴 돈 − 요청(공급가). 지급 예정 = 남은 예산 + 부가세 10%", () => {
+    expect(at("P1")).toMatchObject({ spent: 300, requested: 200, remain: 500, cash: 550, costEnd: 1_000, closed: false });
+    expect(at("P1").due).toEqual([{ date: "20261225", amount: 550 }]);
+  });
+  it("끝난 프로젝트는 지급 예정 없음, 끝날 때 원가 = 쓴 돈+요청", () => {
+    expect(at("P2")).toMatchObject({ remain: 400, cash: null, costEnd: 600, closed: true });
+    expect(at("P2").due).toEqual([]);
+  });
+  it("예산을 넘으면 남은 예산 음수, 지급 예정 없음, 끝날 때 원가는 쓴 돈", () => {
+    expect(at("P3")).toMatchObject({ remain: -50, cash: null, costEnd: 150 });
+  });
+  it("금액 모르는 요청이 있으면 남은 예산·끝날 때 원가 null(0 으로 채우지 않음)", () => {
+    expect(at("P4")).toMatchObject({ remain: null, cash: null, costEnd: null });
+    expect(at("P4").reason).toMatch(/금액/);
+  });
+  it("실행가가 없으면 남은 예산 null, 끝날 때 원가는 쓴 돈+요청", () => {
+    expect(at("P5")).toMatchObject({ remain: null, costEnd: 10 });
+  });
+  it("예상 지급은 '예상' 일정으로만(source budget), 합계", () => {
+    expect(r.events.filter((e) => e.source === "budget")).toEqual([expect.objectContaining({ id: "budget:P1", date: "20261225", amount: 550, direction: "out", source: "budget" })]);
+    expect(r.totals).toEqual({ remain: 850, remainUnknown: 2, cash: 550, requestCash: 220 });
+  });
+  it("장부에 없는 지급 요청은 남은 예산에서 빠지는 만큼 '요청분 예상 지급'으로 남는다(돈이 사라지지 않음)", () => {
+    // 손계산: P1 실행가 1,000 = 쓴 돈 300 + 요청 200(공급가) + 남은 예산 500.
+    // 예상 지급 = 요청 220(부가세 포함 그대로) + 남은 예산 550 = 770 = (1,000 − 300) × 1.1.
+    expect(at("P1").requestCash).toBe(220);
+    const out = r.events.filter((e) => e.label.startsWith("[P1]")).reduce((s, e) => s + e.amount, 0);
+    expect(out).toBe(770);
+    expect(out).toBe(Math.round((1_000 - 300) * 1.1));
+    // 요청서에 예정일이 없으면 기준일 다음 금요일로 잡고 짐작 표시.
+    expect(r.events.find((e) => e.id === "req:pay:1")).toMatchObject({ date: "20261204", amount: 220, source: "payment", dateAssumed: true });
+  });
+  it("요청서에 지급예정일이 있으면 그 날짜를 쓴다(짐작하지 않음), 지났으면 다음 금요일", () => {
+    const pay = (d: string) => [{ 번호: "1", 행사명: "[P1]진행", 파트너: "가", 금액: "220원", 지급예정일: d }];
+    const future = budgetOutlook(projectResults(lines, projects, pay("2026-12-10"), "20261130"), projects, "20261130");
+    const ev = future.events.find((e) => e.id === "req:pay:1")!;
+    expect(ev.date).toBe("20261210");
+    expect(ev.dateAssumed).toBeUndefined();
+    const past = budgetOutlook(projectResults(lines, projects, pay("2026-11-20"), "20261130"), projects, "20261130");
+    expect(past.events.find((e) => e.id === "req:pay:1")).toMatchObject({ date: "20261204", dateAssumed: true });
+  });
+  it("자금계획에 이미 있거나 본인이 체크한 요청(covered)은 예상에 두 번 넣지 않는다", () => {
+    const c = budgetOutlook(res, projects, "20261130", { covered: ["pay:1"] });
+    expect(c.events.some((e) => e.id === "req:pay:1")).toBe(false);
+    expect(c.totals.requestCash).toBe(0);
+    expect(c.totals.cash).toBe(550); // 남은 예산 쪽은 그대로
+  });
+  it("끝난 프로젝트라도 장부에 없는 요청은 나갈 돈으로 남는다", () => {
+    const pays = [{ 번호: "7", 행사명: "[P2]끝남", 파트너: "다", 금액: "110원" }];
+    const c = budgetOutlook(projectResults(lines, projects, pays, "20261130"), projects, "20261130");
+    expect(c.projects.find((p) => p.code === "P2")).toMatchObject({ cash: null, requestCash: 110 });
+    expect(c.events.find((e) => e.id === "req:pay:7")!.amount).toBe(110);
+  });
+});

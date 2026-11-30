@@ -2,20 +2,28 @@
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
 import { parseLooseAmount } from "./money";
 import { inGroup } from "./accounts";
-import { normDate, projectCode, type JournalLine, type RawRow } from "./journal";
+import { normDate, type JournalLine, type RawRow } from "./journal";
+import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import type { CheckResult } from "./checks";
-import { daysBetween, normName } from "./util";
+import { daysBetween } from "./util";
+import { buildTradeIndex, resolveTrade, type TradeIndex } from "./trades";
+import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-interface Req { payId: string; partner: string; amount: number; date: string | null; projectCode: string | null }
-function readRequests(rows: RawRow[]): Req[] {
+/** projectCode: pro_num 프로젝트 [코드] 먼저, 없으면 행사명 [코드]. 둘이 다르면 null + projectConflict(확인 필요). */
+interface Req { payId: string; partner: string; amount: number; date: string | null; projectCode: string | null; projectConflict?: true }
+type ProjRef = { code: string; proNum: string };
+function readRequests(rows: RawRow[], projects: ProjRef[] = []): Req[] {
   const out: Req[] = [];
   for (const r of rows) {
     const amount = parseLooseAmount(r.금액);
     if (amount === null) continue; // 금액 못 읽는 요청은 projects.ts unreadablePayments 에서 보여 줌
-    out.push({ payId: `pay:${str(r.번호)}`, partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: projectCode(r.행사명) });
+    const pp = payProject(r, projects);
+    const q: Req = { payId: `pay:${str(r.번호)}`, partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: pp.code };
+    if (pp.conflict) q.projectConflict = true;
+    out.push(q);
   }
   return out;
 }
@@ -23,24 +31,37 @@ function readRequests(rows: RawRow[]): Req[] {
 export interface RequestsVsPlan {
   matched: { payId: string; planId: string }[];
   requestsNotInPlan: Req[];
+  /** 같은 거래처·금액 자금계획 지급이 둘 이상이라 정하지 못한 요청. */
+  ambiguous: string[];
   /** 지급 요청과 짝이 없는 자금계획 지급 id. */
   planNotInRequests: string[];
 }
 
-/** 지급 요청 ↔ 자금계획 지급: 거래처 이름(normName)과 금액이 같으면 같은 건. 하나는 하나에만. */
-export function requestsVsPlan(payments: RawRow[], plan: PlanItem[]): RequestsVsPlan {
+/**
+ * 지급 요청 ↔ 자금계획 지급: 파트너 이름으로 거래처코드를 찾고(분개장·자금계획 이름→코드 표), 코드와 금액이 같으면 같은 건.
+ * 이름에 코드가 여럿이거나 후보가 여럿이면 ambiguous. 표에 없는 이름은 자금계획에 없는 요청.
+ */
+export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: JournalLine[] = [], projects: ProjRef[] = []): RequestsVsPlan {
+  const idx = buildTradeIndex(lines, plan);
   const used = new Set<string>();
   const matched: RequestsVsPlan["matched"] = [];
   const requestsNotInPlan: Req[] = [];
-  for (const q of readRequests(payments)) {
-    const p = plan.find((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && normName(x.tradeName) === normName(q.partner));
-    if (p) { used.add(p.id); matched.push({ payId: q.payId, planId: p.id }); } else requestsNotInPlan.push(q);
+  const ambiguous: string[] = [];
+  const reserved = new Set<string>();
+  for (const q of readRequests(payments, projects)) {
+    const t = resolveTrade(idx, q.partner);
+    if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
+    const ps = t.status === "ok" ? plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && tradeKey(x.tradeCode) === t.code) : [];
+    if (ps.length > 1 || ps.some((p) => reserved.has(p.id))) { ambiguous.push(q.payId); ps.forEach((p) => reserved.add(p.id)); }
+    else if (ps.length === 1) { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); }
+    else requestsNotInPlan.push(q);
   }
-  return { matched, requestsNotInPlan, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id)).map((p) => p.id) };
+  // 정하지 못한 요청의 후보는 '요청 없는 계획'으로 또 알리지 않는다.
+  return { matched, requestsNotInPlan, ambiguous, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
 }
 
-interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; trades: string[] }
-/** 전표 하나 = 돈이 오간 한 건(현금·예금 줄 합). 같은 전표의 다른 줄 거래처 이름을 붙인다. */
+interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 줄의 거래처코드 */ trades: string[] }
+/** 전표 하나 = 돈이 오간 한 건(현금·예금 줄 합). 같은 전표의 다른 줄 거래처코드를 붙인다. */
 function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   const byV = new Map<string, JournalLine[]>();
   for (const l of lines) if (l.date >= from && l.date <= to) {
@@ -49,7 +70,7 @@ function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   }
   const out: CashMove[] = [];
   for (const ls of byV.values()) {
-    const trades = ls.filter((l) => !inGroup(l.account, "cash") && l.tradeName).map((l) => normName(l.tradeName));
+    const trades = ls.filter((l) => !inGroup(l.account, "cash") && l.tradeCode).map((l) => tradeKey(l.tradeCode));
     // 전표 안 현금·예금 줄은 합쳐 한 건으로(회사 계좌끼리 옮긴 돈은 합이 0 이라 빠짐).
     const cash = ls.filter((l) => inGroup(l.account, "cash"));
     const net = cash.reduce((s, l) => s + l.debit - l.credit, 0);
@@ -60,17 +81,24 @@ function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
-/** 지급 요청 ↔ 분개장 출금: asOf 까지 현금 출금 전표에 같은 거래처·같은 금액이 있으면 나간 것. */
-export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[] } {
+/** 지급 요청 ↔ 분개장 출금: 파트너 이름으로 찾은 거래처코드가 asOf 까지 현금 출금 전표에 같은 금액으로 있으면 나간 것. */
+export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[]; ambiguous: string[] } {
   const moves = cashMoves(lines, "00000000", asOf).filter((m) => m.direction === "out");
   const used = new Set<string>();
   const paid: { payId: string; date: string; voucher: string }[] = [];
   const unpaid: string[] = [];
+  const ambiguous: string[] = [];
+  const reserved = new Set<string>();
+  const idx: TradeIndex = buildTradeIndex(lines);
   for (const q of readRequests(payments)) {
-    const m = moves.find((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(normName(q.partner)));
-    if (m) { used.add(m.key); paid.push({ payId: q.payId, date: m.date, voucher: m.voucher }); } else unpaid.push(q.payId);
+    const t = resolveTrade(idx, q.partner);
+    if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
+    const ms = t.status === "ok" ? moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code)) : [];
+    if (ms.length > 1 || ms.some((m) => reserved.has(m.key))) { ambiguous.push(q.payId); ms.forEach((m) => reserved.add(m.key)); }
+    else if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
+    else unpaid.push(q.payId);
   }
-  return { paid, unpaid };
+  return { paid, unpaid, ambiguous };
 }
 
 export interface PlanVsActual {
@@ -82,7 +110,7 @@ export interface PlanVsActual {
 }
 
 /**
- * from~to(지난 기간) 자금계획 항목마다 실제 현금 움직임을 찾는다: 같은 방향, 같은 전표에 같은 거래처 이름, 예정일 ±7일.
+ * from~to(지난 기간) 자금계획 항목마다 실제 현금 움직임을 찾는다: 같은 방향, 같은 전표에 같은 거래처코드(cd_trade), 예정일 ±7일.
  * 후보가 여럿이면 금액이 같은 것, 그다음 날짜가 가까운 것. 금액이 달라도 짝으로 보고 차이를 보여 준다.
  * 기간 순현금흐름은 계획 합과 분개장 현금 줄 전체 합을 비교한다(짝 여부와 무관).
  */
@@ -92,7 +120,7 @@ export function planVsActual(plan: PlanItem[], lines: JournalLine[], from: strin
   const items: PlanVsActual["items"] = [];
   const past = plan.filter((p) => p.date >= from && p.date <= to).sort((a, b) => (a.date < b.date ? -1 : 1));
   for (const p of past) {
-    const cands = moves.filter((m) => !used.has(m.key) && m.direction === p.direction && m.trades.includes(normName(p.tradeName)) && Math.abs(daysBetween(p.date, m.date)) <= 7);
+    const cands = moves.filter((m) => !used.has(m.key) && m.direction === p.direction && !!tradeKey(p.tradeCode) && m.trades.includes(tradeKey(p.tradeCode)) && Math.abs(daysBetween(p.date, m.date)) <= 7);
     cands.sort((a, b) => Number(b.amount === p.amount) - Number(a.amount === p.amount) || Math.abs(daysBetween(p.date, a.date)) - Math.abs(daysBetween(p.date, b.date)));
     const m = cands[0];
     if (m) used.add(m.key);
@@ -116,10 +144,12 @@ function addDaysSafe(d: string, n: number): string {
 }
 
 /** 점검 8 요약: 대조 안 된 건이 하나라도 있으면 fail(목록은 각 결과에). */
-export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[] }, pa: PlanVsActual): CheckResult {
+export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambiguous?: string[] }, pa: PlanVsActual): CheckResult {
   const missingActual = pa.items.filter((i) => i.actual === null).length;
   const parts = [
     rp.requestsNotInPlan.length ? `자금계획에 없는 지급 요청 ${rp.requestsNotInPlan.length}건` : "",
+    rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${rp.ambiguous.length}건` : "",
+    rj.ambiguous?.length ? `출금 전표 후보가 여럿인 요청 ${rj.ambiguous.length}건` : "",
     missingActual ? `실제 출금을 못 찾은 계획 ${missingActual}건` : "",
     pa.unplanned.length ? `계획에 없던 실제 입출금 ${pa.unplanned.length}건` : "",
   ].filter(Boolean);

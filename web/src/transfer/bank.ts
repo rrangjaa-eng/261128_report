@@ -1,0 +1,53 @@
+// 신한은행 대량이체 양식의 은행 코드와 칸 길이. 옛 프로그램(CEO_REPORT ceo_report/transfer.py)과 같은 양식:
+// 시트 '입력정보', 머리글 9칸, 은행은 3자리 코드, 칸마다 CP949 바이트 한도.
+
+export const SHEET = "입력정보";
+export const HEADER = ["*입금은행", "*입금계좌", "고객관리성명", "*입금액", "출금통장표시내용", "입금통장표시내용", "입금인코드", "비고", "업체사용key"];
+export const MAX_BYTES = { account: 16, holder: 20, amount: 15 } as const;
+
+export const BANK_CODES: Record<string, string> = {
+  신한: "088", 경남: "039", 광주: "034", 국민: "004", 기업: "003", "지역농·축협": "012", 도이치: "055", 부산: "032",
+  KDB산업: "002", 저축: "050", 새마을금고: "045", 수협: "007", 회원수협: "030", 신협: "048", 한국씨티: "027",
+  아이엠뱅크: "031", 우리: "020", 우체국: "071", 전북: "037", 제주: "035", 하나: "081", 케이뱅크: "089",
+  카카오뱅크: "090", 중국공상: "062", 비엔피파리바: "061", "BOA(BANKOFAMERICA)": "060", HSBC: "054", JP모건체이스: "057",
+  SC제일: "023", 산림조합: "064", 중국건설: "067", IBK투자증권: "225", 농협: "011", 유안타증권: "209", KB증권: "218",
+  미래에셋증권: "238", 삼성증권: "240", 한국투자증권: "243", NH투자증권: "247", 아이엠증권: "262", 현대차증권: "263",
+  한화투자증권: "269", 하나증권: "270", 신한투자증권: "278", 메리츠증권: "287", 유진투자증권: "280", 신영증권: "291",
+  대신증권: "267", DB금융투자: "279", 부국증권: "290", 엘에스증권주식회사: "265", 메리츠종합금융증권: "268",
+  케이프투자증권: "292", 키움증권: "264", 우리투자증권: "294", 다올투자증권: "227", BNK투자증권: "224",
+  카카오페이증권: "288", 상상인증권: "221", 토스증권: "271", 중국은행: "063", 토스뱅크: "092", 교보증권: "261",
+  에스케이증권: "266", NH농협증권: "289",
+};
+
+const ALIASES: Record<string, string> = {
+  NH농협: "농협", 농협중앙회: "농협", 단위농협: "지역농·축협", 축협: "지역농·축협", KB국민: "국민", IBK기업: "기업",
+  KEB하나: "하나", SC: "SC제일", 제일: "SC제일", 스탠다드차타드: "SC제일", 씨티: "한국씨티",
+  시티: "한국씨티", 산업: "KDB산업", KDB: "KDB산업", 대구: "아이엠뱅크", IM뱅크: "아이엠뱅크", 아이엠: "아이엠뱅크",
+  카카오: "카카오뱅크", 케이: "케이뱅크", K뱅크: "케이뱅크", 토스: "토스뱅크", 새마을: "새마을금고",
+  MG새마을금고: "새마을금고", 신용협동조합: "신협", 우정사업본부: "우체국", 우체국예금보험: "우체국",
+  BOA: "BOA(BANKOFAMERICA)", 뱅크오브아메리카: "BOA(BANKOFAMERICA)", SK증권: "에스케이증권", IBK증권: "IBK투자증권",
+};
+
+const norm = (t: string) => t.replace(/[\s()（）]/g, "").toUpperCase();
+const CODES = new Map(Object.entries(BANK_CODES).map(([k, v]) => [norm(k), v]));
+const ALIAS = new Map(Object.entries(ALIASES).map(([k, v]) => [norm(k), norm(v)]));
+const KNOWN = new Set(Object.values(BANK_CODES));
+
+/** 은행 이름(또는 3자리 코드) → 3자리 코드. 못 찾으면 null(짐작하지 않는다). */
+export function bankCode(name: unknown): string | null {
+  const v = String(name ?? "").trim();
+  if (/^\d{3}$/.test(v)) return KNOWN.has(v) ? v : null;
+  const k = norm(v);
+  for (const key of [k, k.endsWith("은행") ? k.slice(0, -2) : ""]) {
+    if (!key) continue;
+    const hit = CODES.get(key) ?? CODES.get(ALIAS.get(key) ?? "");
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** CP949 바이트 수(ASCII 1, 그 밖 2). */
+export const nbytes = (t: string) => [...t].reduce((n, c) => n + (c.charCodeAt(0) < 0x80 ? 1 : 2), 0);
+
+/** 예금주로 쓸 수 있는 글자인가: ASCII 와 완성형 한글만(CP949 로 못 바꾸는 글자는 은행이 거절). */
+export const holderCharsOk = (t: string) => /^[\x20-\x7e가-힣]+$/.test(t);

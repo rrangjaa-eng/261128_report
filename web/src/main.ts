@@ -1,14 +1,20 @@
 // 확장에서 모은 자료를 이 브라우저 안에서만 받아 요약해 보인다. 서버로 보내지 않는다.
 import { profile, type Capture } from "./profile";
-import { renderOverview, renderRun, renderIntegrity, type RunStatus } from "./view";
+import { renderOverview, renderRun, renderIntegrity, renderSources, homeFigures, renderHomeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
-import { runIntegrity } from "./calc/integrity";
+import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
 import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
-import { mountReports } from "./report/app";
+import { makeClosing } from "./closing/ui";
+import { mountOwn } from "./report/ownPage";
+import { mountTransfer } from "./transfer/ui";
 
-const store = makeStore(indexedDbBackend());
+const backend = indexedDbBackend();
+const store = makeStore(backend);
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
+const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul() });
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -17,6 +23,21 @@ export const EXTENSION_ID = "dbmdngfeakficegopiglhdhhlkdmcajc";
 declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb: (r: unknown) => void) => void; lastError?: unknown } } | undefined;
 
 const $ = (id: string) => document.getElementById(id)!;
+
+// 메뉴: 주소의 #home·#own·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "own", "pay", "closing", "data"] as const;
+function showTab() {
+  // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
+  const [want = "", sub] = location.hash.slice(1).split("/");
+  const tab = (TABS as readonly string[]).includes(want) ? want : "home";
+  for (const t of TABS) $(`page-${t}`).hidden = t !== tab;
+  document.querySelectorAll<HTMLAnchorElement>(".tabs a").forEach((a) => {
+    if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  if (!sub) window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", showTab);
+showTab();
 
 type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -51,20 +72,33 @@ async function showOverview(extensionOk = true) {
   }
   if (seq !== renderSeq) return ok;
   const all = mergeCaptures(fromExt, uploads);
-  $("checks").innerHTML = renderChecks(all);
-  $("overview").innerHTML = renderOverview(profile(all));
+  const summaries = profile(all);
+  $("sources").innerHTML = renderSources(summaries);
+  transfer.show(all);
+  const report = integrityOf(all);
+  $("checks").innerHTML = renderChecks(report);
+  const m = await closing.show(all).catch(() => null);
+  await own.show(all).catch(() => {});
+  if (seq !== renderSeq) return ok;
+  $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, report && !("error" in report) ? report : null, m ? (m.yearEnd.steps.at(-1)?.amount ?? null) : null));
+  $("overview").innerHTML = renderOverview(summaries);
   return ok;
 }
 
 /** 오늘(서울) YYYYMMDD. */
-const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, "");
+function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, ""); }
 
-// 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산해 보인다.
-function renderChecks(all: Captures): string {
+// 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산한다.
+function integrityOf(all: Captures): IntegrityReport | { error: string } | null {
   const inp = inputsFromCaptures(all);
-  if (!inp.journalRows.length && !inp.opening && !inp.trial) return "";
-  try { return renderIntegrity(runIntegrity(inp, todaySeoul())); }
-  catch (e) { return `<section class="checks"><h2>정합성 점검</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; }
+  if (!inp.journalRows.length && !inp.opening && !inp.trial) return null;
+  try { return runIntegrity(inp, todaySeoul()); }
+  catch (e) { return { error: String((e as Error).message ?? e) }; }
+}
+function renderChecks(r: ReturnType<typeof integrityOf>): string {
+  if (!r) return "";
+  if ("error" in r) return `<section class="block checks"><h2>정합성 점검</h2><p class="meta">계산하다 멈췄습니다: ${r.error.replace(/[<>&]/g, "")}</p></section>`;
+  return renderIntegrity(r);
 }
 
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
@@ -73,7 +107,8 @@ async function watchRun() {
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
     if (!r.ok || !r.value?.ok) { btn.disabled = false; return; }
-    $("run").innerHTML = renderRun(r.value);
+    // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
+    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함") });
     btn.disabled = r.value.running;
     btn.textContent = r.value.running ? "모으는 중…" : "지금 모으기";
     if (!r.value.running) { await showOverview(); return; }
@@ -99,16 +134,15 @@ async function start() {
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store });
   const ping = await ask<{ ok: boolean }>({ type: "ping" });
   if (!ping.ok || !ping.value?.ok) {
-    $("status").textContent = "확장 프로그램이 없습니다. 크롬에 「대표 보고 자료 모으기」를 설치한 뒤 새로고침하세요. 급할 때는 아래 엑셀 올리기를 쓰세요.";
+    $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
     await showOverview(false);
     return;
   }
   extensionReady = true;
-  $("status").textContent = "위하고와 인트라넷에 로그인해 둔 뒤 누르세요. 금액은 정합성 점검에서 펼칠 때만 보입니다.";
+  $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
 }
 
-mountReports();
 start();

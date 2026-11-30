@@ -70,3 +70,29 @@ describe("자료 종류 목록(확장 0.4.0)", () => {
     expect(ALL_SOURCES.wehago_trial_balance).toBe("위하고 합계잔액시산표");
   });
 });
+
+import { renderSources } from "./view";
+describe("현황: 모은 자료 표", () => {
+  it("자료 8가지를 한 줄씩, 모은 개수를 제목 옆에", () => {
+    const h = renderSources([s]);
+    expect(h.match(/<tr/g)?.length).toBe(Object.keys(ALL_SOURCES).length + 1);
+    expect(h).toContain(`1 / ${Object.keys(ALL_SOURCES).length}`);
+    expect(h).toContain("1,234줄");
+    expect(h.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - 1);
+  });
+});
+
+import { homeFigures, renderHomeFigures } from "./view";
+describe("현황 맨 위 숫자 줄", () => {
+  it("모은 자료 수·점검 문제 수·더 낼 돈", () => {
+    const f = homeFigures([s], { checks: [{ id: "a", status: "fail", title: "", detail: "" }, { id: "b", status: "unknown", title: "", detail: "" }],
+      mismatches: [], flip: null, duplicates: 0, unreadable: [{ source: "x", reason: "y" }], meta: { asOf: null, asOfFrom: "", openingPart: "", journalLines: 0 } } as never, 1_500_000);
+    expect(f).toMatchObject({ have: 1, problems: 2, unknown: 1, payable: 1_500_000 });
+    const h = renderHomeFigures(f);
+    expect(h).toContain("2건");
+    expect(h).toContain("1,500,000원");
+  });
+  it("점검할 자료가 없으면 —", () => {
+    expect(renderHomeFigures(homeFigures([], null, null))).toContain("점검할 자료 없음");
+  });
+});

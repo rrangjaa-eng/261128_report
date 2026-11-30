@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addDays, endOfMonth, daysBetween, monthOf, addMonths, lineId, normName } from "./util";
+import { addDays, endOfMonth, daysBetween, monthOf, addMonths, lineId } from "./util";
 import { line } from "./testdata";
 
 describe("날짜 도우미", () => {
@@ -15,9 +15,5 @@ describe("날짜 도우미", () => {
   it("줄 id: seq 가 있으면 seq, 없으면 날짜·전표·계정·금액", () => {
     expect(lineId({ ...line("20260101", "7", "10100", 5, 0), seq: "99" })).toBe("jl:99");
     expect(lineId(line("20260101", "7", "10100", 5, 0))).toBe("jl:20260101-7-10100-5-0");
-  });
-  it("이름 비교: 공백·(주)·㈜ 무시", () => {
-    expect(normName(" (주) 가나 다 ")).toBe("가나다");
-    expect(normName("㈜가나다")).toBe("가나다");
   });
 });

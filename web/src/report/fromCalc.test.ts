@@ -1,0 +1,85 @@
+import { describe, it, expect } from "vitest";
+import { buildOwn } from "./fromCalc";
+import type { Captures } from "../localstore";
+
+const at = "2026-11-30T00:00:00Z";
+const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
+  ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
+// 손숫자: 보통예금 1,000 시작, 11/10 매출 500(P1, 거래처 A), 11/20 외주 200(P1, 거래처 B) 지급.
+const journal = [
+  j("20261110", "1", "1", "10800", "외상매출금", 500, 0, "1", "A", "[P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, 500, "1", "A", "[P1] 행사"),
+  j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+];
+const caps = (extra: Captures = {}): Captures => ({
+  wehago_journal: { label: "분개장", parts: { a: { at, rows: journal } } },
+  wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [
+    { cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 },
+  ], info: { 기준일: "20261130" } } } },
+  wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }] } } },
+  wehago_plan_detail: { label: "자금계획", parts: { "date=202612&cd_fitem=1": { at, rows: [
+    { date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" },
+    { date: "20261210", yn_inout: "입금", nm_fitem: "매출", cd_trade: "1", nm_trade: "A", mn_fplan: "500" },
+  ] } } },
+  intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "발행", 견적금액: "500", 실행가: "300" }] } } },
+  ...extra,
+} as Captures);
+
+describe("buildOwn: 모은 자료 → 본인 확인표", () => {
+  it("분개장이 없으면 null(가짜 숫자를 만들지 않음)", () => {
+    expect(buildOwn({}, "20261130")).toBeNull();
+  });
+
+  it("기준일은 시산표 기준일까지, 오늘 잔액은 시산표 현금, 이번 금요일 출금은 자금계획", () => {
+    const { model: m, missing } = buildOwn(caps(), "20261130")!;
+    expect(m.sample).toBe(false);
+    expect(m.asOf).toBe("2026-11-30");
+    expect(m.fourWeeks.opening).toBe(800);
+    expect(m.accounts).toEqual([{ id: "10300", bank: "", name: "보통예금", balance: 800 }]);
+    expect(m.fourWeeks.payDate).toBe("2026-12-04");
+    expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["B", 300]]);
+    expect(m.fourWeeks.flows).toEqual([{ date: "2026-12-10", in: 500, out: 0 }]);
+    expect(missing.some((t) => t.includes("오늘 잔액"))).toBe(false);
+  });
+
+  it("매출·이익·프로젝트 숫자와 근거 전표 합이 같다", () => {
+    const { model: m } = buildOwn(caps(), "20261130")!;
+    expect(m.monthSales.sales).toBe(500);
+    expect(m.profit.month.revenue).toBe(500);
+    expect(m.profit.month.cost).toBe(200);
+    const p = m.projects.find((x) => x.id === "P1")!;
+    expect([p.actualRevenue, p.actualCost, p.planRevenue, p.planCost]).toEqual([500, 200, 500, 300]);
+    const ev = m.evidence["proj-P1"]!;
+    expect(ev.reduce((s, l) => s + l.amount, 0)).toBe(500 - 200);
+    expect(m.costAccounts.map((c) => [c.code, c.ytd])).toEqual([["45500", 200]]);
+  });
+
+  it("지급 요청: 프로젝트는 pro_num 코드, 품목·세부사항은 상세(pro_num·quo_num 으로 이음), 코드가 엇갈리면 null", () => {
+    const c = caps({
+      intranet_payments: { label: "지급", parts: { p: { at, rows: [
+        { 번호: "9", 파트너: "B", 금액: "300", 지급예정일: "2026-12-04", 행사명: "[P1] 행사", pro_num: "77", quo_num: "5" },
+        { 번호: "10", 파트너: "C", 금액: "50", 지급예정일: "2026-12-04", 행사명: "[P9] 다른 행사", pro_num: "77", quo_num: "6" },
+      ] } } },
+      intranet_payment_details: { label: "상세", parts: { "pro_num=77&quo_num=5&cmd=check": { at, rows: [
+        { pro_num: "77", quo_num: "5", 품목: [{ 품목: "음향" }, { 품목: "조명" }], 세부사항: "본행사" },
+      ] } } },
+    } as Captures);
+    c.intranet_projects!.parts.p!.rows[0]!.pro_num = "77";
+    const { model: m } = buildOwn(c, "20261130")!;
+    const q = m.payouts[0]!.request!;
+    expect([q.project, q.item, q.detail, q.reason]).toEqual([{ code: "P1", name: "행사" }, "음향, 조명", "본행사", "[P1] 행사"]);
+    const q2 = m.unplannedRequests.find((x) => x.client === "C")!;
+    expect([q2.project, q2.item, q2.detail]).toEqual([null, "", ""]);
+  });
+
+  it("시산표가 없으면 잔액을 모른다고 밝힌다", () => {
+    const c = caps(); delete c.wehago_trial_balance;
+    const { missing } = buildOwn(c, "20261130")!;
+    expect(missing.some((t) => t.startsWith("오늘 잔액을 모릅니다"))).toBe(true);
+  });
+
+  it("최소 보유현금을 넘겨 주면 그대로 쓰고 조언에 잔액 경고가 붙는다", () => {
+    const { model: m } = buildOwn(caps(), "20261130", { minCash: 600 })!;
+    expect(m.minCash).toBe(600);
+    expect(m.advice.some((a) => a.ref === "fw-low" && a.figure === 500)).toBe(true);
+  });
+});

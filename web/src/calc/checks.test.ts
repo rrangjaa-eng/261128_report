@@ -2,16 +2,16 @@ import { describe, it, expect } from "vitest";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, businessDaysBetween } from "./checks";
 import { line } from "./testdata";
 
-const opening = [{ account: "11100", name: "현금", amount: 1000 }, { account: "33100", name: "자본금", amount: 1000 }];
+const opening = [{ account: "10100", name: "현금", amount: 1000 }, { account: "33100", name: "자본금", amount: 1000 }];
 const lines = [
-  line("20260110", "1", "11100", 500, 0), line("20260110", "1", "40100", 0, 500),   // 매출 현금 500
-  line("20260120", "2", "81100", 200, 0), line("20260120", "2", "11100", 0, 200),   // 비용 200
-  line("20260205", "3", "81100", 100, 0), line("20260205", "3", "11100", 0, 100),   // 기준일 뒤
+  line("20260110", "1", "10100", 500, 0), line("20260110", "1", "40100", 0, 500),   // 매출 현금 500
+  line("20260120", "2", "81100", 200, 0), line("20260120", "2", "10100", 0, 200),   // 비용 200
+  line("20260205", "3", "81100", 100, 0), line("20260205", "3", "10100", 0, 100),   // 기준일 뒤
 ];
 // 1/31 기준 정답: 현금 1300 차변, 자본금 1000 대변, 매출 500 대변, 비용 200 차변.
 const trialOk = [
   { cd_acctit: "1", llp: "1,300", rrp: "0" },                    // 묶음 줄 — 무시
-  { cd_acctit: "11100", llp: "1,300", rrp: "0" },
+  { cd_acctit: "10100", llp: "1,300", rrp: "0" },
   { cd_acctit: "33100", llp: "0", rrp: "1,000" },
   { cd_acctit: "40100", llp: "0", rrp: "500" },
   { cd_acctit: "81100", llp: "200", rrp: "0" },
@@ -50,14 +50,14 @@ describe("trialBalanceMatch", () => {
     expect(r.rows).toEqual([{ account: "33100", computed: -1000, trial: null, diff: null }]);
   });
   it("세목(64301 등)은 시산표의 상위 계정(64300)에 합쳐 맞춘다", () => {
-    const ls = [...lines, line("20260115", "8", "64301", 70, 0), line("20260115", "8", "64300", 30, 0), line("20260115", "8", "11100", 0, 100)];
-    const trial = trialOk.map((t) => (t.cd_acctit === "11100" ? { ...t, llp: "1,200" } : t)).concat([{ cd_acctit: "64300", llp: "100", rrp: "0" }]);
+    const ls = [...lines, line("20260115", "8", "64301", 70, 0), line("20260115", "8", "64300", 30, 0), line("20260115", "8", "10100", 0, 100)];
+    const trial = trialOk.map((t) => (t.cd_acctit === "10100" ? { ...t, llp: "1,200" } : t)).concat([{ cd_acctit: "64300", llp: "100", rrp: "0" }]);
     const r = trialBalanceMatch(opening, ls, trial, "20260131");
     expect(r.status).toBe("ok");
   });
   it("묶음끼리 다르면 상위 코드로 알린다", () => {
-    const ls = [...lines, line("20260115", "8", "64301", 70, 0), line("20260115", "8", "11100", 0, 70)];
-    const trial = trialOk.map((t) => (t.cd_acctit === "11100" ? { ...t, llp: "1,230" } : t)).concat([{ cd_acctit: "64300", llp: "100", rrp: "0" }]);
+    const ls = [...lines, line("20260115", "8", "64301", 70, 0), line("20260115", "8", "10100", 0, 70)];
+    const trial = trialOk.map((t) => (t.cd_acctit === "10100" ? { ...t, llp: "1,230" } : t)).concat([{ cd_acctit: "64300", llp: "100", rrp: "0" }]);
     const r = trialBalanceMatch(opening, ls, trial, "20260131");
     expect(r.status).toBe("fail");
     expect(r.rows).toEqual([{ account: "64300", computed: 70, trial: 100, diff: -30 }]);
@@ -72,7 +72,7 @@ describe("trialBalanceMatch", () => {
 describe("voucherBalanced", () => {
   it("전표마다 차변합=대변합이면 ok", () => expect(voucherBalanced(lines).status).toBe("ok"));
   it("어긋난 전표를 보인다(날짜가 다르면 다른 전표)", () => {
-    const r = voucherBalanced([...lines, line("20260111", "1", "11100", 10, 0)]);
+    const r = voucherBalanced([...lines, line("20260111", "1", "10100", 10, 0)]);
     expect(r.status).toBe("fail");
     expect(r.rows).toEqual([{ date: "20260111", voucher: "1", debit: 10, credit: 0, diff: 10 }]);
   });
@@ -98,13 +98,13 @@ describe("freshness", () => {
     expect(businessDaysBetween("20261130", "20261127")).toBe(0);
   });
   it("2영업일까지는 ok, 넘으면 fail", () => {
-    expect(freshness([line("20261126", "1", "11100", 1, 0)], "20261130").status).toBe("ok");
-    const r = freshness([line("20261125", "1", "11100", 1, 0), line("20261101", "1", "11100", 1, 0)], "20261130");
+    expect(freshness([line("20261126", "1", "10100", 1, 0)], "20261130").status).toBe("ok");
+    const r = freshness([line("20261125", "1", "10100", 1, 0), line("20261101", "1", "10100", 1, 0)], "20261130");
     expect(r.status).toBe("fail");
     expect(r.detail).toContain("2026-11-25");
   });
   it("쉬는 날을 주면 빼고 센다", () => {
-    expect(freshness([line("20261126", "1", "11100", 1, 0)], "20261130", ["20261127"]).status).toBe("ok");
+    expect(freshness([line("20261126", "1", "10100", 1, 0)], "20261130", ["20261127"]).status).toBe("ok");
     expect(businessDaysBetween("20261125", "20261130", ["20261126"])).toBe(2);
   });
   it("줄이 없으면 unknown", () => expect(freshness([], "20261130").status).toBe("unknown"));

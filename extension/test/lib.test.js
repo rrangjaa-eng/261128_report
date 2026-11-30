@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { wehagoSourceOf, intranetSourceOf, scrub, wehagoRows, wehagoKey, tableRows, bodyText, intranetKey } from "../src/lib.js";
+import { wehagoSourceOf, intranetSourceOf, scrub, wehagoRows, wehagoKey, tableRows, bodyText, intranetKey, rowIds } from "../src/lib.js";
 import { setRange } from "../src/lib.js";
 
 describe("자료 종류 알아보기", () => {
@@ -93,5 +93,28 @@ describe("위하고 요청 열쇠(JSON 본문)", () => {
   it("JSON 본문에서도 기간을 뽑는다", () => {
     expect(wehagoKey("/smarta/sabk0113", '{"start_date":"20260101","end_date":"20261231","gisu":"2","token":"x"}'))
       .toBe("start_date=20260101&end_date=20261231&gisu=2");
+  });
+});
+
+describe("rowIds: 인트라넷 줄 링크 속 고유번호", () => {
+  it("프로젝트 줄의 /project/payment?pro_num", () => {
+    expect(rowIds("project", ["/project/view/9", "/project/payment?pro_num=1234"])).toEqual({ pro_num: "1234" });
+  });
+  it("지급 요청 줄의 onclick 미리보기에서 pro_num·quo_num(&amp; 포함)", () => {
+    const onclick = "window.open('/preview/paymentwrite?pro_num=77&amp;quo_num=5,6&amp;cmd=check')";
+    expect(rowIds("payment", [onclick])).toEqual({ pro_num: "77", quo_num: "5,6" });
+  });
+  it("다른 주소의 pro_num 은 보지 않고, 없으면 빈 글자", () => {
+    expect(rowIds("payment", ["/payment/index?pro_num=5"])).toEqual({ pro_num: "", quo_num: "" });
+    expect(rowIds("project", [])).toEqual({ pro_num: "" });
+  });
+  it("한 줄에 서로 다른 pro_num 이면 비우고 확인 필요", () => {
+    const r = rowIds("project", ["/project/payment?pro_num=1", "/project/payment?pro_num=2"]);
+    expect(r.pro_num).toBe("");
+    expect(r.고유번호확인).toMatch(/서로 다른/);
+  });
+  it("tableRows 가 줄마다 고유번호를 붙이고, 합계 줄을 버려도 짝이 어긋나지 않음", () => {
+    const rows = tableRows(["번호", "행사명"], [["합계", ""], ["1", "[A1]행사"]], [{ pro_num: "9" }, { pro_num: "10" }]);
+    expect(rows).toEqual([{ pro_num: "10", 번호: "1", 행사명: "[A1]행사" }]);
   });
 });

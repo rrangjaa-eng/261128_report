@@ -1,7 +1,8 @@
 // 모은 자료로 점검 4가지를 돌리고, 화면에 보일 것(어긋난 계정·부호 반대 비율·중복·못 읽은 줄)을 모은다. 브라우저 안 계산.
 import { normalizeJournal } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, groupOf, type Kind } from "./accounts";
+import { kindOf, groupOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck } from "./accounts";
+import { linkStats, type LinkStat } from "./keys";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
 import type { CheckInputs } from "./fromCaptures";
 
@@ -19,6 +20,10 @@ export interface IntegrityReport {
   duplicates: number;
   unreadable: { source: string; reason: string }[];
   meta: { asOf: string | null; asOfFrom: string; openingPart: string | null; journalLines: number };
+  /** 자료 쌍마다 확실한 키(코드·번호)로 이어지는 비율. */
+  links: LinkStat[];
+  /** 계정코드 표(accounts.ts)와 이름이 엇갈리는 계정 — 계산은 코드대로 하므로 표를 고칠지 보라는 것. */
+  nameChecks: NameCheck[];
 }
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -88,5 +93,10 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
       ...(o?.unreadable ?? []).map((u) => ({ source: "초기이월", reason: u.reason })),
     ],
     meta: { asOf: inp.trial?.asOf ?? null, asOfFrom: inp.trial?.asOfFrom ?? "", openingPart: inp.opening?.part ?? null, journalLines: j.lines.length },
+    links: linkStats({
+      journal: j.lines, planRows: inp.planRows ?? [], loanRows: inp.loanRows ?? [], openingRows: inp.openingAllRows ?? [],
+      projectRows: inp.projectRows ?? [], paymentRows: inp.paymentRows ?? [],
+    }),
+    nameChecks: [...openingKindChecks(o?.entries ?? []), ...accountNameChecks([...names].map(([code, name]) => ({ code, name })))],
   };
 }

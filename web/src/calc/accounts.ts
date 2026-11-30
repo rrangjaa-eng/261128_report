@@ -2,11 +2,13 @@
 //
 // 가정 1(계정 종류): 위하고(더존) 계정코드 5자리 중 앞 세 자리 범위로 종류를 정한다.
 //   101~250 자산, 251~330 부채, 331~400 자본, 401~450 매출, 451~900 비용·원가,
-//   901~950 영업외수익, 951~999 영업외비용(비용). 예외: 962 임차보증금은 자산.
+//   901~930 영업외수익, 931~999 영업외비용(비용, 998~999 법인세 포함). 예외: 962 임차보증금은 자산.
 //   (2026-11-30 실제 시산표: 208 차량운반구는 자산, 962 임차보증금은 자산 — 첫 자리 규칙은 틀렸음)
+//   (영업외 경계 930/931: 예전 프로그램이 실제 장부로 쓰던 값 — 931 이자비용·960 잡손실이 영업외비용, 901·922·930 이 영업외수익.
+//    ceo_report/convert.py nonop_*_codes, credit.py 범위. 예전 이 파일의 950/951 경계는 931 이자비용을 수익으로 셌음.)
 // 가정 2(잔액 부호): 계산 안의 잔액은 언제나 "차변 − 대변". 양수면 차변잔액, 음수면 대변잔액.
 //   정상 방향(자산·비용 = 차변, 부채·자본·매출·영업외수익 = 대변)은 sideOf 로 쓴다.
-//   차감 계정(이름에 '누계액'·'충당금')은 자산이어도 대변.
+//   차감 계정(CONTRA_CODES: 대손충당금·감가상각누계액 코드)은 자산이어도 대변. 이름은 보지 않는다.
 // 가정 3(초기이월 mn_amt 부호): mn_amt 는 그 계정의 정상 방향 잔액으로 적혀 있다.
 //   (2026-11-30 실제 자료: 부호를 뒤집어야 맞는 계정은 종류를 잘못 본 208 하나뿐이었음)
 // 가정 4(세목): 위하고 시산표는 앞 세 자리 묶음(예: 64300)에 세목(64301~)을 합쳐 보인다. 대사는 groupOf 로 묶어서 한다.
@@ -32,18 +34,41 @@ export function kindOf(code: string): Kind | null {
   if (n >= 331 && n <= 400) return "자본";
   if (n >= 401 && n <= 450) return "매출";
   if (n >= 451 && n <= 900) return "비용";
-  if (n >= 901 && n <= 950) return "영업외수익";
-  if (n >= 951 && n <= 999) return "비용";
+  if (n >= 901 && n <= 930) return "영업외수익";
+  if (n >= 931 && n <= 999) return "비용";
   return null;
 }
 
-const isContra = (name?: string) => !!name && /누계액|충당금/.test(name);
+// 계정 판단은 계정코드로만 한다(이름은 보이기용). 더존 기본 계정표 앞 세 자리. 회사가 따로 만든 계정은
+// accountNameChecks 가 '코드와 이름이 안 맞는 계정'으로 정합성 점검에 띄우므로, 보고 이 표에 더한다.
+export const ACCOUNT_CODES = {
+  allowance: { label: "대손충당금", prefixes: ["109", "111", "113", "115", "117", "121", "132"] },
+  accumDep: { label: "감가상각누계액", prefixes: ["203", "205", "207", "209", "211", "213"] },
+  officerLoan: { label: "가지급금", prefixes: ["134"] },
+  vehicle: { label: "차량운반구", prefixes: ["208"] },
+  legalReserve: { label: "이익준비금", prefixes: ["351"] },
+  retained: { label: "이익잉여금·결손금", prefixes: ["375", "376", "377", "378"] },
+  // 비용은 원가(5·6·7xx)와 판관비(8xx)가 끝 두 자리를 같이 쓴다(813 접대비 ↔ 613 접대비(도)).
+  salary: { label: "급여·상여·퇴직급여", prefixes: ["801", "802", "803", "804", "805", "806"] },
+  entertain: { label: "접대비(기업업무추진비)", prefixes: ["513", "613", "713", "813"] },
+  vehicleCost: { label: "차량유지비", prefixes: ["522", "622", "722", "822"] },
+  rnd: { label: "경상연구개발비", prefixes: ["523", "623", "723", "823"] },
+  dividendIncome: { label: "배당금수익", prefixes: ["903"] },
+  donation: { label: "기부금", prefixes: ["933"] },
+  interestExpense: { label: "이자비용", prefixes: ["931"] },
+} as const;
+export type CodeSet = keyof typeof ACCOUNT_CODES;
+export function isCode(code: string, set: CodeSet): boolean {
+  const p = groupOf(code) ?? (/^\d{3}$/.test(code) ? code : null);
+  return p !== null && (ACCOUNT_CODES[set].prefixes as readonly string[]).includes(p);
+}
+const isContra = (code: string) => isCode(code, "allowance") || isCode(code, "accumDep");
 
-/** 계정의 정상 방향. 자산·비용 = 차변(차감 계정은 대변), 부채·자본·매출·영업외수익 = 대변, 모르면 null. */
-export function sideOf(code: string, name?: string): Side | null {
+/** 계정의 정상 방향. 자산·비용 = 차변(차감 계정은 대변), 부채·자본·매출·영업외수익 = 대변, 모르면 null. name 은 쓰지 않음(호출 호환용). */
+export function sideOf(code: string, _name?: string): Side | null {
   const k = kindOf(code);
   if (k === null) return null;
-  if (k === "자산" && isContra(name)) return "credit";
+  if (k === "자산" && isContra(code)) return "credit";
   return k === "자산" || k === "비용" ? "debit" : "credit";
 }
 
@@ -72,7 +97,8 @@ export const ACCOUNT_ASSUMPTIONS = {
   withholding: { label: "예수금", prefixes: ["254"] },
   vatPayable: { label: "부가세예수금", prefixes: ["255"] },
   suspense: { label: "가수금", prefixes: ["257"] },
-  depreciation: { label: "감가상각비", prefixes: ["518", "818"] },
+  // 감가상각비는 원가 묶음마다 끝 두 자리 18(518 제조·618 도급·668 보관·718 분양·768 운송)과 판관비 818.
+  depreciation: { label: "감가상각비", prefixes: ["518", "618", "668", "718", "768", "818"] },
 } as const;
 export type Group = keyof typeof ACCOUNT_ASSUMPTIONS;
 
@@ -83,17 +109,73 @@ export function inGroup(code: string, g: Group): boolean {
 export const isRevenue = (code: string) => kindOf(code) === "매출";
 /** 비용 계정(원가·판관비·영업외비용). */
 export const isExpense = (code: string) => kindOf(code) === "비용";
-/** 원가: 451~799 이거나, 451~900 비용 계정 이름에 '(도)'(도급원가 표기). 가정. */
-export function isCost(code: string, name: string): boolean {
+/** 원가: 451~799(5xx 제조·6xx 도급(이름 끝 '(도)')·7xx 분양). 코드로만. name 은 쓰지 않음(호출 호환용). */
+export function isCost(code: string, _name = ""): boolean {
   const p = Number(groupOf(code));
-  return p >= 451 && (p <= 799 || (p <= 900 && name.includes("(도)")));
+  return p >= 451 && p <= 799;
 }
-/** 손익 구분: 매출·원가·판관비(801~900)·영업외수익·영업외비용(951~). 세목은 상위 묶음을 따른다. */
-export type PLSection = "매출" | "원가" | "판관비" | "영업외수익" | "영업외비용";
-export function plSection(code: string, name = ""): PLSection | null {
+/** 손익 구분: 매출·원가·판관비(801~900)·영업외수익(901~930)·영업외비용(931~997)·법인세(998~999). 세목은 상위 묶음을 따른다. */
+export type PLSection = "매출" | "원가" | "판관비" | "영업외수익" | "영업외비용" | "법인세";
+export function plSection(code: string, _name = ""): PLSection | null {
   const k = kindOf(code);
   if (k === "매출" || k === "영업외수익") return k;
   if (k !== "비용") return null;
-  if (isCost(code, name)) return "원가";
-  return Number(groupOf(code)) <= 900 ? "판관비" : "영업외비용";
+  if (isCost(code)) return "원가";
+  const n = Number(groupOf(code));
+  return n <= 900 ? "판관비" : n <= 997 ? "영업외비용" : "법인세";
+}
+
+// ── 코드와 이름이 안 맞는 계정(정합성 점검에 보임) ─────────────────
+// 계산은 코드만 쓰고, 이 점검은 "코드표가 이 회사 계정과 맞나"를 사람이 보게 하려고 이름을 본다(계산에는 안 씀).
+const NAME_HINTS: { set: CodeSet | "cost"; re: RegExp }[] = [
+  { set: "allowance", re: /대손충당금/ },
+  { set: "accumDep", re: /감가상각누계액|상각누계액/ },
+  { set: "officerLoan", re: /가지급금/ },
+  { set: "vehicle", re: /차량운반구/ },
+  { set: "legalReserve", re: /이익준비금/ },
+  { set: "retained", re: /이익잉여금|결손금/ },
+  { set: "entertain", re: /접대비|기업업무추진비/ },
+  { set: "vehicleCost", re: /차량유지비/ },
+  { set: "rnd", re: /연구개발비|경상연구/ },
+  { set: "dividendIncome", re: /배당금수익/ },
+  { set: "donation", re: /기부금/ },
+  { set: "interestExpense", re: /이자비용/ },
+  { set: "cost", re: /\(도\)/ },
+];
+const inSet = (code: string, set: CodeSet | "cost") => (set === "cost" ? isCost(code) : isCode(code, set));
+const labelOf = (set: CodeSet | "cost") => (set === "cost" ? "원가(451~799)" : ACCOUNT_CODES[set].label);
+
+export interface NameCheck { code: string; name: string; problem: string }
+/** 계정(코드·이름) 목록 → 코드표와 이름이 엇갈리는 계정. 이름이 '충당금'인데 코드가 차감 계정 표에 없거나, 코드는 표에 있는데 이름이 다른 것. */
+export function accountNameChecks(accounts: { code: string; name: string }[]): NameCheck[] {
+  const out: NameCheck[] = [];
+  const seen = new Set<string>();
+  for (const { code, name } of accounts) {
+    if (!groupOf(code) || seen.has(code)) continue;
+    seen.add(code);
+    for (const h of NAME_HINTS) {
+      const byName = h.re.test(name), byCode = inSet(code, h.set);
+      if (byName && !byCode) out.push({ code, name, problem: `이름은 ${labelOf(h.set)}인데 코드가 그 표에 없음 — 계산은 코드대로 함` });
+      // 세목(xxx01~)은 이름이 자유라 '코드는 표에 있는데 이름이 다름'은 묶음 계정(xxx00)만 본다.
+      else if (!byName && byCode && h.set !== "cost" && code.endsWith("00") && name) out.push({ code, name, problem: `코드는 ${labelOf(h.set)} 표에 있는데 이름이 다름` });
+    }
+  }
+  return out.sort((a, b) => a.code.localeCompare(b.code));
+}
+
+/**
+ * 초기이월(전기 말 잔액)에는 자산·부채·자본 계정만 있다. 코드 범위로는 손익(매출·비용·영업외수익)인데 초기이월에 잔액이 있는 계정은
+ * 실제로는 자산·부채일 가능성이 크다(예: 962 임차보증금처럼 9로 시작하는 자산). 그대로 두면 그 계정에 넣은 돈이 비용·수익으로 세어진다.
+ * 계산은 바꾸지 않고 정합성 점검에 띄운다 — 보고 kindOf 의 예외(ASSET_EXTRA)에 더한다.
+ */
+export function openingKindChecks(opening: { account: string; name: string; amount: number }[]): NameCheck[] {
+  const out: NameCheck[] = [];
+  const seen = new Set<string>();
+  for (const o of opening) {
+    const k = kindOf(o.account);
+    if (o.amount === 0 || seen.has(o.account) || (k !== "매출" && k !== "비용" && k !== "영업외수익")) continue;
+    seen.add(o.account);
+    out.push({ code: o.account, name: o.name, problem: `초기이월에 잔액이 있는데 코드 범위로는 ${k} 계정 — 자산·부채라면 이 계정 금액이 손익에 잘못 들어감(계정 종류 확인)` });
+  }
+  return out.sort((a, b) => a.code.localeCompare(b.code));
 }
