@@ -10,7 +10,7 @@ export interface Completeness { complete: boolean }
 
 /** 1. 이번 금요일 출금 한 건(자금계획). request: 인트라넷 지급요청서와 대조해 찾은 요청(없으면 null).
  *  checked: 본인 화면에서 내보낼지(기본 true). */
-export interface Payout { id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean }
+export interface Payout { id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean; /** 위하고 자금항목 코드·이름(자금계획 줄). 대표 주간 표에서 요청서 없는 같은 항목을 한 줄로 묶는 데 쓴다. */ item?: string; itemName?: string }
 
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */
 export interface FourWeeks {
@@ -27,7 +27,8 @@ export interface FourWeeks {
 export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
-export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
+/** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
+export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: string }
 
 /** 3. 늦어진 미수금. notExpected: 그 거래처가 받아 온 것보다 더 밀려 예상 입금에는 넣지 않은 미수. */
 export interface Receivable { id: string; client: string; amount: Won; dueDate: string; daysLate: number; notExpected?: boolean }
@@ -47,7 +48,8 @@ export interface MonthInOut extends Completeness { month: string; inItems: FlowI
 /** 6·연간: 한 달 자금 흐름. events: 대출 상환·세금 낼 날. */
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
 /** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
-export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won }
+/** noPlan: 그 달 자금계획 줄이 하나도 없음(잔액은 앞 달 그대로라 '계획 없음'으로 보인다). */
+export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean }
 
 /** 7. 팀별 실적 대 목표. 팀 = 분개장 부서 코드. 목표는 본인이 넣은 한 해 매출 목표(달마다 1/12).
  *  profit: 그 부서의 매출 − 원가 − 판관비(급여 포함, 장부 감가상각 그대로). 모르면 null. */
@@ -57,8 +59,13 @@ export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won
 export interface DeptPL { id: string; name: string; team: boolean; month: { revenue: Won; cost: Won; sga: Won }; ytd: { revenue: Won; cost: Won; sga: Won } }
 
 /** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
-export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won }
-export interface Profit { month: ProfitPeriod; ytd: ProfitPeriod; depreciationYear: Won }
+/** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */
+export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won; provisional?: boolean; /** 영업외수익·영업외비용(장부 값). 이익(영업이익) + 수익 − 비용 = 세전 이익. */ nonOpIncome?: Won; nonOpExpense?: Won }
+/** 위하고 합계잔액시산표와 보고서 손익의 대조표(올해 누계, 원 단위). 시산표 기준일이 보고 기준일과 다르면 null. */
+export interface PLRecon { asOf: string; rows: { label: string; trial: Won; report: Won }[] }
+/** 장부에 아직 없는 지급 요청 한 건(이익에 넣지 않고 따로 보이는 참고 목록). approved: 대표 승인까지 끝남(이미 나간 돈). */
+export interface UnbookedRequest { id: string; date: string; client: string; project: string; amount: Won; approved: boolean }
+export interface Profit { month: ProfitPeriod; ytd: ProfitPeriod; depreciationYear: Won; recon?: PLRecon | null; /** 프로젝트에 안 붙은 매출·원가(프로젝트 합 + 이것 = 회사 매출·원가) */ unassigned?: { revenue: Won; cost: Won } }
 
 /** 프로젝트: 계획(계약·실행가=원가 예산) 대 실제. requested: 요청·계획됐지만 아직 장부에 없는 비용. done: 끝난 프로젝트. */
 export interface Project {
@@ -108,14 +115,14 @@ export interface ReportModel {
   lastMonth: MonthInOut;
   sixMonths: MonthFlow[];
   /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
-  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null } | null;
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won | null; provisional?: boolean } | null;
   teams: Team[];
   profit: Profit;
   // 대표 연간
   yearMonths: MonthFlow[];      // 올해 1월부터
   nextYear: MonthFlow[];        // 내년 1~6월
   projects: Project[];
-  plMonths: { month: string; revenue: Won; cost: Won }[];   // 올해 달마다 매출·비용(감가상각 빼기 전), 연간 그림용. 합 = profit.ytd
+  plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd 의 cost + depreciation
 
   // 본인 화면에만
   advice: Advice[];
@@ -132,5 +139,9 @@ export interface ReportModel {
   /** 장부에 갚을 돈이 남았는데 자금계획 지급이 없거나 모자란 거래처. 전망에는 안 넣음. */
   unplannedPayables?: { id: string; client: string; balance: Won; planned: Won; gap: Won }[];
   /** 지난주 인쇄한 보고보다 바뀐 4주 일정(큰 차이 순). 지난 기록이 없으면 null. */
+  /** 장부에 아직 없는 지급 요청(이익·비용에 넣지 않음). */
+  unbooked?: UnbookedRequest[];
+  /** 6개월 예상 금액 전부(4주 밖 포함). 잔액에 안 넣음. 계산 방법을 보이는 데 쓴다. */
+  expectedAll?: ExpectedItem[];
   planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;
 }

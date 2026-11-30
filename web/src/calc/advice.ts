@@ -10,7 +10,8 @@ export interface AdviceInput {
   months?: { lowest: { date: string; balance: number } | null };
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
-  projects?: { code: string; name: string; cost: number; budgetUse: number | null; plan: { budget: number | null } }[];
+  /** closed: 끝난 프로젝트(관리팀·대표 승인). 끝난 것은 예산을 넘었을 때만 알린다. */
+  projects?: { code: string; name: string; cost: number; budgetUse: number | null; plan: { budget: number | null }; closed?: boolean }[];
   receivables?: { tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
   uninvoiced?: { code: string; name: string; eventDate: string; days: number }[];
   requestsNotInPlan?: { payId: string; partner: string; amount: number }[];
@@ -53,7 +54,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   for (const p of inp.projects ?? []) {
     if (p.budgetUse === null || p.plan.budget === null) continue;
     if (p.budgetUse > 1) out.push({ id: `budget:${p.code}`, level: "주의", text: `[${p.code}] ${p.name} 실제 원가 ${won(p.cost)}가 실행가 ${won(p.plan.budget)}를 넘었습니다.` });
-    else if (p.budgetUse > budgetWarn) out.push({ id: `budget:${p.code}`, level: "확인", text: `[${p.code}] ${p.name} 실제 원가가 실행가의 ${Math.round(p.budgetUse * 100)}%입니다.` });
+    else if (p.budgetUse > budgetWarn && !p.closed) out.push({ id: `budget:${p.code}`, level: "확인", text: `[${p.code}] ${p.name} 실제 원가가 실행가의 ${Math.round(p.budgetUse * 100)}%입니다.` });
   }
 
   for (const t of inp.receivables ?? []) {
@@ -65,7 +66,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   }
 
   for (const u of inp.uninvoiced ?? []) if (u.days > invoiceDays) {
-    out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 계산서 칸이 비어 있습니다.` });
+    out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다(계산서 안 낸 것으로 보임).` });
   }
 
   const dups = inp.duplicates ?? [];

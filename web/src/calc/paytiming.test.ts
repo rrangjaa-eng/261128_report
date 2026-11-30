@@ -1,0 +1,24 @@
+import { describe, it, expect } from "vitest";
+import { requestPayTiming } from "./paytiming";
+import { line } from "./testdata";
+
+const T = (d: string, v: string, acct: string, dr: number, cr: number, code = "") => ({ ...line(d, v, acct, dr, cr), tradeCode: code });
+
+describe("requestPayTiming (지급 요청 등록일 → 장부에서 실제로 나간 날)", () => {
+  it("원가 전표의 미지급금을 그 거래처 지급으로 먼저 생긴 것부터 지워 다 지워진 날이 지급일. 파트너 2건 이상이면 중앙값", () => {
+    const cost1 = T("20261001", "1", "45100", 100, 0, "X1"), cost2 = T("20261010", "2", "45100", 200, 0, "X1");
+    const lines = [cost1, T("20261001", "1", "25300", 0, 100, "X1"), cost2, T("20261010", "2", "25300", 0, 200, "X1"),
+      T("20261031", "3", "25300", 100, 0, "X1"), T("20261031", "3", "10300", 0, 100), T("20261120", "4", "25300", 200, 0, "X1"), T("20261120", "4", "10300", 0, 200)];
+    const r = requestPayTiming([{ payId: "pay:1", partner: "가", reg: "20261001", line: cost1 }, { payId: "pay:2", partner: "가", reg: "20261011", line: cost2 }], lines);
+    expect(r.byPartner.get("가")).toEqual({ days: 30, count: 2 });   // 30일, 40일 → 가운데(아래쪽) 30
+    expect(r.company).toBeNull();   // 5건 미만이면 회사 값은 쓰지 않음
+  });
+  it("전표에 예금 대변이 바로 있으면 전표일. 아직 안 갚은 요청·등록일 없는 요청은 표본에서 뺀다", () => {
+    const cash = T("20261005", "1", "45100", 100, 0, "X2"), open = T("20261101", "2", "45100", 50, 0, "X3");
+    const lines = [cash, T("20261005", "1", "10300", 0, 100), open, T("20261101", "2", "25300", 0, 50, "X3")];
+    const ms = [1, 2, 3, 4, 5].map((i) => ({ payId: `pay:${i}`, partner: `p${i}`, reg: "20261001", line: cash }));
+    const r = requestPayTiming([...ms, { payId: "pay:9", partner: "p9", reg: "20261001", line: open }, { payId: "pay:8", partner: "p8", reg: null, line: cash }], lines);
+    expect(r.company).toEqual({ days: 4, count: 5 });
+    expect(r.byPartner.size).toBe(0);
+  });
+});

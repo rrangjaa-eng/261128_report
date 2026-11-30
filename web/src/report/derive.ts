@@ -77,9 +77,10 @@ export const projectRates = (p: Project): ProjectRates => ({
   expected: rate(p.planRevenue, projectBudget(p).endCost),
 });
 
-/** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. 예상 수익률을 못 내는(계약 금액 없는) 프로젝트는 뺀다. */
+/** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. 예상 수익률을 못 내는(계약 금액 없는) 프로젝트는 뺀다.
+ *  예산(실행가)도 없고 장부 원가도 없는 프로젝트는 원가를 몰라 수익률 100%로 보이므로 뺀다. */
 export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[] } {
-  const scored = ps.map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
+  const scored = ps.filter((p) => hasBudget(p) || p.actualCost + (p.prior?.cost ?? 0) + p.requested > 0).map((p) => ({ p, r: projectRates(p).expected })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);
   const top = scored.slice(0, Math.min(n, Math.ceil(scored.length / 2))).map((x) => x.p);
   const bottom = scored.slice(top.length).reverse().slice(0, n).map((x) => x.p);
   return { top, bottom };
@@ -91,4 +92,7 @@ export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms
   return ms.map((f) => { acc += f.expIn - f.expOut; return { ...f, endExp: f.end + acc }; });
 }
 
+/** 이익 = 영업이익(매출 − 원가 − 판관비, 장부 값 그대로). */
 export const profitOf = (p: ProfitPeriod): Won => p.revenue - p.cost - p.depreciation;
+/** 세전 이익 = 영업이익 + 영업외수익 − 영업외비용(위하고 손익계산서의 법인세 차감 전 이익). */
+export const preTaxOf = (p: ProfitPeriod): Won => profitOf(p) + (p.nonOpIncome ?? 0) - (p.nonOpExpense ?? 0);
