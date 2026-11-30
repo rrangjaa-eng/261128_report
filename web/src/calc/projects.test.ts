@@ -157,3 +157,15 @@ describe("검수 반영: 프로젝트 코드·금액이 기준, 이름은 좁히
     expect(r.projectConflicts).toEqual(["pay:10"]);
   });
 });
+
+describe("대표 승인까지 끝난 지급 요청 = 이미 출금됨(사용자 규칙 2026-11-30)", () => {
+  it("장부에서 못 찾았어도 날짜와 상관없이 예정 비용에 넣지 않고 stalePayments 로 알림, 승인 전만 예정 비용", () => {
+    const pays = [
+      { 번호: "21", 행사명: "[P1]a", 파트너: "가", 금액: "500", 지급요청일: "2026.12.20", 사장님승인: "수락완료" },
+      { 번호: "22", 행사명: "[P1]a", 파트너: "나", 금액: "700", 지급요청일: "2026.12.20", 사장님승인: "미승인" },
+    ];
+    const r = projectResults([], parseProjects(rows).items, pays, "20261130");
+    expect(r.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 700, ids: ["pay:22"] });
+    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:21"]);
+  });
+});

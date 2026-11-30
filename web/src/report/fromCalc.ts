@@ -20,7 +20,7 @@ import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { payablesNotInPlan } from "../calc/unplannedpay";
 import { monthlyPL } from "../calc/profit";
-import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
+import { isPaidApproval, parseProjects, projectResults, uninvoiced } from "../calc/projects";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook } from "../calc/budget";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
@@ -196,7 +196,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     const due = normDate(str(r?.지급예정일) || str(r?.지급요청일));
     return { due, reg: normDate(str(r?.등록일).slice(0, 10)) };
   };
-  const notInPlan = rvp.requestsNotInPlan.filter((q) => !paidReq.has(q.payId));
+  // 대표 승인까지 끝난 요청은 이미 출금된 것(사용자 규칙 2026-11-30): 장부에서 못 찾았어도 나갈 돈이 아니다.
+  const approvedReq = (payId: string) => { const r = payById.get(payId); return !!r && isPaidApproval(r); };
+  const notInPlan = rvp.requestsNotInPlan.filter((q) => !paidReq.has(q.payId) && !approvedReq(q.payId));
   const pickReq = notInPlan.filter((q) => {
     const { due, reg } = reqWhen(q.payId);
     return due ? due >= asOf && due <= payDate.replace(/-/g, "") : !!reg && reg >= addDays(asOf, -14) && reg <= asOf;
@@ -456,13 +458,13 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ? { status: "fail", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 중 ${n.toLocaleString("ko-KR")}줄이 없습니다(받은 것 ${g.have.toLocaleString("ko-KR")}줄, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.` }
       : { status: "ok", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
-  // 대표 승인이 끝났고 날짜가 지났는데 장부(프로젝트 코드·금액)에서 못 찾은 요청: 요청·예상 출금에 넣지 않음(calc/projects.ts stalePayments).
+  // 대표 승인이 끝난(= 이미 출금된) 요청 중 장부(프로젝트 코드·금액)에서 못 찾은 것: 요청·예상 출금에 넣지 않음(calc/projects.ts stalePayments).
   const stale = res.stalePayments;
   checks.push(stale.length
-    ? { status: "unknown", title: "승인 끝난 지난 지급 요청 · 장부에서 못 찾음", detail: `${stale.length}건, ${stale.reduce((a, x) => a + x.amount, 0).toLocaleString("ko-KR")}원(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${x.id.replace("pay:", "")}번 ${x.amount.toLocaleString("ko-KR")}원`).join(", ")}). 이미 나갔는데 장부 금액이 달라 못 맞춘 것으로 보고 남은 예산·예상 출금에 넣지 않았습니다. 아직 안 나갔으면 알려 주세요.` }
-    : { status: "ok", title: "승인 끝난 지난 지급 요청 · 장부에서 못 찾음", detail: "없음" });
+    ? { status: "unknown", title: "대표 승인 끝난 지급 요청 · 장부에서 못 찾음", detail: `${stale.length}건, ${stale.reduce((a, x) => a + x.amount, 0).toLocaleString("ko-KR")}원(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${x.id.replace("pay:", "")}번 ${x.amount.toLocaleString("ko-KR")}원`).join(", ")}). 대표 승인이 끝나 이미 나간 돈이라 예상 출금에 넣지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 적힌 것입니다.` }
+    : { status: "ok", title: "대표 승인 끝난 지급 요청 · 장부에서 못 찾음", detail: "없음" });
   checks.push(pastUnfound.length
-    ? { status: "unknown", title: "지난 지급 요청 · 출금 못 찾음", detail: `지급요청일이 지났는데 자금계획에도 없고 장부 출금도 못 찾은 요청 ${pastUnfound.length.toLocaleString("ko-KR")}건, ${pastUnfound.reduce((a, q) => a + q.amount, 0).toLocaleString("ko-KR")}원. 대부분 거래처 이름으로 위하고 거래처코드를 못 찾아 못 맞춘 것입니다. 금요일 출금 목록에는 넣지 않았습니다.` }
+    ? { status: "unknown", title: "지난 지급 요청 · 출금 못 찾음", detail: `대표 승인 전인데 지급요청일이 지났고 자금계획에도 장부 출금에도 없는 요청 ${pastUnfound.length.toLocaleString("ko-KR")}건, ${pastUnfound.reduce((a, q) => a + q.amount, 0).toLocaleString("ko-KR")}원. 대부분 거래처 이름으로 위하고 거래처코드를 못 찾아 못 맞춘 것입니다. 금요일 출금 목록에는 넣지 않았습니다.` }
     : { status: "ok", title: "지난 지급 요청 · 출금 못 찾음", detail: "없음" });
   if (oddDate.length) checks.push({ status: "fail", title: "지급 요청 · 날짜가 이상함", detail: `지급요청일이 올해 앞뒤 1년 밖인 요청 ${oddDate.length}건: ${oddDate.slice(0, 5).map((r) => `${str(r.번호)}번 ${str(r.지급예정일) || str(r.지급요청일)}`).join(", ")}. 인트라넷에서 날짜를 고쳐 주세요.` });
   // 화면에 보이는 지급 요청(금요일 출금 짝 + 자금계획에 없는 요청)마다 상세(프로젝트·품목·세부)가 들어왔는지.

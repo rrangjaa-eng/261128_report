@@ -214,4 +214,13 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음")?.detail).toContain("1건");
     expect(m.checks.find((x) => x.title === "지급 요청 · 날짜가 이상함")?.detail).toContain("5번");
   });
+  it("대표 승인까지 끝난 요청은 이미 나간 돈: 날짜가 이번 주여도 금요일 출금 후보·지난 요청 점검에 넣지 않음", () => {
+    const ok = (x: Record<string, string>) => ({ ...x, 사장님승인: "수락완료" });
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      ok(pay("1", "2026.12.04")), pay("7", "2026.12.04"), ok(pay("2", "2026.11.13")),
+    ] } } } } as Captures);
+    const { model: m } = buildOwn(c, "20261130")!;
+    expect(m.unplannedRequests.map((q) => q.id)).toEqual(["pay_7"]);
+    expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음")?.status).toBe("ok");
+  });
 });
