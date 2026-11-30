@@ -1,0 +1,39 @@
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize, sep } from "node:path";
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+  ".json": "application/json; charset=utf-8", ".woff2": "font/woff2" };
+
+const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY", "cache-control": "no-store",
+  "content-security-policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
+
+function send(res, status, body, type = "text/plain; charset=utf-8") {
+  res.writeHead(status, { ...SECURITY, "content-type": type });
+  res.end(body);
+}
+
+// check: 요청 머리글 → {ok, email}. root: 만든 화면 폴더(dist).
+export function makeHandler({ check, root }) {
+  const base = normalize(root + sep);
+  return async function handle(req, res) {
+    const who = await check(req.headers);
+    if (!who.ok) return send(res, 403, "허용되지 않은 접근입니다.");
+
+    const url = new URL(req.url || "/", "http://x");
+    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
+    if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
+
+    let path = decodeURIComponent(url.pathname);
+    if (path.endsWith("/")) path += "index.html";
+    const file = normalize(join(base, path));
+    if (!file.startsWith(base)) return send(res, 404, "없음");
+    try {
+      const body = await readFile(file);
+      send(res, 200, req.method === "HEAD" ? "" : body, TYPES[extname(file)] || "application/octet-stream");
+    } catch {
+      send(res, 404, "없음");
+    }
+  };
+}
