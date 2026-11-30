@@ -24,6 +24,10 @@ describe("parseProjects", () => {
     expect(r.items[0]).toMatchObject({ name: "봄 행사", client: "갑", eventDate: "20261001", ceoApproved: true });
     expect(r.items[1]!.ceoApproved).toBe(false);
   });
+  it("대표이사 칸이 '미승인'·'반려'면 승인 아님, '승인완료'면 승인", () => {
+    const at = (v: string) => parseProjects([{ 행사명: "[P9]가", 대표이사: v }]).items[0]!.ceoApproved;
+    expect([at("미승인"), at("반려"), at("승인완료"), at("")]).toEqual([false, false, true, false]);
+  });
   it("코드 없는 줄은 따로", () => {
     expect(r.unreadable.length).toBe(1);
   });

@@ -1,0 +1,91 @@
+// 예전 인트라넷(2025년 ~ 2026년 3월) 프로젝트 → 지금 인트라넷 목록에 없는 분개장 프로젝트의 계획 숫자.
+//
+// 키: 분개장 nm_project 두 번째 [코드](journalProjectCodes) = 예전 인트라넷 행사명 맨 앞 [코드]. 글자 그대로 같을 때만.
+//   실제 자료(2026-11-30): 지금 인트라넷에 없는 분개장 코드 162개 중 159개가 예전 목록에 있고, 그중 이름이 다르게 적힌 29개도
+//   장부 매출이 예전 계산서 금액과 같았다(코드가 맞는 키). 이름은 잇는 데 쓰지 않는다.
+// 쓰는 곳: 프로젝트 표의 계획(견적·실행가)·클라이언트·이름·끝남. 지금 인트라넷 목록에는 넣지 않는다 — 남은 예산·미발행·예상 매출은
+//   지금 인트라넷 프로젝트만(예전 행사는 모두 끝남, 사용자 2026-11-05). 지금 인트라넷에 같은 코드가 있으면 지금 것을 쓴다.
+// 예전 목록에 같은 코드가 둘 이상이면 어느 것인지 모르므로 붙이지 않고 '확인 필요'로 보인다.
+// 예전 지급 요청 목록은 읽지 않는다: 예전 요청은 모두 끝난 건이고 원가 줄은 이미 분개장 코드로 프로젝트에 붙어 있다.
+import type { Captures } from "../localstore";
+import type { CheckResult } from "./checks";
+import type { JournalLine, RawRow } from "./journal";
+import { parseProjects, type Project, type ProjectResults } from "./projects";
+import { isRevenue } from "./accounts";
+import { parseLooseAmount } from "./money";
+
+export const OLD_SOURCE = "upload_old_projects";
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+
+/** 예전 목록 줄 → 지금 인트라넷 프로젝트 줄 모양. 머리글 '행사일▲'·'수익율', 행사일 '시작~끝'은 끝 날짜. */
+export function oldProjectRow(r: RawRow): RawRow {
+  const out: RawRow = {};
+  for (const [k, v] of Object.entries(r)) {
+    const key = k.replace(/[▲▼\s]/g, "");
+    out[key === "수익율" ? "수익률" : key] = v;
+  }
+  const range = /^\s*\S+\s*~\s*(\S+)\s*$/.exec(str(out.행사일));
+  if (range) out.행사일 = range[1];
+  out.pro_num = "";             // 예전 내부번호는 지금 인트라넷 pro_num 과 다른 번호다(겹치지 않게 비움)
+  out.대표이사 = "승인완료(예전 인트라넷)"; // 끝난 행사(남은 예산 없음)
+  return out;
+}
+
+/** 올린 예전 목록 파일들의 줄(파일마다 한 조각). 없으면 null. */
+export function oldProjectRows(c: Captures): RawRow[] | null {
+  const parts = c[OLD_SOURCE]?.parts;
+  if (!parts) return null;
+  return Object.values(parts).flatMap((p) => (p.rows as RawRow[]).map(oldProjectRow));
+}
+
+export interface OldInfo { client: string; eventDate: string | null }
+
+/**
+ * res.projects 중 지금 인트라넷에 없는(inIntranet=false) 프로젝트에 예전 계획을 붙인다(res 를 고침).
+ * budgetUse 는 비워 둔다: 실행가 넘음 알림은 진행 중인 지금 인트라넷 프로젝트만 본다(끝난 예전 행사는 표의 계획 대비 실제로만).
+ * 돌려주는 check: 분개장(올해·작년)의 '지금 인트라넷에 없는 코드' 중 예전 목록으로 이은 수, 예전 계산서 금액과 장부 매출이 같은 수.
+ */
+export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, current: Project[], lines: JournalLine[], prevLines: JournalLine[] | null): CheckResult {
+  const id = "old-intranet", title = "잇는 키 · 분개장 프로젝트(3월 이전) → 예전 인트라넷";
+  if (!rows) return { id, title, status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료」의 올리기에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다." };
+  const parsed = parseProjects(rows);
+  const count = new Map<string, number>();
+  for (const p of parsed.items) count.set(p.code, (count.get(p.code) ?? 0) + 1);
+  const old = new Map(parsed.items.filter((p) => count.get(p.code) === 1).map((p) => [p.code, p]));
+  const dupCodes = [...count].filter(([, n]) => n > 1).map(([c]) => c).sort();
+  const cur = new Set(current.map((p) => p.code));
+
+  for (const r of res.projects) {
+    if (r.inIntranet || cur.has(r.code)) continue;
+    const p = old.get(r.code);
+    if (!p) continue;
+    r.name = p.name || r.name;
+    const profit = p.quote !== null && p.budget !== null ? p.quote - p.budget : null;
+    r.plan = { quote: p.quote, budget: p.budget, profit, rate: profit !== null && p.quote ? profit / p.quote : null };
+    r.old = { client: p.client, eventDate: p.eventDate };
+  }
+
+  // 분개장 두 해의 코드 중 지금 인트라넷에 없는 것 → 예전 목록. 매출 합(두 해)과 예전 계산서 금액을 견줘 코드가 맞는지 본다.
+  const rev = new Map<string, number>();
+  for (const l of [...(prevLines ?? []), ...lines]) {
+    const c = l.projectCode;
+    if (!c || cur.has(c)) continue;
+    rev.set(c, (rev.get(c) ?? 0) + (isRevenue(l.account) ? l.credit - l.debit : 0));
+  }
+  const codes = [...rev.keys()].sort();
+  const hit = codes.filter((c) => old.has(c));
+  const dup = codes.filter((c) => dupCodes.includes(c));
+  const miss = codes.filter((c) => !old.has(c) && !dupCodes.includes(c));
+  const invDiff = hit.filter((c) => { const inv = parseLooseAmount(old.get(c)!.invoicedRaw); return inv !== null && inv !== rev.get(c); });
+  const rowsOut: NonNullable<CheckResult["rows"]> = [
+    ...dup.map((c) => ({ 코드: c, 상태: "예전 목록에 같은 코드가 둘 이상(붙이지 않음)", "장부 매출": rev.get(c) ?? 0, "예전 계산서": null })),
+    ...miss.map((c) => ({ 코드: c, 상태: "예전 목록에 없음", "장부 매출": rev.get(c) ?? 0, "예전 계산서": null })),
+    ...invDiff.map((c) => ({ 코드: c, 상태: "장부 매출과 예전 계산서 금액이 다름", "장부 매출": rev.get(c) ?? 0, "예전 계산서": parseLooseAmount(old.get(c)!.invoicedRaw) })),
+  ];
+  const detail = `행사명 [코드] = nm_project 두 번째 [코드]: ${hit.length}/${codes.length}`
+    + ` · 장부 매출 = 예전 계산서 금액 ${hit.length - invDiff.length}/${hit.length}`
+    + (dup.length ? ` · 예전 목록에 같은 코드 둘 이상 ${dup.join(", ")}` : "")
+    + (miss.length ? ` · 예전 목록에 없음 ${miss.join(", ")}` : "")
+    + (parsed.unreadable.length ? ` · 행사명에 [코드]가 없는 예전 줄 ${parsed.unreadable.length}개` : "");
+  return { id, title, status: hit.length === codes.length ? "ok" : "fail", detail, rows: rowsOut };
+}
