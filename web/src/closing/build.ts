@@ -4,7 +4,8 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import { normalizeJournal } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom } from "./statements";
-import { taxAdjustments, estimateTax, annualFactor, type TaxAnswers } from "./corptax";
+import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers } from "./corptax";
+import { prevYearJournal } from "../calc/prev";
 import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
 import { corpTax } from "./rules";
@@ -71,11 +72,16 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
 
   const adjNow = taxAdjustments(st, lines, taxA);
   const adjYear = taxAdjustments(st, lines, taxA, { yearEnd: true });
-  const plainYear = estimateTax(st, adjYear, { yearEnd: true, carryLoss, sme });
+  // 작년 분개장은 감가상각비 한 해 합을 어림하는 데만 쓴다(올해 손익에 줄을 합치지 않음).
+  const prev = prevYearJournal(inp.prevJournalRows ?? null, st.year);
+  const dep = depreciationInput(st, lines, prev.lines, prev.check.status === "fail" ? "작년 분개장이 점검에서 어긋나" : "작년 분개장이 없어");
+  // 대손충당금: 결산 때 쌓는 것으로 보고 연말 어림에서 뺀다(사용자 결정 2026-11-30). 금액은 과세표준과 상관없다.
+  const badDebtAmt = badDebtHint(st, 0).amount;
+  const plainYear = estimateTax(st, adjYear, { yearEnd: true, carryLoss, sme, dep, badDebt: badDebtAmt });
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위).
   const credits = judgeCredits({ st, lines, answers, computedTax: corpTax(plainYear.base, st.year) });
-  const yearEnd = estimateTax(st, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme });
-  const now = estimateTax(st, adjNow, { carryLoss, sme });
+  const yearEnd = estimateTax(st, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep, badDebt: badDebtAmt });
+  const now = estimateTax(st, adjNow, { carryLoss, sme, dep });
 
   // 신용평가 미리보기: 업력은 설립일 답에서
   const nonfin: Partial<Record<NonfinKey, string>> = {};
@@ -115,7 +121,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
     growth: pct(answers.bg_growth), raise: pct(answers.bg_raise), inflation: pct(answers.bg_inflation) });
   const budgetMissing = (["bg_growth", "bg_raise", "bg_inflation"] as const).filter((k) => typeof answers[k] !== "number");
 
-  const badDebt = badDebtHint(st, yearEnd.base);
+  const badDebt = badDebtHint(st, yearEnd.base + badDebtAmt); // 세금 차이는 빼기 전 과세표준으로
   const todos = [
     ...credits.results.filter((r) => r.verdict === "조건 되면 가능" && r.howTo).slice(0, 2).map((r) => `${r.name} 검토 — ${r.howTo}`),
     ...(badDebt.amount ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),

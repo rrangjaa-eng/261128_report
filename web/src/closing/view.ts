@@ -28,7 +28,7 @@ function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number) {
     return `<tr${strong}><td>${esc(s.label)}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td></tr>`;
   }).join("");
   return `<table class="est"><thead><tr><th></th><th class="n">지금까지(1~${months}월)</th><th class="n">연말 어림</th></tr></thead><tbody>${rows}</tbody></table>
-<p class="meta">연말 어림은 지금까지 속도로 12달을 채운 값입니다. 감면·공제는 연말 어림에만 넣었습니다.</p>`;
+<p class="meta">연말 어림은 지금까지 속도로 12달을 채운 값에 결산 때 넣을 감가상각비·대손충당금을 반영했습니다. 감면·공제도 연말 어림에만 넣었습니다.</p>`;
 }
 
 function adjList(xs: Adjustment[]) {
@@ -118,7 +118,7 @@ ${selfCheckHtml(m)}
 ${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months)}
 <h3 id="c-adj">세무조정(장부 이익 → 세법 이익)</h3>${adjList(m.adjNow)}
 <h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
-<p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 이익에서는 빼지 않았습니다. ${lawBtn(m.badDebt.ref)}</p>`)}
+<p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 법인세 연말 어림에서 이익에서 뺐습니다(결산 때 쌓는다고 보고). ${lawBtn(m.badDebt.ref)}</p>`)}
 ${cpart("credits", `<h3 id="c-credits">감면·공제 후보</h3>
 <p class="meta">회사 자료와 답으로 판정합니다. ✓ 맞음 · ✗ 안 맞음 · ? 모름</p>
 ${questionForm(credits.questions, taxQs, m.answeredQuestions)}${groups}

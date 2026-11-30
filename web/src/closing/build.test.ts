@@ -21,6 +21,20 @@ describe("결산 칸 모델", () => {
     expect(m.credits.results.length).toBeGreaterThan(10);
     expect(m.badDebt.amount).toBe(5_000_000);
   });
+  it("작년 분개장의 감가상각비를 연말 어림에 넣는다(올해 장부에 아직 없으면)", () => {
+    const withPrev: Captures = { ...caps, wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "x", rows: [
+      j("20251231", "1", "81800", "감가상각비", 12_000_000, 0), j("20251231", "1", "20900", "감가상각누계액", 0, 12_000_000),
+    ] } } } };
+    const a = buildClosing(caps, {}, "20261130")!, b = buildClosing(withPrev, {}, "20261130")!;
+    expect(b.yearEnd.pretax).toBe(a.yearEnd.pretax - 12_000_000);
+    expect(b.now.pretax).toBe(a.now.pretax);
+  });
+  it("대손충당금은 연말 어림 세전이익에서 빼고, 지금까지 칸은 그대로", () => {
+    const m = buildClosing(caps, {}, "20261130")!;
+    const f = 12 / m.st.elapsed;
+    expect(m.yearEnd.pretax).toBe(Math.round(m.st.pretax * f) - 5_000_000);
+    expect(m.now.pretax).toBe(m.st.pretax);
+  });
   it("'해당' 감면은 연말 어림 법인세에서 뺀다", () => {
     const m = buildClosing(caps, { founded: "2025-03-02", industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "예", independent: "아니오" }, "20261130")!;
     expect(m.yearEnd.credits).toBeGreaterThan(0);
