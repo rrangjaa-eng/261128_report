@@ -9,6 +9,8 @@ export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
 export interface LedgerVoucher { inserted: string; type: string }   // inserted YYYY-MM-DD
 export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null }
 
+/** 복사전표[일반]·이동전표[일반]·복구전표[일반]은 일반전표로 센다(사용자 2026-11-30 「복사는 그냥 일반전표로」). */
+export const typeName = (t: string) => (/\[일반\]$/.test(t) ? "일반전표" : t || "유형 없음");
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
 /** 분개장 원문 줄(올해·작년 모두 넣어도 됨, 같은 전표는 한 번만) → 전표 목록. */
@@ -27,7 +29,7 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     if (LEDGER_EXCLUDED.includes(v.type)) { excluded++; continue; }
     const d = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v.ins);
     if (!d) { noInsert++; continue; }
-    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, type: v.type || "유형 없음" });
+    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, type: typeName(v.type) });
   }
   return { vouchers, noInsert, excluded, asOf };
 }
