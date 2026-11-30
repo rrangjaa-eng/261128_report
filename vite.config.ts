@@ -4,5 +4,5 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   root: "web",
   build: { outDir: "../dist", emptyOutDir: true },
-  test: { root: ".", include: ["server/test/**/*.test.mjs", "web/**/*.test.ts"] },
+  test: { root: ".", include: ["server/test/**/*.test.mjs", "web/**/*.test.ts", "extension/test/**/*.test.js"] },
 });

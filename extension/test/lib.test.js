@@ -1,0 +1,71 @@
+import { describe, it, expect } from "vitest";
+import { wehagoSourceOf, intranetSourceOf, scrub, wehagoRows, wehagoKey, tableRows, bodyText, intranetKey } from "../src/lib.js";
+
+describe("자료 종류 알아보기", () => {
+  it("위하고 응답 주소", () => {
+    expect(wehagoSourceOf("https://smarta.wehago.com/smarta/sabk0113?x=1")).toBe("wehago_journal");
+    expect(wehagoSourceOf("/smarta/safm0102")).toBe("wehago_plan");
+    expect(wehagoSourceOf("/smarta/safm0102/detail?date=20261130")).toBe("wehago_plan_detail");
+    expect(wehagoSourceOf("/smarta/sabk0114")).toBe(null);
+  });
+  it("인트라넷 쪽 주소", () => {
+    expect(intranetSourceOf("/project/index")).toBe("intranet_projects");
+    expect(intranetSourceOf("/project/index/3")).toBe("intranet_projects");
+    expect(intranetSourceOf("/payment/index/")).toBe("intranet_payments");
+    expect(intranetSourceOf("/project/payment")).toBe(null);
+    expect(intranetSourceOf("/payment/confirm")).toBe(null);
+  });
+});
+
+describe("개인정보 빼기", () => {
+  it("연락처·계좌 칸은 버리고 주민번호는 가린다", () => {
+    expect(scrub({ nm_trade: "가나", tel_no: "010", no_acnum: "123", nm_remark: "주민 900101-1234567 건" }))
+      .toEqual({ nm_trade: "가나", nm_remark: "주민 900101-1****** 건" });
+  });
+});
+
+describe("위하고 응답", () => {
+  it("{data:[...]} 와 [...] 를 모두 받는다", () => {
+    expect(wehagoRows('{"data":[{"a":1}],"tot":1}')).toEqual([{ a: 1 }]);
+    expect(wehagoRows('[{"a":1},2]')).toEqual([{ a: 1 }]);
+    expect(wehagoRows("not json")).toBe(null);
+    expect(wehagoRows('{"x":1}')).toBe(null);
+  });
+  it("조회 열쇠는 기간·날짜만", () => {
+    expect(wehagoKey("/smarta/sabk0113?start_date=20260101&end_date=20261130&sig=abc", "")).toBe("start_date=20260101&end_date=20261130");
+    expect(wehagoKey("/smarta/safm0102/detail", "date=20261130&cd_fitem=12&token=z")).toBe("date=20261130&cd_fitem=12");
+    expect(wehagoKey("/x", "")).toBe("전체");
+  });
+});
+
+describe("인트라넷 표", () => {
+  it("합계·빈 줄을 빼고 겹친 머리글에 번호를 붙인다", () => {
+    const rows = tableRows(["번호", "담당자", "견적금액", "담당자", ""],
+      [["1", "김", "1,000", "이", "x"], ["", "", "", "", ""], ["합계", "", "1,000", "", ""]]);
+    expect(rows).toEqual([{ 번호: "1", 담당자: "김", 견적금액: "1,000", 담당자_2: "이", 칸5: "x" }]);
+  });
+});
+
+describe("리뷰에서 나온 빈틈", () => {
+  it("인트라넷 한글 머리글의 연락처·계좌·주소·이메일 칸은 버린다", () => {
+    const rows = tableRows(["번호", "거래처", "계좌번호", "연락처", "휴대폰", "이메일", "주소", "금액"],
+      [["1", "가나상사", "110-123-456789", "02-123-4567", "010-1234-5678", "a@b.c", "서울", "1,000"]]);
+    expect(rows).toEqual([{ 번호: "1", 거래처: "가나상사", 금액: "1,000" }]);
+  });
+  it("숫자로 온 주민번호도 가리고, 날짜가 아닌 13자리는 그대로 둔다", () => {
+    expect(scrub({ x: 9001011234567 })).toEqual({ x: "900101-1******" });
+    expect(scrub("ref 2026113012345")).toBe("ref 2026113012345");
+  });
+  it("요청 본문이 URLSearchParams·FormData여도 기간 열쇠를 만든다", () => {
+    const p = new URLSearchParams({ start_date: "20260101", end_date: "20260630", sid: "x" });
+    expect(wehagoKey("/smarta/sabk0113", bodyText(p))).toBe("start_date=20260101&end_date=20260630");
+    const f = new FormData(); f.append("gisu", "12");
+    expect(wehagoKey("/smarta/sabk0113", bodyText(f))).toBe("gisu=12");
+    expect(bodyText(undefined)).toBe("");
+  });
+  it("인트라넷 열쇠는 쪽 번호뿐 아니라 검색 조건도 담는다(세션 값은 뺌)", () => {
+    expect(intranetKey("/project/index", "?status=done&page=2&token=abc")).toBe("page=2&status=done");
+    expect(intranetKey("/project/index/3", "")).toBe("page=3");
+    expect(intranetKey("/project/index", "")).toBe("page=1");
+  });
+});

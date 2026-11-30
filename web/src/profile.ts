@@ -1,0 +1,52 @@
+// 모은 자료를 "어떤 칸이 있고 얼마나 채워졌나"로만 요약한다. 금액 같은 값은 결과에 담지 않는다.
+
+export type Kind = "날짜" | "숫자" | "글자" | "빈칸";
+export interface Part { at: string; rows: Record<string, unknown>[] }
+export interface Capture { label: string; parts: Record<string, Part> }
+export interface Column { name: string; filled: number; kind: Kind }
+export interface Summary {
+  source: string; label: string; rows: number; parts: number; updatedAt: string;
+  dateRange: { column: string; from: string; to: string } | null;
+  columns: Column[];
+}
+
+// 연도 1990~2099, 월 01~12, 일 01~31 인 것만 날짜로 본다(8자리 금액·코드를 날짜로 보지 않게).
+const DATE = /^((?:199|20\d)\d)[-./]?(0[1-9]|1[0-2])[-./]?(0[1-9]|[12]\d|3[01])(?:\D|$)/;
+const NUM = /^-?[\d,]+(\.\d+)?$/;
+const isBlank = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
+
+/** 채워진 값의 80% 이상이 날짜면 날짜, 숫자면 숫자, 아니면 글자. 다 비었으면 빈칸. */
+export function kindOf(values: unknown[]): Kind {
+  const vals = values.filter((v) => !isBlank(v)).map((v) => String(v).trim());
+  if (!vals.length) return "빈칸";
+  const share = (re: RegExp) => vals.filter((v) => re.test(v)).length / vals.length;
+  if (share(DATE) >= 0.8 && vals.every((v) => v.replace(/\D/g, "").length >= 8)) return "날짜";
+  if (share(NUM) >= 0.8) return "숫자";
+  return "글자";
+}
+
+const isoDate = (v: unknown) => {
+  const m = DATE.exec(String(v).trim());
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+};
+
+export function profile(captures: Record<string, Capture>): Summary[] {
+  return Object.entries(captures).map(([source, c]) => {
+    const parts = Object.values(c.parts);
+    const rows = parts.flatMap((p) => p.rows);
+    const names: string[] = [];
+    for (const r of rows) for (const k of Object.keys(r)) if (!names.includes(k)) names.push(k);
+    const columns: Column[] = names.map((name) => {
+      const vals = rows.map((r) => r[name]);
+      return { name, filled: rows.length ? vals.filter((v) => !isBlank(v)).length / rows.length : 0, kind: kindOf(vals) };
+    });
+    const dateCol = columns.filter((x) => x.kind === "날짜").sort((a, b) => b.filled - a.filled)[0];
+    let dateRange: Summary["dateRange"] = null;
+    if (dateCol) {
+      const ds = rows.map((r) => isoDate(r[dateCol.name])).filter((d): d is string => !!d).sort();
+      if (ds.length) dateRange = { column: dateCol.name, from: ds[0]!, to: ds[ds.length - 1]! };
+    }
+    const updatedAt = parts.map((p) => p.at).sort().at(-1) ?? "";
+    return { source, label: c.label, rows: rows.length, parts: parts.length, updatedAt, dateRange, columns };
+  });
+}

@@ -1,0 +1,58 @@
+import { describe, it, expect } from "vitest";
+import { profile, kindOf } from "./profile";
+
+describe("칸 종류", () => {
+  it("날짜·숫자·글자·빈칸을 가린다", () => {
+    expect(kindOf(["20261130", "2026-11-01", "2026.10.05", ""])).toBe("날짜");
+    expect(kindOf([1000, "1,200", "-3,000", ""])).toBe("숫자");
+    expect(kindOf(["가", "나", "1"])).toBe("글자");
+    expect(kindOf(["", null, undefined])).toBe("빈칸");
+  });
+});
+
+describe("자료 살펴보기 요약", () => {
+  const captures = {
+    wehago_journal: {
+      label: "위하고 분개장",
+      parts: {
+        "start_date=20260101&end_date=20260630": { at: "2026-11-30T01:00:00Z", rows: [
+          { da_date: "20260105", mn_bungae1: 1000, nm_remark: "가" },
+          { da_date: "20260620", mn_bungae1: 0, nm_remark: "" },
+        ] },
+        "start_date=20260701&end_date=20261130": { at: "2026-11-30T02:00:00Z", rows: [
+          { da_date: "20261120", mn_bungae1: 500, nm_remark: "나", nm_project: "P1" },
+        ] },
+      },
+    },
+  };
+  const [s] = profile(captures);
+
+  it("줄 수·조회 묶음 수·마지막으로 모은 때", () => {
+    expect(s.label).toBe("위하고 분개장");
+    expect(s.rows).toBe(3);
+    expect(s.parts).toBe(2);
+    expect(s.updatedAt).toBe("2026-11-30T02:00:00Z");
+  });
+  it("날짜 범위는 날짜 칸의 처음과 끝", () => {
+    expect(s.dateRange).toEqual({ column: "da_date", from: "2026-01-05", to: "2026-11-20" });
+  });
+  it("칸마다 채워진 비율과 종류(값은 담지 않음)", () => {
+    expect(s.columns).toEqual([
+      { name: "da_date", filled: 1, kind: "날짜" },
+      { name: "mn_bungae1", filled: 1, kind: "숫자" },
+      { name: "nm_remark", filled: 2 / 3, kind: "글자" },
+      { name: "nm_project", filled: 1 / 3, kind: "글자" },
+    ]);
+    expect(JSON.stringify(s)).not.toContain("1000");
+  });
+  it("자료가 없으면 빈 목록", () => {
+    expect(profile({})).toEqual([]);
+  });
+});
+
+describe("날짜로 잘못 보지 않기", () => {
+  it("8자리 금액·코드는 날짜가 아니라 숫자", () => {
+    expect(kindOf([12000000, 35000000, 48000000])).toBe("숫자");
+    expect(kindOf(["20261399", "20260001"])).not.toBe("날짜");
+  });
+});
