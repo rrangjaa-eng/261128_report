@@ -12,6 +12,7 @@ import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
+import { factsFrom } from "./worklog/facts";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
@@ -103,6 +104,7 @@ async function showOverview(extensionOk = true) {
   const summaries = profile(all);
   $("sources").innerHTML = renderSources(summaries);
   transfer.show(all);
+  worklog.setData(factsFrom(all));
   const report = integrityOf(all);
   $("checks").innerHTML = renderChecks(report);
   const m = await closing.show(all).catch(() => null);

@@ -1,7 +1,7 @@
 // 업무 성과 보고 초안: 기간 집계(aggregate.ts)를 보고 줄(Item)로. 문장은 입력한 칸을 그대로 잇는다.
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
-import type { Entry, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
+import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
 import { AREAS, entryKind } from "./model";
 import { deadlineRows } from "./events";
 import { aggregate, compareQty, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
@@ -21,6 +21,11 @@ export const decisionText = (e: Entry) => {
   return `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome} (${md(d.date)})`;
 };
 
+/** 근거 번호 → 원자료에 적힌 사실 한 줄(가-3: 예정돼 있던 사실). 화면이 모은 자료로 정해 준다. 날짜·금액은 원자료 값 그대로. */
+export type FactsOf = (kind: EvidenceKey, id: string) => string | null;
+let factsOf: FactsOf | null = null;
+export const setFacts = (f: FactsOf | null) => { factsOf = f; };
+
 /** 사안 이야기: 기존 상황 → 내 판단·조치(역할) → 확인된 결과 → 근거. 적힌 칸만. */
 export function story(u: Unit, end: string) {
   const es = u.entries.filter((e) => e.date <= end);
@@ -28,12 +33,18 @@ export function story(u: Unit, end: string) {
   const problem = pick((e) => e.detail?.problem);
   const actions = es.filter((e) => e.detail?.action?.trim()).map((e) => `${md(e.date)} ${e.detail!.action!.trim()}${e.detail!.role ? `(내 역할: ${e.detail!.role})` : ""}`);
   const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1)).map((e) => `${e.detail!.result!.trim()} (${md(e.detail!.resultDate!)} 확인)`);
-  const metrics = es.flatMap((e) => e.detail?.metrics ?? []).map(metricText);
+  const metricsRaw = es.flatMap((e) => e.detail?.metrics ?? []);
+  const metrics = metricsRaw.map(metricText);
   const decisions = es.filter((e) => e.detail?.decision && e.detail.decision.date <= end).map(decisionText);
-  const evidence = es.flatMap((e) => e.detail?.evidence ?? []).map((x) => x.label.trim()).filter(Boolean);
+  const evs = es.flatMap((e) => e.detail?.evidence ?? []);
+  const evidence = evs.map((x) => x.label.trim()).filter(Boolean);
+  // 다시 찾을 수 있는 번호(가-8): 인쇄본 근거는 이것으로.
+  const keys = [...new Set(evs.filter((x) => x.key?.id.trim()).map((x) => `${x.key!.kind} ${x.key!.id.trim()}`))];
+  const facts = factsOf ? [...new Set(evs.filter((x) => x.key?.id.trim()).map((x) => factsOf!(x.key!.kind, x.key!.id.trim())).filter((x): x is string => !!x))] : [];
+  const trigger = es.map((e) => e.detail?.trigger).find(Boolean) ?? null;
   const scope = pick((e) => e.detail?.scope);
   const impact = es.map((e) => e.detail?.impact).filter((x): x is Impact => !!x).at(-1) ?? null;
-  return { problem, actions, results, metrics, decisions, evidence, scope, impact, count: es.length };
+  return { problem, actions, results, metrics, metricsRaw, decisions, evidence, keys, facts, trigger, scope, impact, count: es.length };
 }
 
 const refsOf = (u: Unit, end: string) => u.entries.filter((e) => e.date <= end).map((e) => e.id);
@@ -41,11 +52,14 @@ const it = (key: string, sec: string, text: string, refs: string[]): Item => ({ 
 
 /** 대표에게 주는 의미 꼬리표: [돈 · 1,234,000원(이체 파일 12/5)]. 금액은 적은 원자료 값 하나만. */
 export const impactTag = (x: Impact | null) => x ? `[${x.type}${x.amount != null ? ` · ${n(x.amount)}원(${x.basis?.trim() || "본인 기록"})` : ""}] ` : "";
+/** 단위의 회사에 남은 것(가-1). */
+export const impactOf = (u: Unit, end: string) => story(u, end).impact;
 
 /** 성과 한 줄(대표가 알아보게, 사용자 2026-11-30): 꼬리표 제목 — 문제 → 내가 한 일 → 확인된 결과(전→후). 적힌 칸만. */
 function achievementLine(u: Unit, end: string): string {
   const s = story(u, end);
   const parts = [`${impactTag(s.impact)}${u.title.trim()}`];
+  if (u.kind === "이슈" && s.facts.length) parts.push(`예정돼 있던 사실: ${s.facts.join("; ")}`);
   if (s.problem.length) parts.push(`문제: ${clip(s.problem[0]!, 60)}`);
   if (s.actions.length) parts.push(`조치: ${clip(s.actions.at(-1)!.replace(/^\d+\. \d+\. /, ""), 60)}`);
   if (s.results.length) parts.push(`결과: ${s.results[0]}${s.results.length > 1 ? `; 후속 결과: ${s.results.slice(1).join("; ")}` : ""}`);
@@ -113,7 +127,7 @@ export function onTimeItems(wl: Worklog, start: string, end: string): Item[] {
 
 export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: string, picks?: string[]): Item[] {
   const p = aggregate(wl, kind, start, end);
-  const out: Item[] = [...onTimeItems(wl, start, end)];
+  const out: Item[] = [];
   if (kind === "week") {
     for (const e of p.entries) out.push(it(`e:${e.id}`, "1", `${md(e.date)} [${e.area}] ${entryText(e)}`, [e.id]));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "1c", achievementLine(u, end), refsOf(u, end)));
@@ -159,7 +173,8 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
         s.results.length ? `확인된 결과: ${s.results.join("; ")}` : "",
         s.metrics.length ? `수치: ${s.metrics.join(", ")}` : "",
         s.decisions.length ? `경영진 결정: ${s.decisions.join("; ")}` : "",
-        `근거: 일지 ${s.count}건${s.evidence.length ? `, ${s.evidence.join(", ")}` : ""}`].filter(Boolean);
+        u.kind === "이슈" && s.facts.length ? `예정돼 있던 사실: ${s.facts.join("; ")}` : "",
+        `근거: ${s.keys.length ? s.keys.join(", ") : `업무일지 ${s.count}건${s.evidence.length ? `(${s.evidence.join(", ")})` : ""}`}`].filter(Boolean);
       out.push(it(`s:${u.key}`, "2", lines.join("\n"), refsOf(u, end)));
     }
     const c = contributions(p);

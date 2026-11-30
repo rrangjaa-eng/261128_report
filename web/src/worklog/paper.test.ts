@@ -14,7 +14,8 @@ describe("업무 성과 보고 문서(테스트 자료)", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = reportHtml(r, wl, "2099-01-07");
     expect(h).toContain("초안");
-    expect(h.indexOf("확인된 성과")).toBeLessThan(h.indexOf("정기 운영"));
+    expect(h.indexOf("확인된 성과")).toBeLessThan(h.indexOf("지킨 것"));
+    expect(h.indexOf("지킨 것")).toBeLessThan(h.indexOf("대표께 필요한 것"));
     expect(h).toContain("전표 100건");
     expect(h).not.toContain("mail.example");
   });

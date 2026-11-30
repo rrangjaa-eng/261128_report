@@ -3,8 +3,8 @@
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
 import {
-  AREAS, DECISION_OUTCOMES, IMPACTS, IMPACT_HINT, KINDS, KIND_HINT, KIND_LABEL, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
-  type Area, type Case, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
+  AREAS, DECISION_OUTCOMES, EVIDENCE_KEYS, TRIGGERS, IMPACTS, IMPACT_HINT, KINDS, KIND_HINT, KIND_LABEL, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
+  type Area, type Case, type EvidenceKey, type Routine, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
 } from "./model";
 import { aggregate, confirmedWith, md, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
 import { confirm, copyReport, editLine, lines, lint, newReport, orphanEdits, regenerate } from "./draft";
@@ -12,6 +12,8 @@ import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { completeTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
+import { routineLabel, syncRoutineTodos, wrapUp, writtenLater } from "./measures";
+import { setFacts, type FactsOf } from "./draft";
 
 type Part = "write" | "todo" | "case" | "report";
 const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["report", "성과 보고"]];
@@ -20,7 +22,7 @@ const nf = (v: number) => v.toLocaleString("ko-KR");
 const isoNow = () => new Date().toISOString();
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 
-export interface WorklogPage { store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; homeAlert(): string }
+export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; homeAlert(): string }
 
 export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: () => string; fetchFn?: typeof fetch; onChange?: () => void } = {}): WorklogPage {
   const today = opts.today ?? todayIso;
@@ -31,13 +33,14 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let prefill: Partial<Entry> & { detailOpen?: boolean } = {};
   let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, prevKeys: Set<string> | undefined;
   let caseQ = "";
+  let facts: FactsOf | null = null;
 
   const part = (): Part => { const s = location.hash.slice(1).split("/")[1] ?? ""; return (PARTS.map((p) => p[0]) as string[]).includes(s) ? (s as Part) : "write"; };
   const cases = () => wl.cases.filter((c) => !c.deleted);
   const caseOf = (id: string | null | undefined) => (id ? wl.cases.find((c) => c.id === id) ?? null : null);
 
   async function commit(next: Worklog, msg?: string) {
-    next = syncNextTodos(next, isoNow(), () => newId("t", new Date()));
+    next = syncRoutineTodos(syncNextTodos(next, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     wl = next; render();
     const r = await store.save(next);
     wl = r.wl; note = msg && r.note === "저장했습니다." ? msg : r.note;
@@ -59,7 +62,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 
   // ───────── 기록 ─────────
   const qtyRow = (q?: Qty) => `<div class="wl-line"><input name="qi" list="wl-qitems" placeholder="항목(예: 전표)" value="${esc(q?.item ?? "")}" aria-label="처리 항목"><input name="qa" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${q ? q.amount : ""}" aria-label="수량"><input name="qu" list="wl-qunits" placeholder="단위(건)" value="${esc(q?.unit ?? "")}" aria-label="단위"></div>`;
-  const evRow = (x?: Evidence) => `<div class="wl-line"><input name="el" placeholder="근거 이름(예: 지급요청 R-12, 메일)" value="${esc(x?.label ?? "")}" aria-label="근거 이름"><input name="eu" placeholder="링크(메일 링크, #own/proj-… 등)" value="${esc(x?.url ?? "")}" aria-label="근거 링크"></div>`;
+  const evRow = (x?: Evidence) => `<div class="wl-line wl-ev"><select name="ek" aria-label="근거 종류">${opt("", "링크·이름", !x?.key)}${EVIDENCE_KEYS.map((k) => opt(k, `${k} 번호`, x?.key?.kind === k)).join("")}</select><input name="eu" placeholder="번호 또는 링크(메일 링크 등)" value="${esc(x?.key?.id ?? x?.url ?? "")}" aria-label="번호 또는 링크"><input name="el" placeholder="이름(선택)" value="${esc(x?.label ?? "")}" aria-label="근거 이름"></div>`;
   const mRow = (x?: Metric) => `<div class="wl-line"><input name="mn" placeholder="지표(예: 마감 소요)" value="${esc(x?.name ?? "")}" aria-label="지표 이름"><input name="mb" type="number" step="any" placeholder="전" value="${x?.before ?? ""}" aria-label="전"><input name="ma" type="number" step="any" placeholder="후(또는 값)" value="${x?.after ?? x?.value ?? ""}" aria-label="후"><input name="mu" placeholder="단위(일)" value="${esc(x?.unit ?? "")}" aria-label="지표 단위"></div>`;
 
   function writeForm() {
@@ -96,11 +99,12 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <label class="ed-field"><span>내 역할</span><select name="role">${opt("", "고르지 않음")}${ROLES.map((r) => opt(r, r, r === d.role)).join("")}</select></label></div>
  <div class="wl-grid"><label class="ed-field"><span>확인된 결과</span><input name="result" value="${esc(d.result ?? "")}" placeholder="확인한 것만"></label>
  <label class="ed-field"><span>결과 확인일</span><input type="date" name="resultDate" value="${esc(d.resultDate ?? "")}"></label></div>
- <div class="ed-field"><span class="lab">대표에게 주는 의미</span><div class="wl-grid3">
-  <select name="impType" aria-label="의미">${opt("", "고르지 않음")}${IMPACTS.map((x) => opt(x, x, x === d.impact?.type)).join("")}</select>
+ <label class="ed-field"><span>시작 계기(이슈·개선)</span><select name="trigger">${opt("", "고르지 않음")}${TRIGGERS.map((x) => opt(x, x, x === d.trigger)).join("")}</select></label>
+ <div class="ed-field"><span class="lab">회사에 남은 것(결과를 적을 때 하나)</span><div class="wl-grid3">
+  <select name="impType" aria-label="회사에 남은 것">${opt("", "고르지 않음")}${IMPACTS.map((x) => opt(x, x, x === d.impact?.type)).join("")}</select>
   <input name="impAmt" type="number" min="0" step="1" inputmode="numeric" placeholder="금액(원, 원자료 값)" value="${d.impact?.amount ?? ""}" aria-label="금액">
   <input name="impBasis" placeholder="금액의 원자료(예: 이체 파일 12/5)" value="${esc(d.impact?.basis ?? "")}" aria-label="금액 근거"></div>
-  <p class="meta" id="wl-imp-hint">${d.impact ? esc(IMPACT_HINT[d.impact.type]) : "돈·기한·위험·의사결정 중 하나. 금액은 절감·수익으로 바꾸지 않고 원자료 값 그대로."}</p></div>
+  <p class="meta" id="wl-imp-hint">${d.impact ? esc(IMPACT_HINT[d.impact.type]) : "보고서는 이 묶음으로 제목을 답니다. 금액은 절감·수익으로 바꾸지 않고 원자료 값 그대로."}</p></div>
  <div class="ed-field"><span class="lab">수치(전→후)</span><div id="wl-met">${(d.metrics?.length ? d.metrics : [undefined]).map(mRow).join("")}</div><button type="button" class="link-btn" data-add="met">+ 수치 더하기</button></div>
  <div class="ed-field"><span class="lab">근거</span><div id="wl-ev">${(d.evidence?.length ? d.evidence : [undefined]).map(evRow).join("")}</div><button type="button" class="link-btn" data-add="ev">+ 근거 더하기</button></div>
  <div class="wl-grid3"><label class="ed-field"><span>다음 조치</span><input name="nextWhat" value="${esc(d.next?.what ?? "")}"></label>
@@ -123,8 +127,11 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     let kind = s("kind") as WorkKind;
     const qi = all("qi"), qa = all("qa"), qu = all("qu");
     const qty: Qty[] = qi.map((item, i) => ({ item, amount: Number(qa[i]), unit: qu[i] ?? "" })).filter((q, i) => q.item || qa[i] || q.unit);
-    const el = all("el"), eu = all("eu");
-    const evidence = el.map((label, i) => ({ label: label || (eu[i] ? "링크" : ""), url: eu[i] ?? "" })).filter((x) => x.label || x.url);
+    const el = all("el"), eu = all("eu"), ek = all("ek");
+    const evidence: Evidence[] = el.map((label, i) => {
+      const k = ek[i] as EvidenceKey | "", v = eu[i] ?? "";
+      return k ? { label: label || `${k} ${v}`, url: "", key: { kind: k, id: v } } : { label: label || (v ? "링크" : ""), url: v };
+    }).filter((x) => x.label || x.url);
     const mn = all("mn"), mb = all("mb"), ma = all("ma"), mu = all("mu");
     const metrics: Metric[] = mn.map((name, i) => ({ name, before: mb[i] ? Number(mb[i]) : null, after: ma[i] && mb[i] ? Number(ma[i]) : null, value: ma[i] && !mb[i] ? Number(ma[i]) : null, unit: mu[i] ?? "" })).filter((m) => m.name);
     const d: Detail = {};
@@ -134,6 +141,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     if (evidence.length) d.evidence = evidence;
     if (s("nextWhat")) d.next = { what: s("nextWhat"), who: s("nextWho"), due: s("nextDue") };
     if (s("decBy") || s("decWhat") || s("decDate")) d.decision = { by: s("decBy"), what: s("decWhat"), outcome: s("decOut") as never, date: s("decDate") };
+    if (s("trigger")) d.trigger = s("trigger") as Detail["trigger"];
     if (s("impType")) d.impact = { type: s("impType") as never, ...(s("impAmt") ? { amount: Number(s("impAmt")) } : {}), ...(s("impBasis") ? { basis: s("impBasis") } : {}) };
     let caseId: string | null = s("caseId") || null, newCase: Case | null = null;
     if (caseId === "__new") {
@@ -151,7 +159,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   }
 
   function writePart() {
-    const t = today(), cand = candidates(wl, t);
+    const t = today(), cand = candidates(wl, t, 30);
     const recent = wl.entries.filter((e) => !e.deleted).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : -1)).slice(0, 30);
     const us = new Map(units(wl).flatMap((u) => u.entries.map((e) => [e.id, u] as const)));
     const candHtml = cand.length ? `<section class="block wl-cand"><div class="block-head"><h2>사이트에서 한 일(누르면 일지가 됩니다)</h2><span class="count">${cand.length}건</span></div>
@@ -159,7 +167,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     const list = recent.length ? `<ul class="wl-list">${recent.map((e) => {
       const u = us.get(e.id), st = u ? stateAt(u, t) : null, c = caseOf(e.caseId);
       return `<li${e.id === editing ? ` class="is-editing"` : ""}><span class="wl-date">${md(e.date)}</span><span class="wl-text"><span class="wl-tag">${entryKind(e, c)}</span> ${esc(e.text)}${e.qty.length ? ` <span class="meta">(${e.qty.map((q) => `${esc(q.item)} ${nf(q.amount)}${esc(q.unit)}`).join(", ")})</span>` : ""}${e.redo ? ` <span class="wl-tag">다시 작업</span>` : ""}
-<span class="meta wl-sub">${esc(e.area)}${c ? ` · 사안: ${esc(c.title)}` : ""}${st && st !== "진행 중" ? ` · ${st}` : ""}${e.fromEvent ? " · 사이트 기록" : ""}</span></span>
+<span class="meta wl-sub">${esc(e.area)}${c ? ` · 사안: ${esc(c.title)}` : ""}${st && st !== "진행 중" ? ` · ${st}` : ""}${e.fromEvent ? " · 사이트 기록" : ""}${writtenLater(e) ? " · 나중에 적음" : ""}</span>${factLines(e)}</span>
 <span class="wl-acts"><button type="button" class="link-btn" data-edit="${e.id}">고치기</button>${c && !c.endedOn ? `<button type="button" class="link-btn" data-cont="${c.id}">이어서</button>` : ""}<button type="button" class="link-btn" data-del="${e.id}">지우기</button></span></li>`;
     }).join("")}</ul>` : `<p class="meta">아직 적은 일지가 없습니다. 위 세 칸만 채워도 됩니다.</p>`;
     return `${candHtml}<section class="block">${writeForm()}</section><section class="block"><div class="block-head"><h2>최근 일지</h2><span class="count">${nf(wl.entries.filter((e) => !e.deleted).length)}건</span></div>${list}</section>`;
@@ -180,7 +188,24 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 <div class="ed-btns"><button type="submit" class="tool-btn primary">더하기</button></div></form></section>
 <section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${nf(L.open.length)}건${L.overdue.length ? ` · 기한 지남 ${L.overdue.length}` : ""}</span></div>
 ${L.open.length ? `<ul class="wl-list wl-todos">${L.open.map(row).join("")}</ul>` : `<p class="meta">남은 할 일이 없습니다.</p>`}
-${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos">${done}</ul>` : ""}</section>`;
+${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos">${done}</ul>` : ""}</section>
+${routinePart()}`;
+  }
+  function routinePart() {
+    const rs = (wl.routines ?? []).filter((r) => !r.deleted);
+    return `<section class="block"><div class="block-head"><h2>반복 업무</h2><span class="count">${rs.length}가지</span></div>
+<p class="meta">매주·매월 하는 일. 그날 할 일로 저절로 올라오고, 그날이 약속한 기한입니다(보고서 「지킨 것」).</p>
+${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${esc(r.title)}<span class="meta wl-sub">${routineLabel(r)} · ${esc(r.area)}</span></span><span class="wl-acts"><button type="button" class="link-btn" data-rtdel="${r.id}">지우기</button></span></li>`).join("")}</ul>` : ""}
+<form class="wl-form" id="wl-routine-form"><div class="wl-grid"><label class="ed-field"><span>반복 업무</span><input name="title" required placeholder="예: 주간 자금계획 보고"></label>
+<label class="ed-field"><span>분야</span><select name="area">${AREAS.map((a) => opt(a)).join("")}</select></label></div>
+<div class="wl-grid"><label class="ed-field"><span>주기</span><select name="every">${opt("week", "매주")}${opt("month", "매월")}</select></label>
+<label class="ed-field"><span>요일(매주) 또는 날짜(매월)</span><select name="day">${["월", "화", "수", "목", "금", "토", "일"].map((w, i) => opt(String(i + 1), `${w}요일 · ${i + 1}일`)).join("")}${Array.from({ length: 24 }, (_, i) => opt(String(i + 8), `${i + 8}일(매월)`)).join("")}</select></label></div>
+<div class="ed-btns"><button type="submit" class="tool-btn">반복 업무 더하기</button></div></form></section>`;
+  }
+  function factLines(e: Entry) {
+    if (!facts) return "";
+    const xs = (e.detail?.evidence ?? []).filter((x) => x.key?.id).map((x) => facts!(x.key!.kind, x.key!.id)).filter((x): x is string => !!x);
+    return xs.length ? `<span class="meta wl-sub">원자료: ${xs.map(esc).join("; ")}</span>` : "";
   }
 
   // ───────── 사안 ─────────
@@ -232,8 +257,18 @@ ${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${l.item
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 고친 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const picks = rKind === "year" && !conf ? yearPicks(r) : "";
     const dl = deadlineTable(wl, start, end);
-    return `<section class="block no-print">${nav}${tools}${note ? "" : ""}</section>${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t > end ? end : t)}</div>${editor}
+    const extra = rKind === "week" ? wrapHtml(start) : rKind === "month" ? `<form class="wl-form wl-close no-print" id="wl-close-form"><label class="ed-field"><span>${+start.slice(5, 7)}월 마감 날수(달에 한 번, 매달 같은 기준 지표에 씀)</span><span class="wl-inline"><input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 마감 날수"><button type="submit" class="tool-btn">저장</button></span></label></form>` : "";
+    return `<section class="block no-print">${nav}${tools}${extra}</section>${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t > end ? end : t)}</div>${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
+  }
+  /** 금요일 마무리(나-2): 주간 초안 전에 한 화면. */
+  function wrapHtml(start: string) {
+    const t = today(), w = wrapUp(wl, start, t);
+    if (!w.empty.length && !w.noResult.length && !w.overdue.length) return `<p class="meta wl-wrap">이번 주 마무리: 빠진 날·결과 안 적은 일·기한 지난 할 일 없음.</p>`;
+    return `<div class="wl-wrap"><h3 class="wl-h3">이번 주 마무리(초안 전에)</h3><ul>
+${w.empty.length ? `<li>기록 없는 날: ${w.empty.map((d) => `<button type="button" class="link-btn" data-wday="${d}">${md(d)}</button>`).join(" ")}</li>` : ""}
+${w.noResult.length ? `<li>결과 안 적은 이슈·개선: ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</li>` : ""}
+${w.overdue.length ? `<li>기한 지난 할 일 ${w.overdue.length}건: <a href="#log/todo">할 일 보기</a></li>` : ""}</ul></div>`;
   }
   function yearPicks(r: Report) {
     const p = aggregate(wl, "year", r.start, r.end);
@@ -277,7 +312,9 @@ ${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? caseP
       const box = el.querySelector(ds.add === "qty" ? "#wl-qty" : ds.add === "met" ? "#wl-met" : "#wl-ev")!;
       box.insertAdjacentHTML("beforeend", ds.add === "qty" ? qtyRow() : ds.add === "met" ? mRow() : evRow());
     } else if (ds.act === "new") { editing = null; prefill = {}; render(); }
-    else if (ds.edit) { editing = ds.edit; prefill = {}; render(); el.querySelector("#wl-form")?.scrollIntoView(); }
+    else if (ds.wday) goWrite({ date: ds.wday });
+    else if (ds.rtdel) { const id = ds.rtdel; await commit({ ...wl, routines: (wl.routines ?? []).map((r) => (r.id === id ? { ...r, deleted: true as const, updatedAt: now } : r)) }, "반복 업무를 지웠습니다(이미 올라온 할 일은 그대로)."); }
+    else if (ds.edit) { editing = ds.edit; prefill = {}; if (part() !== "write") location.hash = "#log/write"; else { render(); el.querySelector("#wl-form")?.scrollIntoView(); } }
     else if (ds.del) { const id = ds.del; await commit({ ...wl, entries: wl.entries.map((e) => (e.id === id ? { ...e, deleted: true as const, updatedAt: now } : e)) }, "지웠습니다(확정한 보고서 근거는 그대로 남습니다)."); }
     else if (ds.cont) { const c = caseOf(ds.cont)!; goWrite({ caseId: c.id, area: c.area, kind: c.kind ?? "이슈" }); }
     else if (ds.res) { const c = caseOf(ds.res)!, s = checkSpan(wl, c.checkId!)!; goWrite({ caseId: c.id, area: c.area, kind: c.kind ?? "이슈", detailOpen: true, detail: { resultDate: s.resolved!, evidence: [{ label: `점검 「${s.title}」 다시 맞음(${md(s.resolved!)})`, url: "#home" }] } }); }
@@ -368,6 +405,19 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
       const warn = conf.length ? ` 이 성과는 확정한 ${conf.map((c) => `${KIND_LABEL[c.kind]} ${periodLabel(c.kind, c.start, c.end)}`).join(", ")} 보고에 실려 있어 다른 기간에서 다시 세지 않습니다.` : "";
       await commit({ ...wl, cases: r.newCase ? [...wl.cases, r.newCase] : wl.cases, entries: was ? wl.entries.map((e) => (e.id === was ? r.entry : e)) : [...wl.entries, r.entry] },
         (was ? "고쳤습니다." : `기록했습니다${r.entry.caseId ? "(사안에 이어짐)" : ""}.`) + warn);
+    } else if (f.id === "wl-routine-form") {
+      ev.preventDefault();
+      const fd = new FormData(f), title = String(fd.get("title") ?? "").trim(), every = fd.get("every") as Routine["every"], day = Number(fd.get("day"));
+      if (!title) return;
+      if (every === "week" && day > 7) { note = "매주는 월~일요일 중에서 고르세요."; render(); return; }
+      const now = isoNow();
+      await commit({ ...wl, routines: [...(wl.routines ?? []), { id: newId("rt", new Date()), title, area: fd.get("area") as Area, every, day, createdAt: now, updatedAt: now }] }, "반복 업무를 더했습니다. 이번 할 날이 할 일에 올라왔습니다.");
+    } else if (f.id === "wl-close-form") {
+      ev.preventDefault();
+      const v = String(new FormData(f).get("closeDays") ?? "").trim(), m = periodOf("month", rDate).start.slice(0, 7), now = isoNow();
+      const months = { ...(wl.months ?? {}) };
+      if (v === "") delete months[m]; else months[m] = { closeDays: Math.max(0, Math.round(Number(v))), updatedAt: now };
+      await commit({ ...wl, months }, "월 마감 날수를 저장했습니다.");
     } else if (f.id === "wl-todo-form") {
       ev.preventDefault();
       const fd = new FormData(f), title = String(fd.get("title") ?? "").trim(), due = String(fd.get("due") ?? ""), area = String(fd.get("area") ?? "");
@@ -379,9 +429,14 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
   window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { note = ""; render(); } });
 
   render();
-  const ready = store.load().then((r) => { wl = syncNextTodos(r.wl, isoNow(), () => newId("t", new Date())); note = r.note; render(); opts.onChange?.(); });
+  const ready = store.load().then(async (r) => {
+    wl = r.wl; note = r.note;
+    const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
+    if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
+  });
   return {
     store, ready,
+    setData(f: FactsOf | null) { facts = f; setFacts(f); if (location.hash.startsWith("#log")) render(); },
     async update(f) { await ready; const next = f(wl); if (next !== wl) await commit(next); },
     homeAlert() {
       const t = today(), L = todoList(wl, t);

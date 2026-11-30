@@ -1,0 +1,120 @@
+// 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
+// 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
+import type { Area, Routine, Todo, Worklog } from "./model";
+import { TRIGGERS, REDO_CAUSES } from "./model";
+import { addDays, aggregate, periodOf, type Unit } from "./aggregate";
+import { story } from "./draft";
+import { deadlineRows } from "./events";
+
+const seoulDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
+
+// ───────── 나-1 반복 업무 틀 ─────────
+/** 그 틀이 이 기간(주·달)에 할 날. */
+export function occurrence(r: Routine, today: string): string {
+  if (r.every === "week") { const { start } = periodOf("week", today); return addDays(start, Math.min(6, Math.max(0, r.day - 1))); }
+  const { start, end } = periodOf("month", today);
+  const last = +end.slice(8, 10);
+  return start.slice(0, 8) + String(Math.min(r.day, last)).padStart(2, "0");
+}
+/** 이번 주·이번 달 할 날을 할 일로 올린다(한 번만). 약속한 기한 = 그날. */
+export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: () => string): Worklog {
+  const have = new Set(wl.todos.map((t) => t.fromRoutine).filter(Boolean));
+  const add: Todo[] = [];
+  for (const r of wl.routines ?? []) {
+    if (r.deleted) continue;
+    const d = occurrence(r, today), k = `${r.id}|${d}`;
+    if (have.has(k) || r.createdAt.slice(0, 10) > d) continue;
+    add.push({ id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now });
+  }
+  return add.length ? { ...wl, todos: [...wl.todos, ...add] } : wl;
+}
+export const routineLabel = (r: Routine) => (r.every === "week" ? `매주 ${"월화수목금토일"[r.day - 1]}요일` : `매월 ${r.day}일`);
+
+// ───────── 가-6 지킨 것 ─────────
+export interface KeptRow { task: string; due: string; done: string | null; kept: boolean | null }   // kept null = 아직 기한 전
+/** 기간 안 약속한 기한이 있는 정기 업무: 사이트 기록(이체 파일·주간 보고) + 반복 업무 틀 할 일. 못 지킨 회차도 그대로. */
+export function keptRows(wl: Worklog, start: string, end: string, today: string): KeptRow[] {
+  const NAME: Record<string, string> = { "이체 파일": "대량이체 파일 작성", "대표 보고 인쇄": "주간 대표 보고" };
+  const ev = deadlineRows(wl, start, end).map((r) => ({ task: NAME[r.type] ?? r.type, due: r.due, done: r.date, kept: r.onTime }));
+  const rt = wl.todos.filter((t) => !t.deleted && t.fromRoutine && t.due && t.due >= start && t.due <= end)
+    .map((t) => ({ task: t.title, due: t.due!, done: t.doneOn ?? null, kept: t.doneOn ? t.doneOn <= t.due! : t.due! < today ? false : null }));
+  return [...ev, ...rt].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.task.localeCompare(b.task, "ko")));
+}
+/** 업무별 지킴 n/m(기한 전 회차는 빼고). */
+export function keptSummary(rows: KeptRow[]) {
+  const m = new Map<string, { kept: number; total: number }>();
+  for (const r of rows) { if (r.kept === null) continue; const x = m.get(r.task) ?? { kept: 0, total: 0 }; x.total++; if (r.kept) x.kept++; m.set(r.task, x); }
+  return [...m.entries()].map(([task, x]) => ({ task, ...x }));
+}
+
+// ───────── 가-4 시작 계기 ─────────
+/** 기간에 다룬 이슈·개선(결과 확인 + 진행)을 계기별로: n건 중 m건 결과 확인. */
+export function triggerCounts(wl: Worklog, kind: "month" | "year", start: string, end: string) {
+  const p = aggregate(wl, kind, start, end);
+  const us = [...p.achievements, ...p.progressed.filter((u) => !p.achievements.includes(u))];
+  return TRIGGERS.map((t) => {
+    const xs = us.filter((u) => story(u, end).trigger === t);
+    return { trigger: t, total: xs.length, done: xs.filter((u) => p.achievements.includes(u)).length };
+  }).filter((x) => x.total);
+}
+
+// ───────── 가-5 대표께서 내린 결정 ─────────
+/** 결정한 날 · 대표 결정 · 내가 준비한 자료(결정 날까지의 내 조치·근거 번호). 내가 한 일과 대표가 한 일을 칸으로 나눈다. */
+export function decisionRows(wl: Worklog, kind: "week" | "month" | "year", start: string, end: string) {
+  return aggregate(wl, kind, start, end).decisions.map(({ unit, entry }) => {
+    const d = entry.detail!.decision!;
+    const s = unit ? story(unit, d.date) : null;
+    const mine = [...(s?.actions.slice(-1) ?? (entry.detail?.action ? [entry.detail.action] : [])), ...(s?.keys ?? [])];
+    return { date: d.date, what: `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome}`, about: unit?.title ?? entry.text, mine: mine.join(" · ") };
+  });
+}
+
+// ───────── 가-7 매달 같은 기준 지표 ─────────
+export interface MonthMetric { month: string; closeDays: number | null; redo: number; corrected: number; kept: number; keptTotal: number }
+/** 끝 달부터 거슬러 n달. 세 달이 안 쌓였으면 값만(추세 그림 없음). */
+export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, today: string): MonthMetric[] {
+  const out: MonthMetric[] = [];
+  let s = lastMonthStart;
+  for (let i = 0; i < n; i++) {
+    const { start, end } = periodOf("month", s);
+    const p = aggregate(wl, "month", start, end);
+    const ks = keptRows(wl, start, end, today).filter((r) => r.kept !== null);
+    out.unshift({ month: start.slice(0, 7), closeDays: wl.months?.[start.slice(0, 7)]?.closeDays ?? null,
+      redo: p.redo.reduce((a, r) => a + r.entries, 0), corrected: p.achievements.filter((u) => story(u, end).impact?.type === "돈을 지킴").length,
+      kept: ks.filter((r) => r.kept).length, keptTotal: ks.length });
+    s = addDays(start, -1);
+  }
+  // 아무 값도 없는 앞쪽 달은 뺀다(기록을 시작하기 전).
+  while (out.length && out[0]!.closeDays === null && !out[0]!.redo && !out[0]!.corrected && !out[0]!.keptTotal) out.shift();
+  return out;
+}
+export { REDO_CAUSES };
+
+// ───────── 가-8 연간 기한 격자 ─────────
+/** 정기 업무 × 12개월: ● 모두 지킴 / ○ 못 지킨 회차 있음 / 빈칸 기록 없음. */
+export function yearGrid(wl: Worklog, year: string, today: string) {
+  const rows = keptRows(wl, `${year}-01-01`, `${year}-12-31`, today).filter((r) => r.kept !== null);
+  const tasks = [...new Set(rows.map((r) => r.task))];
+  return tasks.map((task) => ({ task, months: Array.from({ length: 12 }, (_, i) => {
+    const xs = rows.filter((r) => r.task === task && +r.due.slice(5, 7) === i + 1);
+    return !xs.length ? "" : xs.every((r) => r.kept) ? "●" : "○";
+  }) }));
+}
+
+// ───────── 나-2 금요일 마무리 ─────────
+/** 주간 초안 전에 볼 것: 기록 없는 평일, 결과 안 적은 이슈·개선(이번 주 기록 있음), 기한 지난 할 일. */
+export function wrapUp(wl: Worklog, weekStart: string, today: string) {
+  const days = Array.from({ length: 5 }, (_, i) => addDays(weekStart, i)).filter((d) => d <= today);
+  const live = wl.entries.filter((e) => !e.deleted);
+  const empty = days.filter((d) => !live.some((e) => e.date === d));
+  const p = aggregate(wl, "week", weekStart, addDays(weekStart, 6));
+  const noResult = p.progressed.filter((u: Unit) => u.kind !== "정기");
+  const overdue = wl.todos.filter((t) => !t.deleted && !t.doneOn && t.due && t.due < today);
+  return { empty, noResult, overdue };
+}
+
+// ───────── 나-3 나중에 적음 ─────────
+/** 적은 날(서울)이 그 일의 날짜보다 뒤면 "나중에 적음". */
+export const writtenLater = (e: { date: string; createdAt: string }) => seoulDay(e.createdAt) > e.date;
+
+export type { Area };

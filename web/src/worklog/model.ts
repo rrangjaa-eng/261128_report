@@ -15,7 +15,10 @@ export interface Qty { item: string; amount: number; unit: string }
 /** 수치 근거: 전후 비교(before·after) 또는 단일 실적(value). 없는 값은 null. */
 export interface Metric { name: string; before: number | null; after: number | null; value: number | null; unit: string }
 /** 증빙: 글자 + 주소(선택). 사이트 안 화면이면 #own/… 처럼. */
-export interface Evidence { label: string; url: string }
+/** 근거. key 가 있으면 다시 찾을 수 있는 번호(지급요청 번호·전표 번호·프로젝트 코드). 인쇄본엔 이 번호를 싣는다(가-8). */
+export const EVIDENCE_KEYS = ["지급요청", "전표", "프로젝트"] as const;
+export type EvidenceKey = (typeof EVIDENCE_KEYS)[number];
+export interface Evidence { label: string; url: string; key?: { kind: EvidenceKey; id: string } }
 /** 다른 사람(경영진)이 내린 결정. 내가 한 일과 따로 적는다. */
 export interface Decision { by: string; what: string; outcome: DecisionOutcome; date: string }
 
@@ -31,18 +34,27 @@ export interface Detail {
   next?: { what: string; who: string; due: string };   // 다음 조치·담당·기한
   decisionNeeded?: string; // 필요한 경영진 결정
   decision?: Decision;     // 받은 결정
+  trigger?: Trigger;       // 시작 계기(가-4, 이슈·개선)
   impact?: Impact;         // 대표에게 주는 의미(사용자 2026-11-30: 대표가 성과로 알아보게)
 }
 
 /** 대표가 신경 쓰는 쪽. 금액은 원자료 값 그대로만(절감·수익으로 바꾸지 않고, 여러 건을 합치지 않는다). */
-export const IMPACTS = ["돈", "기한·시간", "위험·오류 바로잡음", "의사결정 지원"] as const;
+export const IMPACTS = ["돈을 지킴", "위험을 미리 알림", "결정을 도움", "시간·다시 작업을 줄임", "정확하게 맞춤"] as const;
 export type ImpactType = (typeof IMPACTS)[number];
 export const IMPACT_HINT: Record<ImpactType, string> = {
-  "돈": "자금 확보, 잘못 나갈 돈을 지급 전에 막음, 미수금 회수 확인 등. 금액은 원자료(장부·이체·요청서) 값만",
-  "기한·시간": "기한을 지킴, 마감·보고가 며칠 빨라짐, 반복 작업 시간이 줄어듦(전후 값이 있을 때)",
-  "위험·오류 바로잡음": "장부·자료 오류, 중복·누락, 통제 빈틈을 찾아 바로잡음",
-  "의사결정 지원": "대표가 결정할 수 있게 자료·선택지를 만들어 드림",
+  "돈을 지킴": "잘못 나갈 돈을 지급 전에 바로잡음, 받을 돈 회수 확인 등. 금액은 원자료(요청서·장부) 값만. 보고서 합계는 「지급 전에 바로잡은 금액」으로만 씀",
+  "위험을 미리 알림": "문제가 커지기 전에 찾아 알림(계약·세금·자금 부족 등)",
+  "결정을 도움": "대표가 결정할 수 있게 자료·선택지를 만들어 드림",
+  "시간·다시 작업을 줄임": "마감·보고가 빨라짐, 다시 하는 일이 줄어듦(전후 값이 있을 때)",
+  "정확하게 맞춤": "장부·자료 오류, 중복·누락을 찾아 맞춤",
 };
+/** 시작 계기(가-4). 월간·연간엔 건수로만. */
+export const TRIGGERS = ["대표 지시", "다른 부서 요청", "스스로 발견"] as const;
+export type Trigger = (typeof TRIGGERS)[number];
+/** 반복 업무 틀(나-1): 매주(요일)·매월(날짜) 하는 일. 그날 할 일로 올라오고, 약속한 기한 = 그날. */
+export interface Routine { id: string; title: string; area: Area; every: "week" | "month"; day: number; createdAt: string; updatedAt: string; deleted?: true }
+/** 달마다 직접 넣는 값(가-7): 월 마감 날수. */
+export interface MonthInput { closeDays?: number; updatedAt: string }
 export interface Impact { type: ImpactType; amount?: number; basis?: string }   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
 
 /** 처음 구분(사용자 2026-11-30): 정기 = 운영 실적(처리량·기한), 이슈 = 문제 발견·대응, 개선 = 방식·절차를 바꾸거나 제안.
@@ -124,6 +136,7 @@ export interface Report {
 export interface Todo {
   id: string; title: string; due?: string; area?: Area; caseId?: string | null; kind?: WorkKind;
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
+  fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
   doneOn?: string; entryId?: string;
   createdAt: string; updatedAt: string; deleted?: true;
 }
@@ -131,7 +144,7 @@ export interface Todo {
 /** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
 export type CheckLog = Record<string, { title: string; days: Record<string, "ok" | "fail" | "unknown"> }>;
 
-export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[] }
+export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput> }
 export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -160,7 +173,8 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
-  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("대표에게 주는 의미를 고르세요.");
+  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("회사에 남은 것을 고르세요.");
+  if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("시작 계기를 고르세요.");
   if (d?.impact?.amount != null && (!Number.isFinite(d.impact.amount) || d.impact.amount < 0)) p.push("금액은 0 이상 숫자로 넣으세요.");
   if (d?.impact?.amount != null && !d.impact.basis?.trim() && !d.evidence?.length) p.push("금액은 어느 원자료 값인지(근거)를 함께 적으세요.");
   const r = (e as { redo?: Redo }).redo;
