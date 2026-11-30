@@ -170,7 +170,8 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
     credits: computed - tax, afterCredits: tax, minTaxFloor: floor, local, prepaid, payable,
     steps: [
-      { label: "세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)` : `1~${st.months}월 누계(법인세 계정 뺌)` },
+      ...plRows(st, f),
+      { label: "= 세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)` : `1~${st.months}월 누계(법인세 계정 뺌)` },
       { label: "+ 세무조정(넣은 것)", amount: added, note: "'확인 필요'는 넣지 않음" },
       { label: "− 이월결손금", amount: -carryLoss, note: carryLoss ? "입력한 값" : "없음 또는 모름" },
       { label: "= 과세표준", amount: base, note: "" },
@@ -181,6 +182,20 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: "= 더 낼 돈", amount: payable, note: payable < 0 ? "돌려받을 돈" : "" },
     ],
   };
+}
+
+/** 세전이익까지의 손익 줄(장부 누계 × 배수). 매입은 매출원가·판관비에 들어 있다. */
+function plRows(st: Statements, f: number): TaxEstimate["steps"] {
+  const r = (n: number) => Math.round(n * f);
+  const note = f === 1 ? `1~${st.months}월 장부 누계` : "장부 누계 × 12 ÷ 지난 달 수";
+  return [
+    { label: "매출", amount: r(st.revenue), note },
+    { label: "− 매출원가", amount: -r(st.cogs), note: "외주·제작 등 원가 계정(451~799)" },
+    { label: "− 판관비", amount: -r(st.sga), note: "급여·임차료 등(800~900)" },
+    { label: "= 영업이익", amount: r(st.operating), note: "" },
+    { label: "+ 영업외수익", amount: r(st.nonOpIn), note: "이자수익 등" },
+    { label: "− 영업외비용", amount: -r(st.nonOpOut), note: "이자비용·기부금 등(법인세 계정 뺌)" },
+  ];
 }
 
 export const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;

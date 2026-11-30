@@ -64,6 +64,16 @@ describe("세무조정 어림", () => {
     // 달 끝이면 예전과 같다.
     expect(statementsFrom([], lines, "20260630").elapsed).toBe(6);
   });
+  it("세전이익 위에 매출·원가·판관비·영업외 손익을 보인다(연말 어림은 같은 배수로)", () => {
+    const amt = (e: ReturnType<typeof estimateTax>, l: string) => e.steps.find((x) => x.label === l)?.amount;
+    const now = estimateTax(st, [], {}), ye = estimateTax(st, [], { yearEnd: true });
+    expect(now.steps.map((x) => x.label).slice(0, 7)).toEqual(["매출", "− 매출원가", "− 판관비", "= 영업이익", "+ 영업외수익", "− 영업외비용", "= 세전이익"]);
+    expect(amt(now, "매출")).toBe(1_000_000_000);
+    expect(amt(now, "− 판관비")).toBe(-30_200_000);
+    expect(amt(now, "− 영업외비용")).toBe(-1_000_000);
+    expect(amt(ye, "매출")).toBe(2_000_000_000);       // 6월 말 기준 → × 2
+    expect(amt(ye, "= 세전이익")).toBe(ye.pretax);
+  });
   it("중소기업이 아니라고 답하면 기본 한도가 1,200만(연)", () => {
     const a = taxAdjustments(st, lines, { sme: false }).find((x) => x.id === "entertain")!;
     expect(a.amount).toBe(30_000_000 - (6_000_000 + 3_000_000));
