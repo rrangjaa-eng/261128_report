@@ -17,7 +17,9 @@ export const SRC_ORDER = ["카드", "전자세금계산서", "직접 입력", "�
 /** 기타소득은 연동 코드가 없어 직접 입력(0) 전표 중 적요에 「기타소득…예수」가 있는 것(원천세 예수 줄)으로 나눈다(사용자 2026-11-30 질문, 2026 분개장 약 13건). */
 export const OTHER_INCOME = /기타소득.*예수/;
 export const srcName = (code: string) => SRC_NAME[code] ?? "기타";
-export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null }
+/** 근거 전표(사용자 2026-11-30 「전표 번호도 장부에서 찾아 보여 줘」): 전표일자+전표번호로만 찾는다. 금액 = 차변 합계(원문 값 그대로). */
+export interface VoucherFact { date: string; no: string; account: string; trade: string; amount: number }
+export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null; facts?: Map<string, VoucherFact>; years?: Set<string> }
 
 /** 복사전표[일반]·이동전표[일반]·복구전표[일반]은 일반전표로 센다(사용자 2026-11-30 「복사는 그냥 일반전표로」). */
 export const typeName = (t: string) => (/\[일반\]$/.test(t) ? "일반전표" : t || "유형 없음");
@@ -33,6 +35,18 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     if (!cur) by.set(k, { ins, type: str(r.nm_yuh), date, card, ex, oi });
     else { if (ins && (!cur.ins || ins < cur.ins)) cur.ins = ins; if (card) cur.card = true; if (cur.ex === "0" && ex !== "0") cur.ex = ex; if (oi) cur.oi = true; }
   }
+  // 근거 전표용 사실: 대표 계정 = 부가세대급금을 뺀 차변 줄 중 가장 큰 금액, 거래처 = 그 줄(없으면 처음 나오는 거래처).
+  const facts = new Map<string, VoucherFact>(), years = new Set<string>();
+  const lines = new Map<string, RawRow[]>();
+  for (const r of rows) { const date = str(r.da_date), no = str(r.no_acct); if (!date || !no) continue; const k = `${date.replace(/-/g, "")}-${no.padStart(5, "0")}`; const xs = lines.get(k); if (xs) xs.push(r); else lines.set(k, [r]); }
+  for (const [k, rs] of lines) {
+    const dr = rs.filter((r) => str(r.nm_gubun_bungae) === "차변");
+    const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
+    const main = [...dr].filter((r) => str(r.nm_acctit) !== "부가세대급금").sort((a, b) => num(b.mn_bungae1) - num(a.mn_bungae1))[0] ?? dr[0] ?? rs[0]!;
+    const d = k.slice(0, 8);
+    facts.set(k, { date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, no: k.slice(9), account: str(main.nm_acctit), trade: str(main.nm_trade) || str(rs.find((r) => str(r.nm_trade))?.nm_trade), amount: dr.reduce((a, r) => a + num(r.mn_bungae1), 0) });
+    years.add(d.slice(0, 4));
+  }
   const vouchers: LedgerVoucher[] = [];
   let noInsert = 0, excluded = 0;
   for (const v of by.values()) {
@@ -43,7 +57,7 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     const tm = /[T ](\d{2}):(\d{2})/.exec(v.ins);
     vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
-  return { vouchers, noInsert, excluded, asOf };
+  return { vouchers, noInsert, excluded, asOf, facts, years };
 }
 
 /** start~end(YYYY-MM-DD, 양끝 포함)에 입력한 전표 수와 유형별 수(많은 순). */
@@ -86,3 +100,31 @@ export function cardByUseMonth(l: Ledger, start: string, end: string, gotOf: (ym
 let current: Ledger | null = null;
 export const setLedger = (l: Ledger | null) => { current = l; };
 export const getLedger = () => current;
+
+// ───────── 근거 전표 찾기 ─────────
+/** 적은 전표 번호 → 열쇠 「YYYYMMDD-NNNNN」. 날짜와 전표번호를 함께 적어야 한다(예: 2026-11-03-12, 20261103 12). 못 읽으면 null. */
+export function voucherKey(id: string): string | null {
+  const m = /^(\d{4})[-./]?(\d{1,2})[-./]?(\d{1,2})[\s\-#/·]+(?:no\.?\s*)?(\d{1,5})(?:번)?$/i.exec(id.trim());
+  if (!m) return null;
+  const [y, mo, d, no] = [m[1]!, m[2]!.padStart(2, "0"), m[3]!.padStart(2, "0"), m[4]!.padStart(5, "0")];
+  if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return null;
+  return `${y}${mo}${d}-${no}`;
+}
+const nfk = (n: number) => n.toLocaleString("ko-KR");
+/** 장부 값 한 줄(보고서·화면 공용). */
+export const voucherText = (f: VoucherFact) => `전표 ${+f.date.slice(5, 7)}. ${+f.date.slice(8, 10)}. ${+f.no}번 · ${f.account}${f.trade ? ` · ${f.trade}` : ""} · ${nfk(f.amount)}원`;
+export type VoucherState = "있음" | "바뀜" | "삭제됨" | "없음" | "장부 없음" | "번호 모양";
+export interface VoucherCheck { key: string | null; state: VoucherState; text: string | null; note: string | null; fact: VoucherFact | null }
+/** 근거 전표 하나를 지금 장부와 대조한다. seen = 처음 연결할 때 본 장부 값(있으면 바뀜·삭제를 알 수 있다). 장부가 늘 우선. */
+export function checkVoucher(l: Ledger | null, id: string, seen?: { text: string } | null): VoucherCheck {
+  const key = voucherKey(id);
+  if (!key) return { key, state: "번호 모양", text: null, note: "전표 번호는 날짜와 번호를 함께 적으세요(예: 2026-11-03-12)", fact: null };
+  if (!l?.facts) return { key, state: "장부 없음", text: null, note: null, fact: null };
+  const f = l.facts.get(key);
+  if (f) {
+    const text = voucherText(f);
+    return seen && seen.text !== text ? { key, state: "바뀜", text, note: `장부 바뀜: ${seen.text} → 지금 값`, fact: f } : { key, state: "있음", text, note: null, fact: f };
+  }
+  if (!l.years?.has(key.slice(0, 4))) return { key, state: "장부 없음", text: null, note: `${key.slice(0, 4)}년 장부를 아직 받지 않음`, fact: null };
+  return seen ? { key, state: "삭제됨", text: null, note: `장부에서 삭제됨(전에 본 값: ${seen.text})`, fact: null } : { key, state: "없음", text: null, note: "장부에 없음", fact: null };
+}

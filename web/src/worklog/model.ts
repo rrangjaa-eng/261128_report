@@ -19,7 +19,8 @@ export interface Metric { name: string; before: number | null; after: number | n
 /** 근거. key 가 있으면 다시 찾을 수 있는 번호(지급요청 번호·전표 번호·프로젝트 코드). 인쇄본엔 이 번호를 싣는다(가-8). */
 export const EVIDENCE_KEYS = ["지급요청", "전표", "프로젝트", "세금 신고"] as const;
 export type EvidenceKey = (typeof EVIDENCE_KEYS)[number];
-export interface Evidence { label: string; url: string; key?: { kind: EvidenceKey; id: string } }
+// seen = 전표 번호를 처음 연결할 때 본 장부 값(장부가 나중에 바뀌거나 지워지면 알리려고). 보고서·화면 값은 늘 지금 장부.
+export interface Evidence { label: string; url: string; key?: { kind: EvidenceKey; id: string; seen?: { text: string; at: string } } }
 /** 다른 사람(경영진)이 내린 결정. 내가 한 일과 따로 적는다. */
 export interface Decision { by: string; what: string; outcome: DecisionOutcome; date: string }
 
@@ -157,6 +158,7 @@ export interface Report {
   picks?: string[];                      // 연간 대표 사례 순서(사안 열쇠). 없으면 자동 순서.
   generatedAt: string;
   confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
+  ledgerSeen?: Record<string, string>;   // 확정할 때 근거 전표의 장부 값(열쇠 → 한 줄). 확정 뒤 장부가 바뀌면 알림만.
   deleted?: true;
 }
 

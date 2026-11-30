@@ -13,7 +13,7 @@ import { completeTodo, liveParts, partTodo, reopenGuard, reopenTodo, syncNextTod
 import { candidates, checkSpan, entryFromEvent } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { flowHtml } from "./flow";
-import { getLedger } from "./ledger";
+import { checkVoucher, getLedger, voucherKey } from "./ledger";
 import { advanceRoutine, leadText, routineLabel, todoLead, syncRoutineTodos, wrapUp, writtenLater } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea, suggestAreas, type AreaGuess } from "./area";
@@ -34,6 +34,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let note = "";
   let editing: string | null = null;           // 고치는 일지 id
   let prefill: Partial<Entry> & { detailOpen?: boolean } = {};
+  // 기록 화면 목록: null = 최근 30건, 날짜 = 그날 일지만(사용자 2026-11-30 「전날이나 지정한 날짜의 업무일지는?」).
+  let wDay: string | null = null;
   let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, prevKeys: Set<string> | undefined;
   let caseQ = "";
   let facts: FactsOf | null = null;
@@ -65,7 +67,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 
   // ───────── 기록 ─────────
   const qtyRow = (q?: Qty) => `<div class="wl-line"><input name="qi" list="wl-qitems" placeholder="항목(예: 전표)" value="${esc(q?.item ?? "")}" aria-label="처리 항목"><input name="qa" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${q ? q.amount : ""}" aria-label="수량"><input name="qu" list="wl-qunits" placeholder="단위(건)" value="${esc(q?.unit ?? "")}" aria-label="단위"></div>`;
-  const evRow = (x?: Evidence) => `<div class="wl-line wl-ev"><select name="ek" aria-label="근거 종류">${opt("", "링크·이름", !x?.key)}${EVIDENCE_KEYS.map((k) => opt(k, `${k} 번호`, x?.key?.kind === k)).join("")}</select><input name="eu" placeholder="번호 또는 링크(메일 링크 등)" value="${esc(x?.key?.id ?? x?.url ?? "")}" aria-label="번호 또는 링크"><input name="el" placeholder="이름(선택)" value="${esc(x?.label ?? "")}" aria-label="근거 이름"></div>`;
+  const evRow = (x?: Evidence) => `<div class="wl-line wl-ev"><select name="ek" aria-label="근거 종류">${opt("", "링크·이름", !x?.key)}${EVIDENCE_KEYS.map((k) => opt(k, `${k} 번호`, x?.key?.kind === k)).join("")}</select><input name="eu" placeholder="번호 또는 링크(전표는 날짜-번호, 예: 2026-11-03-12)" value="${esc(x?.key?.id ?? x?.url ?? "")}" aria-label="번호 또는 링크"><input name="el" placeholder="이름(선택)" value="${esc(x?.label ?? "")}" aria-label="근거 이름"></div>`;
   const mRow = (x?: Metric) => `<div class="wl-line"><input name="mn" placeholder="지표(예: 마감 소요)" value="${esc(x?.name ?? "")}" aria-label="지표 이름"><input name="mb" type="number" step="any" placeholder="전" value="${x?.before ?? ""}" aria-label="전"><input name="ma" type="number" step="any" placeholder="후(또는 값)" value="${x?.after ?? x?.value ?? ""}" aria-label="후"><input name="mu" placeholder="단위(일)" value="${esc(x?.unit ?? "")}" aria-label="지표 단위"></div>`;
 
   function writeForm() {
@@ -136,9 +138,12 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     const qi = all("qi"), qa = all("qa"), qu = all("qu");
     const qty: Qty[] = qi.map((item, i) => ({ item, amount: Number(qa[i]), unit: qu[i] ?? "" })).filter((q, i) => q.item || qa[i] || q.unit);
     const el = all("el"), eu = all("eu"), ek = all("ek");
+    // 전표 번호: 처음 연결할 때 본 장부 값을 남긴다(같은 전표면 전에 남긴 값 유지). 나중에 장부가 바뀌면 화면에 알린다.
+    const oldSeen = new Map((old?.detail?.evidence ?? []).filter((x) => x.key?.kind === "전표" && x.key.seen).map((x) => [voucherKey(x.key!.id), x.key!.seen!] as const));
+    const seenOf = (v: string) => { const vk = voucherKey(v); if (!vk) return {}; const o = oldSeen.get(vk); if (o) return { seen: o }; const c = checkVoucher(getLedger(), v); return c.text ? { seen: { text: c.text, at: now } } : {}; };
     const evidence: Evidence[] = el.map((label, i) => {
       const k = ek[i] as EvidenceKey | "", v = eu[i] ?? "";
-      return k ? { label: label || `${k} ${v}`, url: "", key: { kind: k, id: v } } : { label: label || (v ? "링크" : ""), url: v };
+      return k ? { label: label || `${k} ${v}`, url: "", key: { kind: k, id: v, ...(k === "전표" ? seenOf(v) : {}) } } : { label: label || (v ? "링크" : ""), url: v };
     }).filter((x) => x.label || x.url);
     const mn = all("mn"), mb = all("mb"), ma = all("ma"), mu = all("mu");
     const metrics: Metric[] = mn.map((name, i) => ({ name, before: mb[i] ? Number(mb[i]) : null, after: ma[i] && mb[i] ? Number(ma[i]) : null, value: ma[i] && !mb[i] ? Number(ma[i]) : null, unit: mu[i] ?? "" })).filter((m) => m.name);
@@ -187,7 +192,9 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 
   function writePart() {
     const t = today(), cand = candidates(wl, t, 30);
-    const recent = wl.entries.filter((e) => !e.deleted).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : -1)).slice(0, 30);
+    const live = wl.entries.filter((e) => !e.deleted).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : -1));
+    const recent = wDay ? live.filter((e) => e.date === wDay) : live.slice(0, 30);
+    const nav = `<div class="wl-period"><button type="button" class="tool-btn" data-wmove="-1" aria-label="전날">‹</button><input type="date" id="wl-wday" value="${wDay ?? ""}" max="${t}" aria-label="날짜 고르기"><button type="button" class="tool-btn" data-wmove="1" aria-label="다음 날"${(wDay ?? t) >= t ? " disabled" : ""}>›</button>${wDay ? `<button type="button" class="link-btn" data-wmove="0">최근 30건</button>` : ""}</div>`;
     const us = new Map(units(wl).flatMap((u) => u.entries.map((e) => [e.id, u] as const)));
     const candHtml = cand.length ? `<section class="block wl-cand"><div class="block-head"><h2>사이트에서 한 일(누르면 일지가 됩니다)</h2><span class="count">${cand.length}건</span></div>
 <ul class="wl-list">${cand.map((c) => `<li><span class="wl-date">${md(c.date)}</span><span class="wl-text">${esc(c.label)}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button><button type="button" class="link-btn" data-evx="${esc(c.id)}">안 씀</button></span></li>`).join("")}</ul></section>` : "";
@@ -196,9 +203,9 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
       return `<li${e.id === editing ? ` class="is-editing"` : ""}><span class="wl-date">${md(e.date)}</span><span class="wl-text"><span class="wl-tag">${entryKind(e, c)}</span> ${esc(e.text)}${e.qty.length ? ` <span class="meta">(${e.qty.map((q) => `${esc(q.item)} ${nf(q.amount)}${esc(q.unit)}`).join(", ")})</span>` : ""}${e.redo ? ` <span class="wl-tag">재작업</span>` : ""}
 <span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.title)}` : ""}${st && st !== "진행 중" ? ` · ${st}` : ""}${e.fromEvent ? " · 사이트 기록" : ""}${writtenLater(e) ? " · 나중에 적음" : ""}</span>${factLines(e)}</span>
 <span class="wl-acts"><button type="button" class="link-btn" data-edit="${e.id}">고치기</button>${c && !c.endedOn ? `<button type="button" class="link-btn" data-cont="${c.id}">이어서</button>` : ""}${!c && entryKind(e) !== "정기" && !e.detail?.result?.trim() ? `<button type="button" class="link-btn" data-eend="${e.id}">${e.endedOn ? "다시 열기" : "성과 없이 끝냄"}</button>` : ""}<button type="button" class="link-btn" data-del="${e.id}">지우기</button></span></li>`;
-    }).join("")}</ul>` : `<p class="meta">아직 적은 일지가 없습니다. 위 세 칸만 채워도 됩니다.</p>`;
+    }).join("")}</ul>` : (wDay ? `<p class="meta">${md(wDay)}에 적은 일지가 없습니다.</p>` : `<p class="meta">아직 적은 일지가 없습니다. 위 세 칸만 채워도 됩니다.</p>`);
     const chk = wl.entries.filter((e) => !e.deleted && e.areaCheck).length;
-    return `${candHtml}<section class="block">${writeForm()}</section><section class="block"><div class="block-head"><h2>최근 일지</h2><span class="count">${nf(wl.entries.filter((e) => !e.deleted).length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span></div>${list}</section>`;
+    return `${candHtml}<section class="block">${writeForm()}</section><section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${nf(recent.length)}건 · 전체 ` : ""}${nf(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span></div>${nav}${list}</section>`;
   }
   /** 분야 칸: 고르기 상자(바꾸면 바로 저장·기억) + 정한 근거. 못 정한 것은 추천 단추. */
   function areaCell(e: Entry) {
@@ -247,9 +254,23 @@ ${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${
 <div class="ed-btns"><button type="submit" class="tool-btn">반복 업무 더하기</button></div></form></section>`;
   }
   function factLines(e: Entry) {
-    if (!facts) return "";
-    const xs = (e.detail?.evidence ?? []).filter((x) => x.key?.id).map((x) => facts!(x.key!.kind, x.key!.id)).filter((x): x is string => !!x);
-    return xs.length ? `<span class="meta wl-sub">원자료: ${xs.map(esc).join("; ")}</span>` : "";
+    const evs = (e.detail?.evidence ?? []).filter((x) => x.key?.id.trim());
+    // 지급요청: 인트라넷 값. 전표: 지금 장부 값과 처음 본 값 대조(장부 바뀜·삭제됨·장부에 없음), 적은 금액과 장부 금액이 다르면 알림.
+    const xs = facts ? evs.filter((x) => x.key!.kind !== "전표").map((x) => facts!(x.key!.kind, x.key!.id)).filter((x): x is string => !!x) : [];
+    const vs = evs.filter((x) => x.key!.kind === "전표").map((x) => checkVoucher(getLedger(), x.key!.id, x.key!.seen));
+    for (const c of vs) if (c.text) xs.push(c.text);
+    const warn = vs.map((c) => c.note).filter((x): x is string => !!x);
+    const amt = e.detail?.impact?.amount;
+    if (amt != null && vs.length && vs.every((c) => c.fact)) { const sum = vs.reduce((a, c) => a + c.fact!.amount, 0); if (sum !== amt) warn.push(`적은 금액 ${nf(amt)}원 · 장부 ${nf(sum)}원`); }
+    return (xs.length ? `<span class="meta wl-sub">원자료: ${xs.map(esc).join("; ")}</span>` : "") + (warn.length ? `<span class="meta wl-sub"><strong class="wl-warn">${warn.map(esc).join(" · ")}</strong></span>` : "");
+  }
+  /** 보고서에 실린 사안·기간 일지의 근거 전표 → 지금 장부 값(확정할 때 남기고, 확정 뒤 바뀌면 알림). */
+  function ledgerSnap(r: Report): Record<string, string> {
+    const ks = new Set(r.items.map((x) => x.key.replace(/^[a-z0-9]+:/, "")));
+    const es = units(wl).filter((u) => ks.has(u.key) || u.entries.some((e) => e.date >= r.start && e.date <= r.end)).flatMap((u) => u.entries).filter((e) => e.date <= r.end);
+    const out: Record<string, string> = {};
+    for (const e of es) for (const x of e.detail?.evidence ?? []) if (x.key?.kind === "전표") { const c = checkVoucher(getLedger(), x.key.id); if (c.key && c.text) out[c.key] = c.text; }
+    return out;
   }
 
   // ───────── 사안 ─────────
@@ -294,7 +315,9 @@ ${rs.length > 1 ? `<select id="wl-rver" aria-label="판">${rs.map((x) => opt(x.i
     if (!r) return `<section class="block no-print">${nav}${extra}<p class="meta">이 기간 보고서가 아직 없습니다. 일지에서 다시 세어 초안을 만듭니다(주간을 이어 붙이지 않음).</p><div class="ed-btns"><button type="button" class="tool-btn primary" data-ract="new">초안 만들기</button></div></section><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
-    const tools = `<div class="tool-row wl-rtools">${conf ? `<span class="meta">${md(r.confirmed!.at.slice(0, 10))} 확정본 · 고치려면 사본을 만드세요${after ? ` · <strong class="wl-warn">확정 뒤 더하거나 고친 기록 ${after}건</strong>(사본에 반영)` : ""}</span><button type="button" class="tool-btn" data-ract="copy">사본 만들기</button>`
+    // 확정 뒤 장부 바뀜: 확정본은 그대로 두고 알림만(사용자 2026-11-30 「이미 입력된 전표가 나중에 수정되는 건?」).
+    const lgMoved = conf && r.ledgerSeen && getLedger() ? Object.entries(r.ledgerSeen).map(([k, was]) => ({ was, now: checkVoucher(getLedger(), k).text })).filter((x) => x.now !== x.was) : [];
+    const tools = `<div class="tool-row wl-rtools">${conf ? `<span class="meta">${md(r.confirmed!.at.slice(0, 10))} 확정본 · 고치려면 사본을 만드세요${after ? ` · <strong class="wl-warn">확정 뒤 더하거나 고친 기록 ${after}건</strong>(사본에 반영)` : ""}</span><button type="button" class="tool-btn" data-ract="copy">사본 만들기</button>${lgMoved.length ? `<p class="meta"><strong class="wl-warn">확정 뒤 장부 바뀜 ${lgMoved.length}건</strong>(확정본은 그대로): ${lgMoved.map((x) => `${esc(x.was)} → ${x.now ? esc(x.now) : "장부에서 삭제됨"}`).join("; ")}</p>` : ""}`
       : `<button type="button" class="tool-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "고치기 끝" : "줄 고치기"}</button>${isStale(r, wl) ? `<strong class="wl-warn">초안 뒤 일지가 바뀜 · 다시 만들기 필요</strong>` : ""}<button type="button" class="tool-btn" data-ract="regen">다시 만들기</button><button type="button" class="tool-btn primary" data-ract="confirm">확정</button>`}
 <button type="button" class="tool-btn" data-ract="print">인쇄</button></div>`;
     const ls = lines(r, prevKeys);
@@ -433,6 +456,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     }
     else if (ds.tdel) { const id = ds.tdel; await commit({ ...wl, todos: wl.todos.map((x) => (x.id === id ? { ...x, deleted: true as const, updatedAt: now } : x)) }); }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; prevKeys = undefined; render(); }
+    else if (ds.wmove) { const m = Number(ds.wmove); if (!m) wDay = null; else { const nx = addDays(wDay ?? t, m); if (nx <= t) wDay = nx; } render(); }
     else if (ds.fmove) { const nx = addDays(fDay, Number(ds.fmove)); if (nx <= t) { fDay = nx; render(); } }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; prevKeys = undefined; render(); }
     else if (ds.up || ds.down) {
@@ -451,7 +475,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       else if (ds.ract === "copy") { setReport(copyReport(r, wl, newId("r", new Date()), now)); await commit(wl, `${r.version + 1}판 사본을 만들었습니다.`); }
       else if (ds.ract === "confirm") {
         const warn = lint(r, wl);
-        const go = () => { setReport(confirm(r, buildHtml(r, wl, t, false), isoNow())); rEdit = false; commit(wl, "확정했습니다. 이 판은 이제 바뀌지 않습니다."); };
+        const go = () => { const snap = ledgerSnap(r); setReport({ ...confirm(r, buildHtml(r, wl, t, false), isoNow()), ...(Object.keys(snap).length ? { ledgerSeen: snap } : {}) }); rEdit = false; commit(wl, "확정했습니다. 이 판은 이제 바뀌지 않습니다."); };
         if (!warn.length) dialog(`<h2>확정할까요?</h2><p class="meta">확정하면 지금 문서 그대로 얼립니다. 나중에 고치려면 사본(다음 판)을 만듭니다.</p><div class="ed-btns"><button value="ok" class="tool-btn primary">확정</button><button value="cancel" class="tool-btn">취소</button></div>`, go);
         else dialog(`<h2>확정 전에 볼 문구 ${warn.length}개</h2><ul class="wl-lint">${warn.map((w) => `<li><strong>${esc(w.why)}</strong>${w.text ? `<span class="sub">${esc(w.text.slice(0, 120))}</span>` : ""}</li>`).join("")}</ul><div class="ed-btns"><button value="ok" class="tool-btn primary">그래도 확정</button><button value="cancel" class="tool-btn">돌아가서 고치기</button></div>`, go);
       }
@@ -476,6 +500,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     }
     else if (x.dataset.got !== undefined) { const id = x.dataset.got, v = x.value || undefined; await commit({ ...wl, todos: wl.todos.map((t) => (t.id === id ? { ...t, gotOn: v, updatedAt: now } : t)) }, v ? `자료 받은 날을 ${md(v)}로 적었습니다.` : undefined); }
     else if (x.dataset.chk) { const id = x.dataset.chk; await commit({ ...wl, cases: wl.cases.map((c) => (c.id === id ? { ...c, checkId: x.value || undefined, updatedAt: now } : c)) }); }
+    else if (x.id === "wl-wday") { wDay = x.value ? (x.value > today() ? today() : x.value) : null; render(); }
     else if (x.id === "wl-fday") { if (x.value) { fDay = x.value > today() ? today() : x.value; render(); } }
     else if (x.id === "wl-rver") { rId = x.value; render(); }
     else if (x.dataset.pick !== undefined) {
