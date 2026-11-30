@@ -21,14 +21,17 @@ export function lineTableHtml(all: LineRef[], max = 20) {
 <table><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
-function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number) {
+function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, basis?: { date: string; closedOnly: boolean }, asOf?: string) {
+  const how = basis && asOf && basis.date !== asOf
+    ? `연말 어림은 끝난 달(${+basis.date.slice(4, 6)}월)까지의 속도로 12달을 채운 값입니다. 진행 중인 ${+asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 뺐습니다.`
+    : "연말 어림은 지금까지 속도로 12달을 채운 값입니다.";
   const rows = a.steps.map((s, i) => {
     const t = b.steps[i]!;
     const strong = s.label.startsWith("=") ? ' class="sum"' : "";
     return `<tr${strong}><td>${esc(s.label)}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td></tr>`;
   }).join("");
   return `<table class="est"><thead><tr><th></th><th class="n">지금까지(1~${months}월)</th><th class="n">연말 어림</th></tr></thead><tbody>${rows}</tbody></table>
-<p class="meta">연말 어림은 지금까지 속도로 12달을 채운 값입니다. 감면·공제는 연말 어림에만 넣었습니다.</p>`;
+<p class="meta">${how} 감면·공제는 연말 어림에만 넣었습니다.</p>`;
 }
 
 function adjList(xs: Adjustment[]) {
@@ -115,7 +118,7 @@ ${selfCheckHtml(m)}
 <form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value="">올해 지금까지</option>${m.years.map((y) => `<option>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">다시 계산</button>
 <span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>${warn}
 <div class="seg" role="group" aria-label="결산 칸">${seg}</div>
-${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months)}
+${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, m.yearBasis, m.asOf)}
 <h3 id="c-adj">세무조정(장부 이익 → 세법 이익)</h3>${adjList(m.adjNow)}
 <h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
 <p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 이익에서는 빼지 않았습니다. ${lawBtn(m.badDebt.ref)}</p>`)}

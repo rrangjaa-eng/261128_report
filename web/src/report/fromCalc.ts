@@ -12,6 +12,7 @@ import { receivables as calcReceivables } from "../calc/receivables";
 import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { lateEntries } from "../calc/late";
+import { recurringOutflows } from "../calc/recurring";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
@@ -135,7 +136,11 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   const budget = budgetOutlook(res, projects, asOf);
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
   const lateOut = latePlanOutflows(plan.items, asOf, book);
-  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events];
+  // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 앞 석 달 평균을 예상 출금으로(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
+  const recurring = recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? []);
+  const recCheck = recurring.skipped.filter((x) => x.reason === "check");
+  if (recCheck.length) missing.push(`매달 나가던 돈 ${recCheck.length}건은 자금계획의 거래처 없는 지급 줄일 수 있어 예상 출금에 넣지 않았습니다(확인 필요): ${[...new Set(recCheck.map((x) => x.label))].slice(0, 3).join(", ")}`);
+  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events];
   // 늦게 들어오는 비용(법인카드·급여 등): 덜 들어온 달은 비용이 적게 보인다 → 맨 위에 알림.
   const late = lateEntries(lines, asOf, prev.lines ?? []);
   for (const m of late.months) if (m.findings.length) {

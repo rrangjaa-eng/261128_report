@@ -51,6 +51,19 @@ export function pickAsOf(dates: string[], today: string, year?: number | null): 
   return past.length ? past.reduce((a, b) => (b > a ? b : a)) : today;
 }
 
+/**
+ * 연말 어림에 쓸 손익의 끝 날짜(사용자 결정 2026-11-30): 진행 중인 달은 급여·카드 전표가 덜 들어와 이익이 부풀므로 끝난 달까지만 1년으로 늘린다.
+ * 기준일이 달 마지막 날이면 그대로. 1월 중이면 끝난 달이 없어 기준일 그대로(closedOnly false).
+ */
+export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean } {
+  const y = Number(asOf.slice(0, 4)), m = Number(asOf.slice(4, 6));
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (Number(asOf.slice(6, 8)) === last) return { date: asOf, closedOnly: true };
+  if (m === 1) return { date: asOf, closedOnly: false };
+  const pm = String(m - 1).padStart(2, "0");
+  return { date: `${y}${pm}${String(new Date(Date.UTC(y, m - 1, 0)).getUTCDate()).padStart(2, "0")}`, closedOnly: true };
+}
+
 /** 중소기업 매출 상한(업종과 상관없이 넘으면 아님). */
 const SME_CEILING = 1500e8;
 
@@ -64,17 +77,20 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const st = statementsFrom(opening, lines, asOf);
   const selfCheck = closingSelfCheck(st, opening, lines, inp.trial);
-  const revenueYear = st.revenue * annualFactor(st);
+  // 연말 어림은 끝난 달까지의 손익·잔액(stY)으로. 지금까지(now)와 재무상태는 기준일(st) 그대로.
+  const yearBasis = yearBasisDate(asOf);
+  const stY = yearBasis.date === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
+  const revenueYear = stY.revenue * annualFactor(stY);
   const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
   const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null };
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
 
   const adjNow = taxAdjustments(st, lines, taxA);
-  const adjYear = taxAdjustments(st, lines, taxA, { yearEnd: true });
-  const plainYear = estimateTax(st, adjYear, { yearEnd: true, carryLoss, sme });
+  const adjYear = taxAdjustments(stY, lines, taxA, { yearEnd: true });
+  const plainYear = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, sme });
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위).
-  const credits = judgeCredits({ st, lines, answers, computedTax: corpTax(plainYear.base, st.year) });
-  const yearEnd = estimateTax(st, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme });
+  const credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year) });
+  const yearEnd = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme });
   const now = estimateTax(st, adjNow, { carryLoss, sme });
 
   // 신용평가 미리보기: 업력은 설립일 답에서
@@ -102,7 +118,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
   // 내년 예산 초안: 올해 달별 실적
   const monthly = new Map<number, MonthActual>();
   for (const l of lines) {
-    if (l.date < `${st.year}0101` || l.date > asOf) continue;
+    if (l.date < `${st.year}0101` || l.date > yearBasis.date) continue;
     const g = groupOf(l.account, l.accountName);
     if (g !== "매출" && g !== "원가" && g !== "판관비") continue;
     const mo = Number(l.date.slice(4, 6));
@@ -111,7 +127,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
     monthly.set(mo, r);
   }
   const pct = (v: unknown) => (typeof v === "number" ? v / 100 : 0);
-  const budget = budgetDraft({ st, monthly: [...monthly.values()].sort((a, b) => a.month - b.month),
+  const budget = budgetDraft({ st: stY, monthly: [...monthly.values()].sort((a, b) => a.month - b.month),
     growth: pct(answers.bg_growth), raise: pct(answers.bg_raise), inflation: pct(answers.bg_inflation) });
   const budgetMissing = (["bg_growth", "bg_raise", "bg_inflation"] as const).filter((k) => typeof answers[k] !== "number");
 
@@ -121,7 +137,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
     ...(badDebt.amount ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
   return {
-    asOf, years, closingYear: year, sme, st, selfCheck, now, yearEnd, adjNow, adjYear, credits, badDebt, hasOpening: !!inp.opening,
+    asOf, years, closingYear: year, sme, st, yearBasis, selfCheck, now, yearEnd, adjNow, adjYear, credits, badDebt, hasOpening: !!inp.opening,
     credit, netIncome, surplus, surplusInputs: si, dividend, distributable, budget, budgetMissing,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),

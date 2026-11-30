@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildClosing } from "./build";
+import { buildClosing, yearBasisDate } from "./build";
 import type { Captures } from "../localstore";
 
 // 손자료(실제 금액 아님)
@@ -78,5 +78,24 @@ describe("중소기업이 아니면", () => {
     const m = buildClosing(big, {}, "20261130")!;
     expect(m.sme).toBe(false);
     expect(m.adjNow.find((a) => a.id === "entertain")!.why).not.toContain("중소기업");
+  });
+});
+
+describe("연말 어림은 끝난 달까지만(사용자 결정 2026-11-30)", () => {
+  it("끝 날짜: 달 마지막 날이면 그대로, 달 중이면 앞 달 마지막 날, 1월 중이면 그대로(끝난 달 없음)", () => {
+    expect(yearBasisDate("20261130")).toEqual({ date: "20261130", closedOnly: true });
+    expect(yearBasisDate("20261115")).toEqual({ date: "20261031", closedOnly: true });
+    expect(yearBasisDate("20260310")).toEqual({ date: "20260228", closedOnly: true });
+    expect(yearBasisDate("20280310")).toEqual({ date: "20280229", closedOnly: true });
+    expect(yearBasisDate("20260120")).toEqual({ date: "20260120", closedOnly: false });
+  });
+  it("진행 중인 달의 매출·비용은 1년 환산에 넣지 않음: 11월 10일 기준 어림 = 10월 말 기준 어림", () => {
+    const rows = [...caps.wehago_journal!.parts.a!.rows, j("20261031", "3", "80100", "급여", 20_000_000, 0), j("20261031", "3", "10300", "보통예금", 0, 20_000_000)];
+    const nov = [j("20261110", "4", "10800", "외상매출금", 300_000_000, 0), j("20261110", "4", "40100", "용역매출", 0, 300_000_000)];
+    const mk = (rs: unknown[]): Captures => ({ wehago_journal: { label: "분개장", parts: { a: { at: "2026-11-30T00:00:00Z", rows: rs as never } } } });
+    const a = buildClosing(mk([...rows, ...nov]), {}, "20261111")!, b = buildClosing(mk(rows), {}, "20261101")!;
+    expect([a.asOf, a.yearBasis.date, b.asOf, b.yearBasis.date]).toEqual(["20261110", "20261031", "20261031", "20261031"]);
+    expect(a.yearEnd.pretax).toBe(b.yearEnd.pretax);
+    expect(a.now.pretax).toBeGreaterThan(b.now.pretax);
   });
 });
