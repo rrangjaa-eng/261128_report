@@ -10,7 +10,7 @@ import { makeClosing } from "./closing/ui";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
-const closing = makeClosing(document.getElementById("closing")!, backend);
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */

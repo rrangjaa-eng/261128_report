@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { makeLawProxy } from "../lawwatch.mjs";
+import { makeLawProxy, lawForOc } from "../src/lawwatch.js";
 
 const NOW = Date.UTC(2026, 10, 30, 3);   // 2026-11-30
 const SEARCH = { LawSearch: { law: [
@@ -124,12 +124,23 @@ describe("법령 중계", () => {
     expect(r.text).toBe("제7조의4(상생결제) 본문");
   });
   it("못 찾으면 어느 단계인지와 받은 칸 이름·센터 안내를 알린다(값은 안내 글만)", async () => {
-    const s1 = await mk(fake({ search: { result: "사용자 정보 검증에 실패하였습니다.", msg: "OC 확인" } }))({ law: "법인세법", jo: 55 });
+    const s1 = await mk(fake({ search: { result: "검색 결과 없음", msg: "OC 확인" } }))({ law: "법인세법", jo: 55 });
     expect(s1.status).toBe(404);
     expect(s1.error).toContain("법령 검색");
-    expect(s1.error).toContain("사용자 정보 검증에 실패하였습니다.");
+    expect(s1.error).toContain("검색 결과 없음");
     const s2 = await mk(fake({ article: { 법령: { 기본정보: { 법령명_한글: "x" } } } }))({ law: "조세특례제한법", jo: 7, sub: 4 });
     expect(s2.error).toContain("조문 받기");
     expect(s2.error).toContain("기본정보");
+  });
+  it("센터가 사용자 검증에 실패하면 403 과 'IP 등록' 안내", async () => {
+    const r = await mk(fake({ search: { result: "사용자 정보 검증에 실패하였습니다.", msg: "정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요." } }))({ law: "법인세법", jo: 57 });
+    expect(r.status).toBe(403);
+    expect(r.error).toContain("IP");
+    expect(r.error).toContain("open.law.go.kr");
+  });
+  it("lawForOc: 같은 OC 는 같은 중계(캐시 공유), 빈 OC 는 503", async () => {
+    expect(lawForOc("a")).toBe(lawForOc("a"));
+    expect(lawForOc("a")).not.toBe(lawForOc("b"));
+    expect(await lawForOc("")({ law: "법인세법", jo: 55 })).toEqual({ status: 503, error: "LAW_OC 없음" });
   });
 });

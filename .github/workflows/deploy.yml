@@ -54,7 +54,7 @@ jobs:
         run: |
           set -e
           test -n "${{ vars.ALLOWED_EMAIL }}" || { echo "저장소 Variables 에 ALLOWED_EMAIL 이 없어 배포하지 않음"; exit 1; }
-          # 법령 조문 확인(/api/law)용 국가법령정보센터 OC 아이디. 없으면 조문 확인만 '아이디 없음'으로 꺼진다.
+          # 법령 조문 확인(확장이 이 PC 에서 조문을 받을 때 쓰는, 사이트는 /api/law-oc 로 넘김) 국가법령정보센터 OC 아이디. 없으면 조문 확인만 '아이디 없음'으로 꺼진다.
           # 값에 쉼표가 있어도 깨지지 않게 구분자를 ## 로 바꿈(gcloud ^구분자^ 문법).
           test -n "${{ secrets.LAW_OC }}" || echo "저장소 Secrets 에 LAW_OC 가 없어 조문 확인은 꺼진 채 배포"
           PROJECT="${{ vars.GCP_PROJECT_ID }}"

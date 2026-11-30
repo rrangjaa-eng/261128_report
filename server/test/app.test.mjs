@@ -5,14 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeHandler } from "../app.mjs";
 
-let dir, server, base, lawCalls = [];
-const law = async (q) => { lawCalls.push(q); return { status: 200, law: q.law, jo: q.jo, sub: q.sub, text: "가짜 조문" }; };
+let dir, server, base;
 const check = async (h) => (h["x-test"] === "me" ? { ok: true, email: "me@example.com" } : { ok: false });
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "dist-"));
   await writeFile(join(dir, "index.html"), "<h1>hi</h1>");
-  server = createServer(makeHandler({ check, root: dir, law }));
+  server = createServer(makeHandler({ check, root: dir, lawOc: "testoc" }));
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -35,33 +34,21 @@ describe("서버", () => {
   });
 });
 
-describe("/api/law", () => {
-  it("인증 없으면 403, law 부르지 않음", async () => {
-    lawCalls = [];
-    expect((await get("/api/law?law=법인세법&jo=55", false)).status).toBe(403);
-    expect(lawCalls).toEqual([]);
-  });
-  it("인증 있으면 law 결과를 JSON 으로 전달", async () => {
-    const r = await get("/api/law?law=" + encodeURIComponent("조세특례제한법") + "&jo=29&sub=8");
+describe("/api/law-oc (조문은 확장이 이 PC 에서 받는다 — 서버는 OC 만 준다)", () => {
+  it("인증 없으면 403", async () => { expect((await get("/api/law-oc", false)).status).toBe(403); });
+  it("인증 있으면 OC 를 JSON 으로, 캐시 금지", async () => {
+    const r = await get("/api/law-oc");
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toContain("application/json");
-    expect(r.headers.get("x-frame-options")).toBe("DENY");
-    expect(await r.json()).toEqual({ status: 200, law: "조세특례제한법", jo: 29, sub: 8, text: "가짜 조문" });
-    expect(lawCalls.at(-1)).toEqual({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual({ oc: "testoc" });
   });
-  it("law 결과의 status 를 응답 코드로", async () => {
-    const h = makeHandler({ check, root: dir, law: async () => ({ status: 400, error: "x" }) });
-    const s = createServer(h);
-    await new Promise((r) => s.listen(0, r));
-    const r = await fetch(`http://127.0.0.1:${s.address().port}/api/law?law=a&jo=1`, { headers: { "x-test": "me" } });
-    s.close();
-    expect(r.status).toBe(400);
-  });
-  it("law 가 없으면 503", async () => {
-    const s = createServer(makeHandler({ check, root: dir }));
-    await new Promise((r) => s.listen(0, r));
-    const r = await fetch(`http://127.0.0.1:${s.address().port}/api/law?law=a&jo=1`, { headers: { "x-test": "me" } });
+  it("OC 가 없으면 503", async () => {
+    const h = makeHandler({ check, root: dir, lawOc: "" });
+    const s = createServer(h); await new Promise((r) => s.listen(0, r));
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/api/law-oc`, { headers: { "x-test": "me" } });
     s.close();
     expect(r.status).toBe(503);
   });
+  it("옛 /api/law 는 없다(404)", async () => { expect((await get("/api/law?law=a&jo=1")).status).toBe(404); });
 });
