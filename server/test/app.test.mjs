@@ -66,3 +66,36 @@ describe("/api/law-oc (조문은 확장이 이 PC 에서 받는다 — 서버는
     expect(r2.status).toBe(403);
   });
 });
+
+describe("/api/save (본인 버킷에 두기)", () => {
+  const start = async (save) => {
+    const s = createServer(makeHandler({ check, root: dir, lawOc: "", save }));
+    await new Promise((r) => s.listen(0, r));
+    return { s, url: `http://127.0.0.1:${s.address().port}/api/save` };
+  };
+  it("인증 없으면 403, 저장 안 부름", async () => {
+    let n = 0; const { s, url } = await start(async () => { n++; return { status: 200 }; });
+    const r = await fetch(url, { method: "POST", headers: { "x-report-save": "1" }, body: "x" });
+    s.close();
+    expect(r.status).toBe(403); expect(n).toBe(0);
+  });
+  it("직접 붙이는 머리글이 없거나 다른 출처면 403", async () => {
+    let n = 0; const { s, url } = await start(async () => { n++; return { status: 200 }; });
+    const a = await fetch(url, { method: "POST", headers: { "x-test": "me" }, body: "x" });
+    const b = await fetch(url, { method: "POST", headers: { "x-test": "me", "x-report-save": "1", origin: "https://evil.example" }, body: "x" });
+    s.close();
+    expect([a.status, b.status]).toEqual([403, 403]); expect(n).toBe(0);
+  });
+  it("허용되면 본문을 그대로 넘기고 결과를 돌려준다", async () => {
+    let got; const { s, url } = await start(async (buf) => { got = buf; return { status: 200, saved: true }; });
+    const r = await fetch(url, { method: "POST", headers: { "x-test": "me", "x-report-save": "1" }, body: Buffer.from([1, 2, 3]) });
+    s.close();
+    expect(r.status).toBe(200); expect(await r.json()).toEqual({ status: 200, saved: true }); expect([...got]).toEqual([1, 2, 3]);
+  });
+  it("저장 칸이 없으면 503", async () => {
+    const { s, url } = await start(undefined);
+    const r = await fetch(url, { method: "POST", headers: { "x-test": "me", "x-report-save": "1" }, body: "x" });
+    s.close();
+    expect(r.status).toBe(503);
+  });
+});

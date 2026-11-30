@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
+import { MAX_BYTES } from "./cloudsave.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
@@ -16,13 +17,15 @@ function send(res, status, body, type = "text/plain; charset=utf-8") {
 
 // check: 요청 머리글 → {ok, email}. root: 만든 화면 폴더(dist).
 // law: 조문 중계(lawwatch.mjs, 등록한 사이트 주소를 Referer 로). lawOc: 확장(이 PC)이 대신 받을 때 쓸 OC.
-export function makeHandler({ check, root, lawOc, law }) {
+// save: 모은 자료를 본인 버킷에 두기(cloudsave.mjs). 없으면 /api/save 는 503.
+export function makeHandler({ check, root, lawOc, law, save }) {
   const base = normalize(root + sep);
   return async function handle(req, res) {
     const who = await check(req.headers);
     if (!who.ok) return send(res, 403, "허용되지 않은 접근입니다.");
 
     const url = new URL(req.url || "/", "http://x");
+    if (url.pathname === "/api/save" && req.method === "POST") return saveRequest(req, res, save);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
     if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
     if (url.pathname === "/api/law") {
@@ -47,4 +50,22 @@ export function makeHandler({ check, root, lawOc, law }) {
       send(res, 404, "없음");
     }
   };
+}
+
+// 다른 사이트가 본인 로그인으로 몰래 보내지 못하게: 직접 붙이는 머리글(남의 사이트는 사전 확인에서 막힘)과 같은 출처만.
+async function saveRequest(req, res, save) {
+  const json = TYPES[".json"];
+  if (req.headers["x-report-save"] !== "1") return send(res, 403, JSON.stringify({ error: "허용되지 않은 요청" }), json);
+  const origin = req.headers.origin;
+  if (origin && origin !== `https://${req.headers.host}` && origin !== `http://${req.headers.host}`) return send(res, 403, JSON.stringify({ error: "다른 출처" }), json);
+  if (!save) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), json);
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > MAX_BYTES) return send(res, 413, JSON.stringify({ error: "너무 큽니다" }), json);
+    chunks.push(c);
+  }
+  const r = await save(Buffer.concat(chunks));
+  send(res, r.status, JSON.stringify(r), json);
 }

@@ -1,0 +1,90 @@
+// 모은 자료를 본인 GCP 버킷(비공개)에 둔다. Claude 가 읽기 전용 계정으로 직접 확인할 수 있게 하려는 것.
+// 사이트가 보낸 백업(압축)을 받아 latest.json.gz 와 history/<시각>.json.gz 로 쓴다. 내용이 같으면 쓰지 않는다.
+// 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
+import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+
+export const LATEST = "latest.json.gz";
+export const MAX_BYTES = 30 * 1024 * 1024;   // 압축 본문 한도
+const KIND = "report-261128-backup";
+const TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
+const API = "https://storage.googleapis.com";
+
+/** 메타데이터 서버 토큰(만료 1분 전까지 다시 씀). */
+export function metadataToken(fetchFn = globalThis.fetch) {
+  let cached = null;
+  return async function token() {
+    if (cached && cached.until > Date.now()) return cached.value;
+    const r = await fetchFn(TOKEN_URL, { headers: { "Metadata-Flavor": "Google" } });
+    if (!r.ok) throw new Error(`토큰 받기 실패(${r.status})`);
+    const j = await r.json();
+    cached = { value: j.access_token, until: Date.now() + (Number(j.expires_in) - 60) * 1000 };
+    return cached.value;
+  };
+}
+
+/** 백업 본문(압축 풀린 JSON 글자) → 비교용 지문. 만든 시각은 빼고 자료만 본다. */
+export function fingerprint(b) {
+  return createHash("sha256").update(JSON.stringify({ extension: b.extension, uploads: b.uploads })).digest("hex");
+}
+
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** 압축 본문 → 확인된 백업. 아니면 {error}. */
+export function readBody(gz) {
+  if (!Buffer.isBuffer(gz) || gz.length < 2 || gz[0] !== 0x1f || gz[1] !== 0x8b) return { error: "압축(gzip) 본문이 아닙니다" };
+  let b;
+  try { b = JSON.parse(gunzipSync(gz, { maxOutputLength: 200 * 1024 * 1024 }).toString("utf8")); }
+  catch { return { error: "본문을 풀 수 없습니다" }; }
+  if (!isObj(b) || b.kind !== KIND || b.version !== 1 || typeof b.madeAt !== "string") return { error: "백업 모양이 아닙니다" };
+  if (!isObj(b.extension) || !isObj(b.uploads)) return { error: "백업 모양이 아닙니다(자료)" };
+  if (b.extensionSkipped) return { error: "확장 자료 없이 만든 백업은 올리지 않습니다" };
+  return { backup: b };
+}
+
+/** 시각 → history 파일 이름(서울 시각, 2026-11-30T16-35-01). */
+export function historyName(now) {
+  const s = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace(/:/g, "-");
+  return `history/${s}.json.gz`;
+}
+
+export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date() }) {
+  const b = encodeURIComponent(bucket);
+
+  async function current(auth) {
+    const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?fields=metadata`, { headers: { authorization: auth } });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`지금 자료 확인 실패(${r.status})`);
+    return (await r.json()).metadata?.sha256 ?? null;
+  }
+
+  async function put(auth, name, gz, meta) {
+    const boundary = "b" + createHash("sha256").update(name + Date.now()).digest("hex").slice(0, 24);
+    const head = JSON.stringify({ name, contentType: "application/json", contentEncoding: "gzip", metadata: meta });
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n${head}\r\n--${boundary}\r\ncontent-type: application/json\r\n\r\n`),
+      gz, Buffer.from(`\r\n--${boundary}--\r\n`)]);
+    const r = await fetchFn(`${API}/upload/storage/v1/b/${b}/o?uploadType=multipart`, {
+      method: "POST", headers: { authorization: auth, "content-type": `multipart/related; boundary=${boundary}` }, body });
+    if (!r.ok) throw new Error(`저장 실패(${r.status})`);
+  }
+
+  /** 압축 본문 → {status, saved, same?, name?, error?} */
+  return async function save(gz) {
+    if (gz.length > MAX_BYTES) return { status: 413, saved: false, error: "너무 큽니다" };
+    const read = readBody(gz);
+    if (read.error) return { status: 400, saved: false, error: read.error };
+    const sha256 = fingerprint(read.backup);
+    try {
+      const auth = `Bearer ${await token()}`;
+      if ((await current(auth)) === sha256) return { status: 200, saved: false, same: true };
+      const name = historyName(now());
+      const meta = { sha256, madeAt: read.backup.madeAt };
+      await put(auth, name, gz, meta);      // 기록 먼저, 그다음 최신
+      await put(auth, LATEST, gz, meta);
+      return { status: 200, saved: true, name };
+    } catch (e) {
+      return { status: 502, saved: false, error: String(e?.message || e) };
+    }
+  };
+}
