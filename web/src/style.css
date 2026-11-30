@@ -452,6 +452,6 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .opart > .doc-sec { border-bottom: 0; padding-top: 4px; }
 .opart > .doc-sec > h3:first-of-type { margin-top: 12px; }
 @media (max-width: 600px) {
-  .todo { flex-wrap: wrap; gap: 4px 8px; }
-  .todo > a.ref { margin-left: auto; }
+  .todo { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; }
+  .todo > a.ref { grid-column: 2; justify-self: end; }
 }

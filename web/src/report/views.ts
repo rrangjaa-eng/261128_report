@@ -145,7 +145,7 @@ ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAc
 </section>`)}
 
 ${opart("proj", `<section class="doc-sec" id="r-o-proj"><h2 class="vh">프로젝트</h2>
-<p class="meta">${m.projects.length}개 중 살펴볼 것 ${watch}개를 위에 두었습니다(예산 넘음, 예상 수익률이 계획보다 5%p 넘게 낮음).</p>
+<p class="meta">${watch ? `${m.projects.length}개 중 살펴볼 것 ${watch}개(예산 넘음, 예상 수익률이 계획보다 5%p 넘게 낮음)를 맨 위에, 그다음 진행 중, 끝난 것 순서.` : `${m.projects.length}개 모두 예산 안이고 예상 수익률이 계획과 비슷합니다. 진행 중인 것을 위에 두었습니다.`}</p>
 ${how("예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 끝날 때 예상 원가 = (쓴 돈 + 요청)과 예산 중 큰 쪽. 해를 넘긴 프로젝트는 작년에 쓴 돈도 더합니다. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다.")}
 ${table(["프로젝트", "계약 · 예산|n", "수익률 계획 → 예상|n", ""], projRows.map(({ x, r, b, bad }) => {
   const state = x.done ? "끝남" : b.over ? `<span class="warn">예산 넘음 ${won(b.over)}</span>` : `남은 예산 ${won(b.remain)}`;
