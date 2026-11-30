@@ -1,0 +1,49 @@
+// 모은 자료(확장 getAll + 올린 자료) → 점검에 쓸 원문 줄. 계산은 하지 않고 고르기만 한다.
+// 자료 이름·조각 열쇠·info 는 확장 0.4.0(extension/src/lib.js captureKey, auto-lib.js screenInfo)을 따른다.
+import type { Captures } from "../localstore";
+import type { Part } from "../profile";
+import type { RawRow } from "./journal";
+import { normDate } from "./journal";
+
+export interface CheckInputs {
+  /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
+  journalRows: RawRow[];
+  /** wehago_opening 의 bsflist_01 조각. 여럿이면 가장 늦게 받은 것. 없으면 null. */
+  opening: { part: string; rows: RawRow[] } | null;
+  /** wehago_trial_balance 에서 기준일이 가장 늦은 조각. asOf 는 YYYYMMDD, 모르면 null. */
+  trial: { part: string; rows: RawRow[]; asOf: string | null; asOfFrom: string } | null;
+  /** 자료마다 받은 줄 수와 화면 전체 건수(모든 조각에 전체건수가 있을 때만 더함, 아니면 null). */
+  counts: { source: string; label: string; received: number; reported: number | null }[];
+}
+
+const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
+const entries = (c: Captures, source: string): [string, Part][] => Object.entries(c[source]?.parts ?? {});
+const latest = <T extends [string, Part]>(xs: T[]) => xs.reduce<T | null>((m, x) => (!m || x[1].at > m[1].at ? x : m), null);
+
+export function inputsFromCaptures(c: Captures): CheckInputs {
+  const journalRows = entries(c, "wehago_journal").flatMap(([, p]) => p.rows);
+
+  const op = latest(entries(c, "wehago_opening").filter(([k]) => k.split("&")[0] === "bsflist_01"));
+  const opening = op ? { part: op[0], rows: op[1].rows } : null;
+
+  let trial: CheckInputs["trial"] = null;
+  const tps = entries(c, "wehago_trial_balance").map(([k, p]) => ({ k, p, asOf: normDate(p.info?.기준일) }));
+  if (tps.length) {
+    // 기준일이 가장 늦은 조각, 같으면 늦게 받은 것. 기준일 없는 조각은 다른 게 없을 때만.
+    const best = tps.reduce((m, x) => {
+      const a = x.asOf ?? "", b = m.asOf ?? "";
+      return a > b || (a === b && x.p.at > m.p.at) ? x : m;
+    });
+    trial = { part: best.k, rows: best.p.rows, asOf: best.asOf, asOfFrom: best.asOf ? String(best.p.info?.기준일근거 ?? "") : "" };
+  }
+
+  const counts = COUNTED.filter((s) => c[s]).map((source) => {
+    const ps = entries(c, source).map(([, p]) => p);
+    const received = ps.reduce((n, p) => n + p.rows.length, 0);
+    const all = ps.length > 0 && ps.every((p) => typeof p.info?.전체건수 === "number");
+    const reported = all ? ps.reduce((n, p) => n + (p.info!.전체건수 as number), 0) : null;
+    return { source, label: c[source]!.label, received, reported };
+  });
+
+  return { journalRows, opening, trial, counts };
+}

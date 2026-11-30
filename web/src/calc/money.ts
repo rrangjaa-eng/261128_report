@@ -1,0 +1,38 @@
+// 금액 읽기. 못 읽는 값은 null 로 돌려준다 — 절대 0 으로 채우지 않는다.
+
+const BODY = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?$/;
+
+/**
+ * 숫자 또는 금액 글자를 읽는다.
+ * 허용: 1000, "360,100,000", "(1,000)" = -1000, "-1,000", 앞뒤·부호 옆 공백.
+ * 쉼표는 세 자리마다만 허용("1,00" 은 못 읽음). 그 밖은 null.
+ */
+export function parseAmount(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v + 0 : null;
+  if (typeof v !== "string") return null;
+  let s = v.trim();
+  let neg = false;
+  if (s.startsWith("(") && s.endsWith(")")) { neg = true; s = s.slice(1, -1).trim(); }
+  else if (s.startsWith("-")) { neg = true; s = s.slice(1).trim(); }
+  if (!BODY.test(s)) return null;
+  const n = Number(s.replace(/,/g, ""));
+  if (!Number.isFinite(n)) return null;
+  return neg ? -n + 0 : n + 0; // +0: -0 을 0 으로
+}
+
+export const isBlank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+
+/**
+ * 차변·대변 한 쌍 읽기(분개장 mn_bungae1/2, 시산표 llp/rrp).
+ * 가정: 한 줄은 보통 한쪽에만 금액이 있으므로, 한쪽이 비고 다른 쪽이 읽히면 빈 쪽은 0.
+ * 둘 다 비었거나, 비지 않았는데 못 읽는 값이 있으면 error.
+ */
+export function readPair(debitRaw: unknown, creditRaw: unknown): { debit: number; credit: number } | { error: string } {
+  const db = isBlank(debitRaw), cb = isBlank(creditRaw);
+  if (db && cb) return { error: "금액이 둘 다 비어 있음" };
+  const debit = db ? 0 : parseAmount(debitRaw);
+  const credit = cb ? 0 : parseAmount(creditRaw);
+  if (debit === null) return { error: `차변 금액을 읽을 수 없음: ${String(debitRaw)}` };
+  if (credit === null) return { error: `대변 금액을 읽을 수 없음: ${String(creditRaw)}` };
+  return { debit, credit };
+}

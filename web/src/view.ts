@@ -1,5 +1,7 @@
-// 자료 살펴보기 화면의 HTML. 값(금액 등)은 받지 않으므로 보일 수도 없다.
+// 자료 살펴보기 화면의 HTML. 자료 요약(renderOverview)은 값(금액 등)을 받지 않는다.
+// 정합성 점검(renderIntegrity)만 어긋난 계정의 금액을 펼쳐 볼 때 보인다.
 import type { Summary } from "./profile";
+import type { IntegrityReport } from "./calc/integrity";
 
 /** 확장이 모으는 자료 8가지(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -51,4 +53,58 @@ export function renderRun(st: RunStatus): string {
     `<li class="step ${esc(s.state.replace(/\s+/g, "-"))}"><span class="step-label">${esc(s.label)}</span>` +
     `<span class="step-state">${esc(s.state)}</span>${s.note ? `<span class="step-note">${esc(s.note)}</span>` : ""}</li>`).join("");
   return `<ol class="run">${li}</ol>`;
+}
+
+// ── 정합성 점검 칸 ──────────────────────────────────────────────
+// 모은 자료로 브라우저 안에서 계산한 점검 결과. 금액은 어긋난 계정 표를 펼칠 때만 보인다.
+
+const STATE = { ok: "통과", fail: "어긋남", unknown: "확인 못 함" } as const;
+const TABLE_MAX = 30;
+const num = (n: number | null) => (n === null ? "—" : n.toLocaleString("ko-KR"));
+const isoDay = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+
+function checkLine(cls: string, state: string, title: string, note: string, more = "") {
+  return `<li class="check is-${cls}"><span class="check-state">${esc(state)}</span><span class="check-title">${esc(title)}</span>` +
+    `<span class="check-note">${esc(note)}</span>${more}</li>`;
+}
+
+function mismatchTable(r: IntegrityReport) {
+  const rows = r.mismatches.slice(0, TABLE_MAX).map((m) =>
+    `<tr class="mm${m.flip ? " is-flip" : ""}"><td>${esc(m.account)} ${esc(m.name)}<span class="mm-kind">${esc(m.kind ?? "분류 모름")}${m.flip ? " · 부호 반대" : ""}</span></td>` +
+    `<td class="n">${num(m.computed)}</td><td class="n">${num(m.trial)}</td><td class="n">${num(m.diff)}</td></tr>`).join("");
+  const cut = r.mismatches.length > TABLE_MAX ? ` ${r.mismatches.length}개 중 ${TABLE_MAX}개만 보입니다(차이 큰 순).` : "";
+  return `<details class="check-more"><summary>어긋난 계정 ${r.mismatches.length}개 보기</summary>` +
+    `<p class="meta">잔액은 차변 +, 대변 −.${cut}</p>` +
+    `<table><thead><tr><th>계정</th><th class="n">계산 잔액</th><th class="n">시산표</th><th class="n">차이</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+}
+
+export function renderIntegrity(r: IntegrityReport): string {
+  const meta: string[] = [];
+  meta.push(r.meta.asOf ? `시산표 기준일 ${isoDay(r.meta.asOf)}${r.meta.asOfFrom ? `(${r.meta.asOfFrom})` : ""}` : "시산표 기준일 모름");
+  meta.push(r.meta.openingPart ? `초기이월 ${r.meta.openingPart}` : "초기이월 없음");
+  meta.push(`분개장 ${r.meta.journalLines.toLocaleString("ko-KR")}줄`);
+
+  const items = r.checks.map((c) => {
+    let more = "";
+    if (c.id === "trial-balance" && r.mismatches.length) {
+      if (r.flip && r.flip.of) {
+        const pct = Math.round((r.flip.matched / r.flip.of) * 100);
+        const kinds = (["자산", "부채", "자본", "매출", "비용"] as const).filter((k) => r.flip!.kinds[k]).map((k) => [k, r.flip!.kinds[k]] as const).map(([k, n]) => `${k} ${n}`).join(", ");
+        more += `<p class="check-sub">어긋난 ${r.flip.of}개 중 ${r.flip.matched}개(${pct}%)는 초기이월 부호를 뒤집으면 맞습니다${kinds ? ` — ${esc(kinds)}` : ""}.</p>`;
+      }
+      more += mismatchTable(r);
+    }
+    return checkLine(c.status, STATE[c.status], c.title, c.detail, more);
+  });
+
+  items.push(r.duplicates
+    ? checkLine("note", "뺌", "중복 줄", `같은 줄 ${r.duplicates.toLocaleString("ko-KR")}줄을 한 번만 셌습니다.`)
+    : checkLine("ok", STATE.ok, "중복 줄", "없습니다."));
+  const reasons = r.unreadable.slice(0, TABLE_MAX).map((u) => `<li>${esc(u.source)}: ${esc(u.reason)}</li>`).join("");
+  items.push(r.unreadable.length
+    ? checkLine("fail", "빠짐", "못 읽은 줄", `${r.unreadable.length.toLocaleString("ko-KR")}줄이 계산에서 빠졌습니다.`,
+      `<details class="check-more"><summary>까닭 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
+    : checkLine("ok", STATE.ok, "못 읽은 줄", "없습니다."));
+
+  return `<section class="checks"><h2>정합성 점검</h2><p class="meta">${esc(meta.join(" · "))}</p><ul class="check-list">${items.join("")}</ul></section>`;
 }
