@@ -195,7 +195,7 @@ ${profitTable(p, false)}
 ${reconBlock(m)}
 ${unbookedBlock(m)}
 </div>
-<h3>계산서 낼 것</h3>
+<h3 id="r-inv">계산서 낼 것</h3>
 <p class="meta">행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트(장부 기준). 금액 = 인트라넷 견적 − 장부 매출.</p>
 ${s.invoicesDue.length ? table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${v.amount == null ? "견적 없음" : won(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
 <h3 id="r-o-team">팀별 실적</h3>
