@@ -4,7 +4,7 @@ import type { JournalLine } from "../calc/journal";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
-import { isCode } from "../calc/accounts";
+import { inGroup, isCode } from "../calc/accounts";
 import { corpTax, progressive, rule } from "./rules";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
@@ -144,9 +144,26 @@ export interface TaxEstimate {
  * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면·공제를 빼되,
  * 최저한세 대상(minTax)은 과세표준의 최저한세율 아래로 내리지 않는다. 지방소득세는 결정세액의 10%(어림).
  */
-export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean } = {}): TaxEstimate {
+/**
+ * 감가상각비: 올해 장부에 넣은 것(기준일까지)과 작년 한 해 합(작년 분개장 차변만 — 손익대체 전표가 대변으로 지우므로, 없으면 null).
+ * prevWhy: prev 가 null 인 까닭(화면 안내용).
+ */
+export interface DepInput { booked: number; prev: number | null; prevWhy?: string }
+export function depreciationInput(st: Statements, lines: JournalLine[], prevLines: JournalLine[] | null, prevWhy = "작년 분개장이 없어"): DepInput {
+  const dep = (ls: JournalLine[]) => ls.filter((l) => inGroup(l.account, "depreciation"));
+  const booked = dep(yearLines(st, lines)).reduce((n, l) => n + l.debit - l.credit, 0);
+  return prevLines ? { booked, prev: dep(prevLines).reduce((n, l) => n + l.debit, 0) } : { booked, prev: null, prevWhy };
+}
+
+export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean; dep?: DepInput; badDebt?: number } = {}): TaxEstimate {
   const f = scaleOf(st, o);
-  const pretax = Math.round(st.pretax * f);
+  // 감가상각비는 결산 때 한꺼번에 넣는 회사가 많아 '지금 속도로 12달'이 맞지 않는다.
+  // 연말 어림에서 작년 금액을 알면 한 해 감가상각비 = max(늘린 값, 작년, 올해 장부) — 늘린 값보다 줄이지는 않는다.
+  const depScaled = (o.dep?.booked ?? 0) * f;
+  const depAdj = o.yearEnd && o.dep && o.dep.prev !== null ? Math.round(depScaled - Math.max(depScaled, o.dep.booked, o.dep.prev)) : 0;
+  // 대손충당금: 결산 때 쌓을 몫을 연말 어림에서만 뺀다(사용자 결정 2026-11-30).
+  const badDebt = o.yearEnd ? Math.max(0, Math.round(o.badDebt ?? 0)) : 0;
+  const pretax = Math.round(st.pretax * f) + depAdj - badDebt;
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
   const sme = o.sme !== false;
   // 이월결손금 공제 한도: 중소기업은 소득의 100%, 그 밖은 80%(법인세법 13조).
@@ -170,7 +187,10 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
     credits: computed - tax, afterCredits: tax, minTaxFloor: floor, local, prepaid, payable,
     steps: [
-      { label: "세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)` : `1~${st.months}월 누계(법인세 계정 뺌)` },
+      ...plRows(st, f),
+      { label: "± 감가상각비(결산 때 넣을 것)", amount: depAdj, note: !o.yearEnd ? "장부 그대로" : o.dep?.prev == null ? `${o.dep?.prevWhy ?? "작년 분개장이 없어"} 지금 속도로 늘린 값 그대로` : `한 해 감가상각비를 지금 속도로 늘린 값(${won(depScaled)})과 작년(${won(o.dep.prev)}) 중 큰 쪽으로` },
+      { label: "− 대손충당금(결산 때 쌓을 것)", amount: -badDebt + 0, note: o.yearEnd ? "받을 돈 × 1% − 이미 쌓은 것(쌓기로 할 때)" : "장부 그대로" },
+      { label: "= 세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 뺌)` },
       { label: "+ 세무조정(넣은 것)", amount: added, note: "'확인 필요'는 넣지 않음" },
       { label: "− 이월결손금", amount: -carryLoss, note: carryLoss ? "입력한 값" : "없음 또는 모름" },
       { label: "= 과세표준", amount: base, note: "" },
@@ -181,6 +201,20 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: "= 더 낼 돈", amount: payable, note: payable < 0 ? "돌려받을 돈" : "" },
     ],
   };
+}
+
+/** 세전이익까지의 손익 줄(장부 누계 × 배수). 매입은 매출원가·판관비에 들어 있다. */
+function plRows(st: Statements, f: number): TaxEstimate["steps"] {
+  const r = (n: number) => Math.round(n * f);
+  const note = f === 1 ? `1~${st.months}월 장부 누계` : "장부 누계 × 12 ÷ 지난 달 수";
+  return [
+    { label: "매출", amount: r(st.revenue), note },
+    { label: "− 매출원가", amount: -r(st.cogs), note: "외주·제작 등 원가 계정(451~799)" },
+    { label: "− 판관비", amount: -r(st.sga), note: "급여·임차료 등(800~900)" },
+    { label: "= 영업이익", amount: r(st.operating), note: "" },
+    { label: "+ 영업외수익", amount: r(st.nonOpIn), note: "이자수익 등" },
+    { label: "− 영업외비용", amount: -r(st.nonOpOut), note: "이자비용·기부금 등(법인세 계정 뺌)" },
+  ];
 }
 
 export const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;

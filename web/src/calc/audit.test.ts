@@ -163,7 +163,7 @@ describe("손계산 장부 ↔ 시산표(합계잔액)", () => {
     expect(st.cogs).toBe(12_000_000);
     expect(st.sga).toBe(5_300_000);
   });
-  it("대손충당금 예상: 받을 돈 3,500만 × 1% − 이미 쌓은 10만 = 25만, 이익에서는 빼지 않음", () => {
+  it("대손충당금 예상: 받을 돈 3,500만 × 1% − 이미 쌓은 10만 = 25만", () => {
     const st = statementsFrom(opening, lines, asOf);
     const before = st.pretax;
     const h = badDebtHint(st, 100_000_000);
