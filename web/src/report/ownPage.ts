@@ -2,7 +2,7 @@
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
 import type { Backend, Captures } from "../localstore";
 import type { ViewState } from "./docs";
-import { renderOwn } from "./views";
+import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { esc, won } from "./format";
 
@@ -16,13 +16,23 @@ function toggleEvidence(root: ParentNode, r: string, open?: boolean) {
   row.hidden = !show;
   root.querySelector<HTMLElement>(`.ev-btn[data-ev="${CSS.escape(r)}"]`)?.setAttribute("aria-expanded", String(show));
 }
-function focusRef(root: ParentNode, r: string) {
+/** 네 부분 중 하나만 보이게(다시 그리지 않음). */
+function showPart(root: ParentNode, part: string) {
+  root.querySelectorAll<HTMLElement>(".opart").forEach((d) => { d.hidden = d.dataset.opart !== part; });
+  root.querySelectorAll<HTMLButtonElement>("button[data-opart]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.opart === part)));
+}
+/** #own/<항목>: 그 항목이 든 부분으로 바꾸고, 접힌 칸은 펼쳐서 그 줄로 간다. 바뀐 부분을 돌려준다. */
+function focusRef(root: ParentNode, r: string): string | null {
   root.querySelectorAll(".is-target").forEach((e) => e.classList.remove("is-target"));
   const el = root.querySelector<HTMLElement>(`#r-${CSS.escape(r)}`);
-  if (!el) return;
+  if (!el) return null;
+  const part = el.closest<HTMLElement>(".opart")?.dataset.opart ?? null;
+  if (part) showPart(root, part);
+  for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
   el.scrollIntoView?.({ block: "center" });
+  return part;
 }
 
 export function mountOwn(el: HTMLElement, backend: Backend, today: () => string) {
@@ -31,6 +41,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
   let minCash: number | null = null;
   let loaded = false;
   const st: ViewState = { added: new Set() };
+  let part: OwnPart = "cash";
 
   const refOf = () => { const [t, ...r] = location.hash.slice(1).split("/"); return t === "own" ? decodeURIComponent(r.join("/")) : null; };
 
@@ -40,15 +51,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
       return;
     }
     const y = scrollY;
-    el.innerHTML = renderOwn(data.model, st);
-    // 빠진 것은 기준일 바로 아래, 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
-    if (data.missing.length) el.querySelector(".paper-meta")?.insertAdjacentHTML("afterend",
-      `<div class="own-missing" role="note"><b>계산에 빠진 것</b><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`);
+    el.innerHTML = renderOwn(data.model, st, part);
+    // 빠진 것은 부분 버튼 바로 위(숫자를 볼 때 함께 알도록), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
+    if (data.missing.length) el.querySelector(".own-seg")?.insertAdjacentHTML("beforebegin",
+      `<div class="own-missing" role="note"><b>계산에 빠진 것 ${data.missing.length}가지</b><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`);
     el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
       `<form class="own-set no-print" id="own-set"><label for="own-min">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
-    else if (r) focusRef(el, r);
+    else if (r) { const p = focusRef(el, r); if (p) part = p as OwnPart; }
   }
 
   function rebuild() {
@@ -59,7 +70,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
 
   el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>(".ev-btn");
-    if (b) toggleEvidence(el, b.dataset.ev!);
+    if (b) { toggleEvidence(el, b.dataset.ev!); return; }
+    const seg = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-opart]");
+    if (seg && (OWN_PARTS as readonly (readonly string[])[]).some(([k]) => k === seg.dataset.opart)) {
+      part = seg.dataset.opart as OwnPart;
+      showPart(el, part);
+      // 버튼으로 바꾸면 주소의 항목 표시는 지운다(새로고침 때 엉뚱한 부분으로 가지 않게).
+      if (location.hash !== "#own") history.replaceState(null, "", "#own");
+    }
   });
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
@@ -78,7 +96,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
     await backend.set(MIN_CASH, minCash).catch(() => {});
     rebuild();
   });
-  addEventListener("hashchange", () => { const r = refOf(); if (r && data) focusRef(el, r); });
+  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r); if (p) part = p as OwnPart; } });
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */

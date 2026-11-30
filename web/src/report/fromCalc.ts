@@ -357,7 +357,8 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     weeks: fw, months: mf, projects: res.projects, receivables: ar.trades, uninvoiced: uninv,
     requestsNotInPlan: rvp.requestsNotInPlan, checks: calcChecks,
   }, { minCash: opts.minCash });
-  const advice = adv.map((a) => {
+  const advice = adv.map((a) => ({ ...adviceOf(a), level: a.level }));
+  function adviceOf(a: (typeof adv)[number]): Omit<ReportModel["advice"][number], "level"> {
     const [kind, key = ""] = a.id.split(/:(.*)/);
     switch (kind) {
       case "cash-low": return { text: a.text, figure: fw.lowest?.balance ?? null, ref: "fw-low" };
@@ -368,7 +369,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
       case "check": return { text: a.text, figure: null, ref: "o-check" };
       default: return { text: a.text, figure: null, ref: a.id === "min-cash-unset" ? "fw-low" : "o-advice" };
     }
-  });
+  }
 
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
