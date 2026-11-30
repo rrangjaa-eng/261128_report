@@ -8,12 +8,14 @@ import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { mountOwn } from "./report/ownPage";
+import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own);
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul() });
 let extensionReady = false;
 
@@ -24,8 +26,8 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 메뉴: 주소의 #home·#own·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "own", "pay", "closing", "data"] as const;
+// 메뉴: 주소의 #home·#own·#report·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "own", "report", "pay", "closing", "data"] as const;
 function showTab() {
   // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
   const [want = "", sub] = location.hash.slice(1).split("/");
@@ -79,6 +81,7 @@ async function showOverview(extensionOk = true) {
   $("checks").innerHTML = renderChecks(report);
   const m = await closing.show(all).catch(() => null);
   await own.show(all).catch(() => {});
+  await reportPage.show().catch(() => {});
   if (seq !== renderSeq) return ok;
   $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, report && !("error" in report) ? report : null, m ? (m.yearEnd.steps.at(-1)?.amount ?? null) : null));
   $("overview").innerHTML = renderOverview(summaries);
