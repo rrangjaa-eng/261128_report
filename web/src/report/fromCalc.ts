@@ -203,7 +203,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 늦어진 미수: 예정일 지난 자금계획 입금 + 매출 60일 지난(자금계획에 없는) 미수
   const openEv = new Map<string, string>();
   for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
-  const overdue = inflow.events.filter((e) => e.lateFrom).map((e) => {
+  // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
+  const overdue = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
     const evId = openEv.get(e.id);
     if (evId) evSigned(`ar-${id}`, [evId], 1);
@@ -213,7 +214,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);
   const uninv = uninvoiced(projects, asOf);
-  const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote ?? null }));
+  const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote || null }));   // 견적 0 = 견적 없음
   const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
     // byTrade 와 같은 열쇠(tradeKey, 코드 없는 줄만 이름)로 이번 달과 올해를 잇는다. 원문 코드(앞 0)가 달라도 같은 거래처.
     const k = (t: { tradeCode: string; tradeName: string }) => tradeKey(t.tradeCode) || t.tradeName;

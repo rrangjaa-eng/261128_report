@@ -2,7 +2,7 @@
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요지 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임 · 끝.
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
 import type { MonthFlow, Payout, Project, ReportModel } from "./model";
-import { projectBudget, projectFourWeeks, projectRates, profitOf, sum, topBottom, withExpected, type Projection } from "./derive";
+import { hasBudget, projectBudget, projectFourWeeks, projectRates, profitOf, sum, topBottom, withExpected, type Projection } from "./derive";
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, ref, won } from "./format";
 import { budgetChart, bulletChart, columnsChart, lineChart, short } from "./charts";
 
@@ -236,7 +236,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
 
 const teamChart = (m: ReportModel) => !hasTargets(m) ? "" : bulletChart({ label: "팀별 올해 실적 누계와 목표",
   rows: m.teams.map((t) => ({ name: t.name, value: t.actualYtd, target: t.targetYtd, note: `${ratio(t.actualYtd, t.targetYtd)}% · ${short(t.actualYtd)}` })) });
-const budgetRows = (ps: Project[]) => ps.filter((p) => !p.done).map((p) => {
+const budgetRows = (ps: Project[]) => ps.filter((p) => !p.done && hasBudget(p)).map((p) => {
   const b = projectBudget(p);
   return { name: p.name, spent: p.actualCost, requested: p.requested, budget: p.planCost,
     note: b.over ? `예산 넘음 ${short(b.over)}` : `남은 예산 ${short(b.remain)}` };
@@ -365,7 +365,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
         sub(1, "내년 상반기(자금계획 기준)", monthsTable(m, m.nextYear, y))) +
       item(3, "프로젝트 수익률", sub(0, `수익률 높은 프로젝트 ${top.length}개`, grid(pcols, top.map((x) => projRow(m, x)))) +
         sub(1, `수익률 낮은 프로젝트 ${bottom.length}개`, grid(pcols, bottom.map((x) => projRow(m, x))) +
-          budgetChart({ label: "진행 중인 수익률 낮은 프로젝트의 예산 집행", rows: budgetRows(bottom) }) +
+          (budgetRows(bottom).length ? budgetChart({ label: "진행 중인 수익률 낮은 프로젝트의 예산 집행", rows: budgetRows(bottom) }) : "") +
           remark("예상 수익률 = 계약 금액 − 끝날 때 예상 원가(쓴 돈+요청과 예산 중 큰 쪽)"))),
     attach: [], pending: anyPending(m) });
 }
@@ -383,7 +383,7 @@ export function renderTeam(m: ReportModel, teamId: string): string {
   const rows = ps.map((p) => {
     const r = projectRates(p), b = projectBudget(p);
     const gap = r.plan != null && r.expected != null ? r.expected - r.plan : null;
-    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}</td><td>${esc(p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue))}${n(pct(r.plan))}${n(pct(r.expected))}${n(gap == null ? "–" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}`)}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : `남은 예산 ${short(b.remain)}`}</td></tr>`;
+    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}</td><td>${esc(p.client)}</td>${n(figE(`proj-${p.id}`, p.planRevenue))}${n(pct(r.plan))}${n(pct(r.expected))}${n(gap == null ? "–" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}`)}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${short(b.over)}` : hasBudget(p) ? `남은 예산 ${short(b.remain)}` : "예산 없음"}</td></tr>`;
   });
   const items: Issue[] = [
     ...watch.map((p) => { const r = projectRates(p); return { kind: "수익률", target: ref(`proj-${p.id}`, esc(p.name)), what: `예상 ${pct(r.expected)} (계획 ${pct(r.plan)})`, amount: null, todo: "남은 비용 확인" }; }),
