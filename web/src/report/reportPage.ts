@@ -5,7 +5,7 @@
 import type { Backend } from "../localstore";
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
-import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection } from "./docs";
+import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, unlinkOtherMonth } from "./docs";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { profitOf, sum } from "./derive";
 import { esc, md, won } from "./format";
@@ -102,7 +102,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const m = r.screen === "month" ? monthModel() : data.model;
     if (!m) { el.innerHTML = nav; return; }
     const mh = withHistory(m, hist);
-    const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
+    const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
     const miss = data.missing.length ? `<p class="meta no-print report-miss">계산에 빠진 것 ${data.missing.length}가지는 <a href="#own">본인 확인표</a> 맨 위에 있습니다.</p>` : "";
     const fc = r.screen === "week" ? forecastNote(forecastCheck(m, hist)) : "";
     el.innerHTML = `${nav}${miss}${fc}<div class="report-doc">${doc}</div>`;

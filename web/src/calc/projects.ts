@@ -78,6 +78,9 @@ export interface ProjectResult {
   old?: { client: string; eventDate: string | null };
 }
 
+/** 지급 요청서의 대표(사장님) 승인이 끝났는지. 끝난 건은 이미 출금된 건이다(사용자 규칙 2026-11-30). */
+export const isPaidApproval = (pay: Record<string, unknown>) => String(pay.사장님승인 ?? "").trim() === "수락완료";
+
 export interface ProjectResults {
   projects: ProjectResult[];
   unassigned: { revenue: number; cost: number; evidence: string[] };
@@ -86,6 +89,9 @@ export interface ProjectResults {
   unreadablePayments: Unreadable[];
   /** pro_num 프로젝트와 행사명 [코드]가 달라 프로젝트를 정하지 못한 지급 요청 id(확인 필요). */
   projectConflicts: string[];
+  /** 장부에서 못 찾았지만 대표 승인(사장님승인 '수락완료')이 끝난 요청.
+   *  대표 승인까지 끝난 요청은 이미 출금된 것(사용자 규칙 2026-11-30)이라 요청·예상 출금에 넣지 않고, 장부와 못 맞춘 것만 점검에 알린다. */
+  stalePayments: { id: string; code: string; amount: number; date: string | null }[];
   check: CheckResult;
 }
 
@@ -148,6 +154,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   }
 
   const unreadablePayments: Unreadable[] = [];
+  const stalePayments: ProjectResults["stalePayments"] = [];
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
   const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines);
   const projectConflicts: string[] = [];
@@ -167,6 +174,8 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net || Math.abs(l.debit - amt / 1.1) < 1
       || afterWithholding(l.debit, 0.03) === amt || afterWithholding(l.debit, 0.08) === amt));
     if (!cands.length) {
+      // 대표 승인까지 끝난 요청 = 이미 출금됨(사용자 규칙). 승인 전 요청만 예정 비용.
+      if (isPaidApproval(pay)) { stalePayments.push({ id: pid, code, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)) ?? normDate(str(pay.등록일).slice(0, 10)) }); continue; }
       r.pending.amount += amt; r.pending.ids.push(pid);
       r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너) });
       continue;
@@ -207,7 +216,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     detail: ok ? `프로젝트 ${list.length}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
   };
   return {
-    projects: list, unassigned, totals, unreadablePayments, projectConflicts, check,
+    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, check,
     unassignedShare: {
       revenue: Math.abs(totals.revenue) > EPS ? unassigned.revenue / totals.revenue : null,
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,

@@ -23,3 +23,16 @@ describe("예산 없는 프로젝트", () => {
     expect(bottom.map((p) => p.id)).toEqual(["b"]);
   });
 });
+
+describe("금요일 출금에 체크한 지급 요청은 예상에서 뺀다", () => {
+  it("req_<id> 예상 출금이 체크한 요청과 같으면 한 번만", async () => {
+    const { projectFourWeeks } = await import("./derive");
+    const fw = { opening: 1000, payDate: "2026-12-04", weeks: [{ from: "2026-12-01", to: "2026-12-07" }], flows: [],
+      expected: [{ id: "req_pay_9", date: "2026-12-04", kind: "나감" as const, label: "요청", amount: 100 }] };
+    const on = projectFourWeeks(fw, [{ id: "pay_9", client: "Z", amount: 100, request: null, checked: true }]);
+    expect(on.weeks[0]!.endExp).toBe(900);
+    const off = projectFourWeeks(fw, [{ id: "pay_9", client: "Z", amount: 100, request: null, checked: false }]);
+    expect(off.weeks[0]!.endExp).toBe(900);
+    expect(off.weeks[0]!.end).toBe(1000);
+  });
+});

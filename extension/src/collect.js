@@ -108,8 +108,11 @@ export function makeCollector({ replaceSources }) {
 
   async function journal(s, src) {
     const m = await fetchJournal(src, new Date().getFullYear(), false);
-    await replaceSources({ wehago_journal: { [m.key]: m.rows } });
-    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
+    // 화면이 전체 건수를 알려 주면 받은 줄 수와 맞춰 보고, 모자라면 저장하지 않는다(0.7.4).
+    if (typeof m.total === "number" && m.total !== m.rows.length) throw new Error(`분개장 화면 전체 ${m.total.toLocaleString("ko-KR")}건 중 ${m.rows.length.toLocaleString("ko-KR")}줄만 받았습니다. 이번 것은 저장하지 않았습니다`);
+    const info = { 받은시각: m.at, 받은줄수: m.rows.length, ...(typeof m.total === "number" ? { 전체건수: m.total } : {}) };
+    await replaceSources({ wehago_journal: { [m.key]: { rows: m.rows, info } } });
+    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄${typeof m.total === "number" ? ` · 화면 전체 ${m.total.toLocaleString("ko-KR")}건` : ""}`;
     return m.at;
   }
 
@@ -183,6 +186,7 @@ export function makeCollector({ replaceSources }) {
       rows += m.rows.length;
       if (typeof m.total === "number") { total = (total ?? 0) + m.total; counted += m.rows.length; }
     }
+    if (total !== null && counted < total) throw new Error(`화면 전체 ${total.toLocaleString("ko-KR")}건 중 ${counted.toLocaleString("ko-KR")}줄만 받았습니다. 이번 것은 저장하지 않았습니다`);
     await replaceSources({ [def.source]: parts });
     const bits = [`${rows.toLocaleString("ko-KR")}줄`];
     if (total !== null) bits.push(counted >= total ? `화면 전체 ${total.toLocaleString("ko-KR")}건` : `화면 전체 ${total.toLocaleString("ko-KR")}건 중 ${counted.toLocaleString("ko-KR")}줄만 받음`);

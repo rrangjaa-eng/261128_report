@@ -58,7 +58,8 @@ export function budgetDueDates(eventDate: string | null, amount: number, asOf: s
   const days: string[] = [];
   for (let d = first; d <= end; d = addDays(d, 7)) days.push(d);
   const each = Math.floor(amount / days.length);
-  return days.map((date, i) => ({ date, amount: i === days.length - 1 ? amount - each * (days.length - 1) : each }));
+  // 나눈 몫이 0원인 날은 넣지 않는다(실제: 남은 예산 몇 원이 금요일 셋에 0원씩 잡혔음).
+  return days.map((date, i) => ({ date, amount: i === days.length - 1 ? amount - each * (days.length - 1) : each })).filter((d) => d.amount > 0);
 }
 
 export interface BudgetRow {
