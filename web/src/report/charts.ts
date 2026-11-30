@@ -1,0 +1,138 @@
+// 결재 보고서 안 그림(SVG). 인쇄용 흑백·회색: 확정 = 검정 실선, 예상·계획 = 회색 점선.
+// 축은 한 개(원 단위, 눈금은 "4억"처럼), 격자는 옅은 실선, 점마다 숫자를 달지 않고 끝·가장 낮은 곳만 적는다.
+// 점에는 <title>을 달아 화면에서 올리면 금액이 보인다(인쇄엔 안 나옴).
+import { esc, won } from "./format";
+
+const W = 680;
+const INK = "#000", MID = "#6b6b6b", LIGHT = "#b5b5b5", GRID = "#e2e2e2", TXT = "#444";
+
+/** 축·끝 이름표용 짧은 금액: 4.2억, 3,500만 */
+export const short = (v: number) => {
+  const a = Math.abs(v), s = v < 0 ? "−" : "";
+  if (a >= 1e8) return `${s}${+(a / 1e8).toFixed(a >= 1e9 ? 0 : 1)}억`;
+  if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString("ko-KR")}만`;
+  return `${s}${a.toLocaleString("ko-KR")}`;
+};
+function niceStep(raw: number) {
+  const p = 10 ** Math.floor(Math.log10(raw || 1));
+  const f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+function scale(vals: number[], zero: boolean) {
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const step = niceStep((hi - lo) / 4 || Math.abs(hi) || 1);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  if (hi === lo) hi = lo + step;
+  const ticks: number[] = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
+  return { lo, hi, ticks };
+}
+const svg = (h: number, label: string, body: string) =>
+  `<figure class="chart"><svg viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="${esc(label)}" font-size="11" font-family="inherit">${body}</svg></figure>`;
+const legend = (items: { label: string; dashed?: boolean; fill?: string; tick?: boolean; floor?: boolean }[], y = 10) => {
+  let x = 0;
+  return items.map((it) => {
+    const sw = it.tick ? `<line x1="${x + 6}" x2="${x + 6}" y1="${y - 7}" y2="${y + 5}" stroke="${INK}" stroke-width="2"/>`
+      : it.floor ? `<line x1="${x}" x2="${x + 18}" y1="${y}" y2="${y}" stroke="${LIGHT}" stroke-width="3" stroke-dasharray="2 3"/>`
+      : it.fill ? `<rect x="${x}" y="${y - 6}" width="12" height="10" fill="${it.fill}"/>`
+      : `<line x1="${x}" x2="${x + 18}" y1="${y}" y2="${y}" stroke="${it.dashed ? MID : INK}" stroke-width="2"${it.dashed ? ` stroke-dasharray="5 3"` : ""}/>`;
+    const out = `${sw}<text x="${x + (it.tick ? 16 : it.fill ? 17 : 23)}" y="${y + 4}" fill="${TXT}">${esc(it.label)}</text>`;
+    x += 32 + it.label.length * 11;
+    return out;
+  }).join("");
+};
+
+export interface LineSeries { label: string; values: (number | null)[]; dashed?: boolean }
+/**
+ * 꺾은선(돈의 흐름). x 는 칸 이름, series[0] 은 확정(검정 실선), 그다음은 예상(회색 점선).
+ * low: 가장 낮은 곳에 점과 이름표. floor: 0 아래로 내려가면 0 선을 진하게.
+ */
+export function lineChart(o: { label: string; x: string[]; series: LineSeries[]; low?: { i: number; text: string }; xEvery?: number; height?: number; floor?: { value: number; label: string } }) {
+  const H = o.height ?? 220, pl = 46, pr = 64, pt = o.series.length > 1 || o.floor ? 26 : 12, pb = 24;
+  const vals = [...o.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...(o.floor ? [o.floor.value] : [])];
+  const { lo, hi, ticks } = scale(vals, false);
+  const n = o.x.length;
+  const X = (i: number) => pl + (n === 1 ? (W - pl - pr) / 2 : (i * (W - pl - pr)) / (n - 1));
+  const Y = (v: number) => pt + ((hi - v) * (H - pt - pb)) / (hi - lo);
+  const grid = ticks.map((t) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 && lo < 0 ? INK : GRID}" stroke-width="1"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${short(t)}</text>`).join("");
+  const every = o.xEvery ?? Math.max(1, Math.ceil(n / 12));
+  const xl = o.x.map((l, i) => (i % every === 0 || i === n - 1 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" fill="${TXT}">${esc(l)}</text>` : "")).join("");
+  const ends: { x: number; y: number; text: string; dashed: boolean }[] = [];
+  const lines = o.series.map((s, k) => {
+    const pts = s.values.map((v, i) => (v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`));
+    const segs: string[][] = [[]];
+    pts.forEach((p) => (p ? segs[segs.length - 1].push(p) : segs.push([])));
+    const dashed = s.dashed ?? k > 0;
+    const path = segs.filter((g) => g.length > 1).map((g) => `<polyline points="${g.join(" ")}" fill="none" stroke="${dashed ? MID : INK}" stroke-width="2"${dashed ? ` stroke-dasharray="5 3"` : ""} stroke-linejoin="round"/>`).join("");
+    const dots = n <= 14 ? s.values.map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="${dashed ? "#fff" : INK}" stroke="${dashed ? MID : INK}" stroke-width="1.5"/>`)).join("") : "";
+    const li = s.values.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0).pop();
+    if (li != null) ends.push({ x: X(li) + 6, y: Y(s.values[li]!) + 4, text: short(s.values[li]!), dashed });
+    const end = "";
+    const hits = s.values.map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="8" fill="transparent"><title>${esc(o.x[i])} ${esc(s.label)}: ${won(v)}원</title></circle>`)).join("");
+    return path + dots + end + hits;
+  }).join("");
+  // 끝 이름표가 겹치면 위아래로 13px 띄운다.
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+  const endText = ends.map((e) => `<text x="${e.x}" y="${e.y}" fill="${e.dashed ? MID : INK}" font-weight="${e.dashed ? 400 : 700}">${e.text}</text>`).join("");
+  const low = o.low && o.series[0].values[o.low.i] != null
+    ? (() => { const v = o.series[0].values[o.low!.i]!; const x = X(o.low!.i), y = Y(v); const right = x < W / 2;
+        return `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${x + (right ? 8 : -8)}" y="${y + 16}" text-anchor="${right ? "start" : "end"}" fill="${INK}">${esc(o.low!.text)}</text>`; })()
+    : "";
+  // 최소 보유현금 같은 기준선: 굵은 회색 점선(데이터 선 밑에 깔림).
+  const floor = o.floor ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(o.floor.value)}" y2="${Y(o.floor.value)}" stroke="${LIGHT}" stroke-width="3" stroke-dasharray="2 3"/>` : "";
+  const legItems = [...(o.series.length > 1 || o.floor ? o.series.map((s, k) => ({ label: s.label, dashed: s.dashed ?? k > 0 })) : []), ...(o.floor ? [{ label: o.floor.label, floor: true }] : [])];
+  const leg = legItems.length ? `<g transform="translate(${pl},4)">${legend(legItems)}</g>` : "";
+  return svg(H, o.label, grid + xl + floor + lines + endText + low + leg);
+}
+
+/** 가로 막대 + 목표 눈금(팀 실적 대 목표). 막대 = 실적(진회색), 세로 눈금 = 목표(검정). */
+export function bulletChart(o: { label: string; rows: { name: string; value: number; target: number; note: string }[] }) {
+  const rh = 30, pt = 24, pl = 84, pr = 150, H = pt + rh * o.rows.length + 4;
+  const max = Math.max(...o.rows.flatMap((r) => [r.value, r.target])) * 1.05 || 1;
+  const X = (v: number) => pl + (v * (W - pl - pr)) / max;
+  const rows = o.rows.map((r, i) => {
+    const y = pt + i * rh;
+    return `<text x="${pl - 8}" y="${y + 15}" text-anchor="end" fill="${INK}">${esc(r.name)}</text>` +
+      `<rect x="${pl}" y="${y + 6}" width="${Math.max(1, X(r.value) - pl)}" height="13" fill="${MID}" rx="2"><title>${esc(r.name)} 실적 ${won(r.value)}원 / 목표 ${won(r.target)}원</title></rect>` +
+      `<line x1="${X(r.target)}" x2="${X(r.target)}" y1="${y + 1}" y2="${y + 24}" stroke="${INK}" stroke-width="2"/>` +
+      `<text x="${W - pr + 10}" y="${y + 16}" fill="${INK}">${esc(r.note)}</text>`;
+  }).join("");
+  return svg(H, o.label, `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - 4}" stroke="${GRID}"/><g transform="translate(${pl},6)">${legend([{ label: "실적 누계", fill: MID }, { label: "목표", tick: true }])}</g>` + rows);
+}
+
+/** 프로젝트 원가 예산: 쓴 돈(검정) + 요청(옅은 회색)을 쌓고, 예산(실행가)은 세로 눈금. 넘으면 오른쪽 글에 "넘음". */
+export function budgetChart(o: { label: string; rows: { name: string; spent: number; requested: number; budget: number; note: string }[] }) {
+  const rh = 30, pt = 24, pl = 110, pr = 150, H = pt + rh * o.rows.length + 4;
+  const max = Math.max(...o.rows.flatMap((r) => [r.spent + r.requested, r.budget])) * 1.05 || 1;
+  const X = (v: number) => pl + (v * (W - pl - pr)) / max;
+  const rows = o.rows.map((r, i) => {
+    const y = pt + i * rh, x1 = X(r.spent);
+    return `<text x="${pl - 8}" y="${y + 15}" text-anchor="end" fill="${INK}">${esc(r.name)}</text>` +
+      `<rect x="${pl}" y="${y + 6}" width="${Math.max(0, x1 - pl)}" height="13" fill="${INK}"><title>${esc(r.name)} 쓴 돈 ${won(r.spent)}원</title></rect>` +
+      (r.requested ? `<rect x="${x1 + (r.spent ? 2 : 0)}" y="${y + 6}" width="${Math.max(0, X(r.spent + r.requested) - x1 - (r.spent ? 2 : 0))}" height="13" fill="${LIGHT}"><title>${esc(r.name)} 요청 ${won(r.requested)}원</title></rect>` : "") +
+      `<line x1="${X(r.budget)}" x2="${X(r.budget)}" y1="${y + 1}" y2="${y + 24}" stroke="${INK}" stroke-width="2"><title>예산 ${won(r.budget)}원</title></line>` +
+      `<text x="${W - pr + 10}" y="${y + 16}" fill="${INK}">${esc(r.note)}</text>`;
+  }).join("");
+  return svg(H, o.label, `<g transform="translate(${pl},6)">${legend([{ label: "쓴 돈", fill: INK }, { label: "요청", fill: LIGHT }, { label: "예산(실행가)", tick: true }])}</g>` + rows);
+}
+
+/** 달마다 매출(옅은 회색 기둥)과 이익(검정 기둥). 한 축(원). */
+export function columnsChart(o: { label: string; x: string[]; a: { label: string; values: number[] }; b: { label: string; values: number[] }; pendingLast?: boolean }) {
+  const H = 220, pl = 46, pr = 10, pt = 26, pb = 24;
+  const { lo, hi, ticks } = scale([...o.a.values, ...o.b.values], true);
+  const n = o.x.length, gw = (W - pl - pr) / n, bw = Math.min(18, (gw - 8) / 2);
+  const Y = (v: number) => pt + ((hi - v) * (H - pt - pb)) / (hi - lo);
+  const grid = ticks.map((t) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 ? INK : GRID}"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${short(t)}</text>`).join("");
+  const bar = (v: number, x: number, fill: string, title: string) => {
+    const y0 = Y(0), y1 = Y(v);
+    return `<rect x="${x}" y="${Math.min(y0, y1)}" width="${bw}" height="${Math.max(1, Math.abs(y1 - y0))}" fill="${fill}"><title>${esc(title)}</title></rect>`;
+  };
+  const cols = o.x.map((l, i) => {
+    const cx = pl + gw * i + gw / 2;
+    return bar(o.a.values[i], cx - bw - 1, LIGHT, `${l} ${o.a.label} ${won(o.a.values[i])}원`) + bar(o.b.values[i], cx + 1, INK, `${l} ${o.b.label} ${won(o.b.values[i])}원`) +
+      `<text x="${cx}" y="${H - 6}" text-anchor="middle" fill="${TXT}">${esc(l)}${o.pendingLast && i === n - 1 ? "*" : ""}</text>`;
+  }).join("");
+  return svg(H, o.label, grid + cols + `<g transform="translate(${pl},4)">${legend([{ label: o.a.label, fill: LIGHT }, { label: o.b.label, fill: INK }])}</g>`);
+}

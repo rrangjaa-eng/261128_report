@@ -1,0 +1,115 @@
+// 보고 화면 다섯 개(본인·대표 주간/월간/연간·팀장 월간)가 받는 자료 한 덩어리.
+// 지금은 web/src/mock/sample.ts 의 가짜 숫자로 채우고, 나중에 계산(web/src/calc) 결과로 바꿔 끼운다.
+// 모양은 "보고서가 답하는 질문" 그대로: 금액은 모두 원(정수), 날짜는 "YYYY-MM-DD", 달은 "YYYY-MM".
+// 합계·잔액 흐름·수익률처럼 다른 값에서 나오는 숫자는 넣지 않는다(report/derive.ts 가 계산).
+
+export type Won = number;
+
+/** 아직 자료가 다 안 들어온 기간이면 false. 화면에 "아직 다 안 들어옴"이 붙는다. */
+export interface Completeness { complete: boolean }
+
+/** 1. 이번 금요일 출금 한 건(자금계획). request: 인트라넷 지급요청서와 대조해 찾은 요청(없으면 null).
+ *  checked: 본인 화면에서 내보낼지(기본 true). */
+export interface Payout { id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean }
+
+/** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */
+export interface FourWeeks {
+  opening: Won;                                   // 오늘 아침 잔액(계좌 합)
+  payDate: string;                                // 이번 금요일
+  weeks: { from: string; to: string }[];          // 4개
+  flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)
+  expected: ExpectedItem[];                        // 예상: 잔액에 넣지 않고 "예상까지 넣으면"으로 따로 보인다
+}
+
+/** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
+export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
+
+/** 3. 늦어진 미수금. */
+export interface Receivable { id: string; client: string; amount: Won; dueDate: string; daysLate: number }
+
+/** 4. 이번 달 매출과 계산서 날 것. */
+export interface MonthSales extends Completeness {
+  month: string; sales: Won; target: Won;
+  invoicesDue: { id: string; date: string; client: string; amount: Won }[];
+}
+
+/** 5. 지난달 들고 남(큰 항목). */
+export interface FlowItem { id: string; label: string; amount: Won }
+export interface MonthInOut extends Completeness { month: string; inItems: FlowItem[]; outItems: FlowItem[]; inTotal: Won; outTotal: Won }
+
+/** 6·연간: 한 달 자금 흐름. events: 대출 상환·세금 낼 날. */
+export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
+/** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
+export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[] }
+
+/** 7. 팀별 실적 대 목표. */
+export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won; targetMonth: Won; actualMonth: Won }
+
+/** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
+export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won }
+export interface Profit { month: ProfitPeriod; ytd: ProfitPeriod; depreciationYear: Won }
+
+/** 프로젝트: 계획(계약·실행가=원가 예산) 대 실제. requested: 요청·계획됐지만 아직 장부에 없는 비용. done: 끝난 프로젝트. */
+export interface Project {
+  id: string; name: string; teamId: string; client: string;
+  planRevenue: Won; planCost: Won;
+  actualRevenue: Won; actualCost: Won;
+  requested: Won; done: boolean;
+}
+
+/** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
+export interface Advice { text: string; figure: Won | null; ref: string }
+export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string }
+
+export interface Account { id: string; bank: string; name: string; balance: Won }
+export interface TradeRow { id: string; client: string; month: Won; ytd: Won }
+/** 근거 전표 한 줄(위하고 분개장). 본인 화면에서 숫자 아래 펼쳐 본다. */
+export interface EvidenceLine { date: string; no: string; account: string; client: string; memo: string; amount: Won }
+
+/** 비용·원가 계정과목(코드 끝 00) 한 줄과 그 아래 세목(끝 두 자리 ≠ 00). 금액 합 = 이익 표의 비용. */
+export interface CostLine { code: string; name: string; month: Won; ytd: Won }
+export interface CostAccount extends CostLine { subs: CostLine[] }
+
+/** 인트라넷 지급요청서 한 건. 프로젝트·품목·세부사항은 상세 수집(확장 0.5.0, 인트라넷 고유번호로 목록과 이음)의 칸을 그대로 쓴다.
+ *  reason(사유 글자)에서 [코드]를 뽑지 않는다. project: 상세의 프로젝트 코드·이름(없으면 null). */
+export interface PaymentRequest {
+  id: string; date: string; requester: string; client: string; amount: Won; reason: string;
+  project: { code: string; name: string } | null; item: string; detail: string;
+}
+
+export interface ReportModel {
+  company: string;
+  asOf: string;                 // 기준일(오늘)
+  sample: boolean;              // 가짜 자료면 true — 화면 위에 "시안" 표시
+  /** 최소 보유현금(늘 남겨 둘 돈). 여유 = 가장 적을 때 잔액 − 이것. 정하지 않았으면 0. */
+  minCash: Won;
+
+  // 대표 주간
+  payouts: Payout[];
+  fourWeeks: FourWeeks;
+  overdue: Receivable[];
+  monthSales: MonthSales;
+  /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */
+  lastWeek: { payTotal: Won; opening: Won; low: Won; end4w: Won; overdue: Won; sales: Won } | null;
+  // 대표 월간
+  lastMonth: MonthInOut;
+  sixMonths: MonthFlow[];
+  /** 지난달 같은 숫자(월간 비교용). 없으면 null. */
+  prevMonth: { month: string; in: Won; out: Won; sales: Won; profit: Won; end: Won; overdue: Won } | null;
+  teams: Team[];
+  profit: Profit;
+  // 대표 연간
+  yearMonths: MonthFlow[];      // 올해 1월부터
+  nextYear: MonthFlow[];        // 내년 1~6월
+  projects: Project[];
+  plMonths: { month: string; revenue: Won; cost: Won }[];   // 올해 달마다 매출·비용(감가상각 빼기 전), 연간 그림용. 합 = profit.ytd
+
+  // 본인 화면에만
+  advice: Advice[];
+  checks: Check[];
+  accounts: Account[];
+  trades: { monthLabel: string; ytdLabel: string; sales: TradeRow[]; purchases: TradeRow[] };
+  costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
+  unplannedRequests: PaymentRequest[];  // 자금계획에 없는 지급 요청: 본인이 체크한 것만 금요일 출금에 더한다
+  evidence: Record<string, EvidenceLine[]>; // 항목(ref) → 근거 전표 줄. 줄 합 = 그 숫자
+}
