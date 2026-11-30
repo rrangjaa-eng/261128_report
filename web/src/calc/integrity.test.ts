@@ -50,6 +50,21 @@ describe("runIntegrity", () => {
     ]);
     expect(r.flip).toEqual({ matched: 2, of: 3, kinds: { 부채: 1, 자본: 1 } });
   });
+  it("전체 건수를 몰라도 시산표가 모두 맞고 못 읽은 줄이 없으면 줄 수는 통과(시산표로 확인)", () => {
+    const clean = journalRows.filter((r) => r.cd_acctit !== "81100");
+    const op = { ...opening, rows: opening.rows.filter((r) => r.cd_acctit !== "01000") };
+    const r = runIntegrity({ ...base, journalRows: clean, opening: op }, "20261130");
+    const c = r.checks.find((x) => x.id === "count-match")!;
+    expect(c.status).toBe("ok");
+    expect(c.detail).toMatch(/시산표/);
+  });
+  it("시산표가 어긋나면 전체 건수를 모르는 줄 수는 그대로 확인 못 함", () => {
+    const op = { ...opening, rows: opening.rows.filter((r) => r.cd_acctit !== "01000") };
+    const clean = journalRows.filter((r) => r.cd_acctit !== "81100");
+    const bad = [{ cd_acctit: "11100", llp: 1000, rrp: 0 }, ...good.slice(1)];
+    const r = runIntegrity({ ...base, journalRows: clean, opening: op, trial: { ...base.trial!, rows: bad } }, "20261130");
+    expect(r.checks.find((x) => x.id === "count-match")!.status).toBe("unknown");
+  });
   it("기준일이 없으면 시산표 점검은 확인 못 함", () => {
     const r = runIntegrity({ ...base, trial: { ...base.trial!, asOf: null } }, "20261130");
     expect(r.checks[0]).toMatchObject({ status: "unknown", detail: expect.stringContaining("기준일") });

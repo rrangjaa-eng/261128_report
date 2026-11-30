@@ -67,13 +67,18 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
 
   // 받은 줄 수: 자료마다 비교해 하나라도 모자라면 어긋남, 하나라도 모르면 확인 못 함.
   const per = inp.counts.map((c) => ({ c, r: countMatch(c.received, c.reported) }));
-  const status = !per.length ? "unknown" : per.some((x) => x.r.status === "fail") ? "fail" : per.some((x) => x.r.status === "unknown") ? "unknown" : "ok";
-  const countCheck: CheckResult = {
-    id: "count-match", status, title: "받은 줄 수",
-    detail: per.length
-      ? per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄${c.reported === null ? "(전체 건수 모름)" : c.reported === c.received ? "" : ` / 전체 ${c.reported.toLocaleString("ko-KR")}건`}`).join(" · ")
-      : "받은 자료가 없습니다.",
-  };
+  let status: CheckResult["status"] = !per.length ? "unknown" : per.some((x) => x.r.status === "fail") ? "fail" : per.some((x) => x.r.status === "unknown") ? "unknown" : "ok";
+  let detail = per.length
+    ? per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄${c.reported === null ? "(전체 건수 모름)" : c.reported === c.received ? "" : ` / 전체 ${c.reported.toLocaleString("ko-KR")}건`}`).join(" · ")
+    : "받은 자료가 없습니다.";
+  // 위하고는 전체 건수를 알려 주지 않는다. 그래도 시산표와 모든 계정이 맞고 못 읽은 줄이 없으면
+  // 빠진 전표가 있을 수 없으므로(빠지면 그 계정 잔액이 시산표와 달라진다) 시산표로 확인한 것으로 본다.
+  const noUnreadable = !j.unreadable.length && !(o?.unreadable.length);
+  if (status === "unknown" && per.length && trialCheck.status === "ok" && noUnreadable) {
+    status = "ok";
+    detail = `${per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄`).join(" · ")}. 위하고가 전체 건수를 알려 주지 않아, 대신 시산표와 모든 계정이 맞는 것으로 확인했습니다(전표가 빠졌다면 그 계정 잔액이 달라집니다).`;
+  }
+  const countCheck: CheckResult = { id: "count-match", status, title: "받은 줄 수", detail };
 
   return {
     checks: [trialCheck, voucherBalanced(j.lines), countCheck, freshness(j.lines, today)],
