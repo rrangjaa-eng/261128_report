@@ -57,11 +57,17 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
 
 export interface ProjectResult {
   code: string; name: string; team: string; inIntranet: boolean;
+  /** revenue·cost·profit·rate 는 올해 분개장만(전사 합과 맞춰 보는 숫자). */
   revenue: number; cost: number; profit: number; rate: number | null;
+  /** 작년 분개장에 있는 이 프로젝트의 매출·원가(해를 넘긴 프로젝트). 작년 분개장을 안 넘기면 null(모름). */
+  prior: { revenue: number; cost: number; evidence: string[] } | null;
+  /** 프로젝트 전체(작년 + 올해). 작년 분개장이 없으면 올해 숫자와 같다. 수익률·실행가 대비는 이 숫자로 본다. */
+  whole: { revenue: number; cost: number; profit: number; rate: number | null };
   plan: { quote: number | null; budget: number | null; profit: number | null; rate: number | null };
-  /** 확정 원가 ÷ 실행가. 실행가를 모르면 null. */
+  /** 확정 원가(작년 + 올해) ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
-  pending: { amount: number; ids: string[] };
+  /** 장부에 아직 없는 지급 요청. items = 요청마다 금액(부가세 포함 원문)·예정일(지급예정일, 없으면 지급요청일, 둘 다 없으면 null)·거래처. */
+  pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string }[] };
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
@@ -81,9 +87,11 @@ export interface ProjectResults {
 /**
  * asOf(포함)까지 분개장 줄로 프로젝트별 확정 매출(매출 계정)·원가(accounts.ts isCost). 판관비는 프로젝트 원가가 아님.
  * 지급 요청이 이미 장부에 있는지: 파트너 이름으로 분개장 이름→거래처코드 표에서 코드를 찾고(여럿이면 확인 필요), 같은 프로젝트의 원가 줄 중 그 코드이고 금액이 요청액 또는 요청액÷1.1(부가세 뺌, 반올림)과 같은 줄.
+ * prevLines(작년 분개장, 있으면): 올해 목록에 있는 프로젝트의 작년 매출·원가를 prior·whole 에 더한다. 올해 숫자(revenue·cost)와 전사 합 점검에는 넣지 않는다.
+ * 작년에만 있고 올해 줄도 인트라넷 목록에도 없는 프로젝트는 만들지 않는다. 지급 요청이 작년 장부에 이미 있는지도 함께 본다.
  * 장부 줄 하나는 요청 하나에만 맞춘다. 후보가 둘 이상이면 맞추지 않고 ambiguous(확인 필요). 점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가(따로 셈).
  */
-export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string): ProjectResults {
+export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null): ProjectResults {
   const intranet = new Map(projects.map((p) => [p.code, p]));
   const by = new Map<string, ProjectResult>();
   const get = (code: string) => {
@@ -91,7 +99,8 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (!r) {
       const p = intranet.get(code);
       r = { code, name: p?.name ?? "", team: p?.team ?? "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
-        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
+        prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null },
+        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
       by.set(code, r);
     }
     return r;
@@ -116,9 +125,20 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     }
   }
 
+  // 작년 분개장: 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만.
+  for (const l of prevLines ?? []) {
+    if (!l.projectCode || !by.has(l.projectCode)) continue;
+    const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
+    if (!rev && !cost) continue;
+    const pr = by.get(l.projectCode)!.prior!;
+    if (rev) pr.revenue += l.credit - l.debit;
+    else { pr.cost += l.debit - l.credit; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
+    pr.evidence.push(lineId(l));
+  }
+
   const unreadablePayments: Unreadable[] = [];
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
-  const idx = buildTradeIndex(lines);
+  const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines);
   const projectConflicts: string[] = [];
   for (const pay of payments) {
     const pid = `pay:${str(pay.번호)}`;
@@ -132,7 +152,11 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const r = get(code);
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
     const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net));
-    if (!cands.length) { r.pending.amount += amt; r.pending.ids.push(pid); continue; }
+    if (!cands.length) {
+      r.pending.amount += amt; r.pending.ids.push(pid);
+      r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너) });
+      continue;
+    }
     // 이름→코드는 후보를 좁히는 데만: 코드를 하나로 찾았고 그 코드인 줄이 하나이며 다른 요청과 겹치지 않을 때만 '장부에 있음'.
     const t = resolveTrade(idx, str(pay.파트너));
     const narrowed = t.status === "ok" ? cands.filter((l) => tradeKey(l.tradeCode) === t.code) : [];
@@ -144,11 +168,13 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     r.revenue += 0; r.cost += 0;
     r.profit = r.revenue - r.cost + 0;
     r.rate = Math.abs(r.revenue) > EPS ? r.profit / r.revenue : null;
+    const wr = r.revenue + (r.prior?.revenue ?? 0) + 0, wc = r.cost + (r.prior?.cost ?? 0) + 0;
+    r.whole = { revenue: wr, cost: wc, profit: wr - wc + 0, rate: Math.abs(wr) > EPS ? (wr - wc) / wr : null };
     const p = intranet.get(r.code);
     if (p) {
       const profit = p.quote !== null && p.budget !== null ? p.quote - p.budget : null;
       r.plan = { quote: p.quote, budget: p.budget, profit, rate: profit !== null && p.quote ? profit / p.quote : null };
-      r.budgetUse = p.budget ? r.cost / p.budget : null;
+      r.budgetUse = p.budget ? r.whole.cost / p.budget : null;
     }
   }
 

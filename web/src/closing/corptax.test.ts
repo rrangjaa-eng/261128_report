@@ -39,6 +39,31 @@ describe("세무조정 어림", () => {
     expect(yes.include).toBe(true);
     expect(yes.amount).toBe(Math.round(10_000_000 * 0.046 * 6 / 12));
   });
+  it("가지급금 관련 지급이자: 이자비용 × 가지급금 ÷ 차입금, '예'일 때만 넣음", () => {
+    // 손계산: 차입금 5,000만, 이자비용 200만, 가지급금 1,000만 → 200만 × 1,000/5,000 = 40만.
+    const more = [...lines,
+      L("20260102", "6", "10300", 50_000_000, 0), L("20260102", "6", "26000", 0, 50_000_000, "단기차입금"),
+      L("20260620", "7", "93100", 2_000_000, 0, "이자비용"), L("20260620", "7", "10300", 0, 2_000_000)];
+    const s2 = statementsFrom([], more, "20260630");
+    const none = taxAdjustments(s2, more, {}).find((a) => a.id === "officer-loan-interest")!;
+    expect(none.include).toBe(false);
+    expect(none.status).toBe("확인 필요");
+    const yes = taxAdjustments(s2, more, { officerLoan: "예" }).find((a) => a.id === "officer-loan-interest")!;
+    expect(yes.include).toBe(true);
+    expect(yes.amount).toBe(400_000);
+    // 차입금이 없으면 항목 자체가 없다.
+    expect(by("officer-loan-interest")).toBeUndefined();
+  });
+  it("달 중간 기준일이면 그달을 다 지난 것으로 보지 않는다(12월 2일 = 11.06달, 12달 아님)", () => {
+    const s3 = statementsFrom([], lines, "20261202");
+    expect(s3.months).toBe(12);
+    expect(s3.elapsed).toBeCloseTo(11 + 2 / 31, 10);
+    const e = estimateTax(s3, [], { yearEnd: true });
+    expect(e.pretax).toBe(Math.round(s3.pretax * 12 / (11 + 2 / 31)));
+    expect(e.pretax).toBeGreaterThan(s3.pretax);
+    // 달 끝이면 예전과 같다.
+    expect(statementsFrom([], lines, "20260630").elapsed).toBe(6);
+  });
   it("중소기업이 아니라고 답하면 기본 한도가 1,200만(연)", () => {
     const a = taxAdjustments(st, lines, { sme: false }).find((x) => x.id === "entertain")!;
     expect(a.amount).toBe(30_000_000 - (6_000_000 + 3_000_000));
@@ -52,7 +77,21 @@ describe("법인세 예상", () => {
     const added = 9_000_000 + 200_000;
     expect(e.base).toBe(st.pretax + added - 100_000_000);
     expect(e.computed).toBeGreaterThan(0);
-    expect(e.local).toBe(Math.round(e.afterCredits * 0.1));
+    expect(e.local).toBe(Math.round(e.computed * 0.1));
+  });
+  it("지방소득세는 감면·공제 전 산출세액의 10%(감면을 받아도 줄지 않음)", () => {
+    const plain = estimateTax(st, adj, {});
+    const cut = estimateTax(st, adj, { credits: [{ id: "x", amount: 10_000_000, minTax: false }] });
+    expect(cut.afterCredits).toBe(plain.afterCredits - 10_000_000);
+    expect(cut.local).toBe(plain.local);
+    expect(cut.payable).toBe(plain.payable - 10_000_000);
+  });
+  it("이월결손금: 중소기업은 소득 전부, 그 밖은 소득의 80%까지만 뺀다", () => {
+    const income = st.pretax + 9_200_000;
+    expect(estimateTax(st, adj, { carryLoss: 1e12 }).base).toBe(0);
+    const big = estimateTax(st, adj, { carryLoss: 1e12, sme: false });
+    expect(big.carryLoss).toBe(Math.floor(income * 0.8));
+    expect(big.base).toBe(income - Math.floor(income * 0.8));
   });
   it("감면·공제 뒤에도 최저한세(7%)보다 적게 내지 않는다", () => {
     const e = estimateTax(st, adj, { credits: [{ id: "x", amount: 10e9, minTax: true }] });

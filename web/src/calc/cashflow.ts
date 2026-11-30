@@ -240,6 +240,8 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
 export interface TaxItem {
   id: string; kind: "vat" | "wht"; period: string; due: string;
   amount: number | null;
+  /** 기간이 아직 안 끝나 금액을 모를 때(unknown), 장부일까지 쌓인 금액. 확정 잔액에는 넣지 않고 '예상'으로만 보인다. 쌓인 게 없으면 없음. */
+  accrued?: number;
   /** added: 전망에 더함, inPlan: 자금계획에 이미 있음, none: 낼 것 없음, unknown: 기간이 안 끝나 금액 모름. */
   status: "added" | "inPlan" | "none" | "unknown" | "check";
   /** check: 같은 달에 원전표로 못 이은 자금계획 지급 줄(이 세금일 수도 있어 더하지 않음, 확인 필요). */
@@ -256,13 +258,31 @@ export interface TaxItem {
  * - 납부일이 휴일이어도 옮기지 않는다. 기간이 장부일까지 안 끝났으면 금액 null(unknown).
  * - 자금계획 지급 줄의 원전표(비고, keys.ts)가 255 부가세예수금·254 예수금 대변이고 같은 달이면 이미 있음(inPlan). 항목 이름은 보지 않는다.
  * - 그런 줄이 없는데 같은 달에 원전표로 못 이은 지급 줄이 있으면 더하지 않고 확인 필요(check, candidates).
+ * - 원천세: 달 말 잔액 중 장부일까지 이미 낸 몫(달 말 다음 날~장부일 예수금 차변)은 뺀다(10일 전에 미리 낸 경우 두 번 세지 않게).
+ * - 기간이 안 끝난 세금(unknown)은 장부일까지 쌓인 금액을 accrued 에 적고 expected(예상 출금)로 돌려준다. 확정 잔액에는 넣지 않는다.
  */
-export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = []): { items: TaxItem[]; events: CashEvent[] } {
+export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = []): { items: TaxItem[]; events: CashEvent[]; expected: CashEvent[] } {
   const items: TaxItem[] = [];
   const used = new Set<string>();
   const outs = plan.filter((p) => p.direction === "out");
   const links = new Map(linkPlanToJournal(outs, lines).map((l) => [l.planId, l]));
   const sameMonth = (p: PlanItem, due: string) => !used.has(p.id) && monthOf(p.date) === monthOf(due);
+  const whtBalance = (upTo: string) => {
+    const wl = lines.filter((l) => inGroup(l.account, "withholding") && l.date <= upTo);
+    const wo = opening.filter((o) => inGroup(o.account, "withholding"));
+    let bal = 0;
+    for (const b of accountBalances(wo, wl, upTo)) bal += naturalAmount(b[0], b[1].balance) ?? 0;
+    return bal + 0;
+  };
+  const vatSum = (from: string, upTo: string, evidence: string[]) => {
+    let sum = 0;
+    for (const l of lines) {
+      if (l.date < from || l.date > upTo) continue;
+      if (inGroup(l.account, "vatPayable") && l.credit) { sum += l.credit; evidence.push(lineId(l)); }
+      else if (inGroup(l.account, "vatReceivable") && l.debit) { sum -= l.debit; evidence.push(lineId(l)); }
+    }
+    return sum + 0;
+  };
   const settle = (it: Omit<TaxItem, "status" | "planId">) => {
     let status: TaxItem["status"], planId: string | null = null, candidates: string[] | undefined;
     if (it.amount === null) status = "unknown";
@@ -287,15 +307,19 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       const pm = addMonths(m, -1), end = endOfMonth(pm);
       let amount: number | null = null;
       const evidence: string[] = [];
+      let accrued: number | undefined;
       if (end <= asOf) {
-        const wl = lines.filter((l) => inGroup(l.account, "withholding") && l.date <= end);
-        const wo = opening.filter((o) => inGroup(o.account, "withholding"));
-        let bal = 0;
-        for (const b of accountBalances(wo, wl, end)) bal += naturalAmount(b[0], b[1].balance) ?? 0;
-        amount = bal + 0;
-        for (const l of wl) if (monthOf(l.date) === pm) evidence.push(lineId(l));
+        // 달 말 잔액 − 달 말 다음 날~장부일에 이미 낸 몫(예수금 차변). 0 아래로는 내리지 않는다.
+        const paid = lines.filter((l) => inGroup(l.account, "withholding") && l.date > end && l.date <= asOf).reduce((s, l) => s + Math.max(l.debit, 0), 0);
+        const bal = whtBalance(end);
+        amount = paid > 0 ? Math.max(0, bal - paid) + 0 : bal;
+        for (const l of lines) if (inGroup(l.account, "withholding") && monthOf(l.date) === pm) evidence.push(lineId(l));
+      } else if (`${pm}01` <= asOf) {
+        // 그달에 새로 쌓인 예수금(대변)만. 그달 차변은 전달 몫을 낸 것이라 보지 않는다(전달 몫은 위에서 따로 셈).
+        const b = lines.filter((l) => inGroup(l.account, "withholding") && l.date >= `${pm}01` && l.date <= asOf).reduce((s, l) => s + l.credit, 0);
+        if (b > 0) accrued = b;
       }
-      settle({ id: `tax:wht:${pm}`, kind: "wht", period: pm, due: due10, amount, evidence });
+      settle({ id: `tax:wht:${pm}`, kind: "wht", period: pm, due: due10, amount, evidence, ...(accrued !== undefined ? { accrued } : {}) });
     }
     // 부가세: 1·4·7·10월 25일, 앞 분기 몫.
     const mm = +m.slice(4, 6);
@@ -305,22 +329,22 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       const y = +qEnd.slice(0, 4), q = Math.ceil(+qEnd.slice(4, 6) / 3);
       let amount: number | null = null;
       const evidence: string[] = [];
-      if (qEnd <= asOf) {
-        let sum = 0;
-        for (const l of lines) {
-          if (l.date < qStart || l.date > qEnd) continue;
-          if (inGroup(l.account, "vatPayable") && l.credit) { sum += l.credit; evidence.push(lineId(l)); }
-          else if (inGroup(l.account, "vatReceivable") && l.debit) { sum -= l.debit; evidence.push(lineId(l)); }
-        }
-        amount = sum + 0;
+      let accrued: number | undefined;
+      if (qEnd <= asOf) amount = vatSum(qStart, qEnd, evidence);
+      else if (qStart <= asOf) {
+        const s = vatSum(qStart, asOf, evidence);
+        if (s > 0) accrued = s;
       }
-      settle({ id: `tax:vat:${y}Q${q}`, kind: "vat", period: `${y}Q${q}`, due: due25, amount, evidence });
+      settle({ id: `tax:vat:${y}Q${q}`, kind: "vat", period: `${y}Q${q}`, due: due25, amount, evidence, ...(accrued !== undefined ? { accrued } : {}) });
     }
   }
   const events: CashEvent[] = items.filter((i) => i.status === "added").map((i) => ({
     id: i.id, date: i.due, direction: "out", amount: i.amount!, source: "tax", label: i.kind === "vat" ? `부가세 ${i.period}` : `원천세 등 ${i.period}`,
   }));
-  return { items, events };
+  const expected: CashEvent[] = items.filter((i) => i.status === "unknown" && i.accrued !== undefined).map((i) => ({
+    id: `${i.id}:accrued`, date: i.due, direction: "out", amount: i.accrued!, source: "tax", label: `${i.kind === "vat" ? `부가세 ${i.period}` : `원천세 등 ${i.period}`} (기간 중, 장부일까지 쌓인 금액)`,
+  }));
+  return { items, events, expected };
 }
 
 // ── 6개월 ─────────────────────────────────────────────────
@@ -332,6 +356,8 @@ export interface MonthForecast {
   loanMatches: LoanMatch[];
   loanNotModeled: LoanResult["notModeled"];
   taxes: TaxItem[];
+  /** 기간이 안 끝난 세금 중 장부일까지 쌓인 금액(예상 출금). months[].expectedOut 에 들어 있고 잔액에는 넣지 않음. */
+  taxExpected: CashEvent[];
   /** 전망에 넣지 못한 것과 이유(금액 모르는 세금, 일정 모르는 분할상환). */
   excluded: { id: string; reason: string }[];
   unreadable: Unreadable[];
@@ -344,15 +370,16 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
   const loan = loanMaturities(inp.loans, inp.plan, asOf, to);
   const tax = taxPayments(inp.lines, inp.plan, asOf, to, inp.opening ?? []);
   const days = simulate(inp.start.balance, [...inp.plan, ...inp.extra, ...loan.events, ...tax.events], from, to);
+  const expected = [...(inp.expected ?? []), ...tax.expected];
   const months = [0, 1, 2, 3, 4, 5].map((k) => {
     const month = addMonths(first, k);
     const ds = days.filter((d) => monthOf(d.date) === month);
-    return { month, inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0), endBalance: ds.at(-1)!.balance, expectedOut: sumExpected(inp.expected, `${month}01`, endOfMonth(month)), expectedIn: sumExpected(inp.expected, `${month}01`, endOfMonth(month), "in") };
+    return { month, inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0), endBalance: ds.at(-1)!.balance, expectedOut: sumExpected(expected, `${month}01`, endOfMonth(month)), expectedIn: sumExpected(expected, `${month}01`, endOfMonth(month), "in") };
   });
   const excluded = [
-    ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 모릅니다.` })),
+    ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 모릅니다.${t.accrued !== undefined ? ` 장부일까지 쌓인 ${t.accrued.toLocaleString("ko-KR")}원은 예상 출금으로만 보입니다.` : ""}` })),
     ...tax.items.filter((t) => t.status === "check").map((t) => ({ id: t.id, reason: `${t.period} 세금이 자금계획의 원전표로 못 이은 지급 줄(${(t.candidates ?? []).join(", ")})에 들어 있을 수 있어 더하지 않았습니다. 확인 필요.` })),
     ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 몰라 넣지 않았습니다.` })),
   ];
-  return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, excluded, unreadable: loan.unreadable };
+  return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, taxExpected: tax.expected, excluded, unreadable: loan.unreadable };
 }

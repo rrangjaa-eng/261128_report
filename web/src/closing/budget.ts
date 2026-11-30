@@ -2,6 +2,7 @@
 // 숫자마다 어디서 왔는지(basis)를 적고, 자료가 없어 기본값을 쓴 것은 missing 에 적는다. 세무사 확인 필요 어림값.
 import type { Statements } from "./statements";
 import { isCode } from "../calc/accounts";
+import { annualFactor } from "./corptax";
 
 export interface MonthActual { month: number; revenue: number; cogs: number; sga: number }
 export interface BudgetInput {
@@ -21,7 +22,7 @@ export function budgetDraft(i: BudgetInput) {
   const { st } = i;
   const basis: string[] = [], missing: string[] = [];
   const months = st.months > 0 ? st.months : 12;
-  const scale = 12 / months;
+  const scale = annualFactor(st);
 
   // 매출
   const nextRevenue = st.revenue * scale * (1 + i.growth);

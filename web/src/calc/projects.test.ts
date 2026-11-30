@@ -54,7 +54,7 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
     expect(p1.evidence.cost).toEqual(["jl:20261006-2-45100-300-0", "jl:20261007-3-61100-100-0"]);
   });
   it("지급 요청 중 장부에 없는 것만 예정 비용(확정 원가와 섞지 않음)", () => {
-    expect(p1.pending).toEqual({ amount: 200, ids: ["pay:12"] });
+    expect(p1.pending).toMatchObject({ amount: 200, ids: ["pay:12"] });
     expect(p1.cost).toBe(400);
     expect(r.unreadablePayments.length).toBe(1);
   });
@@ -98,7 +98,7 @@ describe("지급 요청 ↔ 장부: 후보가 여럿이면 맞추지 않고 확�
     const lines = [L("20261101", "1", "45100", 300, 0, "P1", "가"), L("20261102", "2", "45100", 300, 0, "P1", "가")];
     const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
     const p1 = r.projects.find((p) => p.code === "P1")!;
-    expect(p1.pending).toEqual({ amount: 0, ids: [] });
+    expect(p1.pending).toMatchObject({ amount: 0, ids: [] });
     expect(p1.ambiguous).toEqual(["pay:5"]);
   });
 });
@@ -116,7 +116,7 @@ describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
   });
   it("장부·자금계획에 없는 이름이면 장부에 없는 요청(예정 비용)", () => {
     const r = projectResults([], parseProjects(rows).items, [{ 번호: "6", 행사명: "[P1]a", 파트너: "처음 보는 곳", 금액: "110" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P1")!.pending).toEqual({ amount: 110, ids: ["pay:6"] });
+    expect(r.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 110, ids: ["pay:6"] });
   });
 });
 
@@ -126,7 +126,7 @@ describe("검수 반영: 프로젝트 코드·금액이 기준, 이름은 좁히
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "가 상사", "", "X1")];
     const r = projectResults(ls, ps, [{ 번호: "7", 행사명: "[P1]a", 파트너: "표기 다른 이름", 금액: "330" }], "20261130");
     const p1 = r.projects.find((p) => p.code === "P1")!;
-    expect(p1.pending).toEqual({ amount: 0, ids: [] });
+    expect(p1.pending).toMatchObject({ amount: 0, ids: [] });
     expect(p1.ambiguous).toEqual(["pay:7"]);
   });
   it("이름으로 찾은 코드와 다른 코드의 줄만 있으면 확인 필요", () => {
@@ -136,7 +136,7 @@ describe("검수 반영: 프로젝트 코드·금액이 기준, 이름은 좁히
   });
   it("요청의 프로젝트는 pro_num 으로, 행사명 [코드]와 다르면 확인 필요 목록", () => {
     const r = projectResults([], ps, [{ 번호: "9", 행사명: "", pro_num: "102", 파트너: "가", 금액: "100" }, { 번호: "10", 행사명: "[P1]a", pro_num: "102", 파트너: "가", 금액: "100" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P2")!.pending).toEqual({ amount: 100, ids: ["pay:9"] });
+    expect(r.projects.find((p) => p.code === "P2")!.pending).toMatchObject({ amount: 100, ids: ["pay:9"] });
     expect(r.projectConflicts).toEqual(["pay:10"]);
   });
 });

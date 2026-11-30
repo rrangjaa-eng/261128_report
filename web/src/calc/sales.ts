@@ -1,7 +1,8 @@
 // 매출·매입: 분개장 매출 계정(401~450)·비용 계정(451~900). 팀별 매출은 분개장 프로젝트 코드 → 인트라넷 프로젝트 팀.
-import { isRevenue, isExpense } from "./accounts";
+import { isRevenue, plSection } from "./accounts";
 import { projectCode, type JournalLine, type RawRow } from "./journal";
 import { lineId } from "./util";
+import { tradeKey } from "./keys";
 import type { CheckResult } from "./checks";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -19,14 +20,15 @@ export function salesTotal(lines: JournalLine[], from: string, to: string): Amou
 
 export interface TradeRow { tradeCode: string; tradeName: string; amount: number; evidence: string[] }
 
-/** 거래처별 매출(대변−차변) 또는 매입(비용 계정 차변−대변). 거래처가 비면 '거래처 없음'. 큰 것부터. */
+/** 거래처별 매출(대변−차변) 또는 매입(원가·판관비 451~900 차변−대변, 영업외비용·법인세는 매입이 아니라 뺌). 거래처가 비면 '거래처 없음'. 큰 것부터. */
 export function byTrade(lines: JournalLine[], from: string, to: string, side: "sales" | "purchase"): TradeRow[] {
   const m = new Map<string, TradeRow>();
   for (const l of lines) {
     if (!inRange(l, from, to)) continue;
-    const ok = side === "sales" ? isRevenue(l.account) : isExpense(l.account);
+    const sec = side === "sales" ? null : plSection(l.account);
+    const ok = side === "sales" ? isRevenue(l.account) : sec === "원가" || sec === "판관비";
     if (!ok) continue;
-    const key = l.tradeCode || l.tradeName || "";
+    const key = tradeKey(l.tradeCode) || l.tradeName || "";
     let r = m.get(key);
     if (!r) { r = { tradeCode: l.tradeCode, tradeName: l.tradeName || (key ? key : "거래처 없음"), amount: 0, evidence: [] }; m.set(key, r); }
     r.amount += side === "sales" ? revenueOf(l) : l.debit - l.credit;

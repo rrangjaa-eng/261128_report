@@ -5,6 +5,7 @@ import { inGroup, openingToBalance, type Group } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { daysBetween, lineId } from "./util";
 import type { CheckResult } from "./checks";
+import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -23,7 +24,7 @@ export interface Receivables {
   check: CheckResult;
 }
 
-interface OpeningByTrade { total: number; byTrade: Map<string, { name: string; amount: number }>; unknown: number }
+interface OpeningByTrade { total: number; byTrade: Map<string, { code: string; name: string; amount: number }>; unknown: number }
 
 /** 초기이월 원문 중 그 묶음 계정 줄. 거래처 칸(cd_trade)이 있으면 거래처별, 없으면 거래처 모름. */
 function openingFor(rows: RawRow[], g: Group): OpeningByTrade {
@@ -37,36 +38,76 @@ function openingFor(rows: RawRow[], g: Group): OpeningByTrade {
     if (bal === null) continue;
     const natural = g === "receivable" ? bal : -bal; // 정상 방향 금액
     o.total += natural;
-    const t = str(r.cd_trade);
-    if (t) { const x = o.byTrade.get(t) ?? { name: str(r.nm_trade), amount: 0 }; x.amount += natural; o.byTrade.set(t, x); }
+    const t = tradeKey(r.cd_trade); // 자료마다 앞 0 개수가 달라 tradeKey 로 맞춘다
+    if (t) { const x = o.byTrade.get(t) ?? { code: str(r.cd_trade), name: str(r.nm_trade), amount: 0 }; x.amount += natural; o.byTrade.set(t, x); }
     else o.unknown += natural;
   }
   return o;
 }
 
-/** 외상매출금(가정 5 receivable) 거래처별 잔액과 경과일, asOf(YYYYMMDD) 기준. 점검 7 포함. */
-export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, asOf: string): Receivables {
+const inc = (l: JournalLine) => Math.max(l.debit, 0) + Math.max(-l.credit, 0);
+const dec = (l: JournalLine) => Math.max(l.credit, 0) + Math.max(-l.debit, 0);
+const byDate = (a: JournalLine, b: JournalLine) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (inc(b) > 0 ? 1 : 0) - (inc(a) > 0 ? 1 : 0);
+
+/**
+ * 거래처의 작년 말 잔액(올해 초기이월 amount)이 작년 어느 매출에서 남은 것인지 작년 분개장으로 찾는다.
+ * 작년 초 잔액 = amount − 작년 늘어남 + 작년 줄어듦(그 거래처 것만)으로 거꾸로 구해, 그 잔액부터 먼저 지운다.
+ * 남은 줄의 합은 늘 amount 와 같다(금액은 초기이월 그대로, 날짜만 붙임). 재작년 이전 몫은 날짜 없음으로 남는다.
+ */
+function datedOpening(amount: number, prev: JournalLine[], code: string, asOf: string): OpenItem[] {
+  const sorted = [...prev].sort(byDate);
+  const start = amount - sorted.reduce((s, l) => s + inc(l) - dec(l), 0);
+  const queue: OpenItem[] = [];
+  if (start > EPS) queue.push({ date: null, amount: start, ageDays: null, evidence: `op:${code}` });
+  let credit = start < -EPS ? -start : 0;
+  for (const l of sorted) {
+    if (inc(l) > EPS) queue.push({ date: l.date, amount: inc(l), ageDays: daysBetween(l.date, asOf), evidence: lineId(l) });
+    credit += dec(l);
+    while (credit > EPS && queue.length) {
+      const q = queue[0]!;
+      const use = Math.min(q.amount, credit);
+      q.amount -= use; credit -= use;
+      if (q.amount <= EPS) queue.shift();
+    }
+  }
+  // 작년 줄만으로 설명이 안 되면(남은 지울 돈이 있음 = 자료가 서로 안 맞음) 짐작하지 않고 날짜 없음 그대로.
+  const sum = queue.reduce((s, q) => s + q.amount, 0);
+  if (credit > EPS || Math.abs(sum - amount) > 0.5) return [{ date: null, amount, ageDays: null, evidence: `op:${code}` }];
+  return queue;
+}
+
+/**
+ * 외상매출금(가정 5 receivable) 거래처별 잔액과 경과일, asOf(YYYYMMDD) 기준. 점검 7 포함.
+ * prevLines(작년 분개장 1/1~12/31 전부, 있으면): 초기이월 잔액에 작년 매출일을 붙인다. 잔액·합계는 바뀌지 않는다.
+ */
+export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, asOf: string, prevLines: JournalLine[] | null = null): Receivables {
+  const prevBy = new Map<string, JournalLine[]>();
+  for (const l of prevLines ?? []) {
+    if (!inGroup(l.account, "receivable")) continue;
+    const k = tradeKey(l.tradeCode);
+    if (k) (prevBy.get(k) ?? prevBy.set(k, []).get(k)!).push(l);
+  }
   const op = openingRows ? openingFor(openingRows, "receivable") : null;
-  const by = new Map<string, { name: string; lines: JournalLine[] }>();
+  // 묶는 열쇠는 tradeKey(앞 0 뗀 코드), 보이는 코드는 처음 본 원문 그대로.
+  const by = new Map<string, { code: string; name: string; lines: JournalLine[] }>();
   for (const l of lines) {
     if (l.date > asOf || !inGroup(l.account, "receivable")) continue;
-    const k = l.tradeCode || l.tradeName;
-    const x = by.get(k) ?? { name: l.tradeName, lines: [] };
+    const k = tradeKey(l.tradeCode) || l.tradeName;
+    const x = by.get(k) ?? { code: l.tradeCode || l.tradeName, name: l.tradeName, lines: [] };
     if (!x.name) x.name = l.tradeName;
     x.lines.push(l); by.set(k, x);
   }
-  for (const [k, v] of op?.byTrade ?? []) if (!by.has(k)) by.set(k, { name: v.name, lines: [] });
+  for (const [k, v] of op?.byTrade ?? []) if (!by.has(k)) by.set(k, { code: v.code, name: v.name, lines: [] });
 
   const trades: TradeReceivable[] = [];
   let collectedUnknown = 0;
-  for (const [code, x] of by) {
+  for (const [key, x] of by) {
+    const code = x.code;
     // 같은 날은 매출(늘어남) 먼저. 음수 차변은 줄어듦, 음수 대변은 늘어남으로 본다.
-    const inc = (l: JournalLine) => Math.max(l.debit, 0) + Math.max(-l.credit, 0);
-    const dec = (l: JournalLine) => Math.max(l.credit, 0) + Math.max(-l.debit, 0);
-    const sorted = [...x.lines].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (inc(b) > 0 ? 1 : 0) - (inc(a) > 0 ? 1 : 0));
+    const sorted = [...x.lines].sort(byDate);
     const queue: OpenItem[] = [];
-    const lastYear = op?.byTrade.get(code)?.amount ?? 0;
-    if (lastYear > EPS) queue.push({ date: null, amount: lastYear, ageDays: null, evidence: `op:${code}` });
+    const lastYear = op?.byTrade.get(key)?.amount ?? 0;
+    if (lastYear > EPS) queue.push(...(prevBy.has(key) ? datedOpening(lastYear, prevBy.get(key)!, code, asOf) : [{ date: null, amount: lastYear, ageDays: null, evidence: `op:${code}` }]));
     // 거래처 작년 잔액이 음수(선수)면 뒤 매출을 먼저 지울 돈으로 들고 간다.
     let credit = lastYear < -EPS ? -lastYear : 0, extra = 0;
     for (const l of sorted) {
@@ -106,15 +147,16 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
 export function payables(lines: JournalLine[], openingRows: RawRow[] | null, asOf: string): { trades: { tradeCode: string; tradeName: string; balance: number }[]; total: number; unknownOpening: number | null } {
   const m = new Map<string, { tradeCode: string; tradeName: string; balance: number }>();
   const add = (code: string, name: string, v: number) => {
-    const x = m.get(code) ?? { tradeCode: code, tradeName: name, balance: 0 };
-    x.balance += v; if (!x.tradeName) x.tradeName = name; m.set(code, x);
+    const k = tradeKey(code) || code;
+    const x = m.get(k) ?? { tradeCode: code, tradeName: name, balance: 0 };
+    x.balance += v; if (!x.tradeName) x.tradeName = name; m.set(k, x);
   };
   let unknownOpening: number | null = null;
   if (openingRows) {
     unknownOpening = 0;
     for (const g of ["payable", "accrued"] as const) {
       const o = openingFor(openingRows, g);
-      for (const [k, v] of o.byTrade) add(k, v.name, v.amount);
+      for (const [, v] of o.byTrade) add(v.code, v.name, v.amount);
       unknownOpening += o.unknown;
     }
   }
