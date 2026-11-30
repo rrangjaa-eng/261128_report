@@ -9,7 +9,9 @@ import { normalizeJournal, normDate, type JournalLine, type RawRow } from "../ca
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, parsePlan, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables } from "../calc/receivables";
-import { expectedInflows, thisWeekFriday } from "../calc/inflow";
+import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
+import { prevYearJournal, carryForwardMatch } from "../calc/prev";
+import { lateEntries } from "../calc/late";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
@@ -124,11 +126,22 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     }
   }
 
-  const ar = calcReceivables(lines, openingAll.length ? openingAll : null, asOf);
-  const inflow = expectedInflows({ plan: plan.items, receivables: ar, asOf });
-  const res = projectResults(lines, projects, payRows, asOf);
+  // 작년 분개장(있을 때만): 작년 미수의 발생일과 해를 넘긴 프로젝트의 작년 원가에만 쓴다. 올해 잔액·손익에는 넣지 않는다.
+  const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
+  const book = { lines, openingRows: openingAll.length ? openingAll : null };
+  const ar = calcReceivables(lines, book.openingRows, asOf, prev.lines);
+  const inflow = expectedInflows({ plan: plan.items, receivables: ar, asOf, book });
+  const res = projectResults(lines, projects, payRows, asOf, prev.lines);
   const budget = budgetOutlook(res, projects, asOf);
-  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events];
+  // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
+  const lateOut = latePlanOutflows(plan.items, asOf, book);
+  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events];
+  // 늦게 들어오는 비용(법인카드·급여 등): 덜 들어온 달은 비용이 적게 보인다 → 맨 위에 알림.
+  const late = lateEntries(lines, asOf, prev.lines ?? []);
+  for (const m of late.months) if (m.findings.length) {
+    const short = Math.max(m.expenseShort, m.payableShort);
+    missing.push(`${+m.month.slice(4, 6)}월 비용이 덜 들어왔을 수 있습니다(어림 ${Math.round(short).toLocaleString("ko-KR")}원, 이익이 그만큼 많게 보임): ${m.findings.slice(0, 3).map((f) => `${f.label} ${f.kind}`).join(", ")}${m.findings.length > 3 ? ` 외 ${m.findings.length - 3}건` : ""}`);
+  }
   const fw = forecastWeeks({ start, plan: plan.items, extra: [], expected: expectedEv });
   const payDate = thisWeekFriday(asOf);
 
@@ -324,6 +337,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   const idx = buildTradeIndex(lines, plan.items);
   const calcChecks: CheckResult[] = [
     ...integ.checks, tm.check, res.check, ar.check, reconcileCheck(rvp, rj, pa), tradeCodeCheck(payRows, idx),
+    late.check, prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year),
   ];
   const checks: Check[] = calcChecks.map((x) => ({ status: x.status, title: x.title, detail: x.detail }));
   for (const s of linkStats({ journal: lines, planRows: inp.planRows ?? [], loanRows, openingRows: openingAll, projectRows: projRows, paymentRows: payRows })) {

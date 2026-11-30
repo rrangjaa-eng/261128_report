@@ -96,7 +96,7 @@ describe("latePlanOutflows (예정일 지난 자금계획 지급 → 이번 주 
     { date: "20261201", yn_inout: "지급", nm_trade: "자", mn_fplan: "300" },  // 앞날: 확정 일정 그대로
     { date: "20261120", yn_inout: "입금", nm_trade: "차", mn_fplan: "50" },   // 입금은 해당 없음
   ]).items;
-  const late = latePlanOutflows(p, "20261130");
+  const late = latePlanOutflows(p, "20261130").events;
   it("지난 지급만 이번 주 금요일(12-04)로, 원래 예정일은 lateFrom", () => {
     expect(late.map((e) => [e.id, e.date, e.amount, e.lateFrom])).toEqual([["late:plan:0", "20261204", 9, "20261125"], ["late:plan:1", "20261204", 20, "20261130"]]);
   });
@@ -109,5 +109,40 @@ describe("latePlanOutflows (예정일 지난 자금계획 지급 → 이번 주 
     expect(f.weeks.slice(1).every((w) => w.expectedOut === 0)).toBe(true);
     expect(f.past.filter((e) => e.direction === "out").reduce((a, e) => a + e.amount, 0)).toBe(29); // 목록에는 그대로 남음
   });
-  it("지난 지급이 없으면 빈 목록", () => { expect(latePlanOutflows(p, "20261101")).toEqual([]); });
+  it("지난 지급이 없으면 빈 목록", () => { expect(latePlanOutflows(p, "20261101").events).toEqual([]); });
+});
+
+// 손계산. 거래처 9 미지급금: 10/15 매입 1,100(원전표 2026101501) → 11/10 지급 1,100 (잔액 0).
+//          거래처 8 미지급금: 10/20 매입 2,200(원전표 2026102001) 아직 안 냄 (잔액 2,200).
+//          거래처 7 외상매출금: 10/05 매출 3,300 → 11/12 입금 3,300 (잔액 0).
+describe("이미 끝난 자금계획 줄은 다시 세지 않음(원전표 + 거래처 잔액)", () => {
+  const J: JournalLine[] = [
+    L("20261015", "1", "25300", 0, 1_100, "0000000009", "구"), L("20261110", "2", "25300", 1_100, 0, "9", "구"),
+    L("20261020", "3", "25300", 0, 2_200, "8", "팔"),
+    L("20261005", "4", "10800", 3_300, 0, "7", "칠"), L("20261112", "5", "10800", 0, 3_300, "7", "칠"),
+  ];
+  const P = parsePlan([
+    { date: "20261110", yn_inout: "지급", cd_trade: "9", nm_trade: "구", mn_fplan: "1,100", rmk_fplan: "매입 - 0000000009-2026101501-[지급예정일:2026.11.10]-" },
+    { date: "20261120", yn_inout: "지급", cd_trade: "8", nm_trade: "팔", mn_fplan: "2,200", rmk_fplan: "매입 - 0000000008-2026102001-[지급예정일:2026.11.20]-" },
+    { date: "20261112", yn_inout: "입금", cd_trade: "7", nm_trade: "칠", mn_fplan: "3,300", rmk_fplan: "매출 - 0000000007-2026100501-[입금예정일:2026.11.12]-" },
+    { date: "20261115", yn_inout: "지급", cd_trade: "6", nm_trade: "육", mn_fplan: "50" }, // 원전표 없음 → 판단 안 함
+  ]).items;
+  it("장부에 줄 돈이 안 남은 지급은 빼고 paid 에 적음, 남은 것과 판단 못 하는 것은 예상 출금", () => {
+    const r = latePlanOutflows(P, "20261130", { lines: J, openingRows: [] });
+    expect(r.paid).toEqual(["plan:0"]);
+    expect(r.events.map((e) => [e.id, e.amount])).toEqual([["late:plan:1", 2_200], ["late:plan:3", 50]]);
+  });
+  it("초기이월을 모르면(잔액을 모름) 판단하지 않고 모두 예상 출금", () => {
+    expect(latePlanOutflows(P, "20261130", { lines: J, openingRows: null }).events).toHaveLength(3);
+    expect(latePlanOutflows(P, "20261130").events).toHaveLength(3);
+  });
+  it("이미 들어온 지난 입금도 예상 입금에서 뺌", () => {
+    const ar2 = receivables(J, [], "20261130");
+    expect(expectedInflows({ plan: P, receivables: ar2, asOf: "20261130" }).events.map((e) => e.amount)).toEqual([3_300]);
+    expect(expectedInflows({ plan: P, receivables: ar2, asOf: "20261130", book: { lines: J, openingRows: [] } }).events).toEqual([]);
+  });
+  it("같은 거래처에 작년 잔액이 남아 있으면 끝났다고 보지 않음", () => {
+    const r = latePlanOutflows(P, "20261130", { lines: J, openingRows: [{ cd_acctit: "25300", cd_trade: "9", nm_trade: "구", mn_amt: 1_100 }] });
+    expect(r.paid).toEqual([]);
+  });
 });
