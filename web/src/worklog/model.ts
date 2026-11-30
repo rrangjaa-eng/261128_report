@@ -31,7 +31,19 @@ export interface Detail {
   next?: { what: string; who: string; due: string };   // 다음 조치·담당·기한
   decisionNeeded?: string; // 필요한 경영진 결정
   decision?: Decision;     // 받은 결정
+  impact?: Impact;         // 대표에게 주는 의미(사용자 2026-11-30: 대표가 성과로 알아보게)
 }
+
+/** 대표가 신경 쓰는 쪽. 금액은 원자료 값 그대로만(절감·수익으로 바꾸지 않고, 여러 건을 합치지 않는다). */
+export const IMPACTS = ["돈", "기한·시간", "위험·오류 바로잡음", "의사결정 지원"] as const;
+export type ImpactType = (typeof IMPACTS)[number];
+export const IMPACT_HINT: Record<ImpactType, string> = {
+  "돈": "자금 확보, 잘못 나갈 돈을 지급 전에 막음, 미수금 회수 확인 등. 금액은 원자료(장부·이체·요청서) 값만",
+  "기한·시간": "기한을 지킴, 마감·보고가 며칠 빨라짐, 반복 작업 시간이 줄어듦(전후 값이 있을 때)",
+  "위험·오류 바로잡음": "장부·자료 오류, 중복·누락, 통제 빈틈을 찾아 바로잡음",
+  "의사결정 지원": "대표가 결정할 수 있게 자료·선택지를 만들어 드림",
+};
+export interface Impact { type: ImpactType; amount?: number; basis?: string }   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
 
 /** 처음 구분(사용자 2026-11-30): 정기 = 운영 실적(처리량·기한), 이슈 = 문제 발견·대응, 개선 = 방식·절차를 바꾸거나 제안.
  *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
@@ -146,6 +158,9 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
+  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("대표에게 주는 의미를 고르세요.");
+  if (d?.impact?.amount != null && (!Number.isFinite(d.impact.amount) || d.impact.amount < 0)) p.push("금액은 0 이상 숫자로 넣으세요.");
+  if (d?.impact?.amount != null && !d.impact.basis?.trim() && !d.evidence?.length) p.push("금액은 어느 원자료 값인지(근거)를 함께 적으세요.");
   const r = (e as { redo?: Redo }).redo;
   if (r && !(REDO_CAUSES as readonly string[]).includes(r.cause)) p.push("다시 작업 원인을 고르세요.");
   return [...new Set(p)];

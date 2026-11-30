@@ -1,8 +1,9 @@
 // 업무 성과 보고 초안: 기간 집계(aggregate.ts)를 보고 줄(Item)로. 문장은 입력한 칸을 그대로 잇는다.
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
-import type { Entry, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
+import type { Entry, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
 import { AREAS, entryKind } from "./model";
+import { deadlineRows } from "./events";
 import { aggregate, compareQty, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 
 const n = (v: number) => v.toLocaleString("ko-KR");
@@ -31,17 +32,24 @@ export function story(u: Unit, end: string) {
   const decisions = es.filter((e) => e.detail?.decision && e.detail.decision.date <= end).map(decisionText);
   const evidence = es.flatMap((e) => e.detail?.evidence ?? []).map((x) => x.label.trim()).filter(Boolean);
   const scope = pick((e) => e.detail?.scope);
-  return { problem, actions, results, metrics, decisions, evidence, scope, count: es.length };
+  const impact = es.map((e) => e.detail?.impact).filter((x): x is Impact => !!x).at(-1) ?? null;
+  return { problem, actions, results, metrics, decisions, evidence, scope, impact, count: es.length };
 }
 
 const refsOf = (u: Unit, end: string) => u.entries.filter((e) => e.date <= end).map((e) => e.id);
 const it = (key: string, sec: string, text: string, refs: string[]): Item => ({ key, sec, text, refs });
 
+/** 대표에게 주는 의미 꼬리표: [돈 · 1,234,000원(이체 파일 12/5)]. 금액은 적은 원자료 값 하나만. */
+export const impactTag = (x: Impact | null) => x ? `[${x.type}${x.amount != null ? ` · ${n(x.amount)}원${x.basis?.trim() ? `(${x.basis.trim()})` : ""}` : ""}] ` : "";
+
+/** 성과 한 줄(대표가 알아보게, 사용자 2026-11-30): 꼬리표 제목 — 문제 → 내가 한 일 → 확인된 결과(전→후). 적힌 칸만. */
 function achievementLine(u: Unit, end: string): string {
   const s = story(u, end);
-  const parts = [u.title.trim()];
+  const parts = [`${impactTag(s.impact)}${u.title.trim()}`];
+  if (s.problem.length) parts.push(`문제: ${clip(s.problem[0]!, 60)}`);
+  if (s.actions.length) parts.push(`조치: ${clip(s.actions.at(-1)!.replace(/^\d+\. \d+\. /, ""), 60)}`);
   if (s.results.length) parts.push(`결과: ${s.results.join("; ")}`);
-  if (s.metrics.length) parts.push(`수치: ${s.metrics.join(", ")}`);
+  if (s.metrics.length) parts.push(`전→후: ${s.metrics.join(", ")}`);
   if (s.decisions.length) parts.push(`경영진 결정: ${s.decisions.join("; ")}`);
   return parts.join(" — ");
 }
@@ -93,9 +101,19 @@ export function contributions(p: Period) {
   };
 }
 
+/** 정기 업무 '안정 운영' 실적(사용자 2026-11-30): 사이트 기록의 기한(지급일)을 지킨 횟수. 기록이 없으면 줄을 만들지 않는다. */
+export function onTimeItems(wl: Worklog, start: string, end: string): Item[] {
+  const rows = deadlineRows(wl, start, end);
+  const NAME: Record<string, string> = { "이체 파일": "대량이체 파일 작성", "대표 보고 인쇄": "주간 대표 보고" };
+  return [...new Set(rows.map((r) => r.type))].map((t) => {
+    const rs = rows.filter((r) => r.type === t), late = rs.filter((r) => !r.onTime);
+    return it(`t:${t}`, "1t", `[기한·시간] ${NAME[t] ?? t}: ${n(rs.length)}회 중 ${n(rs.length - late.length)}회 지급일까지 마침${late.length ? ` (늦음: ${late.map((r) => `${md(r.due)} 지급분`).join(", ")})` : ""} — 사이트 기록`, []);
+  });
+}
+
 export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: string, picks?: string[]): Item[] {
   const p = aggregate(wl, kind, start, end);
-  const out: Item[] = [];
+  const out: Item[] = [...onTimeItems(wl, start, end)];
   if (kind === "week") {
     for (const e of p.entries) out.push(it(`e:${e.id}`, "1", `${md(e.date)} [${e.area}] ${entryText(e)}`, [e.id]));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "1c", achievementLine(u, end), refsOf(u, end)));
