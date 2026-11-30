@@ -117,7 +117,7 @@ export function aggregate(wl: Worklog, kind: ReportKind, start: string, end: str
   return {
     kind, start, end, entries,
     qty: [...qmap.values()].sort((a, b) => AREAS.indexOf(a.areas[0]!) - AREAS.indexOf(b.areas[0]!) || a.item.localeCompare(b.item, "ko")),
-    achievements: all.filter((u) => inP(u.confirmedOn ?? undefined, start, end)),
+    achievements: all.filter((u) => inP(u.confirmedOn ?? undefined, start, end) && !shownIn(wl, kind, start).has(u.key)),
     progressed: all.filter((u) => touched(u) && !(u.confirmedOn && u.confirmedOn <= end) && !(u.endedOn && u.endedOn <= end)),
     open: all.filter((u) => started(u) && ["진행 중", "결정 대기"].includes(stateAt(u, end))),
     decisions: live(wl.entries).filter((e) => e.detail?.decision && inP(e.detail.decision.date, start, end)).sort((a, b) => (a.detail!.decision!.date < b.detail!.decision!.date ? -1 : 1))
@@ -125,6 +125,18 @@ export function aggregate(wl: Worklog, kind: ReportKind, start: string, end: str
     redo: redoTotals(entries),
     byArea: AREAS.map((area) => ({ area, entries: entries.filter((e) => e.area === area).length })).filter((x) => x.entries),
   };
+}
+
+/** 같은 종류의 다른 기간 확정본에 이미 성과로 실린 단위(확인일을 나중에 고쳐도 다시 세지 않게, 검토 반영 2026-11-30). */
+export function shownIn(wl: Worklog, kind: ReportKind, start: string): Set<string> {
+  const out = new Set<string>();
+  for (const r of wl.reports) if (!r.deleted && r.kind === kind && r.start !== start && r.confirmed)
+    for (const x of r.confirmed.items) { const m = /^(?:a|s):(.+)$/.exec(x.key); if (m) out.add(m[1]!); }
+  return out;
+}
+/** 이 단위가 실린 확정본(종류·기간). 고칠 때 알림용. */
+export function confirmedWith(wl: Worklog, unitKey: string) {
+  return wl.reports.filter((r) => !r.deleted && r.confirmed?.items.some((x) => x.key === `a:${unitKey}` || x.key === `s:${unitKey}`)).map((r) => ({ kind: r.kind, start: r.start, end: r.end, version: r.version }));
 }
 
 /** 전월 대비: 두 기간 모두 같은 항목·단위가 있는 처리량만(없으면 비교하지 않는다). */

@@ -11,6 +11,7 @@ import { mountOwn } from "./report/ownPage";
 import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
+import { mountWorklog } from "./worklog/ui";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
@@ -18,6 +19,8 @@ const closing = makeClosing(document.getElementById("closing")!, backend, (m) =>
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!);
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul() });
+// 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
+const worklog = mountWorklog(document.getElementById("worklog")!, backend, { onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); } });
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -27,8 +30,8 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 메뉴: 주소의 #home·#own·#report·#mgmt·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "own", "report", "mgmt", "pay", "closing", "data"] as const;
+// 메뉴: 주소의 #home·#own·#report·#mgmt·#log·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "own", "report", "mgmt", "log", "pay", "closing", "data"] as const;
 function showTab() {
   // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
   const [want = "", sub] = location.hash.slice(1).split("/");

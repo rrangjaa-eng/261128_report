@@ -27,7 +27,7 @@ export function story(u: Unit, end: string) {
   const pick = (f: (e: Entry) => string | undefined) => es.map(f).filter((x): x is string => !!x?.trim()).map((x) => x.trim());
   const problem = pick((e) => e.detail?.problem);
   const actions = es.filter((e) => e.detail?.action?.trim()).map((e) => `${md(e.date)} ${e.detail!.action!.trim()}${e.detail!.role ? `(내 역할: ${e.detail!.role})` : ""}`);
-  const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).map((e) => `${e.detail!.result!.trim()} (${md(e.detail!.resultDate!)} 확인)`);
+  const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1)).map((e) => `${e.detail!.result!.trim()} (${md(e.detail!.resultDate!)} 확인)`);
   const metrics = es.flatMap((e) => e.detail?.metrics ?? []).map(metricText);
   const decisions = es.filter((e) => e.detail?.decision && e.detail.decision.date <= end).map(decisionText);
   const evidence = es.flatMap((e) => e.detail?.evidence ?? []).map((x) => x.label.trim()).filter(Boolean);
@@ -40,7 +40,7 @@ const refsOf = (u: Unit, end: string) => u.entries.filter((e) => e.date <= end).
 const it = (key: string, sec: string, text: string, refs: string[]): Item => ({ key, sec, text, refs });
 
 /** 대표에게 주는 의미 꼬리표: [돈 · 1,234,000원(이체 파일 12/5)]. 금액은 적은 원자료 값 하나만. */
-export const impactTag = (x: Impact | null) => x ? `[${x.type}${x.amount != null ? ` · ${n(x.amount)}원${x.basis?.trim() ? `(${x.basis.trim()})` : ""}` : ""}] ` : "";
+export const impactTag = (x: Impact | null) => x ? `[${x.type}${x.amount != null ? ` · ${n(x.amount)}원(${x.basis?.trim() || "본인 기록"})` : ""}] ` : "";
 
 /** 성과 한 줄(대표가 알아보게, 사용자 2026-11-30): 꼬리표 제목 — 문제 → 내가 한 일 → 확인된 결과(전→후). 적힌 칸만. */
 function achievementLine(u: Unit, end: string): string {
@@ -48,7 +48,7 @@ function achievementLine(u: Unit, end: string): string {
   const parts = [`${impactTag(s.impact)}${u.title.trim()}`];
   if (s.problem.length) parts.push(`문제: ${clip(s.problem[0]!, 60)}`);
   if (s.actions.length) parts.push(`조치: ${clip(s.actions.at(-1)!.replace(/^\d+\. \d+\. /, ""), 60)}`);
-  if (s.results.length) parts.push(`결과: ${s.results.join("; ")}`);
+  if (s.results.length) parts.push(`결과: ${s.results[0]}${s.results.length > 1 ? `; 후속 결과: ${s.results.slice(1).join("; ")}` : ""}`);
   if (s.metrics.length) parts.push(`전→후: ${s.metrics.join(", ")}`);
   if (s.decisions.length) parts.push(`경영진 결정: ${s.decisions.join("; ")}`);
   return parts.join(" — ");

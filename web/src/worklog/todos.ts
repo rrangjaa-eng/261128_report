@@ -24,12 +24,19 @@ export function completeTodo(wl: Worklog, id: string, a: { date: string; area: A
   return { ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, entryId: e.id, updatedAt: a.now } : x)) };
 }
 
-/** 체크 풀기: 생긴 일지는 지움 표시(확정 보고서 근거가 사라지지 않게 실제로 지우지는 않음). */
-export function reopenTodo(wl: Worklog, id: string, now: string): Worklog {
+/** 체크를 풀 때 그 일지를 지우면 안 되는 까닭(결과가 적혔거나 확정본 근거). 없으면 null(검토 반영 2026-11-30). */
+export function reopenGuard(wl: Worklog, id: string): string | null {
+  const t = wl.todos.find((x) => x.id === id), e = t?.entryId ? wl.entries.find((x) => x.id === t.entryId) : undefined;
+  if (!e || e.deleted) return null;
+  const inConf = wl.reports.some((r) => !r.deleted && r.confirmed?.items.some((x) => x.refs.includes(e.id)));
+  return inConf ? "확정한 보고서의 근거입니다" : e.detail?.result?.trim() ? "결과가 적힌 일지입니다" : null;
+}
+/** 체크 풀기: keepEntry 면 일지는 그대로, 아니면 지움 표시(확정 보고서 근거가 사라지지 않게 실제로 지우지는 않음). */
+export function reopenTodo(wl: Worklog, id: string, now: string, keepEntry = false): Worklog {
   const t = wl.todos.find((x) => x.id === id);
   if (!t?.doneOn) return wl;
   return { ...wl,
-    entries: wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
+    entries: keepEntry ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
     todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: undefined, entryId: undefined, updatedAt: now } : x)) };
 }
 

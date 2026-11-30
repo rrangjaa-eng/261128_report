@@ -2,7 +2,7 @@
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Report, Worklog } from "./model";
-import { KIND_LABEL } from "./model";
+import { KIND_LABEL, REDO_CAUSES } from "./model";
 import { aggregate, compareQty, dot, md, pendingDecision, periodLabel, prevPeriod } from "./aggregate";
 import { lines, priorityCheck, qtyText, type Line } from "./draft";
 import { deadlineRows } from "./events";
@@ -101,8 +101,9 @@ function monthRedo(wl: Worklog, r: Report): string {
   if (!p.redo.length) return "";
   const pv = prevPeriod("month", r.start), prev = aggregate(wl, "month", pv.start, pv.end);
   const both = prev.redo.length > 0;
-  return sub(1, "다시 작업(원인별 기록 수)", grid(["원인", "이번 달|n", ...(both ? ["전월|n"] : [])], p.redo.map((x) =>
-    `<tr><td>${esc(x.cause)}</td><td class="n">${nf(x.entries)}건</td>${both ? `<td class="n">${nf(prev.redo.find((y) => y.cause === x.cause)?.entries ?? 0)}건</td>` : ""}</tr>`), "", false));
+  // 네 원인(내 실수 포함)을 모두 싣는다(검토 반영 2026-11-30). 사람 이름은 넣지 않는다.
+  return sub(1, "다시 작업(원인별 기록 수)", grid(["원인", "이번 달|n", ...(both ? ["전월|n"] : [])], REDO_CAUSES.map((c) =>
+    `<tr><td>${esc(c)}</td><td class="n">${nf(p.redo.find((y) => y.cause === c)?.entries ?? 0)}건</td>${both ? `<td class="n">${nf(prev.redo.find((y) => y.cause === c)?.entries ?? 0)}건</td>` : ""}</tr>`), "", false));
 }
 
 /** 기한표(제안 4): 화면 참고용. */
