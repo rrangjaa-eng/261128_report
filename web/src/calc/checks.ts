@@ -1,6 +1,7 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
 import { readPair } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
+import { groupOf } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 
 export type CheckStatus = "ok" | "fail" | "unknown";
@@ -19,7 +20,7 @@ const round = (n: number) => Math.round(n * 100) / 100 + 0;
 const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
 /**
- * 시산표 대사: 기준일(asOf, YYYYMMDD 포함)까지 계정마다 (초기이월 + 분개장 증감) 잔액 = 시산표 llp − rrp.
+ * 시산표 대사: 기준일(asOf, YYYYMMDD 포함)까지 앞 세 자리 묶음마다 (초기이월 + 분개장 증감) 잔액 = 시산표 llp − rrp.
  * 시산표는 cd_acctit 가 5자리 숫자인 줄만 계정으로 본다(그 밖은 묶음·합계 줄).
  * 한쪽에만 있는 계정은 다른 쪽 잔액이 0 이 아닐 때 어긋남. 시산표 금액을 못 읽은 계정은 unknown.
  * opening·trial 이 없거나(null) 시산표에 계정 줄이 하나도 없으면 unknown.
@@ -32,10 +33,17 @@ export function trialBalanceMatch(
   const accountRows = (trial ?? []).filter((t) => /^\d{5}$/.test(String(t.cd_acctit ?? "").trim()));
   if (!accountRows.length) return { id, status: "unknown", title, detail: "시산표 자료가 없어 맞춰 볼 수 없습니다." };
 
-  const computed = accountBalances(opening, lines, asOf);
+  // 시산표는 앞 세 자리 묶음(64300)에 세목(64301~)을 합쳐 보이므로 묶음끼리 맞춘다(accounts.ts 가정 4).
+  // 묶음은 상위 코드(64300)로 부른다.
+  const key = (code: string) => `${groupOf(code) ?? code}00`;
+  const computed = new Map<string, { balance: number }>();
+  for (const [code, b] of accountBalances(opening, lines, asOf)) {
+    const k = key(code), prev = computed.get(k);
+    computed.set(k, { balance: (prev?.balance ?? 0) + b.balance });
+  }
   const trialBal = new Map<string, number | null>();
   for (const t of accountRows) {
-    const code = String(t.cd_acctit).trim();
+    const code = key(String(t.cd_acctit).trim());
     const p = readPair(t.llp, t.rrp);
     const v = "error" in p ? null : p.debit - p.credit;
     const prev = trialBal.get(code);

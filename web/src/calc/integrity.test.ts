@@ -14,7 +14,7 @@ const journalRows = [
 ];
 const opening = { part: "bsflist_01", rows: [
   { cd_acctit: "11100", nm_acctit: "현금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "차입금", mn_amt: 400 },
-  { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 600 }, { cd_acctit: "90000", mn_amt: 5 },
+  { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 600 }, { cd_acctit: "01000", mn_amt: 5 },
 ] };
 // 정답 시산표(가정 3이 맞을 때): 현금 1,100 차변, 차입금 500 대변, 자본금 600 대변.
 const good = [{ cd_acctit: "11100", llp: 1100, rrp: 0 }, { cd_acctit: "26000", llp: 0, rrp: 500 }, { cd_acctit: "33100", llp: 0, rrp: 600 }];
@@ -49,6 +49,21 @@ describe("runIntegrity", () => {
       { account: "12000", name: "외상매출금", kind: "자산", computed: 0, trial: 7, diff: -7, flip: false },
     ]);
     expect(r.flip).toEqual({ matched: 2, of: 3, kinds: { 부채: 1, 자본: 1 } });
+  });
+  it("전체 건수를 몰라도 시산표가 모두 맞고 못 읽은 줄이 없으면 줄 수는 통과(시산표로 확인)", () => {
+    const clean = journalRows.filter((r) => r.cd_acctit !== "81100");
+    const op = { ...opening, rows: opening.rows.filter((r) => r.cd_acctit !== "01000") };
+    const r = runIntegrity({ ...base, journalRows: clean, opening: op }, "20261130");
+    const c = r.checks.find((x) => x.id === "count-match")!;
+    expect(c.status).toBe("ok");
+    expect(c.detail).toMatch(/시산표/);
+  });
+  it("시산표가 어긋나면 전체 건수를 모르는 줄 수는 그대로 확인 못 함", () => {
+    const op = { ...opening, rows: opening.rows.filter((r) => r.cd_acctit !== "01000") };
+    const clean = journalRows.filter((r) => r.cd_acctit !== "81100");
+    const bad = [{ cd_acctit: "11100", llp: 1000, rrp: 0 }, ...good.slice(1)];
+    const r = runIntegrity({ ...base, journalRows: clean, opening: op, trial: { ...base.trial!, rows: bad } }, "20261130");
+    expect(r.checks.find((x) => x.id === "count-match")!.status).toBe("unknown");
   });
   it("기준일이 없으면 시산표 점검은 확인 못 함", () => {
     const r = runIntegrity({ ...base, trial: { ...base.trial!, asOf: null } }, "20261130");

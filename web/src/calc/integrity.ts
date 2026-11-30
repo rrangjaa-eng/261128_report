@@ -1,7 +1,7 @@
 // 모은 자료로 점검 4가지를 돌리고, 화면에 보일 것(어긋난 계정·부호 반대 비율·중복·못 읽은 줄)을 모은다. 브라우저 안 계산.
 import { normalizeJournal } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, type Kind } from "./accounts";
+import { kindOf, groupOf, type Kind } from "./accounts";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
 import type { CheckInputs } from "./fromCaptures";
 
@@ -37,14 +37,19 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
   // 계정 이름: 시산표 → 분개장 → 초기이월 순으로 먼저 나온 것.
   const names = new Map<string, string>();
   const name = (code: string, n: unknown) => { const s = str(n); if (s && !names.has(code)) names.set(code, s); };
-  for (const r of inp.trial?.rows ?? []) name(str(r.cd_acctit), r.nm_acctit);
+  for (const r of inp.trial?.rows ?? []) name(str(r.cd_acctit), str(r.nm_acctit) || r.nm_acctitpr);
   for (const l of j.lines) name(l.account, l.accountName);
   for (const e of o?.entries ?? []) name(e.account, e.name);
 
-  const openBal = accountBalances(o?.entries ?? [], []);
+  // 대사는 앞 세 자리 묶음(상위 코드)으로 하므로 초기이월도 묶어서 본다.
+  const openBal = new Map<string, number>();
+  for (const [code, b] of accountBalances(o?.entries ?? [], [])) {
+    const k = `${groupOf(code) ?? code}00`;
+    openBal.set(k, (openBal.get(k) ?? 0) + b.opening);
+  }
   const mismatches: MismatchRow[] = (trialCheck.rows ?? []).map((r) => {
     const account = String(r.account), diff = r.diff as number | null;
-    const op = openBal.get(account)?.opening ?? 0;
+    const op = openBal.get(account) ?? 0;
     return {
       account, name: names.get(account) ?? "", kind: kindOf(account),
       computed: r.computed as number, trial: r.trial as number | null, diff,
@@ -62,13 +67,18 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
 
   // 받은 줄 수: 자료마다 비교해 하나라도 모자라면 어긋남, 하나라도 모르면 확인 못 함.
   const per = inp.counts.map((c) => ({ c, r: countMatch(c.received, c.reported) }));
-  const status = !per.length ? "unknown" : per.some((x) => x.r.status === "fail") ? "fail" : per.some((x) => x.r.status === "unknown") ? "unknown" : "ok";
-  const countCheck: CheckResult = {
-    id: "count-match", status, title: "받은 줄 수",
-    detail: per.length
-      ? per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄${c.reported === null ? "(전체 건수 모름)" : c.reported === c.received ? "" : ` / 전체 ${c.reported.toLocaleString("ko-KR")}건`}`).join(" · ")
-      : "받은 자료가 없습니다.",
-  };
+  let status: CheckResult["status"] = !per.length ? "unknown" : per.some((x) => x.r.status === "fail") ? "fail" : per.some((x) => x.r.status === "unknown") ? "unknown" : "ok";
+  let detail = per.length
+    ? per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄${c.reported === null ? "(전체 건수 모름)" : c.reported === c.received ? "" : ` / 전체 ${c.reported.toLocaleString("ko-KR")}건`}`).join(" · ")
+    : "받은 자료가 없습니다.";
+  // 위하고는 전체 건수를 알려 주지 않는다. 그래도 시산표와 모든 계정이 맞고 못 읽은 줄이 없으면
+  // 빠진 전표가 있을 수 없으므로(빠지면 그 계정 잔액이 시산표와 달라진다) 시산표로 확인한 것으로 본다.
+  const noUnreadable = !j.unreadable.length && !(o?.unreadable.length);
+  if (status === "unknown" && per.length && trialCheck.status === "ok" && noUnreadable) {
+    status = "ok";
+    detail = `${per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄`).join(" · ")}. 위하고가 전체 건수를 알려 주지 않아, 대신 시산표와 모든 계정이 맞는 것으로 확인했습니다(전표가 빠졌다면 그 계정 잔액이 달라집니다).`;
+  }
+  const countCheck: CheckResult = { id: "count-match", status, title: "받은 줄 수", detail };
 
   return {
     checks: [trialCheck, voucherBalanced(j.lines), countCheck, freshness(j.lines, today)],

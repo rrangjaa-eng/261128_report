@@ -36,3 +36,19 @@ export function readPair(debitRaw: unknown, creditRaw: unknown): { debit: number
   if (credit === null) return { error: `대변 금액을 읽을 수 없음: ${String(creditRaw)}` };
   return { debit, credit };
 }
+
+/** 인트라넷 금액: 끝의 '원'과 공백을 떼고 parseAmount. 못 읽으면 null. */
+export function parseLooseAmount(v: unknown): number | null {
+  if (typeof v !== "string") return parseAmount(v);
+  const s = v.trim().replace(/\s*원$/, "").trim();
+  return s === "" ? null : parseAmount(s);
+}
+
+/** 비율 '12.5%' → 12.5. 못 읽으면 null. */
+export function parsePercent(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const s = v.trim().replace(/\s*%$/, "").replace(/^-\s+/, "-");
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+  return Number(s) + 0;
+}

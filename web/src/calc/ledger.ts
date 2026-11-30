@@ -18,8 +18,9 @@ export function normalizeOpening(rawRows: RawRow[]): { entries: OpeningEntry[]; 
     if (!account) { unreadable.push({ row: r, reason: "계정코드가 비어 있음" }); continue; }
     const amount = parseAmount(r.mn_amt);
     if (amount === null) { unreadable.push({ row: r, reason: `금액을 읽을 수 없음: ${str(r.mn_amt)}` }); continue; }
-    if (openingToBalance(account, amount) === null) { unreadable.push({ row: r, reason: `계정 방향을 모름: ${account}` }); continue; }
-    entries.push({ account, name: str(r.nm_acctit), amount });
+    const name = str(r.nm_acctit);
+    if (openingToBalance(account, amount, name) === null) { unreadable.push({ row: r, reason: `계정 종류를 모름: ${account} ${name}`.trim() }); continue; }
+    entries.push({ account, name, amount });
   }
   return { entries, unreadable };
 }
@@ -38,7 +39,7 @@ export function accountBalances(opening: OpeningEntry[], lines: JournalLine[], u
     return b;
   };
   for (const o of opening) {
-    const ob = openingToBalance(o.account, o.amount);
+    const ob = openingToBalance(o.account, o.amount, o.name);
     if (ob === null) continue;
     get(o.account).opening += ob;
   }
