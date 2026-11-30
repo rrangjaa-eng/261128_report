@@ -20,8 +20,6 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-{ const v = new URLSearchParams(location.search).get("v"); if (v && /^[abc]$/.test(v)) document.documentElement.dataset.v = v; }
-
 // 위 메뉴: 주소의 #home·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
 const TABS = ["home", "closing", "data"] as const;
 function showTab() {
