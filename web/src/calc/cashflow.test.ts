@@ -1,0 +1,233 @@
+import { describe, it, expect } from "vitest";
+import { parsePlan, startingCash, checkedPayments, forecastWeeks, loanMaturities, taxPayments, forecastMonths } from "./cashflow";
+import { line } from "./testdata";
+
+// 모든 금액은 손으로 만든 것. 정답은 아래 주석의 손계산.
+const trial = [
+  { cd_acctit: "1", llp: "9,999", rrp: "0" },            // 묶음 줄 — 무시
+  { cd_acctit: "10100", llp: "1,000,000", rrp: "0" },
+  { cd_acctit: "10300", llp: "4,000,000", rrp: "0" },
+  { cd_acctit: "10800", llp: "777", rrp: "0" },           // 현금 아님
+];
+const lines = [
+  line("20261020", "1", "10100", 0, 9),                  // 시산표 기준일 전 — 이미 시산표에 들어 있음
+  line("20261105", "2", "10300", 500_000, 0),
+  line("20261110", "3", "10100", 0, 200_000),
+  line("20261110", "3", "81100", 200_000, 0),            // 현금 아님
+  line("20261120", "4", "10100", 0, 1),                  // 장부 기준일(11/15) 뒤 — 빼기
+];
+
+describe("startingCash", () => {
+  it("시산표 현금·예금(101~103) 기준일 잔액 + 기준일 뒤~장부일까지 분개장 증감", () => {
+    const s = startingCash(trial, "20261031", lines, "20261115");
+    expect(s.trialCash).toBe(5_000_000);
+    expect(s.journalDelta).toBe(300_000);
+    expect(s.balance).toBe(5_300_000);
+    expect(s.evidence).toEqual(expect.arrayContaining(["tb:10100", "tb:10300", "jl:20261105-2-10300-500000-0"]));
+    expect(s.evidence).not.toContain("tb:10800");
+  });
+  it("시산표가 없거나 현금 줄 금액을 못 읽으면 null (0 으로 채우지 않음)", () => {
+    expect(startingCash(null, null, lines, "20261115").balance).toBeNull();
+    expect(startingCash([{ cd_acctit: "10100", llp: "?", rrp: "" }], "20261031", lines, "20261115").balance).toBeNull();
+    expect(startingCash([{ cd_acctit: "10800", llp: "1", rrp: "0" }], "20261031", [], "20261115").balance).toBeNull(); // 현금 계정 줄 없음
+  });
+  it("시산표 기준일이 장부일보다 뒤면 null", () => {
+    const s = startingCash(trial, "20261120", lines, "20261115");
+    expect(s.balance).toBeNull();
+    expect(s.reason).toMatch(/기준일/);
+  });
+});
+
+const planRows = [
+  { date: "20261120", yn_inout: "지급", cd_fitem: "F1", nm_fitem: "외주비", cd_trade: "T1", nm_trade: "가", mn_fplan: "2,000,000", rmk_fplan: "" },
+  { date: "20261201", yn_inout: "입금", nm_fitem: "용역매출", nm_trade: "나", mn_fplan: 1_000_000 },
+  { da_fplan: "05", yn_inout: "지급", nm_fitem: "임차료", mn_fplan: "4,000,000" },  // 계획월 + 일
+  { date: "20261110", yn_inout: "지급", nm_fitem: "지난 것", mn_fplan: "100" },       // 장부일 전
+  { date: "20261231", yn_inout: "지급", nm_fitem: "먼 것", mn_fplan: "7" },           // 4주 밖
+  { date: "20261120", yn_inout: "몰라", mn_fplan: "1" },                              // 못 읽음
+  { date: "2026-13-01", yn_inout: "지급", mn_fplan: "1" },                            // 못 읽음
+];
+
+describe("parsePlan", () => {
+  it("예정일은 date, 없으면 계획월 + da_fplan. 입금/지급만, 못 읽는 줄은 따로", () => {
+    const r = parsePlan(planRows, "202612");
+    expect(r.items.map((i) => [i.id, i.date, i.direction, i.amount])).toEqual([
+      ["plan:0", "20261120", "out", 2_000_000],
+      ["plan:1", "20261201", "in", 1_000_000],
+      ["plan:2", "20261205", "out", 4_000_000],
+      ["plan:3", "20261110", "out", 100],
+      ["plan:4", "20261231", "out", 7],
+    ]);
+    expect(r.items[0]).toMatchObject({ itemCode: "F1", itemName: "외주비", tradeCode: "T1", tradeName: "가" });
+    expect(r.unreadable.length).toBe(2);
+  });
+  it("계획월이 없으면 da_fplan 두 자리 날은 못 읽음", () => {
+    const r = parsePlan([{ da_fplan: "05", yn_inout: "지급", mn_fplan: "1" }]);
+    expect(r.items).toEqual([]);
+    expect(r.unreadable.length).toBe(1);
+  });
+});
+
+const payments = [
+  { 번호: "7", 행사명: "[P1]행사", 파트너: "가", 금액: "500,000원", 지급예정일: "2026-12-10" },
+  { 번호: "8", 행사명: "[P1]행사", 파트너: "다", 금액: "9", 지급예정일: "2026-12-01" },
+  { 번호: "9", 행사명: "[P2]행사", 파트너: "라", 금액: "300", 지급예정일: "" },
+];
+
+describe("checkedPayments", () => {
+  it("본인이 체크한 id 만, 없는 id 는 missing", () => {
+    const r = checkedPayments(payments, ["7", "99"], "20261115");
+    expect(r.events).toEqual([expect.objectContaining({ id: "pay:7", date: "20261210", direction: "out", amount: 500_000, source: "payment" })]);
+    expect(r.missing).toEqual(["99"]);
+  });
+  it("예정일이 없으면 장부일 다음 날로 잡고 dateAssumed 표시", () => {
+    const r = checkedPayments(payments, ["9"], "20261115");
+    expect(r.events[0]).toMatchObject({ date: "20261116", amount: 300, dateAssumed: true });
+  });
+});
+
+describe("forecastWeeks (4주)", () => {
+  const start = startingCash(trial, "20261031", lines, "20261115");
+  const plan = parsePlan(planRows, "202612").items;
+  const extra = checkedPayments(payments, ["7"], "20261115").events;
+  const f = forecastWeeks({ start, plan, extra });
+  // 손계산: 5,300,000 → 11/20 −2,000,000 = 3,300,000 → 12/01 +1,000,000 = 4,300,000
+  //        → 12/05 −4,000,000 = 300,000 → 12/10 −500,000(체크한 지급 요청) = −200,000
+  it("28일, 날짜별 잔액", () => {
+    expect(f.days.length).toBe(28);
+    expect(f.days[0]!.date).toBe("20261116");
+    expect(f.days[27]!.date).toBe("20261213");
+    const at = (d: string) => f.days.find((x) => x.date === d)!;
+    expect(at("20261119").balance).toBe(5_300_000);
+    expect(at("20261120").balance).toBe(3_300_000);
+    expect(at("20261201").balance).toBe(4_300_000);
+    expect(at("20261205").balance).toBe(300_000);
+    expect(at("20261210").balance).toBe(-200_000);
+    expect(at("20261213").balance).toBe(-200_000);
+  });
+  it("주별 합", () => {
+    expect(f.weeks.map((w) => [w.from, w.to, w.inflow, w.outflow, w.endBalance])).toEqual([
+      ["20261116", "20261122", 0, 2_000_000, 3_300_000],
+      ["20261123", "20261129", 0, 0, 3_300_000],
+      ["20261130", "20261206", 1_000_000, 4_000_000, 300_000],
+      ["20261207", "20261213", 0, 500_000, -200_000],
+    ]);
+  });
+  it("가장 낮은 날·금액, 지난 예정·4주 밖은 세지 않음", () => {
+    expect(f.lowest).toEqual({ date: "20261210", balance: -200_000 });
+    expect(f.past.map((p) => p.id)).toEqual(["plan:3"]);
+    expect(f.days.flatMap((d) => d.events).map((e) => e.id)).not.toContain("plan:4");
+  });
+  it("지급 요청은 체크한 것만 더한다(체크 안 한 8번은 없음)", () => {
+    expect(f.days.flatMap((d) => d.events).map((e) => e.id)).not.toContain("pay:8");
+  });
+  it("시작 잔액을 모르면 흐름은 세고 잔액·최저는 null", () => {
+    const g = forecastWeeks({ start: startingCash(null, null, [], "20261115"), plan, extra: [] });
+    expect(g.weeks[0]!.outflow).toBe(2_000_000);
+    expect(g.weeks[0]!.endBalance).toBeNull();
+    expect(g.days[0]!.balance).toBeNull();
+    expect(g.lowest).toBeNull();
+  });
+});
+
+describe("loanMaturities", () => {
+  const plan = parsePlan([
+    { date: "20261231", yn_inout: "지급", nm_fitem: "차입금상환", nm_trade: "신한은행", mn_fplan: "1,000,000" },
+  ]).items;
+  const loans = [
+    { nm_trade: "신한은행", mn_janac: 1_000_000, da_expire: "20261231", ty_refund2: "만기일시상환" },
+    { nm_trade: "국민은행", mn_janac: "3,000,000", da_expire: "20270215", ty_refund2: "만기일시" },
+    { nm_trade: "하나은행", mn_janac: 500, da_expire: "20270101", ty_refund2: "원금균등분할" },
+    { nm_trade: "우리은행", mn_janac: 9, da_expire: "20300101", ty_refund2: "만기일시" },
+    { nm_trade: "농협", mn_janac: "?", da_expire: "20270101", ty_refund2: "만기일시" },
+  ];
+  const r = loanMaturities(loans, plan, "20261130", "20270531");
+  it("일시상환 만기는 출금, 자금계획에 같은 차입처·금액이 있으면 더하지 않음", () => {
+    expect(r.events).toEqual([expect.objectContaining({ id: "loan:1", date: "20270215", amount: 3_000_000, direction: "out", source: "loan" })]);
+    expect(r.matches).toEqual([
+      { loanId: "loan:0", tradeName: "신한은행", amount: 1_000_000, due: "20261231", status: "inPlan", planId: "plan:0" },
+      { loanId: "loan:1", tradeName: "국민은행", amount: 3_000_000, due: "20270215", status: "added", planId: null },
+    ]);
+  });
+  it("분할상환은 일정을 몰라 따로, 기간 밖은 무시, 못 읽는 줄은 따로", () => {
+    expect(r.notModeled.map((n) => n.loanId)).toEqual(["loan:2"]);
+    expect(r.unreadable.length).toBe(1);
+  });
+  it("금액이 다르면 같은 차입처라도 더한다", () => {
+    const p2 = parsePlan([{ date: "20261231", yn_inout: "지급", nm_trade: "신한은행", mn_fplan: "999" }]).items;
+    const r2 = loanMaturities(loans.slice(0, 1), p2, "20261130", "20270531");
+    expect(r2.events.length).toBe(1);
+    expect(r2.matches[0]!.status).toBe("added");
+  });
+});
+
+describe("taxPayments", () => {
+  // 4분기(10~12월): 부가세예수금(255) 대변 1,000,000, 부가세대급금(135) 차변 300,000 → 700,000, 1/25 납부.
+  // 12월 예수금(254) 대변 100,000 → 1/10 납부.
+  const taxLines = [
+    line("20261015", "1", "25500", 0, 1_000_000),
+    line("20261020", "2", "13500", 300_000, 0),
+    line("20260920", "3", "25500", 0, 55),           // 3분기 — 이번 납부와 무관
+    line("20261205", "4", "25400", 0, 100_000),
+  ];
+  it("분기 부가세 = 예수금 − 대급금, 다음 분기 첫 달 25일. 원천세 = 예수금 달 증가분, 다음 달 10일", () => {
+    const r = taxPayments(taxLines, [], "20261231", "20270131");
+    expect(r.events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "tax:vat:2026Q4", date: "20270125", amount: 700_000, source: "tax" }),
+      expect.objectContaining({ id: "tax:wht:202612", date: "20270110", amount: 100_000, source: "tax" }),
+    ]));
+    expect(r.events.length).toBe(2);
+    const vat = r.items.find((i) => i.id === "tax:vat:2026Q4")!;
+    expect(vat.evidence).toEqual(expect.arrayContaining(["jl:20261015-1-25500-0-1000000", "jl:20261020-2-13500-300000-0"]));
+  });
+  it("자금계획에 같은 달 부가세 항목이 있으면 더하지 않는다", () => {
+    const plan = parsePlan([{ date: "20270124", yn_inout: "지급", nm_fitem: "부가세 납부", mn_fplan: "650,000" }]).items;
+    const r = taxPayments(taxLines, plan, "20261231", "20270131");
+    expect(r.events.map((e) => e.id)).toEqual(["tax:wht:202612"]);
+    expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ status: "inPlan", planId: "plan:0", amount: 700_000 });
+  });
+  it("기간이 아직 안 끝났으면 금액 null, 더하지 않음", () => {
+    const r = taxPayments(taxLines, [], "20261215", "20270131");
+    expect(r.events).toEqual([]);
+    expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: null, status: "unknown" });
+    expect(r.items.find((i) => i.id === "tax:wht:202612")).toMatchObject({ amount: null, status: "unknown" });
+  });
+  it("환급(음수)·증가 없음은 납부 없음", () => {
+    const r = taxPayments([line("20261015", "1", "13500", 50, 0)], [], "20261231", "20270131");
+    expect(r.events).toEqual([]);
+    expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: -50, status: "none" });
+  });
+});
+
+describe("forecastMonths (6개월)", () => {
+  // 손계산: 시작 10,000,000 (11/30 시산표). 11월 원천세 = 300,000 − 50,000 = 250,000 → 12/10.
+  // 12월: −250,000 −2,000,000(12/20) −1,000,000(12/31 차입금, 자금계획) = 6,750,000
+  // 2월: 국민은행 만기 −3,000,000 = 3,750,000. 나머지 달은 그대로.
+  const start = startingCash([{ cd_acctit: "10100", llp: "10,000,000", rrp: "0" }], "20261130", [], "20261130");
+  const plan = parsePlan([
+    { date: "20261220", yn_inout: "지급", nm_fitem: "외주비", mn_fplan: "2,000,000" },
+    { date: "20261231", yn_inout: "지급", nm_fitem: "차입금상환", nm_trade: "신한은행", mn_fplan: "1,000,000" },
+  ]).items;
+  const loans = [
+    { nm_trade: "신한은행", mn_janac: 1_000_000, da_expire: "20261231", ty_refund2: "만기일시상환" },
+    { nm_trade: "국민은행", mn_janac: 3_000_000, da_expire: "20270215", ty_refund2: "만기일시" },
+  ];
+  const jl = [line("20261105", "1", "25400", 0, 300_000), line("20261110", "2", "25400", 50_000, 0)];
+  const f = forecastMonths({ start, plan, extra: [], loans, lines: jl });
+  it("6달, 달 끝 잔액", () => {
+    expect(f.months.map((m) => [m.month, m.inflow, m.outflow, m.endBalance])).toEqual([
+      ["202612", 0, 3_250_000, 6_750_000],
+      ["202701", 0, 0, 6_750_000],
+      ["202702", 0, 3_000_000, 3_750_000],
+      ["202703", 0, 0, 3_750_000],
+      ["202704", 0, 0, 3_750_000],
+      ["202705", 0, 0, 3_750_000],
+    ]);
+    expect(f.lowest).toEqual({ date: "20270215", balance: 3_750_000 });
+  });
+  it("차입금 대조 결과와 모르는 세금(빠진 것)을 함께 돌려준다", () => {
+    expect(f.loanMatches.map((m) => m.status)).toEqual(["inPlan", "added"]);
+    expect(f.excluded.map((e) => e.id)).toEqual(expect.arrayContaining(["tax:vat:2026Q4", "tax:wht:202612"]));
+    expect(f.excluded.every((e) => e.reason !== "")).toBe(true);
+  });
+});
