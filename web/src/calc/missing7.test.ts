@@ -1,0 +1,82 @@
+// 예전 프로그램 대비 빠진 기능(2026-11-30): 팀 수익·중복 전표·자금계획에 없는 갚을 돈·입금 습관. 손자료만.
+import { describe, it, expect } from "vitest";
+import { line } from "./testdata";
+import type { JournalLine } from "./journal";
+import type { PlanItem } from "./cashflow";
+import { teamProfit } from "./teamprofit";
+import { duplicateVouchers } from "./dupvouchers";
+import { payablesNotInPlan } from "./unplannedpay";
+import { receivables } from "./receivables";
+import { collectionHabits } from "./collection";
+
+const L = (d: string, v: string, acct: string, dr: number, cr: number, x: Partial<JournalLine> = {}): JournalLine => ({ ...line(d, v, acct, dr, cr), ...x });
+const T1 = { deptCode: "0002", deptName: "기획1팀" }, MG = { deptCode: "0009", deptName: "경영관리" };
+
+describe("teamProfit: 부서 코드로 매출 − 원가 − 판관비", () => {
+  const ls = [
+    L("20261103", "1", "40100", 0, 1_000, T1),
+    L("20261104", "2", "45100", 600, 0, T1),
+    L("20261105", "3", "80200", 100, 0, T1),      // 팀 급여(판관비)
+    L("20261105", "4", "80200", 300, 0, MG),      // 매출 없는 부서
+    L("20261106", "5", "81100", 50, 0),           // 부서 없음
+    L("20261106", "6", "93100", 70, 0, T1),       // 영업외비용은 안 셈
+  ];
+  const r = teamProfit(ls, "20261101", "20261130");
+  it("팀 이익과 매출 없는 부서·부서 없음이 따로", () => {
+    expect(r.depts.map((d) => [d.name, d.profit])).toEqual([["기획1팀", 300], ["경영관리", -300], ["부서 없음", -50]]);
+  });
+  it("합 = 회사 매출 − 원가 − 판관비, 부서 없음이 있으면 확인 못 함", () => {
+    expect(r.total.profit).toBe(-50);
+    expect(r.check.status).toBe("unknown");
+  });
+});
+
+describe("duplicateVouchers: 같은 날·같은 줄 묶음, 전표번호만 다름", () => {
+  const sale = (v: string, d = "20261110", amt = 1_400) => [
+    L(d, v, "10800", amt, 0, { tradeCode: "00001", tradeName: "가" }),
+    L(d, v, "40100", 0, amt, { tradeCode: "00001", tradeName: "가" }),
+  ];
+  it("두 번 들어간 매출 전표를 묶음으로", () => {
+    const r = duplicateVouchers([...sale("1"), ...sale("2"), ...sale("3", "20261111"), ...sale("4", "20261110", 999)], "20261101", "20261130");
+    expect(r.groups).toHaveLength(1);
+    expect(r.groups[0]).toMatchObject({ vouchers: ["1", "2"], amount: 1_400, tradeName: "가" });
+    expect(r.check.status).toBe("unknown");
+  });
+  it("거래처코드 없는 내부 전표·손익 아닌 전표는 안 봄", () => {
+    const internal = (v: string) => [L("20261110", v, "80200", 10, 0), L("20261110", v, "10300", 0, 10)];
+    const move = (v: string) => [L("20261110", v, "10300", 10, 0, { tradeCode: "9" }), L("20261110", v, "10400", 0, 10, { tradeCode: "9" })];
+    expect(duplicateVouchers([...internal("1"), ...internal("2"), ...move("3"), ...move("4")], "20261101", "20261130").groups).toHaveLength(0);
+  });
+});
+
+describe("payablesNotInPlan: 거래처코드로 장부 잔액 − 자금계획 지급", () => {
+  const plan = (id: string, trade: string, amount: number, direction: "in" | "out" = "out"): PlanItem =>
+    ({ id, date: "20261204", direction, amount, source: "plan", label: "", itemCode: "", itemName: "", tradeCode: trade, tradeName: "", remark: "" });
+  const pays = [
+    { tradeCode: "0000000001", tradeName: "가", balance: 500 },  // 자금계획에 300 → 200 빠짐
+    { tradeCode: "2", tradeName: "나", balance: 100 },           // 모두 있음
+    { tradeCode: "3", tradeName: "다", balance: 80 },            // 매달 나가는 돈으로 이미 셈
+    { tradeCode: "가나", tradeName: "가나", balance: 50 },        // 코드 없음(이름) → 안 봄
+  ];
+  it("모자란 곳만, 이미 낸 계획 줄은 빼고", () => {
+    const r = payablesNotInPlan(pays, [plan("p1", "1", 300), plan("p2", "2", 100), plan("p3", "1", 999), plan("p4", "1", 50, "in")], new Set(["p3"]), new Set(["3"]));
+    expect(r.items.map((x) => [x.tradeName, x.gap])).toEqual([["가", 200]]);
+    expect(r.total).toBe(200);
+  });
+});
+
+describe("collectionHabits: 다 받은 매출만, 금액 가중 평균", () => {
+  const ls = [
+    L("20260105", "1", "10800", 100, 0, { tradeCode: "1", tradeName: "가" }),
+    L("20260304", "2", "10800", 0, 100, { tradeCode: "1", tradeName: "가" }),   // 58일
+    L("20260201", "3", "10800", 300, 0, { tradeCode: "1", tradeName: "가" }),
+    L("20260502", "4", "10800", 0, 300, { tradeCode: "1", tradeName: "가" }),   // 90일
+    L("20261001", "5", "10800", 500, 0, { tradeCode: "2", tradeName: "나" }),   // 아직 못 받음
+  ];
+  const ar = receivables(ls, [], "20261130");
+  it("거래처별 평균·가장 늦음, 60일보다 늦으면 확인", () => {
+    const r = collectionHabits(ar.trades, "20260101");
+    expect(r.habits).toEqual([{ tradeCode: "1", tradeName: "가", count: 2, amount: 400, avgDays: Math.round((58 * 100 + 90 * 300) / 400), maxDays: 90 }]);
+    expect(r.check.status).toBe("unknown");
+  });
+});

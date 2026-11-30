@@ -223,7 +223,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
     ]),
     body:
       item(1, `${day(m.fourWeeks.payDate)} 출금 (결재 요청)`, payTable(m, st, pj)) +
-      item(2, "앞으로 4주 돈", fourWeeks(m, pj)) +
+      item(2, "앞으로 4주 돈", m.planChanges?.length ? sub(0, "4주 잔액", fourWeeks(m, pj)) + sub(1, "지난주 보고보다 바뀐 일정", changesTable(m)) : fourWeeks(m, pj)) +
       item(3, "받을 돈", sub(0, "받기로 한 날이 지난 것", overdueTable(m)) + sub(1, "계산서 아직 안 낸 것", invoiceTable(m))),
     attach: [],
     pending: !s.complete });
@@ -253,6 +253,27 @@ function teamTable(m: ReportModel, withMonth: boolean) {
   return grid(cols, m.teams.map((t) => `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${cells(t.actualMonth, t.actualYtd, t.targetYtd)}</tr>`),
     `<tr><th>합계</th>${cells(tsum("actualMonth"), tsum("actualYtd"), tsum("targetYtd"))}</tr>`) + teamChart(m);
 }
+/** 팀별 이익(올해): 분개장 부서 코드로 매출 − 원가 − 판관비. 팀 이익이 없으면 빈 글자. 팀 모름 줄은 뺀다. */
+function teamProfitTable(m: ReportModel) {
+  const ts = m.teams.filter((t) => t.profitYtd != null);
+  if (!ts.length) return "";
+  const p = (t: (typeof ts)[number]) => t.profitYtd!;
+  return grid(["팀", "올해 매출|n", "올해 이익|n", "이익률|n"], ts.map((t) =>
+    `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(eok(t.actualYtd))}${n(figE("o-dept", p(t)))}${n(pct(t.actualYtd ? (p(t) / t.actualYtd) * 100 : null))}</tr>`)) +
+    remark("팀 이익: 그 팀(분개장 부서)의 매출 − 원가 − 판관비(급여 포함). 매출이 없는 부서(경영관리 등) 비용은 팀에 나누지 않아, 팀 이익 합은 회사 이익보다 큼.");
+}
+/** 지난주 보고보다 바뀐 4주 일정(큰 것 5건). 기록이 없으면 빈 글자. */
+function changesTable(m: ReportModel) {
+  const xs = m.planChanges;
+  if (!xs?.length) return "";
+  const top = xs.slice(0, 5);
+  const what = (x: (typeof xs)[number]) => (x.before === 0 ? "새로 생김" : x.after === 0 ? "빠짐" : x.after > x.before ? "늘어남" : "줄어듦");
+  return grid(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], top.map((x) =>
+    `<tr><td>${x.kind === "들어옴" ? "들어올 돈" : "나갈 돈"}</td><td>${esc(x.label)} ${what(x)}</td>${n(eok(x.before))}${n(eok(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${eok(Math.abs(x.diff))}`)}</tr>`),
+    `<tr><th colspan="4">바뀐 것 ${xs.length}건 합</th>${n(`${sum2(xs) >= 0 ? "+" : "−"}${eok(Math.abs(sum2(xs)))}`)}</tr>`) +
+    remark(`지난주 보고에 든 일정과 같은 기간(오늘 다음 날부터)끼리 비교. 거래처코드로 묶음.${xs.length > 5 ? ` 나머지 ${xs.length - 5}건은 합에만 들어 있음.` : ""}`);
+}
+const sum2 = (xs: { diff: number }[]) => xs.reduce((a, x) => a + x.diff, 0);
 function profitGrid(m: ReportModel, prev?: number | null) {
   const p = m.profit, cols = [p.month, p.ytd], keys = ["profit-month", "profit-ytd"];
   const line = (label: string, v: (x: typeof p.month) => string) => `<tr><td>${label}</td>${cols.map((x) => n(v(x))).join("")}</tr>`;
@@ -295,7 +316,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
       item(1, "돈", sub(0, `${month(lm.month)} 돈 흐름${c}`, grid(["달초 잔액|n", "들어온 돈|n", "나간 돈|n", "달말 잔액|n"],
           [`<tr>${n(eok(start))}${n(figE("inout", lm.inTotal))}${n(figE("inout", lm.outTotal))}${n(figE(`flow-${lm.month}`, nowEnd))}</tr>`]) + remark("들고 난 큰 항목은 붙임 1")) +
         sub(1, "앞으로 6개월(자금계획 기준)", monthsTable(m, m.sixMonths, y))) +
-      item(2, "이익", profitGrid(m, pm?.profit)) +
+      item(2, "이익", m.teams.some((t) => t.profitYtd != null) ? sub(0, "회사", profitGrid(m, pm?.profit)) + sub(1, "팀별(올해)", teamProfitTable(m)) : profitGrid(m, pm?.profit)) +
       item(3, "팀별 실적", teamTable(m, true)),
     attach: [{ title: `${month(lm.month)} 들고 난 큰 항목`, body: inOutAnnex(m) }],
     pending: anyPending(m) });

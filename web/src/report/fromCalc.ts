@@ -2,19 +2,23 @@
 // 가짜 숫자는 넣지 않는다. 자료가 없어 못 구한 값은 0/빈 목록으로 두고 missing 에 이유를 남긴다(화면 맨 위에 보임).
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
 import type { Captures } from "../localstore";
-import type { Account, CostAccount, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, Project, ReportModel, Team, TradeRow, Check } from "./model";
+import type { Account, CostAccount, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, Project, ReportModel, Team, TradeRow, Check } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { withPlanDirection } from "../calc/plandir";
 import { runIntegrity } from "../calc/integrity";
 import { normalizeJournal, normDate, type JournalLine, type RawRow } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
-import { receivables as calcReceivables } from "../calc/receivables";
+import { receivables as calcReceivables, payables as calcPayables } from "../calc/receivables";
 import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { lateEntries } from "../calc/late";
 import { recurringOutflows } from "../calc/recurring";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
+import { teamProfit } from "../calc/teamprofit";
+import { duplicateVouchers } from "../calc/dupvouchers";
+import { collectionHabits } from "../calc/collection";
+import { payablesNotInPlan } from "../calc/unplannedpay";
 import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
 import { budgetOutlook } from "../calc/budget";
@@ -59,7 +63,8 @@ export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf
 
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
-export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month" } = { minCash: null }): OwnData | null {
+/** targets: 팀(부서) id → 그해 매출 목표(원). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
+export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number> } = { minCash: null }): OwnData | null {
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const missing: string[] = [];
   const inp = inputsFromCaptures(c);
@@ -186,6 +191,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     if (p.direction === "in") v.in += p.amount; else v.out += p.amount;
     flowsBy.set(p.date, v);
   }
+  const planFlows: PlanFlow[] = plan.items.filter((p) => p.date > asOf && p.date <= end4).map((p) => ({
+    key: tradeKey(p.tradeCode) ? `t:${tradeKey(p.tradeCode)}` : `item:${p.itemCode}`, date: iso(p.date), kind: p.direction === "in" ? "들어옴" : "나감",
+    label: p.tradeName || p.itemName || p.label, amount: p.amount,
+  }));
   const expected: ExpectedItem[] = fw.expected.map((e) => ({
     id: rid(e.id), date: iso(e.date), kind: e.direction === "in" ? "들어옴" : "나감", label: e.label, amount: e.amount,
   }));
@@ -299,14 +308,28 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 팀 = 분개장 부서 코드(이름으로 잇지 않음). id 는 코드에서.
   const tm = teamSales(lines, `${thisMonth}01`, toInMonth), ty = teamSales(lines, yearStart, asOf);
   const teamCodes = [...new Map([...ty.teams, ...tm.teams].map((t) => [t.code, t.team])).entries()];
-  const teams: Team[] = teamCodes.map(([code, name]) => ({
-    id: rid(`d${code}`), name, targetYtd: 0, targetMonth: 0,
-    actualYtd: ty.teams.find((t) => t.code === code)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.code === code)?.amount ?? 0,
-  }));
-  if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount });
+  // 팀 수익: 같은 부서 코드로 매출 − 원가 − 판관비(급여 포함).
+  const tpY = teamProfit(lines, yearStart, asOf), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
+  const profitOfDept = (tp: typeof tpY, code: string) => tp.depts.find((d) => d.code === code)?.profit ?? 0;
+  const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
+  const nMonths = +thisMonth.slice(4, 6);
+  const teams: Team[] = teamCodes.map(([code, name]) => {
+    const id = rid(`d${code}`), g = goal(id);
+    return {
+      id, name, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12),
+      actualYtd: ty.teams.find((t) => t.code === code)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.code === code)?.amount ?? 0,
+      profitYtd: profitOfDept(tpY, code), profitMonth: profitOfDept(tpM, code),
+    };
+  });
+  const deptPL: DeptPL[] = tpY.depts.map((d) => {
+    const mo = tpM.depts.find((x) => x.code === d.code);
+    return { id: d.code ? rid(`d${d.code}`) : "nodept", name: d.name, team: d.revenue > 0 || teamCodes.some(([c]) => c === d.code),
+      month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0 }, ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga } };
+  });
+  if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
   // 프로젝트 팀이 매출 없는 부서면(원가만 있는 팀) 목록에 더해 이름이 보이게 한다.
   for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === rid(`d${r.teamCode}`)))
-    teams.push({ id: rid(`d${r.teamCode}`), name: r.team, targetYtd: 0, targetMonth: 0, actualYtd: 0, actualMonth: 0 });
+    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12), actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode) }); }
 
   // ── 프로젝트 ──
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
@@ -347,11 +370,16 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // ── 점검 ──
   const integ = runIntegrity(inp, today);
+  const dup = duplicateVouchers(lines, yearStart, asOf);
+  const coll = collectionHabits(ar.trades, yearStart);
+  const recurringTrades = new Set(recurring.items.flatMap((x) => x.trades).map(tradeKey).filter(Boolean));
+  const unpaid = payablesNotInPlan(calcPayables(lines, book.openingRows, asOf).trades, plan.items, lateOut.paid, recurringTrades);
   const rj = requestsVsJournal(payRows, lines, asOf);
   const pa = planVsActual(plan.items, lines, `${lastMonthM}01`, asOf);
   const idx = buildTradeIndex(lines, plan.items);
   const calcChecks: CheckResult[] = [
     ...integ.checks, ty.check, res.check, ar.check, reconcileCheck(rvp, rj, pa), tradeCodeCheck(payRows, idx),
+    tpY.check, dup.check, unpaid.check, coll.check,
     late.check, prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year),
   ];
   const checks: Check[] = calcChecks.map((x) => ({ status: x.status, title: x.title, detail: x.detail }));
@@ -374,6 +402,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const adv = advise({
     weeks: fw, months: mf, projects: res.projects, receivables: ar.trades, uninvoiced: uninv,
     requestsNotInPlan: rvp.requestsNotInPlan, checks: calcChecks,
+    duplicates: dup.groups, unplannedPayables: unpaid,
   }, { minCash: opts.minCash });
   const advice = adv.map((a) => ({ ...adviceOf(a), level: a.level }));
   function adviceOf(a: (typeof adv)[number]): Omit<ReportModel["advice"][number], "level"> {
@@ -385,6 +414,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       case "aging": return { text: a.text, figure: null, ref: "ar" };
       case "unplanned-requests": return { text: a.text, figure: rvp.requestsNotInPlan.reduce((s, r) => s + r.amount, 0), ref: "req" };
       case "check": return { text: a.text, figure: null, ref: "o-check" };
+      case "dup": return { text: a.text, figure: dup.groups.reduce((t, g) => t + g.amount, 0), ref: "o-check" };
+      case "unplanned-payables": return { text: a.text, figure: unpaid.total, ref: "ap" };
       default: return { text: a.text, figure: null, ref: a.id === "min-cash-unset" ? "fw-low" : "o-advice" };
     }
   }
@@ -392,9 +423,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
     payouts,
-    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected },
+    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows },
     overdue,
-    monthSales: { month: isoM(thisMonth), sales: sales.amount, target: 0, invoicesDue, complete: monthDone(thisMonth) },
+    monthSales: { month: isoM(thisMonth), sales: sales.amount, target: teams.reduce((t, x) => t + x.targetMonth, 0), invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
     lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), complete: monthDone(lastMonthM) },
     sixMonths, prevMonth, teams,
@@ -407,7 +438,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: exDep(p) })),
     advice, checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
-    costAccounts, unplannedRequests, evidence,
+    costAccounts, unplannedRequests, evidence, deptPL,
+    collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
+    unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
+    planChanges: null,
   };
   model.checks.push(repeatsCheck(model));
   return { model, missing };

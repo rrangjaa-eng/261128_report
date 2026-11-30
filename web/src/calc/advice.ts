@@ -15,6 +15,10 @@ export interface AdviceInput {
   uninvoiced?: { code: string; name: string; eventDate: string; days: number }[];
   requestsNotInPlan?: { payId: string; partner: string; amount: number }[];
   checks?: CheckResult[];
+  /** 중복 입력 의심 전표 묶음(dupvouchers.ts). */
+  duplicates?: { date: string; amount: number; tradeName: string; vouchers: string[] }[];
+  /** 장부에 갚을 돈이 있는데 자금계획에 없는 거래처(unplannedpay.ts). */
+  unplannedPayables?: { items: { tradeName: string; gap: number }[]; total: number };
 }
 
 export interface AdviceRules {
@@ -63,6 +67,12 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   for (const u of inp.uninvoiced ?? []) if (u.days > invoiceDays) {
     out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 계산서 칸이 비어 있습니다.` });
   }
+
+  const dups = inp.duplicates ?? [];
+  if (dups.length) out.push({ id: "dup", level: "확인", text: `두 번 입력된 것 같은 전표 ${dups.length}묶음(${won(dups.reduce((s, d) => s + d.amount, 0))}). 가장 큰 것: ${md(dups[0]!.date)} ${dups[0]!.tradeName} ${won(dups[0]!.amount)}(전표 ${dups[0]!.vouchers.join("·")}).` });
+
+  const up = inp.unplannedPayables;
+  if (up && up.items.length) out.push({ id: "unplanned-payables", level: "확인", text: `장부에 갚을 돈이 남았는데 자금계획에 없는 거래처 ${up.items.length}곳(${won(up.total)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up.items[0]!.tradeName} ${won(up.items[0]!.gap)}.` });
 
   const rq = inp.requestsNotInPlan ?? [];
   if (rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${rq.length}건(${won(rq.reduce((s, r) => s + r.amount, 0))}). 넣을 것만 체크하세요.` });

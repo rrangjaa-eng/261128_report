@@ -11,8 +11,12 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 const EPS = 1e-6;
 
 export interface OpenItem { date: string | null; amount: number; ageDays: number | null; evidence: string }
+/** 다 받은 매출 한 건: 매출일 → 마지막으로 지운 입금일. */
+export interface SettledItem { date: string; paidOn: string; days: number; amount: number }
 export interface TradeReceivable {
   tradeCode: string; tradeName: string; balance: number; open: OpenItem[];
+  /** 올해 다 받은 매출(날짜를 아는 것만). 입금 습관(collection.ts)에 쓴다. */
+  settled: SettledItem[];
   /** 이번 해 매출보다 더 들어와 작년(거래처 모름) 잔액 회수로 본 금액. */
   lastYearCollected: number;
 }
@@ -110,21 +114,27 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
     if (lastYear > EPS) queue.push(...(prevBy.has(key) ? datedOpening(lastYear, prevBy.get(key)!, code, asOf) : [{ date: null, amount: lastYear, ageDays: null, evidence: `op:${code}` }]));
     // 거래처 작년 잔액이 음수(선수)면 뒤 매출을 먼저 지울 돈으로 들고 간다.
     let credit = lastYear < -EPS ? -lastYear : 0, extra = 0;
+    const settled: SettledItem[] = [];
+    const orig = new Map<OpenItem, number>(queue.map((q) => [q, q.amount]));
     for (const l of sorted) {
-      if (inc(l) > EPS) queue.push({ date: l.date, amount: inc(l), ageDays: daysBetween(l.date, asOf), evidence: lineId(l) });
+      if (inc(l) > EPS) { const q = { date: l.date, amount: inc(l), ageDays: daysBetween(l.date, asOf), evidence: lineId(l) }; queue.push(q); orig.set(q, q.amount); }
+      const paying = dec(l) > EPS;
       credit += dec(l);
       while (credit > EPS && queue.length) {
         const q = queue[0]!;
         const use = Math.min(q.amount, credit);
         q.amount -= use; credit -= use;
-        if (q.amount <= EPS) queue.shift();
+        if (q.amount <= EPS) {
+          queue.shift();
+          if (paying && q.date) settled.push({ date: q.date, paidOn: l.date, days: daysBetween(q.date, l.date), amount: orig.get(q) ?? 0 });
+        }
       }
       // 지울 매출이 없는데 들어온 돈 → 작년(거래처 모름) 잔액 회수로 본다(가정).
       if (credit > EPS) { extra += credit; credit = 0; }
     }
     collectedUnknown += extra;
     const balance = queue.reduce((s, q) => s + q.amount, 0);
-    trades.push({ tradeCode: code, tradeName: x.name, balance: balance + 0, open: queue, lastYearCollected: extra });
+    trades.push({ tradeCode: code, tradeName: x.name, balance: balance + 0, open: queue, settled, lastYearCollected: extra });
   }
   trades.sort((a, b) => b.balance - a.balance);
 
