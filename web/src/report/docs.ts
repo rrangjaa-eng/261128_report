@@ -182,8 +182,8 @@ function overdueTable(m: ReportModel) {
 function invoiceTable(m: ReportModel) {
   const inv = m.monthSales.invoicesDue;
   return inv.length ? grid(["거래처", "계산서 낼 날", "금액|n"], inv.map((v) =>
-    `<tr><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td>${dot(v.date)}</td>${n(figE(`inv-${v.id}`, v.amount))}</tr>`),
-    `<tr><th colspan="2">합계 ${inv.length}건</th>${n(eok(sum(inv)))}</tr>`) : `<p class="plain">없음</p>`;
+    `<tr><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td>${dot(v.date)}</td>${n(v.amount == null ? "견적 없음" : figE(`inv-${v.id}`, v.amount))}</tr>`),
+    `<tr><th colspan="2">합계 ${inv.length}건</th>${n(eok(inv.reduce((a, v) => a + (v.amount ?? 0), 0)))}</tr>`) : `<p class="plain">없음</p>`;
 }
 
 /** 달마다 자금: 그림(달말 잔액·예상·최소 보유현금) + 표(들어올·나갈·달말 잔액·여유) */

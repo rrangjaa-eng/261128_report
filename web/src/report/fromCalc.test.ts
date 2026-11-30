@@ -122,4 +122,23 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     const ck = buildOwn(c, "20261130")!.model.checks.find((x) => x.title.includes("이미 낸 것"));
     expect(ck?.detail).toMatch(/^1건 1,100원: 11\/10 구/);
   });
+
+  it("겹쳐 받은 줄은 한 번만: 인트라넷 쪽이 한 줄씩 밀려 같은 프로젝트가 여러 쪽에, 같은 자금계획 줄이 두 조각에 있어도", () => {
+    // 2026-11-30 실제: page=1,2,3…(줄 수로 읽힘)로 받아 같은 프로젝트가 계산서 낼 것 표에 10번까지 보였음.
+    const prj = (code: string, pro: string, quote: string) => ({ 행사명: `[${code}] 행사`, 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "", 견적금액: quote, 실행가: "300", pro_num: pro });
+    const P1 = prj("P1", "71", "500"), P2 = prj("P2", "72", ""), P3 = prj("P3", "73", "100");
+    const pay = { 번호: "9", 파트너: "B", 금액: "300", 지급예정일: "2026-12-04", 행사명: "[P1] 행사", pro_num: "71", quo_num: "5" };
+    const out = { date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" };
+    const c = caps({
+      intranet_projects: { label: "프로젝트", parts: { "page=1": { at, rows: [P1, P2] }, "page=2": { at, rows: [P2, P3] }, "page=3": { at, rows: [P3] } } },
+      intranet_payments: { label: "지급", parts: { "page=1": { at, rows: [pay] }, "page=2": { at, rows: [pay] } } },
+      wehago_plan_detail: { label: "자금계획", parts: { "date=202611&cd_fitem=1": { at, rows: [out] }, "date=202612&cd_fitem=1": { at, rows: [out] } } },
+    });
+    const { model: m } = buildOwn(c, "20261130")!;
+    expect(m.monthSales.invoicesDue.map((v) => [v.client, v.amount])).toEqual([["[P1] 행사", 500], ["[P2] 행사", null], ["[P3] 행사", 100]]);
+    expect(m.projects.map((p) => p.id).sort()).toEqual(["P1", "P2", "P3"]);
+    expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["B", 300]]);
+    expect(m.unplannedRequests).toEqual([]);
+    expect(m.checks.find((x) => x.title.startsWith("겹쳐 받은 줄"))?.detail).toBe("프로젝트 2줄, 지급 1줄, 위하고 자금계획(상세) 1줄");
+  });
 });

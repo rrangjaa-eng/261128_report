@@ -73,7 +73,7 @@ ${table(["거래처", "약속일", "금액(원)|n", ""], m.overdue.map((r) => ro
 <section class="doc-sec" id="r-o-sales"><h2>매출·매입</h2>
 <p id="r-sales" class="big">${month(s.month)} 매출 ${won(s.sales)}원 ${s.target ? `<span class="meta">/ 목표 ${won(s.target)}원 · ${ratio(s.sales, s.target)}%</span>` : ""}${pend(s.complete)}</p>
 <h3>계산서 낼 것</h3>
-${table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${won(v.amount)}</td></tr>`))}
+${table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${v.amount == null ? "견적 없음" : won(v.amount)}</td></tr>`))}
 <div class="two">
 <div><h3>거래처별 매출</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.sales.map((t) => `<tr id="r-sale-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${won(t.month)}</td><td class="n">${won(t.ytd)}</td></tr>`))}</div>
 <div><h3>거래처별 매입</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.purchases.map((t) => `<tr id="r-buy-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${won(t.month)}</td><td class="n">${won(t.ytd)}</td></tr>`))}</div>

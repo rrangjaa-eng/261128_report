@@ -1,0 +1,56 @@
+// 같은 자료를 여러 번 받으면 같은 줄이 다른 조각에 또 들어 있다(버튼 수집 + 위하고·인트라넷 화면을 직접 열어 본 것이
+// 다른 열쇠로 저장됨, 인트라넷 쪽을 넘기는 사이 목록이 밀려 같은 줄이 두 쪽에 걸림 등). 그대로 이으면 같은 건을 두 번 센다.
+// 규칙: 조각끼리 같은 줄은 한 번만. 한 조각 안에서 같은 줄이 n번 있으면 n번(정말 같은 금액·날짜 줄이 여럿일 수 있음)
+//       → 같은 줄은 조각마다 센 수 중 가장 큰 수만큼 남긴다. 늦게 받은 조각을 먼저 본다(번호가 같은데 내용이 바뀐 줄은 새 것).
+import type { RawRow } from "./journal";
+import { normDate } from "./journal";
+import { parsePlan, type PlanItem } from "./cashflow";
+
+export interface PartRows<T> { key: string; at: string; rows: T[] }
+
+export function dedupeAcrossParts<T>(parts: PartRows<T>[], keyOf: (x: T, part: string) => string): { rows: T[]; dropped: number } {
+  const kept = new Map<string, number>();
+  const rows: T[] = [];
+  let dropped = 0;
+  for (const p of [...parts].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))) {
+    const inPart = new Map<string, number>();
+    for (const x of p.rows) {
+      const k = keyOf(x, p.key);
+      const n = (inPart.get(k) ?? 0) + 1;
+      inPart.set(k, n);
+      if (n > (kept.get(k) ?? 0)) { kept.set(k, n); rows.push(x); } else dropped++;
+    }
+  }
+  return { rows, dropped };
+}
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+/** 줄 전체(칸 이름순). 칸 순서가 달라도 같은 줄. */
+export const rowKey = (r: RawRow) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]]));
+
+/** 자금계획 상세 조각 열쇠의 계획월(YYYYMM). 없으면 undefined. */
+export const planMonthOf = (partKey: string) => {
+  const ym = (new URLSearchParams(partKey).get("date") ?? "").replace(/\D/g, "").slice(0, 6);
+  return /^\d{6}$/.test(ym) ? ym : undefined;
+};
+/** 자금계획 상세 줄: 줄에 날짜(date)가 없으면 일(da_fplan)만 있어 계획월이 있어야 같은 줄인지 안다. */
+export const planRowKey = (r: RawRow, part: string) => `${normDate(r.date) ? "" : `${planMonthOf(part) ?? part}|`}${rowKey(r)}`;
+/** 인트라넷 지급 요청: 요청 번호(인트라넷 고유번호). 번호가 없으면 줄 전체. */
+export const paymentKey = (r: RawRow) => (str(r.번호) ? `no:${str(r.번호)}` : rowKey(r));
+/** 인트라넷 프로젝트: pro_num(인트라넷 고유번호). 없으면 줄 전체. */
+export const projectKey = (r: RawRow) => (str(r.pro_num) ? `pro:${str(r.pro_num)}` : rowKey(r));
+
+/** 자금계획 상세 조각들 → 계획 줄(조각끼리 겹친 같은 줄은 한 번만). part = 그 줄이 나온 조각 열쇠.
+ *  같은 줄 = 예정일·입출금·자금항목·거래처코드·금액·비고가 모두 같은 줄(예정일이 다르면 다른 줄). */
+export function planFromParts(parts: PartRows<RawRow>[]): { items: (PlanItem & { part: string })[]; unreadable: number; dropped: number } {
+  let unreadable = 0;
+  const parsed = parts.map((p) => {
+    const ym = planMonthOf(p.key);
+    const r = parsePlan(p.rows, ym);
+    unreadable += r.unreadable.length;
+    // id 는 조각 안 줄 번호라 조각끼리 겹친다 → 조각 열쇠를 붙여 하나로.
+    return { key: p.key, at: p.at, rows: r.items.map((it) => ({ ...it, id: `${it.id}@${ym ?? p.key}`, part: p.key })) };
+  });
+  const r = dedupeAcrossParts(parsed, (x) => [x.date, x.direction, x.itemCode, x.tradeCode, x.amount, x.remark].join("\u0000"));
+  return { items: r.rows, unreadable, dropped: r.dropped };
+}
