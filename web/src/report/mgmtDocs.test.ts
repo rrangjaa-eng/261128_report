@@ -81,3 +81,25 @@ describe("경영관리 보고", () => {
     expect(d.html).not.toContain("모두 일치");
   });
 });
+
+describe("주간 대표 보고 계산서 미발행 합계", () => {
+  it("건별 줄 없이 합계 한 줄, 경영관리 보고 합계와 원 단위로 맞음", async () => {
+    const { makeSample } = await import("../mock/sample");
+    const { renderCeoWeek } = await import("./docs");
+    const { collectFigures } = await import("./format");
+    const m = makeSample();
+    m.monthSales.invoicesDue = [
+      { id: "A1", client: "가", date: "2026-11-20", amount: 1_000_000 },
+      { id: "B2", client: "나", date: "2026-11-21", amount: null },
+      { id: "C3", client: "다", date: "2026-11-22", amount: 2_500_000 },
+    ] as typeof m.monthSales.invoicesDue;
+    const { out: html, figs: ceo } = collectFigures(() => renderCeoWeek(m, { added: new Set() }));
+    expect(html).toContain("계산서 미발행");
+    expect(html).not.toContain('href="#own/inv-');
+    expect(html).not.toContain("붙임");
+    const d = renderMgmtWeek(m, { added: new Set() }, { ceo, edits: [], missing: [] });
+    expect(d.rec.find((r) => r.ref === "inv")).toEqual(expect.objectContaining({ ceo: 3_500_000, ok: true }));
+    expect(d.rec.every((r) => r.ok)).toBe(true);
+    expect(d.html).toContain("3. 계산서 미발행");
+  });
+});

@@ -87,7 +87,8 @@ describe("보고 화면 시안", () => {
     expect(cash).toContain("장부 예수금 잔액 100원.");
     expect(cash).toContain("예상(추정) 계산 방법");
     const week = renderCeoWeek(m, st());
-    expect(week).toContain("예상(추정) 금액 계산 방법");
+    expect(week).not.toContain("예상(추정) 금액 계산 방법");   // 주간 보고 붙임은 뺌(사용자 요청 2026-11-30)
+    expect(week).toContain("계산서 미발행");
     expect(renderCeoMonth(m, st())).toContain("세전 이익");
   });
 

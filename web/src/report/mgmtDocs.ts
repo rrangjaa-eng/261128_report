@@ -47,6 +47,7 @@ export function refLabel(r: string): string {
   if ((x = m(/^payg-(.+)$/))) return `출금 묶음(자금항목 ${x[1]})`;
   if ((x = m(/^(pay|req)-(.+)$/))) return `출금 ${x[2]}`;
   if ((x = m(/^ar-(.+)$/))) return `밀린 돈 ${x[1]}`;
+  if (r === "inv") return "계산서 미발행 합계";
   if ((x = m(/^inv-(.+)$/))) return `계산서 ${x[1]}`;
   if ((x = m(/^in-(.+)$/))) return `들어온 돈 ${x[1]}`;
   if ((x = m(/^out-(.+)$/))) return `나간 돈 ${x[1]}`;
@@ -196,7 +197,7 @@ function receivables(m: ReportModel): string {
   const inv = m.monthSales.invoicesDue;
   const b = sub(1, `계산서 아직 안 낸 것 ${inv.length}건`, g(["프로젝트", "계산서 낼 날", "금액(견적)|n"], inv.map((v) =>
     `<tr><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td class="nowrap">${dot(v.date)}${edMark(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : fig(`inv-${v.id}`, v.amount)) + edMark(m, "inv", v.id, "amount", "drop"))}</tr>`),
-    inv.length ? `<tr><th colspan="2">합계 ${inv.length}건</th>${n(w(inv.reduce((s, v) => s + (v.amount ?? 0), 0)))}</tr>` : "") +
+    inv.length ? `<tr><th colspan="2">합계 ${inv.length}건</th>${n(fig("inv", inv.reduce((s, v) => s + (v.amount ?? 0), 0)))}</tr>` : "") +
     remark("행사가 끝났는데 인트라넷에 계산서 발행이 없는 프로젝트(프로젝트 코드). 금액은 인트라넷 견적금액."));
   return a + b;
 }
@@ -365,7 +366,7 @@ export interface MgmtDoc { html: string; rec: Recon[] }
 
 /** 대표 보고 질문 한 줄 = 항목: 대표 보고 금액 | 근거 합계 | 일치. */
 const KEYS: Record<MgmtScreen, [string, string][]> = {
-  week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 밀린 돈"], ["sales", "4. 이번 달 매출"]],
+  week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 밀린 돈"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
   month: [["inout", "1. 지난달 들어온·나간 돈"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 올해 이익"], ["sales", "2. 이달 매출"], ["ar", "4. 밀린 돈"]],
   year: [["profit-ytd", "1. 올해 이익"]],
   team: [],

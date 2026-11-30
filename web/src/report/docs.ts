@@ -221,7 +221,7 @@ function fourWeeks(m: ReportModel, pj: Projection) {
     floor: m.minCash ? { value: m.minCash, label: `늘 남겨 둘 돈 ${short(m.minCash)}` } : undefined,
     low: lowI >= 0 ? { i: lowI, text: `가장 적음 ${md(pj.low.date)} ${short(pj.low.balance)}` } : undefined });
   const wk = (w: { from: string; to: string }, i: number) => `<td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
-  const exLine = hasExp ? `<br>※ 예상(추정) 지급·입금(자금계획에 아직 없는 돈)까지 넣으면 4주 뒤 잔액 <b>${eok(end.endExp)}원</b>. 계산 방법은 붙임.` : "";
+  const exLine = hasExp ? `<br>※ 예상(추정) 지급·입금(자금계획에 아직 없는 돈)까지 넣으면 4주 뒤 잔액 <b>${eok(end.endExp)}원</b>. 계산 방법은 본인 확인표 「예상 금액」.` : "";
   return chart + grid(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n"], pj.weeks.map((w, i) => `<tr>${wk(w, i)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
     remark(`주말 잔액: 자금계획대로 돈이 오간 뒤 남는 돈${keepIncl(m)}.${exLine}`);
 }
@@ -232,11 +232,13 @@ function overdueTable(m: ReportModel) {
     `<tr${edRow("ar", r.key)}><td>${ref(`ar-${r.id}`, esc(r.client))}</td><td>${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}${n(figE(`ar-${r.id}`, r.amount) + edTag(m, "ar", r.key, "amount"))}</tr>`),
     `<tr><th colspan="3">합계 ${od.length}건</th>${n(figE("ar", sum(od)))}</tr>`) : `<p class="plain">없음</p>`;
 }
+/** 계산서 미발행: 합계만(사용자 요청 2026-11-30). 건별 내역은 본인 확인표·경영관리 보고. */
 function invoiceTable(m: ReportModel) {
   const inv = m.monthSales.invoicesDue;
-  return inv.length ? grid(["거래처", "계산서 낼 날", "금액|n"], inv.map((v) =>
-    `<tr${edRow("inv", v.id)}><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td>${dot(v.date)}${edTag(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : figE(`inv-${v.id}`, v.amount)) + edTag(m, "inv", v.id, "amount"))}</tr>`),
-    `<tr><th colspan="2">합계 ${inv.length}건</th>${n(eok(inv.reduce((a, v) => a + (v.amount ?? 0), 0)))}</tr>`) : `<p class="plain">없음</p>`;
+  if (!inv.length) return `<p class="plain">없음</p>`;
+  const noQuote = inv.filter((v) => v.amount == null).length;
+  return grid(["구분", "건수|n", "금액|n"], [`<tr><td>계산서 미발행</td>${n(`${inv.length}건`)}${n(figE("inv", inv.reduce((a, v) => a + (v.amount ?? 0), 0)))}</tr>`]) +
+    remark(`행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트. 금액 = 인트라넷 견적 − 장부 매출.${noQuote ? ` 견적 없는 ${noQuote}건은 금액에 넣지 않음.` : ""} 건별 내역은 본인 확인표.`);
 }
 
 /** 달마다 자금: 그림(달말 잔액·예상·최소 보유현금) + 표(들어올·나갈·달말 잔액·여유) */
@@ -281,9 +283,8 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
     body:
       item(1, `${day(m.fourWeeks.payDate)} 출금 (결재 요청)`, payTable(m, st, pj)) +
       item(2, "앞으로 4주 돈", m.planChanges?.length ? sub(0, "4주 잔액", fourWeeks(m, pj)) + sub(1, "지난주 보고보다 바뀐 일정", changesTable(m)) : fourWeeks(m, pj)) +
-      item(3, "받을 돈", sub(0, "받기로 한 날이 지난 것", overdueTable(m)) + sub(1, "계산서 아직 안 낸 것", invoiceTable(m))),
-    attach: [expectedAnnex(m.fourWeeks.expected, `4주 뒤(${md(end4.to)})`)].filter((x): x is { title: string; body: string } => !!x),
-    pending: !s.complete });
+      item(3, "받을 돈", sub(0, "받기로 한 날이 지난 것", overdueTable(m)) + sub(1, "계산서 미발행", invoiceTable(m))),
+    attach: [], pending: !s.complete });
 }
 
 // ───────── 대표 월간 ─────────
