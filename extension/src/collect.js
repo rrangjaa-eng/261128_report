@@ -227,16 +227,17 @@ export function makeCollector({ replaceSources }) {
     } finally { /* 탭은 위에서 닫음 */ }
   }
 
-  // 인트라넷 목록: 1쪽부터 차례로 열어 표만 읽는다. 빈 쪽이나 앞 쪽과 같은 쪽이 나오면 끝.
+  // 인트라넷 목록: 첫 쪽부터 차례로 열어 표만 읽는다. 빈 쪽이나 앞 쪽과 같은 쪽이 나오면 끝.
   async function intranet(s, kind, source) {
     const tab = await chrome.tabs.create({ url: "about:blank", active: false });
     const parts = {};
     const seen = new Set();
     let rows = 0, ended = false;
     try {
+      // 다음 쪽 = 지금까지 받은 줄 수만큼 건너뛴 쪽(page 는 줄 수, intranetPageUrl).
       for (let n = 1; n <= MAX_PAGES && !ended; n++) {
         const wait = waitCaptured(tab.id, (m) => m.source === source, 30000);
-        await chrome.tabs.update(tab.id, { url: intranetPageUrl(kind, n) });
+        await chrome.tabs.update(tab.id, { url: intranetPageUrl(kind, rows) });
         const got = await wait;
         if (!got) {
           if (n === 1) throw new Error("목록을 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음)");

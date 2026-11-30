@@ -40,8 +40,10 @@ describe("위하고 화면 주소", () => {
 
 describe("인트라넷 쪽 넘기기", () => {
   it("쪽 주소", () => {
-    expect(intranetPageUrl("project", 3)).toBe("https://intranet.plant8.co.kr/project/index/?page=3");
-    expect(intranetPageUrl("payment", 1)).toBe("https://intranet.plant8.co.kr/payment/index/?page=1");
+    // page 는 건너뛸 줄 수(실제 2쪽 링크 ?page=10). 첫 쪽은 page 없이.
+    expect(intranetPageUrl("project", 0)).toBe("https://intranet.plant8.co.kr/project/index/");
+    expect(intranetPageUrl("project", 10)).toBe("https://intranet.plant8.co.kr/project/index/?page=10");
+    expect(intranetPageUrl("payment", 20)).toBe("https://intranet.plant8.co.kr/payment/index/?page=20");
   });
   it("같은 줄이 다시 나오면 같은 쪽으로 본다(끝쪽 다음)", () => {
     const a = [{ 번호: "1", 이름: "가" }], b = [{ 번호: "1", 이름: "가" }], c = [{ 번호: "2", 이름: "나" }];

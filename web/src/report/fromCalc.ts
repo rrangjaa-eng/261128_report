@@ -7,7 +7,7 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import { runIntegrity } from "../calc/integrity";
 import { normalizeJournal, normDate, type JournalLine, type RawRow } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
-import { startingCash, parsePlan, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
+import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables } from "../calc/receivables";
 import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
@@ -19,8 +19,10 @@ import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
 import { budgetOutlook } from "../calc/budget";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
 import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
-import { linkStats, share } from "../calc/keys";
+import { linkStats, share, tradeKey } from "../calc/keys";
 import { advise } from "../calc/advice";
+import { planFromParts } from "../calc/parts";
+import { repeatsCheck } from "./repeats";
 import { groupOf, inGroup, isExpense } from "../calc/accounts";
 import { parseLooseAmount } from "../calc/money";
 import { payProject } from "../calc/payments";
@@ -46,18 +48,9 @@ function bookDate(lines: JournalLine[], today: string): string | null {
   return d || null;
 }
 
-/** 자금계획 상세: 조각 열쇠의 date(YYYYMM…)가 계획월. 같은 줄이 여러 조각에 있어도 조각마다 따로 받은 것이라 그대로 둔다. */
-function planItems(c: Captures): { items: PlanItem[]; unreadable: number } {
-  const items: PlanItem[] = [];
-  let unreadable = 0;
-  for (const [key, rs] of rows(c, "wehago_plan_detail")) {
-    const ym = (new URLSearchParams(key).get("date") ?? "").slice(0, 6);
-    const r = parsePlan(rs, /^\d{6}$/.test(ym) ? ym : undefined);
-    // id 는 조각 안 줄 번호라 조각끼리 겹친다 → 조각 열쇠를 붙여 하나로.
-    for (const it of r.items) items.push({ ...it, id: `${it.id}@${ym || key}` });
-    unreadable += r.unreadable.length;
-  }
-  return { items, unreadable };
+/** 자금계획 상세: 조각 열쇠의 date(YYYYMM…)가 계획월. 같은 줄이 다른 조각에 또 들어 있으면 한 번만(parts.ts). */
+function planItems(c: Captures): { items: PlanItem[]; unreadable: number; dropped: number; zero: number } {
+  return planFromParts(Object.entries(c.wehago_plan_detail?.parts ?? {}).map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[] })));
 }
 
 /** 월간 보고가 다룰 달: 기준일이 그 달 마지막 날이면 그 달, 아니면 지난달(마감된 달). YYYYMM */
@@ -208,36 +201,45 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   // ── 매출·매입 ──
   const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);
   const uninv = uninvoiced(projects, asOf);
-  const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote ?? 0 }));
+  const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote ?? null }));
   const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
-    const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [t.tradeCode || t.tradeName, t.amount]));
+    // byTrade 와 같은 열쇠(tradeKey, 코드 없는 줄만 이름)로 이번 달과 올해를 잇는다. 원문 코드(앞 0)가 달라도 같은 거래처.
+    const k = (t: { tradeCode: string; tradeName: string }) => tradeKey(t.tradeCode) || t.tradeName;
+    const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [k(t), t.amount]));
     return byTrade(lines, yearStart, asOf, side).slice(0, 15).map((t) => ({
-      id: rid(t.tradeCode || t.tradeName), client: t.tradeName, month: m.get(t.tradeCode || t.tradeName) ?? 0, ytd: t.amount,
+      id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount,
     }));
   };
 
   // 지난달 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
   const byVoucher = new Map<string, JournalLine[]>();
   for (const l of lines) { const k = `${l.date}-${l.voucher}`; (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
+  // 묶는 열쇠는 거래처코드(없으면 상대 계정코드). 이름은 보이는 글자로만 쓴다(이름이 같은 다른 거래처를 합치거나, 이름 표기가 다른 같은 거래처를 나누지 않게).
   const cashMoves = (from: string, to: string) => {
-    const ins = new Map<string, { amount: number; ids: string[] }>(), outs = new Map<string, { amount: number; ids: string[] }>();
+    const ins = new Map<string, { label: string; amount: number; ids: string[] }>(), outs = new Map<string, { label: string; amount: number; ids: string[] }>();
     for (const l of lines) {
       if (l.date < from || l.date > to || !isCash(l.account)) continue;
       const other = byVoucher.get(`${l.date}-${l.voucher}`)!.find((x) => !isCash(x.account));
       if (!other) continue; // 계좌 간 이체
-      const label = l.tradeName || other.tradeName || other.accountName || other.account;
+      const own = tradeKey(l.tradeCode), oth = tradeKey(other.tradeCode);
+      const key = own ? `t:${own}` : oth ? `t:${oth}` : `a:${other.account}`;
+      const label = own ? l.tradeName || l.tradeCode : oth ? other.tradeName || other.tradeCode : other.accountName || other.account;
       const net = l.debit - l.credit;
       const bucket = net >= 0 ? ins : outs;
-      const v = bucket.get(label) ?? { amount: 0, ids: [] };
+      const v = bucket.get(key) ?? { label, amount: 0, ids: [] };
       v.amount += Math.abs(net); v.ids.push(lineId(l));
-      bucket.set(label, v);
+      bucket.set(key, v);
     }
     return { ins, outs };
   };
-  const top = (m: Map<string, { amount: number; ids: string[] }>, pre: "in" | "out"): FlowItem[] => {
+  const top = (m: Map<string, { label: string; amount: number; ids: string[] }>, pre: "in" | "out"): FlowItem[] => {
     const xs = [...m.entries()].sort((a, b) => b[1].amount - a[1].amount);
     const head = xs.slice(0, 6), rest = xs.slice(6);
-    const items = head.map(([label, v], i) => { const id = `${pre}${i}`; evSigned(`${pre}-${id}`, v.ids, pre === "in" ? 1 : -1); return { id, label, amount: v.amount }; });
+    // 이름이 같은 다른 거래처(코드가 다름)는 코드를 붙여 두 줄이 같아 보이지 않게.
+    const n = new Map<string, number>();
+    for (const [, v] of head) n.set(v.label, (n.get(v.label) ?? 0) + 1);
+    for (const [k, v] of head) if (n.get(v.label)! > 1) v.label = `${v.label} (${k.slice(2)})`;
+    const items = head.map(([, { label, ...v }], i) => { const id = `${pre}${i}`; evSigned(`${pre}-${id}`, v.ids, pre === "in" ? 1 : -1); return { id, label, amount: v.amount }; });
     if (rest.length) {
       const ids = rest.flatMap(([, v]) => v.ids);
       evSigned(`${pre}-rest`, ids, pre === "in" ? 1 : -1);
@@ -350,6 +352,10 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     const p = share(s);
     checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}` });
   }
+  // 같은 자료를 여러 번 받아 다른 조각에 또 들어 있던 줄: 한 번만 셌다(예전엔 그대로 더해 같은 건이 여러 번 보였음).
+  const overlap = [...(inp.overlap ?? []).filter((o) => o.source !== "wehago_plan_detail"), ...(plan.dropped ? [{ label: "위하고 자금계획(상세)", dropped: plan.dropped }] : [])];
+  if (plan.zero) checks.push({ status: "ok", title: "0원 자금계획 줄 · 뺌", detail: `${plan.zero}줄(들고 나는 돈 없음)` });
+  if (overlap.length) checks.push({ status: "ok", title: "겹쳐 받은 줄 · 한 번만 셈", detail: overlap.map((o) => `${o.label} ${o.dropped.toLocaleString("ko-KR")}줄`).join(", ") });
   if (lateOut.paid.length) {
     // 예정일 지난 자금계획 지급 중 장부에서 이미 낸 것으로 확인돼 예상 출금에서 뺀 줄(다시 세지 않음)
     const byId = new Map(plan.items.map((x) => [x.id, x]));
@@ -396,5 +402,6 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
     costAccounts, unplannedRequests, evidence,
   };
+  model.checks.push(repeatsCheck(model));
   return { model, missing };
 }

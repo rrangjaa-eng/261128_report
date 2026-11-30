@@ -4,6 +4,7 @@ import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
+import { dedupeAcrossParts, paymentKey, planRowKey, projectKey, rowKey } from "./parts";
 
 export interface CheckInputs {
   /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
@@ -14,12 +15,15 @@ export interface CheckInputs {
   trial: { part: string; rows: RawRow[]; asOf: string | null; asOfFrom: string } | null;
   /** 자료마다 받은 줄 수와 화면 전체 건수(모든 조각에 전체건수가 있을 때만 더함, 아니면 null). */
   counts: { source: string; label: string; received: number; reported: number | null }[];
-  /** 잇는 키 점검용 원문 줄(없으면 빈 목록). 자금계획은 상세(거래처 줄), 초기이월은 모든 조각. */
+  /** 잇는 키 점검용 원문 줄(없으면 빈 목록). 자금계획은 상세(거래처 줄), 초기이월은 모든 조각.
+   *  조각끼리 겹친 같은 줄은 한 번만(parts.ts). 뺀 줄 수는 overlap. */
   /** wehago_journal_prev(작년 분개장) 줄. 자료가 없으면 null. 올해 journalRows 와 절대 합치지 않는다. */
   prevJournalRows?: RawRow[] | null;
   /** wehago_trial_balance_prev(작년 12/31 시산표). asOf 는 info.기준일(YYYYMMDD), 모르면 null. 자료가 없으면 null. */
   prevTrial?: { rows: RawRow[]; asOf: string | null } | null;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
+  /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
+  overlap?: { source: string; label: string; dropped: number }[];
 }
 
 const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
@@ -53,11 +57,20 @@ export function inputsFromCaptures(c: Captures): CheckInputs {
 
   const pt = latest(entries(c, "wehago_trial_balance_prev"));
   const all = (s: string) => entries(c, s).flatMap(([, p]) => p.rows);
+  // 같은 줄이 다른 조각에 또 있으면 한 번만(같은 건을 두 번 세지 않게).
+  const overlap: NonNullable<CheckInputs["overlap"]> = [];
+  const once = (s: string, keyOf: (r: RawRow, part: string) => string) => {
+    const r = dedupeAcrossParts(entries(c, s).map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[] })), keyOf);
+    if (r.dropped) overlap.push({ source: s, label: c[s]!.label, dropped: r.dropped });
+    return r.rows;
+  };
   return {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? all("wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
-    planRows: all("wehago_plan_detail"), loanRows: all("wehago_loans"), openingAllRows: all("wehago_opening"),
-    projectRows: all("intranet_projects"), paymentRows: all("intranet_payments"),
+    planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
+    openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
+    projectRows: once("intranet_projects", projectKey), paymentRows: once("intranet_payments", paymentKey),
+    overlap,
   };
 }
