@@ -396,6 +396,12 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .own-set { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 4px 0 14px; font-size: 14px; }
 .own-set label { font-weight: 600; }
 .own-set input { font: inherit; min-height: 36px; width: 170px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+/* 팀 목표 넣기: 팀마다 한 줄(이름 · 금액 · 원), 저장은 맨 아래 */
+.own-goals { display: grid; gap: 6px; margin: 8px 0 4px; max-width: 420px; font-size: 14px; }
+.own-goals label { display: grid; grid-template-columns: minmax(6em, 1fr) minmax(0, 170px) auto; gap: 8px; align-items: center; }
+.own-goals label span:first-child { font-weight: 600; }
+.own-goals input { font: inherit; min-height: 36px; width: 100%; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+.own-goals .tool-btn { justify-self: start; }
 /* 지급: 대량이체 파일 */
 .transfer h3 { font-size: 15px; font-weight: 700; margin: 18px 0 0; }
 .transfer .warn, .transfer h3.warn { color: var(--warn); }

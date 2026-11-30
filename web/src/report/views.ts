@@ -28,6 +28,28 @@ export const OWN_PARTS = [["cash", "자금"], ["pl", "매출·이익"], ["proj",
 export type OwnPart = (typeof OWN_PARTS)[number][0];
 const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 
+/** 팀별 실적: 매출·목표·이익(부서 코드). 목표는 여기서 넣는다(한 해 매출 목표, 이 브라우저 저장). 부서별 손익은 접어 둔다. */
+function teamSection(m: ReportModel): string {
+  const hasT = m.teams.some((t) => t.targetYtd);
+  const goalOf = (t: ReportModel["teams"][number]) => (t.targetMonth ? t.targetMonth * 12 : 0);
+  const head = ["팀", "이번 달 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 이익|n"];
+  const body = m.teams.map((t) =>
+    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">목표 ${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">목표 ${won(t.targetYtd)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td>` : ""}<td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td></tr>`);
+  const real = m.teams.filter((t) => t.id !== "unknown");
+  const form = real.length ? `<details class="more no-print" id="r-team-goal"${hasT ? "" : " open"}><summary>팀 목표 ${hasT ? "고치기" : "넣기"} (${m.asOf.slice(0, 4)}년 매출)</summary>
+<form class="own-goals" id="own-targets">${real.map((t) => `<label><span>${esc(t.name)}</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button></form>
+<p class="meta">한 해 매출 목표. 달 목표는 1/12, 누계 목표는 1/12 × 지난 달 수로 셉니다.</p></details>` : "";
+  const d = m.deptPL ?? [];
+  const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
+  const depts = d.length ? `<details class="more" id="r-o-dept"><summary>부서별 손익 ${d.length}곳 (올해)</summary>
+<p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함). 감가상각비는 장부에 들어온 만큼만이라 회사 이익 표와 다를 수 있습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다.</p>
+${table(["부서", "매출|n", "원가 + 판관비|n", "이익|n"], d.map((x) =>
+  `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${won(x.ytd.revenue)}</td><td class="n">${won(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${won(x.ytd.sga)}</span></td><td class="n"><b>${won(pl(x.ytd))}</b></td></tr>`),
+  `<tr><th>합계</th><td class="n">${won(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${won(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${won(d.reduce((a, x) => a + pl(x.ytd), 0))}</td></tr>`)}
+</details>` : "";
+  return table(head, body) + form + depts;
+}
+
 export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash"): string {
   const pj = projection(m, st);
   const y = m.asOf.slice(0, 4);
@@ -105,6 +127,18 @@ ${m.overdue.length ? table(["거래처", "약속일", "금액(원)|n", ""], m.ov
   `<td>${esc(r.client)}<span class="sub">${r.daysLate}일 지남</span></td><td>${md(r.dueDate)}</td><td class="n">${won(r.amount)}</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td>`, 4)),
   `<tr><th colspan="2">합계</th><td class="n">${won(sum(m.overdue))}</td><td></td></tr>`) : `<p>없습니다.</p>`}
 
+${m.unplannedPayables?.length ? `<h3 id="r-ap">자금계획에 없는 갚을 돈 <span class="meta">4주 전망에 안 들어 있음</span></h3>
+<p class="meta">장부에 외상매입금·미지급금이 남았는데 자금계획에 그 거래처 지급이 없거나 모자란 곳(거래처코드 기준). 낼 돈이면 위하고 자금계획에 넣으세요.</p>
+${table(["거래처", "장부 잔액|n", "자금계획 지급|n", "빠진 돈|n"], m.unplannedPayables.map((x) =>
+  `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}</td><td class="n">${won(x.balance)}</td><td class="n">${won(x.planned)}</td><td class="n"><b>${won(x.gap)}</b></td></tr>`),
+  `<tr><th colspan="3">합계 ${m.unplannedPayables.length}곳</th><td class="n">${won(m.unplannedPayables.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}` : `<p class="meta" id="r-ap">장부의 갚을 돈은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}
+
+${m.collection?.length ? `<details class="more" id="r-o-coll"><summary>거래처별 입금까지 걸린 날 (올해 다 받은 매출 ${m.collection.reduce((a, c) => a + c.count, 0)}건)</summary>
+<p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 지금 매출일 + 60일로 예상합니다. 60일보다 늦는 곳은 굵게.</p>
+${table(["거래처", "건수|n", "받은 돈|n", "평균|n", "가장 늦음|n"], m.collection.map((c) =>
+  `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${c.count}</td><td class="n">${won(c.amount)}</td><td class="n">${c.avgDays > 60 ? `<b>${c.avgDays}일</b>` : `${c.avgDays}일`}</td><td class="n">${c.maxDays}일</td></tr>`))}
+</details>` : ""}
+
 <details class="more" id="r-o-flow"><summary>달마다 자금 (${month(m.asOf.slice(0, 7))}까지 실제, 그 뒤 자금계획)</summary>
 ${table(["달", "들어온·올|n", "나간·갈|n", "달말 잔액|n"], allFlows.map((f) =>
   `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n">${won(f.end)}</td></tr>`))}
@@ -121,8 +155,7 @@ ${profitTable(p, false)}
 <h3>계산서 낼 것</h3>
 ${s.invoicesDue.length ? table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${v.amount == null ? "견적 없음" : won(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
 <h3 id="r-o-team">팀별 실적</h3>
-${table(m.teams.some((t) => t.targetYtd) ? ["팀", "이번 달 / 목표|n", "올해 / 목표|n", "달성|n"] : ["팀", "이번 달|n", "올해|n"], m.teams.map((t) =>
-  `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">${won(t.targetYtd)}</span>` : ""}</td>${m.teams.some((x) => x.targetYtd) ? `<td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td>` : ""}</tr>`))}
+${teamSection(m)}
 <h3 id="r-inout">${month(lm.month)} 들어오고 나간 돈${pend(lm.complete)}</h3>
 ${table(["내용", "금액(원)|n", ""], [
   ...lm.inItems.map((x) => row(m, `in-${x.id}`, `<td>들어옴 · ${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td class="n">${evBtn(m, `in-${x.id}`)}</td>`, 3)),

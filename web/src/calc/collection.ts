@@ -1,0 +1,42 @@
+// 입금 습관: 거래처마다 매출 뒤 실제로 며칠 만에 돈을 받았나(예전 프로그램 insights 9).
+// 다 받은 매출(receivables.ts settled: 먼저 난 매출부터 들어온 돈으로 지움)만 센다. 거래처는 거래처코드로만 묶는다.
+// 전망은 바꾸지 않는다: 자금계획에 없는 미수는 지금처럼 매출일 + 60일로 두고, 그 가정이 실제와 얼마나 다른지 보여만 준다(성공 기준 ②).
+import type { TradeReceivable } from "./receivables";
+import type { CheckResult } from "./checks";
+import { tradeKey } from "./keys";
+
+export interface CollectionHabit {
+  tradeCode: string; tradeName: string;
+  /** 다 받은 매출 건수·금액 */
+  count: number; amount: number;
+  /** 금액으로 가중한 평균 걸린 날 */
+  avgDays: number;
+  maxDays: number;
+}
+
+/** from(YYYYMMDD) 이후에 다 받은 것만. assumedDays: 지금 전망에 쓰는 가정(매출일 + N일). */
+export function collectionHabits(trades: TradeReceivable[], from: string, assumedDays = 60): { habits: CollectionHabit[]; check: CheckResult } {
+  const habits: CollectionHabit[] = [];
+  for (const t of trades) {
+    if (!/^\d+$/.test(t.tradeCode.trim()) || !tradeKey(t.tradeCode)) continue; // 코드 없는 거래처(이름 열쇠)는 안 셈
+    const xs = t.settled.filter((s) => s.paidOn >= from && s.amount > 0);
+    if (!xs.length) continue;
+    const amount = xs.reduce((s, x) => s + x.amount, 0);
+    habits.push({
+      tradeCode: t.tradeCode, tradeName: t.tradeName, count: xs.length, amount,
+      avgDays: Math.round(xs.reduce((s, x) => s + x.days * x.amount, 0) / amount),
+      maxDays: Math.max(...xs.map((x) => x.days)),
+    });
+  }
+  habits.sort((a, b) => b.amount - a.amount);
+  const slow = habits.filter((h) => h.avgDays > assumedDays);
+  const total = habits.reduce((s, h) => s + h.amount, 0);
+  const all = total ? Math.round(habits.reduce((s, h) => s + h.avgDays * h.amount, 0) / total) : null;
+  const check: CheckResult = {
+    id: "collection-days", title: `입금까지 걸린 날 · 가정(매출일 + ${assumedDays}일)과 비교`,
+    status: !habits.length ? "unknown" : slow.length ? "unknown" : "ok",
+    detail: !habits.length ? "올해 다 받은 매출이 없어 잴 수 없습니다."
+      : `올해 다 받은 매출 ${habits.reduce((s, h) => s + h.count, 0)}건, 평균 ${all}일.${slow.length ? ` ${slow.length}곳은 평균 ${assumedDays}일보다 늦게 받음: ${slow.slice(0, 3).map((h) => `${h.tradeName || h.tradeCode} ${h.avgDays}일`).join(", ")}${slow.length > 3 ? ` 외 ${slow.length - 3}곳` : ""}. 자금계획에 없는 이 거래처 미수는 예상 입금이 실제보다 이르게 잡혀 있습니다.` : ` 모든 거래처가 ${assumedDays}일 안에 받았습니다.`}`,
+  };
+  return { habits, check };
+}

@@ -19,7 +19,12 @@ export interface FourWeeks {
   weeks: { from: string; to: string }[];          // 4개
   flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)
   expected: ExpectedItem[];                        // 예상: 잔액에 넣지 않고 "예상까지 넣으면"으로 따로 보인다
+  /** 4주 안 자금계획 줄 하나하나(금요일 출금 포함). 인쇄 때 남겨 다음 주에 "바뀐 일정"을 찾는다. */
+  plan?: PlanFlow[];
 }
+
+/** 자금계획 한 줄. key = 거래처코드(없으면 item:자금항목 코드) — 받을 때마다 바뀌는 줄 번호 대신 쓰는 묶음 열쇠. */
+export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
@@ -43,8 +48,12 @@ export interface CashEvent { date: string; kind: "대출 상환" | "세금"; lab
 /** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
 export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[] }
 
-/** 7. 팀별 실적 대 목표. */
-export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won; targetMonth: Won; actualMonth: Won }
+/** 7. 팀별 실적 대 목표. 팀 = 분개장 부서 코드. 목표는 본인이 넣은 한 해 매출 목표(달마다 1/12).
+ *  profit: 그 부서의 매출 − 원가 − 판관비(급여 포함, 장부 감가상각 그대로). 모르면 null. */
+export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won; targetMonth: Won; actualMonth: Won; profitYtd?: Won | null; profitMonth?: Won | null }
+
+/** 부서별 손익(본인 화면). team: 매출이 있는 부서(팀). */
+export interface DeptPL { id: string; name: string; team: boolean; month: { revenue: Won; cost: Won; sga: Won }; ytd: { revenue: Won; cost: Won; sga: Won } }
 
 /** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
 export interface ProfitPeriod extends Completeness { label: string; revenue: Won; cost: Won; depreciation: Won }
@@ -115,4 +124,12 @@ export interface ReportModel {
   costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
   unplannedRequests: PaymentRequest[];  // 자금계획에 없는 지급 요청: 본인이 체크한 것만 금요일 출금에 더한다
   evidence: Record<string, EvidenceLine[]>; // 항목(ref) → 근거 전표 줄. 줄 합 = 그 숫자
+  /** 부서별 손익(팀 수익). 없으면 빈 목록. */
+  deptPL?: DeptPL[];
+  /** 거래처별 입금까지 걸린 날(올해 다 받은 매출). */
+  collection?: { id: string; client: string; count: number; amount: Won; avgDays: number; maxDays: number }[];
+  /** 장부에 갚을 돈이 남았는데 자금계획 지급이 없거나 모자란 거래처. 전망에는 안 넣음. */
+  unplannedPayables?: { id: string; client: string; balance: Won; planned: Won; gap: Won }[];
+  /** 지난주 인쇄한 보고보다 바뀐 4주 일정(큰 차이 순). 지난 기록이 없으면 null. */
+  planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;
 }

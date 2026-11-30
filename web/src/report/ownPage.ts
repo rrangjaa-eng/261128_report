@@ -7,6 +7,9 @@ import { buildOwn, type OwnData } from "./fromCalc";
 import { esc, won } from "./format";
 
 const MIN_CASH = "minCash";
+/** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
+export const TEAM_TARGETS = "teamTargets";
+export type TeamTargets = Record<string, Record<string, number>>;
 
 // app.ts(시안용, 가짜 자료를 불러옴)와 같은 동작. 실제 사이트가 가짜 자료 모듈을 싣지 않게 따로 둔다.
 function toggleEvidence(root: ParentNode, r: string, open?: boolean) {
@@ -39,6 +42,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
   let data: OwnData | null = null;
   let all: Captures = {};
   let minCash: number | null = null;
+  let goals: TeamTargets = {};
+  const goalsNow = () => goals[today().slice(0, 4)] ?? {};
   let loaded = false;
   const st: ViewState = { added: new Set() };
   let part: OwnPart = "cash";
@@ -63,7 +68,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
   }
 
   function rebuild() {
-    try { data = buildOwn(all, today(), { minCash }); }
+    try { data = buildOwn(all, today(), { minCash, targets: goalsNow() }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     draw();
   }
@@ -89,6 +94,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
   });
   el.addEventListener("submit", async (e) => {
     const f = (e.target as HTMLElement).closest("form");
+    if (f?.id === "own-targets") {
+      e.preventDefault();
+      const y = today().slice(0, 4), next: Record<string, number> = {};
+      f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => { const d = i.value.replace(/[^\d]/g, ""); if (d && Number(d) > 0) next[i.name] = Number(d); });
+      goals = { ...goals, [y]: next };
+      await backend.set(TEAM_TARGETS, goals).catch(() => {});
+      rebuild();
+      return;
+    }
     if (f?.id !== "own-set") return;
     e.preventDefault();
     const raw = String(new FormData(f).get("minCash") ?? "").replace(/[^\d]/g, "");
@@ -100,10 +114,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
-    state: () => ({ data, st, captures: all, minCash }),
+    state: () => ({ data, st, captures: all, minCash, targets: goalsNow() }),
     async show(captures: Captures) {
       all = captures;
-      if (!loaded) { const v = await backend.get(MIN_CASH).catch(() => null); minCash = typeof v === "number" ? v : null; loaded = true; }
+      if (!loaded) {
+        const v = await backend.get(MIN_CASH).catch(() => null); minCash = typeof v === "number" ? v : null;
+        const g = await backend.get(TEAM_TARGETS).catch(() => null); goals = g && typeof g === "object" ? (g as TeamTargets) : {};
+        loaded = true;
+      }
       rebuild();
     },
   };
