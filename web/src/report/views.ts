@@ -58,7 +58,7 @@ ${m.unplannedRequests.length ? table(["", "요청일", "거래처 · 내용", "�
 <h3>앞으로 4주</h3>
 ${table(["주", "들어올|n", "나갈|n", "주말 잔액|n"], pj.weeks.map((w, i) =>
   `<tr id="r-fw-w${i}"><td>${md(w.from)}~${md(w.to)}</td><td class="n">${won(w.in)}${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n"><b>${won(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${won(w.endExp)}</span>` : ""}</td></tr>`))}
-<p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분: 자금계획과 위 금요일 출금). 예상까지 넣으면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.</p>
+<p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분: 자금계획과 위 금요일 출금). 최소 보유현금 ${won(m.minCash)}원을 빼면 여유 <strong>${won(pj.low.balance - m.minCash)}원</strong>. 예상까지 넣으면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.</p>
 <h3 id="r-exp">예상 금액(잔액에 안 넣음)</h3>
 <p class="meta">자금계획에 아직 없는 프로젝트 지급·입금 예상. 대표 보고에는 "예상까지" 작은 글씨로만 나갑니다.</p>
 ${m.fourWeeks.expected.length ? table(["날", "내용", "금액(원)|n"], m.fourWeeks.expected.map((e) =>

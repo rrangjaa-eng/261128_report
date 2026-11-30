@@ -21,3 +21,13 @@ export const ref = (r: string, html: string) => `<a class="ref" href="#own/${esc
 export const fig = (r: string, n: Won) => ref(r, won(n));
 
 export const PENDING = `<span class="pending">아직 다 안 들어옴</span>`;
+
+/** 대표 보고용 읽기 쉬운 금액: 4억 4,770만 · 8,410만 · 0. 만 원 아래는 반올림(1만 원 미만은 원 그대로). */
+export const eok = (n: Won) => {
+  const a = Math.abs(n), s = n < 0 ? "−" : "";
+  if (a > 0 && a < 1e4) return `${s}${won(a)}원`;
+  const r = Math.round(a / 1e4), e = Math.floor(r / 1e4), m = r % 1e4;
+  if (!e && !m) return "0";
+  return s + [e ? `${e.toLocaleString("ko-KR")}억` : "", m ? `${m.toLocaleString("ko-KR")}만` : ""].filter(Boolean).join(" ");
+};
+export const figE = (r: string, n: Won) => ref(r, eok(n));

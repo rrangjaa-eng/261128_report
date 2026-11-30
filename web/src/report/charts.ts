@@ -30,10 +30,11 @@ function scale(vals: number[], zero: boolean) {
 }
 const svg = (h: number, label: string, body: string) =>
   `<figure class="chart"><svg viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="${esc(label)}" font-size="11" font-family="inherit">${body}</svg></figure>`;
-const legend = (items: { label: string; dashed?: boolean; fill?: string; tick?: boolean }[], y = 10) => {
+const legend = (items: { label: string; dashed?: boolean; fill?: string; tick?: boolean; floor?: boolean }[], y = 10) => {
   let x = 0;
   return items.map((it) => {
     const sw = it.tick ? `<line x1="${x + 6}" x2="${x + 6}" y1="${y - 7}" y2="${y + 5}" stroke="${INK}" stroke-width="2"/>`
+      : it.floor ? `<line x1="${x}" x2="${x + 18}" y1="${y}" y2="${y}" stroke="${LIGHT}" stroke-width="3" stroke-dasharray="2 3"/>`
       : it.fill ? `<rect x="${x}" y="${y - 6}" width="12" height="10" fill="${it.fill}"/>`
       : `<line x1="${x}" x2="${x + 18}" y1="${y}" y2="${y}" stroke="${it.dashed ? MID : INK}" stroke-width="2"${it.dashed ? ` stroke-dasharray="5 3"` : ""}/>`;
     const out = `${sw}<text x="${x + (it.tick ? 16 : it.fill ? 17 : 23)}" y="${y + 4}" fill="${TXT}">${esc(it.label)}</text>`;
@@ -47,9 +48,9 @@ export interface LineSeries { label: string; values: (number | null)[]; dashed?:
  * 꺾은선(돈의 흐름). x 는 칸 이름, series[0] 은 확정(검정 실선), 그다음은 예상(회색 점선).
  * low: 가장 낮은 곳에 점과 이름표. floor: 0 아래로 내려가면 0 선을 진하게.
  */
-export function lineChart(o: { label: string; x: string[]; series: LineSeries[]; low?: { i: number; text: string }; xEvery?: number; height?: number }) {
-  const H = o.height ?? 220, pl = 46, pr = 64, pt = o.series.length > 1 ? 26 : 12, pb = 24;
-  const vals = o.series.flatMap((s) => s.values.filter((v): v is number => v != null));
+export function lineChart(o: { label: string; x: string[]; series: LineSeries[]; low?: { i: number; text: string }; xEvery?: number; height?: number; floor?: { value: number; label: string } }) {
+  const H = o.height ?? 220, pl = 46, pr = 64, pt = o.series.length > 1 || o.floor ? 26 : 12, pb = 24;
+  const vals = [...o.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...(o.floor ? [o.floor.value] : [])];
   const { lo, hi, ticks } = scale(vals, false);
   const n = o.x.length;
   const X = (i: number) => pl + (n === 1 ? (W - pl - pr) / 2 : (i * (W - pl - pr)) / (n - 1));
@@ -79,8 +80,11 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
     ? (() => { const v = o.series[0].values[o.low!.i]!; const x = X(o.low!.i), y = Y(v); const right = x < W / 2;
         return `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${x + (right ? 8 : -8)}" y="${y + 16}" text-anchor="${right ? "start" : "end"}" fill="${INK}">${esc(o.low!.text)}</text>`; })()
     : "";
-  const leg = o.series.length > 1 ? `<g transform="translate(${pl},4)">${legend(o.series.map((s, k) => ({ label: s.label, dashed: s.dashed ?? k > 0 })))}</g>` : "";
-  return svg(H, o.label, grid + xl + lines + endText + low + leg);
+  // 최소 보유현금 같은 기준선: 굵은 회색 점선(데이터 선 밑에 깔림).
+  const floor = o.floor ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(o.floor.value)}" y2="${Y(o.floor.value)}" stroke="${LIGHT}" stroke-width="3" stroke-dasharray="2 3"/>` : "";
+  const legItems = [...(o.series.length > 1 || o.floor ? o.series.map((s, k) => ({ label: s.label, dashed: s.dashed ?? k > 0 })) : []), ...(o.floor ? [{ label: o.floor.label, floor: true }] : [])];
+  const leg = legItems.length ? `<g transform="translate(${pl},4)">${legend(legItems)}</g>` : "";
+  return svg(H, o.label, grid + xl + floor + lines + endText + low + leg);
 }
 
 /** 가로 막대 + 목표 눈금(팀 실적 대 목표). 막대 = 실적(진회색), 세로 눈금 = 목표(검정). */

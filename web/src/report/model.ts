@@ -77,6 +77,8 @@ export interface ReportModel {
   company: string;
   asOf: string;                 // 기준일(오늘)
   sample: boolean;              // 가짜 자료면 true — 화면 위에 "시안" 표시
+  /** 최소 보유현금(늘 남겨 둘 돈). 여유 = 가장 적을 때 잔액 − 이것. 정하지 않았으면 0. */
+  minCash: Won;
 
   // 대표 주간
   payouts: Payout[];

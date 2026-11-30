@@ -88,11 +88,14 @@ describe("보고 화면 시안", () => {
 describe("지급 요청 대조", () => {
   it("금요일 출금마다 지급요청서 대조 결과: 요청자·날, 요청서 없음, 금액 다름", () => {
     const m = makeSample();
-    const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain("요청서 없음");
-    expect(h).toContain("요청 금액 12,100,000");
+    const own = renderOwn(m, { added: new Set() });   // 요청자·날·요청 금액(원)은 본인 확인표에
+    expect(own).toContain("요청서 없음");
+    expect(own).toContain("요청 금액 12,100,000");
+    expect(own).toContain("김민수 <span class=\"nowrap\">11/24</span>");
+    const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 있음·없음·금액 다름만
     expect(h).toContain("[P2611] 시상식 음향");
-    expect(h).toContain("김민수 <span class=\"nowrap\">11/24</span>");
+    expect(h).toContain("금액 다름");
+    expect(h).toContain("요청 1,210만");
     expect(h).toContain("지급요청서 없음");
     const h2 = renderCeoWeek(m, { added: new Set(["q1"]) });
     expect(h2).toContain("자금계획에 없던 요청");
@@ -116,5 +119,30 @@ describe("프로젝트 예산", () => {
     expect(pj.weeks[3].endExp - pj.weeks[3].end).toBe(net);
     m.fourWeeks.expected = [];
     expect(projection(m, { added: new Set() }).weeks[3].end).toBe(pj.weeks[3].end);
+  });
+});
+
+describe("대표가 한 번에 알아보는 보고", () => {
+  it("금액은 억·만 원, 여유 = 가장 적을 때 잔액 − 최소 보유현금", async () => {
+    const { eok } = await import("./format");
+    expect(eok(447_700_000)).toBe("4억 4,770만");
+    expect(eok(84_100_000)).toBe("8,410만");
+    expect(eok(100_000_000)).toBe("1억");
+    expect(eok(-12_345_678)).toBe("−1,235만");
+    expect(eok(0)).toBe("0");
+    expect(eok(5_000)).toBe("5,000원");
+    const m = makeSample();
+    const pj = projection(m, { added: new Set() });
+    const h = renderCeoWeek(m, { added: new Set() });
+    expect(h).toContain(eok(pj.low.balance - m.minCash));
+    expect(h).toContain("최소 보유현금");
+    expect(h.replace(/<title>[^<]*<\/title>/g, "")).not.toMatch(/\d{1,3},\d{3},\d{3}/);   // 원 단위 9자리 숫자가 보고서 글에 없음(그림에 올리면 나오는 것만 원 단위)
+  });
+  it("최소 보유현금보다 적어지면 판단이 '모자람'이고 확인 필요 사항에 오른다", () => {
+    const m = makeSample();
+    m.minCash = 400_000_000;
+    const h = renderCeoWeek(m, { added: new Set() });
+    expect(h).toContain("<b>모자람</b>");
+    expect(h).toContain("최소 보유현금보다 적어짐");
   });
 });
