@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { prevYearJournal } from "./prev";
+import { prevYearJournal, carryForwardMatch } from "./prev";
 import { receivables } from "./receivables";
 import { expectedInflows } from "./inflow";
 import { projectResults, parseProjects } from "./projects";
@@ -100,5 +100,36 @@ describe("projectResults + 작년 분개장: 해를 넘긴 프로젝트", () => 
   it("작년 장부에 이미 있는 지급 요청은 예정 비용이 아님", () => {
     const x = projectResults(now, projects, [{ 번호: "9", 행사명: "[P1]가", 파트너: "없는이름", 금액: "330" }], "20261130", prev).projects[0]!;
     expect(x.pending.amount).toBe(0);
+  });
+});
+
+// 손계산. 작년 말 시산표: 10100 차 500 · 10800 차 300 · 25100 대 200 · 25101(세목) 대 50 · 33100 대 100 · 40100 대 900(손익, 안 봄).
+// 올해 초기이월: 10100 500 · 10800 300 · 25100 250(세목 합) · 37500 550(자본, 안 봄).
+describe("carryForwardMatch (작년 말 시산표 = 올해 초기이월)", () => {
+  const tb = [
+    { cd_acctit: "10100", llp: "500", rrp: "0" }, { cd_acctit: "10800", llp: "300", rrp: "0" },
+    { cd_acctit: "25100", llp: "0", rrp: "200" }, { cd_acctit: "25101", llp: "0", rrp: "50" },
+    { cd_acctit: "33100", llp: "0", rrp: "100" }, { cd_acctit: "40100", llp: "0", rrp: "900" }, { cd_acctit: "합계", llp: "800", rrp: "1250" },
+  ];
+  const op = [{ account: "10100", name: "", amount: 500 }, { account: "10800", name: "", amount: 300 }, { account: "25100", name: "", amount: 250 }, { account: "37500", name: "", amount: 550 }];
+  it("자산·부채가 같으면 ok(세목은 묶어서, 자본·손익은 안 봄)", () => {
+    expect(carryForwardMatch(tb, "20251231", op, 2026).status).toBe("ok");
+  });
+  it("다르면 fail 과 계정·차이", () => {
+    const r = carryForwardMatch(tb, "20251231", [{ account: "10100", name: "", amount: 500 }, { account: "10800", name: "", amount: 280 }, { account: "25100", name: "", amount: 250 }], 2026);
+    expect(r.status).toBe("fail");
+    expect(r.rows).toEqual([{ account: "10800", lastYearEnd: 300, opening: 280, diff: -20 }]);
+  });
+  it("초기이월에 없는 계정에 작년 말 잔액이 있어도 fail", () => {
+    expect(carryForwardMatch(tb, "20251231", op.slice(1), 2026).status).toBe("fail");
+  });
+  it("기준일이 작년 12/31 이 아니거나 자료가 없으면 모름", () => {
+    expect(carryForwardMatch(tb, "20251130", op, 2026).status).toBe("unknown");
+    expect(carryForwardMatch(null, null, op, 2026).status).toBe("unknown");
+    expect(carryForwardMatch(tb, "20251231", null, 2026).status).toBe("unknown");
+  });
+  it("모은 자료에서 작년 말 시산표와 기준일을 꺼냄", () => {
+    const c = { wehago_trial_balance_prev: { label: "", parts: { k: { at: "a", rows: tb, info: { 기준일: "2025-12-31" } } } } } as never;
+    expect(inputsFromCaptures(c).prevTrial).toEqual({ rows: tb, asOf: "20251231" });
   });
 });

@@ -3,6 +3,9 @@
 // 올해 잔액·시산표 대조·월 손익·세금·결산에는 넣지 않는다(초기이월과 두 번 세게 됨).
 import { normalizeJournal, type JournalLine, type RawRow } from "./journal";
 import type { CheckResult } from "./checks";
+import { readPair } from "./money";
+import { groupOf, kindOf, openingToBalance } from "./accounts";
+import type { OpeningEntry } from "./ledger";
 
 const EPS = 1e-6;
 
@@ -25,4 +28,44 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: J
   if (Math.abs(debit - credit) > EPS) bad.push(`차변 합(${debit})과 대변 합(${credit})이 다름`);
   if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 쓰지 않았습니다.` } };
   return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}줄, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가와 작년 미수 발생일에만 씁니다.` } };
+}
+
+/**
+ * 작년 12/31 합계잔액시산표(wehago_trial_balance_prev) 잔액 = 올해 초기이월. 자산·부채 계정만, 앞 세 자리 묶음끼리.
+ * 자본은 보지 않는다: 작년 말 시산표는 손익을 이익잉여금으로 넘기기 전이라 올해 초기이월과 다른 것이 정상.
+ * asOf(기준일)가 작년 12/31 이 아니거나 자료가 없으면 unknown. 다르면 작년 장부가 고쳐졌거나 초기이월이 옛것일 수 있다.
+ */
+export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string | null, opening: OpeningEntry[] | null, year: number): CheckResult {
+  const id = "carry-forward", title = "작년 말 잔액과 올해 초기이월";
+  const unknown = (detail: string): CheckResult => ({ id, title, status: "unknown", detail });
+  if (!opening) return unknown("초기이월 자료가 없어 맞춰 볼 수 없습니다.");
+  const rows = (prevTrial ?? []).filter((t) => /^\d{5}$/.test(String(t.cd_acctit ?? "").trim()));
+  if (!rows.length) return unknown("작년 말 시산표가 없어 맞춰 볼 수 없습니다.");
+  if (prevAsOf !== `${year - 1}1231`) return unknown(`작년 말 시산표의 기준일(${prevAsOf ?? "모름"})이 ${year - 1}년 12월 31일이 아닙니다.`);
+  const bs = (code: string) => { const k = kindOf(code); return k === "자산" || k === "부채"; };
+  const key = (code: string) => `${groupOf(code) ?? code}00`;
+  const tb = new Map<string, number | null>(), op = new Map<string, number>();
+  for (const t of rows) {
+    const code = String(t.cd_acctit).trim();
+    if (!bs(code)) continue;
+    const p = readPair(t.llp, t.rrp);
+    const v = "error" in p ? null : p.debit - p.credit, k = key(code), prev = tb.get(k);
+    tb.set(k, prev === null || v === null ? null : (prev ?? 0) + v);
+  }
+  for (const o of opening) {
+    if (!bs(o.account)) continue;
+    const b = openingToBalance(o.account, o.amount, o.name);
+    if (b !== null) op.set(key(o.account), (op.get(key(o.account)) ?? 0) + b);
+  }
+  const bad: NonNullable<CheckResult["rows"]> = [];
+  let fails = 0, unknowns = 0;
+  const codes = [...new Set([...tb.keys(), ...op.keys()])].sort();
+  for (const k of codes) {
+    const t = tb.has(k) ? tb.get(k)! : 0, o = op.get(k) ?? 0;
+    if (t === null) { unknowns++; bad.push({ account: k, lastYearEnd: null, opening: o, diff: null }); }
+    else if (Math.abs(t - o) > EPS) { fails++; bad.push({ account: k, lastYearEnd: t, opening: o, diff: o - t }); }
+  }
+  if (fails) return { id, title, status: "fail", detail: `자산·부채 ${fails}개 계정의 작년 말 잔액이 올해 초기이월과 다릅니다. 작년 장부가 고쳐졌거나 초기이월이 옛것일 수 있습니다.`, rows: bad };
+  if (unknowns) return { id, title, status: "unknown", detail: `${unknowns}개 계정의 작년 말 시산표 금액을 읽지 못했습니다.`, rows: bad };
+  return { id, title, status: "ok", detail: `자산·부채 ${codes.length}개 계정의 작년 말 잔액이 올해 초기이월과 같습니다(자본은 손익 대체 전이라 보지 않음).` };
 }
