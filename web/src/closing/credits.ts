@@ -47,6 +47,9 @@ const Q: Record<string, Omit<Question, "key" | "affects">> = {
 };
 
 export type Answers = Partial<Record<keyof typeof Q, string | number>>;
+/** 이미 답한 질문(고칠 수 있게 보이기용). */
+export const answeredQuestions = (a: Answers) =>
+  (Object.keys(Q) as (keyof typeof Q)[]).filter((k) => a[k] !== undefined && a[k] !== "").map((key) => ({ key, ...Q[key] }));
 
 export interface Check { label: string; ok: boolean | null; fixable?: boolean; source: Source; detail: string; ask?: string[] }
 export interface CreditResult {

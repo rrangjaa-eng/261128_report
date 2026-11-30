@@ -24,3 +24,34 @@ describe("결산·세금 준비 칸", () => {
   it("대손충당금은 '쌓으면 세금 −'", () => { expect(h).toContain("쌓으면 세금 −"); });
   it("근거 줄의 글자는 이스케이프한다", () => { expect(h).not.toContain("<b>거래처</b>"); });
 });
+
+describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", () => {
+  const m = buildClosing(caps, { shareholders: "가 / 100 / 아니오 / 50,000,000 / 0" }, "20261130")!;
+  const h = renderClosing(m);
+  it("신용평가 미리보기: 등급 범위·추정 문구·비재무 질문", () => {
+    expect(h).toContain("신용평가 미리보기");
+    expect(h).toContain("추정");
+    expect(h).toContain('data-q="cr_ceo"');
+    expect(h).toContain('data-q="cr_lastGrade"');
+  });
+  it("이익잉여금처분계산서·배당 권장·내년 예산 칸", () => {
+    expect(h).toContain("이익잉여금처분계산서");
+    expect(h).toContain("배당 권장");
+    expect(h).toContain('data-q="shareholders"');
+    expect(h).toContain("내년 예산 초안");
+    expect(h).toContain('data-q="bg_growth"');
+  });
+  it("대표 연간 보고에 들어갈 것은 등급 범위와 할 일만", () => {
+    expect(h).toContain("대표 연간 보고에 들어갈 것");
+  });
+  it("답 칸은 모두 저장 가능한 폼 안에 있다", () => {
+    expect((h.match(/<form class="closing-form"/g) ?? []).length).toBeGreaterThanOrEqual(3);
+  });
+});
+describe("답한 조건 고치기", () => {
+  it("답한 질문도 고칠 수 있게 접어서 보인다", () => {
+    const h = renderClosing(buildClosing(caps, { region: "수도권 밖" }, "20261130")!);
+    expect(h).toContain("답한 조건 1개");
+    expect(h.match(/data-q="region"/g)).toHaveLength(1);
+  });
+});

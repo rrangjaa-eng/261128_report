@@ -6,7 +6,7 @@ import { renderClosing } from "./view";
 import { compareArticle, fetchArticle, type ArticleResult } from "./lawcheck";
 
 const ANSWERS = "closing-answers", ARTICLES = "closing-articles";
-const NUMERIC = new Set(["carryLoss", "headcountNow", "headcountPrev"]);
+const NUMERIC = new Set(["carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend"]);
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -47,8 +47,11 @@ export async function recordArticle(b: Backend, r: ArticleResult): Promise<strin
 /** 오늘(서울) YYYYMMDD. */
 const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, "");
 
-export async function mountClosing(el: HTMLElement, captures: Captures, backend: Backend, asOf = todaySeoul(), extra?: (el: HTMLElement, m: NonNullable<ReturnType<typeof buildClosing>>) => void) {
+/** 칸 하나를 만든다(이벤트는 한 번만 붙임). show(자료) 로 다시 그린다. */
+export function makeClosing(el: HTMLElement, backend: Backend) {
   let open = false;
+  let captures: Captures = {};
+  let asOf = todaySeoul();
   const draw = async () => {
     const answers = await loadAnswers(backend);
     let m;
@@ -59,16 +62,16 @@ export async function mountClosing(el: HTMLElement, captures: Captures, backend:
     const det = el.querySelector("details");
     if (det && open) det.open = true;
     det?.addEventListener("toggle", () => { open = det.open; });
-    for (const f of Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-q]"))) {
+    for (const f of Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-q]"))) {
       const v = (answers as Record<string, unknown>)[f.dataset.q!];
       if (v !== undefined) f.value = String(v);
     }
-    extra?.(el, m);
   };
   el.addEventListener("submit", async (ev) => {
-    if (!(ev.target as HTMLElement).matches("#closing-questions")) return;
+    const formEl = ev.target as HTMLElement;
+    if (!formEl.matches("form.closing-form")) return;
     ev.preventDefault();
-    const fields = Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#closing-questions [data-q]"));
+    const fields = Array.from(formEl.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-q]"));
     const prev = await loadAnswers(backend);
     const next = { ...prev } as Record<string, unknown>;
     for (const f of fields) delete next[f.dataset.q!];
@@ -85,5 +88,5 @@ export async function mountClosing(el: HTMLElement, captures: Captures, backend:
     if (state) state.textContent = ` ${await recordArticle(backend, r)}`;
     btn.disabled = false;
   });
-  await draw();
+  return { show: async (c: Captures, day = todaySeoul()) => { captures = c; asOf = day; await draw(); } };
 }

@@ -54,11 +54,13 @@ jobs:
         run: |
           set -e
           test -n "${{ vars.ALLOWED_EMAIL }}" || { echo "저장소 Variables 에 ALLOWED_EMAIL 이 없어 배포하지 않음"; exit 1; }
+          # 법령 조문 확인(/api/law)용 국가법령정보센터 OC 아이디. 없으면 조문 확인만 '아이디 없음'으로 꺼진다.
+          test -n "${{ secrets.LAW_OC }}" || echo "저장소 Secrets 에 LAW_OC 가 없어 조문 확인은 꺼진 채 배포"
           PROJECT="${{ vars.GCP_PROJECT_ID }}"
           NUM=$(echo "${{ vars.GCP_WIF_PROVIDER }}" | sed -E 's#^projects/([0-9]+)/.*#\1#')
           gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
             --no-allow-unauthenticated --iap \
-            --set-env-vars "ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }},IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE" \
+            --set-env-vars "ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }},IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE,LAW_OC=${{ secrets.LAW_OC }}" \
             --quiet
           gcloud run services add-iam-policy-binding "$SERVICE" --region "$REGION" --project "$PROJECT" \
             --member "serviceAccount:service-$NUM@gcp-sa-iap.iam.gserviceaccount.com" --role roles/run.invoker --quiet

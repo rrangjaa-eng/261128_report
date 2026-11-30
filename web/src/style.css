@@ -62,3 +62,38 @@ td:first-child { word-break: break-all; }
 .mm.is-flip .mm-kind { color: #8a4b00; }
 .check-reasons { margin: 4px 0 0; padding-left: 1.2em; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .check-title { flex-basis: auto; } .check-more th, .check-more td { padding: 6px 4px; } }
+/* 결산·세금 준비 칸: 기본 접힘, 정합성 점검과 같은 선·색만 씀 */
+.closing > details > summary { cursor: pointer; list-style: none; }
+.closing > details > summary h2 { display: inline; }
+.closing > details > summary .meta { display: block; }
+.closing h3 { font-size: 16px; margin: 24px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.closing h4 { font-size: 14px; margin: 14px 0 4px; }
+.closing-note { font-size: 14px; margin: 12px 0 4px; }
+.closing .est tr.sum td { font-weight: 700; }
+.closing .items, .closing .cks, .closing .notes { list-style: none; margin: 6px 0; padding: 0; }
+.closing .notes li { font-size: 13px; padding: 2px 0; }
+.closing ol.notes { list-style: decimal; padding-left: 20px; }
+.closing .item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.closing .item-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.closing .item-head .n { margin-left: auto; }
+.closing .item-plain { margin: 2px 0; font-size: 14px; }
+.closing .tag { font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; }
+.closing .tag.is-check { color: #8a4b00; border-color: #8a4b00; }
+.closing .ck { font-size: 13px; padding: 1px 0; }
+.closing .ck-mark { display: inline-block; width: 1.4em; font-weight: 700; }
+.closing .ck-no .ck-mark { color: #a12020; }
+.closing .ck-unk .ck-mark { color: #8a4b00; }
+.closing .src { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+.closing .howto { font-size: 13px; margin: 4px 0; }
+.closing button.law { font: inherit; font-size: 12px; background: none; border: 0; border-bottom: 1px dotted var(--muted); padding: 0; color: var(--ink); cursor: pointer; }
+.closing .law-state { font-size: 12px; color: var(--muted); }
+.closing .lines summary, .closing .grp > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.closing .grp > summary h4 { display: inline; }
+.closing-form { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; }
+.closing-form .q { display: block; margin: 8px 0; }
+.closing-form .q-label { display: block; font-size: 14px; font-weight: 600; }
+.closing-form select, .closing-form input, .closing-form textarea { font: inherit; font-size: 14px; min-height: 36px; width: 100%; max-width: 360px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: var(--bg); }
+.closing-form textarea { max-width: none; }
+.closing-form .meta { display: block; }
+.closing-form .tool-btn { margin-top: 6px; }
+@media (max-width: 480px) { .closing th, .closing td { padding: 6px 4px; } }

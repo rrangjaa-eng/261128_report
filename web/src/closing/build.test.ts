@@ -26,3 +26,35 @@ describe("결산 칸 모델", () => {
     expect(m.yearEnd.credits).toBeGreaterThan(0);
   });
 });
+
+describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", () => {
+  it("신용평가 등급 범위와 대표용 요약(등급 범위와 할 일만)", () => {
+    const m = buildClosing(caps, { founded: "2025-03-02", cr_delinq: "없음" }, "20261130")!;
+    expect(m.credit.grade.hi).toBeTruthy();
+    expect(m.annual.gradeRange).toContain("추정");
+    expect(Object.keys(m.annual)).toEqual(["gradeRange", "todo"]);
+  });
+  it("주주를 넣으면 배당 권장, 안 넣으면 null", () => {
+    expect(buildClosing(caps, {}, "20261130")!.dividend).toBeNull();
+    const m = buildClosing(caps, { shareholders: "가 / 100 / 아니오 / 50,000,000 / 0" }, "20261130")!;
+    expect(m.dividend!.recommended).toBeGreaterThanOrEqual(0);
+  });
+  it("예산: 성장률 답을 %로 받아 12달", () => {
+    const m = buildClosing(caps, { bg_growth: 10 }, "20261130")!;
+    expect(m.budget.months).toHaveLength(12);
+  });
+  it("처분계산서: 순이익 = 연말 어림 세전이익 − 법인세·지방세", () => {
+    const m = buildClosing(caps, {}, "20261130")!;
+    expect(m.netIncome).toBe(m.yearEnd.pretax - m.yearEnd.afterCredits - m.yearEnd.local);
+    expect(m.surplus.rows.length).toBeGreaterThan(3);
+  });
+});
+describe("주주 글 읽기", () => {
+  it("한 줄에 한 명, 칸은 / 로 나눔(금액의 쉼표와 헷갈리지 않게)", async () => {
+    const { parseShareholders } = await import("./build");
+    expect(parseShareholders("가 / 60 / 아니오 / 1,000 / \n나 / 40 / 예")).toEqual([
+      { name: "가", share: 0.6, minor: false, wage: 1000, otherFinancial: null, otherIncome: null },
+      { name: "나", share: 0.4, minor: true, wage: null, otherFinancial: null, otherIncome: null },
+    ]);
+  });
+});
