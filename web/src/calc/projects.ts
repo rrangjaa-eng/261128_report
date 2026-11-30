@@ -160,7 +160,9 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const r = get(code);
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
     // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
-    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net || Math.abs(l.debit - amt / 1.1) < 1));
+    // 프리랜서·강사 등은 원천세를 떼고 준 금액을 요청한다(실제 61건): 장부 원가(총액)에서 사업소득 3.3%·기타소득 8.8%를 뗀 값이 요청액이면 같은 건.
+    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net || Math.abs(l.debit - amt / 1.1) < 1
+      || afterWithholding(l.debit, 0.03) === amt || afterWithholding(l.debit, 0.08) === amt));
     if (!cands.length) {
       r.pending.amount += amt; r.pending.ids.push(pid);
       r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너) });
@@ -208,6 +210,12 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,
     },
   };
+}
+
+/** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(소득세의 10%, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */
+export function afterWithholding(gross: number, rate: number): number {
+  const tax = Math.floor((gross * rate) / 10) * 10;
+  return gross - tax - Math.floor((tax * 0.1) / 10) * 10;
 }
 
 /** 행사일이 asOf 전인데 계산서 칸이 비었거나 0 인 프로젝트. 오래된 것부터. */
