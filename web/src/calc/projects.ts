@@ -20,6 +20,8 @@ export interface Project {
   quote: number | null; quoteFrom: "견적금액" | "사전견적" | null;
   budget: number | null; planRate: number | null;
   ceoApproved: boolean;
+  /** 관리팀 칸이 '승인…'(인트라넷 '최종완료건' 기준). 끝난 프로젝트로 본다(실제 2026-11-30: 관리팀 승인 55건 원가 ÷ 실행가 99.8%). */
+  mgmtApproved: boolean;
   /** 인트라넷 프로젝트 고유번호(pro_num, 확장 0.4.2부터). 없으면 "". */
   proNum: string;
   /** 값이 적혀 있는데 못 읽은 칸. */
@@ -50,7 +52,7 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, budget, planRate,
       // 대표이사 칸은 늘 글자가 있다(실제 2026-11-30: 미승인 112·승인완료 40). '승인…'만 승인(예전엔 칸이 차 있으면 승인으로 봐 모두 끝난 것이 됐음).
-      ceoApproved: /^승인/.test(str(r.대표이사)), proNum: str(r.pro_num), warnings,
+      ceoApproved: /^승인/.test(str(r.대표이사)), mgmtApproved: /^승인/.test(str(r.관리팀)), proNum: str(r.pro_num), warnings,
     });
   }
   return { items, unreadable };
@@ -70,7 +72,7 @@ export interface ProjectResult {
   /** 확정 원가(작년 + 올해) ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
   /** 장부에 아직 없는 지급 요청. items = 요청마다 금액(부가세 포함 원문)·예정일(지급예정일, 없으면 지급요청일, 둘 다 없으면 null)·거래처. */
-  pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string }[] };
+  pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string; /** 등록일 */ reg?: string | null }[] };
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
@@ -91,7 +93,9 @@ export interface ProjectResults {
   projectConflicts: string[];
   /** 장부에서 못 찾았지만 대표 승인(사장님승인 '수락완료')이 끝난 요청.
    *  대표 승인까지 끝난 요청은 이미 출금된 것(사용자 규칙 2026-11-30)이라 요청·예상 출금에 넣지 않고, 장부와 못 맞춘 것만 점검에 알린다. */
-  stalePayments: { id: string; code: string; amount: number; date: string | null }[];
+  stalePayments: { id: string; code: string; amount: number; date: string | null; partner?: string }[];
+  /** 장부 원가 줄과 하나로 이어진 요청(프로젝트 코드 + 금액, 후보가 여럿이면 거래처로 좁혀 하나일 때). */
+  matched: { payId: string; partner: string; reg: string | null; line: JournalLine }[];
   check: CheckResult;
 }
 
@@ -155,6 +159,8 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
 
   const unreadablePayments: Unreadable[] = [];
   const stalePayments: ProjectResults["stalePayments"] = [];
+  const matched: ProjectResults["matched"] = [];
+  const regOf = (pay: RawRow) => normDate(str(pay.등록일).slice(0, 10));
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
   const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines);
   const projectConflicts: string[] = [];
@@ -175,15 +181,17 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       || afterWithholding(l.debit, 0.03) === amt || afterWithholding(l.debit, 0.08) === amt));
     if (!cands.length) {
       // 대표 승인까지 끝난 요청 = 이미 출금됨(사용자 규칙). 승인 전 요청만 예정 비용.
-      if (isPaidApproval(pay)) { stalePayments.push({ id: pid, code, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)) ?? normDate(str(pay.등록일).slice(0, 10)) }); continue; }
+      if (isPaidApproval(pay)) { stalePayments.push({ id: pid, code, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)) ?? regOf(pay), partner: str(pay.파트너) }); continue; }
       r.pending.amount += amt; r.pending.ids.push(pid);
-      r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너) });
+      r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너), reg: regOf(pay) });
       continue;
     }
     // 이름→코드는 후보를 좁히는 데만: 코드를 하나로 찾았고 그 코드인 줄이 하나이며 다른 요청과 겹치지 않을 때만 '장부에 있음'.
     const t = resolveTrade(idx, str(pay.파트너));
     const narrowed = t.status === "ok" ? cands.filter((l) => tradeKey(l.tradeCode) === t.code) : [];
-    if (narrowed.length === 1 && !reserved.has(narrowed[0]!)) { used.add(narrowed[0]!); continue; }
+    if (narrowed.length === 1 && !reserved.has(narrowed[0]!)) { used.add(narrowed[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: narrowed[0]! }); continue; }
+    // 후보가 하나뿐이면 프로젝트 코드 + 금액만으로 같은 건(이름을 못 찾아도). 다른 요청이 이미 잡은 줄이 아닐 때만.
+    if (cands.length === 1 && t.status !== "ok" && !reserved.has(cands[0]!)) { used.add(cands[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: cands[0]! }); continue; }
     r.ambiguous.push(pid); cands.forEach((l) => reserved.add(l));
   }
 
@@ -216,7 +224,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     detail: ok ? `프로젝트 ${list.length}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
   };
   return {
-    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, check,
+    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, matched, check,
     unassignedShare: {
       revenue: Math.abs(totals.revenue) > EPS ? unassigned.revenue / totals.revenue : null,
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,

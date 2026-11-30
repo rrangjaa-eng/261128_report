@@ -105,7 +105,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
   it("지난달 비교는 분개장에서 바로 계산(첫 보고부터 나옴), 그 달 전표가 없으면 null", () => {
     const c = caps(); c.wehago_journal!.parts.a!.rows.push(j("20261202", "3", "5", "81100", "복리후생비", 10, 0), j("20261202", "3", "6", "10300", "보통예금", 0, 10));
     const m = buildOwn(c, "20261203")!.model;
-    expect(m.prevMonth).toEqual({ month: "2026-11", in: 0, out: 200, sales: 500, profit: 300, end: 800, overdue: null });
+    expect(m.prevMonth).toEqual({ month: "2026-11", in: 0, out: 200, sales: 500, profit: 300, end: 800, overdue: null, provisional: true });   // 12/3 기준 11월은 비용 전표가 아직 들어오는 달(잠정)
     expect(buildOwn(caps(), "20261130", { minCash: null, focus: "month" })!.model.prevMonth).toBeNull();   // 10월 전표 없음
   });
 
@@ -135,7 +135,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
   it("겹쳐 받은 줄은 한 번만: 인트라넷 쪽이 한 줄씩 밀려 같은 프로젝트가 여러 쪽에, 같은 자금계획 줄이 두 조각에 있어도", () => {
     // 2026-11-30 실제: page=1,2,3…(줄 수로 읽힘)로 받아 같은 프로젝트가 계산서 낼 것 표에 10번까지 보였음.
     const prj = (code: string, pro: string, quote: string) => ({ 행사명: `[${code}] 행사`, 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "", 견적금액: quote, 실행가: "300", pro_num: pro });
-    const P1 = prj("P1", "71", "500"), P2 = prj("P2", "72", ""), P3 = prj("P3", "73", "100");
+    const P1 = prj("P1", "71", "500"), P2 = prj("P2", "72", ""), P3 = prj("P3", "73", "300000");
     const pay = { 번호: "9", 파트너: "B", 금액: "300", 지급예정일: "2026-12-04", 행사명: "[P1] 행사", pro_num: "71", quo_num: "5" };
     const out = { date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" };
     const c = caps({
@@ -144,7 +144,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
       wehago_plan_detail: { label: "자금계획", parts: { "date=202611&cd_fitem=1": { at, rows: [out] }, "date=202612&cd_fitem=1": { at, rows: [out] } } },
     });
     const { model: m } = buildOwn(c, "20261130")!;
-    expect(m.monthSales.invoicesDue.map((v) => [v.client, v.amount])).toEqual([["[P1] 행사", 500], ["[P2] 행사", null], ["[P3] 행사", 100]]);
+    expect(m.monthSales.invoicesDue.map((v) => [v.client, v.amount])).toEqual([["[P2] 행사", null], ["[P3] 행사", 300000]]);   // 장부 기준: P1 은 장부 매출 500 = 견적 500 이라 빠짐. P2 견적 없음, P3 견적 − 장부 매출 0
     expect(m.projects.map((p) => p.id).sort()).toEqual(["P1", "P2", "P3"]);
     expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["B", 300]]);
     expect(m.unplannedRequests).toEqual([]);
@@ -222,5 +222,43 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     const { model: m } = buildOwn(c, "20261130")!;
     expect(m.unplannedRequests.map((q) => q.id)).toEqual(["pay_7"]);
     expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음")?.status).toBe("ok");
+  });
+
+  it("원장 우선: 이익은 장부 값 그대로, 영업외·세전 이익, 위하고 시산표 대조표(같으면 통과, 다르면 어긋남)", () => {
+    const tb = (rev: number) => ({ wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [
+      { cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 }, { cd_acctit: "40100", nm_acctit: "용역매출", llp: 0, rrp: rev },
+      { cd_acctit: "45500", nm_acctit: "외주용역비", llp: 200, rrp: 0 }, { cd_acctit: "90100", nm_acctit: "이자수익", llp: 0, rrp: 7 },
+    ], info: { 기준일: "20261130" } } } } }) as Captures;
+    // 다른 시험이 함께 쓰는 분개장 배열을 건드리지 않게 처음 네 줄만 새 배열로
+    const jr = () => ({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal.slice(0, 4), j("20261125", "9", "90", "10300", "보통예금", 7, 0), j("20261125", "9", "91", "90100", "이자수익", 0, 7)] } } } }) as Captures;
+    const c = caps({ ...tb(500), ...jr() });
+    c.wehago_trial_balance!.parts.t!.rows[0]!.llp = 807;
+    const m = buildOwn(c, "20261130")!.model;
+    expect(m.profit.month).toMatchObject({ revenue: 500, cost: 200, depreciation: 0, nonOpIncome: 7, nonOpExpense: 0, provisional: true });
+    expect(m.profit.recon!.rows.map((r) => [r.label, r.trial, r.report])).toEqual([["매출", 500, 500], ["원가", 200, 200], ["판관비", 0, 0], ["영업이익", 300, 300], ["영업외수익", 7, 7], ["영업외비용", 0, 0], ["세전 이익", 307, 307]]);
+    expect(m.checks.find((x) => x.title === "위하고 시산표와 매출·비용·이익")!.status).toBe("ok");
+    expect(m.plMonths.at(-1)).toMatchObject({ revenue: 500, cost: 200, nonOpIncome: 7, provisional: true });
+    // 시산표 매출이 다르면 어긋남으로 드러난다
+    const bad = caps({ ...tb(600), ...jr() });
+    const ck = buildOwn(bad, "20261130")!.model.checks.find((x) => x.title === "위하고 시산표와 매출·비용·이익")!;
+    expect(ck.status).toBe("fail");
+    expect(ck.detail).toContain("매출 시산표 600 / 보고서 500");
+    // 시산표 기준일이 다르면 맞춰 보지 않는다
+    const other = caps({ ...tb(500), ...jr() }); other.wehago_trial_balance!.parts.t!.info = { 기준일: "20261120" };
+    expect(buildOwn(other, "20261130")!.model.profit.recon ?? null).toBeNull();
+  });
+
+  it("장부에 아직 없는 지급 요청은 이익에 넣지 않고 따로 목록(대표 승인 전·끝남), 예상 금액에는 계산 방법이 붙는다", () => {
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      { 번호: "1", 파트너: "처음 보는 곳", 금액: "110", 등록일: "2026-11-25 10:00", 행사명: "[P1] 행사" },
+      { 번호: "2", 파트너: "다른 곳", 금액: "55", 등록일: "2026-11-20 10:00", 행사명: "[P1] 행사", 사장님승인: "수락완료" },
+    ] } } } } as Captures);
+    const m = buildOwn(c, "20261130")!.model;
+    expect(m.profit.month.cost).toBe(200);   // 요청 금액은 비용에 안 들어감
+    expect(m.unbooked!.map((x) => [x.client, x.amount, x.approved])).toEqual([["처음 보는 곳", 110, false], ["다른 곳", 55, true]]);
+    const req = m.expectedAll!.find((e) => e.cat === "지급 요청(장부에 없음)")!;
+    expect(req.amount).toBe(110);
+    expect(req.how).toContain("인트라넷 지급요청서 금액 그대로");
+    expect(m.expectedAll!.every((e) => !!e.cat)).toBe(true);
   });
 });

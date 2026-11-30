@@ -80,7 +80,6 @@ export const projectRates = (p: Project): ProjectRates => ({
     : rate(p.planRevenue, projectBudget(p).endCost),
 });
 
-/** 예상 수익률 높은 5개·낮은 5개(낮은 쪽은 낮은 순). 겹치지 않게 자른다. 예상 수익률을 못 내는(계약 금액 없는) 프로젝트는 뺀다. */
 /** 수익률 높은·낮은 프로젝트. 예상 원가가 0(예산·원가 미입력)이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
 export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
   const noCost = ps.filter((p) => projectRates(p).expected != null && projectBudget(p).endCost === 0);
@@ -96,4 +95,14 @@ export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms
   return ms.map((f) => { acc += f.expIn - f.expOut; return { ...f, endExp: f.end + acc }; });
 }
 
+/** 이익 = 영업이익(매출 − 원가 − 판관비, 장부 값 그대로). */
 export const profitOf = (p: ProfitPeriod): Won => p.revenue - p.cost - p.depreciation;
+/** 세전 이익 = 영업이익 + 영업외수익 − 영업외비용(위하고 손익계산서의 법인세 차감 전 이익). */
+export const preTaxOf = (p: ProfitPeriod): Won => profitOf(p) + (p.nonOpIncome ?? 0) - (p.nonOpExpense ?? 0);
+
+/** 대표 주간 '금요일 출금' 표에서 한 줄로 묶는 것: 지급요청서가 없고 같은 자금항목(위하고 자금항목 코드)인 줄이 3건 이상. 자금항목 코드 → 줄. */
+export function payGroups<T extends { request: unknown; item?: string }>(pays: T[]): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const p of pays) if (!p.request && p.item) by.set(p.item, [...(by.get(p.item) ?? []), p]);
+  return new Map([...by].filter(([, g]) => g.length >= 3));
+}

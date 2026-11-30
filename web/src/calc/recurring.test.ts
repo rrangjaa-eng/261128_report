@@ -84,16 +84,17 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     expect(ev).toMatchObject({ amount: 1_200_000 });
     expect(ev.label).toContain("직전 달 실제");
   });
-  it("수도광열비·전력비·세금과공과는 작년 같은 달 실제, 작년 자료가 없으면 직전 달", () => {
+  it("수도광열비·전력비·세금과공과도 직전 달 실제(작년 같은 달을 쓰지 않음, 2026-11-30 실제 자료로 오차가 더 작았음)", () => {
     const util = (y: string, m: string, v: number) => [L(`${y}${m}20`, `u${y}${m}`, "81600", v, 0, "E1", "전력", "전력비"), L(`${y}${m}20`, `u${y}${m}`, "10300", 0, v)];
     const cur = ["08", "09", "10"].flatMap((m) => util("2026", m, 200_000));
     const hist = [...util("2025", "11", 150_000), ...util("2025", "12", 400_000)];
     const q = recurringOutflows(cur, [], "20261110", "20270131", hist);
     const at = (m: string) => q.events.find((e) => e.id === `rec:sga:816:E1:${m}`);
-    expect(at("202611")!.amount).toBe(150_000);
-    expect(at("202612")!.amount).toBe(400_000);
-    expect(at("202612")!.label).toContain("작년 같은 달");
-    expect(at("202701")!.amount).toBe(200_000); // 작년 1월 자료 없음 → 직전 달
+    expect(at("202611")!.amount).toBe(200_000);
+    expect(at("202612")!.amount).toBe(200_000);
+    expect(at("202612")!.label).toContain("직전 달 실제");
+    expect(at("202612")!.how).toContain("직전 달");
+    expect(at("202701")!.amount).toBe(200_000);
     // 작년 자료가 아예 없으면 직전 달
     expect(recurringOutflows(cur, [], "20261110", "20261231").events.find((e) => e.id === "rec:sga:816:E1:202612")!.amount).toBe(200_000);
   });

@@ -9,9 +9,9 @@ import { groupOf } from "../closing/classify";
 import { renderOwn } from "./views";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
 import { renderIntegrity } from "../view";
-import { collectFigures } from "./format";
+import { collectFigures, eok } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
-import { projectFourWeeks, projectBudget, projectRates, hasBudget } from "./derive";
+import { projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
 
 import type { Captures } from "../localstore";
 
@@ -111,7 +111,9 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   ok(t, "금액 0 이하 없음", m.overdue.every((r) => r.amount > 0));
   const arTB = tbSum((c) => /^108/.test(c));
   ok(t, "밀린 돈 합 ≤ 시산표 외상매출금", S(m.overdue.map((r) => r.amount)) <= arTB, `${fmt(S(m.overdue.map((r) => r.amount)))} ≤ ${fmt(arTB)}`);
-  ok(t, "밀린 돈마다 예상 입금에도 있음(전망에서 안 빠짐)", m.overdue.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), "");
+  // 그 거래처가 받아 온 것보다 더 밀린 미수(notExpected)는 일부러 예상 입금에 넣지 않는다 → 이 규칙에서 뺀다.
+  const inExp = m.overdue.filter((r) => !r.notExpected);
+  ok(t, "밀린 돈마다 예상 입금에도 있음(오래 밀려 예상에서 뺀 것은 제외)", inExp.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), `예상에 넣은 것 ${inExp.length}건, 오래 밀려 뺀 것 ${m.overdue.length - inExp.length}건`);
   for (const r of m.overdue) { const ev = m.evidence[`ar-${r.id}`]; if (ev) ok(t, `근거 전표 합 = 금액 (${r.client})`, eq(S(ev.map((l) => l.amount)), r.amount), `${fmt(S(ev.map((l) => l.amount)))} vs ${fmt(r.amount)}`); }
 }
 {
@@ -169,6 +171,50 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   const pm = m.plMonths.find((x) => x.month === m.profit.month.label.replace(/월$/, "").padStart(2, "0").replace(/^/, `${Y}-`));
   ok("본인·손익 / 이익(이번 달)", "= 달마다 표의 같은 달", !!pm && eq(pm.revenue, m.profit.month.revenue) && eq(pm.cost, m.profit.month.cost + m.profit.month.depreciation), "");
   ok("본인·손익 / 이익(이번 달)", "감가상각비 0 아님(올해 장부에 있으면)", m.profit.depreciationYear > 0 || tbSum((c) => /^818|^518/.test(c)) === 0, `장부 감가상각비 ${fmt(tbSum((c) => /^818|^518/.test(c)))}`);
+}
+// ════ 위하고 결산 자료(시산표) 대조: 회사·달별·부서·팀·프로젝트·대표 보고 모두 원 단위 ════
+{
+  const t = "대조 / 위하고 시산표 ↔ 보고서 손익(올해 누계)";
+  const noiTB = -tbSum((c) => grp(c) === "영업외수익"), noeTB = tbSum((c) => grp(c) === "영업외비용");
+  const opTB = revTB - cogsTB - sgaTB, preTB = opTB + noiTB - noeTB;
+  const p = m.profit.ytd, d0 = (a: number, c: number) => `시산표 ${fmt(c)} / 보고서 ${fmt(a)} / 차이 ${fmt(a - c)}`;
+  const tbDay = String((Object.values(all.wehago_trial_balance?.parts ?? {})[0] as any)?.info?.기준일 ?? "").replace(/-/g, "");
+  const same = tbDay === T;   // 기준일이 다르면 비교할 수 없음
+  const cmp = (rule: string, a: number, c: number) => ok(t, rule, same ? eq(a, c, 0.5) : null, same ? d0(a, c) : `시산표 기준일 ${tbDay || "모름"} ≠ ${T}`);
+  cmp("매출 = 시산표 매출", p.revenue, revTB);
+  cmp("비용(원가+판관비) = 시산표 원가 + 판관비", p.cost + p.depreciation, cogsTB + sgaTB);
+  cmp("이익(영업이익) = 시산표 매출 − 원가 − 판관비", profitOf(p), opTB);
+  cmp("영업외수익 = 시산표", p.nonOpIncome ?? NaN, noiTB);
+  cmp("영업외비용 = 시산표", p.nonOpExpense ?? NaN, noeTB);
+  cmp("세전 이익 = 시산표 영업이익 + 영업외수익 − 영업외비용", preTaxOf(p), preTB);
+  const rc = m.profit.recon;
+  ok(t, "본인 확인표의 대조표가 있고 차이 0", rc ? rc.rows.every((r) => eq(r.trial, r.report, 0.5)) : null, rc ? rc.rows.map((r) => `${r.label} ${fmt(r.report - r.trial)}`).join(", ") : "대조표 없음");
+  // 달별: 분개장 원문 줄(받은 그대로)을 달·계정 구분으로 따로 더해 보고서의 달별 숫자와 맞춘다(보고서 계산 길과 다른 길).
+  const seen = new Set<string>(), byM = new Map<string, { rev: number; cost: number; noi: number; noe: number }>();
+  for (const r of rows("wehago_journal")) {
+    const k = String(r.sq_acttax2 ?? ""); if (k) { if (seen.has(k)) continue; seen.add(k); }
+    const g = grp(String(r.cd_acctit ?? "")), d = String(r.da_date ?? "").replace(/\D/g, "");
+    if (!g || d > T || !d.startsWith(Y)) continue;
+    const v = byM.get(d.slice(0, 6)) ?? { rev: 0, cost: 0, noi: 0, noe: 0 }, dr = n(r.mn_bungae1) - n(r.mn_bungae2);
+    if (g === "매출") v.rev -= dr; else if (g === "원가" || g === "판관비") v.cost += dr; else if (g === "영업외수익") v.noi -= dr; else if (g === "영업외비용") v.noe += dr;
+    byM.set(d.slice(0, 6), v);
+  }
+  const offM = m.plMonths.filter((x) => { const v = byM.get(x.month.replace("-", "")) ?? { rev: 0, cost: 0, noi: 0, noe: 0 }; return !(eq(x.revenue, v.rev, 0.5) && eq(x.cost, v.cost, 0.5) && eq(x.nonOpIncome ?? 0, v.noi, 0.5) && eq(x.nonOpExpense ?? 0, v.noe, 0.5)); });
+  ok("대조 / 달별 손익 ↔ 분개장 원문", "달마다 매출·비용·영업외 = 분개장 원문 줄의 그달 합(추정·보정 없음)", offM.length === 0, offM.length ? offM.map((x) => x.month).join(",") + " 다름" : m.plMonths.map((x) => `${+x.month.slice(5)}월 ${fmt(x.revenue - x.cost)}`).join(" · "));
+  ok("대조 / 달별 손익 ↔ 분개장 원문", "달마다 이익 합 = 시산표 영업이익", same ? eq(S(m.plMonths.map((x) => x.revenue - x.cost)), opTB, 0.5) : null, `${fmt(S(m.plMonths.map((x) => x.revenue - x.cost)))} vs ${fmt(opTB)}`);
+  ok("대조 / 달별 손익 ↔ 분개장 원문", "달마다 영업외 합 = 누계", eq(S(m.plMonths.map((x) => x.nonOpIncome ?? 0)), p.nonOpIncome ?? 0, 0.5) && eq(S(m.plMonths.map((x) => x.nonOpExpense ?? 0)), p.nonOpExpense ?? 0, 0.5), "");
+  const lastM = m.plMonths.at(-1)!;
+  ok("대조 / 달별 손익 ↔ 분개장 원문", "이번 달 이익 표 = 달별 표의 이번 달(매출·비용·영업외)", eq(lastM.revenue, m.profit.month.revenue, 0.5) && eq(lastM.cost, m.profit.month.cost + m.profit.month.depreciation, 0.5) && eq(lastM.nonOpIncome ?? 0, m.profit.month.nonOpIncome ?? 0, 0.5), `${fmt(profitOf(m.profit.month))}`);
+  // 부서·팀·프로젝트
+  const dp = m.deptPL ?? [];
+  ok("대조 / 부서·팀 ↔ 시산표", "부서별 이익 합 = 시산표 영업이익", same ? eq(S(dp.map((d) => d.ytd.revenue - d.ytd.cost - d.ytd.sga)), opTB, 0.5) : null, `${fmt(S(dp.map((d) => d.ytd.revenue - d.ytd.cost - d.ytd.sga)))} vs ${fmt(opTB)}`);
+  ok("대조 / 부서·팀 ↔ 시산표", "부서별 원가 합 = 시산표 원가, 판관비 합 = 시산표 판관비", same ? eq(S(dp.map((d) => d.ytd.cost)), cogsTB, 0.5) && eq(S(dp.map((d) => d.ytd.sga)), sgaTB, 0.5) : null, `${fmt(S(dp.map((d) => d.ytd.cost)))} / ${fmt(S(dp.map((d) => d.ytd.sga)))}`);
+  const teamRev = S(m.teams.map((x) => x.actualYtd));
+  ok("대조 / 부서·팀 ↔ 시산표", "팀 매출 합 = 시산표 매출", same ? eq(teamRev, revTB, 0.5) : null, `${fmt(teamRev)} vs ${fmt(revTB)}`);
+  const un = m.profit.unassigned;
+  const pr = S(m.projects.map((x) => x.actualRevenue)), pc = S(m.projects.map((x) => x.actualCost));
+  ok("대조 / 프로젝트 ↔ 시산표", "프로젝트 매출 합 + 프로젝트 없는 매출 = 시산표 매출", same && un ? eq(pr + un.revenue, revTB, 0.5) : null, un ? `${fmt(pr)} + ${fmt(un.revenue)} vs ${fmt(revTB)}` : "");
+  ok("대조 / 프로젝트 ↔ 시산표", "프로젝트 원가 합 + 프로젝트 없는 원가 = 시산표 원가", same && un ? eq(pc + un.cost, cogsTB, 0.5) : null, un ? `${fmt(pc)} + ${fmt(un.cost)} vs ${fmt(cogsTB)}` : "");
 }
 {
   const t = "본인·손익 / 계정과목별 비용";
@@ -257,6 +303,11 @@ for (const [k, h] of Object.entries(pages)) {
 }
 // 대표 주간: 금요일 출금 합 = 본인 표
 { const h = pages["대표 주간"]; const pj = projectFourWeeks(m.fourWeeks, m.payouts); const r0 = Math.round(pj.payTotal / 1e4), e = Math.floor(r0 / 1e4), r = r0 % 1e4; const want = [e ? e + "억" : "", r ? r.toLocaleString("ko-KR") + "만" : ""].filter(Boolean).join(" "); ok("대표 주간 / 금요일 출금", "합계 = 본인 확인표 나갈 돈 합계", h.replace(/<[^>]+>/g, " ").includes(want), fmt(pj.payTotal) + " → " + want); }
+// 대표 월간·연간: 올해 누계 이익이 시산표 영업이익과 같은 글자로 찍힘
+{
+  const opTB = revTB - cogsTB - sgaTB;
+  for (const k of ["대표 월간", "대표 연간"]) { const text = (pages[k] ?? "").replace(/<[^>]+>/g, " "); ok(`${k} / 이익`, "올해 누계 매출·이익 = 시산표(억·만 원 표기)", text.includes(eok(opTB)) && text.includes(eok(revTB)), `${eok(revTB)} / ${eok(opTB)}`); }
+}
 // ════ 결산 ════
 {
   const s = closing.st;

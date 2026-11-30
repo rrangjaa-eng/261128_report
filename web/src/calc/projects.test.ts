@@ -113,10 +113,14 @@ describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
     const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "330" }], "20261130");
     expect(r.projects.find((p) => p.code === "P1")!.pending.amount).toBe(0);
   });
-  it("이름이 같아도 코드가 다르면 다른 거래처, 이름에 코드가 여럿이면 확인 필요", () => {
+  it("이름에 코드가 여럿이라 거래처를 못 정해도, 같은 프로젝트·금액 원가 줄이 하나뿐이면 그 줄(프로젝트 코드 + 금액이 열쇠)", () => {
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "가", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
     const r = projectResults(ls, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
+    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual([]);
+    expect(r.matched.map((x) => x.payId)).toEqual(["pay:5"]);
+    // 같은 금액 줄이 둘이면 확인 필요
+    const two = [...ls, L("20261102", "2", "45100", 300, 0, "P1", "가", "", "X3")];
+    expect(projectResults(two, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130").projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
   });
   it("÷1.1 끝수가 1원 안쪽으로 달라도 같은 금액(87,909 vs 96,700÷1.1=87,909.09)", () => {
     const lines = [L("20261101", "1", "45100", 87_910, 0, "P1", "가 상사", "", "X1"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
@@ -139,12 +143,13 @@ describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
 
 describe("검수 반영: 프로젝트 코드·금액이 기준, 이름은 좁히기만", () => {
   const ps = parseProjects([{ 번호: "1", 행사명: "[P1]봄", pro_num: "101" }, { 번호: "2", 행사명: "[P2]여름", pro_num: "102" }]).items;
-  it("이름이 표에 없어도 같은 프로젝트·금액 원가 줄이 있으면 예정 비용이 아니라 확인 필요", () => {
+  it("이름이 표에 없어도 같은 프로젝트·금액 원가 줄이 하나 있으면 장부에 있는 요청(예정 비용 아님)", () => {
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "가 상사", "", "X1")];
     const r = projectResults(ls, ps, [{ 번호: "7", 행사명: "[P1]a", 파트너: "표기 다른 이름", 금액: "330" }], "20261130");
     const p1 = r.projects.find((p) => p.code === "P1")!;
     expect(p1.pending).toMatchObject({ amount: 0, ids: [] });
-    expect(p1.ambiguous).toEqual(["pay:7"]);
+    expect(p1.ambiguous).toEqual([]);
+    expect(r.matched.map((x) => x.payId)).toEqual(["pay:7"]);
   });
   it("이름으로 찾은 코드와 다른 코드의 줄만 있으면 확인 필요", () => {
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "나", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];

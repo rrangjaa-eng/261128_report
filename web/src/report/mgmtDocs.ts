@@ -4,8 +4,8 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, type ViewState } from "./docs";
-import { hasBudget, projectBudget, projectRates, profitOf, sum, withExpected } from "./derive";
-import { collectFigures, day, esc, fig, md, month, pct, ref, won, type Figure } from "./format";
+import { hasBudget, payGroups, projectBudget, projectRates, profitOf, sum, withExpected } from "./derive";
+import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
 /** 긴 요청 내용은 앞부분만(전문은 인트라넷 지급요청). */
@@ -44,6 +44,7 @@ export function refLabel(r: string): string {
   let x;
   if ((x = m(/^fw-w(\d)$/))) return `${+x[1]! + 1}주째 주말 잔액`;
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
+  if ((x = m(/^payg-(.+)$/))) return `출금 묶음(자금항목 ${x[1]})`;
   if ((x = m(/^(pay|req)-(.+)$/))) return `출금 ${x[2]}`;
   if ((x = m(/^ar-(.+)$/))) return `밀린 돈 ${x[1]}`;
   if ((x = m(/^inv-(.+)$/))) return `계산서 ${x[1]}`;
@@ -137,8 +138,10 @@ function weekPay(m: ReportModel, st: ViewState): string {
   };
   const cols = ["번호", "거래처·근거", "프로젝트", "내용", "지급요청서", "금액|n"];
   const total = sumOf(pays);
+  const groups = [...payGroups(pays)];
+  const groupNote = groups.length ? remark(`대표 보고에서 한 줄로 묶은 것(지급요청서 없고 같은 자금항목 3건 이상): ${groups.map(([k, gs]) => `${esc(gs[0]!.itemName || k)} ${gs.length}건 ${(record(`payg-${k}`, sumOf(gs)), w(sumOf(gs)))}`).join(" · ")}`) : "";
   return sub(0, `대표 보고에 넣은 출금 ${pays.length}건`, g(cols, pays.map((p, i) => row(p, i, true)), `<tr><th colspan="5">합계 ${pays.length}건</th>${n(fig("pay", total))}</tr>`) +
-      remark("근거: 자금계획은 위하고 비고의 원 전표(거래처코드-날짜번호), 지급요청은 인트라넷 요청 번호로 이음. 지급요청서는 자금계획 줄과 짝지은 요청.")) +
+      remark("근거: 자금계획은 위하고 비고의 원 전표(거래처코드-날짜번호), 지급요청은 인트라넷 요청 번호로 이음. 지급요청서는 자금계획 줄과 짝지은 요청.") + groupNote) +
     (left.length ? sub(1, `넣지 않은 것 ${left.length}건(합계에 없음)`, g(cols, left.map((p, i) => row(p, i, false)), `<tr><th colspan="5">합계에 넣지 않음</th>${n(w(sumOf(left)))}</tr>`) +
       remark("자금계획에 없던 요청 중 본인 확인표에서 체크하지 않은 것과, 대표 보고에서 뺀 출금.")) : "");
 }

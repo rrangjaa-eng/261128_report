@@ -75,3 +75,16 @@ describe("monthlyPL 리뷰 반영", () => {
     expect(r[0]).toMatchObject({ cost: 75, sga: 25 });
   });
 });
+
+describe("monthlyPL asBooked (원장 우선: 장부 값 그대로)", () => {
+  it("감가상각을 나누거나 추정하지 않고 그달 장부 금액 그대로, 전표가 없는 달도 이익이 null 이 아님", () => {
+    const ls = [line("20260115", "1", "40100", 0, 1000), line("20260120", "2", "81100", 300, 0), line("20260310", "3", "40100", 0, 500), line("20260331", "4", "81800", 120, 0),
+      line("20260320", "5", "90100", 0, 7), line("20260321", "6", "93100", 3, 0)];
+    const r = monthlyPL(ls, ["202601", "202602", "202603"], { annualDepreciation: 1200, asOf: "20260331", asBooked: true });
+    expect(r.map((x) => [x.revenue, x.cost + x.sga, x.operating])).toEqual([[1000, 300, 700], [0, 0, 0], [500, 120, 380]]);
+    expect(r.map((x) => x.depreciation)).toEqual([0, 0, 120].map((b) => ({ booked: b, used: b, estimated: false, spread: false })));
+    expect([r[2]!.nonOpIncome, r[2]!.nonOpExpense, r[2]!.ordinary]).toEqual([7, 3, 384]);
+    // 달 합 = 장부 합(추정이 끼지 않음)
+    expect(r.reduce((a, x) => a + (x.operating ?? 0), 0)).toBe(1500 - 300 - 120);
+  });
+});

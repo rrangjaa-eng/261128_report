@@ -64,11 +64,31 @@ describe("보고 화면 시안", () => {
     for (const [r, ls] of Object.entries(m.evidence)) expect(sum(ls)).toBe(amount(r));
   });
 
-  it("미확정 기간은 '아직 다 안 들어옴'", () => {
+  it("미확정 기간은 * 와 '잠정 숫자' 설명", () => {
     const m = makeSample();
-    expect(renderCeoWeek(m, st())).toContain("마감 전");
+    expect(renderCeoWeek(m, st())).toContain("잠정 숫자");
     m.monthSales.complete = true;
-    expect(renderCeoWeek(m, st())).not.toContain("마감 전");
+    expect(renderCeoWeek(m, st())).not.toContain("잠정 숫자");
+  });
+
+  it("이익 표: 위하고 손익계산서 순서(영업이익 → 영업외 → 세전 이익), 잠정 표시, 시산표 대조표, 장부에 없는 요청, 예상 계산 방법", () => {
+    const m = makeSample();
+    m.profit.month = { ...m.profit.month, provisional: true, nonOpIncome: 1_000_000, nonOpExpense: 400_000 };
+    m.profit.ytd = { ...m.profit.ytd, nonOpIncome: 5_000_000, nonOpExpense: 2_000_000 };
+    m.profit.recon = { asOf: m.asOf, rows: [{ label: "매출", trial: 100, report: 100 }, { label: "원가", trial: 60, report: 61 }] };
+    m.unbooked = [{ id: "u1", date: "2026-11-20", client: "가나다", project: "[P1] 행사", amount: 330_000, approved: false }];
+    m.fourWeeks.expected[0] = { ...m.fourWeeks.expected[0]!, cat: "세금", how: "장부 예수금 잔액 100원." };
+    const pl = renderOwn(m, st(), "pl"), cash = renderOwn(m, st(), "cash");
+    expect(pl).toContain("(잠정)");
+    expect(pl).toContain("이익(영업이익)");
+    expect(pl).toMatch(/세전 이익<\/th><td class="n">[\d,−]+<\/td>/);
+    expect(pl).toContain("1줄 다름");
+    expect(pl).toContain("장부에 아직 없는 지급 요청 1건 · 330,000원");
+    expect(cash).toContain("장부 예수금 잔액 100원.");
+    expect(cash).toContain("예상(추정) 계산 방법");
+    const week = renderCeoWeek(m, st());
+    expect(week).toContain("예상(추정) 금액 계산 방법");
+    expect(renderCeoMonth(m, st())).toContain("세전 이익");
   });
 
   it("주소 읽기", () => {
