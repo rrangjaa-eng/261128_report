@@ -35,13 +35,15 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[]): RequestsVs
   const matched: RequestsVsPlan["matched"] = [];
   const requestsNotInPlan: Req[] = [];
   const ambiguous: string[] = [];
+  const reserved = new Set<string>();
   for (const q of readRequests(payments)) {
     const ps = plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && normName(x.tradeName) === normName(q.partner));
-    if (ps.length === 1) { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); }
-    else if (ps.length > 1) ambiguous.push(q.payId);
+    if (ps.length > 1 || ps.some((p) => reserved.has(p.id))) { ambiguous.push(q.payId); ps.forEach((p) => reserved.add(p.id)); }
+    else if (ps.length === 1) { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); }
     else requestsNotInPlan.push(q);
   }
-  return { matched, requestsNotInPlan, ambiguous, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id)).map((p) => p.id) };
+  // 정하지 못한 요청의 후보는 '요청 없는 계획'으로 또 알리지 않는다.
+  return { matched, requestsNotInPlan, ambiguous, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
 }
 
 interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; trades: string[] }
@@ -72,10 +74,11 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
   const paid: { payId: string; date: string; voucher: string }[] = [];
   const unpaid: string[] = [];
   const ambiguous: string[] = [];
+  const reserved = new Set<string>();
   for (const q of readRequests(payments)) {
     const ms = moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(normName(q.partner)));
-    if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
-    else if (ms.length > 1) ambiguous.push(q.payId);
+    if (ms.length > 1 || ms.some((m) => reserved.has(m.key))) { ambiguous.push(q.payId); ms.forEach((m) => reserved.add(m.key)); }
+    else if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
     else unpaid.push(q.payId);
   }
   return { paid, unpaid, ambiguous };
@@ -124,11 +127,12 @@ function addDaysSafe(d: string, n: number): string {
 }
 
 /** 점검 8 요약: 대조 안 된 건이 하나라도 있으면 fail(목록은 각 결과에). */
-export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[] }, pa: PlanVsActual): CheckResult {
+export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambiguous?: string[] }, pa: PlanVsActual): CheckResult {
   const missingActual = pa.items.filter((i) => i.actual === null).length;
   const parts = [
     rp.requestsNotInPlan.length ? `자금계획에 없는 지급 요청 ${rp.requestsNotInPlan.length}건` : "",
     rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${rp.ambiguous.length}건` : "",
+    rj.ambiguous?.length ? `출금 전표 후보가 여럿인 요청 ${rj.ambiguous.length}건` : "",
     missingActual ? `실제 출금을 못 찾은 계획 ${missingActual}건` : "",
     pa.unplanned.length ? `계획에 없던 실제 입출금 ${pa.unplanned.length}건` : "",
   ].filter(Boolean);

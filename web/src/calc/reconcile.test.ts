@@ -89,3 +89,20 @@ describe("후보가 여럿이면 맞추지 않음", () => {
     expect(r.ambiguous).toEqual(["pay:1"]);
   });
 });
+
+describe("후보 여럿 — 겹침 처리", () => {
+  it("정하지 못한 요청의 후보는 '요청 없는 계획'으로 또 알리지 않고, 같은 요청이 또 오면 그것도 확인 필요", () => {
+    const p2 = parsePlan([
+      { date: "20261105", yn_inout: "지급", nm_trade: "가", mn_fplan: "1,100" },
+      { date: "20261112", yn_inout: "지급", nm_trade: "가", mn_fplan: "1,100" },
+    ]).items;
+    const r = requestsVsPlan([payments[0]!, { ...payments[0]!, 번호: "9" }], p2);
+    expect(r.ambiguous).toEqual(["pay:1", "pay:9"]);
+    expect(r.planNotInRequests).toEqual([]);
+  });
+  it("점검 8 요약에 출금 전표 후보 여럿도 적는다", () => {
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [] }, { unpaid: [], ambiguous: ["pay:1"] },
+      { items: [], planned: { inflow: 0, outflow: 0, net: 0 }, actual: { inflow: 0, outflow: 0, net: 0 }, unplanned: [] });
+    expect(c.detail).toMatch(/출금 전표 후보가 여럿인 요청 1건/);
+  });
+});

@@ -110,7 +110,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   }
 
   const unreadablePayments: Unreadable[] = [];
-  const used = new Set<JournalLine>();
+  const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
   for (const pay of payments) {
     const code = projectCode(pay.행사명);
     if (!code) continue;
@@ -119,9 +119,10 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const partner = normName(str(pay.파트너));
     const net = Math.round(amt / 1.1);
     const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && normName(l.tradeName) === partner && (l.debit === amt || l.debit === net));
-    if (cands.length === 1) { used.add(cands[0]!); continue; }
     const r = get(code);
-    if (cands.length > 1) { r.ambiguous.push(`pay:${str(pay.번호)}`); continue; }
+    // 후보가 여럿이거나, 앞서 정하지 못한 요청의 후보와 겹치면 확인 필요(후보는 따로 잡아 둠).
+    if (cands.length > 1 || cands.some((l) => reserved.has(l))) { r.ambiguous.push(`pay:${str(pay.번호)}`); cands.forEach((l) => reserved.add(l)); continue; }
+    if (cands.length === 1) { used.add(cands[0]!); continue; }
     r.pending.amount += amt; r.pending.ids.push(`pay:${str(pay.번호)}`);
   }
 
