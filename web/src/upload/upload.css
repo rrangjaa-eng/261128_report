@@ -1,6 +1,0 @@
-/* 엑셀 올리기(비상용): 문서처럼 담백하게 */
-.upload { padding: 0 16px; margin: 24px 0; }
-.upload h2 { font-size: 1.05rem; margin: 0 0 8px; }
-.upload-hint { margin: 0 0 12px; font-size: 0.9rem; opacity: 0.8; }
-.upload input[type="file"] { max-width: 100%; }
-.upload-result { margin: 12px 0 0; padding-left: 1.2em; font-size: 0.9rem; overflow-wrap: anywhere; }

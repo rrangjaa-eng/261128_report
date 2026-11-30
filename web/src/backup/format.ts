@@ -40,10 +40,10 @@ export function readBackup(text: string): ReadResult {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** 대표보고-백업-YYYYMMDD-HHmm.json (이 PC 시각) */
+/** report-backup-YYYYMMDD-HHmm.json (이 PC 시각) */
 export function backupFileName(now: Date): string {
   const d = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-  return `대표보고-백업-${d}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+  return `report-backup-${d}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
 }
 
 /** 백업 안에 든 것: 자료 이름과 줄 수만. 값(금액 등)은 보이지 않는다. */

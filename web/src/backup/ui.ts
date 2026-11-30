@@ -1,5 +1,4 @@
 // 백업·복원 화면. 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
-import "./backup.css";
 import { makeStore, indexedDbBackend, type Captures } from "../localstore";
 import { makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
 
@@ -47,22 +46,22 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
 
 export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () => void; store?: Store }) {
   const store = deps.store ?? makeStore(indexedDbBackend());
-  const box = el("section", "backup");
-  const save = el("button", "backup-btn", "백업 파일 받기");
+  const box = el("section", "tool");
+  const save = el("button", "tool-btn", "백업 파일 받기");
   save.type = "button";
-  const pick = el("label", "backup-btn", "백업에서 되살리기");
+  const pick = el("label", "tool-btn", "백업에서 되살리기");
   const file = document.createElement("input");
   file.type = "file";
   file.accept = ".json,application/json";
   pick.append(file);
-  const msg = el("p", "backup-msg");
+  const msg = el("p", "tool-msg");
   msg.setAttribute("role", "status");
-  const list = el("ul", "backup-list");
-  const row = el("div", "backup-row");
+  const list = el("ul", "tool-list");
+  const row = el("div", "tool-row");
   row.append(save, pick);
   box.append(
     el("h2", "", "백업·복원"),
-    el("p", "backup-warn", "백업 파일에는 회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요."),
+    el("p", "tool-hint tool-warn", "백업 파일에는 회사 재무 자료가 들어 있습니다. 이 PC 밖으로 옮기지 마세요."),
     row, msg, list,
   );
   root.append(box);

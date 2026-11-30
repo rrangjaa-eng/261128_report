@@ -40,7 +40,7 @@ describe("백업 파일", () => {
     expect(readBackup("null").ok).toBe(false);
   });
   it("파일 이름", () => {
-    expect(backupFileName(now)).toBe("대표보고-백업-20261130-0905.json");
+    expect(backupFileName(now)).toBe("report-backup-20261130-0905.json");
   });
   it("안에 든 것: 자료 이름과 줄 수만(금액은 없음)", () => {
     const lines = describeBackup(makeBackup({ extension: ext, uploads: up, now }));

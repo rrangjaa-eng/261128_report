@@ -48,3 +48,12 @@ describe("지금 모으기 진행 표시", () => {
     expect(renderRun({ running: false, finishedAt: "", steps: [] })).toBe("");
   });
 });
+
+describe("올린 자료도 살펴보기에 보인다", () => {
+  it("기본 5가지 밖의 자료(엑셀로 올린 것)는 뒤에 붙는다", () => {
+    const up = { ...s, source: "upload_journal", label: "위하고 분개장(엑셀)" };
+    const h = renderOverview([up]);
+    expect(h).toContain("위하고 분개장(엑셀)");
+    expect(h.indexOf("인트라넷 지급 요청")).toBeLessThan(h.indexOf("위하고 분개장(엑셀)"));
+  });
+});

@@ -1,5 +1,4 @@
 // 엑셀 올리기(비상용): 확장 없이 손으로 내려받은 엑셀을 이 브라우저 안에서만 읽어 저장한다. 서버로 보내지 않는다.
-import "./upload.css";
 import { indexedDbBackend, makeStore } from "../localstore";
 import { KINDS, mergeUpload, parseSheets, UploadError, type Grid } from "./parse";
 import { readWorkbook } from "./xlsx";
@@ -27,14 +26,14 @@ export async function uploadFiles(files: FileLike[], store: Store, read: Reader 
 
 /** "엑셀 올리기(비상용)" 칸을 그린다. 저장이 끝나면 onChange 를 부른다. */
 export function mountUpload(el: HTMLElement, onChange: () => void, store: Store = makeStore(indexedDbBackend())): void {
-  el.innerHTML = `<section class="upload">
+  el.innerHTML = `<section class="tool">
     <h2>엑셀 올리기(비상용)</h2>
-    <p class="upload-hint">위하고에서 내려받은 분개장·매입매출장·전자세금계산서·자금계획서 엑셀(.xlsx)을 고르세요. 이 PC 브라우저 안에만 저장되고 밖으로 보내지 않습니다.</p>
-    <input type="file" multiple accept=".xlsx,.xls" aria-label="엑셀 파일 고르기">
-    <ul class="upload-result"></ul>
+    <p class="tool-hint">위하고에서 내려받은 분개장·매입매출장·전자세금계산서·자금계획서 엑셀(.xlsx)을 고르세요. 이 PC 브라우저 안에만 저장되고 밖으로 보내지 않습니다.</p>
+    <div class="tool-row"><label class="tool-btn">엑셀 파일 고르기<input type="file" multiple accept=".xlsx,.xls"></label></div>
+    <ul class="tool-list"></ul>
   </section>`;
   const input = el.querySelector("input")!;
-  const list = el.querySelector(".upload-result")!;
+  const list = el.querySelector(".tool-list")!;
   input.addEventListener("change", async () => {
     const files = Array.from(input.files ?? []);
     if (!files.length) return;
