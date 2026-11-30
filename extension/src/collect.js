@@ -220,9 +220,10 @@ export function makeCollector({ replaceSources }) {
     const m = got.at(-1);   // 마지막 조회(고른 조건으로 누른 것)
     const bad = checkCardRows(m.rows);
     if (bad) throw new Error(bad);
-    await replaceSources({ [CARD_SCREEN.source]: { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, ...(typeof m.total === "number" ? { 전체건수: m.total } : {}) } } } });
+    // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
+    await replaceSources({ [CARD_SCREEN.source]: { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length } } } });
     const notBooked = m.rows.filter((x) => ["1", "5"].includes(String(x.ty_jungstat))).length;
-    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄` + (typeof m.total === "number" && m.total !== m.rows.length ? `(화면이 알려 준 수 ${m.total.toLocaleString("ko-KR")})` : "") + ` · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
+    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄 · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
   }
 
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
