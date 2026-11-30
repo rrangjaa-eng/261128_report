@@ -55,20 +55,20 @@ export function profitTable(p: ReportModel["profit"], link: boolean) {
 // 금액은 "4억 4,770만"처럼 억·만 원으로(정확한 원 단위는 누르면 본인 확인표에서 본다).
 
 /** 2026. 11. 30. */
-const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
 const docNo = (kind: string, d: string) => `재무-${d.replace(/-/g, "").slice(2)}-${kind}`;
 const UNIT = `<p class="unit">(금액: 억·만 원)</p>`;
 
 /** 괘선 표: 칸마다 선. 폭이 좁으면 표 안에서만 옆으로 민다. */
-const grid = (cols: string[], rows: string[], foot = "", unit = true) =>
+export const grid = (cols: string[], rows: string[], foot = "", unit = true) =>
   `${unit ? UNIT : ""}<div class="tw"><table class="grid"><thead><tr>${cols.map((c) => `<th${c.endsWith("|n") ? ` class="n"` : ""}>${c.replace(/\|n$/, "")}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table></div>`;
 
-interface Paper {
+export interface Paper {
   m: ReportModel; kind: string; title: string; period: string; to: string;
   approve: string[]; gist: string; body: string; attach: { title: string; body: string }[]; pending: boolean; lead?: string;
 }
 
-function paper(o: Paper): string {
+export function paper(o: Paper): string {
   const { m } = o;
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th>${o.approve.map((a) => `<th>${a}</th>`).join("")}</tr><tr>${o.approve.map(() => `<td></td>`).join("")}</tr></table>`;
   const att = o.attach.length
@@ -90,11 +90,11 @@ ${att}
 ${annex}
 </article>`;
 }
-const item = (no: number, title: string, body: string) => `<section class="item"><h2>${no}. ${title}</h2>${body}</section>`;
+export const item = (no: number, title: string, body: string) => `<section class="item"><h2>${no}. ${title}</h2>${body}</section>`;
 const KO = ["가", "나", "다", "라", "마", "바", "사"];
-const sub = (no: number, title: string, body: string) => `<div class="sub-item"><p><span class="ko">${KO[no]}.</span>${title}</p>${body}</div>`;
-const remark = (s: string) => `<p class="remark">※ ${s}</p>`;
-const n = (s: string) => `<td class="n">${s}</td>`;
+export const sub = (no: number, title: string, body: string) => `<div class="sub-item"><p><span class="ko">${KO[no]}.</span>${title}</p>${body}</div>`;
+export const remark = (s: string) => `<p class="remark">※ ${s}</p>`;
+export const n = (s: string) => `<td class="n">${s}</td>`;
 /** 대표 보고에서 고칠 수 있는 줄: [고치기] 때 이 줄을 누르면 입력 창이 열린다(edits.ts). 열쇠가 없으면 고칠 수 없음. */
 const edRow = (kind: EditKind, key: string | null | undefined) => (key ? ` data-edit="${esc(kind)}|${esc(key)}"` : "");
 /** 고친 칸 표시(화면에만). */

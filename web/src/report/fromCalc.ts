@@ -552,6 +552,15 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
     planChanges: null,
+    forecastLines: mf.events.map((e) => {
+      const pi = e.source === "plan" ? (e as typeof plan.items[number]) : null;
+      return {
+        date: iso(e.date), kind: e.direction === "in" ? "들어옴" as const : "나감" as const,
+        source: pi ? "자금계획" as const : e.source === "loan" ? "대출 상환" as const : e.source === "tax" ? "세금" as const : "그 밖" as const,
+        key: pi ? (tradeKey(pi.tradeCode) ? `t:${tradeKey(pi.tradeCode)}` : `item:${pi.itemCode}`) : e.id,
+        label: pi ? (pi.tradeName || pi.itemName || pi.label) : e.label, amount: e.amount,
+      };
+    }).sort((a, b) => a.date.localeCompare(b.date)),
   };
   model.checks.push(repeatsCheck(model));
   return { model, missing };
