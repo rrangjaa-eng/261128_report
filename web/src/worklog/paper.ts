@@ -73,7 +73,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
   const d2 = (x: string) => md(x);
   const moneyHtml = () => {
     if (!mi.rows.length) return "";   // 확정 금액이 없으면 절을 만들지 않는다(결정 금액은 성과 줄의 꼬리표에 이미 있음)
-    const tbl = grid(["일자", "업무", "구분", "확정 금액|n", "근거"], mi.rows.map((x) => `<tr><td>${md(x.date)}</td><td>${esc(x.title)}</td><td>${IMPACT_TITLE[x.type]}</td><td class="n">${nf(x.amount)}원</td><td>${esc(x.basis)}</td></tr>`), "", false);
+    const tbl = grid(["일자", "업무", "구분", "확정 금액|n", "근거"], mi.rows.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${esc(x.title)}</td><td class="d">${IMPACT_TITLE[x.type]}</td><td class="n">${nf(x.amount)}원</td><td>${esc(x.basis)}</td></tr>`), "", false);
     const dec = mi.decided.length ? `<p class="note">결정·미확정(미입금·신고 전 예상, 합계 제외): ${mi.decided.map((x) => `${esc(x.title)} ${nf(x.amount)}원`).join(", ")}</p>` : "";
     return sub(0, `지원금 수령·세액·비용 감면(확정)${miLine ? ` — ${miLine}` : ""}`, tbl + `<p class="note">확정 금액은 입금 전표·세금 신고 등 근거 번호가 있는 것만, 들어오거나 반영된 기간에 셉니다. 연간 환산하지 않습니다.</p>` + dec);
   };
