@@ -257,7 +257,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         for (const p of cardPaid.get(t) ?? []) if (p.date >= payFrom && p.date <= asOf) pd += p.amount;
         const u1 = bm.get(m1) ?? { all: 0, cost: 0 }, u2 = bm.get(m2) ?? { all: 0, cost: 0 }, u = u1.all + u2.all;
         const g = u - pd;
-        if (g < 0 && -g > Math.max(u, 0)) { irregular.push(t); continue; }
+        if (g < 0 && -g > Math.max(u, SMALL * 10)) { irregular.push(t); continue; } // 100만 원 아래는 결제를 한 달 건너뛴 것(실제 롯데 964·965·1073)
         const costRate = u > 0 ? (u1.cost + u2.cost) / u : 0;
         gross += g; paid += pd;
         net += g > 0 ? g * (1 - costRate) : g;
