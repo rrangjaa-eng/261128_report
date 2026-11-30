@@ -1,6 +1,9 @@
-// 국가법령정보센터 Open API 중계. 보내는 것은 법령 이름·조문 번호(와 OC)뿐 — 회사 자료는 절대 안 보낸다.
+// 국가법령정보센터 Open API 로 조문 받기. 보내는 것은 법령 이름·조문 번호(와 OC)뿐 — 회사 자료는 절대 안 보낸다.
+// 센터는 등록한 IP 에서 온 요청만 받는다. 그래서 사이트 서버(Cloud Run, IP 고정 아님)가 아니라
+// 확장(이 PC — 예전 프로그램이 부르던 곳)에서 부른다.
 // ※ 작성 때 law.go.kr 접속이 막혀 실제 응답 모양은 확인 못 함 — 응답 읽기는 너그럽게 짰다.
-import { createHash } from "node:crypto";
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))]
+  .map((b) => b.toString(16).padStart(2, "0")).join("");
 
 const BASE = "https://www.law.go.kr/DRF/";
 export const LAWS = ["법인세법", "법인세법 시행령", "법인세법 시행규칙", "조세특례제한법", "조세특례제한법 시행령",
@@ -87,6 +90,8 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
         if (squash(d["법령명한글"] ?? d["법령명"]) === squash(law) && mst)
           cands.push({ mst: String(mst), effective: String(d["시행일자"] ?? "") });
       }
+      if (!cands.length && [...walk(found)].some((d) => /검증에\s*실패/.test(String(d.result ?? d.msg ?? ""))))
+        return { status: 403, error: "법령정보센터가 이 PC 를 허용하지 않음 — open.law.go.kr 에서 이 OC 의 IP 주소에 지금 PC 의 공인 IP 를 등록해 주세요 (" + describe(found) + ")" };
       if (!cands.length) return { status: 404, error: `법령 검색에서 '${law}'을 찾지 못함 (${describe(found)})` };
       const pick = inForce(cands, ymd);
       const JO = String(jo).padStart(4, "0") + String(sub).padStart(2, "0");
@@ -94,7 +99,7 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
       const text = texts(art, jo, sub);
       if (!text) return { status: 404, error: `조문 받기에서 글을 찾지 못함 (MST ${pick.mst}, JO ${JO} · ${describe(art)})` };
       result = { status: 200, law, jo, sub, title: `제${jo}조${sub ? "의" + sub : ""}`, mst: pick.mst,
-        effective: pick.effective, text, hash: createHash("sha256").update(text).digest("hex"),
+        effective: pick.effective, text, hash: await sha256(text),
         fetchedAt: new Date(now()).toISOString() };
     } catch {
       return { status: 502, error: "법령정보센터 응답을 읽지 못함" };
@@ -102,4 +107,12 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
     cache.set(key, { at: now(), result });
     return result;
   };
+}
+
+// OC 마다 하나(캐시 공유). 서비스 워커가 잠들면 캐시는 사라진다 — 괜찮다.
+const byOc = new Map();
+export function lawForOc(oc) {
+  const k = String(oc ?? "");
+  if (!byOc.has(k)) byOc.set(k, makeLawProxy({ oc: k }));
+  return byOc.get(k);
 }

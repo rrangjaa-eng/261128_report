@@ -2,12 +2,12 @@
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { codeIn, debitNormal, groupOf, type Group } from "./classify";
-import { openingToBalance } from "../calc/accounts";
+import { openingToBalance, isCode } from "../calc/accounts";
 
 export const RECEIVABLE = ["108", "110", "120"] as const;           // 외상매출금·받을어음·미수금
 export const BORROWING = ["257", "260", "264", "291", "293"] as const; // 가수금·단기차입금·유동성장기부채·사채·장기차입금
 export const PREPAID_TAX = ["136"] as const;                           // 선납세금
-export const INTEREST = ["951"] as const;                              // 이자비용
+export const INTEREST = ["931"] as const;                              // 이자비용(더존 931, accounts.ts ACCOUNT_CODES.interestExpense)
 
 export interface Statements {
   year: number; asOf: string; months: number;
@@ -71,8 +71,8 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const currentLiab = sumBal("유동부채"), nonCurrentLiab = sumBal("비유동부채");
   const totalAssets = currentAssets + nonCurrentAssets, totalLiab = currentLiab + nonCurrentLiab;
   // 대손충당금은 자산 차감 계정이라 잔액이 음수로 잡힌다 → 양수로 보여 준다.
-  const allowance = -[...balances.values()].filter((x) => x.name.includes("대손충당금")).reduce((n, x) => n + x.balance, 0) + 0;
-  const officerLoan = [...balances].filter(([c, x]) => c.startsWith("134") || x.name.includes("가지급금")).reduce((n, [, x]) => n + x.balance, 0);
+  const allowance = -[...balances].filter(([c]) => isCode(c, "allowance")).reduce((n, [, x]) => n + x.balance, 0) + 0;
+  const officerLoan = [...balances].filter(([c]) => isCode(c, "officerLoan")).reduce((n, [, x]) => n + x.balance, 0);
   return {
     year, asOf, months, revenue, cogs, sga, operating, nonOpIn, nonOpOut,
     interest: [...pl].filter(([c]) => codeIn(c, INTEREST)).reduce((n, [, x]) => n + x.amount, 0),

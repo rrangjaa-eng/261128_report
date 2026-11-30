@@ -2,7 +2,7 @@
 // 판정: 해당(조건이 모두 맞음) · 확인 필요(모르는 조건이 있음 → 질문) · 해당 없음 · 조건 되면 가능(바꿀 수 있는 조건만 안 맞음).
 // 결과마다 근거(자료 줄·답)와 조문을 붙인다. 감면율·공제율은 간이 계산이며 모두 세무사 확인이 필요하다.
 import type { JournalLine } from "../calc/journal";
-import { kindOf } from "../calc/accounts";
+import { kindOf, isCode } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import type { CreditUse, LineRef } from "./corptax";
@@ -102,16 +102,16 @@ export function judgeCredits(ctx: Ctx) {
   })();
 
   const thisYear = lines.filter((l) => l.date >= `${year}0101` && l.date <= st.asOf);
-  const rndLines = thisYear.filter((l) => /연구|개발비/.test(l.accountName) && kindOf(l.account) === "비용");
+  const rndLines = thisYear.filter((l) => isCode(l.account, "rnd"));
   const rndSpend = Math.round(rndLines.reduce((n, l) => n + l.debit - l.credit, 0));
   const assetLines = thisYear.filter((l) => {
     const n = Number(l.account.slice(0, 3));
-    return kindOf(l.account) === "자산" && n >= 201 && n <= 250 && l.debit > 0 && !/누계액|보증금|손상/.test(l.accountName);
+    return kindOf(l.account) === "자산" && n >= 201 && n <= 250 && l.debit > 0 && !isCode(l.account, "accumDep") && !isCode(l.account, "allowance");
   });
-  const carLines = assetLines.filter((l) => l.accountName.includes("차량"));
-  const investLines = assetLines.filter((l) => !l.accountName.includes("차량"));
+  const carLines = assetLines.filter((l) => isCode(l.account, "vehicle"));
+  const investLines = assetLines.filter((l) => !isCode(l.account, "vehicle"));
   const invest = investLines.reduce((n, l) => n + l.debit, 0);
-  const divLines = thisYear.filter((l) => l.accountName.includes("배당금수익"));
+  const divLines = thisYear.filter((l) => isCode(l.account, "dividendIncome"));
 
   const hcNow = ans("headcountNow"), hcPrev = ans("headcountPrev");
   const hcUp: Check = hcNow === null || hcPrev === null

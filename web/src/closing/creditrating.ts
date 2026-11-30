@@ -92,8 +92,8 @@ function normGrade(s: string | undefined): string | null {
 
 const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
 const p1 = (v: number) => `${Math.round(v * 10) / 10}%`;
-const balOf = (st: Statements, prefix: string, word: string) =>
-  [...st.balances].filter(([c, x]) => c.startsWith(prefix) || x.name.includes(word)).reduce((n, [, x]) => n + x.balance, 0);
+const balOf = (st: Statements, prefix: string, _label: string) =>
+  [...st.balances].filter(([c]) => c.startsWith(prefix)).reduce((n, [, x]) => n + x.balance, 0);
 
 export function creditPreview(st: Statements, input: CreditInput) {
   const annualRevenue = st.months > 0 ? (st.revenue * 12) / st.months : st.revenue;

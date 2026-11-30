@@ -18,5 +18,3 @@ export function endOfMonth(m: string): string {
 /** 근거 줄 id. seq 가 있으면 jl:seq, 없으면 jl:날짜-전표-계정-차변-대변. */
 export const lineId = (l: JournalLine) =>
   l.seq ? `jl:${l.seq}` : `jl:${l.date}-${l.voucher}-${l.account}-${l.debit}-${l.credit}`;
-/** 거래처 이름 비교용: 공백·(주)·㈜·주식회사 제거. */
-export const normName = (s: string) => s.replace(/\(주\)|㈜|주식회사/g, "").replace(/\s+/g, "");

@@ -1,6 +1,7 @@
 // 내년 예산 초안(어림). 올해 실적을 1년으로 늘린 뒤 성장률·인상률·물가를 곱해 12달로 나눈다.
 // 숫자마다 어디서 왔는지(basis)를 적고, 자료가 없어 기본값을 쓴 것은 missing 에 적는다. 세무사 확인 필요 어림값.
 import type { Statements } from "./statements";
+import { isCode } from "../calc/accounts";
 
 export interface MonthActual { month: number; revenue: number; cogs: number; sga: number }
 export interface BudgetInput {
@@ -14,9 +15,6 @@ export interface BudgetInput {
 }
 export interface BudgetMonth { month: number; revenue: number; cogs: number; sga: number; profit: number }
 
-const SALARY = /급여|상여|퇴직|임금|수당/;
-// 이름이 비어 있을 때만 쓰는 급여 계정 코드(801 임원급여 ~ 806 퇴직급여).
-const SALARY_CODES = ["801", "802", "803", "804", "805", "806"];
 const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
 
 export function budgetDraft(i: BudgetInput) {
@@ -57,7 +55,7 @@ export function budgetDraft(i: BudgetInput) {
   let salary = 0, other = 0;
   for (const [code, x] of st.pl) {
     if (x.group !== "판관비") continue;
-    const isSalary = x.name ? SALARY.test(x.name) : SALARY_CODES.some((p) => code.startsWith(p));
+    const isSalary = isCode(code, "salary");   // 801~806 급여·상여·제수당·잡급·퇴직급여(코드로만)
     if (isSalary) salary += x.amount; else other += x.amount;
   }
   const sgaYear = salary * scale * (1 + i.raise) + other * scale * (1 + i.inflation);

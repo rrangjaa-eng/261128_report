@@ -3,8 +3,10 @@ import { parseProjects, projectResults, uninvoiced } from "./projects";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
-const L = (d: string, v: string, acct: string, dr: number, cr: number, code: string | null, trade = "", name = ""): JournalLine =>
-  ({ ...line(d, v, acct, dr, cr), projectCode: code, tradeName: trade, accountName: name });
+import { normTradeName } from "./trades";
+const C = (n: string) => (n ? `C${normTradeName(n)}` : "");
+const L = (d: string, v: string, acct: string, dr: number, cr: number, code: string | null, trade = "", name = "", tcode = C(trade)): JournalLine =>
+  ({ ...line(d, v, acct, dr, cr), projectCode: code, tradeName: trade, accountName: name, tradeCode: tcode });
 
 const rows = [
   { 번호: "1", 행사명: "[P1]봄 행사", 클라이언트: "갑", 국: "1국", 팀: "가팀", 행사일: "2026-10-01", 계산서: "", 사전견적: "900", 견적금액: "1,000", 실행가: "600", 수익률: "40%", 대표이사: "승인" },
@@ -31,7 +33,7 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
   const lines = [
     L("20261005", "1", "40100", 0, 1_000, "P1"),
     L("20261006", "2", "45100", 300, 0, "P1", "(주)가"),
-    L("20261007", "3", "81100", 100, 0, "P1", "", "외주비(도)"),   // 원가로 봄
+    L("20261007", "3", "61100", 100, 0, "P1", "", "외주비(도)"),   // 6xx 도급원가 → 원가
     L("20261008", "4", "81100", 50, 0, "P1", "", "복리후생비"),     // 판관비 → 프로젝트 원가 아님
     L("20261009", "5", "45100", 40, 0, null),                      // 미지정 원가
     L("20261010", "6", "40100", 0, 70, null),                      // 미지정 매출
@@ -49,7 +51,7 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
     expect(p1).toMatchObject({ revenue: 1_000, cost: 400, profit: 600, rate: 0.6 });
     expect(p1.plan).toEqual({ quote: 1_000, budget: 600, profit: 400, rate: 0.4 });
     expect(p1.budgetUse).toBeCloseTo(400 / 600);
-    expect(p1.evidence.cost).toEqual(["jl:20261006-2-45100-300-0", "jl:20261007-3-81100-100-0"]);
+    expect(p1.evidence.cost).toEqual(["jl:20261006-2-45100-300-0", "jl:20261007-3-61100-100-0"]);
   });
   it("지급 요청 중 장부에 없는 것만 예정 비용(확정 원가와 섞지 않음)", () => {
     expect(p1.pending).toEqual({ amount: 200, ids: ["pay:12"] });
@@ -88,5 +90,53 @@ describe("parseProjects 리뷰 반영", () => {
     expect(p.quote).toBeNull();
     expect(p.quoteFrom).toBeNull();
     expect(p.warnings[0]).toMatch(/견적금액/);
+  });
+});
+
+describe("지급 요청 ↔ 장부: 후보가 여럿이면 맞추지 않고 확인 필요", () => {
+  it("같은 프로젝트·이름·금액 원가 줄이 둘이면 ambiguous", () => {
+    const lines = [L("20261101", "1", "45100", 300, 0, "P1", "가"), L("20261102", "2", "45100", 300, 0, "P1", "가")];
+    const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
+    const p1 = r.projects.find((p) => p.code === "P1")!;
+    expect(p1.pending).toEqual({ amount: 0, ids: [] });
+    expect(p1.ambiguous).toEqual(["pay:5"]);
+  });
+});
+
+describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
+  it("파트너 이름으로 코드를 찾고, 같은 프로젝트·금액·코드인 원가 줄이면 장부에 있음(장부 이름이 달라도)", () => {
+    const lines = [L("20261101", "1", "45100", 300, 0, "P1", "가 상사", "", "X1"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
+    const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "330" }], "20261130");
+    expect(r.projects.find((p) => p.code === "P1")!.pending.amount).toBe(0);
+  });
+  it("이름이 같아도 코드가 다르면 다른 거래처, 이름에 코드가 여럿이면 확인 필요", () => {
+    const ls = [L("20261101", "1", "45100", 300, 0, "P1", "가", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
+    const r = projectResults(ls, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
+    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
+  });
+  it("장부·자금계획에 없는 이름이면 장부에 없는 요청(예정 비용)", () => {
+    const r = projectResults([], parseProjects(rows).items, [{ 번호: "6", 행사명: "[P1]a", 파트너: "처음 보는 곳", 금액: "110" }], "20261130");
+    expect(r.projects.find((p) => p.code === "P1")!.pending).toEqual({ amount: 110, ids: ["pay:6"] });
+  });
+});
+
+describe("검수 반영: 프로젝트 코드·금액이 기준, 이름은 좁히기만", () => {
+  const ps = parseProjects([{ 번호: "1", 행사명: "[P1]봄", pro_num: "101" }, { 번호: "2", 행사명: "[P2]여름", pro_num: "102" }]).items;
+  it("이름이 표에 없어도 같은 프로젝트·금액 원가 줄이 있으면 예정 비용이 아니라 확인 필요", () => {
+    const ls = [L("20261101", "1", "45100", 300, 0, "P1", "가 상사", "", "X1")];
+    const r = projectResults(ls, ps, [{ 번호: "7", 행사명: "[P1]a", 파트너: "표기 다른 이름", 금액: "330" }], "20261130");
+    const p1 = r.projects.find((p) => p.code === "P1")!;
+    expect(p1.pending).toEqual({ amount: 0, ids: [] });
+    expect(p1.ambiguous).toEqual(["pay:7"]);
+  });
+  it("이름으로 찾은 코드와 다른 코드의 줄만 있으면 확인 필요", () => {
+    const ls = [L("20261101", "1", "45100", 300, 0, "P1", "나", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
+    const r = projectResults(ls, ps, [{ 번호: "8", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
+    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:8"]);
+  });
+  it("요청의 프로젝트는 pro_num 으로, 행사명 [코드]와 다르면 확인 필요 목록", () => {
+    const r = projectResults([], ps, [{ 번호: "9", 행사명: "", pro_num: "102", 파트너: "가", 금액: "100" }, { 번호: "10", 행사명: "[P1]a", pro_num: "102", 파트너: "가", 금액: "100" }], "20261130");
+    expect(r.projects.find((p) => p.code === "P2")!.pending).toEqual({ amount: 100, ids: ["pay:9"] });
+    expect(r.projectConflicts).toEqual(["pay:10"]);
   });
 });

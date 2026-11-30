@@ -8,16 +8,16 @@ const jr = (sq: string, date: string, no: string, acct: string, nm: string, dr: 
 // 손자료: 현금 초기 1,000(자산), 차입금 초기 400(부채), 자본금 초기 600(자본).
 // 1/10 차입 100: 현금 100 / 차입금 100.
 const journalRows = [
-  jr("1", "20261126", "1", "11100", "현금", 100, 0), jr("2", "20261126", "1", "26000", "차입금", 0, 100),
+  jr("1", "20261126", "1", "10100", "현금", 100, 0), jr("2", "20261126", "1", "26000", "차입금", 0, 100),
   jr("2", "20261126", "1", "26000", "차입금", 0, 100), // 중복
   jr("3", "20261126", "2", "81100", "복리후생비", "x" as unknown as number, 0), // 못 읽음
 ];
 const opening = { part: "bsflist_01", rows: [
-  { cd_acctit: "11100", nm_acctit: "현금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "차입금", mn_amt: 400 },
+  { cd_acctit: "10100", nm_acctit: "현금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "차입금", mn_amt: 400 },
   { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 600 }, { cd_acctit: "01000", mn_amt: 5 },
 ] };
 // 정답 시산표(가정 3이 맞을 때): 현금 1,100 차변, 차입금 500 대변, 자본금 600 대변.
-const good = [{ cd_acctit: "11100", llp: 1100, rrp: 0 }, { cd_acctit: "26000", llp: 0, rrp: 500 }, { cd_acctit: "33100", llp: 0, rrp: 600 }];
+const good = [{ cd_acctit: "10100", llp: 1100, rrp: 0 }, { cd_acctit: "26000", llp: 0, rrp: 500 }, { cd_acctit: "33100", llp: 0, rrp: 600 }];
 const base: CheckInputs = {
   journalRows, opening, trial: { part: "p", rows: good, asOf: "20261127", asOfFrom: "조회 조건" },
   counts: [{ source: "wehago_journal", label: "위하고 분개장", received: 4, reported: null }],
@@ -37,7 +37,7 @@ describe("runIntegrity", () => {
   it("초기이월 부호가 반대인 시산표면 어긋난 계정 대부분이 '부호를 뒤집으면 맞음'", () => {
     // 위하고가 부채·자본 mn_amt 를 음수로 준다고 해 보자 → 우리 계산은 차입금 +400, 자본금 +600 으로 읽는다.
     const flipped = { part: "bsflist_01", rows: [
-      { cd_acctit: "11100", nm_acctit: "현금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "차입금", mn_amt: -400 },
+      { cd_acctit: "10100", nm_acctit: "현금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "차입금", mn_amt: -400 },
       { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: -600 },
     ] };
     const trial = [...good, { cd_acctit: "12000", nm_acctit: "외상매출금", llp: 7, rrp: 0 }];
@@ -61,7 +61,7 @@ describe("runIntegrity", () => {
   it("시산표가 어긋나면 전체 건수를 모르는 줄 수는 그대로 확인 못 함", () => {
     const op = { ...opening, rows: opening.rows.filter((r) => r.cd_acctit !== "01000") };
     const clean = journalRows.filter((r) => r.cd_acctit !== "81100");
-    const bad = [{ cd_acctit: "11100", llp: 1000, rrp: 0 }, ...good.slice(1)];
+    const bad = [{ cd_acctit: "10100", llp: 1000, rrp: 0 }, ...good.slice(1)];
     const r = runIntegrity({ ...base, journalRows: clean, opening: op, trial: { ...base.trial!, rows: bad } }, "20261130");
     expect(r.checks.find((x) => x.id === "count-match")!.status).toBe("unknown");
   });

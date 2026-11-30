@@ -2,6 +2,7 @@
 // 전기이월을 모르면 '모름'으로 두고 합계도 내지 않는다(지어내지 않음). 모든 숫자는 세무사 확인 필요 어림값.
 import { rule } from "./rules";
 import type { Statements } from "./statements";
+import { isCode } from "../calc/accounts";
 
 export interface SurplusInput {
   /** 전기이월 미처분이익잉여금(작년까지 남긴 돈). 모르면 null. */
@@ -77,8 +78,8 @@ export function surplusInputsFrom(st: Statements) {
   for (const [code, b] of st.balances) {
     if (b.group !== "자본") continue;
     if (code.startsWith("331")) capital += b.balance;
-    else if (code.startsWith("351") || b.name.includes("이익준비금")) legalReserve += b.balance;
-    else if (code.startsWith("375") || code.startsWith("377") || b.name.includes("이익잉여금") || b.name.includes("결손금")) {
+    else if (isCode(code, "legalReserve")) legalReserve += b.balance;
+    else if (isCode(code, "retained")) {
       carried = (carried ?? 0) + b.balance;
     }
   }

@@ -4,6 +4,7 @@ import type { JournalLine } from "../calc/journal";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
+import { isCode } from "../calc/accounts";
 import { corpTax, progressive, rule } from "./rules";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
@@ -23,7 +24,6 @@ export interface TaxAnswers {
 export interface Scope { yearEnd?: boolean }
 
 const PENALTY = /벌금|과태료|가산세|과징금|범칙금|교통위반|주정차/;
-const ENTERTAIN = /접대비|기업업무추진비/;
 const EXPENSE = new Set(["원가", "판관비", "영업외비용"]);
 
 const ref = (l: JournalLine, amount: number): LineRef =>
@@ -49,7 +49,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   const when = scope.yearEnd ? "연말 어림(지금 속도로 12달)" : `1~${st.months}월 누계`;
 
   // 1) 기업업무추진비 한도 초과
-  const ent = ys.filter((l) => ENTERTAIN.test(l.accountName));
+  const ent = ys.filter((l) => isCode(l.account, "entertain"));
   const entSum = ent.reduce((n, l) => n + l.debit - l.credit, 0) * f;
   const sme = a.sme !== false;
   const basic = rule<number>(sme ? "접대비기본한도_중소" : "접대비기본한도_일반", st.year).value * part;
@@ -64,17 +64,17 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   });
 
   // 2) 벌금·과태료·가산세
-  const pen = ys.filter((l) => PENALTY.test(l.remark) || PENALTY.test(l.accountName));
+  const pen = ys.filter((l) => PENALTY.test(l.remark));   // 벌과금은 계정이 따로 없어 적요 글자로 후보만 찾음(아래 why 에 밝힘)
   const penSum = Math.round(pen.reduce((n, l) => n + l.debit - l.credit, 0) * f);
   out.push({
     id: "penalty", name: "벌금·과태료·가산세", plain: "벌금·과태료·가산세는 세법상 비용이 아니라 이익에 다시 더합니다.",
     amount: penSum, include: true, status: "넣음",
-    why: `적요·계정 이름에 벌금·과태료·가산세 등이 든 비용 ${pen.length}줄${f !== 1 ? "(연말 어림은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
+    why: `적요에 벌금·과태료·가산세 등이 든 비용 ${pen.length}줄${f !== 1 ? "(연말 어림은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
     ref: { law: "법인세법", jo: 21 }, lines: pen.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   });
 
   // 3) 기부금 — 종류별 한도라 세무사 확인
-  const don = ys.filter((l) => l.accountName.includes("기부금"));
+  const don = ys.filter((l) => isCode(l.account, "donation"));
   const donSum = Math.round(don.reduce((n, l) => n + l.debit - l.credit, 0) * f);
   if (don.length) out.push({
     id: "donation", name: "기부금 한도", plain: "기부금은 받는 곳의 종류에 따라 한도가 달라 세무사가 정합니다.",
@@ -88,7 +88,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     const rate = rule<number>("인정이자율", st.year).value;
     const interest = Math.round(st.officerLoan * rate * part);
     const yes = a.officerLoan === "예", no = a.officerLoan === "아니오";
-    const loanLines = yearLines(st, lines).filter((l) => l.account.startsWith("134") || l.accountName.includes("가지급금"));
+    const loanLines = yearLines(st, lines).filter((l) => isCode(l.account, "officerLoan"));
     out.push({
       id: "officer-loan", name: "가지급금 인정이자", plain: "대표·직원에게 빌려준 돈엔 이자를 받은 것으로 보고 이익에 더합니다.",
       amount: no ? 0 : interest, include: yes, status: yes || no ? "넣음" : "확인 필요",
@@ -99,9 +99,9 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   }
 
   // 5) 업무용 승용차 — 승용차인지·운행기록부가 있는지 장부로 알 수 없음
-  const hasCar = [...st.balances.values()].some((b) => b.name.includes("차량운반구") && b.balance !== 0);
+  const hasCar = [...st.balances].some(([c, b]) => isCode(c, "vehicle") && b.balance !== 0);
   if (hasCar) {
-    const car = ys.filter((l) => /차량유지|차량리스|유류/.test(l.accountName));
+    const car = ys.filter((l) => isCode(l.account, "vehicleCost"));
     out.push({
       id: "car", name: "업무용 승용차 비용 한도", plain: "승용차는 운행기록부가 없으면 1대 연 1,500만 원, 감가상각은 연 800만 원까지만 비용입니다.",
       amount: null, include: false, status: "확인 필요",
