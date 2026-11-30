@@ -8,11 +8,13 @@ import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { mountOwn } from "./report/ownPage";
+import { mountTransfer } from "./transfer/ui";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul() });
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -22,8 +24,8 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 위 메뉴: 주소의 #home·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "own", "closing", "data"] as const;
+// 메뉴: 주소의 #home·#own·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "own", "pay", "closing", "data"] as const;
 function showTab() {
   // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
   const [want = "", sub] = location.hash.slice(1).split("/");
@@ -72,6 +74,7 @@ async function showOverview(extensionOk = true) {
   const all = mergeCaptures(fromExt, uploads);
   const summaries = profile(all);
   $("sources").innerHTML = renderSources(summaries);
+  transfer.show(all);
   const report = integrityOf(all);
   $("checks").innerHTML = renderChecks(report);
   const m = await closing.show(all).catch(() => null);
@@ -83,7 +86,7 @@ async function showOverview(extensionOk = true) {
 }
 
 /** 오늘(서울) YYYYMMDD. */
-const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, "");
+function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, ""); }
 
 // 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산한다.
 function integrityOf(all: Captures): IntegrityReport | { error: string } | null {
