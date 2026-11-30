@@ -73,6 +73,8 @@ export interface ProjectResult {
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
+  /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
+  old?: { client: string; eventDate: string | null };
 }
 
 export interface ProjectResults {
