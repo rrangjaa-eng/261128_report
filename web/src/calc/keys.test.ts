@@ -1,0 +1,125 @@
+import { describe, it, expect } from "vitest";
+import { tradeKey, planOrigin, remarkDue, linkPlanToJournal, linkStats, type PlanKeyRow } from "./keys";
+import { line } from "./testdata";
+import type { JournalLine } from "./journal";
+
+const jl = (date: string, voucher: string, account: string, debit: number, credit: number, tradeCode: string, extra: Partial<JournalLine> = {}): JournalLine =>
+  ({ ...line(date, voucher, account, debit, credit), tradeCode, ...extra });
+// 가짜 비고(실제 모양: 구분 - 거래처코드10 - 원전표일자8+순번2 - [지급예정일:…] - …)
+const rmk = (code: string, day: string, due = "") => `매입 - ${code}-${day}01-${due ? `[지급예정일:${due}]` : ""}-가상`;
+
+describe("tradeKey: 거래처코드 비교", () => {
+  it("앞 0 개수가 달라도 같은 코드", () => {
+    expect(tradeKey("0000000256")).toBe("256");
+    expect(tradeKey("00256")).toBe("256");
+    expect(tradeKey(256)).toBe("256");
+  });
+  it("코드가 없으면 빈 글자(이름으로 대신하지 않음)", () => {
+    expect(tradeKey("")).toBe("");
+    expect(tradeKey(null)).toBe("");
+    expect(tradeKey("가상상사")).toBe("");
+    expect(tradeKey("0000")).toBe("");
+  });
+});
+
+describe("planOrigin: 자금계획 비고의 원전표", () => {
+  it("비고 코드가 줄 cd_trade 와 같으면 원전표 일자", () => {
+    expect(planOrigin(rmk("0000000123", "20261005"), "123")).toEqual({ ok: true, date: "20261005", seq: "01" });
+  });
+  it("비고 코드가 다르면 믿지 않음", () => {
+    expect(planOrigin(rmk("0000000999", "20261005"), "123")).toEqual({ ok: false, reason: "비고 거래처코드가 줄과 다름" });
+  });
+  it("비고가 없거나 모양이 다르면 이유를 남김", () => {
+    expect(planOrigin("", "1")).toEqual({ ok: false, reason: "비고 없음" });
+    expect(planOrigin("가상 메모", "1")).toEqual({ ok: false, reason: "원전표 모양 아님" });
+    expect(planOrigin(rmk("0000000001", "20261399"), "1")).toEqual({ ok: false, reason: "원전표 날짜를 읽을 수 없음" });
+  });
+  it("비고의 지급예정일", () => {
+    expect(remarkDue(rmk("0000000001", "20261005", "2026.11.7"))).toBe("20261107");
+    expect(remarkDue("없음")).toBe(null);
+  });
+});
+
+describe("linkPlanToJournal: 자금계획 ↔ 분개장 원전표(이름 안 봄)", () => {
+  const lines = [
+    jl("20261005", "11", "10800", 1_100_000, 0, "0000000123"),   // 외상매출금 차변
+    jl("20261005", "11", "40100", 0, 1_000_000, "0000000123"),
+    jl("20261006", "12", "25300", 0, 550_000, "777"),             // 미지급금 대변
+    jl("20261007", "13", "25300", 0, 300_000, "888"),
+    jl("20261007", "14", "25300", 0, 300_000, "888"),             // 같은 키 전표 둘
+    jl("20261008", "15", "25300", 0, 900_000, "999"),
+  ];
+  const p = (id: string, direction: "in" | "out", amount: number, tradeCode: string, remark: string): PlanKeyRow => ({ id, direction, amount, tradeCode, remark });
+  const r = linkPlanToJournal([
+    p("a", "in", 1_100_000, "123", rmk("0000000123", "20261005")),
+    p("b", "out", 550_000, "0000000777", rmk("0000000777", "20261006")),
+    p("c", "out", 300_000, "888", rmk("0000000888", "20261007")),
+    p("d", "out", 400_000, "999", rmk("0000000999", "20261008")),
+    p("e", "out", 100_000, "555", rmk("0000000555", "20261008")),
+    p("f", "in", 1_100_000, "123", ""),
+    p("g", "out", 550_000, "778", rmk("0000000778", "20261006")),   // 이름이 같아도 코드가 다르면 안 이어짐
+  ], lines);
+  const s = Object.fromEntries(r.map((x) => [x.planId, x]));
+  it("방향·원전표 일자·거래처코드·금액이 같으면 그 전표 하나", () => {
+    expect(s.a!.status).toBe("하나");
+    expect(s.a!.vouchers).toEqual(["20261005-11"]);
+    expect(s.a!.lines).toHaveLength(1);   // 매출 줄이 아니라 외상매출금 줄
+    expect(s.b!.status).toBe("하나");
+  });
+  it("같은 키 전표가 여럿이면 여럿", () => {
+    expect(s.c!.status).toBe("여럿");
+    expect(s.c!.vouchers).toEqual(["20261007-13", "20261007-14"]);
+  });
+  it("금액만 다르면 금액 다름(후보 보임), 아예 없으면 장부에 없음, 비고 없으면 원전표 없음", () => {
+    expect(s.d!.status).toBe("금액 다름");
+    expect(s.d!.vouchers).toEqual(["20261008-15"]);
+    expect(s.e!.status).toBe("장부에 없음");
+    expect(s.f!.status).toBe("원전표 없음");
+    expect(s.g!.status).toBe("장부에 없음");
+  });
+});
+
+describe("linkStats: 잇는 키 점검", () => {
+  const journal = [
+    jl("20261005", "11", "10800", 1000, 0, "123", { projectCode: "A1" }),
+    jl("20261005", "11", "40100", 0, 1000, "123", { projectCode: "A1" }),
+    jl("20261006", "12", "25300", 0, 500, ""),                       // 거래처코드 빠짐
+    jl("20261006", "12", "45100", 500, 0, "", { projectCode: null }), // 프로젝트 코드 빠짐
+    jl("20261001", "10", "26000", 0, 9000, "0000000256"),
+  ];
+  const stats = linkStats({
+    journal,
+    planRows: [
+      { yn_inout: "입금", mn_fplan: "1000", cd_trade: "0000000123", rmk_fplan: rmk("0000000123", "20261005") },
+      { yn_inout: "지급", mn_fplan: "700", cd_trade: "555", rmk_fplan: "" },
+    ],
+    loanRows: [{ cd_trade: "0000000256" }, { cd_trade: "0000000300" }],
+    openingRows: [{ cd_acctit: "10800", cd_trade: "123" }, { cd_acctit: "10800", cd_trade: "" }],
+    projectRows: [{ 행사명: "[A1]가상행사", pro_num: "10" }, { 행사명: "[B2]가상행사2", pro_num: "11" }],
+    paymentRows: [
+      { 번호: "1", 행사명: "[A1]가상행사", pro_num: "10", 금액: "1,000" },
+      { 번호: "2", 행사명: "[A1]가상행사", pro_num: "11", 금액: "2,000" },   // pro_num 프로젝트 코드가 행사명과 다름
+      { 번호: "3", 행사명: "[A1]가상행사", 금액: "모름" },
+    ],
+  });
+  const g = (id: string) => stats.find((s) => s.id === id)!;
+  it("분개장 거래처코드·프로젝트 코드 빠진 줄을 센다", () => {
+    expect([g("journal-trade").ok, g("journal-trade").of]).toEqual([2, 3]);
+    expect([g("journal-project").ok, g("journal-project").of]).toEqual([1, 2]);
+  });
+  it("자금계획 원전표·거래처코드", () => {
+    expect([g("plan-origin").ok, g("plan-origin").of]).toEqual([1, 2]);
+    expect([g("plan-trade").ok, g("plan-trade").of]).toEqual([1, 2]);
+    expect(g("plan-trade").misses).toEqual(["555"]);
+  });
+  it("차입금현황·초기이월 거래처코드", () => {
+    expect([g("loan-trade").ok, g("loan-trade").of]).toEqual([1, 2]);
+    expect([g("opening-trade").ok, g("opening-trade").of]).toEqual([1, 2]);
+  });
+  it("인트라넷 프로젝트·지급 요청 키", () => {
+    expect([g("project-journal").ok, g("project-journal").of]).toEqual([1, 2]);
+    expect(g("project-journal").misses).toEqual(["B2"]);
+    expect([g("payment-project").ok, g("payment-project").of]).toEqual([1, 3]);
+    expect([g("payment-amount").ok, g("payment-amount").of]).toEqual([2, 3]);
+  });
+});

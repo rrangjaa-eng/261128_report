@@ -151,17 +151,41 @@ export function wehagoKey(url, body) {
 const TOTAL = /^(합계|총계|소계|total)$/i;
 
 /** 표(머리글 + 줄의 칸 글자) → 줄 객체 목록. 빈 줄·합계 줄은 버린다. 겹친 머리글엔 _2, _3, 빈 머리글엔 칸N. */
-export function tableRows(header, body) {
+export function tableRows(header, body, extras = []) {
   const seen = {};
   const names = header.map((h, i) => {
     const base = (h || "").trim() || `칸${i + 1}`;
     seen[base] = (seen[base] || 0) + 1;
     return seen[base] === 1 ? base : `${base}_${seen[base]}`;
   });
+  // extras[i]: 그 줄에 붙일 칸(링크 속 고유번호 등). 표 머리글과 이름이 겹치면 표 글자를 남긴다.
   return body
-    .map((cells) => cells.map((c) => (c || "").replace(/\s+/g, " ").trim()))
-    .filter((vals) => vals.some(Boolean) && !vals.some((v) => TOTAL.test(v)))
-    .map((vals) => scrub(Object.fromEntries(names.map((n, i) => [n, vals[i] ?? ""]))));
+    .map((cells, i) => [cells.map((c) => (c || "").replace(/\s+/g, " ").trim()), extras[i] || {}])
+    .filter(([vals]) => vals.some(Boolean) && !vals.some((v) => TOTAL.test(v)))
+    .map(([vals, ex]) => scrub({ ...ex, ...Object.fromEntries(names.map((n, i) => [n, vals[i] ?? ""])) }));
+}
+
+// 인트라넷 줄 안의 링크·onclick 에 든 고유번호(표 글자에는 안 보임). 예전 프로그램(ceo_report/intranet.py)이 실제 인트라넷에서 쓰던 모양:
+//   프로젝트 목록: /project/payment?pro_num=N   지급 요청 목록: /preview/paymentwrite?pro_num=N&quo_num=N[,N]&cmd=check
+// pro_num = 인트라넷 프로젝트 고유번호(지급 요청 ↔ 프로젝트를 행사명 글자 없이 잇는 키), quo_num = 견적 줄 번호.
+const PRO_NUM = /[?&](?:amp;)?pro_num=(\d{1,9})(?!\d)/;
+const QUO_NUM = /[?&](?:amp;)?quo_num=(\d{1,9}(?:,\d{1,9}){0,49})(?![\d,])/;
+
+/** 한 줄의 링크·onclick 글자 목록 → { pro_num, quo_num } (없으면 빈 글자). 프로젝트 쪽은 /project/payment 링크, 지급 쪽은 /preview/paymentwrite 링크만 본다. */
+export function rowIds(kind, refs) {
+  const path = kind === "project" ? "/project/payment" : "/preview/paymentwrite";
+  let pro = "", quo = "";
+  for (const raw of refs || []) {
+    let t = String(raw || "");
+    try { t = decodeURIComponent(t); } catch { /* 그대로 */ }
+    if (!t.includes(path)) continue;
+    const p = PRO_NUM.exec(t)?.[1] || "";
+    if (!p) continue;
+    if (pro && pro !== p) return { pro_num: "", quo_num: "", 고유번호확인: `한 줄에 서로 다른 pro_num(${pro}, ${p})` };
+    pro = p;
+    if (kind === "payment") quo = QUO_NUM.exec(t)?.[1] || quo;
+  }
+  return kind === "payment" ? { pro_num: pro, quo_num: quo } : { pro_num: pro };
 }
 
 /** 조회 요청 글자(쿼리·JSON·주소)의 start_date·end_date 값만 바꾼다. 「지금 모으기」의 분개장 조회에만 쓴다(사용자 결정 2026-11-30). */
