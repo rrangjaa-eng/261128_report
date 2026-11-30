@@ -12,11 +12,13 @@ import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { completeTodo, liveParts, partTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
+import { flowHtml } from "./flow";
+import { getLedger } from "./ledger";
 import { advanceRoutine, leadText, routineLabel, todoLead, syncRoutineTodos, wrapUp, writtenLater } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 
-type Part = "write" | "todo" | "case" | "report";
-const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["report", "성과 보고"]];
+type Part = "write" | "todo" | "case" | "flow" | "report";
+const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["flow", "하루 흐름"], ["report", "성과 보고"]];
 const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 const nf = (v: number) => v.toLocaleString("ko-KR");
 const isoNow = () => new Date().toISOString();
@@ -31,7 +33,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let note = "";
   let editing: string | null = null;           // 고치는 일지 id
   let prefill: Partial<Entry> & { detailOpen?: boolean } = {};
-  let rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, prevKeys: Set<string> | undefined;
+  let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, prevKeys: Set<string> | undefined;
   let caseQ = "";
   let facts: FactsOf | null = null;
 
@@ -248,6 +250,12 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const { start } = periodOf(rKind, rDate), rs = reportsOf(rKind, start);
     return rs.find((r) => r.id === rId) ?? rs.at(-1) ?? null;
   }
+  // 하루 흐름(본인용 화면, 인쇄 가능). 시각이 남는 기록만.
+  function flowPart() {
+    const t = today();
+    return `<section class="block no-print"><div class="wl-period"><button type="button" class="tool-btn" data-fmove="-1" aria-label="앞 날">‹</button><input type="date" id="wl-fday" value="${fDay}" max="${t}" aria-label="날짜"><button type="button" class="tool-btn" data-fmove="1" aria-label="다음 날"${fDay >= t ? " disabled" : ""}>›</button></div>
+<div class="tool-row"><button type="button" class="tool-btn" data-ract="print">인쇄</button></div></section><div class="report-doc wl-paper">${flowHtml(wl, getLedger(), fDay, t)}</div>`;
+  }
   function reportPart() {
     const t = today(), { start, end } = periodOf(rKind, rDate), rs = reportsOf(rKind, start), r = curReport();
     const nav = `<div class="seg" role="group" aria-label="보고 종류">${(["week", "month", "year"] as const).map((k) => `<button type="button" class="seg-btn" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</button>`).join("")}</div>
@@ -299,7 +307,7 @@ ${w.overdue.length ? `<li>기한 지난 할 일 ${w.overdue.length}건: <a href=
     el.innerHTML = `<div class="wl">${figs()}
 <nav class="seg wl-parts no-print" aria-label="업무일지">${PARTS.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === p}">${l}</a>`).join("")}</nav>
 ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}
-${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? casePart() : reportPart()}</div>`;
+${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? casePart() : p === "flow" ? flowPart() : reportPart()}</div>`;
   }
 
   function setReport(r: Report) { wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
@@ -365,6 +373,7 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
     }
     else if (ds.tdel) { const id = ds.tdel; await commit({ ...wl, todos: wl.todos.map((x) => (x.id === id ? { ...x, deleted: true as const, updatedAt: now } : x)) }); }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; prevKeys = undefined; render(); }
+    else if (ds.fmove) { const nx = addDays(fDay, Number(ds.fmove)); if (nx <= t) { fDay = nx; render(); } }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; prevKeys = undefined; render(); }
     else if (ds.up || ds.down) {
       const r = curReport()!, p = aggregate(wl, "year", r.start, r.end), order = [...(r.picks ?? p.achievements.map((u) => u.key))];
@@ -401,6 +410,7 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
     }
     else if (x.dataset.got !== undefined) { const id = x.dataset.got, v = x.value || undefined; await commit({ ...wl, todos: wl.todos.map((t) => (t.id === id ? { ...t, gotOn: v, updatedAt: now } : t)) }, v ? `자료 받은 날을 ${md(v)}로 적었습니다.` : undefined); }
     else if (x.dataset.chk) { const id = x.dataset.chk; await commit({ ...wl, cases: wl.cases.map((c) => (c.id === id ? { ...c, checkId: x.value || undefined, updatedAt: now } : c)) }); }
+    else if (x.id === "wl-fday") { if (x.value) { fDay = x.value > today() ? today() : x.value; render(); } }
     else if (x.id === "wl-rver") { rId = x.value; render(); }
     else if (x.dataset.pick !== undefined) {
       const r = curReport()!, p = aggregate(wl, "year", r.start, r.end), order = (r.picks ?? p.achievements.map((u) => u.key)).filter((k) => k !== x.dataset.pick);

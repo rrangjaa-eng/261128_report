@@ -6,7 +6,7 @@
 import type { RawRow } from "../calc/journal";
 
 export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
-export interface LedgerVoucher { inserted: string; type: string; date?: string; card?: boolean; src?: string }   // inserted·date YYYY-MM-DD
+export interface LedgerVoucher { inserted: string; type: string; date?: string; card?: boolean; src?: string; time?: string }   // time = 입력 시각 HH:MM(위하고 원문 그대로, 서울)   // inserted·date YYYY-MM-DD
 /** 카드 전표 = 분개장 외부자료 코드(no_exter2) 88. 위하고 문서가 아니라 실제 자료로 확인한 것(2026-11-30):
  *  88 전표는 모두 대변 미지급비용·카드 계좌 거래처이고, 월별 건수가 신용카드 화면 확정 건수와 맞는다(1·3·5월 일치). */
 export const CARD_EXTER = "88";
@@ -37,7 +37,8 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     const d = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v.ins);
     if (!d) { noInsert++; continue; }
     const dd = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v.date);
-    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: srcName(v.ex) });
+    const tm = /[T ](\d{2}):(\d{2})/.exec(v.ins);
+    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: srcName(v.ex) });
   }
   return { vouchers, noInsert, excluded, asOf };
 }
