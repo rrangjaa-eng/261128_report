@@ -1,0 +1,134 @@
+// 경영관리 업무일지 · 업무 성과 보고(사용자 요청 2026-11-30).
+// 일지(활동 1건) → 사안(여러 일지를 잇는 일) → 기간별 성과 보고(초안 → 고치기 → 확정).
+// 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 성과 사례(결과가 확인된 고유 건) / 후속 관리(진행 중·결정 대기).
+// 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
+
+export const AREAS = ["자금·출납", "예산·실적", "회계·마감", "비용·정산", "경영진 보고·의사결정 지원", "내부통제·프로세스 개선", "기타"] as const;
+export type Area = (typeof AREAS)[number];
+export const ROLES = ["직접 처리", "검토", "제안", "조율", "최종 승인"] as const;
+export type Role = (typeof ROLES)[number];
+export const DECISION_OUTCOMES = ["승인", "적용", "보류", "반려"] as const;
+export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
+
+/** 처리량 한 줄: 전표 100건, 지급 32건, 마감 3일. 같은 항목·단위끼리만 더한다. */
+export interface Qty { item: string; amount: number; unit: string }
+/** 수치 근거: 전후 비교(before·after) 또는 단일 실적(value). 없는 값은 null. */
+export interface Metric { name: string; before: number | null; after: number | null; value: number | null; unit: string }
+/** 증빙: 글자 + 주소(선택). 사이트 안 화면이면 #own/… 처럼. */
+export interface Evidence { label: string; url: string }
+/** 다른 사람(경영진)이 내린 결정. 내가 한 일과 따로 적는다. */
+export interface Decision { by: string; what: string; outcome: DecisionOutcome; date: string }
+
+export interface Detail {
+  scope?: string;          // 대상과 범위
+  problem?: string;        // 발견한 문제 또는 판단이 필요했던 이유
+  action?: string;         // 내가 한 판단·조치
+  role?: Role;             // 내 역할
+  result?: string;         // 확인된 결과
+  resultDate?: string;     // 결과 확인일(YYYY-MM-DD). 결과 글과 함께 있어야 성과로 센다.
+  metrics?: Metric[];
+  evidence?: Evidence[];
+  next?: { what: string; who: string; due: string };   // 다음 조치·담당·기한
+  decisionNeeded?: string; // 필요한 경영진 결정
+  decision?: Decision;     // 받은 결정
+}
+
+/** 처음 구분(사용자 2026-11-30): 정기 = 운영 실적(처리량·기한), 이슈 = 문제 발견·대응, 개선 = 방식·절차를 바꾸거나 제안.
+ *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
+export const KINDS = ["정기", "이슈", "개선"] as const;
+export type WorkKind = (typeof KINDS)[number];
+export const KIND_HINT: Record<WorkKind, string> = {
+  정기: "매번 하는 일. 예) 주간 자금계획, 월 마감, 법인카드 정산, 주간 대표 보고",
+  이슈: "문제가 먼저 보인 일. 예) 같은 계산서로 지급요청 2건 발견 → 지급 보류",
+  개선: "더 낫게 바꾸려 한 일. 예) 지급 전 계산서 번호 중복 확인 절차 추가",
+};
+export const entryKind = (e: { caseId?: string | null; kind?: WorkKind }, c?: { kind?: WorkKind } | null): WorkKind =>
+  e.kind && e.kind !== "정기" ? e.kind : e.caseId ? (c?.kind && c.kind !== "정기" ? c.kind : "이슈") : e.kind ?? "정기";
+
+export interface Entry {
+  id: string;
+  kind?: WorkKind;         // 없으면 정기
+  date: string;            // YYYY-MM-DD
+  area: Area;
+  text: string;            // 오늘 한 일
+  qty: Qty[];
+  caseId: string | null;
+  detail?: Detail;
+  createdAt: string; updatedAt: string;
+  deleted?: true;          // 지우지 않고 표시만(확정본 근거가 사라지지 않게)
+}
+
+export interface Case {
+  id: string; title: string; area: Area; kind?: WorkKind;   // 이슈 또는 개선(없으면 이슈)
+  /** 성과 없이 끝낸 날(그날부터 후속 관리에서 빠짐). */
+  endedOn?: string;
+  createdAt: string; updatedAt: string;
+  deleted?: true;
+}
+
+export type ReportKind = "week" | "month" | "year";
+export const KIND_LABEL: Record<ReportKind, string> = { week: "주간", month: "월간", year: "연간" };
+
+/** 보고서 한 줄(자동 초안). key 는 근거에서 만든 고정 열쇠라 다시 만들어도 같다. */
+export interface Item { key: string; sec: string; text: string; refs: string[] }
+/** 직접 고친 문장: 고칠 때의 자동 문장(orig)을 같이 둔다. hide = 이 줄 빼기. */
+export interface ItemEdit { text: string; orig: string; at: string; hide?: boolean }
+
+export interface Report {
+  id: string; kind: ReportKind; start: string; end: string;
+  version: number;                       // 1판, 2판…(확정본을 고칠 때 사본)
+  copiedFrom?: string;
+  items: Item[];                         // 마지막으로 만든 자동 초안
+  edits: Record<string, ItemEdit>;       // 줄 열쇠 → 고친 문장
+  picks?: string[];                      // 연간 대표 사례 순서(사안 열쇠). 없으면 자동 순서.
+  generatedAt: string;
+  confirmed?: { at: string; items: Item[]; html: string };   // 확정본: 그때 내용 그대로
+  deleted?: true;
+}
+
+/** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 성과로 세지 않는다. */
+export interface Todo {
+  id: string; title: string; due?: string; area?: Area; caseId?: string | null; kind?: WorkKind;
+  fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
+  doneOn?: string; entryId?: string;
+  createdAt: string; updatedAt: string; deleted?: true;
+}
+
+/** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
+export type CheckLog = Record<string, { title: string; days: Record<string, "ok" | "fail" | "unknown"> }>;
+
+export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog }
+export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const isDate = (s: unknown): s is string => typeof s === "string" && DATE.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));
+
+/** 서버에서 받은 것이 일지 모양인지(모르는 모양이면 쓰지 않는다). */
+export function readWorklog(v: unknown): Worklog | null {
+  if (!isObj(v) || v.version !== 1 || !Array.isArray(v.entries) || !Array.isArray(v.cases) || !Array.isArray(v.reports)) return null;
+  const ok = v.entries.every((e) => isObj(e) && typeof e.id === "string" && isDate(e.date) && typeof e.text === "string" && Array.isArray(e.qty))
+    && v.cases.every((c) => isObj(c) && typeof c.id === "string" && typeof c.title === "string")
+    && v.reports.every((r) => isObj(r) && typeof r.id === "string" && isDate(r.start) && isDate(r.end) && Array.isArray(r.items));
+  if (!ok || (v.todos !== undefined && !Array.isArray(v.todos))) return null;
+  return { ...(v as unknown as Worklog), todos: (v.todos as Todo[] | undefined) ?? [] };
+}
+
+/** 저장 전 검사: 꼭 필요한 칸만. 고칠 말을 돌려준다(없으면 빈 배열). */
+export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }): string[] {
+  const p: string[] = [];
+  if (!isDate(e.date)) p.push("날짜를 YYYY-MM-DD로 넣으세요.");
+  if (!(AREAS as readonly string[]).includes(e.area)) p.push("업무 분야를 고르세요.");
+  if (!e.text.trim()) p.push("오늘 한 일을 적으세요.");
+  for (const q of e.qty) if (!q.item.trim() || !q.unit.trim() || !Number.isFinite(q.amount) || q.amount < 0) p.push("처리량은 항목·수량(0 이상)·단위를 모두 넣으세요.");
+  const d = e.detail;
+  if (d?.resultDate && !isDate(d.resultDate)) p.push("결과 확인일을 YYYY-MM-DD로 넣으세요.");
+  if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
+  if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
+  if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
+  return [...new Set(p)];
+}
+
+export function newId(prefix: string, now: Date, rnd: () => number = Math.random): string {
+  return `${prefix}${now.getTime().toString(36)}${Math.floor(rnd() * 36 ** 4).toString(36).padStart(4, "0")}`;
+}

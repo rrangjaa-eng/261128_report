@@ -4,6 +4,7 @@ import { makeChecker } from "./auth.mjs";
 import { makeHandler } from "./app.mjs";
 import { makeLawProxy } from "./lawwatch.mjs";
 import { makeCloudSave, metadataToken } from "./cloudsave.mjs";
+import { makeWorklogStore } from "./worklog.mjs";
 
 const check = makeChecker({ allowedEmail: process.env.ALLOWED_EMAIL, audience: process.env.IAP_AUDIENCE });
 const root = fileURLToPath(new URL("../dist", import.meta.url));
@@ -13,5 +14,8 @@ const SITE = process.env.LAW_REFERER || "https://report-261128-627830629386.us-c
 const lawOc = process.env.LAW_OC || "";
 // 모은 자료를 둘 본인 버킷(배포가 DATA_BUCKET 으로 넣음). 없으면 저장만 꺼진다.
 const bucket = process.env.DATA_BUCKET || "";
-const save = bucket ? makeCloudSave({ bucket, token: metadataToken() }) : undefined;
-createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save })).listen(port, () => console.log(`listening on ${port}`));
+const token = metadataToken();
+const save = bucket ? makeCloudSave({ bucket, token }) : undefined;
+// 업무일지도 같은 버킷 worklog/ 에(PC·휴대폰 공용).
+const worklog = bucket ? makeWorklogStore({ bucket, token }) : undefined;
+createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog })).listen(port, () => console.log(`listening on ${port}`));

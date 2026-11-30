@@ -1,0 +1,53 @@
+import { describe, it, expect } from "vitest";
+import { makeWorklogStore, WORKLOG } from "../worklog.mjs";
+
+// 가짜 버킷: 판 번호(generation)가 맞을 때만 쓴다.
+function fakeGcs() {
+  const store = new Map(); let gen = 100; const calls = [];
+  const fetchFn = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET" });
+    const u = new URL(url);
+    if (u.pathname.includes("/upload/")) {
+      const name = u.searchParams.get("name"), want = u.searchParams.get("ifGenerationMatch");
+      const cur = store.get(name);
+      if (want !== null && String(cur?.gen ?? 0) !== want) return { ok: false, status: 412, json: async () => ({}) };
+      const g = ++gen; store.set(name, { text: init.body, gen: g });
+      return { ok: true, status: 200, json: async () => ({ generation: String(g) }) };
+    }
+    const name = decodeURIComponent(u.pathname.split("/o/")[1]);
+    const cur = store.get(name);
+    if (!cur) return { ok: false, status: 404, headers: new Map(), text: async () => "" };
+    return { ok: true, status: 200, headers: new Map([["x-goog-generation", String(cur.gen)]]), text: async () => cur.text };
+  };
+  return { store, calls, fetchFn };
+}
+const body = (n = 0) => JSON.stringify({ version: 1, entries: Array.from({ length: n }, (_, i) => ({ id: `e${i}` })), cases: [], reports: [], todos: [] });
+
+describe("업무일지 저장", () => {
+  it("처음엔 비어 있고, 판 번호가 맞으면 쓰고 사본을 남긴다", async () => {
+    const g = fakeGcs();
+    const s = makeWorklogStore({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-11-30T03:00:00Z") });
+    expect(await s.get()).toMatchObject({ status: 200, data: null, generation: "0" });
+    const r = await s.put(body(1), "0");
+    expect(r.status).toBe(200);
+    expect([...g.store.keys()]).toEqual([WORKLOG, "worklog/history/2026-11-30T12-00-00-000.json"]);
+    const got = await s.get();
+    expect(got.data.entries).toHaveLength(1);
+    expect(got.generation).toBe(r.generation);
+  });
+  it("다른 기기가 먼저 썼으면 덮어쓰지 않고 409 와 지금 판을 준다", async () => {
+    const g = fakeGcs();
+    const s = makeWorklogStore({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn });
+    const a = await s.put(body(1), "0");
+    await s.put(body(2), a.generation);
+    const late = await s.put(body(3), a.generation);
+    expect(late.status).toBe(409);
+    expect(late.data.entries).toHaveLength(2);
+  });
+  it("모양이 틀리거나 판 번호가 없으면 받지 않는다", async () => {
+    const s = makeWorklogStore({ bucket: "b", token: async () => "T", fetchFn: fakeGcs().fetchFn });
+    expect((await s.put("{}", "0")).status).toBe(400);
+    expect((await s.put(body(), undefined)).status).toBe(400);
+    expect((await s.put("not json", "0")).status).toBe(400);
+  });
+});
