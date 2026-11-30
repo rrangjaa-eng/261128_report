@@ -9,9 +9,10 @@
 // - 예정일이 지났는데 아직 남은 자금계획 지급도 같은 방식으로 이번 주 금요일 '예상 출금'(latePlanOutflows).
 // - 거래처 이름은 쓰지 않는다. 정기예금 만기 해제는 예적금 자료를 모으지 않아 넣지 않는다.
 import type { CashEvent, PlanItem } from "./cashflow";
-import type { Receivables } from "./receivables";
+import { payables, receivables, type Receivables } from "./receivables";
 import { addDays } from "./util";
-import { planOrigin, tradeKey } from "./keys";
+import { linkPlanToJournal, planOrigin, tradeKey } from "./keys";
+import type { JournalLine, RawRow } from "./journal";
 
 const AR_DAYS = 60;
 const weekday = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))).getUTCDay();
@@ -19,22 +20,60 @@ const weekday = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) 
 export const thisWeekFriday = (asOf: string) => addDays(asOf, ((5 - weekday(asOf) + 7) % 7) || 7);
 
 /**
+ * 자금계획 줄이 장부에서 이미 끝났는지(지급·입금됨), 코드와 잔액으로만 확인한다.
+ * 비고의 원전표(거래처코드·일자·금액)로 장부의 외상매입금·미지급금(지급) 또는 외상매출금(입금) 줄을 하나로 찾은 줄만 본다.
+ * 그 거래처의 장부일 잔액(초기이월 + 분개장)을 같은 거래처 자금계획 줄에 예정일이 늦은 것부터 채워 보고, 잔액이 모자라 못 채운 줄을 끝난 것으로 본다
+ * (장부에 줄 돈·받을 돈이 그만큼 남아 있지 않으므로). 초기이월이 없거나 원전표를 못 찾은 줄은 판단하지 않는다(끝나지 않은 것으로 둠).
+ */
+export function settledPlanIds(plan: PlanItem[], lines: JournalLine[], openingRows: RawRow[] | null, asOf: string): Set<string> {
+  const done = new Set<string>();
+  if (!openingRows) return done;
+  const bal = {
+    out: new Map(payables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
+    in: new Map(receivables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
+  };
+  const ok = { out: ["251", "253"], in: ["108"] };
+  const links = linkPlanToJournal(plan, lines);
+  const groups = new Map<string, PlanItem[]>();
+  plan.forEach((p, i) => {
+    const k = links[i]!, t = tradeKey(p.tradeCode);
+    if (k.status !== "하나" || !k.account || !ok[p.direction].includes(k.account) || !t) return;
+    const g = `${p.direction}|${t}`;
+    (groups.get(g) ?? groups.set(g, []).get(g)!).push(p);
+  });
+  for (const [g, ps] of groups) {
+    const [dir, t] = g.split("|") as ["in" | "out", string];
+    let left = bal[dir].get(t) ?? 0;
+    for (const p of [...ps].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))) {
+      if (left + 1e-6 >= p.amount) left -= p.amount; else done.add(p.id);
+    }
+  }
+  return done;
+}
+
+/**
  * 예정일이 지났는데(장부일 포함) 자금계획에 아직 남아 있는 지급 → 이번 주 금요일 '예상 출금'(사용자 결정 2026-11-30).
  * 지난 입금과 같은 방식. 확정 잔액에는 넣지 않고 forecastWeeks·forecastMonths 의 expected 로 넘긴다.
- * 가정(실제 자료로 확인 전): 지급이 끝난 줄은 자금계획에서 사라진다. 남아 있으면 아직 안 낸 것으로 본다.
+ * book(분개장·초기이월)을 주면 장부에서 이미 낸 것으로 확인되는 줄(settledPlanIds)은 빼고 paid 에 적는다(예전 프로그램: 이미 낸 것을 또 나갈 돈으로 세던 문제).
+ * 확인이 안 되는 줄은 아직 안 낸 것으로 본다.
  */
-export function latePlanOutflows(plan: PlanItem[], asOf: string): ExpectedOut[] {
+export function latePlanOutflows(plan: PlanItem[], asOf: string, book: { lines: JournalLine[]; openingRows: RawRow[] | null } | null = null): { events: ExpectedOut[]; paid: string[] } {
   const fri = thisWeekFriday(asOf);
-  return plan.filter((p) => p.direction === "out" && p.date <= asOf).map((p) => ({
-    id: `late:${p.id}`, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date,
-  }));
+  const late = plan.filter((p) => p.direction === "out" && p.date <= asOf);
+  const done = book ? settledPlanIds(plan, book.lines, book.openingRows, asOf) : new Set<string>();
+  return {
+    paid: late.filter((p) => done.has(p.id)).map((p) => p.id),
+    events: late.filter((p) => !done.has(p.id)).map((p) => ({
+      id: `late:${p.id}`, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date,
+    })),
+  };
 }
 
 export interface ExpectedOut extends CashEvent { lateFrom: string }
 export interface ExpectedIn extends CashEvent { lateFrom?: string }
 export interface InflowMismatch { tradeCode: string; tradeName: string; open: number[]; plan: { planId: string; date: string; amount: number }[] }
 
-export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string }): {
+export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string; book?: { lines: JournalLine[]; openingRows: RawRow[] | null } }): {
   events: ExpectedIn[]; inPlan: { id: string; planId: string }[]; notInPlan: string[]; mismatch: InflowMismatch[];
   ambiguous: { planId: string; ids: string[] }[];
   /** 날짜를 짐작한(자금계획에 없는) 미수 금액 합. */
@@ -52,7 +91,9 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
   const planIn = inp.plan.filter((p) => p.direction === "in").map((p) => { const o = planOrigin(p.remark, p.tradeCode); return { p, key: tradeKey(p.tradeCode), origin: o.ok ? o.date : null }; });
   const used = new Set<string>();
 
-  for (const { p } of planIn) if (p.date <= asOf) {
+  // 장부에서 이미 들어온 것으로 확인되는 지난 입금은 다시 세지 않는다(book 을 줄 때만).
+  const settled = inp.book ? settledPlanIds(inp.plan, inp.book.lines, inp.book.openingRows, asOf) : new Set<string>();
+  for (const { p } of planIn) if (p.date <= asOf && !settled.has(p.id)) {
     events.push({ id: `late:${p.id}`, date: fri, direction: "in", amount: p.amount, source: "plan", label: `${p.label} (예정일 지남)`, lateFrom: p.date });
   }
 
