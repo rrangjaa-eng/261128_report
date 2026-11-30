@@ -70,7 +70,11 @@ function questionForm(qs: Question[], extra: string, answered: Pick<Question, "k
 
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
-export function renderClosing(m: ClosingModel): string {
+/** 결산 칸의 네 부분(한 번에 하나만 보임). */
+export const PARTS = [["tax", "법인세"], ["credits", "감면·공제"], ["credit", "신용·배당"], ["budget", "예산·보고"]] as const;
+export type Part = (typeof PARTS)[number][0];
+
+export function renderClosing(m: ClosingModel, part: Part = "tax"): string {
   const { st, credits } = m;
   const groups = ORDER.map((v) => {
     const xs = credits.results.filter((r) => r.verdict === v);
@@ -90,28 +94,28 @@ export function renderClosing(m: ClosingModel): string {
   ].filter(Boolean).map((t) => `<p class="tool-warn">${t}</p>`).join("");
   const count = (v: Verdict) => credits.results.filter((r) => r.verdict === v).length;
   const payable = m.yearEnd.steps.at(-1)?.amount ?? null;
-  const toc = [["c-tax", "법인세 예상"], ["c-adj", "세무조정"], ["c-credits", "감면·공제"], ["c-baddebt", "대손충당금"], ["c-credit", "신용평가"],
-    ["c-surplus", "처분계산서"], ["c-dividend", "배당"], ["c-budget", "내년 예산"], ["c-annual", "대표 연간 보고"]]
-    .map(([id, t]) => `<a href="#${id}" data-jump="${id}">${t}</a>`).join("");
+  const seg = PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-part="${k}" aria-pressed="${k === part}">${t}</button>`).join("");
+  const cpart = (k: Part, body: string) => `<div class="cpart" data-part="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
+  const more = renderMore(m);
   return `<section class="closing"><div class="block-head"><h2>결산·세금 준비</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값</span></div>
-<table class="kv"><tbody>
-<tr><th>법인세 더 낼 돈(연말 어림)</th><td class="n"><b>${won(payable)}</b></td></tr>
-<tr><th>감면·공제</th><td class="n">해당 ${count("해당")} · 확인 필요 ${count("확인 필요")} · 조건 되면 가능 ${count("조건 되면 가능")}</td></tr>
-<tr><th>신용등급 추정</th><td class="n">${esc(m.credit.grade.hi)} ~ ${esc(m.credit.grade.lo)}</td></tr>
-</tbody></table>
-<nav class="toc" aria-label="결산 칸 목차">${toc}</nav>
+<dl class="figs">
+<div class="fig"><dt>법인세 더 낼 돈<small>연말 어림</small></dt><dd>${won(payable)}</dd></div>
+<div class="fig"><dt>감면·공제<small>해당 · 확인 필요 · 조건부</small></dt><dd>${count("해당")} · ${count("확인 필요")} · ${count("조건 되면 가능")}</dd></div>
+<div class="fig"><dt>신용등급<small>추정 범위</small></dt><dd>${esc(m.credit.grade.hi)} ~ ${esc(m.credit.grade.lo)}</dd></div>
+</dl>
 <form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value="">올해 지금까지</option>${m.years.map((y) => `<option>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">다시 계산</button>
-<span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"}</span></form>
-<p class="closing-note">아래 숫자는 장부로 셀 수 있는 것만 넣은 어림값입니다. 신고 전에 반드시 세무사 확인을 받으세요.</p>${warn}
-<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months)}
+<span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>${warn}
+<div class="seg" role="group" aria-label="결산 칸">${seg}</div>
+${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months)}
 <h3 id="c-adj">세무조정(장부 이익 → 세법 이익)</h3>${adjList(m.adjNow)}
-<h3 id="c-credits">감면·공제 후보</h3>
+<h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
+<p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 이익에서는 빼지 않았습니다. ${lawBtn(m.badDebt.ref)}</p>`)}
+${cpart("credits", `<h3 id="c-credits">감면·공제 후보</h3>
 <p class="meta">회사 자료와 답으로 판정합니다. ✓ 맞음 · ✗ 안 맞음 · ? 모름</p>
 ${questionForm(credits.questions, taxQs, m.answeredQuestions)}${groups}
-<ul class="notes">${credits.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
-<h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
-<p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 이익에서는 빼지 않았습니다. ${lawBtn(m.badDebt.ref)}</p>
-${renderMore(m)}
+<ul class="notes">${credits.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`)}
+${cpart("credit", more.creditHtml + more.surplusHtml + more.divHtml)}
+${cpart("budget", more.budgetHtml + more.annualHtml)}
 </section>`;
 }
 
@@ -122,7 +126,7 @@ const field = (key: string, label: string, opts?: readonly string[], kind: "numb
 const form = (title: string, body: string) =>
   `<form class="closing-form"><h4>${esc(title)}</h4>${body}<button type="submit" class="tool-btn">저장하고 다시 계산</button></form>`;
 
-function renderMore(m: ClosingModel): string {
+function renderMore(m: ClosingModel) {
   const c = m.credit;
   const ratioRows = c.ratios.map((r) =>
     `<tr><td>${esc(r.name)}<div class="meta">${esc(r.plain)}</div></td><td class="n">${r.value === null ? "모름" : (Math.round(r.value * 10) / 10).toLocaleString("ko-KR")}</td><td>${esc(r.level)}</td></tr>`).join("");
@@ -172,5 +176,5 @@ ${form("예산 기준", [field("bg_growth", "내년 매출 성장률(%)", undefi
   const annualHtml = `<h3 id="c-annual">대표 연간 보고에 들어갈 것</h3>
 <p>신용등급 추정 ${esc(m.annual.gradeRange)}</p><ol class="notes">${m.annual.todo.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
 <p class="meta">대표에게는 등급 범위와 할 일만 보입니다. 세금 금액·근거는 이 화면에만 둡니다.</p>`;
-  return creditHtml + surplusHtml + divHtml + budgetHtml + annualHtml;
+  return { creditHtml, surplusHtml, divHtml, budgetHtml, annualHtml };
 }

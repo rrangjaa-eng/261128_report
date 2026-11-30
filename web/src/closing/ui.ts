@@ -2,7 +2,8 @@
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import type { Backend, Captures } from "../localstore";
 import { buildClosing, type ClosingAnswers } from "./build";
-import { renderClosing } from "./view";
+import { renderClosing, type Part } from "./view";
+import type { ClosingModel } from "./build";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
 
 const ANSWERS = "closing-answers", ARTICLES = "closing-articles";
@@ -66,6 +67,8 @@ const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seou
 export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask) {
   let captures: Captures = {};
   let today = todaySeoul();
+  let part: Part = "tax";
+  let model: ClosingModel | null = null;
   type F = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const fieldsIn = (root: ParentNode) => Array.from(root.querySelectorAll<F>("[data-q]"));
 
@@ -78,9 +81,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask) {
     const answers = await loadAnswers(backend);
     let m;
     try { m = buildClosing(captures, answers, today); }
-    catch (e) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
+    catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
+    model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
-    el.innerHTML = renderClosing(m);
+    el.innerHTML = renderClosing(m, part);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
     for (const f of fieldsIn(el)) {
@@ -104,8 +108,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask) {
   });
   el.addEventListener("click", async (ev) => {
     const t = ev.target as HTMLElement;
-    const jump = t.closest<HTMLAnchorElement>("a[data-jump]");
-    if (jump) { ev.preventDefault(); el.querySelector(`#${jump.dataset.jump}`)?.scrollIntoView({ block: "start" }); return; }
+    const seg = t.closest<HTMLButtonElement>("button[data-part]");
+    if (seg) {
+      part = seg.dataset.part as Part;
+      el.querySelectorAll<HTMLElement>(".cpart").forEach((d) => { d.hidden = d.dataset.part !== part; });
+      el.querySelectorAll<HTMLButtonElement>("button[data-part]").forEach((b) => b.setAttribute("aria-pressed", String(b === seg)));
+      return;
+    }
     const ok = t.closest<HTMLButtonElement>("button.law-ok");
     if (ok) {
       ok.disabled = true;
@@ -134,5 +143,6 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask) {
       if (state) state.textContent = " 조문 기록을 이 브라우저에 저장하지 못했습니다.";
     } finally { btn.disabled = false; }
   });
-  return { show: async (c: Captures, day = todaySeoul()) => { captures = c; today = day; await draw(); } };
+  /** 그린 뒤 결산 모델(없으면 null)을 돌려준다 — 현황 화면 요약 숫자에 씀. */
+  return { show: async (c: Captures, day = todaySeoul()) => { captures = c; today = day; await draw(); return model; } };
 }
