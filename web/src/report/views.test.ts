@@ -1,0 +1,86 @@
+import { describe, it, expect } from "vitest";
+import { makeSample } from "../mock/sample";
+import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderOwn, renderTeam, projection, payoutsOf } from "./views";
+import { parseHash } from "./app";
+import { sum } from "./derive";
+
+const st = () => ({ added: new Set<string>() });
+const refs = (h: string) => [...h.matchAll(/href="#own\/([^"]+)"/g)].map((x) => x[1]);
+const ids = (h: string) => new Set([...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1]));
+
+describe("보고 화면 시안", () => {
+  it("대표·팀장 보고의 모든 숫자·글자 링크는 본인 화면에 그 항목이 있다", () => {
+    const m = makeSample();
+    const own = ids(renderOwn(m, st()));
+    const all = [renderCeoWeek(m, st()), renderCeoMonth(m, st()), renderCeoYear(m, st()), ...m.teams.map((t) => renderTeam(m, t.id)), renderOwn(m, st())].flatMap(refs);
+    expect(all.length).toBeGreaterThan(50);
+    expect(all.filter((r) => !own.has(r))).toEqual([]);
+  });
+
+  it("팀장 화면에는 자금 숫자와 다른 팀이 없다", () => {
+    const m = makeSample();
+    for (const t of m.teams) {
+      const h = renderTeam(m, t.id).replace(/<select[\s\S]*?<\/select>/, "");   // 팀 고르기 칸(인쇄 안 됨)은 뺌
+      for (const o of m.teams.filter((x) => x.id !== t.id)) expect(h).not.toContain(o.name);
+      for (const w of ["잔액", "출금", "미수금", "들어올", "나갈", "자금"]) expect(h).not.toContain(w);
+      for (const p of m.projects.filter((p) => p.teamId !== t.id)) expect(h).not.toContain(p.name);
+    }
+  });
+
+  it("출금 체크를 풀거나 지급 요청을 더하면 4주 잔액이 바뀐다", () => {
+    const m = makeSample();
+    const s = st();
+    const base = projection(m, s);
+    m.payouts[0].checked = false;
+    expect(projection(m, s).weeks[3].end).toBe(base.weeks[3].end + m.payouts[0].amount);
+    s.added.add("q1");
+    expect(projection(m, s).payTotal).toBe(base.payTotal - m.payouts[0].amount + m.unplannedRequests[0].amount);
+    expect(renderCeoWeek(m, s)).toContain("req-q1");
+    expect(payoutsOf(m, s).filter((p) => p.checked)).toHaveLength(m.payouts.length);
+  });
+
+  it("가짜 숫자끼리 맞다: 팀 합 = 이번 달 매출, 근거 전표 합 = 그 숫자, 달말 잔액 이어짐", () => {
+    const m = makeSample();
+    expect(m.teams.reduce((a, t) => a + t.actualMonth, 0)).toBe(m.monthSales.sales);
+    expect(m.teams.reduce((a, t) => a + t.actualYtd, 0)).toBe(m.profit.ytd.revenue);
+    expect(m.trades.sales.reduce((a, t) => a + t.month, 0)).toBe(m.monthSales.sales);
+    expect(sum(m.lastMonth.inItems)).toBe(m.lastMonth.inTotal);
+    const nov = m.yearMonths.find((f) => f.month === m.lastMonth.month)!;
+    expect([nov.in, nov.out]).toEqual([m.lastMonth.inTotal, m.lastMonth.outTotal]);
+    const amount = (ref: string) => {
+      const [k, id] = ref.split("-");
+      const xs: Record<string, { id: string; amount?: number; balance?: number; actualCost?: number }[]> =
+        { pay: m.payouts, ar: m.overdue, proj: m.projects, in: m.lastMonth.inItems, out: m.lastMonth.outItems, acct: m.accounts };
+      const x = xs[k].find((y) => y.id === id)!;
+      return x.amount ?? x.balance ?? x.actualCost;
+    };
+    const cost = (k: "month" | "ytd") => m.costAccounts.reduce((a, c) => a + c[k], 0);
+    expect([cost("month"), cost("ytd")]).toEqual([m.profit.month.cost, m.profit.ytd.cost]);
+    for (const c of m.costAccounts) {
+      expect(c.code.endsWith("00")).toBe(true);
+      if (c.subs.length) expect(c.subs.reduce((a, x) => a + x.ytd, 0)).toBe(c.ytd);
+      for (const x of c.subs) expect([x.code.slice(0, 3), x.code.endsWith("00")]).toEqual([c.code.slice(0, 3), false]);
+    }
+    for (const [r, ls] of Object.entries(m.evidence)) expect(sum(ls)).toBe(amount(r));
+  });
+
+  it("미확정 기간은 '아직 다 안 들어옴'", () => {
+    const m = makeSample();
+    expect(renderCeoWeek(m, st())).toContain("아직 다 안 들어옴");
+    m.monthSales.complete = true;
+    expect(renderCeoWeek(m, st())).not.toContain("아직 다 안 들어옴");
+  });
+
+  it("주소 읽기", () => {
+    expect(parseHash("#own/proj-P2611")).toEqual({ screen: "own", arg: "proj-P2611" });
+    expect(parseHash("#team/t2")).toEqual({ screen: "team", arg: "t2" });
+    expect(parseHash("")).toEqual({ screen: "data", arg: "" });
+    expect(parseHash("#zzz").screen).toBe("data");
+  });
+
+  it("글자는 이스케이프된다", () => {
+    const m = makeSample();
+    m.payouts[0].client = "<b>x</b>";
+    expect(renderCeoWeek(m, st())).not.toContain("<b>x</b>");
+  });
+});

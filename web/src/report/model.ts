@@ -57,6 +57,13 @@ export interface Check { status: "ok" | "fail" | "unknown"; title: string; detai
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }
+/** 근거 전표 한 줄(위하고 분개장). 본인 화면에서 숫자 아래 펼쳐 본다. */
+export interface EvidenceLine { date: string; no: string; account: string; client: string; memo: string; amount: Won }
+
+/** 비용·원가 계정과목(코드 끝 00) 한 줄과 그 아래 세목(끝 두 자리 ≠ 00). 금액 합 = 이익 표의 비용. */
+export interface CostLine { code: string; name: string; month: Won; ytd: Won }
+export interface CostAccount extends CostLine { subs: CostLine[] }
+
 export interface PaymentRequest { id: string; date: string; requester: string; client: string; amount: Won; reason: string }
 
 export interface ReportModel {
@@ -84,5 +91,7 @@ export interface ReportModel {
   checks: Check[];
   accounts: Account[];
   trades: { monthLabel: string; ytdLabel: string; sales: TradeRow[]; purchases: TradeRow[] };
-  unplannedRequests: PaymentRequest[];
+  costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
+  unplannedRequests: PaymentRequest[];  // 자금계획에 없는 지급 요청: 본인이 체크한 것만 금요일 출금에 더한다
+  evidence: Record<string, EvidenceLine[]>; // 항목(ref) → 근거 전표 줄. 줄 합 = 그 숫자
 }

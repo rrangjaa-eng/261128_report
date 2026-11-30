@@ -6,6 +6,7 @@ import { runIntegrity } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
 import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
+import { mountReports } from "./report/app";
 
 const store = makeStore(indexedDbBackend());
 let extensionReady = false;
@@ -109,4 +110,5 @@ async function start() {
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
 }
 
+mountReports();
 start();
