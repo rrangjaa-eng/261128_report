@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, STEPS, WEHAGO_SCREENS, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
@@ -195,6 +195,32 @@ export function makeCollector({ replaceSources }) {
     s.note = bits.join(" · ");
   }
 
+  // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).
+  // 줄마다 전표상태가 있어야 받는다(장부에 이미 든 것과 아직 안 든 것을 나누는 칸, 사용자 2026-11-30).
+  async function card(s, src) {
+    const url = smartaScreenUrl(src.url, CARD_SCREEN.code);
+    if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
+    const tab = await workTab(url);
+    const got = [];
+    let r;
+    try {
+      await loaded(tab.id, 30000);
+      listeners.set(tab.id, (m) => { if (m.source === CARD_SCREEN.source && m.auto === true) got.push(m); });
+      r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      await sleep(300);
+    } finally {
+      listeners.delete(tab.id);
+      closeTab(tab.id);
+    }
+    if (!got.length) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
+    const m = got.at(-1);   // 마지막 조회(고른 조건으로 누른 것)
+    const bad = checkCardRows(m.rows);
+    if (bad) throw new Error(bad);
+    await replaceSources({ [CARD_SCREEN.source]: { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, ...(typeof m.total === "number" ? { 전체건수: m.total } : {}) } } } });
+    const notBooked = m.rows.filter((x) => ["1", "5"].includes(String(x.ty_jungstat))).length;
+    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄` + (typeof m.total === "number" && m.total !== m.rows.length ? `(화면이 알려 준 수 ${m.total.toLocaleString("ko-KR")})` : "") + ` · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
+  }
+
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
   // 달마다 계획월 고르기 → [조회] → 자금항목 줄마다 상세. 모든 달을 받았을 때만 바꿔 넣는다.
   async function plan(s, src) {
@@ -298,6 +324,7 @@ export function makeCollector({ replaceSources }) {
       trial_balance: (s, src) => screen(s, src, "trial_balance", ctx),
       loans: (s, src) => screen(s, src, "loans", ctx),
       opening: (s, src) => screen(s, src, "opening", ctx),
+      card: (s, src) => card(s, src),
       journal_prev: (s, src) => journalPrev(s, src),
       plan: (s, src) => plan(s, src),
       intranet_projects: (s) => intranet(s, "project", "intranet_projects"),

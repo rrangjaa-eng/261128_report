@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
 import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, scrub } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, smartaScreenUrl, baseDate, screenInfo } from "../src/auto-lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, smartaScreenUrl, baseDate, screenInfo } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -89,10 +89,10 @@ describe("단계 순서", () => {
     const ids = STEPS.map((s) => s.id);
     expect(ids[0]).toBe("journal");
     expect(ids[1]).toBe("trial_balance");
-    expect(ids).toEqual(["journal", "trial_balance", "loans", "opening", "journal_prev", "plan", "intranet_projects", "intranet_payments", "intranet_payment_details"]);
+    expect(ids).toEqual(["journal", "trial_balance", "loans", "opening", "card", "journal_prev", "plan", "intranet_projects", "intranet_payments", "intranet_payment_details"]);
   });
   it("위하고 단계는 위하고 회계 탭이 있어야 한다", () => {
-    expect(STEPS.filter((s) => s.wehago).map((s) => s.id)).toEqual(["journal", "trial_balance", "loans", "opening", "journal_prev", "plan"]);
+    expect(STEPS.filter((s) => s.wehago).map((s) => s.id)).toEqual(["journal", "trial_balance", "loans", "opening", "card", "journal_prev", "plan"]);
   });
   it("화면 단계는 화면 번호·자료 이름이 맞다", () => {
     expect(WEHAGO_SCREENS.trial_balance).toMatchObject({ code: "SACL0104", source: "wehago_trial_balance" });
@@ -160,5 +160,35 @@ describe("isQueryLabel", () => {
     expect(isQueryLabel("조회조건")).toBe(false);
     expect(isQueryLabel("거래처조회")).toBe(false);
     expect(isQueryLabel("저장")).toBe(false);
+  });
+});
+
+describe("신용카드(카드사 매입) 0.8.0", () => {
+  it("목록 응답 주소만 카드 자료로 본다(한 건 상세·건수·중복 확인은 아님)", () => {
+    expect(wehagoSourceOf("https://api.wehago.com/smarta/saac0105/15/")).toBe("wehago_card");
+    expect(wehagoSourceOf("https://api.wehago.com/smarta/saac0105/15/2575/")).toBeNull();
+    expect(wehagoSourceOf("https://api.wehago.com/smarta/saac0105/15/chk_count/")).toBeNull();
+    expect(wehagoSourceOf("https://api.wehago.com/smarta/saac0105/link/checkDuple/")).toBeNull();
+  });
+  it("조건은 구분 2.매입·자료 2.카드사, 전표상태 전체", () => {
+    expect(CARD_SCREEN.code).toBe("SAAC0105");
+    expect(CARD_SCREEN.pick.구분.test("2. 매입")).toBe(true);
+    expect(CARD_SCREEN.pick.자료.test("2.  카드사")).toBe(true);
+    expect(CARD_SCREEN.pick.자료.test("1.  국세청")).toBe(false);
+    expect(CARD_SCREEN.status.test("전체")).toBe(true);
+  });
+  it("열쇠는 조회 기간(dt_from·dt_to), 세션 값은 버림", () => {
+    expect(captureKey("wehago_card", "https://api.wehago.com/smarta/saac0105/15/", "dt_from=20260101&dt_to=20261231&is_fix=0&timestamp=1&wehago_s=abc")).toBe("dt_from=20260101&dt_to=20261231");
+  });
+  it("전표상태·카드 거래처코드가 없는 줄이 있으면 받지 않는다", () => {
+    const ok = { ty_jungstat: 1, cd_ctrade: "0000000139", da_sbook: "20261102", mn_total: 1000 };
+    expect(checkCardRows([ok])).toBe("");
+    expect(checkCardRows([])).not.toBe("");
+    expect(checkCardRows([ok, { cd_ctrade: "1", da_sbook: "20261102" }])).toContain("1줄");
+    expect(checkCardRows([{ ty_jungstat: 2, da_sbook: "20261102" }])).toContain("1줄");
+  });
+  it("줄에서 카드번호 칸은 버리고 전표상태·카드 거래처코드는 남긴다", () => {
+    const body = { data: [{ ty_jungstat: 1, cd_ctrade: "0000000139", card_no: "1234", no_bisocial_ai: "1138521083", mn_total: 5 }], total: 1, result: 1 };
+    expect(wehagoRows(JSON.stringify(body), "wehago_card")).toEqual([{ ty_jungstat: 1, cd_ctrade: "0000000139", mn_total: 5 }]);
   });
 });

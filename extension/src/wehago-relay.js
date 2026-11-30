@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey } from "./lib.js";
-import { monthLabel, isQueryLabel } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -130,6 +130,31 @@ async function queryScreen(source, ms) {
   return { ok: mine() > 0, clicked: !!b, count: mine(), dialog };
 }
 
+// 신용카드 화면: 조회 조건 칸(구분·자료)을 목록에서 고른다. 고르기만 하고 저장하지 않는다.
+const condBox = (name) => [...document.querySelectorAll(".bx_slice")].find((b) => b.querySelector(".inquiry_tit")?.textContent.trim() === name);
+const condText = (name) => condBox(name)?.querySelector(".fakeinput")?.textContent.trim() ?? null;
+async function pickCond(name, re) {
+  if (re.test(condText(name) ?? "")) return;
+  const btn = condBox(name)?.querySelector(".LS_ngh_select2 .fakebutton");
+  if (!btn) throw new Error(`'${name}' 칸을 찾지 못했습니다`);
+  for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));
+  const item = await waitFor(() => [...document.querySelectorAll("li.LSnghSelectResult_listitem a")].find((a) => visible(a) && re.test(a.textContent.trim())), 3000);
+  if (!item) throw new Error(`'${name}' 목록에서 고를 값을 찾지 못했습니다`);
+  item.click();
+  if (!(await waitFor(() => re.test(condText(name) ?? ""), 3000))) throw new Error(`'${name}'을 바꾸지 못했습니다(지금: ${condText(name)})`);
+}
+async function queryCard(ms) {
+  if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw new Error("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
+  await pickCond("구분", CARD_SCREEN.pick.구분);
+  await sleep(300);
+  await pickCond("자료", CARD_SCREEN.pick.자료);
+  const st = condText("전표상태");
+  if (st !== null && !CARD_SCREEN.status.test(st)) throw new Error(`전표상태가 '${st}'로 걸러져 있습니다(전체여야 함)`);
+  const r = await queryScreen(CARD_SCREEN.source, ms);
+  if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
+  return r;
+}
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "clickQuery") {
     // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
@@ -140,6 +165,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   if (m?.type === "queryScreen") {
     queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
+    return true;
+  }
+  if (m?.type === "queryCard") {
+    queryCard(Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
     return true;
   }
   if (m?.type === "collectMonth") {

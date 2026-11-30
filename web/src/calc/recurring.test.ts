@@ -117,5 +117,26 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     expect(q.items.map((i) => i.key)).toContain("card:가상카드");
     expect(q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 450_000]);
   });
+  it("위하고 카드 목록 중 장부에 아직 없는 것(전표상태 1 확정가능·5 미추천)만 쓴 달의 안 낸 몫에 더한다(카드 거래처코드로만 이음)", () => {
+    const opening = [{ cd_acctit: "25300", cd_trade: "K1", nm_trade: "가상카드_1111", mn_amt: 400_000 }];
+    const more = [...lines, L("20261105", "c2", "81100", 450_000, 0), L("20261105", "c2", "45100", 150_000, 0), L("20261105", "c2", "25300", 0, 600_000, "K1", "가상카드_1111")];
+    const C = (d: string, st: number, amt: number, trade = "K1", dr = "81100") => ({ da_sbook: d, ty_jungstat: st, mn_total: amt, cd_ctrade: trade, cd_acctit_cha: dr, cd_acctit_dae: "25300" });
+    const cards = [
+      C("20261030", 1, 30_000), C("20261107", 1, 200_000), C("20261108", 5, 100_000),
+      C("20261106", 2, 999_000), C("20261106", 4, 999_000), C("20261106", 3, -999_000), C("20261106", 6, 999_000), // 장부에 있거나 보내지 않기로 한 것
+      C("20261107", 1, 50_000, "K1", "45100"), // 원가 차변 → 프로젝트 남은 예산과 겹침
+      C("20261107", 1, 70_000, "Z9"),          // 장부의 카드 거래처가 아님
+      C("20261120", 1, 80_000),                // 기준일 뒤
+    ];
+    const q = recurringOutflows(more, [], "20261110", "20270131", [], opening, cards);
+    const ev = q.events.filter((e) => e.id.startsWith("rec:card:"));
+    expect(ev.map((e) => [e.date, e.amount])).toEqual([["20261115", 330_000], ["20261215", 750_000], ["20270115", 300_000]]);
+    expect(q.cardPending).toMatchObject({ unlinked: { count: 1, amount: 70_000 }, costExcluded: 50_000 });
+    expect([...q.cardPending!.byCard.get("가상카드")!]).toEqual([["202610", 30_000], ["202611", 300_000]]);
+    // 초기이월이 없으면 장부의 안 낸 금액을 몰라 평균과 견줘 큰 것(장부에 없는 사용만으로 줄이지 않음)
+    const big = [...cards, C("20261109", 1, 500_000)];
+    const n = recurringOutflows(more, [], "20261110", "20261231", [], null, big).events.filter((e) => e.id.startsWith("rec:card:"));
+    expect(n.map((e) => e.amount)).toEqual([300_000, 800_000]);
+  });
 });
 

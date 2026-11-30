@@ -23,6 +23,8 @@ export interface CheckInputs {
   prevJournalRows?: RawRow[] | null;
   /** wehago_trial_balance_prev(작년 12/31 시산표). asOf 는 info.기준일(YYYYMMDD), 모르면 null. 자료가 없으면 null. */
   prevTrial?: { rows: RawRow[]; asOf: string | null } | null;
+  /** wehago_card(위하고 신용카드 카드사 매입, 전표상태 포함). 자료가 없으면 null. */
+  cardRows?: RawRow[] | null;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
   overlap?: { source: string; label: string; dropped: number }[];
@@ -71,6 +73,7 @@ export function inputsFromCaptures(raw: Captures): CheckInputs {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? all("wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
+    cardRows: c.wehago_card ? once("wehago_card", rowKey) : null,
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
     projectRows: once("intranet_projects", projectKey), paymentRows: once("intranet_payments", paymentKey).map(paymentRow),

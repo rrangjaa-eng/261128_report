@@ -13,6 +13,9 @@ export const SOURCES = {
   wehago_trial_balance_prev: { label: "위하고 작년 말 시산표", re: /(?!)/ },
   wehago_loans: { label: "위하고 차입금현황", re: /\/smarta\/safm0109\/?(\?|$)/ },
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
+  // 0.8.0: 신용카드(SAAC0105) 구분 2.매입·자료 2.카드사 목록. 실제 응답 주소 /smarta/saac0105/15/(2026-11-30 확인, 끝 숫자는 화면 조건).
+  // 줄마다 전표상태(ty_jungstat: 1 확정가능·2 전표확정·3 확정제외·4 중복전표·5 미추천·6 삭제)와 카드 거래처코드(cd_ctrade). 한 건 상세(/15/번호/)는 받지 않는다.
+  wehago_card: { label: "위하고 신용카드(카드사 매입)", re: /\/smarta\/saac0105\/\d+\/?(\?|$)/ },
   intranet_projects: { label: "인트라넷 프로젝트 목록", re: /^\/project\/index(\/\d+)?\/?$/ },
   intranet_payments: { label: "인트라넷 지급 요청", re: /^\/payment\/index(\/\d+)?\/?$/ },
   // 0.5.0: 지급 요청서 보기(cmd=check, 읽기만). 프로젝트·업체·금액·지급일·품목·세부사항, 계좌는 은행과 끝 4자리만.
@@ -20,7 +23,7 @@ export const SOURCES = {
 };
 
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
-export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_opening"], String(url));
+export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_opening", "wehago_card"], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.
@@ -138,7 +141,7 @@ export function captureKey(source, url, body) {
 
 /** 위하고 요청에서 기간·날짜만 뽑아 같은 조회를 알아보는 열쇠로 쓴다(세션·서명 값은 버림). */
 export function wehagoKey(url, body) {
-  const keep = ["start_date", "end_date", "gisu", "date", "cd_fitem"];
+  const keep = ["start_date", "end_date", "dt_from", "dt_to", "gisu", "date", "cd_fitem"];
   const got = new Map();
   const fromJson = (t) => {
     try {
