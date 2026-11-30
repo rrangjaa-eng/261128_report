@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildOwn } from "./fromCalc";
+import { projectBudget } from "./derive";
 import type { Captures } from "../localstore";
 
 const at = "2026-11-30T00:00:00Z";
@@ -97,5 +98,28 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     const m = buildOwn(c, "20261203")!.model;
     expect(m.prevMonth).toEqual({ month: "2026-11", in: 0, out: 200, sales: 500, profit: 300, end: 800, overdue: null });
     expect(buildOwn(caps(), "20261130", { minCash: null, focus: "month" })!.model.prevMonth).toBeNull();   // 10월 전표 없음
+  });
+
+  it("해를 넘긴 프로젝트: 작년 원가를 예산·예상에 더하고 작년 포함 수익률을 보임", () => {
+    const c = caps({ wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: [
+      j("20251201", "1", "1", "45500", "외주용역비", 100, 0, "2", "B", "[P1] 행사"), j("20251201", "1", "2", "10300", "보통예금", 0, 100, "2", "B"),
+    ] } } } } as Captures);
+    const p = buildOwn(c, "20261130")!.model.projects.find((x) => x.id === "P1")!;
+    expect(p.prior).toEqual({ revenue: 0, cost: 100 });
+    expect([p.actualRevenue, p.actualCost]).toEqual([500, 200]);   // 올해 숫자는 그대로
+    expect(projectBudget({ ...p, requested: 0, done: false })).toMatchObject({ committed: 300, remain: 0, over: 0 });   // 실행가 300 = 작년 100 + 올해 200
+    expect(buildOwn(caps(), "20261130")!.model.projects.find((x) => x.id === "P1")!.prior).toBeNull();
+  });
+
+  it("예정일 지난 자금계획 지급 중 장부에서 이미 낸 것은 점검에 '이미 낸 것 뺌'으로 밝힘", () => {
+    const c = caps();
+    c.wehago_journal!.parts.a!.rows.push(
+      j("20261015", "7", "9", "45500", "외주용역비", 1100, 0, "9", "구"), j("20261015", "7", "10", "25300", "외상매입금", 0, 1100, "0000000009", "구"),
+      j("20261110", "8", "11", "25300", "외상매입금", 1100, 0, "9", "구"), j("20261110", "8", "12", "10300", "보통예금", 0, 1100, "9", "구"));
+    c.wehago_plan_detail!.parts["date=202611&cd_fitem=1"] = { at, rows: [
+      { date: "20261110", yn_inout: "지급", cd_trade: "9", nm_trade: "구", mn_fplan: "1,100", rmk_fplan: "매입 - 0000000009-2026101507-[지급예정일:2026.11.10]-" },
+    ] };
+    const ck = buildOwn(c, "20261130")!.model.checks.find((x) => x.title.includes("이미 낸 것"));
+    expect(ck?.detail).toMatch(/^1건 1,100원: 11\/10 구/);
   });
 });

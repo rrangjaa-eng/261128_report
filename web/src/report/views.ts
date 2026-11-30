@@ -1,7 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import type { ReportModel } from "./model";
-import { projectBudget, projectRates, profitOf, sum } from "./derive";
+import { projectBudget, projectRates, profitOf, rate, sum } from "./derive";
 import { day, esc, md, month, pct, ratio, won } from "./format";
 
 import { eventsText, monthCell, payoutsOf, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
@@ -109,7 +109,7 @@ ${table(["프로젝트", "계약 · 예산|n", "계획|n", "예상|n", ""], sort
   const r = projectRates(x), b = projectBudget(x);
   const bad = r.plan != null && r.expected != null && r.expected < r.plan - 5;
   const state = x.done ? "끝남" : b.over ? `<span class="warn">예산 넘음 ${won(b.over)}</span>` : `남은 예산 ${won(b.remain)}`;
-  return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">쓴 돈 ${won(x.actualCost)} · 요청 ${won(x.requested)} · ${state}</span></td><td class="n">${won(x.planRevenue)}<span class="sub">${won(x.planCost)}</span></td><td class="n">${pct(r.plan)}</td><td class="n${bad ? " bad" : ""}">${pct(r.expected)}</td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 5);
+  return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">쓴 돈 ${won(x.actualCost)} · 요청 ${won(x.requested)} · ${state}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·예상에 더함, 작년 포함 수익률 ${pct(rate(x.actualRevenue + x.prior.revenue, x.actualCost + x.prior.cost))})</span>` : ""}</td><td class="n">${won(x.planRevenue)}<span class="sub">${won(x.planCost)}</span></td><td class="n">${pct(r.plan)}</td><td class="n${bad ? " bad" : ""}">${pct(r.expected)}</td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 5);
 }))}
 </section>
 
