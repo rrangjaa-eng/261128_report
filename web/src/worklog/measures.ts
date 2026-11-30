@@ -1,7 +1,7 @@
 // 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
 import type { Area, Routine, Todo, Worklog } from "./model";
-import { TRIGGERS, REDO_CAUSES } from "./model";
+import { TRIGGERS, REDO_CAUSES, MONEY_IN, type ImpactType } from "./model";
 import { addDays, aggregate, periodOf, type Unit } from "./aggregate";
 import { story } from "./draft";
 import { deadlineRows } from "./events";
@@ -99,6 +99,27 @@ export function yearGrid(wl: Worklog, year: string, today: string) {
     const xs = rows.filter((r) => r.task === task && +r.due.slice(5, 7) === i + 1);
     return !xs.length ? "" : xs.every((r) => r.kept) ? "●" : "○";
   }) }));
+}
+
+// ───────── 받아 온 돈·줄어든 세금·비용(확정 금액) ─────────
+export interface MoneyRow { date: string; title: string; type: ImpactType; amount: number; basis: string }
+/** 기간 안 날짜의 「확정」 기록만, 기록마다 그 금액(나눠 들어오면 들어온 달 것만). 결정 금액은 합계에 넣지 않는다. */
+export function moneyIn(wl: Worklog, start: string, end: string): { rows: MoneyRow[]; decided: { title: string; type: ImpactType; amount: number }[] } {
+  const live = wl.entries.filter((e) => !e.deleted);
+  const title = (e: (typeof live)[number]) => (e.caseId ? wl.cases.find((c) => c.id === e.caseId)?.title : null) ?? e.text;
+  const rows = live.filter((e) => e.date >= start && e.date <= end && e.detail?.impact?.status === "확정" && MONEY_IN.includes(e.detail.impact.type) && e.detail.impact.amount != null)
+    .map((e) => { const i = e.detail!.impact!; const ks = (e.detail!.evidence ?? []).filter((x) => x.key?.id.trim()).map((x) => `${x.key!.kind} ${x.key!.id.trim()}`);
+      return { date: e.date, title: title(e).trim(), type: i.type, amount: i.amount!, basis: [i.basis?.trim(), ...ks].filter(Boolean).join(" · ") }; })
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  // 결정만 되고 기간 끝까지 확정 기록이 없는 사안(사안별 마지막 결정 금액).
+  const byUnit = new Map<string, { title: string; type: ImpactType; amount: number; conf: boolean }>();
+  for (const e of live.filter((x) => x.date <= end).sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    const i = e.detail?.impact; if (!i || !MONEY_IN.includes(i.type) || i.amount == null) continue;
+    const k = e.caseId ? `c:${e.caseId}` : `e:${e.id}`, cur = byUnit.get(k);
+    if (i.status === "확정") byUnit.set(k, { title: title(e).trim(), type: i.type, amount: i.amount, conf: true });
+    else if (i.status === "결정" && !cur?.conf) byUnit.set(k, { title: title(e).trim(), type: i.type, amount: i.amount, conf: false });
+  }
+  return { rows, decided: [...byUnit.values()].filter((x) => !x.conf).map(({ title, type, amount }) => ({ title, type, amount })) };
 }
 
 // ───────── 나-2 금요일 마무리 ─────────

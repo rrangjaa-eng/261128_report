@@ -3,7 +3,7 @@
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
 import {
-  AREAS, DECISION_OUTCOMES, EVIDENCE_KEYS, TRIGGERS, IMPACTS, IMPACT_HINT, KINDS, KIND_HINT, KIND_LABEL, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
+  AREAS, MONEY_IN, DECISION_OUTCOMES, EVIDENCE_KEYS, TRIGGERS, IMPACTS, IMPACT_HINT, KINDS, KIND_HINT, KIND_LABEL, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
   type Area, type Case, type EvidenceKey, type Routine, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
 } from "./model";
 import { aggregate, confirmedWith, md, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
@@ -100,8 +100,9 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <div class="wl-grid"><label class="ed-field"><span>확인된 결과</span><input name="result" value="${esc(d.result ?? "")}" placeholder="확인한 것만"></label>
  <label class="ed-field"><span>결과 확인일</span><input type="date" name="resultDate" value="${esc(d.resultDate ?? "")}"></label></div>
  <label class="ed-field"><span>시작 계기(이슈·개선)</span><select name="trigger">${opt("", "고르지 않음")}${TRIGGERS.map((x) => opt(x, x, x === d.trigger)).join("")}</select></label>
- <div class="ed-field"><span class="lab">회사에 남은 것(결과를 적을 때 하나)</span><div class="wl-grid3">
+ <div class="ed-field"><span class="lab">회사에 남은 것(결과를 적을 때 하나)</span><div class="wl-grid">
   <select name="impType" aria-label="회사에 남은 것">${opt("", "고르지 않음")}${IMPACTS.map((x) => opt(x, x, x === d.impact?.type)).join("")}</select>
+  <select name="impSt" aria-label="금액 상태"${d.impact && MONEY_IN.includes(d.impact.type) ? "" : " hidden"}>${opt("", "금액 상태")}${opt("결정", "결정(아직 안 들어옴·신고 전 예상)", d.impact?.status === "결정")}${opt("확정", "확정(입금 전표·신고서 있음)", d.impact?.status === "확정")}</select>
   <input name="impAmt" type="number" min="0" step="1" inputmode="numeric" placeholder="금액(원, 원자료 값)" value="${d.impact?.amount ?? ""}" aria-label="금액">
   <input name="impBasis" placeholder="금액의 원자료(예: 이체 파일 12/5)" value="${esc(d.impact?.basis ?? "")}" aria-label="금액 근거"></div>
   <p class="meta" id="wl-imp-hint">${d.impact ? esc(IMPACT_HINT[d.impact.type]) : "보고서는 이 묶음으로 제목을 답니다. 금액은 절감·수익으로 바꾸지 않고 원자료 값 그대로."}</p></div>
@@ -142,7 +143,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     if (s("nextWhat")) d.next = { what: s("nextWhat"), who: s("nextWho"), due: s("nextDue") };
     if (s("decBy") || s("decWhat") || s("decDate")) d.decision = { by: s("decBy"), what: s("decWhat"), outcome: s("decOut") as never, date: s("decDate") };
     if (s("trigger")) d.trigger = s("trigger") as Detail["trigger"];
-    if (s("impType")) d.impact = { type: s("impType") as never, ...(s("impAmt") ? { amount: Number(s("impAmt")) } : {}), ...(s("impBasis") ? { basis: s("impBasis") } : {}) };
+    if (s("impType")) d.impact = { type: s("impType") as never, ...(s("impAmt") ? { amount: Number(s("impAmt")) } : {}), ...(s("impBasis") ? { basis: s("impBasis") } : {}), ...(s("impSt") && MONEY_IN.includes(s("impType") as never) ? { status: s("impSt") as "결정" | "확정" } : {}) };
     let caseId: string | null = s("caseId") || null, newCase: Case | null = null;
     if (caseId === "__new") {
       if (kind === "정기") kind = "이슈";     // 사안은 이슈·개선만
@@ -369,7 +370,10 @@ ${td.area ? "" : `<div class="ed-field"><label>분야</label><select name="area"
     const x = ev.target as HTMLInputElement | HTMLSelectElement, now = isoNow();
     if (x.name === "redo") el.querySelector<HTMLElement>(".wl-redo")!.hidden = !(x as HTMLInputElement).checked;
     else if (x.name === "caseId") (el.querySelector("[name=caseTitle]") as HTMLInputElement).hidden = x.value !== "__new";
-    else if (x.name === "impType") el.querySelector("#wl-imp-hint")!.textContent = x.value ? IMPACT_HINT[x.value as keyof typeof IMPACT_HINT] : "";
+    else if (x.name === "impType") {
+      el.querySelector("#wl-imp-hint")!.textContent = x.value ? IMPACT_HINT[x.value as keyof typeof IMPACT_HINT] : "";
+      const st = x.form?.querySelector<HTMLSelectElement>("[name=impSt]"); if (st) st.hidden = !MONEY_IN.includes(x.value as never);
+    }
     else if (x.dataset.chk) { const id = x.dataset.chk; await commit({ ...wl, cases: wl.cases.map((c) => (c.id === id ? { ...c, checkId: x.value || undefined, updatedAt: now } : c)) }); }
     else if (x.id === "wl-rver") { rId = x.value; render(); }
     else if (x.dataset.pick !== undefined) {

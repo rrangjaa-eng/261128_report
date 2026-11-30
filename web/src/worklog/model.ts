@@ -16,7 +16,7 @@ export interface Qty { item: string; amount: number; unit: string }
 export interface Metric { name: string; before: number | null; after: number | null; value: number | null; unit: string }
 /** 증빙: 글자 + 주소(선택). 사이트 안 화면이면 #own/… 처럼. */
 /** 근거. key 가 있으면 다시 찾을 수 있는 번호(지급요청 번호·전표 번호·프로젝트 코드). 인쇄본엔 이 번호를 싣는다(가-8). */
-export const EVIDENCE_KEYS = ["지급요청", "전표", "프로젝트"] as const;
+export const EVIDENCE_KEYS = ["지급요청", "전표", "프로젝트", "세금 신고"] as const;
 export type EvidenceKey = (typeof EVIDENCE_KEYS)[number];
 export interface Evidence { label: string; url: string; key?: { kind: EvidenceKey; id: string } }
 /** 다른 사람(경영진)이 내린 결정. 내가 한 일과 따로 적는다. */
@@ -39,9 +39,19 @@ export interface Detail {
 }
 
 /** 대표가 신경 쓰는 쪽. 금액은 원자료 값 그대로만(절감·수익으로 바꾸지 않고, 여러 건을 합치지 않는다). */
-export const IMPACTS = ["돈을 지킴", "위험을 미리 알림", "결정을 도움", "시간·다시 작업을 줄임", "정확하게 맞춤"] as const;
+// 받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30: 정부지원금·인증 등): 보고서 맨 앞. 확정 금액만 합계에 넣는다.
+export const IMPACTS = ["돈을 받아 옴", "세금·비용을 줄임", "돈을 지킴", "위험을 미리 알림", "결정을 도움", "시간·다시 작업을 줄임", "정확하게 맞춤"] as const;
 export type ImpactType = (typeof IMPACTS)[number];
+/** 금액 상태가 있는 것(결정 → 확정). */
+export const MONEY_IN: readonly ImpactType[] = ["돈을 받아 옴", "세금·비용을 줄임"];
+/** 보고서에 쓰는 묶음 이름. */
+export const IMPACT_TITLE: Record<ImpactType, string> = {
+  "돈을 받아 옴": "받아 온 돈", "세금·비용을 줄임": "줄어든 세금·비용", "돈을 지킴": "돈을 지킴", "위험을 미리 알림": "위험을 미리 알림",
+  "결정을 도움": "결정을 도움", "시간·다시 작업을 줄임": "시간·다시 작업을 줄임", "정확하게 맞춤": "정확하게 맞춤",
+};
 export const IMPACT_HINT: Record<ImpactType, string> = {
+  "돈을 받아 옴": "정부지원금 선정·수령, 환급 등. 선정만 됐으면 「결정」, 장부에 입금 전표가 생기면 「확정」(그 입금 금액, 전표 번호). 나눠 들어오면 들어올 때마다 따로 적음",
+  "세금·비용을 줄임": "인증·공제·감면, 요금·계약 변경 등. 신고 전 예상이면 「결정」(계산식은 근거에), 신고서 공제·감면 세액이나 장부 전후 금액이 있으면 「확정」. 연간 환산 안 함",
   "돈을 지킴": "잘못 나갈 돈을 지급 전에 바로잡음, 받을 돈 회수 확인 등. 금액은 원자료(요청서·장부) 값만. 보고서 합계는 「지급 전에 바로잡은 금액」으로만 씀",
   "위험을 미리 알림": "문제가 커지기 전에 찾아 알림(계약·세금·자금 부족 등)",
   "결정을 도움": "대표가 결정할 수 있게 자료·선택지를 만들어 드림",
@@ -55,7 +65,7 @@ export type Trigger = (typeof TRIGGERS)[number];
 export interface Routine { id: string; title: string; area: Area; every: "week" | "month"; day: number; createdAt: string; updatedAt: string; deleted?: true }
 /** 달마다 직접 넣는 값(가-7): 월 마감 날수. */
 export interface MonthInput { closeDays?: number; updatedAt: string }
-export interface Impact { type: ImpactType; amount?: number; basis?: string }   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
+export interface Impact { type: ImpactType; amount?: number; basis?: string; status?: "결정" | "확정" }   // status 는 받아 온 돈·줄어든 세금·비용만   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
 
 /** 처음 구분(사용자 2026-11-30): 정기 = 운영 실적(처리량·기한), 이슈 = 문제 발견·대응, 개선 = 방식·절차를 바꾸거나 제안.
  *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
@@ -177,6 +187,8 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("시작 계기를 고르세요.");
   if (d?.impact?.amount != null && (!Number.isFinite(d.impact.amount) || d.impact.amount < 0)) p.push("금액은 0 이상 숫자로 넣으세요.");
   if (d?.impact?.amount != null && !d.impact.basis?.trim() && !d.evidence?.length) p.push("금액은 어느 원자료 값인지(근거)를 함께 적으세요.");
+  if (d?.impact && MONEY_IN.includes(d.impact.type) && d.impact.amount != null && !d.impact.status) p.push("금액이 결정인지 확정인지 고르세요.");
+  if (d?.impact?.status === "확정" && !d.evidence?.some((x) => x.key?.id.trim())) p.push("확정 금액은 근거 번호(입금 전표·세금 신고 등)를 함께 넣으세요.");
   const r = (e as { redo?: Redo }).redo;
   if (r && !(REDO_CAUSES as readonly string[]).includes(r.cause)) p.push("다시 작업 원인을 고르세요.");
   return [...new Set(p)];

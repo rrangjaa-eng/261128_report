@@ -1,9 +1,9 @@
 // 채택 제안(가-1~8, 나-1~3) 시험. 테스트용 가상 자료만.
 import { describe, expect, it } from "vitest";
-import { emptyWorklog, type Entry, type Worklog } from "./model";
+import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
 import { completeTodo } from "./todos";
-import { decisionRows, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
-import { draftItems, newReport, setFacts } from "./draft";
+import { decisionRows, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
+import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
 import { buildHtml } from "./paper";
 
 const t = "2099-01-01T00:00:00Z";
@@ -71,5 +71,47 @@ describe("금요일 마무리·나중에 적음(나-2·3)", () => {
   it("적은 날이 뒤면 나중에 적음", () => {
     expect(writtenLater({ date: "2099-01-05", createdAt: "2099-01-07T01:00:00Z" })).toBe(true);
     expect(writtenLater({ date: "2099-01-05", createdAt: "2099-01-04T16:00:00Z" })).toBe(false);   // 서울 1/5 01시
+  });
+});
+
+describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)", () => {
+  const cs = [{ id: "g", title: "청년 고용 지원금", area: "자금·출납" as const, createdAt: t, updatedAt: t }];
+  const w: Worklog = { ...emptyWorklog(), cases: cs, entries: [
+    E({ id: "a", date: "2099-01-10", kind: "개선", caseId: "g", text: "지원금 신청" }),
+    E({ id: "b", date: "2099-02-03", kind: "개선", caseId: "g", text: "선정 통보", detail: { result: "선정", resultDate: "2099-02-03", impact: { type: "돈을 받아 옴", amount: 9_000_000, status: "결정", basis: "선정 통보서" } } }),
+    E({ id: "c", date: "2099-03-05", kind: "개선", caseId: "g", text: "1차 입금", detail: { result: "1차 입금", resultDate: "2099-03-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-1" } }] } }),
+    E({ id: "d", date: "2099-04-05", kind: "개선", caseId: "g", text: "2차 입금", detail: { result: "2차 입금", resultDate: "2099-04-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-2" } }] } }),
+  ] };
+  it("신청은 성과 아님, 선정 달엔 결정 금액만(합계 0), 입금 달엔 그 달 들어온 금액만", () => {
+    expect(moneyIn(w, "2099-01-01", "2099-01-31")).toEqual({ rows: [], decided: [] });
+    const feb = moneyIn(w, "2099-02-01", "2099-02-28");
+    expect(feb.rows).toEqual([]);
+    expect(feb.decided).toEqual([{ title: "청년 고용 지원금", type: "돈을 받아 옴", amount: 9_000_000 }]);
+    const mar = moneyIn(w, "2099-03-01", "2099-03-31");
+    expect(mar.rows.map((x) => [x.amount, x.basis])).toEqual([[3_000_000, "전표 V-1"]]);
+    expect(mar.decided).toEqual([]);
+    expect(moneyIn(w, "2099-01-01", "2099-12-31").rows.reduce((a, x) => a + x.amount, 0)).toBe(6_000_000);
+  });
+  it("성과는 선정한 달에 한 번, 입금 달 보고서엔 확정 금액 표", () => {
+    const feb = buildHtml({ ...newReport(w, "month", "2099-02-01", "r1", t) }, w, "2099-03-01", true);
+    expect(feb).toContain("받아 온 돈");
+    expect(feb).toContain("확정 전");
+    const mar = buildHtml({ ...newReport(w, "month", "2099-03-01", "r2", t) }, w, "2099-04-01", true);
+    expect(mar).toContain("받아 온 돈 확정 3,000,000원");
+    expect(mar).not.toContain("9,000,000원(");
+  });
+  it("확정은 근거 번호가 있어야, 금액엔 상태가 있어야", () => {
+    expect(entryProblems({ date: "2099-01-01", area: "기타", text: "x", qty: [], detail: { impact: { type: "세금·비용을 줄임", amount: 1, basis: "신고서", status: "확정" } } })).toContain("확정 금액은 근거 번호(입금 전표·세금 신고 등)를 함께 넣으세요.");
+    expect(entryProblems({ date: "2099-01-01", area: "기타", text: "x", qty: [], detail: { impact: { type: "돈을 받아 옴", amount: 1, basis: "통보서" } } })).toContain("금액이 결정인지 확정인지 고르세요.");
+  });
+  it("「절감」은 줄어든 세금·비용의 확정 금액에서만 점검을 통과", () => {
+    const mk2 = (status: "결정" | "확정") => ({ ...emptyWorklog(), entries: [E({ id: "z", date: "2099-05-02", kind: "개선", text: "연구소 인증", detail: { result: "인증 취득", resultDate: "2099-05-02", impact: { type: "세금·비용을 줄임", amount: 5_000_000, status, basis: "신고서" }, evidence: [{ label: "", url: "", key: { kind: "세금 신고", id: "2099-1기" } }] } })] }) as Worklog;
+    for (const [st, flagged] of [["확정", false], ["결정", true]] as const) {
+      const ww = mk2(st);
+      let r = newReport(ww, "month", "2099-05-01", "r", t);
+      const k = r.items.find((x) => x.key.startsWith("a:"))!.key;
+      r = editLine(r, k, r.items.find((x) => x.key === k)!.text + " 세액 절감", t);
+      expect(lint(r, ww).some((x) => x.key === k && /절감/.test(x.why))).toBe(flagged);
+    }
   });
 });

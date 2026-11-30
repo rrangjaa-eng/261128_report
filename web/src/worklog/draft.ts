@@ -2,7 +2,7 @@
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
-import { AREAS, entryKind } from "./model";
+import { AREAS, IMPACT_TITLE, entryKind } from "./model";
 import { deadlineRows } from "./events";
 import { aggregate, compareQty, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 
@@ -51,7 +51,7 @@ const refsOf = (u: Unit, end: string) => u.entries.filter((e) => e.date <= end).
 const it = (key: string, sec: string, text: string, refs: string[]): Item => ({ key, sec, text, refs });
 
 /** 대표에게 주는 의미 꼬리표: [돈 · 1,234,000원(이체 파일 12/5)]. 금액은 적은 원자료 값 하나만. */
-export const impactTag = (x: Impact | null) => x ? `[${x.type}${x.amount != null ? ` · ${n(x.amount)}원(${x.basis?.trim() || "본인 기록"})` : ""}] ` : "";
+export const impactTag = (x: Impact | null) => x ? `[${IMPACT_TITLE[x.type] ?? x.type}${x.amount != null ? ` · ${x.status ? `${x.status} ` : ""}${n(x.amount)}원(${x.basis?.trim() || "본인 기록"})` : ""}] ` : "";
 /** 단위의 회사에 남은 것(가-1). */
 export const impactOf = (u: Unit, end: string) => story(u, end).impact;
 
@@ -247,7 +247,11 @@ export function lint(r: Report, wl: Worklog): { key: string; text: string; why: 
     const unitKey = l.item.key.replace(/^[a-z0-9]+:/, "");
     const u = all.get(unitKey);
     const t = l.text;
-    if (BIG.test(t) && !BIG.test(l.auto)) out.push({ key: l.item.key, text: t, why: "절감·수익·연간 같은 말이 입력한 근거에 없습니다." });
+    // 「절감」은 줄어든 세금·비용의 확정 금액이 있을 때만 허용(사용자 질문 2026-11-30 답).
+    const imp = u ? story(u, r.end).impact : null;
+    const okSave = imp?.type === "세금·비용을 줄임" && imp.status === "확정" && imp.amount != null;
+    const tt = okSave ? t.replace(/절감/g, "") : t;
+    if (BIG.test(tt) && !BIG.test(l.auto)) out.push({ key: l.item.key, text: t, why: "절감·수익·연간 같은 말이 입력한 근거에 없습니다." });
     if (u && DONE.test(t) && !DONE.test(l.auto) && stateAt(u, r.end) !== "결과 확인") out.push({ key: l.item.key, text: t, why: `이 사안은 ${r.end.slice(5).replace("-", "/")} 기준 '${stateAt(u, r.end)}'입니다.` });
     if (APPROVED.test(t) && !APPROVED.test(l.auto)) out.push({ key: l.item.key, text: t, why: "승인·적용은 경영진 결정 칸에 적은 것만 씁니다." });
     if (/%/.test(t) && !/%/.test(l.auto)) out.push({ key: l.item.key, text: t, why: "증감률은 입력한 전후 값이 있을 때만 씁니다." });
