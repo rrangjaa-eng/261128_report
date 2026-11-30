@@ -13,6 +13,7 @@ export const ALL_SOURCES: Record<string, string> = {
   wehago_opening: "위하고 거래처별초기이월",
   intranet_projects: "인트라넷 프로젝트 목록",
   intranet_payments: "인트라넷 지급 요청",
+  intranet_payment_details: "인트라넷 지급 요청 상세",
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
