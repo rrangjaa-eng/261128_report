@@ -194,7 +194,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
   const payouts: Payout[] = plan.items.filter((p) => p.direction === "out" && p.date === payDate).map((p) => ({
-    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount,
+    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: p.ref ? `plan:${p.ref}` : null,
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true,
   }));
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제: 올해 요청 659건 15.8억이 다 들어가 있었음).
@@ -237,7 +237,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // 늦어진 미수: 예정일 지난 자금계획 입금 + 예상 입금일이 지난(자금계획에 없는) 미수 + 그 거래처가 받아 온 것보다 더 밀린 미수(stale, 예상 입금에는 안 넣음)
   const openEv = new Map<string, string>();
-  for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
+  const arKey = new Map<string, string>();   // 대표 보고에서 고칠 열쇠: 거래처코드 + 매출 전표 줄(순번 i 는 바뀔 수 있어 안 씀)
+  for (const t of ar.trades) t.open.forEach((o, i) => { openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence); arKey.set(`ar:${t.tradeCode}:${i}`, `ar:${tradeKey(t.tradeCode)}:${o.evidence}`); });
+  const planRefOf = new Map(plan.items.map((p) => [`late:${p.id}`, p.ref ? `plan:${p.ref}` : null]));
+  const keyOfAr = (eid: string) => arKey.get(eid) ?? planRefOf.get(eid) ?? null;
   // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
   const overdue = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
@@ -249,12 +252,12 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       const got = ls ? ls.reduce((a, l) => a + l.amount, 0) - e.amount : 0;
       if (ls && Math.abs(got) > 0.5) ls.push({ date: "", no: "", account: "이미 받은 돈(먼저 들어온 입금으로 지움)", client: ls[0]?.client ?? "", memo: "", amount: -got });
     }
-    return { id, client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
+    return { id, key: keyOfAr(e.id), client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
   });
   for (const x of inflow.stale) {
     const id = rid(x.id), evId = openEv.get(x.id), due = addDays(x.date, x.limit);
     if (evId) evSigned(`ar-${id}`, [evId], 1);
-    overdue.push({ id, client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf) });
+    overdue.push({ id, key: keyOfAr(x.id), client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf) });
   }
 
   // ── 매출·매입 ──

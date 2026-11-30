@@ -12,6 +12,7 @@ import { esc, md, won } from "./format";
 import { reportBlocks } from "./gate";
 import { planChanges } from "./changes";
 import type { PlanFlow } from "./model";
+import { applyEdits, editStatus, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -64,9 +65,69 @@ const forecastNote = (f: ReturnType<typeof forecastCheck>) => {
   return `<p class="meta no-print report-fc">예상과 실제: ${md(f.made)} 보고에서 예상한 ${md(f.on)} 잔액 ${won(f.predicted)}원 → 실제 ${won(f.actual)}원${d === 0 ? "(예상과 같음)" : `(예상보다 ${won(Math.abs(d))}원 ${d > 0 ? "많음" : "적음"}${r})`}.</p>`;
 };
 
-export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number> } }) {
+/** 「고친 것」 목록(화면에만): 원래 값·고친 값·상태·되돌리기. */
+export function editsList(base: ReportModel, edits: Edits): string {
+  const st = editStatus(base, edits);
+  if (!st.length) return "";
+  const show = (kind: EditKind, field: string, v: Val) => {
+    const t = FIELDS[kind].fields.find((f) => f.field === field)?.type;
+    if (v === null || v === "") return "없음";
+    if (t === "bool") return v ? "예" : "아니오";
+    if (t === "won" && typeof v === "number") return `${won(v)}원`;
+    if (t === "project") return esc(base.projects.find((p) => p.id === v)?.name ?? String(v));
+    if (t === "team") return esc(base.teams.find((x) => x.id === v)?.name ?? String(v));
+    return esc(String(v));
+  };
+  const label = (kind: EditKind, field: string) => FIELDS[kind].fields.find((f) => f.field === field)?.label ?? field;
+  const rows = st.map((x) => `<tr class="${x.state === "적용" ? "" : "warn-row"}"><td>${FIELDS[x.edit.kind].title}<span class="sub">${esc(x.label || x.edit.key)}</span></td><td>${label(x.edit.kind, x.edit.field)}</td><td class="n">${show(x.edit.kind, x.edit.field, x.edit.orig)}${x.state === "원자료 바뀜" ? `<span class="sub warn">지금 원자료 ${show(x.edit.kind, x.edit.field, x.now)}</span>` : ""}</td><td class="n">${show(x.edit.kind, x.edit.field, x.edit.value)}</td><td>${x.state === "적용" ? "적용" : `<span class="warn">${x.state}</span>`}</td><td><button type="button" class="tool-btn" data-undo="${esc(x.id)}">되돌리기</button></td></tr>`);
+  return `<section class="block report-edits no-print" aria-label="고친 것"><h2>대표 보고에서 고친 것 ${st.length}건</h2><div class="tw"><table><thead><tr><th>줄</th><th>칸</th><th class="n">원래 값</th><th class="n">고친 값</th><th>상태</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
+}
+
+/** 줄 하나를 고치는 입력 창. */
+export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: string): string | null {
+  const st = editStatus(base, edits);
+  const row = FIELDS[kind];
+  const cur: Record<string, Val> = {};
+  const orig: Record<string, Val> = {};
+  const found = st.filter((x) => x.edit.kind === kind && x.edit.key === key);
+  const raw = rowOf(base, kind, key);
+  if (!raw) return null;
+  for (const f of row.fields) { orig[f.field] = raw.values[f.field] ?? null; cur[f.field] = orig[f.field]; }
+  for (const x of found) cur[x.edit.field] = x.edit.value;
+  const input = (f: (typeof row.fields)[number]) => {
+    const v = cur[f.field], o = orig[f.field];
+    const was = v === o ? "" : `<span class="sub">원래: ${f.type === "won" && typeof o === "number" ? `${won(o)}원` : f.type === "bool" ? (o ? "예" : "아니오") : f.type === "project" ? esc(base.projects.find((p) => p.id === o)?.name ?? (o ? String(o) : "없음")) : f.type === "team" ? esc(base.teams.find((t) => t.id === o)?.name ?? String(o ?? "")) : esc(String(o ?? "없음"))}</span>`;
+    const id = `ed-${f.field}`;
+    switch (f.type) {
+      case "bool": return `<label class="ed-check"><input type="checkbox" id="${id}" name="${f.field}"${v ? " checked" : ""}> ${f.label}</label>${was}`;
+      case "won": return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" inputmode="numeric" autocomplete="off" value="${typeof v === "number" ? won(v) : ""}">${was}`;
+      case "date": return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" type="date" value="${esc(String(v ?? ""))}">${was}`;
+      case "project": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}"><option value="">없음</option>${base.projects.map((p) => `<option value="${esc(p.id)}"${p.id === v ? " selected" : ""}>${esc(p.name)} [${esc(p.id)}]</option>`).join("")}</select>${was}`;
+      case "team": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}">${base.teams.map((t) => `<option value="${esc(t.id)}"${t.id === v ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>${was}`;
+      default: return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" autocomplete="off" value="${esc(String(v ?? ""))}">${was}`;
+    }
+  };
+  return `<form method="dialog" class="ed-form" data-kind="${kind}" data-key="${esc(key)}"><h2>${row.title} 고치기</h2><p class="meta">${esc(raw.label)}</p>${row.fields.map((f) => `<div class="ed-field">${input(f)}</div>`).join("")}<div class="ed-btns"><button type="submit" class="tool-btn primary" value="save">저장</button><button type="submit" class="tool-btn" value="reset">원래대로</button><button type="submit" class="tool-btn" value="cancel" formnovalidate>닫기</button></div></form>`;
+}
+
+/** 입력 창 값 → 칸 값(원자료 모양으로). */
+export function formValues(kind: EditKind, get: (name: string) => string | null, checked: (name: string) => boolean): Record<string, Val> {
+  const out: Record<string, Val> = {};
+  for (const f of FIELDS[kind].fields) {
+    if (f.type === "bool") { out[f.field] = checked(f.field); continue; }
+    const v = (get(f.field) ?? "").trim();
+    if (f.type === "won") { const d = v.replace(/[^\d-]/g, ""); out[f.field] = d && d !== "-" ? Number(d) : kind === "inv" ? null : 0; }
+    else out[f.field] = v.replace(/\s+/g, " ");
+  }
+  return out;
+}
+
+export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number> } }, onEdits?: (e: Edits) => void) {
   let hist: History = { weeks: {}, months: {} };
   let loaded = false;
+  let edits: Edits = {};
+  let editing = false;
+  let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
 
   const route = (): { screen: Screen; arg: string } | null => {
     const [t, s = "week", ...rest] = location.hash.slice(1).split("/");
@@ -90,22 +151,26 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const r = route();
     if (!r) return;
     const { data, st, captures } = own.state();
-    const nav = `<nav class="report-nav no-print" aria-label="보고서">${SCREENS.map(([k, l]) => `<a href="#report/${k}"${k === r.screen ? ` aria-current="page"` : ""}>${l}</a>`).join("")}<button type="button" class="tool-btn" id="report-print">인쇄</button></nav>`;
+    const nav = `<nav class="report-nav no-print" aria-label="보고서">${SCREENS.map(([k, l]) => `<a href="#report/${k}"${k === r.screen ? ` aria-current="page"` : ""}>${l}</a>`).join("")}<button type="button" class="tool-btn" id="report-edit" aria-pressed="${editing}">${editing ? "고치기 끝" : "고치기"}</button><button type="button" class="tool-btn" id="report-print">인쇄</button></nav>`;
     if (!data) { el.innerHTML = `${nav}<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      el.innerHTML = `${nav.replace(/<button[^>]*id="report-print"[^>]*>.*?<\/button>/, "")}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 모으면 바로 만듭니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
+      el.innerHTML = `${nav.replace(/<button[^>]*id="report-(print|edit)"[^>]*>.*?<\/button>/g, "")}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 모으면 바로 만듭니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
       document.title = "대표 보고";
       return;
     }
-    const m = r.screen === "month" ? monthModel() : data.model;
-    if (!m) { el.innerHTML = nav; return; }
+    const raw = r.screen === "month" ? monthModel() : data.model;
+    if (!raw) { el.innerHTML = nav; return; }
+    // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
+    lastRaw = raw;
+    const m = applyEdits(raw, edits);
     const mh = withHistory(m, hist);
     const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
     const miss = data.missing.length ? `<p class="meta no-print report-miss">계산에 빠진 것 ${data.missing.length}가지는 <a href="#own">본인 확인표</a> 맨 위에 있습니다.</p>` : "";
     const fc = r.screen === "week" ? forecastNote(forecastCheck(m, hist)) : "";
-    el.innerHTML = `${nav}${miss}${fc}<div class="report-doc">${doc}</div>`;
+    const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다.</p>` : "";
+    el.innerHTML = `${nav}${miss}${fc}${tip}<div class="report-doc${editing ? " editing" : ""}">${doc}</div>${editsList(raw, edits)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -113,15 +178,59 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const r = route(); const { data, st, captures } = own.state();
     if (!r || !data) return;
     if (reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo").length) return;
-    if (r.screen === "week") { const w = weekSnap(data.model, st); hist.weeks[w.payDate] = w; }
-    if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(m); hist.months[s.month] = s; } }
+    // 남기는 숫자는 대표에게 낸 그대로(고친 값 포함).
+    if (r.screen === "week") { const w = weekSnap(applyEdits(data.model, edits), st); hist.weeks[w.payDate] = w; }
+    if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(applyEdits(m, edits)); hist.months[s.month] = s; } }
     await backend.set(HIST, hist).catch(() => {});
   }
 
+  async function saveEdits(next: Edits) {
+    edits = next;
+    await backend.set(EDITS_KEY, edits).catch(() => {});
+    onEdits?.(edits);
+    draw();
+  }
+  function openEdit(kind: EditKind, key: string) {
+    const dlg = el.querySelector<HTMLDialogElement>("#ed-dialog");
+    if (!lastRaw || !dlg) return;
+    const html = editForm(lastRaw, edits, kind, key);
+    if (!html) return;
+    dlg.innerHTML = html;
+    dlg.showModal?.();
+    if (!dlg.showModal) dlg.setAttribute("open", "");
+    dlg.querySelector<HTMLElement>("input,select")?.focus();
+  }
+
   el.addEventListener("click", async (e) => {
-    if ((e.target as HTMLElement).id !== "report-print") return;
-    await saveSnap();
-    print();
+    const t = e.target as HTMLElement;
+    if (t.id === "report-print") { await saveSnap(); print(); return; }
+    if (t.id === "report-edit") { editing = !editing; draw(); return; }
+    const undo = t.closest<HTMLElement>("[data-undo]")?.dataset.undo;
+    if (undo) { const next = { ...edits }; delete next[undo]; await saveEdits(next); return; }
+    if (!editing) return;
+    const row = t.closest<HTMLElement>(".report-doc [data-edit]");
+    if (!row) return;
+    e.preventDefault();   // 고치는 동안은 본인 확인표로 가지 않는다
+    const [kind, ...rest] = row.dataset.edit!.split("|");
+    openEdit(kind as EditKind, rest.join("|"));
+  });
+  el.addEventListener("submit", async (e) => {
+    const f = e.target as HTMLFormElement;
+    if (!f.classList.contains("ed-form")) return;
+    e.preventDefault();
+    const how = ((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? "save";
+    f.closest("dialog")?.close?.();
+    f.closest("dialog")?.removeAttribute("open");
+    const base = lastRaw;
+    if (!base || how === "cancel") return;
+    const kind = f.dataset.kind as EditKind, key = f.dataset.key!;
+    const fd = new FormData(f);
+    const vals = how === "reset"
+      ? Object.fromEntries(FIELDS[kind].fields.map((x) => [x.field, rowOf(base, kind, key)?.values[x.field] ?? null]))
+      : formValues(kind, (n) => (fd.get(n) as string | null), (n) => fd.get(n) === "on");
+    let next = setRow(base, edits, kind, key, vals, new Date());
+    if (how === "reset") next = Object.fromEntries(Object.entries(next).filter(([, x]) => !(x.kind === kind && x.key === key)));
+    await saveEdits(next);
   });
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLSelectElement;
@@ -134,11 +243,17 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       if (!loaded) {
         const v = (await backend.get(HIST).catch(() => null)) as History | null;
         if (v && typeof v === "object") hist = { weeks: v.weeks ?? {}, months: v.months ?? {} };
+        edits = readEdits(await backend.get(EDITS_KEY).catch(() => null));
         loaded = true;
       }
       monthCache = { key: null, data: null };
       draw();
     },
     draw,
+    edits: () => edits,
+    /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
+    async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },
+    /** 백업에서 되살린 고친 값. */
+    async restoreEdits(v: unknown) { await saveEdits(readEdits(v)); },
   };
 }

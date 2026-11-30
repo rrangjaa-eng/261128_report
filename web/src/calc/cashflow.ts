@@ -66,6 +66,14 @@ export interface CashEvent {
 export interface PlanItem extends CashEvent {
   source: "plan";
   itemCode: string; itemName: string; tradeCode: string; tradeName: string; remark: string;
+  /** 위하고가 비고에 자동으로 적는 원 전표 열쇠 "거래처코드-YYYYMMDDNN"(없으면 null). 줄 번호와 달리 다시 받아도 같다. */
+  ref?: string | null;
+}
+
+/** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" → "0000000101-2026100603". */
+export function planRef(remark: string): string | null {
+  const m = /(\d+)-(\d{10})-/.exec(remark);
+  return m ? `${m[1]}-${m[2]}` : null;
 }
 
 function direction(v: unknown): Direction | null {
@@ -98,7 +106,7 @@ export function parsePlan(rows: RawRow[], planMonth?: string): { items: PlanItem
     items.push({
       id: `plan:${i}`, date, direction: dir, amount, source: "plan",
       label: [itemName, tradeName].filter(Boolean).join(" · "),
-      itemCode: str(r.cd_fitem), itemName, tradeCode: str(r.cd_trade), tradeName, remark: str(r.rmk_fplan),
+      itemCode: str(r.cd_fitem), itemName, tradeCode: str(r.cd_trade), tradeName, remark: str(r.rmk_fplan), ref: planRef(str(r.rmk_fplan)),
     });
   });
   return { items, unreadable };

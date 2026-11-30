@@ -13,6 +13,13 @@ describe("백업 파일", () => {
     expect(b.madeAt).toBe(now.toISOString());
     expect(readBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
   });
+  it("대표 보고에서 고친 값도 담고 다시 읽는다(없으면 칸 자체가 없음)", () => {
+    const e = { "pay|plan:1-2026113001|amount": { kind: "pay", key: "plan:1-2026113001", field: "amount", value: 1, orig: 2, at: "" } };
+    const b = makeBackup({ extension: ext, uploads: up, now, reportEdits: e });
+    expect(b.reportEdits).toEqual(e);
+    expect(readBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
+    expect("reportEdits" in makeBackup({ extension: ext, uploads: up, now, reportEdits: {} })).toBe(false);
+  });
   it("깨진 JSON", () => {
     expect(readBackup("{ nope")).toEqual({ ok: false, error: "백업 파일을 읽을 수 없습니다(JSON 아님)." });
   });

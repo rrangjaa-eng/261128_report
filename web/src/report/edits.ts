@@ -1,0 +1,174 @@
+// 대표 보고에서 직접 고친 값(사용자 요청 2026-11-30: 인트라넷 원자료가 실제와 달라도 본인 확인표에서 다 고칠 수 없음).
+// 원자료와 본인 확인표는 그대로 두고, 고친 값을 따로 저장해 대표 보고 모델에만 덮어쓴다.
+// 줄은 이름이 아니라 코드 열쇠로 찾는다: 출금 = 자금계획 비고의 원 전표(거래처코드-YYYYMMDDNN), 지급 요청 = 인트라넷 요청 번호,
+// 프로젝트·계산서 = 프로젝트 코드, 받을 돈 = 거래처코드 + 매출 전표 줄(또는 자금계획 원 전표).
+// 합계·잔액·판단은 고친 줄로 다시 계산된다(derive 가 모델에서 계산하므로). 합계 자체는 고치지 않는다.
+import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
+
+export type EditKind = "pay" | "req" | "ar" | "inv" | "proj";
+export type Val = string | number | boolean | null;
+export interface Edit { kind: EditKind; key: string; field: string; value: Val; /** 고칠 때의 원자료 값 */ orig: Val; at: string }
+export type Edits = Record<string, Edit>;
+export const EDITS_KEY = "reportEdits";
+
+export const editId = (kind: EditKind, key: string, field: string) => `${kind}|${key}|${field}`;
+
+export type FieldType = "text" | "won" | "date" | "bool" | "project" | "team";
+export interface FieldDef { field: string; label: string; type: FieldType }
+export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
+  pay: { title: "금요일 출금", fields: [
+    { field: "project", label: "프로젝트", type: "project" }, { field: "what", label: "내용", type: "text" },
+    { field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
+  req: { title: "금요일 출금(자금계획에 없던 요청)", fields: [
+    { field: "project", label: "프로젝트", type: "project" }, { field: "what", label: "내용", type: "text" },
+    { field: "amount", label: "금액", type: "won" }] },
+  ar: { title: "늦어진 받을 돈", fields: [{ field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
+  inv: { title: "계산서 낼 것", fields: [
+    { field: "date", label: "계산서 낼 날", type: "date" }, { field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
+  proj: { title: "프로젝트", fields: [
+    { field: "name", label: "이름", type: "text" }, { field: "teamId", label: "팀", type: "team" },
+    { field: "planRevenue", label: "계약 금액", type: "won" }, { field: "planCost", label: "실행가(원가 예산)", type: "won" },
+    { field: "done", label: "끝남", type: "bool" }] },
+};
+
+/** 글자 칸은 줄바꿈·겹친 빈칸을 한 칸으로(입력 칸이 줄바꿈을 못 담아, 안 고쳤는데 고친 것으로 잡히지 않게). */
+const one = (s: string) => s.replace(/\s+/g, " ").trim();
+const payWhat = (q: PaymentRequest | null) => (q ? one([q.item, q.detail].filter(Boolean).join(" · ")) : "");
+
+/** 원자료(고치기 전 모델)에서 그 줄의 칸 값과 줄 이름. 줄이 없으면 null. */
+export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: string; values: Record<string, Val> } | null {
+  switch (kind) {
+    case "pay": {
+      const p = m.payouts.find((x) => x.key === key);
+      return p ? { label: p.client, values: { project: p.request?.project?.code ?? "", what: payWhat(p.request), amount: p.amount, drop: false } } : null;
+    }
+    case "req": {
+      const q = m.unplannedRequests.find((x) => x.id === key);
+      return q ? { label: q.client, values: { project: q.project?.code ?? "", what: payWhat(q), amount: q.amount } } : null;
+    }
+    case "ar": {
+      const r = m.overdue.find((x) => x.key === key);
+      return r ? { label: r.client, values: { amount: r.amount, drop: false } } : null;
+    }
+    case "inv": {
+      const v = m.monthSales.invoicesDue.find((x) => x.id === key);
+      return v ? { label: v.client, values: { date: v.date, amount: v.amount, drop: false } } : null;
+    }
+    case "proj": {
+      const p = m.projects.find((x) => x.id === key);
+      return p ? { label: p.name, values: { name: one(p.name), teamId: p.teamId, planRevenue: p.planRevenue, planCost: p.planCost, done: p.done } } : null;
+    }
+  }
+}
+
+export type EditState = "적용" | "원자료 바뀜" | "자료에 없음";
+export interface EditStatus { id: string; edit: Edit; label: string; now: Val; state: EditState }
+
+/** 고친 값 하나하나가 지금 자료에서 어떤 상태인지(고친 뒤 원자료가 바뀌었거나 그 줄이 사라졌는지). */
+export function editStatus(m: ReportModel, edits: Edits): EditStatus[] {
+  return Object.entries(edits).map(([id, e]) => {
+    const r = rowOf(m, e.kind, e.key);
+    if (!r) return { id, edit: e, label: "", now: null, state: "자료에 없음" as const };
+    const now = r.values[e.field] ?? null;
+    return { id, edit: e, label: r.label, now, state: now === e.orig ? "적용" as const : "원자료 바뀜" as const };
+  });
+}
+
+/** 고친 값을 덮어쓴 대표 보고용 모델 사본. 원래 모델(본인 확인표가 쓰는 것)은 건드리지 않는다. */
+export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
+  const list = Object.entries(edits);
+  if (!list.length) return m;
+  const by = (kind: EditKind, key: string | null | undefined) => {
+    const o: Record<string, Val> = {};
+    if (!key) return o;
+    for (const [, e] of list) if (e.kind === kind && e.key === key) o[e.field] = e.value;
+    return o;
+  };
+  const has = (o: Record<string, Val>, f: string) => Object.hasOwn(o, f);
+  const num = (v: Val, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+  const projOf = (code: Val) => {
+    if (typeof code !== "string" || !code) return null;
+    const p = m.projects.find((x) => x.id === code);
+    return { code, name: p?.name ?? code };
+  };
+  const edited = new Set<string>();
+  const mark = (kind: EditKind, key: string | null | undefined, o: Record<string, Val>) => { for (const f of Object.keys(o)) edited.add(editId(kind, key!, f)); };
+
+  const payouts: Payout[] = m.payouts.map((p) => {
+    const o = by("pay", p.key);
+    if (!Object.keys(o).length) return p;
+    mark("pay", p.key, o);
+    return {
+      ...p,
+      amount: has(o, "amount") ? num(o.amount, p.amount) : p.amount,
+      checked: has(o, "drop") && o.drop === true ? false : p.checked,
+      ...(has(o, "project") ? { project: projOf(o.project) } : {}),
+      ...(has(o, "what") ? { what: String(o.what ?? "") } : {}),
+    };
+  });
+  const unplannedRequests: PaymentRequest[] = m.unplannedRequests.map((q) => {
+    const o = by("req", q.id);
+    if (!Object.keys(o).length) return q;
+    mark("req", q.id, o);
+    return {
+      ...q,
+      amount: has(o, "amount") ? num(o.amount, q.amount) : q.amount,
+      ...(has(o, "project") ? { project: projOf(o.project) } : {}),
+      ...(has(o, "what") ? { item: String(o.what ?? ""), detail: "" } : {}),
+    };
+  });
+  const overdue = m.overdue.flatMap((r) => {
+    const o = by("ar", r.key);
+    if (!Object.keys(o).length) return [r];
+    mark("ar", r.key, o);
+    if (o.drop === true) return [];
+    return [{ ...r, amount: has(o, "amount") ? num(o.amount, r.amount) : r.amount }];
+  });
+  const invoicesDue = m.monthSales.invoicesDue.flatMap((v) => {
+    const o = by("inv", v.id);
+    if (!Object.keys(o).length) return [v];
+    mark("inv", v.id, o);
+    if (o.drop === true) return [];
+    return [{ ...v, date: has(o, "date") && typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : v.date, amount: has(o, "amount") ? (o.amount === null ? null : num(o.amount, v.amount ?? 0)) : v.amount }];
+  });
+  const projects: Project[] = m.projects.map((p) => {
+    const o = by("proj", p.id);
+    if (!Object.keys(o).length) return p;
+    mark("proj", p.id, o);
+    return {
+      ...p,
+      name: has(o, "name") && typeof o.name === "string" && o.name.trim() ? o.name.trim() : p.name,
+      teamId: has(o, "teamId") && typeof o.teamId === "string" ? o.teamId : p.teamId,
+      planRevenue: has(o, "planRevenue") ? num(o.planRevenue, p.planRevenue) : p.planRevenue,
+      planCost: has(o, "planCost") ? num(o.planCost, p.planCost) : p.planCost,
+      done: has(o, "done") ? o.done === true : p.done,
+    };
+  });
+  return { ...m, payouts, unplannedRequests, overdue, monthSales: { ...m.monthSales, invoicesDue }, projects, edited };
+}
+
+/** 한 줄의 고친 값을 바꾼다. 원자료와 같은 값으로 바꾸면 고친 것에서 뺀다(되돌리기). */
+export function setRow(m: ReportModel, edits: Edits, kind: EditKind, key: string, values: Record<string, Val>, now: Date): Edits {
+  const r = rowOf(m, kind, key);
+  const out = { ...edits };
+  for (const [field, value] of Object.entries(values)) {
+    const id = editId(kind, key, field);
+    const orig = r?.values[field] ?? out[id]?.orig ?? null;
+    if (value === orig) delete out[id];
+    else out[id] = { kind, key, field, value, orig, at: now.toISOString() };
+  }
+  return out;
+}
+
+/** 저장된 값이 고친 값 모양인지(손상·옛 모양이면 버린다). */
+export function readEdits(v: unknown): Edits {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const ok = (x: unknown) => x === null || ["string", "number", "boolean"].includes(typeof x);
+  const out: Edits = {};
+  for (const [id, e] of Object.entries(v as Record<string, unknown>)) {
+    const x = e as Partial<Edit>;
+    if (x && typeof x === "object" && typeof x.kind === "string" && x.kind in FIELDS && typeof x.key === "string" && typeof x.field === "string" && ok(x.value) && ok(x.orig))
+      out[id] = { kind: x.kind as EditKind, key: x.key, field: x.field, value: x.value as Val, orig: x.orig as Val, at: typeof x.at === "string" ? x.at : "" };
+  }
+  return out;
+}

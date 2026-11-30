@@ -10,7 +10,13 @@ export interface Completeness { complete: boolean }
 
 /** 1. 이번 금요일 출금 한 건(자금계획). request: 인트라넷 지급요청서와 대조해 찾은 요청(없으면 null).
  *  checked: 본인 화면에서 내보낼지(기본 true). */
-export interface Payout { id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean }
+export interface Payout {
+  id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean;
+  /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 비고의 원 전표 "plan:거래처코드-YYYYMMDDNN"). 없으면 고칠 수 없음. */
+  key?: string | null;
+  /** 대표 보고에서 고친 프로젝트·내용(없으면 지급요청서 것). */
+  project?: { code: string; name: string } | null; what?: string;
+}
 
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */
 export interface FourWeeks {
@@ -30,7 +36,11 @@ export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나�
 export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 
 /** 3. 늦어진 미수금. */
-export interface Receivable { id: string; client: string; amount: Won; dueDate: string; daysLate: number }
+export interface Receivable {
+  id: string; client: string; amount: Won; dueDate: string; daysLate: number;
+  /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 원 전표 또는 거래처코드+매출 전표 줄). 없으면 고칠 수 없음. */
+  key?: string | null;
+}
 
 /** 4. 이번 달 매출과 계산서 날 것. */
 export interface MonthSales extends Completeness {
@@ -132,5 +142,7 @@ export interface ReportModel {
   /** 장부에 갚을 돈이 남았는데 자금계획 지급이 없거나 모자란 거래처. 전망에는 안 넣음. */
   unplannedPayables?: { id: string; client: string; balance: Won; planned: Won; gap: Won }[];
   /** 지난주 인쇄한 보고보다 바뀐 4주 일정(큰 차이 순). 지난 기록이 없으면 null. */
+  /** 대표 보고에서 고친 칸("종류|열쇠|칸"). 화면에서 표시만 한다. */
+  edited?: Set<string>;
   planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;
 }
