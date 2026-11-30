@@ -369,6 +369,8 @@ export interface MonthForecast {
   /** 전망에 넣지 못한 것과 이유(금액 모르는 세금, 일정 모르는 분할상환). */
   excluded: { id: string; reason: string }[];
   unreadable: Unreadable[];
+  /** 잔액 계산에 넣은 입출금 한 건 한 건(장부일 다음 날 ~ 6달 끝). 경영관리 보고의 달별 근거. */
+  events: CashEvent[];
 }
 
 /** 장부일 다음 날이 속한 달부터 6달. 자금계획 + 체크한 지급 요청 + 차입금 만기 + 세금. */
@@ -377,7 +379,8 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
   const first = monthOf(from), last = addMonths(first, 5), to = endOfMonth(last);
   const loan = loanMaturities(inp.loans, inp.plan, asOf, to);
   const tax = taxPayments(inp.lines, inp.plan, asOf, to, inp.opening ?? []);
-  const days = simulate(inp.start.balance, [...inp.plan, ...inp.extra, ...loan.events, ...tax.events], from, to);
+  const all = [...inp.plan, ...inp.extra, ...loan.events, ...tax.events];
+  const days = simulate(inp.start.balance, all, from, to);
   const expected = [...(inp.expected ?? []), ...tax.expected];
   const months = [0, 1, 2, 3, 4, 5].map((k) => {
     const month = addMonths(first, k);
@@ -389,5 +392,6 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
     ...tax.items.filter((t) => t.status === "check").map((t) => ({ id: t.id, reason: `${t.period} 세금이 자금계획의 원전표로 못 이은 지급 줄(${(t.candidates ?? []).join(", ")})에 들어 있을 수 있어 더하지 않았습니다. 확인 필요.` })),
     ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 몰라 넣지 않았습니다.` })),
   ];
-  return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, taxExpected: tax.expected, excluded, unreadable: loan.unreadable };
+  return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, taxExpected: tax.expected, excluded, unreadable: loan.unreadable,
+    events: all.filter((e) => e.date >= from && e.date <= to) };
 }

@@ -35,6 +35,9 @@ export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나�
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 
+/** 6개월 전망 잔액에 넣은 입출금 한 건(자금계획 줄·대출 만기·세금). key = 거래처코드(t:) · 자금항목(item:) · 대출·세금 id. */
+export interface ForecastLine { date: string; kind: "들어옴" | "나감"; source: "자금계획" | "대출 상환" | "세금" | "그 밖"; key: string; label: string; amount: Won }
+
 /** 3. 늦어진 미수금. */
 export interface Receivable {
   id: string; client: string; amount: Won; dueDate: string; daysLate: number;
@@ -144,5 +147,7 @@ export interface ReportModel {
   /** 지난주 인쇄한 보고보다 바뀐 4주 일정(큰 차이 순). 지난 기록이 없으면 null. */
   /** 대표 보고에서 고친 칸("종류|열쇠|칸"). 화면에서 표시만 한다. */
   edited?: Set<string>;
+  /** 6개월 전망(sixMonths)에 넣은 입출금 건별. 달별 합 = sixMonths 의 들어올·나갈 돈. */
+  forecastLines?: ForecastLine[];
   planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;
 }

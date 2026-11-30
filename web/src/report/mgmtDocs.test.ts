@@ -1,0 +1,83 @@
+// 경영관리 보고: 대표 보고의 누르는 숫자를 모두 근거 합계와 원 단위로 대조한다.
+import { describe, it, expect } from "vitest";
+import { buildOwn } from "./fromCalc";
+import { renderCeoWeek, renderCeoMonth, renderCeoYear, renderTeam } from "./docs";
+import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, reconcile } from "./mgmtDocs";
+import { collectFigures } from "./format";
+import { withHistory } from "./reportPage";
+import { applyEdits, editStatus, rowOf, setRow, type Edits } from "./edits";
+import type { Captures } from "../localstore";
+
+const at = "2026-11-30T00:00:00Z";
+const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
+  ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "", nm_dept: "[0001]1팀" });
+const caps = {
+  wehago_journal: { label: "분개장", parts: { a: { at, rows: [
+    j("20261110", "1", "1", "10800", "외상매출금", 500, 0, "1", "A", "[P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, 500, "1", "A", "[P1] 행사"),
+    j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+  ] } } },
+  wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [
+    { cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 }, { cd_acctit: "10800", nm_acctit: "외상매출금", llp: 500, rrp: 0 },
+    { cd_acctit: "40100", nm_acctit: "용역매출", llp: 0, rrp: 500 }, { cd_acctit: "45500", nm_acctit: "외주용역비", llp: 200, rrp: 0 }, { cd_acctit: "33100", nm_acctit: "자본금", llp: 0, rrp: 1000 },
+  ], info: { 기준일: "2026-11-30" } } } },
+  wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 1000 }] } } },
+  wehago_plan: { label: "자금계획 요약", parts: { "gisu=2&date=202612": { at, rows: [{ cd_fitem: "1" }] } } },
+  wehago_plan_detail: { label: "자금계획", parts: { "gisu=2&date=202612&cd_fitem=1": { at, rows: [
+    { date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" },
+    { date: "20261210", yn_inout: "입금", nm_fitem: "매출", cd_trade: "1", nm_trade: "A", mn_fplan: "500" },
+  ] } } },
+  intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 번호: "1", 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "발행", 견적금액: "500", 실행가: "300" }] } } },
+} as unknown as Captures;
+
+
+const st = { added: new Set<string>() };
+const hist = { weeks: {}, months: {} };
+
+function both(edits: Edits) {
+  const data = buildOwn(caps, "20261130", { minCash: null })!;
+  const mdata = buildOwn(caps, "20261130", { minCash: null, focus: "month" })!;
+  const out: Record<string, ReturnType<typeof renderMgmtWeek>> = {};
+  for (const [k, raw] of [["week", data.model], ["month", mdata.model], ["year", data.model], ["team", data.model]] as const) {
+    const m = applyEdits(raw, edits), mh = withHistory(m, hist);
+    const team = mh.teams[0]?.id ?? "";
+    const ceo = collectFigures(() => k === "week" ? renderCeoWeek(mh, st) : k === "month" ? renderCeoMonth(mh, st) : k === "year" ? renderCeoYear(mh, st) : renderTeam(mh, team)).figs;
+    const ctx = { ceo, edits: editStatus(raw, edits), missing: data.missing };
+    out[k] = k === "week" ? renderMgmtWeek(mh, st, ctx) : k === "month" ? renderMgmtMonth(mh, ctx) : k === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, team, ctx);
+  }
+  return { data, out };
+}
+
+describe("경영관리 보고", () => {
+  it("reconcile: 같은 항목·같은 값이면 일치, 값이 다르거나 근거가 없으면 어긋남", () => {
+    const r = reconcile([{ ref: "pay", value: 100 }, { ref: "ar", value: 5 }, { ref: "sales", value: 7 }], [{ ref: "pay", value: 100.2 }, { ref: "ar", value: 6 }]);
+    expect(r.map((x) => [x.ref, x.ok, x.mgmt])).toEqual([["pay", true, 100.2], ["ar", false, 6], ["sales", false, null]]);
+  });
+  it("네 보고 모두 대표 보고 숫자가 근거 합계와 어긋나지 않는다", () => {
+    const { out } = both({});
+    for (const [k, d] of Object.entries(out)) {
+      expect(d.rec.length, k).toBeGreaterThan(0);
+      expect(d.rec.filter((x) => !x.ok), k).toEqual([]);
+      expect(d.html).toContain("모두 일치");
+    }
+  });
+  const projEdit = () => {
+    const M = buildOwn(caps, "20261130", { minCash: null })!.model, key = M.projects[0]!.id;
+    return { M, key, edits: setRow(M, {}, "proj", key, { ...rowOf(M, "proj", key)!.values, planRevenue: 12345 }, new Date("2026-11-30T01:00:00Z")) };
+  };
+  it("대표 보고에서 고친 값은 경영관리 보고에도 들어가 (고침)으로 보이고, 붙임에 남는다", () => {
+    const { edits } = projEdit();
+    const { out } = both(edits);
+    for (const d of Object.values(out)) expect(d.rec.filter((x) => !x.ok)).toEqual([]);
+    expect(out.team!.html).toContain("(고침)");
+    expect(out.team!.html).toContain("12,345");
+    expect(out.team!.html).not.toContain("대표 보고에서 고친 것 없음");
+  });
+  it("대표 보고 숫자가 근거와 다르면 어긋남을 잡고 요지에 밝힌다", () => {
+    const M = buildOwn(caps, "20261130", { minCash: null })!.model, mh = withHistory(M, hist);
+    const ceo = collectFigures(() => renderCeoWeek(mh, st)).figs.map((f) => (f.ref === "pay" ? { ...f, value: f.value + 1 } : f));
+    const d = renderMgmtWeek(mh, st, { ceo, edits: [], missing: [] });
+    expect(d.rec.filter((x) => !x.ok).map((x) => x.ref)).toEqual(["pay"]);
+    expect(d.html).toContain("어긋남");
+    expect(d.html).not.toContain("모두 일치");
+  });
+});

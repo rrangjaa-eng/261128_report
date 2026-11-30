@@ -16,7 +16,7 @@ const backend = indexedDbBackend();
 const store = makeStore(backend);
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); });
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!);
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul() });
 let extensionReady = false;
 
@@ -27,8 +27,8 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 메뉴: 주소의 #home·#own·#report·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "own", "report", "pay", "closing", "data"] as const;
+// 메뉴: 주소의 #home·#own·#report·#mgmt·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "own", "report", "mgmt", "pay", "closing", "data"] as const;
 function showTab() {
   // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
   const [want = "", sub] = location.hash.slice(1).split("/");
@@ -37,6 +37,9 @@ function showTab() {
   document.querySelectorAll<HTMLAnchorElement>(".tabs a").forEach((a) => {
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
+  // 폰에서 메뉴 줄이 옆으로 밀려 있으면 지금 칸이 보이게 한다.
+  const cur = document.querySelector<HTMLElement>(".tabs a[aria-current]"), bar = cur?.parentElement;
+  if (cur && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2;
   if (!sub) window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", showTab);

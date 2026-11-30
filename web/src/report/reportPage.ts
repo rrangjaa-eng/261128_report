@@ -8,7 +8,8 @@ import type { ViewState } from "./docs";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, unlinkOtherMonth } from "./docs";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { profitOf, sum } from "./derive";
-import { esc, md, won } from "./format";
+import { esc, md, won, collectFigures } from "./format";
+import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type MgmtCtx } from "./mgmtDocs";
 import { reportBlocks } from "./gate";
 import { planChanges } from "./changes";
 import type { PlanFlow } from "./model";
@@ -122,16 +123,16 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
   return out;
 }
 
-export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number> } }, onEdits?: (e: Edits) => void) {
+export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number> } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement) {
   let hist: History = { weeks: {}, months: {} };
   let loaded = false;
   let edits: Edits = {};
   let editing = false;
   let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
 
-  const route = (): { screen: Screen; arg: string } | null => {
+  const route = (tab: "report" | "mgmt" = "report"): { screen: Screen; arg: string } | null => {
     const [t, s = "week", ...rest] = location.hash.slice(1).split("/");
-    if (t !== "report") return null;
+    if (t !== tab) return null;
     const screen = (SCREENS.find(([k]) => k === s)?.[0] ?? "week") as Screen;
     return { screen, arg: decodeURIComponent(rest.join("/")) };
   };
@@ -151,7 +152,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const r = route();
     if (!r) return;
     const { data, st, captures } = own.state();
-    const nav = `<nav class="report-nav no-print" aria-label="보고서">${SCREENS.map(([k, l]) => `<a href="#report/${k}"${k === r.screen ? ` aria-current="page"` : ""}>${l}</a>`).join("")}<button type="button" class="tool-btn" id="report-edit" aria-pressed="${editing}">${editing ? "고치기 끝" : "고치기"}</button><button type="button" class="tool-btn" id="report-print">인쇄</button></nav>`;
+    const nav = `<nav class="report-nav no-print" aria-label="보고서">${SCREENS.map(([k, l]) => `<a href="#report/${k}"${k === r.screen ? ` aria-current="page"` : ""}>${l}</a>`).join("")}<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a><button type="button" class="tool-btn" id="report-edit" aria-pressed="${editing}">${editing ? "고치기 끝" : "고치기"}</button><button type="button" class="tool-btn" id="report-print">인쇄</button></nav>`;
     if (!data) { el.innerHTML = `${nav}<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
@@ -174,6 +175,35 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
+  /** 「경영관리 보고」(#mgmt/…): 대표 보고와 같은 모델(고친 값·지난 보고 포함)로 근거를 그리고, 대표 보고 숫자를 모두 대조한다. */
+  function drawMgmt() {
+    const r = route("mgmt");
+    if (!r || !mgEl) return;
+    const { data, st, captures } = own.state();
+    const sub = r.arg ? `/${encodeURIComponent(r.arg)}` : "";
+    const nav = (print: boolean) => `<nav class="report-nav no-print" aria-label="경영관리 보고">${SCREENS.map(([k, l]) => `<a href="#mgmt/${k}"${k === r.screen ? ` aria-current="page"` : ""}>${l}</a>`).join("")}<a class="report-basis" href="#report/${r.screen}${sub}">대표 보고</a>${print ? `<button type="button" class="tool-btn" id="mgmt-print">인쇄</button>` : ""}</nav>`;
+    if (!data) { mgEl.innerHTML = `${nav(false)}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
+    const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
+    if (blocks.length) {
+      mgEl.innerHTML = `${nav(false)}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
+      document.title = "경영관리 보고";
+      return;
+    }
+    const raw = r.screen === "month" ? monthModel() : data.model;
+    if (!raw) { mgEl.innerHTML = nav(false); return; }
+    const m = applyEdits(raw, edits);
+    const mh = withHistory(m, hist);
+    // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
+    const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
+    const ctx: MgmtCtx = { ceo, edits: editStatus(raw, edits), missing: data.missing };
+    const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
+    const bad = doc.rec.filter((x) => !x.ok).length;
+    const picker = r.screen === "team" && mh.teams.length ? `<label class="picker no-print">팀 <select id="mgmt-team-pick">${mh.teams.map((x) => `<option value="${esc(x.id)}"${x.id === (r.arg || mh.teams[0]!.id) ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
+    const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
+    mgEl.innerHTML = `${nav(!bad)}${warn}${picker}<div class="report-doc">${doc.html}</div>`;
+    document.title = `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
+  }
+
   async function saveSnap() {
     const r = route(); const { data, st, captures } = own.state();
     if (!r || !data) return;
@@ -189,6 +219,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     await backend.set(EDITS_KEY, edits).catch(() => {});
     onEdits?.(edits);
     draw();
+    drawMgmt();
   }
   function openEdit(kind: EditKind, key: string) {
     const dlg = el.querySelector<HTMLDialogElement>("#ed-dialog");
@@ -237,6 +268,18 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (t.id === "team-pick") location.hash = `#report/team/${encodeURIComponent(t.value)}`;
   });
   addEventListener("hashchange", draw);
+  if (mgEl) {
+    addEventListener("hashchange", drawMgmt);
+    mgEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).id === "mgmt-print") print(); });
+    mgEl.addEventListener("change", (e) => {
+      const t = e.target as HTMLSelectElement;
+      if (t.id === "mgmt-team-pick") location.hash = `#mgmt/team/${encodeURIComponent(t.value)}`;
+    });
+    // 인쇄할 때는 접어 둔 건별 일정을 펼친다. 근거 전표 목록은 줄 수만 찍는다(프로젝트마다 펼치면 수백 쪽).
+    let closed: HTMLDetailsElement[] = [];
+    addEventListener("beforeprint", () => { closed = Array.from(mgEl.querySelectorAll<HTMLDetailsElement>("details.mg-fold:not([open])")); closed.forEach((d) => (d.open = true)); });
+    addEventListener("afterprint", () => { closed.forEach((d) => (d.open = false)); closed = []; });
+  }
 
   return {
     async show() {
@@ -248,8 +291,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       }
       monthCache = { key: null, data: null };
       draw();
+      drawMgmt();
     },
     draw,
+    drawMgmt,
     edits: () => edits,
     /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
     async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },
