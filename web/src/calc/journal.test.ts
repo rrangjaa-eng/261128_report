@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { normalizeJournal, projectCode } from "./journal";
+import { normalizeJournal, projectCode, journalProjectCodes, deptOf } from "./journal";
 
 const row = (o: Record<string, unknown> = {}) => ({
   da_date: "20260105", no_acct: "1", sq_acttax2: "A1", cd_acctit: "11100", nm_acctit: "현금",
   mn_bungae1: "1,000", mn_bungae2: "0", cd_trade: "T1", nm_trade: "가상거래처", nm_remark: "시험",
-  nm_project: "[26218]가상공사", nm_dept: "공무팀", ...o,
+  nm_project: "[25001][26218]가상공사", nm_dept: "[0002]공무팀", ...o,
 });
 
 describe("projectCode", () => {
@@ -17,6 +17,25 @@ describe("projectCode", () => {
   });
 });
 
+describe("journalProjectCodes: 분개장 프로젝트 칸 '[위하고][인트라넷] 이름'", () => {
+  it("두 번째 대괄호가 인트라넷 코드", () => {
+    expect(journalProjectCodes("[25168][26036] 가상행사")).toEqual({ wehago: "25168", intranet: "26036" });
+    expect(journalProjectCodes(" [25110] [109]가상")).toEqual({ wehago: "25110", intranet: "109" });
+  });
+  it("대괄호가 하나면 위하고 코드뿐, 없으면 둘 다 null", () => {
+    expect(journalProjectCodes("[25998]가상")).toEqual({ wehago: "25998", intranet: null });
+    for (const v of [undefined, "", "가상", "가상[26036]"]) expect(journalProjectCodes(v)).toEqual({ wehago: null, intranet: null });
+  });
+});
+
+describe("deptOf: 부서 칸 '[0002]기획1팀'", () => {
+  it("코드와 이름", () => {
+    expect(deptOf("[0002]기획1팀")).toEqual({ code: "0002", name: "기획1팀" });
+    expect(deptOf("공무팀")).toEqual({ code: null, name: "공무팀" });
+    expect(deptOf("")).toEqual({ code: null, name: "" });
+  });
+});
+
 describe("normalizeJournal", () => {
   it("원문 키를 읽어 줄로 바꾼다", () => {
     const r = normalizeJournal([row()]);
@@ -25,7 +44,8 @@ describe("normalizeJournal", () => {
     expect(r.lines).toEqual([{
       date: "20260105", voucher: "1", seq: "A1", account: "11100", accountName: "현금",
       debit: 1000, credit: 0, tradeCode: "T1", tradeName: "가상거래처", remark: "시험",
-      project: "[26218]가상공사", projectCode: "26218", dept: "공무팀",
+      project: "[25001][26218]가상공사", projectCode: "26218", wehagoProject: "25001",
+      dept: "[0002]공무팀", deptCode: "0002", deptName: "공무팀",
     }]);
   });
   it("숫자로 온 날짜·코드도 읽는다", () => {

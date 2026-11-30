@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseProjects, projectResults, uninvoiced } from "./projects";
+import { afterWithholding, parseProjects, projectResults, uninvoiced } from "./projects";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -113,6 +113,19 @@ describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "가", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
     const r = projectResults(ls, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
     expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
+  });
+  it("÷1.1 끝수가 1원 안쪽으로 달라도 같은 금액(87,909 vs 96,700÷1.1=87,909.09)", () => {
+    const lines = [L("20261101", "1", "45100", 87_910, 0, "P1", "가 상사", "", "X1"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
+    const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "96,700" }], "20261130");
+    expect(r.projects.find((p) => p.code === "P1")!.pending.amount).toBe(0);
+  });
+  it("원천세를 뗀 금액으로 요청한 것도 같은 건(800,000 − 3.3% = 773,600)", () => {
+    expect(afterWithholding(800_000, 0.03)).toBe(773_600);
+    expect(afterWithholding(3_583_860, 0.03)).toBe(3_465_600);
+    expect(afterWithholding(1_000_000, 0.08)).toBe(912_000);
+    const lines = [L("20261101", "1", "45100", 800_000, 0, "P1", "가 상사", "", "X1"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
+    const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "773,600" }], "20261130");
+    expect(r.projects.find((p) => p.code === "P1")!.pending.amount).toBe(0);
   });
   it("장부·자금계획에 없는 이름이면 장부에 없는 요청(예정 비용)", () => {
     const r = projectResults([], parseProjects(rows).items, [{ 번호: "6", 행사명: "[P1]a", 파트너: "처음 보는 곳", 금액: "110" }], "20261130");

@@ -56,7 +56,9 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
 }
 
 export interface ProjectResult {
-  code: string; name: string; team: string; inIntranet: boolean;
+  code: string; name: string; inIntranet: boolean;
+  /** 팀 = 이 프로젝트 올해 매출·원가 줄의 분개장 부서 코드. 줄마다 부서가 다르거나(여러 팀) 줄이 없으면 null. team 은 그 부서 이름(표시용). */
+  teamCode: string | null; team: string;
   /** revenue·cost·profit·rate 는 올해 분개장만(전사 합과 맞춰 보는 숫자). */
   revenue: number; cost: number; profit: number; rate: number | null;
   /** 작년 분개장에 있는 이 프로젝트의 매출·원가(해를 넘긴 프로젝트). 작년 분개장을 안 넘기면 null(모름). */
@@ -98,7 +100,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     let r = by.get(code);
     if (!r) {
       const p = intranet.get(code);
-      r = { code, name: p?.name ?? "", team: p?.team ?? "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
+      r = { code, name: p?.name ?? "", teamCode: null, team: "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
         prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null },
         plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
       by.set(code, r);
@@ -108,6 +110,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   for (const p of projects) get(p.code);
   const unassigned = { revenue: 0, cost: 0, evidence: [] as string[] };
   const costLines = new Map<string, JournalLine[]>();
+  const depts = new Map<ProjectResult, Map<string, string>>();
   for (const l of lines) {
     if (l.date > asOf) continue;
     const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
@@ -118,12 +121,17 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       continue;
     }
     const r = get(l.projectCode);
+    // 인트라넷 목록에 없는 프로젝트(3월 이전 예전 인트라넷 등)는 분개장 프로젝트 칸의 이름을 쓴다(표시용).
+    if (!r.name) r.name = l.project.replace(/^\s*(?:\[[^\]]*\]\s*)*/, "");
+    if (l.deptCode) (depts.get(r) ?? depts.set(r, new Map()).get(r)!).set(l.deptCode, l.deptName || l.deptCode);
     if (rev) { r.revenue += l.credit - l.debit; r.evidence.revenue.push(lineId(l)); }
     else {
       r.cost += l.debit - l.credit; r.evidence.cost.push(lineId(l));
       (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l);
     }
   }
+
+  for (const [r, d] of depts) if (d.size === 1) { const [c, n] = [...d.entries()][0]!; r.teamCode = c; r.team = n; }
 
   // 작년 분개장: 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만.
   for (const l of prevLines ?? []) {
@@ -151,7 +159,10 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const net = Math.round(amt / 1.1);
     const r = get(code);
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
-    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net));
+    // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
+    // 프리랜서·강사 등은 원천세를 떼고 준 금액을 요청한다(실제 61건): 장부 원가(총액)에서 사업소득 3.3%·기타소득 8.8%를 뗀 값이 요청액이면 같은 건.
+    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net || Math.abs(l.debit - amt / 1.1) < 1
+      || afterWithholding(l.debit, 0.03) === amt || afterWithholding(l.debit, 0.08) === amt));
     if (!cands.length) {
       r.pending.amount += amt; r.pending.ids.push(pid);
       r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너) });
@@ -199,6 +210,12 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,
     },
   };
+}
+
+/** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(소득세의 10%, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */
+export function afterWithholding(gross: number, rate: number): number {
+  const tax = Math.floor((gross * rate) / 10) * 10;
+  return gross - tax - Math.floor((tax * 0.1) / 10) * 10;
 }
 
 /** 행사일이 asOf 전인데 계산서 칸이 비었거나 0 인 프로젝트. 오래된 것부터. */

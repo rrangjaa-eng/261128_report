@@ -11,8 +11,15 @@ export interface JournalLine {
   credit: number;        // mn_bungae2
   tradeCode: string; tradeName: string; remark: string;
   project: string;       // nm_project 원문
+  /** 인트라넷 프로젝트 코드: nm_project 앞 대괄호 둘 중 두 번째(실제 모양 '[25168][26036] 이름'). 인트라넷 행사명 [코드]와 같은 값. */
   projectCode: string | null;
-  dept: string;
+  /** 위하고 프로젝트 코드: nm_project 맨 앞 대괄호. */
+  wehagoProject: string | null;
+  dept: string;          // nm_dept 원문
+  /** 위하고 부서 코드: nm_dept 맨 앞 대괄호(실제 모양 '[0002]기획1팀'). 팀은 이 코드로 나눈다. */
+  deptCode: string | null;
+  /** 부서 이름(코드 뒤 글자). 화면 표시용, 잇는 데는 안 씀. */
+  deptName: string;
 }
 
 export type RawRow = Record<string, unknown>;
@@ -26,6 +33,22 @@ export function projectCode(v: unknown): string | null {
   const m = /^\s*\[([^\]]*)\]/.exec(str(v));
   const code = m?.[1]?.trim();
   return code ? code : null;
+}
+
+/**
+ * 분개장 nm_project → 위하고 코드·인트라넷 코드. 실제 자료(2026-11-30 백업): '[25168][26036] 이름' 4,797줄,
+ * 대괄호 하나뿐인 줄('[25998]이름')은 위하고 코드뿐이라 인트라넷 코드는 null.
+ */
+export function journalProjectCodes(v: unknown): { wehago: string | null; intranet: string | null } {
+  const head = /^\s*((?:\[[^\]]*\]\s*)*)/.exec(str(v))?.[1] ?? "";
+  const codes = [...head.matchAll(/\[([^\]]*)\]/g)].map((m) => m[1]!.trim());
+  return { wehago: codes[0] || null, intranet: codes.length >= 2 ? codes[1] || null : null };
+}
+
+/** nm_dept '[0002]기획1팀' → 코드 '0002'·이름 '기획1팀'. 대괄호가 없으면 코드 null, 이름은 원문. */
+export function deptOf(v: unknown): { code: string | null; name: string } {
+  const m = /^\s*\[([^\]]*)\]\s*(.*)$/.exec(str(v));
+  return m ? { code: m[1]!.trim() || null, name: m[2]!.trim() } : { code: null, name: str(v) };
 }
 
 /** YYYYMMDD(구분자 - . / 허용, 숫자도 허용) → YYYYMMDD. 달력에 없는 날이면 null. */
@@ -63,11 +86,13 @@ export function normalizeJournal(rawRows: RawRow[]): JournalResult {
     const amt = readPair(r.mn_bungae1, r.mn_bungae2);
     if ("error" in amt) { unreadable.push({ row: r, reason: amt.error }); continue; }
 
+    const pc = journalProjectCodes(r.nm_project), dp = deptOf(r.nm_dept);
     lines.push({
       date, voucher: str(r.no_acct), seq: isBlank(r.sq_acttax2) ? null : str(r.sq_acttax2),
       account, accountName: str(r.nm_acctit), debit: amt.debit, credit: amt.credit,
       tradeCode: str(r.cd_trade), tradeName: str(r.nm_trade), remark: str(r.nm_remark),
-      project: str(r.nm_project), projectCode: projectCode(r.nm_project), dept: str(r.nm_dept),
+      project: str(r.nm_project), projectCode: pc.intranet, wehagoProject: pc.wehago,
+      dept: str(r.nm_dept), deptCode: dp.code, deptName: dp.name,
     });
   }
   return { lines, duplicates, unreadable };

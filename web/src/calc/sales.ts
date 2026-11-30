@@ -1,11 +1,10 @@
-// 매출·매입: 분개장 매출 계정(401~450)·비용 계정(451~900). 팀별 매출은 분개장 프로젝트 코드 → 인트라넷 프로젝트 팀.
+// 매출·매입: 분개장 매출 계정(401~450)·비용 계정(451~900). 팀별 매출은 분개장 부서 코드.
 import { isRevenue, plSection } from "./accounts";
-import { projectCode, type JournalLine, type RawRow } from "./journal";
+import type { JournalLine } from "./journal";
 import { lineId } from "./util";
 import { tradeKey } from "./keys";
 import type { CheckResult } from "./checks";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
 const inRange = (l: JournalLine, from: string, to: string) => l.date >= from && l.date <= to;
 const revenueOf = (l: JournalLine) => l.credit - l.debit;
@@ -37,62 +36,43 @@ export function byTrade(lines: JournalLine[], from: string, to: string, side: "s
   return [...m.values()].filter((r) => Math.abs(r.amount) > EPS).sort((a, b) => b.amount - a.amount);
 }
 
-/** 인트라넷 프로젝트 원문 → 코드별 팀(팀 칸, 비면 국 칸). 같은 코드가 다른 팀이면 conflicts. */
-export function teamMap(projects: RawRow[]): { teams: Map<string, string>; conflicts: string[] } {
-  const teams = new Map<string, string>();
-  const bad = new Set<string>();
-  for (const p of projects) {
-    const code = projectCode(p.행사명);
-    if (!code) continue;
-    const team = str(p.팀) || str(p.국);
-    if (!team) continue;
-    const prev = teams.get(code);
-    if (prev !== undefined && prev !== team) bad.add(code);
-    else teams.set(code, team);
-  }
-  for (const c of bad) teams.delete(c);
-  return { teams, conflicts: [...bad].sort() };
-}
-
 export interface TeamSales {
-  teams: (Amount & { team: string })[];
-  /** 팀을 모르는 매출: codes = 인트라넷에서 팀을 못 찾은 코드, noCode = 프로젝트 코드 없는 매출 금액. */
-  unknown: Amount & { codes: string[]; noCode: number };
+  /** 팀 = 분개장 부서 코드(nm_dept 앞 [코드]). name 은 부서 이름(표시용). */
+  teams: (Amount & { code: string; team: string })[];
+  /** 부서 코드가 없는 매출. */
+  unknown: Amount;
   total: number;
   unknownShare: number | null;
-  conflicts: string[];
   check: CheckResult;
 }
 
-/** 팀별 매출. 점검 5: 팀 합 + 미상 = 전사 매출(salesTotal 로 따로 셈). */
-export function teamSales(lines: JournalLine[], projects: RawRow[], from: string, to: string): TeamSales {
-  const { teams: map, conflicts } = teamMap(projects);
-  const by = new Map<string, Amount>();
-  const unknown = { amount: 0, evidence: [] as string[], codes: new Set<string>(), noCode: 0 };
+/**
+ * 팀별 매출 = 분개장 매출 줄의 부서 코드로 나눔(이름으로 잇지 않음). 예전 프로그램도 팀 = 분개장 부서(사용자 2026-11-04).
+ * 실제 자료(2026-11-30): 매출 줄 모두 '[0002]기획1팀'·'[0003]기획2팀' 처럼 부서 코드가 있음. 인트라넷 행사명 [코드]로 팀을 찾던 방식은
+ * 분개장 nm_project 가 '[위하고코드][인트라넷코드]' 라 하나도 못 이었고, 3월 이전(예전 인트라넷) 프로젝트는 지금 인트라넷 목록에 없어 팀을 몰랐다.
+ * 점검 5: 팀 합 + 모름 = 전사 매출.
+ */
+export function teamSales(lines: JournalLine[], from: string, to: string): TeamSales {
+  const by = new Map<string, Amount & { code: string; team: string }>();
+  const unknown = { amount: 0, evidence: [] as string[] };
   for (const l of lines) {
     if (!inRange(l, from, to) || !isRevenue(l.account)) continue;
-    const team = l.projectCode ? map.get(l.projectCode) : undefined;
-    if (team === undefined) {
-      unknown.amount += revenueOf(l); unknown.evidence.push(lineId(l));
-      if (l.projectCode) unknown.codes.add(l.projectCode); else unknown.noCode += revenueOf(l);
-      continue;
-    }
-    let a = by.get(team);
-    if (!a) { a = { amount: 0, evidence: [] }; by.set(team, a); }
+    if (!l.deptCode) { unknown.amount += revenueOf(l); unknown.evidence.push(lineId(l)); continue; }
+    let a = by.get(l.deptCode);
+    if (!a) { a = { code: l.deptCode, team: l.deptName || l.deptCode, amount: 0, evidence: [] }; by.set(l.deptCode, a); }
     a.amount += revenueOf(l); a.evidence.push(lineId(l));
   }
-  const teams = [...by.entries()].map(([team, a]) => ({ team, ...a })).sort((a, b) => b.amount - a.amount);
+  const teams = [...by.values()].sort((a, b) => b.amount - a.amount);
   const total = salesTotal(lines, from, to).amount;
   const sum = teams.reduce((s, t) => s + t.amount, 0) + unknown.amount;
   const ok = Math.abs(sum - total) < EPS;
+  const hasUnknown = Math.abs(unknown.amount) > EPS;
   const check: CheckResult = {
-    id: "team-sales", title: "팀별 매출 합", status: ok ? "ok" : "fail",
-    detail: ok ? `팀 ${teams.length}개 합과 팀 미상을 더하면 전사 매출과 같습니다.` : `팀 합 + 미상(${sum})이 전사 매출(${total})과 다릅니다.`,
+    id: "team-sales", title: "팀별 매출 합(분개장 부서 코드)",
+    status: !ok ? "fail" : hasUnknown ? "unknown" : "ok",
+    detail: !ok ? `팀 합 + 모름(${sum})이 전사 매출(${total})과 다릅니다.`
+      : hasUnknown ? `팀 ${teams.length}개 합과 팀 모름을 더하면 전사 매출과 같습니다. 부서 코드가 없는 매출 ${unknown.evidence.length}줄 ${Math.round(unknown.amount).toLocaleString("ko-KR")}원은 팀 모름.`
+      : `팀 ${teams.length}개 합이 전사 매출과 같습니다.`,
   };
-  return {
-    teams, total,
-    unknown: { amount: unknown.amount + 0, evidence: unknown.evidence, codes: [...unknown.codes].sort(), noCode: unknown.noCode + 0 },
-    unknownShare: Math.abs(total) > EPS ? unknown.amount / total : null,
-    conflicts, check,
-  };
+  return { teams, total, unknown: { amount: unknown.amount + 0, evidence: unknown.evidence }, unknownShare: Math.abs(total) > EPS ? unknown.amount / total : null, check };
 }

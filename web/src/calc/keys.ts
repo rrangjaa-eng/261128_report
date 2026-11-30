@@ -6,7 +6,9 @@
 // - 원전표: 자금계획 비고(rmk_fplan)의 '구분 - 거래처코드(10자리)-원전표일자(8자리)+순번(2자리)-[지급예정일:YYYY.MM.DD]-…'.
 //   (예전 프로그램 ceo_report/fundplan.py, 2026-11-14 실제 152줄 모두 이 모양, 코드는 늘 그 줄 cd_trade 와 같음.
 //    순번은 분개장 전표번호와 달라 쓰지 않는다.) 자금계획 줄 ↔ 그 돈을 만든 분개장 전표(외상매출금 차변·미지급금 대변).
-// - 프로젝트: 분개장 nm_project·인트라넷 행사명 맨 앞 [코드](journal.ts projectCode), 인트라넷 pro_num(링크 속 고유번호, 확장 0.4.2).
+// - 프로젝트: 분개장 nm_project 두 번째 [코드](journal.ts journalProjectCodes, 첫 번째는 위하고 코드) = 인트라넷 행사명 맨 앞 [코드](projectCode),
+//   인트라넷 pro_num(링크 속 고유번호, 확장 0.4.2).
+// - 팀: 분개장 nm_dept 앞 [부서 코드](journal.ts deptOf).
 // - 계정: cd_acctit(accounts.ts).
 import type { JournalLine, RawRow } from "./journal";
 import { normDate, projectCode } from "./journal";
@@ -166,6 +168,17 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   out.push({ id: "journal-project", title: "분개장 매출·원가 줄 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: pl.length - noProj.length, of: pl.length,
     note: "코드가 없는 줄은 프로젝트·팀 수익률에서 '프로젝트 모름'으로 빠짐", misses: noProj.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
 
+  // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).
+  const rev = pl.filter((l) => Number(l.account.slice(0, 3)) <= 450);
+  const revNo = rev.filter((l) => !l.projectCode);
+  out.push({ id: "journal-revenue-project", title: "분개장 매출 줄 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: rev.length - revNo.length, of: rev.length,
+    note: "코드가 없는 매출은 팀별 매출에서 '팀 모름'으로 빠짐", misses: revNo.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
+
+  // 2-2. 매출 줄 → 부서 코드(팀별 매출은 이 코드로 나눔).
+  const revNoDept = rev.filter((l) => !l.deptCode);
+  out.push({ id: "journal-revenue-dept", title: "분개장 매출 줄 → 부서(팀) 코드", key: "nm_dept 맨 앞 [코드]", ok: rev.length - revNoDept.length, of: rev.length,
+    note: "부서 코드가 없는 매출은 팀별 매출에서 '팀 모름'", misses: revNoDept.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
+
   // 3. 자금계획 → 분개장 원전표.
   const plan = x.planRows.map(planKeyRow).filter((p): p is PlanKeyRow => !!p);
   const links = linkPlanToJournal(plan, x.journal);
@@ -198,8 +211,10 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const projs = x.projectRows.map((r) => ({ code: projectCode(r.행사명), pro: str(r.pro_num) }));
   const pc = projs.filter((p) => p.code);
   const pcMiss = pc.filter((p) => !jProjects.has(p.code!));
+  const pCodes = new Set(pc.map((p) => p.code!));
+  const jOnly = [...jProjects].filter((c) => !pCodes.has(c)).sort();
   out.push({ id: "project-journal", title: "인트라넷 프로젝트 → 분개장 프로젝트", key: "행사명 [코드] = nm_project [코드]", ok: pc.length - pcMiss.length, of: pc.length,
-    note: `행사명에 [코드]가 없는 프로젝트 ${projs.length - pc.length}개 · 아직 장부 줄이 없는 프로젝트도 못 찾음으로 셈`, misses: pcMiss.slice(0, MISS_MAX).map((p) => p.code!) });
+    note: `행사명에 [코드]가 없는 프로젝트 ${projs.length - pc.length}개 · 아직 장부 줄이 없는 프로젝트도 못 찾음으로 셈${jOnly.length ? ` · 인트라넷에 없는 분개장 코드 ${jOnly.length}개(예: ${jOnly.slice(0, 5).join(", ")})` : ""}`, misses: pcMiss.slice(0, MISS_MAX).map((p) => p.code!) });
 
   // 8. 지급 요청 → 인트라넷 프로젝트(pro_num). 행사명 [코드]와 pro_num 프로젝트의 [코드]가 다르면 못 이음으로 센다.
   const byPro = new Map(projs.filter((p) => p.pro).map((p) => [p.pro, p.code]));

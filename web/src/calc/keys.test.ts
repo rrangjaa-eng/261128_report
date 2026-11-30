@@ -106,6 +106,7 @@ describe("linkStats: 잇는 키 점검", () => {
   it("분개장 거래처코드·프로젝트 코드 빠진 줄을 센다", () => {
     expect([g("journal-trade").ok, g("journal-trade").of]).toEqual([2, 3]);
     expect([g("journal-project").ok, g("journal-project").of]).toEqual([1, 2]);
+    expect([g("journal-revenue-project").ok, g("journal-revenue-project").of]).toEqual([1, 1]);   // 매출 줄만
   });
   it("자금계획 원전표·거래처코드", () => {
     expect([g("plan-origin").ok, g("plan-origin").of]).toEqual([1, 2]);

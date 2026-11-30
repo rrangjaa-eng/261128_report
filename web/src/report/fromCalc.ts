@@ -4,6 +4,7 @@
 import type { Captures } from "../localstore";
 import type { Account, CostAccount, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, Project, ReportModel, Team, TradeRow, Check } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
+import { withPlanDirection } from "../calc/plandir";
 import { runIntegrity } from "../calc/integrity";
 import { normalizeJournal, normDate, type JournalLine, type RawRow } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
@@ -58,7 +59,8 @@ export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf
 
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
-export function buildOwn(c: Captures, today: string, opts: { minCash: number | null; focus?: "month" } = { minCash: null }): OwnData | null {
+export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month" } = { minCash: null }): OwnData | null {
+  const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const missing: string[] = [];
   const inp = inputsFromCaptures(c);
   const j = normalizeJournal(inp.journalRows);
@@ -294,23 +296,28 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   }));
 
   // ── 팀 ──
-  const tm = teamSales(lines, projRows, `${thisMonth}01`, toInMonth), ty = teamSales(lines, projRows, yearStart, asOf);
-  const teamNames = [...new Set([...ty.teams.map((t) => t.team), ...tm.teams.map((t) => t.team)])];
-  const teams: Team[] = teamNames.map((n) => ({
-    id: rid(n), name: n, targetYtd: 0, targetMonth: 0,
-    actualYtd: ty.teams.find((t) => t.team === n)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.team === n)?.amount ?? 0,
+  // 팀 = 분개장 부서 코드(이름으로 잇지 않음). id 는 코드에서.
+  const tm = teamSales(lines, `${thisMonth}01`, toInMonth), ty = teamSales(lines, yearStart, asOf);
+  const teamCodes = [...new Map([...ty.teams, ...tm.teams].map((t) => [t.code, t.team])).entries()];
+  const teams: Team[] = teamCodes.map(([code, name]) => ({
+    id: rid(`d${code}`), name, targetYtd: 0, targetMonth: 0,
+    actualYtd: ty.teams.find((t) => t.code === code)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.code === code)?.amount ?? 0,
   }));
-  if (ty.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount });
+  if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount });
+  // 프로젝트 팀이 매출 없는 부서면(원가만 있는 팀) 목록에 더해 이름이 보이게 한다.
+  for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === rid(`d${r.teamCode}`)))
+    teams.push({ id: rid(`d${r.teamCode}`), name: r.team, targetYtd: 0, targetMonth: 0, actualYtd: 0, actualMonth: 0 });
 
   // ── 프로젝트 ──
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
-  const projectsOut: Project[] = res.projects.filter((r) => r.inIntranet).map((r) => {
+  // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트, 계획 숫자는 없음).
+  const projectsOut: Project[] = res.projects.filter((r) => r.inIntranet || r.evidence.revenue.length || r.evidence.cost.length).map((r) => {
     const p = projByCode.get(r.code), b = bRow.get(r.code);
     const id = rid(r.code);
     // 매출은 +, 원가는 −로: 줄 합 = 이 프로젝트 지금까지 이익
     evSigned(`proj-${id}`, [...r.evidence.revenue, ...r.evidence.cost], -1);
     return {
-      id, name: r.name || p?.name || r.code, teamId: rid(r.team || "unknown"), client: p?.client ?? "",
+      id, name: r.name || p?.name || r.code, teamId: r.teamCode ? rid(`d${r.teamCode}`) : "unknown", client: p?.client ?? "",
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0,
       actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? false,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
@@ -344,7 +351,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   const pa = planVsActual(plan.items, lines, `${lastMonthM}01`, asOf);
   const idx = buildTradeIndex(lines, plan.items);
   const calcChecks: CheckResult[] = [
-    ...integ.checks, tm.check, res.check, ar.check, reconcileCheck(rvp, rj, pa), tradeCodeCheck(payRows, idx),
+    ...integ.checks, ty.check, res.check, ar.check, reconcileCheck(rvp, rj, pa), tradeCodeCheck(payRows, idx),
     late.check, prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year),
   ];
   const checks: Check[] = calcChecks.map((x) => ({ status: x.status, title: x.title, detail: x.detail }));
