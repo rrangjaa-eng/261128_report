@@ -54,7 +54,7 @@ export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, l
 // ── 돈이 오가는 일 ─────────────────────────────────────────
 
 export type Direction = "in" | "out";
-export type EventSource = "plan" | "payment" | "loan" | "tax";
+export type EventSource = "plan" | "payment" | "loan" | "tax" | "budget";
 export interface CashEvent {
   id: string; date: string; direction: Direction; amount: number; source: EventSource;
   label: string;
@@ -159,14 +159,17 @@ function lowestOf(days: Day[]): { date: string; balance: number } | null {
 
 export interface WeekForecast {
   days: Day[];
-  weeks: { from: string; to: string; inflow: number; outflow: number; endBalance: number | null }[];
+  /** expectedOut: 그 주 예상 지급(남은 예산 등). 잔액에는 넣지 않음. */
+  weeks: { from: string; to: string; inflow: number; outflow: number; endBalance: number | null; expectedOut: number }[];
+  /** 기간 안의 예상 지급 목록(잔액에 넣지 않음). */
+  expected: CashEvent[];
   lowest: { date: string; balance: number } | null;
   /** 장부일 이전(그날 포함) 예정인데 아직 남은 항목 — 전망에 넣지 않고 따로 보여 줌. */
   past: CashEvent[];
 }
 
 /** 장부일 다음 날부터 28일. 자금계획(plan) + 본인이 체크한 지급 요청(extra)만. */
-export function forecastWeeks(inp: { start: StartingCash; plan: CashEvent[]; extra: CashEvent[] }): WeekForecast {
+export function forecastWeeks(inp: { start: StartingCash; plan: CashEvent[]; extra: CashEvent[]; expected?: CashEvent[] }): WeekForecast {
   const from = addDays(inp.start.asOf, 1), to = addDays(inp.start.asOf, 28);
   const all = [...inp.plan, ...inp.extra];
   const days = simulate(inp.start.balance, all, from, to);
@@ -176,10 +179,15 @@ export function forecastWeeks(inp: { start: StartingCash; plan: CashEvent[]; ext
       from: ds[0]!.date, to: ds[6]!.date,
       inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0),
       endBalance: ds[6]!.balance,
+      expectedOut: sumExpected(inp.expected, ds[0]!.date, ds[6]!.date),
     };
   });
-  return { days, weeks, lowest: lowestOf(days), past: all.filter((e) => e.date < from) };
+  const expected = (inp.expected ?? []).filter((e) => e.date >= from && e.date <= to);
+  return { days, weeks, lowest: lowestOf(days), past: all.filter((e) => e.date < from), expected };
 }
+
+const sumExpected = (xs: CashEvent[] | undefined, from: string, to: string) =>
+  (xs ?? []).filter((e) => e.direction === "out" && e.date >= from && e.date <= to).reduce((s, e) => s + e.amount, 0);
 
 // ── 차입금 만기 ───────────────────────────────────────────
 
@@ -306,7 +314,8 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
 // ── 6개월 ─────────────────────────────────────────────────
 
 export interface MonthForecast {
-  months: { month: string; inflow: number; outflow: number; endBalance: number | null }[];
+  /** expectedOut: 그 달 예상 지급(남은 예산 등). 잔액에는 넣지 않음. */
+  months: { month: string; inflow: number; outflow: number; endBalance: number | null; expectedOut: number }[];
   lowest: { date: string; balance: number } | null;
   loanMatches: LoanMatch[];
   loanNotModeled: LoanResult["notModeled"];
@@ -317,7 +326,7 @@ export interface MonthForecast {
 }
 
 /** 장부일 다음 날이 속한 달부터 6달. 자금계획 + 체크한 지급 요청 + 차입금 만기 + 세금. */
-export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; extra: CashEvent[]; loans: RawRow[]; lines: JournalLine[]; opening?: OpeningEntry[] }): MonthForecast {
+export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; extra: CashEvent[]; loans: RawRow[]; lines: JournalLine[]; opening?: OpeningEntry[]; expected?: CashEvent[] }): MonthForecast {
   const asOf = inp.start.asOf, from = addDays(asOf, 1);
   const first = monthOf(from), last = addMonths(first, 5), to = endOfMonth(last);
   const loan = loanMaturities(inp.loans, inp.plan, asOf, to);
@@ -326,7 +335,7 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
   const months = [0, 1, 2, 3, 4, 5].map((k) => {
     const month = addMonths(first, k);
     const ds = days.filter((d) => monthOf(d.date) === month);
-    return { month, inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0), endBalance: ds.at(-1)!.balance };
+    return { month, inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0), endBalance: ds.at(-1)!.balance, expectedOut: sumExpected(inp.expected, `${month}01`, endOfMonth(month)) };
   });
   const excluded = [
     ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 모릅니다.` })),

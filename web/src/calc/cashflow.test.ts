@@ -249,3 +249,20 @@ describe("리뷰 반영", () => {
     expect(r.unreadable.length).toBe(1);
   });
 });
+
+describe("예상(남은 예산) 지급은 잔액에 섞지 않고 따로", () => {
+  const start = startingCash([{ cd_acctit: "10100", llp: "1,000", rrp: "0" }], "20261130", [], "20261130");
+  const exp = [{ id: "budget:P1", date: "20261204", direction: "out" as const, amount: 300, source: "budget" as const, label: "" },
+    { id: "budget:P2", date: "20270115", direction: "out" as const, amount: 50, source: "budget" as const, label: "" }];
+  it("4주: 주마다 expectedOut, expected 목록, 잔액은 그대로", () => {
+    const f = forecastWeeks({ start, plan: [], extra: [], expected: exp });
+    expect(f.weeks[0]!.expectedOut).toBe(300);
+    expect(f.weeks[0]!.endBalance).toBe(1_000);
+    expect(f.expected.map((e) => e.id)).toEqual(["budget:P1"]);
+  });
+  it("6개월: 달마다 expectedOut", () => {
+    const f = forecastMonths({ start, plan: [], extra: [], loans: [], lines: [], expected: exp });
+    expect(f.months.map((m) => m.expectedOut)).toEqual([300, 50, 0, 0, 0, 0]);
+    expect(f.months[0]!.endBalance).toBe(1_000);
+  });
+});
