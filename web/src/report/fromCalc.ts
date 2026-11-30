@@ -123,7 +123,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       const after = lines.filter((l) => l.account === code && l.date > start.trialAsOf! && l.date <= asOf);
       const balance = dr - cr + after.reduce((s, l) => s + l.debit - l.credit, 0);
       const id = rid(code);
-      accounts.push({ id, bank: "", name: str(t.nm_acctit) || code, balance });
+      // 시산표 계정 이름 칸은 nm_acctitpr(nm_acctit 은 없음)
+      accounts.push({ id, bank: "", name: str(t.nm_acctitpr) || str(t.nm_acctit) || code, balance });
     }
   }
 
@@ -217,9 +218,12 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     // byTrade 와 같은 열쇠(tradeKey, 코드 없는 줄만 이름)로 이번 달과 올해를 잇는다. 원문 코드(앞 0)가 달라도 같은 거래처.
     const k = (t: { tradeCode: string; tradeName: string }) => tradeKey(t.tradeCode) || t.tradeName;
     const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [k(t), t.amount]));
-    return byTrade(lines, yearStart, asOf, side).slice(0, 15).map((t) => ({
-      id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount,
-    }));
+    const all = byTrade(lines, yearStart, asOf, side);
+    const head = all.slice(0, 15), rest = all.slice(15);
+    const rows: TradeRow[] = head.map((t) => ({ id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount }));
+    // 15곳 밖은 한 줄로 더해 표 합이 회사 전체와 같게(예전엔 잘라 버려 합이 모자랐음).
+    if (rest.length) rows.push({ id: "rest", client: `그 밖 ${rest.length}곳`, month: rest.reduce((s, t) => s + (m.get(k(t)) ?? 0), 0), ytd: rest.reduce((s, t) => s + t.amount, 0) });
+    return rows;
   };
 
   // 지난달 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
@@ -232,9 +236,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       if (l.date < from || l.date > to || !isCash(l.account)) continue;
       const other = byVoucher.get(`${l.date}-${l.voucher}`)!.find((x) => !isCash(x.account));
       if (!other) continue; // 계좌 간 이체
-      const own = tradeKey(l.tradeCode), oth = tradeKey(other.tradeCode);
-      const key = own ? `t:${own}` : oth ? `t:${oth}` : `a:${other.account}`;
-      const label = own ? l.tradeName || l.tradeCode : oth ? other.tradeName || other.tradeCode : other.accountName || other.account;
+      // 예금 줄 자기 거래처는 은행(신한은행 등)이라 묶는 열쇠로 쓰지 않는다(쓰면 한 달 돈이 '신한은행' 한 줄로 묶였음). 상대 줄 거래처, 없으면 상대 계정.
+      const oth = tradeKey(other.tradeCode);
+      const key = oth ? `t:${oth}` : `a:${other.account}`;
+      const label = oth ? other.tradeName || other.tradeCode : other.accountName || other.account;
       const net = l.debit - l.credit;
       const bucket = net >= 0 ? ins : outs;
       const v = bucket.get(key) ?? { label, amount: 0, ids: [] };
@@ -386,6 +391,13 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   for (const s of linkStats({ journal: lines, planRows: inp.planRows ?? [], loanRows, openingRows: openingAll, projectRows: projRows, paymentRows: payRows })) {
     const p = share(s);
     checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}` });
+  }
+  // 인트라넷 목록이 빠짐없이 들어왔는지(번호 1..가장 큰 번호). 빠졌으면 예산·지급 요청 숫자가 모자라다.
+  for (const g of inp.listGaps ?? []) {
+    const n = g.missing.length;
+    checks.push(n
+      ? { status: "fail", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 중 ${n.toLocaleString("ko-KR")}줄이 없습니다(받은 것 ${g.have.toLocaleString("ko-KR")}줄, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.` }
+      : { status: "ok", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
   // 같은 자료를 여러 번 받아 다른 조각에 또 들어 있던 줄: 한 번만 셌다(예전엔 그대로 더해 같은 건이 여러 번 보였음).
   const overlap = [...(inp.overlap ?? []).filter((o) => o.source !== "wehago_plan_detail"), ...(plan.dropped ? [{ label: "위하고 자금계획(상세)", dropped: plan.dropped }] : [])];

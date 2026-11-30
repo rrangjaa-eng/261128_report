@@ -117,7 +117,10 @@ export function businessDaysBetween(from: string, to: string, holidays: string[]
 export function freshness(lines: JournalLine[], today: string, holidays: string[] = []): CheckResult {
   const id = "freshness", title = "분개장 최신 여부";
   if (!lines.length) return { id, status: "unknown", title, detail: "분개장 줄이 없습니다." };
-  const last = lines.reduce((m, l) => (l.date > m ? l.date : m), lines[0]!.date);
+  // 오늘 뒤 날짜 전표(12/31 복사전표 등)는 빼고 본다. 넣으면 11월 자료가 끊겨도 늘 '최신'으로 보였다.
+  const past = lines.filter((l) => l.date <= today);
+  if (!past.length) return { id, status: "unknown", title, detail: "오늘까지 날짜의 분개장 줄이 없습니다." };
+  const last = past.reduce((m, l) => (l.date > m ? l.date : m), past[0]!.date);
   const gap = businessDaysBetween(last, today, holidays);
   const detail = `마지막 날짜 ${iso(last)}, 오늘까지 영업일 ${gap}일.`;
   return { id, status: gap > 2 ? "fail" : "ok", title, detail };

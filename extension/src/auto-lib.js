@@ -49,10 +49,29 @@ export function smartaScreenUrl(fromUrl, screen, year) {
   return `${u.origin}/#/smarta/account/${screen}${q}`;
 }
 
-/** 인트라넷 목록 쪽 주소 */
-/** 인트라넷 목록 주소. page 는 쪽 번호가 아니라 '건너뛸 줄 수'(실제 2쪽 링크가 ?page=10). 0 이면 첫 쪽(page 없음).
- *  예전에 page=1,2,3…으로 열어 한 줄씩 밀린 쪽을 받아 같은 프로젝트·지급 요청이 최대 10번 쌓였다(2026-11-30 주간 보고 중복). */
-export const intranetPageUrl = (kind, offset) => `https://intranet.plant8.co.kr/${kind}/index/${offset ? `?page=${offset}` : ""}`;
+/** 인트라넷 목록 주소. 두 목록의 page 뜻이 다르다(2026-11-30 실제 자료로 확인).
+ *  - 프로젝트(project): page = 건너뛸 줄 수(2쪽 링크 ?page=10). page=1,2,3… 으로 열면 한 줄씩 밀려 같은 줄이 최대 10번 쌓였다.
+ *  - 지급 요청(payment): page = 쪽 번호(10줄씩). 0.7.1 이 줄 수로 열어 10쪽 중 1쪽만 받았다(732건 중 80건).
+ *  n: 몇째 쪽(1부터), skip: 지금까지 받은 줄 수. 첫 쪽은 page 없이. */
+export const INTRANET_PAGING = { project: "offset", payment: "page" };
+export function intranetPageUrl(kind, n, skip) {
+  const v = INTRANET_PAGING[kind] === "page" ? (n > 1 ? n : 0) : skip;
+  return `https://intranet.plant8.co.kr/${kind}/index/${v ? `?page=${v}` : ""}`;
+}
+
+/** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null. */
+export const listNo = (r) => (/^\d+$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
+
+/** 쪽 사이 번호가 이어지는지: 목록은 번호가 큰 것부터 1씩 줄어든다.
+ *  prevLast: 앞 쪽 마지막 번호(첫 쪽이면 null). 어긋나면 그 까닭 글, 맞으면 "". 번호 칸이 없는 목록은 보지 않는다. */
+export function pageGap(prevLast, rows) {
+  const ns = rows.map(listNo);
+  if (!rows.length || ns.every((x) => x === null)) return "";
+  if (ns.some((x) => x === null)) return "번호가 없는 줄이 있습니다";
+  for (let i = 1; i < ns.length; i++) if (ns[i] !== ns[i - 1] - 1) return `쪽 안 번호가 ${ns[i - 1]} 다음 ${ns[i]}입니다`;
+  if (prevLast !== null && ns[0] !== prevLast - 1) return `앞 쪽 끝 번호 ${prevLast} 다음이 ${ns[0]}입니다(${ns[0] < prevLast - 1 ? "줄이 빠짐" : "줄이 겹침"})`;
+  return "";
+}
 
 /** 쪽 내용 표시(같은 줄이 다시 나오면 끝쪽을 지난 것) */
 export const pageSig = (rows) => (rows.length ? JSON.stringify(rows) : "");

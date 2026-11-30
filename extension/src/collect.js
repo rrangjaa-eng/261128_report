@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, STEPS, WEHAGO_SCREENS, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
@@ -228,16 +228,16 @@ export function makeCollector({ replaceSources }) {
   }
 
   // 인트라넷 목록: 첫 쪽부터 차례로 열어 표만 읽는다. 빈 쪽이나 앞 쪽과 같은 쪽이 나오면 끝.
+  // 쪽마다 번호가 1씩 이어지는지 보고(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
   async function intranet(s, kind, source) {
     const tab = await chrome.tabs.create({ url: "about:blank", active: false });
     const parts = {};
     const seen = new Set();
-    let rows = 0, ended = false;
+    let rows = 0, ended = false, last = null;
     try {
-      // 다음 쪽 = 지금까지 받은 줄 수만큼 건너뛴 쪽(page 는 줄 수, intranetPageUrl).
       for (let n = 1; n <= MAX_PAGES && !ended; n++) {
         const wait = waitCaptured(tab.id, (m) => m.source === source, 30000);
-        await chrome.tabs.update(tab.id, { url: intranetPageUrl(kind, rows) });
+        await chrome.tabs.update(tab.id, { url: intranetPageUrl(kind, n, rows) });
         const got = await wait;
         if (!got) {
           if (n === 1) throw new Error("목록을 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음)");
@@ -251,12 +251,17 @@ export function makeCollector({ replaceSources }) {
           ended = true;
           break;
         }
+        const gap = pageGap(last, m.rows);
+        if (gap) throw new Error(`${n}쪽: ${gap}. 이번 목록은 저장하지 않았습니다`);
         seen.add(sig);
         parts[m.key] = m.rows;
         rows += m.rows.length;
+        const ln = listNo(m.rows.at(-1));
+        if (ln !== null) last = ln;
         s.note = `${n}쪽 · ${rows.toLocaleString("ko-KR")}줄`;
       }
       if (!ended) throw new Error(`${MAX_PAGES}쪽을 넘겨도 끝이 나오지 않았습니다`);
+      if (last !== null && last !== 1) throw new Error(`마지막 번호가 ${last}입니다(1까지 와야 함). 이번 목록은 저장하지 않았습니다`);
       await replaceSources({ [source]: parts });
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});
