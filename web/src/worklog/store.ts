@@ -1,0 +1,81 @@
+// 업무일지 저장: 서버(/api/worklog → 본인 버킷). 휴대폰·PC가 같은 일지를 본다.
+// 동시에 고치면 서버가 409 + 최신본을 준다 → 항목 id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
+// 서버에 못 보낸 것은 이 브라우저에 "안 보낸 일지"로 남겨 두고 다음에 다시 보낸다.
+import type { Backend } from "../localstore";
+import { emptyWorklog, readWorklog, type Report, type Worklog } from "./model";
+
+type Stamped = { id: string; updatedAt: string };
+function byId<T extends Stamped>(a: T[], b: T[]): T[] {
+  const m = new Map(a.map((x) => [x.id, x]));
+  for (const x of b) { const y = m.get(x.id); if (!y || x.updatedAt >= y.updatedAt) m.set(x.id, x); }
+  return [...m.values()];
+}
+/** 보고서는 마지막으로 만든·고친·확정한 때로 비교. */
+const stamp = (r: Report) => ({ ...r, updatedAt: [r.generatedAt, r.confirmed?.at ?? "", ...Object.values(r.edits).map((e) => e.at)].sort().at(-1)! });
+/** 서버본(theirs)과 내 것(mine)을 합친다. 지운 것도 updatedAt 으로 비교(지움 표시가 남음). */
+export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
+  const events = [...new Map([...(theirs.events ?? []), ...(mine.events ?? [])].map((e) => [e.id, e])).values()];
+  const checks = { ...(theirs.checks ?? {}) };
+  for (const [k, v] of Object.entries(mine.checks ?? {})) checks[k] = { title: v.title, days: { ...(checks[k]?.days ?? {}), ...v.days } };
+  const dismissed = [...new Set([...(theirs.dismissed ?? []), ...(mine.dismissed ?? [])])];
+  return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: byId(theirs.reports.map(stamp), mine.reports.map(stamp)).map(({ updatedAt: _u, ...r }) => r),
+    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}) };
+}
+
+export interface WorklogStore {
+  load(): Promise<{ wl: Worklog; note: string }>;
+  save(next: Worklog): Promise<{ wl: Worklog; note: string }>;
+  current(): Worklog;
+}
+const KEY = "worklogUnsent";
+
+export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch): WorklogStore {
+  let wl = emptyWorklog(), gen = "0", chain: Promise<unknown> = Promise.resolve();
+  const unsent = async () => { try { const v = (await backend.get(KEY)) as { wl: unknown } | undefined; return v ? readWorklog(v.wl) : null; } catch { return null; } };
+  async function get(): Promise<{ wl: Worklog; gen: string }> {
+    const r = await fetchFn("/api/worklog", { headers: { accept: "application/json" } });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error ?? `일지를 못 읽음(${r.status})`);
+    const v = j.data == null ? emptyWorklog() : readWorklog(j.data);
+    if (!v) throw new Error("서버의 일지 모양이 이상합니다");
+    return { wl: v, gen: String(j.generation) };
+  }
+  async function put(v: Worklog, tries = 2): Promise<string> {
+    const r = await fetchFn("/api/worklog", { method: "PUT", headers: { "content-type": "application/json", "x-report-save": "1", "x-worklog-generation": gen }, body: JSON.stringify(v) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409 && tries > 0) {
+      const theirs = j.data == null ? emptyWorklog() : readWorklog(j.data) ?? emptyWorklog();
+      gen = String(j.generation);
+      wl = mergeWorklog(theirs, v);
+      await put(wl, tries - 1);
+      return "다른 기기에서 고친 것과 합쳐 저장했습니다.";
+    }
+    if (!r.ok) throw new Error(j.error ?? `저장 실패(${r.status})`);
+    gen = String(j.generation);
+    return "저장했습니다.";
+  }
+  async function flush(note: string): Promise<{ wl: Worklog; note: string }> {
+    try { const msg = await put(wl); await backend.set(KEY, undefined).catch(() => {}); return { wl, note: msg === "저장했습니다." ? note : msg }; }
+    catch (e) { await backend.set(KEY, { wl }).catch(() => {}); return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). 이 브라우저에 두었다가 다음에 다시 보냅니다.` }; }
+  }
+  return {
+    current: () => wl,
+    async load() {
+      const local = await unsent();
+      try {
+        const s = await get(); gen = s.gen; wl = s.wl;
+        if (local) { wl = mergeWorklog(wl, local); return flush("안 보낸 일지를 함께 저장했습니다."); }
+        return { wl, note: "" };
+      } catch (e) {
+        if (local) wl = local;
+        return { wl, note: `서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}` };
+      }
+    },
+    save(next) {
+      wl = next;
+      const p = chain.then(() => flush("저장했습니다."));
+      chain = p.catch(() => {});
+      return p;
+    },
+  };
+}

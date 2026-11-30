@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { memoryBackend } from "../localstore";
+import { emptyWorklog, type Entry, type Worklog } from "./model";
+import { makeWorklogStore, mergeWorklog } from "./store";
+
+const e = (id: string, at: string, text = id): Entry => ({ id, date: "2099-01-01", area: "기타", text, qty: [], caseId: null, createdAt: at, updatedAt: at });
+describe("일지 저장(테스트 자료)", () => {
+  it("합치기: id 별로 나중에 고친 것", () => {
+    const a: Worklog = { ...emptyWorklog(), entries: [e("1", "t1", "옛"), e("2", "t1")] };
+    const b: Worklog = { ...emptyWorklog(), entries: [e("1", "t2", "새"), e("3", "t2")] };
+    expect(mergeWorklog(a, b).entries.map((x) => x.text).sort()).toEqual(["2", "3", "새"]);
+  });
+  it("409면 서버본과 합쳐 다시 보낸다", async () => {
+    let server: { data: Worklog; gen: number } = { data: { ...emptyWorklog(), entries: [e("s", "t1")] }, gen: 5 };
+    const fake = (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) return new Response(JSON.stringify({ data: server.data, generation: "4" }), { status: 200 });
+      const g = (o.headers as Record<string, string>)["x-worklog-generation"];
+      if (g !== String(server.gen)) return new Response(JSON.stringify({ data: server.data, generation: String(server.gen) }), { status: 409 });
+      server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 };
+      return new Response(JSON.stringify({ generation: String(server.gen) }), { status: 200 });
+    }) as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), fake);
+    const { wl } = await st.load();
+    const r = await st.save({ ...wl, entries: [...wl.entries, e("m", "t2")] });
+    expect(r.note).toContain("합쳐");
+    expect(server.data.entries.map((x) => x.id).sort()).toEqual(["m", "s"]);
+  });
+  it("서버가 안 되면 이 브라우저에 남기고 다음에 보낸다", async () => {
+    const b = memoryBackend();
+    const down = (async () => { throw new Error("끊김"); }) as typeof fetch;
+    const st = makeWorklogStore(b, down);
+    await st.load();
+    const r = await st.save({ ...emptyWorklog(), entries: [e("x", "t")] });
+    expect(r.note).toContain("못 보냈습니다");
+    let put: Worklog | null = null;
+    const up = (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) return new Response(JSON.stringify({ data: null, generation: "0" }), { status: 200 });
+      put = JSON.parse(String(o.body)); return new Response(JSON.stringify({ generation: "1" }), { status: 200 });
+    }) as typeof fetch;
+    const st2 = makeWorklogStore(b, up);
+    expect((await st2.load()).note).toContain("안 보낸 일지");
+    expect(put!.entries[0]!.id).toBe("x");
+  });
+});

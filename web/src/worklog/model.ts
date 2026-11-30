@@ -94,6 +94,8 @@ export interface Case {
   id: string; title: string; area: Area; kind?: WorkKind;   // 이슈 또는 개선(없으면 이슈)
   /** 성과 없이 끝낸 날(그날부터 후속 관리에서 빠짐). */
   endedOn?: string;
+  /** 이은 정합성 점검(제안 3). 점검 이력의 발견일·해소일을 후보로 보인다(저절로 결과가 되지 않음). */
+  checkId?: string;
   createdAt: string; updatedAt: string;
   deleted?: true;
 }
