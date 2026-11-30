@@ -202,3 +202,16 @@ describe("지급 요청 상세 못 읽은 건(확장 0.7.3)", () => {
     expect(ok?.status).toBe("ok");
   });
 });
+
+describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것만(2026-11-30 실제 659건 오류)", () => {
+  const pay = (no: string, date: string, reg = "2026-11-01 10:00:00") => ({ 번호: no, 파트너: "Z", 금액: "70", 지급요청일: date, 등록일: reg, 행사명: "[P1] 행사", pro_num: "77", quo_num: no });
+  it("지급요청일 오늘~금요일, 날짜 없으면 등록일 2주 안만. 지난 요청·이상한 날짜는 점검으로", () => {
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      pay("1", "2026.12.04"), pay("2", "2026.11.13"), pay("3", "", "2026-11-27 09:00:00"), pay("4", "", "2026-10-01 09:00:00"), pay("5", "2060.09.18"), pay("6", "2026.12.11"),
+    ] } } } } as Captures);
+    const { model: m } = buildOwn(c, "20261130")!;
+    expect(m.unplannedRequests.map((q) => [q.id, q.date])).toEqual([["pay_1", "2026-12-04"], ["pay_3", "2026-11-27"]]);
+    expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음")?.detail).toContain("1건");
+    expect(m.checks.find((x) => x.title === "지급 요청 · 날짜가 이상함")?.detail).toContain("5번");
+  });
+});
