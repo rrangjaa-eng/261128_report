@@ -146,3 +146,29 @@ describe("이미 끝난 자금계획 줄은 다시 세지 않음(원전표 + 거
     expect(r.paid).toEqual([]);
   });
 });
+
+describe("자금계획에 없는 미수: 거래처 실제 입금 습관으로 예상 입금일", () => {
+  const ar4 = receivables([
+    L("20261101", "1", "10800", 1_000, 0, "A", "가"),
+    L("20260901", "2", "10800", 500, 0, "B", "나"),
+    L("20260601", "3", "10800", 300, 0, "D", "라"),
+  ], [], "20261130");
+  const habits = { byTrade: new Map([["A", { avgDays: 30, maxDays: 40, count: 3 }], ["B", { avgDays: 90, maxDays: 100, count: 1 }]]), companyDays: 45 };
+  const r = expectedInflows({ plan: [], receivables: ar4, asOf: "20261130", habits });
+  it("기록 2건 이상인 거래처는 그 평균(A: 11-01 + 30일 = 12-01)", () => {
+    expect(r.events.find((e) => e.id === "ar:A:0")).toMatchObject({ date: "20261201" });
+    expect(r.events.find((e) => e.id === "ar:A:0")!.label).toContain("이 거래처 실제 평균 30일");
+  });
+  it("기록이 적으면 회사 평균(B: 1건 → 45일, 한도 90일 안 → 이번 주)", () => {
+    expect(r.events.find((e) => e.id === "ar:B:0")).toMatchObject({ date: "20261204", lateFrom: "20261016" });
+  });
+  it("그 거래처가 받아 온 것보다 더 밀린 미수는 예상 입금에 넣지 않고 stale(D: 기록 없음 → 회사 평균 두 배 90일)", () => {
+    expect(r.events.map((e) => e.id)).not.toContain("ar:D:0");
+    expect(r.stale).toEqual([{ id: "ar:D:0", tradeName: "라", date: "20260601", amount: 300, days: 182, limit: 90 }]);
+  });
+  it("습관을 주지 않으면 예전처럼 60일, stale 없음", () => {
+    const q = expectedInflows({ plan: [], receivables: ar4, asOf: "20261130" });
+    expect(q.stale).toEqual([]);
+    expect(q.events.find((e) => e.id === "ar:D:0")).toMatchObject({ date: "20261204" });
+  });
+});

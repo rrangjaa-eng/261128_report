@@ -1,4 +1,12 @@
-// 자금계획에 없는 '매달 꼭 나갈 돈'(카드 대금·급여·임차료·보험료·이자 등) → 예상 출금(사용자 결정 2026-11-30: 앞 석 달 평균).
+// 자금계획에 없는 '매달 꼭 나갈 돈'(카드 대금·급여·임차료·보험료·이자 등) → 예상 출금.
+// 금액(사용자 결정 2026-11-30, 평균보다 실제 금액에 가깝게):
+//   - 급여·상여·퇴직(801~806)·임차료(819)·보험료(821)·이자(931): 직전 달 실제 지급액(매달 거의 같음).
+//   - 수도광열비(815)·전력비(816)·세금과공과(817): 작년 같은 달 실제 지급액(계절 따라 다름). 작년 자료가 없으면 직전 달.
+//   - 카드 대금: 장부일에 그 카드사 미지급금 중 아직 안 낸 금액(초기이월 + 분개장, 이미 들어온 카드 전표 = 청구될 금액)을
+//     카드 전표를 세운 달별로 나눠, 결제 달 m 에는 m 앞 달까지 세운 몫을 넣는다(가정: 한 달 쓴 것을 다음 달에 냄 — 실제 자료로 확인할 것).
+//     다음 결제는 그 몫 그대로, 그다음 결제는 그 몫과 앞 석 달 평균 중 큰 것(그달 사용이 아직 다 안 들어옴), 그 뒤는 평균.
+//     초기이월이 없거나 안 낸 금액이 0이면 평균.
+//   - 나머지: 앞 석 달 평균.
 // 예전 프로그램: 자금계획에 손으로 넣지 않은 고정 지출이 전망에서 빠져 잔액이 많게 보였다.
 // - 장부에서 실제로 현금·예금이 나간 전표만 본다(현금·예금 대변이 있는 전표). 그 전표의 차변 줄로 무슨 돈인지 나눈다(코드로만).
 //     판관비(801~900, 감가상각 제외) → sga:계정묶음[:거래처코드] · 영업외비용(931~997) → nonop:계정묶음[:거래처코드]
@@ -17,6 +25,8 @@ import type { JournalLine } from "./journal";
 import { linkPlanToJournal, tradeKey, voucherKey } from "./keys";
 import { thisWeekFriday } from "./inflow";
 import { addMonths, endOfMonth, monthOf } from "./util";
+import type { RawRow } from "./journal";
+import { payables } from "./receivables";
 
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
@@ -24,10 +34,20 @@ const cardCompany = (name: string) => /^([^_\s]+)_\d{3,4}$/.exec(name.trim())?.[
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
 const isAccrual = (l: JournalLine) => inGroup(l.account, "accrued") || groupOf(l.account) === "262";
 
+/** 금액을 정한 근거. lastMonth 직전 달 실제 · lastYear 작년 같은 달 실제 · cardUnpaid 장부의 안 낸 카드 대금 · average 앞 석 달 평균. */
+export type RecurringBasis = "lastMonth" | "lastYear" | "cardUnpaid" | "average";
+const BASIS_TEXT: Record<RecurringBasis, string> = { lastMonth: "직전 달 실제", lastYear: "작년 같은 달 실제", cardUnpaid: "장부에 들어온 안 낸 카드 대금", average: "앞 석 달 평균" };
+const FIXED = ["801", "802", "803", "804", "805", "806", "819", "821", "931"];
+const SEASONAL = ["815", "816", "817"];
+
 export interface RecurringItem {
   key: string; label: string;
-  /** 앞 석 달 평균(원가 몫을 뺀 뒤). 예상 출금에 넣는 금액. */
+  /** 앞 석 달 평균(원가 몫을 뺀 뒤). 다른 근거가 없을 때 쓰는 금액. */
   average: number;
+  /** 직전 달 실제(원가 몫을 뺀 뒤). */
+  lastMonth: number;
+  /** 카드: 장부일에 안 낸 그 카드사 미지급금(원가 몫을 뺀 뒤). 모르면 null. */
+  cardUnpaid: number | null;
   /** 석 달 실제 지급(원가 몫 빼기 전). */
   paid: { month: string; amount: number }[];
   /** 미지급금으로 나간 돈 중 원가 몫 비율(0~1). 프로젝트 남은 예산과 겹쳐 뺀 부분. */
@@ -36,6 +56,7 @@ export interface RecurringItem {
   trades: string[];
 }
 export interface RecurringSkip { key: string; label: string; month: string; amount: number; reason: "inPlan" | "check"; planIds: string[] }
+const groupOfKey = (key: string) => key.split(":")[1] ?? "";
 
 function keyOf(l: JournalLine): { key: string; label: string } | null {
   const g = groupOf(l.account), t = tradeKey(l.tradeCode);
@@ -61,16 +82,17 @@ const accrualKey = (l: JournalLine): string | null => {
 /**
  * to: 전망 끝 날(YYYYMMDD). history: 작년 분개장 줄(있으면, 1~3월에 앞 석 달을 채우는 데만).
  */
-export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, history: JournalLine[] = []): { items: RecurringItem[]; events: CashEvent[]; skipped: RecurringSkip[] } {
+export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, history: JournalLine[] = [], openingRows: RawRow[] | null = null): { items: RecurringItem[]; events: CashEvent[]; skipped: RecurringSkip[] } {
   const all = [...history, ...lines].filter((l) => l.date <= asOf);
   const cur = monthOf(asOf), curClosed = endOfMonth(cur) <= asOf;
   const lastClosed = curClosed ? cur : addMonths(cur, -1);
   const base = [2, 1, 0].map((k) => addMonths(lastClosed, -k));
   const from = addMonths(base[0]!, -1) + "01"; // 미지급금을 세운 달은 지급 한 달 앞까지 본다
+  const histFrom = addMonths(cur, -12) + "01"; // 작년 같은 달(계절 따라 다른 돈)
 
   const vouchers = new Map<string, JournalLine[]>();
   for (const l of all) {
-    if (l.date < from) continue;
+    if (l.date < histFrom) continue;
     const k = voucherKey(l);
     (vouchers.get(k) ?? vouchers.set(k, []).get(k)!).push(l);
   }
@@ -83,7 +105,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const exp = ls.filter((l) => l.debit > 0 && plSection(l.account, l.accountName) !== null && ["원가", "판관비", "영업외비용"].includes(plSection(l.account, l.accountName)!));
     const expSum = exp.reduce((s, l) => s + l.debit, 0), costSum = exp.filter((l) => plSection(l.account, l.accountName) === "원가").reduce((s, l) => s + l.debit, 0);
     for (const l of ls) {
-      const k = l.credit > 0 && isAccrual(l) ? accrualKey(l) : null;
+      const k = l.credit > 0 && isAccrual(l) && l.date >= from ? accrualKey(l) : null;
       if (!k || expSum <= 0) continue;
       const s = get(k, keyOf({ ...l, debit: l.credit })?.label ?? k);
       s.accrued += l.credit; s.accruedCost += l.credit * (costSum / expSum);
@@ -107,6 +129,31 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     }
   }
 
+  // 카드사별 안 낸 미지급금(장부일). 카드 거래처코드는 미지급금 줄의 거래처 이름 모양(카드사_끝번호)으로 고른 줄의 코드만 쓴다.
+  const cardTrades = new Map<string, Set<string>>();
+  for (const l of all) {
+    if (!inGroup(l.account, "accrued")) continue;
+    const card = cardCompany(l.tradeName), t = tradeKey(l.tradeCode);
+    if (card && t) (cardTrades.get(card) ?? cardTrades.set(card, new Set()).get(card)!).add(t);
+  }
+  // 안 낸 금액을 최근 카드 전표부터 채워 '쓴 달'별로 나눈다(먼저 세운 것부터 갚는다고 봄). 결제 달 m 은 m 앞 달까지 세운 몫을 낸다고 본다.
+  const unpaidBy = new Map<string, Map<string, number>>();
+  if (openingRows) {
+    const bal = new Map(payables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance]));
+    for (const [card, ts] of cardTrades) {
+      let left = Math.max(0, [...ts].reduce((a, t) => a + (bal.get(t) ?? 0), 0));
+      const byMonth = new Map<string, number>();
+      const credits = all.filter((l) => inGroup(l.account, "accrued") && l.credit > 0 && ts.has(tradeKey(l.tradeCode))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+      for (const l of credits) {
+        if (left <= 0) break;
+        const v = Math.min(left, l.credit); left -= v;
+        byMonth.set(monthOf(l.date), (byMonth.get(monthOf(l.date)) ?? 0) + v);
+      }
+      if (left > 0) byMonth.set("000000", left); // 초기이월 몫(올해 전표로 못 채움) = 가장 오래된 몫
+      unpaidBy.set(card, byMonth);
+    }
+  }
+
   const outs = plan.filter((p) => p.direction === "out");
   const links = new Map(linkPlanToJournal(outs, all).map((x) => [x.planId, x]));
   const fri = thisWeekFriday(asOf);
@@ -120,17 +167,49 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     if (average < SMALL) continue;
     const usualDay = median(base.map((m) => s.per.get(m)!.lastDay));
     const trades = [...s.trades].sort();
-    items.push({ key, label: s.label, average, paid, costShare, usualDay, trades });
+    const net = (v: number) => Math.round(v * (1 - costShare));
+    const lastMonth = net(paid[2]!.amount);
+    const card = key.startsWith("card:") ? key.slice(5) : null;
+    const unpaidMonths = card ? unpaidBy.get(card) : undefined;
+    const cardUnpaid = unpaidMonths === undefined ? null : net([...unpaidMonths.values()].reduce((a, v) => a + v, 0));
+    /** 결제 달 m 에 낼 몫: m 앞 달까지 세웠고 아직 안 낸 것(앞서 다른 결제 달에 넣은 몫은 뺌). */
+    const usedMonths = new Set<string>();
+    const unpaidBefore = (m: string) => {
+      if (!unpaidMonths) return 0;
+      let v = 0;
+      for (const [um, a] of unpaidMonths) if (um < m && !usedMonths.has(um)) { v += a; usedMonths.add(um); }
+      return net(v);
+    };
+    const g = groupOfKey(key);
+    const fixed = key.startsWith("sga:") || key.startsWith("nonop:") ? FIXED.includes(g) : false;
+    const seasonal = key.startsWith("sga:") && SEASONAL.includes(g);
+    items.push({ key, label: s.label, average, lastMonth, cardUnpaid, paid, costShare, usualDay, trades });
+    let firstPay = true; // 카드: 다음 결제는 장부의 안 낸 몫 그대로, 그다음 결제는 장부 몫과 평균 중 큰 것(그달 사용이 아직 다 안 들어옴)
 
     for (let m = curClosed ? addMonths(cur, 1) : cur; m <= monthOf(to); m = addMonths(m, 1)) {
-      let amount = average;
+      // 그달 한 달치 금액과 근거.
+      let basis: RecurringBasis = "average", full = average;
+      if (fixed) { basis = "lastMonth"; full = lastMonth; }
+      else if (seasonal) {
+        const ly = s.per.get(addMonths(m, -12));
+        const histOk = addMonths(m, -12) >= monthOf(histFrom) && all.some((l) => monthOf(l.date) === addMonths(m, -12));
+        if (ly && ly.amount > 0) { basis = "lastYear"; full = net(ly.amount); }
+        else if (!histOk) { basis = "lastMonth"; full = lastMonth; }
+        else { basis = "lastYear"; full = 0; } // 작년 같은 달엔 안 나갔다
+      }
       const end = endOfMonth(m);
       let date = `${m}${String(Math.min(usualDay, +end.slice(6, 8))).padStart(2, "0")}`;
-      if (m === cur) {
-        amount = Math.round(average - (s.per.get(m)?.amount ?? 0) * (1 - costShare));
-        if (amount < REST * average) continue; // 이번 달 몫은 이미 나갔다
-        if (date <= asOf) date = fri;
+      const paidNow = m === cur ? net(s.per.get(m)?.amount ?? 0) : 0;
+      if (m === cur && paidNow >= (1 - REST) * full) continue; // 이번 달 몫은 이미 나갔다
+      let amount = m === cur ? full - paidNow : full;
+      if (card && unpaidMonths && cardUnpaid !== null && cardUnpaid > 0) {
+        const booked = unpaidBefore(m);
+        if (firstPay) { if (booked > 0) { basis = "cardUnpaid"; amount = booked; } }
+        else if (booked > amount) { basis = "cardUnpaid"; amount = booked; }
+        firstPay = false;
       }
+      if (amount < SMALL / 10 || amount <= 0) continue;
+      if (m === cur && date <= asOf) date = fri;
       if (date > to) continue;
       const inMonth = outs.filter((p) => monthOf(p.date) === m);
       const same = trades.length ? inMonth.filter((p) => trades.includes(tradeKey(p.tradeCode))) : [];
@@ -139,7 +218,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         const cand = inMonth.filter((p) => !checked.has(p.id) && !tradeKey(p.tradeCode) && !["하나", "여럿"].includes(links.get(p.id)!.status) && p.amount >= 0.5 * average && p.amount <= 1.5 * average);
         if (cand.length) { checked.add(cand[0]!.id); skipped.push({ key, label: s.label, month: m, amount, reason: "check", planIds: [cand[0]!.id] }); continue; }
       }
-      const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, 앞 석 달 평균)`, dateAssumed: true };
+      const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true };
       events.push(ev);
     }
   }

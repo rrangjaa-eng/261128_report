@@ -75,4 +75,39 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const w = recurringOutflows([], [], "20270110", "20270228", hist);
     expect(w.events.filter((e) => e.id.startsWith("rec:sga:801:")).map((e) => e.date)).toEqual(["20270125", "20270225"]);
   });
+
+  it("급여·임차료·보험료·이자는 직전 달 실제 지급액(평균 아님)", () => {
+    const raise = lines.map((l) => (l.voucher === "s" && l.date.startsWith("202610") ? { ...l, debit: l.debit ? 1_300_000 : 0, credit: l.account === "10300" ? 1_200_000 : l.credit } : l));
+    const q = recurringOutflows(raise, [], "20261110", "20261231");
+    expect(q.items.find((i) => i.key === "sga:801")).toMatchObject({ average: 1_000_000, lastMonth: 1_200_000 });
+    const ev = q.events.find((e) => e.id === "rec:sga:801:202612")!;
+    expect(ev).toMatchObject({ amount: 1_200_000 });
+    expect(ev.label).toContain("직전 달 실제");
+  });
+  it("수도광열비·전력비·세금과공과는 작년 같은 달 실제, 작년 자료가 없으면 직전 달", () => {
+    const util = (y: string, m: string, v: number) => [L(`${y}${m}20`, `u${y}${m}`, "81600", v, 0, "E1", "전력", "전력비"), L(`${y}${m}20`, `u${y}${m}`, "10300", 0, v)];
+    const cur = ["08", "09", "10"].flatMap((m) => util("2026", m, 200_000));
+    const hist = [...util("2025", "11", 150_000), ...util("2025", "12", 400_000)];
+    const q = recurringOutflows(cur, [], "20261110", "20270131", hist);
+    const at = (m: string) => q.events.find((e) => e.id === `rec:sga:816:E1:${m}`);
+    expect(at("202611")!.amount).toBe(150_000);
+    expect(at("202612")!.amount).toBe(400_000);
+    expect(at("202612")!.label).toContain("작년 같은 달");
+    expect(at("202701")!.amount).toBe(200_000); // 작년 1월 자료 없음 → 직전 달
+    // 작년 자료가 아예 없으면 직전 달
+    expect(recurringOutflows(cur, [], "20261110", "20261231").events.find((e) => e.id === "rec:sga:816:E1:202612")!.amount).toBe(200_000);
+  });
+  it("카드 대금: 다음 결제는 장부에 들어온 앞 달까지의 안 낸 카드 미지급금(원가 몫 뺌), 그다음은 장부 몫과 평균 중 큰 것", () => {
+    // 10/28 에 세운 400,000 이 11/15 에 나갈 차례, 11/05 에 세운 600,000 은 12월 결제. 7/15 지급분(6월 몫)은 초기이월 400,000.
+    const opening = [{ cd_acctit: "25300", cd_trade: "K1", nm_trade: "가상카드_1111", mn_amt: 400_000 }];
+    const more = [...lines, L("20261105", "c2", "81100", 450_000, 0), L("20261105", "c2", "45100", 150_000, 0), L("20261105", "c2", "25300", 0, 600_000, "K1", "가상카드_1111")];
+    const q = recurringOutflows(more, [], "20261110", "20270131", [], opening);
+    expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ average: 300_000, cardUnpaid: 750_000 });
+    const ev = q.events.filter((e) => e.id.startsWith("rec:card:"));
+    expect(ev.map((e) => [e.date, e.amount])).toEqual([["20261115", 300_000], ["20261215", 450_000], ["20270115", 300_000]]);
+    expect(ev[0]!.label).toContain("안 낸 카드 대금");
+    // 초기이월이 없으면 평균
+    expect(recurringOutflows(more, [], "20261110", "20261231").events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 300_000]);
+  });
 });
+
