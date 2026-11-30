@@ -240,6 +240,18 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   const ytd = pl.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p) }), { revenue: 0, cost: 0, dep: 0 });
   if (pl.some((p) => p.depreciation.estimated)) missing.push("감가상각 전표가 없는 달은 감가상각비를 0으로 두었습니다(월할 추정 안 함).");
 
+  // 그 앞 달(월간 보고의 "지난달보다"): 장부로 바로 계산한 확정 숫자. 밀린 돈은 그때의 자금계획이 있어야 해서 모름(null).
+  const prevM = addMonths(thisMonth, -1);
+  const prevPl = monthlyPL(lines, [prevM], { annualDepreciation: null, asOf })[0]!;
+  const pmv = cashMoves(`${prevM}01`, endOfMonth(prevM));
+  const sumMv = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
+  const prevMonth: ReportModel["prevMonth"] = lines.some((l) => monthOf(l.date) === prevM)
+    ? { month: isoM(prevM), in: sumMv(pmv.ins), out: sumMv(pmv.outs), sales: salesTotal(lines, `${prevM}01`, endOfMonth(prevM)).amount,
+        profit: prevPl.revenue - prevPl.cost - prevPl.sga,
+        end: (start.balance ?? 0) - lines.filter((l) => isCash(l.account) && l.date > endOfMonth(prevM) && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0),
+        overdue: null }
+    : null;
+
   // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00)
   const costMap = new Map<string, { name: string; month: number; ytd: number; subs: Map<string, { name: string; month: number; ytd: number }> }>();
   for (const l of lines) {
@@ -345,7 +357,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
     monthSales: { month: isoM(thisMonth), sales: sales.amount, target: 0, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
     lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), complete: monthDone(lastMonthM) },
-    sixMonths, prevMonth: null, teams,
+    sixMonths, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth) },
       ytd: { label: `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: false },
