@@ -9,6 +9,11 @@
 //     위하고 신용카드(카드사 매입, SAAC0105) 줄 중 아직 장부에 안 들어간 것(전표상태 1 확정가능·5 미추천, 사용자 2026-11-30:
 //     '확정'은 이미 장부에 반영, '확정 대기'는 아직 안 됨)도 쓴 달의 안 낸 몫에 더한다. 카드 거래처코드(cd_ctrade)로만 카드사에 잇는다.
 //     2 전표확정·4 중복전표는 장부에 있어 빼고, 3 확정제외·6 삭제는 보내지 않기로 한 것이라 뺀다. 차변이 원가(451~799)인 줄은 프로젝트 남은 예산과 겹쳐 뺀다.
+//     카드 목록이 있으면(2026-11-30 실제 자료 점검 뒤) 장부 잔액 대신 카드사별 '카드 목록 사용(전표상태 1·2·4·5) − 그 카드로 낸 돈'으로 안 낸 금액을 셈:
+//     장부 잔액은 거래처별 초기이월이 없고, 카드가 아닌 미지급비용(실제 신한 5860 11월 1,500만 원)이 섞여 맞지 않았다.
+//     낸 돈 = 카드 목록 첫 달 다음 달 1일부터 기준일까지 그 카드 거래처코드로 예금에서 나간 돈(첫 달 결제는 그 앞 사용 몫). 미리 낸 돈은 다음 결제들에서 뺀다.
+//     카드 목록에 없는 카드 거래처코드(실제 롯데_7972·신한 하이패스)는 그 코드로 앞 석 달 낸 돈의 평균을 결제마다 더한다.
+//     결제 달 m 의 앞 달이 끝난 달이면 그 몫 그대로, 아직 안 끝났으면 그 몫과 평균 중 큰 것.
 //   - 나머지: 앞 석 달 평균.
 // 예전 프로그램: 자금계획에 손으로 넣지 않은 고정 지출이 전망에서 빠져 잔액이 많게 보였다.
 // - 장부에서 실제로 현금·예금이 나간 전표만 본다(현금·예금 대변이 있는 전표). 그 전표의 차변 줄로 무슨 돈인지 나눈다(코드로만).
@@ -40,8 +45,8 @@ const isAccrual = (l: JournalLine) => inGroup(l.account, "accrued") || groupOf(l
 const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompany(l.tradeName) : null);
 
 /** 금액을 정한 근거. lastMonth 직전 달 실제 · lastYear 작년 같은 달 실제 · cardUnpaid 장부의 안 낸 카드 대금 · average 앞 석 달 평균. */
-export type RecurringBasis = "lastMonth" | "lastYear" | "cardUnpaid" | "average";
-const BASIS_TEXT: Record<RecurringBasis, string> = { lastMonth: "직전 달 실제", lastYear: "작년 같은 달 실제", cardUnpaid: "안 낸 카드 대금(장부 + 위하고 카드 목록의 장부 미반영분)", average: "앞 석 달 평균" };
+export type RecurringBasis = "lastMonth" | "lastYear" | "cardUnpaid" | "cardList" | "average";
+const BASIS_TEXT: Record<RecurringBasis, string> = { lastMonth: "직전 달 실제", lastYear: "작년 같은 달 실제", cardUnpaid: "안 낸 카드 대금(장부 + 위하고 카드 목록의 장부 미반영분)", cardList: "안 낸 카드 대금(위하고 카드 목록 사용 − 낸 돈)", average: "앞 석 달 평균" };
 /** 카드사 납부일(예전 프로그램 입력/카드결제일.csv, 사용자 2026-11-03). 이용기간은 기산일 1일 = 전월 1일~말일(실제 7~11월 결제와 대조해 신한·롯데 작은 카드 맞음, 2026-11-30). */
 export const CARD_PAY_DAY: Record<string, number> = { 신한: 15, 롯데: 14, 비씨: 25 };
 /** 토·일이면 다음 월요일(공휴일은 모름). */
@@ -71,6 +76,8 @@ export interface RecurringItem {
 }
 /** 카드 목록 전표상태 번호(위하고 SAAC0105 ty_jungstat, 화면 '전표상태' 걸러 보기로 1·5 확인). 장부에 아직 없는 것만. */
 export const CARD_NOT_BOOKED = new Set(["1", "5"]);
+/** 카드 사용으로 셀 전표상태(1·5 장부 미반영 + 2 전표확정·4 중복전표 장부 반영). 3 확정제외·6 삭제는 뺀다. */
+export const CARD_USED = new Set(["1", "2", "4", "5"]);
 export interface CardPending {
   /** 카드사별 쓴 달(YYYYMM) → 장부에 아직 없는 금액(합계, 부가세 포함, 원가 줄 뺌). */
   byCard: Map<string, Map<string, number>>;
@@ -125,6 +132,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
 
   type S = { label: string; per: Map<string, { amount: number; lastDay: number }>; trades: Set<string>; accrued: number; accruedCost: number };
   const series = new Map<string, S>();
+  /** 카드 거래처코드별 예금에서 낸 돈(날짜, 금액). */
+  const cardPaid = new Map<string, { date: string; amount: number }[]>();
   const get = (key: string, label: string) => series.get(key) ?? series.set(key, { label, per: new Map(), trades: new Set(), accrued: 0, accruedCost: 0 }).get(key)!;
   for (const ls of vouchers.values()) {
     // 미지급금을 세운 전표: 차변이 원가인 비율.
@@ -150,8 +159,10 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       const t = tradeKey(l.tradeCode);
       if (t) s.trades.add(t);
       const c = s.per.get(m) ?? { amount: 0, lastDay: 0 };
-      c.amount += Math.min(cashOut, total) * (l.debit / total); c.lastDay = Math.max(c.lastDay, day);
+      const v = Math.min(cashOut, total) * (l.debit / total);
+      c.amount += v; c.lastDay = Math.max(c.lastDay, day);
       s.per.set(m, c);
+      if (cardOf(l) && t) (cardPaid.get(t) ?? cardPaid.set(t, []).get(t)!).push({ date: l.date, amount: v });
     }
   }
 
@@ -193,9 +204,9 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
 
   // 위하고 카드 목록에서 장부에 아직 없는 줄(전표상태 1·5). 카드 거래처코드로만 카드사에 잇는다.
   let cardPending: CardPending | null = null;
+  const companyOf = new Map<string, string>();
+  for (const [card, ts] of cardTrades) for (const t of ts) companyOf.set(t, card);
   if (cardRows) {
-    const companyOf = new Map<string, string>();
-    for (const [card, ts] of cardTrades) for (const t of ts) companyOf.set(t, card);
     cardPending = { byCard: new Map(), unlinked: { count: 0, amount: 0 }, costExcluded: 0 };
     for (const r of cardRows) {
       if (!CARD_NOT_BOOKED.has(String(r.ty_jungstat ?? "").trim())) continue;
@@ -207,6 +218,45 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (!card) { cardPending.unlinked.count++; cardPending.unlinked.amount += amt; continue; }
       const bm = cardPending.byCard.get(card) ?? cardPending.byCard.set(card, new Map()).get(card)!;
       bm.set(d.slice(0, 6), (bm.get(d.slice(0, 6)) ?? 0) + amt);
+    }
+  }
+
+  // 카드 목록 방식: 카드사별 안 낸 대금 = 카드 목록 사용 − 그 카드로 낸 돈. 최근 쓴 달부터 채워 쓴 달별로 나눈다(원가 줄 몫은 뺌).
+  const listBy = new Map<string, { byMonth: Map<string, number>; extra: number }>();
+  if (cardRows) {
+    let start = "";
+    const use = new Map<string, Map<string, { all: number; cost: number }>>(), codes = new Map<string, Set<string>>();
+    for (const r of cardRows) {
+      if (!CARD_USED.has(String(r.ty_jungstat ?? "").trim())) continue;
+      const d = String(r.da_sbook ?? "").replace(/\D/g, ""), amt = parseAmount(r.mn_total);
+      if (d.length !== 8 || d > asOf || amt === null) continue;
+      if (!start || d < start) start = d;
+      const t = tradeKey(r.cd_ctrade), card = companyOf.get(t);
+      if (!card) continue;
+      (codes.get(card) ?? codes.set(card, new Set()).get(card)!).add(t);
+      const bm = use.get(card) ?? use.set(card, new Map()).get(card)!;
+      const c = bm.get(d.slice(0, 6)) ?? { all: 0, cost: 0 };
+      c.all += amt;
+      if (plSection(String(r.cd_acctit_cha ?? "").trim(), String(r.nm_acctit_cha ?? "")) === "원가") c.cost += amt;
+      bm.set(d.slice(0, 6), c);
+    }
+    const payFrom = start ? addMonths(monthOf(start), 1) + "01" : "";
+    for (const [card, bm] of use) {
+      const cs = codes.get(card)!;
+      let paid = 0;
+      for (const t of cs) for (const p of cardPaid.get(t) ?? []) if (p.date >= payFrom && p.date <= asOf) paid += p.amount;
+      let left = [...bm.values()].reduce((a, c) => a + c.all, 0) - paid;
+      const byMonth = new Map<string, number>();
+      for (const [m, c] of [...bm].sort((a, b) => b[0].localeCompare(a[0]))) {
+        if (left <= 0 || c.all <= 0) continue;
+        const v = Math.min(left, c.all); left -= v;
+        byMonth.set(m, v * (1 - c.cost / c.all));
+      }
+      if (left < 0) byMonth.set("000000", left); // 사용보다 더 냄(미리 냄)
+      // 카드 목록에 없는 카드 거래처코드: 앞 석 달 낸 돈 평균.
+      let extra = 0;
+      for (const t of cardTrades.get(card) ?? []) if (!cs.has(t)) for (const p of cardPaid.get(t) ?? []) if (base.includes(monthOf(p.date))) extra += p.amount / 3;
+      listBy.set(card, { byMonth, extra });
     }
   }
 
@@ -226,8 +276,9 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const net = (v: number) => Math.round(v * (1 - costShare));
     const lastMonth = net(paid[2]!.amount);
     const card = key.startsWith("card:") ? key.slice(5) : null;
-    const unpaidMonths = card ? unpaidBy.get(card) : undefined;
-    const cardUnpaid = unpaidMonths === undefined ? null : net([...unpaidMonths.values()].reduce((a, v) => a + v, 0));
+    const list = card ? listBy.get(card) : undefined;
+    const unpaidMonths = list ? list.byMonth : card ? unpaidBy.get(card) : undefined;
+    const cardUnpaid = unpaidMonths === undefined ? null : list ? Math.round([...unpaidMonths.values()].reduce((a, v) => a + Math.max(0, v), 0)) : net([...unpaidMonths.values()].reduce((a, v) => a + v, 0));
     /** 결제 달 m 에 낼 몫: m 앞 달까지 세웠고 아직 안 낸 것(앞서 다른 결제 달에 넣은 몫은 뺌). */
     const pendingMonths = card ? cardPending?.byCard.get(card) : undefined;
     const usedMonths = new Set<string>(), usedPending = new Set<string>();
@@ -240,7 +291,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       return Math.max(0, (v < 0 ? Math.round(v) : net(v)) + Math.round(p));
     };
     const bookKnown = unpaidMonths !== undefined && ((cardUnpaid ?? 0) > 0 || (unpaidMonths.get("000000") ?? 0) < 0);
-    const hasCardData = !!card && (bookKnown || (pendingMonths?.size ?? 0) > 0);
+    const hasCardData = !list && !!card && (bookKnown || (pendingMonths?.size ?? 0) > 0);
+    let carry = 0; // 카드 목록 방식: 미리 낸 돈 중 아직 못 뺀 것(0 이하)
     const g = groupOfKey(key);
     const fixed = key.startsWith("sga:") || key.startsWith("nonop:") ? FIXED.includes(g) : false;
     const seasonal = key.startsWith("sga:") && SEASONAL.includes(g);
@@ -271,6 +323,18 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         if (firstPay && bookKnown) { if (booked > 0) { basis = "cardUnpaid"; amount = booked; } }
         else if (booked > amount) { basis = "cardUnpaid"; amount = booked; }
         firstPay = false;
+      }
+      if (list) {
+        let v = carry;
+        for (const [um, a] of unpaidMonths!) if (um < m && !usedMonths.has(um)) { v += a; usedMonths.add(um); }
+        const booked = Math.max(0, v) + list.extra;
+        // 앞 달이 끝났으면 그 달 사용이 다 들어온 것이라 그 몫 그대로, 아니면 평균과 견줘 큰 것.
+        const done = addMonths(m, -1) <= lastClosed;
+        amount = done ? booked : Math.max(booked, amount);
+        if (done || booked >= amount) basis = "cardList";
+        amount += Math.min(0, v);
+        carry = Math.min(0, amount);
+        amount = Math.round(Math.max(0, amount));
       }
       if (amount < SMALL / 10 || amount <= 0) continue;
       if (m === cur && date <= asOf) date = fri;
