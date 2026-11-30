@@ -13,13 +13,13 @@ const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at:
 describe("결산·세금 준비 칸", () => {
   const h = renderClosing(buildClosing(caps, {}, "20261130")!);
   it("세무사 확인 필요 어림값임을 맨 위에 밝힌다", () => { expect(h).toContain("세무사 확인 필요"); });
-  it("맨 위에 요약 표(더 낼 돈·감면 판정 수·등급)와 칸 목차", () => {
+  it("맨 위에 요약 숫자(더 낼 돈·감면 판정 수·등급)와 네 부분 버튼, 한 부분만 보임", () => {
     const top = h.slice(0, h.indexOf("<h3"));
     expect(top).toContain("법인세 더 낼 돈");
-    expect(top).toContain("확인 필요");
-    expect(top).toContain("신용등급 추정");
-    expect(top).toContain('data-jump="c-credits"');
-    expect(h).toContain('id="c-credits"');
+    expect(top).toContain("신용등급");
+    expect(top.match(/class="seg-btn"/g)?.length).toBe(4);
+    expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(3);
+    expect(renderClosing(buildClosing(caps, {}, "20261130")!, "credits")).toMatch(/class="cpart" data-part="credits">/);
   });
   it("모르는 조건 질문은 접어 둔다(폼·칸 이름은 그대로)", () => {
     expect(h).toMatch(/<details class="ask" data-key="questions"><summary>모르는 조건 \d+개 답하기<\/summary><form class="closing-form questions">/);
