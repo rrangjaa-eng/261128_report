@@ -7,7 +7,7 @@ import { PENDING, day, esc, fig, md, month, pct, ratio, ref, won } from "./forma
 export interface ViewState { added: Set<string> }
 
 export function payoutsOf(m: ReportModel, st: ViewState): Payout[] {
-  const extra = m.unplannedRequests.map((q) => ({ id: q.id, client: q.client, amount: q.amount, requester: q.requester, checked: st.added.has(q.id) }));
+  const extra = m.unplannedRequests.map((q) => ({ id: q.id, client: q.client, amount: q.amount, request: q, checked: st.added.has(q.id) }));
   return [...m.payouts, ...extra];
 }
 export const projection = (m: ReportModel, st: ViewState): Projection => projectFourWeeks(m.fourWeeks, payoutsOf(m, st));
@@ -23,6 +23,15 @@ export const table = (cols: string[], rows: string[], foot = "") =>
 export const eventsText = (f: MonthFlow) => f.events.map((e) => `${md(e.date)} ${e.kind} ${won(e.amount)}`).join(", ");
 export const monthCell = (f: MonthFlow, y: string) =>
   `<span class="nowrap">${month(f.month, y)}${mark(f.complete)}</span>${f.events.length ? `<span class="sub">${esc(eventsText(f))}</span>` : ""}`;
+
+/** 지급 요청 칸: 인트라넷 지급요청서와 대조한 결과. 요청서 없음·금액 다름은 눈에 띄게. */
+export function requestCell(m: ReportModel, p: Payout): string {
+  const q = p.request;
+  if (!q) return `<span class="warn">요청서 없음</span>`;
+  const extra = m.unplannedRequests.some((x) => x.id === p.id) ? `<span class="sub">자금계획에 없던 요청</span>` : "";
+  const diff = q.amount !== p.amount ? `<span class="sub warn">요청 금액 ${won(q.amount)}</span>` : "";
+  return `${esc(q.requester)} <span class="nowrap">${md(q.date)}</span>${diff}${extra}`;
+}
 
 // ───────── 문서 틀 ─────────
 
@@ -58,9 +67,9 @@ function cashWeek(m: ReportModel, st: ViewState, pj: Projection): string {
   const od = m.overdue;
   return [
     sub(`${day(m.fourWeeks.payDate)} 출금 목록`,
-      table(["거래처", "요청", "금액|n"], pays.map((p) => `<tr><td>${ref(payRef(m, p.id), esc(p.client))}</td><td>${esc(p.requester)}</td><td class="n">${fig(payRef(m, p.id), p.amount)}</td></tr>`),
+      table(["거래처 · 내용", "지급 요청", "금액|n"], pays.map((p) => `<tr><td>${ref(payRef(m, p.id), esc(p.client))}${p.request ? `<span class="sub">${esc(p.request.reason)}</span>` : ""}</td><td>${requestCell(m, p)}</td><td class="n">${fig(payRef(m, p.id), p.amount)}</td></tr>`),
         `<tr><th>합계</th><th>${pays.length}건</th><td class="n">${fig("pay", pj.payTotal)}</td></tr>`),
-      `${pays.length}건 · 합계 ${won(pj.payTotal)}원`),
+      `${pays.length}건 · 합계 ${won(pj.payTotal)}원 · 지급 요청은 인트라넷 지급요청서와 대조한 결과`),
     sub("앞으로 4주 잔액",
       table(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n"], pj.weeks.map((w, i) =>
         `<tr><td><b>${["이번 주", "다음 주", "3주째", "4주째"][i] ?? `${i + 1}주째`}</b><span class="sub">${md(w.from)}~${md(w.to)}</span></td><td class="n">${won(w.in)}</td><td class="n">${won(w.out)}</td><td class="n"><b>${fig(`fw-w${i}`, w.end)}</b></td></tr>`)),

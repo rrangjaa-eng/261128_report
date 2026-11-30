@@ -8,8 +8,9 @@ export type Won = number;
 /** 아직 자료가 다 안 들어온 기간이면 false. 화면에 "아직 다 안 들어옴"이 붙는다. */
 export interface Completeness { complete: boolean }
 
-/** 1. 이번 금요일 출금 한 건. checked: 본인 화면에서 내보낼지(기본 true). */
-export interface Payout { id: string; client: string; amount: Won; requester: string; checked: boolean }
+/** 1. 이번 금요일 출금 한 건(자금계획). request: 인트라넷 지급요청서와 대조해 찾은 요청(없으면 null).
+ *  checked: 본인 화면에서 내보낼지(기본 true). */
+export interface Payout { id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean }
 
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */
 export interface FourWeeks {
@@ -64,6 +65,7 @@ export interface EvidenceLine { date: string; no: string; account: string; clien
 export interface CostLine { code: string; name: string; month: Won; ytd: Won }
 export interface CostAccount extends CostLine { subs: CostLine[] }
 
+/** 인트라넷 지급요청서 한 건. reason 앞 [코드]가 프로젝트. */
 export interface PaymentRequest { id: string; date: string; requester: string; client: string; amount: Won; reason: string }
 
 export interface ReportModel {

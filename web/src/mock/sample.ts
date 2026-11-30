@@ -54,12 +54,12 @@ function lines(total: Won, date: string, account: string, client: string, memo: 
 }
 
 const payouts = [
-  { id: "p1", client: "한빛음향", amount: 18_400_000, requester: "김민수", checked: true },
-  { id: "p2", client: "도담무대", amount: 32_750_000, requester: "이서연", checked: true },
-  { id: "p3", client: "새솔인쇄", amount: 4_180_000, requester: "박지훈", checked: true },
-  { id: "p4", client: "늘봄케이터링", amount: 9_900_000, requester: "김민수", checked: true },
-  { id: "p5", client: "빛나래조명", amount: 12_600_000, requester: "최유진", checked: true },
-  { id: "p6", client: "온누리렌탈", amount: 6_270_000, requester: "이서연", checked: true },
+  { id: "p1", client: "한빛음향", amount: 18_400_000, checked: true, request: { id: "w1", date: "2026-11-24", requester: "김민수", client: "한빛음향", amount: 18_400_000, reason: "[P2611] 시상식 음향" } },
+  { id: "p2", client: "도담무대", amount: 32_750_000, checked: true, request: { id: "w2", date: "2026-11-25", requester: "이서연", client: "도담무대", amount: 32_750_000, reason: "[P2605] 전시관 무대 2차" } },
+  { id: "p3", client: "새솔인쇄", amount: 4_180_000, checked: true, request: { id: "w3", date: "2026-11-25", requester: "박지훈", client: "새솔인쇄", amount: 4_180_000, reason: "[P2609] 도서전 현수막" } },
+  { id: "p4", client: "늘봄케이터링", amount: 9_900_000, checked: true, request: { id: "w4", date: "2026-11-26", requester: "김민수", client: "늘봄케이터링", amount: 9_900_000, reason: "[P2604] 축제 스탭 식사" } },
+  { id: "p5", client: "빛나래조명", amount: 12_600_000, checked: true, request: { id: "w5", date: "2026-11-26", requester: "최유진", client: "빛나래조명", amount: 12_100_000, reason: "[P2611] 시상식 조명" } },
+  { id: "p6", client: "온누리렌탈", amount: 6_270_000, checked: true, request: null },
 ];
 const overdue = [
   { id: "r1", client: "별빛자동차", amount: 66_000_000, dueDate: "2026-10-31", daysLate: 30 },

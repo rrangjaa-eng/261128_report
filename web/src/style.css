@@ -164,3 +164,5 @@ a.ref:hover { text-decoration-style: solid; }
   .paper tr { break-inside: avoid; }
   .key-value { font-size: 18px; }
 }
+.doc .warn { color: #8a4b00; font-weight: 600; }
+.doc .sub.warn { font-weight: 400; }

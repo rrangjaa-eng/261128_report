@@ -84,3 +84,16 @@ describe("보고 화면 시안", () => {
     expect(renderCeoWeek(m, st())).not.toContain("<b>x</b>");
   });
 });
+
+describe("지급 요청 대조", () => {
+  it("금요일 출금마다 지급요청서 대조 결과: 요청자·날, 요청서 없음, 금액 다름", () => {
+    const m = makeSample();
+    const h = renderCeoWeek(m, { added: new Set() });
+    expect(h).toContain("요청서 없음");
+    expect(h).toContain("요청 금액 12,100,000");
+    expect(h).toContain("[P2611] 시상식 음향");
+    expect(h).toContain("김민수 <span class=\"nowrap\">11/24</span>");
+    const h2 = renderCeoWeek(m, { added: new Set(["q1"]) });
+    expect(h2).toContain("자금계획에 없던 요청");
+  });
+});
