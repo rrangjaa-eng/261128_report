@@ -152,3 +152,17 @@ td:first-child { word-break: break-all; }
 }
 .sources th.n, .sources td.n { width: 7.5em; }
 .sources td.n:last-child, .sources th.n:last-child { width: 9em; }
+/* 지급: 대량이체 파일 */
+.transfer h3 { font-size: 15px; font-weight: 700; margin: 18px 0 0; }
+.transfer .warn, .transfer h3.warn { color: var(--warn); }
+.transfer .sub { display: block; font-size: 12px; color: var(--muted); }
+.transfer .chk { width: 2.5em; text-align: center; }
+.transfer .chk input { width: 18px; height: 18px; }
+.transfer .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pay-date { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.pay-date input { font: inherit; min-height: 40px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; }
+.pay-act { margin-top: 14px; }
+.tool-btn.is-main { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; cursor: pointer; margin-top: 14px; }
+.pay-result ul { margin: 10px 0 0; padding-left: 18px; font-size: 14px; }
+@media (max-width: 480px) { .transfer th, .transfer td { padding: 6px 4px; } }
+.transfer tfoot th, .transfer tfoot td { background: none; border-top: 1px solid var(--ink); }
