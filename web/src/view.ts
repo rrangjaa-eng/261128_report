@@ -2,6 +2,7 @@
 // 정합성 점검(renderIntegrity)만 어긋난 계정의 금액을 펼쳐 볼 때 보인다.
 import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
+import { share } from "./calc/keys";
 
 /** 확장이 모으는 자료 8가지(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -105,6 +106,20 @@ export function renderIntegrity(r: IntegrityReport): string {
     ? checkLine("fail", "빠짐", "못 읽은 줄", `${r.unreadable.length.toLocaleString("ko-KR")}줄이 계산에서 빠졌습니다.`,
       `<details class="check-more"><summary>까닭 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
     : checkLine("ok", STATE.ok, "못 읽은 줄", "없습니다."));
+
+  // 잇는 키 점검: 자료끼리 코드·번호로 이어지는 비율. 모두 이어지면 통과, 자료가 없으면 확인 못 함, 아니면 못 이은 것 목록.
+  for (const l of r.links ?? []) {
+    const state = !l.of ? "unknown" : l.ok === l.of ? "ok" : "fail";
+    const note = l.of ? `${l.ok.toLocaleString("ko-KR")} / ${l.of.toLocaleString("ko-KR")} (${share(l)}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
+    const more = l.misses.length
+      ? `<details class="check-more"><summary>못 이은 것 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
+    items.push(checkLine(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : STATE[state], l.title, note, more));
+  }
+  const nc = r.nameChecks ?? [];
+  items.push(nc.length
+    ? checkLine("fail", "확인", "계정코드 표와 이름", `${nc.length}개 계정이 코드 표와 이름이 엇갈립니다. 계산은 코드대로 했습니다.`,
+      `<details class="check-more"><summary>계정 보기</summary><ul class="check-reasons">${nc.map((x) => `<li>${esc(x.code)} ${esc(x.name)}: ${esc(x.problem)}</li>`).join("")}</ul></details>`)
+    : checkLine("ok", STATE.ok, "계정코드 표와 이름", "엇갈리는 계정이 없습니다."));
 
   return `<section class="checks"><h2>정합성 점검</h2><p class="meta">${esc(meta.join(" · "))}</p><ul class="check-list">${items.join("")}</ul></section>`;
 }
