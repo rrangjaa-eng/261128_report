@@ -72,6 +72,7 @@ export const STEPS = [
   { id: "trial_balance", label: WEHAGO_SCREENS.trial_balance.label, wehago: true },
   { id: "loans", label: WEHAGO_SCREENS.loans.label, wehago: true },
   { id: "opening", label: WEHAGO_SCREENS.opening.label, wehago: true },
+  { id: "journal_prev", label: "위하고 작년 분개장", wehago: true },
   { id: "plan", label: "위하고 자금계획", wehago: true },
   { id: "intranet_projects", label: "인트라넷 프로젝트 목록", wehago: false },
   { id: "intranet_payments", label: "인트라넷 지급 요청", wehago: false },
@@ -113,3 +114,28 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 
 /** 위하고 [조회] 단추 글자인가. 단축키가 붙은 '조회(F12)'·'조회 F12'도 받는다. */
 export const isQueryLabel = (t) => /^조회(\s*\(?F\d{1,2}\)?)?$/.test(String(t ?? "").trim());
+
+// ── 작년 분개장(0.7.0): 한 번 받으면 보관하고, 작년 시산표 금액이 그대로면 다시 받지 않는다(사용자 2026-11-30) ──
+const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
+const isNumLike = (v) => typeof v === "number" || (typeof v === "string" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()));
+
+/** 시산표 줄 → 지문 "계정수:해시". 5자리 계정 줄의 숫자 칸만(이름 등 글자는 뺌), 계정 순으로. 계정 줄이 없으면 null. */
+export function trialFingerprint(rows) {
+  const acc = (rows || []).filter((r) => /^\d{5}$/.test(String(r?.cd_acctit ?? "").trim()))
+    .map((r) => [String(r.cd_acctit).trim(), Object.keys(r).filter((k) => k !== "cd_acctit" && isNumLike(r[k])).sort().map((k) => `${k}=${String(r[k]).replace(/,/g, "").trim()}`).join("&")])
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : 1));
+  if (!acc.length) return null;
+  return `${acc.length}:${fnv(acc.map((x) => x.join("|")).join("\n"))}`;
+}
+
+const MAX_AGE_DAYS = 30;
+/** 보관한 작년 분개장 조각(stored: {at, rows, info})을 그대로 쓸지. tb: 이번에 읽은 작년 시산표 {fp, asOf} 또는 null. */
+export function decidePrevJournal({ stored, tb, prevYear, now }) {
+  if (!stored) return { reuse: false, why: "처음 받음" };
+  if (!tb?.fp) return { reuse: false, why: "작년 시산표를 읽지 못해 다시 받음" };
+  if (tb.asOf !== `${prevYear}-12-31`) return { reuse: false, why: `작년 시산표 기준일이 ${tb.asOf}라 다시 받음` };
+  if (stored.info?.지문기준일 !== `${prevYear}-12-31`) return { reuse: false, why: "보관한 것이 다른 해 것" };
+  if (stored.info?.지문 !== tb.fp) return { reuse: false, why: "작년 시산표 금액이 바뀜" };
+  if (now - new Date(stored.at) > MAX_AGE_DAYS * 86400000) return { reuse: false, why: `받은 지 ${MAX_AGE_DAYS}일이 지남` };
+  return { reuse: true, why: "작년 시산표 금액이 그대로라 보관한 것을 씀" };
+}

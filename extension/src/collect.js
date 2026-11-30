@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, STEPS, WEHAGO_SCREENS, screenInfo } from "./auto-lib.js";
+import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, STEPS, WEHAGO_SCREENS, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
@@ -82,10 +82,12 @@ export function makeCollector({ replaceSources }) {
     chrome.tabs.remove(id).catch(() => {});
   }
 
-  // 분개장: 화면을 열고 [조회]만 누른다. 화면은 끝날짜를 오늘로 잡으므로 조회 요청의 기간을 올해 1/1~12/31로 바꾼다(사용자 결정).
-  async function journal(s, src) {
-    const year = new Date().getFullYear();
-    const tab = await workTab(smartaScreenUrl(src.url, "SABK0113"));
+  // 분개장: 화면을 열고 [조회]만 누른다. 화면은 끝날짜를 오늘로 잡으므로 조회 요청의 기간을 그해 1/1~12/31로 바꾼다(사용자 결정).
+  // 작년 것은 화면 주소의 기수·연도를 작년으로 맞춰 연다(자금계획과 같은 방식).
+  async function fetchJournal(src, year, prev) {
+    const url = prev ? smartaScreenUrl(src.url, "SABK0113", year) : smartaScreenUrl(src.url, "SABK0113");
+    if (!url) throw new Error("열린 위하고 회계 화면 주소에서 기수·연도를 읽지 못했습니다");
+    const tab = await workTab(url);
     try {
       await loaded(tab.id, 30000);
       // 확장이 [조회]를 누른 뒤 온 응답만 받는다(화면이 열릴 때 스스로 부른 조회는 버림).
@@ -98,12 +100,56 @@ export function makeCollector({ replaceSources }) {
       if (!m.key.includes(`start_date=${year}0101`) || !m.key.includes(`end_date=${year}1231`)) {
         throw new Error(`기간을 ${year}년 1월 1일~12월 31일로 맞추지 못했습니다(받은 기간: ${m.key})`);
       }
-      await replaceSources({ wehago_journal: { [m.key]: m.rows } });
-      s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
-      return m.at;
+      return m;
     } finally {
       closeTab(tab.id);
     }
+  }
+
+  async function journal(s, src) {
+    const m = await fetchJournal(src, new Date().getFullYear(), false);
+    await replaceSources({ wehago_journal: { [m.key]: m.rows } });
+    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
+    return m.at;
+  }
+
+  // 작년 시산표(작년 기수로 연 SACL0104, [조회]만): 지문과 기준일. 못 읽으면 null(그러면 작년 분개장을 다시 받는다).
+  async function prevTrial(src, year) {
+    const url = smartaScreenUrl(src.url, WEHAGO_SCREENS.trial_balance.code, year);
+    if (!url) return null;
+    const tab = await workTab(url);
+    const got = [];
+    try {
+      await loaded(tab.id, 30000);
+      listeners.set(tab.id, (m) => { if (m.source === "wehago_trial_balance" && m.auto === true) got.push(m); });
+      await tell(tab.id, { type: "queryScreen", source: "wehago_trial_balance", ms: SCREEN_MS }).catch(() => null);
+      await sleep(300);
+    } finally {
+      listeners.delete(tab.id);
+      closeTab(tab.id);
+    }
+    const m = got.at(-1);
+    if (!m) return null;
+    return { fp: trialFingerprint(m.rows), asOf: baseDate(m.key, new Date()).date, key: m.key, rows: m.rows, at: m.at };
+  }
+
+  // 작년 분개장: 보관한 것이 있고 작년 시산표 금액이 그대로면(30일 안) 다시 받지 않는다(사용자 2026-11-30).
+  // 올해 분개장(wehago_journal)과 다른 이름으로 둔다(계산에서 두 번 세지 않게).
+  async function journalPrev(s, src) {
+    const year = new Date().getFullYear() - 1;
+    const tb = await prevTrial(src, year).catch(() => null);
+    // 작년 말 시산표 줄도 남긴다(계산 쪽이 올해 초기이월과 맞춰 봄). 기준일이 작년 12/31일 때만.
+    if (tb?.fp && tb.asOf === `${year}-12-31`) {
+      await replaceSources({ wehago_trial_balance_prev: { [tb.key]: { rows: tb.rows, info: { 받은시각: tb.at, 받은줄수: tb.rows.length, 기준일: tb.asOf, 지문: tb.fp } } } });
+    }
+    const all = (await chrome.storage.local.get("captures")).captures || {};
+    const stored = Object.values(all.wehago_journal_prev?.parts || {})[0] || null;
+    const d = decidePrevJournal({ stored, tb, prevYear: year, now: new Date() });
+    if (d.reuse) { s.note = `바뀐 것 없음 · 보관한 ${stored.rows.length.toLocaleString("ko-KR")}줄 그대로 씀`; return; }
+    const m = await fetchJournal(src, year, true);
+    const info = { 받은시각: m.at, 받은줄수: m.rows.length, 지문: tb?.fp ?? "", 지문기준일: tb?.asOf ?? "", 받은까닭: d.why };
+    await replaceSources({ wehago_journal_prev: { [m.key]: { rows: m.rows, info } } });
+    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄 · ${d.why}`;
   }
 
   // 0.4.0 화면(시산표·차입금현황·거래처별초기이월): 화면을 열고 [조회]만 누른다('불러오시겠습니까' 읽기 확인만 함께).
@@ -251,6 +297,7 @@ export function makeCollector({ replaceSources }) {
       trial_balance: (s, src) => screen(s, src, "trial_balance", ctx),
       loans: (s, src) => screen(s, src, "loans", ctx),
       opening: (s, src) => screen(s, src, "opening", ctx),
+      journal_prev: (s, src) => journalPrev(s, src),
       plan: (s, src) => plan(s, src),
       intranet_projects: (s) => intranet(s, "project", "intranet_projects"),
       intranet_payments: (s) => intranet(s, "payment", "intranet_payments"),

@@ -4,12 +4,14 @@ import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
 import { share } from "./calc/keys";
 
-/** 확장이 모으는 자료 8가지(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
+/** 확장이 모으는 자료 11가지(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
   wehago_journal: "위하고 분개장",
+  wehago_journal_prev: "위하고 작년 분개장",
   wehago_plan: "위하고 자금계획(목록)",
   wehago_plan_detail: "위하고 자금계획(상세)",
   wehago_trial_balance: "위하고 합계잔액시산표",
+  wehago_trial_balance_prev: "위하고 작년 말 시산표",
   wehago_loans: "위하고 차입금현황",
   wehago_opening: "위하고 거래처별초기이월",
   intranet_projects: "인트라넷 프로젝트 목록",
