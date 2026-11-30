@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ledgerCount, ledgerFrom } from "./ledger";
+import { cardByUseMonth, ledgerCount, ledgerFrom } from "./ledger";
 
 const row = (da_date: string, no_acct: string, dt_insert: string, nm_yuh = "일반전표") => ({ da_date, no_acct, dt_insert, nm_yuh });
 
@@ -12,8 +12,8 @@ describe("장부 전표 건수", () => {
       row("20261104", "00001", "2026-11-05T11:00:00", "매입전표"),  // 번호는 같아도 날짜가 다르면 다른 전표
     ]);
     expect(l.vouchers).toHaveLength(3);
-    expect(ledgerCount(l, "2026-11-04", "2026-11-04")).toEqual({ n: 1, byType: [{ type: "일반전표", n: 1 }] });
-    expect(ledgerCount(l, "2026-11-01", "2026-11-30")).toEqual({ n: 3, byType: [{ type: "매입전표", n: 2 }, { type: "일반전표", n: 1 }] });
+    expect(ledgerCount(l, "2026-11-04", "2026-11-04")).toEqual({ n: 1, byType: [{ type: "일반전표", n: 1 }], bySrc: [{ src: "직접 입력", n: 1 }] });
+    expect(ledgerCount(l, "2026-11-01", "2026-11-30")).toEqual({ n: 3, byType: [{ type: "매입전표", n: 2 }, { type: "일반전표", n: 1 }], bySrc: [{ src: "직접 입력", n: 3 }] });
   });
   it("결산전표·잉여금관련전표는 빼고, 입력 일시가 없으면 세지 않고 따로 센다", () => {
     const l = ledgerFrom([
@@ -27,5 +27,42 @@ describe("장부 전표 건수", () => {
   it("복사·이동·복구전표[일반]은 일반전표로 센다", () => {
     const l = ledgerFrom([row("20261102", "00001", "2026-11-02T09:00:00", "복사전표[일반]"), row("20261102", "00002", "2026-11-02T09:00:00", "이동전표[일반]"), row("20261102", "00003", "2026-11-02T09:00:00")]);
     expect(ledgerCount(l, "2026-11-01", "2026-11-30").byType).toEqual([{ type: "일반전표", n: 3 }]);
+  });
+});
+
+describe("카드 전표 미리 입력(테스트 자료)", () => {
+  it("외부자료 코드 88 = 카드, 사용 월별 사용 월 안 입력·자료 받기 전 입력", () => {
+    const row = (date: string, no: string, ins: string, ex: string) => ({ da_date: date, no_acct: no, dt_insert: ins, nm_yuh: "매입전표", no_exter2: ex });
+    const l = ledgerFrom([row("20990310", "1", "2099-03-20T10:00:00", "88"), row("20990311", "1", "2099-04-11T10:00:00", "88"), row("20990312", "1", "2099-04-13T10:00:00", "88"), row("20990312", "2", "2099-04-13T10:00:00", "0")] as never);
+    expect(cardByUseMonth(l, "2099-04-01", "2099-04-30", (ym) => (ym === "2099-03" ? "2099-04-12" : null))).toEqual([{ ym: "2099-03", n: 3, inMonth: 1, got: "2099-04-12", beforeGot: 2, inPeriod: 2 }]);
+  });
+});
+
+describe("지급요청서 관리팀 승인(테스트 자료)", () => {
+  it("삭제·미승인 빼고 번호로 한 번, 등록일 기준", async () => {
+    const { payReviewsFrom, payReviewCount } = await import("./payreview");
+    const p = payReviewsFrom([{ 번호: "1", 등록일: "2099-03-02 10:00:00", 관리팀승인: "수락완료", 삭제: "" }, { 번호: "1", 등록일: "2099-03-02 10:00:00", 관리팀승인: "수락완료", 삭제: "" },
+      { 번호: "2", 등록일: "2099-03-05 10:00:00", 관리팀승인: "승인", 삭제: "Y" }, { 번호: "3", 등록일: "2099-04-01 09:00:00", 관리팀승인: "수락완료", 삭제: "" }] as never);
+    expect([payReviewCount(p, "2099-03-01", "2099-03-31"), payReviewCount(p, "2099-03-01", "2099-04-30")]).toEqual([1, 2]);
+  });
+});
+
+describe("자료 출처·입력 소요일(테스트 자료)", () => {
+  it("88 카드 · 86 전자세금계산서 · 0 직접 입력 · 129 사업소득, 소요일은 전표일자 달 기준 중앙값", async () => {
+    const { ledgerLag } = await import("./ledger");
+    const row = (date: string, no: string, ins: string, ex: string) => ({ da_date: date, no_acct: no, dt_insert: ins, nm_yuh: "매입전표", no_exter2: ex });
+    const l = ledgerFrom([row("20990301", "1", "2099-03-02T09:00:00", "86"), row("20990301", "2", "2099-03-05T09:00:00", "86"), row("20990302", "3", "2099-03-09T09:00:00", "86"),
+      row("20990310", "4", "2099-04-11T09:00:00", "88"), row("20990311", "5", "2099-03-11T09:00:00", "0"), row("20990312", "6", "2099-03-12T09:00:00", "129")] as never);
+    expect(ledgerCount(l, "2099-03-01", "2099-04-30").bySrc).toEqual([{ src: "카드", n: 1 }, { src: "전자세금계산서", n: 3 }, { src: "직접 입력", n: 1 }, { src: "사업소득", n: 1 }]);
+    expect(ledgerLag(l, "2099-03").find((x) => x.src === "전자세금계산서")).toEqual({ src: "전자세금계산서", n: 3, median: 4 });
+    expect(ledgerLag(l, "2099-03").find((x) => x.src === "카드")!.median).toBe(32);
+  });
+});
+
+describe("기타소득(테스트 자료)", () => {
+  it("직접 입력 전표 중 적요에 기타소득…예수가 있는 것만 기타소득", () => {
+    const row = (no: string, remark: string, ex = "0") => ({ da_date: "20990310", no_acct: no, dt_insert: "2099-03-11T09:00:00", nm_yuh: "일반전표", no_exter2: ex, nm_remark: remark });
+    const l = ledgerFrom([row("1", "기타소득지급시 소득세예수"), row("1", "경품"), row("2", "기타소득 지방세예수"), row("3", "기타소득정산"), row("4", "기타소득지급시 소득세예수", "88")] as never);
+    expect(ledgerCount(l, "2099-03-01", "2099-03-31").bySrc).toEqual([{ src: "카드", n: 1 }, { src: "직접 입력", n: 1 }, { src: "기타소득", n: 2 }]);
   });
 });

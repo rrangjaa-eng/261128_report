@@ -9,7 +9,7 @@ const wl: Worklog = { ...emptyWorklog(), entries: [
     detail: { result: "지급 전 취소", resultDate: "2099-01-05", evidence: [{ label: "메일", url: "https://mail.example/secret" }] } },
   { id: "e2", date: "2099-01-06", area: "회계·마감", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], caseId: null, createdAt: t, updatedAt: t },
 ] };
-describe("업무 성과 보고 문서(테스트 자료)", () => {
+describe("업무 보고 문서(테스트 자료)", () => {
   it("성과가 요지 첫 줄, 초안 표시, 증빙 주소는 안 나감", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = reportHtml(r, wl, "2099-01-07");
@@ -19,6 +19,12 @@ describe("업무 성과 보고 문서(테스트 자료)", () => {
     expect(h).not.toMatch(/지킨 것|대표께 필요한 것|받아 온 돈|돈을 지킴/);
     expect(h).toContain("전표 100건");
     expect(h).not.toContain("mail.example");
+  });
+  it("제목: 주간은 업무 보고, 월간·연간은 업무 실적 및 성과 보고", () => {
+    const h = (k: "week" | "month" | "year") => reportHtml(newReport(wl, k, "2099-01-05", "rt" + k, t), wl, "2099-01-07");
+    expect(h("week")).toContain("업무 보고(주간)");
+    expect(h("month")).toContain("업무 실적 및 성과 보고(월간)");
+    expect(h("year")).toContain("업무 실적 및 성과 보고(연간)");
   });
   it("확정본은 얼린 문서 그대로", () => {
     const r = newReport(wl, "month", "2099-01-05", "r2", t);
@@ -37,5 +43,16 @@ describe("업무 성과 보고 문서(테스트 자료)", () => {
     expect(b).toContain('<h2 class="wl-attach">붙임</h2>');
     expect(b.indexOf("주요 성과")).toBeLessThan(b.indexOf("wl-attach"));
     expect(a).not.toContain("wl-attach");
+  });
+  it("자료 늦음·미리 처리 표시(탓하는 말 없음)", () => {
+    const w: Worklog = { ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·마감", every: "month", day: 15, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t }],
+      todos: [{ id: "td", title: "카드 전표 입력", due: "2099-01-15", area: "회계·마감", kind: "정기", fromRoutine: "rc|2099-01-15", gotOn: "2099-01-20", doneOn: "2099-01-21", parts: [{ date: "2099-01-08", entryId: "p1" }], createdAt: t, updatedAt: t }],
+      entries: [{ id: "p1", kind: "정기", date: "2099-01-08", area: "회계·마감", text: "카드 전표 입력 일부 처리", qty: [], caseId: null, createdAt: t, updatedAt: t }] };
+    const h = buildHtml(newReport(w, "month", "2099-01-05", "r9", t), w, "2099-02-01", true);
+    expect(h).toContain("준수(자료 늦음)");
+    expect(h).toContain("자료 받은 날");
+    expect(h).toContain("일부 1회(1. 8.), 자료 받기 전 1회");
+    expect(h).not.toContain("기한 1일 전 완료");   // 자료 늦은 회차는 늘어난 기한 기준이라 「먼저 완료」로 쓰지 않음
+    expect(h).not.toMatch(/기획팀(이|의) (늦|지연)|탓/);
   });
 });

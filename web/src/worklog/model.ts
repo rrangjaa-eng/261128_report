@@ -1,5 +1,5 @@
-// 경영관리 업무일지 · 업무 성과 보고(사용자 요청 2026-11-30).
-// 일지(활동 1건) → 사안(여러 일지를 잇는 일) → 기간별 성과 보고(초안 → 고치기 → 확정).
+// 경영관리 업무일지 · 업무 보고(사용자 요청 2026-11-30).
+// 일지(활동 1건) → 사안(여러 일지를 잇는 일) → 기간별 업무 보고(초안 → 고치기 → 확정).
 // 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 성과 사례(결과가 확인된 고유 건) / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
 
@@ -68,7 +68,9 @@ export const IMPACT_HINT: Record<ImpactType, string> = {
 export const TRIGGERS = ["대표 지시", "다른 부서 요청", "스스로"] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 /** 반복 업무 틀(나-1): 매주(요일)·매월(날짜) 하는 일. 그날 할 일로 올라오고, 약속한 기한 = 그날. */
-export interface Routine { id: string; title: string; area: Area; every: "week" | "month"; day: number; createdAt: string; updatedAt: string; deleted?: true }
+// ledger "card": 전월 사용분 카드 전표를 처리하는 회차(장부 카드 전표와 이어 미리 입력 건수를 센다. 이름으로 잇지 않고 이 표시로만).
+// source·turnDays(선택, 사용자 2026-11-30): 다른 부서 자료를 받아야 하는 일. 자료가 기한 뒤에 오면 받은 날 + turnDays 를 기한으로 본다.
+export interface Routine { id: string; title: string; area: Area; every: "week" | "month"; day: number; source?: string; turnDays?: number; ledger?: "card"; createdAt: string; updatedAt: string; deleted?: true }
 /** 달마다 직접 넣는 값(가-7): 월 마감 날수. */
 export interface MonthInput { closeDays?: number; updatedAt: string }
 export interface Impact { type: ImpactType; amount?: number; basis?: string; status?: "결정" | "확정" }   // status 는 받아 온 돈·줄어든 세금·비용만   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
@@ -154,6 +156,9 @@ export interface Todo {
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
   doneOn?: string; entryId?: string;
+  doneAt?: string;         // 완료를 누른 시각(사용자 2026-11-30 「완료를 누르는 시점으로」). doneOn = 그 시각의 서울 날짜
+  gotOn?: string;          // 자료 받은 날(반복 업무에 자료 받을 곳이 있을 때)
+  parts?: { date: string; entryId: string }[];   // 완료 전에 나눠서 미리 해 둔 날(각각 일지 1건)
   createdAt: string; updatedAt: string; deleted?: true;
 }
 

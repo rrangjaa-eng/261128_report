@@ -1,12 +1,13 @@
-// 업무 성과 보고 문서: 대표 보고와 같은 결재 양식(결재란·제목·문서 정보·보고 요지·1. 2. 3.·괘선 표·끝.).
+// 업무 보고 문서(사용자 2026-11-30 「성과」는 주요 성과 절에만): 대표 보고와 같은 결재 양식(결재란·제목·문서 정보·보고 요지·1. 2. 3.·괘선 표·끝.).
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Metric, Report, Worklog } from "./model";
 import { IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL } from "./model";
-import { getLedger, ledgerCount } from "./ledger";
-import { aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
+import { getPayReviews, payReviewCount } from "./payreview";
+import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, SRC_ORDER } from "./ledger";
+import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
-import { aheadRows, decisionRows, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
+import { aheadRows, decisionRows, leadSummary, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
 import { esc } from "../report/format";
 import { grid, item, sub } from "../report/docs";
@@ -72,22 +73,25 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
   const d2 = (x: string) => md(x);
   const moneyHtml = () => {
     if (!mi.rows.length) return "";   // 확정 금액이 없으면 절을 만들지 않는다(결정 금액은 성과 줄의 꼬리표에 이미 있음)
-    const tbl = grid(["일자", "업무", "구분", "확정 금액|n", "근거"], mi.rows.map((x) => `<tr><td>${md(x.date)}</td><td>${esc(x.title)}</td><td>${IMPACT_TITLE[x.type]}</td><td class="n">${nf(x.amount)}원</td><td>${esc(x.basis)}</td></tr>`), "", false);
+    const tbl = grid(["일자", "업무", "구분", "확정 금액|n", "근거"], mi.rows.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${esc(x.title)}</td><td class="d">${IMPACT_TITLE[x.type]}</td><td class="n">${nf(x.amount)}원</td><td>${esc(x.basis)}</td></tr>`), "", false);
     const dec = mi.decided.length ? `<p class="note">결정·미확정(미입금·신고 전 예상, 합계 제외): ${mi.decided.map((x) => `${esc(x.title)} ${nf(x.amount)}원`).join(", ")}</p>` : "";
     return sub(0, `지원금 수령·세액·비용 감면(확정)${miLine ? ` — ${miLine}` : ""}`, tbl + `<p class="note">확정 금액은 입금 전표·세금 신고 등 근거 번호가 있는 것만, 들어오거나 반영된 기간에 셉니다. 연간 환산하지 않습니다.</p>` + dec);
   };
   const word = r.kind === "week" ? "이번 주" : r.kind === "month" ? "이번 달" : "올해";
   // 장부 전표(사용자 2026-11-30): 분개장 입력일 기준 건수. 성과와 더하지 않는다.
-  const lg = getLedger(), lc = lg && r.kind !== "year" ? ledgerCount(lg, r.start, r.end) : null;
+  const lg = getLedger(), lc = lg ? ledgerCount(lg, r.start, r.end) : null;
   const lgTypes = (c: { byType: { type: string; n: number }[] }) => c.byType.map((x) => `${esc(x.type.replace(/전표/, ""))} ${nf(x.n)}`).join(" · ");
   const lgNote = lg ? `분개장 입력일 기준, 전표일자+전표번호 1건, 결산·잉여금 전표 제외${lg.asOf ? `, ${md(lg.asOf.slice(0, 10))} 수집` : ""}` : "";
 
+  const pr = getPayReviews(), pc = pr ? payReviewCount(pr, r.start, r.end) : null;
+  const prNote = pr ? `인트라넷 지급요청 등록일 기준, 삭제 건 빼고 관리팀 수락완료만${pr.asOf ? `, ${md(pr.asOf.slice(0, 10))} 수집` : ""}. 승인한 날짜는 자료에 없음` : "";
   // 보고 요지: 구분·내용·건수. 숫자 하나씩.
   const gistRows = [
     `<tr class="strong"><td class="q">주요 성과</td><td class="a">${ach.length ? ach.slice(0, 3).map((l) => esc(parse(l.text).title)).join("<br>") + (ach.length > 3 ? `<br>외 ${ach.length - 3}건` : "") + (saved ? `<br>오지급 방지 금액 ${nf(saved.sum)}원` : "") : `${word} 결과가 확인된 성과 없음`}</td><td class="n">${nf(p.achievements.length)}건</td></tr>`,
     ...miSum.map((x) => `<tr class="strong"><td class="q">${IMPACT_TITLE[x.t]} 확정</td><td class="a">${mi.rows.filter((y) => y.type === x.t).map((y) => `${esc(y.title)} ${nf(y.amount)}원`).join("<br>")}</td><td class="n">${nf(x.sum)}원</td></tr>`),
-    `<tr><td class="q">정기 업무 기한 준수</td><td class="a">${ksum.length ? ksum.map((x) => `${esc(x.task)} ${x.kept}/${x.total}`).join("<br>") : kept.length ? `기한 도래 전 ${kept.length}건` : "기한이 정해진 정기 업무 기록 없음"}</td><td class="n">${kAll ? `${kOk}/${kAll}회` : "–"}</td></tr>`,
+    `<tr><td class="q">정기 업무 기한 준수</td><td class="a">${ksum.length ? ksum.map((x) => `${esc(x.task)} ${x.kept}/${x.total}${x.late ? `(자료 늦음 ${x.late}회)` : ""}`).join("<br>") : kept.length ? `기한 도래 전 ${kept.length}건` : "기한이 정해진 정기 업무 기록 없음"}</td><td class="n">${kAll ? `${kOk}/${kAll}회` : "–"}</td></tr>`,
     `<tr><td class="q">결재·결정 요청</td><td class="a">${need.length ? need.slice(0, 3).map((u) => `${esc(u.title)}: ${esc(pendingDecision(u, r.end)!)}`).join("<br>") : "없음"}</td><td class="n">${nf(need.length)}건</td></tr>`,
+    ...(pc !== null ? [`<tr><td class="q">지급요청서 관리팀 승인</td><td class="a">${pc ? "인트라넷 등록일 기준" : "이 기간 등록된 요청 없음"}</td><td class="n">${nf(pc)}건</td></tr>`] : []),
     ...(lc ? [`<tr><td class="q">장부 전표 처리</td><td class="a">${lc.n ? lgTypes(lc) : "입력한 전표 없음"}</td><td class="n">${nf(lc.n)}건</td></tr>`] : []),
   ];
   const gist = grid(["구분", "내용", "건수·금액|n"], gistRows, "", false)
@@ -126,8 +130,45 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
   const logTable = (xs: Line[]) => (xs.length ? grid(["일자", "분야", "업무 내용"], xs.map((l) => { const q = parse(l.text); return `<tr><td class="d">${esc(q.date)}</td><td>${esc(q.tags[0] ?? "")}</td><td>${esc([q.title, ...q.rest].join(" — "))}</td></tr>`; }), "", false) : "");
   const kvTable = (xs: Line[], h: [string, string]) => (xs.length ? grid(h, xs.map((l) => { const t = l.text, i = t.search(/: | — /); return `<tr><td>${esc(i > 0 ? t.slice(0, i) : t)}</td><td>${i > 0 ? esc(t.slice(i).replace(/^(: | — )/, "")) : ""}</td></tr>`; }), "", false) : "");
   const decList = (xs: Line[]) => (xs.length ? grid(["대표 결정"], xs.map((l) => `<tr><td>${esc(l.text.replace(/^대표 결정: /, ""))}</td></tr>`), "", false) : "");
-  const keptHtml = () => (kept.length ? grid(["업무", "기한", "처리일", "준수 여부"], kept.map((k) => `<tr><td>${esc(k.task)}</td><td>${md(k.due)}</td><td>${k.done ? md(k.done) : "미처리"}</td><td>${k.kept === null ? "기한 전" : k.kept ? "준수" : "지연"}</td></tr>`), "", false) : "");
-  const ledgerHtml = () => (lc && lc.n ? grid(["전표 유형", "건수|n"], lc.byType.map((x) => `<tr><td>${esc(x.type)}</td><td class="n">${nf(x.n)}건</td></tr>`), `<tr><td>계</td><td class="n">${nf(lc.n)}건</td></tr>`, false) + `<p class="note">${lgNote}.</p>` : "");
+  // 자료 받을 곳이 있는 업무(사용자 2026-11-30 결정): 자료가 기한 뒤에 오면 받은 날 + 처리 날수까지면 준수. 탓하는 말은 쓰지 않는다.
+  const keptState = (k: (typeof kept)[number]) => (k.waiting ? "자료 대기" : k.kept === null ? "기한 전" : k.kept ? (k.late ? "준수(자료 늦음)" : "준수") : "지연");
+  const keptHtml = () => {
+    if (!kept.length) return "";
+    const src = kept.some((k) => k.source);
+    const lates = kept.filter((k) => k.late);
+    const note = lates.length ? `<p class="note">자료 늦음: ${lates.map((k) => `${esc(k.task)} ${md(k.due)} 기한, ${esc(k.source!)} 자료 ${md(k.got!)} 받음 → ${md(k.dueEff!)}까지로 판정`).join("; ")}</p>` : "";
+    // 미리 처리(사용자 2026-11-30): 완료 전에 나눠 한 날(일부 처리)과 기한보다 먼저 끝낸 날수.
+    const pre = kept.some((k) => k.parts?.length || (k.done && k.done < (k.dueEff ?? k.due)));
+    const preCell = (k: (typeof kept)[number]) => {
+      const xs: string[] = [];
+      if (k.parts?.length) xs.push(`일부 ${k.parts.length}회(${k.parts.map(md).join("·")})${k.partsBeforeGot ? `, 자료 받기 전 ${k.partsBeforeGot}회` : ""}`);
+      const by = k.done ? Math.round((Date.parse(k.dueEff ?? k.due) - Date.parse(k.done)) / 864e5) : 0;
+      if (by > 0 && !k.late) xs.push(`기한 ${by}일 전 완료`);
+      return xs.join("<br>") || "–";
+    };
+    return grid(["업무", "기한", ...(src ? ["자료 받은 날"] : []), "처리일", ...(pre ? ["미리 처리"] : []), "준수 여부"], kept.map((k) => `<tr><td>${esc(k.task)}</td><td class="d">${md(k.due)}</td>${src ? `<td class="d">${k.source ? (k.got ? md(k.got) : "–") : ""}</td>` : ""}<td class="d">${k.done ? md(k.done) : "미처리"}</td>${pre ? `<td class="sm">${preCell(k)}</td>` : ""}<td>${keptState(k)}</td></tr>`), "", false) + note;
+  };
+  // 카드 전표 미리 입력(사용자 2026-11-30): 사용 월 n월분을 처리하는 회차 = 「카드 전표」 표시한 반복 업무의 n+1월 회차. 그 회차의 자료 받은 날로 센다.
+  const cardRt = new Set((wl.routines ?? []).filter((x) => x.ledger === "card").map((x) => x.id));
+  const gotOf = (ym: string) => { const nx = addDays(monthRange(ym)[1], 1).slice(0, 7); return wl.todos.find((t) => !t.deleted && t.fromRoutine && cardRt.has(t.fromRoutine.split("|")[0]!) && t.due?.startsWith(nx) && t.gotOn)?.gotOn ?? null; };
+  const cardHtml = () => {
+    const cs = lg && r.kind !== "year" ? cardByUseMonth(lg, r.start, r.end, gotOf) : [];
+    if (!cs.length) return "";
+    const g = cs.some((c) => c.got);
+    return grid(["사용 월", "카드 전표|n", "사용 월 안 입력|n", ...(g ? ["자료 받기 전 입력|n"] : []), "이 기간 입력|n"], cs.map((c) => `<tr><td>${+c.ym.slice(5, 7)}월분</td><td class="n">${nf(c.n)}건</td><td class="n">${nf(c.inMonth)}건</td>${g ? `<td class="n">${c.beforeGot === null ? "–" : `${nf(c.beforeGot)}건(${md(c.got!)} 받음)`}</td>` : ""}<td class="n">${nf(c.inPeriod)}건</td></tr>`), "", false)
+      + `<p class="note">카드 전표: 분개장 외부자료 코드 88, 사용 월 = 전표일자 달, 입력일 기준.${g ? " 자료 받은 날은 「카드 전표」로 표시한 반복 업무의 다음 달 회차에 적은 날." : ""}</p>`;
+  };
+  const srcLine = (c: { bySrc: { src: string; n: number }[] }) => `자료 출처별: ${c.bySrc.map((x) => `${x.src} ${nf(x.n)}건`).join(" · ")}(분개장 외부자료 코드 기준${c.bySrc.some((x) => x.src === "기타소득") ? ", 기타소득은 직접 입력 전표 중 적요에 「기타소득…예수」가 있는 것" : ""})`;
+  const ledgerHtml = () => (lc && lc.n ? grid(["전표 유형", "건수|n"], lc.byType.map((x) => `<tr><td>${esc(x.type)}</td><td class="n">${nf(x.n)}건</td></tr>`), `<tr><td>계</td><td class="n">${nf(lc.n)}건</td></tr>`, false) + `<p class="note">${srcLine(lc)}. ${lgNote}.</p>` + cardHtml() : "");
+  // 연간: 월별 × 자료 출처(입력일 기준).
+  const ledgerYearHtml = () => {
+    if (!lg || !lc?.n) return "";
+    const ms = Array.from({ length: 12 }, (_, i) => `${r.start.slice(0, 4)}-${String(i + 1).padStart(2, "0")}`).map((ym) => ({ ym, c: ledgerCount(lg, ...monthRange(ym)) })).filter((x) => x.c.n);
+    const cols = SRC_ORDER.filter((s) => lc.bySrc.some((x) => x.src === s));
+    const cell = (c: ReturnType<typeof ledgerCount>, s: string) => nf(c.bySrc.find((x) => x.src === s)?.n ?? 0);
+    return grid(["월", ...cols.map((c) => `${c}|n`), "계|n"], ms.map(({ ym, c }) => `<tr><td>${+ym.slice(5, 7)}월</td>${cols.map((s) => `<td class="n">${cell(c, s)}</td>`).join("")}<td class="n">${nf(c.n)}</td></tr>`),
+      `<tr><td>계</td>${cols.map((s) => `<td class="n">${cell(lc, s)}</td>`).join("")}<td class="n">${nf(lc.n)}</td></tr>`, false) + `<p class="note">단위: 건. 자료 출처는 분개장 외부자료 코드 기준${cols.includes("기타소득") ? "(기타소득은 직접 입력 전표 중 적요에 「기타소득…예수」가 있는 것)" : ""}. ${lgNote}.</p>`;
+  };
   const routine = (...parts: ([string, string] | string)[]) => parts.map((x) => (typeof x === "string" ? x : x[1] ? sub(0, x[0], x[1]) : "")).join("");
   const decHtml = () => { const ds = decisionRows(wl, r.kind, r.start, r.end); return ds.length ? grid(["결정일", "대표 결정", "관련 업무", "보고 자료"], ds.map((d) => `<tr><td>${md(d.date)}</td><td>${esc(d.what)}</td><td>${esc(d.about)}</td><td>${esc(d.mine) || "–"}</td></tr>`), "", false) : ""; };
   const needHtml = () => (need.length ? grid(["업무", "결재·결정 요청", "기한"], need.map((u) => { const nx = latestNext(u, r.end); return `<tr><td>${esc(u.title)}</td><td>${esc(pendingDecision(u, r.end)!)}</td><td>${nx?.due ? md(nx.due) : "–"}</td></tr>`; }), "", false) : "");
@@ -136,8 +177,16 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
     const ms = monthMetrics(wl, periodOf("month", r.end).start, n, asOf, lg ? (ym) => ledgerCount(lg, ...monthRange(ym)).n > 0 : undefined);
     if (!ms.length) return "";
     const lgOf = (ym: string) => (lg ? ledgerCount(lg, ...monthRange(ym)).n : null);
-    return grid(["월", "월 결산 소요일|n", "재작업|n", "오지급 방지|n", "기한 준수|n", ...(lg ? ["장부 전표|n"] : [])], ms.map((m) => `<tr><td>${+m.month.slice(5, 7)}월</td><td class="n">${m.closeDays == null ? "–" : `${m.closeDays}일`}</td><td class="n">${m.redo}건</td><td class="n">${m.corrected}건</td><td class="n">${m.keptTotal ? `${m.kept}/${m.keptTotal}` : "–"}</td>${lg ? `<td class="n">${nf(lgOf(m.month)!)}건</td>` : ""}</tr>`), "", false)
-      + `<p class="note">매달 같은 기준으로 셉니다.${lg ? ` 장부 전표: ${lgNote}.` : ""}</p>`;
+    const dl = ms.some((m) => m.dataLate);
+    // 입력 소요일(사용자 2026-11-30 「입력 습관」): 전표일자 달 기준 중앙값. 세금계산서·카드만(직접 입력은 성격이 섞여 뺌).
+    // 다음 달 말일이 지나지 않은 달은 아직 안 넣은 전표가 빠져 짧게 나오므로 셈하지 않는다(카드는 보통 다음 달 중순에 입력).
+    const lagReady = (ym: string) => addDays(monthRange(addDays(monthRange(ym)[1], 1).slice(0, 7))[1], 0) < asOf;
+    const lagOf = (ym: string) => (lg && lagReady(ym) ? ledgerLag(lg, ym).filter((x) => x.src === "전자세금계산서" || x.src === "카드") : []);
+    const lagOn = ms.some((m) => lagOf(m.month).length);
+    const leadOf = (ym: string) => leadSummary(wl, ...monthRange(ym));
+    const leadOn = ms.some((m) => leadOf(m.month));
+    return grid(["월", "월 결산 소요일|n", "재작업|n", "오지급 방지|n", "기한 준수|n", ...(dl ? ["자료 늦음|n"] : []), ...(pr ? ["지급요청 승인|n"] : []), ...(lg ? ["장부 전표|n"] : []), ...(lagOn ? ["입력 소요일|n"] : []), ...(leadOn ? ["할 일 처리 소요일|n"] : [])], ms.map((m) => `<tr><td>${+m.month.slice(5, 7)}월</td><td class="n">${m.closeDays == null ? "–" : `${m.closeDays}일`}</td><td class="n">${m.redo}건</td><td class="n">${m.corrected}건</td><td class="n">${m.keptTotal ? `${m.kept}/${m.keptTotal}` : "–"}</td>${dl ? `<td class="n">${m.dataLate}회</td>` : ""}${pr ? `<td class="n">${nf(payReviewCount(pr, ...monthRange(m.month)))}건</td>` : ""}${lg ? `<td class="n">${nf(lgOf(m.month)!)}건</td>` : ""}${lagOn ? `<td class="n sm">${lagOf(m.month).map((x) => `${x.src === "카드" ? "카드" : "계산서"} ${x.median}일`).join("<br>") || "–"}</td>` : ""}${leadOn ? `<td class="n">${(() => { const x = leadOf(m.month); return x ? `${leadText(x.median)}(${x.n}건)` : "–"; })()}</td>` : ""}</tr>`), "", false)
+      + `<p class="note">매달 같은 기준으로 셉니다.${lg ? ` 장부 전표: ${lgNote}.` : ""}${lagOn ? " 입력 소요일: 전표일자부터 입력일까지 날수의 중앙값(그 달 전표일자 기준, 다음 달 말일이 지난 달만)." : ""}${pr ? ` 지급요청 승인: ${prNote}.` : ""}${leadOn ? " 할 일 처리 소요일: 그 달 완료한 할 일의 등록 시각→완료를 누른 시각 중앙값(정기 업무는 자료 받은 날→완료, 자료 받을 곳이 없는 정기 업무는 뺌)." : ""}</p>`;
   };
   const aheadHtml = () => (ahead.length ? grid(["처리일", "업무", "대표 보고일", "진행 상태"], ahead.map((x) =>
     `<tr><td class="d">${d2(x.did)}</td><td>${esc(x.what)}</td><td class="d">${x.told ? d2(x.told) : "–"}</td><td>${x.asked ? `${d2(x.did)} 처리, ${d2(x.asked)} 대표 문의 때 이미 ${x.asked >= x.did ? "완료" : "진행 중"}` : esc(STATE_LABEL[x.state] ?? x.state)}</td></tr>`), "", false) : "");
@@ -173,6 +222,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
     add("자체 발굴 업무", aheadHtml());
     add("정기 업무 기한 준수(월별)", yg.length ? grid(["업무", ...Array.from({ length: 12 }, (_, i) => `${i + 1}`)], yg.map((g) => `<tr><td>${esc(g.task)}</td>${g.months.map((m) => `<td class="c">${m}</td>`).join("")}</tr>`), "", false) + `<p class="note">● 모두 기한 내 · ○ 지연 회차 있음 · 빈칸 기록 없음</p>` : "");
     add("월별 관리 지표", metrics(12));
+    add("장부 전표 처리(월별)", ledgerYearHtml());
     add("담당 업무 범위", kvTable(sec("1"), ["분야", "내용"]));
     add("이월 과제", openTable(sec("4")));
   }
@@ -181,7 +231,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   return `<article class="doc kdoc wl-doc">
 ${draft ? `<p class="wl-draft">초안</p>` : ""}<div class="kdoc-top">${approve}</div>
-<h1 class="kdoc-title">업무 성과 보고(${KIND_LABEL[r.kind]})</h1>
+<h1 class="kdoc-title">${r.kind === "week" ? "업무 보고" : "업무 실적 및 성과 보고"}(${KIND_LABEL[r.kind]})</h1>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(r, today)}</td><th>작성일</th><td>${dot(today)}</td></tr>
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>

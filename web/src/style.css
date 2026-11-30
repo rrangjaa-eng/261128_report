@@ -558,11 +558,14 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-date { flex: 0 0 3.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wl-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .wl-sub { display: block; margin-top: 2px; }
+.wl-got { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.wl-got input { min-height: 36px; }
 .wl-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
 .wl-tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); }
 .wl-tag.is-warn { color: var(--warn); border-color: var(--warn); }
 .wl-todos .is-over .wl-sub { color: var(--warn); font-weight: 600; }
 .wl-todos .is-done .wl-text { color: var(--muted); text-decoration: line-through; }
+.wl-todos .is-done .wl-got { display: inline-flex; }   /* 줄 긋기가 입력 칸까지 번지지 않게(원자 인라인) */
 .wl-box { flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid var(--ink); border-radius: 4px; background: var(--bg); color: var(--ink); font-size: 18px; cursor: pointer; }
 .wl-box.is-on { background: var(--ink); color: #fff; }
 .wl-h3 { font-size: 14px; margin: 16px 0 0; color: var(--muted); }

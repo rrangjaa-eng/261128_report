@@ -21,7 +21,21 @@ export function completeTodo(wl: Worklog, id: string, a: { date: string; area: A
   const result = a.result?.trim();
   const e: Entry = { id: a.entryId, kind: t.kind ?? (t.caseId ? "이슈" : "정기"), date: a.date, area: t.area ?? a.area, text: t.title, qty: [], caseId: t.caseId ?? null,
     ...(result ? { detail: { result, resultDate: a.date } } : {}), createdAt: a.now, updatedAt: a.now };
-  return { ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, entryId: e.id, updatedAt: a.now } : x)) };
+  return { ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId: e.id, updatedAt: a.now } : x)) };
+}
+
+/** 일부 처리(사용자 2026-11-30 「월 중간마다 카드 전표를 미리 입력」): 완료 전에 나눠 한 날을 그 회차에 붙이고 일지 1건을 남긴다. */
+export function partTodo(wl: Worklog, id: string, a: { date: string; area: Area; note?: string; now: string; entryId: string }): Worklog {
+  const t = wl.todos.find((x) => x.id === id && !x.deleted);
+  if (!t || t.doneOn) return wl;
+  const note = a.note?.trim();
+  const e: Entry = { id: a.entryId, kind: t.kind ?? "정기", date: a.date, area: t.area ?? a.area, text: `${t.title} 일부 처리${note ? `: ${note}` : ""}`, qty: [], caseId: t.caseId ?? null, createdAt: a.now, updatedAt: a.now };
+  return { ...wl, entries: [...wl.entries, e], todos: wl.todos.map((x) => (x.id === id ? { ...x, parts: [...(x.parts ?? []), { date: a.date, entryId: e.id }], updatedAt: a.now } : x)) };
+}
+/** 지우지 않은 일지가 남아 있는 일부 처리 날(오래된 순). */
+export function liveParts(wl: Worklog, t: Todo): string[] {
+  const gone = new Set(wl.entries.filter((e) => e.deleted).map((e) => e.id));
+  return (t.parts ?? []).filter((x) => !gone.has(x.entryId)).map((x) => x.date).sort();
 }
 
 /** 체크를 풀 때 그 일지를 지우면 안 되는 까닭(결과가 적혔거나 확정본 근거). 없으면 null(검토 반영 2026-11-30). */
@@ -37,7 +51,7 @@ export function reopenTodo(wl: Worklog, id: string, now: string, keepEntry = fal
   if (!t?.doneOn) return wl;
   return { ...wl,
     entries: keepEntry ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
-    todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: undefined, entryId: undefined, updatedAt: now } : x)) };
+    todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now } : x)) };
 }
 
 /** 보이는 순서: 안 한 것(기한 지난 것 → 기한 가까운 것 → 기한 없음) 다음 최근 완료. */
