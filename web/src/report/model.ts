@@ -58,7 +58,7 @@ export interface Project {
 }
 
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
-export interface Advice { text: string; figure: Won; ref: string }
+export interface Advice { text: string; figure: Won | null; ref: string }
 export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }

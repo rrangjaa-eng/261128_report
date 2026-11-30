@@ -389,3 +389,10 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .grid tr.strong td.a { font-weight: 400; }
 .kdoc .end-only, .kdoc .note, .kdoc .attach { break-before: avoid; }
 @media print { html, body, main, #report-view { margin-bottom: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; height: auto !important; } .kdoc { margin-bottom: 0; padding-bottom: 0; } .kdoc .end-only { margin-bottom: 0; } }
+
+/* 본인 확인표(실제 자료): 빠진 것 안내와 최소 보유현금 입력 */
+.own-missing { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid #8a4b00; background: #fff8ec; font-size: 14px; }
+.own-missing ul { margin: 4px 0 0; padding-left: 18px; }
+.own-set { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 4px 0 14px; font-size: 14px; }
+.own-set label { font-weight: 600; }
+.own-set input { font: inherit; min-height: 36px; width: 170px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }

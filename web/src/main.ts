@@ -7,10 +7,12 @@ import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./loc
 import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
+import { mountOwn } from "./report/ownPage";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
+const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -21,15 +23,16 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 const $ = (id: string) => document.getElementById(id)!;
 
 // 위 메뉴: 주소의 #home·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "closing", "data"] as const;
+const TABS = ["home", "own", "closing", "data"] as const;
 function showTab() {
-  const want = location.hash.slice(1);
+  // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
+  const [want = "", sub] = location.hash.slice(1).split("/");
   const tab = (TABS as readonly string[]).includes(want) ? want : "home";
   for (const t of TABS) $(`page-${t}`).hidden = t !== tab;
   document.querySelectorAll<HTMLAnchorElement>(".tabs a").forEach((a) => {
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  window.scrollTo(0, 0);
+  if (!sub) window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", showTab);
 showTab();
@@ -72,6 +75,7 @@ async function showOverview(extensionOk = true) {
   const report = integrityOf(all);
   $("checks").innerHTML = renderChecks(report);
   const m = await closing.show(all).catch(() => null);
+  await own.show(all).catch(() => {});
   if (seq !== renderSeq) return ok;
   $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, report && !("error" in report) ? report : null, m ? (m.yearEnd.steps.at(-1)?.amount ?? null) : null));
   $("overview").innerHTML = renderOverview(summaries);

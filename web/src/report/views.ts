@@ -36,7 +36,7 @@ export function renderOwn(m: ReportModel, st: ViewState): string {
 <dl class="paper-meta"><div><dt>기준일</dt><dd>${m.asOf}</dd></div><div><dt>금액 단위</dt><dd>원</dd></div><div><dt>계산</dt><dd>이 브라우저 안에서만</dd></div></dl>
 <nav class="toc no-print">${toc.map(([id, l]) => `<a href="#own/${id}">${l}</a>`).join("")}</nav>
 
-<section class="doc-sec" id="r-o-advice"><h2>조언</h2><ol class="advice">${m.advice.map((a) => `<li>${esc(a.text)} <span class="meta">근거 ${own(a.ref, `${won(a.figure)}원`)}</span></li>`).join("")}</ol></section>
+<section class="doc-sec" id="r-o-advice"><h2>조언</h2><ol class="advice">${m.advice.map((a) => `<li>${esc(a.text)} <span class="meta">${a.figure === null ? own(a.ref, "근거 보기") : `근거 ${own(a.ref, `${won(a.figure)}원`)}`}</span></li>`).join("")}</ol></section>
 
 <section class="doc-sec" id="r-o-cash"><h2>자금</h2>
 <h3>오늘 계좌 잔액</h3>
@@ -53,7 +53,7 @@ ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.pay
 <h3 id="r-req">자금계획에 없는 지급 요청</h3>
 <p class="meta">체크한 것만 이번 금요일 출금에 더합니다.</p>
 ${m.unplannedRequests.length ? table(["", "요청일", "거래처 · 내용", "금액(원)|n"], m.unplannedRequests.map((q) =>
-  `<tr id="r-req-${esc(q.id)}"><td class="chk"><input type="checkbox" data-req="${esc(q.id)}"${st.added.has(q.id) ? " checked" : ""} aria-label="${esc(q.client)} 더하기"></td><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${esc(q.reason)} · ${esc(q.requester)}</span></td><td class="n">${won(q.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
+  `<tr id="r-req-${esc(q.id)}"><td class="chk"><input type="checkbox" data-req="${esc(q.id)}"${st.added.has(q.id) ? " checked" : ""} aria-label="${esc(q.client)} 더하기"></td><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${esc([q.reason, q.requester].filter(Boolean).join(" · "))}</span></td><td class="n">${won(q.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
 
 <h3>앞으로 4주</h3>
 ${table(["주", "들어올|n", "나갈|n", "주말 잔액|n"], pj.weeks.map((w, i) =>
@@ -71,7 +71,7 @@ ${table(["거래처", "약속일", "금액(원)|n", ""], m.overdue.map((r) => ro
 </section>
 
 <section class="doc-sec" id="r-o-sales"><h2>매출·매입</h2>
-<p id="r-sales" class="big">${month(s.month)} 매출 ${won(s.sales)}원 <span class="meta">/ 목표 ${won(s.target)}원 · ${ratio(s.sales, s.target)}%</span>${pend(s.complete)}</p>
+<p id="r-sales" class="big">${month(s.month)} 매출 ${won(s.sales)}원 ${s.target ? `<span class="meta">/ 목표 ${won(s.target)}원 · ${ratio(s.sales, s.target)}%</span>` : ""}${pend(s.complete)}</p>
 <h3>계산서 낼 것</h3>
 ${table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${won(v.amount)}</td></tr>`))}
 <div class="two">
@@ -99,12 +99,12 @@ ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAc
 </section>
 
 <section class="doc-sec" id="r-o-team"><h2>팀별 실적</h2>
-${table(["팀", "이번 달 / 목표|n", "올해 / 목표|n", "달성|n"], m.teams.map((t) =>
-  `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}<span class="sub">${won(t.targetMonth)}</span></td><td class="n">${won(t.actualYtd)}<span class="sub">${won(t.targetYtd)}</span></td><td class="n">${ratio(t.actualYtd, t.targetYtd)}%</td></tr>`))}
+${table(m.teams.some((t) => t.targetYtd) ? ["팀", "이번 달 / 목표|n", "올해 / 목표|n", "달성|n"] : ["팀", "이번 달|n", "올해|n", "달성|n"], m.teams.map((t) =>
+  `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">${won(t.targetYtd)}</span>` : ""}</td><td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td></tr>`))}
 </section>
 
 <section class="doc-sec" id="r-o-proj"><h2>프로젝트별 예산·수익률</h2>
-<p class="meta">예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 끝날 때 예상 원가 = (쓴 돈 + 요청)과 예산 중 큰 쪽. 금액 단위 원.</p>
+<p class="meta">예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 끝날 때 예상 원가 = (쓴 돈 + 요청)과 예산 중 큰 쪽. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다. 금액 단위 원.</p>
 ${table(["프로젝트", "계약 · 예산|n", "계획|n", "예상|n", ""], sortedProjects.map((x) => {
   const r = projectRates(x), b = projectBudget(x);
   const bad = r.plan != null && r.expected != null && r.expected < r.plan - 5;
