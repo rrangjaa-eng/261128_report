@@ -21,6 +21,7 @@ import { collectionHabits } from "../calc/collection";
 import { payablesNotInPlan } from "../calc/unplannedpay";
 import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
+import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook } from "../calc/budget";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
 import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
@@ -134,6 +135,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const ar = calcReceivables(lines, book.openingRows, asOf, prev.lines);
   const inflow = expectedInflows({ plan: plan.items, receivables: ar, asOf, book });
   const res = projectResults(lines, projects, payRows, asOf, prev.lines);
+  const oldCheck = applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);   // 3월 이전 프로젝트 계획(예전 인트라넷)
   const budget = budgetOutlook(res, projects, asOf);
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
   const lateOut = latePlanOutflows(plan.items, asOf, book);
@@ -356,16 +358,16 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // ── 프로젝트 ──
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
-  // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트, 계획 숫자는 없음).
+  // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).
   const projectsOut: Project[] = res.projects.filter((r) => r.inIntranet || r.evidence.revenue.length || r.evidence.cost.length).map((r) => {
     const p = projByCode.get(r.code), b = bRow.get(r.code);
     const id = rid(r.code);
     // 매출은 +, 원가는 −로: 줄 합 = 이 프로젝트 지금까지 이익
     evSigned(`proj-${id}`, [...r.evidence.revenue, ...r.evidence.cost], -1);
     return {
-      id, name: r.name || p?.name || r.code, teamId: r.teamCode ? rid(`d${r.teamCode}`) : "unknown", client: p?.client ?? "",
+      id, name: r.name || p?.name || r.code, teamId: r.teamCode ? rid(`d${r.teamCode}`) : "unknown", client: p?.client ?? r.old?.client ?? "",
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0,
-      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? false,
+      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
     };
   });
@@ -410,6 +412,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     const p = share(s);
     checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}` });
   }
+  checks.push({ status: oldCheck.status, title: oldCheck.title, detail: oldCheck.detail });
   // 인트라넷 목록이 빠짐없이 들어왔는지(번호 1..가장 큰 번호). 빠졌으면 예산·지급 요청 숫자가 모자라다.
   for (const g of inp.listGaps ?? []) {
     const n = g.missing.length;
