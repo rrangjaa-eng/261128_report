@@ -32,9 +32,11 @@ const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 function teamSection(m: ReportModel): string {
   const hasT = m.teams.some((t) => t.targetYtd);
   const goalOf = (t: ReportModel["teams"][number]) => (t.targetMonth ? t.targetMonth * 12 : 0);
-  const head = ["팀", "이번 달 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 이익|n"];
+  const head = ["팀", "이번 달 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 비용|n", "올해 이익|n"];
+  // 올해 비용 = 같은 부서 손익(deptPL)의 원가 + 판관비 → 매출 − 비용 = 이익.
+  const costYtd = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id); return d ? d.ytd.cost + d.ytd.sga : null; };
   const body = m.teams.map((t) =>
-    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">목표 ${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">목표 ${won(t.targetYtd)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td>` : ""}<td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td></tr>`);
+    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">목표 ${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">목표 ${won(t.targetYtd)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td></tr>`);
   const real = m.teams.filter((t) => t.id !== "unknown");
   const form = real.length ? `<details class="more no-print" id="r-team-goal"${hasT ? "" : " open"}><summary>팀 목표 ${hasT ? "고치기" : "넣기"} (${m.asOf.slice(0, 4)}년 매출)</summary>
 <form class="own-goals" id="own-targets">${real.map((t) => `<label><span>${esc(t.name)}</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button></form>

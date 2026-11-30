@@ -427,6 +427,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .report-nav a[aria-current="page"] { background: #1f2731; color: #fff; font-weight: 600; }
 .report-nav .tool-btn { margin-left: auto; }
 .report-nav .tool-btn + .tool-btn { margin-left: 0; }
+@media (max-width: 480px) { .report-nav .tool-btn { flex: 0 0 auto; } }
 .report-nav #report-edit[aria-pressed="true"] { background: #1f2731; color: #fff; }
 .report-miss { margin: 0 0 10px; }
 .report-doc { background: #fff; border: 1px solid #d5dae0; border-radius: 6px; padding: 28px 32px; }
