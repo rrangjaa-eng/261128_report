@@ -61,7 +61,7 @@ describe("3. 한 이슈를 세 날짜에", () => {
     const text = draftItems(dupCase(), "year", "2026-01-01", "2026-12-31").map((x) => x.text).join("\n");
     expect(text).toContain("중복 청구 420만 원을 지급 전에 발견해 정정");
     expect(text).not.toMatch(/절감|창출|수익|%/);
-    expect(text).toContain("(내 역할: 제안)");
+    expect(text).toContain("(역할: 제안)");
   });
 });
 
@@ -108,17 +108,17 @@ describe("6. 수치 없는 의사결정 지원", () => {
       entry({ date: "2026-12-03", area: "경영진 보고·의사결정 지원", text: "대표 보고", caseId: "c3", detail: { decision: { by: "대표이사", what: "지급 일정 변경안", outcome: "승인", date: "2026-12-03" }, result: "1월 지급부터 적용하기로 결정", resultDate: "2026-12-03" } }),
     ], [kase("c3", "협력사 지급 일정 변경", { area: "경영진 보고·의사결정 지원" })]);
     const t = draftItems(w, "month", "2026-12-01", "2026-12-31").map((x) => x.text).join("\n");
-    expect(t).toContain("(내 역할: 제안)".replace("(내 역할: 제안)", "결과: 1월 지급부터 적용하기로 결정"));
-    expect(t).toContain("경영진 결정: 대표이사 「지급 일정 변경안」 승인 (12. 3.)");
+    expect(t).toContain("(역할: 제안)".replace("(역할: 제안)", "결과: 1월 지급부터 적용하기로 결정"));
+    expect(t).toContain("대표 결정: 대표이사 「지급 일정 변경안」 승인 (12. 3.)");
     expect(t).not.toMatch(/수치:/);
     const y = draftItems(w, "year", "2026-01-01", "2026-12-31").map((x) => x.text).join("\n");
-    expect(y).toContain("내 판단·조치: 12. 1. 월말 일괄 지급을 15일·말일 두 번으로 나누는 안 제안(내 역할: 제안)");
+    expect(y).toContain("조치: 12. 1. 월말 일괄 지급을 15일·말일 두 번으로 나누는 안 제안(역할: 제안)");
     // 결정 전 주간에는 결정 대기
     const wk = agg(w, "week", "2026-11-30");
     expect(wk.achievements.length).toBe(1);
     const before = aggregate(w, "week", "2026-12-01", "2026-12-02");
     expect(before.open.map((u) => u.key)).toEqual(["c:c3"]);
-    expect(draftItems(w, "week", "2026-12-01", "2026-12-02").some((x) => x.key === "q:c:c3" && x.text.includes("경영진 결정 필요: 변경안 승인 여부"))).toBe(true);
+    expect(draftItems(w, "week", "2026-12-01", "2026-12-02").some((x) => x.key === "q:c:c3" && x.text.includes("결재 요청: 변경안 승인 여부"))).toBe(true);
   });
 });
 
@@ -218,7 +218,7 @@ describe("다시 작업", () => {
     expect(p.qty.find((q) => q.item === "전표")!.amount).toBe(112);
     expect(p.redo).toEqual([{ cause: "다른 담당자·부서", entries: 1, qty: [{ item: "전표", unit: "건", amount: 12 }], depts: ["구매팀"] }]);
     const t = draftItems(w, "month", "2026-12-01", "2026-12-31").map((x) => x.text).join("\n");
-    expect(t).toContain("다시 작업(원인: 다른 담당자·부서 · 구매팀) 기록 1건, 전표 12건");
+    expect(t).toContain("재작업(원인: 다른 담당자·부서 · 구매팀) 기록 1건, 전표 12건");
     expect(t).not.toContain("김OO");
   });
 });

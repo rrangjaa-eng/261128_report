@@ -14,8 +14,9 @@ describe("업무 성과 보고 문서(테스트 자료)", () => {
     const r = newReport(wl, "week", "2099-01-05", "r1", t);
     const h = reportHtml(r, wl, "2099-01-07");
     expect(h).toContain("초안");
-    expect(h.indexOf("확인된 성과")).toBeLessThan(h.indexOf("지킨 것"));
-    expect(h.indexOf("지킨 것")).toBeLessThan(h.indexOf("대표께 필요한 것"));
+    expect(h.indexOf("주요 성과")).toBeLessThan(h.indexOf("정기 업무 기한 준수"));
+    expect(h.indexOf("정기 업무 기한 준수")).toBeLessThan(h.indexOf("결재·결정 요청"));
+    expect(h).not.toMatch(/지킨 것|대표께 필요한 것|받아 온 돈|돈을 지킴/);
     expect(h).toContain("전표 100건");
     expect(h).not.toContain("mail.example");
   });
@@ -29,5 +30,12 @@ describe("업무 성과 보고 문서(테스트 자료)", () => {
   it("빈 기간도 보고서가 된다", () => {
     const r = newReport(wl, "week", "2099-03-02", "r3", t);
     expect(reportHtml(r, wl, "2099-03-03")).toContain("이 기간 기록 없음");
+  });
+  it("양식 B(기본): 요지·주요 성과 뒤에 붙임, A는 붙임 없이 이어서", () => {
+    const r = newReport(wl, "week", "2099-01-05", "r3", t);
+    const b = buildHtml(r, wl, "2099-01-07", true), a = buildHtml(r, wl, "2099-01-07", true, { layout: "A" });
+    expect(b).toContain('<h2 class="wl-attach">붙임</h2>');
+    expect(b.indexOf("주요 성과")).toBeLessThan(b.indexOf("wl-attach"));
+    expect(a).not.toContain("wl-attach");
   });
 });

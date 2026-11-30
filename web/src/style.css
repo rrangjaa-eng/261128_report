@@ -619,3 +619,16 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-bar svg { max-width: 100%; height: auto; }
 @media (max-width: 600px) { #wl-ev .wl-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } #wl-ev .wl-line input[name="el"] { grid-column: 1 / -1; } }
 .wl-span { grid-column: 1 / -1; }
+/* 업무 성과 보고 표 칸(2026-11-30 양식 다시 만들기) */
+.wl-doc .grid td b { font-weight: 600; }
+.wl-doc .grid td div + div { margin-top: 2px; }
+.wl-doc .grid td .amt { font-size: 0.92em; }
+.wl-doc h2.wl-attach { margin: 2em 0 0.4em; padding-top: 0.6em; border-top: 1px solid #000; font-size: 1.05em; }
+@media print { .wl-doc h2.wl-attach { break-before: page; border-top: 0; } }
+.wl-doc .grid td.d { white-space: nowrap; }
+.wl-doc .grid td .sm { font-size: 0.88em; margin-top: 2px; }
+@media (min-width: 600px), print { .wl-doc .wl-ach .grid { table-layout: fixed; width: 100%; } }
+.wl-doc .wl-ach .grid th:nth-child(1) { width: 19%; }
+.wl-doc .wl-ach .grid th:nth-child(2) { width: 21%; }
+.wl-doc .wl-ach .grid th:nth-child(3) { width: 33%; }
+.wl-doc .wl-ach .grid th:nth-child(4) { width: 27%; }

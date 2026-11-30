@@ -49,14 +49,14 @@ describe("보고서(가-1·2·3)", () => {
     const items = draftItems(wl, "week", "2099-01-12", "2099-01-18");
     expect(items.find((x) => x.key === "a:e:a")!.text).toContain("예정돼 있던 사실: 지급요청 R-9: 1. 15. 지급 예정 1,000원");
     const h = buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true);
-    expect(h).toContain("돈을 지킴 1건");
-    expect(h).toContain("지급 전에 바로잡은 금액 1,000원");
-    expect(h).toContain("대표께 필요한 것");
+    expect(h).toContain("<td>오지급 방지<br>");
+    expect(h).toContain("오지급 방지 금액 1,000원");
+    expect(h).toContain("결재·결정 요청");
     setFacts(null);
   });
   it("성과가 없으면 '이번 주 확인된 성과 없음'", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "x", date: "2099-01-12" })] };
-    expect(buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true)).toContain("이번 주 확인된 성과 없음");
+    expect(buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true)).toContain("이번 주 결과가 확인된 성과 없음");
   });
 });
 
@@ -94,11 +94,12 @@ describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)"
   });
   it("성과는 선정한 달에 한 번, 입금 달 보고서엔 확정 금액 표", () => {
     const feb = buildHtml({ ...newReport(w, "month", "2099-02-01", "r1", t) }, w, "2099-03-01", true);
-    expect(feb).toContain("받아 온 돈");
+    expect(feb).toContain("지원금 등 수령");
     expect(feb).toContain("결정 9,000,000원");   // 선정 달: 성과 꼬리표에 결정 금액, 확정 금액 표는 없음
     expect(feb).not.toContain("확정 금액은 입금 전표");
     const mar = buildHtml({ ...newReport(w, "month", "2099-03-01", "r2", t) }, w, "2099-04-01", true);
-    expect(mar).toContain("받아 온 돈 확정 3,000,000원");
+    expect(mar).toContain("지원금 등 수령 확정 — 청년 고용 지원금 3,000,000원".split(" — ")[0]);
+    expect(mar).toContain("지원금 수령·세액·비용 감면(확정) — 지원금 등 수령 확정 3,000,000원");
     expect(mar).not.toContain("9,000,000원(");
   });
   it("확정은 근거 번호가 있어야, 금액엔 상태가 있어야", () => {
@@ -129,7 +130,7 @@ describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
       ["인증 만료 전 갱신 신청", "2099-01-06", "2099-01-09", "완료"],
       ["예금 만기 운용안", null, null, "진행 중"]]);
     const html = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
-    expect(html).toContain("지시 없이 스스로 한 일");
+    expect(html).toContain("자체 발굴 업무");
     expect(html).toContain("1. 5. 처리, 1. 9. 대표 문의 때 이미 완료");
     expect(html).not.toMatch(/지시했어야|먼저 챙김/);
   });

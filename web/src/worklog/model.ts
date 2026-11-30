@@ -48,9 +48,12 @@ export type ImpactType = (typeof IMPACTS)[number];
 export const MONEY_IN: readonly ImpactType[] = ["돈을 받아 옴", "세금·비용을 줄임"];
 /** 보고서에 쓰는 묶음 이름. */
 export const IMPACT_TITLE: Record<ImpactType, string> = {
-  "돈을 받아 옴": "받아 온 돈", "세금·비용을 줄임": "줄어든 세금·비용", "돈을 지킴": "돈을 지킴", "위험을 미리 알림": "위험을 미리 알림",
-  "결정을 도움": "결정을 도움", "시간·다시 작업을 줄임": "시간·다시 작업을 줄임", "정확하게 맞춤": "정확하게 맞춤",
+  // 업무 용어로(사용자 2026-11-30 「지킨 것 이런 건 업무 용어로」). 저장 값(IMPACTS)은 그대로 두고 보이는 이름만.
+  "돈을 받아 옴": "지원금 등 수령", "세금·비용을 줄임": "세액·비용 감면", "돈을 지킴": "오지급 방지", "위험을 미리 알림": "리스크 사전 대응",
+  "결정을 도움": "의사결정 지원", "시간·다시 작업을 줄임": "업무 효율화", "정확하게 맞춤": "회계 정확성 확보",
 };
+/** 사안 상태의 보고서 표기. 저장·계산 값은 그대로. */
+export const STATE_LABEL: Record<string, string> = { "결과 확인": "완료", "끝남": "종료", "결정 대기": "결재 대기", "진행 중": "진행 중", "완료": "완료" };
 export const IMPACT_HINT: Record<ImpactType, string> = {
   "돈을 받아 옴": "정부지원금 선정·수령, 환급 등. 선정만 됐으면 「결정」, 장부에 입금 전표가 생기면 「확정」(그 입금 금액, 전표 번호). 나눠 들어오면 들어올 때마다 따로 적음",
   "세금·비용을 줄임": "인증·공제·감면, 요금·계약 변경 등. 신고 전 예상이면 「결정」(계산식은 근거에), 신고서 공제·감면 세액이나 장부 전후 금액이 있으면 「확정」. 연간 환산 안 함",
@@ -186,7 +189,7 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
-  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("회사에 남은 것을 고르세요.");
+  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 고르세요.");
   if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.askedOn && !isDate(d.askedOn)) p.push("대표가 묻거나 지시한 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("시작 계기를 고르세요.");

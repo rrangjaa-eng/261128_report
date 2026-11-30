@@ -60,7 +60,7 @@ export function triggerCounts(wl: Worklog, kind: "month" | "year", start: string
 }
 
 // ───────── 지시 없이 스스로 한 일 ─────────
-export interface AheadRow { did: string; what: string; told: string | null; asked: string | null; state: string }
+export interface AheadRow { key: string; did: string; what: string; told: string | null; asked: string | null; state: string }
 /** 계기 「스스로」인 일 중 기간 안에 기록이 있는 것. 판단 문구는 쓰지 않고 날짜·상태만. */
 export function aheadRows(wl: Worklog, start: string, end: string): AheadRow[] {
   // 사안 없는 정기 일지는 units 에 없으므로 한 건짜리로 더한다.
@@ -71,7 +71,7 @@ export function aheadRows(wl: Worklog, start: string, end: string): AheadRow[] {
     // 처리한 날 = 기간 끝까지의 마지막 결과 확인일, 없으면 기간 안 마지막 기록일.
     const did = es.map((e) => e.detail?.resultDate).filter((x): x is string => !!x && x <= end).at(-1) ?? es.filter((e) => e.date >= start).at(-1)?.date ?? es.at(-1)!.date;
     const st = u.kind === "정기" ? "완료" : stateAt(u, end) === "결과 확인" ? "완료" : stateAt(u, end);
-    return { did, what: u.title.trim(), told: last("toldOn"), asked: last("askedOn"), state: st };
+    return { key: u.key, did, what: u.title.trim(), told: last("toldOn"), asked: last("askedOn"), state: st };
   }).sort((a, b) => (a.did < b.did ? -1 : a.did > b.did ? 1 : 0));
 }
 
@@ -89,7 +89,7 @@ export function decisionRows(wl: Worklog, kind: "week" | "month" | "year", start
 // ───────── 가-7 매달 같은 기준 지표 ─────────
 export interface MonthMetric { month: string; closeDays: number | null; redo: number; corrected: number; kept: number; keptTotal: number }
 /** 끝 달부터 거슬러 n달. 세 달이 안 쌓였으면 값만(추세 그림 없음). */
-export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, today: string): MonthMetric[] {
+export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, today: string, hasOther?: (ym: string) => boolean): MonthMetric[] {
   const out: MonthMetric[] = [];
   let s = lastMonthStart;
   for (let i = 0; i < n; i++) {
@@ -102,7 +102,7 @@ export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, tod
     s = addDays(start, -1);
   }
   // 아무 값도 없는 앞쪽 달은 뺀다(기록을 시작하기 전).
-  while (out.length && out[0]!.closeDays === null && !out[0]!.redo && !out[0]!.corrected && !out[0]!.keptTotal) out.shift();
+  while (out.length && out[0]!.closeDays === null && !out[0]!.redo && !out[0]!.corrected && !out[0]!.keptTotal && !hasOther?.(out[0]!.month)) out.shift();
   return out;
 }
 export { REDO_CAUSES };

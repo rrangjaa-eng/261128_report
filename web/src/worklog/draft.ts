@@ -2,7 +2,7 @@
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
-import { AREAS, IMPACT_TITLE, entryKind } from "./model";
+import { AREAS, IMPACT_TITLE, STATE_LABEL, entryKind } from "./model";
 import { deadlineRows } from "./events";
 import { aggregate, compareQty, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 
@@ -15,7 +15,7 @@ export function metricText(m: Metric): string {
   const v = m.value ?? m.after ?? m.before;
   return v == null ? m.name : `${m.name} ${n(v)}${m.unit}`;
 }
-export const entryText = (e: Entry) => `${e.text.trim()}${e.qty.length ? ` (${e.qty.map(qtyText).join(", ")})` : ""}${e.redo ? ` [다시 작업: ${e.redo.cause}${e.redo.dept?.trim() ? `·${e.redo.dept.trim()}` : ""}]` : ""}`;
+export const entryText = (e: Entry) => `${e.text.trim()}${e.qty.length ? ` (${e.qty.map(qtyText).join(", ")})` : ""}${e.redo ? ` [재작업: ${e.redo.cause}${e.redo.dept?.trim() ? `·${e.redo.dept.trim()}` : ""}]` : ""}`;
 export const decisionText = (e: Entry) => {
   const d = e.detail!.decision!;
   return `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome} (${md(d.date)})`;
@@ -31,7 +31,7 @@ export function story(u: Unit, end: string) {
   const es = u.entries.filter((e) => e.date <= end);
   const pick = (f: (e: Entry) => string | undefined) => es.map(f).filter((x): x is string => !!x?.trim()).map((x) => x.trim());
   const problem = pick((e) => e.detail?.problem);
-  const actions = es.filter((e) => e.detail?.action?.trim()).map((e) => `${md(e.date)} ${e.detail!.action!.trim()}${e.detail!.role ? `(내 역할: ${e.detail!.role})` : ""}`);
+  const actions = es.filter((e) => e.detail?.action?.trim()).map((e) => `${md(e.date)} ${e.detail!.action!.trim()}${e.detail!.role ? `(역할: ${e.detail!.role})` : ""}`);
   const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1)).map((e) => `${e.detail!.result!.trim()} (${md(e.detail!.resultDate!)} 확인)`);
   const metricsRaw = es.flatMap((e) => e.detail?.metrics ?? []);
   const metrics = metricsRaw.map(metricText);
@@ -64,13 +64,13 @@ function achievementLine(u: Unit, end: string): string {
   if (s.actions.length) parts.push(`조치: ${clip(s.actions.at(-1)!.replace(/^\d+\. \d+\. /, ""), 60)}`);
   if (s.results.length) parts.push(`결과: ${s.results[0]}${s.results.length > 1 ? `; 후속 결과: ${s.results.slice(1).join("; ")}` : ""}`);
   if (s.metrics.length) parts.push(`전→후: ${s.metrics.join(", ")}`);
-  if (s.decisions.length) parts.push(`경영진 결정: ${s.decisions.join("; ")}`);
+  if (s.decisions.length) parts.push(`대표 결정: ${s.decisions.join("; ")}`);
   return parts.join(" — ");
 }
 function openLine(u: Unit, end: string): string {
   const st = stateAt(u, end), nx = latestNext(u, end), need = pendingDecision(u, end);
-  const parts = [`[${st}] ${u.title.trim()}`];
-  if (need) parts.push(`필요한 결정: ${need}`);
+  const parts = [`[${STATE_LABEL[st] ?? st}] ${u.title.trim()}`];
+  if (need) parts.push(`결재 요청: ${need}`);
   if (nx) parts.push(`다음 조치: ${nx.what.trim()}${nx.who.trim() ? ` · ${nx.who.trim()}` : ""}${nx.due ? ` · ${md(nx.due)}까지` : ""}`);
   return parts.join(" — ");
 }
@@ -78,8 +78,8 @@ function issueLine(e: Entry): string | null {
   const d = e.detail;
   if (!d?.problem?.trim() && !d?.action?.trim()) return null;
   const parts = [`${md(e.date)} ${e.text.trim()}`];
-  if (d.problem?.trim()) parts.push(`발견: ${d.problem.trim()}`);
-  if (d.action?.trim()) parts.push(`내 판단·조치: ${d.action.trim()}${d.role ? `(내 역할: ${d.role})` : ""}`);
+  if (d.problem?.trim()) parts.push(`문제: ${d.problem.trim()}`);
+  if (d.action?.trim()) parts.push(`조치: ${d.action.trim()}${d.role ? `(역할: ${d.role})` : ""}`);
   return parts.join(" — ");
 }
 
@@ -131,13 +131,13 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   if (kind === "week") {
     for (const e of p.entries) out.push(it(`e:${e.id}`, "1", `${md(e.date)} [${e.area}] ${entryText(e)}`, [e.id]));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "1c", achievementLine(u, end), refsOf(u, end)));
-    for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "1d", `경영진 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
+    for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "1d", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
     for (const e of p.entries) { const s = issueLine(e); if (s) out.push(it(`d:${e.id}`, "2", s, [e.id])); }
     for (const u of p.open) out.push(it(`o:${u.key}`, "3", openLine(u, end), refsOf(u, end)));
     for (const u of p.open) {
       const need = pendingDecision(u, end), nx = latestNext(u, end);
       const other = nx && nx.who.trim() && !/^(나|본인|내가)$/.test(nx.who.trim());
-      if (need || other) out.push(it(`q:${u.key}`, "4", `${u.title.trim()} — ${need ? `경영진 결정 필요: ${need}` : `협조 필요: ${nx!.who.trim()} ${nx!.what.trim()}`}${nx?.due ? ` · ${md(nx.due)}까지` : ""}`, refsOf(u, end)));
+      if (need || other) out.push(it(`q:${u.key}`, "4", `${u.title.trim()} — ${need ? `결재 요청: ${need}` : `협조 필요: ${nx!.who.trim()} ${nx!.what.trim()}`}${nx?.due ? ` · ${md(nx.due)}까지` : ""}`, refsOf(u, end)));
     }
   } else if (kind === "month") {
     for (const a of AREAS) {
@@ -149,9 +149,9 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       if (res.length) scope.push(`결과: ${res.join(", ")}`);
       out.push(it(`m1:${a}`, "1", `${a}: ${texts.slice(0, 4).join(", ")}${texts.length > 4 ? ` 외 ${texts.length - 4}가지` : ""}${scope.length ? ` (범위: ${scope.join(", ")})` : ""}`, es.map((e) => e.id)));
     }
-    for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `다시 작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${n(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
+    for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `재작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${n(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "2", `[${u.area}] ${achievementLine(u, end)}`, refsOf(u, end)));
-    for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "2", `경영진 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
+    for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "2", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
     for (const u of p.progressed) {
       const s = story(u, end), probs = u.entries.filter((e) => e.date >= start && e.date <= end && e.detail?.problem?.trim()).length;
       out.push(it(`p:${u.key}`, "4", `${u.title.trim()}${probs > 1 ? ` — 이달 문제 기록 ${probs}번` : ""}${s.actions.length ? ` — 조치: ${s.actions.at(-1)}` : ""}`, refsOf(u, end)));
@@ -168,18 +168,18 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
     for (const u of yearCases(p, picks)) {
       const s = story(u, end);
       const lines = [u.title.trim(),
-        s.problem.length ? `기존 상황: ${s.problem.join("; ")}` : "",
-        s.actions.length ? `내 판단·조치: ${s.actions.join("; ")}` : "",
-        s.results.length ? `확인된 결과: ${s.results.join("; ")}` : "",
-        s.metrics.length ? `수치: ${s.metrics.join(", ")}` : "",
-        s.decisions.length ? `경영진 결정: ${s.decisions.join("; ")}` : "",
+        s.problem.length ? `문제: ${s.problem.join("; ")}` : "",
+        s.actions.length ? `조치: ${s.actions.join("; ")}` : "",
+        s.results.length ? `결과: ${s.results.join("; ")}` : "",
+        s.metrics.length ? `전→후: ${s.metrics.join(", ")}` : "",
+        s.decisions.length ? `대표 결정: ${s.decisions.join("; ")}` : "",
         u.kind === "이슈" && s.facts.length ? `예정돼 있던 사실: ${s.facts.join("; ")}` : "",
         `근거: ${s.keys.length ? s.keys.join(", ") : `업무일지 ${s.count}건${s.evidence.length ? `(${s.evidence.join(", ")})` : ""}`}`].filter(Boolean);
       out.push(it(`s:${u.key}`, "2", lines.join("\n"), refsOf(u, end)));
     }
     const c = contributions(p);
     for (const [sec, us] of [["3a", c.decision], ["3b", c.risk], ["3c", c.improve]] as const)
-      for (const u of us) out.push(it(`${sec}:${u.key}`, sec, `${u.title.trim()} — ${stateAt(u, end)}`, refsOf(u, end)));
+      for (const u of us) out.push(it(`${sec}:${u.key}`, sec, `${u.title.trim()} — 상태: ${STATE_LABEL[stateAt(u, end)] ?? stateAt(u, end)}`, refsOf(u, end)));
     for (const u of p.open) out.push(it(`o:${u.key}`, "4", openLine(u, end), refsOf(u, end)));
   }
   return out;

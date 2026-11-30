@@ -13,6 +13,7 @@ import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { factsFrom } from "./worklog/facts";
+import { ledgerFrom, setLedger } from "./worklog/ledger";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import type { SiteEvent } from "./worklog/model";
 
@@ -109,6 +110,10 @@ async function showOverview(extensionOk = true) {
   const summaries = profile(all);
   $("sources").innerHTML = renderSources(summaries);
   transfer.show(all);
+  try {
+    const inp = inputsFromCaptures(all), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+    setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
+  } catch { setLedger(null); }
   worklog.setData(factsFrom(all));
   const report = integrityOf(all);
   $("checks").innerHTML = renderChecks(report);
