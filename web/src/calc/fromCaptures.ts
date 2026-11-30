@@ -7,6 +7,7 @@ import { normDate } from "./journal";
 import { dedupeAcrossParts, paymentKey, planRowKey, projectKey, rowKey } from "./parts";
 import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
+import { dropTotalRows, listGaps } from "./listgaps";
 
 export interface CheckInputs {
   /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
@@ -24,6 +25,8 @@ export interface CheckInputs {
   /** wehago_trial_balance_prev(작년 12/31 시산표). asOf 는 info.기준일(YYYYMMDD), 모르면 null. 자료가 없으면 null. */
   prevTrial?: { rows: RawRow[]; asOf: string | null } | null;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
+  /** 인트라넷 목록 번호(1..가장 큰 번호) 중 빠진 것. 자료가 없거나 번호 칸이 없으면 목록에 없음. */
+  listGaps?: { label: string; max: number; have: number; missing: number[] }[];
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
   overlap?: { source: string; label: string; dropped: number }[];
 }
@@ -67,13 +70,21 @@ export function inputsFromCaptures(raw: Captures): CheckInputs {
     if (r.dropped) overlap.push({ source: s, label: c[s]!.label, dropped: r.dropped });
     return r.rows;
   };
+  // 인트라넷 목록: 맨 위 합계 줄은 줄이 아니다(뺌). 번호가 1부터 빠짐없는지 본다.
+  const projectRows = dropTotalRows(once("intranet_projects", projectKey));
+  const payRaw = dropTotalRows(once("intranet_payments", paymentKey));
+  const gaps: NonNullable<CheckInputs["listGaps"]> = [];
+  for (const [s, rows] of [["intranet_projects", projectRows], ["intranet_payments", payRaw]] as const) {
+    const g = c[s] ? listGaps(rows) : null;
+    if (g) gaps.push({ label: c[s]!.label, ...g });
+  }
   return {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? all("wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
-    projectRows: once("intranet_projects", projectKey), paymentRows: once("intranet_payments", paymentKey).map(paymentRow),
-    overlap,
+    projectRows, paymentRows: payRaw.map(paymentRow),
+    listGaps: gaps, overlap,
   };
 }

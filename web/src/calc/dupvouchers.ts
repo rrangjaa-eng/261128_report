@@ -16,17 +16,40 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
     const k = voucherKey(l);
     (vs.get(k) ?? vs.set(k, []).get(k)!).push(l);
   }
+  // 프로젝트(nm_project)가 다르면 다른 건이다(실제: 같은 날 인스토리 1,870,000원 두 장이 [26049]·[26020] 다른 행사).
+  // 마이너스(취소) 전표: 줄마다 금액이 원 전표의 음수. 같은 날 같은 전표 3장 + 취소 2장이면 남는 건 1장이라 중복이 아니다
+  // (2026-11-30 실제 자료: 80묶음 대부분이 이렇게 취소된 것이었음).
+  const linesSig = (ls: JournalLine[], sign: 1 | -1) => ls.map((l) => `${l.account}:${tradeKey(l.tradeCode)}:${l.project}:${sign * l.debit}:${sign * l.credit}`).sort().join(",");
+  const reversals = new Map<string, string[]>();   // 원 전표 줄 묶음 → 취소 전표 날짜들
   const bySig = new Map<string, { date: string; voucher: string; ls: JournalLine[] }[]>();
   for (const ls of vs.values()) {
     const first = ls[0]!;
     const pl = ls.some((l) => isRevenue(l.account) || plSection(l.account) === "원가" || plSection(l.account) === "판관비");
     if (!pl || !ls.some((l) => tradeKey(l.tradeCode))) continue;
-    const sig = first.date + "|" + ls.map((l) => `${l.account}:${tradeKey(l.tradeCode)}:${l.debit}:${l.credit}`).sort().join(",");
+    if (ls.every((l) => l.debit <= 0 && l.credit <= 0) && ls.some((l) => l.debit < 0 || l.credit < 0)) {
+      const k = linesSig(ls, -1);
+      (reversals.get(k) ?? reversals.set(k, []).get(k)!).push(first.date);
+      continue;
+    }
+    const sig = first.date + "|" + linesSig(ls, 1);
     (bySig.get(sig) ?? bySig.set(sig, []).get(sig)!).push({ date: first.date, voucher: first.voucher, ls });
   }
+  // 취소 전표는 그날이나 그 뒤의 가장 가까운 앞 묶음에서 한 장씩 뺀다.
+  const left = new Map<string, number>();
+  const byLines = new Map<string, string[]>();
+  for (const k of bySig.keys()) { const [d, ...rest] = k.split("|"); const lk = rest.join("|"); (byLines.get(lk) ?? byLines.set(lk, []).get(lk)!).push(d!); }
+  for (const [lk, dates] of byLines) {
+    const ds = [...dates].sort(), rs = [...(reversals.get(lk) ?? [])].sort();
+    ds.forEach((d, i) => {
+      const next = ds[i + 1];
+      const n = bySig.get(`${d}|${lk}`)!.length;
+      const mine = rs.filter((r) => r >= d && (next === undefined || r < next)).length;
+      left.set(`${d}|${lk}`, n - Math.min(n, mine));
+    });
+  }
   const groups: DupGroup[] = [];
-  for (const xs of bySig.values()) {
-    if (xs.length < 2) continue;
+  for (const [sig, xs] of bySig) {
+    if ((left.get(sig) ?? xs.length) < 2) continue;
     const ls = xs[0]!.ls;
     const t = ls.find((l) => tradeKey(l.tradeCode));
     groups.push({

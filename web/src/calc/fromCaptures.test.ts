@@ -44,7 +44,7 @@ describe("inputsFromCaptures", () => {
   });
   it("자료가 없으면 비우고 null", () => {
     const e = inputsFromCaptures({});
-    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], prevJournalRows: null, prevTrial: null, planRows: [], loanRows: [], openingAllRows: [], projectRows: [], paymentRows: [], overlap: [] });
+    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], prevJournalRows: null, prevTrial: null, planRows: [], loanRows: [], openingAllRows: [], projectRows: [], paymentRows: [], listGaps: [], overlap: [] });
   });
   it("bsflist_01 이 없으면 초기이월 null, 기준일이 없거나 이상하면 asOf null", () => {
     const e = inputsFromCaptures({
