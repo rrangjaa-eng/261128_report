@@ -56,7 +56,7 @@ export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, l
 // ── 돈이 오가는 일 ─────────────────────────────────────────
 
 export type Direction = "in" | "out";
-export type EventSource = "plan" | "payment" | "loan" | "tax" | "budget" | "receivable";
+export type EventSource = "plan" | "payment" | "loan" | "tax" | "budget" | "receivable" | "recurring";
 export interface CashEvent {
   id: string; date: string; direction: Direction; amount: number; source: EventSource;
   label: string;

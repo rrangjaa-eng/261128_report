@@ -62,7 +62,8 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const p = byCode.get(r.code);
     if (!p) continue; // 인트라넷에 없는 코드는 예산을 모름
     const closed = p.ceoApproved;
-    const spent = r.cost, requested = Math.round(r.pending.amount / (1 + VAT));
+    // 예산(실행가)은 프로젝트 전체 몫이므로 작년에 쓴 원가도 쓴 돈에 넣는다(whole = 올해 + 작년).
+    const spent = r.whole.cost, requested = Math.round(r.pending.amount / (1 + VAT));
     const committed = spent + requested;
     const amountUnknown = unknown.has(r.code);
     const remain = amountUnknown || p.budget === null ? null : p.budget - committed;
