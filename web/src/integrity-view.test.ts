@@ -75,3 +75,12 @@ describe("잇는 키 점검·계정코드 표", () => {
     expect(h).toContain("11900 대손&lt;충당금&gt;");
   });
 });
+
+describe("정합성 점검 요약", () => {
+  it("문제 있는 줄이 위로, 제목 줄에 개수", () => {
+    const h = renderIntegrity(rep());
+    const order = [...h.matchAll(/class="check is-(\w+)"/g)].map((m) => m[1]);
+    expect(order).toEqual(["fail", "fail", "unknown", "note", "ok", "ok", "ok"]);   // 마지막 ok 는 계정코드 표
+    expect(h).toContain("문제 2 · 확인 못 함 1 · 통과 3");
+  });
+});

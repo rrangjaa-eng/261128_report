@@ -75,6 +75,7 @@ export const STEPS = [
   { id: "plan", label: "위하고 자금계획", wehago: true },
   { id: "intranet_projects", label: "인트라넷 프로젝트 목록", wehago: false },
   { id: "intranet_payments", label: "인트라넷 지급 요청", wehago: false },
+  { id: "intranet_payment_details", label: "인트라넷 지급 요청 상세", wehago: false },
 ];
 
 const realDate = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };

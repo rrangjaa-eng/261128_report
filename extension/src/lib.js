@@ -11,11 +11,13 @@ export const SOURCES = {
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
   intranet_projects: { label: "인트라넷 프로젝트 목록", re: /^\/project\/index(\/\d+)?\/?$/ },
   intranet_payments: { label: "인트라넷 지급 요청", re: /^\/payment\/index(\/\d+)?\/?$/ },
+  // 0.5.0: 지급 요청서 보기(cmd=check, 읽기만). 프로젝트·업체·금액·지급일·품목·세부사항, 계좌는 은행과 끝 4자리만.
+  intranet_payment_details: { label: "인트라넷 지급 요청 상세", re: /^\/preview\/paymentwrite\/?$/ },
 };
 
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
 export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_opening"], String(url));
-export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments"], pathname);
+export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.
 const DROP_KEY = /(passw|^pw_|token|secret|^tel_|^cel_|phone|mobile|email|^em_|^zip|addr|^add_|account_no|acnum|bnkacct|card_no|no_card|ftnumber|profile_url|^ip_|social|jumin|no_res|연락처|전화|휴대|핸드폰|이메일|메일|주소|계좌|카드|주민|비밀번호)/i;
@@ -193,4 +195,58 @@ export function setRange(text, start, end) {
   return String(text)
     .replace(/(["']?start_date["']?\s*[:=]\s*["']?)\d{8}/, `$1${start}`)
     .replace(/(["']?end_date["']?\s*[:=]\s*["']?)\d{8}/, `$1${end}`);
+}
+
+// ── 인트라넷 지급 요청 상세(0.5.0) ──
+const PREVIEW = /\/preview\/paymentwrite\?pro_num=([0-9]{1,9})&(?:amp;)?quo_num=([0-9]{1,9}(?:,[0-9]{1,9}){0,49})&(?:amp;)?cmd=check(?![&\w])/;
+
+/** 목록 링크(javascript:payment_pop('...') 등) → 보기 쪽 쿼리 "pro_num=..&quo_num=..&cmd=check". 보기(cmd=check)가 아니면 null. */
+export function previewQuery(href) {
+  const m = String(href ?? "").match(PREVIEW);
+  return m ? `pro_num=${m[1]}&quo_num=${m[2]}&cmd=check` : null;
+}
+
+/** 계좌 글자 → 은행 이름과 번호 끝 4자리. 번호 원문은 남기지 않는다. 숫자가 4자리 안 되면 둘 다 빈 글자. */
+export function splitAccount(text) {
+  const t = String(text ?? "");
+  const digits = t.replace(/\D/g, "");
+  if (digits.length < 4) return { bank: "", tail: "" };
+  const bank = (t.replace(/\([^)]*\)/g, " ").match(/[가-힣A-Za-z]+/g) || [])[0] || "";
+  return { bank, tail: digits.slice(-4) };
+}
+
+const amountOf = (v) => { const t = String(v ?? "").replace(/[,\s원]/g, ""); return /^-?\d+$/.test(t) ? Number(t) : null; };
+const after = (cells, label) => { const i = cells.findIndex((c) => label.test(String(c).trim())); return i >= 0 ? String(cells[i + 1] ?? "").trim() : ""; };
+
+/** 보기 쪽에서 읽은 입력칸·표 칸·품목 표 → 한 줄. 계좌 원문은 버리고 은행·끝 4자리만 남긴다. */
+export function previewRow({ query, inputs, cells, items = [] }) {
+  const { bank, tail } = splitAccount(inputs.pay_account);
+  const projText = after(cells, /^프로젝트\s*명\s*:?$/);
+  const pm = projText.match(/^\s*\[([0-9A-Za-z-]+)\]\s*(.*)$/);
+  const q = new URLSearchParams(query);
+  const remark = String(inputs.pay_remark ?? "").split(/\r\n|\r|\n/).map((l) => l.trim()).filter(Boolean).join("\n").slice(0, 1000);
+  return scrub({
+    상세: query, pro_num: q.get("pro_num") ?? "", quo_num: q.get("quo_num") ?? "",
+    프로젝트: pm?.[1] ?? "", 프로젝트명: pm ? pm[2].trim() : projText,
+    업체명: after(cells, /^업체명$/) || String(inputs.quo_company ?? "").trim(),
+    금액: amountOf(inputs.pay_money), 지급희망일: String(inputs.pay_date ?? "").trim(), 은행: bank, 번호끝4: tail,
+    품목: items, 세부사항: remark,
+  });
+}
+
+const ymd = (v) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(0, 8) : ""; };
+
+/** 상세를 읽을 지급 요청: 목록 줄의 pro_num·quo_num(rowIds)이 있고 지급요청일이 기준일(YYYYMMDD) 90일 전부터(날짜를 모르면 읽음). 같은 주소는 한 번. */
+export function pickDetails(rows, today) {
+  const t = new Date(Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8) - 90));
+  const from = t.toISOString().slice(0, 10).replace(/-/g, "");
+  const out = [];
+  for (const r of rows) {
+    const q = r?.pro_num && r?.quo_num ? `pro_num=${r.pro_num}&quo_num=${r.quo_num}&cmd=check` : "";
+    if (!q || !previewQuery(`/preview/paymentwrite?${q}`) || out.includes(q)) continue;
+    const d = ymd(r.지급요청일);
+    if (d && d < from) continue;
+    out.push(q);
+  }
+  return out;
 }
