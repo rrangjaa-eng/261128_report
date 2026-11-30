@@ -166,7 +166,7 @@ ${table(["내용", "금액(원)|n", ""], [
 ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAccounts.map((c) => {
   const r = `acc-${c.code}`;
   const btn = c.subs.length ? `<button type="button" class="ev-btn" data-ev="${esc(r)}" aria-expanded="false">세목 ${c.subs.length}</button>` : "";
-  const subs = c.subs.length ? `<tr class="ev-row" id="ev-${esc(r)}" hidden><td colspan="4"><table class="ev"><thead><tr><th>세목</th><th class="n">${esc(p.month.label)}</th><th class="n">${esc(p.ytd.label)}</th></tr></thead><tbody>${c.subs.map((x) => `<tr id="r-acc-${esc(x.code)}"><td>${esc(x.code)} ${esc(x.name)}</td><td class="n">${won(x.month)}</td><td class="n">${won(x.ytd)}</td></tr>`).join("")}</tbody></table></td></tr>` : "";
+  const subs = c.subs.length ? `<tr class="ev-row" id="ev-${esc(r)}" hidden><td colspan="4"><table class="ev"><thead><tr><th>세목</th><th class="n">${esc(p.month.label)}</th><th class="n">${esc(p.ytd.label)}</th></tr></thead><tbody>${c.subs.map((x) => `<tr id="r-acc-${esc(x.code)}${x.code === c.code ? "-self" : ""}"><td>${esc(x.code)} ${esc(x.name)}</td><td class="n">${won(x.month)}</td><td class="n">${won(x.ytd)}</td></tr>`).join("")}</tbody></table></td></tr>` : "";
   return `<tr id="r-${esc(r)}"><td>${esc(c.name)}<span class="sub">${esc(c.code)}</span></td><td class="n">${won(c.month)}</td><td class="n">${won(c.ytd)}</td><td class="n">${btn}</td></tr>${subs}`;
 }), `<tr><th>비용 합계</th><td class="n">${won(m.costAccounts.reduce((a, c) => a + c.month, 0))}</td><td class="n">${won(m.costAccounts.reduce((a, c) => a + c.ytd, 0))}</td><td></td></tr>`)}
 </details>
