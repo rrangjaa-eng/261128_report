@@ -177,6 +177,8 @@ export function makeSample(): ReportModel {
     yearMonths: months.filter((m) => m.month.startsWith("2026")),
     nextYear: months.filter((m) => m.month.startsWith("2027")),
     projects,
+    plMonths: [95, 110, 150, 130, 160, 120, 105, 140, 190, 179, 142].map((r, i) => ({
+      month: `2026-${String(i + 1).padStart(2, "0")}`, revenue: r * M, cost: [88, 99, 128, 117, 135, 108, 96, 118, 160, 148, 121][i] * M })),
     advice: [
       { text: "12월 10~11일 급여·외주 대금이 나간 뒤 잔액이 4주 중 가장 낮습니다. 별빛자동차 미수금이 그 전에 들어오는지 확인하세요.", figure: 66_000_000, ref: "ar-r1" },
       { text: "연말 시상식은 요청된 비용까지 더하면 예산(실행가)을 넘습니다. 남은 외주 계약을 다시 보세요.", figure: 14_000_000, ref: "proj-P2611" },

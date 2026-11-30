@@ -9,7 +9,7 @@ const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export interface WeekRow { from: string; to: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; endExp: Won }
 /** end·low = 확정분만, endExp·lowExp = 예상까지 넣었을 때. */
-export interface Projection { weeks: WeekRow[]; low: { date: string; balance: Won }; lowExp: { date: string; balance: Won }; payTotal: Won }
+export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; weeks: WeekRow[]; low: { date: string; balance: Won }; lowExp: { date: string; balance: Won }; payTotal: Won }
 
 /** 4주 잔액. 체크된 금요일 출금만 payDate 에 나가는 것으로 더한다. 가장 낮은 날은 그날 움직임 뒤 잔액 기준. */
 export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
@@ -29,6 +29,7 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
   let bal = fw.opening, balExp = fw.opening;
   const start = fw.weeks[0]?.from ?? fw.payDate;
   let low = { date: start, balance: fw.opening }, lowExp = { ...low };
+  const days: Projection["days"] = [];
   const weeks = fw.weeks.map((w) => {
     let i = 0, o = 0, ei = 0, eo = 0;
     for (let t = toMs(w.from); t <= toMs(w.to); t += DAY) {
@@ -37,10 +38,11 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
       if (e) { ei += e.in; eo += e.out; balExp += e.in - e.out; }
       if (bal < low.balance) low = { date: d, balance: bal };
       if (balExp < lowExp.balance) lowExp = { date: d, balance: balExp };
+      days.push({ date: d, bal, balExp });
     }
     return { from: w.from, to: w.to, in: i, out: o, end: bal, expIn: ei, expOut: eo, endExp: balExp };
   });
-  return { weeks, low, lowExp, payTotal };
+  return { days, weeks, low, lowExp, payTotal };
 }
 
 /** 수익률(%), 매출이 0 이면 null. */

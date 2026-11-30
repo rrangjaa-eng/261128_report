@@ -232,3 +232,8 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .kdoc .annex { padding-top: 24px; border-top: 1px dashed #999; }
 @media print { .kdoc .annex { border-top: none; padding-top: 0; } }
 .kdoc .warn { color: #000; font-weight: 700; } .kdoc .sub.warn { font-weight: 400; }
+.kdoc .chart { margin: 8px 0 4px; }
+.sub-item > .chart { margin-left: 1.7em; }
+.kdoc .chart svg { display: block; max-width: 100%; height: auto; }
+@media (max-width: 560px) { .sub-item > .chart { margin-left: 0; } }
+@media print { .kdoc .chart { break-inside: avoid; } }

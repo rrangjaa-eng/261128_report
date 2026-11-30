@@ -92,6 +92,7 @@ export interface ReportModel {
   yearMonths: MonthFlow[];      // 올해 1월부터
   nextYear: MonthFlow[];        // 내년 1~6월
   projects: Project[];
+  plMonths: { month: string; revenue: Won; cost: Won }[];   // 올해 달마다 매출·비용(감가상각 빼기 전), 연간 그림용. 합 = profit.ytd
 
   // 본인 화면에만
   advice: Advice[];
