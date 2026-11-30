@@ -3,7 +3,8 @@
 import { parseLooseAmount, parsePercent, isBlank } from "./money";
 import { isRevenue, isCost } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
-import { daysBetween, lineId, normName } from "./util";
+import { daysBetween, lineId } from "./util";
+import { buildTradeIndex, resolveTrade, tradeKey } from "./trades";
 import type { CheckResult } from "./checks";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -73,7 +74,7 @@ export interface ProjectResults {
 
 /**
  * asOf(포함)까지 분개장 줄로 프로젝트별 확정 매출(매출 계정)·원가(accounts.ts isCost). 판관비는 프로젝트 원가가 아님.
- * 지급 요청이 이미 장부에 있는지: 같은 프로젝트의 원가 줄 중 거래처 이름(normName)이 같고 금액이 요청액 또는 요청액÷1.1(부가세 뺌, 반올림)과 같은 줄.
+ * 지급 요청이 이미 장부에 있는지: 파트너 이름으로 분개장 이름→거래처코드 표에서 코드를 찾고(여럿이면 확인 필요), 같은 프로젝트의 원가 줄 중 그 코드이고 금액이 요청액 또는 요청액÷1.1(부가세 뺌, 반올림)과 같은 줄.
  * 장부 줄 하나는 요청 하나에만 맞춘다. 후보가 둘 이상이면 맞추지 않고 ambiguous(확인 필요). 점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가(따로 셈).
  */
 export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string): ProjectResults {
@@ -111,15 +112,18 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
 
   const unreadablePayments: Unreadable[] = [];
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
+  const idx = buildTradeIndex(lines);
   for (const pay of payments) {
     const code = projectCode(pay.행사명);
     if (!code) continue;
     const amt = parseLooseAmount(pay.금액);
     if (amt === null) { unreadablePayments.push({ row: pay, reason: `금액을 읽을 수 없음: ${str(pay.금액)}` }); continue; }
-    const partner = normName(str(pay.파트너));
     const net = Math.round(amt / 1.1);
-    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && normName(l.tradeName) === partner && (l.debit === amt || l.debit === net));
     const r = get(code);
+    const t = resolveTrade(idx, str(pay.파트너));
+    if (t.status === "ambiguous") { r.ambiguous.push(`pay:${str(pay.번호)}`); continue; }
+    // 장부·자금계획에 없는 이름 = 장부에 아직 없는 거래처 → 장부에 없는 요청.
+    const cands = t.status === "ok" ? (costLines.get(code) ?? []).filter((l) => !used.has(l) && tradeKey(l.tradeCode) === t.code && (l.debit === amt || l.debit === net)) : [];
     // 후보가 여럿이거나, 앞서 정하지 못한 요청의 후보와 겹치면 확인 필요(후보는 따로 잡아 둠).
     if (cands.length > 1 || cands.some((l) => reserved.has(l))) { r.ambiguous.push(`pay:${str(pay.번호)}`); cands.forEach((l) => reserved.add(l)); continue; }
     if (cands.length === 1) { used.add(cands[0]!); continue; }

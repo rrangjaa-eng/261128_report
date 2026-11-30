@@ -5,7 +5,8 @@ import { parseAmount, parseLooseAmount, readPair } from "./money";
 import { inGroup, naturalAmount } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { accountBalances, type OpeningEntry } from "./ledger";
-import { addDays, addMonths, endOfMonth, lineId, monthOf, normName, daysBetween } from "./util";
+import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween } from "./util";
+import { tradeKey } from "./trades";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -203,7 +204,7 @@ export interface LoanResult {
 
 /**
  * 차입금현황: 만기가 from 다음 날~to 인 일시상환(ty_refund2 에 '일시')은 만기일에 잔액(mn_janac)만큼 출금.
- * 자금계획 지급에 같은 차입처(이름 비교 normName)·같은 금액이 만기 앞뒤 31일 안에 있으면 이미 있는 것으로 보고 더하지 않음.
+ * 자금계획 지급에 같은 차입처(거래처코드 tradeKey: 차입금현황 cd_trade = 자금계획 cd_trade)·같은 금액이 만기 앞뒤 31일 안에 있으면 이미 있는 것으로 보고 더하지 않음.
  */
 export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, to: string): LoanResult {
   const res: LoanResult = { events: [], matches: [], notModeled: [], unreadable: [] };
@@ -220,7 +221,7 @@ export function loanMaturities(loans: RawRow[], plan: PlanItem[], from: string, 
     if (due <= from) { res.notModeled.push({ loanId, tradeName, amount, due, type: `만기 지남(${type})` }); return; }
     if (!type.includes("일시")) { res.notModeled.push({ loanId, tradeName, amount, due, type }); return; }
     const hit = plan.find((p) => p.direction === "out" && !used.has(p.id) && p.amount === amount
-      && p.date > from && p.date <= to && normName(p.tradeName) === normName(tradeName) && Math.abs(daysBetween(due, p.date)) <= 31);
+      && p.date > from && p.date <= to && !!tradeKey(r.cd_trade) && tradeKey(p.tradeCode) === tradeKey(r.cd_trade) && Math.abs(daysBetween(due, p.date)) <= 31);
     if (hit) {
       used.add(hit.id);
       res.matches.push({ loanId, tradeName, amount, due, status: "inPlan", planId: hit.id });
