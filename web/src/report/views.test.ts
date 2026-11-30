@@ -93,7 +93,7 @@ describe("지급 요청 대조", () => {
     expect(own).toContain("요청 금액 12,100,000");
     expect(own).toContain("김민수 <span class=\"nowrap\">11/24</span>");
     const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 지급요청서 칸 없음(사용자 2026-11-30)
-    expect(h).toContain("[P2611] 시상식 음향");
+    expect(h).toContain(">연말 시상식</a></td><td>시상식 음향</td>");   // 프로젝트(코드로 찾은 이름)와 상세를 나눠서
     expect(h).not.toContain("지급요청서");
     expect(renderCeoWeek(m, { added: new Set() })).not.toContain("확인 필요 사항");   // 대표 보고엔 확인 필요 사항 없음(사용자 2026-11-30)
   });
@@ -141,5 +141,15 @@ describe("대표가 한 번에 알아보는 보고", () => {
     const h = renderCeoWeek(m, { added: new Set() });
     expect(h).toContain("<b>모자람.</b>");
 
+  });
+});
+
+describe("지급요청서 사유 나누기", () => {
+  it("[코드]는 프로젝트 코드로 찾고, 못 찾으면 코드 그대로, 대괄호가 없으면 상세만", async () => {
+    const { splitReason } = await import("./docs");
+    const m = makeSample();
+    expect(splitReason(m, "[P2611] 시상식 조명")).toEqual({ id: "P2611", project: "연말 시상식", detail: "시상식 조명" });
+    expect(splitReason(m, "[X999] 기타")).toEqual({ id: null, project: "X999", detail: "기타" });
+    expect(splitReason(m, "사무실 임차료")).toEqual({ id: null, project: "", detail: "사무실 임차료" });
   });
 });
