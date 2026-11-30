@@ -42,12 +42,13 @@ export function parseShareholders(text: string): Shareholder[] {
 }
 
 /**
- * 기준일: 결산할 해(year)를 고르면 그해 12월 31일, 아니면 오늘까지 분개장에 있는 가장 늦은 날짜(빈 달을 세지 않게).
+ * 기준일: 결산할 해(year)를 고르면 그해 12월 31일(해가 끝났을 때), 아니면 오늘까지 분개장에 있는 가장 늦은 날짜(빈 달을 세지 않게).
  * 분개장 날짜가 없으면 오늘.
  */
 export function pickAsOf(dates: string[], today: string, year?: number | null): string {
-  if (year) return `${year}1231`;
-  const past = dates.filter((d) => d <= today);
+  // 고른 해가 끝났으면 12월 31일. 아직 안 끝났으면 오늘까지(12월 31일로 두면 남은 달이 0으로 세어져 연말 어림이 작아짐).
+  if (year && `${year}1231` <= today) return `${year}1231`;
+  const past = dates.filter((d) => d <= today && (!year || d.startsWith(String(year))));
   return past.length ? past.reduce((a, b) => (b > a ? b : a)) : today;
 }
 
