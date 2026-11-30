@@ -42,7 +42,7 @@ export const projectKey = (r: RawRow) => (str(r.pro_num) ? `pro:${str(r.pro_num)
 
 /** 자금계획 상세 조각들 → 계획 줄(조각끼리 겹친 같은 줄은 한 번만). part = 그 줄이 나온 조각 열쇠.
  *  같은 줄 = 예정일·입출금·자금항목·거래처코드·금액·비고가 모두 같은 줄(예정일이 다르면 다른 줄). */
-export function planFromParts(parts: PartRows<RawRow>[]): { items: (PlanItem & { part: string })[]; unreadable: number; dropped: number } {
+export function planFromParts(parts: PartRows<RawRow>[]): { items: (PlanItem & { part: string })[]; unreadable: number; dropped: number; zero: number } {
   let unreadable = 0;
   const parsed = parts.map((p) => {
     const ym = planMonthOf(p.key);
@@ -52,5 +52,7 @@ export function planFromParts(parts: PartRows<RawRow>[]): { items: (PlanItem & {
     return { key: p.key, at: p.at, rows: r.items.map((it) => ({ ...it, id: `${it.id}@${ym ?? p.key}`, part: p.key })) };
   });
   const r = dedupeAcrossParts(parsed, (x) => [x.date, x.direction, x.itemCode, x.tradeCode, x.amount, x.remark].join("\u0000"));
-  return { items: r.rows, unreadable, dropped: r.dropped };
+  // 0원 줄은 들고 나는 돈이 없어 표에 '0'으로만 보인다 → 뺀다(수는 zero 로 알림).
+  const items = r.rows.filter((x) => x.amount !== 0);
+  return { items, unreadable, dropped: r.dropped, zero: r.rows.length - items.length };
 }
