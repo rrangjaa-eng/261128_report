@@ -14,6 +14,7 @@ import { dividendPlan, type Shareholder } from "./dividend";
 import { budgetDraft, type MonthActual } from "./budget";
 import { annualClosingSummary } from "./annual";
 import { groupOf } from "./classify";
+import { closingSelfCheck } from "./selfcheck";
 
 export type ClosingAnswers = Answers & TaxAnswers & {
   carryLoss?: number | null;
@@ -62,6 +63,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
   const asOf = pickAsOf(lines.map((l) => l.date), today, year);
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const st = statementsFrom(opening, lines, asOf);
+  const selfCheck = closingSelfCheck(st, opening, lines, inp.trial);
   const revenueYear = st.revenue * annualFactor(st);
   const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
   const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null };
@@ -119,7 +121,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
     ...(badDebt.amount ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
   return {
-    asOf, years, closingYear: year, sme, st, now, yearEnd, adjNow, adjYear, credits, badDebt, hasOpening: !!inp.opening,
+    asOf, years, closingYear: year, sme, st, selfCheck, now, yearEnd, adjNow, adjYear, credits, badDebt, hasOpening: !!inp.opening,
     credit, netIncome, surplus, surplusInputs: si, dividend, distributable, budget, budgetMissing,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),

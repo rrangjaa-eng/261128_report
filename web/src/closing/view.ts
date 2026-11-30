@@ -68,6 +68,15 @@ function questionForm(qs: Question[], extra: string, answered: Pick<Question, "k
 <button type="submit" class="tool-btn">답 저장하고 다시 판정</button></form></details>`;
 }
 
+const CHECK_STATE = { ok: "통과", fail: "어긋남", unknown: "확인 못 함" } as const;
+/** 결산 숫자 점검: 어긋남이 먼저 보이게. 회사 숫자를 밖으로 보내지 않고 이 화면에서 맞는지 본다. */
+function selfCheckHtml(m: ClosingModel) {
+  const rank = { fail: 0, unknown: 1, ok: 2 } as const;
+  const items = [...m.selfCheck].sort((a, b) => rank[a.status] - rank[b.status]).map((c) =>
+    `<li class="check is-${c.status}"><span class="check-state">${CHECK_STATE[c.status]}</span><span class="check-title">${esc(c.title)}</span><span class="check-note">${esc(c.detail)}</span></li>`).join("");
+  return `<div class="closing-check"><h4>결산 숫자 점검</h4><ul class="check-list">${items}</ul></div>`;
+}
+
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
 /** 결산 칸의 네 부분(한 번에 하나만 보임). */
@@ -89,7 +98,6 @@ export function renderClosing(m: ClosingModel, part: Part = "tax"): string {
     st.officerLoan > 0 ? `<label class="q"><span class="q-label">가지급금이 대표·임직원에게 빌려준 돈인가요?</span><select data-q="officerLoan"><option value="">모름</option><option>예</option><option>아니오</option></select><span class="meta">그렇다면 인정이자를 이익에 더합니다.</span></label>` : "",
   ].join("");
   const warn = [
-    st.unknownAccounts.length ? `종류를 모르는 계정 ${st.unknownAccounts.length}개는 빼고 셌습니다(${esc(st.unknownAccounts.slice(0, 5).join(", "))}).` : "",
     m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(받을 돈·차입금·선납세금)가 덜 맞을 수 있습니다.",
   ].filter(Boolean).map((t) => `<p class="tool-warn">${t}</p>`).join("");
   const count = (v: Verdict) => credits.results.filter((r) => r.verdict === v).length;
@@ -98,6 +106,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax"): string {
   const cpart = (k: Part, body: string) => `<div class="cpart" data-part="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const more = renderMore(m);
   return `<section class="closing"><div class="block-head"><h2>결산·세금 준비</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값</span></div>
+${selfCheckHtml(m)}
 <dl class="figs">
 <div class="fig"><dt>법인세 더 낼 돈<small>연말 어림</small></dt><dd>${won(payable)}</dd></div>
 <div class="fig"><dt>감면·공제<small>해당 · 확인 필요 · 조건부</small></dt><dd>${count("해당")} · ${count("확인 필요")} · ${count("조건 되면 가능")}</dd></div>
