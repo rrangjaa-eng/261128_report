@@ -6,8 +6,11 @@ import { runIntegrity } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
 import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
+import { makeClosing } from "./closing/ui";
 
-const store = makeStore(indexedDbBackend());
+const backend = indexedDbBackend();
+const store = makeStore(backend);
+const closing = makeClosing(document.getElementById("closing")!, backend);
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -51,6 +54,7 @@ async function showOverview(extensionOk = true) {
   if (seq !== renderSeq) return ok;
   const all = mergeCaptures(fromExt, uploads);
   $("checks").innerHTML = renderChecks(all);
+  closing.show(all).catch(() => {});
   $("overview").innerHTML = renderOverview(profile(all));
   return ok;
 }

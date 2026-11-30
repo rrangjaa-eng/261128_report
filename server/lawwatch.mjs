@@ -1,0 +1,82 @@
+// 국가법령정보센터 Open API 중계. 보내는 것은 법령 이름·조문 번호(와 OC)뿐 — 회사 자료는 절대 안 보낸다.
+// ※ 작성 때 law.go.kr 접속이 막혀 실제 응답 모양은 확인 못 함 — 응답 읽기는 너그럽게 짰다.
+import { createHash } from "node:crypto";
+
+const BASE = "https://www.law.go.kr/DRF/";
+export const LAWS = ["법인세법", "법인세법 시행령", "법인세법 시행규칙", "조세특례제한법", "조세특례제한법 시행령",
+  "소득세법", "소득세법 시행령", "상법", "지방세법"];
+
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const squash = (s) => String(s ?? "").replace(/\s/g, "");
+
+// 응답 JSON 안의 모든 객체.
+function* walk(o) {
+  if (Array.isArray(o)) for (const v of o) yield* walk(v);
+  else if (o && typeof o === "object") { yield o; for (const v of Object.values(o)) yield* walk(v); }
+}
+
+// 조문 글: 조문단위 안의 조문내용·항내용·호내용·목내용만 (부칙·개정문·제개정이유 등은 뺌).
+// 조문단위가 여럿이면 조문번호·조문가지번호가 요청과 같은 것만. 번호가 없으면 그대로 받는다.
+const ARTICLE_KEYS = new Set(["조문내용", "항내용", "호내용", "목내용"]);
+function texts(o, jo, sub) {
+  const units = [];
+  for (const d of walk(o)) if (d["조문단위"] !== undefined) units.push(...[d["조문단위"]].flat());
+  const mine = units.filter((u) => u && typeof u === "object" && (u["조문번호"] === undefined
+    || (Number(u["조문번호"]) === jo && Number(u["조문가지번호"] ?? 0) === sub)));
+  const out = [];
+  for (const u of mine) for (const d of walk(u)) for (const [k, v] of Object.entries(d)) {
+    if (!ARTICLE_KEYS.has(k)) continue;
+    if (typeof v === "string") out.push(v);
+    else if (Array.isArray(v) && v.every((x) => typeof x === "string")) out.push(v.join(" "));
+  }
+  return out.map((x) => x.trim()).filter(Boolean).join("\n");
+}
+
+// 오늘(ymd) 시행 중인 것 = 시행일자 ≤ 오늘 중 가장 늦은 것. 없으면 가장 이른 것.
+function inForce(cands, ymd) {
+  const ok = cands.filter((c) => c.effective && c.effective <= ymd);
+  if (ok.length) return ok.reduce((a, b) => (b.effective > a.effective ? b : a));
+  return cands.reduce((a, b) => ((b.effective || "99999999") < (a.effective || "99999999") ? b : a), cands[0]);
+}
+
+export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), ttlMs = 12 * 3600e3 }) {
+  const cache = new Map();
+  const getJson = async (path, params) => {
+    const r = await fetchImpl(BASE + path + "?" + new URLSearchParams({ OC: oc, target: "law", type: "JSON", ...params }));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  };
+
+  return async function lookup({ law, jo, sub = 0 }) {
+    if (!LAWS.includes(law) || !isInt(jo, 1, 9999) || !isInt(sub, 0, 99)) return { status: 400, error: "허용되지 않은 조문 요청" };
+    if (!oc) return { status: 503, error: "LAW_OC 없음" };
+    const key = `${law}|${jo}|${sub}`;
+    const hit = cache.get(key);
+    if (hit && now() - hit.at < ttlMs) return hit.result;
+
+    // 시행일은 한국 날짜로 비교한다.
+    const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(now())).replace(/-/g, "");
+    let result;
+    try {
+      const found = await getJson("lawSearch.do", { query: law, display: "20" });
+      const cands = [];
+      for (const d of walk(found)) {
+        const mst = d["법령일련번호"] ?? d["MST"];
+        if (squash(d["법령명한글"] ?? d["법령명"]) === squash(law) && mst)
+          cands.push({ mst: String(mst), effective: String(d["시행일자"] ?? "") });
+      }
+      if (!cands.length) return { status: 404, error: "조문을 찾지 못함" };
+      const pick = inForce(cands, ymd);
+      const JO = String(jo).padStart(4, "0") + String(sub).padStart(2, "0");
+      const text = texts(await getJson("lawService.do", { MST: pick.mst, JO }), jo, sub);
+      if (!text) return { status: 404, error: "조문을 찾지 못함" };
+      result = { status: 200, law, jo, sub, title: `제${jo}조${sub ? "의" + sub : ""}`, mst: pick.mst,
+        effective: pick.effective, text, hash: createHash("sha256").update(text).digest("hex"),
+        fetchedAt: new Date(now()).toISOString() };
+    } catch {
+      return { status: 502, error: "법령정보센터 응답을 읽지 못함" };
+    }
+    cache.set(key, { at: now(), result });
+    return result;
+  };
+}

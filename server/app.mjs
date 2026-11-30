@@ -14,8 +14,8 @@ function send(res, status, body, type = "text/plain; charset=utf-8") {
   res.end(body);
 }
 
-// check: 요청 머리글 → {ok, email}. root: 만든 화면 폴더(dist).
-export function makeHandler({ check, root }) {
+// check: 요청 머리글 → {ok, email}. root: 만든 화면 폴더(dist). law: 조문 중계(lawwatch.mjs, 없으면 503).
+export function makeHandler({ check, root, law }) {
   const base = normalize(root + sep);
   return async function handle(req, res) {
     const who = await check(req.headers);
@@ -24,6 +24,12 @@ export function makeHandler({ check, root }) {
     const url = new URL(req.url || "/", "http://x");
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
     if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
+    if (url.pathname === "/api/law") {
+      const q = url.searchParams, num = (v) => (v === null || v === "" ? undefined : Number(v));
+      const r = law ? await law({ law: q.get("law") || "", jo: num(q.get("jo")), sub: num(q.get("sub")) ?? 0 })
+        : { status: 503, error: "법령 중계 없음" };
+      return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
+    }
 
     let path = decodeURIComponent(url.pathname);
     if (path.endsWith("/")) path += "index.html";

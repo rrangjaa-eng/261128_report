@@ -1,0 +1,128 @@
+// 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
+import type { Captures } from "../localstore";
+import { inputsFromCaptures } from "../calc/fromCaptures";
+import { normalizeJournal } from "../calc/journal";
+import { normalizeOpening } from "../calc/ledger";
+import { statementsFrom } from "./statements";
+import { taxAdjustments, estimateTax, type TaxAnswers } from "./corptax";
+import { judgeCredits, answeredQuestions, type Answers } from "./credits";
+import { badDebtHint } from "./baddebt";
+import { corpTax } from "./rules";
+import { creditPreview, type NonfinKey } from "./creditrating";
+import { surplusInputsFrom, surplusPlan } from "./surplus";
+import { dividendPlan, type Shareholder } from "./dividend";
+import { budgetDraft, type MonthActual } from "./budget";
+import { annualClosingSummary } from "./annual";
+import { groupOf } from "./classify";
+
+export type ClosingAnswers = Answers & TaxAnswers & {
+  carryLoss?: number | null;
+  /** 신용평가 비재무(cr_age 등), 작년 등급·작년 같은 기간 매출. */
+  [k: `cr_${string}`]: string | number | undefined;
+  prevRevenue?: number; shareholders?: string;
+  /** 예산: 성장률·급여 인상률·물가(%) */
+  bg_growth?: number; bg_raise?: number; bg_inflation?: number; cashDividend?: number;
+  /** 결산할 해(비우면 오늘까지의 올해). */
+  closingYear?: number;
+};
+
+const num = (s: string | undefined) => {
+  const t = (s ?? "").replace(/[,\s원%]/g, "");
+  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
+};
+
+/** 한 줄에 한 명: "이름 / 지분% / 미성년(예·아니오) / 연 근로소득 / 다른 금융소득". 금액 쉼표와 헷갈리지 않게 / 로 나눈다. 빈 칸은 모름(null). */
+export function parseShareholders(text: string): Shareholder[] {
+  return text.split(/\n/).map((l) => l.split("/").map((x) => x.trim())).filter((c) => c[0])
+    .map(([name, share, minor, wage, fin]) => ({
+      name: name!, share: (num(share) ?? 0) / 100, minor: minor === "예",
+      wage: num(wage), otherFinancial: num(fin), otherIncome: null,
+    }));
+}
+
+/**
+ * 기준일: 결산할 해(year)를 고르면 그해 12월 31일, 아니면 오늘까지 분개장에 있는 가장 늦은 날짜(빈 달을 세지 않게).
+ * 분개장 날짜가 없으면 오늘.
+ */
+export function pickAsOf(dates: string[], today: string, year?: number | null): string {
+  if (year) return `${year}1231`;
+  const past = dates.filter((d) => d <= today);
+  return past.length ? past.reduce((a, b) => (b > a ? b : a)) : today;
+}
+
+/** 중소기업 매출 상한(업종과 상관없이 넘으면 아님). */
+const SME_CEILING = 1500e8;
+
+export function buildClosing(c: Captures, answers: ClosingAnswers, today: string) {
+  const inp = inputsFromCaptures(c);
+  if (!inp.journalRows.length) return null;
+  const { lines } = normalizeJournal(inp.journalRows);
+  const years = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();
+  const year = typeof answers.closingYear === "number" && years.includes(answers.closingYear) ? answers.closingYear : null;
+  const asOf = pickAsOf(lines.map((l) => l.date), today, year);
+  const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
+  const st = statementsFrom(opening, lines, asOf);
+  const revenueYear = st.months ? (st.revenue * 12) / st.months : st.revenue;
+  const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
+  const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null };
+  const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
+
+  const adjNow = taxAdjustments(st, lines, taxA);
+  const adjYear = taxAdjustments(st, lines, taxA, { yearEnd: true });
+  const plainYear = estimateTax(st, adjYear, { yearEnd: true, carryLoss, sme });
+  // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위).
+  const credits = judgeCredits({ st, lines, answers, computedTax: corpTax(plainYear.base, st.year) });
+  const yearEnd = estimateTax(st, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme });
+  const now = estimateTax(st, adjNow, { carryLoss, sme });
+
+  // 신용평가 미리보기: 업력은 설립일 답에서
+  const nonfin: Partial<Record<NonfinKey, string>> = {};
+  for (const k of ["ceo", "delinq", "tax", "suit", "exp", "cert", "audit", "site"] as NonfinKey[]) {
+    const v = answers[`cr_${k}`];
+    if (v !== undefined && v !== "") nonfin[k] = String(v);
+  }
+  if (answers.founded) nonfin.age = String(Math.max(0, st.year - Number(String(answers.founded).slice(0, 4))));
+  const credit = creditPreview(st, {
+    prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
+    nonfin, lastYear: answers.cr_lastGrade ? { grade: String(answers.cr_lastGrade) } : undefined,
+  });
+
+  // 이익잉여금처분: 올해 순이익 = 연말 어림 세전이익 − 법인세 − 지방소득세
+  const netIncome = yearEnd.pretax - yearEnd.afterCredits - yearEnd.local;
+  const si = surplusInputsFrom(st);
+  const people = answers.shareholders ? parseShareholders(answers.shareholders) : [];
+  // 배당 가능 한도(어림): 처분 전 이익잉여금을 이익준비금(10%)과 함께 나눌 수 있는 만큼
+  const distributable = Math.max(0, Math.floor(((si.carriedForward ?? 0) + netIncome) / 1.1));
+  const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
+  const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0;
+  const surplus = surplusPlan({ ...si, netIncome, cashDividend, year: st.year });
+
+  // 내년 예산 초안: 올해 달별 실적
+  const monthly = new Map<number, MonthActual>();
+  for (const l of lines) {
+    if (l.date < `${st.year}0101` || l.date > asOf) continue;
+    const g = groupOf(l.account, l.accountName);
+    if (g !== "매출" && g !== "원가" && g !== "판관비") continue;
+    const mo = Number(l.date.slice(4, 6));
+    const r = monthly.get(mo) ?? { month: mo, revenue: 0, cogs: 0, sga: 0 };
+    if (g === "매출") r.revenue += l.credit - l.debit; else if (g === "원가") r.cogs += l.debit - l.credit; else r.sga += l.debit - l.credit;
+    monthly.set(mo, r);
+  }
+  const pct = (v: unknown) => (typeof v === "number" ? v / 100 : 0);
+  const budget = budgetDraft({ st, monthly: [...monthly.values()].sort((a, b) => a.month - b.month),
+    growth: pct(answers.bg_growth), raise: pct(answers.bg_raise), inflation: pct(answers.bg_inflation) });
+  const budgetMissing = (["bg_growth", "bg_raise", "bg_inflation"] as const).filter((k) => typeof answers[k] !== "number");
+
+  const badDebt = badDebtHint(st, yearEnd.base);
+  const todos = [
+    ...credits.results.filter((r) => r.verdict === "조건 되면 가능" && r.howTo).slice(0, 2).map((r) => `${r.name} 검토 — ${r.howTo}`),
+    ...(badDebt.amount ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
+  ];
+  return {
+    asOf, years, closingYear: year, sme, st, now, yearEnd, adjNow, adjYear, credits, badDebt, hasOpening: !!inp.opening,
+    credit, netIncome, surplus, surplusInputs: si, dividend, distributable, budget, budgetMissing,
+    annual: annualClosingSummary({ credit, todos }),
+    answeredQuestions: answeredQuestions(answers),
+  };
+}
+export type ClosingModel = NonNullable<ReturnType<typeof buildClosing>>;
