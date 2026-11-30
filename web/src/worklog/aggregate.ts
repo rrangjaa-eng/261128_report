@@ -1,0 +1,158 @@
+// 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
+// 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
+import type { Case, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
+import { REDO_CAUSES } from "./model";
+import { AREAS, entryKind } from "./model";
+
+// ───────── 기간 ─────────
+const toDate = (s: string) => new Date(s + "T00:00:00Z");
+const fromDate = (d: Date) => d.toISOString().slice(0, 10);
+export const addDays = (s: string, n: number) => { const d = toDate(s); d.setUTCDate(d.getUTCDate() + n); return fromDate(d); };
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+export const weekday = (s: string) => WD[toDate(s).getUTCDay()]!;
+
+/** 그 날짜가 든 기간(주 = 월~일). */
+export function periodOf(kind: ReportKind, date: string): { start: string; end: string } {
+  if (kind === "week") { const dow = (toDate(date).getUTCDay() + 6) % 7; const start = addDays(date, -dow); return { start, end: addDays(start, 6) }; }
+  if (kind === "month") { const start = date.slice(0, 8) + "01"; const n = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).getUTCDate(); return { start, end: date.slice(0, 8) + String(n).padStart(2, "0") }; }
+  return { start: date.slice(0, 4) + "-01-01", end: date.slice(0, 4) + "-12-31" };
+}
+/** 바로 앞 기간. */
+export const prevPeriod = (kind: ReportKind, start: string) => periodOf(kind, addDays(start, -1));
+export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+export const md = (d: string) => `${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+export function periodLabel(kind: ReportKind, start: string, end: string): string {
+  if (kind === "week") return `${dot(start)}(${weekday(start)}) ~ ${md(end)}(${weekday(end)})`;
+  if (kind === "month") return `${start.slice(0, 4)}년 ${+start.slice(5, 7)}월`;
+  return `${start.slice(0, 4)}년`;
+}
+const inP = (d: string | undefined, s: string, e: string) => !!d && d >= s && d <= e;
+
+// ───────── 성과 단위 ─────────
+export interface Unit {
+  key: string;                    // c:<사안 id> 또는 e:<일지 id>
+  title: string; area: Area; kind: WorkKind;
+  case: Case | null;
+  entries: Entry[];               // 날짜순, 지운 것 빼고
+  confirmedOn: string | null;     // 결과가 처음 확인된 날
+  endedOn: string | null;         // 성과 없이 끝낸 날
+}
+
+const live = <T extends { deleted?: true }>(xs: T[]) => xs.filter((x) => !x.deleted);
+const byDate = (a: Entry, b: Entry) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt < b.createdAt ? -1 : 1);
+const hasResult = (e: Entry) => !!e.detail?.result?.trim() && !!e.detail?.resultDate;
+
+export function units(wl: Worklog): Unit[] {
+  const entries = live(wl.entries).sort(byDate);
+  const out: Unit[] = [];
+  for (const c of live(wl.cases)) {
+    const es = entries.filter((e) => e.caseId === c.id);
+    out.push({ key: `c:${c.id}`, title: c.title, area: c.area, kind: c.kind && c.kind !== "정기" ? c.kind : "이슈", case: c, entries: es, confirmedOn: firstResult(es), endedOn: c.endedOn ?? null });
+  }
+  const caseIds = new Set(live(wl.cases).map((c) => c.id));
+  for (const e of entries) if ((!e.caseId || !caseIds.has(e.caseId)) && entryKind(e) !== "정기") {
+    out.push({ key: `e:${e.id}`, title: e.text, area: e.area, kind: entryKind(e), case: null, entries: [e], confirmedOn: hasResult(e) ? e.detail!.resultDate! : null, endedOn: null });
+  }
+  return out;
+}
+function firstResult(es: Entry[]): string | null {
+  const ds = es.filter(hasResult).map((e) => e.detail!.resultDate!).sort();
+  return ds[0] ?? null;
+}
+
+/** 기간 끝날 기준 상태. */
+export type UnitState = "결과 확인" | "결정 대기" | "진행 중" | "끝남";
+export function stateAt(u: Unit, end: string): UnitState {
+  if (u.confirmedOn && u.confirmedOn <= end) return "결과 확인";
+  if (u.endedOn && u.endedOn <= end) return "끝남";
+  return pendingDecision(u, end) ? "결정 대기" : "진행 중";
+}
+/** 기간 끝까지의 마지막 '결정 필요' 뒤에 받은 결정이 없으면 결정 대기. */
+export function pendingDecision(u: Unit, end: string): string | null {
+  let need: string | null = null;
+  for (const e of u.entries) {
+    if (e.date > end) break;
+    const d = e.detail;
+    if (d?.decision && d.decision.date <= end) need = null;
+    if (d?.decisionNeeded?.trim()) need = d.decisionNeeded.trim();
+  }
+  return need;
+}
+export function latestNext(u: Unit, end: string) {
+  let n: { what: string; who: string; due: string; date: string } | null = null;
+  for (const e of u.entries) if (e.date <= end && e.detail?.next?.what?.trim()) n = { ...e.detail.next, date: e.date };
+  return n;
+}
+
+// ───────── 기간 집계 ─────────
+export interface QtyTotal { item: string; unit: string; amount: number; areas: Area[]; entries: number }
+export interface Period {
+  kind: ReportKind; start: string; end: string;
+  entries: Entry[];               // 기간 안 일지(업무 기록 수 = 길이)
+  qty: QtyTotal[];                // 처리량: 항목·단위가 같은 것끼리만 합침
+  achievements: Unit[];           // 결과 확인일이 기간 안
+  progressed: Unit[];             // 기간 안에 기록이 있으나 기간 끝까지 결과 확인 전(발견·진행)
+  open: Unit[];                   // 기간 끝날 기준 진행 중·결정 대기(후속 관리)
+  decisions: { unit: Unit | null; entry: Entry }[];   // 기간 안에 받은 경영진 결정
+  byArea: { area: Area; entries: number }[];
+  redo: RedoTotal[];              // 다시 작업: 원인별 기록 수·처리량
+}
+export interface RedoTotal { cause: RedoCause; entries: number; qty: { item: string; unit: string; amount: number }[]; depts: string[] }
+
+export function aggregate(wl: Worklog, kind: ReportKind, start: string, end: string): Period {
+  const all = units(wl);
+  const entries = live(wl.entries).filter((e) => inP(e.date, start, end)).sort(byDate);
+  const qmap = new Map<string, QtyTotal>();
+  for (const e of entries) for (const q of e.qty) {
+    const k = `${q.item.trim()}|${q.unit.trim()}`;
+    const t = qmap.get(k) ?? { item: q.item.trim(), unit: q.unit.trim(), amount: 0, areas: [], entries: 0 };
+    t.amount += q.amount; t.entries++;
+    if (!t.areas.includes(e.area)) t.areas.push(e.area);
+    qmap.set(k, t);
+  }
+  const touched = (u: Unit) => u.entries.some((e) => inP(e.date, start, end));
+  const started = (u: Unit) => (u.entries[0]?.date ?? u.case?.createdAt.slice(0, 10) ?? "9999") <= end;
+  const unitOf = new Map<string, Unit>();
+  for (const u of all) for (const e of u.entries) unitOf.set(e.id, u);
+  return {
+    kind, start, end, entries,
+    qty: [...qmap.values()].sort((a, b) => AREAS.indexOf(a.areas[0]!) - AREAS.indexOf(b.areas[0]!) || a.item.localeCompare(b.item, "ko")),
+    achievements: all.filter((u) => inP(u.confirmedOn ?? undefined, start, end) && !shownIn(wl, kind, start).has(u.key)),
+    progressed: all.filter((u) => touched(u) && !(u.confirmedOn && u.confirmedOn <= end) && !(u.endedOn && u.endedOn <= end)),
+    open: all.filter((u) => started(u) && ["진행 중", "결정 대기"].includes(stateAt(u, end))),
+    decisions: live(wl.entries).filter((e) => e.detail?.decision && inP(e.detail.decision.date, start, end)).sort((a, b) => (a.detail!.decision!.date < b.detail!.decision!.date ? -1 : 1))
+      .map((e) => ({ unit: unitOf.get(e.id) ?? null, entry: e })),
+    redo: redoTotals(entries),
+    byArea: AREAS.map((area) => ({ area, entries: entries.filter((e) => e.area === area).length })).filter((x) => x.entries),
+  };
+}
+
+/** 같은 종류의 다른 기간 확정본에 이미 성과로 실린 단위(확인일을 나중에 고쳐도 다시 세지 않게, 검토 반영 2026-11-30). */
+export function shownIn(wl: Worklog, kind: ReportKind, start: string): Set<string> {
+  const out = new Set<string>();
+  for (const r of wl.reports) if (!r.deleted && r.kind === kind && r.start !== start && r.confirmed)
+    for (const x of r.confirmed.items) { const m = /^(?:a|s):(.+)$/.exec(x.key); if (m) out.add(m[1]!); }
+  return out;
+}
+/** 이 단위가 실린 확정본(종류·기간). 고칠 때 알림용. */
+export function confirmedWith(wl: Worklog, unitKey: string) {
+  return wl.reports.filter((r) => !r.deleted && r.confirmed?.items.some((x) => x.key === `a:${unitKey}` || x.key === `s:${unitKey}`)).map((r) => ({ kind: r.kind, start: r.start, end: r.end, version: r.version }));
+}
+
+/** 전월 대비: 두 기간 모두 같은 항목·단위가 있는 처리량만(없으면 비교하지 않는다). */
+export function compareQty(now: QtyTotal[], prev: QtyTotal[]) {
+  return now.flatMap((t) => {
+    const p = prev.find((x) => x.item === t.item && x.unit === t.unit);
+    return p ? [{ item: t.item, unit: t.unit, now: t.amount, prev: p.amount }] : [];
+  });
+}
+
+function redoTotals(entries: Entry[]): RedoTotal[] {
+  return REDO_CAUSES.flatMap((cause) => {
+    const es = entries.filter((e) => e.redo?.cause === cause);
+    if (!es.length) return [];
+    const q = new Map<string, { item: string; unit: string; amount: number }>();
+    for (const e of es) for (const x of e.qty) { const k = `${x.item.trim()}|${x.unit.trim()}`; const t = q.get(k) ?? { item: x.item.trim(), unit: x.unit.trim(), amount: 0 }; t.amount += x.amount; q.set(k, t); }
+    return [{ cause, entries: es.length, qty: [...q.values()], depts: [...new Set(es.map((e) => e.redo!.dept?.trim()).filter((x): x is string => !!x))] }];
+  });
+}

@@ -11,13 +11,23 @@ import { mountOwn } from "./report/ownPage";
 import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
+import { mountWorklog } from "./worklog/ui";
+import { factsFrom } from "./worklog/facts";
+import { ledgerFrom, setLedger } from "./worklog/ledger";
+import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
+import type { SiteEvent } from "./worklog/model";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!);
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul() });
+// 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
+const worklog = mountWorklog(document.getElementById("worklog")!, backend, { onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); } });
+/** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
+const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(() => {}); };
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => logEvents([ev]));
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(),
+  onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -27,8 +37,8 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 메뉴: 주소의 #home·#own·#report·#mgmt·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "own", "report", "mgmt", "pay", "closing", "data"] as const;
+// 메뉴: 주소의 #home·#own·#report·#mgmt·#log·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "own", "report", "mgmt", "log", "pay", "closing", "data"] as const;
 function showTab() {
   // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
   const [want = "", sub] = location.hash.slice(1).split("/");
@@ -100,8 +110,15 @@ async function showOverview(extensionOk = true) {
   const summaries = profile(all);
   $("sources").innerHTML = renderSources(summaries);
   transfer.show(all);
+  try {
+    const inp = inputsFromCaptures(all), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+    setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
+  } catch { setLedger(null); }
+  worklog.setData(factsFrom(all));
   const report = integrityOf(all);
   $("checks").innerHTML = renderChecks(report);
+  // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
+  if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
   const m = await closing.show(all).catch(() => null);
   await own.show(all).catch(() => {});
   await reportPage.show().catch(() => {});
@@ -130,6 +147,7 @@ function renderChecks(r: ReturnType<typeof integrityOf>): string {
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
 async function watchRun() {
   const btn = $("collect") as HTMLButtonElement;
+  let sawRunning = false;
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
     if (!r.ok || !r.value?.ok) { btn.disabled = false; return; }
@@ -137,7 +155,12 @@ async function watchRun() {
     $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함") });
     btn.disabled = r.value.running;
     btn.textContent = r.value.running ? "모으는 중…" : "지금 모으기";
-    if (!r.value.running) { await showOverview(); return; }
+    if (!r.value.running) {
+      // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
+      if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
+      await showOverview(); return;
+    }
+    sawRunning = true;
     await new Promise((res) => setTimeout(res, 1000));
   }
 }

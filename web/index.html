@@ -16,6 +16,7 @@
         <a href="#own" data-tab="own">본인 확인표</a>
         <a href="#report" data-tab="report">대표 보고</a>
         <a href="#mgmt" data-tab="mgmt">경영관리 보고</a>
+        <a href="#log" data-tab="log">업무일지</a>
         <a href="#pay" data-tab="pay">지급</a>
         <a href="#closing" data-tab="closing">결산·세금</a>
         <a href="#data" data-tab="data">자료</a>
@@ -26,6 +27,7 @@
   <main>
     <div class="page" id="page-home">
       <div id="figures"></div>
+      <div id="wl-alert"></div>
       <div class="collect">
         <button type="button" id="collect" disabled>지금 모으기</button>
         <p class="status" id="status">확장 프로그램 확인 중…</p>
@@ -43,6 +45,9 @@
     </div>
     <div class="page" id="page-mgmt" hidden>
       <div id="mgmt"></div>
+    </div>
+    <div class="page" id="page-log" hidden>
+      <div id="worklog"></div>
     </div>
     <div class="page" id="page-pay" hidden>
       <div id="transfer"></div>

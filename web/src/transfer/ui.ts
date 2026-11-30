@@ -74,7 +74,7 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
   return { parts: ps as Record<string, { rows: RawRow[] }>, at };
 }
 
-export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string }) {
+export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void }) {
   let all: Captures = {};
   const s: TransferState = { payDate: comingFriday(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), book: null, bookError: "", log: [], now: new Date().toISOString(), done: "" };
   const refresh = () => {
@@ -109,13 +109,15 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    await addLog(d.backend, { madeAt: now.toISOString(), payDate: s.payDate, file, items: logItems(lines) }).catch(() => {});
+    const entry = { madeAt: now.toISOString(), payDate: s.payDate, file, items: logItems(lines) };
+    await addLog(d.backend, entry).catch(() => {});
     s.log = await readLog(d.backend).catch(() => s.log);
+    d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
     s.book = null;   // 계좌 원문을 메모리에서도 버린다(다시 만들려면 다시 고름)
     s.done = `${file} 내려받음 — ${lines.length}줄 ${won(lines.reduce((x, l) => x + l.amount, 0))}원. 신한 기업뱅킹 대량이체에서 불러오기 전에 금액·계좌를 한 번 더 확인하세요.`;
     el.innerHTML = renderTransfer(s);
   });
-  readLog(d.backend).then((l) => { s.log = l; }).catch(() => {});
+  readLog(d.backend).then((l) => { s.log = l; d.onLog?.(l); }).catch(() => {});
   return {
     /** 모은 자료가 바뀔 때마다 부른다. */
     show(c: Captures) { all = withPlanDirection(c); refresh(); },

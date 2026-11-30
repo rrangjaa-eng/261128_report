@@ -14,6 +14,8 @@ import { reportBlocks } from "./gate";
 import { planChanges } from "./changes";
 import type { PlanFlow } from "./model";
 import { applyEdits, editStatus, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
+import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
+import type { SiteEvent } from "../worklog/model";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -123,12 +125,13 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
   return out;
 }
 
-export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number> } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement) {
+export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number> } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
   let loaded = false;
   let edits: Edits = {};
   let editing = false;
-  let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
+  let lastRaw: ReportModel | null = null;
+  let lastMgmt: { rec: { ok: boolean }[] } | null = null;   // 마지막으로 그린 경영관리 보고(인쇄 기록용)   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
 
   const route = (tab: "report" | "mgmt" = "report"): { screen: Screen; arg: string } | null => {
     const [t, s = "week", ...rest] = location.hash.slice(1).split("/");
@@ -197,6 +200,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
     const ctx: MgmtCtx = { ceo, edits: editStatus(raw, edits), missing: data.missing };
     const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
+    lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
     const picker = r.screen === "team" && mh.teams.length ? `<label class="picker no-print">팀 <select id="mgmt-team-pick">${mh.teams.map((x) => `<option value="${esc(x.id)}"${x.id === (r.arg || mh.teams[0]!.id) ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
     const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
@@ -204,17 +208,24 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     document.title = `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
-  async function saveSnap() {
+  async function saveSnap(): Promise<{ payDate?: string; month?: string } | null> {
     const r = route(); const { data, st, captures } = own.state();
-    if (!r || !data) return;
-    if (reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo").length) return;
+    if (!r || !data) return null;
+    if (reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo").length) return null;
+    const out: { payDate?: string; month?: string } = {};
     // 남기는 숫자는 대표에게 낸 그대로(고친 값 포함).
-    if (r.screen === "week") { const w = weekSnap(applyEdits(data.model, edits), st); hist.weeks[w.payDate] = w; }
-    if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(applyEdits(m, edits)); hist.months[s.month] = s; } }
+    if (r.screen === "week") { const w = weekSnap(applyEdits(data.model, edits), st); hist.weeks[w.payDate] = w; out.payDate = w.payDate; }
+    if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(applyEdits(m, edits)); hist.months[s.month] = s; out.month = s.month; } }
     await backend.set(HIST, hist).catch(() => {});
+    return out;
   }
 
   async function saveEdits(next: Edits) {
+    // 새로 고친 줄은 업무일지 후보로(줄마다 하루 한 번).
+    const at = new Date().toISOString();
+    for (const [id, x] of Object.entries(next)) if (edits[id]?.at !== x.at && x.at) {
+      const f = FIELDS[x.kind]; onEvent?.(editEvent({ at, kind: x.kind, key: x.key, title: f.title, label: f.fields.find((y) => y.field === x.field)?.label ?? x.field }));
+    }
     edits = next;
     await backend.set(EDITS_KEY, edits).catch(() => {});
     onEdits?.(edits);
@@ -234,7 +245,11 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
 
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
-    if (t.id === "report-print") { await saveSnap(); print(); return; }
+    if (t.id === "report-print") {
+      const snap = await saveSnap(); const r = route();
+      if (snap && r) onEvent?.(reportPrintEvent({ at: new Date().toISOString(), screen: r.screen as "week" | "month" | "year" | "team", ...snap, ...(r.screen === "team" ? { team: r.arg } : {}) }));
+      print(); return;
+    }
     if (t.id === "report-edit") { editing = !editing; draw(); return; }
     const undo = t.closest<HTMLElement>("[data-undo]")?.dataset.undo;
     if (undo) { const next = { ...edits }; delete next[undo]; await saveEdits(next); return; }
@@ -270,7 +285,12 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   addEventListener("hashchange", draw);
   if (mgEl) {
     addEventListener("hashchange", drawMgmt);
-    mgEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).id === "mgmt-print") print(); });
+    mgEl.addEventListener("click", (e) => {
+      if ((e.target as HTMLElement).id !== "mgmt-print") return;
+      const r = route("mgmt");
+      if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
+      print();
+    });
     mgEl.addEventListener("change", (e) => {
       const t = e.target as HTMLSelectElement;
       if (t.id === "mgmt-team-pick") location.hash = `#mgmt/team/${encodeURIComponent(t.value)}`;

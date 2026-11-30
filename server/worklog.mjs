@@ -1,0 +1,67 @@
+// 업무일지(사용자 요청 2026-11-30): 본인 버킷 worklog/worklog.json 에 둔다. PC·휴대폰에서 같은 일지를 쓰려는 것.
+// 두 기기에서 동시에 고쳐도 덮어쓰지 않게, 읽을 때 받은 판 번호(generation)가 그대로일 때만 쓴다(아니면 409 + 지금 판).
+// 쓸 때마다 worklog/history/<서울 시각>.json 에 사본을 남긴다(잘못 지워도 되살릴 수 있게). 외부 서비스로는 보내지 않는다.
+export const WORKLOG = "worklog/worklog.json";
+export const WORKLOG_MAX = 5 * 1024 * 1024;
+const API = "https://storage.googleapis.com";
+
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+/** 일지 모양인지(서버는 모양만 본다. 칸 검사는 화면에서). */
+export function goodWorklog(v) {
+  return isObj(v) && v.version === 1 && Array.isArray(v.entries) && Array.isArray(v.cases) && Array.isArray(v.reports)
+    && (v.todos === undefined || Array.isArray(v.todos)) && (v.checks === undefined || isObj(v.checks)) && (v.events === undefined || Array.isArray(v.events)) && (v.dismissed === undefined || Array.isArray(v.dismissed)) && (v.routines === undefined || Array.isArray(v.routines)) && (v.months === undefined || isObj(v.months));
+}
+
+export function worklogHistoryName(now) {
+  const s = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 23).replace(/[:.]/g, "-");
+  return `worklog/history/${s}.json`;
+}
+
+export function makeWorklogStore({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date() }) {
+  const b = encodeURIComponent(bucket);
+  const obj = (name) => `${API}/storage/v1/b/${b}/o/${encodeURIComponent(name)}`;
+
+  async function read(auth) {
+    const r = await fetchFn(`${obj(WORKLOG)}?alt=media`, { headers: { authorization: auth } });
+    if (r.status === 404) return { data: null, generation: "0" };
+    if (!r.ok) throw new Error(`일지 읽기 실패(${r.status})`);
+    const generation = r.headers.get("x-goog-generation") || "0";
+    return { data: JSON.parse(await r.text()), generation };
+  }
+  async function put(auth, name, text, ifGen) {
+    const q = `uploadType=media&name=${encodeURIComponent(name)}${ifGen !== undefined ? `&ifGenerationMatch=${encodeURIComponent(ifGen)}` : ""}`;
+    const r = await fetchFn(`${API}/upload/storage/v1/b/${b}/o?${q}`, {
+      method: "POST", headers: { authorization: auth, "content-type": "application/json; charset=utf-8" }, body: text });
+    if (r.status === 412) return { conflict: true };
+    if (!r.ok) throw new Error(`일지 저장 실패(${r.status})`);
+    const j = await r.json().catch(() => ({}));
+    return { generation: String(j.generation ?? "") };
+  }
+
+  return {
+    /** → {status, data, generation} */
+    async get() {
+      try {
+        const auth = `Bearer ${await token()}`;
+        const r = await read(auth);
+        return { status: 200, ...r };
+      } catch (e) { return { status: 502, error: String(e?.message || e) }; }
+    },
+    /** body: 글자(JSON), ifGen: 읽을 때 받은 판 번호. → {status, generation} | 409 {data, generation} */
+    async put(body, ifGen) {
+      if (Buffer.byteLength(body) > WORKLOG_MAX) return { status: 413, error: "너무 큽니다" };
+      if (!/^\d+$/.test(String(ifGen ?? ""))) return { status: 400, error: "판 번호가 없습니다" };
+      let v;
+      try { v = JSON.parse(body); } catch { return { status: 400, error: "JSON 이 아닙니다" }; }
+      if (!goodWorklog(v)) return { status: 400, error: "일지 모양이 아닙니다" };
+      const text = JSON.stringify(v);
+      try {
+        const auth = `Bearer ${await token()}`;
+        const w = await put(auth, WORKLOG, text, ifGen);
+        if (w.conflict) { const cur = await read(auth); return { status: 409, error: "다른 기기에서 먼저 고쳤습니다", ...cur }; }
+        await put(auth, worklogHistoryName(now()), text);
+        return { status: 200, generation: w.generation };
+      } catch (e) { return { status: 502, error: String(e?.message || e) }; }
+    },
+  };
+}

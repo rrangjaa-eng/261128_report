@@ -1,0 +1,140 @@
+// 채택 제안(가-1~8, 나-1~3) 시험. 테스트용 가상 자료만.
+import { describe, expect, it } from "vitest";
+import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
+import { completeTodo } from "./todos";
+import { aheadRows, decisionRows, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
+import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
+import { buildHtml } from "./paper";
+
+const t = "2099-01-01T00:00:00Z";
+let n = 0;
+const mk = () => `t${++n}`;
+const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "자금·출납", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
+
+describe("반복 업무 틀·지킨 것(나-1·가-6)", () => {
+  const base: Worklog = { ...emptyWorklog(), routines: [{ id: "r1", title: "주간 자금계획", area: "자금·출납", every: "week", day: 4, createdAt: t, updatedAt: t }, { id: "r2", title: "월 마감", area: "회계·마감", every: "month", day: 31, createdAt: t, updatedAt: t }] };
+  it("이번 주·이번 달 할 날을 한 번만 할 일로", () => {
+    expect(occurrence(base.routines![0]!, "2099-01-06")).toBe("2099-01-08");   // 2099-01-05 월요일 → 목
+    expect(occurrence(base.routines![1]!, "2099-02-10")).toBe("2099-02-28");
+    const a = syncRoutineTodos(base, "2099-01-06", t, mk);
+    expect(a.todos.map((x) => [x.title, x.due])).toEqual([["주간 자금계획", "2099-01-08"], ["월 마감", "2099-01-31"]]);
+    expect(syncRoutineTodos(a, "2099-01-07", t, mk)).toBe(a);
+  });
+  it("기한 안에 하면 지킴, 지나도 안 했으면 못 지킴, 기한 전은 셈에서 뺌", () => {
+    let w = syncRoutineTodos(base, "2099-01-06", t, mk);
+    const id = w.todos[0]!.id;
+    w = completeTodo(w, id, { date: "2099-01-09", area: "자금·출납", now: t, entryId: "e1" });
+    expect(keptRows(w, "2099-01-05", "2099-01-11", "2099-01-12").map((r) => [r.task, r.kept])).toEqual([["주간 자금계획", false]]);
+    expect(keptRows(w, "2099-01-01", "2099-01-31", "2099-01-12").find((r) => r.task === "월 마감")!.kept).toBeNull();
+    expect(yearGrid(w, "2099", "2099-02-01").map((g) => [g.task, g.months[0]])).toEqual([["주간 자금계획", "○"], ["월 마감", "○"]]);
+  });
+});
+
+describe("계기·결정·지표(가-4·5·7)", () => {
+  const wl: Worklog = { ...emptyWorklog(), entries: [
+    E({ id: "a", kind: "이슈", date: "2099-01-10", detail: { trigger: "대표 지시", result: "정리", resultDate: "2099-01-12", impact: { type: "돈을 지킴", amount: 1000 } } }),
+    E({ id: "b", kind: "개선", date: "2099-01-11", detail: { trigger: "대표 지시", action: "비교표 작성", decision: { by: "대표이사", what: "절차 바꿈", outcome: "승인", date: "2099-01-20" } } }),
+    E({ id: "c", date: "2099-01-15", redo: { cause: "다른 담당자·부서" } }),
+  ], months: { "2099-01": { closeDays: 5, updatedAt: t } } };
+  it("대표 지시 2건 중 1건 결과 확인", () => expect(triggerCounts(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ trigger: "대표 지시", total: 2, done: 1, routine: 0 }]));
+  it("결정 표는 대표 결정과 내가 준비한 자료를 나눈다", () =>
+    expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ date: "2099-01-20", what: "대표이사 「절차 바꿈」 승인", about: "b", mine: "01. 11. 비교표 작성".replace("01. 11.", "1. 11.") }]));
+  it("매달 같은 기준 지표", () => expect(monthMetrics(wl, "2099-01-01", 3, "2099-02-01")).toEqual([{ month: "2099-01", closeDays: 5, redo: 1, corrected: 1, kept: 0, keptTotal: 0 }]));
+});
+
+describe("보고서(가-1·2·3)", () => {
+  it("요지 세 줄, 돈을 지킴 묶음과 지급 전에 바로잡은 금액, 예정돼 있던 사실", () => {
+    setFacts((k, id) => (k === "지급요청" && id === "R-9" ? "지급요청 R-9: 1. 15. 지급 예정 1,000원" : null));
+    const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", kind: "이슈", text: "중복 요청", date: "2099-01-12", detail: { result: "취소", resultDate: "2099-01-12", impact: { type: "돈을 지킴", amount: 1000, basis: "R-9" }, evidence: [{ label: "요청", url: "", key: { kind: "지급요청", id: "R-9" } }] } })] };
+    const items = draftItems(wl, "week", "2099-01-12", "2099-01-18");
+    expect(items.find((x) => x.key === "a:e:a")!.text).toContain("예정돼 있던 사실: 지급요청 R-9: 1. 15. 지급 예정 1,000원");
+    const h = buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true);
+    expect(h).toContain("<td>오지급 방지<br>");
+    expect(h).toContain("오지급 방지 금액 1,000원");
+    expect(h).toContain("결재·결정 요청");
+    setFacts(null);
+  });
+  it("성과가 없으면 '이번 주 확인된 성과 없음'", () => {
+    const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "x", date: "2099-01-12" })] };
+    expect(buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true)).toContain("이번 주 결과가 확인된 성과 없음");
+  });
+});
+
+describe("금요일 마무리·나중에 적음(나-2·3)", () => {
+  it("기록 없는 평일, 결과 안 적은 이슈, 기한 지난 할 일", () => {
+    const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", kind: "이슈", date: "2099-01-05" })], todos: [{ id: "t", title: "x", due: "2099-01-06", createdAt: t, updatedAt: t }] };
+    const w = wrapUp(wl, "2099-01-05", "2099-01-09");
+    expect(w.empty).toEqual(["2099-01-06", "2099-01-07", "2099-01-08", "2099-01-09"]);
+    expect(w.noResult.length).toBe(1);
+    expect(w.overdue.length).toBe(1);
+  });
+  it("적은 날이 뒤면 나중에 적음", () => {
+    expect(writtenLater({ date: "2099-01-05", createdAt: "2099-01-07T01:00:00Z" })).toBe(true);
+    expect(writtenLater({ date: "2099-01-05", createdAt: "2099-01-04T16:00:00Z" })).toBe(false);   // 서울 1/5 01시
+  });
+});
+
+describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)", () => {
+  const cs = [{ id: "g", title: "청년 고용 지원금", area: "자금·출납" as const, createdAt: t, updatedAt: t }];
+  const w: Worklog = { ...emptyWorklog(), cases: cs, entries: [
+    E({ id: "a", date: "2099-01-10", kind: "개선", caseId: "g", text: "지원금 신청" }),
+    E({ id: "b", date: "2099-02-03", kind: "개선", caseId: "g", text: "선정 통보", detail: { result: "선정", resultDate: "2099-02-03", impact: { type: "돈을 받아 옴", amount: 9_000_000, status: "결정", basis: "선정 통보서" } } }),
+    E({ id: "c", date: "2099-03-05", kind: "개선", caseId: "g", text: "1차 입금", detail: { result: "1차 입금", resultDate: "2099-03-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-1" } }] } }),
+    E({ id: "d", date: "2099-04-05", kind: "개선", caseId: "g", text: "2차 입금", detail: { result: "2차 입금", resultDate: "2099-04-05", impact: { type: "돈을 받아 옴", amount: 3_000_000, status: "확정" }, evidence: [{ label: "", url: "", key: { kind: "전표", id: "V-2" } }] } }),
+  ] };
+  it("신청은 성과 아님, 선정 달엔 결정 금액만(합계 0), 입금 달엔 그 달 들어온 금액만", () => {
+    expect(moneyIn(w, "2099-01-01", "2099-01-31")).toEqual({ rows: [], decided: [] });
+    const feb = moneyIn(w, "2099-02-01", "2099-02-28");
+    expect(feb.rows).toEqual([]);
+    expect(feb.decided).toEqual([{ title: "청년 고용 지원금", type: "돈을 받아 옴", amount: 9_000_000 }]);
+    const mar = moneyIn(w, "2099-03-01", "2099-03-31");
+    expect(mar.rows.map((x) => [x.amount, x.basis])).toEqual([[3_000_000, "전표 V-1"]]);
+    expect(mar.decided).toEqual([]);
+    expect(moneyIn(w, "2099-01-01", "2099-12-31").rows.reduce((a, x) => a + x.amount, 0)).toBe(6_000_000);
+  });
+  it("성과는 선정한 달에 한 번, 입금 달 보고서엔 확정 금액 표", () => {
+    const feb = buildHtml({ ...newReport(w, "month", "2099-02-01", "r1", t) }, w, "2099-03-01", true);
+    expect(feb).toContain("지원금 등 수령");
+    expect(feb).toContain("결정 9,000,000원");   // 선정 달: 성과 꼬리표에 결정 금액, 확정 금액 표는 없음
+    expect(feb).not.toContain("확정 금액은 입금 전표");
+    const mar = buildHtml({ ...newReport(w, "month", "2099-03-01", "r2", t) }, w, "2099-04-01", true);
+    expect(mar).toContain("지원금 등 수령 확정 — 청년 고용 지원금 3,000,000원".split(" — ")[0]);
+    expect(mar).toContain("지원금 수령·세액·비용 감면(확정) — 지원금 등 수령 확정 3,000,000원");
+    expect(mar).not.toContain("9,000,000원(");
+  });
+  it("확정은 근거 번호가 있어야, 금액엔 상태가 있어야", () => {
+    expect(entryProblems({ date: "2099-01-01", area: "기타", text: "x", qty: [], detail: { impact: { type: "세금·비용을 줄임", amount: 1, basis: "신고서", status: "확정" } } })).toContain("확정 금액은 근거 번호(입금 전표·세금 신고 등)를 함께 넣으세요.");
+    expect(entryProblems({ date: "2099-01-01", area: "기타", text: "x", qty: [], detail: { impact: { type: "돈을 받아 옴", amount: 1, basis: "통보서" } } })).toContain("금액이 결정인지 확정인지 고르세요.");
+  });
+  it("「절감」은 줄어든 세금·비용의 확정 금액에서만 점검을 통과", () => {
+    const mk2 = (status: "결정" | "확정") => ({ ...emptyWorklog(), entries: [E({ id: "z", date: "2099-05-02", kind: "개선", text: "연구소 인증", detail: { result: "인증 취득", resultDate: "2099-05-02", impact: { type: "세금·비용을 줄임", amount: 5_000_000, status, basis: "신고서" }, evidence: [{ label: "", url: "", key: { kind: "세금 신고", id: "2099-1기" } }] } })] }) as Worklog;
+    for (const [st, flagged] of [["확정", false], ["결정", true]] as const) {
+      const ww = mk2(st);
+      let r = newReport(ww, "month", "2099-05-01", "r", t);
+      const k = r.items.find((x) => x.key.startsWith("a:"))!.key;
+      r = editLine(r, k, r.items.find((x) => x.key === k)!.text + " 세액 절감", t);
+      expect(lint(r, ww).some((x) => x.key === k && /절감/.test(x.why))).toBe(flagged);
+    }
+  });
+});
+
+describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
+  const w: Worklog = { ...emptyWorklog(), entries: [
+    E({ id: "p1", date: "2099-01-05", kind: "정기", text: "인증 만료 전 갱신 신청", detail: { trigger: "스스로", toldOn: "2099-01-06", askedOn: "2099-01-09" } }),
+    E({ id: "p2", date: "2099-01-07", kind: "개선", text: "예금 만기 운용안", detail: { trigger: "스스로" } }),
+    E({ id: "p3", date: "2099-01-07", kind: "정기", text: "주간 보고" }),
+  ] };
+  it("처리한 날·대표께 알린 날·지금 상태, 뒤에 물으면 날짜를 나란히", () => {
+    const rows = aheadRows(w, "2099-01-05", "2099-01-11");
+    expect(rows.map((x) => [x.what, x.told, x.asked, x.state])).toEqual([
+      ["인증 만료 전 갱신 신청", "2099-01-06", "2099-01-09", "완료"],
+      ["예금 만기 운용안", null, null, "진행 중"]]);
+    const html = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
+    expect(html).toContain("자체 발굴 업무");
+    expect(html).toContain("1. 5. 처리, 1. 9. 대표 문의 때 이미 완료");
+    expect(html).not.toMatch(/지시했어야|먼저 챙김/);
+  });
+  it("정기 업무의 계기는 건수로만", () => {
+    expect(triggerCounts(w, "month", "2099-01-01", "2099-01-31").find((x) => x.trigger === "스스로")).toEqual({ trigger: "스스로", total: 1, done: 0, routine: 1 });
+  });
+});

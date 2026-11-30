@@ -1,0 +1,25 @@
+// 근거 번호 → 원자료에 적힌 사실(가-3, 제안 2). 지급요청 번호는 인트라넷 지급요청 목록의 「번호」 칸으로만 찾는다(이름으로 맞추지 않음).
+// 날짜·금액은 자료 값 그대로. 못 찾으면 아무것도 쓰지 않는다.
+import type { Captures } from "../localstore";
+import { inputsFromCaptures } from "../calc/fromCaptures";
+import { normDate } from "../calc/journal";
+import { parseLooseAmount } from "../calc/money";
+import type { FactsOf } from "./draft";
+
+const str = (v: unknown) => (v == null ? "" : String(v).trim());
+const md = (d: string) => `${+d.slice(4, 6)}. ${+d.slice(6, 8)}.`;
+
+export function factsFrom(all: Captures): FactsOf | null {
+  let rows: Record<string, unknown>[] = [];
+  try { rows = (inputsFromCaptures(all).paymentRows ?? []) as Record<string, unknown>[]; } catch { return null; }
+  if (!rows.length) return null;
+  const by = new Map(rows.map((r) => [str(r.번호), r]));
+  return (kind, id) => {
+    if (kind !== "지급요청") return null;
+    const r = by.get(id.replace(/^(R-|pay:)/i, "").trim());
+    if (!r) return null;
+    const due = normDate(str(r.지급예정일) || str(r.지급요청일)), amt = parseLooseAmount(r.금액);
+    if (!due && amt == null) return null;
+    return `지급요청 ${str(r.번호)}번${due ? ` ${md(due)} 지급 예정` : ""}${amt != null ? ` ${amt.toLocaleString("ko-KR")}원` : ""}`;
+  };
+}

@@ -99,3 +99,27 @@ describe("/api/save (본인 버킷에 두기)", () => {
     expect(r.status).toBe(503);
   });
 });
+
+describe("/api/worklog", () => {
+  let srv, url; const puts = [];
+  const worklog = { get: async () => ({ status: 200, data: null, generation: "0" }), put: async (b, g) => { puts.push([b, g]); return { status: 200, generation: "1" }; } };
+  beforeAll(async () => {
+    srv = createServer(makeHandler({ check, root: dir, worklog }));
+    await new Promise((r) => srv.listen(0, r));
+    url = `http://127.0.0.1:${srv.address().port}/api/worklog`;
+  });
+  afterAll(() => srv.close());
+  it("본인만 읽는다", async () => {
+    expect((await fetch(url)).status).toBe(403);
+    expect(await (await fetch(url, { headers: { "x-test": "me" } })).json()).toMatchObject({ generation: "0" });
+  });
+  it("쓰기는 전용 머리글과 같은 출처만", async () => {
+    const h = { "x-test": "me", "x-worklog-generation": "0" };
+    expect((await fetch(url, { method: "PUT", headers: h, body: "{}" })).status).toBe(403);
+    expect((await fetch(url, { method: "PUT", headers: { ...h, "x-report-save": "1", origin: "https://evil.example" }, body: "{}" })).status).toBe(403);
+    const ok = await fetch(url, { method: "PUT", headers: { ...h, "x-report-save": "1" }, body: "{\"a\":1}" });
+    expect(ok.status).toBe(200);
+    expect(puts).toEqual([["{\"a\":1}", "0"]]);
+    expect((await fetch(url, { method: "DELETE", headers: h })).status).toBe(405);
+  });
+});
