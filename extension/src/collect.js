@@ -108,11 +108,11 @@ export function makeCollector({ replaceSources }) {
 
   async function journal(s, src) {
     const m = await fetchJournal(src, new Date().getFullYear(), false);
-    // 화면이 전체 건수를 알려 주면 받은 줄 수와 맞춰 보고, 모자라면 저장하지 않는다(0.7.4).
-    if (typeof m.total === "number" && m.total !== m.rows.length) throw new Error(`분개장 화면 전체 ${m.total.toLocaleString("ko-KR")}건 중 ${m.rows.length.toLocaleString("ko-KR")}줄만 받았습니다. 이번 것은 저장하지 않았습니다`);
-    const info = { 받은시각: m.at, 받은줄수: m.rows.length, ...(typeof m.total === "number" ? { 전체건수: m.total } : {}) };
+    // 응답의 total 은 줄 수라고 믿을 수 없다(카드 화면은 카드 수였음). 0.7.4~0.9.0 은 이 값이 줄 수와 다르면
+    // 저장을 막아 분개장을 계속 못 받았다. 막지 않고 값만 남긴다(빠짐은 사이트가 같은 때 시산표와 원 단위로 맞춰 봄).
+    const info = { 받은시각: m.at, 받은줄수: m.rows.length, ...(typeof m.total === "number" ? { 응답total: m.total } : {}) };
     await replaceSources({ wehago_journal: { [m.key]: { rows: m.rows, info } } });
-    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄${typeof m.total === "number" ? ` · 화면 전체 ${m.total.toLocaleString("ko-KR")}건` : ""}`;
+    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
     return m.at;
   }
 
