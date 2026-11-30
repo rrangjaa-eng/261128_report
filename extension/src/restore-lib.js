@@ -1,0 +1,22 @@
+// 백업에서 되살릴 자료의 모양을 살핀다(순수 함수, 시험 가능).
+import { SOURCES, scrub } from "./lib.js";
+
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** 자료 하나({label, parts:{열쇠:{at, rows:[]}}})가 맞는 모양인지. */
+const goodCapture = (c) => isObj(c) && typeof c.label === "string" && isObj(c.parts)
+  && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows));
+
+/** 되살릴 자료 전체를 살핀다. 아는 자료 이름(SOURCES)만 받고, 이름표는 확장 것을 쓰며, 줄은 다시 개인정보를 걸러 낸다. */
+export function checkRestore(captures) {
+  if (!isObj(captures)) return { ok: false, error: "되살릴 자료가 없습니다." };
+  const out = {};
+  for (const [k, c] of Object.entries(captures)) {
+    if (!Object.hasOwn(SOURCES, k)) return { ok: false, error: `모르는 자료 이름: ${k}` };
+    if (!goodCapture(c)) return { ok: false, error: `자료 모양이 맞지 않습니다: ${k}` };
+    const parts = {};
+    for (const [pk, p] of Object.entries(c.parts)) parts[pk] = { at: p.at, rows: scrub(p.rows) };
+    out[k] = { label: SOURCES[k].label, parts };
+  }
+  return { ok: true, captures: out };
+}

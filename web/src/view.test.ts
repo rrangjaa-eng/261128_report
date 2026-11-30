@@ -19,6 +19,10 @@ describe("자료 살펴보기 화면", () => {
   it("칸 이름의 글자는 그대로 보이게 바꾼다(태그로 해석하지 않음)", () => {
     expect(renderOverview([s])).toContain("nm_&lt;b&gt;");
   });
+  it("객체 기본 이름(toString 등)의 자료도 빠뜨리지 않는다", () => {
+    const html = renderOverview([{ ...s, source: "toString", label: "이상한 이름" }]);
+    expect(html).toContain("이상한 이름");
+  });
   it("아직 안 모은 자료도 목록에 '아직 없음'으로 보인다", () => {
     const html = renderOverview([s]);
     for (const label of Object.values(ALL_SOURCES)) expect(html).toContain(label);
@@ -46,5 +50,14 @@ describe("지금 모으기 진행 표시", () => {
   });
   it("아직 돌린 적 없으면 빈 글자", () => {
     expect(renderRun({ running: false, finishedAt: "", steps: [] })).toBe("");
+  });
+});
+
+describe("올린 자료도 살펴보기에 보인다", () => {
+  it("기본 5가지 밖의 자료(엑셀로 올린 것)는 뒤에 붙는다", () => {
+    const up = { ...s, source: "upload_journal", label: "위하고 분개장(엑셀)" };
+    const h = renderOverview([up]);
+    expect(h).toContain("위하고 분개장(엑셀)");
+    expect(h.indexOf("인트라넷 지급 요청")).toBeLessThan(h.indexOf("위하고 분개장(엑셀)"));
   });
 });

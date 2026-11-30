@@ -2,6 +2,7 @@
 // 허용한 사이트 한 곳(manifest externally_connectable)이 물으면 모은 자료를 넘긴다.
 import { SOURCES } from "./lib.js";
 import { makeCollector } from "./collect.js";
+import { checkRestore } from "./restore-lib.js";
 
 const STORE = "captures";
 
@@ -55,5 +56,6 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "getAll") { load().then((all) => reply({ ok: true, captures: all })); return true; }
   if (m?.type === "collect") { reply({ ok: true, started: collector.start() }); return false; }
   if (m?.type === "status") { reply({ ok: true, ...collector.status() }); return false; }
+  if (m?.type === "restore") { const c = checkRestore(m.captures); if (!c.ok) { reply(c); return false; } const job = queue.then(() => chrome.storage.local.set({ [STORE]: c.captures })); queue = job.catch(() => {}); job.then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 백업에서 되살리기: 저장 줄에 서서 통째로 바꾼다
   return false;
 });

@@ -1,0 +1,69 @@
+// 백업 파일 모양. 이 PC에 내려받고, 되살릴 때 고른 파일을 읽는다. 어디로도 보내지 않는다.
+import type { Captures } from "../localstore";
+import { KINDS } from "../upload/parse";
+import { scrubRow } from "../upload/scrub";
+
+export const BACKUP_KIND = "report-261128-backup";
+export const BACKUP_VERSION = 1;
+
+export interface Backup {
+  kind: typeof BACKUP_KIND;
+  version: typeof BACKUP_VERSION;
+  madeAt: string;
+  extension: Captures;
+  uploads: Captures;
+  /** 확장에 닿지 못해 확장 자료 없이 만든 백업. 되살릴 때 확장 자료를 건드리지 않는다. */
+  extensionSkipped?: true;
+}
+
+export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean }): Backup {
+  const b: Backup = { kind: BACKUP_KIND, version: BACKUP_VERSION, madeAt: a.now.toISOString(), extension: a.extension, uploads: a.uploads };
+  if (a.extensionSkipped) b.extensionSkipped = true;
+  return b;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** {이름: {label, parts:{열쇠:{at, rows:[]}}}} 모양인지. */
+function goodCaptures(v: unknown): v is Captures {
+  return isObj(v) && Object.values(v).every((c) => isObj(c) && typeof c.label === "string" && isObj(c.parts)
+    && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows)));
+}
+
+export type ReadResult = { ok: true; backup: Backup } | { ok: false; error: string };
+
+export function readBackup(text: string): ReadResult {
+  let j: unknown;
+  try { j = JSON.parse(text); } catch { return { ok: false, error: "백업 파일을 읽을 수 없습니다(JSON 아님)." }; }
+  if (!isObj(j)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다." };
+  if (j.kind !== BACKUP_KIND) return { ok: false, error: "이 사이트의 백업 파일이 아닙니다." };
+  if (j.version !== BACKUP_VERSION) return { ok: false, error: `모르는 백업 판(${String(j.version)})입니다.` };
+  if (typeof j.madeAt !== "string") return { ok: false, error: "백업 파일 모양이 맞지 않습니다(만든 때)." };
+  if (!goodCaptures(j.extension)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(확장 자료)." };
+  if (!goodCaptures(j.uploads)) return { ok: false, error: "백업 파일 모양이 맞지 않습니다(올린 파일 자료)." };
+  const bad = Object.keys(j.uploads).find((k) => !Object.hasOwn(KINDS, k));
+  if (bad !== undefined) return { ok: false, error: `백업 파일 모양이 맞지 않습니다(모르는 올린 자료 이름: ${bad}).` };
+  // 손으로 고친 백업이어도 개인정보 칸은 다시 걸러 낸다.
+  const uploads: Captures = {};
+  for (const [k, c] of Object.entries(j.uploads)) {
+    uploads[k] = { label: KINDS[k as keyof typeof KINDS].label, parts: Object.fromEntries(Object.entries(c.parts).map(([pk, p]) =>
+      [pk, { at: p.at, rows: p.rows.map((row) => (isObj(row) ? scrubRow(row) : row)) }])) };
+  }
+  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true }) };
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** report-backup-YYYYMMDD-HHmm.json (이 PC 시각) */
+export function backupFileName(now: Date): string {
+  const d = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  return `report-backup-${d}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+}
+
+/** 백업 안에 든 것: 자료 이름과 줄 수만. 값(금액 등)은 보이지 않는다. */
+export function describeBackup(b: Backup): string[] {
+  const line = (where: string, c: Captures) => Object.values(c).map((x) =>
+    `${where}: ${x.label} ${Object.values(x.parts).reduce((n, p) => n + p.rows.length, 0)}줄`);
+  const lines = [...line("확장", b.extension), ...line("올린 파일", b.uploads)];
+  return lines.length ? lines : ["(자료 없음)"];
+}

@@ -29,10 +29,13 @@ function section(s: Summary) {
 
 export function renderOverview(summaries: Summary[]): string {
   const by = new Map(summaries.map((s) => [s.source, s]));
-  return Object.entries(ALL_SOURCES).map(([key, label]) => {
+  const base = Object.entries(ALL_SOURCES).map(([key, label]) => {
     const s = by.get(key);
     return s ? section(s) : `<section class="empty"><h2>${esc(label)}</h2><p class="meta">아직 없음</p></section>`;
-  }).join("\n");
+  });
+  // 엑셀로 올린 자료처럼 기본 5가지 밖의 것은 있을 때만 뒤에 붙인다.
+  const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).map(section);
+  return [...base, ...extra].join("\n");
 }
 
 export interface RunStep { label: string; state: string; note: string }
