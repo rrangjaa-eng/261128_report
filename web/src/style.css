@@ -597,6 +597,8 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-doc .grid td.n, .wl-doc .grid th.n { white-space: nowrap; }
 .wl-doc .grid td:first-child.n { width: 2.2em; text-align: center; }
 .wl-doc .grid thead th:first-child { white-space: nowrap; }
+.wl-doc .grid th.n { white-space: normal; word-break: keep-all; }
+.wl-doc .grid td:first-child { word-break: keep-all; overflow-wrap: normal; }
 .wl-period .tool-btn { flex: 0 0 auto; min-width: 44px; }
 @media (max-width: 480px) {
   .wl-rtools { display: grid; grid-template-columns: 1fr 1fr; }

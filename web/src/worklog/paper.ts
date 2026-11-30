@@ -39,13 +39,15 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean)
   // 보고 요지(가-2): 세 줄, 줄마다 숫자 하나.
   const gist = grid(["구분", "내용", "건수|n"], [
     `<tr class="strong"><td class="q">확인된 성과</td><td class="a">${ach.length ? ach.slice(0, 3).map((l) => head(l.text)).join("<br>") + (ach.length > 3 ? `<br>외 ${ach.length - 3}건` : "") + (saved ? `<br>지급 전에 바로잡은 금액 ${nf(saved.sum)}원` : "") : `${word} 확인된 성과 없음`}</td><td class="n">${nf(p.achievements.length)}건</td></tr>`,
-    `<tr><td class="q">지킨 것</td><td class="a">${ksum.length ? ksum.map((x) => `${esc(x.task)} ${x.kept}/${x.total}`).join("<br>") : "약속한 기한이 있는 정기 업무 기록 없음"}</td><td class="n">${kAll ? `${kOk}/${kAll}회` : "–"}</td></tr>`,
+    `<tr><td class="q">지킨 것</td><td class="a">${ksum.length ? ksum.map((x) => `${esc(x.task)} ${x.kept}/${x.total}`).join("<br>") : kept.length ? `아직 기한 전 ${kept.length}건(기한이 지나면 셈)` : "약속한 기한이 있는 정기 업무 기록 없음"}</td><td class="n">${kAll ? `${kOk}/${kAll}회` : "–"}</td></tr>`,
     `<tr><td class="q">대표께 필요한 것</td><td class="a">${need.length ? need.slice(0, 3).map((u) => `${esc(u.title)}: ${esc(pendingDecision(u, r.end)!)}`).join("<br>") : "없음"}</td><td class="n">${nf(need.length)}건</td></tr>`,
   ], "", false) + `<p class="note">성과는 결과가 확인된 이슈·개선만 셉니다(한 건은 한 번만). 업무 기록 ${nf(p.entries.length)}건·처리량은 성과와 더하지 않습니다.</p>`;
 
   const body: string[] = [];
   let no = 0;
-  const add = (title: string, html: string) => body.push(item(++no, title, html));
+  // 절 안의 가·나·다는 실제로 나온 순서대로 다시 매긴다(빈 하위 절이 있어도 건너뛰지 않게).
+  const KO = "가나다라마바사아자차카타파하";
+  const add = (title: string, html: string) => { let k = 0; body.push(item(++no, title, html.replace(/<span class="ko">[^<]*\.<\/span>/g, () => `<span class="ko">${KO[k++] ?? k}.</span>`))); };
   const check = () => {
     const pc = priorityCheck(wl, p);
     if (!pc.length) return "";
@@ -64,7 +66,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean)
   const metrics = (n: number) => {
     const ms = monthMetrics(wl, periodOf("month", r.end).start, n, asOf);
     if (!ms.length) return `<p class="plain">쌓인 값 없음</p>`;
-    return grid(["달", "월 마감 날수|n", "다시 작업|n", "지급 전 바로잡음|n", "보고·지급 기한 지킴|n"], ms.map((m) => `<tr><td>${+m.month.slice(5, 7)}월</td><td class="n">${m.closeDays == null ? "–" : `${m.closeDays}일`}</td><td class="n">${m.redo}건</td><td class="n">${m.corrected}건</td><td class="n">${m.keptTotal ? `${m.kept}/${m.keptTotal}` : "–"}</td></tr>`), "", false)
+    return grid(["달", "월 마감 날수|n", "다시 작업|n", "지급 전 바로잡음|n", "기한 지킴|n"], ms.map((m) => `<tr><td>${+m.month.slice(5, 7)}월</td><td class="n">${m.closeDays == null ? "–" : `${m.closeDays}일`}</td><td class="n">${m.redo}건</td><td class="n">${m.corrected}건</td><td class="n">${m.keptTotal ? `${m.kept}/${m.keptTotal}` : "–"}</td></tr>`), "", false)
       + `<p class="note">매달 같은 기준으로 셉니다.${ms.length < 3 ? " 세 달이 쌓이기 전이라 값만 보입니다." : ""}</p>`;
   };
 

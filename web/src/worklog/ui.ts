@@ -240,7 +240,8 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const nav = `<div class="seg" role="group" aria-label="보고 종류">${(["week", "month", "year"] as const).map((k) => `<button type="button" class="seg-btn" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</button>`).join("")}</div>
 <div class="wl-period"><button type="button" class="tool-btn" data-rmove="-1" aria-label="앞 기간">‹</button><strong>${periodLabel(rKind, start, end)}</strong><button type="button" class="tool-btn" data-rmove="1" aria-label="다음 기간">›</button>
 ${rs.length > 1 ? `<select id="wl-rver" aria-label="판">${rs.map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(x.confirmed.at.slice(0, 10))}` : "초안"}`, x.id === r?.id)).join("")}</select>` : ""}</div>`;
-    if (!r) return `<section class="block no-print">${nav}<p class="meta">이 기간 보고서가 아직 없습니다. 일지에서 다시 세어 초안을 만듭니다(주간을 이어 붙이지 않음).</p><div class="ed-btns"><button type="button" class="tool-btn primary" data-ract="new">초안 만들기</button></div></section>`;
+    const extra = rKind === "week" ? wrapHtml(start) : rKind === "month" ? `<form class="wl-form wl-close no-print" id="wl-close-form"><label class="ed-field"><span>${+start.slice(5, 7)}월 마감 날수(달에 한 번, 매달 같은 기준 지표에 씀)</span><span class="wl-inline"><input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 마감 날수"><button type="submit" class="tool-btn">저장</button></span></label></form>` : "";
+    if (!r) return `<section class="block no-print">${nav}${extra}<p class="meta">이 기간 보고서가 아직 없습니다. 일지에서 다시 세어 초안을 만듭니다(주간을 이어 붙이지 않음).</p><div class="ed-btns"><button type="button" class="tool-btn primary" data-ract="new">초안 만들기</button></div></section><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
     const tools = `<div class="tool-row wl-rtools">${conf ? `<span class="meta">${md(r.confirmed!.at.slice(0, 10))} 확정본 · 고치려면 사본을 만드세요${after ? ` · <strong class="wl-warn">확정 뒤 더하거나 고친 기록 ${after}건</strong>(사본에 반영)` : ""}</span><button type="button" class="tool-btn" data-ract="copy">사본 만들기</button>`
@@ -257,7 +258,6 @@ ${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${l.item
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 고친 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const picks = rKind === "year" && !conf ? yearPicks(r) : "";
     const dl = deadlineTable(wl, start, end);
-    const extra = rKind === "week" ? wrapHtml(start) : rKind === "month" ? `<form class="wl-form wl-close no-print" id="wl-close-form"><label class="ed-field"><span>${+start.slice(5, 7)}월 마감 날수(달에 한 번, 매달 같은 기준 지표에 씀)</span><span class="wl-inline"><input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 마감 날수"><button type="submit" class="tool-btn">저장</button></span></label></form>` : "";
     return `<section class="block no-print">${nav}${tools}${extra}</section>${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t > end ? end : t)}</div>${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
