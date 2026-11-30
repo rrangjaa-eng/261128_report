@@ -166,6 +166,12 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   out.push({ id: "journal-project", title: "분개장 매출·원가 줄 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: pl.length - noProj.length, of: pl.length,
     note: "코드가 없는 줄은 프로젝트·팀 수익률에서 '프로젝트 모름'으로 빠짐", misses: noProj.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
 
+  // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).
+  const rev = pl.filter((l) => Number(l.account.slice(0, 3)) <= 450);
+  const revNo = rev.filter((l) => !l.projectCode);
+  out.push({ id: "journal-revenue-project", title: "분개장 매출 줄 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: rev.length - revNo.length, of: rev.length,
+    note: "코드가 없는 매출은 팀별 매출에서 '팀 모름'으로 빠짐", misses: revNo.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
+
   // 3. 자금계획 → 분개장 원전표.
   const plan = x.planRows.map(planKeyRow).filter((p): p is PlanKeyRow => !!p);
   const links = linkPlanToJournal(plan, x.journal);

@@ -38,21 +38,26 @@ export function byTrade(lines: JournalLine[], from: string, to: string, side: "s
 }
 
 /** 인트라넷 프로젝트 원문 → 코드별 팀(팀 칸, 비면 국 칸). 같은 코드가 다른 팀이면 conflicts. */
-export function teamMap(projects: RawRow[]): { teams: Map<string, string>; conflicts: string[] } {
+export function teamMap(projects: RawRow[]): { teams: Map<string, string>; conflicts: string[]; codes: Set<string> } {
   const teams = new Map<string, string>();
   const bad = new Set<string>();
+  const codes = new Set<string>();
   for (const p of projects) {
     const code = projectCode(p.행사명);
     if (!code) continue;
-    const team = str(p.팀) || str(p.국);
+    codes.add(code);
+    const team = projectTeam(p);
     if (!team) continue;
     const prev = teams.get(code);
     if (prev !== undefined && prev !== team) bad.add(code);
     else teams.set(code, team);
   }
   for (const c of bad) teams.delete(c);
-  return { teams, conflicts: [...bad].sort() };
+  return { teams, conflicts: [...bad].sort(), codes };
 }
+
+/** 인트라넷 프로젝트 한 줄의 팀: 팀 칸, 비면 국 칸. 둘 다 비면 "". */
+export const projectTeam = (p: RawRow) => str(p.팀) || str(p.국);
 
 export interface TeamSales {
   teams: (Amount & { team: string })[];
@@ -66,7 +71,7 @@ export interface TeamSales {
 
 /** 팀별 매출. 점검 5: 팀 합 + 미상 = 전사 매출(salesTotal 로 따로 셈). */
 export function teamSales(lines: JournalLine[], projects: RawRow[], from: string, to: string): TeamSales {
-  const { teams: map, conflicts } = teamMap(projects);
+  const { teams: map, conflicts, codes: inIntranet } = teamMap(projects);
   const by = new Map<string, Amount>();
   const unknown = { amount: 0, evidence: [] as string[], codes: new Set<string>(), noCode: 0 };
   for (const l of lines) {
@@ -85,9 +90,13 @@ export function teamSales(lines: JournalLine[], projects: RawRow[], from: string
   const total = salesTotal(lines, from, to).amount;
   const sum = teams.reduce((s, t) => s + t.amount, 0) + unknown.amount;
   const ok = Math.abs(sum - total) < EPS;
+  const why = teamUnknownWhy(projects, [...unknown.codes], inIntranet, map, conflicts, unknown.noCode);
   const check: CheckResult = {
-    id: "team-sales", title: "팀별 매출 합", status: ok ? "ok" : "fail",
-    detail: ok ? `팀 ${teams.length}개 합과 팀 미상을 더하면 전사 매출과 같습니다.` : `팀 합 + 미상(${sum})이 전사 매출(${total})과 다릅니다.`,
+    id: "team-sales", title: "팀별 매출 합",
+    status: !ok ? "fail" : Math.abs(unknown.amount) > EPS ? "unknown" : "ok",
+    detail: !ok ? `팀 합 + 미상(${sum})이 전사 매출(${total})과 다릅니다.`
+      : Math.abs(unknown.amount) > EPS ? `팀 ${teams.length}개 합과 팀 모름을 더하면 전사 매출과 같습니다. 팀 모름 ${Math.round(unknown.amount).toLocaleString("ko-KR")}원: ${why}`
+      : `팀 ${teams.length}개 합이 전사 매출과 같습니다.`,
   };
   return {
     teams, total,
@@ -95,4 +104,22 @@ export function teamSales(lines: JournalLine[], projects: RawRow[], from: string
     unknownShare: Math.abs(total) > EPS ? unknown.amount / total : null,
     conflicts, check,
   };
+}
+
+/** 팀을 모르는 매출이 왜 모르는지(코드·칸 이름만, 금액 원문은 안 씀). */
+function teamUnknownWhy(projects: RawRow[], codes: string[], inIntranet: Set<string>, map: Map<string, string>, conflicts: string[], noCode: number): string {
+  const out: string[] = [];
+  if (!projects.length) return "인트라넷 프로젝트 목록을 받지 않았습니다.";
+  const keys = new Set(projects.flatMap((p) => Object.keys(p)));
+  if (!keys.has("팀") && !keys.has("국")) out.push(`인트라넷 프로젝트 목록에 '팀'·'국' 칸이 없습니다(받은 칸: ${[...keys].slice(0, 30).join(", ")})`);
+  else if (![...map.values()].length) out.push("인트라넷 프로젝트의 '팀'·'국' 칸이 모두 비어 있습니다");
+  if (Math.abs(noCode) > EPS) out.push(`분개장 프로젝트 [코드]가 없는 매출 ${Math.round(noCode).toLocaleString("ko-KR")}원`);
+  const notIn = codes.filter((c) => !inIntranet.has(c));
+  const noTeam = codes.filter((c) => inIntranet.has(c) && !conflicts.includes(c));
+  const conf = codes.filter((c) => conflicts.includes(c));
+  const list = (xs: string[]) => `${xs.slice(0, 10).join(", ")}${xs.length > 10 ? ` 외 ${xs.length - 10}개` : ""}`;
+  if (notIn.length) out.push(`인트라넷 목록에 없는 코드 ${notIn.length}개(${list(notIn)})`);
+  if (noTeam.length) out.push(`인트라넷에 있으나 팀 칸이 빈 코드 ${noTeam.length}개(${list(noTeam)})`);
+  if (conf.length) out.push(`인트라넷에서 팀이 둘 이상인 코드 ${conf.length}개(${list(conf)})`);
+  return out.join(" · ") || "이유를 못 찾음";
 }

@@ -46,7 +46,7 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
     const qBlank = isBlank(r.견적금액) || q === 0;
     const [quote, quoteFrom] = q !== null && q !== 0 ? [q, "견적금액" as const] : qBlank && pre !== null ? [pre, "사전견적" as const] : [null, null];
     items.push({
-      code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
+      code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀) || str(r.국), // 팀 칸, 비면 국 칸(sales.ts teamMap 과 같음)
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, budget, planRate,
       ceoApproved: !isBlank(r.대표이사), proNum: str(r.pro_num), warnings,

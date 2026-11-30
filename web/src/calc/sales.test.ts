@@ -51,8 +51,10 @@ describe("teamSales (점검 5: 팀 합 + 미상 = 전사 매출)", () => {
     expect(r.unknown.codes).toEqual(["P9"]);
     expect(r.unknown.noCode).toBe(70);
   });
-  it("점검: 팀 합 + 미상 = 전사 매출 → ok, 미상 비율", () => {
-    expect(r.check.status).toBe("ok");
+  it("점검: 팀 합 + 미상 = 전사 매출, 팀 모름이 있으면 '모름'으로 이유를 적는다", () => {
+    expect(r.check.status).toBe("unknown");
+    expect(r.check.detail).toMatch(/인트라넷 목록에 없는 코드 1개\(P9\)/);
+    expect(r.check.detail).toMatch(/\[코드\]가 없는 매출 70원/);
     expect(r.total).toBe(1_500);
     expect(r.unknownShare).toBeCloseTo(100 / 1_500);
   });
@@ -65,5 +67,15 @@ describe("teamSales (점검 5: 팀 합 + 미상 = 전사 매출)", () => {
     const r3 = teamSales(lines, [{ 행사명: "[P1]x", 팀: "가팀" }, { 행사명: "[P1]x", 팀: "나팀" }], "20261101", "20261130");
     expect(r3.conflicts).toEqual(["P1"]);
     expect(r3.teams).toEqual([]);
+    expect(r3.check.detail).toMatch(/팀이 둘 이상인 코드 1개\(P1\)/);
+  });
+  it("인트라넷 목록에 팀·국 칸 자체가 없으면 받은 칸 이름을 알린다", () => {
+    const r4 = teamSales(lines, [{ 행사명: "[P1]x", "팀 ▼": "가팀" }], "20261101", "20261130");
+    expect(r4.teams).toEqual([]);
+    expect(r4.check.detail).toMatch(/'팀'·'국' 칸이 없습니다\(받은 칸: 행사명, 팀 ▼\)/);
+  });
+  it("팀 모름이 없으면 ok", () => {
+    const r5 = teamSales(lines.filter((l) => l.projectCode && l.projectCode !== "P9"), projects, "20261101", "20261130");
+    expect(r5.check.status).toBe("ok");
   });
 });
