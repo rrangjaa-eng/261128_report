@@ -65,8 +65,15 @@ export function wehagoRows(text) {
 export function wehagoKey(url, body) {
   const keep = ["start_date", "end_date", "gisu", "date", "cd_fitem"];
   const got = new Map();
+  const fromJson = (t) => {
+    try {
+      const j = JSON.parse(t);
+      if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+      return new URLSearchParams(Object.entries(j).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, String(v)]));
+    } catch { return null; }
+  };
   for (const src of [typeof body === "string" ? body : "", String(url).split("?")[1] || ""]) {
-    const p = new URLSearchParams(src);
+    const p = (src.trim().startsWith("{") && fromJson(src)) || new URLSearchParams(src);
     for (const k of keep) if (p.has(k) && !got.has(k)) got.set(k, p.get(k));
   }
   return [...got].map(([k, v]) => `${k}=${v}`).join("&") || "전체";
@@ -86,4 +93,11 @@ export function tableRows(header, body) {
     .map((cells) => cells.map((c) => (c || "").replace(/\s+/g, " ").trim()))
     .filter((vals) => vals.some(Boolean) && !vals.some((v) => TOTAL.test(v)))
     .map((vals) => scrub(Object.fromEntries(names.map((n, i) => [n, vals[i] ?? ""]))));
+}
+
+/** 조회 요청 글자(쿼리·JSON·주소)의 start_date·end_date 값만 바꾼다. 「지금 모으기」의 분개장 조회에만 쓴다(사용자 결정 2026-11-30). */
+export function setRange(text, start, end) {
+  return String(text)
+    .replace(/(["']?start_date["']?\s*[:=]\s*["']?)\d{8}/, `$1${start}`)
+    .replace(/(["']?end_date["']?\s*[:=]\s*["']?)\d{8}/, `$1${end}`);
 }

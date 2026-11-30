@@ -47,11 +47,16 @@ const inMonth = (c, ym) => param(c.key, "date").startsWith(ym);   // 날짜가 Y
 async function collectMonth(ym) {
   recent = [];
   const label = monthLabel(ym);
-  const picker = await waitFor(() => document.querySelector(".WSC_LUXMonthPicker"), 20000);
-  if (!picker) throw new Error("'계획월' 칸을 찾지 못했습니다(위하고 로그인이 풀렸을 수 있음)");
+  // 화면이 다 그려질 때까지(달 칸 + 자금항목 표) 기다린다. 예전 확장과 같은 조건.
+  await waitFor(() => document.querySelector(".WSC_LUXMonthPicker, .WSC_LUXDatePicker") && document.querySelectorAll("canvas")[1], 30000);
+  const picker = document.querySelector(".WSC_LUXMonthPicker");
+  if (!picker) {
+    if (document.querySelector(".WSC_LUXDatePicker")) throw new Error("자금계획 화면이 '계획월' 보기로 열리지 않았습니다(날짜 보기로 열림)");
+    throw new Error("자금계획 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
+  }
   const find = () => [...document.querySelectorAll("li a, li")].find((e) => e.textContent.trim() === label);
   let item = find();
-  if (!item) { picker.querySelector("button")?.click(); item = await waitFor(find, 3000); }
+  if (!item) { (picker.querySelector("button.WSC_LUXButton") || picker.querySelector("button"))?.click(); item = await waitFor(find, 3000); }
   if (!item) throw new Error(`달 목록에 ${label}이 없습니다`);
   item.click();
   await sleep(300);
@@ -64,13 +69,13 @@ async function collectMonth(ym) {
   await sleep(500);   // 달을 고를 때 온 목록까지 다 받은 뒤 마지막 것을 쓴다
   const cats = recent.slice(mark).filter((c) => c.source === "wehago_plan" && inMonth(c, ym)).at(-1).rows;
   if (!cats.length) return;
-  const canvas = [...document.querySelectorAll("canvas")].filter(visible)[1];
+  const canvas = document.querySelectorAll("canvas")[1];
   if (!canvas) throw new Error("자금항목 표를 찾지 못했습니다");
   const r = canvas.getBoundingClientRect();
   if (42 + 28 * cats.length > r.height) throw new Error(`자금항목이 ${cats.length}개라 표에 다 보이지 않습니다`);
   for (let i = 0; i < cats.length; i++) {
     const before = recent.length;
-    clickAt(canvas, r.x + Math.min(200, r.width - 20), r.y + 42 + 28 * i + 14);   // 줄 가운데
+    clickAt(canvas, r.x + Math.min(200, r.width - 20), r.y + 42 + 28 * i);   // 머리글 28px 아래 줄(28px)의 가운데 — 실제 위하고에서 쓰던 값
     const ok = await waitFor(() => recent.slice(before).some((c) => c.source === "wehago_plan_detail" && inMonth(c, ym) && param(c.key, "cd_fitem") === String(cats[i].cd_fitem)), 15000);
     if (!ok) throw new Error(`${cats[i].nm_fitem || i + 1 + "번째"} 상세가 오지 않았습니다` + (document.hidden ? "(받는 동안 다른 탭으로 옮기면 안 됩니다)" : ""));
   }
@@ -78,6 +83,9 @@ async function collectMonth(ym) {
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "clickQuery") {
+    // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
+    // 화면 스크립트(다른 세계)에는 문서 이벤트로 알린다(postMessage 는 보낸 쪽 창이 달라 보여 걸러짐).
+    if (m.range) document.dispatchEvent(new CustomEvent("r261128-range", { detail: JSON.stringify({ start: m.range.start, end: m.range.end }) }));
     waitFor(queryButton, 20000).then((b) => { if (b) { auto = true; b.click(); } reply({ ok: !!b }); });
     return true;
   }

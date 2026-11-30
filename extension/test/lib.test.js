@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { wehagoSourceOf, intranetSourceOf, scrub, wehagoRows, wehagoKey, tableRows, bodyText, intranetKey } from "../src/lib.js";
+import { setRange } from "../src/lib.js";
 
 describe("자료 종류 알아보기", () => {
   it("위하고 응답 주소", () => {
@@ -67,5 +68,30 @@ describe("리뷰에서 나온 빈틈", () => {
     expect(intranetKey("/project/index", "?status=done&page=2&token=abc")).toBe("page=2&status=done");
     expect(intranetKey("/project/index/3", "")).toBe("page=3");
     expect(intranetKey("/project/index", "")).toBe("page=1");
+  });
+});
+
+describe("분개장 조회 기간 바꾸기(「지금 모으기」 때만)", () => {
+  it("쿼리 글자의 start_date·end_date 만 바꾸고 나머지는 그대로", () => {
+    expect(setRange("start_date=20260101&end_date=20261130&gisu=2", "20260101", "20261231"))
+      .toBe("start_date=20260101&end_date=20261231&gisu=2");
+  });
+  it("JSON 글자도 바꾼다", () => {
+    expect(setRange('{"start_date":"20260301","end_date":"20261130","gisu":"2"}', "20260101", "20261231"))
+      .toBe('{"start_date":"20260101","end_date":"20261231","gisu":"2"}');
+  });
+  it("주소의 ? 뒤도 바꾼다", () => {
+    expect(setRange("/smarta/sabk0113?gisu=2&start_date=20260101&end_date=20261130", "20260101", "20261231"))
+      .toBe("/smarta/sabk0113?gisu=2&start_date=20260101&end_date=20261231");
+  });
+  it("기간이 없으면 그대로", () => {
+    expect(setRange("gisu=2", "20260101", "20261231")).toBe("gisu=2");
+  });
+});
+
+describe("위하고 요청 열쇠(JSON 본문)", () => {
+  it("JSON 본문에서도 기간을 뽑는다", () => {
+    expect(wehagoKey("/smarta/sabk0113", '{"start_date":"20260101","end_date":"20261231","gisu":"2","token":"x"}'))
+      .toBe("start_date=20260101&end_date=20261231&gisu=2");
   });
 });
