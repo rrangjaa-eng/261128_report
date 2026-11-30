@@ -269,10 +269,17 @@ function teamTable(m: ReportModel, withMonth: boolean) {
 function teamProfitTable(m: ReportModel) {
   const ts = m.teams.filter((t) => t.profitYtd != null);
   if (!ts.length) return "";
-  const p = (t: (typeof ts)[number]) => t.profitYtd!;
-  return grid(["팀", "올해 매출|n", "올해 이익|n", "이익률|n"], ts.map((t) =>
-    `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(eok(t.actualYtd))}${n(figE("o-dept", p(t)))}${n(pct(t.actualYtd ? (p(t) / t.actualYtd) * 100 : null))}</tr>`)) +
-    remark("팀 이익: 그 팀(분개장 부서)의 매출 − 원가 − 판관비(급여 포함). 매출이 없는 부서(경영관리 등) 비용은 팀에 나누지 않아, 팀 이익 합은 회사 이익보다 큼.");
+  // 매출·비용·이익은 같은 부서 손익(deptPL)에서 가져와 매출 − 비용 = 이익이 맞게. 없으면 팀 실적·이익으로.
+  const pl = (t: (typeof ts)[number]) => {
+    const d = m.deptPL?.find((x) => x.id === t.id);
+    if (d) { const cost = d.ytd.cost + d.ytd.sga; return { rev: d.ytd.revenue, cost, profit: d.ytd.revenue - cost }; }
+    return { rev: t.actualYtd, cost: t.actualYtd - t.profitYtd!, profit: t.profitYtd! };
+  };
+  return grid(["팀", "올해 매출|n", "올해 비용|n", "올해 이익|n", "이익률|n"], ts.map((t) => {
+    const x = pl(t);
+    return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(eok(x.rev))}${n(eok(x.cost))}${n(figE("o-dept", x.profit))}${n(pct(x.rev ? (x.profit / x.rev) * 100 : null))}</tr>`;
+  })) +
+    remark("팀 비용: 그 팀(분개장 부서)의 원가 + 판관비(급여 포함). 팀 이익 = 매출 − 비용. 매출이 없는 부서(경영관리 등) 비용은 팀에 나누지 않아, 팀 이익 합은 회사 이익보다 큼.");
 }
 /** 지난주 보고보다 바뀐 4주 일정(큰 것 5건). 기록이 없으면 빈 글자. */
 function changesTable(m: ReportModel) {
@@ -331,7 +338,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
     gist: qTable([
       { q: `${month(lm.month)}에 돈이 늘었나?${c}`, a: `<b>${net >= 0 ? "늘었음" : "줄었음"}</b>(${net >= 0 ? "+" : "−"}${eok(Math.abs(net))}). 들어온 돈 ${eok(lm.inTotal)}, 나간 돈 ${eok(lm.outTotal)}. 금액은 달말 잔액.`, amt: figE(`flow-${lm.month}`, nowEnd) },
       { q: "6개월 안에 돈이 모자라나?", a: low6 ? lowAnswer(m, { when: `달(${month(low6.month, y)} 말)`, bal: low6.end }, low6e ? { when: `달(${month(low6e.month, y)} 말)`, bal: low6e.endExp } : null) : "자금계획이 없어 알 수 없음.", amt: low6 ? figE(`flow-${low6.month}`, Math.min(low6.end, low6e?.endExp ?? Infinity)) : "–" },
-      { q: `${month(lm.month)}에 얼마 남겼나(이익)?${mark(p.month.complete)}`, a: `${profitOf(p.month) >= 0 ? "이익" : "<b>손해</b>"}.${pm ? vs(month(pm.month), profitOf(p.month), pm.profit) : ""} 올해 누계 ${eok(profitOf(p.ytd))}.`, amt: figE("profit-month", profitOf(p.month)), strong: true },
+      { q: `${month(lm.month)}에 얼마 남겼나(이익)?${mark(p.month.complete)}`, a: `${profitOf(p.month) >= 0 ? "이익" : "<b>손해</b>"}.${pm ? vs(month(pm.month), profitOf(p.month), pm.profit) : ""} 올해 누계 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)} = 이익 ${eok(profitOf(p.ytd))}.`, amt: figE("profit-month", profitOf(p.month)), strong: true },
       { q: `${month(lm.month)} 매출${mark(m.monthSales.complete)}`, a: `${vsTarget(m.monthSales.sales, m.monthSales.target, "이달 목표")}${pm ? vs(month(pm.month), m.monthSales.sales, pm.sales) : ""}`, amt: figE("sales", m.monthSales.sales) },
       { q: "팀들은 올해 목표만큼 하나?", a: !hasTargets(m) ? "팀 목표 자료가 없음. 실적은 3항." : behind.length ? `<b>${m.teams.length}팀 중 ${behind.length}팀 모자람.</b> ${behind.map((t) => `${esc(t.name)} ${ratio(t.actualYtd, t.targetYtd)}%`).join(", ")}. 3항.` : "모든 팀 목표 넘음.", amt: eok(tA) },
       { q: "못 받고 밀린 돈", a: od.length ? `${od.length}건.${pm ? vs(month(pm.month), sum(od), pm.overdue) : ""}` : "없음.", amt: figE("ar", sum(od)) },

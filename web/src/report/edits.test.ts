@@ -116,3 +116,16 @@ describe("대표 보고 고친 값", () => {
     expect(readEdits(ok)).toEqual(ok);
   });
 });
+
+describe("월간 보고 올해 비용", () => {
+  it("팀별(올해) 표에 올해 비용이 있고 매출 − 비용 = 이익", async () => {
+    const { renderCeoMonth } = await import("./docs");
+    const m = makeSample();
+    m.teams = [{ id: "d1", name: "기획1팀", targetYtd: 0, actualYtd: 900, targetMonth: 0, actualMonth: 0, profitYtd: 300, profitMonth: 0 }];
+    m.deptPL = [{ id: "d1", name: "기획1팀", team: true, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 1_000_000_000, cost: 600_000_000, sga: 150_000_000 } }];
+    const h = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(h).toContain("올해 비용");
+    expect(h).toMatch(/기획1팀 10억 7억 5,000만 2억 5,000만 25\.0%/);
+    expect(h).toContain("올해 누계 매출");
+  });
+});
