@@ -22,6 +22,8 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   prevRevenue?: number; shareholders?: string;
   /** 예산: 성장률·급여 인상률·물가(%) */
   bg_growth?: number; bg_raise?: number; bg_inflation?: number; cashDividend?: number;
+  /** 결산할 해(비우면 오늘까지의 올해). */
+  closingYear?: number;
 };
 
 const num = (s: string | undefined) => {
@@ -38,22 +40,40 @@ export function parseShareholders(text: string): Shareholder[] {
     }));
 }
 
-export function buildClosing(c: Captures, answers: ClosingAnswers, asOf: string) {
+/**
+ * 기준일: 결산할 해(year)를 고르면 그해 12월 31일, 아니면 오늘까지 분개장에 있는 가장 늦은 날짜(빈 달을 세지 않게).
+ * 분개장 날짜가 없으면 오늘.
+ */
+export function pickAsOf(dates: string[], today: string, year?: number | null): string {
+  if (year) return `${year}1231`;
+  const past = dates.filter((d) => d <= today);
+  return past.length ? past.reduce((a, b) => (b > a ? b : a)) : today;
+}
+
+/** 중소기업 매출 상한(업종과 상관없이 넘으면 아님). */
+const SME_CEILING = 1500e8;
+
+export function buildClosing(c: Captures, answers: ClosingAnswers, today: string) {
   const inp = inputsFromCaptures(c);
   if (!inp.journalRows.length) return null;
   const { lines } = normalizeJournal(inp.journalRows);
+  const years = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();
+  const year = typeof answers.closingYear === "number" && years.includes(answers.closingYear) ? answers.closingYear : null;
+  const asOf = pickAsOf(lines.map((l) => l.date), today, year);
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const st = statementsFrom(opening, lines, asOf);
-  const taxA: TaxAnswers = { sme: answers.independent === "예" ? false : null, officerLoan: answers.officerLoan ?? null };
+  const revenueYear = st.months ? (st.revenue * 12) / st.months : st.revenue;
+  const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
+  const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null };
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
 
   const adjNow = taxAdjustments(st, lines, taxA);
   const adjYear = taxAdjustments(st, lines, taxA, { yearEnd: true });
-  const plainYear = estimateTax(st, adjYear, { yearEnd: true, carryLoss });
+  const plainYear = estimateTax(st, adjYear, { yearEnd: true, carryLoss, sme });
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위).
   const credits = judgeCredits({ st, lines, answers, computedTax: corpTax(plainYear.base, st.year) });
-  const yearEnd = estimateTax(st, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen });
-  const now = estimateTax(st, adjNow, { carryLoss });
+  const yearEnd = estimateTax(st, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme });
+  const now = estimateTax(st, adjNow, { carryLoss, sme });
 
   // 신용평가 미리보기: 업력은 설립일 답에서
   const nonfin: Partial<Record<NonfinKey, string>> = {};
@@ -99,7 +119,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, asOf: string)
     ...(badDebt.amount ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
   return {
-    asOf, st, now, yearEnd, adjNow, adjYear, credits, badDebt, hasOpening: !!inp.opening,
+    asOf, years, closingYear: year, sme, st, now, yearEnd, adjNow, adjYear, credits, badDebt, hasOpening: !!inp.opening,
     credit, netIncome, surplus, surplusInputs: si, dividend, distributable, budget, budgetMissing,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),

@@ -6,7 +6,7 @@ import { renderClosing } from "./view";
 import { compareArticle, fetchArticle, type ArticleResult } from "./lawcheck";
 
 const ANSWERS = "closing-answers", ARTICLES = "closing-articles";
-const NUMERIC = new Set(["carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend"]);
+const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend"]);
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -33,15 +33,30 @@ export function lawStateText(r: ArticleResult, cmp?: ReturnType<typeof compareAr
   return `${day(r.effective)} 시행${c ? ` · ${c}` : ""}`;
 }
 
-/** 받은 조문을 지난 기록과 비교해 남기고, 보일 글을 돌려준다. */
-export async function recordArticle(b: Backend, r: ArticleResult): Promise<string> {
-  if (!r.ok) return lawStateText(r);
-  const all = ((await b.get(ARTICLES)) as Record<string, { hash: string; effective: string }> | undefined) ?? {};
-  const key = `${r.law}|${r.jo}|${r.sub}`;
-  const cmp = compareArticle(all[key], r);
-  all[key] = { hash: r.hash, effective: r.effective };
+type Saved = Record<string, { hash: string; effective: string }>;
+const keyOf = (r: { law: string; jo: number; sub: number }) => `${r.law}|${r.jo}|${r.sub}`;
+
+/**
+ * 받은 조문을 '기준 글'과 비교한다. 기준은 처음 받은 글이고, 사용자가 확인(confirmArticle)할 때만 바뀐다.
+ * 그래서 한번 바뀌면 확인할 때까지 계속 '바뀜'으로 보인다.
+ */
+export async function recordArticle(b: Backend, r: ArticleResult): Promise<{ text: string; changed: boolean }> {
+  if (!r.ok) return { text: lawStateText(r), changed: false };
+  const all = ((await b.get(ARTICLES)) as Saved | undefined) ?? {};
+  const cmp = compareArticle(all[keyOf(r)], r);
+  if (cmp === "처음 받음") {
+    all[keyOf(r)] = { hash: r.hash, effective: r.effective };
+    await b.set(ARTICLES, all);
+    return { text: `${day(r.effective)} 시행 · 처음 받음(이 글을 기준으로 둠)`, changed: false };
+  }
+  return { text: lawStateText(r, cmp), changed: cmp === "바뀜" };
+}
+
+/** 바뀐 조문을 세무사와 확인한 뒤 새 글을 기준으로 둔다. */
+export async function confirmArticle(b: Backend, r: { law: string; jo: number; sub: number; hash: string; effective: string }) {
+  const all = ((await b.get(ARTICLES)) as Saved | undefined) ?? {};
+  all[keyOf(r)] = { hash: r.hash, effective: r.effective };
   await b.set(ARTICLES, all);
-  return lawStateText(r, cmp);
 }
 
 /** 오늘(서울) YYYYMMDD. */
@@ -49,21 +64,24 @@ const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seou
 
 /** 칸 하나를 만든다(이벤트는 한 번만 붙임). show(자료) 로 다시 그린다. */
 export function makeClosing(el: HTMLElement, backend: Backend) {
-  let open = false;
   let captures: Captures = {};
-  let asOf = todaySeoul();
-  const draw = async () => {
+  let today = todaySeoul();
+  type F = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  const fieldsIn = (root: ParentNode) => Array.from(root.querySelectorAll<F>("[data-q]"));
+
+  /** keep: 저장하지 않은 칸의 글(제출한 폼 밖). 펼친 칸(details)은 순서로 기억해 다시 펼친다. */
+  const draw = async (keep: Record<string, string> = {}) => {
+    const opened = Array.from(el.querySelectorAll("details")).map((d) => d.open);
     const answers = await loadAnswers(backend);
     let m;
-    try { m = buildClosing(captures, answers, asOf); }
+    try { m = buildClosing(captures, answers, today); }
     catch (e) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     if (!m) { el.innerHTML = ""; return; }
     el.innerHTML = renderClosing(m);
-    const det = el.querySelector("details");
-    if (det && open) det.open = true;
-    det?.addEventListener("toggle", () => { open = det.open; });
-    for (const f of Array.from(el.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-q]"))) {
-      const v = (answers as Record<string, unknown>)[f.dataset.q!];
+    Array.from(el.querySelectorAll("details")).forEach((d, i) => { if (opened[i]) d.open = true; });
+    for (const f of fieldsIn(el)) {
+      const k = f.dataset.q!;
+      const v = k in keep ? keep[k] : (answers as Record<string, unknown>)[k];
       if (v !== undefined) f.value = String(v);
     }
   };
@@ -71,22 +89,44 @@ export function makeClosing(el: HTMLElement, backend: Backend) {
     const formEl = ev.target as HTMLElement;
     if (!formEl.matches("form.closing-form")) return;
     ev.preventDefault();
-    const fields = Array.from(formEl.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-q]"));
-    const prev = await loadAnswers(backend);
-    const next = { ...prev } as Record<string, unknown>;
+    const fields = fieldsIn(formEl);
+    const keep: Record<string, string> = {};
+    for (const f of fieldsIn(el)) if (!formEl.contains(f)) keep[f.dataset.q!] = f.value;
+    const next = { ...(await loadAnswers(backend)) } as Record<string, unknown>;
     for (const f of fields) delete next[f.dataset.q!];
-    await saveAnswers(backend, { ...next, ...parseAnswers(fields.map((f) => [f.dataset.q!, f.value])) } as ClosingAnswers);
-    await draw();
+    try { await saveAnswers(backend, { ...next, ...parseAnswers(fields.map((f) => [f.dataset.q!, f.value])) } as ClosingAnswers); }
+    catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
+    await draw(keep);
   });
   el.addEventListener("click", async (ev) => {
-    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>("button.law");
+    const t = ev.target as HTMLElement;
+    const ok = t.closest<HTMLButtonElement>("button.law-ok");
+    if (ok) {
+      ok.disabled = true;
+      try { await confirmArticle(backend, JSON.parse(ok.dataset.article!)); ok.replaceWith(" · 새 글을 기준으로 둠"); }
+      catch { ok.disabled = false; }
+      return;
+    }
+    const btn = t.closest<HTMLButtonElement>("button.law");
     if (!btn) return;
     const state = btn.nextElementSibling as HTMLElement | null;
     btn.disabled = true;
     if (state) state.textContent = " 받는 중…";
-    const r = await fetchArticle({ law: btn.dataset.law!, jo: Number(btn.dataset.jo), sub: Number(btn.dataset.sub) });
-    if (state) state.textContent = ` ${await recordArticle(backend, r)}`;
-    btn.disabled = false;
+    try {
+      const r = await fetchArticle({ law: btn.dataset.law!, jo: Number(btn.dataset.jo), sub: Number(btn.dataset.sub) });
+      const rec = await recordArticle(backend, r);
+      if (state) {
+        state.textContent = ` ${rec.text}`;
+        if (rec.changed && r.ok) {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "law-ok"; b.textContent = "세무사와 확인함";
+          b.dataset.article = JSON.stringify({ law: r.law, jo: r.jo, sub: r.sub, hash: r.hash, effective: r.effective });
+          state.append(" ", b);
+        }
+      }
+    } catch {
+      if (state) state.textContent = " 조문 기록을 이 브라우저에 저장하지 못했습니다.";
+    } finally { btn.disabled = false; }
   });
-  return { show: async (c: Captures, day = todaySeoul()) => { captures = c; asOf = day; await draw(); } };
+  return { show: async (c: Captures, day = todaySeoul()) => { captures = c; today = day; await draw(); } };
 }

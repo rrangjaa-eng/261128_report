@@ -16,6 +16,8 @@ const DEFS = {
     2026: [[[2e8, 0.10], [200e8, 0.20], [3000e8, 0.22], [INF, 0.25]] as Bracket[], "2026년 시작 사업연도부터 구간마다 1%p 인상"],
   } },
   최저한세율: { label: "중소기업 최저한세율", ref: { law: "조세특례제한법", jo: 132 }, years: { 2025: [0.07] } },
+  최저한세율_일반: { label: "일반 기업 최저한세율 구간", ref: { law: "조세특례제한법", jo: 132 }, years: {
+    2025: [[[100e8, 0.10], [1000e8, 0.12], [INF, 0.17]] as Bracket[]] } },
   대손충당금률: { label: "대손충당금 한도율(채권 잔액 대비)", ref: { law: "법인세법 시행령", jo: 61 }, years: { 2025: [0.01, "실제 대손실적률이 더 높으면 그 비율"] } },
   접대비기본한도_중소: { label: "중소기업 기업업무추진비 기본 한도(연)", ref: { law: "법인세법", jo: 25 }, years: { 2025: [36_000_000] } },
   접대비기본한도_일반: { label: "일반 기업 기업업무추진비 기본 한도(연)", ref: { law: "법인세법", jo: 25 }, years: { 2025: [12_000_000] } },
@@ -43,9 +45,9 @@ export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   const ys = Object.keys(d.years).map(Number).sort((a, b) => b - a);
   const y = ys.find((v) => v <= year) ?? ys[ys.length - 1]!;
   const [value, note = ""] = d.years[y]!;
-  // 기준표 전체에서 가장 늦은 해(LATEST)보다 뒤 해는 개정 여부를 모름.
-  const status: RuleStatus = year <= LATEST ? "자료확인" : "확인 필요";
-  const why = y === year ? note : `${y}년 값${status === "확인 필요" ? ` — ${year}년 개정 확인 필요` : " 그대로"}${note ? ` · ${note}` : ""}`;
+  // 그해 값을 따로 살펴 넣지 않았으면(앞 해 값을 빌려 쓰면) 개정 여부를 모름 → 확인 필요.
+  const status: RuleStatus = y === year ? "자료확인" : "확인 필요";
+  const why = y === year ? note : `${y}년 값 — ${year}년 개정 확인 필요${note ? ` · ${note}` : ""}`;
   return { value: value as T, status, ref: d.ref, note: why };
 }
 

@@ -55,3 +55,12 @@ describe("답한 조건 고치기", () => {
     expect(h.match(/data-q="region"/g)).toHaveLength(1);
   });
 });
+
+describe("근거 줄", () => {
+  it("큰 금액 순으로 보인다", async () => {
+    const { lineTableHtml } = await import("./view");
+    const l = (v: string, amount: number) => ({ date: "20260101", voucher: v, account: "1", accountName: "", remark: "", amount });
+    const h = lineTableHtml([l("작은", 1), l("큰", 100)]);
+    expect(h.indexOf("큰")).toBeLessThan(h.indexOf("작은"));
+  });
+});

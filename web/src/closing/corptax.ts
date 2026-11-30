@@ -4,7 +4,7 @@ import type { JournalLine } from "../calc/journal";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
-import { corpTax, rule } from "./rules";
+import { corpTax, progressive, rule } from "./rules";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 export interface Adjustment {
@@ -125,14 +125,16 @@ export interface TaxEstimate {
  * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면·공제를 빼되,
  * 최저한세 대상(minTax)은 과세표준의 최저한세율 아래로 내리지 않는다. 지방소득세는 결정세액의 10%(어림).
  */
-export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[] } = {}): TaxEstimate {
+export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean } = {}): TaxEstimate {
   const f = scaleOf(st, o);
   const pretax = Math.round(st.pretax * f);
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
   const carryLoss = Math.max(0, Math.min(o.carryLoss ?? 0, Math.max(0, pretax + added)));
   const base = Math.max(0, pretax + added - carryLoss);
   const computed = corpTax(base, st.year);
-  const floor = Math.round(base * rule<number>("최저한세율", st.year).value);
+  const sme = o.sme !== false;
+  const floor = sme ? Math.round(base * rule<number>("최저한세율", st.year).value)
+    : progressive(base, rule<[number, number][]>("최저한세율_일반", st.year).value);
   const cs = o.credits ?? [];
   const sub = cs.filter((c) => c.minTax).reduce((n, c) => n + c.amount, 0);
   const free = cs.filter((c) => !c.minTax).reduce((n, c) => n + c.amount, 0);
@@ -151,7 +153,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: "− 이월결손금", amount: -carryLoss, note: carryLoss ? "입력한 값" : "없음 또는 모름" },
       { label: "= 과세표준", amount: base, note: "" },
       { label: "산출세액", amount: computed, note: `${st.year}년 세율 구간` },
-      { label: "− 감면·공제", amount: -(computed - tax), note: sub ? `최저한세(과세표준의 ${(rule<number>("최저한세율", st.year).value * 100).toFixed(0)}%)까지` : "'해당'만" },
+      { label: "− 감면·공제", amount: -(computed - tax), note: sub ? `최저한세(${sme ? "중소기업" : "일반 기업"} ${won(floor)})까지` : "'해당'만" },
       { label: "+ 지방소득세", amount: local, note: "결정세액의 10% 어림" },
       { label: "− 이미 낸 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 더 낼 돈", amount: payable, note: payable < 0 ? "돌려받을 돈" : "" },

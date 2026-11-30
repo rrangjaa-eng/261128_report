@@ -15,11 +15,17 @@ function* walk(o) {
   else if (o && typeof o === "object") { yield o; for (const v of Object.values(o)) yield* walk(v); }
 }
 
-// '…내용' 키 글을 모두 이어 붙임 (조문내용·항내용·호내용·목내용).
-function texts(o) {
+// 조문 글: 조문단위 안의 조문내용·항내용·호내용·목내용만 (부칙·개정문·제개정이유 등은 뺌).
+// 조문단위가 여럿이면 조문번호·조문가지번호가 요청과 같은 것만. 번호가 없으면 그대로 받는다.
+const ARTICLE_KEYS = new Set(["조문내용", "항내용", "호내용", "목내용"]);
+function texts(o, jo, sub) {
+  const units = [];
+  for (const d of walk(o)) if (d["조문단위"] !== undefined) units.push(...[d["조문단위"]].flat());
+  const mine = units.filter((u) => u && typeof u === "object" && (u["조문번호"] === undefined
+    || (Number(u["조문번호"]) === jo && Number(u["조문가지번호"] ?? 0) === sub)));
   const out = [];
-  for (const d of walk(o)) for (const [k, v] of Object.entries(d)) {
-    if (!k.includes("내용")) continue;
+  for (const u of mine) for (const d of walk(u)) for (const [k, v] of Object.entries(d)) {
+    if (!ARTICLE_KEYS.has(k)) continue;
     if (typeof v === "string") out.push(v);
     else if (Array.isArray(v) && v.every((x) => typeof x === "string")) out.push(v.join(" "));
   }
@@ -48,7 +54,8 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttlMs) return hit.result;
 
-    const ymd = new Date(now()).toISOString().slice(0, 10).replace(/-/g, "");
+    // 시행일은 한국 날짜로 비교한다.
+    const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(now())).replace(/-/g, "");
     let result;
     try {
       const found = await getJson("lawSearch.do", { query: law, display: "20" });
@@ -61,7 +68,7 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
       if (!cands.length) return { status: 404, error: "조문을 찾지 못함" };
       const pick = inForce(cands, ymd);
       const JO = String(jo).padStart(4, "0") + String(sub).padStart(2, "0");
-      const text = texts(await getJson("lawService.do", { MST: pick.mst, JO }));
+      const text = texts(await getJson("lawService.do", { MST: pick.mst, JO }), jo, sub);
       if (!text) return { status: 404, error: "조문을 찾지 못함" };
       result = { status: 200, law, jo, sub, title: `제${jo}조${sub ? "의" + sub : ""}`, mst: pick.mst,
         effective: pick.effective, text, hash: createHash("sha256").update(text).digest("hex"),

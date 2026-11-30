@@ -74,4 +74,8 @@ describe("법인세 예상", () => {
     const e = estimateTax(st, taxAdjustments(st, lines, {}, { yearEnd: true }), { yearEnd: true });
     expect(e.pretax).toBe(st.pretax * 2);
   });
+  it("일반 기업 최저한세는 과세표준 100억까지 10%", () => {
+    const e = estimateTax(st, adj, { sme: false, credits: [{ id: "x", amount: 10e9, minTax: true }] });
+    expect(e.afterCredits).toBe(Math.round(e.base * 0.1));
+  });
 });

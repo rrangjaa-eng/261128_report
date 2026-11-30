@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseAnswers, lawStateText, loadAnswers, saveAnswers, recordArticle } from "./ui";
+import { parseAnswers, lawStateText, loadAnswers, saveAnswers, recordArticle, confirmArticle } from "./ui";
 import { memoryBackend } from "../localstore";
 
 describe("결산 칸 — 답 읽기·저장", () => {
@@ -18,11 +18,16 @@ describe("결산 칸 — 답 읽기·저장", () => {
 
 describe("조문 확인 표시", () => {
   const got = { ok: true as const, status: 200, law: "조세특례제한법", jo: 6, sub: 0, title: "제6조", mst: "1", effective: "20260101", text: "t", hash: "h1", fetchedAt: "" };
-  it("처음 받으면 시행일과 '처음 받음', 다음엔 그대로/바뀜", async () => {
+  it("처음 받은 글을 기준으로 두고, 바뀌면 확인할 때까지 계속 '바뀜'", async () => {
     const b = memoryBackend();
-    expect(await recordArticle(b, got)).toBe("2026-01-01 시행 · 처음 받음");
-    expect(await recordArticle(b, got)).toBe("2026-01-01 시행 · 그대로");
-    expect(await recordArticle(b, { ...got, hash: "h2" })).toBe("2026-01-01 시행 · 바뀜 — 계산 기준을 세무사와 다시 확인하세요");
+    expect((await recordArticle(b, got)).text).toBe("2026-01-01 시행 · 처음 받음(이 글을 기준으로 둠)");
+    expect((await recordArticle(b, got)).text).toBe("2026-01-01 시행 · 그대로");
+    const changed = await recordArticle(b, { ...got, hash: "h2" });
+    expect(changed.text).toBe("2026-01-01 시행 · 바뀜 — 계산 기준을 세무사와 다시 확인하세요");
+    expect(changed.changed).toBe(true);
+    expect((await recordArticle(b, { ...got, hash: "h2" })).changed).toBe(true);
+    await confirmArticle(b, { ...got, hash: "h2" });
+    expect((await recordArticle(b, { ...got, hash: "h2" })).text).toBe("2026-01-01 시행 · 그대로");
   });
   it("못 받으면 까닭", () => { expect(lawStateText({ ok: false, reason: "LAW_OC 없음" })).toBe("조문을 못 받음: LAW_OC 없음"); });
 });

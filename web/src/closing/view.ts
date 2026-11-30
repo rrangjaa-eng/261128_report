@@ -12,8 +12,9 @@ const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 function lawBtn(ref: ArticleRef) {
   return `<button type="button" class="law" data-law="${esc(ref.law)}" data-jo="${ref.jo}" data-sub="${ref.sub ?? 0}">${esc(articleLabel(ref))}</button><span class="law-state"></span>`;
 }
-function lineTable(ls: LineRef[], max = 20) {
-  if (!ls.length) return "";
+export function lineTableHtml(all: LineRef[], max = 20) {
+  if (!all.length) return "";
+  const ls = [...all].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const rows = ls.slice(0, max).map((l) =>
     `<tr><td>${esc(day(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName || l.account)}</td><td>${esc(l.remark)}</td><td class="n">${won(l.amount)}</td></tr>`).join("");
   return `<details class="lines"><summary>근거 자료 ${ls.length}줄${ls.length > max ? ` (큰 순 ${max}줄만)` : ""}</summary>
@@ -33,7 +34,7 @@ function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number) {
 function adjList(xs: Adjustment[]) {
   return `<ul class="items">${xs.map((x) => `<li class="item">
 <div class="item-head"><span class="tag ${x.include ? "is-in" : "is-check"}">${x.include ? "넣음" : "확인 필요"}</span><b>${esc(x.name)}</b><span class="n">${won(x.amount)}</span></div>
-<p class="item-plain">${esc(x.plain)}</p><p class="meta">${esc(x.why)} ${lawBtn(x.ref)}</p>${lineTable(x.lines)}</li>`).join("")}</ul>`;
+<p class="item-plain">${esc(x.plain)}</p><p class="meta">${esc(x.why)} ${lawBtn(x.ref)}</p>${lineTableHtml(x.lines)}</li>`).join("")}</ul>`;
 }
 
 const MARK = { true: "✓", false: "✗", null: "?" } as const;
@@ -44,7 +45,7 @@ function creditItem(r: CreditResult) {
   return `<li class="item"><div class="item-head"><b>${esc(r.name)}</b>${amt}</div>
 <p class="item-plain">${esc(r.plain)}</p><ul class="cks">${checks}</ul>
 ${r.verdict === "조건 되면 가능" && r.howTo ? `<p class="howto">이렇게 하면 됩니다: ${esc(r.howTo)}</p>` : ""}
-<p class="meta">${r.amount !== null ? esc(r.amountNote) + " " : ""}${lawBtn(r.ref)}</p>${lineTable(r.lines)}</li>`;
+<p class="meta">${r.amount !== null ? esc(r.amountNote) + " " : ""}${lawBtn(r.ref)}</p>${lineTableHtml(r.lines)}</li>`;
 }
 
 function qField(q: Pick<Question, "key" | "label" | "options" | "input"> & { why?: string; affects?: string[] }) {
@@ -88,6 +89,7 @@ export function renderClosing(m: ClosingModel): string {
     m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(받을 돈·차입금·선납세금)가 덜 맞을 수 있습니다.",
   ].filter(Boolean).map((t) => `<p class="tool-warn">${t}</p>`).join("");
   return `<section class="closing"><details><summary><h2>결산·세금 준비</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값 · 펼치면 금액이 보입니다</span></summary>
+${form("결산할 해", field("closingYear", "결산할 해(비우면 올해 지금까지)", m.years.map(String)) + `<span class="meta">지금 기준일 ${esc(day(m.asOf))} · ${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"}</span>`)}
 <p class="closing-note">아래 숫자는 장부로 셀 수 있는 것만 넣은 어림값입니다. 신고 전에 반드시 세무사 확인을 받으세요.</p>${warn}
 <h3>법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months)}
 <h3>세무조정(장부 이익 → 세법 이익)</h3>${adjList(m.adjNow)}
