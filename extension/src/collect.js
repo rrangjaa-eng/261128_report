@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { planMonths, smartaScreenUrl, intranetPageUrl, pageSig } from "./auto-lib.js";
+import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig } from "./auto-lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
 const MAX_PAGES = 300;
@@ -61,17 +61,17 @@ export function makeCollector({ replaceSources }) {
     return tabs.find((t) => { try { return smartaScreenUrl(t.url || "", "SABK0113"); } catch { return false; } }) || null;
   }
 
-  // 분개장: 뒤쪽 탭에서 올해 1월 1일~12월 31일로 열고 [조회]만 누른다.
+  // 분개장: 화면을 열고 [조회]만 누른다. 화면은 끝날짜를 오늘로 잡으므로 조회 요청의 기간을 올해 1/1~12/31로 바꾼다(사용자 결정).
   async function journal(s, src) {
     const year = new Date().getFullYear();
     // 뒤쪽 탭은 크롬이 화면을 그리지 않을 수 있어 잠깐 앞에 띄우고, 끝나면 보던 탭으로 돌아간다.
     const [prev] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const tab = await chrome.tabs.create({ url: smartaScreenUrl(src.url, "SABK0113", year), active: true, windowId: prev?.windowId });
+    const tab = await chrome.tabs.create({ url: smartaScreenUrl(src.url, "SABK0113"), active: true, windowId: prev?.windowId });
     try {
       await loaded(tab.id, 30000);
       // 확장이 [조회]를 누른 뒤 온 응답만 받는다(화면이 열릴 때 스스로 부른 조회는 버림).
       const wait = waitCaptured(tab.id, (m) => m.source === "wehago_journal" && m.auto === true, 180000);
-      const r = await tell(tab.id, { type: "clickQuery" }).catch(() => null);
+      const r = await tell(tab.id, { type: "clickQuery", range: { start: `${year}0101`, end: `${year}1231` } }).catch(() => null);
       if (!r?.ok) { listeners.delete(tab.id); throw new Error("[조회] 버튼을 찾지 못했습니다(위하고 로그인이 풀렸을 수 있음)"); }
       const got = await wait;
       if (!got) throw new Error("3분 안에 분개장 응답이 오지 않았습니다");
@@ -87,20 +87,30 @@ export function makeCollector({ replaceSources }) {
     }
   }
 
-  // 자금계획: 위하고 표가 보이는 탭에서만 그려져 잠깐 앞에 띄운다. 달마다 [조회] → 자금항목 줄마다 상세.
+  // 자금계획: 위하고 표가 보이는 탭에서만 그려져 잠깐 앞에 띄운다. 기수가 해마다 달라 해마다 화면을 따로 연다.
+  // 달마다 계획월 고르기 → [조회] → 자금항목 줄마다 상세. 모든 달을 받았을 때만 바꿔 넣는다.
   async function plan(s, src) {
     const months = planMonths(new Date(), PLAN_AHEAD);
     const [prev] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const tab = await chrome.tabs.create({ url: smartaScreenUrl(src.url, "SAFM0102"), active: true, windowId: prev?.windowId });
     const buf = [];
-    listeners.set(tab.id, (m) => buf.push(m));
     try {
-      await loaded(tab.id, 30000);
-      for (const ym of months) {
-        s.note = `${ym.slice(0, 4)}년 ${+ym.slice(4)}월 받는 중`;
-        const r = await tell(tab.id, { type: "collectMonth", ym }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-        if (!r?.ok) throw new Error(`${ym.slice(0, 4)}년 ${+ym.slice(4)}월: ${r?.error || "화면과 연결하지 못함"}`);
-        await sleep(300);
+      for (const [year, yms] of monthsByYear(months)) {
+        const url = smartaScreenUrl(src.url, "SAFM0102", year);
+        if (!url) throw new Error("열린 위하고 회계 화면 주소에서 기수·연도를 찾지 못했습니다");
+        const tab = await chrome.tabs.create({ url, active: true, windowId: prev?.windowId });
+        listeners.set(tab.id, (m) => buf.push(m));
+        try {
+          await loaded(tab.id, 30000);
+          for (const ym of yms) {
+            s.note = `${ym.slice(0, 4)}년 ${+ym.slice(4)}월 받는 중`;
+            const r = await tell(tab.id, { type: "collectMonth", ym }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+            if (!r?.ok) throw new Error(`${ym.slice(0, 4)}년 ${+ym.slice(4)}월: ${r?.error || "화면과 연결하지 못함"}`);
+            await sleep(300);
+          }
+        } finally {
+          listeners.delete(tab.id);
+          chrome.tabs.remove(tab.id).catch(() => {});
+        }
       }
       const by = { wehago_plan: {}, wehago_plan_detail: {} };
       for (const m of buf) if (by[m.source]) by[m.source][m.key] = m.rows;
@@ -108,8 +118,6 @@ export function makeCollector({ replaceSources }) {
       const n = Object.values(by.wehago_plan_detail).reduce((a, r) => a + r.length, 0);
       s.note = `${months.length}개월 · 상세 ${n.toLocaleString("ko-KR")}줄`;
     } finally {
-      listeners.delete(tab.id);
-      chrome.tabs.remove(tab.id).catch(() => {});
       if (prev?.id) chrome.tabs.update(prev.id, { active: true }).catch(() => {});
     }
   }

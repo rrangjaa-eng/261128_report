@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planMonths, smartaScreenUrl, intranetPageUrl, pageSig, monthLabel } from "../src/auto-lib.js";
+import { planMonths, smartaScreenUrl, intranetPageUrl, pageSig, monthLabel, monthsByYear } from "../src/auto-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
 
@@ -10,25 +10,28 @@ describe("자금계획 달 목록", () => {
   it("1월이면 지난달은 작년 12월", () => {
     expect(planMonths(new Date(2027, 0, 5), 1)).toEqual(["202612", "202701"]);
   });
+  it("해마다 나눈다(기수가 해마다 다름)", () => {
+    expect(monthsByYear(["202612", "202701", "202702"])).toEqual([[2026, ["202612"]], [2027, ["202701", "202702"]]]);
+  });
   it("달 목록에서 누를 글자", () => {
     expect(monthLabel("202701")).toBe("2027년 01월");
   });
 });
 
 describe("위하고 화면 주소", () => {
-  it("분개장: 회사 값은 그대로, 기간은 올해 1월 1일~12월 31일", () => {
-    const u = smartaScreenUrl(SRC, "SABK0113", 2026);
-    expect(u.startsWith("https://smarta.wehago.com/#/smarta/account/SABK0113?")).toBe(true);
-    expect(u).toContain("cno=123");
-    expect(u).toContain("cd_com=abc");
-    expect(u).toContain("searchData=2026010120261231");
-    expect(u).not.toContain("searchDate=");
+  it("연도 없이: 화면 번호만 바꾸고 나머지 주소는 그대로(예전 확장과 같음, 분개장)", () => {
+    expect(smartaScreenUrl(SRC, "SABK0113")).toBe("https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130");
   });
-  it("자금계획: 날짜 값을 빼야 계획월 보기로 열린다", () => {
-    const u = smartaScreenUrl(SRC, "SAFM0102");
-    expect(u).toContain("#/smarta/account/SAFM0102?");
-    expect(u).not.toContain("searchDate=");
-    expect(u).not.toContain("searchData=");
+  it("연도를 주면: 기수·연도를 그해로, 날짜(searchDate)는 뺀다(자금계획 계획월 보기)", () => {
+    expect(smartaScreenUrl(SRC, "SAFM0102", 2026)).toBe("https://smarta.wehago.com/#/smarta/account/SAFM0102?cno=123&cd_com=abc&gisu=2&yminsa=2026");
+    expect(smartaScreenUrl(SRC, "SAFM0102", 2027)).toBe("https://smarta.wehago.com/#/smarta/account/SAFM0102?cno=123&cd_com=abc&gisu=3&yminsa=2027");
+  });
+  it("searchData 가 있으면 그해 1/1~12/31로 바꾼다", () => {
+    const src = SRC + "&searchData=2026010120261130";
+    expect(smartaScreenUrl(src, "SAFM0102", 2027)).toContain("searchData=2027010120271231");
+  });
+  it("연도를 주었는데 주소에 기수·연도가 없으면 null", () => {
+    expect(smartaScreenUrl("https://smarta.wehago.com/#/smarta/account/SABK0113?cno=1", "SAFM0102", 2026)).toBe(null);
   });
   it("회계 화면이 아닌 탭이면 null", () => {
     expect(smartaScreenUrl("https://smarta.wehago.com/#/main", "SABK0113", 2026)).toBe(null);

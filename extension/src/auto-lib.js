@@ -15,19 +15,38 @@ export function planMonths(today, ahead) {
 /** 자금계획입력 화면 달 목록의 글자: "2027년 01월" */
 export const monthLabel = (ym) => `${ym.slice(0, 4)}년 ${ym.slice(4, 6)}월`;
 
+/** ["YYYYMM", ...] → [[연도, [달...]], ...] (기수가 해마다 달라 해마다 화면을 따로 연다) */
+export function monthsByYear(months) {
+  const by = new Map();
+  for (const ym of months) {
+    const y = +ym.slice(0, 4);
+    if (!by.has(y)) by.set(y, []);
+    by.get(y).push(ym);
+  }
+  return [...by];
+}
+
 /**
- * 열린 SmartA 회계 탭 주소에서 회사 값(cno 등)은 그대로 두고 화면 번호만 바꾼다.
- * year 를 주면 기간을 그해 1월 1일~12월 31일로 넣는다. 날짜(searchDate)는 늘 뺀다(자금계획은 그래야 계획월 보기로 열림).
+ * 열린 SmartA 회계 탭 주소에서 화면 번호만 바꾼다. 나머지 글자는 손대지 않는다(실제 위하고에서 쓰던 예전 확장과 같은 방식).
+ * year 를 주면 기수(gisu)·연도(yminsa)를 그해로, searchData 가 있으면 그해 1/1~12/31로 바꾸고 날짜(searchDate)는 뺀다
+ * (자금계획은 날짜 없이 열어야 '계획월' 보기로 열림). 회계연도 = 달력 연도.
  */
 export function smartaScreenUrl(fromUrl, screen, year) {
   const u = new URL(fromUrl);
-  const m = u.hash.match(/^#\/smarta\/account\/[A-Z0-9]+\?(.*)$/);
+  const m = u.hash.match(/^#\/smarta\/account\/[A-Z0-9]+(\?.*)$/);
   if (!m) return null;
-  const q = new URLSearchParams(m[1]);
-  q.delete("searchDate");
-  q.delete("searchData");
-  if (year) q.set("searchData", `${year}0101${year}1231`);
-  return `${u.origin}/#/smarta/account/${screen}?${q.toString()}`;
+  let q = m[1];
+  if (year) {
+    const gisu = +(q.match(/[?&]gisu=(\d+)/) || [])[1];
+    const base = +(q.match(/[?&]yminsa=(\d{4})/) || [])[1];
+    if (!gisu || !base) return null;
+    q = q.replace(/([?&]gisu=)\d+/, "$1" + (gisu + year - base))
+      .replace(/([?&]yminsa=)\d{4}/, "$1" + year)
+      .replace(/([?&]searchData=)\d+/, `$1${year}0101${year}1231`)
+      .replace(/&searchDate=\d+/, "")
+      .replace(/\?searchDate=\d+&?/, "?");
+  }
+  return `${u.origin}/#/smarta/account/${screen}${q}`;
 }
 
 /** 인트라넷 목록 쪽 주소 */
