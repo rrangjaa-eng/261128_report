@@ -1,6 +1,7 @@
 // 모은 자료를 이 PC 브라우저(chrome.storage.local)에만 둔다. 밖으로 보내는 곳은 없다.
 // 허용한 사이트 한 곳(manifest externally_connectable)이 물으면 모은 자료를 넘긴다.
 import { SOURCES } from "./lib.js";
+import { makeCollector } from "./collect.js";
 
 const STORE = "captures";
 
@@ -24,8 +25,26 @@ async function saveNow(source, key, rows) {
   await chrome.storage.local.set({ [STORE]: all });
 }
 
+/** 한 자료의 조각을 통째로 바꾼다(지금 모으기가 끝까지 받았을 때만). */
+function replaceSources(bySource) {
+  const job = queue.then(async () => {
+    const all = await load();
+    const at = new Date().toISOString();
+    for (const [source, parts] of Object.entries(bySource)) {
+      if (!SOURCES[source]) continue;
+      all[source] = { label: SOURCES[source].label, parts: Object.fromEntries(Object.entries(parts).map(([k, rows]) => [k, { at, rows }])) };
+    }
+    await chrome.storage.local.set({ [STORE]: all });
+  });
+  queue = job.catch(() => {});   // 한 번 실패해도 다음 저장은 계속된다
+  return job;                     // 실패는 부른 단계가 알도록 그대로 돌려준다
+}
+
+const collector = makeCollector({ replaceSources });
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m?.type === "captured" && sender.tab) { save(m.source, m.key, m.rows).then(() => reply({ ok: true })); return true; }
+  if (m?.type === "captured" && sender.tab && collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
+  if (m?.type === "captured" && sender.tab && m.rows?.length) { save(m.source, m.key, m.rows).then(() => reply({ ok: true })); return true; }
   if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }
   if (m?.type === "clear") { chrome.storage.local.remove(STORE).then(() => reply({ ok: true })); return true; }
   return false;
@@ -34,5 +53,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "ping") { reply({ ok: true, version: chrome.runtime.getManifest().version }); return false; }
   if (m?.type === "getAll") { load().then((all) => reply({ ok: true, captures: all })); return true; }
+  if (m?.type === "collect") { reply({ ok: true, started: collector.start() }); return false; }
+  if (m?.type === "status") { reply({ ok: true, ...collector.status() }); return false; }
   return false;
 });

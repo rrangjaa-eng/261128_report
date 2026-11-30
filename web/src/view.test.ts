@@ -25,3 +25,26 @@ describe("자료 살펴보기 화면", () => {
     expect(html.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - 1);
   });
 });
+
+import { renderRun } from "./view";
+
+describe("지금 모으기 진행 표시", () => {
+  const st = { running: true, finishedAt: "", steps: [
+    { label: "위하고 분개장", state: "끝", note: "14,951줄" },
+    { label: "위하고 자금계획", state: "받는 중", note: "2026년 12월 받는 중" },
+    { label: "인트라넷 프로젝트 목록", state: "못 함", note: "<b>로그인</b> 필요" },
+  ] };
+  it("단계마다 한 줄: 이름·상태·설명", () => {
+    const h = renderRun(st);
+    expect(h.match(/<li/g)?.length).toBe(3);
+    expect(h).toContain("위하고 분개장");
+    expect(h).toContain("14,951줄");
+    expect(h).toContain('class="step 받는-중"');
+  });
+  it("설명 글자는 태그로 해석하지 않는다", () => {
+    expect(renderRun(st)).toContain("&lt;b&gt;로그인");
+  });
+  it("아직 돌린 적 없으면 빈 글자", () => {
+    expect(renderRun({ running: false, finishedAt: "", steps: [] })).toBe("");
+  });
+});
