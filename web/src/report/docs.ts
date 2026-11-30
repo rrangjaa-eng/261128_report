@@ -163,7 +163,7 @@ function fourWeeks(m: ReportModel, pj: Projection) {
   const wk = (w: { from: string; to: string }, i: number) => `<td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
   const exLine = hasExp ? `<br>※ 예상 지급·입금(자금계획에 아직 없는 돈)까지 넣으면 4주 뒤 잔액 <b>${eok(end.endExp)}원</b>.` : "";
   return chart + grid(["기간", "들어올 돈|n", "나갈 돈|n", "주말 잔액|n"], pj.weeks.map((w, i) => `<tr>${wk(w, i)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
-    remark(`주말 잔액 = 오늘 아침 계좌 잔액 + 그 주 일요일까지 자금계획의 입금 − 지급(이번 금요일 출금 포함). ${keepText(m)}이 포함된 금액이며, 그림의 점선이 그 선.${exLine}`);
+    remark(`주말 잔액: 자금계획대로 돈이 오간 뒤 남는 돈(늘 남겨 둘 돈 ${eok(m.minCash)}원 포함).${exLine}`);
 }
 
 function overdueTable(m: ReportModel) {
@@ -193,7 +193,7 @@ function monthsTable(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   const lastR = rows[rows.length - 1];
   const expLine = hasExp && lastR ? `<br>※ 예상 지급·입금(자금계획에 아직 없는 돈)까지 넣으면 ${month(lastR.month, y)} 말 잔액 <b>${eok(lastR.endExp)}원</b>.` : "";
   return chart + grid(["달", "들어올 돈|n", "나갈 돈|n", "달말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(eok(f.in))}${n(eok(f.out))}${n(figE(`flow-${f.month}`, f.end))}</tr>`)) +
-    remark(`달말 잔액에는 ${keepText(m)}이 포함됨(그림의 점선).${ev.length ? ` 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}${expLine}`);
+    remark(`달말 잔액: 자금계획대로 돈이 오간 뒤 남는 돈(늘 남겨 둘 돈 ${eok(m.minCash)}원 포함).${ev.length ? `<br>※ 큰 지출: ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.` : ""}${expLine}`);
 }
 
 // ───────── 대표 주간 ─────────
