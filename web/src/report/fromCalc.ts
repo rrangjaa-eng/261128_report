@@ -306,6 +306,7 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
       id, name: r.name || p?.name || r.code, teamId: rid(r.team || "unknown"), client: p?.client ?? "",
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0,
       actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? false,
+      prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
     };
   });
 
@@ -343,6 +344,12 @@ export function buildOwn(c: Captures, today: string, opts: { minCash: number | n
   for (const s of linkStats({ journal: lines, planRows: inp.planRows ?? [], loanRows, openingRows: openingAll, projectRows: projRows, paymentRows: payRows })) {
     const p = share(s);
     checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}` });
+  }
+  if (lateOut.paid.length) {
+    // 예정일 지난 자금계획 지급 중 장부에서 이미 낸 것으로 확인돼 예상 출금에서 뺀 줄(다시 세지 않음)
+    const byId = new Map(plan.items.map((x) => [x.id, x]));
+    const gone = lateOut.paid.map((id) => byId.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
+    checks.push({ status: "ok", title: "지난 자금계획 지급 · 이미 낸 것 뺌", detail: `${gone.length}건 ${gone.reduce((t, x) => t + x.amount, 0).toLocaleString("ko-KR")}원: ${gone.slice(0, 3).map((x) => `${x.date.slice(4, 6)}/${x.date.slice(6, 8)} ${x.tradeName || x.itemName}`).join(", ")}${gone.length > 3 ? ` 외 ${gone.length - 3}건` : ""}` });
   }
 
   // ── 조언 ──

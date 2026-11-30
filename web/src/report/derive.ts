@@ -52,12 +52,13 @@ export const rate = (revenue: Won, cost: Won): number | null => (revenue ? ((rev
  *  남은 예산 = 실행가 − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
  *  끝날 때 예상 원가 = 끝났으면 쓴 돈, 아니면 (쓴 돈 + 요청)과 실행가 중 큰 쪽. */
 export function projectBudget(p: Project) {
-  const committed = p.actualCost + p.requested;
+  const spent = p.actualCost + (p.prior?.cost ?? 0);   // 작년에 쓴 돈도 같은 예산에서 나간 것
+  const committed = spent + p.requested;
   return {
     committed,
     remain: p.done ? 0 : Math.max(0, p.planCost - committed),
     over: Math.max(0, committed - p.planCost),
-    endCost: p.done ? p.actualCost : Math.max(committed, p.planCost),
+    endCost: p.done ? spent : Math.max(committed, p.planCost),
   };
 }
 
