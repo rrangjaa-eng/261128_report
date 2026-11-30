@@ -3,13 +3,13 @@
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
   wehago_journal: { label: "위하고 분개장", re: /\/smarta\/sabk0113\/?(\?|$)/ },
-  // 0.6.0: 작년 분개장. 응답 주소는 올해 분개장과 같아(sabk0113) 받는 쪽은 wehago_journal 로 알아보고, 「지금 모으기」가 이 이름으로 둔다.
+  // 0.7.0: 작년 분개장. 응답 주소는 올해 분개장과 같아(sabk0113) 받는 쪽은 wehago_journal 로 알아보고, 「지금 모으기」가 이 이름으로 둔다.
   wehago_journal_prev: { label: "위하고 작년 분개장", re: /(?!)/ },
   wehago_plan: { label: "위하고 자금계획(목록)", re: /\/smarta\/safm0102\/?(\?|$)/ },
   wehago_plan_detail: { label: "위하고 자금계획(상세)", re: /\/smarta\/safm0102\/detail\/?(\?|$)/ },
   // 0.4.0: 응답 주소 규칙은 실제 위하고에서 쓰던 예전 확장(NEED)과 같다. 시산표 /sacl0104/account, 차입금 /safm0109, 초기이월 /sabm0109/bsflist(_01 등)
   wehago_trial_balance: { label: "위하고 합계잔액시산표", re: /\/smarta\/sacl0104\/account\/?(\?|$)/ },
-  // 0.6.0: 작년 12/31 합계잔액시산표(작년 분개장을 다시 받을지 판단 + 올해 초기이월과 대조). 「지금 모으기」가 이 이름으로 둔다.
+  // 0.7.0: 작년 12/31 합계잔액시산표(작년 분개장을 다시 받을지 판단 + 올해 초기이월과 대조). 「지금 모으기」가 이 이름으로 둔다.
   wehago_trial_balance_prev: { label: "위하고 작년 말 시산표", re: /(?!)/ },
   wehago_loans: { label: "위하고 차입금현황", re: /\/smarta\/safm0109\/?(\?|$)/ },
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },

@@ -115,7 +115,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 /** 위하고 [조회] 단추 글자인가. 단축키가 붙은 '조회(F12)'·'조회 F12'도 받는다. */
 export const isQueryLabel = (t) => /^조회(\s*\(?F\d{1,2}\)?)?$/.test(String(t ?? "").trim());
 
-// ── 작년 분개장(0.6.0): 한 번 받으면 보관하고, 작년 시산표 금액이 그대로면 다시 받지 않는다(사용자 2026-11-30) ──
+// ── 작년 분개장(0.7.0): 한 번 받으면 보관하고, 작년 시산표 금액이 그대로면 다시 받지 않는다(사용자 2026-11-30) ──
 const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
 const isNumLike = (v) => typeof v === "number" || (typeof v === "string" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()));
 
