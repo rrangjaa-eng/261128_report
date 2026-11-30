@@ -284,7 +284,7 @@ function profitGrid(m: ReportModel, prev?: number | null) {
     line("비용(감가상각 포함)", (x) => eok(x.cost + x.depreciation)),
     `<tr class="strong"><td>이익</td>${cols.map((x, i) => n(figE(keys[i], profitOf(x)))).join("")}</tr>`,
     line("이익률", (x) => pct(x.revenue ? (profitOf(x) / x.revenue) * 100 : null)),
-  ]) + remark(`비용 내역은 본인 확인표. 감가상각비는 한 해 ${eok(m.profit.depreciationYear)}원을 달마다 나눠 뺌.${prev != null ? ` 지난달 이익 ${eok(prev)}원.` : ""}`);
+  ]) + remark(`비용 내역은 본인 확인표. ${m.profit.depreciationYear > 0 ? `감가상각비는 한 해 ${eok(m.profit.depreciationYear)}원을 달마다 나눠 뺌.` : "감가상각비는 올해 장부에 아직 없어 넣지 않음(결산 때 반영)."}${prev != null ? ` 지난달 이익 ${eok(prev)}원.` : ""}`);
 }
 function inOutAnnex(m: ReportModel) {
   const lm = m.lastMonth;

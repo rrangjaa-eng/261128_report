@@ -239,22 +239,23 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const openEv = new Map<string, string>();
   for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
   // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
-  const overdue = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
+  // 근거 전표: 매출 일부만 받은 미수는 매출 줄 금액에서 이미 받은 만큼을 한 줄로 빼서 줄 합 = 남은 미수(실제: 4,081만 매출 중 140만 남음).
+  const arEvidence = (id: string, evId: string | undefined, amount: number) => {
+    if (!evId) return;
+    evSigned(`ar-${id}`, [evId], 1);
+    const ls = evidence[`ar-${id}`];
+    const got = ls ? ls.reduce((a, l) => a + l.amount, 0) - amount : 0;
+    if (ls && Math.abs(got) > 0.5) ls.push({ date: "", no: "", account: "이미 받은 돈(먼저 들어온 입금으로 지움)", client: ls[0]?.client ?? "", memo: "", amount: -got });
+  };
+  const overdue: ReportModel["overdue"] = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
-    const evId = openEv.get(e.id);
-    if (evId) {
-      evSigned(`ar-${id}`, [evId], 1);
-      // 매출 일부만 받은 미수: 매출 줄 금액에서 이미 받은 만큼을 한 줄로 빼서 줄 합 = 남은 미수(실제: 4,081만 매출 중 140만 남음).
-      const ls = evidence[`ar-${id}`];
-      const got = ls ? ls.reduce((a, l) => a + l.amount, 0) - e.amount : 0;
-      if (ls && Math.abs(got) > 0.5) ls.push({ date: "", no: "", account: "이미 받은 돈(먼저 들어온 입금으로 지움)", client: ls[0]?.client ?? "", memo: "", amount: -got });
-    }
+    arEvidence(id, openEv.get(e.id), e.amount);
     return { id, client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
   });
   for (const x of inflow.stale) {
-    const id = rid(x.id), evId = openEv.get(x.id), due = addDays(x.date, x.limit);
-    if (evId) evSigned(`ar-${id}`, [evId], 1);
-    overdue.push({ id, client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf) });
+    const id = rid(x.id), due = addDays(x.date, x.limit);
+    arEvidence(id, openEv.get(x.id), x.amount);
+    overdue.push({ id, client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf), notExpected: true });
   }
 
   // ── 매출·매입 ──

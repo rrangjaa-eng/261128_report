@@ -29,8 +29,8 @@ export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나�
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
 
-/** 3. 늦어진 미수금. */
-export interface Receivable { id: string; client: string; amount: Won; dueDate: string; daysLate: number }
+/** 3. 늦어진 미수금. notExpected: 그 거래처가 받아 온 것보다 더 밀려 예상 입금에는 넣지 않은 미수. */
+export interface Receivable { id: string; client: string; amount: Won; dueDate: string; daysLate: number; notExpected?: boolean }
 
 /** 4. 이번 달 매출과 계산서 날 것. */
 export interface MonthSales extends Completeness {

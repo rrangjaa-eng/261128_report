@@ -151,7 +151,7 @@ ${opart("pl", `<section class="doc-sec" id="r-o-sales"><h2 class="vh">매출·�
 <div id="r-o-profit">
 <h3>이익</h3>
 ${profitTable(p, false)}
-<p class="meta">감가상각비 한 해 ${won(p.depreciationYear)}원, 달마다 나눠 뺌.</p>
+<p class="meta">${p.depreciationYear > 0 ? `감가상각비 한 해 ${won(p.depreciationYear)}원, 달마다 나눠 뺌.` : "감가상각비는 올해 장부에 아직 없어 넣지 않았습니다(결산 때 반영)."}</p>
 </div>
 <h3>계산서 낼 것</h3>
 ${s.invoicesDue.length ? table(["날", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${v.amount == null ? "견적 없음" : won(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
