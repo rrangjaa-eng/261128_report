@@ -1,7 +1,7 @@
 // 모은 자료로 점검 4가지를 돌리고, 화면에 보일 것(어긋난 계정·부호 반대 비율·중복·못 읽은 줄)을 모은다. 브라우저 안 계산.
 import { normalizeJournal } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, groupOf, accountNameChecks, type Kind, type NameCheck } from "./accounts";
+import { kindOf, groupOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck } from "./accounts";
 import { linkStats, type LinkStat } from "./keys";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
 import type { CheckInputs } from "./fromCaptures";
@@ -97,6 +97,6 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
       journal: j.lines, planRows: inp.planRows ?? [], loanRows: inp.loanRows ?? [], openingRows: inp.openingAllRows ?? [],
       projectRows: inp.projectRows ?? [], paymentRows: inp.paymentRows ?? [],
     }),
-    nameChecks: accountNameChecks([...names].map(([code, name]) => ({ code, name }))),
+    nameChecks: [...openingKindChecks(o?.entries ?? []), ...accountNameChecks([...names].map(([code, name]) => ({ code, name })))],
   };
 }

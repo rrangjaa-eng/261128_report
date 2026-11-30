@@ -97,7 +97,8 @@ export const ACCOUNT_ASSUMPTIONS = {
   withholding: { label: "예수금", prefixes: ["254"] },
   vatPayable: { label: "부가세예수금", prefixes: ["255"] },
   suspense: { label: "가수금", prefixes: ["257"] },
-  depreciation: { label: "감가상각비", prefixes: ["518", "818"] },
+  // 감가상각비는 원가 묶음마다 끝 두 자리 18(518 제조·618 도급·668 보관·718 분양·768 운송)과 판관비 818.
+  depreciation: { label: "감가상각비", prefixes: ["518", "618", "668", "718", "768", "818"] },
 } as const;
 export type Group = keyof typeof ACCOUNT_ASSUMPTIONS;
 
@@ -113,14 +114,15 @@ export function isCost(code: string, _name = ""): boolean {
   const p = Number(groupOf(code));
   return p >= 451 && p <= 799;
 }
-/** 손익 구분: 매출·원가·판관비(801~900)·영업외수익(901~930)·영업외비용(931~). 세목은 상위 묶음을 따른다. */
-export type PLSection = "매출" | "원가" | "판관비" | "영업외수익" | "영업외비용";
+/** 손익 구분: 매출·원가·판관비(801~900)·영업외수익(901~930)·영업외비용(931~997)·법인세(998~999). 세목은 상위 묶음을 따른다. */
+export type PLSection = "매출" | "원가" | "판관비" | "영업외수익" | "영업외비용" | "법인세";
 export function plSection(code: string, _name = ""): PLSection | null {
   const k = kindOf(code);
   if (k === "매출" || k === "영업외수익") return k;
   if (k !== "비용") return null;
   if (isCost(code)) return "원가";
-  return Number(groupOf(code)) <= 900 ? "판관비" : "영업외비용";
+  const n = Number(groupOf(code));
+  return n <= 900 ? "판관비" : n <= 997 ? "영업외비용" : "법인세";
 }
 
 // ── 코드와 이름이 안 맞는 계정(정합성 점검에 보임) ─────────────────
@@ -157,6 +159,23 @@ export function accountNameChecks(accounts: { code: string; name: string }[]): N
       // 세목(xxx01~)은 이름이 자유라 '코드는 표에 있는데 이름이 다름'은 묶음 계정(xxx00)만 본다.
       else if (!byName && byCode && h.set !== "cost" && code.endsWith("00") && name) out.push({ code, name, problem: `코드는 ${labelOf(h.set)} 표에 있는데 이름이 다름` });
     }
+  }
+  return out.sort((a, b) => a.code.localeCompare(b.code));
+}
+
+/**
+ * 초기이월(전기 말 잔액)에는 자산·부채·자본 계정만 있다. 코드 범위로는 손익(매출·비용·영업외수익)인데 초기이월에 잔액이 있는 계정은
+ * 실제로는 자산·부채일 가능성이 크다(예: 962 임차보증금처럼 9로 시작하는 자산). 그대로 두면 그 계정에 넣은 돈이 비용·수익으로 세어진다.
+ * 계산은 바꾸지 않고 정합성 점검에 띄운다 — 보고 kindOf 의 예외(ASSET_EXTRA)에 더한다.
+ */
+export function openingKindChecks(opening: { account: string; name: string; amount: number }[]): NameCheck[] {
+  const out: NameCheck[] = [];
+  const seen = new Set<string>();
+  for (const o of opening) {
+    const k = kindOf(o.account);
+    if (o.amount === 0 || seen.has(o.account) || (k !== "매출" && k !== "비용" && k !== "영업외수익")) continue;
+    seen.add(o.account);
+    out.push({ code: o.account, name: o.name, problem: `초기이월에 잔액이 있는데 코드 범위로는 ${k} 계정 — 자산·부채라면 이 계정 금액이 손익에 잘못 들어감(계정 종류 확인)` });
   }
   return out.sort((a, b) => a.code.localeCompare(b.code));
 }

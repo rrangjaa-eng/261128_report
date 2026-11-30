@@ -11,6 +11,8 @@ export const INTEREST = ["931"] as const;                              // 이자
 
 export interface Statements {
   year: number; asOf: string; months: number;
+  /** 1월 1일부터 기준일까지 지난 달 수(소수: 12월 2일 = 11 + 2/31). 1년으로 늘리는 배수는 이 값으로 센다. */
+  elapsed: number;
   revenue: number; cogs: number; sga: number; operating: number;
   nonOpIn: number; nonOpOut: number; interest: number; pretax: number; taxBooked: number;
   currentAssets: number; nonCurrentAssets: number; totalAssets: number;
@@ -26,6 +28,8 @@ export interface Statements {
 export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], asOf: string): Statements {
   const year = Number(asOf.slice(0, 4)), start = `${year}0101`;
   const months = Number(asOf.slice(4, 6));
+  const daysInMonth = new Date(Date.UTC(year, months, 0)).getUTCDate();
+  const elapsed = months - 1 + Number(asOf.slice(6, 8)) / daysInMonth;
   const unknown = new Set<string>();
   const raw = new Map<string, { name: string; dc: number }>(); // 차변 − 대변
   const add = (code: string, name: string, dc: number) => {
@@ -74,7 +78,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const allowance = -[...balances].filter(([c]) => isCode(c, "allowance")).reduce((n, [, x]) => n + x.balance, 0) + 0;
   const officerLoan = [...balances].filter(([c]) => isCode(c, "officerLoan")).reduce((n, [, x]) => n + x.balance, 0);
   return {
-    year, asOf, months, revenue, cogs, sga, operating, nonOpIn, nonOpOut,
+    year, asOf, months, elapsed, revenue, cogs, sga, operating, nonOpIn, nonOpOut,
     interest: [...pl].filter(([c]) => codeIn(c, INTEREST)).reduce((n, [, x]) => n + x.amount, 0),
     pretax: operating + nonOpIn - nonOpOut, taxBooked: sumPl("법인세"),
     currentAssets, nonCurrentAssets, totalAssets, currentLiab, nonCurrentLiab, totalLiab,

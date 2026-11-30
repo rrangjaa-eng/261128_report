@@ -4,7 +4,7 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import { normalizeJournal } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom } from "./statements";
-import { taxAdjustments, estimateTax, type TaxAnswers } from "./corptax";
+import { taxAdjustments, estimateTax, annualFactor, type TaxAnswers } from "./corptax";
 import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
 import { corpTax } from "./rules";
@@ -62,7 +62,7 @@ export function buildClosing(c: Captures, answers: ClosingAnswers, today: string
   const asOf = pickAsOf(lines.map((l) => l.date), today, year);
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const st = statementsFrom(opening, lines, asOf);
-  const revenueYear = st.months ? (st.revenue * 12) / st.months : st.revenue;
+  const revenueYear = st.revenue * annualFactor(st);
   const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
   const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null };
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;

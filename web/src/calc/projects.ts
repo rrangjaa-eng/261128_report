@@ -61,7 +61,8 @@ export interface ProjectResult {
   plan: { quote: number | null; budget: number | null; profit: number | null; rate: number | null };
   /** 확정 원가 ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
-  pending: { amount: number; ids: string[] };
+  /** 장부에 아직 없는 지급 요청. items = 요청마다 금액(부가세 포함 원문)·예정일(지급예정일, 없으면 지급요청일, 둘 다 없으면 null)·거래처. */
+  pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string }[] };
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
@@ -91,7 +92,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (!r) {
       const p = intranet.get(code);
       r = { code, name: p?.name ?? "", team: p?.team ?? "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
-        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
+        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
       by.set(code, r);
     }
     return r;
@@ -132,7 +133,11 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const r = get(code);
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
     const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net));
-    if (!cands.length) { r.pending.amount += amt; r.pending.ids.push(pid); continue; }
+    if (!cands.length) {
+      r.pending.amount += amt; r.pending.ids.push(pid);
+      r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너) });
+      continue;
+    }
     // 이름→코드는 후보를 좁히는 데만: 코드를 하나로 찾았고 그 코드인 줄이 하나이며 다른 요청과 겹치지 않을 때만 '장부에 있음'.
     const t = resolveTrade(idx, str(pay.파트너));
     const narrowed = t.status === "ok" ? cands.filter((l) => tradeKey(l.tradeCode) === t.code) : [];

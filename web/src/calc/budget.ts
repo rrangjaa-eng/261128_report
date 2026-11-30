@@ -4,6 +4,9 @@
 // - 쓴 돈 = 분개장 프로젝트 원가(공급가). 요청 = 장부에 아직 없는 지급 요청 금액 ÷ 1.1(부가세 포함으로 보고 공급가로).
 // - 옛 '집행계획(미요청)'은 새 수집에 자료가 없어 넣지 않는다.
 // - 끝난 프로젝트 = 인트라넷 대표이사 칸이 채워짐(대표이사 승인 = 결산 끝).
+// - 장부에 아직 없는 지급 요청은 남은 예산에서 빠지므로(요청), 그 돈이 예상에서 사라지지 않게 따로 '요청분 예상 지급'으로 둔다:
+//   금액은 요청 금액 그대로(부가세 포함), 날짜는 요청서의 지급예정일(없으면 지급요청일). 그날이 없거나 지났으면 기준일 다음 금요일(dateAssumed).
+//   자금계획에 이미 있거나 본인이 체크해 확정 전망에 넣은 요청(covered)은 두 번 세지 않게 뺀다.
 // - 지급 예정 = 남은 예산 × 1.1, 행사일 다음 달 마지막 금요일. 그날이 기준일 이전·당일이면 기준일 다음 금요일부터
 //   그달 남은 금요일에 나누고, 남은 금요일이 하나뿐이면 다음 달 끝까지 나눈다.
 import { projectCode } from "./journal";
@@ -38,15 +41,18 @@ export interface BudgetRow {
   /** 지급 예정 현금(남은 예산 × 1.1). 끝났거나 남은 예산이 0 이하·모르면 null. */
   cash: number | null;
   due: { date: string; amount: number }[];
+  /** 장부·자금계획에 아직 없는 지급 요청 금액 합(부가세 포함). 예상 지급에 따로 들어간다. */
+  requestCash: number;
   /** 끝날 때 예상 원가: 끝난 것 = 쓴 돈+요청, 진행 중 = max(쓴 돈+요청, 실행가). 금액 모르는 요청이 있으면 null. */
   costEnd: number | null;
   reason: string;
 }
 
-export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string): {
+export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string> } = {}): {
   projects: BudgetRow[]; events: CashEvent[]; undated: string[];
-  totals: { remain: number | null; remainUnknown: number; cash: number };
+  totals: { remain: number | null; remainUnknown: number; cash: number; requestCash: number };
 } {
+  const covered = new Set(opts.covered ?? []);
   const byCode = new Map(projects.map((p) => [p.code, p]));
   const unknown = new Set(res.unreadablePayments.map((u) => projectCode(u.row.행사명)).filter((c): c is string => !!c));
   const rows: BudgetRow[] = [];
@@ -64,17 +70,27 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const cash = !closed && remain !== null && remain > 0 ? Math.round(remain * (1 + VAT)) : null;
     const due = cash === null ? [] : budgetDueDates(p.eventDate, cash, asOf);
     if (cash !== null && !due.length) undated.push(r.code);
+    // 요청분: 끝난 프로젝트라도 요청한 돈은 나가야 하므로 넣는다.
+    let requestCash = 0;
+    for (const q of r.pending.items) {
+      if (covered.has(q.id)) continue;
+      requestCash += q.amount;
+      const dated = q.date !== null && q.date > asOf;
+      const ev: CashEvent = { id: `req:${q.id}`, date: dated ? q.date! : nextFriday(asOf), direction: "out", amount: q.amount, source: "payment", label: `[${r.code}] ${q.partner} 지급 요청(장부·자금계획에 없음)` };
+      if (!dated) ev.dateAssumed = true;
+      events.push(ev);
+    }
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", label: `[${r.code}] ${p.name} 남은 예산` }));
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 모릅니다."
       : p.budget === null ? "실행가가 없어 남은 예산을 모릅니다."
       : closed ? "끝난 프로젝트라 지급 예정으로 잡지 않습니다."
       : remain !== null && remain <= 0 ? "예산을 다 썼거나 넘었습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
-    rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, due, costEnd, reason });
+    rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, due, requestCash, costEnd, reason });
   }
   const known = rows.filter((r) => r.remain !== null);
   return {
     projects: rows, events, undated,
-    totals: { remain: known.length ? known.reduce((s, r) => s + r.remain!, 0) : null, remainUnknown: rows.length - known.length, cash: rows.reduce((s, r) => s + (r.cash ?? 0), 0) },
+    totals: { remain: known.length ? known.reduce((s, r) => s + r.remain!, 0) : null, remainUnknown: rows.length - known.length, cash: rows.reduce((s, r) => s + (r.cash ?? 0), 0), requestCash: rows.reduce((s, r) => s + r.requestCash, 0) },
   };
 }

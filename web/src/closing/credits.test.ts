@@ -12,6 +12,7 @@ const base = [
 ];
 const rnd = [L("20260301", "2", "82300", 40_000_000, 0, "경상연구개발비"), L("20260301", "2", "10300", 0, 40_000_000, "보통예금")];
 const invest = [L("20260401", "3", "21200", 30_000_000, 0, "비품"), L("20260401", "3", "10300", 0, 30_000_000, "보통예금")];
+const machine = [L("20260401", "3", "20600", 30_000_000, 0, "기계장치"), L("20260401", "3", "10300", 0, 30_000_000, "보통예금")];
 const run = (lines: JournalLine[], answers = {}, computedTax = 50_000_000) =>
   judgeCredits({ st: statementsFrom([], lines, "20261130"), lines, answers, computedTax });
 const find = (r: ReturnType<typeof run>, id: string) => r.results.find((x) => x.id === id)!;
@@ -66,15 +67,22 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     expect(yes.amount).toBe(10_000_000);
     expect(yes.minTax).toBe(false);
   });
-  it("유형자산을 사면 통합투자 공제 후보, 근거 줄은 그 전표", () => {
-    const r = run([...base, ...invest], { ...startupOk });
+  it("기계장치를 사면 통합투자 공제 후보(자산 확인 전이라 '확인 필요', 자동으로 세금에서 빼지 않음), 근거 줄은 그 전표", () => {
+    const r = run([...base, ...machine], { ...startupOk });
     const inv = find(r, "investment");
-    expect(inv.verdict).toBe("해당");
+    expect(inv.verdict).toBe("확인 필요");
     expect(inv.amount).toBe(3_000_000);
     expect(inv.lines.map((l) => l.voucher)).toEqual(["3"]);
+    expect(r.chosen.map((c) => c.id)).not.toContain("investment");
   });
-  it("감면과 통합투자 공제는 같은 해 함께 못 받는다 — 합이 큰 쪽", () => {
-    const r = run([...base, ...invest], startupOk);
+  it("비품·토지·건물은 통합투자 공제 대상이 아니라 금액에 넣지 않는다(과대 방지)", () => {
+    const land = [L("20260402", "4", "20100", 500_000_000, 0, "토지"), L("20260402", "4", "10300", 0, 500_000_000, "보통예금")];
+    const inv = find(run([...base, ...invest, ...land], { ...startupOk }), "investment");
+    expect(inv.amount).toBeNull();
+    expect(inv.verdict).toBe("조건 되면 가능");
+  });
+  it("감면과 통합투자 공제는 같은 해 함께 못 받는다 — 알림", () => {
+    const r = run([...base, ...machine], startupOk);
     const ids = r.chosen.map((c) => c.id);
     expect(ids).toContain("startup");
     expect(ids).not.toContain("investment");

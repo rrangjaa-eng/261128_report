@@ -38,12 +38,14 @@ const tiers = (base: number, brackets: [number, number][]) => {
   return v;
 };
 
+/** 1년으로 늘리는 배수: 12 ÷ 지난 달 수(달 중간이면 소수 — 12월 2일을 12달로 보면 12월 매출이 통째로 빠진다). */
+export const annualFactor = (st: Pick<Statements, "elapsed" | "months">) => { const e = st.elapsed ?? st.months; return e > 0 ? 12 / e : 1; };
 /** 연말 어림이면 올해 손익을 12달로 늘리는 배수, 아니면 1. */
-export const scaleOf = (st: Statements, s: Scope = {}) => (s.yearEnd && st.months > 0 ? 12 / st.months : 1);
+export const scaleOf = (st: Statements, s: Scope = {}) => (s.yearEnd ? annualFactor(st) : 1);
 
 export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswers, scope: Scope = {}): Adjustment[] {
   const f = scaleOf(st, scope);
-  const part = scope.yearEnd ? 1 : st.months / 12; // 한도를 셀 기간(연의 몇 분의 몇)
+  const part = scope.yearEnd ? 1 : 1 / annualFactor(st); // 한도를 셀 기간(연의 몇 분의 몇)
   const ys = yearLines(st, lines).filter(isExpense);
   const out: Adjustment[] = [];
   const when = scope.yearEnd ? "연말 어림(지금 속도로 12달)" : `1~${st.months}월 누계`;
@@ -98,6 +100,23 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     });
   }
 
+  // 4-2) 가지급금 관련 지급이자 — 차입금 이자 중 가지급금 비율만큼은 비용이 아님(법인세법 28조). 기준일 잔액 비율로 본 어림.
+  //   차입금 = 단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293(가수금 257은 이자를 내는 빚이 아니라 뺌).
+  const debt = [...st.balances].filter(([c]) => ["260", "264", "291", "293"].includes(c.slice(0, 3))).reduce((n, [, b]) => n + b.balance, 0);
+  if (st.officerLoan > 0 && st.interest > 0 && debt > 0) {
+    const yes = a.officerLoan === "예", no = a.officerLoan === "아니오";
+    const share = Math.min(1, st.officerLoan / debt);
+    const amount = Math.round(st.interest * f * share);
+    const intLines = ys.filter((l) => isCode(l.account, "interestExpense"));
+    out.push({
+      id: "officer-loan-interest", name: "가지급금 관련 지급이자", plain: "회사가 돈을 빌려 이자를 내면서 대표·직원에게 돈을 빌려줬다면, 그 비율만큼의 이자는 비용으로 인정되지 않습니다.",
+      amount: no ? 0 : amount, include: yes, status: yes || no ? "넣음" : "확인 필요",
+      why: no ? "가지급금이 대표·임직원에게 빌려준 돈이 아니라고 답함."
+        : `${when} 이자비용 ${won(st.interest * f)} × 가지급금 ${won(st.officerLoan)} ÷ 차입금 ${won(debt)}(${Math.round(share * 1000) / 10}%, 기준일 잔액 비율로 본 어림 — 실제는 날마다의 잔액으로 계산). ${yes ? "" : "대표·임직원에게 빌려준 돈인지 답하면 넣습니다."}`,
+      ref: { law: "법인세법", jo: 28 }, lines: intLines.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+    });
+  }
+
   // 5) 업무용 승용차 — 승용차인지·운행기록부가 있는지 장부로 알 수 없음
   const hasCar = [...st.balances].some(([c, b]) => isCode(c, "vehicle") && b.balance !== 0);
   if (hasCar) {
@@ -129,10 +148,12 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const f = scaleOf(st, o);
   const pretax = Math.round(st.pretax * f);
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
-  const carryLoss = Math.max(0, Math.min(o.carryLoss ?? 0, Math.max(0, pretax + added)));
+  const sme = o.sme !== false;
+  // 이월결손금 공제 한도: 중소기업은 소득의 100%, 그 밖은 80%(법인세법 13조).
+  const lossCap = Math.max(0, pretax + added) * (sme ? 1 : 0.8);
+  const carryLoss = Math.max(0, Math.min(o.carryLoss ?? 0, Math.floor(lossCap)));
   const base = Math.max(0, pretax + added - carryLoss);
   const computed = corpTax(base, st.year);
-  const sme = o.sme !== false;
   const floor = sme ? Math.round(base * rule<number>("최저한세율", st.year).value)
     : progressive(base, rule<[number, number][]>("최저한세율_일반", st.year).value);
   const cs = o.credits ?? [];
@@ -141,20 +162,21 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   let tax = computed - sub;
   if (sub > 0 && tax < Math.min(floor, computed)) tax = Math.min(floor, computed);
   tax = Math.max(0, Math.round(tax - free));
-  const local = Math.round(tax * rule<number>("지방소득세비율", st.year).value);
+  // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액의 10%로 어림.
+  const local = Math.round(computed * rule<number>("지방소득세비율", st.year).value);
   const prepaid = Math.max(0, st.prepaidTax);
   const payable = tax + local - prepaid;
   return {
     yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
     credits: computed - tax, afterCredits: tax, minTaxFloor: floor, local, prepaid, payable,
     steps: [
-      { label: "세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × 12/${st.months}` : `1~${st.months}월 누계(법인세 계정 뺌)` },
+      { label: "세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)` : `1~${st.months}월 누계(법인세 계정 뺌)` },
       { label: "+ 세무조정(넣은 것)", amount: added, note: "'확인 필요'는 넣지 않음" },
       { label: "− 이월결손금", amount: -carryLoss, note: carryLoss ? "입력한 값" : "없음 또는 모름" },
       { label: "= 과세표준", amount: base, note: "" },
       { label: "산출세액", amount: computed, note: `${st.year}년 세율 구간` },
       { label: "− 감면·공제", amount: -(computed - tax), note: sub ? `최저한세(${sme ? "중소기업" : "일반 기업"} ${won(floor)})까지` : "'해당'만" },
-      { label: "+ 지방소득세", amount: local, note: "결정세액의 10% 어림" },
+      { label: "+ 지방소득세", amount: local, note: "감면·공제 전 산출세액의 10% 어림(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
       { label: "− 이미 낸 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 더 낼 돈", amount: payable, note: payable < 0 ? "돌려받을 돈" : "" },
     ],

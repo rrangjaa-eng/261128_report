@@ -6,7 +6,7 @@ import { kindOf, isCode } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import type { CreditUse, LineRef } from "./corptax";
-import { won } from "./corptax";
+import { won, annualFactor } from "./corptax";
 
 export type Verdict = "해당" | "확인 필요" | "해당 없음" | "조건 되면 가능";
 export type Source = "자료" | "답" | "모름";
@@ -78,9 +78,9 @@ export function judgeCredits(ctx: Ctx) {
     ({ label, ok, fixable, source: ans(k) === null ? "모름" : "답", detail: ans(k) === null ? "모름 — 답해 주세요" : `${detail}(답: ${ans(k)})`, ask: [k] });
 
   // ── 회사 자료에서 바로 읽는 값 ──
-  const year = st.year, f = st.months ? 12 / st.months : 1;
+  const year = st.year, f = annualFactor(st);
   const revenueYear = Math.round(st.revenue * f);
-  const revenueDetail = `1~${st.months}월 매출 ${won(st.revenue)} × 12/${st.months} = 연 ${won(revenueYear)}(어림)`;
+  const revenueDetail = `1~${st.months}월 매출 ${won(st.revenue)}을 1년으로 늘림 = 연 ${won(revenueYear)}(어림)`;
   const ind = ans("industry") === null ? null : INDUSTRIES[String(ans("industry"))] ?? INDUSTRIES["그 밖의 업종"]!;
   const region = ans("region") as (typeof REGIONS)[number] | null;
   const foundedYear = ans("founded") === null ? null : Number(String(ans("founded")).slice(0, 4));
@@ -109,7 +109,10 @@ export function judgeCredits(ctx: Ctx) {
     return kindOf(l.account) === "자산" && n >= 201 && n <= 250 && l.debit > 0 && !isCode(l.account, "accumDep") && !isCode(l.account, "allowance");
   });
   const carLines = assetLines.filter((l) => isCode(l.account, "vehicle"));
-  const investLines = assetLines.filter((l) => !isCode(l.account, "vehicle"));
+  // 통합투자 공제 대상이 아닌 자산은 금액에서 뺀다: 토지 201·건물 202·차량 208·공구와기구 210·비품 212(조특법 시행령 21조, 시행규칙 12조).
+  const NOT_ELIGIBLE = ["201", "202", "208", "210", "212"];
+  const investLines = assetLines.filter((l) => !NOT_ELIGIBLE.includes(l.account.slice(0, 3)));
+  const excludedLines = assetLines.filter((l) => NOT_ELIGIBLE.includes(l.account.slice(0, 3)) && !isCode(l.account, "vehicle"));
   const invest = investLines.reduce((n, l) => n + l.debit, 0);
   const divLines = thisYear.filter((l) => isCode(l.account, "dividendIncome"));
 
@@ -193,9 +196,12 @@ export function judgeCredits(ctx: Ctx) {
   // 6. 통합투자 세액공제(24조)
   {
     const checks: Check[] = [
-      { label: "사업용 자산 투자", ok: invest > 0, fixable: true, source: "자료", detail: invest > 0 ? `유형·무형자산 취득 ${investLines.length}줄 ${won(invest)}` : "올해 산 사업용 자산이 장부에 없음" },
+      { label: "사업용 자산 투자", ok: invest > 0, fixable: true, source: "자료", detail: invest > 0 ? `유형·무형자산 취득 ${investLines.length}줄 ${won(invest)}(토지·건물·차량·공구·기구·비품 뺌)` : "올해 산 공제 대상 자산이 장부에 없음(토지·건물·차량·공구·기구·비품은 대상 아님)" },
       smeCheck,
     ];
+    // 자산 종류(기계장치·업종별 사업용 자산 등)가 공제 대상인지는 장부 코드만으로 정할 수 없어 늘 사람이 확인한다 → 자동으로 '해당'이 되지 않음.
+    if (invest > 0) checks.push({ label: "산 자산이 공제 대상 자산인지", ok: null, source: "자료", detail: "기계장치 등 사업용 유형자산과 일부 무형자산만 대상 — 세무사 확인" });
+    if (excludedLines.length) checks.push({ label: "대상 아닌 자산은 뺌", ok: true, source: "자료", detail: `토지·건물·공구·기구·비품 취득 ${excludedLines.length}줄 ${won(excludedLines.reduce((n, l) => n + l.debit, 0))}은 금액에 넣지 않음` });
     if (carLines.length) checks.push({ label: "차량은 승용차가 아닌지", ok: null, source: "자료", detail: `차량 취득 ${carLines.length}줄 — 승용차는 공제 안 됨, 금액에서 뺌` });
     push({ id: "investment", name: "통합투자 세액공제", kind: "공제", plain: "사업용 설비·장비를 사면 중소기업은 산 금액의 10%를 공제합니다.",
       checks, ref: { law: "조세특례제한법", jo: 24 }, minTax: true, lines: [...investLines, ...carLines].map((l) => ref(l, l.debit)),
@@ -251,6 +257,9 @@ export function judgeCredits(ctx: Ctx) {
     picks = bestRed.amount! >= inv.amount! ? [bestRed, ...rest] : [inv, ...rest];
     notes.push(`${bestRed.name}과 통합투자 세액공제는 같은 해에 함께 받을 수 없어(조세특례제한법 127조) 큰 쪽(${picks[0]!.name})만 넣었습니다.`);
   } else picks = [...(bestRed ? [bestRed] : []), ...(inv ? [inv] : []), ...rest];
+  // 통합투자 공제는 자산 확인 전이라 자동으로 넣지 않는다. 감면과 같이 후보일 때는 함께 못 받는다는 것만 알린다.
+  const invMaybe = R.find((r) => r.id === "investment" && r.verdict === "확인 필요" && (r.amount ?? 0) > 0);
+  if (bestRed && invMaybe) notes.push(`${bestRed.name}과 통합투자 세액공제는 같은 해에 함께 받을 수 없습니다(조세특례제한법 127조). 통합투자 공제(${won(invMaybe.amount!)}, 자산 확인 필요)가 더 크면 세무사와 바꿔 고르세요.`);
   if (reductions.length > 1) notes.push(`감면은 한 해에 하나만 받을 수 있어 ${reductions.map((r) => r.name).join(", ")} 중 가장 큰 ${bestRed!.name}을 골랐습니다.`);
   notes.push("통합고용 공제와 감면을 함께 받을 수 있는지, 최저한세·농어촌특별세는 세무사 확인이 필요합니다.");
   const chosen: CreditUse[] = picks.map((r) => ({ id: r.id, amount: r.amount!, minTax: r.minTax }));

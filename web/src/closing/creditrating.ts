@@ -96,7 +96,8 @@ const balOf = (st: Statements, prefix: string, _label: string) =>
   [...st.balances].filter(([c]) => c.startsWith(prefix)).reduce((n, [, x]) => n + x.balance, 0);
 
 export function creditPreview(st: Statements, input: CreditInput) {
-  const annualRevenue = st.months > 0 ? (st.revenue * 12) / st.months : st.revenue;
+  const e = st.elapsed ?? st.months;
+  const annualRevenue = e > 0 ? (st.revenue * 12) / e : st.revenue;
   const prev = input.prevYearRevenueSameRange;
   const raw: Record<string, { v: number | null; fixed?: Level }> = {
     debt: st.equity > 0 ? { v: (st.totalLiab / st.equity) * 100 } : { v: null, fixed: st.totalLiab > 0 || st.equity < 0 ? "나쁨" : undefined },

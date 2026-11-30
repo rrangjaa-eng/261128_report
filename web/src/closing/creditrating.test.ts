@@ -6,7 +6,7 @@ import type { Group } from "./classify";
 // 손자료: 실제 회사 금액 아님
 function makeSt(p: Partial<Statements> = {}, bal: [string, string, number, Group][] = []): Statements {
   return {
-    year: 2026, asOf: "20260630", months: 6,
+    year: 2026, asOf: "20260630", months: 6, elapsed: 6,
     revenue: 1200, cogs: 600, sga: 480, operating: 120, nonOpIn: 0, nonOpOut: 10, interest: 10, pretax: 110, taxBooked: 0,
     currentAssets: 1000, nonCurrentAssets: 1000, totalAssets: 2000,
     currentLiab: 500, nonCurrentLiab: 300, totalLiab: 800, equity: 1200,
