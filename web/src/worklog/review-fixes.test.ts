@@ -50,12 +50,12 @@ describe("검토 오류 고침(테스트 자료)", () => {
     r = editLine(r, r.items[0]!.key, `${r.items[0]!.text} — 사유: 거래처 요청`, t);
     expect(buildHtml(r, wl, "2099-01-11", true)).toContain("사유: 거래처 요청");
   });
-  it("6. 지난 기간 마지막 날이 기한인 회차는 안 했으면 지연", () => {
+  it("6. 지난 기간 마지막 날(평일)이 기한인 회차는 안 했으면 지연", () => {
     const rt: Routine = { id: "rm", title: "월말 마감", area: "회계·마감", every: "month", day: 31, createdAt: t, updatedAt: t };
-    const wl: Worklog = { ...emptyWorklog(), routines: [rt], todos: [{ id: "x", title: "월말 마감", due: "2099-01-31", area: "회계·마감", kind: "정기", fromRoutine: "rm|2099-01-31", createdAt: t, updatedAt: t }] };
-    const h = buildHtml(newReport(wl, "month", "2099-01-05", "r6", t), wl, "2099-02-10", true);
+    const wl: Worklog = { ...emptyWorklog(), routines: [rt], todos: [{ id: "x", title: "월말 마감", due: "2099-03-31", area: "회계·마감", kind: "정기", fromRoutine: "rm|2099-03-31", createdAt: t, updatedAt: t }] };
+    const h = buildHtml(newReport(wl, "month", "2099-03-05", "r6", t), wl, "2099-04-10", true);
     expect(h).toMatch(/월말 마감 0\/1/);
-    expect(keptRows(wl, "2099-01-01", "2099-01-31", "2099-01-31")[0]!.kept).toBeNull();   // 그날 당일은 아직 기한 전
+    expect(keptRows(wl, "2099-03-01", "2099-03-31", "2099-03-31")[0]!.kept).toBeNull();   // 그날 당일은 아직 기한 전
   });
   it("7. 월간 대표 결정 줄을 빼면 표에서도 빠진다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "d2", date: "2099-01-05", kind: "개선", text: "결정 건", detail: { decision: { by: "대표", what: "규정", outcome: "승인", date: "2099-01-05" } } })] };
