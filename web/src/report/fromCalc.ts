@@ -1,0 +1,373 @@
+// 모은 자료(확장 + 올린 엑셀) → 본인 확인표 ReportModel. 계산은 모두 web/src/calc 를 쓰고 여기서는 모양만 바꾼다.
+// 가짜 숫자는 넣지 않는다. 자료가 없어 못 구한 값은 0/빈 목록으로 두고 missing 에 이유를 남긴다(화면 맨 위에 보임).
+// 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
+import type { Captures } from "../localstore";
+import type { Account, CostAccount, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, Project, ReportModel, Team, TradeRow, Check } from "./model";
+import { inputsFromCaptures } from "../calc/fromCaptures";
+import { runIntegrity } from "../calc/integrity";
+import { normalizeJournal, normDate, type JournalLine, type RawRow } from "../calc/journal";
+import { normalizeOpening } from "../calc/ledger";
+import { startingCash, parsePlan, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
+import { receivables as calcReceivables } from "../calc/receivables";
+import { expectedInflows, thisWeekFriday } from "../calc/inflow";
+import { salesTotal, byTrade, teamSales } from "../calc/sales";
+import { monthlyPL } from "../calc/profit";
+import { parseProjects, projectResults, uninvoiced } from "../calc/projects";
+import { budgetOutlook } from "../calc/budget";
+import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
+import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
+import { linkStats, share } from "../calc/keys";
+import { advise } from "../calc/advice";
+import { groupOf, inGroup, isExpense } from "../calc/accounts";
+import { parseLooseAmount } from "../calc/money";
+import { payProject } from "../calc/payments";
+import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "../calc/util";
+import type { CheckResult } from "../calc/checks";
+
+export interface OwnData { model: ReportModel; missing: string[] }
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+/** YYYYMMDD → YYYY-MM-DD */
+const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+/** YYYYMM → YYYY-MM */
+const isoM = (m: string) => `${m.slice(0, 4)}-${m.slice(4, 6)}`;
+/** 화면 id 로 쓸 수 있게(#r-<ref>) */
+const rid = (s: string) => s.replace(/[^\w가-힣-]/g, "_");
+const rows = (c: Captures, s: string): [string, RawRow[]][] => Object.entries(c[s]?.parts ?? {}).map(([k, p]) => [k, p.rows]);
+const isCash = (code: string) => inGroup(code, "cash");
+
+/** 장부일: 오늘까지의 분개장 마지막 날. 분개장이 없으면 null. */
+function bookDate(lines: JournalLine[], today: string): string | null {
+  let d = "";
+  for (const l of lines) if (l.date <= today && l.date > d) d = l.date;
+  return d || null;
+}
+
+/** 자금계획 상세: 조각 열쇠의 date(YYYYMM…)가 계획월. 같은 줄이 여러 조각에 있어도 조각마다 따로 받은 것이라 그대로 둔다. */
+function planItems(c: Captures): { items: PlanItem[]; unreadable: number } {
+  const items: PlanItem[] = [];
+  let unreadable = 0;
+  for (const [key, rs] of rows(c, "wehago_plan_detail")) {
+    const ym = (new URLSearchParams(key).get("date") ?? "").slice(0, 6);
+    const r = parsePlan(rs, /^\d{6}$/.test(ym) ? ym : undefined);
+    // id 는 조각 안 줄 번호라 조각끼리 겹친다 → 조각 열쇠를 붙여 하나로.
+    for (const it of r.items) items.push({ ...it, id: `${it.id}@${ym || key}` });
+    unreadable += r.unreadable.length;
+  }
+  return { items, unreadable };
+}
+
+/** 월간 보고가 다룰 달: 기준일이 그 달 마지막 날이면 그 달, 아니면 지난달(마감된 달). YYYYMM */
+export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf)) ? monthOf(asOf) : addMonths(monthOf(asOf), -1));
+
+/** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
+ *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
+export function buildOwn(c: Captures, today: string, opts: { minCash: number | null; focus?: "month" } = { minCash: null }): OwnData | null {
+  const missing: string[] = [];
+  const inp = inputsFromCaptures(c);
+  const j = normalizeJournal(inp.journalRows);
+  const lines = j.lines;
+  // 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다.
+  const jDate = bookDate(lines, today), tDate = inp.trial?.asOf && inp.trial.asOf <= today ? inp.trial.asOf : null;
+  const asOf = jDate && tDate ? (tDate > jDate ? tDate : jDate) : jDate;
+  if (!asOf) return null;
+  const curMonth = monthOf(asOf);
+  const thisMonth = opts.focus === "month" ? reportMonthOf(asOf) : curMonth;
+  const lastMonthM = opts.focus === "month" ? thisMonth : addMonths(curMonth, -1);
+  const year = thisMonth.slice(0, 4);
+  const monthDone = (mo: string) => endOfMonth(mo) <= asOf;
+  const toInMonth = endOfMonth(thisMonth) < asOf ? endOfMonth(thisMonth) : asOf;
+  const yearStart = `${year}0101`;
+
+  // 근거 줄 표
+  const byId = new Map(lines.map((l) => [lineId(l), l]));
+  const evidence: Record<string, EvidenceLine[]> = {};
+  const ev = (ref: string, ids: string[]) => {
+    const ls = ids.map((id) => byId.get(id)).filter((l): l is JournalLine => !!l);
+    if (!ls.length) return;
+    evidence[ref] = ls.sort((a, b) => a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher)).map((l) => ({
+      date: iso(l.date), no: l.voucher, account: `${l.account} ${l.accountName}`.trim(), client: l.tradeName, memo: l.remark,
+      amount: l.debit - l.credit,
+    }));
+  };
+  // 근거 금액 방향을 그 숫자 방향으로(매출은 대변−차변 등)
+  const evSigned = (ref: string, ids: string[], sign: 1 | -1) => {
+    ev(ref, ids);
+    if (sign === -1 && evidence[ref]) evidence[ref] = evidence[ref]!.map((x) => ({ ...x, amount: -x.amount + 0 }));
+  };
+
+  // ── 자료 ──
+  const openingAll = inp.openingAllRows ?? [];
+  const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
+  if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 모릅니다.");
+  const plan = planItems(c);
+  if (!plan.items.length) missing.push("자금계획이 없어 앞으로 들어오고 나갈 돈을 모릅니다.");
+  if (plan.unreadable) missing.push(`자금계획 ${plan.unreadable}줄을 읽지 못했습니다.`);
+  const projRows = inp.projectRows ?? [], payRows = inp.paymentRows ?? [], loanRows = inp.loanRows ?? [];
+  const projects = parseProjects(projRows).items;
+  const projByCode = new Map(projects.map((p) => [p.code, p]));
+  if (!projRows.length) missing.push("인트라넷 프로젝트가 없어 예산·팀을 모릅니다.");
+
+  // ── 자금 ──
+  const start = startingCash(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, lines, asOf);
+  if (start.balance === null) missing.push(`오늘 잔액을 모릅니다: ${start.reason ?? ""} (잔액 칸은 0에서 시작한 증감입니다)`);
+  const accounts: Account[] = [];
+  if (start.balance !== null && inp.trial) {
+    for (const t of inp.trial.rows) {
+      const code = str(t.cd_acctit);
+      if (!isCash(code)) continue;
+      const dr = parseLooseAmount(t.llp) ?? 0, cr = parseLooseAmount(t.rrp) ?? 0;
+      const after = lines.filter((l) => l.account === code && l.date > start.trialAsOf! && l.date <= asOf);
+      const balance = dr - cr + after.reduce((s, l) => s + l.debit - l.credit, 0);
+      const id = rid(code);
+      accounts.push({ id, bank: "", name: str(t.nm_acctit) || code, balance });
+    }
+  }
+
+  const ar = calcReceivables(lines, openingAll.length ? openingAll : null, asOf);
+  const inflow = expectedInflows({ plan: plan.items, receivables: ar, asOf });
+  const res = projectResults(lines, projects, payRows, asOf);
+  const budget = budgetOutlook(res, projects, asOf);
+  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events];
+  const fw = forecastWeeks({ start, plan: plan.items, extra: [], expected: expectedEv });
+  const payDate = thisWeekFriday(asOf);
+
+  // 지급 요청 ↔ 자금계획
+  const projRef = projects.map((p) => ({ code: p.code, proNum: p.proNum }));
+  const rvp = requestsVsPlan(payRows, plan.items, lines, projRef);
+  const payById = new Map(payRows.map((r) => [`pay:${str(r.번호)}`, r]));
+  const toRequest = (payId: string): PaymentRequest | null => {
+    const r = payById.get(payId);
+    if (!r) return null;
+    const due = normDate(str(r.지급예정일) || str(r.지급요청일));
+    const d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`);
+    const pp = payProject(r, projRef);
+    return {
+      id: rid(payId), date: iso(due ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
+      client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: str(r.행사명),
+      // 프로젝트 코드는 pro_num 으로 찾은 것(payProject). 행사명 코드와 다르거나 못 찾으면 null.
+      project: pp.code ? { code: rid(pp.code), name: projByCode.get(pp.code)?.name ?? "" } : null,
+      item: itemsOf(d?.품목), detail: str(d?.세부사항),
+    };
+  };
+  // 지급요청서 상세(intranet_payment_details): 목록 줄과 pro_num·quo_num(인트라넷 고유번호)으로만 잇는다.
+  const detailOf = new Map<string, RawRow>();
+  for (const [, rs] of rows(c, "intranet_payment_details")) for (const d of rs) {
+    const k = `${str(d.pro_num)}|${str(d.quo_num)}`;
+    if (str(d.pro_num) && str(d.quo_num)) detailOf.set(k, d);
+  }
+  const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
+  const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
+  const payouts: Payout[] = plan.items.filter((p) => p.direction === "out" && p.date === payDate).map((p) => ({
+    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount,
+    request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true,
+  }));
+  const unplannedRequests = rvp.requestsNotInPlan.map((q) => toRequest(q.payId)).filter((q): q is PaymentRequest => !!q);
+
+  const flowsBy = new Map<string, { in: number; out: number }>();
+  const end4 = addDays(asOf, 28);
+  for (const p of plan.items) {
+    if (p.date <= asOf || p.date > end4) continue;
+    if (p.direction === "out" && p.date === payDate) continue; // 금요일 출금은 payouts 로
+    const v = flowsBy.get(p.date) ?? { in: 0, out: 0 };
+    if (p.direction === "in") v.in += p.amount; else v.out += p.amount;
+    flowsBy.set(p.date, v);
+  }
+  const expected: ExpectedItem[] = fw.expected.map((e) => ({
+    id: rid(e.id), date: iso(e.date), kind: e.direction === "in" ? "들어옴" : "나감", label: e.label, amount: e.amount,
+  }));
+
+  // 늦어진 미수: 예정일 지난 자금계획 입금 + 매출 60일 지난(자금계획에 없는) 미수
+  const openEv = new Map<string, string>();
+  for (const t of ar.trades) t.open.forEach((o, i) => openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence));
+  const overdue = inflow.events.filter((e) => e.lateFrom).map((e) => {
+    const id = rid(e.id);
+    const evId = openEv.get(e.id);
+    if (evId) evSigned(`ar-${id}`, [evId], 1);
+    return { id, client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
+  });
+
+  // ── 매출·매입 ──
+  const sales = salesTotal(lines, `${thisMonth}01`, toInMonth);
+  const uninv = uninvoiced(projects, asOf);
+  const invoicesDue = uninv.map((u) => ({ id: rid(u.code), date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: projByCode.get(u.code)?.quote ?? 0 }));
+  const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
+    const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [t.tradeCode || t.tradeName, t.amount]));
+    return byTrade(lines, yearStart, asOf, side).slice(0, 15).map((t) => ({
+      id: rid(t.tradeCode || t.tradeName), client: t.tradeName, month: m.get(t.tradeCode || t.tradeName) ?? 0, ytd: t.amount,
+    }));
+  };
+
+  // 지난달 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
+  const byVoucher = new Map<string, JournalLine[]>();
+  for (const l of lines) { const k = `${l.date}-${l.voucher}`; (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
+  const cashMoves = (from: string, to: string) => {
+    const ins = new Map<string, { amount: number; ids: string[] }>(), outs = new Map<string, { amount: number; ids: string[] }>();
+    for (const l of lines) {
+      if (l.date < from || l.date > to || !isCash(l.account)) continue;
+      const other = byVoucher.get(`${l.date}-${l.voucher}`)!.find((x) => !isCash(x.account));
+      if (!other) continue; // 계좌 간 이체
+      const label = l.tradeName || other.tradeName || other.accountName || other.account;
+      const net = l.debit - l.credit;
+      const bucket = net >= 0 ? ins : outs;
+      const v = bucket.get(label) ?? { amount: 0, ids: [] };
+      v.amount += Math.abs(net); v.ids.push(lineId(l));
+      bucket.set(label, v);
+    }
+    return { ins, outs };
+  };
+  const top = (m: Map<string, { amount: number; ids: string[] }>, pre: "in" | "out"): FlowItem[] => {
+    const xs = [...m.entries()].sort((a, b) => b[1].amount - a[1].amount);
+    const head = xs.slice(0, 6), rest = xs.slice(6);
+    const items = head.map(([label, v], i) => { const id = `${pre}${i}`; evSigned(`${pre}-${id}`, v.ids, pre === "in" ? 1 : -1); return { id, label, amount: v.amount }; });
+    if (rest.length) {
+      const ids = rest.flatMap(([, v]) => v.ids);
+      evSigned(`${pre}-rest`, ids, pre === "in" ? 1 : -1);
+      items.push({ id: "rest", label: `그 밖 ${rest.length}곳`, amount: rest.reduce((s, [, v]) => s + v.amount, 0) });
+    }
+    return items;
+  };
+  const lm = cashMoves(`${lastMonthM}01`, endOfMonth(lastMonthM));
+  const inItems = top(lm.ins, "in"), outItems = top(lm.outs, "out");
+
+  // ── 이익 ──
+  const months: string[] = [];
+  for (let m = `${year}01`; m <= thisMonth; m = addMonths(m, 1)) months.push(m);
+  const pl = monthlyPL(lines, months, { annualDepreciation: null, asOf });
+  const depOf = (p: (typeof pl)[number]) => p.depreciation.used ?? p.depreciation.booked;
+  const exDep = (p: (typeof pl)[number]) => p.cost + p.sga - depOf(p);
+  const cur = pl.at(-1)!;
+  const ytd = pl.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p) }), { revenue: 0, cost: 0, dep: 0 });
+  if (pl.some((p) => p.depreciation.estimated)) missing.push("감가상각 전표가 없는 달은 감가상각비를 0으로 두었습니다(월할 추정 안 함).");
+
+  // 그 앞 달(월간 보고의 "지난달보다"): 장부로 바로 계산한 확정 숫자. 밀린 돈은 그때의 자금계획이 있어야 해서 모름(null).
+  const prevM = addMonths(thisMonth, -1);
+  const prevPl = monthlyPL(lines, [prevM], { annualDepreciation: null, asOf })[0]!;
+  const pmv = cashMoves(`${prevM}01`, endOfMonth(prevM));
+  const sumMv = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
+  const prevMonth: ReportModel["prevMonth"] = lines.some((l) => monthOf(l.date) === prevM)
+    ? { month: isoM(prevM), in: sumMv(pmv.ins), out: sumMv(pmv.outs), sales: salesTotal(lines, `${prevM}01`, endOfMonth(prevM)).amount,
+        profit: prevPl.revenue - prevPl.cost - prevPl.sga,
+        end: (start.balance ?? 0) - lines.filter((l) => isCash(l.account) && l.date > endOfMonth(prevM) && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0),
+        overdue: null }
+    : null;
+
+  // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00)
+  const costMap = new Map<string, { name: string; month: number; ytd: number; subs: Map<string, { name: string; month: number; ytd: number }> }>();
+  for (const l of lines) {
+    if (l.date < yearStart || l.date > asOf || !isExpense(l.account)) continue;
+    const parent = `${groupOf(l.account) ?? l.account}00`;
+    const p = costMap.get(parent) ?? { name: "", month: 0, ytd: 0, subs: new Map() };
+    const amt = l.debit - l.credit, inMonth = monthOf(l.date) === thisMonth ? amt : 0;
+    p.ytd += amt; p.month += inMonth;
+    if (l.account === parent) p.name ||= l.accountName;
+    else {
+      const s = p.subs.get(l.account) ?? { name: l.accountName, month: 0, ytd: 0 };
+      s.ytd += amt; s.month += inMonth; p.subs.set(l.account, s);
+      p.name ||= "";
+    }
+    costMap.set(parent, p);
+  }
+  const costAccounts: CostAccount[] = [...costMap.entries()].sort((a, b) => b[1].ytd - a[1].ytd).map(([code, p]) => ({
+    code, name: p.name || [...p.subs.values()][0]?.name || code, month: p.month, ytd: p.ytd,
+    subs: [...p.subs.entries()].sort((a, b) => b[1].ytd - a[1].ytd).map(([sc, s]) => ({ code: sc, name: s.name, month: s.month, ytd: s.ytd })),
+  }));
+
+  // ── 팀 ──
+  const tm = teamSales(lines, projRows, `${thisMonth}01`, toInMonth), ty = teamSales(lines, projRows, yearStart, asOf);
+  const teamNames = [...new Set([...ty.teams.map((t) => t.team), ...tm.teams.map((t) => t.team)])];
+  const teams: Team[] = teamNames.map((n) => ({
+    id: rid(n), name: n, targetYtd: 0, targetMonth: 0,
+    actualYtd: ty.teams.find((t) => t.team === n)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.team === n)?.amount ?? 0,
+  }));
+  if (ty.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount });
+
+  // ── 프로젝트 ──
+  const bRow = new Map(budget.projects.map((b) => [b.code, b]));
+  const projectsOut: Project[] = res.projects.filter((r) => r.inIntranet).map((r) => {
+    const p = projByCode.get(r.code), b = bRow.get(r.code);
+    const id = rid(r.code);
+    // 매출은 +, 원가는 −로: 줄 합 = 이 프로젝트 지금까지 이익
+    evSigned(`proj-${id}`, [...r.evidence.revenue, ...r.evidence.cost], -1);
+    return {
+      id, name: r.name || p?.name || r.code, teamId: rid(r.team || "unknown"), client: p?.client ?? "",
+      planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0,
+      actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? false,
+    };
+  });
+
+  // ── 달마다 자금 ──
+  // 올해 실제: 달마다 현금·예금 들고 남(계좌 간 이체 빼고). 달말 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값.
+  const netAfter = (d: string) => lines.filter((l) => isCash(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
+  const yearMonths: MonthFlow[] = months.map((m) => {
+    const mv = cashMoves(`${m}01`, endOfMonth(m));
+    const sum = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
+    return {
+      month: isoM(m), in: sum(mv.ins), out: sum(mv.outs), end: (start.balance ?? 0) - netAfter(endOfMonth(m)),
+      expIn: 0, expOut: 0, events: [], complete: monthDone(m),
+    };
+  });
+  const mf = forecastMonths({ start, plan: plan.items, extra: [], loans: loanRows, lines, opening, expected: expectedEv });
+  const sixMonths: MonthFlow[] = mf.months.map((m) => ({
+    month: isoM(m.month), in: m.inflow, out: m.outflow, end: m.endBalance ?? 0, expIn: m.expectedIn, expOut: m.expectedOut,
+    events: [
+      ...mf.loanMatches.filter((x) => monthOf(x.due) === m.month).map((x) => ({ date: iso(x.due), kind: "대출 상환" as const, label: x.tradeName, amount: x.amount })),
+      ...mf.taxes.filter((t) => t.amount !== null && monthOf(t.due) === m.month).map((t) => ({ date: iso(t.due), kind: "세금" as const, label: t.kind === "vat" ? `부가세 ${t.period}` : `원천세 등 ${t.period}`, amount: t.amount! })),
+    ],
+    complete: true,
+  }));
+
+  // ── 점검 ──
+  const integ = runIntegrity(inp, today);
+  const rj = requestsVsJournal(payRows, lines, asOf);
+  const pa = planVsActual(plan.items, lines, `${lastMonthM}01`, asOf);
+  const idx = buildTradeIndex(lines, plan.items);
+  const calcChecks: CheckResult[] = [
+    ...integ.checks, tm.check, res.check, ar.check, reconcileCheck(rvp, rj, pa), tradeCodeCheck(payRows, idx),
+  ];
+  const checks: Check[] = calcChecks.map((x) => ({ status: x.status, title: x.title, detail: x.detail }));
+  for (const s of linkStats({ journal: lines, planRows: inp.planRows ?? [], loanRows, openingRows: openingAll, projectRows: projRows, paymentRows: payRows })) {
+    const p = share(s);
+    checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}` });
+  }
+
+  // ── 조언 ──
+  const adv = advise({
+    weeks: fw, months: mf, projects: res.projects, receivables: ar.trades, uninvoiced: uninv,
+    requestsNotInPlan: rvp.requestsNotInPlan, checks: calcChecks,
+  }, { minCash: opts.minCash });
+  const advice = adv.map((a) => {
+    const [kind, key = ""] = a.id.split(/:(.*)/);
+    switch (kind) {
+      case "cash-low": return { text: a.text, figure: fw.lowest?.balance ?? null, ref: "fw-low" };
+      case "budget": { const r = res.projects.find((p) => p.code === key); return { text: a.text, figure: r?.cost ?? null, ref: `proj-${rid(key)}` }; }
+      case "invoice": return { text: a.text, figure: projByCode.get(key)?.quote ?? null, ref: `inv-${rid(key)}` };
+      case "aging": return { text: a.text, figure: null, ref: "ar" };
+      case "unplanned-requests": return { text: a.text, figure: rvp.requestsNotInPlan.reduce((s, r) => s + r.amount, 0), ref: "req" };
+      case "check": return { text: a.text, figure: null, ref: "o-check" };
+      default: return { text: a.text, figure: null, ref: a.id === "min-cash-unset" ? "fw-low" : "o-advice" };
+    }
+  });
+
+  const model: ReportModel = {
+    company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
+    payouts,
+    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected },
+    overdue,
+    monthSales: { month: isoM(thisMonth), sales: sales.amount, target: 0, invoicesDue, complete: monthDone(thisMonth) },
+    lastWeek: null,
+    lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), complete: monthDone(lastMonthM) },
+    sixMonths, prevMonth, teams,
+    profit: {
+      month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth) },
+      ytd: { label: `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: false },
+      depreciationYear: ytd.dep,
+    },
+    yearMonths, nextYear: sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut,
+    plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: exDep(p) })),
+    advice, checks, accounts,
+    trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
+    costAccounts, unplannedRequests, evidence,
+  };
+  return { model, missing };
+}
