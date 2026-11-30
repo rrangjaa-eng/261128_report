@@ -54,4 +54,13 @@ describe("inputsFromCaptures", () => {
     expect(e.opening).toBeNull();
     expect(e.trial).toMatchObject({ part: "전체", asOf: null, asOfFrom: "" });
   });
+  it("내년 프로젝트 목록도 함께 읽는다(같은 pro_num 은 한 번만, 번호 빠짐 점검은 목록마다 따로)", () => {
+    const part = (rows: Record<string, string>[]) => ({ label: "p", parts: { "page=1": { at: "a", rows } } });
+    const e = inputsFromCaptures({
+      intranet_projects: part([{ 번호: "2", 행사명: "[26002]나", pro_num: "12" }, { 번호: "1", 행사명: "[26001]가", pro_num: "11" }]),
+      intranet_projects_next: part([{ 번호: "1", 행사명: "[27001]내년", pro_num: "21" }, { 번호: "2", 행사명: "[26002]나", pro_num: "12" }]),
+    });
+    expect(e.projectRows!.map((r) => r.pro_num)).toEqual(["12", "11", "21"]);
+    expect(e.listGaps!.map((g) => [g.label, g.max, g.missing])).toEqual([["p", 2, []], ["p", 1, []]]);
+  });
 });

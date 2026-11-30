@@ -54,9 +54,11 @@ export function smartaScreenUrl(fromUrl, screen, year) {
  *  - 지급 요청(payment): page = 쪽 번호(10줄씩). 0.7.1 이 줄 수로 열어 10쪽 중 1쪽만 받았다(732건 중 80건).
  *  n: 몇째 쪽(1부터), skip: 지금까지 받은 줄 수. 첫 쪽은 page 없이. */
 export const INTRANET_PAGING = { project: "offset", payment: "page" };
-export function intranetPageUrl(kind, n, skip) {
+export function intranetPageUrl(kind, n, skip, gyear) {
   const v = INTRANET_PAGING[kind] === "page" ? (n > 1 ? n : 0) : skip;
-  return `https://intranet.plant8.co.kr/${kind}/index/${v ? `?page=${v}` : ""}`;
+  // gyear: 목록의 연도 조건(인트라넷 검색 칸과 같은 이름). 없으면 인트라넷 기본(올해).
+  const q = [v ? `page=${v}` : "", gyear ? `gyear=${gyear}` : ""].filter(Boolean).join("&");
+  return `https://intranet.plant8.co.kr/${kind}/index/${q ? `?${q}` : ""}`;
 }
 
 /** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null. */
@@ -97,6 +99,7 @@ export const STEPS = [
   { id: "journal_prev", label: "위하고 작년 분개장", wehago: true },
   { id: "plan", label: "위하고 자금계획", wehago: true },
   { id: "intranet_projects", label: "인트라넷 프로젝트 목록", wehago: false },
+  { id: "intranet_projects_next", label: "인트라넷 프로젝트 목록(내년)", wehago: false },
   { id: "intranet_payments", label: "인트라넷 지급 요청", wehago: false },
   { id: "intranet_payment_details", label: "인트라넷 지급 요청 상세", wehago: false },
 ];

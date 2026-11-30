@@ -76,10 +76,14 @@ export function inputsFromCaptures(raw: Captures): CheckInputs {
     return r.rows;
   };
   // 인트라넷 목록: 맨 위 합계 줄은 줄이 아니다(뺌). 번호가 1부터 빠짐없는지 본다.
-  const projectRows = dropTotalRows(once("intranet_projects", projectKey));
+  // 올해 목록 + 내년 목록(확장 0.9.0). 장부에 내년 프로젝트 코드가 먼저 쓰이므로 함께 본다. 같은 pro_num 은 한 번만(올해 것 우선).
+  const thisYear = dropTotalRows(once("intranet_projects", projectKey));
+  const seenPro = new Set(thisYear.map(projectKey));
+  const nextYear = c.intranet_projects_next ? dropTotalRows(once("intranet_projects_next", projectKey)).filter((r) => !seenPro.has(projectKey(r))) : [];
+  const projectRows = [...thisYear, ...nextYear];
   const payRaw = dropTotalRows(once("intranet_payments", paymentKey));
   const gaps: NonNullable<CheckInputs["listGaps"]> = [];
-  for (const [s, rows] of [["intranet_projects", projectRows], ["intranet_payments", payRaw]] as const) {
+  for (const [s, rows] of [["intranet_projects", thisYear], ["intranet_projects_next", nextYear], ["intranet_payments", payRaw]] as const) {
     const g = c[s] ? listGaps(rows) : null;
     if (g) gaps.push({ label: c[s]!.label, ...g });
   }
