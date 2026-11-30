@@ -1,0 +1,65 @@
+// 연도별 세법 기준표. 값마다 상태와 근거 조문이 있다. 모든 결과는 "세무사 확인 필요" 어림값이다.
+// 상태: '자료확인' = 공개 자료로 확인한 값(세무사 확인 전), '확인 필요' = 그해 값이 없거나 개정 여부를 못 정함.
+// 그해 값이 없으면 가장 가까운 앞 해 값을 쓰되 '확인 필요'로 바꾼다. 조문이 바뀌었는지는 lawcheck.ts 로 본다.
+import type { ArticleRef } from "./lawcheck";
+
+export type RuleStatus = "자료확인" | "확인 필요";
+export interface Rule<T = unknown> { value: T; status: RuleStatus; ref: ArticleRef; note: string }
+type Bracket = [upTo: number, rate: number];
+
+interface Def { ref: ArticleRef; label: string; years: Record<number, [unknown, string?]> }
+const INF = Number.POSITIVE_INFINITY;
+
+const DEFS = {
+  법인세율: { label: "법인세율 구간", ref: { law: "법인세법", jo: 55 }, years: {
+    2025: [[[2e8, 0.09], [200e8, 0.19], [3000e8, 0.21], [INF, 0.24]] as Bracket[]],
+    2026: [[[2e8, 0.10], [200e8, 0.20], [3000e8, 0.22], [INF, 0.25]] as Bracket[], "2026년 시작 사업연도부터 구간마다 1%p 인상"],
+  } },
+  최저한세율: { label: "중소기업 최저한세율", ref: { law: "조세특례제한법", jo: 132 }, years: { 2025: [0.07] } },
+  대손충당금률: { label: "대손충당금 한도율(채권 잔액 대비)", ref: { law: "법인세법 시행령", jo: 61 }, years: { 2025: [0.01, "실제 대손실적률이 더 높으면 그 비율"] } },
+  접대비기본한도_중소: { label: "중소기업 기업업무추진비 기본 한도(연)", ref: { law: "법인세법", jo: 25 }, years: { 2025: [36_000_000] } },
+  접대비기본한도_일반: { label: "일반 기업 기업업무추진비 기본 한도(연)", ref: { law: "법인세법", jo: 25 }, years: { 2025: [12_000_000] } },
+  접대비수입비율: { label: "기업업무추진비 수입금액 한도율", ref: { law: "법인세법", jo: 25 }, years: {
+    2025: [[[100e8, 0.003], [500e8, 0.002], [INF, 0.0003]] as Bracket[]] } },
+  인정이자율: { label: "가지급금 인정이자율(당좌대출이자율)", ref: { law: "법인세법 시행규칙", jo: 43 }, years: { 2025: [0.046] } },
+  지방소득세비율: { label: "법인지방소득세(법인세의 비율, 어림)", ref: { law: "지방세법", jo: 103, sub: 20 }, years: { 2025: [0.1] } },
+  금융소득기준: { label: "금융소득 종합과세 기준(1인 연)", ref: { law: "소득세법", jo: 14 }, years: { 2025: [20_000_000] } },
+  배당원천세율: { label: "배당 원천징수 소득세율(지방세 별도)", ref: { law: "소득세법", jo: 129 }, years: { 2025: [0.14] } },
+  배당가산율: { label: "배당 가산율(Gross-up)", ref: { law: "소득세법", jo: 17 }, years: { 2025: [0.10] } },
+  소득세율: { label: "종합소득세율 구간", ref: { law: "소득세법", jo: 55 }, years: {
+    2025: [[[14e6, 0.06], [50e6, 0.15], [88e6, 0.24], [150e6, 0.35], [300e6, 0.38], [500e6, 0.40], [1000e6, 0.42], [INF, 0.45]] as Bracket[]] } },
+  이익준비금비율: { label: "이익준비금(현금배당의 비율, 자본금 1/2까지)", ref: { law: "상법", jo: 458 }, years: { 2025: [0.1] } },
+} satisfies Record<string, Def>;
+
+/** 기준표를 마지막으로 살펴본 해. 해마다 1월에 값을 살펴 이 숫자를 올린다. */
+export const LATEST = 2026;
+
+export type RuleKey = keyof typeof DEFS;
+export const RULE_KEYS = Object.keys(DEFS) as RuleKey[];
+export const ruleLabel = (k: RuleKey) => DEFS[k].label;
+
+export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
+  const d: Def = DEFS[key];
+  const ys = Object.keys(d.years).map(Number).sort((a, b) => b - a);
+  const y = ys.find((v) => v <= year) ?? ys[ys.length - 1]!;
+  const [value, note = ""] = d.years[y]!;
+  // 기준표 전체에서 가장 늦은 해(LATEST)보다 뒤 해는 개정 여부를 모름.
+  const status: RuleStatus = year <= LATEST ? "자료확인" : "확인 필요";
+  const why = y === year ? note : `${y}년 값${status === "확인 필요" ? ` — ${year}년 개정 확인 필요` : " 그대로"}${note ? ` · ${note}` : ""}`;
+  return { value: value as T, status, ref: d.ref, note: why };
+}
+
+/** 누진 구간 세액. */
+export function progressive(base: number, brackets: Bracket[]): number {
+  if (!(base > 0)) return 0;
+  let tax = 0, lo = 0;
+  for (const [hi, rate] of brackets) {
+    if (base <= lo) break;
+    tax += (Math.min(base, hi) - lo) * rate;
+    lo = hi;
+  }
+  return Math.round(tax);
+}
+
+/** 법인세 산출세액(과세표준 → 원). */
+export const corpTax = (base: number, year: number) => progressive(base, rule<Bracket[]>("법인세율", year).value);

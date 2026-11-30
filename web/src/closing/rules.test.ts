@@ -1,0 +1,23 @@
+import { describe, it, expect } from "vitest";
+import { rule, corpTax, RULE_KEYS } from "./rules";
+
+describe("세법 기준표", () => {
+  it("값마다 근거 조문이 있다", () => {
+    for (const k of RULE_KEYS) expect(rule(k, 2026).ref.law).toBeTruthy();
+  });
+  it("그해 값이 없으면 가장 가까운 앞 해 값을 쓰되 '확인 필요'", () => {
+    const r = rule("최저한세율", 2031);
+    expect(r.value).toBe(0.07);
+    expect(r.status).toBe("확인 필요");
+  });
+  it("2026년 법인세: 2억 10%, 초과분 20%", () => {
+    expect(corpTax(100_000_000, 2026)).toBe(10_000_000);
+    expect(corpTax(300_000_000, 2026)).toBe(20_000_000 + 20_000_000);
+  });
+  it("2025년 법인세: 2억 9%", () => { expect(corpTax(200_000_000, 2025)).toBe(18_000_000); });
+  it("과세표준이 0 이하면 0", () => { expect(corpTax(-5, 2026)).toBe(0); });
+});
+describe("기준표 해", () => {
+  it("살펴본 해 안에서 앞 해 값을 그대로 쓰면 자료확인", () => { expect(rule("최저한세율", 2026).status).toBe("자료확인"); });
+  it("살펴본 해 뒤는 확인 필요", () => { expect(rule("법인세율", 2027).status).toBe("확인 필요"); });
+});
