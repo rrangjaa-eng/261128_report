@@ -21,8 +21,14 @@ const ARTICLE_KEYS = new Set(["조문내용", "항내용", "호내용", "목내�
 function texts(o, jo, sub) {
   const units = [];
   for (const d of walk(o)) if (d["조문단위"] !== undefined) units.push(...[d["조문단위"]].flat());
-  const mine = units.filter((u) => u && typeof u === "object" && (u["조문번호"] === undefined
-    || (Number(u["조문번호"]) === jo && Number(u["조문가지번호"] ?? 0) === sub)));
+  // 글 머리 "제7조의4(" 또는 "제55조(" 로도 맞춘다(가지번호 칸이 없거나 이름이 다를 때).
+  const head = new RegExp(`^\\s*제${jo}조${sub ? `의${sub}` : ""}(?![의\\d])`);
+  const byNo = (u) => Number(u["조문번호"]) === jo && Number(u["조문가지번호"] ?? 0) === sub;
+  const byHead = (u) => typeof u["조문내용"] === "string" && head.test(u["조문내용"]);
+  const objs = units.filter((u) => u && typeof u === "object");
+  let mine = objs.filter((u) => u["조문번호"] === undefined || byNo(u));
+  if (!mine.some((u) => u["조문내용"] !== undefined)) mine = objs.filter(byHead);
+  else if (objs.some(byHead)) mine = mine.filter((u) => u["조문번호"] === undefined || byHead(u) || !u["조문내용"]);
   const out = [];
   for (const u of mine) for (const d of walk(u)) for (const [k, v] of Object.entries(d)) {
     if (!ARTICLE_KEYS.has(k)) continue;
@@ -30,6 +36,22 @@ function texts(o, jo, sub) {
     else if (Array.isArray(v) && v.every((x) => typeof x === "string")) out.push(v.join(" "));
   }
   return out.map((x) => x.trim()).filter(Boolean).join("\n");
+}
+
+// 못 찾았을 때 알릴 것: 받은 칸 이름(값 없이, 3단계까지)과 센터가 준 안내 글(result·msg·message).
+function describe(o) {
+  const names = new Set(), notes = [];
+  const go = (v, depth) => {
+    if (Array.isArray(v)) { v.slice(0, 3).forEach((x) => go(x, depth)); return; }
+    if (!v || typeof v !== "object" || depth > 3) return;
+    for (const [k, x] of Object.entries(v)) {
+      names.add(k);
+      if (/^(result|msg|message|error|오류)/i.test(k) && typeof x === "string") notes.push(x.slice(0, 120));
+      go(x, depth + 1);
+    }
+  };
+  go(o, 1);
+  return `${notes.length ? `센터 안내: ${notes.join(" / ")} · ` : ""}받은 칸: ${[...names].slice(0, 15).join(", ") || "없음"}`;
 }
 
 // 오늘(ymd) 시행 중인 것 = 시행일자 ≤ 오늘 중 가장 늦은 것. 없으면 가장 이른 것.
@@ -65,11 +87,12 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
         if (squash(d["법령명한글"] ?? d["법령명"]) === squash(law) && mst)
           cands.push({ mst: String(mst), effective: String(d["시행일자"] ?? "") });
       }
-      if (!cands.length) return { status: 404, error: "조문을 찾지 못함" };
+      if (!cands.length) return { status: 404, error: `법령 검색에서 '${law}'을 찾지 못함 (${describe(found)})` };
       const pick = inForce(cands, ymd);
       const JO = String(jo).padStart(4, "0") + String(sub).padStart(2, "0");
-      const text = texts(await getJson("lawService.do", { MST: pick.mst, JO }), jo, sub);
-      if (!text) return { status: 404, error: "조문을 찾지 못함" };
+      const art = await getJson("lawService.do", { MST: pick.mst, JO });
+      const text = texts(art, jo, sub);
+      if (!text) return { status: 404, error: `조문 받기에서 글을 찾지 못함 (MST ${pick.mst}, JO ${JO} · ${describe(art)})` };
       result = { status: 200, law, jo, sub, title: `제${jo}조${sub ? "의" + sub : ""}`, mst: pick.mst,
         effective: pick.effective, text, hash: createHash("sha256").update(text).digest("hex"),
         fetchedAt: new Date(now()).toISOString() };
