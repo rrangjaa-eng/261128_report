@@ -70,8 +70,12 @@ export interface EvidenceLine { date: string; no: string; account: string; clien
 export interface CostLine { code: string; name: string; month: Won; ytd: Won }
 export interface CostAccount extends CostLine { subs: CostLine[] }
 
-/** 인트라넷 지급요청서 한 건. reason 앞 [코드]가 프로젝트. */
-export interface PaymentRequest { id: string; date: string; requester: string; client: string; amount: Won; reason: string }
+/** 인트라넷 지급요청서 한 건. 프로젝트·품목·세부사항은 상세 수집(확장 0.5.0, 인트라넷 고유번호로 목록과 이음)의 칸을 그대로 쓴다.
+ *  reason(사유 글자)에서 [코드]를 뽑지 않는다. project: 상세의 프로젝트 코드·이름(없으면 null). */
+export interface PaymentRequest {
+  id: string; date: string; requester: string; client: string; amount: Won; reason: string;
+  project: { code: string; name: string } | null; item: string; detail: string;
+}
 
 export interface ReportModel {
   company: string;

@@ -60,11 +60,11 @@ function lines(total: Won, date: string, account: string, client: string, memo: 
 }
 
 const payouts = [
-  { id: "p1", client: "한빛음향", amount: 18_400_000, checked: true, request: { id: "w1", date: "2026-11-24", requester: "김민수", client: "한빛음향", amount: 18_400_000, reason: "[P2611] 시상식 음향" } },
-  { id: "p2", client: "도담무대", amount: 32_750_000, checked: true, request: { id: "w2", date: "2026-11-25", requester: "이서연", client: "도담무대", amount: 32_750_000, reason: "[P2605] 전시관 무대 2차" } },
-  { id: "p3", client: "새솔인쇄", amount: 4_180_000, checked: true, request: { id: "w3", date: "2026-11-25", requester: "박지훈", client: "새솔인쇄", amount: 4_180_000, reason: "[P2609] 도서전 현수막" } },
-  { id: "p4", client: "늘봄케이터링", amount: 9_900_000, checked: true, request: { id: "w4", date: "2026-11-26", requester: "김민수", client: "늘봄케이터링", amount: 9_900_000, reason: "[P2604] 축제 스탭 식사" } },
-  { id: "p5", client: "빛나래조명", amount: 12_600_000, checked: true, request: { id: "w5", date: "2026-11-26", requester: "최유진", client: "빛나래조명", amount: 12_100_000, reason: "[P2611] 시상식 조명" } },
+  { id: "p1", client: "한빛음향", amount: 18_400_000, checked: true, request: { id: "w1", date: "2026-11-24", requester: "김민수", client: "한빛음향", amount: 18_400_000, reason: "[P2611] 시상식 음향", project: { code: "P2611", name: "연말 시상식" }, item: "음향", detail: "무대 음향 장비·기사" } },
+  { id: "p2", client: "도담무대", amount: 32_750_000, checked: true, request: { id: "w2", date: "2026-11-25", requester: "이서연", client: "도담무대", amount: 32_750_000, reason: "[P2605] 전시관 무대 2차", project: { code: "P2605", name: "모터쇼 전시관" }, item: "무대", detail: "2차 시공" } },
+  { id: "p3", client: "새솔인쇄", amount: 4_180_000, checked: true, request: { id: "w3", date: "2026-11-25", requester: "박지훈", client: "새솔인쇄", amount: 4_180_000, reason: "[P2609] 도서전 현수막", project: { code: "P2609", name: "도서전 특별관" }, item: "인쇄", detail: "현수막 12장" } },
+  { id: "p4", client: "늘봄케이터링", amount: 9_900_000, checked: true, request: { id: "w4", date: "2026-11-26", requester: "김민수", client: "늘봄케이터링", amount: 9_900_000, reason: "[P2604] 축제 스탭 식사", project: { code: "P2604", name: "지역 축제 운영" }, item: "식대", detail: "스탭 3일분" } },
+  { id: "p5", client: "빛나래조명", amount: 12_600_000, checked: true, request: { id: "w5", date: "2026-11-26", requester: "최유진", client: "빛나래조명", amount: 12_100_000, reason: "[P2611] 시상식 조명", project: { code: "P2611", name: "연말 시상식" }, item: "조명", detail: "조명 장비·기사" } },
   { id: "p6", client: "온누리렌탈", amount: 6_270_000, checked: true, request: null },
 ];
 const overdue = [
@@ -96,8 +96,8 @@ const teams = [
   { id: "t3", name: "디자인팀", targetYtd: 150 * M, actualYtd: 118 * M, targetMonth: 15 * M, actualMonth: 9 * M },
 ];
 const unplannedRequests = [
-  { id: "q1", date: "2026-11-27", requester: "최유진", client: "하람트러스", amount: 7_700_000, reason: "[P2605] 전시관 구조물 추가" },
-  { id: "q2", date: "2026-11-28", requester: "박지훈", client: "새솔인쇄", amount: 1_650_000, reason: "[P2610] 시안 출력" },
+  { id: "q1", date: "2026-11-27", requester: "최유진", client: "하람트러스", amount: 7_700_000, reason: "[P2605] 전시관 구조물 추가", project: { code: "P2605", name: "모터쇼 전시관" }, item: "구조물", detail: "추가 시공" },
+  { id: "q2", date: "2026-11-28", requester: "박지훈", client: "새솔인쇄", amount: 1_650_000, reason: "[P2610] 시안 출력", project: { code: "P2610", name: "전시 그래픽 일체" }, item: "인쇄", detail: "시안 출력" },
 ];
 
 // 앞으로 4주 날마다 들어올·나갈(금요일 출금 빼고).
