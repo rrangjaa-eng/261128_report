@@ -33,8 +33,10 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const routines = byId(theirs.routines ?? [], mine.routines ?? []);
   const months = { ...(theirs.months ?? {}) };
   for (const [k, v] of Object.entries(mine.months ?? {})) if (!months[k] || v.updatedAt >= months[k]!.updatedAt) months[k] = v;
+  const areaLearn = { ...(theirs.areaLearn ?? {}) };
+  for (const [k, v] of Object.entries(mine.areaLearn ?? {})) if (!areaLearn[k] || v.at >= areaLearn[k]!.at) areaLearn[k] = v;
   return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
-    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}) };
+    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}) };
 }
 
 export interface WorklogStore {

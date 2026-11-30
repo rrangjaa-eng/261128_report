@@ -6,6 +6,7 @@ import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggre
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts } from "./todos";
+import { nextBizDay } from "./bizday";
 
 const seoulDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
 
@@ -22,15 +23,20 @@ export function occurrence(r: Routine, today: string): string {
   const last = +end.slice(8, 10);
   return start.slice(0, 8) + String(Math.min(r.day, last)).padStart(2, "0");
 }
-/** 이번 주·이번 달 할 날을 할 일로 올린다(한 번만). 약속한 기한 = 그날. */
+/** 틀을 만든 뒤 오늘 회차까지 빠진 회차를 할 일로 올린다(한 번만). 약속한 기한 = 그날.
+ *  사이트를 안 연 주·달 회차도 소급해 만든다(검토 2026-11-30 나-8). 지운 할 일은 다시 만들지 않는다. */
 export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: () => string): Worklog {
   const have = new Set(wl.todos.map((t) => t.fromRoutine).filter(Boolean));
   const add: Todo[] = [];
   for (const r of wl.routines ?? []) {
     if (r.deleted) continue;
-    const d = occurrence(r, today), k = `${r.id}|${d}`;
-    if (have.has(k) || r.createdAt.slice(0, 10) > d) continue;
-    add.push({ id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now });
+    const made = r.createdAt.slice(0, 10);
+    for (let cur = made, i = 0; cur <= today && i < 400; cur = addDays(routinePeriodEnd(r, cur), 1), i++) {
+      const d = occurrence(r, cur), k = `${r.id}|${d}`;
+      if (have.has(k) || made > d) continue;
+      have.add(k);
+      add.push({ id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now });
+    }
   }
   return add.length ? { ...wl, todos: [...wl.todos, ...add] } : wl;
 }
@@ -54,34 +60,40 @@ export const routineLabel = (r: Routine) => (r.every === "week" ? `매주 ${"월
   : r.every === "year" ? `매년 ${r.month ?? 1}월 ${r.day}일` : `매월 ${r.day}일`);
 
 // ───────── 가-6 지킨 것 ─────────
-/** kept null = 아직 기한 전(또는 자료 대기). late = 자료가 원래 기한보다 늦게 옴(그때 dueEff = 받은 날 + 처리 날수). */
-export interface KeptRow { task: string; due: string; done: string | null; kept: boolean | null; source?: string; got?: string | null; dueEff?: string; late?: boolean; waiting?: boolean; parts?: string[]; partsBeforeGot?: number }
+/** kept null = 아직 기한 전(또는 자료 대기). late = 자료가 원래 기한보다 늦게 옴(그때 dueEff = 받은 날 + 처리 날수).
+ *  group = 묶음 열쇠(반복 업무 id, 제목을 바꿔도 같은 업무, 검토 다-7). fixed = 판정용 처리일을 고친 회차. moved = 쉬는 날이라 다음 영업일로 판정. */
+export interface KeptRow { task: string; group: string; due: string; done: string | null; kept: boolean | null; source?: string; got?: string | null; dueEff?: string; late?: boolean; waiting?: boolean; parts?: string[]; partsBeforeGot?: number; fixed?: boolean; moved?: boolean }
 /** 기간 안 약속한 기한이 있는 정기 업무: 사이트 기록(이체 파일·주간 보고) + 반복 업무 틀 할 일. 못 지킨 회차도 그대로. */
 export function keptRows(wl: Worklog, start: string, end: string, today: string): KeptRow[] {
   const NAME: Record<string, string> = { "이체 파일": "대량이체 파일 작성", "대표 보고 인쇄": "주간 대표 보고" };
-  const ev: KeptRow[] = deadlineRows(wl, start, end).map((r) => ({ task: NAME[r.type] ?? r.type, due: r.due, done: r.date, kept: r.onTime }));
+  const ev: KeptRow[] = deadlineRows(wl, start, end).map((r) => ({ task: NAME[r.type] ?? r.type, group: `ev:${r.type}`, due: r.due, done: r.date, kept: r.onTime }));
   const rts = new Map((wl.routines ?? []).map((r) => [r.id, r]));
   const rt = wl.todos.filter((t) => !t.deleted && t.fromRoutine && t.due && t.due >= start && t.due <= end).map((t): KeptRow => {
-    const r = rts.get(t.fromRoutine!.split("|")[0]!), due = t.due!, done = t.doneOn ?? null;
+    const rid = t.fromRoutine!.split("|")[0]!, r = rts.get(rid), due = t.due!;
+    // 판정용 처리일(고친 날)이 있으면 그것, 없으면 완료를 누른 날(검토 결정 라-3).
+    const done = t.doneOn ? t.doneFor ?? t.doneOn : null, fx = t.doneOn && t.doneFor && t.doneFor !== t.doneOn ? { fixed: true } : {};
     const ps = liveParts(wl, t), pp = ps.length ? { parts: ps } : {};
-    if (!r?.source?.trim()) return { task: t.title, due, done, ...pp, kept: done ? done <= due : due < today ? false : null };
+    const base = { task: r?.title ?? t.title, group: `rt:${rid}`, due, done, ...fx, ...pp };
+    // 기한이 주말·공휴일이면 다음 영업일까지 준수(검토 결정 라-3).
+    const biz = nextBizDay(due), mv = biz !== due ? { moved: true } : {};
+    if (!r?.source?.trim()) return { ...base, ...mv, ...(biz !== due ? { dueEff: biz } : {}), kept: done ? done <= biz : biz < today ? false : null };
     // 자료 받을 곳이 있는 일: 자료가 기한 뒤에 왔으면 받은 날 + 처리 날수까지면 준수.
     const got = t.gotOn ?? null, late = !!got && got > due;
-    const dueEff = late ? addDays(got!, r.turnDays ?? 0) : due;
+    const dueEff = late ? nextBizDay(addDays(got!, r.turnDays ?? 0)) : biz;
     const waiting = !done && !got && due < today;   // 자료 받은 날을 아직 안 적음(자료 대기)
-    return { task: t.title, due, done, source: r.source.trim(), got, dueEff, late, waiting, ...pp, ...(ps.length ? { partsBeforeGot: ps.filter((d) => !got || d < got).length } : {}), kept: done ? done <= dueEff : waiting ? null : dueEff < today ? false : null };
+    return { ...base, ...(!late ? mv : {}), source: r.source.trim(), got, dueEff, late, waiting, ...(ps.length ? { partsBeforeGot: ps.filter((d) => !got || d < got).length } : {}), kept: done ? done <= dueEff : waiting ? null : dueEff < today ? false : null };
   });
   return [...ev, ...rt].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.task.localeCompare(b.task, "ko")));
 }
 /** 업무별 준수 n/m(기한 전·자료 대기 회차는 빼고). late = 그중 자료가 늦게 온 회차. */
 export function keptSummary(rows: KeptRow[]) {
-  const m = new Map<string, { kept: number; total: number; late: number }>();
-  for (const r of rows) { if (r.kept === null) continue; const x = m.get(r.task) ?? { kept: 0, total: 0, late: 0 }; x.total++; if (r.kept) x.kept++; if (r.late) x.late++; m.set(r.task, x); }
-  return [...m.entries()].map(([task, x]) => ({ task, ...x }));
+  const m = new Map<string, { task: string; kept: number; total: number; late: number }>();
+  for (const r of rows) { if (r.kept === null) continue; const x = m.get(r.group) ?? { task: r.task, kept: 0, total: 0, late: 0 }; x.total++; if (r.kept) x.kept++; if (r.late) x.late++; m.set(r.group, x); }
+  return [...m.values()];
 }
 
 // ───────── 할 일 처리 소요일(사용자 2026-11-30) ─────────
-/** 완료까지 걸린 시간(시간 단위). 직접 등록·다음 조치 = 등록 시각→완료를 누른 시각.
+/** 완료까지 걸린 시간(시간 단위). 기한 없이 직접 등록·다음 조치 = 등록 시각→완료를 누른 시각(기한 있는 것은 뺌).
  *  정기 = 자료 받은 날(서울 0시)→완료를 누른 시각(자료 받을 곳·받은 날이 있을 때만). 그 밖은 null.
  *  누른 시각이 없는 옛 기록은 완료일(서울 0시)로 잰다. */
 export function todoLead(wl: Worklog, t: Todo): number | null {
@@ -89,6 +101,7 @@ export function todoLead(wl: Worklog, t: Todo): number | null {
   const kst = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
   let from: number | null;
   if (t.fromRoutine) { const r = (wl.routines ?? []).find((x) => x.id === t.fromRoutine!.split("|")[0]); from = r?.source?.trim() && t.gotOn ? kst(t.gotOn) : null; }
+  else if (t.due) return null;   // 기한을 정해 둔 할 일(먼 일정)은 기다린 날까지 소요일로 잡혀 빼다(검토 나-11)
   else from = Date.parse(t.createdAt);
   if (from === null) return null;
   const to = t.doneAt ? Date.parse(t.doneAt) : kst(t.doneOn);
@@ -170,32 +183,37 @@ export { REDO_CAUSES };
 /** 정기 업무 × 12개월: ● 모두 지킴 / ○ 못 지킨 회차 있음 / 빈칸 기록 없음. */
 export function yearGrid(wl: Worklog, year: string, today: string) {
   const rows = keptRows(wl, `${year}-01-01`, `${year}-12-31`, today).filter((r) => r.kept !== null);
-  const tasks = [...new Set(rows.map((r) => r.task))];
-  return tasks.map((task) => ({ task, months: Array.from({ length: 12 }, (_, i) => {
-    const xs = rows.filter((r) => r.task === task && +r.due.slice(5, 7) === i + 1);
+  const groups = [...new Map(rows.map((r) => [r.group, r.task])).entries()];
+  return groups.map(([g, task]) => ({ task, months: Array.from({ length: 12 }, (_, i) => {
+    const xs = rows.filter((r) => r.group === g && +r.due.slice(5, 7) === i + 1);
     return !xs.length ? "" : xs.every((r) => r.kept) ? "●" : "○";
   }) }));
 }
 
 // ───────── 받아 온 돈·줄어든 세금·비용(확정 금액) ─────────
 export interface MoneyRow { date: string; title: string; type: ImpactType; amount: number; basis: string }
-/** 기간 안 날짜의 「확정」 기록만, 기록마다 그 금액(나눠 들어오면 들어온 달 것만). 결정 금액은 합계에 넣지 않는다. */
-export function moneyIn(wl: Worklog, start: string, end: string): { rows: MoneyRow[]; decided: { title: string; type: ImpactType; amount: number }[] } {
+/** 기간 안 「확정」 기록만, 기록마다 그 금액(나눠 들어오면 들어온 달 것만). 결정 금액은 합계에 넣지 않는다.
+ *  날짜 = 결과 확인일(입금·반영된 날), 없으면 일지 날짜(검토 나-10). */
+export function moneyIn(wl: Worklog, start: string, end: string): { rows: MoneyRow[]; decided: { title: string; type: ImpactType; amount: number; rest?: boolean }[] } {
   const live = wl.entries.filter((e) => !e.deleted);
+  const on = (e: (typeof live)[number]) => e.detail?.resultDate ?? e.date;
   const title = (e: (typeof live)[number]) => (e.caseId ? wl.cases.find((c) => c.id === e.caseId)?.title : null) ?? e.text;
-  const rows = live.filter((e) => e.date >= start && e.date <= end && e.detail?.impact?.status === "확정" && MONEY_IN.includes(e.detail.impact.type) && e.detail.impact.amount != null)
+  const rows = live.filter((e) => on(e) >= start && on(e) <= end && e.detail?.impact?.status === "확정" && MONEY_IN.includes(e.detail.impact.type) && e.detail.impact.amount != null)
     .map((e) => { const i = e.detail!.impact!; const ks = (e.detail!.evidence ?? []).filter((x) => x.key?.id.trim()).map((x) => `${x.key!.kind} ${x.key!.id.trim()}`);
-      return { date: e.date, title: title(e).trim(), type: i.type, amount: i.amount!, basis: [i.basis?.trim(), ...ks].filter(Boolean).join(" · ") }; })
+      return { date: on(e), title: title(e).trim(), type: i.type, amount: i.amount!, basis: [i.basis?.trim(), ...ks].filter(Boolean).join(" · ") }; })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  // 결정만 되고 기간 끝까지 확정 기록이 없는 사안(사안별 마지막 결정 금액).
-  const byUnit = new Map<string, { title: string; type: ImpactType; amount: number; conf: boolean }>();
-  for (const e of live.filter((x) => x.date <= end).sort((a, b) => (a.date < b.date ? -1 : 1))) {
+  // 사안별 마지막 결정 금액 − 기간 끝까지 확정된 금액 합 = 아직 안 들어온 결정 금액(일부 확정 뒤 남은 금액도 유지).
+  const byUnit = new Map<string, { title: string; type: ImpactType; decided: number | null; conf: number }>();
+  for (const e of live.filter((x) => on(x) <= end).sort((a, b) => (on(a) < on(b) ? -1 : 1))) {
     const i = e.detail?.impact; if (!i || !MONEY_IN.includes(i.type) || i.amount == null) continue;
-    const k = e.caseId ? `c:${e.caseId}` : `e:${e.id}`, cur = byUnit.get(k);
-    if (i.status === "확정") byUnit.set(k, { title: title(e).trim(), type: i.type, amount: i.amount, conf: true });
-    else if (i.status === "결정" && !cur?.conf) byUnit.set(k, { title: title(e).trim(), type: i.type, amount: i.amount, conf: false });
+    const k = e.caseId ? `c:${e.caseId}` : `e:${e.id}`, cur = byUnit.get(k) ?? { title: title(e).trim(), type: i.type, decided: null, conf: 0 };
+    if (i.status === "확정") cur.conf += i.amount;
+    else if (i.status === "결정") cur.decided = i.amount;
+    byUnit.set(k, cur);
   }
-  return { rows, decided: [...byUnit.values()].filter((x) => !x.conf).map(({ title, type, amount }) => ({ title, type, amount })) };
+  const decided = [...byUnit.values()].filter((x) => x.decided != null && x.decided > x.conf)
+    .map((x) => ({ title: x.title, type: x.type, amount: x.decided! - x.conf, ...(x.conf ? { rest: true } : {}) }));
+  return { rows, decided };
 }
 
 // ───────── 나-2 금요일 마무리 ─────────

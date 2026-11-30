@@ -1,6 +1,7 @@
 // 사이트 자료와 잇기(제안 1~4, 사용자 채택 2026-11-30). 원칙: 금액은 원자료 값 그대로, 연결은 코드·번호 열쇠로만.
-// 사이트 기록은 일지 "후보"일 뿐이다. 누르기 전에는 어떤 숫자에도 들지 않는다(정기 운영 기한표만 사이트 기록 그대로 보임).
-import type { Area, CheckLog, Entry, Evidence, SiteEvent, SiteEventType, Worklog } from "./model";
+// 사이트 기록은 일지 "후보"이고, 처리량 표에는 누르지 않아도 「사이트 기록」으로 들어간다(검토 결정 라-2, 일지로 옮긴 것은 한 번만).
+import type { CheckLog, Entry, Evidence, SiteEvent, SiteEventType, Worklog } from "./model";
+import { EVENT_AREA } from "./model";
 
 const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
@@ -31,20 +32,17 @@ export function collectEvent(x: { at: string; sources: number }): SiteEvent {
   return { id: `자료 수집|${day(x.at)}`, type: "자료 수집", at: x.at, date: day(x.at), label: `위하고·인트라넷 자료 수집(${x.sources}가지)`, qty: { item: "자료 수집", amount: 1, unit: "회" } };
 }
 
-/** 같은 열쇠는 한 번만. 바뀐 게 없으면 같은 객체(저장하지 않게). 400일 지난 것은 버림. */
+/** 같은 열쇠는 한 번만. 바뀐 게 없으면 같은 객체(저장하지 않게). 400일 지났고 작년 1월 1일보다 앞인 것만 버림(연간 보고 1월이 빠지지 않게, 검토 다-8). */
 export function addEvents(wl: Worklog, evs: SiteEvent[], now: string): Worklog {
   const have = new Set((wl.events ?? []).map((e) => e.id));
   const add = evs.filter((e) => !have.has(e.id));
   if (!add.length) return wl;
-  const cut = new Date(Date.parse(now) - 400 * 86_400_000).toISOString();
+  const c400 = new Date(Date.parse(now) - 400 * 86_400_000).toISOString(), cYear = `${+now.slice(0, 4) - 1}-01-01`;
+  const cut = c400 < cYear ? c400 : cYear;
   return { ...wl, events: [...(wl.events ?? []).filter((e) => e.at >= cut), ...add] };
 }
 
 // ───────── 오늘 한 일 후보(제안 1) ─────────
-const AREA_OF: Record<SiteEventType, Area> = {
-  "이체 파일": "자금·출납", "대표 보고 인쇄": "경영진 보고·의사결정 지원", "경영관리 보고 인쇄": "경영진 보고·의사결정 지원",
-  "대표 보고 고침": "경영진 보고·의사결정 지원", "자료 수집": "회계·마감",
-};
 /** 최근 days일 사이트 기록 중 아직 일지로 만들지 않은 것(최근 것 먼저). */
 export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
   const used = new Set(wl.entries.filter((e) => !e.deleted && e.fromEvent).map((e) => e.fromEvent));
@@ -53,7 +51,7 @@ export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
 }
 export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
   const evidence: Evidence[] = [{ label: `사이트 기록: ${ev.label}`, url: "" }];
-  return { id, kind: "정기", date: ev.date, area: AREA_OF[ev.type], text: ev.label, qty: ev.qty ? [ev.qty] : [], caseId: null, fromEvent: ev.id,
+  return { id, kind: "정기", date: ev.date, area: EVENT_AREA[ev.type], text: ev.label, qty: ev.qty ? [ev.qty] : [], caseId: null, fromEvent: ev.id,
     detail: { evidence }, createdAt: now, updatedAt: now };
 }
 

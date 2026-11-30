@@ -51,22 +51,27 @@ const refsOf = (u: Unit, end: string) => u.entries.filter((e) => e.date <= end).
 const it = (key: string, sec: string, text: string, refs: string[]): Item => ({ key, sec, text, refs });
 
 /** 대표에게 주는 의미 꼬리표: [돈 · 1,234,000원(이체 파일 12/5)]. 금액은 적은 원자료 값 하나만. */
-export const impactTag = (x: Impact | null) => x ? `[${IMPACT_TITLE[x.type] ?? x.type}${x.amount != null ? ` · ${x.status ? `${x.status} ` : ""}${n(x.amount)}원(${x.basis?.trim() || "본인 기록"})` : ""}] ` : "";
+// 금액 옆 근거: 적은 원자료 → 없으면 근거 번호 → 둘 다 없으면 「본인 기록」(검토 나-9).
+export const impactTag = (x: Impact | null, keys: string[] = []) => x ? `[${IMPACT_TITLE[x.type] ?? x.type}${x.amount != null ? ` · ${x.status ? `${x.status} ` : ""}${n(x.amount)}원(${x.basis?.trim() || keys.join(", ") || "본인 기록"})` : ""}] ` : "";
 /** 단위의 회사에 남은 것(가-1). */
 export const impactOf = (u: Unit, end: string) => story(u, end).impact;
 
 /** 성과 한 줄(대표가 알아보게, 사용자 2026-11-30): 꼬리표 제목 — 문제 → 내가 한 일 → 확인된 결과(전→후). 적힌 칸만. */
 function achievementLine(u: Unit, end: string): string {
   const s = story(u, end);
-  const parts = [`${impactTag(s.impact)}${u.title.trim()}`];
+  const parts = [`${impactTag(s.impact, s.keys)}${u.title.trim()}`];
   if (u.kind === "이슈" && s.facts.length) parts.push(`예정돼 있던 사실: ${s.facts.join("; ")}`);
-  if (s.problem.length) parts.push(`문제: ${clip(s.problem[0]!, 60)}`);
-  if (s.actions.length) parts.push(`조치: ${clip(s.actions.at(-1)!.replace(/^\d+\. \d+\. /, ""), 60)}`);
+  // 문장을 짧게 자르지 않고(120자), 조치는 날짜순으로 모두(검토 나-9).
+  if (s.problem.length) parts.push(`문제: ${clip(s.problem[0]!, 120)}`);
+  if (s.actions.length) parts.push(`조치: ${clip(s.actions.map((a) => a.replace(/^\d+\. \d+\. /, "")).join("; "), 200)}`);
   if (s.results.length) parts.push(`결과: ${s.results[0]}${s.results.length > 1 ? `; 후속 결과: ${s.results.slice(1).join("; ")}` : ""}`);
   if (s.metrics.length) parts.push(`전→후: ${s.metrics.join(", ")}`);
   if (s.decisions.length) parts.push(`대표 결정: ${s.decisions.join("; ")}`);
+  if (s.keys.length) parts.push(`근거: ${s.keys.join(", ")}`);   // 다시 찾을 수 있는 번호(검토 다-4)
   return parts.join(" — ");
 }
+/** 지난 기간 추가 성과 한 줄: 결과 확인일을 앞에 붙인다(검토 결정 라-1). */
+const lateLine = (u: Unit, end: string) => `${achievementLine(u, end)} — 결과 확인일: ${md(u.confirmedOn!)}(지난 기간)`;
 function openLine(u: Unit, end: string): string {
   const st = stateAt(u, end), nx = latestNext(u, end), need = pendingDecision(u, end);
   const parts = [`[${STATE_LABEL[st] ?? st}] ${u.title.trim()}`];
@@ -131,6 +136,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   if (kind === "week") {
     for (const e of p.entries) out.push(it(`e:${e.id}`, "1", `${md(e.date)} [${e.area}] ${entryText(e)}`, [e.id]));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "1c", achievementLine(u, end), refsOf(u, end)));
+    for (const u of p.late) out.push(it(`l:${u.key}`, "1l", lateLine(u, end), refsOf(u, end)));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "1d", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
     for (const e of p.entries) { const s = issueLine(e); if (s) out.push(it(`d:${e.id}`, "2", s, [e.id])); }
     for (const u of p.open) out.push(it(`o:${u.key}`, "3", openLine(u, end), refsOf(u, end)));
@@ -151,10 +157,19 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
     }
     for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `재작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${n(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "2", `[${u.area}] ${achievementLine(u, end)}`, refsOf(u, end)));
+    for (const u of p.late) out.push(it(`l:${u.key}`, "2l", `[${u.area}] ${lateLine(u, end)}`, refsOf(u, end)));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "2", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
-    for (const u of p.progressed) {
+    // 개선 과제 진행: 개선만, 문제도 함께(검토 나-12). 이슈는 「차월 중점 관리」에 나온다.
+    for (const u of p.progressed.filter((x) => x.kind === "개선")) {
       const s = story(u, end), probs = u.entries.filter((e) => e.date >= start && e.date <= end && e.detail?.problem?.trim()).length;
-      out.push(it(`p:${u.key}`, "4", `${u.title.trim()}${probs > 1 ? ` — 이달 문제 기록 ${probs}번` : ""}${s.actions.length ? ` — 조치: ${s.actions.at(-1)}` : ""}`, refsOf(u, end)));
+      out.push(it(`p:${u.key}`, "4", `${u.title.trim()}${s.problem.length ? ` — 문제: ${clip(s.problem.at(-1)!, 120)}` : ""}${probs > 1 ? ` — 이달 문제 기록 ${probs}번` : ""}${s.actions.length ? ` — 조치: ${s.actions.at(-1)}` : ""}`, refsOf(u, end)));
+    }
+    // 이미 결과 확인·종료한 사안의 이달 후속 기록(검토 나-3): 월간에서 사라지지 않게.
+    for (const u of p.followUps) {
+      const es = u.entries.filter((e) => e.date >= start && e.date <= end), last = es.at(-1)!;
+      const st = u.confirmedOn && u.confirmedOn < start ? `완료(${md(u.confirmedOn)})` : `종료(${md(u.endedOn!)})`;
+      const act = es.map((e) => e.detail?.action?.trim()).filter(Boolean).at(-1);
+      out.push(it(`f:${u.key}`, "4f", `${u.title.trim()} — 상태: ${st} — 이달 후속 기록 ${n(es.length)}건(${md(last.date)} ${clip(act ?? last.text, 60)})`, es.map((e) => e.id)));
     }
     for (const u of p.open) out.push(it(`o:${u.key}`, "5", openLine(u, end), refsOf(u, end)));
   } else {

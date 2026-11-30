@@ -96,6 +96,11 @@ export interface Redo { cause: RedoCause; dept?: string; memo?: string }
 /** 사이트에서 한 일의 기록(제안 1·4): 이체 파일·대표 보고 인쇄·경영관리 보고 대조·고친 값·자료 수집. 일지 후보와 정기 운영 기한표에 쓴다. */
 export const SITE_EVENTS = ["이체 파일", "대표 보고 인쇄", "경영관리 보고 인쇄", "대표 보고 고침", "자료 수집"] as const;
 export type SiteEventType = (typeof SITE_EVENTS)[number];
+/** 사이트 기록의 분야(일지로 만들 때·처리량에 넣을 때). */
+export const EVENT_AREA: Record<SiteEventType, Area> = {
+  "이체 파일": "자금·출납", "대표 보고 인쇄": "경영진 보고·의사결정 지원", "경영관리 보고 인쇄": "경영진 보고·의사결정 지원",
+  "대표 보고 고침": "경영진 보고·의사결정 지원", "자료 수집": "회계·마감",
+};
 export interface SiteEvent {
   id: string;              // 같은 일이 두 번 남지 않게 만든 열쇠(종류|기준)
   type: SiteEventType; at: string; date: string;   // 한 시각, 그날(서울)
@@ -111,6 +116,9 @@ export interface Entry {
   kind?: WorkKind;         // 없으면 정기
   redo?: Redo;             // 정기 업무를 다시 작업한 것
   fromEvent?: string;      // 사이트 기록에서 만든 일지(SiteEvent.id)
+  endedOn?: string;        // 사안 없는 이슈·개선을 성과 없이 끝낸 날(검토 2026-11-30 나-13)
+  areaWhy?: string;        // 사이트가 분야를 정한 근거(사용자 2026-11-30). 없으면 직접 고른 것
+  areaCheck?: true;        // 사이트가 분야를 못 정함 → 「분야 확인 필요」(분야 칸은 임시로 기타)
   date: string;            // YYYY-MM-DD
   area: Area;
   text: string;            // 오늘 한 일
@@ -158,6 +166,7 @@ export interface Todo {
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
   doneOn?: string; entryId?: string;
   doneAt?: string;         // 완료를 누른 시각(사용자 2026-11-30 「완료를 누르는 시점으로」). doneOn = 그 시각의 서울 날짜
+  doneFor?: string;        // 기한 판정용 처리일(사용자 2026-11-30 검토 결정). 누른 시각은 그대로 두고 판정에만 쓴다(「고침」 표시)
   gotOn?: string;          // 자료 받은 날(반복 업무에 자료 받을 곳이 있을 때)
   parts?: { date: string; entryId: string }[];   // 완료 전에 나눠서 미리 해 둔 날(각각 일지 1건)
   createdAt: string; updatedAt: string; deleted?: true;
@@ -166,7 +175,9 @@ export interface Todo {
 /** 수집할 때마다 남기는 점검 결과(제안 3): 점검 id → 날짜별 상태. 사안 근거 열쇠로 이어 발견일·해소일 후보를 낸다. */
 export type CheckLog = Record<string, { title: string; days: Record<string, "ok" | "fail" | "unknown"> }>;
 
-export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput> }
+export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput>;
+  /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
+  areaLearn?: Record<string, { area: Area; at: string }> }
 export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -184,7 +195,7 @@ export function readWorklog(v: unknown): Worklog | null {
 }
 
 /** 저장 전 검사: 꼭 필요한 칸만. 고칠 말을 돌려준다(없으면 빈 배열). */
-export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }): string[] {
+export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }, today?: string): string[] {
   const p: string[] = [];
   if (!isDate(e.date)) p.push("날짜를 YYYY-MM-DD로 넣으세요.");
   if (!(AREAS as readonly string[]).includes(e.area)) p.push("업무 분야를 고르세요.");
@@ -192,6 +203,7 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   for (const q of e.qty) if (!q.item.trim() || !q.unit.trim() || !Number.isFinite(q.amount) || q.amount < 0) p.push("처리량은 항목·수량(0 이상)·단위를 모두 넣으세요.");
   const d = e.detail;
   if (d?.resultDate && !isDate(d.resultDate)) p.push("결과 확인일을 YYYY-MM-DD로 넣으세요.");
+  if (d?.resultDate && today && d.resultDate > today) p.push("결과 확인일은 오늘 뒤 날짜로 넣을 수 없습니다.");
   if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
