@@ -1,0 +1,150 @@
+// 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
+import { describe, it, expect } from "vitest";
+import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, scrub } from "../src/lib.js";
+import { STEPS, WEHAGO_SCREENS, smartaScreenUrl, baseDate, screenInfo } from "../src/auto-lib.js";
+import { checkRestore } from "../src/restore-lib.js";
+
+const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
+
+describe("새 자료 종류 알아보기(응답 주소, 예전 확장 NEED 규칙)", () => {
+  it("합계잔액시산표 /sacl0104/account", () => {
+    expect(wehagoSourceOf("https://smarta.wehago.com/smarta/sacl0104/account/")).toBe("wehago_trial_balance");
+    expect(wehagoSourceOf("/smarta/sacl0104/account?x=1")).toBe("wehago_trial_balance");
+    expect(wehagoSourceOf("/smarta/sacl0104/account/detail")).toBe(null);
+    expect(wehagoSourceOf("/smarta/sacl0104/init")).toBe(null);
+  });
+  it("차입금현황 /safm0109 (끝)", () => {
+    expect(wehagoSourceOf("/smarta/safm0109/")).toBe("wehago_loans");
+    expect(wehagoSourceOf("/smarta/safm0109")).toBe("wehago_loans");
+    expect(wehagoSourceOf("/smarta/safm0109/condition")).toBe(null);
+  });
+  it("거래처별초기이월 /sabm0109/bsflist (뒤에 _01 등이 붙음)", () => {
+    expect(wehagoSourceOf("/smarta/sabm0109/bsflist_01/")).toBe("wehago_opening");
+    expect(wehagoSourceOf("/smarta/sabm0109/bsflist")).toBe("wehago_opening");
+    expect(wehagoSourceOf("/smarta/sabm0109/init")).toBe(null);
+  });
+  it("예전 종류는 그대로", () => {
+    expect(wehagoSourceOf("/smarta/sabk0113")).toBe("wehago_journal");
+    expect(wehagoSourceOf("/smarta/safm0102/detail?date=1")).toBe("wehago_plan_detail");
+  });
+  it("SOURCES 이름표", () => {
+    expect(SOURCES.wehago_trial_balance.label).toBe("위하고 합계잔액시산표");
+    expect(SOURCES.wehago_loans.label).toBe("위하고 차입금현황");
+    expect(SOURCES.wehago_opening.label).toBe("위하고 거래처별초기이월");
+  });
+});
+
+describe("새 화면 응답 → 줄", () => {
+  it("시산표는 main_rows 를 줄로 쓴다({data:{...}} 로 싸여 와도)", () => {
+    const body = { bigclass_rows: [{ x: 1 }], main_rows: [{ cd_acctit: "10300", llp: 5, rrp: 0 }, { cd_acctit: null, nm_acctitpr: "<자산>" }] };
+    expect(wehagoRows(JSON.stringify(body), "wehago_trial_balance")).toEqual(body.main_rows);
+    expect(wehagoRows(JSON.stringify({ data: body }), "wehago_trial_balance")).toEqual(body.main_rows);
+    expect(wehagoRows('{"bigclass_rows":[]}', "wehago_trial_balance")).toBe(null);
+  });
+  it("차입금현황은 group01 을 줄로 쓰고, 계좌번호 칸은 버리고 이름 끝 계좌번호도 지운다", () => {
+    const body = { group01: [{ nm_trade: "신한대출_기술보증기금_987654321098", no_acnum: "110-123", mn_janac: 300000000, da_expire: "20270421" }], group02: {} };
+    expect(wehagoRows(JSON.stringify(body), "wehago_loans")).toEqual([{ nm_trade: "신한대출_기술보증기금", mn_janac: 300000000, da_expire: "20270421" }]);
+    expect(wehagoRows('{"group01":[],"group02":{}}', "wehago_loans")).toEqual([]);
+  });
+  it("거래처별초기이월은 목록 그대로", () => {
+    expect(wehagoRows('[{"cd_acctit":"10800","mn_amt":7000000}]', "wehago_opening")).toEqual([{ cd_acctit: "10800", mn_amt: 7000000 }]);
+  });
+  it("예전 종류는 종류를 안 줘도 그대로", () => {
+    expect(wehagoRows('{"data":[{"a":1}]}')).toEqual([{ a: 1 }]);
+  });
+  it("화면이 알려 주는 전체 건수(있을 때만)", () => {
+    expect(wehagoTotal('{"data":[],"totalCount":12}')).toBe(12);
+    expect(wehagoTotal('{"data":{"main_rows":[],"total_count":"7"}}')).toBe(7);
+    expect(wehagoTotal('{"main_rows":[]}')).toBe(null);
+    expect(wehagoTotal('[{"a":1}]')).toBe(null);
+    expect(wehagoTotal("x")).toBe(null);
+  });
+});
+
+describe("이름 끝 계좌번호 지우기(scrub)", () => {
+  it("밑줄 뒤 10자리 넘는 숫자는 지우고, 날짜 같은 8자리는 둔다", () => {
+    expect(scrub({ nm_trade: "국민은행_123-456-78901234" })).toEqual({ nm_trade: "국민은행" });
+    expect(scrub({ nm_remark: "급여_20261125" })).toEqual({ nm_remark: "급여_20261125" });
+    expect(scrub({ dt_insert: "20261113120000" })).toEqual({ dt_insert: "20261113120000" });
+  });
+});
+
+describe("조회 열쇠", () => {
+  it("시산표는 요청의 날짜 값을 남긴다(세션 값은 버림)", () => {
+    expect(captureKey("wehago_trial_balance", "/smarta/sacl0104/account", '{"da_from":"20260101","da_to":"20261130","token":"z"}'))
+      .toBe("da_from=20260101&da_to=20261130");
+  });
+  it("거래처별초기이월은 응답 주소 끝(bsflist_01 등)을 열쇠에 넣는다", () => {
+    expect(captureKey("wehago_opening", "/smarta/sabm0109/bsflist_02/", "")).toBe("bsflist_02");
+    expect(captureKey("wehago_opening", "/smarta/sabm0109/bsflist?gisu=2", "")).toBe("bsflist&gisu=2");
+  });
+  it("그 밖은 예전 열쇠", () => {
+    expect(captureKey("wehago_loans", "/smarta/safm0109/", "")).toBe("전체");
+    expect(captureKey("wehago_journal", "/smarta/sabk0113?start_date=20260101&end_date=20261231", "")).toBe("start_date=20260101&end_date=20261231");
+  });
+});
+
+describe("단계 순서", () => {
+  it("분개장 바로 다음이 시산표(같은 때 받은 것끼리 맞춰 봄)", () => {
+    const ids = STEPS.map((s) => s.id);
+    expect(ids[0]).toBe("journal");
+    expect(ids[1]).toBe("trial_balance");
+    expect(ids).toEqual(["journal", "trial_balance", "loans", "opening", "plan", "intranet_projects", "intranet_payments"]);
+  });
+  it("위하고 단계는 위하고 회계 탭이 있어야 한다", () => {
+    expect(STEPS.filter((s) => s.wehago).map((s) => s.id)).toEqual(["journal", "trial_balance", "loans", "opening", "plan"]);
+  });
+  it("화면 단계는 화면 번호·자료 이름이 맞다", () => {
+    expect(WEHAGO_SCREENS.trial_balance).toMatchObject({ code: "SACL0104", source: "wehago_trial_balance" });
+    expect(WEHAGO_SCREENS.loans).toMatchObject({ code: "SAFM0109", source: "wehago_loans" });
+    expect(WEHAGO_SCREENS.opening).toMatchObject({ code: "SABM0109", source: "wehago_opening" });
+    for (const s of Object.values(WEHAGO_SCREENS)) expect(SOURCES[s.source]).toBeTruthy();
+  });
+});
+
+describe("새 화면 주소", () => {
+  it("열린 회계 탭 주소에서 화면 번호만 바꾼다", () => {
+    for (const code of ["SACL0104", "SAFM0109", "SABM0109"]) {
+      expect(smartaScreenUrl(SRC, code)).toBe(`https://smarta.wehago.com/#/smarta/account/${code}?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130`);
+    }
+  });
+});
+
+describe("시산표 기준일", () => {
+  const now = new Date(2026, 10, 30, 13, 5);
+  it("조회 조건의 끝 날짜를 쓴다", () => {
+    expect(baseDate("da_from=20260101&da_to=20261130", now)).toEqual({ date: "2026-11-30", from: "조회 조건(da_to)" });
+    expect(baseDate("start_date=20260101&end_date=20261031", now)).toEqual({ date: "2026-10-31", from: "조회 조건(end_date)" });
+  });
+  it("달(YYYYMM)만 있으면 그 달 마지막 날", () => {
+    expect(baseDate("ym_to=202610", now)).toEqual({ date: "2026-10-31", from: "조회 조건(ym_to)" });
+  });
+  it("날짜가 없으면 오늘", () => {
+    expect(baseDate("전체", now)).toEqual({ date: "2026-11-30", from: "오늘(조회 조건에 날짜 없음)" });
+  });
+});
+
+describe("받은 자료 설명(info)", () => {
+  it("받은 시각·줄 수·전체 건수·기준일·같은 때 분개장을 남긴다", () => {
+    const info = screenInfo({ id: "trial_balance", key: "da_to=20261130", rows: 3, total: 5, at: "2026-11-30T04:00:10Z", journalAt: "2026-11-30T04:00:00Z", now: new Date(2026, 10, 30) });
+    expect(info).toEqual({ 받은시각: "2026-11-30T04:00:10Z", 받은줄수: 3, 전체건수: 5, 기준일: "2026-11-30", 기준일근거: "조회 조건(da_to)", 같은때분개장: "2026-11-30T04:00:00Z" });
+  });
+  it("전체 건수가 없으면 넣지 않고, 시산표가 아니면 기준일도 없다", () => {
+    expect(screenInfo({ id: "loans", key: "전체", rows: 2, total: null, at: "t", journalAt: "", now: new Date() })).toEqual({ 받은시각: "t", 받은줄수: 2 });
+  });
+});
+
+describe("되살리기 허용 목록(새 종류)", () => {
+  it("새 종류도 받고 info 를 지킨다", () => {
+    const c = { wehago_trial_balance: { label: "x", parts: { k: { at: "t", rows: [{ a: 1 }], info: { 기준일: "2026-11-30", 받은줄수: 1 } } } } };
+    const r = checkRestore(c);
+    expect(r.ok).toBe(true);
+    expect(r.captures.wehago_trial_balance).toEqual({ label: "위하고 합계잔액시산표", parts: { k: { at: "t", rows: [{ a: 1 }], info: { 기준일: "2026-11-30", 받은줄수: 1 } } } });
+    expect(checkRestore({ wehago_loans: { label: "x", parts: {} } }).ok).toBe(true);
+    expect(checkRestore({ wehago_opening: { label: "x", parts: {} } }).ok).toBe(true);
+  });
+  it("info 모양이 틀리면 거절", () => {
+    expect(checkRestore({ wehago_loans: { label: "x", parts: { k: { at: "t", rows: [], info: [] } } } }).ok).toBe(false);
+    expect(checkRestore({ wehago_loans: { label: "x", parts: { k: { at: "t", rows: [], info: { a: { b: 1 } } } } } }).ok).toBe(false);
+  });
+});

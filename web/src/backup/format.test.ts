@@ -72,3 +72,18 @@ describe("백업 파일", () => {
     expect(describeBackup(makeBackup({ extension: {}, uploads: {}, now }))).toEqual(["(자료 없음)"]);
   });
 });
+
+describe("백업 허용 목록(확장 자료)", () => {
+  it("새 종류(시산표·차입금·초기이월)와 info 를 받는다", () => {
+    const e = { wehago_trial_balance: { label: "위하고 합계잔액시산표", parts: { k: { at: "t", rows: [{ a: 1 }], info: { 기준일: "2026-11-30", 받은줄수: 1 } } } },
+      wehago_loans: { label: "위하고 차입금현황", parts: {} }, wehago_opening: { label: "위하고 거래처별초기이월", parts: {} } };
+    const b = makeBackup({ extension: e, uploads: {}, now });
+    expect(readBackup(JSON.stringify(b))).toEqual({ ok: true, backup: b });
+  });
+  it("모르는 확장 자료 이름은 거절", () => {
+    const b = makeBackup({ extension: { wehago_unknown: { label: "x", parts: {} } }, uploads: {}, now });
+    const r = readBackup(JSON.stringify(b));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("wehago_unknown");
+  });
+});

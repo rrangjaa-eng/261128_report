@@ -54,3 +54,58 @@ export const intranetPageUrl = (kind, n) => `https://intranet.plant8.co.kr/${kin
 
 /** 쪽 내용 표시(같은 줄이 다시 나오면 끝쪽을 지난 것) */
 export const pageSig = (rows) => (rows.length ? JSON.stringify(rows) : "");
+
+/**
+ * 0.4.0: [조회]만 눌러 받는 위하고 화면(예전 확장의 대조 화면 RECON_SCREENS 중 3개, 화면 번호·응답 주소 같음).
+ * 시산표는 분개장 바로 뒤에 받는다: 같은 때 받은 것끼리 맞춰 봐야 그 사이 들어간 전표 때문에 다르게 보이지 않는다
+ * (예전 확장 2026-11-13 실제: 재무상태표를 받은 7분 뒤 지급 전표 11건이 들어가 3,561만 원이 달라 보였음).
+ */
+export const WEHAGO_SCREENS = {
+  trial_balance: { code: "SACL0104", source: "wehago_trial_balance", label: "위하고 합계잔액시산표" },
+  loans: { code: "SAFM0109", source: "wehago_loans", label: "위하고 차입금현황" },
+  opening: { code: "SABM0109", source: "wehago_opening", label: "위하고 거래처별초기이월" },
+};
+
+/** 「지금 모으기」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
+export const STEPS = [
+  { id: "journal", label: "위하고 분개장", wehago: true },
+  { id: "trial_balance", label: WEHAGO_SCREENS.trial_balance.label, wehago: true },
+  { id: "loans", label: WEHAGO_SCREENS.loans.label, wehago: true },
+  { id: "opening", label: WEHAGO_SCREENS.opening.label, wehago: true },
+  { id: "plan", label: "위하고 자금계획", wehago: true },
+  { id: "intranet_projects", label: "인트라넷 프로젝트 목록", wehago: false },
+  { id: "intranet_payments", label: "인트라넷 지급 요청", wehago: false },
+];
+
+const realDate = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
+
+/**
+ * 시산표 기준일: 조회 열쇠(captureKey)에 든 날짜 중 가장 늦은 것(끝 날짜). 달(YYYYMM)만 있으면 그 달 마지막 날.
+ * 날짜가 없으면 오늘. 나중에 분개장과 맞출 때 쓴다.
+ */
+export function baseDate(key, now) {
+  let best = null;
+  for (const [k, v] of new URLSearchParams(key)) {
+    let iso = null;
+    if (/^\d{8}$/.test(v) && realDate(+v.slice(0, 4), +v.slice(4, 6), +v.slice(6))) iso = `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}`;
+    else if (/^\d{6}$/.test(v) && +v.slice(4) >= 1 && +v.slice(4) <= 12) {
+      const last = new Date(+v.slice(0, 4), +v.slice(4), 0).getDate();
+      iso = `${v.slice(0, 4)}-${v.slice(4)}-${pad(last)}`;
+    }
+    if (iso && (!best || iso > best.date)) best = { date: iso, from: `조회 조건(${k})` };
+  }
+  return best || { date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, from: "오늘(조회 조건에 날짜 없음)" };
+}
+
+/** 받은 화면 조각에 붙여 두는 설명: 받은 시각·줄 수·화면 전체 건수(있으면), 시산표는 기준일과 같은 때 받은 분개장 시각까지. */
+export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
+  const info = { 받은시각: at, 받은줄수: rows };
+  if (total !== null && total !== undefined) info.전체건수 = total;
+  if (id === "trial_balance") {
+    const b = baseDate(key, now);
+    info.기준일 = b.date;
+    info.기준일근거 = b.from;
+    info.같은때분개장 = journalAt || "";
+  }
+  return info;
+}

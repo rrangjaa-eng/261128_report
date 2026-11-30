@@ -33,7 +33,9 @@ function replaceSources(bySource) {
     const at = new Date().toISOString();
     for (const [source, parts] of Object.entries(bySource)) {
       if (!SOURCES[source]) continue;
-      all[source] = { label: SOURCES[source].label, parts: Object.fromEntries(Object.entries(parts).map(([k, rows]) => [k, { at, rows }])) };
+      // 조각은 줄 목록, 또는 {rows, info}(0.4.0 화면: 기준일·받은 시각·줄 수 등)
+      all[source] = { label: SOURCES[source].label, parts: Object.fromEntries(Object.entries(parts).map(([k, p]) =>
+        [k, Array.isArray(p) ? { at, rows: p } : { at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }])) };
     }
     await chrome.storage.local.set({ [STORE]: all });
   });

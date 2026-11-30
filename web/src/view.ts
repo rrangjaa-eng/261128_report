@@ -1,11 +1,14 @@
 // 자료 살펴보기 화면의 HTML. 값(금액 등)은 받지 않으므로 보일 수도 없다.
 import type { Summary } from "./profile";
 
-/** 확장이 모으는 자료 5가지(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름). */
+/** 확장이 모으는 자료 8가지(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
   wehago_journal: "위하고 분개장",
   wehago_plan: "위하고 자금계획(목록)",
   wehago_plan_detail: "위하고 자금계획(상세)",
+  wehago_trial_balance: "위하고 합계잔액시산표",
+  wehago_loans: "위하고 차입금현황",
+  wehago_opening: "위하고 거래처별초기이월",
   intranet_projects: "인트라넷 프로젝트 목록",
   intranet_payments: "인트라넷 지급 요청",
 };
@@ -33,7 +36,7 @@ export function renderOverview(summaries: Summary[]): string {
     const s = by.get(key);
     return s ? section(s) : `<section class="empty"><h2>${esc(label)}</h2><p class="meta">아직 없음</p></section>`;
   });
-  // 엑셀로 올린 자료처럼 기본 5가지 밖의 것은 있을 때만 뒤에 붙인다.
+  // 엑셀로 올린 자료처럼 기본 목록 밖의 것은 있을 때만 뒤에 붙인다.
   const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).map(section);
   return [...base, ...extra].join("\n");
 }
