@@ -138,5 +138,19 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     const n = recurringOutflows(more, [], "20261110", "20261231", [], null, big).events.filter((e) => e.id.startsWith("rec:card:"));
     expect(n.map((e) => e.amount)).toEqual([300_000, 800_000]);
   });
+  it("장부에 든 사용보다 미리 더 낸 카드 대금은 장부에 없는 사용에서 뺀다", () => {
+    // 10/28 세운 400,000 은 초기이월 400,000(6월 몫)과 함께 7~10월에 낸 것으로 두고, 11/20 에 700,000 을 미리 냄 → 장부 잔액 -300,000
+    const opening = [{ cd_acctit: "25300", cd_trade: "K1", nm_trade: "가상카드_1111", mn_amt: 400_000 }];
+    const pre = [...lines, L("20261102", "pp", "25300", 400_000 + 300_000, 0, "K1", "가상카드_1111"), L("20261102", "pp", "10300", 0, 700_000)];
+    const cards = [{ da_sbook: "20261105", ty_jungstat: 1, mn_total: 1_000_000, cd_ctrade: "K1", cd_acctit_cha: "81100" }];
+    const q = recurringOutflows(pre, [], "20261110", "20261231", [], opening, cards);
+    expect(q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => [e.date, e.amount])).toEqual([["20261215", 700_000]]);
+  });
+  it("카드 결제일은 예전 프로그램 카드결제일(신한 15·롯데 14·비씨 25, 토·일이면 다음 월요일)", () => {
+    const shin = lines.map((l) => (l.tradeName === "가상카드_1111" ? { ...l, tradeName: "신한_1111" } : l));
+    const ev = recurringOutflows(shin, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:"));
+    // 2026-11-15 일요일 → 11/16, 12/15 화, 2027-01-15 금, 2027-02-15 월
+    expect(ev.map((e) => e.date)).toEqual(["20261116", "20261215", "20270115", "20270215"]);
+  });
 });
 
