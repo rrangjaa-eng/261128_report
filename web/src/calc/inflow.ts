@@ -6,6 +6,7 @@
 //   3) 같은 거래처의 자금계획 입금이 남았는데 금액·날짜가 안 맞으면 예상에 더하지 않고 '금액 다름(mismatch)'으로 보여 준다.
 //   4) 자금계획에 그 거래처 입금이 없는 미수만 매출 전표일 + 60일을 예상 입금일로 짐작(dateAssumed)하고 notInPlan 에 적는다.
 //      그날이 지났으면 이번 주 금요일. 날짜 모르는 작년 잔액은 날짜 없음 목록.
+// - 예정일이 지났는데 아직 남은 자금계획 지급도 같은 방식으로 이번 주 금요일 '예상 출금'(latePlanOutflows).
 // - 거래처 이름은 쓰지 않는다. 정기예금 만기 해제는 예적금 자료를 모으지 않아 넣지 않는다.
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { Receivables } from "./receivables";
@@ -17,6 +18,19 @@ const weekday = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) 
 /** 기준일 다음 날부터 첫 금요일. */
 export const thisWeekFriday = (asOf: string) => addDays(asOf, ((5 - weekday(asOf) + 7) % 7) || 7);
 
+/**
+ * 예정일이 지났는데(장부일 포함) 자금계획에 아직 남아 있는 지급 → 이번 주 금요일 '예상 출금'(사용자 결정 2026-11-30).
+ * 지난 입금과 같은 방식. 확정 잔액에는 넣지 않고 forecastWeeks·forecastMonths 의 expected 로 넘긴다.
+ * 가정(실제 자료로 확인 전): 지급이 끝난 줄은 자금계획에서 사라진다. 남아 있으면 아직 안 낸 것으로 본다.
+ */
+export function latePlanOutflows(plan: PlanItem[], asOf: string): ExpectedOut[] {
+  const fri = thisWeekFriday(asOf);
+  return plan.filter((p) => p.direction === "out" && p.date <= asOf).map((p) => ({
+    id: `late:${p.id}`, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date,
+  }));
+}
+
+export interface ExpectedOut extends CashEvent { lateFrom: string }
 export interface ExpectedIn extends CashEvent { lateFrom?: string }
 export interface InflowMismatch { tradeCode: string; tradeName: string; open: number[]; plan: { planId: string; date: string; amount: number }[] }
 
