@@ -5,6 +5,7 @@ import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, type ImpactType } from "./m
 import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggregate";
 import { story } from "./draft";
 import { deadlineRows } from "./events";
+import { liveParts } from "./todos";
 
 const seoulDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
 
@@ -28,22 +29,40 @@ export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: 
   }
   return add.length ? { ...wl, todos: [...wl.todos, ...add] } : wl;
 }
+/** 다음 회차를 미리 할 일로 올린다(사용자 2026-11-30: 다음 달 일을 이번 달에 미리 함). 이미 있으면 그대로. */
+export function advanceRoutine(wl: Worklog, routineId: string, today: string, now: string, mkId: () => string): { wl: Worklog; due: string | null } {
+  const r = (wl.routines ?? []).find((x) => x.id === routineId && !x.deleted);
+  if (!r) return { wl, due: null };
+  const d = occurrence(r, addDays(periodOf(r.every, today).end, 1)), k = `${r.id}|${d}`;
+  if (wl.todos.some((t) => t.fromRoutine === k && !t.deleted)) return { wl, due: d };
+  return { wl: { ...wl, todos: [...wl.todos, { id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now }] }, due: d };
+}
 export const routineLabel = (r: Routine) => (r.every === "week" ? `매주 ${"월화수목금토일"[r.day - 1]}요일` : `매월 ${r.day}일`);
 
 // ───────── 가-6 지킨 것 ─────────
-export interface KeptRow { task: string; due: string; done: string | null; kept: boolean | null }   // kept null = 아직 기한 전
+/** kept null = 아직 기한 전(또는 자료 대기). late = 자료가 원래 기한보다 늦게 옴(그때 dueEff = 받은 날 + 처리 날수). */
+export interface KeptRow { task: string; due: string; done: string | null; kept: boolean | null; source?: string; got?: string | null; dueEff?: string; late?: boolean; waiting?: boolean; parts?: string[]; partsBeforeGot?: number }
 /** 기간 안 약속한 기한이 있는 정기 업무: 사이트 기록(이체 파일·주간 보고) + 반복 업무 틀 할 일. 못 지킨 회차도 그대로. */
 export function keptRows(wl: Worklog, start: string, end: string, today: string): KeptRow[] {
   const NAME: Record<string, string> = { "이체 파일": "대량이체 파일 작성", "대표 보고 인쇄": "주간 대표 보고" };
-  const ev = deadlineRows(wl, start, end).map((r) => ({ task: NAME[r.type] ?? r.type, due: r.due, done: r.date, kept: r.onTime }));
-  const rt = wl.todos.filter((t) => !t.deleted && t.fromRoutine && t.due && t.due >= start && t.due <= end)
-    .map((t) => ({ task: t.title, due: t.due!, done: t.doneOn ?? null, kept: t.doneOn ? t.doneOn <= t.due! : t.due! < today ? false : null }));
+  const ev: KeptRow[] = deadlineRows(wl, start, end).map((r) => ({ task: NAME[r.type] ?? r.type, due: r.due, done: r.date, kept: r.onTime }));
+  const rts = new Map((wl.routines ?? []).map((r) => [r.id, r]));
+  const rt = wl.todos.filter((t) => !t.deleted && t.fromRoutine && t.due && t.due >= start && t.due <= end).map((t): KeptRow => {
+    const r = rts.get(t.fromRoutine!.split("|")[0]!), due = t.due!, done = t.doneOn ?? null;
+    const ps = liveParts(wl, t), pp = ps.length ? { parts: ps } : {};
+    if (!r?.source?.trim()) return { task: t.title, due, done, ...pp, kept: done ? done <= due : due < today ? false : null };
+    // 자료 받을 곳이 있는 일: 자료가 기한 뒤에 왔으면 받은 날 + 처리 날수까지면 준수.
+    const got = t.gotOn ?? null, late = !!got && got > due;
+    const dueEff = late ? addDays(got!, r.turnDays ?? 0) : due;
+    const waiting = !done && !got && due < today;   // 자료 받은 날을 아직 안 적음(자료 대기)
+    return { task: t.title, due, done, source: r.source.trim(), got, dueEff, late, waiting, ...pp, ...(ps.length ? { partsBeforeGot: ps.filter((d) => !got || d < got).length } : {}), kept: done ? done <= dueEff : waiting ? null : dueEff < today ? false : null };
+  });
   return [...ev, ...rt].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.task.localeCompare(b.task, "ko")));
 }
-/** 업무별 지킴 n/m(기한 전 회차는 빼고). */
+/** 업무별 준수 n/m(기한 전·자료 대기 회차는 빼고). late = 그중 자료가 늦게 온 회차. */
 export function keptSummary(rows: KeptRow[]) {
-  const m = new Map<string, { kept: number; total: number }>();
-  for (const r of rows) { if (r.kept === null) continue; const x = m.get(r.task) ?? { kept: 0, total: 0 }; x.total++; if (r.kept) x.kept++; m.set(r.task, x); }
+  const m = new Map<string, { kept: number; total: number; late: number }>();
+  for (const r of rows) { if (r.kept === null) continue; const x = m.get(r.task) ?? { kept: 0, total: 0, late: 0 }; x.total++; if (r.kept) x.kept++; if (r.late) x.late++; m.set(r.task, x); }
   return [...m.entries()].map(([task, x]) => ({ task, ...x }));
 }
 
@@ -87,7 +106,7 @@ export function decisionRows(wl: Worklog, kind: "week" | "month" | "year", start
 }
 
 // ───────── 가-7 매달 같은 기준 지표 ─────────
-export interface MonthMetric { month: string; closeDays: number | null; redo: number; corrected: number; kept: number; keptTotal: number }
+export interface MonthMetric { month: string; closeDays: number | null; redo: number; corrected: number; kept: number; keptTotal: number; dataLate: number }
 /** 끝 달부터 거슬러 n달. 세 달이 안 쌓였으면 값만(추세 그림 없음). */
 export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, today: string, hasOther?: (ym: string) => boolean): MonthMetric[] {
   const out: MonthMetric[] = [];
@@ -98,7 +117,7 @@ export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, tod
     const ks = keptRows(wl, start, end, today).filter((r) => r.kept !== null);
     out.unshift({ month: start.slice(0, 7), closeDays: wl.months?.[start.slice(0, 7)]?.closeDays ?? null,
       redo: p.redo.reduce((a, r) => a + r.entries, 0), corrected: p.achievements.filter((u) => story(u, end).impact?.type === "돈을 지킴").length,
-      kept: ks.filter((r) => r.kept).length, keptTotal: ks.length });
+      kept: ks.filter((r) => r.kept).length, keptTotal: ks.length, dataLate: ks.filter((r) => r.late).length });
     s = addDays(start, -1);
   }
   // 아무 값도 없는 앞쪽 달은 뺀다(기록을 시작하기 전).

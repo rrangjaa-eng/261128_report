@@ -1,8 +1,8 @@
 // 채택 제안(가-1~8, 나-1~3) 시험. 테스트용 가상 자료만.
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
-import { completeTodo } from "./todos";
-import { aheadRows, decisionRows, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
+import { completeTodo, partTodo } from "./todos";
+import { advanceRoutine, aheadRows, decisionRows, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
 import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
 import { buildHtml } from "./paper";
 
@@ -39,7 +39,7 @@ describe("계기·결정·지표(가-4·5·7)", () => {
   it("대표 지시 2건 중 1건 결과 확인", () => expect(triggerCounts(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ trigger: "대표 지시", total: 2, done: 1, routine: 0 }]));
   it("결정 표는 대표 결정과 내가 준비한 자료를 나눈다", () =>
     expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")).toEqual([{ date: "2099-01-20", what: "대표이사 「절차 바꿈」 승인", about: "b", mine: "01. 11. 비교표 작성".replace("01. 11.", "1. 11.") }]));
-  it("매달 같은 기준 지표", () => expect(monthMetrics(wl, "2099-01-01", 3, "2099-02-01")).toEqual([{ month: "2099-01", closeDays: 5, redo: 1, corrected: 1, kept: 0, keptTotal: 0 }]));
+  it("매달 같은 기준 지표", () => expect(monthMetrics(wl, "2099-01-01", 3, "2099-02-01")).toEqual([{ month: "2099-01", closeDays: 5, redo: 1, corrected: 1, kept: 0, keptTotal: 0, dataLate: 0 }]));
 });
 
 describe("보고서(가-1·2·3)", () => {
@@ -136,5 +136,38 @@ describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
   });
   it("정기 업무의 계기는 건수로만", () => {
     expect(triggerCounts(w, "month", "2099-01-01", "2099-01-31").find((x) => x.trigger === "스스로")).toEqual({ trigger: "스스로", total: 1, done: 0, routine: 1 });
+  });
+});
+
+describe("자료 늦음·미리 처리(사용자 2026-11-30, 테스트 자료)", () => {
+  const base = (): Worklog => ({ ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·마감", every: "month", day: 15, source: "기획팀", turnDays: 2, ledger: "card", createdAt: t, updatedAt: t }] });
+  it("자료가 기한 뒤에 오면 받은 날+처리 날수까지 준수, 넘기면 지연", () => {
+    let w = syncRoutineTodos(base(), "2099-03-10", t, mk);
+    const id = w.todos[0]!.id;
+    w = { ...w, todos: w.todos.map((x) => ({ ...x, gotOn: "2099-03-20", doneOn: "2099-03-22" })) };
+    const r = keptRows(w, "2099-03-01", "2099-03-31", "2099-04-01")[0]!;
+    expect([r.kept, r.late, r.dueEff]).toEqual([true, true, "2099-03-22"]);
+    w = { ...w, todos: w.todos.map((x) => (x.id === id ? { ...x, doneOn: "2099-03-23" } : x)) };
+    expect(keptRows(w, "2099-03-01", "2099-03-31", "2099-04-01")[0]!.kept).toBe(false);
+  });
+  it("기한 지나도 자료 받은 날이 없으면 자료 대기(준수율에서 뺌)", () => {
+    const w = syncRoutineTodos(base(), "2099-03-10", t, mk);
+    const r = keptRows(w, "2099-03-01", "2099-03-31", "2099-03-20")[0]!;
+    expect([r.kept, r.waiting]).toEqual([null, true]);
+  });
+  it("일부 처리는 회차에 붙고 일지 1건, 지운 일지는 빠짐 · 다음 회차 미리 올리기", () => {
+    let w = syncRoutineTodos(base(), "2099-03-10", t, mk);
+    const id = w.todos[0]!.id;
+    w = partTodo(w, id, { date: "2099-03-05", area: "회계·마감", now: t, entryId: "p1" });
+    w = partTodo(w, id, { date: "2099-03-12", area: "회계·마감", note: "1~10일분", now: t, entryId: "p2" });
+    expect(w.entries.map((e) => e.text)).toEqual(["카드 전표 입력 일부 처리", "카드 전표 입력 일부 처리: 1~10일분"]);
+    w = { ...w, todos: w.todos.map((x) => ({ ...x, gotOn: "2099-03-10" })) };
+    expect(keptRows(w, "2099-03-01", "2099-03-31", "2099-03-11")[0]).toMatchObject({ parts: ["2099-03-05", "2099-03-12"], partsBeforeGot: 1 });
+    w = { ...w, entries: w.entries.map((e) => (e.id === "p1" ? { ...e, deleted: true as const } : e)) };
+    expect(keptRows(w, "2099-03-01", "2099-03-31", "2099-03-11")[0]!.parts).toEqual(["2099-03-12"]);
+    const a = advanceRoutine(w, "rc", "2099-03-10", t, mk);
+    expect(a.due).toBe("2099-04-15");
+    expect(advanceRoutine(a.wl, "rc", "2099-03-10", t, mk).wl.todos.length).toBe(a.wl.todos.length);
+    expect(syncRoutineTodos(a.wl, "2099-04-02", t, mk).todos.length).toBe(a.wl.todos.length);
   });
 });

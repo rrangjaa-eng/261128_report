@@ -558,6 +558,8 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-date { flex: 0 0 3.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wl-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .wl-sub { display: block; margin-top: 2px; }
+.wl-got { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.wl-got input { min-height: 36px; }
 .wl-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
 .wl-tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); }
 .wl-tag.is-warn { color: var(--warn); border-color: var(--warn); }

@@ -38,4 +38,15 @@ describe("업무 성과 보고 문서(테스트 자료)", () => {
     expect(b.indexOf("주요 성과")).toBeLessThan(b.indexOf("wl-attach"));
     expect(a).not.toContain("wl-attach");
   });
+  it("자료 늦음·미리 처리 표시(탓하는 말 없음)", () => {
+    const w: Worklog = { ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·마감", every: "month", day: 15, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t }],
+      todos: [{ id: "td", title: "카드 전표 입력", due: "2099-01-15", area: "회계·마감", kind: "정기", fromRoutine: "rc|2099-01-15", gotOn: "2099-01-20", doneOn: "2099-01-21", parts: [{ date: "2099-01-08", entryId: "p1" }], createdAt: t, updatedAt: t }],
+      entries: [{ id: "p1", kind: "정기", date: "2099-01-08", area: "회계·마감", text: "카드 전표 입력 일부 처리", qty: [], caseId: null, createdAt: t, updatedAt: t }] };
+    const h = buildHtml(newReport(w, "month", "2099-01-05", "r9", t), w, "2099-02-01", true);
+    expect(h).toContain("준수(자료 늦음)");
+    expect(h).toContain("자료 받은 날");
+    expect(h).toContain("일부 1회(1. 8.), 자료 받기 전 1회");
+    expect(h).toContain("기한 1일 전 완료");
+    expect(h).not.toMatch(/기획팀(이|의) (늦|지연)|탓/);
+  });
 });
