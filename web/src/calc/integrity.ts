@@ -1,7 +1,7 @@
 // 모은 자료로 점검 4가지를 돌리고, 화면에 보일 것(어긋난 계정·부호 반대 비율·중복·못 읽은 줄)을 모은다. 브라우저 안 계산.
 import { normalizeJournal } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, type Kind } from "./accounts";
+import { kindOf, groupOf, type Kind } from "./accounts";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
 import type { CheckInputs } from "./fromCaptures";
 
@@ -37,16 +37,21 @@ export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
   // 계정 이름: 시산표 → 분개장 → 초기이월 순으로 먼저 나온 것.
   const names = new Map<string, string>();
   const name = (code: string, n: unknown) => { const s = str(n); if (s && !names.has(code)) names.set(code, s); };
-  for (const r of inp.trial?.rows ?? []) name(str(r.cd_acctit), r.nm_acctit);
+  for (const r of inp.trial?.rows ?? []) name(str(r.cd_acctit), str(r.nm_acctit) || r.nm_acctitpr);
   for (const l of j.lines) name(l.account, l.accountName);
   for (const e of o?.entries ?? []) name(e.account, e.name);
 
-  const openBal = accountBalances(o?.entries ?? [], []);
+  // 대사는 앞 세 자리 묶음(상위 코드)으로 하므로 초기이월도 묶어서 본다.
+  const openBal = new Map<string, number>();
+  for (const [code, b] of accountBalances(o?.entries ?? [], [])) {
+    const k = `${groupOf(code) ?? code}00`;
+    openBal.set(k, (openBal.get(k) ?? 0) + b.opening);
+  }
   const mismatches: MismatchRow[] = (trialCheck.rows ?? []).map((r) => {
     const account = String(r.account), diff = r.diff as number | null;
-    const op = openBal.get(account)?.opening ?? 0;
+    const op = openBal.get(account) ?? 0;
     return {
-      account, name: names.get(account) ?? "", kind: kindOf(account, names.get(account) ?? ""),
+      account, name: names.get(account) ?? "", kind: kindOf(account),
       computed: r.computed as number, trial: r.trial as number | null, diff,
       flip: diff !== null && op !== 0 && Math.abs(diff - 2 * op) < 1e-6,
     };
