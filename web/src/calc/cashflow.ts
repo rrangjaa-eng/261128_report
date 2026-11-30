@@ -3,10 +3,11 @@
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
 import { parseAmount, parseLooseAmount, readPair } from "./money";
 import { inGroup, naturalAmount } from "./accounts";
-import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
+import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween } from "./util";
-import { tradeKey } from "./keys";
+import { linkPlanToJournal, planTaxKind, tradeKey } from "./keys";
+import { payProject } from "./payments";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -107,7 +108,7 @@ export function parsePlan(rows: RawRow[], planMonth?: string): { items: PlanItem
  * 인트라넷 지급 요청 중 본인이 체크한 번호만 나갈 돈으로. 예정일(지급예정일 또는 지급요청일)이 없으면
  * 장부일 다음 날로 잡고 dateAssumed. 체크했는데 목록에 없는 번호는 missing, 금액을 못 읽으면 unreadable.
  */
-export function checkedPayments(rows: RawRow[], checkedIds: string[], asOf: string): { events: CashEvent[]; missing: string[]; unreadable: Unreadable[] } {
+export function checkedPayments(rows: RawRow[], checkedIds: string[], asOf: string, projects: { code: string; proNum: string }[] = []): { events: CashEvent[]; missing: string[]; unreadable: Unreadable[] } {
   const want = new Set(checkedIds.map(String));
   const found = new Set<string>();
   const events: CashEvent[] = [];
@@ -121,8 +122,9 @@ export function checkedPayments(rows: RawRow[], checkedIds: string[], asOf: stri
     const raw = str(r.지급예정일) || str(r.지급요청일);
     const date = normDate(raw);
     if (raw && !date) { unreadable.push({ row: r, reason: `예정일을 읽을 수 없음: ${raw}` }); continue; }
-    const code = projectCode(r.행사명);
-    const ev: CashEvent = { id: `pay:${no}`, date: date ?? addDays(asOf, 1), direction: "out", amount, source: "payment", label: [code ? `[${code}]` : "", str(r.파트너)].filter(Boolean).join(" ") };
+    const pp = payProject(r, projects);
+    const tag = pp.conflict ? "[프로젝트 확인 필요]" : pp.code ? `[${pp.code}]` : "";
+    const ev: CashEvent = { id: `pay:${no}`, date: date ?? addDays(asOf, 1), direction: "out", amount, source: "payment", label: [tag, str(r.파트너)].filter(Boolean).join(" ") };
     if (!date) ev.dateAssumed = true;
     events.push(ev);
   }
@@ -239,7 +241,9 @@ export interface TaxItem {
   id: string; kind: "vat" | "wht"; period: string; due: string;
   amount: number | null;
   /** added: 전망에 더함, inPlan: 자금계획에 이미 있음, none: 낼 것 없음, unknown: 기간이 안 끝나 금액 모름. */
-  status: "added" | "inPlan" | "none" | "unknown";
+  status: "added" | "inPlan" | "none" | "unknown" | "check";
+  /** check: 같은 달에 원전표로 못 이은 자금계획 지급 줄(이 세금일 수도 있어 더하지 않음, 확인 필요). */
+  candidates?: string[];
   planId: string | null;
   evidence: string[];
 }
@@ -250,21 +254,27 @@ export interface TaxItem {
  *   분기 말 정리 전표(예수금 차변·대급금 대변)에 흔들리지 않도록 반대쪽 금액은 세지 않는다.
  * - 원천세 등 예수금: 그달 말 예수금 잔액(전달 몫은 10일에 냈다고 봄). 다음 달 10일. opening 이 있으면 초기이월부터.
  * - 납부일이 휴일이어도 옮기지 않는다. 기간이 장부일까지 안 끝났으면 금액 null(unknown).
- * - 자금계획에 같은 달 지급 항목(부가세 / 원천세·예수금)이 있으면 더하지 않는다(inPlan).
+ * - 자금계획 지급 줄의 원전표(비고, keys.ts)가 255 부가세예수금·254 예수금 대변이고 같은 달이면 이미 있음(inPlan). 항목 이름은 보지 않는다.
+ * - 그런 줄이 없는데 같은 달에 원전표로 못 이은 지급 줄이 있으면 더하지 않고 확인 필요(check, candidates).
  */
 export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = []): { items: TaxItem[]; events: CashEvent[] } {
   const items: TaxItem[] = [];
   const used = new Set<string>();
-  const findPlan = (due: string, words: string[]) => plan.find((p) => p.direction === "out" && !used.has(p.id)
-    && monthOf(p.date) === monthOf(due) && words.some((w) => p.itemName.includes(w)));
-  const settle = (it: Omit<TaxItem, "status" | "planId">, words: string[]) => {
-    let status: TaxItem["status"], planId: string | null = null;
+  const outs = plan.filter((p) => p.direction === "out");
+  const links = new Map(linkPlanToJournal(outs, lines).map((l) => [l.planId, l]));
+  const sameMonth = (p: PlanItem, due: string) => !used.has(p.id) && monthOf(p.date) === monthOf(due);
+  const settle = (it: Omit<TaxItem, "status" | "planId">) => {
+    let status: TaxItem["status"], planId: string | null = null, candidates: string[] | undefined;
     if (it.amount === null) status = "unknown";
     else if (it.amount <= 0) status = "none";
     else {
-      const hit = findPlan(it.due, words);
-      if (hit) { used.add(hit.id); planId = hit.id; status = "inPlan"; } else status = "added";
+      const hit = outs.find((p) => sameMonth(p, it.due) && planTaxKind(links.get(p.id)!) === it.kind);
+      const unlinked = outs.filter((p) => sameMonth(p, it.due) && !["하나", "여럿"].includes(links.get(p.id)!.status));
+      if (hit) { used.add(hit.id); planId = hit.id; status = "inPlan"; }
+      else if (unlinked.length) { status = "check"; candidates = unlinked.map((p) => p.id); }
+      else status = "added";
     }
+    if (candidates) { items.push({ ...it, status, planId, candidates }); return; }
     items.push({ ...it, status, planId });
   };
 
@@ -285,7 +295,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
         amount = bal + 0;
         for (const l of wl) if (monthOf(l.date) === pm) evidence.push(lineId(l));
       }
-      settle({ id: `tax:wht:${pm}`, kind: "wht", period: pm, due: due10, amount, evidence }, ["원천세", "예수금"]);
+      settle({ id: `tax:wht:${pm}`, kind: "wht", period: pm, due: due10, amount, evidence });
     }
     // 부가세: 1·4·7·10월 25일, 앞 분기 몫.
     const mm = +m.slice(4, 6);
@@ -304,7 +314,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
         }
         amount = sum + 0;
       }
-      settle({ id: `tax:vat:${y}Q${q}`, kind: "vat", period: `${y}Q${q}`, due: due25, amount, evidence }, ["부가세", "부가가치세"]);
+      settle({ id: `tax:vat:${y}Q${q}`, kind: "vat", period: `${y}Q${q}`, due: due25, amount, evidence });
     }
   }
   const events: CashEvent[] = items.filter((i) => i.status === "added").map((i) => ({
@@ -341,6 +351,7 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
   });
   const excluded = [
     ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 모릅니다.` })),
+    ...tax.items.filter((t) => t.status === "check").map((t) => ({ id: t.id, reason: `${t.period} 세금이 자금계획의 원전표로 못 이은 지급 줄(${(t.candidates ?? []).join(", ")})에 들어 있을 수 있어 더하지 않았습니다. 확인 필요.` })),
     ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 몰라 넣지 않았습니다.` })),
   ];
   return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, excluded, unreadable: loan.unreadable };

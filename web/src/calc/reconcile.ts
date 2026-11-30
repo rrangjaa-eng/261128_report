@@ -2,7 +2,8 @@
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
 import { parseLooseAmount } from "./money";
 import { inGroup } from "./accounts";
-import { normDate, projectCode, type JournalLine, type RawRow } from "./journal";
+import { normDate, type JournalLine, type RawRow } from "./journal";
+import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import type { CheckResult } from "./checks";
 import { daysBetween } from "./util";
@@ -11,13 +12,18 @@ import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-interface Req { payId: string; partner: string; amount: number; date: string | null; projectCode: string | null }
-function readRequests(rows: RawRow[]): Req[] {
+/** projectCode: pro_num 프로젝트 [코드] 먼저, 없으면 행사명 [코드]. 둘이 다르면 null + projectConflict(확인 필요). */
+interface Req { payId: string; partner: string; amount: number; date: string | null; projectCode: string | null; projectConflict?: true }
+type ProjRef = { code: string; proNum: string };
+function readRequests(rows: RawRow[], projects: ProjRef[] = []): Req[] {
   const out: Req[] = [];
   for (const r of rows) {
     const amount = parseLooseAmount(r.금액);
     if (amount === null) continue; // 금액 못 읽는 요청은 projects.ts unreadablePayments 에서 보여 줌
-    out.push({ payId: `pay:${str(r.번호)}`, partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: projectCode(r.행사명) });
+    const pp = payProject(r, projects);
+    const q: Req = { payId: `pay:${str(r.번호)}`, partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: pp.code };
+    if (pp.conflict) q.projectConflict = true;
+    out.push(q);
   }
   return out;
 }
@@ -35,14 +41,14 @@ export interface RequestsVsPlan {
  * 지급 요청 ↔ 자금계획 지급: 파트너 이름으로 거래처코드를 찾고(분개장·자금계획 이름→코드 표), 코드와 금액이 같으면 같은 건.
  * 이름에 코드가 여럿이거나 후보가 여럿이면 ambiguous. 표에 없는 이름은 자금계획에 없는 요청.
  */
-export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: JournalLine[] = []): RequestsVsPlan {
+export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: JournalLine[] = [], projects: ProjRef[] = []): RequestsVsPlan {
   const idx = buildTradeIndex(lines, plan);
   const used = new Set<string>();
   const matched: RequestsVsPlan["matched"] = [];
   const requestsNotInPlan: Req[] = [];
   const ambiguous: string[] = [];
   const reserved = new Set<string>();
-  for (const q of readRequests(payments)) {
+  for (const q of readRequests(payments, projects)) {
     const t = resolveTrade(idx, q.partner);
     if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
     const ps = t.status === "ok" ? plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && tradeKey(x.tradeCode) === t.code) : [];

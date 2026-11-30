@@ -44,6 +44,7 @@ describe("expectedInflows (들어올 돈 예상)", () => {
   });
   it("자금계획에 없는 미수 목록", () => {
     expect(r.notInPlan.sort()).toEqual(["ar:A:0", "ar:B:0"]);
+    expect(r.assumedTotal).toBe(1_500);   // 날짜를 짐작한 미수 금액 합(화면에 보임)
   });
   it("날짜를 모르는 작년 미수는 날짜 없음 목록으로", () => {
     expect(r.undated).toEqual([{ tradeName: "라", amount: 300 }]);

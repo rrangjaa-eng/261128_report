@@ -134,3 +134,11 @@ describe("거래처는 코드로 맞춤(이름은 코드를 찾는 데만)", () 
     expect(requestsVsJournal([{ 번호: "1", 파트너: "가", 금액: "100" }], ls, "20261130").ambiguous).toEqual(["pay:1"]);
   });
 });
+
+describe("지급 요청의 프로젝트는 pro_num 먼저", () => {
+  it("자금계획에 없는 요청에 pro_num 프로젝트 코드, 행사명과 다르면 코드 없음 + projectConflict", () => {
+    const ps = [{ code: "P7", proNum: "107" }, { code: "P8", proNum: "108" }];
+    const r = requestsVsPlan([{ 번호: "1", 행사명: "", pro_num: "107", 파트너: "없는곳", 금액: "5" }, { 번호: "2", 행사명: "[P7]a", pro_num: "108", 파트너: "없는곳", 금액: "6" }], [], [], ps);
+    expect(r.requestsNotInPlan.map((q) => [q.payId, q.projectCode, q.projectConflict ?? false])).toEqual([["pay:1", "P7", false], ["pay:2", null, true]]);
+  });
+});

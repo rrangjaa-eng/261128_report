@@ -48,8 +48,9 @@ export function remarkDue(rmk: unknown): string | null {
 /** 자금계획 줄을 이을 때 필요한 칸만. cashflow.ts PlanItem 과 원문 줄 모두에서 만들 수 있다. */
 export interface PlanKeyRow { id: string; direction: "in" | "out"; amount: number; tradeCode: string; remark: string }
 
-// 원전표가 되는 분개장 줄: 입금 = 받을 돈이 생긴 줄(외상매출금·받을어음·미수금 차변), 지급 = 줄 돈이 생긴 줄(외상매입금·지급어음·미지급금 대변).
-export const ORIGIN_ACCOUNTS = { in: ["108", "110", "120"], out: ["251", "252", "253"] } as const;
+// 원전표가 되는 분개장 줄: 입금 = 받을 돈이 생긴 줄(외상매출금·받을어음·미수금 차변),
+// 지급 = 줄 돈이 생긴 줄(외상매입금·지급어음·미지급금·예수금·부가세예수금·미지급비용 대변). 예수금·부가세예수금이면 세금 납부 줄.
+export const ORIGIN_ACCOUNTS = { in: ["108", "110", "120"], out: ["251", "252", "253", "254", "255", "262"] } as const;
 const isOriginAccount = (l: JournalLine, dir: "in" | "out") => ORIGIN_ACCOUNTS[dir].includes(l.account.slice(0, 3) as never);
 
 export type PlanLinkStatus = "하나" | "여럿" | "금액 다름" | "장부에 없음" | "원전표 없음";
@@ -61,7 +62,15 @@ export interface PlanLink {
   /** 맞은 분개장 전표(날짜+전표번호). '하나'면 1개. '금액 다름'이면 같은 날·거래처 전표(후보). */
   vouchers: string[];
   lines: JournalLine[];
+  /** 맞은 줄의 계정 앞 세 자리(하나·여럿일 때, 모두 같으면). 세금 줄인지 알 때 씀(planTaxKind). */
+  account: string | null;
   reason: string;
+}
+
+/** 자금계획 줄이 어떤 세금 납부인지: 원전표가 255 부가세예수금이면 vat, 254 예수금이면 wht. 원전표로 못 이으면 null(이름으로 짐작하지 않음). */
+export function planTaxKind(link: PlanLink): "vat" | "wht" | null {
+  if (link.status !== "하나" && link.status !== "여럿") return null;
+  return link.account === "255" ? "vat" : link.account === "254" ? "wht" : null;
 }
 
 export const voucherKey = (l: JournalLine) => `${l.date}-${l.voucher}`;
@@ -85,16 +94,17 @@ export function linkPlanToJournal(plan: PlanKeyRow[], lines: JournalLine[]): Pla
   }
   return plan.map((p) => {
     const o = planOrigin(p.remark, p.tradeCode);
-    if (!o.ok) return { planId: p.id, status: "원전표 없음", originDate: null, vouchers: [], lines: [], reason: o.reason };
+    if (!o.ok) return { planId: p.id, status: "원전표 없음", originDate: null, vouchers: [], lines: [], account: null, reason: o.reason };
     const same = idx.get(`${p.direction}|${o.date}|${tradeKey(p.tradeCode)}`) ?? [];
     const hit = same.filter((l) => (p.direction === "in" ? l.debit : l.credit) === p.amount);
     const vs = (ls: JournalLine[]) => [...new Set(ls.map(voucherKey))].sort();
     if (hit.length) {
       const v = vs(hit);
-      return { planId: p.id, status: v.length === 1 ? "하나" : "여럿", originDate: o.date, vouchers: v, lines: hit, reason: "" };
+      const accts = new Set(hit.map((l) => l.account.slice(0, 3)));
+      return { planId: p.id, status: v.length === 1 ? "하나" : "여럿", originDate: o.date, vouchers: v, lines: hit, account: accts.size === 1 ? [...accts][0]! : null, reason: "" };
     }
-    if (same.length) return { planId: p.id, status: "금액 다름", originDate: o.date, vouchers: vs(same), lines: same, reason: "같은 날·거래처 전표는 있는데 금액이 다름(일부만 남았을 수 있음)" };
-    return { planId: p.id, status: "장부에 없음", originDate: o.date, vouchers: [], lines: [], reason: "원전표 일자·거래처코드로 분개장에서 못 찾음" };
+    if (same.length) return { planId: p.id, status: "금액 다름", originDate: o.date, vouchers: vs(same), lines: same, account: null, reason: "같은 날·거래처 전표는 있는데 금액이 다름(일부만 남았을 수 있음)" };
+    return { planId: p.id, status: "장부에 없음", originDate: o.date, vouchers: [], lines: [], account: null, reason: "원전표 일자·거래처코드로 분개장에서 못 찾음" };
   });
 }
 

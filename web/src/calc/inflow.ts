@@ -23,6 +23,8 @@ export interface InflowMismatch { tradeCode: string; tradeName: string; open: nu
 export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivables; asOf: string }): {
   events: ExpectedIn[]; inPlan: { id: string; planId: string }[]; notInPlan: string[]; mismatch: InflowMismatch[];
   ambiguous: { planId: string; ids: string[] }[];
+  /** 날짜를 짐작한(자금계획에 없는) 미수 금액 합. */
+  assumedTotal: number;
   undated: { tradeName: string; amount: number }[];
 } {
   const { asOf } = inp;
@@ -80,5 +82,6 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     if (due <= asOf) ev.lateFrom = due;
     events.push(ev);
   }
-  return { events, inPlan, notInPlan, mismatch, ambiguous, undated };
+  const assumedTotal = events.filter((e) => e.source === "receivable").reduce((a, e) => a + e.amount, 0);
+  return { events, inPlan, notInPlan, mismatch, ambiguous, assumedTotal, undated };
 }

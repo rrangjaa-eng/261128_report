@@ -6,6 +6,7 @@ import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable }
 import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade } from "./trades";
 import { tradeKey } from "./keys";
+import { payProject } from "./payments";
 import type { CheckResult } from "./checks";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -19,6 +20,8 @@ export interface Project {
   quote: number | null; quoteFrom: "견적금액" | "사전견적" | null;
   budget: number | null; planRate: number | null;
   ceoApproved: boolean;
+  /** 인트라넷 프로젝트 고유번호(pro_num, 확장 0.4.2부터). 없으면 "". */
+  proNum: string;
   /** 값이 적혀 있는데 못 읽은 칸. */
   warnings: string[];
 }
@@ -46,7 +49,7 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
       code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, budget, planRate,
-      ceoApproved: !isBlank(r.대표이사), warnings,
+      ceoApproved: !isBlank(r.대표이사), proNum: str(r.pro_num), warnings,
     });
   }
   return { items, unreadable };
@@ -70,6 +73,8 @@ export interface ProjectResults {
   totals: { revenue: number; cost: number };
   unassignedShare: { revenue: number | null; cost: number | null };
   unreadablePayments: Unreadable[];
+  /** pro_num 프로젝트와 행사명 [코드]가 달라 프로젝트를 정하지 못한 지급 요청 id(확인 필요). */
+  projectConflicts: string[];
   check: CheckResult;
 }
 
@@ -114,21 +119,25 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const unreadablePayments: Unreadable[] = [];
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
   const idx = buildTradeIndex(lines);
+  const projectConflicts: string[] = [];
   for (const pay of payments) {
-    const code = projectCode(pay.행사명);
+    const pid = `pay:${str(pay.번호)}`;
+    const pp = payProject(pay, projects);
+    if (pp.conflict) { projectConflicts.push(pid); continue; }
+    const code = pp.code;
     if (!code) continue;
     const amt = parseLooseAmount(pay.금액);
     if (amt === null) { unreadablePayments.push({ row: pay, reason: `금액을 읽을 수 없음: ${str(pay.금액)}` }); continue; }
     const net = Math.round(amt / 1.1);
     const r = get(code);
+    // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
+    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net));
+    if (!cands.length) { r.pending.amount += amt; r.pending.ids.push(pid); continue; }
+    // 이름→코드는 후보를 좁히는 데만: 코드를 하나로 찾았고 그 코드인 줄이 하나이며 다른 요청과 겹치지 않을 때만 '장부에 있음'.
     const t = resolveTrade(idx, str(pay.파트너));
-    if (t.status === "ambiguous") { r.ambiguous.push(`pay:${str(pay.번호)}`); continue; }
-    // 장부·자금계획에 없는 이름 = 장부에 아직 없는 거래처 → 장부에 없는 요청.
-    const cands = t.status === "ok" ? (costLines.get(code) ?? []).filter((l) => !used.has(l) && tradeKey(l.tradeCode) === t.code && (l.debit === amt || l.debit === net)) : [];
-    // 후보가 여럿이거나, 앞서 정하지 못한 요청의 후보와 겹치면 확인 필요(후보는 따로 잡아 둠).
-    if (cands.length > 1 || cands.some((l) => reserved.has(l))) { r.ambiguous.push(`pay:${str(pay.번호)}`); cands.forEach((l) => reserved.add(l)); continue; }
-    if (cands.length === 1) { used.add(cands[0]!); continue; }
-    r.pending.amount += amt; r.pending.ids.push(`pay:${str(pay.번호)}`);
+    const narrowed = t.status === "ok" ? cands.filter((l) => tradeKey(l.tradeCode) === t.code) : [];
+    if (narrowed.length === 1 && !reserved.has(narrowed[0]!)) { used.add(narrowed[0]!); continue; }
+    r.ambiguous.push(pid); cands.forEach((l) => reserved.add(l));
   }
 
   for (const r of by.values()) {
@@ -158,7 +167,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     detail: ok ? `프로젝트 ${list.length}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
   };
   return {
-    projects: list, unassigned, totals, unreadablePayments, check,
+    projects: list, unassigned, totals, unreadablePayments, projectConflicts, check,
     unassignedShare: {
       revenue: Math.abs(totals.revenue) > EPS ? unassigned.revenue / totals.revenue : null,
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,
