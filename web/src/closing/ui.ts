@@ -71,14 +71,18 @@ export function makeClosing(el: HTMLElement, backend: Backend) {
 
   /** keep: 저장하지 않은 칸의 글(제출한 폼 밖). 펼친 칸(details)은 순서로 기억해 다시 펼친다. */
   const draw = async (keep: Record<string, string> = {}) => {
-    const opened = Array.from(el.querySelectorAll("details")).map((d) => d.open);
+    // 펼친 칸 기억: data-key 가 있는 것은 이름으로, 없는 것은 그들끼리의 순서로(앞에 칸이 생겨도 밀리지 않게).
+    const all = () => Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));
+    const openKeys = new Set(all().filter((d) => d.dataset.key && d.open).map((d) => d.dataset.key!));
+    const opened = all().filter((d) => !d.dataset.key).map((d) => d.open);
     const answers = await loadAnswers(backend);
     let m;
     try { m = buildClosing(captures, answers, today); }
     catch (e) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
-    if (!m) { el.innerHTML = ""; return; }
+    if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     el.innerHTML = renderClosing(m);
-    Array.from(el.querySelectorAll("details")).forEach((d, i) => { if (opened[i]) d.open = true; });
+    all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
+    all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
     for (const f of fieldsIn(el)) {
       const k = f.dataset.q!;
       const v = k in keep ? keep[k] : (answers as Record<string, unknown>)[k];
@@ -100,6 +104,8 @@ export function makeClosing(el: HTMLElement, backend: Backend) {
   });
   el.addEventListener("click", async (ev) => {
     const t = ev.target as HTMLElement;
+    const jump = t.closest<HTMLAnchorElement>("a[data-jump]");
+    if (jump) { ev.preventDefault(); el.querySelector(`#${jump.dataset.jump}`)?.scrollIntoView({ block: "start" }); return; }
     const ok = t.closest<HTMLButtonElement>("button.law-ok");
     if (ok) {
       ok.disabled = true;

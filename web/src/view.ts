@@ -22,25 +22,44 @@ const when = (iso: string) => {
   return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 };
 
-function section(s: Summary) {
+const metaOf = (s: Summary) => {
   const meta = [`${s.rows.toLocaleString("ko-KR")}줄`];
   if (s.dateRange) meta.push(`${s.dateRange.from} ~ ${s.dateRange.to}`);
   if (s.updatedAt) meta.push(`${when(s.updatedAt)} 모음`);
+  return meta.join(" · ");
+};
+
+/** 자료 화면: 자료마다 접힌 한 줄(이름·줄 수·기간·모은 때), 펼치면 칸 표. */
+function section(s: Summary) {
   const rows = s.columns.map((c) =>
     `<tr><td>${esc(c.name)}</td><td>${c.kind}</td><td class="n">${Math.round(c.filled * 100)}%</td></tr>`).join("");
-  return `<section><h2>${esc(s.label)}</h2><p class="meta">${esc(meta.join(" · "))}</p>
-<table><thead><tr><th>칸</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  return `<details class="src-cols"><summary><b>${esc(s.label)}</b><span class="meta">${esc(metaOf(s))}</span></summary>
+<table><thead><tr><th>칸</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
-export function renderOverview(summaries: Summary[]): string {
+const sourceList = (summaries: Summary[]) => {
   const by = new Map(summaries.map((s) => [s.source, s]));
-  const base = Object.entries(ALL_SOURCES).map(([key, label]) => {
-    const s = by.get(key);
-    return s ? section(s) : `<section class="empty"><h2>${esc(label)}</h2><p class="meta">아직 없음</p></section>`;
-  });
+  const base = Object.entries(ALL_SOURCES).map(([key, label]) => ({ label, s: by.get(key) }));
   // 엑셀로 올린 자료처럼 기본 목록 밖의 것은 있을 때만 뒤에 붙인다.
-  const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).map(section);
-  return [...base, ...extra].join("\n");
+  const extra = summaries.filter((s) => !Object.hasOwn(ALL_SOURCES, s.source)).map((s) => ({ label: s.label, s }));
+  return [...base, ...extra];
+};
+
+export function renderOverview(summaries: Summary[]): string {
+  const items = sourceList(summaries).map(({ label, s }) => s ? section(s)
+    : `<div class="src-cols is-empty"><b>${esc(label)}</b><span class="meta">아직 없음</span></div>`);
+  return `<section class="block"><h2>자료별 칸</h2><p class="meta">칸 이름·종류·채움 비율. 값은 보이지 않습니다.</p>${items.join("\n")}</section>`;
+}
+
+/** 현황 화면: 자료 8가지가 모였는지 한 줄씩. */
+export function renderSources(summaries: Summary[]): string {
+  const list = sourceList(summaries);
+  const have = list.filter((x) => x.s).length;
+  const rows = list.map(({ label, s }) => s
+    ? `<tr><td>${esc(label)}${s.dateRange ? `<span class="sub">${esc(s.dateRange.from)} ~ ${esc(s.dateRange.to)}</span>` : ""}</td><td class="n">${s.rows.toLocaleString("ko-KR")}줄</td><td class="n">${esc(when(s.updatedAt))}</td></tr>`
+    : `<tr class="is-missing"><td>${esc(label)}</td><td class="n">아직 없음</td><td class="n"></td></tr>`).join("");
+  return `<section class="block"><div class="block-head"><h2>모은 자료</h2><span class="count${have < list.length ? " is-warn" : ""}">${have} / ${list.length}</span></div>
+<table class="sources"><thead><tr><th>자료</th><th class="n">줄</th><th class="n">모은 때</th></tr></thead><tbody>${rows}</tbody></table></section>`;
 }
 
 export interface RunStep { label: string; state: string; note: string }
@@ -63,8 +82,9 @@ const TABLE_MAX = 30;
 const num = (n: number | null) => (n === null ? "—" : n.toLocaleString("ko-KR"));
 const isoDay = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
+const RANK: Record<string, number> = { fail: 0, unknown: 1, note: 2, ok: 3 };
 function checkLine(cls: string, state: string, title: string, note: string, more = "") {
-  return `<li class="check is-${cls}"><span class="check-state">${esc(state)}</span><span class="check-title">${esc(title)}</span>` +
+  return `<li data-rank="${RANK[cls] ?? 3}" class="check is-${cls}"><span class="check-state">${esc(state)}</span><span class="check-title">${esc(title)}</span>` +
     `<span class="check-note">${esc(note)}</span>${more}</li>`;
 }
 
@@ -106,5 +126,10 @@ export function renderIntegrity(r: IntegrityReport): string {
       `<details class="check-more"><summary>까닭 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
     : checkLine("ok", STATE.ok, "못 읽은 줄", "없습니다."));
 
-  return `<section class="checks"><h2>정합성 점검</h2><p class="meta">${esc(meta.join(" · "))}</p><ul class="check-list">${items.join("")}</ul></section>`;
+  // 문제 있는 줄을 위로(어긋남·빠짐 → 확인 못 함 → 뺌 → 통과). 같은 등급은 원래 순서.
+  const sorted = items.map((h, i) => ({ h, i, r: Number(/data-rank="(\d)"/.exec(h)![1]) })).sort((a, b) => a.r - b.r || a.i - b.i);
+  const n = (r: number) => sorted.filter((x) => x.r === r).length;
+  const parts = [n(0) && `문제 ${n(0)}`, n(1) && `확인 못 함 ${n(1)}`, `통과 ${n(3)}`].filter(Boolean).join(" · ");
+  return `<section class="block checks"><div class="block-head"><h2>정합성 점검</h2><span class="count${n(0) ? " is-bad" : ""}">${esc(parts)}</span></div>` +
+    `<p class="meta">${esc(meta.join(" · "))}</p><ul class="check-list">${sorted.map((x) => x.h).join("")}</ul></section>`;
 }
