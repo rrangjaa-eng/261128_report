@@ -49,6 +49,19 @@ describe("trialBalanceMatch", () => {
     expect(r.status).toBe("unknown");
     expect(r.rows).toEqual([{ account: "33100", computed: -1000, trial: null, diff: null }]);
   });
+  it("세목(64301 등)은 시산표의 상위 계정(64300)에 합쳐 맞춘다", () => {
+    const ls = [...lines, line("20260115", "8", "64301", 70, 0), line("20260115", "8", "64300", 30, 0), line("20260115", "8", "11100", 0, 100)];
+    const trial = trialOk.map((t) => (t.cd_acctit === "11100" ? { ...t, llp: "1,200" } : t)).concat([{ cd_acctit: "64300", llp: "100", rrp: "0" }]);
+    const r = trialBalanceMatch(opening, ls, trial, "20260131");
+    expect(r.status).toBe("ok");
+  });
+  it("묶음끼리 다르면 상위 코드로 알린다", () => {
+    const ls = [...lines, line("20260115", "8", "64301", 70, 0), line("20260115", "8", "11100", 0, 70)];
+    const trial = trialOk.map((t) => (t.cd_acctit === "11100" ? { ...t, llp: "1,230" } : t)).concat([{ cd_acctit: "64300", llp: "100", rrp: "0" }]);
+    const r = trialBalanceMatch(opening, ls, trial, "20260131");
+    expect(r.status).toBe("fail");
+    expect(r.rows).toEqual([{ account: "64300", computed: 70, trial: 100, diff: -30 }]);
+  });
   it("초기이월이나 시산표가 없으면 unknown", () => {
     expect(trialBalanceMatch(null, lines, trialOk, "20260131").status).toBe("unknown");
     expect(trialBalanceMatch(opening, lines, null, "20260131").status).toBe("unknown");

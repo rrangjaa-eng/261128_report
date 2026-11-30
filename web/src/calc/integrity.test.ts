@@ -14,7 +14,7 @@ const journalRows = [
 ];
 const opening = { part: "bsflist_01", rows: [
   { cd_acctit: "11100", nm_acctit: "현금", mn_amt: 1000 }, { cd_acctit: "26000", nm_acctit: "차입금", mn_amt: 400 },
-  { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 600 }, { cd_acctit: "90000", mn_amt: 5 },
+  { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 600 }, { cd_acctit: "01000", mn_amt: 5 },
 ] };
 // 정답 시산표(가정 3이 맞을 때): 현금 1,100 차변, 차입금 500 대변, 자본금 600 대변.
 const good = [{ cd_acctit: "11100", llp: 1100, rrp: 0 }, { cd_acctit: "26000", llp: 0, rrp: 500 }, { cd_acctit: "33100", llp: 0, rrp: 600 }];
