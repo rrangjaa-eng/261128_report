@@ -411,6 +411,9 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 @media (max-width: 480px) { .transfer th, .transfer td { padding: 6px 4px; } }
 .transfer tfoot th, .transfer tfoot td { background: none; border-top: 1px solid var(--ink); }
 @media print { .kdoc .grid th, .kdoc .grid td { padding-top: 3px; padding-bottom: 3px; } .kdoc .item { margin-top: 14px; } }
+.closing-check { margin: 12px 0 4px; }
+.closing-check h4 { margin: 0; font-size: 14px; }
+.check.is-unknown .check-state { color: #8a4b00; }
 
 /* 대표 보고(실제 자료): 보고서 고르기·인쇄 줄. 인쇄할 때는 메뉴·이 줄을 숨기고 문서만 A4로. */
 .report-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 12px; padding: 6px; background: #fff; border: 1px solid #d5dae0; border-radius: 6px; }

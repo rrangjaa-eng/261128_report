@@ -21,6 +21,12 @@ describe("결산·세금 준비 칸", () => {
     expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(3);
     expect(renderClosing(buildClosing(caps, {}, "20261130")!, "credits")).toMatch(/class="cpart" data-part="credits">/);
   });
+  it("맨 위에 결산 숫자 점검(대차·시산표 손익·모르는 계정)을 통과·어긋남·확인 못 함으로 보인다", () => {
+    const top = h.slice(0, h.indexOf("<h3"));
+    expect(top).toContain("결산 숫자 점검");
+    expect(top.match(/class="check is-ok"/g)?.length).toBe(2);         // 대차·모르는 계정
+    expect(top).toMatch(/class="check is-unknown"><span class="check-state">확인 못 함<\/span><span class="check-title">시산표와 손익/);
+  });
   it("모르는 조건 질문은 접어 둔다(폼·칸 이름은 그대로)", () => {
     expect(h).toMatch(/<details class="ask" data-key="questions"><summary>모르는 조건 \d+개 답하기<\/summary><form class="closing-form questions">/);
   });
