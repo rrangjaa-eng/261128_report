@@ -129,20 +129,22 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toContain("올해 누계 매출");
   });
 
-  it("팀장 보고에 팀 손익(매출 − 비용 = 이익), 연간 프로젝트 표에 예상 원가", async () => {
+  it("팀장 보고에 팀 손익(매출 − 비용 = 이익), 연간 프로젝트 표에 장부 원가", async () => {
     const { renderTeam, renderCeoYear } = await import("./docs");
     const m = makeSample();
     const t = m.teams[0]!;
     m.deptPL = [{ id: t.id, name: t.name, team: true, month: { revenue: 100_000_000, cost: 60_000_000, sga: 10_000_000 }, ytd: { revenue: 1_000_000_000, cost: 600_000_000, sga: 150_000_000 } }];
     const h = renderTeam(m, t.id).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(h).toMatch(/매출 1억 10억 비용\(원가 \+ 판관비\) 7,000만 7억 5,000만 이익 3,000만 2억 5,000만/);
-    expect(renderCeoYear(m, { added: new Set() })).toContain("예상 원가");
+    const y = renderCeoYear(m, { added: new Set() });
+    expect(y).toContain("원가(장부)");
+    expect(y).not.toContain("예상 원가");
   });
 
-  it("예상 원가 0인 프로젝트는 수익률 순위에서 빼고 건수만 적는다", async () => {
+  it("장부 원가 0인 프로젝트는 수익률 순위에서 빼고 건수만 적는다", async () => {
     const { topBottom } = await import("./derive");
     const m = makeSample();
-    const z = { ...m.projects[0]!, id: "zero", planCost: 0, actualCost: 0, requested: 0, prior: null, done: false };
+    const z = { ...m.projects[0]!, id: "zero", planCost: 0, actualRevenue: 1_000_000, actualCost: 0, requested: 0, prior: null, done: false };
     const r = topBottom([...m.projects, z]);
     expect([...r.top, ...r.bottom].some((p) => p.id === "zero")).toBe(false);
     expect(r.noCost.map((p) => p.id)).toContain("zero");

@@ -126,10 +126,10 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
   const opart = (k: OwnPart, body: string) => `<div class="opart" data-opart="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const how = (t: string) => `<details class="how"><summary>계산 방법</summary><p class="meta">${t}</p></details>`;
 
-  // 프로젝트: 손볼 것(손해 예상·예산 넘음) 먼저
+  // 프로젝트: 손볼 것(장부 손해·예산 넘음) 먼저
   const projRows = m.projects.map((x) => {
     const r = projectRates(x), b = projectBudget(x);
-    const bad = r.expected != null && r.expected < 0;
+    const bad = r.ledger != null && r.ledger < 0;
     return { x, r, b, bad, score: (b.over ? 2 : 0) + (bad ? 1 : 0) + (x.done ? -1 : 0) };
   }).sort((a, b) => b.score - a.score || a.x.teamId.localeCompare(b.x.teamId) || a.x.id.localeCompare(b.x.id));
   const watch = projRows.filter((q) => q.score > 0).length;
@@ -222,11 +222,11 @@ ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAc
 </section>`)}
 
 ${opart("proj", `<section class="doc-sec" id="r-o-proj"><h2 class="vh">프로젝트</h2>
-<p class="meta">${watch ? `${m.projects.length}개 중 살펴볼 것 ${watch}개(예산 넘음, 손해 예상)를 맨 위에, 그다음 진행 중, 끝난 것 순서.` : `${m.projects.length}개 모두 예산 안이고 손해 예상이 없습니다. 진행 중인 것을 위에 두었습니다.`}</p>
-${how("예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 끝날 때 예상 원가 = (쓴 돈 + 요청)과 예산 중 큰 쪽. 해를 넘긴 프로젝트는 작년에 쓴 돈도 더합니다. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다.")}
-${table(["프로젝트", "계약 · 예산|n", "예상 수익률|n", ""], projRows.map(({ x, r, b, bad }) => {
+<p class="meta">${watch ? `${m.projects.length}개 중 살펴볼 것 ${watch}개(예산 넘음, 장부 원가가 매출보다 많음)를 맨 위에, 그다음 진행 중, 끝난 것 순서.` : `${m.projects.length}개 모두 예산 안이고 장부 원가가 매출보다 많은 것이 없습니다. 진행 중인 것을 위에 두었습니다.`}</p>
+${how("예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출(위하고 장부의 프로젝트 줄, 해를 넘긴 프로젝트는 작년 몫 포함). 장부 매출이 아직 없으면 –. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다.")}
+${table(["프로젝트", "계약 · 예산|n", "수익률(장부)|n", ""], projRows.map(({ x, r, b, bad }) => {
   const state = x.done ? "끝남" : b.over ? `<span class="warn">예산 넘음 ${won(b.over)}</span>` : hasBudget(x) ? `남은 예산 ${won(b.remain)}` : `<span class="warn">예산 없음(인트라넷 실행가 없음)</span>`;
-  return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">쓴 돈 ${won(x.actualCost)} · 요청 ${won(x.requested)} · ${state}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·예상에 더함, 작년 포함 수익률 ${pct(rate(x.actualRevenue + x.prior.revenue, x.actualCost + x.prior.cost))})</span>` : ""}</td><td class="n">${won(x.planRevenue)}<span class="sub">${won(x.planCost)}</span></td><td class="n"><span class="${bad ? "bad" : ""}">${pct(r.expected)}</span></td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 4);
+  return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">장부 매출 ${won(x.actualRevenue)} · 원가 ${won(x.actualCost)} · 요청 ${won(x.requested)} · ${state}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="n">${won(x.planRevenue)}<span class="sub">${won(x.planCost)}</span></td><td class="n"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 4);
 }))}
 </section>`)}
 

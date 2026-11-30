@@ -270,7 +270,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   const evBad = ps.filter((p) => { const ev = m.evidence[`proj-${p.id}`]; return ev && !eq(S(ev.map((l) => l.amount)), p.actualRevenue - p.actualCost); });
   ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다)", evBad.length === 0, `${ps.length}개 중 어긋남 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
   ok(t, "예산 없는 프로젝트는 '예산 넘음' 아님", ps.every((p) => hasBudget(p) || projectBudget(p).over === 0), `예산 없음 ${ps.filter((p) => !hasBudget(p)).length}개`);
-  ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.expected].every((x) => x === null || Number.isFinite(x)); }));
+  ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.ledger].every((x) => x === null || Number.isFinite(x)); }));
   ok(t, "요청·쓴 돈 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${fmt(p.actualRevenue)} 원가 ${fmt(p.actualCost)}`).slice(0, 4).join(", "));
   ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 들어옴", null, `인트라넷 ${rows("intranet_projects").length - 1}줄, 화면 ${ps.length}개(장부 줄만 있는 예전 프로젝트 포함)`);
 }

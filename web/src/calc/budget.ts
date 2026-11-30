@@ -1,4 +1,4 @@
-// 프로젝트 예산: 남은 예산, 그 지급 예정(예상 일정), 끝날 때 예상 원가.
+// 프로젝트 예산: 남은 예산, 그 지급 예정(예상 일정).
 // 예상 지급은 확정 잔액에 더하지 않고 '예상'으로 따로 둔다(전망의 expected).
 // 가정(옛 CEO_REPORT calc.py D-54 따름, 새 자료로 확인 전):
 // - 쓴 돈 = 분개장 프로젝트 원가(공급가). 요청 = 장부에 아직 없는 지급 요청 금액 ÷ 1.1(부가세 포함으로 보고 공급가로).
@@ -78,8 +78,6 @@ export interface BudgetRow {
   due: { date: string; amount: number }[];
   /** 장부·자금계획에 아직 없는 지급 요청 금액 합(부가세 포함). 예상 지급에 따로 들어간다. */
   requestCash: number;
-  /** 끝날 때 예상 원가: 끝난 것 = 쓴 돈+요청, 진행 중 = max(쓴 돈+요청, 실행가). 금액 모르는 요청이 있으면 null. */
-  costEnd: number | null;
   reason: string;
 }
 
@@ -103,7 +101,6 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const committed = spent + requested;
     const amountUnknown = unknown.has(r.code);
     const remain = amountUnknown || p.budget === null ? null : p.budget - committed;
-    const costEnd = amountUnknown ? null : closed || p.budget === null ? committed : Math.max(committed, p.budget);
     const pv = opts.vat?.byCode.get(r.code);
     const vatBasis: BudgetRow["vatBasis"] = pv !== undefined ? "project" : opts.vat?.company != null ? "company" : "default";
     const vatRate = pv ?? opts.vat?.company ?? VAT;
@@ -142,7 +139,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
       : closed ? "끝난 프로젝트라 지급 예정으로 잡지 않습니다."
       : remain !== null && remain <= 0 ? "예산을 다 썼거나 넘었습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
-    rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, vatRate, vatBasis, due, requestCash, costEnd, reason });
+    rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, vatRate, vatBasis, due, requestCash, reason });
   }
   const known = rows.filter((r) => r.remain !== null);
   return {

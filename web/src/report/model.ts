@@ -88,7 +88,7 @@ export interface Project {
   planRevenue: Won; planCost: Won;
   actualRevenue: Won; actualCost: Won;
   requested: Won; done: boolean;
-  /** 해를 넘긴 프로젝트의 작년 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·예상 수익률에는 더한다. */
+  /** 해를 넘긴 프로젝트의 작년 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·수익률에는 더한다. */
   prior?: { revenue: Won; cost: Won } | null;
 }
 
