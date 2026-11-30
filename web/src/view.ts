@@ -89,7 +89,7 @@ export function renderIntegrity(r: IntegrityReport): string {
     if (c.id === "trial-balance" && r.mismatches.length) {
       if (r.flip && r.flip.of) {
         const pct = Math.round((r.flip.matched / r.flip.of) * 100);
-        const kinds = (["자산", "부채", "자본", "매출", "비용"] as const).filter((k) => r.flip!.kinds[k]).map((k) => [k, r.flip!.kinds[k]] as const).map(([k, n]) => `${k} ${n}`).join(", ");
+        const kinds = (["자산", "부채", "자본", "매출", "비용", "영업외수익"] as const).filter((k) => r.flip!.kinds[k]).map((k) => [k, r.flip!.kinds[k]] as const).map(([k, n]) => `${k} ${n}`).join(", ");
         more += `<p class="check-sub">어긋난 ${r.flip.of}개 중 ${r.flip.matched}개(${pct}%)는 초기이월 부호를 뒤집으면 맞습니다${kinds ? ` — ${esc(kinds)}` : ""}.</p>`;
       }
       more += mismatchTable(r);
