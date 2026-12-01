@@ -173,8 +173,6 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (seg && (OWN_PARTS as readonly (readonly string[])[]).some(([k]) => k === seg.dataset.opart)) {
       part = seg.dataset.opart as OwnPart;
       showPart(el, part);
-      // 버튼으로 바꾸면 주소의 항목 표시는 지운다(새로고침 때 엉뚱한 부분으로 가지 않게).
-      if (location.hash !== "#own") history.replaceState(null, "", "#own");
     }
   });
   el.addEventListener("change", (e) => {
@@ -221,6 +219,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
     state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax() }),
     fixes: () => fixes,
+    /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
+    setPart(p: OwnPart) { part = p; showPart(el, p); },
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
     reloadSettings() { loaded = false; },

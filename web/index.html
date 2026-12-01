@@ -4,75 +4,94 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>대표 보고</title>
+  <title>회사 현황</title>
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
+  <div class="shell">
+  <nav class="tabs rail" aria-label="화면">
+    <span class="brand">회사 현황</span>
+    <a href="#today" data-tab="today"><span>오늘 할 일</span><span class="rn bad" id="rn-today" hidden></span></a>
+    <a href="#log" data-tab="log"><span>업무일지</span><span class="rn" id="rn-log" hidden></span></a>
+    <a href="#money" data-tab="money"><span>자금 현황</span></a>
+    <a href="#results" data-tab="results"><span>손익·프로젝트</span></a>
+    <a href="#reports" data-tab="reports"><span>보고서</span><span class="rn" id="rn-reports" hidden></span></a>
+    <a href="#closing" data-tab="closing"><span>결산·세금</span><span class="rn" id="rn-closing" hidden></span></a>
+    <a href="#data" data-tab="data"><span>자료 수집</span><span class="rn bad" id="rn-data" hidden></span></a>
+    <span class="rail-foot" id="rail-foot"></span>
+  </nav>
+  <div class="maincol">
   <header class="bar">
     <div class="bar-in">
-      <span class="brand">회사 현황</span>
-      <span class="who" id="who"></span>
+      <div class="find" role="search">
+        <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트 번호, 거래처, 화면 이름으로 찾기" autocomplete="off" aria-label="어디서든 찾기" aria-controls="find-list" aria-expanded="false">
+        <kbd class="find-key" aria-hidden="true">/</kbd>
+        <ul class="find-list" id="find-list" role="listbox" hidden></ul>
+      </div>
+      <span class="asof" id="asof"></span>
+      <button type="button" class="btn pri" id="log-open">+ 일지 적기 <kbd aria-hidden="true">J</kbd></button>
+      <button type="button" class="btn" id="collect" disabled>자료 수집</button>
+      <button type="button" class="btn ghost" id="changes-open">바뀐 점</button>
+      <span class="who" id="who" hidden></span>
     </div>
   </header>
-  <div class="shell">
-  <nav class="tabs" aria-label="화면">
-    <span class="grp">매일 보는 것</span>
-    <a href="#home" data-tab="home">현황</a>
-    <a href="#own" data-tab="own">본인 확인표</a>
-    <a href="#pay" data-tab="pay">지급</a>
-    <a href="#log" data-tab="log">업무일지</a>
-    <span class="grp">보고</span>
-    <a href="#report" data-tab="report">대표 보고</a>
-    <a href="#mgmt" data-tab="mgmt">경영관리 보고</a>
-    <a href="#cost" data-tab="cost">비용표</a>
-    <span class="grp">결산·자료</span>
-    <a href="#closing" data-tab="closing">결산·세금</a>
-    <a href="#data" data-tab="data">자료</a>
-  </nav>
   <main>
-    <div class="page" id="page-home">
-      <div id="figures"></div>
+    <div class="page" id="page-today">
+      <div class="page-head"><h1>오늘 할 일</h1><span class="meta" id="today-meta">모든 화면의 할 일을 여기 모았습니다</span></div>
       <div id="wl-alert"></div>
-      <div class="collect">
-        <button type="button" id="collect" disabled>지금 모으기</button>
-        <p class="status" id="status">확장 프로그램 확인 중…</p>
-        <p class="status" id="cloud"></p>
-      </div>
-      <div id="run"></div>
-      <div class="seg home-seg no-print" role="group" aria-label="현황 부분"><button type="button" class="seg-btn" data-hpart="sources" aria-pressed="true">받은 자료</button><button type="button" class="seg-btn" data-hpart="checks" aria-pressed="false">점검</button></div>
-      <div id="sources"></div>
-      <div id="checks" hidden></div>
-    </div>
-    <div class="page" id="page-own" hidden>
-      <div id="own"></div>
-    </div>
-    <div class="page" id="page-report" hidden>
-      <div id="report"></div>
-    </div>
-    <div class="page" id="page-mgmt" hidden>
-      <div id="mgmt"></div>
-    </div>
-    <div class="page" id="page-cost" hidden>
-      <div id="cost"></div>
+      <div class="pane" data-pane="todo" data-own="todo"><div id="own"></div></div>
     </div>
     <div class="page" id="page-log" hidden>
-      <div id="worklog"></div>
+      <div class="pane"><div id="worklog"></div></div>
     </div>
-    <div class="page" id="page-pay" hidden>
-      <div id="transfer"></div>
+    <div class="page" id="page-money" hidden>
+      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span></div>
+      <div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">자금 흐름</button><button type="button" class="seg-btn" data-go="money/pay">대량이체</button></div>
+      <div class="pane" data-pane="cash" data-own="cash"></div>
+      <div class="pane" data-pane="pay" hidden><div id="transfer"></div></div>
+    </div>
+    <div class="page" id="page-results" hidden>
+      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span></div>
+      <div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/pl">매출·이익</button><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div>
+      <div class="pane" data-pane="pl" data-own="pl"></div>
+      <div class="pane" data-pane="proj" data-own="proj" hidden></div>
+      <div class="pane" data-pane="cost" hidden><div id="cost"></div></div>
+    </div>
+    <div class="page" id="page-reports" hidden>
+      <div class="page-head"><h1>보고서</h1><span class="meta">대표 보고·경영관리 보고·업무 보고를 한곳에서</span></div>
+      <div class="seg menu-seg no-print" role="group" aria-label="보고서 종류"><button type="button" class="seg-btn" data-go="reports/list">목록</button><button type="button" class="seg-btn" data-go="report">대표 보고</button><button type="button" class="seg-btn" data-go="mgmt">경영관리 보고</button><button type="button" class="seg-btn" data-go="log/report">업무 보고</button></div>
+      <div class="pane" data-pane="list"><div id="report-list"></div></div>
+      <div class="pane" data-pane="report" hidden><div id="report"></div></div>
+      <div class="pane" data-pane="mgmt" hidden><div id="mgmt"></div></div>
     </div>
     <div class="page" id="page-closing" hidden>
-      <div id="closing"></div>
+      <div class="pane"><div id="closing"></div></div>
     </div>
     <div class="page" id="page-data" hidden>
-      <div id="overview"></div>
-      <div class="tools">
-        <div id="upload"></div>
-        <div id="backup"></div>
-      </div>
+      <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span></div>
+      <div id="figures"></div>
+      <div id="run"></div>
+      <p class="status" id="cloud"></p>
+      <div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">받은 자료</button><button type="button" class="seg-btn" data-go="data/checks">점검</button><button type="button" class="seg-btn" data-go="data/upload">엑셀 올리기·백업</button></div>
+      <div class="pane" data-pane="sources"><div id="sources"></div><div id="overview"></div></div>
+      <div class="pane" data-pane="checks" hidden><div id="checks"></div><div class="own-slot" data-own="check"></div></div>
+      <div class="pane" data-pane="upload" hidden><div class="tools"><div id="upload"></div><div id="backup"></div></div></div>
     </div>
   </main>
   </div>
+  </div>
+  <nav class="tabbar no-print" aria-label="휴대폰 메뉴">
+    <a href="#today" data-tab="today">오늘</a>
+    <a href="#money" data-tab="money">자금</a>
+    <button type="button" id="log-open-m" class="tb-log">+ 일지</button>
+    <a href="#reports" data-tab="reports">보고서</a>
+    <button type="button" id="more-open" class="tb-more" aria-haspopup="true" aria-expanded="false">더 보기</button>
+  </nav>
+  <div class="more-menu" id="more-menu" hidden>
+    <a href="#log" data-tab="log">업무일지</a><a href="#results" data-tab="results">손익·프로젝트</a><a href="#closing" data-tab="closing">결산·세금</a><a href="#data" data-tab="data">자료 수집</a>
+  </div>
+  <aside class="drawer" id="log-drawer" aria-hidden="true" aria-label="일지 적기"><div class="drawer-h"><h2>일지 적기</h2><button type="button" class="btn sm" id="log-close">닫기</button></div><div class="drawer-b" id="log-drawer-body"></div></aside>
+  <dialog class="ed-dialog changes" id="changes"><form method="dialog"><h2>바뀐 점</h2><ul class="changes-list" id="changes-list"></ul><div class="ed-btns"><button class="tool-btn primary">닫기</button></div></form></dialog>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

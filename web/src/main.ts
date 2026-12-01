@@ -1,7 +1,8 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
-import { watchFit, resetFit } from "./fit";
+import { watchFit, resetFit, fitPage } from "./fit";
+import { mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderIntegrity, renderSources, homeFigures, renderHomeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
@@ -56,32 +57,27 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 메뉴: 주소의 #home·#own·#report·#mgmt·#cost·#log·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "own", "report", "mgmt", "cost", "log", "pay", "closing", "data"] as const;
-function showTab() {
-  // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
-  const [want = "", sub] = location.hash.slice(1).split("/");
-  const tab = (TABS as readonly string[]).includes(want) ? want : "home";
-  for (const t of TABS) $(`page-${t}`).hidden = t !== tab;
-  document.querySelectorAll<HTMLAnchorElement>(".tabs a").forEach((a) => {
-    if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  });
-  // 폰에서 메뉴 줄이 옆으로 밀려 있으면 지금 칸이 보이게 한다.
-  const cur = document.querySelector<HTMLElement>(".tabs a[aria-current]"), bar = cur?.parentElement;
-  if (cur && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2;
-  if (!sub) { window.scrollTo(0, 0); resetFit($(`page-${tab}`)); }
-}
-window.addEventListener("hashchange", showTab);
-showTab();
-// 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
-watchFit(TABS.map((t) => $(`page-${t}`)));
-// 현황: 받은 자료 / 점검 중 하나만
-document.querySelector(".home-seg")?.addEventListener("click", (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-hpart]");
-  if (!b) return;
-  for (const k of ["sources", "checks"]) $(k).hidden = k !== b.dataset.hpart;
-  document.querySelectorAll<HTMLButtonElement>(".home-seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+// 사이트 틀(shell.ts): 메뉴 7개, 위 줄(찾기·일지 적기·자료 수집·바뀐 점). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
+const shell = mountShell({
+  ownEl: $("own"),
+  setOwnPart: (p) => own.setPart(p),
+  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (!/^#own\//.test(location.hash)) resetFit(page); },
+  openLog: () => { location.hash = "#log/write"; },
+  findIndex,
 });
+// 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
+watchFit(MENUS.map((t) => $(`page-${t}`)));
+
+/** 어디서든 찾기: 화면 이름 + 프로젝트(번호·이름·거래처) + 회수 기일 지난 채권 거래처. */
+function findIndex(): FindItem[] {
+  const screens: FindItem[] = ([["오늘 할 일", "#today"], ["업무일지", "#log"], ["일지 적기", "#log/write"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
+    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["세법 기준", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
+    .map(([title, hash]) => ({ kind: "화면", title, hash }));
+  const m = own.state().data?.model;
+  const projects: FindItem[] = (m?.projects ?? []).map((x) => ({ kind: "프로젝트", title: `${x.id} ${x.name}`, sub: x.client, hash: `#own/proj-${x.id}` }));
+  const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}` }));
+  return [...screens, ...projects, ...ar];
+}
 
 type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -185,6 +181,7 @@ const recalc = makeRecalc([
   { name: "결산", run: async ({ all }) => { closingModel = await closing.show(all).catch(() => null); } },
   { name: "본인 확인표", run: async ({ all }) => {
     await own.show(all).catch(() => {});
+    shell.refresh();
     // 배당 판단 「함께 본 것」: 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 달말 잔액을 결산 칸에 넘긴다.
     const six = withExpected(own.state().data?.model.sixMonths ?? []);
     const low = six.length ? six.reduce((x, f) => (f.endExp < x.endExp ? f : x)) : null;
@@ -193,10 +190,21 @@ const recalc = makeRecalc([
   { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); } },
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
-    $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0));
+    const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
+    $("figures").innerHTML = renderHomeFigures(hf);
+    // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
+    const adv = own.state().data?.model.advice ?? [];
+    shell.badge("today", adv.length ? String(adv.length) : "");
+    shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
+    shell.badge("data", hf.problems ? String(hf.problems) : "");
+    shell.asOf(hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함", hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 
+/** 「12월 1일 09:00」(서울) */
+function whenKo(iso: string) { const d = new Date(iso); if (isNaN(+d)) return iso; const p = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return `${g("month")}월 ${g("day")}일 ${g("hour")}:${g("minute")}`; }
+/** 「 · 3시간 전」 */
+function agoKo(iso: string) { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (!(m >= 0)) return ""; return ` · ${m < 60 ? `${m}분` : m < 48 * 60 ? `${Math.round(m / 60)}시간` : `${Math.round(m / 1440)}일`} 전`; }
 /** 오늘(서울) YYYYMMDD. */
 function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, ""); }
 
@@ -223,7 +231,7 @@ async function watchRun() {
     // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
     $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함") });
     btn.disabled = r.value.running;
-    btn.textContent = r.value.running ? "모으는 중…" : "지금 모으기";
+    btn.textContent = r.value.running ? "수집 중…" : "자료 수집";
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);

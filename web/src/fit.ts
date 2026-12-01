@@ -8,7 +8,8 @@ const TOP = ".block-head, .paper-head, .paper-meta, .figs, .collect, #figures, #
 
 /** 한 자식만 감싸는 껍데기는 건너 내려가 실제 내용이 나란한 곳을 찾는다. */
 function flowOf(page: HTMLElement): HTMLElement {
-  let el = page;
+  // 부분(.pane)이 여럿이면 지금 보이는 부분 안에서만 감싼다(위 제목·부분 단추는 그대로 위에).
+  let el = page.querySelector<HTMLElement>(":scope > .pane:not([hidden])") ?? page;
   for (let i = 0; i < 4; i++) {
     const kids = Array.from(el.children).filter((c) => !(c as HTMLElement).hidden && !c.classList.contains("fit-scroll")) as HTMLElement[];
     const scroll = el.querySelector(":scope > .fit-scroll");
