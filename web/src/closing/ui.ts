@@ -7,8 +7,8 @@ import type { ClosingModel } from "./build";
 import { buildTaxes, renderTaxes } from "./taxes";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
-import { lawModel, renderLaw } from "./lawview";
-import { RULE_KEYS, parseRule, rule, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
+import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
+import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
 import { corpTaxCsvAnswers, fixedAssetCsvAnswers, shareholderCsvAnswers } from "./oldinput";
 
 /** 예전 프로그램 파일 → 답에 합칠 것. 주주는 기존 주주 칸을 모두 바꾼다. */
@@ -38,7 +38,7 @@ export async function confirmRules(
   const add: Record<string, Confirmed> = {};
   for (const [k, text] of picks) {
     const value = text === null ? rule(k, year).value : parseRule(k, text);
-    if (value === null) return { ok: false, error: `값을 읽지 못했습니다: ${text} (예: ${showRule(k, rule(k, year).value)})` };
+    if (value === null) return { ok: false, error: `「${ruleLabel(k)}」 값이 비었거나 맞지 않습니다. 숫자를 넣고, 구간은 위 줄보다 큰 상한으로, 세율은 0~100%로 넣어 주세요. (지금 값: ${showRule(k, rule(k, year).value)})` };
     add[k] = { ...meta, src: meta.src.trim(), who: meta.who.trim(), value };
   }
   const all = ((await b.get(RULES).catch(() => undefined)) as Confirms | undefined) ?? {};
@@ -158,6 +158,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     busy = "";
     await redraw();
   };
+  wireLaw(el);
   el.addEventListener("submit", async (ev) => {
     const formEl = ev.target as HTMLElement;
     if (formEl.matches("form.law-form")) {
@@ -165,8 +166,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const msg = formEl.querySelector<HTMLElement>("[data-law-msg]")!;
       const val = (sel: string) => formEl.querySelector<HTMLInputElement | HTMLSelectElement>(sel)?.value ?? "";
       const picks = Array.from(formEl.querySelectorAll<HTMLInputElement>("input[data-rk]")).filter((c) => c.checked).map((c): [RuleKey, string | null] => {
-        const k = c.dataset.rk as RuleKey, f = formEl.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-rv="${k}"]`);
-        return [k, f ? f.value : null];
+        const k = c.dataset.rk as RuleKey;
+        return [k, readRuleInput(formEl, k)];
       });
       const year = model?.st.year ?? Number(today.slice(0, 4));
       let r: Awaited<ReturnType<typeof confirmRules>>;

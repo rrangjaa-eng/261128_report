@@ -1059,6 +1059,15 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .law-form input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; padding: 0; flex: none; align-self: center; }
 .law-form .law-val { margin: 4px 0; }
 .law-form .law-item .meta { overflow-wrap: anywhere; }
+/* 값 고치기 칸(2026-12-01): 글 대신 숫자 칸·구간 줄 */
+.law-form .law-num { display: inline-flex; align-items: center; gap: 4px; }
+.law-form input.law-won { width: 12em; max-width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.law-form input.law-pct { width: 6em; text-align: right; font-variant-numeric: tabular-nums; }
+.law-form table.law-br { border-collapse: collapse; margin: 2px 0 4px; }
+.law-form table.law-br th { font-weight: 600; font-size: 12px; color: var(--muted); text-align: left; padding: 2px 8px 2px 0; border-bottom: 1px solid var(--rule, #c8c8c8); }
+.law-form table.law-br td { padding: 3px 8px 3px 0; white-space: nowrap; }
+.law-form button.law-del, .law-form button.law-add { font: inherit; font-size: 13px; background: none; border: 0; border-bottom: 1px solid var(--muted); padding: 0; color: var(--ink); cursor: pointer; min-height: 0; }
+@media (max-width: 640px) { .law-form input.law-won { width: 9.5em; } .law-form table.law-br td { padding-right: 4px; } }
 .closing .cpart[data-part="law"] .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
 .closing .cpart[data-part="law"] .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 /* 2026-12-01: 좁은 화면(휴대폰·작은 창)에서 메뉴를 옆으로 숨기지 않는다. 9개를 모두 줄바꿈해 보인다(결산·세금·자료가 안 보이던 문제). */

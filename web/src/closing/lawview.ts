@@ -7,7 +7,7 @@ import { RULE_KEYS, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleKey, 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || "모름");
 
-export interface LawRow { key: RuleKey; label: string; shown: string; kind: string; status: RuleStatus; note: string; article: string; watch: string }
+export interface LawRow { key: RuleKey; label: string; shown: string; value: unknown; kind: string; status: RuleStatus; note: string; article: string; watch: string }
 export interface LawModel {
   year: number; rows: LawRow[]; needs: number;
   /** 마지막으로 전부 확인을 해 본 결과 한 줄과 실패 이유. */
@@ -22,7 +22,7 @@ export function lawModel(year: number, store: WatchStore | undefined, rows?: Wat
     const watch = failed.has(article) ? `조문을 못 받음: ${failed.get(article)}`
       : !it ? "조문을 아직 받지 않음"
       : `${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)} · ${it.miss[key] ? `지금 값이 조문에 안 보임(조문 숫자 ${it.nums})` : it.changedAt ? `${iso(it.changedAt)}에 글이 바뀐 것을 봄` : ruleKind(key) === "표" ? "글이 그대로임" : "지금 값이 조문에 있음"}`;
-    return { key, label: ruleLabel(key), shown: showRule(key, r.value), kind: ruleKind(key), status: r.status, note: r.note, article, watch };
+    return { key, label: ruleLabel(key), shown: showRule(key, r.value), value: r.value, kind: ruleKind(key), status: r.status, note: r.note, article, watch };
   });
   const t = store?.lastTry;
   const last = !t ? "아직 한 번도 확인하지 않았습니다."
@@ -44,13 +44,30 @@ const ASK = [
   "우리 회사에 특례(중소기업·창업 감면 등)로 다른 값이 적용되는 항목이 있는지",
 ];
 
+// 값 고치기(2026-12-01 사용자: 글로 고치지 말고 숫자 등으로): 원·비율은 숫자 칸 하나, 구간은 「상한 원까지 세율 %」 줄들과 줄 더하기·빼기.
+const won = (n: number) => (Number.isFinite(n) ? n.toLocaleString("ko-KR") : "");
+const pctNum = (r: number) => String(+(r * 100).toFixed(4));
+const wonIn = (attr: string, v: string, label: string) =>
+  `<input ${attr} type="text" inputmode="numeric" autocomplete="off" value="${v}" aria-label="${esc(label)}" class="law-won">`;
+const pctIn = (attr: string, v: string, label: string) =>
+  `<input ${attr} type="number" inputmode="decimal" min="0" max="100" step="any" value="${v}" aria-label="${esc(label)}" class="law-pct">`;
+function bracketRow(hi: string, rate: string, label: string, last = false): string {
+  return last
+    ? `<tr data-br-last><td>그 위 전부</td><td>${pctIn("data-rate", rate, `${label} 맨 위 구간 세율`)} %</td><td></td></tr>`
+    : `<tr><td>${wonIn("data-hi", hi, `${label} 구간 상한`)} 원까지</td><td>${pctIn("data-rate", rate, `${label} 구간 세율`)} %</td><td><button type="button" class="law-del" data-br-del>빼기</button></td></tr>`;
+}
+function valueInput(r: LawRow): string {
+  if (r.kind === "표") return `<span class="meta">표는 코드에 들어 있어 값은 고치지 않고 확인만 합니다.</span>`;
+  if (r.kind === "원") return `<span class="law-num" data-rv="${r.key}" data-kind="원">${wonIn("data-n", won(Number(r.value)), `${r.label} 금액`)} 원</span>`;
+  if (r.kind === "비율") return `<span class="law-num" data-rv="${r.key}" data-kind="비율">${pctIn("data-n", pctNum(Number(r.value)), `${r.label} 비율`)} %</span>`;
+  const rows = (r.value as [number, number][]).map(([hi, rate]) => bracketRow(won(hi), pctNum(rate), r.label, !Number.isFinite(hi))).join("");
+  return `<div data-rv="${r.key}" data-kind="구간"><table class="law-br"><thead><tr><th>과세표준</th><th>세율</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+<button type="button" class="law-add" data-br-add>구간 한 줄 더하기</button></div>`;
+}
+
 function item(r: LawRow): string {
   const cls = r.status === "확인 필요" ? "is-check" : "is-in";
-  const input = r.kind === "표"
-    ? `<span class="meta">표는 코드에 들어 있어 값은 고치지 않고 확인만 합니다.</span>`
-    : r.kind === "구간"
-      ? `<textarea data-rv="${r.key}" rows="${Math.min(8, Math.ceil(r.shown.length / 30) + 1)}" aria-label="${esc(r.label)} 값">${esc(r.shown)}</textarea>`
-      : `<input data-rv="${r.key}" type="text" value="${esc(r.shown)}" aria-label="${esc(r.label)} 값">`;
+  const input = valueInput(r);
   return `<li class="law-item"><label class="item-head"><input type="checkbox" data-rk="${r.key}"><span class="tag ${cls}">${r.status}</span><b>${esc(r.label)}</b></label>
 <div class="law-val">${input}</div>
 <p class="meta">${esc(r.article)} · ${esc(r.watch)}${r.note ? ` · ${esc(r.note)}` : ""}</p></li>`;
@@ -86,4 +103,52 @@ ${m.fails.length ? `<details class="lines" data-key="law-fails" open><summary>�
 ${form}
 <details class="lines" data-key="law-words"><summary>쉬운 뜻 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="law-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
+}
+
+/** 값 칸을 저장용 글(showRule 모양)로 읽는다. parseRule이 다시 값으로 바꾸고 검사한다. 칸이 없으면 null. */
+export function readRuleInput(form: ParentNode, key: RuleKey): string | null {
+  const box = form.querySelector<HTMLElement>(`[data-rv="${key}"]`);
+  if (!box) return null;
+  const v = (i: HTMLInputElement | null) => (i?.value ?? "").trim();
+  const kind = box.dataset.kind;
+  if (kind === "원") return `${v(box.querySelector("input[data-n]"))}원`;
+  if (kind === "비율") return `${v(box.querySelector("input[data-n]"))}%`;
+  return Array.from(box.querySelectorAll<HTMLTableRowElement>("tbody tr")).map((tr) =>
+    `${tr.hasAttribute("data-br-last") ? "그 위" : `${v(tr.querySelector("input[data-hi]"))}원까지`} ${v(tr.querySelector("input[data-rate]"))}%`).join(" / ");
+}
+
+/** 세법 기준 칸 동작: 값을 고치면 그 항목을 체크하고, 금액은 쉼표를 넣어 보이며, 구간 줄을 더하고 뺀다. el에 한 번만 붙인다. */
+export function wireLaw(el: HTMLElement): void {
+  el.addEventListener("input", (ev) => {
+    const t = ev.target as HTMLInputElement;
+    const li = t.closest?.(".law-form .law-item");
+    if (!li || !t.matches("input[data-n], input[data-hi], input[data-rate]")) return;
+    const c = li.querySelector<HTMLInputElement>("input[data-rk]");
+    if (c) c.checked = true;
+    if (t.classList.contains("law-won")) {
+      // 숫자만 남기고 쉼표를 다시 넣는다. 커서는 오른쪽에서 센 자리를 지킨다.
+      const fromEnd = t.value.length - (t.selectionStart ?? t.value.length);
+      const digits = t.value.replace(/\D/g, "");
+      t.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+      const at = Math.max(0, t.value.length - fromEnd);
+      try { t.setSelectionRange(at, at); } catch { /* 일부 칸은 커서 위치를 못 줌 */ }
+    }
+  });
+  el.addEventListener("click", (ev) => {
+    const t = ev.target as HTMLElement;
+    const li = t.closest?.(".law-form .law-item");
+    if (!li) return;
+    const tick = () => { const c = li.querySelector<HTMLInputElement>("input[data-rk]"); if (c) c.checked = true; };
+    if (t.closest("[data-br-add]")) {
+      const body = li.querySelector("tbody"), last = body?.querySelector("tr[data-br-last]");
+      if (!body || !last) return;
+      const label = li.querySelector("b")?.textContent ?? "";
+      last.insertAdjacentHTML("beforebegin", bracketRow("", "", label));
+      (last.previousElementSibling?.querySelector("input[data-hi]") as HTMLInputElement | null)?.focus();
+      tick();
+    } else if (t.closest("[data-br-del]")) {
+      t.closest("tr")?.remove();
+      tick();
+    }
+  });
 }
