@@ -45,6 +45,12 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
 /** 일지 적기 서랍(사이트 틀, 2026-12-01). */
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
 
+/** 관련 프로젝트 고르기 칸의 선택지. 비워 둘 수 있게 맨 앞은 「고르지 않음」. */
+function projOptsHtml(ps: { id: string; name: string }[], cur?: string | null): string {
+  const o = (v: string, t: string, on = false) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(t)}</option>`;
+  return o("", "고르지 않음") + ps.map((p) => o(p.id, p.name ? `${p.id} ${p.name}` : p.id, p.id === cur)).join("");
+}
+
 export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: () => string; fetchFn?: typeof fetch; onChange?: () => void; drawer?: LogDrawer; projects?: () => { id: string; name: string }[] } = {}): WorklogPage {
   const today = opts.today ?? todayIso;
   const store = makeWorklogStore(backend, opts.fetchFn);
@@ -171,7 +177,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  ${caseBox}
 </div>
 <label class="ed-field"><span>처리 내용</span><textarea name="action" rows="3" placeholder="무엇이 문제였고 어떻게 했는지. 대표 보고에 이 글이 그대로 나갑니다.">${esc(d.action ?? "")}</textarea></label>
-<label class="ed-field wl-opt"><span>관련 프로젝트 <small>(선택) 비워 두어도 됩니다</small></span><select name="project">${opt("", "고르지 않음")}${projOpts.map((p) => opt(p.id, p.name ? `${p.id} ${p.name}` : p.id, p.id === e.project)).join("")}</select></label>
+<div class="ed-field wl-opt"><span class="lab">관련 프로젝트 <small>(선택) 비워 두어도 됩니다</small></span>
+ <div class="wl-grid"><input type="search" id="wl-proj-q" placeholder="번호·이름으로 찾기" aria-label="프로젝트 찾기"><select name="project" aria-label="관련 프로젝트">${projOptsHtml(projOpts, e.project)}</select></div></div>
 ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
 </fieldset>`;
     return `<form class="wl-form" id="wl-form" novalidate data-ceocases="${esc(wl.cases.filter((c) => ceoInvolved(wl, { caseId: c.id })).map((c) => c.id).join(" "))}">
@@ -539,6 +546,14 @@ ${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? caseP
   function closeDrawer() { if (!dr || !drOpen) return; drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer(); }
   function goWrite(pre: typeof prefill) { prefill = pre; editing = null; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
 
+  /** 그린 뒤에 프로젝트 목록이 생겼으면(첫 화면이 자료 계산보다 먼저 그려진 경우) 고르기 칸을 다시 채운다. */
+  function fillProjects(sel: HTMLSelectElement) {
+    if (sel.options.length > 1) return;
+    const ps = opts.projects?.() ?? [];
+    if (ps.length) sel.innerHTML = projOptsHtml(ps, sel.value);
+  }
+  for (const r of [el, ...(dr ? [dr] : [])]) r.addEventListener("focusin", (ev) => { const t = ev.target as HTMLElement; if (t.id === "wl-proj-q" || (t as HTMLSelectElement).name === "project") { const sel = t.closest("form")?.querySelector<HTMLSelectElement>("[name=project]"); if (sel) fillProjects(sel); } });
+
   // ───────── 누르기 ─────────
   const roots = [el, ...(dr ? [dr] : [])];
   const on = (type: string, fn: (ev: Event, R: HTMLElement) => unknown) => { for (const r of roots) r.addEventListener(type, (ev) => fn(ev, r)); };
@@ -710,6 +725,15 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     const x = ev.target as HTMLInputElement;
     if (x.name === "text" && x.form?.id === "wl-form") { const h = R.querySelector("#wl-area-why"); if (h && !(x.form.querySelector("[name=area]") as HTMLInputElement).value) h.textContent = areaHint(x.value, (x.form.querySelector("[name=caseId]") as HTMLSelectElement).value || null); }
     else if (x.id === "wl-case-filter") { caseQ = x.value.trim(); const pos = x.selectionStart; render(); const y = el.querySelector<HTMLInputElement>("#wl-case-filter")!; y.focus(); y.setSelectionRange(pos, pos); }
+    else if (x.id === "wl-proj-q") {
+      // 프로젝트 목록은 자료 계산이 끝난 뒤에 생긴다. 화면을 먼저 그렸으면 찾을 때 채운다.
+      const sel = R.querySelector<HTMLSelectElement>("[name=project]")!;
+      fillProjects(sel);
+      const q = x.value.trim().toLowerCase();
+      for (const o of Array.from(sel.options)) o.hidden = !!q && !!o.value && !o.text.toLowerCase().includes(q);
+      const first = Array.from(sel.options).find((o) => !o.hidden && o.value);
+      sel.value = q ? first?.value ?? "" : sel.value;
+    }
     else if (x.id === "wl-case-q") {
       const q = x.value.trim(), sel = R.querySelector<HTMLSelectElement>("[name=caseId]")!;
       for (const o of Array.from(sel.options)) o.hidden = !!q && !!o.value && o.value !== "__new" && !o.text.includes(q);
