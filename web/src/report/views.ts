@@ -159,7 +159,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     fig("이번 금요일 출금", `${md(m.fourWeeks.payDate)} · ${m.payouts.filter((x) => x.checked).length + st.added.size}건`, wonU(pj.payTotal), "pay"),
     fig(`${month(s.month)} 매출`, s.complete ? "마감" : "아직 다 안 들어옴", wonU(s.sales), "sales"),
     fig(`${month(s.month)} 이익`, p.month.provisional ? "잠정 · 비용 입력 진행 중" : p.month.complete ? "마감" : "아직 다 안 들어옴", wonU(profitMonth), "profit-month", profitMonth < 0 ? " is-bad" : ""),
-    fig("약속일 지난 미수", `${m.overdue.length}건`, wonU(sum(m.overdue)), "ar", m.overdue.length ? " is-warn" : ""),
+    fig("연체 매출채권", `${m.overdue.length}건`, wonU(sum(m.overdue)), "ar", m.overdue.length ? " is-warn" : ""),
   ].join("")}</dl>`;
 
   // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
