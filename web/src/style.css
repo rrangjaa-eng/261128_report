@@ -473,6 +473,24 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .fix-list .meta { margin: 8px 10px; }
 .fix-opt { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px; font-size: 14px; border-bottom: 1px solid #eef1f4; cursor: pointer; }
 .fix-opt:last-of-type { border-bottom: 0; }
+.fix-opt .sub { display: block; font-size: 12px; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+.fix-opt b { font-weight: 600; }
+.fix-opt input { flex: none; }
+/* 고르는 창: 위 「이 건」(잇는 쪽 원자료) → 아래 「고를 것」(후보). 창이 길면 창 안에서 스크롤. */
+.fix-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
+.fix-side { margin-top: 12px; padding: 10px 12px; border: 1px solid #d5dae0; border-radius: 4px; background: #f7f8fa; }
+.fix-side h3 { font-size: 14px; margin: 0 0 6px; }
+.fix-side h3 .meta { font-weight: 400; font-size: 12px; margin-left: 4px; }
+.fix-side .fix-list { background: #fff; max-height: 40vh; }
+.fix-facts { margin: 0; font-size: 13px; }
+.fix-facts div { display: flex; gap: 8px; padding: 2px 0; }
+.fix-facts dt { flex: none; width: 8em; color: var(--muted); word-break: keep-all; }
+.fix-facts dd { margin: 0; overflow-wrap: anywhere; }
+.fix-table { margin-top: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; background: #fff; border: 1px solid #e3e7ec; }
+.fix-table table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.fix-table th, .fix-table td { padding: 4px 8px; border-bottom: 1px solid #eef1f4; text-align: left; }
+.fix-table .n { text-align: right; }
+.fix-arrow { margin: 8px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
 @media print { .fix-btn, .fix-dialog { display: none !important; } }
 @media print { .report-edits, .ed-dialog, .report-edit-tip, sup.ed { display: none !important; } .report-doc.editing tr[data-edit] { outline: 0; } }
 

@@ -88,7 +88,15 @@ describe("본인 확인표: 점검 줄에 고치기 버튼, 고치면 「직접 
   it("못 이은 인트라넷 거래처 줄에 [잇기], 고를 거래처는 장부의 코드·이름", () => {
     const d = buildOwn(caps(), "20261130", { minCash: null })!;
     expect(tradeCheck()?.rows).toEqual([expect.objectContaining({ "인트라넷 거래처": "비 주식회사 지점", _fix: "trades|비 주식회사 지점" })]);
-    expect(d.fixOptions.trades).toEqual(expect.arrayContaining([{ code: "1", name: "A" }, { code: "2", name: "B" }]));
+    // 고를 후보마다 비교할 근거(장부 줄 수, 마지막 전표일·계정)가 붙는다. 대신 골라 주지는 않는다.
+    expect(d.fixOptions.trades.map((t) => [t.v, t.name, t.label, t.sub])).toEqual([["1", "A", "A (1)", "장부 2줄 · 마지막 2026-11-10 용역매출"], ["2", "B", "B (2)", "장부 2줄 · 마지막 2026-11-20 보통예금"]]);
+    // 이 건(잇는 쪽)의 원자료와 방향: 그 이름으로 올라온 지급 요청.
+    const sub = d.fixOptions.subjects["trades|비 주식회사 지점"]!;
+    expect(sub.from).toContain("인트라넷 지급요청서");
+    expect(sub.to).toContain("위하고 거래처코드");
+    expect(sub.facts).toEqual([["인트라넷 거래처", "비 주식회사 지점"], ["이 이름의 지급 요청", "1건 · 합계 110원"], ["지금 상태", "장부·자금계획에 없음"]]);
+    expect(sub.table).toEqual({ heads: ["번호", "등록일", "금액(원)", "행사명", "품목"], rows: [["1", "2026-11-25", 110, "[P1] 행사", ""]] });
+    expect(tradeCheck()?.rows?.[0]).toMatchObject({ "요청 건수": "1", "요청 합계(원)": 110, "최근 등록일": "2026-11-25" });
     const html = renderOwn(d.model, { added: new Set() }, "check");
     expect(html).toContain(`data-fix="trades" data-key="비 주식회사 지점">잇기</button>`);
     expect(html).toContain(`id="fix-dialog"`);

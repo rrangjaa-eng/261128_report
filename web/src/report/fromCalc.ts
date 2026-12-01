@@ -40,11 +40,18 @@ import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "..
 import type { CheckResult } from "../calc/checks";
 
 /** 점검에서 직접 고칠 때 고를 수 있는 것들(화면의 고르기 창이 씀). */
+/** 고르는 창에 보일 표 한 장(원자료 그대로). */
+export interface FixTable { heads: string[]; rows: (string | number)[][]; more?: number }
+/** 고칠 건(잇는 쪽)의 근거: 어느 자료의 무엇을(from) 어느 자료의 무엇에(to) 잇는지, 그 건의 원자료. 열쇠는 "종류|열쇠"(_fix 와 같음). */
+export interface FixSubject { from: string; to: string; facts: [string, string][]; table?: FixTable }
+/** 고를 후보 한 개: 값(v), 한 줄 이름(label), 비교할 근거(sub). */
+export interface FixOption { v: string; label: string; sub?: string; name?: string }
 export interface FixOptions {
-  trades: { code: string; name: string }[];
-  projects: { proNum: string; label: string }[];
-  plans: Record<string, { key: string; label: string }[]>;
-  vouchers: Record<string, { key: string; label: string }[]>;
+  trades: FixOption[];
+  projects: FixOption[];
+  plans: Record<string, FixOption[]>;
+  vouchers: Record<string, FixOption[]>;
+  subjects: Record<string, FixSubject>;
 }
 export interface OwnData { model: ReportModel; missing: string[]; fixOptions: FixOptions }
 
@@ -550,7 +557,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
     "dup-vouchers": dup.groups.map((g) => ({ 날짜: iso(g.date), 거래처: g.tradeName, 전표번호: g.vouchers.join(" · "), "금액(원)": g.amount, _fix: `seen|${dupKey(g)}` })),
     // 이름으로 코드를 못 찾은 지급 요청 거래처: 본인이 위하고 거래처를 골라 잇는다(열쇠 = 인트라넷에 적힌 이름 그대로).
-    "trade-codes": (tradeCheck.rows ?? []).map((r) => ({ "인트라넷 거래처": String(r.name ?? ""), 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), _fix: `trades|${String(r.name ?? "")}` })),
+    "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": rs.reduce((t, x) => t + (parseLooseAmount(x.금액) ?? 0), 0), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), _fix: `trades|${String(r.name ?? "")}` }; }),
     "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "장부 잔액(원)": u.balance, "자금계획 지급(원)": u.planned, "모자란 금액(원)": u.gap })),
     "collection-days": coll.habits.filter((h) => h.avgDays > 60).map((h) => ({ 거래처코드: h.tradeCode, 거래처: h.tradeName, "다 받은 건수": String(h.count), "평균 걸린 날": String(Math.round(h.avgDays)), "가장 늦은 날": String(h.maxDays), "금액(원)": h.amount })),
     [late.check.id]: late.months.flatMap((mo) => mo.findings.map((f) => ({ 달: isoM(f.month), 항목: f.label, 구분: f.kind, "그달 장부(원)": f.amount }))),
@@ -631,15 +638,79 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${mine.length}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 줄마다 되돌릴 수 있습니다.`, rows: mine });
   // 고르기 창에 보일 후보. 거래처는 장부·자금계획에 나온 (코드, 이름) 전부. 프로젝트는 행사명에 [코드]가 없거나 그 코드가 장부에 아직 없는 인트라넷 프로젝트만
   // (이미 장부와 이어진 프로젝트에 또 이으면 예산이 두 번 잡히므로).
-  const tradeOpt = new Map<string, string>();
-  for (const x of [...(prev.lines ?? []), ...lines, ...plan.items]) { const k = tradeKey(x.tradeCode); if (k && x.tradeName) tradeOpt.set(k, x.tradeName); }
+  const wonS = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  const allLines = [...(prev.lines ?? []), ...lines];
+  // 위하고 거래처(코드)마다 장부에서 볼 수 있는 것: 전표 줄 수, 마지막 전표일·계정·적요. 이름이 아니라 이 근거로 고르게 한다.
+  const tradeOpt = new Map<string, { name: string; n: number; last: string; acct: string; memo: string; plan: number }>();
+  const tOf = (code: string, name: string) => { const k = tradeKey(code); if (!k || !name) return null; let t = tradeOpt.get(k); if (!t) tradeOpt.set(k, t = { name, n: 0, last: "", acct: "", memo: "", plan: 0 }); return t; };
+  for (const l of allLines) { const t = tOf(l.tradeCode, l.tradeName); if (!t) continue; t.name = l.tradeName; t.n++; if (l.date >= t.last) { t.last = l.date; t.acct = l.accountName; t.memo = l.remark; } }
+  for (const p of plan.items) { const t = tOf(p.tradeCode, p.tradeName); if (t) t.plan++; }
   const ledgerCodes = new Set(lines.map((l) => l.projectCode).filter(Boolean));
+  const planSub = (p: PlanItem) => [p.direction === "out" ? "지급" : "입금", p.itemName, p.tradeCode ? `거래처코드 ${tradeKey(p.tradeCode)}` : "", p.ref ? `원전표 ${p.ref}` : "", p.remark].filter(Boolean).join(" · ");
+  const voucherLines = (date: string, voucher: string) => lines.filter((l) => l.date === date && l.voucher === voucher);
+  const lineRow = (l: JournalLine) => [`${iso(l.date)} ${l.voucher}`, l.accountName, l.debit, l.credit, l.tradeName, l.remark];
+  const LINE_HEADS = ["전표", "계정", "차변(원)", "대변(원)", "거래처", "적요"];
+  // 지급 요청 한 건의 원자료(인트라넷 지급요청서 줄 + 상세).
+  const dateFixOf = new Map(dateFixes.map((x) => [x.no, x]));
+  const reqFacts = (payId: string): [string, string][] => {
+    const r = payById.get(payId); if (!r) return [["요청", `${payId.replace("pay:", "")}번(지금 자료에 없음)`]];
+    const no = str(r.번호), d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`), f = dateFixOf.get(no), { due } = reqWhen(payId);
+    const out: [string, string][] = [["요청 번호", `${no}번`], ["거래처(파트너)", str(r.파트너)], ["행사명", str(r.행사명)], ["금액", wonS(parseLooseAmount(r.금액) ?? 0)],
+      ["지급요청일", f ? `적힌 값 ${f.raw}${f.fixed ? ` → ${f.fixed}` : ""}` : due ? iso(due) : "없음"], ["등록일", str(r.등록일)], ["대표 승인", isPaidApproval(r) ? "승인 끝남(출금됨)" : "승인 전"],
+      ["품목", itemsOf(d?.품목)], ["세부사항", str(d?.세부사항)]];
+    return out.filter(([, v]) => v);
+  };
+  const REQ_FROM = "인트라넷 지급요청서";
+  const subjects: Record<string, FixSubject> = {};
+  const TOP = 8;
+  // 거래처: 그 이름으로 올라온 지급 요청들(최근 것부터)
+  for (const row of tradeCheck.rows ?? []) {
+    const name = String(row.name ?? "");
+    const rs = payRows.filter((r) => str(r.파트너) === name).sort((x, y) => str(y.등록일).localeCompare(str(x.등록일)));
+    subjects[`trades|${name}`] = {
+      from: `${REQ_FROM}의 거래처(파트너) 이름`, to: "위하고 거래처코드(장부·자금계획에 나온 거래처)",
+      facts: [["인트라넷 거래처", name], ["이 이름의 지급 요청", `${rs.length}건 · 합계 ${wonS(rs.reduce((t, r) => t + (parseLooseAmount(r.금액) ?? 0), 0))}`], ["지금 상태", String(row.result ?? "") + (row.codes ? ` (${row.codes})` : "")]],
+      table: { heads: ["번호", "등록일", "금액(원)", "행사명", "품목"], rows: rs.slice(0, TOP).map((r) => [str(r.번호), str(r.등록일).slice(0, 10), parseLooseAmount(r.금액) ?? 0, str(r.행사명), itemsOf(detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`)?.품목)]), ...(rs.length > TOP ? { more: rs.length - TOP } : {}) },
+    };
+  }
+  // 프로젝트: 장부에서 그 코드로 적힌 것(프로젝트명 원문, 기간, 매출·원가, 거래처)
+  const projSubject = (code: string): FixSubject => {
+    const ls = lines.filter((l) => l.projectCode === code).sort((x, y) => x.date.localeCompare(y.date));
+    const names = [...new Set(ls.map((l) => l.project))], trades = new Map<string, number>();
+    for (const l of ls) if (l.tradeName) trades.set(l.tradeName, (trades.get(l.tradeName) ?? 0) + l.debit + l.credit);
+    const pr = res.projects.find((x) => x.code === code);
+    return {
+      from: "장부(위하고 분개장)의 프로젝트 코드", to: "인트라넷 프로젝트(예산·지급요청서가 달린 것)",
+      facts: ([["장부 프로젝트 코드", `[${code}]`], ["장부 프로젝트명", names.slice(0, 3).join(" / ")], ["전표 기간", ls.length ? `${iso(ls[0]!.date)} ~ ${iso(ls.at(-1)!.date)} · ${ls.length}줄` : "올해 장부에 없음"],
+        ["장부 매출·원가", pr ? `매출 ${wonS(pr.whole.revenue)} · 원가 ${wonS(pr.whole.cost)}` : ""], ["거래처", [...trades].sort((x, y) => y[1] - x[1]).slice(0, 4).map(([n]) => n).join(", ")]] as [string, string][]).filter(([, v]) => v),
+      table: { heads: LINE_HEADS, rows: ls.slice(-TOP).map(lineRow), ...(ls.length > TOP ? { more: ls.length - TOP } : {}) },
+    };
+  };
+  for (const ck of checks) for (const r of ck.rows ?? []) {
+    const fix = String(r._fix ?? ""); if (!fix || subjects[fix]) continue;
+    const [kind, ...rest] = fix.split("|"), key = rest.join("|");
+    if (kind === "projects") subjects[fix] = projSubject(key);
+    else if (kind === "payDates") subjects[fix] = { from: `${REQ_FROM}의 지급요청일`, to: "본인이 넣는 날짜(인트라넷 원자료는 그대로)", facts: reqFacts(`pay:${key}`) };
+    else if (kind === "planPairs") subjects[fix] = { from: `${REQ_FROM} 한 건`, to: "위하고 자금계획의 지급 줄", facts: reqFacts(key) };
+    else if (kind === "vouchers") subjects[fix] = { from: `${REQ_FROM} 한 건`, to: "장부(위하고 분개장)의 출금 전표", facts: reqFacts(key) };
+    else if (kind === "seen" && key.startsWith("stale:")) subjects[fix] = { from: `${REQ_FROM} 한 건(대표 승인 끝남, 장부에서 못 찾음)`, to: "확인함 표시(점검에서 내림, 계산은 그대로)", facts: reqFacts(key.slice(6)) };
+    else if (kind === "seen" && key.startsWith("dup:")) {
+      const g = dup.groups.find((x) => dupKey(x) === key);
+      if (g) subjects[fix] = { from: "장부(위하고 분개장)의 같은 날·같은 거래처·같은 금액 전표들", to: "확인함 표시(중복이 아님. 전표는 그대로)", facts: [["날짜", iso(g.date)], ["거래처", g.tradeName], ["금액", wonS(g.amount)], ["전표번호", g.vouchers.join(" · ")]],
+        table: { heads: LINE_HEADS, rows: g.vouchers.flatMap((v) => voucherLines(g.date, v).map(lineRow)) } };
+    }
+  }
+  // 고르기 창에 보일 후보. 거래처는 장부·자금계획에 나온 (코드, 이름) 전부. 프로젝트는 행사명에 [코드]가 없거나 그 코드가 장부에 아직 없는 인트라넷 프로젝트만
+  // (이미 장부와 이어진 프로젝트에 또 이으면 예산이 두 번 잡히므로). 후보마다 비교할 근거(sub)를 붙이고, 대신 골라 주지는 않는다.
   const fixOptions: FixOptions = {
-    trades: [...tradeOpt].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name, "ko")),
+    trades: [...tradeOpt].map(([code, t]) => ({ v: code, name: t.name, label: `${t.name} (${code})`, sub: [t.n ? `장부 ${t.n.toLocaleString("ko-KR")}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : "", t.memo, t.plan ? `자금계획 ${t.plan}줄` : ""].filter(Boolean).join(" · ") }))
+      .sort((a, b) => a.label.localeCompare(b.label, "ko")),
     projects: projRows.filter((r) => { const code = projectCode(r.행사명원래 ?? r.행사명); return str(r.pro_num) && (!code || !ledgerCodes.has(code)) && !Object.values(fx.projects).some((x) => x.proNum === str(r.pro_num)); })
-      .map((r) => ({ proNum: str(r.pro_num), label: [str(r.행사명), str(r.클라이언트), str(r.행사일)].filter(Boolean).join(" · ") })),
-    plans: Object.fromEntries(Object.entries(rvp.candidates).map(([id, ps]) => [id, ps.map((pid) => plan.items.find((p) => p.id === pid)).filter((p): p is PlanItem => !!p).map((p) => ({ key: planKey(p), label: planLabel(p) }))])),
-    vouchers: Object.fromEntries(Object.entries(rj.candidates).map(([id, ms]) => [id, ms.map((m) => ({ key: m.key, label: `${iso(m.date)} 전표 ${m.voucher} ${m.amount.toLocaleString("ko-KR")}원` }))])),
+      .map((r) => ({ v: str(r.pro_num), label: str(r.행사명), sub: [str(r.클라이언트), str(r.행사일) ? `행사일 ${str(r.행사일)}` : "", str(r.팀), (() => { const q = parseLooseAmount(r.견적금액) || parseLooseAmount(r.사전견적) || 0; return q ? `견적 ${wonS(q)}` : "견적 금액 없음"; })(), `인트라넷 ${str(r.pro_num)}번`].filter(Boolean).join(" · ") })),
+    plans: Object.fromEntries(Object.entries(rvp.candidates).map(([id, ps]) => [id, ps.map((pid) => plan.items.find((p) => p.id === pid)).filter((p): p is PlanItem => !!p).map((p) => ({ v: planKey(p), label: planLabel(p), sub: planSub(p) }))])),
+    vouchers: Object.fromEntries(Object.entries(rj.candidates).map(([id, ms]) => [id, ms.map((m) => ({ v: m.key, label: `${iso(m.date)} 전표 ${m.voucher} ${wonS(m.amount)}`,
+      sub: voucherLines(m.date, m.voucher).map((l) => `${l.accountName} ${l.debit ? `차 ${l.debit.toLocaleString("ko-KR")}` : `대 ${l.credit.toLocaleString("ko-KR")}`}${l.tradeName ? ` ${l.tradeName}` : ""}${l.remark ? ` (${l.remark})` : ""}`).join(" / ") }))])),
+    subjects,
   };
 
   // ── 조언 ──
