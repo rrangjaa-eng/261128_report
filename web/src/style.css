@@ -1032,3 +1032,4 @@ a { color: inherit; text-underline-offset: 3px; }
   .payout th, .payout td { padding-left: 4px; padding-right: 4px; }
   .payout .payout-table th.n { min-width: 0; }
 }
+.closing td.d { white-space: nowrap; }
