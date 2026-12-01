@@ -106,3 +106,15 @@ describe("pageShape (0.9.3 진단)", () => {
     expect(s.단추).toEqual(["input:조회"]);
   });
 });
+
+import { listNo as listNo094, pageGap as pageGap094 } from "../src/auto-lib.js";
+describe("합계가 0원인 목록 (0.9.4)", () => {
+  it("번호 칸이 0 인 합계 줄은 줄이 아니다(2026-12-01 실제 2027년 목록: 합계 줄 0 + 프로젝트 1줄)", () => {
+    expect(listNo094({ 번호: "0" })).toBe(null);
+    expect(listNo094({ 번호: "1" })).toBe(1);
+    const rows = [{ 번호: "0" }, { 번호: "1", pro_num: "9" }];
+    const kept = rows.filter((r) => listNo094(r) !== null);
+    expect(kept).toEqual([{ 번호: "1", pro_num: "9" }]);
+    expect(pageGap094(null, kept)).toBe("");
+  });
+});

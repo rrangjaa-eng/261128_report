@@ -340,7 +340,7 @@ export function makeCollector({ replaceSources }) {
       let rows = 0, last = null;
       for (let n = 1; n <= MAX_PAGES; n++) {
         const sig = pageSig(m.rows);
-        if (!sig) break;                                   // 그 연도에 프로젝트가 없거나 끝쪽
+        if (!sig || !m.rows.some((r) => listNo(r) !== null)) break;   // 그 연도에 프로젝트가 없거나(합계 줄만) 끝쪽
         if (seen.has(sig)) throw new Error(`${n}쪽이 앞 쪽과 같습니다(쪽 넘기기가 안 됨)`);
         const gap = pageGap(last, m.rows);
         if (gap) throw new Error(`${n}쪽: ${gap}. 이번 목록은 저장하지 않았습니다`);

@@ -111,8 +111,9 @@ export function nextPagerIndex(pager, want, n) {
   return (pager || []).findIndex((p) => String(p.text || "").trim() === String(n) && !pageOf(p.href));
 }
 
-/** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null. */
-export const listNo = (r) => (/^\d+$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
+/** 목록 줄 번호(1부터의 정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null.
+ *  합계가 0원이면 합계 줄의 번호 칸이 '0'이다(2026-12-01 실제: 2027년 목록 = 합계 줄 '0' + 프로젝트 1줄). 번호는 1부터라 0 은 줄이 아니다. */
+export const listNo = (r) => (/^[1-9]\d*$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
 
 /** 쪽 사이 번호가 이어지는지: 목록은 번호가 큰 것부터 1씩 줄어든다.
  *  prevLast: 앞 쪽 마지막 번호(첫 쪽이면 null). 어긋나면 그 까닭 글, 맞으면 "". 번호 칸이 없는 목록은 보지 않는다. */
