@@ -1,4 +1,5 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 어림값.
+import { renderCash } from "./cashview";
 import type { ClosingModel } from "./build";
 import type { Adjustment, LineRef, TaxEstimate } from "./corptax";
 import type { CreditResult, Question, Verdict } from "./credits";
@@ -206,7 +207,7 @@ ${tr("주주 손에 남는 돈", (s) => s.net, true)}
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
 /** 결산 칸의 네 부분(한 번에 하나만 보임). */
-export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["credit", "신용·배당"], ["budget", "예산·보고"], ["law", "세법 기준"]] as const;
+export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["cash", "현금흐름"], ["credit", "신용·배당"], ["budget", "예산·보고"], ["law", "세법 기준"]] as const;
 export type Part = (typeof PARTS)[number][0];
 
 /** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
@@ -261,6 +262,7 @@ ${cpart("credits", `<h3 id="c-credits">감면·공제 후보</h3>
 ${creditCalcHtml(m)}
 ${questionForm(credits.questions, taxQs, m.answeredQuestions)}<form class="closing-form credits-use">${groups}<button type="submit" class="tool-btn">넣을 것·금액 저장하고 다시 계산</button></form>
 <ul class="notes">${credits.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`)}
+${cpart("cash", renderCash(m.cash))}
 ${cpart("credit", more.creditHtml + more.surplusHtml + more.divHtml)}
 ${cpart("budget", more.budgetHtml + more.annualHtml)}
 ${cpart("law", lawHtml)}

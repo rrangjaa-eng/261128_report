@@ -13,12 +13,12 @@ const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at:
 describe("결산·세금 준비 칸", () => {
   const h = renderClosing(buildClosing(caps, {}, "20261130")!);
   it("세무사 확인 필요 어림값임을 맨 위에 밝힌다", () => { expect(h).toContain("세무사 확인 필요"); });
-  it("맨 위에 요약 숫자(더 낼 돈·감면 판정 수·등급)와 여섯 부분 버튼(세금 납부·세법 기준 포함), 한 부분만 보임", () => {
+  it("맨 위에 요약 숫자(더 낼 돈·감면 판정 수·등급)와 일곱 부분 버튼(세금 납부·현금흐름·세법 기준 포함), 한 부분만 보임", () => {
     const top = h.slice(0, h.indexOf("<h3"));
     expect(top).toContain("법인세 더 낼 돈");
     expect(top).toContain("신용등급");
-    expect(top.match(/class="seg-btn"/g)?.length).toBe(6);
-    expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(5);
+    expect(top.match(/class="seg-btn"/g)?.length).toBe(7);
+    expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(6);
     expect(renderClosing(buildClosing(caps, {}, "20261130")!, "credits")).toMatch(/class="cpart" data-part="credits">/);
   });
   it("맨 위에 결산 숫자 점검(대차·시산표 손익·모르는 계정)을 통과·어긋남·확인 못 함으로 보인다", () => {
