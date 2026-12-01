@@ -17,7 +17,7 @@ describe("결산·세금 준비 칸", () => {
     const top = h.slice(0, h.indexOf("<h3"));
     expect(top).toContain("법인세 추가 납부세액");
     expect(top).toContain("신용등급");
-    expect(top.match(/class="seg-btn"/g)?.length).toBe(7);
+    expect(top.match(/class="cstep"/g)?.length).toBe(7);
     expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(6);
     expect(renderClosing(buildClosing(caps, {}, "20261130")!, "credits")).toMatch(/class="cpart" data-part="credits">/);
   });

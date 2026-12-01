@@ -208,13 +208,14 @@ ${tr("주주 세후 수령액", (s) => s.net, true)}
 
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
-/** 결산 칸의 네 부분(한 번에 하나만 보임). */
-export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["cash", "현금흐름"], ["credit", "신용·배당"], ["budget", "예산·보고"], ["law", "세법 기준"]] as const;
+/** 결산 단계(사이트 틀 2 시안: 왼쪽 단계 목록, 한 번에 하나만 보임). 순서 = 결산하는 순서. */
+export const PARTS = [["law", "세법 기준"], ["tax", "법인세"], ["credits", "감면·공제"], ["cash", "현금흐름"], ["credit", "잉여금·배당·신용평가"], ["budget", "예산·보고"], ["pay", "세금 납부·신고 일정"]] as const;
 export type Part = (typeof PARTS)[number][0];
 
 /** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
 /** lawHtml: 「세법 기준」 부분(closing/lawview.ts renderLaw). */
-export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "", lawHtml = "", log: EstimateLog[] = []): string {
+/** payNote: 「세금 납부」 단계 목록의 상태 한 줄(다음 낼 세금). */
+export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "", lawHtml = "", log: EstimateLog[] = [], payNote = ""): string {
   const { st, credits } = m;
   const groups = ORDER.map((v) => {
     const xs = credits.results.filter((r) => r.verdict === v);
@@ -233,7 +234,16 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
   ].filter(Boolean).map((t) => `<p class="tool-warn">${t}</p>`).join("");
   const count = (v: Verdict) => credits.results.filter((r) => r.verdict === v).length;
   const payable = m.yearEnd.steps.at(-1)?.amount ?? null;
-  const seg = PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-part="${k}" aria-pressed="${k === part}">${t}</button>`).join("");
+  const note: Record<Part, [string, "ok" | "warn" | "info"]> = {
+    law: m.lawNeeds ? [`확인 필요 ${m.lawNeeds}개`, "warn"] : ["모두 확인함", "ok"],
+    tax: [`추가 납부 ${won(payable)}`, "info"],
+    credits: count("확인 필요") ? [`해당 ${count("해당")} · 확인 필요 ${count("확인 필요")}`, "warn"] : [`해당 ${count("해당")}`, "info"],
+    cash: m.cash ? [`${m.cash.year}년 현금흐름표`, "info"] : ["보류: 분개장 없음", "warn"],
+    credit: [`신용등급 ${m.credit.grade.hi} ~ ${m.credit.grade.lo}`, "info"],
+    budget: ["내년 예산 초안", "info"],
+    pay: payNote ? [payNote, "warn"] : ["30일 안에 낼 세금 없음", "ok"],
+  };
+  const seg = PARTS.map(([k, t], i) => `<button type="button" class="cstep" data-part="${k}" aria-pressed="${k === part}"><span class="cstep-n">${i + 1}</span><span class="cstep-t"><b>${t}</b><small class="is-${note[k][1]}">${esc(note[k][0])}</small></span></button>`).join("");
   const cpart = (k: Part, body: string) => `<div class="cpart" data-part="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const more = renderMore(m);
   return `<section class="closing"><div class="block-head"><h2>결산·세금 준비</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값</span></div>
@@ -244,8 +254,9 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
 </dl>
 <form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value="">올해 지금까지</option>${m.years.map((y) => `<option>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">다시 계산</button>
 <span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>
-<div class="seg" role="group" aria-label="결산 칸">${seg}</div>
-${selfCheckHtml(m)}${warn}${m.lawNeeds ? `<p class="tool-warn">세법 기준 ${m.lawNeeds}개가 「확인 필요」입니다. 「세법 기준」에서 확인해 주세요.</p>` : ""}
+<div class="csteps-wrap"><nav class="csteps" role="group" aria-label="결산 단계">${seg}</nav><div class="cdetail">
+${selfCheckHtml(m)}${warn}
+${cpart("law", lawHtml)}
 ${cpart("pay", payHtml)}
 ${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, remainHow(m))}
 ${opsHtml(m)}
@@ -267,8 +278,7 @@ ${questionForm(credits.questions, taxQs, m.answeredQuestions)}<form class="closi
 ${cpart("cash", renderCash(m.cash))}
 ${cpart("credit", more.creditHtml + more.surplusHtml + more.divHtml)}
 ${cpart("budget", more.budgetHtml + more.annualHtml)}
-${cpart("law", lawHtml)}
-</section>`;
+</div></div></section>`;
 }
 
 const field = (key: string, label: string, opts?: readonly string[], kind: "number" | "text" = "text", hint = "") =>
