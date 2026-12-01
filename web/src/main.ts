@@ -17,6 +17,7 @@ import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { adviceKind, mountToday, type TodayItem } from "./today";
+import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
 import { factsFrom } from "./worklog/facts";
 import { ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
@@ -53,6 +54,8 @@ const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
   projects: () => [...(own.state().data?.model?.projects ?? [])].sort((a, b) => (a.id < b.id ? 1 : -1)).map((x) => ({ id: x.id, name: x.name })),
 });
 document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
+// 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
+mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
 const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id));
 function drawToday() {

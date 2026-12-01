@@ -1265,6 +1265,16 @@ a.btn { text-decoration: none; }
   .today-tbl .today-k { display: none; }
   .today-tbl .today-d { align-self: center; }
 }
+/* 숫자 근거 서랍 */
+.proof-how { border-left: 3px solid var(--ink); background: #f3f3f3; padding: 10px 14px; margin: 14px 0; font-size: 14px; }
+.proof-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0; font-size: 14px; }
+.proof-dl dt { color: var(--muted); }
+.proof-dl dd { margin: 0; font-variant-numeric: tabular-nums; }
+.proof-dl dd .sub { display: block; color: var(--muted); font-size: 12.5px; }
+.proof-h { font-size: 14px; margin: 18px 0 6px; }
+.proof-h small { font-weight: 400; color: var(--muted); }
+.proof-ev table { width: 100%; font-size: 13px; }
+.proof-ev .sub { display: block; color: var(--muted); font-size: 12px; }
 /* 일지 입력 1·2·3(시안 2026-12-01) */
 .wl-form .wl-sec { border: 0; border-top: 1px solid var(--rule); margin: 14px 0 0; padding: 12px 0 0; min-width: 0; }
 .wl-form .wl-sec > legend, .wl-form details.wl-sec > summary { font-weight: 700; font-size: 15px; padding: 0 6px 0 0; }
