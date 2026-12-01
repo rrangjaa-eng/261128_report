@@ -26,7 +26,7 @@ describe("한 일은 한 번만", () => {
     expect(w.entries.find((e) => e.id === "b")!.detail!.result).toBe("차이 없음");
     expect(aggregate(w, "week", "2099-01-05", "2099-01-11").entries.length).toBe(2);
     const f = dayFlow(w, null, "2099-01-06");
-    expect(f.items.filter((x) => x.kind === "일지" || x.kind === "할 일 완료").map((x) => x.text)).toEqual(["가상 금액 오류 수정 요청", "수정 확인"]);
+    expect(f.items.filter((x) => x.kind === "일지" || x.kind === "할 일 완료").map((x) => [x.kind, x.text])).toEqual([["일지", "가상 금액 오류 수정 요청"], ["할 일 완료", "가상 수정 확인"]]);   // 완료는 그 일지 줄 하나
     // 완료를 풀어도 적어 둔 일지는 남는다
     expect(live(reopenTodo(w, "t1", "2099-01-06T05:00:00Z"))).toEqual(["a", "b"]);
   });

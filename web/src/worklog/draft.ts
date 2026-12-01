@@ -4,7 +4,8 @@
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
 import { AREAS, IMPACT_TITLE, STATE_LABEL, entryKind, forReport } from "./model";
 import { deadlineRows } from "./events";
-import { aggregate, compareQty, latestNext, md, nestByCase, pendingDecision, periodOf, prevPeriod, rootOf, rootSeg, stateAt, units, type Period, type Unit } from "./aggregate";
+import { aggregate, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
+import { doneBy, threadKeys, threads } from "./thread";
 
 const n = (v: number) => v.toLocaleString("ko-KR");
 export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${n(q.amount)}${q.unit}`;
@@ -26,7 +27,7 @@ export function entryDetailSegs(e: Entry, withIssue = true): string[] {
   if (withIssue && t(d.problem)) s.push(`문제: ${t(d.problem)}`);
   if (withIssue && t(d.action)) s.push(`조치: ${t(d.action)}${d.role ? `(역할: ${d.role})` : ""}`);
   else if (d.role && !(t(d.action) || t(d.problem))) s.push(`역할: ${d.role}`);
-  if (t(d.result)) s.push(`결과: ${t(d.result)}${d.resultDate ? ` (${md(d.resultDate)} 확인)` : ""}`);
+  if (t(d.result)) s.push(`결과: ${t(d.result)}${d.resultDate || t(d.resultBy) ? ` (${confirmedText(d)})` : ""}`);
   if (d.next && t(d.next.what)) s.push(`다음 조치: ${t(d.next.what)}${t(d.next.who) ? ` · ${t(d.next.who)}` : ""}${d.next.due ? ` · ${md(d.next.due)}까지` : ""}`);
   if (d.trigger) s.push(`계기: ${d.trigger}`);
   if (d.askedOn) s.push(`대표 지시: ${md(d.askedOn)}`);
@@ -51,7 +52,7 @@ export function story(u: Unit, end: string) {
   const pick = (f: (e: Entry) => string | undefined) => es.map(f).filter((x): x is string => !!x?.trim()).map((x) => x.trim());
   const problem = pick((e) => e.detail?.problem);
   const actions = es.filter((e) => e.detail?.action?.trim()).map((e) => `${md(e.date)} ${e.detail!.action!.trim()}${e.detail!.role ? `(역할: ${e.detail!.role})` : ""}`);
-  const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1)).map((e) => `${e.detail!.result!.trim()} (${md(e.detail!.resultDate!)} 확인)`);
+  const results = es.filter((e) => e.detail?.result?.trim() && e.detail.resultDate && e.detail.resultDate <= end).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1)).map((e) => `${e.detail!.result!.trim()} (${confirmedText(e.detail!)})`);
   const metricsRaw = es.flatMap((e) => e.detail?.metrics ?? []);
   const metrics = metricsRaw.map(metricText);
   const decisions = es.filter((e) => e.detail?.decision && e.detail.decision.date <= end).map(decisionText);
@@ -154,12 +155,29 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   const p = aggregate(wl, kind, start, end);
   const out: Item[] = [];
   if (kind === "week") {
-    // 「이어서 기록」한 일지는 원래 건 바로 아래에 └ 로 잇는다. 원래 건이 기간 밖이면 「원래 건: 날짜 제목」을 붙인다(사용자 2026-12-01).
-    const wr = forReport(wl);
-    const said = new Set<string>();   // 원래 건은 사안의 첫 줄에만 적고, 다음 줄은 └ 로 잇는다
-    for (const e of nestByCase(p.entries)) {
-      const r = rootOf(wr, e), seg = r && r.date < start && !said.has(r.id) ? (said.add(r.id), [rootSeg(r)]) : [];
-      out.push(it(`e:${e.id}`, "1", [`${md(e.date)} [${e.area}] ${r ? "└ " : ""}${entryText(e)}`, ...seg, ...entryDetailSegs(e, !issueLine(e))].join(" — "), [e.id]));
+    // 한 가지 일은 한 줄(사용자 2026-12-01 「할 일 등록과 완료가 떨어져 나와 보기 불편」): 같은 줄기(사안·다음 할 일로 이어진 일지)를
+    // 한 줄로 묶고 처리 내용에 날짜순 경과(시작 → 진행 → 완료)와 남은 일을 적는다. 혼자인 일지는 전처럼 한 줄.
+    const wr = forReport(wl), keys = threadKeys(wr), ths = new Map(threads(wr).map((x) => [x.key, x]));
+    const done = new Set<string>();
+    for (const e of p.entries) {
+      const k = keys.get(e.id) ?? `e:${e.id}`, th = ths.get(k);
+      if (done.has(k)) continue;
+      done.add(k);
+      const inP = p.entries.filter((x) => (keys.get(x.id) ?? `e:${x.id}`) === k).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt < b.createdAt ? -1 : 1));
+      const open = (th?.todos ?? []).filter((x) => !x.doneOn);
+      if (!th || (inP.length === 1 && !th.case && th.entries.length === 1 && !open.length)) {
+        out.push(it(`e:${e.id}`, "1", [`${md(e.date)} [${e.area}] ${entryText(e)}`, ...entryDetailSegs(e, !issueLine(e))].join(" — "), [e.id]));
+        continue;
+      }
+      const root = th.root!, title = th.case?.title.trim() || root.text.trim();
+      const steps = inP.map((x) => {
+        const what = x.id === root.id ? "시작" : doneBy(wr, x.id).length ? "완료" : "진행";
+        const segs = entryDetailSegs(x, !issueLine(x)).filter((g) => !g.startsWith("다음 조치:"));
+        return `${md(x.date)} ${what}: ${entryText(x)}${segs.length ? ` · ${segs.join(" · ")}` : ""}`;
+      });
+      const before = root.date < start ? [`이전: ${md(root.date)} ${clip(root.text, 40)}${th.entries.filter((x) => x.date < start).length > 1 ? ` 외 ${th.entries.filter((x) => x.date < start).length - 1}건` : ""}`] : [];
+      const left = open.map((x) => `남은 일: ${x.title.trim()}${x.due ? `(${md(x.due)}까지)` : ""}`);
+      out.push(it(`g:${k}`, "1", [`${md(inP[0]!.date)} [${inP[0]!.area}] ${title}`, ...before, ...steps, ...left].join(" — "), inP.map((x) => x.id)));
     }
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "1c", achievementLine(u, end), refsOf(u, end)));
     for (const u of p.late) out.push(it(`l:${u.key}`, "1l", lateLine(u, end), refsOf(u, end)));

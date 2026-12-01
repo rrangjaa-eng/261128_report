@@ -650,6 +650,26 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-bind label.ed-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; font-size: 14px; min-height: 36px; padding: 6px 0; text-align: left; }
 .wl-bind label.ed-check input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; }
 .wl-bind label[hidden] { display: none; }
+/* 한 가지 일 = 한 줄기(2026-12-01): 진행 중인 일 카드 · 지난 경과 · 메일 요지 · 정리할 것 */
+.wl-cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.wl-card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: 14px; }
+.wl-card-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wl-card .wl-list { border-top: 0; margin-top: 4px; }
+.wl-card .wl-list > li { border-bottom: 0; padding: 4px 0; }
+.wl-card > .wl-acts { margin: 2px 0 0; justify-content: flex-end; }
+.wl-steps { list-style: none; margin: 6px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line); }
+.wl-steps > li { padding: 3px 0; font-size: 13px; }
+.wl-steps .wl-date { display: inline-block; flex: none; width: 3.6em; }
+.wl-steps .wl-sub { margin-left: 3.6em; }
+.wl-ctx { background: var(--head); border-radius: 6px; padding: 8px 12px; margin: 0 0 12px; }
+.wl-ctx-h { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wl-ctx .meta { margin: 6px 0 0; }
+.wl-res { color: var(--ink); }
+.wl-evrow + .wl-evrow { margin-top: 8px; }
+.wl-mail { margin: 6px 0 0 4px; padding-left: 12px; border-left: 2px solid var(--line); }
+.wl-mail[hidden], .wl-ev input[hidden] { display: none; }
+.wl-tidy { border-color: var(--warn); }
+.wl-tidy select { min-height: 40px; max-width: 100%; }
 .wl-box { flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid var(--ink); border-radius: 4px; background: var(--bg); color: var(--ink); font-size: 18px; cursor: pointer; }
 .wl-box.is-on { background: var(--ink); color: #fff; }
 .wl-h3 { font-size: 14px; margin: 16px 0 0; color: var(--muted); }
