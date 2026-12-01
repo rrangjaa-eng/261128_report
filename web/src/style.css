@@ -436,6 +436,13 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .pay-split { width: 100%; }
 .pay-split td { background: #fff; }
 .pay-split input { text-align: right; font-variant-numeric: tabular-nums; max-width: 12em; }
+.pay-split select { font: inherit; min-height: 44px; width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; }
+.pay-split td.act { width: 1%; white-space: nowrap; }
+.pay-split-tools { align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.pay-even { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.pay-even label { display: inline-flex; align-items: center; gap: 6px; }
+.pay-form .pay-even input { width: 4em; min-height: 36px; text-align: right; }
+.pay-mains { margin: 0; font-size: 13px; }
 .pay-left { margin: 0; font-size: 14px; color: var(--ink); }
 .pay-main { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--ink); border-radius: 3px; vertical-align: 1px; }
 .pay-make-row { align-items: center; gap: 8px 12px; }
@@ -460,7 +467,9 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .pay-out .pay-form-row > td { display: block; }
   .pay-saved .ft-stack tbody > tr[data-ft-row] > td.act { grid-column: 1 / -1; text-align: left; white-space: normal; display: flex; gap: 8px; }
   .pay-saved .act .tool-btn + .tool-btn { margin-left: 0; }
-  .pay-split tr { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pay-split tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pay-split td:first-child { grid-column: 1 / -1; }
+  .pay-split td.act { align-self: center; }
   .pay-split td { display: block; border: 0; padding: 0; background: none; text-align: left; }
   .pay-split input { max-width: none; }
 }
