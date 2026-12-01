@@ -83,7 +83,7 @@ export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf
 
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
-/** targets: 팀(부서) id → 그해 매출 목표(원). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
+/** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
 export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[] } = { minCash: null }): OwnData | null {
   const fx = opts.fixes ?? emptyFixes();
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
@@ -474,24 +474,26 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const tpY = teamProfit(lines, yearStart, asOf), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
   const profitOfDept = (tp: typeof tpY, code: string) => tp.depts.find((d) => d.code === code)?.profit ?? 0;
   const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
+  // 목표 수익률(매출 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0~100 만.
+  const goalRate = (id: string) => { const v = opts.targets?.[`${id}:rate`]; return typeof v === "number" && v >= 0 && v <= 100 ? v : null; };
   const nMonths = +thisMonth.slice(4, 6);
   const teams: Team[] = teamCodes.map(([code, name]) => {
     const id = rid(`d${code}`), g = goal(id);
     return {
       id, name, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12),
       actualYtd: ty.teams.find((t) => t.code === code)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.code === code)?.amount ?? 0,
-      profitYtd: profitOfDept(tpY, code), profitMonth: profitOfDept(tpM, code),
+      profitYtd: profitOfDept(tpY, code), profitMonth: profitOfDept(tpM, code), targetRate: goalRate(id),
     };
   });
   const deptPL: DeptPL[] = tpY.depts.map((d) => {
     const mo = tpM.depts.find((x) => x.code === d.code);
     return { id: d.code ? rid(`d${d.code}`) : "nodept", name: d.name, team: d.revenue > 0 || teamCodes.some(([c]) => c === d.code),
-      month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0 }, ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga } };
+      month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0, sgaProject: mo?.sgaProject ?? 0, nonOpIn: mo?.nonOpIn ?? 0, nonOpOut: mo?.nonOpOut ?? 0 }, ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga, sgaProject: d.sgaProject, nonOpIn: d.nonOpIn, nonOpOut: d.nonOpOut } };
   });
   if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
   // 프로젝트 팀이 매출 없는 부서면(원가만 있는 팀) 목록에 더해 이름이 보이게 한다.
   for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === rid(`d${r.teamCode}`)))
-    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12), actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode) }); }
+    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12), actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
 
   // ── 프로젝트 ──
   // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).

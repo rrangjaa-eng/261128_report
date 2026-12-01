@@ -308,21 +308,31 @@ function teamTable(m: ReportModel, withMonth: boolean) {
   return grid(cols, m.teams.map((t) => `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${cells(t.actualMonth, t.actualYtd, t.targetYtd)}</tr>`),
     `<tr><th>합계</th>${cells(tsum("actualMonth"), tsum("actualYtd"), tsum("targetYtd"))}</tr>`) + teamChart(m);
 }
-/** 팀별 이익(올해): 분개장 부서 코드로 매출 − 원가 − 판관비. 팀 이익이 없으면 빈 글자. 팀 모름 줄은 뺀다. */
+/** 팀별 매출 총이익(올해): 분개장 부서 코드로 매출 − 팀 비용. 팀 비용 = 원가 + 판관비 중 프로젝트 코드가 붙은 줄(사용자 2026-12-01).
+ *  급여 등 프로젝트 코드 없는 판관비는 팀에 넣지 않는다(회사 이익 표에만). 부서 손익(deptPL)이 없으면 빈 글자. 팀 모름 줄은 뺀다. */
 function teamProfitTable(m: ReportModel) {
-  const ts = m.teams.filter((t) => t.profitYtd != null);
+  const ts = m.teams.flatMap((t) => { const d = t.profitYtd != null ? m.deptPL?.find((x) => x.id === t.id) : undefined; return d ? [{ t, d }] : []; });
   if (!ts.length) return "";
-  // 매출·비용·이익은 같은 부서 손익(deptPL)에서 가져와 매출 − 비용 = 이익이 맞게. 없으면 팀 실적·이익으로.
-  const pl = (t: (typeof ts)[number]) => {
-    const d = m.deptPL?.find((x) => x.id === t.id);
-    if (d) { const cost = d.ytd.cost + d.ytd.sga; return { rev: d.ytd.revenue, cost, profit: d.ytd.revenue - cost }; }
-    return { rev: t.actualYtd, cost: t.actualYtd - t.profitYtd!, profit: t.profitYtd! };
-  };
-  return grid(["팀", "올해 매출|n", "올해 비용|n", "올해 이익|n", "이익률|n"], ts.map((t) => {
-    const x = pl(t);
-    return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(eok(x.rev))}${n(eok(x.cost))}${n(figE("o-dept", x.profit))}${n(pct(x.rev ? (x.profit / x.rev) * 100 : null))}</tr>`;
+  // 목표 수익률을 넣은 팀이 있으면 목표·판단 칸을 더한다(예전 프로그램: 수익률 실제/목표, 수익률 달성·미달).
+  const hasRate = ts.some(({ t }) => t.targetRate != null);
+  return grid(["팀", "올해 매출|n", "올해 팀 비용|n", "매출 총이익|n", "매출 총이익률|n", ...(hasRate ? ["목표 수익률|n", "판단"] : [])], ts.map(({ t, d }) => {
+    const rev = d.ytd.revenue, cost = d.ytd.cost + (d.ytd.sgaProject ?? 0), gp = rev - cost, rate = rev ? (gp / rev) * 100 : null;
+    const goal = hasRate ? (t.targetRate == null ? n("–") + "<td>목표 없음</td>" : n(`${t.targetRate}%`) + `<td>${rate == null ? "–" : rate >= t.targetRate ? "달성" : `<b>미달</b>(${(rate - t.targetRate).toFixed(1)}%p)`}</td>`) : "";
+    return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(eok(rev))}${n(eok(cost))}${n((record("o-dept-gp", gp), ref("o-dept", eok(gp))))}${n(pct(rate))}${goal}</tr>`;
   })) +
-    remark("팀 비용: 그 팀(분개장 부서)의 원가 + 판관비(급여 포함). 팀 이익 = 매출 − 비용. 매출이 없는 부서(경영관리 등) 비용은 팀에 나누지 않아, 팀 이익 합은 회사 이익보다 큼.");
+    remark((hasRate ? "목표 수익률은 본인 확인표 「팀 목표」에서 넣은 매출 총이익률 목표. " : "") + "팀 비용: 그 팀(분개장 부서 코드)의 원가 + 판관비 중 프로젝트 코드가 붙은 것(행사 출장비·운반비 등). 급여 등 프로젝트 코드가 없는 판관비는 팀 비용에 넣지 않음(위 회사 이익에는 들어 있음). 매출 총이익 = 매출 − 팀 비용, 매출 총이익률 = 매출 총이익 ÷ 매출.");
+}
+/** 부서별 영업외 손익(올해): 분개장 부서 코드로. 예전 프로그램처럼 경영관리 등 매출 없는 부서의 영업외 수익(정부지원금·이자 등)을 그 부서 성과로 보인다(사용자 2026-11-03·12-01).
+ *  합계 = 회사 영업외 수익·비용(위 회사 이익 표). 영업외가 없으면 빈 글자. */
+function deptNonOpTable(m: ReportModel) {
+  const ds = (m.deptPL ?? []).filter((d) => Math.abs(d.ytd.nonOpIn ?? 0) >= 0.5 || Math.abs(d.ytd.nonOpOut ?? 0) >= 0.5)
+    .sort((a, b) => (b.ytd.nonOpIn ?? 0) - (a.ytd.nonOpIn ?? 0));
+  if (!ds.length) return "";
+  const sumIn = ds.reduce((a, d) => a + (d.ytd.nonOpIn ?? 0), 0), sumOut = ds.reduce((a, d) => a + (d.ytd.nonOpOut ?? 0), 0);
+  const row = (i: number, o: number) => `${n(eok(i))}${n(eok(o))}${n(eok(i - o))}`;
+  return grid(["부서", "영업외 수익|n", "영업외 비용|n", "차감|n"], ds.map((d) => `<tr><td>${esc(d.name)}${d.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td>${row(d.ytd.nonOpIn ?? 0, d.ytd.nonOpOut ?? 0)}</tr>`),
+    `<tr><th>합계</th>${row(sumIn, sumOut)}</tr>`) +
+    remark("분개장 영업외 수익·비용 계정(정부지원금·이자 등)을 분개장 부서 코드로 나눔. 매출이 없는 경영관리로 잡힌 영업외 수익은 경영관리 성과로 봄. 팀 매출 총이익·회사 영업이익에는 들어가지 않고 세전 이익에만 들어감. 합계는 위 회사 이익 표의 영업외 수익·비용과 같음.");
 }
 /** 지난주 보고보다 바뀐 4주 일정(큰 것 5건). 기록이 없으면 빈 글자. */
 function changesTable(m: ReportModel) {
@@ -393,7 +403,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
       item(1, "돈", sub(0, `${month(lm.month)} 돈 흐름${c}`, grid(["달초 잔액|n", "들어온 돈|n", "나간 돈|n", "달말 잔액|n"],
           [`<tr>${n(eok(start))}${n(figE("inout", lm.inTotal))}${n(figE("inout", lm.outTotal))}${n(figE(`flow-${lm.month}`, nowEnd))}</tr>`]) + remark(`들고 난 큰 항목은 붙임 1.${dep ? ` 정기예금에 ${dep > 0 ? "넣은" : "뺀"} ${eok(Math.abs(dep))}은 들어온·나간 돈에 넣지 않음.` : ""}`)) +
         sub(1, "앞으로 6개월(자금계획 기준)", monthsTable(m, m.sixMonths, y))) +
-      item(2, "이익", m.teams.some((t) => t.profitYtd != null) ? sub(0, "회사", profitGrid(m, pm?.profit)) + sub(1, "팀별(올해)", teamProfitTable(m)) : profitGrid(m, pm?.profit)) +
+      item(2, "이익", m.teams.some((t) => t.profitYtd != null) ? sub(0, "회사", profitGrid(m, pm?.profit)) + sub(1, "팀별(올해)", teamProfitTable(m)) + (deptNonOpTable(m) ? sub(2, "부서별 영업외 손익(올해)", deptNonOpTable(m)) : "") : profitGrid(m, pm?.profit)) +
       item(3, "팀별 실적", teamTable(m, true)),
     attach: [{ title: `${month(lm.month)} 들고 난 큰 항목`, body: inOutAnnex(m) }, ...[expectedAnnex(m.expectedAll ?? [], "6개월 뒤")].filter((x): x is { title: string; body: string } => !!x)],
     pending: anyPending(m) });

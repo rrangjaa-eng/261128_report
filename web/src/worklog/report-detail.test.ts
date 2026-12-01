@@ -47,3 +47,19 @@ describe("프로그램 작업은 보고에서 뺌", () => {
     expect(candidates({ ...wl, entries: [] }, "2099-01-06").map((e) => e.type)).toEqual(["이체 파일"]);
   });
 });
+
+describe("업무 실적 및 성과 보고: 부서별 영업외 수익(장부)", () => {
+  it("월간 보고에 경영관리 영업외 수익(부서 코드로), 장부가 없으면 절 없음", async () => {
+    const { setLedger, nonOpFrom } = await import("./ledger");
+    const { line } = await import("../calc/testdata");
+    const MG = { deptCode: "0004", deptName: "경영관리" };
+    const r = newReport(wl, "month", "2099-01-05", "r9", t);
+    setLedger(null);
+    expect(buildHtml(r, wl, "2099-01-31", true)).not.toContain("영업외 수익(장부, 부서별)");
+    setLedger({ vouchers: [], noInsert: 0, excluded: 0, asOf: null, nonOp: nonOpFrom([{ ...line("20990115", "1", "92200", 0, 3_000_000), ...MG }]) });
+    const h = buildHtml(r, wl, "2099-01-31", true).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    setLedger(null);
+    expect(h).toContain("영업외 수익(장부, 부서별)");
+    expect(h).toMatch(/경영관리 \S+ 3,000,000원/);
+  });
+});

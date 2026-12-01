@@ -29,6 +29,25 @@ describe("teamProfit: 부서 코드로 매출 − 원가 − 판관비", () => {
     expect(r.total.profit).toBe(-50);
     expect(r.check.status).toBe("unknown");
   });
+  it("판관비 중 프로젝트 코드가 붙은 줄만 sgaProject(월간 보고 팀 비용)", () => {
+    const P = { ...T1, wehagoProject: "26036", projectCode: "26036" };
+    const q = teamProfit([...ls, L("20261107", "7", "81200", 40, 0, P), L("20261107", "8", "45100", 200, 0, P)], "20261101", "20261130");
+    const t = q.depts.find((d) => d.code === "0002")!;
+    expect([t.cost, t.sga, t.sgaProject]).toEqual([800, 140, 40]);
+    expect(t.revenue - t.cost - t.sgaProject).toBe(160);
+  });
+  it("영업외 수익·비용은 부서별로 따로(이익에는 안 넣음)", () => {
+    const q = teamProfit([...ls, L("20261108", "9", "92200", 0, 500, MG)], "20261101", "20261130");
+    const mg = q.depts.find((d) => d.code === "0009")!, t1 = q.depts.find((d) => d.code === "0002")!;
+    expect([mg.nonOpIn, mg.profit]).toEqual([500, -300]);
+    expect(t1.nonOpOut).toBe(70);
+  });
+  it("nonOpByDept: 기간 안 영업외 수익을 부서 코드·계정으로", async () => {
+    const { nonOpFrom, nonOpByDept } = await import("../worklog/ledger");
+    const xs = nonOpFrom([L("20261108", "9", "92200", 0, 500, MG), L("20261109", "10", "90100", 0, 20, MG), L("20261201", "11", "90100", 0, 99, MG)]);
+    const r = nonOpByDept(xs, "2026-11-01", "2026-11-30");
+    expect(r.map((d) => [d.code, d.total, d.accounts.length])).toEqual([["0009", 520, 2]]);
+  });
 });
 
 describe("duplicateVouchers: 같은 날·같은 줄 묶음, 전표번호만 다름", () => {

@@ -3,7 +3,8 @@
 // 입력일 = 그 전표 줄 중 가장 이른 입력 일시(dt_insert). 나중에 줄을 더해도 처음 입력한 날에 센다.
 // 빼는 것: 결산전표·잉여금관련전표(연말 결산 분개, 실제 자료에서 세무 결산 때 한꺼번에 들어옴).
 // 숫자는 원자료에서 센 값 그대로. 입력 일시가 없는 전표는 세지 않고 따로 센다.
-import type { RawRow } from "../calc/journal";
+import type { JournalLine, RawRow } from "../calc/journal";
+import { plSection } from "../calc/accounts";
 
 export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
 export interface LedgerVoucher { inserted: string; type: string; date?: string; card?: boolean; src?: string; time?: string; key?: string }   // key = facts 열쇠 YYYYMMDD-NNNNN   // time = 입력 시각 HH:MM(위하고 원문 그대로, 서울)   // inserted·date YYYY-MM-DD
@@ -19,7 +20,28 @@ export const OTHER_INCOME = /기타소득.*예수/;
 export const srcName = (code: string) => SRC_NAME[code] ?? "기타";
 /** 근거 전표(사용자 2026-11-30 「전표 번호도 장부에서 찾아 보여 줘」): 전표일자+전표번호로만 찾는다. 금액 = 차변 합계(원문 값 그대로). */
 export interface VoucherFact { date: string; no: string; account: string; trade: string; amount: number }
-export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null; facts?: Map<string, VoucherFact>; years?: Set<string> }
+export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded: number; asOf: string | null; facts?: Map<string, VoucherFact>; years?: Set<string>; nonOp?: NonOpLine[] }
+/** 영업외 수익 한 줄(분개장, 중복 뺀 줄). 부서는 부서 코드로만 묶는다. date YYYY-MM-DD, amount = 대변 − 차변. */
+export interface NonOpLine { date: string; deptCode: string; deptName: string; account: string; accountName: string; amount: number }
+/** 예전 프로그램(사용자 2026-11-03·12-01): 경영관리 등 매출 없는 부서로 잡힌 영업외 수익(정부지원금·이자 등)은 그 부서 성과. */
+export function nonOpFrom(lines: JournalLine[]): NonOpLine[] {
+  return lines.filter((l) => plSection(l.account) === "영업외수익").map((l) => ({
+    date: `${l.date.slice(0, 4)}-${l.date.slice(4, 6)}-${l.date.slice(6, 8)}`, deptCode: l.deptCode ?? "", deptName: l.deptCode ? l.deptName || l.deptCode : "부서 없음",
+    account: l.account, accountName: l.accountName, amount: l.credit - l.debit }));
+}
+/** 기간 안 영업외 수익을 부서 코드·계정으로 묶는다. 금액 큰 부서 먼저. */
+export function nonOpByDept(xs: NonOpLine[], start: string, end: string) {
+  const by = new Map<string, { code: string; name: string; total: number; accounts: Map<string, { name: string; amount: number }> }>();
+  for (const x of xs) {
+    if (x.date < start || x.date > end || !x.amount) continue;
+    const d = by.get(x.deptCode) ?? { code: x.deptCode, name: x.deptName, total: 0, accounts: new Map() };
+    d.total += x.amount;
+    const a = d.accounts.get(x.account) ?? { name: x.accountName || x.account, amount: 0 };
+    a.amount += x.amount; d.accounts.set(x.account, a); by.set(x.deptCode, d);
+  }
+  return [...by.values()].filter((d) => Math.abs(d.total) >= 0.5).sort((a, b) => b.total - a.total)
+    .map((d) => ({ code: d.code, name: d.name, total: d.total, accounts: [...d.accounts.values()].filter((a) => Math.abs(a.amount) >= 0.5).sort((a, b) => b.amount - a.amount) }));
+}
 
 /** 복사전표[일반]·이동전표[일반]·복구전표[일반]은 일반전표로 센다(사용자 2026-11-30 「복사는 그냥 일반전표로」). */
 export const typeName = (t: string) => (/\[일반\]$/.test(t) ? "일반전표" : t || "유형 없음");
