@@ -101,7 +101,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
   const st3 = { ok: "통과", fail: "어긋남", unknown: "확인 못 함" } as const;
   const allFlows = [...m.yearMonths, ...m.sixMonths, ...m.nextYear].filter((f, i, a) => a.findIndex((g) => g.month === f.month) === i);
   const lowMin = m.fourWeeks.expected.length ? Math.min(pj.low.balance, pj.lowExp.balance) : pj.low.balance;
-  const fails = m.checks.filter((c) => c.status === "fail"), unknowns = m.checks.filter((c) => c.status === "unknown"), oks = m.checks.filter((c) => c.status === "ok");
+  const fails = m.checks.filter((c) => c.status === "fail"), unknowns = m.checks.filter((c) => c.status === "unknown"), mineChecks = m.checks.filter((c) => c.title === "직접 정한 것"), oks = m.checks.filter((c) => c.status === "ok" && c.title !== "직접 정한 것");
 
   // ── 맨 위 숫자 줄: 누르면 그 항목으로 ──
   const fig = (label: string, sub: string, value: string, r: string, cls = "") =>
@@ -135,12 +135,23 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
   const watch = projRows.filter((q) => q.score > 0).length;
 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
+  // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
+  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", seen: "확인함" };
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";
-    const heads = Object.keys(rs[0]);
+    const heads = Object.keys(rs[0]).filter((h) => !h.startsWith("_"));
     const numCol = (h: string) => rs.every((r) => typeof r[h] === "number");
-    return `<details class="check-more"><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건)</summary><div class="check-rows">${table(heads.map((h) => (numCol(h) ? `${h}|n` : h)), rs.map((r) => `<tr>${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
+    const act = rs.some((r) => r._fix || r._undo);
+    const btn = (r: (typeof rs)[number]) => {
+      const [kind, ...k] = String(r._fix ?? r._undo ?? "").split("|");
+      if (!kind) return "<td></td>";
+      const key = esc(k.join("|"));
+      return r._undo ? `<td><button type="button" class="fix-btn" data-undo="${esc(kind)}" data-key="${key}">되돌리기</button></td>`
+        : `<td><button type="button" class="fix-btn" data-fix="${esc(kind)}" data-key="${key}">${FIX_LABEL[kind] ?? "고치기"}</button></td>`;
+    };
+    const fixable = rs.filter((r) => r._fix).length;
+    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 직접 고칠 수 있음 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary><div class="check-rows">${table([...(act ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h))], rs.map((r) => `<tr>${act ? btn(r) : ""}${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
   };
   const checkLi = (c: (typeof m.checks)[number]) => `<li class="check is-${c.status}"><span class="check-state">${st3[c.status]}</span><span class="check-title">${esc(c.title)}</span><span class="check-note">${esc(c.detail)}</span>${checkRows(c)}</li>`;
 
@@ -240,8 +251,11 @@ ${table(["프로젝트", "계약 · 예산|n", "수익률(장부)|n", ""], projR
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
 <p class="meta">어긋남 ${fails.length} · 확인 못 함 ${unknowns.length} · 통과 ${oks.length}</p>
+<p class="meta no-print">「건별로 보기」에서 [잇기]·[짝 고르기]·[날짜 넣기]·[확인함]으로 직접 고칠 수 있습니다. 장부 값은 바뀌지 않고, 고친 것은 「직접 정한 것」에서 되돌릴 수 있습니다.</p>
 ${fails.length + unknowns.length ? `<ul class="check-list">${[...fails, ...unknowns].map(checkLi).join("")}</ul>` : `<p>모두 통과했습니다.</p>`}
+${mineChecks.length ? `<ul class="check-list">${mineChecks.map(checkLi).join("")}</ul>` : ""}
 ${oks.length ? `<details class="more"><summary>통과 ${oks.length}개 보기</summary><ul class="check-list">${oks.map(checkLi).join("")}</ul></details>` : ""}
+<dialog id="fix-dialog" class="fix-dialog"></dialog>
 </section>`)}
 </article>`;
 }

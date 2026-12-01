@@ -104,7 +104,7 @@ describe("후보 여럿 — 겹침 처리", () => {
     expect(r.planNotInRequests).toEqual([]);
   });
   it("점검 8 요약에 출금 전표 후보 여럿도 적는다", () => {
-    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [] }, { unpaid: [], ambiguous: ["pay:1"] },
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {} }, { unpaid: [], ambiguous: ["pay:1"] },
       { items: [], planned: { inflow: 0, outflow: 0, net: 0 }, actual: { inflow: 0, outflow: 0, net: 0 }, unplanned: [] });
     expect(c.detail).toMatch(/출금 전표 후보가 여럿인 요청 1건/);
   });

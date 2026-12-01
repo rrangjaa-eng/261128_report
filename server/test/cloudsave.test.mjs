@@ -30,6 +30,9 @@ describe("지문", () => {
     expect(fingerprint(backup())).toBe(fingerprint(backup({ reportEdits: {} })));
     expect(fingerprint(backup({ reportEdits: { a: { value: 1 } } }))).not.toBe(fingerprint(backup()));
     expect(fingerprint(backup({ reportEdits: { a: { value: 1 } } }))).not.toBe(fingerprint(backup({ reportEdits: { a: { value: 2 } } })));
+    // 점검에서 직접 정한 것: 비어 있으면 예전 지문과 같고, 있으면 달라진다.
+    expect(fingerprint(backup({ checkFixes: { trades: {}, seen: {} } }))).toBe(fingerprint(backup()));
+    expect(fingerprint(backup({ checkFixes: { trades: { 가: { code: "1" } } } }))).not.toBe(fingerprint(backup()));
   });
 });
 

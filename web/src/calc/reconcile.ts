@@ -7,7 +7,8 @@ import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import type { CheckResult } from "./checks";
 import { daysBetween } from "./util";
-import { buildTradeIndex, resolveTrade, type TradeIndex } from "./trades";
+import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
+import { planKey } from "./fixes";
 import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -35,29 +36,43 @@ export interface RequestsVsPlan {
   ambiguous: string[];
   /** 지급 요청과 짝이 없는 자금계획 지급 id. */
   planNotInRequests: string[];
+  /** 정하지 못한 요청마다 후보 자금계획 줄(planKey). 본인이 점검 화면에서 고른다. */
+  candidates: Record<string, string[]>;
 }
+/** 본인이 직접 정한 것: 거래처 이름→코드(links), 요청→짝(pairs: 자금계획 planKey 또는 출금 전표 'YYYYMMDD-전표'). */
+export interface ReqFixes { links?: TradeLinks; pairs?: Record<string, { key: string }> }
 
 /**
  * 지급 요청 ↔ 자금계획 지급: 파트너 이름으로 거래처코드를 찾고(분개장·자금계획 이름→코드 표), 코드와 금액이 같으면 같은 건.
  * 이름에 코드가 여럿이거나 후보가 여럿이면 ambiguous. 표에 없는 이름은 자금계획에 없는 요청.
  */
-export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: JournalLine[] = [], projects: ProjRef[] = []): RequestsVsPlan {
-  const idx = buildTradeIndex(lines, plan);
+export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: JournalLine[] = [], projects: ProjRef[] = [], fx: ReqFixes = {}): RequestsVsPlan {
+  const idx = buildTradeIndex(lines, plan, fx.links);
   const used = new Set<string>();
   const matched: RequestsVsPlan["matched"] = [];
   const requestsNotInPlan: Req[] = [];
   const ambiguous: string[] = [];
   const reserved = new Set<string>();
-  for (const q of readRequests(payments, projects)) {
+  const candidates: RequestsVsPlan["candidates"] = {};
+  const reqs = readRequests(payments, projects);
+  // 본인이 고른 짝이 먼저 자리를 잡는다(그 자금계획 줄이 지금도 있고 방향이 지급일 때만).
+  const pinned = new Set<string>();
+  for (const q of reqs) {
+    const want = fx.pairs?.[q.payId]?.key;
+    const p = want ? plan.find((x) => x.direction === "out" && !used.has(x.id) && planKey(x) === want) : undefined;
+    if (p) { used.add(p.id); matched.push({ payId: q.payId, planId: p.id }); pinned.add(q.payId); }
+  }
+  for (const q of reqs) {
+    if (pinned.has(q.payId)) continue;
     const t = resolveTrade(idx, q.partner);
     if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
     const ps = t.status === "ok" ? plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && tradeKey(x.tradeCode) === t.code) : [];
-    if (ps.length > 1 || ps.some((p) => reserved.has(p.id))) { ambiguous.push(q.payId); ps.forEach((p) => reserved.add(p.id)); }
+    if (ps.length > 1 || ps.some((p) => reserved.has(p.id))) { ambiguous.push(q.payId); ps.forEach((p) => reserved.add(p.id)); candidates[q.payId] = ps.map((p) => p.id); }
     else if (ps.length === 1) { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); }
     else requestsNotInPlan.push(q);
   }
   // 정하지 못한 요청의 후보는 '요청 없는 계획'으로 또 알리지 않는다.
-  return { matched, requestsNotInPlan, ambiguous, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
+  return { matched, requestsNotInPlan, ambiguous, candidates, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
 }
 
 interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 줄의 거래처코드 */ trades: string[] }
@@ -82,23 +97,33 @@ function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
 }
 
 /** 지급 요청 ↔ 분개장 출금: 파트너 이름으로 찾은 거래처코드가 asOf 까지 현금 출금 전표에 같은 금액으로 있으면 나간 것. */
-export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[]; ambiguous: string[] } {
+export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string, fx: ReqFixes = {}): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[]; ambiguous: string[]; candidates: Record<string, { key: string; date: string; voucher: string; amount: number }[]> } {
   const moves = cashMoves(lines, "00000000", asOf).filter((m) => m.direction === "out");
   const used = new Set<string>();
   const paid: { payId: string; date: string; voucher: string }[] = [];
   const unpaid: string[] = [];
   const ambiguous: string[] = [];
   const reserved = new Set<string>();
-  const idx: TradeIndex = buildTradeIndex(lines);
-  for (const q of readRequests(payments)) {
+  const idx: TradeIndex = buildTradeIndex(lines, [], fx.links);
+  const candidates: Record<string, { key: string; date: string; voucher: string; amount: number }[]> = {};
+  const reqs = readRequests(payments);
+  // 본인이 고른 출금 전표가 먼저 자리를 잡는다(그 전표가 지금도 장부에 있을 때만).
+  const pinned = new Set<string>();
+  for (const q of reqs) {
+    const want = fx.pairs?.[q.payId]?.key;
+    const m = want ? moves.find((x) => !used.has(x.key) && x.key === want) : undefined;
+    if (m) { used.add(m.key); paid.push({ payId: q.payId, date: m.date, voucher: m.voucher }); pinned.add(q.payId); }
+  }
+  for (const q of reqs) {
+    if (pinned.has(q.payId)) continue;
     const t = resolveTrade(idx, q.partner);
     if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
     const ms = t.status === "ok" ? moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code)) : [];
-    if (ms.length > 1 || ms.some((m) => reserved.has(m.key))) { ambiguous.push(q.payId); ms.forEach((m) => reserved.add(m.key)); }
+    if (ms.length > 1 || ms.some((m) => reserved.has(m.key))) { ambiguous.push(q.payId); ms.forEach((m) => reserved.add(m.key)); candidates[q.payId] = ms.map((m) => ({ key: m.key, date: m.date, voucher: m.voucher, amount: m.amount })); }
     else if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
     else unpaid.push(q.payId);
   }
-  return { paid, unpaid, ambiguous };
+  return { paid, unpaid, ambiguous, candidates };
 }
 
 export interface PlanVsActual {

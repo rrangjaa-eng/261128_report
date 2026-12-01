@@ -464,6 +464,16 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .ed-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .ed-btns .primary { background: #1f2731; color: #fff; border-color: #1f2731; }
 .ed-btns button[value="cancel"] { margin-left: auto; }
+/* 점검에서 직접 고치기(2026-12-01): 건별 표 첫 칸의 버튼과 고르는 창. 인쇄에는 안 나온다. */
+.fix-btn { min-height: 32px; padding: 0 10px; font: inherit; font-size: 13px; background: #fff; border: 1px solid #7c8a86; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.fix-btn:hover { background: #eef1f4; }
+.fix-dialog { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid #d5dae0; border-radius: 6px; }
+.fix-dialog::backdrop { background: rgba(31, 39, 49, .35); }
+.fix-list { margin-top: 10px; max-height: 46vh; overflow-y: auto; border: 1px solid #d5dae0; border-radius: 4px; }
+.fix-list .meta { margin: 8px 10px; }
+.fix-opt { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px; font-size: 14px; border-bottom: 1px solid #eef1f4; cursor: pointer; }
+.fix-opt:last-of-type { border-bottom: 0; }
+@media print { .fix-btn, .fix-dialog { display: none !important; } }
 @media print { .report-edits, .ed-dialog, .report-edit-tip, sup.ed { display: none !important; } .report-doc.editing tr[data-edit] { outline: 0; } }
 
 /* ── 본인 확인표(2026-11-30 다시 짬): 숫자 줄 → 확인할 것 → 네 부분 버튼, 긴 표·설명은 접음 ── */

@@ -12,13 +12,19 @@ export const normTradeName = (s: string) => s.replace(/\(주\)|㈜|주식회사/
 export type TradeIndex = Map<string, Set<string>>;
 
 /** 분개장 줄과 자금계획 항목의 (cd_trade, nm_trade)로 정규화 이름 → 코드 묶음. 코드나 이름이 비면 넣지 않음. */
-export function buildTradeIndex(lines: JournalLine[], others: { tradeCode: string; tradeName: string }[] = []): TradeIndex {
+/** links = 본인이 직접 이은 '인트라넷 거래처 이름 → 위하고 거래처코드'(calc/fixes.ts). 있으면 그 이름은 그 코드 하나로만 읽는다(이름 표보다 우선). */
+export type TradeLinks = Record<string, { code: string }>;
+export function buildTradeIndex(lines: JournalLine[], others: { tradeCode: string; tradeName: string }[] = [], links: TradeLinks = {}): TradeIndex {
   const idx: TradeIndex = new Map();
   for (const x of [...lines, ...others]) {
     const n = normTradeName(x.tradeName);
     const k = tradeKey(x.tradeCode);
     if (!k || !n) continue;
     (idx.get(n) ?? idx.set(n, new Set()).get(n)!).add(k);
+  }
+  for (const [name, x] of Object.entries(links)) {
+    const n = normTradeName(name), k = tradeKey(x.code);
+    if (n && k) idx.set(n, new Set([k]));
   }
   return idx;
 }

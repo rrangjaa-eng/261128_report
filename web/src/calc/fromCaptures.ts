@@ -9,6 +9,7 @@ import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
 import { dropTotalRows, listGaps } from "./listgaps";
 import { fixPaymentDates, type PayDateFix } from "./paydate";
+import { applyProjectLinks, type CheckFixes } from "./fixes";
 import { oldProjectRows } from "./oldintranet";
 
 export interface CheckInputs {
@@ -43,7 +44,8 @@ const COUNTED = ["wehago_journal", "wehago_trial_balance", "wehago_opening"];
 const entries = (c: Captures, source: string): [string, Part][] => Object.entries(c[source]?.parts ?? {});
 const latest = <T extends [string, Part]>(xs: T[]) => xs.reduce<T | null>((m, x) => (!m || x[1].at > m[1].at ? x : m), null);
 
-export function inputsFromCaptures(raw: Captures): CheckInputs {
+/** fixes = 본인이 점검에서 직접 정한 것(calc/fixes.ts). 프로젝트 잇기와 지급요청일은 여기서 줄에 반영한다. */
+export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes): CheckInputs {
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const journalRows = entries(c, "wehago_journal").flatMap(([, p]) => p.rows);
 
@@ -83,14 +85,14 @@ export function inputsFromCaptures(raw: Captures): CheckInputs {
   const thisYear = dropTotalRows(once("intranet_projects", projectKey));
   const seenPro = new Set(thisYear.map(projectKey));
   const nextYear = c.intranet_projects_next ? dropTotalRows(once("intranet_projects_next", projectKey)).filter((r) => !seenPro.has(projectKey(r))) : [];
-  const projectRows = [...thisYear, ...nextYear];
+  const projectRows = applyProjectLinks([...thisYear, ...nextYear], fixes?.projects ?? {});
   const payRaw = dropTotalRows(once("intranet_payments", paymentKey));
   const gaps: NonNullable<CheckInputs["listGaps"]> = [];
   for (const [s, rows] of [["intranet_projects", thisYear], ["intranet_projects_next", nextYear], ["intranet_payments", payRaw]] as const) {
     const g = c[s] ? listGaps(rows) : null;
     if (g) gaps.push({ label: c[s]!.label, ...g });
   }
-  const pay = fixPaymentDates(payRaw.map(paymentRow));
+  const pay = fixPaymentDates(payRaw.map(paymentRow), fixes?.payDates);
   return {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? all("wehago_journal_prev") : null,

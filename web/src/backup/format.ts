@@ -17,12 +17,15 @@ export interface Backup {
   extensionSkipped?: true;
   /** 대표 보고에서 고친 값(report/edits.ts). 없으면 빈 것. */
   reportEdits?: Record<string, unknown>;
+  /** 점검에서 본인이 직접 정한 것(calc/fixes.ts: 거래처·프로젝트 잇기, 날짜, 짝, 확인함). 없으면 빈 것. */
+  checkFixes?: Record<string, unknown>;
 }
 
-export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean; reportEdits?: Record<string, unknown> | null }): Backup {
+export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean; reportEdits?: Record<string, unknown> | null; checkFixes?: Record<string, unknown> | null }): Backup {
   const b: Backup = { kind: BACKUP_KIND, version: BACKUP_VERSION, madeAt: a.now.toISOString(), extension: a.extension, uploads: a.uploads };
   if (a.extensionSkipped) b.extensionSkipped = true;
   if (a.reportEdits && Object.keys(a.reportEdits).length) b.reportEdits = a.reportEdits;
+  if (a.checkFixes && Object.values(a.checkFixes).some((v) => isObj(v) && Object.keys(v).length)) b.checkFixes = a.checkFixes;
   return b;
 }
 
@@ -58,7 +61,7 @@ export function readBackup(text: string): ReadResult {
     uploads[k] = { label: KINDS[k as keyof typeof KINDS].label, parts: Object.fromEntries(Object.entries(c.parts).map(([pk, p]) =>
       [pk, { at: p.at, rows: p.rows.map((row) => (isObj(row) ? scrubRow(row) : row)) }])) };
   }
-  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null }) };
+  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : null }) };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
