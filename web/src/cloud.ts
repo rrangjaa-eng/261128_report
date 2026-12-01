@@ -2,6 +2,8 @@
 // Claude 가 읽기 전용 계정으로 직접 확인하려는 것. 내용은 「백업 파일 받기」와 같다(계좌는 은행·끝 4자리만, 거래처계좌.csv 는 안 올림).
 import type { Captures } from "./localstore";
 import { makeBackup, readBackup, type Backup } from "./backup/format";
+import type { SavedAt } from "./backup/savedAt";
+import { TRANSFER_KEY, type LogEntry } from "./transfer/history";
 
 export type CloudResult = { ok: true; saved: boolean; at: string } | { ok: false; error: string };
 
@@ -19,9 +21,9 @@ async function gzip(text: string): Promise<Blob> {
 const count = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys(s.parts).length, 0);
 
 /** 확장에서 자료를 받았을 때만 올린다(확장이 없는 기기에서 빈 자료로 덮지 않게). */
-export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown> }): Promise<CloudResult | null> {
+export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }): Promise<CloudResult | null> {
   if (count(a.extension) + count(a.uploads) === 0) return null;
-  const body = await gzip(JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes, settings: a.settings })));
+  const body = await gzip(JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes, settings: a.settings, savedAt: a.savedAt, transferLog: a.transferLog })));
   try {
     const r = await (a.post ?? defaultPost)(body);
     const j = (await r.json().catch(() => ({}))) as { saved?: boolean; error?: string };
@@ -57,6 +59,7 @@ export function viewValues(b: Backup, keys: { edits: string; fixes: string }): M
   const m = new Map<string, unknown>(Object.entries(b.settings ?? {}));
   if (b.reportEdits) m.set(keys.edits, b.reportEdits);
   if (b.checkFixes) m.set(keys.fixes, b.checkFixes);
+  if (b.transferLog) m.set(TRANSFER_KEY, b.transferLog);
   return m;
 }
 

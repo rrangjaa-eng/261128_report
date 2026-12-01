@@ -18,7 +18,8 @@ import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
-import { fetchSaved, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
+import { trackedBackend } from "./backup/savedAt";
+import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { adviceKind, mountToday, type TodayItem } from "./today";
 import { mountProof } from "./proof";
@@ -41,7 +42,8 @@ import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
-const backend = viewBackend(indexedDbBackend());
+const disk = indexedDbBackend();
+const backend = viewBackend(trackedBackend(disk));   // 직접 정한 값이 바뀔 때마다 칸별 바뀐 시각을 적는다(backup/savedAt.ts)
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
@@ -239,7 +241,7 @@ async function saveCloudNow() {
   if (!lastExt) return;
   const uploads = await store.loadUploads().catch(() => ({} as Captures));
   const now = new Date();
-  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend) });
+  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) });
   $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
 }
 
@@ -266,7 +268,7 @@ async function showOverview(extensionOk = true) {
     lastExt = fromExt;
     await reportPage.loadEdits().catch(() => {});
     await own.loadFixes().catch(() => {});
-    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend) }).then((r) => {
+    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) }).then((r) => {
       $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
     });
   }
@@ -443,14 +445,15 @@ function showExtGet(installed: string) {
 }
 
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
-async function applySaved(v: SavedValues | null): Promise<MergeResult | null> {
+async function applySaved(v: SavedValues | null, restore = false): Promise<MergeResult | null> {
   if (!v) return null;
-  const r = await mergeSaved(backend, v);
+  const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
   if (!mergedAny(r)) return r;
   if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY).catch(() => null));
   await own.loadFixes().catch(() => {});
   await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
   own.reloadSettings(); reportPage.reload();
+  if (r.transfers) await transfer.reloadLog();
   return r;
 }
 
@@ -462,7 +465,7 @@ async function start() {
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
-    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name)); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
+    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {

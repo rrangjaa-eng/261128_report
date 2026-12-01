@@ -4,6 +4,8 @@ import { KINDS } from "../upload/parse";
 import { scrubRow } from "../upload/scrub";
 import { ALL_SOURCES } from "../view";
 import { pickSettings } from "./settings";
+import { readSavedAt, type SavedAt } from "./savedAt";
+import { readLogs, type LogEntry } from "../transfer/history";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -22,15 +24,23 @@ export interface Backup {
   checkFixes?: Record<string, unknown>;
   /** 본인이 정한 값(최소 보유현금·팀 목표·결산 답·보고 인쇄 기록·금요일 출금 체크, backup/settings.ts). 없으면 빈 것. */
   settings?: Record<string, unknown>;
+  /** 값 칸마다 바뀐 시각(backup/savedAt.ts). 다른 기기와 합칠 때 칸마다 더 최근 값을 고르는 데 쓴다. 없으면 빈 것. */
+  savedAt?: SavedAt;
+  /** 이체 파일을 만든 기록(transfer/history.ts). 지급 표·거래처·금액·파일 이름만(계좌번호 없음). 없으면 빈 것. */
+  transferLog?: LogEntry[];
 }
 
-export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean; reportEdits?: Record<string, unknown> | null; checkFixes?: Record<string, unknown> | null; settings?: Record<string, unknown> | null }): Backup {
+export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean; reportEdits?: Record<string, unknown> | null; checkFixes?: Record<string, unknown> | null; settings?: Record<string, unknown> | null; savedAt?: SavedAt | null; transferLog?: LogEntry[] | null }): Backup {
   const b: Backup = { kind: BACKUP_KIND, version: BACKUP_VERSION, madeAt: a.now.toISOString(), extension: a.extension, uploads: a.uploads };
   if (a.extensionSkipped) b.extensionSkipped = true;
   if (a.reportEdits && Object.keys(a.reportEdits).length) b.reportEdits = a.reportEdits;
   if (a.checkFixes && Object.values(a.checkFixes).some((v) => isObj(v) && Object.keys(v).length)) b.checkFixes = a.checkFixes;
   const st = pickSettings(a.settings);
   if (st) b.settings = st;
+  const sa = readSavedAt(a.savedAt);
+  if (Object.keys(sa).length) b.savedAt = sa;
+  const tl = readLogs(a.transferLog);
+  if (tl.length) b.transferLog = tl;
   return b;
 }
 
@@ -66,7 +76,7 @@ export function readBackup(text: string): ReadResult {
     uploads[k] = { label: KINDS[k as keyof typeof KINDS].label, parts: Object.fromEntries(Object.entries(c.parts).map(([pk, p]) =>
       [pk, { at: p.at, rows: p.rows.map((row) => (isObj(row) ? scrubRow(row) : row)) }])) };
   }
-  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : null, settings: isObj(j.settings) ? j.settings : null }) };
+  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : null, settings: isObj(j.settings) ? j.settings : null, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) }) };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
