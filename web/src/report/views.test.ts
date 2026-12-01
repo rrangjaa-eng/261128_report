@@ -114,7 +114,7 @@ describe("지급 요청 대조", () => {
     expect(own).toContain("금액 다름 · 요청 12,100,000");
     expect(own).toContain("김민수 <span class=\"nowrap\">11/24</span>");
     const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 지급요청서 칸 없음(사용자 2026-11-30)
-    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td data-l="프로젝트"><a class="ref" href="#own/proj-P2611">연말 시상식</a></td><td data-l="내용">음향 · 무대 음향 장비·기사</td>`);   // 프로젝트와 품목·세부사항을 나눠서
+    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td class="pj" title="연말 시상식" data-l="프로젝트"><span class="pj-t"><a class="ref" href="#own/proj-P2611">연말 시상식</a></span></td><td data-l="내용">음향 · 무대 음향 장비·기사</td>`);   // 프로젝트와 품목·세부사항을 나눠서
     expect(h).not.toContain("지급요청서");
     expect(renderCeoWeek(m, { added: new Set() })).not.toContain("확인 필요 사항");   // 대표 보고엔 확인 필요 사항 없음(사용자 2026-11-30)
   });
@@ -173,10 +173,10 @@ describe("출금 표: 프로젝트와 내용", () => {
     const p = m.payouts[0];
     p.request!.reason = "[엉뚱] 사유 글자";                 // 사유 글자는 쓰지 않는다
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td data-l="프로젝트"><a class="ref" href="#own/proj-P2611">연말 시상식</a></td><td data-l="내용">음향 · 무대 음향 장비·기사</td>`);   // 프로젝트 번호는 독립 칸
+    expect(h).toContain(`<td class="pno-c" data-l="번호">P2611</td><td class="pj" title="연말 시상식" data-l="프로젝트"><span class="pj-t"><a class="ref" href="#own/proj-P2611">연말 시상식</a></span></td><td data-l="내용">음향 · 무대 음향 장비·기사</td>`);   // 프로젝트 번호는 독립 칸
     expect(h).not.toContain("엉뚱");
     p.request!.project = { code: "X999", name: "모르는 프로젝트" };   // 코드가 없는 프로젝트는 링크 없이 이름만
-    expect(renderCeoWeek(m, { added: new Set() })).toContain(`<td class="pno-c" data-l="번호">X999</td><td data-l="프로젝트">모르는 프로젝트</td>`);
+    expect(renderCeoWeek(m, { added: new Set() })).toContain(`<td class="pno-c" data-l="번호">X999</td><td class="pj" title="모르는 프로젝트" data-l="프로젝트"><span class="pj-t">모르는 프로젝트</span></td>`);
   });
 });
 
