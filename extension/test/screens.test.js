@@ -229,7 +229,7 @@ describe("거래처별초기이월 계정별 거래처 값(0.9.7)", () => {
     expect(openingAccountOf("bsfdetail_01&gisu=2&bsforw_key=199&ty_year=0&cd_bjoh=0", [], a)).toBe("10300");
     expect(openingAccountOf("bsfdetail_01&gisu=2", [{ key_forw: 201, cd_trade: "1", mn_tr: 5 }], a)).toBe("10800");
     expect(openingAccountOf("bsfdetail_01&bsforw_key=999", [], a)).toBe("");
-    expect(captureKey("wehago_opening_trade", "/smarta/sabm0109/bsfdetail_01?gisu=2&bsforw_key=199&timestamp=1&cno_taxnum=4&cno=8&ccode=b&user_id=u&ym_insa=2026", "")).toBe("bsfdetail_01&gisu=2&bsforw_key=199");
+    expect(captureKey("wehago_opening_trade", "/smarta/sabm0109/bsfdetail_01?gisu=2&bsforw_key=199&timestamp=1&cno_taxnum=4&cno=8&ccode=b&user_id=u&ym_insa=2026&oldview=0&wehago_s=123&locale=ko&menu_type=0", "")).toBe("bsfdetail_01&gisu=2&bsforw_key=199");
   });
   it("요청 값에 없으면 줄이 모두 한 계정일 때만", () => {
     expect(openingAccountOf("tradelist&gisu=2", [{ cd_acctit: "25300", cd_trade: "1" }], accts)).toBe("25300");
