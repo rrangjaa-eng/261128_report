@@ -19,9 +19,9 @@ async function gzip(text: string): Promise<Blob> {
 const count = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys(s.parts).length, 0);
 
 /** 확장에서 자료를 받았을 때만 올린다(확장이 없는 기기에서 빈 자료로 덮지 않게). */
-export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown> }): Promise<CloudResult | null> {
+export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown> }): Promise<CloudResult | null> {
   if (count(a.extension) + count(a.uploads) === 0) return null;
-  const body = await gzip(JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes })));
+  const body = await gzip(JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes, settings: a.settings })));
   try {
     const r = await (a.post ?? defaultPost)(body);
     const j = (await r.json().catch(() => ({}))) as { saved?: boolean; error?: string };

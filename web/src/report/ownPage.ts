@@ -6,6 +6,8 @@ import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { esc, won } from "./format";
 import { ftMount, type FtState } from "./filterTable";
+import type { Change } from "../recalc";
+import type { PayoutCheckStore } from "../payouts/checks";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 
 const MIN_CASH = "minCash";
@@ -42,8 +44,9 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   return part;
 }
 
-/** onFixes: 점검에서 직접 정한 것이 바뀐 뒤(저장·다시 계산 끝) 부른다. 대표 보고를 다시 그리고 클라우드에 올리는 데 쓴다. */
-export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onFixes: () => void = () => {}) {
+/** onChange: 여기서 바꾼 값(직접 정한 것·최소 보유현금·팀 목표)을 저장하고 이 칸을 다시 계산한 뒤 부른다.
+ *  그 값을 쓰는 다른 모든 화면을 다시 그리는 데 쓴다(main.ts → recalc.ts). */
+export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore) {
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
@@ -85,8 +88,17 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
     try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
+    applyChecks();
     draw(keep);
     if (keep) el.querySelectorAll<HTMLElement>("tr[data-check]").forEach((tr) => { if (open.includes(tr.dataset.check ?? "")) { const d = moreOf(tr); if (d) d.open = true; } });
+  }
+
+  /** 저장된 금요일 출금 체크(지급 화면과 같은 것)를 새로 계산한 모델에 입힌다. 다시 계산해도 뺀 체크가 풀리지 않는다. */
+  function applyChecks() {
+    if (!data || !checks) return;
+    const pd = data.model.fourWeeks.payDate.replace(/-/g, ""), off = checks.off(pd);
+    for (const p of data.model.payouts) p.checked = !(p.pick && off.has(p.pick));
+    st.added = checks.added(pd);
   }
 
   async function loadFixes() {
@@ -98,7 +110,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     fixes = setFix(fixes, kind, key, value);
     await backend.set(FIXES_KEY, fixes).catch(() => {});
     rebuild(true);
-    onFixes();
+    onChange("fixes");
   }
   const stamp = () => new Date().toISOString();
 
@@ -166,9 +178,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     const pay = t.dataset.pay, req = t.dataset.req;
-    if (pay && data) { const p = data.model.payouts.find((x) => x.id === pay); if (p) p.checked = t.checked; }
-    else if (req) { if (t.checked) st.added.add(req); else st.added.delete(req); }
-    else return;
+    const pd = data?.model.fourWeeks.payDate.replace(/-/g, "") ?? "";
+    if (pay && data) {
+      const p = data.model.payouts.find((x) => x.id === pay); if (!p) return;
+      p.checked = t.checked;
+      if (p.pick && checks) void checks.set(pd, "off", p.pick, t.checked).then(() => onChange("payouts"));
+    } else if (req) {
+      if (t.checked) st.added.add(req); else st.added.delete(req);
+      if (checks && pd) void checks.set(pd, "add", req, t.checked).then(() => onChange("payouts"));
+    } else return;
     draw(true);
   });
   el.addEventListener("submit", async (e) => {
@@ -180,6 +198,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       goals = { ...goals, [y]: next };
       await backend.set(TEAM_TARGETS, goals).catch(() => {});
       rebuild();
+      onChange("settings");
       return;
     }
     if (f?.id !== "own-set") return;
@@ -188,6 +207,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     minCash = raw ? Number(raw) : null;
     await backend.set(MIN_CASH, minCash).catch(() => {});
     rebuild();
+    onChange("settings");
   });
   addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; } });
 
@@ -196,6 +216,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes }),
     fixes: () => fixes,
     loadFixes,
+    /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
+    reloadSettings() { loaded = false; },
     /** 백업·클라우드에서 되살릴 때. */
     async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; await backend.set(FIXES_KEY, fixes).catch(() => {}); if (loaded) rebuild(); },
     async show(captures: Captures) {

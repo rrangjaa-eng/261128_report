@@ -315,6 +315,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     },
     draw,
     drawMgmt,
+    /** 백업에서 인쇄 기록 등을 되살린 뒤: 다음 show 때 다시 읽는다. */
+    reload() { loaded = false; },
     edits: () => edits,
     /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
     async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },

@@ -47,7 +47,7 @@ const entries = (c: Captures, source: string): [string, Part][] => Object.entrie
 const latest = <T extends [string, Part]>(xs: T[]) => xs.reduce<T | null>((m, x) => (!m || x[1].at > m[1].at ? x : m), null);
 
 /** fixes = 본인이 점검에서 직접 정한 것(calc/fixes.ts). 프로젝트 잇기와 지급요청일은 여기서 줄에 반영한다. */
-export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes): CheckInputs {
+export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes | null): CheckInputs {
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const journalRows = entries(c, "wehago_journal").flatMap(([, p]) => p.rows);
 
