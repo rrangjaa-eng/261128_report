@@ -18,6 +18,8 @@ describe("기한 영업일(라-3)", () => {
     expect(isOffDay("2026-12-25")).toBe(true);
     expect(nextBizDay("2026-09-26")).toBe("2026-09-29");   // 토 → 일 → 추석 대체공휴일(28) → 화
     expect(nextBizDay("2026-12-01")).toBe("2026-12-01");
+    // 공식 발표 대조(2026-12-01): 노동절·제헌절 공휴일, 2027 대체공휴일 7일
+    for (const d of ["2026-05-01", "2026-07-17", "2027-02-09", "2027-05-03", "2027-07-19", "2027-08-16", "2027-10-04", "2027-10-11", "2027-12-27"]) expect(isOffDay(d)).toBe(true);
   });
   it("처리일을 고치면 기한 판정은 고친 날로, 누른 날은 남는다", () => {
     const w: Worklog = { ...emptyWorklog(), routines: [{ id: "r", title: "월 마감", area: "회계·증빙", every: "month", day: 10, createdAt: t, updatedAt: t }],
