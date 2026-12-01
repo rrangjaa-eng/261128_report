@@ -514,12 +514,17 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   }) : null;
   const causeName = new Map(GAP_CAUSES.map((c) => [c.key, c.name]));
   const wonT = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
-  const profitGapOut = gap ? {
-    rows: gap.rows.map((g) => ({
+  // 관리팀 승인까지 끝난 프로젝트(지금·예전 인트라넷 '관리팀' 칸)는 차이 분석에서 뺀다(사용자 2026-12-01: 정산이 끝나 볼 필요 없음).
+  const mgmtOf = (code: string) => { const p = projByCode.get(code); return !!(p ? p.mgmtApproved : res.projects.find((r) => r.code === code)?.old?.mgmtApproved); };
+  const gapKept = gap ? { ...gap, rows: gap.rows.filter((r) => !mgmtOf(r.code)) } : null;
+  const gapOut = gap ? gap.rows.filter((r) => mgmtOf(r.code)) : [];
+  const profitGapOut = gap && gapKept ? {
+    excluded: { n: gapOut.length, diffN: gapOut.filter((r) => r.diff).length, iProfit: gapOut.reduce((a, r) => a + r.iProfit, 0), bProfit: gapOut.reduce((a, r) => a + r.bProfit, 0) },
+    rows: gapKept.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
-      ...(() => { const p = projByCode.get(g.code); const old = !p && !!res.projects.find((r) => r.code === g.code)?.old;
-        return { approval: p?.ceoApproved ? "대표 승인" : p?.mgmtApproved ? "관리팀 승인" : old ? "예전 인트라넷(끝남)" : "승인 전", ceo: !!p?.ceoApproved || old }; })(),
+      approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
+        return (o ? "예전 인트라넷 · " : "") + ((p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : "승인 전"); })(),
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
       note: [
         g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
@@ -527,9 +532,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
         g.ambiguous ? `장부에 있는지 못 정한 요청 ${g.ambiguous}건(같은 프로젝트·금액 원가 줄이 여럿)` : "",
       ].filter(Boolean).join(" · "),
     })),
-    summary: gapSummary(gap),
-    uncompared: gap.uncompared.map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
-    unassigned: gap.unassigned, balanced: gap.balanced,
+    summary: gapSummary(gapKept),
+    uncompared: gap.uncompared.filter((u) => !mgmtOf(u.code)).map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
+    unassigned: gap.unassigned, balanced: gapKept.rows.every((x) => Math.abs(x.parts.reduce((a, p) => a + p.amount, 0) - x.diff) < 1),
   } : null;
 
   // ── 달마다 자금 ──
