@@ -135,7 +135,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
   // 초기이월에 거래처 칸이 없으면 작년 원장의 거래처별 순증감으로 나눈다(합이 초기이월과 같을 때만, calc/openingtrade.ts).
   const openingRaw = inp.openingAllRows ?? [];
-  const openingSplit = openingByTrade(openingRaw, prev.lines);
+  const openingSplit = openingByTrade(openingRaw, prev.lines, inp.openingTrades);
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 모릅니다.");

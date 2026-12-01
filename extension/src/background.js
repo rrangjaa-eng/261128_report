@@ -48,6 +48,8 @@ const collector = makeCollector({ replaceSources });
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "captured" && sender.tab && collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
+  // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 계정을 누를 때 오는 계정별 값이 목록에 섞여 두 번 세지 않게.
+  if (m?.type === "captured" && /^wehago_opening/.test(m.source || "") && !m.auto) { reply({ ok: true }); return false; }
   if (m?.type === "captured" && sender.tab && m.rows?.length) { save(m.source, m.key, m.rows).then(() => reply({ ok: true })); return true; }
   if (m?.type === "isCollectTab") { reply({ yes: !!(sender.tab && collector.isCollectTab(sender.tab.id)) }); return false; }
   if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }

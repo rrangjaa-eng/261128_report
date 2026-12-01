@@ -32,6 +32,8 @@ export interface CheckInputs {
   /** wehago_card(위하고 신용카드 카드사 매입, 전표상태 포함). 자료가 없으면 null. */
   cardRows?: RawRow[] | null;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
+  /** wehago_opening_trade(확장 0.9.7): 거래처별초기이월에서 계정마다 받은 거래처별 값. 계정코드 → 줄. 자료가 없으면 null. */
+  openingTrades?: Map<string, RawRow[]> | null;
   /** 올린 예전 인트라넷 프로젝트 줄(지금 줄 모양으로 바꾼 것). 없으면 null. */
   oldProjectRows?: RawRow[] | null;
   /** 인트라넷 목록 번호(1..가장 큰 번호) 중 빠진 것. 자료가 없거나 번호 칸이 없으면 목록에 없음. */
@@ -107,6 +109,7 @@ export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes | null): Ch
     fixedAssets: fixedAssetsOf(entries(c, "wehago_fixed_assets")),
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
+    openingTrades: openingTradesOf(entries(c, "wehago_opening_trade")),
     projectRows, paymentRows: pay.rows, payDateFixes: pay.fixes, oldProjectRows: oldProjectRows(c),
     listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}),
   };
@@ -119,4 +122,16 @@ function fixedAssetsOf(es: [string, Part][]): CheckInputs["fixedAssets"] {
   const p = last[1];
   const y = Number(String(p.info?.기준연도 ?? p.at).slice(0, 4));
   return { rows: p.rows, year: Number.isInteger(y) && y > 2000 ? y : null };
+}
+
+/** 계정별 거래처 값: 조각 열쇠(또는 info.계정코드)가 계정코드. 「진단」 조각은 뺀다. 같은 계정이 여럿이면 늦게 받은 것. */
+function openingTradesOf(es: [string, Part][]): Map<string, RawRow[]> | null {
+  const by = new Map<string, Part>();
+  for (const [k, p] of es) {
+    const code = String(p.info?.계정코드 ?? k).trim();
+    if (k === "진단" || !/^\d{3,}$/.test(code)) continue;
+    const old = by.get(code);
+    if (!old || p.at > old.at) by.set(code, p);
+  }
+  return by.size ? new Map([...by].map(([k, p]) => [k, p.rows as RawRow[]])) : null;
 }

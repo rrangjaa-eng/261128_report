@@ -15,6 +15,9 @@ export const SOURCES = {
   // 0.9.5: 고정자산관리대장(SAAS0107). 응답 주소 /smarta/saas0107/allfixlist(예전 확장 NEED 와 같음). 줄마다 자산코드(cd_fixast, 없으면 소계)·취득일·취득가·당기 상각비(mn_ctdepre1).
   wehago_fixed_assets: { label: "위하고 고정자산관리대장", re: /\/smarta\/saas0107\/allfixlist\/?(\?|$)/ },
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
+  // 0.9.7: 거래처별초기이월에서 계정 줄을 누르면 오는 그 계정의 거래처별 값. 응답 주소를 아직 모르므로 sabm0109 아래 다른 응답을 모두 후보로 보고,
+  // 「지금 모으기」가 계정을 차례로 누르는 동안(relay 의 detail 단계) 온 것만 이 이름으로 둔다(그 밖에는 버림).
+  wehago_opening_trade: { label: "위하고 거래처별초기이월(계정별 거래처)", re: /\/smarta\/sabm0109\/(?!bsflist)[^?]+/ },
   // 0.8.0: 신용카드(SAAC0105) 구분 2.매입·자료 2.카드사 목록. 실제 응답 주소 /smarta/saac0105/15/(2026-11-30 확인, 끝 숫자는 화면 조건).
   // 줄마다 전표상태(ty_jungstat: 1 확정가능·2 전표확정·3 확정제외·4 중복전표·5 미추천·6 삭제)와 카드 거래처코드(cd_ctrade). 한 건 상세(/15/번호/)는 받지 않는다.
   wehago_card: { label: "위하고 신용카드(카드사 매입)", re: /\/smarta\/saac0105\/\d+\/?(\?|$)/ },
@@ -35,7 +38,7 @@ export const SOURCES = {
 /** 인사 화면 자료(0.9.6). 「지금 모으기」가 누른 조회의 응답만 받는다(평소에 화면을 볼 때는 쌓지 않음). */
 export const HR_SOURCES = ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"];
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
-export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_card", ...HR_SOURCES], String(url));
+export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.
@@ -141,13 +144,21 @@ const FILING_KEY = /^(ym_|am_|mn_|da_|dt_|cnt_|ty_|yn_|no_seq)|_gu$/i;
 export const filingRows = (rows) => rows.map((r) => scrub(Object.fromEntries(Object.entries(r).filter(([k, v]) => FILING_KEY.test(k) && (typeof v === "string" || typeof v === "number")))));
 const REDUCE = { wehago_payroll: payrollMonthly, wehago_biz_income: incomeMonthly, wehago_other_income: incomeMonthly, wehago_wht_filings: filingRows };
 
+/** 객체 안에서 처음 나오는 '객체 줄 목록' 칸(응답 모양을 아직 모르는 계정별 거래처 값용). 없으면 빈 목록. */
+function firstObjArray(o) {
+  if (!isObj(o)) return null;
+  for (const v of Object.values(o)) if (Array.isArray(v) && v.some(isObj)) return v;
+  return [];
+}
+
 /** 위하고 응답 글 → 줄 목록. {data:[...]} 또는 [...] 모양(시산표·차입금은 그 칸)만 받는다. */
 export function wehagoRows(text, source) {
   let j;
   try { j = JSON.parse(text); } catch { return null; }
   const field = ROWS_FIELD[source];
   const rows = field ? (Array.isArray(inner(j)?.[field]) ? inner(j)[field] : null)
-    : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : null;
+    : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data
+    : source === "wehago_opening_trade" ? firstObjArray(inner(j)) : null;
   if (!rows) return null;
   const objs = rows.filter((r) => r && typeof r === "object" && !Array.isArray(r));
   return REDUCE[source] ? REDUCE[source](objs) : objs.map(scrub);
@@ -197,9 +208,19 @@ function dateKey(url, body) {
   return [...got].map(([k, v]) => `${k}=${v}`).join("&") || "전체";
 }
 
+const OPENING_DROP = /^(timestamp|cno|cno_\w+|ccode|user_id|ym_insa|cd_com|no_biz\w*|wehago_\w+|locale|menu_type|oldview)$/i;
+
 /** 받은 응답의 열쇠. 시산표는 조회 날짜(기준일을 알려고), 초기이월은 응답 주소 끝(bsflist_01 등)까지. */
 export function captureKey(source, url, body) {
   if (source === "wehago_trial_balance") return dateKey(url, body);
+  if (source === "wehago_opening_trade") {
+    // 계정마다 다른 조회라 요청 값(세션·서명 값 빼고, 짧은 것만)을 모두 열쇠에 넣는다. 어느 계정인지 이 값으로 알아본다.
+    const path = String(url).split("?")[0].replace(/\/+$/, "").split("/sabm0109/").pop();
+    const seen = new Set();
+    // 회사·사용자·시각 값(cno·ccode·user_id·timestamp 등)과 위하고 접속값(wehago_s)·화면 값은 남기지 않는다(0.9.9·0.9.10, 실제 요청에 있었음).
+    const ps = reqParams(url, body).filter(([k, v]) => !SESSION_KEY.test(k) && !OPENING_DROP.test(k) && String(v).length <= 40 && !seen.has(k) && seen.add(k));
+    return [path, ...ps.map(([k, v]) => `${k}=${v}`)].join("&");
+  }
   const base = wehagoKey(url, body);
   if (source === "wehago_opening") {
     const tail = String(url).split("?")[0].replace(/\/+$/, "").split("/").pop();
