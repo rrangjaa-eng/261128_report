@@ -74,6 +74,8 @@ export const IMPACT_HINT: Record<ImpactType, string> = {
 /** 시작 계기(가-4). 월간·연간엔 건수로만. */
 // 스스로 = 지시·요청 없이 찾아내거나 먼저 처리한 일(사용자 2026-11-30: 「먼저 챙김」은 따로 두지 않음). 정기 업무에도 고를 수 있음.
 export const TRIGGERS = ["대표 지시", "다른 부서 요청", "스스로"] as const;
+/** 화면 이름(저장 값은 그대로). 「스스로」 → 「자체 수행」(사용자 2026-12-01). */
+export const TRIGGER_NAME: Record<(typeof TRIGGERS)[number], string> = { "대표 지시": "대표 지시", "다른 부서 요청": "다른 부서 요청", 스스로: "자체 수행" };
 export type Trigger = (typeof TRIGGERS)[number];
 /** 반복 업무 틀(나-1): 매주(요일)·매월(날짜) 하는 일. 그날 할 일로 올라오고, 약속한 기한 = 그날. */
 // ledger "card": 전월 사용분 카드 전표를 처리하는 회차(장부 카드 전표와 이어 미리 입력 건수를 센다. 이름으로 잇지 않고 이 표시로만).
@@ -238,7 +240,7 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 고르세요.");
   if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.askedOn && !isDate(d.askedOn)) p.push("대표가 묻거나 지시한 날을 YYYY-MM-DD로 넣으세요.");
-  if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("시작 계기를 고르세요.");
+  if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("계기를 고르세요.");
   if (d?.impact?.amount != null && (!Number.isFinite(d.impact.amount) || d.impact.amount < 0)) p.push("금액은 0 이상 숫자로 넣으세요.");
   if (d?.impact?.amount != null && !d.impact.basis?.trim() && !d.evidence?.length) p.push("금액은 어느 원자료 값인지(근거)를 함께 적으세요.");
   if (d?.impact && MONEY_IN.includes(d.impact.type) && d.impact.amount != null && !d.impact.status) p.push("금액이 결정인지 확정인지 고르세요.");
