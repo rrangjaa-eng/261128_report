@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sameAsThisYear, planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
+import { sameAsThisYear, pickYearSelect, nextPagerIndex, planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
 
@@ -56,6 +56,19 @@ describe("인트라넷 쪽 넘기기", () => {
     expect(sameAsThisYear([R("1", "21")], year)).toBe(false);
     expect(sameAsThisYear([R("2", "12"), R("1", "21")], year)).toBe(false);
     expect(sameAsThisYear([], year)).toBe(false);
+    // 0.9.2: 연도는 화면의 고르는 칸으로 바꾼다. 이름이 gyear 인 칸이 먼저, 없으면 연도 보기가 둘 이상인 칸 하나.
+    const yo = (...ys) => ys.map((y) => ({ value: String(y), text: `${y}년` }));
+    const team = { name: "team", value: "", options: [{ value: "", text: "팀" }, { value: "3", text: "1팀" }] };
+    expect(pickYearSelect([team, { name: "gyear", value: "2026", options: yo(2025, 2026, 2027) }], 2027)).toEqual({ index: 1, value: "2027", now: "2026" });
+    expect(pickYearSelect([{ name: "y", value: "2027", options: yo(2026, 2027) }, team], 2027)).toEqual({ index: 0, value: "2027", now: "2027" });
+    expect(pickYearSelect([team], 2027)).toBeNull();
+    expect(pickYearSelect([{ name: "gyear", value: "2026", options: yo(2025, 2026) }], 2027)).toBeNull();
+    expect(pickYearSelect([{ name: "a", value: "2026", options: yo(2026, 2027) }, { name: "b", value: "2026", options: yo(2026, 2027) }], 2027)).toBeNull();
+    // 다음 쪽 링크: 주소의 page 값이 맞는 링크가 먼저, 없으면 글자가 쪽 번호인 링크. 없으면 끝.
+    const pg = [{ href: "/project/index/?page=10", text: "2" }, { href: "/project/index/?page=20", text: "3" }, { href: "#", text: "2" }];
+    expect(nextPagerIndex(pg, 20, 3)).toBe(1);
+    expect(nextPagerIndex([{ href: "javascript:go(2)", text: "2" }], 10, 2)).toBe(0);
+    expect(nextPagerIndex(pg, 30, 4)).toBe(-1);
   });
   it("합계 줄은 번호가 아님", () => {
     expect(listNo({ 번호: "1,592,912,664" })).toBe(null);
@@ -75,5 +88,33 @@ describe("인트라넷 쪽 넘기기", () => {
     expect(pageSig(a)).toBe(pageSig(b));
     expect(pageSig(a)).not.toBe(pageSig(c));
     expect(pageSig([])).toBe("");
+  });
+});
+
+import { pageShape } from "../src/auto-lib.js";
+describe("pageShape (0.9.3 진단)", () => {
+  it("자료 값은 빼고 화면 짜임만 남긴다. 연도 칸만 보기를 적는다", () => {
+    const m = { key: "page=1", rows: [{ 번호: "12", 행사명: "비밀" }, { 번호: "11", 행사명: "비밀2" }],
+      selects: [{ name: "gyear", value: "2026", form: true, onchange: false, options: [{ value: "2026", text: "2026" }, { value: "2027", text: "2027" }] },
+        { name: "who", value: "kim", options: [{ value: "kim", text: "김아무개" }, { value: "lee", text: "이아무개" }] }],
+      pager: [{ href: "?page=10", text: "2" }], shape: { forms: [{ method: "post", action: "/project", fields: ["select=gyear"] }], buttons: ["input:조회"] } };
+    const s = pageShape(m, 2027);
+    expect(s.줄수).toBe(2); expect(s.번호).toBe("12~11"); expect(s.고른연도).toBe("2026");
+    expect(s.칸[0].보기).toEqual(["2026|2026", "2027|2027"]);
+    expect(s.칸[1]).toEqual({ 이름: "who", 양식안: false, 바꾸면동작: false, 보기수: 2 });
+    expect(JSON.stringify(s)).not.toMatch(/비밀|아무개/);
+    expect(s.단추).toEqual(["input:조회"]);
+  });
+});
+
+import { listNo as listNo094, pageGap as pageGap094 } from "../src/auto-lib.js";
+describe("합계가 0원인 목록 (0.9.4)", () => {
+  it("번호 칸이 0 인 합계 줄은 줄이 아니다(2026-12-01 실제 2027년 목록: 합계 줄 0 + 프로젝트 1줄)", () => {
+    expect(listNo094({ 번호: "0" })).toBe(null);
+    expect(listNo094({ 번호: "1" })).toBe(1);
+    const rows = [{ 번호: "0" }, { 번호: "1", pro_num: "9" }];
+    const kept = rows.filter((r) => listNo094(r) !== null);
+    expect(kept).toEqual([{ 번호: "1", pro_num: "9" }]);
+    expect(pageGap094(null, kept)).toBe("");
   });
 });
