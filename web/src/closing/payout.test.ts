@@ -73,6 +73,11 @@ describe("배당과 급여(상여) 견주기", () => {
     const r = run([sh(50_000_000)], 300_000_000, 30_000_000);
     expect(r.scenarios[0]!.personIns).toBe(Math.round(10_000_000 * 0.0719 * 1.1314));
   });
+  it("살펴보지 않은 해(2027)는 세율·공제 표마다 확인 필요를 밝힌다", () => {
+    const a = payoutCompare({ year: 2027, shareholders: [sh(50_000_000)], corpBase: 300_000_000, dividend: 20_000_000, distributable: 500_000_000 }).assumptions.join(" ");
+    for (const k of ["법인세율", "소득세율", "근로소득공제", "근로소득세액공제", "건강보험료율"]) expect(a).toContain(`${k}: `);
+    expect(a).toContain("2027년 개정 확인 필요");
+  });
   it("가정과 세무사 확인을 밝힌다", () => {
     const a = run([sh(50_000_000)], 300_000_000, 20_000_000).assumptions.join(" ");
     expect(a).toContain("국민연금");

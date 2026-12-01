@@ -88,10 +88,10 @@ export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean
 const SME_CEILING = 1500e8;
 
 /**
- * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금.
+ * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
  * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
  */
-export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss";
+export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend";
 /** 해별 칸이 생기기 전(2026년)에 맨 위에 둔 해마다 다른 답은 2026년 것으로 본다. */
 const LEGACY_YEAR = 2026;
 type Stored = Record<string, unknown> & { byYear?: Record<string, Record<string, unknown>> };

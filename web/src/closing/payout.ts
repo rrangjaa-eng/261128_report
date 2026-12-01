@@ -140,7 +140,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
     "법인세는 감면·공제와 최저한세를 넣지 않고 세율 구간만으로 셌습니다.",
     "회사 급여를 받지 않는 주주의 건강보험료(지역가입자·피부양자 자격)는 넣지 않았습니다.",
   ];
-  const keys: RuleKey[] = [...LAW_KEYS, "법인세율", "건강보험료율", "장기요양보험료비율", "보수외소득기준"];
+  const keys: RuleKey[] = [...LAW_KEYS, "법인세율", "근로소득공제", "근로소득세액공제", "기본공제", "건강보험료율", "장기요양보험료비율", "보수외소득기준"];
   for (const k of keys) {
     const r = rule(k, year);
     if (r.status === "확인 필요") assumptions.push(`${k}: ${r.note}`);
