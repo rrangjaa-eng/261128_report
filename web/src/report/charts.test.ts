@@ -23,3 +23,15 @@ describe("자금 그림 「정기예금 포함」 선(사용자 2026-12-01)", ()
     expect(h).not.toContain("#6b6b6b\" stroke-width=\"2\" stroke-dasharray=\"0.1");   // 회색 아님(흑백 인쇄)
   });
 });
+
+import { tickLabels } from "./charts";
+describe("눈금 글자", () => {
+  it("값이 거의 일정해도 눈금 글자가 겹치지 않음(「2.4억」 반복 고침)", () => {
+    const t = tickLabels([240_000_000, 240_500_000, 241_000_000, 241_500_000, 242_000_000]);
+    expect(new Set(t).size).toBe(5);
+    expect(t[0]).toBe("2.4억");
+  });
+  it("간격이 넉넉하면 예전 그대로", () => {
+    expect(tickLabels([0, 100_000_000, 200_000_000])).toEqual(["0", "1억", "2억"]);
+  });
+});

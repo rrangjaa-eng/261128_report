@@ -302,7 +302,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>보고 기간</th><td colspan="3">${periodLabel(r.kind, r.start, r.end)}${r.end > today ? ` (${md(today)} 기준)` : ""}</td></tr>
 </table>
-<section class="gist-sec"><h2>보고 요약</h2>${gist}</section>
+<section class="gist-sec gist-box"><h2>보고 요약</h2>${gist}</section>
 ${body.join("\n")}
 </article>`;
 }

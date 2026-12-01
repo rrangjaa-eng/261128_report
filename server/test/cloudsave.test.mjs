@@ -38,6 +38,10 @@ describe("지문", () => {
     expect(fingerprint(backup({ settings: {} }))).toBe(fingerprint(backup()));
     expect(fingerprint(backup({ settings: { minCash: 1 } }))).not.toBe(fingerprint(backup()));
     expect(fingerprint(backup({ settings: { minCash: 1 } }))).not.toBe(fingerprint(backup({ settings: { minCash: 2 } })));
+    // 칸마다 바뀐 시각(지움 표시)·이체 파일 기록: 없으면 예전 지문과 같고, 있으면 달라진다
+    expect(fingerprint(backup({ savedAt: {}, transferLog: [] }))).toBe(fingerprint(backup()));
+    expect(fingerprint(backup({ savedAt: { "f:seen/a": { at: "t", del: true } } }))).not.toBe(fingerprint(backup()));
+    expect(fingerprint(backup({ transferLog: [{ madeAt: "t", payDate: "d", file: "f", items: [] }] }))).not.toBe(fingerprint(backup()));
   });
 });
 

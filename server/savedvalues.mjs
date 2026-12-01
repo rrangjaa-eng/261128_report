@@ -18,6 +18,9 @@ export function valuesOf(b) {
     checkFixes: isObj(b?.checkFixes) ? b.checkFixes : {},
     settings: isObj(b?.settings) ? b.settings : {},
     reportEdits: isObj(b?.reportEdits) ? b.reportEdits : {},
+    // 칸마다 바뀐 시각·이체 파일 기록(2026-12-02). 예전 파일에는 없으므로 빈 것.
+    savedAt: isObj(b?.savedAt) ? b.savedAt : {},
+    transferLog: Array.isArray(b?.transferLog) ? b.transferLog : [],
   };
 }
 

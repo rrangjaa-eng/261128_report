@@ -4,7 +4,7 @@ import type { Project, Team } from "../report/model";
 
 const P = (id: string, teamId: string, planRevenue: number, actualRevenue: number, extra: Partial<Project> = {}): Project =>
   ({ id, name: `행사${id}`, teamId, client: "", planRevenue, planCost: 0, actualRevenue, actualCost: 0, requested: 0, done: false, ...extra });
-const T = (id: string, name: string): Team => ({ id, name, targetYtd: 0, actualYtd: 0, targetMonth: 0, actualMonth: 0 });
+const T = (id: string, name: string): Team => ({ id, name, targetYear: 0, actualYtd: 0, actualMonth: 0 });
 const teams = [T("d1", "가팀"), T("d2", "나팀")];
 
 describe("backlog", () => {

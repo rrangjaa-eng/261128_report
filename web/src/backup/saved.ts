@@ -1,41 +1,103 @@
-// 본인이 직접 정한 값(점검에서 직접 정한 것·설정·대표 보고 고친 값)을 클라우드(본인 버킷)에서 되살린다.
+// 본인이 직접 정한 값(점검에서 직접 정한 것·설정·대표 보고 고친 값·이체 파일 기록)을 클라우드(본인 버킷)에서 되살린다.
 // 2026-12-01 사용자 「거래처 연결 다 해놨었는데 초기화」: 브라우저 사이트 데이터를 지우자 이 값이 사라졌고,
 // 사이트가 빈 값을 다시 올려 최신본도 비었다. 그래서
-//  ① 사이트를 열 때 클라우드 최신본에서 이 브라우저에 없는 값을 채운다(이 브라우저 값이 있으면 그것이 우선).
-//  ② 「엑셀 올리기·백업」에서 지난 기록 시점을 골라 그때 값을 더한다(지금 값은 지우지 않음).
+//  ① 사이트를 열 때 클라우드 최신본과 이 브라우저 값을 칸마다 견준다.
+//     2026-12-02 사용자 결정: 다르면 칸마다 더 최근에 바꾼 쪽이 이긴다(savedAt.ts 의 시각). 지운 칸도 시각이 있어 되살아나지 않는다.
+//     한쪽에 시각이 없으면(예전 자료) 예전 방식: 이 브라우저 값이 있으면 그대로, 없으면 클라우드 값으로 채운다.
+//  ② 「엑셀 올리기·백업」에서 지난 기록 시점을 골라 같은 규칙으로 더한다.
 import type { Backend } from "../localstore";
 import { FIXES_KEY, FIX_KINDS, readFixes } from "../calc/fixes";
 import { EDITS_KEY, readEdits } from "../report/edits";
+import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
+import { SAVED_AT_KEY, cell, emptyValue, isObj, objectMode, readSavedAt, type SavedAt, type Stamp } from "./savedAt";
 
-export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown> }
+export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }
 export interface SavedPoint { name: string; madeAt: string | null; counts: { fixes: Record<string, number>; settings: string[]; edits: number } }
-export interface MergeResult { fixes: number; settings: string[]; edits: number }
+export interface MergeResult { fixes: number; settings: string[]; edits: number; transfers: number }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const empty = (v: unknown) => v === undefined || v === null || (isObj(v) && !Object.keys(v).length) || (Array.isArray(v) && !v.length);
+/** 어느 쪽 값을 쓸지. 시각이 둘 다 있으면 더 최근, 아니면 예전 방식(이 브라우저에 있으면 이 브라우저, 없으면 클라우드).
+ *  단, 이 브라우저에서 지운 시각(지움 표시)이 있는데 클라우드 값에 시각이 없으면 지운 채로 둔다. */
+export function pickSide(lv: unknown, ls: Stamp | undefined, cv: unknown, cs: Stamp | undefined): "local" | "cloud" {
+  if (ls && cs) return cs.at > ls.at ? "cloud" : "local";
+  if (ls) return "local";
+  if (cs) return lv === undefined ? "cloud" : "local";
+  return lv !== undefined ? "local" : cv !== undefined ? "cloud" : "local";
+}
 
-/** 클라우드 값을 이 브라우저 저장소에 더한다. 같은 열쇠는 이 브라우저 값을 그대로 둔다(지우지 않음). */
-export async function mergeSaved(b: Backend, v: SavedValues): Promise<MergeResult> {
-  const out: MergeResult = { fixes: 0, settings: [], edits: 0 };
-  // 점검에서 직접 정한 것: 종류마다 건별로 더함
-  const cur = readFixes(await b.get(FIXES_KEY).catch(() => null)), add = readFixes(v.checkFixes);
-  for (const k of FIX_KINDS) for (const [key, x] of Object.entries(add[k])) if (!(key in cur[k])) { (cur[k] as Record<string, unknown>)[key] = x; out.fixes++; }
-  if (out.fixes) await b.set(FIXES_KEY, cur);
-  // 설정: 이 브라우저에 없거나 빈 것만
-  for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
-    if (!Object.hasOwn(v.settings, k) || empty(v.settings[k])) continue;
-    if (!empty(await b.get(k).catch(() => undefined))) continue;
-    await b.set(k, v.settings[k]); out.settings.push(SETTINGS_KEYS[k]);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** 칸 묶음 하나를 합친다. 바꾼 칸 수를 돌려주고, times 에 이긴 쪽 시각을 옮겨 적는다. */
+function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknown>, prefix: string, lt: SavedAt, ct: SavedAt, times: SavedAt, restoreAt?: string): number {
+  let n = 0;
+  for (const k of new Set([...Object.keys(local), ...Object.keys(cloud)])) {
+    const lv = cell(local, k), cv = cell(cloud, k), ls = lt[prefix + k], cs = ct[prefix + k];
+    if (restoreAt) {   // 되살리기: 지금 값이 없거나 지운 칸만 옛 값으로 채우고 지금 시각을 찍는다
+      if (lv === undefined && cv !== undefined) { local[k] = cv; times[prefix + k] = { at: restoreAt }; n++; }
+      continue;
+    }
+    if (pickSide(lv, ls, cv, cs) === "cloud") {
+      if (!same(lv, cv)) { if (cv === undefined) delete local[k]; else local[k] = cv; n++; }
+      if (cs) times[prefix + k] = cs; else delete times[prefix + k];
+    }
   }
-  // 대표 보고 고친 값: 칸마다 더함
+  return n;
+}
+
+/** 클라우드 값을 이 브라우저 저장소에 합친다: 칸마다 더 최근 값(시각이 없으면 이 브라우저 값 우선). */
+/** restore: 「직접 정한 값 되살리기」. 지금 값이 있는 칸은 건드리지 않고, 없거나 지운 칸만 옛 값으로 채워 지금 시각을 찍는다. */
+export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: boolean; now?: Date } = {}): Promise<MergeResult> {
+  const ra = opt.restore ? (opt.now ?? new Date()).toISOString() : undefined;
+  const out: MergeResult = { fixes: 0, settings: [], edits: 0, transfers: 0 };
+  const lt = readSavedAt(await b.get(SAVED_AT_KEY).catch(() => undefined)), ct = readSavedAt(v.savedAt);
+  const times: SavedAt = { ...lt };
+
+  // 점검에서 직접 정한 것: 종류마다 건별로
+  const cur = readFixes(await b.get(FIXES_KEY).catch(() => null)), add = readFixes(v.checkFixes);
+  let fixN = 0;
+  for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times, ra);
+  if (fixN) await b.set(FIXES_KEY, cur);
+  out.fixes = fixN;
+
+  // 설정: 열쇠마다. 객체인 설정은 안쪽 칸마다.
+  for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
+    const lraw = await b.get(k).catch(() => undefined);
+    const lv = emptyValue(lraw) ? undefined : lraw;
+    const craw = Object.hasOwn(v.settings, k) ? v.settings[k] : undefined;
+    const cv = emptyValue(craw) ? undefined : craw;
+    let changed = false;
+    if (objectMode(lv, cv)) {
+      const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
+      if (mergeCells(obj, isObj(cv) ? cv : {}, `s:${k}/`, lt, ct, times, ra)) { await b.set(k, obj); changed = true; }
+    } else if (ra) {
+      if (lv === undefined && cv !== undefined) { await b.set(k, cv); times[`s:${k}`] = { at: ra }; changed = true; }
+    } else if (pickSide(lv, lt[`s:${k}`], cv, ct[`s:${k}`]) === "cloud") {
+      const cs = ct[`s:${k}`];
+      if (!same(lv, cv)) { await b.set(k, cv ?? null); changed = true; }
+      if (cs) times[`s:${k}`] = cs; else delete times[`s:${k}`];
+    }
+    if (changed) out.settings.push(SETTINGS_KEYS[k]);
+  }
+
+  // 대표 보고 고친 값: 칸마다
   const ce = readEdits(await b.get(EDITS_KEY).catch(() => null)) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
-  for (const [key, x] of Object.entries(ae)) if (!(key in ce)) { ce[key] = x; out.edits++; }
+  out.edits = mergeCells(ce, ae, "e:", lt, ct, times, ra);
   if (out.edits) await b.set(EDITS_KEY, ce);
+
+  // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합
+  const { merged, added } = mergeLogs(await readLog(b).catch(() => []), readLogs(v.transferLog));
+  if (added) { await b.set(TRANSFER_KEY, merged); out.transfers = added; }
+
+  if (!same(times, lt)) await b.set(SAVED_AT_KEY, times);
   return out;
 }
 
-export const mergedAny = (r: MergeResult) => r.fixes + r.settings.length + r.edits > 0;
+export const mergedAny = (r: MergeResult) => r.fixes + r.settings.length + r.edits + r.transfers > 0;
+
+/** 클라우드에 함께 올릴 것: 칸마다 바뀐 시각과 이체 파일 기록. */
+export async function localExtras(b: Backend): Promise<{ savedAt: SavedAt; transferLog: LogEntry[] }> {
+  return { savedAt: readSavedAt(await b.get(SAVED_AT_KEY).catch(() => undefined)), transferLog: await readLog(b).catch(() => []) };
+}
 
 /** 서버에서 값 받기(name 없으면 최신본). 서버가 없거나 실패하면 null. */
 export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Promise<SavedValues | null> {
@@ -43,7 +105,7 @@ export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Prom
     const r = await fetchFn(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
     if (!r.ok) return null;
     const j = await r.json();
-    return { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {} };
+    return { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {}, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) };
   } catch { return null; }
 }
 

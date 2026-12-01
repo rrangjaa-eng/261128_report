@@ -26,6 +26,13 @@ describe("직접 정한 값 꺼내기", () => {
     const r = await fake(objs).get("");
     expect(r.status).toBe(200); expect(r.extension).toBeUndefined(); expect(r.checkFixes).toEqual({ trades: {} });
   });
+  it("칸마다 바뀐 시각·이체 파일 기록도 주고, 예전 파일에는 빈 것으로 준다", async () => {
+    const o = { "latest.json.gz": { ...bk({}), savedAt: { "s:minCash": { at: "t" } }, transferLog: [{ madeAt: "t", payDate: "d", file: "f", items: [] }] }, "history/2026-12-02-edits.json.gz": bk({}) };
+    const r = await fake(o).get("");
+    expect(r.savedAt).toEqual({ "s:minCash": { at: "t" } }); expect(r.transferLog).toHaveLength(1);
+    const old = await fake(o).get("history/2026-12-02-edits.json.gz");
+    expect(old.savedAt).toEqual({}); expect(old.transferLog).toEqual([]);
+  });
   it("기록 이름이 아니면 거절", async () => {
     expect((await fake(objs).get("../x")).status).toBe(400);
     expect((await fake(objs).get("latest.json.gz")).status).toBe(400);

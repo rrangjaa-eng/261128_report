@@ -79,3 +79,5 @@
 .kdoc .grid td.cl { width: 1%; white-space: nowrap; }
 .kdoc .grid td.cl .cl-t { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media screen and (max-width: 860px) { .kdoc table.grid.stack td.cl { width: auto; white-space: normal; } .kdoc table.grid.stack td.cl .cl-t { max-width: 100%; white-space: normal; } }
+/* 모든 보고 표에 같은 줄임표(점검 2026-12-02). 이름 아래 작은 글(코드·출처)과 근거 펼치기는 줄바꿈되게. */
+.kdoc .grid td.pj > .sub, .kdoc .grid td.cl > .sub, .kdoc .grid td.pj > details, .kdoc .grid td.cl > details { white-space: normal; }

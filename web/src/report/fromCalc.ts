@@ -56,7 +56,7 @@ export { reportMonthOf };
 
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
-/** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
+/** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 대표 보고는 연 목표 대비만(사용자 2026-12-02). */
 /** accounts: 거래처 계좌(본인 버킷 accounts/accounts.json). 있으면 지급 요청 거래처 잇기 점검에 「후보(계좌 일치)」를 붙인다. 없으면 예전과 같다. */
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
 export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null } = { minCash: null }): OwnData | null {
@@ -382,11 +382,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
   // 목표 수익률(매출 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0~100 만.
   const goalRate = (id: string) => { const v = opts.targets?.[`${id}:rate`]; return typeof v === "number" && v >= 0 && v <= 100 ? v : null; };
-  const nMonths = +thisMonth.slice(4, 6);
   const teams: Team[] = teamCodes.map(([code, name]) => {
     const id = rid(`d${code}`), g = goal(id);
     return {
-      id, name, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12),
+      id, name, targetYear: g,
       actualYtd: ty.teams.find((t) => t.code === code)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.code === code)?.amount ?? 0,
       profitYtd: profitOfDept(tpY, code), profitMonth: profitOfDept(tpM, code), targetRate: goalRate(id),
     };
@@ -396,10 +395,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     return { id: d.code ? rid(`d${d.code}`) : "nodept", name: d.name, team: d.revenue > 0 || teamCodes.some(([c]) => c === d.code),
       month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0, sgaProject: mo?.sgaProject ?? 0, nonOpIn: mo?.nonOpIn ?? 0, nonOpOut: mo?.nonOpOut ?? 0 }, ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga, sgaProject: d.sgaProject, nonOpIn: d.nonOpIn, nonOpOut: d.nonOpOut } };
   });
-  if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
+  if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYear: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
   // 프로젝트 팀이 매출 없는 부서면(원가만 있는 팀) 목록에 더해 이름이 보이게 한다.
   for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === rid(`d${r.teamCode}`)))
-    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12), actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
+    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYear: g, actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
 
   // ── 프로젝트 ──
   // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).
@@ -547,10 +546,13 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   }
   // 지급요청서 금액과 원장(자금계획) 금액이 다른 건(본인 지시 2026-12-01): 어느 쪽이 맞다고 정하지 않고 둘 다 보인다.
   const diffs = Object.entries(rvp.amountDiff);
-  checks.push(diffs.length
-    ? { status: "fail", title: "지급 요청 · 원장 금액과 다름", detail: `같은 건(같은 거래처코드·같은 프로젝트 코드)인데 지급요청서 금액과 원장 금액이 다른 요청 ${diffs.length}건. 계산은 원장 금액을 씁니다. 요청서나 전표 중 어느 쪽이 맞는지 확인하세요.`,
-        rows: diffs.map(([id, x]) => { const r = reqRow(id); return { 번호: r.번호, 거래처: r.거래처, 행사명: r.행사명, 지급요청일: r.지급요청일, "요청서 금액(원)": x.requestAmount, "원장 금액(원)": x.planAmount, "차이(원)": x.planAmount - x.requestAmount, "원전표 부가세대급금(원)": x.vat }; }) }
-    : { status: "ok", title: "지급 요청 · 원장 금액과 다름", detail: "없음" });
+  // 본인이 「이 금액으로 확인함」을 정한 건(두 금액이 그때와 같을 때만)은 점검에서 내린다. 계산은 그대로(원장 금액).
+  const amtDone = (id: string, x: { requestAmount: number; planAmount: number }) => { const a = fx.amounts[id]; return !!a && a.request === x.requestAmount && a.ledger === x.planAmount; };
+  const diffsOpen = diffs.filter(([id, x]) => !amtDone(id, x)), diffsDone = diffs.length - diffsOpen.length;
+  checks.push(diffsOpen.length
+    ? { status: "fail", title: "지급 요청 · 원장 금액과 다름", detail: `같은 건(같은 거래처코드·같은 프로젝트 코드)인데 지급요청서 금액과 원장 금액이 다른 요청 ${diffsOpen.length}건. 계산은 원장 금액을 씁니다. 요청서나 전표 중 어느 쪽이 맞는지 확인하세요. 맞는 금액을 정했으면 [금액 확인]으로 「이 금액으로 확인함」을 남깁니다(장부·요청서는 그대로).`,
+        rows: diffsOpen.map(([id, x]) => { const r = reqRow(id); return { 번호: r.번호, 거래처: r.거래처, 행사명: r.행사명, 지급요청일: r.지급요청일, "요청서 금액(원)": x.requestAmount, "원장 금액(원)": x.planAmount, "차이(원)": x.planAmount - x.requestAmount, "원전표 부가세대급금(원)": x.vat, _fix: `amounts|${id}` }; }) }
+    : { status: "ok", title: "지급 요청 · 원장 금액과 다름", detail: diffsDone ? `없음(직접 확인함 ${diffsDone}건은 「직접 정한 것」에서 되돌릴 수 있음)` : "없음" });
   // 출금 전표 후보가 여럿이던 요청 중 프로젝트 코드·날짜로 정한 것(사용자 결정 2026-12-01): 무엇으로 정했는지 건별로 보이고, 틀리면 [짝 고르기]로 바꾼다.
   const settled = [...rj.byProject.map((id) => [id, "프로젝트 코드"] as const), ...rj.byDate.map((id) => [id, "지급요청일"] as const)];
   if (settled.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 코드·날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${settled.length}건을 정했습니다. 프로젝트 코드가 같은 전표가 하나뿐인 것 ${rj.byProject.length}건, 전표 날짜가 지급요청일과 같은 전표가 하나뿐인 것 ${rj.byDate.length}건. 다르면 「건별로 보기」에서 바꾸세요.`,
@@ -606,6 +608,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     ...Object.entries(fx.payDates).map(([no, x]) => ({ 종류: "지급요청일 넣기", 대상: `요청 ${no}번`, "정한 값": iso(x.date), 상태: payById.has(`pay:${no}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${no}` })),
     ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planByKey.get(x.key); return { 종류: "자금계획 짝", 대상: `요청 ${id.replace("pay:", "")}번`, "정한 값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : "지금 자료에 그 줄 없음", _undo: `planPairs|${id}` }; }),
     ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: "출금 전표 짝", 대상: `요청 ${id.replace("pay:", "")}번`, "정한 값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && `${m.date}-${m.voucher}` === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
+    ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: "금액 확인", 대상: `요청 ${id.replace("pay:", "")}번`, "정한 값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${(a.side === "ledger" ? a.ledger : a.request).toLocaleString("ko-KR")}원`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
     ...Object.keys(fx.seen).map((k) => ({ 종류: "확인함(문제 없음)", 대상: k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${k.replace("stale:pay:", "")}번`, "정한 값": "확인함", 상태: "점검에서 내림", _undo: `seen|${k}` })),
   ];
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${mine.length}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 줄마다 되돌릴 수 있습니다.`, rows: mine });
@@ -666,6 +669,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     else if (kind === "payDates") subjects[fix] = { from: `${REQ_FROM}의 지급요청일`, to: "본인이 넣는 날짜(인트라넷 원자료는 그대로)", facts: reqFacts(`pay:${key}`) };
     else if (kind === "planPairs") subjects[fix] = { from: `${REQ_FROM} 한 건`, to: "위하고 자금계획의 지급 줄", facts: reqFacts(key) };
     else if (kind === "vouchers") subjects[fix] = { from: `${REQ_FROM} 한 건`, to: "장부(위하고 분개장)의 출금 전표", facts: reqFacts(key) };
+    else if (kind === "amounts") { const d = rvp.amountDiff[key]; subjects[fix] = { from: `${REQ_FROM} 한 건(요청서 금액과 장부 금액이 다름)`, to: "맞다고 보는 금액(장부·요청서는 그대로, 계산은 장부 금액)", facts: [...(d ? [["요청서 금액", wonS(d.requestAmount)], ["장부(원장) 금액", wonS(d.planAmount)]] as [string, string][] : []), ...reqFacts(key)] }; }
     else if (kind === "seen" && key.startsWith("stale:")) subjects[fix] = { from: `${REQ_FROM} 한 건(대표 승인 끝남, 장부에서 못 찾음)`, to: "확인함 표시(점검에서 내림, 계산은 그대로)", facts: reqFacts(key.slice(6)) };
     else if (kind === "seen" && key.startsWith("dup:")) {
       const g = dup.groups.find((x) => dupKey(x) === key);
@@ -686,6 +690,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     vouchers: Object.fromEntries(Object.entries(rj.candidates).map(([id, ms]) => [id, ms.map((m) => ({ v: m.key, label: `${iso(m.date)} 전표 ${m.voucher} ${wonS(m.amount)}`,
       sub: voucherLines(m.date, m.voucher).map((l) => `${l.accountName} ${l.debit ? `차 ${l.debit.toLocaleString("ko-KR")}` : `대 ${l.credit.toLocaleString("ko-KR")}`}${l.tradeName ? ` ${l.tradeName}` : ""}${l.remark ? ` (${l.remark})` : ""}`).join(" / ") }))])),
     subjects,
+    amounts: Object.fromEntries(diffs.map(([id, x]) => [id, { request: x.requestAmount, ledger: x.planAmount }])),
     ...(hintsOn ? { tradeHints: Object.fromEntries([...hints].map(([name, hs]) => [name, hintOptions(hs)])) } : {}),
   };
 
@@ -716,7 +721,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     payouts,
     fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows },
     overdue,
-    monthSales: { month: isoM(thisMonth), sales: sales.amount, target: teams.reduce((t, x) => t + x.targetMonth, 0), invoicesDue, complete: monthDone(thisMonth) },
+    monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
     lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), deposit: lm.deposit, complete: monthDone(lastMonthM) },
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
