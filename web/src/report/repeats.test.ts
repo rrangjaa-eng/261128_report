@@ -59,7 +59,7 @@ describe("같은 건이 한 표에 두 번 나오지 않는다", () => {
     expect(m.monthSales.invoicesDue).toHaveLength(5);
     expect(m.payouts.map((p) => p.amount)).toEqual([300]);   // 0원 계획 줄은 없음
     expect(m.checks.find((c) => c.title === "같은 건 두 번 · 표마다")?.status).toBe("ok");
-    expect(m.checks.find((c) => c.title.startsWith("0원 자금계획"))?.detail).toBe("1줄(들고 나는 돈 없음)");
+    expect(m.checks.find((c) => c.title.startsWith("0원 자금계획"))?.detail).toBe("1줄(입금·출금 금액 없음)");
   });
 
   it("지난달 출금: 거래처코드로 묶음(앞 0만 다른 코드는 같은 거래처, 이름이 같은 다른 거래처는 코드를 붙여 나눔)", () => {

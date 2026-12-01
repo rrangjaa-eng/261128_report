@@ -206,9 +206,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const recurring = recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, inp.cardRows ?? null);
   if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
   else if (recurring.cardPending?.unlinked.count) missing.push(`장부에 아직 없는 카드 사용 ${recurring.cardPending.unlinked.count}건(${Math.round(recurring.cardPending.unlinked.amount).toLocaleString("ko-KR")}원)은 카드 거래처코드가 장부의 카드 거래처와 이어지지 않아 예상 카드 대금에 넣지 못했습니다`);
-  { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용보다 낸 돈이 훨씬 많아(선결제 등) 다음 카드 대금에 넣지 않았습니다`); }
+  { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용액보다 결제액이 훨씬 많아(선결제 등) 다음 카드 대금에 넣지 않았습니다`); }
   const recCheck = recurring.skipped.filter((x) => x.reason === "check");
-  if (recCheck.length) missing.push(`매달 나가던 돈 ${recCheck.length}건은 자금계획의 거래처 없는 지급 줄일 수 있어 예상 출금에 넣지 않았습니다(확인 필요): ${[...new Set(recCheck.map((x) => x.label))].slice(0, 3).join(", ")}`);
+  if (recCheck.length) missing.push(`매달 나가던 고정 출금 ${recCheck.length}건은 자금계획의 거래처 없는 지급 줄일 수 있어 예상 출금에 넣지 않았습니다(확인 필요): ${[...new Set(recCheck.map((x) => x.label))].slice(0, 3).join(", ")}`);
   // 법인세·지방소득세·중간예납(결산 칸 closing/schedule.ts 가 연말 어림으로 만든 것, 이미 낸 것 빼고).
   const corpTaxEv = (opts.corpTax ?? []).filter((e) => e.date > asOf);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
@@ -318,7 +318,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     evSigned(`ar-${id}`, [evId], 1);
     const ls = evidence[`ar-${id}`];
     const got = ls ? ls.reduce((a, l) => a + l.amount, 0) - amount : 0;
-    if (ls && Math.abs(got) > 0.5) ls.push({ date: "", no: "", account: "이미 받은 돈(먼저 들어온 입금으로 지움)", client: ls[0]?.client ?? "", memo: "", amount: -got });
+    if (ls && Math.abs(got) > 0.5) ls.push({ date: "", no: "", account: "선수금(먼저 들어온 입금으로 상계)", client: ls[0]?.client ?? "", memo: "", amount: -got });
   };
   const overdue: ReportModel["overdue"] = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
@@ -663,7 +663,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 본인이 확인함으로 표시한 건은 이 점검에서 내린다(계산은 그대로: 원래도 예상 출금에 넣지 않는 건).
   const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen));
   checks.push(stale.length
-    ? { status: "unknown", title: "대표 승인 끝난 지급 요청 · 장부에서 못 찾음", detail: `${stale.length}건, ${stale.reduce((a, x) => a + x.amount, 0).toLocaleString("ko-KR")}원(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${x.id.replace("pay:", "")}번 ${x.amount.toLocaleString("ko-KR")}원`).join(", ")}). 대표 승인이 끝나 이미 나간 돈이라 예상 출금에 넣지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 적힌 것입니다.`,
+    ? { status: "unknown", title: "대표 승인 끝난 지급 요청 · 장부에서 못 찾음", detail: `${stale.length}건, ${stale.reduce((a, x) => a + x.amount, 0).toLocaleString("ko-KR")}원(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${x.id.replace("pay:", "")}번 ${x.amount.toLocaleString("ko-KR")}원`).join(", ")}). 대표 승인이 끝나 이미 출금된 건이라 예상 출금에 넣지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 적힌 것입니다.`,
         rows: stale.map((x) => ({ 번호: x.id.replace("pay:", ""), 프로젝트: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, 거래처: x.partner ?? "", 날짜: x.date ? iso(x.date) : "", "금액(원)": x.amount, _fix: `seen|stale:${x.id}` })) }
     : { status: "ok", title: "대표 승인 끝난 지급 요청 · 장부에서 못 찾음", detail: "없음" });
   checks.push(pastUnfound.length
@@ -690,7 +690,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     : { status: "ok", title: "지급 요청 상세 · 못 읽은 건", detail: "없음" });
   // 같은 자료를 여러 번 받아 다른 조각에 또 들어 있던 줄: 한 번만 셌다(예전엔 그대로 더해 같은 건이 여러 번 보였음).
   const overlap = [...(inp.overlap ?? []).filter((o) => o.source !== "wehago_plan_detail"), ...(plan.dropped ? [{ label: "위하고 자금계획(상세)", dropped: plan.dropped }] : [])];
-  if (plan.zero) checks.push({ status: "ok", title: "0원 자금계획 줄 · 뺌", detail: `${plan.zero}줄(들고 나는 돈 없음)` });
+  if (plan.zero) checks.push({ status: "ok", title: "0원 자금계획 줄 · 뺌", detail: `${plan.zero}줄(입금·출금 금액 없음)` });
   if (overlap.length) checks.push({ status: "ok", title: "겹쳐 받은 줄 · 한 번만 셈", detail: overlap.map((o) => `${o.label} ${o.dropped.toLocaleString("ko-KR")}줄`).join(", ") });
   if (lateOut.paid.length) {
     // 예정일 지난 자금계획 지급 중 장부에서 이미 낸 것으로 확인돼 예상 출금에서 뺀 줄(다시 세지 않음)

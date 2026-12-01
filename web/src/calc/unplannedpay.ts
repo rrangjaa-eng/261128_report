@@ -32,11 +32,11 @@ export function payablesNotInPlan(
   const total = items.reduce((s, x) => s + x.gap, 0);
   const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
   const check: CheckResult = {
-    id: "payables-not-in-plan", title: "장부의 갚을 돈 · 자금계획에 없음",
+    id: "payables-not-in-plan", title: "장부의 미지급 채무 · 자금계획에 없음",
     status: items.length ? "unknown" : "ok",
     detail: items.length
       ? `외상매입금·미지급금이 남았는데 자금계획 지급이 없거나 모자란 거래처 ${items.length}곳, ${won(total)}원: ${items.slice(0, 3).map((x) => `${x.tradeName || x.tradeCode} ${won(x.gap)}원`).join(", ")}${items.length > 3 ? ` 외 ${items.length - 3}곳` : ""}. 4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산 예상 출금과 겹칠 수 있음).`
-      : "장부에 남은 갚을 돈은 모두 자금계획에 지급이 잡혀 있습니다(거래처코드 기준).",
+      : "장부에 남은 미지급 채무는 모두 자금계획에 지급이 잡혀 있습니다(거래처코드 기준).",
   };
   return { items, total, check };
 }
