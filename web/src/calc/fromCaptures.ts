@@ -27,6 +27,8 @@ export interface CheckInputs {
   prevJournalRows?: RawRow[] | null;
   /** wehago_trial_balance_prev(작년 12/31 시산표). asOf 는 info.기준일(YYYYMMDD), 모르면 null. 자료가 없으면 null. */
   prevTrial?: { rows: RawRow[]; asOf: string | null } | null;
+  /** wehago_fixed_assets(위하고 고정자산관리대장, 확장 0.9.5). year 는 받은 해(화면 기본 = 그해). 자료가 없으면 null. */
+  fixedAssets?: { rows: RawRow[]; year: number | null } | null;
   /** wehago_card(위하고 신용카드 카드사 매입, 전표상태 포함). 자료가 없으면 null. */
   cardRows?: RawRow[] | null;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
@@ -102,9 +104,19 @@ export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes | null): Ch
     prevJournalRows: c.wehago_journal_prev ? all("wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
     cardRows: c.wehago_card ? once("wehago_card", rowKey) : null,
+    fixedAssets: fixedAssetsOf(entries(c, "wehago_fixed_assets")),
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
     projectRows, paymentRows: pay.rows, payDateFixes: pay.fixes, oldProjectRows: oldProjectRows(c),
     listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}),
   };
+}
+
+/** 고정자산관리대장: 가장 늦게 받은 조각 하나(화면을 받을 때마다 통째로 바뀜). 받은 해는 info.기준연도, 없으면 받은 때의 해. */
+function fixedAssetsOf(es: [string, Part][]): CheckInputs["fixedAssets"] {
+  const last = latest(es);
+  if (!last) return null;
+  const p = last[1];
+  const y = Number(String(p.info?.기준연도 ?? p.at).slice(0, 4));
+  return { rows: p.rows, year: Number.isInteger(y) && y > 2000 ? y : null };
 }

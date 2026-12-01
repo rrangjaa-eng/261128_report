@@ -1,0 +1,41 @@
+import { describe, it, expect } from "vitest";
+import type { JournalLine } from "../calc/journal";
+import { line } from "../calc/testdata";
+import { chooseDepreciation, journalAssets, ledgerAssets } from "./fixedassets";
+
+// 손자료(실제 금액 아님). 차를 10월 1일에 사고 9월에 취득세를 따로 냄.
+const L = (date: string, v: string, account: string, d: number, c: number, remark = ""): JournalLine => ({ ...line(date, v, account, d, c), remark });
+const prev = [
+  L("20250919", "1", "20800", 5_000_000, 0, "취득세"), L("20250919", "1", "10300", 0, 5_000_000),
+  L("20251001", "2", "20800", 115_000_000, 0, "차량대금"), L("20251001", "2", "25300", 0, 115_000_000),
+  L("20251231", "3", "81800", 6_000_000, 0), L("20251231", "3", "20900", 0, 6_000_000),
+  L("20251231", "4", "40000", 6_000_000, 0), L("20251231", "4", "81800", 0, 6_000_000), // 손익대체(대변)는 세지 않음
+];
+
+describe("감가상각비 한 해 금액", () => {
+  it("부대비용은 큰 줄에 붙여 자산 하나로, 취득한 달부터 정액 5년", () => {
+    const { assets, checks } = journalAssets(prev, 2026);
+    expect(assets).toHaveLength(1);
+    expect(assets[0]).toMatchObject({ account: "20800", acquired: "20251001", cost: 120_000_000, prevAnnual: 6_000_000, annual: 24_000_000 });
+    expect(checks[0]).toContain("자산 1개");
+  });
+  it("장부로 계산한 작년 값이 작년 장부와 같으면 방법이 맞다고 남긴다", () => {
+    const c = chooseDepreciation({ year: 2026, lines: [], prevLines: prev });
+    expect(c).toMatchObject({ annual: 24_000_000, car: 24_000_000, source: "장부로 계산" });
+    expect(c.checks.join()).toContain("같아");
+  });
+  it("고르는 순서: 직접 입력 > 대장 > 장부 계산 > 작년 장부", () => {
+    const ledger = [{ cd_fixast: "000001", da_acquire: "20251001", mn_base: 120_000_000, mn_new: 0, mn_ctdepre1: 23_000_000 }, { cd_fixast: null, mn_ctdepre1: 23_000_000 }];
+    expect(chooseDepreciation({ year: 2026, manual: 1, lines: [], prevLines: prev, ledgerRows: ledger }).source).toBe("직접 입력");
+    const l = chooseDepreciation({ year: 2026, lines: [], prevLines: prev, ledgerRows: ledger });
+    expect(l).toMatchObject({ source: "고정자산관리대장", annual: 23_000_000 });
+    const onlyPrev = [L("20251231", "3", "81800", 6_000_000, 0)];
+    expect(chooseDepreciation({ year: 2026, lines: [], prevLines: onlyPrev })).toMatchObject({ source: "작년 장부", annual: 6_000_000, car: null });
+    expect(chooseDepreciation({ year: 2026, lines: [], prevLines: null })).toMatchObject({ source: "없음", annual: null });
+  });
+  it("대장 줄의 계정: cd_acctit 가 없으면 장부에서 같은 취득일·같은 금액 줄로(이름으로 맞추지 않음)", () => {
+    const a = ledgerAssets([{ cd_fixast: "1", nm_acctit: "차량운반구", da_acquire: "20251001", mn_base: 115_000_000, mn_ctdepre1: 1 }], prev);
+    expect(a[0]!.account).toBe("20800");
+    expect(ledgerAssets([{ cd_fixast: "1", da_acquire: "20250102", mn_base: 9, mn_ctdepre1: 1 }], prev)[0]!.account).toBeNull();
+  });
+});

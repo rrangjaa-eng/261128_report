@@ -361,6 +361,7 @@ export function makeCollector({ replaceSources }) {
       journal: async (s, src) => { ctx.journalAt = (await journal(s, src)) || ""; },
       trial_balance: (s, src) => screen(s, src, "trial_balance", ctx),
       loans: (s, src) => screen(s, src, "loans", ctx),
+      fixed_assets: (s, src) => screen(s, src, "fixed_assets", ctx),
       opening: (s, src) => screen(s, src, "opening", ctx),
       card: (s, src) => card(s, src),
       journal_prev: (s, src) => journalPrev(s, src),

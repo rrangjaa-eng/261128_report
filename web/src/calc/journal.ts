@@ -20,6 +20,10 @@ export interface JournalLine {
   deptCode: string | null;
   /** 부서 이름(코드 뒤 글자). 화면 표시용, 잇는 데는 안 씀. */
   deptName: string;
+  /** 사원 코드: nm_emp 맨 앞 대괄호(실제 모양 '[0001]이름', 급여 802 줄에만). 없으면 칸이 없다. */
+  empCode?: string;
+  /** 사원 이름(코드 뒤 글자). 화면 표시용. */
+  empName?: string;
 }
 
 export type RawRow = Record<string, unknown>;
@@ -86,13 +90,14 @@ export function normalizeJournal(rawRows: RawRow[]): JournalResult {
     const amt = readPair(r.mn_bungae1, r.mn_bungae2);
     if ("error" in amt) { unreadable.push({ row: r, reason: amt.error }); continue; }
 
-    const pc = journalProjectCodes(r.nm_project), dp = deptOf(r.nm_dept);
+    const pc = journalProjectCodes(r.nm_project), dp = deptOf(r.nm_dept), emp = deptOf(r.nm_emp);
     lines.push({
       date, voucher: str(r.no_acct), seq: isBlank(r.sq_acttax2) ? null : str(r.sq_acttax2),
       account, accountName: str(r.nm_acctit), debit: amt.debit, credit: amt.credit,
       tradeCode: str(r.cd_trade), tradeName: str(r.nm_trade), remark: str(r.nm_remark),
       project: str(r.nm_project), projectCode: pc.intranet, wehagoProject: pc.wehago,
       dept: str(r.nm_dept), deptCode: dp.code, deptName: dp.name,
+      ...(emp.code ? { empCode: emp.code, empName: emp.name } : {}),
     });
   }
   return { lines, duplicates, unreadable };

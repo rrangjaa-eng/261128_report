@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "대표 보고 자료 모으기",
-  "version": "0.9.2",
+  "version": "0.9.5",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwTyICh7iE37bScYA3opImHQigIBZsWhBE03muneGYiivaHQGimYjNL23Ii2ZyYTghNwrSJVUWDy9ZFm9YhxPe8nRV/VYan43d9HngIJfQFNJ4vto1HhGp8T/2zrfT06vM5ApaAwuieKtggIWRERBaszS3y5wlYVrxoRTOaGGIb+FkUNdovYdja4k5uUOESKKWwtQL/O/hDfSU5WJgG0RTOB00j4RC6C7N3vk6QzHZvbL/etpxx2xa0g1FMAdAWuWOVpTYzx9g/SNoW2p4hgskPDD6NAObgb8D6Pkj63YdMHa4ZleNC5X/VsyzKI3qVOMyx4e576ZWu4d0Bd6H5WzEwIDAQAB",
   "description": "위하고·인트라넷의 조회 결과를 읽어 이 PC 브라우저에만 모읍니다. 「지금 모으기」 때는 화면을 열고 [조회]·조회 조건 고르기(신용카드 매입·카드사)·줄 고르기·쪽 넘기기·지급 요청서 보기만 하며, 분개장 조회 기간만 그해 전체(올해·작년)로 맞춥니다. 저장·입력·승인은 하지 않습니다. 근거 조문은 법령 이름·조문 번호만 보내 국가법령정보센터에서 받습니다.",
   "permissions": ["storage", "unlimitedStorage"],

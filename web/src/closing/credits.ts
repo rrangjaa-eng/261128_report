@@ -56,9 +56,25 @@ export interface CreditResult {
   id: string; name: string; plain: string; kind: "감면" | "공제" | "과세표준" | "익금불산입";
   verdict: Verdict; checks: Check[]; ref: ArticleRef;
   amount: number | null; amountNote: string; minTax: boolean; howTo?: string; lines: LineRef[];
+  /** 사용자가 고른 것(자동·넣음·안 넣음)과 계산에 들어갔는지. */
+  use?: UseMode; inCalc?: boolean;
 }
 
-interface Ctx { st: Statements; lines: JournalLine[]; answers: Answers; computedTax: number }
+export type UseMode = "자동" | "넣음" | "안 넣음";
+/** 작년 법인세 신고서(확정) 칸. 예전 프로그램 입력/법인세신고.csv 와 같은 칸. */
+export interface PriorReturn {
+  base?: number; bookPretax?: number; computed?: number; reduction?: number; empCredit?: number;
+  carry?: number; nong?: number; total?: number; paid?: number; local?: number; carDep?: number; carOver?: number;
+}
+interface Ctx {
+  st: Statements; lines: JournalLine[]; answers: Answers; computedTax: number;
+  prior?: PriorReturn | null;
+  /** 후보별 넣음/안 넣음·금액 고침(답 cu_<id>·ca_<id>). */
+  use?: Record<string, { mode?: UseMode; amount?: number | null }>;
+}
+/** 쓴 금액에 농어촌특별세 20%가 붙는 것(농특세법 5조·비과세 4조: 중소기업 특별감면·창업감면·연구개발비 공제는 붙지 않음). */
+const NONG = new Set(["employment", "carry", "investment", "wage", "profit-share", "winwin", "video", "venture-invest"]);
+const REDUCTIONS = ["startup", "venture", "sme-special", "relocate", "tech"];
 
 const ref = (l: JournalLine, amount: number): LineRef =>
   ({ date: l.date, voucher: l.voucher, account: l.account, accountName: l.accountName, remark: l.remark, amount });
@@ -129,6 +145,7 @@ export function judgeCredits(ctx: Ctx) {
       : { label, ok: ind[key], source: "답", detail: `업종: ${ans("industry")}${ind[key] === null ? " — 세부 업종(한국표준산업분류)에 따라 다름" : ""}` };
 
   const R: CreditResult[] = [];
+  const early: string[] = [];
   const push = (r: Omit<CreditResult, "verdict"> & { verdict?: Verdict }) => R.push({ ...r, verdict: r.verdict ?? verdictOf(r.checks) });
 
   // 1. 창업중소기업 세액감면(6조①)
@@ -173,14 +190,31 @@ export function judgeCredits(ctx: Ctx) {
     const checks = [smeCheck, indCheck("감면 대상 업종", "s7"), smallCheck,
       regionCheck("규모·지역에 맞는 감면율", () => (rate === null ? null : rate > 0))];
     const amt = rate ? Math.min(Math.round(computedTax * rate), 100_000_000) : null;
-    push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 1억).",
+    const pr = ctx.prior;
+    const prRate = pr?.reduction && pr.computed ? pr.reduction / pr.computed : null;
+    // 작년 신고서에 이 감면이 있으면 그 실제 비율(감면 ÷ 산출세액)로 센다(예전 프로그램과 같음): 감면 대상 소득 비율까지 반영돼 업종 표 비율보다 정확하다.
+    if (prRate !== null && !checks.some((c) => c.ok === false && !c.fixable)) {
+      push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 1억).",
+        checks: [{ label: "작년 신고서에 이 감면을 받음", ok: true, source: "자료", detail: `작년 감면 ${won(pr!.reduction!)} ÷ 산출세액 ${won(pr!.computed!)} = ${(prRate * 100).toFixed(2)}%` }, ...checks.filter((c) => c.ok !== null)],
+        verdict: "해당", ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [],
+        amount: Math.min(Math.round(computedTax * prRate), 100_000_000),
+        amountNote: `올해 산출세액 × 작년 실제 감면 비율 ${(prRate * 100).toFixed(2)}%(한도 1억). 업종·규모·지역이 바뀌었으면 고쳐 넣으세요` });
+    } else {
+      if (prRate !== null) early.push(`작년엔 중소기업 특별세액감면을 받았지만 올해는 ${checks.filter((c) => c.ok === false).map((c) => c.label).join(", ")} 조건이 맞지 않아 작년 감면율을 쓰지 않았습니다. 세무사와 확인하세요.`);
+      push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 1억).",
       checks, ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [], amount: amt,
       amountNote: rate ? `산출세액 × ${rate * 100}%, 한도 1억(상시근로자가 줄면 한도 감소)` : "감면율을 알면 계산합니다" });
+    }
   }
   // 4. 통합고용 세액공제(29조의8)
   push({ id: "employment", name: "통합고용 세액공제", kind: "공제", plain: "상시근로자가 작년보다 늘면 늘어난 1명당 정해진 금액을 공제합니다(청년 등은 더 큼).",
     checks: [hcUp], ref: { law: "조세특례제한법", jo: 29, sub: 8 }, minTax: true, lines: [], amount: null,
-    amountNote: "2026년 개정으로 근속 연차별 금액이 달라져 금액은 세무사 확인", howTo: "직원을 늘리면 받습니다." });
+    amountNote: "늘어난 인원 1명당 금액(청년 등은 더 큼). 앞 해에 늘린 인원의 2·3년째 공제도 있어 세무사 계산 금액을 넣으세요", howTo: "직원을 늘리면 받습니다." });
+  // 4-2. 넘어온 세액공제(조특법 144조): 작년까지 최저한세 때문에 못 쓴 공제는 10년 안에 쓴다. 작년 신고서 공제이월 칸.
+  if (ctx.prior?.carry) push({ id: "carry", name: "넘어온 세액공제(이월)", kind: "공제", plain: "작년까지 최저한세 때문에 못 쓰고 넘어온 공제를 올해 씁니다.",
+    checks: [{ label: "작년 신고서 공제 이월액", ok: true, source: "자료", detail: won(ctx.prior.carry) }],
+    verdict: "해당", ref: { law: "조세특례제한법", jo: 144 }, minTax: true, lines: [], amount: ctx.prior.carry,
+    amountNote: "작년 신고서 공제이월(통합고용 세액공제 등). 최저한세까지만 쓰고 남으면 다시 다음 해로. 쓴 금액의 20% 농어촌특별세" });
   // 5. 연구·인력개발비 세액공제(10조)
   {
     const lab = yes("labApproved");
@@ -247,11 +281,11 @@ export function judgeCredits(ctx: Ctx) {
 
   // ── 고르기: 감면(6조·7조·63조 등)은 하나만, 감면과 통합투자 공제는 같은 해 함께 못 받음(조특법 127조) ──
   const ok = R.filter((r) => r.verdict === "해당" && r.amount !== null && r.amount > 0);
-  const reductions = ok.filter((r) => ["startup", "venture", "sme-special", "relocate"].includes(r.id));
+  const reductions = ok.filter((r) => REDUCTIONS.includes(r.id));
   const bestRed = reductions.reduce<CreditResult | null>((m, r) => (!m || r.amount! > m.amount! ? r : m), null);
   const inv = ok.find((r) => r.id === "investment");
   const rest = ok.filter((r) => !reductions.includes(r) && r !== inv);
-  const notes: string[] = [];
+  const notes: string[] = [...early];
   let picks = rest;
   if (bestRed && inv) {
     picks = bestRed.amount! >= inv.amount! ? [bestRed, ...rest] : [inv, ...rest];
@@ -261,8 +295,28 @@ export function judgeCredits(ctx: Ctx) {
   const invMaybe = R.find((r) => r.id === "investment" && r.verdict === "확인 필요" && (r.amount ?? 0) > 0);
   if (bestRed && invMaybe) notes.push(`${bestRed.name}과 통합투자 세액공제는 같은 해에 함께 받을 수 없습니다(조세특례제한법 127조). 통합투자 공제(${won(invMaybe.amount!)}, 자산 확인 필요)가 더 크면 세무사와 바꿔 고르세요.`);
   if (reductions.length > 1) notes.push(`감면은 한 해에 하나만 받을 수 있어 ${reductions.map((r) => r.name).join(", ")} 중 가장 큰 ${bestRed!.name}을 골랐습니다.`);
-  notes.push("통합고용 공제와 감면을 함께 받을 수 있는지, 최저한세·농어촌특별세는 세무사 확인이 필요합니다.");
-  const chosen: CreditUse[] = picks.map((r) => ({ id: r.id, amount: r.amount!, minTax: r.minTax }));
+  notes.push("감면은 최저한세 때문에 못 쓰면 사라지고, 공제는 다음 해로 넘어갑니다(조세특례제한법 144조). 고용·투자 공제 등은 쓴 금액의 20%를 농어촌특별세로 냅니다. 모두 세무사 확인이 필요합니다.");
+  // 사용자가 고른 것: 넣음(금액이 있어야) · 안 넣음 · 금액 고침.
+  const use = ctx.use ?? {};
+  const final = new Map<string, number>(picks.map((r) => [r.id, r.amount!]));
+  for (const r of R) {
+    const u = use[r.id] ?? {};
+    r.use = u.mode ?? "자동";
+    const amt = typeof u.amount === "number" ? u.amount : null;
+    if (u.mode === "안 넣음") final.delete(r.id);
+    else if (u.mode === "넣음") {
+      const a = amt ?? r.amount;
+      if (a !== null && a > 0) final.set(r.id, a);
+      else notes.push(`${r.name}: 넣음으로 골랐지만 금액을 몰라 계산에 넣지 못했습니다. 금액을 적어 주세요.`);
+    } else if (amt !== null && final.has(r.id)) final.set(r.id, amt);
+    r.inCalc = final.has(r.id);
+    if (amt !== null && r.inCalc) r.amountNote = `직접 고친 금액 ${won(amt)}(계산 ${r.amount === null ? "모름" : won(r.amount)})`;
+  }
+  const byId = new Map(R.map((r) => [r.id, r]));
+  const chosen: CreditUse[] = [...final].map(([id, amount]) => {
+    const r = byId.get(id)!;
+    return { id, amount, minTax: r.minTax, name: r.name, reduction: r.kind === "감면", nong: NONG.has(id) };
+  });
 
   // ── 질문: 해당 없음이 아닌 후보의 모르는 조건만, 많이 걸린 순 ──
   const affects = new Map<string, Set<string>>();

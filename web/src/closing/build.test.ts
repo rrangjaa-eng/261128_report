@@ -29,11 +29,15 @@ describe("결산 칸 모델", () => {
     expect(b.yearEnd.pretax).toBe(a.yearEnd.pretax - 12_000_000);
     expect(b.now.pretax).toBe(a.now.pretax);
   });
-  it("대손충당금은 연말 어림 세전이익에서 빼고, 지금까지 칸은 그대로", () => {
+  it("대손충당금은 기본은 빼지 않고(작년처럼), 「쌓음」을 고르면 연말 어림 세전이익에서만 뺀다", () => {
     const m = buildClosing(caps, {}, "20261130")!;
     const f = 12 / m.st.elapsed;
-    expect(m.yearEnd.pretax).toBe(Math.round(m.st.pretax * f) - 5_000_000);
-    expect(m.now.pretax).toBe(m.st.pretax);
+    expect(m.yearEnd.pretax).toBe(Math.round(m.st.pretax * f));
+    expect(m.badDebt.text).toContain("쌓지 않는 것으로 계산");
+    const b = buildClosing(caps, { badDebtBook: "쌓음" }, "20261130")!;
+    expect(b.yearEnd.pretax).toBe(Math.round(m.st.pretax * f) - 5_000_000);
+    expect(b.now.pretax).toBe(m.st.pretax);
+    expect(b.annual.todo.join()).not.toContain("대손충당금");
   });
   it("'해당' 감면은 연말 어림 법인세에서 뺀다", () => {
     const m = buildClosing(caps, { founded: "2025-03-02", industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "예", independent: "아니오" }, "20261130")!;

@@ -5,9 +5,20 @@ import { buildClosing, type ClosingAnswers } from "./build";
 import { renderClosing, type Part } from "./view";
 import type { ClosingModel } from "./build";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
+import { corpTaxCsvAnswers, fixedAssetCsvAnswers, shareholderCsvAnswers } from "./oldinput";
+
+/** 예전 프로그램 파일 → 답에 합칠 것. 주주는 기존 주주 칸을 모두 바꾼다. */
+export function importAnswers(kind: string, text: string, year: number): { answers: Record<string, string | number>; note: string; clear: string[] } {
+  if (kind === "corptax") return { ...corpTaxCsvAnswers(text, year), clear: [] };
+  if (kind === "fixedassets") return { ...fixedAssetCsvAnswers(text, year), clear: [] };
+  if (kind === "shareholders") return { ...shareholderCsvAnswers(text), clear: ["sh_", "shareholders"] };
+  return { answers: {}, note: "모르는 파일 종류입니다.", clear: [] };
+}
 
 const ANSWERS = "closing-answers", ARTICLES = "closing-articles";
-const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend"]);
+const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
+/** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
+const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k);
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -15,7 +26,7 @@ export function parseAnswers(entries: [string, string][]): ClosingAnswers {
   for (const [k, raw] of entries) {
     const v = raw.trim();
     if (!v) continue;
-    if (NUMERIC.has(k)) {
+    if (isNumeric(k)) {
       const n = Number(v.replace(/,/g, ""));
       if (Number.isFinite(n)) out[k] = n;
     } else out[k] = v;
@@ -103,13 +114,45 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     for (const f of fieldsIn(el)) if (!formEl.contains(f)) keep[f.dataset.q!] = f.value;
     const next = { ...(await loadAnswers(backend)) } as Record<string, unknown>;
     for (const f of fields) delete next[f.dataset.q!];
+    // 줄을 빼고 더하는 칸(주주): 그 열쇠로 시작하는 답을 모두 지우고 지금 칸으로 다시 쓴다.
+    const clear = (formEl.dataset.clear ?? "").split(",").filter(Boolean);
+    for (const k of Object.keys(next)) if (clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete next[k];
     try { await saveAnswers(backend, { ...next, ...parseAnswers(fields.map((f) => [f.dataset.q!, f.value])) } as ClosingAnswers); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
     await draw(keep);
     onModel(model);
   });
+  // 예전 프로그램 파일 고르기: 이 브라우저에서만 읽어 답에 합친다.
+  el.addEventListener("change", async (ev) => {
+    const input = ev.target as HTMLInputElement;
+    const kind = input.dataset?.import;
+    if (!kind || !input.files?.[0]) return;
+    const note = (t: string) => { const n = input.closest(".import")?.querySelector<HTMLElement>("[data-import-note]"); if (n) n.textContent = t; };
+    try {
+      const text = await input.files[0].text();
+      const r = importAnswers(kind, text, model?.st.year ?? Number(today.slice(0, 4)));
+      if (!Object.keys(r.answers).length) { note(r.note); return; }
+      const next = { ...(await loadAnswers(backend)) } as Record<string, unknown>;
+      for (const k of Object.keys(next)) if (r.clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete next[k];
+      await saveAnswers(backend, { ...next, ...r.answers } as ClosingAnswers);
+      await draw();
+      onModel(model);
+      const n = el.querySelector<HTMLElement>(`[data-import="${kind}"]`)?.closest(".import")?.querySelector<HTMLElement>("[data-import-note]");
+      if (n) n.textContent = r.note;
+    } catch { note("파일을 읽거나 저장하지 못했습니다."); }
+  });
   el.addEventListener("click", async (ev) => {
     const t = ev.target as HTMLElement;
+    // 주주 줄 더하기·빼기(저장은 「저장하고 다시 계산」에서).
+    if (t.closest("[data-sh-add]")) {
+      const formEl = t.closest("form")!;
+      const tpl = formEl.querySelector<HTMLTemplateElement>("template[data-sh-template]")!;
+      const rows = formEl.querySelector(".sh-rows")!;
+      const next = Math.max(-1, ...Array.from(rows.querySelectorAll<HTMLElement>("[data-sh-row]")).map((r) => Number(r.dataset.shRow))) + 1;
+      rows.insertAdjacentHTML("beforeend", tpl.innerHTML.replace(/sh_999_/g, `sh_${next}_`).replace('data-sh-row="999"', `data-sh-row="${next}"`).replace("주주 1000", `주주 ${next + 1}`));
+      return;
+    }
+    if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
     const seg = t.closest<HTMLButtonElement>("button[data-part]");
     if (seg) {
       part = seg.dataset.part as Part;
