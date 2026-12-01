@@ -43,6 +43,8 @@ import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "..
 import type { CheckResult } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
 import { backlog, renderBacklog } from "../calc/backlog";
+import { projectStages, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
+import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
 
 /** 점검에서 직접 고칠 때 고를 수 있는 것들(화면의 고르기 창이 씀). */
@@ -866,6 +868,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),
     backlog: renderBacklog(backlog(model)),
     breakeven: renderBreakeven(breakeven(monthsFromPL(pl, asOf), year)),
+    // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).
+    stages: stagesView(projectStages(stageProjectsFromResults(res, projects, (code) => bRow.get(code)?.closed),
+      [...(prev.lines ?? []), ...lines], stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests, asOf)),
   };
   return { model, missing, fixOptions };
 }
