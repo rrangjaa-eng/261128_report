@@ -1,4 +1,5 @@
-// 인트라넷 목록·지급 요청서 보기 쪽이 열리면(본인이 열었거나 「지금 모으기」가 열었거나) 보이는 값만 읽는다. 누르거나 보내지 않는다.
+// 인트라넷 목록·지급 요청서 보기 쪽이 열리면(본인이 열었거나 「지금 모으기」가 열었거나) 보이는 값만 읽는다.
+// 누르는 것은 「지금 모으기」가 내년 목록을 받을 때의 연도 조회·쪽 넘기기뿐이다(0.9.2). 자료를 바꾸는 것은 누르지 않는다.
 import { listNo } from "./auto-lib.js";
 import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, previewRow } from "./lib.js";
 
@@ -34,5 +35,28 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
     : [];
   // 맨 위 합계 줄(번호 칸에 금액, pro_num 없음)은 줄이 아니다. 번호 칸이 있는 목록에서 번호가 정수가 아닌 줄은 버린다.
   const listRows = rows.some((r) => listNo(r) !== null) ? rows.filter((r) => listNo(r) !== null) : rows;
-  chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows: listRows });
+  // 0.9.2: 연도 고르는 칸과 쪽 넘기는 링크도 알린다(값만. 지금 모으기가 내년 목록을 받을 때 쓴다).
+  const selects = () => [...document.querySelectorAll("select")];
+  // 쪽 링크: 주소에 page 가 있거나 글자가 숫자뿐인 링크. 목록 줄 안의 링크(번호 칸 등)는 쪽 링크가 아니다.
+  const pagers = () => [...document.querySelectorAll("a")].filter((a) => !body.some((tr) => tr.contains(a)) && (/page=\d+/.test(a.getAttribute("href") || "") || /^\d{1,3}$/.test(text(a).trim())));
+  chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows: listRows,
+    selects: selects().map((s) => ({ name: s.name || "", value: s.value, options: [...s.options].slice(0, 40).map((o) => ({ value: o.value, text: text(o).trim().slice(0, 12) })) })),
+    pager: pagers().map((a) => ({ href: a.getAttribute("href") || "", text: text(a).trim() })) });
+  // 지금 모으기가 시킬 때만: 연도 칸을 바꿔 조회(사람이 고르는 것과 같은 동작), 쪽 링크 누르기. 그 밖에는 누르지 않는다.
+  chrome.runtime.onMessage.addListener((msg, _from, reply) => {
+    if (msg?.type === "pickYear") {
+      const s = selects()[msg.index];
+      if (!s || ![...s.options].some((o) => o.value === msg.value)) { reply({ ok: false, why: "연도 칸이 화면에 없음" }); return; }
+      s.value = msg.value;
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+      // 바꾸기만 해도 조회되는 화면이면 곧 넘어간다. 아니면 그 칸이 든 양식을 보낸다(조회 버튼과 같음).
+      setTimeout(() => { try { if (s.form) HTMLFormElement.prototype.submit.call(s.form); } catch { /* 이미 넘어감 */ } }, 1200);
+      reply({ ok: true, form: !!s.form });
+    } else if (msg?.type === "goPage") {
+      const a = pagers()[msg.index];
+      if (!a) { reply({ ok: false, why: "쪽 링크가 화면에 없음" }); return; }
+      reply({ ok: true });
+      a.click();
+    }
+  });
 })();

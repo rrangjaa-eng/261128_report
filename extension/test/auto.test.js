@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sameAsThisYear, planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
+import { sameAsThisYear, pickYearSelect, nextPagerIndex, planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
 
@@ -56,6 +56,19 @@ describe("인트라넷 쪽 넘기기", () => {
     expect(sameAsThisYear([R("1", "21")], year)).toBe(false);
     expect(sameAsThisYear([R("2", "12"), R("1", "21")], year)).toBe(false);
     expect(sameAsThisYear([], year)).toBe(false);
+    // 0.9.2: 연도는 화면의 고르는 칸으로 바꾼다. 이름이 gyear 인 칸이 먼저, 없으면 연도 보기가 둘 이상인 칸 하나.
+    const yo = (...ys) => ys.map((y) => ({ value: String(y), text: `${y}년` }));
+    const team = { name: "team", value: "", options: [{ value: "", text: "팀" }, { value: "3", text: "1팀" }] };
+    expect(pickYearSelect([team, { name: "gyear", value: "2026", options: yo(2025, 2026, 2027) }], 2027)).toEqual({ index: 1, value: "2027", now: "2026" });
+    expect(pickYearSelect([{ name: "y", value: "2027", options: yo(2026, 2027) }, team], 2027)).toEqual({ index: 0, value: "2027", now: "2027" });
+    expect(pickYearSelect([team], 2027)).toBeNull();
+    expect(pickYearSelect([{ name: "gyear", value: "2026", options: yo(2025, 2026) }], 2027)).toBeNull();
+    expect(pickYearSelect([{ name: "a", value: "2026", options: yo(2026, 2027) }, { name: "b", value: "2026", options: yo(2026, 2027) }], 2027)).toBeNull();
+    // 다음 쪽 링크: 주소의 page 값이 맞는 링크가 먼저, 없으면 글자가 쪽 번호인 링크. 없으면 끝.
+    const pg = [{ href: "/project/index/?page=10", text: "2" }, { href: "/project/index/?page=20", text: "3" }, { href: "#", text: "2" }];
+    expect(nextPagerIndex(pg, 20, 3)).toBe(1);
+    expect(nextPagerIndex([{ href: "javascript:go(2)", text: "2" }], 10, 2)).toBe(0);
+    expect(nextPagerIndex(pg, 30, 4)).toBe(-1);
   });
   it("합계 줄은 번호가 아님", () => {
     expect(listNo({ 번호: "1,592,912,664" })).toBe(null);

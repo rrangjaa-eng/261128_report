@@ -69,6 +69,31 @@ export function sameAsThisYear(nextRows, thisRows) {
   return b.length > 0 && b.every((x) => a.has(x));
 }
 
+/** 연도 고르는 칸 찾기(0.9.2). 인트라넷 프로젝트 목록은 연도를 주소가 아니라 화면의 고르는 칸으로 바꾼다(2026-12-01 사용자 확인: 2027 조회해도 주소에 ? 없음).
+ *  selects: 화면의 select 들 [{name, value, options:[{value,text}]}]. 이름이 gyear 인 칸이 먼저, 없으면 보기 중에 그 연도와 다른 연도가 함께 있는 칸.
+ *  돌려줌: {index, value(그 연도 보기의 값), now(지금 고른 연도 숫자 또는 "")} 또는 null. */
+export function pickYearSelect(selects, year) {
+  const y = String(year);
+  const yearOf = (o) => (/^\s*(20\d{2})/.exec(String(o?.value ?? "")) || /^\s*(20\d{2})/.exec(String(o?.text ?? "")) || [])[1] || "";
+  const cand = (selects || []).map((s, index) => ({ s, index, years: (s.options || []).map(yearOf) }))
+    .filter((c) => c.years.includes(y) && (c.s.name === "gyear" || c.years.filter(Boolean).length >= 2));
+  const c = cand.find((x) => x.s.name === "gyear") || (cand.length === 1 ? cand[0] : null);
+  if (!c) return null;
+  const opt = c.s.options[c.years.indexOf(y)];
+  const cur = c.s.options.find((o) => String(o.value) === String(c.s.value));
+  return { index: c.index, value: String(opt.value), now: yearOf(cur) };
+}
+
+/** 다음 쪽으로 가는 링크 찾기(화면에 있는 링크를 그대로 누른다. 주소를 지어내지 않음).
+ *  pager: [{href, text}], want: 다음 쪽의 page 값(프로젝트 = 지금까지 받은 줄 수, 지급 요청 = 쪽 번호), n: 다음 쪽 번호.
+ *  href 의 page 값이 want 인 링크가 먼저, 없으면 글자가 쪽 번호인 링크. 없으면 -1(끝). */
+export function nextPagerIndex(pager, want, n) {
+  const pageOf = (h) => (/[?&]page=(\d+)/.exec(String(h || "")) || /\/(\d+)\/?$/.exec(String(h || "").split("?")[0]) || [])[1];
+  const byHref = (pager || []).findIndex((p) => pageOf(p.href) === String(want));
+  if (byHref >= 0) return byHref;
+  return (pager || []).findIndex((p) => String(p.text || "").trim() === String(n) && !pageOf(p.href));
+}
+
 /** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null. */
 export const listNo = (r) => (/^\d+$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
 
