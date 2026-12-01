@@ -301,7 +301,9 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   const ev = ms.flatMap((f) => f.events).filter((e) => e.amount >= BIG_EVENT);
   const lowI = rows.reduce((b, f, i) => (f.end < rows[b].end ? i : b), 0);
   const chart = rows.length > 1 ? lineChart({ label: chartLabel, x: rows.map((f) => `${f.month.slice(0, 4) !== y ? `${f.month.slice(2, 4)}.` : ""}${+f.month.slice(5)}월`), height: 190,
-    series: [{ label: "월말 잔액", values: rows.map((f) => f.end) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: rows.map((f) => f.endExp) }] : [])],
+    series: [{ label: "월말 잔액", values: rows.map((f) => f.end) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: rows.map((f) => f.endExp) }] : []),
+      // 정기예금 포함: 표의 정기예금 잔액 칸이 있는 달만(장부 달). 넣은 달에 자금이 준 것처럼 보이지 않게(사용자 2026-12-01).
+      ...(rows.some((f) => f.depositEnd) ? [{ label: "정기예금 포함", values: rows.map((f) => (f.depositEnd ? f.end + f.depositEnd : null)), dotted: true }] : [])],
     floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${short(m.minCash)}` } : undefined,
     low: { i: lowI, text: `가장 적음 ${short(rows[lowI].end)}` } }) : "";
   const mc = (f: MonthFlow) => `<td>${month(f.month, y)}${mark(f.complete)}${f.noPlan ? `<span class="sub">계획 없음</span>` : ""}</td>`;
@@ -311,7 +313,7 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   const deps = ms.filter((f) => f.deposit);
   // 정기예금·적금 잔액 칸: 월말 잔액에는 정기예금이 없어 넣은 달에 돈이 준 것처럼 보인다 → 그 달 말 정기예금 잔액을 옆에 보인다(장부가 있는 지난 달만).
   const hasDep = ms.some((f) => f.depositEnd);
-  const depLine = deps.length ? `<br>※ 정기예금 예치·해지 금액은 입금·출금에 넣지 않음: ${deps.map((f) => `${month(f.month, y)} ${f.deposit! > 0 ? "예치" : "해지"} ${eok(Math.abs(f.deposit!))}`).join(", ")}.${hasDep ? " 월말 잔액에는 정기예금·적금이 들어 있지 않음(정기예금 잔액 칸에 따로)." : ""}` : "";
+  const depLine = deps.length ? `<br>※ 정기예금 예치·해지 금액은 입금·출금에 넣지 않음: ${deps.map((f) => `${month(f.month, y)} ${f.deposit! > 0 ? "예치" : "해지"} ${eok(Math.abs(f.deposit!))}`).join(", ")}.${hasDep ? " 월말 잔액에는 정기예금·적금이 들어 있지 않음(정기예금 잔액 칸에 따로, 그림의 「정기예금 포함」 선은 둘을 더한 값)." : ""}` : "";
   const expLine = hasExp && lastR ? `<br>※ 예상(추정) 지급·입금(자금계획에 아직 없는 금액)까지 넣으면 ${month(lastR.month, y)} 말 잔액 <b>${eok(lastR.endExp)}원</b>. 구분별 금액은 붙임.` : "";
   const [inL, outL] = o.mixed ? ["입금(예정 포함)", "출금(예정 포함)"] : ["입금 예정", "출금 예정"];
   return { chart, table: grid(["달", `${inL}|n`, `${outL}|n`, ...(hasDep ? ["정기예금 잔액|n"] : []), "월말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(eok(f.in))}${n(eok(f.out))}${hasDep ? n(f.depositEnd == null ? "" : eok(f.depositEnd)) : ""}${n(figE(`flow-${f.month}`, f.end))}</tr>`)) +

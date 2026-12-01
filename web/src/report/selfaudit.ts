@@ -92,11 +92,11 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   const matchedReq = new Set(m.payouts.map((p) => p.request?.id).filter(Boolean).map((id) => "req_" + id));
   const dupEx = ex.filter((e) => matchedReq.has(e.id));
   ok("본인·자금 / 예상 들고 남", "자금계획과 짝지은 지급 요청이 예상 출금에 또 없음(중복)", dupEx.length === 0, dupEx.slice(0, 3).map((e) => e.label).join(", "));
-  // 체크한 요청은 예상에서 빠짐: 같은 돈을 두 번 빼지 않음
+  // 체크한 요청은 예상에서 빠짐: 같은 출금을 두 번 빼지 않음
   const mk = (on: boolean) => [...m.payouts, ...m.unplannedRequests.map((q) => ({ id: q.id, client: q.client, amount: q.amount, request: q, checked: on }))];
   const a1 = projectFourWeeks(m.fourWeeks, mk(true)).weeks.at(-1)!.endExp, a0 = projectFourWeeks(m.fourWeeks, mk(false)).weeks.at(-1)!.endExp;
   const extraNotInEx = S(m.unplannedRequests.filter((q) => !ex.some((e) => e.id === "req_" + q.id)).map((q) => q.amount));
-  ok("본인·자금 / 예상 들고 남", "요청을 체크해도 같은 돈을 두 번 빼지 않음", eq(a0 - a1, extraNotInEx), "차이 " + fmt(a0 - a1) + " = 예상에 없던 요청 " + fmt(extraNotInEx));
+  ok("본인·자금 / 예상 들고 남", "요청을 체크해도 같은 출금을 두 번 빼지 않음", eq(a0 - a1, extraNotInEx), "차이 " + fmt(a0 - a1) + " = 예상에 없던 요청 " + fmt(extraNotInEx));
 }
 {
   const t = "본인·자금 / 이번 금요일 출금";
@@ -127,7 +127,7 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   for (const r of m.overdue) { const ev = m.evidence[`ar-${r.id}`]; if (ev) ok(t, `근거 전표 합 = 금액 (${r.client})`, eq(S(ev.map((l) => l.amount)), r.amount), `${fmt(S(ev.map((l) => l.amount)))} vs ${fmt(r.amount)}`); }
 }
 {
-  const t = "본인·자금 / 장부의 갚을 돈 · 자금계획에 없음";
+  const t = "본인·자금 / 장부의 미지급 채무 · 자금계획에 없음";
   const up = m.unplannedPayables ?? [];
   ok(t, "차이 = 잔액 − 계획, 차이 > 0", up.every((x) => eq(x.gap, x.balance - x.planned) && x.gap > 0), `${up.length}곳`);
   const u = uniq(up.map((x) => x.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
@@ -281,7 +281,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다)", evBad.length === 0, `${ps.length}개 중 어긋남 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
   ok(t, "남은 예산은 0 이상, 예산 없거나 끝난 프로젝트는 0", ps.every((p) => { const b = projectBudget(p); return b.remain >= 0 && (hasBudget(p) && !p.done || b.remain === 0); }), `예산 없음 ${ps.filter((p) => !hasBudget(p)).length}개`);
   ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.ledger].every((x) => x === null || Number.isFinite(x)); }));
-  ok(t, "요청·쓴 돈 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${fmt(p.actualRevenue)} 원가 ${fmt(p.actualCost)}`).slice(0, 4).join(", "));
+  ok(t, "요청액·실제 원가 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${fmt(p.actualRevenue)} 원가 ${fmt(p.actualCost)}`).slice(0, 4).join(", "));
   const gp = m.profitGap;
   if (gp) {
     const t2 = "본인·프로젝트 / 이익 차이(인트라넷 ↔ 장부)";
@@ -322,7 +322,7 @@ for (const [k, h] of Object.entries(pages)) {
   }
 }
 // 대표 주간: 금요일 출금 합 = 본인 표
-{ const h = pages["대표 주간"]; const pj = projectFourWeeks(m.fourWeeks, m.payouts); const r0 = Math.round(pj.payTotal / 1e4), e = Math.floor(r0 / 1e4), r = r0 % 1e4; const want = [e ? e + "억" : "", r ? r.toLocaleString("ko-KR") + "만" : ""].filter(Boolean).join(" "); ok("대표 주간 / 금요일 출금", "합계 = 본인 확인표 나갈 돈 합계", h.replace(/<[^>]+>/g, " ").includes(want), fmt(pj.payTotal) + " → " + want); }
+{ const h = pages["대표 주간"]; const pj = projectFourWeeks(m.fourWeeks, m.payouts); const r0 = Math.round(pj.payTotal / 1e4), e = Math.floor(r0 / 1e4), r = r0 % 1e4; const want = [e ? e + "억" : "", r ? r.toLocaleString("ko-KR") + "만" : ""].filter(Boolean).join(" "); ok("대표 주간 / 금요일 출금", "합계 = 본인 확인표 출금 예정 합계", h.replace(/<[^>]+>/g, " ").includes(want), fmt(pj.payTotal) + " → " + want); }
 // 대표 월간·연간: 누계 매출·이익이 시산표와 같은 글자로 찍힘. 월간 누계는 그 달 말까지이므로 시산표에서 그 뒤 분개장 줄을 뺀 값과 견준다.
 {
   const text = (k: string) => (pages[k] ?? "").replace(/<[^>]+>/g, " ");

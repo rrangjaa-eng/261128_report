@@ -424,7 +424,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
           const bal = g.balance(end);
           amount = paid > 0 ? Math.max(0, bal - paid) + 0 : bal;
           for (const l of g.lines) if (l.date >= pStart && l.date <= end) evidence.push(lineId(l));
-          how = `장부 예수금(254) ${who} ${end.slice(4, 6)}/${end.slice(6, 8)} 잔액 ${won(bal)}원${paid > 0 ? ` − 그 뒤 낸 돈 ${won(paid)}원` : ""}. ${half ? `이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.` : "다음 달 10일 납부."}${moveOn}`;
+          how = `장부 예수금(254) ${who} ${end.slice(4, 6)}/${end.slice(6, 8)} 잔액 ${won(bal)}원${paid > 0 ? ` − 그 뒤 납부액 ${won(paid)}원` : ""}. ${half ? `이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.` : "다음 달 10일 납부."}${moveOn}`;
         } else if (pStart <= asOf) {
           // 기간이 안 끝남: 반기 납부처는 장부일 잔액(지금까지 쌓인 것), 매달 납부처는 그달에 새로 쌓인 대변만(그달 차변은 전달 몫 납부).
           const b = half ? g.balance(asOf) : g.lines.filter((l) => l.date >= pStart && l.date <= asOf).reduce((s, l) => s + l.credit, 0);

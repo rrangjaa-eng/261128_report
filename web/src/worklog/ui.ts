@@ -45,6 +45,12 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
 /** 일지 적기 서랍(사이트 틀, 2026-12-01). */
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
 
+/** 관련 프로젝트 고르기 칸의 선택지. 비워 둘 수 있게 맨 앞은 「고르지 않음」. */
+function projOptsHtml(ps: { id: string; name: string }[], cur?: string | null): string {
+  const o = (v: string, t: string, on = false) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(t)}</option>`;
+  return o("", "고르지 않음") + ps.map((p) => o(p.id, p.name ? `${p.id} ${p.name}` : p.id, p.id === cur)).join("");
+}
+
 export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: () => string; fetchFn?: typeof fetch; onChange?: () => void; drawer?: LogDrawer; projects?: () => { id: string; name: string }[] } = {}): WorklogPage {
   const today = opts.today ?? todayIso;
   const store = makeWorklogStore(backend, opts.fetchFn);
@@ -171,7 +177,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  ${caseBox}
 </div>
 <label class="ed-field"><span>처리 내용</span><textarea name="action" rows="3" placeholder="무엇이 문제였고 어떻게 했는지. 대표 보고에 이 글이 그대로 나갑니다.">${esc(d.action ?? "")}</textarea></label>
-<label class="ed-field wl-opt"><span>관련 프로젝트 <small>(선택) 비워 두어도 됩니다</small></span><select name="project">${opt("", "고르지 않음")}${projOpts.map((p) => opt(p.id, p.name ? `${p.id} ${p.name}` : p.id, p.id === e.project)).join("")}</select></label>
+<div class="ed-field wl-opt"><span class="lab">관련 프로젝트 <small>(선택) 비워 두어도 됩니다</small></span>
+ <div class="wl-grid"><input type="search" id="wl-proj-q" placeholder="번호·이름으로 찾기" aria-label="프로젝트 찾기"><select name="project" aria-label="관련 프로젝트">${projOptsHtml(projOpts, e.project)}</select></div></div>
 ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
 </fieldset>`;
     return `<form class="wl-form" id="wl-form" novalidate data-ceocases="${esc(wl.cases.filter((c) => ceoInvolved(wl, { caseId: c.id })).map((c) => c.id).join(" "))}">
@@ -452,20 +459,46 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     return `<section class="block no-print"><div class="wl-period"><button type="button" class="tool-btn" data-fmove="-1" aria-label="앞 날">‹</button><input type="date" id="wl-fday" value="${fDay}" max="${t}" aria-label="날짜"><button type="button" class="tool-btn" data-fmove="1" aria-label="다음 날"${fDay >= t ? " disabled" : ""}>›</button></div>
 <div class="tool-row"><button type="button" class="tool-btn" data-ract="print">인쇄</button></div></section><div class="report-doc wl-paper">${flowHtml(wl, getLedger(), fDay, t)}</div>`;
   }
+  /** 업무 보고 조작 줄(대표 보고 조작 줄과 같은 틀, 2026-12-01 사용자 승인 시안). */
+  function periodChoices(t: string): { value: string; label: string }[] {
+    const n = rKind === "week" ? 12 : rKind === "month" ? 12 : 4, out: string[] = [];
+    for (let s = periodOf(rKind, t).start, i = 0; i < n; i++, s = periodOf(rKind, addDays(s, -1)).start) out.push(s);
+    for (const r of wl.reports) if (!r.deleted && r.kind === rKind && !out.includes(r.start)) out.push(r.start);
+    const cur = periodOf(rKind, rDate).start;
+    if (!out.includes(cur)) out.push(cur);
+    return out.sort().reverse().map((s) => {
+      const rs = reportsOf(rKind, s), last = rs.at(-1), c = [...rs].reverse().find((x) => x.confirmed);
+      const st = !last ? "없음" : last.confirmed ? `확정 ${md(last.confirmed.at.slice(0, 10))}` : c ? `${last.version}판 초안` : "초안";
+      return { value: s, label: `${periodLabel(rKind, s, periodOf(rKind, s).end)} · ${st}` };
+    });
+  }
   function reportPart() {
     const t = today(), { start, end } = periodOf(rKind, rDate), rs = reportsOf(rKind, start), r = curReport();
-    const nav = `<div class="seg" role="group" aria-label="보고 종류">${(["week", "month", "year"] as const).map((k) => `<button type="button" class="seg-btn" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</button>`).join("")}</div>
-<div class="wl-period"><button type="button" class="tool-btn" data-rmove="-1" aria-label="앞 기간">‹</button><strong>${periodLabel(rKind, start, end)}</strong><button type="button" class="tool-btn" data-rmove="1" aria-label="다음 기간">›</button>
-${rs.length > 1 ? `<select id="wl-rver" aria-label="판">${rs.map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(x.confirmed.at.slice(0, 10))}` : "초안"}`, x.id === r?.id)).join("")}</select>` : ""}</div>`;
-    const extra = rKind === "week" ? wrapHtml(start) : rKind === "month" ? `<form class="wl-form wl-close no-print" id="wl-close-form"><label class="ed-field"><span>${+start.slice(5, 7)}월 결산 소요일(달에 한 번, 월별 관리 지표에 씀)</span><span class="wl-inline"><input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일"><button type="submit" class="tool-btn">저장</button></span></label></form>` : "";
-    if (!r) return `<section class="block no-print">${nav}${extra}<p class="meta">이 기간 보고서가 아직 없습니다. 일지에서 다시 세어 초안을 만듭니다(주간을 이어 붙이지 않음).</p><div class="ed-btns"><button type="button" class="tool-btn primary" data-ract="new">초안 만들기</button></div></section><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
+    const ch = periodChoices(t), nextStart = addDays(end, 1);
+    const seg = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${(["week", "month", "year"] as const).map((k) => `<a href="#log/report" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</a>`).join("")}</div>`;
+    const step = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
+    const ver = rs.length > 1 ? `<label class="rv-ver">판 <select id="wl-rver" aria-label="판">${[...rs].reverse().map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(x.confirmed.at.slice(0, 10))}` : "초안"}`, x.id === r?.id)).join("")}</select></label>` : "";
+    const close = rKind === "month" ? `<form class="rv-close" id="wl-close-form"><label>${+start.slice(5, 7)}월 결산 소요일 <input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일">일</label><button type="submit" class="rv-btn">저장</button></form>` : "";
+    const head = `<div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>업무 보고</h1></div><div class="rv-ctl no-print">${seg}${step}${ver}${close}</div>`;
+    const bar = (s: string, btns: string) => `${head}<div class="rv-state no-print"><span class="s">${s}</span><a href="#log/write">업무일지로</a><span class="sp"></span>${btns}</div>`;
+    const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
+    const inPeriod = wl.entries.filter((e) => !e.deleted && e.date >= start && e.date <= end).length;
+    if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${nf(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
+      + `${msg}<p class="rv-empty">이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).</p><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
     // 확정 뒤 장부 바뀜: 확정본은 그대로 두고 알림만(사용자 2026-11-30 「이미 입력된 전표가 나중에 수정되는 건?」).
     const lgMoved = conf && r.ledgerSeen && getLedger() ? Object.entries(r.ledgerSeen).map(([k, was]) => ({ was, now: checkVoucher(getLedger(), k).text })).filter((x) => x.now !== x.was) : [];
-    const tools = `<div class="tool-row wl-rtools">${conf ? `<span class="meta">${md(r.confirmed!.at.slice(0, 10))} 확정본 · 고치려면 사본을 만드세요${after ? ` · <strong class="wl-warn">확정 뒤 더하거나 고친 기록 ${after}건</strong>(사본에 반영)` : ""}</span><button type="button" class="tool-btn" data-ract="copy">사본 만들기</button>${lgMoved.length ? `<p class="meta"><strong class="wl-warn">확정 뒤 장부 바뀜 ${lgMoved.length}건</strong>(확정본은 그대로): ${lgMoved.map((x) => `${esc(x.was)} → ${x.now ? esc(x.now) : "장부에서 삭제됨"}`).join("; ")}</p>` : ""}`
-      : `<button type="button" class="tool-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "고치기 끝" : "줄 고치기"}</button>${isStale(r, wl) ? `<strong class="wl-warn">초안 뒤 일지가 바뀜 · 다시 만들기 필요</strong>` : ""}<button type="button" class="tool-btn" data-ract="regen">다시 만들기</button><button type="button" class="tool-btn primary" data-ract="confirm">확정</button>`}
-<button type="button" class="tool-btn" data-ract="print">인쇄</button></div>`;
+    const name = rs.length > 1 ? `${r.version}판 ` : "";
+    const stale = !conf && isStale(r, wl);
+    const state = conf
+      ? `<b>${name}확정본</b> · ${md(r.confirmed!.at.slice(0, 10))} 확정${after ? ` · <span class="bad">확정 뒤 더하거나 고친 일지 ${after}건</span>(사본에 반영)` : ""}${lgMoved.length ? ` · <span class="bad">확정 뒤 장부 바뀜 ${lgMoved.length}건</span>` : ""} · 고치려면 사본을 만드세요`
+      : stale ? `<b>${name}초안</b> · <span class="bad">초안 뒤 일지가 바뀜 → 다시 만들기</span>` : `<b>${name}초안</b> · 일지 ${nf(inPeriod)}건에서 · ${md(r.generatedAt.slice(0, 10))} 기준`;
+    const btns = conf
+      ? `<button type="button" class="rv-btn ink" data-ract="copy">사본 만들기</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`
+      : `<button type="button" class="rv-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "고치기 끝" : "줄 고치기"}</button><button type="button" class="rv-btn${stale ? " ink" : ""}" data-ract="regen">다시 만들기</button><button type="button" class="rv-btn ink" data-ract="confirm">확정</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`;
+    const moved = lgMoved.length ? `<p class="rv-check no-print"><span class="bad">확정 뒤 장부 바뀜(확정본은 그대로)</span> ${lgMoved.map((x) => `${esc(x.was)} → ${x.now ? esc(x.now) : "장부에서 삭제됨"}`).join("; ")}</p>` : "";
+    const pre = rKind === "week" && !conf ? wrapHtml(start) : "";
     const ls = lines(r, prevKeys);
     const entries = new Map(wl.entries.map((e) => [e.id, e]));
     const editor = !conf && rEdit ? `<section class="report-edits wl-edits no-print"><h2>줄 고치기</h2><p class="meta">고친 문장은 다시 만들어도 남습니다. 근거가 바뀌면 「원본 바뀜」으로 알려 드립니다.</p>
@@ -477,17 +510,17 @@ ${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${l.item
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 고친 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const picks = rKind === "year" && !conf ? yearPicks(r) : "";
     const dl = deadlineTable(wl, start, end);
-    return `<section class="block no-print">${nav}${tools}${extra}</section>${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t)}</div>${editor}
+    return `${bar(state, btns)}${msg}${moved}${pre}${picks}<div class="report-doc wl-paper">${reportHtml(r, wl, t)}</div>${editor}
 ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 기록)</h2>${dl}</section>` : ""}<dialog class="ed-dialog" id="wl-dialog"></dialog>`;
   }
   /** 금요일 마무리(나-2): 주간 초안 전에 한 화면. */
   function wrapHtml(start: string) {
     const t = today(), w = wrapUp(wl, start, t);
-    if (!w.empty.length && !w.noResult.length && !w.overdue.length) return `<p class="meta wl-wrap">이번 주 마무리: 빠진 날·결과 안 적은 일·기한 지난 할 일 없음.</p>`;
-    return `<div class="wl-wrap"><h3 class="wl-h3">이번 주 마무리(초안 전에)</h3><ul>
-${w.empty.length ? `<li>기록 없는 날: ${w.empty.map((d) => `<button type="button" class="link-btn" data-wday="${d}">${md(d)}</button>`).join(" ")}</li>` : ""}
-${w.noResult.length ? `<li>결과 안 적은 요청·이슈·개선: ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</li>` : ""}
-${w.overdue.length ? `<li>기한 지난 할 일 ${w.overdue.length}건: <a href="#log/todo">할 일 보기</a></li>` : ""}</ul></div>`;
+    if (!w.empty.length && !w.noResult.length && !w.overdue.length) return `<p class="rv-check no-print"><b>확정 전에</b><span>빠진 날·결과 안 적은 일·기한 지난 할 일 없음</span></p>`;
+    return `<p class="rv-check no-print"><b>확정 전에</b>
+${w.empty.length ? `<span>기록 없는 날 ${w.empty.map((d) => `<button type="button" class="link-btn" data-wday="${d}">${md(d)}</button>`).join(" ")}</span>` : ""}
+${w.noResult.length ? `<span>결과 안 적은 일 ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</span>` : ""}
+${w.overdue.length ? `<span>기한 지난 할 일 ${w.overdue.length}건 <a href="#log/todo">할 일 보기</a></span>` : ""}</p>`;
   }
   function yearPicks(r: Report) {
     const p = aggregate(wl, "year", r.start, r.end);
@@ -496,12 +529,14 @@ ${w.overdue.length ? `<li>기한 지난 할 일 ${w.overdue.length}건: <a href=
     const rest = p.achievements.filter((u) => !order.includes(u.key));
     const row = (u: Unit, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
     const on = order.map((k) => p.achievements.find((u) => u.key === k)).filter((u): u is Unit => !!u);
-    return `<section class="block no-print"><h2>대표 사례 고르기·순서</h2><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></section>`;
+    return `<details class="rv-picks no-print"><summary>대표 사례 고르기·순서 (${on.length}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
   }
 
   // ───────── 그리기 ─────────
   function render() {
     const p = part();
+    // 업무 보고는 대표 보고와 같은 조작 줄만(요약·부분 메뉴는 「업무일지로」 링크로, 2026-12-01 시안)
+    if (p === "report") { el.innerHTML = `<div class="wl wl-rv">${reportPart()}</div>`; return; }
     el.innerHTML = `<div class="wl">${figs()}
 <nav class="seg wl-parts no-print" aria-label="업무일지">${PARTS.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === p}">${l}</a>`).join("")}</nav>
 ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}
@@ -539,12 +574,21 @@ ${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? caseP
   function closeDrawer() { if (!dr || !drOpen) return; drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer(); }
   function goWrite(pre: typeof prefill) { prefill = pre; editing = null; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
 
+  /** 그린 뒤에 프로젝트 목록이 생겼으면(첫 화면이 자료 계산보다 먼저 그려진 경우) 고르기 칸을 다시 채운다. */
+  function fillProjects(sel: HTMLSelectElement) {
+    if (sel.options.length > 1) return;
+    const ps = opts.projects?.() ?? [];
+    if (ps.length) sel.innerHTML = projOptsHtml(ps, sel.value);
+  }
+  for (const r of [el, ...(dr ? [dr] : [])]) r.addEventListener("focusin", (ev) => { const t = ev.target as HTMLElement; if (t.id === "wl-proj-q" || (t as HTMLSelectElement).name === "project") { const sel = t.closest("form")?.querySelector<HTMLSelectElement>("[name=project]"); if (sel) fillProjects(sel); } });
+
   // ───────── 누르기 ─────────
   const roots = [el, ...(dr ? [dr] : [])];
   const on = (type: string, fn: (ev: Event, R: HTMLElement) => unknown) => { for (const r of roots) r.addEventListener(type, (ev) => fn(ev, r)); };
   on("click", async (ev, R) => {
-    const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn");
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("button, a.seg-btn, a[data-rk]");
     if (!b) return;
+    if (b.matches("a[data-rk]")) ev.preventDefault();
     const ds = b.dataset, now = isoNow(), t = today();
     if (ds.kind) {
       const f = b.closest("form")!; (f.querySelector("[name=kind]") as HTMLInputElement).value = ds.kind;
@@ -696,6 +740,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.id === "wl-wday") { wDay = x.value ? (x.value > today() ? today() : x.value) : null; render(); }
     else if (x.id === "wl-fday") { if (x.value) { fDay = x.value > today() ? today() : x.value; render(); } }
     else if (x.id === "wl-rver") { rId = x.value; render(); }
+    else if (x.id === "wl-rper") { rDate = x.value; rId = null; rEdit = false; prevKeys = undefined; render(); }
     else if (x.dataset.pick !== undefined) {
       const r = curReport()!, p = aggregate(wl, "year", r.start, r.end), order = (r.picks ?? p.achievements.map((u) => u.key)).filter((k) => k !== x.dataset.pick);
       if ((x as HTMLInputElement).checked) order.push(x.dataset.pick!);
@@ -710,6 +755,15 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     const x = ev.target as HTMLInputElement;
     if (x.name === "text" && x.form?.id === "wl-form") { const h = R.querySelector("#wl-area-why"); if (h && !(x.form.querySelector("[name=area]") as HTMLInputElement).value) h.textContent = areaHint(x.value, (x.form.querySelector("[name=caseId]") as HTMLSelectElement).value || null); }
     else if (x.id === "wl-case-filter") { caseQ = x.value.trim(); const pos = x.selectionStart; render(); const y = el.querySelector<HTMLInputElement>("#wl-case-filter")!; y.focus(); y.setSelectionRange(pos, pos); }
+    else if (x.id === "wl-proj-q") {
+      // 프로젝트 목록은 자료 계산이 끝난 뒤에 생긴다. 화면을 먼저 그렸으면 찾을 때 채운다.
+      const sel = R.querySelector<HTMLSelectElement>("[name=project]")!;
+      fillProjects(sel);
+      const q = x.value.trim().toLowerCase();
+      for (const o of Array.from(sel.options)) o.hidden = !!q && !!o.value && !o.text.toLowerCase().includes(q);
+      const first = Array.from(sel.options).find((o) => !o.hidden && o.value);
+      sel.value = q ? first?.value ?? "" : sel.value;
+    }
     else if (x.id === "wl-case-q") {
       const q = x.value.trim(), sel = R.querySelector<HTMLSelectElement>("[name=caseId]")!;
       for (const o of Array.from(sel.options)) o.hidden = !!q && !!o.value && o.value !== "__new" && !o.text.includes(q);
