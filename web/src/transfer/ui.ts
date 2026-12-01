@@ -87,7 +87,7 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
     const first = !seen.has(l.key);
     seen.add(l.key);
     const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${l.picks.length}건 합침</span>` : "";
-    const act = first ? `<button type="button" class="tool-btn is-small" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 고치기" : "나누기"}</button>` : "";
+    const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 고치기" : "나누기"}</button>` : "";
     return `<tr><td>${esc(l.tradeName)}${tag}</td><td>${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
   }).join("")}</tbody></table>` : "";
 
@@ -237,7 +237,16 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     try { s.accounts = await store.load(); } catch (e) { s.accError = (e as Error).message; }
     draw();
   };
-  /** 고친 판을 서버에 보낸다. 실패하면 고치기 전 그대로 두고 알린다. */
+  /** 입력 칸 아래에 까닭만 보인다(다시 그리지 않아 넣은 값이 지워지지 않게). */
+  const formError = (msg: string) => {
+    s.formError = msg;
+    const f = el.querySelector<HTMLFormElement>(".pay-form");
+    if (!f) { draw(); return; }
+    let p = f.querySelector<HTMLElement>("[role=alert]");
+    if (!p) { p = Object.assign(document.createElement("p"), { className: "tool-warn" }); p.setAttribute("role", "alert"); f.querySelector(".tool-row")!.before(p); }
+    p.textContent = msg;
+  };
+  /** 고친 판을 서버에 보낸다. 실패하면 고치기 전 그대로 두고 입력 칸에 알린다. */
   const commit = async (next: AccountsFile, msg: string, keepOpen = false) => {
     try {
       const r = await store.save(next);
@@ -245,11 +254,13 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       if (!keepOpen) s.open = null;
       s.formError = ""; s.confirmDel = "";
       s.done = r.merged ? `${msg} 다른 기기에서 고친 것과 합쳐 저장했습니다.` : msg;
+      draw();
       return true;
     } catch (e) {
-      s.formError = `저장하지 못했습니다(${(e as Error).message}). 다시 눌러 주세요.`;
+      formError(`저장하지 못했습니다(${(e as Error).message}). 다시 눌러 주세요.`);
+      if (!el.querySelector(".pay-form")) { s.done = s.formError; draw(); }
       return false;
-    } finally { draw(); }
+    }
   };
   const nowIso = () => new Date().toISOString();
 
@@ -294,21 +305,21 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     if (!o || !s.accounts) return;
     if (o.kind === "add") {
       const why = checkInput(v("bank"), v("number"), v("holder"), true);
-      if (why) { s.formError = why; draw(); return; }
+      if (why) { formError(why); return; }
       const { file } = addAccount(s.accounts, { code: o.code, name: o.name, bank: bankName(v("bank")), number: v("number"), holder: v("holder"), main: f.get("main") === "on" }, nowIso());
       const back = o.back === "split" ? o.key : "";
       if (await commit(file, `${o.name || o.code} 계좌를 저장했습니다.`) && back) { s.open = { kind: "split", key: back }; draw(); }
     } else if (o.kind === "edit") {
       const why = checkInput(v("bank"), v("number"), v("holder"), false);
-      if (why) { s.formError = why; draw(); return; }
+      if (why) { formError(why); return; }
       await commit(editAccount(s.accounts, o.id, { bank: bankName(v("bank")), number: v("number"), holder: v("holder") }, nowIso()), "계좌를 고쳤습니다.");
     } else {
       const need = Number(form.dataset.need);
       const parts = Array.from(form.querySelectorAll<HTMLInputElement>("input[data-split]")).map((i) => ({ id: i.dataset.split!, amount: parseWon(i.value) }));
-      if (parts.some((p) => Number.isNaN(p.amount) || p.amount < 0)) { s.formError = "금액은 0 이상 원 단위 숫자로 넣어 주세요."; draw(); return; }
+      if (parts.some((p) => Number.isNaN(p.amount) || p.amount < 0)) { formError("금액은 0 이상 원 단위 숫자로 넣어 주세요."); return; }
       const use = parts.filter((p) => p.amount > 0);
       const sum = use.reduce((a, p) => a + p.amount, 0);
-      if (sum !== need) { s.formError = `나눈 합계 ${won(sum)}원이 지급액 ${won(need)}원과 다릅니다.`; draw(); return; }
+      if (sum !== need) { formError(`나눈 합계 ${won(sum)}원이 지급액 ${won(need)}원과 다릅니다.`); return; }
       if (use.length === 1) {
         // 한 계좌에 전액이면 나누기가 아니라 그 계좌를 기본으로 쓰는 것.
         s.splits.delete(o.key);
