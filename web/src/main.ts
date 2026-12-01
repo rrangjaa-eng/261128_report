@@ -437,9 +437,9 @@ function showExtGet(installed: string) {
 }
 
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
-async function applySaved(v: SavedValues | null): Promise<MergeResult | null> {
+async function applySaved(v: SavedValues | null, restore = false): Promise<MergeResult | null> {
   if (!v) return null;
-  const r = await mergeSaved(backend.isView() ? backend : disk, v);   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
+  const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
   if (!mergedAny(r)) return r;
   if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY).catch(() => null));
   await own.loadFixes().catch(() => {});
@@ -457,7 +457,7 @@ async function start() {
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
-    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name)); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
+    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {

@@ -28,12 +28,16 @@ export function pickSide(lv: unknown, ls: Stamp | undefined, cv: unknown, cs: St
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 칸 묶음 하나를 합친다. 바꾼 칸 수를 돌려주고, times 에 이긴 쪽 시각을 옮겨 적는다. */
-function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknown>, prefix: string, lt: SavedAt, ct: SavedAt, times: SavedAt, onChange?: (k: string) => void): number {
+function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknown>, prefix: string, lt: SavedAt, ct: SavedAt, times: SavedAt, restoreAt?: string): number {
   let n = 0;
   for (const k of new Set([...Object.keys(local), ...Object.keys(cloud)])) {
     const lv = cell(local, k), cv = cell(cloud, k), ls = lt[prefix + k], cs = ct[prefix + k];
+    if (restoreAt) {   // 되살리기: 지금 값이 없거나 지운 칸만 옛 값으로 채우고 지금 시각을 찍는다
+      if (lv === undefined && cv !== undefined) { local[k] = cv; times[prefix + k] = { at: restoreAt }; n++; }
+      continue;
+    }
     if (pickSide(lv, ls, cv, cs) === "cloud") {
-      if (!same(lv, cv)) { if (cv === undefined) delete local[k]; else local[k] = cv; n++; onChange?.(k); }
+      if (!same(lv, cv)) { if (cv === undefined) delete local[k]; else local[k] = cv; n++; }
       if (cs) times[prefix + k] = cs; else delete times[prefix + k];
     }
   }
@@ -41,7 +45,9 @@ function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknow
 }
 
 /** 클라우드 값을 이 브라우저 저장소에 합친다: 칸마다 더 최근 값(시각이 없으면 이 브라우저 값 우선). */
-export async function mergeSaved(b: Backend, v: SavedValues): Promise<MergeResult> {
+/** restore: 「직접 정한 값 되살리기」. 지금 값이 있는 칸은 건드리지 않고, 없거나 지운 칸만 옛 값으로 채워 지금 시각을 찍는다. */
+export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: boolean; now?: Date } = {}): Promise<MergeResult> {
+  const ra = opt.restore ? (opt.now ?? new Date()).toISOString() : undefined;
   const out: MergeResult = { fixes: 0, settings: [], edits: 0, transfers: 0 };
   const lt = readSavedAt(await b.get(SAVED_AT_KEY).catch(() => undefined)), ct = readSavedAt(v.savedAt);
   const times: SavedAt = { ...lt };
@@ -49,7 +55,7 @@ export async function mergeSaved(b: Backend, v: SavedValues): Promise<MergeResul
   // 점검에서 직접 정한 것: 종류마다 건별로
   const cur = readFixes(await b.get(FIXES_KEY).catch(() => null)), add = readFixes(v.checkFixes);
   let fixN = 0;
-  for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times);
+  for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times, ra);
   if (fixN) await b.set(FIXES_KEY, cur);
   out.fixes = fixN;
 
@@ -62,7 +68,9 @@ export async function mergeSaved(b: Backend, v: SavedValues): Promise<MergeResul
     let changed = false;
     if (objectMode(lv, cv)) {
       const obj = structuredClone((isObj(lv) ? lv : {}) as Record<string, unknown>);
-      if (mergeCells(obj, isObj(cv) ? cv : {}, `s:${k}/`, lt, ct, times)) { await b.set(k, obj); changed = true; }
+      if (mergeCells(obj, isObj(cv) ? cv : {}, `s:${k}/`, lt, ct, times, ra)) { await b.set(k, obj); changed = true; }
+    } else if (ra) {
+      if (lv === undefined && cv !== undefined) { await b.set(k, cv); times[`s:${k}`] = { at: ra }; changed = true; }
     } else if (pickSide(lv, lt[`s:${k}`], cv, ct[`s:${k}`]) === "cloud") {
       const cs = ct[`s:${k}`];
       if (!same(lv, cv)) { await b.set(k, cv ?? null); changed = true; }
@@ -73,7 +81,7 @@ export async function mergeSaved(b: Backend, v: SavedValues): Promise<MergeResul
 
   // 대표 보고 고친 값: 칸마다
   const ce = readEdits(await b.get(EDITS_KEY).catch(() => null)) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
-  out.edits = mergeCells(ce, ae, "e:", lt, ct, times);
+  out.edits = mergeCells(ce, ae, "e:", lt, ct, times, ra);
   if (out.edits) await b.set(EDITS_KEY, ce);
 
   // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합

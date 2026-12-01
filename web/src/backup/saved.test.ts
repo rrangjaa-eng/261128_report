@@ -149,3 +149,23 @@ describe("이체 파일 기록", () => {
     expect(out).toContain('"sig":"s"');
   });
 });
+
+describe("직접 정한 값 되살리기(옛 시점)", () => {
+  it("없거나 지운 칸만 옛 값으로 채우고 지금 시각을 찍는다. 값이 있는 칸은 그대로", async () => {
+    const b = memoryBackend(); const now = new Date("2026-12-03T00:00:00.000Z");
+    await b.set("closing-answers", { keep: "지금값" });
+    await b.set("minCash", 7);
+    await b.set(SAVED_AT_KEY, { "s:closing-answers/gone": { at: T2, del: true } });
+    const old = { ...EMPTY, settings: { "closing-answers": { keep: "옛값", gone: "옛지운값", lost: "옛없던값" }, minCash: 1, minCash2: 0, loanDue: "2027-01-01" }, checkFixes: { seen: { x: { at: "" } } }, savedAt: { "s:minCash": { at: "2030-01-01T00:00:00.000Z" } } };
+    const r = await mergeSaved(b, old, { restore: true, now });
+    expect(await b.get("closing-answers")).toEqual({ keep: "지금값", gone: "옛지운값", lost: "옛없던값" });
+    expect(await b.get("minCash")).toBe(7);
+    expect(await b.get("loanDue")).toBe("2027-01-01");
+    expect(Object.keys(readFixes(await b.get(FIXES_KEY)).seen)).toEqual(["x"]);
+    const sa = readSavedAt(await b.get(SAVED_AT_KEY));
+    expect(sa["s:closing-answers/gone"]).toEqual({ at: now.toISOString() });
+    expect(sa["s:loanDue"].at).toBe(now.toISOString());
+    expect(sa["f:seen/x"].at).toBe(now.toISOString());
+    expect(r.fixes).toBe(1);
+  });
+});
