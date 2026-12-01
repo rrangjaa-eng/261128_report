@@ -90,11 +90,29 @@ export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Proje
   return { top, bottom, noCost };
 }
 
+/** 장부 이익(장부 매출 − 장부 원가, 작년 몫 포함). */
+export const ledgerProfit = (p: Project): Won => ledgerRevenue(p) - projectBudget(p).spent;
+/** 이익 금액(장부) 큰·작은 프로젝트. 수익률 순은 몇십만 원짜리가 위에 올라 회사 이익과 동떨어진다(2026-12-01 검토).
+ *  장부 매출이 없는 프로젝트는 순위에 없다. 장부 매출은 있는데 장부 원가가 0이면 이익이 매출 그대로라 빼고 noCost 로 센다. */
+export function topBottomProfit(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
+  const noCost = ps.filter((p) => projectRates(p).ledger != null && projectBudget(p).spent === 0);
+  const scored = ps.filter((p) => !noCost.includes(p) && projectRates(p).ledger != null).sort((a, b) => ledgerProfit(b) - ledgerProfit(a));
+  const top = scored.slice(0, Math.min(n, Math.ceil(scored.length / 2)));
+  const bottom = scored.slice(top.length).reverse().slice(0, n);
+  return { top, bottom, noCost };
+}
+
 /** 달마다 예상까지 넣은 달말 잔액(예상은 그 달부터 쌓인다). */
-export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms: T[]): (T & { endExp: Won })[] {
-  let acc = 0;
+/** carry: 이 목록보다 앞 달에 이미 쌓인 예상 순액(목록을 잘라 쓸 때. 예: 내년 달만 볼 때 올해 12월 예상). */
+export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms: T[], carry: Won = 0): (T & { endExp: Won })[] {
+  let acc = carry;
   return ms.map((f) => { acc += f.expIn - f.expOut; return { ...f, endExp: f.end + acc }; });
 }
+
+/** 달 목록(six)에서 first 달보다 앞 달에 쌓인 예상 순액. 내년 달만 잘라 볼 때 올해 남은 달의 예상을 이어 받게 한다
+ *  (실제 2026-12-01: 12월 예상 순지급 5,539만이 빠져 연간 보고의 내년 잔액이 월간 보고보다 많았음). */
+export const expectedCarry = (six: { month: string; expIn: Won; expOut: Won }[], first: string | undefined): Won =>
+  first ? six.filter((f) => f.month < first).reduce((a, f) => a + f.expIn - f.expOut, 0) : 0;
 
 /** 이익 = 영업이익(매출 − 원가 − 판관비, 장부 값 그대로). */
 export const profitOf = (p: ProfitPeriod): Won => p.revenue - p.cost - p.depreciation;

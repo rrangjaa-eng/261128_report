@@ -1,0 +1,76 @@
+// 결산표(재무상태표·손익계산서)와 작년 손익. 모두 장부 값 그대로(추정·보정 없음).
+//  - 결산표: 위하고 합계잔액시산표의 계정별 잔액. 시산표 기준일이 보고 기준일과 다르면 그 사이 분개장 줄을 더하고 뺀다(잔액 칸과 같은 방법).
+//  - 작년 손익: 작년 분개장에서 결산 대체 전표(손익을 잉여금으로 넘기는 전표 등 자본 계정 줄이 낀 전표)를 통째로 빼고 손익 계정을 더한다.
+//    그 전표를 넣으면 손익 계정이 0으로 지워져 매출·비용이 사라진다. 전표는 날짜 + 전표번호(코드)로만 가른다.
+import type { JournalLine, RawRow } from "./journal";
+import { groupOf, kindOf, plSection } from "./accounts";
+import { groupOf as sectionOf, debitNormal, type Group } from "../closing/classify";
+import { readPair } from "./money";
+
+export type StatementSection = Group;
+export interface StatementRow { code: string; name: string; section: StatementSection; amount: number }
+/** 결산표 구분과 정상 방향은 결산 화면과 같은 규칙(closing/classify.ts)을 쓴다. */
+const statementSection = (code: string): StatementSection | null => sectionOf(code);
+
+/**
+ * 시산표 계정별 잔액(차변 − 대변)에 기준일 사이 분개장 줄을 더하고 빼 asOf 날 잔액을 낸다. 세목은 앞 세 자리 묶음(xxx00)으로.
+ * 시산표가 없거나 기준일을 모르거나 금액을 못 읽으면 null(틀린 표를 만들지 않는다).
+ */
+export function statementRows(trial: RawRow[] | null, trialAsOf: string | null, lines: JournalLine[], asOf: string): StatementRow[] | null {
+  if (!trial || !trialAsOf) return null;
+  const key = (code: string) => `${groupOf(code)}00`;
+  const bal = new Map<string, { name: string; v: number }>();
+  for (const t of trial) {
+    const code = String(t.cd_acctit ?? "").trim();
+    if (!/^\d{5}$/.test(code)) continue;
+    const p = readPair(t.llp, t.rrp);
+    if ("error" in p) return null;
+    const k = key(code), b = bal.get(k) ?? { name: "", v: 0 };
+    b.v += p.debit - p.credit;
+    b.name ||= String(t.nm_acctitpr ?? t.nm_acctit ?? "").trim();
+    bal.set(k, b);
+  }
+  const back = asOf < trialAsOf;
+  for (const l of lines) {
+    if (!(back ? l.date > asOf && l.date <= trialAsOf : l.date > trialAsOf && l.date <= asOf) || groupOf(l.account) === null) continue;
+    const k = key(l.account), b = bal.get(k) ?? { name: "", v: 0 };
+    b.v += (back ? -1 : 1) * (l.debit - l.credit);
+    if (!b.name && l.account === k) b.name = l.accountName;
+    bal.set(k, b);
+  }
+  const out: StatementRow[] = [];
+  for (const [code, b] of [...bal].sort((a, c) => a[0].localeCompare(c[0]))) {
+    const section = statementSection(code);
+    if (!section || Math.abs(b.v) < 0.5) continue;
+    out.push({ code, name: b.name || code, section, amount: (debitNormal(section) ? b.v : -b.v) + 0 });
+  }
+  return out;
+}
+
+/** 시산표의 자산·부채 총계(작년 말 비교용). 못 읽으면 null. */
+export function trialTotals(trial: RawRow[] | null): { assets: number; liabilities: number } | null {
+  const rows = statementRows(trial, "00000000", [], "00000000");
+  if (!rows || !rows.length) return null;
+  const sum = (ss: StatementSection[]) => rows.filter((r) => ss.includes(r.section)).reduce((a, r) => a + r.amount, 0);
+  return { assets: sum(["유동자산", "비유동자산"]), liabilities: sum(["유동부채", "비유동부채"]) };
+}
+
+export interface PLSum { revenue: number; cost: number; nonOpIncome: number; nonOpExpense: number }
+/**
+ * 작년 손익(작년 분개장). until(YYYYMMDD)까지. 자본 계정 줄이 낀 전표(날짜 + 전표번호)는 통째로 뺀다:
+ * 결산 때 손익을 잉여금으로 넘기는 대체 전표와 자본금 전표이며, 손익 거래가 아니다. cost = 원가 + 판관비(법인세 빼고).
+ */
+export function prevYearPL(lines: JournalLine[], until: string): PLSum {
+  const vk = (l: JournalLine) => `${l.date}-${l.voucher}`;
+  const closing = new Set(lines.filter((l) => kindOf(l.account) === "자본").map(vk));
+  const s: PLSum = { revenue: 0, cost: 0, nonOpIncome: 0, nonOpExpense: 0 };
+  for (const l of lines) {
+    if (l.date > until || closing.has(vk(l))) continue;
+    const sec = plSection(l.account);
+    if (sec === "매출") s.revenue += l.credit - l.debit;
+    else if (sec === "영업외수익") s.nonOpIncome += l.credit - l.debit;
+    else if (sec === "원가" || sec === "판관비") s.cost += l.debit - l.credit;
+    else if (sec === "영업외비용") s.nonOpExpense += l.debit - l.credit;
+  }
+  return s;
+}

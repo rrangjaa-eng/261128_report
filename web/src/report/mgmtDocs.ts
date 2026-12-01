@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState } from "./docs";
-import { payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
+import { expectedCarry, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
@@ -258,7 +258,8 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   if (lowRef) {
     const ends = shown.map((s) => ({ month: s.to.slice(0, 7), end: s.end }));
     const lowM = ends.reduce((a, f) => (f.end < a.end ? f : a));
-    const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })));
+    // 보일 달보다 앞 달(예: 내년 달만 볼 때 올해 12월)에 쌓인 예상도 이어 받는다(대표 보고와 같게).
+    const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })), expectedCarry(m.sixMonths, ms[0]?.month));
     const hasExp = ex.some((f) => f.endExp !== f.end);
     const lowE = hasExp ? ex.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
     low = remark(`가장 적은 달: ${month(lowM.month, y)} 말 ${w(lowM.end)}원${lowE ? `, 예상 입출금까지 넣으면 ${month(lowE.month, y)} 말 ${w(lowE.endExp)}원` : ""} → 대표 보고 금액 ${fig(`flow-${lowM.month}`, Math.min(lowM.end, lowE?.endExp ?? Infinity))}원.`);
@@ -276,7 +277,7 @@ function profitBasis(m: ReportModel, idx: number, withMonth: boolean): string {
   const p = m.profit;
   const revM = m.trades.sales.reduce((s, t) => s + t.month, 0), revY = m.trades.sales.reduce((s, t) => s + t.ytd, 0);
   const costM = m.costAccounts.reduce((s, a) => s + a.month, 0), costY = m.costAccounts.reduce((s, a) => s + a.ytd, 0);
-  const cols = ["계정과목", ...(withMonth ? [`${esc(p.month.label)}|n`] : []), "올해 누계|n"];
+  const cols = ["계정과목", ...(withMonth ? [`${esc(p.month.label)}|n`] : []), `${esc(p.ytd.label)}|n`];
   const cell = (mo: Won, yt: Won) => (withMonth ? n(w(mo)) : "") + n(w(yt));
   const acc = m.costAccounts.map((a) => `<tr><td>${esc(a.name)}<span class="sub">${esc(a.code)}</span></td>${cell(a.month, a.ytd)}</tr>`);
   const depNote = `감가상각비: 장부 ${w(p.ytd.depreciation)}원(올해), 이달 ${w(p.month.depreciation)}원 — 위 비용 계정에 들어 있음.`;
@@ -400,7 +401,7 @@ export interface MgmtDoc { html: string; rec: Recon[] }
 /** 대표 보고 질문 한 줄 = 항목: 대표 보고 금액 | 근거 합계 | 일치. */
 const KEYS: Record<MgmtScreen, [string, string][]> = {
   week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 밀린 돈"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
-  month: [["inout", "1. 지난달 들어온·나간 돈"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 올해 이익"], ["sales", "2. 이달 매출"], ["ar", "4. 밀린 돈"]],
+  month: [["inout", "1. 지난달 들어온·나간 돈"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 누계 이익"], ["sales", "2. 이달 매출"], ["ar", "3. 받기로 한 날이 지난 돈"]],
   year: [["profit-ytd", "1. 올해 이익"]],
   team: [],
 };
@@ -434,9 +435,8 @@ export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   const lm = m.lastMonth, y = m.asOf.slice(0, 4);
   return finish("month", m, ctx, { kind: "경영-월간", title: `${y}년 ${month(lm.month)} 경영관리 보고(대표 보고 근거)`, period: `${dot(`${lm.month}-01`)} ~ ${dot(monthLast(lm.month) < m.asOf ? monthLast(lm.month) : m.asOf)}`,
     body: () => item(1, "돈", monthInOut(m) + (m.past ? sub(3, "앞으로 6개월(자금계획 건별)", `<p class="plain">${PAST_NOTE}</p>`) : monthsBasis(m, m.sixMonths, "앞으로 6개월(자금계획 건별)", 3, true))) +
-      item(2, "이익", profitBasis(m, 0, true) + salesBasis(m, 1) + teamBasis(m, 2, false)) +
-      item(3, "팀별 실적", teamBasis(m, 0, true)) +
-      item(4, "받을 돈", receivables(m)) });
+      item(2, "이익", profitBasis(m, 0, true) + salesBasis(m, 1) + teamBasis(m, 2, true)) +
+      item(3, "받을 돈", receivables(m)) });
 }
 
 export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
@@ -444,8 +444,9 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   const rest = m.sixMonths.filter((f) => f.month.startsWith(y));
   return finish("year", m, ctx, { kind: "경영-연간", title: `${y}년 연간 경영관리 보고(대표 보고 근거)`, period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
     body: () => item(1, "실적", yearPL(m) + profitBasis(m, 1, true) + teamBasis(m, 2, false)) +
-      item(2, "돈", yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, false) : "") + monthsBasis(m, m.nextYear, "내년 상반기(자금계획 건별)", 2, true)) +
-      item(3, "프로젝트 수익률", projectsAll(m, m.projects, 0, `프로젝트 전체 ${m.projects.length}개`) + profitGapBasis(m, 1)) });
+      item(2, "돈", yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, false) : "") + monthsBasis(m, m.nextYear, "내년(자금계획 건별)", 2, true)) +
+      item(3, "프로젝트 이익", projectsAll(m, m.projects, 0, `프로젝트 전체 ${m.projects.length}개`) + profitGapBasis(m, 1)) +
+      item(4, "받을 돈(대표 보고 2항 다.)", receivables(m)) });
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {

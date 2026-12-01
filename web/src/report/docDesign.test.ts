@@ -40,8 +40,9 @@ describe("문서 공통 양식", () => {
 
 describe("연간 보고", () => {
   const h = renderCeoYear(makeSample(), { added: new Set() });
-  it("손익 표는 올해 누계 칸만(이번 달 칸 없음)", () => {
-    const head = h.slice(h.indexOf("가.</span>손익"), h.indexOf("이익(영업이익)"));
+  it("결산 요약 표는 한 해 칸만(이번 달 칸 없음)", () => {
+    expect(h).toContain("가.</span>결산 요약");
+    const head = h.slice(h.indexOf("가.</span>결산 요약"), h.indexOf("이익(영업이익)"));
     expect(head).not.toMatch(/<th class="n">\d{1,2}월\*?<\/th>/);
   });
   it("달마다 돈 표는 붙임 1·2, 본문은 그림과 ※ 한 줄", () => {
