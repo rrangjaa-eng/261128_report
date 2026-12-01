@@ -133,6 +133,14 @@ td:first-child { word-break: break-all; }
 .closing-form textarea { max-width: none; }
 .closing-form .meta { display: block; }
 .closing-form .tool-btn { margin-top: 6px; }
+.closing-form.credits-use { border: 0; padding: 0; }
+.closing .use-row { display: flex; flex-wrap: wrap; gap: 0 16px; border-top: 1px dashed var(--line); margin-top: 6px; }
+.closing .use-row .q { margin: 6px 0; }
+.closing .use-row input, .closing .use-row select { max-width: 200px; }
+.closing .sh-row { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 8px; }
+.closing .sh-row legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.closing .import { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.closing .import .tool-btn { cursor: pointer; }
 @media (max-width: 480px) { .closing th, .closing td { padding: 6px 4px; } }
 .closing button.law-ok { font: inherit; font-size: 12px; padding: 0 6px; border: 1px solid #8a4b00; color: #8a4b00; background: var(--bg); border-radius: 3px; cursor: pointer; }
 .closing .year { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; padding: 10px 12px; }
@@ -895,3 +903,19 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .own .own-seg { margin: 12px 0 0; background: #fff; }
 @media (max-width: 999px) { .own .own-seg { top: 53px; } }
 .own .c-cnt .ck-open { display: block; margin: 4px 0 0 auto; min-height: 32px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+/* 결산·세금 「세금 납부」 */
+.taxpay .tax-head { font-size: 17px; margin: 6px 0 2px; }
+.taxpay .tax-advice { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.taxpay .tax-advice li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.taxpay .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
+.taxpay .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.taxpay td .lines { margin-top: 2px; }
+.taxpay tfoot td { font-weight: 600; border-top: 1px solid var(--ink); }
+@media (max-width: 760px) {
+  .taxpay .ft-stack thead { display: none; }
+  .taxpay .ft-stack td.n { text-align: left; }
+  .taxpay .ft-stack td[data-l="금액"] { font-weight: 600; font-size: 15px; }
+  .taxpay .ft-stack tfoot { display: block; font-weight: 600; padding: 8px 0; }
+  .taxpay .ft-stack tfoot tr { display: flex; justify-content: space-between; }
+  .taxpay .ft-stack tfoot td { border: 0; padding: 0; }
+}

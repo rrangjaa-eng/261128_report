@@ -89,16 +89,29 @@ describe("단계 순서", () => {
     const ids = STEPS.map((s) => s.id);
     expect(ids[0]).toBe("journal");
     expect(ids[1]).toBe("trial_balance");
-    expect(ids).toEqual(["journal", "trial_balance", "loans", "opening", "card", "journal_prev", "plan", "intranet_projects", "intranet_projects_next", "intranet_payments", "intranet_payment_details"]);
+    expect(ids).toEqual(["journal", "trial_balance", "loans", "opening", "fixed_assets", "card", "journal_prev", "plan", "intranet_projects", "intranet_projects_next", "intranet_payments", "intranet_payment_details"]);
   });
   it("위하고 단계는 위하고 회계 탭이 있어야 한다", () => {
-    expect(STEPS.filter((s) => s.wehago).map((s) => s.id)).toEqual(["journal", "trial_balance", "loans", "opening", "card", "journal_prev", "plan"]);
+    expect(STEPS.filter((s) => s.wehago).map((s) => s.id)).toEqual(["journal", "trial_balance", "loans", "opening", "fixed_assets", "card", "journal_prev", "plan"]);
   });
   it("화면 단계는 화면 번호·자료 이름이 맞다", () => {
     expect(WEHAGO_SCREENS.trial_balance).toMatchObject({ code: "SACL0104", source: "wehago_trial_balance" });
     expect(WEHAGO_SCREENS.loans).toMatchObject({ code: "SAFM0109", source: "wehago_loans" });
     expect(WEHAGO_SCREENS.opening).toMatchObject({ code: "SABM0109", source: "wehago_opening" });
+    expect(WEHAGO_SCREENS.fixed_assets).toMatchObject({ code: "SAAS0107", source: "wehago_fixed_assets" });
     for (const s of Object.values(WEHAGO_SCREENS)) expect(SOURCES[s.source]).toBeTruthy();
+  });
+});
+
+describe("고정자산관리대장(0.9.5)", () => {
+  it("응답 주소 /smarta/saas0107/allfixlist 로 알아보고, 줄 목록을 그대로 읽는다", () => {
+    expect(wehagoSourceOf("https://smarta.wehago.com/smarta/saas0107/allfixlist/?gisu=2")).toBe("wehago_fixed_assets");
+    expect(wehagoSourceOf("https://smarta.wehago.com/smarta/saas0107/other")).toBe(null);
+    const rows = wehagoRows(JSON.stringify([{ cd_fixast: "000001", mn_ctdepre1: 200 }, { cd_fixast: null, nm_fixast: "소계" }]), "wehago_fixed_assets");
+    expect(rows).toHaveLength(2);
+  });
+  it("받은 해를 남긴다(결산할 해와 맞을 때만 법인세 어림에 씀)", () => {
+    expect(screenInfo({ id: "fixed_assets", key: "전체", rows: 1, total: null, at: "x", journalAt: "", now: new Date(2026, 11, 1) }).기준연도).toBe("2026");
   });
 });
 

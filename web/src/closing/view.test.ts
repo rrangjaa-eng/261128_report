@@ -13,12 +13,12 @@ const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at:
 describe("결산·세금 준비 칸", () => {
   const h = renderClosing(buildClosing(caps, {}, "20261130")!);
   it("세무사 확인 필요 어림값임을 맨 위에 밝힌다", () => { expect(h).toContain("세무사 확인 필요"); });
-  it("맨 위에 요약 숫자(더 낼 돈·감면 판정 수·등급)와 네 부분 버튼, 한 부분만 보임", () => {
+  it("맨 위에 요약 숫자(더 낼 돈·감면 판정 수·등급)와 다섯 부분 버튼(세금 납부 포함), 한 부분만 보임", () => {
     const top = h.slice(0, h.indexOf("<h3"));
     expect(top).toContain("법인세 더 낼 돈");
     expect(top).toContain("신용등급");
-    expect(top.match(/class="seg-btn"/g)?.length).toBe(4);
-    expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(3);
+    expect(top.match(/class="seg-btn"/g)?.length).toBe(5);
+    expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(4);
     expect(renderClosing(buildClosing(caps, {}, "20261130")!, "credits")).toMatch(/class="cpart" data-part="credits">/);
   });
   it("맨 위에 결산 숫자 점검(대차·시산표 손익·모르는 계정)을 통과·어긋남·확인 못 함으로 보인다", () => {
@@ -53,7 +53,9 @@ describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", (
   it("이익잉여금처분계산서·배당 권장·내년 예산 칸", () => {
     expect(h).toContain("이익잉여금처분계산서");
     expect(h).toContain("배당 권장");
-    expect(h).toContain('data-q="shareholders"');
+    expect(h).toContain('data-q="sh_0_name"');        // 예전 글 주주도 칸으로 보인다
+    expect(h).toContain('data-q="sh_0_wage"');
+    expect(h).toContain("data-sh-add");
     expect(h).toContain("내년 예산 초안");
     expect(h).toContain('data-q="bg_growth"');
   });

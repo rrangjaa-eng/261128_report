@@ -44,7 +44,11 @@ describe("inputsFromCaptures", () => {
   });
   it("자료가 없으면 비우고 null", () => {
     const e = inputsFromCaptures({});
-    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], prevJournalRows: null, prevTrial: null, cardRows: null, planRows: [], loanRows: [], openingAllRows: [], projectRows: [], paymentRows: [], payDateFixes: [], listGaps: [], overlap: [], oldProjectRows: null });
+    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], prevJournalRows: null, prevTrial: null, cardRows: null, fixedAssets: null, planRows: [], loanRows: [], openingAllRows: [], projectRows: [], paymentRows: [], payDateFixes: [], listGaps: [], overlap: [], oldProjectRows: null });
+  });
+  it("고정자산관리대장은 가장 늦게 받은 조각과 받은 해", () => {
+    const e = inputsFromCaptures({ wehago_fixed_assets: { label: "f", parts: { 전체: { at: "2026-12-01T01:00:00Z", rows: [{ cd_fixast: "1" }], info: { 기준연도: "2026" } } } } });
+    expect(e.fixedAssets).toEqual({ rows: [{ cd_fixast: "1" }], year: 2026 });
   });
   it("bsflist_01 이 없으면 초기이월 null, 기준일이 없거나 이상하면 asOf null", () => {
     const e = inputsFromCaptures({

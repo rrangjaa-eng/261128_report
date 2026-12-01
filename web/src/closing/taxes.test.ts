@@ -1,0 +1,63 @@
+import { describe, it, expect } from "vitest";
+import { buildTaxes, renderTaxes } from "./taxes";
+import type { Captures } from "../localstore";
+
+// 손자료(실제 금액 아님). 정답은 주석의 손계산.
+const j = (da_date: string, no_acct: string, cd_acctit: string, dr: number, cr: number, cd_trade = "", nm_trade = "") =>
+  ({ da_date, no_acct, cd_acctit, nm_acctit: "", mn_bungae1: dr, mn_bungae2: cr, nm_remark: "", cd_trade, nm_trade });
+const rows = [
+  // 3분기 부가세: 예수금 1,000,005 − 대급금 300,000 = 700,005 → 700,000. 10/23 에 700,000 납부(맞음).
+  j("20260805", "1", "10800", 1_000_005, 0), j("20260805", "1", "25500", 0, 1_000_005),
+  j("20260810", "2", "13500", 300_000, 0), j("20260810", "2", "25300", 0, 300_000),
+  j("20261023", "3", "25500", 700_000, 0, "TAX", "세무서"), j("20261023", "3", "10300", 0, 700_000),
+  // 4분기: 11/5 예수금 500,000 (장부일까지 쌓인 금액).
+  j("20261105", "4", "10800", 500_000, 0), j("20261105", "4", "25500", 0, 500_000),
+  // 4대보험 공단: 10·11월 직원 몫 100·120, 달 말에 회사 몫과 함께 미지급비용으로. 10월 몫 200 은 11/10 납부.
+  j("20261025", "5", "25400", 0, 100, "N1", "공단"), j("20261030", "6", "25400", 100, 0, "N1", "공단"), j("20261030", "6", "81700", 100, 0, "N1", "공단"), j("20261030", "6", "26200", 0, 200, "N1", "공단"),
+  j("20261110", "7", "26200", 200, 0, "N1", "공단"), j("20261110", "7", "10300", 0, 200),
+  j("20261125", "8", "25400", 0, 130, "N1", "공단"), j("20261130", "9", "25400", 120, 0, "N1", "공단"), j("20261130", "9", "81700", 120, 0, "N1", "공단"), j("20261130", "9", "26200", 0, 240, "N1", "공단"),
+];
+const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "2026-11-30T00:00:00Z", rows: rows as never } } } };
+
+describe("세금 납부(결산·세금)", () => {
+  it("분개장이 없으면 null, 화면은 안내 한 줄", () => {
+    expect(buildTaxes({}, "20261130")).toBeNull();
+    expect(renderTaxes(null)).toContain("분개장을 모으면");
+  });
+  const m = buildTaxes(caps, "20261130", [{ id: "tax:corp:final:2026", date: "20270331", amount: 9_000, label: "법인세 2026(확정 신고)", paid: false }])!;
+  it("납부 일정: 공단 12/10 은 미지급비용 잔액(직원 몫 + 회사 몫), 뒤 달은 어림, 부가세는 쌓인 금액, 법인세 일정도 같은 표에", () => {
+    expect(m.asOf).toBe("20261130");
+    expect(m.due.map((d) => [d.date, d.kind, d.label, d.amount, d.state])).toEqual([
+      ["20261210", "원천세·4대보험", "공단 2026년 11월 몫", 240, "낼 것"],
+      ["20270111", "원천세·4대보험", "공단 2026년 12월 몫", 240, "어림"],   // 1/10 일요일 → 1/11
+      ["20270125", "부가세", "부가세 2026년 4분기", 500_000, "어림"],
+      ["20270210", "원천세·4대보험", "공단 2027년 1월 몫", 240, "어림"],
+      ["20270310", "원천세·4대보험", "공단 2027년 2월 몫", 240, "어림"],
+      ["20270331", "법인세", "법인세 2026(확정 신고)", 9_000, "어림"],
+      ["20270412", "원천세·4대보험", "공단 2027년 3월 몫", 240, "어림"],   // 4/10 토요일 → 4/12
+      ["20270510", "원천세·4대보험", "공단 2027년 4월 몫", 240, "어림"],
+    ]);
+    expect(m.soon).toMatchObject({ amount: 240, count: 1 });
+    expect(m.vatNow).toEqual({ period: "2026년 4분기", accrued: 500_000, due: "20270125" });
+  });
+  it("지난 분기 부가세: 계산값(10원 미만 버림)과 실제 납부 전표를 견준다", () => {
+    expect(m.vat).toEqual([{ period: "2026년 3분기", due: "20261026", calc: 700_000, paid: 700_000, paidDate: "20261023", state: "맞음" }]);   // 10/25 일요일 → 10/26
+    const off = buildTaxes({ wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: rows.map((r) => (r.no_acct === "3" ? { ...r, mn_bungae1: r.mn_bungae1 ? 701_300 : 0, mn_bungae2: r.mn_bungae2 ? 701_300 : 0 } : r)) as never } } } }, "20261130")!;
+    expect(off.vat[0]).toMatchObject({ paid: 701_300, state: "차이" });
+    expect(off.advice.some((a) => a.level === "확인" && a.text.includes("차이 1,300원"))).toBe(true);
+    const none = buildTaxes({ wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: rows.filter((r) => r.no_acct !== "3") as never } } } }, "20261130")!;
+    expect(none.vat[0]).toMatchObject({ paid: null, state: "납부 전표 없음" });
+  });
+  it("납부처: 거래처 코드로 나누고, 미지급비용으로 옮겨 내는 곳은 예수금에 남은 잔액을 따로 알린다", () => {
+    // 예수금 100 − 100 + 130 − 120 = 10 남음. 미지급비용 200 − 200 + 240 = 240.
+    expect(m.payees).toEqual([{ code: "N1", name: "공단", cycle: "매달(미지급비용으로 옮겨 납부)", withheld: 10, accrued: 240, lastPaid: { date: "20261110", amount: 200 }, residue: 10 }]);
+  });
+  it("화면: 한 줄 결론 → 할 일과 까닭 → 표 셋 → 쉬운 뜻 → 세무사 확인", () => {
+    const h = renderTaxes(m);
+    const at = (t: string) => { const i = h.indexOf(t); expect(i, t).toBeGreaterThan(-1); return i; };
+    const order = ["30일 안에 낼 세금", "할 일과 까닭", "납부 일정", "지난 부가세", "원천세·4대보험 납부처", "쉬운 뜻", "세무사에게 확인할 것"].map(at);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(h).toContain("계산 방법");
+    expect(h).toContain("공단 2026년 11월 몫");
+  });
+});

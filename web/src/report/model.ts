@@ -70,10 +70,13 @@ export interface MonthFlow extends Completeness { month: string; in: Won; out: W
 
 /** 7. 팀별 실적 대 목표. 팀 = 분개장 부서 코드. 목표는 본인이 넣은 한 해 매출 목표(달마다 1/12).
  *  profit: 그 부서의 매출 − 원가 − 판관비(급여 포함, 장부 감가상각 그대로). 모르면 null. */
-export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won; targetMonth: Won; actualMonth: Won; profitYtd?: Won | null; profitMonth?: Won | null }
+export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won; targetMonth: Won; actualMonth: Won; profitYtd?: Won | null; profitMonth?: Won | null; /** 목표 수익률(매출 총이익률, %). 본인이 넣는 값, 없으면 null. */ targetRate?: number | null }
 
 /** 부서별 손익(본인 화면). team: 매출이 있는 부서(팀). */
-export interface DeptPL { id: string; name: string; team: boolean; month: { revenue: Won; cost: Won; sga: Won }; ytd: { revenue: Won; cost: Won; sga: Won } }
+/** sgaProject: 판관비 가운데 프로젝트 코드가 붙은 줄(월간 보고 팀 비용 = 원가 + 이것). 없으면 0으로 본다. */
+export interface DeptPL { id: string; name: string; team: boolean; month: DeptPLPeriod; ytd: DeptPLPeriod }
+/** nonOpIn·nonOpOut: 그 부서로 잡힌 영업외 수익·비용(이자·지원금 등). 이익에는 넣지 않고 따로 보인다(경영관리 성과). */
+export interface DeptPLPeriod { revenue: Won; cost: Won; sga: Won; sgaProject?: Won; nonOpIn?: Won; nonOpOut?: Won }
 
 /** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
 /** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */

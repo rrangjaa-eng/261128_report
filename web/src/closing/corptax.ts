@@ -6,6 +6,7 @@ import type { Statements } from "./statements";
 import { groupOf } from "./classify";
 import { inGroup, isCode } from "../calc/accounts";
 import { corpTax, progressive, rule } from "./rules";
+import type { DepChoice, DepSource } from "./fixedassets";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 export interface Adjustment {
@@ -20,6 +21,21 @@ export interface TaxAnswers {
   officerLoan?: "예" | "아니오" | null;
   /** 앞 해에서 넘어온 결손금(원). */
   carryLoss?: number | null;
+  /** 업무용 승용차(장부에 차량운반구가 있을 때). */
+  car?: CarInfo;
+}
+export interface CarInfo {
+  /** 차량 한 해 감가상각비(모르면 null). */
+  dep: number | null;
+  /** 차마다 올해 가진 달 수(모르면 빈 배열 → 1대 12달로 봄). */
+  months: number[];
+  kind?: "승용차" | "승용차 아님" | null;
+  /** 운행기록부를 쓰는가. */
+  log?: "예" | "아니오" | null;
+  /** 작년까지 한도를 넘어 넘어온 감가상각비(신고서 승용차상각초과). */
+  carryIn?: number | null;
+  /** 작년 신고서 과세표준·장부세전이익·승용차상각초과(답이 없을 때 판단 근거). */
+  prior?: { base: number; bookPretax: number; carOver: number } | null;
 }
 export interface Scope { yearEnd?: boolean }
 
@@ -117,51 +133,105 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     });
   }
 
-  // 5) 업무용 승용차 — 승용차인지·운행기록부가 있는지 장부로 알 수 없음
+  // 5) 업무용 승용차(법인세법 27조의2, 시행령 50조의2): 운행기록부가 없으면 비용 합계 연 1,500만 원(대당)까지만 업무용,
+  //    업무용 감가상각비는 대당 연 800만 원(가진 달만큼)까지만 비용. 넘은 감가상각비는 다음 해로 넘어가 한도가 남을 때 비용이 된다.
   const hasCar = [...st.balances].some(([c, b]) => isCode(c, "vehicle") && b.balance !== 0);
-  if (hasCar) {
-    const car = ys.filter((l) => isCode(l.account, "vehicleCost"));
-    out.push({
-      id: "car", name: "업무용 승용차 비용 한도", plain: "승용차는 운행기록부가 없으면 1대 연 1,500만 원, 감가상각은 연 800만 원까지만 비용입니다.",
-      amount: null, include: false, status: "확인 필요",
-      why: "장부에 차량운반구가 있습니다. 승용차인지, 운행기록부·업무전용 보험이 있는지 세무사와 확인하세요.",
-      ref: { law: "법인세법", jo: 27, sub: 2 }, lines: car.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
-    });
-  }
+  if (hasCar) out.push(carAdjustment(st, ys, a.car, scope, f));
   return out;
 }
 
-export interface CreditUse { id: string; amount: number; minTax: boolean }
+function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined, scope: Scope, f: number): Adjustment {
+  const car = ys.filter((l) => isCode(l.account, "vehicleCost"));
+  const base = {
+    id: "car", name: "업무용 승용차 비용 한도", plain: "승용차는 감가상각비가 1대 연 800만 원까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 1,500만 원까지만 비용입니다.",
+    ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+  };
+  const ask = (why: string): Adjustment => ({ ...base, amount: null, include: false, status: "확인 필요", why });
+  if (c?.kind === "승용차 아님") return { ...base, amount: 0, include: true, status: "넣음", why: "장부의 차량은 승용차가 아니라고 답함(화물차·9인승 이상 등은 한도 없음)." };
+  if (!c || c.dep === null) return ask("장부에 차량운반구가 있습니다. 차의 한 해 감가상각비를 몰라 계산하지 못했습니다(고정자산관리대장을 모으거나 감가상각비를 넣어 주세요).");
+  const pr = c.prior && c.prior.carOver > 0 ? c.prior : null;
+  // 답이 없으면 작년 신고서로 본다: 승용차상각초과가 있으면 승용차, 과세표준 − 장부세전이익 = 승용차상각초과면 다른 차 비용을 더하지 않았으니 운행기록부가 있었던 것.
+  const kind = c.kind ?? (pr ? "승용차" : null);
+  const priorLog = pr && Math.abs(pr.base - pr.bookPretax - pr.carOver) <= 1;
+  const log = c.log ?? (priorLog ? "예" : null);
+  const sure = !!c.kind && !!c.log;
+  const part = scope.yearEnd ? 1 : 1 / annualFactor(st);
+  const months = c.months.length ? c.months : [12];
+  const depLimit = months.reduce((n, m) => n + 8_000_000 * m / 12, 0) * part;
+  const costLimit = months.reduce((n, m) => n + 15_000_000 * m / 12, 0) * part;
+  const dep = c.dep * part;
+  const cost = car.reduce((n, l) => n + l.debit - l.credit, 0) * f + dep;
+  const ratio = log === "아니오" ? Math.min(1, costLimit / Math.max(1, cost)) : 1;
+  const nonBiz = Math.round(cost * (1 - ratio));
+  const bizDep = dep * ratio;
+  const over = Math.max(0, Math.round(bizDep - depLimit));
+  const back = over ? 0 : Math.min(Math.max(0, c.carryIn ?? 0), Math.round(depLimit - bizDep));
+  const amount = nonBiz + over - back;
+  const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${Math.round(part * 1000) / 10}%)`;
+  const parts = [
+    `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 800만 원 × 가진 달 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은 몫 ${won(over)}`,
+    log === "아니오" ? `운행기록부가 없어 차 비용 ${won(cost)}(차량유지비 + 감가상각비) 중 ${won(costLimit)}까지만 업무용 → ${won(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
+    back ? `한도가 남아 작년에 넘어온 감가상각비 ${won(back)}을 비용으로 돌림` : "",
+    !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",
+    !c.log ? (priorLog ? "운행기록부 답이 없어 작년 신고서(과세표준 − 장부 세전이익 = 승용차 상각 초과)로 운행기록부가 있었다고 봄" : "운행기록부 답이 없어 있다고 보고 계산함") : "",
+  ].filter(Boolean);
+  const confident = sure || (kind === "승용차" && log !== null);
+  return { ...base, amount, include: confident, status: confident ? "넣음" : "확인 필요", why: parts.join(". ") + "." };
+}
+
+export interface CreditUse {
+  id: string; amount: number; minTax: boolean;
+  /** 이름(표에 보일 것). */
+  name?: string;
+  /** 감면(못 쓰면 사라짐)인가. 아니면 공제(못 쓴 것은 다음 해로 넘어감, 조특법 144조). */
+  reduction?: boolean;
+  /** 쓴 금액에 농어촌특별세 20%가 붙는가(농특세법 5조, 중소기업 특별감면·창업감면·연구개발비 공제 등은 붙지 않음). */
+  nong?: boolean;
+}
+export interface CreditLine { id: string; name: string; amount: number; used: number; reduction: boolean; nong: boolean; minTax: boolean }
 export interface TaxEstimate {
   yearEnd: boolean; year: number;
   pretax: number; added: number; carryLoss: number; base: number;
   computed: number; credits: number; afterCredits: number; minTaxFloor: number;
+  /** 농어촌특별세(쓴 공제의 20%). */
+  nong: number;
+  /** 최저한세 때문에 못 써서 다음 해로 넘어가는 공제. */
+  carryNext: number;
+  creditLines: CreditLine[];
   local: number; prepaid: number; payable: number;
+  dep: { booked: number; year: number; adj: number; source: DepSource | null; why: string };
   steps: { label: string; amount: number; note: string }[];
 }
 
-/**
- * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면·공제를 빼되,
- * 최저한세 대상(minTax)은 과세표준의 최저한세율 아래로 내리지 않는다. 지방소득세는 결정세액의 10%(어림).
- */
-/**
- * 감가상각비: 올해 장부에 넣은 것(기준일까지)과 작년 한 해 합(작년 분개장 차변만 — 손익대체 전표가 대변으로 지우므로, 없으면 null).
- * prevWhy: prev 가 null 인 까닭(화면 안내용).
- */
-export interface DepInput { booked: number; prev: number | null; prevWhy?: string }
-export function depreciationInput(st: Statements, lines: JournalLine[], prevLines: JournalLine[] | null, prevWhy = "작년 분개장이 없어"): DepInput {
-  const dep = (ls: JournalLine[]) => ls.filter((l) => inGroup(l.account, "depreciation"));
-  const booked = dep(yearLines(st, lines)).reduce((n, l) => n + l.debit - l.credit, 0);
-  return prevLines ? { booked, prev: dep(prevLines).reduce((n, l) => n + l.debit, 0) } : { booked, prev: null, prevWhy };
+/** 감가상각비: 올해 장부에 넣은 것(기준일까지)과 한 해 금액(fixedassets.ts chooseDepreciation 이 고름). */
+export interface DepInput { booked: number; annual: number | null; source: DepSource; why: string }
+export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<DepChoice, "annual" | "source" | "why">): DepInput {
+  const booked = yearLines(st, lines).filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + l.debit - l.credit, 0);
+  return { booked, annual: c.annual, source: c.source, why: c.why };
 }
 
+/**
+ * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면 → 넘어온 공제 → 올해 공제 순으로 빼되(조특법 144조 이월공제 먼저),
+ * 최저한세 대상(minTax)은 과세표준의 최저한세율 아래로 내리지 않는다. 못 쓴 공제는 다음 해로, 감면은 사라진다.
+ * 농어촌특별세 = 쓴 공제 중 nong 인 것 × 20%. 지방소득세 = 감면 전 산출세액 × 10%(10원 아래 버림).
+ * 2025 실제 신고서로 확인: 산출 14,090,850, 최저한세 10,959,550, 감면 2,788,627 + 고용공제 342,673, 농특세 68,534, 지방세 1,409,080.
+ */
 export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean; dep?: DepInput; badDebt?: number } = {}): TaxEstimate {
   const f = scaleOf(st, o);
   // 감가상각비는 결산 때 한꺼번에 넣는 회사가 많아 '지금 속도로 12달'이 맞지 않는다.
-  // 연말 어림에서 작년 금액을 알면 한 해 감가상각비 = max(늘린 값, 작년, 올해 장부) — 늘린 값보다 줄이지는 않는다.
-  const depScaled = (o.dep?.booked ?? 0) * f;
-  const depAdj = o.yearEnd && o.dep && o.dep.prev !== null ? Math.round(depScaled - Math.max(depScaled, o.dep.booked, o.dep.prev)) : 0;
-  // 대손충당금: 결산 때 쌓을 몫을 연말 어림에서만 뺀다(사용자 결정 2026-11-30).
+  // 한 해 금액(대장·장부 계산·직접 입력)을 알면 연말 = max(한 해 금액, 올해 장부), 지금까지 = max(올해 장부, 한 해 금액 × 지난 달/12).
+  // 작년 장부만 알면 예전처럼 max(늘린 값, 작년, 올해 장부).
+  const d = o.dep;
+  const booked = d?.booked ?? 0;
+  const depScaled = booked * f;
+  const part = (st.elapsed ?? st.months) / 12;
+  let depYear = depScaled;
+  if (d && d.annual !== null) {
+    if (o.yearEnd) depYear = d.source === "작년 장부" ? Math.max(depScaled, booked, d.annual) : Math.max(d.annual, booked);
+    else if (d.source !== "작년 장부") depYear = Math.max(booked, Math.round(d.annual * part));
+  }
+  const depAdj = Math.round(depScaled - depYear);
+  // 대손충당금: 결산 때 쌓기로 고를 때만 연말 어림에서 뺀다(사용자 결정 2026-12-01, 작년처럼 기본은 빼지 않음).
   const badDebt = o.yearEnd ? Math.max(0, Math.round(o.badDebt ?? 0)) : 0;
   const pretax = Math.round(st.pretax * f) + depAdj - badDebt;
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
@@ -173,30 +243,48 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const computed = corpTax(base, st.year);
   const floor = sme ? Math.round(base * rule<number>("최저한세율", st.year).value)
     : progressive(base, rule<[number, number][]>("최저한세율_일반", st.year).value);
-  const cs = o.credits ?? [];
-  const sub = cs.filter((c) => c.minTax).reduce((n, c) => n + c.amount, 0);
-  const free = cs.filter((c) => !c.minTax).reduce((n, c) => n + c.amount, 0);
-  let tax = computed - sub;
-  if (sub > 0 && tax < Math.min(floor, computed)) tax = Math.min(floor, computed);
-  tax = Math.max(0, Math.round(tax - free));
-  // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액의 10%로 어림.
-  const local = Math.round(computed * rule<number>("지방소득세비율", st.year).value);
+  const cs = (o.credits ?? []).filter((c) => c.amount > 0);
+  // 쓰는 순서: 최저한세 대상 감면 → 넘어온 공제(carry) → 올해 공제 → 최저한세 대상 아닌 것.
+  const rank = (c: CreditUse) => (!c.minTax ? 3 : c.reduction ? 0 : c.id === "carry" ? 1 : 2);
+  const ordered = [...cs].sort((a, b) => rank(a) - rank(b));
+  const floorCap = Math.min(floor, computed);
+  let tax = computed;
+  const creditLines: CreditLine[] = ordered.map((c) => {
+    const room = c.minTax ? Math.max(0, tax - floorCap) : Math.max(0, tax);
+    const used = Math.min(Math.round(c.amount), room);
+    tax -= used;
+    return { id: c.id, name: c.name ?? c.id, amount: Math.round(c.amount), used, reduction: !!c.reduction, nong: !!c.nong, minTax: c.minTax };
+  });
+  tax = Math.max(0, Math.round(tax));
+  const carryNext = creditLines.filter((c) => !c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
+  const nong = Math.floor(creditLines.filter((c) => c.nong).reduce((n, c) => n + c.used, 0) * 0.2);
+  // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액의 10%(10원 아래 버림).
+  const local = Math.floor(computed * rule<number>("지방소득세비율", st.year).value / 10) * 10;
   const prepaid = Math.max(0, st.prepaidTax);
-  const payable = tax + local - prepaid;
+  const payable = tax + nong + local - prepaid;
+  const usedSum = computed - tax;
+  const lost = creditLines.filter((c) => c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
+  const depNote = !d ? "장부 그대로"
+    : d.annual === null ? `${d.why}`
+    : o.yearEnd ? `한 해 ${won(depYear)}(${d.source}: ${d.why}) − 장부 지금 속도로 늘린 값 ${won(depScaled)}`
+    : d.source === "작년 장부" ? "장부 그대로(작년 장부만 있어 지금까지 칸은 고치지 않음)"
+    : `한 해 ${won(d.annual)} × 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달/12 − 장부 ${won(booked)}(${d.source})`;
   return {
     yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
-    credits: computed - tax, afterCredits: tax, minTaxFloor: floor, local, prepaid, payable,
+    credits: usedSum, afterCredits: tax, minTaxFloor: floor, nong, carryNext, creditLines, local, prepaid, payable,
+    dep: { booked, year: Math.round(depYear), adj: depAdj, source: d?.source ?? null, why: d?.why ?? "" },
     steps: [
       ...plRows(st, f),
-      { label: "± 감가상각비(결산 때 넣을 것)", amount: depAdj, note: !o.yearEnd ? "장부 그대로" : o.dep?.prev == null ? `${o.dep?.prevWhy ?? "작년 분개장이 없어"} 지금 속도로 늘린 값 그대로` : `한 해 감가상각비를 지금 속도로 늘린 값(${won(depScaled)})과 작년(${won(o.dep.prev)}) 중 큰 쪽으로` },
-      { label: "− 대손충당금(결산 때 쌓을 것)", amount: -badDebt + 0, note: o.yearEnd ? "받을 돈 × 1% − 이미 쌓은 것(쌓기로 할 때)" : "장부 그대로" },
-      { label: "= 세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 뺌)` },
+      { label: "± 감가상각비(결산 때 넣을 것)", amount: depAdj, note: depNote },
+      { label: "− 대손충당금(결산 때 쌓을 것)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? "결산 때 쌓기로 고름: 받을 돈 × 1% − 이미 쌓은 것" : "쌓지 않음(작년처럼). 쌓기로 고르면 뺌") : "장부 그대로" },
+      { label: "= 세전이익", amount: pretax, note: o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 뺌)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(넣은 것)", amount: added, note: "'확인 필요'는 넣지 않음" },
       { label: "− 이월결손금", amount: -carryLoss, note: carryLoss ? "입력한 값" : "없음 또는 모름" },
       { label: "= 과세표준", amount: base, note: "" },
       { label: "산출세액", amount: computed, note: `${st.year}년 세율 구간` },
-      { label: "− 감면·공제", amount: -(computed - tax), note: sub ? `최저한세(${sme ? "중소기업" : "일반 기업"} ${won(floor)})까지` : "'해당'만" },
-      { label: "+ 지방소득세", amount: local, note: "감면·공제 전 산출세액의 10% 어림(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
+      { label: "− 감면·공제", amount: -usedSum, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${won(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${won(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${won(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${won(lost)}은 사라짐` : ""}` : "넣은 감면·공제 없음" },
+      { label: "+ 농어촌특별세", amount: nong, note: nong ? "쓴 고용·투자 공제 등의 20%" : "붙는 공제를 쓰지 않음" },
+      { label: "+ 지방소득세", amount: local, note: "감면·공제 전 산출세액의 10%(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
       { label: "− 이미 낸 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 더 낼 돈", amount: payable, note: payable < 0 ? "돌려받을 돈" : "" },
     ],

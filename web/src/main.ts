@@ -14,7 +14,8 @@ import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { mountCosts } from "./costs/ui";
 import { factsFrom } from "./worklog/facts";
-import { ledgerFrom, setLedger } from "./worklog/ledger";
+import { ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
+import { normalizeJournal } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import type { SiteEvent } from "./worklog/model";
@@ -31,7 +32,9 @@ const store = makeStore(backend);
 const payChecks = makePayoutChecks(backend);
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); void saveCloudAgain(); });
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
-const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]); void saveCloudAgain(); }, payChecks);
+// 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
+const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]); void saveCloudAgain(); }, payChecks,
+  () => (closingModel?.schedule ?? []).filter((x) => !x.paid));
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, { onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); } });
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
@@ -145,7 +148,10 @@ const recalc = makeRecalc([
   { name: "업무일지", run: ({ all, fixes }) => {
     try {
       const inp = inputsFromCaptures(all, fixes), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
-      setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
+      const lg = inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null;
+      // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해 분개장만(중복 뺀 줄).
+      if (lg) lg.nonOp = nonOpFrom(normalizeJournal(inp.journalRows).lines);
+      setLedger(lg);
       const pat = Object.values(all.intranet_payments?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
       const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
       setPayReviews(pr);
