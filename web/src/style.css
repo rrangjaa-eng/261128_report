@@ -406,6 +406,13 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .own-missing ul { margin: 4px 0 0; padding-left: 18px; }
 .own-set { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 4px 0 14px; font-size: 14px; }
 .own-set label { font-weight: 600; }
+.own-loans { margin: 4px 0 14px; font-size: 14px; }
+.own-loans-t { border-collapse: collapse; margin-bottom: 6px; }
+.own-loans-t caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+.own-loans-t th, .own-loans-t td { border: 1px solid #c9d0ce; padding: 5px 8px; text-align: left; vertical-align: top; }
+.own-loans-t .n { text-align: right; font-variant-numeric: tabular-nums; }
+.own-loans-t input { font: inherit; min-height: 36px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; }
+.own-loans .sub { display: block; color: #5b6663; font-size: 12.5px; }
 .own-set input { font: inherit; min-height: 36px; width: 170px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
 /* 팀 목표 넣기: 팀마다 한 줄(이름 · 금액 · 원), 저장은 맨 아래 */
 .own-goals { display: grid; gap: 6px; margin: 8px 0 4px; max-width: 420px; font-size: 14px; }

@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { installments, loanBooks, loanForecastRows, readLoanDue } from "./loans";
+import type { JournalLine } from "./journal";
+import type { PlanItem } from "./cashflow";
+
+const L = (date: string, account: string, tradeCode: string, debit: number, credit: number, tradeName = ""): JournalLine =>
+  ({ date, voucher: "1", seq: "", account, accountName: "", debit, credit, tradeCode, tradeName, remark: "", project: "", projectCode: null, wehagoProject: null, dept: "", deptCode: null, deptName: "" }) as unknown as JournalLine;
+
+const opening = [
+  { cd_acctit: "29300", mn_amt: 200_000_000, cd_trade: "0000000256", nm_trade: "가은행" },
+  { cd_acctit: "29300", mn_amt: 76_000_000, cd_trade: "0000000679", nm_trade: "나캐피탈" },
+  { cd_acctit: "10800", mn_amt: 5_000_000, cd_trade: "0000000256" },
+];
+const lines = [
+  L("20260511", "29300", "01107", 0, 300_000_000, "다은행"),
+  L("20260921", "29300", "00679", 1_000_000, 0), L("20260921", "93100", "00679", 300_000, 0),
+  L("20261021", "29300", "00679", 1_010_000, 0), L("20261021", "93100", "00679", 290_000, 0),
+  L("20261123", "29300", "00679", 1_020_000, 0), L("20261123", "93100", "00679", 280_000, 0),
+  L("20261117", "93100", "00256", 600_000, 0),
+  L("20261205", "29300", "00679", 9_999_999, 0),   // 기준일 뒤: 세지 않음
+];
+const loanRows = [
+  { cd_trade: "0000000256", nm_trade: "가은행_250417", mn_janac: 200_000_000, da_expire: "20260417", ty_refund2: "일시" },
+  { cd_trade: "0000000679", nm_trade: "나캐피탈", mn_janac: 75_000_000, da_expire: "20300921", ty_refund2: "분할(원리금)" },
+  { cd_trade: "0000001107", nm_trade: "다은행_260511", mn_janac: 300_000_000, da_expire: "20270421", ty_refund2: "일시" },
+  { cd_trade: "0000009999", nm_trade: "장부에 없는 곳", mn_janac: 1_000, da_expire: "20270101", ty_refund2: "일시" },
+];
+
+describe("loanBooks: 차입금은 장부(차입금 계정 × 거래처코드)로 센다", () => {
+  const r = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130" });
+  const by = (k: string) => r.loans.find((b) => b.key === k)!;
+  it("잔액 = 초기이월 + 분개장(대변 − 차변), 차입금현황 잔액은 참고", () => {
+    expect(r.loans.map((b) => [b.key, b.balance])).toEqual([["256", 200_000_000], ["679", 72_970_000], ["1107", 300_000_000]]);
+    expect(by("679").listed).toBe(75_000_000);
+    expect([by("679").repaid, by("679").interest, by("679").interestLast]).toEqual([3_030_000, 870_000, "20261123"]);
+    expect(by("1107").borrowed).toBe(300_000_000);
+  });
+  it("만기·상환 방식은 차입금현황, 만기 뒤 이자 전표는 장부", () => {
+    expect([by("256").due, by("256").dueFrom, by("256").kind, by("256").interestAfterDue]).toEqual(["20260417", "차입금현황", "일시", "20261117"]);
+    expect(by("256").name).toBe("가은행_250417");
+  });
+  it("차입금현황에만 있는 줄은 따로", () => expect(r.onlyListed).toEqual([{ name: "장부에 없는 곳", listed: 1_000 }]));
+  it("사이트에서 넣은 만기일이 차입금현황보다 우선", () => {
+    const r2 = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130", dueInput: readLoanDue({ "0000000256": "2027-04-17", x: "없음" }) });
+    const b = r2.loans.find((x) => x.key === "256")!;
+    expect([b.due, b.dueFrom, b.listedDue]).toEqual(["20270417", "입력", "20260417"]);
+  });
+  it("거래처코드 없는 차입금은 나누지 못한 금액으로", () => {
+    const r3 = loanBooks({ lines: [], openingRows: [{ cd_acctit: "29300", mn_amt: 500 }], loanRows: [], asOf: "20261130" });
+    expect([r3.loans.length, r3.noTrade]).toEqual([0, 500]);
+  });
+  it("전망에 넘길 줄: 잔액은 장부, 만기는 쓰는 만기일", () => {
+    const { rows, noDue } = loanForecastRows(r.loans);
+    expect(rows.map((x) => [x.cd_trade, x.mn_janac, x.da_expire])).toEqual([["256", 200_000_000, "20260417"], ["679", 72_970_000, "20300921"], ["1107", 300_000_000, "20270421"]]);
+    expect(noDue).toEqual([]);
+  });
+});
+
+describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () => {
+  const r = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130" });
+  it("이어진 세 달 상환이 있으면 직전 상환액을 매달 같은 날에", () => {
+    const x = installments(r.loans, [], "20261130", "20270531");
+    expect(x.map((i) => [i.key, i.amount, i.day])).toEqual([["679", 1_020_000, 21]]);
+    expect(x[0].events.map((e) => e.date)).toEqual(["20261221", "20270121", "20270221", "20270321", "20270421", "20270521"]);
+    expect(x[0].events.every((e) => e.amount === 1_020_000 && e.direction === "out" && !!e.how)).toBe(true);
+  });
+  it("자금계획에 그 거래처코드 지급이 있는 달은 넣지 않음", () => {
+    const plan = [{ id: "plan:0", date: "20261221", direction: "out", amount: 1, source: "plan", label: "", tradeCode: "0000000679" }] as unknown as PlanItem[];
+    expect(installments(r.loans, plan, "20261130", "20270531")[0].events.map((e) => e.date)[0]).toBe("20270121");
+  });
+  it("상환이 끊겼으면(두 달 넘게 없음) 추정하지 않음", () => expect(installments(r.loans, [], "20270228", "20270831")).toEqual([]));
+});

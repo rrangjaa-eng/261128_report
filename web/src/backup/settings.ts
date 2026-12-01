@@ -6,6 +6,7 @@ import type { Backend } from "../localstore";
 export const SETTINGS_KEYS = {
   minCash: "최소 보유현금",
   teamTargets: "팀 목표",
+  loanDue: "차입금 만기일(직접 입력)",
   "closing-answers": "결산 질문 답",
   "closing-rules": "세법 기준 확인 값",
   "closing-lawwatch": "세법 조문 확인 기록",
