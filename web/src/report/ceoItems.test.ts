@@ -51,7 +51,7 @@ describe("월간 보고", () => {
     const t = text(renderCeoMonth(m, st()));
     expect(t).toContain("1~11월 누계");
     expect(t).not.toContain("올해 누계");
-    expect(t).toContain("3. 받을 돈");
+    expect(t).toContain("3. 매출채권");
   });
 });
 
@@ -61,7 +61,7 @@ describe("연간 보고", () => {
     expect(t).toContain("결산 요약(결산 전 장부)");
     expect(t).toMatch(/자산 총계 \| ?10억 \| ?12억 \| ?\+2억|자산 총계\s+10억\s+12억\s+\+2억/);
     expect(t).toMatch(/자본 총계\(자산 − 부채\)\s+3억\s+5억 2,000만\s+\+2억 2,000만/);
-    expect(t).toContain("작년 한 해 전체는 매출 9억, 이익(영업이익) 1억");
+    expect(t).toContain("작년 한 해 전체는 매출 9억, 영업이익 1억");
   });
   it("붙임에 재무상태표·손익계산서(원 단위), 올해 이익 = 세전 이익", () => {
     const h = renderCeoYear(withClosing(), st()), t = text(h);
@@ -71,7 +71,7 @@ describe("연간 보고", () => {
     expect(t).toMatch(/세전 이익\s+220,000,000/);
     expect(t).toMatch(/부채와 자본 총계\s+1,200,000,000/);
   });
-  it("빌린 돈: 만기 지난 건을 알리고, 금액은 장부 차입금 잔액이 기준(차입금현황과 다르면 차이를 적음)", () => {
+  it("차입금: 만기 지난 건을 알리고, 금액은 장부 차입금 잔액이 기준(차입금현황과 다르면 차이를 적음)", () => {
     const t = text(renderCeoYear(withClosing(), st()));
     expect(t).toContain("만기 지난 1건 확인 필요");
     expect(t).toMatch(/합계 2건\(차입금현황\)\s+5억/);

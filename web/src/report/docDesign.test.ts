@@ -42,14 +42,14 @@ describe("연간 보고", () => {
   const h = renderCeoYear(makeSample(), { added: new Set() });
   it("결산 요약 표는 한 해 칸만(이번 달 칸 없음)", () => {
     expect(h).toContain("가.</span>결산 요약");
-    const head = h.slice(h.indexOf("가.</span>결산 요약"), h.indexOf("이익(영업이익)"));
+    const head = h.slice(h.indexOf("가.</span>결산 요약"), h.indexOf("영업이익"));
     expect(head).not.toMatch(/<th class="n">\d{1,2}월\*?<\/th>/);
   });
   it("달마다 돈 표는 붙임 1·2, 본문은 그림과 ※ 한 줄", () => {
     const y = makeSample().asOf.slice(0, 4);
-    expect(h).toContain("※ 달마다 들어온 돈·나간 돈·달말 잔액은 붙임 1.");
-    expect(h).toContain(`<p class="annex-h">붙임 1</p><h2 class="annex-title">${y}년 달별 돈</h2>`);
-    expect(h).toContain(`<p class="annex-h">붙임 2</p><h2 class="annex-title">내년 상반기 달별 돈</h2>`);
+    expect(h).toContain("※ 월별 입금·출금·월말 잔액은 붙임 1.");
+    expect(h).toContain(`<p class="annex-h">붙임 1</p><h2 class="annex-title">${y}년 월별 자금 수지</h2>`);
+    expect(h).toContain(`<p class="annex-h">붙임 2</p><h2 class="annex-title">내년 상반기 월별 자금 수지</h2>`);
     const body = h.slice(0, h.indexOf(`class="attach"`));
     expect(body).not.toContain("<th>달</th>");
   });
