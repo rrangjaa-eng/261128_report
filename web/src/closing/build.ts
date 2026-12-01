@@ -175,7 +175,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   const adjYear = taxAdjustments(stY, lines, taxA, { yearEnd: true });
   // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 연말 어림에서 뺀다.
   const badDebtBook = answers.badDebtBook === "쌓음";
-  const badDebtAmt = badDebtHint(stY, 0).amount; // 연말 어림과 같이 끝난 달 기준 받을 돈으로
+  const badDebtAmt = badDebtHint(stY, 0).amount; // 연말 어림과 같이 끝난 달 기준 매출채권으로
   const badDebtUse = badDebtBook ? badDebtAmt : 0;
   const plainYear = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain });
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위). 고른 것(cu_)·고친 금액(ca_)을 따른다.

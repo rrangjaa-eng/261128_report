@@ -21,7 +21,7 @@ const WORDS: [string, string][] = [
   ["견적", "인트라넷에 적힌 그 행사의 매출 금액(견적금액, 없으면 사전견적). 부가세를 뺀 금액입니다."],
   ["남은 매출", "견적에서 이미 장부에 매출로 잡힌 금액을 뺀 것. 계산서를 아직 내지 않은 매출입니다."],
   ["지급 요청", "인트라넷 지급요청서 가운데 아직 장부에 없는 것. 부가세를 빼고 원가로 셉니다."],
-  ["남은 실행가", "그 행사에 쓰기로 한 돈(실행가)에서 장부 원가와 지급 요청을 뺀 것. 앞으로 더 나갈 원가의 어림입니다."],
+  ["남은 실행가", "그 행사에 쓰기로 한 예산(실행가)에서 장부 원가와 지급 요청을 뺀 것. 앞으로 더 나갈 원가의 어림입니다."],
 ];
 const ASK = [
   "행사는 12월인데 세금계산서를 내년 1월에 내는 매출이 있는지(있으면 올해 매출에서 빠집니다)",
@@ -73,7 +73,7 @@ ${f ? `<tr class="sum"><td>신고서(${y}년분)</td><td class="n">${f.bookPreta
 ${head}
 ${backTable}
 <h4>${y}년 달마다 남긴 연말 어림</h4>
-${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 어림</th><th class="n">과세표준 어림</th><th class="n">더 낼 돈 어림</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
+${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 어림</th><th class="n">과세표준 어림</th><th class="n">추가 납부세액 어림</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
 <p class="meta">이 화면을 열 때마다 그달의 연말 어림을 한 줄 남깁니다(같은 달은 마지막 값). ${closed ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 골라 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 칸에 넣은 값이 맨 아래에 붙습니다.</p>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>차이가 큰 칸은 세무사에게 어떤 조정이 들어갔는지 물어, 해마다 되풀이되는 것이면 알려 주세요. 계산에 넣으면 올해 어림이 그만큼 가까워집니다.</li>
@@ -90,7 +90,7 @@ export function opsHtml(m: ClosingModel): string {
   const nonOp = m.yearEnd.pretax - m.yearEndOps.pretax;
   return `<h3 id="c-ops">영업외수익을 뺀 기준</h3>
 <p><b>영업외수익 ${won(nonOp)}을 빼면 연말 어림 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다.</b></p>
-<p class="meta">까닭: 영업외수익(이자수익 등)은 기획팀이 행사로 번 돈이 아니라서, 팀 성과로 볼 때는 빼고 봅니다. 실제 신고와 낼 세금은 「전체(신고 기준)」입니다. 영업외비용은 빼지 않았고, 세무조정·감면·공제는 두 기준에 똑같이 넣었습니다.</p>
+<p class="meta">까닭: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 빼고 봅니다. 실제 신고와 낼 세금은 「전체(신고 기준)」입니다. 영업외비용은 빼지 않았고, 세무조정·감면·공제는 두 기준에 똑같이 넣었습니다.</p>
 <h4>연말 어림</h4>${table(m.yearEnd, m.yearEndOps)}
 <details class="lines" data-key="ops-now"><summary>지금까지(1~${m.st.months}월) 기준 보기</summary>${table(m.now, m.nowOps)}</details>`;
 }

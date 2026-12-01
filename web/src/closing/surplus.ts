@@ -34,27 +34,27 @@ export function surplusPlan(i: SurplusInput) {
   const next = add(unappropriated, transfer - appropriated);
 
   const rows: SurplusRow[] = [
-    { label: "Ⅰ. 미처분이익잉여금", amount: unappropriated, plain: "이번 주총에서 나눌 수 있는 돈 전체(작년까지 남긴 돈 + 올해 이익 − 중간배당)" },
+    { label: "Ⅰ. 미처분이익잉여금", amount: unappropriated, plain: "이번 주총에서 처분할 수 있는 금액 전체(전기이월 잉여금 + 올해 이익 − 중간배당)" },
     { label: "  1. 전기이월 미처분이익잉여금", amount: i.carriedForward, plain: i.carriedForward === null ? "모름 — 작년 재무제표에서 확인해 넣어 주세요" : "작년까지 쓰지 않고 남겨 둔 이익" },
     { label: "  2. 중간배당액(빼기)", amount: interim, plain: "올해 중간에 미리 나눠 준 배당" },
     { label: "  3. 당기순이익", amount: i.netIncome, plain: "올해 번 이익(세금 뺀 뒤, 예상)" },
-    { label: "Ⅱ. 임의적립금 이입액", amount: transfer, plain: "예전에 따로 쌓아 둔 돈을 다시 꺼내 쓰는 금액(없으면 0)" },
-    { label: "Ⅲ. 이익잉여금 처분액", amount: appropriated, plain: "이번에 쓰거나 따로 떼어 두기로 정하는 돈" },
+    { label: "Ⅱ. 임의적립금 이입액", amount: transfer, plain: "예전에 적립한 금액을 다시 꺼내 쓰는 금액(없으면 0)" },
+    { label: "Ⅲ. 이익잉여금 처분액", amount: appropriated, plain: "이번에 배당하거나 적립하기로 정하는 금액" },
     { label: "  1. 이익준비금", amount: reserve, plain: room <= 0 ? "자본금의 절반까지 이미 쌓여 더 쌓지 않아도 됨" : "법에 따라 현금배당의 10% 이상을 회사 안에 남겨 둠" },
-    { label: "  2. 배당금", amount: i.cashDividend + stock, plain: "주주에게 나눠 주는 돈" },
-    { label: "    가. 현금배당", amount: i.cashDividend, plain: "돈으로 주는 배당(15.4% 떼고 지급)" },
+    { label: "  2. 배당금", amount: i.cashDividend + stock, plain: "주주에게 지급하는 금액" },
+    { label: "    가. 현금배당", amount: i.cashDividend, plain: "현금으로 지급하는 배당(15.4% 떼고 지급)" },
     { label: "    나. 주식배당", amount: stock, plain: "새 주식으로 주는 배당" },
-    { label: "  3. 임의적립금", amount: vol, plain: "회사가 스스로 정해 따로 떼어 두는 돈(예: 시설 투자용)" },
-    { label: "Ⅳ. 차기이월 미처분이익잉여금", amount: next, plain: "쓰지 않고 내년으로 넘기는 돈" },
+    { label: "  3. 임의적립금", amount: vol, plain: "회사가 스스로 정해 적립하는 금액(예: 시설 투자용)" },
+    { label: "Ⅳ. 차기이월 미처분이익잉여금", amount: next, plain: "쓰지 않고 내년으로 이월하는 금액" },
   ];
 
   const warnings: string[] = ["모든 숫자는 세무사 확인이 필요한 어림값입니다."];
   if (unappropriated === null) {
-    warnings.push("작년까지 남긴 돈(전기이월)을 모름 — 그래서 Ⅰ과 Ⅳ 합계를 내지 않았습니다. 작년 재무제표의 숫자를 넣으면 계산됩니다.");
+    warnings.push("전기이월 잉여금을 모름 — 그래서 Ⅰ과 Ⅳ 합계를 내지 않았습니다. 작년 재무제표의 숫자를 넣으면 계산됩니다.");
   } else {
     if (unappropriated < 0) warnings.push("나눌 이익이 없는 상태(결손)입니다. 배당할 수 없고 결손금처리계산서를 써야 할 수 있습니다.");
     if (appropriated > unappropriated + transfer) {
-      warnings.push(`처분하려는 돈(${appropriated.toLocaleString()}원)이 나눌 수 있는 돈(${(unappropriated + transfer).toLocaleString()}원)을 넘습니다. 배당·적립을 줄여야 합니다.`);
+      warnings.push(`처분하려는 금액(${appropriated.toLocaleString()}원)이 처분 가능 금액(${(unappropriated + transfer).toLocaleString()}원)을 넘습니다. 배당·적립을 줄여야 합니다.`);
     }
   }
   if (i.cashDividend > 0 && reserve < Math.ceil(i.cashDividend * rate)) {

@@ -13,9 +13,9 @@ const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at:
 describe("결산·세금 준비 칸", () => {
   const h = renderClosing(buildClosing(caps, {}, "20261130")!);
   it("세무사 확인 필요 어림값임을 맨 위에 밝힌다", () => { expect(h).toContain("세무사 확인 필요"); });
-  it("맨 위에 요약 숫자(더 낼 돈·감면 판정 수·등급)와 일곱 부분 버튼(세금 납부·현금흐름·세법 기준 포함), 한 부분만 보임", () => {
+  it("맨 위에 요약 숫자(추가 납부세액·감면 판정 수·등급)와 일곱 부분 버튼(세금 납부·현금흐름·세법 기준 포함), 한 부분만 보임", () => {
     const top = h.slice(0, h.indexOf("<h3"));
-    expect(top).toContain("법인세 더 낼 돈");
+    expect(top).toContain("법인세 추가 납부세액");
     expect(top).toContain("신용등급");
     expect(top.match(/class="seg-btn"/g)?.length).toBe(7);
     expect(h.match(/class="cpart" data-part="\w+" hidden/g)?.length).toBe(6);
@@ -30,7 +30,7 @@ describe("결산·세금 준비 칸", () => {
   it("모르는 조건 질문은 접어 둔다(폼·칸 이름은 그대로)", () => {
     expect(h).toMatch(/<details class="ask" data-key="questions"><summary>모르는 조건 \d+개 답하기<\/summary><form class="closing-form questions">/);
   });
-  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 어림"); expect(h).toContain("더 낼 돈"); });
+  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 어림"); expect(h).toContain("추가 납부세액"); });
   it("감면·공제: 판정 네 가지와 조문, 질문 칸", () => {
     expect(h).toContain("확인 필요");
     expect(h).toContain("조세특례제한법 제6조");
