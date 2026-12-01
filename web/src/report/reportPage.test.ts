@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { withHistory, weekSnap, monthSnap, forecastCheck, reportBar, type History } from "./reportPage";
+import { withHistory, weekSnap, monthSnap, forecastCheck, accuracyNote, reportBar, type History } from "./reportPage";
 import { makeSample } from "../mock/sample";
 import { renderCeoWeek, renderCeoMonth, renderCeoYear, renderTeam } from "./docs";
 
@@ -133,5 +133,29 @@ describe("문서: 「보고 요약」 이름, 맨 아래 「끝.」 없음(사�
       expect(h).toContain("<h2>보고 요약</h2>");
       expect(h).not.toContain("끝.");
     }
+  });
+});
+
+describe("예상 기록으로 본 예상 정확도(제안 1·18)", () => {
+  const m = makeSample();
+  const st = { added: new Set<string>() };
+  const ago = (n: number) => new Date(Date.parse(`${m.asOf}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  const log = { [ago(7)]: { asOf: ago(7), at: "x", opening: 1, fc: { [m.asOf]: m.fourWeeks.opening - 1_000_000 }, plan: [] } };
+
+  it("기록이 없으면 안내만, 있으면 1·2·4주 표와 원인을 화면에만 보인다", () => {
+    expect(accuracyNote(m, {})).toContain("1주가 지나면");
+    const html = accuracyNote(m, log);
+    expect(html).toContain("no-print");
+    expect(html).toContain("1,000,000원 많음");
+    expect(html).toContain("그때 남긴 예상 기록이 없습니다");   // 2주·4주 전
+    expect(html).toContain("입금 일정이 뒤로 밀림");
+  });
+
+  it("대표 주간 보고 4주 자금 아래에 지난 예상과 실제 한 줄이 들어간다(기록 없으면 없음)", () => {
+    const h: History = { weeks: {}, months: {} };
+    const mh = withHistory(m, h, log);
+    expect(mh.fcCheck).toEqual({ made: ago(7), on: m.asOf, predicted: m.fourWeeks.opening - 1_000_000, actual: m.fourWeeks.opening });
+    expect(renderCeoWeek(mh, st)).toContain("지난 예상과 실제");
+    expect(renderCeoWeek(withHistory(m, h), st)).not.toContain("지난 예상과 실제");
   });
 });

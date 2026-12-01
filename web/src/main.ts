@@ -191,6 +191,8 @@ async function showOverview(extensionOk = true) {
   await own.loadFixes().catch(() => {});
   await payChecks.load().catch(() => {});
   await recalc("data");
+  // 예상 기록: 확장에서 자료를 받았을 때만 남기고, 새로 남겼으면 클라우드에도 올린다.
+  if (extensionOk && ok && (await reportPage.record().catch(() => false))) void saveCloudAgain();
   return ok;
 }
 

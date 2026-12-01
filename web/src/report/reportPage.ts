@@ -17,6 +17,7 @@ import { applyEdits, editStatus, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, ty
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
 import { endOfMonth } from "../calc/util";
+import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -83,7 +84,7 @@ const before = <T>(xs: Record<string, T>, key: string): T | null => {
   return k ? xs[k]! : null;
 };
 /** 모델에 지난 보고 숫자를 붙인 사본. */
-export function withHistory(m: ReportModel, h: History): ReportModel {
+export function withHistory(m: ReportModel, h: History, log: FcLog = {}): ReportModel {
   const lw = before(h.weeks, m.fourWeeks.payDate);
   const pmSnap = m.prevMonth ? h.months[m.prevMonth.month] ?? null : before(h.months, m.lastMonth.month);
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
@@ -91,7 +92,10 @@ export function withHistory(m: ReportModel, h: History): ReportModel {
   // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교.
   const lwEnd = lw?.plan?.length ? lw.plan.reduce((a, x) => (x.date > a ? x.date : a), "") : "";
   const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, nextDay(m.asOf), lwEnd) : null;
-  return { ...m, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales } : null, prevMonth };
+  // 지난 예상과 실제: 수집 때마다 남긴 예상 기록의 1주 전 예상. 없으면 앞선 인쇄 기록.
+  const a1 = accuracy(log, m.asOf, m.fourWeeks.opening)[0];
+  const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: m.asOf, predicted: a1.predicted, actual: m.fourWeeks.opening } : forecastCheck(m, h);
+  return { ...m, fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales } : null, prevMonth };
 }
 
 const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -102,12 +106,23 @@ export function forecastCheck(m: ReportModel, h: History): { made: string; on: s
   const w = snaps.at(-1);
   return w ? { made: w.asOf!, on: m.asOf, predicted: w.fc![m.asOf]!, actual: m.fourWeeks.opening } : null;
 }
-const forecastNote = (f: ReturnType<typeof forecastCheck>) => {
-  if (!f) return "";
-  const d = f.actual - f.predicted;
-  const r = f.predicted ? `, ${((Math.abs(d) / Math.abs(f.predicted)) * 100).toFixed(1)}%` : "";
-  return `<p class="meta no-print report-fc">예상과 실제: ${md(f.made)} 보고에서 예상한 ${md(f.on)} 잔액 ${won(f.predicted)}원 → 실제 ${won(f.actual)}원${d === 0 ? "(예상과 같음)" : `(예상보다 ${won(Math.abs(d))}원 ${d > 0 ? "많음" : "적음"}${r})`}.</p>`;
-};
+const signed = (n: number) => `${n > 0 ? "+" : ""}${won(n)}`;
+/** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
+export function accuracyNote(m: ReportModel, log: FcLog): string {
+  const rows = accuracy(log, m.asOf, m.fourWeeks.opening);
+  const n = Object.keys(log).length;
+  if (!rows.some((r) => r.made)) return `<p class="meta no-print report-fc">예상 정확도: 자료를 모을 때마다 4주 예상 잔액을 남깁니다(지금 ${n}일치). 1주가 지나면 예상과 실제를 견준 표가 여기에 나옵니다.</p>`;
+  const head = rows.find((r) => r.made)!;
+  const tr = rows.map((r) => r.made
+    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${won(r.predicted!)}</td><td class="n">${won(r.actual)}</td><td class="n">${signed(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${r.n}번)`}</td></tr>`
+    : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
+  const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
+  const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], m.asOf, rows[0]!.diff) : null;
+  const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signed(c.amount)}</td><td class="meta">${esc(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
+  return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${won(Math.abs(head.diff!))}원 ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${head.pct.toFixed(1)}%)`}`} <span class="meta">눌러서 표 보기</span></summary>
+<table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(m.asOf)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
+<p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 그 날짜가 오면 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치). 장부 숫자는 바꾸지 않습니다.</p></details>`;
+}
 
 /** 「고친 것」 목록(화면에만): 원래 값·고친 값·상태·되돌리기. */
 export function editsList(base: ReportModel, edits: Edits): string {
@@ -199,6 +214,7 @@ function stepOf(opts: { value: string }[], i: number, d: 1 | -1): string | null 
 export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
+  let fclog: FcLog = {};
   let loaded = false;
   let edits: Edits = {};
   let editing = false;
@@ -275,10 +291,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits);
-    const mh = withHistory(m, hist);
+    const mh = withHistory(m, hist, fclog);
     const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
     const miss = data.missing.length ? `<p class="meta no-print report-miss">계산에 빠진 것 ${data.missing.length}가지는 <a href="#own">본인 확인표</a> 맨 위에 있습니다.</p>` : "";
-    const fc = r.screen === "week" ? forecastNote(forecastCheck(m, hist)) : "";
+    const fc = r.screen === "week" ? accuracyNote(m, fclog) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다.</p>` : "";
     const ed = raw.past ? false : editing;
     const state = raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
@@ -307,7 +323,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.endsWith("/p")), sel: ch.printed ? ch.printed.period : ch.period };
     if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
     const m = raw.past ? raw : applyEdits(raw, edits);
-    const mh = withHistory(m, hist);
+    const mh = withHistory(m, hist, fclog);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
     const ctx: MgmtCtx = { ceo, edits: editStatus(raw, edits), missing: data.missing };
@@ -339,6 +355,27 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       if (key) { arch = addArchive(arch, r.screen, key, { html, at: new Date().toISOString(), asOf }); await backend.set(ARCH, arch).catch(() => {}); }
     }
     return out;
+  }
+
+  let logLoaded = false;
+  async function loadLog() {
+    const v = (await backend.get(FCLOG).catch(() => null)) as FcLog | null;
+    fclog = v && typeof v === "object" ? v : {};
+    logLoaded = true;
+  }
+  /** 예상 기록(제안 1): 자료를 받을 때마다 지금 보는 4주 예상 잔액을 장부일 한 줄로 남긴다. 새로 남겼으면 true.
+   *  대표 보고를 만들지 못하는 자료(자금계획 없음·오래됨)면 남기지 않는다. 숫자는 대표 보고와 같은 것(고친 값 포함). */
+  async function record(): Promise<boolean> {
+    const { data, st, captures } = own.state();
+    if (!data || reportBlocks(captures, data.model.asOf, today(), "ceo").length) return false;
+    if (!logLoaded) await loadLog();
+    if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null));
+    const w = weekSnap(applyEdits(data.model, edits), st);
+    const snap = { asOf: data.model.asOf, at: new Date().toISOString(), opening: w.opening, fc: w.fc ?? {}, plan: w.plan ?? [] };
+    if (sameSnap(fclog[snap.asOf], snap)) return false;
+    fclog = addSnap(fclog, snap);
+    await backend.set(FCLOG, fclog).catch(() => {});
+    return true;
   }
 
   async function saveEdits(next: Edits) {
@@ -445,6 +482,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
         const a = (await backend.get(ARCH).catch(() => null)) as Archive | null;
         arch = a && typeof a === "object" ? a : {};
         edits = readEdits(await backend.get(EDITS_KEY).catch(() => null));
+        await loadLog();
         loaded = true;
       }
       monthCache = { key: null, mc: "", data: new Map() };
@@ -474,7 +512,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       return rows;
     },
     /** 백업에서 인쇄 기록 등을 되살린 뒤: 다음 show 때 다시 읽는다. */
-    reload() { loaded = false; },
+    reload() { loaded = false; logLoaded = false; },
+    record,
     edits: () => edits,
     /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
     async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },
