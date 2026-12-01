@@ -1,0 +1,81 @@
+/* 왼쪽 메뉴 좁게(사용자 2026-12-01 「왼쪽 레일을 줄여 실제 화면을 더 넓게」): 208px → 152px. 메뉴 이름은 그대로 다 보이게 글자·여백만 줄임. */
+@media (min-width: 861px) {
+  .shell { grid-template-columns: 152px minmax(0, 1fr); }
+  nav.rail .brand { font-size: 15px; padding: 4px 12px 12px; }
+  nav.rail a { padding: 10px 10px 10px 9px; font-size: 14px; gap: 4px; }
+  nav.rail .rn { font-size: 11.5px; }
+  nav.rail .rn.bad { padding: 0 6px; }
+  nav.rail .rail-foot { padding: 10px 12px 0; font-size: 11.5px; }
+}
+
+/* ── 결재 문서 머리 줄이기(2026-12-01): 결재란을 제목 오른쪽 같은 줄에. 제목 아래 먹선 하나로 머리와 본문을 가름.
+   위쪽 빈 줄(결재란만 있는 줄)이 없어져 첫 쪽에 본문이 더 들어감. 휴대폰은 결재란 → 제목 순으로 쌓음 ── */
+.kdoc-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 20px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); margin: 0 0 2px; }
+.kdoc-head .kdoc-title { margin: 0; padding: 0 0 2px; border: 0; text-align: center; word-break: keep-all; text-wrap: balance; }
+.kdoc-head .kdoc-top { margin: 0; }
+.kdoc .kdoc-head .approve tr:last-child td { height: 38px; }
+@media screen and (max-width: 600px) {
+  .kdoc-head { grid-template-columns: 1fr; row-gap: 6px; }
+  .kdoc-head .kdoc-top { order: -1; justify-self: end; }
+}
+@media print {
+  .kdoc-head .kdoc-title { font-size: 20pt; }
+  .kdoc .kdoc-head .approve th, .kdoc .kdoc-head .approve td { padding: 1px 8px; }
+  .kdoc-info th, .kdoc-info td { padding-top: 3px !important; padding-bottom: 3px !important; }
+  .gist-sec.gist-box { margin-top: 14px; }
+}
+
+/* ── 보고서 위 조작 줄 한 줄로(2026-12-01 사용자: 위 메뉴 자리가 커서 보고서 볼 공간이 부족).
+   PC에서는 이름·종류·기간·상태·단추를 한 줄에 놓고(넘치면 둘째 줄), 높이를 줄인다. 휴대폰은 그대로 쌓음 ── */
+@media screen and (min-width: 861px) {
+  .rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 0 8px; margin: 0 0 12px; border-bottom: 1px solid var(--rule); }
+  .rv-bar > .rv-head, .rv-bar > .rv-ctl, .rv-bar > .rv-state { display: contents; }
+  .rv-bar .rv-head .back { font-size: 12.5px; white-space: nowrap; }
+  .rv-bar .rv-head h1 { font-size: 18px; white-space: nowrap; }
+  .rv-bar .rv-ctl .seg a { height: 30px; padding: 0 11px; font-size: 13px; }
+  .rv-bar .rv-step { gap: 4px; }
+  .rv-bar .rv-step .t { display: none; }
+  .rv-bar .rv-step .rv-btn { width: 30px; padding: 0; }
+  .rv-bar .rv-per select { height: 30px; font-size: 13.5px; }
+  .rv-bar .rv-btn { height: 30px; }
+  .rv-bar .rv-state .s { font-size: 12.5px; color: var(--muted); min-width: 0; }
+  .rv-bar .rv-state > a { font-size: 12.5px; white-space: nowrap; }
+  .rv-bar .rv-state .sp { flex: 1 0 0; }
+  .rv-bar .rv-close, .rv-bar .rv-ver { font-size: 12.5px; }
+}
+@media screen and (min-width: 861px) {
+  .rv-bar .rv-per select { max-width: 200px; }
+  .rv-bar .rv-state .s { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rv-bar .rv-state .sp { flex: 1 0 0; min-width: 0; }
+}
+.kdoc-head:has(> .wl-draft) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.kdoc-head > .wl-draft { float: none; align-self: start; }
+@media screen and (max-width: 600px) { .kdoc-head:has(> .wl-draft) { grid-template-columns: auto 1fr; } .kdoc-head:has(> .wl-draft) .kdoc-title { grid-column: 1 / -1; } }
+@media screen and (min-width: 861px) {
+  .rv-bar .rv-state .s { flex: 1 1 0; min-width: 90px; }
+  .rv-bar .rv-state .sp { display: none; }
+  .wl-rv .rv-bar .rv-per select { max-width: 240px; }
+}
+@media screen and (min-width: 861px) {
+  .rv-bar { column-gap: 8px; }
+  .rv-bar .rv-head h1 { margin-right: 4px; }
+  .rv-bar .rv-btn { padding: 0 8px; }
+  .rv-bar .rv-state .s { min-width: 60px; }
+  .wl-rv .rv-bar .rv-per select { max-width: 270px; }
+}
+@media screen and (min-width: 861px) { .rv-bar .rv-state .s:has(.bad) { flex-basis: auto; white-space: normal; } }
+@media screen and (max-width: 600px) {
+  .kdoc-head > .wl-draft { grid-column: 1; grid-row: 1; justify-self: start; }
+  .kdoc-head:has(> .wl-draft) .kdoc-top { grid-column: 2; grid-row: 1; }
+  .kdoc-head:has(> .wl-draft) .kdoc-title { grid-row: 2; }
+}
+
+/* ── 대표 주간 출금 표: 프로젝트명은 일정 폭에서 줄임표(…), 남는 폭은 거래처·내용에(사용자 2026-12-02). 전체 이름은 칸에 마우스를 올리면 보임 ── */
+.kdoc .grid td.pj { width: 1%; white-space: nowrap; }
+.kdoc .grid td.pj .pj-t { display: inline-block; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media print { .kdoc .grid td.pj .pj-t { max-width: 9em; } }
+@media screen and (max-width: 860px) { .kdoc table.grid.stack td.pj { width: auto; white-space: normal; } .kdoc table.grid.stack td.pj .pj-t { max-width: 100%; white-space: normal; } }
+/* 거래처도 흔한 이름(8자 남짓)까지만, 넘으면 … — 남는 폭은 내용 칸으로(사용자 2026-12-02 「거래처 칸이 너무 많이」) */
+.kdoc .grid td.cl { width: 1%; white-space: nowrap; }
+.kdoc .grid td.cl .cl-t { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media screen and (max-width: 860px) { .kdoc table.grid.stack td.cl { width: auto; white-space: normal; } .kdoc table.grid.stack td.cl .cl-t { max-width: 100%; white-space: normal; } }

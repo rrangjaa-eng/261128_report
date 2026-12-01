@@ -1,0 +1,309 @@
+// 화면 자동 검사: 만든 사이트(dist/)를 실제 브라우저(Chromium)로 열어 주요 화면이 오류 없이 그려지는지 본다.
+//   npm run build && npm run e2e
+// - 자료는 가짜(e2e/fixtures.mjs). 크롬 확장은 chrome.runtime.sendMessage 를 가짜로 넣고, 서버 API(/api/*)는 가짜 응답으로 가로챈다.
+// - PC 1280×800, 휴대폰 390×844 두 크기로, 메뉴 7개·대표 보고 주간·월간·연간·경영관리 보고를 차례로 연다.
+// - 화면마다: ① 콘솔 오류·페이지 오류 없음 ② 핵심 제목·표가 있음 ③ 본문이 가로로 넘치지 않음(표 감싸개 안에서 밀리는 것은 허용)
+// - 확장이 없는 경우: 「확장 받기」 안내와 읽기 전용 보기(/api/latest)가 뜨는지.
+// 실패하면 e2e/out/ 에 스크린샷을 남기고 종료 코드 1.
+import { createRequire } from "node:module";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { startServer } from "./server.mjs";
+import { makeCaptures, makeLatest } from "./fixtures.mjs";
+
+// 저장소 node_modules 의 playwright, 없으면 전역(NODE_PATH) 것을 쓴다(ESM import 는 NODE_PATH 를 보지 않음).
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const OUT = fileURLToPath(new URL("./out/", import.meta.url));
+// E2E_DIST: 다른 폴더의 만든 화면을 검사(검사 자체를 시험할 때). 기본은 dist/.
+const ROOT = process.env.E2E_DIST || fileURLToPath(new URL("../dist", import.meta.url));
+const DIST = `${ROOT}/index.html`;
+const VIEWPORTS = [{ name: "pc", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
+const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
+
+// 열어 볼 화면: 주소 → 보여야 할 쪽(#page-…)·제목 글·표가 있어야 할 곳
+const ROUTES = [
+  { hash: "#today", page: "today", title: "오늘 할 일", must: "#today-list" },
+  { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
+  { hash: "#money", page: "money", title: "자금 현황", table: "#page-money" },
+  { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
+  { hash: "#reports", page: "reports", title: "보고서", table: "#report-list" },
+  { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
+  { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
+  { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
+  { hash: "#report/month", page: "reports", title: "월간", table: "#report" },
+  { hash: "#report/year", page: "reports", title: "연간", table: "#report" },
+  { hash: "#mgmt/week", page: "reports", title: "경영관리", table: "#mgmt" },
+];
+
+// 알려진 문제: 찾았지만 이 검사에서 고치지 않은 실제 화면 문제(고칠 사람에게 넘김). 배포를 막지 않고 「알려진 문제」로 크게 적는다.
+// 고쳐져서 더 나오지 않으면 「이제 안 나옴 — 목록에서 빼세요」를 적는다. 새 문제는 여기에 넣지 말고 고친다.
+const KNOWN = [];
+const knownSeen = new Set();
+
+const results = [];   // { name, ok, problems[], known[], shot? }
+const started = Date.now();
+
+if (!existsSync(DIST)) { console.error("dist/index.html 이 없습니다. 먼저 npm run build"); process.exit(2); }
+mkdirSync(OUT, { recursive: true });
+for (const f of readdirSync(OUT)) if (f.endsWith(".png")) rmSync(OUT + f);
+
+const srv = await startServer(ROOT);
+const browser = await chromium.launch();
+try {
+  for (const vp of VIEWPORTS) await withExtension(vp);
+  for (const vp of VIEWPORTS) await withoutExtension(vp);
+} finally {
+  await browser.close();
+  await srv.close();
+}
+
+const bad = results.filter((r) => !r.ok);
+console.log(`\n화면 검사: ${results.length - bad.length}/${results.length} 통과, ${((Date.now() - started) / 1000).toFixed(1)}초`);
+for (const r of bad) {
+  console.log(`✗ ${r.name}`);
+  for (const p of r.problems) console.log(`    - ${p}`);
+  if (r.shot) console.log(`    스크린샷: ${r.shot}`);
+}
+const knownHits = results.filter((r) => r.known.length);
+if (knownHits.length) {
+  console.log(`\n알려진 문제(배포를 막지 않음, 고쳐야 함) ${knownHits.reduce((n, r) => n + r.known.length, 0)}건:`);
+  for (const r of knownHits) { for (const k of r.known) console.log(`  ! ${r.name}: ${k}`); if (r.shot) console.log(`    스크린샷: ${r.shot}`); }
+}
+for (const k of KNOWN) if (!knownSeen.has(k)) console.log(`  (이제 안 나옴 — e2e/run.mjs KNOWN 에서 빼세요) ${k.where}: ${k.note}`);
+process.exit(bad.length ? 1 : 0);
+
+// ───────────────────────────── 시나리오
+
+/** 확장이 있고 자료를 받은 경우: 모든 화면. */
+async function withExtension(vp) {
+  const { page, log } = await openPage(vp, { extension: true });
+  await step(`확장 있음 · ${vp.name} · 처음 열기`, page, log, async (problems) => {
+    await page.goto(srv.url + "/#today");
+    await waitReady(page, problems);
+  });
+  for (const r of ROUTES) {
+    await step(`확장 있음 · ${vp.name} · ${r.hash}`, page, log, async (problems) => {
+      await page.evaluate((h) => { location.hash = h; }, r.hash);
+      await checkRoute(page, r, problems);
+    });
+  }
+  if (vp.name === "pc") await navChecks(page, log, vp);
+  // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
+  if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelectorAll("details.more").forEach((d) => { d.open = true; }));
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    console.log(`  캡처 ${vp.name} ${hash}: 펼친 뒤 쪽 가로 넘침 ${wide}px`);
+    // 본문(main)이 안에서 구르므로 쪽 전체 대신 보이는 참고 칸을 하나씩 찍는다.
+    for (const id of await page.evaluate(() => [...document.querySelectorAll("details.more[id], #extget")].filter((e) => visible(e)).map((e) => e.id)))
+      await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
+  }
+  await page.context().close();
+}
+
+/** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
+async function navChecks(page, log, vp) {
+  const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
+  await step(`이동 · ${vp.name} · 할 일 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
+    await go("#today");
+    const a = page.locator('#today-list a.btn[href^="#own/chk-"]').first();
+    if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
+    await a.click(); await page.waitForTimeout(400);
+    const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
+    if (!r.hash.startsWith("#own/chk-")) problems.push(`주소가 ${r.hash}`);
+    if (!r.row) problems.push("강조된 점검 줄이 안 보임");
+    if (!r.open) problems.push("점검 줄 아래 「건별로 보기」가 안 펼쳐짐");
+    if (!r.back) problems.push("돌아가기 줄이 안 보임");
+    const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
+    if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today") problems.push(`돌아가기 뒤 주소 ${h}`); }
+  });
+  await step(`이동 · ${vp.name} · 할 일 [잇기] → 고르기 창`, page, log, async (problems) => {
+    await go("#today");
+    const f = page.locator("#today-list [data-todo-fix]").first();
+    if (!(await f.count())) { problems.push(`오늘 할 일에 직접 고칠 건([잇기] 등)이 없음 · 점검 표의 고치기 단추 ${await page.evaluate(() => [...document.querySelectorAll("button.fix-btn[data-fix]")].map((b) => b.dataset.fix).join(","))} · 할 일 ${await page.evaluate(() => document.querySelectorAll("#today-list tbody tr").length)}줄`); return; }
+    await f.click(); await page.waitForTimeout(300);
+    const open = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return !!d && visible(d); });
+    if (!open) problems.push("고르기 창이 안 열림");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+  });
+  await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 잇기」`, page, log, async (problems) => {
+    await go("#money");
+    await page.keyboard.press("Control+k");
+    const focused = await page.evaluate(() => document.activeElement?.id);
+    if (focused !== "find") problems.push(`Ctrl+K 뒤 초점 ${focused}`);
+    await page.keyboard.type("거래처 잇기"); await page.waitForTimeout(150);
+    const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
+    if (!first.includes("거래처 잇기")) problems.push(`첫 결과가 「${first}」`);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    const h = await page.evaluate(() => location.hash);
+    if (!/^#(own\/chk-|data\/checks)/.test(h)) problems.push(`찾기 뒤 주소 ${h}`);
+  });
+  await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
+    await go("#data/checks"); await go("#today");
+    await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    await page.keyboard.press("7"); await page.waitForTimeout(300);
+    const h = await page.evaluate(() => location.hash);
+    if (h !== "#data/checks") problems.push(`7 키 뒤 주소 ${h} (마지막 본 「점검」이어야 함)`);
+    await page.keyboard.press("3"); await page.waitForTimeout(200);
+    if (!(await page.evaluate(() => location.hash)).startsWith("#money")) problems.push("3 키가 자금 현황으로 안 감");
+  });
+}
+
+/** 확장이 없는 기기: 「확장 받기」 안내 + 읽기 전용 보기(/api/latest). */
+async function withoutExtension(vp) {
+  const { page, log } = await openPage(vp, { extension: false });
+  await step(`확장 없음 · ${vp.name} · 읽기 전용 보기`, page, log, async (problems) => {
+    await page.goto(srv.url + "/#data");
+    await waitReady(page, problems);
+    const s = await page.evaluate(() => ({
+      status: document.getElementById("status")?.textContent ?? "",
+      asof: document.getElementById("asof")?.textContent ?? "",
+      ver: document.getElementById("extget-ver")?.textContent ?? "",
+      extget: visible(document.getElementById("extget")),
+      link: document.getElementById("extget-link")?.getAttribute("href") ?? "",
+      collect: (document.getElementById("collect"))?.disabled ?? null,
+    }));
+    if (!s.extget) problems.push("「확장 받기」 칸이 보이지 않음");
+    if (!/설치 안 됨/.test(s.ver)) problems.push(`확장 받기 버전 글이 「설치 안 됨」이 아님: ${s.ver}`);
+    if (!/\.zip$/.test(s.link)) problems.push(`확장 내려받기 링크가 zip 이 아님: ${s.link}`);
+    if (!/읽기 전용 보기/.test(s.status)) problems.push(`읽기 전용 보기 안내가 없음: ${s.status}`);
+    if (!/^읽기 전용/.test(s.asof)) problems.push(`위 줄 자료 기준에 「읽기 전용」이 없음: ${s.asof}`);
+    if (s.collect !== true) problems.push("확장이 없는데 「자료 수집」 단추가 눌림");
+    await checkRoute(page, ROUTES.find((x) => x.hash === "#data"), problems);
+  });
+  for (const hash of ["#today", "#report/month"]) {
+    await step(`확장 없음 · ${vp.name} · ${hash}`, page, log, async (problems) => {
+      await page.evaluate((h) => { location.hash = h; }, hash);
+      await checkRoute(page, ROUTES.find((x) => x.hash === hash), problems);
+    });
+  }
+  await page.context().close();
+}
+
+// ───────────────────────────── 도우미
+
+async function openPage(vp, { extension }) {
+  const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul", ...(vp.name === "phone" ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+  const page = await ctx.newPage();
+  const log = { errors: [], unknownApi: [] };
+  page.on("console", (m) => { if (m.type() === "error") log.errors.push(`콘솔 오류: ${m.text()}${m.location()?.url ? ` (${m.location().url})` : ""}`); });
+  page.on("pageerror", (e) => log.errors.push(`페이지 오류: ${e.message}`));
+  // 화면 공통 함수(검사 쪽 evaluate 에서 씀)
+  await page.addInitScript(() => {
+    window.visible = (el) => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
+  });
+  if (extension) {
+    // 확장 흉내: main.ts ask() 가 보내는 ping·getAll·status·collect·restore·law 에 background.js onMessageExternal 과 같은 모양으로 답한다.
+    await page.addInitScript((captures) => {
+      const runtime = { lastError: undefined, sendMessage(_id, msg, cb) {
+        const t = msg && msg.type;
+        const v = t === "ping" ? { ok: true, version: "9.9.9" }
+          : t === "getAll" ? { ok: true, captures: structuredClone(captures) }
+          : t === "status" ? { ok: true, running: false, finishedAt: "", steps: [] }
+          : t === "collect" ? { ok: true, started: false }
+          : t === "restore" ? { ok: true }
+          : t === "law" ? { status: 503, error: "검사용 확장" }
+          : undefined;
+        setTimeout(() => cb(v), 5);
+      } };
+      window.chrome = Object.assign(window.chrome || {}, { runtime });
+    }, makeCaptures());
+  }
+  // 서버 API 가짜 응답(server/app.mjs 와 같은 모양)
+  const latest = makeLatest();
+  await page.route("**/api/**", (route) => {
+    const req = route.request(), u = new URL(req.url()), p = u.pathname, get = req.method() === "GET";
+    const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body) });
+    switch (p) {
+      case "/api/me": return json({ email: "tester@example.com" });
+      case "/api/save": return json({ status: 200, saved: true });
+      case "/api/worklog": case "/api/accounts":
+        return json(get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" });
+      case "/api/latest": return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);
+      case "/api/law": {
+        const q = u.searchParams;
+        return json({ status: 200, law: q.get("law"), jo: Number(q.get("jo")), sub: Number(q.get("sub") || 0), title: "검사용 조문", mst: "0",
+          effective: "20260101", text: "검사용 가짜 조문입니다.", hash: "e2e", fetchedAt: new Date().toISOString() });
+      }
+      case "/api/law-oc": return json({ oc: "" });
+      case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} });
+      case "/api/saved-points": return json({ status: 200, points: [] });
+      default: log.unknownApi.push(`${req.method()} ${p}`); return json({ error: "검사에 없는 API" }, 404);
+    }
+  });
+  return { page, log };
+}
+
+/** 첫 그리기(확장·클라우드 자료 받기 → 다시 계산)가 끝날 때까지: 위 줄 자료 기준 시각이 채워지고 대표 보고가 그려짐. */
+async function waitReady(page, problems) {
+  try {
+    await page.waitForFunction(() => /수집|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list table"), null, { timeout: 15000 });
+  } catch { problems.push("15초 안에 첫 화면 계산이 끝나지 않음(위 줄 자료 기준 시각·보고서 목록이 비어 있음)"); }
+}
+
+async function checkRoute(page, r, problems) {
+  try {
+    await page.waitForFunction((r) => {
+      const pg = document.getElementById(`page-${r.page}`);
+      if (!pg || pg.hidden) return false;
+      const headText = [...pg.querySelectorAll("h1, h2")].filter(visible).map((h) => h.textContent).join(" ");
+      return headText.includes(r.title);
+    }, r, { timeout: 8000 });
+  } catch { problems.push(`쪽 #page-${r.page} 가 안 보이거나 제목 「${r.title}」이 없음`); }
+  await page.waitForTimeout(250);   // 높이 맞추기(fit.ts)·늦은 그리기
+  const s = await page.evaluate((r) => {
+    const out = [];
+    const pg = document.getElementById(`page-${r.page}`);
+    const others = [...document.querySelectorAll("main > .page")].filter((p) => p !== pg && !p.hidden).map((p) => p.id);
+    if (others.length) out.push(`다른 쪽도 보임: ${others.join(", ")}`);
+    if (r.must) { const el = document.querySelector(r.must); if (!visible(el) || !el.textContent.trim()) out.push(`${r.must} 가 비었거나 안 보임`); }
+    if (r.table && ![...document.querySelectorAll(`${r.table} table`)].some(visible)) out.push(`${r.table} 안에 보이는 표가 없음`);
+    const text = pg?.innerText ?? "";
+    for (const w of ["NaN", "undefined", "[object Object]", "Infinity"]) if (text.includes(w)) out.push(`화면에 「${w}」 글자가 있음: …${text.slice(Math.max(0, text.indexOf(w) - 30), text.indexOf(w) + 20).replace(/\s+/g, " ")}…`);
+    // 가로 넘침. 이 사이트는 body·main 이 overflow:hidden(화면 높이 고정, fit.ts)이라 문서 scrollWidth 만으로는 넘침이 안 잡히고
+    // 넘친 것이 잘려 보이지 않는다. 그래서 ⓐ 문서 scrollWidth ≤ 창 너비 ⓑ 보이는 쪽 안의 요소가 본문(main) 오른쪽 끝을 넘지 않음을 함께 본다.
+    // 표 감싸개(.tw 등 overflow-x 가 auto·scroll·hidden 인 칸) 안에서 옆으로 밀리는 것은 허용한다. 높이 맞추기 칸(.fit-scroll)과 main 은 감싸개로 치지 않는다.
+    const W = window.innerWidth, sw = document.documentElement.scrollWidth, slack = r.slack;
+    if (sw > W + slack) out.push(`문서가 가로로 넘침: scrollWidth ${sw} > 창 ${W}`);
+    const main = document.querySelector("main"), mr = main.getBoundingClientRect(), ms = getComputedStyle(main);
+    const right = Math.min(W, mr.right - parseFloat(ms.paddingRight)), left = Math.max(0, mr.left + parseFloat(ms.paddingLeft));   // main 의 글 칸(안쪽 여백 뺀 곳)
+    const name = (el) => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : "") + (el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : "")
+      + (el.tagName === "TABLE" ? `「${(el.querySelector("th")?.textContent ?? "").trim().slice(0, 10)}」` : "");   // 표는 첫 머리 칸 글로 알아보게
+    const wrapped = (el) => { for (let a = el.parentElement; a && a !== main; a = a.parentElement) { if (a.classList.contains("fit-scroll")) continue; const o = getComputedStyle(a).overflowX; if (o !== "visible") return true; } return false; };
+    const off = [...pg.querySelectorAll("*")].filter((el) => {
+      if (!visible(el)) return false;
+      const b = el.getBoundingClientRect();
+      if (b.width < 2 || b.height < 2) return false;   // 화면 읽기용 숨김 글(.vh 등)
+      return (b.right > right + slack || b.left < left - slack) && !wrapped(el);
+    });
+    const outer = off.filter((el) => !off.includes(el.parentElement));   // 넘친 덩어리의 가장 바깥 것만
+    for (const el of outer.slice(0, 8)) { const b = el.getBoundingClientRect(); out.push(`본문이 가로로 넘침(본문 칸 ${Math.round(left)}~${Math.round(right)}px): ${name(el)}[${Math.round(b.left)}~${Math.round(b.right)}]`); }
+    if (outer.length > 8) out.push(`본문이 가로로 넘침: 그 밖에 ${outer.length - 8}개`);
+    return out;
+  }, { ...r, slack: SLACK });
+  problems.push(...s);
+}
+
+/** 한 검사: 그동안 난 콘솔·페이지 오류와 모르는 API 를 함께 본다. 실패하면 스크린샷. */
+async function step(name, page, log, fn) {
+  log.errors.length = 0; log.unknownApi.length = 0;
+  const problems = [];
+  try { await fn(problems); } catch (e) { problems.push(`검사 중 예외: ${e.message}`); }
+  await page.waitForTimeout(50);
+  problems.push(...log.errors, ...log.unknownApi.map((x) => `검사에 없는 API 요청: ${x}`));
+  const known = [];
+  for (let i = problems.length - 1; i >= 0; i--) {
+    const k = KNOWN.find((k) => k.where === name && k.match.test(problems[i]));
+    if (k) { known.unshift(`${problems[i]} — ${k.note}`); knownSeen.add(k); problems.splice(i, 1); }
+  }
+  const res = { name, ok: problems.length === 0, problems, known };
+  if (!res.ok || known.length) {
+    res.shot = `${OUT}${name.replace(/[^\w가-힣]+/g, "_")}.png`;
+    await page.screenshot({ path: res.shot, fullPage: true }).catch(() => { res.shot = undefined; });
+  }
+  console.log(`${res.ok ? "✓" : "✗"} ${name}${known.length ? ` (알려진 문제 ${known.length})` : ""}`);
+  results.push(res);
+}

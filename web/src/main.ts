@@ -2,8 +2,8 @@
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
-import { mountShell, MENUS, type FindItem } from "./shell";
-import { renderOverview, renderRun, renderIntegrity, renderSources, homeFigures, renderHomeFigures, type RunStatus } from "./view";
+import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
+import { renderOverview, renderRun, renderSources, homeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
@@ -14,8 +14,12 @@ import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
 import { mountReport, renderReportList } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
-import { saveToCloud, cloudLine } from "./cloud";
+import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
+import { live } from "./transfer/book";
+import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
+import { fetchSaved, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
+import { EDITS_KEY } from "./report/edits";
 import { adviceKind, mountToday, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
@@ -31,8 +35,14 @@ import { readSettings, restoreSettings } from "./backup/settings";
 import { seedOld } from "./oldseed";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
+import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
+import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
+import { FIXES_KEY, type FixKind } from "./calc/fixes";
+import { PARTS as CLOSING_PARTS } from "./closing/view";
+import { chkRef } from "./report/format";
 
-const backend = indexedDbBackend();
+// 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
+const backend = viewBackend(indexedDbBackend());
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
@@ -42,8 +52,17 @@ const closing = makeClosing(document.getElementById("closing")!, backend, (m) =>
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
+// 거래처 계좌(/api/accounts): 지급 화면이 읽고 고친다. 읽거나 저장할 때마다 본인 확인표(거래처 잇기 후보 「계좌 일치」)를 다시 계산한다.
+// 아직 못 읽었으면(null) 후보 없이 예전과 같다. 계좌 원문은 메모리에만(accountStore.ts).
+const accBase = makeAccountStore();
+let accRead = false;
+const accStore: AccountStore = {
+  current: () => accBase.current(),
+  async load() { const f = await accBase.load(); accRead = true; void recalc("accounts"); return f; },
+  async save(next) { const r = await accBase.save(next); accRead = true; void recalc("accounts"); return r; },
+};
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]).then(() => pushForecast()); void saveCloudAgain(); }, payChecks,
-  () => (closingModel?.schedule ?? []).filter((x) => !x.paid));
+  () => (closingModel?.schedule ?? []).filter((x) => !x.paid), () => (accRead ? live(accStore.current()) : null));
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
@@ -59,7 +78,9 @@ document.getElementById("log-close")!.addEventListener("click", () => worklog.cl
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
 mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
-const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id));
+const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); });
+/** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
+const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -73,6 +94,27 @@ function drawToday() {
     if (x.state === "냄" || d > d30) continue;
     items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 모름" : `${x.amount.toLocaleString("ko-KR")}원`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
   }
+  // 직접 고칠 수 있는 건: 점검 「건별로 보기」의 [잇기]·[짝 고르기]… 를 한 줄씩(이름으로 짐작하지 않음 — 고르는 것은 본인).
+  const per: Record<string, number> = {};
+  for (const c of m?.checks ?? []) for (const r of c.rows ?? []) {
+    const fx = typeof r._fix === "string" ? r._fix : "", kind = fx.split("|")[0]!, lab = FIX_TODO[kind];
+    if (!lab) continue;
+    per[kind] = (per[kind] ?? 0) + 1;
+    if (per[kind]! > 3) continue;
+    const what = Object.entries(r).find(([k, v]) => !k.startsWith("_") && typeof v === "string" && v.trim())?.[1] as string | undefined;
+    items.push({ id: `fix-${fx}`, kind: "점검", title: `${lab[0]}: ${what ?? fx.slice(kind.length + 1)}`, sub: c.title, level: "확인", acts: [{ label: lab[1], fix: fx }, { label: "그 줄 보기", hash: `#own/${chkRef(c.title)}`, pri: false }] });
+  }
+  for (const c of m?.checks ?? []) {
+    const fx = (c.rows ?? []).map((r) => (typeof r._fix === "string" ? r._fix.split("|")[0]! : "")).filter((k) => FIX_TODO[k]);
+    const rest = fx.length - Math.min(fx.length, 3);
+    if (rest > 0 && fx.length) items.push({ id: `fixmore-${c.title}`, kind: "점검", title: `${c.title}: 직접 고칠 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}` }] });
+  }
+  // 기다리는 입력(제안 9): 팀 목표·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
+  const tg = own.state().targets;
+  if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
+    items.push({ id: "need-team-goal", kind: "손익·프로젝트", title: `${t.slice(0, 4)}년 팀 목표 넣기`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "넣기", hash: "#own/team-goal", pri: true }] });
+  if (closingModel && !closingModel.planConfirmed)
+    items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
   today.show(items, t, wt.doneToday);
@@ -95,7 +137,7 @@ function drawReportList() {
 }
 addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
@@ -119,16 +161,49 @@ const shell = mountShell({
 // 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
 watchFit(MENUS.map((t) => $(`page-${t}`)));
 
-/** 어디서든 찾기: 화면 이름 + 프로젝트(번호·이름·거래처) + 회수 기일 지난 채권 거래처. */
+/** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
   const screens: FindItem[] = ([["오늘 할 일", "#today"], ["업무일지", "#log"], ["일지 적기", "#log/write"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
-    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["세법 기준", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
+    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
+  // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
+  const fns: FindItem[] = ([["거래처 잇기", "자료 수집 › 점검", "#data/checks"], ["프로젝트 잇기", "자료 수집 › 점검", "#data/checks"], ["자금계획 짝 고르기", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
+    ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 매출·이익", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`],
+    ["세법 기준 값 고치기", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 내려받기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["엑셀 올리기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["확장 받기", "자료 수집 › 받은 자료", "#data/sources"]] as const)
+    .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
+  // 「거래처 잇기」는 실제 점검 이름으로(못 찾으면 점검 화면)
+  const tc = m?.checks.find((c) => (c.rows ?? []).some((r) => String(r._fix ?? "").startsWith("trades|")));
+  fns[0] = { ...fns[0]!, hash: tc ? `#own/${chkRef(tc.title)}` : "#data/checks" };
+  const pc = m?.checks.find((c) => (c.rows ?? []).some((r) => String(r._fix ?? "").startsWith("projects|")));
+  if (pc) fns[1] = { ...fns[1]!, hash: `#own/${chkRef(pc.title)}` };
+  const pp = m?.checks.find((c) => (c.rows ?? []).some((r) => /^(planPairs|vouchers)\|/.test(String(r._fix ?? ""))));
+  if (pp) fns[2] = { ...fns[2]!, hash: `#own/${chkRef(pp.title)}` };
+  const st3: Record<string, string> = { fail: "어긋남", unknown: "확인 못 함", ok: "통과" };
+  const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 수집 › 점검 · ${st3[c.status] ?? ""}`, hash: `#own/${chkRef(c.title)}` }));
+  // 결산 단계·묶음: 그려진 화면에서 읽는다(묶음은 자료에 따라 달라짐)
+  const closingItems: FindItem[] = [];
+  document.querySelectorAll<HTMLElement>("#page-closing .cpart[data-part]").forEach((cp) => {
+    const part = cp.dataset.part!, name = CLOSING_PARTS.find(([p]) => p === part)?.[1] ?? part;
+    closingItems.push({ kind: "결산", title: name, sub: "결산·세금", hash: `#closing/${part}` });
+    cp.querySelectorAll<HTMLElement>(".subnav .sub-btn").forEach((b) => { const t = b.textContent?.trim(); if (t) closingItems.push({ kind: "결산", title: t, sub: `결산·세금 › ${name}`, hash: `#closing/${part}/${encodeURIComponent(t)}` }); });
+  });
+  // 보고서 표 이름: 마지막으로 연 보고(대표·경영관리)의 제목들
+  const reportItems: FindItem[] = [];
+  for (const [id, hash, label] of [["report", lastReportHash, "보고서"], ["mgmt", "#mgmt", "경영관리 보고"]] as const) {
+    if (!hash) continue;
+    const seen = new Set<string>();
+    document.querySelectorAll<HTMLElement>(`#${id} h2, #${id} h3`).forEach((h) => { const t = (h.textContent ?? "").replace(/\s+/g, " ").trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); reportItems.push({ kind: "보고서 표", title: t, sub: id === "report" ? labelOf(hash) : label, hash }); } });
+  }
   const projects: FindItem[] = (m?.projects ?? []).map((x) => ({ kind: "프로젝트", title: `${x.id} ${x.name}`, sub: x.client, hash: `#own/proj-${x.id}` }));
+  const named = (t: { client: string }) => !!t.client && t.client !== "거래처 없음";
+  const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "손익 › 거래처별 매출", hash: `#own/sale-${t.id}` })),
+    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "손익 › 거래처별 매입", hash: `#own/buy-${t.id}` }))];
   const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}` }));
-  return [...screens, ...projects, ...ar];
+  return [...screens, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
 }
+let lastReportHash = /^#report\//.test(location.hash) ? location.hash : "";
+addEventListener("hashchange", () => { if (/^#report\//.test(location.hash)) lastReportHash = location.hash; });
 
 type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -161,10 +236,13 @@ async function saveCloudNow() {
   $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
 }
 
+/** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
+let cloudView: import("./backup/format").Backup | null = null;
+
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
-  const uploads = await store.loadUploads().catch(() => ({} as Captures));
-  let fromExt: Captures = {};
+  const uploads = cloudView ? cloudView.uploads : await store.loadUploads().catch(() => ({} as Captures));
+  let fromExt: Captures = cloudView ? cloudView.extension : {};
   let ok = true;
   if (extensionOk) {
     const r = await ask<{ ok: boolean; captures: Record<string, Capture> }>({ type: "getAll" });
@@ -191,6 +269,8 @@ async function showOverview(extensionOk = true) {
   await own.loadFixes().catch(() => {});
   await payChecks.load().catch(() => {});
   await recalc("data");
+  // 예상 기록: 확장에서 자료를 받았을 때만 남기고, 새로 남겼으면 클라우드에도 올린다.
+  if (extensionOk && ok && (await reportPage.record().catch(() => false))) void saveCloudAgain();
   return ok;
 }
 
@@ -221,7 +301,7 @@ const recalc = makeRecalc([
   { name: "점검", run: ({ all, fixes }) => {
     const report = integrityOf(all, fixes);
     lastIntegrity = report;
-    $("checks").innerHTML = renderChecks(report);
+    // 점검 목록은 자료 수집 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3). 여기서는 날마다 남기기만.
     // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
   } },
@@ -239,12 +319,16 @@ const recalc = makeRecalc([
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
-    $("figures").innerHTML = renderHomeFigures(hf);
+    // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
+    const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
+    const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
+    sn("sn-sources", `${hf.have}/${hf.total}`);
+    sn("sn-checks", fails ? String(fails) : "");
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", hf.problems ? String(hf.problems) : "");
-    shell.asOf(hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함", hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
+    shell.badge("data", fails ? String(fails) : "");
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 
@@ -278,11 +362,6 @@ function integrityOf(all: Captures, fixes: ReturnType<typeof own.fixes>): Integr
   try { return runIntegrity(inp, todaySeoul()); }
   catch (e) { return { error: String((e as Error).message ?? e) }; }
 }
-function renderChecks(r: ReturnType<typeof integrityOf>): string {
-  if (!r) return "";
-  if ("error" in r) return `<section class="block checks"><h2>정합성 점검</h2><p class="meta">계산하다 멈췄습니다: ${r.error.replace(/[<>&]/g, "")}</p></section>`;
-  return renderIntegrity(r);
-}
 
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
 async function watchRun() {
@@ -298,42 +377,119 @@ async function watchRun() {
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
-      await showOverview(); return;
+      await showOverview();
+      // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
+      if (sawRunning && failsBefore) showNewProblems(failsBefore);
+      // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
+      if (sawRunning && beforeCollect && lastAll) {
+        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
+        beforeCollect = null;
+        showCollectDiff(last);
+        void backend.set(COLLECT_DIFF, last).catch(() => {});
+      }
+      return;
     }
     sawRunning = true;
     await new Promise((res) => setTimeout(res, 1000));
   }
 }
 
+const COLLECT_DIFF = "lastCollectDiff";
+let failsBefore: Set<string> | null = null;
+const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
+/** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
+function showNewProblems(before: Set<string>) {
+  failsBefore = null;
+  const a = $("newprob") as HTMLAnchorElement, n = [...failTitles()].filter((t) => !before.has(t)).length;
+  a.textContent = n ? `새 문제 ${n}건` : "새 문제 없음";
+  a.classList.toggle("ok", !n);
+  a.hidden = false;
+  clearTimeout(Number(a.dataset.timer));
+  a.dataset.timer = String(setTimeout(() => { a.hidden = true; }, 10 * 60_000));
+  a.onclick = () => { a.hidden = true; };
+}
+let beforeCollect: Captures | null = null;
+function showCollectDiff(v: unknown) {
+  const x = v as { at?: string; diff?: Diff } | null;
+  $("collectdiff").innerHTML = x?.diff && typeof x.at === "string" ? renderCollectDiff(x.diff, x.at) : "";
+}
+
 async function collect() {
   const btn = $("collect") as HTMLButtonElement;
   btn.disabled = true;
+  beforeCollect = lastAll;
+  failsBefore = failTitles();
   const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
   if (!r.ok || !r.value?.ok) {
-    $("status").textContent = "확장 프로그램이 예전 것입니다. 새 확장 파일로 바꾼 뒤 새로고침하세요.";
+    $("status").textContent = "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요.";
     btn.disabled = false;
     return;
   }
   watchRun();
 }
 
+/** 「확장 받기」 칸: 설치·최신 버전과 내려받기 링크. 확장이 없어도 보인다. */
+function showExtGet(installed: string) {
+  $("extget-ver").textContent = `설치된 버전 ${installed} · 최신 ${EXPECTED_EXT_VERSION}`;
+  const a = $("extget-link") as HTMLAnchorElement;
+  a.href = EXT_ZIP_URL; a.download = extZipName(EXPECTED_EXT_VERSION);
+}
+
+/** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
+async function applySaved(v: SavedValues | null): Promise<MergeResult | null> {
+  if (!v) return null;
+  const r = await mergeSaved(backend, v);
+  if (!mergedAny(r)) return r;
+  if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY).catch(() => null));
+  await own.loadFixes().catch(() => {});
+  await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
+  own.reloadSettings(); reportPage.reload();
+  return r;
+}
+
 async function start() {
-  // 예전 프로그램에 남아 있던 값(최소 보유현금·차입금 만기일)을 사이트에 값이 없을 때 한 번 옮긴다.
+  // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
+  // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
+  await applySaved(await fetchSaved()).catch(() => null);
+  // 예전 프로그램에 남아 있던 값(최소 보유현금·차입금 만기일)을 사이트에 값이 없을 때 한 번 옮긴다(클라우드에서 되살린 뒤에, 그래도 빈 칸에만).
   await seedOld(backend, todaySeoul()).catch(() => []);
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
-    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } } });
-  const ping = await ask<{ ok: boolean }>({ type: "ping" });
+    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
+    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name)); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
+  const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
+  showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {
-    $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
+    $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
+    // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
+    const cv = await loadCloudView();
+    if (cv.ok) {
+      cloudView = cv.backup;
+      backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
+      await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
+      own.reloadSettings(); reportPage.reload();
+      const at = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(cv.backup.madeAt));
+      $("status").textContent = `읽기 전용 보기입니다. 이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료(${at} 저장)를 보여 줍니다. 여기서 바꾼 값은 저장되지 않습니다.`;
+      $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
+    }
     await showOverview(false);
     return;
   }
   extensionReady = true;
+  if (isOlder(ping.value.version, EXPECTED_EXT_VERSION)) {   // 안내만 띄운다. 자료 표시는 막지 않는다.
+    const note = document.createElement("p");
+    note.className = "status"; note.setAttribute("role", "status");
+    note.append(`수집 확장이 옛 버전입니다(설치 ${ping.value.version ?? "확인 안 됨"}, 최신 ${EXPECTED_EXT_VERSION}). `);
+    const link = document.createElement("a");
+    link.href = EXT_ZIP_URL; link.download = extZipName(EXPECTED_EXT_VERSION); link.textContent = "확장 받기";
+    note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
+    $("status").closest(".page-head")!.after(note);
+  }
   $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
+  showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
 }
 

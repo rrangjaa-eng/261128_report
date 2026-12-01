@@ -149,7 +149,15 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   };
   /** 휴대폰: 가로로 늘어선 단계 목록에서 고른 단계가 보이게. */
   const showStep = () => { const nav = el.querySelector<HTMLElement>(".csteps"), b = nav?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (nav && b && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - nav.offsetLeft - 8; };
-  addEventListener("hashchange", () => { const p = partOf(location.hash); if (p) pick(p); });
+  /** 주소 #closing/<단계>/<묶음 이름> → 그 묶음(찾기·오늘 할 일에서 바로 옴, 제안 4·9). */
+  const secOf = (h: string) => { const k = /^#closing\/\w+\/(.+)$/.exec(h)?.[1]; if (!k) return null; try { return decodeURIComponent(k); } catch { return k; } };
+  const goSec = (p: Part, name: string) => {
+    const cp = el.querySelector<HTMLElement>(`.cpart[data-part="${p}"]`);
+    const b = cp ? Array.from(cp.querySelectorAll<HTMLButtonElement>(".subnav .sub-btn")).find((x) => x.dataset.sec === name || x.textContent?.trim() === name) : null;
+    if (cp && b) pickSec(cp, b.dataset.sec!);
+  };
+  let firstSec = partOf(location.hash) ? secOf(location.hash) : null;   // 처음 열 때 주소에 묶음이 있으면 첫 그리기 뒤 한 번
+  addEventListener("hashchange", () => { const p = partOf(location.hash); if (!p) return; pick(p); const s = secOf(location.hash); if (s) goSec(p, s); });
   let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
@@ -189,6 +197,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const next = taxesM?.due.filter((x) => x.state !== "냄").sort((a, b) => a.date.localeCompare(b.date))[0];
     const payNote = next && next.date <= addDays8(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
+    if (firstSec) { goSec(part, firstSec); firstSec = null; }
     requestAnimationFrame(showStep);
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });

@@ -33,6 +33,29 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
   }
 }
 
+/** 주소 → 돌아가기 줄에 쓰는 이름. */
+export function labelOf(hash: string): string {
+  const [a = "", b = ""] = hash.replace(/^#/, "").split("/");
+  const K: Record<string, string> = { week: "주간", month: "월간", year: "연간", team: "팀장" };
+  if (a === "report") return `대표 ${K[b] ?? "주간"} 보고`;
+  if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
+  if (a === "log" && b === "report") return "업무 보고";
+  const r = routeOf(hash);
+  const P: Record<string, string> = { "money/pay": "대량이체", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
+  const M: Record<Menu, string> = { today: "오늘 할 일", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
+  return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
+}
+
+/** 찾기: 띄어 쓴 낱말이 모두 들어 있는 것(이름·설명·종류에서). */
+export function findHits(items: FindItem[], q: string, max = 10): FindItem[] {
+  const ws = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!ws.length) return [];
+  const hay = (x: FindItem) => `${x.title} ${x.sub ?? ""} ${x.kind}`.toLowerCase();
+  const hit = items.filter((x) => ws.every((w) => hay(x).includes(w)));
+  // 이름 앞이 맞는 것 먼저
+  return hit.map((x, i) => ({ x, i, s: x.title.toLowerCase().startsWith(ws[0]!) ? 0 : x.title.toLowerCase().includes(ws[0]!) ? 1 : 2 })).sort((p, q2) => p.s - q2.s || p.i - q2.i).slice(0, max).map((y) => y.x);
+}
+
 export interface ShellHooks {
   /** 본인 확인표 덩어리(#own)와 부분 바꾸기 */
   ownEl: HTMLElement;
@@ -55,6 +78,13 @@ export function mountShell(h: ShellHooks) {
   let cur: Route = { menu: "today", pane: "todo" };
 
   function show() {
+    // 메뉴만 누른 주소(#data 등)면 그 메뉴에서 마지막에 본 곳으로(제안 7)
+    const bare = /^#?([a-z]*)$/.exec(location.hash)?.[1] ?? "";
+    const tabNow = (h: string) => (/^#log\/report\b/.test(h) ? "reports" : routeOf(h).menu);
+    if ((MENUS as readonly string[]).includes(bare) || bare === "" || bare === "home") {
+      const m = bare === "" || bare === "home" ? "today" : bare, last = lastOf(m);
+      if (last && last !== location.hash && tabNow(last) === m) { history.replaceState(null, "", last); }
+    }
     const r = routeOf(location.hash, ownPartOf);
     cur = r;
     for (const m of MENUS) $(`#page-${m}`)!.hidden = m !== r.menu;
@@ -75,8 +105,57 @@ export function mountShell(h: ShellHooks) {
       h.setOwnPart(slot.dataset.own as OwnPart);
     }
     $("#more-menu")!.hidden = true;
+    if (!/^#own\//.test(location.hash)) remember(tab, location.hash);
     h.onShow(page);
+    drawBack(page);
   }
+
+  // ── 마지막 본 곳(메뉴마다, 이 브라우저에만) ──
+  const LAST = "navLast";
+  const lastMap = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {}; } catch { return {}; } };
+  function lastOf(menu: string): string | null { const v = lastMap()[menu]; return typeof v === "string" && v.startsWith("#") ? v : null; }
+  function remember(menu: string, hash: string) {
+    if (!hash || hash === "#" + menu) return;
+    try { const m = lastMap(); m[menu] = hash; localStorage.setItem(LAST, JSON.stringify(m)); } catch { /* 저장 못 해도 괜찮음 */ }
+  }
+
+  // ── 돌아가기 줄(제안 5): 쪽 안의 링크·찾기·오늘 할 일로 다른 화면에 건너갔을 때만 ──
+  let jump: { from: string; what: string } | null = null;   // 다음 hashchange 가 건너가기인지
+  let back: { hash: string; label: string; what: string; y: number } | null = null;
+  const scrollBox = (page: Element | null) => page?.querySelector<HTMLElement>(".pane:not([hidden]) .fit-scroll, :scope > .fit-scroll") ?? null;
+  const curPage = () => document.querySelector<HTMLElement>("main > .page:not([hidden])");
+  document.addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='#']");
+    if (!a || a.closest("nav.rail, .tabbar, #more-menu, .backbar, .menu-seg")) return;
+    jump = { from: location.hash || "#today", what: (a.closest("tr")?.querySelector("td, th")?.textContent ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) };
+  }, true);
+  addEventListener("hashchange", (e) => {
+    const from = jump?.from ?? new URL((e as HashChangeEvent).oldURL).hash;
+    const a = routeOf(from, ownPartOf), b = routeOf(location.hash, ownPartOf);
+    if (jump && (a.menu !== b.menu || a.pane !== b.pane) && !/^#own\//.test(from)) {
+      back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.menu}`))?.scrollTop ?? 0 };
+    } else if (!jump && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
+    jump = null;
+  }, true);
+  function drawBack(page: HTMLElement) {
+    document.querySelectorAll(".backbar").forEach((x) => x.remove());
+    if (!back || location.hash === back.hash) return;
+    const b = document.createElement("div");
+    b.className = "backbar no-print";
+    b.innerHTML = `<a href="${esc(back.hash)}" data-back>← ${esc(back.label)}로 돌아가기</a>${back.what ? `<span>「${esc(back.what)}」에서 왔습니다</span>` : ""}<button type="button" class="x" aria-label="돌아가기 줄 닫기">닫기</button>`;
+    page.prepend(b);
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest(".backbar .x")) { back = null; document.querySelectorAll(".backbar").forEach((x) => x.remove()); return; }
+    const a = t.closest<HTMLAnchorElement>(".backbar a[data-back]");
+    if (!a || !back) return;
+    e.preventDefault();
+    const to = back; back = null;
+    location.hash = to.hash;
+    // 보던 자리로(높이 맞추기가 끝난 뒤)
+    setTimeout(() => { const box = scrollBox(curPage()); if (box) { box.scrollTop = to.y; box.dataset.y = String(to.y); } }, 60);
+  });
   const paneOfGo = (go: string) => routeOf(`#${go}`).pane;
   addEventListener("hashchange", show);
 
@@ -103,13 +182,13 @@ export function mountShell(h: ShellHooks) {
   const find = $<HTMLInputElement>("#find")!, list = $("#find-list")!;
   let hits: FindItem[] = [], at = 0;
   const close = () => { list.hidden = true; find.setAttribute("aria-expanded", "false"); };
-  const go = (i: number) => { const x = hits[i]; if (!x) return; close(); find.value = ""; find.blur(); if (location.hash === x.hash) show(); else location.hash = x.hash; };
+  const go = (i: number) => { const x = hits[i]; if (!x) return; jump = { from: location.hash || "#today", what: "" }; close(); find.value = ""; find.blur(); if (location.hash === x.hash) show(); else location.hash = x.hash; };
   const draw = () => {
     const q = find.value.trim().toLowerCase();
     if (!q) { close(); return; }
-    hits = h.findIndex().filter((x) => `${x.title} ${x.sub ?? ""} ${x.kind}`.toLowerCase().includes(q)).slice(0, 8);
+    hits = findHits(h.findIndex(), q);
     at = 0;
-    list.innerHTML = hits.length ? hits.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="fk">${esc(x.kind)}</span><span class="ft">${esc(x.title)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`).join("") : `<li class="none">찾은 것이 없습니다</li>`;
+    list.innerHTML = (hits.length ? hits.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="fk${x.kind === "기능" ? " k-fn" : ""}">${esc(x.kind)}</span><span class="ft">${esc(x.title)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`).join("") : `<li class="none">찾은 것이 없습니다</li>`) + `<li class="hint" aria-hidden="true">↑↓ 고르고 Enter · 어디서든 / 또는 Ctrl+K · 숫자 1~7 메뉴</li>`;
     list.hidden = false; find.setAttribute("aria-expanded", "true");
   };
   find.addEventListener("input", draw);
@@ -123,10 +202,13 @@ export function mountShell(h: ShellHooks) {
   find.addEventListener("blur", () => setTimeout(close, 100));
 
   // 단축키: / 찾기, J 일지(글 칸에서 치는 중이 아닐 때)
+  // Ctrl+K(맥 ⌘K): 글 칸에 있어도 찾기
+  addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) { e.preventDefault(); find.focus(); find.select(); } });
   addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement;
     if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
     if (e.key === "/") { e.preventDefault(); find.focus(); }
+    else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = `#${MENUS[Number(e.key) - 1]}`; }
     else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
   });
 

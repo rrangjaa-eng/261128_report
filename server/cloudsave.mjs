@@ -1,8 +1,11 @@
 // 모은 자료를 본인 GCP 버킷(비공개)에 둔다. Claude 가 읽기 전용 계정으로 직접 확인할 수 있게 하려는 것.
-// 사이트가 보낸 백업(압축)을 받아 latest.json.gz 와 history/<시각>.json.gz 로 쓴다. 내용이 같으면 쓰지 않는다.
+// 사이트가 보낸 백업(압축)을 받아 latest.json.gz 와 history/ 아래 기록으로 쓴다. 내용이 같으면 쓰지 않는다.
+// 기록(사용자 승인 2026-12-02, 제안 4): 모은 자료가 바뀐 저장(수집·엑셀 올리기·되살리기)은 history/<시각>.json.gz 로 하나씩 남기고,
+// 본인이 정한 값만 바뀐 저장(확인 표시·고친 값·설정)은 그날 파일 history/<날짜>-edits.json.gz 하나에 덮어쓴다(그날 마지막 것만 남음).
+// 예전: 확인 표시 하나마다 전체 자료가 새 기록으로 쌓여 하루 129개(2026-12-01).
 // 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
 import { createHash } from "node:crypto";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 export const LATEST = "latest.json.gz";
 export const MAX_BYTES = 30 * 1024 * 1024;   // 압축 본문 한도
@@ -35,7 +38,27 @@ export function fingerprint(b) {
   return createHash("sha256").update(JSON.stringify(d)).digest("hex");
 }
 
+/** 모은 자료(확장·엑셀)만 본 지문. 이것이 같으면 본인이 정한 값만 바뀐 저장이다. */
+export function dataFingerprint(b) {
+  return createHash("sha256").update(JSON.stringify({ extension: b.extension, uploads: b.uploads })).digest("hex");
+}
+
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** 본인이 정한 값의 항목별 크기({"settings.minCash": 글자 수 …}). 줄어든 항목이 있는지 보는 데만 쓴다(값은 담지 않음). */
+export function editSizes(b) {
+  const out = {};
+  for (const part of ["settings", "checkFixes", "reportEdits"]) {
+    if (!isObj(b[part])) continue;
+    for (const [k, v] of Object.entries(b[part])) out[`${part}.${k}`] = JSON.stringify(v ?? null).length;
+  }
+  return out;
+}
+/** 앞 저장보다 없어지거나 줄어든 항목이 있나(사이트 자료를 지운 뒤의 빈 저장 등). 앞 크기를 모르면 줄었다고 본다. */
+export function shrank(before, after) {
+  if (!isObj(before)) return true;
+  return Object.entries(before).some(([k, n]) => !(after[k] >= n));
+}
 
 /** 압축 본문 → 확인된 백업. 아니면 {error}. */
 export function readBody(gz) {
@@ -55,6 +78,11 @@ export function historyName(now) {
   return `history/${s}.json.gz`;
 }
 
+/** 본인이 정한 값만 바뀐 날의 기록 이름(서울 날짜, 하루 하나를 덮어씀). */
+export function editsName(now) {
+  return `history/${new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)}-edits.json.gz`;
+}
+
 export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date() }) {
   const b = encodeURIComponent(bucket);
 
@@ -62,7 +90,10 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?fields=metadata`, { headers: { authorization: auth } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`지금 자료 확인 실패(${r.status})`);
-    return (await r.json()).metadata?.sha256 ?? null;
+    const m = (await r.json()).metadata ?? {};
+    let sizes = null;
+    try { sizes = m.editSizes ? JSON.parse(m.editSizes) : null; } catch { sizes = null; }
+    return { sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null };
   }
 
   async function put(auth, name, gz, meta) {
@@ -84,14 +115,42 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const sha256 = fingerprint(read.backup);
     try {
       const auth = `Bearer ${await token()}`;
-      if ((await current(auth)) === sha256) return { status: 200, saved: false, same: true };
-      const name = historyName(now());
-      const meta = { sha256, madeAt: read.backup.madeAt };
+      const cur = await current(auth);
+      if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true };
+      const dataSha256 = dataFingerprint(read.backup);
+      // 모은 자료가 그대로면 그날 「정한 값」 기록 하나에 덮어쓴다. 자료 지문이 없는 예전 최신본 뒤에는 한 번 새 기록을 남긴다.
+      // 단, 정한 값 중 없어지거나 줄어든 항목이 있으면(사이트 자료를 지운 뒤의 저장 등) 덮어쓰지 않고 새 기록으로 남겨, 앞 기록이 그대로 남게 한다.
+      const sizes = editSizes(read.backup);
+      const sameData = !!cur?.dataSha256 && cur.dataSha256 === dataSha256;
+      // 줄어든 저장이 있던 날은 그날 끝까지 덮어쓰지 않는다(줄기 전 기록이 뒤 저장에 덮이지 않게).
+      const day = editsName(now());
+      const hold = sameData && (cur.hold === day || shrank(cur.editSizes, sizes));
+      const name = sameData && !hold ? day : historyName(now());
+      const meta = { sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), ...(hold ? { hold: day } : {}) };
       await put(auth, name, gz, meta);      // 기록 먼저, 그다음 최신
       await put(auth, LATEST, gz, meta);
       return { status: 200, saved: true, name };
     } catch (e) {
       return { status: 502, saved: false, error: String(e?.message || e) };
+    }
+  };
+}
+
+/** 최신 자료 읽기(제안 2: 확장이 없는 기기에서 읽기 전용으로 보기). 버킷의 latest.json.gz 를 그대로 돌려준다.
+ *  → {status, gz?, madeAt?, error?}. gz 는 gzip 압축된 백업 JSON. */
+export function makeCloudRead({ bucket, token, fetchFn = globalThis.fetch }) {
+  const b = encodeURIComponent(bucket);
+  return async function read() {
+    try {
+      const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?alt=media`, { headers: { authorization: `Bearer ${await token()}`, "accept-encoding": "gzip" } });
+      if (r.status === 404) return { status: 404, error: "올려 둔 자료가 없습니다" };
+      if (!r.ok) return { status: 502, error: `자료 읽기 실패(${r.status})` };
+      let buf = Buffer.from(await r.arrayBuffer());
+      // fetch 가 압축을 풀어 준 경우(보통)에는 다시 압축해 보낸다.
+      if (!(buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b)) buf = gzipSync(buf);
+      return { status: 200, gz: buf };
+    } catch (e) {
+      return { status: 502, error: String(e?.message || e) };
     }
   };
 }

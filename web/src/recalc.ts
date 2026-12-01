@@ -6,9 +6,10 @@ import type { Captures } from "./localstore";
 import type { CheckFixes } from "./calc/fixes";
 
 /** 무엇이 바뀌었나. data=모은 자료(수집·엑셀 올리기·백업 되살리기), fixes=점검에서 직접 정한 것,
- *  settings=최소 보유현금·팀 목표, closing=결산 질문 답, payouts=금요일 출금 체크. */
-export type Change = "data" | "fixes" | "settings" | "closing" | "payouts";
-export const CHANGES: Change[] = ["data", "fixes", "settings", "closing", "payouts"];
+ *  settings=최소 보유현금·팀 목표, closing=결산 질문 답, payouts=금요일 출금 체크,
+ *  accounts=거래처 계좌(/api/accounts, 지급 화면이 읽고 고침 — 본인 확인표 거래처 잇기 후보(계좌 일치)에 씀). */
+export type Change = "data" | "fixes" | "settings" | "closing" | "payouts" | "accounts";
+export const CHANGES: Change[] = ["data", "fixes", "settings", "closing", "payouts", "accounts"];
 
 export interface RecalcCtx { all: Captures; fixes: CheckFixes; change: Change }
 export interface Step {
@@ -25,7 +26,7 @@ export const NEEDS: Record<string, Change[]> = {
   "점검": ["data", "fixes"],                                // 현황 정합성 점검(프로젝트 잇기가 연결 수에 듦)
   "비용표": ["data"],                                       // 분개장·시산표만 씀
   "결산": ["data", "settings"],                             // 장부·시산표·초기이월 + 최소 보유현금·팀 목표·차입금 만기(배당 판단·예산). 결산 답은 결산 칸이 스스로 다시 그림
-  "본인 확인표": ["data", "fixes", "settings", "payouts", "closing"],   // closing: 법인세 납부 일정(결산 칸 연말 어림)이 자금 예상 출금에 듦
+  "본인 확인표": ["data", "fixes", "settings", "payouts", "closing", "accounts"],   // closing: 법인세 납부 일정(결산 칸 연말 어림)이 자금 예상 출금에 듦. accounts: 거래처 잇기 후보(계좌 일치)
   "대표 보고": ["data", "fixes", "settings", "payouts", "closing"],
   "현황 숫자": ["data", "fixes", "settings", "payouts", "closing"],
 };

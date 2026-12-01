@@ -1,0 +1,26 @@
+/* ── 세법 기준 확인(2026-12-01): 기존 부품(.items·.tag·.closing-form)만, 새 색 없음 ── */
+.law-form .law-item { padding: 8px 0; border-top: 1px solid var(--line); }
+.law-form .law-item .item-head { cursor: pointer; }
+.law-form input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; padding: 0; flex: none; align-self: center; }
+.law-form .law-val { margin: 4px 0; }
+.law-form .law-item .meta { overflow-wrap: anywhere; }
+/* 값 고치기 칸(2026-12-01): 글 대신 숫자 칸·구간 줄 */
+.law-form .law-num { display: inline-flex; align-items: center; gap: 4px; }
+.law-form input.law-won { width: 12em; max-width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.law-form input.law-pct { width: 6em; text-align: right; font-variant-numeric: tabular-nums; }
+.law-form table.law-br { border-collapse: collapse; margin: 2px 0 4px; }
+.law-form table.law-br th { font-weight: 600; font-size: 12px; color: var(--muted); text-align: left; padding: 2px 8px 2px 0; border-bottom: 1px solid var(--rule, #c8c8c8); }
+.law-form table.law-br td { padding: 3px 8px 3px 0; white-space: nowrap; }
+.law-form button.law-del, .law-form button.law-add { font: inherit; font-size: 13px; background: none; border: 0; border-bottom: 1px solid var(--muted); padding: 0; color: var(--ink); cursor: pointer; min-height: 0; }
+@media (max-width: 640px) { .law-form input.law-won { width: 9.5em; } .law-form table.law-br td { padding-right: 4px; } }
+.closing .cpart[data-part="law"] .tax-words dt, .closing .cpart[data-part="cash"] .tax-words dt, .closing .cpart[data-part="credit"] .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
+.closing .cpart[data-part="law"] .tax-words dd, .closing .cpart[data-part="cash"] .tax-words dd, .closing .cpart[data-part="credit"] .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+/* 2026-12-01: 좁은 화면(휴대폰·작은 창)에서 메뉴를 옆으로 숨기지 않는다. 9개를 모두 줄바꿈해 보인다(결산·세금·자료가 안 보이던 문제). */
+@media (max-width: 999px) {
+  .tabs { flex-wrap: wrap; overflow: visible; row-gap: 0; }
+  .tabs a { min-height: 40px; }
+}
+@media (max-width: 640px) {
+  .tabs a { padding: 0 9px; font-size: 14px; min-height: 38px; }
+}
+

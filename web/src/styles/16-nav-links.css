@@ -1,0 +1,54 @@
+/* 메뉴·기능 이동(2026-12-02 사용자 승인 「제안 9가지 전부」): 부분 단추를 쪽 제목 줄로, 돌아가기 줄, 탭 옆 숫자, 수집 뒤 새 문제.
+   새 색·글꼴 없음(11-site-frame.css 의 토큰만). 강조는 기존 .is-target 모양 그대로. */
+
+/* 부분 단추: 쪽 제목 줄 오른쪽(PC). 휴대폰은 제목 아래 한 줄 전체. */
+.page-head { align-items: center; row-gap: 6px; }
+.page-head .menu-seg { margin: 0 0 0 auto; }
+.page-head .menu-seg .seg-btn { flex: none; height: 32px; padding: 0 16px; font-size: 13.5px; white-space: nowrap; }
+@media (max-width: 860px) {
+  .page-head .menu-seg { margin: 4px 0 0; flex-basis: 100%; }
+  .page-head .menu-seg .seg-btn { flex: 1; padding: 0 8px; }
+}
+/* 탭 옆 작은 숫자(받은 자료 6/19, 점검 2) */
+.seg-btn .sn { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600; line-height: 17px; padding: 0 6px; border-radius: 9px; background: var(--head); color: var(--ink); }
+.seg-btn .sn.bad { background: var(--bad); color: #fff; }
+.seg-btn[aria-pressed="true"] .sn { background: var(--paper); color: var(--ink); }
+.seg-btn[aria-pressed="true"] .sn.bad { background: var(--paper); color: var(--bad); }
+
+/* 돌아가기 줄: 다른 화면에서 건너왔을 때만 쪽 맨 위에 한 줄 */
+.backbar { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; padding: 7px 12px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; box-shadow: inset 3px 0 0 var(--ink); font-size: 13.5px; }
+.backbar a { font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.backbar a:hover { text-decoration: underline; }
+.backbar span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.backbar .x { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px; }
+
+/* 점검 줄로 왔을 때: 펼친 건별 줄도 같이 강조 */
+tr.check.is-target + tr > td { background: var(--head); }
+
+/* 수집이 끝난 뒤 위 줄 「새 문제 n건」 */
+.bar .newprob { font-size: 13px; font-weight: 700; color: var(--bad); white-space: nowrap; text-decoration: none; border: 1px solid var(--bad); border-radius: 12px; padding: 2px 10px; }
+.bar .newprob.ok { color: var(--muted); border-color: var(--rule); font-weight: 500; }
+
+/* 찾기 결과: 「어느 메뉴 › 어느 부분」을 오른쪽에, 기능은 굵게 */
+.find-list { max-height: min(480px, 70vh); }
+.find-list .fk.k-fn { color: var(--ink); font-weight: 700; }
+.find-list li.hint { display: block; color: var(--muted); font-size: 12px; cursor: default; background: none; }
+
+@media print { .backbar, .bar .newprob { display: none !important; } }
+
+/* 점검: 목록과 건별 내용을 나란히(넓은 화면, 2026-12-02 사용자 「점검 탭 계속 스크롤해서 불편」).
+   왼쪽 목록만 쪽 안에서 구르고, 오른쪽 내용 칸은 제자리(sticky)에서 따로 구른다. 좁은 화면은 예전처럼 줄 아래 펼침. */
+.chk-detail { display: none; }
+@media (min-width: 1100px) {
+  .chk-md { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
+  .chk-md > :first-child .check-note, .chk-md > :first-child thead th:nth-child(3), .chk-md tr.check-sub-row { display: none; }
+  .chk-md tr.check { cursor: pointer; }
+  .chk-md tr.check:hover > td { background: var(--head); }
+  .chk-md tr.check.is-sel > td { background: var(--head); }
+  .chk-md tr.check.is-sel > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+  .chk-detail { display: block; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 12px 14px; }
+  .chk-detail .chk-d-head { display: flex; align-items: baseline; gap: 10px; }
+  .chk-detail h3 { margin: 0; font-size: 15px; }
+  .chk-detail .check-note { display: block; margin: 6px 0 10px; color: var(--muted); }
+  .chk-detail details > summary { font-size: 13px; color: var(--muted); }
+}

@@ -83,6 +83,12 @@ export function expectedByCat(xs: ExpectedItem[]): CatSum[] {
 
 /** 2026. 11. 30. */
 export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+/** 주차 이름(월간·연간 제목과 같은 꼴): 그 주 목요일이 든 달의 몇째 주. 예 2026-11-30(월) → 「2026년 12월 1주차」. */
+export function weekLabel(from: string): string {
+  const d = new Date(`${from}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
+  return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`;
+}
 const docNo = (kind: string, d: string) => `재무-${d.replace(/-/g, "").slice(2)}-${kind}`;
 
 /** 괘선 표: 위·아래 굵은 선, 안쪽 가는 선. 금액 단위는 문서 정보에 한 번만 적는다(표마다 안 붙임).
@@ -130,8 +136,7 @@ export function paper(o: Paper): string {
     : "";
   const annex = o.attach.map((a, i) => `<section class="annex"><p class="annex-h">붙임 ${i + 1}</p><h2 class="annex-title">${a.title}</h2>${a.body}</section>`).join("");
   return `<article class="doc kdoc">
-${o.lead ?? ""}<div class="kdoc-top">${approve}</div>
-<h1 class="kdoc-title">${esc(o.title)}</h1>
+${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(o.kind, m.asOf)}${m.sample ? " (시안·가짜 숫자)" : ""}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>
 <tr><th>수신</th><td>${o.to}</td><th>작성</th><td>재무 담당</td></tr>
@@ -234,7 +239,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
       if (done.has(p.item!)) continue;
       done.add(p.item!);
       const g = groups.get(p.item!)!;
-      rows.push(`<tr><td>${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</td><td class="pno-c"></td><td></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
+      rows.push(`<tr><td class="cl" title="${esc(p.itemName || "같은 자금항목")} ${g.length}건"><span class="cl-t">${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</span></td><td class="pno-c"></td><td class="pj"></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
       continue;
     }
     const q = p.request, pr = p.project !== undefined ? p.project : q?.project ?? null;
@@ -244,7 +249,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
     const isReq = m.unplannedRequests.some((x) => x.id === p.id);
     const [kind, key]: [EditKind, string | null | undefined] = isReq ? ["req", p.id] : ["pay", p.key];
     const proj = m.projects.find((x) => x.id === pr?.code)?.name ?? pr?.name ?? "";
-    rows.push(`<tr${edRow(kind, key)}><td>${ref(payRef(m, p.id), esc(p.client))}</td>${pnoCell(pr?.code)}<td>${pr && proj ? (known ? ref(`proj-${pr.code}`, esc(proj)) : esc(proj)) : ""}${edTag(m, kind, key, "project")}</td><td>${esc(what)}${edTag(m, kind, key, "what")}</td>${n(figE(payRef(m, p.id), p.amount) + edTag(m, kind, key, "amount"))}</tr>`);
+    rows.push(`<tr${edRow(kind, key)}><td class="cl" title="${esc(p.client)}"><span class="cl-t">${ref(payRef(m, p.id), esc(p.client))}</span></td>${pnoCell(pr?.code)}<td class="pj"${proj ? ` title="${esc(proj)}"` : ""}>${pr && proj ? `<span class="pj-t">${known ? ref(`proj-${pr.code}`, esc(proj)) : esc(proj)}</span>` : ""}${edTag(m, kind, key, "project")}</td><td>${esc(what)}${edTag(m, kind, key, "what")}</td>${n(figE(payRef(m, p.id), p.amount) + edTag(m, kind, key, "amount"))}</tr>`);
   }
   return grid(["거래처", "번호", "프로젝트", "내용", "금액|n"], rows, `<tr><th colspan="4">합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`);
 }
@@ -252,6 +257,14 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
 /** "2026-11" → "2026-11-30" */
 const monthEnd = (mo: string) => new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5, 7), 0)).toISOString().slice(0, 10);
 const WEEK = ["이번 주", "다음 주", "3주째", "4주째"];
+/** 지난 예상과 실제 한 줄(사용자 2026-12-02 승인, 제안 18): 지난 예상이 얼마나 맞았는지 대표가 함께 본다. 기록이 없으면 내지 않는다. */
+export function fcLine(m: ReportModel): string {
+  const f = m.fcCheck;
+  if (!f) return "";
+  const d = f.actual - f.predicted;
+  const r = f.predicted ? `, 오차 ${((Math.abs(d) / Math.abs(f.predicted)) * 100).toFixed(1)}%` : "";
+  return `<br>※ 지난 예상과 실제: ${md(f.made)}에 예상한 ${md(f.on)} 잔액 ${eok(f.predicted)}원, 실제 ${eok(f.actual)}원${d === 0 ? "(예상과 같음)" : `(예상보다 ${eok(Math.abs(d))}원 ${d > 0 ? "많음" : "적음"}${r})`}.`;
+}
 function fourWeeks(m: ReportModel, pj: Projection) {
   const hasExp = m.fourWeeks.expected.length > 0;
   const lowI = pj.days.findIndex((d) => d.date === pj.low.date);
@@ -263,7 +276,7 @@ function fourWeeks(m: ReportModel, pj: Projection) {
   const wk = (w: { from: string; to: string }, i: number) => `<td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
   const exLine = hasExp ? `<br>※ 예상(추정) 지급·입금(자금계획에 아직 없는 금액)까지 넣으면 4주 뒤 잔액 <b>${eok(end.endExp)}원</b>. 계산 방법은 본인 확인표 「예상 금액」.` : "";
   return chart + grid(["기간", "입금 예정|n", "출금 예정|n", "주말 잔액|n"], pj.weeks.map((w, i) => `<tr>${wk(w, i)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
-    remark(`주말 잔액: 자금계획대로 입출금된 뒤의 잔액${keepIncl(m)}.${exLine}`);
+    remark(`주말 잔액: 자금계획대로 입출금된 뒤의 잔액${keepIncl(m)}.${exLine}${fcLine(m)}`);
 }
 
 function overdueTable(m: ReportModel) {
@@ -330,7 +343,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const end4 = lastOf(pj.weeks);
   const sp = spare(m, pj.low.balance);
   const late30 = od.filter((r) => r.daysLate >= 30).length;
-  return paper({ m, kind: "주간", title: "주간 자금 보고", to: "대표이사", approve: ["담당", "대표이사"],
+  return paper({ m, kind: "주간", title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
     gist: qTable([
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${pays.length}건(1항).`, amt: figE("pay", pj.payTotal), strong: true },

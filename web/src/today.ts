@@ -3,7 +3,7 @@
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
-export interface TodayAct { label: string; hash?: string; todo?: string; pri?: boolean }
+export interface TodayAct { label: string; hash?: string; todo?: string; fix?: string; pri?: boolean }
 export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[] }
 
 /** 거르기 단추: 종류 → 묶음. */
@@ -41,7 +41,8 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
     if (x.due === today) return `<span class="today-late">오늘</span>`;
     return `${mdw(x.due)}까지`;
   };
-  const act = (a: TodayAct) => a.todo ? `<button type="button" class="btn sm${a.pri === false ? "" : " pri"}" data-todo-done="${esc(a.todo)}">${esc(a.label)}</button>`
+  const act = (a: TodayAct) => a.fix ? `<button type="button" class="btn sm pri" data-todo-fix="${esc(a.fix)}">${esc(a.label)}</button>`
+    : a.todo ? `<button type="button" class="btn sm${a.pri === false ? "" : " pri"}" data-todo-done="${esc(a.todo)}">${esc(a.label)}</button>`
     : `<a class="btn sm${a.pri ? " pri" : ""}" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`;
   const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-k">${esc(x.kind)}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
   const groups = sortToday(shown, today);
@@ -53,21 +54,23 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
 
 /** 본인 확인표 「확인할 것」의 ref → 종류·단추 이름. */
 export function adviceKind(ref: string): { kind: TodayKind; act: string } {
+  if (ref === "mincash") return { kind: "자금", act: "넣기" };
   if (/^ar/.test(ref)) return { kind: "미수", act: "근거 보기" };
   if (/^(fw-|req|ap|pay|acct)/.test(ref)) return { kind: "자금", act: "근거 보기" };
-  if (ref === "o-check") return { kind: "점검", act: "점검 보기" };
+  if (ref === "o-check" || ref.startsWith("chk-")) return { kind: "점검", act: "그 줄 보기" };
   if (ref.startsWith("proj-")) return { kind: "손익·프로젝트", act: "프로젝트 보기" };
   if (ref === "o-advice") return { kind: "기타", act: "보기" };
   return { kind: "손익·프로젝트", act: "근거 보기" };
 }
 
 /** 화면 붙이기: 거르기 단추·「끝내기」(일지 서랍)는 여기서 받는다. */
-export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void) {
+export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, onFix?: (kindKey: string) => void) {
   let filter = "all", last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
   const draw = () => { el.innerHTML = last.today ? renderToday(last.items, last.today, last.done, filter) : ""; };
   el.addEventListener("click", (e) => {
-    const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), d = t.closest<HTMLElement>("[data-todo-done]");
+    const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]");
     if (f) { filter = f.dataset.tf!; draw(); }
+    else if (x) onFix?.(x.dataset.todoFix!);
     else if (d) onFinishTodo(d.dataset.todoDone!);
   });
   return { show(items: TodayItem[], today: string, done: number) { last = { items, today, done }; if (filter !== "all" && !items.some((x) => FILTER[x.kind] === filter)) filter = "all"; draw(); } };

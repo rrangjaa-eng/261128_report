@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { line } from "./testdata";
+import type { JournalLine } from "./journal";
+import { projectStages, stageProjectsFromResults, stageRequestsFromRows, STALL_DAYS, type StageProject } from "./stages";
+import { stagesView } from "./stagesView";
+
+// 가짜 자료(실제 회사·금액 아님).
+const L = (date: string, account: string, debit: number, credit: number, code: string | null): JournalLine =>
+  ({ ...line(date, "1", account, debit, credit), projectCode: code, project: code ? `[9][${code}] 가` : "" });
+const P = (code: string, o: Partial<StageProject> = {}): StageProject =>
+  ({ code, name: `행사${code}`, team: "기획팀", quote: 1000, quoteFrom: "견적금액", revenue: 0, cost: 0, done: false, ...o });
+
+const asOf = "20261130";   // 장부일. 잠정 구간 = 2026-10-01 이후.
+
+describe("projectStages", () => {
+  it("단계는 자료로 확인되는 것만: 매출 > 원가 > 지급요청 > 견적", () => {
+    const lines = [L("20260810", "45100", 300, 0, "A"), L("20260910", "40100", 0, 500, "B"), L("20260905", "45100", 200, 0, "B")];
+    const r = projectStages([P("A", { cost: 300 }), P("B", { revenue: 500, cost: 200 }), P("C"), P("D"), P("E", { quote: null })], lines,
+      [{ id: "pay:1", code: "C", amount: 50, date: "20260701" }], asOf);
+    const by = new Map(r.rows.map((x) => [x.code, x]));
+    expect(by.get("A")!.stage).toBe("원가 발생");
+    expect(by.get("A")!.stageWhy).toContain("2026-08-10");
+    expect(by.get("B")!.stage).toBe("매출 발행");
+    expect(by.get("B")!.lastRevenue).toBe("20260910");
+    expect(by.get("C")!.stage).toBe("지급요청만 있음");
+    expect(by.get("D")!.stage).toBe("견적만 있음");
+    expect(by.get("E")!.stage).toBe("자료 없음");
+    // 입금 단계는 없다.
+    expect(r.rows.every((x) => !String(x.stage).includes("입금"))).toBe(true);
+    expect(r.how).toContain("입금 완료");
+  });
+
+  it("멈춘 날 = 장부일 − 마지막 움직임(장부·지급요청 중 늦은 날), 유형", () => {
+    const lines = [L("20260801", "45100", 300, 0, "A"), L("20260701", "40100", 0, 100, "L"), L("20260702", "45100", 400, 0, "L"),
+      L("20260601", "40100", 0, 900, "S"), L("20260601", "45100", 100, 0, "S")];
+    const r = projectStages([P("A", { cost: 300 }), P("L", { revenue: 100, cost: 400 }), P("S", { revenue: 900, cost: 100 }), P("R"), P("Q")], lines,
+      [{ id: "pay:1", code: "R", amount: 10, date: "20260815" }, { id: "pay:2", code: "A", amount: 10, date: "20260901" }], asOf);
+    const by = new Map(r.rows.map((x) => [x.code, x]));
+    expect(by.get("A")!.lastMove).toBe("20260901");     // 지급요청이 장부보다 늦음
+    expect(by.get("A")!.lastMoveFrom).toBe("지급요청");
+    expect(by.get("A")!.days).toBe(90);
+    expect(by.get("A")!.kind).toBe("cost-only");
+    expect(by.get("L")!.kind).toBe("loss");
+    expect(by.get("S")!.kind).toBe("after-sales");
+    expect(by.get("R")!.kind).toBe("request-only");
+    expect(by.get("Q")!.kind).toBe("quote-only");
+    expect(by.get("Q")!.days).toBeNull();
+    expect(by.get("Q")!.stalled).toBeNull();
+    // 기본 정렬: 멈춘 지 오래된 순, 날짜 모름은 맨 뒤.
+    expect(r.rows.map((x) => x.code)).toEqual(["S", "L", "R", "A", "Q"]);
+  });
+
+  it("잠정 구간(전월 1일 이후) 움직임은 날 수와 관계없이 멈춤 아님, 기준일 뒤 줄은 안 봄", () => {
+    const lines = [L("20261001", "45100", 300, 0, "A"), L("20261205", "40100", 0, 1, "A")];
+    const r = projectStages([P("A", { cost: 300 })], lines, [], asOf, { stallDays: 30 });
+    const a = r.rows[0]!;
+    expect(r.provisionalFrom).toBe("20261001");
+    expect(a.lastMove).toBe("20261001");
+    expect(a.days).toBe(60);
+    expect(a.provisional).toBe(true);
+    expect(a.stalled).toBe(false);
+    expect(a.kind).toBeNull();
+  });
+
+  it("기준 날 수는 인자로, 기본 60일", () => {
+    const lines = [L("20260920", "45100", 300, 0, "A")];
+    expect(projectStages([P("A", { cost: 300 })], lines, [], "20261231").rows[0]!.stalled).toBe(true);    // 102일, 잠정 구간(11/1~) 밖
+    expect(projectStages([P("A", { cost: 300 })], lines, [], "20261231", { stallDays: 120 }).rows[0]!.stalled).toBe(false);
+    expect(STALL_DAYS).toBe(60);
+  });
+
+  it("끝난 프로젝트는 빼고 수를 알림, includeDone 이면 넣음", () => {
+    const ps = [P("A"), P("B", { done: true })];
+    const r = projectStages(ps, [], [], asOf);
+    expect(r.included).toBe(1);
+    expect(r.excludedDone).toBe(1);
+    expect(projectStages(ps, [], [], asOf, { includeDone: true }).included).toBe(2);
+  });
+});
+
+describe("어댑터", () => {
+  it("지급요청: pro_num 코드 먼저, 다르면 뺌, 지급요청일 없으면 등록일", () => {
+    const intranet = [{ code: "A", proNum: "11" }, { code: "B", proNum: "22" }];
+    const r = stageRequestsFromRows([
+      { 번호: 1, pro_num: "11", 행사명: "[A] 가", 금액: "1,000", 지급요청일: "2026-08-01" },
+      { 번호: 2, pro_num: "22", 행사명: "[A] 가", 금액: "10" },
+      { 번호: 3, 행사명: "[B] 나", 금액: "20", 등록일: "2026-09-02 10:00" },
+    ], intranet);
+    expect(r.skipped).toBe(1);
+    expect(r.requests).toEqual([
+      { id: "pay:1", code: "A", amount: 1000, date: "20260801" },
+      { id: "pay:3", code: "B", amount: 20, date: "20260902" },
+    ]);
+  });
+
+  it("ProjectResults → StageProject: whole(작년 포함)·끝남", () => {
+    const base = { inIntranet: true, teamCode: "1", team: "기획팀", revenue: 0, cost: 0, profit: 0, rate: null, prior: null, plan: { quote: 500, budget: 1, profit: null, rate: null },
+      budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
+    const res = { projects: [
+      { ...base, code: "A", name: "가", whole: { revenue: 70, cost: 30, profit: 40, rate: null } },
+      { ...base, code: "Z", name: "", inIntranet: false, whole: { revenue: 0, cost: 0, profit: 0, rate: null } },
+    ] };
+    const out = stageProjectsFromResults(res, [{ code: "A", name: "가", quoteFrom: "사전견적" }], (c) => c === "A");
+    expect(out).toEqual([{ code: "A", name: "가", team: "기획팀", quote: 500, quoteFrom: "사전견적", revenue: 70, cost: 30, done: true }]);
+  });
+});
+
+describe("stagesView", () => {
+  it("표: 번호 독립 칸, 숫자 칸 class n, 계산 방법, 끝난 수 알림", () => {
+    const r = projectStages([P("A", { cost: 300 }), P("B", { done: true })], [L("20260801", "45100", 300, 0, "A")], [], asOf);
+    const h = stagesView(r);
+    expect(h).toContain(`<td class="c-code">A</td>`);
+    expect(h).toContain(`<td class="n" data-l="장부 원가">300</td>`);
+    expect(h).toContain(`<details class="how"><summary>계산 방법</summary>`);
+    expect(h).toContain("끝난 프로젝트 1개는 뺐습니다");
+    expect(h).toContain("매출 계산서 발행 여부 확인");
+    expect(h).not.toContain("돈");
+  });
+});

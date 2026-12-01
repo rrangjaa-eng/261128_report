@@ -15,6 +15,7 @@ describe("오늘 할 일(2026-12-01 시안)", () => {
     expect(adviceKind("ar-x").kind).toBe("미수");
     expect(adviceKind("fw-low").kind).toBe("자금");
     expect(adviceKind("o-check").kind).toBe("점검");
+    expect(adviceKind("chk-장부-합계").act).toBe("그 줄 보기");
     expect(adviceKind("proj-26014").kind).toBe("손익·프로젝트");
   });
   it("거르기·끝내기 단추와 지난 기한 표시", () => {
@@ -24,6 +25,7 @@ describe("오늘 할 일(2026-12-01 시안)", () => {
     expect(h).toContain("11/28(토) 지남");
     expect(h).toContain('data-todo-done="a"');
     expect(h).toContain('data-tf="보고·세금"');
+    expect(renderToday([{ id: "c", kind: "점검", title: "거래처 잇기", acts: [{ label: "잇기", fix: "trades|x" }] }], t, 0, "all")).toContain('data-todo-fix="trades|x"');
     expect(renderToday([], t, 0, "all")).toContain("지금 할 일이 없습니다");
   });
 });

@@ -10,6 +10,8 @@ import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
+import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
+import type { HintAccount } from "../calc/tradehints";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 
 const MIN_CASH = "minCash";
@@ -40,6 +42,8 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   const part = el.closest<HTMLElement>(".opart")?.dataset.opart ?? null;
   if (part) showPart(root, part);
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+  // 점검 줄이면 바로 아래 「건별로 보기」도 펼친다(제안 1)
+  if (el.matches("tr.check")) el.nextElementSibling?.querySelectorAll("details").forEach((d) => { d.open = true; });
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
   el.scrollIntoView?.({ block: "center" });
@@ -49,7 +53,8 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
 /** onChange: 여기서 바꾼 값(직접 정한 것·최소 보유현금·팀 목표)을 저장하고 이 칸을 다시 계산한 뒤 부른다.
  *  그 값을 쓰는 다른 모든 화면을 다시 그리는 데 쓴다(main.ts → recalc.ts). */
 /** corpTax: 결산 칸이 만든 법인세·지방소득세·중간예납 납부 일정(예상 출금). */
-export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => []) {
+/** accounts: 거래처 계좌(지급 화면과 같은 /api/accounts). 못 읽었으면 null — 거래처 잇기 후보(계좌 일치) 없이 예전과 같다. */
+export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null) {
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
@@ -62,6 +67,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let loaded = false;
   const st: ViewState = { added: new Set() };
   let part: OwnPart = "todo";
+  // 자금 가정(이 화면에서만 보는 계산): 저장하지 않는다. 다시 그려도 넣은 가정과 펼침은 그대로 둔다.
+  let whatIf: WhatIf = NO_WHATIF;
   // 찾기·거르기·정렬 상태(표마다). 다시 그려도(직접 고친 뒤 등) 그대로 둔다.
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
@@ -74,30 +81,64 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       return;
     }
     const y = scrollY;
+    const wiOpen = !!el.querySelector<HTMLDetailsElement>("#r-o-whatif")?.open;
     el.innerHTML = renderOwn(data.model, st, part);
     // 빠진 것은 「할 일」 맨 위(먼저 보는 부분), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
     if (data.missing.length) el.querySelector('.opart[data-opart="todo"]')?.insertAdjacentHTML("afterbegin",
       `<details class="own-missing" role="note"><summary><b>계산에 빠진 것 ${data.missing.length}가지</b> <span class="meta">눌러서 보기</span></summary><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`);
     el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
-      `<form class="own-set no-print" id="own-set"><label for="own-min">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
+      `<form class="own-set no-print" id="own-set"><label for="own-min" id="r-mincash">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
     // 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선).
     const ls = data.model.loans ?? [];
     if (ls.length) el.querySelector("#own-set")?.insertAdjacentHTML("afterend",
       `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption>차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
         `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${won(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
           x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 넣은 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 씁니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
+    el.querySelector('.opart[data-opart="cash"] section')?.insertAdjacentHTML("beforeend", whatIfBlock(data.model, st, whatIf, wiOpen));
     ft.applyAll();
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }
+    syncCheck();
   }
+
+  // 점검 목록·내용 나란히(넓은 화면, 2026-12-02 사용자 「점검 탭 계속 스크롤해서 불편」): 왼쪽 목록에서 고르면 오른쪽에 건별 내용.
+  // 좁은 화면은 예전처럼 줄 아래 「건별로 보기」.
+  const wideChk = matchMedia("(min-width: 1100px)");
+  let chkSel = "";
+  function syncCheck() {
+    const aside = el.querySelector<HTMLElement>(".chk-detail");
+    if (!aside) return;
+    if (!wideChk.matches) { aside.innerHTML = ""; return; }
+    const target = el.querySelector<HTMLElement>("tr.check.is-target");
+    if (target) chkSel = target.dataset.check ?? chkSel;
+    const rows = Array.from(el.querySelectorAll<HTMLElement>(".chk-md tr.check"));
+    const tr = rows.find((x) => x.dataset.check === chkSel && !x.hidden) ?? rows.find((x) => !x.hidden && x.offsetParent !== null) ?? rows[0];
+    if (!tr) { aside.innerHTML = ""; return; }
+    chkSel = tr.dataset.check ?? "";
+    rows.forEach((x) => x.classList.toggle("is-sel", x === tr));
+    const sub = tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector("td")?.innerHTML ?? "" : "";
+    const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
+    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${sub || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
+    aside.querySelectorAll("details").forEach((d) => { d.open = true; });
+    aside.scrollTop = 0;
+  }
+  wideChk.addEventListener?.("change", syncCheck);
+  el.addEventListener("input", (e) => { if ((e.target as HTMLElement).closest(".chk-md")) setTimeout(syncCheck, 0); });
+  el.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement, tr = t.closest<HTMLElement>(".chk-md tr.check");
+    if (t.closest(".chk-md .ft-chips, .chk-md th")) { setTimeout(syncCheck, 0); return; }
+    if (!tr || !wideChk.matches || t.closest("button, a, input, select, summary")) return;
+    chkSel = tr.dataset.check ?? ""; el.querySelectorAll(".chk-md tr.check.is-target").forEach((x) => x.classList.remove("is-target"));
+    syncCheck();
+  });
 
   function rebuild(keep = false) {
     // 고친 뒤에는 보던 자리와 펼쳐 둔 「건별로 보기」를 그대로 둔다.
     // 점검 줄(tr[data-check]) 바로 아래 줄에 「건별로 보기」가 있다.
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
-    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState }); }
+    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState, accounts: accounts() }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
@@ -127,12 +168,17 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   // 고르는 창: 위에 「이 건」(잇는 쪽 원자료), 아래에 「고를 것」(후보와 비교할 근거). 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).
   function openFix(kind: FixKind, key: string) {
-    const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog");
+    // 창은 본문 밖(body)으로 옮겨 연다: 오늘 할 일에서 열 때 점검 칸이 숨어 있어도 보이게(제안 2).
+    const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog") ?? document.querySelector<HTMLDialogElement>("body > #fix-dialog");
     if (!dlg || !data) return;
+    document.querySelectorAll<HTMLDialogElement>("body > #fix-dialog").forEach((d) => { if (d !== dlg && !d.open) d.remove(); });
+    if (dlg.parentElement !== document.body) document.body.append(dlg);
     const opt = data.fixOptions, sub = opt.subjects[`${kind}|${key}`];
     const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", seen: "확인함(문제 없음)" };
     const search = kind === "trades" || kind === "projects";
-    const items = kind === "trades" ? opt.trades : kind === "projects" ? opt.projects : kind === "planPairs" ? opt.plans[key] ?? [] : kind === "vouchers" ? opt.vouchers[key] ?? [] : [];
+    // 거래처: 계좌가 일치한 후보(있으면)를 맨 위에, 나머지 거래처는 그 아래(같은 코드는 한 번만).
+    const hints = kind === "trades" ? opt.tradeHints?.[key] ?? [] : [];
+    const items = kind === "trades" ? [...hints, ...opt.trades.filter((t) => !hints.some((h) => h.v === t.v))] : kind === "projects" ? opt.projects : kind === "planPairs" ? opt.plans[key] ?? [] : kind === "vouchers" ? opt.vouchers[key] ?? [] : [];
     const find = items.map((i) => `${i.label} ${i.sub ?? ""}`.toLowerCase());
     const MAX = 30;
     const list = (q: string) => {
@@ -158,7 +204,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (kind === "seen") { void saveFix("seen", key, { at }); return; }
       if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
       if (!pick) return;
-      if (kind === "trades") void saveFix("trades", key, { code: pick, name: opt.trades.find((t) => t.v === pick)?.name ?? "", at });
+      if (kind === "trades") void saveFix("trades", key, { code: pick, name: items.find((t) => t.v === pick)?.name ?? "", at });
       else if (kind === "projects") void saveFix("projects", key, { proNum: pick, at });
       else if (kind === "planPairs") void saveFix("planPairs", key, { key: pick, at });
       else void saveFix("vouchers", key, { key: pick, at });
@@ -184,6 +230,27 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       showPart(el, part);
     }
   });
+  // 자금 가정: 넣는 대로 결과만 바꾼다(전체를 다시 그리지 않아 넣던 칸이 그대로 있다).
+  const showWhatIf = (w: WhatIf) => {
+    if (!data) return;
+    whatIf = w;
+    const out = el.querySelector("#whatif-out");
+    if (out) out.innerHTML = whatIfResult(data.model, st, whatIf);
+  };
+  el.addEventListener("input", (e) => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>("form#whatif");
+    if (!f || !data) return;
+    const fd = new FormData(f);
+    showWhatIf(readWhatIf((n) => (fd.has(n) ? String(fd.get(n)) : null), data.model));
+  });
+  el.addEventListener("reset", (e) => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>("form#whatif");
+    if (!f) return;
+    // 넣었던 값이 칸의 처음 값으로 남아 있을 수 있어 직접 비운다.
+    e.preventDefault();
+    f.querySelectorAll<HTMLInputElement>("input").forEach((i) => { i.value = i.type === "date" ? i.min : ""; });
+    showWhatIf(NO_WHATIF);
+  });
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     const pay = t.dataset.pay, req = t.dataset.req;
@@ -200,6 +267,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   });
   el.addEventListener("submit", async (e) => {
     const f = (e.target as HTMLElement).closest("form");
+    if (f?.id === "whatif") { e.preventDefault(); return; }
     if (f?.id === "own-targets") {
       e.preventDefault();
       const y = today().slice(0, 4), next: Record<string, number> = {};
@@ -235,12 +303,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     rebuild();
     onChange("settings");
   });
-  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; } });
+  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; syncCheck(); } });
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
     state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState }),
     fixes: () => fixes,
+    /** 오늘 할 일의 [잇기]·[짝 고르기] 등: 점검 화면과 같은 고르기 창을 바로 연다(제안 2). */
+    openFix(kind: FixKind, key: string) { openFix(kind, key); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
     setPart(p: OwnPart) { part = p; showPart(el, p); },
     loadFixes,

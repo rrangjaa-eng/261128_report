@@ -1,0 +1,84 @@
+// 화면 검사용 가짜 자료. 가상 회사 「가나다상사」(web/src/mock/sample.ts 와 같은 가상 거래처·프로젝트 이름),
+// 줄 모양은 web/src/report/fromCalc.test.ts 의 손자료와 같다. 실제 회사·금액·사람과 관계없다.
+// 날짜는 검사하는 날 기준(올해 1월 ~ 이번 달)으로 만든다 — 날짜가 지나도 「이번 달」 화면이 비지 않게.
+
+const M = 1_000_000;
+const pad = (n) => String(n).padStart(2, "0");
+
+// 가상 프로젝트(코드·이름·거래처·팀). sample.ts 의 이름을 줄여 쓴다.
+const PROJECTS = [
+  { code: "P01", name: "봄 신제품 발표회", client: "하늘전자", trade: "9001", dept: "[0001]기획1팀", rev: 18 * M, cost: 13 * M },
+  { code: "P02", name: "지역 축제 운영", client: "푸른시청", trade: "9002", dept: "[0001]기획1팀", rev: 32 * M, cost: 26 * M },
+  { code: "P03", name: "산업 박람회 부스", client: "들녘식품", trade: "9003", dept: "[0002]기획2팀", rev: 14 * M, cost: 10 * M },
+  { code: "P04", name: "모터쇼 전시관", client: "별빛자동차", trade: "9004", dept: "[0002]기획2팀", rev: 46 * M, cost: 38 * M },
+  { code: "P05", name: "홍보 영상 제작", client: "바다건설", trade: "9005", dept: "[0003]디자인팀", rev: 4 * M, cost: 3 * M },
+];
+const VENDOR = { trade: "9100", name: "가상외주" };
+
+const j = (d, no, seq, acct, nm, dr, cr, t = "", tn = "", pj = "", dept = "") =>
+  ({ da_date: d, no_acct: String(no), sq_acttax2: String(seq), cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr,
+    cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "", nm_dept: dept });
+
+/** 오늘(Date) → 확장 getAll 이 돌려주는 Captures 모양 { 이름: { label, parts: { 열쇠: { at, rows, info? } } } }. */
+export function makeCaptures(now = new Date()) {
+  const Y = now.getFullYear(), curM = now.getMonth() + 1;
+  const at = now.toISOString();
+  const lastDay = (m) => new Date(Date.UTC(Y, m, 0)).getUTCDate();
+  const ymd = (m, d) => `${Y}${pad(m)}${pad(Math.min(d, lastDay(m)))}`;
+  const rows = [];
+  let no = 1, seq = 1, cash = 0, ar = 0;
+  const opening = 300 * M;
+  for (let m = 1; m <= curM; m++) {
+    PROJECTS.forEach((p, i) => {
+      if ((m + i) % 2) return;   // 달마다 프로젝트 몇 개만
+      const pj = `[W${i + 1}][${p.code}] ${p.name}`, rev = p.rev / 4, cost = p.cost / 4;
+      rows.push(j(ymd(m, 5 + i), no, seq++, "10800", "외상매출금", rev, 0, p.trade, p.client, pj, p.dept), j(ymd(m, 5 + i), no++, seq++, "40100", "용역매출", 0, rev, p.trade, p.client, pj, p.dept));
+      ar += rev;
+      rows.push(j(ymd(m, 12 + i), no, seq++, "45500", "외주용역비", cost, 0, VENDOR.trade, VENDOR.name, pj, p.dept), j(ymd(m, 12 + i), no++, seq++, "10300", "보통예금", 0, cost, VENDOR.trade, VENDOR.name, "", p.dept));
+      cash -= cost;
+      if (m < curM) {   // 지난 달 매출은 입금됨
+        rows.push(j(ymd(m, 25), no, seq++, "10300", "보통예금", rev, 0, p.trade, p.client), j(ymd(m, 25), no++, seq++, "10800", "외상매출금", 0, rev, p.trade, p.client));
+        cash += rev; ar -= rev;
+      }
+    });
+    // 판관비(프로젝트 없음): 급여·임차료
+    rows.push(j(ymd(m, 20), no, seq++, "80200", "직원급여", 6 * M, 0), j(ymd(m, 20), no++, seq++, "10300", "보통예금", 0, 6 * M));
+    rows.push(j(ymd(m, 1), no, seq++, "81900", "지급임차료", 1 * M, 0, "9200", "가상빌딩"), j(ymd(m, 1), no++, seq++, "10300", "보통예금", 0, 1 * M, "9200", "가상빌딩"));
+    cash -= 7 * M;
+    // 영업외수익(이자)
+    rows.push(j(ymd(m, 28), no, seq++, "10300", "보통예금", 50_000, 0), j(ymd(m, 28), no++, seq++, "90100", "이자수익", 0, 50_000));
+    cash += 50_000;
+  }
+  const asOf = ymd(curM, now.getDate());
+  const nm = curM === 12 ? 1 : curM + 1, ny = curM === 12 ? Y + 1 : Y;
+  const planDate = (d) => `${ny}${pad(nm)}${pad(d)}`;
+  return {
+    wehago_journal: { label: "분개장", parts: { [`${Y}`]: { at, rows } } },
+    wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [
+      { cd_acctit: "10300", nm_acctit: "보통예금", llp: opening + cash, rrp: 0 },
+      { cd_acctit: "10800", nm_acctit: "외상매출금", llp: ar, rrp: 0 },
+    ], info: { 기준일: asOf } } } },
+    wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [
+      { cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: opening },
+    ] } } },
+    wehago_plan_detail: { label: "자금계획", parts: { [`date=${ny}${pad(nm)}&cd_fitem=1`]: { at, rows: [
+      { date: planDate(4), yn_inout: "지급", nm_fitem: "외주비", cd_trade: VENDOR.trade, nm_trade: VENDOR.name, mn_fplan: String(3 * M) },
+      { date: planDate(10), yn_inout: "입금", nm_fitem: "매출", cd_trade: PROJECTS[0].trade, nm_trade: PROJECTS[0].client, mn_fplan: String(5 * M) },
+      { date: planDate(18), yn_inout: "입금", nm_fitem: "매출", cd_trade: PROJECTS[3].trade, nm_trade: PROJECTS[3].client, mn_fplan: String(8 * M) },
+    ] } } },
+    intranet_projects: { label: "프로젝트", parts: { p: { at, rows: PROJECTS.map((p, i) => ({
+      행사명: `[${p.code}] ${p.name}`, 클라이언트: p.client, 팀: p.dept.replace(/^\[\d+\]/, ""), 행사일: `${Y}-${pad(Math.min(curM, 1 + i * 2))}-10`,
+      계산서: "발행", 견적금액: String(p.rev), 실행가: String(p.cost), pro_num: String(100 + i),
+    })) } } },
+    intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      { 번호: "1", 파트너: VENDOR.name, 금액: String(3 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "1" },
+      // 장부·자금계획에 없는 거래처(이름으로 잇지 않음) → 점검 「거래처 잇기」와 오늘 할 일 [잇기]
+      { 번호: "2", 파트너: "가짜상사(미등록)", 금액: String(1 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "1" },
+    ] } } },
+  };
+}
+
+/** /api/latest 가 돌려주는 백업 파일(web/src/backup/format.ts Backup) — 읽기 전용 보기용. */
+export function makeLatest(now = new Date()) {
+  return { kind: "report-261128-backup", version: 1, madeAt: now.toISOString(), extension: makeCaptures(now), uploads: {} };
+}

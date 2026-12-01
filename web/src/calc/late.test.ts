@@ -71,4 +71,12 @@ describe("lateEntries (늦게 들어오는 비용)", () => {
     expect(lateEvidence(base, "card:가상카드", "202610")).toHaveLength(1);
     expect(lateEvidence(base, "sga:801", "202610")).toHaveLength(1);
   });
+  it("미지급금 거래처: 원가(행사) 매입은 매달 전표로 보지 않고, 판관비 전표의 미지급금만 봄", () => {
+    const more = ["07", "08", "09"].flatMap((m) => [
+      L(`2026${m}10`, "64400", 150_000, 0, "V1", "소품가게", "행사소품비"), L(`2026${m}10`, "25300", 0, 165_000, "V1", "소품가게"),
+      L(`2026${m}11`, "83100", 150_000, 0, "V2", "관리업체", "지급수수료"), L(`2026${m}11`, "25300", 0, 165_000, "V2", "관리업체"),
+    ]);
+    const ap = lateEntries([...base, ...more], "20261115").findings.filter((f) => f.key.startsWith("ap:"));
+    expect(ap.map((f) => [f.label, f.month, f.kind])).toEqual([["관리업체 미지급금", "202610", "없음"]]);
+  });
 });

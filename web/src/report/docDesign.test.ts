@@ -54,3 +54,16 @@ describe("연간 보고", () => {
     expect(body).not.toContain("<th>달</th>");
   });
 });
+
+describe("주간 보고 제목에 기간(사용자 2026-12-02: 월간·연간과 같은 꼴)", () => {
+  it("「2026년 12월 1주차 주간 자금 보고」: 그 주 목요일이 든 달의 몇째 주", async () => {
+    const { makeSample } = await import("../mock/sample");
+    const { renderCeoWeek, weekLabel } = await import("./docs");
+    const m = makeSample();
+    expect(renderCeoWeek(m, { added: new Set() })).toContain(`<h1 class="kdoc-title">${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고</h1>`);
+    expect(weekLabel("2026-11-30")).toBe("2026년 12월 1주차");   // 목요일 12.3
+    expect(weekLabel("2026-11-23")).toBe("2026년 11월 4주차");   // 목요일 11.26
+    expect(weekLabel("2026-12-28")).toBe("2026년 12월 5주차");   // 목요일 12.31
+    expect(weekLabel("2027-01-01")).toBe("2026년 12월 5주차");   // 금요일이어도 그 주 목요일 기준
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createServer } from "node:http";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeHandler } from "../app.mjs";
@@ -12,6 +12,8 @@ const check = async (h) => (h["x-test"] === "me" ? { ok: true, email: "me@exampl
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "dist-"));
   await writeFile(join(dir, "index.html"), "<h1>hi</h1>");
+  await mkdir(join(dir, "download"));
+  await writeFile(join(dir, "download", "report-extension-1.2.3.zip"), "PK");
   server = createServer(makeHandler({ check, root: dir, lawOc: "testoc", law }));
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -33,6 +35,18 @@ describe("서버", () => {
   it("POST 는 받지 않는다", async () => {
     expect((await fetch(base + "/", { method: "POST", headers: { "x-test": "me" } })).status).toBe(405);
   });
+});
+
+describe("확장 zip 내려받기", () => {
+  it("본인이 아니면 403", async () => { expect((await get("/download/report-extension-1.2.3.zip", false)).status).toBe(403); });
+  it("본인이면 200과 내려받기 머리글", async () => {
+    const r = await get("/download/report-extension-1.2.3.zip");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("application/zip");
+    expect(r.headers.get("content-disposition")).toBe('attachment; filename="report-extension-1.2.3.zip"');
+    expect(await r.text()).toBe("PK");
+  });
+  it("다른 파일에는 내려받기 머리글이 없다", async () => { expect((await get("/")).headers.get("content-disposition")).toBeNull(); });
 });
 
 describe("/api/law-oc (조문은 확장이 이 PC 에서 받는다 — 서버는 OC 만 준다)", () => {
@@ -147,5 +161,27 @@ describe("/api/accounts", () => {
     const r = await fetch(`http://127.0.0.1:${s2.address().port}/api/accounts`, { headers: { "x-test": "me" } });
     s2.close();
     expect(r.status).toBe(503);
+  });
+});
+
+describe("올려 둔 최신 자료 읽기(/api/latest)", () => {
+  const serve = async (latest, fn) => {
+    const d = await mkdtemp(join(tmpdir(), "dist-"));
+    const s = createServer(makeHandler({ check, root: d, latest }));
+    await new Promise((r) => s.listen(0, r));
+    try { await fn(`http://127.0.0.1:${s.address().port}`); } finally { s.close(); await rm(d, { recursive: true }); }
+  };
+  it("본인만, 압축된 채로 내려 준다", async () => {
+    const { gzipSync } = await import("node:zlib");
+    await serve(async () => ({ status: 200, gz: gzipSync(Buffer.from('{"kind":"x"}')) }), async (b) => {
+      expect((await fetch(`${b}/api/latest`)).status).toBe(403);
+      const r = await fetch(`${b}/api/latest`, { headers: { "x-test": "me" } });
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ kind: "x" });
+    });
+  });
+  it("저장 칸이 없으면 503, 자료가 없으면 404", async () => {
+    await serve(undefined, async (b) => { expect((await fetch(`${b}/api/latest`, { headers: { "x-test": "me" } })).status).toBe(503); });
+    await serve(async () => ({ status: 404, error: "없음" }), async (b) => { expect((await fetch(`${b}/api/latest`, { headers: { "x-test": "me" } })).status).toBe(404); });
   });
 });

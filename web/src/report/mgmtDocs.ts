@@ -3,7 +3,7 @@
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
-import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState } from "./docs";
+import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel } from "./docs";
 import { expectedCarry, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
@@ -427,7 +427,7 @@ function finish(screen: MgmtScreen, m: ReportModel, ctx: MgmtCtx, o: { kind: str
 
 export function renderMgmtWeek(m: ReportModel, st: ViewState, ctx: MgmtCtx): MgmtDoc {
   const end = m.fourWeeks.weeks.at(-1)?.to ?? m.fourWeeks.payDate;
-  return finish("week", m, ctx, { kind: "경영-주간", title: "주간 경영관리 보고(대표 보고 근거)", period: `${dot(m.fourWeeks.weeks[0]?.from ?? m.asOf)} ~ ${dot(end)} (4주)`,
+  return finish("week", m, ctx, { kind: "경영-주간", title: `${m.fourWeeks.weeks[0] ? `${weekLabel(m.fourWeeks.weeks[0].from)} ` : ""}주간 경영관리 보고(대표 보고 근거)`, period: `${dot(m.fourWeeks.weeks[0]?.from ?? m.asOf)} ~ ${dot(end)} (4주)`,
     body: () => item(1, `${day(m.fourWeeks.payDate)} 출금`, weekPay(m, st)) + item(2, "향후 4주 자금", weekCash(m, st)) + item(3, "매출채권", receivables(m)) + item(4, "이번 달 매출", salesBasis(m, 0)) });
 }
 

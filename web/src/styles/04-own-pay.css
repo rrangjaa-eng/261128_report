@@ -1,0 +1,93 @@
+/* 본인 확인표(실제 자료): 빠진 것 안내와 최소 보유현금 입력 */
+.own-missing { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid #8a4b00; background: none; font-size: 14px; }
+.own-missing ul { margin: 4px 0 0; padding-left: 18px; }
+.own-set { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 4px 0 14px; font-size: 14px; }
+.own-set label { font-weight: 600; }
+.own-loans { margin: 4px 0 14px; font-size: 14px; }
+.own-loans-t { width: 100%; border-collapse: collapse; margin: 0 0 6px; border-top: 1px solid var(--rule); }
+.own-loans-t caption { text-align: left; font-weight: 600; padding-bottom: 6px; }
+.own-loans-t thead th { background: var(--head, #f1f1f1); font-weight: 600; font-size: 13px; }
+.own-loans-t th, .own-loans-t td { border: 0; border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: middle; }
+.own-loans-t .n { text-align: right; font-variant-numeric: tabular-nums; }
+.own-loans-t input, .own-loans-t select { font: inherit; min-height: 36px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; }
+.own-loans .sub { display: block; color: var(--muted); font-size: 12.5px; }
+.own-set input { font: inherit; min-height: 36px; width: 170px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+/* 팀 목표 넣기: 팀마다 한 줄(이름 · 금액 · 원), 저장은 맨 아래 */
+.own-goals { display: grid; gap: 6px; margin: 8px 0 4px; max-width: 420px; font-size: 14px; }
+.own-goals label { display: grid; grid-template-columns: minmax(6em, 1fr) minmax(0, 170px) auto; gap: 8px; align-items: center; }
+.own-goals label span:first-child { font-weight: 600; }
+.own-goals input { font: inherit; min-height: 36px; width: 100%; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+.own-goals .tool-btn { justify-self: start; }
+/* 지급: 대량이체 파일 */
+.transfer h3 { font-size: 15px; font-weight: 700; margin: 18px 0 0; }
+.transfer .warn, .transfer h3.warn { color: var(--warn); }
+.transfer .sub { display: block; font-size: 12px; color: var(--muted); }
+.transfer .chk { width: 2.5em; text-align: center; }
+.transfer .chk input { width: 18px; height: 18px; }
+.transfer .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pay-date { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.pay-date input { font: inherit; min-height: 40px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; }
+.pay-act { margin-top: 14px; }
+.tool-btn.is-main { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; cursor: pointer; margin-top: 14px; }
+.pay-result ul { margin: 10px 0 0; padding-left: 18px; font-size: 14px; }
+@media (max-width: 480px) { .transfer th, .transfer td { padding: 6px 4px; } }
+.transfer tfoot th, .transfer tfoot td { background: none; border-top: 1px solid var(--ink); }
+/* 지급: 저장된 거래처 계좌로 바로 넣기·나누기(2026-12-01) */
+.transfer .act { text-align: right; white-space: nowrap; }
+.transfer .act .tool-btn + .tool-btn { margin-left: 6px; }
+.tool-btn.is-small { min-height: 36px; padding: 0 10px; font-size: 13px; }
+.tool-btn.is-danger { color: var(--bad); border-color: var(--bad); }
+.pay-form-row > td { background: var(--head); padding: 12px; }
+.pay-form { display: grid; gap: 10px; }
+.pay-form-head { margin: 0; font-size: 14px; }
+.pay-fields { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 10px; }
+.pay-fields label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.pay-form input:not([type=checkbox]) { font: inherit; font-weight: 400; min-height: 44px; width: 100%; box-sizing: border-box; padding: 4px 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; }
+.pay-form .tool-row .tool-btn.is-main { margin-top: 0; }
+.pay-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 40px; }
+.pay-check input { width: 18px; height: 18px; }
+.pay-split { width: 100%; }
+.pay-split td { background: #fff; }
+.pay-split input { text-align: right; font-variant-numeric: tabular-nums; max-width: 12em; }
+.pay-split select { font: inherit; min-height: 44px; width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; }
+.pay-split td.act { width: 1%; white-space: nowrap; }
+.pay-split-tools { align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.pay-even { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.pay-even label { display: inline-flex; align-items: center; gap: 6px; }
+.pay-form .pay-even input { width: 4em; min-height: 36px; text-align: right; }
+.pay-mains { margin: 0; font-size: 13px; }
+.pay-left { margin: 0; font-size: 14px; color: var(--ink); }
+.pay-main { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--ink); border-radius: 3px; vertical-align: 1px; }
+.pay-make-row { align-items: center; gap: 8px 12px; }
+.pay-make-row .tool-btn.is-main { min-height: 48px; padding: 0 22px; font-size: 15px; }
+.pay-saved { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pay-saved > summary { cursor: pointer; font-size: 15px; min-height: 40px; display: flex; align-items: center; gap: 6px; list-style: none; }
+.pay-saved > summary::-webkit-details-marker { display: none; }
+.pay-saved > summary::before { content: "▸"; color: var(--muted); }
+.pay-saved[open] > summary::before { content: "▾"; }
+.pay-saved.is-empty h3 { margin-top: 0; }
+.pay-saved .tool-row { margin-top: 10px; }
+@media (max-width: 560px) {
+  .pay-fields { grid-template-columns: 1fr; }
+  .pay-out thead { display: none; }
+  .pay-out, .pay-out tbody { display: block; }
+  .pay-out > tbody > tr:not(.pay-form-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .pay-out > tbody > tr:not(.pay-form-row) > td { display: block; border: 0; padding: 0; }
+  .pay-out > tbody > tr > td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 13px; }
+  .pay-out > tbody > tr > td.act { grid-column: 1 / -1; text-align: left; white-space: normal; }
+  .pay-out > tbody > tr > td.act:empty { display: none; }
+  .pay-out .pay-form-row { display: block; }
+  .pay-out .pay-form-row > td { display: block; }
+  .pay-saved .ft-stack tbody > tr[data-ft-row] > td.act { grid-column: 1 / -1; text-align: left; white-space: normal; display: flex; gap: 8px; }
+  .pay-saved .act .tool-btn + .tool-btn { margin-left: 0; }
+  .pay-split tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pay-split td:first-child { grid-column: 1 / -1; }
+  .pay-split td.act { align-self: center; }
+  .pay-split td { display: block; border: 0; padding: 0; background: none; text-align: left; }
+  .pay-split input { max-width: none; }
+}
+@media print { .kdoc .grid th, .kdoc .grid td { padding-top: 3px; padding-bottom: 3px; } .kdoc .item { margin-top: 14px; } }
+.closing-check { margin: 12px 0 4px; }
+.closing-check h4 { margin: 0; font-size: 14px; }
+.check.is-unknown .check-state { color: #8a4b00; }
+

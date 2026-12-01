@@ -49,6 +49,7 @@ const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); retu
  * - 끝난 달: 앞 석 달 모두 있었고 평균이 10만 원 이상인데 그달 0 → '없음'. 판관비 계정은 평균의 30% 이하도 '적음'.
  * - 진행 중인 달: 앞 석 달 모두 있었는데 이번 달 아직 없고, 보통 들어오던 날(앞 석 달 마지막 전표일의 가운데) + 5일이 지남 → '아직 없음'.
  * 원가 계정(451~799)은 보지 않는다(행사에 따라 달마다 다름, 프로젝트·지급 요청 쪽에서 봄). 감가상각은 따로 나눠 잡으므로 뺀다.
+ * 미지급금 거래처도 같은 전표(날짜+전표번호)에 판관비 줄이 있는 것만 본다(원가 매입 미지급금은 뺌).
  */
 export function lateEntries(lines: JournalLine[], asOf: string, history: JournalLine[] = []): { months: LateMonth[]; findings: LateFinding[]; check: CheckResult } {
   type Cell = { amount: number; lastDay: number };
@@ -60,6 +61,10 @@ export function lateEntries(lines: JournalLine[], asOf: string, history: Journal
     c.amount += v; c.lastDay = Math.max(c.lastDay, +l.date.slice(6, 8));
     s.per.set(m, c);
   };
+  // 미지급금 거래처는 같은 전표에 판관비 줄이 있을 때만 본다. 원가(행사) 매입은 행사에 따라 달마다 달라 「매달 있던 전표」가 아니다.
+  const vkey = (l: JournalLine) => `${l.date}|${l.voucher}`;
+  const sgaVouchers = new Set<string>();
+  for (const l of [...history, ...lines]) if (plSection(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation")) sgaVouchers.add(vkey(l));
   for (const l of [...history, ...lines]) {
     if (l.date > asOf) continue;
     if (plSection(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation")) {
@@ -69,7 +74,7 @@ export function lateEntries(lines: JournalLine[], asOf: string, history: Journal
       // 카드 전표는 미지급금(253)이나 미지급비용(262, 예전 프로그램 실제 자료)에 들어온다.
       const card = cardCompany(l.tradeName), t = tradeKey(l.tradeCode);
       if (card) add(`card:${card}`, `${card} 카드(카드사 합계)`, l, l.credit);
-      else if (t && inGroup(l.account, "accrued")) add(`ap:${t}`, `${l.tradeName || t} 미지급금`, l, l.credit);
+      else if (t && inGroup(l.account, "accrued") && sgaVouchers.has(vkey(l))) add(`ap:${t}`, `${l.tradeName || t} 미지급금`, l, l.credit);
     }
   }
 

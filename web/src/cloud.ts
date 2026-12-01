@@ -1,7 +1,7 @@
 // 모은 자료를 본인 구글 클라우드 버킷에 둔다(서버 /api/save, 본인 로그인만).
 // Claude 가 읽기 전용 계정으로 직접 확인하려는 것. 내용은 「백업 파일 받기」와 같다(계좌는 은행·끝 4자리만, 거래처계좌.csv 는 안 올림).
 import type { Captures } from "./localstore";
-import { makeBackup } from "./backup/format";
+import { makeBackup, readBackup, type Backup } from "./backup/format";
 
 export type CloudResult = { ok: true; saved: boolean; at: string } | { ok: false; error: string };
 
@@ -37,4 +37,36 @@ export function cloudLine(r: CloudResult | null, timeText: string): string {
   if (!r) return "";
   if (!r.ok) return `내 구글 클라우드에 올리지 못했습니다(${r.error}). 자료는 이 PC에 그대로 있습니다.`;
   return r.saved ? `내 구글 클라우드에 올렸습니다(${timeText}).` : `내 구글 클라우드 자료와 같습니다(${timeText} 확인).`;
+}
+
+/** 올려 둔 최신 자료를 읽는다(제안 2: 확장이 없는 기기의 읽기 전용 보기). 서버 /api/latest, 본인 로그인만. */
+export type CloudView = { ok: true; backup: Backup } | { ok: false; error: string };
+export async function loadCloudView(get: () => Promise<{ status: number; text: () => Promise<string> }> = () => fetch("/api/latest", { credentials: "same-origin" })): Promise<CloudView> {
+  try {
+    const r = await get();
+    if (r.status !== 200) return { ok: false, error: r.status === 404 ? "올려 둔 자료가 없습니다" : `응답 ${r.status}` };
+    const b = readBackup(await r.text());
+    return b.ok ? { ok: true, backup: b.backup } : { ok: false, error: b.error };
+  } catch (e) {
+    return { ok: false, error: String((e as Error).message ?? e) };
+  }
+}
+
+/** 읽기 전용 보기에서 저장소 값 대신 쓸 것: 백업에 든 본인이 정한 값(설정·대표 보고 고친 값·점검에서 정한 것). */
+export function viewValues(b: Backup, keys: { edits: string; fixes: string }): Map<string, unknown> {
+  const m = new Map<string, unknown>(Object.entries(b.settings ?? {}));
+  if (b.reportEdits) m.set(keys.edits, b.reportEdits);
+  if (b.checkFixes) m.set(keys.fixes, b.checkFixes);
+  return m;
+}
+
+/** 읽기 전용 저장소: 읽기는 백업 값 먼저(없으면 이 기기 값), 쓰기는 메모리에만(이 기기 저장소도 클라우드도 바꾸지 않는다). */
+export function viewBackend<B extends { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> }>(disk: B): B & { viewOnly(values: Map<string, unknown>): void; isView(): boolean } {
+  let mem: Map<string, unknown> | null = null;
+  return { ...disk,
+    get: async (k: string) => (mem?.has(k) ? structuredClone(mem.get(k)) : disk.get(k)),
+    set: async (k: string, v: unknown) => { if (mem) mem.set(k, structuredClone(v)); else await disk.set(k, v); },
+    viewOnly(values: Map<string, unknown>) { mem = new Map(values); },
+    isView: () => mem !== null,
+  };
 }
