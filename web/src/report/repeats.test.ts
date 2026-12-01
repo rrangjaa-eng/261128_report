@@ -62,7 +62,7 @@ describe("같은 건이 한 표에 두 번 나오지 않는다", () => {
     expect(m.checks.find((c) => c.title.startsWith("0원 자금계획"))?.detail).toBe("1줄(들고 나는 돈 없음)");
   });
 
-  it("지난달 나간 돈: 거래처코드로 묶음(앞 0만 다른 코드는 같은 거래처, 이름이 같은 다른 거래처는 코드를 붙여 나눔)", () => {
+  it("지난달 출금: 거래처코드로 묶음(앞 0만 다른 코드는 같은 거래처, 이름이 같은 다른 거래처는 코드를 붙여 나눔)", () => {
     const { model: m } = buildOwn(caps, "20261130", { minCash: null, focus: "month" })!;
     expect(m.lastMonth.outItems.map((x) => [x.label, x.amount])).toEqual([["B (2)", 200], ["B (3)", 50]]);
   });

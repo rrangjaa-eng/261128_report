@@ -19,6 +19,13 @@ import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
 import { corpTax, rule, RULE_KEYS } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
+import { loansAt } from "./creditloans";
+import { receivables } from "../calc/receivables";
+import { collectionHabits } from "../calc/collection";
+import { tradeKey } from "../calc/keys";
+
+/** 임차보증금 계정(더존 기본 232, 이 회사 장부는 962). 사업장 답이 비었을 때 「임차」로 보는 근거. */
+const LEASE_DEPOSIT = ["232", "962"] as const;
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
@@ -206,23 +213,53 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const yearEndOps = estimateTax(ops(stY), adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
   const nowOps = estimateTax(ops(st), adjNow, { carryLoss, sme, dep: depNow });
 
-  // 신용평가 미리보기: 업력은 설립일 답에서
-  const nonfin: Partial<Record<NonfinKey, string>> = {};
-  for (const k of ["ceo", "delinq", "tax", "suit", "exp", "cert", "audit", "site"] as NonfinKey[]) {
-    const v = answers[`cr_${k}`];
-    if (v !== undefined && v !== "") nonfin[k] = String(v);
-  }
-  if (answers.founded) nonfin.age = String(Math.max(0, st.year - Number(String(answers.founded).slice(0, 4))));
-  const credit = creditPreview(st, {
-    prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
-    nonfin, lastYear: answers.cr_lastGrade ? { grade: String(answers.cr_lastGrade) } : undefined,
-  });
-
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
   const w = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
   const estIncome = yearEnd.pretax - yearEnd.afterCredits - yearEnd.local;
   const taxAdvised = numA("dv_netIncome");
   const cash = cashStatement(opening, lines, yearBasis.date);
+  // 신용평가 미리보기: 재무 12항목(현금흐름표·차입금 만기 포함)·비재무 11항목·작년 평가 비교
+  const nonfin: Partial<Record<NonfinKey, string>> = {};
+  for (const k of ["ceo", "delinq", "tax", "suit", "exp", "cert", "audit", "site"] as NonfinKey[]) {
+    const v = answers[`cr_${k}`];
+    if (v !== undefined && v !== "") nonfin[k] = String(v);
+  }
+  const prevPl = prev.lines?.length && prev.check.status !== "fail" ? withoutClosingTransfer(prev.lines) : null;
+  const mm = (n: number) => String(n).padStart(2, "0");
+  const prevMonths = new Set((prevPl ?? []).map((l) => l.date.slice(0, 6)));
+  const prevFull = !!prevPl && Array.from({ length: st.months }, (_, k) => `${st.year - 1}${mm(k + 1)}`).every((m) => prevMonths.has(m));
+  // 작년 12월 31일 장부: 작년 분개장만으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(작년 분개장이 처음부터 있다는 뜻).
+  const lastStRaw = prevPl ? statementsFrom([], prevPl, `${st.year - 1}1231`) : null, openSt = statementsFrom(opening, [], `${st.year}0101`);
+  const lastSt = lastStRaw && opening.length && lastStRaw.totalAssets === openSt.totalAssets && lastStRaw.totalLiab === openSt.totalLiab
+    && lastStRaw.currentAssets === openSt.currentAssets && lastStRaw.currentLiab === openSt.currentLiab ? lastStRaw : null;
+  const month3 = new Date(Date.UTC(st.year, Number(yearBasis.date.slice(4, 6)) - 3, 1));
+  const habits = collectionHabits(receivables(lines, inp.openingAllRows?.length ? inp.openingAllRows : null, yearBasis.date, prev.lines).trades,
+    `${month3.getUTCFullYear()}${mm(month3.getUTCMonth() + 1)}01`).habits;
+  const habitAmt = habits.reduce((n, h) => n + h.amount, 0);
+  const revBy = new Map<string, number>(), staffBy = new Map<string, Set<string>>();
+  for (const l of lines) {
+    if (l.date < `${st.year}0101` || l.date > st.asOf) continue;
+    if (groupOf(l.account, l.accountName) === "매출" && tradeKey(l.tradeCode)) revBy.set(tradeKey(l.tradeCode), (revBy.get(tradeKey(l.tradeCode)) ?? 0) + l.credit - l.debit);
+    if (l.empCode && /^80[12]/.test(l.account)) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
+  }
+  const revTop = [...revBy.values()].filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
+  const staffMonth = [...staffBy.keys()].sort().pop();
+  const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
+  const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);
+  const credit = creditPreview(st, {
+    prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
+    prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.asOf.slice(4)}`).revenue : null,
+    nonfin, founded: answers.founded ? String(answers.founded) : undefined,
+    ocf: cash.Y.op, ocfBasis: `${cash.from.slice(0, 4)}-${cash.from.slice(4, 6)}-${cash.from.slice(6, 8)} ~ ${cash.to.slice(0, 4)}-${cash.to.slice(4, 6)}-${cash.to.slice(6, 8)}`,
+    collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
+    loans: loansAt(inp.loanRows ?? [], lines, inp.openingTrades ?? null, st.asOf, st.year),
+    conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
+    staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
+    leaseDeposit: [...st.balances].some(([c, b]) => LEASE_DEPOSIT.some((p) => c.startsWith(p)) && b.balance > 0),
+    lastYear: { agency: crS("lastAgency"), date: crS("lastDate"), year: crN("lastYear"), grade: crS("lastGrade"), cr: crS("lastCR"), note: crS("lastNote"),
+      debt: crN("lastDebt"), equity: crN("lastEquity"), borrow: crN("lastBorrow"), current: crN("lastCurrent"), opm: crN("lastOpm"), icr: crN("lastIcr"), revenue: crN("lastRevenue") },
+    lastSt,
+  });
   const si = surplusInputsFrom(st);
   const foundedYear = answers.founded ? Number(String(answers.founded).slice(0, 4)) : null;
   const book = surplusBook({

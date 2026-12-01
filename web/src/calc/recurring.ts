@@ -396,7 +396,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         : basis === "cardUnpaid" ? `장부의 그 카드사 미지급금 중 아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지).${cut}`
         : `장부에서 실제로 나간 돈: ${paidText}. 석 달 평균.${cut}${m === cur && paidNow > 0 ? ` 이번 달 이미 나간 ${wonS(paidNow)}원은 뺌.` : ""}`;
       how += ` 날짜: ${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(주말이면 월요일)` : `앞 석 달 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}.`;
-      const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "매달 나가는 돈", how };
+      const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
       events.push(ev);
     }
   }

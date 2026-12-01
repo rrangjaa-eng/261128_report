@@ -35,8 +35,12 @@ describe("대표 보고에 붙인 칸", () => {
   const m = sampleModel();
   it("팀 이익이 있으면 월간 2항에 팀별 이익 표", () => {
     const withP = { ...m, teams: m.teams.map((t, i) => ({ ...t, profitYtd: 1_000_000 * (i + 1) })) };
-    expect(renderCeoMonth(withP, { added: new Set() })).toContain("팀별(올해)");
-    expect(renderCeoMonth(m, { added: new Set() })).not.toContain("팀별(올해)");
+    // 부서 손익(deptPL)까지 있어야 매출 총이익 표. 없으면 팀 매출 표만.
+    const pl = { revenue: 10, cost: 4, sga: 1 };
+    const withPL = { ...withP, deptPL: withP.teams.map((t) => ({ id: t.id, name: t.name, team: true, month: pl, ytd: pl })) };
+    expect(renderCeoMonth(withPL, { added: new Set() })).toContain("팀별 매출 총이익</p>");
+    expect(renderCeoMonth(m, { added: new Set() })).not.toContain("팀별 매출 총이익</p>");
+    expect(renderCeoMonth(m, { added: new Set() })).toContain("팀별 매출</p>");
   });
   it("바뀐 일정이 있으면 주간 2항에 표", () => {
     const html = renderCeoWeek({ ...m, planChanges: [{ kind: "나감", label: "가나", before: 0, after: 3_000_000, diff: -3_000_000 }] }, { added: new Set() });

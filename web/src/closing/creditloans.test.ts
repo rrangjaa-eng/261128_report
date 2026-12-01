@@ -1,0 +1,40 @@
+import { describe, it, expect } from "vitest";
+import { loansAt, movedToCurrent } from "./creditloans";
+import type { JournalLine } from "../calc/journal";
+
+// 손숫자: 실제 회사·차입처 아님
+const l = (date: string, account: string, tradeCode: string, debit: number, credit: number): JournalLine =>
+  ({ date, voucher: date, seq: null, account, accountName: "", debit, credit, tradeCode, tradeName: "", remark: "", project: "", projectCode: null }) as unknown as JournalLine;
+const row = (cd_trade: string, da_expire: string, ty_refund2: string, mn_janac: number, nm_trade = "가은행") => ({ cd_trade, da_expire, ty_refund2, mn_janac, nm_trade });
+const open = new Map([["29300", [{ cd_trade: "0000000011", mn_tr: 200 }, { cd_trade: "0000000012", mn_tr: 120 }]]]);
+const lines = [
+  l("20260511", "29300", "00013", 0, 300),                       // 새 차입
+  l("20261025", "29300", "00012", 2, 0), l("20261125", "29300", "00012", 3, 0), // 분할 상환
+  l("20260301", "26000", "00014", 0, 50),                        // 단기차입금
+  l("20261215", "29300", "00013", 300, 0),                       // 기준일 뒤 줄은 세지 않는다
+];
+const rows = [row("0000000011", "20260417", "일시", 200), row("0000000012", "20300921", "분할(원리금)", 999), row("0000000013", "20270421", "일시", 300), row("0000000014", "20270301", "일시", 50)];
+
+describe("차입금별 잔액과 1년 안에 갚을 금액", () => {
+  const out = loansAt(rows, lines, open, "20261130", 2026);
+  const by = (t: string) => out.find((x) => x.trade === t)!;
+  it("잔액은 장부(거래처별 초기이월 + 분개장)를 거래처 코드로, 차입금현황 잔액과 달라도 장부 값", () => {
+    expect(by("12")).toMatchObject({ balance: 115, balanceFrom: "장부", long: 115 });
+  });
+  it("만기가 기준일 전인데 잔액이 남으면 만기 지남(전액)", () => { expect(by("11")).toMatchObject({ status: "만기 지남", within: 200 }); });
+  it("결산일부터 1년 안 만기는 전액", () => { expect(by("13")).toMatchObject({ status: "1년 안", within: 300, balance: 300 }); });
+  it("분할 상환은 최근 한 달 상환 원금 × 12", () => { expect(by("12")).toMatchObject({ status: "분할 일부", within: 36 }); });
+  it("단기차입금은 유동부채로 옮기지 않는다(장기 잔액 0)", () => {
+    expect(by("14")).toMatchObject({ long: 0, within: 50 });
+    expect(movedToCurrent(out)).toBe(200 + 300 + 36);
+  });
+  it("만기 순으로", () => { expect(out.map((x) => x.trade)).toEqual(["11", "14", "13", "12"]); });
+  it("차입금현황에 없는 장부 잔액은 만기 모름, 장부에 없는 차입금은 차입금현황 잔액", () => {
+    const x = loansAt([row("0000000099", "20280101", "일시", 70)], [l("20260301", "29300", "00015", 0, 40)], null, "20261130", 2026);
+    expect(x.find((v) => v.trade === "15")).toMatchObject({ status: "만기 모름", within: 0, due: null });
+    expect(x.find((v) => v.trade === "99")).toMatchObject({ balance: 70, balanceFrom: "차입금현황", status: "1년 넘음" });
+  });
+  it("다 갚은 차입금은 빼고", () => {
+    expect(loansAt([row("0000000011", "20270101", "일시", 0)], [l("20260601", "29300", "00011", 200, 0)], open, "20261130", 2026).some((v) => v.trade === "11")).toBe(false);
+  });
+});
