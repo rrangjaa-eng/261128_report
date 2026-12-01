@@ -142,7 +142,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 모릅니다.");
   const plan = planItems(c);
-  if (!plan.items.length) missing.push("자금계획이 없어 앞으로 들어오고 나갈 돈을 모릅니다.");
+  if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 모릅니다.");
   if (plan.unreadable) missing.push(`자금계획 ${plan.unreadable}줄을 읽지 못했습니다.`);
   const projRows = inp.projectRows ?? [], payRows = inp.paymentRows ?? [], loanRows = inp.loanRows ?? [];
   const projects = parseProjects(projRows).items;
