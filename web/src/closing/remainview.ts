@@ -80,17 +80,19 @@ ${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 
 <li>달마다 어림이 크게 바뀌면 그달 견적·지급 요청이 바뀐 것입니다. 「남은 달 예상」의 프로젝트 표에서 확인하세요.</li></ul>`;
 }
 
-/** 영업외수익을 뺀 기준과 나란히: 신고는 전체(장부 그대로)가 기준이고, 뺀 값은 기획팀 성과만으로 본 견줌용. */
+/** 영업외수익을 뺀 기준과 나란히: 「법인세 예상」 표와 같은 줄로, 장부 확정분(지금까지)을 먼저 보이고 연말 어림은 그 아래.
+ *  두 기준은 같은 장부·같은 계산이고 「+ 영업외수익」 줄만 0 이다(build.ts ops). 신고는 전체(장부 그대로)가 기준. */
 export function opsHtml(m: ClosingModel): string {
   type E = ClosingModel["yearEnd"];
   const tax = (e: E) => e.afterCredits + e.nong + e.local;
-  const rows = (a: E, b: E) => ([["세전이익", a.pretax, b.pretax], ["과세표준", a.base, b.base], ["법인세(감면·공제 뒤)", a.afterCredits, b.afterCredits], ["지방소득세", a.local, b.local], ["세금 합계(농어촌특별세 포함)", tax(a), tax(b)]] as [string, number, number][])
-    .map(([l, x, y], i) => `<tr${i === 4 ? ' class="sum"' : ""}><td class="lbl">${esc(l)}</td><td class="n">${won(x)}</td><td class="n">${won(y)}</td><td class="n">${diff(y, x)}</td></tr>`).join("");
-  const table = (a: E, b: E) => `<div class="tw"><table><thead><tr><th></th><th class="n">전체(신고 기준)</th><th class="n">영업외수익 뺀 기준</th><th class="n">차이</th></tr></thead><tbody>${rows(a, b)}</tbody></table></div>`;
-  const nonOp = m.yearEnd.pretax - m.yearEndOps.pretax;
+  const table = (a: E, b: E) => `<div class="tw"><table class="est"><thead><tr><th></th><th class="n">전체(신고 기준)</th><th class="n">영업외수익 뺀 기준</th><th class="n">차이</th></tr></thead><tbody>${a.steps.map((s, i) => {
+    const t = b.steps[i]!;
+    return `<tr${s.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(s.label)}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td><td class="n">${diff(t.amount, s.amount)}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
+  const nonOp = m.now.pretax - m.nowOps.pretax;
   return `<h3 id="c-ops">영업외수익을 뺀 기준</h3>
-<p><b>영업외수익 ${won(nonOp)}을 빼면 연말 어림 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다.</b></p>
-<p class="meta">까닭: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 빼고 봅니다. 실제 신고와 낼 세금은 「전체(신고 기준)」입니다. 영업외비용은 빼지 않았고, 세무조정·감면·공제는 두 기준에 똑같이 넣었습니다.</p>
-<h4>연말 어림</h4>${table(m.yearEnd, m.yearEndOps)}
-<details class="lines" data-key="ops-now"><summary>지금까지(1~${m.st.months}월) 기준 보기</summary>${table(m.now, m.nowOps)}</details>`;
+<p><b>장부(1~${m.st.months}월)에서 영업외수익 ${won(nonOp)}을 빼면 세전이익은 ${won(m.nowOps.pretax)}, 세금은 ${won(tax(m.nowOps))}입니다.</b></p>
+<p class="meta">까닭: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 빼고 봅니다. 실제 신고와 낼 세금은 「전체(신고 기준)」입니다. 두 기준은 같은 장부 값과 같은 계산(세무조정·감면·공제)을 쓰고 「+ 영업외수익」 줄만 뺐습니다. 영업외비용은 빼지 않았습니다.</p>
+<h4>지금까지(1~${m.st.months}월) 장부 기준</h4>${table(m.now, m.nowOps)}
+<h4>연말 어림</h4><p class="meta">영업외수익 ${won(m.yearEnd.pretax - m.yearEndOps.pretax)}을 빼면 연말 어림 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다. 어림하는 방법은 위 「법인세 예상」 표와 같습니다.</p>${table(m.yearEnd, m.yearEndOps)}`;
 }
