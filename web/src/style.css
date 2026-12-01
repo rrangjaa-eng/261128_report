@@ -583,6 +583,10 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .wl-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .wl-list > li.is-editing { background: var(--head); }
+/* 「이어서 기록」한 일지: 원래 건 아래 들여쓰기(사용자 2026-12-01) */
+.wl-list > li.wl-child { padding-left: 1.6em; position: relative; }
+.wl-list > li.wl-child::before { content: "└"; position: absolute; left: .4em; top: 8px; color: var(--muted); }
+.wl-list > li.wl-root { color: var(--muted); }
 .wl-date { flex: 0 0 3.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wl-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .wl-sub { display: block; margin-top: 2px; }

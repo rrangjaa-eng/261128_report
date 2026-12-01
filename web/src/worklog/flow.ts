@@ -1,11 +1,11 @@
 // 하루 흐름(사용자 2026-11-30 「이 업무 보고로 일일 업무 흐름」 → 본인용 화면만, 대표 보고서에는 넣지 않음).
 // 시각이 남는 기록만 시간순으로: 장부 전표 입력(분개장 입력 일시, 한 시간 단위로 묶음) · 할 일 등록·완료(누른 시각) ·
 // 일지(적은 시각) · 사이트 기록(이체 파일·대표 보고 인쇄 등). 누르지 않은 일(통화·회의·확인만 한 것)은 잡히지 않는다.
-import { forReport, type Worklog } from "./model";
+import { forReport, type Entry, type Worklog } from "./model";
 import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
 import { esc } from "../report/format";
 import { grid, item } from "../report/docs";
-import { dot } from "./aggregate";
+import { dot, rootOf, rootSeg } from "./aggregate";
 import { entryDetailSegs } from "./draft";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
@@ -20,6 +20,8 @@ export function seoul(iso: string): [string, string] {
 
 export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
   const wl = forReport(wl0);
+  // 「이어서 기록」한 일지는 원래 건을 먼저 적는다(사용자 2026-12-01).
+  const segsOf = (e: Entry) => { const r = rootOf(wl, e); return [...(r ? [rootSeg(r)] : []), ...entryDetailSegs(e)]; };
   const items: FlowItem[] = [];
   const at = (iso: string | undefined) => (iso ? seoul(iso) : null);
   // 장부 전표: 시(hour)별로 한 줄 — 첫·마지막 입력 시각, 건수, 출처별.
@@ -42,7 +44,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     const c = at(t.createdAt);
     if (c && c[0] === day && !t.fromRoutine) items.push({ time: c[1], kind: "할 일 등록", text: t.title });
     const d = at(t.doneAt);
-    if (d && d[0] === day) { const en = t.entryId ? wl.entries.find((e) => e.id === t.entryId && !e.deleted) : undefined, sub = en ? entryDetailSegs(en) : []; items.push({ time: d[1], kind: "할 일 완료", text: t.title, ...(sub.length ? { sub } : {}) }); if (t.entryId) entryIds.add(t.entryId); }
+    if (d && d[0] === day) { const en = t.entryId ? wl.entries.find((e) => e.id === t.entryId && !e.deleted) : undefined, sub = en ? segsOf(en) : []; items.push({ time: d[1], kind: "할 일 완료", text: t.title, ...(sub.length ? { sub } : {}) }); if (t.entryId) entryIds.add(t.entryId); }
     for (const p of t.parts ?? []) entryIds.add(p.entryId);
   }
   for (const e of wl.entries) {
@@ -52,13 +54,13 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     // 할 일 완료로 생긴 일지는 완료 줄과 같은 일이라 따로 적지 않는다. 일부 처리는 그 일지로 보인다.
     const part = wl.todos.some((t) => t.parts?.some((p) => p.entryId === e.id));
     if (entryIds.has(e.id) && !part) continue;
-    const sub = entryDetailSegs(e);
+    const sub = segsOf(e);
     items.push({ time: c[1], kind: part ? "일부 처리" : "일지", text: e.text + (e.date !== day ? ` (${e.date} 일)` : ""), ...(sub.length ? { sub } : {}) });
   }
   for (const ev of wl.events ?? []) { const c = at(ev.at); if (c && c[0] === day) items.push({ time: c[1], kind: "처리", text: ev.label }); }
   items.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   // 이날 일한 날로 적었지만 다른 날 적은 일지(시각 모름).
-  const later = wl.entries.filter((e) => !e.deleted && e.date === day && at(e.createdAt)?.[0] !== day && !entryIds.has(e.id)).map((e) => [e.text, ...entryDetailSegs(e)].join(" — "));
+  const later = wl.entries.filter((e) => !e.deleted && e.date === day && at(e.createdAt)?.[0] !== day && !entryIds.has(e.id)).map((e) => [e.text, ...segsOf(e)].join(" — "));
   const hours = new Map<string, number>();
   for (const x of items) hours.set(x.time.slice(0, 2), (hours.get(x.time.slice(0, 2)) ?? 0) + (x.n ?? 1));
   return { items, later, first: items[0]?.time ?? null, last: items.at(-1)?.time ?? null,

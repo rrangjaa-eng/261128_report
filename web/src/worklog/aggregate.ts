@@ -59,6 +59,25 @@ export function units(wl: Worklog): Unit[] {
   }
   return out;
 }
+/** 「이어서 기록」한 일지의 원래 건: 같은 사안에서 가장 먼저 적은 일지(지운 것 빼고). 자기가 원래 건이거나 사안이 없으면 null. */
+export function rootOf(wl: Worklog, e: Entry): Entry | null {
+  if (!e.caseId) return null;
+  const r = live(wl.entries).filter((x) => x.caseId === e.caseId).sort(byDate)[0];
+  return r && r.id !== e.id ? r : null;
+}
+/** 원래 건 한 칸(「원래 건: m.d 제목」). */
+export const rootSeg = (r: Entry) => `원래 건: ${md(r.date)} ${r.text.trim().length > 40 ? `${r.text.trim().slice(0, 40)}…` : r.text.trim()}`;
+/** 같은 사안 일지를 처음 나온 자리에 모아 날짜순으로(원래 건 다음에 이어서 한 것). 순서 xs가 기준. */
+export function nestByCase(xs: Entry[]): Entry[] {
+  const out: Entry[] = [], seen = new Set<string>();
+  for (const e of xs) {
+    if (!e.caseId) { out.push(e); continue; }
+    if (seen.has(e.caseId)) continue;
+    seen.add(e.caseId);
+    out.push(...xs.filter((x) => x.caseId === e.caseId).sort(byDate));
+  }
+  return out;
+}
 function firstResult(es: Entry[]): string | null {
   const ds = es.filter(hasResult).map((e) => e.detail!.resultDate!).sort();
   return ds[0] ?? null;
