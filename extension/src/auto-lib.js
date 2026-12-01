@@ -152,6 +152,16 @@ export const CLOSE_SCREENS = {
 };
 /** 결산 화면을 받을 해: 올해와 작년(작년 것은 확정된 계산서·12/31 재무상태표). */
 export const closeYears = (now) => [now.getFullYear(), now.getFullYear() - 1];
+/**
+ * 받은 결산 화면이 그해 것인지(처분계산서만 날짜가 있음): 처분확정일은 다음 해(정기 총회)이므로 그 해가 year+1 이 아니면 다른 해 화면이다.
+ * 날짜가 비어 있으면(올해 처분 전) 볼 수 없으므로 통과. 맞으면 "", 다르면 까닭 글.
+ */
+export function closeYearMismatch(year, rows) {
+  const d = String(rows.find((r) => r && r.da_tdatey)?.da_tdatey ?? "").replace(/\D/g, "");
+  if (d.length < 4) return "";
+  const y = +d.slice(0, 4);
+  return y === year + 1 ? "" : `화면이 다른 해로 열려 ${year}년 자료를 받지 못했습니다(처분확정일 ${d.slice(0, 4)}년)`;
+}
 
 /**
  * 0.9.6: 인사 화면 네 개(원천세 신고서를 채울 만큼만). 화면 주소는 #/smarta/humanresource/번호.

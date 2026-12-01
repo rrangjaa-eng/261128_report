@@ -55,6 +55,9 @@ describe("위하고 재무상태표 ↔ 장부", () => {
   });
   it("왼쪽 금액이 없으면 오른쪽, 진단 조각은 건너뛴다", () => {
     expect(readBalanceSheet([{ cd_acctit: "10300", nm_acctit: "보통예금", mn_bungae_right: 70 }]).groups.get("103")?.amount).toBe(70);
+    // 왼쪽 칸이 0이고 오른쪽에 금액이 있으면 오른쪽(예전 대조와 같음)
+    expect(readBalanceSheet([{ cd_acctit: "10300", nm_acctit: "보통예금", mn_bungae_left: 0, mn_bungae_right: 1300 }]).groups.get("103")?.amount).toBe(1300);
+    expect(readBalanceSheet([{ cd_acctit: "10300", nm_acctit: "보통예금", mn_bungae_left: 0, mn_bungae_right: 0 }]).groups.get("103")?.amount).toBe(0);
     expect(compareCloseScreens({ c: cap("wehago_bs", { "year=2026": [{ 진단: 1, 칸: "x" }] }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [] })).toEqual([]);
   });
 });
@@ -103,7 +106,7 @@ describe("화면", () => {
   it("받은 것이 없으면 보류와 확장 안내", () => {
     const h = closeChecksHtml([]);
     expect(h).toContain('data-sec="위하고 대조"');
-    expect(h).toContain("0.10.0");
+    expect(h).toContain("0.10.1");
   });
   it("다른 줄은 표로, 같은 줄은 접어 둔다", () => {
     const list = compareCloseScreens({ c: cap("wehago_bs", { "year=2026": bsRows(350) }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [] });

@@ -69,7 +69,7 @@ export function readBalanceSheet(rows: RawRow[]) {
   for (const r of rows) {
     const code = str(r.cd_acctit), name = str(r.nm_acctit).replace(/\s+/g, "");
     const left = amt(r.mn_bungae_left), right = amt(r.mn_bungae_right ?? r.mn_bungae);
-    const v = left !== null ? left : right;
+    const v = left ? left : right ?? left;   // 왼쪽이 비거나 0이면 오른쪽(예전 대조와 같음)
     if (/^(자산총계|부채총계|자본총계|부채와자본총계|부채및자본총계)$/.test(name)) { if (v !== null) totals.set(name.replace("부채및자본총계", "부채와자본총계"), v); continue; }
     const g = groupOf(code);
     if (!g) continue; // 묶음 제목 줄(유동자산 등)
@@ -126,7 +126,7 @@ export interface SurplusRead {
   transfer: number | null; appropriated: number | null; reserve: number | null; dividend: number | null; voluntary: number | null; next: number | null;
   other: string[];
 }
-const ROMAN = /^(Ⅰ|Ⅱ|Ⅲ|Ⅳ|I{1,3}|IV)\.?/;
+const ROMAN = /^(Ⅰ|Ⅱ|Ⅲ|Ⅳ|IV|I{1,3})\.?/;
 /** 처분계산서 줄 → 항목 값. 서식의 고정 항목만 읽고, 모르는 줄 이름(금액 0 이 아닌 것)은 other 에 남긴다. */
 export function readSurplusStatement(rows: RawRow[]): SurplusRead {
   const r: SurplusRead = { date: "", carried: null, interim: null, netIncome: null, unappropriated: null, transfer: null, appropriated: null, reserve: null, dividend: null, voluntary: null, next: null, other: [] };
