@@ -146,13 +146,14 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     const order = (l: Line) => { const t = impactOf(unitOfLine(l)!, r.end)?.type; const i = t ? IMPACTS.indexOf(t) : -1; return i < 0 ? 99 : i; };
     // 연간 사례는 고른 순서 그대로(검토 2026-11-30), 주간·월간은 성과 유형 순.
     const sorted = r.kind === "year" ? xs : [...xs].sort((x, y) => (unitOfLine(x) && unitOfLine(y) ? order(x) - order(y) : 0));
+    // 휴대폰: 빈 「구분」 칸이 빠져 3칸이 돼도 줄마다 쌓는다(좁은 칸에 글이 세로로 늘어지지 않게, 2026-12-01).
     return `<div class="wl-ach">` + grid(["구분", "업무", "문제 및 조치", "결과"], sorted.map((l) => {
       const q = parse(l.text), tag = q.tags.find(isImpactTag);
       const [tt, ...amt] = tag ? tag.split(" · ") : ["–"];
       const ah = aheadBy.get(l.item.key.replace(/^(a|s):/, ""));
       const ahTxt = ah ? `<div class="sm">자체 발굴${ah.asked ? ` · ${d2(ah.did)} 처리, ${d2(ah.asked)} 대표 문의 때 이미 ${ah.asked >= ah.did ? "완료" : "진행 중"}` : ah.told ? ` · ${d2(ah.told)} 대표 보고` : ""}</div>` : "";
       return `<tr><td>${esc(tt!)}${amt.length ? `<br><span class="amt">${esc(amt.join(" · "))}</span>` : ""}</td><td>${esc(q.title)}${ahTxt}</td><td>${lab("문제", q.f["문제"])}${lab("예정 사실", q.f["예정돼 있던 사실"])}${lab("조치", q.f["조치"])}${extra(q, ["문제", "예정돼 있던 사실", "조치", "결과", "전→후", "대표 결정", "근거"])}</td><td>${lab("", q.f["결과"])}${lab("전→후", q.f["전→후"])}${lab("대표 결정", q.f["대표 결정"])}${lab("근거", q.f["근거"])}</td></tr>`;
-    })) + `</div>` + bars(xs.map(unitOfLine).filter((u): u is Unit => !!u), r.end);
+    })).replace('<table class="grid">', '<table class="grid stack">') + `</div>` + bars(xs.map(unitOfLine).filter((u): u is Unit => !!u), r.end);
   };
   // 확정 금액 표가 있으면 성과 표에도 소제목을 단다(표가 떠 보이지 않게).
   const achSec = (xs: Line[], late: Line[] = []) => {

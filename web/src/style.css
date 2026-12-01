@@ -769,6 +769,10 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-doc .wl-ach .grid th:nth-child(2) { width: 21%; }
 .wl-doc .wl-ach .grid th:nth-child(3) { width: 33%; }
 .wl-doc .wl-ach .grid th:nth-child(4) { width: 27%; }
+/* 「구분」 칸이 비어 빠지면 3칸: 업무 칸이 좁아 줄이 세 줄로 늘어 인쇄 1쪽을 넘던 것(2026-12-01) */
+.wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(1) { width: 34%; }
+.wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(2) { width: 38%; }
+.wl-doc .wl-ach .grid:not(:has(th:nth-child(4))) th:nth-child(3) { width: 28%; }
 /* 하루 흐름: 시간 줄 아래 전표별 목록(화면 전용) */
 .wl-vlist { margin-top: 4px; }
 .wl-vlist > summary { cursor: pointer; font-size: 0.9em; text-decoration: underline; text-underline-offset: 2px; }
