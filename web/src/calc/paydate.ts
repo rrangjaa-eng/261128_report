@@ -12,13 +12,19 @@ const DAY = 86400000;
 const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
 const dot = (d: string) => `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6, 8)}`;
 
-export interface PayDateFix { no: string; field: string; raw: string; fixed: string | null; reg: string; why: string }
+export interface PayDateFix { no: string; field: string; raw: string; fixed: string | null; reg: string; why: string; /** 본인이 직접 넣은 날짜 */ user?: true }
 
-/** 줄 하나의 날짜 칸을 본다. 고쳤으면 고친 줄과 기록, 정할 수 없으면 기록만, 멀쩡하면 fix 없음. */
-export function fixPaymentDate(row: RawRow): { row: RawRow; fixes: PayDateFix[] } {
+/** 줄 하나의 날짜 칸을 본다. 고쳤으면 고친 줄과 기록, 정할 수 없으면 기록만, 멀쩡하면 fix 없음. byUser = 본인이 직접 넣은 지급요청일(YYYYMMDD). */
+export function fixPaymentDate(row: RawRow, byUser?: string): { row: RawRow; fixes: PayDateFix[] } {
   const reg = normDate(str(row.등록일).slice(0, 10));
   const fixes: PayDateFix[] = [];
   let out = row;
+  if (byUser && normDate(byUser)) {
+    // 본인이 넣은 날짜가 가장 우선. 지급예정일 칸이 있으면 계산이 그 칸을 먼저 읽으므로 함께 맞춘다.
+    const raw = str(row.지급예정일) || str(row.지급요청일);
+    out = { ...row, 지급요청일: dot(byUser), ...(str(row.지급예정일) ? { 지급예정일: dot(byUser) } : {}) };
+    return { row: out, fixes: [{ no: str(row.번호), field: "지급요청일", raw, fixed: dot(byUser), reg: reg ? dot(reg) : "", why: "직접 넣음", user: true }] };
+  }
   for (const field of ["지급예정일", "지급요청일"]) {
     const raw = str(row[field]);
     if (!raw) continue;
@@ -41,8 +47,8 @@ export function fixPaymentDate(row: RawRow): { row: RawRow; fixes: PayDateFix[] 
   return { row: out, fixes };
 }
 
-export function fixPaymentDates(rows: RawRow[]): { rows: RawRow[]; fixes: PayDateFix[] } {
+export function fixPaymentDates(rows: RawRow[], byUser: Record<string, { date: string }> = {}): { rows: RawRow[]; fixes: PayDateFix[] } {
   const fixes: PayDateFix[] = [];
-  const out = rows.map((r) => { const f = fixPaymentDate(r); fixes.push(...f.fixes); return f.row; });
+  const out = rows.map((r) => { const f = fixPaymentDate(r, byUser[str(r.번호)]?.date); fixes.push(...f.fixes); return f.row; });
   return { rows: out, fixes };
 }
