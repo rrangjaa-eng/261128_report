@@ -255,6 +255,8 @@ ${table(["거래처", "건수|n", "입금액|n", "평균|n", "가장 늦음|n"],
   `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${c.count}</td><td class="n">${won(c.amount)}</td><td class="n">${c.avgDays > 60 ? `<b>${c.avgDays}일</b>` : `${c.avgDays}일`}</td><td class="n">${c.maxDays}일</td></tr>`))}
 </details>` : ""}
 
+${m.extra?.scorecard ? `<details class="more" id="r-o-score"><summary>거래처별 회수 성적표 (올해 매출·회수일·남은 매출채권)</summary><p class="meta">올해 매출은 부가세를 뺀 장부 매출이고, 다 받은 금액과 남은 매출채권은 부가세를 더한 청구 금액입니다(작년에 발행해 올해 받은 것 포함).</p>${m.extra.scorecard}</details>` : ""}
+
 <details class="more" id="r-o-flow"><summary>달마다 자금 (${month(m.asOf.slice(0, 7))}까지 실제, 그 뒤 자금계획)</summary>
 ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
   `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${f.deposit ? ` <span class="meta">정기예금 ${f.deposit > 0 ? "넣음" : "뺌"} ${won(Math.abs(f.deposit))}</span>` : ""}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n">${won(f.end)}</td></tr>`))}
@@ -295,6 +297,7 @@ ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAc
 <div><h3>거래처별 매입</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.purchases.map((t) => `<tr id="r-buy-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${won(t.month)}</td><td class="n">${won(t.ytd)}</td></tr>`))}</div>
 </div>
 </details>
+${m.extra?.breakeven ? `<details class="more" id="r-o-bep"><summary>손익분기 매출 (한 달에 얼마를 팔아야 판관비를 내고 남는가)</summary>${m.extra.breakeven}</details>` : ""}
 </section>`)}
 
 ${opart("proj", `<section class="doc-sec" id="r-o-proj"><h2 class="vh">프로젝트</h2>
@@ -310,6 +313,8 @@ ${ftWrap("proj", { chips: [{ k: "all", label: "전체", n: projRows.length }, { 
   return `<tr id="r-proj-${esc(x.id)}"${ftAttrs({ k, g: x.teamId, q: `${x.name} ${x.id} ${x.client} ${teamName(m, x.teamId)}`, s: { code: x.id, name: x.name, team: teamName(m, x.teamId), st: (x.done ? 10 : 0) + (bad ? 0 : 1), rev: x.actualRevenue, cost: x.actualCost, rate: r.ledger, bud: hasBudget(x) ? x.planCost : null, left: hasBudget(x) && !x.done ? b.remain : null } })}><td class="c-code">${esc(x.id)}</td><td class="c-name">${esc(x.name)}<span class="sub">${esc(x.client)}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(teamName(m, x.teamId) || "–")}</td><td class="c-st" data-l="상태">${st}${flag ? `<span class="sub">${flag}</span>` : ""}</td><td class="n" data-l="장부 매출">${won(x.actualRevenue)}</td><td class="n" data-l="장부 원가">${won(x.actualCost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n" data-l="예산">${hasBudget(x) ? won(x.planCost) : "–"}<span class="sub">견적 ${won(x.planRevenue)}</span></td><td class="n" data-l="남은 예산">${left}${x.requested ? `<span class="sub">요청 ${won(x.requested)}</span>` : ""}</td><td class="n c-ev">${evBtn(m, `proj-${x.id}`)}</td></tr>${evRow(m, `proj-${x.id}`, 10)}`;
 })))}
 ${gapOwn(m)}
+${m.extra?.stages ? `<details class="more" id="r-o-stage"><summary>프로젝트 진행 단계 · 멈춘 곳</summary>${m.extra.stages}</details>` : ""}
+${m.extra?.backlog ? `<details class="more" id="r-o-backlog"><summary>수주 잔고 (견적 중 아직 매출로 잡히지 않은 금액 · 참고)</summary>${m.extra.backlog}</details>` : ""}
 </section>`)}
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>

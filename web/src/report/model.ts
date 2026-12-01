@@ -197,6 +197,8 @@ export interface ReportModel {
   loans?: Loan[];
   /** 결산표(재무상태표·손익계산서): 위하고 합계잔액시산표의 계정별 잔액(기준일이 다르면 분개장으로 그 사이를 더하고 뺌). 결산 전 장부 값. */
   statement?: Statement | null;
+  /** 본인 확인표 각 부분 맨 아래에 접어 두는 참고 표(그려 둔 HTML). 대표 보고·자금 전망 숫자에는 쓰지 않는다. */
+  extra?: { scorecard?: string; backlog?: string; breakeven?: string; stages?: string };
   /** 지난 예상과 실제(예상 기록 fclog): made일에 예상한 on일 잔액과 그날 실제 잔액. 대표 주간 「향후 4주 자금」 아래 한 줄. */
   fcCheck?: { made: string; on: string; predicted: Won; actual: Won } | null;
   planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;

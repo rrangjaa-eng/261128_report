@@ -41,6 +41,9 @@ import { parseLooseAmount, parseAmount } from "../calc/money";
 import { payProject } from "../calc/payments";
 import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "../calc/util";
 import type { CheckResult } from "../calc/checks";
+import { scorecard, scorecardHtml } from "../calc/scorecard";
+import { backlog, renderBacklog } from "../calc/backlog";
+import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
 
 /** 점검에서 직접 고칠 때 고를 수 있는 것들(화면의 고르기 창이 씀). */
 /** 고르는 창에 보일 표 한 장(원자료 그대로). */
@@ -858,5 +861,11 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     }).sort((a, b) => a.date.localeCompare(b.date)),
   };
   model.checks.push(repeatsCheck(model));
+  // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
+  model.extra = {
+    scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),
+    backlog: renderBacklog(backlog(model)),
+    breakeven: renderBreakeven(breakeven(monthsFromPL(pl, asOf), year)),
+  };
   return { model, missing, fixOptions };
 }
