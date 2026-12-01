@@ -323,7 +323,7 @@ a.ref:hover { text-decoration-style: solid; }
   .paper th, .paper td { padding: 6px 3px; }
   .paper td:first-child { word-break: break-all; }
 }
-/* ───── 결재 보고서 양식(대표·팀장 보고): 결재란·제목·문서 정보·보고 요지·1. 가.·괘선 표·붙임·끝. 색·카드 없음 ───── */
+/* ───── 결재 보고서 양식(대표·팀장 보고): 결재란·제목·문서 정보·보고 요약·1. 가.·괘선 표·붙임·끝. 색·카드 없음 ───── */
 .kdoc { font-family: var(--font); color: #000; font-size: 15px; line-height: 1.65; }
 .kdoc a.ref { text-decoration-color: #999; }
 .kdoc-top { display: flex; justify-content: flex-end; margin-top: 8px; }
@@ -388,7 +388,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 @media (max-width: 560px) { .sub-item > .chart { margin-left: 0; } }
 @media print { .kdoc .chart { break-inside: avoid; } }
 
-/* 보고 요지·항목을 표 위주로 */
+/* 보고 요약·항목을 표 위주로 */
 .gist-sec { margin: 14px 0 4px; }
 .gist-sec h2 { font-size: 15px; margin: 0 0 4px; }
 .gist-line { margin: 4px 0 6px; }
@@ -943,7 +943,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .kdoc-info th, .kdoc-info td { padding: 6px 10px; }
 .kdoc-info th { background: var(--head); width: 13%; }
 .kdoc-info td { width: 37%; }
-/* 보고 요지: 굵은 테두리 상자. 판단 한 마디(굵게) → 까닭(작게) */
+/* 보고 요약: 굵은 테두리 상자. 판단 한 마디(굵게) → 까닭(작게) */
 .gist-sec.gist-box { border: 2px solid #000; padding: 14px 16px 12px; margin: 22px 0 8px; }
 .gist-box > h2 { font-size: 16px; margin: 0 0 8px; letter-spacing: 0.04em; }
 .gist-box > h2::before { content: "□ "; font-weight: 400; }
@@ -995,7 +995,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .kdoc-info, .kdoc-info tbody { display: block; }
   .kdoc-info tr { display: grid; grid-template-columns: 76px 1fr; }
   .kdoc-info th, .kdoc-info td { width: auto !important; font-size: 13px; padding: 5px 8px; margin: 0 0 -1px -1px; }
-  /* 보고 요지: 줄마다 [확인할 것 ……… 금액] / 판단 / 까닭 */
+  /* 보고 요약: 줄마다 [확인할 것 ……… 금액] / 판단 / 까닭 */
   .gist-sec.gist-box { padding: 12px 12px 10px; margin-top: 16px; }
   .gist-box table.grid thead { display: none; }
   .gist-box table.grid, .gist-box table.grid tbody { display: block; border-bottom: 0; }

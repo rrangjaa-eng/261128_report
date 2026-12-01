@@ -162,7 +162,7 @@ describe("대표가 한 번에 알아보는 보고", () => {
     const m = makeSample();
     m.minCash = 400_000_000;
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain(`<span class="verdict">부족</span>`);   // 보고 요지: 판단 한 마디를 따로 굵게
+    expect(h).toContain(`<span class="verdict">부족</span>`);   // 보고 요약: 판단 한 마디를 따로 굵게
 
   });
 });

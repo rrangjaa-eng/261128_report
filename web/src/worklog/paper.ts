@@ -1,4 +1,4 @@
-// 업무 보고 문서(사용자 2026-11-30 「성과」는 주요 성과 절에만): 대표 보고와 같은 결재 양식(결재란·제목·문서 정보·보고 요지·1. 2. 3.·괘선 표·끝.).
+// 업무 보고 문서(사용자 2026-11-30 「성과」는 주요 성과 절에만): 대표 보고와 같은 결재 양식(결재란·제목·문서 정보·보고 요약·1. 2. 3.·괘선 표, 끝. 없음).
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Metric, Report, Worklog } from "./model";
@@ -114,7 +114,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const spanEv = (wl.events ?? []).filter((ev) => ev.date >= r.start && ev.date <= r.end && !usedEv.has(ev.id) && !(wl.dismissed ?? []).includes(ev.id));
   const siteN = spanEv.length;
   const spanAreas = AREAS.filter((a) => p.entries.some((e) => e.area === a && !e.areaCheck) || spanEv.some((ev) => EVENT_AREA[ev.type] === a));
-  // 보고 요지: 구분·내용·건수. 숫자 하나씩.
+  // 보고 요약: 구분·내용·건수. 숫자 하나씩.
   const gistRows = [
     `<tr class="strong"><td class="q">주요 성과</td><td class="a">${ach.length ? ach.slice(0, 3).map((l) => esc(parse(l.text).title)).join("<br>") + (ach.length > 3 ? `<br>외 ${ach.length - 3}건` : "") + (saved ? `<br>오지급 방지 금액 ${nf(saved.sum)}원` : "") : `${word} 결과가 확인된 성과 없음`}</td><td class="n">${nf(ach.length)}건${lateN ? `<br><span class="sm">지난 기간 추가 ${lateN}건 포함</span>` : ""}</td></tr>`,
     ...miSum.map((x) => `<tr class="strong"><td class="q">${IMPACT_TITLE[x.t]} 확정</td><td class="a">${mi.rows.filter((y) => y.type === x.t).map((y) => `${esc(y.title)} ${nf(y.amount)}원`).join("<br>")}</td><td class="n">${nf(x.sum)}원</td></tr>`),
@@ -302,9 +302,8 @@ ${draft ? `<p class="wl-draft">초안</p>` : ""}<div class="kdoc-top">${approve}
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>보고 기간</th><td colspan="3">${periodLabel(r.kind, r.start, r.end)}${r.end > today ? ` (${md(today)} 기준)` : ""}</td></tr>
 </table>
-<section class="gist-sec"><h2>보고 요지</h2>${gist}</section>
+<section class="gist-sec"><h2>보고 요약</h2>${gist}</section>
 ${body.join("\n")}
-<p class="end-only">끝.</p>
 </article>`;
 }
 
