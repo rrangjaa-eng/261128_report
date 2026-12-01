@@ -56,7 +56,7 @@ export { reportMonthOf };
 
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
-/** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
+/** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 대표 보고는 연 목표 대비만(사용자 2026-12-02). */
 /** accounts: 거래처 계좌(본인 버킷 accounts/accounts.json). 있으면 지급 요청 거래처 잇기 점검에 「후보(계좌 일치)」를 붙인다. 없으면 예전과 같다. */
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
 export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null } = { minCash: null }): OwnData | null {
@@ -382,11 +382,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
   // 목표 수익률(매출 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0~100 만.
   const goalRate = (id: string) => { const v = opts.targets?.[`${id}:rate`]; return typeof v === "number" && v >= 0 && v <= 100 ? v : null; };
-  const nMonths = +thisMonth.slice(4, 6);
   const teams: Team[] = teamCodes.map(([code, name]) => {
     const id = rid(`d${code}`), g = goal(id);
     return {
-      id, name, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12),
+      id, name, targetYear: g,
       actualYtd: ty.teams.find((t) => t.code === code)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.code === code)?.amount ?? 0,
       profitYtd: profitOfDept(tpY, code), profitMonth: profitOfDept(tpM, code), targetRate: goalRate(id),
     };
@@ -396,10 +395,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     return { id: d.code ? rid(`d${d.code}`) : "nodept", name: d.name, team: d.revenue > 0 || teamCodes.some(([c]) => c === d.code),
       month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0, sgaProject: mo?.sgaProject ?? 0, nonOpIn: mo?.nonOpIn ?? 0, nonOpOut: mo?.nonOpOut ?? 0 }, ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga, sgaProject: d.sgaProject, nonOpIn: d.nonOpIn, nonOpOut: d.nonOpOut } };
   });
-  if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYtd: 0, targetMonth: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
+  if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYear: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
   // 프로젝트 팀이 매출 없는 부서면(원가만 있는 팀) 목록에 더해 이름이 보이게 한다.
   for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === rid(`d${r.teamCode}`)))
-    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYtd: Math.round((g * nMonths) / 12), targetMonth: Math.round(g / 12), actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
+    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYear: g, actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
 
   // ── 프로젝트 ──
   // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).
@@ -716,7 +715,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     payouts,
     fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows },
     overdue,
-    monthSales: { month: isoM(thisMonth), sales: sales.amount, target: teams.reduce((t, x) => t + x.targetMonth, 0), invoicesDue, complete: monthDone(thisMonth) },
+    monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
     lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), deposit: lm.deposit, complete: monthDone(lastMonthM) },
     sixMonths: past ? [] : sixMonths, prevMonth, teams,

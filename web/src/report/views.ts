@@ -31,17 +31,17 @@ const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 
 /** 팀별 실적: 매출·목표·이익(부서 코드). 목표는 여기서 넣는다(한 해 매출 목표, 이 브라우저 저장). 부서별 손익은 접어 둔다. */
 function teamSection(m: ReportModel): string {
-  const hasT = m.teams.some((t) => t.targetYtd);
-  const goalOf = (t: ReportModel["teams"][number]) => (t.targetMonth ? t.targetMonth * 12 : 0);
+  const hasT = m.teams.some((t) => t.targetYear);
+  const goalOf = (t: ReportModel["teams"][number]) => t.targetYear;
   const head = ["팀", "이번 달 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 비용|n", "올해 이익|n"];
   // 올해 비용 = 같은 부서 손익(deptPL)의 원가 + 판관비 → 매출 − 비용 = 이익.
   const costYtd = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id); return d ? d.ytd.cost + d.ytd.sga : null; };
   const body = m.teams.map((t) =>
-    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">목표 ${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">목표 ${won(t.targetYtd)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td></tr>`);
+    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}</td><td class="n">${won(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${won(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${ratio(t.actualYtd, t.targetYear)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td></tr>`);
   const real = m.teams.filter((t) => t.id !== "unknown");
   const form = real.length ? `<details class="more no-print" id="r-team-goal"${hasT ? "" : " open"}><summary>팀 목표 ${hasT ? "고치기" : "넣기"} (${m.asOf.slice(0, 4)}년 매출)</summary>
 <form class="own-goals" id="own-targets">${real.map((t) => `<label><span>${esc(t.name)} 매출</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label><label><span>${esc(t.name)} 수익률</span><input name="${esc(t.id)}:rate" inputmode="decimal" autocomplete="off" value="${t.targetRate != null ? t.targetRate : ""}" placeholder="없음"><span>%</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button></form>
-<p class="meta">매출: 한 해 매출 목표. 달 목표는 1/12, 누계 목표는 1/12 × 지난 달 수로 셉니다. 수익률: 매출 총이익률 목표(%). 매출 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것. 월간 대표 보고 팀 표에서 실제와 견줍니다.</p></details>` : "";
+<p class="meta">매출: 한 해 매출 목표(대표 보고는 연 목표 대비 올해 누계 실적만 보입니다). 수익률: 매출 총이익률 목표(%). 매출 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것. 월간 대표 보고 팀 표에서 실제와 견줍니다.</p></details>` : "";
   const d = m.deptPL ?? [];
   const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
   const gp = (x: { revenue: number; cost: number; sgaProject?: number }) => x.revenue - x.cost - (x.sgaProject ?? 0);
@@ -265,7 +265,7 @@ ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
 </section>`)}
 
 ${opart("pl", `<section class="doc-sec" id="r-o-sales"><h2 class="vh">매출·이익</h2>
-<p id="r-sales" class="big">${month(s.month)} 매출 ${won(s.sales)}원 ${s.target ? `<span class="meta">/ 목표 ${won(s.target)}원 · ${ratio(s.sales, s.target)}%</span>` : ""}${pend(s.complete)}</p>
+<p id="r-sales" class="big">${month(s.month)} 매출 ${won(s.sales)}원${pend(s.complete)}</p>
 <div id="r-o-profit">
 <h3>이익</h3>
 ${profitTable(p, false)}
