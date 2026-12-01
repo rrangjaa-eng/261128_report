@@ -630,6 +630,10 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .wl-more { margin: 14px 0 0; border: 1px solid var(--line); border-radius: 4px; padding: 0 12px; }
 .wl-more > summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
 .wl-more[open] { padding-bottom: 12px; }
+.wl-step { margin: 14px 0 0; border: 1px solid var(--line); border-radius: 4px; padding: 0 12px 4px; min-width: 0; }
+.wl-step > legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+.wl-res > summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+.wl-res:not([open]) { padding-bottom: 0; }
 .wl-redo { margin-left: 4px; padding-left: 12px; border-left: 2px solid var(--line); }
 .link-btn { font: inherit; font-size: 13px; background: none; border: 0; padding: 0 6px; min-height: 40px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .wl-err { color: var(--bad); }
