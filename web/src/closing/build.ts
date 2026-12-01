@@ -20,6 +20,7 @@ import { corpTax } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { dividendPlan, type Shareholder } from "./dividend";
+import { payoutCompare } from "./payout";
 import { budgetDraft, type MonthActual } from "./budget";
 import { annualClosingSummary } from "./annual";
 import { groupOf } from "./classify";
@@ -198,6 +199,8 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   const distributable = Math.max(0, Math.floor(((si.carriedForward ?? 0) + netIncome) / 1.1));
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
   const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0;
+  // 배당과 급여(상여) 견주기: 실제로 할 현금배당(비우면 권장액)만큼을 줄 때 세금을 다 낸 뒤 주주 손에 남는 돈
+  const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: cashDividend, distributable }) : null;
   const surplus = surplusPlan({ ...si, netIncome, cashDividend, year: st.year });
 
   // 내년 예산 초안: 올해 달별 실적
@@ -224,7 +227,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   return {
     asOf, years, closingYear: year, sme, st, yearBasis, selfCheck, now, yearEnd, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
     depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule: corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines),
-    credit, netIncome, surplus, surplusInputs: si, dividend, distributable, budget, budgetMissing,
+    credit, netIncome, surplus, surplusInputs: si, dividend, payout, distributable, budget, budgetMissing,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),
   };

@@ -18,7 +18,7 @@ export interface Shareholder {
 export interface DividendInput { year: number; shareholders: Shareholder[]; distributable: number; cashCap?: number }
 
 const STEP = 1_000_000;
-const PERSONAL = 1_500_000; // 본인 기본공제
+export const PERSONAL = 1_500_000; // 본인 기본공제
 
 /** 근로소득공제(한도 2천만 원). */
 export function wageDeduction(gross: number): number {
@@ -32,10 +32,10 @@ export function wageDeduction(gross: number): number {
   return Math.round(Math.min(d, 20_000_000));
 }
 
-interface Law { limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][] }
+export interface Law { limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][] }
 
 /** 소득세 + 지방소득세. otherBase = 금융소득 뺀 과세표준, interest = 다른 금융소득, div = 배당. */
-function personTax(law: Law, otherBase: number, interest: number, div: number): number {
+export function personTax(law: Law, otherBase: number, interest: number, div: number): number {
   const F = interest + div;
   const basic = (b: number) => progressive(b, law.brackets);
   let t: number;
@@ -53,16 +53,19 @@ function personTax(law: Law, otherBase: number, interest: number, div: number): 
 
 const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
 
+export const LAW_KEYS: RuleKey[] = ["금융소득기준", "배당원천세율", "배당가산율", "지방소득세비율", "소득세율"];
+export const lawFor = (year: number): Law => ({
+  limit: rule<number>("금융소득기준", year).value,
+  withhold: rule<number>("배당원천세율", year).value,
+  grossUp: rule<number>("배당가산율", year).value,
+  local: rule<number>("지방소득세비율", year).value,
+  brackets: rule<[number, number][]>("소득세율", year).value,
+});
+
 export function dividendPlan(input: DividendInput) {
   const { year } = input;
-  const keys: RuleKey[] = ["금융소득기준", "배당원천세율", "배당가산율", "지방소득세비율", "소득세율"];
-  const law: Law = {
-    limit: rule<number>("금융소득기준", year).value,
-    withhold: rule<number>("배당원천세율", year).value,
-    grossUp: rule<number>("배당가산율", year).value,
-    local: rule<number>("지방소득세비율", year).value,
-    brackets: rule<[number, number][]>("소득세율", year).value,
-  };
+  const keys = LAW_KEYS;
+  const law = lawFor(year);
   const maxRate = law.withhold * (1 + law.local);
 
   const assumptions: string[] = [];
