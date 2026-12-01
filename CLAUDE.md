@@ -29,6 +29,7 @@ npm ci
 npm run typecheck   # tsc --noEmit
 npm test            # vitest run (server·web·extension 테스트)
 npm run build       # vite build → dist/
+npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromium 에서 주요 화면 열기(e2e/run.mjs)
 ```
 
 CI(`.github/workflows/deploy.yml`):

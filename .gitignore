@@ -3,3 +3,4 @@ dist/
 dist-ext/
 *.pem
 .claude/worktrees/
+e2e/out/

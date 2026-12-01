@@ -31,6 +31,7 @@ npm ci
 npm run typecheck
 npm test
 npm run build      # dist/
+npm run e2e        # 화면 자동 검사(빌드 뒤, e2e/run.mjs)
 npm start          # node server/server.mjs
 ```
 
