@@ -41,6 +41,7 @@ export function refLabel(r: string): string {
   if (r === "profit-month") return "이달 이익";
   if (r === "profit-ytd") return "올해 누계 이익";
   if (r === "o-dept") return "팀 이익(올해)";
+  if (r === "o-dept-gp") return "팀 매출 총이익(올해)";
   let x;
   if ((x = m(/^fw-w(\d)$/))) return `${+x[1]! + 1}주째 주말 잔액`;
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
@@ -291,14 +292,16 @@ function teamBasis(m: ReportModel, idx: number, withMonth: boolean, only?: strin
     const pY = x.ytd.revenue - x.ytd.cost - x.ytd.sga, pM = x.month.revenue - x.month.cost - x.month.sga;
     const isT = tid.has(x.id);
     const revM = isT ? fig(`team-${x.id}`, x.month.revenue) : w(x.month.revenue), revY = isT ? fig(`team-${x.id}`, x.ytd.revenue) : w(x.ytd.revenue);
-    return `<tr><td>${esc(x.name)}<span class="sub">부서 ${esc(x.id)}</span></td>${withMonth ? n(revM) : ""}${n(revY)}${n(w(x.ytd.cost))}${n(w(x.ytd.sga))}${n(only || profitTeams.has(x.id) ? fig("o-dept", pY) : w(pY))}${withMonth ? n(only ? fig("o-dept", pM) : w(pM)) : ""}</tr>`;
+    // 매출 총이익(월간 대표 보고 팀 표) = 매출 − 원가 − 프로젝트 코드가 붙은 판관비
+    const spY = x.ytd.sgaProject ?? 0, gY = x.ytd.revenue - x.ytd.cost - spY;
+    return `<tr><td>${esc(x.name)}<span class="sub">부서 ${esc(x.id)}</span></td>${withMonth ? n(revM) : ""}${n(revY)}${n(w(x.ytd.cost))}${n(w(spY))}${n(profitTeams.has(x.id) ? fig("o-dept-gp", gY) : w(gY))}${n(w(x.ytd.sga - spY))}${n(only || profitTeams.has(x.id) ? fig("o-dept", pY) : w(pY))}${withMonth ? n(only ? fig("o-dept", pM) : w(pM)) : ""}</tr>`;
   });
   const unk = only ? null : m.teams.find((t) => t.id === "unknown");
-  if (unk) rows.push(`<tr><td>팀 모름<span class="sub">부서 코드 없는 매출</span></td>${withMonth ? n(fig("team-unknown", unk.actualMonth)) : ""}${n(fig("team-unknown", unk.actualYtd))}${n("")}${n("")}${n("")}${withMonth ? n("") : ""}</tr>`);
-  const cols = ["부서", ...(withMonth ? [`${month(m.monthSales.month)} 매출|n`] : []), "올해 매출|n", "올해 원가|n", "올해 판관비|n", "올해 이익|n", ...(withMonth ? [`${month(m.monthSales.month)} 이익|n`] : [])];
+  if (unk) rows.push(`<tr><td>팀 모름<span class="sub">부서 코드 없는 매출</span></td>${withMonth ? n(fig("team-unknown", unk.actualMonth)) : ""}${n(fig("team-unknown", unk.actualYtd))}${n("")}${n("")}${n("")}${n("")}${n("")}${withMonth ? n("") : ""}</tr>`);
+  const cols = ["부서", ...(withMonth ? [`${month(m.monthSales.month)} 매출|n`] : []), "올해 매출|n", "올해 원가|n", "프로젝트 판관비|n", "매출 총이익|n", "그 밖 판관비|n", "올해 이익|n", ...(withMonth ? [`${month(m.monthSales.month)} 이익|n`] : [])];
   const tg = m.teams.filter((t) => t.targetYtd && (!only || t.id === only));
   return sub(idx, "팀(분개장 부서 코드)별 손익", g(cols, rows) +
-    remark("팀 = 분개장 부서 코드. 판관비에 급여 포함. 매출 없는 부서(경영관리 등) 비용은 팀에 나누지 않음." +
+    remark("팀 = 분개장 부서 코드. 프로젝트 판관비 = 판관비 중 프로젝트 코드가 붙은 줄. 매출 총이익 = 매출 − 원가 − 프로젝트 판관비(대표 월간 보고 팀 표). 그 밖 판관비(급여 포함)까지 빼면 올해 이익. 매출 없는 부서(경영관리 등) 비용은 팀에 나누지 않음." +
       (tg.length ? ` 목표(본인이 넣은 한 해 목표 ÷ 12 × 지난 달 수): ${tg.map((t) => `${esc(t.name)} ${w(t.targetYtd)}원`).join(", ")}.` : " 팀 목표 없음.")));
 }
 

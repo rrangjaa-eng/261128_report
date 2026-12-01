@@ -12,6 +12,8 @@ export interface DeptProfit {
   /** 부서 코드. 부서 칸이 빈 줄은 "". */
   code: string; name: string;
   revenue: number; cost: number; sga: number;
+  /** sga 가운데 프로젝트 칸에 코드가 있는 줄(출장비·운반비 등 그 행사에 쓴 판관비). 월간 보고 팀 비용에 넣는다(사용자 2026-12-01). */
+  sgaProject: number;
   /** revenue − cost − sga */
   profit: number;
 }
@@ -27,10 +29,10 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     if (!rev && sec !== "원가" && sec !== "판관비") continue;
     const code = l.deptCode ?? "";
     let d = by.get(code);
-    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, profit: 0 }; by.set(code, d); }
+    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, profit: 0 }; by.set(code, d); }
     if (rev) { const v = l.credit - l.debit; d.revenue += v; tot.revenue += v; }
     else if (sec === "원가") { const v = l.debit - l.credit; d.cost += v; tot.cost += v; }
-    else { const v = l.debit - l.credit; d.sga += v; tot.sga += v; }
+    else { const v = l.debit - l.credit; d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v; }
   }
   const depts = [...by.values()].map((d) => ({ ...d, profit: d.revenue - d.cost - d.sga + 0 }))
     // 매출 있는 팀 먼저(매출 큰 순), 그다음 비용만 있는 부서, 부서 없음은 맨 끝

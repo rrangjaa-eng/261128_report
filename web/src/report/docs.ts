@@ -308,21 +308,19 @@ function teamTable(m: ReportModel, withMonth: boolean) {
   return grid(cols, m.teams.map((t) => `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${cells(t.actualMonth, t.actualYtd, t.targetYtd)}</tr>`),
     `<tr><th>합계</th>${cells(tsum("actualMonth"), tsum("actualYtd"), tsum("targetYtd"))}</tr>`) + teamChart(m);
 }
-/** 팀별 이익(올해): 분개장 부서 코드로 매출 − 원가 − 판관비. 팀 이익이 없으면 빈 글자. 팀 모름 줄은 뺀다. */
+/** 팀별 매출 총이익(올해): 분개장 부서 코드로 매출 − 팀 비용. 팀 비용 = 원가 + 판관비 중 프로젝트 코드가 붙은 줄(사용자 2026-12-01).
+ *  급여 등 프로젝트 코드 없는 판관비는 팀에 넣지 않는다(회사 이익 표에만). 부서 손익(deptPL)이 없으면 빈 글자. 팀 모름 줄은 뺀다. */
 function teamProfitTable(m: ReportModel) {
-  const ts = m.teams.filter((t) => t.profitYtd != null);
+  const ts = m.teams.flatMap((t) => { const d = t.profitYtd != null ? m.deptPL?.find((x) => x.id === t.id) : undefined; return d ? [{ t, d }] : []; });
   if (!ts.length) return "";
-  // 매출·비용·이익은 같은 부서 손익(deptPL)에서 가져와 매출 − 비용 = 이익이 맞게. 없으면 팀 실적·이익으로.
-  const pl = (t: (typeof ts)[number]) => {
-    const d = m.deptPL?.find((x) => x.id === t.id);
-    if (d) { const cost = d.ytd.cost + d.ytd.sga; return { rev: d.ytd.revenue, cost, profit: d.ytd.revenue - cost }; }
-    return { rev: t.actualYtd, cost: t.actualYtd - t.profitYtd!, profit: t.profitYtd! };
-  };
-  return grid(["팀", "올해 매출|n", "올해 비용|n", "올해 이익|n", "이익률|n"], ts.map((t) => {
-    const x = pl(t);
-    return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(eok(x.rev))}${n(eok(x.cost))}${n(figE("o-dept", x.profit))}${n(pct(x.rev ? (x.profit / x.rev) * 100 : null))}</tr>`;
+  // 목표 수익률을 넣은 팀이 있으면 목표·판단 칸을 더한다(예전 프로그램: 수익률 실제/목표, 수익률 달성·미달).
+  const hasRate = ts.some(({ t }) => t.targetRate != null);
+  return grid(["팀", "올해 매출|n", "올해 팀 비용|n", "매출 총이익|n", "매출 총이익률|n", ...(hasRate ? ["목표 수익률|n", "판단"] : [])], ts.map(({ t, d }) => {
+    const rev = d.ytd.revenue, cost = d.ytd.cost + (d.ytd.sgaProject ?? 0), gp = rev - cost, rate = rev ? (gp / rev) * 100 : null;
+    const goal = hasRate ? (t.targetRate == null ? n("–") + "<td>목표 없음</td>" : n(`${t.targetRate}%`) + `<td>${rate == null ? "–" : rate >= t.targetRate ? "달성" : `<b>미달</b>(${(rate - t.targetRate).toFixed(1)}%p)`}</td>`) : "";
+    return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(eok(rev))}${n(eok(cost))}${n((record("o-dept-gp", gp), ref("o-dept", eok(gp))))}${n(pct(rate))}${goal}</tr>`;
   })) +
-    remark("팀 비용: 그 팀(분개장 부서)의 원가 + 판관비(급여 포함). 팀 이익 = 매출 − 비용. 매출이 없는 부서(경영관리 등) 비용은 팀에 나누지 않아, 팀 이익 합은 회사 이익보다 큼.");
+    remark((hasRate ? "목표 수익률은 본인 확인표 「팀 목표」에서 넣은 매출 총이익률 목표. " : "") + "팀 비용: 그 팀(분개장 부서 코드)의 원가 + 판관비 중 프로젝트 코드가 붙은 것(행사 출장비·운반비 등). 급여 등 프로젝트 코드가 없는 판관비는 팀 비용에 넣지 않음(위 회사 이익에는 들어 있음). 매출 총이익 = 매출 − 팀 비용, 매출 총이익률 = 매출 총이익 ÷ 매출.");
 }
 /** 지난주 보고보다 바뀐 4주 일정(큰 것 5건). 기록이 없으면 빈 글자. */
 function changesTable(m: ReportModel) {

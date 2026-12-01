@@ -194,7 +194,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "own-targets") {
       e.preventDefault();
       const y = today().slice(0, 4), next: Record<string, number> = {};
-      f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => { const d = i.value.replace(/[^\d]/g, ""); if (d && Number(d) > 0) next[i.name] = Number(d); });
+      f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => {
+        // 수익률(%)은 소수점까지, 0~100. 매출 목표(원)는 숫자만, 0보다 클 때.
+        if (i.name.endsWith(":rate")) { const r = i.value.replace(/[^\d.]/g, ""); if (r !== "" && Number.isFinite(+r) && +r >= 0 && +r <= 100) next[i.name] = +r; return; }
+        const d = i.value.replace(/[^\d]/g, ""); if (d && Number(d) > 0) next[i.name] = Number(d);
+      });
       goals = { ...goals, [y]: next };
       await backend.set(TEAM_TARGETS, goals).catch(() => {});
       rebuild();

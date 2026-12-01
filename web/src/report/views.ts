@@ -40,15 +40,16 @@ function teamSection(m: ReportModel): string {
     `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}${t.targetMonth ? `<span class="sub">목표 ${won(t.targetMonth)}</span>` : ""}</td><td class="n">${won(t.actualYtd)}${t.targetYtd ? `<span class="sub">목표 ${won(t.targetYtd)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYtd ? `${ratio(t.actualYtd, t.targetYtd)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td></tr>`);
   const real = m.teams.filter((t) => t.id !== "unknown");
   const form = real.length ? `<details class="more no-print" id="r-team-goal"${hasT ? "" : " open"}><summary>팀 목표 ${hasT ? "고치기" : "넣기"} (${m.asOf.slice(0, 4)}년 매출)</summary>
-<form class="own-goals" id="own-targets">${real.map((t) => `<label><span>${esc(t.name)}</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button></form>
-<p class="meta">한 해 매출 목표. 달 목표는 1/12, 누계 목표는 1/12 × 지난 달 수로 셉니다.</p></details>` : "";
+<form class="own-goals" id="own-targets">${real.map((t) => `<label><span>${esc(t.name)} 매출</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label><label><span>${esc(t.name)} 수익률</span><input name="${esc(t.id)}:rate" inputmode="decimal" autocomplete="off" value="${t.targetRate != null ? t.targetRate : ""}" placeholder="없음"><span>%</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button></form>
+<p class="meta">매출: 한 해 매출 목표. 달 목표는 1/12, 누계 목표는 1/12 × 지난 달 수로 셉니다. 수익률: 매출 총이익률 목표(%). 매출 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것. 월간 대표 보고 팀 표에서 실제와 견줍니다.</p></details>` : "";
   const d = m.deptPL ?? [];
   const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
+  const gp = (x: { revenue: number; cost: number; sgaProject?: number }) => x.revenue - x.cost - (x.sgaProject ?? 0);
   const depts = d.length ? `<details class="more" id="r-o-dept"><summary>부서별 손익 ${d.length}곳 (올해)</summary>
-<p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다.</p>
-${table(["부서", "매출|n", "원가 + 판관비|n", "이익|n"], d.map((x) =>
-  `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${won(x.ytd.revenue)}</td><td class="n">${won(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${won(x.ytd.sga)}</span></td><td class="n"><b>${won(pl(x.ytd))}</b></td></tr>`),
-  `<tr><th>합계</th><td class="n">${won(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${won(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${won(d.reduce((a, x) => a + pl(x.ytd), 0))}</td></tr>`)}
+<p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 매출 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
+${table(["부서", "매출|n", "원가 + 판관비|n", "매출 총이익|n", "이익|n"], d.map((x) =>
+  `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${won(x.ytd.revenue)}</td><td class="n">${won(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${won(x.ytd.sga)}</span></td><td class="n">${won(gp(x.ytd))}<span class="sub">프로젝트 판관비 ${won(x.ytd.sgaProject ?? 0)}</span></td><td class="n"><b>${won(pl(x.ytd))}</b></td></tr>`),
+  `<tr><th>합계</th><td class="n">${won(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${won(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${won(d.reduce((a, x) => a + gp(x.ytd), 0))}</td><td class="n">${won(d.reduce((a, x) => a + pl(x.ytd), 0))}</td></tr>`)}
 </details>` : "";
   return table(head, body) + form + depts;
 }

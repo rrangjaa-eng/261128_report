@@ -29,6 +29,13 @@ describe("teamProfit: 부서 코드로 매출 − 원가 − 판관비", () => {
     expect(r.total.profit).toBe(-50);
     expect(r.check.status).toBe("unknown");
   });
+  it("판관비 중 프로젝트 코드가 붙은 줄만 sgaProject(월간 보고 팀 비용)", () => {
+    const P = { ...T1, wehagoProject: "26036", projectCode: "26036" };
+    const q = teamProfit([...ls, L("20261107", "7", "81200", 40, 0, P), L("20261107", "8", "45100", 200, 0, P)], "20261101", "20261130");
+    const t = q.depts.find((d) => d.code === "0002")!;
+    expect([t.cost, t.sga, t.sgaProject]).toEqual([800, 140, 40]);
+    expect(t.revenue - t.cost - t.sgaProject).toBe(160);
+  });
 });
 
 describe("duplicateVouchers: 같은 날·같은 줄 묶음, 전표번호만 다름", () => {

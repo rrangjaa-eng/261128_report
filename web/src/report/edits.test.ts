@@ -118,14 +118,19 @@ describe("대표 보고 고친 값", () => {
 });
 
 describe("월간 보고 올해 비용", () => {
-  it("팀별(올해) 표에 올해 비용이 있고 매출 − 비용 = 이익", async () => {
+  it("팀별(올해) 표: 팀 비용 = 원가 + 프로젝트 판관비, 매출 − 팀 비용 = 매출 총이익(그 밖 판관비는 빼지 않음)", async () => {
     const { renderCeoMonth } = await import("./docs");
     const m = makeSample();
     m.teams = [{ id: "d1", name: "기획1팀", targetYtd: 0, actualYtd: 900, targetMonth: 0, actualMonth: 0, profitYtd: 300, profitMonth: 0 }];
-    m.deptPL = [{ id: "d1", name: "기획1팀", team: true, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 1_000_000_000, cost: 600_000_000, sga: 150_000_000 } }];
+    m.deptPL = [{ id: "d1", name: "기획1팀", team: true, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 1_000_000_000, cost: 600_000_000, sga: 150_000_000, sgaProject: 20_000_000 } }];
     const h = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(h).toContain("올해 비용");
-    expect(h).toMatch(/기획1팀 10억 7억 5,000만 2억 5,000만 25\.0%/);
+    expect(h).toContain("올해 팀 비용");
+    expect(h).toContain("매출 총이익");
+    expect(h).not.toContain("올해 이익 이익률");
+    expect(h).toMatch(/기획1팀 10억 6억 2,000만 3억 8,000만 38\.0%/);
+    m.teams[0]!.targetRate = 40;
+    const h2 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(h2).toMatch(/기획1팀 10억 6억 2,000만 3억 8,000만 38\.0% 40% 미달 \(−?-?2\.0%p\)/);
     expect(h).toContain("올해 누계 매출");
   });
 
