@@ -24,3 +24,37 @@ describe("내 구글 클라우드에 올리기", () => {
     expect(cloudLine({ ok: true, saved: false, at: "" }, "16:35")).toContain("같습니다");
   });
 });
+
+import { loadCloudView, viewBackend, viewValues } from "./cloud";
+import { memoryBackend } from "./localstore";
+import { makeBackup } from "./backup/format";
+
+describe("읽기 전용 보기(확장이 없는 기기)", () => {
+  const backup = makeBackup({ extension: {}, uploads: {}, now: new Date("2026-12-02T00:00:00Z"), reportEdits: { a: { x: 1 } }, checkFixes: { trades: { k: "v" } }, settings: { minCash: 5 } });
+
+  it("올려 둔 자료를 읽어 백업 모양으로 확인한다", async () => {
+    const ok = await loadCloudView(async () => ({ status: 200, text: async () => JSON.stringify(backup) }));
+    expect(ok.ok && ok.backup.madeAt).toBe("2026-12-02T00:00:00.000Z");
+    expect(await loadCloudView(async () => ({ status: 404, text: async () => "" }))).toEqual({ ok: false, error: "올려 둔 자료가 없습니다" });
+    expect((await loadCloudView(async () => ({ status: 200, text: async () => "{}" }))).ok).toBe(false);
+    expect((await loadCloudView(async () => { throw new Error("끊김"); })).ok).toBe(false);
+  });
+
+  it("읽기는 백업 값 먼저, 쓰기는 메모리에만(이 기기 저장소는 그대로)", async () => {
+    const disk = memoryBackend();
+    await disk.set("minCash", 1); await disk.set("other", "local");
+    const b = viewBackend(disk);
+    expect(await b.get("minCash")).toBe(1);
+    await b.set("minCash", 2);                       // 보통 때는 저장소에 쓴다
+    expect(await disk.get("minCash")).toBe(2);
+    b.viewOnly(viewValues(backup, { edits: "reportEdits", fixes: "checkFixes" }));
+    expect(b.isView()).toBe(true);
+    expect(await b.get("minCash")).toBe(5);
+    expect(await b.get("reportEdits")).toEqual({ a: { x: 1 } });
+    expect(await b.get("checkFixes")).toEqual({ trades: { k: "v" } });
+    expect(await b.get("other")).toBe("local");
+    await b.set("minCash", 9);
+    expect(await b.get("minCash")).toBe(9);
+    expect(await disk.get("minCash")).toBe(2);       // 저장소는 안 바뀜
+  });
+});

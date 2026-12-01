@@ -19,7 +19,7 @@ function send(res, status, body, type = "text/plain; charset=utf-8") {
 // check: 요청 머리글 → {ok, email}. root: 만든 화면 폴더(dist).
 // law: 조문 중계(lawwatch.mjs, 등록한 사이트 주소를 Referer 로). lawOc: 확장(이 PC)이 대신 받을 때 쓸 OC.
 // save: 모은 자료를 본인 버킷에 두기(cloudsave.mjs). 없으면 /api/save 는 503.
-export function makeHandler({ check, root, lawOc, law, save, worklog, accounts }) {
+export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest }) {
   const base = normalize(root + sep);
   return async function handle(req, res) {
     const who = await check(req.headers);
@@ -30,6 +30,14 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts }
     if (url.pathname === "/api/worklog") return storeRequest(req, res, worklog, "일지");
     if (url.pathname === "/api/accounts") return storeRequest(req, res, accounts, "계좌");
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
+    // 올려 둔 최신 자료(읽기만): 확장이 없는 기기에서 보기용. 본인 확인(check)을 지난 요청만 여기까지 온다.
+    if (url.pathname === "/api/latest") {
+      if (!latest) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
+      const r = await latest();
+      if (r.status !== 200) return send(res, r.status, JSON.stringify({ error: r.error }), TYPES[".json"]);
+      res.writeHead(200, { ...SECURITY, "content-type": TYPES[".json"], "content-encoding": "gzip" });
+      return res.end(req.method === "HEAD" ? "" : r.gz);
+    }
     if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
     if (url.pathname === "/api/law") {
       const q = url.searchParams, num = (v) => (v === null || v === "" ? undefined : Number(v));

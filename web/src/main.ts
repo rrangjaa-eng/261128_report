@@ -14,7 +14,7 @@ import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
 import { mountReport, renderReportList } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
-import { saveToCloud, cloudLine } from "./cloud";
+import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { adviceKind, mountToday, type TodayItem } from "./today";
 import { mountProof } from "./proof";
@@ -31,8 +31,11 @@ import { readSettings, restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, isOlder } from "./extversion";
+import { EDITS_KEY } from "./report/edits";
+import { FIXES_KEY } from "./calc/fixes";
 
-const backend = indexedDbBackend();
+// 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
+const backend = viewBackend(indexedDbBackend());
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
@@ -161,10 +164,13 @@ async function saveCloudNow() {
   $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
 }
 
+/** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
+let cloudView: import("./backup/format").Backup | null = null;
+
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
-  const uploads = await store.loadUploads().catch(() => ({} as Captures));
-  let fromExt: Captures = {};
+  const uploads = cloudView ? cloudView.uploads : await store.loadUploads().catch(() => ({} as Captures));
+  let fromExt: Captures = cloudView ? cloudView.extension : {};
   let ok = true;
   if (extensionOk) {
     const r = await ask<{ ok: boolean; captures: Record<string, Capture> }>({ type: "getAll" });
@@ -246,7 +252,7 @@ const recalc = makeRecalc([
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", hf.problems ? String(hf.problems) : "");
-    shell.asOf(hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함", hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 
@@ -327,6 +333,17 @@ async function start() {
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
+    // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
+    const cv = await loadCloudView();
+    if (cv.ok) {
+      cloudView = cv.backup;
+      backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
+      await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
+      own.reloadSettings(); reportPage.reload();
+      const at = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(cv.backup.madeAt));
+      $("status").textContent = `읽기 전용 보기입니다. 이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료(${at} 저장)를 보여 줍니다. 여기서 바꾼 값은 저장되지 않습니다.`;
+      $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
+    }
     await showOverview(false);
     return;
   }

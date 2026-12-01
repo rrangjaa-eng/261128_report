@@ -5,7 +5,7 @@
 // 예전: 확인 표시 하나마다 전체 자료가 새 기록으로 쌓여 하루 129개(2026-12-01).
 // 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
 import { createHash } from "node:crypto";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 export const LATEST = "latest.json.gz";
 export const MAX_BYTES = 30 * 1024 * 1024;   // 압축 본문 한도
@@ -109,6 +109,25 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
       return { status: 200, saved: true, name };
     } catch (e) {
       return { status: 502, saved: false, error: String(e?.message || e) };
+    }
+  };
+}
+
+/** 최신 자료 읽기(제안 2: 확장이 없는 기기에서 읽기 전용으로 보기). 버킷의 latest.json.gz 를 그대로 돌려준다.
+ *  → {status, gz?, madeAt?, error?}. gz 는 gzip 압축된 백업 JSON. */
+export function makeCloudRead({ bucket, token, fetchFn = globalThis.fetch }) {
+  const b = encodeURIComponent(bucket);
+  return async function read() {
+    try {
+      const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?alt=media`, { headers: { authorization: `Bearer ${await token()}`, "accept-encoding": "gzip" } });
+      if (r.status === 404) return { status: 404, error: "올려 둔 자료가 없습니다" };
+      if (!r.ok) return { status: 502, error: `자료 읽기 실패(${r.status})` };
+      let buf = Buffer.from(await r.arrayBuffer());
+      // fetch 가 압축을 풀어 준 경우(보통)에는 다시 압축해 보낸다.
+      if (!(buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b)) buf = gzipSync(buf);
+      return { status: 200, gz: buf };
+    } catch (e) {
+      return { status: 502, error: String(e?.message || e) };
     }
   };
 }

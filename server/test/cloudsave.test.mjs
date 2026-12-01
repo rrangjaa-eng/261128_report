@@ -97,3 +97,27 @@ describe("본인 버킷에 두기", () => {
   });
   it("history 이름은 서울 시각", () => { expect(historyName(new Date("2026-12-31T15:00:00Z"))).toBe("history/2027-01-01T00-00-00.json.gz"); });
 });
+
+import { makeCloudRead } from "../cloudsave.mjs";
+import { gunzipSync as gunzip2, gzipSync as gzip2 } from "node:zlib";
+
+describe("최신 자료 읽기(읽기 전용 보기)", () => {
+  const token = async () => "t";
+  const res = (status, buf) => ({ status, ok: status >= 200 && status < 300, arrayBuffer: async () => buf });
+  it("풀려서 온 본문은 다시 압축해 돌려준다", async () => {
+    const calls = [];
+    const read = makeCloudRead({ bucket: "b", token, fetchFn: async (u, o) => { calls.push([u, o]); return res(200, Buffer.from('{"a":1}')); } });
+    const r = await read();
+    expect(r.status).toBe(200);
+    expect(gunzip2(r.gz).toString()).toBe('{"a":1}');
+    expect(calls[0][0]).toContain("/o/latest.json.gz?alt=media");
+    expect(calls[0][1].headers.authorization).toBe("Bearer t");
+  });
+  it("압축된 채로 오면 그대로, 없으면 404, 실패는 502", async () => {
+    const gz = gzip2(Buffer.from("{}"));
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(200, gz) })()).gz.equals(gz)).toBe(true);
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(404, Buffer.alloc(0)) })()).status).toBe(404);
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(500, Buffer.alloc(0)) })()).status).toBe(502);
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => { throw new Error("x"); } })()).status).toBe(502);
+  });
+});

@@ -149,3 +149,25 @@ describe("/api/accounts", () => {
     expect(r.status).toBe(503);
   });
 });
+
+describe("올려 둔 최신 자료 읽기(/api/latest)", () => {
+  const serve = async (latest, fn) => {
+    const d = await mkdtemp(join(tmpdir(), "dist-"));
+    const s = createServer(makeHandler({ check, root: d, latest }));
+    await new Promise((r) => s.listen(0, r));
+    try { await fn(`http://127.0.0.1:${s.address().port}`); } finally { s.close(); await rm(d, { recursive: true }); }
+  };
+  it("본인만, 압축된 채로 내려 준다", async () => {
+    const { gzipSync } = await import("node:zlib");
+    await serve(async () => ({ status: 200, gz: gzipSync(Buffer.from('{"kind":"x"}')) }), async (b) => {
+      expect((await fetch(`${b}/api/latest`)).status).toBe(403);
+      const r = await fetch(`${b}/api/latest`, { headers: { "x-test": "me" } });
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ kind: "x" });
+    });
+  });
+  it("저장 칸이 없으면 503, 자료가 없으면 404", async () => {
+    await serve(undefined, async (b) => { expect((await fetch(`${b}/api/latest`, { headers: { "x-test": "me" } })).status).toBe(503); });
+    await serve(async () => ({ status: 404, error: "없음" }), async (b) => { expect((await fetch(`${b}/api/latest`, { headers: { "x-test": "me" } })).status).toBe(404); });
+  });
+});

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { makeChecker } from "./auth.mjs";
 import { makeHandler } from "./app.mjs";
 import { makeLawProxy } from "./lawwatch.mjs";
-import { makeCloudSave, metadataToken } from "./cloudsave.mjs";
+import { makeCloudSave, makeCloudRead, metadataToken } from "./cloudsave.mjs";
 import { makeWorklogStore } from "./worklog.mjs";
 import { makeAccountStore } from "./accounts.mjs";
 
@@ -17,8 +17,10 @@ const lawOc = process.env.LAW_OC || "";
 const bucket = process.env.DATA_BUCKET || "";
 const token = metadataToken();
 const save = bucket ? makeCloudSave({ bucket, token }) : undefined;
+// 올려 둔 최신 자료 읽기(확장이 없는 기기의 읽기 전용 보기).
+const latest = bucket ? makeCloudRead({ bucket, token }) : undefined;
 // 업무일지도 같은 버킷 worklog/ 에(PC·휴대폰 공용).
 const worklog = bucket ? makeWorklogStore({ bucket, token }) : undefined;
 // 거래처 계좌도 같은 버킷 accounts/ 에(지급 화면 이체 파일용).
 const accounts = bucket ? makeAccountStore({ bucket, token }) : undefined;
-createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts })).listen(port, () => console.log(`listening on ${port}`));
+createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts, latest })).listen(port, () => console.log(`listening on ${port}`));
