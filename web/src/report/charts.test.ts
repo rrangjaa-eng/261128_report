@@ -13,3 +13,13 @@ describe("꺾은선 「가장 적음」 이름표", () => {
     expect(h).toContain('paint-order="stroke"');
   });
 });
+
+describe("자금 그림 「정기예금 포함」 선(사용자 2026-12-01)", () => {
+  it("검정 점선·네모 점으로 그리고 범례에 이름이 나온다, 값이 없는 달은 끊는다", () => {
+    const h = lineChart({ label: "t", x: ["1월", "2월", "3월"], series: [{ label: "월말 잔액", values: [3e8, 2e8, 2.5e8] }, { label: "정기예금 포함", values: [5e8, 4e8, null], dotted: true }] });
+    expect(h).toContain('stroke-dasharray="0.1 4"');
+    expect(h).toContain(">정기예금 포함</text>");
+    expect((h.match(/<rect x="[\d.]+" y="[\d.]+" width="5" height="5"/g) ?? []).length).toBe(2);
+    expect(h).not.toContain("#6b6b6b\" stroke-width=\"2\" stroke-dasharray=\"0.1");   // 회색 아님(흑백 인쇄)
+  });
+});
