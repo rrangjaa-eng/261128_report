@@ -241,7 +241,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
     credits: count("확인 필요") ? [`해당 ${count("해당")} · 확인 필요 ${count("확인 필요")}`, "warn"] : [`해당 ${count("해당")}`, "info"],
     cash: m.cash ? [`${m.cash.year}년 현금흐름표`, "info"] : ["보류: 분개장 없음", "warn"],
     credit: [`신용등급 ${m.credit.grade.hi} ~ ${m.credit.grade.lo}`, "info"],
-    budget: ["내년 예산 초안", "info"],
+    budget: m.planConfirmed ? [`${m.plan.year}년 예산 확정함`, "ok"] : [`${m.plan.year}년 예산 초안(확정 전)`, "info"],
     pay: payNote ? [payNote, "warn"] : ["30일 안에 낼 세금 없음", "ok"],
   };
   const seg = PARTS.map(([k, t], i) => `<button type="button" class="cstep" data-part="${k}" aria-pressed="${k === part}"><span class="cstep-n">${i + 1}</span><span class="cstep-t"><b>${t}</b><small class="is-${note[k][1]}">${esc(note[k][0])}</small></span></button>`).join("");
