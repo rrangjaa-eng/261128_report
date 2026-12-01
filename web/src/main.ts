@@ -8,6 +8,7 @@ import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { mountOwn } from "./report/ownPage";
+import { renderHome } from "./report/homeView";
 import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
@@ -175,6 +176,8 @@ const recalc = makeRecalc([
   { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); } },
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
+    const os = own.state();
+    $("home-main").innerHTML = renderHome(os.data?.model ?? null, os.data ? os.st : null);
     $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null));
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));

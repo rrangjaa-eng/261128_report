@@ -102,6 +102,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const monthDone = (mo: string) => endOfMonth(mo) <= asOf;
   const toInMonth = endOfMonth(thisMonth) < asOf ? endOfMonth(thisMonth) : asOf;
   const yearStart = `${year}0101`;
+  // 「올해 누계」 끝날: 월간 보고는 보고하는 달 말일까지(이익 표와 같은 기간). 그 뒤 전표(예: 12/1 매출)는 다음 달 보고에.
+  // 본인 확인표·주간은 장부일까지. 예전엔 월간 근거 표(거래처·계정·팀)만 장부일까지 세어 이익 표와 900만 원 어긋났음(2026-12-01).
+  const ytdEnd = opts.focus === "month" ? toInMonth : asOf;
 
   // 근거 줄 표
   const byId = new Map(lines.map((l) => [lineId(l), l]));
@@ -320,7 +323,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     // byTrade 와 같은 열쇠(tradeKey, 코드 없는 줄만 이름)로 이번 달과 올해를 잇는다. 원문 코드(앞 0)가 달라도 같은 거래처.
     const k = (t: { tradeCode: string; tradeName: string }) => tradeKey(t.tradeCode) || t.tradeName;
     const m = new Map(byTrade(lines, `${thisMonth}01`, toInMonth, side).map((t) => [k(t), t.amount]));
-    const all = byTrade(lines, yearStart, asOf, side);
+    const all = byTrade(lines, yearStart, ytdEnd, side);
     const head = all.slice(0, 15), rest = all.slice(15);
     const rows: TradeRow[] = head.map((t) => ({ id: rid(k(t)), client: t.tradeName, month: m.get(k(t)) ?? 0, ytd: t.amount }));
     // 15곳 밖은 한 줄로 더해 표 합이 회사 전체와 같게(예전엔 잘라 버려 합이 모자랐음).
@@ -398,7 +401,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const cur = pl.at(-1)!;
   const ytd = pl.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
   // 위하고 합계잔액시산표와 대조(원 단위): 시산표 계정을 손익 구분(코드)으로 더한 값 ↔ 보고서 값. 기준일이 같을 때만.
-  const trialRows = (inp.trial?.asOf === asOf ? inp.trial.rows : []).filter((t) => /^\d{5}$/.test(str(t.cd_acctit)));
+  const trialRows = (inp.trial?.asOf === ytdEnd ? inp.trial.rows : []).filter((t) => /^\d{5}$/.test(str(t.cd_acctit)));
   let recon: PLRecon | null = null;
   if (trialRows.length) {
     const tb = { 매출: 0, 원가: 0, 판관비: 0, 영업외수익: 0, 영업외비용: 0, 법인세: 0 };
@@ -411,7 +414,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       tb[sec] += sec === "매출" || sec === "영업외수익" ? c - d : d - c;
     }
     const op = ytd.revenue - ytd.cogs - ytd.sga, opT = tb.매출 - tb.원가 - tb.판관비;
-    if (readable) recon = { asOf: iso(asOf), rows: [
+    if (readable) recon = { asOf: iso(ytdEnd), rows: [
       { label: "매출", trial: tb.매출, report: ytd.revenue }, { label: "원가", trial: tb.원가, report: ytd.cogs }, { label: "판관비", trial: tb.판관비, report: ytd.sga },
       { label: "영업이익", trial: opT, report: op },
       { label: "영업외수익", trial: tb.영업외수익, report: ytd.noi }, { label: "영업외비용", trial: tb.영업외비용, report: ytd.noe },
@@ -442,7 +445,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   for (const l of lines) {
     // 이익 표 비용 = 원가(451~799) + 판관비(801~900). 영업외비용(이자비용 등 931~)은 이익 표에 없으므로 여기서도 뺀다(합이 맞게).
     const g3 = Number(groupOf(l.account));
-    if (l.date < yearStart || l.date > asOf || !isExpense(l.account) || !(g3 >= 451 && g3 <= 900)) continue;
+    if (l.date < yearStart || l.date > ytdEnd || !isExpense(l.account) || !(g3 >= 451 && g3 <= 900)) continue;
     const parent = `${groupOf(l.account) ?? l.account}00`;
     const p = costMap.get(parent) ?? { name: "", month: 0, ytd: 0, subs: new Map() };
     const amt = l.debit - l.credit, inMonth = monthOf(l.date) === thisMonth ? amt : 0;
@@ -468,10 +471,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // ── 팀 ──
   // 팀 = 분개장 부서 코드(이름으로 잇지 않음). id 는 코드에서.
-  const tm = teamSales(lines, `${thisMonth}01`, toInMonth), ty = teamSales(lines, yearStart, asOf);
+  const tm = teamSales(lines, `${thisMonth}01`, toInMonth), ty = teamSales(lines, yearStart, ytdEnd);
   const teamCodes = [...new Map([...ty.teams, ...tm.teams].map((t) => [t.code, t.team])).entries()];
   // 팀 수익: 같은 부서 코드로 매출 − 원가 − 판관비(급여 포함).
-  const tpY = teamProfit(lines, yearStart, asOf), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
+  const tpY = teamProfit(lines, yearStart, ytdEnd), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
   const profitOfDept = (tp: typeof tpY, code: string) => tp.depts.find((d) => d.code === code)?.profit ?? 0;
   const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
   // 목표 수익률(매출 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0~100 만.

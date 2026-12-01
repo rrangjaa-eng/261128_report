@@ -174,8 +174,8 @@ export function renderHomeFigures(f: HomeFigures): string {
   const fig = (label: string, sub: string, value: string, cls = "", href = "") =>
     `<div class="fig${cls}">${href ? `<a href="${href}">` : ""}<dt>${esc(label)}<small>${esc(sub)}</small></dt><dd>${value}</dd>${href ? "</a>" : ""}</div>`;
   return `<dl class="figs">${[
-    fig("모은 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : ""),
-    fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `확인 못 함 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : ""),
+    fig("모은 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : "", "#data"),
+    fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `확인 못 함 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : "", "#data"),
     fig("법인세 더 낼 돈", "연말 어림", f.payable === null ? "—" : `${Math.round(f.payable).toLocaleString("ko-KR")}원`, "", "#closing"),
   ].join("")}</dl>`;
 }
