@@ -274,7 +274,9 @@ export function makeCollector({ replaceSources }) {
       const url = smartaScreenUrl(src.url, def.code, year) || (year === now.getFullYear() ? smartaScreenUrl(src.url, def.code) : null);
       const fail = (msg) => {
         if (year === now.getFullYear()) throw new Error(msg);
-        const keep = old[`year=${year}`];
+        // 예전 작년 조각은 그 해가 끝난 뒤 받았고(연말 전 처분 전 자료가 아님) 해 확인을 통과한 것만 남긴다.
+        const prev = old[`year=${year}`];
+        const keep = prev && String(prev.info?.받은시각 || prev.at || "").slice(0, 4) > String(year) && !closeYearMismatch(year, prev.rows || []) ? prev : null;
         if (keep) parts[`year=${year}`] = { rows: keep.rows || [], info: keep.info };
         bits.push(`${year}년 못 받음(${msg})${keep ? " · 예전 것 그대로" : ""}`);
       };

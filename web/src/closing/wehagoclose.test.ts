@@ -58,6 +58,7 @@ describe("위하고 재무상태표 ↔ 장부", () => {
     // 왼쪽 칸이 0이고 오른쪽에 금액이 있으면 오른쪽(예전 대조와 같음)
     expect(readBalanceSheet([{ cd_acctit: "10300", nm_acctit: "보통예금", mn_bungae_left: 0, mn_bungae_right: 1300 }]).groups.get("103")?.amount).toBe(1300);
     expect(readBalanceSheet([{ cd_acctit: "10300", nm_acctit: "보통예금", mn_bungae_left: 0, mn_bungae_right: 0 }]).groups.get("103")?.amount).toBe(0);
+    expect(readBalanceSheet([{ cd_acctit: "20900", nm_acctit: "감가상각누계액", mn_bungae_left: 0, mn_bungae_right: 500 }]).groups.get("209")?.amount).toBe(0);
     expect(compareCloseScreens({ c: cap("wehago_bs", { "year=2026": [{ 진단: 1, 칸: "x" }] }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [] })).toEqual([]);
   });
 });

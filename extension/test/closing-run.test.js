@@ -47,7 +47,7 @@ describe("결산 화면 모으기", () => {
   });
 
   it("작년 것만 못 받으면 예전 작년 조각은 그대로", async () => {
-    const keep = { rows: [{ nm_sq: "옛것" }], info: { 기준연도: "2026" } };
+    const keep = { rows: [{ nm_sq: "옛것", da_tdatey: "20270320" }], info: { 기준연도: "2026", 받은시각: "2027-01-20T00:00:00Z" } };
     const { col, saved } = setup({ old: { "year=2026": keep }, reply: (y) => (y === 2027 ? [{ nm_sq: "x", mn_cal: 1, da_tdatey: "" }] : null) });
     const s = { note: "" };
     const job = col.closing(s, { url: FROM }, "surplus");
@@ -55,6 +55,21 @@ describe("결산 화면 모으기", () => {
     await job;
     expect(saved[0].wehago_surplus["year=2026"]).toEqual(keep);
     expect(s.note).toContain("예전 것 그대로");
+  });
+
+  it("예전 작년 조각이 그해 안에 받은 것이거나 다른 해 것이면 남기지 않음", async () => {
+    for (const bad of [
+      { rows: [{ nm_sq: "처분 전", da_tdatey: "" }], info: { 받은시각: "2026-12-20T00:00:00Z" } },
+      { rows: [{ nm_sq: "다른 해", da_tdatey: "20260320" }], info: { 받은시각: "2027-01-20T00:00:00Z" } },
+    ]) {
+      const { col, saved } = setup({ old: { "year=2026": bad }, reply: (y) => (y === 2027 ? [{ nm_sq: "x", mn_cal: 1, da_tdatey: "" }] : null) });
+      const s = { note: "" };
+      const job = col.closing(s, { url: FROM }, "surplus");
+      await vi.advanceTimersByTimeAsync(130000);
+      await job;
+      expect(Object.keys(saved[0].wehago_surplus)).toEqual(["year=2027"]);
+      expect(s.note).not.toContain("예전 것 그대로");
+    }
   });
 
   it("작년 처분계산서가 다른 해 것이면 그 해는 저장하지 않음", async () => {
