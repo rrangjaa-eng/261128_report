@@ -1,7 +1,7 @@
 // 사이트 자료와 잇기(제안 1~4, 사용자 채택 2026-11-30). 원칙: 금액은 원자료 값 그대로, 연결은 코드·번호 열쇠로만.
 // 사이트 기록은 일지 "후보"이고, 처리량 표에는 누르지 않아도 「사이트 기록」으로 들어간다(검토 결정 라-2, 일지로 옮긴 것은 한 번만).
 import type { CheckLog, Entry, Evidence, SiteEvent, SiteEventType, Worklog } from "./model";
-import { EVENT_AREA } from "./model";
+import { EVENT_AREA, hiddenEvent } from "./model";
 
 const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
@@ -47,7 +47,7 @@ export function addEvents(wl: Worklog, evs: SiteEvent[], now: string): Worklog {
 export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
   const used = new Set(wl.entries.filter((e) => !e.deleted && e.fromEvent).map((e) => e.fromEvent));
   const from = new Date(Date.parse(today + "T00:00:00Z") - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !(wl.dismissed ?? []).includes(e.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
+  return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !hiddenEvent(e.id) && !(wl.dismissed ?? []).includes(e.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
   const evidence: Evidence[] = [{ label: `사이트 기록: ${ev.label}`, url: "" }];

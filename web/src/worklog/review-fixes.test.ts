@@ -48,7 +48,7 @@ describe("검토 오류 고침(테스트 자료)", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "w1", date: "2099-01-05", text: "전표 검토" })] };
     let r = newReport(wl, "week", "2099-01-05", "r5", t);
     r = editLine(r, r.items[0]!.key, `${r.items[0]!.text} — 사유: 거래처 요청`, t);
-    expect(buildHtml(r, wl, "2099-01-11", true)).toContain("사유: 거래처 요청");
+    expect(buildHtml(r, wl, "2099-01-11", true)).toContain("<b>사유</b> 거래처 요청");
   });
   it("6. 지난 기간 마지막 날(평일)이 기한인 회차는 안 했으면 지연", () => {
     const rt: Routine = { id: "rm", title: "월말 마감", area: "회계·마감", every: "month", day: 31, createdAt: t, updatedAt: t };

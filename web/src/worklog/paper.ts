@@ -2,7 +2,7 @@
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Metric, Report, Worklog } from "./model";
-import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL } from "./model";
+import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
@@ -54,7 +54,8 @@ export function reportHtml(r: Report, wl: Worklog, today: string): string {
   return buildHtml(r, wl, today, true);
 }
 
-export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean, opts: { layout?: "A" | "B" } = {}): string {
+export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean, opts: { layout?: "A" | "B" } = {}): string {
+  const wl = forReport(wl0);
   const p = aggregate(wl, r.kind, r.start, r.end);
   const ls = lines(r).filter((l) => !l.hidden);
   const sec = (...ss: string[]) => ls.filter((l) => ss.includes(l.item.sec));
@@ -112,7 +113,7 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
     ...(lc ? [`<tr><td class="q">장부 전표 처리</td><td class="a">${lc.n ? lgTypes(lc) : "입력한 전표 없음"}</td><td class="n">${nf(lc.n)}건</td></tr>`] : []),
   ];
   const gist = grid(["구분", "내용", "건수·금액|n"], gistRows, "", false)
-    + `<p class="note">주요 성과는 결과가 확인된 이슈·개선만 셉니다(한 건은 한 번만). 업무 일지 ${nf(p.entries.length)}건${siteN ? `·사이트 기록 ${nf(siteN)}건` : ""}${lc ? "·장부 전표" : ""}·처리량은 성과에 더하지 않습니다. 처리량은 분야로 나누지 않고 전체로 셉니다.${lc ? ` 장부 전표: ${lgNote}.` : ""}</p>`;
+    + `<p class="note">주요 성과는 결과가 확인된 이슈·개선만 셉니다(한 건은 한 번만). 업무 일지 ${nf(p.entries.length)}건${siteN ? `·처리 기록 ${nf(siteN)}건` : ""}${lc ? "·장부 전표" : ""}·처리량은 성과에 더하지 않습니다. 처리량은 분야로 나누지 않고 전체로 셉니다.${lc ? ` 장부 전표: ${lgNote}.` : ""}</p>`;
 
   const body: string[] = [];
   let no = 0, attachAt = -1;
@@ -148,7 +149,9 @@ export function buildHtml(r: Report, wl: Worklog, today: string, draft: boolean,
   const issueTable = (xs: Line[]) => (xs.length ? grid(["일자", "업무", "문제", "조치"], xs.map((l) => { const q = parse(l.text); return `<tr><td class="d">${esc(q.date)}</td><td>${esc(q.title)}</td><td>${lab("", q.f["문제"])}</td><td>${lab("", q.f["조치"])}${extra(q, ["문제", "조치"])}</td></tr>`; }), "", false) : "");
   const openTable = (xs: Line[]) => (xs.length ? grid(["상태", "업무", "다음 조치·요청"], xs.map((l) => { const q = parse(l.text); return `<tr><td>${esc(q.tags[0] ?? "–")}</td><td>${esc(q.title)}</td><td>${lab("결재 요청", q.f["결재 요청"])}${lab("", q.f["다음 조치"])}${extra(q, ["결재 요청", "다음 조치"])}</td></tr>`; }), "", false) : "");
   const reqTable = (xs: Line[]) => (xs.length ? grid(["업무", "요청 내용"], xs.map((l) => { const q = parse(l.text); return `<tr><td>${esc(q.title)}</td><td>${lab("결재 요청", q.f["결재 요청"])}${lab("협조 요청", q.f["협조 필요"])}${extra(q, ["결재 요청", "협조 필요"])}</td></tr>`; }), "", false) : "");
-  const logTable = (xs: Line[]) => (xs.length ? grid(["일자", "분야", "업무 내용"], xs.map((l) => { const q = parse(l.text); return `<tr><td class="d">${esc(q.date)}</td><td>${esc(q.tags[0] ?? "")}</td><td>${esc([q.title, ...q.segs.map((x) => x.raw)].join(" — "))}</td></tr>`; }), "", false) : "");
+  // 주간 업무 내역: 업무(제목·수량)와 처리 내용(범위·조치·결과·계기·근거 등 적힌 칸, 입력 그대로)을 나눠 보인다(사용자 2026-12-01).
+  const segHtml = (q: Parsed) => q.segs.map((x) => { const i = x.raw.indexOf(": "); return x.name && i > 0 ? `<div><b>${esc(x.raw.slice(0, i))}</b> ${esc(x.raw.slice(i + 2))}</div>` : `<div>${esc(x.raw)}</div>`; }).join("") || "–";
+  const logTable = (xs: Line[]) => (xs.length ? grid(["일자", "분야", "업무", "처리 내용"], xs.map((l) => { const q = parse(l.text); return `<tr><td class="d">${esc(q.date)}</td><td>${esc(q.tags[0] ?? "")}</td><td>${esc(q.title)}</td><td>${segHtml(q)}</td></tr>`; }), "", false) : "");
   const kvTable = (xs: Line[], h: [string, string]) => (xs.length ? grid(h, xs.map((l) => { const t = l.text, i = t.search(/: | — /); return `<tr><td>${esc(i > 0 ? t.slice(0, i) : t)}</td><td>${i > 0 ? esc(t.slice(i).replace(/^(: | — )/, "")) : ""}</td></tr>`; }), "", false) : "");
   const decList = (xs: Line[]) => (xs.length ? grid(["대표 결정"], xs.map((l) => `<tr><td>${esc(l.text.replace(/^대표 결정: /, ""))}</td></tr>`), "", false) : "");
   // 자료 받을 곳이 있는 업무(사용자 2026-11-30 결정): 자료가 기한 뒤에 오면 받은 날 + 처리 날수까지면 준수. 탓하는 말은 쓰지 않는다.
@@ -302,11 +305,11 @@ function qtyHtml(wl: Worklog, r: Report): string {
   const cmp = new Map(compareQty(p.qty, prev.qty).map((c) => [`${c.item}|${c.unit}`, c.prev]));
   const site = p.qty.some((q) => q.site);
   const [now, before] = kind === "year" ? ["올해", "전년"] : ["이번 달", "전월"];
-  const src = (q: (typeof p.qty)[number]) => (!q.site ? "일지" : q.site === q.amount ? "사이트 기록" : `일지 ${nf(q.amount - q.site)} · 사이트 기록 ${nf(q.site)}`);
+  const src = (q: (typeof p.qty)[number]) => (!q.site ? "일지" : q.site === q.amount ? "처리 기록" : `일지 ${nf(q.amount - q.site)} · 처리 기록 ${nf(q.site)}`);
   return sub(0, "처리량(같은 항목끼리만, 서로 더하지 않음)", grid(["항목", `${now}|n`, `${before}|n`, ...(site ? ["출처"] : [])], p.qty.map((q) => {
     const pvv = cmp.get(`${q.item}|${q.unit}`);
     return `<tr><td>${esc(q.item)}</td><td class="n">${nf(q.amount)}${esc(q.unit)}</td><td class="n">${pvv == null ? "–" : `${nf(pvv)}${esc(q.unit)}`}</td>${site ? `<td class="sm">${src(q)}</td>` : ""}</tr>`;
-  }), "", false) + (site ? `<p class="note">사이트 기록: 이체 파일·보고 인쇄·근거 대조·자료 수집을 사이트가 남긴 그대로 셉니다. 일지로 옮긴 기록은 한 번만 셉니다.</p>` : ""));
+  }), "", false) + (site ? `<p class="note">처리 기록: 대량이체 처리·대표 보고 작성·근거 대조·보고 수정 횟수를 그대로 셉니다. 일지로 옮긴 기록은 한 번만 셉니다.</p>` : ""));
 }
 /** 다시 작업: 원인별. 두 달 모두 기록이 있을 때만 전월 칸. 사람 이름은 넣지 않는다. */
 function redoHtml(wl: Worklog, r: Report, ls: Line[]): string {

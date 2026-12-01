@@ -6,7 +6,7 @@
 import type { RawRow } from "../calc/journal";
 
 export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
-export interface LedgerVoucher { inserted: string; type: string; date?: string; card?: boolean; src?: string; time?: string }   // time = 입력 시각 HH:MM(위하고 원문 그대로, 서울)   // inserted·date YYYY-MM-DD
+export interface LedgerVoucher { inserted: string; type: string; date?: string; card?: boolean; src?: string; time?: string; key?: string }   // key = facts 열쇠 YYYYMMDD-NNNNN   // time = 입력 시각 HH:MM(위하고 원문 그대로, 서울)   // inserted·date YYYY-MM-DD
 /** 카드 전표 = 분개장 외부자료 코드(no_exter2) 88. 위하고 문서가 아니라 실제 자료로 확인한 것(2026-11-30):
  *  88 전표는 모두 대변 미지급비용·카드 계좌 거래처이고, 월별 건수가 신용카드 화면 확정 건수와 맞는다(1·3·5월 일치). */
 export const CARD_EXTER = "88";
@@ -27,12 +27,12 @@ const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
 /** 분개장 원문 줄(올해·작년 모두 넣어도 됨, 같은 전표는 한 번만) → 전표 목록. */
 export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
-  const by = new Map<string, { ins: string; type: string; date: string; card: boolean; ex: string; oi: boolean }>();
+  const by = new Map<string, { ins: string; type: string; date: string; no: string; card: boolean; ex: string; oi: boolean }>();
   for (const r of rows) {
     const date = str(r.da_date), no = str(r.no_acct);
     if (!date || !no) continue;
     const k = `${date}-${no}`, ins = str(r.dt_insert), cur = by.get(k), ex = str(r.no_exter2) || "0", card = ex === CARD_EXTER, oi = OTHER_INCOME.test(str(r.nm_remark));
-    if (!cur) by.set(k, { ins, type: str(r.nm_yuh), date, card, ex, oi });
+    if (!cur) by.set(k, { ins, type: str(r.nm_yuh), date, no, card, ex, oi });
     else { if (ins && (!cur.ins || ins < cur.ins)) cur.ins = ins; if (card) cur.card = true; if (cur.ex === "0" && ex !== "0") cur.ex = ex; if (oi) cur.oi = true; }
   }
   // 근거 전표용 사실: 대표 계정 = 부가세대급금을 뺀 차변 줄 중 가장 큰 금액, 거래처 = 그 줄(없으면 처음 나오는 거래처).
@@ -55,7 +55,8 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     if (!d) { noInsert++; continue; }
     const dd = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v.date);
     const tm = /[T ](\d{2}):(\d{2})/.exec(v.ins);
-    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
+    const key = `${v.date.replace(/-/g, "")}-${v.no.padStart(5, "0")}`;
+    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, key, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
   return { vouchers, noInsert, excluded, asOf, facts, years };
 }

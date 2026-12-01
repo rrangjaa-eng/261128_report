@@ -103,6 +103,16 @@ export const EVENT_AREA: Record<SiteEventType, Area> = {
   "이체 파일": "자금·출납", "대표 보고 인쇄": "프로젝트·경영 보고", "경영관리 보고 인쇄": "프로젝트·경영 보고",
   "대표 보고 고침": "프로젝트·경영 보고", "자료 수집": "회계·마감",
 };
+/** 대표가 보는 보고·하루 흐름에서 빼는 프로그램 작업(사용자 2026-12-01 「프로그램으로 일하는 걸 알면 쉬워 보이니 자료 수집 같은 건 넣지 마」).
+ *  기록은 남기되(되돌릴 수 있게) 보고·처리량·업무 범위·후보에 쓰지 않는다. 이체·대표 보고 작성·근거 대조·보고 고침은 남긴다. */
+export const HIDDEN_EVENTS: readonly SiteEventType[] = ["자료 수집"];   // 사용자 카드 2026-12-01: 자료 수집만 뺌(근거 대조·보고 고침은 남김)
+export const hiddenEvent = (id: string | undefined) => !!id && HIDDEN_EVENTS.some((t) => id.startsWith(`${t}|`));
+/** 보고·하루 흐름에 쓰는 자료: 빼는 프로그램 작업 기록과 그 기록에서 만든 일지를 뺀다. */
+export function forReport(wl: Worklog): Worklog {
+  const ev = wl.events ?? [];
+  if (!ev.some((e) => hiddenEvent(e.id)) && !wl.entries.some((e) => hiddenEvent(e.fromEvent))) return wl;
+  return { ...wl, events: ev.filter((e) => !hiddenEvent(e.id)), entries: wl.entries.filter((e) => !hiddenEvent(e.fromEvent)) };
+}
 export interface SiteEvent {
   id: string;              // 같은 일이 두 번 남지 않게 만든 열쇠(종류|기준)
   type: SiteEventType; at: string; date: string;   // 한 시각, 그날(서울)
