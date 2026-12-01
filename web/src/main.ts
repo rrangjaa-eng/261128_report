@@ -30,6 +30,7 @@ import { makePayoutChecks } from "./payouts/checks";
 import { readSettings, restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
+import { EXPECTED_EXT_VERSION, isOlder } from "./extversion";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
@@ -321,13 +322,19 @@ async function start() {
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } } });
-  const ping = await ask<{ ok: boolean }>({ type: "ping" });
+  const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
     await showOverview(false);
     return;
   }
   extensionReady = true;
+  if (isOlder(ping.value.version, EXPECTED_EXT_VERSION)) {   // 안내만 띄운다. 자료 표시는 막지 않는다.
+    const note = document.createElement("p");
+    note.className = "status"; note.setAttribute("role", "status");
+    note.textContent = `수집 확장이 옛 버전입니다(설치 ${ping.value.version ?? "확인 안 됨"}, 최신 ${EXPECTED_EXT_VERSION}). 크롬 확장 관리(chrome://extensions)에서 새 확장 폴더(dist-ext)를 다시 불러와 주세요.`;
+    $("status").closest(".page-head")!.after(note);
+  }
   $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
