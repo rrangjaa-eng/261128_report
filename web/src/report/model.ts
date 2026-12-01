@@ -74,7 +74,9 @@ export interface Team { id: string; name: string; targetYtd: Won; actualYtd: Won
 
 /** 부서별 손익(본인 화면). team: 매출이 있는 부서(팀). */
 /** sgaProject: 판관비 가운데 프로젝트 코드가 붙은 줄(월간 보고 팀 비용 = 원가 + 이것). 없으면 0으로 본다. */
-export interface DeptPL { id: string; name: string; team: boolean; month: { revenue: Won; cost: Won; sga: Won; sgaProject?: Won }; ytd: { revenue: Won; cost: Won; sga: Won; sgaProject?: Won } }
+export interface DeptPL { id: string; name: string; team: boolean; month: DeptPLPeriod; ytd: DeptPLPeriod }
+/** nonOpIn·nonOpOut: 그 부서로 잡힌 영업외 수익·비용(이자·지원금 등). 이익에는 넣지 않고 따로 보인다(경영관리 성과). */
+export interface DeptPLPeriod { revenue: Won; cost: Won; sga: Won; sgaProject?: Won; nonOpIn?: Won; nonOpOut?: Won }
 
 /** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
 /** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */

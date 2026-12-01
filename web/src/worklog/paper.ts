@@ -4,7 +4,7 @@
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
-import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, SRC_ORDER } from "./ledger";
+import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { aheadRows, decisionRows, leadSummary, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
@@ -185,6 +185,15 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
       + `<p class="note">카드 전표: 분개장 외부자료 코드 88, 사용 월 = 전표일자 달, 입력일 기준.${g ? " 자료 받은 날은 「카드 전표」로 표시한 반복 업무의 다음 달 회차에 적은 날." : ""}</p>`;
   };
   const srcLine = (c: { bySrc: { src: string; n: number }[] }) => `자료 출처별: ${c.bySrc.map((x) => `${x.src} ${nf(x.n)}건`).join(" · ")}(분개장 외부자료 코드 기준${c.bySrc.some((x) => x.src === "기타소득") ? ", 기타소득은 직접 입력 전표 중 적요에 「기타소득…예수」가 있는 것" : ""})`;
+  // 영업외 수익(장부, 분개장 부서 코드별): 예전 프로그램처럼 경영관리 등 매출 없는 부서의 영업외 수익(정부지원금·이자 등)을 그 부서 성과로(사용자 2026-12-01).
+  const nonOpHtml = () => {
+    const ds = lg?.nonOp ? nonOpByDept(lg.nonOp, r.start, r.end) : [];
+    if (!ds.length) return "";
+    const rows = ds.flatMap((d) => d.accounts.map((a, i) => `<tr>${i === 0 ? `<td rowspan="${d.accounts.length}">${esc(d.name)}</td>` : ""}<td>${esc(a.name)}</td><td class="n">${nf(Math.round(a.amount))}원</td></tr>`));
+    const tot = ds.reduce((s, d) => s + d.total, 0);
+    return grid(["부서", "계정", "금액|n"], rows, `<tr><td colspan="2">계</td><td class="n">${nf(Math.round(tot))}원</td></tr>`, false)
+      + `<p class="note">위하고 분개장 영업외 수익 계정을 분개장 부서 코드로 나눈 값(장부 그대로, ${word} 전표일자 기준). 매출이 없는 경영관리 부서로 잡힌 정부지원금·이자 등은 경영관리 성과로 봅니다. 회사 영업이익에는 들어가지 않고 세전 이익에 더해집니다.</p>`;
+  };
   const ledgerHtml = () => (lc && lc.n ? grid(["전표 유형", "건수|n"], lc.byType.map((x) => `<tr><td>${esc(x.type)}</td><td class="n">${nf(x.n)}건</td></tr>`), `<tr><td>계</td><td class="n">${nf(lc.n)}건</td></tr>`, false) + `<p class="note">${srcLine(lc)}. ${lgNote}.</p>` + cardHtml() : "");
   // 연간: 월별 × 자료 출처(입력일 기준).
   const ledgerYearHtml = () => {
@@ -243,6 +252,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("근거 메일", mailHtml());
   } else if (r.kind === "month") {
     add("주요 성과", achSec(ls.filter((l) => l.item.sec === "2" && l.item.key.startsWith("a:")), sec("2l")) || `<p class="plain">이번 달 결과가 확인된 성과 없음</p>`);
+    add("영업외 수익(장부, 부서별)", nonOpHtml());
     add("결재·결정 요청", needHtml());
     add("대표 결정 사항", decHtml());
     attach();
@@ -256,6 +266,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   } else {
     const yg = yearGrid(wl, r.start.slice(0, 4), kAsOf);
     add("주요 성과 사례", achSec(sec("2")) || `<p class="plain">올해 결과가 확인된 성과 없음</p>`);
+    add("영업외 수익(장부, 부서별)", nonOpHtml());
     add("대표 결정 사항", decHtml());
     attach();
     add("비매출 기여", [["3a", "의사결정 지원"], ["3b", "리스크 사전 발견"], ["3c", "반복 업무 개선"]].filter(([s]) => sec(s!).length).map(([s, t], i) => sub(i, t!, kvTable(sec(s!), ["업무", "상태"]).replace(/<td>상태: /g, "<td>"))).join("") + trig());

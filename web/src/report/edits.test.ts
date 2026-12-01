@@ -131,6 +131,9 @@ describe("월간 보고 올해 비용", () => {
     m.teams[0]!.targetRate = 40;
     const h2 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(h2).toMatch(/기획1팀 10억 6억 2,000만 3억 8,000만 38\.0% 40% 미달 \(−?-?2\.0%p\)/);
+    m.deptPL = [...m.deptPL!, { id: "d4", name: "경영관리", team: false, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 0, cost: 0, sga: 0, nonOpIn: 30_000_000, nonOpOut: 0 } }];
+    const h3 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(h3).toMatch(/부서별 영업외 손익\(올해\).*경영관리 매출 없는 부서 3,000만 0 3,000만/);
     expect(h).toContain("올해 누계 매출");
   });
 

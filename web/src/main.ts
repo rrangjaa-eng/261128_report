@@ -14,7 +14,8 @@ import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { mountCosts } from "./costs/ui";
 import { factsFrom } from "./worklog/facts";
-import { ledgerFrom, setLedger } from "./worklog/ledger";
+import { ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
+import { normalizeJournal } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import type { SiteEvent } from "./worklog/model";
@@ -145,7 +146,10 @@ const recalc = makeRecalc([
   { name: "업무일지", run: ({ all, fixes }) => {
     try {
       const inp = inputsFromCaptures(all, fixes), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
-      setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
+      const lg = inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null;
+      // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해 분개장만(중복 뺀 줄).
+      if (lg) lg.nonOp = nonOpFrom(normalizeJournal(inp.journalRows).lines);
+      setLedger(lg);
       const pat = Object.values(all.intranet_payments?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
       const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
       setPayReviews(pr);

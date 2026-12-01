@@ -14,6 +14,8 @@ export interface DeptProfit {
   revenue: number; cost: number; sga: number;
   /** sga 가운데 프로젝트 칸에 코드가 있는 줄(출장비·운반비 등 그 행사에 쓴 판관비). 월간 보고 팀 비용에 넣는다(사용자 2026-12-01). */
   sgaProject: number;
+  /** 영업외 수익·비용(이자·지원금 등). 이익(profit)에는 넣지 않고 따로 둔다. 경영관리 등 매출 없는 부서의 성과로 보인다(예전 프로그램, 사용자 2026-11-03·12-01). */
+  nonOpIn: number; nonOpOut: number;
   /** revenue − cost − sga */
   profit: number;
 }
@@ -26,11 +28,13 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     if (l.date < from || l.date > to) continue;
     const rev = isRevenue(l.account);
     const sec = rev ? null : plSection(l.account);
-    if (!rev && sec !== "원가" && sec !== "판관비") continue;
+    if (!rev && sec !== "원가" && sec !== "판관비" && sec !== "영업외수익" && sec !== "영업외비용") continue;
     const code = l.deptCode ?? "";
     let d = by.get(code);
-    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, profit: 0 }; by.set(code, d); }
+    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, nonOpIn: 0, nonOpOut: 0, profit: 0 }; by.set(code, d); }
     if (rev) { const v = l.credit - l.debit; d.revenue += v; tot.revenue += v; }
+    else if (sec === "영업외수익") d.nonOpIn += l.credit - l.debit;
+    else if (sec === "영업외비용") d.nonOpOut += l.debit - l.credit;
     else if (sec === "원가") { const v = l.debit - l.credit; d.cost += v; tot.cost += v; }
     else { const v = l.debit - l.credit; d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v; }
   }
