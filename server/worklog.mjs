@@ -17,14 +17,19 @@ export function worklogHistoryName(now) {
   return `worklog/history/${s}.json`;
 }
 
-export function makeWorklogStore({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date() }) {
+export function makeWorklogStore({ bucket, token, fetchFn, now }) {
+  return makeJsonStore({ bucket, token, fetchFn, now, name: WORKLOG, max: WORKLOG_MAX, valid: goodWorklog, historyName: worklogHistoryName, what: "일지" });
+}
+
+/** 버킷의 JSON 파일 하나를 판 번호로 지키며 읽고 쓰는 칸(업무일지·거래처 계좌가 함께 씀). */
+export function makeJsonStore({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date(), name: FILE, max, valid, historyName, what }) {
   const b = encodeURIComponent(bucket);
   const obj = (name) => `${API}/storage/v1/b/${b}/o/${encodeURIComponent(name)}`;
 
   async function read(auth) {
-    const r = await fetchFn(`${obj(WORKLOG)}?alt=media`, { headers: { authorization: auth } });
+    const r = await fetchFn(`${obj(FILE)}?alt=media`, { headers: { authorization: auth } });
     if (r.status === 404) return { data: null, generation: "0" };
-    if (!r.ok) throw new Error(`일지 읽기 실패(${r.status})`);
+    if (!r.ok) throw new Error(`${what} 읽기 실패(${r.status})`);
     const generation = r.headers.get("x-goog-generation") || "0";
     return { data: JSON.parse(await r.text()), generation };
   }
@@ -33,12 +38,13 @@ export function makeWorklogStore({ bucket, token, fetchFn = globalThis.fetch, no
     const r = await fetchFn(`${API}/upload/storage/v1/b/${b}/o?${q}`, {
       method: "POST", headers: { authorization: auth, "content-type": "application/json; charset=utf-8" }, body: text });
     if (r.status === 412) return { conflict: true };
-    if (!r.ok) throw new Error(`일지 저장 실패(${r.status})`);
+    if (!r.ok) throw new Error(`${what} 저장 실패(${r.status})`);
     const j = await r.json().catch(() => ({}));
     return { generation: String(j.generation ?? "") };
   }
 
   return {
+    max,
     /** → {status, data, generation} */
     async get() {
       try {
@@ -49,17 +55,17 @@ export function makeWorklogStore({ bucket, token, fetchFn = globalThis.fetch, no
     },
     /** body: 글자(JSON), ifGen: 읽을 때 받은 판 번호. → {status, generation} | 409 {data, generation} */
     async put(body, ifGen) {
-      if (Buffer.byteLength(body) > WORKLOG_MAX) return { status: 413, error: "너무 큽니다" };
+      if (Buffer.byteLength(body) > max) return { status: 413, error: "너무 큽니다" };
       if (!/^\d+$/.test(String(ifGen ?? ""))) return { status: 400, error: "판 번호가 없습니다" };
       let v;
       try { v = JSON.parse(body); } catch { return { status: 400, error: "JSON 이 아닙니다" }; }
-      if (!goodWorklog(v)) return { status: 400, error: "일지 모양이 아닙니다" };
+      if (!valid(v)) return { status: 400, error: `${what} 모양이 아닙니다` };
       const text = JSON.stringify(v);
       try {
         const auth = `Bearer ${await token()}`;
-        const w = await put(auth, WORKLOG, text, ifGen);
+        const w = await put(auth, FILE, text, ifGen);
         if (w.conflict) { const cur = await read(auth); return { status: 409, error: "다른 기기에서 먼저 고쳤습니다", ...cur }; }
-        await put(auth, worklogHistoryName(now()), text);
+        await put(auth, historyName(now()), text);
         return { status: 200, generation: w.generation };
       } catch (e) { return { status: 502, error: String(e?.message || e) }; }
     },

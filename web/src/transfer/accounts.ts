@@ -1,8 +1,8 @@
-// 거래처 계좌 목록(옛 프로그램의 거래처계좌.csv)을 브라우저 메모리에서만 읽는다. 어디에도 저장하지 않는다.
+// 예전 거래처계좌.csv 읽기(한 번 가져오기용, book.ts importBook). 읽은 내용은 본인 버킷 계좌 목록에만 들어간다.
 // 머리글: 거래처코드,거래처,은행,계좌번호,예금주. 거래처코드(위하고)로만 잇는다. 코드 없는 줄은 쓰지 않는다(이름으로 맞추지 않음).
 import { tradeKey } from "../calc/keys";
 
-export interface AccountRow { code: string; name: string; bank: string; number: string; holder: string }
+export interface AccountRow { code: string; name: string; bank: string; number: string; holder: string; id?: string; main?: boolean }
 export interface AccountBook {
   /** tradeKey(거래처코드) → 계좌(계좌번호가 있는 줄만). */
   byCode: Map<string, AccountRow[]>;

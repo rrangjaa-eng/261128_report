@@ -1,33 +1,60 @@
 import { describe, expect, it } from "vitest";
-import { renderTransfer, type TransferState } from "./ui";
+import { checkInput, renderTransfer, type TransferState } from "./ui";
 import { readAccountBook } from "./accounts";
+import { emptyAccounts, importBook } from "./book";
 import type { TransferPick } from "./build";
 
 const pk = (id: string, code: string, name: string, amount: number): TransferPick =>
   ({ id, sig: id, date: "20261204", tradeCode: code, tradeName: name, itemName: "외주비", amount });
+const saved = importBook(emptyAccounts(), readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n101,가상무대,신한,100-000-000001,가상무대"), "2026-12-01T00:00:00.000Z").file;
 const base = (o: Partial<TransferState> = {}): TransferState => ({
-  payDate: "20261204", picks: [pk("a", "101", "가상무대", 1_000), pk("b", "", "가상없음", 500)], unreadable: 0, planAt: "x",
-  unchecked: new Set(), book: null, bookError: "", log: [], now: "2026-12-01T00:00:00.000Z", done: "", ...o,
+  payDate: "20261204", picks: [pk("a", "101", "가상무대", 1_000), pk("b", "", "가상없음", 500), pk("c", "202", "가상새곳", 300)], unreadable: 0, planAt: "x",
+  unchecked: new Set(), accounts: saved, accError: "", splits: new Map(), open: null, formError: "", confirmDel: "", log: [], now: "2026-12-01T00:00:00.000Z", done: "", ...o,
 });
 
 describe("지급 화면", () => {
-  it("계좌 파일 전에는 목록·합계·고르기 버튼만", () => {
+  it("저장된 계좌로 바로 넣을 줄(끝 4자리만)·못 넣은 이유·만들기 버튼", () => {
     const h = renderTransfer(base());
-    expect(h).toContain("체크한 2건");
-    expect(h).toContain("1,500");
-    expect(h).toContain("거래처계좌.csv 고르기");
-    expect(h).not.toContain("pay-make");
-  });
-  it("체크를 풀면 빠지고, 계좌 파일을 고르면 넣을 줄(끝 4자리만)·못 넣은 이유·내려받기", () => {
-    const book = readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n101,가상무대,신한,100-000-000001,가상무대");
-    const h = renderTransfer(base({ book: { name: "a.csv", book } }));
+    expect(h).toContain("체크한 3건");
     expect(h).toContain("…0001");
     expect(h).not.toContain("100000000001");
     expect(h).toContain("자금계획 줄에 거래처코드가 없음");
     expect(h).toContain('id="pay-make"');
-    expect(renderTransfer(base({ unchecked: new Set(["a", "b"]), book: { name: "a.csv", book } }))).not.toContain("pay-make");
+    expect(h).toContain("이체 파일 만들기 (1줄)");
+    expect(h).not.toContain("거래처계좌.csv 고르기");
+  });
+  it("계좌 없는 거래처는 그 줄에 「계좌 넣기」, 누르면 바로 아래 입력 칸", () => {
+    expect(renderTransfer(base())).toContain('data-act="add" data-key="202"');
+    const h = renderTransfer(base({ open: { kind: "add", key: "202", code: "202", name: "가상새곳" } }));
+    expect(h).toContain('data-form="add"');
+    expect(h).toContain("거래처코드 202 · 계좌 넣기");
+  });
+  it("고치기 칸은 계좌번호 원문을 보이지 않음", () => {
+    const id = saved.accounts[0]!.id;
+    const h = renderTransfer(base({ open: { kind: "edit", id, where: "list" } }));
+    expect(h).toContain("…0001 — 바꿀 때만 입력");
+    expect(h).not.toContain("100000000001");
+  });
+  it("나누기 칸: 지급액과 남은 금액", () => {
+    const h = renderTransfer(base({ open: { kind: "split", key: "101" } }));
+    expect(h).toContain('data-need="1000"');
+    expect(h).toContain("남은 금액 <b>1,000원</b>");
+  });
+  it("저장된 계좌가 없으면 CSV 한 번 가져오기를 보임, 체크를 다 풀면 만들기 없음", () => {
+    expect(renderTransfer(base({ accounts: emptyAccounts() }))).toContain("예전 거래처계좌.csv 한 번 가져오기");
+    expect(renderTransfer(base({ unchecked: new Set(["a", "b", "c"]) }))).not.toContain("pay-make");
+  });
+  it("계좌를 못 읽으면 다시 읽기", () => {
+    expect(renderTransfer(base({ accounts: null, accError: "502" }))).toContain('data-act="reload"');
   });
   it("그날 줄이 없으면 알림", () => {
     expect(renderTransfer(base({ picks: [], planAt: null }))).toContain("자금계획을 아직 모으지 않았습니다");
+  });
+  it("입력 검사: 모르는 은행·숫자 아닌 계좌·긴 예금주", () => {
+    expect(checkInput("신한", "110-123", "가상", true)).toBe("");
+    expect(checkInput("모름", "1", "가", true)).toContain("코드를 모릅니다");
+    expect(checkInput("신한", "12a", "가", true)).toContain("숫자");
+    expect(checkInput("신한", "", "가", false)).toBe("");
+    expect(checkInput("신한", "1", "가나다라마바사아자차카", true)).toContain("10자");
   });
 });

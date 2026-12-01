@@ -419,6 +419,45 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .pay-result ul { margin: 10px 0 0; padding-left: 18px; font-size: 14px; }
 @media (max-width: 480px) { .transfer th, .transfer td { padding: 6px 4px; } }
 .transfer tfoot th, .transfer tfoot td { background: none; border-top: 1px solid var(--ink); }
+/* 지급: 저장된 거래처 계좌로 바로 넣기·나누기(2026-12-01) */
+.transfer .act { text-align: right; white-space: nowrap; }
+.transfer .act .tool-btn + .tool-btn { margin-left: 6px; }
+.tool-btn.is-small { min-height: 36px; padding: 0 10px; font-size: 13px; }
+.tool-btn.is-danger { color: var(--bad); border-color: var(--bad); }
+.pay-form-row > td { background: var(--head); padding: 12px; }
+.pay-form { display: grid; gap: 10px; }
+.pay-form-head { margin: 0; font-size: 14px; }
+.pay-fields { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 10px; }
+.pay-fields label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.pay-form input:not([type=checkbox]) { font: inherit; font-weight: 400; min-height: 44px; width: 100%; box-sizing: border-box; padding: 4px 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; }
+.pay-form .tool-row .tool-btn.is-main { margin-top: 0; }
+.pay-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; min-height: 40px; }
+.pay-check input { width: 18px; height: 18px; }
+.pay-split { width: 100%; }
+.pay-split td { background: #fff; }
+.pay-split input { text-align: right; font-variant-numeric: tabular-nums; max-width: 12em; }
+.pay-left { margin: 0; font-size: 14px; color: var(--ink); }
+.pay-main { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--ink); border-radius: 3px; vertical-align: 1px; }
+.pay-make-row { align-items: center; gap: 8px 12px; }
+.pay-make-row .tool-btn.is-main { min-height: 48px; padding: 0 22px; font-size: 15px; }
+.pay-saved { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pay-saved > summary { cursor: pointer; font-size: 15px; min-height: 40px; display: flex; align-items: center; gap: 6px; }
+.pay-saved.is-empty h3 { margin-top: 0; }
+.pay-saved .tool-row { margin-top: 10px; }
+@media (max-width: 560px) {
+  .pay-fields { grid-template-columns: 1fr; }
+  .pay-out thead { display: none; }
+  .pay-out, .pay-out tbody { display: block; }
+  .pay-out tbody > tr:not(.pay-form-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .pay-out tbody > tr:not(.pay-form-row) > td { display: block; border: 0; padding: 0; }
+  .pay-out tbody > tr > td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 13px; }
+  .pay-out tbody > tr > td.act { grid-column: 1 / -1; text-align: left; white-space: normal; }
+  .pay-out tbody > tr > td.act:empty { display: none; }
+  .pay-out .pay-form-row { display: block; }
+  .pay-out .pay-form-row > td { display: block; }
+  .pay-saved .act { text-align: left; white-space: normal; }
+  .pay-split input { max-width: none; }
+}
 @media print { .kdoc .grid th, .kdoc .grid td { padding-top: 3px; padding-bottom: 3px; } .kdoc .item { margin-top: 14px; } }
 .closing-check { margin: 12px 0 4px; }
 .closing-check h4 { margin: 0; font-size: 14px; }

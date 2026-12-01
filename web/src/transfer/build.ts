@@ -36,38 +36,62 @@ export function payoutsOn(parts: Record<string, { rows: RawRow[]; at?: string }>
 export interface TransferLine {
   bank: string; bankName: string; number: string; holder: string; amount: number;
   tradeCode: string; tradeName: string; picks: TransferPick[];
+  /** 거래처코드(tradeKey). 나눈 줄은 같은 key 가 여러 줄. */
+  key: string;
+  /** 쓴 계좌(저장된 계좌 id). */
+  accountId?: string;
+  /** 나눈 줄이면 [몇 번째, 몇 줄 중]. */
+  part?: [number, number];
 }
-export interface Blocked { tradeCode: string; tradeName: string; amount: number; reason: string; picks: TransferPick[] }
+/** 못 넣은 까닭: noCode 자금계획에 거래처코드 없음 · noAccount 저장된 계좌 없음 · choose 계좌 여럿인데 기본 없음 · bad 계좌 칸 문제 · split 나눈 합계가 다름 · zero 금액 0 이하 */
+export type BlockKind = "noCode" | "noAccount" | "choose" | "bad" | "split" | "zero";
+export interface Blocked { tradeCode: string; tradeName: string; amount: number; reason: string; picks: TransferPick[]; kind: BlockKind; key: string; accountId?: string }
 
-/** 체크한 지급 → 파일 줄(거래처코드마다 한 줄로 합침)과 못 넣은 것. */
-export function buildTransfer(picks: TransferPick[], book: AccountBook): { lines: TransferLine[]; blocked: Blocked[] } {
+/** 거래처코드(tradeKey) → 계좌별 금액. 지급 화면에서 이번 파일에만 쓴다(저장하지 않음). */
+export type Splits = Map<string, { id: string; amount: number }[]>;
+
+/** 체크한 지급 → 파일 줄(거래처코드마다 한 줄로 합침, 나누면 계좌마다 한 줄)과 못 넣은 것. */
+export function buildTransfer(picks: TransferPick[], book: AccountBook, splits: Splits = new Map()): { lines: TransferLine[]; blocked: Blocked[] } {
   const lines: TransferLine[] = [], blocked: Blocked[] = [];
   const groups = new Map<string, TransferPick[]>();
   for (const p of picks) {
     const k = tradeKey(p.tradeCode);
-    if (!k) { blocked.push({ tradeCode: "", tradeName: p.tradeName, amount: p.amount, reason: "자금계획 줄에 거래처코드가 없음", picks: [p] }); continue; }
+    if (!k) { blocked.push({ tradeCode: "", tradeName: p.tradeName, amount: p.amount, reason: "자금계획 줄에 거래처코드가 없음", picks: [p], kind: "noCode", key: "" }); continue; }
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(p);
   }
   for (const [k, ps] of groups) {
     const amount = ps.reduce((s, p) => s + p.amount, 0);
-    const head = { tradeCode: ps[0]!.tradeCode, tradeName: ps[0]!.tradeName, amount, picks: ps };
-    const block = (reason: string) => blocked.push({ ...head, reason });
-    if (amount <= 0) { block("금액이 0 이하"); continue; }
+    const head = { tradeCode: ps[0]!.tradeCode, tradeName: ps[0]!.tradeName, amount, picks: ps, key: k };
+    const block = (kind: BlockKind, reason: string, accountId?: string) => blocked.push({ ...head, kind, reason, ...(accountId ? { accountId } : {}) });
+    if (amount <= 0) { block("zero", "금액이 0 이하"); continue; }
     const accs = book.byCode.get(k) ?? [];
-    if (!accs.length) { block(`계좌 목록에 거래처코드 ${head.tradeCode} 없음`); continue; }
-    if (accs.length > 1) { block(`계좌 ${accs.length}개(${accs.map((a) => a.holder).join(", ")}) — 은행 화면에서 나눠 넣으세요`); continue; }
-    const why = accountProblem(accs[0]!, amount);
-    if (why) { block(why); continue; }
-    const a = accs[0]!;
-    lines.push({ ...head, bank: bankCode(a.bank)!, bankName: a.bank, number: digits(a.number), holder: a.holder });
+    if (!accs.length) { block("noAccount", `저장된 계좌 없음(거래처코드 ${head.tradeCode})`); continue; }
+    const split = (splits.get(k) ?? []).filter((x) => x.amount !== 0);
+    if (split.length) {
+      const sum = split.reduce((s, x) => s + x.amount, 0);
+      const use = split.map((x) => ({ x, a: accs.find((a) => a.id === x.id) }));
+      const gone = use.find((u) => !u.a);
+      if (gone) { block("split", "나누기에 쓴 계좌가 지워졌습니다. 다시 나눠 주세요"); continue; }
+      if (split.some((x) => x.amount < 0 || !Number.isInteger(x.amount))) { block("split", "나눈 금액은 0보다 큰 원 단위로"); continue; }
+      if (sum !== amount) { block("split", `나눈 합계 ${sum.toLocaleString("ko-KR")}원이 지급액과 ${(amount - sum).toLocaleString("ko-KR")}원 다릅니다`); continue; }
+      const why = use.map((u) => ({ u, why: accountProblem(u.a!, u.x.amount) })).find((v) => v.why);
+      if (why) { block("bad", `${why.u.a!.holder || "계좌"}: ${why.why}`, why.u.a!.id); continue; }
+      use.forEach((u, i) => lines.push({ ...head, amount: u.x.amount, bank: bankCode(u.a!.bank)!, bankName: u.a!.bank, number: digits(u.a!.number), holder: u.a!.holder, accountId: u.a!.id, part: [i + 1, use.length] }));
+      continue;
+    }
+    const a = accs.find((x) => x.main) ?? (accs.length === 1 ? accs[0]! : null);
+    if (!a) { block("choose", `계좌 ${accs.length}개 — 기본 계좌를 고르거나 나눠 주세요`); continue; }
+    const why = accountProblem(a, amount);
+    if (why) { block("bad", why, a.id); continue; }
+    lines.push({ ...head, bank: bankCode(a.bank)!, bankName: a.bank, number: digits(a.number), holder: a.holder, ...(a.id ? { accountId: a.id } : {}) });
   }
-  lines.sort((a, b) => a.tradeName.localeCompare(b.tradeName, "ko"));
+  lines.sort((a, b) => a.tradeName.localeCompare(b.tradeName, "ko") || (a.part?.[0] ?? 0) - (b.part?.[0] ?? 0));
   return { lines, blocked };
 }
 
 const digits = (t: string) => t.replace(/[\s-]/g, "");
 
-function accountProblem(a: AccountRow, amount: number): string | null {
+export function accountProblem(a: AccountRow, amount: number): string | null {
   const n = digits(a.number);
   if (!a.holder) return "예금주 없음";
   if (!bankCode(a.bank)) return `은행 코드를 모름(${a.bank || "빈칸"})`;
