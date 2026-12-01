@@ -1059,8 +1059,8 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .law-form input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; padding: 0; flex: none; align-self: center; }
 .law-form .law-val { margin: 4px 0; }
 .law-form .law-item .meta { overflow-wrap: anywhere; }
-.closing .cpart[data-part="law"] .tax-words dt, .closing .cpart[data-part="cash"] .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
-.closing .cpart[data-part="law"] .tax-words dd, .closing .cpart[data-part="cash"] .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.closing .cpart[data-part="law"] .tax-words dt, .closing .cpart[data-part="cash"] .tax-words dt, .closing .cpart[data-part="credit"] .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
+.closing .cpart[data-part="law"] .tax-words dd, .closing .cpart[data-part="cash"] .tax-words dd, .closing .cpart[data-part="credit"] .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 /* 2026-12-01: 좁은 화면(휴대폰·작은 창)에서 메뉴를 옆으로 숨기지 않는다. 9개를 모두 줄바꿈해 보인다(결산·세금·자료가 안 보이던 문제). */
 @media (max-width: 999px) {
   .tabs { flex-wrap: wrap; overflow: visible; row-gap: 0; }

@@ -1,5 +1,6 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 어림값.
 import { renderCash } from "./cashview";
+import { renderSurplus } from "./surplusview";
 import type { ClosingModel } from "./build";
 import type { Adjustment, LineRef, TaxEstimate } from "./corptax";
 import type { CreditResult, Question, Verdict } from "./credits";
@@ -299,18 +300,13 @@ ${form("비재무 체크리스트", [
     field("prevRevenue", "작년 같은 기간(1월~이번 달) 매출(원)", undefined, "number", "매출액증가율을 셉니다."),
   ].join(""))}`;
 
-  const sp = m.surplus;
-  const surplusHtml = `<h3 id="c-surplus">이익잉여금처분계산서(어림)</h3>
-<p class="meta">올해 순이익 어림 ${won(m.netIncome)} = 연말 어림 세전이익 − 법인세 − 지방소득세.</p>
-<table><tbody>${sp.rows.map((r) => `<tr><td>${esc(r.label)}<div class="meta">${esc(r.plain)}</div></td><td class="n">${won(r.amount)}</td></tr>`).join("")}</tbody></table>
-${sp.warnings.map((w) => `<p class="tool-warn">${esc(w)}</p>`).join("")}
-<details class="lines"><summary>결산·주총 일정</summary><ul class="notes">${sp.steps.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
+  const surplusHtml = renderSurplus(m);
 
   const d = m.dividend;
   const divHtml = `<h3 id="c-dividend">배당 권장</h3>
 ${d ? `${payoutHtml(m)}
 <h4>배당 금액</h4>
-<p><b>권장 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 가능 한도 어림 ${won(m.distributable)})</span></p>
+<p><b>세율 15.4% 선 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 한도 ${won(m.distributable)}. 현금 사정까지 본 제안은 위 「이익잉여금·배당 판단」)</span></p>
 <table><thead><tr><th>주주</th><th class="n">배당</th><th class="n">늘어나는 세금</th><th class="n">세율</th></tr></thead><tbody>${d.perPerson.map((p) =>
     `<tr><td>${esc(p.name)}</td><td class="n">${won(p.amount)}</td><td class="n">${won(p.extraTax)}</td><td class="n">${(p.effRate * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>
 <ul class="notes">${[...d.why, ...d.assumptions].map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul>`

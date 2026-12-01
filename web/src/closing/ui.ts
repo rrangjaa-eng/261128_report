@@ -2,7 +2,7 @@
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import { logEstimate, type EstimateLog } from "./remaining";
 import type { Backend, Captures } from "../localstore";
-import { answersFor, buildClosing, storeAnswers, type ClosingAnswers } from "./build";
+import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renderClosing, type Part } from "./view";
 import type { ClosingModel } from "./build";
 import { buildTaxes, renderTaxes } from "./taxes";
@@ -48,7 +48,7 @@ export async function confirmRules(
 }
 const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
 /** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
-const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k);
+const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k);
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -112,6 +112,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   let part: Part = "tax";
   let model: ClosingModel | null = null;
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
+  // 본인 확인표가 계산한 6개월 자금 전망의 가장 낮은 잔액(배당 판단 「함께 본 것」). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
+  let forecastLow: ClosingExt["forecastLow"] = null;
   type F = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const fieldsIn = (root: ParentNode) => Array.from(root.querySelectorAll<F>("[data-q]"));
 
@@ -124,7 +126,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const stored = await loadAnswers(backend);
     const rs = await loadRuleState(backend);
     let m;
-    try { m = buildClosing(captures, stored, today); }
+    const mc = await backend.get("minCash").catch(() => null); // 자금 화면에서 정한 최소 보유현금(ownPage MIN_CASH)
+    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
@@ -281,5 +284,11 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       if (!autoTried && watchDue(watch, today, year, RULE_KEYS.some((k) => rule(k, year).status === "확인 필요"))) { autoTried = true; void runWatch(); }
     }
     return model;
+  },
+  /** 6개월 자금 전망의 가장 낮은 잔액이 바뀌었으면 다시 그린다(세금 숫자는 그대로라 onModel 은 부르지 않는다). */
+  async setForecast(low: ClosingExt["forecastLow"]) {
+    if (JSON.stringify(low ?? null) === JSON.stringify(forecastLow ?? null)) return;
+    forecastLow = low ?? null;
+    if (model) await draw();
   } };
 }

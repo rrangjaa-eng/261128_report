@@ -7,6 +7,7 @@ import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./loc
 import { mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
+import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
 import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
@@ -171,7 +172,13 @@ const recalc = makeRecalc([
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
   { name: "비용표", run: ({ all, fixes }) => costs.show(all, fixes) },
   { name: "결산", run: async ({ all }) => { closingModel = await closing.show(all).catch(() => null); } },
-  { name: "본인 확인표", run: async ({ all }) => { await own.show(all).catch(() => {}); } },
+  { name: "본인 확인표", run: async ({ all }) => {
+    await own.show(all).catch(() => {});
+    // 배당 판단 「함께 본 것」: 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 달말 잔액을 결산 칸에 넘긴다.
+    const six = withExpected(own.state().data?.model.sixMonths ?? []);
+    const low = six.length ? six.reduce((x, f) => (f.endExp < x.endExp ? f : x)) : null;
+    await closing.setForecast(low ? { month: low.month, balance: low.endExp } : null).catch(() => {});
+  } },
   { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); } },
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
