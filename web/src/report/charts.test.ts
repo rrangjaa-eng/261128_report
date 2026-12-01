@@ -19,7 +19,7 @@ describe("자금 그림 「정기예금 포함」 선(사용자 2026-12-01)", ()
     const h = lineChart({ label: "t", x: ["1월", "2월", "3월"], series: [{ label: "월말 잔액", values: [3e8, 2e8, 2.5e8] }, { label: "정기예금 포함", values: [5e8, 4e8, null], dotted: true }] });
     expect(h).toContain('stroke-dasharray="0.1 4"');
     expect(h).toContain(">정기예금 포함</text>");
-    expect((h.match(/<rect x="[\d.]+" y="[\d.]+" width="5" height="5"/g) ?? []).length).toBe(2);
+    expect((h.match(/<rect x="[\d.]+" y="[\d.]+" width="5" height="5"/g) ?? []).length).toBe(3);   // 점 2개 + 범례 1개
     expect(h).not.toContain("#6b6b6b\" stroke-width=\"2\" stroke-dasharray=\"0.1");   // 회색 아님(흑백 인쇄)
   });
 });
