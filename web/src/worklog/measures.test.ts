@@ -133,7 +133,7 @@ describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
       ["인증 만료 전 갱신 신청", "2099-01-06", "2099-01-09", "완료"],
       ["예금 만기 운용안", null, null, "진행 중"]]);
     const html = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
-    expect(html).toContain("자체 발굴 업무");
+    expect(html).toContain("자체 수행 업무");
     expect(html).toContain("1. 5. 처리, 1. 9. 대표 문의 때 이미 완료");
     expect(html).not.toMatch(/지시했어야|먼저 챙김/);
   });
