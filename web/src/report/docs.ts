@@ -413,7 +413,9 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const ny = withExpected(m.nextYear), lowE = ny.some((f) => f.endExp !== f.end) ? ny.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
   const { top, bottom, noCost } = topBottom(m.projects);
   const pcols = ["프로젝트", "팀", "계약 금액|n", "매출(장부)|n", "원가(장부)|n", "수익률|n", "상태"];
-  const yearRows = [...m.yearMonths, ...m.sixMonths].filter((f, i, a) => f.month.startsWith(y) && a.findIndex((g) => g.month === f.month) === i);
+  // 올해 달마다: 지난 달은 장부, 이번 달부터는 계획(sixMonths). 같은 달이 둘 다 있으면 계획(표 제목 「12월은 계획」·요지 「올해 말(계획)」과 같은 값).
+  const planned = new Set(m.sixMonths.map((f) => f.month));
+  const yearRows = [...m.yearMonths.filter((f) => !planned.has(f.month)), ...m.sixMonths].filter((f) => f.month.startsWith(y)).sort((a, b) => a.month.localeCompare(b.month));
   const tY = m.teams.reduce((a, t) => a + t.targetYtd, 0);
   const first = m.yearMonths[0];
   const start = first ? first.end - first.in + first.out + (first.deposit ?? 0) : null;

@@ -69,7 +69,8 @@ export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean
 const SME_CEILING = 1500e8;
 
 export function buildClosing(c: Captures, answers: ClosingAnswers, today: string) {
-  const inp = inputsFromCaptures(c);
+  // 결산은 장부·시산표·초기이월만 쓴다. 점검에서 직접 정한 것(인트라넷 잇기·지급요청일 등)은 이 숫자에 영향이 없어 넘기지 않는다(null).
+  const inp = inputsFromCaptures(c, null);
   if (!inp.journalRows.length) return null;
   const { lines } = normalizeJournal(inp.journalRows);
   const years = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();

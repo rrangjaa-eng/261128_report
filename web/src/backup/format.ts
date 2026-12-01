@@ -3,6 +3,7 @@ import type { Captures } from "../localstore";
 import { KINDS } from "../upload/parse";
 import { scrubRow } from "../upload/scrub";
 import { ALL_SOURCES } from "../view";
+import { pickSettings } from "./settings";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -19,13 +20,17 @@ export interface Backup {
   reportEdits?: Record<string, unknown>;
   /** 점검에서 본인이 직접 정한 것(calc/fixes.ts: 거래처·프로젝트 잇기, 날짜, 짝, 확인함). 없으면 빈 것. */
   checkFixes?: Record<string, unknown>;
+  /** 본인이 정한 값(최소 보유현금·팀 목표·결산 답·보고 인쇄 기록·금요일 출금 체크, backup/settings.ts). 없으면 빈 것. */
+  settings?: Record<string, unknown>;
 }
 
-export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean; reportEdits?: Record<string, unknown> | null; checkFixes?: Record<string, unknown> | null }): Backup {
+export function makeBackup(a: { extension: Captures; uploads: Captures; now: Date; extensionSkipped?: boolean; reportEdits?: Record<string, unknown> | null; checkFixes?: Record<string, unknown> | null; settings?: Record<string, unknown> | null }): Backup {
   const b: Backup = { kind: BACKUP_KIND, version: BACKUP_VERSION, madeAt: a.now.toISOString(), extension: a.extension, uploads: a.uploads };
   if (a.extensionSkipped) b.extensionSkipped = true;
   if (a.reportEdits && Object.keys(a.reportEdits).length) b.reportEdits = a.reportEdits;
   if (a.checkFixes && Object.values(a.checkFixes).some((v) => isObj(v) && Object.keys(v).length)) b.checkFixes = a.checkFixes;
+  const st = pickSettings(a.settings);
+  if (st) b.settings = st;
   return b;
 }
 
@@ -61,7 +66,7 @@ export function readBackup(text: string): ReadResult {
     uploads[k] = { label: KINDS[k as keyof typeof KINDS].label, parts: Object.fromEntries(Object.entries(c.parts).map(([pk, p]) =>
       [pk, { at: p.at, rows: p.rows.map((row) => (isObj(row) ? scrubRow(row) : row)) }])) };
   }
-  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : null }) };
+  return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : null, settings: isObj(j.settings) ? j.settings : null }) };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

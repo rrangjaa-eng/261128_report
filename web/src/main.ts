@@ -17,17 +17,26 @@ import { ledgerFrom, setLedger } from "./worklog/ledger";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import type { SiteEvent } from "./worklog/model";
+import { makeRecalc, type Change } from "./recalc";
+import { makePayoutChecks } from "./payouts/checks";
+import { readSettings, restoreSettings } from "./backup/settings";
+import type { ClosingModel } from "./closing/build";
+import type { Summary } from "./profile";
 
 const backend = indexedDbBackend();
 const store = makeStore(backend);
-const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
-const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), () => { reportPage.draw(); reportPage.drawMgmt(); void saveCloudAgain(); });
+// 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
+// 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
+const payChecks = makePayoutChecks(backend);
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); void saveCloudAgain(); });
+// 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
+const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]); void saveCloudAgain(); }, payChecks);
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, { onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); } });
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
 const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(() => {}); };
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => logEvents([ev]));
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(),
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 let extensionReady = false;
 
@@ -75,12 +84,15 @@ fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $(
 let renderSeq = 0;   // 늦게 끝난 옛 그리기가 새 결과를 덮지 않게 한다
 let lastExt: Captures | null = null;   // 마지막으로 확장에서 받은 자료(대표 보고를 고친 뒤 클라우드에 다시 올릴 때)
 
-/** 대표 보고에서 고친 값이 바뀌면 같은 자료 + 고친 값으로 본인 클라우드에 다시 올린다(확장 자료를 받은 적 있을 때만). */
-async function saveCloudAgain() {
+/** 본인이 정한 값(대표 보고 고친 값·직접 정한 것·설정·체크)이 바뀌면 같은 자료와 함께 본인 클라우드에 다시 올린다(확장 자료를 받은 적 있을 때만).
+ *  잇달아 바꾸면 마지막 것만 2초 뒤 한 번 올린다. */
+let cloudTimer: ReturnType<typeof setTimeout> | undefined;
+function saveCloudAgain() { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { void saveCloudNow(); }, 2000); }
+async function saveCloudNow() {
   if (!lastExt) return;
   const uploads = await store.loadUploads().catch(() => ({} as Captures));
   const now = new Date();
-  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes() });
+  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend) });
   $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
 }
 
@@ -104,44 +116,64 @@ async function showOverview(extensionOk = true) {
     lastExt = fromExt;
     await reportPage.loadEdits().catch(() => {});
     await own.loadFixes().catch(() => {});
-    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes() }).then((r) => {
+    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend) }).then((r) => {
       $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
     });
   }
   const all = mergeCaptures(fromExt, uploads);
-  const summaries = profile(all);
-  $("sources").innerHTML = renderSources(summaries);
-  transfer.show(all);
-  try {
-    await own.loadFixes().catch(() => {});
-    const inp = inputsFromCaptures(all, own.fixes()), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
-    setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
-    const pat = Object.values(all.intranet_payments?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
-    const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
-    setPayReviews(pr);
-    // 승인 확인일 남기기(사용자 2026-12-01): 수집한 날(서울)에 처음 수락완료로 본 번호.
-    if (pr && pat) { const seen = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(pat)); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(() => {}); }
-  } catch { setLedger(null); setPayReviews(null); }
-  worklog.setData(factsFrom(all));
-  const report = integrityOf(all);
-  $("checks").innerHTML = renderChecks(report);
-  // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
-  if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
-  const m = await closing.show(all).catch(() => null);
-  await own.show(all).catch(() => {});
-  await reportPage.show().catch(() => {});
-  if (seq !== renderSeq) return ok;
-  $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, report && !("error" in report) ? report : null, m ? (m.yearEnd.steps.at(-1)?.amount ?? null) : null));
-  $("overview").innerHTML = renderOverview(summaries);
+  lastAll = all;
+  summaries = profile(all);
+  await own.loadFixes().catch(() => {});
+  await payChecks.load().catch(() => {});
+  await recalc("data");
   return ok;
 }
+
+let lastAll: Captures | null = null;
+let summaries: Summary[] = [];
+let closingModel: ClosingModel | null = null;
+let lastIntegrity: ReturnType<typeof integrityOf> = null;
+
+// 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
+const recalc = makeRecalc([
+  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries); $("overview").innerHTML = renderOverview(summaries); } },
+  // 지급(대량이체): 자금계획 원문과 금요일 출금 체크를 쓴다.
+  { name: "지급", run: ({ all }) => transfer.show(all) },
+  { name: "업무일지", run: ({ all, fixes }) => {
+    try {
+      const inp = inputsFromCaptures(all, fixes), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+      setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
+      const pat = Object.values(all.intranet_payments?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+      const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
+      setPayReviews(pr);
+      // 승인 확인일 남기기(사용자 2026-12-01): 수집한 날(서울)에 처음 수락완료로 본 번호.
+      if (pr && pat) { const seen = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(pat)); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(() => {}); }
+    } catch { setLedger(null); setPayReviews(null); }
+    worklog.setData(factsFrom(all, fixes));
+  } },
+  { name: "점검", run: ({ all, fixes }) => {
+    const report = integrityOf(all, fixes);
+    lastIntegrity = report;
+    $("checks").innerHTML = renderChecks(report);
+    // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
+    if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
+  } },
+  // 결산은 장부·시산표·초기이월만 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
+  { name: "결산", run: async ({ all }) => { closingModel = await closing.show(all).catch(() => null); } },
+  { name: "본인 확인표", run: async ({ all }) => { await own.show(all).catch(() => {}); } },
+  { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); } },
+  { name: "현황 숫자", run: () => {
+    const r = lastIntegrity;
+    $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null));
+  } },
+], () => ({ all: lastAll, fixes: own.fixes() }));
 
 /** 오늘(서울) YYYYMMDD. */
 function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, ""); }
 
 // 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산한다.
-function integrityOf(all: Captures): IntegrityReport | { error: string } | null {
-  const inp = inputsFromCaptures(all, own.fixes());
+function integrityOf(all: Captures, fixes: ReturnType<typeof own.fixes>): IntegrityReport | { error: string } | null {
+  const inp = inputsFromCaptures(all, fixes);
   if (!inp.journalRows.length && !inp.opening && !inp.trial) return null;
   try { return runIntegrity(inp, todaySeoul()); }
   catch (e) { return { error: String((e as Error).message ?? e) }; }
@@ -188,7 +220,8 @@ async function collect() {
 async function start() {
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
-  mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) } });
+  mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
+    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } } });
   const ping = await ask<{ ok: boolean }>({ type: "ping" });
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
