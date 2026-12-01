@@ -83,11 +83,11 @@ describe("cashStatement", () => {
 
 describe("현금흐름 풀이", () => {
   const cf = cashStatement(opening, lines, "20260331");
-  it("건강 점검 세 가지와 한 줄 결론", () => {
+  it("재무 건전성 점검 3항목과 한 줄 결론", () => {
     const h = health(cf);
     expect(h.rows).toHaveLength(3);
     expect(h.rows[0]!.level).toBe("ok");
-    expect(h.verdict).toMatch(/건강합니다|현금이 늦게|주의가 필요/);
+    expect(h.verdict).toMatch(/양호합니다|현금 회수가|주의가 필요/);
   });
   it("세 칸 부호로 상태를 판정한다", () => {
     const d = diagnose(cf);
@@ -96,7 +96,7 @@ describe("현금흐름 풀이", () => {
   });
   it("풀이와 할 일은 숫자가 있을 때만 나온다", () => {
     expect(insights(cf).length).toBeGreaterThan(0);
-    expect(improve(cf).some((x) => x.todo.includes("대출"))).toBe(true);
+    expect(improve(cf).some((x) => x.todo.includes("차입금"))).toBe(true);
   });
   it("화면: 결론·근거 표·확인 문장, 자료가 없으면 보류", () => {
     const html = renderCash(cf);
