@@ -178,6 +178,7 @@ export interface Todo {
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
   doneOn?: string; entryId?: string;
+  bound?: true;            // 완료를 이미 적어 둔 일지에 묶음(새 일지를 만들지 않음, 사용자 2026-12-01 중복 지적). 완료를 풀어도 그 일지는 지우지 않는다
   doneAt?: string;         // 완료를 누른 시각(사용자 2026-11-30 「완료를 누르는 시점으로」). doneOn = 그 시각의 서울 날짜
   doneFor?: string;        // 기한 판정용 처리일(사용자 2026-11-30 검토 결정). 누른 시각은 그대로 두고 판정에만 쓴다(「고침」 표시)
   gotOn?: string;          // 자료 받은 날(반복 업무에 자료 받을 곳이 있을 때)
