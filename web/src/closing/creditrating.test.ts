@@ -60,18 +60,21 @@ describe("재무 비율", () => {
 });
 
 describe("점수와 등급 범위", () => {
-  it("모르는 값은 범위의 아래·위로 넣어 점수 범위를 만든다", () => {
+  it("모르는 값은 범위의 아래·가운데·위로 넣어 점수 범위를 만든다", () => {
     const r = creditPreview(makeSt(), { nonfin: good });
-    // 재무 80~86.25(매출증가율 모름), 비재무 820/9 → 83.3~87.7
-    expect(r.score.lo).toBeCloseTo(83.33, 1);
-    expect(r.score.hi).toBeCloseTo(87.71, 1);
-    expect(r.grade).toEqual({ lo: "A-", hi: "A0" });
+    // 재무 = 56.5 + 0.325 × 모름 점수(현금흐름·회수 날수·증가율 모름, 매출 규모 나쁨), 비재무 = (820 + 2 × 모름 점수) ÷ 11(거래처 집중도·직원 수 모름)
+    expect(r.score.lo).toBeCloseTo(70.375, 2);
+    expect(r.score.mid).toBeCloseTo(78.84, 1);
+    expect(r.score.hi).toBeCloseTo(84.48, 1);
+    expect(r.grade).toEqual({ lo: "BBB0", mid: "BBB+", hi: "A-" });
+    expect(r.range).toBe("A- ~ BBB0");
   });
-  it("비재무를 모르면 범위가 넓어지고 물어볼 목록이 나온다", () => {
+  it("비재무를 모르면 범위가 넓어지고 물어볼 목록이 나온다(장부에서 세는 두 항목은 묻지 않음)", () => {
     const r = creditPreview(makeSt(), { nonfin: {} });
-    expect(r.grade).toEqual({ lo: "BBB-", hi: "A-" });
+    expect(r.grade).toEqual({ lo: "BB0", mid: "BBB0", hi: "A-" });
     expect(r.questions.length).toBe(9);
     expect(r.questions.join(" ")).toContain("대표");
+    expect(r.questions.join(" ")).not.toContain("직원 수");
   });
   it("연체·체납이 있으면 B+ 위로 못 본다", () => {
     const r = creditPreview(makeSt(), { nonfin: { ...good, tax: "있음" } });
@@ -83,6 +86,11 @@ describe("점수와 등급 범위", () => {
   it("업력 3년 미만이면 아래쪽을 한 칸 더 낮춘다", () => {
     expect(creditPreview(makeSt(), { nonfin: { ...good, age: "2" } }).grade.lo).not.toBe(creditPreview(makeSt(), { nonfin: { ...good, age: "4" } }).grade.lo);
   });
+  it("설립일이 있으면 업력을 날짜로 센다", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, founded: "2025-02-01" });
+    expect(r.age).toBeCloseTo(1.41, 1);
+    expect(r.nonfin.find((x) => x.key === "age")).toMatchObject({ value: "2025년 설립 · 1.4년", level: "나쁨" });
+  });
   it("평가사 모형은 공개되지 않아 추정 범위라는 문구", () => {
     const r = creditPreview(makeSt(), { nonfin: good });
     expect(r.notes.join(" ")).toContain("평가사 모형은 공개되지 않아");
@@ -90,12 +98,75 @@ describe("점수와 등급 범위", () => {
   });
 });
 
+describe("현금흐름·활동성·비재무(장부에서 세는 값)", () => {
+  it("영업활동 현금흐름이 0보다 크면 좋음, 아니면 나쁨과 회수 할 일", () => {
+    expect(ratio(creditPreview(makeSt(), { nonfin: good, ocf: 50 }), "ocf").level).toBe("좋음");
+    const r = creditPreview(makeSt(), { nonfin: good, ocf: -300 });
+    expect(ratio(r, "ocf")).toMatchObject({ level: "나쁨", area: "현금흐름", text: "−300원" });
+    expect(r.todos[0]).toMatchObject({ title: "매출채권 회수를 결산일 전으로 당기기", effect: "예: 300원 회수 시 영업활동 현금흐름 −300원 → 0원" });
+    expect(r.worst?.level).toBe("나쁨"); // 가장 걸리는 점은 나쁨 가운데 앞 순서
+  });
+  it("회수 날수·금융비용 대 매출·매출 규모", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, collectDays: 75 });
+    expect(ratio(r, "collect")).toMatchObject({ level: "보통", text: "75일" });
+    expect(ratio(r, "fin").value).toBeCloseTo(0.833, 2);
+    expect(ratio(r, "size").value).toBe(2400);
+    expect(r.ratios).toHaveLength(12);
+  });
+  it("거래처 집중도·직원 수·임차보증금", () => {
+    const r = creditPreview(makeSt(), { nonfin: { ...good, site: undefined }, conc: { n: 12, top1: 35, top3: 60 }, staff: { n: 9, month: "202611" }, leaseDeposit: true });
+    const nf = (k: string) => r.nonfin.find((x) => x.key === k)!;
+    expect(nf("conc")).toMatchObject({ level: "주의", src: "장부", value: "12곳 · 상위 1곳 35.0% · 상위 3곳 60.0%" });
+    expect(nf("staff")).toMatchObject({ level: "주의", value: "9명(2026년 11월 급여 기준)" });
+    expect(nf("site")).toMatchObject({ value: "임차", src: "장부", level: "보통" });
+    expect(r.nonfin).toHaveLength(11);
+  });
+  it("작년 장부 같은 기간 매출이 있으면 답보다 먼저 쓴다", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, prevLedgerRevenue: 800, prevYearRevenueSameRange: 1000 });
+    expect(ratio(r, "growth").value).toBeCloseTo(50);
+    expect(r.growthSrc).toContain("작년 장부");
+  });
+  it("설립한 해는 영업한 달 수로 1년 환산해 견준다", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, founded: "20250201", lastYear: { year: 2025, revenue: 1100 } });
+    expect(ratio(r, "growth").value).toBeCloseTo(100); // 올해 1년 환산 2400 ÷ (1100 × 12 ÷ 11) − 1
+    expect(r.growthSrc).toContain("11개월 → 12개월");
+  });
+});
+
+describe("차입금 만기", () => {
+  const loan = (p: Partial<import("./creditloans").LoanAt>) => ({ name: "가", trade: "1", balance: 300, balanceFrom: "장부" as const, long: 300, due: "20270421", kind: "일시", within: 300, status: "1년 안" as const, ...p });
+  it("1년 안에 갚을 장기차입금은 유동부채로 옮겨 유동비율을 센다", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, loans: [loan({})] });
+    expect(r.moved).toBe(300);
+    expect(ratio(r, "current").value).toBeCloseTo(125); // 1000 ÷ (500 + 300)
+    const t = r.todos.find((x) => x.title === "1년 안 만기 차입금 정리")!;
+    expect(t.effect).toBe("유동비율 200.0% → 125.0%(옮기기 전 → 후)");
+  });
+  it("만기가 지났는데 잔액이 남으면 확인하라고 한다", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, loans: [loan({ due: "20260417", status: "만기 지남" })] });
+    expect(r.todos.some((x) => x.title === "만기 지난 차입금 확인" && x.text.includes("2026-04-17"))).toBe(true);
+  });
+  it("단기차입금은 이미 유동부채라 옮기지 않는다", () => {
+    expect(creditPreview(makeSt(), { nonfin: good, loans: [loan({ long: 0 })] }).moved).toBe(0);
+  });
+});
+
 describe("작년 비교와 결산 전 할 일", () => {
-  it("작년 실제 등급과 비율을 비교한다", () => {
-    const r = creditPreview(makeSt(), { nonfin: good, lastYear: { grade: "BBB", debt: 100 } });
-    expect(r.vsLastYear).toContain("BBB0");
-    expect(r.vsLastYear).toContain("부채비율");
-    expect(creditPreview(makeSt(), { nonfin: good }).vsLastYear).toBeNull();
+  it("작년 실제 등급이 같은 규칙으로 센 작년 등급과 다르면 그만큼 올해 범위를 옮긴다", () => {
+    const base = creditPreview(makeSt(), { nonfin: good, prevYearRevenueSameRange: 1000 });
+    const r = creditPreview(makeSt(), { nonfin: good, prevYearRevenueSameRange: 1000, lastYear: { grade: "BBB", debt: 100, agency: "가나평가", year: 2025 }, lastSt: makeSt({ year: 2025, asOf: "20251231", months: 12, elapsed: 12 }) });
+    expect(r.last).toMatchObject({ grade: "BBB0", year: 2025 });
+    expect(r.last!.adj).toBe(["AAA", "AA+", "AA0", "AA-", "A+", "A0", "A-", "BBB+", "BBB0"].indexOf(r.last!.mine) - 8);
+    expect(r.gradeRaw).toEqual(base.grade);
+    expect(r.last!.rows.find((x) => x.key === "debt")).toMatchObject({ last: "100.0%", src: "평가서", now: "66.7%", change: "같음" });
+    expect(r.last!.rows.find((x) => x.key === "opm")).toMatchObject({ src: "장부" });
+    expect(r.explain[0]).toContain("22개 등급 가운데 9번째");
+    expect(creditPreview(makeSt(), { nonfin: good }).last).toBeNull();
+  });
+  it("작년 등급을 낮춘 항목과 올해 변화를 문장으로", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, lastYear: { grade: "BB+", debt: 450 } });
+    expect(r.explain.join(" ")).toContain("작년 등급을 가장 낮춘 항목은 부채비율 450.0%(부채가 자기자본의 4.5배)입니다. 올해는 66.7%(부채가 자기자본의 0.7배)로 개선되었습니다.");
+    expect(r.explain.join(" ")).not.toMatch(/돈|빚|통장/);
   });
   it("가지급금이 있으면 금액과 함께 정리하라고 한다", () => {
     const r = creditPreview(makeSt({ officerLoan: 300 }), { nonfin: good });
@@ -106,12 +177,13 @@ describe("작년 비교와 결산 전 할 일", () => {
     const st = makeSt({ currentAssets: 1100, currentLiab: 1000, totalAssets: 2100, totalLiab: 1300, equity: 800 },
       [["26000", "단기차입금", 600, "유동부채"]]);
     const r = creditPreview(st, { nonfin: good });
-    expect(r.todo.some((t) => t.includes("단기차입금") && t.includes("500") && t.includes("120%"))).toBe(true);
+    expect(r.todos.find((t) => t.title === "단기차입금 상환")).toMatchObject({ effect: "유동비율 110.0% → 120.0%" });
+    expect(r.todo.some((t) => t.includes("단기차입금 500원"))).toBe(true);
   });
   it("가수금이 있으면 출자전환 효과를 숫자로", () => {
     const st = makeSt({}, [["25700", "가수금", 200, "유동부채"]]);
     const r = creditPreview(st, { nonfin: good });
-    expect(r.todo.some((t) => t.includes("가수금") && t.includes("200"))).toBe(true);
+    expect(r.todos.find((t) => t.title === "대표 가수금 정리")!.effect).toBe("출자전환하면 부채비율 66.7% → 42.9%");
   });
   it("비재무 빈칸이 있으면 채우라고 한다", () => {
     expect(creditPreview(makeSt(), { nonfin: {} }).todo.join(" ")).toContain("채우");
