@@ -27,6 +27,9 @@ export function creditLaws(year: number): CreditLaw[] {
     { id: "relocate", name: "수도권 밖으로 이전한 중소기업 세액감면", ref: J(63), won: [], ratio: [] },
     { id: "foreign", name: "외국납부세액공제", ref: { law: "법인세법", jo: 57 }, won: [], ratio: [] },
     { id: "dividend-in", name: "수입배당금 익금불산입", ref: { law: "법인세법", jo: 18, sub: 2 }, won: [], ratio: [] },
+    // 계산 규칙의 근거(점검 2026-12-02): 감면과 투자공제를 같은 해 함께 못 받음, 통합투자 공제에서 빼는 자산. 숫자는 쓰지 않아 조문을 받았는지·바뀌었는지만 본다.
+    { id: "overlap-127", name: "감면·공제 중복 배제(고르기 규칙)", ref: J(127), won: [], ratio: [] },
+    { id: "invest-exclude", name: "통합투자 공제에서 빼는 자산(토지·건물·차량 등)", ref: { law: "조세특례제한법 시행령", jo: 21 }, won: [], ratio: [] },
   ];
 }
 

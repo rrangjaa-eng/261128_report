@@ -63,8 +63,16 @@ export function lateEntries(lines: JournalLine[], asOf: string, history: Journal
   };
   // 미지급금 거래처는 같은 전표에 판관비 줄이 있을 때만 본다. 원가(행사) 매입은 행사에 따라 달마다 달라 「매달 있던 전표」가 아니다.
   const vkey = (l: JournalLine) => `${l.date}|${l.voucher}`;
+  // 카드·미지급금 대변은 그 전표의 판관비 몫만 센다(점검 2026-12-02: 카드 합계에 원가 매입이 섞이던 것).
+  // 몫 = 판관비 차변 ÷ (판관비 + 원가 차변). 원가만 있는 전표는 0, 판관비만 있으면 1.
   const sgaVouchers = new Set<string>();
-  for (const l of [...history, ...lines]) if (plSection(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation")) sgaVouchers.add(vkey(l));
+  const vSga = new Map<string, number>(), vCost = new Map<string, number>();
+  for (const l of [...history, ...lines]) {
+    const sec = plSection(l.account, l.accountName), k = vkey(l);
+    if (sec === "판관비" && !inGroup(l.account, "depreciation")) { sgaVouchers.add(k); vSga.set(k, (vSga.get(k) ?? 0) + l.debit); }
+    else if (sec === "원가") vCost.set(k, (vCost.get(k) ?? 0) + l.debit);
+  }
+  const sgaShare = (l: JournalLine) => { const k = vkey(l), a = vSga.get(k) ?? 0, c = vCost.get(k) ?? 0; return c <= 0 ? 1 : a <= 0 ? 0 : a / (a + c); };
   for (const l of [...history, ...lines]) {
     if (l.date > asOf) continue;
     if (plSection(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation")) {
@@ -73,8 +81,9 @@ export function lateEntries(lines: JournalLine[], asOf: string, history: Journal
     } else if ((inGroup(l.account, "accrued") || groupOf(l.account) === "262") && l.credit > 0) {
       // 카드 전표는 미지급금(253)이나 미지급비용(262, 예전 프로그램 실제 자료)에 들어온다.
       const card = cardCompany(l.tradeName), t = tradeKey(l.tradeCode);
-      if (card) add(`card:${card}`, `${card} 카드(카드사 합계)`, l, l.credit);
-      else if (t && inGroup(l.account, "accrued") && sgaVouchers.has(vkey(l))) add(`ap:${t}`, `${l.tradeName || t} 미지급금`, l, l.credit);
+      const share = sgaShare(l);
+      if (card) { if (share > 0) add(`card:${card}`, `${card} 카드(카드사 합계)`, l, Math.round(l.credit * share)); }
+      else if (t && inGroup(l.account, "accrued") && sgaVouchers.has(vkey(l))) add(`ap:${t}`, `${l.tradeName || t} 미지급금`, l, Math.round(l.credit * share));
     }
   }
 

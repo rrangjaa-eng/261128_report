@@ -104,7 +104,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <select name="caseId" aria-label="사안">${opt("", "사안 없음")}${open.map((c) => opt(c.id, `${c.title} (${WORK_KIND_SHORT[c.kind ?? "이슈"]})`, c.id === e.caseId)).join("")}${opt("__new", "+ 새 사안 만들기")}</select></div>
  <input name="caseTitle" placeholder="새 사안 제목(비우면 한 일)" hidden aria-label="새 사안 제목"></div>`;
     // 입력 순서 = 일한 순서(사용자 2026-12-01 「순서대로 입력하지 못해 헷갈림」): 한 일 → 이 기록으로 끝낸 할 일 → 다음 할 일 → 결과 확인.
-    // 할 일 끝내기에서는 결과가 그 완료의 내용이라 결과 확인을 먼저 둔다.
+    // 할 일 끝내기도 같은 순서(사용자 2026-12-02 카드 「새로 적기와 같은 순서」). 끝내기에서는 결과 확인이 펼쳐져 있고 필수.
     const dueChips = [["1", "내일"], ["week", "이번 주"], ["next", "다음 주"]].map(([k, l]) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="false">${l}</button>`).join("");
     const nextBox = (n: number) => `<fieldset class="wl-sec wl-step"><legend>${n}. 다음 할 일 <small>있으면</small></legend>
  <label class="ed-field"><span>다음에 할 일</span><input name="nextWhat" value="${esc(d.next?.what ?? "")}" placeholder="예: 증빙 수령 확인 · 적으면 할 일에 올라가고, 끝낼 때 이 일과 이어집니다"></label>
@@ -152,7 +152,7 @@ ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
 <h2>${editing ? "일지 고치기" : todo ? "할 일 끝내기" : cont ? "이어서 기록" : "오늘 한 일 기록"}</h2>
 ${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : ""}
 ${one}
-${todo ? resBox(2) + nextBox(3) : nextBox(2) + resBox(3)}
+${nextBox(2) + resBox(3)}
 <datalist id="wl-qitems">${[...new Set(wl.entries.filter((x) => !x.deleted).flatMap((x) => x.qty.map((q) => q.item.trim())))].map((v) => opt(v)).join("")}</datalist>
 <datalist id="wl-qunits">${[...new Set(["건", ...wl.entries.flatMap((x) => x.qty.map((q) => q.unit.trim()))])].map((v) => opt(v)).join("")}</datalist>
 <details class="wl-more"${detailOpen ? " open" : ""}><summary>더 적기(선택): 처리량 · 대상과 범위 · 발견한 문제 · 대표께 알린 날 · 수치 · 결정 · 재작업</summary>

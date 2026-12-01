@@ -108,10 +108,18 @@ function drawToday() {
     const rest = fx.length - Math.min(fx.length, 3);
     if (rest > 0 && fx.length) items.push({ id: `fixmore-${c.title}`, kind: "점검", title: `${c.title}: 직접 고칠 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}` }] });
   }
-  // 기다리는 입력(제안 9): 팀 목표·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
+  // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
     items.push({ id: "need-team-goal", kind: "손익·프로젝트", title: `${t.slice(0, 4)}년 팀 목표 넣기`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "넣기", hash: "#own/team-goal", pri: true }] });
+  // 차입금 만기일(점검 2026-12-02): 잔액이 남았는데 만기일을 모르거나, 차입금현황 만기가 지났거나, 연장 예정으로 넣은 날짜가 지났으면 넣으라고 올린다.
+  for (const x of m?.loans ?? []) {
+    if (!(x.balance > 0)) continue;
+    const why = !x.due ? "만기일을 몰라 자금 전망에 상환이 빠져 있습니다."
+      : x.due < t && x.dueFrom !== "입력" ? `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 넣어 주세요.`
+      : x.due < t && x.dueState === "예정" ? `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 「연장 완료」로 바꿔 주세요.` : "";
+    if (why) items.push({ id: `need-loan-${x.key ?? x.name}`, kind: "자금 현황", title: `${x.name} 차입금 만기일 넣기`, sub: why, level: "확인", acts: [{ label: "넣기", hash: "#own/loans", pri: true }] });
+  }
   if (closingModel && !closingModel.planConfirmed)
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
   const wt = worklog.todos();
