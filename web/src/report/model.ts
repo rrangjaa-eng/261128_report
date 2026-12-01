@@ -206,7 +206,7 @@ export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: st
  *  listed: 위하고 차입금현황 잔액(참고). due: 쓰는 만기일(dueFrom: 사이트 입력 → 차입금현황). kind: 차입금현황의 상환 방식.
  *  interestAfterDue: 차입금현황 만기 뒤에도 그 거래처코드로 이자비용 전표가 있으면 마지막 전표 날짜(대출이 이어지고 있다는 장부 근거).
  *  repaid·interest: 올해 원금 상환액·이자비용(장부). pay: 장부의 상환 패턴으로 본 분할 상환(매달 day 일에 amount, how = 근거). */
-export interface Loan { key?: string; name: string; balance: Won; due: string | null; dueFrom?: "입력" | "차입금현황" | null; expired: boolean; kind: string; ledger?: Won | null; listed?: Won | null;
+export interface Loan { key?: string; name: string; balance: Won; due: string | null; dueFrom?: "입력" | "차입금현황" | null; /** 직접 넣은 만기일의 상태: 완료(연장 완료)·예정(연장 예정, 미확정)·상환(만기 상환 예정). */ dueState?: "완료" | "예정" | "상환" | null; expired: boolean; kind: string; ledger?: Won | null; listed?: Won | null;
   interestAfterDue?: string | null; interestLast?: string | null; repaid?: Won; interest?: Won; pay?: { amount: Won; day: number; how: string } }
 export type StatementSection = "유동자산" | "비유동자산" | "유동부채" | "비유동부채" | "자본" | "매출" | "원가" | "판관비" | "영업외수익" | "영업외비용" | "법인세";   // closing/classify.ts Group 과 같음
 /** amount: 그 구분의 정상 방향이 +(자산·비용 = 차변, 부채·자본·매출·영업외수익 = 대변). 차감 계정(감가상각누계액 등)은 −. */
