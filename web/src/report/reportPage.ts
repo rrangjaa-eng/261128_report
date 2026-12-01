@@ -204,6 +204,8 @@ export function reportBar(o: BarOpts): string {
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">PDF·인쇄</button>` : "";
   return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s">${o.state}</span>${o.link ?? ""}<span class="sp"></span>${edit}${print}</div></div>`;
 }
+/** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
+const docTitle = (root: ParentNode) => root.querySelector(".kdoc-title")?.textContent?.trim() || null;
 /** ◀(+1, 더 지난)·▶(−1, 더 최근)으로 갈 기간 값. 지금 보는 것이 인쇄본이 아니면 인쇄본(/p)은 건너뛴다. */
 function stepOf(opts: { value: string }[], i: number, d: 1 | -1): string | null {
   const printed = /\/p$/.test(opts[i]?.value ?? "");
@@ -282,7 +284,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
         ? `${reportBar({ tab: "report", screen: r.screen, ...per, state: `<b>인쇄본</b> · ${md(d.at.slice(0, 10))} 인쇄 · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" })}<p class="meta no-print report-past">${md(d.at.slice(0, 10))}에 인쇄해 대표에게 낸 그대로입니다. 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`
         : `${reportBar({ tab: "report", screen: r.screen, ...per, state: "<b>인쇄본 없음</b>" })}<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`;
       lastRaw = null;
-      document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
+      document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
       return;
     }
     const raw = r.screen === "month" ? monthModel(ch.until) : data.model;
@@ -300,7 +302,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const state = raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
     const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print" });
     el.innerHTML = `${bar}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
-    document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
+    document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
   /** 「경영관리 보고」(#mgmt/…): 대표 보고와 같은 모델(고친 값·지난 보고 포함)로 근거를 그리고, 대표 보고 숫자를 모두 대조한다. */
@@ -335,7 +337,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const past = raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";
     const state = `<b>${bad ? `어긋남 ${bad}개` : `대조 ${doc.rec.length}개 모두 일치`}</b> · ${raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
     mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print" })}${warn}${past}<div class="report-doc">${doc.html}</div>`;
-    document.title = `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
+    document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
   async function saveSnap(): Promise<{ payDate?: string; month?: string } | null> {
