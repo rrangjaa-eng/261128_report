@@ -25,7 +25,7 @@ const row = (m: ReportModel, r: string, cells: string, cols: number) => `<tr id=
 const own = (r: string, html: string) => `<a class="ref" href="#own/${esc(r)}">${html}</a>`;
 
 /** 본인 확인표의 네 부분. 한 번에 하나만 보이고(버튼), #own/<항목> 으로 오면 그 항목이 든 부분으로 바뀐다. */
-export const OWN_PARTS = [["todo", "할 일"], ["cash", "자금"], ["pl", "매출·이익"], ["proj", "프로젝트"], ["check", "점검"]] as const;
+export const OWN_PARTS = [["cash", "자금"], ["pl", "매출·이익"], ["proj", "프로젝트"], ["check", "점검"]] as const;
 export type OwnPart = (typeof OWN_PARTS)[number][0];
 const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 
@@ -139,33 +139,7 @@ ${table(["무엇", "왜 다른가"], [
 ${g.uncompared.length ? `<details class="more"><summary>견주지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
 }
 
-/** 본인 확인표 한 부분의 내용을 사이트의 흰 판(.block)으로 나눈다: 맨 위 단계의 <h3>·<section>·접힌 칸마다 한 판.
- *  판이 둘 이상이면 맨 위에 그 부분의 차례(누르면 그 판으로)를 둔다. 안의 id·표는 그대로라 #own/<항목> 이동은 바뀌지 않는다. */
-export function ownBlocks(k: string, html: string): string {
-  const open = html.indexOf(">", html.indexOf("<section")) + 1, close = html.lastIndexOf("</section>");
-  if (open <= 0 || close < open) return html;
-  const head = html.slice(0, open), body = html.slice(open, close), tail = html.slice(close);
-  const cuts: number[] = [];
-  let depth = 0;
-  const re = /<(\/?)(div|details|section|table|h3|p|dialog)\b([^>]*)>/g;
-  for (let t: RegExpExecArray | null; (t = re.exec(body)); ) {
-    const [, end, tag, attrs] = t;
-    if (tag === "h3" || tag === "p") { if (!end && !depth && tag === "h3") cuts.push(t.index); continue; }
-    if (end) { depth--; continue; }
-    if (!depth && (tag === "section" || (tag === "details" && /class="more"/.test(attrs) && /\bid="r-(o-coll|o-flow|cost)"/.test(attrs)))) cuts.push(t.index);
-    depth++;
-  }
-  if (!cuts.length) return `${head}<div class="block own-blk" id="ob-${k}-top">${body}</div>${tail}`;
-  const pre = body.slice(0, cuts[0]);
-  const parts = cuts.map((c, i) => body.slice(c, cuts[i + 1] ?? body.length));
-  const titleOf = (b: string) => ((/^\s*<details/.test(b) ? b.match(/<summary>([\s\S]*?)<\/summary>/)?.[1] : null) ?? b.match(/<h3[^>]*>([\s\S]*?)<\/h3>/)?.[1] ?? b.match(/<summary>([\s\S]*?)<\/summary>/)?.[1] ?? "").replace(/<span class="(meta|pending)">[\s\S]*?<\/span>/g, "").replace(/<[^>]+>/g, "").replace(/\s*\(.*$/, "").trim();
-  const hasPre = !!pre.replace(/<h2 class="vh">[\s\S]*?<\/h2>/, "").trim();
-  const items: [string, string][] = [...(hasPre ? [[`ob-${k}-top`, (pre.match(/<h2 class="vh">([\s\S]*?)<\/h2>/)?.[1] ?? "맨 위").replace(/<[^>]+>/g, "")] as [string, string]] : []), ...parts.map((b, i) => [`ob-${k}-${i}`, titleOf(b) || `${i + 1}`] as [string, string])];
-  const toc = items.length > 1 ? `<nav class="own-toc no-print" aria-label="이 부분 차례">${items.map(([id, t]) => `<button type="button" class="ft-chip" data-goto="${id}">${esc(t)}</button>`).join("")}</nav>` : "";
-  return `${head}${toc}${hasPre ? `<div class="block own-blk" id="ob-${k}-top">${pre}</div>` : pre}${parts.map((b, i) => `<div class="block own-blk" id="ob-${k}-${i}">${b}</div>`).join("")}${tail}`;
-}
-
-export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo"): string {
+export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash"): string {
   const pj = projection(m, st);
   const y = m.asOf.slice(0, 4);
   const s = m.monthSales, lm = m.lastMonth, p = m.profit;
@@ -196,11 +170,11 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     return `<tr${ftAttrs({ k: [lv], g: ak, q: `${lv} ${al} ${a.text}`, s: { lv: LEVEL_ORDER[lv], area: al, txt: a.text, amt: a.figure } })} class="todo-row is-${lvCls(lv)}"><td class="c-tag"><span class="todo-tag">${esc(lv)}</span></td><td class="c-area">${esc(al)}</td><td class="todo-text">${esc(a.text)}</td><td class="n c-go">${own(a.ref, a.figure === null ? "보기" : `${won(a.figure)}원`)}</td></tr>`; };
   const lvN = (l: string) => adv.filter((a) => (a.level ?? "확인") === l).length;
   const areas = [...new Map(adv.map((a) => areaOf(a.ref))).entries()];
-  const todo = adv.length ? `<section class="own-todo" id="r-o-advice"><h3>할 일 <span class="meta">급한 것(주의)부터 · 금액을 누르면 근거로</span></h3>${ftWrap("advice", { chips: [{ k: "all", label: "전체", n: adv.length }, ...(["주의", "확인", "참고"] as const).filter(lvN).map((l) => ({ k: l, label: l, n: lvN(l) }))], group: areas.length > 1 ? { label: "분야", options: areas } : undefined, find: "내용·거래처·코드", limit: 5, stack: true },
+  const todo = adv.length ? `<section class="own-todo" id="r-o-advice"><h2>확인할 것</h2>${ftWrap("advice", { chips: [{ k: "all", label: "전체", n: adv.length }, ...(["주의", "확인", "참고"] as const).filter(lvN).map((l) => ({ k: l, label: l, n: lvN(l) }))], group: areas.length > 1 ? { label: "분야", options: areas } : undefined, find: "내용·거래처·코드", limit: 5, stack: true },
     table([ftSort("구분", "lv", 1), ftSort("분야", "area", 1), ftSort("내용", "txt", 1), `${ftSort("금액", "amt")}|n`], adv.map(advTr)))}</section>` : "";
 
-  const seg = OWN_PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-opart="${k}" aria-pressed="${k === part}">${t}${k === "check" && fails.length ? ` <span class="seg-n">${fails.length}</span>` : k === "todo" && adv.length ? ` <span class="seg-n">${adv.length}</span>` : ""}</button>`).join("");
-  const opart = (k: OwnPart, body: string) => `<div class="opart" data-opart="${k}"${k === part ? "" : " hidden"}>${ownBlocks(k, body)}</div>`;
+  const seg = OWN_PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-opart="${k}" aria-pressed="${k === part}">${t}${k === "check" && fails.length ? ` <span class="seg-n">${fails.length}</span>` : ""}</button>`).join("");
+  const opart = (k: OwnPart, body: string) => `<div class="opart" data-opart="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const how = (t: string) => `<details class="how"><summary>계산 방법</summary><p class="meta">${t}</p></details>`;
 
   // 프로젝트: 손볼 것(장부 손해) 먼저. 예산은 앞으로 나갈 돈 어림일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자).
@@ -235,17 +209,14 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = (c.rows ?? []).filter((r) => r._fix).length;
     const k = [c.status, ...(c.status === "ok" ? [] : ["issue"]), ...(mine ? ["mine"] : []), ...(fixable ? ["fix"] : [])];
     const more = checkRows(c);
-    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.title} ${c.detail}`, s: { n, title: c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.title)}</td><td class="check-note">${esc(c.detail)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${more ? `<button type="button" class="tool-btn ck-open no-print" data-ck="${esc(c.title)}">${fixable ? `고치기 ${fixable.toLocaleString("ko-KR")}` : "건별로 보기"}</button>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
+    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.title} ${c.detail}`, s: { n, title: c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.title)}</td><td class="check-note">${esc(c.detail)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">고칠 수 있음 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
   };
 
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>본인 확인표</h1></div></header>
 <dl class="paper-meta"><div><dt>기준일</dt><dd>${m.asOf}</dd></div><div><dt>금액 단위</dt><dd>원</dd></div><div><dt>계산</dt><dd>이 브라우저 안에서만</dd></div></dl>
 ${figs}
+${todo}
 <div class="seg own-seg no-print" role="group" aria-label="본인 확인표 부분">${seg}</div>
-
-${opart("todo", `<section class="doc-sec" id="r-o-todo"><h2 class="vh">확인할 것</h2>
-${todo || `<h3>할 일</h3><p>지금 확인할 것이 없습니다.</p>`}
-</section>`)}
 
 ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h2>
 <h3 id="r-pay-h">이번 금요일 출금 · ${day(m.fourWeeks.payDate)}</h3>
@@ -342,7 +313,7 @@ ${gapOwn(m)}
 </section>`)}
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
-<p class="meta no-print">[고치기]를 누르면 걸린 건이 펼쳐지고, 건마다 원자료와 고를 후보를 보고 직접 정합니다. 장부 값은 바뀌지 않고 「직접 정한 것」에서 되돌립니다.</p>
+<p class="meta no-print">「건별로 보기」에서 [잇기]·[짝 고르기]·[날짜 넣기]·[내용 보고 확인]을 누르면 그 건의 원자료와 고를 후보가 나란히 나옵니다. 장부 값은 바뀌지 않고, 고친 것은 「직접 정한 것」에서 되돌릴 수 있습니다.</p>
 ${ftWrap("check", { chips: [{ k: "issue", label: "문제만", n: fails.length + unknowns.length }, { k: "fail", label: "어긋남", n: fails.length }, { k: "unknown", label: "확인 못 함", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
   table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}
 <dialog id="fix-dialog" class="fix-dialog"></dialog>

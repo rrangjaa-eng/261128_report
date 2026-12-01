@@ -10,18 +10,15 @@
 <body>
   <header class="bar">
     <div class="bar-in">
-      <span class="brand">회사 현황</span>
+      <span class="brand">대표 보고</span>
       <nav class="tabs" aria-label="화면">
-        <span class="grp">매일 보는 것</span>
         <a href="#home" data-tab="home">현황</a>
         <a href="#own" data-tab="own">본인 확인표</a>
-        <a href="#pay" data-tab="pay">지급</a>
-        <a href="#log" data-tab="log">업무일지</a>
-        <span class="grp">보고</span>
         <a href="#report" data-tab="report">대표 보고</a>
         <a href="#mgmt" data-tab="mgmt">경영관리 보고</a>
         <a href="#cost" data-tab="cost">비용표</a>
-        <span class="grp">결산·자료</span>
+        <a href="#log" data-tab="log">업무일지</a>
+        <a href="#pay" data-tab="pay">지급</a>
         <a href="#closing" data-tab="closing">결산·세금</a>
         <a href="#data" data-tab="data">자료</a>
       </nav>
@@ -30,49 +27,39 @@
   </header>
   <main>
     <div class="page" id="page-home">
-      <div class="page-head"><h1>현황</h1><p>오늘 할 일과 돈 흐름만 먼저 봅니다. 숫자를 누르면 근거로 갑니다.</p></div>
-      <div id="wl-alert"></div>
-      <div id="home-main"></div>
-      <h2 class="home-h">자료 모으기 <small>받은 자료 목록과 점검 결과는 「자료」에</small></h2>
       <div id="figures"></div>
+      <div id="wl-alert"></div>
       <div class="collect">
         <button type="button" id="collect" disabled>지금 모으기</button>
         <p class="status" id="status">확장 프로그램 확인 중…</p>
         <p class="status" id="cloud"></p>
       </div>
       <div id="run"></div>
+      <div id="sources"></div>
+      <div id="checks"></div>
     </div>
     <div class="page" id="page-own" hidden>
       <div id="own"></div>
     </div>
     <div class="page" id="page-report" hidden>
-      <div class="page-head"><h1>대표 보고</h1><p>대표에게 드릴 주간·월간·연간 보고서. 숫자를 누르면 본인 확인표 근거로 갑니다.</p></div>
       <div id="report"></div>
     </div>
     <div class="page" id="page-mgmt" hidden>
-      <div class="page-head"><h1>경영관리 보고</h1><p>대표 보고 숫자가 위하고 결산자료와 원 단위로 같은지 대조합니다.</p></div>
       <div id="mgmt"></div>
     </div>
     <div class="page" id="page-cost" hidden>
-      <div class="page-head"><h1>비용표</h1><p>계정과목별 비용. 장부 값 그대로이고 이번 달은 잠정입니다.</p></div>
       <div id="cost"></div>
     </div>
     <div class="page" id="page-log" hidden>
-      <div class="page-head"><h1>업무일지</h1><p>한 가지 일은 한 줄기로 이어 적습니다. 다음 할 일은 [끝내기]로 같은 줄기에 이어 붙습니다.</p></div>
       <div id="worklog"></div>
     </div>
     <div class="page" id="page-pay" hidden>
-      <div class="page-head"><h1>지급</h1><p>대표 승인 전 지급요청으로 은행 대량이체 파일을 만듭니다.</p></div>
       <div id="transfer"></div>
     </div>
     <div class="page" id="page-closing" hidden>
-      <div class="page-head"><h1>결산·세금</h1><p>올해 예상 세금과 결산 때 정할 것. 쉬운 설명과 권장안을 같이 봅니다.</p></div>
       <div id="closing"></div>
     </div>
     <div class="page" id="page-data" hidden>
-      <div class="page-head"><h1>자료</h1><p>받아 둔 자료와 받은 때, 엑셀 올리기와 백업.</p></div>
-      <div id="sources"></div>
-      <div id="checks"></div>
       <div id="overview"></div>
       <div class="tools">
         <div id="upload"></div>
