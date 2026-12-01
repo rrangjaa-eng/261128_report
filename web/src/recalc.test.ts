@@ -75,6 +75,12 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
   it("금요일 출금 체크 → 대표 보고·지급(대량이체)", async () => {
     expect(await make().recalc("payouts")).toEqual(expect.arrayContaining(["대표 보고", "지급"]));
   });
+  it("거래처 계좌 → 본인 확인표(거래처 잇기 후보 「계좌 일치」)", async () => {
+    expect(await make().recalc("accounts")).toContain("본인 확인표");
+    // main.ts 가 본인 확인표에 거래처 계좌를 넘기는 한 「accounts」에 다시 계산해야 한다.
+    const main = code.find((c) => c.p === "main.ts")!.s;
+    if (/live\(accStore\.current\(\)\)/.test(main)) expect(NEEDS["본인 확인표"]).toContain("accounts");
+  });
   it("새로 모은 자료 → 모든 단계", async () => {
     expect((await make().recalc("data")).sort()).toEqual(Object.keys(NEEDS).sort());
   });
