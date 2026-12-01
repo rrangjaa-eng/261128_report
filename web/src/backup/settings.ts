@@ -8,6 +8,7 @@ export const SETTINGS_KEYS = {
   teamTargets: "팀 목표",
   "closing-answers": "결산 질문 답",
   reportHistory: "대표 보고 인쇄 기록(예상과 실제 비교)",
+  reportArchive: "대표 보고 인쇄본(지난 보고 보기)",
   payoutChecks: "금요일 출금 체크",
 } as const;
 export type SettingKey = keyof typeof SETTINGS_KEYS;

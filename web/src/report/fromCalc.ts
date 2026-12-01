@@ -84,17 +84,24 @@ export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
 /** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
-export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[] } = { minCash: null }): OwnData | null {
+/** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
+export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string } = { minCash: null }): OwnData | null {
   const fx = opts.fixes ?? emptyFixes();
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const missing: string[] = [];
   const inp = inputsFromCaptures(c, fx);
   const j = normalizeJournal(inp.journalRows);
-  const lines = j.lines;
+  const bookLines = j.lines;
   // 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다.
-  const jDate = bookDate(lines, today), tDate = inp.trial?.asOf && inp.trial.asOf <= today ? inp.trial.asOf : null;
-  const asOf = jDate && tDate ? (tDate > jDate ? tDate : jDate) : jDate;
-  if (!asOf) return null;
+  const jDate = bookDate(bookLines, today), tDate = inp.trial?.asOf && inp.trial.asOf <= today ? inp.trial.asOf : null;
+  const nowBook = jDate && tDate ? (tDate > jDate ? tDate : jDate) : jDate;
+  if (!nowBook) return null;
+  // 지난 보고(until, 지난 달 말일): 지금 장부일보다 앞이면 그 날을 기준일로 센다(그 날 전표가 없어도 그 날).
+  // 그때 자금계획은 남아 있지 않아 앞날(6개월·내년) 숫자는 다시 낼 수 없다(model.past).
+  const past = !!opts.until && opts.until < nowBook;
+  const asOf = past ? opts.until! : nowBook;
+  // 지난 보고는 그 날까지 전표만 센다(그 뒤 전표는 시산표에서 잔액을 거꾸로 낼 때만 bookLines 로).
+  const lines = past ? bookLines.filter((l) => l.date <= asOf) : bookLines;
   const curMonth = monthOf(asOf);
   const thisMonth = opts.focus === "month" ? reportMonthOf(asOf) : curMonth;
   const lastMonthM = opts.focus === "month" ? thisMonth : addMonths(curMonth, -1);
@@ -141,7 +148,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   if (!projRows.length) missing.push("인트라넷 프로젝트가 없어 예산·팀을 모릅니다.");
 
   // ── 자금 ──
-  const start = startingCash(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, lines, asOf);
+  const start = startingCash(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, asOf);
   if (start.balance === null) missing.push(`오늘 잔액을 모릅니다: ${start.reason ?? ""} (잔액 칸은 0에서 시작한 증감입니다)`);
   const accounts: Account[] = [];
   if (start.balance !== null && inp.trial) {
@@ -149,8 +156,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       const code = str(t.cd_acctit);
       if (!isCash(code)) continue;
       const dr = parseLooseAmount(t.llp) ?? 0, cr = parseLooseAmount(t.rrp) ?? 0;
-      const after = lines.filter((l) => l.account === code && l.date > start.trialAsOf! && l.date <= asOf);
-      const balance = dr - cr + after.reduce((s, l) => s + l.debit - l.credit, 0);
+      // 지난 달 보고(장부일 < 시산표 기준일)는 그 사이 움직임을 거꾸로 뺀다(startingCash 와 같은 방법).
+      const ta = start.trialAsOf!, back = asOf < ta;
+      const between = bookLines.filter((l) => l.account === code && (back ? l.date > asOf && l.date <= ta : l.date > ta && l.date <= asOf));
+      const balance = dr - cr + (back ? -1 : 1) * between.reduce((s, l) => s + l.debit - l.credit, 0);
       const id = rid(code);
       // 시산표 계정 이름 칸은 nm_acctitpr(nm_acctit 은 없음)
       accounts.push({ id, bank: "", name: str(t.nm_acctitpr) || str(t.nm_acctit) || code, balance });
@@ -793,20 +802,21 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     monthSales: { month: isoM(thisMonth), sales: sales.amount, target: teams.reduce((t, x) => t + x.targetMonth, 0), invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
     lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), deposit: lm.deposit, complete: monthDone(lastMonthM) },
-    sixMonths, prevMonth, teams,
+    sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
       ytd: { label: `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: false, provisional: true, nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },
-    yearMonths, nextYear: sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, profitGap: profitGapOut,
+    ...(past ? { past: { latest: iso(nowBook) } } : {}),
+    yearMonths, nextYear: past ? [] : sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, profitGap: profitGapOut,
     plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: p.cost + p.sga, nonOpIncome: p.nonOpIncome, nonOpExpense: p.nonOpExpense, provisional: provisional(p.month) })),
     advice, checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
     costAccounts, unplannedRequests, evidence, deptPL,
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
-    unbooked, expectedAll,
+    unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
     forecastLines: mf.events.map((e) => {
       const pi = e.source === "plan" ? (e as typeof plan.items[number]) : null;

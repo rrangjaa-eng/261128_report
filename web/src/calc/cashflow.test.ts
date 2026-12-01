@@ -31,10 +31,13 @@ describe("startingCash", () => {
     expect(startingCash([{ cd_acctit: "10100", llp: "?", rrp: "" }], "20261031", lines, "20261115").balance).toBeNull();
     expect(startingCash([{ cd_acctit: "10800", llp: "1", rrp: "0" }], "20261031", [], "20261115").balance).toBeNull(); // 현금 계정 줄 없음
   });
-  it("시산표 기준일이 장부일보다 뒤면 null", () => {
+  it("시산표 기준일이 장부일보다 뒤면(지난 달 보고) 그 사이 움직임을 거꾸로 뺀다", () => {
+    // 11/20 시산표 5,000,000 − (11/15, 11/20] 증감(11/20 −1) = 5,000,001
     const s = startingCash(trial, "20261120", lines, "20261115");
-    expect(s.balance).toBeNull();
-    expect(s.reason).toMatch(/기준일/);
+    expect(s.journalDelta).toBe(1);
+    expect(s.balance).toBe(5_000_001);
+    // 11/05 기준: 5,000,000 − (11/05, 11/20] 증감(−200,000 − 1) = 5,200,001 (11/05 전표는 그날 잔액에 들어 있음)
+    expect(startingCash(trial, "20261120", lines, "20261105").balance).toBe(5_200_001);
   });
 });
 
