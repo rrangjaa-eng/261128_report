@@ -14,6 +14,8 @@ import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
 import { mountReport, renderReportList } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
+import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
+import { live } from "./transfer/book";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { adviceKind, mountToday, type TodayItem } from "./today";
@@ -32,6 +34,7 @@ import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
 import { EDITS_KEY } from "./report/edits";
+import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY } from "./calc/fixes";
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
@@ -45,8 +48,17 @@ const closing = makeClosing(document.getElementById("closing")!, backend, (m) =>
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
+// 거래처 계좌(/api/accounts): 지급 화면이 읽고 고친다. 읽거나 저장할 때마다 본인 확인표(거래처 잇기 후보 「계좌 일치」)를 다시 계산한다.
+// 아직 못 읽었으면(null) 후보 없이 예전과 같다. 계좌 원문은 메모리에만(accountStore.ts).
+const accBase = makeAccountStore();
+let accRead = false;
+const accStore: AccountStore = {
+  current: () => accBase.current(),
+  async load() { const f = await accBase.load(); accRead = true; void recalc("accounts"); return f; },
+  async save(next) { const r = await accBase.save(next); accRead = true; void recalc("accounts"); return r; },
+};
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]).then(() => pushForecast()); void saveCloudAgain(); }, payChecks,
-  () => (closingModel?.schedule ?? []).filter((x) => !x.paid));
+  () => (closingModel?.schedule ?? []).filter((x) => !x.paid), () => (accRead ? live(accStore.current()) : null));
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
@@ -98,7 +110,7 @@ function drawReportList() {
 }
 addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
@@ -306,16 +318,32 @@ async function watchRun() {
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
-      await showOverview(); return;
+      await showOverview();
+      // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
+      if (sawRunning && beforeCollect && lastAll) {
+        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
+        beforeCollect = null;
+        showCollectDiff(last);
+        void backend.set(COLLECT_DIFF, last).catch(() => {});
+      }
+      return;
     }
     sawRunning = true;
     await new Promise((res) => setTimeout(res, 1000));
   }
 }
 
+const COLLECT_DIFF = "lastCollectDiff";
+let beforeCollect: Captures | null = null;
+function showCollectDiff(v: unknown) {
+  const x = v as { at?: string; diff?: Diff } | null;
+  $("collectdiff").innerHTML = x?.diff && typeof x.at === "string" ? renderCollectDiff(x.diff, x.at) : "";
+}
+
 async function collect() {
   const btn = $("collect") as HTMLButtonElement;
   btn.disabled = true;
+  beforeCollect = lastAll;
   const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
   if (!r.ok || !r.value?.ok) {
     $("status").textContent = "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요.";
@@ -368,6 +396,7 @@ async function start() {
   $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
+  showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
 }
 

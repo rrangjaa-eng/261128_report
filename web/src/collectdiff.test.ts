@@ -1,0 +1,84 @@
+import { describe, it, expect } from "vitest";
+import { collectDiff, renderCollectDiff } from "./collectdiff";
+import type { Captures } from "./localstore";
+
+const cap = (label: string, rows: Record<string, unknown>[], part = "p1") => ({ label, parts: { [part]: { at: "2099-01-01T00:00:00Z", rows } } });
+const jl = (no: string, acct: string, debit: number, credit: number, extra: Record<string, unknown> = {}) => ({
+  da_date: "20990105", no_acct: no, sq_acttax2: `${no}-${acct}`, cd_acctit: acct, nm_acctit: "", mn_bungae1: debit, mn_bungae2: credit,
+  cd_trade: "T1", nm_trade: "가상", nm_remark: `적요<${no}>`, nm_project: "", nm_dept: "", ...extra,
+});
+const plan = (trade: string, item: string, date: string, amt: number, extra: Record<string, unknown> = {}) =>
+  ({ date, cd_trade: trade, nm_trade: "가상처", cd_fitem: item, nm_fitem: "항목", mn_fplan: amt, rmk_fplan: "", yn_inout: "지급", ...extra });
+const pay = (no: string, amt: string, st = "", extra: Record<string, unknown> = {}) => ({ 번호: no, 금액: amt, 파트너: "가상 <상사>", 지급요청일: "2099-01-05", 팀장승인: st, 관리팀승인: "", 사장님승인: "", ...extra });
+
+const before = (): Captures => ({
+  wehago_journal: cap("분개장", [jl("1", "11100", 1000, 0), jl("1", "40100", 0, 1000), jl("2", "81100", 500, 0), jl("2", "25300", 0, 500), jl("3", "81100", 70, 0)]),
+  wehago_plan_detail: cap("자금계획", [plan("A", "201", "2099-02-01", 100), plan("A", "201", "2099-02-10", 200), plan("B", "201", "2099-02-05", 300), plan("C", "201", "2099-02-07", 50)]),
+  intranet_payments: cap("지급", [pay("1", "1,000", "대기"), pay("2", "2,000")]),
+  wehago_loans: cap("차입", [{ a: 1 }, { a: 2 }]),
+});
+
+describe("collectDiff", () => {
+  it("분개장: 새·없어진·바뀐 전표(줄 순서 무관)", () => {
+    const a = before();
+    a.wehago_journal = cap("분개장", [
+      jl("2", "25300", 0, 500), jl("2", "81100", 500, 0),          // 순서만 다름 → 같은 전표
+      jl("1", "11100", 1200, 0), jl("1", "40100", 0, 1200),        // 금액 바뀜
+      jl("4", "81100", 9000, 0), jl("4", "25300", 0, 9000, { nm_remark: "큰 건 <b>" }), // 새 전표
+    ]);
+    const d = collectDiff(before(), a);
+    expect(d.journal).toMatchObject({ added: 1, removed: 1, changed: 1, addedDebit: 9000 });
+    expect(d.journal!.top[0]).toMatchObject({ date: "2099-01-05", amount: 9000 });
+  });
+  it("자금계획: 열쇠 없이 거래처·항목·일자·금액으로 새로 생김·없어짐·일자·금액 바뀜", () => {
+    const a = before();
+    a.wehago_plan_detail = cap("자금계획", [
+      plan("B", "201", "2099-02-05", 300),                // 그대로
+      plan("A", "201", "2099-02-01", 150),                // 금액 바뀜(100 → 150)
+      plan("A", "201", "2099-02-20", 200),                // 일자 바뀜(2/10 → 2/20)
+      plan("D", "201", "2099-03-01", 700),                // 새로 생김 (C 없어짐)
+    ]);
+    const p = collectDiff(before(), a).plan!;
+    expect(p).toMatchObject({ added: 1, removed: 1, dateChanged: 1, amountChanged: 1, addedAmount: 700, removedAmount: 50, amountDelta: 50 });
+  });
+  it("지급요청: 새 요청·금액·승인 상태 바뀜", () => {
+    const a = before();
+    a.intranet_payments = cap("지급", [pay("2", "2,000"), pay("1", "1,000", "수락완료"), pay("3", "5,000")]);
+    const y = collectDiff(before(), a).payments!;
+    expect(y).toMatchObject({ added: 1, addedAmount: 5000, statusChanged: 1 });
+  });
+  it("그 밖 자료는 줄 수만, 같으면 달라진 것이 없다", () => {
+    expect(collectDiff(before(), before()).none).toBe(true);
+    expect(renderCollectDiff(collectDiff(before(), before()), "")).toContain("달라진 것이 없습니다");
+    const a = before(); a.wehago_loans = cap("차입", [{ a: 1 }, { a: 2 }, { a: 3 }]);
+    const d = collectDiff(before(), a);
+    expect(d.others).toEqual([{ source: "wehago_loans", label: "위하고 차입금현황", before: 2, after: 3 }]);
+  });
+  it("앞 자료가 없으면 처음 받은 자료", () => {
+    const d = collectDiff({}, before());
+    expect(d.first).toBe(true);
+    expect(renderCollectDiff(d, "")).toContain("처음 받은 자료");
+  });
+  it("한 줄 요약과 이스케이프", () => {
+    const a = before();
+    a.wehago_journal = cap("분개장", [...(before().wehago_journal!.parts.p1!.rows as Record<string, unknown>[]), jl("9", "81100", 10, 0, { nm_remark: "<script>" }), jl("9", "25300", 0, 10)]);
+    a.intranet_payments = cap("지급", [pay("1", "1,000", "대기"), pay("2", "2,000"), pay("3", "5,000")]);
+    const h = renderCollectDiff(collectDiff(before(), a), "2099-01-05T01:00:00Z");
+    expect(h).toContain("새 전표 1건");
+    expect(h).toContain("새 지급요청 1건");
+    expect(h).toContain("<details");
+    expect(h).not.toContain("<script>");
+    expect(h).toContain("가상 &lt;상사&gt;");
+    expect(h).toContain("5,000");
+  });
+  it("큰 자료(분개장 1.5만 줄)도 빠르다", () => {
+    const rows: Record<string, unknown>[] = [];
+    for (let i = 0; i < 7500; i++) { rows.push(jl(String(i), "81100", i + 1, 0), jl(String(i), "25300", 0, i + 1)); }
+    const b: Captures = { wehago_journal: cap("분개장", rows) };
+    const a: Captures = { wehago_journal: cap("분개장", [...rows].reverse().concat([jl("x", "81100", 5, 0)])) };
+    const t = Date.now();
+    const d = collectDiff(b, a);
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(d.journal).toMatchObject({ added: 1, removed: 0, changed: 0 });
+  });
+});

@@ -297,6 +297,7 @@ ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAc
 <div><h3>거래처별 매입</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.purchases.map((t) => `<tr id="r-buy-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${won(t.month)}</td><td class="n">${won(t.ytd)}</td></tr>`))}</div>
 </div>
 </details>
+${m.extra?.entryLag ? `<details class="more" id="r-o-lag"><summary>장부 입력 지연 안내 (이번 달·지난달 숫자가 왜 잠정인가, 언제쯤 다 들어오나)</summary>${m.extra.entryLag}</details>` : ""}
 ${m.extra?.breakeven ? `<details class="more" id="r-o-bep"><summary>손익분기 매출 (한 달에 얼마를 팔아야 판관비를 내고 남는가)</summary>${m.extra.breakeven}</details>` : ""}
 </section>`)}
 

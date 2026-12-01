@@ -8,6 +8,7 @@ import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
 import { dupKey } from "../calc/dupvouchers";
 import { withPlanDirection } from "../calc/plandir";
 import { runIntegrity } from "../calc/integrity";
+import { entryLag, renderEntryLag } from "../calc/entrylag";
 import { normalizeJournal, normDate, projectCode, type JournalLine, type RawRow } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
@@ -31,6 +32,7 @@ import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, GAP_CAUSES } from "../calc/profitgap";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
 import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
+import { tradeHints, hintText, type HintAccount, type TradeHint } from "../calc/tradehints";
 import { linkStats, share, tradeKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { planFromParts } from "../calc/parts";
@@ -60,6 +62,8 @@ export interface FixOptions {
   plans: Record<string, FixOption[]>;
   vouchers: Record<string, FixOption[]>;
   subjects: Record<string, FixSubject>;
+  /** 인트라넷 거래처 이름 → 계좌가 일치한 거래처코드 후보(calc/tradehints.ts). 고르기 창 맨 위에 보인다. 거래처 계좌를 못 읽었으면 없음. */
+  tradeHints?: Record<string, FixOption[]>;
 }
 export interface OwnData { model: ReportModel; missing: string[]; fixOptions: FixOptions }
 
@@ -91,8 +95,9 @@ export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
 /** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
+/** accounts: 거래처 계좌(본인 버킷 accounts/accounts.json). 있으면 지급 요청 거래처 잇기 점검에 「후보(계좌 일치)」를 붙인다. 없으면 예전과 같다. */
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
-export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null } = { minCash: null }): OwnData | null {
+export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null } = { minCash: null }): OwnData | null {
   const fx = opts.fixes ?? emptyFixes();
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const missing: string[] = [];
@@ -617,6 +622,12 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const pa = planVsActual(plan.items, lines, `${lastMonthM}01`, asOf);
   const idx = buildTradeIndex(lines, plan.items, fx.trades);
   const tradeCheck = tradeCodeCheck(payRows, idx);
+  // 지급 요청 거래처 연결 후보(계좌 일치): 요청 상세의 (은행, 끝 4자리) = 거래처 계좌의 (은행, 끝 4자리). 후보로만 보이고 잇지 않는다.
+  // 거래처 계좌가 없거나 아직 못 읽었으면 칸을 만들지 않는다(예전과 같음).
+  const hintsOn = (opts.accounts ?? []).some((a) => !a.deleted && a.number);
+  const tradeNames = new Map<string, string>();
+  if (hintsOn) for (const x of [...plan.items, ...(prev.lines ?? []), ...lines]) { const k = tradeKey(x.tradeCode); if (k && x.tradeName) tradeNames.set(k, x.tradeName); }
+  const hints: Map<string, TradeHint[]> = hintsOn ? tradeHints(rows(c, "intranet_payment_details").flatMap(([, rs]) => rs), payRows, opts.accounts!, tradeNames) : new Map();
   const calcChecks: CheckResult[] = [
     ...integ.checks, ty.check, res.check, ar.check, reconcileCheck({ ...rvp, requestsNotInPlan: pickReq }, { ...rj, unpaid: rj.unpaid.filter((id) => pickReq.some((q) => q.payId === id)) }, pa), tradeCheck,
     tpY.check, dup.check, unpaid.check, coll.check,
@@ -627,7 +638,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
     "dup-vouchers": dup.groups.map((g) => ({ 날짜: iso(g.date), 거래처: g.tradeName, 전표번호: g.vouchers.join(" · "), "금액(원)": g.amount, _fix: `seen|${dupKey(g)}` })),
     // 이름으로 코드를 못 찾은 지급 요청 거래처: 본인이 위하고 거래처를 골라 잇는다(열쇠 = 인트라넷에 적힌 이름 그대로).
-    "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": rs.reduce((t, x) => t + (parseLooseAmount(x.금액) ?? 0), 0), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), _fix: `trades|${String(r.name ?? "")}` }; }),
+    "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": rs.reduce((t, x) => t + (parseLooseAmount(x.금액) ?? 0), 0), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
     "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "장부 잔액(원)": u.balance, "자금계획 지급(원)": u.planned, "모자란 금액(원)": u.gap })),
     "collection-days": coll.habits.filter((h) => h.avgDays > 60).map((h) => ({ 거래처코드: h.tradeCode, 거래처: h.tradeName, "다 받은 건수": String(h.count), "평균 걸린 날": String(Math.round(h.avgDays)), "가장 늦은 날": String(h.maxDays), "금액(원)": h.amount })),
     [late.check.id]: late.months.flatMap((mo) => mo.findings.map((f) => ({ 달: isoM(f.month), 항목: f.label, 구분: f.kind, "그달 장부(원)": f.amount }))),
@@ -784,6 +795,18 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   }
   // 고르기 창에 보일 후보. 거래처는 장부·자금계획에 나온 (코드, 이름) 전부. 프로젝트는 행사명에 [코드]가 없거나 그 코드가 장부에 아직 없는 인트라넷 프로젝트만
   // (이미 장부와 이어진 프로젝트에 또 이으면 예산이 두 번 잡히므로). 후보마다 비교할 근거(sub)를 붙이고, 대신 골라 주지는 않는다.
+  // 계좌 일치 후보 → 고르기 창 후보(같은 거래처코드는 한 줄로, 근거를 이어 붙임). 장부 근거(tradeOpt)도 함께.
+  const hintOptions = (hs: TradeHint[]): FixOption[] => {
+    const by = new Map<string, TradeHint[]>();
+    for (const h of hs) (by.get(h.code) ?? by.set(h.code, []).get(h.code)!).push(h);
+    return [...by].map(([code, xs]) => {
+      const t = tradeOpt.get(code), name = t?.name || xs[0]!.name;
+      const why = xs.map((h) => [`${h.bank || "은행 모름"} 끝 ${h.last4}`, `요청 상세 ${h.of}건 중 ${h.matched}건 일치(${h.refs.slice(0, 5).join(", ")}${h.refs.length > 5 ? " 등" : ""})`,
+        h.multi ? "여러 곳: 같은 은행·끝 4자리 계좌가 다른 거래처에도 있음" : "", h.bankSure ? "" : `은행 표기 다름(요청 상세 ${h.reqBank || "은행 없음"} · 거래처 계좌 ${h.bank || "은행 없음"})`].filter(Boolean).join(" · "));
+      const book = t ? [t.n ? `장부 ${t.n.toLocaleString("ko-KR")}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : ""].filter(Boolean).join(" · ") : "장부·자금계획에 없는 거래처코드";
+      return { v: code, name, label: `[계좌 일치] ${name || "이름 모름"} (${code})`, sub: [...why, book].join(" / ") };
+    });
+  };
   const fixOptions: FixOptions = {
     trades: [...tradeOpt].map(([code, t]) => ({ v: code, name: t.name, label: `${t.name} (${code})`, sub: [t.n ? `장부 ${t.n.toLocaleString("ko-KR")}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : "", t.memo, t.plan ? `자금계획 ${t.plan}줄` : ""].filter(Boolean).join(" · ") }))
       .sort((a, b) => a.label.localeCompare(b.label, "ko")),
@@ -793,6 +816,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     vouchers: Object.fromEntries(Object.entries(rj.candidates).map(([id, ms]) => [id, ms.map((m) => ({ v: m.key, label: `${iso(m.date)} 전표 ${m.voucher} ${wonS(m.amount)}`,
       sub: voucherLines(m.date, m.voucher).map((l) => `${l.accountName} ${l.debit ? `차 ${l.debit.toLocaleString("ko-KR")}` : `대 ${l.credit.toLocaleString("ko-KR")}`}${l.tradeName ? ` ${l.tradeName}` : ""}${l.remark ? ` (${l.remark})` : ""}`).join(" / ") }))])),
     subjects,
+    ...(hintsOn ? { tradeHints: Object.fromEntries([...hints].map(([name, hs]) => [name, hintOptions(hs)])) } : {}),
   };
 
   // ── 조언 ──
@@ -871,6 +895,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).
     stages: stagesView(projectStages(stageProjectsFromResults(res, projects, (code) => bRow.get(code)?.closed),
       [...(prev.lines ?? []), ...lines], stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests, asOf)),
+    // 제안 7: 장부 입력 지연 안내(전표일과 위하고 입력 시각만 셈, 장부 숫자는 그대로). 지난 보고에는 넣지 않는다.
+    ...(past ? {} : { entryLag: renderEntryLag(entryLag(inp.journalRows, asOf)) }),
   };
   return { model, missing, fixOptions };
 }
