@@ -185,7 +185,7 @@ describe("손계산 장부 ↔ 시산표(합계잔액)", () => {
   });
   it("부가세 1분기 = 예수금 500만 − 대급금 120만 = 380만(4/25). 3월 말 예수금 잔액 0 이라 원천세 없음", () => {
     const r = taxPayments(lines, [], asOf, "20260430", opening);
-    expect(r.events).toEqual([expect.objectContaining({ id: "tax:vat:2026Q1", date: "20260425", amount: 3_800_000 })]);
+    expect(r.events).toEqual([expect.objectContaining({ id: "tax:vat:2026Q1", date: "20260427", amount: 3_800_000 })]);   // 4/25 토요일 → 4/27
     expect(r.items.find((i) => i.id === "tax:wht:202603")).toMatchObject({ amount: 0, status: "none" });
     // 부가세는 시산표 255 − 135 와 같다.
     expect(3_800_000).toBe(5_000_000 - 1_200_000);
@@ -245,9 +245,9 @@ describe("규칙끼리 이중으로 세거나 빠뜨리지 않는지", () => {
     expect(r.events).toEqual([]);
     expect(r.items.find((i) => i.id === "tax:vat:2026Q2")).toMatchObject({ amount: null, status: "unknown", accrued: 700_000 });
     expect(r.items.find((i) => i.id === "tax:wht:202605")).toMatchObject({ amount: null, status: "unknown", accrued: 300_000 });
-    expect(r.expected.map((e) => [e.id, e.date, e.amount])).toEqual([["tax:wht:202605:accrued", "20260610", 300_000], ["tax:vat:2026Q2:accrued", "20260725", 700_000]]);
+    expect(r.expected.map((e) => [e.id, e.date, e.amount])).toEqual([["tax:wht:202605:accrued", "20260610", 300_000], ["tax:wht:202606:accrued", "20260710", 250_000], ["tax:vat:2026Q2:accrued", "20260727", 700_000]]);   // 6월 몫은 끝난 마지막 달(4월) 실제 25만으로 어림. 7/25 토요일 → 7/27
     const m = forecastMonths({ start: { asOf: "20260520", trialAsOf: null, trialCash: null, journalDelta: null, balance: 1_000_000, evidence: [] }, plan: [], extra: [], loans: [], lines: ls });
-    expect(m.months.map((x) => x.expectedOut).slice(0, 3)).toEqual([0, 300_000, 700_000]);
+    expect(m.months.map((x) => x.expectedOut).slice(0, 3)).toEqual([0, 300_000, 950_000]);
     expect(m.months.every((x) => x.endBalance === 1_000_000)).toBe(true); // 확정 잔액은 그대로
   });
 });

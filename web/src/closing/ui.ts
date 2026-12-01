@@ -4,6 +4,7 @@ import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers } from "./build";
 import { renderClosing, type Part } from "./view";
 import type { ClosingModel } from "./build";
+import { buildTaxes, renderTaxes } from "./taxes";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
 import { corpTaxCsvAnswers, fixedAssetCsvAnswers, shareholderCsvAnswers } from "./oldinput";
 
@@ -96,7 +97,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
-    el.innerHTML = renderClosing(m, part);
+    let payHtml: string;
+    try { payHtml = renderTaxes(buildTaxes(captures, today, m.schedule)); }
+    catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
+    el.innerHTML = renderClosing(m, part, payHtml);
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });

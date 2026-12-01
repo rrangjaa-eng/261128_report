@@ -151,10 +151,11 @@ ${field("cashDividend", "실제로 할 현금배당(원, 비우면 권장액)", 
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
 /** 결산 칸의 네 부분(한 번에 하나만 보임). */
-export const PARTS = [["tax", "법인세"], ["credits", "감면·공제"], ["credit", "신용·배당"], ["budget", "예산·보고"]] as const;
+export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["credit", "신용·배당"], ["budget", "예산·보고"]] as const;
 export type Part = (typeof PARTS)[number][0];
 
-export function renderClosing(m: ClosingModel, part: Part = "tax"): string {
+/** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
+export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = ""): string {
   const { st, credits } = m;
   const groups = ORDER.map((v) => {
     const xs = credits.results.filter((r) => r.verdict === v);
@@ -186,6 +187,7 @@ ${selfCheckHtml(m)}
 <form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value="">올해 지금까지</option>${m.years.map((y) => `<option>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">다시 계산</button>
 <span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>${warn}
 <div class="seg" role="group" aria-label="결산 칸">${seg}</div>
+${cpart("pay", payHtml)}
 ${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, m.yearBasis, m.asOf)}
 ${scheduleHtml(m)}
 ${depHtml(m)}
