@@ -4,6 +4,8 @@ import { esc } from "./format";
 
 export interface FtChip { k: string; label: string; n: number }
 export interface FtOpt {
+  /** 거르기 줄 오른쪽 짧은 안내(예: 줄을 누르면 근거가 옆에 열립니다). */
+  hint?: string; ph?: string; sort?: [string, 1 | -1];
   /** 상태 버튼. k = "all" 이면 전체. 줄의 data-k(빈칸으로 여러 개)에 그 k 가 있으면 보인다. */
   chips?: FtChip[];
   /** 처음 고른 버튼. */
@@ -26,8 +28,8 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const group = o.group
     ? `<label class="ft-group"><span class="vh">${esc(o.group.label)}</span><select class="ft-g"><option value="">${esc(o.group.label)} 전체</option>${o.group.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`
     : "";
-  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}">
-<div class="ft-bar no-print">${chips}<div class="ft-tools">${group}<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" autocomplete="off" placeholder="찾기: ${esc(o.find)}"></label></div></div>
+  return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}>
+<div class="ft-bar no-print">${chips}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${group}<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `찾기: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>
 <p class="ft-empty meta" hidden>조건에 맞는 것이 없습니다.</p>
@@ -105,7 +107,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (gi && gi.value !== s.g) gi.value = s.g;
 }
 
-export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: "", sort: "", dir: 1, shown: Number(box.dataset.limit ?? 50) });
+export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: "", sort: box.dataset.sort ?? "", dir: box.dataset.dir === "-1" ? -1 : 1, shown: Number(box.dataset.limit ?? 50) });
 
 /** 표 묶음을 움직인다. 상태는 states 에 남아 다시 그려도 그대로다. 표 안의 다른 버튼(전표·잇기)은 건드리지 않는다. */
 export function ftMount(root: HTMLElement, states: Map<string, FtState>) {

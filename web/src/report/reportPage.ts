@@ -182,10 +182,10 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
 }
 
 /** 보고서 목록(#reports/list) 한 줄. */
-export interface ReportRow { kind: string; period: string; status: string; tone: "ok" | "warn" | "bad" | "info"; open: string; past?: { href: string; n: number } }
+export interface ReportRow { kind: string; period: string; status: string; tone: "ok" | "warn" | "bad" | "info"; open: string; past?: { href: string; n: number }; /** 무엇을 담는지 한 줄(시안). */ desc?: string; /** 일지 적기 단추(업무 보고). */ log?: boolean }
 export function renderReportList(rows: ReportRow[]): string {
-  const body = rows.map((r) => `<tr><td class="rl-k"><b>${esc(r.kind)}</b></td><td>${esc(r.period)}</td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span></td><td class="rl-a"><a class="btn sm pri" href="${esc(r.open)}">열기</a>${r.past ? `<a class="btn sm" href="${esc(r.past.href)}">지난 제출본 ${r.past.n}</a>` : ""}</td></tr>`).join("");
-  return `<section class="rep-list"><div class="tbl-scroll"><table class="today-tbl rl-tbl"><thead><tr><th>보고서</th><th>기간</th><th>상태</th><th class="rl-a">열기</th></tr></thead><tbody>${body || `<tr><td colspan="4" class="meta">분개장을 모으면 만듭니다.</td></tr>`}</tbody></table></div></section>`;
+  const body = rows.map((r) => `<tr><td class="rl-k"><b>${esc(r.kind)}</b>${r.desc ? `<small>${esc(r.desc)}</small>` : ""}</td><td>${esc(r.period)}</td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span></td><td class="rl-a">${r.log ? `<button type="button" class="btn sm pri" data-log-open>일지 적기</button>` : ""}${r.log ? "" : `<a class="btn sm${r.tone !== "warn" && r.tone !== "bad" ? "" : " pri"}" href="${esc(r.open)}">열기</a>`}${r.past ? `<a class="btn sm" href="${esc(r.past.href)}">지난 제출본 ${r.past.n}</a>` : ""}</td></tr>`).join("");
+  return `<section class="rep-list"><div class="tbl-scroll"><table class="today-tbl rl-tbl"><thead><tr><th>보고</th><th>기간</th><th>상태</th><th class="rl-a">처리</th></tr></thead><tbody>${body || `<tr><td colspan="4" class="meta">분개장을 모으면 만듭니다.</td></tr>`}</tbody></table></div></section>`;
 }
 
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
@@ -506,11 +506,12 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
         const done = cur ? a[cur] : undefined;
         const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(done.at.slice(0, 10))}` : `제출 전${nEd ? ` · 고친 값 ${nEd}` : ""}`;
         const last = keys.at(-1);
-        return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, period: label, status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(last ? { past: { href: `#report/${sc}/${last}/p`, n: keys.length } } : {}) };
+        const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀별 매출 총이익·자금 흐름" : "올해 실적·내년 예산";
+        return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, desc, period: label, status: sc === "week" && !blocks.length && !done ? `금요일 제출 · ${status}` : status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(last ? { past: { href: `#report/${sc}/${last}/p`, n: keys.length } } : {}) };
       });
       const mg = lastMgmt as { rec: { ok: boolean }[] } | null;
-      rows.push({ kind: "경영관리 보고", period: "대표 보고 근거", status: mg ? `근거 대조 ${mg.rec.filter((x) => x.ok).length}/${mg.rec.length} 맞음` : "열면 장부와 대조", tone: mg ? (mg.rec.every((x) => x.ok) ? "ok" : "warn") : "info", open: "#mgmt/week" });
-      rows.push({ kind: "업무 보고", period: "주간·월간·연간", status: "업무일지로 만듦", tone: "info", open: "#log/report" });
+      rows.push({ kind: "경영관리 보고", desc: "보고 숫자의 근거, 원 단위 대조", period: "대표 보고 근거", status: mg ? `근거 대조 ${mg.rec.filter((x) => x.ok).length}/${mg.rec.length} 맞음` : "열면 장부와 대조", tone: mg ? (mg.rec.every((x) => x.ok) ? "ok" : "warn") : "info", open: "#mgmt/week" });
+      rows.push({ kind: "업무 보고", desc: "업무일지에서 자동으로", period: "주간·월간·연간", status: "업무일지로 만듦", tone: "info", open: "#log/report", log: true });
       return rows;
     },
     /** 백업에서 인쇄 기록 등을 되살린 뒤: 다음 show 때 다시 읽는다. */
