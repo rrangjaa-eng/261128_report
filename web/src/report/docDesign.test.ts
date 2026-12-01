@@ -54,3 +54,14 @@ describe("연간 보고", () => {
     expect(body).not.toContain("<th>달</th>");
   });
 });
+
+describe("주간 보고 제목에 기간(사용자 2026-12-02)", () => {
+  it("주간 자금 보고·주간 경영관리 보고 제목에 그 주 기간", async () => {
+    const { makeSample } = await import("../mock/sample");
+    const { renderCeoWeek, weekSpan, nb } = await import("./docs");
+    const m = makeSample(), w = m.fourWeeks.weeks[0];
+    expect(renderCeoWeek(m, { added: new Set() })).toContain(`<h1 class="kdoc-title">주간 자금 보고(${nb(weekSpan(w.from, w.to))})</h1>`);
+    expect(weekSpan("2026-11-30", "2026-12-06")).toBe("2026. 11. 30.~12. 6.");
+    expect(weekSpan("2026-12-28", "2027-01-03")).toBe("2026. 12. 28.~2027. 1. 3.");
+  });
+});

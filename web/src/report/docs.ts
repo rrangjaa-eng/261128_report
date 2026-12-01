@@ -83,6 +83,10 @@ export function expectedByCat(xs: ExpectedItem[]): CatSum[] {
 
 /** 2026. 11. 30. */
 export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
+/** 제목 안 날짜가 줄바꿈에 쪼개지지 않게(띄어쓰기 → 붙는 빈칸). */
+export const nb = (s: string) => s.replace(/ /g, "\u00a0");
+/** 한 주 기간(제목용): 같은 해면 끝 날짜의 해를 뺀다. 예 2026. 11. 30.~12. 6. */
+export const weekSpan = (from: string, to: string) => `${dot(from)}~${from.slice(0, 4) === to.slice(0, 4) ? `${+to.slice(5, 7)}. ${+to.slice(8, 10)}.` : dot(to)}`;
 const docNo = (kind: string, d: string) => `재무-${d.replace(/-/g, "").slice(2)}-${kind}`;
 
 /** 괘선 표: 위·아래 굵은 선, 안쪽 가는 선. 금액 단위는 문서 정보에 한 번만 적는다(표마다 안 붙임).
@@ -329,7 +333,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const end4 = lastOf(pj.weeks);
   const sp = spare(m, pj.low.balance);
   const late30 = od.filter((r) => r.daysLate >= 30).length;
-  return paper({ m, kind: "주간", title: "주간 자금 보고", to: "대표이사", approve: ["담당", "대표이사"],
+  return paper({ m, kind: "주간", title: `주간 자금 보고(${nb(weekSpan(m.fourWeeks.weeks[0].from, m.fourWeeks.weeks[0].to))})`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
     gist: qTable([
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${pays.length}건(1항).`, amt: figE("pay", pj.payTotal), strong: true },
