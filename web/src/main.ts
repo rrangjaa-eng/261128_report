@@ -34,13 +34,31 @@ const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
 const payChecks = makePayoutChecks(backend);
+let closingModel: ClosingModel | null = null;
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); void saveCloudAgain(); });
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]); void saveCloudAgain(); }, payChecks,
   () => (closingModel?.schedule ?? []).filter((x) => !x.paid));
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
-const worklog = mountWorklog(document.getElementById("worklog")!, backend, { onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); } });
+const logDrawer = document.getElementById("log-drawer")!;
+const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
+  onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); },
+  // 일지 적기 서랍: 어느 화면에서든 열고, 저장하면 닫고 한 줄 알림(지금 화면을 떠나지 않음)
+  drawer: { body: document.getElementById("log-drawer-body")!,
+    show: (on) => { logDrawer.classList.toggle("open", on); logDrawer.setAttribute("aria-hidden", String(!on)); },
+    saved: (msg) => toast(msg) },
+  // 관련 프로젝트(선택): 장부·인트라넷으로 이은 프로젝트 목록, 최근 번호 먼저
+  projects: () => [...(own.state().data?.model?.projects ?? [])].sort((a, b) => (a.id < b.id ? 1 : -1)).map((x) => ({ id: x.id, name: x.name })),
+});
+document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
+addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(); });
+/** 화면 아래 한 줄 알림(잠깐 보이고 사라짐). */
+function toast(msg: string) {
+  const t = document.getElementById("toast") ?? document.body.appendChild(Object.assign(document.createElement("p"), { id: "toast", className: "toast" }));
+  t.setAttribute("role", "status"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(Number(t.dataset.timer)); t.dataset.timer = String(setTimeout(() => t.classList.remove("on"), 4000));
+}
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
 const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(() => {}); };
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
@@ -62,7 +80,7 @@ const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
   onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (!/^#own\//.test(location.hash)) resetFit(page); },
-  openLog: () => { location.hash = "#log/write"; },
+  openLog: () => worklog.openDrawer(),
   findIndex,
 });
 // 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
@@ -145,7 +163,6 @@ async function showOverview(extensionOk = true) {
 
 let lastAll: Captures | null = null;
 let summaries: Summary[] = [];
-let closingModel: ClosingModel | null = null;
 let lastIntegrity: ReturnType<typeof integrityOf> = null;
 
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.

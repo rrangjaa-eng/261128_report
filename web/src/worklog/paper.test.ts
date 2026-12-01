@@ -5,9 +5,9 @@ import { buildHtml, reportHtml } from "./paper";
 
 const t = "2099-01-05T01:00:00Z"; // 테스트용 가상 자료
 const wl: Worklog = { ...emptyWorklog(), entries: [
-  { id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·출납", text: "중복 지급 요청 발견", qty: [], caseId: null, createdAt: t, updatedAt: t,
+  { id: "e1", kind: "이슈", date: "2099-01-05", area: "자금·지급", text: "중복 지급 요청 발견", qty: [], caseId: null, createdAt: t, updatedAt: t,
     detail: { result: "지급 전 취소", resultDate: "2099-01-05", evidence: [{ label: "메일", url: "https://mail.example/secret" }] } },
-  { id: "e2", date: "2099-01-06", area: "회계·마감", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], caseId: null, createdAt: t, updatedAt: t },
+  { id: "e2", date: "2099-01-06", area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 100, unit: "건" }], caseId: null, createdAt: t, updatedAt: t },
 ] };
 describe("업무 보고 문서(테스트 자료)", () => {
   it("성과가 요지 첫 줄, 초안 표시, 증빙 주소는 안 나감", () => {
@@ -45,9 +45,9 @@ describe("업무 보고 문서(테스트 자료)", () => {
     expect(a).not.toContain("wl-attach");
   });
   it("자료 늦음·미리 처리 표시(탓하는 말 없음)", () => {
-    const w: Worklog = { ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·마감", every: "month", day: 15, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t }],
-      todos: [{ id: "td", title: "카드 전표 입력", due: "2099-01-15", area: "회계·마감", kind: "정기", fromRoutine: "rc|2099-01-15", gotOn: "2099-01-20", doneOn: "2099-01-21", parts: [{ date: "2099-01-08", entryId: "p1" }], createdAt: t, updatedAt: t }],
-      entries: [{ id: "p1", kind: "정기", date: "2099-01-08", area: "회계·마감", text: "카드 전표 입력 일부 처리", qty: [], caseId: null, createdAt: t, updatedAt: t }] };
+    const w: Worklog = { ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·증빙", every: "month", day: 15, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t }],
+      todos: [{ id: "td", title: "카드 전표 입력", due: "2099-01-15", area: "회계·증빙", kind: "정기", fromRoutine: "rc|2099-01-15", gotOn: "2099-01-20", doneOn: "2099-01-21", parts: [{ date: "2099-01-08", entryId: "p1" }], createdAt: t, updatedAt: t }],
+      entries: [{ id: "p1", kind: "정기", date: "2099-01-08", area: "회계·증빙", text: "카드 전표 입력 일부 처리", qty: [], caseId: null, createdAt: t, updatedAt: t }] };
     const h = buildHtml(newReport(w, "month", "2099-01-05", "r9", t), w, "2099-02-01", true);
     expect(h).toContain("준수(자료 늦음)");
     expect(h).toContain("자료 받은 날");

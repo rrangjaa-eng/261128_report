@@ -1227,6 +1227,25 @@ main { flex: 1; padding: 18px 28px 0; }
 .drawer-h { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
 .drawer-h h2 { margin: 0; font-size: 16px; flex: 1; }
 .drawer-b { flex: 1; overflow: auto; padding: 4px 18px 24px; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 50; max-width: min(560px, calc(100% - 32px));
+  background: var(--rail); color: #fff; padding: 10px 16px; border-radius: 6px; font-size: 14px; transition: opacity .2s, transform .2s; margin: 0; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+/* 일지 입력 1·2·3(시안 2026-12-01) */
+.wl-form .wl-sec { border: 0; border-top: 1px solid var(--rule); margin: 14px 0 0; padding: 12px 0 0; min-width: 0; }
+.wl-form .wl-sec > legend, .wl-form details.wl-sec > summary { font-weight: 700; font-size: 15px; padding: 0 6px 0 0; }
+.wl-form details.wl-sec > summary { cursor: pointer; }
+.wl-form .wl-sec small, .wl-form .wl-opt small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.wl-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 16px; background: var(--paper); color: var(--ink); font: 500 13px/1 var(--font); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.wl-due input[type=date] { height: 32px; width: auto; }
+.wl-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.wl-issue { border-left: 3px solid var(--rule); padding-left: 10px; margin: 6px 0; }
+.wl-btns { align-items: center; }
+.wl-btns .wl-sp { flex: 1; }
+.drawer .wl-form > h2 { display: none; }
+.drawer .wl-ctx { margin-top: 10px; }
+@media (max-width: 860px) { .wl-btns > .meta { display: none; } .drawer { top: auto; height: 92vh; width: 100%; border-left: 0; border-top: 1px solid var(--rule); border-radius: 12px 12px 0 0; transform: translateY(100%); } .drawer.open { transform: none; } }
 /* 바뀐 점 */
 dialog.changes { max-width: 560px; }
 .changes-list { margin: 8px 0 0; padding-left: 20px; }

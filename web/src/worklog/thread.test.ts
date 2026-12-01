@@ -10,7 +10,7 @@ import { fixEvidence, joinCase, moveResult, tidyList } from "./tidy";
 // 테스트용 가상 자료(사용자 2026-12-01: 할 일 등록·완료가 떨어져 보이고, 완료가 결과와 안 이어짐)
 const t = "2099-01-01T00:00:00Z";
 const en = (id: string, date: string, text: string, at: string, d?: Entry["detail"], caseId: string | null = null): Entry =>
-  ({ id, kind: "정기", date, area: "세무·급여", text, qty: [], caseId, createdAt: at, updatedAt: at, ...(d ? { detail: d } : {}) });
+  ({ id, kind: "정기", date, area: "세무·신고", text, qty: [], caseId, createdAt: at, updatedAt: at, ...(d ? { detail: d } : {}) });
 // 사안 없이 「다음 할 일」로만 이어진 일: 요청 → (할 일) → 받음
 const w0: Worklog = { ...emptyWorklog(), entries: [
   en("a", "2099-01-05", "가상 서류 회신 요청", "2099-01-05T01:00:00Z", { next: { what: "가상 서류 받기", who: "", due: "2099-01-08" } }),
@@ -32,7 +32,7 @@ describe("한 가지 일 = 한 줄기", () => {
     const tx = draftItems(w2, "week", "2099-01-05", "2099-01-11").filter((i) => i.sec === "1").map((i) => i.text);
     expect(tx).toHaveLength(2);
     const g = tx.find((s) => s.includes("가상 서류 회신 요청"))!;
-    expect(g).toMatch(/^1\. 5\. \[세무·급여\] 가상 서류 회신 요청 — 1\. 5\. 시작 — /);
+    expect(g).toMatch(/^1\. 5\. \[세무·신고\] 가상 서류 회신 요청 — 1\. 5\. 시작 — /);
     expect(g).toContain("1. 7. 완료: 가상 서류 받아 확인 · 결과: 서류 이상 없음 (1. 7. 본인 확인)");
     expect(g).not.toContain("남은 일");
   });
@@ -65,14 +65,14 @@ describe("한 번 정리", () => {
     expect(fixEvidence({ label: "링크", url: "https://a.example" })).toBeNull();
   });
   it("지운 일지에만 있는 결과를 찾아 옮긴다", () => {
-    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "가상 사안", area: "자금·출납", createdAt: t, updatedAt: t }],
+    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "가상 사안", area: "자금·지급", createdAt: t, updatedAt: t }],
       entries: [{ ...en("d", "2099-01-06", "가상 요청", t, { result: "재상신 완료" }, "c"), deleted: true }, en("k", "2099-01-06", "가상 확인", t, undefined, "c")] };
     const x = tidyList(w).find((i) => i.kind === "잃은 결과")!;
     expect(x.entries.map((e) => e.id)).toEqual(["k"]);
     expect(moveResult(w, "d", "k", t).entries.find((e) => e.id === "k")!.detail!.result).toBe("재상신 완료");
   });
   it("같은 날 같은 글 두 번 · 따로 떨어진 일(사안은 본인이 고름)", () => {
-    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "가상 사안", area: "세무·급여", createdAt: t, updatedAt: t }],
+    const w: Worklog = { ...emptyWorklog(), cases: [{ id: "c", title: "가상 사안", area: "세무·신고", createdAt: t, updatedAt: t }],
       entries: [en("p", "2099-01-06", "가상 구매 요청", t), en("q", "2099-01-06", "가상 구매요청", t), en("s", "2099-01-06", "가상 계산", t)],
       todos: [{ id: "tt", title: "가상 계산", doneOn: "2099-01-06", entryId: "s", createdAt: t, updatedAt: t }] };
     const xs = tidyList(w);
