@@ -338,19 +338,18 @@ function profitGapBasis(m: ReportModel, idx: number, only?: Set<string>): string
   if (!gp) return "";
   const rows = gp.rows.filter((r) => !only || only.has(r.id)), diffRows = rows.filter((r) => r.diff);
   const sg = (v: number) => (v > 0 ? "+" : "") + w(v);
-  const causes = new Map<string, { name: string; stays: string; todo: string; n: number; amount: number; cn: number; cv: number }>();
-  for (const c of gp.summary) causes.set(c.key, { ...c, n: 0, amount: 0, cn: 0, cv: 0 });
-  for (const r of diffRows) for (const p of r.parts) { const c = causes.get(p.key); if (c) { c.n++; c.amount += p.amount; if (r.ceo) { c.cn++; c.cv += p.amount; } } }
+  const causes = new Map<string, { name: string; stays: string; todo: string; n: number; amount: number }>();
+  for (const c of gp.summary) causes.set(c.key, { ...c, n: 0, amount: 0 });
+  for (const r of diffRows) for (const p of r.parts) { const c = causes.get(p.key); if (c) { c.n++; c.amount += p.amount; } }
   const sum1 = [...causes.values()].filter((c) => c.n);
   const sI = rows.reduce((a, r) => a + r.iProfit, 0), sB = rows.reduce((a, r) => a + r.bProfit, 0);
-  const ceo = rows.filter((r) => r.ceo), cI = ceo.reduce((a, r) => a + r.iProfit, 0), cB = ceo.reduce((a, r) => a + r.bProfit, 0);
-  const t1 = g(["원인", "프로젝트|n", "수익 금액 차이|n", "그중 대표 승인 끝|n", "장부 정리 뒤"], sum1.map((c) => `<tr><td>${esc(c.name)}<span class="sub">${esc(c.todo)}</span></td>${n(String(c.n))}${n(sg(c.amount))}${n(c.cn ? `${sg(c.cv)}<span class="sub">${c.cn}개</span>` : "–")}<td>${esc(c.stays)}</td></tr>`),
-    `<tr><th>합계 = 장부 이익 − 인트라넷 이익</th>${n(String(diffRows.length))}${n(sg(sum1.reduce((a, c) => a + c.amount, 0)))}${n(sg(cB - cI))}<td></td></tr>`);
+  const t1 = g(["원인", "프로젝트|n", "수익 금액 차이|n", "장부 정리 뒤"], sum1.map((c) => `<tr><td>${esc(c.name)}<span class="sub">${esc(c.todo)}</span></td>${n(String(c.n))}${n(sg(c.amount))}<td>${esc(c.stays)}</td></tr>`),
+    `<tr><th>합계 = 장부 이익 − 인트라넷 이익</th>${n(String(diffRows.length))}${n(sg(sum1.reduce((a, c) => a + c.amount, 0)))}<td></td></tr>`);
   const t2 = g(["번호", "프로젝트", "승인 단계", "인트라넷 이익|n", "장부 이익|n", "수익 금액 차이(장부−인트라넷)|n"], diffRows.map((r) =>
     `<tr><td>${esc(r.code)}</td><td>${esc(r.name)}<span class="sub">견적 ${w(r.quote)} − 실행가 ${w(r.budget)} / 장부 매출 ${w(r.revenue)} − 원가 ${w(r.cost)}</span><span class="sub">까닭: ${esc(r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · "))}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</td><td>${esc(r.approval)}</td>${n(w(r.iProfit))}${n(w(r.bProfit))}${n(sg(r.diff))}</tr>`),
     `<tr><th colspan="3">합계 ${diffRows.length}개</th>${n(w(diffRows.reduce((a, r) => a + r.iProfit, 0)))}${n(w(diffRows.reduce((a, r) => a + r.bProfit, 0)))}${n(sg(diffRows.reduce((a, r) => a + r.diff, 0)))}</tr>`);
   return sub(idx, "인트라넷 이익과 장부 이익의 수익 금액 차이(원인별)", t1 +
-    remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${rows.length}개: 인트라넷 이익 ${w(sI)}원, 장부 이익 ${w(sB)}원. 대표 승인까지 끝난 ${ceo.length}개: 인트라넷 ${w(cI)}원, 장부 ${w(cB)}원. 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
+    remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${rows.length}개: 인트라넷 이익 ${w(sI)}원, 장부 이익 ${w(sB)}원.${!only && gp.excluded.n ? ` 관리팀 승인까지 끝난 ${gp.excluded.n}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
       (!only && (gp.unassigned.cost || gp.unassigned.revenue) ? ` 프로젝트 코드가 없는 장부 원가 ${w(gp.unassigned.cost)}원·매출 ${w(gp.unassigned.revenue)}원은 프로젝트에 나누지 않음.` : "") +
       (!only && gp.uncompared.length ? ` 견적이 없거나 인트라넷에 없어 견주지 못한 프로젝트 ${gp.uncompared.length}개.` : "")) +
     (diffRows.length ? t2 + remark("차이 큰 순. 까닭 줄의 금액을 인트라넷 이익에 더하면 장부 이익.") : ""));
