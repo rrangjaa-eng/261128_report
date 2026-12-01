@@ -125,7 +125,7 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
   return out;
 }
 
-export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
+export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
   let loaded = false;
   let edits: Edits = {};
@@ -143,9 +143,9 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let monthCache: { key: unknown; data: OwnData | null } = { key: null, data: null };
   function monthModel(): ReportModel | null {
     const s = own.state();
-    const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}`;
+    const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}`;
     if (monthCache.key !== s.captures || (monthCache as { mc?: string }).mc !== key) {
-      monthCache = { key: s.captures, data: buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes }) };
+      monthCache = { key: s.captures, data: buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax }) };
       (monthCache as { mc?: string }).mc = key;
     }
     return monthCache.data?.model ?? null;

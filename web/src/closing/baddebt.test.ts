@@ -17,7 +17,8 @@ describe("대손충당금: 연말 어림에서 빼고 '쌓으면 세금 −X'", 
     const h = badDebtHint(mk(0), 300_000_000);
     // 2026년 2억 초과 구간 20% + 지방세 10% → 5,000,000 × 22%
     expect(h.saving).toBe(1_100_000);
-    expect(h.text).toBe("대손충당금 5,000,000원을 쌓으면 세금 −1,100,000원 (법인세 연말 어림에서 이미 뺌)");
+    expect(h.text).toBe("대손충당금 5,000,000원을 쌓으면 세금 −1,100,000원 (지금은 쌓지 않는 것으로 계산)");
+    expect(badDebtHint(mk(0), 300_000_000, true).text).toContain("쌓기로 골라");
   });
   it("이미 한도만큼 쌓았으면 0", () => { expect(badDebtHint(mk(9_000_000), 1e8).amount).toBe(0); });
   it("과세표준이 0이면 절감도 0", () => { expect(badDebtHint(mk(0), 0).saving).toBe(0); });
