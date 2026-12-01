@@ -87,9 +87,12 @@ export interface Impact { type: ImpactType; amount?: number; basis?: string; sta
  *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
 export const KINDS = ["정기", "이슈", "개선"] as const;
 export type WorkKind = (typeof KINDS)[number];
+/** 화면에 보이는 구분 이름(사용자 2026-12-01). 저장 값(정기·이슈·개선)은 그대로 둔다. */
+export const WORK_KIND_NAME: Record<WorkKind, string> = { 정기: "정기 업무", 이슈: "요청·이슈 대응", 개선: "개선" };
+export const WORK_KIND_SHORT: Record<WorkKind, string> = { 정기: "정기", 이슈: "요청·이슈", 개선: "개선" };
 export const KIND_HINT: Record<WorkKind, string> = {
   정기: "매번 하는 일. 예) 주간 자금계획, 월 마감, 법인카드 정산, 주간 대표 보고",
-  이슈: "문제가 먼저 보인 일. 예) 같은 계산서로 지급요청 2건 발견 → 지급 보류",
+  이슈: "요청을 받았거나 문제가 먼저 보인 일. 예) 같은 계산서로 지급요청 2건 발견 → 지급 보류",
   개선: "더 낫게 바꾸려 한 일. 예) 지급 전 계산서 번호 중복 확인 절차 추가",
 };
 export const entryKind = (e: { caseId?: string | null; kind?: WorkKind }, c?: { kind?: WorkKind } | null): WorkKind =>

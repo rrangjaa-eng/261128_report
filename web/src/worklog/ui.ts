@@ -3,7 +3,7 @@
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
 import {
-  AREAS, MONEY_IN, DECISION_OUTCOMES, EVIDENCE_KEYS, TRIGGERS, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_HINT, KIND_LABEL, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
+  AREAS, MONEY_IN, DECISION_OUTCOMES, EVIDENCE_KEYS, TRIGGERS, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_HINT, KIND_LABEL, WORK_KIND_NAME, WORK_KIND_SHORT, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
   type Area, type Case, type EvidenceKey, type MailNote, mailLabel, type Routine, type Todo, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
 } from "./model";
 import { aggregate, ceoInvolved, confirmedText, confirmedWith, md, needsResultBy, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
@@ -63,7 +63,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     const over = todoList(wl, t).overdue.length;
     return `<dl class="figs wl-figs">
 <div class="fig"><dt>이번 주 기록<small>${md(w.start)}~${md(w.end)}</small></dt><dd>${nf(weekN)}건</dd></div>
-<div class="fig"><dt>이번 달 주요 성과<small>결과까지 확인된 이슈·개선</small></dt><dd>${nf(monthA)}건</dd></div>
+<div class="fig"><dt>이번 달 주요 성과<small>결과까지 확인된 요청·이슈·개선</small></dt><dd>${nf(monthA)}건</dd></div>
 <div class="fig${over ? " is-warn" : ""}"><dt>기한 지난 할 일<small>${over ? "할 일에서 확인" : "없음"}</small></dt><dd>${nf(over)}건</dd></div>
 </dl>`;
   }
@@ -108,9 +108,9 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     const ctx = todo ? `<div class="wl-ctx"><p class="wl-ctx-h"><span class="wl-tag">할 일 끝내기</span> <strong>${esc(todo.title)}</strong>${todo.due ? ` <span class="meta">${md(todo.due)}까지</span>` : ""}</p>${stepsHtml(th)}
 <p class="meta">한 일과 결과를 적고 저장하면 이 할 일이 완료되고 일지는 이것 하나만 남습니다.</p>${binds.length ? `<p class="meta">이미 적어 둔 일지가 이 일이면: ${binds.map((x) => `<button type="button" class="link-btn" data-bindto="${todo.id}|${x.id}">${md(x.date)} ${esc(x.text)}(으)로 완료</button>`).join(" ")}</p>` : ""}</div>`
       : cont ? `<div class="wl-ctx"><p class="wl-ctx-h"><span class="wl-tag">이어서</span> <strong>${esc(cont.title)}</strong></p>${stepsHtml(th)}</div>` : "";
-    const caseBox = todo ? `<input type="hidden" name="caseId" value="${esc(todo.caseId ?? "")}">` : `<div class="ed-field"><span class="lab">사안(여러 날 이어지는 이슈·개선)</span>
+    const caseBox = todo ? `<input type="hidden" name="caseId" value="${esc(todo.caseId ?? "")}">` : `<div class="ed-field"><span class="lab">사안(여러 날 이어지는 요청·이슈 대응·개선)</span>
  <div class="wl-grid"><input type="search" id="wl-case-q" placeholder="사안 찾기" aria-label="사안 찾기">
- <select name="caseId" aria-label="사안">${opt("", "사안 없음")}${open.map((c) => opt(c.id, `${c.title} (${c.kind ?? "이슈"})`, c.id === e.caseId)).join("")}${opt("__new", "+ 새 사안 만들기")}</select></div>
+ <select name="caseId" aria-label="사안">${opt("", "사안 없음")}${open.map((c) => opt(c.id, `${c.title} (${WORK_KIND_SHORT[c.kind ?? "이슈"]})`, c.id === e.caseId)).join("")}${opt("__new", "+ 새 사안 만들기")}</select></div>
  <input name="caseTitle" placeholder="새 사안 제목(비우면 한 일)" hidden aria-label="새 사안 제목"></div>`;
     // 입력 순서 = 일한 순서(사용자 2026-12-01 「순서대로 입력하지 못해 헷갈림」): 한 일 → 이 기록으로 끝낸 할 일 → 다음 할 일 → 결과 확인.
     // 할 일 끝내기에서는 결과가 그 완료의 내용이라 결과 확인을 먼저 둔다.
@@ -127,7 +127,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 ${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : ""}
 <div class="wl-grid">
  <label class="ed-field"><span>날짜</span><input type="date" name="date" required value="${esc(e.date ?? today())}"></label>
- <div class="ed-field"><span class="lab">구분</span><div class="seg wl-seg" role="group" aria-label="구분">${KINDS.map((k) => `<button type="button" class="seg-btn" data-kind="${k}" aria-pressed="${k === kind}">${k}</button>`).join("")}</div>
+ <div class="ed-field"><span class="lab">구분</span><div class="seg wl-seg" role="group" aria-label="구분">${KINDS.map((k) => `<button type="button" class="seg-btn" data-kind="${k}" aria-pressed="${k === kind}">${WORK_KIND_NAME[k]}</button>`).join("")}</div>
  <input type="hidden" name="kind" value="${kind}"><p class="meta" id="wl-kind-hint">${esc(KIND_HINT[kind])}${kind === "정기" ? "" : " · 결과까지 확인되면 성과로 셉니다."}</p></div>
 </div>
 ${caseBox}
@@ -291,7 +291,7 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
     const routine = L.open.filter((x) => x.fromRoutine && (!x.due || x.due <= addDays(t, 3)));
     if (!cards.length && !loose.length && !routine.length) return "";
     const card = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine), title = th.case?.title ?? th.root?.text ?? "";
-      return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${th.case.kind ?? "이슈"}</span>` : ""}</div>${stepsHtml(th, 3)}
+      return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${WORK_KIND_SHORT[th.case.kind ?? "이슈"]}</span>` : ""}</div>${stepsHtml(th, 3)}
 ${open.length ? `<ul class="wl-list wl-todos">${open.map(todoBtn).join("")}</ul>` : ""}${th.case && !th.case.endedOn ? `<div class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></div>` : ""}</li>`; };
     return `<section class="block wl-now"><div class="block-head"><h2>진행 중인 일</h2><span class="count">${cards.length + loose.length}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
 <p class="meta">끝내기를 누르면 아래 기록 칸이 그 일로 채워집니다. 한 일·결과를 적어 저장하면 할 일이 완료되고 일지는 하나만 남습니다.</p>
@@ -389,7 +389,7 @@ ${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${
     const row = (u: Unit) => {
       const c = u.case!, st = stateAt(u, t), need = pendingDecision(u, t), nx = latestNext(u, t), span = c.checkId ? checkSpan(wl, c.checkId) : null;
       const first = u.entries[0]?.date, last = u.entries.at(-1)?.date;
-      return `<li><span class="wl-text"><strong>${esc(c.title)}</strong> <span class="wl-tag">${c.kind ?? "이슈"}</span> <span class="wl-tag${st === "결정 대기" ? " is-warn" : ""}">${st}</span>
+      return `<li><span class="wl-text"><strong>${esc(c.title)}</strong> <span class="wl-tag">${WORK_KIND_SHORT[c.kind ?? "이슈"]}</span> <span class="wl-tag${st === "결정 대기" ? " is-warn" : ""}">${st}</span>
 <span class="meta wl-sub">${esc(c.area)} · 일지 ${u.entries.length}건${first ? ` · ${md(first)}${last !== first ? `~${md(last!)}` : ""}` : ""}${u.confirmedOn ? ` · 결과 확인 ${md(u.confirmedOn)}` : ""}${need ? ` · 필요한 결정: ${esc(need)}` : ""}${nx ? ` · 다음: ${esc(nx.what)}${nx.due ? `(${md(nx.due)})` : ""}` : ""}</span>
 ${span ? `<span class="meta wl-sub">점검 「${esc(span.title)}」: ${span.found ? `${md(span.found)} 어긋남` : "어긋난 기록 없음"}${span.resolved ? ` → ${md(span.resolved)} 다시 맞음` : ""}</span>` : ""}</span>
 <span class="wl-acts">${!c.endedOn ? `<button type="button" class="tool-btn" data-cont="${c.id}">이어서 기록</button>` : ""}<button type="button" class="link-btn" data-crename="${c.id}">제목 고치기</button>${span?.resolved && !u.confirmedOn ? `<button type="button" class="link-btn" data-res="${c.id}">${md(span.resolved)}로 결과 적기</button>` : ""}
@@ -397,7 +397,7 @@ ${checks.length ? `<select data-chk="${c.id}" aria-label="점검 잇기">${opt("
 ${c.endedOn ? `<button type="button" class="link-btn" data-end="${c.id}">다시 열기</button>` : u.confirmedOn ? "" : `<button type="button" class="link-btn" data-end="${c.id}">성과 없이 끝냄</button>`}</span></li>`;
     };
     return `<section class="block"><div class="block-head"><h2>사안</h2><span class="count">${nf(cases().length)}건</span></div>
-<p class="meta">여러 날 이어지는 이슈·개선. 제목이 같아도 저절로 합치지 않습니다.</p>
+<p class="meta">여러 날 이어지는 요청·이슈 대응·개선. 제목이 같아도 저절로 합치지 않습니다.</p>
 <input type="search" id="wl-case-filter" placeholder="사안 찾기" value="${esc(caseQ)}" aria-label="사안 찾기">
 ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p class="meta">${caseQ ? "찾는 사안이 없습니다." : "아직 사안이 없습니다. 기록에서 「새 사안 만들기」를 고르면 생깁니다."}</p>`}</section>`;
   }
@@ -448,7 +448,7 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     if (!w.empty.length && !w.noResult.length && !w.overdue.length) return `<p class="meta wl-wrap">이번 주 마무리: 빠진 날·결과 안 적은 일·기한 지난 할 일 없음.</p>`;
     return `<div class="wl-wrap"><h3 class="wl-h3">이번 주 마무리(초안 전에)</h3><ul>
 ${w.empty.length ? `<li>기록 없는 날: ${w.empty.map((d) => `<button type="button" class="link-btn" data-wday="${d}">${md(d)}</button>`).join(" ")}</li>` : ""}
-${w.noResult.length ? `<li>결과 안 적은 이슈·개선: ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</li>` : ""}
+${w.noResult.length ? `<li>결과 안 적은 요청·이슈·개선: ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</li>` : ""}
 ${w.overdue.length ? `<li>기한 지난 할 일 ${w.overdue.length}건: <a href="#log/todo">할 일 보기</a></li>` : ""}</ul></div>`;
   }
   function yearPicks(r: Report) {
@@ -677,7 +677,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const d0 = r.entry.detail;
       if (r.entry.kind === "정기" && !r.entry.caseId && (d0?.result?.trim() || d0?.impact)) {
         dialog(`<h2>구분을 바꿀까요?</h2><p class="meta">구분이 「정기」면 결과·성과 유형을 적어도 성과로 세지 않습니다(운영 실적으로만 셉니다).</p>
-<div class="ed-btns"><button value="ok" name="k" class="tool-btn primary" data-k="이슈">이슈로 저장</button><button value="ok" class="tool-btn" data-k="개선">개선으로 저장</button><button value="ok" class="tool-btn" data-k="정기">정기 그대로 저장</button><button value="cancel" class="tool-btn">돌아가기</button></div>`, (_f, btn) => {
+<div class="ed-btns"><button value="ok" name="k" class="tool-btn primary" data-k="이슈">요청·이슈 대응으로 저장</button><button value="ok" class="tool-btn" data-k="개선">개선으로 저장</button><button value="ok" class="tool-btn" data-k="정기">정기 그대로 저장</button><button value="cancel" class="tool-btn">돌아가기</button></div>`, (_f, btn) => {
           const k = (btn?.dataset.k ?? "정기") as WorkKind;
           save({ ...r.entry, kind: k });
         });
