@@ -46,7 +46,7 @@ const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap(
 const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState });
   if (!own) return null;
 const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, focus: "month" })!;
-  const closingM = buildClosing(all, {} as any, T);
+  const closingM = buildClosing(all, {} as any, T, { fixes });
   if (!closingM) return null;
 const m = own.model, mm = mon.model;
 const inp = inputsFromCaptures(all, fixes);
