@@ -30,17 +30,17 @@
   </header>
   <main>
     <div class="page" id="page-home">
-      <div class="page-head"><h1>현황</h1><p>오늘 볼 것과 돈 흐름. 숫자를 누르면 근거로 갑니다.</p></div>
-      <div id="figures"></div>
+      <div class="page-head"><h1>현황</h1><p>오늘 할 일과 돈 흐름만 먼저 봅니다. 숫자를 누르면 근거로 갑니다.</p></div>
       <div id="wl-alert"></div>
+      <div id="home-main"></div>
+      <h2 class="home-h">자료 모으기 <small>받은 자료 목록과 점검 결과는 「자료」에</small></h2>
+      <div id="figures"></div>
       <div class="collect">
         <button type="button" id="collect" disabled>지금 모으기</button>
         <p class="status" id="status">확장 프로그램 확인 중…</p>
         <p class="status" id="cloud"></p>
       </div>
       <div id="run"></div>
-      <div id="sources"></div>
-      <div id="checks"></div>
     </div>
     <div class="page" id="page-own" hidden>
       <div id="own"></div>
@@ -71,6 +71,8 @@
     </div>
     <div class="page" id="page-data" hidden>
       <div class="page-head"><h1>자료</h1><p>받아 둔 자료와 받은 때, 엑셀 올리기와 백업.</p></div>
+      <div id="sources"></div>
+      <div id="checks"></div>
       <div id="overview"></div>
       <div class="tools">
         <div id="upload"></div>

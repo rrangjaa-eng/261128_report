@@ -995,3 +995,28 @@ a { color: inherit; text-underline-offset: 3px; }
 .wl-tag::after { content: " ·"; }
 .own .fig dd, .figs.is-6 .fig dd { font-size: 19px; }
 @media (min-width: 1000px) { .own .figs { grid-template-columns: repeat(6, minmax(0, 1fr)); } .own .fig, .own .fig:first-child { padding: 10px 12px; } }
+
+/* 현황(2단계, 2026-12-01): 오늘 할 일 · 주별 예상 잔액 · 지난달 실적. 괘선 표만, 막대는 먹색(모자라는 주만 빈 막대). */
+.home-h { font-size: 16px; font-weight: 700; margin: 22px 0 8px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.home-h small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.home-h .r { margin-left: auto; font-size: 13px; font-weight: 400; }
+.home-t { width: 100%; }
+.home-t td.t { width: 100%; }
+.home-t .nw, .home-t td.n, .home-t th.n { white-space: nowrap; }
+.home-t tr.home-sum td { border-top: 1px solid var(--ink); font-weight: 700; }
+.home-barh { width: 34%; }
+.home-bar { display: inline-block; height: 8px; vertical-align: middle; background: var(--ink); }
+.home-bar.o { background: transparent; border: 1px solid var(--ink); box-sizing: border-box; }
+.home-note { font-size: 13px; margin: 6px 0 0; }
+.home-two { display: grid; grid-template-columns: 1fr; gap: 0 28px; }
+@media (min-width: 1100px) { .home-two { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) {
+  .home-todo thead { display: none; }
+  .home-todo tr { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .home-todo td { border: 0; padding: 0; }
+  .home-todo td.t { grid-column: 1 / -1; order: -1; }
+  .home-todo td.n { text-align: left; }
+  .home-todo td.n::before { content: attr(data-l) " "; color: var(--muted); }
+  .home-barh { width: auto; }
+  .home-bar { display: none; }
+}
