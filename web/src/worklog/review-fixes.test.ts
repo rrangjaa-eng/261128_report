@@ -7,7 +7,7 @@ import { latestNext, pendingDecision, units } from "./aggregate";
 import { decisionRows, keptRows, occurrence, routineLabel, syncRoutineTodos } from "./measures";
 
 const t = "2099-01-02T01:00:00Z";
-const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "회계·마감", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
+const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "회계·증빙", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
 const ach = (id: string, date: string, title = id) => E({ id, date, kind: "개선", text: title, detail: { result: "적용", resultDate: date, action: "조치함" } });
 
 describe("검토 오류 고침(테스트 자료)", () => {
@@ -51,8 +51,8 @@ describe("검토 오류 고침(테스트 자료)", () => {
     expect(buildHtml(r, wl, "2099-01-11", true)).toContain("<b>사유</b> 거래처 요청");
   });
   it("6. 지난 기간 마지막 날(평일)이 기한인 회차는 안 했으면 지연", () => {
-    const rt: Routine = { id: "rm", title: "월말 마감", area: "회계·마감", every: "month", day: 31, createdAt: t, updatedAt: t };
-    const wl: Worklog = { ...emptyWorklog(), routines: [rt], todos: [{ id: "x", title: "월말 마감", due: "2099-03-31", area: "회계·마감", kind: "정기", fromRoutine: "rm|2099-03-31", createdAt: t, updatedAt: t }] };
+    const rt: Routine = { id: "rm", title: "월말 마감", area: "회계·증빙", every: "month", day: 31, createdAt: t, updatedAt: t };
+    const wl: Worklog = { ...emptyWorklog(), routines: [rt], todos: [{ id: "x", title: "월말 마감", due: "2099-03-31", area: "회계·증빙", kind: "정기", fromRoutine: "rm|2099-03-31", createdAt: t, updatedAt: t }] };
     const h = buildHtml(newReport(wl, "month", "2099-03-05", "r6", t), wl, "2099-04-10", true);
     expect(h).toMatch(/월말 마감 0\/1/);
     expect(keptRows(wl, "2099-03-01", "2099-03-31", "2099-03-31")[0]!.kept).toBeNull();   // 그날 당일은 아직 기한 전
@@ -66,13 +66,13 @@ describe("검토 오류 고침(테스트 자료)", () => {
   });
   it("10. 할 일로 끝낸 다음 조치는 더 안 나온다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [E({ id: "n1", date: "2099-01-05", kind: "이슈", detail: { problem: "문제", next: { what: "확인", who: "", due: "2099-01-07" } } })],
-      todos: [{ id: "tn", title: "확인", due: "2099-01-07", area: "회계·마감", fromEntry: "n1", doneOn: "2099-01-06", createdAt: t, updatedAt: t }] };
+      todos: [{ id: "tn", title: "확인", due: "2099-01-07", area: "회계·증빙", fromEntry: "n1", doneOn: "2099-01-06", createdAt: t, updatedAt: t }] };
     const u = units(wl)[0]!;
     expect(latestNext(u, "2099-01-05")?.what).toBe("확인");
     expect(latestNext(u, "2099-01-10")).toBeNull();
   });
   it("11. 결과 확인 뒤 후속 기록만 있는 달도 「기록 없음」이 아니다", () => {
-    const wl: Worklog = { ...emptyWorklog(), cases: [{ id: "c1", title: "사안", area: "회계·마감", kind: "개선", createdAt: t, updatedAt: t }],
+    const wl: Worklog = { ...emptyWorklog(), cases: [{ id: "c1", title: "사안", area: "회계·증빙", kind: "개선", createdAt: t, updatedAt: t }],
       entries: [E({ id: "f1", date: "2099-01-05", kind: "개선", caseId: "c1", detail: { result: "됨", resultDate: "2099-01-05" } }), E({ id: "f2", date: "2099-02-03", kind: "개선", caseId: "c1", text: "후속 점검" })] };
     expect(buildHtml(newReport(wl, "month", "2099-02-05", "r11", t), wl, "2099-03-01", true)).not.toContain("이 기간에 적은 업무일지가 없습니다");
   });
@@ -81,8 +81,8 @@ describe("검토 오류 고침(테스트 자료)", () => {
     expect(decisionRows(wl, "month", "2099-01-01", "2099-01-31")[0]!.mine).toBe("비교표 작성");
   });
   it("반복 업무 분기·매년(부가세·법인세)", () => {
-    const vat: Routine = { id: "v", title: "부가세 신고", area: "회계·마감", every: "quarter", month: 1, day: 25, createdAt: "2099-01-01T00:00:00Z", updatedAt: t };
-    const corp: Routine = { id: "c", title: "법인세 신고", area: "회계·마감", every: "year", month: 3, day: 31, createdAt: "2099-01-01T00:00:00Z", updatedAt: t };
+    const vat: Routine = { id: "v", title: "부가세 신고", area: "회계·증빙", every: "quarter", month: 1, day: 25, createdAt: "2099-01-01T00:00:00Z", updatedAt: t };
+    const corp: Routine = { id: "c", title: "법인세 신고", area: "회계·증빙", every: "year", month: 3, day: 31, createdAt: "2099-01-01T00:00:00Z", updatedAt: t };
     expect([occurrence(vat, "2099-01-03"), occurrence(vat, "2099-05-10"), occurrence(vat, "2099-12-31")]).toEqual(["2099-01-25", "2099-04-25", "2099-10-25"]);
     expect(occurrence(corp, "2099-01-03")).toBe("2099-03-31");
     expect([routineLabel(vat), routineLabel(corp)]).toEqual(["분기마다 첫째 달 25일", "매년 3월 31일"]);

@@ -1,0 +1,153 @@
+// 사이트 틀(2026-12-01 사용자 승인 「쓰기 편한 걸 먼저 생각한 시안」): 메뉴 7개 · 위 줄(찾기·일지 적기·자료 수집·바뀐 점) · 휴대폰 아래 메뉴 5칸.
+// 각 화면 모듈은 그대로 두고, 주소(#…)를 메뉴·부분으로 바꿔 그 부분만 보인다. 본인 확인표(#own) 한 덩어리는 부분마다 필요한 메뉴로 옮겨 단다.
+// 예전 주소(#home·#own/<항목>·#pay·#report/…·#mgmt·#cost)도 그대로 열린다.
+
+export const MENUS = ["today", "log", "money", "results", "reports", "closing", "data"] as const;
+export type Menu = (typeof MENUS)[number];
+export interface Route { menu: Menu; pane: string | null }
+export type OwnPart = "todo" | "cash" | "pl" | "proj" | "check";
+
+/** 본인 확인표 부분 → 메뉴·부분 */
+const OWN_HOME: Record<OwnPart, Route> = {
+  todo: { menu: "today", pane: "todo" }, cash: { menu: "money", pane: "cash" }, pl: { menu: "results", pane: "pl" },
+  proj: { menu: "results", pane: "proj" }, check: { menu: "data", pane: "checks" },
+};
+
+/** 주소 → 메뉴·부분. ownPartOf: #own/<항목>이 든 본인 확인표 부분(아직 안 그렸으면 null). */
+export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null = () => null): Route {
+  const [a = "", b = "", ...rest] = hash.replace(/^#/, "").split("/");
+  switch (a) {
+    case "": case "home": case "today": return { menu: "today", pane: "todo" };
+    case "log": return { menu: "log", pane: null };
+    case "money": return { menu: "money", pane: b === "pay" ? "pay" : "cash" };
+    case "pay": return { menu: "money", pane: "pay" };
+    case "results": return { menu: "results", pane: ["pl", "proj", "cost"].includes(b) ? b : "pl" };
+    case "cost": return { menu: "results", pane: "cost" };
+    case "reports": return { menu: "reports", pane: b === "report" || b === "mgmt" ? b : "list" };
+    case "report": return { menu: "reports", pane: "report" };
+    case "mgmt": return { menu: "reports", pane: "mgmt" };
+    case "closing": return { menu: "closing", pane: null };
+    case "data": return { menu: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
+    case "own": { const ref = decodeURIComponent([b, ...rest].filter(Boolean).join("/")); const p = ref ? ownPartOf(ref) : null; return OWN_HOME[p ?? "todo"]; }
+    default: return { menu: "today", pane: "todo" };
+  }
+}
+
+export interface ShellHooks {
+  /** 본인 확인표 덩어리(#own)와 부분 바꾸기 */
+  ownEl: HTMLElement;
+  setOwnPart(p: OwnPart): void;
+  /** 그 화면이 보이게 된 뒤(높이 고정 칸 다시 맞추기) */
+  onShow(page: HTMLElement): void;
+  /** 일지 적기 열기 */
+  openLog(): void;
+  /** 찾기 목록(그때그때 지금 자료로) */
+  findIndex(): FindItem[];
+}
+export interface FindItem { kind: string; title: string; sub?: string; hash: string }
+
+const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
+const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+export function mountShell(h: ShellHooks) {
+  const ownPartOf = (ref: string): OwnPart | null => (h.ownEl.querySelector<HTMLElement>(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart) ?? null;
+  let cur: Route = { menu: "today", pane: "todo" };
+
+  function show() {
+    const r = routeOf(location.hash, ownPartOf);
+    cur = r;
+    for (const m of MENUS) $(`#page-${m}`)!.hidden = m !== r.menu;
+    $$<HTMLAnchorElement>("[data-tab]").forEach((a) => { if (a.dataset.tab === r.menu) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    const page = $(`#page-${r.menu}`)!;
+    const panes = $$(":scope > .pane", page);
+    if (panes.length > 1) {
+      for (const p of panes) p.hidden = p.dataset.pane !== r.pane;
+      $$<HTMLButtonElement>(".menu-seg button", page).forEach((b) => b.setAttribute("aria-pressed", String(paneOfGo(b.dataset.go ?? "") === r.pane)));
+    }
+    // 본인 확인표를 이 부분에 단다
+    const pane = panes.find((p) => !p.hidden) ?? null;
+    const slot = pane ? (pane.matches("[data-own]") ? pane : $("[data-own]", pane)) : null;
+    if (slot) {
+      if (h.ownEl.parentElement !== slot) slot.append(h.ownEl);
+      h.setOwnPart(slot.dataset.own as OwnPart);
+    }
+    $("#more-menu")!.hidden = true;
+    h.onShow(page);
+  }
+  const paneOfGo = (go: string) => routeOf(`#${go}`).pane;
+  addEventListener("hashchange", show);
+
+  // 부분 단추: 주소를 바꾼다(뒤로 가기 됨)
+  document.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".menu-seg button[data-go]");
+    if (b) { location.hash = `#${b.dataset.go}`; return; }
+  });
+
+  // 일지 적기: 위 단추, 휴대폰 아래 「+ 일지」, J 키
+  $("#log-open")!.addEventListener("click", () => h.openLog());
+  $("#log-open-m")!.addEventListener("click", () => h.openLog());
+
+  // 휴대폰 「더 보기」
+  const more = $("#more-menu")!, moreBtn = $("#more-open")!;
+  moreBtn.addEventListener("click", () => { more.hidden = !more.hidden; moreBtn.setAttribute("aria-expanded", String(!more.hidden)); });
+
+  // 바뀐 점
+  const dlg = $<HTMLDialogElement>("#changes")!;
+  $("#changes-list")!.innerHTML = CHANGES.map(([t, d]) => `<li><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join("");
+  $("#changes-open")!.addEventListener("click", () => dlg.showModal());
+
+  // 찾기
+  const find = $<HTMLInputElement>("#find")!, list = $("#find-list")!;
+  let hits: FindItem[] = [], at = 0;
+  const close = () => { list.hidden = true; find.setAttribute("aria-expanded", "false"); };
+  const go = (i: number) => { const x = hits[i]; if (!x) return; close(); find.value = ""; find.blur(); if (location.hash === x.hash) show(); else location.hash = x.hash; };
+  const draw = () => {
+    const q = find.value.trim().toLowerCase();
+    if (!q) { close(); return; }
+    hits = h.findIndex().filter((x) => `${x.title} ${x.sub ?? ""} ${x.kind}`.toLowerCase().includes(q)).slice(0, 8);
+    at = 0;
+    list.innerHTML = hits.length ? hits.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="fk">${esc(x.kind)}</span><span class="ft">${esc(x.title)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`).join("") : `<li class="none">찾은 것이 없습니다</li>`;
+    list.hidden = false; find.setAttribute("aria-expanded", "true");
+  };
+  find.addEventListener("input", draw);
+  find.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { find.value = ""; close(); find.blur(); return; }
+    if (list.hidden || !hits.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length; $$("li", list).forEach((li, i) => li.setAttribute("aria-selected", String(i === at))); }
+    if (e.key === "Enter") { e.preventDefault(); go(at); }
+  });
+  list.addEventListener("mousedown", (e) => { const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-i]"); if (li) { e.preventDefault(); go(Number(li.dataset.i)); } });
+  find.addEventListener("blur", () => setTimeout(close, 100));
+
+  // 단축키: / 찾기, J 일지(글 칸에서 치는 중이 아닐 때)
+  addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
+    if (e.key === "/") { e.preventDefault(); find.focus(); }
+    else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
+  });
+
+  show();
+  return {
+    /** 본인 확인표를 다시 그린 뒤(#own/<항목>이면 그 항목이 든 메뉴로) */
+    refresh() { const r = routeOf(location.hash, ownPartOf); if (r.menu !== cur.menu || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },
+    route: () => cur,
+    /** 메뉴 옆 작은 숫자·글(없으면 숨김) */
+    badge(id: "today" | "log" | "reports" | "closing" | "data", text: string) { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; },
+    /** 위 줄 자료 기준 시각과 왼쪽 메뉴 아래 */
+    asOf(text: string, foot: string) { $("#asof")!.textContent = text; $("#rail-foot")!.innerHTML = foot; },
+  };
+}
+
+/** 「바뀐 점」 */
+export const CHANGES: [string, string][] = [
+  ["첫 화면이 「오늘 할 일」", "본인 확인표·업무일지·결산·자료에 흩어진 할 일을 한곳에 모았습니다. 메뉴 옆에 남은 개수가 늘 보입니다."],
+  ["메뉴 9개 → 7개, 하는 일 이름으로", "오늘 할 일 · 업무일지 · 자금 현황 · 손익·프로젝트 · 보고서 · 결산·세금 · 자료 수집. 본인 확인표의 부분은 자금 현황·손익·프로젝트·자료 수집으로 나눠 들어갔습니다."],
+  ["어디서든 찾기", "위 칸에 프로젝트 번호나 거래처, 화면 이름을 치면 그곳으로 바로 갑니다. PC는 / 키."],
+  ["일지는 어디서든 바로", "위 「+ 일지 적기」(J 키), 휴대폰은 아래 가운데 「+ 일지」. 지금 보던 화면을 떠나지 않습니다."],
+  ["자료 기준 시각과 수집 단추가 늘 위에", "어느 화면에서든 한 번 누르면 수집하고 다시 계산합니다."],
+  ["결산·세금은 순서표", "왼쪽에 할 순서와 단계마다 상태 한 줄, 누르면 오른쪽에 자세한 화면이 열립니다."],
+  ["보고 기준일은 ◀ ▶ 로 넘김", "주간·월간·연간을 고르고 이전·다음으로 넘깁니다. 지난 보고는 「장부 기준 재계산」과 「제출본」 중 골라 봅니다."],
+  ["휴대폰은 아래 메뉴 5칸", "오늘 · 자금 · + 일지 · 보고서 · 더 보기. 엄지가 닿는 곳에 두었습니다."],
+];

@@ -4,7 +4,8 @@
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
 
 // 분개장 근거로 묶은 5개 분야 + 기타(직접 고르는 다른 업무). 사용자 2026-11-30, 제안 문서 https://claude.ai/artifact/Sqjtg38CtPW1cvC6yQHsio
-export const AREAS = ["회계·마감", "자금·출납", "세무·급여", "프로젝트·경영 보고", "내부통제·개선", "기타"] as const;
+/** 업무 분야 8개(사용자 승인 2026-12-01 사이트 디자인 시안). 예전 이름은 area.ts migrateAreas가 옮긴다. */
+export const AREAS = ["자금·지급", "회계·증빙", "세무·신고", "인사·급여·복리", "총무·구매", "경영 보고·분석", "내부통제·개선", "기타"] as const;
 export type Area = (typeof AREAS)[number];
 export const ROLES = ["직접 처리", "검토", "제안", "조율", "최종 승인"] as const;
 export type Role = (typeof ROLES)[number];
@@ -87,9 +88,12 @@ export interface Impact { type: ImpactType; amount?: number; basis?: string; sta
  *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
 export const KINDS = ["정기", "이슈", "개선"] as const;
 export type WorkKind = (typeof KINDS)[number];
+/** 화면에 보이는 구분 이름(사용자 2026-12-01). 저장 값(정기·이슈·개선)은 그대로 둔다. */
+export const WORK_KIND_NAME: Record<WorkKind, string> = { 정기: "정기 업무", 이슈: "요청·이슈 대응", 개선: "개선" };
+export const WORK_KIND_SHORT: Record<WorkKind, string> = { 정기: "정기", 이슈: "요청·이슈", 개선: "개선" };
 export const KIND_HINT: Record<WorkKind, string> = {
   정기: "매번 하는 일. 예) 주간 자금계획, 월 마감, 법인카드 정산, 주간 대표 보고",
-  이슈: "문제가 먼저 보인 일. 예) 같은 계산서로 지급요청 2건 발견 → 지급 보류",
+  이슈: "요청을 받았거나 문제가 먼저 보인 일. 예) 같은 계산서로 지급요청 2건 발견 → 지급 보류",
   개선: "더 낫게 바꾸려 한 일. 예) 지급 전 계산서 번호 중복 확인 절차 추가",
 };
 export const entryKind = (e: { caseId?: string | null; kind?: WorkKind }, c?: { kind?: WorkKind } | null): WorkKind =>
@@ -105,8 +109,8 @@ export const SITE_EVENTS = ["이체 파일", "대표 보고 인쇄", "경영관�
 export type SiteEventType = (typeof SITE_EVENTS)[number];
 /** 사이트 기록의 분야(일지로 만들 때·처리량에 넣을 때). */
 export const EVENT_AREA: Record<SiteEventType, Area> = {
-  "이체 파일": "자금·출납", "대표 보고 인쇄": "프로젝트·경영 보고", "경영관리 보고 인쇄": "프로젝트·경영 보고",
-  "대표 보고 고침": "프로젝트·경영 보고", "자료 수집": "회계·마감",
+  "이체 파일": "자금·지급", "대표 보고 인쇄": "경영 보고·분석", "경영관리 보고 인쇄": "경영 보고·분석",
+  "대표 보고 고침": "경영 보고·분석", "자료 수집": "회계·증빙",
 };
 /** 대표가 보는 보고·하루 흐름에서 빼는 프로그램 작업(사용자 2026-12-01 「프로그램으로 일하는 걸 알면 쉬워 보이니 자료 수집 같은 건 넣지 마」).
  *  기록은 남기되(되돌릴 수 있게) 보고·처리량·업무 범위·후보에 쓰지 않는다. 이체·대표 보고 작성·근거 대조·보고 고침은 남긴다. */
@@ -141,6 +145,7 @@ export interface Entry {
   text: string;            // 오늘 한 일
   qty: Qty[];
   caseId: string | null;
+  project?: string;        // 관련 프로젝트 번호(선택, 어떤 구분이든, 사용자 2026-12-01)
   detail?: Detail;
   createdAt: string; updatedAt: string;
   deleted?: true;          // 지우지 않고 표시만(확정본 근거가 사라지지 않게)

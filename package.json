@@ -9,7 +9,8 @@
     "start": "node server/server.mjs"
   },
   "dependencies": {
-    "jose": "6.2.18"
+    "jose": "6.2.18",
+    "pretendard": "1.3.9"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",

@@ -3,14 +3,14 @@
 import { logEstimate, type EstimateLog } from "./remaining";
 import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
-import { renderClosing, type Part } from "./view";
+import { renderClosing, PARTS, type Part } from "./view";
 import type { ClosingModel } from "./build";
-import { buildTaxes, renderTaxes } from "./taxes";
+import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
 import { creditLawMissing, setCreditLaw } from "./creditlaw";
-import { lawModel, renderLaw } from "./lawview";
-import { RULE_KEYS, parseRule, rule, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
+import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
+import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, readLoanDue, readLoanState } from "../calc/loans";
 import { corpTaxCsvAnswers, creditSettingsAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, oldFileKind, shareholderCsvAnswers } from "./oldinput";
 
@@ -48,7 +48,7 @@ export async function confirmRules(
   const add: Record<string, Confirmed> = {};
   for (const [k, text] of picks) {
     const value = text === null ? rule(k, year).value : parseRule(k, text);
-    if (value === null) return { ok: false, error: `값을 읽지 못했습니다: ${text} (예: ${showRule(k, rule(k, year).value)})` };
+    if (value === null) return { ok: false, error: `「${ruleLabel(k)}」 값이 비었거나 맞지 않습니다. 숫자를 넣고, 구간은 위 줄보다 큰 상한으로, 세율은 0~100%로 넣어 주세요. (지금 값: ${showRule(k, rule(k, year).value)})` };
     add[k] = { ...meta, src: meta.src.trim(), who: meta.who.trim(), value };
   }
   const all = ((await b.get(RULES).catch(() => undefined)) as Confirms | undefined) ?? {};
@@ -115,10 +115,26 @@ const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seou
 
 /** 칸 하나를 만든다(이벤트는 한 번만 붙임). show(자료) 로 다시 그린다. */
 /** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 추가 납부세액」을 같이 바꾸려고). */
+/** YYYYMMDD 에 n일. */
+const addDays8 = (d: string, n: number) => { const x = new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10).replace(/-/g, ""); };
+
 export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}) {
   let captures: Captures = {};
   let today = todaySeoul();
-  let part: Part = "tax";
+  /** 주소 #closing/<단계> → 단계(오늘 할 일·다른 화면에서 바로 옴). */
+  const partOf = (h: string): Part | null => { const k = /^#closing\/(\w+)/.exec(h)?.[1]; return PARTS.some(([p]) => p === k) ? (k as Part) : null; };
+  let part: Part = partOf(location.hash) ?? "tax";
+  const pick = (p: Part) => {
+    part = p;
+    el.querySelectorAll<HTMLElement>(".cpart").forEach((d) => { d.hidden = d.dataset.part !== part; });
+    el.querySelectorAll<HTMLButtonElement>("button[data-part]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.part === part)));
+    el.querySelector<HTMLElement>(".cdetail")?.closest(".fit-scroll")?.scrollTo?.(0, 0);
+    requestAnimationFrame(showStep);
+  };
+  /** 휴대폰: 가로로 늘어선 단계 목록에서 고른 단계가 보이게. */
+  const showStep = () => { const nav = el.querySelector<HTMLElement>(".csteps"), b = nav?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (nav && b && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - nav.offsetLeft - 8; };
+  addEventListener("hashchange", () => { const p = partOf(location.hash); if (p) pick(p); });
+  let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
   // 본인 확인표가 계산한 6개월 자금 전망의 가장 낮은 잔액(배당 판단 「함께 본 것」). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
@@ -143,7 +159,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     let payHtml: string;
-    try { payHtml = renderTaxes(buildTaxes(captures, today, m.schedule)); }
+    try { taxesM = buildTaxes(captures, today, m.schedule); payHtml = renderTaxes(taxesM); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
     // 예상과 실제 대조: 한 해가 안 끝난 장부일 때 그달의 연말 어림을 한 줄 남긴다(같은 달은 마지막 값, 값이 같으면 다시 쓰지 않음).
     let log = ((await backend.get(ESTLOG).catch(() => undefined)) as EstimateLog[] | undefined) ?? [];
@@ -152,7 +168,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const old = log.find((x) => x.year === e.year && x.month === e.month);
       if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) { log = logEstimate(log, e); await backend.set(ESTLOG, log).catch(() => {}); }
     }
-    el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log);
+    const next = taxesM?.due.filter((x) => x.state !== "냄").sort((a, b) => a.date.localeCompare(b.date))[0];
+    const payNote = next && next.date <= addDays8(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
+    el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote);
+    requestAnimationFrame(showStep);
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
@@ -180,6 +199,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     busy = "";
     await redraw();
   };
+  wireLaw(el);
   el.addEventListener("submit", async (ev) => {
     const formEl = ev.target as HTMLElement;
     if (formEl.matches("form.law-form")) {
@@ -187,8 +207,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const msg = formEl.querySelector<HTMLElement>("[data-law-msg]")!;
       const val = (sel: string) => formEl.querySelector<HTMLInputElement | HTMLSelectElement>(sel)?.value ?? "";
       const picks = Array.from(formEl.querySelectorAll<HTMLInputElement>("input[data-rk]")).filter((c) => c.checked).map((c): [RuleKey, string | null] => {
-        const k = c.dataset.rk as RuleKey, f = formEl.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-rv="${k}"]`);
-        return [k, f ? f.value : null];
+        const k = c.dataset.rk as RuleKey;
+        return [k, readRuleInput(formEl, k)];
       });
       const year = model?.st.year ?? Number(today.slice(0, 4));
       let r: Awaited<ReturnType<typeof confirmRules>>;
@@ -259,12 +279,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
     const seg = t.closest<HTMLButtonElement>("button[data-part]");
-    if (seg) {
-      part = seg.dataset.part as Part;
-      el.querySelectorAll<HTMLElement>(".cpart").forEach((d) => { d.hidden = d.dataset.part !== part; });
-      el.querySelectorAll<HTMLButtonElement>("button[data-part]").forEach((b) => b.setAttribute("aria-pressed", String(b === seg)));
-      return;
-    }
+    if (seg) { pick(seg.dataset.part as Part); history.replaceState(null, "", `#closing/${part}`); return; }
     const ok = t.closest<HTMLButtonElement>("button.law-ok");
     if (ok) {
       ok.disabled = true;
@@ -294,7 +309,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     } finally { btn.disabled = false; }
   });
   /** 그린 뒤 결산 모델(없으면 null)을 돌려준다 — 현황 화면 요약 숫자에 씀. */
-  return { show: async (c: Captures, day = todaySeoul()) => {
+  return { taxes: () => taxesM, show: async (c: Captures, day = todaySeoul()) => {
     captures = c; today = day; await draw();
     // 스스로 확인: 1월·7월 첫 열기, 또는 결산 해 값이 「확인 필요」인데 그 해로 전부 받은 적이 없을 때(하루 한 번까지).
     if (model) {

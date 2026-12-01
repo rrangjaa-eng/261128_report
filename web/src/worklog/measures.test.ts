@@ -9,10 +9,10 @@ import { buildHtml } from "./paper";
 const t = "2099-01-01T00:00:00Z";
 let n = 0;
 const mk = () => `t${++n}`;
-const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "자금·출납", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
+const E = (o: Partial<Entry> & { id: string; date: string }): Entry => ({ area: "자금·지급", text: o.id, qty: [], caseId: null, createdAt: t, updatedAt: t, ...o });
 
 describe("반복 업무 틀·지킨 것(나-1·가-6)", () => {
-  const base: Worklog = { ...emptyWorklog(), routines: [{ id: "r1", title: "주간 자금계획", area: "자금·출납", every: "week", day: 4, createdAt: t, updatedAt: t }, { id: "r2", title: "월 마감", area: "회계·마감", every: "month", day: 31, createdAt: t, updatedAt: t }] };
+  const base: Worklog = { ...emptyWorklog(), routines: [{ id: "r1", title: "주간 자금계획", area: "자금·지급", every: "week", day: 4, createdAt: t, updatedAt: t }, { id: "r2", title: "월 마감", area: "회계·증빙", every: "month", day: 31, createdAt: t, updatedAt: t }] };
   it("이번 주·이번 달 할 날을 한 번만 할 일로", () => {
     expect(occurrence(base.routines![0]!, "2099-01-06")).toBe("2099-01-08");   // 2099-01-05 월요일 → 목
     expect(occurrence(base.routines![1]!, "2099-02-10")).toBe("2099-02-28");
@@ -24,7 +24,7 @@ describe("반복 업무 틀·지킨 것(나-1·가-6)", () => {
   it("기한 안에 하면 지킴, 지나도 안 했으면 못 지킴, 기한 전은 셈에서 뺌", () => {
     let w = syncRoutineTodos(base, "2099-01-06", t, mk);
     const id = w.todos.find((x) => x.due === "2099-01-08")!.id;
-    w = completeTodo(w, id, { date: "2099-01-09", area: "자금·출납", now: t, entryId: "e1" });
+    w = completeTodo(w, id, { date: "2099-01-09", area: "자금·지급", now: t, entryId: "e1" });
     expect(keptRows(w, "2099-01-05", "2099-01-11", "2099-01-12").map((r) => [r.task, r.kept])).toEqual([["주간 자금계획", false]]);
     expect(keptRows(w, "2099-01-01", "2099-01-31", "2099-01-12").find((r) => r.task === "월 마감")!.kept).toBeNull();
     // 1. 31.은 토요일 → 2. 2.(월)까지 기한이라 2. 1.에는 아직 셈에서 뺀다.
@@ -78,7 +78,7 @@ describe("금요일 마무리·나중에 적음(나-2·3)", () => {
 });
 
 describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)", () => {
-  const cs = [{ id: "g", title: "청년 고용 지원금", area: "자금·출납" as const, createdAt: t, updatedAt: t }];
+  const cs = [{ id: "g", title: "청년 고용 지원금", area: "자금·지급" as const, createdAt: t, updatedAt: t }];
   const w: Worklog = { ...emptyWorklog(), cases: cs, entries: [
     E({ id: "a", date: "2099-01-10", kind: "개선", caseId: "g", text: "지원금 신청" }),
     E({ id: "b", date: "2099-02-03", kind: "개선", caseId: "g", text: "선정 통보", detail: { result: "선정", resultDate: "2099-02-03", impact: { type: "돈을 받아 옴", amount: 9_000_000, status: "결정", basis: "선정 통보서" } } }),
@@ -143,7 +143,7 @@ describe("지시 없이 스스로 한 일(사용자 2026-11-30)", () => {
 });
 
 describe("자료 늦음·미리 처리(사용자 2026-11-30, 테스트 자료)", () => {
-  const base = (): Worklog => ({ ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·마감", every: "month", day: 15, source: "기획팀", turnDays: 2, ledger: "card", createdAt: t, updatedAt: t }] });
+  const base = (): Worklog => ({ ...emptyWorklog(), routines: [{ id: "rc", title: "카드 전표 입력", area: "회계·증빙", every: "month", day: 15, source: "기획팀", turnDays: 2, ledger: "card", createdAt: t, updatedAt: t }] });
   it("자료가 기한 뒤에 오면 받은 날+처리 날수까지 준수, 넘기면 지연", () => {
     let w = syncRoutineTodos(base(), "2099-03-10", t, mk);
     const id = w.todos.find((x) => x.due === "2099-03-15")!.id;
@@ -161,8 +161,8 @@ describe("자료 늦음·미리 처리(사용자 2026-11-30, 테스트 자료)",
   it("일부 처리는 회차에 붙고 일지 1건, 지운 일지는 빠짐 · 다음 회차 미리 올리기", () => {
     let w = syncRoutineTodos(base(), "2099-03-10", t, mk);
     const id = w.todos.find((x) => x.due === "2099-03-15")!.id;
-    w = partTodo(w, id, { date: "2099-03-05", area: "회계·마감", now: t, entryId: "p1" });
-    w = partTodo(w, id, { date: "2099-03-12", area: "회계·마감", note: "1~10일분", now: t, entryId: "p2" });
+    w = partTodo(w, id, { date: "2099-03-05", area: "회계·증빙", now: t, entryId: "p1" });
+    w = partTodo(w, id, { date: "2099-03-12", area: "회계·증빙", note: "1~10일분", now: t, entryId: "p2" });
     expect(w.entries.map((e) => e.text)).toEqual(["카드 전표 입력 일부 처리", "카드 전표 입력 일부 처리: 1~10일분"]);
     w = { ...w, todos: w.todos.map((x) => (x.id === id ? { ...x, gotOn: "2099-03-10" } : x)) };
     expect(keptRows(w, "2099-03-01", "2099-03-31", "2099-03-11")[0]).toMatchObject({ parts: ["2099-03-05", "2099-03-12"], partsBeforeGot: 1 });
@@ -178,8 +178,8 @@ describe("자료 늦음·미리 처리(사용자 2026-11-30, 테스트 자료)",
 describe("할 일 처리 소요일(사용자 2026-11-30, 테스트 자료)", () => {
   it("직접 등록은 등록 시각→완료를 누른 시각, 정기는 자료 받은 날→완료, 자료 없는 정기는 안 잼", async () => {
     const { todoLead, leadSummary, leadText } = await import("./measures");
-    const w: Worklog = { ...emptyWorklog(), routines: [{ id: "ra", title: "A", area: "회계·마감", every: "month", day: 5, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t },
-      { id: "rb", title: "B", area: "회계·마감", every: "month", day: 5, createdAt: t, updatedAt: t }],
+    const w: Worklog = { ...emptyWorklog(), routines: [{ id: "ra", title: "A", area: "회계·증빙", every: "month", day: 5, source: "기획팀", turnDays: 2, createdAt: t, updatedAt: t },
+      { id: "rb", title: "B", area: "회계·증빙", every: "month", day: 5, createdAt: t, updatedAt: t }],
       todos: [{ id: "x1", title: "직접", createdAt: "2099-03-02T01:00:00Z", updatedAt: t, doneOn: "2099-03-02", doneAt: "2099-03-02T06:00:00Z" },
         { id: "x2", title: "A", fromRoutine: "ra|2099-03-05", due: "2099-03-05", gotOn: "2099-03-06", doneOn: "2099-03-08", doneAt: "2099-03-08T03:00:00Z", createdAt: t, updatedAt: t },
         { id: "x3", title: "B", fromRoutine: "rb|2099-03-05", due: "2099-03-05", doneOn: "2099-03-05", doneAt: "2099-03-05T03:00:00Z", createdAt: t, updatedAt: t }] };
