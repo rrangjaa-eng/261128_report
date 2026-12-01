@@ -2,9 +2,11 @@
 import type { ClosingModel } from "./build";
 import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, SURPLUS_CHOICES, SURPLUS_WORDS, articleTodos, closingSteps } from "./articles";
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
+import type { CloseCompare, CloseLine } from "./wehagoclose";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null) => (n === null ? "모름" : `${Math.round(n).toLocaleString("ko-KR")}원`);
+const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d); };
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const TAG: Record<SignalLevel, [string, string]> = { warn: ["주의", "is-check"], info: ["살펴봄", "is-in"], ok: ["양호", "is-in"], hold: ["보류", "is-check"] };
 const tag = (t: string, cls = "is-in") => `<span class="tag ${cls}">${esc(t)}</span>`;
@@ -18,6 +20,24 @@ function questionsHtml() {
 <p class="meta">★는 꼭 넣을 값입니다. 비어 있으면 판단하지 않고 「보류」로 둡니다. 자본금·이익준비금·당기순이익·차입금 만기·최소 보유현금은 장부와 자금 화면 값을 그대로 쓰므로 묻지 않습니다.</p>
 ${groups.map((g) => `<fieldset><legend>${esc(g)}</legend>${DIV_QUESTIONS.filter((q) => q.group === g).map(one).join("")}</fieldset>`).join("")}
 <button type="submit" class="tool-btn">저장하고 다시 계산</button></form>`;
+}
+
+const signed = (n: number | null) => (n === null ? "" : n === 0 ? "0원" : `${n > 0 ? "+" : "−"}${Math.abs(Math.round(n)).toLocaleString("ko-KR")}원`);
+/** 위하고 결산 화면(재무상태표·이익잉여금처분계산서) ↔ 장부 대조. 다른 줄을 먼저 보이고, 같은 줄은 접어 둔다. 받은 것이 없으면 보류 한 줄. */
+export function closeChecksHtml(list: CloseCompare[]): string {
+  const head = `<h4 data-sec="위하고 대조">근거: 위하고 결산 화면과 장부 대조</h4>`;
+  if (!list.length) return `${head}<p>${tag("보류", "is-check")} 위하고 재무상태표·이익잉여금처분계산서를 아직 받지 않았습니다. 확장 0.10.0 이상으로 업데이트한 뒤 「지금 모으기」를 누르면 올해·작년 것을 받아 장부와 줄마다 맞춰 봅니다.</p>`;
+  const row = (l: CloseLine) => `<tr><td class="lbl">${esc(l.label)}${l.note ? `<br><span class="meta">${esc(l.note)}</span>` : ""}</td><td class="n">${won(l.wehago)}</td><td class="n">${won(l.ledger)}</td><td class="n">${l.diff ? signed(l.diff) : ""}</td><td>${l.same === null ? tag("못 견줌", "is-check") : l.same ? tag("같음") : tag("다름", "is-check")}</td></tr>`;
+  const thead = `<thead><tr><th>항목</th><th class="n">위하고</th><th class="n">장부</th><th class="n">차이(위하고 − 장부)</th><th>판정</th></tr></thead>`;
+  const one = (c: CloseCompare) => {
+    const bad = c.lines.filter((l) => l.same !== true), ok = c.lines.filter((l) => l.same === true);
+    const sum = c.diff ? `${tag("확인 필요", "is-check")} 다른 줄 ${c.diff}개` : bad.length ? `${tag("보류", "is-check")} 견주지 못한 줄 ${bad.length}개` : tag("모두 같음");
+    return `<p><b>${c.year}년 ${esc(c.kind)}</b> ${sum} · 같은 줄 ${ok.length}개 <span class="meta">(${esc(when(c.at))} 받음 · 장부: ${esc(c.basis)})</span></p>
+${bad.length ? `<div class="tw"><table class="est">${thead}<tbody>${bad.map(row).join("")}</tbody></table></div>` : ""}
+${ok.length ? `<details class="lines" data-key="wehago-close-${c.kind === "재무상태표" ? "bs" : "surplus"}-${c.year}"><summary>같은 줄 ${ok.length}개</summary><div class="tw"><table class="est">${thead}<tbody>${ok.map(row).join("")}</tbody></table></div></details>` : ""}
+${c.unread.length ? `<p class="meta">읽기만 하고 견주지 않은 줄: ${esc(c.unread.slice(0, 8).join(", "))}${c.unread.length > 8 ? ` 외 ${c.unread.length - 8}개` : ""}</p>` : ""}`;
+  };
+  return `${head}<p class="meta">장부(분개장·초기이월)가 기준입니다. 다르면 위하고에 전표가 더 들어갔는지, 결산 전표·처분 전표가 아직 없는지부터 봅니다.</p>${list.map(one).join("\n")}`;
 }
 
 export function renderSurplus(m: ClosingModel): string {
@@ -47,6 +67,7 @@ export function renderSurplus(m: ClosingModel): string {
       : `<p>${tag("확인 필요", "is-check")} ${esc(c.label)}: 계산 ${won(c.ours)} ↔ 장부 ${won(c.ledger)} (${esc(c.note)}).</p>`).join("");
   const vouchers = cur.vouchers.length ? `<details class="lines" data-key="surplus-vouchers"><summary>근거 전표 ${cur.vouchers.length}줄</summary><ul class="notes">${cur.vouchers.map((v) => `<li>${esc(day(v.date))} 전표 ${esc(v.voucher)} · ${esc(v.what)} ${won(v.amount)}</li>`).join("")}</ul></details>` : "";
   const todos = articleTodos(m.articleAnswers.rule, m.articleAnswers.cap);
+  const wehagoHtml = closeChecksHtml(m.closeChecks);
   const steps = closingSteps(y, m.cashDividend > 0);
   return `<h3 id="c-surplus">이익잉여금·배당 판단</h3>
 <p><b>${esc(a.head)}</b></p>
@@ -69,6 +90,7 @@ ${facts ? `<h4 data-sec="판단 근거">근거: 판단 근거 표</h4><div class
 ${m.surplus.warnings.map((w) => `<p class="tool-warn">${esc(w)}</p>`).join("")}
 ${checks}${vouchers}
 ${pastHtml}
+${wehagoHtml}
 <h4 data-sec="잉여금 할 일">할 일과 효과</h4>
 <ol class="notes">${todos.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
 <details class="lines" data-key="surplus-q"${a.missing.length ? " open" : ""}><summary>판단에 쓰는 값${a.missing.length ? ` — 꼭 넣을 값 ${a.missing.length}개 비어 있음` : ""}</summary>${questionsHtml()}</details>

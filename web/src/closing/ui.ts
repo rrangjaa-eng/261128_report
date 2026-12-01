@@ -4,6 +4,8 @@ import { logEstimate, type EstimateLog } from "./remaining";
 import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renderClosing, PARTS, type Part } from "./view";
+import { printSheet } from "./printsheet";
+import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
 import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
@@ -304,6 +306,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
     const sb = t.closest<HTMLButtonElement>("button[data-sec]");
     if (sb) { pickSec(sb.closest<HTMLElement>(".cpart")!, sb.dataset.sec!); return; }
+    // 배당 설명 한 장: 결재 보고서 양식 A4 한 장만 인쇄한다(화면은 그대로).
+    if (t.closest("[data-div-print]") && model) { printSheet(dividendSheet(model)); return; }
     // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
     if (t.closest("[data-budget-confirm]") && model) {
       try {

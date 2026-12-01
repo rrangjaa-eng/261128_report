@@ -4,7 +4,7 @@ import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
 import { share } from "./calc/keys";
 
-/** 확장이 모으는 자료 12가지(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
+/** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
   wehago_journal: "위하고 분개장",
   wehago_journal_prev: "위하고 작년 분개장",
@@ -14,6 +14,8 @@ export const ALL_SOURCES: Record<string, string> = {
   wehago_trial_balance_prev: "위하고 작년 말 시산표",
   wehago_loans: "위하고 차입금현황",
   wehago_fixed_assets: "위하고 고정자산관리대장",
+  wehago_bs: "위하고 재무상태표",
+  wehago_surplus: "위하고 이익잉여금처분계산서",
   wehago_opening: "위하고 거래처별초기이월",
   wehago_opening_trade: "위하고 거래처별초기이월(계정별 거래처)",
   wehago_card: "위하고 신용카드(카드사 매입)",

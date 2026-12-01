@@ -1,7 +1,7 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, HR_SOURCES } from "./lib.js";
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, HR_SOURCES, CLOSE_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN, openingAccounts, openingAccountOf } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
@@ -17,6 +17,7 @@ window.addEventListener("message", (e) => {
   let source = wehagoSourceOf(m.url);
   if (!source) return;
   if (HR_SOURCES.includes(source) && !auto) return;   // 인사 화면은 「지금 모으기」가 누른 조회만 받는다
+  if (CLOSE_SOURCES.includes(source) && !auto) return;   // 결산 화면(0.10.0)도 「지금 모으기」가 누른 조회만
   // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 받는다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
   if (source === "wehago_opening_trade" && openingPhase !== "detail") return;
   if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";

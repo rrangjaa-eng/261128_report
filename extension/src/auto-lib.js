@@ -143,6 +143,17 @@ export const WEHAGO_SCREENS = {
 };
 
 /**
+ * 0.10.0: 결산 화면 두 개(재무상태표·이익잉여금처분계산서). 올해와 작년을 해마다 따로 열어(기수를 바꾼 주소) [조회]만 누른다.
+ * 사이트가 장부(분개장·초기이월)와 줄 단위로 맞춰 본다. 분개장과 같은 때 받도록 시산표 바로 뒤에 받는다.
+ */
+export const CLOSE_SCREENS = {
+  bs: { code: "SACL0105", source: "wehago_bs", label: "위하고 재무상태표" },
+  surplus: { code: "SACL0108", source: "wehago_surplus", label: "위하고 이익잉여금처분계산서" },
+};
+/** 결산 화면을 받을 해: 올해와 작년(작년 것은 확정된 계산서·12/31 재무상태표). */
+export const closeYears = (now) => [now.getFullYear(), now.getFullYear() - 1];
+
+/**
  * 0.9.6: 인사 화면 네 개(원천세 신고서를 채울 만큼만). 화면 주소는 #/smarta/humanresource/번호.
  * fill "earners": 귀속년월 1~12월·소득자 전체를 고른 뒤 [조회](사업·기타소득조회). tab: 그 탭을 누르면 목록이 온다(원천세신고 「신고리스트」).
  * 소득자별근로소득원천징수부(사원을 한 줄씩 눌러야 함)는 받지 않는다: 근로 소득세는 장부 예수금에서 사업·기타 몫을 빼서 본다.
@@ -161,6 +172,8 @@ export const hrYears = (now, id) => (now.getMonth() < 3 || id === "payroll" ? [n
 export const STEPS = [
   { id: "journal", label: "위하고 분개장", wehago: true },
   { id: "trial_balance", label: WEHAGO_SCREENS.trial_balance.label, wehago: true },
+  { id: "close_bs", label: CLOSE_SCREENS.bs.label, wehago: true },
+  { id: "close_surplus", label: CLOSE_SCREENS.surplus.label, wehago: true },
   { id: "loans", label: WEHAGO_SCREENS.loans.label, wehago: true },
   { id: "opening", label: WEHAGO_SCREENS.opening.label, wehago: true },
   { id: "fixed_assets", label: WEHAGO_SCREENS.fixed_assets.label, wehago: true },
