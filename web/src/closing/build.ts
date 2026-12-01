@@ -35,7 +35,7 @@ import { parseAmount } from "../calc/money";
 import { normDate } from "../calc/journal";
 import { dividendPlan, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
-import { budgetDraft, type MonthActual } from "./budget";
+import { budgetPlan, compareBudget, type BudgetStore } from "./teambudget";
 import { annualClosingSummary } from "./annual";
 import { groupOf } from "./classify";
 import { closingSelfCheck } from "./selfcheck";
@@ -64,7 +64,7 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   /** 해별 답(isYearly 열쇠). 키는 결산할 해. */
   byYear?: Record<string, Record<string, unknown>>;
   /** 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·주주 칸(sh_N_*)·배당 판단에 쓰는 값(dv_*). */
-  [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}` | `dv_${string}`]: string | number | undefined;
+  [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}` | `dv_${string}` | `bg_${string}`]: string | number | undefined;
 };
 
 const num = (s: string | undefined) => {
@@ -137,7 +137,9 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
 
 /** 결산 밖에서 정한 값: 자금 화면의 최소 보유현금, 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액(본인 확인표가 계산한 값). */
 /** loanDue: 본인 확인표 「자금」에서 직접 넣은 차입처별 만기일(calc/loans.ts readLoanDue). 위하고 차입금현황 만기일보다 우선한다. */
-export interface ClosingExt { minCash?: number | null; forecastLow?: { month: string; balance: number } | null; loanDue?: Record<string, string> | null }
+export interface ClosingExt { minCash?: number | null; forecastLow?: { month: string; balance: number } | null; loanDue?: Record<string, string> | null;
+  /** 팀 목표(본인 확인표, teamTargets): 해 → { "<팀 id>:rate": 목표 수익률 % }. 확정한 예산(closing-budget): 해 → 확정 예산. */
+  teamTargets?: Record<string, Record<string, unknown>> | null; budgetStore?: BudgetStore | null }
 
 export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
   // 결산은 장부·시산표·초기이월만 쓴다. 점검에서 직접 정한 것(인트라넷 잇기·지급요청일 등)은 이 숫자에 영향이 없어 넘기지 않는다(null).
@@ -324,21 +326,11 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0, distributable }) : null;
   const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
 
-  // 내년 예산 초안: 올해 달별 실적
-  const monthly = new Map<number, MonthActual>();
-  for (const l of lines) {
-    if (l.date < `${st.year}0101` || l.date > yearBasis.date) continue;
-    const g = groupOf(l.account, l.accountName);
-    if (g !== "매출" && g !== "원가" && g !== "판관비") continue;
-    const mo = Number(l.date.slice(4, 6));
-    const r = monthly.get(mo) ?? { month: mo, revenue: 0, cogs: 0, sga: 0 };
-    if (g === "매출") r.revenue += l.credit - l.debit; else if (g === "원가") r.cogs += l.debit - l.credit; else r.sga += l.debit - l.credit;
-    monthly.set(mo, r);
-  }
-  const pct = (v: unknown) => (typeof v === "number" ? v / 100 : 0);
-  const budget = budgetDraft({ st: stY, monthly: [...monthly.values()].sort((a, b) => a.month - b.month),
-    growth: pct(answers.bg_growth), raise: pct(answers.bg_raise), inflation: pct(answers.bg_inflation) });
-  const budgetMissing = (["bg_growth", "bg_raise", "bg_inflation"] as const).filter((k) => typeof answers[k] !== "number");
+  // 내년 예산(순서 6): 끝난 달까지 장부를 부서 코드로 나눠 팀별 성장률·늘릴 인원으로. 확정한 예산은 그해 장부와 견준다.
+  const plan = budgetPlan({ lines, baseYear: st.year, basis: yearBasis.date, answers: answers as Record<string, unknown>, targets: ext.teamTargets?.[String(st.year + 1)] ?? null });
+  const planConfirmed = ext.budgetStore?.[String(st.year + 1)] ?? null;
+  const thisBudget = ext.budgetStore?.[String(st.year)] ?? null;
+  const budgetCompare = thisBudget ? compareBudget(thisBudget, lines, yearBasis.date) : null;
 
   // 예상과 실제 대조 ①: 작년 분개장에 같은 계산을 돌려 작년 신고서와 견준다(감면·공제 앞까지). 재무상태가 필요한 조정(가지급금 등)은 작년 초기이월이 없어 빠진다.
   let backCalc: { pretax: number; base: number; computed: number; local: number } | null = null;
@@ -361,7 +353,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
     lawNeeds: RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length,
     asOf, years, closingYear: year, sme, st, yearBasis, remain, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
     depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax: corpTaxPaid(st.year, lines, prior),
-    credit, netIncome, surplus, surplusInputs: si, surplusBook: book, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, budget, budgetMissing,
+    credit, netIncome, surplus, surplusInputs: si, surplusBook: book, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),
   };

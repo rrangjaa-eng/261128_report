@@ -56,7 +56,8 @@ describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", (
     expect(h).toContain('data-q="sh_0_name"');        // 예전 글 주주도 칸으로 보인다
     expect(h).toContain('data-q="sh_0_wage"');
     expect(h).toContain("data-sh-add");
-    expect(h).toContain("내년 예산 초안");
+    expect(h).toContain("2027년 예산");
+    expect(h).toContain("이 예산으로 확정");
     expect(h).toContain('data-q="bg_growth"');
   });
   it("대표 연간 보고에 들어갈 것은 등급 범위와 할 일만", () => {

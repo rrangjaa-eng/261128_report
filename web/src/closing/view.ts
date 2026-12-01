@@ -279,6 +279,40 @@ const field = (key: string, label: string, opts?: readonly string[], kind: "numb
 const form = (title: string, body: string) =>
   `<form class="closing-form"><h4>${esc(title)}</h4>${body}<button type="submit" class="tool-btn">저장하고 다시 계산</button></form>`;
 
+/** 내년 예산(순서 6): 결론 → 팀 표 → 달별 표 → 기준 넣기 → 확정 → 확정 예산과 실적 비교 → 계산 방법. */
+function renderBudget(m: ClosingModel) {
+  const p = m.plan, c = m.planConfirmed, cmp = m.budgetCompare;
+  const pc = (r: number) => `${(r * 100).toFixed(1)}%`;
+  const up = (now: number, base: number) => (base ? `${now >= base ? "+" : "−"}${Math.abs((now / base - 1) * 100).toFixed(1)}%` : "—");
+  const same = c ? JSON.stringify(c.months) === JSON.stringify(p.months) : false;
+  const teamRows = p.teams.map((t) => `<tr><td class="d">${esc(t.name)}</td><td class="n">${num(t.actualRevenue)}</td><td class="n">${num(t.baseRevenue)}</td><td class="n">${t.growthSet ? `${t.growth}%` : "0%(안 넣음)"}</td><td class="n">${num(t.revenue)}</td><td class="n">${pc(t.rate)}<div class="meta">${t.rateFrom}</div></td><td class="n">${num(t.gp)}</td><td class="n">${t.hires ? `${t.hires}명(${t.hireMonth}월부터)` : "—"}</td></tr>`).join("");
+  const monthRows = p.months.map((x) => `<tr><td class="d">${x.month}월</td><td class="n">${num(x.revenue)}</td><td class="n">${num(x.gp)}</td><td class="n">${num(x.salary)}</td><td class="n">${num(x.other)}</td><td class="n">${num(x.profit)}</td></tr>`).join("");
+  const teamFields = p.teams.map((t) => `<fieldset class="sh-row"><legend>${esc(t.name)}</legend>${field(`bg_g_${t.code}`, "매출 성장률(%)", undefined, "number", "비우면 회사 성장률을 씁니다.")}${field(`bg_h_${t.code}`, "늘릴 인원(명)", undefined, "number")}${field(`bg_hm_${t.code}`, "입사 달(1~12)", undefined, "number", "비우면 1월.")}</fieldset>`).join("");
+  const cr = (r: { label: string; budget: number; actual: number; diff: number; ratio: number | null }, name = r.label) =>
+    `<tr><td class="d">${esc(name)}</td><td class="n">${num(r.budget)}</td><td class="n">${num(r.actual)}</td><td class="n">${num(r.diff)}</td><td class="n">${r.ratio === null ? "—" : pc(r.ratio)}</td></tr>`;
+  const head = `<thead><tr><th>항목(원)</th><th class="n">예산</th><th class="n">실적(장부)</th><th class="n">차이</th><th class="n">달성률</th></tr></thead>`;
+  const compare = cmp ? `<h4>${cmp.year}년 확정 예산과 실적(1~${cmp.uptoMonth}월 누계)</h4>
+<p class="meta">${esc(day(cmp.at))}에 확정한 예산을 끝난 달까지의 장부와 견줍니다. 매출 달성률 ${cmp.company[0]!.ratio === null ? "—" : pc(cmp.company[0]!.ratio)}, 영업이익 차이 ${won(cmp.company[4]!.diff)}.</p>
+<div class="tw"><table class="budget">${head}<tbody>${cmp.company.map((r) => cr(r)).join("")}</tbody></table></div>
+<details class="lines" data-key="bg-cmp-team"><summary>팀별 ${cmp.teams.length}곳</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.teams.map((t) => cr(t.revenue, `${t.name} 매출`) + cr(t.gp, `${t.name} 매출 총이익`)).join("")}</tbody></table></div></details>
+<details class="lines" data-key="bg-cmp-month"><summary>달마다 ${cmp.monthly.length}달</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.monthly.map((x) => cr(x.revenue, `${x.month}월 매출`) + cr(x.profit, `${x.month}월 영업이익`)).join("")}</tbody></table></div></details>`
+    : `<h4>${m.st.year}년 확정 예산과 실적</h4><p class="meta">${m.st.year}년에 확정해 둔 예산이 없어 견줄 것이 없습니다. 아래에서 ${p.year}년 예산을 확정해 두면 ${p.year}년 장부가 모일 때 달마다 견줍니다.</p>`;
+  return `<h3 id="c-budget">${p.year}년 예산</h3>
+<p><b>${p.year}년 예산(어림): 매출 ${won(p.total.revenue)}, 영업이익 ${won(p.total.profit)}${p.total.revenue ? `(영업이익률 ${pc(p.total.profit / p.total.revenue)})` : ""}.</b> ${p.baseYear}년을 1년으로 늘린 값과 견주면 매출 ${up(p.total.revenue, p.base.revenue)}, 영업이익 ${won(p.total.profit - p.base.profit)} 차이입니다.</p>
+<p class="meta">까닭: ${p.baseYear}년 1~${p.closedMonths}월 장부를 부서 코드로 나눠 1년으로 늘리고, 팀별 성장률·늘릴 인원과 급여 인상률·물가를 넣었습니다. ${c ? (same ? `${esc(day(c.at))}에 확정한 예산과 같습니다.` : `${esc(day(c.at))}에 확정한 예산과 다릅니다(기준이나 장부가 바뀜). 맞으면 다시 확정하세요.`) : "아직 확정하지 않은 초안입니다."}</p>
+${p.missing.map((t) => `<p class="tool-warn">${esc(t)}</p>`).join("")}
+<h4>팀별 예산</h4>
+<div class="tw"><table class="budget"><thead><tr><th>팀(원)</th><th class="n">${p.baseYear}년 1~${p.closedMonths}월 매출</th><th class="n">1년 환산</th><th class="n">성장률</th><th class="n">${p.year}년 매출</th><th class="n">총이익률</th><th class="n">매출 총이익</th><th class="n">늘릴 인원</th></tr></thead><tbody>${teamRows}</tbody></table></div>
+<details class="lines" data-key="bg-months"><summary>달별 예산 12달</summary><div class="tw"><table class="budget"><thead><tr><th>달(원)</th><th class="n">매출</th><th class="n">매출 총이익</th><th class="n">급여</th><th class="n">그 밖의 판관비</th><th class="n">영업이익</th></tr></thead><tbody>${monthRows}
+<tr class="sum"><td class="d">합계</td><td class="n">${num(p.total.revenue)}</td><td class="n">${num(p.total.gp)}</td><td class="n">${num(p.total.salary)}</td><td class="n">${num(p.total.other)}</td><td class="n">${num(p.total.profit)}</td></tr></tbody></table></div></details>
+<h4>할 일</h4>
+<ul class="notes"><li>팀마다 성장률과 늘릴 인원을 넣고 저장하면 바로 다시 계산합니다.</li><li>숫자가 맞으면 「이 예산으로 확정」을 누르세요. 확정한 예산은 ${p.year}년 장부가 모일 때 달마다 실적과 견줍니다.</li></ul>
+${form("예산 기준", [field("bg_growth", "회사 매출 성장률(%)", undefined, "number", "팀 성장률이 빈 팀에 씁니다."), field("bg_raise", "급여 인상률(%)", undefined, "number"), field("bg_inflation", "물가 상승률(%)", undefined, "number")].join("") + teamFields)}
+<p><button type="button" class="tool-btn" data-budget-confirm>${c ? "이 예산으로 다시 확정" : "이 예산으로 확정"}</button> <span class="meta" data-budget-msg>${c ? `${esc(day(c.at))} 확정` : ""}</span></p>
+${compare}
+<details class="lines" data-key="bg-basis"><summary>계산 방법 ${p.basis.length}가지</summary><ul class="notes">${p.basis.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`;
+}
+
 function renderMore(m: ClosingModel) {
   const creditHtml = renderCredit(m);
 
@@ -295,13 +329,7 @@ ${d ? `${payoutHtml(m)}
     : `<p class="meta">주주를 넣으면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 15.4%를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}
 ${shareholderHtml(m)}`;
 
-  const b = m.budget;
-  const budgetHtml = `<h3 id="c-budget">내년 예산 초안</h3>
-<table class="budget"><thead><tr><th>달(원)</th><th class="n">매출</th><th class="n">원가</th><th class="n">판관비</th><th class="n">이익</th></tr></thead><tbody>${b.months.map((x) =>
-    `<tr><td>${x.month}월</td><td class="n">${num(x.revenue)}</td><td class="n">${num(x.cogs)}</td><td class="n">${num(x.sga)}</td><td class="n">${num(x.profit)}</td></tr>`).join("")}</tbody></table>
-<ul class="notes">${[...b.basis, ...b.missing].map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul>
-${m.budgetMissing.length ? `<p class="tool-warn">성장률·인상률·물가를 넣지 않아 0%로 셌습니다.</p>` : ""}
-${form("예산 기준", [field("bg_growth", "내년 매출 성장률(%)", undefined, "number"), field("bg_raise", "급여 인상률(%)", undefined, "number"), field("bg_inflation", "물가 상승률(%)", undefined, "number")].join(""))}`;
+  const budgetHtml = renderBudget(m);
 
   const annualHtml = `<h3 id="c-annual">대표 연간 보고에 들어갈 것</h3>
 <p>신용등급 추정 ${esc(m.annual.gradeRange)}</p><ol class="notes">${m.annual.todo.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
