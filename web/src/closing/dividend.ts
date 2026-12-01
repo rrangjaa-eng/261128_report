@@ -1,6 +1,6 @@
 // 배당 권장액(어림). 배당 총액을 1백만 원씩 늘려 가며 주주마다 늘어나는 개인 세금을 계산하고,
 // "늘어난 세금 ÷ 배당 ≤ 15.4%(원천 14% + 지방 1.4%)"인 가장 큰 금액을 권장한다.
-// 간이 계산: 본인 기본공제 150만 원만 빼고 다른 공제·감면·건강보험료는 넣지 않는다. 세무사 확인 필요 어림값.
+// 간이 계산: 본인 기본공제 1,500,000원만 빼고 다른 공제·감면·건강보험료는 넣지 않는다. 세무사 확인 필요 어림값.
 import { progressive, rule, type RuleKey } from "./rules";
 
 export interface Shareholder {
@@ -78,7 +78,7 @@ export function dividendPlan(input: DividendInput) {
   });
   const shareSum = input.shareholders.reduce((n, s) => n + s.share, 0);
   if (Math.abs(shareSum - 1) > 1e-6) assumptions.push(`지분율 합이 ${Math.round(shareSum * 1000) / 10}%입니다(100%가 아님). 주주 목록을 확인해 주세요.`);
-  assumptions.push("본인 기본공제 150만 원만 넣고 다른 공제·감면·건강보험료 추가분은 넣지 않은 간이 계산입니다.");
+  assumptions.push("본인 기본공제 1,500,000원만 넣고 다른 공제·감면·건강보험료 추가분은 넣지 않은 간이 계산입니다.");
   for (const k of keys) {
     const r = rule(k, year);
     if (r.status === "확인 필요") assumptions.push(`${k}: ${r.note}`);
@@ -115,7 +115,7 @@ export function dividendPlan(input: DividendInput) {
   const why: string[] = [];
   if (input.distributable <= 0) why.push("배당할 수 있는 한도(배당가능이익)가 없어 배당을 권하지 않습니다.");
   else {
-    why.push(`권장 배당 ${won(best)}: 주주마다 늘어나는 세금이 배당의 ${Math.round(maxRate * 1000) / 10}%(떼는 세금과 같음) 이하인 가장 큰 금액(1백만 원 단위)입니다.`);
+    why.push(`권장 배당 ${won(best)}: 주주마다 늘어나는 세금이 배당의 ${Math.round(maxRate * 1000) / 10}%(떼는 세금과 같음) 이하인 가장 큰 금액(1,000,000원 단위)입니다.`);
     if (stop) why.push(stop);
     else if (input.cashCap !== undefined && input.cashCap < input.distributable) why.push(`회사 현금 한도 ${won(input.cashCap)}을 넘지 않게 했습니다.`);
     else why.push(`배당할 수 있는 한도 ${won(input.distributable)}을 넘지 않게 했습니다.`);

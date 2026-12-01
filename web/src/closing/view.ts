@@ -8,7 +8,7 @@ import { NO_WAGE, OWN_WAGE } from "./shareholders";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null) => (n === null ? "모름" : `${Math.round(n).toLocaleString("ko-KR")}원`);
-const man = (n: number) => Math.round(n / 10_000).toLocaleString("ko-KR");
+const num = (n: number) => Math.round(n).toLocaleString("ko-KR");
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
 function lawBtn(ref: ArticleRef) {
@@ -111,7 +111,7 @@ function scheduleHtml(m: ClosingModel) {
   if (!m.schedule.length) return "";
   return `<h3 id="c-schedule">납부 일정</h3><table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
     `<tr><td>${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${won(x.amount)}</td><td>${x.paid ? "냄" : "낼 것"}</td></tr>`).join("")}</tbody></table>
-<p class="meta">낼 것은 자금 예상의 예상 출금에 들어갑니다. 중간예납은 50만 원 미만이면 없습니다.</p>`;
+<p class="meta">낼 것은 자금 예상의 예상 출금에 들어갑니다. 중간예납은 500,000원 미만이면 없습니다.</p>`;
 }
 
 /** 감면·공제 계산 결과(쓴 것·다음 해로 넘어가는 것). */
@@ -192,7 +192,7 @@ ${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yea
 ${scheduleHtml(m)}
 ${depHtml(m)}
 <h3 id="c-adj">세무조정(장부 이익 → 세법 이익)</h3><p class="meta">지금까지(1~${st.months}월) 기준 금액입니다. 연말 어림은 위 표의 세무조정 줄.</p>${adjList(m.adjNow)}
-${m.adjNow.some((a) => a.id === "car") ? form("업무용 승용차", field("carKind", "장부의 차량", ["승용차", "승용차 아님"], "text", "화물차·9인승 이상 승합차 등은 한도가 없습니다.") + field("carLog", "운행기록부를 쓰나요?", ["예", "아니오"], "text", "없으면 차 비용이 1대 연 1,500만 원까지만 비용입니다.")) : ""}
+${m.adjNow.some((a) => a.id === "car") ? form("업무용 승용차", field("carKind", "장부의 차량", ["승용차", "승용차 아님"], "text", "화물차·9인승 이상 승합차 등은 한도가 없습니다.") + field("carLog", "운행기록부를 쓰나요?", ["예", "아니오"], "text", "없으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.")) : ""}
 <h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
 <p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 쌓기로 고를 때만 법인세 연말 어림에서 뺍니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>
 ${m.badDebt.amount ? form("대손충당금", field("badDebtBook", "결산 때 쌓나요?", ["안 쌓음", "쌓음"])) : ""}
@@ -255,8 +255,8 @@ ${shareholderHtml(m)}`;
 
   const b = m.budget;
   const budgetHtml = `<h3 id="c-budget">내년 예산 초안</h3>
-<table class="budget"><thead><tr><th>달(만원)</th><th class="n">매출</th><th class="n">원가</th><th class="n">판관비</th><th class="n">이익</th></tr></thead><tbody>${b.months.map((x) =>
-    `<tr><td>${x.month}월</td><td class="n">${man(x.revenue)}</td><td class="n">${man(x.cogs)}</td><td class="n">${man(x.sga)}</td><td class="n">${man(x.profit)}</td></tr>`).join("")}</tbody></table>
+<table class="budget"><thead><tr><th>달(원)</th><th class="n">매출</th><th class="n">원가</th><th class="n">판관비</th><th class="n">이익</th></tr></thead><tbody>${b.months.map((x) =>
+    `<tr><td>${x.month}월</td><td class="n">${num(x.revenue)}</td><td class="n">${num(x.cogs)}</td><td class="n">${num(x.sga)}</td><td class="n">${num(x.profit)}</td></tr>`).join("")}</tbody></table>
 <ul class="notes">${[...b.basis, ...b.missing].map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul>
 ${m.budgetMissing.length ? `<p class="tool-warn">성장률·인상률·물가를 넣지 않아 0%로 셌습니다.</p>` : ""}
 ${form("예산 기준", [field("bg_growth", "내년 매출 성장률(%)", undefined, "number"), field("bg_raise", "급여 인상률(%)", undefined, "number"), field("bg_inflation", "물가 상승률(%)", undefined, "number")].join(""))}`;
