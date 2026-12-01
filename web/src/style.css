@@ -744,3 +744,9 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .ft-stack tfoot { display: none; }
 }
 .ft-more[hidden], .ft-empty[hidden] { display: none; }
+/* 프로젝트 수익 금액 차이: 까닭 줄과 인트라넷 이익 → 장부 이익 계산 */
+.gap-sub > td { padding-top: 0; }
+.gap-sub summary { cursor: pointer; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.gap-bridge { max-width: 40em; margin: 6px 0; }
+.gap-bridge th { text-align: left; font-weight: 600; }
+.gap-bridge .sub { display: block; }
