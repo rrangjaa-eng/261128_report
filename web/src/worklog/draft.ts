@@ -2,9 +2,9 @@
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
-import { AREAS, IMPACT_TITLE, STATE_LABEL, entryKind } from "./model";
+import { AREAS, IMPACT_TITLE, STATE_LABEL, entryKind, forReport } from "./model";
 import { deadlineRows } from "./events";
-import { aggregate, compareQty, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
+import { aggregate, compareQty, latestNext, md, nestByCase, pendingDecision, periodOf, prevPeriod, rootOf, rootSeg, stateAt, units, type Period, type Unit } from "./aggregate";
 
 const n = (v: number) => v.toLocaleString("ko-KR");
 export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${n(q.amount)}${q.unit}`;
@@ -154,7 +154,13 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   const p = aggregate(wl, kind, start, end);
   const out: Item[] = [];
   if (kind === "week") {
-    for (const e of p.entries) out.push(it(`e:${e.id}`, "1", [`${md(e.date)} [${e.area}] ${entryText(e)}`, ...entryDetailSegs(e, !issueLine(e))].join(" — "), [e.id]));
+    // 「이어서 기록」한 일지는 원래 건 바로 아래에 └ 로 잇는다. 원래 건이 기간 밖이면 「원래 건: 날짜 제목」을 붙인다(사용자 2026-12-01).
+    const wr = forReport(wl);
+    const said = new Set<string>();   // 원래 건은 사안의 첫 줄에만 적고, 다음 줄은 └ 로 잇는다
+    for (const e of nestByCase(p.entries)) {
+      const r = rootOf(wr, e), seg = r && r.date < start && !said.has(r.id) ? (said.add(r.id), [rootSeg(r)]) : [];
+      out.push(it(`e:${e.id}`, "1", [`${md(e.date)} [${e.area}] ${r ? "└ " : ""}${entryText(e)}`, ...seg, ...entryDetailSegs(e, !issueLine(e))].join(" — "), [e.id]));
+    }
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "1c", achievementLine(u, end), refsOf(u, end)));
     for (const u of p.late) out.push(it(`l:${u.key}`, "1l", lateLine(u, end), refsOf(u, end)));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "1d", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
