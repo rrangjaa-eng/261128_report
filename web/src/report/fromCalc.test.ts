@@ -102,6 +102,17 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect([b.lastMonth.month, b.monthSales.month, b.monthSales.sales, b.profit.month.cost]).toEqual(["2026-11", "2026-11", 500, 200]);
   });
 
+  it("지난 달 보고(until): 그 달 말일을 기준일로, 그 뒤 전표는 빼고, 잔액은 시산표에서 거꾸로, 앞날 숫자는 비움", () => {
+    const c = caps(); c.wehago_journal!.parts.a!.rows = [...journal, j("20261015", "9", "90", "81100", "복리후생비", 50, 0), j("20261015", "9", "91", "10300", "보통예금", 0, 50)];   // 사본(journal 은 다른 테스트와 같이 씀)
+    const m = buildOwn(c, "20261130", { minCash: null, focus: "month", until: "20261031" })!.model;
+    expect([m.asOf, m.lastMonth.month, m.monthSales.month, m.past?.latest]).toEqual(["2026-10-31", "2026-10", "2026-10", "2026-11-30"]);
+    expect([m.monthSales.sales, m.profit.month.cost, m.profit.ytd.revenue]).toEqual([0, 50, 0]);   // 11월 매출 500·외주 200 은 안 셈
+    expect(m.fourWeeks.opening).toBe(1000);   // 11/30 시산표 800 − 11월 보통예금 증감(−200)
+    expect([m.sixMonths, m.nextYear, m.expectedAll, m.unbooked]).toEqual([[], [], [], []]);
+    expect(buildOwn(c, "20261130", { minCash: null, focus: "month" })!.model.past).toBeUndefined();
+    expect(buildOwn(c, "20261130", { minCash: null, focus: "month", until: "20261130" })!.model.past).toBeUndefined();   // 지금 장부일과 같으면 지금 보고
+  });
+
   it("지난달 비교는 분개장에서 바로 계산(첫 보고부터 나옴), 그 달 전표가 없으면 null", () => {
     const c = caps(); c.wehago_journal!.parts.a!.rows.push(j("20261202", "3", "5", "81100", "복리후생비", 10, 0), j("20261202", "3", "6", "10300", "보통예금", 0, 10));
     const m = buildOwn(c, "20261203")!.model;

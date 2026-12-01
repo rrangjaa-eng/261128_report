@@ -16,6 +16,7 @@ import type { PlanFlow } from "./model";
 import { applyEdits, editStatus, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
+import { endOfMonth } from "../calc/util";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -24,6 +25,46 @@ const HIST = "reportHistory";
 type WeekSnap = NonNullable<ReportModel["lastWeek"]> & { payDate: string; asOf?: string; fc?: Record<string, number>; plan?: PlanFlow[] };
 type MonthSnap = NonNullable<ReportModel["prevMonth"]>;
 export interface History { weeks: Record<string, WeekSnap>; months: Record<string, MonthSnap> }
+
+// ── 지난 보고 보기(사용자 2026-12-01: 지난 달·지난 주 보고를 볼 수 있어야) ──
+// 인쇄본: 인쇄할 때 대표에게 낸 문서를 그대로 남긴다(주간·월간·연간). 주간의 앞날 4주처럼 그때 자금계획으로만 낼 수 있는 숫자는 이것으로만 다시 본다.
+// 월간 지난 달: 인쇄본이 없어도 그 달 말일까지 장부로 다시 센다(buildOwn until). 앞으로 6개월은 비운다(docs PAST_NOTE).
+export const ARCH = "reportArchive";
+const ARCH_KEEP = 60;   // 화면마다 최근 60개
+export type ArchScreen = "week" | "month" | "year";
+export interface Arch { html: string; at: string; asOf: string }
+export type Archive = Partial<Record<ArchScreen, Record<string, Arch>>>;
+/** 주소 끝(#report/<화면>/<기간>[/p]) → 기간과 인쇄본 여부. 기간 꼴이 아니면 지금 보고. */
+export function parsePeriod(screen: ArchScreen, arg: string): { period: string; printed: boolean } | null {
+  const [period = "", p] = arg.split("/");
+  const ok = screen === "month" ? /^\d{4}-\d{2}$/.test(period) : screen === "year" ? /^\d{4}$/.test(period) : /^\d{4}-\d{2}-\d{2}$/.test(period);
+  return ok ? { period, printed: p === "p" } : null;
+}
+/** 남긴 인쇄본에 하나 더(같은 기간은 새 것으로, 오래된 것부터 버림). */
+export function addArchive(a: Archive, screen: ArchScreen, period: string, x: Arch): Archive {
+  const cur = { ...(a[screen] ?? {}), [period]: x };
+  const keys = Object.keys(cur).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - ARCH_KEEP))) delete cur[k];
+  return { ...a, [screen]: cur };
+}
+/** 「보고 기간」 고르기 목록. cur: 지금 보고의 기간(주간 지급일·월간 YYYY-MM·연간 YYYY). 값 ""는 지금 보고. */
+export function periodOptions(screen: ArchScreen, cur: string, a: Archive): { value: string; label: string }[] {
+  const arch = a[screen] ?? {};
+  const printed = (k: string, label: string) => (arch[k] ? [{ value: `${k}/p`, label: `${label} 인쇄본(${md(arch[k]!.at.slice(0, 10))} 인쇄)` }] : []);
+  if (screen === "month") {
+    const out: { value: string; label: string }[] = [];
+    const y = cur.slice(0, 4);
+    for (let mo = +cur.slice(5, 7); mo >= 1; mo--) {
+      const k = `${y}-${String(mo).padStart(2, "0")}`;
+      out.push({ value: k === cur ? "" : k, label: k === cur ? `${mo}월(지금)` : `${mo}월 · 장부로 다시 셈` }, ...printed(k, `${mo}월`));
+    }
+    for (const k of Object.keys(arch).filter((k) => k < `${y}-01`).sort().reverse()) out.push(...printed(k, `${k.slice(0, 4)}년 ${+k.slice(5, 7)}월`));
+    return out;
+  }
+  const now = { value: "", label: screen === "week" ? "이번 주(지금)" : "올해(지금)" };
+  const keys = Object.keys(arch).sort().reverse();
+  return [now, ...keys.flatMap((k) => printed(k, screen === "week" ? `${md(k)} 지급 주` : `${k}년`))];
+}
 
 /** 지금 보고의 숫자(다음 보고에서 비교할 것). */
 export function weekSnap(m: ReportModel, st: ViewState): WeekSnap {
@@ -127,6 +168,7 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
 
 export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
+  let arch: Archive = {};
   let loaded = false;
   let edits: Edits = {};
   let editing = false;
@@ -140,15 +182,37 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     return { screen, arg: decodeURIComponent(rest.join("/")) };
   };
 
-  let monthCache: { key: unknown; data: OwnData | null } = { key: null, data: null };
-  function monthModel(): ReportModel | null {
+  // 월간 모델: 지금 보고(until 없음)와 지난 달(그 달 말일까지)을 따로 기억한다.
+  let monthCache: { key: unknown; mc: string; data: Map<string, OwnData | null> } = { key: null, mc: "", data: new Map() };
+  function monthModel(until?: string): ReportModel | null {
     const s = own.state();
     const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}`;
-    if (monthCache.key !== s.captures || (monthCache as { mc?: string }).mc !== key) {
-      monthCache = { key: s.captures, data: buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax }) };
-      (monthCache as { mc?: string }).mc = key;
-    }
-    return monthCache.data?.model ?? null;
+    if (monthCache.key !== s.captures || monthCache.mc !== key) monthCache = { key: s.captures, mc: key, data: new Map() };
+    const k = until ?? "";
+    if (!monthCache.data.has(k)) monthCache.data.set(k, buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax, ...(until ? { until } : {}) }));
+    return monthCache.data.get(k)?.model ?? null;
+  }
+  /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
+  function chosen(r: { screen: Screen; arg: string }) {
+    if (r.screen === "team") return { until: undefined as string | undefined, printed: null as { period: string; doc: Arch | null } | null, period: "" };
+    const p = parsePeriod(r.screen, r.arg);
+    if (!p) return { until: undefined, printed: null, period: "" };
+    if (p.printed) return { until: undefined, printed: { period: p.period, doc: arch[r.screen]?.[p.period] ?? null }, period: p.period };
+    const cur = r.screen === "month" ? monthModel()?.lastMonth.month : null;
+    const until = r.screen === "month" && cur && p.period < cur ? endOfMonth(p.period.replace("-", "")) : undefined;
+    return { until, printed: null, period: until ? p.period : "" };
+  }
+  /** 지금 보고의 기간(고르기 목록의 「지금」). */
+  function currentPeriod(screen: ArchScreen, data: OwnData): string {
+    return screen === "week" ? data.model.fourWeeks.payDate : screen === "month" ? (monthModel()?.lastMonth.month ?? "") : data.model.asOf.slice(0, 4);
+  }
+  function periodPicker(screen: Screen, data: OwnData, sel: string): string {
+    if (screen === "team") return "";
+    const cur = currentPeriod(screen, data);
+    if (!cur) return "";
+    const opts = periodOptions(screen, cur, arch);
+    if (opts.length < 2) return "";
+    return `<label class="picker no-print">보고 기간 <select id="report-period">${opts.map((o) => `<option value="${esc(o.value)}"${o.value === sel ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></label>`;
   }
 
   function draw() {
@@ -164,17 +228,34 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       document.title = "대표 보고";
       return;
     }
-    const raw = r.screen === "month" ? monthModel() : data.model;
-    if (!raw) { el.innerHTML = nav; return; }
+    const ch = chosen(r);
+    const sel = ch.printed ? `${ch.printed.period}/p` : ch.period;
+    const picker = periodPicker(r.screen, data, sel);
+    // 인쇄본: 그때 대표에게 낸 문서 그대로(고치기·근거 보기 없음, 다시 인쇄는 됨).
+    if (ch.printed) {
+      const d = ch.printed.doc;
+      const navP = nav.replace(/<a class="report-basis"[^>]*>.*?<\/a>/, "").replace(/<button[^>]*id="report-edit"[^>]*>.*?<\/button>/, "").replace('id="report-print"', 'id="report-reprint"');
+      el.innerHTML = d
+        ? `${navP}${picker}<p class="meta no-print report-past">${md(d.at.slice(0, 10))}에 인쇄해 대표에게 낸 그대로입니다(그때 장부일 ${md(d.asOf)}). 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`
+        : `${navP.replace(/<button[^>]*id="report-reprint"[^>]*>.*?<\/button>/, "")}${picker}<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`;
+      lastRaw = null;
+      document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
+      return;
+    }
+    const raw = r.screen === "month" ? monthModel(ch.until) : data.model;
+    if (!raw) { el.innerHTML = nav + picker; return; }
+    const past = raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 다시 센 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 칸은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 대표에게 냈던 그대로는 「보고 기간」에서 인쇄본을 고르세요.` : ""}</p>` : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
-    lastRaw = raw;
+    lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits);
     const mh = withHistory(m, hist);
     const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
     const miss = data.missing.length ? `<p class="meta no-print report-miss">계산에 빠진 것 ${data.missing.length}가지는 <a href="#own">본인 확인표</a> 맨 위에 있습니다.</p>` : "";
     const fc = r.screen === "week" ? forecastNote(forecastCheck(m, hist)) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다.</p>` : "";
-    el.innerHTML = `${nav}${miss}${fc}${tip}<div class="report-doc${editing ? " editing" : ""}">${doc}</div>${editsList(raw, edits)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    const navX = raw.past ? nav.replace(/<button[^>]*id="report-edit"[^>]*>.*?<\/button>/, "").replace('id="report-print"', 'id="report-reprint"') : nav;
+    const ed = raw.past ? false : editing;
+    el.innerHTML = `${navX}${picker}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -192,9 +273,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       document.title = "경영관리 보고";
       return;
     }
-    const raw = r.screen === "month" ? monthModel() : data.model;
+    const ch = chosen(r);
+    const raw = r.screen === "month" ? monthModel(ch.printed ? (ch.printed.period < (monthModel()?.lastMonth.month ?? "") ? endOfMonth(ch.printed.period.replace("-", "")) : undefined) : ch.until) : data.model;
     if (!raw) { mgEl.innerHTML = nav(false); return; }
-    const m = applyEdits(raw, edits);
+    const m = raw.past ? raw : applyEdits(raw, edits);
     const mh = withHistory(m, hist);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
@@ -204,7 +286,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const bad = doc.rec.filter((x) => !x.ok).length;
     const picker = r.screen === "team" && mh.teams.length ? `<label class="picker no-print">팀 <select id="mgmt-team-pick">${mh.teams.map((x) => `<option value="${esc(x.id)}"${x.id === (r.arg || mh.teams[0]!.id) ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
     const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
-    mgEl.innerHTML = `${nav(!bad)}${warn}${picker}<div class="report-doc">${doc.html}</div>`;
+    const past = raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";
+    mgEl.innerHTML = `${nav(!bad)}${warn}${picker}${past}<div class="report-doc">${doc.html}</div>`;
     document.title = `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -217,6 +300,13 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (r.screen === "week") { const w = weekSnap(applyEdits(data.model, edits), st); hist.weeks[w.payDate] = w; out.payDate = w.payDate; }
     if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(applyEdits(m, edits)); hist.months[s.month] = s; out.month = s.month; } }
     await backend.set(HIST, hist).catch(() => {});
+    // 인쇄본: 대표에게 낸 문서 그대로 남긴다(지난 보고 보기).
+    const html = el.querySelector(".report-doc")?.innerHTML;
+    if (html && r.screen !== "team") {
+      const key = r.screen === "week" ? out.payDate : r.screen === "month" ? out.month : data.model.asOf.slice(0, 4);
+      const asOf = r.screen === "month" ? monthModel()?.asOf ?? data.model.asOf : data.model.asOf;
+      if (key) { arch = addArchive(arch, r.screen, key, { html, at: new Date().toISOString(), asOf }); await backend.set(ARCH, arch).catch(() => {}); }
+    }
     return out;
   }
 
@@ -250,6 +340,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       if (snap && r) onEvent?.(reportPrintEvent({ at: new Date().toISOString(), screen: r.screen as "week" | "month" | "year" | "team", ...snap, ...(r.screen === "team" ? { team: r.arg } : {}) }));
       print(); return;
     }
+    if (t.id === "report-reprint") { print(); return; }   // 인쇄본·지난 달: 기록은 그대로 두고 인쇄만
     if (t.id === "report-edit") { editing = !editing; draw(); return; }
     const undo = t.closest<HTMLElement>("[data-undo]")?.dataset.undo;
     if (undo) { const next = { ...edits }; delete next[undo]; await saveEdits(next); return; }
@@ -281,6 +372,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLSelectElement;
     if (t.id === "team-pick") location.hash = `#report/team/${encodeURIComponent(t.value)}`;
+    if (t.id === "report-period") { const r = route(); if (r) location.hash = `#report/${r.screen}${t.value ? `/${t.value}` : ""}`; }
   });
   addEventListener("hashchange", draw);
   if (mgEl) {
@@ -306,10 +398,12 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       if (!loaded) {
         const v = (await backend.get(HIST).catch(() => null)) as History | null;
         if (v && typeof v === "object") hist = { weeks: v.weeks ?? {}, months: v.months ?? {} };
+        const a = (await backend.get(ARCH).catch(() => null)) as Archive | null;
+        arch = a && typeof a === "object" ? a : {};
         edits = readEdits(await backend.get(EDITS_KEY).catch(() => null));
         loaded = true;
       }
-      monthCache = { key: null, data: null };
+      monthCache = { key: null, mc: "", data: new Map() };
       draw();
       drawMgmt();
     },
