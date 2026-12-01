@@ -18,6 +18,12 @@ export const SOURCES = {
   // 0.8.0: 신용카드(SAAC0105) 구분 2.매입·자료 2.카드사 목록. 실제 응답 주소 /smarta/saac0105/15/(2026-11-30 확인, 끝 숫자는 화면 조건).
   // 줄마다 전표상태(ty_jungstat: 1 확정가능·2 전표확정·3 확정제외·4 중복전표·5 미추천·6 삭제)와 카드 거래처코드(cd_ctrade). 한 건 상세(/15/번호/)는 받지 않는다.
   wehago_card: { label: "위하고 신용카드(카드사 매입)", re: /\/smarta\/saac0105\/\d+\/?(\?|$)/ },
+  // 0.9.6: 인사 화면(원천세 신고서를 채울 만큼만, 사용자 2026-12-01). 응답 주소는 예전 확장(NEED)과 같다.
+  // 사원·소득자 이름과 번호는 저장하지 않는다: 화면 안에서 달별 합계로 줄인 뒤에만 넘긴다(아래 REDUCE).
+  wehago_payroll: { label: "위하고 급여 달별 합계", re: /\/swsa0105\/total\/?(\?|$)/ },
+  wehago_biz_income: { label: "위하고 사업소득 달별 합계", re: /\/swbu0103\/tab1\/?(\?|$)/ },
+  wehago_other_income: { label: "위하고 기타소득 달별 합계", re: /\/swet0107\/other\/tab01\/?(\?|$)/ },
+  wehago_wht_filings: { label: "위하고 원천세 신고 목록", re: /\/swta0101\/sglist\/?(\?|$)/ },
   intranet_projects: { label: "인트라넷 프로젝트 목록", re: /^\/project\/index(\/\d+)?\/?$/ },
   // 0.9.0: 내년 프로젝트 목록(gyear=내년). 장부에 이미 내년 프로젝트 코드(27001 등)가 쓰이기 때문. 「지금 모으기」가 이 이름으로 둔다.
   intranet_projects_next: { label: "인트라넷 프로젝트 목록(내년)", re: /(?!)/ },
@@ -26,8 +32,10 @@ export const SOURCES = {
   intranet_payment_details: { label: "인트라넷 지급 요청 상세", re: /^\/preview\/paymentwrite\/?$/ },
 };
 
+/** 인사 화면 자료(0.9.6). 「지금 모으기」가 누른 조회의 응답만 받는다(평소에 화면을 볼 때는 쌓지 않음). */
+export const HR_SOURCES = ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"];
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
-export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_card"], String(url));
+export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_card", ...HR_SOURCES], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.
@@ -75,7 +83,63 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 /** {data:{...}} 로 싸여 왔으면 안쪽, 아니면 그대로. */
 const inner = (j) => (isObj(j) && isObj(j.data) ? j.data : j);
 // 줄이 든 칸: 시산표 main_rows(계정 줄), 차입금현황 group01(대출 줄). 예전 확장·프로그램이 읽던 칸과 같다.
-const ROWS_FIELD = { wehago_trial_balance: "main_rows", wehago_loans: "group01" };
+// 사업소득조회는 tab1_up(합계 줄 tab1_down 은 안 씀), 기타소득조회는 data 안의 data.
+const ROWS_FIELD = { wehago_trial_balance: "main_rows", wehago_loans: "group01", wehago_biz_income: "tab1_up", wehago_other_income: "data" };
+
+const numOf = (v) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()) ? Number(v.replace(/,/g, "")) : null);
+/** 줄은 왔는데 달별 합계를 하나도 못 만들었을 때: 칸 이름만 남긴다(값은 남기지 않음). 칸 이름이 바뀐 것을 알아보려고. */
+const shapeOnly = (rows) => [{ 진단: 1, 줄수: rows.length, 칸: [...new Set(rows.flatMap((r) => Object.keys(r)))].sort().join(",").slice(0, 2000) }];
+
+/** 월별급상여수당지급현황(사원마다 한 줄, mon_01_xxx … mon_12_xxx) → 달마다 한 줄 {월, 인원, xxx 합…}.
+ *  사원 이름·번호는 버린다. 이름 없는 줄과 소계 줄(cd_code ≠ cd_emp)은 세지 않는다(예전 프로그램 screen_tax.py 와 같은 규칙).
+ *  인원 = 그 달에 0 이 아닌 값이 하나라도 있는 사원 수. */
+export function payrollMonthly(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    if (!String(r.nm_krname ?? "").trim() || (r.cd_code && r.cd_emp && r.cd_code !== r.cd_emp)) continue;
+    const had = new Set();
+    for (const [k, v] of Object.entries(r)) {
+      const m = /^mon_(0[1-9]|1[0-2])_([a-z0-9_]+)$/i.exec(k);
+      const n = m ? numOf(v) : null;
+      if (!m || !n) continue;
+      const o = by.get(m[1]) ?? by.set(m[1], { 월: m[1], 인원: 0 }).get(m[1]);
+      o[m[2]] = (o[m[2]] ?? 0) + n;
+      had.add(m[1]);
+    }
+    for (const mm of had) by.get(mm).인원 += 1;
+  }
+  const out = [...by.values()].sort((a, b) => a.월.localeCompare(b.월));
+  return out.length || !rows.length ? out : shapeOnly(rows);
+}
+
+// 소득자를 가리키는 칸(같은 사람이 한 달에 두 번 받으면 한 명으로 세려고 화면 안에서만 쓴다. 저장하지 않음).
+const EARNER_KEY = /^(cd_emp|cd_sodukja|cd_soduk|cd_earner|cd_code|no_emp|nm_krname|nm_soduk|nm_sodukja|nm_name)$/i;
+const AMOUNT_KEY = /^(am_|mn_|amt_)/i;
+/** 사업소득조회·기타소득조회(지급 건마다 한 줄) → 지급 달마다 한 줄 {ym, 건수, 인원, 인원기준, am_… 합}. 소득자 이름·번호는 버린다. */
+export function incomeMonthly(rows) {
+  const by = new Map(), who = new Map();
+  let keyed = false;
+  for (const r of rows) {
+    const ym = String(r.ym_pay ?? r.ym_rvrs ?? "").replace(/\D/g, "").slice(0, 6);
+    if (!/^\d{4}(0[1-9]|1[0-2])$/.test(ym)) continue;
+    const o = by.get(ym) ?? by.set(ym, { ym, 건수: 0, 인원: 0, 인원기준: "건수" }).get(ym);
+    o.건수 += 1;
+    const id = Object.keys(r).filter((k) => EARNER_KEY.test(k) && String(r[k] ?? "").trim()).sort().map((k) => String(r[k]).trim()).join("|");
+    if (id) { keyed = true; (who.get(ym) ?? who.set(ym, new Set()).get(ym)).add(id); }
+    for (const [k, v] of Object.entries(r)) {
+      const n = AMOUNT_KEY.test(k) ? numOf(v) : null;
+      if (n) o[k] = (o[k] ?? 0) + n;
+    }
+  }
+  for (const o of by.values()) { o.인원 = keyed ? (who.get(o.ym)?.size ?? 0) : o.건수; if (keyed) o.인원기준 = "소득자"; }
+  const out = [...by.values()].sort((a, b) => a.ym.localeCompare(b.ym));
+  return out.length || !rows.length ? out : shapeOnly(rows);
+}
+
+const FILING_KEY = /^(ym_|am_|mn_|da_|dt_|cnt_|ty_|yn_|no_seq)|_gu$/i;
+/** 원천세 신고 목록(저장된 원천징수이행상황신고서): 기간·금액·구분 칸만 남긴다. */
+export const filingRows = (rows) => rows.map((r) => scrub(Object.fromEntries(Object.entries(r).filter(([k, v]) => FILING_KEY.test(k) && (typeof v === "string" || typeof v === "number")))));
+const REDUCE = { wehago_payroll: payrollMonthly, wehago_biz_income: incomeMonthly, wehago_other_income: incomeMonthly, wehago_wht_filings: filingRows };
 
 /** 위하고 응답 글 → 줄 목록. {data:[...]} 또는 [...] 모양(시산표·차입금은 그 칸)만 받는다. */
 export function wehagoRows(text, source) {
@@ -85,7 +149,8 @@ export function wehagoRows(text, source) {
   const rows = field ? (Array.isArray(inner(j)?.[field]) ? inner(j)[field] : null)
     : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : null;
   if (!rows) return null;
-  return rows.filter((r) => r && typeof r === "object" && !Array.isArray(r)).map(scrub);
+  const objs = rows.filter((r) => r && typeof r === "object" && !Array.isArray(r));
+  return REDUCE[source] ? REDUCE[source](objs) : objs.map(scrub);
 }
 
 const TOTAL_KEY = /^(tot|total|totalcount|total_count|totcnt|tot_cnt|totalcnt|total_cnt|cnt_total)$/i;

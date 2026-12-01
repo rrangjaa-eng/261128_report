@@ -77,7 +77,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   out.push({
     id: "entertain", name: "기업업무추진비(접대비) 한도 초과", plain: "접대비는 한도까지만 비용으로 인정돼, 넘는 돈은 이익에 다시 더합니다.",
     amount: over, include: true, status: "넣음",
-    why: `${when} 접대비 ${won(entSum)} − 한도 ${won(limit)}(기본 ${won(basic)}${sme ? "·중소기업" : ""} + 매출 기준 ${won(byRevenue)}). 3만 원 넘는 접대비에 법정 증빙이 없으면 한도와 상관없이 비용이 안 되니 따로 확인하세요.`,
+    why: `${when} 접대비 ${won(entSum)} − 한도 ${won(limit)}(기본 ${won(basic)}${sme ? "·중소기업" : ""} + 매출 기준 ${won(byRevenue)}). 30,000원 넘는 접대비에 법정 증빙이 없으면 한도와 상관없이 비용이 안 되니 따로 확인하세요.`,
     ref: { law: "법인세법", jo: 25 }, lines: ent.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   });
 
@@ -143,7 +143,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
 function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined, scope: Scope, f: number): Adjustment {
   const car = ys.filter((l) => isCode(l.account, "vehicleCost"));
   const base = {
-    id: "car", name: "업무용 승용차 비용 한도", plain: "승용차는 감가상각비가 1대 연 800만 원까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 1,500만 원까지만 비용입니다.",
+    id: "car", name: "업무용 승용차 비용 한도", plain: "승용차는 감가상각비가 1대 연 8,000,000원까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.",
     ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   };
   const ask = (why: string): Adjustment => ({ ...base, amount: null, include: false, status: "확인 필요", why });
@@ -169,7 +169,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${Math.round(part * 1000) / 10}%)`;
   const parts = [
-    `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 800만 원 × 가진 달 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은 몫 ${won(over)}`,
+    `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 8,000,000원 × 가진 달 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은 몫 ${won(over)}`,
     log === "아니오" ? `운행기록부가 없어 차 비용 ${won(cost)}(차량유지비 + 감가상각비) 중 ${won(costLimit)}까지만 업무용 → ${won(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
     back ? `한도가 남아 작년에 넘어온 감가상각비 ${won(back)}을 비용으로 돌림` : "",
     !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",

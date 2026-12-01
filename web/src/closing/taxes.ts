@@ -14,6 +14,7 @@ import { parseAmount } from "../calc/money";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf } from "../calc/util";
 import { nextBizDay } from "../worklog/bizday";
+import { buildWhtForm, renderWhtForm, WHT_ASK, WHT_WORDS, type WhtForm } from "./whtform";
 
 const biz = (d: string) => nextBizDay(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).replace(/-/g, "");
 
@@ -48,6 +49,8 @@ export interface TaxesModel {
   /** 이번 분기 부가세: 장부일까지 쌓인 금액, 납부일. 분기가 끝났으면 null. */
   vatNow: { period: string; accrued: number; due: string } | null;
   advice: TaxAdvice[];
+  /** 원천세 신고서에 적을 숫자(인사 화면 달별 합계 + 장부). */
+  wht: WhtForm;
 }
 
 const STATE: Record<TaxItem["status"], DueState | null> = { added: "낼 것", inPlan: "자금계획에 있음", unknown: "어림", check: "확인 필요", none: null };
@@ -162,7 +165,8 @@ export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = []): 
   for (const v of vat.filter((x) => x.state === "납부 전표 없음")) advice.push({ level: "확인", text: `${v.period} 부가세 ${w(v.calc)}: 납부일(${md(v.due)})이 지났는데 장부에 납부 전표가 없습니다.`, todo: "실제로 냈다면 전표가 아직 안 들어온 것입니다. 안 냈다면 바로 내야 가산세가 덜 붙습니다." });
   const res = payees.filter((x) => Math.abs(x.residue) >= 1_000);
   if (res.length) advice.push({ level: "확인", text: `달마다 미지급비용으로 옮겨 내는 납부처 ${res.length}곳의 예수금(254)에 잔액이 남아 있습니다: ${res.map((p) => `${p.name} ${w(p.residue)}`).join(", ")}.`, todo: "급여에서 뗀 돈과 공단에 낸 돈이 어긋난 채 남은 잔액입니다(보수총액 정산·연말정산 차이 등일 수 있음). 0보다 크면 뗀 돈이 더 많고, 작으면 낸 돈이 더 많은 것입니다. 결산 전에 세무사에게 정리 전표가 필요한지 물어보세요. 자금 전망에는 넣지 않았습니다." });
-  return { asOf, to, due, vat, payees, soon, vatNow, advice };
+  const wht = buildWhtForm(raw, all, asOf, payees.filter((p) => p.cycle === "반기(1·7월)"));
+  return { asOf, to, due, vat, payees, soon, vatNow, advice, wht };
 }
 
 // ── 화면 ──
@@ -186,6 +190,8 @@ const ASK = [
   "예수금에 남은 잔액을 결산 때 정리해야 하는지.",
   "법인세·지방소득세 금액은 어림입니다. 3월 신고 전에 세무사가 계산한 금액으로 바꿔 보세요.",
 ];
+
+const WORDS = [...GLOSSARY, ...WHT_WORDS], ASKS = [...ASK, ...WHT_ASK];
 
 export function renderTaxes(m: TaxesModel | null): string {
   if (!m) return `<p class="meta">분개장을 모으면 낼 세금을 계산합니다.</p>`;
@@ -214,7 +220,8 @@ ${m.vat.length ? `<div class="ft-stack"><table><thead><tr><th>분기</th><th>납
 <h3>원천세·4대보험 납부처</h3>
 <p class="meta">납부처는 장부의 거래처 코드로 나눕니다(이름으로 짐작하지 않음). 내는 주기는 올해 실제로 낸 달을 보고 정합니다.</p>
 ${m.payees.length ? `<div class="ft-stack"><table><thead><tr><th>납부처</th><th>내는 주기</th><th class="n">예수금 잔액</th><th class="n">미지급비용 잔액</th><th class="n">마지막 납부</th></tr></thead><tbody>${payRows}</tbody></table></div>` : `<p class="meta">거래처 코드가 붙은 예수금 줄이 없습니다.</p>`}
-<details class="lines" data-key="tax-words"><summary>쉬운 뜻 ${GLOSSARY.length}개</summary><dl class="tax-words">${GLOSSARY.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
-<details class="lines" data-key="tax-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>
+${renderWhtForm(m.wht)}
+<details class="lines" data-key="tax-words"><summary>쉬운 뜻 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="tax-ask"><summary>세무사에게 확인할 것 ${ASKS.length}개</summary><ul class="notes">${ASKS.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>
 </div>`;
 }

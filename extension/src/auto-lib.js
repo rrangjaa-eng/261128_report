@@ -31,7 +31,7 @@ export function monthsByYear(months) {
  * year 를 주면 기수(gisu)·연도(yminsa)를 그해로, searchData 가 있으면 그해 1/1~12/31로 바꾸고 날짜(searchDate)는 뺀다
  * (자금계획은 날짜 없이 열어야 '계획월' 보기로 열림). 회계연도 = 달력 연도.
  */
-export function smartaScreenUrl(fromUrl, screen, year) {
+export function smartaScreenUrl(fromUrl, screen, year, mod = "account") {
   const u = new URL(fromUrl);
   const m = u.hash.match(/^#\/smarta\/account\/[A-Z0-9]+(\?.*)$/);
   if (!m) return null;
@@ -46,7 +46,7 @@ export function smartaScreenUrl(fromUrl, screen, year) {
       .replace(/&searchDate=\d+/, "")
       .replace(/\?searchDate=\d+&?/, "?");
   }
-  return `${u.origin}/#/smarta/account/${screen}${q}`;
+  return `${u.origin}/#/smarta/${mod}/${screen}${q}`;   // mod: 인사 화면은 humanresource(0.9.6, 예전 확장과 같은 주소)
 }
 
 /** 인트라넷 목록 주소. 두 목록의 page 뜻이 다르다(2026-11-30 실제 자료로 확인).
@@ -142,6 +142,20 @@ export const WEHAGO_SCREENS = {
   fixed_assets: { code: "SAAS0107", source: "wehago_fixed_assets", label: "위하고 고정자산관리대장" },
 };
 
+/**
+ * 0.9.6: 인사 화면 네 개(원천세 신고서를 채울 만큼만). 화면 주소는 #/smarta/humanresource/번호.
+ * fill "earners": 귀속년월 1~12월·소득자 전체를 고른 뒤 [조회](사업·기타소득조회). tab: 그 탭을 누르면 목록이 온다(원천세신고 「신고리스트」).
+ * 소득자별근로소득원천징수부(사원을 한 줄씩 눌러야 함)는 받지 않는다: 근로 소득세는 장부 예수금에서 사업·기타 몫을 빼서 본다.
+ */
+export const HR_SCREENS = {
+  payroll: { code: "SWSA0105", source: "wehago_payroll", label: "위하고 급여 달별 합계" },
+  biz_income: { code: "SWBU0103", source: "wehago_biz_income", label: "위하고 사업소득 달별 합계", fill: "earners" },
+  other_income: { code: "SWET0107", source: "wehago_other_income", label: "위하고 기타소득 달별 합계", fill: "earners" },
+  wht_filings: { code: "SWTA0101", source: "wehago_wht_filings", label: "위하고 원천세 신고 목록", tab: "신고리스트" },
+};
+/** 인사 화면을 받을 해: 올해. 1~3월에는 작년도(1월 반기 신고·3월 결산이 작년 몫이라). */
+export const hrYears = (now) => (now.getMonth() < 3 ? [now.getFullYear(), now.getFullYear() - 1] : [now.getFullYear()]);
+
 /** 「지금 모으기」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
 export const STEPS = [
   { id: "journal", label: "위하고 분개장", wehago: true },
@@ -152,6 +166,10 @@ export const STEPS = [
   { id: "card", label: "위하고 신용카드(카드사 매입)", wehago: true },
   { id: "journal_prev", label: "위하고 작년 분개장", wehago: true },
   { id: "plan", label: "위하고 자금계획", wehago: true },
+  { id: "payroll", label: HR_SCREENS.payroll.label, wehago: true },
+  { id: "biz_income", label: HR_SCREENS.biz_income.label, wehago: true },
+  { id: "other_income", label: HR_SCREENS.other_income.label, wehago: true },
+  { id: "wht_filings", label: HR_SCREENS.wht_filings.label, wehago: true },
   { id: "intranet_projects", label: "인트라넷 프로젝트 목록", wehago: false },
   { id: "intranet_projects_next", label: "인트라넷 프로젝트 목록(내년)", wehago: false },
   { id: "intranet_payments", label: "인트라넷 지급 요청", wehago: false },

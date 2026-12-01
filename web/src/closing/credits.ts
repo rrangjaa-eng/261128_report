@@ -107,13 +107,13 @@ export function judgeCredits(ctx: Ctx) {
     if (revenueYear >= 1500e8) return { label: "중소기업(매출 기준)", ok: false, source: "자료", detail: `${revenueDetail} — 어느 업종이든 중소기업 기준을 넘음` };
     if (indep === "예") return { label: "중소기업(독립성)", ok: false, source: "답", detail: "대기업 계열·다른 회사 지분 30% 이상이라고 답함" };
     const byRevenue = revenueYear < 400e8;
-    if (!byRevenue) return { label: "중소기업(매출 기준)", ok: null, source: "자료", detail: `${revenueDetail} — 업종별 기준(400억~1,500억) 확인 필요` };
+    if (!byRevenue) return { label: "중소기업(매출 기준)", ok: null, source: "자료", detail: `${revenueDetail} — 업종별 기준(40,000,000,000원~150,000,000,000원) 확인 필요` };
     if (indep === null) return { label: "중소기업", ok: null, source: "자료", detail: `${revenueDetail} — 매출 기준은 맞음. 계열·지분 여부를 답해 주세요`, ask: ["independent"] };
     return { label: "중소기업", ok: true, source: "자료", detail: `${revenueDetail} — 매출 기준 맞음, 계열 아님(답)` };
   })();
   const smallCheck = ((): Check => {
     if (!ind) return { label: "소기업(매출 기준)", ok: null, source: "모름", detail: "업종을 알아야 소기업 기준을 압니다", ask: ["industry"] };
-    if (ind.smallLimit === null) return { label: "소기업(매출 기준)", ok: null, source: "자료", detail: `${revenueDetail} — 이 업종은 세부 업종별 기준(10억~120억) 확인 필요` };
+    if (ind.smallLimit === null) return { label: "소기업(매출 기준)", ok: null, source: "자료", detail: `${revenueDetail} — 이 업종은 세부 업종별 기준(1,000,000,000원~12,000,000,000원) 확인 필요` };
     return { label: "소기업(매출 기준)", ok: revenueYear <= ind.smallLimit, source: "자료", detail: `${revenueDetail} ${revenueYear <= ind.smallLimit ? "≤" : ">"} 소기업 기준 ${won(ind.smallLimit)}` };
   })();
 
@@ -194,16 +194,16 @@ export function judgeCredits(ctx: Ctx) {
     const prRate = pr?.reduction && pr.computed ? pr.reduction / pr.computed : null;
     // 작년 신고서에 이 감면이 있으면 그 실제 비율(감면 ÷ 산출세액)로 센다(예전 프로그램과 같음): 감면 대상 소득 비율까지 반영돼 업종 표 비율보다 정확하다.
     if (prRate !== null && !checks.some((c) => c.ok === false && !c.fixable)) {
-      push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 1억).",
+      push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 100,000,000원).",
         checks: [{ label: "작년 신고서에 이 감면을 받음", ok: true, source: "자료", detail: `작년 감면 ${won(pr!.reduction!)} ÷ 산출세액 ${won(pr!.computed!)} = ${(prRate * 100).toFixed(2)}%` }, ...checks.filter((c) => c.ok !== null)],
         verdict: "해당", ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [],
         amount: Math.min(Math.round(computedTax * prRate), 100_000_000),
-        amountNote: `올해 산출세액 × 작년 실제 감면 비율 ${(prRate * 100).toFixed(2)}%(한도 1억). 업종·규모·지역이 바뀌었으면 고쳐 넣으세요` });
+        amountNote: `올해 산출세액 × 작년 실제 감면 비율 ${(prRate * 100).toFixed(2)}%(한도 100,000,000원). 업종·규모·지역이 바뀌었으면 고쳐 넣으세요` });
     } else {
       if (prRate !== null) early.push(`작년엔 중소기업 특별세액감면을 받았지만 올해는 ${checks.filter((c) => c.ok === false).map((c) => c.label).join(", ")} 조건이 맞지 않아 작년 감면율을 쓰지 않았습니다. 세무사와 확인하세요.`);
-      push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 1억).",
+      push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 100,000,000원).",
       checks, ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [], amount: amt,
-      amountNote: rate ? `산출세액 × ${rate * 100}%, 한도 1억(상시근로자가 줄면 한도 감소)` : "감면율을 알면 계산합니다" });
+      amountNote: rate ? `산출세액 × ${rate * 100}%, 한도 100,000,000원(상시근로자가 줄면 한도 감소)` : "감면율을 알면 계산합니다" });
     }
   }
   // 4. 통합고용 세액공제(29조의8)
