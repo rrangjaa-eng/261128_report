@@ -878,8 +878,8 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .taxpay .tax-head { font-size: 17px; margin: 6px 0 2px; }
 .taxpay .tax-advice { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .taxpay .tax-advice li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.taxpay .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
-.taxpay .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.taxpay .tax-words dt, .payout .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
+.taxpay .tax-words dd, .payout .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .taxpay td .lines { margin-top: 2px; }
 .taxpay .wht-months td.c-code { white-space: nowrap; }
 .taxpay tfoot td { font-weight: 600; border-top: 1px solid var(--ink); }
@@ -1020,4 +1020,15 @@ a { color: inherit; text-underline-offset: 3px; }
   .home-todo td.n::before { content: attr(data-l) " "; color: var(--muted); }
   .home-barh { width: auto; }
   .home-bar { display: none; }
+/* 배당과 급여(상여) 견주기 */
+.payout .payout-head { font-size: 16px; margin: 6px 0 4px; }
+.payout .payout-table th.n { white-space: normal; min-width: 88px; }
+.payout .payout-table tr.sum td { font-weight: 700; border-top: 2px solid var(--ink, currentColor); }
+.payout h5 { margin: 10px 0 2px; font-size: 14px; }
+.payout table { width: 100%; }
+.payout td .meta { white-space: normal; font-size: 12px; }
+@media (max-width: 520px) {
+  .payout table { font-size: 12.5px; }
+  .payout th, .payout td { padding-left: 4px; padding-right: 4px; }
+  .payout .payout-table th.n { min-width: 0; }
 }
