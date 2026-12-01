@@ -235,7 +235,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
   const payouts: Payout[] = plan.items.filter((p) => p.direction === "out" && p.date === payDate).map((p) => ({
-    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: p.ref ? `plan:${p.ref}` : null,
+    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: p.ref ? `plan:${p.ref}` : null, pick: planKey(p),
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
   }));
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제: 올해 요청 659건 15.8억이 다 들어가 있었음).

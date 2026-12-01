@@ -12,6 +12,8 @@ export interface Completeness { complete: boolean }
  *  checked: 본인 화면에서 내보낼지(기본 true). */
 export interface Payout {
   id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean;
+  /** 금요일 출금 체크 열쇠(calc/fixes.ts planKey). 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts). */
+  pick?: string;
   /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 비고의 원 전표 "plan:거래처코드-YYYYMMDDNN"). 없으면 고칠 수 없음. */
   key?: string | null;
   /** 대표 보고에서 고친 프로젝트·내용(없으면 지급요청서 것). */

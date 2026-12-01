@@ -1,0 +1,41 @@
+// 사이트에서 본인이 정한 값(자료가 아닌 것)을 백업·클라우드에 함께 싣는다(사용자 2026-12-01 결정: 연동 계획 4).
+// 다른 기기·자동 점검(selfaudit)이 같은 값으로 계산하게 한다. 이 목록 밖의 저장 값(계좌 파일 등)은 싣지 않는다.
+import type { Backend } from "../localstore";
+
+/** 저장소 열쇠 → 설명. 열쇠는 각 화면이 쓰는 이름 그대로. */
+export const SETTINGS_KEYS = {
+  minCash: "최소 보유현금",
+  teamTargets: "팀 목표",
+  "closing-answers": "결산 질문 답",
+  reportHistory: "대표 보고 인쇄 기록(예상과 실제 비교)",
+  payoutChecks: "금요일 출금 체크",
+} as const;
+export type SettingKey = keyof typeof SETTINGS_KEYS;
+const KEYS = Object.keys(SETTINGS_KEYS) as SettingKey[];
+
+/** 정해 둔 것만 모은다(없거나 빈 것은 뺌). */
+export async function readSettings(b: Backend): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const k of KEYS) {
+    const v = await b.get(k).catch(() => undefined);
+    if (v === undefined || v === null || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+/** 백업에서 알려진 열쇠만 되살린다. */
+export async function restoreSettings(b: Backend, v: unknown): Promise<string[]> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return [];
+  const done: string[] = [];
+  for (const k of KEYS) if (Object.hasOwn(v, k)) { await b.set(k, (v as Record<string, unknown>)[k]); done.push(SETTINGS_KEYS[k]); }
+  return done;
+}
+
+/** 백업 읽기에서 모양 걸러 내기: 알려진 열쇠만 남김. */
+export function pickSettings(v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, unknown> = {};
+  for (const k of KEYS) if (Object.hasOwn(v, k)) out[k] = (v as Record<string, unknown>)[k];
+  return Object.keys(out).length ? out : null;
+}

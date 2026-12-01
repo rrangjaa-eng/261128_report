@@ -21,7 +21,7 @@ const CSV = [
 ].join("\r\n");
 
 const pick = (code: string, name: string, amount: number, n = 1): TransferPick =>
-  ({ id: `${code}-${n}`, sig: `20261204|${code}|${amount}|F|${n}`, date: "20261204", tradeCode: code, tradeName: name, itemName: "외주비", amount });
+  ({ id: `${code}-${n}`, key: `${code}-${n}`, sig: `20261204|${code}|${amount}|F|${n}`, date: "20261204", tradeCode: code, tradeName: name, itemName: "외주비", amount });
 
 describe("은행 코드", () => {
   it("이름·별칭·코드, 모르면 null", () => {

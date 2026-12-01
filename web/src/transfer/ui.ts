@@ -13,6 +13,7 @@ import { BANK_CODES, HEADER, SHEET, bankCode, holderCharsOk, MAX_BYTES, nbytes }
 import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
 import { textSheetXlsx } from "./xlsx";
+import type { PayoutCheckStore } from "../payouts/checks";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const won = (n: number) => n.toLocaleString("ko-KR");
@@ -209,7 +210,8 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
   return { parts: ps as Record<string, { rows: RawRow[] }>, at };
 }
 
-export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; accounts?: AccountStore }) {
+/** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. accounts: 거래처 계좌 저장소(기본 /api/accounts). */
+export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore }) {
   const store = d.accounts ?? makeAccountStore();
   let all: Captures = {};
   const s: TransferState = { payDate: comingFriday(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), accounts: null, accError: "",
@@ -227,6 +229,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     const { parts, at } = planParts(all);
     const r = payoutsOn(parts, s.payDate);
     Object.assign(s, { picks: r.picks, unreadable: r.unreadable, planAt: at, now: new Date().toISOString() });
+    if (d.checks) { const off = d.checks.off(s.payDate); s.unchecked = new Set(r.picks.filter((p) => off.has(p.key)).map((p) => p.id)); }
     draw();
   };
   const load = async () => {
@@ -252,7 +255,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
 
   el.addEventListener("change", async (e) => {
     const t = e.target as HTMLInputElement;
-    if (t.dataset.pick) { if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick); }
+    if (t.dataset.pick) {
+      if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick);
+      const p = s.picks.find((x) => x.id === t.dataset.pick);
+      if (p && d.checks) { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
+    }
     else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.splits.clear(); s.open = null; } }
     else if (t.id === "pay-import") {
       const f = t.files?.[0];

@@ -3,6 +3,7 @@
 // 못 넣는 줄은 짐작해 넣지 않고 이유와 함께 따로 돌려준다(돈이 엉뚱한 데로 가지 않게).
 import { planFromParts } from "../calc/parts";
 import { tradeKey } from "../calc/keys";
+import { planKey } from "../calc/fixes";
 import type { RawRow } from "../calc/journal";
 import type { AccountBook, AccountRow } from "./accounts";
 import { bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
@@ -10,6 +11,8 @@ import { bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
 export interface TransferPick {
   /** 화면 체크 열쇠(자료 조각 + 줄 번호). */
   id: string;
+  /** 금요일 출금 체크 열쇠(calc/fixes.ts planKey) — 본인 확인표와 같은 체크(payouts/checks.ts). */
+  key: string;
   /** 같은 지급인지 알아보는 표(예정일·거래처코드·금액·자금항목). 이체 기록에 남겨 두 번 보내는지 본다. */
   sig: string;
   date: string; tradeCode: string; tradeName: string; itemName: string; amount: number;
@@ -27,7 +30,7 @@ export function payoutsOn(parts: Record<string, { rows: RawRow[]; at?: string }>
     const base = [p.date, tradeKey(p.tradeCode), p.amount, p.itemCode].join("|");
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
-    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, sig: `${base}|${n}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
+    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, key: planKey(p), sig: `${base}|${n}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
   }
   picks.sort((a, b) => a.tradeName.localeCompare(b.tradeName, "ko") || a.amount - b.amount);
   return { picks, unreadable };

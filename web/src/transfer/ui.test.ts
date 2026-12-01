@@ -5,7 +5,7 @@ import { emptyAccounts, importBook } from "./book";
 import type { TransferPick } from "./build";
 
 const pk = (id: string, code: string, name: string, amount: number): TransferPick =>
-  ({ id, sig: id, date: "20261204", tradeCode: code, tradeName: name, itemName: "외주비", amount });
+  ({ id, key: id, sig: id, date: "20261204", tradeCode: code, tradeName: name, itemName: "외주비", amount });
 const saved = importBook(emptyAccounts(), readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n101,가상무대,신한,100-000-000001,가상무대"), "2026-12-01T00:00:00.000Z").file;
 const base = (o: Partial<TransferState> = {}): TransferState => ({
   payDate: "20261204", picks: [pk("a", "101", "가상무대", 1_000), pk("b", "", "가상없음", 500), pk("c", "202", "가상새곳", 300)], unreadable: 0, planAt: "x",
