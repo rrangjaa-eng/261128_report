@@ -1032,6 +1032,7 @@ a { color: inherit; text-underline-offset: 3px; }
   .payout th, .payout td { padding-left: 4px; padding-right: 4px; }
   .payout .payout-table th.n { min-width: 0; }
 }
+.closing td.d { white-space: nowrap; }
 
 /* 2026-12-01: 좁은 화면(휴대폰·작은 창)에서 메뉴를 옆으로 숨기지 않는다. 9개를 모두 줄바꿈해 보인다(결산·세금·자료가 안 보이던 문제). */
 @media (max-width: 999px) {

@@ -3,7 +3,7 @@
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
-import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, type ViewState } from "./docs";
+import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState } from "./docs";
 import { payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
@@ -210,7 +210,7 @@ function salesBasis(m: ReportModel, idx: number): string {
   const s = m.monthSales;
   return sub(idx, `${month(s.month)} 매출 거래처별${s.complete ? "" : "(마감 전)"}`, g(["거래처", "매출|n"], rows.map((t) => `<tr><td>${esc(t.client)}<span class="sub">${esc(t.id)}</span></td>${n(w(t.month))}</tr>`),
     `<tr><th>합계 ${rows.length}곳</th>${n(fig("sales", total))}</tr>`) +
-    remark(`분개장 매출 계정을 거래처코드로 묶음(15곳 밖은 한 줄). 목표: ${s.target ? `${w(s.target)}원(팀 한 해 목표 합 ÷ 12)` : "팀 목표 없음"}.`));
+    remark("분개장 매출 계정을 거래처코드로 묶음(15곳 밖은 한 줄)."));
 }
 
 // ───────── 월간 ─────────
@@ -428,7 +428,7 @@ export function renderMgmtWeek(m: ReportModel, st: ViewState, ctx: MgmtCtx): Mgm
 export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   const lm = m.lastMonth, y = m.asOf.slice(0, 4);
   return finish("month", m, ctx, { kind: "경영-월간", title: `${y}년 ${month(lm.month)} 경영관리 보고(대표 보고 근거)`, period: `${dot(`${lm.month}-01`)} ~ ${dot(monthLast(lm.month) < m.asOf ? monthLast(lm.month) : m.asOf)}`,
-    body: () => item(1, "돈", monthInOut(m) + monthsBasis(m, m.sixMonths, "앞으로 6개월(자금계획 건별)", 3, true)) +
+    body: () => item(1, "돈", monthInOut(m) + (m.past ? sub(3, "앞으로 6개월(자금계획 건별)", `<p class="plain">${PAST_NOTE}</p>`) : monthsBasis(m, m.sixMonths, "앞으로 6개월(자금계획 건별)", 3, true))) +
       item(2, "이익", profitBasis(m, 0, true) + salesBasis(m, 1) + teamBasis(m, 2, false)) +
       item(3, "팀별 실적", teamBasis(m, 0, true)) +
       item(4, "받을 돈", receivables(m)) });
