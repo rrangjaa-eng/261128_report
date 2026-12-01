@@ -179,6 +179,8 @@ async function openPage(vp, { extension }) {
           effective: "20260101", text: "검사용 가짜 조문입니다.", hash: "e2e", fetchedAt: new Date().toISOString() });
       }
       case "/api/law-oc": return json({ oc: "" });
+      case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} });
+      case "/api/saved-points": return json({ status: 200, points: [] });
       default: log.unknownApi.push(`${req.method()} ${p}`); return json({ error: "검사에 없는 API" }, 404);
     }
   });

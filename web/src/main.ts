@@ -18,6 +18,8 @@ import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
+import { fetchSaved, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
+import { EDITS_KEY } from "./report/edits";
 import { adviceKind, mountToday, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
@@ -33,7 +35,6 @@ import { readSettings, restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
-import { EDITS_KEY } from "./report/edits";
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY } from "./calc/fixes";
 
@@ -360,11 +361,27 @@ function showExtGet(installed: string) {
   a.href = EXT_ZIP_URL; a.download = extZipName(EXPECTED_EXT_VERSION);
 }
 
+/** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
+async function applySaved(v: SavedValues | null): Promise<MergeResult | null> {
+  if (!v) return null;
+  const r = await mergeSaved(backend, v);
+  if (!mergedAny(r)) return r;
+  if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY).catch(() => null));
+  await own.loadFixes().catch(() => {});
+  await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
+  own.reloadSettings(); reportPage.reload();
+  return r;
+}
+
 async function start() {
+  // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
+  // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
+  await applySaved(await fetchSaved()).catch(() => null);
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
-    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } } });
+    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
+    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name)); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {

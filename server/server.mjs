@@ -6,6 +6,7 @@ import { makeLawProxy } from "./lawwatch.mjs";
 import { makeCloudSave, makeCloudRead, metadataToken } from "./cloudsave.mjs";
 import { makeWorklogStore } from "./worklog.mjs";
 import { makeAccountStore } from "./accounts.mjs";
+import { makeSavedValues } from "./savedvalues.mjs";
 
 const check = makeChecker({ allowedEmail: process.env.ALLOWED_EMAIL, audience: process.env.IAP_AUDIENCE });
 const root = fileURLToPath(new URL("../dist", import.meta.url));
@@ -23,4 +24,6 @@ const latest = bucket ? makeCloudRead({ bucket, token }) : undefined;
 const worklog = bucket ? makeWorklogStore({ bucket, token }) : undefined;
 // 거래처 계좌도 같은 버킷 accounts/ 에(지급 화면 이체 파일용).
 const accounts = bucket ? makeAccountStore({ bucket, token }) : undefined;
-createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts, latest })).listen(port, () => console.log(`listening on ${port}`));
+// 본인이 정한 값을 최신본·기록에서 꺼내기(브라우저 저장소를 지워도 되살림).
+const saved = bucket ? makeSavedValues({ bucket, token }) : undefined;
+createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts, latest, saved })).listen(port, () => console.log(`listening on ${port}`));

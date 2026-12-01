@@ -1,6 +1,7 @@
 // 백업·복원 화면. 백업은 이 PC에 파일로 내려받고, 복원은 고른 파일을 읽는다. 네트워크로 보내지 않는다.
 import { makeStore, indexedDbBackend, type Captures } from "../localstore";
 import { makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
+import { describePoint, fetchPoints, type MergeResult } from "./saved";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 export type Ask = (msg: unknown) => Promise<Answer>;
@@ -61,7 +62,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
   return e;
 };
 
-export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () => void; store?: Store; edits?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; fixes?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; settings?: { get: () => Promise<Record<string, unknown>>; restore: (v: unknown) => Promise<void> } }) {
+export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () => void; store?: Store; edits?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; fixes?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; settings?: { get: () => Promise<Record<string, unknown>>; restore: (v: unknown) => Promise<void> }; saved?: { apply: (name: string) => Promise<MergeResult | null> } }) {
   const store = deps.store ?? makeStore(indexedDbBackend());
   const box = el("section", "tool");
   const save = el("button", "tool-btn", "백업 파일 받기");
@@ -82,6 +83,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
     row, msg, list,
   );
   root.append(box);
+  if (deps.saved) mountSavedPoints(root, deps.saved);
 
   const say = (t: string, lines: string[] = []) => {
     msg.textContent = t;
@@ -130,5 +132,50 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
       file.disabled = false;
       pick.classList.remove("is-busy");
     }
+  });
+}
+
+const when = (iso: string | null, name: string) => {
+  if (iso) return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const m = name.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})/); return m ? `${+m[2]}. ${+m[3]}. ${m[4]}:${m[5]}` : name;
+};
+
+/** 클라우드 기록에서 직접 정한 값 되살리기(사용자 2026-12-01: 브라우저를 지워 거래처 잇기가 사라짐).
+ *  고른 시점의 값을 지금 값에 더한다. 지금 값은 지우지 않고, 받은 자료는 건드리지 않는다. */
+function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => Promise<MergeResult | null> }) {
+  const box = el("section", "tool");
+  const look = el("button", "tool-btn", "클라우드 기록 보기");
+  look.type = "button";
+  const msg = el("p", "tool-msg"); msg.setAttribute("role", "status");
+  const tbl = el("div", "saved-points");
+  box.append(el("h2", "", "직접 정한 값 되살리기"),
+    el("p", "tool-hint", "거래처 잇기·결산 답·최소 보유현금처럼 직접 정한 값은 저장할 때마다 본인 클라우드에 기록이 남습니다. 시점을 고르면 그때 값을 지금 값에 더합니다(지금 값은 그대로, 받은 자료는 안 바뀜)."),
+    look, msg, tbl);
+  root.append(box);
+  look.addEventListener("click", async () => {
+    look.disabled = true; msg.textContent = "기록을 읽는 중입니다(처음엔 조금 걸립니다)…";
+    const ps = await fetchPoints();
+    look.disabled = false;
+    if (typeof ps === "string") { msg.textContent = `기록을 읽지 못했습니다: ${ps}`; return; }
+    msg.textContent = ps.length ? `값이 바뀐 시점 ${ps.length}곳(최근 것부터).` : "기록이 없습니다.";
+    const t = document.createElement("table");
+    t.innerHTML = `<thead><tr><th>시점</th><th>그때 직접 정한 값</th><th></th></tr></thead>`;
+    const tb = document.createElement("tbody");
+    for (const p of ps) {
+      const tr = document.createElement("tr");
+      const b = el("button", "tool-btn is-small", "이 값 더하기"); b.type = "button";
+      tr.append(el("td", "", when(p.madeAt, p.name)), el("td", "", describePoint(p)), el("td", ""));
+      tr.lastElementChild!.append(b);
+      b.addEventListener("click", async () => {
+        b.disabled = true; msg.textContent = "되살리는 중…";
+        const r = await saved.apply(p.name);
+        if (!r) { msg.textContent = "그 기록을 읽지 못했습니다."; b.disabled = false; return; }
+        const parts = [r.fixes ? `직접 정한 것 ${r.fixes}건` : "", ...r.settings, r.edits ? `대표 보고 고친 값 ${r.edits}칸` : ""].filter(Boolean);
+        msg.textContent = parts.length ? `되살렸습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.` : "더할 값이 없습니다(이미 다 있음).";
+      });
+      tb.append(tr);
+    }
+    t.append(tb);
+    tbl.replaceChildren(t);
   });
 }
