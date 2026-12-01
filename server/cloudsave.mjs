@@ -45,6 +45,21 @@ export function dataFingerprint(b) {
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
+/** 본인이 정한 값의 항목별 크기({"settings.minCash": 글자 수 …}). 줄어든 항목이 있는지 보는 데만 쓴다(값은 담지 않음). */
+export function editSizes(b) {
+  const out = {};
+  for (const part of ["settings", "checkFixes", "reportEdits"]) {
+    if (!isObj(b[part])) continue;
+    for (const [k, v] of Object.entries(b[part])) out[`${part}.${k}`] = JSON.stringify(v ?? null).length;
+  }
+  return out;
+}
+/** 앞 저장보다 없어지거나 줄어든 항목이 있나(사이트 자료를 지운 뒤의 빈 저장 등). 앞 크기를 모르면 줄었다고 본다. */
+export function shrank(before, after) {
+  if (!isObj(before)) return true;
+  return Object.entries(before).some(([k, n]) => !(after[k] >= n));
+}
+
 /** 압축 본문 → 확인된 백업. 아니면 {error}. */
 export function readBody(gz) {
   if (!Buffer.isBuffer(gz) || gz.length < 2 || gz[0] !== 0x1f || gz[1] !== 0x8b) return { error: "압축(gzip) 본문이 아닙니다" };
@@ -76,7 +91,9 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`지금 자료 확인 실패(${r.status})`);
     const m = (await r.json()).metadata ?? {};
-    return { sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null };
+    let sizes = null;
+    try { sizes = m.editSizes ? JSON.parse(m.editSizes) : null; } catch { sizes = null; }
+    return { sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null };
   }
 
   async function put(auth, name, gz, meta) {
@@ -102,8 +119,14 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
       if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true };
       const dataSha256 = dataFingerprint(read.backup);
       // 모은 자료가 그대로면 그날 「정한 값」 기록 하나에 덮어쓴다. 자료 지문이 없는 예전 최신본 뒤에는 한 번 새 기록을 남긴다.
-      const name = cur?.dataSha256 && cur.dataSha256 === dataSha256 ? editsName(now()) : historyName(now());
-      const meta = { sha256, dataSha256, madeAt: read.backup.madeAt };
+      // 단, 정한 값 중 없어지거나 줄어든 항목이 있으면(사이트 자료를 지운 뒤의 저장 등) 덮어쓰지 않고 새 기록으로 남겨, 앞 기록이 그대로 남게 한다.
+      const sizes = editSizes(read.backup);
+      const sameData = !!cur?.dataSha256 && cur.dataSha256 === dataSha256;
+      // 줄어든 저장이 있던 날은 그날 끝까지 덮어쓰지 않는다(줄기 전 기록이 뒤 저장에 덮이지 않게).
+      const day = editsName(now());
+      const hold = sameData && (cur.hold === day || shrank(cur.editSizes, sizes));
+      const name = sameData && !hold ? day : historyName(now());
+      const meta = { sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), ...(hold ? { hold: day } : {}) };
       await put(auth, name, gz, meta);      // 기록 먼저, 그다음 최신
       await put(auth, LATEST, gz, meta);
       return { status: 200, saved: true, name };

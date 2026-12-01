@@ -63,15 +63,37 @@ describe("본인 버킷에 두기", () => {
     t = "2026-12-01T11:12:12Z";
     expect(await save(gz(backup({ checkFixes: { seen: { a: { at: "1" }, b: { at: "2" } } } })))).toMatchObject({ saved: true, name: "history/2026-12-01-edits.json.gz" });
     t = "2026-12-01T14:59:00Z";
-    expect(await save(gz(backup({ settings: { minCash: 1 } })))).toMatchObject({ name: "history/2026-12-01-edits.json.gz" });
+    const fx = { seen: { a: { at: "1" }, b: { at: "2" } } };
+    expect(await save(gz(backup({ checkFixes: fx, settings: { minCash: 1 } })))).toMatchObject({ name: "history/2026-12-01-edits.json.gz" });
     // 서울 날짜가 바뀌면 그날 파일
     t = "2026-12-01T15:00:01Z";
-    expect(await save(gz(backup({ settings: { minCash: 2 } })))).toMatchObject({ name: "history/2026-12-02-edits.json.gz" });
+    expect(await save(gz(backup({ checkFixes: fx, settings: { minCash: 2 } })))).toMatchObject({ name: "history/2026-12-02-edits.json.gz" });
     // 모은 자료가 바뀌면(수집) 시각 이름으로 새 기록
     t = "2026-12-01T23:40:00Z";
     expect(await save(gz(backup({ uploads: { x: { label: "x", parts: {} } }, settings: { minCash: 2 } })))).toMatchObject({ name: "history/2026-12-02T08-40-00.json.gz" });
     expect([...g.store.keys()].filter((k) => k.startsWith("history/")).sort()).toEqual([
       "history/2026-12-01-edits.json.gz", "history/2026-12-01T20-11-55.json.gz", "history/2026-12-02-edits.json.gz", "history/2026-12-02T08-40-00.json.gz"]);
+  });
+  it("정한 값이 없어지거나 줄어든 저장은 그날 기록을 덮어쓰지 않고 새 기록으로 남긴다(앞 기록 보존)", async () => {
+    const g = fakeGcs();
+    let t = "2026-12-01T11:00:00Z";
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date(t) });
+    await save(gz(backup()));
+    t = "2026-12-01T11:20:00Z";
+    expect(await save(gz(backup({ settings: { links: { a: "1", b: "2" }, minCash: 5 } })))).toMatchObject({ name: "history/2026-12-01-edits.json.gz" });
+    const kept = g.store.get("history/2026-12-01-edits.json.gz");
+    // 사이트 자료를 지운 뒤: 항목이 없어진 저장
+    t = "2026-12-01T12:00:00Z";
+    expect(await save(gz(backup({ settings: { minCash: 5 } })))).toMatchObject({ saved: true, name: "history/2026-12-01T21-00-00.json.gz" });
+    // 항목은 있지만 내용이 줄어든 저장
+    t = "2026-12-01T12:01:00Z";
+    // 그 뒤 같은 날 저장(다시 늘어도)은 그날 기록을 덮어쓰지 않는다 → 줄기 전 기록이 그대로 남는다
+    expect(await save(gz(backup({ settings: { links: { c: "3" }, minCash: 5 } })))).toMatchObject({ name: "history/2026-12-01T21-01-00.json.gz" });
+    expect(g.store.get("history/2026-12-01-edits.json.gz")).toBe(kept);
+    expect(kept).not.toBeUndefined();
+    // 다음 날부터는 다시 그날 기록 하나
+    t = "2026-12-02T03:00:00Z";
+    expect(await save(gz(backup({ settings: { links: { c: "3", d: "4" }, minCash: 5 } })))).toMatchObject({ name: "history/2026-12-02-edits.json.gz" });
   });
   it("자료 지문이 없는 예전 최신본 뒤의 첫 저장은 새 기록으로 남긴다", async () => {
     const g = fakeGcs("old-sha");
