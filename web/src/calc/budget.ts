@@ -137,7 +137,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 모릅니다."
       : p.budget === null ? "실행가가 없어 남은 예산을 모릅니다."
       : closed ? "끝난 프로젝트라 지급 예정으로 잡지 않습니다."
-      : remain !== null && remain <= 0 ? "예산을 다 썼거나 넘었습니다."
+      : remain !== null && remain <= 0 ? "남은 예산이 0이라 지급 예정으로 잡지 않습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
     rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, vatRate, vatBasis, due, requestCash, reason });
   }

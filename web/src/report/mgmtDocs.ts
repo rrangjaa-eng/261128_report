@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, type ViewState } from "./docs";
-import { hasBudget, payGroups, projectBudget, projectRates, profitOf, sum, withExpected } from "./derive";
+import { payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
@@ -322,8 +322,8 @@ function yearPast(m: ReportModel): string {
 
 function projectsAll(m: ReportModel, ps: Project[], idx: number, title: string): string {
   const rows = ps.map((p) => {
-    const r = projectRates(p), b = projectBudget(p);
-    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(w(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(w(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(w(p.actualCost + (p.prior?.cost ?? 0)))}${n(w(p.requested))}${n(pct(r.ledger))}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${w(b.over)}` : hasBudget(p) ? "진행" : "예산 없음"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
+    const r = projectRates(p);
+    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(w(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(w(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(w(p.actualCost + (p.prior?.cost ?? 0)))}${n(w(p.requested))}${n(pct(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
   });
   return sub(idx, title, g(["프로젝트", "계약 금액|n", "실행가|n", "매출(장부)|n", "원가(장부)|n", "요청|n", "수익률(장부)|n", "상태"], rows,
     `<tr><th>합계 ${ps.length}개</th>${n(w(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(w(ps.reduce((s, p) => s + p.planCost, 0)))}${n(w(ps.reduce((s, p) => s + p.actualRevenue + (p.prior?.revenue ?? 0), 0)))}${n(w(ps.reduce((s, p) => s + p.actualCost + (p.prior?.cost ?? 0), 0)))}${n(w(ps.reduce((s, p) => s + p.requested, 0)))}<td colspan="2"></td></tr>`) +

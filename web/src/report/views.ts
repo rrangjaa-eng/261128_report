@@ -177,11 +177,11 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
   const opart = (k: OwnPart, body: string) => `<div class="opart" data-opart="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const how = (t: string) => `<details class="how"><summary>계산 방법</summary><p class="meta">${t}</p></details>`;
 
-  // 프로젝트: 손볼 것(장부 손해·예산 넘음) 먼저
+  // 프로젝트: 손볼 것(장부 손해) 먼저. 예산은 앞으로 나갈 돈 어림일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자).
   const projRows = m.projects.map((x) => {
     const r = projectRates(x), b = projectBudget(x);
     const bad = r.ledger != null && r.ledger < 0;
-    return { x, r, b, bad, score: (b.over ? 2 : 0) + (bad ? 1 : 0) + (x.done ? -1 : 0) };
+    return { x, r, b, bad, score: (bad ? 1 : 0) + (x.done ? -1 : 0) };
   }).sort((a, b) => b.score - a.score || a.x.teamId.localeCompare(b.x.teamId) || a.x.id.localeCompare(b.x.id));
   const watch = projRows.filter((q) => q.score > 0).length;
 
@@ -298,16 +298,16 @@ ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAc
 </section>`)}
 
 ${opart("proj", `<section class="doc-sec" id="r-o-proj"><h2 class="vh">프로젝트</h2>
-<p class="meta">살펴볼 것 = 예산 넘음 또는 장부 원가가 매출보다 많음(손해). 처음 순서는 살펴볼 것 → 진행 중 → 끝남이고, 금액 머리칸을 누르면 큰 순·작은 순으로 바뀝니다.</p>
+<p class="meta">살펴볼 것 = 장부 원가가 장부 매출보다 많음(손해). 처음 순서는 살펴볼 것 → 진행 중 → 끝남이고, 금액 머리칸을 누르면 큰 순·작은 순으로 바뀝니다.</p>
 ${how("예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출(위하고 장부의 프로젝트 줄, 해를 넘긴 프로젝트는 작년 몫 포함). 장부 매출이 아직 없으면 –. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다.")}
-${ftWrap("proj", { chips: [{ k: "all", label: "전체", n: projRows.length }, { k: "watch", label: "살펴볼 것", n: watch }, { k: "over", label: "예산 넘음", n: projRows.filter((q) => q.b.over).length }, { k: "loss", label: "손해", n: projRows.filter((q) => q.bad).length }, { k: "run", label: "진행 중", n: projRows.filter((q) => !q.x.done).length }, { k: "done", label: "끝남", n: projRows.filter((q) => q.x.done).length }].filter((c) => c.k === "all" || c.n), find: "이름·코드·거래처", limit: 30, stack: true,
+${ftWrap("proj", { chips: [{ k: "all", label: "전체", n: projRows.length }, { k: "watch", label: "살펴볼 것", n: watch }, { k: "loss", label: "손해", n: projRows.filter((q) => q.bad).length }, { k: "run", label: "진행 중", n: projRows.filter((q) => !q.x.done).length }, { k: "done", label: "끝남", n: projRows.filter((q) => q.x.done).length }].filter((c) => c.k === "all" || c.n), find: "이름·코드·거래처", limit: 30, stack: true,
   group: { label: "팀", options: [...new Set(projRows.map((q) => q.x.teamId))].map((t) => [t, teamName(m, t) || "팀 없음"] as [string, string]) } },
-  table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), ftSort("상태", "st", 1), `${ftSort("장부 매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("예산", "bud")}|n`, `${ftSort("예산 대비", "left")}|n`, ""], projRows.map(({ x, r, b, bad, score }) => {
+  table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), ftSort("상태", "st", 1), `${ftSort("장부 매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("예산", "bud")}|n`, `${ftSort("남은 예산", "left")}|n`, ""], projRows.map(({ x, r, b, bad, score }) => {
   const st = x.done ? "끝남" : "진행 중";
-  const flag = b.over ? `<span class="warn">예산 넘음</span>` : bad ? `<span class="bad">손해</span>` : !hasBudget(x) ? `<span class="warn">예산 없음</span>` : "";
-  const left = !hasBudget(x) ? "–" : b.over ? `<span class="warn">−${won(b.over)}</span>` : x.done ? "–" : won(b.remain);
-  const k = [x.done ? "done" : "run", ...(score > 0 ? ["watch"] : []), ...(b.over ? ["over"] : []), ...(bad ? ["loss"] : [])];
-  return `<tr id="r-proj-${esc(x.id)}"${ftAttrs({ k, g: x.teamId, q: `${x.name} ${x.id} ${x.client} ${teamName(m, x.teamId)}`, s: { code: x.id, name: x.name, team: teamName(m, x.teamId), st: (x.done ? 10 : 0) + (b.over ? 0 : bad ? 1 : !hasBudget(x) ? 2 : 3), rev: x.actualRevenue, cost: x.actualCost, rate: r.ledger, bud: hasBudget(x) ? x.planCost : null, left: hasBudget(x) ? (b.over ? -b.over : b.remain) : null } })}><td class="c-code">${esc(x.id)}</td><td class="c-name">${esc(x.name)}<span class="sub">${esc(x.client)}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(teamName(m, x.teamId) || "–")}</td><td class="c-st" data-l="상태">${st}${flag ? `<span class="sub">${flag}</span>` : ""}</td><td class="n" data-l="장부 매출">${won(x.actualRevenue)}</td><td class="n" data-l="장부 원가">${won(x.actualCost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n" data-l="예산">${hasBudget(x) ? won(x.planCost) : "–"}<span class="sub">견적 ${won(x.planRevenue)}</span></td><td class="n" data-l="예산 대비">${left}${x.requested ? `<span class="sub">요청 ${won(x.requested)}</span>` : ""}</td><td class="n c-ev">${evBtn(m, `proj-${x.id}`)}</td></tr>${evRow(m, `proj-${x.id}`, 10)}`;
+  const flag = bad ? `<span class="bad">손해</span>` : "";
+  const left = !hasBudget(x) || x.done ? "–" : won(b.remain);
+  const k = [x.done ? "done" : "run", ...(score > 0 ? ["watch"] : []), ...(bad ? ["loss"] : [])];
+  return `<tr id="r-proj-${esc(x.id)}"${ftAttrs({ k, g: x.teamId, q: `${x.name} ${x.id} ${x.client} ${teamName(m, x.teamId)}`, s: { code: x.id, name: x.name, team: teamName(m, x.teamId), st: (x.done ? 10 : 0) + (bad ? 0 : 1), rev: x.actualRevenue, cost: x.actualCost, rate: r.ledger, bud: hasBudget(x) ? x.planCost : null, left: hasBudget(x) && !x.done ? b.remain : null } })}><td class="c-code">${esc(x.id)}</td><td class="c-name">${esc(x.name)}<span class="sub">${esc(x.client)}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(teamName(m, x.teamId) || "–")}</td><td class="c-st" data-l="상태">${st}${flag ? `<span class="sub">${flag}</span>` : ""}</td><td class="n" data-l="장부 매출">${won(x.actualRevenue)}</td><td class="n" data-l="장부 원가">${won(x.actualCost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n" data-l="예산">${hasBudget(x) ? won(x.planCost) : "–"}<span class="sub">견적 ${won(x.planRevenue)}</span></td><td class="n" data-l="남은 예산">${left}${x.requested ? `<span class="sub">요청 ${won(x.requested)}</span>` : ""}</td><td class="n c-ev">${evBtn(m, `proj-${x.id}`)}</td></tr>${evRow(m, `proj-${x.id}`, 10)}`;
 })))}
 ${gapOwn(m)}
 </section>`)}

@@ -742,7 +742,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // ── 조언 ──
   const adv = advise({
-    weeks: fw, months: mf, projects: res.projects.map((r) => ({ ...r, closed: bRow.get(r.code)?.closed ?? !!r.old })), receivables: ar.trades, uninvoiced: uninv,
+    weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv,
     requestsNotInPlan: rvp.requestsNotInPlan, checks: calcChecks,
     duplicates: dup.groups, unplannedPayables: unpaid,
   }, { minCash: opts.minCash });
@@ -751,7 +751,6 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     const [kind, key = ""] = a.id.split(/:(.*)/);
     switch (kind) {
       case "cash-low": return { text: a.text, figure: fw.lowest?.balance ?? null, ref: "fw-low" };
-      case "budget": { const r = res.projects.find((p) => p.code === key); return { text: a.text, figure: r?.cost ?? null, ref: `proj-${rid(key)}` }; }
       case "invoice": return { text: a.text, figure: uninv.find((u) => u.code === key)?.rest ?? null, ref: `inv-${rid(key)}` };
       case "aging": return { text: a.text, figure: null, ref: "ar" };
       case "unplanned-requests": return { text: a.text, figure: rvp.requestsNotInPlan.reduce((s, r) => s + r.amount, 0), ref: "req" };
