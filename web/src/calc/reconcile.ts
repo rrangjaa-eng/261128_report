@@ -38,8 +38,8 @@ export interface RequestsVsPlan {
   planNotInRequests: string[];
   /** 정하지 못한 요청마다 후보 자금계획 줄(planKey). 본인이 점검 화면에서 고른다. */
   candidates: Record<string, string[]>;
-  /** 요청 금액이 자금계획 금액과 달라도, 그 계획 줄의 원전표(매입 전표)에서 부가세대급금을 뺀 금액과 같아 이은 요청 → 그 부가세 금액. */
-  bySupply: Record<string, number>;
+  /** 같은 건인데(같은 거래처코드·원전표 프로젝트 코드) 요청 금액과 원장(자금계획) 금액이 다른 요청. 맞다고 정하지 않고 알린다. */
+  amountDiff: Record<string, { planId: string; requestAmount: number; planAmount: number; vat: number }>;
 }
 /** 본인이 직접 정한 것: 거래처 이름→코드(links), 요청→짝(pairs: 자금계획 planKey 또는 출금 전표 'YYYYMMDD-전표'). */
 export interface ReqFixes { links?: TradeLinks; pairs?: Record<string, { key: string }> }
@@ -73,30 +73,38 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
     else if (ps.length === 1) { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); }
     else requestsNotInPlan.push(q);
   }
-  // 요청서 금액이 부가세를 뺀 금액(공급가액)인 경우(2026-12-01 실제: 요청 2,047,000 / 장부 미지급금·자금계획 2,251,700 / 부가세대급금 204,700).
-  // 어림(×1.1)으로 맞추지 않는다: 계획 줄의 원전표를 코드·일자·금액으로 하나 찾았고, 그 전표의 부가세대급금(135) 차변을 뺀 금액이 요청 금액과 똑같을 때만.
-  const bySupply: Record<string, number> = {};
+  // 금액이 달라 못 이은 요청 중 같은 건이 분명한 것은 「금액 다름」으로 알린다(본인 지시 2026-12-01: 공급가액으로 맞다고 정하지 말고 다르면 알릴 것).
+  // 같은 건의 근거는 코드뿐: 같은 거래처코드 + 계획 줄 원전표(코드·일자·금액으로 하나 찾은 것)의 프로젝트 코드가 요청의 프로젝트 코드와 같음.
+  // 요청 하나에 계획 하나, 계획 하나에 요청 하나일 때만. 금액은 맞추지 않고 둘 다 보인다(vat: 그 원전표의 부가세대급금, 참고용).
+  const amountDiff: RequestsVsPlan["amountDiff"] = {};
   const left = plan.filter((x) => x.direction === "out" && !used.has(x.id) && !reserved.has(x.id));
-  const vatOf = new Map<string, number>();
   if (left.length && requestsNotInPlan.length) {
-    const links = linkPlanToJournal(left, lines);
-    for (const k of links) {
+    const origin = new Map<string, { projects: Set<string>; vat: number }>();
+    for (const k of linkPlanToJournal(left, lines)) {
       if (k.status !== "하나") continue;
-      const vat = lines.filter((l) => voucherKey(l) === k.vouchers[0] && l.account.startsWith("135")).reduce((s, l) => s + l.debit, 0);
-      if (vat > 0) vatOf.set(k.planId, vat);
+      const ls = lines.filter((l) => voucherKey(l) === k.vouchers[0]);
+      origin.set(k.planId, { projects: new Set(ls.map((l) => l.projectCode).filter((x): x is string => !!x)), vat: ls.filter((l) => l.account.startsWith("135")).reduce((s, l) => s + l.debit, 0) });
     }
-    for (const q of [...requestsNotInPlan]) {
+    const want = new Map<string, Req[]>(), got = new Map<string, PlanItem[]>();
+    for (const q of requestsNotInPlan) {
+      if (!q.projectCode || q.projectConflict) continue;
       const t = resolveTrade(idx, q.partner);
       if (t.status !== "ok") continue;
-      const ps = left.filter((x) => !used.has(x.id) && vatOf.has(x.id) && tradeKey(x.tradeCode) === t.code && x.amount - vatOf.get(x.id)! === q.amount);
-      if (!ps.length) continue;
+      const ps = left.filter((x) => tradeKey(x.tradeCode) === t.code && origin.get(x.id)?.projects.has(q.projectCode!));
+      got.set(q.payId, ps);
+      for (const p of ps) want.set(p.id, [...(want.get(p.id) ?? []), q]);
+    }
+    for (const q of [...requestsNotInPlan]) {
+      const ps = got.get(q.payId) ?? [];
+      if (ps.length !== 1 || want.get(ps[0]!.id)!.length !== 1) continue;
+      const p = ps[0]!;
       requestsNotInPlan.splice(requestsNotInPlan.indexOf(q), 1);
-      if (ps.length > 1 || ps.some((p) => reserved.has(p.id))) { ambiguous.push(q.payId); ps.forEach((p) => reserved.add(p.id)); candidates[q.payId] = ps.map((p) => p.id); }
-      else { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); bySupply[q.payId] = vatOf.get(ps[0]!.id)!; }
+      used.add(p.id); matched.push({ payId: q.payId, planId: p.id });
+      amountDiff[q.payId] = { planId: p.id, requestAmount: q.amount, planAmount: p.amount, vat: origin.get(p.id)!.vat };
     }
   }
   // 정하지 못한 요청의 후보는 '요청 없는 계획'으로 또 알리지 않는다.
-  return { matched, requestsNotInPlan, ambiguous, candidates, bySupply, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
+  return { matched, requestsNotInPlan, ambiguous, candidates, amountDiff, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
 }
 
 interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 줄의 거래처코드 */ trades: string[]; /** 같은 전표 줄들의 인트라넷 프로젝트 코드 */ projects: string[] }

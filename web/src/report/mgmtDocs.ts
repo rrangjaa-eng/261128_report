@@ -133,7 +133,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
     const [kind, key]: [EditKind, string | null | undefined] = req ? ["req", p.id] : ["pay", p.key];
     const what = p.what !== undefined ? p.what : q ? [q.item, q.detail].filter(Boolean).join(" · ") : "";
     const src = req ? `지급요청 ${esc(p.id)}` : p.key ? `자금계획 ${esc(p.key.replace(/^plan:/, ""))}` : "자금계획(원 전표 없음)";
-    const qcell = q ? `${esc(q.requester)} ${md(q.date)}<span class="sub">요청 ${w(q.amount)}${q.vat && q.amount + q.vat === p.amount ? ` + 부가세 ${w(q.vat)}` : q.amount !== p.amount ? " <b>금액 다름</b>" : ""}</span>` : `<b>요청서 없음</b>`;
+    const qcell = q ? `${esc(q.requester)} ${md(q.date)}<span class="sub">요청 ${w(q.amount)}${q.amount !== p.amount ? " <b>금액 다름</b>" : ""}</span>` : `<b>요청서 없음</b>`;
     const proj = pr ? `${esc(m.projects.find((x) => x.id === pr.code)?.name ?? pr.name)}<span class="sub">${esc(pr.code)}</span>` : "";
     return `<tr><td class="c">${i + 1}</td><td>${ref(payRef(p.id), esc(p.client))}<span class="sub">${src}</span></td><td>${proj}${edMark(m, kind, key, "project")}</td><td>${esc(cut(what))}${edMark(m, kind, key, "what")}</td><td>${qcell}</td>${n((withFig ? fig(payRef(p.id), p.amount) : w(p.amount)) + edMark(m, kind, key, "amount", "drop"))}</tr>`;
   };
