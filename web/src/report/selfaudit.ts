@@ -1,6 +1,6 @@
 // 표 × 규칙 전수 점검. 모은 자료로 buildOwn·runIntegrity·buildClosing·모든 화면을 만들고,
 // 표마다 규칙을 돌려 {표, 규칙, 결과, 근거}를 낸다. 기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다.
-import { readLoanDue } from "../calc/loans";
+import { readLoanDue, readLoanState } from "../calc/loans";
 import { buildOwn } from "./fromCalc";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { runIntegrity } from "../calc/integrity";
@@ -28,8 +28,8 @@ export interface AuditRow { table: string; rule: string; status: "통과" | "실
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
-export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown } = {}): AuditRow[] | null {
-const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue);
+export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown } = {}): AuditRow[] | null {
+const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
 const twoWeeksAgo = new Date(Date.UTC(+Y, +T.slice(4, 6) - 1, +T.slice(6, 8) - 14)).toISOString().slice(0, 10);
@@ -43,9 +43,9 @@ const bad = (x: number) => !Number.isFinite(x);
 const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap((p: any) => p.rows as any[]);
 
-const own = buildOwn(all, T, { minCash, targets, fixes, loanDue });
+const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState });
   if (!own) return null;
-const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, focus: "month" })!;
+const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, focus: "month" })!;
   const closingM = buildClosing(all, {} as any, T);
   if (!closingM) return null;
 const m = own.model, mm = mon.model;

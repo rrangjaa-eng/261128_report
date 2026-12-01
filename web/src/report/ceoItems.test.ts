@@ -90,7 +90,17 @@ describe("연간 보고", () => {
     const t = text(renderCeoYear(m, st()));
     expect(t).not.toContain("만기 확인 필요");
     expect(t).toContain("2027. 4. 17.");
-    expect(t).toContain("연장된 만기일은 직접 입력한 값(가은행)");
+    expect(t).toContain("직접 입력한 만기일은 가은행(연장 완료)");
+  });
+  it("차입금: 연장 예정은 「연장 예정(미확정)」, 만기 상환 예정은 「상환 예정」으로 적는다", () => {
+    const m = withClosing();
+    m.loans = [{ name: "가은행", balance: 200_000_000, ledger: 200_000_000, due: "2027-04-17", dueFrom: "입력", dueState: "예정", expired: false, kind: "일시" },
+      { name: "다은행", balance: 280_000_000, ledger: 280_000_000, due: "2027-04-21", dueFrom: "입력", dueState: "상환", expired: false, kind: "일시" }];
+    const t = text(renderCeoYear(m, st()));
+    expect(t).toContain("연장 예정(미확정) 1건");
+    expect(t).toContain("상환 예정 다은행 2027. 4. 21. 2억 8,000만");
+    expect(t).toContain("가은행(연장 예정, 미확정), 다은행(상환 예정)");
+    expect(t).toContain("연장이 확정되기 전이라 만기일이 바뀔 수 있음");
   });
   it("차입금: 차입처별 합계가 시산표와 다르면 차이를 알린다", () => {
     const t = text(renderCeoYear(withClosing(), st()));

@@ -29,6 +29,19 @@ export function readLoanDue(v: unknown): LoanDue {
   return out;
 }
 
+/** 사이트 저장 열쇠: 직접 넣은 만기일의 상태. 값 = { [tradeKey(거래처코드)]: "예정" | "상환" }. 없으면 「완료」(연장이 끝나 넣은 날짜가 새 만기일).
+ *  예정 = 연장 예정(미확정, 넣은 날짜는 예상 새 만기일) · 상환 = 만기 상환 예정(넣은 날짜에 갚음). 전망 계산은 셋 다 그 날짜에 잔액 출금, 표시만 다르다. */
+export const LOAN_STATE_KEY = "loanDueState";
+export type LoanState = "완료" | "예정" | "상환";
+export type LoanStates = Record<string, LoanState>;
+export function readLoanState(v: unknown): LoanStates {
+  const out: LoanStates = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (tradeKey(k) && (x === "예정" || x === "상환")) out[tradeKey(k)] = x;
+  return out;
+}
+export const LOAN_STATE_LABEL: Record<LoanState, string> = { 완료: "연장 완료", 예정: "연장 예정(미확정)", 상환: "상환 예정" };
+
 export interface LoanBook {
   /** 거래처코드(tradeKey). */
   key: string;
@@ -43,6 +56,8 @@ export interface LoanBook {
   interest: number; interestLast: string | null;
   /** 쓰는 만기일: 사이트 입력값 → 없으면 차입금현황. 둘 다 없으면 null. */
   due: string | null; dueFrom: "입력" | "차입금현황" | null;
+  /** 직접 넣은 만기일의 상태(dueFrom 이 「입력」일 때만). */
+  dueState: LoanState | null;
   /** 차입금현황의 만기일·상환 방식·잔액(참고). 차입금현황에 그 거래처코드 줄이 하나일 때만. */
   listedDue: string | null; kind: string; listed: number | null;
   /** 차입금현황 만기 뒤에도 이자 전표가 있으면 그 마지막 날짜(대출이 이어지고 있다는 장부 근거). */
@@ -60,11 +75,11 @@ export interface LoanBooks {
  * openingRows: 거래처별로 나눈 초기이월(openingByTrade 결과). 차입금 계정 줄에 거래처코드가 없으면 noTrade 로 간다.
  * dueInput: 사이트에서 넣은 만기일(readLoanDue).
  */
-export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; loanRows: RawRow[]; asOf: string; dueInput?: LoanDue | null }): LoanBooks {
+export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; loanRows: RawRow[]; asOf: string; dueInput?: LoanDue | null; stateInput?: LoanStates | null }): LoanBooks {
   const { asOf } = inp, dueInput = inp.dueInput ?? {};
   const m = new Map<string, LoanBook>();
   const book = (k: string) => m.get(k) ?? m.set(k, { key: k, name: "", balance: 0, opening: 0, borrowed: 0, repaid: 0, repayments: [], interest: 0, interestLast: null,
-    due: null, dueFrom: null, listedDue: null, kind: "", listed: null, interestAfterDue: null }).get(k)!;
+    due: null, dueFrom: null, dueState: null, listedDue: null, kind: "", listed: null, interestAfterDue: null }).get(k)!;
   for (const o of inp.openingRows) {
     if (!isLoan(o.cd_acctit)) continue;
     const b = book(tradeKey(o.cd_trade)), v = parseAmount(o.mn_amt) ?? 0;
@@ -93,7 +108,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
     if (rs.length === 1) { b.listedDue = normDate(rs[0].da_expire); b.kind = str(rs[0].ty_refund2); }
   }
   for (const b of m.values()) {
-    if (dueInput[b.key]) { b.due = dueInput[b.key]; b.dueFrom = "입력"; }
+    if (dueInput[b.key]) { b.due = dueInput[b.key]; b.dueFrom = "입력"; b.dueState = inp.stateInput?.[b.key] ?? "완료"; }
     else if (b.listedDue) { b.due = b.listedDue; b.dueFrom = "차입금현황"; }
     const intr = sorted.filter((l) => isInterest(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === b.key);
     b.interest = intr.reduce((a, l) => a + l.debit, 0);
@@ -109,7 +124,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
 export function loanForecastRows(loans: LoanBook[]): { rows: RawRow[]; noDue: LoanBook[] } {
   const withDue = loans.filter((b) => b.due && b.balance > 0);
   return {
-    rows: withDue.map((b) => ({ cd_trade: b.key, nm_trade: b.name, mn_janac: b.balance, da_expire: b.due, ty_refund2: b.kind || (b.repayments.length ? "분할" : "일시") })),
+    rows: withDue.map((b) => ({ cd_trade: b.key, nm_trade: b.name, mn_janac: b.balance, da_expire: b.due, ty_refund2: b.dueState === "상환" ? "일시(상환 예정)" : b.kind || (b.repayments.length ? "분할" : "일시") })),
     noDue: loans.filter((b) => !b.due && b.balance > 0),
   };
 }

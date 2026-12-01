@@ -16,7 +16,7 @@ import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflo
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { lateEntries } from "../calc/late";
 import { recurringOutflows } from "../calc/recurring";
-import { installments, loanBooks, loanForecastRows, type LoanDue } from "../calc/loans";
+import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { teamProfit } from "../calc/teamprofit";
 import { duplicateVouchers } from "../calc/dupvouchers";
@@ -87,7 +87,7 @@ export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
 /** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(매출 총이익률 %). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
-export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string; loanDue?: LoanDue | null } = { minCash: null }): OwnData | null {
+export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null } = { minCash: null }): OwnData | null {
   const fx = opts.fixes ?? emptyFixes();
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const missing: string[] = [];
@@ -212,7 +212,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 법인세·지방소득세·중간예납(결산 칸 closing/schedule.ts 가 연말 어림으로 만든 것, 이미 낸 것 빼고).
   const corpTaxEv = (opts.corpTax ?? []).filter((e) => e.date > asOf);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
-  const lb = loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue });
+  const lb = loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState });
   const loanFc = loanForecastRows(lb.loans);
   const sixTo = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
@@ -841,7 +841,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     // 만기는 사이트 입력값이 우선. 만기가 기준일보다 앞인데 잔액이 남았으면 expired.
     loans: past ? [] : lb.loans.filter((b) => b.balance > 0).map((b) => {
       const pay = loanPay.find((x) => x.key === b.key);
-      return { key: b.key, name: b.name, balance: b.balance, ledger: b.balance, listed: b.listed, due: b.due ? iso(b.due) : null, dueFrom: b.dueFrom,
+      return { key: b.key, name: b.name, balance: b.balance, ledger: b.balance, listed: b.listed, due: b.due ? iso(b.due) : null, dueFrom: b.dueFrom, dueState: b.dueState,
         expired: !!b.due && b.due <= asOf, kind: b.kind, interestAfterDue: b.interestAfterDue ? iso(b.interestAfterDue) : null,
         interestLast: b.interestLast ? iso(b.interestLast) : null, repaid: b.repaid, interest: b.interest,
         ...(pay ? { pay: { amount: pay.amount, day: pay.day, how: pay.how } } : {}) };
