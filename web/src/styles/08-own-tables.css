@@ -1,0 +1,157 @@
+/* ── 본인 확인표 찾기·거르기 표(2026-12-01): 기존 색·.seg 모양만, 새 색 없음 ── */
+.ft { margin-top: 6px; }
+.ft-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 0; }
+.ft-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ft-chip { font: inherit; font-size: 13px; font-weight: 600; min-height: 34px; padding: 0 10px; border: 1px solid #c4ccd6; border-radius: 17px; background: #fff; color: var(--ink); cursor: pointer; }
+.ft-chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.ft-chip:focus-visible, .ft-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ft-n { font-weight: 400; opacity: 0.8; margin-left: 2px; }
+.ft-tools { display: flex; gap: 8px; margin-left: auto; flex: 0 1 auto; }
+.ft-q, .ft-g { font: inherit; font-size: 14px; min-height: 36px; padding: 4px 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); }
+.ft-q { width: 240px; }
+.ft-count { margin: 6px 0 0; }
+.ft-scroll { overflow-x: auto; }
+.ft table { margin-top: 4px; }
+.ft-sort { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.ft-sort:hover { text-decoration: underline; }
+.ft-dir { font-size: 11px; }
+.ft tr.ft-off, .ft tr.ft-off + tr.ev-row, .ft tr.ft-off + tr.ft-sub { display: none !important; }
+.ft-more { margin-top: 8px; }
+.ft-empty { margin: 10px 0; }
+.ft tr.ft-sub > td { padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
+.ft tr.check:has(+ tr.ft-sub) > td { border-bottom: 0; }
+/* 확인할 것 */
+.own-todo h2 { margin-bottom: 0; }
+.own-todo td { vertical-align: top; font-size: 14px; }
+.todo-row.is-bad .todo-tag { color: var(--bad); }
+.todo-row.is-warn .todo-tag { color: var(--warn); }
+.todo-row.is-info .todo-tag { color: var(--muted); }
+.todo-row .todo-tag { white-space: nowrap; }
+.own-todo .c-tag { width: 3.5em; }
+.own-todo .c-area { width: 5.5em; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.own-todo .todo-text { overflow-wrap: anywhere; }
+.own-todo .c-go { width: 9em; }
+/* 점검(옛 .check 는 flex 라 표 줄로 되돌린다) */
+.ft tr.check { display: table-row; }
+.ft tr.check > td { vertical-align: top; }
+.ft .check-state { width: 5.5em; white-space: nowrap; }
+.ft .check-title { width: 12em; }
+.ft .check-note { color: var(--muted); overflow-wrap: anywhere; }
+.ft .c-cnt { width: 7em; }
+/* 프로젝트 */
+.ft .c-code { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; width: 5em; }
+.ft .c-team { white-space: nowrap; }
+.ft .c-name { min-width: 14em; }
+.ft .c-st { white-space: nowrap; }
+.ft .c-ev { width: 5.5em; }
+@media (max-width: 600px) {
+  .ft-tools { margin-left: 0; flex: 1 1 100%; }
+  .ft-find { flex: 1 1 auto; }
+  .ft-q { width: 100%; }
+  .ft-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .ft-chip { flex: 0 0 auto; }
+  /* 줄을 세로로 쌓는다: 머리줄은 정렬 버튼만 남기고, 숫자 칸은 칸 이름(data-l)과 함께. */
+  .ft-stack table, .ft-stack tbody { display: block; }
+  .ft-stack thead tr { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .ft-stack thead th { background: none; border: 0; padding: 4px 0; }
+  .ft-stack thead th:not(:has(.ft-sort)) { display: none; }
+  .ft-stack thead tr::before { content: "정렬"; color: var(--muted); font-size: 13px; padding: 4px 0; }
+  .ft-stack tbody > tr[data-ft-row] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .ft-stack tbody > tr[data-ft-row] > td { display: block; border: 0; padding: 0; width: auto; min-width: 0; }
+  .ft-stack td[data-l] { text-align: left; font-size: 13px; white-space: normal; }
+  .ft-stack td[data-l]::before { content: attr(data-l); display: block; color: var(--muted); font-size: 11px; }
+  .ft-stack td[data-l] .sub { display: block; }
+  .ft-stack .c-name, .ft-stack .todo-text, .ft-stack .check-note, .ft-stack tr.check > .check-title { grid-column: 1 / -1; }
+  .ft-stack .c-name { grid-column: 1 / -1; }
+  .ft-stack .c-code { grid-column: 1 / 3; grid-row: 1; }
+  .ft-stack .c-ev, .ft-stack .c-go, .ft-stack tr.check > .c-cnt { grid-column: 3; grid-row: 1; text-align: right; }
+  .ft-stack .c-tag { grid-column: 1; grid-row: 1; }
+  .ft-stack .c-area { grid-column: 2; grid-row: 1; font-size: 12px; }
+  .ft-stack tr.check > .check-state { grid-column: 1 / 3; grid-row: 1; }
+  .ft-stack tr.ev-row, .ft-stack tr.ft-sub { display: block; }
+  .ft-stack tr.ev-row[hidden] { display: none; }
+  .ft-stack tr.ev-row > td, .ft-stack tr.ft-sub > td { display: block; padding: 0 0 8px; }
+  .ft-stack tfoot { display: none; }
+}
+.ft-more[hidden], .ft-empty[hidden] { display: none; }
+/* 프로젝트 수익 금액 차이: 까닭 줄과 인트라넷 이익 → 장부 이익 계산 */
+.gap-sub > td { padding-top: 0; }
+.gap-sub summary { cursor: pointer; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.gap-bridge { max-width: 40em; margin: 6px 0; }
+.gap-bridge th { text-align: left; font-weight: 600; }
+.gap-bridge .sub { display: block; }
+/* 대표 보고 프로젝트 번호 [26235]: 쪼개지지 않게(2026-12-01) */
+.pno { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 비용표(#cost): 계정과목별 달별 표. 달이 많아 표 안에서만 가로로 밀고 계정 칸은 붙여 둔다(쪽은 넘치지 않음). */
+.cost h2 { font-size: 18px; margin: 0; }
+.cost h3 { font-size: 15px; margin: 0; }
+.cost .figs small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.cost-check { margin: 0 0 8px; font-size: 13px; }
+.cost-check.is-bad { color: var(--bad); }
+.cost-check ul { margin: 4px 0 0; padding-left: 1.2em; }
+.cost-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 8px 0 0; font-size: 14px; }
+.cost-bar select { font: inherit; min-height: 36px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); }
+.cost-chk { display: inline-flex; align-items: center; gap: 6px; }
+.cost-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; background: #fff; }
+.cost-t { margin-top: 0; font-size: 13px; min-width: max-content; }
+.cost-t th, .cost-t td { border: 1px solid var(--line); padding: 4px 8px; white-space: nowrap; }
+.cost-t thead th { position: sticky; top: 0; vertical-align: bottom; }
+.cost-t thead .pending { display: block; font-size: 11px; }
+.cost-t tbody th { font-weight: 400; text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; max-width: 16em; white-space: normal; word-break: keep-all; }
+.cost-t thead th:first-child { position: sticky; left: 0; z-index: 2; }
+.cost-t .code { display: none; }
+.cost-t .subn { color: var(--muted); font-size: 12px; }
+.cost-t tr.cg th { background: var(--head); font-weight: 700; text-align: left; position: static; }
+.cost-t tr.cp th, .cost-t tr.cp td { font-weight: 600; }
+.cost-t tr.csub th { padding-left: 22px; color: #333; }
+.cost-t tr.csub th::before { content: "· "; color: var(--muted); }
+.cost-t tr.cgt th, .cost-t tr.cgt td { font-weight: 700; border-top: 2px solid var(--ink); background: #fafafa; }
+.cost-t tr.cgt.all th, .cost-t tr.cgt.all td { background: var(--head); }
+.cost-t tr.is-target th, .cost-t tr.is-target td { background: var(--head); }
+.cost .cn { font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cost .cn:hover { text-decoration: underline; }
+.cost .cn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cost-evb { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--ink); }
+.cost-evt { margin-top: 0; font-size: 13px; }
+.cost-evt td { vertical-align: top; }
+@media (max-width: 600px) {
+  .cost-bar label:not(.cost-chk) { flex: 1 1 40%; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+  .cost-bar .ft-find { flex: 1 1 100%; }
+  .cost-bar .ft-q { width: 100%; }
+  .cost-bar .tool-btn { flex: 1 1 100%; }
+  .cost-t tbody th { max-width: 9em; }
+}
+@media print { .cost-scroll { overflow: visible; } .cost-t tbody th, .cost-t thead th { position: static; } }
+
+/* 결산·세금 「세금 납부」 */
+.taxpay .tax-head { font-size: 17px; margin: 6px 0 2px; }
+.taxpay .tax-advice { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.taxpay .tax-advice li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.taxpay .tax-words dt, .payout .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
+.taxpay .tax-words dd, .payout .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.taxpay td .lines { margin-top: 2px; }
+.taxpay .wht-months td.c-code { white-space: nowrap; }
+.taxpay tfoot td { font-weight: 600; border-top: 1px solid var(--ink); }
+@media (max-width: 760px) {
+  .taxpay .ft-stack thead { display: none; }
+  .taxpay .ft-stack td.n { text-align: left; }
+  .taxpay .ft-stack td[data-l="금액"] { font-weight: 600; font-size: 15px; }
+  .taxpay .ft-stack tfoot { display: block; font-weight: 600; padding: 8px 0; }
+  .taxpay .ft-stack tfoot tr { display: flex; justify-content: space-between; }
+  .taxpay .ft-stack tfoot td { border: 0; padding: 0; }
+}
+
+/* 배당과 급여(상여) 견주기 */
+.payout .payout-head { font-size: 16px; margin: 6px 0 4px; }
+.payout .payout-table th.n { white-space: normal; min-width: 88px; }
+.payout .payout-table tr.sum td { font-weight: 700; border-top: 2px solid var(--ink, currentColor); }
+.payout h5 { margin: 10px 0 2px; font-size: 14px; }
+.payout table { width: 100%; }
+.payout td .meta { white-space: normal; font-size: 12px; }
+@media (max-width: 520px) {
+  .payout table { font-size: 12.5px; }
+  .payout th, .payout td { padding-left: 4px; padding-right: 4px; }
+  .payout .payout-table th.n { min-width: 0; }
+}
+

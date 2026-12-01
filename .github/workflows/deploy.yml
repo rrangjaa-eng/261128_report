@@ -27,6 +27,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # 화면 자동 검사(e2e/run.mjs): 만든 화면을 Chromium 으로 열어 가짜 자료로 주요 화면을 본다. 실패하면 배포하지 않는다.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - name: 화면 검사 실패 스크린샷 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-out
+          path: e2e/out/
+          if-no-files-found: ignore
 
   deploy:
     needs: check
@@ -50,7 +60,14 @@ jobs:
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: 배포 전 리비전 기억(되돌리기용)
+        run: |
+          # 서비스가 아직 없으면(첫 배포) 비어 있고, 되돌리기는 건너뛴다.
+          PREV=$(gcloud run services describe "$SERVICE" --region "$REGION" --project "${{ vars.GCP_PROJECT_ID }}" --format 'value(status.latestReadyRevisionName)' 2>/dev/null || true)
+          echo "배포 전 리비전: ${PREV:-없음}"
+          echo "PREV_REVISION=$PREV" >> "$GITHUB_ENV"
       - name: Cloud Run 배포(IAP 로 본인 계정만)
+        id: deploy
         run: |
           set -e
           test -n "${{ vars.ALLOWED_EMAIL }}" || { echo "저장소 Variables 에 ALLOWED_EMAIL 이 없어 배포하지 않음"; exit 1; }
@@ -69,3 +86,30 @@ jobs:
           gcloud iap web add-iam-policy-binding --resource-type cloud-run --service "$SERVICE" --region "$REGION" \
             --project "$PROJECT" --member "user:${{ vars.ALLOWED_EMAIL }}" --role roles/iap.httpsResourceAccessor --quiet
           echo "주소: $(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format 'value(status.url)')"
+      - name: 배포 뒤 확인(새 리비전 Ready, 로그인 없이 열면 IAP 가 막음)
+        id: verify
+        run: |
+          set -e
+          PROJECT="${{ vars.GCP_PROJECT_ID }}"
+          NEW=$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format 'value(status.latestCreatedRevisionName)')
+          READY=$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format 'value(status.latestReadyRevisionName)')
+          echo "새 리비전: $NEW / 준비된 최신 리비전: $READY"
+          test -n "$NEW" && test "$NEW" = "$READY" || { echo "::error::새 리비전 $NEW 이 Ready 가 아님"; exit 1; }
+          # 트래픽이 특정 리비전에 묶여 있었어도(예전 되돌리기) 새 리비전이 받게 한다.
+          gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" --to-latest --quiet
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format 'value(status.url)')
+          # 로그인 없이 요청: 컨테이너가 살아 있고 IAP 보호가 켜져 있으면 로그인 넘김·거부(302·401·403). 5xx 나 200 이면 실패.
+          for i in 1 2 3 4 5 6; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL/" || true)
+            echo "시도 $i: $URL/ → $CODE"
+            case "$CODE" in 302|401|403) echo "확인됨"; exit 0 ;; 200) echo "::error::로그인 없이 열림(IAP 보호 꺼짐?)"; exit 1 ;; esac
+            sleep 10
+          done
+          echo "::error::배포 뒤 확인 실패(마지막 응답 $CODE)"
+          exit 1
+      - name: 실패하면 직전 리비전으로 트래픽 되돌리기
+        if: failure() && env.PREV_REVISION != '' && (steps.deploy.outcome == 'failure' || steps.verify.outcome == 'failure')
+        run: |
+          echo "::error::배포 또는 배포 뒤 확인이 실패해 트래픽을 $PREV_REVISION 으로 되돌립니다"
+          gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "${{ vars.GCP_PROJECT_ID }}" \
+            --to-revisions="$PREV_REVISION=100" --quiet

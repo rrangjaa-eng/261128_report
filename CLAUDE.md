@@ -1,0 +1,51 @@
+# 작업 지침
+
+**먼저 `docs/RULES.md`를 읽는다.** 숫자·화면·보안 규칙은 거기에 있다. 적히지 않은 규칙은 지어내지 말고 사용자에게 묻는다.
+일하는 순서(매일·매주·매달·매년)는 `docs/ROUTINE.md`.
+
+## 구조
+
+| 위치 | 역할 |
+| --- | --- |
+| `web/src` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. |
+| `web/src/shell.ts` | 메뉴 7개(today·log·money·results·reports·closing·data)와 주소 규칙. 메뉴는 여기서 정한다. |
+| `web/src/recalc.ts` | 중앙 「다시 계산」. 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
+| `web/src/calc` | 장부·자금·프로젝트 계산. |
+| `web/src/closing` | 결산·세금. |
+| `web/src/report` | 대표 보고·경영관리 보고. |
+| `web/src/worklog` | 업무일지·업무 보고. |
+| `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
+| `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
+| `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장(`/api/save`·`/api/worklog`·`/api/accounts`). |
+| `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다(읽기 전용 계정). |
+| `docs/design/checks` | 화면별 점검표. |
+
+모은 자료는 본인 GCP 버킷에도 백업된다.
+
+## 검사
+
+```
+npm ci
+npm run typecheck   # tsc --noEmit
+npm test            # vitest run (server·web·extension 테스트)
+npm run build       # vite build → dist/
+npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromium 에서 주요 화면 열기(e2e/run.mjs)
+```
+
+CI(`.github/workflows/deploy.yml`):
+
+- 모든 가지 push와 PR: typecheck → test → build.
+- `main`에 push(머지)되면 검사 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만).
+
+## 금지
+
+- 사이트·위하고를 브라우저로 열지 않는다. 위하고는 한 브라우저만 로그인되어 사용자가 로그아웃된다. 확인은 버킷 자료(`scripts/read-cloud-data.sh`)와 코드로만 한다.
+- 머지는 사용자 확인 뒤에 한다.
+- 화면을 바꿀 때는 승인된 시안과 실제 화면을 대조·확인한 뒤에 끝낸다.
+- 회사 자료 사본은 작업이 끝나면 지운다.
+- 실패하는 테스트를 건너뛰게(skip) 하지 않는다. 고친다.
+- 키·비밀·계좌번호·사람 이름·실제 금액을 코드·문서·채팅에 쓰지 않는다.
+
+## 예전 기능을 다시 만들 때
+
+예전 화면·칸과 하나씩 대조한다. 빠진 칸이 없는지 목록으로 확인한다.

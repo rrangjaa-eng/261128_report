@@ -1,0 +1,20 @@
+/* ───────── 업무 보고 조작 줄(대표 보고 조작 줄과 같은 틀, 2026-12-01 시안 승인) ───────── */
+#page-log:has(.rv-head) > .page-head { display: none; }
+.rv-ver, .rv-close, .rv-close label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.rv-ver select, .rv-close input { height: 32px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 0 6px; color: var(--ink); font: inherit; font-size: 13px; }
+.rv-close input { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+.rv-state .bad { color: var(--bad); font-weight: 600; }
+.rv-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.rv-check { margin: 0 0 12px; padding: 0 0 10px; border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.rv-check b { color: var(--ink); }
+.rv-check a, .rv-check .link-btn { color: var(--ink); text-underline-offset: 3px; font-size: 13px; }
+.rv-check .bad { color: var(--bad); }
+.rv-empty { padding: 40px 0; text-align: center; color: var(--muted); font-size: 14px; }
+.rv-picks { margin: 0 0 12px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; font-size: 13px; }
+.rv-picks summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+.rv-picks ol { margin: 6px 0 0; }
+@media screen and (max-width: 860px) {
+  .rv-ver, .rv-close { flex: 1 1 100%; } .rv-ver select { flex: 1; }
+  .wl-rv .rv-state .rv-btn { flex: 1 1 auto; padding: 0 6px; }
+  .wl-rv .rv-state .sp { display: none; }
+}

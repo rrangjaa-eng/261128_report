@@ -115,6 +115,44 @@ describe("본인 확인표: 점검 줄에 고치기 버튼, 고치면 「직접 
   });
 });
 
+describe("거래처 잇기 후보(계좌 일치): 거래처 계좌가 있을 때만, 후보로만", () => {
+  const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
+    ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
+  const caps = (): Captures => ({
+    wehago_journal: { label: "분개장", parts: { a: { at, rows: [
+      j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[W1][P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+    ] } } },
+    wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 }], info: { 기준일: "20261130" } } } },
+    intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      { 번호: "1", 파트너: "비 주식회사 지점", 금액: "110", 지급요청일: "2026.12.04", 등록일: "2026-11-25 10:00:00", 행사명: "[P1] 행사", pro_num: "77", quo_num: "1" },
+    ] } } },
+    intranet_payment_details: { label: "상세", parts: { "pro_num=77&quo_num=1&cmd=check": { at, rows: [{ pro_num: "77", quo_num: "1", 업체명: "비", 은행: "국민", 번호끝4: "4321", 금액: 110 }] } } },
+  } as Captures);
+  const accounts = [{ code: "2", bank: "KB국민은행", number: "000111224321", name: "B" }, { code: "9", bank: "신한", number: "4321", name: "다른 곳" }];
+  const tradeRow = (d: ReturnType<typeof buildOwn>) => d!.model.checks.find((c) => c.rows?.some((r) => "인트라넷 거래처" in r))!.rows![0]!;
+  it("계좌가 없거나 못 읽었으면 예전과 같다(칸·후보 없음)", () => {
+    for (const a of [undefined, null, []]) {
+      const d = buildOwn(caps(), "20261130", { minCash: null, fixes: emptyFixes(), accounts: a })!;
+      expect(tradeRow(d)).not.toHaveProperty("후보(계좌 일치)");
+      expect(d.fixOptions.tradeHints).toBeUndefined();
+    }
+  });
+  it("점검 줄에 「후보(계좌 일치)」, 고르기 후보 맨 위에 [계좌 일치]. 자동으로 잇지는 않는다", () => {
+    const d = buildOwn(caps(), "20261130", { minCash: null, fixes: emptyFixes(), accounts })!;
+    expect(tradeRow(d)["후보(계좌 일치)"]).toBe("B (2) · KB국민은행 끝 4321 · 요청 상세 1건 중 1건 일치");
+    expect(tradeRow(d)["상태"]).toBe("장부·자금계획에 없음");   // 잇지 않음
+    expect(d.model.checks.some((c) => c.title === "직접 정한 것")).toBe(false);
+    const h = d.fixOptions.tradeHints!["비 주식회사 지점"]!;
+    expect(h.map((x) => [x.v, x.name, x.label])).toEqual([["2", "B", "[계좌 일치] B (2)"]]);
+    expect(h[0]!.sub).toContain("요청 상세 1건 중 1건 일치(1번)");
+    expect(JSON.stringify(d.model.checks)).not.toContain("000111");
+    expect(JSON.stringify(d.fixOptions)).not.toContain("000111");
+    // 맞는 계좌가 없으면 「없음」
+    const n = buildOwn(caps(), "20261130", { minCash: null, fixes: emptyFixes(), accounts: [accounts[1]!] })!;
+    expect(tradeRow(n)["후보(계좌 일치)"]).toBe("없음");
+  });
+});
+
 describe("백업에 함께 담긴다", () => {
   it("직접 정한 것이 있으면 백업에 들어가고 그대로 읽힌다. 없으면 칸을 만들지 않는다", () => {
     const fixes = setFix(emptyFixes(), "seen", "stale:pay:9", { at });

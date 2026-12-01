@@ -6,7 +6,9 @@ import { gunzipSync } from "node:zlib";
 import { LATEST } from "./cloudsave.mjs";
 
 const API = "https://storage.googleapis.com";
-const NAME = /^history\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json\.gz$/;
+// 시각 이름(모은 자료가 바뀐 저장)과 그날 「정한 값」 기록(<날짜>-edits, cloudsave.mjs editsName — 그날 안에서는 덮어써짐).
+const NAME = /^history\/\d{4}-\d{2}-\d{2}(T\d{2}-\d{2}-\d{2}|-edits)\.json\.gz$/;
+const FIXED = /T\d{2}-\d{2}-\d{2}\.json\.gz$/;   // 바뀌지 않는 기록만 담아 둔다
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 백업 → 본인이 정한 값만. */
@@ -59,7 +61,7 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
       try {
         const auth = `Bearer ${await token()}`;
         const key = name || LATEST;
-        const v = name && cache.has(key) ? cache.get(key) : await read(auth, key);
+        const v = name && FIXED.test(name) && cache.has(key) ? cache.get(key) : await read(auth, key);
         if (!v) return { status: 404, error: "없음" };
         if (name) cache.set(key, v);
         return { status: 200, name: name || "latest", ...v };
@@ -70,11 +72,13 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
       try {
         const auth = `Bearer ${await token()}`;
         const ns = await names(auth);
-        const todo = ns.filter((n) => !cache.has(n));
+        const todo = ns.filter((n) => !cache.has(n) || !FIXED.test(n));
         for (let i = 0; i < todo.length; i += 8) await Promise.all(todo.slice(i, i + 8).map(async (n) => { const v = await read(auth, n).catch(() => null); if (v) cache.set(n, v); }));
         const points = [];
         let prev = "";
-        for (const n of [...ns].reverse()) {   // 오래된 것부터 보며 값이 바뀐 시점만 남긴다
+        // 이름 순서는 「-edits」가 그날 시각 이름보다 앞이라, 만든 시각(madeAt)으로 다시 줄 세운다.
+        const byTime = ns.filter((n) => cache.has(n)).sort((x, y) => String(cache.get(x).madeAt ?? "").localeCompare(String(cache.get(y).madeAt ?? "")) || x.localeCompare(y));
+        for (const n of byTime) {   // 오래된 것부터 보며 값이 바뀐 시점만 남긴다
           const v = cache.get(n);
           if (!v) continue;
           const fp = JSON.stringify([v.checkFixes, v.settings, v.reportEdits]);

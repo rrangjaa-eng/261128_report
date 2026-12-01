@@ -72,7 +72,13 @@
       <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span></div>
       <div id="figures"></div>
       <div id="run"></div>
+      <div id="collectdiff"></div>
       <p class="status" id="cloud"></p>
+      <div class="status" id="extget"><b>확장 받기</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 내려받기</a>
+        <details><summary>설치·갱신 방법</summary>
+          <p><b>처음 설치</b>: 내려받은 zip을 풀고, 크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켠 뒤 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 고르세요.</p>
+          <p><b>갱신</b>: 같은 폴더에 덮어 풀고, chrome://extensions 에서 이 확장의 「새로고침」(↻)을 누른 뒤 이 사이트를 새로고침하세요.</p>
+        </details></div>
       <div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">받은 자료</button><button type="button" class="seg-btn" data-go="data/checks">점검</button><button type="button" class="seg-btn" data-go="data/upload">엑셀 올리기·백업</button></div>
       <div class="pane" data-pane="sources"><div id="sources"></div><div id="overview"></div></div>
       <div class="pane" data-pane="checks" hidden><div id="checks"></div><div class="own-slot" data-own="check"></div></div>

@@ -14,7 +14,9 @@ import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
 import { mountReport, renderReportList } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
-import { saveToCloud, cloudLine } from "./cloud";
+import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
+import { live } from "./transfer/book";
+import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { fetchSaved, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
@@ -32,8 +34,12 @@ import { makePayoutChecks } from "./payouts/checks";
 import { readSettings, restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
+import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
+import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
+import { FIXES_KEY } from "./calc/fixes";
 
-const backend = indexedDbBackend();
+// 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
+const backend = viewBackend(indexedDbBackend());
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
@@ -43,8 +49,17 @@ const closing = makeClosing(document.getElementById("closing")!, backend, (m) =>
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
+// 거래처 계좌(/api/accounts): 지급 화면이 읽고 고친다. 읽거나 저장할 때마다 본인 확인표(거래처 잇기 후보 「계좌 일치」)를 다시 계산한다.
+// 아직 못 읽었으면(null) 후보 없이 예전과 같다. 계좌 원문은 메모리에만(accountStore.ts).
+const accBase = makeAccountStore();
+let accRead = false;
+const accStore: AccountStore = {
+  current: () => accBase.current(),
+  async load() { const f = await accBase.load(); accRead = true; void recalc("accounts"); return f; },
+  async save(next) { const r = await accBase.save(next); accRead = true; void recalc("accounts"); return r; },
+};
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]).then(() => pushForecast()); void saveCloudAgain(); }, payChecks,
-  () => (closingModel?.schedule ?? []).filter((x) => !x.paid));
+  () => (closingModel?.schedule ?? []).filter((x) => !x.paid), () => (accRead ? live(accStore.current()) : null));
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
@@ -96,7 +111,7 @@ function drawReportList() {
 }
 addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
@@ -162,10 +177,13 @@ async function saveCloudNow() {
   $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
 }
 
+/** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
+let cloudView: import("./backup/format").Backup | null = null;
+
 async function showOverview(extensionOk = true) {
   const seq = ++renderSeq;
-  const uploads = await store.loadUploads().catch(() => ({} as Captures));
-  let fromExt: Captures = {};
+  const uploads = cloudView ? cloudView.uploads : await store.loadUploads().catch(() => ({} as Captures));
+  let fromExt: Captures = cloudView ? cloudView.extension : {};
   let ok = true;
   if (extensionOk) {
     const r = await ask<{ ok: boolean; captures: Record<string, Capture> }>({ type: "getAll" });
@@ -192,6 +210,8 @@ async function showOverview(extensionOk = true) {
   await own.loadFixes().catch(() => {});
   await payChecks.load().catch(() => {});
   await recalc("data");
+  // 예상 기록: 확장에서 자료를 받았을 때만 남기고, 새로 남겼으면 클라우드에도 올린다.
+  if (extensionOk && ok && (await reportPage.record().catch(() => false))) void saveCloudAgain();
   return ok;
 }
 
@@ -245,7 +265,7 @@ const recalc = makeRecalc([
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", hf.problems ? String(hf.problems) : "");
-    shell.asOf(hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함", hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 
@@ -299,23 +319,46 @@ async function watchRun() {
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
-      await showOverview(); return;
+      await showOverview();
+      // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
+      if (sawRunning && beforeCollect && lastAll) {
+        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
+        beforeCollect = null;
+        showCollectDiff(last);
+        void backend.set(COLLECT_DIFF, last).catch(() => {});
+      }
+      return;
     }
     sawRunning = true;
     await new Promise((res) => setTimeout(res, 1000));
   }
 }
 
+const COLLECT_DIFF = "lastCollectDiff";
+let beforeCollect: Captures | null = null;
+function showCollectDiff(v: unknown) {
+  const x = v as { at?: string; diff?: Diff } | null;
+  $("collectdiff").innerHTML = x?.diff && typeof x.at === "string" ? renderCollectDiff(x.diff, x.at) : "";
+}
+
 async function collect() {
   const btn = $("collect") as HTMLButtonElement;
   btn.disabled = true;
+  beforeCollect = lastAll;
   const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
   if (!r.ok || !r.value?.ok) {
-    $("status").textContent = "확장 프로그램이 예전 것입니다. 새 확장 파일로 바꾼 뒤 새로고침하세요.";
+    $("status").textContent = "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요.";
     btn.disabled = false;
     return;
   }
   watchRun();
+}
+
+/** 「확장 받기」 칸: 설치·최신 버전과 내려받기 링크. 확장이 없어도 보인다. */
+function showExtGet(installed: string) {
+  $("extget-ver").textContent = `설치된 버전 ${installed} · 최신 ${EXPECTED_EXT_VERSION}`;
+  const a = $("extget-link") as HTMLAnchorElement;
+  a.href = EXT_ZIP_URL; a.download = extZipName(EXPECTED_EXT_VERSION);
 }
 
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
@@ -339,16 +382,38 @@ async function start() {
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
     saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name)); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
-  const ping = await ask<{ ok: boolean }>({ type: "ping" });
+  const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
+  showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {
-    $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
+    $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
+    // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
+    const cv = await loadCloudView();
+    if (cv.ok) {
+      cloudView = cv.backup;
+      backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
+      await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
+      own.reloadSettings(); reportPage.reload();
+      const at = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(cv.backup.madeAt));
+      $("status").textContent = `읽기 전용 보기입니다. 이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료(${at} 저장)를 보여 줍니다. 여기서 바꾼 값은 저장되지 않습니다.`;
+      $("cloud").textContent = "자료를 새로 모으거나 값을 바꾸려면 수집 확장이 있는 PC에서 여세요.";
+    }
     await showOverview(false);
     return;
   }
   extensionReady = true;
+  if (isOlder(ping.value.version, EXPECTED_EXT_VERSION)) {   // 안내만 띄운다. 자료 표시는 막지 않는다.
+    const note = document.createElement("p");
+    note.className = "status"; note.setAttribute("role", "status");
+    note.append(`수집 확장이 옛 버전입니다(설치 ${ping.value.version ?? "확인 안 됨"}, 최신 ${EXPECTED_EXT_VERSION}). `);
+    const link = document.createElement("a");
+    link.href = EXT_ZIP_URL; link.download = extZipName(EXPECTED_EXT_VERSION); link.textContent = "확장 받기";
+    note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
+    $("status").closest(".page-head")!.after(note);
+  }
   $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
+  showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
 }
 

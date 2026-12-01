@@ -14,6 +14,7 @@ export const SETTINGS_KEYS = {
   "closing-estlog": "달마다 남긴 법인세 연말 어림",
   "closing-budget": "확정한 연간 예산",
   reportHistory: "대표 보고 인쇄 기록(예상과 실제 비교)",
+  forecastLog: "수집 때마다 남긴 4주 예상 잔액(예상 정확도 표)",
   reportArchive: "대표 보고 인쇄본(지난 보고 보기)",
   payoutChecks: "금요일 출금 체크",
 } as const;

@@ -37,4 +37,17 @@ describe("직접 정한 값 꺼내기", () => {
     const g = await fake(objs).get("history/2026-12-01T20-20-11.json.gz");
     expect(g.checkFixes.trades.가.code).toBe("1");
   });
+  it("그날 「정한 값」 기록(-edits)도 목록에 들고, 만든 시각 순서로 선다(덮어써지므로 담아 두지 않음)", async () => {
+    const at = (t, fx) => ({ ...bk(fx), madeAt: t });
+    const o = {
+      "latest.json.gz": bk({ trades: {} }),
+      "history/2026-12-02T09-00-00.json.gz": at("2026-12-02T00:00:00.000Z", { trades: { 가: { code: "1" } } }),
+      "history/2026-12-02-edits.json.gz": at("2026-12-02T03:00:00.000Z", { trades: { 가: { code: "1" }, 나: { code: "2" } } }),
+    };
+    const s = fake(o);
+    expect((await s.points()).points.map((p) => p.name)).toEqual(["history/2026-12-02-edits.json.gz", "history/2026-12-02T09-00-00.json.gz"]);
+    o["history/2026-12-02-edits.json.gz"] = at("2026-12-02T04:00:00.000Z", { trades: { 가: { code: "1" }, 나: { code: "2" }, 다: { code: "3" } } });
+    expect(Object.keys((await s.get("history/2026-12-02-edits.json.gz")).checkFixes.trades)).toHaveLength(3);
+    expect((await s.points()).points[0].counts.fixes.trades).toBe(3);
+  });
 });

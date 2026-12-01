@@ -9,17 +9,18 @@ const gz = (o) => gzipSync(Buffer.from(JSON.stringify(o)));
 function fakeGcs(start = null) {
   const store = new Map(start ? [[LATEST, start]] : []);
   const calls = [];
+  const metas = new Map();
   const fetchFn = async (url, init = {}) => {
     calls.push({ url, method: init.method || "GET", auth: init.headers?.authorization });
     if (url.includes("/upload/")) {
       const text = init.body.toString("latin1");
       const meta = JSON.parse(text.split("\r\n\r\n")[1].split("\r\n--")[0]);
-      store.set(meta.name, meta.metadata.sha256);
+      store.set(meta.name, meta.metadata.sha256); metas.set(meta.name, meta.metadata);
       return { ok: true, status: 200, json: async () => ({}) };
     }
     const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
     if (!store.has(name)) return { ok: false, status: 404, json: async () => ({}) };
-    return { ok: true, status: 200, json: async () => ({ metadata: { sha256: store.get(name) } }) };
+    return { ok: true, status: 200, json: async () => ({ metadata: metas.get(name) ?? { sha256: store.get(name) } }) };
   };
   return { store, calls, fetchFn };
 }
@@ -52,6 +53,53 @@ describe("본인 버킷에 두기", () => {
     expect(again).toMatchObject({ status: 200, saved: false, same: true });
     expect(g.calls.filter((c) => c.method === "POST")).toHaveLength(2);
   });
+  it("본인이 정한 값만 바뀐 저장은 그날 기록 하나에 덮어쓰고, 모은 자료가 바뀌면 새 기록을 남긴다", async () => {
+    const g = fakeGcs();
+    let t = "2026-12-01T11:11:55Z";
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date(t) });
+    await save(gz(backup()));
+    t = "2026-12-01T11:12:05Z";
+    expect(await save(gz(backup({ checkFixes: { seen: { a: { at: "1" } } } })))).toMatchObject({ saved: true, name: "history/2026-12-01-edits.json.gz" });
+    t = "2026-12-01T11:12:12Z";
+    expect(await save(gz(backup({ checkFixes: { seen: { a: { at: "1" }, b: { at: "2" } } } })))).toMatchObject({ saved: true, name: "history/2026-12-01-edits.json.gz" });
+    t = "2026-12-01T14:59:00Z";
+    const fx = { seen: { a: { at: "1" }, b: { at: "2" } } };
+    expect(await save(gz(backup({ checkFixes: fx, settings: { minCash: 1 } })))).toMatchObject({ name: "history/2026-12-01-edits.json.gz" });
+    // 서울 날짜가 바뀌면 그날 파일
+    t = "2026-12-01T15:00:01Z";
+    expect(await save(gz(backup({ checkFixes: fx, settings: { minCash: 2 } })))).toMatchObject({ name: "history/2026-12-02-edits.json.gz" });
+    // 모은 자료가 바뀌면(수집) 시각 이름으로 새 기록
+    t = "2026-12-01T23:40:00Z";
+    expect(await save(gz(backup({ uploads: { x: { label: "x", parts: {} } }, settings: { minCash: 2 } })))).toMatchObject({ name: "history/2026-12-02T08-40-00.json.gz" });
+    expect([...g.store.keys()].filter((k) => k.startsWith("history/")).sort()).toEqual([
+      "history/2026-12-01-edits.json.gz", "history/2026-12-01T20-11-55.json.gz", "history/2026-12-02-edits.json.gz", "history/2026-12-02T08-40-00.json.gz"]);
+  });
+  it("정한 값이 없어지거나 줄어든 저장은 그날 기록을 덮어쓰지 않고 새 기록으로 남긴다(앞 기록 보존)", async () => {
+    const g = fakeGcs();
+    let t = "2026-12-01T11:00:00Z";
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date(t) });
+    await save(gz(backup()));
+    t = "2026-12-01T11:20:00Z";
+    expect(await save(gz(backup({ settings: { links: { a: "1", b: "2" }, minCash: 5 } })))).toMatchObject({ name: "history/2026-12-01-edits.json.gz" });
+    const kept = g.store.get("history/2026-12-01-edits.json.gz");
+    // 사이트 자료를 지운 뒤: 항목이 없어진 저장
+    t = "2026-12-01T12:00:00Z";
+    expect(await save(gz(backup({ settings: { minCash: 5 } })))).toMatchObject({ saved: true, name: "history/2026-12-01T21-00-00.json.gz" });
+    // 항목은 있지만 내용이 줄어든 저장
+    t = "2026-12-01T12:01:00Z";
+    // 그 뒤 같은 날 저장(다시 늘어도)은 그날 기록을 덮어쓰지 않는다 → 줄기 전 기록이 그대로 남는다
+    expect(await save(gz(backup({ settings: { links: { c: "3" }, minCash: 5 } })))).toMatchObject({ name: "history/2026-12-01T21-01-00.json.gz" });
+    expect(g.store.get("history/2026-12-01-edits.json.gz")).toBe(kept);
+    expect(kept).not.toBeUndefined();
+    // 다음 날부터는 다시 그날 기록 하나
+    t = "2026-12-02T03:00:00Z";
+    expect(await save(gz(backup({ settings: { links: { c: "3", d: "4" }, minCash: 5 } })))).toMatchObject({ name: "history/2026-12-02-edits.json.gz" });
+  });
+  it("자료 지문이 없는 예전 최신본 뒤의 첫 저장은 새 기록으로 남긴다", async () => {
+    const g = fakeGcs("old-sha");
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-12-02T01:00:00Z") });
+    expect(await save(gz(backup({ settings: { minCash: 1 } })))).toMatchObject({ saved: true, name: "history/2026-12-02T10-00-00.json.gz" });
+  });
   it("자료가 바뀌면 다시 쓴다", async () => {
     const g = fakeGcs();
     const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn });
@@ -70,4 +118,28 @@ describe("본인 버킷에 두기", () => {
     expect(await save(gz(backup()))).toMatchObject({ status: 502, saved: false });
   });
   it("history 이름은 서울 시각", () => { expect(historyName(new Date("2026-12-31T15:00:00Z"))).toBe("history/2027-01-01T00-00-00.json.gz"); });
+});
+
+import { makeCloudRead } from "../cloudsave.mjs";
+import { gunzipSync as gunzip2, gzipSync as gzip2 } from "node:zlib";
+
+describe("최신 자료 읽기(읽기 전용 보기)", () => {
+  const token = async () => "t";
+  const res = (status, buf) => ({ status, ok: status >= 200 && status < 300, arrayBuffer: async () => buf });
+  it("풀려서 온 본문은 다시 압축해 돌려준다", async () => {
+    const calls = [];
+    const read = makeCloudRead({ bucket: "b", token, fetchFn: async (u, o) => { calls.push([u, o]); return res(200, Buffer.from('{"a":1}')); } });
+    const r = await read();
+    expect(r.status).toBe(200);
+    expect(gunzip2(r.gz).toString()).toBe('{"a":1}');
+    expect(calls[0][0]).toContain("/o/latest.json.gz?alt=media");
+    expect(calls[0][1].headers.authorization).toBe("Bearer t");
+  });
+  it("압축된 채로 오면 그대로, 없으면 404, 실패는 502", async () => {
+    const gz = gzip2(Buffer.from("{}"));
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(200, gz) })()).gz.equals(gz)).toBe(true);
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(404, Buffer.alloc(0)) })()).status).toBe(404);
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(500, Buffer.alloc(0)) })()).status).toBe(502);
+    expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => { throw new Error("x"); } })()).status).toBe(502);
+  });
 });

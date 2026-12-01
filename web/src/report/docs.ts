@@ -251,6 +251,14 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
 /** "2026-11" → "2026-11-30" */
 const monthEnd = (mo: string) => new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5, 7), 0)).toISOString().slice(0, 10);
 const WEEK = ["이번 주", "다음 주", "3주째", "4주째"];
+/** 지난 예상과 실제 한 줄(사용자 2026-12-02 승인, 제안 18): 지난 예상이 얼마나 맞았는지 대표가 함께 본다. 기록이 없으면 내지 않는다. */
+export function fcLine(m: ReportModel): string {
+  const f = m.fcCheck;
+  if (!f) return "";
+  const d = f.actual - f.predicted;
+  const r = f.predicted ? `, 오차 ${((Math.abs(d) / Math.abs(f.predicted)) * 100).toFixed(1)}%` : "";
+  return `<br>※ 지난 예상과 실제: ${md(f.made)}에 예상한 ${md(f.on)} 잔액 ${eok(f.predicted)}원, 실제 ${eok(f.actual)}원${d === 0 ? "(예상과 같음)" : `(예상보다 ${eok(Math.abs(d))}원 ${d > 0 ? "많음" : "적음"}${r})`}.`;
+}
 function fourWeeks(m: ReportModel, pj: Projection) {
   const hasExp = m.fourWeeks.expected.length > 0;
   const lowI = pj.days.findIndex((d) => d.date === pj.low.date);
@@ -262,7 +270,7 @@ function fourWeeks(m: ReportModel, pj: Projection) {
   const wk = (w: { from: string; to: string }, i: number) => `<td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
   const exLine = hasExp ? `<br>※ 예상(추정) 지급·입금(자금계획에 아직 없는 금액)까지 넣으면 4주 뒤 잔액 <b>${eok(end.endExp)}원</b>. 계산 방법은 본인 확인표 「예상 금액」.` : "";
   return chart + grid(["기간", "입금 예정|n", "출금 예정|n", "주말 잔액|n"], pj.weeks.map((w, i) => `<tr>${wk(w, i)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
-    remark(`주말 잔액: 자금계획대로 입출금된 뒤의 잔액${keepIncl(m)}.${exLine}`);
+    remark(`주말 잔액: 자금계획대로 입출금된 뒤의 잔액${keepIncl(m)}.${exLine}${fcLine(m)}`);
 }
 
 function overdueTable(m: ReportModel) {
