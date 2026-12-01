@@ -1,3 +1,4 @@
+import { opsHtml } from "./remainview";
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
 import { renderClosing, splitSecs, PARTS } from "./view";
@@ -153,5 +154,26 @@ describe("단계 안 묶음 나누기(스크롤 줄이기)", () => {
   it("머리(결산 숫자 점검·결산할 해)는 한 줄로 접어 두고, 확인할 것이 있으면 그 줄에 적는다", () => {
     expect(h).toMatch(/<details class="lines chead" data-key="closing-head"><summary>2026년 결산 · [^<]*결산 숫자 점검 (\d+개 통과|<b class="is-warn">\d+개 확인 필요<\/b>)/);
     expect(h.indexOf("결산 숫자 점검</h4>")).toBeLessThan(h.indexOf('class="csteps-wrap"'));
+  });
+});
+
+describe("영업외수익을 뺀 기준: 전체 기준과 같은 장부 줄", () => {
+  const m = buildClosing(caps, {}, "20261130")!;
+  it("두 기준은 「+ 영업외수익」 줄과 그 줄에서 이어지는 합계만 다르고, 손익 줄은 장부 값 그대로 같다", () => {
+    for (const [a, b] of [[m.now, m.nowOps], [m.yearEnd, m.yearEndOps]] as const) {
+      const at = (e: typeof a, l: string) => e.steps.find((s) => s.label === l)!.amount;
+      for (const l of ["매출", "− 매출원가", "− 판관비", "= 영업이익", "− 영업외비용"]) expect(at(b, l), l).toBe(at(a, l));
+      expect(at(b, "+ 영업외수익")).toBe(0);
+      expect(at(a, "= 세전이익") - at(b, "= 세전이익")).toBe(at(a, "+ 영업외수익"));
+    }
+    expect(m.now.steps.find((s) => s.label === "매출")!.amount).toBe(m.st.revenue);
+    expect(m.nowOps.pretax).toBe(m.st.pretax - m.st.nonOpIn + m.now.dep.adj);
+  });
+  it("장부 기준(지금까지) 표가 접히지 않고 연말 어림보다 먼저, 법인세 예상 표와 같은 줄 수로 나온다", () => {
+    const h = opsHtml(m);
+    expect(h).not.toContain("<details");
+    expect(h.indexOf("장부 기준</h4>")).toBeGreaterThan(0);
+    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf("<h4>연말 어림</h4>"));
+    expect((h.match(/<tr/g) ?? []).length).toBe(2 * (m.now.steps.length + 1));
   });
 });
