@@ -12,9 +12,9 @@ const coll = collectEvent({ at: "2099-01-06T01:00:00Z", sources: 3 });
 const tr = transferEvent({ madeAt: "2099-01-06T02:00:00Z", payDate: "20990109", file: "a", items: [{ sig: "x", amount: 1000 }] });
 const wl: Worklog = { ...emptyWorklog(), events: [coll, tr],
   entries: [
-    { id: "e1", kind: "정기", date: "2099-01-06", area: "자금·출납", text: "출금", qty: [{ item: "출금", amount: 1, unit: "건" }], caseId: null, createdAt: "2099-01-06T03:00:00Z", updatedAt: t,
+    { id: "e1", kind: "정기", date: "2099-01-06", area: "자금·지급", text: "출금", qty: [{ item: "출금", amount: 1, unit: "건" }], caseId: null, createdAt: "2099-01-06T03:00:00Z", updatedAt: t,
       detail: { scope: "협력사 대금 3건", action: "금액 대조 후 이체", role: "직접 처리", trigger: "대표 지시", toldOn: "2099-01-06", evidence: [{ label: "지급요청서 12", url: "" }] } },
-    { id: "e2", kind: "정기", date: "2099-01-06", area: "회계·마감", text: coll.label, qty: [coll.qty!], caseId: null, fromEvent: coll.id, createdAt: "2099-01-06T04:00:00Z", updatedAt: t,
+    { id: "e2", kind: "정기", date: "2099-01-06", area: "회계·증빙", text: coll.label, qty: [coll.qty!], caseId: null, fromEvent: coll.id, createdAt: "2099-01-06T04:00:00Z", updatedAt: t,
       detail: { evidence: [{ label: `사이트 기록: ${coll.label}`, url: "" }] } },
   ] };
 

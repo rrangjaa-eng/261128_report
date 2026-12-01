@@ -9,8 +9,8 @@ describe("하루 흐름(테스트 자료)", () => {
   const lg = ledgerFrom([row("1", "2099-03-05T09:05:00"), row("2", "2099-03-05T09:40:00", "86"), row("3", "2099-03-05T14:10:00", "88"), row("4", "2099-03-06T09:00:00")] as never);
   const wl: Worklog = { ...emptyWorklog(),
     todos: [{ id: "a", title: "부가세 자료 정리", createdAt: "2099-03-05T01:30:00Z", updatedAt: t, doneOn: "2099-03-05", doneAt: "2099-03-05T06:00:00Z", entryId: "ea" }],
-    entries: [{ id: "ea", kind: "정기", date: "2099-03-05", area: "회계·마감", text: "부가세 자료 정리", qty: [], caseId: null, createdAt: "2099-03-05T06:00:00Z", updatedAt: t },
-      { id: "eb", kind: "이슈", date: "2099-03-05", area: "자금·출납", text: "중복 지급 확인", qty: [], caseId: null, createdAt: "2099-03-07T01:00:00Z", updatedAt: t }],
+    entries: [{ id: "ea", kind: "정기", date: "2099-03-05", area: "회계·증빙", text: "부가세 자료 정리", qty: [], caseId: null, createdAt: "2099-03-05T06:00:00Z", updatedAt: t },
+      { id: "eb", kind: "이슈", date: "2099-03-05", area: "자금·지급", text: "중복 지급 확인", qty: [], caseId: null, createdAt: "2099-03-07T01:00:00Z", updatedAt: t }],
     events: [{ id: "x", type: "이체 파일", at: "2099-03-05T02:00:00Z", date: "2099-03-05", label: "대량이체 파일 작성" } as never] };
   it("시간순, 전표는 시간대로 묶음, 완료로 생긴 일지는 한 번만, 나중에 적은 일지는 시각 없음", () => {
     const f = dayFlow(wl, lg, "2099-03-05");

@@ -61,7 +61,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   const goalsNow = () => goals[today().slice(0, 4)] ?? {};
   let loaded = false;
   const st: ViewState = { added: new Set() };
-  let part: OwnPart = "cash";
+  let part: OwnPart = "todo";
   // 찾기·거르기·정렬 상태(표마다). 다시 그려도(직접 고친 뒤 등) 그대로 둔다.
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
@@ -75,9 +75,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     const y = scrollY;
     el.innerHTML = renderOwn(data.model, st, part);
-    // 빠진 것은 부분 버튼 바로 위(숫자를 볼 때 함께 알도록), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
-    if (data.missing.length) el.querySelector(".own-seg")?.insertAdjacentHTML("beforebegin",
-      `<div class="own-missing" role="note"><b>계산에 빠진 것 ${data.missing.length}가지</b><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`);
+    // 빠진 것은 「할 일」 맨 위(먼저 보는 부분), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
+    if (data.missing.length) el.querySelector('.opart[data-opart="todo"]')?.insertAdjacentHTML("afterbegin",
+      `<details class="own-missing" role="note"><summary><b>계산에 빠진 것 ${data.missing.length}가지</b> <span class="meta">눌러서 보기</span></summary><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`);
     el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
       `<form class="own-set no-print" id="own-set"><label for="own-min">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
     // 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선).
@@ -85,7 +85,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (ls.length) el.querySelector("#own-set")?.insertAdjacentHTML("afterend",
       `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption>차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
         `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${won(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
-          x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 넣은 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 씁니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 갚을 날짜를 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
+          x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 넣은 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 씁니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
     ft.applyAll();
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
@@ -182,8 +182,6 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (seg && (OWN_PARTS as readonly (readonly string[])[]).some(([k]) => k === seg.dataset.opart)) {
       part = seg.dataset.opart as OwnPart;
       showPart(el, part);
-      // 버튼으로 바꾸면 주소의 항목 표시는 지운다(새로고침 때 엉뚱한 부분으로 가지 않게).
-      if (location.hash !== "#own") history.replaceState(null, "", "#own");
     }
   });
   el.addEventListener("change", (e) => {
@@ -243,6 +241,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
     state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState }),
     fixes: () => fixes,
+    /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
+    setPart(p: OwnPart) { part = p; showPart(el, p); },
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
     reloadSettings() { loaded = false; },

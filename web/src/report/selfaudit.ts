@@ -79,11 +79,11 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   const plan = m.fourWeeks.plan ?? [];
   const pin = S(plan.filter((p) => p.kind === "들어옴" && p.date > iso(T) && p.date <= end).map((p) => p.amount));
   const pout = S(plan.filter((p) => p.kind === "나감" && p.date > iso(T) && p.date <= end && p.date !== m.fourWeeks.payDate).map((p) => p.amount));
-  ok("본인·자금 / 4주 전망", "날마다 들어올 합 = 자금계획 입금 합", eq(S(m.fourWeeks.flows.map((f) => f.in)), pin), `${fmt(S(m.fourWeeks.flows.map((f) => f.in)))} vs ${fmt(pin)}`);
+  ok("본인·자금 / 4주 전망", "날마다 입금 예정 합 = 자금계획 입금 합", eq(S(m.fourWeeks.flows.map((f) => f.in)), pin), `${fmt(S(m.fourWeeks.flows.map((f) => f.in)))} vs ${fmt(pin)}`);
   ok("본인·자금 / 4주 전망", "날마다 나갈 합 = 자금계획 지급 합(금요일 출금 빼고)", eq(S(m.fourWeeks.flows.map((f) => f.out)), pout), `${fmt(S(m.fourWeeks.flows.map((f) => f.out)))} vs ${fmt(pout)}`);
   const pj = projectFourWeeks(m.fourWeeks, m.payouts);
   const lastEnd = pj.weeks.at(-1)!.end;
-  ok("본인·자금 / 4주 전망", "4주 끝 잔액 = 시작 + 들어올 − 나갈 − 금요일 출금", eq(lastEnd, m.fourWeeks.opening + pin - pout - pj.payTotal), `${fmt(lastEnd)}`);
+  ok("본인·자금 / 4주 전망", "4주 끝 잔액 = 시작 + 입금 예정 − 출금 예정 − 금요일 출금", eq(lastEnd, m.fourWeeks.opening + pin - pout - pj.payTotal), `${fmt(lastEnd)}`);
   const ex = m.fourWeeks.expected;
   { const u = uniq(ex.map((e) => e.id)); ok("본인·자금 / 예상 들고 남", "id 겹침 없음", u.pass, u.detail); }
   ok("본인·자금 / 예상 들고 남", "금액 0 이하 없음", ex.every((e) => e.amount > 0), `${ex.filter((e) => e.amount <= 0).length}건`);
@@ -115,15 +115,15 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   ok(t, "금액 0 이하 없음", m.unplannedRequests.every((q) => q.amount > 0));
 }
 {
-  const t = "본인·자금 / 밀린 돈";
+  const t = "본인·자금 / 연체 매출채권";
   const u = uniq(m.overdue.map((r) => r.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "지난 날 > 0, 받기로 한 날 < 오늘", m.overdue.every((r) => r.daysLate > 0 && r.dueDate < iso(T)));
   ok(t, "금액 0 이하 없음", m.overdue.every((r) => r.amount > 0));
   const arTB = tbSum((c) => /^108/.test(c));
-  ok(t, "밀린 돈 합 ≤ 시산표 외상매출금", S(m.overdue.map((r) => r.amount)) <= arTB, `${fmt(S(m.overdue.map((r) => r.amount)))} ≤ ${fmt(arTB)}`);
+  ok(t, "연체 매출채권 합 ≤ 시산표 외상매출금", S(m.overdue.map((r) => r.amount)) <= arTB, `${fmt(S(m.overdue.map((r) => r.amount)))} ≤ ${fmt(arTB)}`);
   // 그 거래처가 받아 온 것보다 더 밀린 미수(notExpected)는 일부러 예상 입금에 넣지 않는다 → 이 규칙에서 뺀다.
   const inExp = m.overdue.filter((r) => !r.notExpected);
-  ok(t, "밀린 돈마다 예상 입금에도 있음(오래 밀려 예상에서 뺀 것은 제외)", inExp.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), `예상에 넣은 것 ${inExp.length}건, 오래 밀려 뺀 것 ${m.overdue.length - inExp.length}건`);
+  ok(t, "연체 매출채권마다 예상 입금에도 있음(오래 연체돼 예상에서 뺀 것은 제외)", inExp.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), `예상에 넣은 것 ${inExp.length}건, 오래 밀려 뺀 것 ${m.overdue.length - inExp.length}건`);
   for (const r of m.overdue) { const ev = m.evidence[`ar-${r.id}`]; if (ev) ok(t, `근거 전표 합 = 금액 (${r.client})`, eq(S(ev.map((l) => l.amount)), r.amount), `${fmt(S(ev.map((l) => l.amount)))} vs ${fmt(r.amount)}`); }
 }
 {
@@ -139,7 +139,7 @@ const chain = (t: string, ms: any[], start: number | null, actual: boolean) => {
     if (prev !== null && !eq(prev + f.in - f.out - (f.deposit ?? 0), f.end)) broken.push(`${f.month}: ${fmt(prev + f.in - f.out - (f.deposit ?? 0))}≠${fmt(f.end)}`);
     prev = f.end;
   }
-  ok(t, actual ? "달초 + 들어온 − 나간 − 정기예금 = 달말(달마다 이어짐)" : "앞 달 말 + 들어올 − 나갈 = 달말", broken.length === 0, broken.slice(0, 3).join(" / ") || `${ms.length}달`);
+  ok(t, actual ? "월초 + 입금 − 출금 − 정기예금 예치 = 월말(달마다 이어짐)" : "앞 달 말 + 입금 예정 − 출금 예정 = 월말", broken.length === 0, broken.slice(0, 3).join(" / ") || `${ms.length}달`);
   const months = ms.map((f) => f.month); let cont = true;
   for (let i = 1; i < months.length; i++) { const [y, mo] = months[i - 1].split("-").map(Number); const nx = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; if (months[i] !== nx) cont = false; }
   ok(t, "달이 빠짐·겹침 없이 이어짐", cont, months.join(","));
