@@ -178,7 +178,7 @@ const recalc = makeRecalc([
     const r = lastIntegrity;
     const os = own.state();
     $("home-main").innerHTML = renderHome(os.data?.model ?? null, os.data ? os.st : null);
-    $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null));
+    $("figures").innerHTML = renderHomeFigures(homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0));
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 

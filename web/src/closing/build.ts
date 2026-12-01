@@ -16,7 +16,7 @@ import type { UseMode } from "./credits";
 import { prevYearJournal } from "../calc/prev";
 import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
-import { corpTax } from "./rules";
+import { corpTax, rule, RULE_KEYS } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { dividendPlan, type Shareholder } from "./dividend";
@@ -225,6 +225,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
     ...(badDebt.amount && !badDebtBook ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
   return {
+    lawNeeds: RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length,
     asOf, years, closingYear: year, sme, st, yearBasis, selfCheck, now, yearEnd, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
     depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule: corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines), paidTax: corpTaxPaid(st.year, lines, prior),
     credit, netIncome, surplus, surplusInputs: si, dividend, payout, distributable, budget, budgetMissing,

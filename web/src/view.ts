@@ -157,16 +157,16 @@ export function renderIntegrity(r: IntegrityReport): string {
 }
 
 // ── 현황 맨 위 숫자 줄 ──────────────────────────────────────────
-export interface HomeFigures { have: number; total: number; lastAt: string; problems: number | null; unknown: number | null; payable: number | null }
+export interface HomeFigures { have: number; total: number; lastAt: string; problems: number | null; unknown: number | null; payable: number | null; lawNeeds?: number }
 
-export function homeFigures(summaries: Summary[], r: IntegrityReport | null, payable: number | null): HomeFigures {
+export function homeFigures(summaries: Summary[], r: IntegrityReport | null, payable: number | null, lawNeeds = 0): HomeFigures {
   const total = Object.keys(ALL_SOURCES).length;
   const have = Object.keys(ALL_SOURCES).filter((k) => summaries.some((s) => s.source === k)).length;
   const lastAt = summaries.map((s) => s.updatedAt).filter(Boolean).sort().at(-1) ?? "";
-  if (!r) return { have, total, lastAt, problems: null, unknown: null, payable };
+  if (!r) return { have, total, lastAt, problems: null, unknown: null, payable, lawNeeds };
   const problems = r.checks.filter((c) => c.status === "fail").length + (r.unreadable.length ? 1 : 0);
   const unknown = r.checks.filter((c) => c.status === "unknown").length;
-  return { have, total, lastAt, problems, unknown, payable };
+  return { have, total, lastAt, problems, unknown, payable, lawNeeds };
 }
 
 export function renderHomeFigures(f: HomeFigures): string {
@@ -175,6 +175,6 @@ export function renderHomeFigures(f: HomeFigures): string {
   return `<dl class="figs">${[
     fig("모은 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : "", "#data"),
     fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `확인 못 함 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : "", "#data"),
-    fig("법인세 더 낼 돈", "연말 어림", f.payable === null ? "—" : `${Math.round(f.payable).toLocaleString("ko-KR")}원`, "", "#closing"),
+    fig("법인세 더 낼 돈", f.lawNeeds ? `연말 어림 · 세법 기준 ${f.lawNeeds}개 확인 필요` : "연말 어림", f.payable === null ? "—" : `${Math.round(f.payable).toLocaleString("ko-KR")}원`, f.lawNeeds ? " is-warn" : "", "#closing"),
   ].join("")}</dl>`;
 }
