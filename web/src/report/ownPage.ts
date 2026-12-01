@@ -9,7 +9,7 @@ import { esc, won } from "./format";
 import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
 import type { PayoutCheckStore } from "../payouts/checks";
-import { LOAN_DUE_KEY, readLoanDue, type LoanDue } from "../calc/loans";
+import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 
 const MIN_CASH = "minCash";
@@ -56,6 +56,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let all: Captures = {};
   let minCash: number | null = null;
   let loanDue: LoanDue = {};
+  let loanState: LoanStates = {};
   let goals: TeamTargets = {};
   const goalsNow = () => goals[today().slice(0, 4)] ?? {};
   let loaded = false;
@@ -83,8 +84,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const ls = data.model.loans ?? [];
     if (ls.length) el.querySelector("#own-set")?.insertAdjacentHTML("afterend",
       `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption>차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
-        `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${won(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"><span class="sub">${
-          x.dueFrom === "입력" ? "직접 넣은 만기일" : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">비워 두면 위하고 차입금현황의 만기일을 씁니다. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
+        `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${won(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
+          x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 넣은 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 씁니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 갚을 날짜를 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
     ft.applyAll();
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
@@ -96,7 +97,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 점검 줄(tr[data-check]) 바로 아래 줄에 「건별로 보기」가 있다.
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
-    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue }); }
+    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
@@ -219,8 +220,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       e.preventDefault();
       const next: LoanDue = {};
       f.querySelectorAll<HTMLInputElement>("input[name^='due:']").forEach((i) => { const k = i.name.slice(4), d = i.value.replace(/-/g, ""); if (k && /^\d{8}$/.test(d)) next[k] = d; });
-      loanDue = next;
+      const ns: LoanStates = {};
+      f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (next[k] && (i.value === "예정" || i.value === "상환")) ns[k] = i.value; });
+      loanDue = next; loanState = ns;
       await backend.set(LOAN_DUE_KEY, loanDue).catch(() => {});
+      await backend.set(LOAN_STATE_KEY, loanState).catch(() => {});
       rebuild(true);
       onChange("settings");
       return;
@@ -237,7 +241,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
-    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue }),
+    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState }),
     fixes: () => fixes,
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
@@ -249,6 +253,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (!loaded) {
         const v = await backend.get(MIN_CASH).catch(() => null); minCash = typeof v === "number" ? v : null;
         loanDue = readLoanDue(await backend.get(LOAN_DUE_KEY).catch(() => null));
+        loanState = readLoanState(await backend.get(LOAN_STATE_KEY).catch(() => null));
         const g = await backend.get(TEAM_TARGETS).catch(() => null); goals = g && typeof g === "object" ? (g as TeamTargets) : {};
         loaded = true;
       }
