@@ -55,13 +55,15 @@ describe("연간 보고", () => {
   });
 });
 
-describe("주간 보고 제목에 기간(사용자 2026-12-02)", () => {
-  it("주간 자금 보고·주간 경영관리 보고 제목에 그 주 기간", async () => {
+describe("주간 보고 제목에 기간(사용자 2026-12-02: 월간·연간과 같은 꼴)", () => {
+  it("「2026년 12월 1주차 주간 자금 보고」: 그 주 목요일이 든 달의 몇째 주", async () => {
     const { makeSample } = await import("../mock/sample");
-    const { renderCeoWeek, weekSpan, nb } = await import("./docs");
-    const m = makeSample(), w = m.fourWeeks.weeks[0];
-    expect(renderCeoWeek(m, { added: new Set() })).toContain(`<h1 class="kdoc-title">주간 자금 보고(${nb(weekSpan(w.from, w.to))})</h1>`);
-    expect(weekSpan("2026-11-30", "2026-12-06")).toBe("2026. 11. 30.~12. 6.");
-    expect(weekSpan("2026-12-28", "2027-01-03")).toBe("2026. 12. 28.~2027. 1. 3.");
+    const { renderCeoWeek, weekLabel } = await import("./docs");
+    const m = makeSample();
+    expect(renderCeoWeek(m, { added: new Set() })).toContain(`<h1 class="kdoc-title">${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고</h1>`);
+    expect(weekLabel("2026-11-30")).toBe("2026년 12월 1주차");   // 목요일 12.3
+    expect(weekLabel("2026-11-23")).toBe("2026년 11월 4주차");   // 목요일 11.26
+    expect(weekLabel("2026-12-28")).toBe("2026년 12월 5주차");   // 목요일 12.31
+    expect(weekLabel("2027-01-01")).toBe("2026년 12월 5주차");   // 금요일이어도 그 주 목요일 기준
   });
 });
