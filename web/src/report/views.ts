@@ -136,7 +136,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
-  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", seen: "확인함" };
+  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", seen: "내용 보고 확인" };
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";
@@ -251,7 +251,7 @@ ${table(["프로젝트", "계약 · 예산|n", "수익률(장부)|n", ""], projR
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
 <p class="meta">어긋남 ${fails.length} · 확인 못 함 ${unknowns.length} · 통과 ${oks.length}</p>
-<p class="meta no-print">「건별로 보기」에서 [잇기]·[짝 고르기]·[날짜 넣기]·[확인함]으로 직접 고칠 수 있습니다. 장부 값은 바뀌지 않고, 고친 것은 「직접 정한 것」에서 되돌릴 수 있습니다.</p>
+<p class="meta no-print">「건별로 보기」에서 [잇기]·[짝 고르기]·[날짜 넣기]·[내용 보고 확인]을 누르면 그 건의 원자료와 고를 후보가 나란히 나옵니다. 장부 값은 바뀌지 않고, 고친 것은 「직접 정한 것」에서 되돌릴 수 있습니다.</p>
 ${fails.length + unknowns.length ? `<ul class="check-list">${[...fails, ...unknowns].map(checkLi).join("")}</ul>` : `<p>모두 통과했습니다.</p>`}
 ${mineChecks.length ? `<ul class="check-list">${mineChecks.map(checkLi).join("")}</ul>` : ""}
 ${oks.length ? `<details class="more"><summary>통과 ${oks.length}개 보기</summary><ul class="check-list">${oks.map(checkLi).join("")}</ul></details>` : ""}
