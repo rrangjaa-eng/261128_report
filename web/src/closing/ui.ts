@@ -5,7 +5,7 @@ import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renderClosing, type Part } from "./view";
 import type { ClosingModel } from "./build";
-import { buildTaxes, renderTaxes } from "./taxes";
+import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
 import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
@@ -110,6 +110,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   let captures: Captures = {};
   let today = todaySeoul();
   let part: Part = "tax";
+  let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
   // 본인 확인표가 계산한 6개월 자금 전망의 가장 낮은 잔액(배당 판단 「함께 본 것」). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
@@ -132,7 +133,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     let payHtml: string;
-    try { payHtml = renderTaxes(buildTaxes(captures, today, m.schedule)); }
+    try { taxesM = buildTaxes(captures, today, m.schedule); payHtml = renderTaxes(taxesM); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
     // 예상과 실제 대조: 한 해가 안 끝난 장부일 때 그달의 연말 어림을 한 줄 남긴다(같은 달은 마지막 값, 값이 같으면 다시 쓰지 않음).
     let log = ((await backend.get(ESTLOG).catch(() => undefined)) as EstimateLog[] | undefined) ?? [];
@@ -277,7 +278,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     } finally { btn.disabled = false; }
   });
   /** 그린 뒤 결산 모델(없으면 null)을 돌려준다 — 현황 화면 요약 숫자에 씀. */
-  return { show: async (c: Captures, day = todaySeoul()) => {
+  return { taxes: () => taxesM, show: async (c: Captures, day = todaySeoul()) => {
     captures = c; today = day; await draw();
     // 스스로 확인: 1월·7월 첫 열기, 또는 결산 해 값이 「확인 필요」인데 그 해로 전부 받은 적이 없을 때(하루 한 번까지).
     if (model) {

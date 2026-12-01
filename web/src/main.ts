@@ -16,6 +16,7 @@ import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
+import { adviceKind, mountToday, type TodayItem } from "./today";
 import { mountCosts } from "./costs/ui";
 import { factsFrom } from "./worklog/facts";
 import { ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
@@ -43,7 +44,7 @@ const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
-  onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); },
+  onChange: () => { const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); drawToday(); },
   // 일지 적기 서랍: 어느 화면에서든 열고, 저장하면 닫고 한 줄 알림(지금 화면을 떠나지 않음)
   drawer: { body: document.getElementById("log-drawer-body")!,
     show: (on) => { logDrawer.classList.toggle("open", on); logDrawer.setAttribute("aria-hidden", String(!on)); },
@@ -52,6 +53,26 @@ const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
   projects: () => [...(own.state().data?.model?.projects ?? [])].sort((a, b) => (a.id < b.id ? 1 : -1)).map((x) => ({ id: x.id, name: x.name })),
 });
 document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
+// 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
+const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id));
+function drawToday() {
+  const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
+  const items: TodayItem[] = [];
+  for (const [i, a] of (m?.advice ?? []).entries()) { const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
+  if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
+    items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
+  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 쓰는 세율·한도 값입니다. 숫자 칸으로 바로 고칩니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
+  const d30 = new Date(Date.parse(t + "T00:00:00Z") + 30 * 864e5).toISOString().slice(0, 10);
+  for (const x of closing.taxes()?.due ?? []) {
+    const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+    if (x.state === "냄" || d > d30) continue;
+    items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 모름" : `${x.amount.toLocaleString("ko-KR")}원`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
+  }
+  const wt = worklog.todos();
+  for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
+  today.show(items, t, wt.doneToday);
+  shell.badge("today", items.length ? String(items.length) : "");
+}
 addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(); });
 /** 화면 아래 한 줄 알림(잠깐 보이고 사라짐). */
 function toast(msg: string) {
@@ -210,8 +231,7 @@ const recalc = makeRecalc([
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
     $("figures").innerHTML = renderHomeFigures(hf);
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
-    const adv = own.state().data?.model.advice ?? [];
-    shell.badge("today", adv.length ? String(adv.length) : "");
+    drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", hf.problems ? String(hf.problems) : "");
     shell.asOf(hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함", hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");

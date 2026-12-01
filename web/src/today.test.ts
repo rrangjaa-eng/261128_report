@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { adviceKind, groupOf, renderToday } from "./today";
+
+describe("오늘 할 일(2026-12-01 시안)", () => {
+  const t = "2026-12-01";   // 화요일
+  it("기한이 있으면 기한으로, 없으면 급한 정도로 묶는다", () => {
+    expect(groupOf({ due: "2026-11-30" }, t)).toBe("오늘");
+    expect(groupOf({ due: "2026-12-06" }, t)).toBe("이번 주");   // 일요일까지
+    expect(groupOf({ due: "2026-12-07" }, t)).toBe("나중");
+    expect(groupOf({ level: "주의" }, t)).toBe("오늘");
+    expect(groupOf({ level: "확인" }, t)).toBe("이번 주");
+    expect(groupOf({ level: "참고" }, t)).toBe("나중");
+  });
+  it("확인할 것의 ref로 종류를 정한다", () => {
+    expect(adviceKind("ar-x").kind).toBe("미수");
+    expect(adviceKind("fw-low").kind).toBe("자금");
+    expect(adviceKind("o-check").kind).toBe("점검");
+    expect(adviceKind("proj-26014").kind).toBe("손익·프로젝트");
+  });
+  it("거르기·끝내기 단추와 지난 기한 표시", () => {
+    const h = renderToday([{ id: "a", kind: "일지", title: "증빙 받기", due: "2026-11-28", acts: [{ label: "끝내기", todo: "a" }] },
+      { id: "b", kind: "세금", title: "원천세 납부", due: "2026-12-10", acts: [{ label: "보기", hash: "#closing/pay" }] }], t, 2, "all");
+    expect(h).toContain("미처리 2건 · 오늘 끝낸 일 2건");
+    expect(h).toContain("11/28(토) 지남");
+    expect(h).toContain('data-todo-done="a"');
+    expect(h).toContain('data-tf="보고·세금"');
+    expect(renderToday([], t, 0, "all")).toContain("지금 할 일이 없습니다");
+  });
+});

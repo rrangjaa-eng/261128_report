@@ -35,7 +35,13 @@ const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul"
 
 export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; homeAlert(): string;
   /** 어느 화면에서든 일지 적기(서랍). 업무일지 기록 화면이면 그 칸으로 간다. */
-  openDrawer(): void; closeDrawer(): void; todayCount(): number }
+  openDrawer(): void; closeDrawer(): void; todayCount(): number;
+  /** 오늘 할 일 화면에 올릴 할 일(안 끝난 것)과 오늘 끝낸 수. */
+  todos(): { open: Todo[]; doneToday: number };
+  /** 할 일 끝내기: 서랍에 그 일을 채워 연다(저장하면 일지 하나 + 할 일 완료). */
+  finishTodo(id: string): void;
+  /** 그 지급일의 대량이체 파일을 이미 만들었는지(사이트 기록). */
+  madeTransfer(payDate: string): boolean }
 /** 일지 적기 서랍(사이트 틀, 2026-12-01). */
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
 
@@ -524,10 +530,10 @@ ${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? caseP
     dr.innerHTML = drOpen ? `<div class="wl wl-drawer">${drNote ? `<p class="tool-msg" role="status">${esc(drNote)}</p>` : ""}${writeForm()}</div>` : "";
     if (drOpen) setTimeout(() => dr.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0);
   }
-  function openDrawer() {
-    if (location.hash.startsWith("#log") && part() === "write") { goWrite({}); return; }
-    if (!dr) { location.hash = "#log/write"; return; }
-    editing = null; prefill = {}; drNote = ""; drOpen = true; dr && opts.drawer!.show(true); renderDrawer();
+  function openDrawer(pre: typeof prefill = {}) {
+    if (location.hash.startsWith("#log") && part() === "write") { goWrite(pre); return; }
+    if (!dr) { goWrite(pre); return; }
+    editing = null; prefill = pre; drNote = ""; drOpen = true; dr && opts.drawer!.show(true); renderDrawer();
   }
   function closeDrawer() { if (!dr || !drOpen) return; drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer(); }
   function goWrite(pre: typeof prefill) { prefill = pre; editing = null; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
@@ -778,7 +784,10 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });
   return {
-    store, ready, openDrawer, closeDrawer,
+    store, ready, openDrawer: () => openDrawer(), closeDrawer,
+    todos: () => { const t = today(), L = todoList(wl, t); return { open: L.open.filter((x) => !x.fromRoutine || !x.due || x.due <= addDays(t, 7)), doneToday: L.done.filter((x) => x.doneOn === t).length }; },
+    madeTransfer: (pd) => (wl.events ?? []).some((e) => e.type === "이체 파일" && e.due === pd),
+    finishTodo(id) { const td = wl.todos.find((x) => x.id === id && !x.doneOn); if (td) openDrawer({ todoId: td.id, text: td.title, caseId: td.caseId ?? null, ...(td.kind ? { kind: td.kind } : {}), ...(td.area ? { area: td.area } : {}) }); },
     todayCount: () => wl.entries.filter((e) => !e.deleted && e.date === today()).length,
     setData(f: FactsOf | null) { facts = f; setFacts(f); if (location.hash.startsWith("#log")) render(); },
     async update(f) { await ready; const next = f(wl); if (next !== wl) await commit(next); },
