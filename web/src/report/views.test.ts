@@ -114,21 +114,23 @@ describe("지급 요청 대조", () => {
     expect(own).toContain("요청 금액 12,100,000");
     expect(own).toContain("김민수 <span class=\"nowrap\">11/24</span>");
     const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 지급요청서 칸 없음(사용자 2026-11-30)
-    expect(h).toContain(">연말 시상식</a></td><td>음향 · 무대 음향 장비·기사</td>");   // 프로젝트와 품목·세부사항을 나눠서
+    expect(h).toContain("><span class=\"pno\">[P2611]</span> 연말 시상식</a></td><td>음향 · 무대 음향 장비·기사</td>");   // 프로젝트와 품목·세부사항을 나눠서
     expect(h).not.toContain("지급요청서");
     expect(renderCeoWeek(m, { added: new Set() })).not.toContain("확인 필요 사항");   // 대표 보고엔 확인 필요 사항 없음(사용자 2026-11-30)
   });
 });
 
 describe("프로젝트 예산", () => {
-  it("남은 예산·예산 넘음·장부 원가", async () => {
+  it("남은 예산·장부 원가(예산 넘음은 문제로 안 봄)", async () => {
     const { projectBudget } = await import("./derive");
     const m = makeSample();
     const p = (id: string) => projectBudget(m.projects.find((x) => x.id === id)!);
-    expect(p("P2604")).toMatchObject({ remain: 14_000_000, over: 0 });
-    expect(p("P2611")).toMatchObject({ remain: 0, over: 14_000_000 });
+    expect(p("P2604")).toMatchObject({ remain: 14_000_000 });
+    expect(p("P2611")).toMatchObject({ remain: 0 });
     expect(p("P2601")).toMatchObject({ remain: 0, spent: 133_000_000 });   // 원가는 장부에 적힌 것만
-    expect(renderOwn(m, { added: new Set() })).toContain("예산 넘음 14,000,000");
+    const html = renderOwn(m, { added: new Set() });
+    expect(html).not.toContain("예산 넘음");
+    expect(html).toContain("남은 예산");
   });
   it("예상 금액은 확정 잔액에 들어가지 않고 따로 쌓인다", () => {
     const m = makeSample();
@@ -171,10 +173,10 @@ describe("출금 표: 프로젝트와 내용", () => {
     const p = m.payouts[0];
     p.request!.reason = "[엉뚱] 사유 글자";                 // 사유 글자는 쓰지 않는다
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain(`href="#own/proj-P2611">연말 시상식</a></td><td>음향 · 무대 음향 장비·기사</td>`);
+    expect(h).toContain(`href="#own/proj-P2611"><span class="pno">[P2611]</span> 연말 시상식</a></td><td>음향 · 무대 음향 장비·기사</td>`);
     expect(h).not.toContain("엉뚱");
     p.request!.project = { code: "X999", name: "모르는 프로젝트" };   // 코드가 없는 프로젝트는 링크 없이 이름만
-    expect(renderCeoWeek(m, { added: new Set() })).toContain("<td>모르는 프로젝트</td>");
+    expect(renderCeoWeek(m, { added: new Set() })).toContain(`<td><span class="pno">[X999]</span> 모르는 프로젝트</td>`);
   });
 });
 

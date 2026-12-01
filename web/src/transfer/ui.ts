@@ -8,6 +8,7 @@ import { HEADER, SHEET } from "./bank";
 import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type Blocked, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
 import { textSheetXlsx } from "./xlsx";
+import type { PayoutCheckStore } from "../payouts/checks";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const won = (n: number) => n.toLocaleString("ko-KR");
@@ -74,19 +75,25 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
   return { parts: ps as Record<string, { rows: RawRow[] }>, at };
 }
 
-export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void }) {
+/** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. */
+export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void }) {
   let all: Captures = {};
   const s: TransferState = { payDate: comingFriday(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), book: null, bookError: "", log: [], now: new Date().toISOString(), done: "" };
   const refresh = () => {
     const { parts, at } = planParts(all);
     const r = payoutsOn(parts, s.payDate);
     Object.assign(s, { picks: r.picks, unreadable: r.unreadable, planAt: at, now: new Date().toISOString() });
+    if (d.checks) { const off = d.checks.off(s.payDate); s.unchecked = new Set(r.picks.filter((p) => off.has(p.key)).map((p) => p.id)); }
     el.innerHTML = renderTransfer(s);
   };
   el.addEventListener("change", async (e) => {
     const t = e.target as HTMLInputElement;
     s.done = "";
-    if (t.dataset.pick) { if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick); }
+    if (t.dataset.pick) {
+      if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick);
+      const p = s.picks.find((x) => x.id === t.dataset.pick);
+      if (p && d.checks) { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
+    }
     else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); } }
     else if (t.id === "pay-book") {
       const f = t.files?.[0];

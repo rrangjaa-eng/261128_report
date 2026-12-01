@@ -77,7 +77,7 @@ export interface ProjectResult {
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
   /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
-  old?: { client: string; eventDate: string | null };
+  old?: { client: string; eventDate: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
 }
 
 /** 지급 요청서의 대표(사장님) 승인이 끝났는지. 끝난 건은 이미 출금된 건이다(사용자 규칙 2026-11-30). */

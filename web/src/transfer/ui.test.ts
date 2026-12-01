@@ -4,7 +4,7 @@ import { readAccountBook } from "./accounts";
 import type { TransferPick } from "./build";
 
 const pk = (id: string, code: string, name: string, amount: number): TransferPick =>
-  ({ id, sig: id, date: "20261204", tradeCode: code, tradeName: name, itemName: "외주비", amount });
+  ({ id, key: id, sig: id, date: "20261204", tradeCode: code, tradeName: name, itemName: "외주비", amount });
 const base = (o: Partial<TransferState> = {}): TransferState => ({
   payDate: "20261204", picks: [pk("a", "101", "가상무대", 1_000), pk("b", "", "가상없음", 500)], unreadable: 0, planAt: "x",
   unchecked: new Set(), book: null, bookError: "", log: [], now: "2026-12-01T00:00:00.000Z", done: "", ...o,

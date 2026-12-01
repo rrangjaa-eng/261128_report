@@ -10,8 +10,6 @@ export interface AdviceInput {
   months?: { lowest: { date: string; balance: number } | null };
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
-  /** closed: 끝난 프로젝트(관리팀·대표 승인). 끝난 것은 예산을 넘었을 때만 알린다. */
-  projects?: { code: string; name: string; cost: number; budgetUse: number | null; plan: { budget: number | null }; closed?: boolean }[];
   receivables?: { tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
   uninvoiced?: { code: string; name: string; eventDate: string; days: number }[];
   requestsNotInPlan?: { payId: string; partner: string; amount: number }[];
@@ -27,7 +25,6 @@ export interface AdviceRules {
   minCash: number | null;
   agingDays?: number;      // 기본 60일
   invoiceDays?: number;    // 기본 7일
-  budgetWarn?: number;     // 기본 0.9
 }
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
@@ -35,7 +32,7 @@ const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
 export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
-  const agingDays = rules.agingDays ?? 60, invoiceDays = rules.invoiceDays ?? 7, budgetWarn = rules.budgetWarn ?? 0.9;
+  const agingDays = rules.agingDays ?? 60, invoiceDays = rules.invoiceDays ?? 7;
   const out: Advice[] = [];
   const checkAdvice: Advice[] = [];
 
@@ -51,11 +48,6 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
     }
   }
 
-  for (const p of inp.projects ?? []) {
-    if (p.budgetUse === null || p.plan.budget === null) continue;
-    if (p.budgetUse > 1) out.push({ id: `budget:${p.code}`, level: "주의", text: `[${p.code}] ${p.name} 실제 원가 ${won(p.cost)}가 실행가 ${won(p.plan.budget)}를 넘었습니다.` });
-    else if (p.budgetUse > budgetWarn && !p.closed) out.push({ id: `budget:${p.code}`, level: "확인", text: `[${p.code}] ${p.name} 실제 원가가 실행가의 ${Math.round(p.budgetUse * 100)}%입니다.` });
-  }
 
   for (const t of inp.receivables ?? []) {
     const late = t.open.filter((o) => o.ageDays !== null && o.ageDays > agingDays);

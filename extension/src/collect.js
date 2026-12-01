@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { sameAsThisYear, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
@@ -296,6 +296,15 @@ export function makeCollector({ replaceSources }) {
       }
       if (!ended) throw new Error(`${MAX_PAGES}쪽을 넘겨도 끝이 나오지 않았습니다`);
       if (last !== null && last !== 1) throw new Error(`마지막 번호가 ${last}입니다(1까지 와야 함). 이번 목록은 저장하지 않았습니다`);
+      if (gyear && store !== source) {
+        // 주소가 아니라 내용으로 확인한다: 올해 목록과 같으면 내년 목록이 아니다. 저장하지 않고, 예전에 잘못 저장된 것도 비운다.
+        const all = (await chrome.storage.local.get("captures")).captures || {};
+        const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
+        if (sameAsThisYear(flat(parts), flat(all[source]?.parts))) {
+          await replaceSources({ [store]: {} });
+          throw new Error(`${gyear}년 목록을 받지 못했습니다(인트라넷이 올해 목록을 돌려줌). 내년 목록은 비워 두었습니다`);
+        }
+      }
       await replaceSources({ [store]: parts });
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});

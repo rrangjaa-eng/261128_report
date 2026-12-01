@@ -4,6 +4,7 @@ import type { ReportModel } from "./model";
 import { hasBudget, projectBudget, projectRates, profitOf, rate, sum } from "./derive";
 import { day, esc, md, month, pct, ratio, won } from "./format";
 
+import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { CAT_HOW, eventsText, expectedByCat, monthCell, payoutsOf, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
@@ -94,6 +95,49 @@ ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], u
 </details>`;
 }
 
+/** 프로젝트 이익 차이(인트라넷 ↔ 장부) 원인별(예전 CEO_REPORT 경영관리 칸을 따름). 장부가 기준, 인트라넷 이익은 대어 보는 값만.
+ *  수익 금액 차이 = 장부 이익 − 인트라넷 이익. 원인별 금액을 더하면 그 차이와 같고, 펼치면 인트라넷 이익 ± 원인 = 장부 이익으로 보인다. */
+function gapOwn(m: ReportModel): string {
+  const g = m.profitGap;
+  if (!g) return "";
+  const sg = (v: number) => (v > 0 ? "+" : "") + won(v);
+  const rate = (p: number, base: number) => (base ? pct(p / base) : "–");
+  const diffRows = g.rows.filter((r) => r.diff);
+  const sI = g.rows.reduce((a, r) => a + r.iProfit, 0), sB = g.rows.reduce((a, r) => a + r.bProfit, 0);
+  const ex = g.excluded;
+  const fixKeys = new Set(g.summary.filter((c) => c.stays === "고치면 없어짐").map((c) => c.key));
+  const fixN = diffRows.filter((r) => r.parts.some((p) => fixKeys.has(p.key))).length;
+  const bridge = (r: (typeof g.rows)[number]) => `<table class="ev gap-bridge"><tbody>
+<tr><td>인트라넷 이익 <span class="sub">견적 ${won(r.quote)} − 실행가 ${won(r.budget)}</span></td><td class="n">${won(r.iProfit)}</td></tr>
+${r.parts.map((p) => `<tr><td>${p.amount > 0 ? "더함" : "뺌"} · ${esc(p.name)}</td><td class="n">${sg(p.amount)}</td></tr>`).join("")}
+<tr><th>= 장부 이익 <span class="sub">장부 매출 ${won(r.revenue)} − 장부 원가 ${won(r.cost)}</span></th><td class="n"><b>${won(r.bProfit)}</b></td></tr>
+<tr><td>수익 금액 차이(장부 − 인트라넷) = 위 더함·뺌의 합</td><td class="n">${sg(r.diff)}</td></tr>
+</tbody></table>${r.note ? `<p class="meta">${esc(r.note)}</p>` : ""}`;
+  const un = g.unassigned;
+  return `<h3 id="r-gap">인트라넷 이익과 장부 이익의 수익 금액 차이</h3>
+<p class="meta">인트라넷 이익(견적 − 실행가)과 장부 이익(장부 매출 − 장부 원가)을 프로젝트마다 견줍니다. 견준 ${g.rows.length}개: 인트라넷 이익 ${won(sI)}원, 장부 이익 ${won(sB)}원, 수익 금액 차이 <b>${sg(sB - sI)}원</b>. 그중 ${diffRows.length}개가 다릅니다.${ex.n ? ` 관리팀 승인까지 끝난 ${ex.n}개는 정산이 끝나 뺐습니다.` : ""}${fixN ? ` <span class="warn">장부를 고치면 없어지는 차이가 ${fixN}개 프로젝트에 있습니다.</span>` : ""}${g.balanced ? "" : ` <span class="bad">원인별 합이 차이와 어긋난 줄이 있습니다.</span>`}</p>
+<details class="how"><summary>계산 방법</summary><p class="meta">기준은 장부입니다. 인트라넷 이익(견적금액, 없으면 사전견적 − 실행가)은 대어 보는 값으로만 쓰고 보고 숫자에는 넣지 않습니다. 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(해를 넘긴 것은 작년 몫 포함). 수익 금액 차이 = 장부 이익 − 인트라넷 이익(+면 장부 이익이 더 큼). 이 차이를 원인별로 나누며 더하면 원 단위로 같습니다. 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만, 부가세를 뺀(÷1.1) 금액으로 원가 차이가 남는 만큼만 넣습니다. 한 프로젝트에 원인이 여럿이면 금액을 나눠 넣어 프로젝트 수는 겹칩니다. 수익률 = 이익 ÷ 견적(인트라넷) 또는 장부 매출(장부).</p></details>
+${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c) => `<tr><td>${c.stays === "고치면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${sg(c.amount)}</td></tr>`),
+  `<tr><th>합계 = 장부 이익 ${won(sB)} − 인트라넷 이익 ${won(sI)}</th><td class="n">${diffRows.length}</td><td class="n">${sg(sB - sI)}</td></tr>`)}
+${diffRows.length ? `<h3>프로젝트별 수익 금액 차이와 까닭</h3>
+${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k: "fix", label: "고치면 없어짐", n: fixN }, ...g.summary.map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length }))].filter((c) => c.k === "all" || c.n), find: "이름·코드·까닭", limit: 30, stack: true },
+  table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("인트라넷 이익", "ip")}|n`, `${ftSort("장부 이익", "bp")}|n`, `${ftSort("수익 금액 차이(장부−인트라넷)", "diff")}|n`, ""], diffRows.map((r) => {
+  const why = r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · ");
+  const k = [...r.parts.map((p) => p.key), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];
+  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 끝남" : ""}</span></td><td class="n" data-l="인트라넷 이익">${won(r.iProfit)}<span class="sub">수익률 ${rate(r.iProfit, r.quote)}</span></td><td class="n" data-l="장부 이익">${won(r.bProfit)}<span class="sub">수익률 ${rate(r.bProfit, r.revenue)}</span></td><td class="n" data-l="수익 금액 차이"><b>${sg(r.diff)}</b></td><td class="n c-ev"><a href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
+<tr class="ft-sub gap-sub"><td colspan="6"><details><summary>까닭: ${esc(why)}</summary>${bridge(r)}</details></td></tr>`;
+})))}` : ""}
+<details class="more"><summary>장부를 다 정리해도 인트라넷 이익과 회사 영업이익이 다른 까닭</summary>
+${table(["무엇", "왜 다른가"], [
+  `<tr><td>판관비(급여·사무실·공통 경비)</td><td>인트라넷 이익에는 없음. 회사 영업이익은 프로젝트 이익에서 이것을 더 뺀 돈이라, 장부가 다 맞아도 인트라넷 이익이 늘 더 큼. 금액은 「매출·이익」의 판매비와관리비</td></tr>`,
+  `<tr><td>프로젝트 코드가 없는 원가·매출</td><td>회사 전체에는 있지만 프로젝트별 이익에서는 빠짐: 원가 ${won(un.cost)}원 · 매출 ${won(un.revenue)}원(${un.lines}줄). 어느 프로젝트 몫인지 몰라 위에 나누지 않음. 위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어짐</td></tr>`,
+  `<tr><td>기간</td><td>인트라넷은 프로젝트 전체를 한 번에, 장부는 전표 날짜의 해에 넣음. 해를 넘긴 프로젝트는 작년 분개장 몫을 더해 견줌</td></tr>`,
+  `<tr><td>장부에만 있는 손익</td><td>프로젝트가 아닌 매출·원가, 감가상각, 이자 같은 것은 인트라넷에 없음</td></tr>`,
+])}
+</details>
+${g.uncompared.length ? `<details class="more"><summary>견주지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
+}
+
 export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash"): string {
   const pj = projection(m, st);
   const y = m.asOf.slice(0, 4);
@@ -117,26 +161,32 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
     fig("약속일 지난 미수", `${m.overdue.length}건`, wonU(sum(m.overdue)), "ar", m.overdue.length ? " is-warn" : ""),
   ].join("")}</dl>`;
 
-  // ── 확인할 것: 주의 → 확인 → 참고, 앞 5개만 보이고 나머지는 펼침 ──
+  // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
   const adv = [...m.advice].sort((a, b) => LEVEL_ORDER[a.level ?? "확인"] - LEVEL_ORDER[b.level ?? "확인"]);
-  const advLi = (a: (typeof adv)[number]) => `<li class="todo is-${a.level === "주의" ? "bad" : a.level === "참고" ? "info" : "warn"}"><span class="todo-tag">${esc(a.level ?? "확인")}</span><span class="todo-text">${esc(a.text)}</span>${own(a.ref, a.figure === null ? "보기" : `${won(a.figure)}원`)}</li>`;
-  const todo = adv.length ? `<section class="own-todo" id="r-o-advice"><h2>확인할 것 <span class="meta">${adv.length}건</span></h2><ul class="todo-list">${adv.slice(0, 5).map(advLi).join("")}</ul>${adv.length > 5 ? `<details class="todo-more"><summary>나머지 ${adv.length - 5}건 더 보기</summary><ul class="todo-list">${adv.slice(5).map(advLi).join("")}</ul></details>` : ""}</section>` : "";
+  const areaOf = (r: string) => (/^(fw-|ar|req|ap|pay|acct)/.test(r) ? ["cash", "자금"] : r.startsWith("proj-") ? ["proj", "프로젝트"] : r === "o-check" ? ["check", "점검"] : r === "o-advice" ? ["etc", "기타"] : ["pl", "매출·이익"]) as [string, string];
+  const lvCls = (l?: string) => (l === "주의" ? "bad" : l === "참고" ? "info" : "warn");
+  const advTr = (a: (typeof adv)[number]) => { const [ak, al] = areaOf(a.ref), lv = a.level ?? "확인";
+    return `<tr${ftAttrs({ k: [lv], g: ak, q: `${lv} ${al} ${a.text}`, s: { lv: LEVEL_ORDER[lv], area: al, txt: a.text, amt: a.figure } })} class="todo-row is-${lvCls(lv)}"><td class="c-tag"><span class="todo-tag">${esc(lv)}</span></td><td class="c-area">${esc(al)}</td><td class="todo-text">${esc(a.text)}</td><td class="n c-go">${own(a.ref, a.figure === null ? "보기" : `${won(a.figure)}원`)}</td></tr>`; };
+  const lvN = (l: string) => adv.filter((a) => (a.level ?? "확인") === l).length;
+  const areas = [...new Map(adv.map((a) => areaOf(a.ref))).entries()];
+  const todo = adv.length ? `<section class="own-todo" id="r-o-advice"><h2>확인할 것</h2>${ftWrap("advice", { chips: [{ k: "all", label: "전체", n: adv.length }, ...(["주의", "확인", "참고"] as const).filter(lvN).map((l) => ({ k: l, label: l, n: lvN(l) }))], group: areas.length > 1 ? { label: "분야", options: areas } : undefined, find: "내용·거래처·코드", limit: 5, stack: true },
+    table([ftSort("구분", "lv", 1), ftSort("분야", "area", 1), ftSort("내용", "txt", 1), `${ftSort("금액", "amt")}|n`], adv.map(advTr)))}</section>` : "";
 
   const seg = OWN_PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-opart="${k}" aria-pressed="${k === part}">${t}${k === "check" && fails.length ? ` <span class="seg-n">${fails.length}</span>` : ""}</button>`).join("");
   const opart = (k: OwnPart, body: string) => `<div class="opart" data-opart="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const how = (t: string) => `<details class="how"><summary>계산 방법</summary><p class="meta">${t}</p></details>`;
 
-  // 프로젝트: 손볼 것(장부 손해·예산 넘음) 먼저
+  // 프로젝트: 손볼 것(장부 손해) 먼저. 예산은 앞으로 나갈 돈 어림일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자).
   const projRows = m.projects.map((x) => {
     const r = projectRates(x), b = projectBudget(x);
     const bad = r.ledger != null && r.ledger < 0;
-    return { x, r, b, bad, score: (b.over ? 2 : 0) + (bad ? 1 : 0) + (x.done ? -1 : 0) };
+    return { x, r, b, bad, score: (bad ? 1 : 0) + (x.done ? -1 : 0) };
   }).sort((a, b) => b.score - a.score || a.x.teamId.localeCompare(b.x.teamId) || a.x.id.localeCompare(b.x.id));
   const watch = projRows.filter((q) => q.score > 0).length;
 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
-  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", seen: "확인함" };
+  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", seen: "내용 보고 확인" };
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";
@@ -153,7 +203,13 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
     const fixable = rs.filter((r) => r._fix).length;
     return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 직접 고칠 수 있음 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary><div class="check-rows">${table([...(act ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h))], rs.map((r) => `<tr>${act ? btn(r) : ""}${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
   };
-  const checkLi = (c: (typeof m.checks)[number]) => `<li class="check is-${c.status}"><span class="check-state">${st3[c.status]}</span><span class="check-title">${esc(c.title)}</span><span class="check-note">${esc(c.detail)}</span>${checkRows(c)}</li>`;
+  // 점검 한 줄: 상태·항목·내용·걸린 건. 「건별로 보기」는 바로 아래 줄(.ft-sub)에 그대로 둔다.
+  const checkTr = (c: (typeof m.checks)[number]) => {
+    const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = (c.rows ?? []).filter((r) => r._fix).length;
+    const k = [c.status, ...(c.status === "ok" ? [] : ["issue"]), ...(mine ? ["mine"] : []), ...(fixable ? ["fix"] : [])];
+    const more = checkRows(c);
+    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.title} ${c.detail}`, s: { n, title: c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.title)}</td><td class="check-note">${esc(c.detail)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">고칠 수 있음 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
+  };
 
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>본인 확인표</h1></div></header>
 <dl class="paper-meta"><div><dt>기준일</dt><dd>${m.asOf}</dd></div><div><dt>금액 단위</dt><dd>원</dd></div><div><dt>계산</dt><dd>이 브라우저 안에서만</dd></div></dl>
@@ -241,20 +297,24 @@ ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAc
 </section>`)}
 
 ${opart("proj", `<section class="doc-sec" id="r-o-proj"><h2 class="vh">프로젝트</h2>
-<p class="meta">${watch ? `${m.projects.length}개 중 살펴볼 것 ${watch}개(예산 넘음, 장부 원가가 매출보다 많음)를 맨 위에, 그다음 진행 중, 끝난 것 순서.` : `${m.projects.length}개 모두 예산 안이고 장부 원가가 매출보다 많은 것이 없습니다. 진행 중인 것을 위에 두었습니다.`}</p>
+<p class="meta">살펴볼 것 = 장부 원가가 장부 매출보다 많음(손해). 처음 순서는 살펴볼 것 → 진행 중 → 끝남이고, 금액 머리칸을 누르면 큰 순·작은 순으로 바뀝니다.</p>
 ${how("예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 돈 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출(위하고 장부의 프로젝트 줄, 해를 넘긴 프로젝트는 작년 몫 포함). 장부 매출이 아직 없으면 –. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다.")}
-${table(["프로젝트", "계약 · 예산|n", "수익률(장부)|n", ""], projRows.map(({ x, r, b, bad }) => {
-  const state = x.done ? "끝남" : b.over ? `<span class="warn">예산 넘음 ${won(b.over)}</span>` : hasBudget(x) ? `남은 예산 ${won(b.remain)}` : `<span class="warn">예산 없음(인트라넷 실행가 없음)</span>`;
-  return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">장부 매출 ${won(x.actualRevenue)} · 원가 ${won(x.actualCost)} · 요청 ${won(x.requested)} · ${state}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="n">${won(x.planRevenue)}<span class="sub">${won(x.planCost)}</span></td><td class="n"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 4);
-}))}
+${ftWrap("proj", { chips: [{ k: "all", label: "전체", n: projRows.length }, { k: "watch", label: "살펴볼 것", n: watch }, { k: "loss", label: "손해", n: projRows.filter((q) => q.bad).length }, { k: "run", label: "진행 중", n: projRows.filter((q) => !q.x.done).length }, { k: "done", label: "끝남", n: projRows.filter((q) => q.x.done).length }].filter((c) => c.k === "all" || c.n), find: "이름·코드·거래처", limit: 30, stack: true,
+  group: { label: "팀", options: [...new Set(projRows.map((q) => q.x.teamId))].map((t) => [t, teamName(m, t) || "팀 없음"] as [string, string]) } },
+  table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), ftSort("상태", "st", 1), `${ftSort("장부 매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("예산", "bud")}|n`, `${ftSort("남은 예산", "left")}|n`, ""], projRows.map(({ x, r, b, bad, score }) => {
+  const st = x.done ? "끝남" : "진행 중";
+  const flag = bad ? `<span class="bad">손해</span>` : "";
+  const left = !hasBudget(x) || x.done ? "–" : won(b.remain);
+  const k = [x.done ? "done" : "run", ...(score > 0 ? ["watch"] : []), ...(bad ? ["loss"] : [])];
+  return `<tr id="r-proj-${esc(x.id)}"${ftAttrs({ k, g: x.teamId, q: `${x.name} ${x.id} ${x.client} ${teamName(m, x.teamId)}`, s: { code: x.id, name: x.name, team: teamName(m, x.teamId), st: (x.done ? 10 : 0) + (bad ? 0 : 1), rev: x.actualRevenue, cost: x.actualCost, rate: r.ledger, bud: hasBudget(x) ? x.planCost : null, left: hasBudget(x) && !x.done ? b.remain : null } })}><td class="c-code">${esc(x.id)}</td><td class="c-name">${esc(x.name)}<span class="sub">${esc(x.client)}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(teamName(m, x.teamId) || "–")}</td><td class="c-st" data-l="상태">${st}${flag ? `<span class="sub">${flag}</span>` : ""}</td><td class="n" data-l="장부 매출">${won(x.actualRevenue)}</td><td class="n" data-l="장부 원가">${won(x.actualCost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n" data-l="예산">${hasBudget(x) ? won(x.planCost) : "–"}<span class="sub">견적 ${won(x.planRevenue)}</span></td><td class="n" data-l="남은 예산">${left}${x.requested ? `<span class="sub">요청 ${won(x.requested)}</span>` : ""}</td><td class="n c-ev">${evBtn(m, `proj-${x.id}`)}</td></tr>${evRow(m, `proj-${x.id}`, 10)}`;
+})))}
+${gapOwn(m)}
 </section>`)}
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
-<p class="meta">어긋남 ${fails.length} · 확인 못 함 ${unknowns.length} · 통과 ${oks.length}</p>
-<p class="meta no-print">「건별로 보기」에서 [잇기]·[짝 고르기]·[날짜 넣기]·[확인함]으로 직접 고칠 수 있습니다. 장부 값은 바뀌지 않고, 고친 것은 「직접 정한 것」에서 되돌릴 수 있습니다.</p>
-${fails.length + unknowns.length ? `<ul class="check-list">${[...fails, ...unknowns].map(checkLi).join("")}</ul>` : `<p>모두 통과했습니다.</p>`}
-${mineChecks.length ? `<ul class="check-list">${mineChecks.map(checkLi).join("")}</ul>` : ""}
-${oks.length ? `<details class="more"><summary>통과 ${oks.length}개 보기</summary><ul class="check-list">${oks.map(checkLi).join("")}</ul></details>` : ""}
+<p class="meta no-print">「건별로 보기」에서 [잇기]·[짝 고르기]·[날짜 넣기]·[내용 보고 확인]을 누르면 그 건의 원자료와 고를 후보가 나란히 나옵니다. 장부 값은 바뀌지 않고, 고친 것은 「직접 정한 것」에서 되돌릴 수 있습니다.</p>
+${ftWrap("check", { chips: [{ k: "issue", label: "문제만", n: fails.length + unknowns.length }, { k: "fail", label: "어긋남", n: fails.length }, { k: "unknown", label: "확인 못 함", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
+  table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}
 <dialog id="fix-dialog" class="fix-dialog"></dialog>
 </section>`)}
 </article>`;

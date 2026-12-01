@@ -54,7 +54,7 @@ export const rate = (revenue: Won, cost: Won): number | null => (revenue ? ((rev
 /** 예산 계산(옛 프로그램 규칙):
  *  남은 예산 = 실행가 − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
  */
-/** 예산(실행가)이 있는 프로젝트인지. 인트라넷에 없거나 실행가가 0이면 예산 비교를 하지 않는다. */
+/** 예산(실행가)이 있는 프로젝트인지. 예산은 앞으로 나갈 돈을 어림잡는 값일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자). */
 export const hasBudget = (p: Project) => p.planCost > 0;
 
 export function projectBudget(p: Project) {
@@ -63,8 +63,6 @@ export function projectBudget(p: Project) {
   return {
     committed,
     remain: p.done ? 0 : Math.max(0, p.planCost - committed),
-    // 예산이 없으면 '넘음'이 아니다(예전엔 쓴 돈 전체가 넘은 것으로 잡혔음).
-    over: hasBudget(p) ? Math.max(0, committed - p.planCost) : 0,
     /** 장부 원가(올해 + 작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30). */
     spent,
   };

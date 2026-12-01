@@ -42,7 +42,7 @@ export interface OldInfo { client: string; eventDate: string | null }
 
 /**
  * res.projects 중 지금 인트라넷에 없는(inIntranet=false) 프로젝트에 예전 계획을 붙인다(res 를 고침).
- * budgetUse 는 비워 둔다: 실행가 넘음 알림은 진행 중인 지금 인트라넷 프로젝트만 본다(끝난 예전 행사는 표의 계획 대비 실제로만).
+ * budgetUse 는 비워 둔다(끝난 예전 행사는 표의 계획 대비 실제로만 본다).
  * 돌려주는 check: 분개장(올해·작년)의 '지금 인트라넷에 없는 코드' 중 예전 목록으로 이은 수, 예전 계산서 금액과 장부 매출이 같은 수.
  */
 export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, current: Project[], lines: JournalLine[], prevLines: JournalLine[] | null): CheckResult {
@@ -76,7 +76,7 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
     r.name = p.name || r.name;
     const profit = p.quote !== null && p.budget !== null ? p.quote - p.budget : null;
     r.plan = { quote: p.quote, budget: p.budget, profit, rate: profit !== null && p.quote ? profit / p.quote : null };
-    r.old = { client: p.client, eventDate: p.eventDate };
+    r.old = { client: p.client, eventDate: p.eventDate, mgmtApproved: p.mgmtApproved, ceoApproved: p.ceoApproved };
   }
 
   const codes = [...rev.keys()].sort();

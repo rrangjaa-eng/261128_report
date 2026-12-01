@@ -7,13 +7,12 @@ const P = (id: string, x: Partial<Project>): Project => ({ id, name: id, teamId:
 
 describe("예산 없는 프로젝트", () => {
   const none = P("n", { actualRevenue: 50, actualCost: 40 });
-  it("예산 넘음이 아니다", () => {
+  it("남은 예산 0", () => {
     expect(hasBudget(none)).toBe(false);
-    expect(projectBudget(none).over).toBe(0);
     expect(projectBudget(none).remain).toBe(0);
   });
-  it("예산 있는 프로젝트는 예전대로 넘은 만큼", () => {
-    expect(projectBudget(P("b", { planRevenue: 100, planCost: 80, actualCost: 90 })).over).toBe(10);
+  it("예산보다 더 써도 남은 예산은 0(넘음으로 잡지 않음)", () => {
+    expect(projectBudget(P("b", { planRevenue: 100, planCost: 80, actualCost: 90 }))).toMatchObject({ remain: 0, committed: 90 });
   });
   it("장부 매출이 없으면 수익률 null, 높은·낮은 순위에서 빠진다", () => {
     const noRev = P("x", { planRevenue: 100, planCost: 70, actualCost: 40 });

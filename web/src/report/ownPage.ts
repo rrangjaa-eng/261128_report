@@ -5,6 +5,9 @@ import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { esc, won } from "./format";
+import { ftMount, type FtState } from "./filterTable";
+import type { Change } from "../recalc";
+import type { PayoutCheckStore } from "../payouts/checks";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 
 const MIN_CASH = "minCash";
@@ -26,10 +29,12 @@ function showPart(root: ParentNode, part: string) {
   root.querySelectorAll<HTMLButtonElement>("button[data-opart]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.opart === part)));
 }
 /** #own/<항목>: 그 항목이 든 부분으로 바꾸고, 접힌 칸은 펼쳐서 그 줄로 간다. 바뀐 부분을 돌려준다. */
-function focusRef(root: ParentNode, r: string): string | null {
+function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void = () => {}): string | null {
   root.querySelectorAll(".is-target").forEach((e) => e.classList.remove("is-target"));
   const el = root.querySelector<HTMLElement>(`#r-${CSS.escape(r)}`);
   if (!el) return null;
+  // 찾기·거르기로 숨은 줄이면 그 표의 거르기를 풀어 보이게 한다.
+  reveal(el);
   const part = el.closest<HTMLElement>(".opart")?.dataset.opart ?? null;
   if (part) showPart(root, part);
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
@@ -39,8 +44,9 @@ function focusRef(root: ParentNode, r: string): string | null {
   return part;
 }
 
-/** onFixes: 점검에서 직접 정한 것이 바뀐 뒤(저장·다시 계산 끝) 부른다. 대표 보고를 다시 그리고 클라우드에 올리는 데 쓴다. */
-export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onFixes: () => void = () => {}) {
+/** onChange: 여기서 바꾼 값(직접 정한 것·최소 보유현금·팀 목표)을 저장하고 이 칸을 다시 계산한 뒤 부른다.
+ *  그 값을 쓰는 다른 모든 화면을 다시 그리는 데 쓴다(main.ts → recalc.ts). */
+export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore) {
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
@@ -51,6 +57,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let loaded = false;
   const st: ViewState = { added: new Set() };
   let part: OwnPart = "cash";
+  // 찾기·거르기·정렬 상태(표마다). 다시 그려도(직접 고친 뒤 등) 그대로 둔다.
+  const ftStates = new Map<string, FtState>();
+  const ft = ftMount(el, ftStates);
 
   const refOf = () => { const [t, ...r] = location.hash.slice(1).split("/"); return t === "own" ? decodeURIComponent(r.join("/")) : null; };
 
@@ -66,18 +75,30 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       `<div class="own-missing" role="note"><b>계산에 빠진 것 ${data.missing.length}가지</b><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`);
     el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
       `<form class="own-set no-print" id="own-set"><label for="own-min">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
+    ft.applyAll();
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
-    else if (r) { const p = focusRef(el, r); if (p) part = p as OwnPart; }
+    else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }
   }
 
   function rebuild(keep = false) {
     // 고친 뒤에는 보던 자리와 펼쳐 둔 「건별로 보기」를 그대로 둔다.
-    const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("li.check")).filter((li) => li.querySelector<HTMLDetailsElement>("details.check-more")?.open).map((li) => li.querySelector(".check-title")?.textContent ?? "") : [];
+    // 점검 줄(tr[data-check]) 바로 아래 줄에 「건별로 보기」가 있다.
+    const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
+    const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
     try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
+    applyChecks();
     draw(keep);
-    if (keep) el.querySelectorAll<HTMLElement>("li.check").forEach((li) => { if (open.includes(li.querySelector(".check-title")?.textContent ?? "")) { const d = li.querySelector<HTMLDetailsElement>("details.check-more"); if (d) d.open = true; } });
+    if (keep) el.querySelectorAll<HTMLElement>("tr[data-check]").forEach((tr) => { if (open.includes(tr.dataset.check ?? "")) { const d = moreOf(tr); if (d) d.open = true; } });
+  }
+
+  /** 저장된 금요일 출금 체크(지급 화면과 같은 것)를 새로 계산한 모델에 입힌다. 다시 계산해도 뺀 체크가 풀리지 않는다. */
+  function applyChecks() {
+    if (!data || !checks) return;
+    const pd = data.model.fourWeeks.payDate.replace(/-/g, ""), off = checks.off(pd);
+    for (const p of data.model.payouts) p.checked = !(p.pick && off.has(p.pick));
+    st.added = checks.added(pd);
   }
 
   async function loadFixes() {
@@ -89,55 +110,51 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     fixes = setFix(fixes, kind, key, value);
     await backend.set(FIXES_KEY, fixes).catch(() => {});
     rebuild(true);
-    onFixes();
+    onChange("fixes");
   }
   const stamp = () => new Date().toISOString();
 
-  // 고르는 창: 거래처·프로젝트는 찾아서 하나, 짝은 후보 중 하나, 날짜는 달력. 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).
+  // 고르는 창: 위에 「이 건」(잇는 쪽 원자료), 아래에 「고를 것」(후보와 비교할 근거). 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).
   function openFix(kind: FixKind, key: string) {
     const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog");
     if (!dlg || !data) return;
-    const opt = data.fixOptions;
-    type Item = { v: string; label: string; find: string };
-    let title = "", sub = "", items: Item[] = [], search = false;
-    if (kind === "trades") {
-      title = "거래처 잇기"; sub = `인트라넷 「${key}」을(를) 위하고 어느 거래처로 볼지 고릅니다. 앞으로 모으는 자료에도 그대로 적용됩니다.`; search = true;
-      items = opt.trades.map((t) => ({ v: t.code, label: `${t.name} (${t.code})`, find: `${t.name} ${t.code}`.toLowerCase() }));
-    } else if (kind === "projects") {
-      title = "프로젝트 잇기"; sub = `장부 프로젝트 코드 [${key}]에 해당하는 인트라넷 프로젝트를 고릅니다. 코드가 없거나 장부에 없는 코드가 적힌 프로젝트만 나옵니다.`; search = true;
-      items = opt.projects.map((t) => ({ v: t.proNum, label: t.label, find: t.label.toLowerCase() }));
-    } else if (kind === "planPairs" || kind === "vouchers") {
-      title = kind === "planPairs" ? "자금계획 짝 고르기" : "출금 전표 짝 고르기";
-      sub = `지급 요청 ${key.replace("pay:", "")}번의 짝을 후보 중에서 고릅니다.`;
-      items = ((kind === "planPairs" ? opt.plans : opt.vouchers)[key] ?? []).map((t) => ({ v: t.key, label: t.label, find: "" }));
-    } else if (kind === "payDates") {
-      title = "지급요청일 넣기"; sub = `지급 요청 ${key}번의 지급요청일을 넣습니다. 인트라넷 원자료는 그대로 둡니다.`;
-    } else return;
+    const opt = data.fixOptions, sub = opt.subjects[`${kind}|${key}`];
+    const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", seen: "확인함(문제 없음)" };
+    const search = kind === "trades" || kind === "projects";
+    const items = kind === "trades" ? opt.trades : kind === "projects" ? opt.projects : kind === "planPairs" ? opt.plans[key] ?? [] : kind === "vouchers" ? opt.vouchers[key] ?? [] : [];
+    const find = items.map((i) => `${i.label} ${i.sub ?? ""}`.toLowerCase());
     const MAX = 30;
     const list = (q: string) => {
-      const hit = q ? items.filter((i) => i.find.includes(q)) : items;
+      const hit = items.filter((_, n) => !q || find[n]!.includes(q));
       if (!hit.length) return `<p class="meta">${items.length ? "찾는 것이 없습니다." : "고를 수 있는 후보가 지금 자료에 없습니다."}</p>`;
-      return hit.slice(0, MAX).map((i) => `<label class="fix-opt"><input type="radio" name="pick" value="${esc(i.v)}" required><span>${esc(i.label)}</span></label>`).join("")
-        + (hit.length > MAX ? `<p class="meta">${hit.length.toLocaleString("ko-KR")}건 중 ${MAX}건만 보입니다. 이름이나 코드를 더 넣어 좁히세요.</p>` : "");
+      return hit.slice(0, MAX).map((i) => `<label class="fix-opt"><input type="radio" name="pick" value="${esc(i.v)}" required><span><b>${esc(i.label)}</b>${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ""}</span></label>`).join("")
+        + (hit.length > MAX ? `<p class="meta">${hit.length.toLocaleString("ko-KR")}건 중 ${MAX}건만 보입니다. 이름·코드·적요를 더 넣어 좁히세요.</p>` : "");
     };
-    dlg.innerHTML = `<form method="dialog" class="ed-form" data-kind="${esc(kind)}" data-key="${esc(key)}"><h2>${title}</h2><p class="meta">${esc(sub)}</p>${
-      kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
-        : `${search ? `<div class="ed-field"><label for="fix-q">찾기</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름이나 코드"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`
-    }<div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">저장</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
+    const cell = (v: string | number) => (typeof v === "number" ? `<td class="n">${won(v)}</td>` : `<td>${esc(v)}</td>`);
+    const subject = sub ? `<section class="fix-side"><h3>이 건 <span class="meta">${esc(sub.from)}</span></h3><dl class="fix-facts">${sub.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${
+      sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">외 ${sub.table.more.toLocaleString("ko-KR")}건</p>` : ""}` : ""
+    }</section>` : "";
+    const target = `<h3>${kind === "seen" ? "누르면" : kind === "payDates" ? "넣을 것" : "고를 것"} <span class="meta">${esc(sub?.to ?? "")}</span></h3>`;
+    const body = kind === "seen" ? `<p class="meta">장부와 원자료는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다.</p>`
+      : kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
+      : `${search ? `<div class="ed-field"><label for="fix-q">찾기</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름·코드·적요"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`;
+    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${TITLE[kind]}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
     dlg.querySelector<HTMLInputElement>("#fix-q")?.addEventListener("input", (e) => { dlg.querySelector("#fix-list")!.innerHTML = list((e.target as HTMLInputElement).value.trim().toLowerCase()); });
     dlg.onclose = () => {
       if (dlg.returnValue !== "ok") return;
       const fd = new FormData(dlg.querySelector("form")!);
       const pick = String(fd.get("pick") ?? ""), at = stamp();
+      if (kind === "seen") { void saveFix("seen", key, { at }); return; }
       if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
       if (!pick) return;
-      if (kind === "trades") void saveFix("trades", key, { code: pick, name: opt.trades.find((t) => t.code === pick)?.name ?? "", at });
+      if (kind === "trades") void saveFix("trades", key, { code: pick, name: opt.trades.find((t) => t.v === pick)?.name ?? "", at });
       else if (kind === "projects") void saveFix("projects", key, { proNum: pick, at });
       else if (kind === "planPairs") void saveFix("planPairs", key, { key: pick, at });
       else void saveFix("vouchers", key, { key: pick, at });
     };
     dlg.returnValue = "";
     dlg.showModal();
+    dlg.scrollTop = 0;
   }
 
   el.addEventListener("click", (e) => {
@@ -147,7 +164,6 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (fb) {
       const key = fb.dataset.key ?? "";
       if (fb.dataset.undo) void saveFix(fb.dataset.undo as FixKind, key, null);
-      else if (fb.dataset.fix === "seen") void saveFix("seen", key, { at: stamp() });
       else if (fb.dataset.fix) openFix(fb.dataset.fix as FixKind, key);
       return;
     }
@@ -162,9 +178,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     const pay = t.dataset.pay, req = t.dataset.req;
-    if (pay && data) { const p = data.model.payouts.find((x) => x.id === pay); if (p) p.checked = t.checked; }
-    else if (req) { if (t.checked) st.added.add(req); else st.added.delete(req); }
-    else return;
+    const pd = data?.model.fourWeeks.payDate.replace(/-/g, "") ?? "";
+    if (pay && data) {
+      const p = data.model.payouts.find((x) => x.id === pay); if (!p) return;
+      p.checked = t.checked;
+      if (p.pick && checks) void checks.set(pd, "off", p.pick, t.checked).then(() => onChange("payouts"));
+    } else if (req) {
+      if (t.checked) st.added.add(req); else st.added.delete(req);
+      if (checks && pd) void checks.set(pd, "add", req, t.checked).then(() => onChange("payouts"));
+    } else return;
     draw(true);
   });
   el.addEventListener("submit", async (e) => {
@@ -176,6 +198,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       goals = { ...goals, [y]: next };
       await backend.set(TEAM_TARGETS, goals).catch(() => {});
       rebuild();
+      onChange("settings");
       return;
     }
     if (f?.id !== "own-set") return;
@@ -184,14 +207,17 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     minCash = raw ? Number(raw) : null;
     await backend.set(MIN_CASH, minCash).catch(() => {});
     rebuild();
+    onChange("settings");
   });
-  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r); if (p) part = p as OwnPart; } });
+  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; } });
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
     state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes }),
     fixes: () => fixes,
     loadFixes,
+    /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
+    reloadSettings() { loaded = false; },
     /** 백업·클라우드에서 되살릴 때. */
     async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; await backend.set(FIXES_KEY, fixes).catch(() => {}); if (loaded) rebuild(); },
     async show(captures: Captures) {

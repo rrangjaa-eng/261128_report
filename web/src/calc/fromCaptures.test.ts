@@ -62,5 +62,13 @@ describe("inputsFromCaptures", () => {
     });
     expect(e.projectRows!.map((r) => r.pro_num)).toEqual(["12", "11", "21"]);
     expect(e.listGaps!.map((g) => [g.label, g.max, g.missing])).toEqual([["p", 2, []], ["p", 1, []]]);
+    expect(e.nextListSame).toBeUndefined();
+    // 내년 목록이 올해 목록과 같으면(2026-12-01 실제) 못 받은 것으로 알린다.
+    const same = inputsFromCaptures({
+      intranet_projects: part([{ 번호: "2", 행사명: "[26002]나", pro_num: "12" }, { 번호: "1", 행사명: "[26001]가", pro_num: "11" }]),
+      intranet_projects_next: part([{ 번호: "2", 행사명: "[26002]나", pro_num: "12" }, { 번호: "1", 행사명: "[26001]가", pro_num: "11" }]),
+    });
+    expect(same.nextListSame).toBe(2);
+    expect(same.projectRows!.map((r) => r.pro_num)).toEqual(["12", "11"]);
   });
 });

@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, type ViewState } from "./docs";
-import { hasBudget, payGroups, projectBudget, projectRates, profitOf, sum, withExpected } from "./derive";
+import { payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
@@ -322,12 +322,37 @@ function yearPast(m: ReportModel): string {
 
 function projectsAll(m: ReportModel, ps: Project[], idx: number, title: string): string {
   const rows = ps.map((p) => {
-    const r = projectRates(p), b = projectBudget(p);
-    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(w(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(w(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(w(p.actualCost + (p.prior?.cost ?? 0)))}${n(w(p.requested))}${n(pct(r.ledger))}<td>${p.done ? "끝남" : b.over ? `예산 넘음 ${w(b.over)}` : hasBudget(p) ? "진행" : "예산 없음"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
+    const r = projectRates(p);
+    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(w(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(w(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(w(p.actualCost + (p.prior?.cost ?? 0)))}${n(w(p.requested))}${n(pct(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
   });
   return sub(idx, title, g(["프로젝트", "계약 금액|n", "실행가|n", "매출(장부)|n", "원가(장부)|n", "요청|n", "수익률(장부)|n", "상태"], rows,
     `<tr><th>합계 ${ps.length}개</th>${n(w(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(w(ps.reduce((s, p) => s + p.planCost, 0)))}${n(w(ps.reduce((s, p) => s + p.actualRevenue + (p.prior?.revenue ?? 0), 0)))}${n(w(ps.reduce((s, p) => s + p.actualCost + (p.prior?.cost ?? 0), 0)))}${n(w(ps.reduce((s, p) => s + p.requested, 0)))}<td colspan="2"></td></tr>`) +
     remark("계약 금액·실행가: 인트라넷 프로젝트(코드). 매출·원가: 분개장 프로젝트 코드 줄(해 넘긴 것은 작년 몫 포함). 요청: 장부에 아직 없는 지급 요청. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출, 장부 매출이 아직 없으면 –."));
+}
+
+/** 프로젝트 이익 차이(인트라넷 ↔ 장부) 원인별(예전 CEO_REPORT 경영관리 칸: 번호·프로젝트·승인 단계·인트라넷 이익·장부 이익·차이(장부−인트라넷), 밑줄 까닭).
+ *  장부가 기준이고 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 수익 금액 차이(줄을 더해 다시 냄).
+ *  only: 이 프로젝트 id 만(팀장 보고 근거). 대표 보고에는 없는 숫자라 대조(fig)에 넣지 않는다. */
+function profitGapBasis(m: ReportModel, idx: number, only?: Set<string>): string {
+  const gp = m.profitGap;
+  if (!gp) return "";
+  const rows = gp.rows.filter((r) => !only || only.has(r.id)), diffRows = rows.filter((r) => r.diff);
+  const sg = (v: number) => (v > 0 ? "+" : "") + w(v);
+  const causes = new Map<string, { name: string; stays: string; todo: string; n: number; amount: number }>();
+  for (const c of gp.summary) causes.set(c.key, { ...c, n: 0, amount: 0 });
+  for (const r of diffRows) for (const p of r.parts) { const c = causes.get(p.key); if (c) { c.n++; c.amount += p.amount; } }
+  const sum1 = [...causes.values()].filter((c) => c.n);
+  const sI = rows.reduce((a, r) => a + r.iProfit, 0), sB = rows.reduce((a, r) => a + r.bProfit, 0);
+  const t1 = g(["원인", "프로젝트|n", "수익 금액 차이|n", "장부 정리 뒤"], sum1.map((c) => `<tr><td>${esc(c.name)}<span class="sub">${esc(c.todo)}</span></td>${n(String(c.n))}${n(sg(c.amount))}<td>${esc(c.stays)}</td></tr>`),
+    `<tr><th>합계 = 장부 이익 − 인트라넷 이익</th>${n(String(diffRows.length))}${n(sg(sum1.reduce((a, c) => a + c.amount, 0)))}<td></td></tr>`);
+  const t2 = g(["번호", "프로젝트", "승인 단계", "인트라넷 이익|n", "장부 이익|n", "수익 금액 차이(장부−인트라넷)|n"], diffRows.map((r) =>
+    `<tr><td>${esc(r.code)}</td><td>${esc(r.name)}<span class="sub">견적 ${w(r.quote)} − 실행가 ${w(r.budget)} / 장부 매출 ${w(r.revenue)} − 원가 ${w(r.cost)}</span><span class="sub">까닭: ${esc(r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · "))}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</td><td>${esc(r.approval)}</td>${n(w(r.iProfit))}${n(w(r.bProfit))}${n(sg(r.diff))}</tr>`),
+    `<tr><th colspan="3">합계 ${diffRows.length}개</th>${n(w(diffRows.reduce((a, r) => a + r.iProfit, 0)))}${n(w(diffRows.reduce((a, r) => a + r.bProfit, 0)))}${n(sg(diffRows.reduce((a, r) => a + r.diff, 0)))}</tr>`);
+  return sub(idx, "인트라넷 이익과 장부 이익의 수익 금액 차이(원인별)", t1 +
+    remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${rows.length}개: 인트라넷 이익 ${w(sI)}원, 장부 이익 ${w(sB)}원.${!only && gp.excluded.n ? ` 관리팀 승인까지 끝난 ${gp.excluded.n}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
+      (!only && (gp.unassigned.cost || gp.unassigned.revenue) ? ` 프로젝트 코드가 없는 장부 원가 ${w(gp.unassigned.cost)}원·매출 ${w(gp.unassigned.revenue)}원은 프로젝트에 나누지 않음.` : "") +
+      (!only && gp.uncompared.length ? ` 견적이 없거나 인트라넷에 없어 견주지 못한 프로젝트 ${gp.uncompared.length}개.` : "")) +
+    (diffRows.length ? t2 + remark("차이 큰 순. 까닭 줄의 금액을 인트라넷 이익에 더하면 장부 이익.") : ""));
 }
 
 // ───────── 붙임 ─────────
@@ -412,7 +437,7 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   return finish("year", m, ctx, { kind: "경영-연간", title: `${y}년 연간 경영관리 보고(대표 보고 근거)`, period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
     body: () => item(1, "실적", yearPL(m) + profitBasis(m, 1, true) + teamBasis(m, 2, false)) +
       item(2, "돈", yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, false) : "") + monthsBasis(m, m.nextYear, "내년 상반기(자금계획 건별)", 2, true)) +
-      item(3, "프로젝트 수익률", projectsAll(m, m.projects, 0, `프로젝트 전체 ${m.projects.length}개`)) });
+      item(3, "프로젝트 수익률", projectsAll(m, m.projects, 0, `프로젝트 전체 ${m.projects.length}개`) + profitGapBasis(m, 1)) });
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {
@@ -421,7 +446,7 @@ export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): Mg
   const ps = m.projects.filter((p) => p.teamId === t.id);
   const doc = finish("team", m, ctx, { kind: `경영-팀`, title: `${t.name} ${month(m.monthSales.month)} 경영관리 보고(팀장 보고 근거)`, period: `${dot(`${m.monthSales.month}-01`)} ~ ${dot(m.asOf)}`,
     body: () => item(1, "팀 실적", t.id === "unknown" ? g(["구분", "매출|n"], [`<tr><td>${month(m.monthSales.month)}</td>${n(fig(`team-${t.id}`, t.actualMonth))}</tr>`, `<tr><td>올해 누계</td>${n(fig(`team-${t.id}`, t.actualYtd))}</tr>`]) : teamBasis(m, 0, true, t.id)) +
-      item(2, "프로젝트", projectsAll(m, ps, 0, `${t.name} 프로젝트 ${ps.length}개`)) });
+      item(2, "프로젝트", projectsAll(m, ps, 0, `${t.name} 프로젝트 ${ps.length}개`) + profitGapBasis(m, 1, new Set(ps.map((p) => p.id)))) });
   return doc;
 }
 

@@ -21,10 +21,8 @@ describe("advise (규칙 조언, PC 안에서)", () => {
   it("4주 최저 잔액이 기준 아래면 주의", () => {
     expect(r.find((a) => a.id === "cash-low")).toMatchObject({ level: "주의" });
   });
-  it("실제 원가가 실행가의 90% 넘으면 확인, 100% 넘으면 주의", () => {
-    expect(r.find((a) => a.id === "budget:P1")!.level).toBe("확인");
-    expect(r.find((a) => a.id === "budget:P2")!.level).toBe("주의");
-    expect(ids).not.toContain("budget:P3");
+  it("예산(실행가) 넘음은 조언하지 않는다(예산은 어림값)", () => {
+    expect(ids.some((i) => i.startsWith("budget:"))).toBe(false);
   });
   it("미수 60일 넘음, 계산서 7일 넘음", () => {
     expect(r.find((a) => a.id === "aging:갑")!.text).toMatch(/300/);

@@ -1,0 +1,69 @@
+// 「다시 계산」 한 곳(사용자 2026-12-01: "데이터나 값이 업데이트되면 다른 항목들도 실시간으로 바뀌어야").
+// 모은 자료, 점검에서 직접 정한 것, 최소 보유현금·팀 목표, 결산 답, 금요일 출금 체크 중 무엇이 바뀌든
+// 이 함수 하나를 거쳐 그 값을 쓰는 모든 화면을 같은 값으로 다시 그린다. 화면마다 따로 계산해 어긋나는 일을 막는다.
+// 새 메뉴(index.html 의 #page-…)를 만들면 RECALC_PAGES 에 무엇을 다시 그리는지 적어야 한다(recalc.test.ts 가 막음).
+import type { Captures } from "./localstore";
+import type { CheckFixes } from "./calc/fixes";
+
+/** 무엇이 바뀌었나. data=모은 자료(수집·엑셀 올리기·백업 되살리기), fixes=점검에서 직접 정한 것,
+ *  settings=최소 보유현금·팀 목표, closing=결산 질문 답, payouts=금요일 출금 체크. */
+export type Change = "data" | "fixes" | "settings" | "closing" | "payouts";
+export const CHANGES: Change[] = ["data", "fixes", "settings", "closing", "payouts"];
+
+export interface RecalcCtx { all: Captures; fixes: CheckFixes; change: Change }
+export interface Step {
+  /** 화면·계산 이름(아래 NEEDS 의 열쇠). */
+  name: string;
+  run: (ctx: RecalcCtx) => void | Promise<void>;
+}
+
+/** 단계마다 어떤 바뀜에 다시 그리나. 값이 영향을 줄 수 없는 것만 뺀다(이유를 적음). */
+export const NEEDS: Record<string, Change[]> = {
+  "자료": ["data"],                                         // 모은 자료 목록: 자료가 바뀔 때만
+  "지급": ["data", "payouts"],                              // 대량이체: 자금계획 원문 + 금요일 출금 체크
+  "업무일지": ["data", "fixes"],                            // 지급요청 사실(직접 넣은 지급요청일)·장부 전표
+  "점검": ["data", "fixes"],                                // 현황 정합성 점검(프로젝트 잇기가 연결 수에 듦)
+  "결산": ["data"],                                         // 장부·시산표·초기이월만 씀. 결산 답은 결산 칸이 스스로 다시 그림
+  "본인 확인표": ["data", "fixes", "settings", "payouts"],
+  "대표 보고": ["data", "fixes", "settings", "payouts", "closing"],
+  "현황 숫자": ["data", "fixes", "settings", "payouts", "closing"],
+};
+
+/** 메뉴(#page-…)마다 다시 그리는 단계 이름. 메뉴가 늘면 여기 적고 main.ts 에 단계를 단다. */
+export const RECALC_PAGES: Record<string, string[]> = {
+  home: ["점검", "현황 숫자"],
+  own: ["본인 확인표"],
+  report: ["대표 보고"],
+  mgmt: ["대표 보고"],            // 경영관리 보고는 대표 보고와 같은 모델로 함께 그린다(reportPage.show)
+  log: ["업무일지"],
+  pay: ["지급"],
+  closing: ["결산"],
+  data: ["자료"],
+};
+
+/** 단계 목록으로 「다시 계산」 함수를 만든다. 여러 번 불려도 차례로(앞 계산이 끝난 뒤) 돌아 서로 덮거나 건너뛰지 않는다.
+ *  skip: 이미 스스로 다시 그린 단계(예: 본인 확인표가 직접 정한 것을 저장하며 다시 계산함). */
+export function makeRecalc(steps: Step[], get: () => { all: Captures | null; fixes: CheckFixes }) {
+  const names = new Set(steps.map((s) => s.name));
+  const missing = [...new Set([...Object.values(RECALC_PAGES).flat(), ...Object.keys(NEEDS)])].filter((n) => !names.has(n));
+  if (missing.length) throw new Error(`다시 계산 단계가 빠졌습니다: ${missing.join(", ")}`);
+  const unknown = steps.filter((s) => !NEEDS[s.name]).map((s) => s.name);
+  if (unknown.length) throw new Error(`언제 다시 그릴지(NEEDS) 정하지 않은 단계: ${unknown.join(", ")}`);
+  let chain: Promise<unknown> = Promise.resolve();
+  const runOnce = async (change: Change, skip: string[]): Promise<string[]> => {
+    const { all, fixes } = get();   // 차례가 왔을 때의 최신 자료·직접 정한 것
+    if (!all) return [];
+    const ran: string[] = [];
+    for (const s of steps) {
+      if (skip.includes(s.name) || !NEEDS[s.name]!.includes(change)) continue;
+      try { await s.run({ all, fixes, change }); ran.push(s.name); } catch (e) { console.error(`다시 계산 ${s.name}`, e); }
+    }
+    return ran;
+  };
+  /** 돌린 단계 이름을 돌려준다. */
+  return (change: Change, skip: string[] = []): Promise<string[]> => {
+    const p = chain.then(() => runOnce(change, skip));
+    chain = p.catch(() => {});
+    return p;
+  };
+}

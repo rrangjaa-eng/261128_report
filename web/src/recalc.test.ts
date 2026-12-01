@@ -1,0 +1,94 @@
+// 연동 지킴(사용자 2026-12-01: "모든 항목들이 제대로 유기적으로 연결되고 있는거 맞아?").
+// 값이 바뀌면 그 값을 쓰는 모든 화면이 같이 바뀌는지, 새 코드가 직접 정한 것을 빼고 계산하지 않는지 막는다.
+import { describe, it, expect } from "vitest";
+import { makeRecalc, NEEDS, RECALC_PAGES, CHANGES, type Step } from "./recalc";
+import { emptyFixes, setFix } from "./calc/fixes";
+import indexHtml from "../index.html?raw";
+
+// 사이트 원본(시험 파일 빼고)을 글자로 읽는다.
+const RAW = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const code = Object.entries(RAW).map(([p, s]) => ({ p: p.replace(/^\.\//, ""), s }));
+/** 함수 부름의 괄호 안(짝 맞춰). */
+const callsOf = (s: string, fn: string) => {
+  const out: string[] = [];
+  for (let i = s.indexOf(`${fn}(`); i >= 0; i = s.indexOf(`${fn}(`, i + 1)) {
+    if (/(function|export function)\s*$/.test(s.slice(Math.max(0, i - 20), i))) continue;   // 정의는 뺌
+    let d = 0, j = i + fn.length;
+    for (; j < s.length; j++) { if (s[j] === "(") d++; else if (s[j] === ")" && --d === 0) break; }
+    out.push(s.slice(i + fn.length + 1, j));
+  }
+  return out;
+};
+const topArgs = (a: string) => { let d = 0, n = a.trim() ? 1 : 0; for (const ch of a) { if ("([{".includes(ch)) d++; else if (")]}".includes(ch)) d--; else if (ch === "," && d === 0) n++; } return n; };
+
+describe("모든 메뉴가 「다시 계산」 한 곳에 들어 있다", () => {
+  it("index.html 의 메뉴(#page-…)마다 다시 그리는 단계가 정해져 있다", () => {
+    const html = indexHtml;
+    const pages = [...html.matchAll(/id="page-([a-z]+)"/g)].map((m) => m[1]!);
+    expect(pages.length).toBeGreaterThan(5);
+    for (const p of pages) expect(RECALC_PAGES[p], `메뉴 ${p}`).toBeTruthy();
+  });
+  it("main.ts 가 모든 단계를 단다(빠지면 사이트가 켜질 때 멈춤)", () => {
+    const main = code.find((c) => c.p === "main.ts")!.s;
+    for (const n of Object.keys(NEEDS)) expect(main, n).toContain(`name: "${n}"`);
+  });
+  it("단계가 빠지면 만들 때 멈춘다", () => {
+    expect(() => makeRecalc([{ name: "점검", run: () => {} }], () => ({ all: {}, fixes: emptyFixes() }))).toThrow(/빠졌습니다/);
+  });
+});
+
+describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진다", () => {
+  const make = () => {
+    const log: { name: string; trades: number }[] = [];
+    let fixes = emptyFixes();
+    const steps: Step[] = Object.keys(NEEDS).map((name) => ({ name, run: ({ fixes: f }) => { log.push({ name, trades: Object.keys(f.trades).length }); } }));
+    const recalc = makeRecalc(steps, () => ({ all: {}, fixes }));
+    return { log, recalc, setFixes: (f: typeof fixes) => { fixes = f; } };
+  };
+  it("점검에서 직접 정한 것 → 현황 점검·업무일지·본인 확인표·대표 보고·현황 숫자가 새 값으로", async () => {
+    const t = make();
+    t.setFixes(setFix(emptyFixes(), "trades", "가나다", { code: "123", name: "가나다", at: "" }));
+    const ran = await t.recalc("fixes");
+    expect(ran).toEqual(expect.arrayContaining(["점검", "업무일지", "본인 확인표", "대표 보고", "현황 숫자"]));
+    expect(t.log.every((x) => x.trades === 1)).toBe(true);
+  });
+  it("최소 보유현금·팀 목표 → 본인 확인표·대표 보고·현황 숫자", async () => {
+    expect(await make().recalc("settings")).toEqual(expect.arrayContaining(["본인 확인표", "대표 보고", "현황 숫자"]));
+  });
+  it("결산 답 → 현황 「법인세 더 낼 돈」", async () => {
+    expect(await make().recalc("closing")).toContain("현황 숫자");
+  });
+  it("금요일 출금 체크 → 대표 보고·지급(대량이체)", async () => {
+    expect(await make().recalc("payouts")).toEqual(expect.arrayContaining(["대표 보고", "지급"]));
+  });
+  it("새로 모은 자료 → 모든 단계", async () => {
+    expect((await make().recalc("data")).sort()).toEqual(Object.keys(NEEDS).sort());
+  });
+  it("스스로 다시 그린 단계는 건너뛴다", async () => {
+    expect(await make().recalc("fixes", ["본인 확인표"])).not.toContain("본인 확인표");
+  });
+  it("여러 번 불려도 차례로 돌아 앞 계산이 끊기지 않는다", async () => {
+    const t = make();
+    const [a, b] = await Promise.all([t.recalc("data"), t.recalc("fixes")]);
+    expect(a.sort()).toEqual(Object.keys(NEEDS).sort());
+    expect(b.length).toBeGreaterThan(0);
+  });
+  it("모든 바뀜이 적어도 하나의 화면을 다시 그린다", () => {
+    for (const c of CHANGES) expect(Object.values(NEEDS).some((x) => x.includes(c)), c).toBe(true);
+  });
+});
+
+describe("계산 입구는 늘 직접 정한 것을 함께 받는다(빠뜨리면 화면마다 숫자가 달라짐)", () => {
+  it("inputsFromCaptures(자료, 직접 정한 것) — 두 번째 값을 꼭 넘긴다(안 쓰는 곳은 null 과 이유)", () => {
+    const bad = code.flatMap((c) => callsOf(c.s, "inputsFromCaptures").filter((a) => topArgs(a) < 2).map(() => c.p));
+    expect(bad).toEqual([]);
+  });
+  it("buildOwn(…, { fixes }) — 본인 확인표 계산에 직접 정한 것을 넘긴다", () => {
+    const bad = code.flatMap((c) => callsOf(c.s, "buildOwn").filter((a) => !/\bfixes\b/.test(a)).map(() => c.p));
+    expect(bad).toEqual([]);
+  });
+  it("factsFrom(자료, 직접 정한 것) — 업무일지 사실도 같은 값", () => {
+    const bad = code.flatMap((c) => callsOf(c.s, "factsFrom").filter((a) => topArgs(a) < 2).map(() => c.p));
+    expect(bad).toEqual([]);
+  });
+});

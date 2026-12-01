@@ -12,6 +12,8 @@ export interface Completeness { complete: boolean }
  *  checked: 본인 화면에서 내보낼지(기본 true). */
 export interface Payout {
   id: string; client: string; amount: Won; request: PaymentRequest | null; checked: boolean;
+  /** 금요일 출금 체크 열쇠(calc/fixes.ts planKey). 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts). */
+  pick?: string;
   /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 비고의 원 전표 "plan:거래처코드-YYYYMMDDNN"). 없으면 고칠 수 없음. */
   key?: string | null;
   /** 대표 보고에서 고친 프로젝트·내용(없으면 지급요청서 것). */
@@ -92,6 +94,21 @@ export interface Project {
   prior?: { revenue: Won; cost: Won } | null;
 }
 
+/** 프로젝트 이익 차이: 인트라넷(견적 − 실행가) ↔ 장부(매출 − 원가). 장부가 기준이고 인트라넷 이익은 대어 보는 값만(calc/profitgap.ts).
+ *  parts 금액을 더하면 diff 와 원 단위로 같다. id = 프로젝트 id(proj-{id} 근거 전표와 같음). */
+export interface ProfitGapRow { id: string; code: string; name: string; quote: Won; budget: Won; revenue: Won; cost: Won; iProfit: Won; bProfit: Won; diff: Won; parts: { key: string; name: string; amount: Won }[]; note: string; closed: boolean;
+  /** 인트라넷 승인 단계: '승인 전' · '대표 승인(관리팀 전)'(예전 인트라넷이면 앞에 '예전 인트라넷 · '). 관리팀 승인 끝난 프로젝트는 rows 에 없다. */
+  approval: string }
+export interface ProfitGapModel {
+  /** 관리팀 승인까지 끝나 분석에서 뺀 프로젝트(수, 차이 있는 수, 인트라넷·장부 이익 합). */
+  excluded: { n: number; diffN: number; iProfit: Won; bProfit: Won };
+  rows: ProfitGapRow[];
+  summary: { key: string; name: string; stays: string; todo: string; n: number; amount: Won }[];
+  uncompared: { id: string; name: string; reason: string }[];
+  unassigned: { revenue: Won; cost: Won; lines: number };
+  balanced: boolean;
+}
+
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
 export interface Advice { text: string; figure: Won | null; ref: string; /** 주의 > 확인 > 참고(없으면 확인으로 봄) */ level?: "주의" | "확인" | "참고" }
 /** rows = 그 점검에 걸린 건 전체(있으면 화면에서 펼쳐 봄). 칸 이름은 첫 줄의 열쇠. */
@@ -138,6 +155,8 @@ export interface ReportModel {
   yearMonths: MonthFlow[];      // 올해 1월부터
   nextYear: MonthFlow[];        // 내년 1~6월
   projects: Project[];
+  /** 프로젝트 이익 차이 원인(본인 확인표·경영관리 보고에만, 대표 보고엔 없음). 인트라넷 프로젝트가 없으면 null. */
+  profitGap?: ProfitGapModel | null;
   plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd 의 cost + depreciation
 
   // 본인 화면에만

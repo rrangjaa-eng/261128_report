@@ -14,12 +14,19 @@ import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from 
 import { projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
 
 import type { Captures } from "../localstore";
+import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
+import { factsFrom } from "../worklog/facts";
+import { readPayoutChecks } from "../payouts/checks";
+import { payoutsOn } from "../transfer/build";
+import { withPlanDirection } from "../calc/plandir";
 
 export interface AuditRow { table: string; rule: string; status: "통과" | "실패" | "확인 못 함"; detail: string }
 
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
-export function auditAll(all: Captures, T: string): AuditRow[] | null {
+/** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
+export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown } = {}): AuditRow[] | null {
+const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets;
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
 const twoWeeksAgo = new Date(Date.UTC(+Y, +T.slice(4, 6) - 1, +T.slice(6, 8) - 14)).toISOString().slice(0, 10);
@@ -33,13 +40,13 @@ const bad = (x: number) => !Number.isFinite(x);
 const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap((p: any) => p.rows as any[]);
 
-const own = buildOwn(all, T, { minCash: null });
+const own = buildOwn(all, T, { minCash, targets, fixes });
   if (!own) return null;
-const mon = buildOwn(all, T, { minCash: null, focus: "month" })!;
+const mon = buildOwn(all, T, { minCash, targets, fixes, focus: "month" })!;
   const closingM = buildClosing(all, {} as any, T);
   if (!closingM) return null;
 const m = own.model, mm = mon.model;
-const inp = inputsFromCaptures(all);
+const inp = inputsFromCaptures(all, fixes);
 const integ = runIntegrity(inp, T);
 const closing = closingM;
 
@@ -269,9 +276,19 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   ok(t, "프로젝트 매출 합 ≤ 회사 매출", S(ps.map((p) => p.actualRevenue)) <= m.profit.ytd.revenue + 1, `${fmt(S(ps.map((p) => p.actualRevenue)))} / ${fmt(m.profit.ytd.revenue)}`);
   const evBad = ps.filter((p) => { const ev = m.evidence[`proj-${p.id}`]; return ev && !eq(S(ev.map((l) => l.amount)), p.actualRevenue - p.actualCost); });
   ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다)", evBad.length === 0, `${ps.length}개 중 어긋남 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
-  ok(t, "예산 없는 프로젝트는 '예산 넘음' 아님", ps.every((p) => hasBudget(p) || projectBudget(p).over === 0), `예산 없음 ${ps.filter((p) => !hasBudget(p)).length}개`);
+  ok(t, "남은 예산은 0 이상, 예산 없거나 끝난 프로젝트는 0", ps.every((p) => { const b = projectBudget(p); return b.remain >= 0 && (hasBudget(p) && !p.done || b.remain === 0); }), `예산 없음 ${ps.filter((p) => !hasBudget(p)).length}개`);
   ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.ledger].every((x) => x === null || Number.isFinite(x)); }));
   ok(t, "요청·쓴 돈 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${fmt(p.actualRevenue)} 원가 ${fmt(p.actualCost)}`).slice(0, 4).join(", "));
+  const gp = m.profitGap;
+  if (gp) {
+    const t2 = "본인·프로젝트 / 이익 차이(인트라넷 ↔ 장부)";
+    const bad = gp.rows.filter((r) => !eq(S(r.parts.map((p) => p.amount)), r.diff, 0.5));
+    ok(t2, "원인별 금액 합 = 차이(프로젝트마다, 원 단위)", bad.length === 0, `${gp.rows.length}개 중 어긋남 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
+    const byId = new Map(ps.map((p) => [p.id, p]));
+    const off = gp.rows.filter((r) => { const p = byId.get(r.id); return !p || !eq(p.actualRevenue + (p.prior?.revenue ?? 0) - p.actualCost - (p.prior?.cost ?? 0), r.bProfit, 0.5); });
+    ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년 몫 포함)", off.length === 0, `어긋남 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
+    ok(t2, "인트라넷 이익 = 견적 − 실행가 = 프로젝트 표 계약·실행가", gp.rows.every((r) => { const p = byId.get(r.id); return !!p && eq(p.planRevenue, r.quote, 0.5) && eq(p.planCost, r.budget, 0.5) && eq(r.quote - r.budget, r.iProfit, 0.5); }));
+  }
   ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 들어옴", null, `인트라넷 ${rows("intranet_projects").length - 1}줄, 화면 ${ps.length}개(장부 줄만 있는 예전 프로젝트 포함)`);
 }
 // ════ 근거 전표 전체 ════
@@ -349,6 +366,32 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
     const rec = mgF(ctx(collectFigures(ceoF).figs)).rec, bad = rec.filter((x) => !x.ok);
     ok(`경영관리 보고 / ${k}`, "대표 보고 숫자 = 근거 합계", rec.length ? bad.length === 0 : null, `${rec.length}개 대조, 어긋남 ${bad.length}${bad.length ? ` (${bad.slice(0, 5).map((x) => x.ref).join(", ")})` : ""}`);
   }
+}
+// ════ 연동(사용자 2026-12-01: "값이 업데이트되면 다른 항목들도 같이 바뀌어야") ════
+// 본인이 점검에서 직접 정한 것이 모든 계산에 같은 값으로 들어갔는지 본다(본인 확인표·업무일지).
+{
+  const L = "연동 / 직접 정한 것";
+  const mine = m.checks.find((c) => c.title === "직접 정한 것")?.rows ?? [];
+  const want = fixCount(fixes);
+  ok(L, "저장된 것이 모두 본인 확인표 계산에 들어감", mine.length === want, `저장 ${want}건, 본인 확인표 ${mine.length}건`);
+  const idle = mine.filter((r) => !["적용 중", "점검에서 내림"].includes(String(r.상태)));
+  ok(L, "지금 자료에 대상이 있음", idle.length ? null : true, idle.length ? `${idle.length}건: ${idle.slice(0, 5).map((r) => `${r.종류} ${r.대상}(${r.상태})`).join(", ")}` : `${want}건 모두 적용`);
+  const facts = factsFrom(all, fixes);
+  const byNo = new Map((inp.paymentRows ?? []).map((r) => [String(r.번호 ?? "").trim(), r]));
+  const md = (d: string) => `${+d.slice(4, 6)}. ${+d.slice(6, 8)}.`;
+  const wrong = Object.keys(fixes.payDates).filter((no) => {
+    const r = byNo.get(no); if (!r) return false;
+    const due = String(r.지급예정일 ?? "").trim() || String(r.지급요청일 ?? "").trim(), d = due.replace(/\D/g, "").slice(0, 8);
+    const t = facts?.("지급요청", no) ?? "";
+    return d.length === 8 && !t.includes(md(d));
+  });
+  // 금요일 출금 체크: 본인 확인표(대표 보고)와 지급(대량이체)이 같은 줄을 같은 체크로 본다.
+  const pc = readPayoutChecks(opts.payoutChecks), pd = m.fourWeeks.payDate.replace(/-/g, ""), off = new Set(pc[pd]?.off ?? []);
+  const ownOn = m.payouts.filter((p) => !(p.pick && off.has(p.pick))).map((p) => `${p.pick}|${p.amount}`).sort();
+  const tr = payoutsOn(withPlanDirection(all).wehago_plan_detail?.parts ?? {}, pd).picks;
+  const trOn = tr.filter((p) => !off.has(p.key)).map((p) => `${p.key}|${p.amount}`).sort();
+  ok(L, "금요일 출금: 본인 확인표 = 지급(대량이체) 같은 줄·같은 체크", JSON.stringify(ownOn) === JSON.stringify(trOn), `${pd} 본인 확인표 ${ownOn.length}건, 지급 ${trOn.length}건, 뺀 줄 ${off.size}건`);
+  ok(L, "업무일지 지급요청 날짜 = 계산에 쓰는 날짜(직접 넣은 날짜 포함)", wrong.length === 0, wrong.length ? `다른 요청 ${wrong.join(", ")}` : `직접 넣은 날짜 ${Object.keys(fixes.payDates).length}건`);
 }
 return R;
 }
