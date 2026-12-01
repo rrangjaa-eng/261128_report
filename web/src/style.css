@@ -890,3 +890,20 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .cost-t tbody th { max-width: 9em; }
 }
 @media print { .cost-scroll { overflow: visible; } .cost-t tbody th, .cost-t thead th { position: static; } }
+
+/* 결산·세금 「세금 납부」 */
+.taxpay .tax-head { font-size: 17px; margin: 6px 0 2px; }
+.taxpay .tax-advice { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.taxpay .tax-advice li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.taxpay .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
+.taxpay .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.taxpay td .lines { margin-top: 2px; }
+.taxpay tfoot td { font-weight: 600; border-top: 1px solid var(--ink); }
+@media (max-width: 760px) {
+  .taxpay .ft-stack thead { display: none; }
+  .taxpay .ft-stack td.n { text-align: left; }
+  .taxpay .ft-stack td[data-l="금액"] { font-weight: 600; font-size: 15px; }
+  .taxpay .ft-stack tfoot { display: block; font-weight: 600; padding: 8px 0; }
+  .taxpay .ft-stack tfoot tr { display: flex; justify-content: space-between; }
+  .taxpay .ft-stack tfoot td { border: 0; padding: 0; }
+}

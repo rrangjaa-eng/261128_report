@@ -22,7 +22,7 @@
 //     판관비(801~900, 감가상각 제외) → sga:계정묶음[:거래처코드] · 영업외비용(931~997) → nonop:계정묶음[:거래처코드]
 //     미지급금(253) → card:카드사 또는 ap:거래처코드 · 미지급비용(262) → acc:거래처코드 (거래처코드가 없는 줄은 한데 묶음)
 //   전표의 현금 순출금을 차변 금액 비율로 나눈다(급여 전표: 급여 차변 100 / 예수금 대변 10 / 예금 대변 90 → 급여로 나간 돈 90).
-// - 세지 않는 것(다른 규칙이 이미 셈): 외상매입금(251)·원가(451~799) = 프로젝트 남은 예산, 예수금·부가세(254·255·261) = 세금 납부,
+// - 세지 않는 것(다른 규칙이 이미 셈): 외상매입금(251)·원가(451~799) = 프로젝트 남은 예산, 예수금·부가세(254·255·261)와 그 납부처의 미지급비용 = 세금 납부,
 //   차입금 원금 = 차입금 만기, 자산 취득·보증금·대여금 = 매달 나가는 돈이 아님.
 // - 미지급금·미지급비용으로 나간 돈 중 원가 몫(그 미지급금을 세운 전표의 차변이 원가인 비율)은 뺀다(프로젝트 남은 예산과 겹치지 않게).
 // - '매달' = 앞 석 달(끝난 달) 모두 나갔고 평균(원가 몫 뺀 뒤) 10만 원 이상. 금액 = 석 달 평균. 날짜 = 석 달의 마지막 지급일 가운데 값.
@@ -136,6 +136,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     (vouchers.get(k) ?? vouchers.set(k, []).get(k)!).push(l);
   }
 
+  const taxPayees = new Set(all.filter((l) => inGroup(l.account, "withholding")).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   type S = { label: string; per: Map<string, { amount: number; lastDay: number }>; trades: Set<string>; accrued: number; accruedCost: number };
   const series = new Map<string, S>();
   /** 카드 거래처코드별 예금에서 낸 돈(날짜, 금액). */
@@ -161,6 +162,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     for (const l of debits) {
       const k = keyOf(l);
       if (!k) continue;
+      // 세금·4대보험 납부처(예수금 줄이 있는 거래처)의 미지급비용 지급은 세금 납부(cashflow.ts taxPayments)가 센다.
+      if (k.key.startsWith("acc:") && taxPayees.has(k.key.slice(4))) continue;
       const s = get(k.key, k.label);
       const t = tradeKey(l.tradeCode);
       if (t) s.trades.add(t);
