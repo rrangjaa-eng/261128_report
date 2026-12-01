@@ -136,6 +136,8 @@ export interface PaymentRequest {
 export interface ReportModel {
   company: string;
   asOf: string;                 // 기준일(오늘)
+  /** 지난 보고(그 달 말일까지 다시 센 것): 지금 장부일. 앞날 숫자(6개월·내년)는 비어 있다. */
+  past?: { latest: string };
   sample: boolean;              // 가짜 자료면 true — 화면 위에 "시안" 표시
   /** 최소 보유현금(늘 남겨 둘 돈). 여유 = 가장 적을 때 잔액 − 이것. 정하지 않았으면 0. */
   minCash: Won;

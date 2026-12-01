@@ -7,7 +7,7 @@ import { statementsFrom } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { corpTaxSchedule } from "./schedule";
+import { corpTaxSchedule, corpTaxPaid } from "./schedule";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
 export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
@@ -20,6 +20,7 @@ import { corpTax } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { dividendPlan, type Shareholder } from "./dividend";
+import { payoutCompare } from "./payout";
 import { budgetDraft, type MonthActual } from "./budget";
 import { annualClosingSummary } from "./annual";
 import { groupOf } from "./classify";
@@ -87,10 +88,10 @@ export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean
 const SME_CEILING = 1500e8;
 
 /**
- * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금.
+ * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
  * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
  */
-export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss";
+export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend";
 /** 해별 칸이 생기기 전(2026년)에 맨 위에 둔 해마다 다른 답은 2026년 것으로 본다. */
 const LEGACY_YEAR = 2026;
 type Stored = Record<string, unknown> & { byYear?: Record<string, Record<string, unknown>> };
@@ -198,6 +199,8 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   const distributable = Math.max(0, Math.floor(((si.carriedForward ?? 0) + netIncome) / 1.1));
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
   const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0;
+  // 배당과 급여(상여) 견주기: 실제로 할 현금배당(비우면 권장액)만큼을 줄 때 세금을 다 낸 뒤 주주 손에 남는 돈
+  const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: cashDividend, distributable }) : null;
   const surplus = surplusPlan({ ...si, netIncome, cashDividend, year: st.year });
 
   // 내년 예산 초안: 올해 달별 실적
@@ -223,8 +226,8 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   ];
   return {
     asOf, years, closingYear: year, sme, st, yearBasis, selfCheck, now, yearEnd, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
-    depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule: corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines),
-    credit, netIncome, surplus, surplusInputs: si, dividend, distributable, budget, budgetMissing,
+    depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule: corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines), paidTax: corpTaxPaid(st.year, lines, prior),
+    credit, netIncome, surplus, surplusInputs: si, dividend, payout, distributable, budget, budgetMissing,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),
   };

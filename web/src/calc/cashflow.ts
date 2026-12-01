@@ -35,7 +35,6 @@ export interface StartingCash {
 export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, lines: JournalLine[], asOf: string): StartingCash {
   const none = (reason: string): StartingCash => ({ asOf, trialAsOf, trialCash: null, journalDelta: null, balance: null, evidence: [], reason });
   if (!trial || !trialAsOf) return none("시산표 또는 기준일이 없습니다.");
-  if (trialAsOf > asOf) return none(`시산표 기준일(${trialAsOf})이 장부일(${asOf})보다 뒤입니다.`);
   const evidence: string[] = [];
   let trialCash = 0, rows = 0;
   for (const t of trial) {
@@ -47,10 +46,13 @@ export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, l
     evidence.push(`tb:${code}`);
   }
   if (!rows) return none("시산표에 현금·예금 계정 줄이 없습니다.");
+  // 장부일이 시산표 기준일보다 앞이면(지난 달 보고) 그 사이 움직임을 거꾸로 뺀다: 잔액(장부일) = 시산표 − (장부일, 기준일] 증감.
   let journalDelta = 0;
+  const back = asOf < trialAsOf;
   for (const l of lines) {
-    if (l.date <= trialAsOf || l.date > asOf || !inGroup(l.account, "cash")) continue;
-    journalDelta += l.debit - l.credit;
+    if (!inGroup(l.account, "cash")) continue;
+    if (back ? l.date <= asOf || l.date > trialAsOf : l.date <= trialAsOf || l.date > asOf) continue;
+    journalDelta += back ? l.credit - l.debit : l.debit - l.credit;
     evidence.push(lineId(l));
   }
   return { asOf, trialAsOf, trialCash, journalDelta, balance: trialCash + journalDelta, evidence };

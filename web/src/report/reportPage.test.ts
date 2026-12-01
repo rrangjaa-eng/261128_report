@@ -58,3 +58,47 @@ describe("대표 보고: 예상과 실제", () => {
     expect(forecastCheck(m, { weeks: {}, months: {} })).toBeNull();
   });
 });
+
+describe("지난 보고 보기(사용자 2026-12-01)", () => {
+  it("주소 끝의 기간: 월간 YYYY-MM, 주간 지급일, 연간 YYYY, /p 는 인쇄본", async () => {
+    const { parsePeriod } = await import("./reportPage");
+    expect(parsePeriod("month", "2026-10")).toEqual({ period: "2026-10", printed: false });
+    expect(parsePeriod("month", "2026-10/p")).toEqual({ period: "2026-10", printed: true });
+    expect(parsePeriod("week", "2026-12-04/p")).toEqual({ period: "2026-12-04", printed: true });
+    expect(parsePeriod("year", "2026/p")).toEqual({ period: "2026", printed: true });
+    expect(parsePeriod("month", "")).toBeNull();
+    expect(parsePeriod("month", "2026-10-01")).toBeNull();
+  });
+  it("고르기 목록: 월간은 올해 1월~지금 달 모두(지난 달은 장부로 다시 셈) + 인쇄본, 주간·연간은 인쇄본만", async () => {
+    const { periodOptions, addArchive } = await import("./reportPage");
+    let a = addArchive({}, "month", "2026-10", { html: "<p>10월</p>", at: "2026-11-02T01:00:00Z", asOf: "2026-11-01" });
+    a = addArchive(a, "week", "2026-11-27", { html: "<p>주</p>", at: "2026-11-24T01:00:00Z", asOf: "2026-11-24" });
+    const mo = periodOptions("month", "2026-11", a);
+    expect(mo.map((o) => o.value)).toEqual(["", "2026-10", "2026-10/p", "2026-09", "2026-08", "2026-07", "2026-06", "2026-05", "2026-04", "2026-03", "2026-02", "2026-01"]);
+    expect(mo[0]!.label).toBe("11월(지금)");
+    expect(mo[2]!.label).toBe("10월 인쇄본(11/2 인쇄)");
+    expect(periodOptions("week", "2026-12-04", a)).toEqual([{ value: "", label: "이번 주(지금)" }, { value: "2026-11-27/p", label: "11/27 지급 주 인쇄본(11/24 인쇄)" }]);
+    expect(periodOptions("year", "2026", a)).toHaveLength(1);
+  });
+  it("인쇄본은 화면마다 최근 60개만(같은 기간은 새 것으로)", async () => {
+    const { addArchive } = await import("./reportPage");
+    let a = {};
+    for (let i = 1; i <= 62; i++) a = addArchive(a, "week", `2026-${String(Math.ceil(i / 5)).padStart(2, "0")}-${String(i).padStart(2, "0")}`, { html: String(i), at: "2026-01-01T00:00:00Z", asOf: "2026-01-01" });
+    const w = (a as { week: Record<string, { html: string }> }).week;
+    expect(Object.keys(w)).toHaveLength(60);
+    expect(Object.values(w).map((x) => x.html)).not.toContain("1");
+    a = addArchive(a, "week", Object.keys(w)[0]!, { html: "new", at: "2026-01-02T00:00:00Z", asOf: "2026-01-02" });
+    expect(Object.keys((a as typeof a & { week: object }).week)).toHaveLength(60);
+  });
+  it("지난 달 보고(model.past): 앞으로 6개월 자리에 안내, 달 목표는 쓰지 않음", async () => {
+    const { PAST_NOTE } = await import("./docs");
+    const m = makeSample();
+    const past = { ...m, past: { latest: m.asOf }, sixMonths: [], nextYear: [], expectedAll: [] };
+    const html = renderCeoMonth(past, { added: new Set() });
+    expect(html).toContain(PAST_NOTE);
+    for (const h of [renderCeoMonth(m, { added: new Set() }), renderCeoWeek(m, { added: new Set() })]) {
+      expect(h).not.toContain("이달 목표");
+    }
+    expect(renderCeoMonth(m, { added: new Set() })).not.toContain(PAST_NOTE);
+  });
+});

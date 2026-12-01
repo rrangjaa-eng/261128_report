@@ -14,6 +14,7 @@ import { parseAmount } from "../calc/money";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf } from "../calc/util";
 import { nextBizDay } from "../worklog/bizday";
+import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, WHT_WORDS, type WhtForm } from "./whtform";
 
 const biz = (d: string) => nextBizDay(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).replace(/-/g, "");
@@ -51,6 +52,8 @@ export interface TaxesModel {
   advice: TaxAdvice[];
   /** 원천세 신고서에 적을 숫자(인사 화면 달별 합계 + 장부). */
   wht: WhtForm;
+  /** 신고 일정(앞으로 1년). */
+  calendar: Filing[];
 }
 
 const STATE: Record<TaxItem["status"], DueState | null> = { added: "낼 것", inPlan: "자금계획에 있음", unknown: "어림", check: "확인 필요", none: null };
@@ -166,7 +169,8 @@ export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = []): 
   const res = payees.filter((x) => Math.abs(x.residue) >= 1_000);
   if (res.length) advice.push({ level: "확인", text: `달마다 미지급비용으로 옮겨 내는 납부처 ${res.length}곳의 예수금(254)에 잔액이 남아 있습니다: ${res.map((p) => `${p.name} ${w(p.residue)}`).join(", ")}.`, todo: "급여에서 뗀 돈과 공단에 낸 돈이 어긋난 채 남은 잔액입니다(보수총액 정산·연말정산 차이 등일 수 있음). 0보다 크면 뗀 돈이 더 많고, 작으면 낸 돈이 더 많은 것입니다. 결산 전에 세무사에게 정리 전표가 필요한지 물어보세요. 자금 전망에는 넣지 않았습니다." });
   const wht = buildWhtForm(raw, all, asOf, payees.filter((p) => p.cycle === "반기(1·7월)"));
-  return { asOf, to, due, vat, payees, soon, vatNow, advice, wht };
+  const calendar = filingCalendar(asOf, payees.some((p) => p.cycle === "반기(1·7월)"));
+  return { asOf, to, due, vat, payees, soon, vatNow, advice, wht, calendar };
 }
 
 // ── 화면 ──
@@ -214,6 +218,10 @@ export function renderTaxes(m: TaxesModel | null): string {
 <h4>할 일과 까닭</h4>${adv}
 <h3>납부 일정(앞으로 두 달, 그 뒤는 접힘)</h3>
 ${m.due.length ? `${dueTable(near)}${far.length ? `<details class="lines" data-key="tax-far"><summary>그 뒤 ${far.length}건 ${won(far.reduce((n, d) => n + (d.amount ?? 0), 0))} 보기</summary>${dueTable(far)}</details>` : ""}` : `<p class="meta">여섯 달 안에 낼 세금이 장부에 없습니다.</p>`}
+<h3 id="c-calendar">신고 일정(앞으로 1년)</h3>
+${m.calendar.length ? `<p class="tax-head">다음 할 일: <b>${esc(day(m.calendar[0]!.date))}</b>까지 ${esc(m.calendar[0]!.what)} <span class="meta">(${daysBetween(m.asOf, m.calendar[0]!.date)}일 남음)</span></p>
+<details class="lines" data-key="tax-calendar"><summary>1년 일정 ${m.calendar.length}건 보기</summary><div class="ft-stack"><table><thead><tr><th>기한</th><th>할 일</th><th>누가</th></tr></thead><tbody>${m.calendar.map((f) => `<tr data-ft-row><td data-l="기한" class="c-code">${esc(day(f.date))}</td><td class="c-name">${esc(f.what)}<div class="meta">${esc(f.plain)}</div></td><td data-l="누가">${esc(f.who)}</td></tr>`).join("")}</tbody></table></div>
+<p class="meta">12월 결산 회사가 해마다 챙기는 기한입니다. 기한이 쉬는 날이면 다음 영업일로 옮겨 적었습니다. 「세무사」는 세무사가 신고하고 회사는 그날까지 돈을 준비하면 되는 일입니다.</p></details>` : ""}
 <h3>지난 부가세: 장부 계산값과 실제 납부</h3>
 <p class="meta">계산이 맞는지 보는 표입니다. 계산값 = 분기 부가세예수금(255) 대변 − 부가세대급금(135) 차변, 앞 예정 분기 환급은 빼고 10원 미만은 버립니다. 차이가 10원 안이면 「맞음」.</p>
 ${m.vat.length ? `<div class="ft-stack"><table><thead><tr><th>분기</th><th>납부일</th><th>상태</th><th class="n">장부 계산값</th><th class="n">실제 납부</th><th class="n">차이</th></tr></thead><tbody>${vatRows}</tbody></table></div>` : `<p class="meta">끝난 분기가 아직 없습니다.</p>`}
