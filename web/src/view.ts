@@ -57,18 +57,31 @@ const sourceList = (summaries: Summary[]) => {
 export function renderOverview(summaries: Summary[]): string {
   const items = sourceList(summaries).map(({ label, s }) => s ? section(s)
     : `<div class="src-cols is-empty"><b>${esc(label)}</b><span class="meta">아직 없음</span></div>`);
-  return `<section class="block"><h2>자료별 칸</h2><p class="meta">칸 이름·종류·채움 비율. 값은 보이지 않습니다.</p>${items.join("\n")}</section>`;
+  return `<details class="block more src-cols"><summary><b>자료별 칸</b> <span class="meta">칸 이름·종류·채움 비율. 값은 보이지 않습니다.</span></summary>${items.join("\n")}</details>`;
 }
 
 /** 현황 화면: 자료 8가지가 모였는지 한 줄씩. */
-export function renderSources(summaries: Summary[]): string {
+/** 받은 자료 표(2026-12-01 사용자 승인 시안): 문제 있는 자료(없음·오래됨)를 먼저, 최신인 것은 앞 3개만 두고 「그 밖 n개」로 접는다.
+ *  now: 기준 시각(테스트용). 3일 넘게 안 모은 자료는 「n일째 미수집」. */
+/** 2026-01-10 → 1월 10일(시안). */
+const koDay = (d: string) => /^\d{4}-\d{2}-\d{2}/.test(d) ? `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일` : d;
+export function renderSources(summaries: Summary[], now: number = Date.now()): string {
   const list = sourceList(summaries);
   const have = list.filter((x) => x.s).length;
-  const rows = list.map(({ label, s }) => s
-    ? `<tr><td>${esc(label)}${s.dateRange ? `<span class="sub">${esc(s.dateRange.from)} ~ ${esc(s.dateRange.to)}</span>` : ""}</td><td class="n">${s.rows.toLocaleString("ko-KR")}줄</td><td class="n">${esc(when(s.updatedAt))}</td></tr>`
-    : `<tr class="is-missing"><td>${esc(label)}</td><td class="n">아직 없음</td><td class="n"></td></tr>`).join("");
-  return `<section class="block"><div class="block-head"><h2>모은 자료</h2><span class="count${have < list.length ? " is-warn" : ""}">${have} / ${list.length}</span></div>
-<table class="sources"><thead><tr><th>자료</th><th class="n">줄</th><th class="n">모은 때</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  const ageDays = (iso: string) => Math.floor((now - Date.parse(iso)) / 86_400_000);
+  const rows = list.map(({ label, s }) => {
+    const age = s ? ageDays(s.updatedAt) : null;
+    const bad = !s || (age != null && age > 3);
+    return { label, s, bad, age };
+  });
+  const tr = (r: (typeof rows)[number], hidden = "") => `<tr class="${r.bad ? "is-missing" : ""}${hidden ? ` ${hidden}` : ""}"${hidden ? " hidden" : ""}><td class="what"><b>${esc(r.label)}</b>${r.s?.dateRange ? `<small>${esc(koDay(r.s.dateRange.from))} ~ ${esc(koDay(r.s.dateRange.to))}</small>` : ""}</td>`
+    + `<td class="${r.bad ? "bad" : ""}">${!r.s ? "아직 없음" : r.bad ? `${r.age}일째 미수집` : esc(when(r.s.updatedAt))}</td><td class="n">${r.s ? r.s.rows.toLocaleString("ko-KR") : "-"}</td>`
+    + `<td class="act">${r.bad ? `<button type="button" class="btn sm pri" data-recollect>다시 수집</button>` : ""}</td></tr>`;
+  const probs = rows.filter((r) => r.bad), fresh = rows.filter((r) => !r.bad);
+  const shown = fresh.slice(0, 3), rest = fresh.slice(3);
+  const more = rest.length ? `<tr class="src-more"><td class="what"><b>그 밖 ${rest.length}개</b><small>${esc(rest.slice(0, 3).map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join("·"))}${rest.length > 3 ? " 등" : ""}</small></td><td>모두 최신</td><td class="n"></td><td class="act"><button type="button" class="lnk" data-src-more="src-more-row" aria-expanded="false">펼치기</button></td></tr>` : "";
+  return `<section class="block src-block"><h2 class="vh">받은 자료 ${have} / ${list.length}</h2>
+<table class="sources"><thead><tr><th>자료</th><th>상태</th><th class="n">줄</th><th class="n">처리</th></tr></thead><tbody>${probs.map((r) => tr(r)).join("")}${shown.map((r) => tr(r)).join("")}${more}${rest.map((r) => tr(r, "src-more-row")).join("")}</tbody></table></section>`;
 }
 
 export interface RunStep { label: string; state: string; note: string }

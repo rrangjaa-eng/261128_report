@@ -19,37 +19,96 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
   return out;
 }
 
+/** 서랍으로 열지 않고 그 화면으로 가는 항목: 점검 줄(점검 탭에 내용 칸이 따로 있음)과 값을 넣는 칸. */
+const NAV_ONLY = /^(chk-|o-check$|mincash$|team-goal$|o-advice$)/;
+
 export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   const title = drawer.querySelector<HTMLElement>(".drawer-h h2")!, body = drawer.querySelector<HTMLElement>(".drawer-b")!;
-  const show = (on: boolean) => { drawer.classList.toggle("open", on); drawer.setAttribute("aria-hidden", String(!on)); if (!on) body.innerHTML = ""; };
-  function open(ref: string, root: HTMLElement) {
-    const row = root.querySelector<HTMLTableRowElement>(`#r-${CSS.escape(ref)}`), ev = root.querySelector<HTMLElement>(`#ev-${CSS.escape(ref)}`);
-    if (!row || !ev) return false;
-    const pairs = row.tagName === "TR" ? rowPairs(row) : [];
-    const name = pairs.slice(0, 2).map((p) => p.html.replace(/<span class="sub">.*?<\/span>/g, "").replace(/<[^>]+>/g, "").trim()).filter(Boolean).join(" ");
-    const sec = row.closest("section, .opart, .own-sec");
-    const how = sec?.querySelector<HTMLElement>("details.how p, .how p")?.textContent?.trim();
-    const h = sec?.querySelector("h2, h3")?.textContent?.trim();
-    title.textContent = name || h || "근거";
-    const evTable = ev.querySelector("table.ev")?.outerHTML ?? ev.innerHTML;
-    const rows = ev.querySelectorAll("table.ev > tbody > tr").length;
-    body.innerHTML = `${how ? `<p class="proof-how">${esc(how)}</p>` : ""}
-<dl class="proof-dl">${pairs.map((p) => `<dt>${esc(p.head)}</dt><dd>${p.html}</dd>`).join("")}</dl>
-<h3 class="proof-h">근거 ${rows}줄 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3>
-<div class="proof-ev">${evTable}</div>`;
-    root.querySelectorAll(".is-target").forEach((e) => e.classList.remove("is-target"));
-    row.classList.add("is-target");
+  const show = (on: boolean) => { drawer.classList.toggle("open", on); drawer.setAttribute("aria-hidden", String(!on)); if (!on) { body.innerHTML = ""; document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof")); } };
+  const goLink = (hash?: string | null) => hash ? `<p class="proof-go"><a class="btn sm" href="${esc(hash)}">화면에서 보기</a></p>` : "";
+  function reveal(t: string, html: string, mark?: Element | null) {
+    title.textContent = t;
+    body.innerHTML = html;
+    document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof"));
+    mark?.classList.add("is-proof");
     show(true);
     drawer.querySelector<HTMLElement>(".drawer-h button")?.focus();
     return true;
   }
+  /** 숫자 줄·주별 줄 등: 그려 둔 <template class="proof-t">. */
+  function openKey(key: string, mark?: Element | null) {
+    const t = document.querySelector<HTMLTemplateElement>(`template.proof-t[data-key="${CSS.escape(key)}"]`);
+    if (!t) return false;
+    return reveal(t.dataset.title ?? "근거", t.innerHTML + goLink(t.dataset.go), mark);
+  }
+  /** 표 한 줄: 그 줄의 값(머리칸 ↔ 값) · 계산 방법 · 근거 분개장 줄. */
+  function openRow(row: HTMLTableRowElement, ref: string | null) {
+    const pairs = rowPairs(row);
+    const name = pairs.slice(0, 2).map((p) => p.html.replace(/<span class="sub">.*?<\/span>/g, "").replace(/<[^>]+>/g, "").trim()).filter(Boolean).join(" ");
+    const sec = row.closest("section, .opart, .own-sec");
+    const how = sec?.querySelector<HTMLElement>("details.how p, .how p")?.textContent?.trim();
+    const h = sec?.querySelector("h2:not(.vh), h3:not(.vh)")?.textContent?.trim() ?? sec?.querySelector("h2, h3")?.textContent?.trim();
+    const ev = ref ? document.getElementById(`ev-${ref}`) : null;
+    const evTable = ev?.querySelector("table.ev")?.outerHTML ?? "";
+    const n = ev?.querySelectorAll("table.ev > tbody > tr").length ?? 0;
+    return reveal(name || h || "근거", `${how ? `<p class="proof-how">${esc(how)}</p>` : ""}
+<dl class="proof-dl">${pairs.map((p) => `<dt>${esc(p.head)}</dt><dd>${p.html}</dd>`).join("")}</dl>
+${evTable ? `<h3 class="proof-h">근거 ${n}줄 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
+  }
+  /** #own/<항목>: 서랍에 열 수 있으면 연다(못 열면 false — 그 화면으로 간다). */
+  function openRef(ref: string, mark?: Element | null) {
+    if (NAV_ONLY.test(ref)) return false;
+    if (openKey(ref, mark)) return true;
+    const el = document.getElementById(`r-${ref}`);
+    if (!el) return false;
+    if (el.tagName === "TR") return openRow(el as HTMLTableRowElement, ref);
+    // 제목(h3)이면 다음 제목까지, 그 밖은 그 덩어리를 복사해 보인다. 값을 넣는 칸이 있으면 그 화면으로 간다.
+    const parts: Element[] = [];
+    if (/^H[23]$/.test(el.tagName)) for (let x = el.nextElementSibling; x && !/^H[23]$/.test(x.tagName) && parts.length < 6; x = x.nextElementSibling) parts.push(x);
+    else parts.push(el);
+    const box = document.createElement("div");
+    for (const x of parts) box.append(x.cloneNode(true));
+    if (box.querySelector("input, select, textarea, form, .fix-btn")) return false;
+    box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    box.querySelectorAll("details").forEach((d) => { d.open = true; });
+    box.querySelectorAll<HTMLElement>("tr.ev-row").forEach((x) => { x.hidden = true; });
+    box.querySelectorAll(".ev-btn, .c-ev").forEach((x) => x.remove());
+    const t = el.tagName === "DETAILS" ? el.querySelector("summary")?.textContent : el.matches("h2, h3") ? el.textContent : el.closest("section")?.querySelector("h3, h2")?.textContent;
+    return reveal((t ?? "근거").replace(/\s+/g, " ").trim(), `<div class="proof-clone">${box.innerHTML}</div>${goLink(`#own/${ref}`)}`, el);
+  }
+  function open(ref: string, root: HTMLElement) {
+    const row = root.querySelector<HTMLTableRowElement>(`#r-${CSS.escape(ref)}`), ev = root.querySelector<HTMLElement>(`#ev-${CSS.escape(ref)}`);
+    if (!row || !ev) return false;
+    root.querySelectorAll(".is-target").forEach((e) => e.classList.remove("is-target"));
+    return row.tagName === "TR" ? openRow(row, ref) : openRef(ref);
+  }
   for (const sc of scopes) sc.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>(".ev-btn[data-ev]");
-    if (!b || !sc.contains(b)) return;
+    if (!b || !sc.contains(b) || drawer.contains(b)) return;
     if (open(b.dataset.ev!, sc)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
+  // 숫자 카드·주별 줄([data-proof]), 줄 누르기(.row-click), 「근거 보기」 같은 #own/<항목> 링크 → 서랍(시안: 지금 화면을 떠나지 않음)
+  document.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (e.defaultPrevented || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || drawer.contains(t)) return;
+    const pf = t.closest<HTMLElement>("[data-proof]");
+    if (pf && !t.closest("input, select, textarea, label, .ev-btn") && openKey(pf.dataset.proof!, pf)) { e.preventDefault(); return; }
+    const a = t.closest<HTMLAnchorElement>('a[href^="#own/"]');
+    if (a && !a.closest(".find, .backbar, nav.rail, .tabbar, #more-menu")) {
+      const ref = decodeURIComponent(a.getAttribute("href")!.slice(5));
+      if (openRef(ref, a.closest("tr") ?? a)) { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
+    const tr = t.closest<HTMLTableRowElement>("tr.row-click");
+    if (tr && !t.closest("a, button, input, select, textarea, label, summary")) {
+      const ref = tr.id.startsWith("r-") ? tr.id.slice(2) : null;
+      if (ref && openRef(ref, tr)) return;
+      openRow(tr, ref);
+    }
+  }, true);
   drawer.querySelector(".drawer-h button")!.addEventListener("click", () => show(false));
+  drawer.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest(".proof-go a")) show(false); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer.classList.contains("open")) show(false); });
   addEventListener("hashchange", () => show(false));
-  return { open, close: () => show(false) };
+  return { open, openRef, openKey, close: () => show(false) };
 }

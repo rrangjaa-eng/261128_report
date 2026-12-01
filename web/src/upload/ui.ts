@@ -51,3 +51,19 @@ export function mountUpload(el: HTMLElement, onChange: () => void, store: Store 
     onChange();
   });
 }
+
+/** 받은 자료 맨 위 끌어 놓기 칸(2026-12-01 시안): 엑셀 올리기와 같은 길(uploadFiles)로 저장한다. */
+export function mountDrop(el: HTMLElement, onChange: () => void, store: Store = makeStore(indexedDbBackend())): void {
+  const input = el.querySelector<HTMLInputElement>("input[type=file]"), msg = el.querySelector<HTMLElement>(".drop-msg");
+  async function take(files: File[]) {
+    if (!files.length) return;
+    if (msg) msg.textContent = " · 읽는 중…";
+    const lines = await uploadFiles(files, store);
+    if (msg) msg.textContent = ` · ${lines.join(" / ")}`;
+    onChange();
+  }
+  input?.addEventListener("change", () => { void take(Array.from(input.files ?? [])).then(() => { input.value = ""; }); });
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("is-over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("is-over"));
+  el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("is-over"); void take(Array.from(e.dataTransfer?.files ?? [])); });
+}

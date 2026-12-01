@@ -73,12 +73,14 @@ describe("자료 종류 목록(확장 0.4.0)", () => {
 
 import { renderSources } from "./view";
 describe("현황: 모은 자료 표", () => {
-  it("자료 8가지를 한 줄씩, 모은 개수를 제목 옆에", () => {
-    const h = renderSources([s]);
+  it("자료마다 한 줄, 모은 개수, 문제 있는 자료(없음·오래됨)를 먼저(시안)", () => {
+    const h = renderSources([s], Date.parse(s.updatedAt));
     expect(h.match(/<tr/g)?.length).toBe(Object.keys(ALL_SOURCES).length + 1);
     expect(h).toContain(`1 / ${Object.keys(ALL_SOURCES).length}`);
-    expect(h).toContain("1,234줄");
+    expect(h).toContain("1,234</td>");
     expect(h.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - 1);
+    expect(h.indexOf("아직 없음")).toBeLessThan(h.indexOf("1,234</td>"));
+    expect(renderSources([s], Date.parse(s.updatedAt) + 5 * 86_400_000)).toContain("5일째 미수집");
   });
 });
 

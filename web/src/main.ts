@@ -7,7 +7,7 @@ import { renderOverview, renderRun, renderSources, homeFigures, type RunStatus }
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
-import { mountUpload } from "./upload/ui";
+import { mountDrop, mountUpload } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { withExpected } from "./report/derive";
@@ -116,6 +116,8 @@ function drawToday() {
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
+  const td = document.getElementById("today-date");
+  if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday);
   shell.badge("today", items.length ? String(items.length) : "");
 }
@@ -131,10 +133,16 @@ const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) =>
 /** 보고서 목록 칸: 대표 주간·월간·연간·경영관리 보고의 기간·제출 상태. 안 낸 대표 보고 수를 메뉴에. */
 function drawReportList() {
   const rows = reportPage.list();
+  // 업무 보고 상태: 오늘 일지를 적었는지(시안 「어제 일 안 적음」 자리)
+  const wr = rows.find((r) => r.log), n = worklog.todayCount();
+  if (wr) Object.assign(wr, n ? { status: `오늘 ${n}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
   $("report-list").innerHTML = renderReportList(rows);
-  shell.badge("reports", String(rows.filter((r) => r.open.startsWith("#report/") && r.tone !== "ok").length || ""));
+  // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
+  const wk = rows.find((r) => r.open === "#report/week");
+  shell.badge("reports", wk && wk.tone !== "ok" ? "금요일" : "");
 }
 addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
+document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
@@ -327,7 +335,7 @@ const recalc = makeRecalc([
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", fails ? String(fails) : "");
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="받은 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 
@@ -452,6 +460,14 @@ async function start() {
   await applySaved(await fetchSaved()).catch(() => null);
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
+  mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
+  // 받은 자료 표: 「다시 수집」 = 위 「자료 수집」, 「펼치기」 = 그 밖 최신 자료 보이기
+  $("sources").addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-recollect]")) { ($("collect") as HTMLButtonElement).click(); return; }
+    const m = t.closest<HTMLButtonElement>("[data-src-more]");
+    if (m) { const open = m.getAttribute("aria-expanded") !== "true"; m.setAttribute("aria-expanded", String(open)); m.textContent = open ? "접기" : "펼치기"; $("sources").querySelectorAll<HTMLElement>(`.${m.dataset.srcMore || "src-more-row"}`).forEach((r) => { r.hidden = !open; }); }
+  });
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
     saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name)); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
@@ -483,7 +499,7 @@ async function start() {
     note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
     $("status").closest(".page-head")!.after(note);
   }
-  $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
+  $("status").textContent = "문제 있는 것부터 보입니다"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
   showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));

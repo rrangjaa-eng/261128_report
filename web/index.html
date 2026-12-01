@@ -24,7 +24,7 @@
   <header class="bar">
     <div class="bar-in">
       <div class="find" role="search">
-        <input id="find" type="text" enterkeyhint="go" placeholder="화면·기능·점검·거래처·프로젝트 찾기" autocomplete="off" aria-label="어디서든 찾기" aria-controls="find-list" aria-expanded="false">
+        <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트 번호, 거래처, 화면 이름으로 찾기" autocomplete="off" aria-label="어디서든 찾기" aria-controls="find-list" aria-expanded="false">
         <kbd class="find-key" aria-hidden="true">/</kbd>
         <ul class="find-list" id="find-list" role="listbox" hidden></ul>
       </div>
@@ -37,21 +37,22 @@
   </header>
   <main>
     <div class="page" id="page-today">
-      <div class="page-head"><h1>오늘 할 일</h1><span class="meta" id="today-meta">모든 화면의 할 일을 여기 모았습니다</span></div>
+      <div class="page-head"><h1>오늘 할 일</h1><span class="meta" id="today-meta"><span id="today-date"></span>모든 화면의 할 일을 여기 모았습니다</span></div>
       <div id="wl-alert"></div>
       <div class="pane" data-pane="todo"><div data-own="todo"><div id="own"></div></div><div id="today-list"></div></div>
     </div>
     <div class="page" id="page-log" hidden>
-      <div class="page-head"><h1>업무일지</h1><span class="meta">한 일·다음 할 일·결과를 적으면 업무 보고로 묶입니다</span></div>
+      <div class="page-head"><h1>업무일지</h1><span class="meta">어느 화면에서든 위 「+ 일지 적기」(J 키)로 바로 적습니다 · 휴대폰은 아래 가운데 「+ 일지」</span></div>
       <div class="pane"><div id="worklog"></div></div>
     </div>
     <div class="page" id="page-money" hidden>
-      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">자금 흐름</button><button type="button" class="seg-btn" data-go="money/pay">대량이체</button></div></div>
+      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">주별 예상</button><button type="button" class="seg-btn" data-go="money/pay">대량이체 파일</button><button type="button" class="seg-btn" data-go="money/in">입금 예정</button></div></div>
       <div class="pane" data-pane="cash" data-own="cash"></div>
       <div class="pane" data-pane="pay" hidden><div id="transfer"></div></div>
+      <div class="pane" data-pane="in" data-own="in" hidden></div>
     </div>
     <div class="page" id="page-results" hidden>
-      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/pl">매출·이익</button><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
+      <div class="page-head"><h1>손익·프로젝트 현황</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/pl">달별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
       <div class="pane" data-pane="pl" data-own="pl"></div>
       <div class="pane" data-pane="proj" data-own="proj" hidden></div>
       <div class="pane" data-pane="cost" hidden><div id="cost"></div></div>
@@ -68,7 +69,7 @@
     <div class="page" id="page-data" hidden>
       <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span><div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">받은 자료<span class="sn" id="sn-sources" hidden></span></button><button type="button" class="seg-btn" data-go="data/checks">점검<span class="sn bad" id="sn-checks" hidden></span></button><button type="button" class="seg-btn" data-go="data/upload">엑셀 올리기·백업</button></div></div>
       <div id="run"></div>
-      <div class="pane" data-pane="sources"><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status" id="extget"><b>확장 받기</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 내려받기</a>
+      <div class="pane" data-pane="sources"><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 넣습니다 · <label class="lnk">파일 고르기<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status" id="extget"><b>확장 받기</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 내려받기</a>
         <details><summary>설치·갱신 방법</summary>
           <p><b>처음 설치</b>: 내려받은 zip을 풀고, 크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켠 뒤 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 고르세요.</p>
           <p><b>갱신</b>: 같은 폴더에 덮어 풀고, chrome://extensions 에서 이 확장의 「새로고침」(↻)을 누른 뒤 이 사이트를 새로고침하세요.</p>
