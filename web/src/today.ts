@@ -34,9 +34,9 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const has = FILTERS.filter((f) => items.some((x) => FILTER[x.kind] === f));
   const shown = filter === "all" ? items : items.filter((x) => FILTER[x.kind] === filter);
   const chips = `<div class="wl-chips today-f" role="group" aria-label="할 일 거르기">${[["all", "전부", items.length] as const, ...has.map((f) => [f, f, items.filter((x) => FILTER[x.kind] === f).length] as const)]
-    .map(([k, l, n]) => `<button type="button" class="chip" data-tf="${esc(k)}" aria-pressed="${k === filter}">${esc(l)} ${n}</button>`).join("")}</div>`;
+    .map(([k, l, n]) => `<button type="button" class="chip" data-tf="${esc(k)}" aria-pressed="${k === filter}" title="${n}건">${esc(l)}</button>`).join("")}</div>`;
   const dueCell = (x: TodayItem) => {
-    if (!x.due) return `<span class="today-lv is-${x.level === "주의" ? "bad" : x.level === "참고" ? "info" : "warn"}">${esc(x.level ?? "확인")}</span>`;
+    if (!x.due) return x.level === "주의" ? `<span class="today-late" title="주의">오늘</span>` : x.level === "참고" ? `<span title="참고">-</span>` : `<span title="확인">이번 주</span>`;
     if (x.due < today) return `<span class="today-late">${mdw(x.due)} 지남</span>`;
     if (x.due === today) return `<span class="today-late">오늘</span>`;
     return `${mdw(x.due)}까지`;
@@ -46,7 +46,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
     : `<a class="btn sm${a.pri ? " pri" : ""}" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`;
   const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-k">${esc(x.kind)}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
   const groups = sortToday(shown, today);
-  const body = groups.length ? groups.map(({ g, rows }) => `<tr class="today-g"><th colspan="4">${g} <span>${rows.length}</span></th></tr>${rows.map(row).join("")}`).join("")
+  const body = groups.length ? groups.map(({ g, rows }) => `<tr class="today-g"><th colspan="4">${g}</th></tr>${rows.map(row).join("")}`).join("")
     : `<tr><td colspan="4" class="meta">${items.length ? "이 묶음에는 할 일이 없습니다." : "지금 할 일이 없습니다."}</td></tr>`;
   return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2>${items.length ? chips : ""}</div>
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>할 일</th><th>종류</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table></div></section>`;

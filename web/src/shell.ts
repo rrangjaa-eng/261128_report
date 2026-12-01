@@ -5,11 +5,11 @@
 export const MENUS = ["today", "log", "money", "results", "reports", "closing", "data"] as const;
 export type Menu = (typeof MENUS)[number];
 export interface Route { menu: Menu; pane: string | null }
-export type OwnPart = "todo" | "cash" | "pl" | "proj" | "check";
+export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check";
 
 /** 본인 확인표 부분 → 메뉴·부분 */
 const OWN_HOME: Record<OwnPart, Route> = {
-  todo: { menu: "today", pane: "todo" }, cash: { menu: "money", pane: "cash" }, pl: { menu: "results", pane: "pl" },
+  todo: { menu: "today", pane: "todo" }, cash: { menu: "money", pane: "cash" }, in: { menu: "money", pane: "in" }, pl: { menu: "results", pane: "pl" },
   proj: { menu: "results", pane: "proj" }, check: { menu: "data", pane: "checks" },
 };
 
@@ -19,9 +19,9 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
   switch (a) {
     case "": case "home": case "today": return { menu: "today", pane: "todo" };
     case "log": return { menu: "log", pane: null };
-    case "money": return { menu: "money", pane: b === "pay" ? "pay" : "cash" };
+    case "money": return { menu: "money", pane: b === "pay" || b === "in" ? b : "cash" };
     case "pay": return { menu: "money", pane: "pay" };
-    case "results": return { menu: "results", pane: ["pl", "proj", "cost"].includes(b) ? b : "pl" };
+    case "results": return { menu: "results", pane: ["pl", "proj", "cost"].includes(b) ? b : "proj" };
     case "cost": return { menu: "results", pane: "cost" };
     case "reports": return { menu: "reports", pane: b === "report" || b === "mgmt" ? b : "list" };
     case "report": return { menu: "reports", pane: "report" };
@@ -41,7 +41,7 @@ export function labelOf(hash: string): string {
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
-  const P: Record<string, string> = { "money/pay": "대량이체", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
+  const P: Record<string, string> = { "money/pay": "대량이체 파일", "money/in": "입금 예정", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
   const M: Record<Menu, string> = { today: "오늘 할 일", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
   return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
 }
@@ -128,6 +128,8 @@ export function mountShell(h: ShellHooks) {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='#']");
     if (!a || a.closest("nav.rail, .tabbar, #more-menu, .backbar, .menu-seg")) return;
     jump = { from: location.hash || "#today", what: (a.closest("tr")?.querySelector("td, th")?.textContent ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) };
+    // 근거 서랍이 받아 주소가 안 바뀐 누르기는 건너가기가 아니다
+    setTimeout(() => { if (e.defaultPrevented) jump = null; }, 0);
   }, true);
   addEventListener("hashchange", (e) => {
     const from = jump?.from ?? new URL((e as HashChangeEvent).oldURL).hash;

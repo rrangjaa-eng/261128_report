@@ -84,8 +84,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const wiOpen = !!el.querySelector<HTMLDetailsElement>("#r-o-whatif")?.open;
     el.innerHTML = renderOwn(data.model, st, part);
     // 빠진 것은 「할 일」 맨 위(먼저 보는 부분), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
-    if (data.missing.length) el.querySelector('.opart[data-opart="todo"]')?.insertAdjacentHTML("afterbegin",
-      `<details class="own-missing" role="note"><summary><b>계산에 빠진 것 ${data.missing.length}가지</b> <span class="meta">눌러서 보기</span></summary><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`);
+    // 계산에 빠진 것: 오늘 할 일 제목 줄 옆 작은 단추 → 오른쪽 서랍(시안: 위쪽 상자 없음)
+    el.querySelector("article.own")?.insertAdjacentHTML("beforeend", `<template class="proof-t" data-key="missing" data-title="계산에 빠진 것 ${data.missing.length}가지"><div class="proof-how">아래 자료가 없거나 읽지 못해 숫자 계산에서 빠졌습니다. 자료 수집에서 다시 받으면 채워집니다.</div><ul class="proof-list">${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></template>`);
+    const tm = document.getElementById("today-meta");
+    tm?.querySelector(".own-missing-b")?.remove();
+    if (data.missing.length) tm?.insertAdjacentHTML("beforeend", ` <button type="button" class="lnk own-missing-b" data-proof="missing">계산에 빠진 것 ${data.missing.length}가지</button>`);
     el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
       `<form class="own-set no-print" id="own-set"><label for="own-min" id="r-mincash">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
     // 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선).

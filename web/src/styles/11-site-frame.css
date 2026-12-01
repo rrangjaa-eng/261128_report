@@ -240,15 +240,8 @@ nav.rail .brand { text-align: left; align-self: stretch; }
 .own-figs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 @media (max-width: 1400px) { .own-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .own-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fig dd { font-size: 17px; } .fig dt small { display: none; } }
-/* 메뉴마다 그 일에 맞는 숫자만: 오늘 할 일·자금 현황 = 잔액·최저 예상·이번 주 지급·연체 채권, 손익 = 매출·이익 */
-[data-own="todo"] .own-figs, .pane[data-own="cash"] .own-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-[data-own="todo"] .own-figs .fig:has(a[href$="/sales"], a[href$="/profit-month"]),
-.pane[data-own="cash"] .own-figs .fig:has(a[href$="/sales"], a[href$="/profit-month"]) { display: none; }
-.pane[data-own="pl"] .own-figs, .pane[data-own="proj"] .own-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.pane[data-own="pl"] .own-figs .fig:has(a[href$="/acct"], a[href$="/fw-low"], a[href$="/pay"]),
-.pane[data-own="proj"] .own-figs .fig:has(a[href$="/acct"], a[href$="/fw-low"], a[href$="/pay"]) { display: none; }
+/* 메뉴마다 그 일에 맞는 숫자 4개만(시안): 17-mockup.css 의 for-<부분> */
 .own-figs .fig { border-left: 1px solid var(--line); border-top: 0; }
-.own-figs .fig:not([style*=none]):first-child { border-left: 0; }
 @media (max-width: 860px) { .pane .own-figs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
 /* 보고서 목록(#reports/list) */
 .rep-list { margin-top: 0; }
