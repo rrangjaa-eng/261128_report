@@ -3,7 +3,7 @@
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
-import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel } from "./docs";
+import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, pjT, clT } from "./docs";
 import { expectedCarry, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
@@ -140,8 +140,9 @@ function weekPay(m: ReportModel, st: ViewState): string {
     const what = p.what !== undefined ? p.what : q ? [q.item, q.detail].filter(Boolean).join(" · ") : "";
     const src = req ? `지급요청 ${esc(p.id)}` : p.key ? `자금계획 ${esc(p.key.replace(/^plan:/, ""))}` : "자금계획(원 전표 없음)";
     const qcell = q ? `${esc(q.requester)} ${md(q.date)}<span class="sub">요청 ${w(q.amount)}${q.amount !== p.amount ? " <b>금액 다름</b>" : ""}</span>` : `<b>요청서 없음</b>`;
-    const proj = pr ? `${esc(m.projects.find((x) => x.id === pr.code)?.name ?? pr.name)}<span class="sub">${esc(pr.code)}</span>` : "";
-    return `<tr><td class="c">${i + 1}</td><td>${ref(payRef(p.id), esc(p.client))}<span class="sub">${src}</span></td><td>${proj}${edMark(m, kind, key, "project")}</td><td>${esc(cut(what))}${edMark(m, kind, key, "what")}</td><td>${qcell}</td>${n((withFig ? fig(payRef(p.id), p.amount) : w(p.amount)) + edMark(m, kind, key, "amount", "drop"))}</tr>`;
+    const pname = pr ? m.projects.find((x) => x.id === pr.code)?.name ?? pr.name : "";
+    const proj = pr ? `${pjT(esc(pname), pname)}<span class="sub">${esc(pr.code)}</span>` : "";
+    return `<tr><td class="c">${i + 1}</td><td class="cl">${clT(ref(payRef(p.id), esc(p.client)), p.client)}<span class="sub">${src}</span></td><td class="pj">${proj}${edMark(m, kind, key, "project")}</td><td>${esc(cut(what))}${edMark(m, kind, key, "what")}</td><td>${qcell}</td>${n((withFig ? fig(payRef(p.id), p.amount) : w(p.amount)) + edMark(m, kind, key, "amount", "drop"))}</tr>`;
   };
   const cols = ["번호", "거래처·근거", "프로젝트", "내용", "지급요청서", "금액|n"];
   const total = sumOf(pays);
@@ -197,12 +198,12 @@ function weekCash(m: ReportModel, st: ViewState): string {
 function receivables(m: ReportModel): string {
   const od = m.overdue;
   const a = sub(0, `입금 예정일이 지난 매출채권 ${od.length}건`, g(["거래처", "입금 예정일", "지난 날|n", "근거", "금액|n"], od.map((r) =>
-    `<tr><td>${ref(`ar-${r.id}`, esc(r.client))}<span class="sub">${esc(r.key ?? r.id)}</span></td><td class="nowrap">${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}<td>${evCheck(m.evidence[`ar-${r.id}`], r.amount)}${evList(m, `ar-${r.id}`)}</td>${n(fig(`ar-${r.id}`, r.amount) + edMark(m, "ar", r.key, "amount", "drop"))}</tr>`),
+    `<tr><td class="cl">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}<span class="sub">${esc(r.key ?? r.id)}</span></td><td class="nowrap">${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}<td>${evCheck(m.evidence[`ar-${r.id}`], r.amount)}${evList(m, `ar-${r.id}`)}</td>${n(fig(`ar-${r.id}`, r.amount) + edMark(m, "ar", r.key, "amount", "drop"))}</tr>`),
     `<tr><th colspan="4">합계 ${od.length}건</th>${n(fig("ar", sumOf(od)))}</tr>`) +
     remark("입금 예정일: 자금계획 입금 예정일, 없으면 그 거래처가 지금까지 입금해 온 평균 날수로 어림한 날. 근거 전표는 매출(외상) 전표, 일부 받은 것은 받은 만큼 뺀 줄."));
   const inv = m.monthSales.invoicesDue;
   const b = sub(1, `계산서 아직 안 낸 것 ${inv.length}건`, g(["프로젝트", "계산서 낼 날", "금액(견적)|n"], inv.map((v) =>
-    `<tr><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td class="nowrap">${dot(v.date)}${edMark(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : fig(`inv-${v.id}`, v.amount)) + edMark(m, "inv", v.id, "amount", "drop"))}</tr>`),
+    `<tr><td class="cl">${clT(ref(`inv-${v.id}`, esc(v.client)), v.client)}</td><td class="nowrap">${dot(v.date)}${edMark(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : fig(`inv-${v.id}`, v.amount)) + edMark(m, "inv", v.id, "amount", "drop"))}</tr>`),
     inv.length ? `<tr><th colspan="2">합계 ${inv.length}건</th>${n(fig("inv", inv.reduce((s, v) => s + (v.amount ?? 0), 0)))}</tr>` : "") +
     remark("행사가 끝났는데 인트라넷에 계산서 발행이 없는 프로젝트(프로젝트 코드). 금액은 인트라넷 견적금액."));
   return a + b;
@@ -213,7 +214,7 @@ function salesBasis(m: ReportModel, idx: number): string {
   const rows = m.trades.sales.filter((t) => t.month);
   const total = rows.reduce((s, t) => s + t.month, 0);
   const s = m.monthSales;
-  return sub(idx, `${month(s.month)} 매출 거래처별${s.complete ? "" : "(마감 전)"}`, g(["거래처", "매출|n"], rows.map((t) => `<tr><td>${esc(t.client)}<span class="sub">${esc(t.id)}</span></td>${n(w(t.month))}</tr>`),
+  return sub(idx, `${month(s.month)} 매출 거래처별${s.complete ? "" : "(마감 전)"}`, g(["거래처", "매출|n"], rows.map((t) => `<tr><td class="cl">${clT(esc(t.client), t.client)}<span class="sub">${esc(t.id)}</span></td>${n(w(t.month))}</tr>`),
     `<tr><th>합계 ${rows.length}곳</th>${n(fig("sales", total))}</tr>`) +
     remark("분개장 매출 계정을 거래처코드로 묶음(15곳 밖은 한 줄)."));
 }
@@ -332,7 +333,7 @@ function yearPast(m: ReportModel): string {
 function projectsAll(m: ReportModel, ps: Project[], idx: number, title: string): string {
   const rows = ps.map((p) => {
     const r = projectRates(p);
-    return `<tr><td>${ref(`proj-${p.id}`, esc(p.name))}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(w(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(w(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(w(p.actualCost + (p.prior?.cost ?? 0)))}${n(w(p.requested))}${n(pct(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
+    return `<tr><td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(w(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(w(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(w(p.actualCost + (p.prior?.cost ?? 0)))}${n(w(p.requested))}${n(pct(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
   });
   return sub(idx, title, g(["프로젝트", "계약 금액|n", "실행가|n", "매출(장부)|n", "원가(장부)|n", "요청|n", "수익률(장부)|n", "상태"], rows,
     `<tr><th>합계 ${ps.length}개</th>${n(w(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(w(ps.reduce((s, p) => s + p.planCost, 0)))}${n(w(ps.reduce((s, p) => s + p.actualRevenue + (p.prior?.revenue ?? 0), 0)))}${n(w(ps.reduce((s, p) => s + p.actualCost + (p.prior?.cost ?? 0), 0)))}${n(w(ps.reduce((s, p) => s + p.requested, 0)))}<td colspan="2"></td></tr>`) +
