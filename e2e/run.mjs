@@ -121,7 +121,9 @@ async function navChecks(page, log, vp) {
     if (!r.open) problems.push("점검 줄 아래 「건별로 보기」가 안 펼쳐짐");
     if (!r.back) problems.push("돌아가기 줄이 안 보임");
     const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
-    if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today") problems.push(`돌아가기 뒤 주소 ${h}`); }
+    if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today") problems.push(`돌아가기 뒤 주소 ${h}`);
+      const own = await page.evaluate(() => Math.round(document.querySelector('[data-own="todo"]')?.getBoundingClientRect().height ?? 0));
+      if (own > 4) problems.push(`돌아온 뒤 할 일 위에 본인 확인표 빈칸 ${own}px`); }
   });
   await step(`이동 · ${vp.name} · 할 일 [잇기] → 고르기 창`, page, log, async (problems) => {
     await go("#today");

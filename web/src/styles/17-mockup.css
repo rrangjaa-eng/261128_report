@@ -96,3 +96,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 /* 시안: 프로젝트 표는 수익률 낮은 순이 처음이고 머리칸에 「▼」(정렬 중 표시). */
 [data-ft="proj"] th[aria-sort="ascending"] .ft-dir { font-size: 0; }
 [data-ft="proj"] th[aria-sort="ascending"] .ft-dir::after { content: " ▼"; font-size: 11px; }
+/* 오늘 할 일 안의 본인 확인표는 보이는 내용이 없다. 점검 화면에 갔다 오면 남는 스크롤 칸(최소 120px)이 빈칸을 만들지 않게 접는다. */
+[data-own="todo"] .fit-flow { flex: none; }
+[data-own="todo"] .fit-flow > .fit-scroll { flex: none; min-height: 0; margin-top: 0; overflow: visible; }
