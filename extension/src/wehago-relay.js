@@ -1,7 +1,7 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey } from "./lib.js";
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, HR_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
@@ -13,6 +13,7 @@ window.addEventListener("message", (e) => {
   if (e.source !== window || !m || m.__r261128 !== 1 || typeof m.url !== "string" || typeof m.text !== "string") return;
   const source = wehagoSourceOf(m.url);
   if (!source) return;
+  if (HR_SOURCES.includes(source) && !auto) return;   // 인사 화면은 「지금 모으기」가 누른 조회만 받는다
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto };
@@ -111,13 +112,14 @@ function clickLoadDialog() {
 
 // 0.4.0 화면 하나: [조회]를 누르고, 그 화면 자료 응답(source)이 올 때까지 기다린 뒤 딸린 응답까지 2초 조용할 때까지 더 받는다.
 // 기다리는 동안 '불러오시겠습니까' 창만 [확인]한다. 받은 것은 위의 captured 로 배경에 이미 갔다.
-async function queryScreen(source, ms) {
+// press=false: [조회]를 누르지 않고 오는 자료만 기다린다(탭을 눌러 목록을 여는 화면).
+async function queryScreen(source, ms, press = true) {
   recent = [];
   auto = true;   // [조회]가 없는 화면(열거나 '불러오시겠습니까'만 확인하면 오는 화면)도 받게 먼저 켠다
   let dialog = clickLoadDialog() || "";
   const mine = () => recent.filter((c) => c.source === source).length;
   // [조회]가 보이면 누르고, 그 전에 화면이 스스로 자료를 보내면(열기·'불러오시겠습니까' 확인만으로 오는 화면) 누르지 않는다.
-  const found = await waitFor(() => { dialog = clickLoadDialog() || dialog; return queryButton() || (mine() ? "data" : null); }, 15000);
+  const found = press ? await waitFor(() => { dialog = clickLoadDialog() || dialog; return queryButton() || (mine() ? "data" : null); }, 15000) : null;
   const b = found && found !== "data" ? found : null;
   if (b) b.click();
   for (const t0 = Date.now(); Date.now() - t0 < ms && !mine(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
@@ -126,6 +128,7 @@ async function queryScreen(source, ms) {
     await sleep(250);
     if (mine() !== n) { n = mine(); quiet = 0; } else quiet += 250;
   }
+  if (!mine() && !press) return { ok: false, clicked: false, dialog, error: "목록이 오지 않았습니다" };
   if (!mine() && !b) return { ok: false, clicked: false, dialog, error: `[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()})` };
   return { ok: mine() > 0, clicked: !!b, count: mine(), dialog };
 }
@@ -155,6 +158,57 @@ async function queryCard(ms) {
   return r;
 }
 
+// ── 인사 화면(0.9.6): 조회 조건만 고른다(저장·입력 없음). 실제 위하고에서 쓰던 예전 확장 fillEarners 와 같은 순서 ──
+// 사업·기타소득조회: 귀속년월 달력에서 1월~12월을 고르고, 소득자 코드도움을 열어 머리줄 체크(전체)를 누른 뒤 [확인].
+async function fillEarners() {
+  const dateBtn = await waitFor(() => [...document.querySelectorAll("span.icon_datefield")].filter(visible)[0], 30000);
+  if (!dateBtn) throw new Error("귀속년월 칸을 찾지 못했습니다(위하고 로그인이 풀렸거나 인사 화면 권한이 없을 수 있음)");
+  (dateBtn.closest("button") || dateBtn).click();
+  const cal = await waitFor(() => [...document.querySelectorAll(".LS_calendar")].find(visible), 3000);
+  if (!cal) throw new Error("귀속년월 달력이 열리지 않았습니다");
+  const boxes = [...cal.querySelectorAll(".LS_date_day_bx")];
+  const month = (b, m) => (b ? [...b.querySelectorAll("td.date_day button")].find((x) => x.textContent.trim() === m + "월") : null);
+  const a = month(boxes[0], 1), z = month(boxes.at(-1), 12);
+  const ok1 = [...cal.querySelectorAll("button")].find((x) => x.textContent.trim() === "확인");
+  if (!a || !z || !ok1) throw new Error("달력에서 1월·12월·[확인]을 찾지 못했습니다");
+  a.click(); await sleep(150); z.click(); await sleep(150);
+  ok1.click();
+  await sleep(400);
+  const field = [...document.querySelectorAll(".LS_ngh_input2.righticon")].filter(visible).find((e) => !e.classList.contains("datedisabled") && e.querySelector("button"));
+  if (!field) throw new Error("소득자 칸을 찾지 못했습니다");
+  field.querySelector("button").click();
+  const title = await waitFor(() => [...document.querySelectorAll("*")].find((e) => e.children.length === 0 && /코드도움$/.test(e.textContent.trim()) && visible(e)), 5000);
+  if (!title) throw new Error("소득자 코드도움 창이 열리지 않았습니다");
+  let dlg = title;
+  while (dlg && !dlg.querySelector("canvas")) dlg = dlg.parentElement;
+  const canvas = dlg && [...dlg.querySelectorAll("canvas")].find(visible);
+  if (!canvas) throw new Error("소득자 목록 표를 찾지 못했습니다");
+  await sleep(600);   // 목록이 그려진 뒤
+  const r = canvas.getBoundingClientRect();
+  clickAt(canvas, r.x + 11, r.y + 10);   // 머리줄 체크 = 전체 선택
+  await sleep(400);
+  const ok2 = [...dlg.querySelectorAll("button")].filter(visible).find((b) => /^확인/.test(b.textContent.trim()));
+  if (!ok2) throw new Error("코드도움 [확인]을 찾지 못했습니다");
+  ok2.click();
+  await sleep(500);
+}
+async function queryHr(m, ms) {
+  let r;
+  if (m.tab) {
+    // 탭 줄(li)이 아니라 단추를 눌러야 목록이 온다(예전 확장과 같음).
+    const t = await waitFor(() => [...document.querySelectorAll("button, a")].find((e) => visible(e) && (e.innerText || "").trim() === m.tab), 30000);
+    if (!t) return { ok: false, clicked: false, error: `「${m.tab}」 탭을 찾지 못했습니다(보이는 단추: ${buttonLabels()})` };
+    auto = true;
+    t.click();
+    r = await queryScreen(m.source, ms, false);
+  } else {
+    if (m.fill === "earners") await fillEarners();
+    r = await queryScreen(m.source, ms);
+  }
+  // 인사 화면은 제목에 해가 붙는다(「사업소득조회(2026)」). 다른 해 화면이면 받는 쪽이 버린다.
+  return { ...r, year: (document.title.match(/\((\d{4})\)/) || [])[1] || "" };
+}
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "clickQuery") {
     // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
@@ -165,6 +219,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   if (m?.type === "queryScreen") {
     queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
+    return true;
+  }
+  if (m?.type === "queryHr") {
+    queryHr(m, Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
     return true;
   }
   if (m?.type === "queryCard") {

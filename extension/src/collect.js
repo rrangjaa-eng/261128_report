@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
@@ -197,6 +197,39 @@ export function makeCollector({ replaceSources }) {
     }
     if (r.dialog) bits.push(`'${r.dialog}' 확인`);
     s.note = bits.join(" · ");
+  }
+
+  // 인사 화면(0.9.6): 달별 합계만 받는다(이름·번호는 화면 스크립트가 넘기기 전에 버림). 해마다 화면을 따로 열고 조각 열쇠는 year=그해.
+  // 화면 제목의 해가 받으려는 해와 다르면 저장하지 않는다(인사 화면이 다른 해로 열린 것).
+  async function hr(s, src, id) {
+    const def = HR_SCREENS[id];
+    const now = new Date();
+    const parts = {};
+    const bits = [];
+    for (const year of hrYears(now)) {
+      const url = smartaScreenUrl(src.url, def.code, year === now.getFullYear() ? undefined : year, "humanresource");
+      if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
+      const tab = await workTab(url);
+      const got = [];
+      let r;
+      try {
+        await loaded(tab.id, 30000);
+        listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
+        r = await tell(tab.id, { type: "queryHr", source: def.source, ms: SCREEN_MS, fill: def.fill || "", tab: def.tab || "" }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+        await sleep(300);
+      } finally {
+        listeners.delete(tab.id);
+        closeTab(tab.id);
+      }
+      if (!got.length) throw new Error(`${year}년: ${r?.error || "자료 응답이 오지 않았습니다"}`);
+      if (r?.year && r.year !== String(year)) throw new Error(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`);
+      const m = got.at(-1);   // 마지막 조회(조건을 고른 뒤 누른 것)
+      if (m.rows.some((x) => x.진단)) throw new Error(`${year}년: 화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`);
+      parts[`year=${year}`] = { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "" } };
+      bits.push(`${year}년 ${m.rows.length.toLocaleString("ko-KR")}줄`);
+    }
+    await replaceSources({ [def.source]: parts });
+    s.note = `${bits.join(" · ")} · 달별 합계만(이름·번호 저장 안 함)`;
   }
 
   // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).
@@ -447,6 +480,10 @@ export function makeCollector({ replaceSources }) {
       card: (s, src) => card(s, src),
       journal_prev: (s, src) => journalPrev(s, src),
       plan: (s, src) => plan(s, src),
+      payroll: (s, src) => hr(s, src, "payroll"),
+      biz_income: (s, src) => hr(s, src, "biz_income"),
+      other_income: (s, src) => hr(s, src, "other_income"),
+      wht_filings: (s, src) => hr(s, src, "wht_filings"),
       intranet_projects: (s) => intranet(s, "project", "intranet_projects"),
       intranet_projects_next: (s) => intranetYear(s, new Date().getFullYear() + 1, "intranet_projects_next"),
       intranet_payments: (s) => intranet(s, "payment", "intranet_payments"),
