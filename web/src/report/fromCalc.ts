@@ -609,6 +609,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ? { status: "fail", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 중 ${n.toLocaleString("ko-KR")}줄이 없습니다(받은 것 ${g.have.toLocaleString("ko-KR")}줄, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.`, rows: g.missing.map((n) => ({ "없는 번호": n })) }
       : { status: "ok", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
+  // 출금 전표 후보가 여럿이던 요청 중 날짜로 정한 것(사용자 결정 2026-12-01): 무엇으로 정했는지 건별로 보이고, 틀리면 [짝 고르기]로 바꾼다.
+  if (rj.byDate.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${rj.byDate.length}건은 전표 날짜가 지급요청일과 같은 전표가 하나뿐이라 그것으로 정했습니다. 다르면 「건별로 보기」에서 바꾸세요.`,
+    rows: rj.byDate.map((id) => { const m = rj.paid.find((x) => x.payId === id); return { ...reqRow(id), "정한 전표": m ? `${iso(m.date)} 전표 ${m.voucher}` : "", "후보 수": String(rj.candidates[id]?.length ?? 0), _fix: `vouchers|${id}` }; }) });
   // 대표 승인이 끝난(= 이미 출금된) 요청 중 장부(프로젝트 코드·금액)에서 못 찾은 것: 요청·예상 출금에 넣지 않음(calc/projects.ts stalePayments).
   // 본인이 확인함으로 표시한 건은 이 점검에서 내린다(계산은 그대로: 원래도 예상 출금에 넣지 않는 건).
   const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen));
