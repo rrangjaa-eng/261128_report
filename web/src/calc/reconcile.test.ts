@@ -108,6 +108,14 @@ describe("후보가 여럿이면 맞추지 않음", () => {
     const two = [...V("20261106", "1"), ...V("20261108", "8")];
     expect(requestsVsJournal([P("1", "2026-11-08"), P("2", "2026-11-08")], two, "20261130")).toMatchObject({ paid: [], byDate: [], ambiguous: ["pay:1", "pay:2"] });
   });
+  it("프로젝트 코드가 같은 전표가 하나면 날짜보다 먼저 그것으로 정한다. 둘 다 같은 코드면 정하지 않는다", () => {
+    const VP = (d: string, v: string, pj: string) => V(d, v).map((l, i) => (i === 0 ? { ...l, projectCode: pj } : l));
+    const r = requestsVsJournal([P("1", "2026-11-08")], [...VP("20261106", "1", "P1"), ...VP("20261108", "8", "P2")], "20261130");
+    expect(r.paid).toEqual([{ payId: "pay:1", date: "20261106", voucher: "1" }]);
+    expect(r).toMatchObject({ byProject: ["pay:1"], byDate: [], ambiguous: [] });
+    const both = requestsVsJournal([P("1", "")], [...VP("20261106", "1", "P1"), ...VP("20261108", "8", "P1")], "20261130");
+    expect(both).toMatchObject({ paid: [], byProject: [], ambiguous: ["pay:1"] });
+  });
   it("본인이 고른 전표가 날짜 규칙보다 먼저다", () => {
     const two = [...V("20261106", "1"), ...V("20261108", "8")];
     const r = requestsVsJournal([P("1", "2026-11-08")], two, "20261130", { pairs: { "pay:1": { key: "20261106-1" } } });

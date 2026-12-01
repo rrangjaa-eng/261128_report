@@ -75,7 +75,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
   return { matched, requestsNotInPlan, ambiguous, candidates, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
 }
 
-interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 줄의 거래처코드 */ trades: string[] }
+interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 줄의 거래처코드 */ trades: string[]; /** 같은 전표 줄들의 인트라넷 프로젝트 코드 */ projects: string[] }
 /** 전표 하나 = 돈이 오간 한 건(현금·예금 줄 합). 같은 전표의 다른 줄 거래처코드를 붙인다. */
 function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   const byV = new Map<string, JournalLine[]>();
@@ -91,13 +91,13 @@ function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
     const net = cash.reduce((s, l) => s + l.debit - l.credit, 0);
     if (Math.abs(net) < 1e-6) continue;
     const l = cash[0]!;
-    out.push({ key: `${l.date}-${l.voucher}`, date: l.date, voucher: l.voucher, direction: net > 0 ? "in" : "out", amount: Math.abs(net), trades });
+    out.push({ key: `${l.date}-${l.voucher}`, date: l.date, voucher: l.voucher, direction: net > 0 ? "in" : "out", amount: Math.abs(net), trades, projects: [...new Set(ls.map((x) => x.projectCode).filter((x): x is string => !!x))] });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 /** 지급 요청 ↔ 분개장 출금: 파트너 이름으로 찾은 거래처코드가 asOf 까지 현금 출금 전표에 같은 금액으로 있으면 나간 것. */
-export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string, fx: ReqFixes = {}): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[]; ambiguous: string[]; byDate: string[]; candidates: Record<string, { key: string; date: string; voucher: string; amount: number }[]> } {
+export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf: string, fx: ReqFixes = {}): { paid: { payId: string; date: string; voucher: string }[]; unpaid: string[]; ambiguous: string[]; byProject: string[]; byDate: string[]; candidates: Record<string, { key: string; date: string; voucher: string; amount: number }[]> } {
   const moves = cashMoves(lines, "00000000", asOf).filter((m) => m.direction === "out");
   const used = new Set<string>();
   const paid: { payId: string; date: string; voucher: string }[] = [];
@@ -114,27 +114,34 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
     const m = want ? moves.find((x) => !used.has(x.key) && x.key === want) : undefined;
     if (m) { used.add(m.key); paid.push({ payId: q.payId, date: m.date, voucher: m.voucher }); pinned.add(q.payId); }
   }
-  // 후보가 여럿이어도 전표 날짜가 지급요청일과 똑같은 것이 딱 하나면 그것으로 정한다(본인 결정 2026-12-01).
-  // 같은 전표를 같은 날짜로 원하는 요청이 둘 이상이면 정하지 않는다. 후보는 남겨 본인이 다시 고를 수 있게 한다.
-  const byDate: string[] = [];
-  const claims = new Map<string, { q: (typeof reqs)[number]; ms: typeof moves }[]>();
-  for (const q of reqs) {
-    if (pinned.has(q.payId) || !q.date) continue;
-    const t = resolveTrade(idx, q.partner);
-    if (t.status !== "ok") continue;
-    const ms = moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code));
-    const same = ms.filter((m) => m.date === q.date);
-    if (same.length !== 1) continue;
-    const k = same[0]!.key;
-    if (!claims.has(k)) claims.set(k, []);
-    claims.get(k)!.push({ q, ms });
-  }
-  for (const [key, cs] of claims) {
-    if (cs.length !== 1 || cs[0]!.ms.length < 2) continue;
-    const { q, ms } = cs[0]!, m = ms.find((x) => x.key === key)!;
-    used.add(key); paid.push({ payId: q.payId, date: m.date, voucher: m.voucher }); pinned.add(q.payId); byDate.push(q.payId);
-    candidates[q.payId] = ms.map((x) => ({ key: x.key, date: x.date, voucher: x.voucher, amount: x.amount }));
-  }
+  // 후보가 여럿일 때 확실한 값으로 정한다(본인 결정 2026-12-01). 먼저 프로젝트 코드, 그다음 날짜.
+  //  - 프로젝트: 요청의 프로젝트 코드가 전표 줄의 프로젝트 코드와 같은 후보가 딱 하나.
+  //  - 날짜: 전표 날짜가 지급요청일과 똑같은 후보가 딱 하나.
+  // 같은 전표를 같은 근거로 원하는 요청이 둘 이상이면 정하지 않는다. 후보는 남겨 본인이 다시 고를 수 있게 한다.
+  const settle = (fits: (q: (typeof reqs)[number], m: (typeof moves)[number]) => boolean): string[] => {
+    const done: string[] = [];
+    const claims = new Map<string, { q: (typeof reqs)[number]; ms: typeof moves }[]>();
+    for (const q of reqs) {
+      if (pinned.has(q.payId)) continue;
+      const t = resolveTrade(idx, q.partner);
+      if (t.status !== "ok") continue;
+      const ms = moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code));
+      const same = ms.filter((m) => fits(q, m));
+      if (same.length !== 1) continue;
+      const k = same[0]!.key;
+      if (!claims.has(k)) claims.set(k, []);
+      claims.get(k)!.push({ q, ms });
+    }
+    for (const [key, cs] of claims) {
+      if (cs.length !== 1 || cs[0]!.ms.length < 2) continue;
+      const { q, ms } = cs[0]!, m = ms.find((x) => x.key === key)!;
+      used.add(key); paid.push({ payId: q.payId, date: m.date, voucher: m.voucher }); pinned.add(q.payId); done.push(q.payId);
+      candidates[q.payId] = ms.map((x) => ({ key: x.key, date: x.date, voucher: x.voucher, amount: x.amount }));
+    }
+    return done;
+  };
+  const byProject = settle((q, m) => !!q.projectCode && !q.projectConflict && m.projects.includes(q.projectCode));
+  const byDate = settle((q, m) => !!q.date && m.date === q.date);
   for (const q of reqs) {
     if (pinned.has(q.payId)) continue;
     const t = resolveTrade(idx, q.partner);
@@ -144,7 +151,7 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
     else if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
     else unpaid.push(q.payId);
   }
-  return { paid, unpaid, ambiguous, byDate, candidates };
+  return { paid, unpaid, ambiguous, byProject, byDate, candidates };
 }
 
 export interface PlanVsActual {
