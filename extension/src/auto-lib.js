@@ -69,8 +69,51 @@ export function sameAsThisYear(nextRows, thisRows) {
   return b.length > 0 && b.every((x) => a.has(x));
 }
 
-/** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null. */
-export const listNo = (r) => (/^\d+$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
+/** 연도 고르는 칸 찾기(0.9.2). 인트라넷 프로젝트 목록은 연도를 주소가 아니라 화면의 고르는 칸으로 바꾼다(2026-12-01 사용자 확인: 2027 조회해도 주소에 ? 없음).
+ *  selects: 화면의 select 들 [{name, value, options:[{value,text}]}]. 이름이 gyear 인 칸이 먼저, 없으면 보기 중에 그 연도와 다른 연도가 함께 있는 칸.
+ *  돌려줌: {index, value(그 연도 보기의 값), now(지금 고른 연도 숫자 또는 "")} 또는 null. */
+export function pickYearSelect(selects, year) {
+  const y = String(year);
+  const yearOf = (o) => (/^\s*(20\d{2})/.exec(String(o?.value ?? "")) || /^\s*(20\d{2})/.exec(String(o?.text ?? "")) || [])[1] || "";
+  const cand = (selects || []).map((s, index) => ({ s, index, years: (s.options || []).map(yearOf) }))
+    .filter((c) => c.years.includes(y) && (c.s.name === "gyear" || c.years.filter(Boolean).length >= 2));
+  const c = cand.find((x) => x.s.name === "gyear") || (cand.length === 1 ? cand[0] : null);
+  if (!c) return null;
+  const opt = c.s.options[c.years.indexOf(y)];
+  const cur = c.s.options.find((o) => String(o.value) === String(c.s.value));
+  return { index: c.index, value: String(opt.value), now: yearOf(cur) };
+}
+
+/** 화면 짜임 요약(0.9.3 진단용). 자료 값은 넣지 않는다: 줄 수·번호 범위, 고르는 칸의 이름(연도 칸만 보기까지), 쪽 링크, 양식·단추 이름. */
+export function pageShape(m, year) {
+  const isYear = (o) => /^\s*20\d{2}/.test(String(o?.value ?? "")) || /^\s*20\d{2}/.test(String(o?.text ?? ""));
+  const nos = (m.rows || []).map(listNo).filter((x) => x !== null);
+  return {
+    주소: String(m.key ?? ""), 다시읽음: !!m.again, 줄수: (m.rows || []).length, 번호: nos.length ? `${nos[0]}~${nos.at(-1)}` : "",
+    고른연도: pickYearSelect(m.selects, year)?.now ?? null,
+    칸: (m.selects || []).map((s) => {
+      const years = (s.options || []).filter(isYear).length >= 2;
+      return { 이름: s.name || "", 양식안: !!s.form, 바꾸면동작: !!s.onchange, 보기수: (s.options || []).length, ...(years ? { 값: String(s.value ?? ""), 보기: s.options.map((o) => `${o.value}|${o.text}`) } : {}) };
+    }),
+    쪽링크: (m.pager || []).slice(0, 15).map((p) => ({ href: String(p.href || "").slice(0, 80), text: String(p.text || "").slice(0, 6) })),
+    쪽링크수: (m.pager || []).length,
+    양식: m.shape?.forms || [], 단추: m.shape?.buttons || [],
+  };
+}
+
+/** 다음 쪽으로 가는 링크 찾기(화면에 있는 링크를 그대로 누른다. 주소를 지어내지 않음).
+ *  pager: [{href, text}], want: 다음 쪽의 page 값(프로젝트 = 지금까지 받은 줄 수, 지급 요청 = 쪽 번호), n: 다음 쪽 번호.
+ *  href 의 page 값이 want 인 링크가 먼저, 없으면 글자가 쪽 번호인 링크. 없으면 -1(끝). */
+export function nextPagerIndex(pager, want, n) {
+  const pageOf = (h) => (/[?&]page=(\d+)/.exec(String(h || "")) || /\/(\d+)\/?$/.exec(String(h || "").split("?")[0]) || [])[1];
+  const byHref = (pager || []).findIndex((p) => pageOf(p.href) === String(want));
+  if (byHref >= 0) return byHref;
+  return (pager || []).findIndex((p) => String(p.text || "").trim() === String(n) && !pageOf(p.href));
+}
+
+/** 목록 줄 번호(1부터의 정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null.
+ *  합계가 0원이면 합계 줄의 번호 칸이 '0'이다(2026-12-01 실제: 2027년 목록 = 합계 줄 '0' + 프로젝트 1줄). 번호는 1부터라 0 은 줄이 아니다. */
+export const listNo = (r) => (/^[1-9]\d*$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
 
 /** 쪽 사이 번호가 이어지는지: 목록은 번호가 큰 것부터 1씩 줄어든다.
  *  prevLast: 앞 쪽 마지막 번호(첫 쪽이면 null). 어긋나면 그 까닭 글, 맞으면 "". 번호 칸이 없는 목록은 보지 않는다. */
