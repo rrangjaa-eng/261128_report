@@ -257,7 +257,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
     budget: m.planConfirmed ? [`${m.plan.year}년 예산 확정함`, "ok"] : [`${m.plan.year}년 예산 초안(확정 전)`, "info"],
     pay: payNote ? [payNote, "warn"] : ["30일 안에 낼 세금 없음", "ok"],
   };
-  const seg = PARTS.map(([k, t], i) => `<button type="button" class="cstep" data-part="${k}" aria-pressed="${k === part}"><span class="cstep-n">${i + 1}</span><span class="cstep-t"><b>${t}</b><small class="is-${note[k][1]}">${esc(note[k][0])}</small></span></button>`).join("");
+  const seg = PARTS.map(([k, t], i) => `<button type="button" class="cstep" data-part="${k}" aria-pressed="${k === part}" title="${i + 1}. ${t} · ${esc(note[k][0])}"><span class="cstep-n">${i + 1}</span><span class="cstep-t"><b>${t}</b><small class="is-${note[k][1]}">${esc(note[k][0])}</small></span></button>`).join("");
   // 단계 안을 제목(h3)마다 묶음으로 나눠 한 번에 하나만 보인다. 묶음 이름 줄은 위에 고정, 묶음 안만 스크롤(style.css .csec).
   const cpart = (k: Part, raw: string) => {
     // 「세금 납부」는 바깥 묶음(.taxpay)을 풀어 묶음마다 다시 씌운다.
