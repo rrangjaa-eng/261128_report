@@ -173,7 +173,9 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       const steps = inP.map((x) => {
         const what = x.id === root.id ? "시작" : doneBy(wr, x.id).length ? "완료" : "진행";
         const segs = entryDetailSegs(x, !issueLine(x)).filter((g) => !g.startsWith("다음 조치:"));
-        return `${md(x.date)} ${what}: ${entryText(x)}${segs.length ? ` · ${segs.join(" · ")}` : ""}`;
+        // 제목과 같은 글이면 되풀이하지 않는다(사안 없는 줄기는 제목 = 처음 일지).
+        const body = x.id === root.id && !th.case ? [x.qty.length ? entryText(x).slice(x.text.trim().length).trim() : "", ...segs].filter(Boolean) : [entryText(x), ...segs];
+        return `${md(x.date)} ${what}${body.length ? `: ${body.join(" · ")}` : ""}`;
       });
       const before = root.date < start ? [`이전: ${md(root.date)} ${clip(root.text, 40)}${th.entries.filter((x) => x.date < start).length > 1 ? ` 외 ${th.entries.filter((x) => x.date < start).length - 1}건` : ""}`] : [];
       const left = open.map((x) => `남은 일: ${x.title.trim()}${x.due ? `(${md(x.due)}까지)` : ""}`);

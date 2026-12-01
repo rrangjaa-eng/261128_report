@@ -32,7 +32,7 @@ describe("한 가지 일 = 한 줄기", () => {
     const tx = draftItems(w2, "week", "2099-01-05", "2099-01-11").filter((i) => i.sec === "1").map((i) => i.text);
     expect(tx).toHaveLength(2);
     const g = tx.find((s) => s.includes("가상 서류 회신 요청"))!;
-    expect(g).toContain("1. 5. 시작: 가상 서류 회신 요청");
+    expect(g).toMatch(/^1\. 5\. \[세무·급여\] 가상 서류 회신 요청 — 1\. 5\. 시작 — /);
     expect(g).toContain("1. 7. 완료: 가상 서류 받아 확인 · 결과: 서류 이상 없음 (1. 7. 본인 확인)");
     expect(g).not.toContain("남은 일");
   });
