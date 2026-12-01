@@ -35,7 +35,7 @@ export function requestCell(m: ReportModel, p: Payout): string {
   const q = p.request;
   if (!q) return `<span class="warn">요청서 없음</span>`;
   const extra = m.unplannedRequests.some((x) => x.id === p.id) ? `<span class="sub">자금계획에 없던 요청</span>` : "";
-  const diff = q.amount !== p.amount ? `<span class="sub warn">요청 금액 ${won(q.amount)}</span>` : "";
+  const diff = q.amount !== p.amount ? `<span class="sub warn">금액 다름 · 요청 ${won(q.amount)}</span>` : "";
   return `${esc(q.requester)} <span class="nowrap">${md(q.date)}</span>${diff}${extra}`;
 }
 

@@ -616,6 +616,12 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ? { status: "fail", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 중 ${n.toLocaleString("ko-KR")}줄이 없습니다(받은 것 ${g.have.toLocaleString("ko-KR")}줄, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.`, rows: g.missing.map((n) => ({ "없는 번호": n })) }
       : { status: "ok", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
+  // 지급요청서 금액과 원장(자금계획) 금액이 다른 건(본인 지시 2026-12-01): 어느 쪽이 맞다고 정하지 않고 둘 다 보인다.
+  const diffs = Object.entries(rvp.amountDiff);
+  checks.push(diffs.length
+    ? { status: "fail", title: "지급 요청 · 원장 금액과 다름", detail: `같은 건(같은 거래처코드·같은 프로젝트 코드)인데 지급요청서 금액과 원장 금액이 다른 요청 ${diffs.length}건. 계산은 원장 금액을 씁니다. 요청서나 전표 중 어느 쪽이 맞는지 확인하세요.`,
+        rows: diffs.map(([id, x]) => { const r = reqRow(id); return { 번호: r.번호, 거래처: r.거래처, 행사명: r.행사명, 지급요청일: r.지급요청일, "요청서 금액(원)": x.requestAmount, "원장 금액(원)": x.planAmount, "차이(원)": x.planAmount - x.requestAmount, "원전표 부가세대급금(원)": x.vat }; }) }
+    : { status: "ok", title: "지급 요청 · 원장 금액과 다름", detail: "없음" });
   // 출금 전표 후보가 여럿이던 요청 중 프로젝트 코드·날짜로 정한 것(사용자 결정 2026-12-01): 무엇으로 정했는지 건별로 보이고, 틀리면 [짝 고르기]로 바꾼다.
   const settled = [...rj.byProject.map((id) => [id, "프로젝트 코드"] as const), ...rj.byDate.map((id) => [id, "지급요청일"] as const)];
   if (settled.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 코드·날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${settled.length}건을 정했습니다. 프로젝트 코드가 같은 전표가 하나뿐인 것 ${rj.byProject.length}건, 전표 날짜가 지급요청일과 같은 전표가 하나뿐인 것 ${rj.byDate.length}건. 다르면 「건별로 보기」에서 바꾸세요.`,

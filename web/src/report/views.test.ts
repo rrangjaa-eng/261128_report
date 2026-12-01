@@ -111,7 +111,7 @@ describe("지급 요청 대조", () => {
     const m = makeSample();
     const own = renderOwn(m, { added: new Set() });   // 요청자·날·요청 금액(원)은 본인 확인표에
     expect(own).toContain("요청서 없음");
-    expect(own).toContain("요청 금액 12,100,000");
+    expect(own).toContain("금액 다름 · 요청 12,100,000");
     expect(own).toContain("김민수 <span class=\"nowrap\">11/24</span>");
     const h = renderCeoWeek(m, { added: new Set() });   // 대표 보고엔 지급요청서 칸 없음(사용자 2026-11-30)
     expect(h).toContain("><span class=\"pno\">[P2611]</span> 연말 시상식</a></td><td>음향 · 무대 음향 장비·기사</td>");   // 프로젝트와 품목·세부사항을 나눠서
