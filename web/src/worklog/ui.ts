@@ -3,7 +3,7 @@
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
 import {
-  AREAS, MONEY_IN, DECISION_OUTCOMES, EVIDENCE_KEYS, TRIGGERS, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_HINT, KIND_LABEL, WORK_KIND_NAME, WORK_KIND_SHORT, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
+  AREAS, MONEY_IN, DECISION_OUTCOMES, EVIDENCE_KEYS, TRIGGERS, TRIGGER_NAME, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_HINT, KIND_LABEL, WORK_KIND_NAME, WORK_KIND_SHORT, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
   type Area, type Case, type EvidenceKey, type MailNote, mailLabel, type Routine, type Todo, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
 } from "./model";
 import { aggregate, ceoInvolved, confirmedText, confirmedWith, md, needsResultBy, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
@@ -161,12 +161,13 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <label class="ed-field wl-date"><span>날짜</span><input type="date" name="date" required value="${esc(e.date ?? today())}"></label>
 </div>
 <p class="meta" id="wl-kind-hint">${esc(KIND_HINT[kind])}${kind === "정기" ? "" : " · 결과까지 확인되면 성과로 셉니다."}</p>
+<div class="ed-field"><span class="lab">계기 <small>(선택)</small></span><div class="wl-chips" role="group" aria-label="계기">${TRIGGERS.map((x) => `<button type="button" class="chip" data-trig="${esc(x)}" aria-pressed="${x === d.trigger}">${esc(TRIGGER_NAME[x])}</button>`).join("")}</div>
+ <input type="hidden" name="trigger" value="${esc(d.trigger ?? "")}"></div>
 <div class="ed-field"><span class="lab">업무 분야</span><div class="wl-chips" role="group" aria-label="업무 분야"><button type="button" class="chip" data-areachip="" aria-pressed="${!areaSel}">자동</button>${AREAS.map((a) => `<button type="button" class="chip" data-areachip="${esc(a)}" aria-pressed="${a === areaSel}">${esc(a)}</button>`).join("")}</div>
  <input type="hidden" name="area" value="${esc(areaSel)}"><span class="meta" id="wl-area-why">${esc(areaSel ? "직접 고름" : areaHint(e.text ?? "", e.caseId ?? null))}</span></div>
 <label class="ed-field"><span>무엇을 했나</span><input name="text" required value="${esc(e.text ?? "")}" placeholder="예: 인트라넷 출금건 정리"></label>
 <div class="wl-issue"${issueOn ? "" : " hidden"}>
- <div class="wl-grid"><label class="ed-field"><span>요청한 곳</span><select name="trigger">${opt("", "고르지 않음")}${TRIGGERS.map((x) => opt(x, x === "스스로" ? "스스로 발견" : x, x === d.trigger)).join("")}</select></label>
- <label class="ed-field"><span>내 역할</span><select name="role">${opt("", "고르지 않음")}${ROLES.map((r) => opt(r, r, r === d.role)).join("")}</select></label></div>
+ <div class="wl-grid"><label class="ed-field"><span>내 역할</span><select name="role">${opt("", "고르지 않음")}${ROLES.map((r) => opt(r, r, r === d.role)).join("")}</select></label></div>
  ${caseBox}
 </div>
 <label class="ed-field"><span>처리 내용</span><textarea name="action" rows="3" placeholder="무엇이 문제였고 어떻게 했는지. 대표 보고에 이 글이 그대로 나갑니다.">${esc(d.action ?? "")}</textarea></label>
@@ -239,7 +240,7 @@ ${todo ? resBox(2) + nextBox(3) : nextBox(2) + resBox(3)}
     if (s("decBy") || s("decWhat") || s("decDate")) d.decision = { by: s("decBy"), what: s("decWhat"), outcome: s("decOut") as never, date: s("decDate") };
     const issueShown = !f.querySelector<HTMLElement>(".wl-issue")?.hidden;
     if (!issueShown) { delete d.role; }
-    if (s("trigger") && issueShown) d.trigger = s("trigger") as Detail["trigger"];
+    if (s("trigger")) d.trigger = s("trigger") as Detail["trigger"];
     if (s("toldOn")) d.toldOn = s("toldOn");
     if (s("askedOn")) d.askedOn = s("askedOn");
     if (s("result") && s("resultBy")) d.resultBy = s("resultBy");
@@ -550,6 +551,11 @@ ${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? caseP
       f.querySelectorAll<HTMLElement>("[data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       f.querySelector("#wl-kind-hint")!.textContent = KIND_HINT[ds.kind as WorkKind] + (ds.kind === "정기" ? "" : " · 결과까지 확인되면 성과로 셉니다.");
       const iss = f.querySelector<HTMLElement>(".wl-issue"); if (iss) iss.hidden = ds.kind === "정기";
+    } else if (ds.trig !== undefined) {
+      // 계기: 다시 누르면 고르지 않음
+      const f = b.closest("form")!, inp = f.querySelector("[name=trigger]") as HTMLInputElement, on = b.getAttribute("aria-pressed") !== "true";
+      inp.value = on ? ds.trig : "";
+      f.querySelectorAll<HTMLElement>("[data-trig]").forEach((x) => x.setAttribute("aria-pressed", String(on && x === b)));
     } else if (ds.areachip !== undefined) {
       const f = b.closest("form")!; (f.querySelector("[name=area]") as HTMLInputElement).value = ds.areachip;
       f.querySelectorAll<HTMLElement>("[data-areachip]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
