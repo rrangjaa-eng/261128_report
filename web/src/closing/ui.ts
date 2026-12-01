@@ -342,6 +342,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     return model;
   },
+  /** 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)이 바뀐 뒤: 저장하지 않은 칸의 글을 지키며 다시 계산한다(onModel 은 부르지 않음). */
+  async refresh() { if (model || Object.keys(captures).length) await draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); return model; },
   /** 6개월 자금 전망의 가장 낮은 잔액이 바뀌었으면 다시 그린다(세금 숫자는 그대로라 onModel 은 부르지 않는다). */
   async setForecast(low: ClosingExt["forecastLow"]) {
     if (JSON.stringify(low ?? null) === JSON.stringify(forecastLow ?? null)) return;

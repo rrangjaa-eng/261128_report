@@ -30,6 +30,8 @@ export function fingerprint(b) {
   if (isObj(b.reportEdits) && Object.keys(b.reportEdits).length) d.reportEdits = b.reportEdits;
   // 점검에서 직접 정한 것도 같다(있을 때만).
   if (isObj(b.checkFixes) && Object.values(b.checkFixes).some((v) => isObj(v) && Object.keys(v).length)) d.checkFixes = b.checkFixes;
+  // 본인이 정한 값(최소 보유현금·팀 목표·결산 답·금요일 출금 체크 등)도 같다(있을 때만). 빠지면 이 값만 바꿨을 때 「같은 자료」로 보아 저장하지 않는다.
+  if (isObj(b.settings) && Object.keys(b.settings).length) d.settings = b.settings;
   return createHash("sha256").update(JSON.stringify(d)).digest("hex");
 }
 

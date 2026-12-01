@@ -40,7 +40,8 @@ let closingModel: ClosingModel | null = null;
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); void saveCloudAgain(); });
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
-const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]); void saveCloudAgain(); }, payChecks,
+// 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
+const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]).then(() => pushForecast()); void saveCloudAgain(); }, payChecks,
   () => (closingModel?.schedule ?? []).filter((x) => !x.paid));
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!;
@@ -223,17 +224,15 @@ const recalc = makeRecalc([
     // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
   } },
-  // 결산은 장부·시산표·초기이월만 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
+  // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
   { name: "비용표", run: ({ all, fixes }) => costs.show(all, fixes) },
-  { name: "결산", run: async ({ all }) => { closingModel = await closing.show(all).catch(() => null); } },
+  // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
+  { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch(() => null); } },
   { name: "본인 확인표", run: async ({ all }) => {
     await own.show(all).catch(() => {});
     shell.refresh();
-    // 배당 판단 「함께 본 것」: 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 달말 잔액을 결산 칸에 넘긴다.
-    const six = withExpected(own.state().data?.model.sixMonths ?? []);
-    const low = six.length ? six.reduce((x, f) => (f.endExp < x.endExp ? f : x)) : null;
-    await closing.setForecast(low ? { month: low.month, balance: low.endExp } : null).catch(() => {});
+    await pushForecast();
   } },
   { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); drawReportList(); } },
   { name: "현황 숫자", run: () => {
@@ -247,6 +246,22 @@ const recalc = makeRecalc([
     shell.asOf(hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함", hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
+
+/** 배당 판단 「함께 본 것」: 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 달말 잔액을 결산 칸에 넘긴다(값이 같으면 결산 칸은 다시 그리지 않음). */
+async function pushForecast() {
+  const six = withExpected(own.state().data?.model.sixMonths ?? []);
+  const low = six.length ? six.reduce((x, f) => (f.endExp < x.endExp ? f : x)) : null;
+  await closing.setForecast(low ? { month: low.month, balance: low.endExp } : null).catch(() => {});
+}
+// 날짜가 바뀌면(서울 자정) 기한·이번 금요일·오늘 할 일이 어제 기준으로 남지 않게 모두 다시 계산한다(1분마다 날짜만 봄).
+let shownDay = todaySeoul();
+setInterval(() => {
+  const d = todaySeoul();
+  if (d === shownDay) return;
+  // 적는 중(창·일지 서랍이 열렸거나 입력 칸에 있음)이면 적던 것이 지워지지 않게 다음 분으로 미룬다.
+  if (document.querySelector("dialog[open]") || logDrawer.classList.contains("open") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
+  shownDay = d; void recalc("data");
+}, 60_000);
 
 /** 「12월 1일 09:00」(서울) */
 function whenKo(iso: string) { const d = new Date(iso); if (isNaN(+d)) return iso; const p = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return `${g("month")}월 ${g("day")}일 ${g("hour")}:${g("minute")}`; }
