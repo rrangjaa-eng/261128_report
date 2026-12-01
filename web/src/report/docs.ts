@@ -541,10 +541,11 @@ function loanTable(m: ReportModel) {
   const rest = led === null ? 0 : led - sum;
   const pays = ls.filter((x) => x.pay), typed = ls.filter((x) => x.dueFrom === "입력");
   return grid(["차입처", "만기", "잔액(장부)|n"], ls.map((x) =>
-    `<tr><td>${esc(x.name)}<span class="sub">${x.kind ? `${esc(x.kind)} 상환` : x.pay ? "분할 상환(장부 상환 기록)" : "상환 방식 모름"}</span></td><td>${x.due ? dot(x.due) : "모름"}${x.expired ? ` <b>지남</b><span class="sub">${loanExpNote(x)}</span>` : x.dueFrom === "입력" ? `<span class="sub">연장 만기(직접 입력)</span>` : ""}</td>${n(eok(loanBal(x)))}</tr>`),
+    `<tr><td>${esc(x.name)}<span class="sub">${x.kind ? `${esc(x.kind)} 상환` : x.pay ? "분할 상환(장부 상환 기록)" : "상환 방식 모름"}</span></td><td>${x.due ? dot(x.due) : "모름"}${x.expired ? ` <b>지남</b><span class="sub">${loanExpNote(x)}</span>` : x.dueFrom === "입력" ? `<span class="sub">${x.dueState === "예정" ? "연장 예정(미확정)" : x.dueState === "상환" ? "상환 예정" : "연장 만기(직접 입력)"}</span>` : ""}</td>${n(eok(loanBal(x)))}</tr>`),
     `<tr><th colspan="2">합계 ${ls.length}건</th>${n(eok(sum))}</tr>` +
     (led !== null && Math.abs(rest) >= 0.5 ? `<tr><th colspan="2">장부(시산표) 차입금 계정 잔액</th>${n(eok(led))}</tr>` : "")) +
-    remark(`잔액은 위하고 장부(차입금 계정의 차입처별 잔액)${led !== null && Math.abs(rest) < 0.5 ? "이며 시산표 차입금 잔액과 같음" : ""}. 만기·상환 방식은 위하고 차입금현황${typed.length ? `, 연장된 만기일은 직접 입력한 값(${typed.map((x) => esc(x.name)).join(", ")})` : ""}.` +
+    remark(`잔액은 위하고 장부(차입금 계정의 차입처별 잔액)${led !== null && Math.abs(rest) < 0.5 ? "이며 시산표 차입금 잔액과 같음" : ""}. 만기·상환 방식은 위하고 차입금현황${typed.length ? `, 직접 입력한 만기일은 ${typed.map((x) => `${esc(x.name)}(${x.dueState === "예정" ? "연장 예정, 미확정" : x.dueState === "상환" ? "상환 예정" : "연장 완료"})`).join(", ")}` : ""}.` +
+      (typed.some((x) => x.dueState === "예정") ? ` 연장 예정 건은 연장이 확정되기 전이라 만기일이 바뀔 수 있음.` : "") +
       (diff.length ? ` 차입금현황의 잔액은 ${diff.map((x) => `${esc(x.name)} ${eok(x.listed!)}`).join(", ")}으로 장부보다 ${won(Math.abs(dsum))}원 ${dsum > 0 ? "많음(장부의 상환 전표가 차입금현황에 다 들어가 있지 않음)" : "적음"}. 금액은 장부가 기준임.` : "") +
       (led !== null && Math.abs(rest) >= 0.5 ? ` <b>시산표 차입금 잔액이 차입처별 합계와 ${won(Math.abs(rest))}원 다름</b>(거래처코드 없는 차입금 전표 확인 필요).` : "") +
       (exp.length ? ` <b>${exp.map(loanExpText).join(", ")}.</b> 연장된 만기일을 넣기 전이라 앞날 잔액에 상환액을 넣지 않았음.` : "") +
@@ -655,7 +656,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
       { q: "올해 영업이익", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pct(rate)}.${opWas != null ? ` ${vsLast(profitOf(p.ytd), opWas)}` : ""}`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: "연말 자금은 연초보다 늘었나?", a: start == null ? "연초 잔액을 알 수 없음." : `<b>${dec.end >= start ? "늘었음" : "줄었음"}.</b> 연초 ${eok(start)} → 올해 말(계획) ${eok(dec.end)}.${depNow ? ` 정기예금·적금 ${eok(depNow)}은 따로 있음.` : ""} 2항.`, amt: figE(`flow-${dec.month}`, dec.end) },
       { q: `${nyLabel}에 자금이 부족한가?`, a: low ? lowAnswer(m, { when: `달(${month(low.month, y)} 말)`, bal: low.end }, lowE ? { when: `달(${month(lowE.month, y)} 말)`, bal: lowE.endExp } : null) + planNote(m.nextYear, y) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, Math.min(low.end, lowE?.endExp ?? Infinity)) : "–" },
-      ...(loans.length ? [{ q: "차입금", a: `${loanExp.length ? `<b>만기 지난 ${loanExp.length}건.</b> ${loanExp.map(loanExpText).join(", ")}. 연장된 만기일을 넣기 전이라 앞날 잔액에 상환액이 없음. ` : `${loans.length}건. `}2항.`, amt: eok(ledgerLoans(m) ?? loans.reduce((a, x) => a + loanBal(x), 0)) }] : []),
+      ...(loans.length ? [{ q: "차입금", a: `${loanExp.length ? `<b>만기 지난 ${loanExp.length}건.</b> ${loanExp.map(loanExpText).join(", ")}. 연장된 만기일을 넣기 전이라 앞날 잔액에 상환액이 없음. ` : `${loans.length}건. `}${loans.some((x) => x.dueState === "예정") ? `연장 예정(미확정) ${loans.filter((x) => x.dueState === "예정").length}건. ` : ""}${loans.some((x) => x.dueState === "상환") ? `상환 예정 ${loans.filter((x) => x.dueState === "상환").map((x) => `${esc(x.name)} ${x.due ? dot(x.due) : ""} ${eok(loanBal(x))}`).join(", ")}. ` : ""}2항.`, amt: eok(ledgerLoans(m) ?? loans.reduce((a, x) => a + loanBal(x), 0)) }] : []),
       { q: "살펴볼 프로젝트", a: weak.length ? `${lossDone.length ? `<b>끝났는데 손해 ${lossDone.length}개.</b> ` : "끝난 프로젝트 중 손해는 없음. "}${lossOpen.length ? `진행 중 ${lossOpen.length}개는 장부 원가가 장부 매출보다 많음(매출이 아직 덜 잡힘). ` : ""}3항.` : "없음. 장부 원가가 장부 매출보다 많은 프로젝트가 없음.", amt: lossDone.length ? eok(lossDone.reduce((a, x) => a + ledgerProfit(x), 0)) : "" },
     ]),
     body:

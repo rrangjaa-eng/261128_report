@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { installments, loanBooks, loanForecastRows, readLoanDue } from "./loans";
+import { installments, loanBooks, loanForecastRows, readLoanDue, readLoanState } from "./loans";
 import type { JournalLine } from "./journal";
 import type { PlanItem } from "./cashflow";
 
@@ -44,6 +44,13 @@ describe("loanBooks: 차입금은 장부(차입금 계정 × 거래처코드)로
     const r2 = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130", dueInput: readLoanDue({ "0000000256": "2027-04-17", x: "없음" }) });
     const b = r2.loans.find((x) => x.key === "256")!;
     expect([b.due, b.dueFrom, b.listedDue]).toEqual(["20270417", "입력", "20260417"]);
+  });
+  it("만기 상태: 없으면 연장 완료, 예정·상환만 저장값으로. 상환 예정은 분할 방식이어도 그 날짜에 잔액 출금", () => {
+    const r4 = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130", dueInput: { "256": "20270417", "679": "20270301", "1107": "20280421" },
+      stateInput: readLoanState({ "0000000256": "예정", "679": "상환", "1107": "이상한 값" }) });
+    expect(r4.loans.map((b) => b.dueState)).toEqual(["예정", "상환", "완료"]);
+    expect(loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130", stateInput: { "256": "예정" } }).loans[0].dueState).toBeNull();
+    expect(loanForecastRows(r4.loans).rows.map((x) => x.ty_refund2)).toEqual(["일시", "일시(상환 예정)", "일시"]);
   });
   it("거래처코드 없는 차입금은 나누지 못한 금액으로", () => {
     const r3 = loanBooks({ lines: [], openingRows: [{ cd_acctit: "29300", mn_amt: 500 }], loanRows: [], asOf: "20261130" });

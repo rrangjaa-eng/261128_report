@@ -173,7 +173,7 @@ export function renderReportList(rows: ReportRow[]): string {
   return `<section class="rep-list"><div class="tbl-scroll"><table class="today-tbl rl-tbl"><thead><tr><th>보고서</th><th>기간</th><th>상태</th><th class="rl-a">열기</th></tr></thead><tbody>${body || `<tr><td colspan="4" class="meta">분개장을 모으면 만듭니다.</td></tr>`}</tbody></table></div></section>`;
 }
 
-export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; loanDue?: import("../calc/loans").LoanDue } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
+export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
   let loaded = false;
@@ -193,10 +193,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let monthCache: { key: unknown; mc: string; data: Map<string, OwnData | null> } = { key: null, mc: "", data: new Map() };
   function monthModel(until?: string): ReportModel | null {
     const s = own.state();
-    const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}|${JSON.stringify(s.loanDue ?? {})}`;
+    const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}|${JSON.stringify(s.loanDue ?? {})}|${JSON.stringify(s.loanState ?? {})}`;
     if (monthCache.key !== s.captures || monthCache.mc !== key) monthCache = { key: s.captures, mc: key, data: new Map() };
     const k = until ?? "";
-    if (!monthCache.data.has(k)) monthCache.data.set(k, buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax, loanDue: s.loanDue, ...(until ? { until } : {}) }));
+    if (!monthCache.data.has(k)) monthCache.data.set(k, buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax, loanDue: s.loanDue, loanState: s.loanState, ...(until ? { until } : {}) }));
     return monthCache.data.get(k)?.model ?? null;
   }
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
