@@ -24,8 +24,8 @@ export const NEEDS: Record<string, Change[]> = {
   "업무일지": ["data", "fixes"],                            // 지급요청 사실(직접 넣은 지급요청일)·장부 전표
   "점검": ["data", "fixes"],                                // 현황 정합성 점검(프로젝트 잇기가 연결 수에 듦)
   "비용표": ["data"],                                       // 분개장·시산표만 씀
-  "결산": ["data"],                                         // 장부·시산표·초기이월만 씀. 결산 답은 결산 칸이 스스로 다시 그림
-  "본인 확인표": ["data", "fixes", "settings", "payouts"],
+  "결산": ["data", "settings"],                             // 장부·시산표·초기이월 + 최소 보유현금·팀 목표·차입금 만기(배당 판단·예산). 결산 답은 결산 칸이 스스로 다시 그림
+  "본인 확인표": ["data", "fixes", "settings", "payouts", "closing"],   // closing: 법인세 납부 일정(결산 칸 연말 어림)이 자금 예상 출금에 듦
   "대표 보고": ["data", "fixes", "settings", "payouts", "closing"],
   "현황 숫자": ["data", "fixes", "settings", "payouts", "closing"],
 };
