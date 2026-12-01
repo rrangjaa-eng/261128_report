@@ -5,6 +5,7 @@ import { makeHandler } from "./app.mjs";
 import { makeLawProxy } from "./lawwatch.mjs";
 import { makeCloudSave, metadataToken } from "./cloudsave.mjs";
 import { makeWorklogStore } from "./worklog.mjs";
+import { makeAccountStore } from "./accounts.mjs";
 
 const check = makeChecker({ allowedEmail: process.env.ALLOWED_EMAIL, audience: process.env.IAP_AUDIENCE });
 const root = fileURLToPath(new URL("../dist", import.meta.url));
@@ -18,4 +19,6 @@ const token = metadataToken();
 const save = bucket ? makeCloudSave({ bucket, token }) : undefined;
 // 업무일지도 같은 버킷 worklog/ 에(PC·휴대폰 공용).
 const worklog = bucket ? makeWorklogStore({ bucket, token }) : undefined;
-createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog })).listen(port, () => console.log(`listening on ${port}`));
+// 거래처 계좌도 같은 버킷 accounts/ 에(지급 화면 이체 파일용).
+const accounts = bucket ? makeAccountStore({ bucket, token }) : undefined;
+createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts })).listen(port, () => console.log(`listening on ${port}`));

@@ -5,6 +5,7 @@ import { AccountFileError, decodeText, parseCsv, readAccountBook } from "./accou
 import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
 import { textSheetXlsx, crc32 } from "./xlsx";
 import { addLog, logItems, readLog, repeats } from "./history";
+import { addAccount, bookOf, editAccount, emptyAccounts, importBook, live, mergeAccounts, removeAccount, setMain } from "./book";
 import { memoryBackend } from "../localstore";
 import { readWorkbook } from "../upload/xlsx";
 
@@ -65,12 +66,13 @@ describe("이체 줄 만들기", () => {
       ["088", "100000000001", "가상무대", "5000000", "", "", "", "", ""],
       ["011", "3010000000002", "가상조명", "1500000", "", "", "", "", ""],
     ]);
+    expect(blocked.map((b) => b.kind)).toEqual(["noCode", "bad", "choose", "noAccount", "noAccount"]);
     expect(blocked.map((b) => [b.tradeName, b.reason])).toEqual([
       ["코드없는 줄", "자금계획 줄에 거래처코드가 없음"],
       ["가상음향", "은행 코드를 모름(모름은행)"],
-      ["가상인력", "계좌 2개(김가상, 이가상) — 은행 화면에서 나눠 넣으세요"],
-      ["가상없음", "계좌 목록에 거래처코드 999 없음"],
-      ["가상미리", "계좌 목록에 거래처코드 105 없음"],
+      ["가상인력", "계좌 2개 — 기본 계좌를 고르거나 나눠 주세요"],
+      ["가상없음", "저장된 계좌 없음(거래처코드 999)"],
+      ["가상미리", "저장된 계좌 없음(거래처코드 105)"],
     ]);
   });
   it("이름이 같아도 코드가 다르면 쓰지 않음", () => {
@@ -122,5 +124,56 @@ describe("이체 기록", () => {
     expect(JSON.stringify(await readLog(b))).not.toContain("100000000001");
     expect(repeats(await readLog(b), lines, "2026-12-01T00:00:00.000Z")).toEqual([{ tradeName: "가상무대", amount: 3_000, madeAt: "2026-11-27T01:00:00.000Z", file: "a.xlsx" }]);
     expect(repeats(await readLog(b), lines, "2027-02-01T00:00:00.000Z")).toEqual([]);
+  });
+});
+
+describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
+  const T = "2026-12-01T00:00:00.000Z", T2 = "2026-12-01T01:00:00.000Z";
+  const base = () => importBook(emptyAccounts(), readAccountBook(CSV), T).file;
+  it("CSV 한 번 가져오기: 코드별 첫 계좌가 기본, 이미 있는 코드는 건너뜀", () => {
+    const f = base();
+    expect(live(f).filter((a) => a.main).map((a) => a.code).sort()).toEqual(["00101", "102", "103", "104"]);
+    const again = importBook(f, readAccountBook(CSV), T2);
+    expect([again.added, again.skipped]).toEqual([0, 4]);
+  });
+  it("기본 계좌가 있으면 계좌가 여럿이어도 그 계좌로", () => {
+    const f = base();
+    const lee = live(f).find((a) => a.holder === "이가상")!;
+    const { lines } = buildTransfer([pick("104", "가상인력", 900)], bookOf(setMain(f, lee.id, T2)));
+    expect(fileRows(lines)).toEqual([["020", "222", "이가상", "900", "", "", "", "", ""]]);
+  });
+  it("나누기: 합계가 맞으면 계좌마다 한 줄, 다르면 막고 차이를 알림", () => {
+    const f = base();
+    const [kim, lee] = live(f).filter((a) => a.code === "104");
+    const ps = [pick("104", "가상인력", 600), pick("104", "가상인력", 300, 2)];
+    const ok = buildTransfer(ps, bookOf(f), new Map([["104", [{ id: kim!.id, amount: 500 }, { id: lee!.id, amount: 400 }]]]));
+    expect(fileRows(ok.lines).map((r) => [r[2], r[3]])).toEqual([["김가상", "500"], ["이가상", "400"]]);
+    expect(ok.lines.map((l) => l.part)).toEqual([[1, 2], [2, 2]]);
+    expect(logItems(ok.lines)).toHaveLength(2);   // 나눈 줄이 같은 지급을 두 번 기록하지 않음
+    const bad = buildTransfer(ps, bookOf(f), new Map([["104", [{ id: kim!.id, amount: 500 }, { id: lee!.id, amount: 300 }]]]));
+    expect(bad.lines).toEqual([]);
+    expect(bad.blocked[0]).toMatchObject({ kind: "split" });
+    expect(bad.blocked[0]!.reason).toContain("100원 다릅니다");
+  });
+  it("계좌 넣기·고치기(빈 계좌번호는 그대로)·지우기(기본은 다음 계좌로)", () => {
+    let f = addAccount(emptyAccounts(), { code: "300", name: "가상새곳", bank: "신한", number: "110-1-2", holder: "가상새곳" }, T).file;
+    expect(live(f)[0]).toMatchObject({ number: "11012", main: true });
+    const id = live(f)[0]!.id;
+    f = editAccount(f, id, { holder: "가상새", number: "" }, T2);
+    expect(live(f)[0]).toMatchObject({ number: "11012", holder: "가상새" });
+    const two = addAccount(f, { code: "300", name: "가상새곳", bank: "국민", number: "9", holder: "다른" }, T2);
+    f = removeAccount(two.file, id, T2);
+    expect(live(f).map((a) => [a.holder, a.main])).toEqual([["다른", true]]);
+    expect(f.accounts.find((a) => a.id === id)!.deleted).toBe(true);
+  });
+  it("두 기기에서 고친 것 합치기: id 별 나중 것, 지운 것은 되살아나지 않음, 기본은 하나만", () => {
+    const f = base();
+    const [kim, lee] = live(f).filter((a) => a.code === "104");
+    const a = removeAccount(f, live(f).find((x) => x.code === "102")!.id, T2);
+    const b = setMain(f, lee!.id, "2026-12-01T02:00:00.000Z");
+    const m = mergeAccounts(a, b);
+    expect(live(m).some((x) => x.code === "102")).toBe(false);
+    expect(live(m).filter((x) => x.code === "104" && x.main).map((x) => x.id)).toEqual([lee!.id]);
+    expect(kim).toBeTruthy();
   });
 });

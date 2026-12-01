@@ -123,3 +123,29 @@ describe("/api/worklog", () => {
     expect((await fetch(url, { method: "DELETE", headers: h })).status).toBe(405);
   });
 });
+
+describe("/api/accounts", () => {
+  let srv, url; const puts = [];
+  const accounts = { max: 1024, get: async () => ({ status: 200, data: null, generation: "0" }), put: async (b, g) => { puts.push([b, g]); return { status: 200, generation: "1" }; } };
+  beforeAll(async () => {
+    srv = createServer(makeHandler({ check, root: dir, accounts }));
+    await new Promise((r) => srv.listen(0, r));
+    url = `http://127.0.0.1:${srv.address().port}/api/accounts`;
+  });
+  afterAll(() => srv.close());
+  it("본인만, 쓰기는 전용 머리글·같은 출처·판 번호, 한도 넘으면 413", async () => {
+    expect((await fetch(url)).status).toBe(403);
+    const h = { "x-test": "me", "x-store-generation": "7" };
+    expect((await fetch(url, { method: "PUT", headers: h, body: "{}" })).status).toBe(403);
+    expect((await fetch(url, { method: "PUT", headers: { ...h, "x-report-save": "1" }, body: "{}" })).status).toBe(200);
+    expect(puts).toEqual([["{}", "7"]]);
+    expect((await fetch(url, { method: "PUT", headers: { ...h, "x-report-save": "1" }, body: "x".repeat(2000) })).status).toBe(413);
+  });
+  it("저장 칸이 없으면 503", async () => {
+    const s2 = createServer(makeHandler({ check, root: dir }));
+    await new Promise((r) => s2.listen(0, r));
+    const r = await fetch(`http://127.0.0.1:${s2.address().port}/api/accounts`, { headers: { "x-test": "me" } });
+    s2.close();
+    expect(r.status).toBe(503);
+  });
+});
