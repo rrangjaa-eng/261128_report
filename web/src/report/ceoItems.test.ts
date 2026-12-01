@@ -74,16 +74,25 @@ describe("연간 보고", () => {
   it("차입금: 잔액은 장부가 기준, 차입금현황과 다르면 차이를 적고, 만기 지난 건은 이자 전표로 이어지는지 본다", () => {
     const m = withClosing();
     m.loans = [{ name: "가은행", balance: 200_000_000, ledger: 200_000_000, due: "2026-04-17", expired: true, kind: "일시", interestAfterDue: "2026-11-17" },
-      { name: "나캐피탈", balance: 300_000_000, ledger: 280_000_000, due: "2030-09-21", expired: false, kind: "분할(원리금)" }];
+      { name: "나캐피탈", balance: 280_000_000, ledger: 280_000_000, listed: 300_000_000, due: "2030-09-21", expired: false, kind: "분할(원리금)", pay: { amount: 1_232_000, day: 21, how: "근거" } }];
     const t = text(renderCeoYear(m, st()));
     expect(t).toContain("만기 지난 1건");
-    expect(t).toContain("만기 뒤에도 2026. 11. 17.까지 이자를 내고 있어 연장된 것으로 보임");
+    expect(t).toContain("만기 뒤에도 2026. 11. 17.까지 이자를 내고 있음(이자 납부 중, 만기 확인 필요)");
+    expect(t).toContain("나캐피탈 매달 21일 원금 1,232,000원)은 장부의 직전 상환액으로 예상 출금에 넣었음");
     expect(t).toMatch(/합계 2건\s+4억 8,000만/);
     expect(t).toContain("시산표 차입금 잔액과 같음");
     expect(t).toContain("차입금현황의 잔액은 나캐피탈 3억으로 장부보다 20,000,000원 많음");
     expect(t).not.toContain("장부(시산표) 차입금 계정 잔액");
   });
-  it("차입금: 장부 거래처로 못 이으면 차입금현황 잔액을 쓰고 시산표와의 차이를 알린다", () => {
+  it("차입금: 연장 만기일을 직접 넣으면 만기 지남 표시가 없어지고 넣은 값임을 적는다", () => {
+    const m = withClosing();
+    m.loans = [{ name: "가은행", balance: 200_000_000, ledger: 200_000_000, due: "2027-04-17", dueFrom: "입력", expired: false, kind: "일시", interestAfterDue: "2026-11-17" }];
+    const t = text(renderCeoYear(m, st()));
+    expect(t).not.toContain("만기 확인 필요");
+    expect(t).toContain("2027. 4. 17.");
+    expect(t).toContain("연장된 만기일은 직접 입력한 값(가은행)");
+  });
+  it("차입금: 차입처별 합계가 시산표와 다르면 차이를 알린다", () => {
     const t = text(renderCeoYear(withClosing(), st()));
     expect(t).toMatch(/합계 2건\s+5억/);
     expect(t).toMatch(/장부\(시산표\) 차입금 계정 잔액\s+4억 8,000만/);

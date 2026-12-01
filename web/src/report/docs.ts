@@ -67,6 +67,7 @@ export const CAT_HOW: Record<string, string> = {
   "자금계획에 없는 미수": "장부 외상매출금의 남은 금액. 날짜는 매출일에 그 거래처가 입금해 온 날 수(기록이 적으면 회사 평균)를 더함.",
   "카드 대금": "다음 결제는 위하고 카드 사용 목록의 실제 사용액. 그 뒤는 이번 달 사용을 한 달 치로 환산한 금액과 앞 석 달 평균 중 큰 쪽. 프로젝트 원가 몫은 뺌(남은 예산과 겹침).",
   "고정 지출": "장부에서 매월 되풀이해 나간 금액(급여·임차료 등)의 직전 달 금액. 급여 등 미지급비용은 장부 잔액.",
+  "차입금 분할 상환": "장부에서 매달 이어진 원금 상환 전표의 직전 상환액을 같은 날짜로. 이자는 고정 지출에 따로 있음.",
   "계산서 안 낸 매출": "인트라넷 견적금액 − 장부 매출, 부가세 10% 더함. 날짜는 계산서 낼 날에 입금까지 걸린 날 수를 더함.",
 };
 export interface CatSum { cat: string; count: number; in: number; out: number }
@@ -527,25 +528,28 @@ const LOAN_ACCTS = ["260", "264", "291", "293"];
 function ledgerLoans(m: ReportModel): number | null {
   return m.statement ? m.statement.rows.filter((r) => LOAN_ACCTS.includes(r.code.slice(0, 3))).reduce((a, r) => a + r.amount, 0) : null;
 }
-/** 차입금 한 건의 잔액: 장부(그 거래처코드의 차입금 계정) 잔액이 기준, 거래처코드로 못 이으면 차입금현황 잔액. */
+/** 차입금 한 건의 잔액: 장부(그 거래처코드의 차입금 계정) 잔액. */
 const loanBal = (x: Loan) => x.ledger ?? x.balance;
-/** 만기가 지났는데 잔액이 남은 차입금 설명: 만기 뒤 이자 전표가 있으면 이어지는 중으로 본다(장부 근거). */
-const loanExpText = (x: Loan) => `${esc(x.name)} ${eok(loanBal(x))}(만기 ${x.due ? dot(x.due) : "모름"})${x.interestAfterDue ? `은 만기 뒤에도 ${dot(x.interestAfterDue)}까지 이자를 내고 있어 연장된 것으로 보임` : "은 만기 뒤 이자 전표가 없어 상환·연장 여부를 알 수 없음"}`;
+/** 만기가 지났는데 잔액이 남은 차입금: 새 만기일을 넣기 전에는 「이자 납부 중, 만기 확인 필요」(이자 전표가 장부 근거). */
+const loanExpNote = (x: Loan) => (x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요");
+const loanExpText = (x: Loan) => `${esc(x.name)} ${eok(loanBal(x))}(만기 ${x.due ? dot(x.due) : "모름"})${x.interestAfterDue ? `은 만기 뒤에도 ${dot(x.interestAfterDue)}까지 이자를 내고 있음(이자 납부 중, 만기 확인 필요)` : "은 만기 뒤 이자 전표가 없어 상환·연장 여부를 알 수 없음(만기 확인 필요)"}`;
 function loanTable(m: ReportModel) {
   const ls = m.loans ?? [];
   if (!ls.length) return `<p class="plain">없음</p>`;
   const exp = ls.filter((x) => x.expired), sum = ls.reduce((a, x) => a + loanBal(x), 0), led = ledgerLoans(m);
-  const diff = ls.filter((x) => x.ledger != null && Math.abs(x.ledger - x.balance) >= 0.5);
+  const diff = ls.filter((x) => x.listed != null && Math.abs(x.listed - loanBal(x)) >= 0.5), dsum = diff.reduce((a, x) => a + x.listed! - loanBal(x), 0);
   const rest = led === null ? 0 : led - sum;
+  const pays = ls.filter((x) => x.pay), typed = ls.filter((x) => x.dueFrom === "입력");
   return grid(["차입처", "만기", "잔액(장부)|n"], ls.map((x) =>
-    `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind)} 상환</span></td><td>${x.due ? dot(x.due) : "–"}${x.expired ? ` <b>지남</b>${x.interestAfterDue ? `<span class="sub">이자 납부 중(${dot(x.interestAfterDue)})</span>` : ""}` : ""}</td>${n(eok(loanBal(x)))}</tr>`),
+    `<tr><td>${esc(x.name)}<span class="sub">${x.kind ? `${esc(x.kind)} 상환` : x.pay ? "분할 상환(장부 상환 기록)" : "상환 방식 모름"}</span></td><td>${x.due ? dot(x.due) : "모름"}${x.expired ? ` <b>지남</b><span class="sub">${loanExpNote(x)}</span>` : x.dueFrom === "입력" ? `<span class="sub">연장 만기(직접 입력)</span>` : ""}</td>${n(eok(loanBal(x)))}</tr>`),
     `<tr><th colspan="2">합계 ${ls.length}건</th>${n(eok(sum))}</tr>` +
     (led !== null && Math.abs(rest) >= 0.5 ? `<tr><th colspan="2">장부(시산표) 차입금 계정 잔액</th>${n(eok(led))}</tr>` : "")) +
-    remark(`잔액은 위하고 장부(차입금 계정의 차입처별 잔액)${led !== null && Math.abs(rest) < 0.5 ? "이며 시산표 차입금 잔액과 같음" : ""}. 만기·상환 방식은 위하고 차입금현황.` +
-      (diff.length ? ` 차입금현황의 잔액은 ${diff.map((x) => `${esc(x.name)} ${eok(x.balance)}`).join(", ")}으로 장부보다 ${won(Math.abs(diff.reduce((a, x) => a + x.balance - x.ledger!, 0)))}원 ${diff.reduce((a, x) => a + x.balance - x.ledger!, 0) > 0 ? "많음(장부의 상환 전표가 차입금현황에 다 들어가 있지 않음)" : "적음"}. 금액은 장부가 기준임.` : "") +
-      (led !== null && Math.abs(rest) >= 0.5 ? ` <b>시산표 차입금 잔액이 차입처별 합계와 ${won(Math.abs(rest))}원 다름</b>(차입금현황에 없는 차입금 확인 필요).` : "") +
-      (exp.length ? ` <b>${exp.map(loanExpText).join(", ")}.</b> 새 만기일이 위하고 차입금현황에 없어 앞날 잔액에 상환액을 넣지 않았음.` : "") +
-      ` 일시 상환 대출은 만기 달의 출금 예정에 들어 있고, 분할 상환 대출은 자금계획에 있는 만큼만 들어 있음.`);
+    remark(`잔액은 위하고 장부(차입금 계정의 차입처별 잔액)${led !== null && Math.abs(rest) < 0.5 ? "이며 시산표 차입금 잔액과 같음" : ""}. 만기·상환 방식은 위하고 차입금현황${typed.length ? `, 연장된 만기일은 직접 입력한 값(${typed.map((x) => esc(x.name)).join(", ")})` : ""}.` +
+      (diff.length ? ` 차입금현황의 잔액은 ${diff.map((x) => `${esc(x.name)} ${eok(x.listed!)}`).join(", ")}으로 장부보다 ${won(Math.abs(dsum))}원 ${dsum > 0 ? "많음(장부의 상환 전표가 차입금현황에 다 들어가 있지 않음)" : "적음"}. 금액은 장부가 기준임.` : "") +
+      (led !== null && Math.abs(rest) >= 0.5 ? ` <b>시산표 차입금 잔액이 차입처별 합계와 ${won(Math.abs(rest))}원 다름</b>(거래처코드 없는 차입금 전표 확인 필요).` : "") +
+      (exp.length ? ` <b>${exp.map(loanExpText).join(", ")}.</b> 연장된 만기일을 넣기 전이라 앞날 잔액에 상환액을 넣지 않았음.` : "") +
+      ` 일시 상환 대출은 만기 달의 출금 예정에 들어 있음.` +
+      (pays.length ? ` 분할 상환 대출(${pays.map((x) => `${esc(x.name)} 매달 ${x.pay!.day}일 원금 ${won(x.pay!.amount)}원`).join(", ")})은 장부의 직전 상환액으로 예상 출금에 넣었음.` : ` 분할 상환 대출은 자금계획에 있는 만큼만 들어 있음.`));
 }
 function inOutAnnex(m: ReportModel) {
   const lm = m.lastMonth;
@@ -651,7 +655,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
       { q: "올해 영업이익", a: `${profitOf(p.ytd) >= 0 ? "이익" : "<b>손해</b>"}. 매출 ${eok(p.ytd.revenue)} − 비용 ${eok(p.ytd.cost + p.ytd.depreciation)}. 매출의 ${pct(rate)}.${opWas != null ? ` ${vsLast(profitOf(p.ytd), opWas)}` : ""}`, amt: figE("profit-ytd", profitOf(p.ytd)), strong: true },
       { q: "연말 자금은 연초보다 늘었나?", a: start == null ? "연초 잔액을 알 수 없음." : `<b>${dec.end >= start ? "늘었음" : "줄었음"}.</b> 연초 ${eok(start)} → 올해 말(계획) ${eok(dec.end)}.${depNow ? ` 정기예금·적금 ${eok(depNow)}은 따로 있음.` : ""} 2항.`, amt: figE(`flow-${dec.month}`, dec.end) },
       { q: `${nyLabel}에 자금이 부족한가?`, a: low ? lowAnswer(m, { when: `달(${month(low.month, y)} 말)`, bal: low.end }, lowE ? { when: `달(${month(lowE.month, y)} 말)`, bal: lowE.endExp } : null) + planNote(m.nextYear, y) : "자금계획이 없어 알 수 없음.", amt: low ? figE(`flow-${low.month}`, Math.min(low.end, lowE?.endExp ?? Infinity)) : "–" },
-      ...(loans.length ? [{ q: "차입금", a: `${loanExp.length ? `<b>만기 지난 ${loanExp.length}건.</b> ${loanExp.map(loanExpText).join(", ")}. 새 만기일이 없어 앞날 잔액에 상환액이 없음. ` : `${loans.length}건. `}2항.`, amt: eok(ledgerLoans(m) ?? loans.reduce((a, x) => a + loanBal(x), 0)) }] : []),
+      ...(loans.length ? [{ q: "차입금", a: `${loanExp.length ? `<b>만기 지난 ${loanExp.length}건.</b> ${loanExp.map(loanExpText).join(", ")}. 연장된 만기일을 넣기 전이라 앞날 잔액에 상환액이 없음. ` : `${loans.length}건. `}2항.`, amt: eok(ledgerLoans(m) ?? loans.reduce((a, x) => a + loanBal(x), 0)) }] : []),
       { q: "살펴볼 프로젝트", a: weak.length ? `${lossDone.length ? `<b>끝났는데 손해 ${lossDone.length}개.</b> ` : "끝난 프로젝트 중 손해는 없음. "}${lossOpen.length ? `진행 중 ${lossOpen.length}개는 장부 원가가 장부 매출보다 많음(매출이 아직 덜 잡힘). ` : ""}3항.` : "없음. 장부 원가가 장부 매출보다 많은 프로젝트가 없음.", amt: lossDone.length ? eok(lossDone.reduce((a, x) => a + ledgerProfit(x), 0)) : "" },
     ]),
     body:
