@@ -35,6 +35,9 @@ export function fingerprint(b) {
   if (isObj(b.checkFixes) && Object.values(b.checkFixes).some((v) => isObj(v) && Object.keys(v).length)) d.checkFixes = b.checkFixes;
   // 본인이 정한 값(최소 보유현금·팀 목표·결산 답·금요일 출금 체크 등)도 같다(있을 때만). 빠지면 이 값만 바꿨을 때 「같은 자료」로 보아 저장하지 않는다.
   if (isObj(b.settings) && Object.keys(b.settings).length) d.settings = b.settings;
+  // 칸마다 바뀐 시각(지움 표시 포함)과 이체 파일 기록도 같다(있을 때만). 지우기만 했을 때도 저장되게.
+  if (isObj(b.savedAt) && Object.keys(b.savedAt).length) d.savedAt = b.savedAt;
+  if (Array.isArray(b.transferLog) && b.transferLog.length) d.transferLog = b.transferLog;
   return createHash("sha256").update(JSON.stringify(d)).digest("hex");
 }
 
@@ -52,6 +55,7 @@ export function editSizes(b) {
     if (!isObj(b[part])) continue;
     for (const [k, v] of Object.entries(b[part])) out[`${part}.${k}`] = JSON.stringify(v ?? null).length;
   }
+  if (Array.isArray(b.transferLog)) out.transferLog = JSON.stringify(b.transferLog).length;   // savedAt 은 값이 아니라 시각이라 크기를 보지 않는다
   return out;
 }
 /** 앞 저장보다 없어지거나 줄어든 항목이 있나(사이트 자료를 지운 뒤의 빈 저장 등). 앞 크기를 모르면 줄었다고 본다. */
