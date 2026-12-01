@@ -187,7 +187,7 @@ export function reportBar(o: BarOpts): string {
     : "";
   const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">PDF·인쇄</button>` : "";
-  return `<div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s">${o.state}</span>${o.link ?? ""}<span class="sp"></span>${edit}${print}</div>`;
+  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s">${o.state}</span>${o.link ?? ""}<span class="sp"></span>${edit}${print}</div></div>`;
 }
 /** ◀(+1, 더 지난)·▶(−1, 더 최근)으로 갈 기간 값. 지금 보는 것이 인쇄본이 아니면 인쇄본(/p)은 건너뛴다. */
 function stepOf(opts: { value: string }[], i: number, d: 1 | -1): string | null {

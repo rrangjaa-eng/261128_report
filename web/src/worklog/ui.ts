@@ -480,7 +480,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const ver = rs.length > 1 ? `<label class="rv-ver">판 <select id="wl-rver" aria-label="판">${[...rs].reverse().map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(x.confirmed.at.slice(0, 10))}` : "초안"}`, x.id === r?.id)).join("")}</select></label>` : "";
     const close = rKind === "month" ? `<form class="rv-close" id="wl-close-form"><label>${+start.slice(5, 7)}월 결산 소요일 <input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일">일</label><button type="submit" class="rv-btn">저장</button></form>` : "";
     const head = `<div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>업무 보고</h1></div><div class="rv-ctl no-print">${seg}${step}${ver}${close}</div>`;
-    const bar = (s: string, btns: string) => `${head}<div class="rv-state no-print"><span class="s">${s}</span><a href="#log/write">업무일지로</a><span class="sp"></span>${btns}</div>`;
+    const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><a href="#log/write">업무일지로</a><span class="sp"></span>${btns}</div></div>`;
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
     const inPeriod = wl.entries.filter((e) => !e.deleted && e.date >= start && e.date <= end).length;
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${nf(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
