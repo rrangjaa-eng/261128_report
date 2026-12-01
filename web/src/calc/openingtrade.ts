@@ -11,8 +11,44 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 /** 거래처별로 나눠 볼 계정(앞 세 자리): 외상매출금·외상매입금·미지급금·예수금·미지급비용. */
 export const OPENING_BY_TRADE = ["108", "251", "253", "254", "262"];
 
-export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] | null): { rows: RawRow[]; split: { account: string; trades: number; amount: number }[]; kept: { account: string; reason: string }[] } {
-  const split: { account: string; trades: number; amount: number }[] = [], kept: { account: string; reason: string }[] = [];
+/** 위하고 계정별 거래처 값(확장 0.9.7)에서 금액으로 볼 칸 후보. 응답 모양을 받은 뒤 확정한다: 합이 초기이월과 원 단위로 같은 칸만 쓴다. */
+const TRADE_AMOUNT = ["mn_amt", "mn_forw", "mn_jan", "mn_janac", "mn_bal", "mn_balance", "tot"];
+
+/** 위하고 계정별 거래처 줄 → [{code, name, v}] (합이 amt 와 같은 금액 칸으로). 맞는 칸이 없거나 거래처코드 없는 금액 줄이 있으면 null. */
+export function wehagoTradeSplit(rows: RawRow[], amt: number): { code: string; name: string; v: number }[] | null {
+  const withTrade = rows.filter((r) => tradeKey(r.cd_trade));
+  if (!withTrade.length) return null;
+  for (const f of TRADE_AMOUNT) {
+    const vals = withTrade.map((r) => parseAmount(r[f]));
+    if (vals.some((v) => v === null)) continue;
+    const sum = (vals as number[]).reduce((a, v) => a + v, 0);
+    if (Math.abs(sum - amt) > 0.5) continue;
+    // 거래처코드 없는 줄에 금액이 있으면(합계 줄이 아닌데) 나누지 않는다.
+    if (rows.some((r) => !tradeKey(r.cd_trade) && (parseAmount(r[f]) ?? 0) !== 0 && Math.abs((parseAmount(r[f]) ?? 0) - amt) > 0.5)) return null;
+    return withTrade.map((r, i) => ({ code: str(r.cd_trade), name: str(r.nm_trade), v: vals[i] as number })).filter((x) => Math.abs(x.v) >= 0.5);
+  }
+  return null;
+}
+
+/**
+ * wehagoTrades: 위하고 거래처별초기이월에서 계정마다 받은 거래처별 값(계정코드 → 줄). 있으면 이것을 먼저 쓴다(장부 값 그대로).
+ * 합이 초기이월과 다르면 쓰지 않고 작년 분개장으로 나누는 방법으로 넘어간다.
+ */
+export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] | null, wehagoTrades?: Map<string, RawRow[]> | null): { rows: RawRow[]; split: { account: string; trades: number; amount: number; from?: string }[]; kept: { account: string; reason: string }[] } {
+  const split: { account: string; trades: number; amount: number; from?: string }[] = [], kept: { account: string; reason: string }[] = [];
+  if (wehagoTrades?.size) {
+    const rest: RawRow[] = [], done: RawRow[] = [];
+    for (const r of openingRows) {
+      const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt), wt = wehagoTrades.get(code);
+      if (!wt || tradeKey(r.cd_trade) || amt === null) { rest.push(r); continue; }
+      const xs = wehagoTradeSplit(wt, amt);
+      if (!xs) { rest.push(r); kept.push({ account: code, reason: "위하고 계정별 거래처 값의 합이 초기이월과 다름" }); continue; }
+      for (const x of xs) done.push({ ...r, mn_amt: x.v + 0, cd_trade: x.code, nm_trade: x.name });
+      split.push({ account: code, trades: xs.length, amount: amt, from: "위하고" });
+    }
+    const more = openingByTrade(rest, prevLines);
+    return { rows: [...done, ...more.rows], split: [...split, ...more.split], kept: [...kept, ...more.kept] };
+  }
   if (!prevLines?.length) return { rows: openingRows, split, kept };
   // 작년 원장: 계정코드(다섯 자리) → 거래처 → 차변 − 대변
   const net = new Map<string, Map<string, { code: string; name: string; v: number }>>();
@@ -40,7 +76,7 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
       rows.push({ ...r, mn_amt: sign * x.v + 0, cd_trade: x.code, nm_trade: x.name });
       n++;
     }
-    split.push({ account: code, trades: n, amount: amt });
+    split.push({ account: code, trades: n, amount: amt, from: "작년 분개장" });
   }
   return { rows, split, kept };
 }

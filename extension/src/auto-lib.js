@@ -230,3 +230,28 @@ export function decidePrevJournal({ stored, tb, prevYear, now }) {
   if (now - new Date(stored.at) > MAX_AGE_DAYS * 86400000) return { reuse: false, why: `받은 지 ${MAX_AGE_DAYS}일이 지남` };
   return { reuse: true, why: "작년 시산표 금액이 그대로라 보관한 것을 씀" };
 }
+
+// ── 거래처별초기이월 계정별 거래처 값(0.9.7) ──
+// 위하고 화면은 왼쪽 계정 줄을 하나씩 눌러야 그 계정의 거래처별 값이 온다(사용자 2026-12-01). 「지금 모으기」가 계정을 차례로 눌러 받는다.
+
+/** 초기이월 목록 줄 → 누를 계정 [{ code, name, key }] (계정코드가 같은 줄은 한 번, 화면 순서). */
+export function openingAccounts(rows) {
+  const out = [], seen = new Set();
+  for (const r of rows || []) {
+    const code = String(r?.cd_acctit ?? "").trim();
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    out.push({ code, name: String(r.nm_acctit ?? "").trim(), key: String(r.key_acctit ?? "").trim() });
+  }
+  return out;
+}
+
+/** 계정을 누른 뒤 온 응답이 어느 계정 것인지: 요청 값(열쇠)에 그 계정코드·계정 열쇠가 있거나, 줄이 모두 그 계정이면 그 계정. 모르면 "". */
+export function openingAccountOf(key, rows, accounts) {
+  const vals = String(key || "").split("&").slice(1).map((kv) => kv.slice(kv.indexOf("=") + 1).trim());
+  const byVal = accounts.filter((a) => vals.includes(a.code) || (a.key && vals.includes(a.key)));
+  if (byVal.length === 1) return byVal[0].code;
+  const codes = new Set((rows || []).map((r) => String(r?.cd_acctit ?? "").trim()).filter(Boolean));
+  if (codes.size === 1) { const c = [...codes][0]; if (accounts.some((a) => a.code === c)) return c; }
+  return "";
+}

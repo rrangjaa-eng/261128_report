@@ -44,7 +44,7 @@ describe("inputsFromCaptures", () => {
   });
   it("자료가 없으면 비우고 null", () => {
     const e = inputsFromCaptures({});
-    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], prevJournalRows: null, prevTrial: null, cardRows: null, fixedAssets: null, planRows: [], loanRows: [], openingAllRows: [], projectRows: [], paymentRows: [], payDateFixes: [], listGaps: [], overlap: [], oldProjectRows: null });
+    expect(e).toEqual({ journalRows: [], opening: null, trial: null, counts: [], prevJournalRows: null, prevTrial: null, cardRows: null, fixedAssets: null, planRows: [], loanRows: [], openingAllRows: [], openingTrades: null, projectRows: [], paymentRows: [], payDateFixes: [], listGaps: [], overlap: [], oldProjectRows: null });
   });
   it("고정자산관리대장은 가장 늦게 받은 조각과 받은 해", () => {
     const e = inputsFromCaptures({ wehago_fixed_assets: { label: "f", parts: { 전체: { at: "2026-12-01T01:00:00Z", rows: [{ cd_fixast: "1" }], info: { 기준연도: "2026" } } } } });
@@ -74,5 +74,15 @@ describe("inputsFromCaptures", () => {
     });
     expect(same.nextListSame).toBe(2);
     expect(same.projectRows!.map((r) => r.pro_num)).toEqual(["12", "11"]);
+  });
+});
+
+describe("거래처별초기이월 계정별 거래처 값(확장 0.9.7)", () => {
+  it("계정코드 → 줄, 진단 조각은 빼고, 같은 계정은 늦게 받은 것", () => {
+    const e = inputsFromCaptures({ wehago_opening_trade: { label: "t", parts: {
+      "10800": { at: "2026-12-01T01:00:00Z", rows: [{ cd_trade: "1" }], info: { 계정코드: "10800" } },
+      진단: { at: "2026-12-01T01:00:00Z", rows: [], info: { 까닭: "x" } },
+    } } });
+    expect([...(e.openingTrades ?? new Map())]).toEqual([["10800", [{ cd_trade: "1" }]]]);
   });
 });
