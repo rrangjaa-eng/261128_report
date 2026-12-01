@@ -102,21 +102,6 @@ export function bulletChart(o: { label: string; rows: { name: string; value: num
   return svg(H, o.label, `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - 4}" stroke="${GRID}"/><g transform="translate(${pl},6)">${legend([{ label: "실적 누계", fill: MID }, { label: "목표", tick: true }])}</g>` + rows);
 }
 
-/** 프로젝트 원가 예산: 쓴 돈(검정) + 요청(옅은 회색)을 쌓고, 예산(실행가)은 세로 눈금. 넘으면 오른쪽 글에 "넘음". */
-export function budgetChart(o: { label: string; rows: { name: string; spent: number; requested: number; budget: number; note: string }[] }) {
-  const rh = 30, pt = 24, pl = 110, pr = 150, H = pt + rh * o.rows.length + 4;
-  const max = Math.max(...o.rows.flatMap((r) => [r.spent + r.requested, r.budget])) * 1.05 || 1;
-  const X = (v: number) => pl + (v * (W - pl - pr)) / max;
-  const rows = o.rows.map((r, i) => {
-    const y = pt + i * rh, x1 = X(r.spent);
-    return `<text x="${pl - 8}" y="${y + 15}" text-anchor="end" fill="${INK}">${esc(r.name)}</text>` +
-      `<rect x="${pl}" y="${y + 6}" width="${Math.max(0, x1 - pl)}" height="13" fill="${INK}"><title>${esc(r.name)} 쓴 돈 ${won(r.spent)}원</title></rect>` +
-      (r.requested ? `<rect x="${x1 + (r.spent ? 2 : 0)}" y="${y + 6}" width="${Math.max(0, X(r.spent + r.requested) - x1 - (r.spent ? 2 : 0))}" height="13" fill="${LIGHT}"><title>${esc(r.name)} 요청 ${won(r.requested)}원</title></rect>` : "") +
-      `<line x1="${X(r.budget)}" x2="${X(r.budget)}" y1="${y + 1}" y2="${y + 24}" stroke="${INK}" stroke-width="2"><title>예산 ${won(r.budget)}원</title></line>` +
-      `<text x="${W - pr + 10}" y="${y + 16}" fill="${INK}">${esc(r.note)}</text>`;
-  }).join("");
-  return svg(H, o.label, `<g transform="translate(${pl},6)">${legend([{ label: "쓴 돈", fill: INK }, { label: "요청", fill: LIGHT }, { label: "예산(실행가)", tick: true }])}</g>` + rows);
-}
 
 /** 달마다 매출(옅은 회색 기둥)과 이익(검정 기둥). 한 축(원). */
 export function columnsChart(o: { label: string; x: string[]; a: { label: string; values: number[] }; b: { label: string; values: number[] }; pendingLast?: boolean }) {
