@@ -1363,7 +1363,7 @@ nav.rail .brand { text-align: left; align-self: stretch; }
 .cstep-t small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .cstep-t small.is-warn { color: var(--warn, #8a5a00); font-weight: 600; } .cstep-t small.is-ok { color: var(--ok, #1d6b3a); }
 .cdetail > .cpart > h3:first-child, .cdetail > .cpart > :first-child h3:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
-@media screen and (max-width: 860px) {
+@media (max-width: 860px) {
   .csteps-wrap { display: block; }
   .csteps { flex-direction: row; overflow-x: auto; margin-bottom: 12px; z-index: 2; }
   .cstep { flex: none; border-bottom: 0; border-right: 1px solid var(--line); min-width: 150px; }
@@ -1439,7 +1439,7 @@ nav.rail .brand { text-align: left; align-self: stretch; }
 .kdoc .note { border-top-color: var(--line); }
 .kdoc .warn, .kdoc .bad { color: var(--bad); }
 
-@media (max-width: 860px) {
+@media screen and (max-width: 860px) {
   .rv-head h1 { font-size: 20px; }
   .rv-ctl { gap: 8px; }
   .rv-head { gap: 10px; } .rv-head h1 { font-size: 18px; }
@@ -1456,6 +1456,14 @@ nav.rail .brand { text-align: left; align-self: stretch; }
 }
 @media print {
   .rv-head, .rv-ctl, .rv-state { display: none !important; }
+  /* 보고 요약 인쇄: 종이에서 답답하지 않게 칸 안 여백·줄 간격을 넓힘(사용자 2026-12-01) */
+  .gist-sec.gist-box { margin: 22px 0 14px; }
+  .gist-box > h2 { margin-bottom: 10px; }
+  .gist-box .grid thead th { padding: 8px 14px !important; }
+  .gist-box .grid td { padding: 10px 14px !important; line-height: 1.6; }
+  .gist-box .grid td.q { width: 27%; }
+  .gist-box .grid td.a .why { margin-left: 10px; }
+  .kdoc a.ref { text-decoration: none; color: inherit; }   /* 종이에는 누르는 표시(점선 밑줄) 없이 */
   .report-doc { border: 0; padding: 0; max-width: none; margin: 0; }
 }
 .kdoc-info { border-top: 0; }
