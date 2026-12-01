@@ -22,9 +22,14 @@ import { guessArea, learnArea } from "./area";
 import { opt, nf, dueOf, projOptsHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
 export { dueOf };
 
-type Part = "write" | "todo" | "case" | "flow" | "report";
-const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["flow", "하루 흐름"], ["report", "업무 보고"]];
+type Part = "write" | "todo" | "case" | "past" | "flow" | "report";
+const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["past", "지난 일지"], ["flow", "하루 흐름"], ["report", "업무 보고"]];
+/** 오른쪽 칸 부분(2026-12-01 사용자 승인 시안): 오늘 적은 것 · 이어지는 일(할 일·사안) · 지난 일지(하루 흐름은 그 안에서 엶). */
+const SIDE: [Part, string][] = [["write", "오늘 적은 것"], ["todo", "이어지는 일"], ["past", "지난 일지"]];
+const sideOf = (p: Part): Part => (p === "case" ? "todo" : p);
 const isoNow = () => new Date().toISOString();
+/** 적은 시각(한국 시간 HH:MM). 오늘 적은 것 칸의 「때」. */
+const hm = (iso?: string) => { if (!iso) return ""; const d = new Date(iso); return isNaN(+d) ? "" : new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(d); };
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 
 export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; homeAlert(): string;
@@ -105,13 +110,15 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <input name="caseTitle" placeholder="새 사안 제목(비우면 한 일)" hidden aria-label="새 사안 제목"></div>`;
     // 입력 순서 = 일한 순서(사용자 2026-12-01 「순서대로 입력하지 못해 헷갈림」): 한 일 → 이 기록으로 끝낸 할 일 → 다음 할 일 → 결과 확인.
     // 할 일 끝내기도 같은 순서(사용자 2026-12-02 카드 「새로 적기와 같은 순서」). 끝내기에서는 결과 확인이 펼쳐져 있고 필수.
-    const dueChips = [["1", "내일"], ["week", "이번 주"], ["next", "다음 주"]].map(([k, l]) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="false">${l}</button>`).join("");
+    // 시안: 새로 적을 때 기한은 「이번 주」가 기본. 다음 할 일을 안 적으면 저장되지 않는다(d.next 는 nextWhat 이 있을 때만).
+    const dueDef = d.next?.due ?? (editing ? "" : dueOf("week", today()));
+    const dueChips = [["1", "내일"], ["week", "이번 주"], ["next", "다음 주"]].map(([k, l]) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="${!!dueDef && dueOf(k!, today()) === dueDef && !d.next?.due ? "true" : "false"}">${l}</button>`).join("");
     const nextBox = (n: number) => `<fieldset class="wl-sec wl-step"><legend>${n}. 다음 할 일 <small>있으면</small></legend>
- <label class="ed-field"><span>다음에 할 일</span><input name="nextWhat" value="${esc(d.next?.what ?? "")}" placeholder="예: 증빙 수령 확인 · 적으면 할 일에 올라가고, 끝낼 때 이 일과 이어집니다"></label>
- <div class="wl-grid"><div class="ed-field"><span class="lab">기한</span><div class="wl-chips wl-due" role="group" aria-label="기한">${dueChips}<input type="date" name="nextDue" value="${esc(d.next?.due ?? "")}" aria-label="날짜로 고르기"></div></div>
- <label class="ed-field"><span>담당·기다리는 곳</span><input name="nextWho" list="wl-who" value="${esc(d.next?.who ?? "")}" placeholder="나"><datalist id="wl-who">${["나", "담당자 회신", "거래처 회신", "대표 결재", "세무사"].map((v) => opt(v)).join("")}</datalist></label></div></fieldset>`;
+ <label class="ed-field"><span>다음에 할 일</span><input name="nextWhat" value="${esc(d.next?.what ?? "")}" placeholder="예: 증빙 수령 확인" title="적으면 할 일에 올라가고, 끝낼 때 이 일과 이어집니다"></label>
+ <div class="wl-grid"><div class="ed-field"><span class="lab">기한</span><div class="wl-chips wl-due" role="group" aria-label="기한">${dueChips}<input type="date" name="nextDue" value="${esc(dueDef)}" aria-label="날짜로 고르기"></div></div>
+ <label class="ed-field"><span>기다리는 것</span><select name="nextWho">${opt("", "없음")}${[...new Set(["담당자 회신", "거래처 회신", "대표 결재", "세무사", "나", ...(d.next?.who ? [d.next.who] : [])])].map((v) => opt(v, v, v === d.next?.who)).join("")}</select></label></div></fieldset>`;
     // 요청·안내처럼 보내면 끝나는 일은 결과를 그 자리에서 적을 수 없다(사용자 2026-12-01). 새로 적을 때는 접어 두고, 결과는 다음 할 일을 「끝내기」로 적는다.
-    const resOpen = !!(todo || d.result || d.resultBy || d.resultDate || d.impact || d.evidence?.length);
+    const resOpen = !!(todo || (detailOpen && !todo) || d.result || d.resultBy || d.resultDate || d.impact || d.evidence?.length);
     const resBox = (n: number) => `<details class="wl-sec wl-step wl-res"${resOpen ? " open" : ""}${todo ? " data-must" : ""}><summary>${n}. 결과 확인&nbsp; <small>${todo ? "필수" : "지금 몰라도 됩니다 · 나중에 「끝내기」로"}</small></summary>
  <div class="wl-grid3"><label class="ed-field"><span>결과${todo ? ": 무엇이 됐는지" : ""}</span><input name="result" value="${esc(d.result ?? "")}" placeholder="예: 기획2팀 재상신 확인"></label>
  <label class="ed-field"><span>확인해 준 사람${ceo && !todo ? " (대표께 알린·지시받은 일)" : ""}</span><input name="resultBy" list="wl-rby" value="${esc(d.resultBy ?? (ceo ? "대표이사" : ""))}" placeholder="예: 대표이사, 기획2팀, 본인"><datalist id="wl-rby">${[...new Set(["대표이사", "본인", ...wl.entries.map((x) => x.detail?.resultBy?.trim()).filter((x): x is string => !!x)])].map((v) => opt(v)).join("")}</datalist></label>
@@ -133,7 +140,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <input type="hidden" name="kind" value="${kind}"></div>
  <label class="ed-field wl-date"><span>날짜</span><input type="date" name="date" required value="${esc(e.date ?? today())}"></label>
 </div>
-<p class="meta" id="wl-kind-hint">${esc(KIND_HINT[kind])}${kind === "정기" ? "" : " · 결과까지 확인되면 성과로 셉니다."}</p>
+<p class="meta vh" id="wl-kind-hint">${esc(KIND_HINT[kind])}${kind === "정기" ? "" : " · 결과까지 확인되면 성과로 셉니다."}</p>
 <div class="ed-field"><span class="lab">계기 <small>(선택)</small></span><div class="wl-chips" role="group" aria-label="계기">${TRIGGERS.map((x) => `<button type="button" class="chip" data-trig="${esc(x)}" aria-pressed="${x === d.trigger}">${esc(TRIGGER_NAME[x])}</button>`).join("")}</div>
  <input type="hidden" name="trigger" value="${esc(d.trigger ?? "")}"></div>
 <div class="ed-field"><span class="lab">업무 분야</span><div class="wl-chips" role="group" aria-label="업무 분야"><button type="button" class="chip" data-areachip="" aria-pressed="${!areaSel}">자동</button>${AREAS.map((a) => `<button type="button" class="chip" data-areachip="${esc(a)}" aria-pressed="${a === areaSel}">${esc(a)}</button>`).join("")}</div>
@@ -152,7 +159,7 @@ ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
 <h2>${editing ? "일지 고치기" : todo ? "할 일 끝내기" : cont ? "이어서 기록" : "오늘 한 일 기록"}</h2>
 ${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : ""}
 ${one}
-${nextBox(2) + resBox(3)}
+${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
 <datalist id="wl-qitems">${[...new Set(wl.entries.filter((x) => !x.deleted).flatMap((x) => x.qty.map((q) => q.item.trim())))].map((v) => opt(v)).join("")}</datalist>
 <datalist id="wl-qunits">${[...new Set(["건", ...wl.entries.flatMap((x) => x.qty.map((q) => q.unit.trim()))])].map((v) => opt(v)).join("")}</datalist>
 <details class="wl-more"${detailOpen ? " open" : ""}><summary>더 적기(선택): 처리량 · 대상과 범위 · 발견한 문제 · 대표께 알린 날 · 수치 · 결정 · 재작업</summary>
@@ -172,7 +179,7 @@ ${nextBox(2) + resBox(3)}
  <label class="ed-field"><span>원인</span><select name="redoCause">${REDO_CAUSES.map((c) => opt(c, c, c === e.redo?.cause)).join("")}</select></label>
  <label class="ed-field"><span>부서(선택)</span><input name="redoDept" value="${esc(e.redo?.dept ?? "")}" placeholder="예: 영업팀"></label></div>
  <label class="ed-field"><span>메모(보고서·인쇄에 안 나감)</span><input name="redoMemo" value="${esc(e.redo?.memo ?? "")}"></label></div>
-</details>
+</details></details>
 <p class="tool-msg wl-err" id="wl-err" role="alert"></p>
 <div class="ed-btns wl-btns"><span class="meta">Ctrl+Enter로 저장</span><span class="wl-sp"></span>${editing || Object.keys(prefill).length ? `<button type="button" class="tool-btn" data-act="new">취소</button>` : ""}${editing || todo ? "" : `<button type="submit" name="more" value="1" class="tool-btn">저장하고 하나 더</button>`}<button type="submit" class="tool-btn primary">${todo ? "저장하고 할 일 완료" : "저장"}</button></div>
 </form>`;
@@ -258,10 +265,10 @@ ${nextBox(2) + resBox(3)}
     return learnArea(next, e.text, area, now);
   }
 
-  function writePart() {
+  function writePart(mode: "today" | "past" = "past") {
     const t = today(), cand = candidates(wl, t, 30);
     const live = wl.entries.filter((e) => !e.deleted).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : -1));
-    const recent = wDay ? live.filter((e) => e.date === wDay) : live.slice(0, 30);
+    const recent = mode === "today" ? live.filter((e) => e.date === t) : wDay ? live.filter((e) => e.date === wDay) : live.slice(0, 30);
     const nav = `<div class="wl-period"><button type="button" class="tool-btn" data-wmove="-1" aria-label="전날">‹</button><input type="date" id="wl-wday" value="${wDay ?? ""}" max="${t}" aria-label="날짜 고르기"><button type="button" class="tool-btn" data-wmove="1" aria-label="다음 날"${(wDay ?? t) >= t ? " disabled" : ""}>›</button>${wDay ? `<button type="button" class="link-btn" data-wmove="0">최근 30건</button>` : ""}</div>`;
     const us = new Map(units(wl).flatMap((u) => u.entries.map((e) => [e.id, u] as const)));
     const candHtml = cand.length ? `<section class="block wl-cand"><div class="block-head"><h2>사이트에서 한 일(누르면 일지가 됩니다)</h2><span class="count">${cand.length}건</span></div>
@@ -279,12 +286,13 @@ ${nextBox(2) + resBox(3)}
     const list = recent.length ? `<ul class="wl-list">${nestByThread(wl, recent).map((e) => {
       const u = us.get(e.id), st = u ? stateAt(u, t) : null, c = caseOf(e.caseId), r = rootOfThread(wl, e);
       const head = r && !shown.has(r.id) && !heads.has(r.id) ? (heads.add(r.id), `<li class="wl-root"><span class="wl-date">${md(r.date)}</span><span class="wl-text"><span class="wl-tag">원래 건</span> ${esc(r.text)}${c ? `<span class="meta wl-sub">사안: ${esc(c.title)}</span>` : ""}</span></li>`) : "";
-      return `${head}<li class="${[e.id === editing ? "is-editing" : "", r ? "wl-child" : ""].filter(Boolean).join(" ")}"><span class="wl-date">${md(e.date)}</span><span class="wl-text"><span class="wl-tag">${entryKind(e, c)}</span> ${esc(e.text)}${e.qty.length ? ` <span class="meta">(${e.qty.map((q) => `${esc(q.item)} ${nf(q.amount)}${esc(q.unit)}`).join(", ")})</span>` : ""}${e.redo ? ` <span class="wl-tag">재작업</span>` : ""}
+      return `${head}<li class="${[e.id === editing ? "is-editing" : "", r ? "wl-child" : ""].filter(Boolean).join(" ")}"><span class="wl-date">${mode === "today" ? hm(e.createdAt) : md(e.date)}</span><span class="wl-text"><span class="wl-tag">${entryKind(e, c)}</span> ${esc(e.text)}${e.qty.length ? ` <span class="meta">(${e.qty.map((q) => `${esc(q.item)} ${nf(q.amount)}${esc(q.unit)}`).join(", ")})</span>` : ""}${e.redo ? ` <span class="wl-tag">재작업</span>` : ""}
 ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.title)}` : ""}${e.project ? ` · 프로젝트 ${esc(e.project)}` : ""}${st && st !== "진행 중" ? ` · ${st}` : ""}${e.fromEvent ? " · 사이트 기록" : ""}${writtenLater(e) ? " · 나중에 적음" : ""}${needsResultBy(wl, e) ? ` · <strong class="wl-warn">결과 확인자 없음</strong>` : ""}</span>${factLines(e)}</span>
 <span class="wl-acts"><button type="button" class="link-btn" data-edit="${e.id}">고치기</button>${c && !c.endedOn ? `<button type="button" class="link-btn" data-cont="${c.id}">이어서</button>` : ""}${!c && entryKind(e) !== "정기" && !e.detail?.result?.trim() ? `<button type="button" class="link-btn" data-eend="${e.id}">${e.endedOn ? "다시 열기" : "성과 없이 끝냄"}</button>` : ""}<button type="button" class="link-btn" data-del="${e.id}">지우기</button></span></li>`;
     }).join("")}</ul>` : (wDay ? `<p class="meta">${md(wDay)}에 적은 일지가 없습니다.</p>` : `<p class="meta">아직 적은 일지가 없습니다. 위 「1. 한 일」만 채워도 됩니다.</p>`);
     const chk = wl.entries.filter((e) => !e.deleted && e.areaCheck).length;
-    return `${tidyHtml()}${candHtml}${nowHtml()}<section class="block">${writeForm()}</section><section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${nf(recent.length)}건 · 전체 ` : ""}${nf(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span></div>${nav}${list}</section>`;
+    if (mode === "today") return `${tidyHtml()}${nowHtml()}<section class="block"><h2 class="vh">오늘 적은 것</h2>${recent.length ? list : `<p class="meta">오늘 적은 일지가 없습니다. 왼쪽 「1. 한 일」만 채워도 됩니다.</p>`}</section>${candHtml}`;
+    return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${nf(recent.length)}건 · 전체 ` : ""}${nf(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span><a class="btn sm" href="#log/flow">하루 흐름</a></div>${nav}${list}</section>`;
   }
   function nowHtml() { return nowHtmlOf(wl, today); }
   function tidyHtml() { return tidyHtmlOf(wl); }
@@ -421,10 +429,13 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     const p = part();
     // 업무 보고는 대표 보고와 같은 조작 줄만(요약·부분 메뉴는 「업무일지로」 링크로, 2026-12-01 시안)
     if (p === "report") { el.innerHTML = `<div class="wl wl-rv">${reportPart()}</div>`; return; }
-    el.innerHTML = `<div class="wl">
-<nav class="seg wl-parts no-print" aria-label="업무일지">${PARTS.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === p}">${l}${tabSn(k)}</a>`).join("")}</nav>
-${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}
-${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? casePart() : p === "flow" ? flowPart() : reportPart()}</div>`;
+    if (p === "flow") { el.innerHTML = `<div class="wl"><p class="wl-back no-print"><a class="btn sm" href="#log/past">← 지난 일지</a></p>${flowPart()}</div>`; return; }
+    // 두 칸(시안): 왼쪽 새로 적기, 오른쪽 오늘 적은 것 · 이어지는 일 · 지난 일지
+    const sp = sideOf(p);
+    el.innerHTML = `<div class="wl wl-two">
+<div class="wl-left"><h2 class="wl-h">${editing ? "고치기" : "새로 적기"}</h2>${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${writeForm()}</div>
+<div class="wl-right"><nav class="seg wl-parts no-print" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav>
+${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() : writePart("past")}</div></div>`;
   }
 
   function setReport(r: Report) { wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }

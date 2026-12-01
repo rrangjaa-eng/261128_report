@@ -59,3 +59,16 @@
   .taxpay .ft-stack tr > td[data-l="납부일"] ~ td.c-name { grid-column: 2 / -1; grid-row: 2; font-size: 13.5px; }
   .taxpay .ft-stack tr > td[data-l="납부일"] ~ td.c-name > details > summary { font-size: 12px; }
 }
+/* 넓은 화면: 단계 목록을 왼쪽 기둥이 아니라 위 가로 한 줄로(자료 칸을 화면 너비 가득 쓰려고). 이름·상태가 잘리면 title 로 보인다. */
+@media screen and (min-width: 861px) and (min-height: 521px) {
+  .closing > .fit-scroll > .csteps-wrap { display: flex; flex-direction: column; gap: 0; }
+  .closing .cdetail { flex: 1 1 auto; }
+}
+@media screen and (min-width: 861px) {
+  .closing .csteps { flex-direction: row; align-self: stretch; margin-bottom: 8px; overflow: visible; max-height: none; flex: none; }
+  .closing .cstep { flex: 1 1 0; min-width: 0; border-bottom: 0; border-right: 1px solid var(--line); padding: 7px 10px; min-height: 0; gap: 8px; }
+  .closing .cstep:last-child { border-right: 0; }
+  .closing .cstep-t { min-width: 0; }
+  .closing .cstep-t b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .closing .cstep-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; margin-top: 1px; }
+}

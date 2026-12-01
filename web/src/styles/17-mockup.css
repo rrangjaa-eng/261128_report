@@ -1,0 +1,102 @@
+/* 시안 대조 수정(2026-12-02, 사용자 승인 시안 2026-12-01): 숫자 → 오른쪽 근거 서랍, 화면마다 숫자 4개, 줄 누르면 서랍. */
+
+/* 숫자 줄: 화면마다 4개(오늘 할 일 · 자금 현황 · 손익·프로젝트). 점검 탭에는 숫자 줄이 없다. */
+.own-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.own-figs .fig { display: none; }
+[data-own="todo"] .own-figs .fig.for-todo,
+[data-own="cash"] .own-figs .fig.for-cash, [data-own="in"] .own-figs .fig.for-cash,
+[data-own="pl"] .own-figs .fig.for-pl, [data-own="proj"] .own-figs .fig.for-pl { display: flex; }
+[data-own="check"] .own-figs { display: none; }
+.own-figs .fig:is(.for-todo, .for-cash, .for-pl) { border-left: 1px solid var(--line); }
+[data-own="todo"] .own-figs .fig.for-todo:first-child,
+[data-own="cash"] .own-figs .fig.for-cash:nth-child(2), [data-own="in"] .own-figs .fig.for-cash:nth-child(2),
+[data-own="pl"] .own-figs .fig.for-pl:nth-child(9), [data-own="proj"] .own-figs .fig.for-pl:nth-child(9) { border-left: 0; }
+@media (max-width: 860px) { .own-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* 숫자 카드 = 단추(누르면 서랍). 모양은 예전 링크 카드와 같게. */
+.fig > .fig-b { all: unset; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; cursor: pointer; }
+.fig > .fig-b:hover { background: var(--head); }
+.fig > .fig-b:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.fig.is-proof, .fig:has(.is-proof) { background: var(--head); }
+
+/* 줄 누르기 → 서랍 */
+tr.row-click { cursor: pointer; }
+tr.row-click:hover > td { background: var(--head); }
+tr.is-proof > td { background: #eef1f4; }
+td.is-low b, td.is-low { color: var(--warn); }
+td.c-big { color: var(--muted); font-size: 13.5px; }
+
+/* 근거 서랍 안(시안: 풀이 상자 · 내역 · 쓴 자료) — 너비는 시안 440px */
+.drawer.proof { width: min(440px, 100%); }
+.proof-src { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+.proof-list { margin: 8px 0; padding-left: 20px; font-size: 14px; }
+.proof-go { margin: 16px 0 0; }
+.proof-clone table { width: 100%; font-size: 13px; }
+.proof-clone h3 { font-size: 14px; }
+.proof-clone .sub { display: block; color: var(--muted); font-size: 12px; }
+
+/* 글자 단추(오늘 할 일 제목 줄의 「계산에 빠진 것」) */
+.lnk { all: unset; cursor: pointer; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; font-size: inherit; }
+.lnk:focus-visible { outline: 2px solid var(--ink); }
+.own-missing-b { color: var(--warn); margin-left: 6px; }
+
+/* 찾기 칸 돋보기(시안) */
+.find { position: relative; }
+.find > input { padding-left: 36px !important; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231c1c1e' stroke-width='1.8'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M13 13l4 4'/%3E%3C/svg%3E") no-repeat 12px 50% / 16px 16px !important; }
+
+/* 업무일지 두 칸(시안): 왼쪽 새로 적기, 오른쪽 오늘 적은 것 · 이어지는 일 · 지난 일지 */
+.wl-two:not(.fit-flow), .wl-two > .fit-scroll { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 0 18px; align-items: start; align-content: start; }
+.wl-two > .wl-left > .wl-h { font-size: 15px; margin: 4px 0 8px; }
+.wl-two .wl-left .wl-form > h2 { display: none; }
+.wl-two .wl-right > .wl-parts { margin: 0 0 10px; }
+.wl-two .wl-right .block { margin-top: 0; }
+.wl-back { margin: 0 0 8px; }
+@media (max-width: 1100px) { .wl-two:not(.fit-flow), .wl-two > .fit-scroll { grid-template-columns: minmax(0, 1fr); } .wl-two .wl-right { margin-top: 18px; } }
+
+/* 보고서 목록: 이름 아래 한 줄 설명(시안) */
+.rl-tbl .rl-k small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; margin-top: 2px; }
+
+/* 자료 수집: 끌어 놓기 칸 · 문제 있는 자료 먼저(시안) */
+.drop { text-align: center; border: 1.5px dashed #b9bec6; border-radius: 8px; padding: 16px 18px; color: var(--muted); font-size: 14px; background: #fff; margin: 0 0 12px; }
+.drop.is-over { border-color: var(--ink); background: var(--head); }
+.drop .lnk { color: var(--ink); }
+.src-block table.sources td.what b { font-weight: 600; }
+.src-block table.sources td.what small { display: block; color: var(--muted); font-size: 12.5px; }
+.src-block table.sources td.bad { color: var(--bad); font-weight: 600; }
+.src-block table.sources td.act { text-align: right; white-space: nowrap; width: 1%; }
+.src-block table.sources tr.is-missing td.what b { color: var(--ink); }
+
+/* 스크롤 칸 안의 화면 읽기용 숨은 제목(.vh, position:absolute)이 칸 밖으로 빠져 쪽 전체가 스크롤되던 것(#results/proj +196px) */
+.fit-scroll { position: relative; }
+
+/* 프로젝트: 위 설명·계산 방법은 줄을 눌렀을 때 서랍에(시안: 거르기 줄 바로 표) */
+#r-o-proj > p.meta:first-of-type, #r-o-proj > details.how { display: none; }
+.ft-hint { font-size: 13px; white-space: nowrap; align-self: center; margin-right: 6px; }
+@media (max-width: 860px) { .ft-hint { display: none; } }
+
+/* 오늘 할 일 표(시안): 거르기·묶음에 수 없음, 처리 칸 오른쪽 */
+.today-tbl th.today-a { text-align: right; }
+
+/* 시안 대조 2차(독립 검토 결과) */
+#collect, #collect:not(:disabled) { background: var(--paper); color: var(--ink); border-color: var(--ink); }
+.today-t b { font-size: 15px; font-weight: 700; }
+.today-t small { font-size: 13px; margin-top: 3px; }
+#r-o-cash .doc-table td, #r-o-cash table td { padding-top: 9px; padding-bottom: 9px; font-size: 14.5px; }
+.rl-tbl th.rl-a, .rl-tbl td.rl-a { text-align: right; }
+.rl-st { font-weight: 400; }
+#r-o-proj td.c-code { font-weight: 400; }
+[data-ft="proj"] .ft-n, [data-ft="proj"] .ft-count { display: none; }
+[data-ft="proj"] .ft-bar { display: flex; align-items: center; gap: 8px; }
+[data-ft="proj"] .ft-tools { display: contents; }
+[data-ft="proj"] .ft-find { order: -1; flex: 0 0 200px; }
+[data-ft="proj"] .ft-hint { margin-left: auto; }
+.wl-left .ed-field > span, .wl-left .ed-field > .lab { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+#r-o-cash td.c-big, #r-o-cash th:last-child { width: 22%; }
+.wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
+.wl-res[open] > summary::before { content: "▾"; }
+.wl-res .wl-more { margin-top: 10px; }
+.src-block table.sources th:nth-child(3), .src-block table.sources td:nth-child(3) { width: 12%; }
+.src-block table.sources th:nth-child(4), .src-block table.sources td:nth-child(4) { width: 22%; }
+/* 시안: 프로젝트 표는 수익률 낮은 순이 처음이고 머리칸에 「▼」(정렬 중 표시). */
+[data-ft="proj"] th[aria-sort="ascending"] .ft-dir { font-size: 0; }
+[data-ft="proj"] th[aria-sort="ascending"] .ft-dir::after { content: " ▼"; font-size: 11px; }
