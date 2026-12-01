@@ -10,6 +10,8 @@ import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
+import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
+import type { HintAccount } from "../calc/tradehints";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 
 const MIN_CASH = "minCash";
@@ -49,7 +51,8 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
 /** onChange: 여기서 바꾼 값(직접 정한 것·최소 보유현금·팀 목표)을 저장하고 이 칸을 다시 계산한 뒤 부른다.
  *  그 값을 쓰는 다른 모든 화면을 다시 그리는 데 쓴다(main.ts → recalc.ts). */
 /** corpTax: 결산 칸이 만든 법인세·지방소득세·중간예납 납부 일정(예상 출금). */
-export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => []) {
+/** accounts: 거래처 계좌(지급 화면과 같은 /api/accounts). 못 읽었으면 null — 거래처 잇기 후보(계좌 일치) 없이 예전과 같다. */
+export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null) {
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
@@ -62,6 +65,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let loaded = false;
   const st: ViewState = { added: new Set() };
   let part: OwnPart = "todo";
+  // 자금 가정(이 화면에서만 보는 계산): 저장하지 않는다. 다시 그려도 넣은 가정과 펼침은 그대로 둔다.
+  let whatIf: WhatIf = NO_WHATIF;
   // 찾기·거르기·정렬 상태(표마다). 다시 그려도(직접 고친 뒤 등) 그대로 둔다.
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
@@ -74,6 +79,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       return;
     }
     const y = scrollY;
+    const wiOpen = !!el.querySelector<HTMLDetailsElement>("#r-o-whatif")?.open;
     el.innerHTML = renderOwn(data.model, st, part);
     // 빠진 것은 「할 일」 맨 위(먼저 보는 부분), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
     if (data.missing.length) el.querySelector('.opart[data-opart="todo"]')?.insertAdjacentHTML("afterbegin",
@@ -86,6 +92,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption>차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
         `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${won(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
           x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 넣은 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 씁니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
+    el.querySelector('.opart[data-opart="cash"] section')?.insertAdjacentHTML("beforeend", whatIfBlock(data.model, st, whatIf, wiOpen));
     ft.applyAll();
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
@@ -97,7 +104,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 점검 줄(tr[data-check]) 바로 아래 줄에 「건별로 보기」가 있다.
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
-    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState }); }
+    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState, accounts: accounts() }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
@@ -132,7 +139,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const opt = data.fixOptions, sub = opt.subjects[`${kind}|${key}`];
     const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", seen: "확인함(문제 없음)" };
     const search = kind === "trades" || kind === "projects";
-    const items = kind === "trades" ? opt.trades : kind === "projects" ? opt.projects : kind === "planPairs" ? opt.plans[key] ?? [] : kind === "vouchers" ? opt.vouchers[key] ?? [] : [];
+    // 거래처: 계좌가 일치한 후보(있으면)를 맨 위에, 나머지 거래처는 그 아래(같은 코드는 한 번만).
+    const hints = kind === "trades" ? opt.tradeHints?.[key] ?? [] : [];
+    const items = kind === "trades" ? [...hints, ...opt.trades.filter((t) => !hints.some((h) => h.v === t.v))] : kind === "projects" ? opt.projects : kind === "planPairs" ? opt.plans[key] ?? [] : kind === "vouchers" ? opt.vouchers[key] ?? [] : [];
     const find = items.map((i) => `${i.label} ${i.sub ?? ""}`.toLowerCase());
     const MAX = 30;
     const list = (q: string) => {
@@ -158,7 +167,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       if (kind === "seen") { void saveFix("seen", key, { at }); return; }
       if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
       if (!pick) return;
-      if (kind === "trades") void saveFix("trades", key, { code: pick, name: opt.trades.find((t) => t.v === pick)?.name ?? "", at });
+      if (kind === "trades") void saveFix("trades", key, { code: pick, name: items.find((t) => t.v === pick)?.name ?? "", at });
       else if (kind === "projects") void saveFix("projects", key, { proNum: pick, at });
       else if (kind === "planPairs") void saveFix("planPairs", key, { key: pick, at });
       else void saveFix("vouchers", key, { key: pick, at });
@@ -184,6 +193,27 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       showPart(el, part);
     }
   });
+  // 자금 가정: 넣는 대로 결과만 바꾼다(전체를 다시 그리지 않아 넣던 칸이 그대로 있다).
+  const showWhatIf = (w: WhatIf) => {
+    if (!data) return;
+    whatIf = w;
+    const out = el.querySelector("#whatif-out");
+    if (out) out.innerHTML = whatIfResult(data.model, st, whatIf);
+  };
+  el.addEventListener("input", (e) => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>("form#whatif");
+    if (!f || !data) return;
+    const fd = new FormData(f);
+    showWhatIf(readWhatIf((n) => (fd.has(n) ? String(fd.get(n)) : null), data.model));
+  });
+  el.addEventListener("reset", (e) => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>("form#whatif");
+    if (!f) return;
+    // 넣었던 값이 칸의 처음 값으로 남아 있을 수 있어 직접 비운다.
+    e.preventDefault();
+    f.querySelectorAll<HTMLInputElement>("input").forEach((i) => { i.value = i.type === "date" ? i.min : ""; });
+    showWhatIf(NO_WHATIF);
+  });
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     const pay = t.dataset.pay, req = t.dataset.req;
@@ -200,6 +230,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   });
   el.addEventListener("submit", async (e) => {
     const f = (e.target as HTMLElement).closest("form");
+    if (f?.id === "whatif") { e.preventDefault(); return; }
     if (f?.id === "own-targets") {
       e.preventDefault();
       const y = today().slice(0, 4), next: Record<string, number> = {};
