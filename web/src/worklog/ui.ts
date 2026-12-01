@@ -642,11 +642,14 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (x.id === "wl-proj-q") {
       // 프로젝트 목록은 자료 계산이 끝난 뒤에 생긴다. 화면을 먼저 그렸으면 찾을 때 채운다.
       const sel = R.querySelector<HTMLSelectElement>("[name=project]")!;
-      fillProjects(sel);
-      const q = x.value.trim().toLowerCase();
-      for (const o of Array.from(sel.options)) o.hidden = !!q && !!o.value && !o.text.toLowerCase().includes(q);
-      const first = Array.from(sel.options).find((o) => !o.hidden && o.value);
-      sel.value = q ? first?.value ?? "" : sel.value;
+      // 찾기는 목록만 줄인다. 고르는 것은 사람이 한다(찾기만 해도 엉뚱한 프로젝트가 저장되던 것 고침).
+      // option.hidden 은 아이폰 Safari 가 따르지 않아 맞는 것만 다시 그린다. 지금 고른 것은 늘 남긴다.
+      const cur = sel.value, q = x.value.trim().toLowerCase();
+      const ps = opts.projects?.() ?? [];
+      const all = [...(cur && !ps.some((p) => p.id === cur) ? [{ id: cur, name: "" }] : []), ...ps];
+      const hit = all.filter((p) => !q || p.id === cur || `${p.id} ${p.name}`.toLowerCase().includes(q));
+      sel.innerHTML = projOptsHtml(hit, cur);
+      sel.value = cur;
     }
     else if (x.id === "wl-case-q") {
       const q = x.value.trim(), sel = R.querySelector<HTMLSelectElement>("[name=caseId]")!;

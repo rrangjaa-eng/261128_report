@@ -13,6 +13,17 @@ export const short = (v: number) => {
   if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString("ko-KR")}만`;
   return `${s}${a.toLocaleString("ko-KR")}`;
 };
+/** 눈금 글자: 눈금 간격에 맞춰 자릿수를 늘린다(값이 거의 일정할 때 「2.4억」이 여러 번 나오던 것 고침).
+ *  간격이 1억 단위보다 잘면 소수 자리를 늘리고, 그래도 같으면 「만」 단위로 적는다. */
+export function tickLabels(ticks: number[]): string[] {
+  const plain = ticks.map(short);
+  if (new Set(plain).size === plain.length) return plain;
+  for (const d of [2, 3]) {
+    const t = ticks.map((v) => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a >= 1e8 ? `${s}${+(a / 1e8).toFixed(d)}억` : short(v); });
+    if (new Set(t).size === t.length) return t;
+  }
+  return ticks.map((v) => `${v < 0 ? "−" : ""}${Math.round(Math.abs(v) / 1e4).toLocaleString("ko-KR")}만`);
+}
 function niceStep(raw: number) {
   const p = 10 ** Math.floor(Math.log10(raw || 1));
   const f = raw / p;
@@ -74,7 +85,8 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
   const n = o.x.length;
   const X = (i: number) => pl + (n === 1 ? (W - pl - pr) / 2 : (i * (W - pl - pr)) / (n - 1));
   const Y = (v: number) => pt + ((hi - v) * (H - pt - pb)) / (hi - lo);
-  const grid = ticks.map((t) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 && lo < 0 ? INK : GRID}" stroke-width="1"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${short(t)}</text>`).join("");
+  const tl = tickLabels(ticks);
+  const grid = ticks.map((t, i) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 && lo < 0 ? INK : GRID}" stroke-width="1"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${tl[i]}</text>`).join("");
   const every = o.xEvery ?? Math.max(1, Math.ceil(n / 12));
   const xl = o.x.map((l, i) => (i % every === 0 || i === n - 1 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" fill="${TXT}">${esc(l)}</text>` : "")).join("");
   const ends: { x: number; y: number; text: string; dashed: boolean; dotted?: boolean }[] = [];
@@ -138,7 +150,8 @@ export function columnsChart(o: { label: string; x: string[]; a: { label: string
   const { lo, hi, ticks } = scale([...o.a.values, ...o.b.values], true);
   const n = o.x.length, gw = (W - pl - pr) / n, bw = Math.min(18, (gw - 8) / 2);
   const Y = (v: number) => pt + ((hi - v) * (H - pt - pb)) / (hi - lo);
-  const grid = ticks.map((t) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 ? INK : GRID}"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${short(t)}</text>`).join("");
+  const tl = tickLabels(ticks);
+  const grid = ticks.map((t, i) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 ? INK : GRID}"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${tl[i]}</text>`).join("");
   const bar = (v: number, x: number, fill: string, title: string) => {
     const y0 = Y(0), y1 = Y(v);
     return `<rect x="${x}" y="${Math.min(y0, y1)}" width="${bw}" height="${Math.max(1, Math.abs(y1 - y0))}" fill="${fill}"><title>${esc(title)}</title></rect>`;
