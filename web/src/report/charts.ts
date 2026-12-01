@@ -30,12 +30,13 @@ function scale(vals: number[], zero: boolean) {
 }
 const svg = (h: number, label: string, body: string) =>
   `<figure class="chart chart-scroll"><svg viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="${esc(label)}" font-size="11" font-family="inherit">${body}</svg></figure>`;
-const legend = (items: { label: string; dashed?: boolean; fill?: string; tick?: boolean; floor?: boolean }[], y = 10) => {
+const legend = (items: { label: string; dashed?: boolean; dotted?: boolean; fill?: string; tick?: boolean; floor?: boolean }[], y = 10) => {
   let x = 0;
   return items.map((it) => {
     const sw = it.tick ? `<line x1="${x + 6}" x2="${x + 6}" y1="${y - 7}" y2="${y + 5}" stroke="${INK}" stroke-width="2"/>`
       : it.floor ? `<line x1="${x}" x2="${x + 18}" y1="${y}" y2="${y}" stroke="${LIGHT}" stroke-width="3" stroke-dasharray="2 3"/>`
       : it.fill ? `<rect x="${x}" y="${y - 6}" width="12" height="10" fill="${it.fill}"/>`
+      : it.dotted ? `<line x1="${x}" x2="${x + 18}" y1="${y}" y2="${y}" stroke="${INK}" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/><rect x="${x + 6.5}" y="${y - 2.5}" width="5" height="5" fill="#fff" stroke="${INK}" stroke-width="1.5"/>`
       : `<line x1="${x}" x2="${x + 18}" y1="${y}" y2="${y}" stroke="${it.dashed ? MID : INK}" stroke-width="2"${it.dashed ? ` stroke-dasharray="5 3"` : ""}/>`;
     const out = `${sw}<text x="${x + (it.tick ? 16 : it.fill ? 17 : 23)}" y="${y + 4}" fill="${TXT}">${esc(it.label)}</text>`;
     x += 32 + it.label.length * 11;
@@ -60,7 +61,8 @@ function hitSeg(b: Box, [x1, y1, x2, y2]: [number, number, number, number]) {
 /** 글자 뒤 흰 테(선이 가까이 지나도 글자가 읽히게). */
 const HALO = ` paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"`;
 
-export interface LineSeries { label: string; values: (number | null)[]; dashed?: boolean }
+/** dotted: 검정 점선(정기예금 포함 같은 「확정 + 따로 둔 돈」, 회색 점선 예상과 구별, 인쇄 흑백). */
+export interface LineSeries { label: string; values: (number | null)[]; dashed?: boolean; dotted?: boolean }
 /**
  * 꺾은선(돈의 흐름). x 는 칸 이름, series[0] 은 확정(검정 실선), 그다음은 예상(회색 점선).
  * low: 가장 낮은 곳에 점과 이름표. floor: 0 아래로 내려가면 0 선을 진하게.
@@ -75,16 +77,16 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
   const grid = ticks.map((t) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 && lo < 0 ? INK : GRID}" stroke-width="1"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${short(t)}</text>`).join("");
   const every = o.xEvery ?? Math.max(1, Math.ceil(n / 12));
   const xl = o.x.map((l, i) => (i % every === 0 || i === n - 1 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" fill="${TXT}">${esc(l)}</text>` : "")).join("");
-  const ends: { x: number; y: number; text: string; dashed: boolean }[] = [];
+  const ends: { x: number; y: number; text: string; dashed: boolean; dotted?: boolean }[] = [];
   const lines = o.series.map((s, k) => {
     const pts = s.values.map((v, i) => (v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`));
     const segs: string[][] = [[]];
     pts.forEach((p) => (p ? segs[segs.length - 1].push(p) : segs.push([])));
-    const dashed = s.dashed ?? k > 0;
-    const path = segs.filter((g) => g.length > 1).map((g) => `<polyline points="${g.join(" ")}" fill="none" stroke="${dashed ? MID : INK}" stroke-width="2"${dashed ? ` stroke-dasharray="5 3"` : ""} stroke-linejoin="round"/>`).join("");
-    const dots = n <= 14 ? s.values.map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="${dashed ? "#fff" : INK}" stroke="${dashed ? MID : INK}" stroke-width="1.5"/>`)).join("") : "";
+    const dotted = !!s.dotted, dashed = !dotted && (s.dashed ?? k > 0);
+    const path = segs.filter((g) => g.length > 1).map((g) => `<polyline points="${g.join(" ")}" fill="none" stroke="${dashed ? MID : INK}" stroke-width="2"${dashed ? ` stroke-dasharray="5 3"` : dotted ? ` stroke-dasharray="0.1 4" stroke-linecap="round"` : ""} stroke-linejoin="round"/>`).join("");
+    const dots = n <= 14 ? s.values.map((v, i) => (v == null ? "" : dotted ? `<rect x="${X(i) - 2.5}" y="${Y(v) - 2.5}" width="5" height="5" fill="#fff" stroke="${INK}" stroke-width="1.5"/>` : `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="${dashed ? "#fff" : INK}" stroke="${dashed ? MID : INK}" stroke-width="1.5"/>`)).join("") : "";
     const li = s.values.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0).pop();
-    if (li != null) ends.push({ x: X(li) + 6, y: Y(s.values[li]!) + 4, text: short(s.values[li]!), dashed });
+    if (li != null) ends.push({ x: X(li) + 6, y: Y(s.values[li]!) + 4, text: short(s.values[li]!), dashed, dotted });
     const end = "";
     const hits = s.values.map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="8" fill="transparent"><title>${esc(o.x[i])} ${esc(s.label)}: ${won(v)}원</title></circle>`)).join("");
     return path + dots + end + hits;
@@ -92,7 +94,7 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
   // 끝 이름표가 겹치면 위아래로 13px 띄운다.
   ends.sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
-  const endText = ends.map((e) => `<text x="${e.x}" y="${e.y}" fill="${e.dashed ? MID : INK}" font-weight="${e.dashed ? 400 : 700}"${HALO}>${e.text}</text>`).join("");
+  const endText = ends.map((e) => `<text x="${e.x}" y="${e.y}" fill="${e.dashed ? MID : INK}" font-weight="${e.dashed || e.dotted ? 400 : 700}"${HALO}>${e.text}</text>`).join("");
   // 가장 낮은 곳 이름표: 선·기준선·끝 이름표와 겹치지 않는 자리를 차례로 찾는다(사용자 2026-12-01 「선의 글씨와 차트 글씨가 겹치지 않게」).
   const segs: [number, number, number, number][] = [];
   for (const s of o.series) { let prev: [number, number] | null = null; s.values.forEach((v, i) => { const p: [number, number] | null = v == null ? null : [X(i), Y(v)]; if (p && prev) segs.push([prev[0], prev[1], p[0], p[1]]); prev = p; }); }
@@ -109,7 +111,7 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
     : "";
   // 최소 보유현금 같은 기준선: 굵은 회색 점선(데이터 선 밑에 깔림).
   const floor = o.floor ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(o.floor.value)}" y2="${Y(o.floor.value)}" stroke="${LIGHT}" stroke-width="3" stroke-dasharray="2 3"/>` : "";
-  const legItems = [...(o.series.length > 1 || o.floor ? o.series.map((s, k) => ({ label: s.label, dashed: s.dashed ?? k > 0 })) : []), ...(o.floor ? [{ label: o.floor.label, floor: true }] : [])];
+  const legItems = [...(o.series.length > 1 || o.floor ? o.series.map((s, k) => ({ label: s.label, dotted: !!s.dotted, dashed: !s.dotted && (s.dashed ?? k > 0) })) : []), ...(o.floor ? [{ label: o.floor.label, floor: true }] : [])];
   const leg = legItems.length ? `<g transform="translate(${pl},4)">${legend(legItems)}</g>` : "";
   return svg(H, o.label, grid + xl + floor + lines + endText + low + leg);
 }

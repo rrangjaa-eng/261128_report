@@ -58,7 +58,9 @@ export function mountShell(h: ShellHooks) {
     const r = routeOf(location.hash, ownPartOf);
     cur = r;
     for (const m of MENUS) $(`#page-${m}`)!.hidden = m !== r.menu;
-    $$<HTMLAnchorElement>("[data-tab]").forEach((a) => { if (a.dataset.tab === r.menu) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    // 업무 보고는 업무일지 화면에 있지만 보고서 메뉴에 불을 켠다(보고서 목록에서 들어옴, 2026-12-01 시안)
+    const tab = /^#log\/report\b/.test(location.hash) ? "reports" : r.menu;
+    $$<HTMLAnchorElement>("[data-tab]").forEach((a) => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     const page = $(`#page-${r.menu}`)!;
     const panes = $$(":scope > .pane", page);
     if (panes.length > 1) {
