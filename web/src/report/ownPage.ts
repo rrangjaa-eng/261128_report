@@ -23,6 +23,14 @@ function toggleEvidence(root: ParentNode, r: string, open?: boolean) {
   row.hidden = !show;
   root.querySelector<HTMLElement>(`.ev-btn[data-ev="${CSS.escape(r)}"]`)?.setAttribute("aria-expanded", String(show));
 }
+/** 점검 줄의 「건별로 보기」를 펼치고 그 자리로 간다(줄의 [고치기] 버튼). */
+function openCheck(root: ParentNode, title: string) {
+  const tr = root.querySelector<HTMLElement>(`tr[data-check="${CSS.escape(title)}"]`);
+  const d = tr?.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null;
+  if (!d) return;
+  d.open = true;
+  d.scrollIntoView({ block: "start" });
+}
 /** 네 부분 중 하나만 보이게(다시 그리지 않음). */
 function showPart(root: ParentNode, part: string) {
   root.querySelectorAll<HTMLElement>(".opart").forEach((d) => { d.hidden = d.dataset.opart !== part; });
@@ -56,7 +64,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   const goalsNow = () => goals[today().slice(0, 4)] ?? {};
   let loaded = false;
   const st: ViewState = { added: new Set() };
-  let part: OwnPart = "cash";
+  let part: OwnPart = "todo";
   // 찾기·거르기·정렬 상태(표마다). 다시 그려도(직접 고친 뒤 등) 그대로 둔다.
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
@@ -158,6 +166,10 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
 
   el.addEventListener("click", (e) => {
+    const go = (e.target as HTMLElement).closest<HTMLElement>("button[data-goto]");
+    if (go) { el.querySelector<HTMLElement>(`#${CSS.escape(go.dataset.goto!)}`)?.scrollIntoView({ block: "start" }); return; }
+    const ck = (e.target as HTMLElement).closest<HTMLElement>("button.ck-open");
+    if (ck) { openCheck(el, ck.dataset.ck ?? ""); return; }
     const b = (e.target as HTMLElement).closest<HTMLElement>(".ev-btn");
     if (b) { toggleEvidence(el, b.dataset.ev!); return; }
     const fb = (e.target as HTMLElement).closest<HTMLButtonElement>("button.fix-btn");

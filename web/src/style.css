@@ -882,3 +882,16 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .cost-t tbody th { max-width: 9em; }
 }
 @media print { .cost-scroll { overflow: visible; } .cost-t tbody th, .cost-t thead th { position: static; } }
+
+/* ── 본인 확인표: 부분마다 사이트의 흰 판으로 나누고, 위에 그 부분 차례(2026-12-01 「보기 불편」 네 번째) ── */
+.own .opart > .doc-sec { padding-top: 0; }
+.own-blk { margin: 0 0 12px; min-width: 0; overflow-x: auto; }
+.own-blk > h3:first-child, .own-blk > section > h3:first-child { margin-top: 0; font-size: 16px; }
+.own-blk > details.more:first-child { border: 0; margin: 0; padding: 0; }
+.own-blk > details.more:first-child > summary { font-size: 16px; }
+.own-blk .own-todo { padding: 0; }
+.own-toc { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 10px 0; margin: 0 0 2px; }
+.own-toc .ft-chip { flex: 0 0 auto; }
+.own .own-seg { margin: 12px 0 0; background: #fff; }
+@media (max-width: 999px) { .own .own-seg { top: 53px; } }
+.own .c-cnt .ck-open { display: block; margin: 4px 0 0 auto; min-height: 32px; padding: 0 10px; font-size: 13px; white-space: nowrap; }

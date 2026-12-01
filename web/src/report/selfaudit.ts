@@ -300,7 +300,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
 const st: any = { added: new Set<string>() };
 const pages: Record<string, string> = {};
 const tryR = (k: string, f: () => string) => { try { pages[k] = f(); } catch (e) { pages[k] = "THROW " + String((e as Error).message); } };
-for (const part of ["cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part));
+for (const part of ["todo", "cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part));
 tryR("대표 주간", () => (renderCeoWeek as any)(m, st));
 tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
 tryR("대표 연간", () => (renderCeoYear as any)(m, st));
