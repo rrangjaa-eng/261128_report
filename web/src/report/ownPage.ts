@@ -5,6 +5,7 @@ import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { esc, won } from "./format";
+import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -38,8 +39,11 @@ function focusRef(root: ParentNode, r: string): string | null {
   return part;
 }
 
-export function mountOwn(el: HTMLElement, backend: Backend, today: () => string) {
+/** onFixes: 점검에서 직접 정한 것이 바뀐 뒤(저장·다시 계산 끝) 부른다. 대표 보고를 다시 그리고 클라우드에 올리는 데 쓴다. */
+export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onFixes: () => void = () => {}) {
   let data: OwnData | null = null;
+  let fixes: CheckFixes = emptyFixes();
+  let fixesLoaded = false;
   let all: Captures = {};
   let minCash: number | null = null;
   let goals: TeamTargets = {};
@@ -67,15 +71,86 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
     else if (r) { const p = focusRef(el, r); if (p) part = p as OwnPart; }
   }
 
-  function rebuild() {
-    try { data = buildOwn(all, today(), { minCash, targets: goalsNow() }); }
+  function rebuild(keep = false) {
+    // 고친 뒤에는 보던 자리와 펼쳐 둔 「건별로 보기」를 그대로 둔다.
+    const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("li.check")).filter((li) => li.querySelector<HTMLDetailsElement>("details.check-more")?.open).map((li) => li.querySelector(".check-title")?.textContent ?? "") : [];
+    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
-    draw();
+    draw(keep);
+    if (keep) el.querySelectorAll<HTMLElement>("li.check").forEach((li) => { if (open.includes(li.querySelector(".check-title")?.textContent ?? "")) { const d = li.querySelector<HTMLDetailsElement>("details.check-more"); if (d) d.open = true; } });
+  }
+
+  async function loadFixes() {
+    fixes = readFixes(await backend.get(FIXES_KEY).catch(() => null));
+    fixesLoaded = true;
+  }
+  /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
+  async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
+    fixes = setFix(fixes, kind, key, value);
+    await backend.set(FIXES_KEY, fixes).catch(() => {});
+    rebuild(true);
+    onFixes();
+  }
+  const stamp = () => new Date().toISOString();
+
+  // 고르는 창: 거래처·프로젝트는 찾아서 하나, 짝은 후보 중 하나, 날짜는 달력. 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).
+  function openFix(kind: FixKind, key: string) {
+    const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog");
+    if (!dlg || !data) return;
+    const opt = data.fixOptions;
+    type Item = { v: string; label: string; find: string };
+    let title = "", sub = "", items: Item[] = [], search = false;
+    if (kind === "trades") {
+      title = "거래처 잇기"; sub = `인트라넷 「${key}」을(를) 위하고 어느 거래처로 볼지 고릅니다. 앞으로 모으는 자료에도 그대로 적용됩니다.`; search = true;
+      items = opt.trades.map((t) => ({ v: t.code, label: `${t.name} (${t.code})`, find: `${t.name} ${t.code}`.toLowerCase() }));
+    } else if (kind === "projects") {
+      title = "프로젝트 잇기"; sub = `장부 프로젝트 코드 [${key}]에 해당하는 인트라넷 프로젝트를 고릅니다. 코드가 없거나 장부에 없는 코드가 적힌 프로젝트만 나옵니다.`; search = true;
+      items = opt.projects.map((t) => ({ v: t.proNum, label: t.label, find: t.label.toLowerCase() }));
+    } else if (kind === "planPairs" || kind === "vouchers") {
+      title = kind === "planPairs" ? "자금계획 짝 고르기" : "출금 전표 짝 고르기";
+      sub = `지급 요청 ${key.replace("pay:", "")}번의 짝을 후보 중에서 고릅니다.`;
+      items = ((kind === "planPairs" ? opt.plans : opt.vouchers)[key] ?? []).map((t) => ({ v: t.key, label: t.label, find: "" }));
+    } else if (kind === "payDates") {
+      title = "지급요청일 넣기"; sub = `지급 요청 ${key}번의 지급요청일을 넣습니다. 인트라넷 원자료는 그대로 둡니다.`;
+    } else return;
+    const MAX = 30;
+    const list = (q: string) => {
+      const hit = q ? items.filter((i) => i.find.includes(q)) : items;
+      if (!hit.length) return `<p class="meta">${items.length ? "찾는 것이 없습니다." : "고를 수 있는 후보가 지금 자료에 없습니다."}</p>`;
+      return hit.slice(0, MAX).map((i) => `<label class="fix-opt"><input type="radio" name="pick" value="${esc(i.v)}" required><span>${esc(i.label)}</span></label>`).join("")
+        + (hit.length > MAX ? `<p class="meta">${hit.length.toLocaleString("ko-KR")}건 중 ${MAX}건만 보입니다. 이름이나 코드를 더 넣어 좁히세요.</p>` : "");
+    };
+    dlg.innerHTML = `<form method="dialog" class="ed-form" data-kind="${esc(kind)}" data-key="${esc(key)}"><h2>${title}</h2><p class="meta">${esc(sub)}</p>${
+      kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
+        : `${search ? `<div class="ed-field"><label for="fix-q">찾기</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름이나 코드"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`
+    }<div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">저장</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
+    dlg.querySelector<HTMLInputElement>("#fix-q")?.addEventListener("input", (e) => { dlg.querySelector("#fix-list")!.innerHTML = list((e.target as HTMLInputElement).value.trim().toLowerCase()); });
+    dlg.onclose = () => {
+      if (dlg.returnValue !== "ok") return;
+      const fd = new FormData(dlg.querySelector("form")!);
+      const pick = String(fd.get("pick") ?? ""), at = stamp();
+      if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
+      if (!pick) return;
+      if (kind === "trades") void saveFix("trades", key, { code: pick, name: opt.trades.find((t) => t.code === pick)?.name ?? "", at });
+      else if (kind === "projects") void saveFix("projects", key, { proNum: pick, at });
+      else if (kind === "planPairs") void saveFix("planPairs", key, { key: pick, at });
+      else void saveFix("vouchers", key, { key: pick, at });
+    };
+    dlg.returnValue = "";
+    dlg.showModal();
   }
 
   el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>(".ev-btn");
     if (b) { toggleEvidence(el, b.dataset.ev!); return; }
+    const fb = (e.target as HTMLElement).closest<HTMLButtonElement>("button.fix-btn");
+    if (fb) {
+      const key = fb.dataset.key ?? "";
+      if (fb.dataset.undo) void saveFix(fb.dataset.undo as FixKind, key, null);
+      else if (fb.dataset.fix === "seen") void saveFix("seen", key, { at: stamp() });
+      else if (fb.dataset.fix) openFix(fb.dataset.fix as FixKind, key);
+      return;
+    }
     const seg = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-opart]");
     if (seg && (OWN_PARTS as readonly (readonly string[])[]).some(([k]) => k === seg.dataset.opart)) {
       part = seg.dataset.opart as OwnPart;
@@ -114,7 +189,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
-    state: () => ({ data, st, captures: all, minCash, targets: goalsNow() }),
+    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes }),
+    fixes: () => fixes,
+    loadFixes,
+    /** 백업·클라우드에서 되살릴 때. */
+    async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; await backend.set(FIXES_KEY, fixes).catch(() => {}); if (loaded) rebuild(); },
     async show(captures: Captures) {
       all = captures;
       if (!loaded) {
@@ -122,6 +201,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string)
         const g = await backend.get(TEAM_TARGETS).catch(() => null); goals = g && typeof g === "object" ? (g as TeamTargets) : {};
         loaded = true;
       }
+      if (!fixesLoaded) await loadFixes();
       rebuild();
     },
   };

@@ -16,12 +16,12 @@ function extReply(r: Answer, what: string): Record<string, unknown> {
 
 /** 확장 자료 + 올린 자료로 백업을 만든다.
  *  확장에 닿지 못하면(설치 안 됨) 올린 자료만 담고 표시한다. 확장이 오류로 답하면 만들지 않는다. */
-export async function collectBackup(d: { ask: Ask; store: Store; now: Date; reportEdits?: Record<string, unknown> }): Promise<Backup> {
+export async function collectBackup(d: { ask: Ask; store: Store; now: Date; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown> }): Promise<Backup> {
   const r = await d.ask({ type: "getAll" });
   const uploads = await d.store.loadUploads();
-  if (!r.ok) return makeBackup({ extension: {}, uploads, now: d.now, extensionSkipped: true, reportEdits: d.reportEdits });
+  if (!r.ok) return makeBackup({ extension: {}, uploads, now: d.now, extensionSkipped: true, reportEdits: d.reportEdits, checkFixes: d.checkFixes });
   const v = extReply(r, "자료 요청");
-  return makeBackup({ extension: (v.captures ?? {}) as Captures, uploads, now: d.now, reportEdits: d.reportEdits });
+  return makeBackup({ extension: (v.captures ?? {}) as Captures, uploads, now: d.now, reportEdits: d.reportEdits, checkFixes: d.checkFixes });
 }
 
 export type RestoreResult = { extension: "restored" | "notInBackup" | "unreachable" };
@@ -61,7 +61,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "
   return e;
 };
 
-export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () => void; store?: Store; edits?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> } }) {
+export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () => void; store?: Store; edits?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> }; fixes?: { get: () => Record<string, unknown>; restore: (v: unknown) => Promise<void> } }) {
   const store = deps.store ?? makeStore(indexedDbBackend());
   const box = el("section", "tool");
   const save = el("button", "tool-btn", "백업 파일 받기");
@@ -92,7 +92,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
     save.disabled = true;
     try {
       const now = new Date();
-      const b = await collectBackup({ ask: deps.ask, store, now, reportEdits: deps.edits?.get() });
+      const b = await collectBackup({ ask: deps.ask, store, now, reportEdits: deps.edits?.get(), checkFixes: deps.fixes?.get() });
       download(backupFileName(now), JSON.stringify(b));
       say(b.extensionSkipped ? "백업 파일을 내려받았습니다. 확장 프로그램이 없어 올린 엑셀만 담았습니다." : "백업 파일을 내려받았습니다.", describeBackup(b));
     } catch (e) {
@@ -116,6 +116,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
       if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("되살리기를 그만두었습니다.");
       const done = await restoreBackup(r.backup, { ask: deps.ask, store });
       if (r.backup.reportEdits) await deps.edits?.restore(r.backup.reportEdits);
+      if (r.backup.checkFixes) await deps.fixes?.restore(r.backup.checkFixes);
       say({
         restored: "백업에서 되살렸습니다.",
         notInBackup: "올린 엑셀을 되살렸습니다. 이 백업에는 확장 자료가 없어 확장 자료는 그대로 두었습니다.",

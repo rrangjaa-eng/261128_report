@@ -28,6 +28,8 @@ export function fingerprint(b) {
   // 대표 보고에서 고친 값이 있을 때만 지문에 넣는다(없으면 예전 지문과 같게).
   const d = { extension: b.extension, uploads: b.uploads };
   if (isObj(b.reportEdits) && Object.keys(b.reportEdits).length) d.reportEdits = b.reportEdits;
+  // 점검에서 직접 정한 것도 같다(있을 때만).
+  if (isObj(b.checkFixes) && Object.values(b.checkFixes).some((v) => isObj(v) && Object.keys(v).length)) d.checkFixes = b.checkFixes;
   return createHash("sha256").update(JSON.stringify(d)).digest("hex");
 }
 

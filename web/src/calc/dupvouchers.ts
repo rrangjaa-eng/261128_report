@@ -9,7 +9,11 @@ import type { CheckResult } from "./checks";
 
 export interface DupGroup { date: string; vouchers: string[]; amount: number; tradeName: string; lineIds: string[][] }
 
-export function duplicateVouchers(lines: JournalLine[], from: string, to: string): { groups: DupGroup[]; check: CheckResult } {
+/** 묶음의 변하지 않는 열쇠(본인이 '확인함'으로 표시할 때 씀): 날짜와 전표번호들. */
+export const dupKey = (g: { date: string; vouchers: string[] }) => `dup:${g.date}:${g.vouchers.join(",")}`;
+
+/** seen = 본인이 확인함(문제 없음)으로 표시한 묶음(dupKey). 목록·점검에서 뺀다. */
+export function duplicateVouchers(lines: JournalLine[], from: string, to: string, seen: Record<string, unknown> = {}): { groups: DupGroup[]; seenGroups: DupGroup[]; check: CheckResult } {
   const vs = new Map<string, JournalLine[]>();
   for (const l of lines) {
     if (l.date < from || l.date > to) continue;
@@ -47,18 +51,19 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
       left.set(`${d}|${lk}`, n - Math.min(n, mine));
     });
   }
-  const groups: DupGroup[] = [];
+  const all: DupGroup[] = [];
   for (const [sig, xs] of bySig) {
     if ((left.get(sig) ?? xs.length) < 2) continue;
     const ls = xs[0]!.ls;
     const t = ls.find((l) => tradeKey(l.tradeCode));
-    groups.push({
+    all.push({
       date: xs[0]!.date, vouchers: xs.map((x) => x.voucher).sort(),
       amount: ls.reduce((s, l) => s + Math.max(l.debit, 0), 0), tradeName: t?.tradeName || t?.tradeCode || "",
       lineIds: xs.map((x) => x.ls.map(lineId)),
     });
   }
-  groups.sort((a, b) => b.amount - a.amount);
+  all.sort((a, b) => b.amount - a.amount);
+  const groups = all.filter((g) => !(dupKey(g) in seen)), seenGroups = all.filter((g) => dupKey(g) in seen);
   const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
   const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
   const check: CheckResult = {
@@ -68,5 +73,5 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
       ? `같은 날·같은 계정·거래처·금액인데 전표번호만 다른 전표 ${groups.length}묶음: ${groups.slice(0, 3).map((g) => `${md(g.date)} ${g.tradeName} ${won(g.amount)}원(전표 ${g.vouchers.join("·")})`).join(", ")}${groups.length > 3 ? ` 외 ${groups.length - 3}묶음` : ""}. 두 번 입력됐는지 위하고에서 확인하세요.`
       : "같은 날·같은 계정·거래처·금액인데 전표번호만 다른 매출·매입 전표가 없습니다.",
   };
-  return { groups, check };
+  return { groups, seenGroups, check };
 }

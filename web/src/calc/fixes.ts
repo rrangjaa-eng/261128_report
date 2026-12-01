@@ -1,0 +1,72 @@
+// 점검에서 본인이 직접 정한 것(사용자 2026-12-01: "점검이 있으면 내가 수정할 수도 있어야").
+// 원자료(위하고·인트라넷)와 장부 값(금액·계정·전표)은 그대로 두고, 자료끼리 잇는 방법과 확인 표시만 따로 저장해 계산에 쓴다.
+// 이름으로 짐작해 잇지 않는다. 여기 든 것은 모두 본인이 화면에서 고른 것이고, 새로 모은 자료에도 매번 그대로 적용된다.
+//   trades    인트라넷 지급 요청 거래처 이름(적힌 그대로) → 위하고 거래처코드(cd_trade). 인트라넷에 거래처 코드가 없어 열쇠는 이름.
+//   projects  장부 프로젝트 코드 → 인트라넷 프로젝트(pro_num). 그 프로젝트의 행사명 [코드]를 장부 코드로 읽는다.
+//   payDates  지급 요청 번호 → 지급요청일(YYYYMMDD). 날짜를 자료로 정할 수 없던 요청.
+//   planPairs 지급 요청(pay:번호) → 자금계획 지급 줄(planKey). 후보가 여럿이던 요청.
+//   vouchers  지급 요청(pay:번호) → 출금 전표(YYYYMMDD-전표번호). 후보가 여럿이던 요청.
+//   seen      확인함(문제 없음): 중복 의심 전표 묶음(dup:날짜:전표들)·장부에서 못 찾은 승인 끝난 요청(stale:pay:번호).
+import type { RawRow } from "./journal";
+import { tradeKey } from "./keys";
+
+export const FIXES_KEY = "checkFixes";
+
+export type CheckFixes = {
+  trades: Record<string, { code: string; name: string; at: string }>;
+  projects: Record<string, { proNum: string; at: string }>;
+  payDates: Record<string, { date: string; at: string }>;
+  planPairs: Record<string, { key: string; at: string }>;
+  vouchers: Record<string, { key: string; at: string }>;
+  seen: Record<string, { at: string }>;
+};
+export type FixKind = keyof CheckFixes;
+export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "seen"];
+
+export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, seen: {} });
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const s = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** 저장소·백업에서 읽은 값을 형태가 맞는 것만 남긴다(모르는 값은 버림). */
+export function readFixes(v: unknown): CheckFixes {
+  const out = emptyFixes();
+  if (!isObj(v)) return out;
+  const each = (k: FixKind, f: (key: string, x: Record<string, unknown>) => void) => { if (isObj(v[k])) for (const [key, x] of Object.entries(v[k] as Record<string, unknown>)) if (key && isObj(x)) f(key, x); };
+  each("trades", (k, x) => { if (tradeKey(s(x.code))) out.trades[k] = { code: s(x.code), name: s(x.name), at: s(x.at) }; });
+  each("projects", (k, x) => { if (s(x.proNum)) out.projects[k] = { proNum: s(x.proNum), at: s(x.at) }; });
+  each("payDates", (k, x) => { if (/^\d{8}$/.test(s(x.date))) out.payDates[k] = { date: s(x.date), at: s(x.at) }; });
+  each("planPairs", (k, x) => { if (s(x.key)) out.planPairs[k] = { key: s(x.key), at: s(x.at) }; });
+  each("vouchers", (k, x) => { if (s(x.key)) out.vouchers[k] = { key: s(x.key), at: s(x.at) }; });
+  each("seen", (k, x) => { out.seen[k] = { at: s(x.at) }; });
+  return out;
+}
+
+export const fixCount = (f: CheckFixes) => FIX_KINDS.reduce((n, k) => n + Object.keys(f[k]).length, 0);
+
+/** 한 건을 넣거나(value) 지운(null) 새 묶음. */
+export function setFix<K extends FixKind>(f: CheckFixes, kind: K, key: string, value: CheckFixes[K][string] | null): CheckFixes {
+  const next = { ...f[kind] } as Record<string, unknown>;
+  if (value === null) delete next[key]; else next[key] = value;
+  return { ...f, [kind]: next };
+}
+
+const CODE = /^\s*\[([^\]]+)\]\s*/;
+/**
+ * 프로젝트 잇기: 본인이 장부 코드에 지정한 인트라넷 프로젝트(pro_num)의 행사명 [코드]를 그 장부 코드로 읽게 한다(계산에 쓰는 사본만).
+ * 원래 행사명은 '행사명원래'에 남긴다. 그 pro_num 이 목록에 없으면 아무것도 바꾸지 않는다(다음 수집에 다시 생기면 적용됨).
+ */
+export function applyProjectLinks(rows: RawRow[], links: CheckFixes["projects"]): RawRow[] {
+  const byPro = new Map(Object.entries(links).map(([code, x]) => [x.proNum, code]));
+  if (!byPro.size) return rows;
+  return rows.map((r) => {
+    const code = byPro.get(String(r.pro_num ?? "").trim());
+    if (!code) return r;
+    const name = String(r.행사명 ?? "");
+    return { ...r, 행사명: `[${code}] ${name.replace(CODE, "")}`, 행사명원래: name };
+  });
+}
+
+/** 자금계획 줄의 변하지 않는 열쇠: 원전표(비고의 거래처코드-전표일자순번), 없으면 예정일·거래처코드·금액·자금항목. */
+export const planKey = (p: { ref?: string | null; date: string; tradeCode: string; amount: number; itemCode?: string }) =>
+  p.ref ? `ref:${p.ref}` : `row:${p.date}:${tradeKey(p.tradeCode)}:${p.amount}:${p.itemCode ?? ""}`;

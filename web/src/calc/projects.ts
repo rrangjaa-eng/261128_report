@@ -4,7 +4,7 @@ import { parseLooseAmount, parsePercent, isBlank } from "./money";
 import { isRevenue, isCost } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
-import { buildTradeIndex, resolveTrade } from "./trades";
+import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
 import { tradeKey } from "./keys";
 import { payProject } from "./payments";
 import type { CheckResult } from "./checks";
@@ -106,7 +106,7 @@ export interface ProjectResults {
  * 작년에만 있고 올해 줄도 인트라넷 목록에도 없는 프로젝트는 만들지 않는다. 지급 요청이 작년 장부에 이미 있는지도 함께 본다.
  * 장부 줄 하나는 요청 하나에만 맞춘다. 후보가 둘 이상이면 맞추지 않고 ambiguous(확인 필요). 점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가(따로 셈).
  */
-export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null): ProjectResults {
+export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}): ProjectResults {
   const intranet = new Map(projects.map((p) => [p.code, p]));
   const by = new Map<string, ProjectResult>();
   const get = (code: string) => {
@@ -162,7 +162,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const matched: ProjectResults["matched"] = [];
   const regOf = (pay: RawRow) => normDate(str(pay.등록일).slice(0, 10));
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
-  const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines);
+  const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines, [], links);
   const projectConflicts: string[] = [];
   for (const pay of payments) {
     const pid = `pay:${str(pay.번호)}`;

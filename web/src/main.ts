@@ -21,7 +21,7 @@ import type { SiteEvent } from "./worklog/model";
 const backend = indexedDbBackend();
 const store = makeStore(backend);
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m));
-const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul());
+const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), () => { reportPage.draw(); reportPage.drawMgmt(); void saveCloudAgain(); });
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, { onChange: () => { document.getElementById("wl-alert")!.innerHTML = worklog.homeAlert(); } });
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
@@ -80,7 +80,7 @@ async function saveCloudAgain() {
   if (!lastExt) return;
   const uploads = await store.loadUploads().catch(() => ({} as Captures));
   const now = new Date();
-  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits() });
+  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes() });
   $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
 }
 
@@ -103,7 +103,8 @@ async function showOverview(extensionOk = true) {
     const now = new Date();
     lastExt = fromExt;
     await reportPage.loadEdits().catch(() => {});
-    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits() }).then((r) => {
+    await own.loadFixes().catch(() => {});
+    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes() }).then((r) => {
       $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
     });
   }
@@ -112,7 +113,8 @@ async function showOverview(extensionOk = true) {
   $("sources").innerHTML = renderSources(summaries);
   transfer.show(all);
   try {
-    const inp = inputsFromCaptures(all), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+    await own.loadFixes().catch(() => {});
+    const inp = inputsFromCaptures(all, own.fixes()), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
     setLedger(inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null);
     const pat = Object.values(all.intranet_payments?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
     setPayReviews(inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null);
@@ -136,7 +138,7 @@ function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asi
 
 // 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산한다.
 function integrityOf(all: Captures): IntegrityReport | { error: string } | null {
-  const inp = inputsFromCaptures(all);
+  const inp = inputsFromCaptures(all, own.fixes());
   if (!inp.journalRows.length && !inp.opening && !inp.trial) return null;
   try { return runIntegrity(inp, todaySeoul()); }
   catch (e) { return { error: String((e as Error).message ?? e) }; }
@@ -183,7 +185,7 @@ async function collect() {
 async function start() {
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
-  mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) } });
+  mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) } });
   const ping = await ask<{ ok: boolean }>({ type: "ping" });
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
