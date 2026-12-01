@@ -121,7 +121,7 @@ describe("월간 보고 올해 비용", () => {
   it("팀별 매출 총이익 표(그 달 | 누계): 팀 비용 = 원가 + 프로젝트 판관비, 매출 − 팀 비용 = 매출 총이익(그 밖 판관비는 빼지 않음)", async () => {
     const { renderCeoMonth } = await import("./docs");
     const m = makeSample();
-    m.teams = [{ id: "d1", name: "기획1팀", targetYtd: 0, actualYtd: 900, targetMonth: 0, actualMonth: 0, profitYtd: 300, profitMonth: 0 }];
+    m.teams = [{ id: "d1", name: "기획1팀", targetYear: 0, actualYtd: 900, actualMonth: 0, profitYtd: 300, profitMonth: 0 }];
     m.deptPL = [{ id: "d1", name: "기획1팀", team: true, month: { revenue: 100_000_000, cost: 50_000_000, sga: 15_000_000, sgaProject: 10_000_000 }, ytd: { revenue: 1_000_000_000, cost: 600_000_000, sga: 150_000_000, sgaProject: 20_000_000 } }];
     const h = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     // 한 표에 그 달과 누계 두 칸, 이름은 하나(「올해」「올해 누계」를 섞지 않음)

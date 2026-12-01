@@ -20,15 +20,15 @@ describe("대표 보고: 지난 보고 숫자와 비교", () => {
 });
 
 describe("대표 보고: 목표·최소 보유현금이 없을 때 0%·0원을 보이지 않음", () => {
-  it("목표 0이면 '목표 없음', 최소 보유현금 0이면 '최소 보유현금 0원' 없음", () => {
+  it("목표 0이면 목표 이야기를 하지 않고, 최소 보유현금 0이면 '최소 보유현금 0원' 없음", () => {
     const m = makeSample();
-    m.minCash = 0; m.monthSales.target = 0;
-    m.teams = m.teams.map((t) => ({ ...t, targetYtd: 0, targetMonth: 0 }));
+    m.minCash = 0;
+    m.teams = m.teams.map((t) => ({ ...t, targetYear: 0 }));
     const st = { added: new Set<string>() };
     const all = [renderCeoWeek(m, st), renderCeoMonth(m, st), renderCeoYear(m, st), renderTeam(m, m.teams[0]!.id)].join("");
     expect(all).not.toMatch(/최소 보유현금 0원/);
     expect(all).not.toMatch(/의 0%/);
-    expect(all).toMatch(/목표 없음/);
+    expect(all).not.toMatch(/목표 없음|목표를 넣지 않아|연 목표/);
   });
 });
 

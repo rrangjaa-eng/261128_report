@@ -4,6 +4,7 @@
 // 옛 프로그램 tax.py(세금 납부 예정표)와 견줌: 납부일·세목·기간·금액·상태·근거 칸을 모두 갖고, 지난 분기 「계산값과 실제 납부」 대조를 더했다.
 import type { Captures } from "../localstore";
 import { inputsFromCaptures } from "../calc/fromCaptures";
+import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type JournalLine } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { openingByTrade } from "../calc/openingtrade";
@@ -68,8 +69,8 @@ function whtLabel(i: TaxItem): string {
 /** 법인세 일정 한 줄(closing/schedule.ts TaxDue 와 같은 모양). */
 export interface CorpDue { id: string; date: string; amount: number; label: string; how?: string; paid: boolean }
 
-export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = []): TaxesModel | null {
-  const inp = inputsFromCaptures(raw, null);
+export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = [], fixes: CheckFixes | null = null): TaxesModel | null {
+  const inp = inputsFromCaptures(raw, fixes);
   if (!inp.journalRows.length) return null;
   const lines = normalizeJournal(inp.journalRows).lines;
   let jDate = "";

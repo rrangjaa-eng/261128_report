@@ -64,6 +64,9 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
   it("최소 보유현금·팀 목표·차입금 만기 → 결산(배당 판단·예산·차입금 만기)", async () => {
     expect(await make().recalc("settings")).toContain("결산");
   });
+  it("점검에서 직접 이은 프로젝트·거래처가 바뀌면 결산도 다시 그린다", async () => {
+    expect(await make().recalc("fixes")).toContain("결산");
+  });
   it("결산 칸이 읽는 저장 값은 모두 다시 그리는 바뀜에 들어 있다", () => {
     const ui = code.find((c) => c.p === "closing/ui.ts")!.s;
     // 결산 칸이 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)을 읽는 한 「settings」에 다시 그려야 한다.
