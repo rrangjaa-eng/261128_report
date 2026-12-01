@@ -224,6 +224,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       // 프로젝트 코드는 pro_num 으로 찾은 것(payProject). 행사명 코드와 다르거나 못 찾으면 null.
       project: pp.code ? { code: rid(pp.code), name: projByCode.get(pp.code)?.name ?? "" } : null,
       item: itemsOf(d?.품목), detail: str(d?.세부사항),
+      ...(rvp.bySupply[payId] ? { vat: rvp.bySupply[payId] } : {}),
     };
   };
   // 지급요청서 상세(intranet_payment_details): 목록 줄과 pro_num·quo_num(인트라넷 고유번호)으로만 잇는다.
@@ -611,6 +612,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ? { status: "fail", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 중 ${n.toLocaleString("ko-KR")}줄이 없습니다(받은 것 ${g.have.toLocaleString("ko-KR")}줄, 없는 번호 예: ${g.missing.slice(0, 5).join(", ")}). 확장을 새 판으로 바꾸고 다시 모으세요.`, rows: g.missing.map((n) => ({ "없는 번호": n })) }
       : { status: "ok", title: `빠진 줄 · ${g.label}`, detail: `번호 1~${g.max} 모두 있습니다.` });
   }
+  // 요청서 금액이 부가세를 뺀 금액이라 자금계획과 금액이 다르던 요청: 장부 원전표의 부가세대급금으로 확인해 이은 것을 건별로 보인다.
+  const supplied = Object.entries(rvp.bySupply);
+  if (supplied.length) checks.push({ status: "ok", title: "지급 요청 · 부가세 뺀 금액으로 자금계획과 이음", detail: `요청서 금액이 자금계획 금액과 다르지만, 그 계획의 장부 원전표에서 부가세대급금을 뺀 금액과 똑같은 요청 ${supplied.length}건을 같은 건으로 이었습니다(같은 거래처코드).`,
+    rows: supplied.map(([id, vat]) => ({ ...reqRow(id), "부가세(원)": vat, "자금계획 금액(원)": (parseLooseAmount(payById.get(id)?.금액) ?? 0) + vat })) });
   // 출금 전표 후보가 여럿이던 요청 중 프로젝트 코드·날짜로 정한 것(사용자 결정 2026-12-01): 무엇으로 정했는지 건별로 보이고, 틀리면 [짝 고르기]로 바꾼다.
   const settled = [...rj.byProject.map((id) => [id, "프로젝트 코드"] as const), ...rj.byDate.map((id) => [id, "지급요청일"] as const)];
   if (settled.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 코드·날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${settled.length}건을 정했습니다. 프로젝트 코드가 같은 전표가 하나뿐인 것 ${rj.byProject.length}건, 전표 날짜가 지급요청일과 같은 전표가 하나뿐인 것 ${rj.byDate.length}건. 다르면 「건별로 보기」에서 바꾸세요.`,

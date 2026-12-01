@@ -124,6 +124,8 @@ export interface CostAccount extends CostLine { subs: CostLine[] }
 export interface PaymentRequest {
   id: string; date: string; requester: string; client: string; amount: Won; reason: string;
   project: { code: string; name: string } | null; item: string; detail: string;
+  /** 요청 금액이 부가세를 뺀 금액일 때 그 부가세(장부 원전표의 부가세대급금). 요청 금액 + 이 값 = 자금계획 금액. */
+  vat?: Won;
 }
 
 export interface ReportModel {

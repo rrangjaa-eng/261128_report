@@ -32,7 +32,8 @@ export function requestCell(m: ReportModel, p: Payout): string {
   const q = p.request;
   if (!q) return `<span class="warn">요청서 없음</span>`;
   const extra = m.unplannedRequests.some((x) => x.id === p.id) ? `<span class="sub">자금계획에 없던 요청</span>` : "";
-  const diff = q.amount !== p.amount ? `<span class="sub warn">요청 금액 ${won(q.amount)}</span>` : "";
+  const diff = q.vat && q.amount + q.vat === p.amount ? `<span class="sub">요청 ${won(q.amount)} + 부가세 ${won(q.vat)}</span>`
+    : q.amount !== p.amount ? `<span class="sub warn">요청 금액 ${won(q.amount)}</span>` : "";
   return `${esc(q.requester)} <span class="nowrap">${md(q.date)}</span>${diff}${extra}`;
 }
 
@@ -158,7 +159,7 @@ function issues(m: ReportModel, st: ViewState, kinds: ("pay" | "ar" | "team" | "
   if (kinds.includes("cash") && low && spare(m, low.balance) < 0) out.push({ kind: "자금", target: low.label, what: "늘 남겨 둘 돈(최소 보유현금)보다 적어짐", amount: -spare(m, low.balance), todo: "지급 미루기·입금 당기기 검토" });
   if (kinds.includes("pay")) {
     for (const p of pays.filter((x) => !x.request)) out.push({ kind: "지급", target: ref(payRef(m, p.id), esc(p.client)), what: "지급요청서 없음", amount: p.amount, todo: "요청서 받은 뒤 지급" });
-    for (const p of pays.filter((x) => x.request && x.request.amount !== x.amount)) out.push({ kind: "지급", target: ref(payRef(m, p.id), esc(p.client)), what: `요청서 금액(${eok(p.request!.amount)})과 다름`, amount: p.amount, todo: "금액 확인" });
+    for (const p of pays.filter((x) => x.request && x.request.amount + (x.request.vat ?? 0) !== x.amount)) out.push({ kind: "지급", target: ref(payRef(m, p.id), esc(p.client)), what: `요청서 금액(${eok(p.request!.amount)})과 다름`, amount: p.amount, todo: "금액 확인" });
   }
   if (kinds.includes("ar")) for (const r of m.overdue.filter((x) => x.daysLate >= 30)) out.push({ kind: "받을 돈", target: ref(`ar-${r.id}`, esc(r.client)), what: `받기로 한 날에서 ${r.daysLate}일 지남`, amount: r.amount, todo: "입금 날짜 확인" });
   if (kinds.includes("team")) for (const t of m.teams.filter((x) => x.actualYtd < x.targetYtd * 0.85)) out.push({ kind: "실적", target: ref(`team-${t.id}`, esc(t.name)), what: `목표의 ${ratio(t.actualYtd, t.targetYtd)}%`, amount: t.targetYtd - t.actualYtd, todo: "남은 달 계획 확인" });

@@ -29,6 +29,26 @@ describe("requestsVsPlan", () => {
   });
 });
 
+describe("요청서 금액이 부가세 뺀 금액일 때", () => {
+  // 원전표(매입): 비용 1,000 + 부가세대급금 100 / 미지급금 1,100. 자금계획 1,100(비고에 원전표 열쇠). 요청서 1,000.
+  const code = "0000000123";
+  const buy = [L("20261101", "5", "45500", 1_000, 0, "사", code), L("20261101", "5", "13500", 100, 0, "사", code), L("20261101", "5", "25300", 0, 1_100, "사", code)];
+  const pl = (amt: string) => parsePlan([{ date: "20261204", yn_inout: "지급", nm_trade: "사", cd_trade: code, mn_fplan: amt, rmk_fplan: `매입 - ${code}-2026110101-[지급예정일:2026.12.04]` }]).items;
+  const req = (amt: string) => [{ 번호: "9", 행사명: "[P1]a", 파트너: "사", 금액: amt, 지급요청일: "2026-12-04" }];
+  it("원전표의 부가세대급금을 뺀 금액과 똑같으면 같은 건으로 잇고 부가세를 남긴다", () => {
+    const r = requestsVsPlan(req("1,000"), pl("1,100"), buy);
+    expect(r.matched).toEqual([{ payId: "pay:9", planId: "plan:0" }]);
+    expect(r.bySupply).toEqual({ "pay:9": 100 });
+    expect(r.requestsNotInPlan).toEqual([]);
+    expect(r.planNotInRequests).toEqual([]);
+  });
+  it("어림으로 맞추지 않는다: 금액이 다르거나 원전표에 부가세 줄이 없으면 잇지 않는다", () => {
+    expect(requestsVsPlan(req("990"), pl("1,100"), buy)).toMatchObject({ matched: [], bySupply: {} });
+    const noVat = [L("20261101", "5", "45500", 1_100, 0, "사", code), L("20261101", "5", "25300", 0, 1_100, "사", code)];
+    expect(requestsVsPlan(req("1,000"), pl("1,100"), noVat)).toMatchObject({ matched: [], bySupply: {} });
+  });
+});
+
 const lines = [
   L("20261106", "1", "25300", 1_100, 0, "(주)가"), L("20261106", "1", "10300", 0, 1_100),   // 가 지급
   L("20261112", "2", "10300", 4_800, 0), L("20261112", "2", "10800", 0, 4_800, "나"),       // 나 입금(금액 다름)
@@ -135,7 +155,7 @@ describe("후보 여럿 — 겹침 처리", () => {
     expect(r.planNotInRequests).toEqual([]);
   });
   it("점검 8 요약에 출금 전표 후보 여럿도 적는다", () => {
-    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {} }, { unpaid: [], ambiguous: ["pay:1"] },
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, bySupply: {} }, { unpaid: [], ambiguous: ["pay:1"] },
       { items: [], planned: { inflow: 0, outflow: 0, net: 0 }, actual: { inflow: 0, outflow: 0, net: 0 }, unplanned: [] });
     expect(c.detail).toMatch(/출금 전표 후보가 여럿인 요청 1건/);
   });
