@@ -29,7 +29,7 @@ function scale(vals: number[], zero: boolean) {
   return { lo, hi, ticks };
 }
 const svg = (h: number, label: string, body: string) =>
-  `<figure class="chart"><svg viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="${esc(label)}" font-size="11" font-family="inherit">${body}</svg></figure>`;
+  `<figure class="chart chart-scroll"><svg viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="${esc(label)}" font-size="11" font-family="inherit">${body}</svg></figure>`;
 const legend = (items: { label: string; dashed?: boolean; fill?: string; tick?: boolean; floor?: boolean }[], y = 10) => {
   let x = 0;
   return items.map((it) => {

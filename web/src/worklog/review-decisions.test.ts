@@ -104,6 +104,6 @@ describe("업무 범위(분야를 나눠도 처리량은 전체로)", () => {
   it("보고 요지에 담당 분야 수와 전체 건수", () => {
     const w: Worklog = { ...emptyWorklog(), entries: [E({ id: "a", date: "2099-01-05" }), E({ id: "b", date: "2099-01-06", area: "세무·급여" })] };
     const h = buildHtml(newReport(w, "week", "2099-01-05", "r", t), w, "2099-01-11", true);
-    expect(h).toMatch(/업무 범위<\/td><td class="a">담당 분야 2개: 자금·출납, 세무·급여<\/td><td class="n">2건/);
+    expect(h).toMatch(/업무 범위<\/td><td class="a" data-l="내용">담당 분야 2개: 자금·출납, 세무·급여<\/td><td class="n key" data-l="건수·금액">2건/);
   });
 });

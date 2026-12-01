@@ -79,7 +79,7 @@ const nf = (v: number) => v.toLocaleString("ko-KR");
 function voucherList(xs: FlowVoucher[]): string {
   const day = (k: string) => `${+k.slice(4, 6)}. ${+k.slice(6, 8)}.`;
   const rows = xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${day(v.key)} ${+v.key.slice(9)}번</td><td>${esc(v.fact?.account || "-")}</td><td>${esc(v.fact?.trade || "-")}</td><td class="n">${v.fact ? `${nf(v.fact.amount)}원` : "-"}</td></tr>`);
-  return `<details class="wl-vlist no-print"><summary>전표 ${nf(xs.length)}건 보기</summary>${grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], rows, "", false)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 분개장 원문 값 그대로.</p></details>`;
+  return `<details class="wl-vlist no-print"><summary>전표 ${nf(xs.length)}건 보기</summary>${grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 분개장 원문 값 그대로.</p></details>`;
 }
 const WD = "일월화수목금토";
 export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: string): string {
@@ -90,13 +90,13 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
     `<tr><td class="q">장부 전표 입력</td><td class="a">${f.vouchers ? "분개장 입력 일시 기준" : "없음"}</td><td class="n">${nf(f.vouchers)}건</td></tr>`,
     `<tr><td class="q">할 일 완료</td><td class="a">${f.items.filter((x) => x.kind === "할 일 완료").map((x) => esc(x.text)).slice(0, 3).join("<br>") || "없음"}</td><td class="n">${nf(f.done)}건</td></tr>`,
     `<tr><td class="q">일지·처리 기록</td><td class="a">일지 ${f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리").length}건 · 처리 ${f.items.filter((x) => x.kind === "처리").length}건</td><td class="n">${nf(f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리" || x.kind === "처리").length)}건</td></tr>`,
-  ], "", false);
+  ]);
   const body: string[] = [];
   let no = 0;
-  if (f.hours.length) body.push(item(++no, "시간대별 처리", grid(["시간대", "처리 건수|n"], f.hours.map(([h, n]) => `<tr><td>${h}시</td><td class="n">${nf(n)}건</td></tr>`), "", false)
+  if (f.hours.length) body.push(item(++no, "시간대별 처리", grid(["시간대", "처리 건수|n"], f.hours.map(([h, n]) => `<tr><td>${h}시</td><td class="n">${nf(n)}건</td></tr>`))
     + `<p class="note">처리 건수 = 장부 전표 입력 건수 + 할 일·일지·처리 기록 건수.</p>`));
-  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`), "", false)));
-  if (f.later.length) body.push(item(++no, "이날 한 일(나중에 적어 시각 없음)", grid(["내용"], f.later.map((t) => `<tr><td>${esc(t)}</td></tr>`), "", false)));
+  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`))));
+  if (f.later.length) body.push(item(++no, "이날 한 일(나중에 적어 시각 없음)", grid(["내용"], f.later.map((t) => `<tr><td>${esc(t)}</td></tr>`))));
   if (!body.length) body.push(item(++no, "기록 없음", `<p class="plain">이날 시각이 남은 기록이 없습니다.</p>`));
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   return `<article class="doc kdoc wl-doc">

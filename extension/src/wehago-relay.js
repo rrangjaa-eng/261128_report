@@ -2,21 +2,28 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, HR_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, openingAccounts, openingAccountOf } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
 let auto = false;   // 확장이 [조회]를 누른 뒤에 온 응답인지
+// 거래처별초기이월(0.9.7): "detail" 동안 온 sabm0109 응답은 계정별 거래처 값(wehago_opening_trade)으로 보고 어느 계정 것인지 붙인다.
+let openingPhase = "";
+let openingAccts = [];
 
 window.addEventListener("message", (e) => {
   const m = e.data;
   if (e.source !== window || !m || m.__r261128 !== 1 || typeof m.url !== "string" || typeof m.text !== "string") return;
-  const source = wehagoSourceOf(m.url);
+  let source = wehagoSourceOf(m.url);
   if (!source) return;
   if (HR_SOURCES.includes(source) && !auto) return;   // 인사 화면은 「지금 모으기」가 누른 조회만 받는다
+  // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 받는다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
+  if (source === "wehago_opening_trade" && openingPhase !== "detail") return;
+  if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto };
+  if (source === "wehago_opening_trade") c.acct = openingAccountOf(c.key, rows, openingAccts);
   if (auto) recent.push(c);
   chrome.runtime.sendMessage(c);
 });
@@ -209,6 +216,85 @@ async function queryHr(m, ms) {
   return { ...r, year: (document.title.match(/\((\d{4})\)/) || [])[1] || "" };
 }
 
+// ── 거래처별초기이월(0.9.7): 목록을 받은 뒤 계정 줄을 차례로 눌러(줄 고르기만) 계정마다 거래처별 값을 받는다 ──
+const gridCanvases = () => [...document.querySelectorAll("canvas")]
+  .map((c) => ({ c, r: c.getBoundingClientRect() }))
+  .filter(({ r }) => r.width > 150 && r.height > 80)
+  .sort((a, b) => a.r.x - b.r.x || a.r.y - b.r.y);
+const rect = (r) => [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+
+function pressDown(fallback) {
+  const t = document.activeElement && document.activeElement !== document.body ? document.activeElement : fallback;
+  for (const type of ["keydown", "keyup"]) {
+    const e = new KeyboardEvent(type, { key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, cancelable: true });
+    try { Object.defineProperty(e, "keyCode", { get: () => 40 }); Object.defineProperty(e, "which", { get: () => 40 }); } catch { /* 이미 있음 */ }
+    t.dispatchEvent(e);
+  }
+}
+
+async function queryOpening(ms) {
+  openingPhase = "list";
+  openingAccts = [];
+  const r = await queryScreen("wehago_opening", ms);
+  if (!r.ok) { openingPhase = ""; return r; }
+  const lists = recent.filter((c) => c.source === "wehago_opening");
+  const list = lists.filter((c) => c.key.split("&")[0] === "bsflist_01").at(-1) || lists.at(-1);
+  const accts = openingAccounts(list.rows);
+  openingAccts = accts;
+  openingPhase = "detail";
+  const trail = [];
+  const det = () => recent.filter((c) => c.source === "wehago_opening_trade");
+  // 누른 뒤 새 응답이 오면 조용해질 때까지(0.8초) 더 받는다. 안 오면 ms 뒤 빈 목록.
+  const settle = async (n0, wait) => {
+    if (!(await waitFor(() => det().length > n0, wait))) return [];
+    for (let n = det().length, q = 0; q < 800; ) { await sleep(200); if (det().length !== n) { n = det().length; q = 0; } else q += 200; }
+    return det().slice(n0);
+  };
+  const note = (step, news, extra) => trail.push({ step, ...extra, 받음: news.map((c) => ({ 열쇠: c.key.slice(0, 160), 계정: c.acct, 줄: c.rows.length, 칸: Object.keys(c.rows[0] || {}).slice(0, 30) })) });
+  const got = new Set();
+  const take = (news) => { for (const c of news) if (c.acct) got.add(c.acct); };
+  try {
+    if (!accts.length) return { ...r, detail: { ok: false, why: "목록에 계정이 없습니다", trail } };
+    const grids = gridCanvases();
+    trail.push({ step: "표", 캔버스: grids.map(({ r: x }) => rect(x)), 계정수: accts.length });
+    // 첫 계정 줄: 왼쪽 표부터 머리글 아래 첫 줄을 누른다(자금계획 화면에서 쓰던 자리 42px, 안 되면 50px). 응답이 어느 계정 것인지 확인되면 그 자리로 정한다.
+    let first = null;
+    find: for (const [gi, g] of grids.slice(0, 3).entries()) {
+      for (const dy of [42, 50]) {
+        const n0 = det().length, x = g.c.getBoundingClientRect();
+        clickAt(g.c, x.x + Math.min(120, x.width / 3), x.y + dy);
+        const news = await settle(n0, 6000);
+        note("첫 줄 누르기", news, { 표: gi, 높이: dy });
+        take(news);
+        const hit = news.find((c) => c.acct);
+        if (hit) { first = { g, dy, idx: accts.findIndex((a) => a.code === hit.acct) }; break find; }
+      }
+    }
+    if (!first) return { ...r, detail: { ok: false, why: "계정 줄을 눌러도 계정별 거래처 값이 오지 않았습니다", trail } };
+    // 다음 계정들: 아래 화살표로 줄을 옮기고, 응답이 없으면 그 줄 자리(28px 간격)를 직접 누른다. 어느 계정 것인지는 응답으로 확인한다.
+    for (let i = Math.max(first.idx, 0) + 1; i < accts.length; i++) {
+      if (got.has(accts[i].code)) continue;
+      let n0 = det().length;
+      pressDown(first.g.c);
+      let news = await settle(n0, 4000);
+      note(`아래로(${accts[i].code})`, news);
+      take(news);
+      if (got.has(accts[i].code)) continue;
+      const x = first.g.c.getBoundingClientRect(), y = x.y + first.dy + 28 * (i - Math.max(first.idx, 0));
+      if (y > x.y + x.height - 10) continue;
+      n0 = det().length;
+      clickAt(first.g.c, x.x + Math.min(120, x.width / 3), y);
+      news = await settle(n0, 4000);
+      note(`줄 누르기(${accts[i].code})`, news);
+      take(news);
+    }
+    const missing = accts.filter((a) => !got.has(a.code)).map((a) => a.code);
+    return { ...r, detail: { ok: got.size > 0, got: [...got], missing, trail } };
+  } finally {
+    openingPhase = "";
+  }
+}
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "clickQuery") {
     // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
@@ -223,6 +309,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   if (m?.type === "queryHr") {
     queryHr(m, Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
+    return true;
+  }
+  if (m?.type === "queryOpening") {
+    queryOpening(Math.min(+m.ms || 60000, 180000)).then(reply, (e) => { openingPhase = ""; reply({ ok: false, clicked: false, error: String(e.message || e) }); });
     return true;
   }
   if (m?.type === "queryCard") {

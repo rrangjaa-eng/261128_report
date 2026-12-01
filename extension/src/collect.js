@@ -162,13 +162,15 @@ export function makeCollector({ replaceSources }) {
     const url = smartaScreenUrl(src.url, def.code);
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
     const tab = await workTab(url);
-    const got = [];
+    const got = [], trade = [];
     let r;
     try {
       await loaded(tab.id, 30000);
       // 확장이 [조회]를 누른 뒤 온 그 화면 응답만 받는다.
-      listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
-      r = await tell(tab.id, { type: "queryScreen", source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); else if (id === "opening" && m.source === "wehago_opening_trade") trade.push(m); });
+      // 거래처별초기이월(0.9.7): 목록을 받은 뒤 계정 줄을 차례로 눌러 계정마다 거래처별 값도 받는다.
+      const type = id === "opening" ? "queryOpening" : "queryScreen";
+      r = await tell(tab.id, { type, source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
       await sleep(300);   // 화면이 답하기 전에 보낸 마지막 응답까지
     } finally {
       listeners.delete(tab.id);
@@ -196,8 +198,34 @@ export function makeCollector({ replaceSources }) {
       if (!ctx.journalAt) bits.push("분개장을 못 받아 같은 때 비교는 안 됨");
     }
     if (r.dialog) bits.push(`'${r.dialog}' 확인`);
+    if (id === "opening") bits.push(await openingTrade(r?.detail, trade, parts));
     s.note = bits.join(" · ");
   }
+
+  // 계정별 거래처 값: 계정마다 조각 하나(열쇠 = 계정코드). 못 받은 계정이 있거나 하나도 못 받으면 「진단」 조각에 한 일을 남긴다(화면 짜임만, 자료 값 아님).
+  // 하나도 못 받으면 예전 것을 그대로 둔다.
+  async function openingTrade(detail, msgs, listParts) {
+    const names = new Map(Object.values(listParts).flatMap((p) => p.rows).map((x) => [String(x.cd_acctit ?? "").trim(), String(x.nm_acctit ?? "").trim()]));
+    const last = new Map();
+    for (const m of msgs) if (m.acct) last.set(m.acct, m);   // 같은 계정은 마지막 것
+    const parts = {};
+    for (const [code, m] of last) parts[code] = { rows: m.rows, info: { 계정코드: code, 계정명: names.get(code) || "", 요청: m.key.slice(0, 300), 받은시각: m.at, 받은줄수: m.rows.length } };
+    const unknown = msgs.filter((m) => !m.acct).length;
+    const missing = [...names.keys()].filter((c) => c && !last.has(c));
+    const diag = { 버전: chrome.runtime.getManifest().version, 받은계정: last.size, 못받은계정: missing.join(","), 계정모를응답: unknown, 까닭: detail?.why || "", 한일: JSON.stringify(detail?.trail || []).slice(0, 60000) };
+    if (!last.size) {
+      // 예전 조각은 두고 진단만 바꾼다.
+      const all = (await chrome.storage.local.get("captures")).captures || {};
+      const old = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { rows: p.rows || [], info: p.info }]));
+      await replaceSources({ wehago_opening_trade: { ...old, 진단: { rows: [], info: diag } } });
+      return `계정별 거래처 값 못 받음(${detail?.why || "응답 없음"})`;
+    }
+    if (missing.length || unknown) parts.진단 = { rows: [], info: diag };
+    await replaceSources({ wehago_opening_trade: parts });
+    const n = Object.values(parts).reduce((a, p) => a + p.rows.length, 0);
+    return `계정 ${last.size}/${names.size}개 거래처 값 ${n.toLocaleString("ko-KR")}줄` + (missing.length ? ` · 응답 없는 계정 ${missing.length}개` : "");
+  }
+
 
   // 인사 화면(0.9.6): 달별 합계만 받는다(이름·번호는 화면 스크립트가 넘기기 전에 버림). 해마다 화면을 따로 열고 조각 열쇠는 year=그해.
   // 화면 제목의 해가 받으려는 해와 다르면 저장하지 않는다(인사 화면이 다른 해로 열린 것).

@@ -1032,6 +1032,135 @@ a { color: inherit; text-underline-offset: 3px; }
   .payout th, .payout td { padding-left: 4px; padding-right: 4px; }
   .payout .payout-table th.n { min-width: 0; }
 }
+
+/* ── 대표 보고 8종 문서 정리(2026-12-01 승인 목업): 결재 문서 양식 그대로, 읽는 순서·무게만. 색은 검정·회색만(흑백 인쇄 그대로). ── */
+.kdoc { font-variant-numeric: tabular-nums; max-width: 860px; margin: 0 auto; }
+.report-doc { padding: 40px 48px 48px; }
+.kdoc-top { margin-top: 0; }
+.kdoc .approve th, .kdoc .approve td { font-size: 12px; padding: 2px 8px; min-width: 64px; }
+.kdoc .approve tr:last-child td { height: 46px; }
+.kdoc .approve .approve-side { min-width: 0; width: 22px; padding: 2px 4px; background: var(--head); }
+.kdoc .approve th { background: var(--head); font-weight: 600; }
+.kdoc-title { font-family: "Batang", "바탕", "AppleMyungjo", "Noto Serif KR", serif; font-size: 28px; letter-spacing: 0.08em; margin: 14px 0 18px; padding-bottom: 12px; border-bottom: 4px double #000; }
+.kdoc-info th, .kdoc-info td { padding: 6px 10px; }
+.kdoc-info th { background: var(--head); width: 13%; }
+.kdoc-info td { width: 37%; }
+/* 보고 요지: 굵은 테두리 상자. 판단 한 마디(굵게) → 까닭(작게) */
+.gist-sec.gist-box { border: 2px solid #000; padding: 14px 16px 12px; margin: 22px 0 8px; }
+.gist-box > h2 { font-size: 16px; margin: 0 0 8px; letter-spacing: 0.04em; }
+.gist-box > h2::before { content: "□ "; font-weight: 400; }
+.gist-box .gist-line { margin: 0 0 8px; font-weight: 600; }
+.gist-box table.grid { border-top-width: 1.5px; border-bottom-width: 1.5px; }
+.gist-box .grid td.q, .gist-box .grid th.q { width: 26%; }
+.gist-box .grid td.a .verdict { display: block; font-weight: 700; font-size: 15.5px; }
+.gist-box .grid td.a .why { display: block; font-size: 13px; color: var(--muted); line-height: 1.5; margin-top: 1px; }
+.gist-box .grid td.n { font-size: 15.5px; font-weight: 700; white-space: nowrap; vertical-align: top; }
+.gist-box .grid td.q { vertical-align: top; }
+/* 항목 제목: 번호 + 굵은 제목, 아래 선. 가. 나. 는 한 단계 작게 */
+.kdoc .item > h2, .kdoc .annex-title { font-size: 17.5px; margin: 34px 0 10px; padding-bottom: 6px; border-bottom: 1.5px solid #000; }
+.kdoc .sub-item { margin: 14px 0 12px 0; }
+.kdoc .sub-item > p:first-child { font-weight: 700; font-size: 15px; margin: 0 0 6px; }
+.kdoc .sub-item > .chart { margin-left: 1.7em; }
+/* 괘선 표: 위·아래 굵은 선, 안쪽 가는 회색 선, 머리줄 옅은 회색. 숫자 칸은 내용만큼 */
+.kdoc .grid th, .kdoc .grid td { border: 0; border-bottom: 1px solid var(--rule); border-left: 1px solid var(--rule); padding: 7px 10px; }
+.kdoc .grid th:first-child, .kdoc .grid td:first-child { border-left: 0; }
+.kdoc .grid thead th { background: var(--head); border-bottom: 1px solid #000; font-size: 13px; font-weight: 700; padding: 6px 10px; white-space: nowrap; }
+.kdoc .grid td.n { white-space: nowrap; text-align: right; }
+.kdoc .grid th.n { width: 13%; white-space: nowrap; }
+.kdoc .grid thead th.n { text-align: center; }
+.kdoc .grid tfoot th, .kdoc .grid tfoot td { border-top: 1.5px solid #000; border-bottom: 0; background: none; }
+.kdoc .grid td.pno-c { width: 1%; white-space: nowrap; text-align: center; color: #333; font-size: 13px; }
+.kdoc a.ref { color: inherit; text-decoration: underline dotted #aaa; text-underline-offset: 3px; }
+/* ※ 설명: 표 바로 아래 작게, 둘째 줄부터 들여쓰기 */
+.kdoc .remark { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; padding-left: 1.2em; text-indent: -1.2em; }
+.kdoc .note { font-size: 12.5px; color: var(--muted); margin: 22px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); }
+.kdoc .plain { color: var(--muted); }
+.kdoc .chart { margin: 10px 0 8px; }
+/* 붙임 목록·끝. 붙임 쪽은 새 쪽 느낌으로 */
+.kdoc .attach { margin-top: 30px; padding-top: 12px; border-top: 1px solid #000; }
+.kdoc .annex { margin-top: 56px; padding-top: 28px; border-top: 6px solid var(--tray); }
+.kdoc .annex-h { font-weight: 700; padding: 1px 12px; }
+.kdoc .annex-title { margin-top: 10px; }
+.wl-doc .wl-draft { letter-spacing: .3em; }
+.wl-doc .wl-attach { font-size: 15px; margin: 36px 0 0; padding-top: 12px; border-top: 1px solid #000; }
+.report-nav a.report-basis { margin-left: 8px; font-weight: 500; }
+
+/* 휴대폰(600px 이하): A4를 줄인 그림이 아니라 같은 문서를 폭에 맞춰 다시 놓는다 */
+@media (max-width: 600px) {
+  .report-doc { border: 0; padding: 4px 0 24px; background: none; }
+  .kdoc { font-size: 15px; }
+  .kdoc-top { margin-bottom: -4px; }
+  .kdoc .approve th, .kdoc .approve td { min-width: 52px; font-size: 11px; }
+  .kdoc .approve tr:last-child td { height: 34px; }
+  .kdoc-title { font-size: 22px; letter-spacing: 0.04em; margin: 10px 0 12px; }
+  /* 문서 정보: 이름 | 값 두 칸으로 쌓기 */
+  .kdoc-info, .kdoc-info tbody { display: block; }
+  .kdoc-info tr { display: grid; grid-template-columns: 76px 1fr; }
+  .kdoc-info th, .kdoc-info td { width: auto !important; font-size: 13px; padding: 5px 8px; margin: 0 0 -1px -1px; }
+  /* 보고 요지: 줄마다 [확인할 것 ……… 금액] / 판단 / 까닭 */
+  .gist-sec.gist-box { padding: 12px 12px 10px; margin-top: 16px; }
+  .gist-box table.grid thead { display: none; }
+  .gist-box table.grid, .gist-box table.grid tbody { display: block; border-bottom: 0; }
+  .gist-box table.grid tr { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+  .gist-box table.grid tr:last-child { border-bottom: 1.5px solid #000; }
+  .gist-box .grid td { border: 0 !important; padding: 0 !important; width: auto !important; }
+  .gist-box .grid td.q { grid-column: 1; grid-row: 1; font-size: 14px; }
+  .gist-box .grid td.n { grid-column: 2; grid-row: 1 / span 2; font-size: 16px; }
+  .gist-box .grid td.a { grid-column: 1; grid-row: 2; }
+  .gist-box .grid td:not(.q):not(.a):not(.n) { grid-column: 1 / -1; }
+  /* 넓은 표(4칸 이상): 줄마다 한 덩이. 첫 칸이 줄 이름, 마지막 금액은 오른쪽 위, 나머지는 「칸 이름 값」 */
+  .kdoc .sub-item > .tw, .kdoc .sub-item > .remark, .kdoc .sub-item > .chart { margin-left: 0; }
+  .kdoc table.grid.stack { min-width: 0 !important; }
+  .kdoc table.grid.stack > thead { display: none; }
+  .kdoc table.grid.stack, .kdoc table.grid.stack > tbody, .kdoc table.grid.stack > tfoot { display: block; }
+  .kdoc table.grid.stack > tbody > tr { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; padding: 8px 2px; border-bottom: 1px solid var(--rule); }
+  .kdoc table.grid.stack > tbody > tr:last-child { border-bottom: 0; }
+  .kdoc table.grid.stack > tbody > tr > td { border: 0 !important; padding: 0 !important; width: auto !important; min-width: 0 !important; white-space: normal; text-align: left; font-size: 13px; grid-column: 1; }
+  .kdoc table.grid.stack > tbody > tr > td:first-child { font-weight: 700; font-size: 14px; }
+  .kdoc table.grid.stack > tbody > tr > td.n { text-align: left; }
+  .kdoc table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1; text-align: right; font-size: 14.5px; font-weight: 700; }
+  .kdoc table.grid.stack > tbody > tr > td:not(:first-child)[data-l]::before { content: attr(data-l); color: var(--muted); font-size: 12px; font-weight: 400; margin-right: 6px; }
+  .kdoc table.grid.stack > tbody > tr > td.key[data-l]::before { content: attr(data-l) " "; }
+  .kdoc table.grid.stack > tbody > tr > td.pno-c { grid-row: auto; text-align: left; color: var(--muted); }
+  .kdoc table.grid.stack > tbody > tr > td:empty { display: none; }
+  .kdoc table.grid.stack > tfoot > tr { display: flex; justify-content: space-between; gap: 10px; padding: 8px 2px; border-top: 1.5px solid #000; }
+  .kdoc table.grid.stack > tfoot > tr > th, .kdoc table.grid.stack > tfoot > tr > td { border: 0 !important; padding: 0 !important; }
+  /* 3칸 이하 표는 그대로, 글씨만 */
+  .kdoc .grid th, .kdoc .grid td { padding: 6px 6px; font-size: 13.5px; }
+  .kdoc .grid { min-width: 0; }
+  /* 그림: 글자가 작아지지 않게 옆으로 밀어 보기 */
+  .kdoc figure.chart-scroll { overflow-x: auto; margin-left: -2px; margin-right: -2px; }
+  .kdoc figure.chart-scroll svg { min-width: 600px; max-width: none; }
+  .kdoc figure.chart-scroll::after { content: "← 옆으로 밀어 보기"; display: block; font-size: 11.5px; color: var(--muted); text-align: right; position: sticky; left: 0; }
+  .kdoc .item > h2, .kdoc .annex-title { font-size: 17px; margin-top: 28px; }
+  .report-nav a.report-basis { margin-left: auto; }
+}
+@media print {
+  .kdoc { max-width: none; }
+  .gist-sec.gist-box { break-inside: avoid; }
+  .kdoc .annex { border-top: 0; margin-top: 0; padding-top: 0; }
+  .kdoc figure.chart-scroll::after { display: none; }
+  .kdoc .grid thead th, .kdoc-info th, .kdoc .approve th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media (max-width: 600px) {
+  /* 쌓인 줄 안의 근거 전표 표: 그 안에서만 옆으로 민다 */
+  .kdoc table.grid.stack td details { min-width: 0; max-width: 100%; overflow-x: auto; }
+  .kdoc table.grid.stack > tbody > tr > td { min-width: 0; overflow-wrap: anywhere; }
+}
+@media print {
+  /* 인쇄: 줄 높이를 줄여 주간 보고가 A4 2쪽 안에 들게 */
+  .kdoc .grid th, .kdoc .grid td { padding: 3px 8px; }
+  .kdoc .grid thead th { padding: 3px 8px; font-size: 9pt; }
+  .gist-sec.gist-box { padding: 10px 12px 8px; margin: 14px 0 6px; }
+  .gist-box .grid td.a .verdict, .gist-box .grid td.n { font-size: 10.5pt; }
+  .gist-box .grid td.a .why { font-size: 8.5pt; }
+  .kdoc .item > h2, .kdoc .annex-title { font-size: 13pt; margin: 18px 0 6px; }
+  .kdoc .sub-item { margin: 8px 0; }
+  .kdoc-title { font-size: 22pt; margin: 8px 0 12px; }
+}
+.kdoc .grid td, .kdoc .grid th { word-break: keep-all; }
+@media print { .kdoc .grid th.n { width: auto; } }
+.kdoc .grid .mg-evt td, .kdoc .grid .mg-evt th { word-break: normal; }
 .closing td.d { white-space: nowrap; }
 
 /* ── 세법 기준 확인(2026-12-01): 기존 부품(.items·.tag·.closing-form)만, 새 색 없음 ── */
@@ -1042,3 +1171,11 @@ a { color: inherit; text-underline-offset: 3px; }
 .law-form .law-item .meta { overflow-wrap: anywhere; }
 .closing .cpart[data-part="law"] .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
 .closing .cpart[data-part="law"] .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+/* 2026-12-01: 좁은 화면(휴대폰·작은 창)에서 메뉴를 옆으로 숨기지 않는다. 9개를 모두 줄바꿈해 보인다(결산·세금·자료가 안 보이던 문제). */
+@media (max-width: 999px) {
+  .tabs { flex-wrap: wrap; overflow: visible; row-gap: 0; }
+  .tabs a { min-height: 40px; }
+}
+@media (max-width: 640px) {
+  .tabs a { padding: 0 9px; font-size: 14px; min-height: 38px; }
+}
