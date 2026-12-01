@@ -272,6 +272,16 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   ok(t, "예산 없는 프로젝트는 '예산 넘음' 아님", ps.every((p) => hasBudget(p) || projectBudget(p).over === 0), `예산 없음 ${ps.filter((p) => !hasBudget(p)).length}개`);
   ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.ledger].every((x) => x === null || Number.isFinite(x)); }));
   ok(t, "요청·쓴 돈 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${fmt(p.actualRevenue)} 원가 ${fmt(p.actualCost)}`).slice(0, 4).join(", "));
+  const gp = m.profitGap;
+  if (gp) {
+    const t2 = "본인·프로젝트 / 이익 차이(인트라넷 ↔ 장부)";
+    const bad = gp.rows.filter((r) => !eq(S(r.parts.map((p) => p.amount)), r.diff, 0.5));
+    ok(t2, "원인별 금액 합 = 차이(프로젝트마다, 원 단위)", bad.length === 0, `${gp.rows.length}개 중 어긋남 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
+    const byId = new Map(ps.map((p) => [p.id, p]));
+    const off = gp.rows.filter((r) => { const p = byId.get(r.id); return !p || !eq(p.actualRevenue + (p.prior?.revenue ?? 0) - p.actualCost - (p.prior?.cost ?? 0), r.bProfit, 0.5); });
+    ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년 몫 포함)", off.length === 0, `어긋남 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
+    ok(t2, "인트라넷 이익 = 견적 − 실행가 = 프로젝트 표 계약·실행가", gp.rows.every((r) => { const p = byId.get(r.id); return !!p && eq(p.planRevenue, r.quote, 0.5) && eq(p.planCost, r.budget, 0.5) && eq(r.quote - r.budget, r.iProfit, 0.5); }));
+  }
   ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 들어옴", null, `인트라넷 ${rows("intranet_projects").length - 1}줄, 화면 ${ps.length}개(장부 줄만 있는 예전 프로젝트 포함)`);
 }
 // ════ 근거 전표 전체 ════

@@ -42,7 +42,7 @@ export function ftAttrs(a: { k?: string[]; g?: string; q: string; s?: Record<str
 }
 
 /** 정렬되는 머리칸: docs.table 의 칸 이름 대신 넣는다("…|n" 은 숫자 칸). */
-export const ftSort = (label: string, col: string) => `<button type="button" class="ft-sort" data-col="${esc(col)}">${esc(label)}<span class="ft-dir" aria-hidden="true"></span></button>`;
+export const ftSort = (label: string, col: string, first: 1 | -1 = -1) => `<button type="button" class="ft-sort" data-col="${esc(col)}" data-first="${first}">${esc(label)}<span class="ft-dir" aria-hidden="true"></span></button>`;
 
 export interface FtState { k: string; q: string; g: string; sort: string; dir: 1 | -1; shown: number }
 
@@ -62,7 +62,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
       // 빈 값(– 표시)은 늘 맨 아래.
       if (x === "" || y === "") return x === y ? +a.dataset.o! - +b.dataset.o! : x === "" ? 1 : -1;
       const nx = Number(x), ny = Number(y);
-      const c = !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : x.localeCompare(y, "ko");
+      const c = !Number.isNaN(nx) && !Number.isNaN(ny) ? nx - ny : x.localeCompare(y, "ko", { numeric: true });
       if (c) return c * s.dir;
     }
     return +a.dataset.o! - +b.dataset.o!;
@@ -126,8 +126,9 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     if (chip) { s.k = chip.dataset.ftk ?? "all"; s.shown = lim; }
     else if (sort) {
       const c = sort.dataset.col ?? "";
-      // 누를 때마다: 큰 것부터 → 작은 것부터 → 처음 순서.
-      if (s.sort !== c) { s.sort = c; s.dir = -1; } else if (s.dir < 0) s.dir = 1; else s.sort = "";
+      // 누를 때마다: 처음 방향(금액은 큰 것부터, 글자·번호는 가나다·작은 번호부터) → 반대 → 처음 순서.
+      const first = (Number(sort.dataset.first) || -1) as 1 | -1;
+      if (s.sort !== c) { s.sort = c; s.dir = first; } else if (s.dir === first) s.dir = (-first) as 1 | -1; else s.sort = "";
     } else if (more) s.shown += 100;
     else return;
     ftApply(box, s);
