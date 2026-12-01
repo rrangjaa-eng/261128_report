@@ -100,8 +100,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
   if (!body.length) body.push(item(++no, "기록 없음", `<p class="plain">이날 시각이 남은 기록이 없습니다.</p>`));
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   return `<article class="doc kdoc wl-doc">
-<div class="kdoc-top">${approve}</div>
-<h1 class="kdoc-title">일일 업무 흐름</h1>
+<header class="kdoc-head"><h1 class="kdoc-title">일일 업무 흐름</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>업무-${day.slice(2).replace(/-/g, "")}-D</td><th>작성일</th><td>${dot(today)}</td></tr>
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
