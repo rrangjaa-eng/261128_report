@@ -208,6 +208,8 @@ function dateKey(url, body) {
   return [...got].map(([k, v]) => `${k}=${v}`).join("&") || "전체";
 }
 
+const OPENING_DROP = /^(timestamp|cno|cno_\w+|ccode|user_id|ym_insa|cd_com|no_biz\w*)$/i;
+
 /** 받은 응답의 열쇠. 시산표는 조회 날짜(기준일을 알려고), 초기이월은 응답 주소 끝(bsflist_01 등)까지. */
 export function captureKey(source, url, body) {
   if (source === "wehago_trial_balance") return dateKey(url, body);
@@ -215,7 +217,8 @@ export function captureKey(source, url, body) {
     // 계정마다 다른 조회라 요청 값(세션·서명 값 빼고, 짧은 것만)을 모두 열쇠에 넣는다. 어느 계정인지 이 값으로 알아본다.
     const path = String(url).split("?")[0].replace(/\/+$/, "").split("/sabm0109/").pop();
     const seen = new Set();
-    const ps = reqParams(url, body).filter(([k, v]) => !SESSION_KEY.test(k) && String(v).length <= 40 && !seen.has(k) && seen.add(k));
+    // 회사·사용자·시각 값(cno·ccode·user_id·timestamp 등)은 남기지 않는다(0.9.9, 실제 요청에 있었음).
+    const ps = reqParams(url, body).filter(([k, v]) => !SESSION_KEY.test(k) && !OPENING_DROP.test(k) && String(v).length <= 40 && !seen.has(k) && seen.add(k));
     return [path, ...ps.map(([k, v]) => `${k}=${v}`)].join("&");
   }
   const base = wehagoKey(url, body);

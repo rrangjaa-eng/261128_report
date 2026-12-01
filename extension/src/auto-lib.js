@@ -259,16 +259,22 @@ export function openingAccounts(rows) {
     const code = String(r?.cd_acctit ?? "").trim();
     if (!code || seen.has(code)) continue;
     seen.add(code);
-    out.push({ code, name: String(r.nm_acctit ?? "").trim(), key: String(r.key_acctit ?? "").trim() });
+    out.push({ code, name: String(r.nm_acctit ?? "").trim(), key: String(r.key_acctit ?? "").trim(), forw: String(r.key_forw ?? "").trim() });
   }
   return out;
 }
 
-/** 계정을 누른 뒤 온 응답이 어느 계정 것인지: 요청 값(열쇠)에 그 계정코드·계정 열쇠가 있거나, 줄이 모두 그 계정이면 그 계정. 모르면 "". */
+/** 계정을 누른 뒤 온 응답이 어느 계정 것인지: 요청 값(열쇠)에 그 계정코드·계정 열쇠가 있거나, 줄이 모두 그 계정이면 그 계정. 모르면 "".
+ *  0.9.9: 실제 응답(2026-12-01)은 /sabm0109/bsfdetail_01, 요청 bsforw_key = 목록 줄의 key_forw, 줄 칸 cd_trade·nm_trade·mn_tr·key_forw. */
 export function openingAccountOf(key, rows, accounts) {
-  const vals = String(key || "").split("&").slice(1).map((kv) => kv.slice(kv.indexOf("=") + 1).trim());
+  const ps = String(key || "").split("&").slice(1).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1).trim()]);
+  const forw = ps.find(([k]) => k === "bsforw_key")?.[1];
+  if (forw) { const hit = accounts.filter((a) => a.forw && a.forw === forw); if (hit.length === 1) return hit[0].code; }
+  const vals = ps.map(([, v]) => v);
   const byVal = accounts.filter((a) => vals.includes(a.code) || (a.key && vals.includes(a.key)));
   if (byVal.length === 1) return byVal[0].code;
+  const forws = new Set((rows || []).map((r) => String(r?.key_forw ?? "").trim()).filter(Boolean));
+  if (forws.size === 1) { const f = [...forws][0], hit = accounts.filter((a) => a.forw === f); if (hit.length === 1) return hit[0].code; }
   const codes = new Set((rows || []).map((r) => String(r?.cd_acctit ?? "").trim()).filter(Boolean));
   if (codes.size === 1) { const c = [...codes][0]; if (accounts.some((a) => a.code === c)) return c; }
   return "";

@@ -218,11 +218,18 @@ describe("거래처별초기이월 계정별 거래처 값(0.9.7)", () => {
   const accts = openingAccounts(list);
   it("누를 계정은 계정코드마다 한 번, 화면 순서", () => {
     expect(accts.map((a) => a.code)).toEqual(["10300", "10800", "25300"]);
-    expect(accts[1]).toEqual({ code: "10800", name: "외상매출금", key: "200701011101010800" });
+    expect(accts[1]).toEqual({ code: "10800", name: "외상매출금", key: "200701011101010800", forw: "" });
   });
   it("요청 값의 계정코드·계정 열쇠로 어느 계정 것인지 안다", () => {
     expect(openingAccountOf("bsflist_02&gisu=2&cd_acctit=10800", [], accts)).toBe("10800");
     expect(openingAccountOf("tradelist&key_acctit=200701011101010300", [], accts)).toBe("10300");
+  });
+  it("실제 응답(0.9.9): 요청 bsforw_key = 목록 줄 key_forw, 줄의 key_forw", () => {
+    const a = openingAccounts([{ cd_acctit: "10300", key_forw: 199 }, { cd_acctit: "10800", key_forw: 201 }]);
+    expect(openingAccountOf("bsfdetail_01&gisu=2&bsforw_key=199&ty_year=0&cd_bjoh=0", [], a)).toBe("10300");
+    expect(openingAccountOf("bsfdetail_01&gisu=2", [{ key_forw: 201, cd_trade: "1", mn_tr: 5 }], a)).toBe("10800");
+    expect(openingAccountOf("bsfdetail_01&bsforw_key=999", [], a)).toBe("");
+    expect(captureKey("wehago_opening_trade", "/smarta/sabm0109/bsfdetail_01?gisu=2&bsforw_key=199&timestamp=1&cno_taxnum=4&cno=8&ccode=b&user_id=u&ym_insa=2026", "")).toBe("bsfdetail_01&gisu=2&bsforw_key=199");
   });
   it("요청 값에 없으면 줄이 모두 한 계정일 때만", () => {
     expect(openingAccountOf("tradelist&gisu=2", [{ cd_acctit: "25300", cd_trade: "1" }], accts)).toBe("25300");

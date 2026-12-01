@@ -11,8 +11,8 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 /** 거래처별로 나눠 볼 계정(앞 세 자리): 외상매출금·외상매입금·미지급금·예수금·미지급비용. */
 export const OPENING_BY_TRADE = ["108", "251", "253", "254", "262"];
 
-/** 위하고 계정별 거래처 값(확장 0.9.7)에서 금액으로 볼 칸 후보. 응답 모양을 받은 뒤 확정한다: 합이 초기이월과 원 단위로 같은 칸만 쓴다. */
-const TRADE_AMOUNT = ["mn_amt", "mn_forw", "mn_jan", "mn_janac", "mn_bal", "mn_balance", "tot"];
+/** 위하고 계정별 거래처 값(확장 0.9.7)에서 금액으로 볼 칸 후보. 실제 응답(2026-12-01)은 mn_tr. 응답 모양을 받은 뒤 확정한다: 합이 초기이월과 원 단위로 같은 칸만 쓴다. */
+const TRADE_AMOUNT = ["mn_tr", "mn_amt", "mn_forw", "mn_jan", "mn_janac", "mn_bal", "mn_balance", "tot"];
 
 /** 위하고 계정별 거래처 줄 → [{code, name, v}] (합이 amt 와 같은 금액 칸으로). 맞는 칸이 없거나 거래처코드 없는 금액 줄이 있으면 null. */
 export function wehagoTradeSplit(rows: RawRow[], amt: number): { code: string; name: string; v: number }[] | null {

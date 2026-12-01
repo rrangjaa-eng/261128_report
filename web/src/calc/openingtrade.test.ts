@@ -37,6 +37,10 @@ describe("위하고 계정별 거래처 값(확장 0.9.7)이 있으면 그것을
     expect(r.rows.find((x) => x.cd_acctit === "25300")).toEqual(opening[1]);
     expect(r.split).toEqual([{ account: "10800", trades: 2, amount: 300, from: "위하고" }]);
   });
+  it("실제 칸 mn_tr(0.9.9)", () => {
+    const w = new Map([["25300", [{ cd_trade: "00201", nm_trade: "라", key_forw: 210, mn_tr: 60 }, { cd_trade: "00202", nm_trade: "마", key_forw: 210, mn_tr: 30 }]]]);
+    expect(openingByTrade(opening, null, w).rows.filter((x) => x.cd_acctit === "25300").map((x) => [x.cd_trade, x.mn_amt])).toEqual([["00201", 60], ["00202", 30]]);
+  });
   it("합이 다르면 쓰지 않고 작년 분개장으로 넘어간다", () => {
     const w = new Map([["10800", [{ cd_trade: "00101", mn_amt: 250 }]]]);
     const prev = [T("20251101", "1", "10800", 300, 0, "A1", "가")];
