@@ -1339,3 +1339,13 @@ nav.rail .brand { text-align: left; align-self: stretch; }
 .own-figs .fig { border-left: 1px solid var(--line); border-top: 0; }
 .own-figs .fig:not([style*=none]):first-child { border-left: 0; }
 @media (max-width: 860px) { .pane .own-figs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+/* 보고서 목록(#reports/list) */
+.rep-list { margin-top: 0; }
+.rl-tbl { margin-top: 0; }
+.rl-tbl .rl-k b { font-weight: 600; }
+.rl-a { text-align: right; white-space: nowrap; width: 1%; }
+.rl-a .btn + .btn { margin-left: 6px; }
+.rl-st { font-size: 13px; font-weight: 600; }
+.rl-st.is-ok { color: var(--ok, #1d6b3a); } .rl-st.is-warn { color: var(--warn, #8a5a00); } .rl-st.is-bad { color: var(--bad, #a61b1b); } .rl-st.is-info { color: var(--muted); font-weight: 400; }
+.rl-tbl td:nth-child(2) { white-space: nowrap; }
+@media (max-width: 860px) { .rl-tbl .rl-k { grid-column: 1 / -1; } .rl-tbl .rl-a { order: 2; } .rl-tbl td:nth-child(3) { order: 3; grid-column: 1 / -1; } }

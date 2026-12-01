@@ -12,7 +12,7 @@ import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
-import { mountReport } from "./report/reportPage";
+import { mountReport, renderReportList } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
@@ -85,6 +85,13 @@ function toast(msg: string) {
 }
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
 const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(() => {}); };
+/** 보고서 목록 칸: 대표 주간·월간·연간·경영관리 보고의 기간·제출 상태. 안 낸 대표 보고 수를 메뉴에. */
+function drawReportList() {
+  const rows = reportPage.list();
+  $("report-list").innerHTML = renderReportList(rows);
+  shell.badge("reports", String(rows.filter((r) => r.open.startsWith("#report/") && r.tone !== "ok").length || ""));
+}
+addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
@@ -228,7 +235,7 @@ const recalc = makeRecalc([
     const low = six.length ? six.reduce((x, f) => (f.endExp < x.endExp ? f : x)) : null;
     await closing.setForecast(low ? { month: low.month, balance: low.endExp } : null).catch(() => {});
   } },
-  { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); } },
+  { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); drawReportList(); } },
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
