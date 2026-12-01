@@ -43,6 +43,23 @@ const legend = (items: { label: string; dashed?: boolean; fill?: string; tick?: 
   }).join("");
 };
 
+/** 글자 자리(11px 글꼴 기준 어림): 한글 11px, 그 밖 6.5px. y 는 글자 바닥선. */
+interface Box { x0: number; x1: number; y0: number; y1: number }
+const textW = (t: string) => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e80 ? 11 : 6.5), 0);
+function box(x: number, y: number, t: string, anchor: "start" | "end"): Box {
+  const w = textW(t);
+  return anchor === "start" ? { x0: x - 2, x1: x + w + 2, y0: y - 11, y1: y + 3 } : { x0: x - w - 2, x1: x + 2, y0: y - 11, y1: y + 3 };
+}
+const overlap = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+/** 선분이 글자 자리를 지나는지(선분을 잘게 나눠 점으로 본다). */
+function hitSeg(b: Box, [x1, y1, x2, y2]: [number, number, number, number]) {
+  const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2));
+  for (let i = 0; i <= n; i++) { const x = x1 + ((x2 - x1) * i) / n, y = y1 + ((y2 - y1) * i) / n; if (x >= b.x0 && x <= b.x1 && y >= b.y0 - 1 && y <= b.y1 + 1) return true; }
+  return false;
+}
+/** 글자 뒤 흰 테(선이 가까이 지나도 글자가 읽히게). */
+const HALO = ` paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"`;
+
 export interface LineSeries { label: string; values: (number | null)[]; dashed?: boolean }
 /**
  * 꺾은선(돈의 흐름). x 는 칸 이름, series[0] 은 확정(검정 실선), 그다음은 예상(회색 점선).
@@ -75,10 +92,20 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
   // 끝 이름표가 겹치면 위아래로 13px 띄운다.
   ends.sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
-  const endText = ends.map((e) => `<text x="${e.x}" y="${e.y}" fill="${e.dashed ? MID : INK}" font-weight="${e.dashed ? 400 : 700}">${e.text}</text>`).join("");
+  const endText = ends.map((e) => `<text x="${e.x}" y="${e.y}" fill="${e.dashed ? MID : INK}" font-weight="${e.dashed ? 400 : 700}"${HALO}>${e.text}</text>`).join("");
+  // 가장 낮은 곳 이름표: 선·기준선·끝 이름표와 겹치지 않는 자리를 차례로 찾는다(사용자 2026-12-01 「선의 글씨와 차트 글씨가 겹치지 않게」).
+  const segs: [number, number, number, number][] = [];
+  for (const s of o.series) { let prev: [number, number] | null = null; s.values.forEach((v, i) => { const p: [number, number] | null = v == null ? null : [X(i), Y(v)]; if (p && prev) segs.push([prev[0], prev[1], p[0], p[1]]); prev = p; }); }
+  if (o.floor) segs.push([pl, Y(o.floor.value), W - pr, Y(o.floor.value)]);
+  for (const t of ticks) segs.push([pl, Y(t), W - pr, Y(t)]);   // 옅은 격자선도 피한다
+  const endBoxes = ends.map((e) => box(e.x, e.y, e.text, "start"));
   const low = o.low && o.series[0].values[o.low.i] != null
     ? (() => { const v = o.series[0].values[o.low!.i]!; const x = X(o.low!.i), y = Y(v); const right = x < W / 2;
-        return `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${x + (right ? 8 : -8)}" y="${y + 16}" text-anchor="${right ? "start" : "end"}" fill="${INK}">${esc(o.low!.text)}</text>`; })()
+        const sides: ("start" | "end")[] = right ? ["start", "end"] : ["end", "start"];
+        const tries = [16, -9, 22, -15, 28, -21, 34, -27, 40, -33].flatMap((dy) => sides.map((a) => ({ dx: a === "start" ? 8 : -8, dy, a })));
+        const ok = (b: Box) => b.y0 >= pt - 4 && b.y1 <= H - pb - 2 && b.x0 >= pl && b.x1 <= W && !segs.some((g) => hitSeg(b, g)) && !endBoxes.some((e) => overlap(b, e));
+        const pick = tries.find((t) => ok(box(x + t.dx, y + t.dy, o.low!.text, t.a))) ?? tries[0];
+        return `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="${x + pick.dx}" y="${y + pick.dy}" text-anchor="${pick.a}" fill="${INK}"${HALO}>${esc(o.low!.text)}</text>`; })()
     : "";
   // 최소 보유현금 같은 기준선: 굵은 회색 점선(데이터 선 밑에 깔림).
   const floor = o.floor ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(o.floor.value)}" y2="${Y(o.floor.value)}" stroke="${LIGHT}" stroke-width="3" stroke-dasharray="2 3"/>` : "";

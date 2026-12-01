@@ -1,5 +1,5 @@
 // 대표 주간·월간·연간, 팀장 월간 보고서. 한국 회사 결재 보고서 양식:
-// 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요지 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임 · 끝.
+// 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요약 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임(끝. 없음, 사용자 2026-12-01)
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { expectedCarry, hasBudget, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, sum, topBottomProfit, withExpected, type Projection } from "./derive";
@@ -78,7 +78,7 @@ export function expectedByCat(xs: ExpectedItem[]): CatSum[] {
 }
 
 // ───────── 문서 틀 ─────────
-// 대표가 한 장에서 알아보게: 첫 장 "보고 요지" 표가 대표의 질문에 답(금액 + 판단)하고, 아래 항목은 그 근거 표.
+// 대표가 한 장에서 알아보게: 첫 장 "보고 요약" 표가 대표의 질문에 답(금액 + 판단)하고, 아래 항목은 그 근거 표.
 // 금액은 "4억 4,770만"처럼 억·만 원으로(정확한 원 단위는 누르면 본인 확인표에서 본다).
 
 /** 2026. 11. 30. */
@@ -126,8 +126,8 @@ export function paper(o: Paper): string {
   const { m } = o;
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th>${o.approve.map((a) => `<th>${a}</th>`).join("")}</tr><tr>${o.approve.map(() => `<td></td>`).join("")}</tr></table>`;
   const att = o.attach.length
-    ? `<div class="attach"><span class="attach-h">붙임</span><ol>${o.attach.map((a, i) => `<li>${i + 1}. ${a.title} 1부.${i === o.attach.length - 1 ? `<span class="end">끝.</span>` : ""}</li>`).join("")}</ol></div>`
-    : `<p class="end-only">끝.</p>`;
+    ? `<div class="attach"><span class="attach-h">붙임</span><ol>${o.attach.map((a, i) => `<li>${i + 1}. ${a.title} 1부.</li>`).join("")}</ol></div>`
+    : "";
   const annex = o.attach.map((a, i) => `<section class="annex"><p class="annex-h">붙임 ${i + 1}</p><h2 class="annex-title">${a.title}</h2>${a.body}</section>`).join("");
   return `<article class="doc kdoc">
 ${o.lead ?? ""}<div class="kdoc-top">${approve}</div>
@@ -137,7 +137,7 @@ ${o.lead ?? ""}<div class="kdoc-top">${approve}</div>
 <tr><th>수신</th><td>${o.to}</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>보고 기간</th><td>${o.period}</td><th>금액 단위</th><td>${o.unit ?? "억·만 원"}</td></tr>
 </table>
-<section class="gist-sec gist-box"><h2>보고 요지</h2>${o.gist}</section>
+<section class="gist-sec gist-box"><h2>보고 요약</h2>${o.gist}</section>
 ${o.body}
 ${o.pending ? `<p class="note">* 표시는 잠정 숫자. 장부 값 그대로이며(추정·보정 없음), 달이 안 끝났거나 비용 전표가 아직 들어오는 중이라 바뀔 수 있음.</p>` : ""}
 ${att}
@@ -155,7 +155,7 @@ const edRow = (kind: EditKind, key: string | null | undefined) => (key ? ` data-
 const edTag = (m: ReportModel, kind: EditKind, key: string | null | undefined, ...fields: string[]) =>
   key && fields.some((f) => m.edited?.has(editId(kind, key, f))) ? `<sup class="ed no-print">고침</sup>` : "";
 
-/** 보고 요지 표: 확인할 것(대표가 궁금한 것) | 판단(굵게) + 까닭(작게) | 금액. 질문 순서 = 본문 항목 순서. */
+/** 보고 요약 표: 확인할 것(대표가 궁금한 것) | 판단(굵게) + 까닭(작게) | 금액. 질문 순서 = 본문 항목 순서. */
 interface QRow { q: string; a: string; amt: string; strong?: boolean }
 /** 답을 판단 한 마디와 까닭으로 나눈다: 맨 앞 <b>…</b> 또는 14자 이하 첫 문장이 판단. 그보다 길면 답 전체가 판단. */
 export function verdictSplit(a: string): string {
@@ -348,7 +348,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
 
 const teamChart = (m: ReportModel) => !hasTargets(m) ? "" : bulletChart({ label: "팀별 올해 실적 누계와 목표",
   rows: m.teams.map((t) => ({ name: t.name, value: t.actualYtd, target: t.targetYtd, note: `${ratio(t.actualYtd, t.targetYtd)}% · ${short(t.actualYtd)}` })) });
-const teamJudge = (a: number, t: number) => (!t ? "목표 없음" : a >= t ? "목표 넘음" : a >= t * 0.9 ? "조금 부족" : "<b>부족</b>");
+const teamJudge = (a: number, t: number) => (!t ? "목표 없음" : a >= t ? "목표 넘음" : a >= t * 0.9 ? "조금 부족" : `<b class="bad">부족</b>`);
 /** 달성률: 목표가 없으면 "–" */
 const rate100 = (a: number, t: number) => (t ? `${ratio(a, t)}%` : "–");
 /** "목표(…)의 n%." — 목표가 없으면 "목표 없음." */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { withHistory, weekSnap, monthSnap, forecastCheck, type History } from "./reportPage";
+import { withHistory, weekSnap, monthSnap, forecastCheck, reportBar, type History } from "./reportPage";
 import { makeSample } from "../mock/sample";
 import { renderCeoWeek, renderCeoMonth, renderCeoYear, renderTeam } from "./docs";
 
@@ -100,5 +100,38 @@ describe("지난 보고 보기(사용자 2026-12-01)", () => {
       expect(h).not.toContain("이달 목표");
     }
     expect(renderCeoMonth(m, { added: new Set() })).not.toContain(PAST_NOTE);
+  });
+});
+
+describe("보고서 조작 줄(사이트 디자인 2026-12-01)", () => {
+  const opts = [{ value: "", label: "11월(지금)" }, { value: "2026-10", label: "10월" }, { value: "2026-10/p", label: "10월 인쇄본" }, { value: "2026-09", label: "9월" }];
+  it("← 보고서 목록 · 종류 · ◀ 기간 ▶ · 상태 · 수정 · PDF·인쇄", () => {
+    const h = reportBar({ tab: "report", screen: "month", periodId: "report-period", options: opts, sel: "", state: "<b>지금 보고</b>", edit: false, printId: "report-print" });
+    expect(h).toContain(`href="#reports/list"`);
+    expect(h).toContain(`<a href="#report/month" aria-pressed="true">월간</a>`);
+    expect(h).toContain(`data-step="report-period|2026-10"`);            // ◀ = 더 지난 달
+    expect(h).toMatch(/data-step="report-period\|" aria-label="다음 기간" disabled/);   // 지금이 가장 최근
+    expect(h).toContain(`id="report-edit" aria-pressed="false">수정<`);
+    expect(h).toContain(`id="report-print">PDF·인쇄<`);
+  });
+  it("◀▶는 인쇄본을 건너뛰고, 인쇄본을 보는 중이면 옆 칸으로", () => {
+    const a = reportBar({ tab: "report", screen: "month", periodId: "p", options: opts, sel: "2026-10", state: "" });
+    expect(a).toContain(`data-step="p|2026-09"`);
+    const b = reportBar({ tab: "report", screen: "month", periodId: "p", options: opts, sel: "2026-10/p", state: "" });
+    expect(b).toContain(`data-step="p|2026-09"`); expect(b).toContain(`data-step="p|2026-10"`);
+  });
+  it("수정·인쇄를 빼면 단추가 없다", () => {
+    const h = reportBar({ tab: "mgmt", screen: "week", state: "x", edit: null, printId: null });
+    expect(h).not.toContain("report-edit"); expect(h).not.toContain("PDF·인쇄"); expect(h).toContain("경영관리 보고");
+  });
+});
+
+describe("문서: 「보고 요약」 이름, 맨 아래 「끝.」 없음(사용자 2026-12-01)", () => {
+  it("주간·월간·연간·팀장", () => {
+    const m = makeSample(), st = { added: new Set<string>() };
+    for (const h of [renderCeoWeek(m, st), renderCeoMonth(m, st), renderCeoYear(m, st), renderTeam(m, m.teams[0]!.id)]) {
+      expect(h).toContain("<h2>보고 요약</h2>");
+      expect(h).not.toContain("끝.");
+    }
   });
 });

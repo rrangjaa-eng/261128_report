@@ -16,7 +16,7 @@ describe("문서 공통 양식", () => {
     expect(d.html).toContain("<th>금액 단위</th><td>원</td>");
     expect(d.html).not.toContain("(금액:");
   });
-  it("보고 요지: 상자 + [확인할 것 | 판단 | 금액], 판단 한 마디는 굵게·까닭은 작게", () => {
+  it("보고 요약: 상자 + [확인할 것 | 판단 | 금액], 판단 한 마디는 굵게·까닭은 작게", () => {
     const h = renderCeoWeek(makeSample(), { added: new Set() });
     expect(h).toContain(`<section class="gist-sec gist-box">`);
     expect(h).toContain("<th>확인할 것</th><th>판단</th>");
