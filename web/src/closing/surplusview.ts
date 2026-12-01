@@ -26,7 +26,7 @@ const signed = (n: number | null) => (n === null ? "" : n === 0 ? "0원" : `${n 
 /** 위하고 결산 화면(재무상태표·이익잉여금처분계산서) ↔ 장부 대조. 다른 줄을 먼저 보이고, 같은 줄은 접어 둔다. 받은 것이 없으면 보류 한 줄. */
 export function closeChecksHtml(list: CloseCompare[]): string {
   const head = `<h4 data-sec="위하고 대조">근거: 위하고 결산 화면과 장부 대조</h4>`;
-  if (!list.length) return `${head}<p>${tag("보류", "is-check")} 위하고 재무상태표·이익잉여금처분계산서를 아직 받지 않았습니다. 확장 0.10.0 이상으로 업데이트한 뒤 「지금 모으기」를 누르면 올해·작년 것을 받아 장부와 줄마다 맞춰 봅니다.</p>`;
+  if (!list.length) return `${head}<p>${tag("보류", "is-check")} 위하고 재무상태표·이익잉여금처분계산서를 아직 받지 않았습니다. 확장 0.10.1 이상으로 업데이트한 뒤 「지금 모으기」를 누르면 올해·작년 것을 받아 장부와 줄마다 맞춰 봅니다.</p>`;
   const row = (l: CloseLine) => `<tr><td class="lbl">${esc(l.label)}${l.note ? `<br><span class="meta">${esc(l.note)}</span>` : ""}</td><td class="n">${won(l.wehago)}</td><td class="n">${won(l.ledger)}</td><td class="n">${l.diff ? signed(l.diff) : ""}</td><td>${l.same === null ? tag("못 견줌", "is-check") : l.same ? tag("같음") : tag("다름", "is-check")}</td></tr>`;
   const thead = `<thead><tr><th>항목</th><th class="n">위하고</th><th class="n">장부</th><th class="n">차이(위하고 − 장부)</th><th>판정</th></tr></thead>`;
   const one = (c: CloseCompare) => {

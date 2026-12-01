@@ -2,7 +2,7 @@
 // 확장 0.10.0 「지금 모으기」가 올해·작년 두 해를 받아 조각 열쇠 year=YYYY 로 둔다(extension/src/collect.js closing).
 // 장부가 기준이다: 다르면 위하고 화면이 아니라 장부(분개장·초기이월)를 먼저 의심하지 않고, 차이를 그대로 보인다.
 //  · 재무상태표: 계정코드 앞 세 자리 묶음마다 위하고 금액 ↔ 장부 잔액(정상 방향). 이익잉여금 묶음(375~378)은 한 줄로 합치고 장부 쪽에 그해 손익을 더한다
-//    (결산 전 위하고 재무상태표는 당기순이익을 미처분이익잉여금에 넣어 보인다). 금액 칸: 왼쪽(mn_bungae_left)이 있으면 왼쪽, 없으면 오른쪽
+//    (결산 전 위하고 재무상태표는 당기순이익을 미처분이익잉여금에 넣어 보인다). 금액 칸: 왼쪽(mn_bungae_left)이 0이 아니면 왼쪽, 비거나 0이면 오른쪽(차감 계정은 왼쪽 0 그대로)
 //    (옛 ceo_report/reconcile.py bs_balances, 2026-11-15 실제 화면: 차량운반구 왼쪽 취득가·오른쪽 0, 감가상각누계액 왼쪽 누계).
 //  · 처분계산서: 줄 이름(Ⅰ~Ⅳ, 전기이월·당기순이익 등 서식의 고정 항목)으로 읽어 장부로 계산한 처분계산서와 견준다. 계정 자료가 아니라 서식 줄이라 이름으로 읽는다.
 //    금액은 mn_cal(합계 줄), 없으면 mn_sq(옛 wehago_raw.py 와 같음).
@@ -69,7 +69,9 @@ export function readBalanceSheet(rows: RawRow[]) {
   for (const r of rows) {
     const code = str(r.cd_acctit), name = str(r.nm_acctit).replace(/\s+/g, "");
     const left = amt(r.mn_bungae_left), right = amt(r.mn_bungae_right ?? r.mn_bungae);
-    const v = left !== null ? left : right;
+    // 왼쪽이 비거나 0이면 오른쪽(예전 대조와 같음). 차감 계정(누계액·충당금)은 오른쪽이 장부가액(순액)일 수 있어 왼쪽 0을 그대로 쓴다.
+    const contra = /누계|충당금/.test(name);
+    const v = left !== null && (left !== 0 || contra) ? left : right ?? left;
     if (/^(자산총계|부채총계|자본총계|부채와자본총계|부채및자본총계)$/.test(name)) { if (v !== null) totals.set(name.replace("부채및자본총계", "부채와자본총계"), v); continue; }
     const g = groupOf(code);
     if (!g) continue; // 묶음 제목 줄(유동자산 등)
@@ -126,7 +128,7 @@ export interface SurplusRead {
   transfer: number | null; appropriated: number | null; reserve: number | null; dividend: number | null; voluntary: number | null; next: number | null;
   other: string[];
 }
-const ROMAN = /^(Ⅰ|Ⅱ|Ⅲ|Ⅳ|I{1,3}|IV)\.?/;
+const ROMAN = /^(Ⅰ|Ⅱ|Ⅲ|Ⅳ|IV|I{1,3})\.?/;
 /** 처분계산서 줄 → 항목 값. 서식의 고정 항목만 읽고, 모르는 줄 이름(금액 0 이 아닌 것)은 other 에 남긴다. */
 export function readSurplusStatement(rows: RawRow[]): SurplusRead {
   const r: SurplusRead = { date: "", carried: null, interim: null, netIncome: null, unappropriated: null, transfer: null, appropriated: null, reserve: null, dividend: null, voluntary: null, next: null, other: [] };
