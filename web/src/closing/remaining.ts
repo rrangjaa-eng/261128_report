@@ -1,0 +1,95 @@
+// 연말 어림의 「남은 달 예상」(설계 순서 3, 사용자 승인 2026-12-01).
+// 끝난 달까지는 장부 그대로 두고, 남은 달만 예상해 더한다(예전: 끝난 달까지를 12달로 늘림 — 행사 매출은 달마다 달라 12월이 평균과 다르면 그대로 틀림).
+//   매출 = 인트라넷 견적(견적금액, 없으면 사전견적) − 그 프로젝트의 장부 매출. 프로젝트 코드로만 잇는다.
+//   원가 = 그 프로젝트의 장부에 아직 없는 지급 요청(부가세 포함 원문 ÷ 1.1). 「실행가」를 고르면 남은 실행가(실행가 − 장부 원가 − 요청)도 더한다.
+//   판관비 = 끝난 마지막 달의 장부 판관비(감가상각비 뺌 — 한 해 금액을 따로 넣으므로) × 남은 달 수. 자금 예상의 「직전 달 실제」와 같은 규칙.
+//   영업외 손익은 예상하지 않는다(장부 그대로).
+// 넣는 프로젝트: 견적과 행사일이 있고, 끝나지 않았고(관리팀·대표 승인 전), 행사일이 그해 안이며 끝난 달 말일의 180일 전 이후, 남은 매출이 100,000원 넘는 것
+// (현황의 「계산서 안 낸 매출」과 같은 기준, report/fromCalc.ts).
+import { inGroup } from "../calc/accounts";
+import type { JournalLine } from "../calc/journal";
+import type { Project, ProjectResults } from "../calc/projects";
+import type { BudgetRow } from "../calc/budget";
+import { addDays } from "../calc/util";
+import { groupOf } from "./classify";
+
+export type CostBasis = "요청" | "실행가";
+export interface RemainProject {
+  code: string; name: string; eventDate: string; quote: number; quoteFrom: string; booked: number;
+  /** 남은 매출 = 견적 − 장부 매출. */
+  revenue: number;
+  /** 장부에 없는 지급 요청(공급가). */
+  requested: number;
+  /** 남은 실행가(실행가 − 장부 원가 − 요청, 0 아래는 0). 실행가를 모르면 null. */
+  budgetLeft: number | null;
+  /** 계산에 넣은 원가. */
+  cost: number;
+}
+export interface Remaining {
+  /** 예상: 남은 달을 견적·요청·직전 달로 셈. 늘림: 인트라넷 자료가 없어 예전처럼 12달로 늘림. 없음: 남은 달이 없음(12월 말 기준). */
+  method: "예상" | "늘림" | "없음";
+  /** 끝난 달 말일(장부를 센 마지막 날)과 남은 달 수. */
+  basis: string; months: number;
+  revenue: number; cogs: number; sga: number;
+  /** 판관비 근거: 끝난 마지막 달과 그 달 금액(감가상각비 뺌). */
+  sgaMonth: number; sgaMonthly: number;
+  costBasis: CostBasis;
+  projects: RemainProject[];
+  /** 견적은 있는데 행사일을 몰라 넣지 못한 프로젝트 수. */
+  noDate: number;
+}
+
+const VAT = 1.1, MIN_REST = 100_000, OLD_DAYS = 180;
+
+export function remainingForecast(i: {
+  year: number; basis: string; lines: JournalLine[]; projects: Project[]; res: ProjectResults | null; budget: BudgetRow[]; costBasis: CostBasis;
+}): Remaining {
+  const bm = Number(i.basis.slice(4, 6)), months = Number(i.basis.slice(0, 4)) === i.year ? 12 - bm : 0;
+  const empty = { basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0 };
+  if (months <= 0) return { ...empty, method: "없음" };
+  if (!i.res || !i.projects.length) return { ...empty, method: "늘림" };
+
+  const mm = i.basis.slice(0, 6);
+  const sgaMonthly = i.lines.filter((l) => l.date.slice(0, 6) === mm && l.date <= i.basis && groupOf(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation"))
+    .reduce((n, l) => n + l.debit - l.credit, 0);
+
+  const byCode = new Map(i.projects.map((p) => [p.code, p])), bRow = new Map(i.budget.map((b) => [b.code, b]));
+  const yearEnd = `${i.year}1231`, oldest = addDays(i.basis, -OLD_DAYS);
+  const projects: RemainProject[] = [];
+  let noDate = 0;
+  for (const r of i.res.projects) {
+    const p = byCode.get(r.code), b = bRow.get(r.code);
+    if (!p || p.quote === null || b?.closed) continue;
+    const rest = p.quote - r.whole.revenue;
+    if (rest <= MIN_REST) continue;
+    if (!p.eventDate) { noDate++; continue; }
+    if (p.eventDate > yearEnd || p.eventDate < oldest) continue;
+    const requested = Math.round(r.pending.amount / VAT);
+    const budgetLeft = b && b.remain !== null ? Math.max(0, Math.round(b.remain)) : null;
+    projects.push({ code: r.code, name: p.name, eventDate: p.eventDate, quote: p.quote, quoteFrom: p.quoteFrom ?? "견적금액", booked: Math.round(r.whole.revenue),
+      revenue: Math.round(rest), requested, budgetLeft, cost: requested + (i.costBasis === "실행가" ? budgetLeft ?? 0 : 0) });
+  }
+  projects.sort((a, b) => b.revenue - a.revenue);
+  const sum = (f: (p: RemainProject) => number) => projects.reduce((n, p) => n + f(p), 0);
+  return { ...empty, method: "예상", revenue: sum((p) => p.revenue), cogs: sum((p) => p.cost), sga: Math.round(sgaMonthly) * months, sgaMonthly: Math.round(sgaMonthly), projects, noDate };
+}
+
+/** 예상과 실제 대조 ②: 달마다 그달의 연말 어림을 한 줄씩 남긴다(같은 달에 다시 계산하면 덮어씀). */
+export interface EstimateLog { year: number; month: string; day: string; basis: string; method: Remaining["method"]; revenue: number; pretax: number; base: number; payable: number; dep: number }
+export function logEstimate(prev: EstimateLog[] | undefined, e: EstimateLog): EstimateLog[] {
+  const rest = (prev ?? []).filter((x) => !(x.year === e.year && x.month === e.month));
+  return [...rest, e].sort((a, b) => (a.year - b.year) || a.month.localeCompare(b.month));
+}
+
+/** 예상과 실제 대조 ①: 같은 계산(세전이익 → 세무조정 → 과세표준 → 산출세액)을 작년 장부에 돌린 값과 작년 신고서 칸. 감면·공제는 그해 답이 없어 견주지 않는다. */
+export interface BackRow { label: string; calc: number | null; filed: number | null; note: string }
+export function backtestRows(calc: { pretax: number; base: number; computed: number; local: number } | null, filed: { bookPretax?: number; base?: number; computed?: number; total?: number; local?: number } | null): BackRow[] {
+  const f = (v: number | undefined) => (typeof v === "number" ? v : null);
+  return [
+    { label: "세전이익(장부)", calc: calc?.pretax ?? null, filed: f(filed?.bookPretax), note: "작년 분개장 1~12월 손익" },
+    { label: "과세표준", calc: calc?.base ?? null, filed: f(filed?.base), note: "세전이익 + 장부로 셀 수 있는 세무조정" },
+    { label: "산출세액", calc: calc?.computed ?? null, filed: f(filed?.computed), note: "과세표준 × 그해 세율 구간" },
+    { label: "지방소득세", calc: calc?.local ?? null, filed: f(filed?.local), note: "산출세액의 10%" },
+    { label: "총부담세액", calc: null, filed: f(filed?.total), note: "보류: 작년 감면·공제 답이 없어 계산하지 않음" },
+  ];
+}
