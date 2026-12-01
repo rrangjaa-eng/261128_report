@@ -72,7 +72,7 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
 }
 
 // ───────── 인쇄 문서(사용자 2026-11-30 「인쇄해서 대표에게 전달할 수도」) ─────────
-// 업무 보고와 같은 결재 양식: 결재란 · 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 · 흑백(끝. 없음, 사용자 2026-12-01).
+// 업무 보고와 같은 결재 양식: 결재란 · 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 · 끝. 흑백.
 
 const nf = (v: number) => v.toLocaleString("ko-KR");
 /** 시간 줄 아래 펼쳐 보는 전표별 목록. 화면에서만(인쇄는 시간 요약만, 사용자 2026-12-01 선택). */
@@ -109,5 +109,6 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
 </table>
 <section class="gist-sec"><h2>요지</h2>${gist}<p class="note">시각이 남는 기록만 셉니다: 분개장 입력 일시, 할 일 등록·완료를 누른 시각, 일지를 적은 시각, 대량이체 처리·대표 보고 작성·근거 대조 시각. 통화·회의·확인만 한 일은 들어가지 않습니다.</p></section>
 ${body.join("\n")}
+<p class="end-only">끝.</p>
 </article>`;
 }
