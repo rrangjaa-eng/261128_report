@@ -23,6 +23,7 @@ export const NEEDS: Record<string, Change[]> = {
   "지급": ["data", "payouts"],                              // 대량이체: 자금계획 원문 + 금요일 출금 체크
   "업무일지": ["data", "fixes"],                            // 지급요청 사실(직접 넣은 지급요청일)·장부 전표
   "점검": ["data", "fixes"],                                // 현황 정합성 점검(프로젝트 잇기가 연결 수에 듦)
+  "비용표": ["data"],                                       // 분개장·시산표만 씀
   "결산": ["data"],                                         // 장부·시산표·초기이월만 씀. 결산 답은 결산 칸이 스스로 다시 그림
   "본인 확인표": ["data", "fixes", "settings", "payouts"],
   "대표 보고": ["data", "fixes", "settings", "payouts", "closing"],
@@ -35,6 +36,7 @@ export const RECALC_PAGES: Record<string, string[]> = {
   own: ["본인 확인표"],
   report: ["대표 보고"],
   mgmt: ["대표 보고"],            // 경영관리 보고는 대표 보고와 같은 모델로 함께 그린다(reportPage.show)
+  cost: ["비용표"],
   log: ["업무일지"],
   pay: ["지급"],
   closing: ["결산"],
