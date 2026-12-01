@@ -54,10 +54,32 @@ describe("법령 중계", () => {
     const f = fake();
     await mk(f)({ law: "조세특례제한법", jo: 29, sub: 8 });
     const keys = f.calls.map((u) => [...new URL(u).searchParams.keys()].sort().join(","));
-    expect(keys[0]).toBe("OC,display,query,target,type");
+    expect(keys[0]).toBe("OC,display,page,query,target,type");
     expect(keys[1]).toBe("JO,MST,OC,target,type");
     expect(new URL(f.calls[0]).searchParams.get("query")).toBe("조세특례제한법");
     expect(f.calls.every((u) => u.startsWith("https://www.law.go.kr/DRF/"))).toBe(true);
+  });
+  it("이름이 꼭 같은 법령이 첫 쪽에 없으면 다음 쪽까지 찾는다(상법)", async () => {
+    const others = Array.from({ length: 100 }, (_, i) => ({ 법령명한글: `통상법${i}`, 법령일련번호: String(1000 + i), 시행일자: "20260101" }));
+    const pages = { 1: { LawSearch: { totalCnt: "130", page: "1", law: others } },
+      2: { LawSearch: { totalCnt: "130", page: "2", law: [{ 법령명한글: "상법 시행령", 법령일련번호: "8", 시행일자: "20260101" }, { 법령명한글: "상법", 법령일련번호: "9", 시행일자: "20260101" }] } } };
+    const calls = [];
+    const fetchImpl = async (u) => {
+      calls.push(String(u));
+      const q = new URL(u).searchParams;
+      const body = String(u).includes("lawSearch.do") ? pages[q.get("page")] : ARTICLE;
+      return { ok: true, status: 200, json: async () => body };
+    };
+    const r = await makeLawProxy({ oc: "x", fetchImpl, now: () => NOW })({ law: "상법", jo: 458 });
+    expect(calls.filter((u) => u.includes("lawSearch.do")).length).toBe(2);
+    expect(r.mst).toBe("9");
+  });
+  it("모든 쪽에 없으면 쪽 끝에서 멈추고 404", async () => {
+    const calls = [];
+    const fetchImpl = async (u) => { calls.push(String(u)); return { ok: true, status: 200, json: async () => ({ LawSearch: { totalCnt: "1", law: { 법령명한글: "통상법", 법령일련번호: "1" } } }) }; };
+    const r = await makeLawProxy({ oc: "x", fetchImpl, now: () => NOW })({ law: "상법", jo: 458 });
+    expect(r.status).toBe(404);
+    expect(calls.length).toBe(1);
   });
   it("허용 목록 밖 이름·잘못된 번호는 400, 아무것도 안 보냄", async () => {
     const f = fake();

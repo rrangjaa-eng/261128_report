@@ -9,6 +9,7 @@ const BASE = "https://www.law.go.kr/DRF/";
 export const LAWS = ["법인세법", "법인세법 시행령", "법인세법 시행규칙", "조세특례제한법", "조세특례제한법 시행령",
   "소득세법", "소득세법 시행령", "상법", "지방세법", "국민건강보험법 시행령", "노인장기요양보험법 시행령"];
 
+const SEARCH_PAGES = 10;
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const squash = (s) => String(s ?? "").replace(/\s/g, "");
 
@@ -84,12 +85,22 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
     const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(now())).replace(/-/g, "");
     let result;
     try {
-      const found = await getJson("lawSearch.do", { query: law, display: "20" });
+      // 검색은 이름에 그 글자가 들어간 법령을 모두 준다(「상법」 → 통상법·해상법·상법 시행령 …).
+      // 이름이 꼭 같은 것이 첫 쪽에 없을 수 있으므로 쪽을 넘기며 찾는다(한 쪽 100건, 최대 SEARCH_PAGES 쪽).
       const cands = [];
-      for (const d of walk(found)) {
-        const mst = d["법령일련번호"] ?? d["MST"];
-        if (squash(d["법령명한글"] ?? d["법령명"]) === squash(law) && mst)
-          cands.push({ mst: String(mst), effective: String(d["시행일자"] ?? "") });
+      let found;
+      for (let page = 1; page <= SEARCH_PAGES; page++) {
+        found = await getJson("lawSearch.do", { query: law, display: "100", page: String(page) });
+        let items = 0, total = NaN;
+        for (const d of walk(found)) {
+          if (d["totalCnt"] !== undefined) total = Number(d["totalCnt"]);
+          if (d["법령명한글"] === undefined && d["법령명"] === undefined) continue;
+          items++;
+          const mst = d["법령일련번호"] ?? d["MST"];
+          if (squash(d["법령명한글"] ?? d["법령명"]) === squash(law) && mst)
+            cands.push({ mst: String(mst), effective: String(d["시행일자"] ?? "") });
+        }
+        if (cands.length || items < 100 || (Number.isFinite(total) && page * 100 >= total)) break;
       }
       if (!cands.length && [...walk(found)].some((d) => /검증에\s*실패/.test(String(d.result ?? d.msg ?? ""))))
         return { status: 403, error: "법령정보센터가 이 요청을 허용하지 않음 — open.law.go.kr 에서 이 OC 에 사이트 주소(도메인)나 이 PC 의 공인 IP 를 등록해 주세요 (" + describe(found) + ")" };

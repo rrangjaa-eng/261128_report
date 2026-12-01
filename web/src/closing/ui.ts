@@ -1,7 +1,8 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
+import { logEstimate, type EstimateLog } from "./remaining";
 import type { Backend, Captures } from "../localstore";
-import { answersFor, buildClosing, storeAnswers, type ClosingAnswers } from "./build";
+import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renderClosing, type Part } from "./view";
 import type { ClosingModel } from "./build";
 import { buildTaxes, renderTaxes } from "./taxes";
@@ -19,7 +20,7 @@ export function importAnswers(kind: string, text: string, year: number): { answe
   return { answers: {}, note: "모르는 파일 종류입니다.", clear: [] };
 }
 
-const ANSWERS = "closing-answers", ARTICLES = "closing-articles", RULES = "closing-rules", WATCH = "closing-lawwatch";
+const ANSWERS = "closing-answers", ARTICLES = "closing-articles", RULES = "closing-rules", WATCH = "closing-lawwatch", ESTLOG = "closing-estlog";
 
 /** 저장해 둔 세법 확인 값·조문 기록을 읽어 계산에 쓰게 한다(rules.ts setRuleState). */
 export async function loadRuleState(b: Backend): Promise<{ confirms: Confirms; watch: WatchStore | undefined }> {
@@ -47,7 +48,7 @@ export async function confirmRules(
 }
 const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
 /** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
-const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k);
+const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k);
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -104,13 +105,15 @@ export async function confirmArticle(b: Backend, r: { law: string; jo: number; s
 const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, "");
 
 /** 칸 하나를 만든다(이벤트는 한 번만 붙임). show(자료) 로 다시 그린다. */
-/** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 더 낼 돈」을 같이 바꾸려고). */
+/** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 추가 납부세액」을 같이 바꾸려고). */
 export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}) {
   let captures: Captures = {};
   let today = todaySeoul();
   let part: Part = "tax";
   let model: ClosingModel | null = null;
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
+  // 본인 확인표가 계산한 6개월 자금 전망의 가장 낮은 잔액(배당 판단 「함께 본 것」). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
+  let forecastLow: ClosingExt["forecastLow"] = null;
   type F = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const fieldsIn = (root: ParentNode) => Array.from(root.querySelectorAll<F>("[data-q]"));
 
@@ -123,14 +126,22 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const stored = await loadAnswers(backend);
     const rs = await loadRuleState(backend);
     let m;
-    try { m = buildClosing(captures, stored, today); }
+    const mc = await backend.get("minCash").catch(() => null); // 자금 화면에서 정한 최소 보유현금(ownPage MIN_CASH)
+    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     let payHtml: string;
     try { payHtml = renderTaxes(buildTaxes(captures, today, m.schedule)); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
-    el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy));
+    // 예상과 실제 대조: 한 해가 안 끝난 장부일 때 그달의 연말 어림을 한 줄 남긴다(같은 달은 마지막 값, 값이 같으면 다시 쓰지 않음).
+    let log = ((await backend.get(ESTLOG).catch(() => undefined)) as EstimateLog[] | undefined) ?? [];
+    if (m.remain.method !== "없음") {
+      const e: EstimateLog = { year: m.st.year, month: today.slice(0, 6), day: today, basis: m.remain.basis, method: m.remain.method, revenue: m.yearEnd.steps[0]?.amount ?? 0, pretax: m.yearEnd.pretax, base: m.yearEnd.base, payable: m.yearEnd.payable, dep: m.yearEnd.dep.year };
+      const old = log.find((x) => x.year === e.year && x.month === e.month);
+      if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) { log = logEstimate(log, e); await backend.set(ESTLOG, log).catch(() => {}); }
+    }
+    el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log);
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
@@ -274,5 +285,11 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       if (!autoTried && watchDue(watch, today, year, RULE_KEYS.some((k) => rule(k, year).status === "확인 필요"))) { autoTried = true; void runWatch(); }
     }
     return model;
+  },
+  /** 6개월 자금 전망의 가장 낮은 잔액이 바뀌었으면 다시 그린다(세금 숫자는 그대로라 onModel 은 부르지 않는다). */
+  async setForecast(low: ClosingExt["forecastLow"]) {
+    if (JSON.stringify(low ?? null) === JSON.stringify(forecastLow ?? null)) return;
+    forecastLow = low ?? null;
+    if (model) await draw();
   } };
 }

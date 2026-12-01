@@ -87,3 +87,13 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     balances, pl, unknownAccounts: [...unknown].sort(),
   };
 }
+
+/**
+ * 마감 대체 전표(수익·비용을 손익 계정 400 으로 넘기는 전표)를 뺀 줄. 마감이 끝난 해의 분개장은 이 전표 때문에 손익 계정 합이 0 이 된다.
+ * 전표(날짜 + 전표번호)에 손익 계정(코드 400…) 줄이 있으면 그 전표를 통째로 뺀다. 결산 때 넣는 다른 전표(감가상각비·원가 대체 등)는 그대로 둔다.
+ */
+export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
+  const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
+  const closing = new Set(lines.filter((l) => l.account.startsWith("400")).map(key));
+  return closing.size ? lines.filter((l) => !closing.has(key(l))) : lines;
+}

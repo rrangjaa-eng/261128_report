@@ -40,9 +40,9 @@ const Q: Record<string, Omit<Question, "key" | "affects">> = {
   profitShare: { label: "직원에게 경영성과급을 주고 성과공유 중소기업 확인을 받았나요?", why: "성과공유 세액공제 조건입니다.", options: ["예", "아니오"] },
   winwinPay: { label: "협력사 대금을 상생결제(또는 어음 대신 현금성 결제)로 줬나요?", why: "상생결제 지급금액 세액공제 조건입니다.", options: ["예", "아니오"] },
   videoContent: { label: "영상콘텐츠(방송·영화·OTT 등)를 직접 제작했나요?", why: "영상콘텐츠 제작비 세액공제 조건입니다.", options: ["예", "아니오"] },
-  techIncome: { label: "특허·기술을 팔거나 빌려주고 받은 돈이 있나요?", why: "기술이전 소득 감면 조건입니다.", options: ["예", "아니오"] },
+  techIncome: { label: "특허·기술을 팔거나 대여해 얻은 소득이 있나요?", why: "기술이전 소득 감면 조건입니다.", options: ["예", "아니오"] },
   ventureInvest: { label: "벤처기업에 투자(출자)했나요?", why: "벤처투자 세액공제 조건입니다.", options: ["예", "아니오"] },
-  foreignTax: { label: "해외에서 세금을 떼이고 받은 돈이 있나요?", why: "외국납부세액공제 조건입니다.", options: ["예", "아니오"] },
+  foreignTax: { label: "해외에서 세금이 원천징수된 소득이 있나요?", why: "외국납부세액공제 조건입니다.", options: ["예", "아니오"] },
   moved: { label: "수도권 과밀억제권역에서 2년 넘게 사업하다 지방으로 옮겼나요?", why: "지방이전 감면 조건입니다.", options: ["예", "아니오"] },
 };
 

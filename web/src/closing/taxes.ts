@@ -161,13 +161,13 @@ export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = []): 
   const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
   const advice: TaxAdvice[] = [];
   if (soon.count) advice.push({ level: "주의", text: `앞으로 30일 안에 낼 세금·4대보험이 ${soon.count}건 ${w(soon.amount)}입니다. 가장 가까운 것은 ${md(soon.first!.date)} ${soon.first!.label} ${w(soon.first!.amount ?? 0)}.`, todo: "납부일 전날까지 보통예금에 이 금액이 남아 있는지 현황의 자금 전망에서 확인하세요. 늦으면 납부지연 가산세(하루 0.022%)가 붙습니다." });
-  if (vatNow) advice.push({ level: "참고", text: `${vatNow.period} 부가세가 장부일까지 ${w(vatNow.accrued)} 쌓였습니다. ${md(vatNow.due)}에 냅니다.`, todo: "부가세는 손님에게 받아 둔 세금이라 회사 돈이 아닙니다. 통장에 있어도 이만큼은 쓸 수 없는 돈으로 보세요. 분기 말까지 매입 세금계산서를 빠짐없이 받으면 낼 돈이 줄어듭니다." });
-  for (const d of due.filter((x) => x.label.includes("반기") && x.date === due.find((y) => y.label.includes("반기"))!.date)) advice.push({ level: "참고", text: `${d.label}: 여섯 달 치를 ${md(d.date)}에 한 번에 냅니다(${d.state === "어림" ? "어림 " : ""}${w(d.amount ?? 0)}).`, todo: "매달 조금씩 떼어 둔 돈이 한 번에 나가므로 그 달 자금이 빠듯해질 수 있습니다. 자금 전망의 그 달 잔액을 미리 보세요." });
+  if (vatNow) advice.push({ level: "참고", text: `${vatNow.period} 부가세가 장부일까지 ${w(vatNow.accrued)} 쌓였습니다. ${md(vatNow.due)}에 냅니다.`, todo: "부가세는 고객에게 받아 둔 세금이라 회사 자금이 아닙니다. 예금 잔액에 있어도 이만큼은 납부 재원으로 남겨 두세요. 분기 말까지 매입 세금계산서를 빠짐없이 받으면 납부세액이 줄어듭니다." });
+  for (const d of due.filter((x) => x.label.includes("반기") && x.date === due.find((y) => y.label.includes("반기"))!.date)) advice.push({ level: "참고", text: `${d.label}: 여섯 달 치를 ${md(d.date)}에 한 번에 냅니다(${d.state === "어림" ? "어림 " : ""}${w(d.amount ?? 0)}).`, todo: "매달 원천징수한 금액이 한 번에 납부되므로 그 달 자금이 빠듯해질 수 있습니다. 자금 전망의 그 달 잔액을 미리 보세요." });
   for (const d of due.filter((x) => x.state === "확인 필요")) advice.push({ level: "확인", text: `${d.label} ${w(d.amount ?? 0)}: 같은 달 자금계획에 이 세금일 수도 있는 지급 줄이 있어 전망에 더하지 않았습니다.`, todo: "위하고 자금계획에서 그 줄이 이 세금인지 보고, 맞으면 거래처를 납부처로 넣어 주세요. 다음 수집부터 자동으로 이어집니다." });
   for (const v of vat.filter((x) => x.state === "차이")) advice.push({ level: "확인", text: `${v.period} 부가세: 장부 계산값 ${w(v.calc)}, 실제 납부 ${w(v.paid!)}, 차이 ${w(Math.abs(v.paid! - v.calc))}.`, todo: "가산세·수정신고·전자신고 세액공제 때문일 수 있습니다. 세무사에게 신고서의 납부할 세액과 까닭을 물어보세요." });
   for (const v of vat.filter((x) => x.state === "납부 전표 없음")) advice.push({ level: "확인", text: `${v.period} 부가세 ${w(v.calc)}: 납부일(${md(v.due)})이 지났는데 장부에 납부 전표가 없습니다.`, todo: "실제로 냈다면 전표가 아직 안 들어온 것입니다. 안 냈다면 바로 내야 가산세가 덜 붙습니다." });
   const res = payees.filter((x) => Math.abs(x.residue) >= 1_000);
-  if (res.length) advice.push({ level: "확인", text: `달마다 미지급비용으로 옮겨 내는 납부처 ${res.length}곳의 예수금(254)에 잔액이 남아 있습니다: ${res.map((p) => `${p.name} ${w(p.residue)}`).join(", ")}.`, todo: "급여에서 뗀 돈과 공단에 낸 돈이 어긋난 채 남은 잔액입니다(보수총액 정산·연말정산 차이 등일 수 있음). 0보다 크면 뗀 돈이 더 많고, 작으면 낸 돈이 더 많은 것입니다. 결산 전에 세무사에게 정리 전표가 필요한지 물어보세요. 자금 전망에는 넣지 않았습니다." });
+  if (res.length) advice.push({ level: "확인", text: `달마다 미지급비용으로 옮겨 내는 납부처 ${res.length}곳의 예수금(254)에 잔액이 남아 있습니다: ${res.map((p) => `${p.name} ${w(p.residue)}`).join(", ")}.`, todo: "급여 원천징수액과 공단 납부액이 어긋난 채 남은 잔액입니다(보수총액 정산·연말정산 차이 등일 수 있음). 0보다 크면 원천징수액이 더 많고, 작으면 납부액이 더 많은 것입니다. 결산 전에 세무사에게 정리 전표가 필요한지 물어보세요. 자금 전망에는 넣지 않았습니다." });
   const wht = buildWhtForm(raw, all, asOf, payees.filter((p) => p.cycle === "반기(1·7월)"));
   const calendar = filingCalendar(asOf, payees.some((p) => p.cycle === "반기(1·7월)"));
   return { asOf, to, due, vat, payees, soon, vatNow, advice, wht, calendar };
@@ -179,12 +179,12 @@ const won = (n: number | null) => (n === null ? "모름" : `${Math.round(n).toLo
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
 const GLOSSARY: [string, string][] = [
-  ["부가가치세(부가세)", "물건·용역을 팔 때 값의 10%를 손님에게 더 받아 두었다가 나라에 내는 세금. 살 때 낸 10%(매입 세금계산서)는 빼고 냅니다. 회사 돈이 아니라 맡아 둔 돈입니다."],
-  ["예정·확정 신고", "부가세는 석 달마다 냅니다. 1~3월·7~9월 몫은 예정 신고(4월·10월 25일), 4~6월·10~12월 몫은 확정 신고(7월·1월 25일). 예정 때 돌려받을 돈(환급)이 생기면 따로 받지 않고 확정 때 낼 돈에서 뺍니다."],
+  ["부가가치세(부가세)", "물건·용역을 팔 때 값의 10%를 고객에게 더 받아 두었다가 나라에 내는 세금. 살 때 낸 10%(매입 세금계산서)는 빼고 냅니다. 회사 자금이 아니라 맡아 둔 세금입니다."],
+  ["예정·확정 신고", "부가세는 석 달마다 냅니다. 1~3월·7~9월 몫은 예정 신고(4월·10월 25일), 4~6월·10~12월 몫은 확정 신고(7월·1월 25일). 예정 때 환급세액이 생기면 따로 받지 않고 확정 때 납부세액에서 뺍니다."],
   ["원천세", "직원 급여나 프리랜서 사업소득을 줄 때 회사가 소득세를 미리 떼어 두었다가 대신 내는 세금. 소득세의 10%인 지방소득세도 같이 떼어 구청에 냅니다."],
   ["반기 납부", "직원이 20명 이하인 회사가 승인을 받으면 원천세를 매달이 아니라 여섯 달 치를 모아 1월 10일·7월 10일에 냅니다."],
   ["4대보험", "국민연금·건강보험·고용보험·산재보험. 직원 급여에서 뗀 몫과 회사가 따로 내는 몫을 합쳐 다음 달 10일에 공단에 냅니다."],
-  ["예수금", "남에게 줄 돈을 잠깐 맡아 둔 것(직원에게서 뗀 세금·보험료). 장부 계정 254."],
+  ["예수금", "대신 납부할 금액을 잠시 맡아 둔 것(직원에게서 뗀 세금·보험료). 장부 계정 254."],
   ["미지급비용", "이미 생겼지만 아직 안 낸 비용. 이 회사는 달 말에 4대보험 직원 몫과 회사 몫을 여기에 모았다가 다음 달 10일에 냅니다. 장부 계정 262."],
   ["납부일이 쉬는 날", "납부일이 토·일요일이나 공휴일이면 다음 영업일까지 내면 됩니다. 표의 날짜는 그렇게 옮긴 날입니다."],
 ];
@@ -221,7 +221,7 @@ ${m.due.length ? `${dueTable(near)}${far.length ? `<details class="lines" data-k
 <h3 id="c-calendar">신고 일정(앞으로 1년)</h3>
 ${m.calendar.length ? `<p class="tax-head">다음 할 일: <b>${esc(day(m.calendar[0]!.date))}</b>까지 ${esc(m.calendar[0]!.what)} <span class="meta">(${daysBetween(m.asOf, m.calendar[0]!.date)}일 남음)</span></p>
 <details class="lines" data-key="tax-calendar"><summary>1년 일정 ${m.calendar.length}건 보기</summary><div class="ft-stack"><table><thead><tr><th>기한</th><th>할 일</th><th>누가</th></tr></thead><tbody>${m.calendar.map((f) => `<tr data-ft-row><td data-l="기한" class="c-code">${esc(day(f.date))}</td><td class="c-name">${esc(f.what)}<div class="meta">${esc(f.plain)}</div></td><td data-l="누가">${esc(f.who)}</td></tr>`).join("")}</tbody></table></div>
-<p class="meta">12월 결산 회사가 해마다 챙기는 기한입니다. 기한이 쉬는 날이면 다음 영업일로 옮겨 적었습니다. 「세무사」는 세무사가 신고하고 회사는 그날까지 돈을 준비하면 되는 일입니다.</p></details>` : ""}
+<p class="meta">12월 결산 회사가 해마다 챙기는 기한입니다. 기한이 쉬는 날이면 다음 영업일로 옮겨 적었습니다. 「세무사」는 세무사가 신고하고 회사는 그날까지 납부 자금을 준비하면 되는 일입니다.</p></details>` : ""}
 <h3>지난 부가세: 장부 계산값과 실제 납부</h3>
 <p class="meta">계산이 맞는지 보는 표입니다. 계산값 = 분기 부가세예수금(255) 대변 − 부가세대급금(135) 차변, 앞 예정 분기 환급은 빼고 10원 미만은 버립니다. 차이가 10원 안이면 「맞음」.</p>
 ${m.vat.length ? `<div class="ft-stack"><table><thead><tr><th>분기</th><th>납부일</th><th>상태</th><th class="n">장부 계산값</th><th class="n">실제 납부</th><th class="n">차이</th></tr></thead><tbody>${vatRows}</tbody></table></div>` : `<p class="meta">끝난 분기가 아직 없습니다.</p>`}

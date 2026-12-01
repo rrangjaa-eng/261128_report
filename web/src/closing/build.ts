@@ -1,9 +1,10 @@
 // 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
 import type { Captures } from "../localstore";
+import { cashStatement } from "./cashstmt";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { normalizeJournal } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
-import { statementsFrom } from "./statements";
+import { statementsFrom, withoutClosingTransfer } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
@@ -19,12 +20,21 @@ import { badDebtHint } from "./baddebt";
 import { corpTax, rule, RULE_KEYS } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { surplusInputsFrom, surplusPlan } from "./surplus";
+import { surplusBook, dividendLimit } from "./surplusbook";
+import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
+import { diagnose, health } from "./cashread";
+import { parseAmount } from "../calc/money";
+import { normDate } from "../calc/journal";
 import { dividendPlan, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
 import { budgetDraft, type MonthActual } from "./budget";
 import { annualClosingSummary } from "./annual";
 import { groupOf } from "./classify";
 import { closingSelfCheck } from "./selfcheck";
+import { parseProjects, projectResults } from "../calc/projects";
+import { budgetOutlook } from "../calc/budget";
+import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
+import { remainingForecast, backtestRows, type CostBasis } from "./remaining";
 
 export type ClosingAnswers = Answers & TaxAnswers & {
   carryLoss?: number | null;
@@ -41,10 +51,12 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   carKind?: "승용차" | "승용차 아님"; carLog?: "예" | "아니오";
   /** 대손충당금을 결산 때 쌓는가(기본 안 쌓음 — 작년처럼). */
   badDebtBook?: "쌓음" | "안 쌓음";
+  /** 연말 어림의 남은 달 원가: 장부에 없는 지급 요청만(기본) 또는 남은 실행가까지. */
+  remainCost?: CostBasis;
   /** 해별 답(isYearly 열쇠). 키는 결산할 해. */
   byYear?: Record<string, Record<string, unknown>>;
-  /** 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·주주 칸(sh_N_*). */
-  [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}`]: string | number | undefined;
+  /** 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·주주 칸(sh_N_*)·배당 판단에 쓰는 값(dv_*). */
+  [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}` | `dv_${string}`]: string | number | undefined;
 };
 
 const num = (s: string | undefined) => {
@@ -66,8 +78,9 @@ export function parseShareholders(text: string): Shareholder[] {
  * 분개장 날짜가 없으면 오늘.
  */
 export function pickAsOf(dates: string[], today: string, year?: number | null): string {
-  if (year) return `${year}1231`;
-  const past = dates.filter((d) => d <= today);
+  // 고른 해가 아직 안 끝났으면(올해) 12월 31일로 보지 않는다: 남은 달을 다 지난 것으로 세어 연말 어림이 장부 누계 그대로가 되던 것을 막는다.
+  if (year && `${year}1231` <= today) return `${year}1231`;
+  const past = dates.filter((d) => d <= today && (!year || d.startsWith(String(year))));
   return past.length ? past.reduce((a, b) => (b > a ? b : a)) : today;
 }
 
@@ -114,11 +127,16 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
   return { ...pick(flat, false), byYear } as ClosingAnswers;
 }
 
-export function buildClosing(c: Captures, stored: ClosingAnswers, today: string) {
+/** 결산 밖에서 정한 값: 자금 화면의 최소 보유현금, 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액(본인 확인표가 계산한 값). */
+export interface ClosingExt { minCash?: number | null; forecastLow?: { month: string; balance: number } | null }
+
+export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
   // 결산은 장부·시산표·초기이월만 쓴다. 점검에서 직접 정한 것(인트라넷 잇기·지급요청일 등)은 이 숫자에 영향이 없어 넘기지 않는다(null).
   const inp = inputsFromCaptures(c, null);
   if (!inp.journalRows.length) return null;
-  const { lines } = normalizeJournal(inp.journalRows);
+  // 결산이 끝난 해의 분개장에는 손익 대체 전표(계정 400)가 있어 그대로 세면 손익이 0이 된다 → 손익·재무상태 계산에서는 빼고, 이익잉여금 읽기(surplusBook)에만 쓴다.
+  const { lines: allLines } = normalizeJournal(inp.journalRows);
+  const lines = withoutClosingTransfer(allLines);
   const years = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();
   const year = typeof stored.closingYear === "number" && years.includes(stored.closingYear) ? stored.closingYear : null;
   const asOf = pickAsOf(lines.map((l) => l.date), today, year);
@@ -129,7 +147,19 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   // 연말 어림은 끝난 달까지의 손익·잔액(stY)으로. 지금까지(now)와 재무상태는 기준일(st) 그대로.
   const yearBasis = yearBasisDate(asOf);
   const stY = yearBasis.date === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
-  const revenueYear = stY.revenue * annualFactor(stY);
+  // 남은 달 예상(remaining.ts): 끝난 달 말일 기준으로 프로젝트별 장부 매출·원가와 장부에 없는 지급 요청을 다시 센다(인트라넷은 견적·실행가·지급 요청만 씀).
+  const prevForProj = prevYearJournal(inp.prevJournalRows ?? null, st.year);
+  const projects = parseProjects(inp.projectRows ?? []).items;
+  let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [];
+  if (projects.length && yearBasis.closedOnly) {
+    res = projectResults(lines, projects, inp.paymentRows ?? [], yearBasis.date, prevForProj.lines);
+    applyOldProjects(res, oldProjectRows(c), projects, lines, prevForProj.lines);
+    budgetRows = budgetOutlook(res, projects, yearBasis.date).projects;
+  }
+  // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
+  const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
+  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis });
+  const revenueYear = remain.method === "늘림" ? stY.revenue * annualFactor(stY) : stY.revenue + remain.revenue;
   const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
   const A = answers as Record<string, unknown>;
@@ -155,9 +185,9 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   const adjYear = taxAdjustments(stY, lines, taxA, { yearEnd: true });
   // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 연말 어림에서 뺀다.
   const badDebtBook = answers.badDebtBook === "쌓음";
-  const badDebtAmt = badDebtHint(stY, 0).amount; // 연말 어림과 같이 끝난 달 기준 받을 돈으로
+  const badDebtAmt = badDebtHint(stY, 0).amount; // 연말 어림과 같이 끝난 달 기준 매출채권으로
   const badDebtUse = badDebtBook ? badDebtAmt : 0;
-  const plainYear = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse });
+  const plainYear = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain });
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위). 고른 것(cu_)·고친 금액(ca_)을 따른다.
   const use: Record<string, { mode?: UseMode; amount?: number | null }> = {};
   for (const [k, v] of Object.entries(A)) {
@@ -168,8 +198,13 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
     if (m[1] === "ca" && typeof v === "number") u.amount = v;
   }
   const credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use });
-  const yearEnd = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse });
+  const yearEnd = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
   const now = estimateTax(st, adjNow, { carryLoss, sme, dep: depNow });
+  // 영업외수익을 뺀 기준(사용자 2026-12-01: 영업외수익은 기획팀 성과가 아님. 옛 프로그램의 「영업외 수익 뺀 세전 이익 기준」 줄).
+  // 신고는 장부 그대로(영업외 포함)가 기준이고, 이 값은 같은 세무조정·감면·공제를 두고 영업외수익만 뺀 견줌용이다.
+  const ops = (x: typeof st) => ({ ...x, nonOpIn: 0, pretax: x.pretax - x.nonOpIn });
+  const yearEndOps = estimateTax(ops(stY), adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
+  const nowOps = estimateTax(ops(st), adjNow, { carryLoss, sme, dep: depNow });
 
   // 신용평가 미리보기: 업력은 설립일 답에서
   const nonfin: Partial<Record<NonfinKey, string>> = {};
@@ -183,9 +218,19 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
     nonfin, lastYear: answers.cr_lastGrade ? { grade: String(answers.cr_lastGrade) } : undefined,
   });
 
-  // 이익잉여금처분: 올해 순이익 = 연말 어림 세전이익 − 법인세 − 지방소득세
-  const netIncome = yearEnd.pretax - yearEnd.afterCredits - yearEnd.local;
+  // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
+  const w = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+  const estIncome = yearEnd.pretax - yearEnd.afterCredits - yearEnd.local;
+  const taxAdvised = numA("dv_netIncome");
+  const cash = cashStatement(opening, lines, yearBasis.date);
   const si = surplusInputsFrom(st);
+  const foundedYear = answers.founded ? Number(String(answers.founded).slice(0, 4)) : null;
+  const book = surplusBook({
+    lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: Number.isFinite(foundedYear) ? foundedYear : null,
+    estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 어림은 ${w(estIncome)}` }
+      : { amount: estIncome, why: `${st.year}년 연말 어림: 세전이익 ${w(yearEnd.pretax)} − 법인세 ${w(yearEnd.afterCredits)} − 법인지방소득세 ${w(yearEnd.local)}` },
+  });
+  const netIncome = book.cur.netIncome ?? estIncome;
   // 주주: 칸(sh_N_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
   const employees = employeesFrom(lines, st.year, yearBasis.date, annualFactor(stY));
   const sh = shareholderRows(A).length ? shareholdersFrom(A, employees)
@@ -195,13 +240,42 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
   const shareholderForm: ShareholderField[] = shareholderRows(A).length
     ? shareholderRows(A).map((i) => ({ name: String(A[`sh_${i}_name`] ?? ""), share: numA(`sh_${i}_share`), minor: String(A[`sh_${i}_minor`] ?? ""), wage: String(A[`sh_${i}_wage`] ?? ""), wageAmt: numA(`sh_${i}_wageAmt`), fin: numA(`sh_${i}_fin`), other: numA(`sh_${i}_other`) }))
     : people.map((p) => ({ name: p.name, share: Math.round(p.share * 10000) / 100, minor: p.minor ? "예" : "아니오", wage: p.wage === null ? "" : OWN_WAGE, wageAmt: p.wage, fin: p.otherFinancial, other: p.otherIncome }));
-  // 배당 가능 한도(어림): 처분 전 이익잉여금을 이익준비금(10%)과 함께 나눌 수 있는 만큼
-  const distributable = Math.max(0, Math.floor(((si.carriedForward ?? 0) + netIncome) / 1.1));
+  // 배당 한도: 배당액과 그 10%의 이익준비금(자본금의 절반까지)이 미처분이익잉여금 안에 들어가는 최대 금액(옛 div_limit). 전기이월을 모르면 0으로 두고 「보류」로 보인다.
+  const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve);
+  const distributable = divLimit ?? 0;
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
-  const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0;
-  // 배당과 급여(상여) 견주기: 실제로 할 현금배당(비우면 권장액)만큼을 줄 때 세금을 다 낸 뒤 주주 손에 남는 돈
-  const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: cashDividend, distributable }) : null;
-  const surplus = surplusPlan({ ...si, netIncome, cashDividend, year: st.year });
+  const schedule = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines);
+  const loans = (inp.loanRows ?? []).flatMap((r) => {
+    const amount = parseAmount(r.mn_janac), due = normDate(r.da_expire);
+    return amount !== null && amount > 0 && due ? [{ name: String(r.nm_trade ?? "").trim() || "차입처", due, amount }] : [];
+  });
+  const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
+  const divAnswers: DivAnswers = {
+    big: strA("dv_big"), bigAmt: numA("dv_bigAmt"), bigDate: strA("dv_bigDate"), loanExtend: strA("dv_loanExtend"),
+    retire: strA("dv_retire"), retireAmt: numA("dv_retireAmt"), wage: strA("dv_wage"), gift: strA("dv_gift"),
+    meet: strA("dv_meet"), pay: strA("dv_pay"), netIncome: taxAdvised,
+  };
+  const dg = diagnose(cash), hl = health(cash);
+  const low = ext.forecastLow ?? null, minCash = ext.minCash ?? null;
+  const signals: Signal[] = [
+    low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
+      text: `6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
+      : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 본인 확인표의 6개월 자금 전망이 계산되면 채워집니다." },
+    ...flowSignals(lines, prev.lines ? withoutClosingTransfer(prev.lines) : null, yearBasis.date),
+    { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 견줍니다(내년 예산 확정 기능을 만든 뒤)." },
+  ];
+  const advice = adviseDividend({
+    year: st.year, basis: yearBasis.date, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
+    cash: cash.end, deposit: cash.deposit, minCash,
+    taxes: schedule.filter((t) => !t.paid).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
+    loans, answers: divAnswers,
+    health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
+    taxBest: dividend ? dividend.recommended : null, signals,
+  });
+  // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 세율 15.4% 선 권장액으로 견준다.
+  const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
+  const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0, distributable }) : null;
+  const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
 
   // 내년 예산 초안: 올해 달별 실적
   const monthly = new Map<number, MonthActual>();
@@ -219,16 +293,28 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string)
     growth: pct(answers.bg_growth), raise: pct(answers.bg_raise), inflation: pct(answers.bg_inflation) });
   const budgetMissing = (["bg_growth", "bg_raise", "bg_inflation"] as const).filter((k) => typeof answers[k] !== "number");
 
+  // 예상과 실제 대조 ①: 작년 분개장에 같은 계산을 돌려 작년 신고서와 견준다(감면·공제 앞까지). 재무상태가 필요한 조정(가지급금 등)은 작년 초기이월이 없어 빠진다.
+  let backCalc: { pretax: number; base: number; computed: number; local: number } | null = null;
+  if (prev.lines?.length && prev.check.status !== "fail") {
+    const pl = withoutClosingTransfer(prev.lines); // 마감 대체 전표를 빼야 작년 손익이 남는다
+    const stP = statementsFrom([], pl, `${st.year - 1}1231`);
+    const eP = estimateTax(stP, taxAdjustments(stP, pl, { sme }), { sme });
+    backCalc = { pretax: eP.pretax, base: eP.base, computed: eP.computed, local: eP.local };
+  }
+  const back = prior || backCalc ? backtestRows(backCalc, prior) : [];
+  // ③ 이 해의 신고서 값(다음 해 답의 「작년 신고서」 칸)
+  const filed = priorFrom(answersFor(stored, st.year + 1) as Record<string, unknown>);
   const badDebt = badDebtHint(stY, yearEnd.base + badDebtUse, badDebtBook); // 세금 차이는 빼기 전 과세표준으로
   const todos = [
     ...credits.results.filter((r) => r.verdict === "조건 되면 가능" && r.howTo).slice(0, 2).map((r) => `${r.name} 검토 — ${r.howTo}`),
     ...(badDebt.amount && !badDebtBook ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
   return {
+    cash,
     lawNeeds: RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length,
-    asOf, years, closingYear: year, sme, st, yearBasis, selfCheck, now, yearEnd, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
-    depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule: corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines), paidTax: corpTaxPaid(st.year, lines, prior),
-    credit, netIncome, surplus, surplusInputs: si, dividend, payout, distributable, budget, budgetMissing,
+    asOf, years, closingYear: year, sme, st, yearBasis, remain, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
+    depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax: corpTaxPaid(st.year, lines, prior),
+    credit, netIncome, surplus, surplusInputs: si, surplusBook: book, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, budget, budgetMissing,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),
   };
