@@ -16,6 +16,25 @@ export function metricText(m: Metric): string {
   return v == null ? m.name : `${m.name} ${n(v)}${m.unit}`;
 }
 export const entryText = (e: Entry) => `${e.text.trim()}${e.qty.length ? ` (${e.qty.map(qtyText).join(", ")})` : ""}${e.redo ? ` [재작업: ${e.redo.cause}${e.redo.dept?.trim() ? `·${e.redo.dept.trim()}` : ""}]` : ""}`;
+/** 일지에 적은 내용 칸(사용자 2026-12-01 「제목만 나와서 어떤 일을 어떻게 했는지 대표가 알 수 있어?」).
+ *  적힌 칸만, 입력 그대로. withIssue=false면 문제·조치는 빼고(「이슈 및 조치」 표에 따로 나옴) 역할만 남긴다. */
+export function entryDetailSegs(e: Entry, withIssue = true): string[] {
+  const d = e.detail;
+  if (!d) return [];
+  const s: string[] = [], t = (x?: string) => x?.trim() ?? "";
+  if (t(d.scope)) s.push(`범위: ${t(d.scope)}`);
+  if (withIssue && t(d.problem)) s.push(`문제: ${t(d.problem)}`);
+  if (withIssue && t(d.action)) s.push(`조치: ${t(d.action)}${d.role ? `(역할: ${d.role})` : ""}`);
+  else if (d.role && !(t(d.action) || t(d.problem))) s.push(`역할: ${d.role}`);
+  if (t(d.result)) s.push(`결과: ${t(d.result)}${d.resultDate ? ` (${md(d.resultDate)} 확인)` : ""}`);
+  if (d.next && t(d.next.what)) s.push(`다음 조치: ${t(d.next.what)}${t(d.next.who) ? ` · ${t(d.next.who)}` : ""}${d.next.due ? ` · ${md(d.next.due)}까지` : ""}`);
+  if (d.trigger) s.push(`계기: ${d.trigger}`);
+  if (d.askedOn) s.push(`대표 지시: ${md(d.askedOn)}`);
+  if (d.toldOn) s.push(`대표 보고: ${md(d.toldOn)}`);
+  const ev = (d.evidence ?? []).map((x) => t(x.label).replace(/^사이트 기록:\s*/, "") || (x.key ? `${x.key.kind} ${x.key.id}` : "")).filter(Boolean);
+  if (ev.length) s.push(`근거: ${ev.join(", ")}`);
+  return s;
+}
 export const decisionText = (e: Entry) => {
   const d = e.detail!.decision!;
   return `${d.by.trim()} ${d.what.trim() ? `「${d.what.trim()}」 ` : ""}${d.outcome} (${md(d.date)})`;
@@ -81,7 +100,8 @@ function openLine(u: Unit, end: string): string {
 }
 function issueLine(e: Entry): string | null {
   const d = e.detail;
-  if (!d?.problem?.trim() && !d?.action?.trim()) return null;
+  // 정기 업무의 조치는 「주간 업무 내역」 처리 내용에 나온다. 이슈 및 조치 표는 문제가 적혔거나 이슈로 적은 것만(2026-12-01).
+  if (!d?.problem?.trim() && !(entryKind(e) === "이슈" && d?.action?.trim())) return null;
   const parts = [`${md(e.date)} ${e.text.trim()}`];
   if (d.problem?.trim()) parts.push(`문제: ${d.problem.trim()}`);
   if (d.action?.trim()) parts.push(`조치: ${d.action.trim()}${d.role ? `(역할: ${d.role})` : ""}`);
@@ -126,7 +146,7 @@ export function onTimeItems(wl: Worklog, start: string, end: string): Item[] {
   const NAME: Record<string, string> = { "이체 파일": "대량이체 파일 작성", "대표 보고 인쇄": "주간 대표 보고" };
   return [...new Set(rows.map((r) => r.type))].map((t) => {
     const rs = rows.filter((r) => r.type === t), late = rs.filter((r) => !r.onTime);
-    return it(`t:${t}`, "1t", `[기한·시간] ${NAME[t] ?? t}: ${n(rs.length)}회 중 ${n(rs.length - late.length)}회 지급일까지 마침${late.length ? ` (늦음: ${late.map((r) => `${md(r.due)} 지급분`).join(", ")})` : ""} — 사이트 기록`, []);
+    return it(`t:${t}`, "1t", `[기한·시간] ${NAME[t] ?? t}: ${n(rs.length)}회 중 ${n(rs.length - late.length)}회 지급일까지 마침${late.length ? ` (늦음: ${late.map((r) => `${md(r.due)} 지급분`).join(", ")})` : ""}`, []);
   });
 }
 
@@ -134,7 +154,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
   const p = aggregate(wl, kind, start, end);
   const out: Item[] = [];
   if (kind === "week") {
-    for (const e of p.entries) out.push(it(`e:${e.id}`, "1", `${md(e.date)} [${e.area}] ${entryText(e)}`, [e.id]));
+    for (const e of p.entries) out.push(it(`e:${e.id}`, "1", [`${md(e.date)} [${e.area}] ${entryText(e)}`, ...entryDetailSegs(e, !issueLine(e))].join(" — "), [e.id]));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "1c", achievementLine(u, end), refsOf(u, end)));
     for (const u of p.late) out.push(it(`l:${u.key}`, "1l", lateLine(u, end), refsOf(u, end)));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "1d", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));

@@ -2,7 +2,7 @@
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
 import type { Case, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
-import { AREAS, EVENT_AREA, entryKind } from "./model";
+import { AREAS, EVENT_AREA, entryKind, forReport } from "./model";
 
 // ───────── 기간 ─────────
 const toDate = (s: string) => new Date(s + "T00:00:00Z");
@@ -108,7 +108,8 @@ export interface Period {
 }
 export interface RedoTotal { cause: RedoCause; entries: number; qty: { item: string; unit: string; amount: number }[]; depts: string[] }
 
-export function aggregate(wl: Worklog, kind: ReportKind, start: string, end: string): Period {
+export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: string): Period {
+  const wl = forReport(wl0);
   const all = units(wl);
   const entries = live(wl.entries).filter((e) => inP(e.date, start, end)).sort(byDate);
   const qmap = new Map<string, QtyTotal>();
