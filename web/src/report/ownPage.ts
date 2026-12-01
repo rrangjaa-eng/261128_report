@@ -94,7 +94,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선).
     const ls = data.model.loans ?? [];
     if (ls.length) el.querySelector("#own-set")?.insertAdjacentHTML("afterend",
-      `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption>차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
+      `<form class="own-loans no-print" id="own-loans"><table class="own-loans-t"><caption id="r-loans">차입금 만기일(자금 전망의 상환 시점)</caption><thead><tr><th>차입처</th><th class="n">장부 잔액</th><th>만기일</th></tr></thead><tbody>${ls.map((x) =>
         `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${won(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
           x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 넣은 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 씁니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
     el.querySelector('.opart[data-opart="cash"] section')?.insertAdjacentHTML("beforeend", whatIfBlock(data.model, st, whatIf, wiOpen));
@@ -177,7 +177,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     document.querySelectorAll<HTMLDialogElement>("body > #fix-dialog").forEach((d) => { if (d !== dlg && !d.open) d.remove(); });
     if (dlg.parentElement !== document.body) document.body.append(dlg);
     const opt = data.fixOptions, sub = opt.subjects[`${kind}|${key}`];
-    const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", seen: "확인함(문제 없음)" };
+    const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", amounts: "금액 확인(이 금액으로 확인함)", seen: "확인함(문제 없음)" };
     const search = kind === "trades" || kind === "projects";
     // 거래처: 계좌가 일치한 후보(있으면)를 맨 위에, 나머지 거래처는 그 아래(같은 코드는 한 번만).
     const hints = kind === "trades" ? opt.tradeHints?.[key] ?? [] : [];
@@ -194,17 +194,19 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const subject = sub ? `<section class="fix-side"><h3>이 건 <span class="meta">${esc(sub.from)}</span></h3><dl class="fix-facts">${sub.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${
       sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">외 ${sub.table.more.toLocaleString("ko-KR")}건</p>` : ""}` : ""
     }</section>` : "";
-    const target = `<h3>${kind === "seen" ? "누르면" : kind === "payDates" ? "넣을 것" : "고를 것"} <span class="meta">${esc(sub?.to ?? "")}</span></h3>`;
+    const target = `<h3>${kind === "seen" ? "누르면" : kind === "payDates" ? "넣을 것" : kind === "amounts" ? "고를 금액" : "고를 것"} <span class="meta">${esc(sub?.to ?? "")}</span></h3>`;
     const body = kind === "seen" ? `<p class="meta">장부와 원자료는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다.</p>`
+      : kind === "amounts" ? `<div class="ed-field"><label for="fix-side">맞다고 보는 금액</label><select id="fix-side" name="side" required><option value="ledger">장부 금액 ${won(data.fixOptions.amounts?.[key]?.ledger ?? 0)}원</option><option value="request">요청서 금액 ${won(data.fixOptions.amounts?.[key]?.request ?? 0)}원</option></select></div><p class="meta">장부와 요청서는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다. 두 금액이 바뀌면 다시 나옵니다.</p>`
       : kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
       : `${search ? `<div class="ed-field"><label for="fix-q">찾기</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름·코드·적요"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`;
-    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${TITLE[kind]}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
+    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${TITLE[kind]}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : kind === "amounts" ? "이 금액으로 확인함" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
     dlg.querySelector<HTMLInputElement>("#fix-q")?.addEventListener("input", (e) => { dlg.querySelector("#fix-list")!.innerHTML = list((e.target as HTMLInputElement).value.trim().toLowerCase()); });
     dlg.onclose = () => {
       if (dlg.returnValue !== "ok") return;
       const fd = new FormData(dlg.querySelector("form")!);
       const pick = String(fd.get("pick") ?? ""), at = stamp();
       if (kind === "seen") { void saveFix("seen", key, { at }); return; }
+      if (kind === "amounts") { const a = data?.fixOptions.amounts?.[key], side = String(fd.get("side") ?? ""); if (a && (side === "ledger" || side === "request")) void saveFix("amounts", key, { side, request: a.request, ledger: a.ledger, at }); return; }
       if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
       if (!pick) return;
       if (kind === "trades") void saveFix("trades", key, { code: pick, name: items.find((t) => t.v === pick)?.name ?? "", at });

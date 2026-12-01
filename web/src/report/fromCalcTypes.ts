@@ -14,6 +14,8 @@ export interface FixOptions {
   plans: Record<string, FixOption[]>;
   vouchers: Record<string, FixOption[]>;
   subjects: Record<string, FixSubject>;
+  /** 금액 다름 요청(pay:번호) → 요청서 금액·장부(원장) 금액. 「이 금액으로 확인함」 창이 저장할 때 같이 적는다. */
+  amounts?: Record<string, { request: number; ledger: number }>;
   /** 인트라넷 거래처 이름 → 계좌가 일치한 거래처코드 후보(calc/tradehints.ts). 고르기 창 맨 위에 보인다. 거래처 계좌를 못 읽었으면 없음. */
   tradeHints?: Record<string, FixOption[]>;
 }

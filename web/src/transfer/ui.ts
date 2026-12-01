@@ -414,6 +414,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   return {
     /** 모은 자료가 바뀔 때마다 부른다. */
     show(c: Captures) { all = withPlanDirection(c); refresh(); },
+    /** 클라우드에서 이체 파일 기록을 합친 뒤 다시 읽는다. */
+    async reloadLog() { s.log = await readLog(d.backend).catch(() => s.log); draw(); },
   };
 }
 

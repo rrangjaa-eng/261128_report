@@ -18,7 +18,8 @@ import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
-import { fetchSaved, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
+import { trackedBackend } from "./backup/savedAt";
+import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { adviceKind, mountToday, type TodayItem } from "./today";
 import { mountProof } from "./proof";
@@ -41,7 +42,8 @@ import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
-const backend = viewBackend(indexedDbBackend());
+const disk = indexedDbBackend();
+const backend = viewBackend(trackedBackend(disk));   // 직접 정한 값이 바뀔 때마다 칸별 바뀐 시각을 적는다(backup/savedAt.ts)
 const store = makeStore(backend);
 // 결산 답을 바꾸면 현황 「법인세 더 낼 돈」도 같이 바뀐다.
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
@@ -79,7 +81,7 @@ mountProof(document.getElementById("proof-drawer")!, [document.getElementById("p
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
 const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); });
 /** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
-const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
+const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -108,10 +110,18 @@ function drawToday() {
     const rest = fx.length - Math.min(fx.length, 3);
     if (rest > 0 && fx.length) items.push({ id: `fixmore-${c.title}`, kind: "점검", title: `${c.title}: 직접 고칠 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}` }] });
   }
-  // 기다리는 입력(제안 9): 팀 목표·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
+  // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
     items.push({ id: "need-team-goal", kind: "손익·프로젝트", title: `${t.slice(0, 4)}년 팀 목표 넣기`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "넣기", hash: "#own/team-goal", pri: true }] });
+  // 차입금 만기일(점검 2026-12-02): 잔액이 남았는데 만기일을 모르거나, 차입금현황 만기가 지났거나, 연장 예정으로 넣은 날짜가 지났으면 넣으라고 올린다.
+  for (const x of m?.loans ?? []) {
+    if (!(x.balance > 0)) continue;
+    const why = !x.due ? "만기일을 몰라 자금 전망에 상환이 빠져 있습니다."
+      : x.due < t && x.dueFrom !== "입력" ? `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 넣어 주세요.`
+      : x.due < t && x.dueState === "예정" ? `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 「연장 완료」로 바꿔 주세요.` : "";
+    if (why) items.push({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 넣기`, sub: why, level: "확인", acts: [{ label: "넣기", hash: "#own/loans", pri: true }] });
+  }
   if (closingModel && !closingModel.planConfirmed)
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
   const wt = worklog.todos();
@@ -239,7 +249,7 @@ async function saveCloudNow() {
   if (!lastExt) return;
   const uploads = await store.loadUploads().catch(() => ({} as Captures));
   const now = new Date();
-  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend) });
+  const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) });
   $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
 }
 
@@ -266,7 +276,7 @@ async function showOverview(extensionOk = true) {
     lastExt = fromExt;
     await reportPage.loadEdits().catch(() => {});
     await own.loadFixes().catch(() => {});
-    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend) }).then((r) => {
+    saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) }).then((r) => {
       $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
     });
   }
@@ -443,14 +453,15 @@ function showExtGet(installed: string) {
 }
 
 /** 클라우드에서 받은 직접 정한 값을 이 브라우저에 더한 뒤, 그 값을 쓰는 칸이 다시 읽게 한다. */
-async function applySaved(v: SavedValues | null): Promise<MergeResult | null> {
+async function applySaved(v: SavedValues | null, restore = false): Promise<MergeResult | null> {
   if (!v) return null;
-  const r = await mergeSaved(backend, v);
+  const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
   if (!mergedAny(r)) return r;
   if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY).catch(() => null));
   await own.loadFixes().catch(() => {});
   await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
   own.reloadSettings(); reportPage.reload();
+  if (r.transfers) await transfer.reloadLog();
   return r;
 }
 
@@ -470,7 +481,7 @@ async function start() {
   });
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
-    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name)); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
+    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {

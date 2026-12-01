@@ -2,6 +2,7 @@
 import type { Captures } from "../localstore";
 import { cashStatement } from "./cashstmt";
 import { inputsFromCaptures } from "../calc/fromCaptures";
+import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer } from "./statements";
@@ -140,11 +141,13 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
 /** loanDue: 본인 확인표 「자금」에서 직접 넣은 차입처별 만기일(calc/loans.ts readLoanDue). 위하고 차입금현황 만기일보다 우선한다. */
 export interface ClosingExt { minCash?: number | null; forecastLow?: { month: string; balance: number } | null; loanDue?: Record<string, string> | null;
   /** 팀 목표(본인 확인표, teamTargets): 해 → { "<팀 id>:rate": 목표 수익률 % }. 확정한 예산(closing-budget): 해 → 확정 예산. */
-  teamTargets?: Record<string, Record<string, unknown>> | null; budgetStore?: BudgetStore | null }
+  teamTargets?: Record<string, Record<string, unknown>> | null; budgetStore?: BudgetStore | null;
+  /** 점검에서 직접 이은 프로젝트·거래처(checkFixes). 결산 계산(남은 달 예상의 프로젝트별 장부 매출·원가)에도 쓴다(사용자 2026-12-02). */
+  fixes?: CheckFixes | null }
 
 export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
-  // 결산은 장부·시산표·초기이월만 쓴다. 점검에서 직접 정한 것(인트라넷 잇기·지급요청일 등)은 이 숫자에 영향이 없어 넘기지 않는다(null).
-  const inp = inputsFromCaptures(c, null);
+  // 점검에서 직접 이은 프로젝트·거래처도 쓴다(사용자 2026-12-02: 결산 계산에도 직접 이은 것을 쓴다).
+  const inp = inputsFromCaptures(c, ext.fixes ?? null);
   if (!inp.journalRows.length) return null;
   // 결산이 끝난 해의 분개장에는 손익 대체 전표(계정 400)가 있어 그대로 세면 손익이 0이 된다 → 손익·재무상태 계산에서는 빼고, 이익잉여금 읽기(surplusBook)에만 쓴다.
   const { lines: allLines } = normalizeJournal(inp.journalRows);

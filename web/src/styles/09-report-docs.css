@@ -122,6 +122,9 @@
   .kdoc .item > h2, .kdoc .annex-title { font-size: 13pt; margin: 18px 0 6px; }
   .kdoc .sub-item { margin: 8px 0; }
   .kdoc-title { font-size: 22pt; margin: 8px 0 12px; }
+  /* 쪽 나눔(점검 2026-12-02): 표 밑 설명 한 줄만 다음 쪽 맨 위에 남지 않게, 항목 제목이 쪽 끝에 홀로 남지 않게 */
+  .kdoc .remark, .kdoc .note { break-before: avoid; orphans: 3; widows: 3; }
+  .kdoc .item > h2, .kdoc .sub-item > h3, .kdoc .annex-title { break-after: avoid; }
 }
 .kdoc .grid td, .kdoc .grid th { word-break: keep-all; }
 @media print { .kdoc .grid th.n { width: auto; } }

@@ -278,3 +278,12 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     expect(m.expectedAll!.every((e) => !!e.cat)).toBe(true);
   });
 });
+
+describe("buildOwn: 팀 목표는 연 목표 그대로(사용자 2026-12-02)", () => {
+  it("11월 기준이어도 목표를 1/12·누계로 나누지 않는다", () => {
+    const dj = journal.map((r) => (r.nm_project ? { ...r, nm_dept: "[0002]기획1팀" } : r));
+    const { model: m } = buildOwn(caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: dj } } } }), "20261130", { minCash: null, targets: { d0002: 12000 } })!;
+    expect(m.teams.find((t) => t.id === "d0002")!.targetYear).toBe(12000);
+    expect("targetMonth" in m.teams[0]!).toBe(false);
+  });
+});

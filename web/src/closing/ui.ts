@@ -14,6 +14,7 @@ import { BUDGET_KEY, confirmBudget, readBudgetStore } from "./teambudget";
 import { creditLawMissing, setCreditLaw } from "./creditlaw";
 import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
 import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
+import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, readLoanDue, readLoanState } from "../calc/loans";
 import { corpTaxCsvAnswers, creditSettingsAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, oldFileKind, shareholderCsvAnswers } from "./oldinput";
 
@@ -176,13 +177,14 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     // 본인 확인표 「자금」에서 넣은 차입처별 만기일. 「연장 예정(미확정)」은 확정 전이라 쓰지 않는다(수집한 만기일 그대로).
     const loanDue = settledLoanDue(readLoanDue(await backend.get(LOAN_DUE_KEY).catch(() => null)), readLoanState(await backend.get(LOAN_STATE_KEY).catch(() => null)));
     const tt = await backend.get("teamTargets").catch(() => null); // 본인 확인표의 팀 목표(목표 수익률)
+    const fixes = readFixes(await backend.get(FIXES_KEY).catch(() => null)); // 점검에서 직접 이은 프로젝트·거래처
     const budgetStore = readBudgetStore(await backend.get(BUDGET_KEY).catch(() => null));
-    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore }); }
+    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     let payHtml: string;
-    try { taxesM = buildTaxes(captures, today, m.schedule); payHtml = renderTaxes(taxesM); }
+    try { taxesM = buildTaxes(captures, today, m.schedule, fixes); payHtml = renderTaxes(taxesM); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
     // 예상과 실제 대조: 한 해가 안 끝난 장부일 때 그달의 연말 어림을 한 줄 남긴다(같은 달은 마지막 값, 값이 같으면 다시 쓰지 않음).
     let log = ((await backend.get(ESTLOG).catch(() => undefined)) as EstimateLog[] | undefined) ?? [];

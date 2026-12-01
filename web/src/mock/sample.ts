@@ -91,9 +91,9 @@ const outItems = [
   { id: "b5", label: "기타 23건", amount: 8_000_000 },
 ];
 const teams = [
-  { id: "t1", name: "행사1팀", targetYtd: 820 * M, actualYtd: 748 * M, targetMonth: 80 * M, actualMonth: 61 * M },
-  { id: "t2", name: "전시팀", targetYtd: 640 * M, actualYtd: 655 * M, targetMonth: 60 * M, actualMonth: 72 * M },
-  { id: "t3", name: "디자인팀", targetYtd: 150 * M, actualYtd: 118 * M, targetMonth: 15 * M, actualMonth: 9 * M },
+  { id: "t1", name: "행사1팀", targetYear: 820 * M, actualYtd: 748 * M, actualMonth: 61 * M },
+  { id: "t2", name: "전시팀", targetYear: 640 * M, actualYtd: 655 * M, actualMonth: 72 * M },
+  { id: "t3", name: "디자인팀", targetYear: 150 * M, actualYtd: 118 * M, actualMonth: 9 * M },
 ];
 const unplannedRequests = [
   { id: "q1", date: "2026-11-27", requester: "최유진", client: "하람트러스", amount: 7_700_000, reason: "[P2605] 전시관 구조물 추가", project: { code: "P2605", name: "모터쇼 전시관" }, item: "구조물", detail: "추가 시공" },
@@ -172,7 +172,7 @@ export function makeSample(): ReportModel {
     minCash: 100 * M,
     lastWeek: { payTotal: 24_500_000, opening: 512_300_000, low: 301_000_000, end4w: 340_200_000, overdue: 93_500_000, sales: 98 * M },
     prevMonth: { month: "2026-10", in: 415 * M, out: 438 * M, sales: 179 * M, profit: 28_900_000, end: 482_200_000, overdue: 74_800_000 },
-    monthSales: { month: "2026-11", complete: false, sales: 142 * M, target: 155 * M, invoicesDue },
+    monthSales: { month: "2026-11", complete: false, sales: 142 * M, invoicesDue },
     lastMonth: { month: "2026-11", complete: false, inItems, outItems, inTotal: inItems.reduce((a, x) => a + x.amount, 0), outTotal: outItems.reduce((a, x) => a + x.amount, 0) },
     sixMonths: months.filter((m) => m.month >= "2026-12" && m.month <= "2027-05"),
     teams,

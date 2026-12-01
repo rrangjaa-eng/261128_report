@@ -195,6 +195,9 @@ a.btn { text-decoration: none; }
 .chip { height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 16px; background: var(--paper); color: var(--ink); font: 500 13px/1 var(--font); cursor: pointer; }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .wl-due input[type=date] { height: 32px; width: auto; }
+/* 날짜 칸 공통 모양(점검 2026-12-02): 어느 화면이든 사이트 입력 칸과 같은 테·글꼴·숫자 폭. 높이는 칸마다 옆 칸에 맞춘 규칙이 이긴다(:where 로 우선순위 0). */
+:where(input[type="date"]) { font: inherit; font-size: 14px; min-height: 32px; padding: 0 8px; border: 1px solid #7c8a86; border-radius: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
+:where(input[type="date"])::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: pointer; }
 .wl-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .wl-issue { border-left: 3px solid var(--rule); padding-left: 10px; margin: 6px 0; }
 .wl-btns { align-items: center; }
