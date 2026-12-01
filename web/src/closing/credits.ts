@@ -7,6 +7,7 @@ import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import type { CreditUse, LineRef } from "./corptax";
 import { won, annualFactor } from "./corptax";
+import { headText, hireCredit, type Headcount } from "./headcount";
 
 export type Verdict = "해당" | "확인 필요" | "해당 없음" | "조건 되면 가능";
 export type Source = "자료" | "답" | "모름";
@@ -32,8 +33,11 @@ const Q: Record<string, Omit<Question, "key" | "affects">> = {
   region: { label: "본점(사업장) 위치", why: "수도권 과밀억제권역 안팎으로 감면율이 다릅니다.", options: REGIONS },
   youngFounder: { label: "창업할 때 대표가 만 34세 이하였나요? (군 복무 기간은 최대 6년 빼고 셈)", why: "청년 창업이면 창업감면율이 커집니다.", options: ["예", "아니오"] },
   independent: { label: "대기업 계열이거나 다른 회사가 지분 30% 이상을 가진 회사인가요?", why: "그렇다면 중소기업 혜택을 못 받을 수 있습니다.", options: ["아니오", "예"] },
-  headcountNow: { label: "올해 상시근로자 수(월평균, 명)", why: "작년보다 늘면 통합고용 세액공제를 받습니다.", input: "number" },
-  headcountPrev: { label: "작년 상시근로자 수(월평균, 명)", why: "올해와 비교합니다.", input: "number" },
+  headcountNow: { label: "올해 상시근로자 수(월평균, 명)", why: "작년보다 늘면 통합고용 세액공제를 받습니다. 급여 자료가 있으면 자동으로 셉니다.", input: "number" },
+  headcountPrev: { label: "작년 상시근로자 수(월평균, 명)", why: "올해와 비교합니다. 작년 급여 달별 인원을 모으면 자동으로 셉니다.", input: "number" },
+  hcOther: { label: "급여를 받는 사람 가운데 주주가 아닌 임원, 계약 기간 1년 미만, 1주 15시간 미만 근로자는 몇 명인가요? (없으면 0)", why: "상시근로자 수에서 빼야 합니다. 주주는 주주 칸의 사원 코드로 이미 뺐습니다.", input: "number" },
+  hcYouth: { label: "올해 늘어난 인원 가운데 청년(15~34세)·장애인·60세 이상·경력단절 근로자는 몇 명인가요? (없으면 0)", why: "이 인원은 통합고용 세액공제 금액이 더 큽니다.", input: "number" },
+  hcYouthPrev: { label: "작년에 늘어난 인원 가운데 청년(15~34세)·장애인·60세 이상·경력단절 근로자는 몇 명인가요? (없으면 0)", why: "작년에 늘어난 인원의 2년차 공제 금액이 더 큽니다.", input: "number" },
   labApproved: { label: "기업부설연구소나 연구개발전담부서를 인정받았나요?", why: "인정받아야 연구개발비 세액공제를 받습니다.", options: ["예", "아니오"] },
   venture: { label: "벤처기업 확인을 받았나요?", why: "창업 3년 안에 받으면 벤처 창업감면을 받습니다.", options: ["예", "아니오"] },
   wageGrowth: { label: "올해 직원 평균 임금 상승률이 지난 3년 평균보다 높나요?", why: "근로소득 증대 세액공제 조건입니다.", options: ["예", "아니오"] },
@@ -51,7 +55,8 @@ export type Answers = Partial<Record<keyof typeof Q, string | number>>;
 export const answeredQuestions = (a: Answers) =>
   (Object.keys(Q) as (keyof typeof Q)[]).filter((k) => a[k] !== undefined && a[k] !== "").map((key) => ({ key, ...Q[key] }));
 
-export interface Check { label: string; ok: boolean | null; fixable?: boolean; source: Source; detail: string; ask?: string[] }
+/** soft: 답이 없어도 판정은 막지 않지만(밝힌 가정으로 계산) 물음에는 올린다. */
+export interface Check { label: string; ok: boolean | null; fixable?: boolean; source: Source; detail: string; ask?: string[]; soft?: boolean }
 export interface CreditResult {
   id: string; name: string; plain: string; kind: "감면" | "공제" | "과세표준" | "익금불산입";
   verdict: Verdict; checks: Check[]; ref: ArticleRef;
@@ -71,6 +76,8 @@ interface Ctx {
   prior?: PriorReturn | null;
   /** 후보별 넣음/안 넣음·금액 고침(답 cu_<id>·ca_<id>). */
   use?: Record<string, { mode?: UseMode; amount?: number | null }>;
+  /** 급여 자료로 센 상시근로자 수(headcount.ts). now·prev 가 null 이면 답(headcountNow·headcountPrev)을 쓴다. */
+  hire?: { now: Headcount | null; prev: Headcount | null } | null;
 }
 /** 쓴 금액에 농어촌특별세 20%가 붙는 것(농특세법 5조·비과세 4조: 중소기업 특별감면·창업감면·연구개발비 공제는 붙지 않음). */
 const NONG = new Set(["employment", "carry", "investment", "wage", "profit-share", "winwin", "video", "venture-invest"]);
@@ -132,10 +139,18 @@ export function judgeCredits(ctx: Ctx) {
   const invest = investLines.reduce((n, l) => n + l.debit, 0);
   const divLines = thisYear.filter((l) => isCode(l.account, "dividendIncome"));
 
-  const hcNow = ans("headcountNow"), hcPrev = ans("headcountPrev");
+  // 상시근로자 수: 급여 자료(장부 급여 전표의 사원 코드 → 위하고 급여 화면 달별 인원)가 먼저, 없으면 답.
+  const hNow = ctx.hire?.now ?? null, hPrev = ctx.hire?.prev ?? null;
+  const foundedThisYear = foundedYear === year;
+  const hcNow: number | null = hNow ? hNow.avg : ans("headcountNow") === null ? null : Number(ans("headcountNow"));
+  const hcPrev: number | null = foundedThisYear ? 0 : hPrev ? hPrev.avg : ans("headcountPrev") === null ? null : Number(ans("headcountPrev"));
+  const hcNowText = hNow ? headText(hNow) : `올해 ${hcNow}명(답)`;
+  const hcPrevText = foundedThisYear ? "올해 설립이라 작년 0명" : hPrev ? headText(hPrev) : `작년 ${hcPrev}명(답)`;
   const hcUp: Check = hcNow === null || hcPrev === null
-    ? { label: "상시근로자 증가", ok: null, source: "모름", detail: "올해·작년 상시근로자 수를 답해 주세요", ask: ["headcountNow", "headcountPrev"] }
-    : { label: "상시근로자 증가", ok: Number(hcNow) > Number(hcPrev), fixable: true, source: "답", detail: `작년 ${hcPrev}명 → 올해 ${hcNow}명` };
+    ? { label: "상시근로자 증가", ok: null, source: "모름", detail: hcNow === null ? "올해·작년 상시근로자 수를 답해 주세요(급여 자료를 모으면 자동으로 셉니다)"
+      : `${hcNowText}. 작년 인원을 모릅니다 — 작년 급여 달별 인원을 모으거나 작년 월평균 인원을 답해 주세요`, ask: hcNow === null ? ["headcountNow", "headcountPrev"] : ["headcountPrev"] }
+    : { label: "상시근로자 증가", ok: hcNow > hcPrev, fixable: true, source: hNow ? "자료" : "답", detail: `${hcPrevText} → ${hcNowText}` };
+  const hcDown = hcNow !== null && hcPrev !== null && hcNow < hcPrev ? hcPrev - hcNow : 0;
 
   const regionCheck = (label: string, ok: (r: (typeof REGIONS)[number]) => boolean | null, fixable = false): Check =>
     region === null ? { label, ok: null, source: "모름", detail: "본점 위치를 답해 주세요", ask: ["region"] }
@@ -189,7 +204,10 @@ export function judgeCredits(ctx: Ctx) {
     }
     const checks = [smeCheck, indCheck("감면 대상 업종", "s7"), smallCheck,
       regionCheck("규모·지역에 맞는 감면율", () => (rate === null ? null : rate > 0))];
-    const amt = rate ? Math.min(Math.round(computedTax * rate), 100_000_000) : null;
+    // 한도 100,000,000원. 상시근로자가 작년보다 줄면 줄어든 1명당 5,000,000원씩 한도가 준다(7조 ③).
+    const limit = Math.max(0, 100_000_000 - Math.round(hcDown * 5_000_000));
+    const limitNote = hcDown > 0 ? `한도 ${won(limit)}(상시근로자 ${hcDown.toFixed(2)}명 감소 × 5,000,000원을 100,000,000원에서 뺌)` : "한도 100,000,000원";
+    const amt = rate ? Math.min(Math.round(computedTax * rate), limit) : null;
     const pr = ctx.prior;
     const prRate = pr?.reduction && pr.computed ? pr.reduction / pr.computed : null;
     // 작년 신고서에 이 감면이 있으면 그 실제 비율(감면 ÷ 산출세액)로 센다(예전 프로그램과 같음): 감면 대상 소득 비율까지 반영돼 업종 표 비율보다 정확하다.
@@ -197,19 +215,39 @@ export function judgeCredits(ctx: Ctx) {
       push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 100,000,000원).",
         checks: [{ label: "작년 신고서에 이 감면을 받음", ok: true, source: "자료", detail: `작년 감면 ${won(pr!.reduction!)} ÷ 산출세액 ${won(pr!.computed!)} = ${(prRate * 100).toFixed(2)}%` }, ...checks.filter((c) => c.ok !== null)],
         verdict: "해당", ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [],
-        amount: Math.min(Math.round(computedTax * prRate), 100_000_000),
-        amountNote: `올해 산출세액 × 작년 실제 감면 비율 ${(prRate * 100).toFixed(2)}%(한도 100,000,000원). 업종·규모·지역이 바뀌었으면 고쳐 넣으세요` });
+        amount: Math.min(Math.round(computedTax * prRate), limit),
+        amountNote: `올해 산출세액 × 작년 실제 감면 비율 ${(prRate * 100).toFixed(2)}%(${limitNote}). 업종·규모·지역이 바뀌었으면 고쳐 넣으세요` });
     } else {
       if (prRate !== null) early.push(`작년엔 중소기업 특별세액감면을 받았지만 올해는 ${checks.filter((c) => c.ok === false).map((c) => c.label).join(", ")} 조건이 맞지 않아 작년 감면율을 쓰지 않았습니다. 세무사와 확인하세요.`);
       push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: "중소기업이면 업종·규모·지역에 따라 법인세를 5~30% 깎아 줍니다(한도 100,000,000원).",
       checks, ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [], amount: amt,
-      amountNote: rate ? `산출세액 × ${rate * 100}%, 한도 100,000,000원(상시근로자가 줄면 한도 감소)` : "감면율을 알면 계산합니다" });
+      amountNote: rate ? `산출세액 × ${rate * 100}%, ${limitNote}` : "감면율을 알면 계산합니다" });
     }
   }
-  // 4. 통합고용 세액공제(29조의8)
-  push({ id: "employment", name: "통합고용 세액공제", kind: "공제", plain: "상시근로자가 작년보다 늘면 늘어난 1명당 정해진 금액을 공제합니다(청년 등은 더 큼).",
-    checks: [hcUp], ref: { law: "조세특례제한법", jo: 29, sub: 8 }, minTax: true, lines: [], amount: null,
-    amountNote: "늘어난 인원 1명당 금액(청년 등은 더 큼). 앞 해에 늘린 인원의 2·3년째 공제도 있어 세무사 계산 금액을 넣으세요", howTo: "직원을 늘리면 받습니다." });
+  // 4. 통합고용 세액공제(29조의8): 급여 자료로 센 월평균 인원으로 올해 늘어난 몫(1년차)과 작년에 늘어난 몫(2년차)을 계산한다.
+  {
+    const zone = region === null ? null : region === "수도권 밖" ? "지방" as const : "수도권" as const;
+    // 재작년 인원: 작년이 설립한 해면 0. 그 밖에는 자료가 없어 작년에 늘어난 몫을 세지 않는다.
+    const prevPrev = foundedYear !== null && foundedYear >= year - 1 ? 0 : null;
+    const num0 = (k: "hcYouth" | "hcYouthPrev") => (ans(k) === null ? null : Number(ans(k)));
+    const hc = hcNow !== null && hcPrev !== null && zone ? hireCredit({ year, zone, now: hcNow, prev: hcPrev, prevPrev, youthNow: num0("hcYouth"), youthPrev: num0("hcYouthPrev") }) : null;
+    const checks: Check[] = [hcUp];
+    if (zone === null) checks.push({ label: "본점 위치(1명당 금액)", ok: null, source: "모름", detail: "본점 위치를 답해 주세요", ask: ["region"] });
+    if (hNow || hPrev) checks.push({ label: "상시근로자에서 뺄 사람", ok: true, soft: true, source: ans("hcOther") === null ? "자료" : "답", ask: ["hcOther"],
+      detail: ans("hcOther") === null ? "주주(주주 칸의 사원 코드)와 임원급여 계정은 뺐습니다. 주주가 아닌 임원·계약 1년 미만·단시간 근로자는 0명으로 보았습니다" : `주주와 답한 ${ans("hcOther")}명을 뺐습니다` });
+    if (hc && hc.lines.length) {
+      checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: ans("hcYouth") === null ? "자료" : "답", ask: hc.lines.some((x) => x.nth === 2) ? ["hcYouth", "hcYouthPrev"] : ["hcYouth"],
+        detail: ans("hcYouth") === null ? "청년 등 인원을 몰라 모두 일반 금액(작은 쪽)으로 계산했습니다" : `올해 늘어난 인원 중 청년 등 ${ans("hcYouth")}명(답)` });
+      checks.push({ label: "1명당 금액 기준", ok: hc.ruleOk ? true : null, source: "자료", detail: hc.ruleNote || `${year}년 기준` });
+      if (!hc.kept) checks.push({ label: "작년에 늘어난 인원 유지", ok: true, source: "자료", detail: "올해 인원이 작년보다 줄어 작년에 늘어난 몫(2년차)은 넣지 않았습니다" });
+      else if (prevPrev === null && !foundedThisYear) checks.push({ label: "작년에 늘어난 몫(2년차)", ok: true, source: "모름", detail: "재작년 인원 자료가 없어 넣지 않았습니다. 세무사 계산 금액이 있으면 금액을 고쳐 넣으세요" });
+    }
+    checks.push(smeCheck);
+    push({ id: "employment", name: "통합고용 세액공제", kind: "공제", plain: "상시근로자가 작년보다 늘면 늘어난 1명당 정해진 금액을 공제합니다(청년 등은 더 큼). 늘어난 인원을 유지하면 3년 동안 받습니다.",
+      checks, ref: { law: "조세특례제한법", jo: 29, sub: 8 }, minTax: true, lines: [], amount: hc && hc.amount > 0 ? hc.amount : null,
+      amountNote: hc && hc.lines.length ? `${hc.lines.map((x) => x.text).join(" / ")}. 끝난 달까지의 월평균으로 센 어림이라 12월까지 인원이 바뀌면 달라집니다. 쓴 금액의 20% 농어촌특별세`
+        : "늘어난 인원 1명당 금액(청년 등은 더 큼). 급여 자료가 모이면 자동으로 계산합니다", howTo: "직원을 늘리면 받습니다." });
+  }
   // 4-2. 넘어온 세액공제(조특법 144조): 작년까지 최저한세 때문에 못 쓴 공제는 10년 안에 쓴다. 작년 신고서 공제이월 칸.
   if (ctx.prior?.carry) push({ id: "carry", name: "넘어온 세액공제(이월)", kind: "공제", plain: "작년까지 최저한세 때문에 못 쓰고 넘어온 공제를 올해 씁니다.",
     checks: [{ label: "작년 신고서 공제 이월액", ok: true, source: "자료", detail: won(ctx.prior.carry) }],
@@ -225,7 +263,7 @@ export function judgeCredits(ctx: Ctx) {
     push({ id: "rnd", name: "연구·인력개발비 세액공제", kind: "공제", plain: "연구소·전담부서의 연구 인건비 등을 쓰면 중소기업은 그 25%를 공제합니다.",
       checks, ref: { law: "조세특례제한법", jo: 10 }, minTax: false, lines: rndLines.map((l) => ref(l, l.debit - l.credit)),
       amount: rndSpend > 0 ? Math.round(rndSpend * 0.25) : null, amountNote: "올해 연구개발비 × 25%(중소기업 당기분 방식, 증가분 방식이 더 클 수 있음). 중소기업은 최저한세를 적용하지 않음",
-      howTo: "기업부설연구소나 연구개발전담부서를 인정받고 연구 인건비를 그 부서로 쓰면 됩니다." });
+      howTo: "기업부설연구소나 연구개발전담부서를 인정받고, 연구원 인건비 등을 장부에서 연구개발비 계정으로 나눠 적으면 자동으로 계산합니다(지금은 급여 계정에 섞여 있으면 셀 수 없습니다)." });
   }
   // 6. 통합투자 세액공제(24조)
   {
@@ -242,10 +280,15 @@ export function judgeCredits(ctx: Ctx) {
       amount: invest > 0 ? Math.round(invest * 0.1) : null, amountNote: "취득액 × 10%(중소기업 기본, 3년 평균보다 늘면 추가 공제 있음). 농어촌특별세 20% 따로",
       howTo: "업무용 설비·장비·소프트웨어를 사면 됩니다(토지·건물·승용차 제외)." });
   }
-  // 7. 근로소득 증대 세액공제(29조의4)
-  push({ id: "wage", name: "근로소득 증대 세액공제", kind: "공제", plain: "직원 평균 임금을 지난 3년 평균보다 더 올리면 초과분의 20%(중소기업)를 공제합니다.",
-    checks: [said("wageGrowth", "평균 임금 상승률 > 3년 평균", yes("wageGrowth"), "", true), { ...hcUp, label: "상시근로자가 줄지 않음", ok: hcUp.ok === null ? null : Number(hcNow) >= Number(hcPrev) }],
-    ref: { law: "조세특례제한법", jo: 29, sub: 4 }, minTax: true, lines: [], amount: null, amountNote: "임금 자료로 세무사 계산", howTo: "올해 임금 인상률을 지난 3년 평균보다 높이면 됩니다." });
+  // 7. 근로소득 증대 세액공제(29조의4): 직전 3년 평균 임금 증가율이 있어야 해 설립 뒤 3년이 지나야 한다.
+  {
+    const tooYoung = foundedYear !== null && year < foundedYear + 3;
+    const keep: Check = { ...hcUp, label: "상시근로자가 줄지 않음", ok: hcNow === null || hcPrev === null ? null : hcNow >= hcPrev };
+    push({ id: "wage", name: "근로소득 증대 세액공제", kind: "공제", plain: "직원 평균 임금을 지난 3년 평균보다 더 올리면 초과분의 20%(중소기업)를 공제합니다.",
+      checks: tooYoung ? [{ label: "직전 3년 평균 임금 자료", ok: false, source: "답", detail: `${foundedYear}년 설립 → 직전 3년 평균 임금 증가율이 생기는 ${foundedYear! + 3}년부터 가능` }]
+        : [said("wageGrowth", "평균 임금 상승률 > 3년 평균", yes("wageGrowth"), "", true), keep],
+      ref: { law: "조세특례제한법", jo: 29, sub: 4 }, minTax: true, lines: [], amount: null, amountNote: "임금 자료로 세무사 계산", howTo: "올해 임금 인상률을 지난 3년 평균보다 높이면 됩니다." });
+  }
   // 8. 성과공유 중소기업 경영성과급(19조)
   push({ id: "profit-share", name: "성과공유 중소기업 경영성과급 세액공제", kind: "공제", plain: "직원에게 경영성과급을 주면 그 일부를 공제합니다.",
     checks: [said("profitShare", "경영성과급 지급·성과공유 확인", yes("profitShare"), "", true), smeCheck],
@@ -322,7 +365,7 @@ export function judgeCredits(ctx: Ctx) {
   const affects = new Map<string, Set<string>>();
   for (const r of R) {
     if (r.verdict === "해당 없음") continue;
-    for (const c of r.checks) if (c.ok === null) for (const k of c.ask ?? []) {
+    for (const c of r.checks) if (c.ok === null || c.soft) for (const k of c.ask ?? []) {
       if (ans(k as keyof typeof Q) !== null) continue;
       (affects.get(k) ?? affects.set(k, new Set()).get(k)!).add(r.name);
     }

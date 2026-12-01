@@ -10,15 +10,22 @@ import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./la
 import { checkAll, flagsOf, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
 import { lawModel, renderLaw } from "./lawview";
 import { RULE_KEYS, parseRule, rule, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
-import { corpTaxCsvAnswers, fixedAssetCsvAnswers, shareholderCsvAnswers } from "./oldinput";
+import { LOAN_DUE_KEY, LOAN_STATE_KEY, readLoanDue, readLoanState } from "../calc/loans";
+import { corpTaxCsvAnswers, creditSettingsAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, oldFileKind, shareholderCsvAnswers } from "./oldinput";
 
 /** 예전 프로그램 파일 → 답에 합칠 것. 주주는 기존 주주 칸을 모두 바꾼다. */
-export function importAnswers(kind: string, text: string, year: number): { answers: Record<string, string | number>; note: string; clear: string[] } {
+export function importAnswers(kind: string, text: string, year: number): { answers: Record<string, string | number>; note: string; clear: string[]; store?: Record<string, unknown> } {
+  if (kind === "divset") return { ...dividendSettingsAnswers(text), clear: [] };
+  if (kind === "creditset") return { ...creditSettingsAnswers(text), clear: [] };
   if (kind === "corptax") return { ...corpTaxCsvAnswers(text, year), clear: [] };
   if (kind === "fixedassets") return { ...fixedAssetCsvAnswers(text, year), clear: [] };
   if (kind === "shareholders") return { ...shareholderCsvAnswers(text), clear: ["sh_", "shareholders"] };
   return { answers: {}, note: "모르는 파일 종류입니다.", clear: [] };
 }
+
+/** 확정된 만기일만: 상태가 「예정」(연장 예정, 미확정)인 차입처는 뺀다. 「상환」은 넣은 날에 갚으므로 그대로 둔다. */
+export const settledLoanDue = (due: Record<string, string> | null, state: Record<string, string> | null) =>
+  due ? Object.fromEntries(Object.entries(due).filter(([k]) => state?.[k] !== "예정")) : null;
 
 const ANSWERS = "closing-answers", ARTICLES = "closing-articles", RULES = "closing-rules", WATCH = "closing-lawwatch", ESTLOG = "closing-estlog";
 
@@ -46,7 +53,7 @@ export async function confirmRules(
   await b.set(RULES, { ...all, [String(year)]: { ...(all[String(year)] ?? {}), ...add } });
   return { ok: true, n: picks.length };
 }
-const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
+const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcYouth", "hcYouthPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
 /** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
 const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k) || /^cr_last(Year|Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(k);
 
@@ -127,7 +134,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const rs = await loadRuleState(backend);
     let m;
     const mc = await backend.get("minCash").catch(() => null); // 자금 화면에서 정한 최소 보유현금(ownPage MIN_CASH)
-    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow }); }
+    // 본인 확인표 「자금」에서 넣은 차입처별 만기일. 「연장 예정(미확정)」은 확정 전이라 쓰지 않는다(수집한 만기일 그대로).
+    const loanDue = settledLoanDue(readLoanDue(await backend.get(LOAN_DUE_KEY).catch(() => null)), readLoanState(await backend.get(LOAN_STATE_KEY).catch(() => null)));
+    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
@@ -210,21 +219,28 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   el.addEventListener("change", async (ev) => {
     const input = ev.target as HTMLInputElement;
     const kind = input.dataset?.import;
-    if (!kind || !input.files?.[0]) return;
-    const note = (t: string) => { const n = input.closest(".import")?.querySelector<HTMLElement>("[data-import-note]"); if (n) n.textContent = t; };
+    if (!kind || !input.files?.length) return;
+    const note = (t: string) => { const n = (el.querySelector<HTMLElement>(`[data-import="${kind}"]`) ?? input).closest(".import")?.querySelector<HTMLElement>("[data-import-note]"); if (n) n.textContent = t; };
     try {
-      const text = await input.files[0].text();
       const year = model?.st.year ?? Number(today.slice(0, 4));
-      const r = importAnswers(kind, text, year);
-      if (!Object.keys(r.answers).length) { note(r.note); return; }
       const stored = await loadAnswers(backend);
       const next = { ...answersFor(stored, year) } as Record<string, unknown>;
-      for (const k of Object.keys(next)) if (r.clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete next[k];
-      await saveAnswers(backend, storeAnswers(stored, { ...next, ...r.answers }, year));
-      await draw();
-      onModel(model);
-      const n = el.querySelector<HTMLElement>(`[data-import="${kind}"]`)?.closest(".import")?.querySelector<HTMLElement>("[data-import-note]");
-      if (n) n.textContent = r.note;
+      const notes: string[] = [];
+      let changed = false;
+      // 「한꺼번에 고르기」(old)는 파일 이름으로 종류를 가른다. 가져오지 않는 파일은 까닭을 적는다.
+      for (const file of Array.from(input.files)) {
+        const k = kind === "old" ? oldFileKind(file.name) : { kind };
+        if ("why" in k) { notes.push(`${file.name}: 가져오지 않음 — ${k.why}.`); continue; }
+        const r = importAnswers(k.kind, await file.text(), year);
+        notes.push(kind === "old" ? `${file.name}: ${r.note}` : r.note);
+        if (!Object.keys(r.answers).length && !Object.keys(r.store ?? {}).length) continue;
+        for (const key of Object.keys(next)) if (r.clear.some((c) => key === c || (c.endsWith("_") && key.startsWith(c)))) delete next[key];
+        Object.assign(next, r.answers);
+        for (const [sk, sv] of Object.entries(r.store ?? {})) await backend.set(sk, sv);
+        changed = true;
+      }
+      if (changed) { await saveAnswers(backend, storeAnswers(stored, next, year)); await draw(); onModel(model); }
+      note(notes.join(" "));
     } catch { note("파일을 읽거나 저장하지 못했습니다."); }
   });
   el.addEventListener("click", async (ev) => {

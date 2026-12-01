@@ -20,6 +20,7 @@ import { badDebtHint } from "./baddebt";
 import { corpTax, rule, RULE_KEYS } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
+import { headcountOf } from "./headcount";
 import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
 import { tradeKey } from "../calc/keys";
@@ -111,7 +112,7 @@ const SME_CEILING = 1500e8;
  * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
  * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
  */
-export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend";
+export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Youth|YouthPrev)$/.test(k);
 /** 해별 칸이 생기기 전(2026년)에 맨 위에 둔 해마다 다른 답은 2026년 것으로 본다. */
 const LEGACY_YEAR = 2026;
 type Stored = Record<string, unknown> & { byYear?: Record<string, Record<string, unknown>> };
@@ -135,7 +136,8 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
 }
 
 /** 결산 밖에서 정한 값: 자금 화면의 최소 보유현금, 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액(본인 확인표가 계산한 값). */
-export interface ClosingExt { minCash?: number | null; forecastLow?: { month: string; balance: number } | null }
+/** loanDue: 본인 확인표 「자금」에서 직접 넣은 차입처별 만기일(calc/loans.ts readLoanDue). 위하고 차입금현황 만기일보다 우선한다. */
+export interface ClosingExt { minCash?: number | null; forecastLow?: { month: string; balance: number } | null; loanDue?: Record<string, string> | null }
 
 export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
   // 결산은 장부·시산표·초기이월만 쓴다. 점검에서 직접 정한 것(인트라넷 잇기·지급요청일 등)은 이 숫자에 영향이 없어 넘기지 않는다(null).
@@ -204,7 +206,17 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
     if (m[1] === "cu" && (v === "넣음" || v === "안 넣음" || v === "자동")) u.mode = v;
     if (m[1] === "ca" && typeof v === "number") u.amount = v;
   }
-  const credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use });
+  // 상시근로자 수(통합고용 세액공제·중소기업 특별감면 한도): 끝난 달까지. 주주는 주주 칸에서 고른 사원 코드로 뺀다(이름으로 잇지 않음).
+  const shCodes = Object.entries(A).flatMap(([k, v]) => (/^sh_\d+_wage$/.test(k) && typeof v === "string" && /^\d+$/.test(v) ? [v] : []));
+  const founded = typeof A.founded === "string" && /^\d{4}-\d{2}/.test(A.founded) ? { y: Number(A.founded.slice(0, 4)), m: Number(A.founded.slice(5, 7)) } : null;
+  const payrollOf = (y: number) => c.wehago_payroll?.parts?.[`year=${y}`]?.rows?.filter((r) => !r.진단) ?? null;
+  const hcArg = { excludeCodes: shCodes, other: numA("hcOther") ?? 0 };
+  const hire = yearBasis.closedOnly ? {
+    now: headcountOf({ ...hcArg, year: st.year, lines, payroll: payrollOf(st.year), uptoMonth: Number(yearBasis.date.slice(4, 6)), firstMonth: founded?.y === st.year ? founded.m : 1 }),
+    prev: founded && founded.y >= st.year ? null
+      : headcountOf({ ...hcArg, year: st.year - 1, lines: prev.lines ?? [], payroll: payrollOf(st.year - 1), uptoMonth: 12, firstMonth: founded?.y === st.year - 1 ? founded.m : 1 }),
+  } : null;
+  const credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use, hire });
   const yearEnd = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
   const now = estimateTax(st, adjNow, { carryLoss, sme, dep: depNow });
   // 영업외수익을 뺀 기준(사용자 2026-12-01: 영업외수익은 기획팀 성과가 아님. 옛 프로그램의 「영업외 수익 뺀 세전 이익 기준」 줄).
@@ -252,7 +264,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${cash.from.slice(0, 4)}-${cash.from.slice(4, 6)}-${cash.from.slice(6, 8)} ~ ${cash.to.slice(0, 4)}-${cash.to.slice(4, 6)}-${cash.to.slice(6, 8)}`,
     collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
-    loans: loansAt(inp.loanRows ?? [], lines, inp.openingTrades ?? null, st.asOf, st.year),
+    loans: loansAt(inp.loanRows ?? [], lines, inp.openingTrades ?? null, st.asOf, st.year, ext.loanDue ?? null),
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
     staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => LEASE_DEPOSIT.some((p) => c.startsWith(p)) && b.balance > 0),
@@ -282,10 +294,8 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const distributable = divLimit ?? 0;
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
   const schedule = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines);
-  const loans = (inp.loanRows ?? []).flatMap((r) => {
-    const amount = parseAmount(r.mn_janac), due = normDate(r.da_expire);
-    return amount !== null && amount > 0 && due ? [{ name: String(r.nm_trade ?? "").trim() || "차입처", due, amount }] : [];
-  });
+  // 배당 판단의 차입금 만기: 신용평가와 같은 값(장부 잔액, 만기는 직접 넣은 날 → 차입금현황).
+  const loans = credit.loans.filter((l) => l.due).map((l) => ({ name: l.name || "차입처", due: l.due!, amount: l.balance }));
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
   const divAnswers: DivAnswers = {
     big: strA("dv_big"), bigAmt: numA("dv_bigAmt"), bigDate: strA("dv_bigDate"), loanExtend: strA("dv_loanExtend"),

@@ -154,7 +154,8 @@ export const HR_SCREENS = {
   wht_filings: { code: "SWTA0101", source: "wehago_wht_filings", label: "위하고 원천세 신고 목록", tab: "신고리스트" },
 };
 /** 인사 화면을 받을 해: 올해. 1~3월에는 작년도(1월 반기 신고·3월 결산이 작년 몫이라). */
-export const hrYears = (now) => (now.getMonth() < 3 ? [now.getFullYear(), now.getFullYear() - 1] : [now.getFullYear()]);
+/** 0.9.11: 급여 달별 합계(payroll)만은 늘 작년도 받는다 — 통합고용 세액공제가 작년 월평균 인원과 올해를 견주기 때문(달별 인원만, 이름·번호 없음). */
+export const hrYears = (now, id) => (now.getMonth() < 3 || id === "payroll" ? [now.getFullYear(), now.getFullYear() - 1] : [now.getFullYear()]);
 
 /** 「지금 모으기」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
 export const STEPS = [

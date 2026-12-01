@@ -1,6 +1,6 @@
 // 차입금별 잔액·만기와 「결산일부터 1년 안에 갚을 금액」(옛 ceo_report/credit.py loans_at).
 //   · 잔액은 장부(단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293)의 거래처 코드별 잔액 = 거래처별 초기이월 + 분개장.
-//   · 만기일·상환 방식은 위하고 차입금현황(cd_trade 로 잇는다). 장부에 그 거래처 잔액이 없으면 차입금현황 잔액을 쓴다.
+//   · 만기일은 사이트에서 직접 넣은 날(loanDue)이 먼저, 없으면 위하고 차입금현황(cd_trade 로 잇는다). 상환 방식은 차입금현황. 장부에 그 거래처 잔액이 없으면 차입금현황 잔액을 쓴다.
 //   · 1년 안에 갚을 장기차입금(291·293)은 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨진다 → 유동비율 계산에 넣는다.
 import { normDate, type JournalLine, type RawRow } from "../calc/journal";
 import { tradeKey } from "../calc/keys";
@@ -22,7 +22,9 @@ export interface LoanAt {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-export function loansAt(loanRows: RawRow[], lines: JournalLine[], openingTrades: Map<string, RawRow[]> | null, asOf: string, year: number): LoanAt[] {
+/** dueInput: 사이트에서 직접 넣은 만기일(거래처 코드 → YYYYMMDD, calc/loans.ts readLoanDue). 차입금현황 만기일보다 우선한다(위하고에는 연장된 만기일을 넣을 수 없음). */
+export function loansAt(loanRows: RawRow[], lines: JournalLine[], openingTrades: Map<string, RawRow[]> | null, asOf: string, year: number, dueInput: Record<string, string> | null = null): LoanAt[] {
+  const dueOf = (k: string, listed: string | null) => dueInput?.[k] ?? listed;
   interface Book { bal: number; long: number; name: string; repaid: Map<string, number> }
   const book = new Map<string, Book>();
   const get = (k: string) => book.get(k) ?? book.set(k, { bal: 0, long: 0, name: "", repaid: new Map() }).get(k)!;
@@ -64,13 +66,13 @@ export function loansAt(loanRows: RawRow[], lines: JournalLine[], openingTrades:
     const lastRepay = b && lastMonth ? b.repaid.get(lastMonth)! : 0;
     if (rows.length === 1) {
       const r = rows[0]!, janac = parseAmount(r.mn_janac) ?? 0;
-      one(str(r.nm_trade) || b?.name || `거래처 코드 ${k}`, k, b ? b.bal : janac, b ? "장부" : "차입금현황", b ? b.long : 0, normDate(r.da_expire), str(r.ty_refund2), lastRepay);
+      one(str(r.nm_trade) || b?.name || `거래처 코드 ${k}`, k, b ? b.bal : janac, b ? "장부" : "차입금현황", b ? b.long : 0, dueOf(k, normDate(r.da_expire)), str(r.ty_refund2), lastRepay);
     } else {
       // 한 거래처에 차입금이 여럿이면 장부 잔액을 나눌 수 없어 차입금현황 잔액으로 본다.
       for (const r of rows) one(str(r.nm_trade) || `거래처 코드 ${k}`, k, parseAmount(r.mn_janac) ?? 0, "차입금현황", 0, normDate(r.da_expire), str(r.ty_refund2), 0);
     }
   }
-  for (const [k, b] of book) if (!rowsBy.has(k)) one(b.name || `거래처 코드 ${k}`, k, b.bal, "장부", b.long, null, "", 0);
+  for (const [k, b] of book) if (!rowsBy.has(k)) one(b.name || `거래처 코드 ${k}`, k, b.bal, "장부", b.long, dueOf(k, null), "", 0);
   return out.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
 }
 

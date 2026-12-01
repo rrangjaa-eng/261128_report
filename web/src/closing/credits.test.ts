@@ -52,11 +52,42 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     expect(s.verdict).toBe("해당");
     expect(s.amount).toBe(15_000_000);
   });
-  it("상시근로자가 늘면 통합고용 공제 해당(금액은 세무사 확인), 줄면 '조건 되면 가능'", () => {
-    const up = find(run(base, { headcountNow: 12, headcountPrev: 10 }), "employment");
+  it("상시근로자가 늘면 통합고용 공제 해당(늘어난 인원 × 1명당 금액), 줄면 '조건 되면 가능'", () => {
+    const A = { ...startupOk, founded: "2020-03-02" };
+    const up = find(run(base, { ...A, headcountNow: 12, headcountPrev: 10 }), "employment");
     expect(up.verdict).toBe("해당");
-    expect(up.amount).toBeNull();
-    expect(find(run(base, { headcountNow: 9, headcountPrev: 10 }), "employment").verdict).toBe("조건 되면 가능");
+    expect(up.amount).toBe(8_000_000); // 2026년에 늘어난 2명 × 수도권 1년차 4,000,000원. 재작년 인원을 몰라 작년 몫은 넣지 않음
+    expect(up.checks.map((c) => c.detail).join(" ")).toContain("재작년 인원 자료가 없어");
+    expect(find(run(base, { ...A, headcountNow: 9, headcountPrev: 10 }), "employment").verdict).toBe("조건 되면 가능");
+    expect(find(run(base, { headcountNow: 12, headcountPrev: 10 }), "employment").verdict).toBe("확인 필요"); // 본점 위치 모름
+  });
+  it("통합고용: 작년이 설립한 해면 작년 인원이 모두 작년에 늘어난 몫(2년차, 2025년 금액), 청년 등은 답으로", () => {
+    const up = find(run(base, { ...startupOk, headcountNow: 8, headcountPrev: 5, hcYouth: 1 }), "employment");
+    expect(up.amount).toBe(2 * 4_000_000 + 1 * 7_000_000 + 5 * 8_500_000);
+    expect(up.amountNote).toContain("2025년에 늘어난 5.00명(2년차)");
+    const r = run(base, { ...startupOk, headcountNow: 8, headcountPrev: 5 });
+    expect(r.questions.map((q) => q.key)).toEqual(expect.arrayContaining(["hcYouth", "hcYouthPrev"]));
+    expect(r.chosen.find((c) => c.id === "employment")).toMatchObject({ amount: 3 * 4_000_000 + 5 * 8_500_000, nong: true });
+  });
+  it("통합고용: 급여 자료로 센 인원이 답보다 먼저, 올해 설립이면 작년 0명", () => {
+    const hc = (year: number, avg: number) => ({ year, months: [{ ym: `${year}01`, n: avg, from: "장부" as const }], avg, excluded: 1, from: "장부 급여 전표의 사원 코드" });
+    const st = statementsFrom([], base, "20261130");
+    const r = judgeCredits({ st, lines: base, answers: { ...startupOk, headcountNow: 99, headcountPrev: 1 }, computedTax: 50_000_000, hire: { now: hc(2026, 7), prev: hc(2025, 5) } });
+    const e = r.results.find((x) => x.id === "employment")!;
+    expect(e.amount).toBe(2 * 4_000_000 + 5 * 8_500_000);
+    expect(e.checks[0]).toMatchObject({ source: "자료", ok: true });
+    const first = judgeCredits({ st, lines: base, answers: { ...startupOk, founded: "2026-02-01" }, computedTax: 50_000_000, hire: { now: hc(2026, 3), prev: null } });
+    expect(first.results.find((x) => x.id === "employment")!.amount).toBe(3 * 4_000_000);
+  });
+  it("중소기업 특별감면 한도는 상시근로자가 줄면 1명당 5,000,000원씩 준다", () => {
+    const A = { founded: "2015-03-02", industry: "전시·행사 대행업", region: "수도권 밖", independent: "아니오" };
+    const r = run(base, { ...A, headcountNow: 8, headcountPrev: 10 }, 400_000_000);
+    const s = r.results.find((x) => x.id === "sme-special")!;
+    expect(s.amount).toBe(90_000_000);
+    expect(s.amountNote).toContain("2.00명 감소");
+  });
+  it("근로소득 증대: 설립 뒤 3년이 안 됐으면 해당 없음", () => {
+    expect(find(run(base, startupOk), "wage").verdict).toBe("해당 없음");
   });
   it("연구개발비가 장부에 있는데 연구소 인정이 없으면 '조건 되면 가능', 있으면 25%", () => {
     const no = find(run([...base, ...rnd], { labApproved: "아니오" }), "rnd");
