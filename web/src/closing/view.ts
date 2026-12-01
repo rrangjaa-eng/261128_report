@@ -207,11 +207,12 @@ ${tr("주주 손에 남는 돈", (s) => s.net, true)}
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
 /** 결산 칸의 네 부분(한 번에 하나만 보임). */
-export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["credit", "신용·배당"], ["budget", "예산·보고"]] as const;
+export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["credit", "신용·배당"], ["budget", "예산·보고"], ["law", "세법 기준"]] as const;
 export type Part = (typeof PARTS)[number][0];
 
 /** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
-export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = ""): string {
+/** lawHtml: 「세법 기준」 부분(closing/lawview.ts renderLaw). */
+export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "", lawHtml = ""): string {
   const { st, credits } = m;
   const groups = ORDER.map((v) => {
     const xs = credits.results.filter((r) => r.verdict === v);
@@ -241,7 +242,7 @@ ${selfCheckHtml(m)}
 <div class="fig"><dt>신용등급<small>추정 범위</small></dt><dd>${esc(m.credit.grade.hi)} ~ ${esc(m.credit.grade.lo)}</dd></div>
 </dl>
 <form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value="">올해 지금까지</option>${m.years.map((y) => `<option>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">다시 계산</button>
-<span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>${warn}
+<span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>${warn}${m.lawNeeds ? `<p class="tool-warn">세법 기준 ${m.lawNeeds}개가 「확인 필요」입니다. 아래 「세법 기준」에서 확인해 주세요.</p>` : ""}
 <div class="seg" role="group" aria-label="결산 칸">${seg}</div>
 ${cpart("pay", payHtml)}
 ${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, m.yearBasis, m.asOf)}
@@ -260,6 +261,7 @@ ${questionForm(credits.questions, taxQs, m.answeredQuestions)}<form class="closi
 <ul class="notes">${credits.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`)}
 ${cpart("credit", more.creditHtml + more.surplusHtml + more.divHtml)}
 ${cpart("budget", more.budgetHtml + more.annualHtml)}
+${cpart("law", lawHtml)}
 </section>`;
 }
 

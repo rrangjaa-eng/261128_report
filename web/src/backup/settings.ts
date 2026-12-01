@@ -7,6 +7,8 @@ export const SETTINGS_KEYS = {
   minCash: "최소 보유현금",
   teamTargets: "팀 목표",
   "closing-answers": "결산 질문 답",
+  "closing-rules": "세법 기준 확인 값",
+  "closing-lawwatch": "세법 조문 확인 기록",
   reportHistory: "대표 보고 인쇄 기록(예상과 실제 비교)",
   reportArchive: "대표 보고 인쇄본(지난 보고 보기)",
   payoutChecks: "금요일 출금 체크",

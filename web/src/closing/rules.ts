@@ -3,11 +3,12 @@
 // 그해 값이 없으면 가장 가까운 앞 해 값을 쓰되 '확인 필요'로 바꾼다. 조문이 바뀌었는지는 lawcheck.ts 로 본다.
 import type { ArticleRef } from "./lawcheck";
 
-export type RuleStatus = "자료확인" | "확인 필요";
+export type RuleStatus = "세무사 확인" | "자료확인" | "확인 필요";
 export interface Rule<T = unknown> { value: T; status: RuleStatus; ref: ArticleRef; note: string }
 type Bracket = [upTo: number, rate: number];
 
-interface Def { ref: ArticleRef; label: string; years: Record<number, [unknown, string?]> }
+/** inText: false = 값이 조문 글에 그대로 적혀 있지 않은 것(어림 비율·표) → 조문 속 숫자 대조를 하지 않는다. */
+interface Def { ref: ArticleRef; label: string; years: Record<number, [unknown, string?]>; inText?: boolean }
 const INF = Number.POSITIVE_INFINITY;
 
 const DEFS = {
@@ -24,7 +25,7 @@ const DEFS = {
   접대비수입비율: { label: "기업업무추진비 수입금액 한도율", ref: { law: "법인세법", jo: 25 }, years: {
     2025: [[[100e8, 0.003], [500e8, 0.002], [INF, 0.0003]] as Bracket[]] } },
   인정이자율: { label: "가지급금 인정이자율(당좌대출이자율)", ref: { law: "법인세법 시행규칙", jo: 43 }, years: { 2025: [0.046] } },
-  지방소득세비율: { label: "법인지방소득세(법인세의 비율, 어림)", ref: { law: "지방세법", jo: 103, sub: 20 }, years: { 2025: [0.1] } },
+  지방소득세비율: { label: "법인지방소득세(법인세의 비율, 어림)", ref: { law: "지방세법", jo: 103, sub: 20 }, inText: false, years: { 2025: [0.1] } },
   금융소득기준: { label: "금융소득 종합과세 기준(1인 연)", ref: { law: "소득세법", jo: 14 }, years: { 2025: [20_000_000] } },
   배당원천세율: { label: "배당 원천징수 소득세율(지방세 별도)", ref: { law: "소득세법", jo: 129 }, years: { 2025: [0.14] } },
   배당가산율: { label: "배당 가산율(Gross-up)", ref: { law: "소득세법", jo: 17 }, years: { 2025: [0.10] } },
@@ -46,7 +47,26 @@ export type RuleKey = keyof typeof DEFS;
 export const RULE_KEYS = Object.keys(DEFS) as RuleKey[];
 export const ruleLabel = (k: RuleKey) => DEFS[k].label;
 
-export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
+export const ruleRef = (k: RuleKey): ArticleRef => DEFS[k].ref;
+export const ruleInText = (k: RuleKey) => (DEFS[k] as Def).inText !== false;
+
+/** 화면 「세법 기준」에서 확인한 값. by: 누구에게 확인했나(세무사 / 조문·고시 같은 자료). at: 확인한 날 YYYYMMDD. */
+export interface Confirmed { value: unknown; by: "세무사" | "자료"; src: string; who: string; effective: string; at: string }
+/** 해 → 열쇠 → 확인한 값. 저장소(closing-rules)에 그대로 둔다. 구간의 「그 위」(무한대)는 null 로 저장된다. */
+export type Confirms = Record<string, Record<string, Confirmed>>;
+/** 조문 확인(lawwatch.ts)이 알린 것: 조문이 바뀌었거나 지금 값이 조문에 안 보임. since 뒤에 확인하면 풀린다. */
+export type Flags = Record<string, { year: number; since: string; why: string }>;
+
+let confirms: Confirms = {};
+let flags: Flags = {};
+/** 저장해 둔 확인 값·조문 알림을 계산에 쓴다(결산 칸이 그리기 전에 부른다). */
+export function setRuleState(c?: Confirms | null, f?: Flags | null) { confirms = c ?? {}; flags = f ?? {}; }
+
+const revive = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map((b) => (Array.isArray(b) ? [b[0] === null ? INF : b[0], b[1]] : b)) : v;
+
+/** 코드에 적어 둔 값(확인 값·알림을 보지 않음). */
+export function baseRule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   const d: Def = DEFS[key];
   const ys = Object.keys(d.years).map(Number).sort((a, b) => b - a);
   const y = ys.find((v) => v <= year) ?? ys[ys.length - 1]!;
@@ -55,6 +75,55 @@ export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   const status: RuleStatus = y === year ? "자료확인" : "확인 필요";
   const why = y === year ? note : `${y}년 값 — ${year}년 개정 확인 필요${note ? ` · ${note}` : ""}`;
   return { value: value as T, status, ref: d.ref, note: why };
+}
+
+const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d);
+
+/** 계산에 쓰는 값: 화면에서 확인한 값이 있으면 그것, 없으면 코드 값. 조문 알림이 확인보다 뒤면 「확인 필요」. */
+export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
+  let r = baseRule<T>(key, year);
+  const c = confirms[String(year)]?.[key];
+  if (c) r = { value: revive(c.value) as T, status: c.by === "세무사" ? "세무사 확인" : "자료확인", ref: r.ref,
+    note: `${iso(c.at)} ${c.src} 확인(${c.who})${c.effective ? ` · 시행 ${c.effective}` : ""}` };
+  const f = flags[key];
+  if (f && f.year === year && !(c && c.at >= f.since)) r = { ...r, status: "확인 필요", note: `${f.why} (${iso(f.since)} 조문 확인)` };
+  return r;
+}
+
+export type RuleKind = "원" | "비율" | "구간" | "표";
+/** 값의 모양: 표(코드에 든 계산표, 값은 true) · 구간(누진) · 원 · 비율. */
+export function ruleKind(key: RuleKey): RuleKind {
+  const v = baseRule(key, LATEST).value;
+  if (v === true) return "표";
+  if (Array.isArray(v)) return "구간";
+  return typeof v === "number" && v >= 1000 ? "원" : "비율";
+}
+const pct = (r: number) => `${+(r * 100).toFixed(4)}%`;
+/** 값을 화면 글로. 구간은 "200,000,000원까지 10% / 그 위 25%". */
+export function showRule(key: RuleKey, value: unknown): string {
+  const k = ruleKind(key);
+  if (k === "표") return "계산표(코드)";
+  if (k === "원") return `${Number(value).toLocaleString("ko-KR")}원`;
+  if (k === "비율") return pct(Number(value));
+  return (value as Bracket[]).map(([hi, rate]) => `${Number.isFinite(hi) ? `${hi.toLocaleString("ko-KR")}원까지` : "그 위"} ${pct(rate)}`).join(" / ");
+}
+/** 화면 글을 값으로. 못 읽으면 null. */
+export function parseRule(key: RuleKey, text: string): unknown | null {
+  const k = ruleKind(key), t = text.trim();
+  const n = (s: string) => { const v = Number(s.replace(/[,\s원%]/g, "")); return s.replace(/[,\s원%]/g, "") !== "" && Number.isFinite(v) && v >= 0 ? v : null; };
+  if (k === "표") return true;
+  if (k === "원") { const v = n(t); return v !== null && Number.isInteger(v) ? v : null; }
+  if (k === "비율") { const v = /%$/.test(t) ? n(t) : null; return v === null || v > 100 ? null : +(v / 100).toFixed(8); }
+  const out: Bracket[] = [];
+  for (const part of t.split("/").map((x) => x.trim()).filter(Boolean)) {
+    const m = /^(?:(.+?)원?\s*까지|그\s*위)\s+([\d.]+)\s*%$/.exec(part);
+    if (!m) return null;
+    const hi = m[1] === undefined ? INF : n(m[1]), rate = n(m[2]!);
+    if (hi === null || rate === null || rate > 100) return null;
+    out.push([hi, +(rate / 100).toFixed(8)]);
+  }
+  const rising = out.every((b, i) => i === 0 || b[0] > out[i - 1]![0]);
+  return out.length && rising && out[out.length - 1]![0] === INF ? out : null;
 }
 
 /** 누진 구간 세액. */

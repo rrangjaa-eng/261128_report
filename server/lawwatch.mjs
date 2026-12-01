@@ -7,7 +7,7 @@ const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-2
 
 const BASE = "https://www.law.go.kr/DRF/";
 export const LAWS = ["법인세법", "법인세법 시행령", "법인세법 시행규칙", "조세특례제한법", "조세특례제한법 시행령",
-  "소득세법", "소득세법 시행령", "상법", "지방세법"];
+  "소득세법", "소득세법 시행령", "상법", "지방세법", "국민건강보험법 시행령", "노인장기요양보험법 시행령"];
 
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const squash = (s) => String(s ?? "").replace(/\s/g, "");
