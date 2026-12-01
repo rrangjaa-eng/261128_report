@@ -73,7 +73,7 @@ export function renderTransfer(s: TransferState): string {
 </section>`;
 }
 
-const accLabel = (a: { bank: string; number: string; holder: string }) => `${esc(a.bank)} ${esc(maskNumber(a.number))} · ${esc(a.holder)}`;
+const accLabel = (a: { bank: string; number: string; holder: string }) => `${esc(a.bank)} ${esc(maskNumber(a.number))}${a.holder ? ` · ${esc(a.holder)}` : ""}`;
 const accsOf = (s: TransferState, key: string) => (s.accounts ? live(s.accounts).filter((a) => tradeKey(a.code) === key) : []);
 
 function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[], again: ReturnType<typeof repeats>): string {
@@ -127,7 +127,7 @@ function renderForm(s: TransferState): string {
   <div class="pay-fields">
     <label>은행<input name="bank" list="pay-banks" autocomplete="off" required placeholder="예: 신한"></label>
     <label>계좌번호<input name="number" inputmode="numeric" autocomplete="off" required placeholder="숫자만(- 있어도 됨)"></label>
-    <label>예금주<input name="holder" autocomplete="off" required></label>
+    <label>예금주(고객관리성명, 안 넣어도 됨)<input name="holder" autocomplete="off"></label>
   </div>${bankList}
   ${others ? `<label class="pay-check"><input type="checkbox" name="main"> 이 계좌를 기본으로</label>` : ""}
   ${err}
@@ -142,7 +142,7 @@ function renderForm(s: TransferState): string {
   <div class="pay-fields">
     <label>은행<input name="bank" list="pay-banks" autocomplete="off" required value="${esc(a.bank)}"></label>
     <label>계좌번호<input name="number" inputmode="numeric" autocomplete="off" placeholder="${esc(maskNumber(a.number))} — 바꿀 때만 입력"></label>
-    <label>예금주<input name="holder" autocomplete="off" required value="${esc(a.holder)}"></label>
+    <label>예금주(고객관리성명, 안 넣어도 됨)<input name="holder" autocomplete="off" value="${esc(a.holder)}"></label>
   </div>${bankList}
   ${err}
   <div class="tool-row"><button type="submit" class="tool-btn is-main">저장</button><button type="button" class="tool-btn" data-act="close">취소</button></div>
@@ -156,7 +156,7 @@ function renderForm(s: TransferState): string {
   const one = accs[0];
   return `<form class="pay-form" data-form="split" data-need="${need}">
   <p class="pay-form-head"><b>${esc(one?.name || "거래처")}</b> <span class="meta">지급액 ${won(need)}원을 계좌별로 나누기</span></p>
-  <table class="pay-split"><tbody>${accs.map((a) => `<tr><td>${accLabel(a)}${a.main ? ` <span class="pay-main">기본</span>` : ` <button type="button" class="link-btn" data-act="main" data-id="${esc(a.id)}">기본으로</button>`}</td><td class="n"><label><span class="sr">${esc(a.holder)} 금액</span><input name="amt-${esc(a.id)}" data-split="${esc(a.id)}" inputmode="numeric" autocomplete="off" value="${cur.has(a.id) ? won(cur.get(a.id)!) : ""}" placeholder="0"></label></td></tr>`).join("")}</tbody></table>
+  <table class="pay-split"><tbody>${accs.map((a) => `<tr><td>${accLabel(a)}${a.main ? ` <span class="pay-main">기본</span>` : ` <button type="button" class="link-btn" data-act="main" data-id="${esc(a.id)}">기본으로</button>`}</td><td class="n"><label><span class="sr">${esc(a.holder || maskNumber(a.number))} 금액</span><input name="amt-${esc(a.id)}" data-split="${esc(a.id)}" inputmode="numeric" autocomplete="off" value="${cur.has(a.id) ? won(cur.get(a.id)!) : ""}" placeholder="0"></label></td></tr>`).join("")}</tbody></table>
   <p class="pay-left meta" aria-live="polite">${leftText(need, given)}</p>
   ${err}
   <div class="tool-row"><button type="submit" class="tool-btn is-main">나누기 적용</button>${cur.size ? `<button type="button" class="tool-btn" data-act="unsplit" data-key="${esc(o.key)}">나누지 않기</button>` : ""}<button type="button" class="tool-btn" data-act="add" data-key="${esc(o.key)}" data-code="${esc(one?.code ?? "")}" data-name="${esc(one?.name ?? "")}" data-back="split">계좌 더하기</button><button type="button" class="tool-btn" data-act="close">닫기</button></div>
@@ -196,8 +196,7 @@ export function checkInput(bank: string, number: string, holder: string, needNum
   const n = number.replace(/[\s-]/g, "");
   if (!bankCode(bank)) return `은행 「${bank || "빈칸"}」의 코드를 모릅니다. 목록에서 골라 주세요.`;
   if (needNumber || n) { if (!/^\d+$/.test(n) || n.length > MAX_BYTES.account) return "계좌번호는 숫자 16자리 이하로 넣어 주세요."; }
-  if (!holder.trim()) return "예금주를 넣어 주세요.";
-  if (!holderCharsOk(holder.trim()) || nbytes(holder.trim()) > MAX_BYTES.holder) return "예금주는 한글 10자(영문 20자) 이하, 특수문자 없이 넣어 주세요.";
+  if (holder.trim() && (!holderCharsOk(holder.trim()) || nbytes(holder.trim()) > MAX_BYTES.holder)) return "예금주는 한글 10자(영문 20자) 이하, 특수문자 없이 넣어 주세요.";
   return "";
 }
 

@@ -14,7 +14,7 @@ export interface AccountBook {
 
 export class AccountFileError extends Error {}
 
-const NEED = ["거래처코드", "은행", "계좌번호", "예금주"];
+const NEED = ["거래처코드", "은행", "계좌번호"];   // 예금주 칸은 없어도 됨(2026-12-01 사용자: 고객관리성명 필수 아님)
 
 /** 파일 바이트 → 글자. UTF-8(BOM 포함)로 읽고, 안 되면 엑셀이 저장한 CP949(EUC-KR)로. */
 export function decodeText(buf: ArrayBuffer): string {
@@ -47,7 +47,7 @@ export function readAccountBook(text: string): AccountBook {
   const [head, ...body] = parseCsv(text);
   const h = (head ?? []).map((x) => x.trim());
   const miss = NEED.filter((c) => !h.includes(c));
-  if (miss.length) throw new AccountFileError(`계좌 파일 머리글에 ${miss.join("·")} 칸이 없습니다(필요: 거래처코드,거래처,은행,계좌번호,예금주).`);
+  if (miss.length) throw new AccountFileError(`계좌 파일 머리글에 ${miss.join("·")} 칸이 없습니다(필요: 거래처코드,은행,계좌번호 · 있으면 거래처,예금주).`);
   const at = (r: string[], name: string) => (h.indexOf(name) >= 0 ? (r[h.indexOf(name)] ?? "").trim() : "");
   const byCode = new Map<string, AccountRow[]>();
   let rows = 0, noCode = 0;

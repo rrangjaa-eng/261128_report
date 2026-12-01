@@ -177,3 +177,16 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
     expect(kim).toBeTruthy();
   });
 });
+
+describe("예금주(고객관리성명)는 필수 아님(2026-12-01)", () => {
+  it("예금주 없는 계좌도 넣고, 파일의 고객관리성명 칸은 빈칸", () => {
+    const f = addAccount(emptyAccounts(), { code: "400", name: "가상무명", bank: "신한", number: "1234", holder: "" }, "2026-12-01T00:00:00.000Z").file;
+    const { lines, blocked } = buildTransfer([pick("400", "가상무명", 700)], bookOf(f));
+    expect(blocked).toEqual([]);
+    expect(fileRows(lines)).toEqual([["088", "1234", "", "700", "", "", "", "", ""]]);
+  });
+  it("예금주 칸이 없는 CSV 도 가져온다", () => {
+    const b = readAccountBook("거래처코드,거래처,은행,계좌번호\n500,가상,신한,999");
+    expect(b.byCode.get("500")![0]!.holder).toBe("");
+  });
+});

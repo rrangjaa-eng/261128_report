@@ -56,5 +56,6 @@ describe("지급 화면", () => {
     expect(checkInput("신한", "12a", "가", true)).toContain("숫자");
     expect(checkInput("신한", "", "가", false)).toBe("");
     expect(checkInput("신한", "1", "가나다라마바사아자차카", true)).toContain("10자");
+    expect(checkInput("신한", "1", "", true)).toBe("");   // 예금주는 안 넣어도 됨
   });
 });
