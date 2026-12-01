@@ -1,5 +1,6 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 어림값.
 import { renderCash } from "./cashview";
+import { renderCredit } from "./creditview";
 import { renderSurplus } from "./surplusview";
 import type { ClosingModel } from "./build";
 import type { Adjustment, LineRef, TaxEstimate } from "./corptax";
@@ -278,27 +279,7 @@ const form = (title: string, body: string) =>
   `<form class="closing-form"><h4>${esc(title)}</h4>${body}<button type="submit" class="tool-btn">저장하고 다시 계산</button></form>`;
 
 function renderMore(m: ClosingModel) {
-  const c = m.credit;
-  const ratioRows = c.ratios.map((r) =>
-    `<tr><td>${esc(r.name)}<div class="meta">${esc(r.plain)}</div></td><td class="n">${r.value === null ? "모름" : (Math.round(r.value * 10) / 10).toLocaleString("ko-KR")}</td><td>${esc(r.level)}</td></tr>`).join("");
-  const creditHtml = `<h3 id="c-credit">신용평가 미리보기</h3>
-<p><b>추정 등급 ${esc(c.grade.hi)} ~ ${esc(c.grade.lo)}</b> <span class="meta">(점수 ${Math.round(c.score.lo)}~${Math.round(c.score.hi)}${c.capped ? " · 연체·체납으로 B+ 위로 못 봄" : ""})</span></p>
-${c.vsLastYear ? `<p class="meta">${esc(c.vsLastYear)}</p>` : ""}
-<table><thead><tr><th>비율</th><th class="n">값</th><th>판정</th></tr></thead><tbody>${ratioRows}</tbody></table>
-${c.todo.length ? `<h4>결산 전 할 일</h4><ul class="notes">${c.todo.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
-<ul class="notes">${c.notes.map((n) => `<li class="meta">${esc(n)}</li>`).join("")}</ul>
-${form("비재무 체크리스트", [
-    field("cr_ceo", "대표 개인 신용점수", ["900 이상", "800~899", "800 미만"]),
-    field("cr_delinq", "최근 1년 금융 연체(회사·대표)", ["없음", "있음"]),
-    field("cr_tax", "국세·지방세·4대보험 체납", ["없음", "있음"]),
-    field("cr_suit", "소송·압류·가압류", ["없음", "있음"]),
-    field("cr_exp", "대표 동종업계 경력(년)", undefined, "number"),
-    field("cr_cert", "인증(벤처·이노비즈 등, 없으면 '없음')"),
-    field("cr_audit", "결산 방식", ["세무사 결산", "외부감사"]),
-    field("cr_site", "사업장", ["임차", "자가"]),
-    field("cr_lastGrade", "작년에 받은 실제 등급(예: BB+)", undefined, "text", "올해 추정과 비교합니다."),
-    field("prevRevenue", "작년 같은 기간(1월~이번 달) 매출(원)", undefined, "number", "매출액증가율을 셉니다."),
-  ].join(""))}`;
+  const creditHtml = renderCredit(m);
 
   const surplusHtml = renderSurplus(m);
 

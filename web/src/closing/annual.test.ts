@@ -4,7 +4,7 @@ import type { creditPreview } from "./creditrating";
 
 // 손자료: 실제 회사 금액 아님
 const credit = (lo: string, hi: string, todo: string[] = []) =>
-  ({ ratios: [], score: { lo: 60, hi: 70 }, grade: { lo, hi }, capped: false, vsLastYear: null, todo, questions: [], notes: [] }) as ReturnType<typeof creditPreview>;
+  ({ ratios: [], score: { lo: 60, hi: 70 }, grade: { lo, hi }, capped: false, vsLastYear: null, todo, questions: [], notes: [] }) as unknown as ReturnType<typeof creditPreview>;
 
 describe("대표 연간 보고 요약", () => {
   it("등급 범위는 좋은 쪽 ~ 나쁜 쪽 (추정)", () => {

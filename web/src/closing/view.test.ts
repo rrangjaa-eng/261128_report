@@ -109,3 +109,23 @@ describe("이익잉여금·배당 판단", () => {
     expect(s).not.toMatch(/돈|통장|빚|손님|버틸/);
   });
 });
+
+describe("신용평가 미리보기", () => {
+  const cut = (h: string) => { const s = h.slice(h.indexOf('id="c-credit"')); const e = s.indexOf("<h3", 10); return e > 0 ? s.slice(0, e) : s; };
+  it("한 줄 결론·까닭·재무 12항목·비재무 11항목·할 일·세무사 확인이 차례로, 영역 다섯 개", () => {
+    const s = cut(renderClosing(buildClosing(caps, {}, "20261130")!));
+    const order = ["<h4>까닭</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", "<h4>할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    expect(order.every((x) => x > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const a of ["안정성", "수익성", "현금흐름", "활동성", "성장성"]) expect(s).toContain(a);
+    expect(s).toMatch(/data-key="credit-nonfin" open><summary>비재무 체크리스트 — \d+칸 비어 있음/);
+  });
+  it("작년 평가서 값을 넣으면 비교 표가 나온다", () => {
+    const s = cut(renderClosing(buildClosing(caps, { cr_lastGrade: "BB+", cr_lastYear: 2025, cr_lastDebt: 120 }, "20261130")!));
+    expect(s).toContain("근거: 작년에 받은 평가와 비교");
+    expect(s).toContain("120.0%");
+  });
+  it("일상어(돈·통장·빚·손님)를 쓰지 않는다", () => {
+    expect(cut(renderClosing(buildClosing(caps, { cr_lastGrade: "BB+" }, "20261130")!)).replace(/<[^>]+>/g, " ")).not.toMatch(/돈|통장|빚|손님|버틸/);
+  });
+});
