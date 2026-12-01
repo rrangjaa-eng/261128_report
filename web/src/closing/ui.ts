@@ -10,6 +10,7 @@ import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./la
 import { checkAll, flagsOf, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
 import { lawModel, renderLaw } from "./lawview";
 import { RULE_KEYS, parseRule, rule, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
+import { LOAN_DUE_KEY, readLoanDue } from "../calc/loans";
 import { corpTaxCsvAnswers, fixedAssetCsvAnswers, shareholderCsvAnswers } from "./oldinput";
 
 /** 예전 프로그램 파일 → 답에 합칠 것. 주주는 기존 주주 칸을 모두 바꾼다. */
@@ -46,7 +47,7 @@ export async function confirmRules(
   await b.set(RULES, { ...all, [String(year)]: { ...(all[String(year)] ?? {}), ...add } });
   return { ok: true, n: picks.length };
 }
-const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
+const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcYouth", "hcYouthPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
 /** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
 const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k) || /^cr_last(Year|Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(k);
 
@@ -127,7 +128,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const rs = await loadRuleState(backend);
     let m;
     const mc = await backend.get("minCash").catch(() => null); // 자금 화면에서 정한 최소 보유현금(ownPage MIN_CASH)
-    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow }); }
+    const loanDue = readLoanDue(await backend.get(LOAN_DUE_KEY).catch(() => null)); // 본인 확인표 「자금」에서 넣은 차입처별 만기일
+    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }

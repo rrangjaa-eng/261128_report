@@ -234,7 +234,7 @@ export function makeCollector({ replaceSources }) {
     const now = new Date();
     const parts = {};
     const bits = [];
-    for (const year of hrYears(now)) {
+    for (const year of hrYears(now, id)) {
       const url = smartaScreenUrl(src.url, def.code, year === now.getFullYear() ? undefined : year, "humanresource");
       if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
       const tab = await workTab(url);
@@ -249,10 +249,12 @@ export function makeCollector({ replaceSources }) {
         listeners.delete(tab.id);
         closeTab(tab.id);
       }
-      if (!got.length) throw new Error(`${year}년: ${r?.error || "자료 응답이 오지 않았습니다"}`);
-      if (r?.year && r.year !== String(year)) throw new Error(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`);
+      // 작년 자료를 못 받아도 올해 자료는 그대로 둔다(0.9.11: 급여는 늘 작년도 받는데, 작년 화면이 안 열리는 회사도 있다).
+      const fail = (msg) => { if (year === now.getFullYear()) throw new Error(msg); bits.push(`${year}년 못 받음(${msg})`); return true; };
+      if (!got.length) { if (fail(`${year}년: ${r?.error || "자료 응답이 오지 않았습니다"}`)) continue; }
+      if (r?.year && r.year !== String(year)) { if (fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`)) continue; }
       const m = got.at(-1);   // 마지막 조회(조건을 고른 뒤 누른 것)
-      if (m.rows.some((x) => x.진단)) throw new Error(`${year}년: 화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`);
+      if (m.rows.some((x) => x.진단)) { if (fail(`${year}년: 화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`)) continue; }
       parts[`year=${year}`] = { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "" } };
       bits.push(`${year}년 ${m.rows.length.toLocaleString("ko-KR")}줄`);
     }

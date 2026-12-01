@@ -68,7 +68,7 @@ export function renderCredit(m: ClosingModel): string {
 <div class="tw"><table><thead><tr><th>영역</th><th>항목 · 계산</th><th class="n">우리 회사</th><th>판정</th><th>기준</th></tr></thead><tbody>${finRows}</tbody></table></div>
 <p class="meta">${day(st.asOf)} 장부 잔액: 총자산 ${won(st.totalAssets)}(유동 ${won(st.currentAssets)} · 비유동 ${won(st.nonCurrentAssets)}), 부채 ${won(st.totalLiab)}(유동 ${won(st.currentLiab)}${c.moved ? ` → 결산 때 ${won(c.currentLiabAdj)}` : ""} · 비유동 ${won(st.nonCurrentLiab)}), 자본 ${won(st.equity)}(= 자산 − 부채). 차입금 ${won(st.borrowings)}(대표 가수금 포함, 평가사 기준과 같게).${c.growthSrc ? ` 매출액증가율: ${esc(c.growthSrc)}.` : ""}</p>
 ${c.loans.length ? `<h4>근거: 차입금별 만기</h4><div class="tw"><table><thead><tr><th>차입처</th><th class="n">잔액</th><th>만기</th><th>상환 방식</th><th class="n">1년 안에 갚을 금액</th><th>상태</th></tr></thead><tbody>${loanRows}</tbody></table></div>
-<p class="meta">잔액은 장부의 차입금 계정을 거래처 코드로 나눈 값, 만기일·상환 방식은 수집한 차입금현황 값입니다. 결산일(${st.year}-12-31)부터 1년 안에 갚을 장기차입금 ${won(c.moved)}은 유동부채로 옮겨 유동비율을 계산했습니다. 분할 상환은 최근 한 달 상환 원금 × 12로 보았습니다.</p>` : `<p class="meta">차입금현황 자료가 없어 차입금 만기는 넣지 않았습니다.</p>`}
+<p class="meta">잔액은 장부의 차입금 계정을 거래처 코드로 나눈 값, 만기일은 본인 확인표 「자금」에서 직접 넣은 날이 먼저, 없으면 수집한 차입금현황 값입니다. 결산일(${st.year}-12-31)부터 1년 안에 갚을 장기차입금 ${won(c.moved)}은 유동부채로 옮겨 유동비율을 계산했습니다. 분할 상환은 최근 한 달 상환 원금 × 12로 보았습니다.</p>` : `<p class="meta">차입금현황 자료가 없어 차입금 만기는 넣지 않았습니다.</p>`}
 <h4>근거: 비재무 11항목</h4>
 <div class="tw"><table><thead><tr><th>항목 · 왜 보는지</th><th>값</th><th>출처</th><th>판정</th></tr></thead><tbody>${nonRows}</tbody></table></div>
 <p class="meta">「있음·없음」처럼 정해진 규칙으로만 점수를 냅니다. 금융 연체·체납이 「있음」이면 재무 점수와 상관없이 ${CAP} 위로 보지 않습니다.</p>

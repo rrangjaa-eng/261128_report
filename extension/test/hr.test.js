@@ -23,6 +23,8 @@ describe("인사 화면 응답 알아보기", () => {
     expect(hrYears(new Date(2026, 11, 1))).toEqual([2026]);
     expect(hrYears(new Date(2027, 0, 5))).toEqual([2027, 2026]);
     expect(hrYears(new Date(2027, 3, 1))).toEqual([2027]);
+    expect(hrYears(new Date(2026, 11, 1), "payroll")).toEqual([2026, 2025]); // 급여 달별 인원은 늘 작년도
+    expect(hrYears(new Date(2026, 11, 1), "biz_income")).toEqual([2026]);
   });
   it("인사 단계는 자금계획 뒤, 인트라넷 앞", () => {
     const ids = STEPS.map((s) => s.id);
