@@ -62,7 +62,8 @@ describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", (
   });
   it("예산: 성장률 답을 %로 받아 12달", () => {
     const m = buildClosing(caps, { bg_growth: 10 }, "20261130")!;
-    expect(m.budget.months).toHaveLength(12);
+    expect(m.plan.months).toHaveLength(12);
+    expect(m.plan.year).toBe(2027);
   });
   it("처분계산서: 순이익 = 연말 어림 세전이익 − 법인세·지방세", () => {
     const m = buildClosing(caps, {}, "20261130")!;

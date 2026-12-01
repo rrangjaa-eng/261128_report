@@ -8,6 +8,7 @@ import type { ClosingModel } from "./build";
 import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
 import { checkAll, flagsOf, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
+import { BUDGET_KEY, confirmBudget, readBudgetStore } from "./teambudget";
 import { creditLawMissing, setCreditLaw } from "./creditlaw";
 import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
 import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
@@ -57,7 +58,7 @@ export async function confirmRules(
 }
 const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcYouth", "hcYouthPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
 /** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
-const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k) || /^cr_last(Year|Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(k);
+const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k) || /^bg_(g|h|hm)_/.test(k) || /^cr_last(Year|Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(k);
 
 /** 칸 값 → 답. 빈 칸·못 읽는 숫자는 모름(넣지 않음). */
 export function parseAnswers(entries: [string, string][]): ClosingAnswers {
@@ -154,7 +155,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const mc = await backend.get("minCash").catch(() => null); // 자금 화면에서 정한 최소 보유현금(ownPage MIN_CASH)
     // 본인 확인표 「자금」에서 넣은 차입처별 만기일. 「연장 예정(미확정)」은 확정 전이라 쓰지 않는다(수집한 만기일 그대로).
     const loanDue = settledLoanDue(readLoanDue(await backend.get(LOAN_DUE_KEY).catch(() => null)), readLoanState(await backend.get(LOAN_STATE_KEY).catch(() => null)));
-    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue }); }
+    const tt = await backend.get("teamTargets").catch(() => null); // 본인 확인표의 팀 목표(목표 수익률)
+    const budgetStore = readBudgetStore(await backend.get(BUDGET_KEY).catch(() => null));
+    try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
@@ -278,6 +281,15 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
+    // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
+    if (t.closest("[data-budget-confirm]") && model) {
+      try {
+        const all = readBudgetStore(await backend.get(BUDGET_KEY).catch(() => null));
+        await backend.set(BUDGET_KEY, { ...all, [String(model.plan.year)]: confirmBudget(model.plan, today) });
+        await redraw();
+      } catch { const s = el.querySelector<HTMLElement>("[data-budget-msg]"); if (s) s.textContent = "이 브라우저에 저장하지 못했습니다."; }
+      return;
+    }
     const seg = t.closest<HTMLButtonElement>("button[data-part]");
     if (seg) { pick(seg.dataset.part as Part); history.replaceState(null, "", `#closing/${part}`); return; }
     const ok = t.closest<HTMLButtonElement>("button.law-ok");
