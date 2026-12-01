@@ -122,8 +122,9 @@ async function navChecks(page, log, vp) {
     if (!r.back) problems.push("돌아가기 줄이 안 보임");
     const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
     if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today") problems.push(`돌아가기 뒤 주소 ${h}`);
-      const own = await page.evaluate(() => Math.round(document.querySelector('[data-own="todo"]')?.getBoundingClientRect().height ?? 0));
-      if (own > 4) problems.push(`돌아온 뒤 할 일 위에 본인 확인표 빈칸 ${own}px`); }
+      // 할 일 칸 안의 본인 확인표 스크롤 칸이 보이는 글 없이 높이를 차지하면 빈칸(보이는 줄이 있으면 괜찮음)
+      const gap = await page.evaluate(() => { const fs = document.querySelector('[data-own="todo"] .fit-scroll'); return fs && !fs.innerText.trim() ? Math.round(fs.getBoundingClientRect().height) : 0; }).catch(() => 0);
+      if (gap > 4) problems.push(`돌아온 뒤 할 일 위에 본인 확인표 빈칸 ${gap}px`); }
   });
   await step(`이동 · ${vp.name} · 할 일 [잇기] → 고르기 창`, page, log, async (problems) => {
     await go("#today");
