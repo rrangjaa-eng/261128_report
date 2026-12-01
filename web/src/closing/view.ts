@@ -116,7 +116,7 @@ function priorHtml(m: ClosingModel) {
   const fields = PRIOR_FIELDS.map(([k, , label]) => field(`pr_${k}`, label, undefined, "number")).join("") + field("pr_interim", `${m.st.year}년 중간예납세액(원)`, undefined, "number");
   return `<h3 id="c-prior">작년(${m.st.year - 1}) 법인세 신고서</h3>
 <p class="meta">${m.prior ? "넣은 칸으로 감면율·넘어온 공제·승용차 넘은 감가상각비·중간예납을 셉니다." : "비어 있습니다. 신고서 숫자를 넣거나 예전 프로그램 파일을 고르세요."} 파일은 이 브라우저에서만 읽습니다.</p>
-<p class="import"><label class="tool-btn">예전 프로그램 입력 파일 한꺼번에 고르기<input type="file" accept=".csv,text/csv" multiple data-import="old" hidden></label> <span class="meta">입력 폴더의 법인세신고·고정자산·주주·배당설정·신용평가 파일을 함께 고르면 파일 이름으로 갈라 넣습니다.</span> <span class="meta" data-import-note></span></p>
+<p class="import"><label class="tool-btn">예전 프로그램 입력 파일 한꺼번에 고르기<input type="file" accept=".csv,text/csv" multiple data-import="old" hidden></label> <span class="meta">입력 폴더의 파일을 전부 골라도 됩니다. 법인세신고·고정자산·주주·배당설정·신용평가·설정·대출만기·감가상각비·팀목표·예산값은 파일 이름으로 갈라 넣고, 나머지는 넣지 않는 까닭을 옆에 적습니다.</span> <span class="meta" data-import-note></span></p>
 <p class="import"><label class="tool-btn">법인세신고.csv 고르기<input type="file" accept=".csv,text/csv" data-import="corptax" hidden></label>
 <label class="tool-btn">고정자산.csv 고르기<input type="file" accept=".csv,text/csv" data-import="fixedassets" hidden></label> <span class="meta" data-import-note></span></p>
 <details class="lines" data-key="prior"><summary>신고서 칸 ${PRIOR_FIELDS.length + 1}개 보기·고치기</summary>${form("작년 신고서", fields)}</details>`;

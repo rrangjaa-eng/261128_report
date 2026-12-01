@@ -28,6 +28,7 @@ import type { SiteEvent } from "./worklog/model";
 import { makeRecalc, type Change } from "./recalc";
 import { makePayoutChecks } from "./payouts/checks";
 import { readSettings, restoreSettings } from "./backup/settings";
+import { seedOld } from "./oldseed";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 
@@ -37,7 +38,7 @@ const store = makeStore(backend);
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
 const payChecks = makePayoutChecks(backend);
 let closingModel: ClosingModel | null = null;
-const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); void saveCloudAgain(); });
+const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; own.reloadSettings(); void recalc("closing"); void saveCloudAgain(); }); // 결산 칸에서 가져온 예전 값(최소 보유현금·만기일·팀 목표)을 본인 확인표가 다시 읽게
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
@@ -317,6 +318,8 @@ async function collect() {
 }
 
 async function start() {
+  // 예전 프로그램에 남아 있던 값(최소 보유현금·차입금 만기일)을 사이트에 값이 없을 때 한 번 옮긴다.
+  await seedOld(backend, todaySeoul()).catch(() => []);
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },

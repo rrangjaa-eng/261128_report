@@ -13,10 +13,15 @@ import { creditLawMissing, setCreditLaw } from "./creditlaw";
 import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
 import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Confirmed, type Confirms, type RuleKey } from "./rules";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, readLoanDue, readLoanState } from "../calc/loans";
-import { corpTaxCsvAnswers, creditSettingsAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, oldFileKind, shareholderCsvAnswers } from "./oldinput";
+import { budgetValuesCsvAnswers, corpTaxCsvAnswers, creditSettingsAnswers, depCsvAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, generalSettingsAnswers, loanDueCsvAnswers, oldFileKind, shareholderCsvAnswers, teamTargetCsvAnswers, type Dept, type Patch } from "./oldinput";
 
 /** 예전 프로그램 파일 → 답에 합칠 것. 주주는 기존 주주 칸을 모두 바꾼다. */
-export function importAnswers(kind: string, text: string, year: number): { answers: Record<string, string | number>; note: string; clear: string[]; store?: Record<string, unknown> } {
+export function importAnswers(kind: string, text: string, year: number, depts: Dept[] = []): { answers: Record<string, string | number>; note: string; clear: string[]; store?: Record<string, unknown>; patch?: Patch[] } {
+  if (kind === "general") return { ...generalSettingsAnswers(text), clear: [] };
+  if (kind === "loandue") return { ...loanDueCsvAnswers(text), clear: [] };
+  if (kind === "dep") return { ...depCsvAnswers(text, year), clear: [] };
+  if (kind === "teamtarget") return { ...teamTargetCsvAnswers(text, depts), clear: [] };
+  if (kind === "budgetvalues") return { ...budgetValuesCsvAnswers(text, year + 1, depts), clear: [] };
   if (kind === "divset") return { ...dividendSettingsAnswers(text), clear: [] };
   if (kind === "creditset") return { ...creditSettingsAnswers(text), clear: [] };
   if (kind === "corptax") return { ...corpTaxCsvAnswers(text, year), clear: [] };
@@ -266,12 +271,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       for (const file of Array.from(input.files)) {
         const k = kind === "old" ? oldFileKind(file.name) : { kind };
         if ("why" in k) { notes.push(`${file.name}: 가져오지 않음 — ${k.why}.`); continue; }
-        const r = importAnswers(k.kind, await file.text(), year);
+        const r = importAnswers(k.kind, await file.text(), year, model?.plan.teams.map((t) => ({ code: t.code, name: t.name })) ?? []);
         notes.push(kind === "old" ? `${file.name}: ${r.note}` : r.note);
-        if (!Object.keys(r.answers).length && !Object.keys(r.store ?? {}).length) continue;
+        if (!Object.keys(r.answers).length && !Object.keys(r.store ?? {}).length && !r.patch?.length) continue;
         for (const key of Object.keys(next)) if (r.clear.some((c) => key === c || (c.endsWith("_") && key.startsWith(c)))) delete next[key];
         Object.assign(next, r.answers);
         for (const [sk, sv] of Object.entries(r.store ?? {})) await backend.set(sk, sv);
+        for (const [pk, next] of r.patch ?? []) await backend.set(pk, next(await backend.get(pk).catch(() => null)));
         changed = true;
       }
       if (changed) { await saveAnswers(backend, storeAnswers(stored, next, year)); await draw(); onModel(model); }

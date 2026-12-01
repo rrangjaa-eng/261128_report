@@ -139,13 +139,89 @@ export function creditSettingsAnswers(text: string): Out {
   return { answers: a, skipped, note: `신용평가 ${used.size}개 항목을 넣었습니다.${skipped.length ? ` 넣지 않은 항목: ${skipped.join("·")}.` : ""}` };
 }
 
+// ── 그 밖의 예전 입력 파일: 설정.csv · 대출만기.csv · 감가상각비.csv · 팀목표.csv · 예산값.csv ──
+/** 저장 열쇠 값을 고쳐 쓰는 방법(지금 값 → 새 값). 이미 든 값과 합쳐야 하는 것(차입처별 만기일·팀 목표)에 쓴다. */
+export type Patch = [key: string, next: (cur: unknown) => unknown];
+type Out2 = { answers: Record<string, string | number>; note: string; store?: Record<string, unknown>; patch?: Patch[] };
+/** 부서(팀) 코드와 장부의 부서 이름. 예전 파일에는 팀 이름만 있어, 장부 부서 하나와 글자 그대로 같을 때만 그 코드로 옮긴다. */
+export type Dept = { code: string; name: string };
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const deptOf = (depts: Dept[], name: string) => { const hit = depts.filter((d) => d.name === name); return hit.length === 1 ? hit[0]!.code : null; };
+
+/** 설정.csv(항목,값) → 최소 보유현금(저장 열쇠 minCash). 나머지 기준 값은 새 사이트가 정한 기준을 쓴다. */
+export function generalSettingsAnswers(text: string): Out2 {
+  const s = settings(text), min = n(s.get("위험_최소보유현금"));
+  const rest = [...s.keys()].filter((k) => k !== "위험_최소보유현금" && k !== "회사명");
+  return { answers: {}, store: min !== undefined ? { minCash: min } : {},
+    note: `${min !== undefined ? "최소 보유현금을 넣었습니다." : "최소 보유현금 줄이 없습니다."}${rest.length ? ` 넣지 않은 항목: ${rest.join("·")}(화면 표시 수·경고 기준은 이 사이트 기준을 씁니다).` : ""}` };
+}
+
+/** 대출만기.csv(거래처코드,차입처,새만기일,매년연장,메모) → 차입처별 만기일(저장 열쇠 loanDue, 거래처코드로). 새만기일이 빈 줄은 위하고 값 그대로라 넣지 않는다. */
+export function loanDueCsvAnswers(text: string): Out2 {
+  const rows = readCsv(text), add: Record<string, string> = {};
+  let noCode = 0, noDate = 0;
+  for (const r of rows) {
+    const code = (r["거래처코드"] ?? "").replace(/^0+/, ""), d = r["새만기일"] ?? "";
+    if (!/^\d+$/.test(code)) { noCode++; continue; }
+    if (!isDate(d)) { noDate++; continue; }
+    add[code] = d.replace(/-/g, "");
+  }
+  const k = Object.keys(add).length;
+  return { answers: {}, patch: k ? [["loanDue", (cur) => ({ ...obj(cur), ...add })]] : [],
+    note: `차입처 ${k}곳의 만기일을 넣었습니다.${noDate ? ` 새 만기일이 빈 ${noDate}곳은 위하고 차입금현황 값을 그대로 씁니다.` : ""}${noCode ? ` 거래처코드가 없는 ${noCode}줄은 넣지 않았습니다(이름으로 잇지 않음).` : ""}` };
+}
+
+/** 감가상각비.csv(연도,연간감가상각비) → 그해 직접 넣은 감가상각비(depAnnual). */
+export function depCsvAnswers(text: string, year: number): Out2 {
+  const row = readCsv(text).find((r) => n(r["연도"]) === year), v = row ? n(row["연간감가상각비"]) : undefined;
+  return v !== undefined ? { answers: { depAnnual: v }, note: `${year}년 감가상각비 직접 입력 값을 넣었습니다.` } : { answers: {}, note: `${year}년 줄을 찾지 못했습니다.` };
+}
+
+/** 팀목표.csv(연도,팀,매출목표,목표수익률) → 팀 목표(저장 열쇠 teamTargets: 해 → d<부서코드> 매출 목표, d<부서코드>:rate 목표 수익률). */
+export function teamTargetCsvAnswers(text: string, depts: Dept[]): Out2 {
+  const add: Record<string, Record<string, number>> = {}, miss = new Set<string>();
+  let k = 0;
+  for (const r of readCsv(text)) {
+    const y = r["연도"] ?? "", code = deptOf(depts, r["팀"] ?? "");
+    if (!/^\d{4}$/.test(y) || !r["팀"]) continue;
+    if (!code) { miss.add(r["팀"]!); continue; }
+    const id = `d${code}`.replace(/[^\w가-힣-]/g, "_"), rev = n(r["매출목표"]), rate = n((r["목표수익률"] ?? "").replace("%", ""));
+    const t = (add[y] ??= {});
+    if (rev !== undefined) { t[id] = rev; k++; }
+    if (rate !== undefined && rate >= 0 && rate <= 100) { t[`${id}:rate`] = rate; k++; }
+  }
+  return { answers: {}, patch: k ? [["teamTargets", (cur) => { const o = { ...obj(cur) }; for (const [y, t] of Object.entries(add)) o[y] = { ...obj(o[y]), ...t }; return o; }]] : [],
+    note: `팀 목표 ${k}칸을 넣었습니다.${miss.size ? ` 장부 부서 이름과 글자 그대로 같지 않아 넣지 않은 팀: ${[...miss].join("·")}(본인 확인표 팀 목표 칸에서 직접 넣어 주세요).` : ""}` };
+}
+
+/** 예산값.csv(연도,구분,대상,값) → 내년 예산 기준 답. budgetYear = 예산을 짜는 해(결산할 해 + 1). 팀 값은 장부 부서 이름과 글자 그대로 같을 때만. */
+export function budgetValuesCsvAnswers(text: string, budgetYear: number, depts: Dept[]): Out2 {
+  const a: Record<string, number> = {}, miss = new Set<string>();
+  const co: Record<string, string> = { 급여인상률: "bg_raise", 물가인상률: "bg_inflation" }, team: Record<string, string> = { 성장률: "bg_g_", 늘릴인원: "bg_h_", 입사월: "bg_hm_" };
+  for (const r of readCsv(text)) {
+    if (n(r["연도"]) !== budgetYear) continue;
+    const kind = r["구분"] ?? "", who = r["대상"] ?? "", v = n((r["값"] ?? "").replace(/[%명월+]/g, ""));
+    if (v === undefined) continue;
+    if (co[kind]) a[co[kind]!] = v;
+    else if (team[kind]) { const code = deptOf(depts, who); if (code) a[`${team[kind]}${code}`] = v; else miss.add(who); }
+  }
+  const k = Object.keys(a).length;
+  return { answers: a, note: k ? `${budgetYear}년 예산 기준 ${k}칸을 넣었습니다.${miss.size ? ` 장부 부서 이름과 같지 않아 넣지 않은 팀: ${[...miss].join("·")}.` : ""}` : `${budgetYear}년 줄을 찾지 못했습니다.` };
+}
+
 /** 파일 이름 → 종류. 가져오지 않는 파일은 까닭을 돌려준다. */
 export function oldFileKind(name: string): { kind: string } | { why: string } {
   const base = name.replace(/^.*[\\/]/, "").replace(/\.csv$/i, "");
-  const kinds: Record<string, string> = { 법인세신고: "corptax", 고정자산: "fixedassets", 주주: "shareholders", 배당설정: "divset", 신용평가: "creditset" };
+  const kinds: Record<string, string> = { 법인세신고: "corptax", 고정자산: "fixedassets", 주주: "shareholders", 배당설정: "divset", 신용평가: "creditset",
+    설정: "general", 대출만기: "loandue", 감가상각비: "dep", 팀목표: "teamtarget", 예산값: "budgetvalues" };
   if (kinds[base]) return { kind: kinds[base]! };
   if (/^(사원|사원급여|급여명세|연말정산)$/.test(base)) return { why: "사람별 자료라 저장하지 않습니다(상시근로자 수는 장부 급여 전표의 사원 코드와 급여 달별 인원으로 셉니다)" };
   if (base === "세법기준") return { why: "세법 값은 「세법 기준」에서 조문을 직접 받아 견줍니다" };
-  if (/^(예산확정|예산값|팀목표)$/.test(base)) return { why: "내년 예산 화면이 생기면 가져옵니다" };
-  return { why: "이 사이트가 장부에서 직접 계산하는 자료입니다" };
+  if (base === "예산확정") return { why: "예산 계산 기준이 바뀌어(매출 총이익 = 매출 − 원가 − 프로젝트 판관비) 「내년 예산」에서 다시 확정해야 실적 비교가 맞습니다. 기준 값은 예산값.csv 로 가져옵니다" };
+  if (base === "거래처계좌") return { why: "「지급」 화면의 「예전 거래처계좌.csv 한 번 가져오기」에서 가져옵니다" };
+  if (base === "카드결제일") return { why: "카드사별 결제일은 이미 이 사이트에 들어 있습니다" };
+  if (base === "프로젝트연결") return { why: "프로젝트 원가는 장부의 프로젝트 코드만 씁니다(사용자 결정). 코드가 없는 전표는 위하고에서 코드를 넣어야 합니다" };
+  if (base === "확인결정") return { why: "예전 점검 항목 번호가 이 사이트 점검과 달라 옮길 수 없습니다. 이 사이트 점검에서 다시 정합니다" };
+  if (/^(자금일정|자금일정_지난기록|지급계획|출금상세|통장잔액|계좌잔액|이체기록|변경내역|자료기준일)$/.test(base)) return { why: "그때그때의 기록입니다. 지금 값은 장부·자금계획·지급 요청에서 다시 읽습니다" };
+  return { why: "예전 프로그램이 장부에서 만든 계산 결과입니다. 이 사이트가 장부에서 직접 계산합니다" };
 }
