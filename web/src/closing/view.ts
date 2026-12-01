@@ -5,6 +5,8 @@ import type { CreditResult, Question, Verdict } from "./credits";
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { PRIOR_FIELDS } from "./oldinput";
 import { NO_WAGE, OWN_WAGE } from "./shareholders";
+import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
+import type { EstimateLog } from "./remaining";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null) => (n === null ? "모름" : `${Math.round(n).toLocaleString("ko-KR")}원`);
@@ -23,14 +25,11 @@ export function lineTableHtml(all: LineRef[], max = 20) {
 <table><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
-function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, basis?: { date: string; closedOnly: boolean }, asOf?: string) {
-  const how = basis && asOf && basis.date !== asOf
-    ? `연말 어림은 끝난 달(${+basis.date.slice(4, 6)}월)까지의 속도로 12달을 채운 값입니다. 진행 중인 ${+asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 뺐습니다.`
-    : "연말 어림은 지금까지 속도로 12달을 채운 값입니다.";
+function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, how: string) {
   const rows = a.steps.map((s, i) => {
     const t = b.steps[i]!;
     const strong = s.label.startsWith("=") ? ' class="sum"' : "";
-    return `<tr${strong}><td>${esc(s.label)}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td></tr>`;
+    return `<tr${strong}><td>${esc(s.label)}${t.note && /남은 \d+달 예상/.test(t.note) ? `<div class="meta">연말 어림: ${esc(t.note)}</div>` : ""}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td></tr>`;
   }).join("");
   return `<table class="est"><thead><tr><th></th><th class="n">지금까지(1~${months}월)</th><th class="n">연말 어림</th></tr></thead><tbody>${rows}</tbody></table>
 <p class="meta">${how} 결산 때 넣을 감가상각비·대손충당금도 반영했습니다. 감면·공제는 연말 어림에만 넣었습니다.</p>`;
@@ -212,7 +211,7 @@ export type Part = (typeof PARTS)[number][0];
 
 /** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
 /** lawHtml: 「세법 기준」 부분(closing/lawview.ts renderLaw). */
-export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "", lawHtml = ""): string {
+export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "", lawHtml = "", log: EstimateLog[] = []): string {
   const { st, credits } = m;
   const groups = ORDER.map((v) => {
     const xs = credits.results.filter((r) => r.verdict === v);
@@ -245,7 +244,9 @@ ${selfCheckHtml(m)}
 <span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>${warn}${m.lawNeeds ? `<p class="tool-warn">세법 기준 ${m.lawNeeds}개가 「확인 필요」입니다. 아래 「세법 기준」에서 확인해 주세요.</p>` : ""}
 <div class="seg" role="group" aria-label="결산 칸">${seg}</div>
 ${cpart("pay", payHtml)}
-${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, m.yearBasis, m.asOf)}
+${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, remainHow(m))}
+${opsHtml(m)}
+${remainHtml(m)}
 ${scheduleHtml(m)}
 ${depHtml(m)}
 <h3 id="c-adj">세무조정(장부 이익 → 세법 이익)</h3><p class="meta">지금까지(1~${st.months}월) 기준 금액입니다. 연말 어림은 위 표의 세무조정 줄.</p>${adjList(m.adjNow)}
@@ -253,7 +254,8 @@ ${m.adjNow.some((a) => a.id === "car") ? form("업무용 승용차", field("carK
 <h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
 <p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 쌓기로 고를 때만 법인세 연말 어림에서 뺍니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>
 ${m.badDebt.amount ? form("대손충당금", field("badDebtBook", "결산 때 쌓나요?", ["안 쌓음", "쌓음"])) : ""}
-${priorHtml(m)}`)}
+${priorHtml(m)}
+${compareHtml(m, log)}`)}
 ${cpart("credits", `<h3 id="c-credits">감면·공제 후보</h3>
 <p class="meta">회사 자료와 답으로 판정합니다. ✓ 맞음 · ✗ 안 맞음 · ? 모름</p>
 ${creditCalcHtml(m)}

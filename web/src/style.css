@@ -1051,6 +1051,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 @media print { .kdoc .grid th.n { width: auto; } }
 .kdoc .grid .mg-evt td, .kdoc .grid .mg-evt th { word-break: normal; }
 .closing td.d { white-space: nowrap; }
+.closing td.lbl { min-width: 7.5em; word-break: keep-all; }
 
 /* ── 세법 기준 확인(2026-12-01): 기존 부품(.items·.tag·.closing-form)만, 새 색 없음 ── */
 .law-form .law-item { padding: 8px 0; border-top: 1px solid var(--line); }

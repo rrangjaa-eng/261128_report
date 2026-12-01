@@ -1,0 +1,96 @@
+// 연말 어림의 근거(남은 달 예상)와 「예상과 실제 대조」 화면 조각.
+// 순서: 한 줄 결론 → 까닭 → 근거 표 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
+import type { ClosingModel } from "./build";
+import type { EstimateLog } from "./remaining";
+
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const won = (n: number | null) => (n === null ? "모름" : `${Math.round(n).toLocaleString("ko-KR")}원`);
+const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const diff = (a: number | null, b: number | null) => (a === null || b === null ? "—" : `${a - b >= 0 ? "+" : "−"}${Math.abs(Math.round(a - b)).toLocaleString("ko-KR")}원`);
+
+/** 연말 어림 표 아래 한 줄 설명(어떤 방법으로 셌는지). */
+export function remainHow(m: ClosingModel): string {
+  const r = m.remain, bm = +r.basis.slice(4, 6);
+  if (r.method === "없음") return "한 해가 끝난 장부라 연말 어림은 장부 누계 그대로입니다.";
+  if (r.method === "늘림") return `인트라넷 프로젝트 자료가 없어(또는 끝난 달이 없어) 예전 방법대로 지금까지 속도로 12달을 채웠습니다.`;
+  return `연말 어림 = 끝난 달(${bm}월)까지 장부 + 남은 ${r.months}달 예상입니다.${m.asOf !== r.basis ? ` 진행 중인 ${+m.asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 장부 대신 예상으로 셉니다.` : ""}`;
+}
+
+const WORDS: [string, string][] = [
+  ["연말 어림", "올해가 끝났을 때의 이익과 세금을 미리 셈한 값입니다. 끝난 달은 장부 그대로, 남은 달은 예상입니다."],
+  ["견적", "인트라넷에 적힌 그 행사의 매출 금액(견적금액, 없으면 사전견적). 부가세를 뺀 금액입니다."],
+  ["남은 매출", "견적에서 이미 장부에 매출로 잡힌 금액을 뺀 것. 계산서를 아직 내지 않은 매출입니다."],
+  ["지급 요청", "인트라넷 지급요청서 가운데 아직 장부에 없는 것. 부가세를 빼고 원가로 셉니다."],
+  ["남은 실행가", "그 행사에 쓰기로 한 돈(실행가)에서 장부 원가와 지급 요청을 뺀 것. 앞으로 더 나갈 원가의 어림입니다."],
+];
+const ASK = [
+  "행사는 12월인데 세금계산서를 내년 1월에 내는 매출이 있는지(있으면 올해 매출에서 빠집니다)",
+  "12월에만 나가는 비용(상여금, 연차수당, 퇴직급여 충당 등)이 있는지",
+  "결산 때 한 번에 넣는 전표(감가상각비 말고도 재고·선급비용 정리 등)가 있는지",
+];
+
+/** 남은 달 예상의 근거: 결론 → 까닭 → 프로젝트 표 → 할 일 → 쉬운 뜻 → 세무사. */
+export function remainHtml(m: ClosingModel): string {
+  const r = m.remain;
+  if (r.method !== "예상") return "";
+  const bm = +r.basis.slice(4, 6), net = r.revenue - r.cogs - r.sga;
+  const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${won(p.quote)}<div class="meta">${esc(p.quoteFrom)}</div></td><td class="n">${won(p.booked)}</td><td class="n">${won(p.revenue)}</td><td class="n">${won(p.requested)}</td><td class="n">${p.budgetLeft === null ? "모름" : won(p.budgetLeft)}</td></tr>`).join("");
+  const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
+  return `<h3 id="c-remain">남은 달 예상</h3>
+<p><b>남은 ${r.months}달에 이익이 ${won(net)} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
+<p class="meta">까닭: 매출 ${won(r.revenue)}(프로젝트 ${r.projects.length}개의 계산서 안 낸 매출) − 원가 ${won(r.cogs)}(${r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"}) − 판관비 ${won(r.sga)}(${bm}월 실제 ${won(r.sgaMonthly)} × ${r.months}달, 감가상각비는 따로 넣어 뺌). 영업외 손익은 예상하지 않습니다.</p>
+<details class="lines" data-key="remain-rows"><summary>프로젝트 ${r.projects.length}개 근거 보기</summary>
+<div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td colspan="5">합계</td><td class="n">${won(sum((p) => p.revenue))}</td><td class="n">${won(sum((p) => p.requested))}</td><td class="n">${won(sum((p) => p.budgetLeft ?? 0))}</td></tr></tfoot></table></div>
+<p class="meta">기준: ${day(r.basis)}까지의 장부. 넣은 프로젝트는 견적과 행사일이 있고, 관리팀·대표 승인 전이며, 행사일이 올해 안이고 ${day(r.basis)}의 180일 전 이후이며, 남은 매출이 100,000원을 넘는 것입니다. 프로젝트는 번호(코드)로만 장부와 잇습니다.${r.noDate ? ` 행사일이 없어 넣지 못한 프로젝트 ${r.noDate}개가 있습니다.` : ""}</p></details>
+<h4>할 일과 효과</h4>
+<ul class="notes"><li>인트라넷 견적금액과 행사일이 맞는지 확인하세요. 견적이 바뀌면 연말 어림 매출이 그만큼 바뀝니다.</li>
+<li>올해 안에 세금계산서를 내지 않을 행사가 있으면 그만큼 올해 이익과 법인세가 줄어듭니다.</li>
+<li>남은 실행가를 다 쓰지 않을 것 같으면 아래에서 「요청」으로 바꿔 보세요. 지금 차이는 원가 ${won(sum((p) => p.budgetLeft ?? 0))}입니다.</li></ul>
+<form class="closing-form"><h4>남은 달 원가를 어디까지 넣나요?</h4><label class="q"><span class="q-label">원가 기준</span><select data-q="remainCost"><option value="">실행가(지급 요청 + 남은 실행가)</option><option value="요청">요청(장부에 없는 지급 요청만)</option></select><span class="meta">끝난 프로젝트는 실행가를 거의 다 썼습니다(원가 ÷ 실행가 99.8%). 그래서 기본은 실행가입니다.</span></label><button type="submit" class="tool-btn">저장하고 다시 계산</button></form>
+<details class="lines" data-key="remain-words"><summary>쉬운 뜻 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="remain-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
+}
+
+/** 예상과 실제 대조: ① 작년 장부로 한 같은 계산과 작년 신고서 ② 달마다 남긴 연말 어림 ③ 결산 확정·신고서. */
+export function compareHtml(m: ClosingModel, log: EstimateLog[]): string {
+  const y = m.st.year;
+  const back = m.back.filter((b) => b.calc !== null || b.filed !== null);
+  const worst = back.filter((b) => b.calc !== null && b.filed !== null).map((b) => ({ b, d: Math.abs(b.calc! - b.filed!) })).sort((a, b) => b.d - a.d)[0];
+  const head = !back.length ? `<p><b>견줄 자료가 없어 보류합니다.</b></p><p class="meta">작년 분개장과 「작년 신고서」 칸이 있어야 견줍니다.</p>`
+    : !worst ? `<p><b>${y - 1}년 계산과 신고서를 아직 견주지 못했습니다(보류).</b></p><p class="meta">${m.back.some((b) => b.calc !== null) ? "「작년 신고서」 칸을 넣으면 견줍니다." : "작년 분개장이 없어 계산하지 못했습니다."}</p>`
+    : `<p><b>${y - 1}년 장부에 같은 계산을 돌리면 신고서와 가장 큰 차이는 ${esc(worst.b.label)} ${won(worst.d)}입니다.</b></p><p class="meta">까닭: 이 프로그램은 장부로 셀 수 있는 세무조정만 넣습니다. 차이는 세무사가 따로 넣은 조정이거나 작년 초기이월이 없어 세지 못한 것(가지급금 인정이자 등)입니다.</p>`;
+  const backTable = back.length ? `<div class="tw"><table><thead><tr><th>${y - 1}년</th><th class="n">이 프로그램 계산</th><th class="n">신고서</th><th class="n">차이</th></tr></thead><tbody>${m.back.map((b) =>
+    `<tr><td class="lbl">${esc(b.label)}<div class="meta">${esc(b.note)}</div></td><td class="n">${b.calc === null ? "—" : won(b.calc)}</td><td class="n">${b.filed === null ? "—" : won(b.filed)}</td><td class="n">${diff(b.calc, b.filed)}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const mine = log.filter((e) => e.year === y);
+  const closed = m.remain.method === "없음";
+  const actual = closed ? { pretax: m.now.pretax, base: m.now.base } : null;
+  const f = m.filed;
+  const logRows = mine.map((e) => `<tr><td class="d">${+e.month.slice(4, 6)}월<div class="meta">${esc(day(e.day))} 계산 · ${esc(day(e.basis))}까지 장부${e.method === "늘림" ? " · 12달로 늘림" : ""}</div></td><td class="n">${won(e.pretax)}</td><td class="n">${won(e.base)}</td><td class="n">${won(e.payable)}</td><td class="n">${actual ? diff(e.pretax, actual.pretax) : "—"}</td></tr>`).join("");
+  const tail = `${actual ? `<tr class="sum"><td>결산 확정(${y}-12-31 장부)</td><td class="n">${won(actual.pretax)}</td><td class="n">${won(actual.base)}</td><td class="n">${won(m.now.payable)}</td><td class="n"></td></tr>` : ""}
+${f ? `<tr class="sum"><td>신고서(${y}년분)</td><td class="n">${f.bookPretax === undefined ? "—" : won(f.bookPretax)}</td><td class="n">${f.base === undefined ? "—" : won(f.base)}</td><td class="n">${f.total === undefined ? "—" : won(f.total)}<div class="meta">총부담세액</div></td><td class="n">${actual && f.bookPretax !== undefined ? diff(actual.pretax, f.bookPretax) : ""}</td></tr>` : ""}`;
+  return `<h3 id="c-compare">예상과 실제 대조</h3>
+${head}
+${backTable}
+<h4>${y}년 달마다 남긴 연말 어림</h4>
+${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 어림</th><th class="n">과세표준 어림</th><th class="n">더 낼 돈 어림</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
+<p class="meta">이 화면을 열 때마다 그달의 연말 어림을 한 줄 남깁니다(같은 달은 마지막 값). ${closed ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 골라 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 칸에 넣은 값이 맨 아래에 붙습니다.</p>
+<h4>할 일과 효과</h4>
+<ul class="notes"><li>차이가 큰 칸은 세무사에게 어떤 조정이 들어갔는지 물어, 해마다 되풀이되는 것이면 알려 주세요. 계산에 넣으면 올해 어림이 그만큼 가까워집니다.</li>
+<li>달마다 어림이 크게 바뀌면 그달 견적·지급 요청이 바뀐 것입니다. 「남은 달 예상」의 프로젝트 표에서 확인하세요.</li></ul>`;
+}
+
+/** 영업외수익을 뺀 기준과 나란히: 신고는 전체(장부 그대로)가 기준이고, 뺀 값은 기획팀 성과만으로 본 견줌용. */
+export function opsHtml(m: ClosingModel): string {
+  type E = ClosingModel["yearEnd"];
+  const tax = (e: E) => e.afterCredits + e.nong + e.local;
+  const rows = (a: E, b: E) => ([["세전이익", a.pretax, b.pretax], ["과세표준", a.base, b.base], ["법인세(감면·공제 뒤)", a.afterCredits, b.afterCredits], ["지방소득세", a.local, b.local], ["세금 합계(농어촌특별세 포함)", tax(a), tax(b)]] as [string, number, number][])
+    .map(([l, x, y], i) => `<tr${i === 4 ? ' class="sum"' : ""}><td class="lbl">${esc(l)}</td><td class="n">${won(x)}</td><td class="n">${won(y)}</td><td class="n">${diff(y, x)}</td></tr>`).join("");
+  const table = (a: E, b: E) => `<div class="tw"><table><thead><tr><th></th><th class="n">전체(신고 기준)</th><th class="n">영업외수익 뺀 기준</th><th class="n">차이</th></tr></thead><tbody>${rows(a, b)}</tbody></table></div>`;
+  const nonOp = m.yearEnd.pretax - m.yearEndOps.pretax;
+  return `<h3 id="c-ops">영업외수익을 뺀 기준</h3>
+<p><b>영업외수익 ${won(nonOp)}을 빼면 연말 어림 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다.</b></p>
+<p class="meta">까닭: 영업외수익(이자수익 등)은 기획팀이 행사로 번 돈이 아니라서, 팀 성과로 볼 때는 빼고 봅니다. 실제 신고와 낼 세금은 「전체(신고 기준)」입니다. 영업외비용은 빼지 않았고, 세무조정·감면·공제는 두 기준에 똑같이 넣었습니다.</p>
+<h4>연말 어림</h4>${table(m.yearEnd, m.yearEndOps)}
+<details class="lines" data-key="ops-now"><summary>지금까지(1~${m.st.months}월) 기준 보기</summary>${table(m.now, m.nowOps)}</details>`;
+}

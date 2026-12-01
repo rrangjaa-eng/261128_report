@@ -1,0 +1,88 @@
+import { describe, it, expect } from "vitest";
+import { statementsFrom } from "./statements";
+import { estimateTax } from "./corptax";
+import { remainingForecast, logEstimate, backtestRows, type EstimateLog } from "./remaining";
+import { pickAsOf } from "./build";
+import type { JournalLine } from "../calc/journal";
+import type { Project, ProjectResults } from "../calc/projects";
+import type { BudgetRow } from "../calc/budget";
+import { line } from "../calc/testdata";
+
+// 손자료(실제 금액 아님). 11월 말까지 끝난 장부.
+const L = (date: string, v: string, account: string, d: number, c: number, accountName = ""): JournalLine => ({ ...line(date, v, account, d, c), accountName });
+const lines = [
+  L("20260305", "1", "10800", 110_000_000, 0), L("20260305", "1", "40100", 0, 110_000_000, "용역매출"),
+  L("20261110", "2", "80100", 4_000_000, 0, "급여"), L("20261110", "2", "10300", 0, 4_000_000),
+  L("20261120", "3", "81800", 1_000_000, 0, "감가상각비"), L("20261120", "3", "21300", 0, 1_000_000),
+  L("20261015", "4", "80100", 9_000_000, 0, "급여"), L("20261015", "4", "10300", 0, 9_000_000),
+];
+const P = (code: string, eventDate: string | null, quote: number | null, o: Partial<Project> = {}): Project => ({
+  code, name: `행사 ${code}`, client: "", dept: "", team: "", eventDate, invoicedRaw: "", quote, quoteFrom: quote === null ? null : "견적금액", budget: null, planRate: null,
+  ceoApproved: false, mgmtApproved: false, proNum: "", warnings: [], ...o });
+const R = (code: string, revenue: number, pending = 0) => ({ code, whole: { revenue, cost: 0, profit: revenue, rate: null }, pending: { amount: pending, ids: [], items: [] } });
+const B = (code: string, remain: number | null, closed = false) => ({ code, remain, closed }) as BudgetRow;
+const res = (rs: ReturnType<typeof R>[]) => ({ projects: rs }) as unknown as ProjectResults;
+
+describe("남은 달 예상", () => {
+  const projects = [P("26001", "20261215", 30_000_000), P("26002", "20261120", 10_000_000), P("26003", "20270110", 50_000_000), P("26004", "20260301", 9_000_000), P("26005", null, 8_000_000), P("26006", "20261210", 7_000_000), P("26007", "20261205", 1_050_000)];
+  const r = res([R("26001", 0, 11_000_000), R("26002", 4_000_000), R("26003", 0), R("26004", 0), R("26005", 0), R("26006", 0), R("26007", 1_000_000)]);
+  const budget = [B("26001", 5_000_000), B("26002", -300_000), B("26006", 1_000_000, true)];
+  const f = (costBasis: "요청" | "실행가") => remainingForecast({ year: 2026, basis: "20261130", lines, projects, res: r, budget, costBasis });
+  it("매출 = 견적 − 장부 매출. 내년 행사·180일 넘은 행사·끝난 프로젝트·100,000원 이하는 빼고, 행사일 없는 것은 수만 센다", () => {
+    const x = f("요청");
+    expect(x.method).toBe("예상");
+    expect(x.months).toBe(1);
+    expect(x.projects.map((p) => p.code)).toEqual(["26001", "26002"]);
+    expect(x.revenue).toBe(30_000_000 + 6_000_000);
+    expect(x.noDate).toBe(1);
+  });
+  it("원가: 「요청」은 장부에 없는 지급 요청 ÷ 1.1, 「실행가」는 남은 실행가(0 아래는 0)까지", () => {
+    expect(f("요청").cogs).toBe(10_000_000);
+    expect(f("실행가").cogs).toBe(10_000_000 + 5_000_000);
+  });
+  it("판관비 = 끝난 마지막 달 실제(감가상각비 뺌) × 남은 달 수", () => {
+    expect(f("요청").sgaMonthly).toBe(4_000_000);
+    expect(remainingForecast({ year: 2026, basis: "20261031", lines, projects, res: r, budget, costBasis: "요청" }).sga).toBe(9_000_000 * 2);
+  });
+  it("12월 말 장부면 남은 달이 없고, 인트라넷 자료가 없으면 예전처럼 늘린다", () => {
+    expect(remainingForecast({ year: 2026, basis: "20261231", lines, projects, res: r, budget, costBasis: "요청" }).method).toBe("없음");
+    expect(remainingForecast({ year: 2026, basis: "20261130", lines, projects: [], res: null, budget: [], costBasis: "요청" }).method).toBe("늘림");
+  });
+});
+
+describe("연말 어림 = 끝난 달 장부 + 남은 달 예상", () => {
+  const st = statementsFrom([], lines, "20261130");
+  const rm = remainingForecast({ year: 2026, basis: "20261130", lines, projects: [P("26001", "20261215", 30_000_000)], res: res([R("26001", 0, 11_000_000)]), budget: [], costBasis: "요청" });
+  it("세전이익은 장부 누계에 남은 달 예상만 더한다(12달로 늘리지 않음)", () => {
+    const e = estimateTax(st, [], { yearEnd: true, remain: rm });
+    const book = 110_000_000 - 4_000_000 - 9_000_000 - 1_000_000;
+    expect(e.pretax).toBe(book + 30_000_000 - 10_000_000 - 4_000_000);
+    // 감가상각비 한 해 금액을 모르면 그 줄만 지금 속도(1,000,000 × 12/11)로 채운다.
+    const d = estimateTax(st, [], { yearEnd: true, remain: rm, dep: { booked: 1_000_000, annual: null, source: "없음" as never, why: "" } });
+    expect(d.pretax).toBe(e.pretax - (Math.round(1_000_000 * 12 / 11) - 1_000_000));
+    expect(e.steps[0]!.amount).toBe(140_000_000);
+    expect(e.steps[0]!.note).toMatch(/1~11월 장부 110,000,000원 \+ 남은 1달 예상 30,000,000원/);
+  });
+  it("남은 달 예상이 없으면 예전처럼 12 ÷ 지난 달 수를 곱한다", () => {
+    expect(estimateTax(st, [], { yearEnd: true }).steps[0]!.amount).toBe(120_000_000);
+  });
+});
+
+describe("기준일: 안 끝난 해를 골라도 12월 31일로 보지 않는다", () => {
+  it("올해를 고르면 오늘까지의 가장 늦은 그해 날짜", () => {
+    expect(pickAsOf(["20251230", "20261115", "20261130"], "20261201", 2026)).toBe("20261130");
+  });
+});
+
+describe("달마다 남기는 연말 어림·작년 대조", () => {
+  const e = (month: string, pretax: number): EstimateLog => ({ year: 2026, month, day: `${month}01`, basis: "", method: "예상", revenue: 0, pretax, base: 0, payable: 0, dep: 0 });
+  it("같은 달은 마지막 값으로 덮어쓰고 달 순서로 둔다", () => {
+    const log = logEstimate(logEstimate(logEstimate([], e("202612", 1)), e("202611", 2)), e("202612", 3));
+    expect(log.map((x) => [x.month, x.pretax])).toEqual([["202611", 2], ["202612", 3]]);
+  });
+  it("총부담세액은 계산하지 않고 보류로 둔다", () => {
+    const rows = backtestRows({ pretax: 10, base: 12, computed: 1, local: 0 }, { base: 11, total: 5 });
+    expect(rows.find((r) => r.label === "과세표준")).toMatchObject({ calc: 12, filed: 11 });
+    expect(rows.find((r) => r.label === "총부담세액")).toMatchObject({ calc: null, filed: 5 });
+  });
+});
