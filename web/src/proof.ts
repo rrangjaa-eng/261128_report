@@ -19,7 +19,7 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
   return out;
 }
 
-/** 서랍으로 열지 않고 그 화면으로 가는 항목: 점검 줄(점검 탭에 내용 칸이 따로 있음)과 값을 넣는 칸. */
+/** 서랍으로 열지 않고 그 화면으로 가는 항목. */
 // 값을 넣는 곳(최소 보유현금·팀 목표)과 목록 전체는 그 화면으로 간다. 점검 한 줄(chk-)은 서랍에 연다(사용자 2026-12-02 「오른쪽으로 창이 뜨는 거 맞아?」).
 const NAV_ONLY = /^(o-check$|mincash$|team-goal$|o-advice$)/;
 
@@ -65,6 +65,11 @@ ${evTable ? `<h3 class="proof-h">근거 ${n}줄 <small>${h ? `${esc(h)} · ` : "
     box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
     box.querySelectorAll("details").forEach((d) => { d.open = true; });
     box.querySelectorAll(".fix-btn, input, select, textarea, form, button").forEach((x) => x.remove());
+    // 고치기 단추를 뺀 뒤 머리와 값이 모두 빈 칸(첫 칸 「잇기」 자리)은 없앤다.
+    box.querySelectorAll("table").forEach((t) => {
+      const rows = Array.from(t.querySelectorAll("tr"));
+      if (rows.length && rows.every((r) => !r.cells[0] || (r.cells[0].colSpan === 1 && !r.cells[0].textContent?.trim()))) rows.forEach((r) => r.cells[0]?.remove());
+    });
     let cut = 0;
     box.querySelectorAll("tbody").forEach((tb) => { Array.from((tb as HTMLTableSectionElement).rows).slice(100).forEach((tr) => { tr.remove(); cut++; }); });
     const fixable = row.querySelector(".c-cnt .sub")?.textContent?.trim();
