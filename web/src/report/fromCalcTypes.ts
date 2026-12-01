@@ -1,0 +1,20 @@
+// fromCalc.ts 의 buildOwn이 돌려주는 모양. fromCalc.ts 에서 옮겨 왔고, "./fromCalc" 에서도 그대로 가져올 수 있다.
+import type { ReportModel } from "./model";
+
+/** 점검에서 직접 고칠 때 고를 수 있는 것들(화면의 고르기 창이 씀). */
+/** 고르는 창에 보일 표 한 장(원자료 그대로). */
+export interface FixTable { heads: string[]; rows: (string | number)[][]; more?: number }
+/** 고칠 건(잇는 쪽)의 근거: 어느 자료의 무엇을(from) 어느 자료의 무엇에(to) 잇는지, 그 건의 원자료. 열쇠는 "종류|열쇠"(_fix 와 같음). */
+export interface FixSubject { from: string; to: string; facts: [string, string][]; table?: FixTable }
+/** 고를 후보 한 개: 값(v), 한 줄 이름(label), 비교할 근거(sub). */
+export interface FixOption { v: string; label: string; sub?: string; name?: string }
+export interface FixOptions {
+  trades: FixOption[];
+  projects: FixOption[];
+  plans: Record<string, FixOption[]>;
+  vouchers: Record<string, FixOption[]>;
+  subjects: Record<string, FixSubject>;
+  /** 인트라넷 거래처 이름 → 계좌가 일치한 거래처코드 후보(calc/tradehints.ts). 고르기 창 맨 위에 보인다. 거래처 계좌를 못 읽었으면 없음. */
+  tradeHints?: Record<string, FixOption[]>;
+}
+export interface OwnData { model: ReportModel; missing: string[]; fixOptions: FixOptions }

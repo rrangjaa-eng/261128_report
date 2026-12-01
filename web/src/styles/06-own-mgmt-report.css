@@ -1,0 +1,62 @@
+/* ── 본인 확인표(2026-11-30 다시 짬): 숫자 줄 → 확인할 것 → 네 부분 버튼, 긴 표·설명은 접음 ── */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.own .figs { margin-top: 12px; }
+.own .fig > a:hover dd { text-decoration: underline; }
+.own-todo { padding: 4px 0 8px; border-bottom: 0; }
+.own-todo h2 { font-size: 15px; margin: 8px 0 6px; }
+.todo-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.todo { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.todo-tag { flex: 0 0 auto; font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 3px; border: 1px solid currentColor; }
+.todo.is-bad .todo-tag { color: var(--bad); }
+.todo.is-warn .todo-tag { color: var(--warn); }
+.todo.is-info .todo-tag { color: var(--muted); }
+.todo-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.todo > a.ref { flex: 0 0 auto; font-size: 13px; white-space: nowrap; }
+.todo-more > summary, .more > summary, .how > summary { cursor: pointer; padding: 8px 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.more { margin-top: 14px; border-top: 1px solid var(--line); }
+.how > summary { font-weight: 400; color: var(--muted); font-size: 13px; padding: 2px 0; }
+.own-seg { position: sticky; top: 0; z-index: 2; margin-top: 12px; }
+.seg-n { display: inline-block; min-width: 1.4em; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 12px; line-height: 18px; }
+.opart > .doc-sec { border-bottom: 0; padding-top: 4px; }
+.opart > .doc-sec > h3:first-of-type { margin-top: 12px; }
+@media (max-width: 600px) {
+  .todo { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; }
+  .todo > a.ref { grid-column: 2; justify-self: end; }
+}
+
+/* 경영관리 보고(대표 보고 근거): 원 단위 근거 표, 접는 건별 일정·근거 전표. 인쇄하면 모두 펼침. */
+.report-nav .report-basis { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+.report-nav .report-basis + .tool-btn { margin-left: 0; }
+.mgdoc .mg-ed { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mgdoc details { margin: 6px 0; }
+.mgdoc summary { cursor: pointer; min-height: 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13.5px; }
+.mgdoc summary .mg-sum { color: #333; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.mgdoc .mg-fold { border-top: 1px solid #000; }
+.mgdoc .mg-fold > summary { font-weight: 600; }
+.mgdoc .mg-ev > summary { font-size: 12.5px; color: #333; }
+.mgdoc .mg-evt th, .mgdoc .mg-evt td { font-size: 12px; }
+.mgdoc .mg-list { margin: 4px 0 0 1.4em; padding: 0; font-size: 13.5px; }
+.mg-bad { color: #000; font-weight: 700; }
+.report-miss.mg-bad { border: 2px solid #000; padding: 8px 10px; background: #fff; }
+@media print {
+  .mgdoc summary { min-height: 0; }
+  .mgdoc summary::marker, .mgdoc summary::-webkit-details-marker { content: ""; display: none; }
+  .mgdoc .mg-ev > summary { list-style: none; }
+}
+/* 칸이 많은 근거 표: 이름 칸이 눌리지 않게. 화면에서는 표 안에서 옆으로 밀고, 인쇄는 글자를 줄인다. */
+.mgdoc .grid td:first-child { min-width: 9em; }
+.mgdoc .grid td.n, .mgdoc .grid th.n { white-space: nowrap; }
+.mgdoc table.grid:has(thead th:nth-child(7)) { min-width: 900px; }
+@media print {
+  .mgdoc table.grid:has(thead th:nth-child(7)) { min-width: 0; }
+  .mgdoc table.grid:has(thead th:nth-child(7)) th, .mgdoc table.grid:has(thead th:nth-child(7)) td { font-size: 7.5pt; padding: 2px 3px; }
+  .mgdoc .grid td:first-child { min-width: 7em; }
+}
+/* 메뉴가 일곱 개라 폰에서는 메뉴 줄만 옆으로 민다(쪽 전체는 밀리지 않게). */
+@media (max-width: 600px) {
+  .tabs { overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { flex: 0 0 auto; padding: 0 8px; }
+}
+@media print { .mgdoc tfoot { display: table-row-group; } }
+

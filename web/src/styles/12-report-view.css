@@ -1,0 +1,101 @@
+/* ───── 보고서 화면·종이(사이트 디자인 2026-12-01 기준, 대표 보고 목업 https://claude.ai/artifact/JP712WfiyqumjsfhpP5oxh) ───── */
+/* 보기 틀: 목록 → 문서. 뒤로·제목 / 종류 / ◀ 이전 기간 다음 ▶ / 상태 줄 */
+#page-reports:has(> .pane:not([hidden]) .rv-head) > .page-head, #page-reports:has(> .pane:not([hidden]) .rv-head) > .menu-seg { display: none; }
+.rv-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.rv-head .back { border: 0; background: none; padding: 0; border-bottom: 1px solid var(--muted); font-size: 13px; color: var(--ink); text-decoration: none; }
+.rv-head h1 { font-size: 24px; margin: 0; }
+.rv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 12px 0 8px; }
+.rv-ctl .seg { margin: 0; flex: none; display: flex; border: 1px solid var(--ink); border-radius: 6px; overflow: hidden; }
+.rv-ctl .seg a { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; border: 0; border-left: 1px solid var(--ink); background: var(--paper); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; }
+.rv-ctl .seg a:first-child { border-left: 0; }
+.rv-ctl .seg a[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.rv-step { display: flex; align-items: center; gap: 10px; }
+.rv-per select { height: 34px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 0 8px; font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.kdoc b.bad { color: var(--bad); }
+.fit-scroll { margin-top: 0 !important; }
+.rv-btn { height: 32px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.rv-btn.ink { border-color: var(--ink); font-weight: 600; }
+.rv-btn.pri { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
+.rv-btn:disabled { opacity: .45; }
+.rv-jump { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.rv-jump select { height: 32px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 0 6px; color: var(--ink); }
+.rv-state { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--rule); margin-bottom: 16px; font-size: 13px; color: var(--muted); }
+.rv-state b { color: var(--ink); }
+.rv-state .sp { flex: 1; }
+.rv-state a { color: var(--ink); text-underline-offset: 3px; }
+.rv-team { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.rv-btn { cursor: pointer; color: var(--ink); font-family: inherit; }
+.rv-btn.pri { color: var(--paper); }
+.rv-btn:disabled { cursor: default; }
+
+/* 종이: 거의 흰 바탕 위 흰 종이, 회색 괘선 한 줄 테두리(둥근 모서리·그림자 없음) */
+.report-doc { max-width: 860px; margin: 0 auto 24px; background: var(--paper); border: 1px solid var(--rule); border-radius: 0; box-shadow: none; padding: 36px 44px 44px; }
+.kdoc { max-width: none; color: var(--ink); font-family: var(--font); font-size: 15px; }
+/* 결재란·문서 정보: 검은 격자 → 회색 괘선, 이름 칸만 옅은 회색 */
+.kdoc .approve th, .kdoc .approve td { border-color: var(--rule) !important; }
+.kdoc .approve th, .kdoc .approve .approve-side { color: var(--muted); }
+.kdoc-title { font-size: 26px; letter-spacing: 0; margin: 10px 0 18px; padding-bottom: 12px; border-bottom: 2px solid var(--ink); }
+.kdoc-info { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.kdoc-info th, .kdoc-info td { border: 0 !important; border-bottom: 1px solid var(--line) !important; font-size: 13.5px; }
+.kdoc-info th { background: none !important; color: var(--muted); font-weight: 500; text-align: left; width: 12% !important; padding-left: 0 !important; }
+.kdoc-info tr:last-child th, .kdoc-info tr:last-child td { border-bottom: 0 !important; }
+/* 보고 요약: 네모 상자(사방 먹선) + 머리줄 음영(업무 보고와 같은 회색), 한 줄에 [확인할 것 | 판단 + 까닭 | 금액]. 까닭은 판단 옆에 이어 써서 줄 수를 줄임 */
+.gist-sec.gist-box { border: 0; padding: 0; margin: 20px 0 8px; }
+.gist-box > h2 { font-size: 15px; letter-spacing: 0; margin: 0 0 8px; }
+.gist-box > h2::before { content: none; }
+.kdoc .gist-box table.grid, .gist-box table.grid { border: 2px solid var(--ink) !important; }
+.gist-box .grid thead { display: table-header-group !important; }
+.gist-box .grid thead th { background: var(--head) !important; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 6px 10px !important; border-bottom: 1px solid var(--rule) !important; }
+.gist-box .grid td { border-left: 0 !important; padding: 7px 10px !important; font-size: 13.5px; line-height: 1.45; vertical-align: top; }
+.gist-box .grid tr:last-child td { border-bottom: 0 !important; }
+.gist-box .grid td.q { color: var(--ink); font-weight: 600; width: 24%; }
+.gist-box .grid td.a .verdict { font-size: 13.5px; font-weight: 700; display: inline; }
+.gist-box .grid td.a .why { display: inline; margin: 0 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.gist-box .grid td.n, .gist-box .grid:has(td.a) td.n { font-size: 14px; font-weight: 700; width: 15%; white-space: nowrap; }
+.gist-box .gist-line { margin: 0 0 8px; font-size: 13.5px; }
+@media screen and (max-width: 860px) { .gist-box .grid thead { display: none !important; } .gist-box .grid tr { padding: 4px 10px !important; } .gist-box .grid td.q, .gist-box .grid td.n { width: auto; } .gist-box .grid td.a .why { display: block; margin: 2px 0 0; } }
+/* 항목 제목·괘선 표: 사이트 표와 같은 값 */
+.kdoc .item > h2, .kdoc .annex-title { font-size: 17px; margin: 32px 0 10px; padding-bottom: 6px; border-bottom: 1.5px solid var(--ink); }
+.kdoc .grid { border-top: 1.5px solid var(--ink) !important; border-bottom: 1px solid var(--ink) !important; }
+.kdoc .grid th, .kdoc .grid td { border-left: 0 !important; border-bottom-color: var(--line) !important; }
+.kdoc .grid thead th { background: var(--head); border-bottom: 1px solid var(--rule) !important; color: var(--muted); font-size: 12.5px; font-weight: 600; text-align: left; }
+.kdoc .grid thead th.n { text-align: right; }
+.kdoc .grid tfoot th, .kdoc .grid tfoot td { border-top: 1px solid var(--ink) !important; font-weight: 700; }
+.kdoc .grid td.pno-c { color: var(--muted); text-align: left; }
+.kdoc a.ref { text-decoration-color: var(--rule); }
+.kdoc .attach { border-top-color: var(--ink); }
+.kdoc .annex { border-top: 1px solid var(--rule); }
+.kdoc .note { border-top-color: var(--line); }
+.kdoc .warn, .kdoc .bad { color: var(--bad); }
+
+@media screen and (max-width: 860px) {
+  .rv-head h1 { font-size: 20px; }
+  .rv-ctl { gap: 8px; }
+  .rv-head { gap: 10px; } .rv-head h1 { font-size: 18px; }
+  .rv-ctl { margin: 8px 0 4px; gap: 6px; }
+  .rv-ctl .seg { flex: 1 1 100%; } .rv-ctl .seg a { flex: 1; padding: 0 6px; height: 34px; }
+  .rv-step { gap: 6px; flex: 1 1 100%; } .rv-step .t { display: none; } .rv-step .rv-btn { width: 40px; height: 34px; }
+  .rv-per { flex: 1; } .rv-per select { width: 100%; font-size: 14px; }
+  .rv-state { padding: 4px 0 6px; margin-bottom: 0; gap: 6px; } .rv-state .s { flex: 1 1 100%; font-size: 12px; }
+  .report-doc { border: 0; padding: 14px 2px 28px; margin: 0; }
+  .kdoc-info th { width: auto !important; }
+  .gist-box .grid td { padding: 0 !important; }
+  .gist-box table.grid tr:last-child { border-bottom: 0; }
+  .kdoc .grid th, .kdoc .grid td { padding-left: 6px; padding-right: 6px; }
+}
+@media print {
+  .rv-head, .rv-ctl, .rv-state { display: none !important; }
+  /* 보고 요약 인쇄: 종이에서 답답하지 않게 칸 안 여백·줄 간격을 넓힘(사용자 2026-12-01) */
+  .gist-sec.gist-box { margin: 22px 0 14px; }
+  .gist-box > h2 { margin-bottom: 10px; }
+  .gist-box .grid thead th { padding: 8px 14px !important; }
+  .gist-box .grid td { padding: 10px 14px !important; line-height: 1.6; }
+  .gist-box .grid td.q { width: 27%; }
+  .gist-box .grid td.a .why { margin-left: 10px; }
+  .kdoc a.ref { text-decoration: none; color: inherit; }   /* 종이에는 누르는 표시(점선 밑줄) 없이 */
+  .report-doc { border: 0; padding: 0; max-width: none; margin: 0; }
+}
+.kdoc-info { border-top: 0; }
+.kdoc-title { margin-bottom: 4px; }
+.kdoc .grid tfoot th { text-align: left; }
+

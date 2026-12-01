@@ -1,0 +1,190 @@
+/* ───── 보고 화면(본인·대표·팀장): 문서처럼 — 선과 글자만, 카드·그림자 없음 ───── */
+.screens { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; max-width: 760px; margin: 0 auto; padding: 10px 16px 0; font-size: 13px; }
+.screens a { color: var(--muted); text-decoration: none; padding: 6px 0; }
+.screens a[aria-current] { color: var(--ink); font-weight: 700; border-bottom: 2px solid var(--ink); }
+.screens #print { margin-left: auto; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; min-height: 32px; }
+.doc-head { display: block; border-bottom: 2px solid var(--ink); padding-bottom: 10px; margin-bottom: 4px; }
+.doc-kind { margin: 0; font-size: 13px; color: var(--muted); }
+.doc-head h1 { font-size: 24px; margin: 2px 0; }
+.sample { margin-left: 6px; padding: 0 6px; border: 1px solid #8a4b00; color: #8a4b00; border-radius: 3px; font-size: 12px; }
+.doc h2 { font-size: 17px; margin: 0 0 6px; }
+.doc h2 .no { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 600; }
+.doc h3 { font-size: 14px; margin: 16px 0 0; }
+.doc table { margin-top: 6px; }
+.doc tfoot th, .doc tfoot td { border-top: 1px solid var(--ink); border-bottom: none; font-weight: 700; background: none; }
+.doc td:first-child { word-break: keep-all; overflow-wrap: anywhere; }
+.doc .sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.doc .small { font-size: 12px; color: var(--muted); }
+.doc .big { font-size: 18px; font-weight: 700; margin: 6px 0 0; }
+.doc .big .meta { font-weight: 400; }
+.doc .bad { color: #a12020; font-weight: 600; }
+.glance { padding: 14px 0; border-bottom: 1px solid var(--ink); }
+.glance ul { margin: 6px 0 0; padding-left: 1.2em; }
+.glance li { margin: 4px 0; }
+.pending { color: #8a4b00; font-size: 12px; font-weight: 400; white-space: nowrap; }
+a.ref { color: inherit; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+a.ref:hover { text-decoration-style: solid; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.two > div { min-width: 0; }
+.toc { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.toc a { color: var(--ink); }
+.advice { margin: 6px 0 0; padding-left: 1.3em; }
+.advice li { margin: 6px 0; }
+.chk { width: 32px; }
+.chk input { width: 18px; height: 18px; margin: 0; }
+.ev-btn { font: inherit; font-size: 12px; padding: 2px 8px; min-height: 28px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.ev-btn[aria-expanded="true"] { border-color: var(--ink); }
+.ev-row > td { background: var(--head); padding: 4px 8px 10px; }
+.ev { margin: 0; font-size: 13px; }
+.ev th { background: none; }
+.is-target, .is-target > td { background: var(--head); }
+.is-target > td:first-child, p.is-target, h3.is-target { box-shadow: inset 3px 0 0 var(--ink); padding-left: 10px; }
+.picker { display: block; font-size: 13px; margin: 0 0 8px; }
+.picker select { font: inherit; margin-left: 6px; min-height: 32px; }
+@media (max-width: 560px) {
+  .two { grid-template-columns: 1fr; }
+  .doc th, .doc td { padding: 6px 4px; }
+  .doc table { font-size: 13px; }
+  .doc-head h1 { font-size: 21px; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  .no-print, .screens, .ev-btn, .ev-row { display: none !important; }
+  body { font-size: 12px; }
+  a.ref { text-decoration: none; }
+  .is-target, .is-target > td { background: none; }
+  .doc-sec, .glance { break-inside: avoid; padding: 10px 0; }
+  .doc table { font-size: 11.5px; }
+}
+.nowrap { white-space: nowrap; }
+/* ───── 종이 보고서 양식: 결재란 · 기준일 줄 · 핵심 숫자 · 번호 절 · 끝. ───── */
+.paper-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: nowrap; border: none; padding: 0; margin: 8px 0 10px; }
+.paper-co { margin: 0; font-size: 13px; color: var(--muted); }
+.paper-head h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.01em; margin: 2px 0 0; }
+.doc table.approve { width: auto; margin: 0; flex: 0 0 auto; border-collapse: collapse; font-size: 12px; }
+.approve th, .approve td { border: 1px solid var(--ink); padding: 2px 6px; text-align: center; background: none; font-weight: 500; }
+.approve th { width: 72px; white-space: nowrap; }
+.approve td { height: 40px; }
+.approve .approve-side { width: 24px; line-height: 1.3; }
+.paper-meta { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; padding: 0 0 12px; border-bottom: 2px solid var(--ink); font-size: 14px; }
+.paper-meta div { display: flex; gap: 8px; }
+.paper-meta dt { color: var(--muted); }
+.paper-meta dd { margin: 0; font-variant-numeric: tabular-nums; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 16px; padding: 14px 0 16px; border-bottom: 1px solid var(--ink); }
+.key p { margin: 0; }
+.key-label { font-size: 13px; color: var(--muted); }
+.key-value { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
+.key-note { font-size: 12px; color: var(--muted); }
+.paper .doc-sec { border-top: 2px solid var(--ink); border-bottom: none; margin-top: 20px; padding: 14px 0 4px; }
+.keys + .doc-sec { margin-top: 0; border-top: none; }
+.paper .doc-sec h2 { font-size: 20px; font-weight: 800; margin: 0 0 4px; }
+.paper h3 { font-size: 15px; font-weight: 700; margin: 18px 0 0; }
+.paper h3 + .meta { margin: 0; }
+.paper table th { background: none; color: var(--ink); border-bottom: 1px solid var(--ink); }
+.paper table td { border-bottom-color: var(--line); }
+.paper tfoot th, .paper tfoot td { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.paper td b { font-weight: 700; }
+.foot-note { margin: 16px 0 0; font-size: 12px; color: var(--muted); }
+.end { text-align: right; margin: 20px 0 0; font-size: 14px; }
+.own .paper-head { margin-top: 8px; }
+@media (max-width: 560px) {
+  .keys { grid-template-columns: 1fr 1fr; }
+  .key-value { font-size: 19px; }
+  .paper-head h1 { font-size: 23px; }
+  .approve th { width: 46px; } .approve td { height: 32px; }
+}
+@media print {
+  .keys { grid-template-columns: repeat(4, 1fr); }
+  .paper .doc-sec { break-inside: auto; }
+  .paper h3, .paper thead { break-after: avoid; }
+  .paper tr { break-inside: avoid; }
+  .key-value { font-size: 18px; }
+}
+.doc .warn { color: #8a4b00; font-weight: 600; }
+.doc .sub.warn { font-weight: 400; }
+.doc td.n .sub { font-size: 11px; }
+@media (max-width: 560px) { .doc td.n .sub { font-size: 10.5px; letter-spacing: -0.02em; } }
+@media (max-width: 560px) {
+  .paper table { font-size: 12.5px; }
+  .paper th, .paper td { padding: 6px 3px; }
+  .paper td:first-child { word-break: break-all; }
+}
+/* ───── 결재 보고서 양식(대표·팀장 보고): 결재란·제목·문서 정보·보고 요약·1. 가.·괘선 표·붙임·끝. 색·카드 없음 ───── */
+.kdoc { font-family: var(--font); color: #000; font-size: 15px; line-height: 1.65; }
+.kdoc a.ref { text-decoration-color: #999; }
+.kdoc-top { display: flex; justify-content: flex-end; margin-top: 8px; }
+.kdoc table.approve { margin: 0; }
+.kdoc .approve th, .kdoc .approve td { border-color: #000; }
+.kdoc-title { text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 0.04em; margin: 18px 0 14px; padding-bottom: 10px; border-bottom: 3px double #000; }
+.kdoc table { margin: 0; font-size: 14px; }
+table.kdoc-info { width: 100%; border-collapse: collapse; }
+.kdoc-info th, .kdoc-info td { border: 1px solid #000; padding: 5px 8px; background: none; font-size: 13.5px; }
+.kdoc-info th { width: 16%; text-align: center; font-weight: 600; color: #000; white-space: nowrap; }
+.gist { border: 1px solid #000; padding: 10px 14px; margin: 16px 0 6px; }
+.gist p { margin: 2px 0; }
+.gist .gist-h { font-weight: 700; margin-bottom: 4px; }
+.item h2 { font-size: 17px; font-weight: 700; margin: 22px 0 6px; }
+.sub-item { margin: 0 0 10px 0.8em; }
+.sub-item > p { margin: 4px 0; padding-left: 1.7em; text-indent: -1.7em; }
+.sub-item .ko { display: inline-block; width: 1.7em; text-indent: 0; }
+.sub-item > .unit, .sub-item > .tw, .sub-item > .remark { margin-left: 1.7em; }
+.kdoc .plain { margin: 4px 0 0 0.8em; }
+.unit { text-align: right; font-size: 12px; margin: 4px 0 2px; }
+.tw { overflow-x: auto; }
+table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+.grid th, .grid td { border: 1px solid #000; padding: 5px 8px; background: none; color: #000; }
+.grid thead th { text-align: center; font-weight: 600; }
+.grid tfoot th, .grid tfoot td, .grid tr.subtotal th, .grid tr.subtotal td { font-weight: 700; border-top: 1px solid #000; }
+.grid tfoot th { text-align: center; }
+.grid td:first-child { word-break: keep-all; }
+.remark, .kdoc .note { font-size: 12.5px; margin: 4px 0 0; }
+.attach { display: flex; gap: 0.6em; margin: 26px 0 0; }
+.attach-h { flex: 0 0 auto; }
+.attach ol { list-style: none; margin: 0; padding: 0; }
+.attach .end, .end-only { margin-left: 0.8em; }
+.end-only { text-align: left; margin-top: 24px; }
+.annex { margin-top: 48px; padding-top: 24px; border-top: 1px dashed #999; }
+.annex-h { display: inline-block; border: 1px solid #000; padding: 0 10px; font-size: 13px; margin: 0; }
+.annex-title { font-size: 18px; font-weight: 700; margin: 8px 0 6px; }
+.annex-doc .kdoc { padding: 0; }
+@media (max-width: 560px) {
+  .kdoc { font-size: 14px; }
+  .kdoc-title { font-size: 21px; }
+  .kdoc table, .grid th, .grid td, .kdoc-info th, .kdoc-info td { font-size: 12.5px; }
+  .grid th, .grid td { padding: 4px 4px; }
+  .sub-item { margin-left: 0; }
+  .sub-item > .unit, .sub-item > .tw, .sub-item > .remark { margin-left: 0; }
+  .grid { min-width: 340px; }
+}
+@media print {
+  .kdoc { font-size: 11pt; }
+  .kdoc table, .grid th, .grid td { font-size: 9.5pt; }
+  .annex { break-before: page; border-top: none; margin-top: 0; padding-top: 0; }
+  .item, .sub-item { break-inside: auto; }
+  .grid tr { break-inside: avoid; }
+  .tw { overflow: visible; }
+}
+.kdoc section { border: none; padding: 0; }
+.kdoc .annex { padding-top: 24px; border-top: 1px dashed #999; }
+@media print { .kdoc .annex { border-top: none; padding-top: 0; } }
+.kdoc .warn { color: #000; font-weight: 700; } .kdoc .sub.warn { font-weight: 400; }
+.kdoc .chart { margin: 8px 0 4px; }
+.sub-item > .chart { margin-left: 1.7em; }
+.kdoc .chart svg { display: block; max-width: 100%; height: auto; }
+@media (max-width: 560px) { .sub-item > .chart { margin-left: 0; } }
+@media print { .kdoc .chart { break-inside: avoid; } }
+
+/* 보고 요약·항목을 표 위주로 */
+.gist-sec { margin: 14px 0 4px; }
+.gist-sec h2 { font-size: 15px; margin: 0 0 4px; }
+.gist-line { margin: 4px 0 6px; }
+.grid tr.strong td { font-weight: 700; }
+.grid td.c { text-align: center; }
+.kdoc .item > h2, .kdoc .sub-item > p { break-after: avoid; }
+.kdoc figure.chart { break-inside: avoid; break-before: avoid; }
+.grid td.q { width: 30%; font-weight: 700; }
+.grid td.a { line-height: 1.5; }
+.grid tr.strong td.a { font-weight: 400; }
+.kdoc .end-only, .kdoc .note, .kdoc .attach { break-before: avoid; }
+@media print { html, body, main, #report-view { margin-bottom: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; height: auto !important; } .kdoc { margin-bottom: 0; padding-bottom: 0; } .kdoc .end-only { margin-bottom: 0; } }
+
