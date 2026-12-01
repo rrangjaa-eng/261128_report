@@ -71,12 +71,24 @@ describe("연간 보고", () => {
     expect(t).toMatch(/세전 이익\s+220,000,000/);
     expect(t).toMatch(/부채와 자본 총계\s+1,200,000,000/);
   });
-  it("차입금: 만기 지난 건을 알리고, 금액은 장부 차입금 잔액이 기준(차입금현황과 다르면 차이를 적음)", () => {
+  it("차입금: 잔액은 장부가 기준, 차입금현황과 다르면 차이를 적고, 만기 지난 건은 이자 전표로 이어지는지 본다", () => {
+    const m = withClosing();
+    m.loans = [{ name: "가은행", balance: 200_000_000, ledger: 200_000_000, due: "2026-04-17", expired: true, kind: "일시", interestAfterDue: "2026-11-17" },
+      { name: "나캐피탈", balance: 300_000_000, ledger: 280_000_000, due: "2030-09-21", expired: false, kind: "분할(원리금)" }];
+    const t = text(renderCeoYear(m, st()));
+    expect(t).toContain("만기 지난 1건");
+    expect(t).toContain("만기 뒤에도 2026. 11. 17.까지 이자를 내고 있어 연장된 것으로 보임");
+    expect(t).toMatch(/합계 2건\s+4억 8,000만/);
+    expect(t).toContain("시산표 차입금 잔액과 같음");
+    expect(t).toContain("차입금현황의 잔액은 나캐피탈 3억으로 장부보다 20,000,000원 많음");
+    expect(t).not.toContain("장부(시산표) 차입금 계정 잔액");
+  });
+  it("차입금: 장부 거래처로 못 이으면 차입금현황 잔액을 쓰고 시산표와의 차이를 알린다", () => {
     const t = text(renderCeoYear(withClosing(), st()));
-    expect(t).toContain("만기 지난 1건 확인 필요");
-    expect(t).toMatch(/합계 2건\(차입금현황\)\s+5억/);
-    expect(t).toMatch(/장부\(시산표\) 차입금 잔액\s+4억 8,000만/);
-    expect(t).toContain("차입금현황 합계가 장부 차입금 잔액보다 20,000,000원 많음");
+    expect(t).toMatch(/합계 2건\s+5억/);
+    expect(t).toMatch(/장부\(시산표\) 차입금 계정 잔액\s+4억 8,000만/);
+    expect(t).toContain("시산표 차입금 잔액이 차입처별 합계와 20,000,000원 다름");
+    expect(t).toContain("만기 뒤 이자 전표가 없어 상환·연장 여부를 알 수 없음");
   });
   it("결산표·작년 장부·차입금 자료가 없으면 그 항목을 지어내지 않는다", () => {
     const t = text(renderCeoYear(makeSample(), st()));

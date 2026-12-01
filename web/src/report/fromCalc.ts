@@ -827,7 +827,17 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     prevYear: prev.lines ? { year: +year - 1, full: prevYearPL(prev.lines, `${+year - 1}1231`), same: { until: `${+year - 1}-${ytdEnd.slice(4, 6)}-${ytdEnd.slice(6, 8)}`, ...prevYearPL(prev.lines, `${+year - 1}${ytdEnd.slice(4)}`) } } : null,
     arTotal: ar.accountBalance,
     // 빌린 돈: 차입금현황의 잔액 있는 줄 그대로(차입처 이름·잔액·만기·상환 방법). 만기가 기준일보다 앞인데 잔액이 남았으면 expired.
-    loans: past ? [] : loanRows.flatMap((r) => { const bal = parseAmount(r.mn_janac), due = normDate(r.da_expire); return bal && bal > 0 ? [{ name: str(r.nm_trade), balance: bal, due: due ? iso(due) : null, expired: !!due && due <= asOf, kind: str(r.ty_refund2) }] : []; }),
+    loans: past ? [] : loanRows.flatMap((r) => {
+      const bal = parseAmount(r.mn_janac), due = normDate(r.da_expire), tk = tradeKey(r.cd_trade);
+      if (!bal || bal <= 0) return [];
+      // 장부 잔액: 차입금 계정(260·264·291·293)의 그 거래처코드 초기이월 + 기준일까지 분개장 줄(대변 − 차변).
+      const isLoan = (a: string) => ["260", "264", "291", "293"].includes(a.slice(0, 3));
+      const ledger = tk ? openingAll.filter((o) => isLoan(str(o.cd_acctit)) && tradeKey(o.cd_trade) === tk).reduce((x, o) => x + (parseAmount(o.mn_amt) ?? 0), 0)
+        + lines.filter((l) => l.date <= asOf && isLoan(l.account) && tradeKey(l.tradeCode) === tk).reduce((x, l) => x + l.credit - l.debit, 0) : null;
+      // 만기 뒤 이자비용(931) 전표: 만기가 지났어도 이자를 내고 있으면 대출이 이어지고 있는 것.
+      const intr = tk && due ? lines.filter((l) => l.date > due && l.date <= asOf && l.account.slice(0, 3) === "931" && l.debit > 0 && tradeKey(l.tradeCode) === tk).map((l) => l.date).sort().at(-1) : undefined;
+      return [{ name: str(r.nm_trade), balance: bal, due: due ? iso(due) : null, expired: !!due && due <= asOf, kind: str(r.ty_refund2), ledger, interestAfterDue: intr ? iso(intr) : null }];
+    }),
     statement: stmtAll ? { asOf: iso(asOf), rows: stmtAll, prevEnd: inp.prevTrial?.asOf === `${+year - 1}1231` ? trialTotals(inp.prevTrial.rows) : null } : null,
     forecastLines: mf.events.map((e) => {
       const pi = e.source === "plan" ? (e as typeof plan.items[number]) : null;

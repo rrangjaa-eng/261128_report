@@ -202,7 +202,9 @@ export interface ReportModel {
 
 export interface PLSum { revenue: Won; cost: Won; nonOpIncome: Won; nonOpExpense: Won }
 export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: string } }
-export interface Loan { name: string; balance: Won; due: string | null; expired: boolean; kind: string }
+/** ledger: 장부(초기이월 + 분개장 차입금 계정의 그 거래처코드 줄) 잔액. 거래처코드로 못 이으면 null.
+ *  interestAfterDue: 만기 뒤에도 그 거래처코드로 이자비용 전표가 있으면 마지막 전표 날짜(대출이 이어지고 있다는 장부 근거). */
+export interface Loan { name: string; balance: Won; due: string | null; expired: boolean; kind: string; ledger?: Won | null; interestAfterDue?: string | null }
 export type StatementSection = "유동자산" | "비유동자산" | "유동부채" | "비유동부채" | "자본" | "매출" | "원가" | "판관비" | "영업외수익" | "영업외비용" | "법인세";   // closing/classify.ts Group 과 같음
 /** amount: 그 구분의 정상 방향이 +(자산·비용 = 차변, 부채·자본·매출·영업외수익 = 대변). 차감 계정(감가상각누계액 등)은 −. */
 export interface StatementRow { code: string; name: string; section: StatementSection; amount: Won }
