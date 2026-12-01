@@ -39,10 +39,10 @@ npm start          # node server/server.mjs
 
 ## 확장 설치·갱신
 
-```
-node extension/build.mjs     # dist-ext/ 를 만든다
-```
+사이트 「자료」 메뉴의 자료 수집 화면 「확장 받기」에서 zip(`/download/report-extension-<버전>.zip`)을 내려받는다. 빌드(`npm run build`)가 `extension/build.mjs`로 `dist-ext/`를 만든 뒤 `scripts/zip-extension.mjs`로 `dist/download/`에 묶는다. 키·`.pem`·`.env`가 섞이면 빌드가 실패한다.
 
-크롬 확장 관리 화면에서 「압축해제된 확장 프로그램 로드」로 `dist-ext/` 를 고른다(`extension/build.mjs` 주석).
-갱신: 다시 빌드한 뒤 확장 관리 화면에서 새로 읽는다. 이 절차는 저장소에 따로 적힌 곳이 없다(확인 필요).
+- 처음 설치: zip을 풀고, 크롬 주소창에 `chrome://extensions` → 「개발자 모드」 켜기 → 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 고른다.
+- 갱신: 같은 폴더에 덮어 풀고 `chrome://extensions`에서 이 확장의 「새로고침」(↻)을 누른 뒤 사이트를 새로고침한다.
+- 로컬에서 직접 만들 때: `node extension/build.mjs`(`dist-ext/`)와 `node scripts/zip-extension.mjs`.
+
 사이트 위 줄의 「자료 수집」 단추가 확장에 수집을 시킨다.

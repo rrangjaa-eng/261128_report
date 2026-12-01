@@ -1,18 +1,18 @@
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize, sep } from "node:path";
+import { basename, extname, join, normalize, sep } from "node:path";
 import { MAX_BYTES } from "./cloudsave.mjs";
 import { WORKLOG_MAX } from "./worklog.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
-  ".json": "application/json; charset=utf-8", ".woff2": "font/woff2" };
+  ".json": "application/json; charset=utf-8", ".woff2": "font/woff2", ".zip": "application/zip" };
 
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
   "x-frame-options": "DENY", "cache-control": "no-store",
   "content-security-policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
 
-function send(res, status, body, type = "text/plain; charset=utf-8") {
-  res.writeHead(status, { ...SECURITY, "content-type": type });
+function send(res, status, body, type = "text/plain; charset=utf-8", extra = {}) {
+  res.writeHead(status, { ...SECURITY, ...extra, "content-type": type });
   res.end(body);
 }
 
@@ -56,7 +56,9 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
     if (!file.startsWith(base)) return send(res, 404, "없음");
     try {
       const body = await readFile(file);
-      send(res, 200, req.method === "HEAD" ? "" : body, TYPES[extname(file)] || "application/octet-stream");
+      // .zip(확장 내려받기)은 화면에 열지 않고 내려받게 한다.
+      const dl = extname(file) === ".zip" ? { "content-disposition": `attachment; filename="${basename(file)}"` } : {};
+      send(res, 200, req.method === "HEAD" ? "" : body, TYPES[extname(file)] || "application/octet-stream", dl);
     } catch {
       send(res, 404, "없음");
     }

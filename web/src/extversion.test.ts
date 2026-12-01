@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import manifestRaw from "../../extension/manifest.json?raw";
-import { EXPECTED_EXT_VERSION, isOlder } from "./extversion";
+import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
+// @ts-expect-error 타입 선언 없는 .mjs 스크립트
+import { zipFileName } from "../../scripts/zip-extension.mjs";
 
 describe("isOlder", () => {
   it("숫자 단위로 비교한다", () => {
@@ -25,5 +27,12 @@ describe("isOlder", () => {
   it("기대 버전은 확장 manifest 의 version", () => {
     const m = JSON.parse(manifestRaw);
     expect(EXPECTED_EXT_VERSION).toBe(m.version);
+  });
+});
+
+describe("확장 zip 이름", () => {
+  it("화면과 zip 만드는 스크립트가 같은 이름을 쓴다", () => {
+    expect(extZipName("0.9.11")).toBe(zipFileName("0.9.11"));
+    expect(EXT_ZIP_URL).toBe(`/download/${zipFileName(EXPECTED_EXT_VERSION)}`);
   });
 });

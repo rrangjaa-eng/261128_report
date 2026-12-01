@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node extension/build.mjs && node scripts/zip-extension.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "start": "node server/server.mjs"

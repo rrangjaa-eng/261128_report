@@ -16,3 +16,7 @@ export function isOlder(installed: unknown, expected: string): boolean {
 function parse(v: unknown): number[] | null {
   return typeof v === "string" && /^\d+(\.\d+)*$/.test(v.trim()) ? v.trim().split(".").map(Number) : null;
 }
+
+/** 사이트에서 내려받는 확장 zip 의 이름과 주소. scripts/zip-extension.mjs 의 zipFileName 과 같아야 한다(extversion.test.ts 가 비교). */
+export const extZipName = (version: string): string => `report-extension-${version}.zip`;
+export const EXT_ZIP_URL = `/download/${extZipName(EXPECTED_EXT_VERSION)}`;

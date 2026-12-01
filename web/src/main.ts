@@ -30,7 +30,7 @@ import { makePayoutChecks } from "./payouts/checks";
 import { readSettings, restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
-import { EXPECTED_EXT_VERSION, isOlder } from "./extversion";
+import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
 import { EDITS_KEY } from "./report/edits";
 import { FIXES_KEY } from "./calc/fixes";
 
@@ -318,11 +318,18 @@ async function collect() {
   btn.disabled = true;
   const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
   if (!r.ok || !r.value?.ok) {
-    $("status").textContent = "확장 프로그램이 예전 것입니다. 새 확장 파일로 바꾼 뒤 새로고침하세요.";
+    $("status").textContent = "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요.";
     btn.disabled = false;
     return;
   }
   watchRun();
+}
+
+/** 「확장 받기」 칸: 설치·최신 버전과 내려받기 링크. 확장이 없어도 보인다. */
+function showExtGet(installed: string) {
+  $("extget-ver").textContent = `설치된 버전 ${installed} · 최신 ${EXPECTED_EXT_VERSION}`;
+  const a = $("extget-link") as HTMLAnchorElement;
+  a.href = EXT_ZIP_URL; a.download = extZipName(EXPECTED_EXT_VERSION);
 }
 
 async function start() {
@@ -331,8 +338,9 @@ async function start() {
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
+  showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {
-    $("status").textContent = "확장 프로그램이 없습니다. 「대표 보고 자료 모으기」를 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
+    $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
     // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
     const cv = await loadCloudView();
     if (cv.ok) {
@@ -351,7 +359,10 @@ async function start() {
   if (isOlder(ping.value.version, EXPECTED_EXT_VERSION)) {   // 안내만 띄운다. 자료 표시는 막지 않는다.
     const note = document.createElement("p");
     note.className = "status"; note.setAttribute("role", "status");
-    note.textContent = `수집 확장이 옛 버전입니다(설치 ${ping.value.version ?? "확인 안 됨"}, 최신 ${EXPECTED_EXT_VERSION}). 크롬 확장 관리(chrome://extensions)에서 새 확장 폴더(dist-ext)를 다시 불러와 주세요.`;
+    note.append(`수집 확장이 옛 버전입니다(설치 ${ping.value.version ?? "확인 안 됨"}, 최신 ${EXPECTED_EXT_VERSION}). `);
+    const link = document.createElement("a");
+    link.href = EXT_ZIP_URL; link.download = extZipName(EXPECTED_EXT_VERSION); link.textContent = "확장 받기";
+    note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
     $("status").closest(".page-head")!.after(note);
   }
   $("status").textContent = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";

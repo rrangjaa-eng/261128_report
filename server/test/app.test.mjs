@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createServer } from "node:http";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeHandler } from "../app.mjs";
@@ -12,6 +12,8 @@ const check = async (h) => (h["x-test"] === "me" ? { ok: true, email: "me@exampl
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "dist-"));
   await writeFile(join(dir, "index.html"), "<h1>hi</h1>");
+  await mkdir(join(dir, "download"));
+  await writeFile(join(dir, "download", "report-extension-1.2.3.zip"), "PK");
   server = createServer(makeHandler({ check, root: dir, lawOc: "testoc", law }));
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -33,6 +35,18 @@ describe("서버", () => {
   it("POST 는 받지 않는다", async () => {
     expect((await fetch(base + "/", { method: "POST", headers: { "x-test": "me" } })).status).toBe(405);
   });
+});
+
+describe("확장 zip 내려받기", () => {
+  it("본인이 아니면 403", async () => { expect((await get("/download/report-extension-1.2.3.zip", false)).status).toBe(403); });
+  it("본인이면 200과 내려받기 머리글", async () => {
+    const r = await get("/download/report-extension-1.2.3.zip");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("application/zip");
+    expect(r.headers.get("content-disposition")).toBe('attachment; filename="report-extension-1.2.3.zip"');
+    expect(await r.text()).toBe("PK");
+  });
+  it("다른 파일에는 내려받기 머리글이 없다", async () => { expect((await get("/")).headers.get("content-disposition")).toBeNull(); });
 });
 
 describe("/api/law-oc (조문은 확장이 이 PC 에서 받는다 — 서버는 OC 만 준다)", () => {
