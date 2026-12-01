@@ -348,7 +348,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
 
 const teamChart = (m: ReportModel) => !hasTargets(m) ? "" : bulletChart({ label: "팀별 올해 실적 누계와 목표",
   rows: m.teams.map((t) => ({ name: t.name, value: t.actualYtd, target: t.targetYtd, note: `${ratio(t.actualYtd, t.targetYtd)}% · ${short(t.actualYtd)}` })) });
-const teamJudge = (a: number, t: number) => (!t ? "목표 없음" : a >= t ? "목표 넘음" : a >= t * 0.9 ? "조금 부족" : "<b>부족</b>");
+const teamJudge = (a: number, t: number) => (!t ? "목표 없음" : a >= t ? "목표 넘음" : a >= t * 0.9 ? "조금 부족" : `<b class="bad">부족</b>`);
 /** 달성률: 목표가 없으면 "–" */
 const rate100 = (a: number, t: number) => (t ? `${ratio(a, t)}%` : "–");
 /** "목표(…)의 n%." — 목표가 없으면 "목표 없음." */

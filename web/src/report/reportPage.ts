@@ -173,6 +173,29 @@ export function renderReportList(rows: ReportRow[]): string {
   return `<section class="rep-list"><div class="tbl-scroll"><table class="today-tbl rl-tbl"><thead><tr><th>보고서</th><th>기간</th><th>상태</th><th class="rl-a">열기</th></tr></thead><tbody>${body || `<tr><td colspan="4" class="meta">분개장을 모으면 만듭니다.</td></tr>`}</tbody></table></div></section>`;
 }
 
+/** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
+ *  기간 고르기는 칸 하나(◀▶는 그 칸의 옆 기간으로). 인쇄할 때는 모두 숨는다. */
+export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; state: string; link?: string; edit?: boolean | null; printId?: string | null }
+export function reportBar(o: BarOpts): string {
+  const base = o.tab === "report" ? "대표 보고" : "경영관리 보고";
+  const seg = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${SCREENS.map(([k, l]) => `<a href="#${o.tab}/${k}" aria-pressed="${k === o.screen}">${l}</a>`).join("")}</div>`;
+  const opts = o.options ?? [];
+  const i = Math.max(0, opts.findIndex((x) => x.value === (o.sel ?? "")));
+  const older = stepOf(opts, i, 1), newer = stepOf(opts, i, -1);
+  const step = o.periodId && opts.length
+    ? `<div class="rv-step"><button type="button" class="rv-btn" data-step="${o.periodId}|${older ?? ""}" aria-label="이전 기간"${older == null ? " disabled" : ""}>◀<span class="t"> 이전</span></button><label class="rv-per"><select id="${o.periodId}" aria-label="보고 기간"${opts.length < 2 ? " disabled" : ""}>${opts.map((x) => `<option value="${esc(x.value)}"${x.value === (o.sel ?? "") ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label><button type="button" class="rv-btn" data-step="${o.periodId}|${newer ?? ""}" aria-label="다음 기간"${newer == null ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`
+    : "";
+  const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
+  const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">PDF·인쇄</button>` : "";
+  return `<div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s">${o.state}</span>${o.link ?? ""}<span class="sp"></span>${edit}${print}</div>`;
+}
+/** ◀(+1, 더 지난)·▶(−1, 더 최근)으로 갈 기간 값. 지금 보는 것이 인쇄본이 아니면 인쇄본(/p)은 건너뛴다. */
+function stepOf(opts: { value: string }[], i: number, d: 1 | -1): string | null {
+  const printed = /\/p$/.test(opts[i]?.value ?? "");
+  for (let j = i + d; j >= 0 && j < opts.length; j += d) if (printed || !/\/p$/.test(opts[j].value)) return opts[j].value;
+  return null;
+}
+
 export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
@@ -213,45 +236,42 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   function currentPeriod(screen: ArchScreen, data: OwnData): string {
     return screen === "week" ? data.model.fourWeeks.payDate : screen === "month" ? (monthModel()?.lastMonth.month ?? "") : data.model.asOf.slice(0, 4);
   }
-  function periodPicker(screen: Screen, data: OwnData, sel: string): string {
-    if (screen === "team") return "";
+  function periodOpts(screen: Screen, data: OwnData): { value: string; label: string }[] {
+    if (screen === "team") return [];
     const cur = currentPeriod(screen, data);
-    if (!cur) return "";
-    const opts = periodOptions(screen, cur, arch);
-    if (opts.length < 2) return "";
-    return `<label class="picker no-print">보고 기간 <select id="report-period">${opts.map((o) => `<option value="${esc(o.value)}"${o.value === sel ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></label>`;
+    return cur ? periodOptions(screen, cur, arch) : [];
   }
 
   function draw() {
     const r = route();
     if (!r) return;
     const { data, st, captures } = own.state();
-    const nav = `<nav class="report-nav no-print" aria-label="보고서">${SCREENS.map(([k, l]) => `<a href="#report/${k}"${k === r.screen ? ` aria-current="page"` : ""}>${l}</a>`).join("")}<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a><button type="button" class="tool-btn" id="report-edit" aria-pressed="${editing}">${editing ? "고치기 끝" : "고치기"}</button><button type="button" class="tool-btn" id="report-print">인쇄</button></nav>`;
-    if (!data) { el.innerHTML = `${nav}<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
+    const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
+    if (!data) { el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: "<b>자료 없음</b>" })}<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
+    const asOf = `장부 ${md(data.model.asOf)}까지`;
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      el.innerHTML = `${nav.replace(/<button[^>]*id="report-(print|edit)"[^>]*>.*?<\/button>/g, "")}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 모으면 바로 만듭니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
+      el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: `<b>만들지 않음</b> · ${asOf}`, link })}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 모으면 바로 만듭니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
       document.title = "대표 보고";
       return;
     }
     const ch = chosen(r);
     const sel = ch.printed ? `${ch.printed.period}/p` : ch.period;
-    const picker = periodPicker(r.screen, data, sel);
-    // 인쇄본: 그때 대표에게 낸 문서 그대로(고치기·근거 보기 없음, 다시 인쇄는 됨).
+    const per = { periodId: "report-period", options: periodOpts(r.screen, data), sel };
+    // 인쇄본: 그때 대표에게 낸 문서 그대로(수정·근거 보기 없음, 다시 인쇄는 됨).
     if (ch.printed) {
       const d = ch.printed.doc;
-      const navP = nav.replace(/<a class="report-basis"[^>]*>.*?<\/a>/, "").replace(/<button[^>]*id="report-edit"[^>]*>.*?<\/button>/, "").replace('id="report-print"', 'id="report-reprint"');
       el.innerHTML = d
-        ? `${navP}${picker}<p class="meta no-print report-past">${md(d.at.slice(0, 10))}에 인쇄해 대표에게 낸 그대로입니다(그때 장부일 ${md(d.asOf)}). 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`
-        : `${navP.replace(/<button[^>]*id="report-reprint"[^>]*>.*?<\/button>/, "")}${picker}<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`;
+        ? `${reportBar({ tab: "report", screen: r.screen, ...per, state: `<b>인쇄본</b> · ${md(d.at.slice(0, 10))} 인쇄 · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" })}<p class="meta no-print report-past">${md(d.at.slice(0, 10))}에 인쇄해 대표에게 낸 그대로입니다. 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`
+        : `${reportBar({ tab: "report", screen: r.screen, ...per, state: "<b>인쇄본 없음</b>" })}<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`;
       lastRaw = null;
       document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
       return;
     }
     const raw = r.screen === "month" ? monthModel(ch.until) : data.model;
-    if (!raw) { el.innerHTML = nav + picker; return; }
-    const past = raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 다시 센 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 칸은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 대표에게 냈던 그대로는 「보고 기간」에서 인쇄본을 고르세요.` : ""}</p>` : "";
+    if (!raw) { el.innerHTML = reportBar({ tab: "report", screen: r.screen, ...per, state: `<b>자료 없음</b> · ${asOf}` }); return; }
+    const past = raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 다시 센 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 칸은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>` : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits);
@@ -260,9 +280,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const miss = data.missing.length ? `<p class="meta no-print report-miss">계산에 빠진 것 ${data.missing.length}가지는 <a href="#own">본인 확인표</a> 맨 위에 있습니다.</p>` : "";
     const fc = r.screen === "week" ? forecastNote(forecastCheck(m, hist)) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다.</p>` : "";
-    const navX = raw.past ? nav.replace(/<button[^>]*id="report-edit"[^>]*>.*?<\/button>/, "").replace('id="report-print"', 'id="report-reprint"') : nav;
     const ed = raw.past ? false : editing;
-    el.innerHTML = `${navX}${picker}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    const state = raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
+    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print" });
+    el.innerHTML = `${bar}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     document.title = `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -272,17 +293,19 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (!r || !mgEl) return;
     const { data, st, captures } = own.state();
     const sub = r.arg ? `/${encodeURIComponent(r.arg)}` : "";
-    const nav = (print: boolean) => `<nav class="report-nav no-print" aria-label="경영관리 보고">${SCREENS.map(([k, l]) => `<a href="#mgmt/${k}"${k === r.screen ? ` aria-current="page"` : ""}>${l}</a>`).join("")}<a class="report-basis" href="#report/${r.screen}${sub}">대표 보고</a>${print ? `<button type="button" class="tool-btn" id="mgmt-print">인쇄</button>` : ""}</nav>`;
-    if (!data) { mgEl.innerHTML = `${nav(false)}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
+    const link = `<a class="report-basis" href="#report/${r.screen}${sub}">대표 보고로</a>`;
+    const bar = (o: Partial<BarOpts> & { state: string }) => reportBar({ tab: "mgmt", screen: r.screen, link, ...o });
+    if (!data) { mgEl.innerHTML = `${bar({ state: "<b>자료 없음</b>" })}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      mgEl.innerHTML = `${nav(false)}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
+      mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
       document.title = "경영관리 보고";
       return;
     }
     const ch = chosen(r);
     const raw = r.screen === "month" ? monthModel(ch.printed ? (ch.printed.period < (monthModel()?.lastMonth.month ?? "") ? endOfMonth(ch.printed.period.replace("-", "")) : undefined) : ch.until) : data.model;
-    if (!raw) { mgEl.innerHTML = nav(false); return; }
+    const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.endsWith("/p")), sel: ch.printed ? ch.printed.period : ch.period };
+    if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
     const m = raw.past ? raw : applyEdits(raw, edits);
     const mh = withHistory(m, hist);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
@@ -291,10 +314,11 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
-    const picker = r.screen === "team" && mh.teams.length ? `<label class="picker no-print">팀 <select id="mgmt-team-pick">${mh.teams.map((x) => `<option value="${esc(x.id)}"${x.id === (r.arg || mh.teams[0]!.id) ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
+    const picker = r.screen === "team" && mh.teams.length ? `<label class="rv-per rv-team">팀 <select id="mgmt-team-pick">${mh.teams.map((x) => `<option value="${esc(x.id)}"${x.id === (r.arg || mh.teams[0]!.id) ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
     const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
     const past = raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";
-    mgEl.innerHTML = `${nav(!bad)}${warn}${picker}${past}<div class="report-doc">${doc.html}</div>`;
+    const state = `<b>${bad ? `어긋남 ${bad}개` : `대조 ${doc.rec.length}개 모두 일치`}</b> · ${raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
+    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print" })}${warn}${past}<div class="report-doc">${doc.html}</div>`;
     document.title = `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -340,6 +364,17 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     dlg.querySelector<HTMLElement>("input,select")?.focus();
   }
 
+  // ◀▶: 기간 칸을 옆 기간으로 바꾸고 바꾼 것처럼 알린다(아래 change 처리로 주소가 바뀜).
+  const stepClick = (root: HTMLElement) => root.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-step]");
+    if (!b || b.disabled) return;
+    const [id, v = ""] = b.dataset.step!.split("|");
+    const sel = root.querySelector<HTMLSelectElement>(`#${id}`);
+    if (!sel) return;
+    sel.value = v;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  stepClick(el);
   el.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
     if (t.id === "report-print") {
@@ -384,6 +419,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   addEventListener("hashchange", draw);
   if (mgEl) {
     addEventListener("hashchange", drawMgmt);
+    stepClick(mgEl);
     mgEl.addEventListener("click", (e) => {
       if ((e.target as HTMLElement).id !== "mgmt-print") return;
       const r = route("mgmt");
@@ -393,6 +429,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     mgEl.addEventListener("change", (e) => {
       const t = e.target as HTMLSelectElement;
       if (t.id === "mgmt-team-pick") location.hash = `#mgmt/team/${encodeURIComponent(t.value)}`;
+      if (t.id === "mgmt-period") { const r = route("mgmt"); if (r) location.hash = `#mgmt/${r.screen}${t.value ? `/${t.value}` : ""}`; }
     });
     // 인쇄할 때는 접어 둔 건별 일정을 펼친다. 근거 전표 목록은 줄 수만 찍는다(프로젝트마다 펼치면 수백 쪽).
     let closed: HTMLDetailsElement[] = [];

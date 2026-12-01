@@ -3,7 +3,7 @@
 // 각 화면 모듈은 그대로 두고, 그려진 뒤 자식 순서만 감싼다(모듈이 다시 그리면 다시 감싼다).
 
 /** 이 요소 다음부터를 스크롤 칸에 넣는다(처음 만나는 것). 없으면 요약류 뒤부터. */
-const SPLIT = ".seg, .report-nav, nav.wl-parts";
+const SPLIT = ".seg, .report-nav, nav.wl-parts, .rv-state";
 const TOP = ".block-head, .paper-head, .paper-meta, .figs, .collect, #figures, #wl-alert, #run, .page-head";
 
 /** 한 자식만 감싸는 껍데기는 건너 내려가 실제 내용이 나란한 곳을 찾는다. */
