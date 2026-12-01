@@ -148,6 +148,52 @@ ${field("cashDividend", "실제로 할 현금배당(원, 비우면 권장액)", 
 <button type="submit" class="tool-btn">저장하고 다시 계산</button></form>`;
 }
 
+const PAYOUT_WORDS: [string, string][] = [
+  ["배당", "회사가 세금(법인세)을 내고 남은 이익을 주주에게 지분율대로 나눠 주는 돈입니다. 회사 비용이 아닙니다."],
+  ["급여(상여)", "회사에서 일하는 사람에게 주는 돈입니다. 회사 비용이 되어 법인세가 줄지만, 받는 사람은 근로소득세와 건강보험료를 냅니다."],
+  ["법인세", "회사가 번 이익에 내는 세금입니다. 지방소득세(법인세의 10%)가 함께 붙습니다."],
+  ["금융소득 종합과세", "한 사람의 이자·배당이 한 해 20,000,000원을 넘으면 넘는 몫을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 15.4%만 떼고 끝납니다."],
+  ["배당가산(Gross-up)·배당세액공제", "회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 10%를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치)."],
+  ["근로소득공제·근로소득세액공제", "급여에서 일정 금액을 빼고 세금을 계산하고(공제), 계산된 세금에서 다시 조금 빼 주는 것(세액공제)입니다."],
+  ["미처분이익잉여금", "회사가 번 이익 가운데 아직 배당하지 않고 회사에 쌓아 둔 돈입니다."],
+];
+const PAYOUT_ASK = [
+  "임원 상여가 정관·주주총회에서 정한 임원 보수 한도와 지급 기준 안에 있는지(넘으면 회사 비용으로 인정되지 않습니다).",
+  "주주마다 부양가족·카드·보험 같은 다른 공제를 넣었을 때 실제 세금.",
+  "국민연금·고용보험과, 회사 급여를 받지 않는 주주의 건강보험(지역가입자·피부양자 자격).",
+  "법인세 감면·공제와 최저한세를 넣었을 때 회사가 실제로 덜 내는 법인세.",
+  "지분율과 다르게 주는 배당(차등배당)은 증여로 볼 수 있어 계산하지 않았습니다.",
+];
+
+/** 배당과 급여(상여) 견주기: 한 줄 결론 → 까닭 → 근거 표 → 할 일 → 쉬운 뜻 → 세무사 확인. */
+function payoutHtml(m: ClosingModel) {
+  const p = m.payout;
+  if (!p) return "";
+  const head = `<p class="payout-head"><b>${esc(p.headline)}</b></p>`;
+  const list = (xs: string[], cls = "") => (xs.length ? `<ul class="notes">${xs.map((t) => `<li${cls ? ` class="${cls}"` : ""}>${esc(t)}</li>`).join("")}</ul>` : "");
+  if (!p.scenarios.length) return `<div class="payout">${head}${list(p.why)}${list(p.todo)}</div>`;
+  const S = p.scenarios;
+  const th = S.map((s) => `<th class="n">${esc(s.label)}${s.key === p.best ? ` <span class="tag">권장</span>` : ""}</th>`).join("");
+  const tr = (label: string, f: (s: (typeof S)[number]) => number, strong = false) =>
+    `<tr${strong ? ' class="sum"' : ""}><td>${esc(label)}</td>${S.map((s) => `<td class="n">${won(f(s))}</td>`).join("")}</tr>`;
+  const who = S.map((s) => `<h5>${esc(s.label)}</h5><table class="payout-who"><thead><tr><th>주주</th><th class="n">받는 돈</th><th class="n">세금·보험료</th><th class="n">손에 남는 돈</th></tr></thead><tbody>${s.people.map((r) =>
+    `<tr><td>${esc(r.name)}<div class="meta">배당 ${won(r.dividend)} · 급여 ${won(r.bonus)} · 소득세 ${won(r.tax)} · 건강보험 ${won(r.insurance)}</div></td><td class="n">${won(r.dividend + r.bonus)}</td><td class="n">${won(r.tax + r.insurance)}</td><td class="n">${won(r.net)}</td></tr>`).join("")}</tbody></table>`).join("");
+  return `<div class="payout">${head}
+${list(p.why)}
+<table class="payout-table"><thead><tr><th>회사 돈 ${won(p.budget)}을 줄 때</th>${th}</tr></thead><tbody>
+${tr("회사가 내는 법인세·지방소득세", (s) => s.corpTax)}
+${tr("주주가 내는 소득세·지방소득세", (s) => s.personTax)}
+${tr("건강보험료(회사·본인)", (s) => s.companyIns + s.personIns)}
+${tr("세금·보험료 합", (s) => s.cost)}
+${tr("주주 손에 남는 돈", (s) => s.net, true)}
+</tbody></table>
+<details class="lines" data-key="payout-who"><summary>주주별로 보기</summary>${who}</details>
+<h4>할 일</h4>${list(p.todo)}
+<details class="lines" data-key="payout-basis"><summary>계산에 쓴 가정 ${p.assumptions.length}개</summary>${list(p.assumptions, "meta")}</details>
+<details class="lines" data-key="payout-words"><summary>쉬운 뜻 ${PAYOUT_WORDS.length}개</summary><dl class="tax-words">${PAYOUT_WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="payout-ask"><summary>세무사에게 확인할 것 ${PAYOUT_ASK.length}개</summary>${list(PAYOUT_ASK)}</details></div>`;
+}
+
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
 /** 결산 칸의 네 부분(한 번에 하나만 보임). */
@@ -246,11 +292,13 @@ ${sp.warnings.map((w) => `<p class="tool-warn">${esc(w)}</p>`).join("")}
 
   const d = m.dividend;
   const divHtml = `<h3 id="c-dividend">배당 권장</h3>
-${d ? `<p><b>권장 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 가능 한도 어림 ${won(m.distributable)})</span></p>
+${d ? `${payoutHtml(m)}
+<h4>배당 금액</h4>
+<p><b>권장 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 가능 한도 어림 ${won(m.distributable)})</span></p>
 <table><thead><tr><th>주주</th><th class="n">배당</th><th class="n">늘어나는 세금</th><th class="n">세율</th></tr></thead><tbody>${d.perPerson.map((p) =>
     `<tr><td>${esc(p.name)}</td><td class="n">${won(p.amount)}</td><td class="n">${won(p.extraTax)}</td><td class="n">${(p.effRate * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>
 <ul class="notes">${[...d.why, ...d.assumptions].map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul>`
-    : `<p class="meta">주주를 넣으면 배당에 붙는 세금이 15.4%를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}
+    : `<p class="meta">주주를 넣으면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 15.4%를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}
 ${shareholderHtml(m)}`;
 
   const b = m.budget;
