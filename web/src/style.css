@@ -1020,6 +1020,7 @@ a { color: inherit; text-underline-offset: 3px; }
   .home-todo td.n::before { content: attr(data-l) " "; color: var(--muted); }
   .home-barh { width: auto; }
   .home-bar { display: none; }
+}
 /* 배당과 급여(상여) 견주기 */
 .payout .payout-head { font-size: 16px; margin: 6px 0 4px; }
 .payout .payout-table th.n { white-space: normal; min-width: 88px; }
@@ -1178,4 +1179,20 @@ a { color: inherit; text-underline-offset: 3px; }
 }
 @media (max-width: 640px) {
   .tabs a { padding: 0 9px; font-size: 14px; min-height: 38px; }
+}
+
+/* ── 대표·경영관리 보고: 승인 목업(2026-12-01)과 같게 ── 회색 책상 위 흰 종이, 괘선·머리줄·보조 글 진하기도 목업 값 */
+#report, #mgmt { background: #f2f4f6; padding: 16px; border-radius: 4px; }
+#report .kdoc, #mgmt .kdoc { --rule: #c8c8c8; --head: #f1f1f1; --muted: #555; }
+#report .report-doc, #mgmt .report-doc { border: 1px solid #d9dde2; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+#report .report-nav, #mgmt .report-nav { background: #fff; border: 1px solid #d9dde2; border-radius: 4px; padding: 4px; gap: 2px; }
+#report .report-nav a, #mgmt .report-nav a { min-height: 38px; font-weight: 600; color: #444; }
+#report .report-nav a[aria-current="page"], #mgmt .report-nav a[aria-current="page"] { color: #fff; }
+#report .report-nav a.report-basis, #mgmt .report-nav a.report-basis { color: #1a1a1a; font-weight: 500; }
+@media (max-width: 600px) {
+  #report, #mgmt { padding: 10px 12px; margin: 0 -16px; border-radius: 0; }
+  #report .report-doc, #mgmt .report-doc { border: 0; box-shadow: none; background: none; }
+}
+@media print {
+  #report, #mgmt { background: none; padding: 0; margin: 0; }
 }
