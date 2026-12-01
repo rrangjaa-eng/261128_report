@@ -74,8 +74,8 @@ export const IMPACT_HINT: Record<ImpactType, string> = {
 /** 시작 계기(가-4). 월간·연간엔 건수로만. */
 // 스스로 = 지시·요청 없이 찾아내거나 먼저 처리한 일(사용자 2026-11-30: 「먼저 챙김」은 따로 두지 않음). 정기 업무에도 고를 수 있음.
 export const TRIGGERS = ["대표 지시", "다른 부서 요청", "스스로"] as const;
-/** 화면 이름(저장 값은 그대로). 「스스로」 → 「자체 발굴」(업무 보고 「자체 발굴 업무」와 같은 말, 2026-12-01). */
-export const TRIGGER_NAME: Record<(typeof TRIGGERS)[number], string> = { "대표 지시": "대표 지시", "다른 부서 요청": "다른 부서 요청", 스스로: "자체 발굴" };
+/** 화면 이름(저장 값은 그대로). 「스스로」 → 「자체 수행」(사용자 2026-12-01). */
+export const TRIGGER_NAME: Record<(typeof TRIGGERS)[number], string> = { "대표 지시": "대표 지시", "다른 부서 요청": "다른 부서 요청", 스스로: "자체 수행" };
 export type Trigger = (typeof TRIGGERS)[number];
 /** 반복 업무 틀(나-1): 매주(요일)·매월(날짜) 하는 일. 그날 할 일로 올라오고, 약속한 기한 = 그날. */
 // ledger "card": 전월 사용분 카드 전표를 처리하는 회차(장부 카드 전표와 이어 미리 입력 건수를 센다. 이름으로 잇지 않고 이 표시로만).

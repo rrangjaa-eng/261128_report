@@ -2,7 +2,7 @@
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Metric, Report, Worklog } from "./model";
-import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, forReport } from "./model";
+import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
@@ -226,7 +226,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     return ds.length ? grid(["결정일", "대표 결정", "관련 업무", "보고 자료"], ds.map((d) => { const l = lineOf(`r:${d.id}`), ed = l && l.state !== "자동" && l.state !== "새 항목";
       return `<tr><td>${md(d.date)}</td><td>${esc(ed ? l!.text.replace(/^대표 결정:\s*/, "") : d.what)}</td><td>${ed ? "" : esc(d.about)}</td><td>${esc(d.mine) || "–"}</td></tr>`; })) : ""; };
   const needHtml = () => (need.length ? grid(["업무", "결재·결정 요청", "기한"], need.map((u) => { const nx = latestNext(u, r.end); return `<tr><td>${esc(u.title)}</td><td>${esc(pendingDecision(u, r.end)!)}</td><td>${nx?.due ? md(nx.due) : "–"}</td></tr>`; })) : "");
-  const trig = () => { if (r.kind === "week") return ""; const ts = triggerCounts(wl, r.kind, r.start, r.end); return ts.length ? `<p class="plain">업무 계기: ${ts.map((t) => `${t.trigger === "스스로" ? "자체 발굴" : t.trigger} ${[t.total ? `${t.total}건 중 ${t.done}건 완료` : "", t.routine ? `정기 ${t.routine}건` : ""].filter(Boolean).join(" · ")}`).join(", ")}</p>` : ""; };
+  const trig = () => { if (r.kind === "week") return ""; const ts = triggerCounts(wl, r.kind, r.start, r.end); return ts.length ? `<p class="plain">업무 계기: ${ts.map((t) => `${TRIGGER_NAME[t.trigger as keyof typeof TRIGGER_NAME] ?? t.trigger} ${[t.total ? `${t.total}건 중 ${t.done}건 완료` : "", t.routine ? `정기 ${t.routine}건` : ""].filter(Boolean).join(" · ")}`).join(", ")}</p>` : ""; };
   const metrics = (n: number) => {
     const ms = monthMetrics(wl, periodOf("month", r.end).start, n, kAsOf, lg ? (ym) => ledgerCount(lg, ...monthRange(ym)).n > 0 : undefined);
     if (!ms.length) return "";
