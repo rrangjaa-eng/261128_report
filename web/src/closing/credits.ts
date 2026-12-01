@@ -1,6 +1,7 @@
 // 법인세 감면·공제 판정. 고정 목록이 아니라 넓은 후보 목록을 지금 회사 자료와 답에 맞춰 판정한다(사용자 2026-11-30).
 // 판정: 해당(조건이 모두 맞음) · 확인 필요(모르는 조건이 있음 → 질문) · 해당 없음 · 조건 되면 가능(바꿀 수 있는 조건만 안 맞음).
 // 결과마다 근거(자료 줄·답)와 조문을 붙인다. 감면율·공제율은 간이 계산이며 모두 세무사 확인이 필요하다.
+import { creditLawState } from "./creditlaw";
 import type { JournalLine } from "../calc/journal";
 import { kindOf, isCode } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
@@ -161,7 +162,13 @@ export function judgeCredits(ctx: Ctx) {
 
   const R: CreditResult[] = [];
   const early: string[] = [];
-  const push = (r: Omit<CreditResult, "verdict"> & { verdict?: Verdict }) => R.push({ ...r, verdict: r.verdict ?? verdictOf(r.checks) });
+  // 조문 대조(creditlaw.ts): 조문을 못 받았거나 계산에 쓰는 값이 조문에 안 보이면 「확인 필요」로 낮춰 법인세 예상에 스스로 넣지 않는다.
+  const push = (r: Omit<CreditResult, "verdict"> & { verdict?: Verdict }) => {
+    const law = creditLawState(r.id, year);
+    const checks = law ? [...r.checks, { label: "조문 대조", ok: law.ok ? true : null, source: "자료" as const, detail: law.text }] : r.checks;
+    const v = r.verdict ?? verdictOf(r.checks);
+    R.push({ ...r, checks, verdict: law && !law.ok && v === "해당" ? "확인 필요" : v });
+  };
 
   // 1. 창업중소기업 세액감면(6조①)
   {
