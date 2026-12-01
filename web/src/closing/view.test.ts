@@ -82,3 +82,30 @@ describe("근거 줄", () => {
     expect(h.indexOf("큰")).toBeLessThan(h.indexOf("작은"));
   });
 });
+
+describe("이익잉여금·배당 판단", () => {
+  const open = { wehago_opening: { label: "초기이월", parts: { bsflist_01: { at: "x", rows: [{ cd_acctit: "37500", nm_acctit: "이월이익잉여금", mn_amt: 100_000_000 }] } } } };
+  it("꼭 넣을 값이 비면 「판단 보류」와 빈 값 수를 보이고 물음 칸을 펼친다", () => {
+    const h = renderClosing(buildClosing({ ...caps, ...open } as Captures, {}, "20261130")!);
+    const s = h.slice(h.indexOf('id="c-surplus"'));
+    expect(s).toContain("<b>판단 보류</b>");
+    expect(s).toMatch(/data-key="surplus-q" open><summary>판단에 쓰는 값 — 꼭 넣을 값 4개 비어 있음/);
+    expect(s).toContain('data-q="dv_big"');
+    expect(s).toContain("전기이월 미처분이익잉여금</dt><dd>100,000,000원");
+  });
+  it("값을 넣으면 한 줄 결론·까닭·판단 근거 표·처분계산서(안)·할 일·정관·쉬운 뜻·세무사 확인이 차례로", () => {
+    const m = buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }, "20261130")!;
+    const s = renderClosing(m).slice(renderClosing(m).indexOf('id="c-surplus"'));
+    expect(m.advice.verdict).not.toBe("보류");
+    const order = ["<h4>까닭</h4>", "근거: 판단 근거 표", "<h4>함께 본 것</h4>", "이익잉여금처분계산서(안)", "<h4>할 일과 효과</h4>", "정관으로 본 처리 규칙", "쉬운 뜻", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    expect(order.every((x) => x > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(s).toContain("= 배당에 쓸 수 있는 현금");
+    expect(s).toMatch(/3\. 당기순이익 <span class="tag is-check">예상<\/span>/);
+  });
+  it("일상어(돈·통장·빚·손님)를 쓰지 않는다", () => {
+    const h = renderClosing(buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "올림", dv_gift: "있음", dv_retire: "없음" }, "20261130")!);
+    const s = h.slice(h.indexOf('id="c-surplus"')).replace(/<[^>]+>/g, " ");
+    expect(s).not.toMatch(/돈|통장|빚|손님|버틸/);
+  });
+});
