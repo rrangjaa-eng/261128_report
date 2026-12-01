@@ -1,7 +1,7 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import type { Backend, Captures } from "../localstore";
-import { buildClosing, type ClosingAnswers } from "./build";
+import { answersFor, buildClosing, storeAnswers, type ClosingAnswers } from "./build";
 import { renderClosing, type Part } from "./view";
 import type { ClosingModel } from "./build";
 import { compareArticle, fetchArticle, type ArticleResult, type Ask } from "./lawcheck";
@@ -90,13 +90,14 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const all = () => Array.from(el.querySelectorAll<HTMLDetailsElement>("details"));
     const openKeys = new Set(all().filter((d) => d.dataset.key && d.open).map((d) => d.dataset.key!));
     const opened = all().filter((d) => !d.dataset.key).map((d) => d.open);
-    const answers = await loadAnswers(backend);
+    const stored = await loadAnswers(backend);
     let m;
-    try { m = buildClosing(captures, answers, today); }
+    try { m = buildClosing(captures, stored, today); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     el.innerHTML = renderClosing(m, part);
+    const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
     for (const f of fieldsIn(el)) {
@@ -112,12 +113,14 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const fields = fieldsIn(formEl);
     const keep: Record<string, string> = {};
     for (const f of fieldsIn(el)) if (!formEl.contains(f)) keep[f.dataset.q!] = f.value;
-    const next = { ...(await loadAnswers(backend)) } as Record<string, unknown>;
+    const stored = await loadAnswers(backend);
+    const year = model?.st.year ?? Number(today.slice(0, 4));
+    const next = { ...answersFor(stored, year) } as Record<string, unknown>;
     for (const f of fields) delete next[f.dataset.q!];
     // 줄을 빼고 더하는 칸(주주): 그 열쇠로 시작하는 답을 모두 지우고 지금 칸으로 다시 쓴다.
     const clear = (formEl.dataset.clear ?? "").split(",").filter(Boolean);
     for (const k of Object.keys(next)) if (clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete next[k];
-    try { await saveAnswers(backend, { ...next, ...parseAnswers(fields.map((f) => [f.dataset.q!, f.value])) } as ClosingAnswers); }
+    try { await saveAnswers(backend, storeAnswers(stored, { ...next, ...parseAnswers(fields.map((f) => [f.dataset.q!, f.value])) }, year)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
     await draw(keep);
     onModel(model);
@@ -130,11 +133,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const note = (t: string) => { const n = input.closest(".import")?.querySelector<HTMLElement>("[data-import-note]"); if (n) n.textContent = t; };
     try {
       const text = await input.files[0].text();
-      const r = importAnswers(kind, text, model?.st.year ?? Number(today.slice(0, 4)));
+      const year = model?.st.year ?? Number(today.slice(0, 4));
+      const r = importAnswers(kind, text, year);
       if (!Object.keys(r.answers).length) { note(r.note); return; }
-      const next = { ...(await loadAnswers(backend)) } as Record<string, unknown>;
+      const stored = await loadAnswers(backend);
+      const next = { ...answersFor(stored, year) } as Record<string, unknown>;
       for (const k of Object.keys(next)) if (r.clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete next[k];
-      await saveAnswers(backend, { ...next, ...r.answers } as ClosingAnswers);
+      await saveAnswers(backend, storeAnswers(stored, { ...next, ...r.answers }, year));
       await draw();
       onModel(model);
       const n = el.querySelector<HTMLElement>(`[data-import="${kind}"]`)?.closest(".import")?.querySelector<HTMLElement>("[data-import-note]");

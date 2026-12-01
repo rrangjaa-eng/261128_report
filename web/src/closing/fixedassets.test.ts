@@ -38,4 +38,20 @@ describe("감가상각비 한 해 금액", () => {
     expect(a[0]!.account).toBe("20800");
     expect(ledgerAssets([{ cd_fixast: "1", da_acquire: "20250102", mn_base: 9, mn_ctdepre1: 1 }], prev)[0]!.account).toBeNull();
   });
+  it("해가 바뀌어도: 2025년에 산 차를 2027년 결산에서 작년(2026) 감가상각누계액으로 이어 센다", () => {
+    const prev2026 = [L("20261231", "9", "81800", 24_000_000, 0), L("20261231", "9", "20900", 0, 24_000_000)];
+    const c = chooseDepreciation({ year: 2027, lines: [], prevLines: prev2026 });
+    expect(c).toMatchObject({ annual: 24_000_000, car: 24_000_000, source: "장부로 계산" });
+    expect(c.assets[0]).toMatchObject({ name: "작년 전에 산 차량운반구", account: "208" });
+    expect(c.checks.join()).toContain("작년 전에 산 자산");
+  });
+  it("해가 바뀌어도: 작년에 새로 산 비품은 장부로 세고, 그 전 차는 누계액에서 그 몫을 뺀 만큼", () => {
+    const prev2026 = [
+      L("20260701", "1", "21200", 6_000_000, 0, "복합기"), L("20260701", "1", "10300", 0, 6_000_000),
+      L("20261231", "9", "81800", 24_600_000, 0), L("20261231", "9", "20900", 0, 24_000_000), L("20261231", "9", "21300", 0, 600_000),
+    ];
+    const c = chooseDepreciation({ year: 2027, lines: [], prevLines: prev2026 });
+    expect(c.assets.map((a) => [a.account, a.annual])).toEqual([["21200", 1_200_000], ["208", 24_000_000]]);
+    expect(c).toMatchObject({ annual: 25_200_000, car: 24_000_000 });
+  });
 });

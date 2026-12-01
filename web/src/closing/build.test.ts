@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildClosing, yearBasisDate } from "./build";
+import { answersFor, storeAnswers, buildClosing, yearBasisDate } from "./build";
 import type { Captures } from "../localstore";
 
 // 손자료(실제 금액 아님)
@@ -21,13 +21,16 @@ describe("결산 칸 모델", () => {
     expect(m.credits.results.length).toBeGreaterThan(10);
     expect(m.badDebt.amount).toBe(5_000_000);
   });
-  it("작년 분개장의 감가상각비를 연말 어림에 넣는다(올해 장부에 아직 없으면)", () => {
+  it("작년 전에 산 자산: 작년 감가상각누계액만큼 올해도 상각비로 넣는다(올해 장부에 아직 없으면)", () => {
     const withPrev: Captures = { ...caps, wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "x", rows: [
       j("20251231", "1", "81800", "감가상각비", 12_000_000, 0), j("20251231", "1", "20900", "감가상각누계액", 0, 12_000_000),
     ] } } } };
     const a = buildClosing(caps, {}, "20261130")!, b = buildClosing(withPrev, {}, "20261130")!;
     expect(b.yearEnd.pretax).toBe(a.yearEnd.pretax - 12_000_000);
-    expect(b.now.pretax).toBe(a.now.pretax);
+    expect(b.depChoice.source).toBe("장부로 계산");
+    expect(b.depChoice.assets.map((x) => [x.name, x.annual])).toEqual([["작년 전에 산 차량운반구", 12_000_000]]);
+    // 지금까지 칸은 지난 달만큼(12월 결산 전이라 장부에 상각비가 없어도 그만큼 뺀다).
+    expect(b.now.pretax).toBe(a.now.pretax - Math.round(12_000_000 * b.st.elapsed / 12));
   });
   it("대손충당금은 기본은 빼지 않고(작년처럼), 「쌓음」을 고르면 연말 어림 세전이익에서만 뺀다", () => {
     const m = buildClosing(caps, {}, "20261130")!;
@@ -115,5 +118,18 @@ describe("연말 어림은 끝난 달까지만(사용자 결정 2026-11-30)", ()
     expect([a.asOf, a.yearBasis.date, b.asOf, b.yearBasis.date]).toEqual(["20261110", "20261031", "20261031", "20261031"]);
     expect(a.yearEnd.pretax).toBe(b.yearEnd.pretax);
     expect(a.now.pretax).toBeGreaterThan(b.now.pretax);
+  });
+  it("해마다 다른 답(작년 신고서·공제 고르기·직접 넣은 상각비)은 해별로 저장해 새 해에 섞이지 않는다", () => {
+    // 해별 칸 전에 맨 위에 둔 답은 2026년 것.
+    const old = { carKind: "승용차", pr_total: 100, cu_employment: "넣음", depAnnual: 5 } as const;
+    expect(answersFor(old, 2026)).toMatchObject({ carKind: "승용차", pr_total: 100, depAnnual: 5 });
+    expect(answersFor(old, 2027)).toEqual({ carKind: "승용차" });
+    // 2027년에 작년(2026) 신고서를 넣어도 2026년 답은 그대로.
+    const saved = storeAnswers(old, { ...answersFor(old, 2027), pr_total: 200 }, 2027);
+    expect(answersFor(saved, 2027)).toEqual({ carKind: "승용차", pr_total: 200 });
+    expect(answersFor(saved, 2026)).toMatchObject({ pr_total: 100, cu_employment: "넣음", depAnnual: 5 });
+    // 공통 답(차 종류)을 바꾸면 모든 해에.
+    const again = storeAnswers(saved, { ...answersFor(saved, 2026), carKind: "승용차 아님" }, 2026);
+    expect(answersFor(again, 2027).carKind).toBe("승용차 아님");
   });
 });

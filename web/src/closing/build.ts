@@ -40,6 +40,8 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   carKind?: "승용차" | "승용차 아님"; carLog?: "예" | "아니오";
   /** 대손충당금을 결산 때 쌓는가(기본 안 쌓음 — 작년처럼). */
   badDebtBook?: "쌓음" | "안 쌓음";
+  /** 해별 답(isYearly 열쇠). 키는 결산할 해. */
+  byYear?: Record<string, Record<string, unknown>>;
   /** 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·주주 칸(sh_N_*). */
   [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}`]: string | number | undefined;
 };
@@ -84,16 +86,44 @@ export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean
 /** 중소기업 매출 상한(업종과 상관없이 넘으면 아님). */
 const SME_CEILING = 1500e8;
 
-export function buildClosing(c: Captures, answers: ClosingAnswers, today: string) {
+/**
+ * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금.
+ * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
+ */
+export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss";
+/** 해별 칸이 생기기 전(2026년)에 맨 위에 둔 해마다 다른 답은 2026년 것으로 본다. */
+const LEGACY_YEAR = 2026;
+type Stored = Record<string, unknown> & { byYear?: Record<string, Record<string, unknown>> };
+const pick = (o: Record<string, unknown>, yearly: boolean) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== "byYear" && isYearly(k) === yearly));
+
+/** 저장한 답 → 그해 계산에 쓸 답(공통 답 + 그해 답). */
+export function answersFor(stored: ClosingAnswers, year: number): ClosingAnswers {
+  const s = stored as Stored;
+  const legacy = year === LEGACY_YEAR && s.byYear?.[String(LEGACY_YEAR)] === undefined ? pick(s, true) : {};
+  return { ...pick(s, false), ...legacy, ...(s.byYear?.[String(year)] ?? {}) } as ClosingAnswers;
+}
+
+/** 그해 답(flat, answersFor 모양) → 저장할 답. 다른 해 답은 그대로 둔다. */
+export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknown>, year: number): ClosingAnswers {
+  const s = stored as Stored;
+  const byYear = { ...(s.byYear ?? {}) };
+  const legacy = pick(s, true);
+  if (Object.keys(legacy).length && byYear[String(LEGACY_YEAR)] === undefined && year !== LEGACY_YEAR) byYear[String(LEGACY_YEAR)] = legacy;
+  byYear[String(year)] = pick(flat, true);
+  return { ...pick(flat, false), byYear } as ClosingAnswers;
+}
+
+export function buildClosing(c: Captures, stored: ClosingAnswers, today: string) {
   // 결산은 장부·시산표·초기이월만 쓴다. 점검에서 직접 정한 것(인트라넷 잇기·지급요청일 등)은 이 숫자에 영향이 없어 넘기지 않는다(null).
   const inp = inputsFromCaptures(c, null);
   if (!inp.journalRows.length) return null;
   const { lines } = normalizeJournal(inp.journalRows);
   const years = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();
-  const year = typeof answers.closingYear === "number" && years.includes(answers.closingYear) ? answers.closingYear : null;
+  const year = typeof stored.closingYear === "number" && years.includes(stored.closingYear) ? stored.closingYear : null;
   const asOf = pickAsOf(lines.map((l) => l.date), today, year);
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const st = statementsFrom(opening, lines, asOf);
+  const answers = answersFor(stored, st.year);
   const selfCheck = closingSelfCheck(st, opening, lines, inp.trial);
   // 연말 어림은 끝난 달까지의 손익·잔액(stY)으로. 지금까지(now)와 재무상태는 기준일(st) 그대로.
   const yearBasis = yearBasisDate(asOf);
