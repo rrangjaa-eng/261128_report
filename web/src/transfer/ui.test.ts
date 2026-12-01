@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkInput, renderTransfer, type TransferState } from "./ui";
+import { checkInput, evenParts, renderTransfer, type TransferState } from "./ui";
 import { readAccountBook } from "./accounts";
 import { emptyAccounts, importBook } from "./book";
 import type { TransferPick } from "./build";
@@ -39,6 +39,12 @@ describe("지급 화면", () => {
     const h = renderTransfer(base({ open: { kind: "split", key: "101" } }));
     expect(h).toContain('data-need="1000"');
     expect(h).toContain("남은 금액 <b>1,000원</b>");
+    expect(h).toContain('data-act="addrow"');
+    expect(h).toContain('data-act="even"');
+  });
+  it("같은 금액 n번: 원 단위, 남는 원은 첫 줄", () => {
+    expect(evenParts(1000, 3)).toEqual([334, 333, 333]);
+    expect(evenParts(900, 2)).toEqual([450, 450]);
   });
   it("저장된 계좌가 없으면 CSV 한 번 가져오기를 보임, 체크를 다 풀면 만들기 없음", () => {
     expect(renderTransfer(base({ accounts: emptyAccounts() }))).toContain("예전 거래처계좌.csv 한 번 가져오기");
@@ -56,5 +62,6 @@ describe("지급 화면", () => {
     expect(checkInput("신한", "12a", "가", true)).toContain("숫자");
     expect(checkInput("신한", "", "가", false)).toBe("");
     expect(checkInput("신한", "1", "가나다라마바사아자차카", true)).toContain("10자");
+    expect(checkInput("신한", "1", "", true)).toBe("");   // 예금주는 안 넣어도 됨
   });
 });

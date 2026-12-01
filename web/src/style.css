@@ -436,6 +436,13 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .pay-split { width: 100%; }
 .pay-split td { background: #fff; }
 .pay-split input { text-align: right; font-variant-numeric: tabular-nums; max-width: 12em; }
+.pay-split select { font: inherit; min-height: 44px; width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; }
+.pay-split td.act { width: 1%; white-space: nowrap; }
+.pay-split-tools { align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.pay-even { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.pay-even label { display: inline-flex; align-items: center; gap: 6px; }
+.pay-form .pay-even input { width: 4em; min-height: 36px; text-align: right; }
+.pay-mains { margin: 0; font-size: 13px; }
 .pay-left { margin: 0; font-size: 14px; color: var(--ink); }
 .pay-main { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--ink); border-radius: 3px; vertical-align: 1px; }
 .pay-make-row { align-items: center; gap: 8px 12px; }
@@ -460,7 +467,9 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .pay-out .pay-form-row > td { display: block; }
   .pay-saved .ft-stack tbody > tr[data-ft-row] > td.act { grid-column: 1 / -1; text-align: left; white-space: normal; display: flex; gap: 8px; }
   .pay-saved .act .tool-btn + .tool-btn { margin-left: 0; }
-  .pay-split tr { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pay-split tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pay-split td:first-child { grid-column: 1 / -1; }
+  .pay-split td.act { align-self: center; }
   .pay-split td { display: block; border: 0; padding: 0; background: none; text-align: left; }
   .pay-split input { max-width: none; }
 }
@@ -828,3 +837,44 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .gap-bridge .sub { display: block; }
 /* 대표 보고 프로젝트 번호 [26235]: 쪼개지지 않게(2026-12-01) */
 .pno { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 비용표(#cost): 계정과목별 달별 표. 달이 많아 표 안에서만 가로로 밀고 계정 칸은 붙여 둔다(쪽은 넘치지 않음). */
+.cost h2 { font-size: 18px; margin: 0; }
+.cost h3 { font-size: 15px; margin: 0; }
+.cost .figs small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.cost-check { margin: 0 0 8px; font-size: 13px; }
+.cost-check.is-bad { color: var(--bad); }
+.cost-check ul { margin: 4px 0 0; padding-left: 1.2em; }
+.cost-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 8px 0 0; font-size: 14px; }
+.cost-bar select { font: inherit; min-height: 36px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); }
+.cost-chk { display: inline-flex; align-items: center; gap: 6px; }
+.cost-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; background: #fff; }
+.cost-t { margin-top: 0; font-size: 13px; min-width: max-content; }
+.cost-t th, .cost-t td { border: 1px solid var(--line); padding: 4px 8px; white-space: nowrap; }
+.cost-t thead th { position: sticky; top: 0; vertical-align: bottom; }
+.cost-t thead .pending { display: block; font-size: 11px; }
+.cost-t tbody th { font-weight: 400; text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; max-width: 16em; white-space: normal; word-break: keep-all; }
+.cost-t thead th:first-child { position: sticky; left: 0; z-index: 2; }
+.cost-t .code { display: none; }
+.cost-t .subn { color: var(--muted); font-size: 12px; }
+.cost-t tr.cg th { background: var(--head); font-weight: 700; text-align: left; position: static; }
+.cost-t tr.cp th, .cost-t tr.cp td { font-weight: 600; }
+.cost-t tr.csub th { padding-left: 22px; color: #333; }
+.cost-t tr.csub th::before { content: "· "; color: var(--muted); }
+.cost-t tr.cgt th, .cost-t tr.cgt td { font-weight: 700; border-top: 2px solid var(--ink); background: #fafafa; }
+.cost-t tr.cgt.all th, .cost-t tr.cgt.all td { background: var(--head); }
+.cost-t tr.is-target th, .cost-t tr.is-target td { background: #fff6e0; }
+.cost .cn { font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cost .cn:hover { text-decoration: underline; }
+.cost .cn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cost-evb { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--ink); }
+.cost-evt { margin-top: 0; font-size: 13px; }
+.cost-evt td { vertical-align: top; }
+@media (max-width: 600px) {
+  .cost-bar label:not(.cost-chk) { flex: 1 1 40%; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+  .cost-bar .ft-find { flex: 1 1 100%; }
+  .cost-bar .ft-q { width: 100%; }
+  .cost-bar .tool-btn { flex: 1 1 100%; }
+  .cost-t tbody th { max-width: 9em; }
+}
+@media print { .cost-scroll { overflow: visible; } .cost-t tbody th, .cost-t thead th { position: static; } }

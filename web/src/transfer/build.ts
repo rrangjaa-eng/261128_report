@@ -96,15 +96,14 @@ const digits = (t: string) => t.replace(/[\s-]/g, "");
 
 export function accountProblem(a: AccountRow, amount: number): string | null {
   const n = digits(a.number);
-  if (!a.holder) return "예금주 없음";
   if (!bankCode(a.bank)) return `은행 코드를 모름(${a.bank || "빈칸"})`;
-  if (!holderCharsOk(a.holder) || nbytes(a.holder) > MAX_BYTES.holder) return "예금주 글자·길이 확인(한글 10자 이하)";
+  if (a.holder && (!holderCharsOk(a.holder) || nbytes(a.holder) > MAX_BYTES.holder)) return "예금주 글자·길이 확인(한글 10자 이하)";
   if (!/^\d+$/.test(n) || n.length > MAX_BYTES.account) return "계좌번호 형식 확인(숫자 16자리 이하)";
   if (String(amount).length > MAX_BYTES.amount) return "금액 자릿수 초과";
   return null;
 }
 
-/** 파일 9칸. 예금주는 고객관리성명에만(옛 프로그램과 같음), 나머지 표시·메모 칸은 비운다. */
+/** 파일 9칸. 예금주는 고객관리성명에만(옛 프로그램과 같음, 2026-12-01 사용자: 필수 아님 — 없으면 빈칸), 나머지 표시·메모 칸은 비운다. */
 export const fileRows = (lines: TransferLine[]): string[][] =>
   lines.map((l) => [l.bank, l.number, l.holder, String(l.amount), "", "", "", "", ""]);
 

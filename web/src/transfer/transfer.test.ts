@@ -155,6 +155,20 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
     expect(bad.blocked[0]).toMatchObject({ kind: "split" });
     expect(bad.blocked[0]!.reason).toContain("100원 다릅니다");
   });
+  it("같은 계좌에 여러 번 나눠 보내기: 그 계좌로 여러 줄, 45일 기록은 지급마다 한 번", () => {
+    const f = base();
+    const [kim] = live(f).filter((a) => a.code === "104");
+    const ps = [pick("104", "가상인력", 600), pick("104", "가상인력", 300, 2)];
+    const r = buildTransfer(ps, bookOf(f), new Map([["104", [{ id: kim!.id, amount: 450 }, { id: kim!.id, amount: 450 }]]]));
+    expect(r.blocked).toEqual([]);
+    expect(fileRows(r.lines).map((x) => [x[2], x[3]])).toEqual([["김가상", "450"], ["김가상", "450"]]);
+    expect(r.lines.map((l) => l.part)).toEqual([[1, 2], [2, 2]]);
+    expect(logItems(r.lines)).toHaveLength(2);
+    const log = [{ madeAt: "2026-11-20T00:00:00.000Z", payDate: "20261120", file: "a.xlsx", items: logItems(r.lines) }];
+    expect(repeats(log, r.lines, "2026-12-01T00:00:00.000Z")).toHaveLength(2);   // 지급 2건, 줄 수(2)와 무관하게 지급마다 한 번
+    const bad = buildTransfer(ps, bookOf(f), new Map([["104", [{ id: kim!.id, amount: 450 }, { id: kim!.id, amount: 400 }]]]));
+    expect(bad.blocked[0]).toMatchObject({ kind: "split" });
+  });
   it("계좌 넣기·고치기(빈 계좌번호는 그대로)·지우기(기본은 다음 계좌로)", () => {
     let f = addAccount(emptyAccounts(), { code: "300", name: "가상새곳", bank: "신한", number: "110-1-2", holder: "가상새곳" }, T).file;
     expect(live(f)[0]).toMatchObject({ number: "11012", main: true });
@@ -175,5 +189,18 @@ describe("저장된 계좌로 이체(클라우드, 2026-12-01)", () => {
     expect(live(m).some((x) => x.code === "102")).toBe(false);
     expect(live(m).filter((x) => x.code === "104" && x.main).map((x) => x.id)).toEqual([lee!.id]);
     expect(kim).toBeTruthy();
+  });
+});
+
+describe("예금주(고객관리성명)는 필수 아님(2026-12-01)", () => {
+  it("예금주 없는 계좌도 넣고, 파일의 고객관리성명 칸은 빈칸", () => {
+    const f = addAccount(emptyAccounts(), { code: "400", name: "가상무명", bank: "신한", number: "1234", holder: "" }, "2026-12-01T00:00:00.000Z").file;
+    const { lines, blocked } = buildTransfer([pick("400", "가상무명", 700)], bookOf(f));
+    expect(blocked).toEqual([]);
+    expect(fileRows(lines)).toEqual([["088", "1234", "", "700", "", "", "", "", ""]]);
+  });
+  it("예금주 칸이 없는 CSV 도 가져온다", () => {
+    const b = readAccountBook("거래처코드,거래처,은행,계좌번호\n500,가상,신한,999");
+    expect(b.byCode.get("500")![0]!.holder).toBe("");
   });
 });
