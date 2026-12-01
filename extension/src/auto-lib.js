@@ -61,6 +61,14 @@ export function intranetPageUrl(kind, n, skip, gyear) {
   return `https://intranet.plant8.co.kr/${kind}/index/${q ? `?${q}` : ""}`;
 }
 
+/** 내년 목록이라고 받은 것이 올해 목록과 같은 것인지: 번호 있는 줄의 pro_num 이 모두 올해 목록에 있으면 같다(0.9.2).
+ *  2026-11-30 실제: gyear=2027 로 열었는데 인트라넷이 올해 목록 153줄을 그대로 돌려줬고, 주소만 보고 저장했다. */
+export function sameAsThisYear(nextRows, thisRows) {
+  const ids = (rows) => rows.filter((r) => listNo(r) !== null).map((r) => String(r.pro_num ?? "").trim()).filter(Boolean);
+  const a = new Set(ids(thisRows)), b = ids(nextRows);
+  return b.length > 0 && b.every((x) => a.has(x));
+}
+
 /** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null. */
 export const listNo = (r) => (/^\d+$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
 

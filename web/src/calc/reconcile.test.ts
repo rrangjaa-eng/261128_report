@@ -91,6 +91,37 @@ describe("후보가 여럿이면 맞추지 않음", () => {
     expect(r.paid).toEqual([]);
     expect(r.ambiguous).toEqual(["pay:1"]);
   });
+  // 본인 결정(2026-12-01): 후보가 여럿이어도 전표 날짜가 지급요청일과 같은 것이 딱 하나면 그것으로 정한다.
+  const V = (d: string, v: string) => [L(d, v, "25300", 1_100, 0, "가"), L(d, v, "10300", 0, 1_100)];
+  const P = (no: string, date: string) => ({ 번호: no, 행사명: "[P1]a", 파트너: "가", 금액: "1,100원", 지급요청일: date });
+  it("출금 전표가 여럿이어도 지급요청일과 날짜가 같은 전표가 하나면 그것으로 정하고, 후보는 남긴다", () => {
+    const r = requestsVsJournal([P("1", "2026-11-08")], [...V("20261106", "1"), ...V("20261108", "8")], "20261130");
+    expect(r.paid).toEqual([{ payId: "pay:1", date: "20261108", voucher: "8" }]);
+    expect(r.byDate).toEqual(["pay:1"]);
+    expect(r.ambiguous).toEqual([]);
+    expect(r.candidates["pay:1"]!.map((c) => c.key)).toEqual(["20261106-1", "20261108-8"]);
+  });
+  it("같은 날짜 전표가 둘이거나, 날짜가 없거나, 두 요청이 같은 전표를 원하면 정하지 않는다", () => {
+    const three = [...V("20261106", "1"), ...V("20261108", "8"), ...V("20261108", "9")];
+    expect(requestsVsJournal([P("1", "2026-11-08")], three, "20261130")).toMatchObject({ paid: [], byDate: [], ambiguous: ["pay:1"] });
+    expect(requestsVsJournal([P("1", "")], three, "20261130")).toMatchObject({ paid: [], byDate: [], ambiguous: ["pay:1"] });
+    const two = [...V("20261106", "1"), ...V("20261108", "8")];
+    expect(requestsVsJournal([P("1", "2026-11-08"), P("2", "2026-11-08")], two, "20261130")).toMatchObject({ paid: [], byDate: [], ambiguous: ["pay:1", "pay:2"] });
+  });
+  it("프로젝트 코드가 같은 전표가 하나면 날짜보다 먼저 그것으로 정한다. 둘 다 같은 코드면 정하지 않는다", () => {
+    const VP = (d: string, v: string, pj: string) => V(d, v).map((l, i) => (i === 0 ? { ...l, projectCode: pj } : l));
+    const r = requestsVsJournal([P("1", "2026-11-08")], [...VP("20261106", "1", "P1"), ...VP("20261108", "8", "P2")], "20261130");
+    expect(r.paid).toEqual([{ payId: "pay:1", date: "20261106", voucher: "1" }]);
+    expect(r).toMatchObject({ byProject: ["pay:1"], byDate: [], ambiguous: [] });
+    const both = requestsVsJournal([P("1", "")], [...VP("20261106", "1", "P1"), ...VP("20261108", "8", "P1")], "20261130");
+    expect(both).toMatchObject({ paid: [], byProject: [], ambiguous: ["pay:1"] });
+  });
+  it("본인이 고른 전표가 날짜 규칙보다 먼저다", () => {
+    const two = [...V("20261106", "1"), ...V("20261108", "8")];
+    const r = requestsVsJournal([P("1", "2026-11-08")], two, "20261130", { pairs: { "pay:1": { key: "20261106-1" } } });
+    expect(r.paid).toEqual([{ payId: "pay:1", date: "20261106", voucher: "1" }]);
+    expect(r.byDate).toEqual([]);
+  });
 });
 
 describe("후보 여럿 — 겹침 처리", () => {

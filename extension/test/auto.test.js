@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
+import { sameAsThisYear, planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
 
@@ -49,6 +49,13 @@ describe("인트라넷 쪽 넘기기", () => {
     // 내년 프로젝트 목록: 연도 조건 gyear
     expect(intranetPageUrl("project", 1, 0, 2027)).toBe("https://intranet.plant8.co.kr/project/index/?gyear=2027");
     expect(intranetPageUrl("project", 2, 10, 2027)).toBe("https://intranet.plant8.co.kr/project/index/?page=10&gyear=2027");
+    // 0.9.2: 받은 내년 목록이 올해 목록과 같은지는 내용(pro_num)으로 본다. 합계 줄은 빼고, 빈 목록은 같지 않다.
+    const R = (no, id) => ({ 번호: no, pro_num: id });
+    const year = [R("9,000", ""), R("2", "12"), R("1", "11")];
+    expect(sameAsThisYear([R("9,000", ""), R("2", "12"), R("1", "11")], year)).toBe(true);
+    expect(sameAsThisYear([R("1", "21")], year)).toBe(false);
+    expect(sameAsThisYear([R("2", "12"), R("1", "21")], year)).toBe(false);
+    expect(sameAsThisYear([], year)).toBe(false);
   });
   it("합계 줄은 번호가 아님", () => {
     expect(listNo({ 번호: "1,592,912,664" })).toBe(null);
