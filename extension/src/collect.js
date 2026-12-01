@@ -294,7 +294,8 @@ export function makeCollector({ replaceSources }) {
       const m = got.at(-1);
       if (!m) { fail(r?.error || `${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다`); continue; }
       if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 읽지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
-      const wrong = closeYearMismatch(year, m.rows);
+      // 해 확인은 작년(확정된 계산서)만: 올해 것은 처분 전이라 날짜 칸이 비었거나 화면 기본값일 수 있다.
+      const wrong = year === now.getFullYear() ? "" : closeYearMismatch(year, m.rows);
       if (wrong) { fail(wrong); continue; }
       parts[`year=${year}`] = { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 요청: m.key.slice(0, 300) } };
       bits.push(`${year}년 ${m.rows.length.toLocaleString("ko-KR")}줄`);

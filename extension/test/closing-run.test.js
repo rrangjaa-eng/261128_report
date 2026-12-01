@@ -57,13 +57,14 @@ describe("결산 화면 모으기", () => {
     expect(s.note).toContain("예전 것 그대로");
   });
 
-  it("받은 처분계산서가 다른 해 것이면 저장하지 않음", async () => {
-    const { col, saved } = setup({ reply: () => [{ nm_sq: "x", mn_cal: 1, da_tdatey: "20270320" }] });   // 두 번 다 2026년 계산서
-    const job = col.closing({ note: "" }, { url: FROM }, "surplus");
-    const done = expect(job).rejects.toThrow(/다른 해/);
+  it("작년 처분계산서가 다른 해 것이면 그 해는 저장하지 않음", async () => {
+    const { col, saved } = setup({ reply: (y) => [{ nm_sq: "x", mn_cal: 1, da_tdatey: y === 2027 ? "" : "20260320" }] });   // 작년 자리에 재작년 계산서
+    const s = { note: "" };
+    const job = col.closing(s, { url: FROM }, "surplus");
     await vi.advanceTimersByTimeAsync(5000);
-    await done;
-    expect(saved).toHaveLength(0);
+    await job;
+    expect(Object.keys(saved[0].wehago_surplus)).toEqual(["year=2027"]);
+    expect(s.note).toMatch(/2026년 못 받음\(화면이 다른 해로/);
   });
 
   it("처분확정일로 해 확인(다음 해 날짜면 맞음, 비면 통과)", () => {
