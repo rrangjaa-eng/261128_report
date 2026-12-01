@@ -1555,3 +1555,12 @@ nav.rail .brand { text-align: left; align-self: stretch; }
   .wl-rv .rv-state .rv-btn { flex: 1 1 auto; padding: 0 6px; }
   .wl-rv .rv-state .sp { display: none; }
 }
+/* 왼쪽 메뉴 좁게(사용자 2026-12-01 「왼쪽 레일을 줄여 실제 화면을 더 넓게」): 208px → 152px. 메뉴 이름은 그대로 다 보이게 글자·여백만 줄임. */
+@media (min-width: 861px) {
+  .shell { grid-template-columns: 152px minmax(0, 1fr); }
+  nav.rail .brand { font-size: 15px; padding: 4px 12px 12px; }
+  nav.rail a { padding: 10px 10px 10px 9px; font-size: 14px; gap: 4px; }
+  nav.rail .rn { font-size: 11.5px; }
+  nav.rail .rn.bad { padding: 0 6px; }
+  nav.rail .rail-foot { padding: 10px 12px 0; font-size: 11.5px; }
+}
