@@ -290,12 +290,19 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
     const loose = L.open.filter((x) => !x.fromRoutine && !keyOf.has(x.id));
     const routine = L.open.filter((x) => x.fromRoutine && (!x.due || x.due <= addDays(t, 3)));
     if (!cards.length && !loose.length && !routine.length) return "";
-    const card = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine), title = th.case?.title ?? th.root?.text ?? "";
-      return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${th.case.kind ?? "이슈"}</span>` : ""}</div>${stepsHtml(th, 3)}
-${open.length ? `<ul class="wl-list wl-todos">${open.map(todoBtn).join("")}</ul>` : ""}${th.case && !th.case.endedOn ? `<div class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></div>` : ""}</li>`; };
-    return `<section class="block wl-now"><div class="block-head"><h2>진행 중인 일</h2><span class="count">${cards.length + loose.length}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
-<p class="meta">끝내기를 누르면 아래 기록 칸이 그 일로 채워집니다. 한 일·결과를 적어 저장하면 할 일이 완료되고 일지는 하나만 남습니다.</p>
-${cards.length ? `<ul class="wl-cards">${cards.map(card).join("")}</ul>` : ""}
+    // 이어지는 일(새 디자인 2026-12-01 사용자 승인): 한 줄기 = 표 한 줄. 몇 번째 단계·지금 기다리는 다음 할 일·기한·[경과][끝내기].
+    // [경과]는 그 줄 아래 단계표(날짜·한 일·결과·다음 할 일). 줄기는 thread.ts 코드 키로만 묶인 그대로.
+    const stepRows = (th: Thread) => th.entries.map((e, i) => { const d = e.detail ?? {}, nx = d.next?.what?.trim();
+      return `<tr><td class="nowrap">${md(e.date)}</td><td>${i ? "↳ " : ""}${esc(e.text)}</td><td>${d.result?.trim() ? `${esc(d.result.trim())} <span class="meta">(${esc(confirmedText(d))})</span>` : `<span class="meta">-</span>`}</td><td>${nx ? `${esc(nx)}${d.next?.due ? ` <span class="meta">${md(d.next.due)}까지</span>` : ""}` : `<span class="meta">없음</span>`}</td></tr>`; }).join("");
+    const row = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine).sort((a, b) => ((a.due ?? "9") < (b.due ?? "9") ? -1 : 1)), title = th.case?.title ?? th.root?.text ?? "", cur = open[0];
+      const late = cur && over.has(cur.id), id = th.key.replace(/[^\w-]/g, "_");
+      return `<tr class="${late ? "is-over" : ""}"><td class="wl-th-t"><strong>${esc(title)}</strong>${th.case ? ` <span class="meta">${th.case.kind ?? "이슈"}</span>` : ""}</td><td class="n" data-l="단계">${nf(th.entries.length)}번째</td>
+<td data-l="기다리는 것">${cur ? `${esc(cur.title)}${open.length > 1 ? ` <span class="meta">외 ${open.length - 1}</span>` : ""}` : `<span class="meta">다음 할 일 없음</span>`}</td><td class="nowrap" data-l="기한">${cur?.due ? `${md(cur.due)}${late ? ` <strong class="wl-warn">지남</strong>` : ""}` : "-"}</td>
+<td class="wl-th-a">${th.entries.length ? `<button type="button" class="tool-btn" data-steps="${id}" aria-expanded="false">경과</button>` : ""}${cur ? `<button type="button" class="tool-btn primary" data-done="${cur.id}">끝내기</button>` : th.case && !th.case.endedOn ? `<button type="button" class="tool-btn" data-cont="${th.case.id}">이어서 기록</button>` : ""}</td></tr>
+${th.entries.length ? `<tr class="wl-steps-row" id="wl-st-${id}" hidden><td colspan="5"><table class="wl-steps-t"><thead><tr><th>날짜</th><th>한 일</th><th>결과</th><th>다음 할 일</th></tr></thead><tbody>${stepRows(th)}</tbody></table></td></tr>` : ""}`; };
+    return `<section class="block wl-now"><div class="block-head"><h2>이어지는 일</h2><span class="count">${cards.length + loose.length}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
+<p class="meta">한 줄이 한 가지 일입니다. [끝내기]를 누르면 아래 기록 칸이 그 일로 채워지고, 결과를 적어 저장하면 할 일이 완료되어 같은 줄기에 이어 붙습니다.</p>
+${cards.length ? `<div class="ft-scroll"><table class="wl-threads"><thead><tr><th>일</th><th class="n">단계</th><th>지금 기다리는 것(다음 할 일)</th><th>기한</th><th></th></tr></thead><tbody>${cards.map(row).join("")}</tbody></table></div>` : ""}
 ${loose.length ? `<h3 class="wl-h3">따로 더한 할 일</h3><ul class="wl-list wl-todos">${loose.map(todoBtn).join("")}</ul>` : ""}
 ${routine.length ? `<h3 class="wl-h3">곧 할 정기 업무</h3><ul class="wl-list wl-todos">${routine.map(todoBtn).join("")}</ul>` : ""}</section>`;
   }
@@ -546,6 +553,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
         commit({ ...wl, routines: (wl.routines ?? []).map((x) => (x.id === r.id ? { ...x, title, day, ...(r.every === "quarter" || r.every === "year" ? { month } : {}), updatedAt: isoNow() } : x)) }, "반복 업무를 고쳤습니다.");
       });
     }
+    else if (ds.steps) { const r = el.querySelector<HTMLElement>(`#wl-st-${ds.steps}`); if (r) { r.hidden = !r.hidden; b.setAttribute("aria-expanded", String(!r.hidden)); } }
     else if (ds.done) {
       // 할 일 끝내기 = 기록 칸을 그 일로 채움(저장하면 일지 하나 + 할 일 완료). 따로 일지를 만드는 창은 없앰(사용자 2026-12-01 중복 지적).
       const td = wl.todos.find((x) => x.id === ds.done)!;
