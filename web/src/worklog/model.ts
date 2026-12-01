@@ -5,7 +5,7 @@
 
 // 분개장 근거로 묶은 5개 분야 + 기타(직접 고르는 다른 업무). 사용자 2026-11-30, 제안 문서 https://claude.ai/artifact/Sqjtg38CtPW1cvC6yQHsio
 /** 업무 분야 8개(사용자 승인 2026-12-01 사이트 디자인 시안). 예전 이름은 area.ts migrateAreas가 옮긴다. */
-export const AREAS = ["자금·지급", "회계·증빙", "세무·신고", "인사·급여·복리", "총무·구매", "경영 보고·분석", "내부통제·개선", "기타"] as const;
+export const AREAS = ["자금·지급", "회계·증빙", "세무·신고", "인사·급여·복리", "구매·조달", "경영 보고·분석", "내부통제·개선", "기타"] as const;
 export type Area = (typeof AREAS)[number];
 export const ROLES = ["직접 처리", "검토", "제안", "조율", "최종 승인"] as const;
 export type Role = (typeof ROLES)[number];

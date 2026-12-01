@@ -121,3 +121,14 @@ describe("업무 범위(분야를 나눠도 처리량은 전체로)", () => {
     expect(h).toMatch(/업무 범위<\/td><td class="a" data-l="내용">담당 분야 2개: 자금·지급, 세무·신고<\/td><td class="n key" data-l="건수·금액">2건/);
   });
 });
+
+describe("분야 이름 「구매·조달」(2026-12-01 사용자)", () => {
+  it("법인카드로 산 물품은 구매·조달, 카드 정산만은 회계·증빙", () => {
+    expect(guessArea({ text: "법인카드로 프로젝트 측량 소모품 구매" }, { cases: [], areaLearn: {} }).area).toBe("구매·조달");
+    expect(guessArea({ text: "법인카드 사용 내역 정산·영수증 정리" }, { cases: [], areaLearn: {} }).area).toBe("회계·증빙");
+  });
+  it("예전 「총무·구매」 기록은 「구매·조달」로 옮김", () => {
+    const wl = { ...emptyWorklog(), entries: [{ id: "e1", date: "2026-11-30", kind: "정기", area: "총무·구매", text: "비품 구입" } as never] };
+    expect(migrateAreas(wl).entries[0]!.area).toBe("구매·조달");
+  });
+});
