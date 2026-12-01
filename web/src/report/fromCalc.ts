@@ -1,6 +1,7 @@
 // 모은 자료(확장 + 올린 엑셀) → 본인 확인표 ReportModel. 계산은 모두 web/src/calc 를 쓰고 여기서는 모양만 바꾼다.
 // 가짜 숫자는 넣지 않는다. 자료가 없어 못 구한 값은 0/빈 목록으로 두고 missing 에 이유를 남긴다(화면 맨 위에 보임).
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
+import { chkRef } from "./format";
 import type { Captures } from "../localstore";
 import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
@@ -506,7 +507,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   ];
   // 점검에 걸린 건 전체(화면에서 항목 아래 펼쳐 봄). 계산 모듈이 rows 를 주면 그대로, 아니면 여기서 그 점검이 센 목록을 붙인다.
   const reqRow = (payId: string) => { const r = payById.get(payId); const { due } = reqWhen(payId); return { 번호: payId.replace("pay:", ""), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : "", "금액(원)": parseLooseAmount(r?.금액) ?? 0 }; };
+  const n0 = (v: number | null) => (v === null ? "모름" : Math.round(v).toLocaleString("ko-KR"));
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
+    // 시산표 어긋난 계정: 한글 머리·쉼표(점검 목록 하나로 합침, 2026-12-02). 잔액은 차변 +, 대변 −.
+    "trial-balance": integ.mismatches.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), 구분: `${x.kind ?? "분류 모름"}${x.flip ? " · 초기이월 부호 반대" : ""}`, "계산 잔액(원)": n0(x.computed), "시산표(원)": n0(x.trial), "차이(원)": n0(x.diff) })),
     "dup-vouchers": dup.groups.map((g) => ({ 날짜: iso(g.date), 거래처: g.tradeName, 전표번호: g.vouchers.join(" · "), "금액(원)": g.amount, _fix: `seen|${dupKey(g)}` })),
     // 이름으로 코드를 못 찾은 지급 요청 거래처: 본인이 위하고 거래처를 골라 잇는다(열쇠 = 인트라넷에 적힌 이름 그대로).
     "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": rs.reduce((t, x) => t + (parseLooseAmount(x.금액) ?? 0), 0), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
@@ -522,6 +526,11 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   };
   const checks: Check[] = calcChecks.map((x) => { const rows = moreRows[x.id] ?? (x.rows?.length ? x.rows : undefined); return { status: x.status, title: x.title, detail: x.detail, ...(rows?.length ? { rows } : {}) }; });
   checks.unshift(reconCheck);
+  // 예전 「정합성 점검」 칸에만 있던 세 줄도 이 표로(점검 목록 하나로, 2026-12-02).
+  checks.push(integ.duplicates ? { status: "ok", title: "중복 줄", detail: `같은 줄 ${integ.duplicates.toLocaleString("ko-KR")}줄을 한 번만 셌습니다.` } : { status: "ok", title: "중복 줄", detail: "없습니다." });
+  checks.push(integ.unreadable.length ? { status: "fail", title: "못 읽은 줄", detail: `${integ.unreadable.length.toLocaleString("ko-KR")}줄이 계산에서 빠졌습니다.`, rows: integ.unreadable.map((u) => ({ 자료: u.source, 까닭: u.reason })) } : { status: "ok", title: "못 읽은 줄", detail: "없습니다." });
+  const nc = integ.nameChecks ?? [];
+  checks.push(nc.length ? { status: "fail", title: "계정코드 표와 이름", detail: `${nc.length}개 계정이 코드 표와 이름이 엇갈립니다. 계산은 코드대로 했습니다.`, rows: nc.map((x) => ({ 계정코드: x.code, 이름: x.name, 문제: x.problem })) } : { status: "ok", title: "계정코드 표와 이름", detail: "엇갈리는 계정이 없습니다." });
   for (const s of linkStats({ journal: lines, planRows: inp.planRows ?? [], loanRows, openingRows: openingRaw, projectRows: projRows, paymentRows: payRows, oldProjectRows: oldProjectRows(c), prevJournalRows: inp.prevJournalRows ?? null })) {
     const p = share(s);
     checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}${s.misses.length ? ` · 못 이은 것: ${s.misses.join(", ")}${s.of - s.ok > s.misses.length ? ` 외 ${s.of - s.ok - s.misses.length}건` : ""}` : ""}`, ...(s.misses.length ? { rows: s.misses.map((x) => ({ "못 이은 것": x, ...(s.id === "project-journal" ? { _fix: `projects|${x}` } : {}) })) } : {}) });
@@ -694,10 +703,11 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       case "invoice": return { text: a.text, figure: uninv.find((u) => u.code === key)?.rest ?? null, ref: `inv-${rid(key)}` };
       case "aging": return { text: a.text, figure: null, ref: "ar" };
       case "unplanned-requests": return { text: a.text, figure: rvp.requestsNotInPlan.reduce((s, r) => s + r.amount, 0), ref: "req" };
-      case "check": return { text: a.text, figure: null, ref: "o-check" };
-      case "dup": return { text: a.text, figure: dup.groups.reduce((t, g) => t + g.amount, 0), ref: "o-check" };
+      // 점검: 그 점검 줄로 바로(제안 1). 제목으로 주소를 만든다(views.ts 의 줄 id 와 같은 chkRef).
+      case "check": { const c = calcChecks.find((x) => x.id === key); return { text: a.text, figure: null, ref: c ? chkRef(c.title) : "o-check" }; }
+      case "dup": return { text: a.text, figure: dup.groups.reduce((t, g) => t + g.amount, 0), ref: chkRef(dup.check.title) };
       case "unplanned-payables": return { text: a.text, figure: unpaid.total, ref: "ap" };
-      default: return { text: a.text, figure: null, ref: a.id === "min-cash-unset" ? "fw-low" : "o-advice" };
+      default: return { text: a.text, figure: null, ref: a.id === "min-cash-unset" ? "mincash" : "o-advice" };
     }
   }
 

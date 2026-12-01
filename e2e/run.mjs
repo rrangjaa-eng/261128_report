@@ -88,6 +88,7 @@ async function withExtension(vp) {
       await checkRoute(page, r, problems);
     });
   }
+  if (vp.name === "pc") await navChecks(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -100,6 +101,55 @@ async function withExtension(vp) {
       await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
   }
   await page.context().close();
+}
+
+/** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
+async function navChecks(page, log, vp) {
+  const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
+  await step(`이동 · ${vp.name} · 할 일 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
+    await go("#today");
+    const a = page.locator('#today-list a.btn[href^="#own/chk-"]').first();
+    if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
+    await a.click(); await page.waitForTimeout(400);
+    const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
+    if (!r.hash.startsWith("#own/chk-")) problems.push(`주소가 ${r.hash}`);
+    if (!r.row) problems.push("강조된 점검 줄이 안 보임");
+    if (!r.open) problems.push("점검 줄 아래 「건별로 보기」가 안 펼쳐짐");
+    if (!r.back) problems.push("돌아가기 줄이 안 보임");
+    const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
+    if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today") problems.push(`돌아가기 뒤 주소 ${h}`); }
+  });
+  await step(`이동 · ${vp.name} · 할 일 [잇기] → 고르기 창`, page, log, async (problems) => {
+    await go("#today");
+    const f = page.locator("#today-list [data-todo-fix]").first();
+    if (!(await f.count())) { problems.push(`오늘 할 일에 직접 고칠 건([잇기] 등)이 없음 · 점검 표의 고치기 단추 ${await page.evaluate(() => [...document.querySelectorAll("button.fix-btn[data-fix]")].map((b) => b.dataset.fix).join(","))} · 할 일 ${await page.evaluate(() => document.querySelectorAll("#today-list tbody tr").length)}줄`); return; }
+    await f.click(); await page.waitForTimeout(300);
+    const open = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return !!d && visible(d); });
+    if (!open) problems.push("고르기 창이 안 열림");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+  });
+  await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 잇기」`, page, log, async (problems) => {
+    await go("#money");
+    await page.keyboard.press("Control+k");
+    const focused = await page.evaluate(() => document.activeElement?.id);
+    if (focused !== "find") problems.push(`Ctrl+K 뒤 초점 ${focused}`);
+    await page.keyboard.type("거래처 잇기"); await page.waitForTimeout(150);
+    const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
+    if (!first.includes("거래처 잇기")) problems.push(`첫 결과가 「${first}」`);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    const h = await page.evaluate(() => location.hash);
+    if (!/^#(own\/chk-|data\/checks)/.test(h)) problems.push(`찾기 뒤 주소 ${h}`);
+  });
+  await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
+    await go("#data/checks"); await go("#today");
+    await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    await page.keyboard.press("7"); await page.waitForTimeout(300);
+    const h = await page.evaluate(() => location.hash);
+    if (h !== "#data/checks") problems.push(`7 키 뒤 주소 ${h} (마지막 본 「점검」이어야 함)`);
+    await page.keyboard.press("3"); await page.waitForTimeout(200);
+    if (!(await page.evaluate(() => location.hash)).startsWith("#money")) problems.push("3 키가 자금 현황으로 안 감");
+  });
 }
 
 /** 확장이 없는 기기: 「확장 받기」 안내 + 읽기 전용 보기(/api/latest). */

@@ -24,11 +24,11 @@
   <header class="bar">
     <div class="bar-in">
       <div class="find" role="search">
-        <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트 번호, 거래처, 화면 이름으로 찾기" autocomplete="off" aria-label="어디서든 찾기" aria-controls="find-list" aria-expanded="false">
+        <input id="find" type="text" enterkeyhint="go" placeholder="화면·기능·점검·거래처·프로젝트 찾기" autocomplete="off" aria-label="어디서든 찾기" aria-controls="find-list" aria-expanded="false">
         <kbd class="find-key" aria-hidden="true">/</kbd>
         <ul class="find-list" id="find-list" role="listbox" hidden></ul>
       </div>
-      <span class="asof" id="asof"></span>
+      <span class="asof" id="asof"></span><a class="newprob" id="newprob" href="#data/checks" hidden></a>
       <button type="button" class="btn pri" id="log-open">+ 일지 적기 <kbd aria-hidden="true">J</kbd></button>
       <button type="button" class="btn" id="collect" disabled>자료 수집</button>
       <button type="button" class="btn ghost" id="changes-open">바뀐 점</button>
@@ -46,21 +46,18 @@
       <div class="pane"><div id="worklog"></div></div>
     </div>
     <div class="page" id="page-money" hidden>
-      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span></div>
-      <div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">자금 흐름</button><button type="button" class="seg-btn" data-go="money/pay">대량이체</button></div>
+      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">자금 흐름</button><button type="button" class="seg-btn" data-go="money/pay">대량이체</button></div></div>
       <div class="pane" data-pane="cash" data-own="cash"></div>
       <div class="pane" data-pane="pay" hidden><div id="transfer"></div></div>
     </div>
     <div class="page" id="page-results" hidden>
-      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span></div>
-      <div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/pl">매출·이익</button><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div>
+      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/pl">매출·이익</button><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
       <div class="pane" data-pane="pl" data-own="pl"></div>
       <div class="pane" data-pane="proj" data-own="proj" hidden></div>
       <div class="pane" data-pane="cost" hidden><div id="cost"></div></div>
     </div>
     <div class="page" id="page-reports" hidden>
-      <div class="page-head"><h1>보고서</h1><span class="meta">대표 보고·경영관리 보고·업무 보고를 한곳에서</span></div>
-      <div class="seg menu-seg no-print" role="group" aria-label="보고서 종류"><button type="button" class="seg-btn" data-go="reports/list">목록</button><button type="button" class="seg-btn" data-go="report">대표 보고</button><button type="button" class="seg-btn" data-go="mgmt">경영관리 보고</button><button type="button" class="seg-btn" data-go="log/report">업무 보고</button></div>
+      <div class="page-head"><h1>보고서</h1><span class="meta">대표 보고·경영관리 보고·업무 보고를 한곳에서</span><div class="seg menu-seg no-print" role="group" aria-label="보고서 종류"><button type="button" class="seg-btn" data-go="reports/list">목록</button><button type="button" class="seg-btn" data-go="report">대표 보고</button><button type="button" class="seg-btn" data-go="mgmt">경영관리 보고</button><button type="button" class="seg-btn" data-go="log/report">업무 보고</button></div></div>
       <div class="pane" data-pane="list"><div id="report-list"></div></div>
       <div class="pane" data-pane="report" hidden><div id="report"></div></div>
       <div class="pane" data-pane="mgmt" hidden><div id="mgmt"></div></div>
@@ -69,19 +66,14 @@
       <div class="pane"><div id="closing"></div></div>
     </div>
     <div class="page" id="page-data" hidden>
-      <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span></div>
-      <div id="figures"></div>
+      <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span><div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">받은 자료<span class="sn" id="sn-sources" hidden></span></button><button type="button" class="seg-btn" data-go="data/checks">점검<span class="sn bad" id="sn-checks" hidden></span></button><button type="button" class="seg-btn" data-go="data/upload">엑셀 올리기·백업</button></div></div>
       <div id="run"></div>
-      <div id="collectdiff"></div>
-      <p class="status" id="cloud"></p>
-      <div class="status" id="extget"><b>확장 받기</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 내려받기</a>
+      <div class="pane" data-pane="sources"><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status" id="extget"><b>확장 받기</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 내려받기</a>
         <details><summary>설치·갱신 방법</summary>
           <p><b>처음 설치</b>: 내려받은 zip을 풀고, 크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켠 뒤 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 고르세요.</p>
           <p><b>갱신</b>: 같은 폴더에 덮어 풀고, chrome://extensions 에서 이 확장의 「새로고침」(↻)을 누른 뒤 이 사이트를 새로고침하세요.</p>
-        </details></div>
-      <div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">받은 자료</button><button type="button" class="seg-btn" data-go="data/checks">점검</button><button type="button" class="seg-btn" data-go="data/upload">엑셀 올리기·백업</button></div>
-      <div class="pane" data-pane="sources"><div id="sources"></div><div id="overview"></div></div>
-      <div class="pane" data-pane="checks" hidden><div id="checks"></div><div class="own-slot" data-own="check"></div></div>
+        </details></div></div>
+      <div class="pane" data-pane="checks" hidden><div class="own-slot" data-own="check"></div></div>
       <div class="pane" data-pane="upload" hidden><div class="tools"><div id="upload"></div><div id="backup"></div></div></div>
     </div>
   </main>

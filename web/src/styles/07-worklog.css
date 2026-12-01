@@ -99,7 +99,7 @@
   .wl-acts { margin-left: 0; }
 }
 @media print {
-  #page-log .wl-figs, #page-log .wl-parts, #page-log .tool-msg { display: none !important; }
+  #page-log .wl-parts, #page-log .tool-msg { display: none !important; }
 }
 .wl-doc .grid { min-width: 0; }
 .wl-doc .grid td.n, .wl-doc .grid th.n { white-space: nowrap; }
@@ -149,3 +149,6 @@
 .wl-vlist > summary { cursor: pointer; font-size: 0.9em; text-decoration: underline; text-underline-offset: 2px; }
 .wl-vlist .grid { margin-top: 6px; font-size: 0.92em; }
 
+/* 날짜 고르기(하루 흐름·기록 날짜별 보기): 브라우저 기본 모양 대신 사이트 입력 칸과 같은 높이·테(2026-12-02 사용자 「달력 표시가 왜 저래」) */
+.wl-period input[type="date"] { font: inherit; font-size: 14px; height: 36px; padding: 0 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wl-period .wl-print { margin-left: auto; }

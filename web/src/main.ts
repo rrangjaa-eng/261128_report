@@ -2,8 +2,8 @@
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
-import { mountShell, MENUS, type FindItem } from "./shell";
-import { renderOverview, renderRun, renderIntegrity, renderSources, homeFigures, renderHomeFigures, type RunStatus } from "./view";
+import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
+import { renderOverview, renderRun, renderSources, homeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
@@ -36,7 +36,9 @@ import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
-import { FIXES_KEY } from "./calc/fixes";
+import { FIXES_KEY, type FixKind } from "./calc/fixes";
+import { PARTS as CLOSING_PARTS } from "./closing/view";
+import { chkRef } from "./report/format";
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
 const backend = viewBackend(indexedDbBackend());
@@ -75,7 +77,9 @@ document.getElementById("log-close")!.addEventListener("click", () => worklog.cl
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
 mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
-const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id));
+const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); });
+/** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
+const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -89,6 +93,27 @@ function drawToday() {
     if (x.state === "냄" || d > d30) continue;
     items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 모름" : `${x.amount.toLocaleString("ko-KR")}원`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
   }
+  // 직접 고칠 수 있는 건: 점검 「건별로 보기」의 [잇기]·[짝 고르기]… 를 한 줄씩(이름으로 짐작하지 않음 — 고르는 것은 본인).
+  const per: Record<string, number> = {};
+  for (const c of m?.checks ?? []) for (const r of c.rows ?? []) {
+    const fx = typeof r._fix === "string" ? r._fix : "", kind = fx.split("|")[0]!, lab = FIX_TODO[kind];
+    if (!lab) continue;
+    per[kind] = (per[kind] ?? 0) + 1;
+    if (per[kind]! > 3) continue;
+    const what = Object.entries(r).find(([k, v]) => !k.startsWith("_") && typeof v === "string" && v.trim())?.[1] as string | undefined;
+    items.push({ id: `fix-${fx}`, kind: "점검", title: `${lab[0]}: ${what ?? fx.slice(kind.length + 1)}`, sub: c.title, level: "확인", acts: [{ label: lab[1], fix: fx }, { label: "그 줄 보기", hash: `#own/${chkRef(c.title)}`, pri: false }] });
+  }
+  for (const c of m?.checks ?? []) {
+    const fx = (c.rows ?? []).map((r) => (typeof r._fix === "string" ? r._fix.split("|")[0]! : "")).filter((k) => FIX_TODO[k]);
+    const rest = fx.length - Math.min(fx.length, 3);
+    if (rest > 0 && fx.length) items.push({ id: `fixmore-${c.title}`, kind: "점검", title: `${c.title}: 직접 고칠 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}` }] });
+  }
+  // 기다리는 입력(제안 9): 팀 목표·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
+  const tg = own.state().targets;
+  if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
+    items.push({ id: "need-team-goal", kind: "손익·프로젝트", title: `${t.slice(0, 4)}년 팀 목표 넣기`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "넣기", hash: "#own/team-goal", pri: true }] });
+  if (closingModel && !closingModel.planConfirmed)
+    items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
   today.show(items, t, wt.doneToday);
@@ -135,16 +160,49 @@ const shell = mountShell({
 // 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
 watchFit(MENUS.map((t) => $(`page-${t}`)));
 
-/** 어디서든 찾기: 화면 이름 + 프로젝트(번호·이름·거래처) + 회수 기일 지난 채권 거래처. */
+/** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
   const screens: FindItem[] = ([["오늘 할 일", "#today"], ["업무일지", "#log"], ["일지 적기", "#log/write"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
-    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["세법 기준", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
+    ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
+  // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
+  const fns: FindItem[] = ([["거래처 잇기", "자료 수집 › 점검", "#data/checks"], ["프로젝트 잇기", "자료 수집 › 점검", "#data/checks"], ["자금계획 짝 고르기", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
+    ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 매출·이익", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`],
+    ["세법 기준 값 고치기", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 내려받기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["엑셀 올리기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["확장 받기", "자료 수집 › 받은 자료", "#data/sources"]] as const)
+    .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
+  // 「거래처 잇기」는 실제 점검 이름으로(못 찾으면 점검 화면)
+  const tc = m?.checks.find((c) => (c.rows ?? []).some((r) => String(r._fix ?? "").startsWith("trades|")));
+  fns[0] = { ...fns[0]!, hash: tc ? `#own/${chkRef(tc.title)}` : "#data/checks" };
+  const pc = m?.checks.find((c) => (c.rows ?? []).some((r) => String(r._fix ?? "").startsWith("projects|")));
+  if (pc) fns[1] = { ...fns[1]!, hash: `#own/${chkRef(pc.title)}` };
+  const pp = m?.checks.find((c) => (c.rows ?? []).some((r) => /^(planPairs|vouchers)\|/.test(String(r._fix ?? ""))));
+  if (pp) fns[2] = { ...fns[2]!, hash: `#own/${chkRef(pp.title)}` };
+  const st3: Record<string, string> = { fail: "어긋남", unknown: "확인 못 함", ok: "통과" };
+  const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 수집 › 점검 · ${st3[c.status] ?? ""}`, hash: `#own/${chkRef(c.title)}` }));
+  // 결산 단계·묶음: 그려진 화면에서 읽는다(묶음은 자료에 따라 달라짐)
+  const closingItems: FindItem[] = [];
+  document.querySelectorAll<HTMLElement>("#page-closing .cpart[data-part]").forEach((cp) => {
+    const part = cp.dataset.part!, name = CLOSING_PARTS.find(([p]) => p === part)?.[1] ?? part;
+    closingItems.push({ kind: "결산", title: name, sub: "결산·세금", hash: `#closing/${part}` });
+    cp.querySelectorAll<HTMLElement>(".subnav .sub-btn").forEach((b) => { const t = b.textContent?.trim(); if (t) closingItems.push({ kind: "결산", title: t, sub: `결산·세금 › ${name}`, hash: `#closing/${part}/${encodeURIComponent(t)}` }); });
+  });
+  // 보고서 표 이름: 마지막으로 연 보고(대표·경영관리)의 제목들
+  const reportItems: FindItem[] = [];
+  for (const [id, hash, label] of [["report", lastReportHash, "보고서"], ["mgmt", "#mgmt", "경영관리 보고"]] as const) {
+    if (!hash) continue;
+    const seen = new Set<string>();
+    document.querySelectorAll<HTMLElement>(`#${id} h2, #${id} h3`).forEach((h) => { const t = (h.textContent ?? "").replace(/\s+/g, " ").trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); reportItems.push({ kind: "보고서 표", title: t, sub: id === "report" ? labelOf(hash) : label, hash }); } });
+  }
   const projects: FindItem[] = (m?.projects ?? []).map((x) => ({ kind: "프로젝트", title: `${x.id} ${x.name}`, sub: x.client, hash: `#own/proj-${x.id}` }));
+  const named = (t: { client: string }) => !!t.client && t.client !== "거래처 없음";
+  const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "손익 › 거래처별 매출", hash: `#own/sale-${t.id}` })),
+    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "손익 › 거래처별 매입", hash: `#own/buy-${t.id}` }))];
   const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}` }));
-  return [...screens, ...projects, ...ar];
+  return [...screens, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
 }
+let lastReportHash = /^#report\//.test(location.hash) ? location.hash : "";
+addEventListener("hashchange", () => { if (/^#report\//.test(location.hash)) lastReportHash = location.hash; });
 
 type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -242,7 +300,7 @@ const recalc = makeRecalc([
   { name: "점검", run: ({ all, fixes }) => {
     const report = integrityOf(all, fixes);
     lastIntegrity = report;
-    $("checks").innerHTML = renderChecks(report);
+    // 점검 목록은 자료 수집 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3). 여기서는 날마다 남기기만.
     // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
   } },
@@ -260,11 +318,15 @@ const recalc = makeRecalc([
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
-    $("figures").innerHTML = renderHomeFigures(hf);
+    // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
+    const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
+    const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
+    sn("sn-sources", `${hf.have}/${hf.total}`);
+    sn("sn-checks", fails ? String(fails) : "");
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", hf.problems ? String(hf.problems) : "");
+    shell.badge("data", fails ? String(fails) : "");
     shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br>받은 자료 ${hf.have} / ${hf.total}` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
@@ -299,11 +361,6 @@ function integrityOf(all: Captures, fixes: ReturnType<typeof own.fixes>): Integr
   try { return runIntegrity(inp, todaySeoul()); }
   catch (e) { return { error: String((e as Error).message ?? e) }; }
 }
-function renderChecks(r: ReturnType<typeof integrityOf>): string {
-  if (!r) return "";
-  if ("error" in r) return `<section class="block checks"><h2>정합성 점검</h2><p class="meta">계산하다 멈췄습니다: ${r.error.replace(/[<>&]/g, "")}</p></section>`;
-  return renderIntegrity(r);
-}
 
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
 async function watchRun() {
@@ -320,6 +377,8 @@ async function watchRun() {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
       await showOverview();
+      // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
+      if (sawRunning && failsBefore) showNewProblems(failsBefore);
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
       if (sawRunning && beforeCollect && lastAll) {
         const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
@@ -335,6 +394,19 @@ async function watchRun() {
 }
 
 const COLLECT_DIFF = "lastCollectDiff";
+let failsBefore: Set<string> | null = null;
+const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
+/** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
+function showNewProblems(before: Set<string>) {
+  failsBefore = null;
+  const a = $("newprob") as HTMLAnchorElement, n = [...failTitles()].filter((t) => !before.has(t)).length;
+  a.textContent = n ? `새 문제 ${n}건` : "새 문제 없음";
+  a.classList.toggle("ok", !n);
+  a.hidden = false;
+  clearTimeout(Number(a.dataset.timer));
+  a.dataset.timer = String(setTimeout(() => { a.hidden = true; }, 10 * 60_000));
+  a.onclick = () => { a.hidden = true; };
+}
 let beforeCollect: Captures | null = null;
 function showCollectDiff(v: unknown) {
   const x = v as { at?: string; diff?: Diff } | null;
@@ -345,6 +417,7 @@ async function collect() {
   const btn = $("collect") as HTMLButtonElement;
   btn.disabled = true;
   beforeCollect = lastAll;
+  failsBefore = failTitles();
   const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
   if (!r.ok || !r.value?.ok) {
     $("status").textContent = "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요.";
