@@ -84,6 +84,23 @@ export function pickYearSelect(selects, year) {
   return { index: c.index, value: String(opt.value), now: yearOf(cur) };
 }
 
+/** 화면 짜임 요약(0.9.3 진단용). 자료 값은 넣지 않는다: 줄 수·번호 범위, 고르는 칸의 이름(연도 칸만 보기까지), 쪽 링크, 양식·단추 이름. */
+export function pageShape(m, year) {
+  const isYear = (o) => /^\s*20\d{2}/.test(String(o?.value ?? "")) || /^\s*20\d{2}/.test(String(o?.text ?? ""));
+  const nos = (m.rows || []).map(listNo).filter((x) => x !== null);
+  return {
+    주소: String(m.key ?? ""), 다시읽음: !!m.again, 줄수: (m.rows || []).length, 번호: nos.length ? `${nos[0]}~${nos.at(-1)}` : "",
+    고른연도: pickYearSelect(m.selects, year)?.now ?? null,
+    칸: (m.selects || []).map((s) => {
+      const years = (s.options || []).filter(isYear).length >= 2;
+      return { 이름: s.name || "", 양식안: !!s.form, 바꾸면동작: !!s.onchange, 보기수: (s.options || []).length, ...(years ? { 값: String(s.value ?? ""), 보기: s.options.map((o) => `${o.value}|${o.text}`) } : {}) };
+    }),
+    쪽링크: (m.pager || []).slice(0, 15).map((p) => ({ href: String(p.href || "").slice(0, 80), text: String(p.text || "").slice(0, 6) })),
+    쪽링크수: (m.pager || []).length,
+    양식: m.shape?.forms || [], 단추: m.shape?.buttons || [],
+  };
+}
+
 /** 다음 쪽으로 가는 링크 찾기(화면에 있는 링크를 그대로 누른다. 주소를 지어내지 않음).
  *  pager: [{href, text}], want: 다음 쪽의 page 값(프로젝트 = 지금까지 받은 줄 수, 지급 요청 = 쪽 번호), n: 다음 쪽 번호.
  *  href 의 page 값이 want 인 링크가 먼저, 없으면 글자가 쪽 번호인 링크. 없으면 -1(끝). */

@@ -90,3 +90,19 @@ describe("인트라넷 쪽 넘기기", () => {
     expect(pageSig([])).toBe("");
   });
 });
+
+import { pageShape } from "../src/auto-lib.js";
+describe("pageShape (0.9.3 진단)", () => {
+  it("자료 값은 빼고 화면 짜임만 남긴다. 연도 칸만 보기를 적는다", () => {
+    const m = { key: "page=1", rows: [{ 번호: "12", 행사명: "비밀" }, { 번호: "11", 행사명: "비밀2" }],
+      selects: [{ name: "gyear", value: "2026", form: true, onchange: false, options: [{ value: "2026", text: "2026" }, { value: "2027", text: "2027" }] },
+        { name: "who", value: "kim", options: [{ value: "kim", text: "김아무개" }, { value: "lee", text: "이아무개" }] }],
+      pager: [{ href: "?page=10", text: "2" }], shape: { forms: [{ method: "post", action: "/project", fields: ["select=gyear"] }], buttons: ["input:조회"] } };
+    const s = pageShape(m, 2027);
+    expect(s.줄수).toBe(2); expect(s.번호).toBe("12~11"); expect(s.고른연도).toBe("2026");
+    expect(s.칸[0].보기).toEqual(["2026|2026", "2027|2027"]);
+    expect(s.칸[1]).toEqual({ 이름: "who", 양식안: false, 바꾸면동작: false, 보기수: 2 });
+    expect(JSON.stringify(s)).not.toMatch(/비밀|아무개/);
+    expect(s.단추).toEqual(["input:조회"]);
+  });
+});

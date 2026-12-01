@@ -39,9 +39,26 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
   const selects = () => [...document.querySelectorAll("select")];
   // 쪽 링크: 주소에 page 가 있거나 글자가 숫자뿐인 링크. 목록 줄 안의 링크(번호 칸 등)는 쪽 링크가 아니다.
   const pagers = () => [...document.querySelectorAll("a")].filter((a) => !body.some((tr) => tr.contains(a)) && (/page=\d+/.test(a.getAttribute("href") || "") || /^\d{1,3}$/.test(text(a).trim())));
-  chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows: listRows,
-    selects: selects().map((s) => ({ name: s.name || "", value: s.value, options: [...s.options].slice(0, 40).map((o) => ({ value: o.value, text: text(o).trim().slice(0, 12) })) })),
-    pager: pagers().map((a) => ({ href: a.getAttribute("href") || "", text: text(a).trim() })) });
+  // 0.9.3: 화면 짜임(양식·단추의 이름과 글자만. 값·자료는 아님)도 알린다. 내년 목록을 못 받을 때 까닭을 찾는 데 쓴다.
+  const shape = () => ({
+    forms: [...document.forms].slice(0, 8).map((f) => ({ method: (f.getAttribute("method") || "get").toLowerCase(), action: (f.getAttribute("action") || "").split("?")[0].slice(0, 60),
+      fields: [...f.elements].slice(0, 30).map((el) => `${el.tagName.toLowerCase()}${el.type ? ":" + el.type : ""}${el.name ? "=" + el.name : ""}`) })),
+    buttons: [...document.querySelectorAll("button, input[type=button], input[type=submit], input[type=image], a[onclick], img[onclick]")].filter((el) => !body.some((tr) => tr.contains(el))).slice(0, 40)
+      .map((el) => `${el.tagName.toLowerCase()}:${(el.value || el.getAttribute("alt") || text(el)).replace(/\s+/g, " ").trim().slice(0, 12)}`),
+  });
+  const send = (again) => {
+    const t = [...document.querySelectorAll("table")].sort((x, y) => (y.rows[0]?.cells.length || 0) - (x.rows[0]?.cells.length || 0))[0];
+    const b2 = again && t && t.rows.length >= 2 ? [...t.rows].slice(1) : body;
+    let out = listRows;
+    if (again) {   // 화면이 새로 열리지 않고 표만 바뀐 경우: 지금 표를 다시 읽는다
+      const r2 = b2.length ? tableRows([...t.rows[0].cells].map(text), b2.map((tr) => [...tr.cells].map(text)), b2.map((tr) => rowIds(kind, refsOf(tr)))) : [];
+      out = r2.some((r) => listNo(r) !== null) ? r2.filter((r) => listNo(r) !== null) : r2;
+    }
+    chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows: out, again: !!again,
+      selects: selects().map((s) => ({ name: s.name || "", value: s.value, form: !!s.form, onchange: !!s.getAttribute("onchange"), options: [...s.options].slice(0, 40).map((o) => ({ value: o.value, text: text(o).trim().slice(0, 12) })) })),
+      pager: pagers().map((a) => ({ href: a.getAttribute("href") || "", text: text(a).trim() })), shape: shape() });
+  };
+  send(false);
   // 지금 모으기가 시킬 때만: 연도 칸을 바꿔 조회(사람이 고르는 것과 같은 동작), 쪽 링크 누르기. 그 밖에는 누르지 않는다.
   chrome.runtime.onMessage.addListener((msg, _from, reply) => {
     if (msg?.type === "pickYear") {
@@ -49,14 +66,20 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
       if (!s || ![...s.options].some((o) => o.value === msg.value)) { reply({ ok: false, why: "연도 칸이 화면에 없음" }); return; }
       s.value = msg.value;
       s.dispatchEvent(new Event("change", { bubbles: true }));
-      // 바꾸기만 해도 조회되는 화면이면 곧 넘어간다. 아니면 그 칸이 든 양식을 보낸다(조회 버튼과 같음).
-      setTimeout(() => { try { if (s.form) HTMLFormElement.prototype.submit.call(s.form); } catch { /* 이미 넘어감 */ } }, 1200);
-      reply({ ok: true, form: !!s.form });
+      // 바꾸기만 해도 조회되는 화면이면 곧 넘어간다. 아니면 조회·검색 단추를 누르고, 단추가 없으면 그 칸이 든 양식을 보낸다.
+      const near = s.form || document;
+      const go = [...near.querySelectorAll("button, input[type=button], input[type=submit], input[type=image], a, img[onclick]")]
+        .find((el) => /^(조회|검색|찾기|search)$/i.test((el.value || el.getAttribute("alt") || text(el)).replace(/\s+/g, "").trim()));
+      setTimeout(() => { try { if (go) go.click(); else if (s.form) HTMLFormElement.prototype.submit.call(s.form); } catch { /* 이미 넘어감 */ } }, 1200);
+      // 화면이 새로 열리지 않고 표만 바뀌는 방식이면 여기까지 살아 있다: 지금 표를 다시 읽어 알린다.
+      setTimeout(() => send(true), 6000);
+      reply({ ok: true, form: !!s.form, button: go ? (go.value || text(go)).trim().slice(0, 12) : "" });
     } else if (msg?.type === "goPage") {
       const a = pagers()[msg.index];
       if (!a) { reply({ ok: false, why: "쪽 링크가 화면에 없음" }); return; }
       reply({ ok: true });
       a.click();
+      setTimeout(() => send(true), 6000);
     }
   });
 })();

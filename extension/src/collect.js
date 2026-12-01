@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
@@ -306,18 +306,25 @@ export function makeCollector({ replaceSources }) {
   async function intranetYear(s, year, store) {
     const source = "intranet_projects", list = intranetPageUrl("project", 1, 0);
     const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+    // 0.9.3: 한 일을 차례로 적어 둔다(화면 짜임만. 자료 값은 아님). 실패하면 내년 목록 자리에 「진단」으로 남겨 까닭을 찾는다.
+    const trail = [];
+    const mark = (step, m, extra) => trail.push({ step, ...(m ? pageShape(m, year) : {}), ...(extra || {}) });
     const open = async () => {
       const wait = waitCaptured(tab.id, (m) => m.source === source, 30000);
       await chrome.tabs.update(tab.id, { url: list });
-      return (await wait)?.at(-1) ?? null;
+      const m = (await wait)?.at(-1) ?? null;
+      mark("목록 열기", m);
+      return m;
     };
     const pick = async (m, y) => {
       const sel = pickYearSelect(m.selects, y);
       if (!sel) throw new Error(`${y}년을 고르는 칸을 못 찾았습니다(화면의 고르는 칸: ${(m.selects || []).map((x) => x.name || "이름 없음").join(", ") || "없음"})`);
       const wait = waitCaptured(tab.id, (x) => x.source === source, 20000);
       const r = await tell(tab.id, { type: "pickYear", index: sel.index, value: sel.value });
+      mark(`${y}년 고르기`, null, { 칸: sel.index, 값: sel.value, 답: r || null });
       if (!r?.ok) throw new Error(`${y}년을 고르지 못했습니다(${r?.why || "응답 없음"})`);
       const got = (await wait)?.at(-1) ?? null;
+      mark(`${y}년 고른 뒤`, got);
       if (!got) throw new Error(`${y}년을 골랐는데 목록이 다시 열리지 않았습니다`);
       const now = pickYearSelect(got.selects, y)?.now;
       if (now !== String(y)) throw new Error(`${y}년을 골랐는데 화면은 ${now || "알 수 없는 연도"}입니다`);
@@ -349,6 +356,7 @@ export function makeCollector({ replaceSources }) {
         const wait = waitCaptured(tab.id, (x) => x.source === source, 30000);
         const r = await tell(tab.id, { type: "goPage", index: i });
         const got = r?.ok ? (await wait)?.at(-1) ?? null : null;
+        mark(`${n + 1}쪽`, got, { 누른링크: m.pager?.[i] || null });
         if (!got) throw new Error(`${n + 1}쪽을 읽지 못했습니다`);
         if (pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${n + 1}쪽으로 넘기자 ${year}년 조회가 풀렸습니다. 이번 목록은 저장하지 않았습니다`);
         m = got;
@@ -363,6 +371,16 @@ export function makeCollector({ replaceSources }) {
       }
       await replaceSources({ [store]: parts });
       s.note = `${year}년 ${rows.toLocaleString("ko-KR")}줄`;
+    } catch (e) {
+      // 못 받은 까닭을 내년 목록 자리에 남긴다(줄 없는 조각 「진단」). 앞서 제대로 받아 둔 내년 목록이 있으면 그대로 둔다.
+      try {
+        const all = (await chrome.storage.local.get("captures")).captures || {};
+        const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
+        const old = all[store]?.parts || {};
+        const keep = sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { rows: p.rows || [], info: p.info }]));
+        await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
+      } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
+      throw e;
     } finally {
       // 연도 칸을 원래대로: 목록을 다시 열어 지금 연도가 처음과 다르면 처음 연도로 조회해 둔다.
       try {
