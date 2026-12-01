@@ -53,7 +53,9 @@ describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", (
   it("이익잉여금처분계산서·배당 권장·내년 예산 칸", () => {
     expect(h).toContain("이익잉여금처분계산서");
     expect(h).toContain("배당 권장");
-    expect(h).toContain('data-q="shareholders"');
+    expect(h).toContain('data-q="sh_0_name"');        // 예전 글 주주도 칸으로 보인다
+    expect(h).toContain('data-q="sh_0_wage"');
+    expect(h).toContain("data-sh-add");
     expect(h).toContain("내년 예산 초안");
     expect(h).toContain('data-q="bg_growth"');
   });

@@ -12,6 +12,8 @@ export const SOURCES = {
   // 0.7.0: 작년 12/31 합계잔액시산표(작년 분개장을 다시 받을지 판단 + 올해 초기이월과 대조). 「지금 모으기」가 이 이름으로 둔다.
   wehago_trial_balance_prev: { label: "위하고 작년 말 시산표", re: /(?!)/ },
   wehago_loans: { label: "위하고 차입금현황", re: /\/smarta\/safm0109\/?(\?|$)/ },
+  // 0.9.5: 고정자산관리대장(SAAS0107). 응답 주소 /smarta/saas0107/allfixlist(예전 확장 NEED 와 같음). 줄마다 자산코드(cd_fixast, 없으면 소계)·취득일·취득가·당기 상각비(mn_ctdepre1).
+  wehago_fixed_assets: { label: "위하고 고정자산관리대장", re: /\/smarta\/saas0107\/allfixlist\/?(\?|$)/ },
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
   // 0.8.0: 신용카드(SAAC0105) 구분 2.매입·자료 2.카드사 목록. 실제 응답 주소 /smarta/saac0105/15/(2026-11-30 확인, 끝 숫자는 화면 조건).
   // 줄마다 전표상태(ty_jungstat: 1 확정가능·2 전표확정·3 확정제외·4 중복전표·5 미추천·6 삭제)와 카드 거래처코드(cd_ctrade). 한 건 상세(/15/번호/)는 받지 않는다.
@@ -25,7 +27,7 @@ export const SOURCES = {
 };
 
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
-export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_opening", "wehago_card"], String(url));
+export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_card"], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.

@@ -1,6 +1,7 @@
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
 import type { Backend, Captures } from "../localstore";
+import type { CashEvent } from "../calc/cashflow";
 import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
 import { buildOwn, type OwnData } from "./fromCalc";
@@ -46,7 +47,8 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
 
 /** onChange: 여기서 바꾼 값(직접 정한 것·최소 보유현금·팀 목표)을 저장하고 이 칸을 다시 계산한 뒤 부른다.
  *  그 값을 쓰는 다른 모든 화면을 다시 그리는 데 쓴다(main.ts → recalc.ts). */
-export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore) {
+/** corpTax: 결산 칸이 만든 법인세·지방소득세·중간예납 납부 일정(예상 출금). */
+export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => []) {
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
@@ -86,7 +88,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 점검 줄(tr[data-check]) 바로 아래 줄에 「건별로 보기」가 있다.
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
-    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes }); }
+    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax() }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
@@ -213,7 +215,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
-    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes }),
+    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax() }),
     fixes: () => fixes,
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */

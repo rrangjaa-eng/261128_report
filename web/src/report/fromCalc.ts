@@ -84,7 +84,7 @@ export const reportMonthOf = (asOf: string) => (asOf === endOfMonth(monthOf(asOf
 /** opts.focus: "month" 이면 월간 보고용 — 이번 달 매출·이익·팀·들고 남을 모두 reportMonthOf(기준일) 한 달로 맞춘다.
  *  기본(본인 확인표·주간)은 이번 달 매출·이익과 지난달 들고 남. */
 /** targets: 팀(부서) id → 그해 매출 목표(원). 본인이 넣는 값. 달 목표 = 1/12, 누계 목표 = 1/12 × 그 달까지 달 수. */
-export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes } = { minCash: null }): OwnData | null {
+export function buildOwn(raw: Captures, today: string, opts: { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[] } = { minCash: null }): OwnData | null {
   const fx = opts.fixes ?? emptyFixes();
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
   const missing: string[] = [];
@@ -195,7 +195,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용보다 낸 돈이 훨씬 많아(선결제 등) 다음 카드 대금에 넣지 않았습니다`); }
   const recCheck = recurring.skipped.filter((x) => x.reason === "check");
   if (recCheck.length) missing.push(`매달 나가던 돈 ${recCheck.length}건은 자금계획의 거래처 없는 지급 줄일 수 있어 예상 출금에 넣지 않았습니다(확인 필요): ${[...new Set(recCheck.map((x) => x.label))].slice(0, 3).join(", ")}`);
-  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...uninvIn, ...lateOut.events, ...recurring.events];
+  // 법인세·지방소득세·중간예납(결산 칸 closing/schedule.ts 가 연말 어림으로 만든 것, 이미 낸 것 빼고).
+  const corpTaxEv = (opts.corpTax ?? []).filter((e) => e.date > asOf);
+  const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...uninvIn, ...lateOut.events, ...recurring.events, ...corpTaxEv];
   // 늦게 들어오는 비용(법인카드·급여 등): 덜 들어온 달은 비용이 적게 보인다 → 맨 위에 알림.
   const late = lateEntries(lines, asOf, prev.lines ?? []);
   for (const m of late.months) if (m.findings.length) {

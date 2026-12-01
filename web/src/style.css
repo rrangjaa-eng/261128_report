@@ -133,6 +133,14 @@ td:first-child { word-break: break-all; }
 .closing-form textarea { max-width: none; }
 .closing-form .meta { display: block; }
 .closing-form .tool-btn { margin-top: 6px; }
+.closing-form.credits-use { border: 0; padding: 0; }
+.closing .use-row { display: flex; flex-wrap: wrap; gap: 0 16px; border-top: 1px dashed var(--line); margin-top: 6px; }
+.closing .use-row .q { margin: 6px 0; }
+.closing .use-row input, .closing .use-row select { max-width: 200px; }
+.closing .sh-row { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 8px; }
+.closing .sh-row legend { font-size: 14px; font-weight: 600; padding: 0 4px; }
+.closing .import { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.closing .import .tool-btn { cursor: pointer; }
 @media (max-width: 480px) { .closing th, .closing td { padding: 6px 4px; } }
 .closing button.law-ok { font: inherit; font-size: 12px; padding: 0 6px; border: 1px solid #8a4b00; color: #8a4b00; background: var(--bg); border-radius: 3px; cursor: pointer; }
 .closing .year { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; padding: 10px 12px; }

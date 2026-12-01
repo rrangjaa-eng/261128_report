@@ -138,6 +138,8 @@ export const WEHAGO_SCREENS = {
   trial_balance: { code: "SACL0104", source: "wehago_trial_balance", label: "위하고 합계잔액시산표" },
   loans: { code: "SAFM0109", source: "wehago_loans", label: "위하고 차입금현황" },
   opening: { code: "SABM0109", source: "wehago_opening", label: "위하고 거래처별초기이월" },
+  // 0.9.5: 법인세 어림의 한 해 감가상각비(화면 기본 = 올해). 예전 확장도 [조회]만 눌러 받았다.
+  fixed_assets: { code: "SAAS0107", source: "wehago_fixed_assets", label: "위하고 고정자산관리대장" },
 };
 
 /** 「지금 모으기」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
@@ -146,6 +148,7 @@ export const STEPS = [
   { id: "trial_balance", label: WEHAGO_SCREENS.trial_balance.label, wehago: true },
   { id: "loans", label: WEHAGO_SCREENS.loans.label, wehago: true },
   { id: "opening", label: WEHAGO_SCREENS.opening.label, wehago: true },
+  { id: "fixed_assets", label: WEHAGO_SCREENS.fixed_assets.label, wehago: true },
   { id: "card", label: "위하고 신용카드(카드사 매입)", wehago: true },
   { id: "journal_prev", label: "위하고 작년 분개장", wehago: true },
   { id: "plan", label: "위하고 자금계획", wehago: true },
@@ -185,6 +188,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
     info.기준일근거 = b.from;
     info.같은때분개장 = journalAt || "";
   }
+  if (id === "fixed_assets") info.기준연도 = String((now ?? new Date()).getFullYear());
   return info;
 }
 
