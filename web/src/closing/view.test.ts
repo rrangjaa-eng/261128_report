@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildClosing } from "./build";
-import { renderClosing } from "./view";
+import { renderClosing, splitSecs, PARTS } from "./view";
 import type { Captures } from "../localstore";
 
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number, nm_remark = "") =>
@@ -98,7 +98,7 @@ describe("이익잉여금·배당 판단", () => {
     const m = buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }, "20261130")!;
     const s = renderClosing(m).slice(renderClosing(m).indexOf('id="c-surplus"'));
     expect(m.advice.verdict).not.toBe("보류");
-    const order = ["<h4>까닭</h4>", "근거: 판단 근거 표", "<h4>함께 본 것</h4>", "이익잉여금처분계산서(안)", "<h4>할 일과 효과</h4>", "정관으로 본 처리 규칙", "쉬운 뜻", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    const order = ["<h4>까닭</h4>", "근거: 판단 근거 표", "<h4>함께 본 것</h4>", "이익잉여금처분계산서(안)", ">할 일과 효과</h4>", "정관으로 본 처리 규칙", "쉬운 뜻", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(s).toContain("= 배당에 쓸 수 있는 현금");
@@ -115,7 +115,7 @@ describe("신용평가 미리보기", () => {
   const cut = (h: string) => { const s = h.slice(h.indexOf('id="c-credit"')); const e = s.indexOf("<h3", 10); return e > 0 ? s.slice(0, e) : s; };
   it("한 줄 결론·까닭·재무 12항목·비재무 11항목·할 일·세무사 확인이 차례로, 영역 다섯 개", () => {
     const s = cut(renderClosing(buildClosing(caps, {}, "20261130")!));
-    const order = ["<h4>까닭</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", "<h4>할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    const order = ["<h4>까닭</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", ">할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     for (const a of ["안정성", "수익성", "현금흐름", "활동성", "성장성"]) expect(s).toContain(a);
@@ -128,5 +128,30 @@ describe("신용평가 미리보기", () => {
   });
   it("일상어(돈·통장·빚·손님)를 쓰지 않는다", () => {
     expect(cut(renderClosing(buildClosing(caps, { cr_lastGrade: "BB+" }, "20261130")!)).replace(/<[^>]+>/g, " ")).not.toMatch(/돈|통장|빚|손님|버틸/);
+  });
+});
+
+describe("단계 안 묶음 나누기(스크롤 줄이기)", () => {
+  it("h3 와 묶음 이름을 적은 h4 마다 나누고, 첫 묶음은 머리 앞 글도 가진다", () => {
+    const ss = splitSecs(`<p>앞</p><h3 id="a">가나다라(설명)</h3><p>1</p><h4>안 나눔</h4><h4 data-sec="근거 표">근거: 표</h4><p>2</p><h3>마바사아: 뒤</h3><p>3</p>`);
+    expect(ss.map((x) => [x.id, x.title])).toEqual([["a", "가나다라"], ["s1", "근거 표"], ["s2", "마바사아"]]);
+    expect(ss[0]!.html).toBe(`<p>앞</p><h3 id="a">가나다라(설명)</h3><p>1</p><h4>안 나눔</h4>`);
+    expect(ss.map((x) => x.html).join("")).toContain("<p>3</p>");
+  });
+  const h = renderClosing(buildClosing(caps, {}, "20261130")!, "tax", `<div class="taxpay"><h3 id="c-pay">낼 세금</h3><p>x</p><h3>납부 일정(두 달)</h3><p>y</p></div>`, "", [], "", { tax: "c-adj" });
+  it("단계마다 묶음 이름 줄이 있고 한 묶음만 보인다. 고른 묶음은 다시 그려도 그대로", () => {
+    for (const [k] of PARTS) {
+      const part = h.slice(h.indexOf(`class="cpart" data-part="${k}"`)).split('class="cpart"')[1]!;
+      const shown = (part.match(/class="csec[^"]*"(?: data-sec-body="[^"]*")?>/g) ?? []).length;
+      expect(shown, k).toBe(1);
+    }
+    expect(h).toMatch(/class="sub-btn" data-sec="c-adj" aria-pressed="true">세무조정</);
+    expect(h).toMatch(/data-sec-body="c-tax" hidden>/);
+    expect(h).toContain(`<div class="csec taxpay" data-sec-body="c-pay">`);
+    expect(h).toContain(`다음: 납부 일정</button>`);
+  });
+  it("머리(결산 숫자 점검·결산할 해)는 한 줄로 접어 두고, 확인할 것이 있으면 그 줄에 적는다", () => {
+    expect(h).toMatch(/<details class="lines chead" data-key="closing-head"><summary>2026년 결산 · [^<]*결산 숫자 점검 (\d+개 통과|<b class="is-warn">\d+개 확인 필요<\/b>)/);
+    expect(h.indexOf("결산 숫자 점검</h4>")).toBeLessThan(h.indexOf('class="csteps-wrap"'));
   });
 });

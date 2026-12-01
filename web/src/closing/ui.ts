@@ -125,6 +125,16 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   /** 주소 #closing/<단계> → 단계(오늘 할 일·다른 화면에서 바로 옴). */
   const partOf = (h: string): Part | null => { const k = /^#closing\/(\w+)/.exec(h)?.[1]; return PARTS.some(([p]) => p === k) ? (k as Part) : null; };
   let part: Part = partOf(location.hash) ?? "tax";
+  /** 단계마다 고른 묶음(다시 그려도 그 묶음에 머문다). */
+  const secs: Partial<Record<Part, string>> = {};
+  const pickSec = (cp: HTMLElement, id: string) => {
+    secs[cp.dataset.part as Part] = id;
+    cp.querySelectorAll<HTMLElement>("[data-sec-body]").forEach((d) => { d.hidden = d.dataset.secBody !== id; });
+    cp.querySelectorAll<HTMLButtonElement>(".sub-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sec === id)));
+    const nav = cp.querySelector<HTMLElement>(".subnav"), on = cp.querySelector<HTMLElement>('.sub-btn[aria-pressed="true"]');
+    if (nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.offsetLeft - nav.offsetLeft - 8); // 좁은 화면: 고른 묶음 이름이 보이게
+    cp.querySelector<HTMLElement>(`[data-sec-body="${id}"]`)?.scrollTo?.(0, 0);
+  };
   const pick = (p: Part) => {
     part = p;
     el.querySelectorAll<HTMLElement>(".cpart").forEach((d) => { d.hidden = d.dataset.part !== part; });
@@ -173,7 +183,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     const next = taxesM?.due.filter((x) => x.state !== "냄").sort((a, b) => a.date.localeCompare(b.date))[0];
     const payNote = next && next.date <= addDays8(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
-    el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote);
+    el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
     requestAnimationFrame(showStep);
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
@@ -281,6 +291,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
+    const sb = t.closest<HTMLButtonElement>("button[data-sec]");
+    if (sb) { pickSec(sb.closest<HTMLElement>(".cpart")!, sb.dataset.sec!); return; }
     // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
     if (t.closest("[data-budget-confirm]") && model) {
       try {
