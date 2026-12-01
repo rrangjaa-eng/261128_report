@@ -6,6 +6,8 @@ import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
 import { renderClosing } from "../closing/view";
 import { groupOf } from "../closing/classify";
+import { statementRows } from "../calc/statement";
+import { normalizeJournal } from "../calc/journal";
 import { renderOwn } from "./views";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
 import { renderIntegrity } from "../view";
@@ -320,10 +322,16 @@ for (const [k, h] of Object.entries(pages)) {
 }
 // 대표 주간: 금요일 출금 합 = 본인 표
 { const h = pages["대표 주간"]; const pj = projectFourWeeks(m.fourWeeks, m.payouts); const r0 = Math.round(pj.payTotal / 1e4), e = Math.floor(r0 / 1e4), r = r0 % 1e4; const want = [e ? e + "억" : "", r ? r.toLocaleString("ko-KR") + "만" : ""].filter(Boolean).join(" "); ok("대표 주간 / 금요일 출금", "합계 = 본인 확인표 나갈 돈 합계", h.replace(/<[^>]+>/g, " ").includes(want), fmt(pj.payTotal) + " → " + want); }
-// 대표 월간·연간: 올해 누계 이익이 시산표 영업이익과 같은 글자로 찍힘
+// 대표 월간·연간: 누계 매출·이익이 시산표와 같은 글자로 찍힘. 월간 누계는 그 달 말까지이므로 시산표에서 그 뒤 분개장 줄을 뺀 값과 견준다.
 {
+  const text = (k: string) => (pages[k] ?? "").replace(/<[^>]+>/g, " ");
   const opTB = revTB - cogsTB - sgaTB;
-  for (const k of ["대표 월간", "대표 연간"]) { const text = (pages[k] ?? "").replace(/<[^>]+>/g, " "); ok(`${k} / 이익`, "올해 누계 매출·이익 = 시산표(억·만 원 표기)", text.includes(eok(opTB)) && text.includes(eok(revTB)), `${eok(revTB)} / ${eok(opTB)}`); }
+  ok("대표 연간 / 이익", "올해 누계 매출·이익 = 시산표(억·만 원 표기)", text("대표 연간").includes(eok(opTB)) && text("대표 연간").includes(eok(revTB)), `${eok(revTB)} / ${eok(opTB)}`);
+  const ym = mm.monthSales.month.replace("-", ""), end = `${ym}${new Date(+ym.slice(0, 4), +ym.slice(4), 0).getDate()}`;
+  const st = statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, normalizeJournal(inp.journalRows).lines, end < T ? end : T);
+  const sec = (x: string) => S((st ?? []).filter((r) => r.section === x).map((r) => r.amount));
+  const rev = sec("매출"), op = rev - sec("원가") - sec("판관비");
+  ok("대표 월간 / 이익", "그 달 말까지 누계 매출·이익 = 시산표에서 그 뒤 전표를 뺀 값(억·만 원 표기)", st ? text("대표 월간").includes(eok(op)) && text("대표 월간").includes(eok(rev)) : null, st ? `${eok(rev)} / ${eok(op)}` : "시산표 없음");
 }
 // ════ 결산 ════
 {

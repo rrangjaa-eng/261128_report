@@ -66,7 +66,9 @@ export interface MonthInOut extends Completeness { month: string; inItems: FlowI
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
 /** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
 /** noPlan: 그 달 자금계획 줄이 하나도 없음(잔액은 앞 달 그대로라 '계획 없음'으로 보인다). */
-export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean }
+export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean;
+  /** 그 달 말 정기예금·적금 잔액(장부). 달말 잔액(end)에는 없고, 「정기예금 포함」으로 따로 보인다. 지난 달에만. */
+  depositEnd?: Won }
 
 /** 7. 팀별 실적 대 목표. 팀 = 분개장 부서 코드. 목표는 본인이 넣은 한 해 매출 목표(달마다 1/12).
  *  profit: 그 부서의 매출 − 원가 − 판관비(급여 포함, 장부 감가상각 그대로). 모르면 null. */
@@ -187,5 +189,21 @@ export interface ReportModel {
   edited?: Set<string>;
   /** 6개월 전망(sixMonths)에 넣은 입출금 건별. 달별 합 = sixMonths 의 들어올·나갈 돈. */
   forecastLines?: ForecastLine[];
+  /** 작년 손익(작년 분개장, 결산 대체 전표를 뺀 장부 값). same = 작년 1월~올해와 같은 달까지. 작년 분개장이 없으면 null. */
+  prevYear?: PrevYear | null;
+  /** 받을 돈 전체(장부 외상매출금 잔액). 초기이월이 없어 모르면 null. */
+  arTotal?: Won | null;
+  /** 빌린 돈(위하고 차입금현황, 잔액 있는 것). expired: 만기가 지났는데 잔액이 남음(전망에 상환 없음). */
+  loans?: Loan[];
+  /** 결산표(재무상태표·손익계산서): 위하고 합계잔액시산표의 계정별 잔액(기준일이 다르면 분개장으로 그 사이를 더하고 뺌). 결산 전 장부 값. */
+  statement?: Statement | null;
   planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;
 }
+
+export interface PLSum { revenue: Won; cost: Won; nonOpIncome: Won; nonOpExpense: Won }
+export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: string } }
+export interface Loan { name: string; balance: Won; due: string | null; expired: boolean; kind: string }
+export type StatementSection = "유동자산" | "비유동자산" | "유동부채" | "비유동부채" | "자본" | "매출" | "원가" | "판관비" | "영업외수익" | "영업외비용" | "법인세";   // closing/classify.ts Group 과 같음
+/** amount: 그 구분의 정상 방향이 +(자산·비용 = 차변, 부채·자본·매출·영업외수익 = 대변). 차감 계정(감가상각누계액 등)은 −. */
+export interface StatementRow { code: string; name: string; section: StatementSection; amount: Won }
+export interface Statement { asOf: string; rows: StatementRow[]; /** 작년 말(작년 12/31 시산표) 자산·부채 총계. 없으면 null. */ prevEnd?: { assets: Won; liabilities: Won } | null }

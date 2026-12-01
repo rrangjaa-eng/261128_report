@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { prevYearPL, statementRows, trialTotals } from "./statement";
+import type { JournalLine } from "./journal";
+
+const L = (date: string, voucher: string, account: string, debit: number, credit: number): JournalLine =>
+  ({ date, voucher, account, accountName: account, debit, credit } as unknown as JournalLine);
+const T = (cd: string, name: string, llp: number, rrp: number) => ({ cd_acctit: cd, nm_acctitpr: name, llp, rrp });
+const trial = [
+  T("10300", "보통예금", 1000, 0), T("10800", "외상매출금", 500, 0), T("", "유동자산 계", 1500, 0),
+  T("20800", "차량운반구", 300, 0), T("20900", "감가상각누계액", 0, 100),
+  T("25300", "미지급금", 0, 400), T("29300", "장기차입금", 0, 600),
+  T("33100", "자본금", 0, 200), T("37500", "이월이익잉여금", 0, 100),
+  T("40100", "매출", 0, 900), T("45101", "행사외주비", 300, 0), T("45102", "행사외주비 세목", 100, 0), T("80200", "직원급여", 100, 0),
+];
+const sum = (rows: { section: string; amount: number }[], ...ss: string[]) => rows.filter((r) => ss.includes(r.section)).reduce((a, r) => a + r.amount, 0);
+
+describe("결산표(시산표 잔액)", () => {
+  it("시산표 기준일 = 보고 기준일이면 잔액 그대로, 소계 줄은 빼고 세목은 계정으로 묶는다", () => {
+    const rows = statementRows(trial, "20261201", [], "20261201")!;
+    expect(sum(rows, "유동자산")).toBe(1500);
+    expect(rows.find((r) => r.code === "20900")!.amount).toBe(-100);   // 차감 계정은 −
+    expect(rows.find((r) => r.code === "45100")!.amount).toBe(400);
+    expect(rows.some((r) => r.code === "45102")).toBe(false);
+  });
+  it("자산 − 부채 − 자본 계정 = 손익(세전 이익)", () => {
+    const rows = statementRows(trial, "20261201", [], "20261201")!;
+    const bs = sum(rows, "유동자산", "비유동자산") - sum(rows, "유동부채", "비유동부채") - sum(rows, "자본");
+    const pl = sum(rows, "매출") - sum(rows, "원가") - sum(rows, "판관비") + sum(rows, "영업외수익") - sum(rows, "영업외비용");
+    expect(bs).toBe(400); expect(pl).toBe(400);
+  });
+  it("보고 기준일이 시산표보다 앞이면 그 사이 분개장 줄을 뺀다(뒤면 더한다)", () => {
+    const lines = [L("20261201", "1", "10800", 200, 0), L("20261201", "1", "40100", 0, 200), L("20261130", "9", "40100", 0, 50)];
+    const back = statementRows(trial, "20261201", lines, "20261130")!;
+    expect(back.find((r) => r.code === "40100")!.amount).toBe(700);
+    expect(back.find((r) => r.code === "10800")!.amount).toBe(300);
+    const fwd = statementRows(trial, "20261130", lines, "20261201")!;
+    expect(fwd.find((r) => r.code === "40100")!.amount).toBe(1100);
+  });
+  it("시산표가 없거나 기준일을 모르면 null", () => {
+    expect(statementRows(null, "20261201", [], "20261201")).toBeNull();
+    expect(statementRows(trial, null, [], "20261201")).toBeNull();
+  });
+  it("작년 말 자산·부채 총계", () => {
+    expect(trialTotals(trial)).toEqual({ assets: 1700, liabilities: 1000 });
+    expect(trialTotals(null)).toBeNull();
+  });
+});
+
+describe("작년 손익(작년 분개장)", () => {
+  const lines = [
+    L("20250310", "1", "40100", 0, 1000), L("20250310", "1", "10800", 1100, 0),
+    L("20250320", "2", "45100", 600, 0), L("20250620", "3", "80200", 100, 0),
+    L("20251215", "4", "40100", 0, 500), L("20251220", "5", "90100", 0, 10), L("20251221", "6", "93100", 30, 0),
+    // 결산 대체 전표: 손익 계정을 0으로 지우고 잉여금으로
+    L("20251231", "99", "40100", 1500, 0), L("20251231", "99", "45100", 0, 600), L("20251231", "99", "37500", 0, 900),
+  ];
+  it("자본 계정 줄이 낀 전표는 통째로 빼고 손익 계정을 더한다", () => {
+    expect(prevYearPL(lines, "20251231")).toEqual({ revenue: 1500, cost: 700, nonOpIncome: 10, nonOpExpense: 30 });
+  });
+  it("until 날까지만", () => {
+    expect(prevYearPL(lines, "20251201")).toEqual({ revenue: 1000, cost: 700, nonOpIncome: 0, nonOpExpense: 0 });
+  });
+});

@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState } from "./docs";
-import { payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
+import { expectedCarry, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
@@ -34,10 +34,10 @@ export function reconcile(ceo: Figure[], mg: Figure[]): Recon[] {
 export function refLabel(r: string): string {
   const m = (re: RegExp) => re.exec(r);
   if (r === "pay") return "금요일 출금 합계";
-  if (r === "ar") return "밀린 돈 합계";
+  if (r === "ar") return "연체 매출채권 합계";
   if (r === "sales") return "매출";
   if (r === "fw-low") return "4주 중 가장 적은 잔액";
-  if (r === "inout") return "지난달 들어온·나간 돈";
+  if (r === "inout") return "지난달 입금·출금";
   if (r === "profit-month") return "이달 이익";
   if (r === "profit-ytd") return "올해 누계 이익";
   if (r === "o-dept") return "팀 이익(올해)";
@@ -47,11 +47,11 @@ export function refLabel(r: string): string {
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
   if ((x = m(/^payg-(.+)$/))) return `출금 묶음(자금항목 ${x[1]})`;
   if ((x = m(/^(pay|req)-(.+)$/))) return `출금 ${x[2]}`;
-  if ((x = m(/^ar-(.+)$/))) return `밀린 돈 ${x[1]}`;
+  if ((x = m(/^ar-(.+)$/))) return `연체 매출채권 ${x[1]}`;
   if (r === "inv") return "계산서 미발행 합계";
   if ((x = m(/^inv-(.+)$/))) return `계산서 ${x[1]}`;
-  if ((x = m(/^in-(.+)$/))) return `들어온 돈 ${x[1]}`;
-  if ((x = m(/^out-(.+)$/))) return `나간 돈 ${x[1]}`;
+  if ((x = m(/^in-(.+)$/))) return `입금 ${x[1]}`;
+  if ((x = m(/^out-(.+)$/))) return `출금 ${x[1]}`;
   if ((x = m(/^team-(.+)$/))) return `팀 실적 ${x[1]}`;
   if ((x = m(/^proj-(.+)$/))) return `프로젝트 ${x[1]}`;
   return r;
@@ -88,7 +88,7 @@ const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_00
 /** 자금 줄 하나(4주·6개월 근거). */
 interface CashRow { date: string; kind: "들어옴" | "나감"; label: string; src: string; amount: Won }
 
-/** 날짜 순 입출금 줄로 잔액을 다시 낸다. 기간(구간)마다 끝 잔액·들어올·나갈 돈과 가장 적은 날. */
+/** 날짜 순 입출금 줄로 잔액을 다시 낸다. 기간(구간)마다 끝 잔액·입금·출금 예정과 가장 적은 날. */
 function runCash(opening: Won, rows: CashRow[], spans: { from: string; to: string }[]) {
   let bal = opening;
   let low = { date: spans[0]?.from ?? "", balance: opening };
@@ -112,9 +112,9 @@ function runCash(opening: Won, rows: CashRow[], spans: { from: string; to: strin
 }
 
 function cashTable(sp: ReturnType<typeof runCash>["spans"][number], head: string, endRef: string | null, open = false): string {
-  const rows = sp.lines.map(({ row, bal }) => `<tr><td class="nowrap">${md(row.date)}</td><td>${row.kind === "들어옴" ? "들어올 돈" : "나갈 돈"}</td><td>${esc(row.label)}<span class="sub">${esc(row.src)}</span></td>${n(row.kind === "들어옴" ? w(row.amount) : "")}${n(row.kind === "나감" ? w(row.amount) : "")}${n(bal == null ? "" : w(bal))}</tr>`);
+  const rows = sp.lines.map(({ row, bal }) => `<tr><td class="nowrap">${md(row.date)}</td><td>${row.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(row.label)}<span class="sub">${esc(row.src)}</span></td>${n(row.kind === "들어옴" ? w(row.amount) : "")}${n(row.kind === "나감" ? w(row.amount) : "")}${n(bal == null ? "" : w(bal))}</tr>`);
   const endCell = endRef ? fig(endRef, sp.end) : w(sp.end);
-  return `<details class="mg-fold"${open ? " open" : ""}><summary><span>${head}</span><span class="mg-sum">들어올 ${w(sp.in)} · 나갈 ${w(sp.out)} · 끝 잔액 ${w(sp.end)}</span></summary>${g(["날짜", "구분", "내용", "들어올 돈|n", "나갈 돈|n", "그날 끝 잔액|n"], rows, `<tr><th colspan="3">${sp.lines.length}건 · 끝 잔액</th>${n(w(sp.in))}${n(w(sp.out))}${n(endCell)}</tr>`)}</details>`;
+  return `<details class="mg-fold"${open ? " open" : ""}><summary><span>${head}</span><span class="mg-sum">들어올 ${w(sp.in)} · 나갈 ${w(sp.out)} · 끝 잔액 ${w(sp.end)}</span></summary>${g(["날짜", "구분", "내용", "입금 예정|n", "출금 예정|n", "그날 끝 잔액|n"], rows, `<tr><th colspan="3">${sp.lines.length}건 · 끝 잔액</th>${n(w(sp.in))}${n(w(sp.out))}${n(endCell)}</tr>`)}</details>`;
 }
 
 /** 예상 입출금(잔액에 넣지 않는 것)을 더한 가장 적은 날. 대표 보고(derive)와 같은 규칙: 예상은 그날 확정 움직임 뒤에 더한다. */
@@ -183,23 +183,23 @@ function weekCash(m: ReportModel, st: ViewState): string {
   const from = fw.weeks[0]?.from ?? fw.payDate, to = fw.weeks.at(-1)?.to ?? fw.payDate;
   const lowE = lowWithExpected(fw.opening, rows, exp, from, to);
   const lowV = fw.expected.length ? Math.min(r.low.balance, lowE.balance) : r.low.balance;
-  parts.push(sub(1, "날짜별 들어올·나갈 돈(자금계획)", tbl +
+  parts.push(sub(1, "날짜별 입금·출금 예정(자금계획)", tbl +
     remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${w(r.low.balance)}원${fw.expected.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${w(lowE.balance)}원` : ""} → 대표 보고 금액 ${fig("fw-low", lowV)}원.${m.minCash ? ` 최소 보유현금 ${w(m.minCash)}원.` : ""}` +
       (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${flowGap.length}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : ""))));
   parts.push(sub(2, `예상 입출금(자금계획에 아직 없음, 잔액에 넣지 않음) ${exp.length}건`,
-    g(["날짜", "구분", "내용", "금액|n"], exp.sort((a, b) => a.date.localeCompare(b.date)).map((e) => `<tr><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "들어올 돈" : "나갈 돈"}</td><td>${esc(e.label)}</td>${n(w(e.amount))}</tr>`),
+    g(["날짜", "구분", "내용", "금액|n"], exp.sort((a, b) => a.date.localeCompare(b.date)).map((e) => `<tr><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}</td>${n(w(e.amount))}</tr>`),
       exp.length ? `<tr><th colspan="3">들어올 ${w(sumOf(exp.filter((e) => e.kind === "들어옴")))} · 나갈</th>${n(w(sumOf(exp.filter((e) => e.kind === "나감"))))}</tr>` : "")));
   if (m.planChanges?.length) parts.push(sub(3, `지난주 보고보다 바뀐 일정 ${m.planChanges.length}건(전부)`,
-    g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges.map((x) => `<tr><td>${x.kind === "들어옴" ? "들어올 돈" : "나갈 돈"}</td><td>${esc(x.label)}</td>${n(w(x.before))}${n(w(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${w(Math.abs(x.diff))}`)}</tr>`))));
+    g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges.map((x) => `<tr><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}</td>${n(w(x.before))}${n(w(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${w(Math.abs(x.diff))}`)}</tr>`))));
   return parts.join("");
 }
 
 function receivables(m: ReportModel): string {
   const od = m.overdue;
-  const a = sub(0, `받기로 한 날이 지난 돈 ${od.length}건`, g(["거래처", "받기로 한 날", "지난 날|n", "근거", "금액|n"], od.map((r) =>
+  const a = sub(0, `입금 예정일이 지난 매출채권 ${od.length}건`, g(["거래처", "입금 예정일", "지난 날|n", "근거", "금액|n"], od.map((r) =>
     `<tr><td>${ref(`ar-${r.id}`, esc(r.client))}<span class="sub">${esc(r.key ?? r.id)}</span></td><td class="nowrap">${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}<td>${evCheck(m.evidence[`ar-${r.id}`], r.amount)}${evList(m, `ar-${r.id}`)}</td>${n(fig(`ar-${r.id}`, r.amount) + edMark(m, "ar", r.key, "amount", "drop"))}</tr>`),
     `<tr><th colspan="4">합계 ${od.length}건</th>${n(fig("ar", sumOf(od)))}</tr>`) +
-    remark("받기로 한 날: 자금계획 입금 예정일, 없으면 그 거래처가 지금까지 돈을 받은 평균 날수로 어림한 날. 근거 전표는 매출(외상) 전표, 일부 받은 것은 받은 만큼 뺀 줄."));
+    remark("입금 예정일: 자금계획 입금 예정일, 없으면 그 거래처가 지금까지 입금해 온 평균 날수로 어림한 날. 근거 전표는 매출(외상) 전표, 일부 받은 것은 받은 만큼 뺀 줄."));
   const inv = m.monthSales.invoicesDue;
   const b = sub(1, `계산서 아직 안 낸 것 ${inv.length}건`, g(["프로젝트", "계산서 낼 날", "금액(견적)|n"], inv.map((v) =>
     `<tr><td>${ref(`inv-${v.id}`, esc(v.client))}</td><td class="nowrap">${dot(v.date)}${edMark(m, "inv", v.id, "date")}</td>${n((v.amount == null ? "견적 없음" : fig(`inv-${v.id}`, v.amount)) + edMark(m, "inv", v.id, "amount", "drop"))}</tr>`),
@@ -227,16 +227,16 @@ function monthInOut(m: ReportModel): string {
   const start = end - inS + outS + dep;
   const items = (xs: typeof lm.inItems, pre: "in" | "out") => xs.map((x) =>
     `<tr><td>${ref(`${pre}-${x.id}`, esc(x.label))}</td><td>${evCheck(m.evidence[`${pre}-${x.id}`], x.amount)}${evList(m, `${pre}-${x.id}`)}</td>${n(fig(`${pre}-${x.id}`, x.amount))}</tr>`);
-  return sub(0, `${month(lm.month)} 돈 흐름${lm.complete ? "" : "(마감 전)"}`, g(["달초 잔액|n", "들어온 돈|n", "나간 돈|n", "정기예금 넣음(−뺌)|n", "달말 잔액|n"],
+  return sub(0, `${month(lm.month)} 자금 수지${lm.complete ? "" : "(마감 전)"}`, g(["월초 잔액|n", "입금|n", "출금|n", "정기예금 예치(−해지)|n", "월말 잔액|n"],
       [`<tr>${n(w(start))}${n(fig("inout", inS))}${n(fig("inout", outS))}${n(w(dep))}${n(fig(`flow-${lm.month}`, end))}</tr>`]) +
-      remark("달말 잔액: 분개장 현금·예금 계정 잔액. 달초 잔액 = 달말 − 들어온 + 나간 + 정기예금 넣은 돈. 계좌끼리 옮긴 돈은 뺌.")) +
-    sub(1, `들어온 돈 ${lm.inItems.length}줄`, g(["거래처(상대 계정)", "근거", "금액|n"], items(lm.inItems, "in"), `<tr><th colspan="2">합계</th>${n(w(inS))}</tr>`)) +
-    sub(2, `나간 돈 ${lm.outItems.length}줄`, g(["거래처(상대 계정)", "근거", "금액|n"], items(lm.outItems, "out"), `<tr><th colspan="2">합계</th>${n(w(outS))}</tr>`));
+      remark("월말 잔액: 분개장 현금·예금 계정 잔액. 월초 잔액 = 월말 − 입금 + 출금 + 정기예금 예치액. 계좌 간 이체는 뺌.")) +
+    sub(1, `입금 ${lm.inItems.length}줄`, g(["거래처(상대 계정)", "근거", "금액|n"], items(lm.inItems, "in"), `<tr><th colspan="2">합계</th>${n(w(inS))}</tr>`)) +
+    sub(2, `출금 ${lm.outItems.length}줄`, g(["거래처(상대 계정)", "근거", "금액|n"], items(lm.outItems, "out"), `<tr><th colspan="2">합계</th>${n(w(outS))}</tr>`));
 }
 
 const src = (l: ForecastLine) => `${l.source}${l.source === "자금계획" ? ` ${l.key.replace(/^t:/, "거래처 ").replace(/^item:/, "항목 ")}` : ""}`;
 
-/** 앞으로 달마다: 6개월 전망 입출금 건별을 오늘 잔액부터 더해 달말 잔액을 다시 낸다. */
+/** 앞으로 달마다: 6개월 전망 입출금 건별을 오늘 잔액부터 더해 월말 잔액을 다시 낸다. */
 function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number, lowRef: boolean): string {
   if (!ms.length) return sub(idx, title, `<p class="plain">자금계획 없음.</p>`);
   const fl = m.forecastLines;
@@ -253,19 +253,20 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   const tbl = shown.map((s) => cashTable(s, `${month(s.to.slice(0, 7), y)}`, `flow-${s.to.slice(0, 7)}`)).join("");
   // 대표 보고와 같은 달 합인지(같은 원자료) 확인
   const gap = shown.filter((s) => { const f = m.sixMonths.find((x) => x.month === s.to.slice(0, 7)); return !f || Math.abs(f.in - s.in) > 0.5 || Math.abs(f.out - s.out) > 0.5; });
-  // 가장 적은 달(대표 보고 규칙: 달말 잔액 · 예상까지 넣은 달말 잔액 중 적은 것)
+  // 가장 적은 달(대표 보고 규칙: 월말 잔액 · 예상까지 넣은 월말 잔액 중 적은 것)
   let low = "";
   if (lowRef) {
     const ends = shown.map((s) => ({ month: s.to.slice(0, 7), end: s.end }));
     const lowM = ends.reduce((a, f) => (f.end < a.end ? f : a));
-    const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })));
+    // 보일 달보다 앞 달(예: 내년 달만 볼 때 올해 12월)에 쌓인 예상도 이어 받는다(대표 보고와 같게).
+    const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })), expectedCarry(m.sixMonths, ms[0]?.month));
     const hasExp = ex.some((f) => f.endExp !== f.end);
     const lowE = hasExp ? ex.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
     low = remark(`가장 적은 달: ${month(lowM.month, y)} 말 ${w(lowM.end)}원${lowE ? `, 예상 입출금까지 넣으면 ${month(lowE.month, y)} 말 ${w(lowE.endExp)}원` : ""} → 대표 보고 금액 ${fig(`flow-${lowM.month}`, Math.min(lowM.end, lowE?.endExp ?? Infinity))}원.`);
   }
   const expRows = ms.filter((f) => f.expIn || f.expOut).map((f) => `<tr><td>${month(f.month, y)}</td>${n(w(f.expIn))}${n(w(f.expOut))}</tr>`);
   return sub(idx, title, tbl + low +
-    (expRows.length ? g(["달", "예상 들어올 돈|n", "예상 나갈 돈|n"], expRows) + remark("예상: 자금계획에 아직 없는 입금(미수)·지급(남은 예산·정기 지출·기간 중 세금). 잔액에는 넣지 않음.") : "") +
+    (expRows.length ? g(["달", "예상 입금|n", "예상 출금|n"], expRows) + remark("예상: 자금계획에 아직 없는 입금(미수)·지급(남은 예산·정기 지출·기간 중 세금). 잔액에는 넣지 않음.") : "") +
     remark(`출발: 오늘(${dot(m.asOf)}) 잔액 ${w(m.fourWeeks.opening)}원. 자금계획 줄 + 자금계획에 없는 대출 만기·세금.` +
       (gap.length ? `<br><span class="warn">대표 보고 달별 합과 다른 달: ${gap.map((s) => month(s.to.slice(0, 7), y)).join(", ")}.</span>` : "")));
 }
@@ -276,7 +277,7 @@ function profitBasis(m: ReportModel, idx: number, withMonth: boolean): string {
   const p = m.profit;
   const revM = m.trades.sales.reduce((s, t) => s + t.month, 0), revY = m.trades.sales.reduce((s, t) => s + t.ytd, 0);
   const costM = m.costAccounts.reduce((s, a) => s + a.month, 0), costY = m.costAccounts.reduce((s, a) => s + a.ytd, 0);
-  const cols = ["계정과목", ...(withMonth ? [`${esc(p.month.label)}|n`] : []), "올해 누계|n"];
+  const cols = ["계정과목", ...(withMonth ? [`${esc(p.month.label)}|n`] : []), `${esc(p.ytd.label)}|n`];
   const cell = (mo: Won, yt: Won) => (withMonth ? n(w(mo)) : "") + n(w(yt));
   const acc = m.costAccounts.map((a) => `<tr><td>${esc(a.name)}<span class="sub">${esc(a.code)}</span></td>${cell(a.month, a.ytd)}</tr>`);
   const depNote = `감가상각비: 장부 ${w(p.ytd.depreciation)}원(올해), 이달 ${w(p.month.depreciation)}원 — 위 비용 계정에 들어 있음.`;
@@ -316,7 +317,7 @@ function yearPL(m: ReportModel): string {
   const p = m.profit;
   const rows = m.plMonths.map((x) => `<tr><td>${month(x.month)}</td>${n(w(x.revenue))}${n(w(x.cost))}${n(w(x.revenue - x.cost))}</tr>`);
   const rev = m.plMonths.reduce((s, x) => s + x.revenue, 0), cost = m.plMonths.reduce((s, x) => s + x.cost, 0);
-  return sub(0, "달마다 손익", g(["달", "매출|n", "비용(감가상각 빼고)|n", "감가상각 전 이익|n"], rows,
+  return sub(0, "월별 손익", g(["달", "매출|n", "비용(감가상각 빼고)|n", "감가상각 전 이익|n"], rows,
     `<tr><th>합계</th>${n(w(rev))}${n(w(cost))}${n(w(rev - cost))}</tr><tr><th>감가상각비(올해)</th>${n("")}${n(w(p.ytd.depreciation))}${n("")}</tr><tr><th>이익</th>${n("")}${n("")}${n(fig("profit-ytd", rev - cost - p.ytd.depreciation))}</tr>`) +
     remark("분개장 달별 매출·원가·판관비. 이익 = 매출 합 − 비용 합 − 감가상각비."));
 }
@@ -324,8 +325,8 @@ function yearPL(m: ReportModel): string {
 function yearPast(m: ReportModel): string {
   const y = m.asOf.slice(0, 4);
   const rows = m.yearMonths.map((f) => `<tr><td>${month(f.month, y)}${f.complete ? "" : "*"}</td>${n(w(f.in))}${n(w(f.out))}${n(w(f.deposit ?? 0))}${n(m.sixMonths.some((s) => s.month === f.month) ? w(f.end) : fig(`flow-${f.month}`, f.end))}</tr>`);
-  return sub(0, `${y}년 지난 달(장부)`, g(["달", "들어온 돈|n", "나간 돈|n", "정기예금 넣음|n", "달말 잔액|n"], rows) +
-    remark("분개장 현금·예금 계정. 달말 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값. * 마감 전."));
+  return sub(0, `${y}년 지난 달(장부)`, g(["달", "입금|n", "출금|n", "정기예금 예치|n", "월말 잔액|n"], rows) +
+    remark("분개장 현금·예금 계정. 월말 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값. * 마감 전."));
 }
 
 function projectsAll(m: ReportModel, ps: Project[], idx: number, title: string): string {
@@ -399,8 +400,8 @@ export interface MgmtDoc { html: string; rec: Recon[] }
 
 /** 대표 보고 질문 한 줄 = 항목: 대표 보고 금액 | 근거 합계 | 일치. */
 const KEYS: Record<MgmtScreen, [string, string][]> = {
-  week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 밀린 돈"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
-  month: [["inout", "1. 지난달 들어온·나간 돈"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 올해 이익"], ["sales", "2. 이달 매출"], ["ar", "4. 밀린 돈"]],
+  week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 연체 매출채권"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
+  month: [["inout", "1. 지난달 입금·출금"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 누계 이익"], ["sales", "2. 이달 매출"], ["ar", "3. 입금 예정일이 지난 매출채권"]],
   year: [["profit-ytd", "1. 올해 이익"]],
   team: [],
 };
@@ -411,7 +412,7 @@ function gist(screen: MgmtScreen, rec: Recon[], m: ReportModel): string {
     ? bad.length ? `<p class="gist-line mg-bad"><b>대표 보고 숫자 ${rec.length}개 중 ${bad.length}개가 근거와 어긋남.</b> 붙임 1에서 확인. 고치기 전에는 인쇄하지 않음.</p>`
       : `<p class="gist-line">대표 보고 숫자 ${rec.length}개를 모두 아래 근거 합계와 원 단위로 대조했고 <b>모두 일치</b>합니다.</p>`
     : `<p class="gist-line">대조할 대표 보고 숫자가 없음.</p>`;
-  const rows = KEYS[screen].flatMap(([k, label]) => rec.filter((r) => r.ref === k).map((r) => `<tr${r.ok ? "" : ` class="strong"`}><td>${k === "inout" ? `1. 지난달 ${Math.abs(r.ceo - m.lastMonth.inTotal) < 0.5 ? "들어온" : "나간"} 돈` : label}</td>${n(w(r.ceo))}${n(r.mgmt == null ? "근거 없음" : w(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`));
+  const rows = KEYS[screen].flatMap(([k, label]) => rec.filter((r) => r.ref === k).map((r) => `<tr${r.ok ? "" : ` class="strong"`}><td>${k === "inout" ? `1. 지난달 ${Math.abs(r.ceo - m.lastMonth.inTotal) < 0.5 ? "입금" : "출금"}` : label}</td>${n(w(r.ceo))}${n(r.mgmt == null ? "근거 없음" : w(r.mgmt))}<td>${r.ok ? "일치" : "<b>어긋남</b>"}</td></tr>`));
   return head + (rows.length ? g(["대표 보고 항목", "대표 보고|n", "근거 합계|n", "대조"], rows) : "");
 }
 
@@ -427,16 +428,15 @@ function finish(screen: MgmtScreen, m: ReportModel, ctx: MgmtCtx, o: { kind: str
 export function renderMgmtWeek(m: ReportModel, st: ViewState, ctx: MgmtCtx): MgmtDoc {
   const end = m.fourWeeks.weeks.at(-1)?.to ?? m.fourWeeks.payDate;
   return finish("week", m, ctx, { kind: "경영-주간", title: "주간 경영관리 보고(대표 보고 근거)", period: `${dot(m.fourWeeks.weeks[0]?.from ?? m.asOf)} ~ ${dot(end)} (4주)`,
-    body: () => item(1, `${day(m.fourWeeks.payDate)} 출금`, weekPay(m, st)) + item(2, "앞으로 4주 돈", weekCash(m, st)) + item(3, "받을 돈", receivables(m)) + item(4, "이번 달 매출", salesBasis(m, 0)) });
+    body: () => item(1, `${day(m.fourWeeks.payDate)} 출금`, weekPay(m, st)) + item(2, "향후 4주 자금", weekCash(m, st)) + item(3, "매출채권", receivables(m)) + item(4, "이번 달 매출", salesBasis(m, 0)) });
 }
 
 export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   const lm = m.lastMonth, y = m.asOf.slice(0, 4);
   return finish("month", m, ctx, { kind: "경영-월간", title: `${y}년 ${month(lm.month)} 경영관리 보고(대표 보고 근거)`, period: `${dot(`${lm.month}-01`)} ~ ${dot(monthLast(lm.month) < m.asOf ? monthLast(lm.month) : m.asOf)}`,
-    body: () => item(1, "돈", monthInOut(m) + (m.past ? sub(3, "앞으로 6개월(자금계획 건별)", `<p class="plain">${PAST_NOTE}</p>`) : monthsBasis(m, m.sixMonths, "앞으로 6개월(자금계획 건별)", 3, true))) +
-      item(2, "이익", profitBasis(m, 0, true) + salesBasis(m, 1) + teamBasis(m, 2, false)) +
-      item(3, "팀별 실적", teamBasis(m, 0, true)) +
-      item(4, "받을 돈", receivables(m)) });
+    body: () => item(1, "자금", monthInOut(m) + (m.past ? sub(3, "앞으로 6개월(자금계획 건별)", `<p class="plain">${PAST_NOTE}</p>`) : monthsBasis(m, m.sixMonths, "앞으로 6개월(자금계획 건별)", 3, true))) +
+      item(2, "이익", profitBasis(m, 0, true) + salesBasis(m, 1) + teamBasis(m, 2, true)) +
+      item(3, "매출채권", receivables(m)) });
 }
 
 export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
@@ -444,8 +444,9 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   const rest = m.sixMonths.filter((f) => f.month.startsWith(y));
   return finish("year", m, ctx, { kind: "경영-연간", title: `${y}년 연간 경영관리 보고(대표 보고 근거)`, period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
     body: () => item(1, "실적", yearPL(m) + profitBasis(m, 1, true) + teamBasis(m, 2, false)) +
-      item(2, "돈", yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, false) : "") + monthsBasis(m, m.nextYear, "내년 상반기(자금계획 건별)", 2, true)) +
-      item(3, "프로젝트 수익률", projectsAll(m, m.projects, 0, `프로젝트 전체 ${m.projects.length}개`) + profitGapBasis(m, 1)) });
+      item(2, "자금", yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, false) : "") + monthsBasis(m, m.nextYear, "내년(자금계획 건별)", 2, true)) +
+      item(3, "프로젝트 이익", projectsAll(m, m.projects, 0, `프로젝트 전체 ${m.projects.length}개`) + profitGapBasis(m, 1)) +
+      item(4, "매출채권(대표 보고 2항 다.)", receivables(m)) });
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {

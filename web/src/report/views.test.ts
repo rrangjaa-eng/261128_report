@@ -39,7 +39,7 @@ describe("보고 화면 시안", () => {
     expect(payoutsOf(m, s).filter((p) => p.checked)).toHaveLength(m.payouts.length);
   });
 
-  it("가짜 숫자끼리 맞다: 팀 합 = 이번 달 매출, 근거 전표 합 = 그 숫자, 달말 잔액 이어짐", () => {
+  it("가짜 숫자끼리 맞다: 팀 합 = 이번 달 매출, 근거 전표 합 = 그 숫자, 월말 잔액 이어짐", () => {
     const m = makeSample();
     expect(m.teams.reduce((a, t) => a + t.actualMonth, 0)).toBe(m.monthSales.sales);
     expect(m.teams.reduce((a, t) => a + t.actualYtd, 0)).toBe(m.profit.ytd.revenue);
@@ -80,7 +80,7 @@ describe("보고 화면 시안", () => {
     m.fourWeeks.expected[0] = { ...m.fourWeeks.expected[0]!, cat: "세금", how: "장부 예수금 잔액 100원." };
     const pl = renderOwn(m, st(), "pl"), cash = renderOwn(m, st(), "cash");
     expect(pl).toContain("(잠정)");
-    expect(pl).toContain("이익(영업이익)");
+    expect(pl).toContain("영업이익");
     expect(pl).toMatch(/세전 이익<\/th><td class="n">[\d,−]+<\/td>/);
     expect(pl).toContain("1줄 다름");
     expect(pl).toContain("장부에 아직 없는 지급 요청 1건 · 330,000원");
@@ -155,14 +155,14 @@ describe("대표가 한 번에 알아보는 보고", () => {
     const pj = projection(m, { added: new Set() });
     const h = renderCeoWeek(m, { added: new Set() });
     expect(h).toContain(eok(pj.low.balance));
-    expect(h).toContain("늘 남겨 둘 돈 1억원 포함");
+    expect(h).toContain("최소 보유현금 1억원 포함");
     expect(h.replace(/<title>[^<]*<\/title>/g, "")).not.toMatch(/\d{1,3},\d{3},\d{3}/);   // 원 단위 9자리 숫자가 보고서 글에 없음(그림에 올리면 나오는 것만 원 단위)
   });
-  it("최소 보유현금보다 적어지면 판단이 '모자람'이고 확인 필요 사항에 오른다", () => {
+  it("최소 보유현금보다 적어지면 판단이 '부족'이고 확인 필요 사항에 오른다", () => {
     const m = makeSample();
     m.minCash = 400_000_000;
     const h = renderCeoWeek(m, { added: new Set() });
-    expect(h).toContain(`<span class="verdict">모자람</span>`);   // 보고 요지: 판단 한 마디를 따로 굵게
+    expect(h).toContain(`<span class="verdict">부족</span>`);   // 보고 요지: 판단 한 마디를 따로 굵게
 
   });
 });
