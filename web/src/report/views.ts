@@ -95,28 +95,47 @@ ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], u
 </details>`;
 }
 
-/** 프로젝트 이익 차이(인트라넷 ↔ 장부) 원인별. 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같다. */
+/** 프로젝트 이익 차이(인트라넷 ↔ 장부) 원인별(예전 CEO_REPORT 경영관리 칸을 따름). 장부가 기준, 인트라넷 이익은 대어 보는 값만.
+ *  수익 금액 차이 = 장부 이익 − 인트라넷 이익. 원인별 금액을 더하면 그 차이와 같고, 펼치면 인트라넷 이익 ± 원인 = 장부 이익으로 보인다. */
 function gapOwn(m: ReportModel): string {
   const g = m.profitGap;
   if (!g) return "";
   const sg = (v: number) => (v > 0 ? "+" : "") + won(v);
-  const diffRows = g.rows.filter((r) => r.diff);
+  const rate = (p: number, base: number) => (base ? pct(p / base) : "–");
+  const diffRows = g.rows.filter((r) => r.diff), ceoRows = g.rows.filter((r) => r.ceo);
   const sI = g.rows.reduce((a, r) => a + r.iProfit, 0), sB = g.rows.reduce((a, r) => a + r.bProfit, 0);
-  const fix = g.summary.filter((c) => c.stays === "고치면 없어짐");
-  const fixN = new Set(diffRows.filter((r) => r.parts.some((p) => fix.some((c) => c.key === p.key))).map((r) => r.id)).size;
-  return `<h3 id="r-gap">인트라넷 이익과 장부 이익 차이</h3>
-<p class="meta">견준 프로젝트 ${g.rows.length}개 중 ${diffRows.length}개가 다릅니다.${fixN ? ` <span class="warn">장부를 고치면 없어지는 것이 ${fixN}개 프로젝트에 있습니다.</span>` : ""}${g.balanced ? "" : ` <span class="bad">원인별 합이 차이와 어긋난 줄이 있습니다.</span>`}</p>
-<details class="how"><summary>계산 방법</summary><p class="meta">기준은 장부입니다. 인트라넷 이익(견적금액, 없으면 사전견적 − 실행가)은 대어 보는 값으로만 쓰고 수익률·보고 숫자에는 넣지 않습니다. 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(해를 넘긴 것은 작년 몫 포함). 차이 = 장부 이익 − 인트라넷 이익을 원인별로 나누며, 더하면 차이와 원 단위로 같습니다. 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만, 부가세를 뺀(÷1.1) 금액으로 원가 차이가 남는 만큼만 넣습니다. 한 프로젝트에 원인이 여럿이면 금액을 나눠 넣어 프로젝트 수는 겹칩니다.</p></details>
-${table(["원인", "프로젝트|n", "금액|n"], g.summary.map((c) => `<tr><td>${c.stays === "고치면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${sg(c.amount)}</td></tr>`),
-  `<tr><th>합계 (장부 ${won(sB)} − 인트라넷 ${won(sI)})</th><td class="n">${diffRows.length}</td><td class="n">${sg(sB - sI)}</td></tr>`)}
-${diffRows.length ? `<details class="more"><summary>프로젝트별 까닭 ${diffRows.length}개 (차이 큰 순)</summary>
-${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, ...g.summary.filter((c) => c.n).map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length }))], find: "이름·코드·까닭", limit: 30, stack: true },
-  table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("차이", "diff")}|n`], diffRows.map((r) => {
+  const cI = ceoRows.reduce((a, r) => a + r.iProfit, 0), cB = ceoRows.reduce((a, r) => a + r.bProfit, 0);
+  const fixKeys = new Set(g.summary.filter((c) => c.stays === "고치면 없어짐").map((c) => c.key));
+  const fixN = diffRows.filter((r) => r.parts.some((p) => fixKeys.has(p.key))).length;
+  const ceoOf = (key: string) => { const xs = diffRows.filter((r) => r.ceo).flatMap((r) => r.parts.filter((p) => p.key === key)); return { n: xs.length, v: xs.reduce((a, p) => a + p.amount, 0) }; };
+  const bridge = (r: (typeof g.rows)[number]) => `<table class="ev gap-bridge"><tbody>
+<tr><td>인트라넷 이익 <span class="sub">견적 ${won(r.quote)} − 실행가 ${won(r.budget)}</span></td><td class="n">${won(r.iProfit)}</td></tr>
+${r.parts.map((p) => `<tr><td>${p.amount > 0 ? "더함" : "뺌"} · ${esc(p.name)}</td><td class="n">${sg(p.amount)}</td></tr>`).join("")}
+<tr><th>= 장부 이익 <span class="sub">장부 매출 ${won(r.revenue)} − 장부 원가 ${won(r.cost)}</span></th><td class="n"><b>${won(r.bProfit)}</b></td></tr>
+<tr><td>수익 금액 차이(장부 − 인트라넷) = 위 더함·뺌의 합</td><td class="n">${sg(r.diff)}</td></tr>
+</tbody></table>${r.note ? `<p class="meta">${esc(r.note)}</p>` : ""}`;
+  const un = g.unassigned;
+  return `<h3 id="r-gap">인트라넷 이익과 장부 이익의 수익 금액 차이</h3>
+<p class="meta">인트라넷 이익(견적 − 실행가)과 장부 이익(장부 매출 − 장부 원가)을 프로젝트마다 견줍니다. 견준 ${g.rows.length}개: 인트라넷 이익 ${won(sI)}원, 장부 이익 ${won(sB)}원, 수익 금액 차이 <b>${sg(sB - sI)}원</b>. 그중 ${diffRows.length}개가 다릅니다.${fixN ? ` <span class="warn">장부를 고치면 없어지는 차이가 ${fixN}개 프로젝트에 있습니다.</span>` : ""}${g.balanced ? "" : ` <span class="bad">원인별 합이 차이와 어긋난 줄이 있습니다.</span>`}</p>
+<details class="how"><summary>계산 방법</summary><p class="meta">기준은 장부입니다. 인트라넷 이익(견적금액, 없으면 사전견적 − 실행가)은 대어 보는 값으로만 쓰고 보고 숫자에는 넣지 않습니다. 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(해를 넘긴 것은 작년 몫 포함). 수익 금액 차이 = 장부 이익 − 인트라넷 이익(+면 장부 이익이 더 큼). 이 차이를 원인별로 나누며 더하면 원 단위로 같습니다. 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만, 부가세를 뺀(÷1.1) 금액으로 원가 차이가 남는 만큼만 넣습니다. 한 프로젝트에 원인이 여럿이면 금액을 나눠 넣어 프로젝트 수는 겹칩니다. 수익률 = 이익 ÷ 견적(인트라넷) 또는 장부 매출(장부).</p></details>
+${table(["원인", "프로젝트|n", "수익 금액 차이|n", "그중 대표 승인 끝|n"], g.summary.map((c) => { const k = ceoOf(c.key); return `<tr><td>${c.stays === "고치면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${sg(c.amount)}</td><td class="n">${k.n ? `${sg(k.v)}<span class="sub">${k.n}개</span>` : "–"}</td></tr>`; }),
+  `<tr><th>합계 = 장부 이익 ${won(sB)} − 인트라넷 이익 ${won(sI)}</th><td class="n">${diffRows.length}</td><td class="n">${sg(sB - sI)}</td><td class="n">${sg(cB - cI)}<span class="sub">${ceoRows.length}개</span></td></tr>`)}
+${diffRows.length ? `<h3>프로젝트별 수익 금액 차이와 까닭</h3>
+${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k: "ceo", label: "대표 승인 끝", n: diffRows.filter((r) => r.ceo).length }, { k: "fix", label: "고치면 없어짐", n: fixN }, ...g.summary.map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length }))].filter((c) => c.k === "all" || c.n), find: "이름·코드·까닭", limit: 30, stack: true },
+  table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("인트라넷 이익", "ip")}|n`, `${ftSort("장부 이익", "bp")}|n`, `${ftSort("수익 금액 차이(장부−인트라넷)", "diff")}|n`, ""], diffRows.map((r) => {
   const why = r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · ");
-  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k: r.parts.map((p) => p.key), q: `${r.name} ${r.code} ${why}`, s: { code: r.code, name: r.name, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${r.closed ? "끝남 · " : ""}<a href="#own/proj-${encodeURIComponent(r.id)}">전표 보기</a></span><span class="sub">인트라넷 ${won(r.iProfit)} (견적 ${won(r.quote)} − 실행가 ${won(r.budget)})</span><span class="sub">장부 ${won(r.bProfit)} (매출 ${won(r.revenue)} − 원가 ${won(r.cost)})</span><span class="sub"><b>까닭</b> ${esc(why)}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</td><td class="n">${sg(r.diff)}</td></tr>${evRow(m, `gap-${r.id}`, 3)}`;
-})))}
-</details>` : ""}
-${g.unassigned.cost || g.unassigned.revenue ? `<p class="meta">프로젝트 코드가 없는 장부 원가 ${won(g.unassigned.cost)}원·매출 ${won(g.unassigned.revenue)}원(${g.unassigned.lines}줄)은 어느 프로젝트 몫인지 몰라 위에 나누지 않았습니다. 위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어집니다.</p>` : ""}
+  const k = [...r.parts.map((p) => p.key), ...(r.ceo ? ["ceo"] : []), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];
+  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 끝남" : ""}</span></td><td class="n" data-l="인트라넷 이익">${won(r.iProfit)}<span class="sub">수익률 ${rate(r.iProfit, r.quote)}</span></td><td class="n" data-l="장부 이익">${won(r.bProfit)}<span class="sub">수익률 ${rate(r.bProfit, r.revenue)}</span></td><td class="n" data-l="수익 금액 차이"><b>${sg(r.diff)}</b></td><td class="n c-ev"><a href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
+<tr class="ft-sub gap-sub"><td colspan="6"><details><summary>까닭: ${esc(why)}</summary>${bridge(r)}</details></td></tr>`;
+})))}` : ""}
+<details class="more"><summary>장부를 다 정리해도 인트라넷 이익과 회사 영업이익이 다른 까닭</summary>
+${table(["무엇", "왜 다른가"], [
+  `<tr><td>판관비(급여·사무실·공통 경비)</td><td>인트라넷 이익에는 없음. 회사 영업이익은 프로젝트 이익에서 이것을 더 뺀 돈이라, 장부가 다 맞아도 인트라넷 이익이 늘 더 큼. 금액은 「매출·이익」의 판매비와관리비</td></tr>`,
+  `<tr><td>프로젝트 코드가 없는 원가·매출</td><td>회사 전체에는 있지만 프로젝트별 이익에서는 빠짐: 원가 ${won(un.cost)}원 · 매출 ${won(un.revenue)}원(${un.lines}줄). 어느 프로젝트 몫인지 몰라 위에 나누지 않음. 위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어짐</td></tr>`,
+  `<tr><td>기간</td><td>인트라넷은 프로젝트 전체를 한 번에, 장부는 전표 날짜의 해에 넣음. 해를 넘긴 프로젝트는 작년 분개장 몫을 더해 견줌</td></tr>`,
+  `<tr><td>장부에만 있는 손익</td><td>프로젝트가 아닌 매출·원가, 감가상각, 이자 같은 것은 인트라넷에 없음</td></tr>`,
+])}
+</details>
 ${g.uncompared.length ? `<details class="more"><summary>견주지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
 }
 

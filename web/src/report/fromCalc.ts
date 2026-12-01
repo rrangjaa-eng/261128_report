@@ -518,6 +518,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     rows: gap.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
+      ...(() => { const p = projByCode.get(g.code); const old = !p && !!res.projects.find((r) => r.code === g.code)?.old;
+        return { approval: p?.ceoApproved ? "대표 승인" : p?.mgmtApproved ? "관리팀 승인" : old ? "예전 인트라넷(끝남)" : "승인 전", ceo: !!p?.ceoApproved || old }; })(),
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
       note: [
         g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
