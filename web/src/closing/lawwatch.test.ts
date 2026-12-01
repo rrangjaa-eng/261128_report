@@ -62,7 +62,7 @@ describe("전부 확인", () => {
   it("값이 다 있으면 알림 없음, 전부 받은 날을 남긴다", async () => {
     const { store, rows } = await checkAll(2026, "20261201", undefined, good);
     expect(rows.filter((r) => r.state !== "처음 받음")).toEqual([]);
-    expect(rows.filter((r) => /안 보임/.test(r.note)).map((r) => r.note)).toEqual([]);
+    expect(Object.values(store.items).flatMap((i) => Object.keys(i.miss))).toEqual([]);
     expect(store.last).toBe("20261201");
     expect(flagsOf(store, 2026)).toEqual({});
   });

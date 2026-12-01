@@ -3,7 +3,8 @@
 // 바뀐 값을 스스로 쓰지 않는다: 「세법 기준」 화면에서 확인(또는 세무사 값 입력)해야 계산에 들어간다.
 // 보내는 것은 법령 이름·조문 번호뿐(lawcheck.ts fetchArticle).
 import { articleLabel, type ArticleRef, type ArticleResult } from "./lawcheck";
-import { RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type RuleKey } from "./rules";
+import { creditLaws, creditMiss, type CreditLaw } from "./creditlaw";
+import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type RuleKey } from "./rules";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
 const UNITS: [string, number][] = [["조", 1e12], ["억", 1e8], ["만", 1e4]];
@@ -53,21 +54,21 @@ export function valueInText(key: RuleKey, value: unknown, nums: { won: number[];
 }
 
 // ───────────── 지켜보는 조문 ─────────────
-export interface Watch { tag: string; ref: ArticleRef; keys: RuleKey[] }
-/** 기준 표가 쓰는 조문마다 한 줄(같은 조문을 쓰는 값은 묶음). */
-export function watchList(): Watch[] {
+export interface Watch { tag: string; ref: ArticleRef; keys: RuleKey[]; credits: CreditLaw[] }
+/** 기준 표와 감면·공제 후보가 쓰는 조문마다 한 줄(같은 조문을 쓰는 값은 묶음). year: 감면·공제 숫자를 고를 결산 해. */
+export function watchList(year = LATEST): Watch[] {
   const by = new Map<string, Watch>();
-  for (const k of RULE_KEYS) {
-    const ref = ruleRef(k), tag = articleLabel(ref);
-    if (!by.has(tag)) by.set(tag, { tag, ref, keys: [] });
-    by.get(tag)!.keys.push(k);
-  }
+  const at = (ref: ArticleRef) => { const tag = articleLabel(ref); return by.get(tag) ?? by.set(tag, { tag, ref, keys: [], credits: [] }).get(tag)!; };
+  for (const k of RULE_KEYS) at(ruleRef(k)).keys.push(k);
+  for (const c of creditLaws(year)) at(c.ref).credits.push(c);
   return [...by.values()];
 }
 
 export type WatchState = "같음" | "개정됨" | "처음 받음" | "실패";
 /** 조문 하나의 기록. changedAt: 글이 바뀐 것을 처음 본 날. miss: 값이 조문에 안 보인 열쇠 → 처음 본 날. */
-export interface WatchItem { hash: string; effective: string; checkedAt: string; changedAt?: string; miss: Record<string, string>; nums: string }
+export interface WatchItem { hash: string; effective: string; checkedAt: string; changedAt?: string; miss: Record<string, string>; nums: string;
+  /** 감면·공제 후보 id → 조문에 안 보인 값(글). 대조한 결산 해 cyear. 이 칸이 없으면 감면·공제 대조 전(옛 기록). */
+  cmiss?: Record<string, string>; cyear?: number }
 export interface WatchStore {
   /** 실패 없이 전부 받은 마지막 날(YYYYMMDD)과 그때 본 결산 해. */
   last?: string; lastYear?: number;
@@ -84,7 +85,7 @@ export async function checkAll(
   year: number, today: string, prev: WatchStore | undefined, fetchOne: (ref: ArticleRef) => Promise<ArticleResult>,
   onStep: (done: number, total: number) => void = () => {},
 ): Promise<{ store: WatchStore; rows: WatchRow[] }> {
-  const list = watchList(), items = { ...(prev?.items ?? {}) }, rows: WatchRow[] = [];
+  const list = watchList(year), items = { ...(prev?.items ?? {}) }, rows: WatchRow[] = [];
   let done = 0;
   for (const w of list) {
     let r: ArticleResult;
@@ -96,7 +97,9 @@ export async function checkAll(
     const nums = numbers(r.text), miss: Record<string, string> = {};
     for (const k of w.keys) if (!valueInText(k, rule(k, year).value, nums, year)) miss[k] = old?.miss[k] ?? today;
     const names = Object.keys(miss).map((k) => ruleLabel(k as RuleKey));
-    items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums),
+    const cmiss: Record<string, string> = {};
+    for (const c of w.credits) { const m = creditMiss(c, nums); if (m) { cmiss[c.id] = m; names.push(`${c.name}(${m})`); } }
+    items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums), cmiss, cyear: year,
       ...(state === "개정됨" ? { changedAt: today } : old?.changedAt ? { changedAt: old.changedAt } : {}) };
     rows.push({ ...w, state, effective: r.effective,
       note: names.length ? `지금 값이 조문에 안 보임: ${names.join(", ")} · 조문 숫자 ${short(nums)}` : "지금 값이 조문에 있음" });
@@ -127,8 +130,9 @@ export function flagsOf(store: WatchStore | undefined, year: number): Flags {
  * 스스로 확인할 때인가(하루에 한 번까지).
  * ① 1월·7월이고 이번 달에 아직 전부 받지 못했을 때 ② 결산 해의 값 가운데 「확인 필요」가 있는데 그 해로 전부 받은 적이 없을 때.
  */
-export function watchDue(store: WatchStore | undefined, today: string, year: number, needs: boolean): boolean {
+export function watchDue(store: WatchStore | undefined, today: string, year: number, needs: boolean, creditMissing = false): boolean {
   if (store?.lastTry?.day === today) return false;
+  if (creditMissing) return true; // ③ 감면·공제 후보의 조문을 아직 못 받았거나 다른 해 값으로 대조했을 때
   const month = today.slice(4, 6);
   if ((month === "01" || month === "07") && store?.last?.slice(0, 6) !== today.slice(0, 6)) return true;
   return needs && store?.lastYear !== year;

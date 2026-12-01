@@ -1,6 +1,7 @@
 // 「세법 기준」 부분: 계산에 쓰는 세법 값마다 지금 값·상태·조문 확인 결과를 보이고, 화면에서 확인하거나 고쳐 넣게 한다.
 // 순서: 한 줄 결론 → 까닭 → 할 일과 효과 → 근거(값 목록) → 쉬운 뜻 → 세무사에게 물을 것.
 import { articleLabel } from "./lawcheck";
+import { creditLawState, creditLaws } from "./creditlaw";
 import { watchList, type WatchRow, type WatchStore } from "./lawwatch";
 import { RULE_KEYS, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleKey, type RuleStatus } from "./rules";
 
@@ -12,6 +13,8 @@ export interface LawModel {
   year: number; rows: LawRow[]; needs: number;
   /** 마지막으로 전부 확인을 해 본 결과 한 줄과 실패 이유. */
   last: string; fails: string[]; articles: number;
+  /** 감면·공제 후보별 조문 대조 결과. */
+  credits: { name: string; ok: boolean; text: string }[];
 }
 
 /** rows: 방금 한 확인의 결과(없으면 저장된 기록으로 보인다). */
@@ -27,7 +30,8 @@ export function lawModel(year: number, store: WatchStore | undefined, rows?: Wat
   const t = store?.lastTry;
   const last = !t ? "아직 한 번도 확인하지 않았습니다."
     : `마지막 확인 ${iso(t.day)}(${t.year}년 값) · 조문 ${t.total}개 가운데 ${t.got}개 받음${t.got < t.total ? " — 못 받은 조문이 있어 다음에 사이트를 열 때 다시 합니다" : ""}`;
-  return { year, rows: out, needs: out.filter((r) => r.status === "확인 필요").length, last, fails: t?.fails ?? [], articles: watchList().length };
+  return { year, rows: out, needs: out.filter((r) => r.status === "확인 필요").length, last, fails: t?.fails ?? [], articles: watchList(year).length,
+    credits: creditLaws(year).flatMap((c) => { const st = creditLawState(c.id, year); return st ? [{ name: c.name, ok: st.ok, text: st.text }] : []; }) };
 }
 
 const WORDS: [string, string][] = [
@@ -101,6 +105,10 @@ ${head}
 <p class="meta">국가법령정보센터에서 조문 ${m.articles}개를 받아 지난번 글과 견주고, 조문 속 금액·비율에 지금 값이 있는지 봅니다. 1월과 7월에 사이트를 처음 열 때, 그리고 결산하는 해의 값이 비어 있을 때 스스로 합니다. 보내는 것은 법령 이름과 조문 번호뿐입니다.</p>
 ${m.fails.length ? `<details class="lines" data-key="law-fails" open><summary>못 받은 조문 ${m.fails.length}개와 이유</summary><ul class="notes">${m.fails.map((f) => `<li class="meta">${esc(f)}</li>`).join("")}</ul></details>` : ""}
 ${form}
+${m.credits.length ? `<h4>감면·공제 조문 대조</h4>
+<p class="meta">법인세 감면·공제 ${m.credits.length}개는 근거 조문을 받아 계산에 쓰는 비율·금액이 조문에 그대로 있는지 견줍니다. ${m.credits.some((c) => !c.ok) ? `<b>대조하지 못한 ${m.credits.filter((c) => !c.ok).length}개는 법인세 예상에 스스로 넣지 않습니다.</b>` : "모두 대조했습니다."}</p>
+<details class="lines" data-key="law-credits"${m.credits.some((c) => !c.ok) ? " open" : ""}><summary>감면·공제 ${m.credits.length}개 대조 결과</summary><ul class="items">${m.credits.map((c) =>
+    `<li class="law-item"><span class="tag ${c.ok ? "is-in" : "is-check"}">${c.ok ? "대조함" : "확인 필요"}</span> <b>${esc(c.name)}</b><p class="meta">${esc(c.text)}</p></li>`).join("")}</ul></details>` : ""}
 <details class="lines" data-key="law-words"><summary>쉬운 뜻 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="law-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
 }
