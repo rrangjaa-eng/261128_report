@@ -1626,3 +1626,9 @@ nav.rail .brand { text-align: left; align-self: stretch; }
   .kdoc-head:has(> .wl-draft) .kdoc-top { grid-column: 2; grid-row: 1; }
   .kdoc-head:has(> .wl-draft) .kdoc-title { grid-row: 2; }
 }
+
+/* ── 대표 주간 출금 표: 프로젝트명은 일정 폭에서 줄임표(…), 남는 폭은 거래처·내용에(사용자 2026-12-02). 전체 이름은 칸에 마우스를 올리면 보임 ── */
+.kdoc .grid td.pj { width: 1%; white-space: nowrap; }
+.kdoc .grid td.pj .pj-t { display: inline-block; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media print { .kdoc .grid td.pj .pj-t { max-width: 9em; } }
+@media screen and (max-width: 860px) { .kdoc table.grid.stack td.pj { width: auto; white-space: normal; } .kdoc table.grid.stack td.pj .pj-t { max-width: 100%; white-space: normal; } }

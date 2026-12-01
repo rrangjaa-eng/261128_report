@@ -233,7 +233,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
       if (done.has(p.item!)) continue;
       done.add(p.item!);
       const g = groups.get(p.item!)!;
-      rows.push(`<tr><td>${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</td><td class="pno-c"></td><td></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
+      rows.push(`<tr><td>${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</td><td class="pno-c"></td><td class="pj"></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
       continue;
     }
     const q = p.request, pr = p.project !== undefined ? p.project : q?.project ?? null;
@@ -243,7 +243,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
     const isReq = m.unplannedRequests.some((x) => x.id === p.id);
     const [kind, key]: [EditKind, string | null | undefined] = isReq ? ["req", p.id] : ["pay", p.key];
     const proj = m.projects.find((x) => x.id === pr?.code)?.name ?? pr?.name ?? "";
-    rows.push(`<tr${edRow(kind, key)}><td>${ref(payRef(m, p.id), esc(p.client))}</td>${pnoCell(pr?.code)}<td>${pr && proj ? (known ? ref(`proj-${pr.code}`, esc(proj)) : esc(proj)) : ""}${edTag(m, kind, key, "project")}</td><td>${esc(what)}${edTag(m, kind, key, "what")}</td>${n(figE(payRef(m, p.id), p.amount) + edTag(m, kind, key, "amount"))}</tr>`);
+    rows.push(`<tr${edRow(kind, key)}><td>${ref(payRef(m, p.id), esc(p.client))}</td>${pnoCell(pr?.code)}<td class="pj"${proj ? ` title="${esc(proj)}"` : ""}>${pr && proj ? `<span class="pj-t">${known ? ref(`proj-${pr.code}`, esc(proj)) : esc(proj)}</span>` : ""}${edTag(m, kind, key, "project")}</td><td>${esc(what)}${edTag(m, kind, key, "what")}</td>${n(figE(payRef(m, p.id), p.amount) + edTag(m, kind, key, "amount"))}</tr>`);
   }
   return grid(["거래처", "번호", "프로젝트", "내용", "금액|n"], rows, `<tr><th colspan="4">합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`);
 }
