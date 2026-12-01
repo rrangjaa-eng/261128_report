@@ -14,6 +14,8 @@
 .todo > a.ref { flex: 0 0 auto; font-size: 13px; white-space: nowrap; }
 .todo-more > summary, .more > summary, .how > summary { cursor: pointer; padding: 8px 0; font-size: 14px; font-weight: 600; color: var(--ink); }
 .more { margin-top: 14px; border-top: 1px solid var(--line); }
+/* 접어 둔 참고 표가 좁은 화면(휴대폰)에서 본문보다 넓으면 그 칸 안에서만 옆으로 민다(쪽 전체가 밀리지 않게). 인쇄는 그대로. */
+@media screen { details.more { overflow-x: auto; } details.more th, details.more td { word-break: keep-all; } }
 .how > summary { font-weight: 400; color: var(--muted); font-size: 13px; padding: 2px 0; }
 .own-seg { position: sticky; top: 0; z-index: 2; margin-top: 12px; }
 .seg-n { display: inline-block; min-width: 1.4em; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 12px; line-height: 18px; }

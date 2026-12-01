@@ -38,11 +38,7 @@ const ROUTES = [
 
 // 알려진 문제: 찾았지만 이 검사에서 고치지 않은 실제 화면 문제(고칠 사람에게 넘김). 배포를 막지 않고 「알려진 문제」로 크게 적는다.
 // 고쳐져서 더 나오지 않으면 「이제 안 나옴 — 목록에서 빼세요」를 적는다. 새 문제는 여기에 넣지 말고 고친다.
-const KNOWN = [
-  { where: "확장 있음 · phone · #money", match: /^본문이 가로로 넘침.*table「거래처」/, note: "자금 현황 · 거래처별 회수 표(details.more 안)가 .tw 감싸개 없이 휴대폰 본문 칸보다 넓음(2026-12-01 발견)" },
-  { where: "확장 있음 · phone · #results", match: /^본문이 가로로 넘침.*table「부서」/, note: "손익·프로젝트 · 부서별 표(details.more 안)가 .tw 감싸개 없이 휴대폰 본문 칸보다 넓음(2026-12-01 발견)" },
-  { where: "확장 있음 · phone · #results", match: /^본문이 가로로 넘침.*table「종류」/, note: "손익·프로젝트 · 전표 반영 시차 「종류」 표(details.more 안)가 .tw 감싸개 없이 휴대폰 본문 칸보다 넓음(2026-12-01 발견)" },
-];
+const KNOWN = [];
 const knownSeen = new Set();
 
 const results = [];   // { name, ok, problems[], known[], shot? }
@@ -91,6 +87,17 @@ async function withExtension(vp) {
       await page.evaluate((h) => { location.hash = h; }, r.hash);
       await checkRoute(page, r, problems);
     });
+  }
+  // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
+  if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelectorAll("details.more").forEach((d) => { d.open = true; }));
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    console.log(`  캡처 ${vp.name} ${hash}: 펼친 뒤 쪽 가로 넘침 ${wide}px`);
+    // 본문(main)이 안에서 구르므로 쪽 전체 대신 보이는 참고 칸을 하나씩 찍는다.
+    for (const id of await page.evaluate(() => [...document.querySelectorAll("details.more[id], #extget")].filter((e) => visible(e)).map((e) => e.id)))
+      await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
   }
   await page.context().close();
 }
