@@ -190,7 +190,9 @@ export type CheckLog = Record<string, { title: string; days: Record<string, "ok"
 
 export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports: Report[]; todos: Todo[]; checks?: CheckLog; events?: SiteEvent[]; dismissed?: string[]; routines?: Routine[]; months?: Record<string, MonthInput>;
   /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
-  areaLearn?: Record<string, { area: Area; at: string }> }
+  areaLearn?: Record<string, { area: Area; at: string }>;
+  /** 지급요청 번호 → 관리팀 수락완료를 처음 확인한 날(수집한 날, 서울). 사용자 2026-12-01. */
+  payApproved?: Record<string, string> }
 export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
