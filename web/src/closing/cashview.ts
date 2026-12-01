@@ -48,14 +48,14 @@ ${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${sign
 <h4>까닭: 재무 건전성 점검 3항목</h4>
 <ul class="items">${h.rows.map((x) => `<li>${tag(x.level)} <b>${esc(x.q)}</b><div>${esc(x.a)}</div></li>`).join("")}</ul>
 <p class="meta">현금흐름표만으로는 현금 창출력만 보입니다. 수익성(손익)과 유동성(현금 잔액)을 함께 봐야 해서 세 항목을 같이 점검합니다.</p>
-<h4>현금흐름 유형: ${esc(d.name)} ${tag(d.level)}</h4>
+<h4 data-sec="현금흐름 유형">현금흐름 유형: ${esc(d.name)} ${tag(d.level)}</h4>
 <p>${esc(d.what)}</p>
 <ul class="notes">${SEC.map(([, t], i) => `<li>${esc(t)}: <b>${SIGN_WORD[d.signs[i]!]}</b> (${signed(vals[i]!)})</li>`).join("")}${d.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
 <p><b>대응</b> ${esc(d.look)}</p>
 <p class="meta">판정 방법: 영업·투자·재무활동이 각각 순유입인지 순유출인지의 조합으로 판정합니다(${esc(d.basis)}, ${won(d.threshold)} 미만은 「미미」). 영업활동 순유입, 투자활동 순유출, 재무활동 순유출이 가장 건전한 조합입니다. 행사 대금은 1~2개월 뒤에 회수되어 한 달만 보면 조합이 자주 바뀌므로 누적으로 판정합니다.</p>
-<h4>근거: 현금흐름표</h4>
+<h4 data-sec="현금흐름표">근거: 현금흐름표</h4>
 ${table}${check}${alone}${rec}${months}
-<h4>주요 시사점 ${ins.length}건</h4>
+<h4 data-sec="시사점·할 일">주요 시사점 ${ins.length}건</h4>
 <ul class="items">${ins.map((x) => `<li>${tag(x.level)} <b>${esc(x.title)}</b><div>${esc(x.body)}</div><div class="meta">확인할 것: ${esc(x.look)}</div></li>`).join("")}</ul>
 <h4>할 일과 효과</h4>
 ${imp.length ? `<ol class="notes">${imp.map((x) => `<li><b>${esc(x.todo)}</b><div>${esc(x.why)}</div><div class="meta">기대 효과: ${esc(x.effect)}</div></li>`).join("")}</ol><p class="meta">이 표의 숫자에서 도출한 과제입니다. 실행 여부는 거래처·고객사와의 관계를 고려해 결정하세요.</p>` : `<p class="meta">현재 수치에서 별도로 권장할 과제는 없습니다.</p>`}

@@ -73,8 +73,8 @@ function item(r: LawRow): string {
   const cls = r.status === "확인 필요" ? "is-check" : "is-in";
   const input = valueInput(r);
   return `<li class="law-item"><label class="item-head"><input type="checkbox" data-rk="${r.key}"><span class="tag ${cls}">${r.status}</span><b>${esc(r.label)}</b></label>
-<div class="law-val">${input}</div>
-<p class="meta">${esc(r.article)} · ${esc(r.watch)}${r.note ? ` · ${esc(r.note)}` : ""}</p></li>`;
+<p class="law-shown">${esc(r.shown)}</p>
+<details class="lines more" data-key="law-${r.key}"><summary>${esc(r.article)} · 근거 보기 · 값 고치기</summary><div class="law-val">${input}</div><p class="meta">${esc(r.watch)}${r.note ? ` · ${esc(r.note)}` : ""}</p></details></li>`;
 }
 
 export function renderLaw(m: LawModel, busy = ""): string {
@@ -86,7 +86,8 @@ export function renderLaw(m: LawModel, busy = ""): string {
   const head = m.needs
     ? `<p><b>${m.year}년 세법 기준 ${m.rows.length}개 가운데 ${m.needs}개를 확인해야 합니다.</b></p><p class="meta">까닭: ${esc(why)}.</p>`
     : `<p><b>${m.year}년 세법 기준 ${m.rows.length}개를 모두 확인했습니다.</b></p>`;
-  const form = `<form class="closing-form law-form">
+  const form = `<h3 id="c-lawvals">값 확인하고 저장</h3>
+<form class="closing-form law-form">
 ${need.length ? `<h4>확인 필요 ${need.length}개</h4><ul class="items">${need.map(item).join("")}</ul>` : ""}
 <details class="lines" data-key="law-rest"><summary>확인된 것 ${rest.length}개</summary><ul class="items">${rest.map(item).join("")}</ul></details>
 <h4>체크한 항목 확인함으로 저장</h4>
@@ -104,13 +105,13 @@ ${head}
 <p><button type="button" class="tool-btn" data-law-all${busy ? " disabled" : ""}>지금 전부 확인</button> <span class="meta" data-law-all-msg>${esc(busy || m.last)}</span></p>
 <p class="meta">국가법령정보센터에서 조문 ${m.articles}개를 받아 지난번 글과 견주고, 조문 속 금액·비율에 지금 값이 있는지 봅니다. 1월과 7월에 사이트를 처음 열 때, 그리고 결산하는 해의 값이 비어 있을 때 스스로 합니다. 보내는 것은 법령 이름과 조문 번호뿐입니다.</p>
 ${m.fails.length ? `<details class="lines" data-key="law-fails" open><summary>못 받은 조문 ${m.fails.length}개와 이유</summary><ul class="notes">${m.fails.map((f) => `<li class="meta">${esc(f)}</li>`).join("")}</ul></details>` : ""}
+<details class="lines" data-key="law-words"><summary>쉬운 뜻 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="law-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>
 ${form}
-${m.credits.length ? `<h4>감면·공제 조문 대조</h4>
+${m.credits.length ? `<h3 id="c-lawcredits">감면·공제 조문 대조</h3>
 <p class="meta">법인세 감면·공제 ${m.credits.length}개는 근거 조문을 받아 계산에 쓰는 비율·금액이 조문에 그대로 있는지 견줍니다. ${m.credits.some((c) => !c.ok) ? `<b>대조하지 못한 ${m.credits.filter((c) => !c.ok).length}개는 법인세 예상에 스스로 넣지 않습니다.</b>` : "모두 대조했습니다."}</p>
 <details class="lines" data-key="law-credits"${m.credits.some((c) => !c.ok) ? " open" : ""}><summary>감면·공제 ${m.credits.length}개 대조 결과</summary><ul class="items">${m.credits.map((c) =>
-    `<li class="law-item"><span class="tag ${c.ok ? "is-in" : "is-check"}">${c.ok ? "대조함" : "확인 필요"}</span> <b>${esc(c.name)}</b><p class="meta">${esc(c.text)}</p></li>`).join("")}</ul></details>` : ""}
-<details class="lines" data-key="law-words"><summary>쉬운 뜻 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
-<details class="lines" data-key="law-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
+    `<li class="law-item"><span class="tag ${c.ok ? "is-in" : "is-check"}">${c.ok ? "대조함" : "확인 필요"}</span> <b>${esc(c.name)}</b><p class="meta">${esc(c.text)}</p></li>`).join("")}</ul></details>` : ""}`;
 }
 
 /** 값 칸을 저장용 글(showRule 모양)로 읽는다. parseRule이 다시 값으로 바꾸고 검사한다. 칸이 없으면 null. */
