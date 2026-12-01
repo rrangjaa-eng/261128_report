@@ -19,7 +19,7 @@ function send(res, status, body, type = "text/plain; charset=utf-8") {
 // check: 요청 머리글 → {ok, email}. root: 만든 화면 폴더(dist).
 // law: 조문 중계(lawwatch.mjs, 등록한 사이트 주소를 Referer 로). lawOc: 확장(이 PC)이 대신 받을 때 쓸 OC.
 // save: 모은 자료를 본인 버킷에 두기(cloudsave.mjs). 없으면 /api/save 는 503.
-export function makeHandler({ check, root, lawOc, law, save, worklog }) {
+export function makeHandler({ check, root, lawOc, law, save, worklog, accounts }) {
   const base = normalize(root + sep);
   return async function handle(req, res) {
     const who = await check(req.headers);
@@ -27,7 +27,8 @@ export function makeHandler({ check, root, lawOc, law, save, worklog }) {
 
     const url = new URL(req.url || "/", "http://x");
     if (url.pathname === "/api/save" && req.method === "POST") return saveRequest(req, res, save);
-    if (url.pathname === "/api/worklog") return worklogRequest(req, res, worklog);
+    if (url.pathname === "/api/worklog") return storeRequest(req, res, worklog, "일지");
+    if (url.pathname === "/api/accounts") return storeRequest(req, res, accounts, "계좌");
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
     if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
     if (url.pathname === "/api/law") {
@@ -54,11 +55,11 @@ export function makeHandler({ check, root, lawOc, law, save, worklog }) {
   };
 }
 
-// 업무일지 읽기·쓰기(worklog.mjs). 쓰기는 /api/save 와 같은 막이(직접 붙이는 머리글 + 같은 출처).
-async function worklogRequest(req, res, worklog) {
+// 업무일지·거래처 계좌 읽기·쓰기(worklog.mjs makeJsonStore). 쓰기는 /api/save 와 같은 막이(직접 붙이는 머리글 + 같은 출처).
+async function storeRequest(req, res, store, what) {
   const json = TYPES[".json"];
-  if (!worklog) return send(res, 503, JSON.stringify({ error: "일지 저장 칸 없음" }), json);
-  if (req.method === "GET") { const r = await worklog.get(); return send(res, r.status, JSON.stringify(r), json); }
+  if (!store) return send(res, 503, JSON.stringify({ error: `${what} 저장 칸 없음` }), json);
+  if (req.method === "GET") { const r = await store.get(); return send(res, r.status, JSON.stringify(r), json); }
   if (req.method !== "PUT") return send(res, 405, JSON.stringify({ error: "허용되지 않은 요청" }), json);
   if (req.headers["x-report-save"] !== "1") return send(res, 403, JSON.stringify({ error: "허용되지 않은 요청" }), json);
   const origin = req.headers.origin;
@@ -67,10 +68,10 @@ async function worklogRequest(req, res, worklog) {
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > WORKLOG_MAX) return send(res, 413, JSON.stringify({ error: "너무 큽니다" }), json);
+    if (size > (store.max ?? WORKLOG_MAX)) return send(res, 413, JSON.stringify({ error: "너무 큽니다" }), json);
     chunks.push(c);
   }
-  const r = await worklog.put(Buffer.concat(chunks).toString("utf8"), req.headers["x-worklog-generation"]);
+  const r = await store.put(Buffer.concat(chunks).toString("utf8"), req.headers["x-store-generation"] ?? req.headers["x-worklog-generation"]);
   send(res, r.status, JSON.stringify(r), json);
 }
 

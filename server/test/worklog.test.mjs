@@ -51,3 +51,21 @@ describe("업무일지 저장", () => {
     expect((await s.put("not json", "0")).status).toBe(400);
   });
 });
+
+import { makeAccountStore, ACCOUNTS } from "../accounts.mjs";
+describe("거래처 계좌 저장", () => {
+  const acc = (n) => JSON.stringify({ version: 1, accounts: Array.from({ length: n }, (_, i) => ({ id: `a${i}`, code: "1001", name: "가", bank: "신한", number: "1234", holder: "가", updatedAt: "2026-12-01T00:00:00Z" })) });
+  it("accounts/ 에 쓰고 사본을 남기며, 판 번호가 어긋나면 409", async () => {
+    const g = fakeGcs();
+    const s = makeAccountStore({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-12-01T03:00:00Z") });
+    const a = await s.put(acc(1), "0");
+    expect(a.status).toBe(200);
+    expect([...g.store.keys()]).toEqual([ACCOUNTS, "accounts/history/2026-12-01T12-00-00-000.json"]);
+    expect((await s.put(acc(2), "0")).status).toBe(409);
+  });
+  it("칸이 빠진 줄·일지 모양은 받지 않는다", async () => {
+    const s = makeAccountStore({ bucket: "b", token: async () => "T", fetchFn: fakeGcs().fetchFn });
+    expect((await s.put(JSON.stringify({ version: 1, accounts: [{ id: "x" }] }), "0")).status).toBe(400);
+    expect((await s.put(body(), "0")).status).toBe(400);
+  });
+});
