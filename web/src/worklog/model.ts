@@ -20,7 +20,11 @@ export interface Metric { name: string; before: number | null; after: number | n
 export const EVIDENCE_KEYS = ["지급요청", "전표", "프로젝트", "세금 신고"] as const;
 export type EvidenceKey = (typeof EVIDENCE_KEYS)[number];
 // seen = 전표 번호를 처음 연결할 때 본 장부 값(장부가 나중에 바뀌거나 지워지면 알리려고). 보고서·화면 값은 늘 지금 장부.
-export interface Evidence { label: string; url: string; key?: { kind: EvidenceKey; id: string; seen?: { text: string; at: string } } }
+/** 메일 근거(사용자 2026-12-01 「메일 링크는 대표가 못 열어 본다」): 대표가 읽을 수 있게 날짜·상대·제목·요지를 적는다.
+ *  보고서 붙임 「근거 메일」 표에 이것만 싣는다. 메일 주소(url)는 본인 확인용이라 인쇄하지 않는다. Gmail 자동 연동은 하지 않음(2026-11-30). */
+export interface MailNote { date: string; dir: "받음" | "보냄"; who: string; subject: string; gist: string }
+export interface Evidence { label: string; url: string; key?: { kind: EvidenceKey; id: string; seen?: { text: string; at: string } }; mail?: MailNote }
+export const mailLabel = (m: MailNote) => `메일(${m.dir}) ${+m.date.slice(5, 7)}. ${+m.date.slice(8, 10)}. ${m.who.trim()} 「${m.subject.trim()}」`;
 /** 다른 사람(경영진)이 내린 결정. 내가 한 일과 따로 적는다. */
 export interface Decision { by: string; what: string; outcome: DecisionOutcome; date: string }
 
@@ -31,6 +35,7 @@ export interface Detail {
   role?: Role;             // 내 역할
   result?: string;         // 확인된 결과
   resultDate?: string;     // 결과 확인일(YYYY-MM-DD). 결과 글과 함께 있어야 성과로 센다.
+  resultBy?: string;       // 결과를 확인해 준 사람(사용자 2026-12-01: 대표께 알린·지시받은 일은 누구에게 확인받았는지)
   metrics?: Metric[];
   evidence?: Evidence[];
   next?: { what: string; who: string; due: string };   // 다음 조치·담당·기한
@@ -222,6 +227,8 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.resultDate && today && d.resultDate > today) p.push("결과 확인일은 오늘 뒤 날짜로 넣을 수 없습니다.");
   if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
+  for (const x of d?.evidence ?? []) if (x.mail && (!isDate(x.mail.date) || !x.mail.who.trim() || !x.mail.subject.trim() || !x.mail.gist.trim())) p.push("메일 근거는 날짜·상대·제목·요지를 모두 적으세요(대표가 읽는 칸입니다).");
+  if (d?.next && !d.next.what.trim() && d.next.due) p.push("다음 할 일 기한만 있고 할 일이 비었습니다.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
   if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 고르세요.");
   if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");

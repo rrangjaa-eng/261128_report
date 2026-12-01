@@ -222,6 +222,11 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   };
   const aheadHtml = () => (ahead.length ? grid(["처리일", "업무", "대표 보고일", "진행 상태"], ahead.map((x) =>
     `<tr><td class="d">${d2(x.did)}</td><td>${esc(x.what)}</td><td class="d">${x.told ? d2(x.told) : "–"}</td><td>${x.asked ? `${d2(x.did)} 처리, ${d2(x.asked)} 대표 문의 때 이미 ${x.asked >= x.did ? "완료" : "진행 중"}` : esc(STATE_LABEL[x.state] ?? x.state)}</td></tr>`), "", false) : "");
+  // 근거 메일(사용자 2026-12-01): 대표가 메일을 열 수 없으니 적어 둔 날짜·상대·제목·요지를 표로. 메일 주소는 싣지 않는다.
+  const mailHtml = () => {
+    const ms = p.entries.flatMap((e) => (e.detail?.evidence ?? []).filter((x) => x.mail).map((x) => ({ m: x.mail!, e }))).sort((a, b) => (a.m.date < b.m.date ? -1 : 1));
+    return ms.length ? grid(["날짜", "구분", "상대", "제목", "요지", "관련 업무"], ms.map(({ m, e }) => `<tr><td class="d">${md(m.date)}</td><td>${m.dir}</td><td>${esc(m.who)}</td><td>${esc(m.subject)}</td><td>${esc(m.gist)}</td><td>${esc(e.text)}</td></tr>`), "", false) : "";
+  };
   const achRefs = new Set(ach.flatMap((l) => l.item.refs));
   const notAch = (xs: Line[]) => xs.filter((l) => !l.item.refs.length || !l.item.refs.every((x) => achRefs.has(x)));
 
@@ -235,6 +240,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("정기 업무 처리 현황", routine(["기한 준수", keptHtml()], ["장부 전표 처리", ledgerHtml()]));
     add("진행 업무 및 차주 계획", openTable(sec("3")) + check());
     add("주간 업무 내역", logTable(sec("1")));
+    add("근거 메일", mailHtml());
   } else if (r.kind === "month") {
     add("주요 성과", achSec(ls.filter((l) => l.item.sec === "2" && l.item.key.startsWith("a:")), sec("2l")) || `<p class="plain">이번 달 결과가 확인된 성과 없음</p>`);
     add("결재·결정 요청", needHtml());
@@ -246,6 +252,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("개선 과제 진행", kvTable(sec("4"), ["업무", "내용"]));
     add("완료·종료 사안 후속 기록", kvTable(sec("4f"), ["업무", "내용"]));
     add("차월 중점 관리", openTable(sec("5")) + check());
+    add("근거 메일", mailHtml());
   } else {
     const yg = yearGrid(wl, r.start.slice(0, 4), kAsOf);
     add("주요 성과 사례", achSec(sec("2")) || `<p class="plain">올해 결과가 확인된 성과 없음</p>`);

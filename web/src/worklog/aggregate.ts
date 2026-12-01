@@ -1,6 +1,6 @@
 // 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
-import type { Case, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
+import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
 import { AREAS, EVENT_AREA, entryKind, forReport } from "./model";
 
@@ -78,6 +78,15 @@ export function nestByCase(xs: Entry[]): Entry[] {
   }
   return out;
 }
+/** 대표께 알린 날·대표가 지시한 날이 있는 일(같은 사안의 앞선 일지 포함). 결과를 적으면 확인해 준 사람이 있어야 한다. */
+export function ceoInvolved(wl: Worklog, e: { caseId?: string | null; date?: string; detail?: Detail }): boolean {
+  if (e.detail?.toldOn || e.detail?.askedOn) return true;
+  return !!e.caseId && wl.entries.some((x) => !x.deleted && x.caseId === e.caseId && (!e.date || x.date <= e.date) && !!(x.detail?.toldOn || x.detail?.askedOn));
+}
+/** 결과를 적었는데 확인해 준 사람이 빈 대표 관련 일. */
+export const needsResultBy = (wl: Worklog, e: Entry) => !!e.detail?.result?.trim() && !e.detail.resultBy?.trim() && ceoInvolved(wl, e);
+/** 결과 뒤 괄호: 「12. 1. 대표이사 확인」. */
+export const confirmedText = (d: Detail) => `${d.resultDate ? `${md(d.resultDate)} ` : ""}${d.resultBy?.trim() ? `${d.resultBy.trim()} ` : ""}확인`;
 function firstResult(es: Entry[]): string | null {
   const ds = es.filter(hasResult).map((e) => e.detail!.resultDate!).sort();
   return ds[0] ?? null;
