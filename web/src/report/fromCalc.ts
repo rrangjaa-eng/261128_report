@@ -602,6 +602,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}${s.misses.length ? ` · 못 이은 것: ${s.misses.join(", ")}${s.of - s.ok > s.misses.length ? ` 외 ${s.of - s.ok - s.misses.length}건` : ""}` : ""}`, ...(s.misses.length ? { rows: s.misses.map((x) => ({ "못 이은 것": x, ...(s.id === "project-journal" ? { _fix: `projects|${x}` } : {}) })) } : {}) });
   }
   checks.push({ status: oldCheck.status, title: oldCheck.title, detail: oldCheck.detail });
+  // 내년 목록이라고 받은 것이 올해 목록과 같으면 내년 목록을 못 받은 것이다(2026-12-01 실제). 그 줄은 쓰지 않는다.
+  if (inp.nextListSame) checks.push({ status: "fail", title: "내년 인트라넷 목록 · 올해 목록과 같음", detail: `내년 목록으로 받은 ${inp.nextListSame.toLocaleString("ko-KR")}줄이 모두 올해 목록에 있는 프로젝트입니다. 내년 목록을 받지 못한 것이라 쓰지 않았습니다(숫자는 올해 목록만으로 계산). 확장을 0.9.2 이상으로 바꾸고 다시 모으세요.` });
   // 인트라넷 목록이 빠짐없이 들어왔는지(번호 1..가장 큰 번호). 빠졌으면 예산·지급 요청 숫자가 모자라다.
   for (const g of inp.listGaps ?? []) {
     const n = g.missing.length;

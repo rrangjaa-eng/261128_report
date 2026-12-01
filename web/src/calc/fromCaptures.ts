@@ -36,6 +36,8 @@ export interface CheckInputs {
   /** 지급 요청 날짜를 등록일 근거로 바로잡은 것과 정할 수 없는 것(paydate.ts). 계산은 고친 줄을 쓴다. */
   payDateFixes?: PayDateFix[];
   listGaps?: { label: string; max: number; have: number; missing: number[] }[];
+  /** 내년 인트라넷 목록이라고 받은 것이 올해 목록과 같을 때 그 줄 수(내년 목록을 못 받은 것). 아니면 없음. */
+  nextListSame?: number;
   /** 자료마다 다른 조각에 또 들어 있어 뺀 줄 수(0 인 자료는 없음). */
   overlap?: { source: string; label: string; dropped: number }[];
 }
@@ -84,7 +86,9 @@ export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes): CheckInpu
   // 올해 목록 + 내년 목록(확장 0.9.0). 장부에 내년 프로젝트 코드가 먼저 쓰이므로 함께 본다. 같은 pro_num 은 한 번만(올해 것 우선).
   const thisYear = dropTotalRows(once("intranet_projects", projectKey));
   const seenPro = new Set(thisYear.map(projectKey));
-  const nextYear = c.intranet_projects_next ? dropTotalRows(once("intranet_projects_next", projectKey)).filter((r) => !seenPro.has(projectKey(r))) : [];
+  const nextAll = c.intranet_projects_next ? dropTotalRows(once("intranet_projects_next", projectKey)) : [];
+  const nextYear = nextAll.filter((r) => !seenPro.has(projectKey(r)));
+  const nextListSame = nextAll.length > 0 && nextYear.length === 0 ? nextAll.length : undefined;
   const projectRows = applyProjectLinks([...thisYear, ...nextYear], fixes?.projects ?? {});
   const payRaw = dropTotalRows(once("intranet_payments", paymentKey));
   const gaps: NonNullable<CheckInputs["listGaps"]> = [];
@@ -101,6 +105,6 @@ export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes): CheckInpu
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", (r, part) => `${part.split("&")[0]}|${rowKey(r)}`),
     projectRows, paymentRows: pay.rows, payDateFixes: pay.fixes, oldProjectRows: oldProjectRows(c),
-    listGaps: gaps, overlap,
+    listGaps: gaps, overlap, ...(nextListSame ? { nextListSame } : {}),
   };
 }
