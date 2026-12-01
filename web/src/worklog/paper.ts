@@ -87,11 +87,11 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const mi = moneyIn(wl, r.start, r.end);
   const miSum = MONEY_IN.map((t) => ({ t, sum: mi.rows.filter((x) => x.type === t).reduce((a, x) => a + x.amount, 0), n: mi.rows.filter((x) => x.type === t).length })).filter((x) => x.n);
   const miLine = miSum.map((x) => `${IMPACT_TITLE[x.t]} 확정 ${nf(x.sum)}원`).join(", ");
-  // 자체 발굴 업무(시작 계기 「스스로」, 사용자 2026-11-30): 날짜를 나란히, 판단 문구 없이. 없으면 절을 만들지 않는다.
+  // 자체 수행 업무(시작 계기 「스스로」, 사용자 2026-11-30): 날짜를 나란히, 판단 문구 없이. 없으면 절을 만들지 않는다.
   const aheadAll = aheadRows(wl, r.start, r.end);
   const achKeys = new Set(ach.map((l) => l.item.key.replace(/^(a|s|l):/, "")));
   const aheadBy = new Map(aheadAll.filter((x) => achKeys.has(x.key)).map((x) => [x.key, x]));
-  const ahead = aheadAll.filter((x) => !achKeys.has(x.key));   // 주요 성과에 든 것은 그 줄에 「자체 발굴」로 표시하고 여기선 뺀다
+  const ahead = aheadAll.filter((x) => !achKeys.has(x.key));   // 주요 성과에 든 것은 그 줄에 「자체 수행」로 표시하고 여기선 뺀다
   const d2 = (x: string) => md(x);
   const moneyHtml = () => {
     if (!mi.rows.length) return "";   // 확정 금액이 없으면 절을 만들지 않는다(결정 금액은 성과 줄의 꼬리표에 이미 있음)
@@ -150,7 +150,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
       const q = parse(l.text), tag = q.tags.find(isImpactTag);
       const [tt, ...amt] = tag ? tag.split(" · ") : ["–"];
       const ah = aheadBy.get(l.item.key.replace(/^(a|s):/, ""));
-      const ahTxt = ah ? `<div class="sm">자체 발굴${ah.asked ? ` · ${d2(ah.did)} 처리, ${d2(ah.asked)} 대표 문의 때 이미 ${ah.asked >= ah.did ? "완료" : "진행 중"}` : ah.told ? ` · ${d2(ah.told)} 대표 보고` : ""}</div>` : "";
+      const ahTxt = ah ? `<div class="sm">자체 수행${ah.asked ? ` · ${d2(ah.did)} 처리, ${d2(ah.asked)} 대표 문의 때 이미 ${ah.asked >= ah.did ? "완료" : "진행 중"}` : ah.told ? ` · ${d2(ah.told)} 대표 보고` : ""}</div>` : "";
       return `<tr><td>${esc(tt!)}${amt.length ? `<br><span class="amt">${esc(amt.join(" · "))}</span>` : ""}</td><td>${esc(q.title)}${ahTxt}</td><td>${lab("문제", q.f["문제"])}${lab("예정 사실", q.f["예정돼 있던 사실"])}${lab("조치", q.f["조치"])}${extra(q, ["문제", "예정돼 있던 사실", "조치", "결과", "전→후", "대표 결정", "근거"])}</td><td>${lab("", q.f["결과"])}${lab("전→후", q.f["전→후"])}${lab("대표 결정", q.f["대표 결정"])}${lab("근거", q.f["근거"])}</td></tr>`;
     })) + `</div>` + bars(xs.map(unitOfLine).filter((u): u is Unit => !!u), r.end);
   };
@@ -258,7 +258,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("결재·결정 요청", reqTable(sec("4")));
     attach();
     add("이슈 및 조치", issueTable(notAch(sec("2"))));
-    add("자체 발굴 업무", aheadHtml());
+    add("자체 수행 업무", aheadHtml());
     add("정기 업무 처리 현황", routine(["기한 준수", keptHtml()], ["장부 전표 처리", ledgerHtml()]));
     add("진행 업무 및 차주 계획", openTable(sec("3")) + check());
     add("주간 업무 내역", logTable(sec("1")));
@@ -269,7 +269,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("결재·결정 요청", needHtml());
     add("대표 결정 사항", decHtml());
     attach();
-    add("자체 발굴 업무", aheadHtml());
+    add("자체 수행 업무", aheadHtml());
     add("정기 업무 처리 현황", routine(["기한 준수", keptHtml()], ["분야별 정기 업무", kvTable(sec("1"), ["분야", "내용"])], qtyHtml(wl, r), ["장부 전표 처리", ledgerHtml()], redoHtml(wl, r, allLines)) + trig());
     add("월별 관리 지표", metrics(6));
     add("개선 과제 진행", kvTable(sec("4"), ["업무", "내용"]));
@@ -283,7 +283,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("대표 결정 사항", decHtml());
     attach();
     add("비매출 기여", [["3a", "의사결정 지원"], ["3b", "리스크 사전 발견"], ["3c", "반복 업무 개선"]].filter(([s]) => sec(s!).length).map(([s, t], i) => sub(i, t!, kvTable(sec(s!), ["업무", "상태"]).replace(/<td>상태: /g, "<td>"))).join("") + trig());
-    add("자체 발굴 업무", aheadHtml());
+    add("자체 수행 업무", aheadHtml());
     add("정기 업무 기한 준수(월별)", yg.length ? grid(["업무", ...Array.from({ length: 12 }, (_, i) => `${i + 1}`)], yg.map((g) => `<tr><td>${esc(g.task)}</td>${g.months.map((m) => `<td class="c">${m}</td>`).join("")}</tr>`)) + `<p class="note">● 모두 기한 내 · ○ 지연 회차 있음 · 빈칸 기록 없음</p>` : "");
     add("월별 관리 지표", metrics(12));
     add("장부 전표 처리(월별)", ledgerYearHtml());
