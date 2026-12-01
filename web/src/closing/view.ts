@@ -1,4 +1,5 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 어림값.
+import { renderCash } from "./cashview";
 import type { ClosingModel } from "./build";
 import type { Adjustment, LineRef, TaxEstimate } from "./corptax";
 import type { CreditResult, Question, Verdict } from "./credits";
@@ -97,7 +98,7 @@ ${form("감가상각비 직접 넣기(비우면 위 순서대로 자동)", field
 
 /** 작년 법인세 신고서 칸: 감면율·넘어온 공제·승용차 넘은 감가상각비·중간예납에 씀. 예전 프로그램 파일로 채울 수 있다. */
 function priorHtml(m: ClosingModel) {
-  const fields = PRIOR_FIELDS.map(([k, , label]) => field(`pr_${k}`, label, undefined, "number")).join("") + field("pr_interim", `${m.st.year}년 중간예납으로 낸 돈(원)`, undefined, "number");
+  const fields = PRIOR_FIELDS.map(([k, , label]) => field(`pr_${k}`, label, undefined, "number")).join("") + field("pr_interim", `${m.st.year}년 중간예납세액(원)`, undefined, "number");
   return `<h3 id="c-prior">작년(${m.st.year - 1}) 법인세 신고서</h3>
 <p class="meta">${m.prior ? "넣은 칸으로 감면율·넘어온 공제·승용차 넘은 감가상각비·중간예납을 셉니다." : "비어 있습니다. 신고서 숫자를 넣거나 예전 프로그램 파일을 고르세요."} 파일은 이 브라우저에서만 읽습니다.</p>
 <p class="import"><label class="tool-btn">법인세신고.csv 고르기<input type="file" accept=".csv,text/csv" data-import="corptax" hidden></label>
@@ -158,13 +159,13 @@ ${field("cashDividend", "실제로 할 현금배당(원, 비우면 권장액)", 
 }
 
 const PAYOUT_WORDS: [string, string][] = [
-  ["배당", "회사가 세금(법인세)을 내고 남은 이익을 주주에게 지분율대로 나눠 주는 돈입니다. 회사 비용이 아닙니다."],
-  ["급여(상여)", "회사에서 일하는 사람에게 주는 돈입니다. 회사 비용이 되어 법인세가 줄지만, 받는 사람은 근로소득세와 건강보험료를 냅니다."],
+  ["배당", "회사가 세금(법인세)을 내고 남은 이익을 주주에게 지분율대로 지급하는 금액입니다. 회사 비용이 아닙니다."],
+  ["급여(상여)", "회사에서 일하는 사람에게 지급하는 보수입니다. 회사 비용이 되어 법인세가 줄지만, 받는 사람은 근로소득세와 건강보험료를 냅니다."],
   ["법인세", "회사가 번 이익에 내는 세금입니다. 지방소득세(법인세의 10%)가 함께 붙습니다."],
   ["금융소득 종합과세", "한 사람의 이자·배당이 한 해 20,000,000원을 넘으면 넘는 몫을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 15.4%만 떼고 끝납니다."],
   ["배당가산(Gross-up)·배당세액공제", "회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 10%를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치)."],
   ["근로소득공제·근로소득세액공제", "급여에서 일정 금액을 빼고 세금을 계산하고(공제), 계산된 세금에서 다시 조금 빼 주는 것(세액공제)입니다."],
-  ["미처분이익잉여금", "회사가 번 이익 가운데 아직 배당하지 않고 회사에 쌓아 둔 돈입니다."],
+  ["미처분이익잉여금", "회사가 번 이익 가운데 아직 배당하지 않고 회사에 남겨 둔 이익입니다."],
 ];
 const PAYOUT_ASK = [
   "임원 상여가 정관·주주총회에서 정한 임원 보수 한도와 지급 기준 안에 있는지(넘으면 회사 비용으로 인정되지 않습니다).",
@@ -185,16 +186,16 @@ function payoutHtml(m: ClosingModel) {
   const th = S.map((s) => `<th class="n">${esc(s.label)}${s.key === p.best ? ` <span class="tag">권장</span>` : ""}</th>`).join("");
   const tr = (label: string, f: (s: (typeof S)[number]) => number, strong = false) =>
     `<tr${strong ? ' class="sum"' : ""}><td>${esc(label)}</td>${S.map((s) => `<td class="n">${won(f(s))}</td>`).join("")}</tr>`;
-  const who = S.map((s) => `<h5>${esc(s.label)}</h5><table class="payout-who"><thead><tr><th>주주</th><th class="n">받는 돈</th><th class="n">세금·보험료</th><th class="n">손에 남는 돈</th></tr></thead><tbody>${s.people.map((r) =>
+  const who = S.map((s) => `<h5>${esc(s.label)}</h5><table class="payout-who"><thead><tr><th>주주</th><th class="n">수령액</th><th class="n">세금·보험료</th><th class="n">세후 수령액</th></tr></thead><tbody>${s.people.map((r) =>
     `<tr><td>${esc(r.name)}<div class="meta">배당 ${won(r.dividend)} · 급여 ${won(r.bonus)} · 소득세 ${won(r.tax)} · 건강보험 ${won(r.insurance)}</div></td><td class="n">${won(r.dividend + r.bonus)}</td><td class="n">${won(r.tax + r.insurance)}</td><td class="n">${won(r.net)}</td></tr>`).join("")}</tbody></table>`).join("");
   return `<div class="payout">${head}
 ${list(p.why)}
-<table class="payout-table"><thead><tr><th>회사 돈 ${won(p.budget)}을 줄 때</th>${th}</tr></thead><tbody>
+<table class="payout-table"><thead><tr><th>회사 지출액 ${won(p.budget)} 기준</th>${th}</tr></thead><tbody>
 ${tr("회사가 내는 법인세·지방소득세", (s) => s.corpTax)}
 ${tr("주주가 내는 소득세·지방소득세", (s) => s.personTax)}
 ${tr("건강보험료(회사·본인)", (s) => s.companyIns + s.personIns)}
 ${tr("세금·보험료 합", (s) => s.cost)}
-${tr("주주 손에 남는 돈", (s) => s.net, true)}
+${tr("주주 세후 수령액", (s) => s.net, true)}
 </tbody></table>
 <details class="lines" data-key="payout-who"><summary>주주별로 보기</summary>${who}</details>
 <h4>할 일</h4>${list(p.todo)}
@@ -206,7 +207,7 @@ ${tr("주주 손에 남는 돈", (s) => s.net, true)}
 const ORDER: Verdict[] = ["해당", "확인 필요", "조건 되면 가능", "해당 없음"];
 
 /** 결산 칸의 네 부분(한 번에 하나만 보임). */
-export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["credit", "신용·배당"], ["budget", "예산·보고"], ["law", "세법 기준"]] as const;
+export const PARTS = [["pay", "세금 납부"], ["tax", "법인세"], ["credits", "감면·공제"], ["cash", "현금흐름"], ["credit", "신용·배당"], ["budget", "예산·보고"], ["law", "세법 기준"]] as const;
 export type Part = (typeof PARTS)[number][0];
 
 /** payHtml: 「세금 납부」 부분(closing/taxes.ts renderTaxes). */
@@ -223,10 +224,10 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
   }).join("");
   const taxQs = [
     `<label class="q"><span class="q-label">앞 해에서 넘어온 결손금(원, 없으면 0)</span><input data-q="carryLoss" type="number" inputmode="numeric"><span class="meta">과세표준에서 뺍니다(법인세법 13조).</span></label>`,
-    st.officerLoan > 0 ? `<label class="q"><span class="q-label">가지급금이 대표·임직원에게 빌려준 돈인가요?</span><select data-q="officerLoan"><option value="">모름</option><option>예</option><option>아니오</option></select><span class="meta">그렇다면 인정이자를 이익에 더합니다.</span></label>` : "",
+    st.officerLoan > 0 ? `<label class="q"><span class="q-label">가지급금이 대표·임직원 대여금인가요?</span><select data-q="officerLoan"><option value="">모름</option><option>예</option><option>아니오</option></select><span class="meta">그렇다면 인정이자를 이익에 더합니다.</span></label>` : "",
   ].join("");
   const warn = [
-    m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(받을 돈·차입금·선납세금)가 덜 맞을 수 있습니다.",
+    m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(매출채권·차입금·선납세금)가 덜 맞을 수 있습니다.",
   ].filter(Boolean).map((t) => `<p class="tool-warn">${t}</p>`).join("");
   const count = (v: Verdict) => credits.results.filter((r) => r.verdict === v).length;
   const payable = m.yearEnd.steps.at(-1)?.amount ?? null;
@@ -236,7 +237,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
   return `<section class="closing"><div class="block-head"><h2>결산·세금 준비</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값</span></div>
 ${selfCheckHtml(m)}
 <dl class="figs">
-<div class="fig"><dt>법인세 더 낼 돈<small>연말 어림</small></dt><dd>${won(payable)}</dd></div>
+<div class="fig"><dt>법인세 추가 납부세액<small>연말 어림</small></dt><dd>${won(payable)}</dd></div>
 <div class="fig"><dt>감면·공제<small>해당 · 확인 필요 · 조건부</small></dt><dd>${count("해당")} · ${count("확인 필요")} · ${count("조건 되면 가능")}</dd></div>
 <div class="fig"><dt>신용등급<small>추정 범위</small></dt><dd>${esc(m.credit.grade.hi)} ~ ${esc(m.credit.grade.lo)}</dd></div>
 </dl>
@@ -252,7 +253,7 @@ ${depHtml(m)}
 <h3 id="c-adj">세무조정(장부 이익 → 세법 이익)</h3><p class="meta">지금까지(1~${st.months}월) 기준 금액입니다. 연말 어림은 위 표의 세무조정 줄.</p>${adjList(m.adjNow)}
 ${m.adjNow.some((a) => a.id === "car") ? form("업무용 승용차", field("carKind", "장부의 차량", ["승용차", "승용차 아님"], "text", "화물차·9인승 이상 승합차 등은 한도가 없습니다.") + field("carLog", "운행기록부를 쓰나요?", ["예", "아니오"], "text", "없으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.")) : ""}
 <h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
-<p class="meta">받을 돈(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 쌓기로 고를 때만 법인세 연말 어림에서 뺍니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>
+<p class="meta">매출채권(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 쌓기로 고를 때만 법인세 연말 어림에서 뺍니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>
 ${m.badDebt.amount ? form("대손충당금", field("badDebtBook", "결산 때 쌓나요?", ["안 쌓음", "쌓음"])) : ""}
 ${priorHtml(m)}
 ${compareHtml(m, log)}`)}
@@ -261,6 +262,7 @@ ${cpart("credits", `<h3 id="c-credits">감면·공제 후보</h3>
 ${creditCalcHtml(m)}
 ${questionForm(credits.questions, taxQs, m.answeredQuestions)}<form class="closing-form credits-use">${groups}<button type="submit" class="tool-btn">넣을 것·금액 저장하고 다시 계산</button></form>
 <ul class="notes">${credits.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`)}
+${cpart("cash", renderCash(m.cash))}
 ${cpart("credit", more.creditHtml + more.surplusHtml + more.divHtml)}
 ${cpart("budget", more.budgetHtml + more.annualHtml)}
 ${cpart("law", lawHtml)}
