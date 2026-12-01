@@ -1,5 +1,8 @@
 // 모은 자료를 본인 GCP 버킷(비공개)에 둔다. Claude 가 읽기 전용 계정으로 직접 확인할 수 있게 하려는 것.
-// 사이트가 보낸 백업(압축)을 받아 latest.json.gz 와 history/<시각>.json.gz 로 쓴다. 내용이 같으면 쓰지 않는다.
+// 사이트가 보낸 백업(압축)을 받아 latest.json.gz 와 history/ 아래 기록으로 쓴다. 내용이 같으면 쓰지 않는다.
+// 기록(사용자 승인 2026-12-02, 제안 4): 모은 자료가 바뀐 저장(수집·엑셀 올리기·되살리기)은 history/<시각>.json.gz 로 하나씩 남기고,
+// 본인이 정한 값만 바뀐 저장(확인 표시·고친 값·설정)은 그날 파일 history/<날짜>-edits.json.gz 하나에 덮어쓴다(그날 마지막 것만 남음).
+// 예전: 확인 표시 하나마다 전체 자료가 새 기록으로 쌓여 하루 129개(2026-12-01).
 // 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
@@ -35,6 +38,11 @@ export function fingerprint(b) {
   return createHash("sha256").update(JSON.stringify(d)).digest("hex");
 }
 
+/** 모은 자료(확장·엑셀)만 본 지문. 이것이 같으면 본인이 정한 값만 바뀐 저장이다. */
+export function dataFingerprint(b) {
+  return createHash("sha256").update(JSON.stringify({ extension: b.extension, uploads: b.uploads })).digest("hex");
+}
+
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 압축 본문 → 확인된 백업. 아니면 {error}. */
@@ -55,6 +63,11 @@ export function historyName(now) {
   return `history/${s}.json.gz`;
 }
 
+/** 본인이 정한 값만 바뀐 날의 기록 이름(서울 날짜, 하루 하나를 덮어씀). */
+export function editsName(now) {
+  return `history/${new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)}-edits.json.gz`;
+}
+
 export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date() }) {
   const b = encodeURIComponent(bucket);
 
@@ -62,7 +75,8 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?fields=metadata`, { headers: { authorization: auth } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`지금 자료 확인 실패(${r.status})`);
-    return (await r.json()).metadata?.sha256 ?? null;
+    const m = (await r.json()).metadata ?? {};
+    return { sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null };
   }
 
   async function put(auth, name, gz, meta) {
@@ -84,9 +98,12 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const sha256 = fingerprint(read.backup);
     try {
       const auth = `Bearer ${await token()}`;
-      if ((await current(auth)) === sha256) return { status: 200, saved: false, same: true };
-      const name = historyName(now());
-      const meta = { sha256, madeAt: read.backup.madeAt };
+      const cur = await current(auth);
+      if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true };
+      const dataSha256 = dataFingerprint(read.backup);
+      // 모은 자료가 그대로면 그날 「정한 값」 기록 하나에 덮어쓴다. 자료 지문이 없는 예전 최신본 뒤에는 한 번 새 기록을 남긴다.
+      const name = cur?.dataSha256 && cur.dataSha256 === dataSha256 ? editsName(now()) : historyName(now());
+      const meta = { sha256, dataSha256, madeAt: read.backup.madeAt };
       await put(auth, name, gz, meta);      // 기록 먼저, 그다음 최신
       await put(auth, LATEST, gz, meta);
       return { status: 200, saved: true, name };
