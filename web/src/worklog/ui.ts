@@ -19,7 +19,7 @@ import { checkVoucher, getLedger, voucherKey } from "./ledger";
 import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
-import { opt, nf, dueOf, projOptsHtml, qtyRow, evRow, mRow, figsHtml, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
+import { opt, nf, dueOf, projOptsHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
 export { dueOf };
 
 type Part = "write" | "todo" | "case" | "flow" | "report";
@@ -69,7 +69,8 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   }
 
   // ───────── 요약 ─────────
-  function figs() { return figsHtml(wl, today); }
+  /** 탭 옆 작은 숫자(0이면 안 보임). */
+  function tabSn(k: string) { const c = tabCounts(wl, today)[k]; return c && c.n ? `<span class="sn${c.bad ? " bad" : ""}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${nf(c.n)}</span>` : ""; }
 
   // ───────── 기록 ─────────
 
@@ -356,8 +357,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
   // 하루 흐름(본인용 화면, 인쇄 가능). 시각이 남는 기록만.
   function flowPart() {
     const t = today();
-    return `<section class="block no-print"><div class="wl-period"><button type="button" class="tool-btn" data-fmove="-1" aria-label="앞 날">‹</button><input type="date" id="wl-fday" value="${fDay}" max="${t}" aria-label="날짜"><button type="button" class="tool-btn" data-fmove="1" aria-label="다음 날"${fDay >= t ? " disabled" : ""}>›</button></div>
-<div class="tool-row"><button type="button" class="tool-btn" data-ract="print">인쇄</button></div></section><div class="report-doc wl-paper">${flowHtml(wl, getLedger(), fDay, t)}</div>`;
+    return `<section class="block no-print"><div class="wl-period"><button type="button" class="tool-btn" data-fmove="-1" aria-label="앞 날">‹</button><input type="date" id="wl-fday" value="${fDay}" max="${t}" aria-label="날짜"><button type="button" class="tool-btn" data-fmove="1" aria-label="다음 날"${fDay >= t ? " disabled" : ""}>›</button><button type="button" class="tool-btn wl-print" data-ract="print">인쇄</button></div></section><div class="report-doc wl-paper">${flowHtml(wl, getLedger(), fDay, t)}</div>`;
   }
   /** 업무 보고 조작 줄(대표 보고 조작 줄과 같은 틀, 2026-12-01 사용자 승인 시안). */
   function periodChoices(t: string): { value: string; label: string }[] {
@@ -421,8 +421,8 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
     const p = part();
     // 업무 보고는 대표 보고와 같은 조작 줄만(요약·부분 메뉴는 「업무일지로」 링크로, 2026-12-01 시안)
     if (p === "report") { el.innerHTML = `<div class="wl wl-rv">${reportPart()}</div>`; return; }
-    el.innerHTML = `<div class="wl">${figs()}
-<nav class="seg wl-parts no-print" aria-label="업무일지">${PARTS.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === p}">${l}</a>`).join("")}</nav>
+    el.innerHTML = `<div class="wl">
+<nav class="seg wl-parts no-print" aria-label="업무일지">${PARTS.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === p}">${l}${tabSn(k)}</a>`).join("")}</nav>
 ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}
 ${p === "write" ? writePart() : p === "todo" ? todoPart() : p === "case" ? casePart() : p === "flow" ? flowPart() : reportPart()}</div>`;
   }

@@ -42,6 +42,8 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   const part = el.closest<HTMLElement>(".opart")?.dataset.opart ?? null;
   if (part) showPart(root, part);
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+  // 점검 줄이면 바로 아래 「건별로 보기」도 펼친다(제안 1)
+  if (el.matches("tr.check")) el.nextElementSibling?.querySelectorAll("details").forEach((d) => { d.open = true; });
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
   el.scrollIntoView?.({ block: "center" });
@@ -85,7 +87,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (data.missing.length) el.querySelector('.opart[data-opart="todo"]')?.insertAdjacentHTML("afterbegin",
       `<details class="own-missing" role="note"><summary><b>계산에 빠진 것 ${data.missing.length}가지</b> <span class="meta">눌러서 보기</span></summary><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`);
     el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
-      `<form class="own-set no-print" id="own-set"><label for="own-min">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
+      `<form class="own-set no-print" id="own-set"><label for="own-min" id="r-mincash">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
     // 차입금: 장부 잔액(차입금 계정 × 거래처코드)과 만기일. 위하고에 연장 만기를 넣을 수 없어 여기서 직접 넣는다(넣은 값이 차입금현황보다 우선).
     const ls = data.model.loans ?? [];
     if (ls.length) el.querySelector("#own-set")?.insertAdjacentHTML("afterend",
@@ -97,7 +99,39 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }
+    syncCheck();
   }
+
+  // 점검 목록·내용 나란히(넓은 화면, 2026-12-02 사용자 「점검 탭 계속 스크롤해서 불편」): 왼쪽 목록에서 고르면 오른쪽에 건별 내용.
+  // 좁은 화면은 예전처럼 줄 아래 「건별로 보기」.
+  const wideChk = matchMedia("(min-width: 1100px)");
+  let chkSel = "";
+  function syncCheck() {
+    const aside = el.querySelector<HTMLElement>(".chk-detail");
+    if (!aside) return;
+    if (!wideChk.matches) { aside.innerHTML = ""; return; }
+    const target = el.querySelector<HTMLElement>("tr.check.is-target");
+    if (target) chkSel = target.dataset.check ?? chkSel;
+    const rows = Array.from(el.querySelectorAll<HTMLElement>(".chk-md tr.check"));
+    const tr = rows.find((x) => x.dataset.check === chkSel && !x.hidden) ?? rows.find((x) => !x.hidden && x.offsetParent !== null) ?? rows[0];
+    if (!tr) { aside.innerHTML = ""; return; }
+    chkSel = tr.dataset.check ?? "";
+    rows.forEach((x) => x.classList.toggle("is-sel", x === tr));
+    const sub = tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector("td")?.innerHTML ?? "" : "";
+    const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
+    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${sub || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
+    aside.querySelectorAll("details").forEach((d) => { d.open = true; });
+    aside.scrollTop = 0;
+  }
+  wideChk.addEventListener?.("change", syncCheck);
+  el.addEventListener("input", (e) => { if ((e.target as HTMLElement).closest(".chk-md")) setTimeout(syncCheck, 0); });
+  el.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement, tr = t.closest<HTMLElement>(".chk-md tr.check");
+    if (t.closest(".chk-md .ft-chips, .chk-md th")) { setTimeout(syncCheck, 0); return; }
+    if (!tr || !wideChk.matches || t.closest("button, a, input, select, summary")) return;
+    chkSel = tr.dataset.check ?? ""; el.querySelectorAll(".chk-md tr.check.is-target").forEach((x) => x.classList.remove("is-target"));
+    syncCheck();
+  });
 
   function rebuild(keep = false) {
     // 고친 뒤에는 보던 자리와 펼쳐 둔 「건별로 보기」를 그대로 둔다.
@@ -134,8 +168,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   // 고르는 창: 위에 「이 건」(잇는 쪽 원자료), 아래에 「고를 것」(후보와 비교할 근거). 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).
   function openFix(kind: FixKind, key: string) {
-    const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog");
+    // 창은 본문 밖(body)으로 옮겨 연다: 오늘 할 일에서 열 때 점검 칸이 숨어 있어도 보이게(제안 2).
+    const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog") ?? document.querySelector<HTMLDialogElement>("body > #fix-dialog");
     if (!dlg || !data) return;
+    document.querySelectorAll<HTMLDialogElement>("body > #fix-dialog").forEach((d) => { if (d !== dlg && !d.open) d.remove(); });
+    if (dlg.parentElement !== document.body) document.body.append(dlg);
     const opt = data.fixOptions, sub = opt.subjects[`${kind}|${key}`];
     const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", seen: "확인함(문제 없음)" };
     const search = kind === "trades" || kind === "projects";
@@ -266,12 +303,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     rebuild();
     onChange("settings");
   });
-  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; } });
+  addEventListener("hashchange", () => { const r = refOf(); if (r && data) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; syncCheck(); } });
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
     state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState }),
     fixes: () => fixes,
+    /** 오늘 할 일의 [잇기]·[짝 고르기] 등: 점검 화면과 같은 고르기 창을 바로 연다(제안 2). */
+    openFix(kind: FixKind, key: string) { openFix(kind, key); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
     setPart(p: OwnPart) { part = p; showPart(el, p); },
     loadFixes,

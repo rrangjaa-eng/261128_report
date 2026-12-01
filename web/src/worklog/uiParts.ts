@@ -32,16 +32,14 @@ export const evRow = (x?: Evidence) => { const k = x?.mail ? "메일" : x?.key?.
 <label class="ed-field"><span>메일 제목</span><input name="msub" value="${esc(m.subject ?? "")}"></label><label class="ed-field"><span>요지(대표가 이 글만 봅니다)</span><textarea name="mgist" rows="2" placeholder="예: 12/4까지 퇴직연금 서류 회신하겠다고 함">${esc(m.gist ?? "")}</textarea></label></div></div>`; };
 export const mRow = (x?: Metric) => `<div class="wl-line"><input name="mn" placeholder="지표(예: 마감 소요)" value="${esc(x?.name ?? "")}" aria-label="지표 이름"><input name="mb" type="number" step="any" placeholder="전" value="${x?.before ?? ""}" aria-label="전"><input name="ma" type="number" step="any" placeholder="후(또는 값)" value="${x?.after ?? x?.value ?? ""}" aria-label="후"><input name="mu" placeholder="단위(일)" value="${esc(x?.unit ?? "")}" aria-label="지표 단위"></div>`;
 
-export function figsHtml(wl: Worklog, today: () => string) {
+/** 업무일지 탭 옆 작은 숫자(2026-12-02 사용자 「상단 큰 카드를 없애」): 위 숫자 3칸 대신.
+ *  기록 = 이번 주 기록 수, 할 일 = 기한 지난 할 일(빨강), 업무 보고 = 이번 달 주요 성과(결과까지 확인된 요청·이슈·개선). */
+export function tabCounts(wl: Worklog, today: () => string): Partial<Record<string, { n: number; bad?: boolean; title: string }>> {
   const t = today(), w = periodOf("week", t), m = periodOf("month", t);
   const weekN = aggregate(wl, "week", w.start, w.end).entries.length;
   const monthA = aggregate(wl, "month", m.start, m.end).achievements.length;
   const over = todoList(wl, t).overdue.length;
-  return `<dl class="figs wl-figs">
-<div class="fig"><dt>이번 주 기록<small>${md(w.start)}~${md(w.end)}</small></dt><dd>${nf(weekN)}건</dd></div>
-<div class="fig"><dt>이번 달 주요 성과<small>결과까지 확인된 요청·이슈·개선</small></dt><dd>${nf(monthA)}건</dd></div>
-<div class="fig${over ? " is-warn" : ""}"><dt>기한 지난 할 일<small>${over ? "할 일에서 확인" : "없음"}</small></dt><dd>${nf(over)}건</dd></div>
-</dl>`;
+  return { write: { n: weekN, title: `이번 주 기록 ${weekN}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${over}건` }, report: { n: monthA, title: `이번 달 주요 성과 ${monthA}건(결과까지 확인된 요청·이슈·개선)` } };
 }
 /** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
