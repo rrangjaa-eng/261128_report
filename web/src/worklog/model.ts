@@ -104,8 +104,8 @@ export const EVENT_AREA: Record<SiteEventType, Area> = {
   "대표 보고 고침": "프로젝트·경영 보고", "자료 수집": "회계·마감",
 };
 /** 대표가 보는 보고·하루 흐름에서 빼는 프로그램 작업(사용자 2026-12-01 「프로그램으로 일하는 걸 알면 쉬워 보이니 자료 수집 같은 건 넣지 마」).
- *  기록은 남기되(되돌릴 수 있게) 보고·처리량·업무 범위·후보에 쓰지 않는다. 이체 처리·대표 보고 작성은 실제 업무라 남긴다. */
-export const HIDDEN_EVENTS: readonly SiteEventType[] = ["자료 수집", "경영관리 보고 인쇄", "대표 보고 고침"];
+ *  기록은 남기되(되돌릴 수 있게) 보고·처리량·업무 범위·후보에 쓰지 않는다. 이체·대표 보고 작성·근거 대조·보고 고침은 남긴다. */
+export const HIDDEN_EVENTS: readonly SiteEventType[] = ["자료 수집"];   // 사용자 카드 2026-12-01: 자료 수집만 뺌(근거 대조·보고 고침은 남김)
 export const hiddenEvent = (id: string | undefined) => !!id && HIDDEN_EVENTS.some((t) => id.startsWith(`${t}|`));
 /** 보고·하루 흐름에 쓰는 자료: 빼는 프로그램 작업 기록과 그 기록에서 만든 일지를 뺀다. */
 export function forReport(wl: Worklog): Worklog {

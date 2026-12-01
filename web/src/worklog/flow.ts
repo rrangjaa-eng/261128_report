@@ -102,7 +102,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>대상 일자</th><td colspan="3">${dot(day)} (${wd})${day === today ? ` ${seoul(new Date().toISOString())[1]} 기준` : ""}</td></tr>
 </table>
-<section class="gist-sec"><h2>요지</h2>${gist}<p class="note">시각이 남는 기록만 셉니다: 분개장 입력 일시, 할 일 등록·완료를 누른 시각, 일지를 적은 시각, 대량이체 처리·대표 보고 작성 시각. 통화·회의·확인만 한 일은 들어가지 않습니다.</p></section>
+<section class="gist-sec"><h2>요지</h2>${gist}<p class="note">시각이 남는 기록만 셉니다: 분개장 입력 일시, 할 일 등록·완료를 누른 시각, 일지를 적은 시각, 대량이체 처리·대표 보고 작성·근거 대조 시각. 통화·회의·확인만 한 일은 들어가지 않습니다.</p></section>
 ${body.join("\n")}
 <p class="end-only">끝.</p>
 </article>`;

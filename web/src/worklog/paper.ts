@@ -309,7 +309,7 @@ function qtyHtml(wl: Worklog, r: Report): string {
   return sub(0, "처리량(같은 항목끼리만, 서로 더하지 않음)", grid(["항목", `${now}|n`, `${before}|n`, ...(site ? ["출처"] : [])], p.qty.map((q) => {
     const pvv = cmp.get(`${q.item}|${q.unit}`);
     return `<tr><td>${esc(q.item)}</td><td class="n">${nf(q.amount)}${esc(q.unit)}</td><td class="n">${pvv == null ? "–" : `${nf(pvv)}${esc(q.unit)}`}</td>${site ? `<td class="sm">${src(q)}</td>` : ""}</tr>`;
-  }), "", false) + (site ? `<p class="note">처리 기록: 대량이체 처리·대표 보고 작성 횟수를 그대로 셉니다. 일지로 옮긴 기록은 한 번만 셉니다.</p>` : ""));
+  }), "", false) + (site ? `<p class="note">처리 기록: 대량이체 처리·대표 보고 작성·근거 대조·보고 수정 횟수를 그대로 셉니다. 일지로 옮긴 기록은 한 번만 셉니다.</p>` : ""));
 }
 /** 다시 작업: 원인별. 두 달 모두 기록이 있을 때만 전월 칸. 사람 이름은 넣지 않는다. */
 function redoHtml(wl: Worklog, r: Report, ls: Line[]): string {
