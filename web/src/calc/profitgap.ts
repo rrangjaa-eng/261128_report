@@ -1,0 +1,107 @@
+// 프로젝트 이익 차이: 인트라넷 ↔ 장부 (사용자 2026-12-01, 예전 CEO_REPORT 2026-11-16 기능을 새 원칙으로).
+// 기준은 장부다. 인트라넷 이익(견적 − 실행가)은 대어 보는 값으로만 쓰고 수익률·보고 숫자에 넣지 않는다.
+// 차이 = 장부 이익 − 인트라넷 이익 = (장부 매출 − 견적) − (장부 원가 − 실행가). 원인별 금액을 더하면 차이와 원 단위로 같다.
+// 프로젝트·요청은 코드로만 잇는다(projects.ts 결과를 그대로 씀). 이름으로 짐작하지 않는다.
+import type { ProjectResults } from "./projects";
+
+export type GapCause =
+  | "prior_missing" | "before" | "missing_book" | "intranet_blank"
+  | "revenue_not_yet" | "revenue_diff"
+  | "paid_not_booked" | "pending" | "cost_less" | "cost_more";
+
+/** 원인 이름 · 장부를 다 정리한 뒤에도 남는지 · 할 일. 순서 = 표의 줄 순서. */
+export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: string }[] = [
+  { key: "prior_missing", name: "작년 분개장이 없어 작년 몫을 모름", stays: "자료를 받으면 없어짐", todo: "작년 분개장을 받으면 작년 매출·원가가 더해져 맞춰짐" },
+  { key: "before", name: "행사 전 · 아직 전표 없음", stays: "시간이 지나면 없어짐", todo: "행사가 끝나고 계산서·원가 전표가 들어오면 맞춰짐" },
+  { key: "missing_book", name: "행사 지났는데 장부에 전표 없음", stays: "고치면 없어짐", todo: "계산서 발행·원가 전표 입력이 빠졌는지, 전표에 프로젝트를 안 넣었는지 확인" },
+  { key: "intranet_blank", name: "인트라넷 실행가가 비었거나 너무 작음", stays: "고치면 없어짐", todo: "인트라넷 실행가를 채우거나 고침" },
+  { key: "revenue_not_yet", name: "매출 계산서 아직 안 끊음 (장부 매출 0)", stays: "시간이 지나면 없어짐", todo: "계산서를 발행하면 맞춰짐" },
+  { key: "revenue_diff", name: "견적과 장부 매출이 다름", stays: "마감 뒤에도 남음",
+    todo: "할인·추가 작업, 계산서를 나눠 끊는 중, 또는 계산서 1장을 여러 프로젝트에 나누지 않아 한 프로젝트에 몰린 것. 몰린 것이면 전표 프로젝트를 나눔" },
+  { key: "paid_not_booked", name: "대표 승인까지 끝난 지급요청이 장부에 없음", stays: "고치면 없어짐",
+    todo: "이미 나간 돈인데 같은 프로젝트·금액의 원가 전표가 없음. 전표 입력 누락이나 프로젝트 빠짐을 확인" },
+  { key: "pending", name: "승인 전 지급요청 (아직 장부 전)", stays: "시간이 지나면 없어짐", todo: "지급하고 전표가 들어오면 맞춰짐" },
+  { key: "cost_less", name: "장부 원가가 실행가보다 적음 (나머지)", stays: "일부는 남음",
+    todo: "아직 안 들어온 증빙, 프로젝트를 안 넣은 원가 전표, 카드 사용분 부가세(실행가엔 포함, 장부엔 뺌), 또는 실행가보다 덜 쓴 돈" },
+  { key: "cost_more", name: "장부 원가가 실행가보다 많음", stays: "마감 뒤에도 남음",
+    todo: "실행가에 없는 지출(추가 비용), 또는 다른 프로젝트 원가가 이 코드로 들어감. 실행가를 고치거나 전표 프로젝트를 고침" },
+];
+
+export interface GapRow {
+  code: string; name: string;
+  quote: number; budget: number;
+  /** 장부 매출·원가(작년 몫 포함, 작년 분개장이 없으면 올해만). */
+  revenue: number; cost: number;
+  iProfit: number; bProfit: number; diff: number;
+  parts: { key: GapCause; amount: number }[];
+  /** 요청 금액 근거(÷1.1 전 원문 합): 대표 승인 끝났는데 장부 없음, 승인 전. */
+  paidNotBooked: { ids: string[]; amount: number }; pending: { ids: string[]; amount: number };
+  /** 장부 원가 줄 후보가 여럿이라 장부에 있는지 못 정한 요청 수. */
+  ambiguous: number;
+  closed: boolean;
+}
+
+export interface ProfitGap {
+  rows: GapRow[];
+  /** 견주지 못한 프로젝트: 인트라넷 견적이 없거나 인트라넷 목록에 없음. */
+  uncompared: { code: string; name: string; reason: string }[];
+  /** 프로젝트 코드가 없는 장부 매출·원가(회사 전체 금액만, 프로젝트에 나누지 않음). */
+  unassigned: { revenue: number; cost: number; lines: number };
+  /** 모든 줄에서 원인별 금액 합 = 차이인지(1원 안쪽). */
+  balanced: boolean;
+}
+
+const VAT = 1.1;
+const r0 = (v: number) => Math.round(v) + 0;
+
+/**
+ * res: projectResults(+applyOldProjects) 결과. eventOf: 프로젝트 코드 → 행사일(YYYYMMDD, 지금·예전 인트라넷). closedOf: 끝난 프로젝트.
+ * 요청 금액은 부가세 포함 원문이라 장부 원가와 견줄 때 ÷1.1(남은 예산 계산과 같음). 원가 차이(실행가 − 장부 원가)가 남는 만큼만 요청에 나눈다.
+ */
+export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: boolean; eventOf: (code: string) => string | null; closedOf: (code: string) => boolean }): ProfitGap {
+  const stale = new Map<string, { ids: string[]; amount: number }>();
+  for (const s of res.stalePayments) { const x = stale.get(s.code) ?? stale.set(s.code, { ids: [], amount: 0 }).get(s.code)!; x.ids.push(s.id); x.amount += s.amount; }
+  const yearStart = `${opts.asOf.slice(0, 4)}0101`;
+  const rows: GapRow[] = [];
+  const uncompared: ProfitGap["uncompared"] = [];
+  for (const r of res.projects) {
+    const nLines = r.evidence.revenue.length + r.evidence.cost.length + (r.prior?.evidence.length ?? 0);
+    if (!r.inIntranet && !r.old) { if (nLines) uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 목록에 없음" }); continue; }
+    if (r.plan.quote === null) { uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 견적금액·사전견적 없음" }); continue; }
+    const quote = r.plan.quote, budget = r.plan.budget ?? 0;
+    const revenue = r0(r.whole.revenue), cost = r0(r.whole.cost);
+    const iProfit = r0(quote - budget), bProfit = r0(revenue - cost), diff = r0(bProfit - iProfit);
+    const sn = stale.get(r.code) ?? { ids: [], amount: 0 };
+    const row: GapRow = { code: r.code, name: r.name, quote, budget, revenue, cost, iProfit, bProfit, diff, parts: [],
+      paidNotBooked: sn, pending: { ids: r.pending.ids, amount: r.pending.amount }, ambiguous: r.ambiguous.length, closed: opts.closedOf(r.code) };
+    rows.push(row);
+    if (!diff) continue;
+    const put = (key: GapCause, amount: number) => { const a = r0(amount); if (a) row.parts.push({ key, amount: a }); };
+    const ev = opts.eventOf(r.code);
+    if (!opts.hasPrev && ev && ev < yearStart) { put("prior_missing", diff); continue; }
+    if (!nLines) { put(!ev || ev >= opts.asOf ? "before" : "missing_book", diff); continue; }
+    if (!budget || budget < quote * 0.01) { put("intranet_blank", diff); continue; }
+    const dr = revenue - quote;
+    if (dr) put(revenue === 0 ? "revenue_not_yet" : "revenue_diff", dr);
+    let gap = budget - cost;   // + 면 장부 원가가 적음(장부 이익이 큼)
+    if (gap > 0) {
+      const a = Math.min(gap, r0(sn.amount / VAT)); put("paid_not_booked", a); gap -= r0(a);
+      const b = Math.min(gap, r0(r.pending.amount / VAT)); put("pending", b); gap -= r0(b);
+    }
+    // 끝수: 원인별 합이 차이와 원 단위로 같게 나머지는 원가 차이에 넣는다.
+    const rest = diff - row.parts.reduce((s, p) => s + p.amount, 0);
+    if (rest) put(rest > 0 ? "cost_less" : "cost_more", rest);
+  }
+  rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.code.localeCompare(b.code));
+  const balanced = rows.every((x) => Math.abs(x.parts.reduce((s, p) => s + p.amount, 0) - x.diff) < 1);
+  return { rows, uncompared, unassigned: { revenue: r0(res.unassigned.revenue), cost: r0(res.unassigned.cost), lines: res.unassigned.evidence.length }, balanced };
+}
+
+/** 원인별 합계: 프로젝트 수(겹침), 금액. 금액 합 = 모든 줄 차이 합. */
+export function gapSummary(g: ProfitGap): { key: GapCause; name: string; stays: string; todo: string; n: number; amount: number }[] {
+  return GAP_CAUSES.map((c) => {
+    const ps = g.rows.flatMap((r) => r.parts.filter((p) => p.key === c.key));
+    return { ...c, n: ps.length, amount: ps.reduce((s, p) => s + p.amount, 0) };
+  }).filter((c) => c.n);
+}
+

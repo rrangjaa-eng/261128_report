@@ -94,6 +94,30 @@ ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], u
 </details>`;
 }
 
+/** 프로젝트 이익 차이(인트라넷 ↔ 장부) 원인별. 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같다. */
+function gapOwn(m: ReportModel): string {
+  const g = m.profitGap;
+  if (!g) return "";
+  const sg = (v: number) => (v > 0 ? "+" : "") + won(v);
+  const diffRows = g.rows.filter((r) => r.diff);
+  const sI = g.rows.reduce((a, r) => a + r.iProfit, 0), sB = g.rows.reduce((a, r) => a + r.bProfit, 0);
+  const fix = g.summary.filter((c) => c.stays === "고치면 없어짐");
+  const fixN = new Set(diffRows.filter((r) => r.parts.some((p) => fix.some((c) => c.key === p.key))).map((r) => r.id)).size;
+  return `<h3 id="r-gap">인트라넷 이익과 장부 이익 차이</h3>
+<p class="meta">견준 프로젝트 ${g.rows.length}개 중 ${diffRows.length}개가 다릅니다.${fixN ? ` <span class="warn">장부를 고치면 없어지는 것이 ${fixN}개 프로젝트에 있습니다.</span>` : ""}${g.balanced ? "" : ` <span class="bad">원인별 합이 차이와 어긋난 줄이 있습니다.</span>`}</p>
+<details class="how"><summary>계산 방법</summary><p class="meta">기준은 장부입니다. 인트라넷 이익(견적금액, 없으면 사전견적 − 실행가)은 대어 보는 값으로만 쓰고 수익률·보고 숫자에는 넣지 않습니다. 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(해를 넘긴 것은 작년 몫 포함). 차이 = 장부 이익 − 인트라넷 이익을 원인별로 나누며, 더하면 차이와 원 단위로 같습니다. 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만, 부가세를 뺀(÷1.1) 금액으로 원가 차이가 남는 만큼만 넣습니다. 한 프로젝트에 원인이 여럿이면 금액을 나눠 넣어 프로젝트 수는 겹칩니다.</p></details>
+${table(["원인", "프로젝트|n", "금액|n"], g.summary.map((c) => `<tr><td>${c.stays === "고치면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${sg(c.amount)}</td></tr>`),
+  `<tr><th>합계 (장부 ${won(sB)} − 인트라넷 ${won(sI)})</th><td class="n">${diffRows.length}</td><td class="n">${sg(sB - sI)}</td></tr>`)}
+${diffRows.length ? `<details class="more"><summary>프로젝트별 까닭 ${diffRows.length}개 (차이 큰 순)</summary>
+${table(["프로젝트", "차이|n"], diffRows.map((r) => {
+  const why = r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · ");
+  return row(m, `gap-${r.id}`, `<td>${esc(r.name)}<span class="sub">${esc(r.code)}${r.closed ? " · 끝남" : ""} · <a href="#own/proj-${encodeURIComponent(r.id)}">전표 보기</a></span><span class="sub">인트라넷 ${won(r.iProfit)} (견적 ${won(r.quote)} − 실행가 ${won(r.budget)})</span><span class="sub">장부 ${won(r.bProfit)} (매출 ${won(r.revenue)} − 원가 ${won(r.cost)})</span><span class="sub"><b>까닭</b> ${esc(why)}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</td><td class="n">${sg(r.diff)}</td>`, 2);
+}))}
+</details>` : ""}
+${g.unassigned.cost || g.unassigned.revenue ? `<p class="meta">프로젝트 코드가 없는 장부 원가 ${won(g.unassigned.cost)}원·매출 ${won(g.unassigned.revenue)}원(${g.unassigned.lines}줄)은 어느 프로젝트 몫인지 몰라 위에 나누지 않았습니다. 위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어집니다.</p>` : ""}
+${g.uncompared.length ? `<details class="more"><summary>견주지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
+}
+
 export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash"): string {
   const pj = projection(m, st);
   const y = m.asOf.slice(0, 4);
@@ -247,6 +271,7 @@ ${table(["프로젝트", "계약 · 예산|n", "수익률(장부)|n", ""], projR
   const state = x.done ? "끝남" : b.over ? `<span class="warn">예산 넘음 ${won(b.over)}</span>` : hasBudget(x) ? `남은 예산 ${won(b.remain)}` : `<span class="warn">예산 없음(인트라넷 실행가 없음)</span>`;
   return row(m, `proj-${x.id}`, `<td>${esc(x.name)}<span class="sub">${esc(x.id)} · ${esc(teamName(m, x.teamId))} · ${esc(x.client)}</span><span class="sub">장부 매출 ${won(x.actualRevenue)} · 원가 ${won(x.actualCost)} · 요청 ${won(x.requested)} · ${state}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="n">${won(x.planRevenue)}<span class="sub">${won(x.planCost)}</span></td><td class="n"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n">${evBtn(m, `proj-${x.id}`)}</td>`, 4);
 }))}
+${gapOwn(m)}
 </section>`)}
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
