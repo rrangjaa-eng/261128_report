@@ -112,6 +112,16 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <div class="wl-grid"><input type="search" id="wl-case-q" placeholder="사안 찾기" aria-label="사안 찾기">
  <select name="caseId" aria-label="사안">${opt("", "사안 없음")}${open.map((c) => opt(c.id, `${c.title} (${c.kind ?? "이슈"})`, c.id === e.caseId)).join("")}${opt("__new", "+ 새 사안 만들기")}</select></div>
  <input name="caseTitle" placeholder="새 사안 제목(비우면 한 일)" hidden aria-label="새 사안 제목"></div>`;
+    // 입력 순서 = 일한 순서(사용자 2026-12-01 「순서대로 입력하지 못해 헷갈림」): 한 일 → 이 기록으로 끝낸 할 일 → 다음 할 일 → 결과 확인.
+    // 할 일 끝내기에서는 결과가 그 완료의 내용이라 결과 확인을 먼저 둔다.
+    const nextBox = `<fieldset class="ed-field wl-step"><legend>다음 할 일(선택)</legend><div class="wl-grid3"><label class="ed-field"><span>할 일</span><input name="nextWhat" value="${esc(d.next?.what ?? "")}" placeholder="적으면 할 일에 올라가고, 끝낼 때 이 일과 이어집니다"></label>
+ <label class="ed-field"><span>기한</span><input type="date" name="nextDue" value="${esc(d.next?.due ?? "")}"></label>
+ <label class="ed-field"><span>담당</span><input name="nextWho" value="${esc(d.next?.who ?? "")}" placeholder="나"></label></div></fieldset>`;
+    // 요청·안내처럼 보내면 끝나는 일은 결과를 그 자리에서 적을 수 없다(사용자 2026-12-01). 새로 적을 때는 접어 두고, 결과는 다음 할 일을 「끝내기」로 적는다.
+    const resOpen = !!(todo || d.result || d.resultBy || d.resultDate);
+    const resBox = `<details class="ed-field wl-step wl-res"${resOpen ? " open" : ""}${todo ? " data-must" : ""}><summary>${todo ? "결과 확인(필수)" : "결과 확인(이미 확인된 일만) · 요청만 한 일은 비워 두세요"}</summary><div class="wl-grid3"><label class="ed-field"><span>결과${todo ? ": 무엇이 됐는지" : ""}</span><input name="result" value="${esc(d.result ?? "")}" placeholder="예: 기획2팀 재상신 확인"></label>
+ <label class="ed-field"><span>확인해 준 사람${ceo && !todo ? " (대표께 알린·지시받은 일)" : ""}</span><input name="resultBy" list="wl-rby" value="${esc(d.resultBy ?? (ceo ? "대표이사" : ""))}" placeholder="예: 대표이사, 기획2팀, 본인"><datalist id="wl-rby">${[...new Set(["대표이사", "본인", ...wl.entries.map((x) => x.detail?.resultBy?.trim()).filter((x): x is string => !!x)])].map((v) => opt(v)).join("")}</datalist></label>
+ <label class="ed-field"><span>확인한 날(비우면 날짜)</span><input type="date" name="resultDate" max="${today()}" value="${esc(d.resultDate ?? "")}"></label></div></details>`;
     return `<form class="wl-form" id="wl-form" novalidate data-ceocases="${esc(wl.cases.filter((c) => ceoInvolved(wl, { caseId: c.id })).map((c) => c.id).join(" "))}">
 <h2>${editing ? "일지 고치기" : todo ? "할 일 끝내기" : cont ? "이어서 기록" : "오늘 한 일 기록"}</h2>
 ${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : ""}
@@ -120,26 +130,21 @@ ${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : "
  <div class="ed-field"><span class="lab">구분</span><div class="seg wl-seg" role="group" aria-label="구분">${KINDS.map((k) => `<button type="button" class="seg-btn" data-kind="${k}" aria-pressed="${k === kind}">${k}</button>`).join("")}</div>
  <input type="hidden" name="kind" value="${kind}"><p class="meta" id="wl-kind-hint">${esc(KIND_HINT[kind])}${kind === "정기" ? "" : " · 결과까지 확인되면 성과로 셉니다."}</p></div>
 </div>
+${caseBox}
 <label class="ed-field"><span>한 일</span><input name="text" required value="${esc(e.text ?? "")}" placeholder="예: 12월 2주 지급 대량이체 파일 작성"></label>
 <datalist id="wl-qitems">${[...new Set(wl.entries.filter((x) => !x.deleted).flatMap((x) => x.qty.map((q) => q.item.trim())))].map((v) => opt(v)).join("")}</datalist>
 <datalist id="wl-qunits">${[...new Set(["건", ...wl.entries.flatMap((x) => x.qty.map((q) => q.unit.trim()))])].map((v) => opt(v)).join("")}</datalist>
 <div class="ed-field"><span class="lab">처리량(선택)</span><div id="wl-qty">${(e.qty?.length ? e.qty : [undefined]).map(qtyRow).join("")}</div><button type="button" class="link-btn" data-add="qty">+ 처리량 더하기</button></div>
-<div class="wl-grid"><label class="ed-field"><span>결과${todo ? "(필수: 무엇이 됐는지)" : "(확인한 것만, 선택)"}</span><input name="result" value="${esc(d.result ?? "")}" placeholder="예: 기획2팀 재상신 확인"></label>
- <label class="ed-field"><span>확인해 준 사람${todo ? "(필수)" : ceo ? " (대표께 알린·지시받은 일)" : ""}</span><input name="resultBy" list="wl-rby" value="${esc(d.resultBy ?? (ceo ? "대표이사" : ""))}" placeholder="예: 대표이사, 기획2팀, 본인"><datalist id="wl-rby">${[...new Set(["대표이사", "본인", ...wl.entries.map((x) => x.detail?.resultBy?.trim()).filter((x): x is string => !!x)])].map((v) => opt(v)).join("")}</datalist></label></div>
-<div class="wl-grid"><label class="ed-field"><span>다음 할 일(선택)</span><input name="nextWhat" value="${esc(d.next?.what ?? "")}" placeholder="적으면 할 일에 올라가고, 끝낼 때 이 일 아래로 이어집니다"></label>
- <label class="ed-field"><span>기한</span><input type="date" name="nextDue" value="${esc(d.next?.due ?? "")}"></label></div>
-<div class="ed-field"><span class="lab">근거(선택)</span><div id="wl-ev">${(d.evidence?.length ? d.evidence : [undefined]).map(evRow).join("")}</div><button type="button" class="link-btn" data-add="ev">+ 근거 더하기</button></div>
-${caseBox}
 ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
+${todo ? resBox + nextBox : nextBox + resBox}
+<div class="ed-field"><span class="lab">근거(선택)</span><div id="wl-ev">${(d.evidence?.length ? d.evidence : [undefined]).map(evRow).join("")}</div><button type="button" class="link-btn" data-add="ev">+ 근거 더하기</button></div>
 <details class="wl-more"${detailOpen ? " open" : ""}><summary>더 적기(선택): 분야 · 문제·조치 · 대표 보고 · 성과 유형 · 수치 · 결정 · 재작업</summary>
  <label class="ed-field"><span>분야</span><select name="area">${opt("", "자동(사이트가 정함)", !areaSel)}${AREAS.map((a) => opt(a, a, a === areaSel)).join("")}</select><span class="meta" id="wl-area-why">${esc(areaHint(e.text ?? "", e.caseId ?? null))}</span></label>
  <label class="ed-field"><span>대상과 범위</span><input name="scope" value="${esc(d.scope ?? "")}" placeholder="예: 12월 지급요청 48건"></label>
  <label class="ed-field"><span>발견한 문제·판단이 필요했던 이유</span><textarea name="problem" rows="2">${esc(d.problem ?? "")}</textarea></label>
  <div class="wl-grid"><label class="ed-field"><span>내 판단·조치</span><textarea name="action" rows="2">${esc(d.action ?? "")}</textarea></label>
  <label class="ed-field"><span>내 역할</span><select name="role">${opt("", "고르지 않음")}${ROLES.map((r) => opt(r, r, r === d.role)).join("")}</select></label></div>
- <div class="wl-grid3"><label class="ed-field"><span>결과 확인일(비우면 날짜)</span><input type="date" name="resultDate" max="${today()}" value="${esc(d.resultDate ?? "")}"></label>
- <label class="ed-field"><span>다음 할 일 담당</span><input name="nextWho" value="${esc(d.next?.who ?? "")}" placeholder="나"></label>
- <label class="ed-field"><span>시작 계기</span><select name="trigger">${opt("", "고르지 않음")}${TRIGGERS.map((x) => opt(x, x === "스스로" ? "스스로(지시·요청 없이 찾거나 먼저 처리)" : x, x === d.trigger)).join("")}</select></label></div>
+ <div class="wl-grid"><label class="ed-field"><span>시작 계기</span><select name="trigger">${opt("", "고르지 않음")}${TRIGGERS.map((x) => opt(x, x === "스스로" ? "스스로(지시·요청 없이 찾거나 먼저 처리)" : x, x === d.trigger)).join("")}</select></label></div>
  <div class="wl-grid"><label class="ed-field"><span>대표께 알린 날</span><input type="date" name="toldOn" value="${esc(d.toldOn ?? "")}"></label>
  <label class="ed-field"><span>대표가 묻거나 지시한 날</span><input type="date" name="askedOn" value="${esc(d.askedOn ?? "")}"></label></div>
  <div class="ed-field"><span class="lab">성과 유형(결과를 적을 때 하나)</span><div class="wl-grid">
@@ -650,7 +655,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     if (f.id === "wl-form") {
       ev.preventDefault();
       const r = readForm(f);
-      if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" "); return; }
+      if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" "); if (r.errors.some((x) => x.includes("확인해 준 사람") || x.includes("결과"))) f.querySelector(".wl-res")?.setAttribute("open", ""); return; }
       const tid = String(new FormData(f).get("todoId") ?? "");
       const save = async (entry: Entry) => {
         const was = editing;
