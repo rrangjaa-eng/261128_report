@@ -1,5 +1,7 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
+import { watchFit, resetFit } from "./fit";
 import { renderOverview, renderRun, renderIntegrity, renderSources, homeFigures, renderHomeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
@@ -66,10 +68,19 @@ function showTab() {
   // 폰에서 메뉴 줄이 옆으로 밀려 있으면 지금 칸이 보이게 한다.
   const cur = document.querySelector<HTMLElement>(".tabs a[aria-current]"), bar = cur?.parentElement;
   if (cur && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2;
-  if (!sub) window.scrollTo(0, 0);
+  if (!sub) { window.scrollTo(0, 0); resetFit($(`page-${tab}`)); }
 }
 window.addEventListener("hashchange", showTab);
 showTab();
+// 화면 높이 고정: 요약·부분 고르기 아래만 스크롤(fit.ts)
+watchFit(TABS.map((t) => $(`page-${t}`)));
+// 현황: 받은 자료 / 점검 중 하나만
+document.querySelector(".home-seg")?.addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-hpart]");
+  if (!b) return;
+  for (const k of ["sources", "checks"]) $(k).hidden = k !== b.dataset.hpart;
+  document.querySelectorAll<HTMLButtonElement>(".home-seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+});
 
 type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 

@@ -58,7 +58,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   const goalsNow = () => goals[today().slice(0, 4)] ?? {};
   let loaded = false;
   const st: ViewState = { added: new Set() };
-  let part: OwnPart = "cash";
+  let part: OwnPart = "todo";
   // 찾기·거르기·정렬 상태(표마다). 다시 그려도(직접 고친 뒤 등) 그대로 둔다.
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
@@ -72,9 +72,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }
     const y = scrollY;
     el.innerHTML = renderOwn(data.model, st, part);
-    // 빠진 것은 부분 버튼 바로 위(숫자를 볼 때 함께 알도록), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
-    if (data.missing.length) el.querySelector(".own-seg")?.insertAdjacentHTML("beforebegin",
-      `<div class="own-missing" role="note"><b>계산에 빠진 것 ${data.missing.length}가지</b><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`);
+    // 빠진 것은 「할 일」 맨 위(먼저 보는 부분), 최소 보유현금은 그 숫자를 쓰는 「가장 적은 날」 줄 바로 아래.
+    if (data.missing.length) el.querySelector('.opart[data-opart="todo"]')?.insertAdjacentHTML("afterbegin",
+      `<details class="own-missing" role="note"><summary><b>계산에 빠진 것 ${data.missing.length}가지</b> <span class="meta">눌러서 보기</span></summary><ul>${data.missing.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`);
     el.querySelector("#r-fw-low")?.insertAdjacentHTML("afterend",
       `<form class="own-set no-print" id="own-set"><label for="own-min">최소 보유현금</label><input id="own-min" name="minCash" inputmode="numeric" autocomplete="off" value="${minCash === null ? "" : won(minCash)}" placeholder="정하지 않음"><span>원</span><button type="submit" class="tool-btn">저장</button></form>`);
     ft.applyAll();

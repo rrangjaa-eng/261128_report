@@ -25,7 +25,7 @@ const row = (m: ReportModel, r: string, cells: string, cols: number) => `<tr id=
 const own = (r: string, html: string) => `<a class="ref" href="#own/${esc(r)}">${html}</a>`;
 
 /** 본인 확인표의 네 부분. 한 번에 하나만 보이고(버튼), #own/<항목> 으로 오면 그 항목이 든 부분으로 바뀐다. */
-export const OWN_PARTS = [["cash", "자금"], ["pl", "매출·이익"], ["proj", "프로젝트"], ["check", "점검"]] as const;
+export const OWN_PARTS = [["todo", "할 일"], ["cash", "자금"], ["pl", "매출·이익"], ["proj", "프로젝트"], ["check", "점검"]] as const;
 export type OwnPart = (typeof OWN_PARTS)[number][0];
 const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 
@@ -139,7 +139,7 @@ ${table(["무엇", "왜 다른가"], [
 ${g.uncompared.length ? `<details class="more"><summary>견주지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
 }
 
-export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash"): string {
+export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo"): string {
   const pj = projection(m, st);
   const y = m.asOf.slice(0, 4);
   const s = m.monthSales, lm = m.lastMonth, p = m.profit;
@@ -173,7 +173,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
   const todo = adv.length ? `<section class="own-todo" id="r-o-advice"><h2>확인할 것</h2>${ftWrap("advice", { chips: [{ k: "all", label: "전체", n: adv.length }, ...(["주의", "확인", "참고"] as const).filter(lvN).map((l) => ({ k: l, label: l, n: lvN(l) }))], group: areas.length > 1 ? { label: "분야", options: areas } : undefined, find: "내용·거래처·코드", limit: 5, stack: true },
     table([ftSort("구분", "lv", 1), ftSort("분야", "area", 1), ftSort("내용", "txt", 1), `${ftSort("금액", "amt")}|n`], adv.map(advTr)))}</section>` : "";
 
-  const seg = OWN_PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-opart="${k}" aria-pressed="${k === part}">${t}${k === "check" && fails.length ? ` <span class="seg-n">${fails.length}</span>` : ""}</button>`).join("");
+  const seg = OWN_PARTS.map(([k, t]) => `<button type="button" class="seg-btn" data-opart="${k}" aria-pressed="${k === part}">${t}${k === "todo" && adv.length ? ` <span class="seg-n">${adv.length}</span>` : ""}${k === "check" && fails.length ? ` <span class="seg-n">${fails.length}</span>` : ""}</button>`).join("");
   const opart = (k: OwnPart, body: string) => `<div class="opart" data-opart="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const how = (t: string) => `<details class="how"><summary>계산 방법</summary><p class="meta">${t}</p></details>`;
 
@@ -215,8 +215,8 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "cash")
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>본인 확인표</h1></div></header>
 <dl class="paper-meta"><div><dt>기준일</dt><dd>${m.asOf}</dd></div><div><dt>금액 단위</dt><dd>원</dd></div><div><dt>계산</dt><dd>이 브라우저 안에서만</dd></div></dl>
 ${figs}
-${todo}
 <div class="seg own-seg no-print" role="group" aria-label="본인 확인표 부분">${seg}</div>
+${opart("todo", todo || `<p class="meta own-none">지금 확인할 것이 없습니다.</p>`)}
 
 ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h2>
 <h3 id="r-pay-h">이번 금요일 출금 · ${day(m.fourWeeks.payDate)}</h3>

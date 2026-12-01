@@ -10,21 +10,25 @@
 <body>
   <header class="bar">
     <div class="bar-in">
-      <span class="brand">대표 보고</span>
-      <nav class="tabs" aria-label="화면">
-        <a href="#home" data-tab="home">현황</a>
-        <a href="#own" data-tab="own">본인 확인표</a>
-        <a href="#report" data-tab="report">대표 보고</a>
-        <a href="#mgmt" data-tab="mgmt">경영관리 보고</a>
-        <a href="#cost" data-tab="cost">비용표</a>
-        <a href="#log" data-tab="log">업무일지</a>
-        <a href="#pay" data-tab="pay">지급</a>
-        <a href="#closing" data-tab="closing">결산·세금</a>
-        <a href="#data" data-tab="data">자료</a>
-      </nav>
+      <span class="brand">회사 현황</span>
       <span class="who" id="who"></span>
     </div>
   </header>
+  <div class="shell">
+  <nav class="tabs" aria-label="화면">
+    <span class="grp">매일 보는 것</span>
+    <a href="#home" data-tab="home">현황</a>
+    <a href="#own" data-tab="own">본인 확인표</a>
+    <a href="#pay" data-tab="pay">지급</a>
+    <a href="#log" data-tab="log">업무일지</a>
+    <span class="grp">보고</span>
+    <a href="#report" data-tab="report">대표 보고</a>
+    <a href="#mgmt" data-tab="mgmt">경영관리 보고</a>
+    <a href="#cost" data-tab="cost">비용표</a>
+    <span class="grp">결산·자료</span>
+    <a href="#closing" data-tab="closing">결산·세금</a>
+    <a href="#data" data-tab="data">자료</a>
+  </nav>
   <main>
     <div class="page" id="page-home">
       <div id="figures"></div>
@@ -35,8 +39,9 @@
         <p class="status" id="cloud"></p>
       </div>
       <div id="run"></div>
+      <div class="seg home-seg no-print" role="group" aria-label="현황 부분"><button type="button" class="seg-btn" data-hpart="sources" aria-pressed="true">받은 자료</button><button type="button" class="seg-btn" data-hpart="checks" aria-pressed="false">점검</button></div>
       <div id="sources"></div>
-      <div id="checks"></div>
+      <div id="checks" hidden></div>
     </div>
     <div class="page" id="page-own" hidden>
       <div id="own"></div>
@@ -67,6 +72,7 @@
       </div>
     </div>
   </main>
+  </div>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

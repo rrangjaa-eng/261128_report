@@ -235,15 +235,15 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
   const cpart = (k: Part, body: string) => `<div class="cpart" data-part="${k}"${k === part ? "" : " hidden"}>${body}</div>`;
   const more = renderMore(m);
   return `<section class="closing"><div class="block-head"><h2>결산·세금 준비</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값</span></div>
-${selfCheckHtml(m)}
 <dl class="figs">
 <div class="fig"><dt>법인세 더 낼 돈<small>연말 어림</small></dt><dd>${won(payable)}</dd></div>
 <div class="fig"><dt>감면·공제<small>해당 · 확인 필요 · 조건부</small></dt><dd>${count("해당")} · ${count("확인 필요")} · ${count("조건 되면 가능")}</dd></div>
 <div class="fig"><dt>신용등급<small>추정 범위</small></dt><dd>${esc(m.credit.grade.hi)} ~ ${esc(m.credit.grade.lo)}</dd></div>
 </dl>
 <form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value="">올해 지금까지</option>${m.years.map((y) => `<option>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">다시 계산</button>
-<span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>${warn}${m.lawNeeds ? `<p class="tool-warn">세법 기준 ${m.lawNeeds}개가 「확인 필요」입니다. 아래 「세법 기준」에서 확인해 주세요.</p>` : ""}
+<span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 넣은 어림값, 신고 전 세무사 확인</span></form>
 <div class="seg" role="group" aria-label="결산 칸">${seg}</div>
+${selfCheckHtml(m)}${warn}${m.lawNeeds ? `<p class="tool-warn">세법 기준 ${m.lawNeeds}개가 「확인 필요」입니다. 「세법 기준」에서 확인해 주세요.</p>` : ""}
 ${cpart("pay", payHtml)}
 ${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, m.yearBasis, m.asOf)}
 ${scheduleHtml(m)}
