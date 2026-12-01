@@ -351,6 +351,16 @@ ${compare}
 <details class="lines" data-key="bg-basis"><summary>계산 방법 ${p.basis.length}가지</summary><ul class="notes">${p.basis.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`;
 }
 
+/** 배당 총액별 세금표: 총액마다 늘어나는 소득세·건강보험료와 주주 손에 남는 돈, 주주별(옛 dividend.render 의 둘째 표). */
+export function divLevelsHtml(d: NonNullable<ClosingModel["dividend"]>, cls = "") {
+  if (!d.table.length) return "";
+  const names = d.table[0]!.rows.map((r) => r.name);
+  return `<h4 data-sec="총액별 세금">배당 총액별 세금·건강보험료</h4>
+<p class="meta">배당 총액을 바꾸면 주주가 더 내는 소득세(지방소득세 포함)와 건강보험료가 얼마인지 봅니다. 비율이 15.4%를 넘는 줄부터는 떼는 세금보다 더 냅니다.</p>
+<div class="tw"><table class="div-levels${cls ? ` ${cls}` : ""}"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">세금·보험료 합</th><th class="n">비율</th><th class="n">주주 손에 남는 돈</th>${names.map((n) => `<th class="n">${esc(n)}</th>`).join("")}</tr></thead><tbody>${d.table.map((t) =>
+    `<tr${t.best ? ' class="sum"' : ""}><td class="n">${won(t.total)}${t.best ? ` <span class="tag">권장</span>` : ""}</td><td class="n">${won(t.tax)}</td><td class="n">${won(t.health)}</td><td class="n">${won(t.cost)}</td><td class="n">${(t.rate * 100).toFixed(1)}%</td><td class="n">${won(t.net)}</td>${t.rows.map((r) => `<td class="n">${won(r.amount)}<div class="meta">세금 ${won(r.tax)}${r.health ? ` · 건보 ${won(r.health)}` : ""}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
 function renderMore(m: ClosingModel) {
   const creditHtml = renderCredit(m);
 
@@ -359,11 +369,12 @@ function renderMore(m: ClosingModel) {
   const d = m.dividend;
   const divHtml = `<h3 id="c-dividend">배당 권장</h3>
 ${d ? `${payoutHtml(m)}
-<h4>배당 금액</h4>
-<p><b>세율 15.4% 선 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 한도 ${won(m.distributable)}. 현금 사정까지 본 제안은 위 「이익잉여금·배당 판단」)</span></p>
-<table><thead><tr><th>주주</th><th class="n">배당</th><th class="n">늘어나는 세금</th><th class="n">세율</th></tr></thead><tbody>${d.perPerson.map((p) =>
-    `<tr><td>${esc(p.name)}</td><td class="n">${won(p.amount)}</td><td class="n">${won(p.extraTax)}</td><td class="n">${(p.effRate * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>
+<h4 data-sec="배당 금액">배당 금액</h4>
+<p><b>세율 15.4% 선 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 한도 ${won(m.distributable)}. 현금 사정까지 본 제안은 위 「이익잉여금·배당 판단」)</span> <button type="button" class="tool-btn" data-div-print>설명 한 장 인쇄</button></p>
+<table><thead><tr><th>주주</th><th class="n">배당</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">비율</th></tr></thead><tbody>${d.perPerson.map((p) =>
+    `<tr><td>${esc(p.name)}</td><td class="n">${won(p.amount)}</td><td class="n">${won(p.tax)}</td><td class="n">${won(p.health)}</td><td class="n">${(p.effRate * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>
 <ul class="notes">${d.why.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul>
+${divLevelsHtml(d)}
 <details class="lines" data-key="div-basis"><summary>계산에 쓴 가정 ${d.assumptions.length}개</summary><ul class="notes">${d.assumptions.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`
     : `<p class="meta">주주를 넣으면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 15.4%를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}
 <h3 id="c-sh">주주 정보</h3>

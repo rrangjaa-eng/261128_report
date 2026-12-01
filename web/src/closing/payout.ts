@@ -4,7 +4,7 @@
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { corpTax, progressive, rule, type RuleKey } from "./rules";
-import { LAW_KEYS, PERSONAL, lawFor, personTax, wageDeduction, type Law, type Shareholder } from "./dividend";
+import { LAW_KEYS, PERSONAL, healthExtra, healthFor, lawFor, personTax, wageDeduction, type Law, type Shareholder } from "./dividend";
 
 export interface PayoutInput {
   year: number; shareholders: Shareholder[];
@@ -75,7 +75,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   const law = lawFor(year);
   const health = rule<number>("건강보험료율", year).value * (1 + rule<number>("장기요양보험료비율", year).value); // 회사·본인 합
   const half = health / 2;
-  const nonWageLimit = rule<number>("보수외소득기준", year).value;
+  const hl = healthFor(year);
   const none = (headline: string, why: string[], todo: string[] = []): PayoutCompare =>
     ({ verdict: "보류", headline, why, budget: 0, scenarios: [], best: null, hold: null, todo, assumptions: [] });
 
@@ -106,8 +106,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   const earners = people.filter((p) => p.wage > 0);
   const earnerShare = earners.reduce((n, p) => n + p.s.share, 0);
   /** 직장가입자의 보수 외 소득(금융·그 밖의 소득)이 기준을 넘는 몫에 붙는 건강보험료. */
-  const extraHealth = (p: (typeof people)[number], div: number) =>
-    p.wage > 0 ? Math.max(0, p.interest + p.otherIncome + div - nonWageLimit) * health : 0;
+  const extraHealth = (p: (typeof people)[number], div: number) => healthExtra(hl, p, div);
 
   const at = (f: number, key: PayoutScenario["key"], label: string): PayoutScenario => {
     const Bs = Math.round(B * f), Bd = B - Bs;

@@ -15,6 +15,7 @@ export interface ShareholderField { name: string; share: number | null; minor: s
 import { isCode } from "../calc/accounts";
 import type { UseMode } from "./credits";
 import { prevYearJournal } from "../calc/prev";
+import { compareCloseScreens } from "./wehagoclose";
 import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
 import { corpTax, rule, RULE_KEYS } from "./rules";
@@ -282,6 +283,8 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
       : { amount: estIncome, why: `${st.year}년 연말 어림: 세전이익 ${w(yearEnd.pretax)} − 법인세 ${w(yearEnd.afterCredits)} − 법인지방소득세 ${w(yearEnd.local)}` },
   });
   const netIncome = book.cur.netIncome ?? estIncome;
+  // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
+  const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, prevAllLines: prev.lines, books: book.years });
   // 주주: 칸(sh_N_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
   const employees = employeesFrom(lines, st.year, yearBasis.date, annualFactor(stY));
   const sh = shareholderRows(A).length ? shareholdersFrom(A, employees)
@@ -353,7 +356,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
     lawNeeds: RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length,
     asOf, years, closingYear: year, sme, st, yearBasis, remain, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
     depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax: corpTaxPaid(st.year, lines, prior),
-    credit, netIncome, surplus, surplusInputs: si, surplusBook: book, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
+    credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
     annual: annualClosingSummary({ credit, todos }),
     answeredQuestions: answeredQuestions(answers),
   };

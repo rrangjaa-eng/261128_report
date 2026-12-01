@@ -59,3 +59,43 @@ describe("배당 권장액", () => {
     expect(a).toContain("세무사 확인");
   });
 });
+
+describe("건강보험료와 총액별 세금표", () => {
+  // 회사 급여를 받는 주주(직장가입자): 배당·이자·그 밖의 소득 합이 기준(2천만)을 넘는 몫에 건강보험료율 × (1 + 장기요양 비율).
+  const rate = 0.0719 * (1 + 0.1314);
+  const worker = { ...adult, wage: 30_000_000 };
+  it("급여를 받는 주주는 기준을 넘는 몫에 건강보험료가 붙는다", () => {
+    const r = dividendPlan({ year: 2026, shareholders: [worker], distributable: 30_000_000 });
+    const row = r.table.find((t) => t.total === 30_000_000) ?? r.table.at(-1)!;
+    const p = row.rows[0]!;
+    expect(p.health).toBe(Math.round(Math.max(0, p.amount - 20_000_000) * rate));
+    expect(p.extraTax).toBe(p.tax + p.health);
+  });
+  it("건강보험료가 붙어 15.4%를 넘기 전까지만 권장(급여 없는 주주보다 적다)", () => {
+    const w = dividendPlan({ year: 2026, shareholders: [worker], distributable: 200_000_000 });
+    const a = dividendPlan({ year: 2026, shareholders: [adult], distributable: 200_000_000 });
+    expect(w.recommended).toBe(20_000_000);
+    expect(a.recommended).toBeGreaterThan(w.recommended);
+    expect(w.why.join(" ")).toContain("건강보험료");
+  });
+  it("급여 없는 주주는 건강보험료를 셈하지 않는다", () => {
+    const r = dividendPlan({ year: 2026, shareholders: [adult], distributable: 50_000_000 });
+    expect(r.table.every((t) => t.health === 0)).toBe(true);
+  });
+  it("표: 권장액, +1천만, +3천만, 2배(한도 안), 합과 남는 돈", () => {
+    const r = dividendPlan({ year: 2026, shareholders: [worker], distributable: 200_000_000 });
+    expect(r.table.map((t) => t.total)).toEqual([20_000_000, 30_000_000, 40_000_000, 50_000_000]);
+    for (const t of r.table) {
+      expect(t.cost).toBe(t.tax + t.health);
+      expect(t.net).toBe(t.total - t.cost);
+    }
+    expect(r.table.filter((t) => t.best).map((t) => t.total)).toEqual([20_000_000]);
+    const small = dividendPlan({ year: 2026, shareholders: [worker], distributable: 25_000_000 });
+    expect(small.table.map((t) => t.total)).toEqual([20_000_000]);
+  });
+  it("권장액이 0이면 1천만·3천만·5천만(한도 안)", () => {
+    const r = dividendPlan({ year: 2026, shareholders: [{ ...worker, minor: true, otherFinancial: 20_000_000 }], distributable: 40_000_000 });
+    expect(r.recommended).toBe(0);
+    expect(r.table.map((t) => t.total)).toEqual([10_000_000, 30_000_000]);
+  });
+});

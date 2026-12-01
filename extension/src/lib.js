@@ -14,6 +14,11 @@ export const SOURCES = {
   wehago_loans: { label: "위하고 차입금현황", re: /\/smarta\/safm0109\/?(\?|$)/ },
   // 0.9.5: 고정자산관리대장(SAAS0107). 응답 주소 /smarta/saas0107/allfixlist(예전 확장 NEED 와 같음). 줄마다 자산코드(cd_fixast, 없으면 소계)·취득일·취득가·당기 상각비(mn_ctdepre1).
   wehago_fixed_assets: { label: "위하고 고정자산관리대장", re: /\/smarta\/saas0107\/allfixlist\/?(\?|$)/ },
+  // 0.10.0: 결산 화면 두 개(장부와 줄 단위 대조용). 응답 주소는 예전 프로그램(ceo_report)이 읽던 것과 같다.
+  // 재무상태표(SACL0105) /sacl0105/main → main 칸(계정 줄 cd_acctit·nm_acctit·mn_bungae_left/right).
+  // 이익잉여금처분계산서(SACL0108) /sacl0108/plusforw → g_list 칸(과목 줄 nm_sq·ty_depth·mn_sq·mn_cal), g_date 칸에 처분확정일(da_tdatey).
+  wehago_bs: { label: "위하고 재무상태표", re: /\/smarta\/sacl0105\/main\/?(\?|$)/ },
+  wehago_surplus: { label: "위하고 이익잉여금처분계산서", re: /\/smarta\/sacl0108\/plusforw\/?(\?|$)/ },
   wehago_opening: { label: "위하고 거래처별초기이월", re: /\/smarta\/sabm0109\/bsflist[^/?]*\/?(\?|$)/ },
   // 0.9.7: 거래처별초기이월에서 계정 줄을 누르면 오는 그 계정의 거래처별 값. 응답 주소를 아직 모르므로 sabm0109 아래 다른 응답을 모두 후보로 보고,
   // 「지금 모으기」가 계정을 차례로 누르는 동안(relay 의 detail 단계) 온 것만 이 이름으로 둔다(그 밖에는 버림).
@@ -37,8 +42,10 @@ export const SOURCES = {
 
 /** 인사 화면 자료(0.9.6). 「지금 모으기」가 누른 조회의 응답만 받는다(평소에 화면을 볼 때는 쌓지 않음). */
 export const HR_SOURCES = ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"];
+/** 결산 화면 자료(0.10.0). 「지금 모으기」가 누른 조회만 받는다(해마다 따로 열어 받으므로 평소 화면을 볼 때 온 것과 섞이지 않게). */
+export const CLOSE_SOURCES = ["wehago_bs", "wehago_surplus"];
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
-export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES], String(url));
+export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
 // 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.
@@ -87,7 +94,7 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const inner = (j) => (isObj(j) && isObj(j.data) ? j.data : j);
 // 줄이 든 칸: 시산표 main_rows(계정 줄), 차입금현황 group01(대출 줄). 예전 확장·프로그램이 읽던 칸과 같다.
 // 사업소득조회는 tab1_up(합계 줄 tab1_down 은 안 씀), 기타소득조회는 data 안의 data.
-const ROWS_FIELD = { wehago_trial_balance: "main_rows", wehago_loans: "group01", wehago_biz_income: "tab1_up", wehago_other_income: "data" };
+const ROWS_FIELD = { wehago_bs: "main", wehago_trial_balance: "main_rows", wehago_loans: "group01", wehago_biz_income: "tab1_up", wehago_other_income: "data" };
 
 const numOf = (v) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()) ? Number(v.replace(/,/g, "")) : null);
 /** 줄은 왔는데 달별 합계를 하나도 못 만들었을 때: 칸 이름만 남긴다(값은 남기지 않음). 칸 이름이 바뀐 것을 알아보려고. */
@@ -151,10 +158,19 @@ function firstObjArray(o) {
   return [];
 }
 
+/** 이익잉여금처분계산서 응답 → 과목 줄(g_list). 줄마다 처분확정일(g_date 첫 줄 da_tdatey)을 붙인다. 모양이 다르면 칸 이름만 남긴 진단 줄. */
+function surplusRows(o) {
+  if (!isObj(o)) return null;
+  if (!Array.isArray(o.g_list)) return [{ 진단: 1, 줄수: 0, 칸: Object.keys(o).sort().join(",").slice(0, 2000) }];
+  const date = Array.isArray(o.g_date) && isObj(o.g_date[0]) ? String(o.g_date[0].da_tdatey ?? "") : "";
+  return o.g_list.filter(isObj).map((r) => scrub({ ...r, da_tdatey: date }));
+}
+
 /** 위하고 응답 글 → 줄 목록. {data:[...]} 또는 [...] 모양(시산표·차입금은 그 칸)만 받는다. */
 export function wehagoRows(text, source) {
   let j;
   try { j = JSON.parse(text); } catch { return null; }
+  if (source === "wehago_surplus") return surplusRows(inner(j));
   const field = ROWS_FIELD[source];
   const rows = field ? (Array.isArray(inner(j)?.[field]) ? inner(j)[field] : null)
     : Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data

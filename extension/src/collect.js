@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
@@ -262,6 +262,38 @@ export function makeCollector({ replaceSources }) {
     s.note = `${bits.join(" · ")} · 달별 합계만(이름·번호 저장 안 함)`;
   }
 
+  // 결산 화면(0.10.0): 재무상태표·이익잉여금처분계산서. 해마다 기수를 바꾼 주소로 열고 [조회]만 누른다. 조각 열쇠 year=그해.
+  // 올해 것을 못 받으면 단계 실패(예전 자료 그대로), 작년 것만 못 받으면 적어 두고 올해 것은 저장한다.
+  async function closing(s, src, id) {
+    const def = CLOSE_SCREENS[id];
+    const now = new Date();
+    const parts = {}, bits = [];
+    for (const year of closeYears(now)) {
+      const url = smartaScreenUrl(src.url, def.code, year === now.getFullYear() ? undefined : year);
+      const fail = (msg) => { if (year === now.getFullYear()) throw new Error(msg); bits.push(`${year}년 못 받음(${msg})`); };
+      if (!url) { fail("열린 위하고 회계 화면 주소를 읽지 못했습니다"); continue; }
+      const tab = await workTab(url);
+      const got = [];
+      let r;
+      try {
+        await loaded(tab.id, 30000);
+        listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
+        r = await tell(tab.id, { type: "queryScreen", source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+        await sleep(300);
+      } finally {
+        listeners.delete(tab.id);
+        closeTab(tab.id);
+      }
+      const m = got.at(-1);
+      if (!m) { fail(r?.error || `${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다`); continue; }
+      if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 읽지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
+      parts[`year=${year}`] = { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 요청: m.key.slice(0, 300) } };
+      bits.push(`${year}년 ${m.rows.length.toLocaleString("ko-KR")}줄`);
+    }
+    await replaceSources({ [def.source]: parts });
+    s.note = bits.join(" · ");
+  }
+
   // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).
   // 줄마다 전표상태가 있어야 받는다(장부에 이미 든 것과 아직 안 든 것을 나누는 칸, 사용자 2026-11-30).
   async function card(s, src) {
@@ -504,6 +536,8 @@ export function makeCollector({ replaceSources }) {
     const work = {
       journal: async (s, src) => { ctx.journalAt = (await journal(s, src)) || ""; },
       trial_balance: (s, src) => screen(s, src, "trial_balance", ctx),
+      close_bs: (s, src) => closing(s, src, "bs"),
+      close_surplus: (s, src) => closing(s, src, "surplus"),
       loans: (s, src) => screen(s, src, "loans", ctx),
       fixed_assets: (s, src) => screen(s, src, "fixed_assets", ctx),
       opening: (s, src) => screen(s, src, "opening", ctx),
