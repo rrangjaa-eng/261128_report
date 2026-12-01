@@ -38,3 +38,16 @@ describe("차입금별 잔액과 1년 안에 갚을 금액", () => {
     expect(loansAt([row("0000000011", "20270101", "일시", 0)], [l("20260601", "29300", "00011", 200, 0)], open, "20261130", 2026).some((v) => v.trade === "11")).toBe(false);
   });
 });
+
+describe("직접 넣은 만기일", () => {
+  it("차입금현황 만기일보다 먼저 쓰고, 차입금현황에 없는 장부 차입금에도 쓴다", () => {
+    const j = (date: string, account: string, tradeCode: string, credit: number): JournalLine =>
+      ({ date, voucher: "1", seq: null, account, accountName: "", debit: 0, credit, tradeCode, tradeName: "", remark: "", project: "", projectCode: null }) as unknown as JournalLine;
+    const ls = [j("20260110", "29300", "00256", 200), j("20260110", "29300", "00900", 50)];
+    const rows = [{ cd_trade: "0000000256", da_expire: "20260417", mn_janac: 200, nm_trade: "가", ty_refund2: "일시" }];
+    const out = loansAt(rows, ls, null, "20261130", 2026, { "256": "20280417", "900": "20270301" });
+    expect(out.find((l) => l.trade === "256")).toMatchObject({ due: "20280417", status: "1년 넘음", within: 0 });
+    expect(out.find((l) => l.trade === "900")).toMatchObject({ due: "20270301", status: "1년 안", within: 50 });
+    expect(loansAt(rows, ls, null, "20261130", 2026).find((l) => l.trade === "256")!.status).toBe("만기 지남");
+  });
+});

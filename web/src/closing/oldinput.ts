@@ -89,3 +89,63 @@ export function priorFrom(a: Record<string, unknown>): PriorReturn | null {
   for (const [k] of PRIOR_FIELDS) { const v = a[`pr_${k}`]; if (typeof v === "number") out[k] = v; }
   return Object.keys(out).length ? out : null;
 }
+
+// ── 예전 프로그램 설정 파일(항목,값): 입력/배당설정.csv · 입력/신용평가.csv ──
+const settings = (text: string) => new Map(readCsv(text).filter((r) => r["항목"] && r["값"]).map((r) => [r["항목"]!, r["값"]!]));
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+type Out = { answers: Record<string, string | number>; note: string; store?: Record<string, unknown>; skipped: string[] };
+
+/** 배당설정.csv → 배당 판단 답(dv_*)·감면 물음 답(region·youngFounder·labApproved·venture)·승용차(carKind·carLog)·최소 보유현금(저장 열쇠 minCash). */
+export function dividendSettingsAnswers(text: string): Out {
+  const s = settings(text), a: Record<string, string | number> = {}, store: Record<string, unknown> = {}, used = new Set<string>();
+  const pick = (from: string, to: string, ok: readonly string[]) => { const v = s.get(from); if (v && ok.includes(v)) { a[to] = v; used.add(from); } };
+  const amount = (from: string, to: string) => { const v = n(s.get(from)); if (v !== undefined) { a[to] = v; used.add(from); } };
+  const date = (from: string, to: string) => { const v = s.get(from); if (v && isDate(v)) { a[to] = v; used.add(from); } };
+  pick("큰지출", "dv_big", ["없음", "있음"]); amount("큰지출금액", "dv_bigAmt"); date("큰지출시기", "dv_bigDate");
+  pick("대출연장", "dv_loanExtend", ["예", "아니오"]); date("주총일", "dv_meet"); date("지급일", "dv_pay"); amount("예상순이익", "dv_netIncome");
+  pick("임원퇴직금규정", "dv_retireRule", ["있음", "없음"]); pick("임원보수한도", "dv_payCap", ["있음", "없음"]);
+  pick("급여변경", "dv_wage", ["없음", "올림", "내림"]); pick("주식증여", "dv_gift", ["없음", "있음"]);
+  pick("퇴직금계획", "dv_retire", ["없음", "있음"]); amount("퇴직금유보", "dv_retireAmt");
+  // 본점 위치: 과밀억제권역 '예' → 그 안, 수도권 '아니오' → 밖, 과밀억제 '아니오'이고 수도권 '예' → 수도권 안(과밀억제권역 밖). '모름'은 넣지 않는다.
+  const dense = s.get("과밀억제"), capital = s.get("수도권");
+  const region = dense === "예" ? "수도권 과밀억제권역" : capital === "아니오" ? "수도권 밖" : dense === "아니오" && capital === "예" ? "수도권 안(과밀억제권역 밖)" : null;
+  if (region) { a.region = region; used.add("과밀억제"); used.add("수도권"); }
+  pick("청년창업", "youngFounder", ["예", "아니오"]); pick("연구전담", "labApproved", ["예", "아니오"]); pick("벤처", "venture", ["예", "아니오"]);
+  const car = s.get("승용차기록");
+  if (car === "씀" || car === "안 씀") { a.carKind = "승용차"; a.carLog = car === "씀" ? "예" : "아니오"; used.add("승용차기록"); }
+  else if (car === "승용차 없음") { a.carKind = "승용차 아님"; used.add("승용차기록"); }
+  const min = n(s.get("최소보유현금")); if (min !== undefined) { store.minCash = min; used.add("최소보유현금"); }
+  const skipped = [...s.keys()].filter((k) => !used.has(k));
+  return { answers: a, store, skipped, note: `배당설정 ${used.size}개 항목을 넣었습니다.${skipped.length ? ` 넣지 않은 항목: ${skipped.join("·")}(장부·정관·작년 신고서 칸에서 읽거나 「모름」).` : ""}` };
+}
+
+const CREDIT_PICK: [string, string, readonly string[]][] = [
+  ["대표신용점수", "cr_ceo", ["900 이상", "800~899", "800 미만"]], ["금융연체", "cr_delinq", ["없음", "있음"]], ["체납", "cr_tax", ["없음", "있음"]],
+  ["소송압류", "cr_suit", ["없음", "있음"]], ["결산방식", "cr_audit", ["세무사 결산", "외부감사"]], ["사업장", "cr_site", ["임차", "자가"]],
+];
+const CREDIT_TEXT: [string, string][] = [["인증", "cr_cert"], ["작년_평가사", "cr_lastAgency"], ["작년_등급", "cr_lastGrade"], ["작년_현금흐름등급", "cr_lastCR"], ["작년_지적사항", "cr_lastNote"]];
+const CREDIT_NUM: [string, string][] = [["대표동종경력", "cr_exp"], ["작년_결산연도", "cr_lastYear"], ["작년_부채비율", "cr_lastDebt"], ["작년_자기자본비율", "cr_lastEquity"],
+  ["작년_차입금의존도", "cr_lastBorrow"], ["작년_유동비율", "cr_lastCurrent"], ["작년_영업이익률", "cr_lastOpm"], ["작년_이자보상배율", "cr_lastIcr"], ["작년_매출액", "cr_lastRevenue"]];
+
+/** 신용평가.csv → 신용평가 답(cr_*)·설립일(founded). 대출만기일은 차입처를 알 수 없어 넣지 않는다(본인 확인표 「자금」에서 차입처별로 넣음). */
+export function creditSettingsAnswers(text: string): Out {
+  const s = settings(text), a: Record<string, string | number> = {}, used = new Set<string>();
+  const num = (v: string | undefined) => n((v ?? "").replace(/[%배년]/g, ""));
+  for (const [from, to, ok] of CREDIT_PICK) { const v = s.get(from); if (v && ok.includes(v)) { a[to] = v; used.add(from); } }
+  for (const [from, to] of CREDIT_TEXT) { const v = s.get(from); if (v) { a[to] = v; used.add(from); } }
+  for (const [from, to] of CREDIT_NUM) { const v = num(s.get(from)); if (v !== undefined) { a[to] = v; used.add(from); } }
+  for (const [from, to] of [["설립일", "founded"], ["작년_평가일", "cr_lastDate"]] as const) { const v = s.get(from); if (v && isDate(v)) { a[to] = v; used.add(from); } }
+  const skipped = [...s.keys()].filter((k) => !used.has(k));
+  return { answers: a, skipped, note: `신용평가 ${used.size}개 항목을 넣었습니다.${skipped.length ? ` 넣지 않은 항목: ${skipped.join("·")}.` : ""}` };
+}
+
+/** 파일 이름 → 종류. 가져오지 않는 파일은 까닭을 돌려준다. */
+export function oldFileKind(name: string): { kind: string } | { why: string } {
+  const base = name.replace(/^.*[\\/]/, "").replace(/\.csv$/i, "");
+  const kinds: Record<string, string> = { 법인세신고: "corptax", 고정자산: "fixedassets", 주주: "shareholders", 배당설정: "divset", 신용평가: "creditset" };
+  if (kinds[base]) return { kind: kinds[base]! };
+  if (/^(사원|사원급여|급여명세|연말정산)$/.test(base)) return { why: "사람별 자료라 저장하지 않습니다(상시근로자 수는 장부 급여 전표의 사원 코드와 급여 달별 인원으로 셉니다)" };
+  if (base === "세법기준") return { why: "세법 값은 「세법 기준」에서 조문을 직접 받아 견줍니다" };
+  if (/^(예산확정|예산값|팀목표)$/.test(base)) return { why: "내년 예산 화면이 생기면 가져옵니다" };
+  return { why: "이 사이트가 장부에서 직접 계산하는 자료입니다" };
+}

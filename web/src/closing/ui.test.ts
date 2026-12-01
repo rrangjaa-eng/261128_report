@@ -31,3 +31,11 @@ describe("조문 확인 표시", () => {
   });
   it("못 받으면 까닭", () => { expect(lawStateText({ ok: false, reason: "LAW_OC 없음" })).toBe("조문을 못 받음: LAW_OC 없음"); });
 });
+
+describe("차입금 만기일 — 확정된 것만", () => {
+  it("연장 예정(미확정)은 빼고 상환 예정·연장 완료는 둔다", async () => {
+    const { settledLoanDue } = await import("./ui");
+    expect(settledLoanDue({ a: "20270101", b: "20270201", c: "20270301" }, { a: "예정", b: "상환" })).toEqual({ b: "20270201", c: "20270301" });
+    expect(settledLoanDue(null, null)).toBeNull();
+  });
+});
