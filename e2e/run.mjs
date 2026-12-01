@@ -106,11 +106,15 @@ async function withExtension(vp) {
 /** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
 async function navChecks(page, log, vp) {
   const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
-  await step(`이동 · ${vp.name} · 할 일 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
+  await step(`이동 · ${vp.name} · 할 일 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today");
     const a = page.locator('#today-list a.btn[href^="#own/chk-"]').first();
     if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
     await a.click(); await page.waitForTimeout(400);
+    const d = await page.evaluate(() => ({ hash: location.hash, open: !!document.querySelector("#proof-drawer.open") }));
+    if (d.hash !== "#today") problems.push(`「그 줄 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
+    if (!d.open) { problems.push("「그 줄 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
+    await page.locator("#proof-drawer .proof-go a").first().click(); await page.waitForTimeout(400);
     const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
     if (!r.hash.startsWith("#own/chk-")) problems.push(`주소가 ${r.hash}`);
     if (!r.row) problems.push("강조된 점검 줄이 안 보임");

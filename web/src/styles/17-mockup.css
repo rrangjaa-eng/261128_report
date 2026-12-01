@@ -1,17 +1,12 @@
 /* 시안 대조 수정(2026-12-02, 사용자 승인 시안 2026-12-01): 숫자 → 오른쪽 근거 서랍, 화면마다 숫자 4개, 줄 누르면 서랍. */
 
-/* 숫자 줄: 화면마다 4개(오늘 할 일 · 자금 현황 · 손익·프로젝트). 점검 탭에는 숫자 줄이 없다. */
-.own-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.own-figs .fig { display: none; }
-[data-own="todo"] .own-figs .fig.for-todo,
-[data-own="cash"] .own-figs .fig.for-cash, [data-own="in"] .own-figs .fig.for-cash,
-[data-own="pl"] .own-figs .fig.for-pl, [data-own="proj"] .own-figs .fig.for-pl { display: flex; }
-[data-own="check"] .own-figs { display: none; }
-.own-figs .fig:is(.for-todo, .for-cash, .for-pl) { border-left: 1px solid var(--line); }
-[data-own="todo"] .own-figs .fig.for-todo:first-child,
-[data-own="cash"] .own-figs .fig.for-cash:nth-child(2), [data-own="in"] .own-figs .fig.for-cash:nth-child(2),
-[data-own="pl"] .own-figs .fig.for-pl:nth-child(9), [data-own="proj"] .own-figs .fig.for-pl:nth-child(9) { border-left: 0; }
+/* 위쪽 숫자 카드는 자금 현황(주별 예상·입금 예정)에만(사용자 2026-12-02). 다른 메뉴의 위쪽 카드는 두지 않는다. */
+.own-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); display: none; }
+[data-own="cash"] .own-figs, [data-own="in"] .own-figs { display: grid; }
+.own-figs .fig { border-left: 1px solid var(--line); }
+.own-figs .fig:first-child { border-left: 0; }
 @media (max-width: 860px) { .own-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+section.closing > dl.figs, section.cost > dl.figs { display: none; }
 
 /* 숫자 카드 = 단추(누르면 서랍). 모양은 예전 링크 카드와 같게. */
 .fig > .fig-b { all: unset; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; cursor: pointer; }
@@ -31,6 +26,7 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .proof-src { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 .proof-list { margin: 8px 0; padding-left: 20px; font-size: 14px; }
 .proof-go { margin: 16px 0 0; }
+.proof-clone { overflow-x: auto; }
 .proof-clone table { width: 100%; font-size: 13px; }
 .proof-clone h3 { font-size: 14px; }
 .proof-clone .sub { display: block; color: var(--muted); font-size: 12px; }

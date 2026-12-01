@@ -19,8 +19,9 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
   return out;
 }
 
-/** 서랍으로 열지 않고 그 화면으로 가는 항목: 점검 줄(점검 탭에 내용 칸이 따로 있음)과 값을 넣는 칸. */
-const NAV_ONLY = /^(chk-|o-check$|mincash$|team-goal$|o-advice$)/;
+/** 서랍으로 열지 않고 그 화면으로 가는 항목. */
+// 값을 넣는 곳(최소 보유현금·팀 목표)과 목록 전체는 그 화면으로 간다. 점검 한 줄(chk-)은 서랍에 연다(사용자 2026-12-02 「오른쪽으로 창이 뜨는 거 맞아?」).
+const NAV_ONLY = /^(o-check$|mincash$|team-goal$|o-advice$)/;
 
 export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   const title = drawer.querySelector<HTMLElement>(".drawer-h h2")!, body = drawer.querySelector<HTMLElement>(".drawer-b")!;
@@ -55,12 +56,33 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
 <dl class="proof-dl">${pairs.map((p) => `<dt>${esc(p.head)}</dt><dd>${p.html}</dd>`).join("")}</dl>
 ${evTable ? `<h3 class="proof-h">근거 ${n}줄 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
   }
+  /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */
+  function openCheck(row: HTMLTableRowElement, ref: string) {
+    const cell = (c: string) => row.querySelector(`.${c}`)?.textContent?.trim() ?? "";
+    const box = document.createElement("div");
+    const sub = row.nextElementSibling?.matches(".check-sub-row") ? row.nextElementSibling.querySelector("details") : null;
+    if (sub) box.append(sub.cloneNode(true));
+    box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    box.querySelectorAll("details").forEach((d) => { d.open = true; });
+    box.querySelectorAll(".fix-btn, input, select, textarea, form, button").forEach((x) => x.remove());
+    // 고치기 단추를 뺀 뒤 머리와 값이 모두 빈 칸(첫 칸 「잇기」 자리)은 없앤다.
+    box.querySelectorAll("table").forEach((t) => {
+      const rows = Array.from(t.querySelectorAll("tr"));
+      if (rows.length && rows.every((r) => !r.cells[0] || (r.cells[0].colSpan === 1 && !r.cells[0].textContent?.trim()))) rows.forEach((r) => r.cells[0]?.remove());
+    });
+    let cut = 0;
+    box.querySelectorAll("tbody").forEach((tb) => { Array.from((tb as HTMLTableSectionElement).rows).slice(100).forEach((tr) => { tr.remove(); cut++; }); });
+    const fixable = row.querySelector(".c-cnt .sub")?.textContent?.trim();
+    return reveal(cell("check-title") || "점검", `<dl class="proof-dl"><dt>상태</dt><dd>${esc(cell("check-state"))}</dd><dt>내용</dt><dd>${esc(cell("check-note"))}</dd><dt>건수</dt><dd>${esc(cell("c-cnt").replace(fixable ?? "", "").trim() || "–")}${fixable ? ` · ${esc(fixable)}` : ""}</dd></dl>
+${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ? `<p class="meta">나머지 ${cut.toLocaleString("ko-KR")}줄은 화면에서 봅니다.</p>` : ""}${fixable ? `<p class="meta">직접 고치기는 「화면에서 보기」에서 합니다.</p>` : ""}${goLink(`#own/${ref}`)}`, row);
+  }
   /** #own/<항목>: 서랍에 열 수 있으면 연다(못 열면 false — 그 화면으로 간다). */
   function openRef(ref: string, mark?: Element | null) {
     if (NAV_ONLY.test(ref)) return false;
     if (openKey(ref, mark)) return true;
     const el = document.getElementById(`r-${ref}`);
     if (!el) return false;
+    if (el.matches("tr.check")) return openCheck(el as HTMLTableRowElement, ref);
     if (el.tagName === "TR") return openRow(el as HTMLTableRowElement, ref);
     // 제목(h3)이면 다음 제목까지, 그 밖은 그 덩어리를 복사해 보인다. 값을 넣는 칸이 있으면 그 화면으로 간다.
     const parts: Element[] = [];

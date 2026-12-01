@@ -41,7 +41,7 @@ export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projectio
   return proofTemplate(`week-${i}`, `${md(w.from)} ~ ${md(w.to)} 입출금`, "그 주에 자금계획 날짜로 들어오고 나갈 금액입니다. 예상(추정)은 잔액에 넣지 않고 따로 적었습니다.", pairs, "위하고 자금계획 · 이번 금요일 출금 체크 · 지급요청서", `#own/fw-w${i}`);
 }
 
-/** 맨 위 숫자 줄(화면마다 4개)과 그 서랍들. */
+/** 맨 위 숫자 줄과 그 서랍들. 숫자 줄은 자금 현황에만 보인다(사용자 2026-12-02 「자금 현황의 상단 카드만 놔두고 나머지 메뉴에서는 지워」). */
 export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): string {
   const p = m.profit, y = m.asOf.slice(0, 4);
   const lowMin = m.fourWeeks.expected.length ? Math.min(pj.low.balance, pj.lowExp.balance) : pj.low.balance;
@@ -55,18 +55,10 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   const fig = (fors: string, key: string, label: string, value: string, sub: string, cls = "") =>
     `<div class="fig ${fors}${cls}"><button type="button" class="fig-b" data-proof="${key}"><dt>${esc(label)}<small>${sub}</small></dt><dd>${value}</dd></button></div>`;
   const figs = `<dl class="figs own-figs">${[
-    fig("for-todo", "acct", "현재 예금 잔액", wonU(m.fourWeeks.opening), `계좌 ${m.accounts.length}개 합 · 근거 보기`),
     fig("for-cash", "acct", "현재 예금 잔액", wonU(m.fourWeeks.opening), "확정"),
-    fig("for-todo", "fw-low", "4주 내 최저 예상 잔액", wonU(pj.low.balance), `${day(pj.low.date)}${m.minCash ? ` · 최소 보유 ${won(m.minCash)}` : ""}`, lowCls),
     fig("for-cash", "fw-in", "4주 입금 예정액", wonU(fin), "예상 · 자금계획 날짜"),
     fig("for-cash", "fw-out", "4주 출금 예정액", wonU(fout), "예상 · 급여·카드 포함"),
     fig("for-cash", "fw-low", "최저 예상 잔액", wonU(pj.low.balance), day(pj.low.date), lowCls),
-    fig("for-todo", "pay", "이번 주 지급 예정액", wonU(pj.payTotal), `${md(m.fourWeeks.payDate)} · 이체 ${pays.length}건`),
-    fig("for-todo", "ar", "회수 기일 경과 채권", wonU(sum(m.overdue)), m.overdue.length ? `${m.overdue.length}건 · 가장 오래된 ${oldest}일` : "없음", m.overdue.length ? " is-bad" : ""),
-    fig("for-pl", "ytd-sales", "올해 매출", wonU(p.ytd.revenue), `${p.ytd.label}${p.ytd.complete ? "" : " · 잠정"}`),
-    fig("for-pl", "ytd-profit", "올해 영업이익", wonU(pYtd), p.ytd.revenue ? `이익률 ${((pYtd / p.ytd.revenue) * 100).toFixed(1)}%` : "매출 없음", pYtd < 0 ? " is-bad" : ""),
-    fig("for-pl", "proj-run", "진행 프로젝트", `${runs.length}개`, `수익률 10% 미만 ${lowRate.length}개`),
-    fig("for-pl", "unbooked", "미계상 비용", `${ub.length}건`, ub.length ? `${wonU(sum(ub))} · 장부에 아직 없음` : "없음", ub.length ? " is-warn" : ""),
   ].join("")}</dl>`;
 
   const t: string[] = [];
