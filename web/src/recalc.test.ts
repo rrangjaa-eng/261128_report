@@ -58,6 +58,20 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
   it("결산 답 → 현황 「법인세 더 낼 돈」", async () => {
     expect(await make().recalc("closing")).toContain("현황 숫자");
   });
+  it("결산 답 → 본인 확인표(법인세 납부 일정이 자금 예상 출금에 듦)·대표 보고", async () => {
+    expect(await make().recalc("closing")).toEqual(expect.arrayContaining(["본인 확인표", "대표 보고", "현황 숫자"]));
+  });
+  it("최소 보유현금·팀 목표·차입금 만기 → 결산(배당 판단·예산·차입금 만기)", async () => {
+    expect(await make().recalc("settings")).toContain("결산");
+  });
+  it("결산 칸이 읽는 저장 값은 모두 다시 그리는 바뀜에 들어 있다", () => {
+    const ui = code.find((c) => c.p === "closing/ui.ts")!.s;
+    // 결산 칸이 다른 화면에서 정한 값(최소 보유현금·팀 목표·차입금 만기)을 읽는 한 「settings」에 다시 그려야 한다.
+    if (/backend\.get\("minCash"\)|backend\.get\("teamTargets"\)|LOAN_DUE_KEY/.test(ui)) expect(NEEDS["결산"]).toContain("settings");
+    // 본인 확인표가 결산 칸의 법인세 일정을 쓰는 한 「closing」에 다시 계산해야 한다.
+    const main = code.find((c) => c.p === "main.ts")!.s;
+    if (/closingModel\?\.schedule/.test(main)) expect(NEEDS["본인 확인표"]).toContain("closing");
+  });
   it("금요일 출금 체크 → 대표 보고·지급(대량이체)", async () => {
     expect(await make().recalc("payouts")).toEqual(expect.arrayContaining(["대표 보고", "지급"]));
   });

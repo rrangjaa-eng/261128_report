@@ -33,6 +33,10 @@ describe("지문", () => {
     // 점검에서 직접 정한 것: 비어 있으면 예전 지문과 같고, 있으면 달라진다.
     expect(fingerprint(backup({ checkFixes: { trades: {}, seen: {} } }))).toBe(fingerprint(backup()));
     expect(fingerprint(backup({ checkFixes: { trades: { 가: { code: "1" } } } }))).not.toBe(fingerprint(backup()));
+    // 본인이 정한 값(최소 보유현금·결산 답 등): 비어 있으면 예전 지문과 같고, 값이 바뀌면 달라져 버킷에 다시 저장한다.
+    expect(fingerprint(backup({ settings: {} }))).toBe(fingerprint(backup()));
+    expect(fingerprint(backup({ settings: { minCash: 1 } }))).not.toBe(fingerprint(backup()));
+    expect(fingerprint(backup({ settings: { minCash: 1 } }))).not.toBe(fingerprint(backup({ settings: { minCash: 2 } })));
   });
 });
 
