@@ -108,10 +108,20 @@ function priorHtml(m: ClosingModel) {
 
 /** 납부 일정(자금 예상 출금에 같이 들어감). */
 function scheduleHtml(m: ClosingModel) {
-  if (!m.schedule.length) return "";
-  return `<h3 id="c-schedule">납부 일정</h3><table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
-    `<tr><td>${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${won(x.amount)}</td><td>${x.paid ? "냄" : "낼 것"}</td></tr>`).join("")}</tbody></table>
-<p class="meta">낼 것은 자금 예상의 예상 출금에 들어갑니다. 중간예납은 500,000원 미만이면 없습니다.</p>`;
+  if (!m.schedule.length && !m.paidTax.length) return "";
+  const paidRows = m.paidTax.map((x) => {
+    const diff = x.expected === null ? null : x.amount - x.expected;
+    const state = diff === null ? "견줄 값 없음" : Math.abs(diff) <= 10 ? "맞음" : "차이";
+    return `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(`${x.kind} ${x.forYear}`)}${x.expected !== null || x.kind === "미지급세금" ? `<div class="meta">${esc(x.how)}</div>` : ""}</td><td class="n">${won(x.amount)}</td><td class="n">${x.expected === null ? "—" : won(x.expected)}</td><td><span class="tag${state === "맞음" ? "" : " is-check"}">${state}</span>${diff !== null && state === "차이" ? `<div class="meta">${won(diff)}</div>` : ""}</td></tr>`;
+  }).join("");
+  const paid = m.paidTax.length ? `<h4>올해 실제로 낸 법인세</h4>
+<p class="meta">장부의 납부 전표(미지급세금 261, 선납세금 136)에서 읽은 금액과, 작년 신고서 값으로 계산한 금액을 견줍니다. 법인세와 지방소득세는 납부처 코드로 가릅니다.</p>
+<table><thead><tr><th>낸 날</th><th>세금</th><th class="n">실제 납부</th><th class="n">신고서로 계산</th><th>상태</th></tr></thead><tbody>${paidRows}</tbody></table>
+${m.paidTax.some((x) => x.expected === null) ? `<p class="meta">아래 「작년 신고서」에 총부담세액·이미 낸 세금·지방소득세를 넣으면 견줍니다.</p>` : ""}` : "";
+  return `<h3 id="c-schedule">납부 일정</h3>${m.schedule.length ? `<table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
+    `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${won(x.amount)}</td><td class="d">${x.paid ? "냄" : "낼 것"}</td></tr>`).join("")}</tbody></table>
+<p class="meta">낼 것은 자금 예상의 예상 출금에 들어갑니다. 중간예납은 500,000원 미만이면 없습니다. 기한이 쉬는 날이면 다음 영업일까지입니다.</p>` : ""}
+${paid}`;
 }
 
 /** 감면·공제 계산 결과(쓴 것·다음 해로 넘어가는 것). */
