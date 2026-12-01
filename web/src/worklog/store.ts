@@ -38,8 +38,10 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   for (const [k, v] of Object.entries(mine.months ?? {})) if (!months[k] || v.updatedAt >= months[k]!.updatedAt) months[k] = v;
   const areaLearn = { ...(theirs.areaLearn ?? {}) };
   for (const [k, v] of Object.entries(mine.areaLearn ?? {})) if (!areaLearn[k] || v.at >= areaLearn[k]!.at) areaLearn[k] = v;
+  const payApproved = { ...(theirs.payApproved ?? {}) };   // 먼저 확인한 날이 이김
+  for (const [k, v] of Object.entries(mine.payApproved ?? {})) if (!payApproved[k] || v < payApproved[k]!) payApproved[k] = v;
   return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
-    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}) };
+    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}) };
 }
 
 export interface WorklogStore {
