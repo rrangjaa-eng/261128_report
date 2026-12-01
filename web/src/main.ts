@@ -12,6 +12,7 @@ import { mountReport } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { saveToCloud, cloudLine } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
+import { mountCosts } from "./costs/ui";
 import { factsFrom } from "./worklog/facts";
 import { ledgerFrom, setLedger } from "./worklog/ledger";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
@@ -38,6 +39,8 @@ const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) =>
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
+// 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
+const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -47,8 +50,8 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 메뉴: 주소의 #home·#own·#report·#mgmt·#log·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
-const TABS = ["home", "own", "report", "mgmt", "log", "pay", "closing", "data"] as const;
+// 메뉴: 주소의 #home·#own·#report·#mgmt·#cost·#log·#pay·#closing·#data 로 화면 하나만 보인다(뒤로 가기도 됨).
+const TABS = ["home", "own", "report", "mgmt", "cost", "log", "pay", "closing", "data"] as const;
 function showTab() {
   // #own/<항목> 처럼 / 뒤는 그 칸 안의 위치(본인 확인표의 근거 항목).
   const [want = "", sub] = location.hash.slice(1).split("/");
@@ -159,6 +162,8 @@ const recalc = makeRecalc([
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
   } },
   // 결산은 장부·시산표·초기이월만 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
+  // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
+  { name: "비용표", run: ({ all, fixes }) => costs.show(all, fixes) },
   { name: "결산", run: async ({ all }) => { closingModel = await closing.show(all).catch(() => null); } },
   { name: "본인 확인표", run: async ({ all }) => { await own.show(all).catch(() => {}); } },
   { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); } },
