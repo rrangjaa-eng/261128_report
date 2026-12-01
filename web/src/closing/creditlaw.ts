@@ -1,0 +1,70 @@
+// 법인세 감면·공제 후보마다 근거 조문과 「계산에 쓰는 숫자」를 적어 두고, 조문을 받아 그 숫자가 조문에 그대로 있는지 견준다(사용자 2026-12-01: 무조건 조문과 대조).
+//   · 조문을 아직 못 받았거나 숫자가 조문에 안 보이면 그 후보는 「확인 필요」가 되어 법인세 예상에 스스로 들어가지 않는다(직접 「넣음」을 고르면 들어감).
+//   · 숫자를 쓰지 않는 후보(세무사 계산)는 조문을 받았는지와 글이 바뀌었는지만 본다.
+import { articleLabel, type ArticleRef } from "./lawcheck";
+import { perHead } from "./headcount";
+
+export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
+
+const J = (jo: number, sub?: number): ArticleRef => ({ law: "조세특례제한법", jo, ...(sub ? { sub } : {}) });
+/** year: 결산 해(통합고용 1명당 금액은 그해에 늘어난 인원의 금액). */
+export function creditLaws(year: number): CreditLaw[] {
+  const hire = [...new Set((["수도권", "지방"] as const).flatMap((z) => ([1, 2, 3] as const).flatMap((n) => [perHead(z, year, n, false), perHead(z, year, n, true)])))];
+  return [
+    { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [0.5, 1] },
+    { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [0.5] },
+    { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [100_000_000, 5_000_000], ratio: [0.05, 0.1, 0.15, 0.2, 0.3] },
+    { id: "employment", name: "통합고용 세액공제", ref: J(29, 8), won: hire, ratio: [] },
+    { id: "carry", name: "넘어온 세액공제(이월)", ref: J(144), won: [], ratio: [] },
+    { id: "rnd", name: "연구·인력개발비 세액공제", ref: J(10), won: [], ratio: [0.25] },
+    { id: "investment", name: "통합투자 세액공제", ref: J(24), won: [], ratio: [0.1] },
+    { id: "wage", name: "근로소득 증대 세액공제", ref: J(29, 4), won: [], ratio: [0.2] },
+    { id: "profit-share", name: "성과공유 중소기업 경영성과급 세액공제", ref: J(19), won: [], ratio: [] },
+    { id: "winwin", name: "상생결제 지급금액 세액공제", ref: J(7, 4), won: [], ratio: [] },
+    { id: "video", name: "영상콘텐츠 제작비용 세액공제", ref: J(25, 6), won: [], ratio: [] },
+    { id: "tech", name: "기술이전·대여 소득 세액감면", ref: J(12), won: [], ratio: [] },
+    { id: "venture-invest", name: "내국법인의 벤처기업 등 출자 세액공제", ref: J(13, 2), won: [], ratio: [] },
+    { id: "relocate", name: "수도권 밖으로 이전한 중소기업 세액감면", ref: J(63), won: [], ratio: [] },
+    { id: "foreign", name: "외국납부세액공제", ref: { law: "법인세법", jo: 57 }, won: [], ratio: [] },
+    { id: "dividend-in", name: "수입배당금 익금불산입", ref: { law: "법인세법", jo: 18, sub: 2 }, won: [], ratio: [] },
+  ];
+}
+
+const near = (pool: number[], v: number) => pool.some((p) => Math.abs(p - v) < 1e-6 * Math.max(1, Math.abs(v)));
+const show = (won: number[], ratio: number[]) => [...won.map((x) => `${x.toLocaleString("ko-KR")}원`), ...ratio.map((x) => `${+(x * 100).toFixed(4)}%`)].join(", ");
+/** 계산에 쓰는 숫자 가운데 조문 숫자에 없는 것(글). 다 있으면 "". */
+export function creditMiss(c: CreditLaw, nums: { won: number[]; ratio: number[] }): string {
+  return show(c.won.filter((v) => !near(nums.won, v)), c.ratio.filter((v) => !near(nums.ratio, v)));
+}
+export const creditNumbers = (c: CreditLaw) => show(c.won, c.ratio);
+
+export type CreditLawState = { ok: boolean; text: string };
+/** 조문 기록의 한 조문 줄에서 읽는 것(lawwatch.ts WatchItem 과 같은 모양). */
+interface Item { effective: string; checkedAt: string; changedAt?: string; cmiss?: Record<string, string>; cyear?: number }
+const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || "모름");
+
+let items: Record<string, Item> | null = null;
+/** 사이트가 조문 기록을 읽은 뒤 부른다(기록이 없어도 부른다 → 모든 후보가 「조문 대조 전」). 부르지 않거나 null 을 넘기면 대조를 하지 않는다(계산 검사용). */
+export function setCreditLaw(store: { items: Record<string, Item> } | undefined | null) { items = store === null ? null : store?.items ?? {}; }
+export const creditLawOn = () => items !== null;
+
+/** 후보별 조문 대조 결과. 대조를 켜지 않았으면 null. */
+export function creditLawState(id: string, year: number): CreditLawState | null {
+  if (items === null) return null;
+  const c = creditLaws(year).find((x) => x.id === id);
+  if (!c) return null;
+  const tag = articleLabel(c.ref), it = items[tag];
+  const todo = "「세법 기준」에서 「지금 전부 확인」을 누르면 받습니다(사이트를 열 때 스스로도 합니다)";
+  if (!it || it.cmiss === undefined) return { ok: false, text: `${tag}를 아직 받지 못해 대조하지 못했습니다. ${todo}` };
+  const numbers = creditNumbers(c);
+  if (numbers && it.cyear !== year) return { ok: false, text: `${tag}를 ${it.cyear ?? "다른"}년 값으로 대조했습니다. ${year}년 값으로 다시 대조해야 합니다. ${todo}` };
+  const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}`;
+  if (it.cmiss[id]) return { ok: false, text: `${head} · 계산에 쓰는 값 ${it.cmiss[id]}이(가) 조문에 보이지 않습니다. 세무사와 확인해 금액을 직접 고쳐 넣으세요` };
+  const changed = it.changedAt ? ` · ${iso(it.changedAt)}에 조문 글이 바뀐 것을 보았습니다(요건이 바뀌었는지 세무사 확인)` : "";
+  return { ok: true, text: `${head} · ${numbers ? `계산에 쓰는 값 ${numbers}이(가) 조문에 있음` : "금액은 세무사 계산이라 조문을 받았는지만 봄"}${changed}` };
+}
+/** 조문을 아직 못 받았거나 다른 해 값으로 대조한 후보가 있는가(스스로 확인할 때를 정함). */
+export const creditLawMissing = (year: number) => items !== null && creditLaws(year).some((c) => {
+  const it = items![articleLabel(c.ref)];
+  return !it || it.cmiss === undefined || (creditNumbers(c) !== "" && it.cyear !== year);
+});
