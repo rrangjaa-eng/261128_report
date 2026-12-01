@@ -27,6 +27,7 @@ import { monthlyPL } from "../calc/profit";
 import { isPaidApproval, parseProjects, projectResults } from "../calc/projects";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
+import { profitGap, gapSummary, GAP_CAUSES } from "../calc/profitgap";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck } from "../calc/reconcile";
 import { buildTradeIndex, tradeCodeCheck } from "../calc/trades";
 import { linkStats, share, tradeKey } from "../calc/keys";
@@ -498,6 +499,30 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     };
   });
 
+  // ── 프로젝트 이익 차이(인트라넷 ↔ 장부) ── 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 차이.
+  const gap = projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
+    asOf, hasPrev: prev.lines !== null,
+    eventOf: (code) => projByCode.get(code)?.eventDate ?? res.projects.find((r) => r.code === code)?.old?.eventDate ?? null,
+    closedOf: (code) => bRow.get(code)?.closed ?? !!res.projects.find((r) => r.code === code)?.old,
+  }) : null;
+  const causeName = new Map(GAP_CAUSES.map((c) => [c.key, c.name]));
+  const wonT = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
+  const profitGapOut = gap ? {
+    rows: gap.rows.map((g) => ({
+      id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
+      iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
+      parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
+      note: [
+        g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
+        g.pending.ids.length ? `승인 전 요청 ${g.pending.ids.length}건 ${wonT(g.pending.amount)}(부가세 포함 원문)` : "",
+        g.ambiguous ? `장부에 있는지 못 정한 요청 ${g.ambiguous}건(같은 프로젝트·금액 원가 줄이 여럿)` : "",
+      ].filter(Boolean).join(" · "),
+    })),
+    summary: gapSummary(gap),
+    uncompared: gap.uncompared.map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
+    unassigned: gap.unassigned, balanced: gap.balanced,
+  } : null;
+
   // ── 달마다 자금 ──
   // 올해 실제: 달마다 현금·예금 들고 남(계좌 간 이체 빼고). 달말 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값.
   const netAfter = (d: string) => lines.filter((l) => isCash(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
@@ -678,7 +703,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ytd: { label: `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: false, provisional: true, nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },
-    yearMonths, nextYear: sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut,
+    yearMonths, nextYear: sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, profitGap: profitGapOut,
     plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: p.cost + p.sga, nonOpIncome: p.nonOpIncome, nonOpExpense: p.nonOpExpense, provisional: provisional(p.month) })),
     advice, checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
