@@ -52,7 +52,7 @@ describe("보고서(가-1·2·3)", () => {
     const items = draftItems(wl, "week", "2099-01-12", "2099-01-18");
     expect(items.find((x) => x.key === "a:e:a")!.text).toContain("예정돼 있던 사실: 지급요청 R-9: 1. 15. 지급 예정 1,000원");
     const h = buildHtml(newReport(wl, "week", "2099-01-12", "r", t), wl, "2099-01-16", true);
-    expect(h).toContain("<td>오지급 방지<br>");
+    expect(h).toContain(`<td data-l="구분">오지급 방지<br>`);
     expect(h).toContain("오지급 방지 금액 1,000원");
     expect(h).toContain("결재·결정 요청");
     setFacts(null);

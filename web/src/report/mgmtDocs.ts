@@ -59,8 +59,13 @@ export function refLabel(r: string): string {
 
 // ───────── 공통 ─────────
 
-const UNIT = `<p class="unit">(금액: 원)</p>`;
-const g = (cols: string[], rows: string[], foot = "") => UNIT + grid(cols, rows.length ? rows : [`<tr><td class="c" colspan="${cols.length}">없음</td></tr>`], foot, false);
+/** 괘선 표(금액 단위 「원」은 문서 정보에 한 번). 줄마다 같은 회색 보조 글 「자금계획(원 전표 없음)」이 3줄 이상이면 표 아래 ※ 한 줄로. */
+const NO_SRC = `<span class="sub">자금계획(원 전표 없음)</span>`;
+const g = (cols: string[], rows: string[], foot = "") => {
+  const same = rows.filter((r) => r.includes(NO_SRC)).length >= 3;
+  const rs = same ? rows.map((r) => r.replace(NO_SRC, "")) : rows;
+  return grid(cols, rs.length ? rs : [`<tr><td class="c" colspan="${cols.length}">없음</td></tr>`], foot) + (same ? `<p class="remark">※ 거래처 근거: 자금계획(원 전표 없음).</p>` : "");
+};
 const w = (v: Won) => won(v);
 /** 고친 칸 표시(인쇄에도 나옴: 근거 문서는 원자료와 다른 줄을 밝힌다). */
 const edMark = (m: ReportModel, kind: EditKind, key: string | null | undefined, ...fields: string[]) =>
@@ -413,7 +418,7 @@ function gist(screen: MgmtScreen, rec: Recon[], m: ReportModel): string {
 function finish(screen: MgmtScreen, m: ReportModel, ctx: MgmtCtx, o: { kind: string; title: string; period: string; body: () => string }): MgmtDoc {
   const { out: body, figs } = collectFigures(o.body);
   const rec = reconcile(ctx.ceo, figs);
-  const html = paper({ m, kind: o.kind, title: o.title, to: "대표이사", approve: ["담당", "대표이사"], period: o.period,
+  const html = paper({ m, kind: o.kind, title: o.title, to: "대표이사", approve: ["담당", "대표이사"], period: o.period, unit: "원",
     gist: gist(screen, rec, m), body, pending: false,
     attach: [{ title: "대표 보고 숫자 대조표", body: reconAnnex(rec) }, { title: "대표 보고에서 고친 것", body: editsAnnex(m, ctx.edits) }, { title: "계산에 빠진 것", body: missingAnnex(m, ctx.missing) }] });
   return { html: html.replace(`<article class="doc kdoc">`, `<article class="doc kdoc mgdoc">`), rec };

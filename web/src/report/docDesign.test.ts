@@ -1,0 +1,55 @@
+// 대표 보고 8종 문서 정리(2026-12-01 승인 목업)의 규칙을 지킨다.
+import { describe, expect, it } from "vitest";
+import { makeSample } from "../mock/sample";
+import { grid, verdictSplit } from "./docs";
+import { renderCeoMonth, renderCeoWeek, renderCeoYear } from "./views";
+import { renderMgmtWeek } from "./mgmtDocs";
+
+describe("문서 공통 양식", () => {
+  it("금액 단위는 문서 정보에 한 번만, 표마다 붙던 (금액: …)은 없음", () => {
+    const m = makeSample();
+    for (const h of [renderCeoWeek(m, { added: new Set() }), renderCeoMonth(m, { added: new Set() }), renderCeoYear(m, { added: new Set() })]) {
+      expect(h).toContain("<th>금액 단위</th><td>억·만 원</td>");
+      expect(h).not.toContain("(금액:");
+    }
+    const d = renderMgmtWeek(m, { added: new Set() }, { ceo: [], edits: [], missing: [] });
+    expect(d.html).toContain("<th>금액 단위</th><td>원</td>");
+    expect(d.html).not.toContain("(금액:");
+  });
+  it("보고 요지: 상자 + [확인할 것 | 판단 | 금액], 판단 한 마디는 굵게·까닭은 작게", () => {
+    const h = renderCeoWeek(makeSample(), { added: new Set() });
+    expect(h).toContain(`<section class="gist-sec gist-box">`);
+    expect(h).toContain("<th>확인할 것</th><th>판단</th>");
+    expect(verdictSplit("<b>늘었음.</b> 연초 1억 → 2억.")).toBe(`<span class="verdict">늘었음</span><span class="why">연초 1억 → 2억.</span>`);
+    expect(verdictSplit("<b>손해</b>. 매출 1억 − 비용 2억.")).toBe(`<span class="verdict">손해</span><span class="why">매출 1억 − 비용 2억.</span>`);
+    expect(verdictSplit("없음.")).toBe(`<span class="verdict">없음</span>`);
+  });
+  it("4칸 이상 표는 휴대폰에서 줄마다 쌓도록 칸 이름을 붙이고, 마지막 금액 칸이 key", () => {
+    const h = grid(["이름", "가|n", "나|n", "다"], [`<tr><td>A</td><td class="n">1</td><td class="n">2</td><td>x</td></tr>`]);
+    expect(h).toContain(`class="grid stack"`);
+    expect(h).toContain(`<td data-l="이름">A</td><td class="n" data-l="가">1</td><td class="n key" data-l="나">2</td><td data-l="다">x</td>`);
+    // rowspan 뒤 줄은 오른쪽 끝에 맞춘다
+    expect(grid(["구분", "항목", "금액|n"], [`<tr><td>B</td><td class="n">3</td></tr>`])).toContain(`<td data-l="항목">B</td><td class="n key" data-l="금액">3</td>`);
+  });
+  it("출금 표: 프로젝트 번호는 독립 칸, 합계 줄도 한 칸 넓힘", () => {
+    const h = renderCeoWeek(makeSample(), { added: new Set() });
+    expect(h).toContain("<th>거래처</th><th>번호</th><th>프로젝트</th><th>내용</th>");
+    expect(h).toMatch(/<tr><th colspan="4">합계 \d+건<\/th>/);
+  });
+});
+
+describe("연간 보고", () => {
+  const h = renderCeoYear(makeSample(), { added: new Set() });
+  it("손익 표는 올해 누계 칸만(이번 달 칸 없음)", () => {
+    const head = h.slice(h.indexOf("가.</span>손익"), h.indexOf("이익(영업이익)"));
+    expect(head).not.toMatch(/<th class="n">\d{1,2}월\*?<\/th>/);
+  });
+  it("달마다 돈 표는 붙임 1·2, 본문은 그림과 ※ 한 줄", () => {
+    const y = makeSample().asOf.slice(0, 4);
+    expect(h).toContain("※ 달마다 들어온 돈·나간 돈·달말 잔액은 붙임 1.");
+    expect(h).toContain(`<p class="annex-h">붙임 1</p><h2 class="annex-title">${y}년 달별 돈</h2>`);
+    expect(h).toContain(`<p class="annex-h">붙임 2</p><h2 class="annex-title">내년 상반기 달별 돈</h2>`);
+    const body = h.slice(0, h.indexOf(`class="attach"`));
+    expect(body).not.toContain("<th>달</th>");
+  });
+});
