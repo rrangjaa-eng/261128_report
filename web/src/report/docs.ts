@@ -15,7 +15,8 @@ const projName = (code: string, name: string) => `<span class="pno">[${esc(code)
 /** 프로젝트 번호 칸(독립 칸: 본인 확인표와 같게). */
 const pnoCell = (code: string | null | undefined) => `<td class="pno-c">${code ? esc(code) : ""}</td>`;
 
-export interface ViewState { added: Set<string> }
+/** projYear: 프로젝트 표에서 고른 해("prev" = 작년). 다시 그려도 그대로 둔다. */
+export interface ViewState { added: Set<string>; projYear?: "cur" | "prev" }
 
 export function payoutsOf(m: ReportModel, st: ViewState): Payout[] {
   const extra = m.unplannedRequests.map((q) => ({ id: q.id, client: q.client, amount: q.amount, request: q, checked: st.added.has(q.id) }));

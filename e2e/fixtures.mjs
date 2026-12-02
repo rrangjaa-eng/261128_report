@@ -52,7 +52,21 @@ export function makeCaptures(now = new Date()) {
   const asOf = ymd(curM, now.getDate());
   const nm = curM === 12 ? 1 : curM + 1, ny = curM === 12 ? Y + 1 : Y;
   const planDate = (d) => `${ny}${pad(nm)}${pad(d)}`;
+  // 작년 분개장: 작년에 끝난 가상 프로젝트(올해 표에는 없고 「작년」 표에만) + 해를 넘긴 P01 작년 몫. 차변 합 = 대변 합.
+  const OLD = [
+    { code: "071", name: "가을 사내 행사", client: "하늘전자", trade: "9001", dept: "[0001]기획1팀", rev: 22 * M, cost: 17 * M },
+    { code: "084", name: "연말 시상식", client: "푸른시청", trade: "9002", dept: "[0002]기획2팀", rev: 12 * M, cost: 13 * M },
+    { code: "092", name: "제품 체험관", client: "들녘식품", trade: "9003", dept: "[0003]디자인팀", rev: 9 * M, cost: 6 * M },
+    { code: "P01", name: PROJECTS[0].name, client: PROJECTS[0].client, trade: PROJECTS[0].trade, dept: PROJECTS[0].dept, rev: 5 * M, cost: 4 * M },
+  ];
+  const prevRows = [];
+  OLD.forEach((p, i) => {
+    const d = `${Y - 1}${pad(6 + i)}15`, pj = `[V${i + 1}][${p.code}] ${p.name}`;
+    prevRows.push(j(d, 900 + i, 9000 + i * 4, "10800", "외상매출금", p.rev, 0, p.trade, p.client, pj, p.dept), j(d, 900 + i, 9001 + i * 4, "40100", "용역매출", 0, p.rev, p.trade, p.client, pj, p.dept));
+    prevRows.push(j(d, 950 + i, 9002 + i * 4, "45500", "외주용역비", p.cost, 0, VENDOR.trade, VENDOR.name, pj, p.dept), j(d, 950 + i, 9003 + i * 4, "10300", "보통예금", 0, p.cost, VENDOR.trade, VENDOR.name, "", p.dept));
+  });
   return {
+    wehago_journal_prev: { label: "작년 분개장", parts: { [`${Y - 1}`]: { at, rows: prevRows } } },
     wehago_journal: { label: "분개장", parts: { [`${Y}`]: { at, rows } } },
     wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [
       { cd_acctit: "10300", nm_acctit: "보통예금", llp: opening + cash, rrp: 0 },

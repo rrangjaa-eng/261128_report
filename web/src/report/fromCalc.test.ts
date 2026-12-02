@@ -131,6 +131,26 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(buildOwn(caps(), "20261130")!.model.projects.find((x) => x.id === "P1")!.prior).toBeNull();
   });
 
+  it("작년 프로젝트(연도 고르기): 작년 분개장 줄로만 센 그해 매출·원가, 작년에 끝난 프로젝트도 들어감, 근거 전표 붙음", () => {
+    const c = caps({ wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: [
+      j("20251201", "1", "1", "45500", "외주용역비", 100, 0, "2", "B", "[W1][P1] 행사"), j("20251201", "1", "2", "10300", "보통예금", 0, 100, "2", "B"),
+      // 작년에만 있는 예전 코드 093(올해 줄·지금 인트라넷 없음) → 올해 표엔 없고 작년 표에만
+      j("20250610", "2", "3", "10800", "외상매출금", 400, 0, "1", "A", "[W9][093] 옛 행사"), j("20250610", "2", "4", "40100", "용역매출", 0, 400, "1", "A", "[W9][093] 옛 행사"),
+      j("20250620", "3", "5", "45500", "외주용역비", 300, 0, "2", "B", "[W9][093] 옛 행사"), j("20250620", "3", "6", "10300", "보통예금", 0, 300, "2", "B"),
+      // 프로젝트 칸이 빈 원가 줄은 어느 프로젝트에도 넣지 않음
+      j("20250701", "4", "7", "45500", "외주용역비", 50, 0, "2", "B"), j("20250701", "4", "8", "10300", "보통예금", 0, 50, "2", "B"),
+    ] } } } } as Captures);
+    const m = buildOwn(c, "20261130")!.model;
+    expect(m.projects.some((x) => x.id === "093")).toBe(false);
+    expect(m.projectsPrev?.year).toBe("2025");
+    const rows = Object.fromEntries(m.projectsPrev!.rows.map((r) => [r.code, r]));
+    expect(Object.keys(rows).sort()).toEqual(["093", "P1"]);
+    expect(rows["093"]).toMatchObject({ name: "옛 행사", revenue: 400, cost: 300, carried: false, quote: null });
+    expect(rows["P1"]).toMatchObject({ revenue: 0, cost: 100, carried: true, quote: 500, budget: 300 });   // 계획은 지금 인트라넷
+    expect(m.evidence[`projp-093`]!.reduce((a, l) => a + l.amount, 0)).toBe(100);   // 매출 +, 원가 − → 이익
+    expect(buildOwn(caps(), "20261130")!.model.projectsPrev).toBeNull();   // 작년 분개장이 없으면 표도 없음
+  });
+
   it("예정일 지난 자금계획 지급 중 장부에서 이미 낸 것은 점검에 '이미 낸 것 뺌'으로 밝힘", () => {
     const c = caps();
     c.wehago_journal!.parts.a!.rows.push(

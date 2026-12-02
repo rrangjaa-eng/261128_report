@@ -1,6 +1,6 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
-import type { ReportModel } from "./model";
+import type { PrevYearProject, ReportModel } from "./model";
 import { hasBudget, projectBudget, projectRates, profitOf, rate, sum } from "./derive";
 import { chkRef, day, esc, md, month, pct, ratio, won } from "./format";
 
@@ -173,6 +173,29 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     return { x, r, b, bad, score: (bad ? 1 : 0) + (x.done ? -1 : 0) };
   }).sort((a, b) => b.score - a.score || a.x.teamId.localeCompare(b.x.teamId) || a.x.id.localeCompare(b.x.id));
   const watch = projRows.filter((q) => q.score > 0).length;
+  // 작년 프로젝트(사용자 2026-12-02 결정: 연도 고르기). 작년 분개장 줄로만 센 그해 매출·원가. 작년 분개장이 없으면 고르는 칸을 두지 않는다.
+  const pv = m.projectsPrev?.rows.length ? m.projectsPrev : null;
+  const py = pv && st.projYear === "prev" ? "prev" : "cur";
+  const yearSeg = pv ? `<div class="seg menu-seg pyear-seg no-print" role="group" aria-label="프로젝트 연도"><button type="button" class="seg-btn" data-pyear="cur" aria-pressed="${py === "cur"}">${esc(m.asOf.slice(0, 4))}년</button><button type="button" class="seg-btn" data-pyear="prev" aria-pressed="${py === "prev"}">${esc(pv.year)}년</button></div>` : "";
+  const prevPane = pv ? (() => {
+    const rows = pv.rows.map((x) => {
+      const rate = x.revenue ? ((x.revenue - x.cost) / x.revenue) * 100 : null;   // % (올해 표 projectRates 와 같은 단위)
+      return { x, rate, bad: rate != null && rate < 0 };
+    }).sort((a, b) => Number(b.bad) - Number(a.bad) || a.x.code.localeCompare(b.x.code));
+    const sum = (f: (x: PrevYearProject) => number) => rows.reduce((a, q) => a + f(q.x), 0);
+    const rev = sum((x) => x.revenue), cost = sum((x) => x.cost);
+    const n = (k: string) => rows.filter((q) => (k === "loss" ? q.bad : k === "low" ? q.rate != null && q.rate < 10 : q.x.carried)).length;
+    return `<div class="pyear-pane" data-pyear-pane="prev"${py === "prev" ? "" : " hidden"}>
+<p class="meta">${esc(pv.year)}년 장부(1/1~12/31)의 프로젝트 ${rows.length}개 · 매출 ${won(rev)}원 · 장부 원가 ${won(cost)}원 · 수익률 ${pct(rev ? ((rev - cost) / rev) * 100 : null)}. 해를 넘긴 프로젝트는 ${esc(pv.year)}년 몫만 보입니다.</p>
+${how(`${esc(pv.year)}년 분개장 줄의 프로젝트 칸 두 번째 [코드]로 잇습니다(올해 표와 같은 키). 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 견적·예산은 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 올려 둔 예전 인트라넷 목록(코드가 글자 그대로 같을 때만)이고 참고만 합니다. 프로젝트 칸이 빈 줄과 연말 결산 대체 전표는 어느 프로젝트에도 넣지 않습니다.`)}
+${ftWrap("projp", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: "번호·이름·거래처", sort: ["rate", 1], chips: [{ k: "all", label: "전부", n: rows.length }, { k: "loss", label: "손해", n: n("loss") }, { k: "low", label: "수익률 10% 아래", n: n("low") }, { k: "carried", label: `${esc(m.asOf.slice(0, 4))}년에도 이어짐`, n: n("carried") }], find: "번호·이름·거래처·팀", limit: 30, stack: true },
+  table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("견적", "quote")}|n`, `${ftSort("예산", "bud")}|n`, ""], rows.map(({ x, rate, bad }) => {
+  const k = [...(bad ? ["loss"] : []), ...(rate != null && rate < 10 ? ["low"] : []), ...(x.carried ? ["carried"] : [])];
+  const ref = `projp-${x.id}`;
+  return `<tr id="r-${esc(ref)}" class="row-click"${ftAttrs({ k, q: `${x.name} ${x.code} ${x.client} ${x.team}`, s: { code: x.code, name: x.name, team: x.team, rev: x.revenue, cost: x.cost, rate, quote: x.quote, bud: x.budget } })}><td class="c-code">${esc(x.code)}</td><td class="c-name">${esc(x.name)}${x.client ? `<span class="sub">${esc(x.client)}</span>` : ""}${x.carried ? `<span class="sub">${esc(m.asOf.slice(0, 4))}년에도 장부 줄 있음(올해 표에 작년 몫까지 더해 나옴)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(x.team || "–")}</td><td class="n" data-l="매출">${won(x.revenue)}원</td><td class="n" data-l="장부 원가">${won(x.cost)}원</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(rate)}</span></td><td class="n" data-l="견적">${x.quote == null ? "–" : won(x.quote)}</td><td class="n" data-l="예산">${x.budget == null ? "–" : won(x.budget)}</td><td class="n c-ev">${evBtn(m, ref)}</td></tr>${evRow(m, ref, 9)}`;
+})))}
+</div>`;
+  })() : "";
 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
@@ -307,19 +330,21 @@ ${m.extra?.breakeven ? `<details class="more" id="r-o-bep"><summary>손익분기
 </section>`)}
 
 ${opart("proj", `<section class="doc-sec" id="r-o-proj"><h2 class="vh">프로젝트</h2>
+${yearSeg}<div class="pyear-pane" data-pyear-pane="cur"${py === "prev" ? " hidden" : ""}>
 <p class="meta">살펴볼 것 = 장부 원가가 장부 매출보다 많음(손해). 처음 순서는 살펴볼 것 → 진행 중 → 끝남이고, 금액 머리칸을 누르면 큰 순·작은 순으로 바뀝니다.</p>
 ${how("예산 = 인트라넷 실행가. 남은 예산 = 예산 − 쓴 금액 − 요청(끝난 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출(위하고 장부의 프로젝트 줄, 해를 넘긴 프로젝트는 작년 몫 포함). 장부 매출이 아직 없으면 –. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다.")}
-${ftWrap("proj", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: "번호·이름·거래처", sort: ["rate", 1], chips: [{ k: "all", label: "전부", n: projRows.length }, { k: "low", label: "수익률 10% 아래", n: projRows.filter((q) => q.r.ledger != null && q.r.ledger < 0.1).length }], find: "번호·이름·거래처·팀", limit: 30, stack: true },
+${ftWrap("proj", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: "번호·이름·거래처", sort: ["rate", 1], chips: [{ k: "all", label: "전부", n: projRows.length }, { k: "low", label: "수익률 10% 아래", n: projRows.filter((q) => q.r.ledger != null && q.r.ledger < 10).length }], find: "번호·이름·거래처·팀", limit: 30, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), ftSort("상태", "st", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("예산", "bud")}|n`, `${ftSort("남은 예산", "left")}|n`, ""], projRows.map(({ x, r, b, bad, score }) => {
   const st = x.done ? "끝남" : "진행 중";
   const flag = bad ? `<span class="bad">손해</span>` : "";
   const left = !hasBudget(x) || x.done ? "–" : won(b.remain);
-  const k = [x.done ? "done" : "run", ...(score > 0 ? ["watch"] : []), ...(bad ? ["loss"] : []), ...(r.ledger != null && r.ledger < 0.1 ? ["low"] : [])];
+  const k = [x.done ? "done" : "run", ...(score > 0 ? ["watch"] : []), ...(bad ? ["loss"] : []), ...(r.ledger != null && r.ledger < 10 ? ["low"] : [])];
   return `<tr id="r-proj-${esc(x.id)}" class="row-click"${ftAttrs({ k, g: x.teamId, q: `${x.name} ${x.id} ${x.client} ${teamName(m, x.teamId)}`, s: { code: x.id, name: x.name, team: teamName(m, x.teamId), st: (x.done ? 10 : 0) + (bad ? 0 : 1), rev: x.actualRevenue, cost: x.actualCost, rate: r.ledger, bud: hasBudget(x) ? x.planCost : null, left: hasBudget(x) && !x.done ? b.remain : null } })}><td class="c-code">${esc(x.id)}</td><td class="c-name">${esc(x.name)}<span class="sub">${esc(x.client)}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(teamName(m, x.teamId) || "–")}</td><td class="c-st" data-l="상태">${st}${flag ? `<span class="sub">${flag}</span>` : ""}</td><td class="n" data-l="매출">${won(x.actualRevenue)}원</td><td class="n" data-l="장부 원가">${won(x.actualCost)}원</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n" data-l="예산">${hasBudget(x) ? won(x.planCost) : "–"}<span class="sub">견적 ${won(x.planRevenue)}</span></td><td class="n" data-l="남은 예산">${left}${x.requested ? `<span class="sub">요청 ${won(x.requested)}</span>` : ""}</td><td class="n c-ev">${evBtn(m, `proj-${x.id}`)}</td></tr>${evRow(m, `proj-${x.id}`, 10)}`;
 })))}
 ${gapOwn(m)}
 ${m.extra?.stages ? `<details class="more" id="r-o-stage"><summary>프로젝트 진행 단계 · 멈춘 곳</summary>${m.extra.stages}</details>` : ""}
 ${m.extra?.backlog ? `<details class="more" id="r-o-backlog"><summary>수주 잔고 (견적 중 아직 매출로 잡히지 않은 금액 · 참고)</summary>${m.extra.backlog}</details>` : ""}
+</div>${prevPane}
 </section>`)}
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>

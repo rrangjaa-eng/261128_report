@@ -22,8 +22,8 @@ td.is-low b, td.is-low { color: var(--warn); }
 td.c-big { color: var(--muted); font-size: 13.5px; }
 
 /* 근거 서랍 안(시안: 풀이 상자 · 내역 · 쓴 자료).
-   너비: 시안 440px은 좁다 — 가운데 본문을 살짝 덮더라도 크게(사용자 2026-12-02). 화면 절반, 560~960px. 좁은 화면은 꽉 채움. */
-.drawer.proof { width: min(100%, clamp(560px, 50vw, 960px)); }
+   너비: 화면 절반도 좁다(사용자 2026-12-02 「여전히 좁다」 → 카드 「화면의 3분의 2」). 640~1280px. 좁은 화면은 꽉 채움. */
+.drawer.proof { width: min(100%, clamp(640px, 66.667vw, 1280px)); }
 .proof-src { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 .proof-list { margin: 8px 0; padding-left: 20px; font-size: 14px; }
 .proof-go { margin: 16px 0 0; }
@@ -82,11 +82,11 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .rl-tbl th.rl-a, .rl-tbl td.rl-a { text-align: right; }
 .rl-st { font-weight: 400; }
 #r-o-proj td.c-code { font-weight: 400; }
-[data-ft="proj"] .ft-n, [data-ft="proj"] .ft-count { display: none; }
-[data-ft="proj"] .ft-bar { display: flex; align-items: center; gap: 8px; }
-[data-ft="proj"] .ft-tools { display: contents; }
-[data-ft="proj"] .ft-find { order: -1; flex: 0 0 200px; }
-[data-ft="proj"] .ft-hint { margin-left: auto; }
+[data-ft="proj"] .ft-n, [data-ft="proj"] .ft-count, [data-ft="projp"] .ft-n, [data-ft="projp"] .ft-count { display: none; }
+[data-ft="proj"] .ft-bar, [data-ft="projp"] .ft-bar { display: flex; align-items: center; gap: 8px; }
+[data-ft="proj"] .ft-tools, [data-ft="projp"] .ft-tools { display: contents; }
+[data-ft="proj"] .ft-find, [data-ft="projp"] .ft-find { order: -1; flex: 0 0 200px; }
+[data-ft="proj"] .ft-hint, [data-ft="projp"] .ft-hint { margin-left: auto; }
 .wl-left .ed-field > span, .wl-left .ed-field > .lab { font-size: 12.5px; font-weight: 400; color: var(--muted); }
 #r-o-cash td.c-big, #r-o-cash th:last-child { width: 22%; }
 .wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
@@ -95,8 +95,8 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .src-block table.sources th:nth-child(3), .src-block table.sources td:nth-child(3) { width: 12%; }
 .src-block table.sources th:nth-child(4), .src-block table.sources td:nth-child(4) { width: 22%; }
 /* 시안: 프로젝트 표는 수익률 낮은 순이 처음이고 머리칸에 「▼」(정렬 중 표시). */
-[data-ft="proj"] th[aria-sort="ascending"] .ft-dir { font-size: 0; }
-[data-ft="proj"] th[aria-sort="ascending"] .ft-dir::after { content: " ▼"; font-size: 11px; }
+[data-ft="proj"] th[aria-sort="ascending"] .ft-dir, [data-ft="projp"] th[aria-sort="ascending"] .ft-dir { font-size: 0; }
+[data-ft="proj"] th[aria-sort="ascending"] .ft-dir::after, [data-ft="projp"] th[aria-sort="ascending"] .ft-dir::after { content: " ▼"; font-size: 11px; }
 /* 오늘 할 일 안의 본인 확인표는 보이는 내용이 없다. 점검 화면에 갔다 오면 남는 스크롤 칸(최소 120px)이 빈칸을 만들지 않게 접는다. */
 [data-own="todo"] .fit-flow { flex: none; }
 [data-own="todo"] .fit-flow > .fit-scroll { flex: none; min-height: 0; margin-top: 0; overflow: visible; }
@@ -129,3 +129,10 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .today-tabs .n.late { background: var(--bad); color: #fff; }
 .today-tabs > button[aria-pressed="true"] .n:not(.late) { background: #fff; }
 @media (max-width: 600px) { .today-tabs { flex-wrap: wrap; } .today-tabs > button { flex: 1 1 33%; border-top: 1px solid var(--ink); font-size: 13px; min-height: 44px; } }
+/* 손익·프로젝트 안 원인별 작은 탭(사용자 2026-12-02 「카테고리마다 나눠서 볼 수 있게」): 한 묶음만 아래 표에. 건수·금액은 탭에. */
+.today-sub { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.today-sub > button { font: inherit; font-size: 13px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.today-sub > button b { font-weight: 600; }
+.today-sub > button small { font-size: 12px; color: var(--muted); }
+.today-sub > button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); font-weight: 600; }
+@media (max-width: 600px) { .today-sub > button { flex: 1 1 calc(50% - 6px); justify-content: space-between; } }
