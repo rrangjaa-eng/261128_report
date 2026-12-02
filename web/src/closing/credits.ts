@@ -2,6 +2,7 @@
 // 판정: 해당(조건이 모두 맞음) · 확인 필요(모르는 조건이 있음 → 질문) · 해당 없음 · 조건 되면 가능(바꿀 수 있는 조건만 안 맞음).
 // 결과마다 근거(자료 줄·답)와 조문을 붙인다. 감면율·공제율은 간이 계산이며 모두 세무사 확인이 필요하다.
 import { creditLawState } from "./creditlaw";
+import { confirmedOf } from "./rules";
 import type { JournalLine } from "../calc/journal";
 import { kindOf, isCode } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
@@ -165,7 +166,7 @@ export function judgeCredits(ctx: Ctx) {
   // 조문 대조(creditlaw.ts): 조문을 못 받았거나 계산에 쓰는 값이 조문에 안 보이면 「확인 필요」로 낮춰 법인세 예상에 스스로 넣지 않는다.
   const push = (r: Omit<CreditResult, "verdict"> & { verdict?: Verdict }) => {
     const law = creditLawState(r.id, year);
-    const checks = law ? [...r.checks, { label: "조문 대조", ok: law.ok ? true : null, source: "자료" as const, detail: law.text }] : r.checks;
+    const checks = law ? [...r.checks, { label: law.confirmed ? "조문 대조 · 확인함(근거)" : "조문 대조", ok: law.ok ? true : null, source: "자료" as const, detail: law.text }] : r.checks;
     const v = r.verdict ?? verdictOf(r.checks);
     R.push({ ...r, checks, verdict: law && !law.ok && v === "해당" ? "확인 필요" : v });
   };
@@ -365,7 +366,10 @@ export function judgeCredits(ctx: Ctx) {
   const byId = new Map(R.map((r) => [r.id, r]));
   const chosen: CreditUse[] = [...final].map(([id, amount]) => {
     const r = byId.get(id)!;
-    return { id, amount, minTax: r.minTax, name: r.name, reduction: r.kind === "감면", nong: NONG.has(id) };
+    // 조문에 안 보인 값을 화면에서 확인했으면 그 근거를 이름 옆에 적어 법인세 예상 근거(보고서 근거 서랍)에도 보인다.
+    const conf = creditLawState(id, year)?.confirmed ? confirmedOf(year, `credit:${id}`) : undefined;
+    const tagged = conf ? `${r.name}(${conf.by === "세무사" ? "세무사 확인" : "자료로 확인"} ${conf.at.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")})` : r.name;
+    return { id, amount, minTax: r.minTax, name: tagged, reduction: r.kind === "감면", nong: NONG.has(id) };
   });
 
   // ── 질문: 해당 없음이 아닌 후보의 모르는 조건만, 많이 걸린 순 ──

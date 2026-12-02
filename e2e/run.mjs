@@ -276,6 +276,12 @@ async function openPage(vp, { extension }) {
         return json({ status: 200, law: q.get("law"), jo: Number(q.get("jo")), sub: Number(q.get("sub") || 0), title: "검사용 조문", mst: "0",
           effective: "20260101", text: "검사용 가짜 조문입니다.", hash: "e2e", fetchedAt: new Date().toISOString() });
       }
+      case "/api/law-delegated": {
+        // 그 조문을 부르는 시행령·시행규칙(검사용): 통합고용(조특법 29조의8)만 시행령 조문 하나.
+        const q = u.searchParams, hire = q.get("law") === "조세특례제한법" && q.get("jo") === "29" && q.get("sub") === "8";
+        return json({ status: 200, law: q.get("law"), jo: Number(q.get("jo")), sub: Number(q.get("sub") || 0), none: [], cut: false, hash: hire ? "e2e-d" : "",
+          items: hire ? [{ law: "조세특례제한법 시행령", jo: 26, sub: 8, title: "제26조의8", effective: "20260918", text: "법 제29조의8제1항 검사용 가짜 시행령: 400만원, 900만원, 1천만원" }] : [] });
+      }
       case "/api/law-oc": return json({ oc: "" });
       case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} });
       case "/api/saved-points": return json({ status: 200, points: [] });

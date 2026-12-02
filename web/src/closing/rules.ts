@@ -55,16 +55,25 @@ export const ruleRef = (k: RuleKey): ArticleRef => DEFS[k].ref;
 export const ruleInText = (k: RuleKey) => (DEFS[k] as Def).inText !== false;
 
 /** 화면 「세법 기준」에서 확인한 값. by: 누구에게 확인했나(세무사 / 조문·고시 같은 자료). at: 확인한 날 YYYYMMDD. */
-export interface Confirmed { value: unknown; by: "세무사" | "자료"; src: string; who: string; effective: string; at: string }
-/** 해 → 열쇠 → 확인한 값. 저장소(closing-rules)에 그대로 둔다. 구간의 「그 위」(무한대)는 null 로 저장된다. */
+export interface Confirmed { value: unknown; by: "세무사" | "자료"; src: string; who: string; effective: string; at: string; memo?: string }
+/** 해 → 열쇠 → 확인한 값. 감면·공제 후보 확인은 열쇠 「credit:<후보 id>」(값 true). 저장소(closing-rules)에 그대로 둔다. 구간의 「그 위」(무한대)는 null 로 저장된다. */
 export type Confirms = Record<string, Record<string, Confirmed>>;
 /** 조문 확인(lawwatch.ts)이 알린 것: 조문이 바뀌었거나 지금 값이 조문에 안 보임. since 뒤에 확인하면 풀린다. */
 export type Flags = Record<string, { year: number; since: string; why: string }>;
 
+/** 결산 해로 받은 최신 조문(시행령·시행규칙 포함)에 지금 값이 그대로 있는 것(lawwatch.ts proofsOf). */
+export type Proofs = Record<string, { year: number; where: string; effective: string; at: string }>;
+
 let confirms: Confirms = {};
 let flags: Flags = {};
-/** 저장해 둔 확인 값·조문 알림을 계산에 쓴다(결산 칸이 그리기 전에 부른다). */
-export function setRuleState(c?: Confirms | null, f?: Flags | null) { confirms = c ?? {}; flags = f ?? {}; }
+let proofs: Proofs = {};
+/** 저장해 둔 확인 값·조문 알림·조문 확인을 계산에 쓴다(결산 칸이 그리기 전에 부른다). */
+export function setRuleState(c?: Confirms | null, f?: Flags | null, p?: Proofs | null) { confirms = c ?? {}; flags = f ?? {}; proofs = p ?? {}; }
+/** 화면에서 확인해 저장한 것(감면·공제 후보는 「credit:<id>」). */
+export const confirmedOf = (year: number, key: string): Confirmed | undefined => confirms[String(year)]?.[key];
+/** 확인 근거 한 줄: 「세무사 확인 · 2026-12-02 · ○○세무회계(홍길동) · 메모」. */
+export const confirmText = (c: Confirmed) =>
+  `${c.by === "세무사" ? "세무사 확인" : "자료로 확인"} · ${iso(c.at)} · ${c.src}(${c.who})${c.effective ? ` · 시행 ${c.effective}` : ""}${c.memo ? ` · 메모: ${c.memo}` : ""}`;
 
 const revive = (v: unknown): unknown =>
   Array.isArray(v) ? v.map((b) => (Array.isArray(b) ? [b[0] === null ? INF : b[0], b[1]] : b)) : v;
@@ -87,8 +96,11 @@ const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6
 export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   let r = baseRule<T>(key, year);
   const c = confirms[String(year)]?.[key];
-  if (c) r = { value: revive(c.value) as T, status: c.by === "세무사" ? "세무사 확인" : "자료확인", ref: r.ref,
-    note: `${iso(c.at)} ${c.src} 확인(${c.who})${c.effective ? ` · 시행 ${c.effective}` : ""}` };
+  const p = proofs[key];
+  if (c) r = { value: revive(c.value) as T, status: c.by === "세무사" ? "세무사 확인" : "자료확인", ref: r.ref, note: confirmText(c) };
+  // 코드에 그해 값이 없어 앞 해 값을 빌려 써도, 그해로 받은 최신 조문에 같은 값이 있으면 그해 값으로 확인된 것이다.
+  else if (p && p.year === year) r = { ...r, status: "자료확인",
+    note: `${year}년 값 — ${iso(p.at)}에 받은 최신 조문(${p.where}, 시행 ${iso(p.effective)})에 같은 값이 있음${r.status === "확인 필요" ? "" : r.note ? ` · ${r.note}` : ""}` };
   const f = flags[key];
   if (f && f.year === year && !(c && c.at >= f.since)) r = { ...r, status: "확인 필요", note: `${f.why} (${iso(f.since)} 조문 확인)` };
   return r;

@@ -81,6 +81,20 @@ describe("/api/law-oc (조문은 확장이 이 PC 에서 받는다 — 서버는
   });
 });
 
+describe("/api/law-delegated (시행령·시행규칙)", () => {
+  it("인증 없으면 403, 있으면 law.delegated 결과", async () => {
+    const calls = [];
+    const law = Object.assign(async () => ({ status: 200 }), { delegated: async (q) => { calls.push(q); return { status: 200, items: [], none: [] }; } });
+    const s = createServer(makeHandler({ check, root: dir, lawOc: "o", law })); await new Promise((ok) => s.listen(0, ok));
+    const base = `http://127.0.0.1:${s.address().port}/api/law-delegated?law=${encodeURIComponent("조세특례제한법")}&jo=29&sub=8`;
+    expect((await fetch(base)).status).toBe(403);
+    const r = await fetch(base, { headers: { "x-test": "me" } });
+    s.close();
+    expect(r.status).toBe(200);
+    expect(calls).toEqual([{ law: "조세특례제한법", jo: 29, sub: 8 }]);
+  });
+});
+
 describe("/api/save (본인 버킷에 두기)", () => {
   const start = async (save) => {
     const s = createServer(makeHandler({ check, root: dir, lawOc: "", save }));

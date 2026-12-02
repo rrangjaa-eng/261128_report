@@ -51,6 +51,13 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
         : { status: 503, error: "법령 중계 없음" };
       return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
     }
+    if (url.pathname === "/api/law-delegated") {
+      // 그 조문을 부르는 시행령·시행규칙 조문들(lawwatch.mjs delegated).
+      const q = url.searchParams, num = (v) => (v === null || v === "" ? undefined : Number(v));
+      const r = law?.delegated ? await law.delegated({ law: q.get("law") || "", jo: num(q.get("jo")), sub: num(q.get("sub")) ?? 0 })
+        : { status: 503, error: "법령 중계 없음" };
+      return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
+    }
     if (url.pathname === "/api/law-oc") {
       if (!lawOc) return send(res, 503, JSON.stringify({ error: "LAW_OC 없음" }), TYPES[".json"]);
       return send(res, 200, JSON.stringify({ oc: lawOc }), TYPES[".json"]);
