@@ -171,7 +171,7 @@ function drawSummary(todo = todoCount) {
   const reqs = (m?.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && e.id.startsWith("req_") && !taken.has(e.id));
   summary.show({
     gap: m?.profitGap, reports: reportRows(),
-    tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.steps.at(-1)?.amount ?? null, yearPay: closingModel.yearEnd.steps.at(-1)?.amount ?? null, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
+    tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
     week: m && w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening } : null,
     req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) }, todo,
   });
@@ -408,7 +408,7 @@ const recalc = makeRecalc([
   { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); drawReportList(); } },
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
-    const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
+    const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
     // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
     const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };

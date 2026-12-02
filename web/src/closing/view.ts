@@ -28,14 +28,15 @@ export function lineTableHtml(all: LineRef[], max = 20) {
 <table><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
-function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, how: string) {
+const how = (s: TaxEstimate["steps"][number]) => (s.how ? `<div class="meta">${esc(s.how)}</div>` : "");
+function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, howRemain: string) {
   const row = (s: TaxEstimate["steps"][number], i: number) => {
     const t = b.steps[i]!;
     const strong = s.label.startsWith("=") ? ' class="sum"' : "";
-    return `<tr${strong}><td>${esc(s.label)}${t.note && /남은 \d+달 예상/.test(t.note) ? `<div class="meta">연말 어림: ${esc(t.note)}</div>` : ""}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td></tr>`;
+    return `<tr${strong}><td>${esc(s.label)}${t.note && /남은 \d+달 예상/.test(t.note) ? `<div class="meta">연말 어림: ${esc(t.note)}</div>` : ""}</td><td class="n">${won(s.amount)}${how(s)}</td><td class="n">${won(t.amount)}${how(t)}</td></tr>`;
   };
   const head = `<thead><tr><th></th><th class="n">지금까지(1~${months}월)</th><th class="n">연말 어림</th></tr></thead>`;
-  const meta = `<p class="meta">${how} 결산 때 넣을 감가상각비·대손충당금도 반영했습니다. 감면·공제는 연말 어림에만 넣었습니다.</p>`;
+  const meta = `<p class="meta">${howRemain} 결산 때 넣을 감가상각비·대손충당금도 반영했습니다. 감면·공제는 연말 어림에만 넣었습니다.</p>`;
   // 세전이익 → 과세표준 → 산출세액 → 공제·감면 → 추가 납부세액은 한 계산 흐름이라 한 표로 둔다(사용자 2026-12-02 「한 페이지에」). 길면 이 묶음 안에서 스크롤.
   return `<table class="est">${head}<tbody>${a.steps.map(row).join("")}</tbody></table>\n${meta}`;
 }
@@ -249,7 +250,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
     m.hasOpening ? "" : "초기이월 자료가 없어 재무상태(매출채권·차입금·선납세금)가 덜 맞을 수 있습니다.",
   ].filter(Boolean).map((t) => `<p class="tool-warn">${t}</p>`).join("");
   const count = (v: Verdict) => credits.results.filter((r) => r.verdict === v).length;
-  const payable = m.yearEnd.steps.at(-1)?.amount ?? null;
+  const payable = m.yearEnd.payable;
   const note: Record<Part, [string, "ok" | "warn" | "info"]> = {
     law: m.lawNeeds ? [`확인 필요 ${m.lawNeeds}개`, "warn"] : ["모두 확인함", "ok"],
     tax: [`추가 납부 ${won(payable)}`, "info"],
