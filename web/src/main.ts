@@ -65,12 +65,12 @@ const accStore: AccountStore = {
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => { void recalc(change, ["본인 확인표"]).then(() => pushForecast()); void saveCloudAgain(); }, payChecks,
   () => (closingModel?.schedule ?? []).filter((x) => !x.paid), () => (accRead ? live(accStore.current()) : null));
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
-const logDrawer = document.getElementById("log-drawer")!;
+const logDrawer = document.getElementById("log-drawer")!, logScrim = document.getElementById("log-scrim")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
   onChange: () => { const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); drawToday(); },
   // 일지 적기 서랍: 어느 화면에서든 열고, 저장하면 닫고 한 줄 알림(지금 화면을 떠나지 않음)
   drawer: { body: document.getElementById("log-drawer-body")!,
-    show: (on) => { logDrawer.classList.toggle("open", on); logDrawer.setAttribute("aria-hidden", String(!on)); },
+    show: (on) => { logDrawer.classList.toggle("open", on); logDrawer.setAttribute("aria-hidden", String(!on)); logScrim.hidden = !on; },
     saved: (msg) => toast(msg) },
   // 관련 프로젝트(선택): 장부·인트라넷으로 이은 프로젝트 목록, 최근 번호 먼저
   projects: () => [...(own.state().data?.model?.projects ?? [])].sort((a, b) => (a.id < b.id ? 1 : -1)).map((x) => ({ id: x.id, name: x.name })),
