@@ -246,14 +246,10 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
     rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${rp.ambiguous.length}건` : "",
     rj.ambiguous?.length ? `출금 전표 후보가 여럿인 요청 ${rj.ambiguous.length}건` : "",
     missingActual ? `실제 출금을 못 찾은 계획 ${missingActual}건` : "",
-    pa.unplanned.length ? `계획에 없던 실제 입출금 ${pa.unplanned.length}건` : "",
   ].filter(Boolean);
-  const diff = pa.actual.net - pa.planned.net;
-  if (pa.coveredFrom === null) {
-    return { id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조", status: parts.length ? "fail" : "ok",
-      detail: `${parts.length ? parts.join(", ") + "." : "모두 짝이 맞습니다."} 지난 자금계획 줄이 남아 있지 않아 계획 대비 실제는 견주지 않았습니다(위하고 자금계획은 지난 줄을 남기지 않음). 아직 안 나간 요청 ${rj.unpaid.length}건.` };
-  }
-  const tail = ` ${pa.coveredFrom.slice(4, 6)}/${pa.coveredFrom.slice(6, 8)}부터(자금계획 줄이 남아 있는 날) 순현금흐름 계획 ${pa.planned.net.toLocaleString("ko-KR")} · 실제 ${pa.actual.net.toLocaleString("ko-KR")}(차이 ${diff.toLocaleString("ko-KR")}). 아직 안 나간 요청 ${rj.unpaid.length}건.`;
+  // 「계획에 없던 실제 입출금」과 계획 대 실제 순현금흐름은 세지 않는다(2026-12-02 사용자 지적): 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로,
+  // 이미 출금된 건은 계획에 있었어도 「계획에 없던 것」으로 보인다. 남아 있는 지난 계획 줄(아직 안 끝난 것)만 알린다.
+  const tail = ` 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로 이미 끝난 입출금은 계획과 견주지 않습니다. 아직 안 나간 요청 ${rj.unpaid.length}건.`;
   return {
     id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조",
     status: parts.length ? "fail" : "ok",

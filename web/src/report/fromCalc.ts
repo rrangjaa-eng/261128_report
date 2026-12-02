@@ -572,8 +572,6 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ...(rj.ambiguous ?? []).map((id) => ({ 구분: "출금 전표 후보가 여럿", ...reqRow(id), ...(rj.candidates[id]?.length ? { _fix: `vouchers|${id}` } : {}) })),
       ...pa.items.filter((i) => i.actual === null).map((i) => { const p = planById.get(i.planId)!; return { 구분: `실제 ${p.direction === "in" ? "입금" : "출금"}을 못 찾은 계획`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
         ...seenCols(seenLabels, `noactual:${planKey(p)}`, `${p.date}:${p.amount}`, `실제를 못 찾은 자금계획 ${iso(p.date)} ${p.tradeName || p.itemName}`, { todo: `자금계획 ${iso(p.date)} ${p.tradeName || p.itemName} ${p.amount.toLocaleString("ko-KR")}원 실제 입출금 확인` }) }; }),
-      ...pa.unplanned.map((u) => ({ 구분: `계획에 없던 실제 ${u.direction === "in" ? "입금" : "출금"}`, 번호: `전표 ${u.voucher}`, 거래처: voucherTrade(u.date, u.voucher), 행사명: "", 지급요청일: iso(u.date), "금액(원)": u.amount,
-        ...seenCols(seenLabels, `unplanned:${u.date}-${u.voucher}`, `${u.direction}:${u.amount}`, `계획에 없던 실제 ${u.direction === "in" ? "입금" : "출금"} ${iso(u.date)} 전표 ${u.voucher}`, { look: true }) })),
     ],
   };
   const checks: Check[] = calcChecks.map((x) => { const rows = moreRows[x.id] ?? (x.rows?.length ? x.rows : undefined); return { status: x.status, title: x.title, detail: x.detail, ...(rows?.length ? { rows } : {}) }; });
