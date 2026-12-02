@@ -75,3 +75,9 @@
 }
 @media (min-width: 1500px) { [data-ft="proj"] td.n .sub, [data-ft="projp"] td.n .sub { display: inline; } }
 @media (min-width: 1100px) { #r-o-in td .sub { display: inline; margin-left: 8px; } }
+
+/* ── 서랍에서 앞·뒤 줄로, 표의 합계 줄, 찾은 글자 ── */
+.proof-nav { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.proof-nav[hidden] { display: none; }
+.ft tfoot .ft-total th { text-align: left; }
+mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
