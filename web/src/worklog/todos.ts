@@ -33,12 +33,13 @@ export function bindCandidates(wl: Worklog, t: Todo): Entry[] {
     && e.createdAt >= t.createdAt).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 /** 할 일을 이미 적은 일지로 완료(새 일지 없음). 결과를 적었고 그 일지에 결과가 없으면 그 일지에 남긴다. */
-export function completeTodoWith(wl: Worklog, id: string, entryId: string, a: { date: string; result?: string; resultBy?: string; now: string }): Worklog {
+/** carried = 일부만 됨: 남은 일을 그 일지의 「다음 할 일」로 넘기고 이 할 일은 「이어짐」으로 닫는다(사용자 2026-12-02). */
+export function completeTodoWith(wl: Worklog, id: string, entryId: string, a: { date: string; result?: string; resultBy?: string; now: string; carried?: boolean }): Worklog {
   const t = wl.todos.find((x) => x.id === id && !x.deleted), e = wl.entries.find((x) => x.id === entryId && !x.deleted);
   if (!t || t.doneOn || !e) return wl;
   const result = a.result?.trim();
   const entries = result && !e.detail?.result?.trim() ? wl.entries.map((x) => (x.id === entryId ? { ...x, detail: { ...x.detail, result, resultDate: a.date, ...(a.resultBy?.trim() ? { resultBy: a.resultBy.trim() } : {}) }, updatedAt: a.now } : x)) : wl.entries;
-  return { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId, bound: true as const, updatedAt: a.now } : x)) };
+  return { ...wl, entries, todos: wl.todos.map((x) => (x.id === id ? { ...x, doneOn: a.date, doneAt: a.now, entryId, bound: true as const, ...(a.carried ? { carried: true as const } : {}), updatedAt: a.now } : x)) };
 }
 /** 이미 생긴 중복: 할 일 완료로 생긴 일지를 지움 표시하고 적어 둔 일지(keepId)에 묶는다. 결과는 옮긴다. */
 export function mergeDone(wl: Worklog, id: string, keepId: string, now: string): Worklog {
@@ -81,7 +82,7 @@ export function reopenTodo(wl: Worklog, id: string, now: string, keepEntry = fal
   if (!t?.doneOn) return wl;
   return { ...wl,
     entries: keepEntry || t.bound ? wl.entries : wl.entries.map((e) => (e.id === t.entryId ? { ...e, deleted: true as const, updatedAt: now } : e)),
-    todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
+    todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, carried: _c, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
 }
 
 /** 보이는 순서: 안 한 것(기한 지난 것 → 기한 가까운 것 → 기한 없음) 다음 최근 완료. */
