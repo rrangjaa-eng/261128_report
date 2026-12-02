@@ -61,7 +61,7 @@ describe("연간 보고", () => {
     expect(t).toContain("결산 요약(결산 전 장부)");
     expect(t).toMatch(/자산 총계 \| ?10억 \| ?12억 \| ?\+2억|자산 총계\s+10억\s+12억\s+\+2억/);
     expect(t).toMatch(/자본 총계\(자산 − 부채\)\s+3억\s+5억 2,000만\s+\+2억 2,000만/);
-    expect(t).toContain("작년 한 해 전체는 매출 9억, 영업이익 1억");
+    expect(t).not.toContain("작년 한 해 전체는");   // 상세 안내 지움(사용자 2026-12-02)
   });
   it("붙임에 재무상태표·손익계산서(원 단위), 올해 이익 = 세전 이익", () => {
     const h = renderCeoYear(withClosing(), st()), t = text(h);
@@ -78,10 +78,9 @@ describe("연간 보고", () => {
     const t = text(renderCeoYear(m, st()));
     expect(t).toContain("만기 지난 1건");
     expect(t).toContain("만기 뒤에도 2026. 11. 17.까지 이자를 내고 있음(이자 납부 중, 만기 확인 필요)");
-    expect(t).toContain("나캐피탈 매달 21일 원금 1,232,000원)은 장부의 직전 상환액으로 예상 출금에 넣었음");
     expect(t).toMatch(/합계 2건\s+4억 8,000만/);
-    expect(t).toContain("시산표 차입금 잔액과 같음");
-    expect(t).toContain("차입금현황의 잔액은 나캐피탈 3억으로 장부보다 20,000,000원 많음");
+    // 상세 안내 문구는 지움(사용자 2026-12-02)
+    expect(t).not.toContain("장부의 직전 상환액으로 예상 출금에 넣었음");
     expect(t).not.toContain("장부(시산표) 차입금 계정 잔액");
   });
   it("차입금: 연장 만기일을 직접 넣으면 만기 지남 표시가 없어지고 넣은 값임을 적는다", () => {
@@ -90,7 +89,7 @@ describe("연간 보고", () => {
     const t = text(renderCeoYear(m, st()));
     expect(t).not.toContain("만기 확인 필요");
     expect(t).toContain("2027. 4. 17.");
-    expect(t).toContain("직접 입력한 만기일은 가은행(연장 완료)");
+    expect(t).toContain("연장 만기(직접 입력)");
   });
   it("차입금: 연장 예정은 「연장 예정(미확정)」, 만기 상환 예정은 「상환 예정」으로 적는다", () => {
     const m = withClosing();
@@ -99,8 +98,6 @@ describe("연간 보고", () => {
     const t = text(renderCeoYear(m, st()));
     expect(t).toContain("연장 예정(미확정) 1건");
     expect(t).toContain("상환 예정 다은행 2027. 4. 21. 2억 8,000만");
-    expect(t).toContain("가은행(연장 예정, 미확정), 다은행(상환 예정)");
-    expect(t).toContain("연장이 확정되기 전이라 만기일이 바뀔 수 있음");
   });
   it("차입금: 차입처별 합계가 시산표와 다르면 차이를 알린다", () => {
     const t = text(renderCeoYear(withClosing(), st()));

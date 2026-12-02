@@ -184,7 +184,6 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toMatch(/세전 이익 2억 700만/);
     expect(h).not.toContain("부서별 영업외 손익");
     // 회사 손익 아래는 간단한 안내만(사용자 2026-12-02)
-    expect(h).toContain("위하고 장부 값 그대로(추정·보정 없음).");
     expect(h).not.toMatch(/감가상각비는|지난달 이익|넣지 않음\(본인 확인표에 목록\)/);
     // 월간은 누계 표 하나만(사용자 2026-12-02)
     expect(h.match(/팀별 영업이익\(/g)?.length).toBe(1);
