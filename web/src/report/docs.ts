@@ -139,7 +139,7 @@ export function paper(o: Paper): string {
     ? `<div class="attach"><span class="attach-h">붙임</span><ol>${o.attach.map((a, i) => `<li>${i + 1}. ${a.title} 1부.</li>`).join("")}</ol></div>`
     : "";
   const annex = o.attach.map((a, i) => `<section class="annex"><p class="annex-h">붙임 ${i + 1}</p><h2 class="annex-title">${a.title}</h2>${a.body}</section>`).join("");
-  return `<article class="doc kdoc">
+  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}">
 ${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(o.kind, m.asOf)}${m.sample ? " (시안·가짜 숫자)" : ""}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>

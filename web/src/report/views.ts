@@ -286,7 +286,7 @@ ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h
 <div class="cash-grid"><div class="cash-weeks">${table(["주", "입금(확정)|n", "출금(확정)|n", "주말 잔액(확정)|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
   `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}원${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}원${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${won(w.endExp)}원 · 누르면 근거"` : ""}>${won(w.end)}원</td><td class="c-big">${bigMoves(m, st, w.from, w.to)}</td></tr>`))}
 </div>${weekSide(m, st, pj.weeks[0])}</div>
-<details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 달마다 자금</summary>
+<details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 달마다 자금</summary><div class="cash-more-b">
 <p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분).${m.minCash ? ` 최소 보유현금 ${won(m.minCash)}원을 빼면 여유 <strong>${won(pj.low.balance - m.minCash)}원</strong>.` : ""}${m.fourWeeks.expected.length ? ` 예상까지 넣으면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.` : ""}</p>
 ${expectedBlock(m)}
 
@@ -299,7 +299,7 @@ ${m.unplannedRequests.length ? `<h3 id="r-req">자금계획에 없는 지급 요
 ${table(["", "요청일", "거래처 · 내용", "금액(원)|n"], m.unplannedRequests.map((q) =>
   `<tr id="r-req-${esc(q.id)}"><td class="chk"><input type="checkbox" data-req="${esc(q.id)}"${st.added.has(q.id) ? " checked" : ""} aria-label="${esc(q.client)} 더하기"></td><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${esc([q.reason, q.requester].filter(Boolean).join(" · "))}</span></td><td class="n">${won(q.amount)}</td></tr>`))}` : `<p class="meta" id="r-req">자금계획에 없는 지급 요청은 없습니다.</p>`}
 
-<h3>오늘 계좌 잔액</h3>
+<h3 id="r-acct-h">오늘 계좌 잔액</h3>
 ${table(["계좌", "잔액(원)|n", ""], m.accounts.map((a) => row(m, `acct-${a.id}`, `<td>${esc(a.bank)} ${esc(a.name)}</td><td class="n">${won(a.balance)}</td><td class="n">${evBtn(m, `acct-${a.id}`)}</td>`, 3)),
   `<tr id="r-acct"><th>합계</th><td class="n">${won(m.fourWeeks.opening)}</td><td></td></tr>`)}
 
@@ -314,7 +314,7 @@ ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
   `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${f.deposit ? ` <span class="meta">정기예금 ${f.deposit > 0 ? "넣음" : "뺌"} ${won(Math.abs(f.deposit))}</span>` : ""}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n">${won(f.end)}</td></tr>`))}
 <p class="meta">보통예금과 정기예금 사이에 옮긴 금액(예치·해지)은 입금·출금에 넣지 않고 달 옆에 따로 적었습니다.</p>
 </details>
-</details>
+</div></details>
 </section>`)}
 
 ${opart("in", `<section class="doc-sec" id="r-o-in"><h2 class="vh">입금 예정</h2>

@@ -1,3 +1,4 @@
+import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
 import type { Backend, Captures } from "../localstore";
@@ -79,7 +80,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let goals: TeamTargets = {};
   const goalsNow = () => goals[today().slice(0, 4)] ?? {};
   let loaded = false;
-  const st: ViewState = { added: new Set() };
+  const st: ViewState = { added: new Set(), projYear: keepGet<"cur" | "prev">("projYear") };
   let part: OwnPart = "todo";
   // 자금 가정(이 화면에서만 보는 계산): 저장하지 않는다. 다시 그려도 넣은 가정과 펼침은 그대로 둔다.
   let whatIf: WhatIf = NO_WHATIF;
@@ -123,7 +124,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
     // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
     el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-sales .stab-body > table, #r-cost > table, #r-o-sales .two table, #r-o-in > table").forEach((t) => pageTable(t));
-    pageTable(el.querySelector<HTMLTableElement>("#r-o-week0 table"), 15, { key: "week0" });   // 이번 주 건별: 전부 보이되 쪽으로(사용자 2026-12-02 「주별 예상은 왜 스크롤이 안 되는데」)
+    pageTable(el.querySelector<HTMLTableElement>("#r-o-week0 table"), 15, { key: "week0" });
+    // 자금 「자세히」: 펼치면 3,700px 넘게 길어졌다 → 작은 탭으로 나누고 긴 표는 쪽으로(2026-12-02 점검 5).
+    secTabs(el.querySelector<HTMLElement>("#r-o-cash-more > .cash-more-b"), "own-cash-more", [
+      { title: "가장 적은 날", start: "*" }, { title: "이번 금요일 출금", start: "#r-pay-h" }, { title: "계획에 없는 요청", start: "#r-req" },
+      { title: "계좌 잔액", start: "#r-acct-h" }, { title: "계획에 없는 미지급금", start: "#r-ap" }, { title: "달마다 자금", start: "#r-o-flow" }]);
+    el.querySelectorAll<HTMLTableElement>("#r-o-cash-more .stab-body > table, #r-o-flow table").forEach((t) => pageTable(t, 10, { fixed: true }));   // 이번 주 건별: 전부 보이되 쪽으로(사용자 2026-12-02 「주별 예상은 왜 스크롤이 안 되는데」)
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }
@@ -156,6 +162,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     markTodos(aside);
     aside.scrollTop = 0;
   }
+  // 「자세히」를 펼치면 그 칸을 화면 위로 올린다: 아래쪽에서 펼치면 쪽마다 2줄만 들어갔다(2026-12-02 점검 5).
+  el.addEventListener("toggle", (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (d.id !== "r-o-cash-more" || !d.open) return;
+    const sc = d.closest<HTMLElement>(".fit-scroll");
+    if (sc) sc.scrollTop += d.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4;
+  }, true);
   wideChk.addEventListener?.("change", syncCheck);
   // 거르기·찾기 칸을 바꿨을 때만 오른쪽 칸을 다시 그린다. 오른쪽 칸 안의 체크(고르기·모두 고르기)까지 다시 그리면 체크가 풀린다(2026-12-02 사용자 제보).
   el.addEventListener("input", (e) => { if (chkRedrawOn(e.target as Element)) setTimeout(syncCheck, 0); });
@@ -163,7 +176,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-pyear]");
     if (!b) return;
-    st.projYear = b.dataset.pyear === "prev" ? "prev" : "cur";
+    st.projYear = b.dataset.pyear === "prev" ? "prev" : "cur"; keepSet("projYear", st.projYear);
     el.querySelectorAll<HTMLButtonElement>("button[data-pyear]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.pyear === st.projYear)));
     el.querySelectorAll<HTMLElement>("[data-pyear-pane]").forEach((x) => { x.hidden = x.dataset.pyearPane !== st.projYear; });
     ft.applyAll();

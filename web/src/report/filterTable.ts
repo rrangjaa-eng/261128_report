@@ -2,6 +2,7 @@
 // 다시 그리지 않고 줄에 class 만 붙였다 뗀다(ft-off). 근거 전표 줄(.ev-row)·펼친 내용 줄(.ft-sub)은 바로 앞 줄을 따라간다(CSS).
 import { esc } from "./format";
 import { fitBox } from "../secTabs";
+import { keepGet, keepSet } from "../keep";
 
 export interface FtChip { k: string; label: string; n: number }
 export interface FtOpt {
@@ -181,7 +182,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
   const stateOf = (box: HTMLElement) => {
     const id = box.dataset.ft!;
     let s = states.get(id);
-    if (!s) { s = ftDefault(box); states.set(id, s); }
+    if (!s) { s = { ...ftDefault(box), ...(keepGet<Partial<FtState>>(`ft:${id}`) ?? {}) }; states.set(id, s); }
     return s;
   };
   root.addEventListener("click", (e) => {
@@ -199,9 +200,10 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
       const first = (Number(sort.dataset.first) || -1) as 1 | -1;
       if (s.sort !== c) { s.sort = c; s.dir = first; } else if (s.dir === first) s.dir = (-first) as 1 | -1; else s.sort = "";
       s.page = 0;
-    } else if (pg) { s.page += Number(pg.dataset.ftp); ftApply(box, s); box.scrollIntoView?.({ block: "nearest" }); return; }
+    } else if (pg) { s.page += Number(pg.dataset.ftp); ftApply(box, s); keepSet(`ft:${box.dataset.ft}`, s); box.scrollIntoView?.({ block: "nearest" }); return; }
     else return;
     ftApply(box, s);
+    keepSet(`ft:${box.dataset.ft}`, s);
   });
   root.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
@@ -212,6 +214,7 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     if (t.classList.contains("ft-q")) s.q = (t as HTMLInputElement).value; else s.g = (t as HTMLSelectElement).value;
     s.page = 0;
     ftApply(box, s);
+    keepSet(`ft:${box.dataset.ft}`, s);
   });
   // 숨어 있던 표(다른 메뉴·작은 탭)가 처음 보이면 그때 쪽 크기를 잰다.
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if (!b.dataset.per && e.contentRect.height > 0 && b.isConnected) ftApply(b, stateOf(b)); })) : null;

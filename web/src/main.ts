@@ -43,6 +43,8 @@ import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
 import { FIXES_KEY, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
+import { mountEllipsisTitle } from "./ellipsisTitle";
+mountEllipsisTitle();
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
 const disk = indexedDbBackend();
