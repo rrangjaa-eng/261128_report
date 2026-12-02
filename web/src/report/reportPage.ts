@@ -292,7 +292,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: `<b>만들지 않음</b> · ${asOf}`, link })}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 모으면 바로 만듭니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
+      el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: `<b>만들지 않음</b> · ${asOf}`, link })}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 모으면 바로 만듭니다. 숫자는 <a href="#money">자금 현황</a>에서 볼 수 있습니다.</p></section>`;
       document.title = "대표 보고";
       return;
     }
@@ -317,7 +317,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const m = applyEdits(raw, edits);
     const mh = withHistory(m, hist, fclog);
     const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
-    const miss = data.missing.length ? `<p class="meta no-print report-miss">계산에 빠진 것 ${data.missing.length}가지는 <a href="#own">본인 확인표</a> 맨 위에 있습니다.</p>` : "";
+    const miss = data.missing.length ? `<p class="meta no-print report-miss"><button type="button" class="lnk" data-proof="missing">계산에 빠진 것 ${data.missing.length}가지</button></p>` : "";
     const fc = r.screen === "week" ? accuracyNote(m, fclog) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 위 「고친 것」 단추로 한눈에 봅니다.</p>` : "";
     const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
@@ -341,7 +341,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (!data) { mgEl.innerHTML = `${bar({ state: "<b>자료 없음</b>" })}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#own">본인 확인표</a>에서 볼 수 있습니다.</p></section>`;
+      mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#money">자금 현황</a>에서 볼 수 있습니다.</p></section>`;
       document.title = "경영관리 보고";
       return;
     }

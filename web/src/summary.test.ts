@@ -21,7 +21,7 @@ describe("회사 현황 요약", () => {
   });
   it("대표 보고 상태·법인세 예상·이번 주 자금", () => {
     const h = renderSummary({ ...base, reports: [{ kind: "대표 주간 보고", period: "12/4 지급 주", status: "제출 전", tone: "warn", open: "#report/week" }, { kind: "업무 보고", period: "", status: "", tone: "info", open: "#log/report" }],
-      tax: { nowPretax: 1000, yearPretax: 2000, nowPay: 100, yearPay: null, lawNeeds: 2 }, week: { from: "2026-12-03", to: "2026-12-09", in: 5, out: 3, end: 12, opening: 10 }, req: { n: 2, amount: 700 } });
+      tax: { nowPretax: 1000, yearPretax: 2000, nowPay: 100, yearPay: null, lawNeeds: 2 }, week: { from: "2026-12-03", to: "2026-12-09", in: 5, out: 3, end: 12, opening: 10, expIn: 0, expOut: 0 }, req: { n: 2, amount: 700 } });
     expect(h).toContain("<b>주간</b>");
     expect(h).not.toContain("업무 보고");
     expect(h).toContain("1,000 / 2,000");

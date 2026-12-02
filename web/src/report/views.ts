@@ -148,7 +148,7 @@ function weekSide(m: ReportModel, st: ViewState, w: { from: string; to: string }
   const all = [...weekItems(m, st, w)].sort((a, b) => a.date.localeCompare(b.date));
   const n = (k: string) => all.filter((x) => x.kind === k).length;
   const rows = all.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${x.kind}</td><td class="c-name">${x.ref ? `<a href="#own/${esc(x.ref)}">${esc(x.label)}</a>` : esc(x.label)}</td><td class="n">${x.kind.endsWith("입금") ? "+" : "−"}${won(x.amount)}</td></tr>`);
-  return `<div class="cash-side" id="r-o-week0"><h3>이번 주 건별 <span class="meta">${md(w.from)} ~ ${md(w.to)} · 입금 ${n("입금")}건 · 출금 ${n("출금")}건${n("예상 입금") + n("예상 출금") ? ` · 예상 ${n("예상 입금") + n("예상 출금")}건` : ""}</span></h3>
+  return `<div class="cash-side" id="r-o-week0"><h3>이번 주 건별 <span class="meta">${md(w.from)} ~ ${md(w.to)} · 확정 입금 ${n("입금")}건 · 확정 출금 ${n("출금")}건${n("예상 입금") ? ` · 예상 입금 ${n("예상 입금")}건` : ""}${n("예상 출금") ? ` · 예상 출금 ${n("예상 출금")}건` : ""}</span></h3>
 ${table(["날", "구분", "내용", "금액(원)|n"], rows.length ? rows : [`<tr><td colspan="4" class="meta">이번 주에 잡힌 입출금이 없습니다.</td></tr>`])}</div>`;
 }
 
@@ -275,16 +275,16 @@ ${ftWrap("projp", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: 
     return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.title} ${c.detail}`, s: { n, title: c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.title)}</td><td class="check-note">${esc(c.detail)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">바로 처리 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
   };
 
-  return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>본인 확인표</h1></div></header>
+  return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>자금·손익 계산</h1></div></header>
 <dl class="paper-meta"><div><dt>기준일</dt><dd>${m.asOf}</dd></div><div><dt>금액 단위</dt><dd>원</dd></div><div><dt>계산</dt><dd>이 브라우저 안에서만</dd></div></dl>
 ${figs}
-<div class="seg own-seg no-print" role="group" aria-label="본인 확인표 부분">${seg}</div>
+<div class="seg own-seg no-print" role="group" aria-label="화면 부분">${seg}</div>
 ${opart("todo", todo || `<p class="meta own-none">지금 확인할 것이 없습니다.</p>`)}
 
 ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h2>
 <h3 class="vh">주별 예상</h3>
-<div class="cash-grid"><div class="cash-weeks">${table(["주", "입금 예정|n", "출금 예정|n", "주말 잔액|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
-  `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}원</td><td class="n">${won(w.out)}원</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${won(w.endExp)}원 · 누르면 근거"` : ""}>${won(w.end)}원</td><td class="c-big">${bigMoves(m, st, w.from, w.to)}</td></tr>`))}
+<div class="cash-grid"><div class="cash-weeks">${table(["주", "입금(확정)|n", "출금(확정)|n", "주말 잔액(확정)|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
+  `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}원${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}원${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${won(w.endExp)}원 · 누르면 근거"` : ""}>${won(w.end)}원</td><td class="c-big">${bigMoves(m, st, w.from, w.to)}</td></tr>`))}
 </div>${weekSide(m, st, pj.weeks[0])}</div>
 <details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 달마다 자금</summary>
 <p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분).${m.minCash ? ` 최소 보유현금 ${won(m.minCash)}원을 빼면 여유 <strong>${won(pj.low.balance - m.minCash)}원</strong>.` : ""}${m.fourWeeks.expected.length ? ` 예상까지 넣으면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.` : ""}</p>

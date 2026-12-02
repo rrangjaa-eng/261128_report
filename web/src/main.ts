@@ -148,7 +148,7 @@ function drawToday() {
   }
   if (closingModel && !closingModel.planConfirmed)
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
-  // 손익·프로젝트: 프로젝트 이익 차이의 원인을 묶음으로(계산서 미발행·원가 전표 누락…). 손익·프로젝트 화면 판정 그대로.
+  // 손익·프로젝트: 프로젝트 이익 차이의 원인을 묶음으로(계산서 미발행·장부에 원가 없음…). 손익·프로젝트 화면 판정 그대로.
   items.push(...gapTodos(m?.profitGap?.rows ?? [], t));
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
@@ -172,7 +172,7 @@ function drawSummary(todo = todoCount) {
   summary.show({
     gap: m?.profitGap, reports: reportRows(),
     tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.steps.at(-1)?.amount ?? null, yearPay: closingModel.yearEnd.steps.at(-1)?.amount ?? null, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
-    week: m && w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening } : null,
+    week: m && w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening, expIn: w.expIn, expOut: w.expOut } : null,
     req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) }, todo,
   });
 }
@@ -310,12 +310,19 @@ let lastExt: Captures | null = null;   // 마지막으로 확장에서 받은 �
  *  잇달아 바꾸면 마지막 것만 2초 뒤 한 번 올린다. */
 let cloudTimer: ReturnType<typeof setTimeout> | undefined;
 function saveCloudAgain() { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { void saveCloudNow(); }, 2000); }
+/** 클라우드 저장 결과: 자료 수집 화면 한 줄 + 실패면 어느 화면에서나 보이게 위 줄에 표시(2026-12-02 점검 23). */
+function showCloud(r: Parameters<typeof cloudLine>[0], now: Date) {
+  $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
+  const f = $("cloudfail");
+  f.hidden = !r || r.ok;
+  if (r && !r.ok) f.title = `내 구글 클라우드에 올리지 못했습니다(${r.error}). 자료는 이 PC에 그대로 있습니다.`;
+}
 async function saveCloudNow() {
   if (!lastExt) return;
   const uploads = await store.loadUploads().catch(() => ({} as Captures));
   const now = new Date();
   const r = await saveToCloud({ extension: lastExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) });
-  $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
+  showCloud(r, now);
 }
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
@@ -342,7 +349,7 @@ async function showOverview(extensionOk = true) {
     await reportPage.loadEdits().catch(() => {});
     await own.loadFixes().catch(() => {});
     saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) }).then((r) => {
-      $("cloud").textContent = cloudLine(r, new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(now));
+      showCloud(r, now);
     });
   }
   const all = mergeCaptures(fromExt, uploads);
@@ -511,7 +518,11 @@ async function collect() {
   failsBefore = failTitles();
   const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
   if (!r.ok || !r.value?.ok) {
-    $("status").textContent = "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요.";
+    // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
+    $("status").textContent = !r.ok && r.error === "없음" ? "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요."
+      : !r.ok ? `확장 프로그램과 연결하지 못했습니다(${r.error}). 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.`
+      : r.value == null ? "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요."
+      : "확장 프로그램이 모으기를 시작하지 못했습니다. 잠시 뒤 다시 누르세요.";
     btn.disabled = false;
     return;
   }
@@ -573,7 +584,7 @@ async function start() {
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {
-    $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「자료」의 엑셀 올리기.";
+    $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 올리기·백업」 탭에서 올리세요.";
     // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
     const cv = await loadCloudView();
     if (cv.ok) {

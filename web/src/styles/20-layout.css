@@ -185,3 +185,10 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   main .cost-scroll table.cost-t:not(.kdoc *) thead th { background: #fff; }
   .drawer .fit-scroll thead th, .drawer-b thead th { background: var(--paper); }
 }
+
+/* ── 2026-12-02 사용성 점검 수정 ── */
+/* 2. 휴대폰 주별 예상: 「크게 움직이는 것」 칸이 25px로 눌려 줄이 수백 px로 늘었다 → 휴대폰에선 그 칸을 빼고(줄을 누르면 근거에 건별로 나옴) 주 칸은 한 줄 */
+@media (max-width: 860px) {
+  #r-o-cash .cash-weeks td.c-big, #r-o-cash .cash-weeks th:last-child { display: none; }
+  #r-o-cash .cash-weeks td:first-child, #r-o-cash .cash-weeks th:first-child { white-space: nowrap; }
+}

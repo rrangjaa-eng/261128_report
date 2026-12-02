@@ -64,6 +64,9 @@ export const chkRedrawOn = (t: Element | null): boolean => !!t?.closest?.(".chk-
 function syncPicks(box: ParentNode) {
   const n = box.querySelectorAll("input.seen-pick:checked").length, b = box.querySelector<HTMLButtonElement>("button[data-seen-many]");
   if (b) { b.disabled = !n; b.textContent = n ? `고른 ${n.toLocaleString("ko-KR")}건 확인함` : "고른 것 확인함"; }
+  // 「모두 고르기」는 전부 골랐을 때만 체크, 일부면 중간 표시(2026-12-02 점검 22)
+  const all = box.querySelectorAll("input.seen-pick").length, pa = box.querySelector<HTMLInputElement>("input.seen-pick-all");
+  if (pa) { pa.checked = !!all && n === all; pa.indeterminate = n > 0 && n < all; }
 }
 export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null) {
   let data: OwnData | null = null;
@@ -88,7 +91,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   function draw(keepScroll = false) {
     if (!data) {
-      el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`;
+      el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`;
       return;
     }
     const y = scrollY;
@@ -143,8 +146,10 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     chkSel = tr.dataset.check ?? "";
     rows.forEach((x) => x.classList.toggle("is-sel", x === tr));
     const sub = tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector("td")?.innerHTML ?? "" : "";
+    // 원래 줄의 쪽 나누기가 줄에 단 숨김(style)·쪽 넘기기 줄은 옮기지 않는다: style 속성을 HTML로 다시 넣으면 CSP(인라인 style 금지) 오류가 난다(2026-12-02 점검 8).
+    const subHtml = sub.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");
     const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
-    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${sub || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
+    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
     aside.querySelectorAll("details").forEach((d) => { d.open = true; });
     // 건별 표가 오른쪽 칸보다 길면 쪽으로(오른쪽 칸 안에서 다시 스크롤하지 않게, 2026-12-02 전수 조사).
     aside.querySelectorAll<HTMLTableElement>(".check-rows table").forEach((t) => pageTable(t, 10));
@@ -177,7 +182,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
     try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState, accounts: accounts() }); }
-    catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
+    catch (e) { data = null; el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
     if (keep) el.querySelectorAll<HTMLElement>("tr[data-check]").forEach((tr) => { if (open.includes(tr.dataset.check ?? "")) { const d = moreOf(tr); if (d) d.open = true; } });

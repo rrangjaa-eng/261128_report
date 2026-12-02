@@ -316,4 +316,4 @@ function plRows(st: Statements, f: number, rm: RemainSum | null = null): TaxEsti
   ];
 }
 
-export const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+export const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;   // −0 → 「0원」

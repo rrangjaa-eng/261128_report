@@ -847,7 +847,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // ── 조언 ──
   const adv = advise({
     weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv,
-    requestsNotInPlan: rvp.requestsNotInPlan, checks: calcChecks,
+    requestsNotInPlan: pickReq, checks: calcChecks,   // 승인·출금 끝난 요청은 빼고 이번 금요일에 넣을 후보만(대표 보고 체크 목록과 같은 셈, 2026-12-02 점검 1)
     duplicates: dup.groups, unplannedPayables: unpaid,
   }, { minCash: opts.minCash });
   const advice = adv.map((a) => ({ ...adviceOf(a), level: a.level }));
@@ -857,7 +857,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       case "cash-low": return { text: a.text, figure: fw.lowest?.balance ?? null, ref: "fw-low" };
       case "invoice": return { text: a.text, figure: uninv.find((u) => u.code === key)?.rest ?? null, ref: `inv-${rid(key)}` };
       case "aging": return { text: a.text, figure: null, ref: "ar" };
-      case "unplanned-requests": return { text: a.text, figure: rvp.requestsNotInPlan.reduce((s, r) => s + r.amount, 0), ref: "req" };
+      case "unplanned-requests": return { text: a.text, figure: pickReq.reduce((s, r) => s + r.amount, 0), ref: "req" };
       // 점검: 그 점검 줄로 바로(제안 1). 제목으로 주소를 만든다(views.ts 의 줄 id 와 같은 chkRef).
       case "check": { const c = calcChecks.find((x) => x.id === key); return { text: a.text, figure: null, ref: c ? chkRef(c.title) : "o-check" }; }
       case "dup": return { text: a.text, figure: dup.groups.reduce((t, g) => t + g.amount, 0), ref: chkRef(dup.check.title) };
