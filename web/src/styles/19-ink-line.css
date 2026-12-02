@@ -22,6 +22,12 @@
   .btn:not(.pri):hover { border-color: var(--ink); }
   main td .btn.sm.pri { background: var(--paper); color: var(--ink); border-color: var(--ink); font-weight: 700; }
   .tool-btn:not(.primary):not(.is-main):not(.is-danger):not([aria-pressed="true"]) { border-color: var(--btn-line); font-weight: 500; }
+  /* 실행 단추 한 모양(2026-12-02): .btn 과 같이 둥글기 6px·흰 바탕·가는 선, 올리면 먹선. 주 단추만 먹색 채움. 크기·배치는 안 건드림. 보고서 종이 안은 그대로. */
+  .tool-btn:not(.kdoc *), .ev-btn:not(.kdoc *), .fix-btn:not(.kdoc *), .rv-btn, #collect { border-radius: 6px; }
+  .tool-btn:not(.primary):not(.is-main):not([aria-pressed="true"]):not(.kdoc *), .ev-btn:not(.kdoc *), .fix-btn:not(.pri):not(:disabled):not(.kdoc *) { background: var(--paper); }
+  .ev-btn:not(.kdoc *), .fix-btn:not(.pri):not(:disabled):not(.kdoc *), .rv-btn:not(.pri):not([aria-pressed="true"]):not([aria-expanded="true"]) { border-color: var(--btn-line); }
+  .tool-btn:not(.primary):not(.is-main):not(.is-danger):not([aria-pressed="true"]):not(:disabled):not(.is-busy):not(.kdoc *):hover, .ev-btn:not(.kdoc *):hover, .ev-btn[aria-expanded="true"]:not(.kdoc *), .fix-btn:not(.pri):not(:disabled):not(.kdoc *):hover, .rv-btn:not(.pri):not(:disabled):hover { border-color: var(--ink); background: var(--paper); }
+  .fix-btn.pri:not(.kdoc *), .fix-btn.pri:not(.kdoc *):hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .ft-pager .tool-btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
   .find input { height: 36px; font-size: 14px; border-color: var(--btn-line); }
   .find .find-key { top: 8px; }
@@ -38,8 +44,11 @@
   .today-tabs > button[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
   .today-tabs .n, .today-tabs > button[aria-pressed="true"] .n:not(.late) { background: none; color: var(--faint); font-weight: 500; padding: 0; min-width: 0; }
   .today-tabs .n.late { background: none; color: var(--bad); font-weight: 700; }
-  .stabs > button { border-color: transparent; background: none; color: var(--muted); font-weight: 500; }
-  .stabs > button[aria-pressed="true"] { border-color: transparent; box-shadow: none; background: var(--hair); color: var(--ink); font-weight: 700; border-radius: 6px; }
+  /* 탭 한 모양: 밑줄 2px(고른 것만 먹색·굵게). 작은 탭(.stabs)도 상자 대신 밑줄, 결산 탭(.sub-btn)은 3px → 2px. 높이는 안 건드림. */
+  .stabs { padding-bottom: 0; gap: 4px 18px; }
+  .stabs > button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding-left: 2px; padding-right: 2px; background: none; color: var(--muted); font-weight: 500; }
+  .stabs > button[aria-pressed="true"] { box-shadow: none; background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+  .sub-btn { border-bottom-width: 2px; }
   .ft-chip { border-color: var(--btn-line); font-weight: 500; min-height: 30px; }
   .ft-chip[aria-pressed="true"] { font-weight: 600; }
   .cstep[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
