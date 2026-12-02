@@ -50,7 +50,7 @@ describe("연간 보고", () => {
   });
   it("달마다 돈 표는 붙임 1·2, 본문은 그림과 ※ 한 줄", () => {
     const y = makeSample().asOf.slice(0, 4);
-    expect(h).toContain("※ 월별 입금·출금·월말 잔액은 붙임 1.");
+    expect(h).not.toContain("붙임 1.");   // 다른 곳을 가리키는 안내 지움(사용자 2026-12-02)
     expect(h).toContain(`<p class="annex-h">붙임 1</p><h2 class="annex-title">${y}년 월별 자금 수지</h2>`);
     expect(h).toContain(`<p class="annex-h">붙임 2</p><h2 class="annex-title">내년 상반기 월별 자금 수지</h2>`);
     const body = h.slice(0, h.indexOf(`class="attach"`));
@@ -68,5 +68,17 @@ describe("주간 보고 제목에 기간(사용자 2026-12-02: 월간·연간과
     expect(weekLabel("2026-11-23")).toBe("2026년 11월 4주차");   // 목요일 11.26
     expect(weekLabel("2026-12-28")).toBe("2026년 12월 5주차");   // 목요일 12.31
     expect(weekLabel("2027-01-01")).toBe("2026년 12월 5주차");   // 금요일이어도 그 주 목요일 기준
+  });
+});
+
+describe("보고서에 상세 안내를 넣지 않음(사용자 2026-12-02)", () => {
+  it("주간·월간·연간·팀장 보고에 「n항」 가리키기·「넣지 않음/넣으면」·「최소 보유현금 포함」·「자금계획은 ~까지만」·예상 붙임이 없음", async () => {
+    const { renderTeam } = await import("./docs");
+    const m = makeSample(), st = { added: new Set<string>() };
+    for (const h of [renderCeoWeek(m, st), renderCeoMonth(m, st), renderCeoYear(m, st), renderTeam(m, m.teams[0]!.id)]) {
+      const t = h.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ");   // 그림 범례(「예상까지 넣으면」)는 본문 그림이라 둔다
+      expect(t).not.toMatch(/\d항[.)]|\(\d항\)|넣지 않음|넣으면|안 넣음|보유현금 [\d억만,\s]+원 포함|까지만 있어|매출채권 전체는|비용 전표가 아직|입금 예정일: 자금계획|계획 없음: /);
+      expect(h).not.toContain("예상(추정) 금액</h2>");
+    }
   });
 });
