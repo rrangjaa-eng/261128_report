@@ -176,6 +176,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const bookedByLiability: ProjectResults["bookedByLiability"] = [];
   const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines, [], links);
   const projectConflicts: string[] = [];
+  const amb: { pid: string; code: string; trade: string; amt: number; partner: string; reg: string | null; cands: JournalLine[] }[] = [];
   for (const pay of payments) {
     const pid = `pay:${str(pay.번호)}`;
     const pp = payProject(pay, projects);
@@ -211,6 +212,25 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     // 후보가 하나뿐이면 프로젝트 코드 + 금액만으로 같은 건(이름을 못 찾아도). 다른 요청이 이미 잡은 줄이 아닐 때만.
     if (cands.length === 1 && t.status !== "ok" && !reserved.has(cands[0]!)) { used.add(cands[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: cands[0]! }); continue; }
     r.ambiguous.push(pid); cands.forEach((l) => reserved.add(l));
+    // 같은 거래처·같은 금액 요청이 여러 건이고 장부 줄도 여러 줄인 경우(매달 같은 금액 등)를 아래에서 다시 본다.
+    if (t.status === "ok") amb.push({ pid, code, trade: t.code, amt, partner: str(pay.파트너), reg: regOf(pay), cands });
+  }
+
+  // 후보가 여럿인 요청 좁히기(2026-12-02 사용자 결정 「상 9개 모두」). 확실한 키만: 같은 프로젝트 코드 + 같은 거래처코드 + 같은 금액.
+  // 그 키의 요청 N건과, 그 키로 맞는 아직 안 쓴 원가 줄 M줄을 본다. N = M 일 때만 요청과 줄이 남김없이 서로 맞으므로 「장부에 있음」
+  // (매달 같은 금액을 같은 거래처에 내는 경우). 어느 줄인지는 등록일 순 ↔ 전표일 순으로 짝짓는다. 수가 다르면 그대로 확인 필요.
+  const ambGroups = new Map<string, typeof amb>();
+  for (const a of amb) { const k = `${a.code}|${a.trade}|${a.amt}`; (ambGroups.get(k) ?? ambGroups.set(k, []).get(k)!).push(a); }
+  for (const g of ambGroups.values()) {
+    const ls = [...new Set(g.flatMap((a) => a.cands))].filter((l) => !used.has(l) && tradeKey(l.tradeCode) === g[0]!.trade)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    if (!ls.length || g.length !== ls.length) continue;
+    const reqs = [...g].sort((a, b) => ((a.reg ?? "") < (b.reg ?? "") ? -1 : (a.reg ?? "") > (b.reg ?? "") ? 1 : 0));
+    reqs.forEach((a, i) => {
+      const l = ls[i]!;
+      used.add(l); matched.push({ payId: a.pid, partner: a.partner, reg: a.reg, line: l });
+      const r = get(a.code); r.ambiguous = r.ambiguous.filter((x) => x !== a.pid);
+    });
   }
 
   // 요청 여러 건이 세금계산서 한 장(장부 미지급금 한 줄)으로 합쳐진 것(2026-12-02 사용자 결정 A).

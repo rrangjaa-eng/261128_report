@@ -115,6 +115,56 @@ describe("본인 확인표: 점검 줄에 고치기 버튼, 고치면 「직접 
   });
 });
 
+describe("관리팀 「반려」 요청: 건마다 예상 출금에서 뺄지 고른다(2026-12-02)", () => {
+  const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
+    ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
+  const pay = (no: string, amt: string, more: Record<string, string> = {}) => ({ 번호: no, 파트너: "B", 금액: amt, 지급요청일: "2026.12.04", 등록일: "2026-11-25 10:00:00", 행사명: "[P1] 행사", pro_num: "77", quo_num: no, 사장님승인: "미승인", 관리팀승인: "승인", ...more });
+  const caps = (): Captures => ({
+    wehago_journal: { label: "분개장", parts: { a: { at, rows: [
+      j("20261110", "1", "1", "10800", "외상매출금", 500, 0, "1", "A", "[W1][P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, 500, "1", "A", "[W1][P1] 행사"),
+      j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[W1][P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+    ] } } },
+    wehago_trial_balance: { label: "시산표", parts: { t: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", llp: 800, rrp: 0 }], info: { 기준일: "20261130" } } } },
+    wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }] } } },
+    wehago_plan_detail: { label: "자금계획", parts: { "date=202612&cd_fitem=1": { at, rows: [{ date: "20261211", yn_inout: "지급", nm_fitem: "외주비", nm_trade: "B", cd_trade: "2", mn_fplan: "70" }] } } },
+    intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "발행", 견적금액: "500", 실행가: "300", pro_num: "77" }] } } },
+    intranet_payments: { label: "지급", parts: { p: { at, rows: [pay("1", "110", { 관리팀승인: "반려" }), pay("2", "70"), pay("3", "33", { 사장님승인: "결재중" })] } } },
+  } as Captures);
+  const build = (fixes?: CheckFixes) => buildOwn(caps(), "20261130", { minCash: null, fixes })!;
+  const reqEvents = (d: ReturnType<typeof build>) => (d.model.expectedAll ?? []).filter((e) => String(e.id ?? "").startsWith("req_")).map((e) => e.id);
+  const ck = (d: ReturnType<typeof build>, title: string) => d.model.checks.find((c) => c.title === title)!;
+
+  it("반려 요청은 점검에 [뺄지 고르기]로 모이고, 고르기 전에는 예상 출금에 그대로 있다", () => {
+    const d = build();
+    expect(ck(d, "지급 요청 · 관리팀 반려")).toMatchObject({ status: "unknown", rows: [expect.objectContaining({ 번호: "1", "금액(원)": 110, _fix: "rejected|pay:1" })] });
+    expect(reqEvents(d)).toContain("req_pay_1");
+    expect(d.fixOptions.subjects["rejected|pay:1"]!.facts).toContainEqual(["관리팀승인", "반려"]);
+    expect(renderOwn(d.model, { added: new Set() }, "check")).toContain(`data-fix="rejected" data-key="pay:1">뺄지 고르기</button>`);
+  });
+  it("「지급하지 않음」이면 예상 출금에서 빠지고, 「그대로 둠」이면 남는다. 둘 다 점검에서 내려가고 되돌릴 수 있다", () => {
+    const skip = build(setFix(emptyFixes(), "rejected", "pay:1", { skip: true, at }));
+    expect(reqEvents(skip)).not.toContain("req_pay_1");
+    expect(ck(skip, "지급 요청 · 관리팀 반려").status).toBe("ok");
+    expect(ck(skip, "직접 정한 것").rows).toContainEqual(expect.objectContaining({ 종류: "반려 요청", 대상: "요청 1번", 상태: "적용 중", _undo: "rejected|pay:1" }));
+    const keep = build(setFix(emptyFixes(), "rejected", "pay:1", { skip: false, at }));
+    expect(reqEvents(keep)).toContain("req_pay_1");
+    expect(ck(keep, "지급 요청 · 관리팀 반려").status).toBe("ok");
+  });
+  it("자금계획 지급 줄과 짝지은 요청은 요청분 예상 지급에 한 번 더 넣지 않는다", () => {
+    expect(reqEvents(build())).not.toContain("req_pay_2");   // 자금계획 12/11 70원과 같은 거래처코드·같은 금액
+  });
+  it("「지급하지 않음」으로 고른 요청과 짝인 자금계획 지급 줄도 예상 출금에서 빠진다(되돌리면 돌아온다)", () => {
+    const c2 = (): Captures => { const c = caps(); c.intranet_payments!.parts.p!.rows[1] = pay("2", "70", { 관리팀승인: "반려" }); return c; };
+    const outs = (fixes?: CheckFixes) => buildOwn(c2(), "20261130", { minCash: null, fixes })!.model.fourWeeks.flows.filter((f) => f.date === "2026-12-11").map((f) => f.out);
+    expect(outs()).toEqual([70]);
+    expect(outs(setFix(emptyFixes(), "rejected", "pay:2", { skip: true, at }))).toEqual([]);
+    expect(outs(setFix(emptyFixes(), "rejected", "pay:2", { skip: false, at }))).toEqual([70]);
+  });
+  it("승인 칸에 처음 보는 글자가 있으면 알린다", () => {
+    expect(ck(build(), "지급 요청 · 처음 보는 승인 글자")).toMatchObject({ status: "fail", rows: [expect.objectContaining({ 번호: "3", 대표승인: "결재중" })] });
+  });
+});
+
 describe("거래처 잇기 후보(계좌 일치): 거래처 계좌가 있을 때만, 후보로만", () => {
   const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
     ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });

@@ -7,6 +7,7 @@
 //   planPairs 지급 요청(pay:번호) → 자금계획 지급 줄(planKey). 후보가 여럿이던 요청.
 //   vouchers  지급 요청(pay:번호) → 출금 전표(YYYYMMDD-전표번호). 후보가 여럿이던 요청.
 //   amounts   지급 요청(pay:번호) → 「이 금액으로 확인함」: 요청서 금액과 장부(원장) 금액이 다를 때 본인이 어느 쪽을 맞다고 보는지(side)와 그때의 두 금액. 금액이 바뀌면 다시 점검에 나온다. 계산은 그대로.
+//   rejected  관리팀 「반려」 지급 요청(pay:번호) → 예상 출금에서 뺄지(skip true) 그대로 둘지(false). 본인이 건마다 고른다(사용자 결정 2026-12-02). 고르기 전에는 그대로 둔다.
 //   seen      확인함(문제 없음): 중복 의심 전표 묶음(dup:날짜:전표들)·장부에서 못 찾은 승인 끝난 요청(stale:pay:번호),
 //             그 밖에 점검 줄마다 「확인함」(사용자 2026-12-02 「점검을 했으면 처리를 바로」). sig = 확인할 때의 금액·날짜 등. 지금 값과 다르면 다시 점검에 나온다.
 import type { RawRow } from "./journal";
@@ -22,11 +23,12 @@ export type CheckFixes = {
   vouchers: Record<string, { key: string; at: string }>;
   amounts: Record<string, { side: "ledger" | "request"; request: number; ledger: number; at: string }>;
   seen: Record<string, { at: string; sig?: string }>;
+  rejected: Record<string, { skip: boolean; at: string }>;
 };
 export type FixKind = keyof CheckFixes;
-export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "seen"];
+export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "seen", "rejected"];
 
-export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, amounts: {}, seen: {} });
+export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, amounts: {}, seen: {}, rejected: {} });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const s = (v: unknown) => (typeof v === "string" ? v : "");
@@ -43,6 +45,7 @@ export function readFixes(v: unknown): CheckFixes {
   each("vouchers", (k, x) => { if (s(x.key)) out.vouchers[k] = { key: s(x.key), at: s(x.at) }; });
   each("amounts", (k, x) => { const side = x.side === "ledger" || x.side === "request" ? x.side : null; if (side && Number.isFinite(x.request) && Number.isFinite(x.ledger)) out.amounts[k] = { side, request: Number(x.request), ledger: Number(x.ledger), at: s(x.at) }; });
   each("seen", (k, x) => { out.seen[k] = { at: s(x.at), ...(s(x.sig) ? { sig: s(x.sig) } : {}) }; });
+  each("rejected", (k, x) => { if (typeof x.skip === "boolean") out.rejected[k] = { skip: x.skip, at: s(x.at) }; });
   return out;
 }
 

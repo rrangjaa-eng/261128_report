@@ -239,6 +239,23 @@ async function navChecks(page, log, vp) {
     if (!open) problems.push("고르기 창이 안 열림");
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
+  // 관리팀 「반려」 요청(2026-12-02 사용자 결정): 오늘 할 일 [뺄지 고르기] → 고르기 창에서 고르면 그 할 일이 내려간다.
+  await step(`이동 · ${vp.name} · 반려 요청 [뺄지 고르기]`, page, log, async (problems) => {
+    await go("#today");
+    await page.locator('#today-list [data-tf="점검"]').click().catch(() => {});
+    const f = page.locator('#today-list [data-todo-fix^="rejected|"]').first();
+    if (!(await f.count())) { problems.push("오늘 할 일에 반려 요청 [뺄지 고르기]가 없음"); return; }
+    await f.click(); await page.waitForTimeout(300);
+    const d = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return { open: !!d && visible(d), opts: [...(d?.querySelectorAll("#fix-skip option") ?? [])].map((o) => o.value).join(","), facts: d?.innerText.includes("반려") ?? false }; });
+    if (!d.open) { problems.push("고르기 창이 안 열림"); return; }
+    if (d.opts !== ",skip,keep") problems.push(`고를 것이 「${d.opts}」`);
+    if (!d.facts) problems.push("고르기 창에 그 요청의 관리팀승인(반려)이 안 보임");
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}shot_${vp.name}_rejected.png` });
+    await page.selectOption("dialog#fix-dialog #fix-skip", "skip");
+    await page.locator('dialog#fix-dialog button[value="ok"]').click(); await page.waitForTimeout(500);
+    await go("#today"); await page.locator('#today-list [data-tf="점검"]').click().catch(() => {});
+    if (await page.locator('#today-list [data-todo-fix^="rejected|"]').count()) problems.push("고른 뒤에도 할 일에 [뺄지 고르기]가 남음");
+  });
   await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 잇기」`, page, log, async (problems) => {
     await go("#money");
     await page.keyboard.press("Control+k");
