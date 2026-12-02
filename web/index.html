@@ -12,7 +12,7 @@
   <nav class="tabs rail" aria-label="화면">
     <span class="brand">회사 현황</span>
     <a href="#data" data-tab="data"><span>자료 수집</span><span class="rn bad" id="rn-data" hidden></span></a>
-    <a href="#today" data-tab="today"><span>요약·할 일</span><span class="rn bad" id="rn-today" hidden></span></a>
+    <a href="#today" data-tab="today"><span>현황</span><span class="rn bad" id="rn-today" hidden></span></a>
     <a href="#reports" data-tab="reports"><span>보고서</span><span class="rn" id="rn-reports" hidden></span></a>
     <a href="#log" data-tab="log"><span>업무일지</span><span class="rn" id="rn-log" hidden></span></a>
     <a href="#money" data-tab="money"><span>자금 현황</span></a>
@@ -37,7 +37,7 @@
   </header>
   <main>
     <div class="page" id="page-today">
-      <div class="page-head"><h1>회사 현황</h1><span class="meta" id="today-meta"><span id="today-date"></span></span><div class="seg menu-seg no-print" role="group" aria-label="회사 현황 부분"><button type="button" class="seg-btn" data-go="today/sum">요약</button><button type="button" class="seg-btn" data-go="today/todo">할 일<span class="sn bad" id="sn-todo" hidden></span></button></div></div>
+      <div class="page-head"><h1>현황</h1><span class="meta" id="today-meta"><span id="today-date"></span></span><div class="seg menu-seg no-print" role="group" aria-label="현황 부분"><button type="button" class="seg-btn" data-go="today/sum">요약</button><button type="button" class="seg-btn" data-go="today/todo">할 일<span class="sn bad" id="sn-todo" hidden></span></button></div></div>
       <div id="wl-alert"></div>
       <div class="pane" data-pane="sum"><div id="summary"></div></div>
       <div class="pane" data-pane="todo" hidden><div data-own="todo"><div id="own"></div></div><div id="today-list"></div></div>
@@ -54,7 +54,7 @@
       <div class="pane" data-pane="req" data-own="req" hidden></div>
     </div>
     <div class="page" id="page-results" hidden>
-      <div class="page-head"><h1>손익·프로젝트 현황</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/clients">거래처</button><button type="button" class="seg-btn" data-go="results/pl">달별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
+      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/clients">거래처</button><button type="button" class="seg-btn" data-go="results/pl">달별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
       <div class="pane" data-pane="pl" data-own="pl"></div>
       <div class="pane" data-pane="proj" data-own="proj" hidden></div>
       <div class="pane" data-pane="clients" data-own="client" hidden></div>

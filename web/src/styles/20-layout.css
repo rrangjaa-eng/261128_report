@@ -81,3 +81,99 @@
 .proof-nav[hidden] { display: none; }
 .ft tfoot .ft-total th { text-align: left; }
 mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ══ 모든 화면 밀도·위쪽 높이(2026-12-02 실제 자료 전수 조사) ══
+   보고서 종이(#page-reports 의 table.grid)는 뺀다. 색·선·단추 모양은 19번 파일, 여기는 크기·배치만. */
+@media (min-width: 861px) {
+  /* 위 줄 52 → 44px, 본문 위 여백 18 → 12px */
+  .maincol > .bar .bar-in { min-height: 44px; }
+  .maincol > .bar .find input { height: 32px; }
+  main { padding-top: 12px; }
+  /* 머리는 늘 한 줄: 긴 안내 글은 줄임표(마우스를 올리면 전체) */
+  .page-head { flex-wrap: nowrap; }
+  .page-head h1 { flex: none; white-space: nowrap; }
+  .page-head .meta { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page-head .menu-seg { flex: none; }
+  /* 할 일: 「미처리 n건」 줄을 분류 탭 줄 오른쪽으로 */
+  #today-box { position: relative; }
+  #today-box > .today-head { position: absolute; right: 0; top: 8px; margin: 0; }
+  #today-box > .today-head h2 { font-size: 13px; font-weight: 500; color: var(--muted); }
+  /* 작은 탭 아래 같은 이름 제목은 숨기고, 펼친 칸 제목 줄은 낮게 */
+  .stab-body > h3:first-child { display: none; }
+  .stab-body > details.stab-open > summary { padding-top: 2px; padding-bottom: 2px; min-height: 0; font-size: 13px; color: var(--muted); }
+  /* 끌어다 놓는 칸·지급일 칸 낮게 */
+  .drop { padding: 6px 14px; margin-bottom: 6px; font-size: 13px; }
+  .transfer .tool-hint, #cost .meta.cost-check { margin-bottom: 4px; }
+  .pay-date input { min-height: 32px; padding: 2px 8px; }
+}
+@media (min-width: 1100px) {
+  /* 줄 높이: 둘째 줄(작은 글씨)은 같은 줄 옆으로, 칸 안쪽 여백은 6px */
+  .page table:not(.grid) td > .sub, .page table:not(.grid) td > small, .page table:not(.grid) td > b + small { display: inline; margin-left: 8px; }
+  .page table:not(.grid) td.n > .sub { white-space: nowrap; }
+  .today-tbl td { padding: 6px 10px; }
+  .today-tbl td.today-t { width: 100%; max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .today-tbl td.today-t > b { display: inline; margin-right: 8px; }
+  #r-o-cash > .cash-grid td { padding-top: 6px; padding-bottom: 6px; }
+  /* 지급 요청: 거래처·프로젝트 이름은 한 줄(줄임표), 상태 옆 결재 단계도 같은 줄 */
+  [data-ft="rq"] td:nth-child(2), [data-ft="rq"] td:nth-child(3) { max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [data-ft="rq"] td:nth-child(2) { width: 24%; } [data-ft="rq"] td:nth-child(3) { width: 34%; }
+  [data-ft="rq"] td:nth-child(5), [data-ft="rq"] th { white-space: nowrap; }
+  /* 차이 까닭: 프로젝트 이름 한 줄 */
+  [data-ft="gap"] td.c-name { max-width: 0; width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 1100px) {
+  .src-block table.sources td.what small { display: inline; margin-left: 8px; }
+  /* 표 안 단추는 24px: 단추 때문에 줄이 41px 로 커지지 않게(줄 35px) */
+  .page table:not(.grid) td .ev-btn, .page table:not(.grid) td .btn.sm, .page table:not(.grid) td .fix-btn, .page table:not(.grid) td .tool-btn.is-small { min-height: 24px; height: 24px; padding-top: 0; padding-bottom: 0; line-height: 22px; }
+}
+
+/* ── 화면 안 스크롤 없애기(2026-12-02 전수 조사 2차): 자료별 칸·대량이체·진행 단계·결산 ── */
+@media (min-width: 861px) {
+  /* 자료별 칸: 자료 이름을 두 줄로 놓고, 펼친 자료는 가로 전체 */
+  .src-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .src-grid > .src-cols { padding: 6px 0; }
+  .src-grid > details[open] { grid-column: 1 / -1; }
+  /* 자료 하나를 펼치면 그 자료의 칸 표만 보인다(목록은 접어 둠). 이름 줄을 다시 누르면 목록으로. */
+  .src-grid:has(> details[open]) > :not([open]) { display: none; }
+  .src-grid > details[open] > summary::after { content: "‹ 자료 목록으로"; margin-left: auto; font-size: 13px; color: var(--muted); }
+  /* 결산·세금: 묶음 탭과 같은 이름의 제목은 숨기고, 묶음 탭 줄은 낮게 */
+  .closing .cpart > .subnav ~ .csec > h3:first-child { display: none; }
+  .closing .sub-btn { font-size: 13px; padding: 0 7px; min-height: 32px; }
+  .closing .subnav { margin-bottom: 6px; }
+}
+@media (min-width: 1100px) {
+  /* 대량이체: 고를 줄(왼쪽) · 파일에 넣을 줄과 저장된 계좌(오른쪽) */
+  .pay-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+  .pay-col > :first-child, .pay-result > h3:first-child { margin-top: 0; }
+  .pay-col > table.pay-list { margin-top: 0; }
+  .pay-make-row .tool-btn.is-main { min-height: 36px; }
+  .pay-saved { margin-top: 10px; padding-top: 8px; }
+  /* 진행 단계: 한 줄에 한 프로젝트(긴 까닭은 줄임표, 마우스를 올리면 전체) */
+  [data-ft="stages"] td, [data-ft="stages"] th { white-space: nowrap; }
+  [data-ft="stages"] td.c-name { max-width: 0; width: 24%; overflow: hidden; text-overflow: ellipsis; }
+  [data-ft="stages"] td[data-l="단계"] .sub { display: none; }   /* 단계 까닭은 말풍선(title)으로 */
+  #r-o-stages > p.meta:first-child { display: none; }
+  #r-o-stages > details.how { display: inline-block; vertical-align: top; margin-right: 18px; }
+  /* 대량이체 오른쪽 표: 한 줄에 한 건 */
+  .pay-out td { white-space: nowrap; }
+  .pay-out td:nth-child(2) { max-width: 0; width: 48%; overflow: hidden; text-overflow: ellipsis; }
+  .pay-out .pay-form-row td { white-space: normal; max-width: none; }
+  [data-ft="stages"] td details.how { display: inline-block; vertical-align: top; margin: 0 0 0 8px; }
+  [data-ft="stages"] td details.how[open] p { white-space: normal; width: 280px; margin: 2px 0 0; }
+  /* 결산 표: 둘째 줄(연말 어림 계산식)은 같은 줄 옆으로 */
+  .closing .est td > div.meta { display: inline; margin-left: 8px; }
+}
+/* 비용표: 숫자를 눌러 근거 전표를 열면 근거 표만 보인다(「닫기」로 비용표로). 두 표를 위아래로 쌓으면 화면 안에서 다시 스크롤해야 했다. */
+@media screen and (min-width: 861px) {
+  .cost:has(#cost-ev > *) :is(.cost-scroll, .cost-scroll + .ft-pager, .foot-note, .cost-bar + .cost-bar):not(#cost-ev *) { display: none; }
+  #cost-ev > section { margin-top: 6px; }
+}
+@media print { .cost-t tbody tr { display: table-row !important; } }
+
+/* ── 결산·세금: 긴 묶음은 쪽으로 나눈다(closing/blockPager.ts). 숨김은 data-pg-off 로만 ── */
+[data-pg-off] { display: none !important; }
+.csec-pager { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.csec-pager .csec-pager-gap { flex: 1 1 auto; }
+.closing .csec[hidden] + .csec-pager { display: none; }
+@media (min-width: 861px) { .closing .sec-next { margin: 10px 0 0; padding-top: 8px; } }
+@media print { [data-pg-off] { display: revert !important; } .csec-pager { display: none; } }

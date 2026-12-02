@@ -1,6 +1,7 @@
 // 본인 확인표의 긴 목록을 「찾기·거르기·정렬」되는 표로(2026-12-01 사용자 요청: "그냥 나열하지 말고 표로, 필터·검색").
 // 다시 그리지 않고 줄에 class 만 붙였다 뗀다(ft-off). 근거 전표 줄(.ev-row)·펼친 내용 줄(.ft-sub)은 바로 앞 줄을 따라간다(CSS).
 import { esc } from "./format";
+import { fitBox } from "../secTabs";
 
 export interface FtChip { k: string; label: string; n: number }
 export interface FtOpt {
@@ -126,12 +127,24 @@ export function ftApply(box: HTMLElement, s: FtState) {
     const vis = [...on].map((r) => r.getBoundingClientRect().height).filter((h) => h > 0);
     if (sc && first && vis.length && sc.clientHeight > 0) {
       const top = first.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
-      const rowH = vis.reduce((a, b) => a + b, 0) / vis.length;
+      // 줄 높이는 딸린 줄(「까닭」 같은 아랫줄)까지 넣어 잰다: 지금 쪽의 tbody 높이 ÷ 줄 수. 딸린 줄을 빼고 재면 표가 화면 밖으로 넘친다.
+      const bodyH = first.parentElement?.getBoundingClientRect().height ?? 0;
+      const rowH = Math.max(vis.reduce((a, b) => a + b, 0) / vis.length, bodyH > 0 ? bodyH / on.size : 0);
       const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
       const footH = box.querySelector<HTMLElement>(":scope > .ft-scroll > table > tfoot")?.offsetHeight ?? 0;   // 합계 줄이 있으면 그만큼 덜
       const fit = Math.max(narrow ? 3 : 5, Math.floor((sc.clientHeight - top - 56 - footH) / rowH));
       box.dataset.per = String(fit);
       if (fit !== per) { const keep = s.page * per; s.page = Math.floor(keep / fit); ftApply(box, s); return; }
+    }
+  }
+  // 맞춘 뒤에도 화면 칸이 넘치면(딸린 줄 높이가 제각각) 넘친 만큼 줄 수를 한 번 더 줄인다.
+  if (box.dataset.per && !box.dataset.trim && on.size > 3 && box.offsetParent) {
+    box.dataset.trim = "1";
+    const sc = fitBox(box), bodyH = hits[s.page * per]?.parentElement?.getBoundingClientRect().height ?? 0;
+    const over = sc ? sc.scrollHeight - sc.clientHeight : 0, rh = bodyH / on.size;
+    if (over > 2 && rh > 0) {
+      const cut = Math.ceil(over / rh);
+      if (cut <= on.size - 3) { const np = on.size - cut, keep = s.page * per; box.dataset.per = String(np); s.page = Math.floor(keep / np); ftApply(box, s); return; }
     }
   }
   // 합계 줄(tfoot 의 [data-ft-sum="칸"]·[data-ft-n]): 쪽이 아니라 거른 줄 전부의 합과 건수. 거르기·찾기를 따라 바뀐다.

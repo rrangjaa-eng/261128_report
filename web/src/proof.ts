@@ -33,7 +33,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     body.innerHTML = html;
     // 값과 근거 전표를 작은 탭으로, 긴 전표는 쪽으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     secTabs(body, "proof", [{ title: "요약", start: "*" }, { title: "근거 전표", start: "h3.proof-h" }], false);
-    body.querySelectorAll<HTMLTableElement>(".proof-ev > table").forEach(pageTable);
+    body.querySelectorAll<HTMLTableElement>(".proof-ev > table").forEach((t) => pageTable(t));
     document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof"));
     mark?.classList.add("is-proof");
     show(true);

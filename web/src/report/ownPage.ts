@@ -59,6 +59,8 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
 /** accounts: 거래처 계좌(지급 화면과 같은 /api/accounts). 못 읽었으면 null — 거래처 잇기 후보(계좌 일치) 없이 예전과 같다. */
 /** 점검 줄 처리에 쓰는 바깥 기능. todo: 업무일지 할 일로(열쇠로 한 번만), todoKeys: 이미 넣은 열쇠, collect: 「자료 수집」, upload: 파일 올리기(결과 줄). */
 export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>; todoKeys?: () => Set<string>; collect?: () => void; upload?: (files: File[]) => Promise<string[]> }
+/** 점검 목록의 거르기·찾기 칸에서 온 입력인가(오른쪽 건별 칸 안의 입력은 아님). */
+export const chkRedrawOn = (t: Element | null): boolean => !!t?.closest?.(".chk-md") && !t.closest(".chk-detail");
 function syncPicks(box: ParentNode) {
   const n = box.querySelectorAll("input.seen-pick:checked").length, b = box.querySelector<HTMLButtonElement>("button[data-seen-many]");
   if (b) { b.disabled = !n; b.textContent = n ? `고른 ${n.toLocaleString("ko-KR")}건 확인함` : "고른 것 확인함"; }
@@ -116,7 +118,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     secTabs(el.querySelector<HTMLElement>('#r-o-proj [data-pyear-pane="cur"]'), "own-proj", [
       { title: "프로젝트 표", start: "*" }, { title: "이익 차이", start: "#r-gap" }, { title: "차이 까닭", start: "#r-gap ~ h3" },
       { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
-    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table").forEach(pageTable);
+    // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
+    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-sales .stab-body > table, #r-cost > table, #r-o-sales .two table, #r-o-in > table").forEach((t) => pageTable(t));
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }
@@ -142,11 +145,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
     aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${sub || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
     aside.querySelectorAll("details").forEach((d) => { d.open = true; });
+    // 건별 표가 오른쪽 칸보다 길면 쪽으로(오른쪽 칸 안에서 다시 스크롤하지 않게, 2026-12-02 전수 조사).
+    aside.querySelectorAll<HTMLTableElement>(".check-rows table").forEach((t) => pageTable(t, 10));
     markTodos(aside);
     aside.scrollTop = 0;
   }
   wideChk.addEventListener?.("change", syncCheck);
-  el.addEventListener("input", (e) => { if ((e.target as HTMLElement).closest(".chk-md")) setTimeout(syncCheck, 0); });
+  // 거르기·찾기 칸을 바꿨을 때만 오른쪽 칸을 다시 그린다. 오른쪽 칸 안의 체크(고르기·모두 고르기)까지 다시 그리면 체크가 풀린다(2026-12-02 사용자 제보).
+  el.addEventListener("input", (e) => { if (chkRedrawOn(e.target as Element)) setTimeout(syncCheck, 0); });
   // 프로젝트 표 연도(올해·작년): 다시 그리지 않고 두 표 중 하나만 보인다. 고른 해는 st 에 두어 다시 그려도 그대로.
   el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-pyear]");

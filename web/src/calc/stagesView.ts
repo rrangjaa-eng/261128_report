@@ -26,11 +26,12 @@ export function stagesView(s: StageResult): string {
     const k = r.kind ? STALL_KINDS[r.kind as StallKind] : null;
     const keys = [`st-${r.stage}`, ...(r.stalled ? ["stalled"] : []), ...(r.kind ? [r.kind] : [])];
     const dayCell = r.days === null ? "모름" : `${r.days.toLocaleString("ko-KR")}${r.provisional ? `<span class="sub">잠정 구간</span>` : ""}`;
-    const kindCell = k ? `${esc(k.label)}<span class="sub">${esc(k.plain)}</span><span class="sub">권장: ${esc(k.todo)}</span>` : r.stalled === false ? "진행 중" : "–";
+    // 유형 설명·권장 행동은 표 위 「멈춘 유형 설명」에 있다. 줄마다 되풀이하면 줄이 3~4줄로 높아져 칸 이름만 두고 설명은 말풍선(title)으로.
+    const kindCell = k ? `<span title="${esc(`${k.plain} 권장: ${k.todo}`)}">${esc(k.label)}</span>` : r.stalled === false ? "진행 중" : "–";
     return `<tr id="r-stage-${esc(r.code)}"${ftAttrs({ k: keys, g: r.team, q: `${r.code} ${r.name} ${r.team} ${r.stage} ${k?.label ?? ""}`,
       s: { code: r.code, name: r.name, team: r.team, stage: STAGE_ORDER.indexOf(r.stage), quote: r.quote, rev: r.revenue, cost: r.cost, last: r.lastMove, days: r.days, kind: k?.label ?? null } })}>`
       + `<td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}</td><td data-l="팀">${esc(r.team || "–")}</td>`
-      + `<td data-l="단계">${esc(r.stage)}<span class="sub">${esc(r.stageWhy)}</span></td>`
+      + `<td data-l="단계" title="${esc(r.stageWhy)}">${esc(r.stage)}<span class="sub">${esc(r.stageWhy)}</span></td>`
       + `<td class="n" data-l="견적">${r.quote === null ? "–" : won(r.quote)}</td><td class="n" data-l="장부 매출">${won(r.revenue)}</td><td class="n" data-l="장부 원가">${won(r.cost)}</td>`
       + `<td data-l="마지막 움직임">${r.lastMove ? `${iso(r.lastMove)}<span class="sub">${esc(r.lastMoveFrom ?? "")}</span>` : "–"}</td>`
       + `<td class="n" data-l="멈춘 지(일)">${dayCell}</td><td data-l="멈춘 유형">${kindCell}${how(r.how)}</td></tr>`;
@@ -40,7 +41,7 @@ export function stagesView(s: StageResult): string {
   return `<section id="r-o-stages">
 <p class="meta">프로젝트마다 지금 어느 단계인지(견적 → 원가 → 매출 계산서)와, 마지막 전표·지급요청 뒤 오래 움직임이 없는 곳을 장부와 지급요청으로만 봅니다.</p>
 ${summary}
-${kinds}
+${s.byKind.length ? `<details class="how stage-kinds"><summary>멈춘 유형 설명·권장 행동</summary>${kinds}</details>` : kinds}
 ${how(s.how)}
 ${ftWrap("stages", { chips, find: "번호·이름·팀·단계", limit: 30, stack: true, group: teams.length > 1 ? { label: "팀", options: teams } : undefined }, tbl)}
 </section>`;

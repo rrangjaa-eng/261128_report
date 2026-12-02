@@ -2,6 +2,7 @@
 // 숫자는 분개장 값 그대로(차변 − 대변). 위하고 시산표와 비용 계정 묶음별로 원 단위 대조해 위에 보인다.
 // 칸 숫자를 누르면 그 칸을 이루는 전표 줄이 아래에 열린다(줄 합 = 그 숫자).
 import type { Captures } from "../localstore";
+import { pageTable } from "../secTabs";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type JournalLine } from "../calc/journal";
@@ -49,7 +50,8 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
     }
     body.push(`<tr class="cgt"><th scope="row">${esc(g.label)} 합계</th><td class="n">${won(g.total)}</td><td class="n">${pct(g.total, t.total)}</td>${g.months.map((v) => `<td class="n">${v ? won(v) : ""}</td>`).join("")}</tr>`);
   }
-  body.push(`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${won(t.total)}</td><td class="n">${t.total ? "100.0%" : "–"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? won(v) : ""}</td>`).join("")}</tr>`);
+  // 비용 합계 줄은 표 아래(tfoot)에 둔다: 표를 쪽으로 넘겨도 늘 보인다.
+  const totalRow = (`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${won(t.total)}</td><td class="n">${t.total ? "100.0%" : "–"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? won(v) : ""}</td>`).join("")}</tr>`);
   const head = `<tr><th scope="col">${sortBtn("계정과목", "code")}</th><th scope="col" class="n">${sortBtn("합계", "total")}</th><th scope="col" class="n">비중</th>${t.months.map((m) => `<th scope="col" class="n">${sortBtn(`${Number(m.slice(4))}월`, `m${Number(m.slice(4))}`)}${m === cur || m === prevM ? `<span class="pending">잠정</span>` : ""}</th>`).join("")}</tr>`;
   const monthOpt = (sel: number) => Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === sel ? " selected" : ""}>${i + 1}월</option>`).join("");
   const g0 = t.groups.find((g) => g.key === "cost")!, g1 = t.groups.find((g) => g.key === "exp")!;
@@ -75,7 +77,7 @@ ${trialLine}
 <label class="cost-chk"><input type="checkbox" data-k="hideSalary"${s.hideSalary ? " checked" : ""}> 엑셀에서 급여 달별 숨기기(공유용)</label>
 </div>
 ${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${found}개 · 합계 ${won(foundSum)}원 (아래 합계 줄은 찾기와 상관없이 전체)</p>` : ""}
-<div class="cost-scroll"><table class="cost-t"><thead>${head}</thead><tbody>${body.join("")}</tbody></table></div>
+<div class="cost-scroll"><table class="cost-t"><thead>${head}</thead><tbody>${body.join("")}</tbody><tfoot>${totalRow}</tfoot></table></div>
 <p class="foot-note">숫자를 누르면 그 금액을 이루는 전표 줄이 아래에 열립니다. 이번 달·지난달은 아직 안 들어온 비용이 있을 수 있어 「잠정」입니다. 세부는 위하고 세목 계정(예: 행사진행비_현장F&amp;B)입니다.</p>
 <div id="cost-ev">${evHtml}</div>
 </section>`;
@@ -113,6 +115,9 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     const years = [...new Set([...lines, ...prevLines].map((l) => l.date.slice(0, 4)))].sort().reverse();
     const focus = (document.activeElement as HTMLElement | null)?.dataset?.k;
     root.innerHTML = renderCosts(t, s, { depts: deptsOf(ls, s.year), years, today: today(), trial: s.year === trial?.asOf.slice(0, 4) ? trial : null, lines: ls });
+    // 긴 표는 화면 높이에 맞춘 쪽으로(화면 안에서 다시 스크롤하지 않게). 다시 그려도 보던 쪽을 기억한다.
+    pageTable(root.querySelector<HTMLTableElement>("table.cost-t"), 15, { key: "cost-t" });
+    pageTable(root.querySelector<HTMLTableElement>("table.cost-evt"), 10);
     if (focus === "q") { const q = root.querySelector<HTMLInputElement>('[data-k="q"]')!; q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   };
   root.addEventListener("change", (e) => {

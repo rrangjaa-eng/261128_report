@@ -2,6 +2,7 @@
 // 계좌가 없거나 여러 계좌로 나눠야 하면 이 화면에서 바로 넣는다(사용자 요청 2026-12-01). 거래처는 거래처코드로만 잇는다.
 // 계좌번호는 입력 칸 말고는 끝 4자리만 보인다. 계좌는 서버(버킷)에만 두고 브라우저 저장소에는 남기지 않는다.
 import { withPlanDirection } from "../calc/plandir";
+import { pageTable } from "../secTabs";
 import { tradeKey } from "../calc/keys";
 import type { Captures, Backend } from "../localstore";
 import type { RawRow } from "../calc/journal";
@@ -66,10 +67,10 @@ export function renderTransfer(s: TransferState): string {
   <p class="tool-hint">자금계획 지급 줄 중 체크한 것만 담습니다. 계좌는 저장된 거래처 계좌에서 거래처코드로 찾습니다.</p>
   <label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label>
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${s.unreadable}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
-  ${list}
-  ${result}
+  <div class="pay-cols"><div class="pay-col">${list}</div>
+  <div class="pay-col">${result}
   ${s.done ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
-  ${s.accounts ? renderSaved(s) : ""}
+  ${s.accounts ? renderSaved(s) : ""}</div></div>
 </section>`;
 }
 
@@ -88,13 +89,13 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
     seen.add(l.key);
     const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${l.picks.length}건 합침</span>` : "";
     const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 고치기" : "나누기"}</button>` : "";
-    return `<tr><td>${esc(l.tradeName)}${tag}</td><td>${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
+    return `<tr><td>${esc(l.tradeName)}${tag}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
   }).join("")}</tbody></table>` : "";
 
   const no = blocked.length ? `<h3 class="warn">못 넣은 ${blocked.length}건 · ${won(blocked.reduce((a, b) => a + b.amount, 0))}원</h3><table class="pay-out"><thead><tr><th>거래처</th><th>이유</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${blocked.map((b) => {
     const act = blockAction(b);
     const open = b.kind === "bad" ? s.open?.kind === "edit" && s.open.where === "result" && s.open.id === b.accountId : isOpen(b.key);
-    return `<tr><td>${esc(b.tradeName || "(거래처 없음)")}${b.tradeCode ? `<span class="sub">${esc(b.tradeCode)}</span>` : ""}</td><td>${esc(b.reason)}</td><td class="n">${won(b.amount)}</td><td class="act">${act}</td></tr>${formRow(!!b.key && open)}`;
+    return `<tr><td>${esc(b.tradeName || "(거래처 없음)")}${b.tradeCode ? `<span class="sub">${esc(b.tradeCode)}</span>` : ""}</td><td title="${esc(b.reason)}">${esc(b.reason)}</td><td class="n">${won(b.amount)}</td><td class="act">${act}</td></tr>${formRow(!!b.key && open)}`;
   }).join("")}</tbody></table>` : "";
 
   const rep = again.length ? `<ul class="tool-warn">${again.map((r) => `<li>${esc(r.tradeName)} ${won(r.amount)}원은 ${esc(r.madeAt.slice(0, 10))}에 만든 파일(${esc(r.file)})에 이미 있습니다. 두 번 보내지 않게 확인하세요.</li>`).join("")}</ul>` : "";
@@ -238,6 +239,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     const y = scrollY;
     el.innerHTML = renderTransfer(s);
     ft.applyAll();
+    // PC: 고를 줄(왼쪽)과 파일에 넣을 줄(오른쪽)을 화면 높이에 맞춘 쪽으로. 다시 그려도 보던 쪽을 기억한다. 휴대폰은 그대로(페이지 흐름).
+    if (typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches) {
+      pageTable(el.querySelector<HTMLTableElement>("table.pay-list"), 15, { key: "pay-list" });
+      el.querySelectorAll<HTMLTableElement>(".pay-result > table.pay-out").forEach((t, i) => pageTable(t, 15, { key: `pay-out-${i}` }));
+    }
     scrollTo({ top: y });
   };
   const refresh = () => {
