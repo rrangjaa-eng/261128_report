@@ -45,7 +45,8 @@ export function leavesOf(root: HTMLElement): { leaves: Leaf[]; boxes: Map<Leaf, 
       // 감싸기만 하는 상자(안에 제목·접힌 칸이 바로 든 div·section)는 안으로 들어간다. 입력 칸(form)·표·목록·열린 접힌 칸은 통째로 한 낱개.
       if ((tag === "DIV" || tag === "SECTION") && kids.some((k) => HEAD.test(k.tagName) || k.tagName === "DETAILS") && !/flex|grid|inline/.test(getComputedStyle(c).display)) { walk(c, [...path, c]); continue; }
       const first = kids.find((k) => shown(k));
-      const kind: Kind = HEAD.test(tag) || ((tag === "FORM" || tag === "FIELDSET" || tag === "DIV" || tag === "SECTION") && !!first && HEAD.test(first.tagName)) ? "head" : tag === "DETAILS" ? "ref" : tag === "P" ? "text" : "body";
+      // 「까닭」·「함께 본 것」처럼 위 판단에 딸린 제목(data-pg-with)은 새 덩어리를 시작하지 않는다: 판단과 그 근거를 한 쪽에.
+      const kind: Kind = c.hasAttribute("data-pg-with") ? "text" : HEAD.test(tag) || ((tag === "FORM" || tag === "FIELDSET" || tag === "DIV" || tag === "SECTION") && !!first && HEAD.test(first.tagName)) ? "head" : tag === "DETAILS" ? "ref" : tag === "P" ? "text" : "body";
       atoms.push({ el: c, path, kind });
     }
   };

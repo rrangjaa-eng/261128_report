@@ -56,7 +56,7 @@ export function renderCredit(m: ClosingModel): string {
   return `<h3 id="c-credit">신용평가 미리보기</h3>
 <p><b>추정 등급 ${esc(c.range)}</b> <span class="meta">(${esc(foot)})</span></p>
 <p class="meta">${st.year}년 결산 기준(${day(st.asOf)}까지 장부). 평가사(NICE·한국기업데이터·이크레더블 등)의 모형은 공개되지 않아 등급은 추정 범위로만 보입니다.</p>
-<h4>까닭</h4>
+<h4 data-pg-with>까닭</h4>
 <ul class="notes">${c.explain.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
 <dl class="figs">
 <div class="fig"><dt>추정 등급 범위</dt><dd>${esc(c.range)}</dd></div>

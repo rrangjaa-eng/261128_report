@@ -99,7 +99,7 @@ describe("이익잉여금·배당 판단", () => {
     const m = buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }, "20261130")!;
     const s = renderClosing(m).slice(renderClosing(m).indexOf('id="c-surplus"'));
     expect(m.advice.verdict).not.toBe("보류");
-    const order = ["<h4>까닭</h4>", "근거: 판단 근거 표", "<h4>함께 본 것</h4>", "이익잉여금처분계산서(안)", ">할 일과 효과</h4>", "정관으로 본 처리 규칙", "쉬운 뜻", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    const order = [">까닭</h4>", "근거: 판단 근거 표", ">함께 본 것</h4>", "이익잉여금처분계산서(안)", ">할 일과 효과</h4>", "정관으로 본 처리 규칙", "쉬운 뜻", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(s).toContain("= 배당에 쓸 수 있는 현금");
@@ -116,7 +116,7 @@ describe("신용평가 미리보기", () => {
   const cut = (h: string) => { const s = h.slice(h.indexOf('id="c-credit"')); const e = s.indexOf("<h3", 10); return e > 0 ? s.slice(0, e) : s; };
   it("한 줄 결론·까닭·재무 12항목·비재무 11항목·할 일·세무사 확인이 차례로, 영역 다섯 개", () => {
     const s = cut(renderClosing(buildClosing(caps, {}, "20261130")!));
-    const order = ["<h4>까닭</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", ">할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    const order = [">까닭</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", ">할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     for (const a of ["안정성", "수익성", "현금흐름", "활동성", "성장성"]) expect(s).toContain(a);
