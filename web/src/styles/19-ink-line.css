@@ -1,0 +1,67 @@
+/* ── 「먹과 선」(사용자 선택 2026-12-02): 겉모양만. 먹색 한 가지, 검게 채운 고르는 단추를 밑줄·글자 굵기로, 표 머리줄은 음영 대신 위 굵은 먹선.
+   배치·줄 높이·칸·문구는 건드리지 않는다. 화면에서만(@media screen) 먹고, 보고서 종이(.kdoc)와 인쇄는 그대로. 이 파일은 맨 끝에 붙는다. ── */
+@media screen {
+  :root { --faint: #8a8f98; --hover: #f3f3f3; --btn-line: #cfd2d6; --hair: #ececec; --rail: #1e2125; --rail-on: #2d3137; --rail-hover: #272b30; }
+
+  /* 제목 줄 */
+  .page-head h1 { font-size: 21px; font-weight: 700; letter-spacing: -.025em; }
+  .page-head .meta { font-size: 12.5px; }
+
+  /* 표(보고서 종이 안 표는 뺌) */
+  main table:not(.kdoc *) thead th { background: none; border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 600; letter-spacing: .01em; color: var(--muted); padding-top: 8px; padding-bottom: 8px; }
+  main table:not(.kdoc *) thead th .ft-sort { font-size: 12px; font-weight: 600; color: inherit; }
+  main table:not(.kdoc *) td { border-bottom-color: var(--hair); }
+  main :where(td.n, th.n):where(:not(.kdoc *)), .fig dd { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  main tr.row-click:hover td, .today-tbl tbody tr:hover td { background: var(--hover); }
+  main .doc.own .sub, .sources .sub { color: var(--faint); }
+
+  /* 단추: 주 단추만 먹색 채움, 나머지는 가는 선 */
+  .btn { height: 34px; font-size: 13.5px; transition: background .12s, border-color .12s, color .12s; }
+  .btn.sm { height: 28px; font-size: 12.5px; padding: 0 9px; font-weight: 500; }
+  .btn:not(.pri) { border-color: var(--btn-line); }
+  .btn:not(.pri):hover { border-color: var(--ink); }
+  main td .btn.sm.pri { background: var(--paper); color: var(--ink); border-color: var(--ink); font-weight: 700; }
+  .tool-btn:not(.primary):not(.is-main):not(.is-danger):not([aria-pressed="true"]) { border-color: var(--btn-line); font-weight: 500; }
+  .ft-pager .tool-btn { min-height: 32px; padding: 0 12px; font-size: 13px; }
+  .find input { height: 36px; font-size: 14px; border-color: var(--btn-line); }
+  .find .find-key { top: 8px; }
+  .maincol > .bar { border-bottom-color: var(--line); }
+  .maincol .bar-in { padding-top: 8px; padding-bottom: 8px; }
+
+  /* 고르는 단추: 채움 대신 밑줄 */
+  .seg, .menu-seg { border: 0; border-radius: 0; background: none; gap: 18px; overflow: visible; }
+  .seg .seg-btn, .menu-seg .seg-btn, .rv-ctl .seg a { flex: 0 0 auto; border: 0; border-radius: 0; background: none; color: var(--muted); min-height: 34px; padding: 0 2px; font-weight: 500; border-bottom: 2px solid transparent; }
+  .seg .seg-btn[aria-pressed="true"], .menu-seg .seg-btn[aria-pressed="true"], .rv-ctl .seg a[aria-current], .rv-ctl .seg a[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+  .rv-ctl .seg { border: 0; border-radius: 0; overflow: visible; gap: 6px; }
+  .today-tabs { border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; gap: 26px; overflow: visible; }
+  .today-tabs > button { flex: 0 0 auto; border: 0; background: none; color: var(--muted); padding: 0 2px; min-height: 40px; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .today-tabs > button[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+  .today-tabs .n, .today-tabs > button[aria-pressed="true"] .n:not(.late) { background: none; color: var(--faint); font-weight: 500; padding: 0; min-width: 0; }
+  .today-tabs .n.late { background: none; color: var(--bad); font-weight: 700; }
+  .stabs > button { border-color: transparent; background: none; color: var(--muted); font-weight: 500; }
+  .stabs > button[aria-pressed="true"] { border-color: transparent; box-shadow: none; background: var(--hair); color: var(--ink); font-weight: 700; border-radius: 6px; }
+  .ft-chip { border-color: var(--btn-line); font-weight: 500; min-height: 30px; }
+  .ft-chip[aria-pressed="true"] { font-weight: 600; }
+  .cstep[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
+  .cstep[aria-pressed="true"] .cstep-t b { font-weight: 800; }
+  .cstep[aria-pressed="true"] .cstep-n { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .cstep[aria-pressed="true"] small { color: var(--muted) !important; }
+
+  /* 숫자 줄 */
+  .figs { border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--rule); }
+  .fig dt { font-weight: 500; font-size: 12.5px; }
+  .fig dd { font-size: 22px; letter-spacing: -.03em; }
+
+  /* 왼쪽 메뉴 */
+  nav.rail a { font-weight: 400; font-size: 14.5px; }
+  nav.rail a[aria-current="page"] { font-weight: 700; }
+  nav.rail .rn.bad { background: none; color: #ff8f86; padding: 0; }
+}
+/* 좁은 화면: 고르는 단추는 한 줄에 고르게(밑줄 모양은 그대로) */
+@media screen and (max-width: 600px) {
+  .seg, .menu-seg { gap: 0; }
+  .seg .seg-btn, .menu-seg .seg-btn, .rv-ctl .seg a { flex: 1 1 0; min-height: 38px; }
+  .today-tabs { gap: 0 16px; flex-wrap: wrap; }
+  .today-tabs > button { flex: 0 0 auto; min-height: 40px; border-top: 0; font-size: 13px; }
+}
+@media screen and (max-width: 600px) { .pyear-seg { gap: 18px; } .pyear-seg .seg-btn { flex: none; padding: 0 2px; } }
