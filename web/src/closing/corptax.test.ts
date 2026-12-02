@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { statementsFrom } from "./statements";
-import { taxAdjustments, estimateTax, depreciationInput, rateHow, rateLabel } from "./corptax";
+import { taxAdjustments, estimateTax, depreciationInput, rateLabel } from "./corptax";
 import type { JournalLine } from "../calc/journal";
 import { line } from "../calc/testdata";
 
@@ -222,16 +222,13 @@ describe("업무용 승용차", () => {
     expect(e.steps.at(-1)).toMatchObject({ label: "= 당기순이익(세전이익 − 법인세 등)", amount: e.netIncome });
     expect(e.steps.find((x) => x.label === "= 추가 납부세액")!.amount).toBe(e.payable);
   });
-  it("산출세액·지방소득세 줄에 적용한 세율과 금액이 나온다(2026년 10%·20%)", () => {
+  it("적용한 세율 구간은 산출세액 줄 이름에만 나온다(2026년 10%·20%)", () => {
     const e = estimateTax({ ...st, pretax: 300_000_000 }, []);
     const c = e.steps.find((x) => x.label.startsWith("산출세액"))!, l = e.steps.find((x) => x.label.startsWith("+ 지방소득세"))!;
     expect(c.label).toBe("산출세액(2억 이하 10%, 넘는 금액 20%)");
-    expect(c.how).toBe("과세표준 2억 초과 200억 이하 구간: 200,000,000원 × 10% + 100,000,000원 × 20%");
     expect(c.amount).toBe(40_000_000);
-    expect(l.label).toBe("+ 지방소득세(산출세액의 10%)");
-    expect(l.how).toBe("산출세액 40,000,000원 × 10%");
-    expect(rateHow(150_000_000, [[2e8, 0.1], [200e8, 0.2]])).toBe("과세표준 2억 이하 구간: 150,000,000원 × 10%");
-    expect(rateHow(0, [[2e8, 0.1]])).toBe("");
+    expect(l.label).toBe("+ 지방소득세");
+    expect(e.steps.every((x) => !("how" in x))).toBe(true);
     expect(rateLabel([[2e8, 0.1], [200e8, 0.2], [3000e8, 0.22], [Infinity, 0.25]], 250e8)).toBe("2억 이하 10%, 200억까지 20%, 넘는 금액 22%");
   });
 });

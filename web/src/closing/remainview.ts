@@ -85,10 +85,9 @@ ${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 
 export function opsHtml(m: ClosingModel): string {
   type E = ClosingModel["yearEnd"];
   const tax = (e: E) => e.afterCredits + e.nong + e.local;
-  const h = (s: E["steps"][number]) => (s.how ? `<div class="meta">${esc(s.how)}</div>` : "");
   const table = (a: E, b: E) => `<div class="tw"><table class="est"><thead><tr><th></th><th class="n">전체(신고 기준)</th><th class="n">영업외수익 뺀 기준</th><th class="n">차이</th></tr></thead><tbody>${a.steps.map((s, i) => {
     const t = b.steps[i]!;
-    return `<tr${s.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(s.label)}</td><td class="n">${won(s.amount)}${h(s)}</td><td class="n">${won(t.amount)}${h(t)}</td><td class="n">${diff(t.amount, s.amount)}</td></tr>`;
+    return `<tr${s.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(s.label)}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td><td class="n">${diff(t.amount, s.amount)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   const nonOp = m.now.pretax - m.nowOps.pretax;
   return `<h3 id="c-ops">영업외수익을 뺀 기준</h3>
