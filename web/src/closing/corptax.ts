@@ -292,7 +292,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     steps: [
       ...plRows(st, f, rm),
       { label: "± 감가상각비(결산 때 넣을 것)", amount: depAdj, note: depNote },
-      { label: "− 대손충당금(결산 때 쌓을 것)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? "결산 때 쌓기로 고름: 매출채권 × 1% − 이미 쌓은 것" : "쌓지 않음(작년처럼). 쌓기로 고르면 뺌") : "장부 그대로" },
+      { label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? "결산 때 쌓기로 고름: 매출채권 × 1% − 이미 쌓은 것" : "쌓지 않음(작년처럼). 쌓기로 고르면 뺌") : "장부 그대로" },
       { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${won(st.pretax)}${rm.months ? ` + 남은 ${rm.months}달 예상 ${won(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 뺌)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(넣은 것)", amount: added, note: "'확인 필요'는 넣지 않음" },
