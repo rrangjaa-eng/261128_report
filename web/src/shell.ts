@@ -67,7 +67,7 @@ export interface ShellHooks {
   /** 찾기 목록(그때그때 지금 자료로) */
   findIndex(): FindItem[];
 }
-export interface FindItem { kind: string; title: string; sub?: string; hash: string }
+export interface FindItem { kind: string; title: string; sub?: string; hash: string; /** 있으면 주소를 바꾸지 않고 이것을 한다(예: 일지 적기 팝업). */ run?: () => void }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
@@ -184,7 +184,7 @@ export function mountShell(h: ShellHooks) {
   const find = $<HTMLInputElement>("#find")!, list = $("#find-list")!;
   let hits: FindItem[] = [], at = 0;
   const close = () => { list.hidden = true; find.setAttribute("aria-expanded", "false"); };
-  const go = (i: number) => { const x = hits[i]; if (!x) return; jump = { from: location.hash || "#today", what: "" }; close(); find.value = ""; find.blur(); if (location.hash === x.hash) show(); else location.hash = x.hash; };
+  const go = (i: number) => { const x = hits[i]; if (!x) return; if (x.run) { close(); find.value = ""; find.blur(); x.run(); return; } jump = { from: location.hash || "#today", what: "" }; close(); find.value = ""; find.blur(); if (location.hash === x.hash) show(); else location.hash = x.hash; };
   const draw = () => {
     const q = find.value.trim().toLowerCase();
     if (!q) { close(); return; }
