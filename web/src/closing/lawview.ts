@@ -3,7 +3,7 @@
 import { articleLabel } from "./lawcheck";
 import { creditLawState, creditLaws, creditNumbers } from "./creditlaw";
 import { watchList, type WatchRow, type WatchStore } from "./lawwatch";
-import { RULE_KEYS, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleKey, type RuleStatus } from "./rules";
+import { RULE_KEYS, linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleKey, type RuleStatus } from "./rules";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || "모름");
@@ -24,14 +24,14 @@ export function lawModel(year: number, store: WatchStore | undefined, rows?: Wat
     const r = rule(key, year), article = articleLabel(ruleRef(key)), it = store?.items[article];
     const watch = failed.has(article) ? `조문을 못 받음: ${failed.get(article)}`
       : !it ? "조문을 아직 받지 않음"
-      : `${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)} · ${it.miss[key] ? `지금 값이 법률·시행령·시행규칙에 안 보임(조문 숫자 ${it.nums})` : it.changedAt ? `${iso(it.changedAt)}에 글이 바뀐 것을 봄` : ruleKind(key) === "표" ? "글이 그대로임" : it.where?.[key] ? `지금 값이 있는 곳: ${it.where[key]}` : "지금 값이 조문에 있음"}${it.deleg === undefined ? " · 시행령은 아직 보지 않음" : it.deleg.length ? ` · 함께 본 시행령·시행규칙: ${it.deleg.slice(0, 6).join(", ")}${it.deleg.length > 6 ? ` 외 ${it.deleg.length - 6}개` : ""}` : ""}`;
+      : `${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)} · ${it.tmiss?.[key] ? `표의 값 일부가 법률·시행령·시행규칙에 안 보임` : it.miss[key] ? `지금 값이 법률·시행령·시행규칙에 안 보임(조문 숫자 ${it.nums})` : it.changedAt ? `${iso(it.changedAt)}에 글이 바뀐 것을 봄` : it.where?.[key] ? `${ruleKind(key) === "표" ? "표의 값이 있는 곳" : "지금 값이 있는 곳"}: ${it.where[key]}` : ruleKind(key) === "표" ? (it.tmiss === undefined ? "표의 값은 아직 조문과 대조하지 않음" : "글이 그대로임") : "지금 값이 조문에 있음"}${it.deleg === undefined ? " · 시행령은 아직 보지 않음" : it.deleg.length ? ` · 함께 본 시행령·시행규칙: ${it.deleg.slice(0, 6).join(", ")}${it.deleg.length > 6 ? ` 외 ${it.deleg.length - 6}개` : ""}` : ""}`;
     return { key, label: ruleLabel(key), shown: showRule(key, r.value), value: r.value, kind: ruleKind(key), status: r.status, note: r.note, article, watch };
   });
   const t = store?.lastTry;
   const last = !t ? "아직 한 번도 확인하지 않았습니다."
     : `마지막 확인 ${iso(t.day)}(${t.year}년 값) · 조문 ${t.total}개 가운데 ${t.got}개 받음${t.got < t.total ? " — 못 받은 조문이 있어 다음에 사이트를 열 때 다시 합니다" : ""}`;
   return { year, rows: out, needs: out.filter((r) => r.status === "확인 필요").length, last, fails: t?.fails ?? [], articles: watchList(year).length,
-    credits: creditLaws(year).flatMap((c) => { const st = creditLawState(c.id, year); return st ? [{ id: c.id, name: c.name, ok: st.ok, confirmed: !!st.confirmed, numbers: creditNumbers(c), text: st.text }] : []; }) };
+    credits: creditLaws(year).filter((c) => !linkedRule(c.id)).flatMap((c) => { const st = creditLawState(c.id, year); return st ? [{ id: c.id, name: c.name, ok: st.ok, confirmed: !!st.confirmed, numbers: creditNumbers(c), text: st.text }] : []; }) };
 }
 
 const WORDS: [string, string][] = [

@@ -31,15 +31,15 @@ const DEFS = {
   배당가산율: { label: "배당 가산율(Gross-up)", ref: { law: "소득세법", jo: 17 }, years: { 2025: [0.10] } },
   소득세율: { label: "종합소득세율 구간", ref: { law: "소득세법", jo: 55 }, years: {
     2025: [[[14e6, 0.06], [50e6, 0.15], [88e6, 0.24], [150e6, 0.35], [300e6, 0.38], [500e6, 0.40], [1000e6, 0.42], [INF, 0.45]] as Bracket[]] } },
-  근로소득공제: { label: "근로소득공제 표(dividend.ts wageDeduction)", ref: { law: "소득세법", jo: 47 }, years: { 2026: [true] } },
-  근로소득세액공제: { label: "근로소득세액공제 표(payout.ts wageCredit)", ref: { law: "소득세법", jo: 59 }, years: { 2026: [true] } },
+  근로소득공제: { label: "근로소득공제 표", ref: { law: "소득세법", jo: 47 }, years: { 2026: [true] } },
+  근로소득세액공제: { label: "근로소득세액공제 표", ref: { law: "소득세법", jo: 59 }, years: { 2026: [true] } },
   기본공제: { label: "본인 기본공제(1인 연)", ref: { law: "소득세법", jo: 50 }, years: { 2026: [1_500_000] } },
   건강보험료율: { label: "건강보험료율(회사·본인 합, 보수 대비)", ref: { law: "국민건강보험법 시행령", jo: 44 }, years: { 2025: [0.0709], 2026: [0.0719] } },
   장기요양보험료비율: { label: "장기요양보험료(건강보험료 대비)", ref: { law: "노인장기요양보험법 시행령", jo: 4 }, years: { 2025: [0.1295], 2026: [0.1314] } },
   보수외소득기준: { label: "직장가입자 보수 외 소득 기준(넘는 몫에 건강보험료)", ref: { law: "국민건강보험법 시행령", jo: 41 }, years: { 2025: [20_000_000] } },
-  통합고용공제액: { label: "통합고용 세액공제 1명당 금액 표(headcount.ts perHead)", ref: { law: "조세특례제한법", jo: 29, sub: 8 }, inText: false, years: {
+  통합고용공제액: { label: "통합고용 세액공제 1명당 금액 표", ref: { law: "조세특례제한법", jo: 29, sub: 8 }, inText: false, years: {
     2025: [true, "중소기업 수도권 8,500,000원·청년 등 14,500,000원, 수도권 밖 9,500,000원·15,500,000원(3년 같은 금액)"],
-    2026: [true, "2026년부터 늘어난 인원은 1·2·3년차 금액이 다름(수도권 4,000,000·9,000,000·10,000,000원, 청년 등 7,000,000·16,000,000·17,000,000원 / 수도권 밖 7,000,000·12,000,000·13,000,000원, 청년 등 10,000,000·19,000,000·20,000,000원). 이 금액이 조문에 있는지는 감면·공제 표의 「조문 대조」에서 봅니다"],
+    2026: [true, "2026년부터 늘어난 인원은 1·2·3년차 금액이 다름(수도권 4,000,000·9,000,000·10,000,000원, 청년 등 7,000,000·16,000,000·17,000,000원 / 수도권 밖 7,000,000·12,000,000·13,000,000원, 청년 등 10,000,000·19,000,000·20,000,000원). 이 금액이 조문(시행령·시행규칙 포함)에 있는지는 「지금 전부 확인」 때 이 표에서 직접 대조합니다"],
   } },
   이익준비금비율: { label: "이익준비금(현금배당의 비율, 자본금 1/2까지)", ref: { law: "상법", jo: 458 }, years: { 2025: [0.1] } },
 } satisfies Record<string, Def>;
@@ -70,7 +70,14 @@ let proofs: Proofs = {};
 /** 저장해 둔 확인 값·조문 알림·조문 확인을 계산에 쓴다(결산 칸이 그리기 전에 부른다). */
 export function setRuleState(c?: Confirms | null, f?: Flags | null, p?: Proofs | null) { confirms = c ?? {}; flags = f ?? {}; proofs = p ?? {}; }
 /** 화면에서 확인해 저장한 것(감면·공제 후보는 「credit:<id>」). */
-export const confirmedOf = (year: number, key: string): Confirmed | undefined => confirms[String(year)]?.[key];
+export const confirmedOf = (year: number, key: string): Confirmed | undefined => {
+  const y = confirms[String(year)], other = LINKED[key];
+  return y?.[key] ?? (other ? y?.[other] : undefined);
+};
+/** 같은 숫자를 쓰는 기준 표와 감면·공제 후보: 한쪽을 확인하면 다른 쪽도 확인된 것(사용자 2026-12-02). */
+const LINKED: Record<string, string> = { 통합고용공제액: "credit:employment", "credit:employment": "통합고용공제액" };
+/** 감면·공제 후보 id 가 기준 표와 같은 값이면 그 열쇠(「세법 기준」에서는 표 한 줄로만 보인다). */
+export const linkedRule = (creditId: string): RuleKey | undefined => LINKED[`credit:${creditId}`] as RuleKey | undefined;
 /** 확인 근거 한 줄: 「세무사 확인 · 2026-12-02 · ○○세무회계(홍길동) · 메모」. */
 export const confirmText = (c: Confirmed) =>
   `${c.by === "세무사" ? "세무사 확인" : "자료로 확인"} · ${iso(c.at)} · ${c.src}(${c.who})${c.effective ? ` · 시행 ${c.effective}` : ""}${c.memo ? ` · 메모: ${c.memo}` : ""}`;
@@ -95,14 +102,14 @@ const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6
 /** 계산에 쓰는 값: 화면에서 확인한 값이 있으면 그것, 없으면 코드 값. 조문 알림이 확인보다 뒤면 「확인 필요」. */
 export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   let r = baseRule<T>(key, year);
-  const c = confirms[String(year)]?.[key];
+  const c = confirmedOf(year, key);
   const p = proofs[key];
   if (c) r = { value: revive(c.value) as T, status: c.by === "세무사" ? "세무사 확인" : "자료확인", ref: r.ref, note: confirmText(c) };
   // 코드에 그해 값이 없어 앞 해 값을 빌려 써도, 그해로 받은 최신 조문에 같은 값이 있으면 그해 값으로 확인된 것이다.
   else if (p && p.year === year) r = { ...r, status: "자료확인",
     note: `${year}년 값 — ${iso(p.at)}에 받은 최신 조문(${p.where}, 시행 ${iso(p.effective)})에 같은 값이 있음${r.status === "확인 필요" ? "" : r.note ? ` · ${r.note}` : ""}` };
   const f = flags[key];
-  if (f && f.year === year && !(c && c.at >= f.since)) r = { ...r, status: "확인 필요", note: `${f.why} (${iso(f.since)} 조문 확인)` };
+  if (f && f.year === year && !(c && c.at >= f.since)) r = { ...r, status: "확인 필요", note: f.since ? `${f.why} (${iso(f.since)} 조문 확인)` : f.why };
   return r;
 }
 

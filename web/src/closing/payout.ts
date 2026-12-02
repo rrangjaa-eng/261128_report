@@ -50,12 +50,16 @@ const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */
+/** 근로소득세액공제 표(소득세법 제59조): 산출세액 기준선·공제율, 총급여 구간별 한도 [구간 상한, 시작 한도, 줄이는 비율, 최소 한도]. 조문 대조는 tablelaw.ts. */
+export const WAGE_CREDIT = {
+  split: 1_300_000, low: 0.55, base: 715_000, high: 0.3,
+  caps: [[33_000_000, 740_000, 0, 740_000], [70_000_000, 740_000, 0.008, 660_000], [120_000_000, 660_000, 0.5, 500_000], [Infinity, 500_000, 0.5, 200_000]] as readonly [number, number, number, number][],
+};
 export function wageCredit(gross: number, wageTax: number): number {
-  const c = wageTax <= 1_300_000 ? wageTax * 0.55 : 715_000 + (wageTax - 1_300_000) * 0.3;
-  const cap = gross <= 33_000_000 ? 740_000
-    : gross <= 70_000_000 ? Math.max(660_000, 740_000 - (gross - 33_000_000) * 0.008)
-    : gross <= 120_000_000 ? Math.max(500_000, 660_000 - (gross - 70_000_000) * 0.5)
-    : Math.max(200_000, 500_000 - (gross - 120_000_000) * 0.5);
+  const t = WAGE_CREDIT;
+  const c = wageTax <= t.split ? wageTax * t.low : t.base + (wageTax - t.split) * t.high;
+  let lo = 0, cap = 0;
+  for (const [hi, start, cut, floor] of t.caps) { if (gross <= hi) { cap = Math.max(floor, start - (gross - lo) * cut); break; } lo = hi; }
   return Math.round(Math.max(0, Math.min(c, cap)));
 }
 

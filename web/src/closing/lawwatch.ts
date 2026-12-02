@@ -4,6 +4,7 @@
 // 보내는 것은 법령 이름·조문 번호뿐(lawcheck.ts fetchArticle).
 import { articleLabel, type ArticleRef, type ArticleResult, type DelegatedResult } from "./lawcheck";
 import { creditLaws, creditMiss, creditWhere, type CreditLaw } from "./creditlaw";
+import { tableNumbers } from "./tablelaw";
 import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type Proofs, type RuleKey } from "./rules";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
@@ -77,7 +78,9 @@ export interface WatchItem { hash: string; effective: string; checkedAt: string;
   /** 지금 값을 찾은 곳: 기준 열쇠 → 「조세특례제한법 시행령 제26조의8」 같은 글. 감면·공제는 cwhere(후보 id → 「값: 곳; …」). */
   where?: Record<string, string>; cwhere?: Record<string, string>;
   /** 감면·공제 후보 id → 조문에 안 보인 값(글). 대조한 결산 해 cyear. 이 칸이 없으면 감면·공제 대조 전(옛 기록). */
-  cmiss?: Record<string, string>; cyear?: number }
+  cmiss?: Record<string, string>; cyear?: number;
+  /** 계산표(tablelaw.ts) 열쇠 → 조문에 안 보인 표의 숫자(글). 이 칸이 없으면 표 대조 전(옛 기록). */
+  tmiss?: Record<string, string> }
 export interface WatchStore {
   /** 실패 없이 전부 받은 마지막 날(YYYYMMDD)과 그때 본 결산 해. */
   last?: string; lastYear?: number;
@@ -127,21 +130,28 @@ export async function checkAll(
     const state: WatchState = !old ? "처음 받음" : changed ? "개정됨" : "같음";
     const srcs: Source[] = [{ label: w.tag, text: r.text }, ...d.items.map((a) => ({ label: `${a.law} ${a.title}`, text: a.text }))];
     const nums = numbers(srcs.map((x) => x.text).join("\n")), miss: Record<string, string> = {}, where: Record<string, string> = {};
+    const tmiss: Record<string, string> = {}, each = srcs.map((x) => ({ label: x.label, nums: numbers(x.text) }));
     for (const k of w.keys) {
+      const t = tableNumbers(k, year);
+      if (t) { // 계산표: 표가 쓰는 숫자가 모두 조문에 있어야 한다.
+        const m = creditMiss(t, nums);
+        if (m) { miss[k] = old?.miss[k] ?? today; tmiss[k] = m; } else { const at = each.filter((x) => t.won.some((v) => near(x.nums.won, v)) || t.ratio.some((v) => near(x.nums.ratio, v))).map((x) => x.label).join(", "); if (at) where[k] = at; }
+        continue;
+      }
       const v = rule(k, year).value;
       if (!valueInText(k, v, nums, year)) miss[k] = old?.miss[k] ?? today;
       else { const at = ruleWhere(k, v, srcs, year); if (at) where[k] = at; }
     }
-    const names = Object.keys(miss).map((k) => ruleLabel(k as RuleKey));
+    const names = Object.keys(miss).map((k) => `${ruleLabel(k as RuleKey)}${tmiss[k] ? `(${tmiss[k]})` : ""}`);
     const cmiss: Record<string, string> = {}, cwhere: Record<string, string> = {};
     for (const c of w.credits) {
       const m = creditMiss(c, nums);
       if (m) { cmiss[c.id] = m; names.push(`${c.name}(${m})`); }
-      const at = creditWhere(c, srcs.map((x) => ({ label: x.label, nums: numbers(x.text) })));
+      const at = creditWhere(c, each);
       if (at) cwhere[c.id] = at;
     }
     const deleg = d.items.map((a) => `${a.law} ${a.title}`);
-    items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums), cmiss, cyear: year, deleg, dhash: d.hash, where, cwhere,
+    items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums), cmiss, cyear: year, deleg, dhash: d.hash, where, cwhere, tmiss,
       ...(state === "개정됨" ? { changedAt: today } : old?.changedAt ? { changedAt: old.changedAt } : {}) };
     const also = deleg.length ? ` · 함께 본 조문: ${deleg.slice(0, 8).join(", ")}${deleg.length > 8 ? ` 외 ${deleg.length - 8}개` : ""}${d.cut ? "(너무 많아 앞 40개만)" : ""}` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
     rows.push({ ...w, state, effective: r.effective,
@@ -165,7 +175,7 @@ export function proofsOf(store: WatchStore | undefined, year: number): Proofs {
   for (const w of watchList(year)) {
     const it = store.items[w.tag];
     if (!it || it.cyear !== year || it.deleg === undefined) continue;
-    for (const k of w.keys) if (provable(k) && !it.miss[k] && it.where?.[k]) out[k] = { year, where: it.where[k]!, effective: it.effective, at: it.checkedAt };
+    for (const k of w.keys) if ((provable(k) || (tableNumbers(k, year) && it.tmiss !== undefined)) && !it.miss[k] && it.where?.[k]) out[k] = { year, where: it.where[k]!, effective: it.effective, at: it.checkedAt };
   }
   return out;
 }
@@ -178,12 +188,23 @@ export function flagsOf(store: WatchStore | undefined, year: number): Flags {
     const it = store.items[w.tag];
     if (!it) continue;
     for (const k of w.keys) {
-      if (it.miss[k]) out[k] = { year, since: it.miss[k]!, why: "지금 값이 조문에 안 보임" };
+      const tm = it.tmiss?.[k];
+      if (it.miss[k]) out[k] = { year, since: it.miss[k]!, why: tm ? `표의 값 ${tm}이(가) 조문(법률·시행령·시행규칙)에 안 보임` : "지금 값이 조문에 안 보임" };
       else if (it.changedAt) out[k] = { year, since: it.changedAt, why: "조문이 바뀜" };
     }
   }
+  // 계산표는 코드에 적은 값이라, 그해 조문과 대조하기 전에는 「자료확인」이라 하지 않는다.
+  for (const k of RULE_KEYS) if (!out[k] && tableUnchecked(store, k, year)) out[k] = { year, since: "", why: `${year}년 조문(시행령·시행규칙 포함)과 아직 대조하지 않은 표 — 「지금 전부 확인」을 누르면 대조합니다` };
   return out;
 }
+/** 계산표인데 그해 조문과 아직 대조하지 않았는가(옛 기록·다른 해·못 받음). */
+function tableUnchecked(store: WatchStore, key: RuleKey, year: number): boolean {
+  if (!tableNumbers(key, year)) return false;
+  const it = store.items[articleLabel(ruleRef(key))];
+  return !it || it.tmiss === undefined || it.cyear !== year;
+}
+/** 대조하지 않은 계산표가 있는가(스스로 확인할 때를 정함). */
+export const tablesUnchecked = (store: WatchStore | undefined, year: number) => !!store && RULE_KEYS.some((k) => tableUnchecked(store, k, year));
 
 /**
  * 스스로 확인할 때인가(하루에 한 번까지).
