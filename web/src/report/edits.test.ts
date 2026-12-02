@@ -183,11 +183,21 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toMatch(/− 영업외 비용 \(기획본부 300만 · 그 밖 1곳 4원\) 300만/);
     expect(h).toMatch(/세전 이익 2억 700만/);
     expect(h).not.toContain("부서별 영업외 손익");
+    // 회사 손익 아래는 간단한 안내만(사용자 2026-12-02)
+    expect(h).toContain("위하고 장부 값 그대로(추정·보정 없음).");
+    expect(h).not.toMatch(/감가상각비는|지난달 이익|넣지 않음\(본인 확인표에 목록\)/);
+    // 월간은 누계 표 하나만(사용자 2026-12-02)
+    expect(h.match(/팀별 영업이익\(/g)?.length).toBe(1);
+    expect(h).toContain(`팀별 영업이익(${m.profit.ytd.label}`);
     // 굵게는 영업이익·1인당·세전 이익만
     const raw = renderCeoMonth(m, { added: new Set() });
     expect(raw).toContain('class="grid teamop');
     expect(raw).toContain("<b>2억 5,000만</b>");
     expect(t(renderCeoYear(m, { added: new Set() }))).toMatch(/기획1팀 10억 3억 8,000만 38\.0%/);
+    // 팀 목표 표: 목표·실제·차이를 칸마다 하나씩
+    m.teams[0]!.targetRate = 40; m.teams[0]!.targetYear = 1_200_000_000; m.teams[0]!.actualYtd = 1_000_000_000;
+    const g = t(renderCeoMonth(m, { added: new Set() }));
+    expect(g).toMatch(/팀 매출 연 목표 매출 누계 달성률 목표 수익률 실제 수익률 차이 기획1팀 12억 10억 83% 40\.0% 38\.0% −2\.0%p 미달/);
   });
 
   it("팀장 보고에 팀 손익(매출 − 비용 = 이익), 연간 프로젝트 표에 장부 원가", async () => {
