@@ -1,50 +1,60 @@
 // 결산·세금 묶음(.csec) 안이 화면보다 길면 쪽으로 나눈다(사용자 2026-12-02 「결산 18칸도 고친 뒤 머지」).
-// 표는 줄 단위, 목록은 항목 단위, 입력 칸은 칸 단위로 잘라 한 쪽에 들어가는 만큼만 보인다. 접힌 칸은 펼치면 다시 나눈다.
+// 나누는 단위는 「서류 한 덩어리」(사용자 2026-12-02 「스크롤이 길어지더라도 서류상 필수적으로 연관된 항목끼리는 한 페이지에서」):
+//   제목 하나와 그 아래 딸린 설명·표·목록·입력 칸·저장 단추는 한 덩어리로 같은 쪽에 둔다. 표·목록·입력 칸은 중간에서 자르지 않는다.
+//   덩어리가 화면보다 길면 그 쪽은 스크롤한다. 맨 끝에 이어진 참고용 접힌 칸(쉬운 뜻·세무사에게 확인할 것 등)만 칸마다 따로 넘길 수 있다.
 // 숨기기는 data-pg-off 로만 한다(화면이 쓰는 hidden 과 섞이지 않게). 휴대폰(860px 이하)과 인쇄는 나누지 않는다.
 
 type Leaf = HTMLElement[];   // 함께 보이고 함께 숨는 것(보통 하나, 칸을 합친 표 줄은 여럿)
 interface State { first: number; sig: string; nav: HTMLElement | null; next: HTMLElement | null }
 
 const OFF = "data-pg-off";
-const KEEP_NEXT = /^(H[1-6]|DT|SUMMARY|LEGEND)$/;   // 쪽 끝에 홀로 남기지 않는 것(제목·낱말·접힌 칸 이름)
 const states = new WeakMap<HTMLElement, State>();
 const kept = new Map<string, number>();   // 다시 그려도 보던 쪽(묶음 이름 → 첫 조각 번호)
 const narrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
 const shown = (e: Element) => getComputedStyle(e).display !== "none";
 
-/** 묶음 안을 조각(leaf)으로 나눈다. boxes = 조각을 담은 상자(조각이 모두 숨으면 함께 숨김). */
+export type Kind = "head" | "text" | "ref" | "body";   // 제목(제목으로 시작하는 입력 칸 포함) · 글(문단) · 접힌 칸 · 그 밖(표·목록·입력 칸)
+/** 낱개(위에서 아래로)를 서류 덩어리로 묶는다: 제목에서 새 덩어리가 시작한다. 제목만 있는 덩어리는 다음 덩어리에 붙인다.
+ *  묶음 맨 끝에 둘 넘게 이어진 접힌 칸은 칸마다 따로 덩어리가 된다(가운데 접힌 칸·하나뿐인 접힌 칸은 제 덩어리에 남는다). 돌려주는 값 = 덩어리마다 낱개 번호들. */
+export function groupUnits(kinds: Kind[]): number[][] {
+  const runs: number[][] = [];
+  kinds.forEach((k, i) => { if (k === "head" || !runs.length) runs.push([i]); else runs[runs.length - 1]!.push(i); });
+  // 제목·글만 있는 덩어리(큰 제목 바로 아래 작은 제목, 표 앞의 판단·설명 글)는 다음 덩어리 앞에 붙인다: 설명과 그 표가 다른 쪽으로 갈리지 않게.
+  for (let r = 0; r < runs.length - 1;) { if (runs[r]!.every((i) => kinds[i] === "head" || kinds[i] === "text")) { runs[r + 1] = [...runs[r]!, ...runs[r + 1]!]; runs.splice(r, 1); } else r++; }
+  const out: number[][] = [];
+  runs.forEach((run, r) => {
+    let end = run.length;
+    if (r === runs.length - 1) { while (end > 0 && kinds[run[end - 1]!] === "ref") end--; if (run.length - end === 1 && end > 0) end = run.length; }   // 하나뿐이면 앞 내용에 딸린 것(「그 뒤 N건 보기」)   // 묶음 맨 끝의 참고용 접힌 칸만 뗀다(가운데 것은 제 표·글에 딸린 것)
+    if (end === 0) { run.forEach((i) => out.push([i])); return; }   // 접힌 칸뿐
+    // 제목만 남으면(제목 + 접힌 칸들) 첫 접힌 칸까지는 제목과 함께 둔다.
+    if (run.slice(0, end).every((i) => kinds[i] === "head" || kinds[i] === "text") && end < run.length) end++;
+    out.push(run.slice(0, end));
+    run.slice(end).forEach((i) => out.push([i]));
+  });
+  return out;
+}
+
+/** 묶음 안을 서류 덩어리(leaf)로 나눈다. boxes = 덩어리의 낱개를 담은 상자(낱개가 모두 숨으면 함께 숨김). */
 export function leavesOf(root: HTMLElement): { leaves: Leaf[]; boxes: Map<Leaf, HTMLElement[]> } {
-  const leaves: Leaf[] = [], boxes = new Map<Leaf, HTMLElement[]>();
-  const add = (l: Leaf, path: HTMLElement[]) => { leaves.push(l); boxes.set(l, path); };
+  const atoms: { el: HTMLElement; path: HTMLElement[]; kind: Kind }[] = [];
+  const HEAD = /^(H[1-6]|LEGEND)$/;
   const walk = (e: HTMLElement, path: HTMLElement[]) => {
     for (const c of Array.from(e.children) as HTMLElement[]) {
       if (c.hidden || c.classList.contains("csec-pager") || c.classList.contains("sec-next") || c.tagName === "TEMPLATE" || !shown(c)) continue;
-      const tag = c.tagName, here = [...path, c];
-      if (tag === "TABLE") {
-        const t = c as HTMLTableElement;
-        const rows = [...Array.from(t.tBodies).flatMap((b) => Array.from(b.rows)), ...Array.from(t.tFoot?.rows ?? [])].filter(shown);
-        if (rows.length < 2) { add([c], path); continue; }
-        // 칸을 아래로 합친 줄(rowspan)은 그 묶음을 한 조각으로.
-        let span = 0, cur: Leaf | null = null;
-        for (const r of rows) {
-          if (span > 0 && cur) { cur.push(r); span--; continue; }
-          cur = [r]; add(cur, here);
-          span = Math.max(1, ...Array.from(r.cells).map((x) => x.rowSpan || 1)) - 1;
-        }
-      } else if (tag === "UL" || tag === "OL" || tag === "DL") {
-        const items = (Array.from(c.children) as HTMLElement[]).filter(shown);
-        const d = getComputedStyle(c).display;
-        if (items.length < 2 || /flex|grid/.test(d)) { add([c], path); continue; }
-        if (tag === "OL") items.forEach((li, i) => { if (li.tagName === "LI" && !li.hasAttribute("value")) li.setAttribute("value", String(i + 1)); });   // 쪽을 넘겨도 번호가 이어지게
-        items.forEach((li) => add([li], here));
-      } else if (tag === "DETAILS") {
-        if ((c as HTMLDetailsElement).open) walk(c, here); else add([c], path);
-      } else if ((tag === "DIV" || tag === "FORM" || tag === "FIELDSET" || tag === "SECTION") && c.children.length && !/flex|grid|inline/.test(getComputedStyle(c).display)) {
-        walk(c, here);
-      } else add([c], path);
+      const tag = c.tagName, kids = Array.from(c.children) as HTMLElement[];
+      // 감싸기만 하는 상자(안에 제목·접힌 칸이 바로 든 div·section)는 안으로 들어간다. 입력 칸(form)·표·목록·열린 접힌 칸은 통째로 한 낱개.
+      if ((tag === "DIV" || tag === "SECTION") && kids.some((k) => HEAD.test(k.tagName) || k.tagName === "DETAILS") && !/flex|grid|inline/.test(getComputedStyle(c).display)) { walk(c, [...path, c]); continue; }
+      const first = kids.find((k) => shown(k));
+      const kind: Kind = HEAD.test(tag) || ((tag === "FORM" || tag === "FIELDSET" || tag === "DIV" || tag === "SECTION") && !!first && HEAD.test(first.tagName)) ? "head" : tag === "DETAILS" ? "ref" : tag === "P" ? "text" : "body";
+      atoms.push({ el: c, path, kind });
     }
   };
   walk(root, []);
+  const leaves: Leaf[] = [], boxes = new Map<Leaf, HTMLElement[]>();
+  for (const g of groupUnits(atoms.map((a) => a.kind))) {
+    const l: Leaf = g.map((i) => atoms[i]!.el);
+    leaves.push(l); boxes.set(l, [...new Set(g.flatMap((i) => atoms[i]!.path))]);
+  }
   return { leaves, boxes };
 }
 
@@ -55,7 +65,7 @@ export function pageStarts(n: number, fits: (i: number, j: number) => boolean, k
     starts.push(i);
     let j = i + 1;
     while (j < n && fits(i, j)) j++;
-    while (j < n && j - 1 > i && keepNext(j - 1)) j--;   // 제목이 쪽 끝에 홀로 남으면 다음 쪽으로
+    while (j < n && j - 1 > i && keepNext(j - 1)) j--;   // 쪽 끝에 홀로 남으면 안 되는 것은 다음 쪽으로
     i = j;
   }
   return starts;
@@ -106,7 +116,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
     set(leaves[j]!, false);
     return false;
   };
-  const starts = pageStarts(leaves.length, fits, (i) => KEEP_NEXT.test(leaves[i]![0]!.tagName));
+  const starts = pageStarts(leaves.length, fits);
   // 보던 조각이 든 쪽(접힌 칸을 열었으면 그 칸).
   if (curEl) { const k = leaves.findIndex((l) => l.some((x) => x === curEl || curEl.contains(x) || x.contains(curEl))); if (k >= 0) st.first = k; }
   sec.querySelectorAll("[data-pg-first]").forEach((x) => x.removeAttribute("data-pg-first"));
@@ -121,6 +131,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
     nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${starts.length}쪽`;
     nav.querySelector<HTMLButtonElement>('[data-bp="-1"]')!.disabled = page === 0;
     nav.querySelector<HTMLButtonElement>('[data-bp="1"]')!.disabled = page === starts.length - 1;
+    nav.querySelectorAll<HTMLElement>("[data-bp], .ft-pn").forEach((x) => { x.hidden = starts.length < 2; });   // 한 쪽뿐이면(덩어리 하나가 길어 스크롤) 쪽 단추는 숨기고 「다음: …」만 둔다
     return page;
   };
   const pageOf = (k: number) => { let p = 0; starts.forEach((s, i) => { if (s <= k) p = i; }); return p; };
