@@ -70,7 +70,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const tabs = `<div class="today-tabs" role="tablist" aria-label="할 일 분류">${FILTERS.map((f) => {
     const xs = items.filter((x) => FILTER[x.kind] === f), late = xs.some((x) => groupOf(x, today) === "오늘");
     return `<button type="button" role="tab" data-tf="${esc(f)}" aria-pressed="${f === tab}" aria-selected="${f === tab}">${esc(f)} <span class="n${late ? " late" : ""}"${late ? ' title="오늘 할 것 있음"' : ""}>${xs.length}</span></button>`;
-  }).join("")}</div>`;
+  }).join("")}${doneToday ? `<span class="today-done">오늘 끝낸 일 ${doneToday}건</span>` : ""}</div>`;
   const dueCell = (x: TodayItem) => {
     if (!x.due) return x.level === "주의" ? `<span class="today-late" title="주의">오늘</span>` : x.level === "참고" ? `<span title="참고">-</span>` : `<span title="확인">이번 주</span>`;
     if (x.due < today) return `<span class="today-late">${mdw(x.due)} 지남</span>`;
@@ -96,7 +96,8 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const pager = pages > 1 ? `<nav class="ft-pager today-pager" aria-label="쪽"><button type="button" class="tool-btn" data-tpg="${pg - 1}"${pg ? "" : " disabled"}>‹ 이전</button><span class="ft-pn">${pg + 1} / ${pages}쪽 · ${list.length.toLocaleString("ko-KR")}건</span><button type="button" class="tool-btn" data-tpg="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>다음 ›</button></nav>` : "";
   body = list.length ? (per > 0 ? list.slice(pg * per, pg * per + per) : list).map(row).join("")
     : `<tr><td colspan="3" class="meta">${items.length ? "이 분류에는 할 일이 없습니다." : "지금 할 일이 없습니다."}</td></tr>`;
-  return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2></div>${tabs}${subTabs}
+  // 「미처리 n건」 줄은 없앴다(위 「할 일」 탭 숫자와 같음, 사용자 2026-12-02 「상단이 차지하는 공간이 너무 커」).
+  return `<section class="today" id="today-box">${tabs}${subTabs}
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>할 일</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table>${pager}</div></section>`;
 }
 
@@ -115,9 +116,18 @@ export function adviceKind(ref: string): { kind: TodayKind; act: string } {
 export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, onFix?: (kindKey: string) => void, onOwn?: (a: TodayOwnAct) => void) {
   let filter = "", sub = "", page = 0, per = 0, last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
   // 한 쪽 줄 수 = 지금 화면에 다 들어가는 줄 수(그려 보고 잰다). 화면에 안 보일 때(다른 메뉴)는 나누지 않고, 보이면 다시 그린다.
+  // 넓은 화면은 분류 탭을 「현황」 제목 줄(#today-slot)로 올려 한 줄을 아낀다(사용자 2026-12-02). 휴대폰은 그대로.
+  const slot = document.getElementById("today-slot");
+  const place = () => {
+    if (!slot) return;
+    slot.innerHTML = "";
+    const tabs = el.querySelector(".today-tabs");
+    if (tabs && !matchMedia("(max-width: 860px)").matches) slot.append(tabs);
+  };
   const draw = () => {
-    if (!last.today) { el.innerHTML = ""; return; }
+    if (!last.today) { el.innerHTML = ""; if (slot) slot.innerHTML = ""; return; }
     el.innerHTML = renderToday(last.items, last.today, last.done, filter, sub, 0, 0);
+    place();
     const sc = el.closest<HTMLElement>(".fit-scroll"), trs = Array.from(el.querySelectorAll<HTMLElement>(".today-tbl tbody tr")), first = trs[0];
     per = 0;
     if (sc && first && sc.clientHeight > 0 && sc.scrollHeight > sc.clientHeight + 4) {
@@ -126,11 +136,12 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, 
       const narrow = matchMedia("(max-width: 860px)").matches;
       per = Math.max(narrow ? 3 : 4, Math.floor((sc.clientHeight - top - 60) / rowH));
       el.innerHTML = renderToday(last.items, last.today, last.done, filter, sub, page, per);
+      place();
     }
   };
   let seen = 0;
   if (typeof ResizeObserver === "function") new ResizeObserver(() => { const h = el.closest<HTMLElement>(".fit-scroll")?.clientHeight ?? 0; if (h && h !== seen) { seen = h; draw(); } }).observe(el.closest(".fit-scroll") ?? el);
-  el.addEventListener("click", (e) => {
+  const onClick = (e: Event) => {
     const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), g = t.closest<HTMLElement>("[data-tsub]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]"), o = t.closest<HTMLButtonElement>("[data-own-act]");
     const p = t.closest<HTMLElement>("[data-tpg]");
     if (o) { if (o.dataset.ownAct === "seen" || o.dataset.ownAct === "todo") o.disabled = true; onOwn?.({ act: o.dataset.ownAct as TodayOwnAct["act"], key: o.dataset.key ?? "", sig: o.dataset.sig ?? "", todo: o.dataset.todo ?? "" }); }
@@ -139,6 +150,10 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, 
     else if (p) { page = Number(p.dataset.tpg); draw(); }
     else if (x) onFix?.(x.dataset.todoFix!);
     else if (d) onFinishTodo(d.dataset.todoDone!);
-  });
+  };
+  el.addEventListener("click", onClick);
+  slot?.addEventListener("click", onClick);
+  // 휴대폰 ↔ 넓은 화면으로 바뀌면 탭 자리를 다시 정한다.
+  matchMedia("(max-width: 860px)").addEventListener?.("change", () => draw());
   return { show(items: TodayItem[], today: string, done: number) { last = { items, today, done }; if (filter && !items.some((x) => FILTER[x.kind] === filter)) filter = ""; draw(); } };
 }

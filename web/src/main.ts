@@ -264,7 +264,7 @@ function findIndex(): FindItem[] {
   // 프로젝트·거래처·미회수 채권·대표 보고는 찾기 목록에서 바로 답이 보인다(사용자 선택 2026-12-02). 값은 각 화면과 같은 모델에서.
   const w = (n: number) => `${Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
-  const projects: FindItem[] = (m?.projects ?? []).map((x) => {
+  const projects: FindItem[] = (m?.projects ?? []).filter((x) => !x.leadPending).map((x) => {
     const r = projectRates(x).ledger, rev = x.actualRevenue + (x.prior?.revenue ?? 0), cost = x.actualCost + (x.prior?.cost ?? 0), ev = m?.evidence[`proj-${x.id}`]?.length ?? 0;
     const g = m?.profitGap?.rows.find((q) => q.code === x.id);
     return { kind: "프로젝트", title: `${x.id} ${x.name}`, sub: [x.client, x.done ? "끝남" : "진행 중"].filter(Boolean).join(" · "), hash: `#own/proj-${x.id}`, ans: `수익률 ${pc1(r)}`,
