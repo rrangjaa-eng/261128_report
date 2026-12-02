@@ -59,6 +59,25 @@ export function pageSize(box: HTMLElement): number {
 const okOfState = (r: HTMLElement, s: FtState) => { const w = s.q.trim().toLowerCase().split(/\s+/).filter(Boolean); return (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && (!s.g || r.dataset.g === s.g) && w.every((x) => (r.dataset.q ?? "").includes(x)); };
 const rowsOf = (t: HTMLElement) => Array.from(t.querySelectorAll<HTMLTableRowElement>("tbody > tr[data-ft-row]"));
 
+/** 찾은 글자 굵게(사용자 선택 2026-12-02): 보이는 줄의 글자 칸에서 찾는 말을 <mark class="ft-hl">로 감싼다. 단추·입력 칸 안은 건드리지 않는다. */
+function markWords(box: HTMLElement, rows: HTMLElement[], words: string[]) {
+  box.querySelectorAll("mark.ft-hl").forEach((m) => { const p = m.parentNode!; p.replaceChild(document.createTextNode(m.textContent ?? ""), m); p.normalize(); });
+  if (!words.length || typeof document.createTreeWalker !== "function") return;
+  for (const r of rows) {
+    const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest("button, input, select, textarea, mark") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const texts: Text[] = [];
+    for (let n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
+    for (const t of texts) {
+      const low = t.data.toLowerCase();
+      const hit = words.map((x) => [low.indexOf(x), x.length] as const).filter(([i]) => i >= 0).sort((a, b) => a[0] - b[0])[0];
+      if (!hit) continue;
+      const mid = t.splitText(hit[0]); mid.splitText(hit[1]);
+      const m = document.createElement("mark"); m.className = "ft-hl"; m.textContent = mid.data;
+      mid.replaceWith(m);
+    }
+  }
+}
+
 /** 한 표에 지금 상태를 입힌다. */
 export function ftApply(box: HTMLElement, s: FtState) {
   const rows = rowsOf(box);
@@ -109,11 +128,19 @@ export function ftApply(box: HTMLElement, s: FtState) {
       const top = first.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
       const rowH = vis.reduce((a, b) => a + b, 0) / vis.length;
       const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
-      const fit = Math.max(narrow ? 3 : 5, Math.floor((sc.clientHeight - top - 56) / rowH));
+      const footH = box.querySelector<HTMLElement>(":scope > .ft-scroll > table > tfoot")?.offsetHeight ?? 0;   // 합계 줄이 있으면 그만큼 덜
+      const fit = Math.max(narrow ? 3 : 5, Math.floor((sc.clientHeight - top - 56 - footH) / rowH));
       box.dataset.per = String(fit);
       if (fit !== per) { const keep = s.page * per; s.page = Math.floor(keep / fit); ftApply(box, s); return; }
     }
   }
+  // 합계 줄(tfoot 의 [data-ft-sum="칸"]·[data-ft-n]): 쪽이 아니라 거른 줄 전부의 합과 건수. 거르기·찾기를 따라 바뀐다.
+  box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-sum]").forEach((c) => {
+    const col = c.dataset.ftSum!, key = `s${col.charAt(0).toUpperCase()}${col.slice(1)}`;
+    c.textContent = Math.round(hits.reduce((a, r) => a + (Number(r.dataset[key]) || 0), 0)).toLocaleString("ko-KR").replace(/^-/, "−");
+  });
+  box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-n]").forEach((c) => { c.textContent = hit === total ? `${total.toLocaleString("ko-KR")}` : `${hit.toLocaleString("ko-KR")}`; });
+  markWords(box, [...on], words);
   const pager = box.querySelector<HTMLElement>(".ft-pager");
   if (pager) {
     pager.hidden = pages <= 1;

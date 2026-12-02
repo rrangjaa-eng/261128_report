@@ -1,0 +1,83 @@
+/* 배치·구조·밀도(2026-12-02 사용자 선택). 색·선·단추 모양은 여기서 정하지 않는다(19-ink-line.css 몫). */
+
+/* ── 회사 현황 › 요약 ── */
+.sum-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.sum-grid section { min-width: 0; }
+.sum-side { display: grid; gap: 14px; min-width: 0; }
+.sum-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 1.5px solid var(--ink); padding-bottom: 5px; }
+.sum-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.sum-h h2 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.sum-h a { font-size: 12px; color: var(--ink); text-underline-offset: 3px; white-space: nowrap; }
+.sum-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.sum-line .sum-unit { margin-left: auto; font-size: 12px; color: var(--muted); }
+.sum-why { border-bottom: 0; }
+.sum-gap { font-variant-numeric: tabular-nums; }
+.sum-gap thead th { padding: 6px 8px; position: static; }
+.sum-gap thead th.n, .sum-gap td.n { text-align: right; white-space: nowrap; }
+.sum-gap td { padding: 6px 8px; }
+.sum-gap td:first-child, .sum-gap th:first-child { white-space: nowrap; width: 1%; }
+.sum-gap .sum-name { max-width: 0; width: 26%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum-gap .sum-name a { color: var(--ink); text-underline-offset: 3px; }
+.sum-mut { color: var(--muted); }
+.sum-gap td.sum-mut { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 32%; }
+.sum-kv { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sum-kv td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.sum-kv td:last-child { text-align: right; white-space: nowrap; }
+.sum-kv a:not(.btn) { color: var(--ink); text-underline-offset: 3px; }
+.sum-kv a.sum-bad { color: var(--bad); font-weight: 700; }
+@media (max-width: 860px) {
+  .sum-grid { grid-template-columns: minmax(0, 1fr); }
+  .sum-gap thead th:nth-child(3), .sum-gap td:nth-child(3), .sum-gap thead th:nth-child(4), .sum-gap td:nth-child(4), .sum-gap thead th:nth-child(6), .sum-gap td:nth-child(6) { display: none; }
+  .sum-gap thead { display: table-header-group; }
+  .sum-gap tr:not(.today-g) { display: table-row; padding: 0; }
+  .sum-gap tr:not(.today-g) td { border-bottom: 1px solid var(--line); padding: 8px 6px; }
+  .sum-gap .sum-name { width: auto; }
+}
+
+/* ── 찾기에서 바로 답 ── */
+.find-list li { grid-template-columns: minmax(0, 1fr) auto; }
+.find-list li .ft { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-list li.grp { display: block; padding: 7px 12px 3px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 0; cursor: default; background: none; }
+.find-list li .fa { font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.find-list { max-height: min(520px, 72vh); }
+.find-side { position: absolute; left: calc(100% + 8px); top: 44px; width: 340px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .08); z-index: 30; padding: 10px 14px 8px; }
+.find-side h3 { margin: 0; font-size: 15px; }
+.find-side .fs-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.find-side dl { margin: 8px 0 0; border-top: 1.5px solid var(--ink); }
+.find-side dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.find-side dt { color: var(--muted); } .find-side dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.find-side .fs-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+@media (max-width: 1100px) { .find-side { display: none; } }
+.find-list li[data-i] { align-items: center; }
+#summary .ft-pn { white-space: nowrap; }
+
+/* ── 주별 예상 옆 이번 주 건별 ── */
+.cash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.cash-grid > * { min-width: 0; }
+.cash-side h3 { margin: 0 0 4px; }
+.cash-side table { width: 100%; }
+.cash-side td, .cash-side th { white-space: nowrap; }
+.cash-side td.c-name { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cash-side a, #r-o-req td a { color: inherit; }
+@media (max-width: 1100px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── 프로젝트 표: 표가 위에서 바로 시작, 줄은 한 줄(35px) ── */
+/* 안내 문단·계산 방법은 17번 파일에서 이미 접었는데, 연도 칸이 생긴 뒤 선택자가 안 맞아 다시 보이던 것. 근거는 줄을 누르면 서랍에. */
+#r-o-proj .stab-body > p.meta:first-of-type, #r-o-proj .stab-body > details.how { display: none; }
+@media (min-width: 861px) {
+  #r-o-proj { position: relative; }
+  #r-o-proj > .pyear-seg { position: absolute; right: 0; top: 10px; z-index: 6; margin: 0; }
+}
+@media (min-width: 1100px) {
+  [data-ft="proj"] td .sub, [data-ft="projp"] td .sub, [data-ft="rq"] td .sub { display: inline; margin-left: 8px; }
+  [data-ft="proj"] td.n .sub, [data-ft="projp"] td.n .sub { display: none; }   /* 견적·요청은 칸에 마우스를 올리면, 넓은 화면에선 옆에 */
+  [data-ft="proj"] td.c-name, [data-ft="projp"] td.c-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+}
+@media (min-width: 1500px) { [data-ft="proj"] td.n .sub, [data-ft="projp"] td.n .sub { display: inline; } }
+@media (min-width: 1100px) { #r-o-in td .sub { display: inline; margin-left: 8px; } }
+
+/* ── 서랍에서 앞·뒤 줄로, 표의 합계 줄, 찾은 글자 ── */
+.proof-nav { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.proof-nav[hidden] { display: none; }
+.ft tfoot .ft-total th { text-align: left; }
+mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }

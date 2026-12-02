@@ -37,9 +37,39 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof"));
     mark?.classList.add("is-proof");
     show(true);
-    drawer.querySelector<HTMLElement>(".drawer-h button")?.focus();
+    cur = mark instanceof HTMLTableRowElement && mark.matches("tr.row-click") ? mark : null;
+    const ps = cur ? peers(cur) : [], i = cur ? ps.indexOf(cur) : -1;
+    nav.hidden = i < 0 || ps.length < 2;
+    if (!nav.hidden) {
+      nav.querySelector(".proof-pos")!.textContent = `${i + 1} / ${ps.length}`;
+      nav.querySelectorAll<HTMLButtonElement>("button").forEach((b) => { b.disabled = !ps[i + Number(b.dataset.step)]; });
+    }
+    if (!stepping) closeBtn.focus();
     return true;
   }
+  // 서랍을 닫지 않고 앞·뒤 줄로(사용자 선택 2026-12-02 「서랍 한 장 + ◀▶」): 표에 지금 보이는 줄 순서 그대로. 쪽 끝에서 멈춘다.
+  const closeBtn = drawer.querySelector<HTMLButtonElement>(".drawer-h button")!;
+  const nav = document.createElement("span");
+  nav.className = "proof-nav"; nav.hidden = true;
+  nav.innerHTML = `<button type="button" class="btn sm" data-step="-1" aria-label="앞 줄">‹ 앞</button><span class="proof-pos meta"></span><button type="button" class="btn sm" data-step="1" aria-label="다음 줄">다음 ›</button>`;
+  closeBtn.before(nav);
+  let cur: HTMLTableRowElement | null = null, stepping = false;
+  const peers = (row: HTMLTableRowElement) => Array.from(row.parentElement?.querySelectorAll<HTMLTableRowElement>(":scope > tr.row-click") ?? []).filter((r) => !r.classList.contains("ft-off") && !r.hidden && r.offsetParent !== null);
+  const step = (d: number) => {
+    if (!cur || nav.hidden) return;
+    const ps = peers(cur), n = ps[ps.indexOf(cur) + d];
+    if (!n) return;
+    stepping = true;
+    try { const ref = n.id.startsWith("r-") ? n.id.slice(2) : null; if (!(ref && openRef(ref, n))) openRow(n, ref); } finally { stepping = false; }
+    const b = nav.querySelector<HTMLButtonElement>(`button[data-step="${d}"]`);
+    (b && !b.disabled ? b : closeBtn).focus();
+  };
+  nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-step]"); if (b) step(Number(b.dataset.step)); });
+  addEventListener("keydown", (e) => {
+    if (!drawer.classList.contains("open") || (e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest?.("input, select, textarea, [contenteditable]")) return;
+    e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1);
+  });
   /** 숫자 줄·주별 줄 등: 그려 둔 <template class="proof-t">. */
   function openKey(key: string, mark?: Element | null) {
     const t = document.querySelector<HTMLTemplateElement>(`template.proof-t[data-key="${CSS.escape(key)}"]`);
@@ -132,7 +162,7 @@ ${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ?
       openRow(tr, ref);
     }
   }, true);
-  drawer.querySelector(".drawer-h button")!.addEventListener("click", () => show(false));
+  closeBtn.addEventListener("click", () => show(false));
   drawer.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest(".proof-go a")) show(false); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer.classList.contains("open")) show(false); });
   addEventListener("hashchange", () => show(false));
