@@ -22,8 +22,8 @@ td.is-low b, td.is-low { color: var(--warn); }
 td.c-big { color: var(--muted); font-size: 13.5px; }
 
 /* 근거 서랍 안(시안: 풀이 상자 · 내역 · 쓴 자료).
-   너비: 시안 440px은 좁다 — 가운데 본문을 살짝 덮더라도 크게(사용자 2026-12-02). 화면 절반, 560~960px. 좁은 화면은 꽉 채움. */
-.drawer.proof { width: min(100%, clamp(560px, 50vw, 960px)); }
+   너비: 화면 절반도 좁다(사용자 2026-12-02 「여전히 좁다」 → 카드 「화면의 3분의 2」). 640~1280px. 좁은 화면은 꽉 채움. */
+.drawer.proof { width: min(100%, clamp(640px, 66.667vw, 1280px)); }
 .proof-src { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 .proof-list { margin: 8px 0; padding-left: 20px; font-size: 14px; }
 .proof-go { margin: 16px 0 0; }
