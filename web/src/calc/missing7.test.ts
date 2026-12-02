@@ -36,6 +36,17 @@ describe("teamProfit: 부서 코드로 매출 − 원가 − 판관비", () => {
     expect([t.cost, t.sga, t.sgaProject]).toEqual([800, 140, 40]);
     expect(t.revenue - t.cost - t.sgaProject).toBe(160);
   });
+  it("급여(802)와 평균 인원: 달마다 급여 전표 사원 코드 수의 평균, 사원 코드 없는 급여 줄이 있으면 모름", () => {
+    const E = (c: string) => ({ ...T1, empCode: c });
+    const ps = [L("20261005", "a", "80200", 100, 0, E("001")), L("20261005", "b", "80200", 100, 0, E("002")), L("20261005", "c", "80200", 50, 0, E("002")),
+      L("20261105", "d", "80200", 100, 0, E("001")), L("20261105", "e", "80200", 100, 0, E("003")), L("20261106", "f", "80200", 0, 100, E("003")),   // 정정으로 0 → 안 셈
+      L("20261105", "g", "81100", 30, 0, E("009"))];   // 급여 아닌 판관비는 인원에 안 셈
+    const q = teamProfit(ps, "20261001", "20261130"), t = q.depts.find((d) => d.code === "0002")!;
+    expect([t.salary, t.sga, t.heads]).toEqual([350, 380, 1.5]);
+    expect(teamProfit(ps, "20261101", "20261130").depts[0]!.heads).toBe(1);
+    expect(teamProfit(ps, "20260901", "20261130").depts[0]!.heads).toBe(1);   // 급여 없는 9월은 0명
+    expect(teamProfit([...ps, L("20261105", "h", "80200", 10, 0, T1)], "20261001", "20261130").depts[0]!.heads).toBeNull();
+  });
   it("영업외 수익·비용은 부서별로 따로(이익에는 안 넣음)", () => {
     const q = teamProfit([...ls, L("20261108", "9", "92200", 0, 500, MG)], "20261101", "20261130");
     const mg = q.depts.find((d) => d.code === "0009")!, t1 = q.depts.find((d) => d.code === "0002")!;

@@ -15,9 +15,15 @@ const PROJECTS = [
 ];
 const VENDOR = { trade: "9100", name: "가상외주" };
 
-const j = (d, no, seq, acct, nm, dr, cr, t = "", tn = "", pj = "", dept = "") =>
+const j = (d, no, seq, acct, nm, dr, cr, t = "", tn = "", pj = "", dept = "", emp = "") =>
   ({ da_date: d, no_acct: String(no), sq_acttax2: String(seq), cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr,
-    cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "", nm_dept: dept });
+    cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "", nm_dept: dept, ...(emp ? { nm_emp: emp } : {}) });
+// 가상 직원(사원 코드만, 이름 없음): 부서·달 급여. 합 = 달 600만(예전과 같음). 월간 팀 표의 급여·인원·1인당 영업이익용.
+const STAFF = [
+  { emp: "[E01]", dept: "[0001]기획1팀", pay: 1.5 * M }, { emp: "[E02]", dept: "[0001]기획1팀", pay: 1.5 * M },
+  { emp: "[E03]", dept: "[0002]기획2팀", pay: 1 * M }, { emp: "[E04]", dept: "[0002]기획2팀", pay: 1 * M },
+  { emp: "[E05]", dept: "[0009]기획본부", pay: 1 * M },
+];
 
 /** 오늘(Date) → 확장 getAll 이 돌려주는 Captures 모양 { 이름: { label, parts: { 열쇠: { at, rows, info? } } } }. */
 export function makeCaptures(now = new Date()) {
@@ -42,7 +48,8 @@ export function makeCaptures(now = new Date()) {
       }
     });
     // 판관비(프로젝트 없음): 급여·임차료
-    rows.push(j(ymd(m, 20), no, seq++, "80200", "직원급여", 6 * M, 0), j(ymd(m, 20), no++, seq++, "10300", "보통예금", 0, 6 * M));
+    for (const e of STAFF) rows.push(j(ymd(m, 20), no, seq++, "80200", "직원급여", e.pay, 0, "", "", "", e.dept, e.emp));
+    rows.push(j(ymd(m, 20), no++, seq++, "10300", "보통예금", 0, 6 * M));
     rows.push(j(ymd(m, 1), no, seq++, "81900", "지급임차료", 1 * M, 0, "9200", "가상빌딩"), j(ymd(m, 1), no++, seq++, "10300", "보통예금", 0, 1 * M, "9200", "가상빌딩"));
     cash -= 7 * M;
     // 영업외수익(이자)

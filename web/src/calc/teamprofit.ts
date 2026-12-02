@@ -7,6 +7,16 @@ import type { JournalLine } from "./journal";
 import type { CheckResult } from "./checks";
 
 const EPS = 1e-6;
+/** 급여 계정: 직원급여(802). 예전 프로그램 salary_codes 80200. */
+const SALARY = /^802/;
+/** from~to(YYYYMMDD) 사이의 달 YYYYMM 목록. */
+function monthsBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  let y = +from.slice(0, 4), m = +from.slice(4, 6);
+  const end = to.slice(0, 6);
+  for (let i = 0; i < 240; i++) { const ym = `${y}${String(m).padStart(2, "0")}`; if (ym > end) break; out.push(ym); if (++m > 12) { m = 1; y++; } }
+  return out;
+}
 
 export interface DeptProfit {
   /** 부서 코드. 부서 칸이 빈 줄은 "". */
@@ -16,6 +26,11 @@ export interface DeptProfit {
   sgaProject: number;
   /** 영업외 수익·비용(이자·지원금 등). 이익(profit)에는 넣지 않고 따로 둔다. 경영관리 등 매출 없는 부서의 성과로 보인다(예전 프로그램, 사용자 2026-11-03·12-01). */
   nonOpIn: number; nonOpOut: number;
+  /** sga 가운데 급여(직원급여 802 계정). 예전 프로그램 부서비용.csv 의 급여 칸과 같은 계정(사용자 2026-11-03). */
+  salary: number;
+  /** 평균 인원 = 기간의 달마다 그 부서 급여(802) 전표에 나온 사원 코드 수(그 달 합이 0보다 큰 사람)의 평균. 급여 줄이 없는 달은 0명.
+   *  사원 코드 없는 급여 줄이 있는 달이 하나라도 있으면 null(모름, 0으로 치지 않음). 예전 프로그램과 같은 셈(convert_pl.build_dept). */
+  heads: number | null;
   /** revenue − cost − sga */
   profit: number;
 }
@@ -24,6 +39,8 @@ export interface TeamProfit { depts: DeptProfit[]; total: { revenue: number; cos
 export function teamProfit(lines: JournalLine[], from: string, to: string): TeamProfit {
   const by = new Map<string, DeptProfit>();
   const tot = { revenue: 0, cost: 0, sga: 0, profit: 0 };
+  // 인원: 부서 → 달 → 사원 코드 → 그 달 급여 합. 사원 코드 없는 급여 줄이 있는 부서·달은 nameless.
+  const pay = new Map<string, Map<string, Map<string, number>>>(), nameless = new Set<string>();
   for (const l of lines) {
     if (l.date < from || l.date > to) continue;
     const rev = isRevenue(l.account);
@@ -31,14 +48,28 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     if (!rev && sec !== "원가" && sec !== "판관비" && sec !== "영업외수익" && sec !== "영업외비용") continue;
     const code = l.deptCode ?? "";
     let d = by.get(code);
-    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, nonOpIn: 0, nonOpOut: 0, profit: 0 }; by.set(code, d); }
+    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, nonOpIn: 0, nonOpOut: 0, salary: 0, heads: null, profit: 0 }; by.set(code, d); }
     if (rev) { const v = l.credit - l.debit; d.revenue += v; tot.revenue += v; }
     else if (sec === "영업외수익") d.nonOpIn += l.credit - l.debit;
     else if (sec === "영업외비용") d.nonOpOut += l.debit - l.credit;
     else if (sec === "원가") { const v = l.debit - l.credit; d.cost += v; tot.cost += v; }
-    else { const v = l.debit - l.credit; d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v; }
+    else {
+      const v = l.debit - l.credit; d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v;
+      if (SALARY.test(l.account)) {
+        d.salary += v;
+        const ym = l.date.slice(0, 6);
+        if (!l.empCode) nameless.add(`${code}|${ym}`);
+        else { const byM = pay.get(code) ?? pay.set(code, new Map()).get(code)!; const e = byM.get(ym) ?? byM.set(ym, new Map()).get(ym)!; const k = l.empCode.replace(/^0+/, ""); e.set(k, (e.get(k) ?? 0) + v); }
+      }
+    }
   }
-  const depts = [...by.values()].map((d) => ({ ...d, profit: d.revenue - d.cost - d.sga + 0 }))
+  const months = monthsBetween(from, to);
+  const headsOf = (code: string): number | null => {
+    if (!months.length || months.some((ym) => nameless.has(`${code}|${ym}`))) return null;
+    const byM = pay.get(code);
+    return months.reduce((n, ym) => n + [...(byM?.get(ym)?.values() ?? [])].filter((v) => v > EPS).length, 0) / months.length;
+  };
+  const depts = [...by.values()].map((d) => ({ ...d, heads: headsOf(d.code), profit: d.revenue - d.cost - d.sga + 0 }))
     // 매출 있는 팀 먼저(매출 큰 순), 그다음 비용만 있는 부서, 부서 없음은 맨 끝
     .sort((a, b) => (a.code === "" ? 1 : 0) - (b.code === "" ? 1 : 0) || (b.revenue > EPS ? 1 : 0) - (a.revenue > EPS ? 1 : 0) || b.revenue - a.revenue || b.sga + b.cost - a.sga - a.cost);
   tot.profit = tot.revenue - tot.cost - tot.sga;
