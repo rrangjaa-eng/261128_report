@@ -25,6 +25,10 @@ describe("오늘 할 일(2026-12-01 시안)", () => {
     expect(h).toContain("11/28(토) 지남");
     expect(h).toContain('data-todo-done="a"');
     expect(h).toContain('data-tf="보고·세금"');
+    // 처음엔 오늘 할 것이 있는 분류(내 할 일), 다른 분류 줄은 안 보임
+    expect(h).toMatch(/data-tf="내 할 일" aria-pressed="true"/);
+    expect(h).not.toContain("원천세 납부");
+    expect(renderToday([{ id: "b", kind: "세금", title: "원천세 납부", due: "2026-12-10", acts: [] }], t, 0, "보고·세금")).toContain("원천세 납부");
     expect(renderToday([{ id: "c", kind: "점검", title: "거래처 잇기", acts: [{ label: "잇기", fix: "trades|x" }] }], t, 0, "all")).toContain('data-todo-fix="trades|x"');
     expect(renderToday([], t, 0, "all")).toContain("지금 할 일이 없습니다");
   });
