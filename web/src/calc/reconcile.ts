@@ -59,6 +59,19 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
   const reserved = new Set<string>();
   const candidates: RequestsVsPlan["candidates"] = {};
   const reqs = readRequests(payments, projects);
+  // 자금계획 지급 줄의 원전표(코드·일자·금액으로 하나 찾은 것)에 적힌 프로젝트 코드. 요청의 프로젝트 코드와 다르면 같은 거래처·같은 금액이어도 다른 건이다
+  // (실제 2026-12-02: 프로젝트가 다른데 이어진 것 4건). 원전표를 못 찾았거나 프로젝트 코드가 없으면 예전처럼 거래처코드·금액으로 본다.
+  const originProjects = new Map<string, Set<string>>();
+  if (lines.length) {
+    const byV = new Map<string, JournalLine[]>();
+    for (const l of lines) { const k = voucherKey(l); (byV.get(k) ?? byV.set(k, []).get(k)!).push(l); }
+    for (const k of linkPlanToJournal(plan.filter((x) => x.direction === "out"), lines)) {
+      if (k.status !== "하나") continue;
+      const ps = new Set((byV.get(k.vouchers[0]!) ?? []).map((l) => l.projectCode).filter((x): x is string => !!x));
+      if (ps.size) originProjects.set(k.planId, ps);
+    }
+  }
+  const sameProject = (q: Req, planId: string) => { const ps = originProjects.get(planId); return !ps || !q.projectCode || !!q.projectConflict || ps.has(q.projectCode); };
   // 본인이 고른 짝이 먼저 자리를 잡는다(그 자금계획 줄이 지금도 있고 방향이 지급일 때만).
   const pinned = new Set<string>();
   for (const q of reqs) {
@@ -70,7 +83,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
     if (pinned.has(q.payId)) continue;
     const t = resolveTrade(idx, q.partner);
     if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
-    const ps = t.status === "ok" ? plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && tradeKey(x.tradeCode) === t.code) : [];
+    const ps = t.status === "ok" ? plan.filter((x) => x.direction === "out" && !used.has(x.id) && x.amount === q.amount && tradeKey(x.tradeCode) === t.code && sameProject(q, x.id)) : [];
     if (ps.length > 1 || ps.some((p) => reserved.has(p.id))) { ambiguous.push(q.payId); ps.forEach((p) => reserved.add(p.id)); candidates[q.payId] = ps.map((p) => p.id); }
     else if (ps.length === 1) { used.add(ps[0]!.id); matched.push({ payId: q.payId, planId: ps[0]!.id }); }
     else requestsNotInPlan.push(q);
@@ -142,7 +155,10 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
   const candidates: Record<string, { key: string; date: string; voucher: string; amount: number }[]> = {};
   const reqs = readRequests(payments);
   // 요청을 등록하기 전에 나간 출금 전표는 그 요청의 지급이 아니다(같은 거래처에 같은 금액이 되풀이되면 앞선 달 전표와 짝지어지던 것, 실제 20건). 등록일을 모르면 그대로 본다.
-  const notBefore = (q: (typeof reqs)[number], m: { date: string }) => !q.reg || m.date >= q.reg;
+  const notBeforeReg = (q: (typeof reqs)[number], m: { date: string }) => !q.reg || m.date >= q.reg;
+  // 출금 전표에 프로젝트 코드가 적혀 있으면 요청의 프로젝트 코드가 그 안에 있어야 한다(같은 거래처·같은 금액이어도 다른 프로젝트 건이면 그 요청의 지급이 아니다.
+  // 실제 2026-12-02: 프로젝트가 다른데 이어진 것 8건, 그중 승인 전 1건이 「나간 것」으로 빠짐). 전표나 요청에 프로젝트 코드가 없으면 예전처럼 본다.
+  const notBefore = (q: (typeof reqs)[number], m: { date: string; projects: string[] }) => notBeforeReg(q, m) && (!q.projectCode || !!q.projectConflict || !m.projects.length || m.projects.includes(q.projectCode));
   // 본인이 고른 출금 전표가 먼저 자리를 잡는다(그 전표가 지금도 장부에 있을 때만).
   const pinned = new Set<string>();
   for (const q of reqs) {
@@ -246,14 +262,10 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
     rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${rp.ambiguous.length}건` : "",
     rj.ambiguous?.length ? `출금 전표 후보가 여럿인 요청 ${rj.ambiguous.length}건` : "",
     missingActual ? `실제 출금을 못 찾은 계획 ${missingActual}건` : "",
-    pa.unplanned.length ? `계획에 없던 실제 입출금 ${pa.unplanned.length}건` : "",
   ].filter(Boolean);
-  const diff = pa.actual.net - pa.planned.net;
-  if (pa.coveredFrom === null) {
-    return { id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조", status: parts.length ? "fail" : "ok",
-      detail: `${parts.length ? parts.join(", ") + "." : "모두 짝이 맞습니다."} 지난 자금계획 줄이 남아 있지 않아 계획 대비 실제는 견주지 않았습니다(위하고 자금계획은 지난 줄을 남기지 않음). 아직 안 나간 요청 ${rj.unpaid.length}건.` };
-  }
-  const tail = ` ${pa.coveredFrom.slice(4, 6)}/${pa.coveredFrom.slice(6, 8)}부터(자금계획 줄이 남아 있는 날) 순현금흐름 계획 ${pa.planned.net.toLocaleString("ko-KR")} · 실제 ${pa.actual.net.toLocaleString("ko-KR")}(차이 ${diff.toLocaleString("ko-KR")}). 아직 안 나간 요청 ${rj.unpaid.length}건.`;
+  // 「계획에 없던 실제 입출금」과 계획 대 실제 순현금흐름은 세지 않는다(2026-12-02 사용자 지적): 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로,
+  // 이미 출금된 건은 계획에 있었어도 「계획에 없던 것」으로 보인다. 남아 있는 지난 계획 줄(아직 안 끝난 것)만 알린다.
+  const tail = ` 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로 이미 끝난 입출금은 계획과 견주지 않습니다. 아직 안 나간 요청 ${rj.unpaid.length}건.`;
   return {
     id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조",
     status: parts.length ? "fail" : "ok",

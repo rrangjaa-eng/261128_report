@@ -46,6 +46,15 @@ describe("요청서 금액과 원장 금액이 다를 때", () => {
     expect(requestsVsPlan([req("9")], pl, buy("P2"))).toMatchObject({ matched: [], amountDiff: {} });
     expect(requestsVsPlan([req("9"), req("10")], pl, buy("P1"))).toMatchObject({ matched: [], amountDiff: {} });
   });
+  it("금액이 같아도 원전표의 프로젝트 코드가 요청과 다르면 잇지 않는다(2026-12-02 실측 4건). 원전표를 못 찾으면 거래처코드·금액으로 잇는다", () => {
+    const same = { ...req("9"), 금액: "1,100" };
+    expect(requestsVsPlan([same], pl, buy("P1")).matched).toEqual([{ payId: "pay:9", planId: "plan:0" }]);
+    const other = requestsVsPlan([same], pl, buy("P2"));
+    expect(other.matched).toEqual([]);
+    expect(other.requestsNotInPlan.map((q) => q.payId)).toEqual(["pay:9"]);
+    expect(other.planNotInRequests).toEqual(["plan:0"]);
+    expect(requestsVsPlan([same], pl, [L("20261001", "1", "25300", 0, 5, "사", code)]).matched).toEqual([{ payId: "pay:9", planId: "plan:0" }]);
+  });
 });
 
 const lines = [
@@ -104,7 +113,14 @@ describe("맞추기 규칙 점검(2026-12-02)", () => {
     expect(r).toMatchObject({ coveredFrom: null, unplanned: [], items: [] });
     const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, r);
     expect(c.status).toBe("ok");
-    expect(c.detail).toMatch(/지난 자금계획 줄이 남아 있지 않아/);
+    expect(c.detail).toMatch(/입출금이 끝난 줄을 목록에서 지우므로/);
+  });
+  it("이미 끝난 입출금은 「계획에 없던 것」으로 알리지 않는다(자금계획은 끝난 줄을 지움)", () => {
+    const r = planVsActual(plan, lines, "20261101", "20261130");
+    expect(r.unplanned).toHaveLength(1);
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, { ...r, items: [] });
+    expect(c.status).toBe("ok");
+    expect(c.detail).not.toMatch(/계획에 없던/);
   });
 });
 
@@ -152,9 +168,14 @@ describe("후보가 여럿이면 맞추지 않음", () => {
   });
   it("프로젝트 코드가 같은 전표가 하나면 날짜보다 먼저 그것으로 정한다. 둘 다 같은 코드면 정하지 않는다", () => {
     const VP = (d: string, v: string, pj: string) => V(d, v).map((l, i) => (i === 0 ? { ...l, projectCode: pj } : l));
-    const r = requestsVsJournal([P("1", "2026-11-08")], [...VP("20261106", "1", "P1"), ...VP("20261108", "8", "P2")], "20261130");
+    const r = requestsVsJournal([P("1", "2026-11-08")], [...VP("20261106", "1", "P1"), ...V("20261108", "8")], "20261130");
     expect(r.paid).toEqual([{ payId: "pay:1", date: "20261106", voucher: "1" }]);
     expect(r).toMatchObject({ byProject: ["pay:1"], byDate: [], ambiguous: [] });
+    // 프로젝트 코드가 다른 전표는 같은 거래처·같은 금액이어도 이 요청의 지급이 아니다(2026-12-02 실측 8건).
+    const other = requestsVsJournal([P("1", "2026-11-08")], VP("20261108", "8", "P2"), "20261130");
+    expect(other).toMatchObject({ paid: [], unpaid: ["pay:1"], ambiguous: [] });
+    const one = requestsVsJournal([P("1", "2026-11-08")], [...VP("20261106", "1", "P1"), ...VP("20261108", "8", "P2")], "20261130");
+    expect(one.paid).toEqual([{ payId: "pay:1", date: "20261106", voucher: "1" }]);
     const both = requestsVsJournal([P("1", "")], [...VP("20261106", "1", "P1"), ...VP("20261108", "8", "P1")], "20261130");
     expect(both).toMatchObject({ paid: [], byProject: [], ambiguous: ["pay:1"] });
   });
