@@ -169,3 +169,11 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   #cost-ev > section { margin-top: 6px; }
 }
 @media print { .cost-t tbody tr { display: table-row !important; } }
+
+/* ── 결산·세금: 긴 묶음은 쪽으로 나눈다(closing/blockPager.ts). 숨김은 data-pg-off 로만 ── */
+[data-pg-off] { display: none !important; }
+.csec-pager { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.csec-pager .csec-pager-gap { flex: 1 1 auto; }
+.closing .csec[hidden] + .csec-pager { display: none; }
+@media (min-width: 861px) { .closing .sec-next { margin: 10px 0 0; padding-top: 8px; } }
+@media print { [data-pg-off] { display: revert !important; } .csec-pager { display: none; } }

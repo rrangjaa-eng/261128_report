@@ -6,7 +6,7 @@
 화면: web/index.html, web/src/shell.ts, web/src/main.ts, web/src/view.ts, web/src/secTabs.ts, web/src/proof.ts,
 web/src/report/views.ts, web/src/report/ownPage.ts, web/src/report/filterTable.ts, web/src/calc/stagesView.ts,
 web/src/costs/ui.ts, web/src/transfer/ui.ts, web/src/closing/view.ts, web/src/closing/ui.ts,
-web/src/styles/20-layout.css, web/src/styles/08-own-tables.css
+web/src/styles/20-layout.css, web/src/styles/08-own-tables.css, web/src/closing/blockPager.ts, web/src/report/ownPage.ts
 
 방법: 버킷 백업(실제 자료)을 로컬 빌드에 물려 Chromium 으로 21개 주소 + 화면 안 탭 = 34개 화면을 1280×800·1920×1080·390×844 에서 재었다
 (메뉴 이름·화면 제목·머리 높이·첫 내용 위치·표 줄 높이·쪽 스크롤·화면 안 스크롤·가로 넘침·NaN 같은 글자·콘솔 오류). 결산·세금은 단계 7개 × 묶음 탭 = 49칸을 따로 재었다.
@@ -36,9 +36,14 @@ web/src/styles/20-layout.css, web/src/styles/08-own-tables.css
 - [x] 손익·프로젝트 › 비용표: 쪽으로 나눔, 「비용 합계」는 늘 아래에. 숫자를 눌러 근거를 열면 근거 표만 보임(닫기로 되돌아감). 인쇄는 모든 줄. 근거: 넘침 1,522 → 0, 근거 연 뒤에도 0.
 - [x] 사용자 디자인 결정(#fafafa·짙은 왼쪽 메뉴 152px·괘선·Pretendard 하나·위쪽 큰 카드 없음·쪽 스크롤 없음)은 그대로. 근거: 34개 화면 쪽 스크롤 0, 새 색·서체 없음(색·선은 19-ink-line.css 를 안 건드림).
 
+## 2차(사용자 「결산 18칸도 고친 뒤 머지」, 「모두 고르기를 선택하면 체크가 풀리잖아」)
+
+- [x] 결산·세금 49칸 가운데 스크롤되던 18칸: 묶음이 화면보다 길면 쪽으로 나눔(표는 줄, 목록은 항목, 입력 칸은 칸 단위, 합친 칸은 한 덩어리, 접힌 칸을 열면 다시 나눔). 「다음: …」 단추는 쪽 줄 오른쪽. 휴대폰·인쇄는 나누지 않음. 근거: 실제 자료로 49칸 1280×800·1920×1080 넘침 0, 쪽마다 넘침 0, 창 크기 바꾼 뒤에도 0.
+- [x] 자료 수집 › 점검 「모두 고르기」·건별 체크가 누르자마자 풀림(오른쪽 칸 안의 입력에도 오른쪽 칸을 다시 그렸음). 근거: 걸린 건이 있는 점검 줄을 모두 실제로 눌러 고른 건수 = 전체 건수, 쪽을 넘겨도 유지. 「모두 고르기」는 이 화면에만 있음(코드 검색).
+- [x] 점검 오른쪽 칸: 건별 표가 길면 쪽으로. 근거: 점검 줄마다 눌러 넘침 98·94px → 0(1280), 1920 은 12줄 모두 0.
+
 ## 남은 것(이번에 안 고침)
 
-- [x] 결산·세금 49칸 가운데 18칸은 표·글이 길어 묶음 안에서 스크롤된다(예: 현금흐름표, 처분계산서, 세무조정). 위쪽은 269 → 226px 로 줄였고 둘째 줄 계산식은 옆으로 붙였지만 긴 재무제표를 쪽으로 자르는 것은 사용자 판단이 필요해 그대로 두고 보고함. 근거: 49칸 측정값.
 - [x] 보고서 4종(대표 주간·월간·연간, 경영관리)은 종이 양식이라 스크롤 그대로(PR 153 때 제외). 근거: 사용자 결정.
 - [x] 비용표는 달 칸이 많아 1280 에서 옆으로 넘겨 본다(전부터 그대로). 근거: 측정.
 

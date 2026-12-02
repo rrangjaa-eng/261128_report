@@ -1,6 +1,7 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import { pageList, secTabs } from "../secTabs";
+import { watchBlocks } from "./blockPager";
 import { logEstimate, type EstimateLog } from "./remaining";
 import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
@@ -148,6 +149,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const nav = cp.querySelector<HTMLElement>(".subnav"), on = cp.querySelector<HTMLElement>('.sub-btn[aria-pressed="true"]');
     if (nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.offsetLeft - nav.offsetLeft - 8); // 좁은 화면: 고른 묶음 이름이 보이게
     cp.querySelector<HTMLElement>(`[data-sec-body="${id}"]`)?.scrollTo?.(0, 0);
+    repage();
   };
   const pick = (p: Part) => {
     part = p;
@@ -155,6 +157,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     el.querySelectorAll<HTMLButtonElement>("button[data-part]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.part === part)));
     el.querySelector<HTMLElement>(".cdetail")?.closest(".fit-scroll")?.scrollTo?.(0, 0);
     requestAnimationFrame(showStep);
+    repage();
   };
   /** 휴대폰: 가로로 늘어선 단계 목록에서 고른 단계가 보이게. */
   const showStep = () => { const nav = el.querySelector<HTMLElement>(".csteps"), b = nav?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (nav && b && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - nav.offsetLeft - 8; };
@@ -165,6 +168,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const b = cp ? Array.from(cp.querySelectorAll<HTMLButtonElement>(".subnav .sub-btn")).find((x) => x.dataset.sec === name || x.textContent?.trim() === name) : null;
     if (cp && b) pickSec(cp, b.dataset.sec!);
   };
+  /** 긴 묶음을 쪽으로(화면 안 스크롤 없애기). 그린 뒤·단계나 묶음을 바꾼 뒤에 부른다. */
+  const repage = watchBlocks(el);
   let firstSec = partOf(location.hash) ? secOf(location.hash) : null;   // 처음 열 때 주소에 묶음이 있으면 첫 그리기 뒤 한 번
   addEventListener("hashchange", () => { const p = partOf(location.hash); if (!p) return; pick(p); const s = secOf(location.hash); if (s) goSec(p, s); });
   let taxesM: TaxesModel | null = null;
@@ -219,6 +224,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     if (firstSec) { goSec(part, firstSec); firstSec = null; }
     requestAnimationFrame(showStep);
+    repage();
     const answers = answersFor(stored, m.st.year);
     all().filter((d) => d.dataset.key).forEach((d) => { if (openKeys.has(d.dataset.key!)) d.open = true; });
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
