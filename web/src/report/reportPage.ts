@@ -124,8 +124,11 @@ export function accuracyNote(m: ReportModel, log: FcLog): string {
 <p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 그 날짜가 오면 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치). 장부 숫자는 바꾸지 않습니다.</p></details>`;
 }
 
-/** 「고친 것」 목록(화면에만): 원래 값·고친 값·상태·되돌리기. */
-export function editsList(base: ReportModel, edits: Edits): string {
+/** 「고친 것」 목록(화면에만): 보고서 위 [고친 것 N] 단추로 여는 오른쪽 서랍. 한 칸에 한 줄, 같은 보고 줄은 묶고,
+ *  손볼 것(원자료 바뀜·자료에 없음)을 먼저. 서랍보다 길면 서랍 안에서만 구른다(머리줄 고정). 2026-12-02 사용자 「한 페이지에 다 들어오게」. */
+const STATE_ORDER: Record<string, number> = { "자료에 없음": 0, "원자료 바뀜": 1, "적용": 2 };
+const KIND_ORDER: EditKind[] = ["pay", "req", "ar", "inv", "proj"];
+export function editsList(base: ReportModel, edits: Edits, open = false): string {
   const st = editStatus(base, edits);
   if (!st.length) return "";
   const show = (kind: EditKind, field: string, v: Val) => {
@@ -137,9 +140,26 @@ export function editsList(base: ReportModel, edits: Edits): string {
     if (t === "team") return esc(base.teams.find((x) => x.id === v)?.name ?? String(v));
     return esc(String(v));
   };
+  const fieldAt = (kind: EditKind, field: string) => FIELDS[kind].fields.findIndex((f) => f.field === field);
   const label = (kind: EditKind, field: string) => FIELDS[kind].fields.find((f) => f.field === field)?.label ?? field;
-  const rows = st.map((x) => `<tr class="${x.state === "적용" ? "" : "warn-row"}"><td>${FIELDS[x.edit.kind].title}<span class="sub">${esc(x.label || x.edit.key)}</span></td><td>${label(x.edit.kind, x.edit.field)}</td><td class="n">${show(x.edit.kind, x.edit.field, x.edit.orig)}${x.state === "원자료 바뀜" ? `<span class="sub warn">지금 원자료 ${show(x.edit.kind, x.edit.field, x.now)}</span>` : ""}</td><td class="n">${show(x.edit.kind, x.edit.field, x.edit.value)}</td><td>${x.state === "적용" ? "적용" : `<span class="warn">${x.state}</span>`}</td><td><button type="button" class="tool-btn" data-undo="${esc(x.id)}">되돌리기</button></td></tr>`);
-  return `<section class="block report-edits no-print" aria-label="고친 것"><h2>대표 보고에서 고친 것 ${st.length}건</h2><div class="tw"><table><thead><tr><th>줄</th><th>칸</th><th class="n">원래 값</th><th class="n">고친 값</th><th>상태</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
+  // 보고 줄 하나(kind+key)로 묶는다. 묶음 순서: 손볼 것 먼저 → 종류 → 줄 이름.
+  const groups = new Map<string, typeof st>();
+  for (const x of st) { const g = `${x.edit.kind}|${x.edit.key}`; groups.set(g, [...(groups.get(g) ?? []), x]); }
+  const worst = (xs: typeof st) => Math.min(...xs.map((x) => STATE_ORDER[x.state] ?? 2));
+  const list = [...groups.values()].map((xs) => xs.sort((a, b) => fieldAt(a.edit.kind, a.edit.field) - fieldAt(b.edit.kind, b.edit.field)))
+    .sort((a, b) => worst(a) - worst(b) || KIND_ORDER.indexOf(a[0]!.edit.kind) - KIND_ORDER.indexOf(b[0]!.edit.kind) || (a[0]!.label || a[0]!.edit.key).localeCompare(b[0]!.label || b[0]!.edit.key, "ko"));
+  const rows = list.flatMap((xs) => xs.map((x, i) => {
+    const name = x.label || x.edit.key;
+    const head = i ? "" : `<td class="ed-row" rowspan="${xs.length}"><span class="ed-kind">${FIELDS[x.edit.kind].title}</span><span class="ed-name" title="${esc(name)}">${esc(name)}</span></td>`;
+    const o = show(x.edit.kind, x.edit.field, x.edit.orig), v = show(x.edit.kind, x.edit.field, x.edit.value), f = label(x.edit.kind, x.edit.field);
+    // 상태는 손볼 것만 적는다(모두 「적용」이면 칸만 차지). 원자료가 바뀌면 지금 원자료 값을 원래 값 밑에.
+    const now = x.state === "원자료 바뀜" ? `<span class="sub warn">지금 ${show(x.edit.kind, x.edit.field, x.now)}</span>` : "";
+    const state = x.state === "적용" ? "" : `<span class="sub warn">${x.state}</span>`;
+    return `<tr class="${x.state === "적용" ? "" : "warn-row"}${i ? "" : " ed-first"}">${head}<td class="ed-f" title="${f}">${f}</td><td class="n ed-v" title="${o.replace(/<[^>]+>/g, "")}">${o}${now}</td><td class="n ed-v" title="${v.replace(/<[^>]+>/g, "")}"><b>${v}</b><span class="sub ed-was">원래 ${o}</span>${x.state === "원자료 바뀜" ? `<span class="sub warn ed-was">지금 ${show(x.edit.kind, x.edit.field, x.now)}</span>` : ""}${state}</td><td class="ed-a"><button type="button" class="btn sm" data-undo="${esc(x.id)}" aria-label="되돌리기: ${esc(name)} ${f}">되돌리기</button></td></tr>`;
+  }));
+  const bad = st.filter((x) => x.state !== "적용").length;
+  const sum = `<p class="meta ed-sum">${list.length}줄 ${st.length}칸${bad ? ` · <span class="warn">손볼 것 ${bad}칸</span>(맨 위)` : " · 모두 적용"}. 원자료는 그대로 두고 대표 보고에만 씁니다. 되돌리면 원래 값으로 돌아갑니다.</p>`;
+  return `<aside class="drawer proof ed-drawer no-print${open ? " open" : ""}" id="ed-drawer" aria-hidden="${!open}" aria-label="고친 것"><div class="drawer-h"><h2>대표 보고에서 고친 것 ${st.length}칸</h2><button type="button" class="btn sm" data-edits-close>닫기</button></div><div class="drawer-b">${sum}<table class="ed-tbl"><thead><tr><th>줄</th><th>칸</th><th class="n">원래 값</th><th class="n">고친 값</th><th class="ed-a" aria-label="되돌리기"></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></aside>`;
 }
 
 /** 줄 하나를 고치는 입력 창. */
@@ -190,7 +210,7 @@ export function renderReportList(rows: ReportRow[]): string {
 
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
  *  기간 고르기는 칸 하나(◀▶는 그 칸의 옆 기간으로). 인쇄할 때는 모두 숨는다. */
-export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; state: string; link?: string; edit?: boolean | null; printId?: string | null }
+export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; state: string; link?: string; edit?: boolean | null; printId?: string | null; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
 export function reportBar(o: BarOpts): string {
   const base = o.tab === "report" ? "대표 보고" : "경영관리 보고";
   const seg = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${SCREENS.map(([k, l]) => `<a href="#${o.tab}/${k}" aria-pressed="${k === o.screen}">${l}</a>`).join("")}</div>`;
@@ -201,8 +221,9 @@ export function reportBar(o: BarOpts): string {
     ? `<div class="rv-step"><button type="button" class="rv-btn" data-step="${o.periodId}|${older ?? ""}" aria-label="이전 기간"${older == null ? " disabled" : ""}>◀<span class="t"> 이전</span></button><label class="rv-per"><select id="${o.periodId}" aria-label="보고 기간"${opts.length < 2 ? " disabled" : ""}>${opts.map((x) => `<option value="${esc(x.value)}"${x.value === (o.sel ?? "") ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label><button type="button" class="rv-btn" data-step="${o.periodId}|${newer ?? ""}" aria-label="다음 기간"${newer == null ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`
     : "";
   const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
+  const eds = o.edits ? `<button type="button" class="rv-btn" data-edits-open aria-haspopup="dialog" title="대표 보고에서 고친 것 ${o.edits}칸 보기">고친 것<span class="w"> 보기</span> <b>${o.edits}</b></button>` : "";
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">PDF·인쇄</button>` : "";
-  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s">${o.state}</span>${o.link ?? ""}<span class="sp"></span>${edit}${print}</div></div>`;
+  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s">${o.state}</span>${o.link ?? ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
 }
 /** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
 const docTitle = (root: ParentNode) => root.querySelector(".kdoc-title")?.textContent?.trim() || null;
@@ -220,6 +241,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let loaded = false;
   let edits: Edits = {};
   let editing = false;
+  let editsOpen = false;   // 「고친 것」 서랍(다시 그려도 열린 채로)
   let lastRaw: ReportModel | null = null;
   let lastMgmt: { rec: { ok: boolean }[] } | null = null;   // 마지막으로 그린 경영관리 보고(인쇄 기록용)   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
 
@@ -297,11 +319,14 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
     const miss = data.missing.length ? `<p class="meta no-print report-miss">계산에 빠진 것 ${data.missing.length}가지는 <a href="#own">본인 확인표</a> 맨 위에 있습니다.</p>` : "";
     const fc = r.screen === "week" ? accuracyNote(m, fclog) : "";
-    const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다.</p>` : "";
+    const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 위 「고친 것」 단추로 한눈에 봅니다.</p>` : "";
+    const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
+    if (!nEdits) editsOpen = false;
     const ed = raw.past ? false : editing;
     const state = raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
-    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print" });
-    el.innerHTML = `${bar}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print", edits: nEdits });
+    el.innerHTML = `${bar}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    el.querySelector("[data-edits-open]")?.setAttribute("aria-expanded", String(editsOpen));
     document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -403,6 +428,16 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     dlg.querySelector<HTMLElement>("input,select")?.focus();
   }
 
+  /** 「고친 것」 서랍 열고 닫기(다시 그리지 않고). */
+  function showEdits() {
+    const d = el.querySelector<HTMLElement>("#ed-drawer");
+    if (!d) { editsOpen = false; return; }
+    d.classList.toggle("open", editsOpen); d.setAttribute("aria-hidden", String(!editsOpen));
+    el.querySelector("[data-edits-open]")?.setAttribute("aria-expanded", String(editsOpen));
+    if (editsOpen) d.querySelector<HTMLElement>("[data-edits-close]")?.focus();
+  }
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && editsOpen && !el.querySelector("dialog[open]")) { editsOpen = false; showEdits(); } });
+  addEventListener("hashchange", () => { if (editsOpen) editsOpen = false; });
   // ◀▶: 기간 칸을 옆 기간으로 바꾸고 바꾼 것처럼 알린다(아래 change 처리로 주소가 바뀜).
   const stepClick = (root: HTMLElement) => root.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-step]");
@@ -423,6 +458,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     }
     if (t.id === "report-reprint") { print(); return; }   // 인쇄본·지난 달: 기록은 그대로 두고 인쇄만
     if (t.id === "report-edit") { editing = !editing; draw(); return; }
+    if (t.closest("[data-edits-open]")) { editsOpen = !editsOpen; showEdits(); return; }
+    if (t.closest("[data-edits-close]")) { editsOpen = false; showEdits(); return; }
     const undo = t.closest<HTMLElement>("[data-undo]")?.dataset.undo;
     if (undo) { const next = { ...edits }; delete next[undo]; await saveEdits(next); return; }
     if (!editing) return;

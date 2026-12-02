@@ -86,6 +86,24 @@ describe("대표 보고 고친 값", () => {
     expect(editsList(gone, e)).toContain("자료에 없음");
   });
 
+  it("「고친 것」 서랍: 같은 줄은 한 묶음, 손볼 것이 맨 위, 상태는 손볼 것만, 닫힌 채로 시작", () => {
+    const m = model();
+    const [a, b] = [m.payouts[0]!, m.payouts[1]!];
+    let e = setRow(m, {}, "pay", a.key!, { amount: a.amount + 1, what: "고친 내용" }, now);
+    e = setRow(m, e, "pay", b.key!, { amount: b.amount + 2 }, now);
+    const changed = model(); changed.payouts[1]!.amount += 10;   // b 의 원자료가 바뀜
+    const html = editsList(changed, e);
+    expect(html).toContain('id="ed-drawer"');
+    expect(html).not.toContain("drawer proof ed-drawer no-print open");
+    expect(editsList(changed, e, true)).toContain("ed-drawer no-print open");
+    expect((html.match(/<tr class="[^"]*ed-first/g) ?? []).length).toBe(2);   // 줄 2개
+    expect((html.match(/data-undo=/g) ?? []).length).toBe(3);                 // 칸 3개, 칸마다 되돌리기
+    expect(html.indexOf("원자료 바뀜")).toBeLessThan(html.indexOf("고친 내용"));   // 손볼 것(b) 먼저
+    expect(html).not.toContain(">적용<");                                     // 「적용」은 적지 않음
+    expect(html).toContain("손볼 것 1칸");
+    expect(editsList(m, {})).toBe("");
+  });
+
   it("열쇠가 없는 줄은 고칠 수 없다(data-edit 없음)", () => {
     const m = makeSample();   // 열쇠 없음
     expect(renderCeoWeek(m, { added: new Set() })).not.toContain(`data-edit="pay|`);

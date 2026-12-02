@@ -85,3 +85,12 @@
 .kdoc .grid td.cl.full ~ td { white-space: nowrap; }
 /* 모든 보고 표에 같은 줄임표(점검 2026-12-02). 이름 아래 작은 글(코드·출처)과 근거 펼치기는 줄바꿈되게. */
 .kdoc .grid td.pj > .sub, .kdoc .grid td.cl > .sub, .kdoc .grid td.pj > details, .kdoc .grid td.cl > details { white-space: normal; }
+/* 좁은 PC(861~1100px): 「고친 것」 단추가 늘어 PDF·인쇄가 둘째 줄로 밀리지 않게 조작 줄을 조금 줄인다. */
+@media screen and (min-width: 861px) and (max-width: 1100px) {
+  .rv-bar { column-gap: 6px; }
+  .rv-bar .rv-ctl .seg a { padding: 0 8px; }
+  .rv-bar .rv-step .rv-btn { width: 26px; }
+  .rv-bar .rv-per select { max-width: 130px; }
+  .rv-bar .rv-state .s { min-width: 28px; }
+  .rv-bar .rv-btn[data-edits-open] { padding: 0 6px; }
+}

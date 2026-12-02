@@ -68,3 +68,38 @@
 @media print { .fix-btn, .fix-dialog { display: none !important; } }
 @media print { .report-edits, .ed-dialog, .report-edit-tip, sup.ed { display: none !important; } .report-doc.editing tr[data-edit] { outline: 0; } }
 
+/* 「고친 것」 서랍(2026-12-02): 보고서 위 [고친 것 N] 단추 → 오른쪽 서랍(근거 서랍과 같은 너비, 본문 위에 겹침).
+   한 칸에 한 줄(30px 안팎), 같은 보고 줄은 왼쪽 칸 하나로 묶음. 상태는 손볼 것만 적음. 서랍보다 길면 서랍 안에서만 구르고 머리줄은 고정. */
+.rv-btn[data-edits-open] b { font-weight: 700; margin-left: 2px; }
+.rv-btn[data-edits-open] .w { display: none; }
+
+.rv-btn[data-edits-open][aria-expanded="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.ed-drawer .drawer-b { padding: 0 18px 16px; }
+.ed-sum { margin: 10px 0 8px; font-size: 13px; }
+.ed-sum .warn { color: var(--warn); font-weight: 600; }
+.ed-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.ed-tbl th { position: sticky; top: 0; z-index: 1; background: var(--paper); text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
+.ed-tbl td { padding: 2px 8px; height: 30px; border-bottom: 1px solid var(--line); vertical-align: middle; line-height: 1.3; }
+.ed-tbl .n { text-align: right; }
+.ed-tbl th:nth-child(1) { width: 25%; } .ed-tbl th:nth-child(2) { width: 23%; } .ed-tbl th:nth-child(3), .ed-tbl th:nth-child(4) { width: 26%; } .ed-tbl th:nth-child(5) { width: 78px; }
+.ed-tbl tr.ed-first > td { border-top: 1px solid var(--rule); }
+.ed-tbl .ed-row { vertical-align: top; padding-top: 6px; border-bottom-color: var(--rule); }
+.ed-tbl .ed-kind { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-tbl .ed-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-tbl .ed-f, .ed-tbl .ed-v { word-break: keep-all; overflow-wrap: anywhere; }
+.ed-tbl .ed-name { display: block; font-weight: 600; }
+.ed-tbl .ed-v b { font-weight: 700; }
+.ed-tbl .sub { display: block; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.ed-tbl .sub.warn { color: var(--warn); font-weight: 600; }
+.ed-tbl tr.warn-row td:not(.ed-row) { background: #fbf6ee; }
+.ed-tbl .ed-a { text-align: right; padding-right: 0; }
+.ed-tbl .ed-a .btn { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; }
+.ed-tbl .ed-was { display: none; }
+/* 휴대폰: 원래 값 칸을 빼고 고친 값 밑에 「원래 …」로(숫자가 겹치지 않게). */
+@media (max-width: 600px) {
+  .ed-drawer .drawer-b { padding: 0 12px 16px; }
+  .ed-tbl th:nth-child(1) { width: 28%; } .ed-tbl th:nth-child(2) { width: 22%; } .ed-tbl th:nth-child(3) { display: none; } .ed-tbl th:nth-child(4) { width: auto; } .ed-tbl th:nth-child(5) { width: 68px; }
+  .ed-tbl td:nth-last-child(3) { display: none; }
+  .ed-tbl .ed-was { display: block; }
+  .ed-tbl td { padding: 3px 6px; }
+}
