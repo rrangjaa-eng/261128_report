@@ -254,3 +254,10 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   main td a, main .sum-h > a, main li a { padding-top: 5px; padding-bottom: 5px; }
   main .ft-sort { min-width: 24px; }
 }
+/* 휴대폰 팀장 보고 「보고 요약」 상자(실적·연 목표·달성률): 요약 상자 규칙(td.n 오른쪽)과 쌓기 규칙이 겹쳐 「실적」「연 목표」가 한 자리에 포개졌다.
+   줄 이름 → 실적 → 연 목표를 왼쪽에 차례로, 달성률은 오른쪽에. */
+@media screen and (max-width: 860px) {
+  .kdoc .gist-box table.grid.stack > tbody > tr > td:first-child { grid-column: 1; grid-row: 1; }
+  .kdoc .gist-box table.grid.stack > tbody > tr > td.n:not(.key) { grid-column: 1; grid-row: auto; font-size: 14px; }
+  .kdoc .gist-box table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+}
