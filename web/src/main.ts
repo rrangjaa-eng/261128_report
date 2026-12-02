@@ -180,9 +180,11 @@ watchFit(MENUS.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["오늘 할 일", "#today"], ["업무일지", "#log"], ["일지 적기", "#log/write"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
+  const screens: FindItem[] = ([["오늘 할 일", "#today"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
+  // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
+  screens.splice(2, 0, { kind: "기능", title: "일지 적기", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
   const fns: FindItem[] = ([["거래처 잇기", "자료 수집 › 점검", "#data/checks"], ["프로젝트 잇기", "자료 수집 › 점검", "#data/checks"], ["자금계획 짝 고르기", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
     ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 매출·이익", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`],

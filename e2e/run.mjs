@@ -176,6 +176,18 @@ async function navChecks(page, log, vp) {
     const h = await page.evaluate(() => location.hash);
     if (!/^#(own\/chk-|data\/checks)/.test(h)) problems.push(`찾기 뒤 주소 ${h}`);
   });
+  await step(`이동 · ${vp.name} · 찾기 「일지 적기」는 팝업`, page, log, async (problems) => {
+    await go("#money");
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("일지 적기"); await page.waitForTimeout(150);
+    const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
+    if (!first.includes("일지 적기")) problems.push(`첫 결과가 「${first}」`);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    const r = await page.evaluate(() => ({ h: location.hash, open: document.getElementById("log-drawer")?.classList.contains("open") ?? false, form: !!document.querySelector("#log-drawer-body #wl-form") }));
+    if (r.h !== "#money") problems.push(`찾기 뒤 주소 ${r.h} (화면 그대로여야 함)`);
+    if (!r.open || !r.form) problems.push(`일지 팝업이 안 열림 open=${r.open} form=${r.form}`);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
