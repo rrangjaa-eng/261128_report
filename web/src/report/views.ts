@@ -176,29 +176,39 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
+  const rowActs = (r: Record<string, unknown>) => !!(r._fix || r._undo || r._seen || r._collect || r._upload || r._look || r._todo);
   const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", amounts: "금액 확인", seen: "내용 보고 확인" };
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";
     const heads = Object.keys(rs[0]).filter((h) => !h.startsWith("_"));
     const numCol = (h: string) => rs.every((r) => typeof r[h] === "number");
-    const act = rs.some((r) => r._fix || r._undo);
+    // 처리 단추(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 고치기·보기·확인함·할 일로·지금 모으기·파일 올리기. 줄마다 그 자리에서.
+    const act = rs.some(rowActs);
+    const many = rs.filter((r) => r._seen).length >= 2;
     const btn = (r: (typeof rs)[number]) => {
+      const out: string[] = [];
+      if (many && r._seen) out.push(`<input type="checkbox" class="seen-pick" aria-label="고르기" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">`);
       const [kind, ...k] = String(r._fix ?? r._undo ?? "").split("|");
-      if (!kind) return "<td></td>";
-      const key = esc(k.join("|"));
-      return r._undo ? `<td><button type="button" class="fix-btn" data-undo="${esc(kind)}" data-key="${key}">되돌리기</button></td>`
-        : `<td><button type="button" class="fix-btn" data-fix="${esc(kind)}" data-key="${key}">${FIX_LABEL[kind] ?? "고치기"}</button></td>`;
+      if (kind) out.push(r._undo ? `<button type="button" class="fix-btn" data-undo="${esc(kind)}" data-key="${esc(k.join("|"))}">되돌리기</button>`
+        : `<button type="button" class="fix-btn pri" data-fix="${esc(kind)}" data-key="${esc(k.join("|"))}">${FIX_LABEL[kind] ?? "고치기"}</button>`);
+      if (r._upload) out.push(`<label class="fix-btn pri">파일 올리기<input type="file" hidden multiple accept=".xlsx,.xls,.csv" data-upload="${esc(String(r._upload))}"></label>`);
+      if (r._collect) out.push(`<button type="button" class="fix-btn pri" data-collect="1">지금 모으기</button>`);
+      if (r._look) out.push(`<button type="button" class="fix-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""}>보기</button>`);
+      if (r._seen) out.push(`<button type="button" class="fix-btn" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">확인함</button>`);
+      if (r._todo) out.push(`<button type="button" class="fix-btn" data-todo="${esc(String(r._todo))}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">할 일로</button>`);
+      return `<td class="c-act"><div class="acts">${out.join("")}</div></td>`;
     };
-    const fixable = rs.filter((r) => r._fix).length;
-    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 직접 고칠 수 있음 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary><div class="check-rows">${table([...(act ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h))], rs.map((r) => `<tr>${act ? btn(r) : ""}${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
+    const fixable = rs.filter(rowActs).length;
+    const bar = many ? `<div class="seen-bar"><label><input type="checkbox" class="seen-pick-all"> 모두 고르기</label><button type="button" class="fix-btn" data-seen-many disabled>고른 것 확인함</button><span class="meta">확인함은 장부를 바꾸지 않고 점검에서만 내립니다. 「직접 정한 것」에서 되돌립니다.</span></div>` : "";
+    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 바로 처리 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary>${bar}<div class="check-rows">${table([...(act ? ["처리"] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h))], rs.map((r) => `<tr>${act ? btn(r) : ""}${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
   };
   // 점검 한 줄: 상태·항목·내용·걸린 건. 「건별로 보기」는 바로 아래 줄(.ft-sub)에 그대로 둔다.
   const checkTr = (c: (typeof m.checks)[number]) => {
-    const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = (c.rows ?? []).filter((r) => r._fix).length;
+    const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = mine ? 0 : (c.rows ?? []).filter(rowActs).length;
     const k = [c.status, ...(c.status === "ok" ? [] : ["issue"]), ...(mine ? ["mine"] : []), ...(fixable ? ["fix"] : [])];
     const more = checkRows(c);
-    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.title} ${c.detail}`, s: { n, title: c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.title)}</td><td class="check-note">${esc(c.detail)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">고칠 수 있음 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
+    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.title} ${c.detail}`, s: { n, title: c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.title)}</td><td class="check-note">${esc(c.detail)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">바로 처리 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
   };
 
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>본인 확인표</h1></div></header>

@@ -148,7 +148,9 @@ export interface LinkRaw {
 }
 
 /** 한 줄: of 줄 중 ok 줄이 키로 이어짐. of=0 이면 자료 없음. examples 는 못 이은 것 몇 개(값 아닌 코드·번호만). */
-export interface LinkStat { id: string; title: string; key: string; ok: number; of: number; note: string; misses: string[] }
+export interface LinkStat { id: string; title: string; key: string; ok: number; of: number; note: string; misses: string[];
+  /** 점검에서 줄마다 처리할 때 쓰는 전체 목록(misses 는 앞 20개 글). all = 못 이은 것 전부, lines = 금액이 남는 못 이은 장부 줄 전부. */
+  all?: string[]; lines?: JournalLine[] }
 
 const MISS_MAX = 20;
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : "—");
@@ -185,7 +187,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const np = split(noProj);
   out.push({ id: "journal-project", title: "분개장 매출·원가 줄 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: pl.length - noProj.length, of: pl.length,
     note: `코드가 없는 줄은 프로젝트·팀 수익률에서 '프로젝트 모름'으로 빠짐${noProj.length ? ` · 그중 서로 지워져 0원인 줄 ${np.cancelled}줄 · 금액이 남는 줄 ${np.left.length}줄 ${won(np.amount)}원(위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어짐)` : ""}`,
-    misses: (np.left.length ? np.left : noProj).slice(0, MISS_MAX).map(lineId) });
+    misses: (np.left.length ? np.left : noProj).slice(0, MISS_MAX).map(lineId), lines: np.left });
 
   // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).
   const rev = pl.filter((l) => Number(l.account.slice(0, 3)) <= 450);
@@ -241,7 +243,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   out.push({ id: "project-journal", title: "분개장 프로젝트 코드 → 인트라넷 프로젝트(지금·예전)", key: "nm_project 인트라넷 [코드] = 행사명 [코드]", ok: jCodes.length - nowhere.length, of: jCodes.length,
     note: `지금 인트라넷 ${jCodes.length - viaOld.length - nowhere.length}개 · 예전 인트라넷 ${viaOld.length}개 · 어느 목록에도 없음 ${nowhere.length}개`
       + ` · 행사명에 [코드]가 없는 인트라넷 프로젝트 ${projs.length - pc.length}개 · 아직 장부 줄이 없는 인트라넷 프로젝트 ${noLedger.length}개(장부에 들어오면 자동으로 이어짐)`,
-    misses: nowhere.slice(0, MISS_MAX) });
+    misses: nowhere.slice(0, MISS_MAX), all: nowhere });
 
   // 8. 지급 요청 → 인트라넷 프로젝트(pro_num). 행사명 [코드]와 pro_num 프로젝트의 [코드]가 다르면 못 이음으로 센다.
   const byPro = new Map(projs.filter((p) => p.pro).map((p) => [p.pro, p.code]));

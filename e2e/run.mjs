@@ -90,6 +90,7 @@ async function withExtension(vp) {
   }
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
+  await checkActs(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -102,6 +103,56 @@ async function withExtension(vp) {
       await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
   }
   await page.context().close();
+}
+
+/** 점검 줄 바로 처리(2026-12-02 사용자 「점검을 했으면 처리를 바로」): 처리 칸 단추, [확인함] 누르면 그 줄이 내려가고 「직접 정한 것」에 생김, [보기] 창. */
+async function checkActs(page, log, vp) {
+  await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
+    const n = await page.evaluate(() => ({ acts: document.querySelectorAll("td.c-act .fix-btn").length, seen: document.querySelectorAll("button[data-seen]").length }));
+    if (!n.acts) { problems.push("점검 표에 처리 단추가 하나도 없음"); return; }
+    const shot = async (name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}acts_${vp.name}_${name}.png` }); };
+    const b = page.locator("button[data-seen]").filter({ visible: true }).first();
+    if (!(await b.count())) {   // PC: 왼쪽 목록에서 [확인함] 줄이 있는 점검을 골라 오른쪽 칸에 연다. 휴대폰: 접힌 「건별로 보기」를 펼친다.
+      const rows = page.locator("tr.check").filter({ visible: true });
+      for (let i = 0, k = await rows.count(); i < k; i++) {
+        await rows.nth(i).click(); await page.waitForTimeout(150);
+        if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
+      }
+      await page.evaluate(() => { const btn = [...document.querySelectorAll("button[data-seen]")].find((x) => visible(x)) ?? document.querySelector("button[data-seen]"); btn?.closest("details")?.setAttribute("open", ""); btn?.scrollIntoView({ block: "center" }); });
+      await page.waitForTimeout(200);
+    }
+    const seen = page.locator("button[data-seen]").filter({ visible: true }).first();
+    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임(전체 ${n.seen}개)`); return; }
+    await seen.scrollIntoViewIfNeeded(); await shot("1_list");
+    const key = await seen.getAttribute("data-seen");
+    const look = page.locator(`button[data-look]`).filter({ visible: true }).first();
+    if (await look.count()) {
+      await look.click(); await page.waitForTimeout(250);
+      const open = await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].some((d) => visible(d)));
+      if (!open) problems.push("[보기] 창이 안 열림");
+      await shot("2_look");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    }
+    await page.locator(`button[data-seen="${key}"]`).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
+    const after = await page.evaluate((k) => ({ still: [...document.querySelectorAll(`button[data-seen="${CSS.escape(k)}"]`)].length, doc: document.scrollingElement.scrollHeight - innerHeight }), key);
+    if (after.still) problems.push(`[확인함] 뒤에도 그 줄(${key})이 남음`);
+    if (after.doc > 2) problems.push(`쪽 전체가 ${after.doc}px 구름`);
+    await shot("3_after");
+    // 오늘 할 일 점검 탭: 같은 단추가 있고 [보기]는 원자료 창을 연다.
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
+    await page.locator('#today-list [data-tf="점검"]').click().catch(() => {}); await page.waitForTimeout(250);
+    await shot("4_today");
+    const tl = page.locator("#today-list [data-own-act]").filter({ hasText: /^보기$/ }).filter({ visible: true }).first();
+    if (!(await tl.count())) problems.push("오늘 할 일 점검 탭에 [보기] 단추가 없음");
+    else {
+      await tl.click(); await page.waitForTimeout(300);
+      const d = await page.evaluate(() => { const x = [...document.querySelectorAll("dialog[open]")].find((e) => visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
+      if (!d.open || !d.rows || !d.inView) problems.push(`[보기] 창: ${JSON.stringify(d)}`);
+      await shot("2_look");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    }
+  });
 }
 
 /** 대표 보고 「고친 것」(2026-12-02 사용자 「한 페이지에 다 들어오게」): 위 단추 → 오른쪽 서랍, 화면 안에 다 보이고 되돌리기가 됨. */
