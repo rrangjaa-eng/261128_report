@@ -3,7 +3,7 @@
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
-import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
 import { dupKey } from "../calc/dupvouchers";
@@ -87,7 +87,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const ytdEnd = opts.focus === "month" ? toInMonth : asOf;
 
   // 근거 줄 표
-  const byId = new Map(lines.map((l) => [lineId(l), l]));
+  const byId = new Map(lines.map((l) => [lineId(l), l]));   // 작년 분개장을 읽은 뒤 작년 줄도 더한다(작년 프로젝트 근거)
   const evidence: Record<string, EvidenceLine[]> = {};
   const ev = (ref: string, ids: string[]) => {
     const ls = ids.map((id) => byId.get(id)).filter((l): l is JournalLine => !!l);
@@ -408,6 +408,24 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     };
   });
 
+  // ── 작년 프로젝트 ── 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02 결정: 프로젝트 표에 연도 고르기).
+  //   올해 표는 올해 줄이 있거나 지금 인트라넷에 있는 프로젝트만 보여 작년에 끝난 프로젝트가 빠졌다. 잇는 키는 올해와 같다(nm_project 두 번째 [코드]).
+  //   계획·거래처: 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 예전 인트라넷 목록(applyOldProjects, 코드가 글자 그대로 같을 때만).
+  let projectsPrev: { year: string; rows: PrevYearProject[] } | null = null;
+  if (prev.lines) {
+    const py = String(+year - 1);
+    for (const l of prev.lines) byId.set(lineId(l), l);
+    const resP = projectResults(prev.lines, projects, [], `${py}1231`, null, fx.trades);
+    applyOldProjects(resP, oldProjectRows(c), projects, prev.lines, null);
+    const thisYear = new Set(lines.map((l) => l.projectCode).filter(Boolean));
+    projectsPrev = { year: py, rows: resP.projects.filter((r) => r.evidence.revenue.length || r.evidence.cost.length).map((r) => {
+      const p = projByCode.get(r.code), id = rid(r.code);
+      evSigned(`projp-${id}`, [...r.evidence.revenue, ...r.evidence.cost], -1);
+      return { id, code: r.code, name: r.name || p?.name || r.code, team: r.team, client: p?.client ?? r.old?.client ?? "",
+        quote: r.plan.quote, budget: r.plan.budget, revenue: r.revenue, cost: r.cost, carried: thisYear.has(r.code) };
+    }) };
+  }
+
   // ── 프로젝트 이익 차이(인트라넷 ↔ 장부) ── 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 차이.
   const gap = projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
     asOf, hasPrev: prev.lines !== null,
@@ -723,7 +741,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },
     ...(past ? { past: { latest: iso(nowBook) } } : {}),
-    yearMonths, nextYear: past ? [] : sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, profitGap: profitGapOut,
+    yearMonths, nextYear: past ? [] : sixMonths.filter((f) => f.month >= `${+year + 1}-01` && f.month <= `${+year + 1}-06`), projects: projectsOut, projectsPrev, profitGap: profitGapOut,
     plMonths: pl.map((p) => ({ month: isoM(p.month), revenue: p.revenue, cost: p.cost + p.sga, nonOpIncome: p.nonOpIncome, nonOpExpense: p.nonOpExpense, provisional: provisional(p.month) })),
     advice, checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
