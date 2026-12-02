@@ -160,6 +160,20 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     pr.evidence.push(lineId(l));
   }
 
+  // 취소된 매입(수정세금계산서): 같은 날 같은 프로젝트·계정·거래처코드에 금액이 꼭 반대인 음수 원가 줄이 있으면, 그 양수 줄 하나는 취소된 것이다.
+  // 취소된 줄을 요청의 짝 후보에 두면 「같은 금액 줄이 둘」이 되어 못 고른다(실제 27묶음). 장부 원가 합은 그대로(음수 줄이 이미 뺌).
+  const cancelled = new Set<JournalLine>();
+  for (const ls of costLines.values()) for (const n of ls) {
+    if (n.debit >= 0 || n.credit || !tradeKey(n.tradeCode)) continue;
+    const same = ls.filter((l) => !cancelled.has(l) && l.debit === -n.debit && l.date === n.date && l.account === n.account && tradeKey(l.tradeCode) === tradeKey(n.tradeCode))
+      .sort((x, y) => (x.voucher < y.voucher ? -1 : x.voucher > y.voucher ? 1 : 0));
+    const hit = [...same].reverse().find((l) => l.voucher < n.voucher) ?? same[0];
+    if (hit) cancelled.add(hit);
+  }
+  // 원천세 건은 장부 거래처가 「사업소득」·「기타소득」 한 곳이라 거래처코드로는 사람을 못 가른다. 적요 끝의 「_이름」으로 가른다.
+  const squash = (v: string) => v.replace(/\s+/g, "");
+  const personOf = (l: JournalLine) => { if (!/^(사업소득|기타소득)$/.test(l.tradeName.trim())) return ""; const i = l.remark.lastIndexOf("_"); const n = i < 0 ? "" : squash(l.remark.slice(i + 1)); return n.length >= 2 ? n : ""; };
+
   const unreadablePayments: Unreadable[] = [];
   const stalePayments: ProjectResults["stalePayments"] = [];
   const matched: ProjectResults["matched"] = [];
@@ -190,13 +204,20 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
     // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
     // 프리랜서·강사 등은 원천세를 떼고 준 금액을 요청한다(실제 61건): 장부 원가(총액)에서 사업소득 3.3%·기타소득 8.8%를 뗀 값이 요청액이면 같은 건.
-    const cands = (costLines.get(code) ?? []).filter((l) => !used.has(l) && (l.debit === amt || l.debit === net || Math.abs(l.debit - amt / 1.1) < 1
+    const partnerKey = squash(str(pay.파트너));
+    const fits = (costLines.get(code) ?? []).filter((l) => !used.has(l) && !cancelled.has(l) && (l.debit === amt || l.debit === net || Math.abs(l.debit - amt / 1.1) < 1
       || afterWithholding(l.debit, 0.03) === amt || afterWithholding(l.debit, 0.08) === amt));
+    // 적요에 사람 이름이 적힌 원천세 줄: 그 이름이 파트너에 있는 줄이 꼭 하나면 그 줄. 다른 사람 이름이 적힌 줄은 이 요청의 후보가 아니다.
+    const named = fits.filter((l) => personOf(l) && partnerKey.includes(personOf(l)));
+    if (named.length === 1 && !reserved.has(named[0]!)) { used.add(named[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: named[0]! }); continue; }
+    const cands = fits.filter((l) => !personOf(l) || partnerKey.includes(personOf(l)));
     if (!cands.length) {
       // 대표 승인까지 끝난 요청 = 이미 출금됨(사용자 규칙). 승인 전 요청만 예정 비용.
       if (isPaidApproval(pay)) {
         // 확실한 키: 같은 프로젝트 코드 + 요청액과 꼭 같은 미지급금·미지급비용 줄. 갚은 줄(차변, 출금)을 먼저, 없으면 세운 줄(대변).
-        const ls = (liabLines.get(code) ?? []).filter((l) => !liabUsed.has(l));
+        // 파트너 이름으로 거래처코드를 하나로 찾았으면 그 코드의 줄만(같은 프로젝트·같은 금액이어도 다른 거래처 줄은 다른 건).
+        const lt = resolveTrade(idx, str(pay.파트너));
+        const ls = (liabLines.get(code) ?? []).filter((l) => !liabUsed.has(l) && (lt.status !== "ok" || tradeKey(l.tradeCode) === lt.code));
         const hit = ls.find((l) => l.debit === amt) ?? ls.find((l) => l.credit === amt);
         if (hit) { liabUsed.add(hit); bookedByLiability.push({ payId: pid, line: hit }); continue; }
         stalePayments.push({ id: pid, code, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)) ?? regOf(pay), partner: str(pay.파트너) }); continue;
@@ -210,7 +231,9 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const narrowed = t.status === "ok" ? cands.filter((l) => tradeKey(l.tradeCode) === t.code) : [];
     if (narrowed.length === 1 && !reserved.has(narrowed[0]!)) { used.add(narrowed[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: narrowed[0]! }); continue; }
     // 후보가 하나뿐이면 프로젝트 코드 + 금액만으로 같은 건(이름을 못 찾아도). 다른 요청이 이미 잡은 줄이 아닐 때만.
-    if (cands.length === 1 && t.status !== "ok" && !reserved.has(cands[0]!)) { used.add(cands[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: cands[0]! }); continue; }
+    // 법인카드로 낸 요청은 파트너가 카드이고 장부 거래처는 가맹점이라 거래처코드를 견줄 수 없다: 이름을 못 찾은 것과 같이 본다.
+    const byCard = /^법인카드/.test(str(pay.파트너));
+    if (cands.length === 1 && (t.status !== "ok" || byCard) && !reserved.has(cands[0]!)) { used.add(cands[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: cands[0]! }); continue; }
     r.ambiguous.push(pid); cands.forEach((l) => reserved.add(l));
     // 같은 거래처·같은 금액 요청이 여러 건이고 장부 줄도 여러 줄인 경우(매달 같은 금액 등)를 아래에서 다시 본다.
     if (t.status === "ok") amb.push({ pid, code, trade: t.code, amt, partner: str(pay.파트너), reg: regOf(pay), cands });
