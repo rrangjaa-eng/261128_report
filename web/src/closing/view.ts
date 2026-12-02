@@ -29,13 +29,19 @@ export function lineTableHtml(all: LineRef[], max = 20) {
 }
 
 function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, how: string) {
-  const rows = a.steps.map((s, i) => {
+  const row = (s: TaxEstimate["steps"][number], i: number) => {
     const t = b.steps[i]!;
     const strong = s.label.startsWith("=") ? ' class="sum"' : "";
     return `<tr${strong}><td>${esc(s.label)}${t.note && /남은 \d+달 예상/.test(t.note) ? `<div class="meta">연말 어림: ${esc(t.note)}</div>` : ""}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td></tr>`;
-  }).join("");
-  return `<table class="est"><thead><tr><th></th><th class="n">지금까지(1~${months}월)</th><th class="n">연말 어림</th></tr></thead><tbody>${rows}</tbody></table>
-<p class="meta">${how} 결산 때 넣을 감가상각비·대손충당금도 반영했습니다. 감면·공제는 연말 어림에만 넣었습니다.</p>`;
+  };
+  const head = `<thead><tr><th></th><th class="n">지금까지(1~${months}월)</th><th class="n">연말 어림</th></tr></thead>`;
+  const meta = `<p class="meta">${how} 결산 때 넣을 감가상각비·대손충당금도 반영했습니다. 감면·공제는 연말 어림에만 넣었습니다.</p>`;
+  // 표가 길어 한 화면을 넘으므로(사용자 2026-12-02 「법인세 예상 표도 나눈 뒤」) 세전이익까지와 세액 계산을 두 묶음으로.
+  const cut = a.steps.findIndex((s) => s.label === "= 세전이익") + 1;
+  if (cut <= 0 || cut >= a.steps.length) return `<table class="est">${head}<tbody>${a.steps.map(row).join("")}</tbody></table>\n${meta}`;
+  const last = a.steps.length - 1, sum = (i: number) => `${esc(a.steps[i]!.label.replace(/^=\s*/, ""))} 지금까지 ${won(a.steps[i]!.amount)} · 연말 어림 ${won(b.steps[i]!.amount)}`;
+  return `<p class="meta">① 세전이익까지 → ② 세액 계산. ${sum(last)}.</p><table class="est">${head}<tbody>${a.steps.slice(0, cut).map(row).join("")}</tbody></table>\n${meta}
+<h4 data-sec="법인세 · 세액 계산">세액 계산(세전이익 → 추가 납부세액)</h4><p class="meta">세전이익 지금까지 ${won(a.steps[cut - 1]!.amount)} · 연말 어림 ${won(b.steps[cut - 1]!.amount)}에서 시작합니다.</p><table class="est">${head}<tbody>${a.steps.slice(cut).map((s, i) => row(s, i + cut)).join("")}</tbody></table>`;
 }
 
 function adjList(xs: Adjustment[]) {

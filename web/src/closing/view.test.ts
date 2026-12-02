@@ -173,7 +173,7 @@ describe("영업외수익을 뺀 기준: 전체 기준과 같은 장부 줄", ()
     const h = opsHtml(m);
     expect(h).not.toContain("<details");
     expect(h.indexOf("장부 기준</h4>")).toBeGreaterThan(0);
-    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf("<h4>연말 어림</h4>"));
+    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf(`<h4 data-sec="뺀 기준 · 연말 어림">연말 어림</h4>`));   // 연말 어림은 따로 작은 탭(2026-12-02 스크롤 줄이기)
     expect((h.match(/<tr/g) ?? []).length).toBe(2 * (m.now.steps.length + 1));
   });
 });
