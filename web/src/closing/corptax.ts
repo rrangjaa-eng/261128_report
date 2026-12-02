@@ -202,7 +202,7 @@ export interface TaxEstimate {
   carryNext: number;
   creditLines: CreditLine[];
   local: number; prepaid: number; payable: number;
-  /** 법인세 등(총부담세액) = 감면·공제 뒤 법인세 + 지방소득세(사용자 2026-12-02 기준. 농어촌특별세는 넣지 않음, 선납 여부와 상관없는 한 해 세금). */
+  /** 법인세 등(총부담세액) = 감면·공제 뒤 법인세 + 지방소득세 + 농어촌특별세(사용자 2026-12-02 기준. 선납 여부와 상관없는 한 해 세금). */
   taxTotal: number;
   /** 당기순이익 = 세전이익 − 법인세 등. */
   netIncome: number;
@@ -277,7 +277,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const payable = tax + nong + local - prepaid;
   const brackets = rule<[number, number][]>("법인세율", st.year).value, localRate = rule<number>("지방소득세비율", st.year).value;
   const computedHow = rateHow(base, brackets), localHow = computed ? `산출세액 ${won(computed)} × ${pct(localRate)}` : "";
-  const taxTotal = tax + local, netIncome = pretax - taxTotal;
+  const taxTotal = tax + local + nong, netIncome = pretax - taxTotal;
   const usedSum = computed - tax;
   const lost = creditLines.filter((c) => c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
   const depNote = !d ? "장부 그대로"
@@ -304,7 +304,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: `+ 지방소득세(산출세액의 ${pct(localRate)})`, amount: local, how: localHow, note: "감면·공제 전 산출세액의 10%(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
       { label: "− 이미 낸 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 추가 납부세액", amount: payable, note: payable < 0 ? "환급세액" : "" },
-      { label: "− 법인세 등(법인세 + 지방소득세)", amount: -taxTotal + 0, note: "감면·공제 뒤 법인세 + 지방소득세. 이미 낸 세금도 들어간 한 해 세금" },
+      { label: "− 법인세 등(법인세 + 지방소득세 + 농어촌특별세)", amount: -taxTotal + 0, note: "감면·공제 뒤 법인세 + 지방소득세 + 농어촌특별세. 이미 낸 세금도 들어간 한 해 세금" },
       { label: "= 당기순이익(세전이익 − 법인세 등)", amount: netIncome, note: "" },
     ],
   };

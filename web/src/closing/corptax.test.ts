@@ -180,6 +180,10 @@ describe("감면·공제 순서·최저한세·농특세(손자료)", () => {
     expect(e.afterCredits).toBe(e.minTaxFloor);
     expect(e.carryNext).toBe(50_000_000 - (room - 4_000_000));
     expect(e.nong).toBe(Math.floor((room - 4_000_000) * 0.2));
+    expect(e.nong).toBeGreaterThan(0);
+    expect(e.taxTotal).toBe(e.afterCredits + e.local + e.nong);   // 법인세 등에 농특세도 들어간다
+    expect(e.netIncome).toBe(e.pretax - e.taxTotal);
+    expect(e.payable).toBe(e.taxTotal - e.prepaid);
     expect(e.payable).toBe(e.afterCredits + e.nong + e.local - e.prepaid);
   });
   it("최저한세 대상이 아닌 공제는 최저한세 아래로도 뺀다", () => {
@@ -209,12 +213,12 @@ describe("업무용 승용차", () => {
     expect(adj({ dep: 20_000_000, months: [12] })).toMatchObject({ include: false, status: "확인 필요" });
     expect(adj({ dep: 20_000_000, months: [12], kind: "승용차 아님" }).amount).toBe(0);
   });
-  it("표 끝에 법인세 등(법인세 + 지방소득세)을 뺀 당기순이익이 나온다", () => {
+  it("표 끝에 법인세 등(법인세 + 지방소득세 + 농어촌특별세)을 뺀 당기순이익이 나온다", () => {
     const e = estimateTax({ ...st, pretax: 300_000_000, prepaidTax: 5_000_000 }, []);
-    expect(e.taxTotal).toBe(e.afterCredits + e.local);
-    expect(e.netIncome).toBe(e.pretax - e.afterCredits - e.local);
-    expect(e.payable).toBe(e.taxTotal + e.nong - e.prepaid);
-    expect(e.steps.at(-2)).toMatchObject({ label: "− 법인세 등(법인세 + 지방소득세)", amount: -e.taxTotal });
+    expect(e.taxTotal).toBe(e.afterCredits + e.local + e.nong);
+    expect(e.netIncome).toBe(e.pretax - e.afterCredits - e.local - e.nong);
+    expect(e.payable).toBe(e.taxTotal - e.prepaid);
+    expect(e.steps.at(-2)).toMatchObject({ label: "− 법인세 등(법인세 + 지방소득세 + 농어촌특별세)", amount: -e.taxTotal });
     expect(e.steps.at(-1)).toMatchObject({ label: "= 당기순이익(세전이익 − 법인세 등)", amount: e.netIncome });
     expect(e.steps.find((x) => x.label === "= 추가 납부세액")!.amount).toBe(e.payable);
   });
