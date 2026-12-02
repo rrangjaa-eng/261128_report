@@ -99,6 +99,14 @@ export interface Project {
   prior?: { revenue: Won; cost: Won } | null;
 }
 
+/** 작년 프로젝트 한 줄. 잇는 키는 분개장 nm_project 두 번째 [코드]. 계획(견적·실행가)·거래처는 지금 인트라넷, 없으면 예전 인트라넷 목록. */
+export interface PrevYearProject {
+  id: string; code: string; name: string; team: string; client: string;
+  quote: Won | null; budget: Won | null; revenue: Won; cost: Won;
+  /** 올해 장부에도 줄이 있음(올해 표에는 작년 몫까지 더해 나옴). */
+  carried: boolean;
+}
+
 /** 프로젝트 이익 차이: 인트라넷(견적 − 실행가) ↔ 장부(매출 − 원가). 장부가 기준이고 인트라넷 이익은 대어 보는 값만(calc/profitgap.ts).
  *  parts 금액을 더하면 diff 와 원 단위로 같다. id = 프로젝트 id(proj-{id} 근거 전표와 같음). */
 export interface ProfitGapRow { id: string; code: string; name: string; quote: Won; budget: Won; revenue: Won; cost: Won; iProfit: Won; bProfit: Won; diff: Won; parts: { key: string; name: string; amount: Won }[]; note: string; closed: boolean;
@@ -164,6 +172,8 @@ export interface ReportModel {
   projects: Project[];
   /** 프로젝트 이익 차이 원인(본인 확인표·경영관리 보고에만, 대표 보고엔 없음). 인트라넷 프로젝트가 없으면 null. */
   profitGap?: ProfitGapModel | null;
+  /** 작년(장부일의 앞 해) 프로젝트: 작년 분개장 줄로만 센 그해 매출·원가(사용자 2026-12-02: 2025년에 끝난 프로젝트도 보이게). 작년 분개장이 없으면 null. */
+  projectsPrev?: { year: string; rows: PrevYearProject[] } | null;
   plMonths: { month: string; revenue: Won; cost: Won; nonOpIncome?: Won; nonOpExpense?: Won; provisional?: boolean }[];   // 올해 달마다 매출·비용(원가 + 판관비, 감가상각 포함, 장부 값 그대로). 합 = profit.ytd 의 cost + depreciation
 
   // 본인 화면에만

@@ -128,6 +128,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
   wideChk.addEventListener?.("change", syncCheck);
   el.addEventListener("input", (e) => { if ((e.target as HTMLElement).closest(".chk-md")) setTimeout(syncCheck, 0); });
+  // 프로젝트 표 연도(올해·작년): 다시 그리지 않고 두 표 중 하나만 보인다. 고른 해는 st 에 두어 다시 그려도 그대로.
+  el.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-pyear]");
+    if (!b) return;
+    st.projYear = b.dataset.pyear === "prev" ? "prev" : "cur";
+    el.querySelectorAll<HTMLButtonElement>("button[data-pyear]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.pyear === st.projYear)));
+    el.querySelectorAll<HTMLElement>("[data-pyear-pane]").forEach((x) => { x.hidden = x.dataset.pyearPane !== st.projYear; });
+    ft.applyAll();
+  });
   el.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, tr = t.closest<HTMLElement>(".chk-md tr.check");
     if (t.closest(".chk-md .ft-chips, .chk-md th")) { setTimeout(syncCheck, 0); return; }

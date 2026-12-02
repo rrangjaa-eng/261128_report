@@ -275,3 +275,5 @@ nav.rail .brand { text-align: left; align-self: stretch; }
   .cstep { flex: none; border-bottom: 0; border-right: 1px solid var(--line); min-width: 150px; }
 }
 
+.pyear-seg { width: max-content; margin: 0 0 8px; }
+.pyear-seg .seg-btn { flex: none; white-space: nowrap; padding: 0 18px; height: 32px; font-size: 13px; }

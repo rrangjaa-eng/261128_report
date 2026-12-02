@@ -90,6 +90,7 @@ async function withExtension(vp) {
   }
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
+  await projYear(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -102,6 +103,27 @@ async function withExtension(vp) {
       await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
   }
   await page.context().close();
+}
+
+/** 프로젝트 표 연도 고르기(2026-12-02 사용자 결정): 작년을 고르면 작년에 끝난 프로젝트가 작년 장부 값으로 보이고, 올해 표는 숨는다. */
+async function projYear(page, log, vp) {
+  await step(`손익·프로젝트 · ${vp.name} · 작년 프로젝트`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#results/proj"; }); await page.waitForTimeout(300);
+    await page.screenshot({ path: `${OUT}proj_cur_${vp.name}.png` });
+    const btn = page.locator('#page-results button[data-pyear="prev"]');
+    if (!(await btn.count())) { problems.push("프로젝트 표에 작년 고르는 단추가 없음"); return; }
+    await btn.click(); await page.waitForTimeout(200);
+    const st = await page.evaluate(() => {
+      const prev = document.querySelector('#page-results [data-pyear-pane="prev"]'), cur = document.querySelector('#page-results [data-pyear-pane="cur"]');
+      const rows = prev ? [...prev.querySelectorAll("tbody tr.row-click")].filter((r) => visible(r)).map((r) => r.querySelector(".c-code")?.textContent) : [];
+      return { prevShown: !!prev && visible(prev), curHidden: !cur || !visible(cur), rows };
+    });
+    if (!st.prevShown) problems.push("작년을 골라도 작년 표가 안 보임");
+    if (!st.curHidden) problems.push("작년을 골랐는데 올해 표가 그대로 보임");
+    for (const c of ["071", "084", "092", "P01"]) if (!st.rows.includes(c)) problems.push(`작년 표에 ${c} 없음`);
+    await page.screenshot({ path: `${OUT}proj_prev_${vp.name}.png` });
+    await page.locator('#page-results button[data-pyear="cur"]').click();
+  });
 }
 
 /** 대표 보고 「고친 것」(2026-12-02 사용자 「한 페이지에 다 들어오게」): 위 단추 → 오른쪽 서랍, 화면 안에 다 보이고 되돌리기가 됨. */
