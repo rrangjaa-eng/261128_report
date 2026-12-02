@@ -47,15 +47,17 @@
       <div class="pane"><div id="worklog"></div></div>
     </div>
     <div class="page" id="page-money" hidden>
-      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">주별 예상</button><button type="button" class="seg-btn" data-go="money/pay">대량이체 파일</button><button type="button" class="seg-btn" data-go="money/in">입금 예정</button></div></div>
+      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">주별 예상</button><button type="button" class="seg-btn" data-go="money/in">입금 예정</button><button type="button" class="seg-btn" data-go="money/req">지급 요청</button><button type="button" class="seg-btn" data-go="money/pay">대량이체 파일</button></div></div>
       <div class="pane" data-pane="cash" data-own="cash"></div>
       <div class="pane" data-pane="pay" hidden><div id="transfer"></div></div>
       <div class="pane" data-pane="in" data-own="in" hidden></div>
+      <div class="pane" data-pane="req" data-own="req" hidden></div>
     </div>
     <div class="page" id="page-results" hidden>
-      <div class="page-head"><h1>손익·프로젝트 현황</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/pl">달별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
+      <div class="page-head"><h1>손익·프로젝트 현황</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/clients">거래처</button><button type="button" class="seg-btn" data-go="results/pl">달별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
       <div class="pane" data-pane="pl" data-own="pl"></div>
       <div class="pane" data-pane="proj" data-own="proj" hidden></div>
+      <div class="pane" data-pane="clients" data-own="client" hidden></div>
       <div class="pane" data-pane="cost" hidden><div id="cost"></div></div>
     </div>
     <div class="page" id="page-reports" hidden>

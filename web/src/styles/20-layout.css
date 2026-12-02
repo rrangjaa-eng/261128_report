@@ -50,3 +50,13 @@
 @media (max-width: 1100px) { .find-side { display: none; } }
 .find-list li[data-i] { align-items: center; }
 #summary .ft-pn { white-space: nowrap; }
+
+/* ── 주별 예상 옆 이번 주 건별 ── */
+.cash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.cash-grid > * { min-width: 0; }
+.cash-side h3 { margin: 0 0 4px; }
+.cash-side table { width: 100%; }
+.cash-side td, .cash-side th { white-space: nowrap; }
+.cash-side td.c-name { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cash-side a, #r-o-req td a { color: inherit; }
+@media (max-width: 1100px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }

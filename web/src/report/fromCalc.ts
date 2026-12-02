@@ -3,7 +3,7 @@
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
-import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
 import { dupKey } from "../calc/dupvouchers";
@@ -44,6 +44,7 @@ import { payProject } from "../calc/payments";
 import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "../calc/util";
 import type { CheckResult } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
+import { clientRows } from "./clients";
 import { backlog, renderBacklog } from "../calc/backlog";
 import { projectStages, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
@@ -824,6 +825,25 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     ...(hintsOn ? { tradeHints: Object.fromEntries([...hints].map(([name, hs]) => [name, hintOptions(hs)])) } : {}),
   };
 
+  // ── 거래처·지급 요청 한눈에(사용자 선택 2026-12-02): 이미 있는 숫자를 거래처코드로 한 줄에 ──
+  const lateCode = (id: string) => id.startsWith("ar:") ? id.split(":")[1] ?? "" : planById.get(id.replace(/^late:/, ""))?.tradeCode ?? "";
+  const clients = clientRows({
+    sales: byTrade(lines, yearStart, ytdEnd, "sales"), purchases: byTrade(lines, yearStart, ytdEnd, "purchase"),
+    ar: ar.trades, ap: calcPayables(lines, book.openingRows, asOf).trades,
+    late: [...inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf), ...inflow.stale].map((e) => ({ tradeCode: lateCode(e.id), amount: e.amount })),
+    planIn: plan.items.filter((p) => p.direction === "in" && p.date >= asOf).map((p) => ({ tradeCode: p.tradeCode, date: p.date, amount: p.amount })),
+    habits: coll.habits,
+  }, rid, iso);
+  const reqFrom = addDays(asOf, -90);
+  const requests: RequestRow[] = payRowsAll.map((r): RequestRow | null => {
+    const payId = `pay:${str(r.번호)}`, q = toRequest(payId);
+    if (!q) return null;
+    const paid = isPaidApproval(r), reg = normDate(str(r.등록일).slice(0, 10)), due = normDate(str(r.지급예정일) || str(r.지급요청일));
+    if (paid && (!reg || reg < reqFrom)) return null;
+    return { id: q.id, date: reg ? iso(reg) : q.date, client: q.client, project: q.project, amount: q.amount, state: paid ? "승인 끝남" : isRejected(r) ? "반려" : "승인 전",
+      approval: [str(r.관리팀승인) && `관리팀 ${str(r.관리팀승인)}`, str(r.사장님승인) && `대표 ${str(r.사장님승인)}`].filter(Boolean).join(" · "), due: due ? iso(due) : null, inPlan: planOfReq.has(payId) };
+  }).filter((x): x is RequestRow => !!x).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
+
   // ── 조언 ──
   const adv = advise({
     weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv,
@@ -866,6 +886,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     advice, checks, accounts,
     trades: { monthLabel: `${+thisMonth.slice(4)}월`, ytdLabel: "올해", sales: tradeRows("sales"), purchases: tradeRows("purchase") },
     costAccounts, unplannedRequests, evidence, deptPL,
+    clients, requests,
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움

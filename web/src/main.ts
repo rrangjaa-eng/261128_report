@@ -272,8 +272,11 @@ function findIndex(): FindItem[] {
   });
   const named = (t: { client: string }) => !!t.client && t.client !== "거래처 없음";
   const lateOf = (client: string) => (m?.overdue ?? []).filter((o) => o.client === client).reduce((s2, o) => s2 + o.amount, 0);
+  // 거래처 탭과 같은 줄(코드로 이은 것)이 있으면 미수·다음 입금·미지급까지
+  const clientMore = (id: string, late: number): [string, string][] => { const c = m?.clients?.find((q) => q.id === id);
+    return c ? [["미수", c.ar ? w(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? w(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${w(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? w(c.ap) : "없음"]] : [["약속일 지난 미수", late ? w(late) : "없음"]]; };
   const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => { const late = lateOf(t.client);
-      return { kind: "거래처", title: t.client, sub: "매출처", hash: `#own/sale-${t.id}`, ans: `올해 매출 ${w(t.ytd)}`, detail: [["올해 매출", w(t.ytd)], [`${m!.trades.monthLabel} 매출`, w(t.month)], ["약속일 지난 미수", late ? w(late) : "없음"]] as [string, string][] }; }),
+      return { kind: "거래처", title: t.client, sub: "매출처", hash: m?.clients?.some((q) => q.id === t.id) ? `#own/cl-${t.id}` : `#own/sale-${t.id}`, ans: `올해 매출 ${w(t.ytd)}`, detail: [["올해 매출", w(t.ytd)], [`${m!.trades.monthLabel} 매출`, w(t.month)], ...clientMore(t.id, late)] as [string, string][] }; }),
     ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "매입처", hash: `#own/buy-${t.id}`, ans: `올해 매입 ${w(t.ytd)}`, detail: [["올해 매입", w(t.ytd)], [`${m!.trades.monthLabel} 매입`, w(t.month)]] as [string, string][] }))];
   const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}`, ans: `${w(x.amount)} · ${x.daysLate}일 지남`, detail: [["금액", w(x.amount)], ["약속일", x.dueDate], ["지난 날", `${x.daysLate}일`]] as [string, string][] }));
   // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로

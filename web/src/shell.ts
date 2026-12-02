@@ -6,12 +6,12 @@
 export const MENUS = ["data", "today", "reports", "log", "money", "closing", "results"] as const;
 export type Menu = (typeof MENUS)[number];
 export interface Route { menu: Menu; pane: string | null }
-export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check";
+export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check" | "client" | "req";
 
 /** 본인 확인표 부분 → 메뉴·부분 */
 const OWN_HOME: Record<OwnPart, Route> = {
   todo: { menu: "today", pane: "todo" }, cash: { menu: "money", pane: "cash" }, in: { menu: "money", pane: "in" }, pl: { menu: "results", pane: "pl" },
-  proj: { menu: "results", pane: "proj" }, check: { menu: "data", pane: "checks" },
+  proj: { menu: "results", pane: "proj" }, client: { menu: "results", pane: "clients" }, req: { menu: "money", pane: "req" }, check: { menu: "data", pane: "checks" },
 };
 
 /** 주소 → 메뉴·부분. ownPartOf: #own/<항목>이 든 본인 확인표 부분(아직 안 그렸으면 null). */
@@ -21,9 +21,9 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
     case "": case "home": return { menu: "today", pane: "sum" };
     case "today": return { menu: "today", pane: b === "todo" ? "todo" : "sum" };
     case "log": return { menu: "log", pane: null };
-    case "money": return { menu: "money", pane: b === "pay" || b === "in" ? b : "cash" };
+    case "money": return { menu: "money", pane: b === "pay" || b === "in" || b === "req" ? b : "cash" };
     case "pay": return { menu: "money", pane: "pay" };
-    case "results": return { menu: "results", pane: ["pl", "proj", "cost"].includes(b) ? b : "proj" };
+    case "results": return { menu: "results", pane: ["pl", "proj", "cost", "clients"].includes(b) ? b : "proj" };
     case "cost": return { menu: "results", pane: "cost" };
     case "reports": return { menu: "reports", pane: b === "report" || b === "mgmt" ? b : "list" };
     case "report": return { menu: "reports", pane: "report" };
@@ -43,7 +43,7 @@ export function labelOf(hash: string): string {
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
-  const P: Record<string, string> = { "today/todo": "할 일", "money/pay": "대량이체 파일", "money/in": "입금 예정", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
+  const P: Record<string, string> = { "today/todo": "할 일", "money/pay": "대량이체 파일", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
   const M: Record<Menu, string> = { today: "회사 현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
   return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
 }
@@ -248,6 +248,7 @@ export function mountShell(h: ShellHooks) {
 /** 「바뀐 점」 */
 export const CHANGES: [string, string][] = [
   ["첫 화면이 「회사 현황 요약」", "프로젝트별 장부·인트라넷 차이, 대표 보고 상태, 법인세 예상, 이번 주 자금을 한 화면에 모았습니다. 할 일은 옆 「할 일」 탭에 그대로 있습니다."],
+  ["거래처·지급 요청을 한 화면에", "손익·프로젝트 › 거래처에서 거래처별 올해 매출·매입, 미수·미지급, 다음 입금 예정을, 자금 현황 › 지급 요청에서 요청별 상태를 봅니다. 주별 예상 옆에는 이번 주 건별 입출금이 보입니다."],
   ["메뉴 순서 바꿈", "자료 수집 · 요약·할 일 · 보고서 · 업무일지 · 자금 현황 · 결산·세금 · 손익·프로젝트. 숫자 키 1~7도 이 순서입니다."],
   ["첫 화면이 「오늘 할 일」", "본인 확인표·업무일지·결산·자료에 흩어진 할 일을 한곳에 모았습니다. 메뉴 옆에 남은 개수가 늘 보입니다."],
   ["메뉴 9개 → 7개, 하는 일 이름으로", "오늘 할 일 · 업무일지 · 자금 현황 · 손익·프로젝트 · 보고서 · 결산·세금 · 자료 수집. 본인 확인표의 부분은 자금 현황·손익·프로젝트·자료 수집으로 나눠 들어갔습니다."],

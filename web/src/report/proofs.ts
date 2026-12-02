@@ -26,6 +26,19 @@ export function bigMoves(m: ReportModel, st: ViewState, from: string, to: string
   return out.sort((a, b) => b.amount - a.amount).slice(0, 2).map((x) => esc(x.label)).join(" · ");
 }
 
+/** 한 주의 건별 줄(주별 예상 표 옆, 사용자 선택 2026-12-02): 금요일 출금(체크한 것)·자금계획·예상을 날짜순으로. 서랍(weekProof)과 같은 자료. */
+export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: string }): { date: string; kind: "입금" | "출금" | "예상 입금" | "예상 출금"; label: string; amount: number; ref?: string }[] {
+  const pays = payoutsOf(m, st).filter((p) => p.checked);
+  const inWeek = (d: string) => d >= w.from && d <= w.to;
+  const plan = (m.fourWeeks.plan ?? []).filter((p) => inWeek(p.date) && !(p.date === m.fourWeeks.payDate && p.kind === "나감" && pays.length));
+  const exp = (m.fourWeeks.expected ?? []).filter((e) => inWeek(e.date));
+  return [
+    ...(inWeek(m.fourWeeks.payDate) ? pays.map((p) => ({ date: m.fourWeeks.payDate, kind: "출금" as const, label: p.client, amount: p.amount, ref: `pay-${p.id}` })) : []),
+    ...plan.map((p) => ({ date: p.date, kind: p.kind === "들어옴" ? "입금" as const : "출금" as const, label: p.label, amount: p.amount })),
+    ...exp.map((e) => ({ date: e.date, kind: e.kind === "들어옴" ? "예상 입금" as const : "예상 출금" as const, label: e.label, amount: e.amount })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+}
+
 /** 한 주의 입출금 내역(서랍). */
 export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projection["weeks"][number]): string {
   const pays = payoutsOf(m, st).filter((p) => p.checked);

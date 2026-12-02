@@ -30,6 +30,9 @@ const ROUTES = [
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
   { hash: "#money", page: "money", title: "자금 현황", table: "#page-money" },
   { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
+  { hash: "#results/clients", page: "results", title: "손익·프로젝트 현황", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
+  { hash: "#money/req", page: "money", title: "자금 현황", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
+  { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr" },   // 주별 예상 옆 이번 주 건별
   { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
   { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
@@ -287,13 +290,14 @@ async function navChecks(page, log, vp) {
   });
   await step(`이동 · ${vp.name} · 찾기 「일지 적기」는 팝업`, page, log, async (problems) => {
     await go("#money");
+    const before = await page.evaluate(() => location.hash);   // 마지막 본 탭이 붙을 수 있다(#money/cash)
     await page.keyboard.press("Control+k");
     await page.keyboard.type("일지 적기"); await page.waitForTimeout(150);
     const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
     if (!first.includes("일지 적기")) problems.push(`첫 결과가 「${first}」`);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const r = await page.evaluate(() => ({ h: location.hash, open: document.getElementById("log-drawer")?.classList.contains("open") ?? false, form: !!document.querySelector("#log-drawer-body #wl-form") }));
-    if (r.h !== "#money") problems.push(`찾기 뒤 주소 ${r.h} (화면 그대로여야 함)`);
+    if (r.h !== before) problems.push(`찾기 뒤 주소 ${r.h} (화면 그대로여야 함)`);
     if (!r.open || !r.form) problems.push(`일지 팝업이 안 열림 open=${r.open} form=${r.form}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
