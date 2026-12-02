@@ -8,9 +8,9 @@
   .page-head .meta { font-size: 12.5px; }
 
   /* 표(보고서 종이 안 표는 뺌) */
-  main table:where(:not(.kdoc *)) thead th { background: none; border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 600; letter-spacing: .01em; color: var(--muted); padding-top: 8px; padding-bottom: 8px; }
-  main table:where(:not(.kdoc *)) thead th .ft-sort { font-size: 12px; font-weight: 600; color: inherit; }
-  main table:where(:not(.kdoc *)) td { border-bottom-color: var(--hair); }
+  main table:not(.kdoc *) thead th { background: none; border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 600; letter-spacing: .01em; color: var(--muted); padding-top: 8px; padding-bottom: 8px; }
+  main table:not(.kdoc *) thead th .ft-sort { font-size: 12px; font-weight: 600; color: inherit; }
+  main table:not(.kdoc *) td { border-bottom-color: var(--hair); }
   main :where(td.n, th.n):where(:not(.kdoc *)), .fig dd { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
   main tr.row-click:hover td, .today-tbl tbody tr:hover td { background: var(--hover); }
   main .doc.own .sub, .sources .sub { color: var(--faint); }
