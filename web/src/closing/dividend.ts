@@ -23,15 +23,16 @@ const STEP = 1_000_000;
 export const PERSONAL = 1_500_000; // 본인 기본공제
 
 /** 근로소득공제(한도 2천만 원). */
+/** 근로소득공제 표(소득세법 제47조): [총급여 상한, 그 구간 공제율, 앞 구간까지 공제액]. 조문 대조는 tablelaw.ts. */
+export const WAGE_DED: readonly [number, number, number][] = [
+  [5_000_000, 0.7, 0], [15_000_000, 0.4, 3_500_000], [45_000_000, 0.15, 7_500_000], [100_000_000, 0.05, 12_000_000], [Infinity, 0.02, 14_750_000],
+];
+export const WAGE_DED_CAP = 20_000_000;
 export function wageDeduction(gross: number): number {
   const g = Math.max(0, gross);
-  let d: number;
-  if (g <= 5_000_000) d = g * 0.7;
-  else if (g <= 15_000_000) d = 3_500_000 + (g - 5_000_000) * 0.4;
-  else if (g <= 45_000_000) d = 7_500_000 + (g - 15_000_000) * 0.15;
-  else if (g <= 100_000_000) d = 12_000_000 + (g - 45_000_000) * 0.05;
-  else d = 14_750_000 + (g - 100_000_000) * 0.02;
-  return Math.round(Math.min(d, 20_000_000));
+  let lo = 0, d = 0;
+  for (const [hi, rate, base] of WAGE_DED) { if (g <= hi) { d = base + (g - lo) * rate; break; } lo = hi; }
+  return Math.round(Math.min(d, WAGE_DED_CAP));
 }
 
 export interface Law { limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][] }

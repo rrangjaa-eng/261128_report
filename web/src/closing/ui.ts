@@ -9,7 +9,7 @@ import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
 import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, fetchDelegated, type ArticleResult, type Ask } from "./lawcheck";
-import { checkAll, flagsOf, proofsOf, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
+import { checkAll, flagsOf, proofsOf, tablesUnchecked, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
 import { BUDGET_KEY, confirmBudget, readBudgetStore } from "./teambudget";
 import { creditLaws, creditLawMissing, setCreditLaw } from "./creditlaw";
 import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
@@ -364,7 +364,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     // 스스로 확인: 1월·7월 첫 열기, 또는 결산 해 값이 「확인 필요」인데 그 해로 전부 받은 적이 없을 때(하루 한 번까지).
     if (model) {
       const year = model.st.year, watch = (await backend.get(WATCH).catch(() => undefined)) as WatchStore | undefined;
-      if (!autoTried && watchDue(watch, today, year, RULE_KEYS.some((k) => rule(k, year).status === "확인 필요"), creditLawMissing(year))) { autoTried = true; void runWatch(); }
+      if (!autoTried && watchDue(watch, today, year, RULE_KEYS.some((k) => rule(k, year).status === "확인 필요"), creditLawMissing(year) || tablesUnchecked(watch, year))) { autoTried = true; void runWatch(); }
     }
     return model;
   },

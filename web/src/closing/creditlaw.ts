@@ -3,7 +3,7 @@
 //   · 숫자를 쓰지 않는 후보(세무사 계산)는 조문을 받았는지와 글이 바뀌었는지만 본다.
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { perHead } from "./headcount";
-import { confirmedOf, confirmText } from "./rules";
+import { confirmedOf, confirmText, linkedRule } from "./rules";
 
 export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
 
@@ -37,12 +37,12 @@ export function creditLaws(year: number): CreditLaw[] {
 const near = (pool: number[], v: number) => pool.some((p) => Math.abs(p - v) < 1e-6 * Math.max(1, Math.abs(v)));
 const show = (won: number[], ratio: number[]) => [...won.map((x) => `${x.toLocaleString("ko-KR")}원`), ...ratio.map((x) => `${+(x * 100).toFixed(4)}%`)].join(", ");
 /** 계산에 쓰는 숫자 가운데 조문 숫자에 없는 것(글). 다 있으면 "". */
-export function creditMiss(c: CreditLaw, nums: { won: number[]; ratio: number[] }): string {
+export function creditMiss(c: Pick<CreditLaw, "won" | "ratio">, nums: { won: number[]; ratio: number[] }): string {
   return show(c.won.filter((v) => !near(nums.won, v)), c.ratio.filter((v) => !near(nums.ratio, v)));
 }
 export const creditNumbers = (c: CreditLaw) => show(c.won, c.ratio);
 /** 계산에 쓰는 값마다 찾은 조문을 묶어 「4,000,000원, 7,000,000원: 조세특례제한법 시행령 제26조의8; …」. 값을 쓰지 않으면 "". */
-export function creditWhere(c: CreditLaw, srcs: { label: string; nums: { won: number[]; ratio: number[] } }[]): string {
+export function creditWhere(c: Pick<CreditLaw, "won" | "ratio">, srcs: { label: string; nums: { won: number[]; ratio: number[] } }[]): string {
   const by = new Map<string, string[]>();
   const put = (v: string, at: string[]) => { if (at.length) { const k = at.join(", "); (by.get(k) ?? by.set(k, []).get(k)!).push(v); } };
   for (const v of c.won) put(`${v.toLocaleString("ko-KR")}원`, srcs.filter((s) => near(s.nums.won, v)).map((s) => s.label));
@@ -91,7 +91,7 @@ export const creditLawMissing = (year: number) => items !== null && creditLaws(y
   return !it || it.cmiss === undefined || it.deleg === undefined || (creditNumbers(c) !== "" && it.cyear !== year);
 });
 /** 조문(시행령·시행규칙 포함)에 값이 안 보였고 아직 확인해 저장하지 않은 감면·공제 수(「세법 기준」 확인 필요에 더함). */
-export const creditNeedsConfirm = (year: number) => items === null ? 0 : creditLaws(year).filter((c) => {
+export const creditNeedsConfirm = (year: number) => items === null ? 0 : creditLaws(year).filter((c) => !linkedRule(c.id)).filter((c) => {
   const it = items![articleLabel(c.ref)];
   return !!it?.cmiss?.[c.id] && it.cyear === year && creditLawState(c.id, year)?.ok === false;
 }).length;

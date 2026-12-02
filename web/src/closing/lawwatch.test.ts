@@ -26,6 +26,9 @@ const TEXTS: Record<string, string> = {
   "노인장기요양보험법 시행령 제4조": "1만분의 94.48",
   "국민건강보험법 시행령 제41조": "연간 2,000만원",
   "상법 제458조": "이익배당액의 10분의 1 이상",
+  "소득세법 제47조": "500만원 이하 100분의 70, 1천500만원 이하 350만원 + 100분의 40, 4천500만원 이하 750만원 + 100분의 15, 1억원 이하 1천200만원 + 100분의 5, 1억원 초과 1천475만원 + 100분의 2, 2천만원을 초과하면 2천만원",
+  "소득세법 제59조": "130만원 이하 100분의 55, 130만원 초과 71만5천원 + 100분의 30, 3천300만원 이하 74만원, 7천만원 이하 1천분의 8 66만원, 1억2천만원 이하 2분의 1 50만원, 20만원",
+  "조세특례제한법 제29조의8": "400만원, 900만원, 1천만원, 700만원, 1천600만원, 1천700만원, 1천200만원, 1천300만원, 1천900만원, 2천만원",
 };
 const good = async (ref: ArticleRef) => {
   const tag = `${ref.law} 제${ref.jo}조${ref.sub ? "의" + ref.sub : ""}`;
@@ -179,18 +182,55 @@ describe("최신 조문으로 그해 값 확인", () => {
   });
 });
 
-describe("화면: 감면·공제 확인 항목과 메모 칸", () => {
-  it("조문에 값이 안 보인 감면·공제는 「값 확인하고 저장」의 확인 필요에 체크 칸으로, 확인한 것은 확인된 것에", async () => {
-    const { setCreditLaw } = await import("./creditlaw");
-    const { store, rows } = await checkAll(2026, "20261202", undefined, good);
+describe("계산표도 조문과 대조(사용자 2026-12-02: 1명당 금액표는 자료확인인데 왜 통합고용은 확인 안 됨?)", () => {
+  const bad = async (ref: ArticleRef) => (ref.law === "조세특례제한법" && ref.jo === 29 && ref.sub === 8 ? art(ref, "200만원, 900만원, 1천300만원") : good(ref));
+  it("표의 숫자가 조문에 다 있으면 자료확인과 찾은 곳, 하나라도 없으면 확인 필요와 못 찾은 숫자", async () => {
+    const { proofsOf } = await import("./lawwatch");
+    const ok = await checkAll(2026, "20261202", undefined, good);
+    expect(ok.store.items["소득세법 제47조"]!.tmiss).toEqual({});
+    expect(ok.store.items["소득세법 제47조"]!.where!["근로소득공제"]).toContain("소득세법 제47조");
+    setRuleState({}, flagsOf(ok.store, 2026), proofsOf(ok.store, 2026));
+    for (const k of ["근로소득공제", "근로소득세액공제", "통합고용공제액"] as const) expect(rule(k, 2026).status).toBe("자료확인");
+    expect(rule("근로소득세액공제", 2026).note).toContain("최신 조문(소득세법 제59조");
+    const ng = await checkAll(2026, "20261202", undefined, bad);
+    expect(ng.store.items["조세특례제한법 제29조의8"]!.tmiss!["통합고용공제액"]).toContain("4,000,000원");
+    expect(ng.store.items["조세특례제한법 제29조의8"]!.tmiss!["통합고용공제액"]).not.toMatch(/(^|, )9,000,000원/);
+    setRuleState({}, flagsOf(ng.store, 2026), proofsOf(ng.store, 2026));
+    expect(rule("통합고용공제액", 2026).status).toBe("확인 필요");
+    expect(rule("통합고용공제액", 2026).note).toContain("표의 값 4,000,000원");
+  });
+  it("조문과 아직 대조하지 않은 표(옛 기록)는 자료확인이라 하지 않는다", async () => {
+    const { store } = await checkAll(2026, "20261202", undefined, good);
+    const old: WatchStore = { ...store, items: Object.fromEntries(Object.entries(store.items).map(([k, v]) => { const { tmiss: _t, ...rest } = v; return [k, rest]; })) };
+    setRuleState({}, flagsOf(old, 2026));
+    expect(rule("근로소득공제", 2026).status).toBe("확인 필요");
+    expect(rule("근로소득공제", 2026).note).toContain("아직 대조하지 않은 표");
+    expect(rule("근로소득공제", 2026).note).not.toContain("조문 확인)");
+    const { tablesUnchecked } = await import("./lawwatch");
+    expect(tablesUnchecked(old, 2026)).toBe(true);
+    expect(tablesUnchecked(store, 2026)).toBe(false);
+  });
+  it("통합고용: 표와 감면·공제는 한 줄로 보이고, 한쪽을 확인하면 둘 다 확인된다", async () => {
+    const { setCreditLaw, creditLawState, creditNeedsConfirm } = await import("./creditlaw");
+    const { store, rows } = await checkAll(2026, "20261202", undefined, bad);
     setCreditLaw(store);
+    setRuleState({}, flagsOf(store, 2026));
     let html = renderLaw(lawModel(2026, store, rows));
-    expect(html).toContain('data-rk="credit:employment"');
+    expect(html).not.toContain('data-rk="credit:employment"');
+    expect(html).toContain('data-rk="통합고용공제액"');
     expect(html).toContain("data-law-memo");
-    expect(html).toContain("통합고용 세액공제 금액");
-    setRuleState({ "2026": { "credit:employment": { value: true, by: "세무사", src: "곳", who: "사람", effective: "", at: "20261202" } } });
+    const m = lawModel(2026, store, rows);
+    expect(m.credits.map((c) => c.id)).not.toContain("employment"); // 표 한 줄로만 보이고 센다
+    expect(creditNeedsConfirm(2026)).toBe(m.credits.filter((c) => !c.ok && /어디에도 보이지 않습니다/.test(c.text)).length);
+    expect(creditLawState("employment", 2026)?.ok).toBe(false);
+    const c = { value: true, by: "세무사" as const, src: "곳", who: "사람", effective: "", at: "20261203" };
+    setRuleState({ "2026": { 통합고용공제액: c } }, flagsOf(store, 2026));
+    expect(rule("통합고용공제액", 2026).status).toBe("세무사 확인");
+    expect(creditLawState("employment", 2026)).toMatchObject({ ok: true, confirmed: true });
+    setRuleState({ "2026": { "credit:employment": c } }, flagsOf(store, 2026)); // 예전에 감면·공제 쪽에서 확인한 것도 이어진다
+    expect(rule("통합고용공제액", 2026).status).toBe("세무사 확인");
     html = renderLaw(lawModel(2026, store, rows));
-    expect(html).toContain("확인함(근거)");
+    expect(html).toContain("세무사 확인");
     setCreditLaw(null);
   });
 });
