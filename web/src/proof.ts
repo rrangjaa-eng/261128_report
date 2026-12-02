@@ -30,7 +30,8 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   const goLink = (hash?: string | null) => hash ? `<p class="proof-go"><a class="btn sm" href="${esc(hash)}">화면에서 보기</a></p>` : "";
   function reveal(t: string, html: string, mark?: Element | null) {
     title.textContent = t;
-    body.innerHTML = html;
+    // 화면 표에서 옮겨 온 HTML의 style 속성(쪽 나누기 숨김)·쪽 넘기기 줄은 뺀다: style 속성을 HTML로 넣으면 CSP 오류(2026-12-02 점검 8).
+    body.innerHTML = html.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");
     // 값과 근거 전표를 작은 탭으로, 긴 전표는 쪽으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     secTabs(body, "proof", [{ title: "요약", start: "*" }, { title: "근거 전표", start: "h3.proof-h" }], false);
     body.querySelectorAll<HTMLTableElement>(".proof-ev > table").forEach((t) => pageTable(t));

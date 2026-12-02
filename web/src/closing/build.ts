@@ -233,7 +233,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const nowOps = estimateTax(ops(st), adjNow, { carryLoss, sme, dep: depNow });
 
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
-  const w = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+  const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
   const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
   const cash = cashStatement(opening, lines, yearBasis.date);
@@ -316,7 +316,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const signals: Signal[] = [
     low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
       text: `6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
-      : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 본인 확인표의 6개월 자금 전망이 계산되면 채워집니다." },
+      : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 현황의 6개월 자금 전망이 계산되면 채워집니다." },
     ...flowSignals(lines, prev.lines ? withoutClosingTransfer(prev.lines) : null, yearBasis.date),
     { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 견줍니다(내년 예산 확정 기능을 만든 뒤)." },
   ];

@@ -299,7 +299,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
       effect: ar > 0 ? `예: ${won(x)} 회수 시 영업활동 현금흐름 ${won(ocf)} → ${won(ocf + x)}` : "" });
   }
   for (const l of loans) if (l.status === "만기 지남") todos.push({ title: "만기 지난 차입금 확인",
-    text: `${l.name} 차입금 ${won(l.balance)}은 만기(${iso(l.due!)})가 지났는데 장부에 잔액이 남아 있습니다. 상환했으면 상환 전표를 넣어야 결산 재무상태표의 부채가 맞습니다. 연장했으면 본인 확인표 「자금」의 차입금 표에서 새 만기일을 넣으세요(위하고에는 넣을 수 없습니다). 그대로면 1년 안에 갚을 부채로 잡혀 유동비율이 낮아집니다.`, effect: "" });
+    text: `${l.name} 차입금 ${won(l.balance)}은 만기(${iso(l.due!)})가 지났는데 장부에 잔액이 남아 있습니다. 상환했으면 상환 전표를 넣어야 결산 재무상태표의 부채가 맞습니다. 연장했으면 자금 현황의 차입금 표에서 새 만기일을 넣으세요(위하고에는 넣을 수 없습니다). 그대로면 1년 안에 갚을 부채로 잡혀 유동비율이 낮아집니다.`, effect: "" });
   if (moved > 0) {
     const before = st.currentLiab > 0 ? (st.currentAssets / st.currentLiab) * 100 : null, after = raw.current.v;
     todos.push({ title: "1년 안 만기 차입금 정리",
@@ -307,7 +307,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
       effect: before !== null && after !== null ? `유동비율 ${p1(before)} → ${p1(after)}(옮기기 전 → 후)` : "" });
   } else if (loans.some((l) => l.status === "만기 모름" && l.long > 0)) {
     const x = loans.filter((l) => l.status === "만기 모름" && l.long > 0).reduce((n, l) => n + l.long, 0);
-    todos.push({ title: "차입금 만기일 확인", text: `만기일을 모르는 장기차입금 ${won(x)}이 있습니다. 만기일을 알아야 결산 때 유동부채로 옮겨지는지 계산할 수 있습니다. 대출 약정서의 만기일을 본인 확인표 「자금」의 차입금 표에 넣으세요.`, effect: "" });
+    todos.push({ title: "차입금 만기일 확인", text: `만기일을 모르는 장기차입금 ${won(x)}이 있습니다. 만기일을 알아야 결산 때 유동부채로 옮겨지는지 계산할 수 있습니다. 대출 약정서의 만기일을 자금 현황의 차입금 표에 넣으세요.`, effect: "" });
   }
   if (st.officerLoan > 0) todos.push({ title: "대표 가지급금 정리",
     text: `가지급금 ${won(st.officerLoan)}이 결산일에 남으면 평가에서 감점되고, 인정이자를 계산해 세금이 붙습니다. 결산 전에 회수하세요.`, effect: "" });

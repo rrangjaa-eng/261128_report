@@ -11,9 +11,9 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   grp?: string; amt?: number }
 
 /** 손익·프로젝트 묶음(이름은 짧게 — 사용자 2026-12-02 「묶음명을 간소화」). 순서 = 화면 순서. */
-export const GAP_GROUPS = ["계산서 미발행", "원가 전표 누락", "원가 초과", "매출 차이", "실행가 미입력", "입력 대기", "그 밖"] as const;
+export const GAP_GROUPS = ["계산서 미발행", "장부에 원가 없음", "장부 원가가 실행가보다 많음", "매출 차이", "실행가 미입력", "입력 대기", "그 밖"] as const;
 type GapRowIn = { id: string; code: string; name: string; quote: number; budget: number; revenue: number; cost: number; event?: string; parts: { key: string; amount: number }[]; note?: string };
-const wn = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
+const wn = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 /** 프로젝트 이익 차이(손익·프로젝트 화면과 같은 판정)에서 손볼 것만 원인 묶음으로. 시간이 지나면 맞는 것(행사 전·승인 전 요청·작년 자료 없음)은 뺀다.
  *  프로젝트는 코드로만 잇는다(차이 표 그대로). 근거 한 줄 = 판정에 쓴 숫자. */
@@ -26,8 +26,8 @@ export function gapTodos(rows: GapRowIn[], today: string): TodayItem[] {
         acts: [{ label: "프로젝트 보기", hash: `#own/proj-${r.id}`, pri: true }] });
       if (p.key === "missing_book") one("계산서 미발행", `행사 ${r.event ? md(r.event) : ""} 지남 · 장부에 매출·원가 전표 없음 · 견적 ${wn(r.quote)}`, "주의");
       else if (p.key === "revenue_not_yet" && past) one("계산서 미발행", `행사 ${md(r.event!)} 지남 · 장부 매출 0 · 견적 ${wn(r.quote)}`, "주의");
-      else if (p.key === "paid_not_booked") one("원가 전표 누락", `대표 승인 끝난 지급요청 ${wn(p.amount)}(부가세 뺀 값)이 장부 원가에 없음`, "주의");
-      else if (p.key === "cost_more") one("원가 초과", `장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)} · ${wn(-p.amount)} 많음`);
+      else if (p.key === "paid_not_booked") one("장부에 원가 없음", `대표 승인 끝난 지급요청 ${wn(p.amount)}(부가세 뺀 값)이 장부 원가에 없음`, "주의");
+      else if (p.key === "cost_more") one("장부 원가가 실행가보다 많음", `장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)} · 차이 ${wn(-p.amount)}`);
       else if (p.key === "revenue_diff") one("매출 차이", `장부 매출 ${wn(r.revenue)} · 견적 ${wn(r.quote)} · 차이 ${p.amount > 0 ? "+" : "−"}${wn(Math.abs(p.amount))}`);
       else if (p.key === "intranet_blank") one("실행가 미입력", `인트라넷 실행가 ${wn(r.budget)} · 견적 ${wn(r.quote)}`);
     }

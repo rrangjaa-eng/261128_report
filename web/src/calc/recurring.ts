@@ -288,7 +288,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     }
   }
 
-  const wonS = (v: number) => Math.round(v).toLocaleString("ko-KR");
+  const wonS = (v: number) => (Math.round(v) || 0).toLocaleString("ko-KR");
   const m1s = lastClosed, m2s = addMonths(lastClosed, -1);
   const outs = plan.filter((p) => p.direction === "out");
   const links = new Map(linkPlanToJournal(outs, all).map((x) => [x.planId, x]));

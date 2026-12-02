@@ -332,4 +332,4 @@ export function rateLabel(brackets: [number, number][], base: number): string {
   n = Math.max(2, n || brackets.length);
   return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${eok(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${eok(hi)}까지 ${pct(r)}`)).join(", ");
 }
-export const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+export const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;   // −0 → 「0원」

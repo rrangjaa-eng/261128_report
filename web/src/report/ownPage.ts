@@ -1,3 +1,4 @@
+import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
 import type { Backend, Captures } from "../localstore";
@@ -64,6 +65,9 @@ export const chkRedrawOn = (t: Element | null): boolean => !!t?.closest?.(".chk-
 function syncPicks(box: ParentNode) {
   const n = box.querySelectorAll("input.seen-pick:checked").length, b = box.querySelector<HTMLButtonElement>("button[data-seen-many]");
   if (b) { b.disabled = !n; b.textContent = n ? `고른 ${n.toLocaleString("ko-KR")}건 확인함` : "고른 것 확인함"; }
+  // 「모두 고르기」는 전부 골랐을 때만 체크, 일부면 중간 표시(2026-12-02 점검 22)
+  const all = box.querySelectorAll("input.seen-pick").length, pa = box.querySelector<HTMLInputElement>("input.seen-pick-all");
+  if (pa) { pa.checked = !!all && n === all; pa.indeterminate = n > 0 && n < all; }
 }
 export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null) {
   let data: OwnData | null = null;
@@ -76,7 +80,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let goals: TeamTargets = {};
   const goalsNow = () => goals[today().slice(0, 4)] ?? {};
   let loaded = false;
-  const st: ViewState = { added: new Set() };
+  const st: ViewState = { added: new Set(), projYear: keepGet<"cur" | "prev">("projYear") };
   let part: OwnPart = "todo";
   // 자금 가정(이 화면에서만 보는 계산): 저장하지 않는다. 다시 그려도 넣은 가정과 펼침은 그대로 둔다.
   let whatIf: WhatIf = NO_WHATIF;
@@ -88,7 +92,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   function draw(keepScroll = false) {
     if (!data) {
-      el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`;
+      el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`;
       return;
     }
     const y = scrollY;
@@ -120,7 +124,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
     // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
     el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-sales .stab-body > table, #r-cost > table, #r-o-sales .two table, #r-o-in > table").forEach((t) => pageTable(t));
-    pageTable(el.querySelector<HTMLTableElement>("#r-o-week0 table"), 15, { key: "week0" });   // 이번 주 건별: 전부 보이되 쪽으로(사용자 2026-12-02 「주별 예상은 왜 스크롤이 안 되는데」)
+    pageTable(el.querySelector<HTMLTableElement>("#r-o-week0 table"), 15, { key: "week0" });
+    // 자금 「자세히」: 펼치면 3,700px 넘게 길어졌다 → 작은 탭으로 나누고 긴 표는 쪽으로(2026-12-02 점검 5).
+    secTabs(el.querySelector<HTMLElement>("#r-o-cash-more > .cash-more-b"), "own-cash-more", [
+      { title: "가장 적은 날", start: "*" }, { title: "이번 금요일 출금", start: "#r-pay-h" }, { title: "계획에 없는 요청", start: "#r-req" },
+      { title: "계좌 잔액", start: "#r-acct-h" }, { title: "계획에 없는 미지급금", start: "#r-ap" }, { title: "달마다 자금", start: "#r-o-flow" }]);
+    el.querySelectorAll<HTMLTableElement>("#r-o-cash-more .stab-body > table, #r-o-flow table").forEach((t) => pageTable(t, 10, { fixed: true }));   // 이번 주 건별: 전부 보이되 쪽으로(사용자 2026-12-02 「주별 예상은 왜 스크롤이 안 되는데」)
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }
@@ -143,14 +152,23 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     chkSel = tr.dataset.check ?? "";
     rows.forEach((x) => x.classList.toggle("is-sel", x === tr));
     const sub = tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector("td")?.innerHTML ?? "" : "";
+    // 원래 줄의 쪽 나누기가 줄에 단 숨김(style)·쪽 넘기기 줄은 옮기지 않는다: style 속성을 HTML로 다시 넣으면 CSP(인라인 style 금지) 오류가 난다(2026-12-02 점검 8).
+    const subHtml = sub.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");
     const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
-    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${sub || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
+    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
     aside.querySelectorAll("details").forEach((d) => { d.open = true; });
     // 건별 표가 오른쪽 칸보다 길면 쪽으로(오른쪽 칸 안에서 다시 스크롤하지 않게, 2026-12-02 전수 조사).
     aside.querySelectorAll<HTMLTableElement>(".check-rows table").forEach((t) => pageTable(t, 10));
     markTodos(aside);
     aside.scrollTop = 0;
   }
+  // 「자세히」를 펼치면 그 칸을 화면 위로 올린다: 아래쪽에서 펼치면 쪽마다 2줄만 들어갔다(2026-12-02 점검 5).
+  el.addEventListener("toggle", (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (d.id !== "r-o-cash-more" || !d.open) return;
+    const sc = d.closest<HTMLElement>(".fit-scroll");
+    if (sc) sc.scrollTop += d.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4;
+  }, true);
   wideChk.addEventListener?.("change", syncCheck);
   // 거르기·찾기 칸을 바꿨을 때만 오른쪽 칸을 다시 그린다. 오른쪽 칸 안의 체크(고르기·모두 고르기)까지 다시 그리면 체크가 풀린다(2026-12-02 사용자 제보).
   el.addEventListener("input", (e) => { if (chkRedrawOn(e.target as Element)) setTimeout(syncCheck, 0); });
@@ -158,7 +176,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-pyear]");
     if (!b) return;
-    st.projYear = b.dataset.pyear === "prev" ? "prev" : "cur";
+    st.projYear = b.dataset.pyear === "prev" ? "prev" : "cur"; keepSet("projYear", st.projYear);
     el.querySelectorAll<HTMLButtonElement>("button[data-pyear]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.pyear === st.projYear)));
     el.querySelectorAll<HTMLElement>("[data-pyear-pane]").forEach((x) => { x.hidden = x.dataset.pyearPane !== st.projYear; });
     ft.applyAll();
@@ -177,7 +195,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
     try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState, accounts: accounts() }); }
-    catch (e) { data = null; el.innerHTML = `<section class="block"><h2>본인 확인표</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
+    catch (e) { data = null; el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
     if (keep) el.querySelectorAll<HTMLElement>("tr[data-check]").forEach((tr) => { if (open.includes(tr.dataset.check ?? "")) { const d = moreOf(tr); if (d) d.open = true; } });

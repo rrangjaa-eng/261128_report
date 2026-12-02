@@ -151,7 +151,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
   return sub(0, `대표 보고에 넣은 출금 ${pays.length}건`, g(cols, pays.map((p, i) => row(p, i, true)), `<tr><th colspan="5">합계 ${pays.length}건</th>${n(fig("pay", total))}</tr>`) +
       remark("근거: 자금계획은 위하고 비고의 원 전표(거래처코드-날짜번호), 지급요청은 인트라넷 요청 번호로 이음. 지급요청서는 자금계획 줄과 짝지은 요청.") + groupNote) +
     (left.length ? sub(1, `넣지 않은 것 ${left.length}건(합계에 없음)`, g(cols, left.map((p, i) => row(p, i, false)), `<tr><th colspan="5">합계에 넣지 않음</th>${n(w(sumOf(left)))}</tr>`) +
-      remark("자금계획에 없던 요청 중 본인 확인표에서 체크하지 않은 것과, 대표 보고에서 뺀 출금.")) : "");
+      remark("자금계획에 없던 요청 중 자금 현황에서 체크하지 않은 것과, 대표 보고에서 뺀 출금.")) : "");
 }
 
 function weekCash(m: ReportModel, st: ViewState): string {

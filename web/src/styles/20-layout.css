@@ -207,3 +207,78 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   #page-today .today-slot { order: 9; flex-basis: 100%; }
   .today-slot .today-tabs { gap: 16px; }
 }
+/* ── 2026-12-02 사용성 점검 수정 ── */
+/* 2. 휴대폰 주별 예상: 「크게 움직이는 것」 칸이 25px로 눌려 줄이 수백 px로 늘었다 → 휴대폰에선 그 칸을 빼고(줄을 누르면 근거에 건별로 나옴) 주 칸은 한 줄 */
+@media (max-width: 860px) {
+  #r-o-cash .cash-weeks td.c-big, #r-o-cash .cash-weeks th:last-child { display: none; }
+  #r-o-cash .cash-weeks td:first-child { width: 3.4em; }
+  #r-o-cash .cash-weeks td, #r-o-cash .cash-weeks th { padding-left: 3px; padding-right: 3px; font-size: 13px; }
+}
+/* 15. 휴대폰 프로젝트 표: 한 줄이 4층(약 178px)이라 한 쪽에 3줄, 70쪽이었다 → 번호·이름 한 층 + 상태·매출·원가·수익률 한 층.
+   팀·견적·예산·남은 예산·거래처는 줄을 누르면 열리는 근거에 그대로 있다. */
+@media (max-width: 860px) {
+  :is([data-ft="proj"], [data-ft="projp"]).ft-stack tbody > tr[data-ft-row] { grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 2px 10px; padding: 8px 0; }
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-code { grid-column: 1; grid-row: 1; }
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-name { grid-column: 2 / -1; grid-row: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-name .sub,
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-team,
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-ev,
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td[data-l="견적"],
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td[data-l="예산"],
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td[data-l="남은 예산"] { display: none; }
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-st { grid-column: 1; grid-row: 2; }
+  :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-st .sub { display: inline; margin-left: 4px; }
+}
+/* 14. 휴대폰 결산 법인세 표: 첫 칸(항목·연말 어림 계산식)이 113px에 6~7줄로 꺾였다 → 항목은 한 층 전체, 두 금액은 그 아래 나란히. */
+@media (max-width: 860px) {
+  .closing table.est thead tr, .closing table.est tbody tr { display: grid; grid-template-columns: 1fr 1fr; }
+  .closing table.est tr > :first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
+  .closing table.est thead tr > :first-child { display: none; }
+  .closing table.est td, .closing table.est th { display: block; }
+}
+/* 15(이어서). 휴대폰: 표 위 줄이 화면의 3분의 2를 먹었다(작은 탭이 한 줄에 하나씩 198px, 정렬 단추 두 줄 78px, 찾기·거르기 세 줄 120px).
+   작은 탭·정렬·거르기 단추는 한 줄로 두고 옆으로 밀어 본다. */
+@media (max-width: 860px) {
+  .stabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px 16px; }
+  .stabs > button { flex: 0 0 auto; white-space: nowrap; }
+  .ft-stack thead tr { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+  .ft-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .ft-chips > .ft-chip { flex: 0 0 auto; white-space: nowrap; }
+  [data-ft="proj"] .ft-bar, [data-ft="projp"] .ft-bar { flex-wrap: wrap; }
+  [data-ft="proj"] .ft-find, [data-ft="projp"] .ft-find { flex: 1 1 0; min-width: 0; }
+  [data-ft="proj"] .ft-find input, [data-ft="projp"] .ft-find input { width: 100%; }
+  [data-ft="proj"] .ft-group, [data-ft="projp"] .ft-group { order: -1; flex: 0 0 auto; }
+  [data-ft="proj"] .ft-chips, [data-ft="projp"] .ft-chips { flex: 1 1 100%; }
+}
+/* 20. 팀장 보고 인쇄: 마지막 A4 쪽에 「확인 필요 사항」 5줄만 넘어갔다 → 팀장 보고 표만 줄 위아래 여백을 줄여 3쪽 안에. 글씨 크기(9pt)는 그대로. */
+@media print {
+  .kdoc-team .grid th, .kdoc-team .grid td { padding-top: 1px; padding-bottom: 1px; }
+  .kdoc-team .item > h2 { margin: 12px 0 4px; }
+}
+/* 16. 화면 글씨는 12px 아래로 내리지 않는다(2026-12-02 점검: 바로 처리 N·예상 금액·견적·칸 이름·차트 눈금·「고침」이 10~11.5px). 인쇄는 그대로. */
+@media screen {
+  .doc td.n .sub, .ed-tbl .sub, .ed-tbl .ed-kind, .ft-dir, .ft-stack td[data-l]::before, .cost-t thead .pending, .cstep-n, .seg-btn .sn,
+  .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub, .today-sub > button small, nav.rail .rn, nav.rail .rail-foot { font-size: 12px; }
+  figure.chart svg text { font-size: 12px; }
+}
+/* 19. 휴대폰: 누르는 것이 24px보다 작았다(뒤로·근거 링크·글자 단추·접는 제목·체크 상자). 누를 자리만 넓히고 글씨·배치는 그대로. */
+@media screen and (max-width: 860px) {
+  a.back, a.report-basis, button.lnk, label.lnk, a.ref { display: inline-flex; align-items: center; min-height: 28px; }
+  details > summary { min-height: 28px; display: list-item; padding-top: 4px; padding-bottom: 4px; }
+  main input[type="checkbox"], main input[type="radio"] { min-width: 20px; min-height: 20px; }
+}
+/* 16(이어서). 점검 「바로 처리 N」은 회색 칸(#f1f1f1) 위라 흐린 글자색으로는 대비 4.2 → 한 단계 진한 회색. */
+@media screen { main .doc.own .c-cnt .sub, .c-cnt .sub { color: var(--muted); } }
+/* 19(이어서). 휴대폰: 표 머리줄 정렬 단추·표 안 이름 링크·비용 이름 단추도 누를 자리를 위아래로 넓힌다(줄 배치는 그대로: 안쪽 여백만). */
+@media screen and (max-width: 860px) {
+  main .ft-sort, main button.cn { min-height: 28px; }
+  main td a, main .sum-h > a, main li a { padding-top: 5px; padding-bottom: 5px; }
+  main .ft-sort { min-width: 24px; }
+}
+/* 휴대폰 팀장 보고 「보고 요약」 상자(실적·연 목표·달성률): 요약 상자 규칙(td.n 오른쪽)과 쌓기 규칙이 겹쳐 「실적」「연 목표」가 한 자리에 포개졌다.
+   줄 이름 → 실적 → 연 목표를 왼쪽에 차례로, 달성률은 오른쪽에. */
+@media screen and (max-width: 860px) {
+  .kdoc .gist-box table.grid.stack > tbody > tr > td:first-child { grid-column: 1; grid-row: 1; }
+  .kdoc .gist-box table.grid.stack > tbody > tr > td.n:not(.key) { grid-column: 1; grid-row: auto; font-size: 14px; }
+  .kdoc .gist-box table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+}

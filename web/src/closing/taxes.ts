@@ -158,7 +158,7 @@ export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = [], f
   const soon = { amount: soonRows.reduce((s, d) => s + (d.amount ?? 0), 0), count: soonRows.length, first: soonRows[0] ?? null };
   const vi = tax.items.find((i) => i.kind === "vat" && i.status === "unknown" && i.accrued !== undefined);
   const vatNow = vi ? { period: vi.period.replace("Q", "년 ") + "분기", accrued: vi.accrued!, due: vi.due } : null;
-  const w = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+  const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
   const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
   const advice: TaxAdvice[] = [];
   if (soon.count) advice.push({ level: "주의", text: `앞으로 30일 안에 낼 세금·4대보험이 ${soon.count}건 ${w(soon.amount)}입니다. 가장 가까운 것은 ${md(soon.first!.date)} ${soon.first!.label} ${w(soon.first!.amount ?? 0)}.`, todo: "납부일 전날까지 보통예금에 이 금액이 남아 있는지 현황의 자금 전망에서 확인하세요. 늦으면 납부지연 가산세(하루 0.022%)가 붙습니다." });
@@ -176,7 +176,7 @@ export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = [], f
 
 // ── 화면 ──
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null) => (n === null ? "모름" : `${Math.round(n).toLocaleString("ko-KR")}원`);
+const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
 const GLOSSARY: [string, string][] = [

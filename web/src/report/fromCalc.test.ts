@@ -257,6 +257,8 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     ] } } } } as Captures);
     const { model: m } = buildOwn(c, "20261130")!;
     expect(m.unplannedRequests.map((q) => [q.id, q.date])).toEqual([["pay_1", "2026-12-04"], ["pay_3", "2026-11-27"]]);
+    // 할 일 조언 건수도 같은 2건(예전: 지난·승인 끝난 요청까지 6건으로 셈, 2026-12-02 점검 1).
+    expect(m.advice.find((a) => a.ref === "req")?.text).toContain("지급 요청 2건");
     // 5번(2060.09.18)은 등록일(2026-11-01) 근거로 2026.09.18 로 바로잡혀 지난 요청이 된다(2번과 함께 2건).
     const past = m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음");
     expect(past?.detail).toContain("2건");

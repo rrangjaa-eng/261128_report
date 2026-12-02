@@ -10,7 +10,7 @@ import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostPare
 import { costXlsx } from "./xlsx";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number) => n.toLocaleString("ko-KR");
+const won = (n: number) => (n || 0).toLocaleString("ko-KR");
 const pct = (v: number, t: number) => (t ? `${((v / t) * 100).toFixed(1)}%` : "–");
 const ymLabel = (ym: string) => `${ym.slice(0, 4)}-${ym.slice(4)}`;
 

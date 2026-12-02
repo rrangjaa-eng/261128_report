@@ -3,7 +3,7 @@ import type { Won } from "./model";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export const won = (n: Won) => (n < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ko-KR");
+export const won = (n: Won) => (Math.round(n) < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ko-KR");   // −0.4 → 「0」(「−0」 안 씀)
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (d: string) => DOW[new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay()];

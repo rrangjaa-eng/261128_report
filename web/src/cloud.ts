@@ -21,13 +21,19 @@ async function gzip(text: string): Promise<Blob> {
 const count = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys(s.parts).length, 0);
 
 /** 확장에서 자료를 받았을 때만 올린다(확장이 없는 기기에서 빈 자료로 덮지 않게). */
+let lastSentSig = "";
 export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }): Promise<CloudResult | null> {
   if (count(a.extension) + count(a.uploads) === 0) return null;
-  const body = await gzip(JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes, settings: a.settings, savedAt: a.savedAt, transferLog: a.transferLog })));
+  const json = JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes, settings: a.settings, savedAt: a.savedAt, transferLog: a.transferLog }));
+  // 바로 앞에 올려 성공한 것과 내용(만든 시각 빼고)이 같으면 다시 보내지 않는다. 예전: 화면을 열 때마다 같은 백업 전체를 3번 보냄(2026-12-02 점검 24).
+  const sig = json.replace(/"madeAt":"[^"]*"/, "");
+  if (!a.post && sig === lastSentSig) return { ok: true, saved: false, at: a.now.toISOString() };
+  const body = await gzip(json);
   try {
     const r = await (a.post ?? defaultPost)(body);
     const j = (await r.json().catch(() => ({}))) as { saved?: boolean; error?: string };
     if (r.status !== 200) return { ok: false, error: j.error || `응답 ${r.status}` };
+    if (!a.post) lastSentSig = sig;
     return { ok: true, saved: !!j.saved, at: a.now.toISOString() };
   } catch (e) {
     return { ok: false, error: String((e as Error).message ?? e) };

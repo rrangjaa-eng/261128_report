@@ -46,7 +46,7 @@ export interface PayoutCompare {
 }
 
 const STEP = 1_000_000;
-const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
+const won = (v: number) => `${(Math.round(v) || 0).toLocaleString()}원`;
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */

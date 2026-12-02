@@ -4,7 +4,7 @@ import { ITEMS, REC, type CashStatement, type Section } from "./cashstmt";
 import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level } from "./cashread";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(Math.round(n)).toLocaleString("ko-KR")}원`;
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const TAG: Record<Level, [string, string]> = { ok: ["양호", "is-in"], info: ["참고", "is-in"], warn: ["주의", "is-check"] };

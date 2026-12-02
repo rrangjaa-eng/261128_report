@@ -139,7 +139,7 @@ export function paper(o: Paper): string {
     ? `<div class="attach"><span class="attach-h">붙임</span><ol>${o.attach.map((a, i) => `<li>${i + 1}. ${a.title} 1부.</li>`).join("")}</ol></div>`
     : "";
   const annex = o.attach.map((a, i) => `<section class="annex"><p class="annex-h">붙임 ${i + 1}</p><h2 class="annex-title">${a.title}</h2>${a.body}</section>`).join("");
-  return `<article class="doc kdoc">
+  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}">
 ${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(o.kind, m.asOf)}${m.sample ? " (시안·가짜 숫자)" : ""}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>
@@ -498,7 +498,7 @@ const sum2 = (xs: { diff: number }[]) => xs.reduce((a, x) => a + x.diff, 0);
 function profitRemark(m: ReportModel) {
   // 상세 설명(장부 값 그대로·장부에 없는 지급 요청·감가상각·지난달 이익 등)은 지움(사용자 2026-12-02). 시산표와 다를 때 경고 한 줄만.
   const r = m.profit.recon;
-  return r && !r.rows.every((x) => Math.abs(x.trial - x.report) < 1) ? remark("<b>위하고 시산표와 다름, 본인 확인표 점검 참조.</b>") : "";
+  return r && !r.rows.every((x) => Math.abs(x.trial - x.report) < 1) ? remark("<b>위하고 시산표와 다름, 자료 수집 › 점검 참조.</b>") : "";
 }
 /** 회사 손익 표(월간): 그 달 | 누계. */
 function profitGrid(m: ReportModel, prev?: number | null) {
@@ -559,7 +559,7 @@ function balanceSheetAnnex(st: Statement): { title: string; body: string } {
     ...acc("유동자산"), subt("유동자산 계", secSum(st, ["유동자산"])), ...acc("비유동자산"), subt("비유동자산 계", secSum(st, ["비유동자산"])), subt("자산 총계", a, true),
     ...acc("유동부채"), subt("유동부채 계", secSum(st, ["유동부채"])), ...acc("비유동부채"), subt("비유동부채 계", secSum(st, ["비유동부채"])), subt("부채 총계", l, true),
     ...acc("자본"), `<tr><td>올해 이익(결산 전)</td>${n(won(earn))}</tr>`, subt("자본 총계", a - l, true), subt("부채와 자본 총계", a, true),
-  ]) + (Math.abs(earn - plNet) < 1 ? "" : remark(`<b>올해 이익이 붙임 손익계산서와 ${won(earn - plNet)}원 다름(본인 확인표 점검 참조)</b>`)) };
+  ]) + (Math.abs(earn - plNet) < 1 ? "" : remark(`<b>올해 이익이 붙임 손익계산서와 ${won(earn - plNet)}원 다름(자료 수집 › 점검 참조)</b>`)) };
 }
 /** 붙임: 손익계산서(계정별, 원 단위). 위하고 손익계산서 순서. */
 function incomeAnnex(st: Statement, y: string): { title: string; body: string } {

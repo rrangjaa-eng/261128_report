@@ -330,7 +330,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   // 반기 납부(semiannual): 올해 그 납부처에 낸 달이 1·7월뿐이고, 달 말에 잔액이 남았는데 다음 달에 안 낸 달이 두 번 이상(실제 2026: 세무서·구청).
   // 미지급비용 경유(viaAccrual): 달 말에 그 납부처 예수금(254 차변)과 회사 몫 비용을 미지급비용(262 대변)으로 옮기는 전표가 최근 두 달 안에 있음
   //   (실제 2026-10-30부터 4대보험 공단 셋). 낼 돈 = 그 납부처 미지급비용 잔액(직원 몫 + 회사 몫). 예수금에 남은 잔액은 더하지 않는다.
-  const won = (v: number) => Math.round(v).toLocaleString("ko-KR");
+  const won = (v: number) => (Math.round(v) || 0).toLocaleString("ko-KR");
   const whtOpenTrade = new Map<string, number>(), accOpenTrade = new Map<string, number>();
   let whtOpenRest = opening.filter((o) => inGroup(o.account, "withholding")).reduce((a, o) => a + (naturalAmount(o.account, openingToBalanceOf(o)) ?? 0), 0);
   for (const r of openingRows ?? []) {

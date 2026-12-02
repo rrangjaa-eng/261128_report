@@ -16,7 +16,7 @@ describe("손익·프로젝트 원인 묶음(2026-12-02)", () => {
     const xs = gapTodos([{ ...base, revenue: 1000, cost: 900, event: "2026-11-01", parts: [
       { key: "paid_not_booked", amount: -50 }, { key: "cost_more", amount: -100 }, { key: "revenue_diff", amount: 20 },
       { key: "intranet_blank", amount: 0 }, { key: "pending", amount: -30 }, { key: "before", amount: 0 }, { key: "prior_missing", amount: 0 }] }], t);
-    expect(xs.map((x) => x.grp)).toEqual(["원가 전표 누락", "원가 초과", "매출 차이", "실행가 미입력"]);
+    expect(xs.map((x) => x.grp)).toEqual(["장부에 원가 없음", "장부 원가가 실행가보다 많음", "매출 차이", "실행가 미입력"]);
   });
   it("원인별 작은 탭으로 한 묶음만, 탭에 건수·금액, 안에서는 금액 큰 순", () => {
     const xs = gapTodos([
@@ -25,8 +25,8 @@ describe("손익·프로젝트 원인 묶음(2026-12-02)", () => {
       { ...base, id: "c", code: "3", parts: [{ key: "revenue_diff", amount: 50 }] },
     ], t);
     const h = renderToday(xs, t, 0, "손익·프로젝트");
-    expect(h).toContain('data-tsub="원가 초과" aria-pressed="true"');
-    expect(h).toContain("원가 초과 <b>2</b><small>400원</small>");
+    expect(h).toContain('data-tsub="장부 원가가 실행가보다 많음" aria-pressed="true"');
+    expect(h).toContain("장부 원가가 실행가보다 많음 <b>2</b><small>400원</small>");
     expect(h).toContain('data-tsub="매출 차이" aria-pressed="false"');
     expect(h).not.toContain("[3]");
     expect(h.indexOf("[2]")).toBeLessThan(h.indexOf("[1]"));

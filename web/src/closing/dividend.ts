@@ -54,7 +54,7 @@ export function personTax(law: Law, otherBase: number, interest: number, div: nu
   return Math.round(t * (1 + law.local));
 }
 
-const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
+const won = (v: number) => `${(Math.round(v) || 0).toLocaleString()}원`;
 
 /** 직장가입자 보수 외 소득 건강보험료: 기준, 요율(건강보험료율 × (1 + 장기요양 비율), 본인이 다 냄). */
 export interface HealthLaw { limit: number; rate: number }

@@ -64,7 +64,7 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
   }
   all.sort((a, b) => b.amount - a.amount);
   const groups = all.filter((g) => !(dupKey(g) in seen)), seenGroups = all.filter((g) => dupKey(g) in seen);
-  const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
+  const won = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR");
   const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
   const check: CheckResult = {
     id: "dup-vouchers", title: "중복 입력 의심 전표",

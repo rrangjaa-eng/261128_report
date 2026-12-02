@@ -8,14 +8,14 @@ export interface SummaryIn {
   gap: ProfitGapModel | null | undefined;
   reports: ReportRow[];
   tax: { nowPretax: number; yearPretax: number; nowPay: number | null; yearPay: number | null; lawNeeds: number } | null;
-  week: { from: string; to: string; in: number; out: number; end: number; opening: number } | null;
+  week: { from: string; to: string; in: number; out: number; end: number; opening: number; expIn: number; expOut: number } | null;
   /** 승인 전 지급 요청(4주 예상 출금에 든 것) */
   req: { n: number; amount: number };
   todo: number;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number) => Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−");
+const won = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−");
 const sg = (n: number) => (n > 0 ? "+" : "") + won(n);
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const head = (title: string, sub: string, href: string, link: string) => `<div class="sum-h"><h2>${esc(title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</h2><a href="${esc(href)}">${esc(link)}</a></div>`;
@@ -41,11 +41,11 @@ ${causes.length ? `<div class="sum-line sum-why"><span>까닭</span>${causes.map
     : `<p class="meta">분개장을 모으면 만듭니다.</p>`;
   const t = x.tax;
   const pay = (n: number | null) => (n == null ? "모름" : won(n));
-  const taxHtml = t ? `<table class="sum-kv"><tbody><tr><td>세전이익 <span class="sum-mut">지금까지 / 연말 어림</span></td><td>${won(t.nowPretax)} / ${won(t.yearPretax)}</td></tr>
+  const taxHtml = t ? `<table class="sum-kv"><tbody><tr><td>세금 계산용 세전이익 <span class="sum-mut">결산 조정 포함 · 지금까지 / 연말 어림</span></td><td>${won(t.nowPretax)} / ${won(t.yearPretax)}</td></tr>
 <tr><td>추가 납부 <span class="sum-mut">지금까지</span></td><td><b>${pay(t.nowPay)}</b></td></tr><tr><td>추가 납부 <span class="sum-mut">연말 어림</span></td><td><b>${pay(t.yearPay)}</b></td></tr>
 ${t.lawNeeds ? `<tr><td>세법 기준 확인 필요</td><td><a class="sum-bad" href="#closing/law">${t.lawNeeds}개</a></td></tr>` : ""}</tbody></table>` : `<p class="meta">분개장·시산표를 모으면 나옵니다.</p>`;
   const w = x.week;
-  const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 예정 / 출금 예정</td><td>${won(w.in)} / ${won(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">지금 ${won(w.opening)}</span></td><td><b>${won(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 모으면 나옵니다.</td></tr>`}
+  const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 / 출금 <span class="sum-mut">확정${w.expIn || w.expOut ? ` · 예상 +${won(w.expIn)} / −${won(w.expOut)}` : ""}</span></td><td>${won(w.in)} / ${won(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">확정 · 지금 ${won(w.opening)}</span></td><td><b>${won(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 모으면 나옵니다.</td></tr>`}
 <tr><td>승인 전 지급 요청 <span class="sum-mut">4주 안</span></td><td>${x.req.n ? `${x.req.n}건 · ${won(x.req.amount)}` : "없음"}</td></tr>
 <tr><td>할 일 <span class="sum-mut">미처리</span></td><td><a href="#today/todo">${x.todo}건</a></td></tr></tbody></table>`;
   return `<div class="sum-grid" data-fit-root><section class="sum-main">${head("프로젝트별 장부·인트라넷 차이", x.gap ? `${all.length}개 중 ${rows.length}개 다름` : "", "#results/proj", "전부 보기")}${gapHtml}</section>

@@ -69,16 +69,16 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     `<div class="fig ${fors}${cls}"><button type="button" class="fig-b" data-proof="${key}"><dt>${esc(label)}<small>${sub}</small></dt><dd>${value}</dd></button></div>`;
   const figs = `<dl class="figs own-figs">${[
     fig("for-cash", "acct", "현재 예금 잔액", wonU(m.fourWeeks.opening), "확정"),
-    fig("for-cash", "fw-in", "4주 입금 예정액", wonU(fin), "예상 · 자금계획 날짜"),
-    fig("for-cash", "fw-out", "4주 출금 예정액", wonU(fout), "예상 · 급여·카드 포함"),
-    fig("for-cash", "fw-low", "최저 예상 잔액", wonU(pj.low.balance), day(pj.low.date), lowCls),
+    fig("for-cash", "fw-in", "4주 입금 예정액", wonU(fin), "자금계획 날짜 · 예상 뺌"),
+    fig("for-cash", "fw-out", "4주 출금 예정액", wonU(fout), "급여·카드 포함 · 예상 뺌"),
+    fig("for-cash", "fw-low", "4주 최저 잔액(확정)", wonU(pj.low.balance), day(pj.low.date), lowCls),
   ].join("")}</dl>`;
 
   const t: string[] = [];
   t.push(proofTemplate("acct", "현재 예금 잔액", "분개장의 보통예금 잔액을 계좌별로 더했습니다. 정기예금은 빼고 따로 봅니다.",
     [...m.accounts.map((a) => [`${esc(a.bank)} ${esc(a.name)}`, wonU(a.balance)] as Pair), ["합", `<b>${wonU(m.fourWeeks.opening)}</b>`]], `분개장 ${m.asOf}까지`, "#own/acct"));
   const lowPlain = `가장 적은 날은 ${day(pj.low.date)}입니다(확정분).${m.minCash ? ` 최소 보유현금 ${wonU(m.minCash)}을 빼면 여유 ${wonU(pj.low.balance - m.minCash)}입니다.` : " 최소 보유현금은 자금 현황 › 주별 예상에서 정합니다."}${m.fourWeeks.expected.length ? ` 예상(추정)까지 넣으면 ${day(pj.lowExp.date)} ${wonU(pj.lowExp.balance)}입니다.` : ""}`;
-  t.push(proofTemplate("fw-low", "4주 내 최저 예상 잔액", lowPlain,
+  t.push(proofTemplate("fw-low", "4주 내 최저 잔액(확정)", lowPlain,
     [["현재 예금 잔액", wonU(m.fourWeeks.opening)], ["+ 입금 예정(자금계획 날짜)", wonU(fin)], ["− 출금 예정(자금계획·금요일 출금)", wonU(fout)], [`${day(pj.low.date)} 잔액`, `<b>${wonU(pj.low.balance)}</b>`]],
     "위하고 자금계획 · 계좌 잔액 · 이번 금요일 출금 체크", "#own/fw-low"));
   t.push(proofTemplate("fw-in", "4주 입금 예정액", "위하고 자금계획에 날짜가 잡힌 입금을 주마다 더했습니다. 예상(추정) 입금은 넣지 않았습니다.",

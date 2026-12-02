@@ -3,7 +3,7 @@ import type { ClosingModel } from "./build";
 import { AREA_W, CAP, CUTS, FIN_W, NONFIN_W, UNK, type Area, type Level } from "./creditrating";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const tag = (lv: Level | null) => (!lv || lv === "모름" ? `<span class="meta">모름</span>` : `<span class="tag ${lv === "좋음" || lv === "보통" ? "is-in" : "is-check"}">${lv}</span>`);
 type Field = [key: string, label: string, options?: readonly string[], kind?: "number" | "date" | "text", hint?: string];

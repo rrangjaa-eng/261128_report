@@ -9,7 +9,7 @@ import { teamProfit } from "../calc/teamprofit";
 
 const STAFF_WAGE = /^80[2-5]/;
 const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
-const W = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const W = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 
 export interface TeamPlan {
   code: string; name: string;

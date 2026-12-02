@@ -1,9 +1,11 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
+import { keepGet, keepSet } from "./keep";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
 export interface SecDef { title: string; start: string }
 const picked = new Map<string, string>();
+const pickedOf = (key: string) => picked.get(key) ?? keepGet<string>(`stab:${key}`);
 
 /** keep=false 이면 열 때마다 첫 묶음부터(서랍처럼 매번 다른 내용). */
 export function secTabs(box: HTMLElement | null, key: string, defs: SecDef[], keep = true): void {
@@ -13,7 +15,8 @@ export function secTabs(box: HTMLElement | null, key: string, defs: SecDef[], ke
   const marks = defs.map((d) => ({ d, i: kids.findIndex((k) => k.matches(d.start)) })).filter((x) => x.i >= 0).sort((a, b) => a.i - b.i);
   if (marks.length < 2) return;
   marks[0]!.i = 0;
-  const cur = marks.some((m) => m.d.title === picked.get(key)) ? picked.get(key)! : marks[0]!.d.title;
+  const want = keep ? pickedOf(key) : undefined;
+  const cur = marks.some((m) => m.d.title === want) ? want! : marks[0]!.d.title;
   const nav = document.createElement("div");
   nav.className = "stabs no-print"; nav.setAttribute("role", "tablist"); nav.dataset.stabKey = key;
   marks.forEach((m, n) => {
@@ -38,7 +41,7 @@ export function secTabs(box: HTMLElement | null, key: string, defs: SecDef[], ke
 }
 
 function show(box: HTMLElement, key: string, title: string) {
-  picked.set(key, title);
+  picked.set(key, title); keepSet(`stab:${key}`, title);
   box.querySelectorAll<HTMLElement>(":scope > .stab-body").forEach((x) => { x.hidden = x.dataset.stab !== title; });
   box.querySelectorAll<HTMLButtonElement>(":scope > .stabs > button").forEach((b) => { const on = b.dataset.stab === title; b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-selected", String(on)); });
   const sc = box.closest<HTMLElement>(".fit-scroll, .drawer-b");
@@ -58,7 +61,8 @@ export function stabReveal(el: Element): void {
 
 /** 긴 표를 쪽으로 나눈다(서랍의 근거 전표 등). 쪽 크기: PC 는 화면 높이에 맞춤(처음 값 15줄), 휴대폰 6줄.
  *  key: 표를 다시 그려도(innerHTML) 보던 쪽을 기억한다. */
-export type PageOpt = { key?: string };
+/** fixed: 화면 높이에 맞추지 않고 정한 줄 수로(펼친 「자세히」처럼 원래 내려 보는 칸 안의 표, 2026-12-02 점검 5). */
+export type PageOpt = { key?: string; fixed?: boolean };
 export function pageTable(table: HTMLTableElement | null, pcPer = 15, opt: PageOpt = {}): void {
   const tb = table?.tBodies[0];
   if (!table || !tb || table.dataset.paged) return;
@@ -144,6 +148,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
   };
   const setPer = (n: number) => { if (n !== per) { per = n; draw(); } };
   const refit = () => {
+    if (opt.fixed) return;
     setPer(fitPer());
     // 그래도 화면 칸이 넘치면 넘친 만큼 줄 수를 줄인다(표 아래 글·쪽 넘기기 줄 높이가 제각각).
     const first = rows.find((r) => r.style.display !== "none" && r.offsetParent);

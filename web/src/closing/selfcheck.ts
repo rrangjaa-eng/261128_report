@@ -12,7 +12,7 @@ export interface SelfCheck { id: "balance" | "trial-pl" | "unknown"; status: "ok
 type TrialRow = Record<string, unknown>;
 
 const TOL = 0.5; // 원 단위 반올림 차이만 허용
-const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const PL: { g: Group; key: keyof Statements }[] = [
   { g: "매출", key: "revenue" }, { g: "원가", key: "cogs" }, { g: "판관비", key: "sga" },
