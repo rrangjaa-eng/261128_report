@@ -50,3 +50,61 @@ describe("조문 대조와 판정", () => {
     expect(r.checks.at(-1)).toMatchObject({ label: "조문 대조", ok: null });
   });
 });
+
+// 시행령까지 대조 + 「값 확인하고 저장」 근거(사용자 2026-12-02).
+describe("시행령까지 대조와 확인 근거", () => {
+  const deleg = (items: { law: string; title: string; text: string }[]) => async () =>
+    ({ ok: true as const, items: items.map((a) => ({ ...a, jo: 0, sub: 0, effective: "20260918" })), none: [], cut: false, hash: items.map((a) => a.text).join("|") });
+  const DECREE = "법 제29조의8제1항에서 정하는 금액: 수도권 1년차 400만원 2년차 900만원 3년차 1천만원, 청년 등 700만원 1천600만원 1천700만원; 수도권 밖 700만원 1천200만원 1천300만원, 청년 등 1천만원 1천900만원 2천만원";
+  const run = (prev?: Parameters<typeof checkAll>[2], decree = DECREE) => checkAll(2026, "20261202", prev, async (ref) => art(ref.jo === 29 ? "법률 본문(금액은 대통령령으로)" : "글"),
+    undefined, async (ref) => (ref.jo === 29 && ref.sub === 8 ? deleg([{ law: "조세특례제한법 시행령", title: "제26조의8", text: decree }])() : deleg([])()));
+
+  it("법률에 없고 시행령에 있는 금액은 「있음」이고, 어느 조문에 있는지 보인다", async () => {
+    const r = await run();
+    setCreditLaw(r.store);
+    const s = creditLawState("employment", 2026)!;
+    expect(s.ok).toBe(true);
+    expect(s.text).toContain("조세특례제한법 시행령 제26조의8");
+    expect(s.text).toContain("4,000,000원");
+    expect(r.store.items["조세특례제한법 제29조의8"]!.deleg).toEqual(["조세특례제한법 시행령 제26조의8"]);
+  });
+  it("시행령에도 없으면 확인 필요, 「값 확인하고 저장」에서 근거를 남기면 확인함(근거)·계산에 들어감", async () => {
+    const { setRuleState } = await import("./rules");
+    const r = await run(undefined, "법 제29조의8 다른 글");
+    setCreditLaw(r.store);
+    const s = creditLawState("employment", 2026)!;
+    expect(s.ok).toBe(false);
+    expect(s.text).toContain("법률·시행령·시행규칙 어디에도");
+    expect(s.text).toContain("값 확인하고 저장");
+    setRuleState({ "2026": { "credit:employment": { value: true, by: "세무사", src: "○○세무회계", who: "담당 세무사", effective: "", at: "20261202", memo: "별표 금액 같음" } } });
+    const t = creditLawState("employment", 2026)!;
+    expect(t).toMatchObject({ ok: true, confirmed: true });
+    expect(t.text).toContain("세무사 확인 · 2026-12-02 · ○○세무회계(담당 세무사) · 메모: 별표 금액 같음");
+    setRuleState();
+  });
+  it("확인 뒤 조문이 바뀌면 다시 확인 필요", async () => {
+    const { setRuleState } = await import("./rules");
+    const first = await run(undefined, "법 제29조의8 다른 글");
+    const r = await checkAll(2026, "20261210", first.store, async (ref) => art(ref.jo === 29 ? "바뀐 법률 본문" : "글"), undefined, deleg([]));
+    setCreditLaw(r.store);
+    setRuleState({ "2026": { "credit:employment": { value: true, by: "세무사", src: "곳", who: "사람", effective: "", at: "20261205" } } });
+    expect(creditLawState("employment", 2026)!.ok).toBe(false);
+    setRuleState();
+  });
+  it("옛 기록(시행령 해시 없음)은 처음 시행령을 받아도 「개정됨」이 아니고, 시행령을 아직 안 봤으면 스스로 다시 확인", async () => {
+    const r = await checkAll(2026, "20261201", undefined, async () => art("글"));
+    for (const it of Object.values(r.store.items)) { delete it.deleg; delete it.dhash; }
+    setCreditLaw(r.store);
+    expect(creditLawMissing(2026)).toBe(true);
+    const r2 = await checkAll(2026, "20261202", r.store, async () => art("글"), undefined, deleg([{ law: "조세특례제한법 시행령", title: "제1조", text: "새 글" }]));
+    expect(r2.rows.every((x) => x.state === "같음")).toBe(true);
+    const r3 = await checkAll(2026, "20261203", r2.store, async () => art("글"), undefined, deleg([{ law: "조세특례제한법 시행령", title: "제1조", text: "바뀐 시행령" }]));
+    expect(r3.rows.every((x) => x.state === "개정됨")).toBe(true);
+  });
+  it("시행령을 못 받으면 그 조문은 실패(다음에 다시)", async () => {
+    const r = await checkAll(2026, "20261202", undefined, async () => art("글"), undefined, async () => ({ ok: false, reason: "막힘" }));
+    expect(r.rows[0]!.state).toBe("실패");
+    expect(r.rows[0]!.note).toContain("시행령·시행규칙을 받지 못함: 막힘");
+    expect(r.store.last).toBeUndefined();
+  });
+});

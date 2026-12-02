@@ -63,6 +63,7 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "collect") { reply({ ok: true, started: collector.start() }); return false; }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.
   if (m?.type === "law") { lawForOc(m.oc)({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "조문 받기 실패" })); return true; }
+  if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }
   if (m?.type === "status") { reply({ ok: true, ...collector.status() }); return false; }
   if (m?.type === "restore") { const c = checkRestore(m.captures); if (!c.ok) { reply(c); return false; } const job = queue.then(() => chrome.storage.local.set({ [STORE]: c.captures })); queue = job.catch(() => {}); job.then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 백업에서 되살리기: 저장 줄에 서서 통째로 바꾼다
   return false;

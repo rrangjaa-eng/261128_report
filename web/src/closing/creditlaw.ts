@@ -3,6 +3,7 @@
 //   · 숫자를 쓰지 않는 후보(세무사 계산)는 조문을 받았는지와 글이 바뀌었는지만 본다.
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { perHead } from "./headcount";
+import { confirmedOf, confirmText } from "./rules";
 
 export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
 
@@ -40,10 +41,18 @@ export function creditMiss(c: CreditLaw, nums: { won: number[]; ratio: number[] 
   return show(c.won.filter((v) => !near(nums.won, v)), c.ratio.filter((v) => !near(nums.ratio, v)));
 }
 export const creditNumbers = (c: CreditLaw) => show(c.won, c.ratio);
+/** 계산에 쓰는 값마다 찾은 조문을 묶어 「4,000,000원, 7,000,000원: 조세특례제한법 시행령 제26조의8; …」. 값을 쓰지 않으면 "". */
+export function creditWhere(c: CreditLaw, srcs: { label: string; nums: { won: number[]; ratio: number[] } }[]): string {
+  const by = new Map<string, string[]>();
+  const put = (v: string, at: string[]) => { if (at.length) { const k = at.join(", "); (by.get(k) ?? by.set(k, []).get(k)!).push(v); } };
+  for (const v of c.won) put(`${v.toLocaleString("ko-KR")}원`, srcs.filter((s) => near(s.nums.won, v)).map((s) => s.label));
+  for (const v of c.ratio) put(`${+(v * 100).toFixed(4)}%`, srcs.filter((s) => near(s.nums.ratio, v)).map((s) => s.label));
+  return [...by].map(([at, vs]) => `${vs.join(", ")}: ${at}`).join("; ");
+}
 
-export type CreditLawState = { ok: boolean; text: string };
+export type CreditLawState = { ok: boolean; text: string; confirmed?: boolean };
 /** 조문 기록의 한 조문 줄에서 읽는 것(lawwatch.ts WatchItem 과 같은 모양). */
-interface Item { effective: string; checkedAt: string; changedAt?: string; cmiss?: Record<string, string>; cyear?: number }
+interface Item { effective: string; checkedAt: string; changedAt?: string; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
 const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || "모름");
 
 let items: Record<string, Item> | null = null;
@@ -51,23 +60,38 @@ let items: Record<string, Item> | null = null;
 export function setCreditLaw(store: { items: Record<string, Item> } | undefined | null) { items = store === null ? null : store?.items ?? {}; }
 export const creditLawOn = () => items !== null;
 
-/** 후보별 조문 대조 결과. 대조를 켜지 않았으면 null. */
+/** 후보별 조문 대조 결과. 대조를 켜지 않았으면 null.
+ *  조문(시행령·시행규칙 포함)에 값이 없어도 「세법 기준 → 값 확인하고 저장」에서 확인해 저장했으면(그 뒤 조문이 바뀌지 않았으면) 확인함. */
 export function creditLawState(id: string, year: number): CreditLawState | null {
   if (items === null) return null;
   const c = creditLaws(year).find((x) => x.id === id);
   if (!c) return null;
   const tag = articleLabel(c.ref), it = items[tag];
   const todo = "「세법 기준」에서 「지금 전부 확인」을 누르면 받습니다(사이트를 열 때 스스로도 합니다)";
-  if (!it || it.cmiss === undefined) return { ok: false, text: `${tag}를 아직 받지 못해 대조하지 못했습니다. ${todo}` };
+  const conf = confirmedOf(year, `credit:${id}`);
+  const confOk = conf && !(it?.changedAt && it.changedAt > conf.at);
+  const confirmed = (why: string): CreditLawState => ({ ok: true, confirmed: true, text: `확인함(${confirmText(conf!)}) · ${why}` });
+  if (!it || it.cmiss === undefined) return confOk ? confirmed(`${tag}는 아직 받지 못함`) : { ok: false, text: `${tag}를 아직 받지 못해 대조하지 못했습니다. ${todo}` };
   const numbers = creditNumbers(c);
-  if (numbers && it.cyear !== year) return { ok: false, text: `${tag}를 ${it.cyear ?? "다른"}년 값으로 대조했습니다. ${year}년 값으로 다시 대조해야 합니다. ${todo}` };
-  const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}`;
-  if (it.cmiss[id]) return { ok: false, text: `${head} · 계산에 쓰는 값 ${it.cmiss[id]}이(가) 조문에 보이지 않습니다. 세무사와 확인해 금액을 직접 고쳐 넣으세요` };
+  if (numbers && it.cyear !== year) return confOk ? confirmed(`${tag}는 ${it.cyear ?? "다른"}년 값으로 대조함`) : { ok: false, text: `${tag}를 ${it.cyear ?? "다른"}년 값으로 대조했습니다. ${year}년 값으로 다시 대조해야 합니다. ${todo}` };
+  const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${it.deleg.length}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
+  const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}${deleg}`;
+  if (it.cmiss[id]) {
+    const found = it.cwhere?.[id] ? ` · 찾은 값: ${it.cwhere[id]}` : "";
+    if (confOk) return confirmed(`${head} · 조문에 안 보인 값 ${it.cmiss[id]}${found}`);
+    return { ok: false, text: `${head} · 계산에 쓰는 값 ${it.cmiss[id]}이(가) 법률·시행령·시행규칙 어디에도 보이지 않습니다${found}. 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요(금액이 다르면 감면·공제 표에서 「금액 고치기」)` };
+  }
   const changed = it.changedAt ? ` · ${iso(it.changedAt)}에 조문 글이 바뀐 것을 보았습니다(요건이 바뀌었는지 세무사 확인)` : "";
-  return { ok: true, text: `${head} · ${numbers ? `계산에 쓰는 값 ${numbers}이(가) 조문에 있음` : "금액은 세무사 계산이라 조문을 받았는지만 봄"}${changed}` };
+  const where = it.cwhere?.[id] ? `계산에 쓰는 값이 조문에 있음 — ${it.cwhere[id]}` : `계산에 쓰는 값 ${numbers}이(가) 조문에 있음`;
+  return { ok: true, text: `${head} · ${numbers ? where : "금액은 세무사 계산이라 조문을 받았는지만 봄"}${changed}${confOk ? ` · 확인함(${confirmText(conf!)})` : ""}` };
 }
-/** 조문을 아직 못 받았거나 다른 해 값으로 대조한 후보가 있는가(스스로 확인할 때를 정함). */
+/** 조문을 아직 못 받았거나, 다른 해 값으로 대조했거나, 시행령까지 보지 않은 후보가 있는가(스스로 확인할 때를 정함). */
 export const creditLawMissing = (year: number) => items !== null && creditLaws(year).some((c) => {
   const it = items![articleLabel(c.ref)];
-  return !it || it.cmiss === undefined || (creditNumbers(c) !== "" && it.cyear !== year);
+  return !it || it.cmiss === undefined || it.deleg === undefined || (creditNumbers(c) !== "" && it.cyear !== year);
 });
+/** 조문(시행령·시행규칙 포함)에 값이 안 보였고 아직 확인해 저장하지 않은 감면·공제 수(「세법 기준」 확인 필요에 더함). */
+export const creditNeedsConfirm = (year: number) => items === null ? 0 : creditLaws(year).filter((c) => {
+  const it = items![articleLabel(c.ref)];
+  return !!it?.cmiss?.[c.id] && it.cyear === year && creditLawState(c.id, year)?.ok === false;
+}).length;

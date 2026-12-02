@@ -143,3 +143,54 @@ describe("화면에서 확인한 값", () => {
     expect(html).toContain(`가운데 ${m.needs}개를 확인해야 합니다`);
   });
 });
+
+// 2026년인데 2025년 값을 빌려 쓰던 것(사용자 2026-12-02): 결산 해로 받은 최신 조문에 같은 값이 있으면 그해 값으로 확인.
+describe("최신 조문으로 그해 값 확인", () => {
+  it("코드에 2026년 값이 없어도 2026년으로 받은 조문(시행령 포함)에 같은 값이 있으면 자료확인, 찾은 곳을 적는다", async () => {
+    const { proofsOf } = await import("./lawwatch");
+    expect(rule("인정이자율", 2026).status).toBe("확인 필요");
+    const r = await checkAll(2026, "20261202", undefined, good, undefined, async (ref) => ({ ok: true, none: [], cut: false, hash: "d",
+      items: ref.law === "지방세법" ? [{ law: "지방세법 시행령", jo: 1, sub: 0, title: "제1조", effective: "20260101", text: "법 제103조의20 1천분의 10 1천분의 20 1천분의 22 1천분의 25" }] : [] }));
+    setRuleState({}, flagsOf(r.store, 2026), proofsOf(r.store, 2026));
+    const x = rule("인정이자율", 2026);
+    expect(x.status).toBe("자료확인");
+    expect(x.note).toContain("2026년 값");
+    expect(x.note).toContain("법인세법 시행규칙 제43조");
+    // 법인지방소득세 비율(어림 10%)은 그해 법인세율 × 10% 구간이 시행령에 모두 있을 때만
+    expect(rule("지방소득세비율", 2026)).toMatchObject({ status: "자료확인" });
+    expect(rule("지방소득세비율", 2026).note).toContain("지방세법 시행령 제1조");
+    // 다른 해에는 쓰지 않는다
+    expect(rule("인정이자율", 2027).status).toBe("확인 필요");
+  });
+  it("최신 조문에 값이 없으면 그대로 확인 필요", async () => {
+    const { proofsOf } = await import("./lawwatch");
+    const r = await checkAll(2026, "20261202", undefined, async (ref) => art(ref, ref.jo === 43 ? "연간 1,000분의 45" : TEXTS[`${ref.law} 제${ref.jo}조${ref.sub ? "의" + ref.sub : ""}`] ?? "표"));
+    setRuleState({}, flagsOf(r.store, 2026), proofsOf(r.store, 2026));
+    expect(rule("인정이자율", 2026).status).toBe("확인 필요");
+  });
+  it("「값 확인하고 저장」은 메모와 감면·공제 근거도 남긴다", async () => {
+    const b = memoryBackend();
+    const r = await confirmRules(b, 2026, [["credit:employment", null], ["인정이자율", null]], { by: "세무사", src: "○○세무회계", who: "담당", effective: "", at: "20261202", memo: "시행규칙 별표" });
+    expect(r).toEqual({ ok: true, n: 2 });
+    const saved = (await b.get("closing-rules")) as Record<string, Record<string, { memo?: string; value: unknown }>>;
+    expect(saved["2026"]!["credit:employment"]).toMatchObject({ value: true, memo: "시행규칙 별표" });
+    expect(saved["2026"]!["인정이자율"]!.memo).toBe("시행규칙 별표");
+    expect(await confirmRules(b, 2026, [["credit:nope", null]], { by: "세무사", src: "a", who: "b", effective: "", at: "20261202" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("화면: 감면·공제 확인 항목과 메모 칸", () => {
+  it("조문에 값이 안 보인 감면·공제는 「값 확인하고 저장」의 확인 필요에 체크 칸으로, 확인한 것은 확인된 것에", async () => {
+    const { setCreditLaw } = await import("./creditlaw");
+    const { store, rows } = await checkAll(2026, "20261202", undefined, good);
+    setCreditLaw(store);
+    let html = renderLaw(lawModel(2026, store, rows));
+    expect(html).toContain('data-rk="credit:employment"');
+    expect(html).toContain("data-law-memo");
+    expect(html).toContain("통합고용 세액공제 금액");
+    setRuleState({ "2026": { "credit:employment": { value: true, by: "세무사", src: "곳", who: "사람", effective: "", at: "20261202" } } });
+    html = renderLaw(lawModel(2026, store, rows));
+    expect(html).toContain("확인함(근거)");
+    setCreditLaw(null);
+  });
+});

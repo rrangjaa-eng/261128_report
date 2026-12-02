@@ -2,9 +2,9 @@
 // 기준 표(rules.ts)가 쓰는 모든 조문을 받아 ① 지난번 받은 글과 견줘 바뀌었는지, ② 조문 속 금액·비율에 지금 값이 그대로 있는지 본다.
 // 바뀐 값을 스스로 쓰지 않는다: 「세법 기준」 화면에서 확인(또는 세무사 값 입력)해야 계산에 들어간다.
 // 보내는 것은 법령 이름·조문 번호뿐(lawcheck.ts fetchArticle).
-import { articleLabel, type ArticleRef, type ArticleResult } from "./lawcheck";
-import { creditLaws, creditMiss, type CreditLaw } from "./creditlaw";
-import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type RuleKey } from "./rules";
+import { articleLabel, type ArticleRef, type ArticleResult, type DelegatedResult } from "./lawcheck";
+import { creditLaws, creditMiss, creditWhere, type CreditLaw } from "./creditlaw";
+import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type Proofs, type RuleKey } from "./rules";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
 const UNITS: [string, number][] = [["조", 1e12], ["억", 1e8], ["만", 1e4]];
@@ -43,15 +43,20 @@ export function numbers(text: string): { won: number[]; ratio: number[] } {
 const near = (pool: number[], v: number, tol = 1e-6 * Math.max(1, Math.abs(v))) => pool.some((p) => Math.abs(p - v) < tol);
 
 /** 지금 값이 조문 숫자에 있는가. 표·어림 비율은 보지 않는다(true). */
-export function valueInText(key: RuleKey, value: unknown, nums: { won: number[]; ratio: number[] }, year: number): boolean {
+export function valueInText(key: RuleKey, value: unknown, nums: { won: number[]; ratio: number[] }, year: number, strict = false): boolean {
   const kind = ruleKind(key);
-  if (kind === "표" || !ruleInText(key)) return true;
+  // 법인지방소득세: 조문에는 세율 구간(1%·2%·…)이 적힌다 → 그해 법인세율 × 이 비율이 모두 있으면 확인됨.
+  if (strict && key === "지방소득세비율") return rule<[number, number][]>("법인세율", year).value.every(([, r]) => near(nums.ratio, r * Number(value), 1e-6));
+  if (kind === "표" || !ruleInText(key)) return !strict;
   if (kind === "원") return near(nums.won, Number(value));
   if (kind === "구간") return (value as [number, number][]).every(([hi, r]) => near(nums.ratio, r) && (!Number.isFinite(hi) || near(nums.won, hi)));
   // 장기요양: 조문에는 소득 대비 요율(건강보험료율 × 이 비율)이 적힌다.
   if (key === "장기요양보험료비율") return near(nums.ratio, Number(value) * rule<number>("건강보험료율", year).value, 1e-6) || near(nums.ratio, Number(value));
   return near(nums.ratio, Number(value));
 }
+
+/** 조문 숫자로 확인할 수 있는 값인가(표·어림 비율은 아님. 법인지방소득세 비율은 세율 구간으로 확인). */
+export const provable = (key: RuleKey) => ruleKind(key) !== "표" && (ruleInText(key) || key === "지방소득세비율");
 
 // ───────────── 지켜보는 조문 ─────────────
 export interface Watch { tag: string; ref: ArticleRef; keys: RuleKey[]; credits: CreditLaw[] }
@@ -67,6 +72,10 @@ export function watchList(year = LATEST): Watch[] {
 export type WatchState = "같음" | "개정됨" | "처음 받음" | "실패";
 /** 조문 하나의 기록. changedAt: 글이 바뀐 것을 처음 본 날. miss: 값이 조문에 안 보인 열쇠 → 처음 본 날. */
 export interface WatchItem { hash: string; effective: string; checkedAt: string; changedAt?: string; miss: Record<string, string>; nums: string;
+  /** 함께 받은 시행령·시행규칙 조문(이름)과 그 글의 해시. deleg 가 없으면 시행령 대조 전(옛 기록). */
+  deleg?: string[]; dhash?: string;
+  /** 지금 값을 찾은 곳: 기준 열쇠 → 「조세특례제한법 시행령 제26조의8」 같은 글. 감면·공제는 cwhere(후보 id → 「값: 곳; …」). */
+  where?: Record<string, string>; cwhere?: Record<string, string>;
   /** 감면·공제 후보 id → 조문에 안 보인 값(글). 대조한 결산 해 cyear. 이 칸이 없으면 감면·공제 대조 전(옛 기록). */
   cmiss?: Record<string, string>; cyear?: number }
 export interface WatchStore {
@@ -80,35 +89,85 @@ export interface WatchRow { tag: string; ref: ArticleRef; keys: RuleKey[]; state
 const short = (n: { won: number[]; ratio: number[] }) =>
   [...n.won.slice(0, 6).map((x) => `${x.toLocaleString("ko-KR")}원`), ...n.ratio.slice(0, 6).map((x) => `${+(x * 100).toFixed(4)}%`)].join(", ") || "없음";
 
-/** 조문을 모두 받아 견준다. 실패가 하나라도 있으면 「받은 날」을 남기지 않아 다음에 다시 한다. */
+/** 조문 하나와 그 조문을 부르는 시행령·시행규칙 조문들. */
+export interface Source { label: string; text: string }
+const NO_DELEG = async (): Promise<DelegatedResult> => ({ ok: true, items: [], none: [], cut: false, hash: "" });
+
+/** 기준 값이 어느 조문에 있는가: 혼자서 값을 다 가진 조문들, 없으면 값 조각이 하나라도 있는 조문들. */
+function ruleWhere(key: RuleKey, value: unknown, srcs: Source[], year: number): string {
+  if (!provable(key)) return "";
+  const each = srcs.filter((s) => valueInText(key, value, numbers(s.text), year, true));
+  if (each.length) return each.map((s) => s.label).join(", ");
+  // 값이 여러 조문에 나뉘어 있으면(구간 상한은 법률, 세율은 시행령 등) 합쳐서 다 있을 때 조각이 있는 조문들.
+  if (!valueInText(key, value, numbers(srcs.map((s) => s.text).join("\n")), year, true)) return "";
+  const kind = ruleKind(key), v = value as [number, number][];
+  const won = kind === "원" ? [Number(value)] : kind === "구간" ? v.map(([hi]) => hi).filter(Number.isFinite) : [];
+  const ratio = kind === "비율" ? [Number(value)] : kind === "구간" ? v.map(([, r]) => r) : [];
+  return srcs.filter((s) => { const n = numbers(s.text); return won.some((x) => near(n.won, x)) || ratio.some((x) => near(n.ratio, x)); }).map((s) => s.label).join(", ");
+}
+
+/** 조문을 모두 받아 견준다(법률 조문과 그 조문을 부르는 시행령·시행규칙까지). 실패가 하나라도 있으면 「받은 날」을 남기지 않아 다음에 다시 한다. */
 export async function checkAll(
   year: number, today: string, prev: WatchStore | undefined, fetchOne: (ref: ArticleRef) => Promise<ArticleResult>,
   onStep: (done: number, total: number) => void = () => {},
+  fetchDeleg: (ref: ArticleRef) => Promise<DelegatedResult> = NO_DELEG,
 ): Promise<{ store: WatchStore; rows: WatchRow[] }> {
   const list = watchList(year), items = { ...(prev?.items ?? {}) }, rows: WatchRow[] = [];
   let done = 0;
   for (const w of list) {
-    let r: ArticleResult;
+    let r: ArticleResult, d: DelegatedResult;
     try { r = await fetchOne(w.ref); } catch (e) { r = { ok: false, reason: String((e as Error).message ?? e) }; }
+    try { d = r.ok ? await fetchDeleg(w.ref) : { ok: false, reason: "" }; } catch (e) { d = { ok: false, reason: String((e as Error).message ?? e) }; }
     onStep(++done, list.length);
     if (!r.ok) { rows.push({ ...w, state: "실패", effective: "", note: r.reason }); continue; }
+    if (!d.ok) { rows.push({ ...w, state: "실패", effective: "", note: `시행령·시행규칙을 받지 못함: ${d.reason}` }); continue; }
     const old = items[w.tag];
-    const state: WatchState = !old ? "처음 받음" : old.hash === r.hash ? "같음" : "개정됨";
-    const nums = numbers(r.text), miss: Record<string, string> = {};
-    for (const k of w.keys) if (!valueInText(k, rule(k, year).value, nums, year)) miss[k] = old?.miss[k] ?? today;
+    // 시행령·시행규칙 글은 지난번에도 받았을 때만 견준다(옛 기록엔 없어 처음엔 「바뀜」이 아님).
+    const changed = !!old && (old.hash !== r.hash || (old.dhash !== undefined && old.dhash !== d.hash));
+    const state: WatchState = !old ? "처음 받음" : changed ? "개정됨" : "같음";
+    const srcs: Source[] = [{ label: w.tag, text: r.text }, ...d.items.map((a) => ({ label: `${a.law} ${a.title}`, text: a.text }))];
+    const nums = numbers(srcs.map((x) => x.text).join("\n")), miss: Record<string, string> = {}, where: Record<string, string> = {};
+    for (const k of w.keys) {
+      const v = rule(k, year).value;
+      if (!valueInText(k, v, nums, year)) miss[k] = old?.miss[k] ?? today;
+      else { const at = ruleWhere(k, v, srcs, year); if (at) where[k] = at; }
+    }
     const names = Object.keys(miss).map((k) => ruleLabel(k as RuleKey));
-    const cmiss: Record<string, string> = {};
-    for (const c of w.credits) { const m = creditMiss(c, nums); if (m) { cmiss[c.id] = m; names.push(`${c.name}(${m})`); } }
-    items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums), cmiss, cyear: year,
+    const cmiss: Record<string, string> = {}, cwhere: Record<string, string> = {};
+    for (const c of w.credits) {
+      const m = creditMiss(c, nums);
+      if (m) { cmiss[c.id] = m; names.push(`${c.name}(${m})`); }
+      const at = creditWhere(c, srcs.map((x) => ({ label: x.label, nums: numbers(x.text) })));
+      if (at) cwhere[c.id] = at;
+    }
+    const deleg = d.items.map((a) => `${a.law} ${a.title}`);
+    items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums), cmiss, cyear: year, deleg, dhash: d.hash, where, cwhere,
       ...(state === "개정됨" ? { changedAt: today } : old?.changedAt ? { changedAt: old.changedAt } : {}) };
+    const also = deleg.length ? ` · 함께 본 조문: ${deleg.slice(0, 8).join(", ")}${deleg.length > 8 ? ` 외 ${deleg.length - 8}개` : ""}${d.cut ? "(너무 많아 앞 40개만)" : ""}` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
     rows.push({ ...w, state, effective: r.effective,
-      note: names.length ? `지금 값이 조문에 안 보임: ${names.join(", ")} · 조문 숫자 ${short(nums)}` : "지금 값이 조문에 있음" });
+      note: (names.length ? `지금 값이 조문(시행령·시행규칙 포함)에 안 보임: ${names.join(", ")} · 조문 숫자 ${short(nums)}` : "지금 값이 조문에 있음") + also });
   }
   const fails = rows.filter((x) => x.state === "실패");
   const store: WatchStore = { ...(prev ?? {}), items,
     lastTry: { day: today, year, got: rows.length - fails.length, total: rows.length, fails: fails.map((x) => `${x.tag}: ${x.note}`.slice(0, 300)).slice(0, 20) } };
   if (rows.length && !fails.length) { store.last = today; store.lastYear = year; }
   return { store, rows };
+}
+
+/**
+ * 조문으로 확인한 값(사용자 2026-12-02: 지금은 2026년인데 왜 2025년 값이냐).
+ * 결산 해로 받은 최신 조문(시행령·시행규칙 포함)에 지금 값이 그대로 있으면 → 열쇠 → { 곳, 시행일, 받은 날 }.
+ * 코드에 그해 값을 따로 적지 않은 값도 이것으로 「자료확인」이 된다(rules.ts setRuleState).
+ */
+export function proofsOf(store: WatchStore | undefined, year: number): Proofs {
+  const out: Proofs = {};
+  if (!store) return out;
+  for (const w of watchList(year)) {
+    const it = store.items[w.tag];
+    if (!it || it.cyear !== year || it.deleg === undefined) continue;
+    for (const k of w.keys) if (provable(k) && !it.miss[k] && it.where?.[k]) out[k] = { year, where: it.where[k]!, effective: it.effective, at: it.checkedAt };
+  }
+  return out;
 }
 
 /** 조문 기록 → 열쇠별 알림(rules.ts setRuleState 에 넣는다). year: 그 기록을 견준 결산 해. */

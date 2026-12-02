@@ -1,5 +1,6 @@
 // 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
 import type { Captures } from "../localstore";
+import { creditNeedsConfirm } from "./creditlaw";
 import { cashStatement } from "./cashstmt";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
@@ -356,7 +357,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   ];
   return {
     cash,
-    lawNeeds: RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length,
+    lawNeeds: RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year),
     asOf, years, closingYear: year, sme, st, yearBasis, remain, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
     depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax: corpTaxPaid(st.year, lines, prior),
     credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,

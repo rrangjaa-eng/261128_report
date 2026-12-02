@@ -175,3 +175,89 @@ describe("법령 중계", () => {
     expect(plain[0]).toEqual({});
   });
 });
+
+// 시행령까지 대조(사용자 2026-12-02): 위 조문을 번호로 부르는 아래 법령 조문을 찾는다.
+describe("시행령·시행규칙 조문 찾기", () => {
+  const SEARCHES = {
+    "조세특례제한법": { law: [{ 법령명한글: "조세특례제한법", 법령일련번호: "100", 시행일자: "20260101" }] },
+    "조세특례제한법 시행령": { law: [{ 법령명한글: "조세특례제한법 시행령", 법령일련번호: "200", 시행일자: "20260918" }] },
+    "조세특례제한법 시행규칙": { law: [{ 법령명한글: "조세특례제한법 시행규칙", 법령일련번호: "300", 시행일자: "20260301" }] },
+    "상법 시행령": { law: [{ 법령명한글: "상법 시행령", 법령일련번호: "400", 시행일자: "20250101" }] },
+    "상법 시행규칙": { law: [] },
+  };
+  const WHOLE = {
+    200: { 법령: { 조문: { 조문단위: [
+      { 조문번호: "26", 조문가지번호: "8", 조문여부: "전문", 조문내용: "제2절 고용 지원" },
+      { 조문번호: "26", 조문가지번호: "8", 조문여부: "조문", 조문내용: "제26조의8(통합고용세액공제) ① 법 제29조의8제1항제1호에서 대통령령으로 정하는 금액이란", 항: [{ 항내용: "1. 400만원 2. 900만원" }] },
+      { 조문번호: "26", 조문가지번호: "9", 조문여부: "조문", 조문내용: "제26조의9 같은 법 제29조의8에 따른 다른 것" },
+      { 조문번호: "26", 조문가지번호: "7", 조문여부: "조문", 조문내용: "제26조의7 법 제29조의80 아님" },
+      { 조문번호: "5", 조문여부: "조문", 조문내용: "제5조 「소득세법」 제29조의8 다른 법" },
+    ] } } },
+    300: { 법령: { 조문: { 조문단위: [
+      { 조문번호: "14", 조문가지번호: "3", 조문여부: "조문", 조문내용: "제14조의3 영 제26조의8제2항에 따른 서류" },
+      { 조문번호: "14", 조문가지번호: "4", 조문여부: "조문", 조문내용: "제14조의4 법 제29조의8제3항 신청서" },
+      { 조문번호: "15", 조문여부: "조문", 조문내용: "제15조 영 제26조 다른 것" },
+    ] } } },
+    400: { 법령: { 조문: { 조문단위: [{ 조문번호: "9", 조문여부: "조문", 조문내용: "제9조 법 제458조의 준비금" }] } } },
+  };
+  function fakeWhole() {
+    const calls = [];
+    const fetchImpl = async (u) => {
+      calls.push(String(u));
+      const q = new URL(u).searchParams;
+      const body = String(u).includes("lawSearch.do") ? SEARCHES[q.get("query")] : WHOLE[q.get("MST")];
+      return { ok: true, status: 200, json: async () => body };
+    };
+    return { calls, fetchImpl };
+  }
+  it("법률 조문 → 「법 제29조의8」을 부르는 시행령 조문과, 그 시행령·법률을 부르는 시행규칙 조문", async () => {
+    const f = fakeWhole();
+    const r = await mk(f).delegated({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(r.status).toBe(200);
+    expect(r.items.map((a) => `${a.law} ${a.title}`)).toEqual(["조세특례제한법 시행령 제26조의8", "조세특례제한법 시행규칙 제14조의3", "조세특례제한법 시행규칙 제14조의4"]);
+    expect(r.items[0].text).toContain("400만원");
+    expect(r.items[0].effective).toBe("20260918");
+    expect(r.none).toEqual([]);
+    expect(r.hash).toMatch(/^[0-9a-f]{64}$/);
+    // 법령 전체는 JO 없이 MST 로만 받는다. 보내는 것은 이름·번호(와 OC)뿐.
+    const svc = f.calls.filter((u) => u.includes("lawService.do"));
+    expect(svc.every((u) => [...new URL(u).searchParams.keys()].sort().join(",") === "MST,OC,target,type")).toBe(true);
+  });
+  it("「같은 법 제○조」, 다른 법 이름이 붙은 것, 번호가 더 긴 것(제29조의80), 장·절 제목은 빼고", async () => {
+    const r = await mk(fakeWhole()).delegated({ law: "조세특례제한법", jo: 29, sub: 8 });
+    expect(r.items.map((a) => a.title)).not.toContain("제26조의9");
+    expect(r.items.map((a) => a.title)).not.toContain("제26조의7");
+    expect(r.items.map((a) => a.title)).not.toContain("제5조");
+    expect(r.items.filter((a) => a.title === "제26조의8").length).toBe(1);
+  });
+  it("시행령 조문 → 「영 제N조」를 부르는 시행규칙만", async () => {
+    const r = await mk(fakeWhole()).delegated({ law: "조세특례제한법 시행령", jo: 26, sub: 8 });
+    expect(r.items.map((a) => `${a.law} ${a.title}`)).toEqual(["조세특례제한법 시행규칙 제14조의3"]);
+  });
+  it("없는 아래 법령(상법 시행규칙)은 none 으로 알리고 실패가 아니다", async () => {
+    const r = await mk(fakeWhole()).delegated({ law: "상법", jo: 458 });
+    expect(r.status).toBe(200);
+    expect(r.items.map((a) => a.title)).toEqual(["제9조"]);
+    expect(r.none).toEqual(["상법 시행규칙"]);
+  });
+  it("법령 전체는 캐시한다(같은 시행령을 여러 조문이 써도 한 번)", async () => {
+    const f = fakeWhole(), p = mk(f);
+    await p.delegated({ law: "조세특례제한법", jo: 29, sub: 8 });
+    const n = f.calls.length;
+    await p.delegated({ law: "조세특례제한법", jo: 6 });
+    expect(f.calls.length).toBe(n);
+  });
+  it("허용 목록·OC·연결 오류", async () => {
+    expect((await mk(fakeWhole()).delegated({ law: "근로기준법", jo: 1 })).status).toBe(400);
+    expect((await makeLawProxy({ oc: "" }).delegated({ law: "상법", jo: 1 })).status).toBe(503);
+    expect((await mk(fake({ fail: true })).delegated({ law: "상법", jo: 1 })).status).toBe(502);
+  });
+  it("허용 목록: 법률마다 시행령·시행규칙", async () => {
+    const { LAWS, lowerLaws } = await import("../lawwatch.mjs");
+    expect(LAWS).toContain("조세특례제한법 시행규칙");
+    expect(LAWS).toContain("지방세법 시행령");
+    expect(lowerLaws("법인세법")).toEqual(["법인세법 시행령", "법인세법 시행규칙"]);
+    expect(lowerLaws("법인세법 시행령")).toEqual(["법인세법 시행규칙"]);
+    expect(lowerLaws("법인세법 시행규칙")).toEqual([]);
+  });
+});
