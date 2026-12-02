@@ -13,7 +13,7 @@ function flowOf(page: HTMLElement): HTMLElement {
   for (let i = 0; i < 4; i++) {
     const kids = Array.from(el.children).filter((c) => !(c as HTMLElement).hidden && !c.classList.contains("fit-scroll")) as HTMLElement[];
     const scroll = el.querySelector(":scope > .fit-scroll");
-    if (scroll || kids.length !== 1 || kids[0].matches("table, form, ul, ol, " + SPLIT)) break;
+    if (scroll || kids.length !== 1 || kids[0].matches("table, form, ul, ol, [data-fit-root], " + SPLIT)) break;
     el = kids[0];
   }
   return el;
