@@ -25,9 +25,11 @@ const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 const ROUTES = [
   { hash: "#today", page: "today", title: "오늘 할 일", must: "#today-list" },
   { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
+  // 업무 보고는 업무일지 메뉴의 탭(사용자 2026-12-02): 업무일지에 불, 탭 줄에서 「업무 보고」가 눌림, 보고서 메뉴 위 단추에는 없음.
+  { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
   { hash: "#money", page: "money", title: "자금 현황", table: "#page-money" },
   { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
-  { hash: "#reports", page: "reports", title: "보고서", table: "#report-list" },
+  { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
   { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
@@ -387,6 +389,8 @@ async function checkRoute(page, r, problems) {
     const others = [...document.querySelectorAll("main > .page")].filter((p) => p !== pg && !p.hidden).map((p) => p.id);
     if (others.length) out.push(`다른 쪽도 보임: ${others.join(", ")}`);
     if (r.must) { const el = document.querySelector(r.must); if (!visible(el) || !el.textContent.trim()) out.push(`${r.must} 가 비었거나 안 보임`); }
+    if (r.cur && !document.querySelector(`[data-tab="${r.cur}"][aria-current="page"]`)) out.push(`메뉴 「${r.cur}」에 불이 안 켜짐`);
+    for (const q of r.notIn ?? []) if (document.querySelector(q)) out.push(`있으면 안 되는 것이 있음: ${q}`);
     if (r.table && ![...document.querySelectorAll(`${r.table} table`)].some(visible)) out.push(`${r.table} 안에 보이는 표가 없음`);
     const text = pg?.innerText ?? "";
     for (const w of ["NaN", "undefined", "[object Object]", "Infinity"]) if (text.includes(w)) out.push(`화면에 「${w}」 글자가 있음: …${text.slice(Math.max(0, text.indexOf(w) - 30), text.indexOf(w) + 20).replace(/\s+/g, " ")}…`);

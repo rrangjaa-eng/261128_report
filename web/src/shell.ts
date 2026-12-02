@@ -80,7 +80,7 @@ export function mountShell(h: ShellHooks) {
   function show() {
     // 메뉴만 누른 주소(#data 등)면 그 메뉴에서 마지막에 본 곳으로(제안 7)
     const bare = /^#?([a-z]*)$/.exec(location.hash)?.[1] ?? "";
-    const tabNow = (h: string) => (/^#log\/report\b/.test(h) ? "reports" : routeOf(h).menu);
+    const tabNow = (h: string) => routeOf(h).menu;
     if ((MENUS as readonly string[]).includes(bare) || bare === "" || bare === "home") {
       const m = bare === "" || bare === "home" ? "today" : bare, last = lastOf(m);
       if (last && last !== location.hash && tabNow(last) === m) { history.replaceState(null, "", last); }
@@ -88,8 +88,8 @@ export function mountShell(h: ShellHooks) {
     const r = routeOf(location.hash, ownPartOf);
     cur = r;
     for (const m of MENUS) $(`#page-${m}`)!.hidden = m !== r.menu;
-    // 업무 보고는 업무일지 화면에 있지만 보고서 메뉴에 불을 켠다(보고서 목록에서 들어옴, 2026-12-01 시안)
-    const tab = /^#log\/report\b/.test(location.hash) ? "reports" : r.menu;
+    // 업무 보고(#log/report)는 업무일지 메뉴의 탭(사용자 2026-12-02). 보고서 목록 줄에서 와도 업무일지에 불을 켠다.
+    const tab = r.menu;
     $$<HTMLAnchorElement>("[data-tab]").forEach((a) => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     const page = $(`#page-${r.menu}`)!;
     const panes = $$(":scope > .pane", page);
