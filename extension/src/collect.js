@@ -3,7 +3,9 @@
 import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
-const PLAN_AHEAD = 6;          // 사용자 결정(2026-11-30): 지난달 + 이번 달부터 6개월
+// 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
+// 자금계획 화면은 달 단위로만 고르므로 3개월 뒤 달은 그 달 끝까지 받는다.
+const PLAN_MONTHS_AFTER = 3;
 const MAX_PAGES = 300;
 const SCREEN_MS = 60000;       // 새 화면: [조회] 뒤 첫 응답을 기다리는 시간
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -336,7 +338,7 @@ export function makeCollector({ replaceSources }) {
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
   // 달마다 계획월 고르기 → [조회] → 자금항목 줄마다 상세. 모든 달을 받았을 때만 바꿔 넣는다.
   async function plan(s, src) {
-    const months = planMonths(new Date(), PLAN_AHEAD);
+    const months = planMonths(new Date(), PLAN_MONTHS_AFTER + 1);
     const buf = [];
     try {
       for (const [year, yms] of monthsByYear(months)) {
