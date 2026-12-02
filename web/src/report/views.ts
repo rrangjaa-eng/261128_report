@@ -200,7 +200,7 @@ ${ftWrap("projp", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
   const rowActs = (r: Record<string, unknown>) => !!(r._fix || r._undo || r._seen || r._collect || r._upload || r._look || r._todo);
-  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", amounts: "금액 확인", seen: "내용 보고 확인" };
+  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", amounts: "금액 확인", seen: "내용 보고 확인", rejected: "뺄지 고르기" };
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";

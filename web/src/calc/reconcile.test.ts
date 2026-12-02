@@ -85,6 +85,29 @@ describe("planVsActual (예상과 실제)", () => {
   });
 });
 
+describe("맞추기 규칙 점검(2026-12-02)", () => {
+  it("요청을 등록하기 전에 나간 출금 전표는 그 요청의 지급으로 보지 않는다", () => {
+    const ls = [L("20261006", "1", "25300", 500, 0, "가"), L("20261006", "1", "10300", 0, 500)];
+    const q = { 번호: "7", 행사명: "[P1]a", 파트너: "가", 금액: "500", 지급요청일: "2026-11-25" };
+    expect(requestsVsJournal([{ ...q, 등록일: "2026-11-20 09:00:00" }], ls, "20261130")).toMatchObject({ paid: [], unpaid: ["pay:7"] });
+    expect(requestsVsJournal([{ ...q, 등록일: "2026-10-01 09:00:00" }], ls, "20261130").paid).toEqual([{ payId: "pay:7", date: "20261006", voucher: "1" }]);
+    expect(requestsVsJournal([q], ls, "20261130").paid).toHaveLength(1);   // 등록일을 모르면 예전처럼
+  });
+  it("계획 대비 실제: 지난 계획 줄이 남아 있는 날부터만 「계획에 없던 입출금」을 센다", () => {
+    const r = planVsActual(plan.filter((p) => p.date >= "20261120"), lines, "20261101", "20261130");
+    expect(r.coveredFrom).toBe("20261120");
+    expect(r.unplanned).toEqual([]);                       // 11/15 출금은 견줄 계획이 없던 기간
+    expect(r.actual).toEqual({ inflow: 0, outflow: 0, net: 0 });
+  });
+  it("지난 계획 줄이 하나도 없으면 견주지 않고 그렇게 적는다", () => {
+    const r = planVsActual(plan.filter((p) => p.date > "20261130"), lines, "20261101", "20261130");
+    expect(r).toMatchObject({ coveredFrom: null, unplanned: [], items: [] });
+    const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, r);
+    expect(c.status).toBe("ok");
+    expect(c.detail).toMatch(/지난 자금계획 줄이 남아 있지 않아/);
+  });
+});
+
 describe("reconcile 리뷰 반영", () => {
   it("회사 계좌끼리 옮긴 돈은 입출금으로 세지 않는다", () => {
     const r = planVsActual([], [L("20261115", "9", "10300", 5_000, 0), L("20261115", "9", "10301", 0, 5_000)], "20261101", "20261130");
@@ -155,7 +178,7 @@ describe("후보 여럿 — 겹침 처리", () => {
   });
   it("점검 8 요약에 출금 전표 후보 여럿도 적는다", () => {
     const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [], ambiguous: ["pay:1"] },
-      { items: [], planned: { inflow: 0, outflow: 0, net: 0 }, actual: { inflow: 0, outflow: 0, net: 0 }, unplanned: [] });
+      { items: [], planned: { inflow: 0, outflow: 0, net: 0 }, actual: { inflow: 0, outflow: 0, net: 0 }, unplanned: [], coveredFrom: "20261101" });
     expect(c.detail).toMatch(/출금 전표 후보가 여럿인 요청 1건/);
   });
 });
