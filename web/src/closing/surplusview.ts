@@ -80,7 +80,7 @@ export function renderSurplus(m: ClosingModel): string {
 <div class="fig"><dt>이번 주주총회 처분 대상<small>미처분이익잉여금</small></dt><dd>${won(cur.unappropriated)}</dd></div>
 <div class="fig"><dt>배당 한도</dt><dd>${won(m.divLimit)}</dd></div>
 </dl>
-${facts ? `<h4 data-sec="판단 근거">근거: 판단 근거 표</h4><div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">금액</th></tr></thead><tbody>${facts}</tbody></table></div>
+${facts ? `<h4 data-pg-with>근거: 판단 근거 표</h4><div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">금액</th></tr></thead><tbody>${facts}</tbody></table></div>
 <p class="meta">계산식: 배당에 쓸 수 있는 현금 = 끝난 달 말 현금·예금(장부) − 최소 보유현금 − 배당 지급일까지 낼 법인세·법인지방소득세 − 큰 지출 − 퇴직금 유보(− 연장 안 되는 차입금 만기). 권장 금액 = 배당 한도·배당에 쓸 현금·세율 15.4% 선 가운데 가장 작은 값(1,000,000원 단위).</p>` : ""}
 <h4 data-pg-with>함께 본 것</h4>
 <div class="tw"><table><thead><tr><th>항목</th><th>숫자</th><th>판단</th></tr></thead><tbody>${signals}</tbody></table></div>
