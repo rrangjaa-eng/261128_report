@@ -10,30 +10,9 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
   grp?: string; amt?: number }
 
-/** 손익·프로젝트 묶음(이름은 짧게 — 사용자 2026-12-02 「묶음명을 간소화」). 순서 = 화면 순서. */
-export const GAP_GROUPS = ["계산서 미발행", "원가 전표 누락", "원가 초과", "매출 차이", "실행가 미입력", "입력 대기", "그 밖"] as const;
-type GapRowIn = { id: string; code: string; name: string; quote: number; budget: number; revenue: number; cost: number; event?: string; parts: { key: string; amount: number }[]; note?: string };
+/** 분류 안 묶음(grp)이 있을 때의 순서. 프로젝트 차이 원인 묶음은 없앴다(사용자 2026-12-02: 지급요청·원가를 이어 누락·초과로 판정하지 않음). */
+export const GAP_GROUPS = ["입력 대기", "그 밖"] as const;
 const wn = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
-const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
-/** 프로젝트 이익 차이(손익·프로젝트 화면과 같은 판정)에서 손볼 것만 원인 묶음으로. 시간이 지나면 맞는 것(행사 전·승인 전 요청·작년 자료 없음)은 뺀다.
- *  프로젝트는 코드로만 잇는다(차이 표 그대로). 근거 한 줄 = 판정에 쓴 숫자. */
-export function gapTodos(rows: GapRowIn[], today: string): TodayItem[] {
-  const out: TodayItem[] = [];
-  for (const r of rows) {
-    const past = !!r.event && r.event < today;
-    for (const p of r.parts) {
-      const one = (grp: string, sub: string, level: "주의" | "확인" = "확인") => out.push({ id: `gap-${r.code}-${p.key}`, kind: "손익·프로젝트", grp, amt: Math.abs(p.amount), level, title: `[${r.code}] ${r.name}`, sub,
-        acts: [{ label: "프로젝트 보기", hash: `#own/proj-${r.id}`, pri: true }] });
-      if (p.key === "missing_book") one("계산서 미발행", `행사 ${r.event ? md(r.event) : ""} 지남 · 장부에 매출·원가 전표 없음 · 견적 ${wn(r.quote)}`, "주의");
-      else if (p.key === "revenue_not_yet" && past) one("계산서 미발행", `행사 ${md(r.event!)} 지남 · 장부 매출 0 · 견적 ${wn(r.quote)}`, "주의");
-      else if (p.key === "paid_not_booked") one("원가 전표 누락", `대표 승인 끝난 지급요청 ${wn(p.amount)}(부가세 뺀 값)이 장부 원가에 없음`, "주의");
-      else if (p.key === "cost_more") one("원가 초과", `장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)} · ${wn(-p.amount)} 많음`);
-      else if (p.key === "revenue_diff") one("매출 차이", `장부 매출 ${wn(r.revenue)} · 견적 ${wn(r.quote)} · 차이 ${p.amount > 0 ? "+" : "−"}${wn(Math.abs(p.amount))}`);
-      else if (p.key === "intranet_blank") one("실행가 미입력", `인트라넷 실행가 ${wn(r.budget)} · 견적 ${wn(r.quote)}`);
-    }
-  }
-  return out;
-}
 
 /** 분류 탭(사용자 2026-12-02 「카테고리별로 분류」, 결정 카드 안 A): 종류 → 분류. 한 번에 한 분류만 보여 스크롤을 줄인다. */
 const FILTER: Record<TodayKind, string> = { 자금: "자금·미수", 미수: "자금·미수", 점검: "점검", 세금: "보고·세금", 보고: "보고·세금", 일지: "내 할 일", "손익·프로젝트": "손익·프로젝트", 기타: "손익·프로젝트" };

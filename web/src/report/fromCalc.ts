@@ -31,6 +31,7 @@ import { isPaidApproval, parseProjects, projectResults } from "../calc/projects"
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, GAP_CAUSES } from "../calc/profitgap";
+import { MUST_IDS } from "./checkActs";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, checkLevelRow, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
@@ -439,14 +440,11 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     }) };
   }
 
-  // ── 프로젝트 이익 차이(인트라넷 ↔ 장부) ── 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 차이.
+  // ── 프로젝트 수익 비교(인트라넷 ↔ 장부) ── 인트라넷은 견적 대비 실행가, 장부는 매출 대비 장부 원가. 지급요청을 원가 줄과 이어 판정하지 않는다(사용자 2026-12-02).
   const gap = projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
-    asOf, hasPrev: prev.lines !== null,
-    eventOf: (code) => projByCode.get(code)?.eventDate ?? res.projects.find((r) => r.code === code)?.old?.eventDate ?? null,
     closedOf: (code) => bRow.get(code)?.closed ?? !!res.projects.find((r) => r.code === code)?.old,
   }) : null;
   const causeName = new Map(GAP_CAUSES.map((c) => [c.key, c.name]));
-  const wonT = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
   // 관리팀 승인까지 끝난 프로젝트(지금·예전 인트라넷 '관리팀' 칸)는 차이 분석에서 뺀다(사용자 2026-12-01: 정산이 끝나 볼 필요 없음).
   const mgmtOf = (code: string) => { const p = projByCode.get(code); return !!(p ? p.mgmtApproved : res.projects.find((r) => r.code === code)?.old?.mgmtApproved); };
   const gapKept = gap ? { ...gap, rows: gap.rows.filter((r) => !mgmtOf(r.code)) } : null;
@@ -460,11 +458,6 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
         return (o ? "예전 인트라넷 · " : "") + ((p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : "승인 전"); })(),
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
-      note: [
-        g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
-        g.pending.ids.length ? `승인 전 요청 ${g.pending.ids.length}건 ${wonT(g.pending.amount)}(부가세 포함 원문)` : "",
-        g.ambiguous ? `장부에 있는지 못 정한 요청 ${g.ambiguous}건(같은 프로젝트·금액 원가 줄이 여럿)` : "",
-      ].filter(Boolean).join(" · "),
     })),
     summary: gapSummary(gapKept),
     uncompared: gap.uncompared.filter((u) => !mgmtOf(u.code)).map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
@@ -830,7 +823,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     requestsNotInPlan: rvp.requestsNotInPlan, checks: calcChecks,
     duplicates: dup.groups, unplannedPayables: unpaid,
   }, { minCash: opts.minCash });
-  const advice = adv.map((a) => ({ ...adviceOf(a), level: a.level }));
+  // 「확인할 것」·오늘 할 일에 올리는 조언(사용자 2026-12-02 「사용자가 점검할 일이 최대한 없게」): 잔액이 최소 보유현금 아래로 내려감,
+  // 자료를 못 받았거나 장부가 시산표와 안 맞음(MUST_IDS)뿐. 미수·중복 의심·자금계획에 없는 요청 등은 각 표·점검 기록에 그대로 있고 따로 알리지 않는다.
+  const advice = adv.filter((a) => a.id === "cash-low" || (a.id.startsWith("check:") && MUST_IDS.has(a.id.slice(6)))).map((a) => ({ ...adviceOf(a), level: a.level }));
   function adviceOf(a: (typeof adv)[number]): Omit<ReportModel["advice"][number], "level"> {
     const [kind, key = ""] = a.id.split(/:(.*)/);
     switch (kind) {

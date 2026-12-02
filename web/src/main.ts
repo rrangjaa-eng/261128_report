@@ -22,7 +22,8 @@ import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
-import { adviceKind, gapTodos, mountToday, type TodayAct, type TodayItem } from "./today";
+import { adviceKind, mountToday, type TodayAct, type TodayItem } from "./today";
+import { mustCheck } from "./report/checkActs";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
 import { factsFrom } from "./worklog/facts";
@@ -94,7 +95,6 @@ function drawToday() {
   for (const [i, a] of (m?.advice ?? []).entries()) { const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
-  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 쓰는 세율·한도 값입니다. 숫자 칸으로 바로 고칩니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
   const d30 = new Date(Date.parse(t + "T00:00:00Z") + 30 * 864e5).toISOString().slice(0, 10);
   for (const x of closing.taxes()?.due ?? []) {
     const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
@@ -106,7 +106,8 @@ function drawToday() {
   const per: Record<string, number> = {}, restBy: Record<string, number> = {};
   const have = new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean));
   for (const c of m?.checks ?? []) {
-    if (c.status === "ok" || c.title === "직접 정한 것") continue;
+    // 알릴 점검(자료 못 받음·시산표 불일치)만 올린다. 나머지 점검은 묻지 않는다(사용자 2026-12-02).
+    if (!mustCheck(c)) continue;
     for (const r of c.rows ?? []) {
       const fx = typeof r._fix === "string" ? r._fix : "", seen = typeof r._seen === "string" ? r._seen : "";
       const kind = fx ? fx.split("|")[0]! : seen ? seen.split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : "";
@@ -131,10 +132,7 @@ function drawToday() {
     }
   }
   for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(title)}` }] });
-  // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
-  const tg = own.state().targets;
-  if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
-    items.push({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${t.slice(0, 4)}년 팀 목표 넣기`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "넣기", hash: "#own/team-goal", pri: true }] });
+  // 기다리는 입력: 차입금 만기일만(자료 어디에도 없는 값이라 본인만 넣을 수 있고, 없으면 자금 전망에 상환이 빠진다). 팀 목표·예산 확정·세법 기준 확인은 올리지 않는다.
   // 차입금 만기일(점검 2026-12-02): 잔액이 남았는데 만기일을 모르거나, 차입금현황 만기가 지났거나, 연장 예정으로 넣은 날짜가 지났으면 넣으라고 올린다.
   for (const x of m?.loans ?? []) {
     if (!(x.balance > 0)) continue;
@@ -143,10 +141,6 @@ function drawToday() {
       : x.due < t && x.dueState === "예정" ? `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 「연장 완료」로 바꿔 주세요.` : "";
     if (why) items.push({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 넣기`, sub: why, level: "확인", acts: [{ label: "넣기", hash: "#own/loans", pri: true }] });
   }
-  if (closingModel && !closingModel.planConfirmed)
-    items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
-  // 손익·프로젝트: 프로젝트 이익 차이의 원인을 묶음으로(계산서 미발행·원가 전표 누락…). 손익·프로젝트 화면 판정 그대로.
-  items.push(...gapTodos(m?.profitGap?.rows ?? [], t));
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
   const td = document.getElementById("today-date");
@@ -368,13 +362,13 @@ const recalc = makeRecalc([
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
     // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
-    const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
+    const fails = own.state().data?.model.checks.filter((c) => mustCheck(c)).length ?? null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
     sn("sn-checks", fails ? String(fails) : "");
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     drawToday();
-    shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
+    shell.badge("closing", "");
     shell.badge("data", fails ? String(fails) : "");
     shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="받은 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "");
   } },
@@ -444,7 +438,7 @@ async function watchRun() {
 
 const COLLECT_DIFF = "lastCollectDiff";
 let failsBefore: Set<string> | null = null;
-const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
+const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((c) => mustCheck(c)).map((c) => c.title));
 /** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
 function showNewProblems(before: Set<string>) {
   failsBefore = null;

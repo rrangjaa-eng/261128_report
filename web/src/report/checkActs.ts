@@ -50,3 +50,12 @@ export function seenName(key: string, labels: Record<string, string>): string {
     apnoplan: "자금계획 없는 미지급 거래처", slow: "입금이 늦은 거래처", nointra: "인트라넷에 없는 장부 프로젝트", old: "예전 인트라넷 대조", unread: "못 읽은 지급 요청 상세", chk: "점검" };
   return `${NAMES[head!] ?? head} ${tail}`.trim();
 }
+
+/**
+ * 사용자에게 알리는 점검(사용자 2026-12-02 「사용자가 점검할 일이 최대한 없게」): 자료를 못 받았거나 장부가 위하고 시산표와 안 맞을 때뿐이다.
+ * 이때는 프로젝트 비교·대표 보고·법인세 예상 숫자 전부를 믿을 수 없다. 그 밖의 점검은 시스템이 규칙대로 처리한 기록(참고)이라 알리지 않고 묻지 않는다.
+ */
+const MUST = /^(시산표와 계정 잔액|분개장 최신 여부|받은 줄 수|못 읽은 줄|빠진 줄 · )/;
+export const mustCheck = (c: { title: string; status: string }): boolean => c.status !== "ok" && MUST.test(c.title);
+/** 계산 점검 id 로 같은 판정(조언용). */
+export const MUST_IDS = new Set(["trial-balance", "freshness", "count-match"]);

@@ -286,7 +286,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   if (gp) {
     const t2 = "본인·프로젝트 / 이익 차이(인트라넷 ↔ 장부)";
     const bad = gp.rows.filter((r) => !eq(S(r.parts.map((p) => p.amount)), r.diff, 0.5));
-    ok(t2, "원인별 금액 합 = 차이(프로젝트마다, 원 단위)", bad.length === 0, `${gp.rows.length}개 중 어긋남 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
+    ok(t2, "매출 쪽·원가 쪽 차이 합 = 이익 차이(프로젝트마다, 원 단위)", bad.length === 0, `${gp.rows.length}개 중 어긋남 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
     const byId = new Map(ps.map((p) => [p.id, p]));
     const off = gp.rows.filter((r) => { const p = byId.get(r.id); return !p || !eq(p.actualRevenue + (p.prior?.revenue ?? 0) - p.actualCost - (p.prior?.cost ?? 0), r.bProfit, 0.5); });
     ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년 몫 포함)", off.length === 0, `어긋남 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
