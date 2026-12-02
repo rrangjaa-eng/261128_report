@@ -213,6 +213,39 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     r.ambiguous.push(pid); cands.forEach((l) => reserved.add(l));
   }
 
+  // 요청 여러 건이 세금계산서 한 장(장부 미지급금 한 줄)으로 합쳐진 것(2026-12-02 사용자 결정 A).
+  // 확실한 키: 같은 프로젝트 코드 + 같은 거래처 코드(파트너 → 코드가 하나로 정해진 것만) + 요청 2건 이상의 합이 그 거래처 미지급금 줄 금액과 꼭 같음.
+  // 그런 묶음이 꼭 하나일 때만 잇는다(갚은 줄 먼저). 한 묶음은 12건까지만 따진다.
+  const groups = new Map<string, number[]>();
+  stalePayments.forEach((s, i) => {
+    const t = resolveTrade(idx, s.partner ?? "");
+    if (t.status !== "ok") return;
+    const k = `${s.code}|${t.code}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(i);
+  });
+  const joined = new Set<number>();
+  for (const [k, is] of groups) {
+    if (is.length < 2 || is.length > 12) continue;
+    const [code, trade] = k.split("|") as [string, string];
+    const ls = (liabLines.get(code) ?? []).filter((l) => !liabUsed.has(l) && tradeKey(l.tradeCode) === trade);
+    for (const side of ["debit", "credit"] as const) {
+      for (const l of ls) {
+        if (liabUsed.has(l) || l[side] <= 0) continue;
+        const free = is.filter((i) => !joined.has(i));
+        const subsets: number[][] = [];
+        for (let m = 1; m < 1 << free.length; m++) {
+          const pick = free.filter((_, b) => m & (1 << b));
+          if (pick.length < 2) continue;
+          if (pick.reduce((a, i) => a + stalePayments[i]!.amount, 0) === l[side]) subsets.push(pick);
+        }
+        if (subsets.length !== 1) continue;
+        liabUsed.add(l);
+        for (const i of subsets[0]!) { joined.add(i); bookedByLiability.push({ payId: stalePayments[i]!.id, line: l }); }
+      }
+    }
+  }
+  if (joined.size) { const keep = stalePayments.filter((_, i) => !joined.has(i)); stalePayments.length = 0; stalePayments.push(...keep); }
+
   for (const r of by.values()) {
     r.revenue += 0; r.cost += 0;
     r.profit = r.revenue - r.cost + 0;
