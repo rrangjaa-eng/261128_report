@@ -173,7 +173,7 @@ function drawSummary(todo = todoCount) {
   const reqs = (m?.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && e.id.startsWith("req_") && !taken.has(e.id));
   summary.show({
     gap: m?.profitGap, reports: reportRows(),
-    tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.steps.at(-1)?.amount ?? null, yearPay: closingModel.yearEnd.steps.at(-1)?.amount ?? null, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
+    tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
     week: m && w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening, expIn: w.expIn, expOut: w.expOut } : null,
     req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) }, todo,
   });
@@ -266,7 +266,7 @@ function findIndex(): FindItem[] {
   // 프로젝트·거래처·미회수 채권·대표 보고는 찾기 목록에서 바로 답이 보인다(사용자 선택 2026-12-02). 값은 각 화면과 같은 모델에서.
   const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
-  const projects: FindItem[] = (m?.projects ?? []).map((x) => {
+  const projects: FindItem[] = (m?.projects ?? []).filter((x) => !x.leadPending).map((x) => {
     const r = projectRates(x).ledger, rev = x.actualRevenue + (x.prior?.revenue ?? 0), cost = x.actualCost + (x.prior?.cost ?? 0), ev = m?.evidence[`proj-${x.id}`]?.length ?? 0;
     const g = m?.profitGap?.rows.find((q) => q.code === x.id);
     return { kind: "프로젝트", title: `${x.id} ${x.name}`, sub: [x.client, x.done ? "끝남" : "진행 중"].filter(Boolean).join(" · "), hash: `#own/proj-${x.id}`, ans: `수익률 ${pc1(r)}`,
@@ -417,7 +417,7 @@ const recalc = makeRecalc([
   { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); drawReportList(); } },
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
-    const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? (closingModel.yearEnd.steps.at(-1)?.amount ?? null) : null, closingModel?.lawNeeds ?? 0);
+    const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
     // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
     const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };

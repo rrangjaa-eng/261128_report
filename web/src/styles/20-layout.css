@@ -186,6 +186,27 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .drawer .fit-scroll thead th, .drawer-b thead th { background: var(--paper); }
 }
 
+/* ── 현황 › 할 일 위쪽 줄이기(2026-12-02 사용자 「상단이 차지하는 공간이 너무 커」) ──
+   분류 탭은 「현황」 제목 줄로 올리고(today.ts place), 「미처리 n건」 줄은 없앴다. 원인 작은 탭·표 머리는 낮게. 크기·배치만, 선·색은 19번 파일. */
+.today-slot:empty { display: none; }
+.today-done { margin-left: auto; align-self: center; font-size: 12.5px; white-space: nowrap; }
+#page-today #today-box { margin-top: 4px; padding-top: 0; }
+#today-box .today-tbl { margin-top: 4px; }
+@media (min-width: 861px) {
+  #page-today .today-slot { display: none; }
+  #page-today:has(> .pane[data-pane="todo"]:not([hidden])) .today-slot:not(:empty) { display: flex; flex: 1 1 auto; min-width: 0; align-self: stretch; }
+  .today-slot .today-tabs { margin: 0; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; align-items: stretch; gap: 22px; }
+  .today-slot .today-tabs > button { min-height: 34px; white-space: nowrap; }
+  .today-sub { margin: 0 0 4px; gap: 4px; }
+  .today-sub > button { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
+  .today-sub > button small { font-size: 11.5px; }
+  .today-tbl thead th { padding: 5px 10px; }
+}
+@media (min-width: 861px) and (max-width: 1180px) {
+  #page-today .page-head { flex-wrap: wrap; row-gap: 0; }
+  #page-today .today-slot { order: 9; flex-basis: 100%; }
+  .today-slot .today-tabs { gap: 16px; }
+}
 /* ── 2026-12-02 사용성 점검 수정 ── */
 /* 2. 휴대폰 주별 예상: 「크게 움직이는 것」 칸이 25px로 눌려 줄이 수백 px로 늘었다 → 휴대폰에선 그 칸을 빼고(줄을 누르면 근거에 건별로 나옴) 주 칸은 한 줄 */
 @media (max-width: 860px) {
@@ -237,7 +258,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 /* 16. 화면 글씨는 12px 아래로 내리지 않는다(2026-12-02 점검: 바로 처리 N·예상 금액·견적·칸 이름·차트 눈금·「고침」이 10~11.5px). 인쇄는 그대로. */
 @media screen {
   .doc td.n .sub, .ed-tbl .sub, .ed-tbl .ed-kind, .ft-dir, .ft-stack td[data-l]::before, .cost-t thead .pending, .cstep-n, .seg-btn .sn,
-  .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub, nav.rail .rn, nav.rail .rail-foot { font-size: 12px; }
+  .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub, .today-sub > button small, nav.rail .rn, nav.rail .rail-foot { font-size: 12px; }
   figure.chart svg text { font-size: 12px; }
 }
 /* 19. 휴대폰: 누르는 것이 24px보다 작았다(뒤로·근거 링크·글자 단추·접는 제목·체크 상자). 누를 자리만 넓히고 글씨·배치는 그대로. */

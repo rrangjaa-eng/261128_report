@@ -21,7 +21,8 @@ describe("오늘 할 일(2026-12-01 시안)", () => {
   it("거르기·끝내기 단추와 지난 기한 표시", () => {
     const h = renderToday([{ id: "a", kind: "일지", title: "증빙 받기", due: "2026-11-28", acts: [{ label: "끝내기", todo: "a" }] },
       { id: "b", kind: "세금", title: "원천세 납부", due: "2026-12-10", acts: [{ label: "보기", hash: "#closing/pay" }] }], t, 2, "all");
-    expect(h).toContain("미처리 2건 · 오늘 끝낸 일 2건");
+    expect(h).toContain("오늘 끝낸 일 2건");
+    expect(h).not.toContain("미처리");
     expect(h).toContain("11/28(토) 지남");
     expect(h).toContain('data-todo-done="a"');
     expect(h).toContain('data-tf="보고·세금"');

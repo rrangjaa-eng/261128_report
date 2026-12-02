@@ -183,6 +183,21 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
   });
 });
 
+describe("손익·프로젝트는 인트라넷 팀장 승인 프로젝트만(사용자 2026-12-02)", () => {
+  it("팀장 미승인 프로젝트는 이익 차이·할 일·수주 잔고에서 빠지고 표 줄에는 leadPending, 장부 숫자는 그대로", () => {
+    const rows = (lead: string) => caps({ intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "발행", 견적금액: "900", 실행가: "300", 팀장: lead }] } } } });
+    const ok = buildOwn(rows("승인완료"), "20261130")!.model, no = buildOwn(rows("미승인"), "20261130")!.model;
+    expect(ok.profitGap?.rows.map((r) => r.code)).toEqual(["P1"]);
+    expect(ok.projects.find((x) => x.id === "P1")!.leadPending).toBeUndefined();
+    expect(no.profitGap?.rows ?? []).toEqual([]);
+    const p = no.projects.find((x) => x.id === "P1")!;
+    expect(p.leadPending).toBe(true);
+    expect([p.actualRevenue, p.actualCost]).toEqual([500, 200]);
+    expect(no.extra?.backlog ?? "").not.toContain("P1");
+    expect(ok.extra?.backlog ?? "").toContain("P1");
+  });
+});
+
 describe("실제 자료 점검(2026-11-30)에서 고친 것", () => {
   it("지난달 들고 남은 은행이 아니라 상대 거래처로 묶는다", () => {
     const bankJ = journal.map((r) => (r.cd_acctit === "10300" ? { ...r, cd_trade: "99", nm_trade: "신한은행" } : r));

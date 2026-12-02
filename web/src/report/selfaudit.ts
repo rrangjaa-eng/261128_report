@@ -36,7 +36,7 @@ const twoWeeksAgo = new Date(Date.UTC(+Y, +T.slice(4, 6) - 1, +T.slice(6, 8) - 1
 const ok = (table: string, rule: string, pass: boolean | null, detail = "") => R.push({ table, rule, status: pass === null ? "확인 못 함" : pass ? "통과" : "실패", detail });
 const S = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/,/g, "")) || 0);
-const fmt = (x: number) => Math.round(x).toLocaleString("ko-KR");
+const fmt = (x: number) => (Math.round(x) || 0).toLocaleString("ko-KR");
 const eq = (a: number, c: number, tol = 1) => Math.abs(a - c) <= tol;
 const uniq = (xs: string[]) => { const d = xs.filter((x, i) => xs.indexOf(x) !== i); return { pass: d.length === 0, detail: d.length ? `겹침 ${[...new Set(d)].slice(0, 5).join(", ")}` : `${xs.length}개 모두 다름` }; };
 const bad = (x: number) => !Number.isFinite(x);

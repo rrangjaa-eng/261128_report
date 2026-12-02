@@ -133,6 +133,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const plan = skipPlan.size ? { ...planRaw, items: planRaw.items.filter((p) => !skipPlan.has(p.id)) } : planRaw;
   const rvp = skipIds.size ? requestsVsPlan(payRows, plan.items, lines, projRef, { links: fx.trades, pairs: fx.planPairs }) : rvpAll;
   const projByCode = new Map(projects.map((p) => [p.code, p]));
+  // 손익·프로젝트는 인트라넷 팀장 승인까지 끝난 프로젝트만(사용자 2026-12-02). 인트라넷에 없는(예전·장부만) 프로젝트는 그대로 둔다. 자금 예상은 바꾸지 않는다.
+  const leadOk = (code: string) => { const p = projByCode.get(code); return !p || p.leadApproved; };
   if (!projRows.length) missing.push("인트라넷 프로젝트가 없어 예산·팀을 모릅니다.");
 
   // ── 자금 ──
@@ -420,6 +422,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0,
       actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
+      ...(leadOk(r.code) ? {} : { leadPending: true }),
     };
   });
 
@@ -451,8 +454,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const wonT = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
   // 관리팀 승인까지 끝난 프로젝트(지금·예전 인트라넷 '관리팀' 칸)는 차이 분석에서 뺀다(사용자 2026-12-01: 정산이 끝나 볼 필요 없음).
   const mgmtOf = (code: string) => { const p = projByCode.get(code); return !!(p ? p.mgmtApproved : res.projects.find((r) => r.code === code)?.old?.mgmtApproved); };
-  const gapKept = gap ? { ...gap, rows: gap.rows.filter((r) => !mgmtOf(r.code)) } : null;
-  const gapOut = gap ? gap.rows.filter((r) => mgmtOf(r.code)) : [];
+  const gapKept = gap ? { ...gap, rows: gap.rows.filter((r) => !mgmtOf(r.code) && leadOk(r.code)) } : null;
+  const gapOut = gap ? gap.rows.filter((r) => mgmtOf(r.code) && leadOk(r.code)) : [];
   const profitGapOut = gap && gapKept ? {
     excluded: { n: gapOut.length, diffN: gapOut.filter((r) => r.diff).length, iProfit: gapOut.reduce((a, r) => a + r.iProfit, 0), bProfit: gapOut.reduce((a, r) => a + r.bProfit, 0) },
     rows: gapKept.rows.map((g) => ({
@@ -469,7 +472,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ].filter(Boolean).join(" · "),
     })),
     summary: gapSummary(gapKept),
-    uncompared: gap.uncompared.filter((u) => !mgmtOf(u.code)).map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
+    uncompared: gap.uncompared.filter((u) => !mgmtOf(u.code) && leadOk(u.code)).map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
     unassigned: gap.unassigned, balanced: gapKept.rows.every((x) => Math.abs(x.parts.reduce((a, p) => a + p.amount, 0) - x.diff) < 1),
   } : null;
 
@@ -846,7 +849,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // ── 조언 ──
   const adv = advise({
-    weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv,
+    weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv.filter((u) => leadOk(u.code)),   // 손익·프로젝트 할 일: 팀장 승인 프로젝트만
     requestsNotInPlan: pickReq, checks: calcChecks,   // 승인·출금 끝난 요청은 빼고 이번 금요일에 넣을 후보만(대표 보고 체크 목록과 같은 셈, 2026-12-02 점검 1)
     duplicates: dup.groups, unplannedPayables: unpaid,
   }, { minCash: opts.minCash });
@@ -910,10 +913,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
   model.extra = {
     scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),
-    backlog: renderBacklog(backlog(model)),
+    backlog: renderBacklog(backlog({ ...model, projects: model.projects.filter((p) => !p.leadPending) })),
     breakeven: renderBreakeven(breakeven(monthsFromPL(pl, asOf), year)),
     // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).
-    stages: stagesView(projectStages(stageProjectsFromResults(res, projects, (code) => bRow.get(code)?.closed),
+    stages: stagesView(projectStages(stageProjectsFromResults({ projects: res.projects.filter((r) => leadOk(r.code)) }, projects, (code) => bRow.get(code)?.closed),
       [...(prev.lines ?? []), ...lines], stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests, asOf)),
     // 제안 7: 장부 입력 지연 안내(전표일과 위하고 입력 시각만 셈, 장부 숫자는 그대로). 지난 보고에는 넣지 않는다.
     ...(past ? {} : { entryLag: renderEntryLag(entryLag(inp.journalRows, asOf)) }),

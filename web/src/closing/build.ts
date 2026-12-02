@@ -234,7 +234,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
 
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
   const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
-  const estIncome = yearEnd.pretax - yearEnd.afterCredits - yearEnd.local;
+  const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
   const cash = cashStatement(opening, lines, yearBasis.date);
   // 신용평가 미리보기: 재무 12항목(현금흐름표·차입금 만기 포함)·비재무 11항목·작년 평가 비교

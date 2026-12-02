@@ -74,3 +74,7 @@
   .today-tabs > button { flex: 0 0 auto; min-height: 40px; border-top: 0; font-size: 13px; }
 }
 @media screen and (max-width: 600px) { .pyear-seg { gap: 18px; } .pyear-seg .seg-btn { flex: none; padding: 0 2px; } }
+
+/* 현황 › 할 일: 제목 줄로 올린 분류 탭은 밑줄 괘선 없이(제목 줄 아래 괘선이 대신함), 끝낸 일 수는 흐린 글자 */
+.today-slot .today-tabs { border-bottom: 0; }
+.today-done { color: var(--muted); }
