@@ -107,6 +107,22 @@ describe("지급 요청 ↔ 장부: 후보가 여럿이면 맞추지 않고 확�
   });
 });
 
+describe("지급 요청 ↔ 장부: 후보 여럿 좁히기(같은 프로젝트·거래처코드·금액, 요청 수 = 줄 수)", () => {
+  const two = [L("20261101", "1", "45100", 300, 0, "P1", "가", "", "X1"), L("20261201", "2", "45100", 300, 0, "P1", "가", "", "X1")];
+  const req = (no: string, reg: string) => ({ 번호: no, 행사명: "[P1]a", 파트너: "가", 금액: "300", 등록일: reg });
+  it("요청 2건 ↔ 원가 줄 2줄이면 둘 다 장부에 있음. 등록일 순 ↔ 전표일 순으로 짝", () => {
+    const r = projectResults(two, parseProjects(rows).items, [req("6", "2026-11-25 10:00:00"), req("5", "2026-10-25 10:00:00")], "20261231");
+    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual([]);
+    expect(r.matched.map((m) => [m.payId, m.line.date]).sort()).toEqual([["pay:5", "20261101"], ["pay:6", "20261201"]]);
+  });
+  it("요청이 줄보다 많거나 적으면 그대로 확인 필요", () => {
+    const three = projectResults(two, parseProjects(rows).items, [req("5", "2026-10-25"), req("6", "2026-11-25"), req("7", "2026-11-26")], "20261231");
+    expect(three.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5", "pay:6", "pay:7"]);
+    const one = projectResults(two, parseProjects(rows).items, [req("5", "2026-10-25")], "20261231");
+    expect(one.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
+  });
+});
+
 describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
   it("파트너 이름으로 코드를 찾고, 같은 프로젝트·금액·코드인 원가 줄이면 장부에 있음(장부 이름이 달라도)", () => {
     const lines = [L("20261101", "1", "45100", 300, 0, "P1", "가 상사", "", "X1"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];

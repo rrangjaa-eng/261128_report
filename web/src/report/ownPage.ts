@@ -186,7 +186,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     document.querySelectorAll<HTMLDialogElement>("body > #fix-dialog").forEach((d) => { if (d !== dlg && !d.open) d.remove(); });
     if (dlg.parentElement !== document.body) document.body.append(dlg);
     const opt = data.fixOptions, sub = opt.subjects[`${kind}|${key}`];
-    const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", amounts: "금액 확인(이 금액으로 확인함)", seen: "확인함(문제 없음)" };
+    const TITLE: Record<FixKind, string> = { trades: "거래처 잇기", projects: "프로젝트 잇기", planPairs: "자금계획 짝 고르기", vouchers: "출금 전표 짝 고르기", payDates: "지급요청일 넣기", amounts: "금액 확인(이 금액으로 확인함)", seen: "확인함(문제 없음)", rejected: "반려 요청 · 예상 출금에서 뺄지 고르기" };
     const search = kind === "trades" || kind === "projects";
     // 거래처: 계좌가 일치한 후보(있으면)를 맨 위에, 나머지 거래처는 그 아래(같은 코드는 한 번만).
     const hints = kind === "trades" ? opt.tradeHints?.[key] ?? [] : [];
@@ -206,6 +206,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const target = `<h3>${kind === "seen" ? "누르면" : kind === "payDates" ? "넣을 것" : kind === "amounts" ? "고를 금액" : "고를 것"} <span class="meta">${esc(sub?.to ?? "")}</span></h3>`;
     const body = kind === "seen" ? `<p class="meta">장부와 원자료는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다.</p>`
       : kind === "amounts" ? `<div class="ed-field"><label for="fix-side">맞다고 보는 금액</label><select id="fix-side" name="side" required><option value="ledger">장부 금액 ${won(data.fixOptions.amounts?.[key]?.ledger ?? 0)}원</option><option value="request">요청서 금액 ${won(data.fixOptions.amounts?.[key]?.request ?? 0)}원</option></select></div><p class="meta">장부와 요청서는 바뀌지 않습니다. 이 건만 점검에서 내려가고 「직접 정한 것」에서 되돌릴 수 있습니다. 두 금액이 바뀌면 다시 나옵니다.</p>`
+      : kind === "rejected" ? `<div class="ed-field"><label for="fix-skip">이 요청을</label><select id="fix-skip" name="skip" required><option value="" disabled selected>고르세요</option><option value="skip">지급하지 않음 · 예정 비용과 예상 출금에서 뺌</option><option value="keep">다시 올리는 중 · 그대로 둠</option></select></div><p class="meta">인트라넷 요청서와 자금계획은 바뀌지 않습니다. 「직접 정한 것」에서 되돌릴 수 있습니다.</p>`
       : kind === "payDates" ? `<div class="ed-field"><label for="fix-date">지급요청일</label><input id="fix-date" name="date" type="date" required></div>`
       : `${search ? `<div class="ed-field"><label for="fix-q">찾기</label><input id="fix-q" type="search" autocomplete="off" placeholder="이름·코드·적요"></div>` : ""}<div class="fix-list" id="fix-list">${list("")}</div>`;
     dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>${TITLE[kind]}</h2>${subject}<div class="fix-arrow" aria-hidden="true">↓ 잇는 방향</div><section class="fix-side">${target}${body}</section><div class="ed-btns"><button type="submit" value="ok" class="tool-btn primary">${kind === "seen" ? "확인함으로 표시" : kind === "amounts" ? "이 금액으로 확인함" : "저장"}</button><button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
@@ -216,6 +217,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const pick = String(fd.get("pick") ?? ""), at = stamp();
       if (kind === "seen") { void saveFix("seen", key, { at }); return; }
       if (kind === "amounts") { const a = data?.fixOptions.amounts?.[key], side = String(fd.get("side") ?? ""); if (a && (side === "ledger" || side === "request")) void saveFix("amounts", key, { side, request: a.request, ledger: a.ledger, at }); return; }
+      if (kind === "rejected") { const v = String(fd.get("skip") ?? ""); if (v === "skip" || v === "keep") void saveFix("rejected", key, { skip: v === "skip", at }); return; }
       if (kind === "payDates") { const d = String(fd.get("date") ?? "").replace(/-/g, ""); if (/^\d{8}$/.test(d)) void saveFix("payDates", key, { date: d, at }); return; }
       if (!pick) return;
       if (kind === "trades") void saveFix("trades", key, { code: pick, name: items.find((t) => t.v === pick)?.name ?? "", at });

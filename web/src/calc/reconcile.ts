@@ -14,7 +14,7 @@ import { tradeKey, linkPlanToJournal, voucherKey } from "./keys";
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** projectCode: pro_num 프로젝트 [코드] 먼저, 없으면 행사명 [코드]. 둘이 다르면 null + projectConflict(확인 필요). */
-interface Req { payId: string; partner: string; amount: number; date: string | null; projectCode: string | null; projectConflict?: true }
+interface Req { payId: string; partner: string; amount: number; date: string | null; projectCode: string | null; projectConflict?: true; /** 등록일(YYYYMMDD). 이보다 앞선 출금 전표는 이 요청의 지급이 아니다. */ reg?: string | null }
 type ProjRef = { code: string; proNum: string };
 function readRequests(rows: RawRow[], projects: ProjRef[] = []): Req[] {
   const out: Req[] = [];
@@ -23,6 +23,8 @@ function readRequests(rows: RawRow[], projects: ProjRef[] = []): Req[] {
     if (amount === null) continue; // 금액 못 읽는 요청은 projects.ts unreadablePayments 에서 보여 줌
     const pp = payProject(r, projects);
     const q: Req = { payId: `pay:${str(r.번호)}`, partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: pp.code };
+    const reg = normDate(str(r.등록일).slice(0, 10));
+    if (reg) q.reg = reg;
     if (pp.conflict) q.projectConflict = true;
     out.push(q);
   }
@@ -139,6 +141,8 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
   const idx: TradeIndex = buildTradeIndex(lines, [], fx.links);
   const candidates: Record<string, { key: string; date: string; voucher: string; amount: number }[]> = {};
   const reqs = readRequests(payments);
+  // 요청을 등록하기 전에 나간 출금 전표는 그 요청의 지급이 아니다(같은 거래처에 같은 금액이 되풀이되면 앞선 달 전표와 짝지어지던 것, 실제 20건). 등록일을 모르면 그대로 본다.
+  const notBefore = (q: (typeof reqs)[number], m: { date: string }) => !q.reg || m.date >= q.reg;
   // 본인이 고른 출금 전표가 먼저 자리를 잡는다(그 전표가 지금도 장부에 있을 때만).
   const pinned = new Set<string>();
   for (const q of reqs) {
@@ -157,7 +161,7 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
       if (pinned.has(q.payId)) continue;
       const t = resolveTrade(idx, q.partner);
       if (t.status !== "ok") continue;
-      const ms = moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code));
+      const ms = moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code) && notBefore(q, x));
       const same = ms.filter((m) => fits(q, m));
       if (same.length !== 1) continue;
       const k = same[0]!.key;
@@ -178,7 +182,7 @@ export function requestsVsJournal(payments: RawRow[], lines: JournalLine[], asOf
     if (pinned.has(q.payId)) continue;
     const t = resolveTrade(idx, q.partner);
     if (t.status === "ambiguous") { ambiguous.push(q.payId); continue; }
-    const ms = t.status === "ok" ? moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code)) : [];
+    const ms = t.status === "ok" ? moves.filter((x) => !used.has(x.key) && x.amount === q.amount && x.trades.includes(t.code) && notBefore(q, x)) : [];
     if (ms.length > 1 || ms.some((m) => reserved.has(m.key))) { ambiguous.push(q.payId); ms.forEach((m) => reserved.add(m.key)); candidates[q.payId] = ms.map((m) => ({ key: m.key, date: m.date, voucher: m.voucher, amount: m.amount })); }
     else if (ms.length === 1) { used.add(ms[0]!.key); paid.push({ payId: q.payId, date: ms[0]!.date, voucher: ms[0]!.voucher }); }
     else unpaid.push(q.payId);
@@ -190,7 +194,9 @@ export interface PlanVsActual {
   items: { planId: string; direction: Direction; planned: number; actual: number | null; actualDate: string | null; daysOff: number | null }[];
   planned: { inflow: number; outflow: number; net: number };
   actual: { inflow: number; outflow: number; net: number };
-  /** 어느 계획과도 짝이 없는 실제 현금 움직임. */
+  /** 견준 기간의 첫날 = 남아 있는 지난 계획 줄의 가장 이른 예정일. 지난 계획 줄이 없으면 null(견주지 않음). */
+  coveredFrom: string | null;
+  /** 어느 계획과도 짝이 없는 실제 현금 움직임(coveredFrom 부터). */
   unplanned: { date: string; voucher: string; direction: Direction; amount: number }[];
 }
 
@@ -216,8 +222,12 @@ export function planVsActual(plan: PlanItem[], lines: JournalLine[], from: strin
     const outflow = xs.filter((x) => x.direction === "out").reduce((s, x) => s + x.amount, 0);
     return { inflow, outflow, net: inflow - outflow };
   };
-  const inPeriod = moves.filter((m) => m.date >= from && m.date <= to);
+  // 위하고 자금계획은 지난 줄을 남기지 않는다(실제 2026-12-02: 163줄 중 지난 줄 1줄). 계획 줄이 남아 있는 날부터만 견준다:
+  // 그 앞 기간의 실제 입출금은 「계획에 없던 것」이 아니라 견줄 계획이 없는 것이다. 지난 계획 줄이 하나도 없으면 견주지 않는다(coveredFrom null).
+  const coveredFrom = past.length ? past[0]!.date : null;
+  const inPeriod = coveredFrom ? moves.filter((m) => m.date >= coveredFrom && m.date <= to) : [];
   return {
+    coveredFrom,
     items, planned: sum(past), actual: sum(inPeriod),
     unplanned: inPeriod.filter((m) => !used.has(m.key)).map(({ date, voucher, direction, amount }) => ({ date, voucher, direction, amount })),
   };
@@ -239,7 +249,11 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
     pa.unplanned.length ? `계획에 없던 실제 입출금 ${pa.unplanned.length}건` : "",
   ].filter(Boolean);
   const diff = pa.actual.net - pa.planned.net;
-  const tail = ` 기간 순현금흐름 계획 ${pa.planned.net.toLocaleString("ko-KR")} · 실제 ${pa.actual.net.toLocaleString("ko-KR")}(차이 ${diff.toLocaleString("ko-KR")}). 아직 안 나간 요청 ${rj.unpaid.length}건.`;
+  if (pa.coveredFrom === null) {
+    return { id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조", status: parts.length ? "fail" : "ok",
+      detail: `${parts.length ? parts.join(", ") + "." : "모두 짝이 맞습니다."} 지난 자금계획 줄이 남아 있지 않아 계획 대비 실제는 견주지 않았습니다(위하고 자금계획은 지난 줄을 남기지 않음). 아직 안 나간 요청 ${rj.unpaid.length}건.` };
+  }
+  const tail = ` ${pa.coveredFrom.slice(4, 6)}/${pa.coveredFrom.slice(6, 8)}부터(자금계획 줄이 남아 있는 날) 순현금흐름 계획 ${pa.planned.net.toLocaleString("ko-KR")} · 실제 ${pa.actual.net.toLocaleString("ko-KR")}(차이 ${diff.toLocaleString("ko-KR")}). 아직 안 나간 요청 ${rj.unpaid.length}건.`;
   return {
     id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조",
     status: parts.length ? "fail" : "ok",
