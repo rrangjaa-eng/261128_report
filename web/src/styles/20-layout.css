@@ -1,0 +1,35 @@
+/* 배치·구조·밀도(2026-12-02 사용자 선택). 색·선·단추 모양은 여기서 정하지 않는다(19-ink-line.css 몫). */
+
+/* ── 회사 현황 › 요약 ── */
+.sum-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.sum-grid section { min-width: 0; }
+.sum-side { display: grid; gap: 14px; min-width: 0; }
+.sum-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 1.5px solid var(--ink); padding-bottom: 5px; }
+.sum-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.sum-h h2 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.sum-h a { font-size: 12px; color: var(--ink); text-underline-offset: 3px; white-space: nowrap; }
+.sum-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.sum-line .sum-unit { margin-left: auto; font-size: 12px; color: var(--muted); }
+.sum-why { border-bottom: 0; }
+.sum-gap { font-variant-numeric: tabular-nums; }
+.sum-gap thead th { padding: 6px 8px; position: static; }
+.sum-gap thead th.n, .sum-gap td.n { text-align: right; white-space: nowrap; }
+.sum-gap td { padding: 6px 8px; }
+.sum-gap td:first-child, .sum-gap th:first-child { white-space: nowrap; width: 1%; }
+.sum-gap .sum-name { max-width: 0; width: 26%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum-gap .sum-name a { color: var(--ink); text-underline-offset: 3px; }
+.sum-mut { color: var(--muted); }
+.sum-gap td.sum-mut { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 32%; }
+.sum-kv { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sum-kv td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.sum-kv td:last-child { text-align: right; white-space: nowrap; }
+.sum-kv a:not(.btn) { color: var(--ink); text-underline-offset: 3px; }
+.sum-kv a.sum-bad { color: var(--bad); font-weight: 700; }
+@media (max-width: 860px) {
+  .sum-grid { grid-template-columns: minmax(0, 1fr); }
+  .sum-gap thead th:nth-child(3), .sum-gap td:nth-child(3), .sum-gap thead th:nth-child(4), .sum-gap td:nth-child(4), .sum-gap thead th:nth-child(6), .sum-gap td:nth-child(6) { display: none; }
+  .sum-gap thead { display: table-header-group; }
+  .sum-gap tr:not(.today-g) { display: table-row; padding: 0; }
+  .sum-gap tr:not(.today-g) td { border-bottom: 1px solid var(--line); padding: 8px 6px; }
+  .sum-gap .sum-name { width: auto; }
+}

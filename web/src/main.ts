@@ -22,6 +22,8 @@ import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
+import { mountSummary } from "./summary";
+import { projectFourWeeks } from "./report/derive";
 import { adviceKind, gapTodos, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
@@ -80,6 +82,7 @@ document.getElementById("log-close")!.addEventListener("click", () => worklog.cl
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
 mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
+const summary = mountSummary(document.getElementById("summary")!);
 const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
   if (a.act === "seen") own.seen(a.key, a.sig ?? "");
   else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
@@ -153,6 +156,25 @@ function drawToday() {
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday);
   shell.badge("today", items.length ? String(items.length) : "");
+  const sn = document.getElementById("sn-todo");
+  if (sn) { sn.textContent = items.length ? String(items.length) : ""; sn.hidden = !items.length; }
+  drawSummary(items.length);
+}
+/** 회사 현황 › 요약: 각 화면이 쓰는 모델 값 그대로(프로젝트 차이·대표 보고 상태·법인세 예상·이번 주 자금). */
+let todoCount = 0;
+let reportRows: () => ReturnType<typeof reportPage.list> = () => [];   // 대표 보고 화면이 준비된 뒤에 채운다
+function drawSummary(todo = todoCount) {
+  todoCount = todo;
+  const m = own.state().data?.model;
+  const w = m ? projectFourWeeks(m.fourWeeks, m.payouts).weeks[0] : undefined;
+  const taken = new Set((m?.payouts ?? []).filter((p) => p.checked).map((p) => `req_${p.id}`));
+  const reqs = (m?.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && e.id.startsWith("req_") && !taken.has(e.id));
+  summary.show({
+    gap: m?.profitGap, reports: reportRows(),
+    tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.steps.at(-1)?.amount ?? null, yearPay: closingModel.yearEnd.steps.at(-1)?.amount ?? null, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
+    week: m && w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening } : null,
+    req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) }, todo,
+  });
 }
 addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(); });
 /** 화면 아래 한 줄 알림(잠깐 보이고 사라짐). */
@@ -170,6 +192,7 @@ function drawReportList() {
   const wr = rows.find((r) => r.log), n = worklog.todayCount();
   if (wr) Object.assign(wr, n ? { status: `오늘 ${n}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
   $("report-list").innerHTML = renderReportList(rows);
+  drawSummary();
   // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
   const wk = rows.find((r) => r.open === "#report/week");
   shell.badge("reports", wk && wk.tone !== "ok" ? "금요일" : "");
@@ -177,6 +200,7 @@ function drawReportList() {
 addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
+reportRows = () => reportPage.list();
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
@@ -194,7 +218,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (!/^#own\//.test(location.hash)) resetFit(page); },
+  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (page.id === "page-today") summary.fit(); if (!/^#own\//.test(location.hash)) resetFit(page); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -203,7 +227,7 @@ watchFit(MENUS.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["오늘 할 일", "#today"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
+  const screens: FindItem[] = ([["회사 현황 요약", "#today"], ["오늘 할 일", "#today/todo"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로

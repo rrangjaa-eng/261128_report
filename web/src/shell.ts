@@ -2,7 +2,8 @@
 // 각 화면 모듈은 그대로 두고, 주소(#…)를 메뉴·부분으로 바꿔 그 부분만 보인다. 본인 확인표(#own) 한 덩어리는 부분마다 필요한 메뉴로 옮겨 단다.
 // 예전 주소(#home·#own/<항목>·#pay·#report/…·#mgmt·#cost)도 그대로 열린다.
 
-export const MENUS = ["today", "log", "money", "results", "reports", "closing", "data"] as const;
+// 순서(사용자 2026-12-02 「이 시스템의 목적은 결국 보고서」): 요약·할 일 → 보고서 → 보고서의 재료(손익·프로젝트·자금·결산) → 업무일지 → 자료 수집.
+export const MENUS = ["today", "reports", "results", "money", "closing", "log", "data"] as const;
 export type Menu = (typeof MENUS)[number];
 export interface Route { menu: Menu; pane: string | null }
 export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check";
@@ -17,7 +18,8 @@ const OWN_HOME: Record<OwnPart, Route> = {
 export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null = () => null): Route {
   const [a = "", b = "", ...rest] = hash.replace(/^#/, "").split("/");
   switch (a) {
-    case "": case "home": case "today": return { menu: "today", pane: "todo" };
+    case "": case "home": return { menu: "today", pane: "sum" };
+    case "today": return { menu: "today", pane: b === "todo" ? "todo" : "sum" };
     case "log": return { menu: "log", pane: null };
     case "money": return { menu: "money", pane: b === "pay" || b === "in" ? b : "cash" };
     case "pay": return { menu: "money", pane: "pay" };
@@ -29,7 +31,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
     case "closing": return { menu: "closing", pane: null };
     case "data": return { menu: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
     case "own": { const ref = decodeURIComponent([b, ...rest].filter(Boolean).join("/")); const p = ref ? ownPartOf(ref) : null; return OWN_HOME[p ?? "todo"]; }
-    default: return { menu: "today", pane: "todo" };
+    default: return { menu: "today", pane: "sum" };
   }
 }
 
@@ -41,8 +43,8 @@ export function labelOf(hash: string): string {
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
-  const P: Record<string, string> = { "money/pay": "대량이체 파일", "money/in": "입금 예정", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
-  const M: Record<Menu, string> = { today: "오늘 할 일", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
+  const P: Record<string, string> = { "today/todo": "할 일", "money/pay": "대량이체 파일", "money/in": "입금 예정", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
+  const M: Record<Menu, string> = { today: "회사 현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
   return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
 }
 
@@ -75,14 +77,14 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 export function mountShell(h: ShellHooks) {
   const ownPartOf = (ref: string): OwnPart | null => (h.ownEl.querySelector<HTMLElement>(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart) ?? null;
-  let cur: Route = { menu: "today", pane: "todo" };
+  let cur: Route = { menu: "today", pane: "sum" };
 
   function show() {
     // 메뉴만 누른 주소(#data 등)면 그 메뉴에서 마지막에 본 곳으로(제안 7)
     const bare = /^#?([a-z]*)$/.exec(location.hash)?.[1] ?? "";
     const tabNow = (h: string) => routeOf(h).menu;
     if ((MENUS as readonly string[]).includes(bare) || bare === "" || bare === "home") {
-      const m = bare === "" || bare === "home" ? "today" : bare, last = lastOf(m);
+      const m = bare === "" || bare === "home" ? "today" : bare, last = m === "today" ? null : lastOf(m);   // 첫 화면은 늘 요약
       if (last && last !== location.hash && tabNow(last) === m) { history.replaceState(null, "", last); }
     }
     const r = routeOf(location.hash, ownPartOf);
@@ -228,6 +230,8 @@ export function mountShell(h: ShellHooks) {
 
 /** 「바뀐 점」 */
 export const CHANGES: [string, string][] = [
+  ["첫 화면이 「회사 현황 요약」", "프로젝트별 장부·인트라넷 차이, 대표 보고 상태, 법인세 예상, 이번 주 자금을 한 화면에 모았습니다. 할 일은 옆 「할 일」 탭에 그대로 있습니다."],
+  ["메뉴 순서를 보고서 중심으로", "요약·할 일 · 보고서 · 손익·프로젝트 · 자금 현황 · 결산·세금 · 업무일지 · 자료 수집. 숫자 키 1~7도 이 순서입니다."],
   ["첫 화면이 「오늘 할 일」", "본인 확인표·업무일지·결산·자료에 흩어진 할 일을 한곳에 모았습니다. 메뉴 옆에 남은 개수가 늘 보입니다."],
   ["메뉴 9개 → 7개, 하는 일 이름으로", "오늘 할 일 · 업무일지 · 자금 현황 · 손익·프로젝트 · 보고서 · 결산·세금 · 자료 수집. 본인 확인표의 부분은 자금 현황·손익·프로젝트·자료 수집으로 나눠 들어갔습니다."],
   ["어디서든 찾기", "위 칸에 프로젝트 번호나 거래처, 화면 이름을 치면 그곳으로 바로 갑니다. PC는 / 키."],
