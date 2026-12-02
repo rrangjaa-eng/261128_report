@@ -68,7 +68,7 @@ export function nowHtmlOf(wl: Worklog, today: () => string) {
     return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${WORK_KIND_SHORT[th.case.kind ?? "이슈"]}</span>` : ""}</div>${stepsHtmlOf(wl, th, 3)}
 ${open.length ? `<ul class="wl-list wl-todos">${open.map(todoBtn).join("")}</ul>` : ""}${th.case && !th.case.endedOn ? `<div class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></div>` : ""}</li>`; };
   return `<section class="block wl-now"><div class="block-head"><h2>진행 중인 일</h2><span class="count">${cards.length + loose.length}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
-<p class="meta">끝내기를 누르면 아래 기록 칸이 그 일로 채워집니다. 한 일·결과를 적어 저장하면 할 일이 완료되고 일지는 하나만 남습니다.</p>
+<p class="meta">끝내기를 누르면 기록 창이 그 일로 채워져 열립니다. 한 일·결과를 적어 저장하면 할 일이 완료되고 일지는 하나만 남습니다.</p>
 ${cards.length ? `<ul class="wl-cards">${cards.map(card).join("")}</ul>` : ""}
 ${loose.length ? `<h3 class="wl-h3">따로 더한 할 일</h3><ul class="wl-list wl-todos">${loose.map(todoBtn).join("")}</ul>` : ""}
 ${routine.length ? `<h3 class="wl-h3">곧 할 정기 업무</h3><ul class="wl-list wl-todos">${routine.map(todoBtn).join("")}</ul>` : ""}</section>`;

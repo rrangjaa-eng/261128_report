@@ -50,7 +50,7 @@ export interface Detail {
 
 /** 대표가 신경 쓰는 쪽. 금액은 원자료 값 그대로만(절감·수익으로 바꾸지 않고, 여러 건을 합치지 않는다). */
 // 받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30: 정부지원금·인증 등): 보고서 맨 앞. 확정 금액만 합계에 넣는다.
-export const IMPACTS = ["돈을 받아 옴", "세금·비용을 줄임", "돈을 지킴", "위험을 미리 알림", "결정을 도움", "시간·다시 작업을 줄임", "정확하게 맞춤"] as const;
+export const IMPACTS = ["돈을 받아 옴", "세금·비용을 줄임", "돈을 지킴", "위험을 미리 알림", "결정을 도움", "시간·다시 작업을 줄임", "정확하게 맞춤", "기타"] as const;
 export type ImpactType = (typeof IMPACTS)[number];
 /** 금액 상태가 있는 것(결정 → 확정). */
 export const MONEY_IN: readonly ImpactType[] = ["돈을 받아 옴", "세금·비용을 줄임"];
@@ -59,7 +59,11 @@ export const IMPACT_TITLE: Record<ImpactType, string> = {
   // 업무 용어로(사용자 2026-11-30 「지킨 것 이런 건 업무 용어로」). 저장 값(IMPACTS)은 그대로 두고 보이는 이름만.
   "돈을 받아 옴": "지원금 등 수령", "세금·비용을 줄임": "세액·비용 감면", "돈을 지킴": "오지급 방지", "위험을 미리 알림": "리스크 사전 대응",
   "결정을 도움": "의사결정 지원", "시간·다시 작업을 줄임": "업무 효율화", "정확하게 맞춤": "회계 정확성 확보",
+  기타: "기타",   // 직접 적은 글(Impact.other)이 보고서 이름이 된다(사용자 2026-12-02)
 };
+/** 효과의 보이는 이름. 「기타」는 직접 적은 글(꼬리표 「[ ]」·「 · 」와 섞이지 않게 바꿈). */
+export const impactName = (i: Pick<Impact, "type" | "other">) =>
+  i.type === "기타" && i.other?.trim() ? i.other.trim().replace(/[[\]]/g, "").replace(/ · /g, ", ") : (IMPACT_TITLE[i.type] ?? i.type);
 /** 사안 상태의 보고서 표기. 저장·계산 값은 그대로. */
 export const STATE_LABEL: Record<string, string> = { "결과 확인": "완료", "끝남": "종료", "결정 대기": "결재 대기", "진행 중": "진행 중", "완료": "완료" };
 export const IMPACT_HINT: Record<ImpactType, string> = {
@@ -70,6 +74,7 @@ export const IMPACT_HINT: Record<ImpactType, string> = {
   "결정을 도움": "대표가 결정할 수 있게 자료·선택지를 만들어 드림",
   "시간·다시 작업을 줄임": "마감·보고가 빨라짐, 다시 하는 일이 줄어듦(전후 값이 있을 때)",
   "정확하게 맞춤": "장부·자료 오류, 중복·누락을 찾아 맞춤",
+  기타: "위 묶음에 맞지 않는 효과. 옆 칸에 직접 적은 글이 보고서 「구분」에 그대로 나옵니다",
 };
 /** 시작 계기(가-4). 월간·연간엔 건수로만. */
 // 스스로 = 지시·요청 없이 찾아내거나 먼저 처리한 일(사용자 2026-11-30: 「먼저 챙김」은 따로 두지 않음). 정기 업무에도 고를 수 있음.
@@ -84,7 +89,7 @@ export type Trigger = (typeof TRIGGERS)[number];
 export interface Routine { id: string; title: string; area: Area; every: "week" | "month" | "quarter" | "year"; day: number; month?: number; source?: string; turnDays?: number; ledger?: "card"; createdAt: string; updatedAt: string; deleted?: true }
 /** 달마다 직접 넣는 값(가-7): 월 마감 날수. */
 export interface MonthInput { closeDays?: number; updatedAt: string }
-export interface Impact { type: ImpactType; amount?: number; basis?: string; status?: "결정" | "확정" }   // status 는 받아 온 돈·줄어든 세금·비용만   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
+export interface Impact { type: ImpactType; amount?: number; basis?: string; status?: "결정" | "확정"; other?: string }   // other = 「기타」일 때 직접 적은 효과   // status 는 받아 온 돈·줄어든 세금·비용만   // basis = 금액의 원자료(예: 이체 파일 12/5, 요청 번호)
 
 /** 처음 구분(사용자 2026-11-30): 정기 = 운영 실적(처리량·기한), 이슈 = 문제 발견·대응, 개선 = 방식·절차를 바꾸거나 제안.
  *  이슈·개선만 결과가 확인되면 성과 사례가 된다. 사안에 이은 기록은 정기가 될 수 없다(사안 구분을 따름). */
@@ -238,6 +243,7 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.next && !d.next.what.trim() && d.next.due) p.push("다음 할 일 기한만 있고 할 일이 비었습니다.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
   if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 고르세요.");
+  if (d?.impact?.type === "기타" && !d.impact.other?.trim()) p.push("「기타」 효과를 직접 적으세요.");
   if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.askedOn && !isDate(d.askedOn)) p.push("대표가 묻거나 지시한 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("계기를 고르세요.");
