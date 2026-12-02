@@ -158,6 +158,38 @@ describe("월간 보고 올해 비용", () => {
     expect(h3).not.toContain("작은부서");
   });
 
+  it("팀별 영업이익 가로 표(예전 월간 팀 표): 급여·판관비·영업이익·평균 인원·1인당·급여 대비, 본부 합계, 영업외 수익·비용 따로", async () => {
+    const { renderCeoMonth, renderCeoYear } = await import("./docs");
+    const m = makeSample();
+    m.teams = [{ id: "d2", name: "기획1팀", targetYear: 0, actualYtd: 0, actualMonth: 0, profitYtd: 0, profitMonth: 0 }, { id: "d3", name: "기획2팀", targetYear: 0, actualYtd: 0, actualMonth: 0, profitYtd: 0, profitMonth: 0 }];
+    const z = { revenue: 0, cost: 0, sga: 0, salary: 0, heads: 0 };
+    m.deptPL = [
+      { id: "d2", name: "기획1팀", team: true, month: z, ytd: { revenue: 1_000_000_000, cost: 600_000_000, sga: 150_000_000, sgaProject: 20_000_000, salary: 100_000_000, heads: 2.5 } },
+      { id: "d3", name: "기획2팀", team: true, month: z, ytd: { revenue: 500_000_000, cost: 400_000_000, sga: 60_000_000, sgaProject: 0, salary: 50_000_000, heads: 2, nonOpOut: 4 } },
+      { id: "d1", name: "기획본부", team: false, month: z, ytd: { revenue: 0, cost: 0, sga: 70_000_000, salary: 60_000_000, heads: 1, nonOpOut: 3_000_000 } },
+      { id: "d4", name: "경영관리", team: false, month: z, ytd: { revenue: 0, cost: 0, sga: 40_000_000, salary: 35_000_000, heads: 1, nonOpIn: 30_000_000 } },
+    ];
+    const t = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const h = t(renderCeoMonth(m, { added: new Set() }));
+    // 기획1팀: 총이익 = 10억 − 6억 − 2,000만 = 3억 8,000만, 판관비 = 1억 5,000만 − 1억 − 2,000만 = 3,000만, 영업이익 2억 5,000만, 1인당 = 2억 5,000만 ÷ 2.5 = 1억, 급여 대비 2.5배
+    expect(h).toMatch(/기획1팀 10억 3억 8,000만 38\.0% 1억 3,000만 2억 5,000만 2\.5명 1억 2\.5배/);
+    expect(h).toMatch(/기획본부 자체 비용 6,000만 1,000만 −7,000만 1\.0명/);
+    // 본부 합계: 영업이익 2억 5,000만 + 4,000만 − 7,000만 = 2억 2,000만, 인원 5.5
+    expect(h).toMatch(/기획본부 합계 15억 4억 8,000만 32\.0% 2억 1,000만 5,000만 2억 2,000만 5\.5명 4,000만 1\.0배/);
+    // 회사: 경영관리 비용까지 뺌 → 1억 8,000만, 인원은 기획본부만 5.5
+    expect(h).toMatch(/회사 전체 인원 = 기획본부만 15억 4억 8,000만 32\.0% 2억 4,500만 5,500만 1억 8,000만 5\.5명 3,273만 0\.7배/);
+    // 영업외는 수익과 비용을 따로(순액으로 깎지 않음)
+    expect(h).toMatch(/\+ 영업외 수익 \(경영관리 3,000만\) 3,000만/);
+    expect(h).toMatch(/− 영업외 비용 \(기획본부 300만 · 그 밖 1곳 4원\) 300만/);
+    expect(h).toMatch(/세전 이익 2억 700만/);
+    expect(h).not.toContain("부서별 영업외 손익");
+    // 굵게는 영업이익·1인당·세전 이익만
+    const raw = renderCeoMonth(m, { added: new Set() });
+    expect(raw).toContain('class="grid teamop');
+    expect(raw).toContain("<b>2억 5,000만</b>");
+    expect(t(renderCeoYear(m, { added: new Set() }))).toMatch(/기획1팀 10억 3억 8,000만 38\.0%/);
+  });
+
   it("팀장 보고에 팀 손익(매출 − 비용 = 이익), 연간 프로젝트 표에 장부 원가", async () => {
     const { renderTeam, renderCeoYear } = await import("./docs");
     const m = makeSample();

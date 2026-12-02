@@ -34,7 +34,10 @@ describe("문서 공통 양식", () => {
   it("출금 표: 프로젝트 번호는 독립 칸, 합계 줄도 한 칸 넓힘", () => {
     const h = renderCeoWeek(makeSample(), { added: new Set() });
     expect(h).toContain("<th>거래처</th><th>번호</th><th>프로젝트</th><th>내용</th>");
-    expect(h).toMatch(/<tr><th colspan="4">합계 \d+건<\/th>/);
+    expect(h).toMatch(/<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 \d+건<\/th>/);
+    // 합계 줄은 표 맨 위(머리 바로 아래), 아래 합계(tfoot)는 없음(사용자 2026-12-02)
+    expect(h).toMatch(/<th>내용<\/th><th class="n">금액<\/th><\/tr><\/thead><tbody><tr class="key-amt pay-total">/);
+    expect(h).toMatch(/<tr class="strong key-amt"><td class="q"[^>]*>이번 금요일/);
   });
 });
 
