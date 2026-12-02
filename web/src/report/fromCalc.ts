@@ -560,7 +560,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     "dup-vouchers": dup.groups.map((g) => ({ 날짜: iso(g.date), 거래처: g.tradeName, 전표번호: g.vouchers.join(" · "), "금액(원)": g.amount, _fix: `seen|${dupKey(g)}` })),
     // 이름으로 코드를 못 찾은 지급 요청 거래처: 본인이 위하고 거래처를 골라 잇는다(열쇠 = 인트라넷에 적힌 이름 그대로).
     "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": rs.reduce((t, x) => t + (parseLooseAmount(x.금액) ?? 0), 0), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
-    "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "장부 잔액(원)": u.balance, "자금계획 지급(원)": u.planned, "모자란 금액(원)": u.gap,
+    // 자금계획에 없는 몫만 금액 칸으로 보인다(사용자 2026-12-02: 거래처 전체 채무가 보이면 안 됨). 장부 잔액·자금계획 지급은 계산 칸에 글로만.
+    "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "자금계획에 없는 금액(원)": u.gap, 계산: `장부 잔액 ${u.balance.toLocaleString("ko-KR")} − 자금계획 ${u.planned.toLocaleString("ko-KR")}`,
       ...seenCols(seenLabels, `apnoplan:${tradeKey(u.tradeCode)}`, u.gap, `자금계획 없는 미지급 ${u.tradeName}`, { look: true, todo: `위하고 자금계획에 ${u.tradeName} 지급 넣기(모자란 ${u.gap.toLocaleString("ko-KR")}원)` }) })),
     // 부서 칸이 빈 손익 줄(팀별 이익에서 「부서 없음」): 계정별로 묶는다. 확인함 = 이 계정은 부서 없이 쓰는 비용(공통비)이 맞음(금액이 늘어도 다시 묻지 않음).
     "team-profit": noDept.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), "줄 수": String(x.n), "마지막 전표": iso(x.last), "금액(원)": x.amount,
@@ -778,7 +779,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     if (head === "apnoplan" || head === "slow") {
       const ls = lines.filter((l) => tradeKey(l.tradeCode) === k && (head === "slow" ? /^(108|110)/.test(l.account) : /^(251|252|253)/.test(l.account))).sort(byDate);
       const u = unpaid.items.find((x) => tradeKey(x.tradeCode) === k), h = coll.habits.find((x) => tradeKey(x.tradeCode) === k);
-      const facts: [string, string][] = head === "apnoplan" && u ? [["거래처", `${u.tradeName} (${k})`], ["장부 잔액", wonS(u.balance)], ["자금계획 지급", wonS(u.planned)], ["모자란 금액", wonS(u.gap)]]
+      const facts: [string, string][] = head === "apnoplan" && u ? [["거래처", `${u.tradeName} (${k})`], ["자금계획에 없는 금액", wonS(u.gap)], ["계산", `장부 잔액 ${wonS(u.balance)} − 자금계획 지급 ${wonS(u.planned)}`]]
         : h ? [["거래처", `${h.tradeName} (${k})`], ["다 받은 건수", `${h.count}건`], ["평균 걸린 날", `${Math.round(h.avgDays)}일`], ["가장 늦은 날", `${h.maxDays}일`]] : [["거래처코드", k]];
       return { from: head === "slow" ? "장부(위하고 분개장)의 이 거래처 매출·채권 줄" : "장부(위하고 분개장)의 이 거래처 채무 줄", to: "확인함(장부는 그대로)", facts, table: tableOf(ls) };
     }
@@ -888,6 +889,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     clients, requests,
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
+    ...(planGot.size ? { planUntil: isoM([...planGot].sort().at(-1)!) } : {}),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
     prevYear: prev.lines ? { year: +year - 1, full: prevYearPL(prev.lines, `${+year - 1}1231`), same: { until: `${+year - 1}-${ytdEnd.slice(4, 6)}-${ytdEnd.slice(6, 8)}`, ...prevYearPL(prev.lines, `${+year - 1}${ytdEnd.slice(4)}`) } } : null,

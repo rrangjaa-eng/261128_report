@@ -193,4 +193,16 @@ describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
     expect(html).toContain("3,575,000");
     expect(html.match(/check-more/g)?.length).toBe(1);
   });
+  it("자금계획에 없는 미지급금: 금액 칸은 자금계획에 없는 몫만, 장부 잔액은 근거 글로(사용자 2026-12-02)", () => {
+    const m = makeSample();
+    m.unplannedPayables = [{ id: "123", client: "가나상사", balance: 47_002_100, planned: 45_144_000, gap: 1_858_100 }];
+    m.planUntil = "2027-03";
+    const html = renderOwn(m, st(), "cash");
+    const sec = html.slice(html.indexOf('id="r-ap"'), html.indexOf("합계 1곳") + 200);
+    expect(sec).toContain("자금계획에 없는 금액");
+    expect(sec).toContain("<b>1,858,100</b>");
+    expect(sec).not.toMatch(/<td class="n">47,002,100<\/td>/);   // 전체 채무는 금액 칸에 없음
+    expect(sec).toContain("장부 잔액 47,002,100 − 자금계획 45,144,000");
+    expect(sec).toContain("2027년 3월까지");
+  });
 });

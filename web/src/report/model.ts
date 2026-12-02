@@ -201,6 +201,8 @@ export interface ReportModel {
   collection?: { id: string; client: string; count: number; amount: Won; avgDays: number; maxDays: number }[];
   /** 장부에 갚을 돈이 남았는데 자금계획 지급이 없거나 모자란 거래처. 전망에는 안 넣음. */
   unplannedPayables?: { id: string; client: string; balance: Won; planned: Won; gap: Won }[];
+  /** 받은 자금계획의 마지막 달(YYYY-MM). 확장은 오늘 기준 3개월 뒤 달까지만 받는다(2026-12-02). */
+  planUntil?: string;
   /** 지난주 인쇄한 보고보다 바뀐 4주 일정(큰 차이 순). 지난 기록이 없으면 null. */
   /** 장부에 아직 없는 지급 요청(이익·비용에 넣지 않음). */
   unbooked?: UnbookedRequest[];

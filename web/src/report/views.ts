@@ -305,10 +305,10 @@ ${table(["계좌", "잔액(원)|n", ""], m.accounts.map((a) => row(m, `acct-${a.
   `<tr id="r-acct"><th>합계</th><td class="n">${won(m.fourWeeks.opening)}</td><td></td></tr>`)}
 
 ${m.unplannedPayables?.length ? `<h3 id="r-ap">자금계획에 없는 미지급금 <span class="meta">4주 전망에 안 들어 있음</span></h3>
-<p class="meta">장부에 외상매입금·미지급금이 남았는데 자금계획에 그 거래처 지급이 없거나 모자란 곳(거래처코드 기준). 지급할 금액이면 위하고 자금계획에 넣으세요.</p>
-${table(["거래처", "장부 잔액|n", "자금계획 지급|n", "빠진 금액|n"], m.unplannedPayables.map((x) =>
-  `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}</td><td class="n">${won(x.balance)}</td><td class="n">${won(x.planned)}</td><td class="n"><b>${won(x.gap)}</b></td></tr>`),
-  `<tr><th colspan="3">합계 ${m.unplannedPayables.length}곳</th><td class="n">${won(m.unplannedPayables.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}` : `<p class="meta" id="r-ap">장부의 미지급금은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}
+<p class="meta">거래처 장부 채무(외상매입금·미지급금) 중 자금계획에 지급이 잡히지 않은 몫만 보입니다(거래처코드 기준, 장부 잔액 − 자금계획 지급)${m.planUntil ? `. 자금계획은 ${+m.planUntil.slice(0, 4)}년 ${+m.planUntil.slice(5, 7)}월까지 받은 것으로 셈` : ""}. 지급할 금액이면 위하고 자금계획에 넣으세요.</p>
+${table(["거래처", "자금계획에 없는 금액|n"], m.unplannedPayables.map((x) =>
+  `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${won(x.balance)} − 자금계획 ${won(x.planned)}</span></td><td class="n"><b>${won(x.gap)}</b></td></tr>`),
+  `<tr><th>합계 ${m.unplannedPayables.length}곳</th><td class="n">${won(m.unplannedPayables.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}` : `<p class="meta" id="r-ap">장부의 미지급금은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}
 
 <details class="more" id="r-o-flow"><summary>달마다 자금 (${month(m.asOf.slice(0, 7))}까지 실제, 그 뒤 자금계획)</summary>
 ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
