@@ -30,7 +30,7 @@ export function payablesNotInPlan(
   }
   items.sort((a, b) => b.gap - a.gap);
   const total = items.reduce((s, x) => s + x.gap, 0);
-  const won = (n: number) => Math.round(n).toLocaleString("ko-KR");
+  const won = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR");
   const check: CheckResult = {
     id: "payables-not-in-plan", title: "장부의 미지급 채무 · 자금계획에 없음",
     status: items.length ? "unknown" : "ok",

@@ -17,7 +17,7 @@ import { textSheetXlsx } from "./xlsx";
 import type { PayoutCheckStore } from "../payouts/checks";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number) => n.toLocaleString("ko-KR");
+const won = (n: number) => (n || 0).toLocaleString("ko-KR");
 const isoDay = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
 /** 열린 입력 칸: 계좌 넣기(거래처코드) · 고치기(계좌 id) · 나누기(거래처코드). */

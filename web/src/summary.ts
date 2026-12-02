@@ -15,7 +15,7 @@ export interface SummaryIn {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number) => Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−");
+const won = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−");
 const sg = (n: number) => (n > 0 ? "+" : "") + won(n);
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const head = (title: string, sub: string, href: string, link: string) => `<div class="sum-h"><h2>${esc(title)}${sub ? ` <small>${esc(sub)}</small>` : ""}</h2><a href="${esc(href)}">${esc(link)}</a></div>`;

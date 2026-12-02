@@ -448,7 +448,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     closedOf: (code) => bRow.get(code)?.closed ?? !!res.projects.find((r) => r.code === code)?.old,
   }) : null;
   const causeName = new Map(GAP_CAUSES.map((c) => [c.key, c.name]));
-  const wonT = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
+  const wonT = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
   // 관리팀 승인까지 끝난 프로젝트(지금·예전 인트라넷 '관리팀' 칸)는 차이 분석에서 뺀다(사용자 2026-12-01: 정산이 끝나 볼 필요 없음).
   const mgmtOf = (code: string) => { const p = projByCode.get(code); return !!(p ? p.mgmtApproved : res.projects.find((r) => r.code === code)?.old?.mgmtApproved); };
   const gapKept = gap ? { ...gap, rows: gap.rows.filter((r) => !mgmtOf(r.code)) } : null;
@@ -553,7 +553,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   ];
   // 점검에 걸린 건 전체(화면에서 항목 아래 펼쳐 봄). 계산 모듈이 rows 를 주면 그대로, 아니면 여기서 그 점검이 센 목록을 붙인다.
   const reqRow = (payId: string) => { const r = payById.get(payId); const { due } = reqWhen(payId); return { 번호: payId.replace("pay:", ""), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : "", "금액(원)": parseLooseAmount(r?.금액) ?? 0 }; };
-  const n0 = (v: number | null) => (v === null ? "모름" : Math.round(v).toLocaleString("ko-KR"));
+  const n0 = (v: number | null) => (v === null ? "모름" : (Math.round(v) || 0).toLocaleString("ko-KR"));
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
     // 시산표 어긋난 계정: 한글 머리·쉼표(점검 목록 하나로 합침, 2026-12-02). 잔액은 차변 +, 대변 −.
     "trial-balance": integ.mismatches.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), 구분: `${x.kind ?? "분류 모름"}${x.flip ? " · 초기이월 부호 반대" : ""}`, "계산 잔액(원)": n0(x.computed), "시산표(원)": n0(x.trial), "차이(원)": n0(x.diff) })),

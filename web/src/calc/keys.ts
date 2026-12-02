@@ -163,7 +163,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const jProjects = new Set(x.journal.map((l) => l.projectCode).filter((c): c is string => !!c));
 
   // 서로 지워지는 줄: 키가 빈 줄을 계정 + 거래처코드로 묶어 차변 − 대변 합이 0이면 넣었다가 되돌린 줄이다(금액에 영향 없음). 남는 줄만 손봐야 한다.
-  const won = (v: number) => Math.round(v).toLocaleString("ko-KR");
+  const won = (v: number) => (Math.round(v) || 0).toLocaleString("ko-KR");
   const split = (ls: JournalLine[]) => {
     const sum = new Map<string, number>();
     const k = (l: JournalLine) => `${l.account}|${tradeKey(l.tradeCode)}`;

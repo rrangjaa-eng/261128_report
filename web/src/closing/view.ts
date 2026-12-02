@@ -12,8 +12,8 @@ import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
 import type { EstimateLog } from "./remaining";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null) => (n === null ? "모름" : `${Math.round(n).toLocaleString("ko-KR")}원`);
-const num = (n: number) => Math.round(n).toLocaleString("ko-KR");
+const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
+const num = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR");
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
 function lawBtn(ref: ArticleRef) {

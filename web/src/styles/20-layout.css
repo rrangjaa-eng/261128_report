@@ -234,3 +234,15 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .kdoc-team .grid th, .kdoc-team .grid td { padding-top: 1px; padding-bottom: 1px; }
   .kdoc-team .item > h2 { margin: 12px 0 4px; }
 }
+/* 16. 화면 글씨는 12px 아래로 내리지 않는다(2026-12-02 점검: 바로 처리 N·예상 금액·견적·칸 이름·차트 눈금·「고침」이 10~11.5px). 인쇄는 그대로. */
+@media screen {
+  .doc td.n .sub, .ed-tbl .sub, .ed-tbl .ed-kind, .ft-dir, .ft-stack td[data-l]::before, .cost-t thead .pending, .cstep-n, .seg-btn .sn,
+  .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub, nav.rail .rn, nav.rail .rail-foot { font-size: 12px; }
+  figure.chart svg text { font-size: 12px; }
+}
+/* 19. 휴대폰: 누르는 것이 24px보다 작았다(뒤로·근거 링크·글자 단추·접는 제목·체크 상자). 누를 자리만 넓히고 글씨·배치는 그대로. */
+@media screen and (max-width: 860px) {
+  a.back, a.report-basis, button.lnk, label.lnk, a.ref { display: inline-flex; align-items: center; min-height: 28px; }
+  details > summary { min-height: 28px; display: list-item; padding-top: 4px; padding-bottom: 4px; }
+  main input[type="checkbox"], main input[type="radio"] { min-width: 20px; min-height: 20px; }
+}

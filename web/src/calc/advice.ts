@@ -27,7 +27,7 @@ export interface AdviceRules {
   invoiceDays?: number;    // 기본 7일
 }
 
-const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 

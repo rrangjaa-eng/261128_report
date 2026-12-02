@@ -28,7 +28,7 @@ export interface DepChoice {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v: unknown) => parseAmount(v) ?? 0;
-const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const group = (code: string | null) => (code ? code.slice(0, 3) : "");
 
 /**
