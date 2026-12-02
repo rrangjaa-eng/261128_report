@@ -194,6 +194,7 @@ export interface Todo {
   id: string; title: string; due?: string; area?: Area; caseId?: string | null; kind?: WorkKind;
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
+  fromCheck?: string;      // 점검 줄 [할 일로]에서 온 것: 그 줄의 열쇠(같은 줄을 두 번 넣지 않음, 사용자 2026-12-02)
   doneOn?: string; entryId?: string;
   carried?: true;          // 일부만 됨: 남은 일을 그 일지의 다음 할 일로 넘기고 닫음(사용자 2026-12-02)
   bound?: true;            // 완료를 이미 적어 둔 일지에 묶음(새 일지를 만들지 않음, 사용자 2026-12-01 중복 지적). 완료를 풀어도 그 일지는 지우지 않는다
