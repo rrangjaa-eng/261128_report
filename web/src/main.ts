@@ -21,6 +21,7 @@ import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
+import { pageTable, secTabs } from "./secTabs";
 import { adviceKind, gapTodos, mountToday, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
@@ -301,7 +302,13 @@ let lastIntegrity: ReturnType<typeof integrityOf> = null;
 
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
 const recalc = makeRecalc([
-  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries); $("overview").innerHTML = renderOverview(summaries); } },
+  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries); pageTable($("sources").querySelector("table"), 8);   // 문제 있는 것부터라 첫 쪽에 할 일이 보인다
+    $("overview").innerHTML = renderOverview(summaries);
+    // 받은 자료와 자료별 칸을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
+    const sp = ($("sources").closest(".stab-body")?.parentElement ?? $("sources").parentElement) as HTMLElement | null;   // 두 번째부터는 묶음 안에 있다
+    // 「확장 받기」·저장 상태는 받은 자료 탭에 둔다(자료별 칸 앞으로 옮긴 뒤 나눔, 처음 한 번).
+    if (sp && !sp.querySelector(":scope > .stabs")) $("overview").before($("cloud"), $("extget"));
+    secTabs(sp, "data-sources", [{ title: "받은 자료", start: "#src-drop" }, { title: "자료별 칸", start: "#overview" }]); } },
   // 지급(대량이체): 자금계획 원문과 금요일 출금 체크를 쓴다.
   { name: "지급", run: ({ all }) => transfer.show(all) },
   { name: "업무일지", run: ({ all, fixes }) => {

@@ -136,3 +136,13 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .today-sub > button small { font-size: 12px; color: var(--muted); }
 .today-sub > button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); font-weight: 600; }
 @media (max-width: 600px) { .today-sub > button { flex: 1 1 calc(50% - 6px); justify-content: space-between; } }
+
+/* 긴 칸 안 작은 탭(secTabs.ts, 사용자 2026-12-02 「스크롤 계속 내리게 하지 마」): 위에 붙어 있고 한 묶음만 보인다. 모양은 오늘 할 일 원인 탭과 같다. */
+.stabs { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 8px; margin: 0 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.stabs > button { font: inherit; font-size: 13px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; }
+.stabs > button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); font-weight: 600; }
+.stab-body[hidden] { display: none; }
+.stab-body > details.stab-open > summary { pointer-events: none; list-style: none; }
+.stab-body > details.stab-open > summary::-webkit-details-marker { display: none; }
+@media (max-width: 600px) { .stabs > button { flex: 1 1 calc(50% - 6px); } }
+@media print { .stab-body[hidden] { display: block; } }

@@ -1,5 +1,6 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
+import { pageList, secTabs } from "../secTabs";
 import { logEstimate, type EstimateLog } from "./remaining";
 import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
@@ -206,6 +207,16 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const next = taxesM?.due.filter((x) => x.state !== "냄").sort((a, b) => a.date.localeCompare(b.date))[0];
     const payNote = next && next.date <= addDays8(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
+    // 감면·공제 판정 묶음(해당·확인 필요·조건·해당 없음)을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
+    const cf = el.querySelector<HTMLElement>("form.credits-use");
+    if (cf) {
+      const gs = Array.from(cf.querySelectorAll<HTMLElement>(":scope > .grp"));
+      gs.forEach((g, i) => { g.dataset.g = String(i); });
+      secTabs(cf, "credits", gs.map((g, i) => ({ title: g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
+      const save = cf.querySelector<HTMLElement>(":scope > .stab-body > button[type=submit]");
+      if (save) cf.append(save);
+      cf.querySelectorAll<HTMLElement>(".stab-body ul.items").forEach(pageList);
+    }
     if (firstSec) { goSec(part, firstSec); firstSec = null; }
     requestAnimationFrame(showStep);
     const answers = answersFor(stored, m.st.year);

@@ -12,11 +12,13 @@ import type { PayoutCheckStore } from "../payouts/checks";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
+import { pageTable, secTabs, stabReveal } from "../secTabs";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
 export const TEAM_TARGETS = "teamTargets";
+
 export type TeamTargets = Record<string, Record<string, number>>;
 
 // app.ts(시안용, 가짜 자료를 불러옴)와 같은 동작. 실제 사이트가 가짜 자료 모듈을 싣지 않게 따로 둔다.
@@ -44,6 +46,7 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
   // 점검 줄이면 바로 아래 「건별로 보기」도 펼친다(제안 1)
   if (el.matches("tr.check")) el.nextElementSibling?.querySelectorAll("details").forEach((d) => { d.open = true; });
+  stabReveal(el);
   el.classList.add("is-target");
   toggleEvidence(root, r, true);
   el.scrollIntoView?.({ block: "center" });
@@ -99,6 +102,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
           x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 넣은 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 모름"}${x.pay ? ` · 매달 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 씁니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
     el.querySelector('.opart[data-opart="cash"] section')?.insertAdjacentHTML("beforeend", whatIfBlock(data.model, st, whatIf, wiOpen));
     ft.applyAll();
+    // 긴 칸은 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
+    secTabs(el.querySelector<HTMLElement>("#r-o-sales"), "own-pl", [
+      { title: "매출·이익", start: "h2" }, { title: "계산서 낼 것", start: "#r-inv" }, { title: "팀별 실적", start: "#r-o-team" },
+      { title: "입금·출금", start: "#r-inout" }, { title: "비용 계정별", start: "#r-cost" }, { title: "거래처별", start: "#r-cost + details" },
+      { title: "입력 지연", start: "#r-o-lag" }, { title: "손익분기", start: "#r-o-bep" }]);
+    secTabs(el.querySelector<HTMLElement>('#r-o-proj [data-pyear-pane="cur"]'), "own-proj", [
+      { title: "프로젝트 표", start: "*" }, { title: "이익 차이", start: "#r-gap" }, { title: "차이 까닭", start: "#r-gap ~ h3" },
+      { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
+    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table").forEach(pageTable);
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }

@@ -16,7 +16,9 @@
 .ft-sort:hover { text-decoration: underline; }
 .ft-dir { font-size: 11px; }
 .ft tr.ft-off, .ft tr.ft-off + tr.ev-row, .ft tr.ft-off + tr.ft-sub { display: none !important; }
-.ft-more { margin-top: 8px; }
+.ft-pager { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.ft-pager .ft-pn { font-size: 13px; color: var(--muted); }
+.ft-pager button[disabled] { opacity: .4; cursor: default; }
 .ft-empty { margin: 10px 0; }
 .ft tr.ft-sub > td { padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
 .ft tr.check:has(+ tr.ft-sub) > td { border-bottom: 0; }
@@ -73,7 +75,7 @@
   .ft-stack tr.ev-row > td, .ft-stack tr.ft-sub > td { display: block; padding: 0 0 8px; }
   .ft-stack tfoot { display: none; }
 }
-.ft-more[hidden], .ft-empty[hidden] { display: none; }
+.ft-pager[hidden], .ft-empty[hidden] { display: none; }
 /* 프로젝트 수익 금액 차이: 까닭 줄과 인트라넷 이익 → 장부 이익 계산 */
 .gap-sub > td { padding-top: 0; }
 .gap-sub summary { cursor: pointer; color: var(--muted); font-size: 13px; line-height: 1.5; }

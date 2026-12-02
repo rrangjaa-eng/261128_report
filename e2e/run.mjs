@@ -115,12 +115,15 @@ async function projYear(page, log, vp) {
     await btn.click(); await page.waitForTimeout(200);
     const st = await page.evaluate(() => {
       const prev = document.querySelector('#page-results [data-pyear-pane="prev"]'), cur = document.querySelector('#page-results [data-pyear-pane="cur"]');
-      const rows = prev ? [...prev.querySelectorAll("tbody tr.row-click")].filter((r) => visible(r)).map((r) => r.querySelector(".c-code")?.textContent) : [];
-      return { prevShown: !!prev && visible(prev), curHidden: !cur || !visible(cur), rows };
+      // 표는 쪽으로 나뉘므로(2026-12-02) 줄은 표 안에 있는지, 첫 쪽에 보이는 줄이 있는지 본다.
+      const all = prev ? [...prev.querySelectorAll("tbody tr.row-click")] : [];
+      const rows = all.map((r) => r.querySelector(".c-code")?.textContent);
+      return { prevShown: !!prev && visible(prev), curHidden: !cur || !visible(cur), rows, shown: all.filter((r) => visible(r)).length };
     });
     if (!st.prevShown) problems.push("작년을 골라도 작년 표가 안 보임");
     if (!st.curHidden) problems.push("작년을 골랐는데 올해 표가 그대로 보임");
     for (const c of ["071", "084", "092", "P01"]) if (!st.rows.includes(c)) problems.push(`작년 표에 ${c} 없음`);
+    if (!st.shown) problems.push("작년 표 첫 쪽에 보이는 줄이 없음");
     await page.screenshot({ path: `${OUT}proj_prev_${vp.name}.png` });
     await page.locator('#page-results button[data-pyear="cur"]').click();
   });

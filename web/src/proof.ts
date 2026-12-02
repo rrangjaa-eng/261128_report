@@ -1,6 +1,7 @@
 // 숫자 근거 서랍(사이트 틀 2, 사용자 승인 시안 2026-12-01): 자금 현황·손익·프로젝트에서 [전표 n줄]·[세목 n]을 누르면
 // 표 안에서 펼치는 대신 오른쪽 서랍에 그 줄의 값·계산 방법·근거 분개장 줄을 보인다. 지금 보던 표를 떠나지 않는다.
 // 값은 화면에 그린 것을 그대로 옮긴다(여기서 다시 계산하지 않음).
+import { pageTable, secTabs } from "./secTabs";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -30,6 +31,9 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   function reveal(t: string, html: string, mark?: Element | null) {
     title.textContent = t;
     body.innerHTML = html;
+    // 값과 근거 전표를 작은 탭으로, 긴 전표는 쪽으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
+    secTabs(body, "proof", [{ title: "요약", start: "*" }, { title: "근거 전표", start: "h3.proof-h" }], false);
+    body.querySelectorAll<HTMLTableElement>(".proof-ev > table").forEach(pageTable);
     document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof"));
     mark?.classList.add("is-proof");
     show(true);
