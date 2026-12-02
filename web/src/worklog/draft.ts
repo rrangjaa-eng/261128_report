@@ -2,7 +2,7 @@
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
-import { AREAS, IMPACT_TITLE, TRIGGER_NAME, STATE_LABEL, entryKind, forReport } from "./model";
+import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryKind, forReport } from "./model";
 import { deadlineRows } from "./events";
 import { aggregate, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 import { doneBy, threadKeys, threads } from "./thread";
@@ -72,7 +72,7 @@ const it = (key: string, sec: string, text: string, refs: string[]): Item => ({ 
 
 /** 대표에게 주는 의미 꼬리표: [돈 · 1,234,000원(이체 파일 12/5)]. 금액은 적은 원자료 값 하나만. */
 // 금액 옆 근거: 적은 원자료 → 없으면 근거 번호 → 둘 다 없으면 「본인 기록」(검토 나-9).
-export const impactTag = (x: Impact | null, keys: string[] = []) => x ? `[${IMPACT_TITLE[x.type] ?? x.type}${x.amount != null ? ` · ${x.status ? `${x.status} ` : ""}${n(x.amount)}원(${x.basis?.trim() || keys.join(", ") || "본인 기록"})` : ""}] ` : "";
+export const impactTag = (x: Impact | null, keys: string[] = []) => x ? `[${x.type === "기타" ? `기타: ${impactName(x)}` : impactName(x)}${x.amount != null ? ` · ${x.status ? `${x.status} ` : ""}${n(x.amount)}원(${x.basis?.trim() || keys.join(", ") || "본인 기록"})` : ""}] ` : "";
 /** 단위의 회사에 남은 것(가-1). */
 export const impactOf = (u: Unit, end: string) => story(u, end).impact;
 

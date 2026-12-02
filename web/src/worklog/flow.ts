@@ -11,7 +11,7 @@ import { entryDetailSegs } from "./draft";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
-export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리"; text: string; n?: number; list?: FlowVoucher[]; sub?: string[] }   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
+export interface FlowItem { time: string; kind: "전표" | "할 일 등록" | "할 일 완료" | "일부 처리" | "일지" | "처리"; text: string; n?: number; list?: FlowVoucher[]; sub?: string[]; ev?: string }   // ev = 사이트 기록 id(「처리」 줄 지우기)   // sub = 일지에 적은 내용 칸(범위·조치·결과 등)
 const kst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** ISO 시각 → 서울 [YYYY-MM-DD, HH:MM]. */
 export function seoul(iso: string): [string, string] {
@@ -60,7 +60,9 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     const sub = segsOf(e);
     items.push({ time: c[1], kind: part ? "일부 처리" : fin ? "할 일 완료" : "일지", text: e.text + (e.date !== day ? ` (${e.date} 일)` : ""), ...(sub.length ? { sub } : {}) });
   }
-  for (const ev of wl.events ?? []) { const c = at(ev.at); if (c && c[0] === day) items.push({ time: c[1], kind: "처리", text: ev.label }); }
+  // 「처리」 = 사이트에서 한 일 자동 기록. 지운 것(「안 씀」 포함, 사용자 2026-12-02)은 빼고.
+  const gone = new Set(wl.dismissed ?? []);
+  for (const ev of wl.events ?? []) { const c = at(ev.at); if (c && c[0] === day && !gone.has(ev.id)) items.push({ time: c[1], kind: "처리", text: ev.label, ev: ev.id }); }
   items.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   // 이날 일한 날로 적었지만 다른 날 적은 일지(시각 모름).
   const later = wl.entries.filter((e) => !e.deleted && e.date === day && at(e.createdAt)?.[0] !== day).map((e) => [e.text, ...segsOf(e)].join(" — "));
@@ -95,7 +97,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
   let no = 0;
   if (f.hours.length) body.push(item(++no, "시간대별 처리", grid(["시간대", "처리 건수|n"], f.hours.map(([h, n]) => `<tr><td>${h}시</td><td class="n">${nf(n)}건</td></tr>`))
     + `<p class="note">처리 건수 = 장부 전표 입력 건수 + 할 일·일지·처리 기록 건수.</p>`));
-  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`))));
+  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${x.ev ? `<button type="button" class="link-btn wl-evdel no-print" data-evdel="${esc(x.ev)}" title="하루 흐름·업무 보고 처리량에서 뺌">지우기</button>` : ""}${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`))));
   if (f.later.length) body.push(item(++no, "이날 한 일(나중에 적어 시각 없음)", grid(["내용"], f.later.map((t) => `<tr><td>${esc(t)}</td></tr>`))));
   if (!body.length) body.push(item(++no, "기록 없음", `<p class="plain">이날 시각이 남은 기록이 없습니다.</p>`));
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;

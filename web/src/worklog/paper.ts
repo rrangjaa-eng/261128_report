@@ -54,10 +54,10 @@ export function parse(text: string): Parsed {
   return { date, tags, title, f, rest, segs: all };
 }
 const TAG_WORDS = new Set<string>([...AREAS, ...Object.values(STATE_LABEL), "기한·시간"]);
-const isTag = (x: string) => TAG_WORDS.has(x) || Object.values(IMPACT_TITLE).some((v) => x === v || x.startsWith(`${v} · `));
+const isTag = (x: string) => TAG_WORDS.has(x) || x.startsWith("기타: ") || Object.values(IMPACT_TITLE).some((v) => x === v || x.startsWith(`${v} · `));
 const lab = (name: string, xs?: string[]) => (xs?.length ? xs.map((x) => `<div>${name ? `<b>${esc(name)}</b> ` : ""}${esc(x)}</div>`).join("") : "");
 const IMPACT_NAMES = Object.values(IMPACT_TITLE);
-const isImpactTag = (t: string) => IMPACT_NAMES.some((v) => t.startsWith(v));
+const isImpactTag = (t: string) => t.startsWith("기타: ") || IMPACT_NAMES.some((v) => t.startsWith(v));
 const PRI: Record<string, string> = { "결과 확인": "완료", "끝냄": "종료", "진행함": "진행", "기록 없음": "기록 없음" };
 const monthRange = (ym: string): [string, string] => { const pp = periodOf("month", `${ym}-01`); return [pp.start, pp.end]; };
 
@@ -152,7 +152,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
       const [tt, ...amt] = tag ? tag.split(" · ") : ["–"];
       const ah = aheadBy.get(l.item.key.replace(/^(a|s):/, ""));
       const ahTxt = ah ? `<div class="sm">자체 수행${ah.asked ? ` · ${d2(ah.did)} 처리, ${d2(ah.asked)} 대표 문의 때 이미 ${ah.asked >= ah.did ? "완료" : "진행 중"}` : ah.told ? ` · ${d2(ah.told)} 대표 보고` : ""}</div>` : "";
-      return `<tr><td>${esc(tt!)}${amt.length ? `<br><span class="amt">${esc(amt.join(" · "))}</span>` : ""}</td><td>${esc(q.title)}${ahTxt}</td><td>${lab("문제", q.f["문제"])}${lab("예정 사실", q.f["예정돼 있던 사실"])}${lab("조치", q.f["조치"])}${extra(q, ["문제", "예정돼 있던 사실", "조치", "결과", "전→후", "대표 결정", "근거"])}</td><td>${lab("", q.f["결과"])}${lab("전→후", q.f["전→후"])}${lab("대표 결정", q.f["대표 결정"])}${lab("근거", q.f["근거"])}</td></tr>`;
+      return `<tr><td>${esc(tt!.replace(/^기타: /, ""))}${amt.length ? `<br><span class="amt">${esc(amt.join(" · "))}</span>` : ""}</td><td>${esc(q.title)}${ahTxt}</td><td>${lab("문제", q.f["문제"])}${lab("예정 사실", q.f["예정돼 있던 사실"])}${lab("조치", q.f["조치"])}${extra(q, ["문제", "예정돼 있던 사실", "조치", "결과", "전→후", "대표 결정", "근거"])}</td><td>${lab("", q.f["결과"])}${lab("전→후", q.f["전→후"])}${lab("대표 결정", q.f["대표 결정"])}${lab("근거", q.f["근거"])}</td></tr>`;
     })).replace('<table class="grid">', '<table class="grid stack">') + `</div>` + bars(xs.map(unitOfLine).filter((u): u is Unit => !!u), r.end);
   };
   // 확정 금액 표가 있으면 성과 표에도 소제목을 단다(표가 떠 보이지 않게).
