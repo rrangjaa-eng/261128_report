@@ -151,6 +151,14 @@ describe("단계 안 묶음 나누기(스크롤 줄이기)", () => {
     expect(h).toContain(`<div class="csec taxpay" data-sec-body="c-pay">`);
     expect(h).toContain(`다음: 납부 일정</button>`);
   });
+  it("법인세 예상은 세전이익부터 추가 납부세액까지 한 묶음·한 표(세액 계산을 따로 묶지 않는다)", () => {
+    const sec = h.slice(h.indexOf(`data-sec-body="c-tax"`), h.indexOf(`data-sec-body="c-ops"`));
+    expect(h).not.toContain("세액 계산</button>");
+    expect((sec.match(/<table class="est">/g) ?? []).length).toBe(1);
+    expect(sec.indexOf("= 세전이익")).toBeGreaterThan(0);
+    expect(sec.indexOf("= 세전이익")).toBeLessThan(sec.indexOf("추가 납부"));
+    expect(h).not.toContain(`data-sec="뺀 기준`);
+  });
   it("머리(결산 숫자 점검·결산할 해)는 한 줄로 접어 두고, 확인할 것이 있으면 그 줄에 적는다", () => {
     expect(h).toMatch(/<details class="lines chead" data-key="closing-head"><summary>2026년 결산 · [^<]*결산 숫자 점검 (\d+개 통과|<b class="is-warn">\d+개 확인 필요<\/b>)/);
     expect(h.indexOf("결산 숫자 점검</h4>")).toBeLessThan(h.indexOf('class="csteps-wrap"'));
@@ -173,7 +181,7 @@ describe("영업외수익을 뺀 기준: 전체 기준과 같은 장부 줄", ()
     const h = opsHtml(m);
     expect(h).not.toContain("<details");
     expect(h.indexOf("장부 기준</h4>")).toBeGreaterThan(0);
-    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf(`<h4 data-sec="뺀 기준 · 연말 어림">연말 어림</h4>`));   // 연말 어림은 따로 작은 탭(2026-12-02 스크롤 줄이기)
+    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf(`<h4 data-pg-with>연말 어림</h4>`));   // 지금까지와 연말 어림은 한 쪽에(2026-12-02 사용자)
     expect((h.match(/<tr/g) ?? []).length).toBe(2 * (m.now.steps.length + 1));
   });
 });

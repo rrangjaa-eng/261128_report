@@ -93,6 +93,6 @@ export function opsHtml(m: ClosingModel): string {
   return `<h3 id="c-ops">영업외수익을 뺀 기준</h3>
 <p><b>장부(1~${m.st.months}월)에서 영업외수익 ${won(nonOp)}을 빼면 세전이익은 ${won(m.nowOps.pretax)}, 세금은 ${won(tax(m.nowOps))}입니다.</b></p>
 <p class="meta">까닭: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 빼고 봅니다. 실제 신고와 낼 세금은 「전체(신고 기준)」입니다. 두 기준은 같은 장부 값과 같은 계산(세무조정·감면·공제)을 쓰고 「+ 영업외수익」 줄만 뺐습니다. 영업외비용은 빼지 않았습니다.</p>
-<h4>지금까지(1~${m.st.months}월) 장부 기준</h4>${table(m.now, m.nowOps)}
-<h4 data-sec="뺀 기준 · 연말 어림">연말 어림</h4><p class="meta">영업외수익 ${won(m.yearEnd.pretax - m.yearEndOps.pretax)}을 빼면 연말 어림 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다. 어림하는 방법은 위 「법인세 예상」 표와 같습니다.</p>${table(m.yearEnd, m.yearEndOps)}`;
+<h4 data-pg-with>지금까지(1~${m.st.months}월) 장부 기준</h4>${table(m.now, m.nowOps)}
+<h4 data-pg-with>연말 어림</h4><p class="meta">영업외수익 ${won(m.yearEnd.pretax - m.yearEndOps.pretax)}을 빼면 연말 어림 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다. 어림하는 방법은 위 「법인세 예상」 표와 같습니다.</p>${table(m.yearEnd, m.yearEndOps)}`;
 }
