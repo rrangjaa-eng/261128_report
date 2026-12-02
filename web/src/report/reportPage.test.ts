@@ -121,6 +121,8 @@ describe("보고서 조작 줄(사이트 디자인 2026-12-01)", () => {
     expect(b).toContain(`data-step="p|2026-09"`); expect(b).toContain(`data-step="p|2026-10"`);
   });
   it("수정·인쇄를 빼면 단추가 없다", () => {
+    expect(reportBar({ tab: "report", screen: "week", state: "", edit: false, edits: 3 })).toContain("data-edits-open");
+    expect(reportBar({ tab: "report", screen: "week", state: "", edit: false, edits: 0 })).not.toContain("data-edits-open");
     const h = reportBar({ tab: "mgmt", screen: "week", state: "x", edit: null, printId: null });
     expect(h).not.toContain("report-edit"); expect(h).not.toContain("PDF·인쇄"); expect(h).toContain("경영관리 보고");
   });

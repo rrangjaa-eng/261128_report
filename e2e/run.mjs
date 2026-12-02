@@ -89,6 +89,7 @@ async function withExtension(vp) {
     });
   }
   if (vp.name === "pc") await navChecks(page, log, vp);
+  if (vp.name === "pc") await editsDrawer(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -101,6 +102,32 @@ async function withExtension(vp) {
       await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
   }
   await page.context().close();
+}
+
+/** 대표 보고 「고친 것」(2026-12-02 사용자 「한 페이지에 다 들어오게」): 위 단추 → 오른쪽 서랍, 화면 안에 다 보이고 되돌리기가 됨. */
+async function editsDrawer(page, log, vp) {
+  await step(`대표 보고 · ${vp.name} · 고친 것 서랍`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#report/year"; }); await page.waitForTimeout(300);
+    await page.click("#report-edit"); await page.waitForTimeout(150);
+    const row = page.locator("#report .report-doc tr[data-edit] td:last-child").first();
+    if (!(await row.count())) { problems.push("연간 보고에 고칠 수 있는 줄이 없음"); return; }
+    await row.click(); await page.waitForSelector("#ed-dialog[open]");
+    const amt = page.locator("#ed-dialog input[name=planRevenue]");
+    await amt.fill(String(Number((await amt.inputValue()).replace(/\D/g, "") || 0) + 1000));
+    await page.click("#ed-dialog button[value=save]"); await page.waitForTimeout(300);
+    if (await page.locator("#report .report-edits").count()) problems.push("보고서 맨 아래에 예전 「고친 것」 표가 남아 있음");
+    const btn = page.locator("#report [data-edits-open]");
+    if (!(await btn.isVisible())) { problems.push("위 줄에 「고친 것」 단추가 없음"); return; }
+    await btn.click(); await page.waitForTimeout(350);
+    const d = await page.evaluate(() => { const el = document.querySelector("#ed-drawer"); const r = el?.getBoundingClientRect(); return { open: !!el?.classList.contains("open"), inView: !!r && r.top >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1, rows: el?.querySelectorAll("tbody tr").length ?? 0, doc: document.scrollingElement.scrollHeight - innerHeight }; });
+    if (!d.open || !d.inView) problems.push(`서랍이 안 열리거나 화면 밖(${JSON.stringify(d)})`);
+    if (d.rows !== 1) problems.push(`서랍 줄 수 ${d.rows}(1이어야 함)`);
+    if (d.doc > 2) problems.push(`쪽 전체가 ${d.doc}px 구름`);
+    await page.click("#ed-drawer [data-undo]"); await page.waitForTimeout(300);
+    if (await page.locator("#report [data-edits-open]").count()) problems.push("되돌린 뒤에도 「고친 것」 단추가 남음");
+    if (await page.locator("#ed-drawer.open").count()) problems.push("되돌려 0칸인데 서랍이 열려 있음");
+    await page.click("#report-edit");
+  });
 }
 
 /** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
