@@ -3,7 +3,7 @@
 // 예전 주소(#home·#own/<항목>·#pay·#report/…·#mgmt·#cost)도 그대로 열린다.
 
 // 순서(사용자 2026-12-02 「이 시스템의 목적은 결국 보고서」): 요약·할 일 → 보고서 → 보고서의 재료(손익·프로젝트·자금·결산) → 업무일지 → 자료 수집.
-export const MENUS = ["today", "reports", "results", "money", "closing", "log", "data"] as const;
+export const MENUS = ["data", "today", "reports", "log", "money", "closing", "results"] as const;
 export type Menu = (typeof MENUS)[number];
 export interface Route { menu: Menu; pane: string | null }
 export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check";
@@ -69,7 +69,7 @@ export interface ShellHooks {
   /** 찾기 목록(그때그때 지금 자료로) */
   findIndex(): FindItem[];
 }
-export interface FindItem { kind: string; title: string; sub?: string; hash: string; /** 있으면 주소를 바꾸지 않고 이것을 한다(예: 일지 적기 팝업). */ run?: () => void }
+export interface FindItem { kind: string; title: string; sub?: string; hash: string; /** 찾기 목록 줄에 바로 보이는 답(예: 「수익률 31.7%」). */ ans?: string; /** 고른 줄 옆에 보이는 숫자들(이름·값). 화면을 옮기지 않고 본다. */ detail?: [string, string][]; /** 있으면 주소를 바꾸지 않고 이것을 한다(예: 일지 적기 팝업). */ run?: () => void }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
@@ -185,24 +185,41 @@ export function mountShell(h: ShellHooks) {
   // 찾기
   const find = $<HTMLInputElement>("#find")!, list = $("#find-list")!;
   let hits: FindItem[] = [], at = 0;
-  const close = () => { list.hidden = true; find.setAttribute("aria-expanded", "false"); };
+  const close = () => { list.hidden = true; find.setAttribute("aria-expanded", "false"); const sd = document.querySelector<HTMLElement>(".find-side"); if (sd) sd.hidden = true; };
   const go = (i: number) => { const x = hits[i]; if (!x) return; if (x.run) { close(); find.value = ""; find.blur(); x.run(); return; } jump = { from: location.hash || "#today", what: "" }; close(); find.value = ""; find.blur(); if (location.hash === x.hash) show(); else location.hash = x.hash; };
+  // 고른 줄의 숫자를 옆에 바로(사용자 선택 2026-12-02 「찾기에서 바로 답」): 화면을 옮기지 않고 본다. Enter 를 누르면 그 화면으로.
+  const side = document.createElement("div");
+  side.className = "find-side"; side.hidden = true; side.setAttribute("aria-live", "polite");
+  list.after(side);
+  const drawSide = () => {
+    const x = hits[at];
+    if (list.hidden || !x?.detail?.length) { side.hidden = true; return; }
+    side.innerHTML = `<h3>${esc(x.title)}</h3>${x.sub ? `<p class="fs-sub">${esc(x.sub)}</p>` : ""}<dl>${x.detail.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><p class="fs-hint">Enter 를 누르면 그 화면으로 갑니다</p>`;
+    side.hidden = false;
+  };
+  const pick = (i: number) => { at = i; $$("li[data-i]", list).forEach((li) => li.setAttribute("aria-selected", String(Number(li.dataset.i) === at))); drawSide(); };
   const draw = () => {
     const q = find.value.trim().toLowerCase();
     if (!q) { close(); return; }
-    hits = findHits(h.findIndex(), q);
+    // 종류별로 묶는다(먼저 나온 종류 먼저). 줄 번호는 묶은 뒤 순서.
+    const found = findHits(h.findIndex(), q, 12), kinds = [...new Set(found.map((x) => x.kind))];
+    hits = kinds.flatMap((k) => found.filter((x) => x.kind === k));
     at = 0;
-    list.innerHTML = (hits.length ? hits.map((x, i) => `<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="fk${x.kind === "기능" ? " k-fn" : ""}">${esc(x.kind)}</span><span class="ft">${esc(x.title)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`).join("") : `<li class="none">찾은 것이 없습니다</li>`) + `<li class="hint" aria-hidden="true">↑↓ 고르고 Enter · 어디서든 / 또는 Ctrl+K · 숫자 1~7 메뉴</li>`;
+    let last = "";
+    list.innerHTML = (hits.length ? hits.map((x, i) => { const g = x.kind !== last ? `<li class="grp" aria-hidden="true">${esc(x.kind)}</li>` : ""; last = x.kind;
+      return `${g}<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="ft${x.kind === "기능" ? " k-fn" : ""}">${esc(x.title)}</span>${x.ans ? `<b class="fa">${esc(x.ans)}</b>` : x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`; }).join("") : `<li class="none">찾은 것이 없습니다</li>`) + `<li class="hint" aria-hidden="true">↑↓ 고르고 Enter · 어디서든 / 또는 Ctrl+K</li>`;
     list.hidden = false; find.setAttribute("aria-expanded", "true");
+    drawSide();
   };
   find.addEventListener("input", draw);
   find.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { find.value = ""; close(); find.blur(); return; }
     if (list.hidden || !hits.length) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length; $$("li", list).forEach((li, i) => li.setAttribute("aria-selected", String(i === at))); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); pick((at + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length); list.querySelector(`li[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" }); }
     if (e.key === "Enter") { e.preventDefault(); go(at); }
   });
   list.addEventListener("mousedown", (e) => { const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-i]"); if (li) { e.preventDefault(); go(Number(li.dataset.i)); } });
+  list.addEventListener("mousemove", (e) => { const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-i]"); if (li && Number(li.dataset.i) !== at) pick(Number(li.dataset.i)); });
   find.addEventListener("blur", () => setTimeout(close, 100));
 
   // 단축키: / 찾기, J 일지(글 칸에서 치는 중이 아닐 때)
@@ -231,7 +248,7 @@ export function mountShell(h: ShellHooks) {
 /** 「바뀐 점」 */
 export const CHANGES: [string, string][] = [
   ["첫 화면이 「회사 현황 요약」", "프로젝트별 장부·인트라넷 차이, 대표 보고 상태, 법인세 예상, 이번 주 자금을 한 화면에 모았습니다. 할 일은 옆 「할 일」 탭에 그대로 있습니다."],
-  ["메뉴 순서를 보고서 중심으로", "요약·할 일 · 보고서 · 손익·프로젝트 · 자금 현황 · 결산·세금 · 업무일지 · 자료 수집. 숫자 키 1~7도 이 순서입니다."],
+  ["메뉴 순서 바꿈", "자료 수집 · 요약·할 일 · 보고서 · 업무일지 · 자금 현황 · 결산·세금 · 손익·프로젝트. 숫자 키 1~7도 이 순서입니다."],
   ["첫 화면이 「오늘 할 일」", "본인 확인표·업무일지·결산·자료에 흩어진 할 일을 한곳에 모았습니다. 메뉴 옆에 남은 개수가 늘 보입니다."],
   ["메뉴 9개 → 7개, 하는 일 이름으로", "오늘 할 일 · 업무일지 · 자금 현황 · 손익·프로젝트 · 보고서 · 결산·세금 · 자료 수집. 본인 확인표의 부분은 자금 현황·손익·프로젝트·자료 수집으로 나눠 들어갔습니다."],
   ["어디서든 찾기", "위 칸에 프로젝트 번호나 거래처, 화면 이름을 치면 그곳으로 바로 갑니다. PC는 / 키."],

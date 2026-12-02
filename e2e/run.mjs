@@ -301,11 +301,11 @@ async function navChecks(page, log, vp) {
     await go("#data/checks"); await go("#today/todo");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
     await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
-    await page.keyboard.press("7"); await page.waitForTimeout(300);
+    await page.keyboard.press("1"); await page.waitForTimeout(300);
     const h = await page.evaluate(() => location.hash);
-    if (h !== "#data/checks") problems.push(`7 키 뒤 주소 ${h} (마지막 본 「점검」이어야 함)`);
-    await page.keyboard.press("4"); await page.waitForTimeout(200);
-    if (!(await page.evaluate(() => location.hash)).startsWith("#money")) problems.push("4 키가 자금 현황으로 안 감");
+    if (h !== "#data/checks") problems.push(`1 키 뒤 주소 ${h} (마지막 본 「점검」이어야 함)`);
+    await page.keyboard.press("5"); await page.waitForTimeout(200);
+    if (!(await page.evaluate(() => location.hash)).startsWith("#money")) problems.push("5 키가 자금 현황으로 안 감");
   });
 }
 

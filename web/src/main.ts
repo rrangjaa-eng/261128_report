@@ -23,7 +23,7 @@ import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type 
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
 import { mountSummary } from "./summary";
-import { projectFourWeeks } from "./report/derive";
+import { projectFourWeeks, projectRates } from "./report/derive";
 import { adviceKind, gapTodos, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
@@ -261,11 +261,24 @@ function findIndex(): FindItem[] {
     const seen = new Set<string>();
     document.querySelectorAll<HTMLElement>(`#${id} h2, #${id} h3`).forEach((h) => { const t = (h.textContent ?? "").replace(/\s+/g, " ").trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); reportItems.push({ kind: "보고서 표", title: t, sub: id === "report" ? labelOf(hash) : label, hash }); } });
   }
-  const projects: FindItem[] = (m?.projects ?? []).map((x) => ({ kind: "프로젝트", title: `${x.id} ${x.name}`, sub: x.client, hash: `#own/proj-${x.id}` }));
+  // 프로젝트·거래처·미회수 채권·대표 보고는 찾기 목록에서 바로 답이 보인다(사용자 선택 2026-12-02). 값은 각 화면과 같은 모델에서.
+  const w = (n: number) => `${Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
+  const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
+  const projects: FindItem[] = (m?.projects ?? []).map((x) => {
+    const r = projectRates(x).ledger, rev = x.actualRevenue + (x.prior?.revenue ?? 0), cost = x.actualCost + (x.prior?.cost ?? 0), ev = m?.evidence[`proj-${x.id}`]?.length ?? 0;
+    const g = m?.profitGap?.rows.find((q) => q.code === x.id);
+    return { kind: "프로젝트", title: `${x.id} ${x.name}`, sub: [x.client, x.done ? "끝남" : "진행 중"].filter(Boolean).join(" · "), hash: `#own/proj-${x.id}`, ans: `수익률 ${pc1(r)}`,
+      detail: [["장부 매출", w(rev)], ["장부 원가", w(cost)], ["이익", w(rev - cost)], ["수익률", pc1(r)], ...(g ? [["인트라넷 이익", w(g.iProfit)], ["장부 − 인트라넷", (g.diff > 0 ? "+" : "") + w(g.diff)]] as [string, string][] : []), ["근거 전표", `${ev.toLocaleString("ko-KR")}줄`]] };
+  });
   const named = (t: { client: string }) => !!t.client && t.client !== "거래처 없음";
-  const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "손익 › 거래처별 매출", hash: `#own/sale-${t.id}` })),
-    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "손익 › 거래처별 매입", hash: `#own/buy-${t.id}` }))];
-  const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}` }));
+  const lateOf = (client: string) => (m?.overdue ?? []).filter((o) => o.client === client).reduce((s2, o) => s2 + o.amount, 0);
+  const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => { const late = lateOf(t.client);
+      return { kind: "거래처", title: t.client, sub: "매출처", hash: `#own/sale-${t.id}`, ans: `올해 매출 ${w(t.ytd)}`, detail: [["올해 매출", w(t.ytd)], [`${m!.trades.monthLabel} 매출`, w(t.month)], ["약속일 지난 미수", late ? w(late) : "없음"]] as [string, string][] }; }),
+    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "매입처", hash: `#own/buy-${t.id}`, ans: `올해 매입 ${w(t.ytd)}`, detail: [["올해 매입", w(t.ytd)], [`${m!.trades.monthLabel} 매입`, w(t.month)]] as [string, string][] }))];
+  const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}`, ans: `${w(x.amount)} · ${x.daysLate}일 지남`, detail: [["금액", w(x.amount)], ["약속일", x.dueDate], ["지난 날", `${x.daysLate}일`]] as [string, string][] }));
+  // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로
+  const rr = reportRows();
+  for (const s2 of screens) { const row = rr.find((q) => q.open === s2.hash); if (row) { s2.ans = row.status; s2.detail = [["기간", row.period], ["상태", row.status]]; } }
   return [...screens, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
 }
 let lastReportHash = /^#report\//.test(location.hash) ? location.hash : "";

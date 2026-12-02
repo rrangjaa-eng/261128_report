@@ -33,3 +33,20 @@
   .sum-gap tr:not(.today-g) td { border-bottom: 1px solid var(--line); padding: 8px 6px; }
   .sum-gap .sum-name { width: auto; }
 }
+
+/* ── 찾기에서 바로 답 ── */
+.find-list li { grid-template-columns: minmax(0, 1fr) auto; }
+.find-list li .ft { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-list li.grp { display: block; padding: 7px 12px 3px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 0; cursor: default; background: none; }
+.find-list li .fa { font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.find-list { max-height: min(520px, 72vh); }
+.find-side { position: absolute; left: calc(100% + 8px); top: 44px; width: 340px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .08); z-index: 30; padding: 10px 14px 8px; }
+.find-side h3 { margin: 0; font-size: 15px; }
+.find-side .fs-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.find-side dl { margin: 8px 0 0; border-top: 1.5px solid var(--ink); }
+.find-side dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.find-side dt { color: var(--muted); } .find-side dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.find-side .fs-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+@media (max-width: 1100px) { .find-side { display: none; } }
+.find-list li[data-i] { align-items: center; }
+#summary .ft-pn { white-space: nowrap; }
