@@ -45,7 +45,7 @@ ${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${sign
   return `<h3 id="c-cash">현금흐름</h3>
 <p><b>${esc(h.verdict)}</b></p>
 <p class="meta">${esc(span)} 현금·예금 계정의 실제 입출금 기준입니다. 진행 중인 달은 전표가 덜 입력되었을 수 있어 마감된 달까지만 집계합니다.</p>
-<h4>까닭: 재무 건전성 점검 3항목</h4>
+<h4 data-pg-with>까닭: 재무 건전성 점검 3항목</h4>
 <ul class="items">${h.rows.map((x) => `<li>${tag(x.level)} <b>${esc(x.q)}</b><div>${esc(x.a)}</div></li>`).join("")}</ul>
 <p class="meta">현금흐름표만으로는 현금 창출력만 보입니다. 수익성(손익)과 유동성(현금 잔액)을 함께 봐야 해서 세 항목을 같이 점검합니다.</p>
 <h4 data-sec="현금흐름 유형">현금흐름 유형: ${esc(d.name)} ${tag(d.level)}</h4>
