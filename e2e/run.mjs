@@ -457,6 +457,10 @@ async function checkRoute(page, r, problems) {
     const outer = off.filter((el) => !off.includes(el.parentElement));   // 넘친 덩어리의 가장 바깥 것만
     for (const el of outer.slice(0, 8)) { const b = el.getBoundingClientRect(); out.push(`본문이 가로로 넘침(본문 칸 ${Math.round(left)}~${Math.round(right)}px): ${name(el)}[${Math.round(b.left)}~${Math.round(b.right)}]`); }
     if (outer.length > 8) out.push(`본문이 가로로 넘침: 그 밖에 ${outer.length - 8}개`);
+    // 내려도 붙어 있는 표 제목 줄(position: sticky)은 바탕이 차 있어야 한다: 비어 있으면 내릴 때 아래 내용과 글자가 겹쳐 보인다(2026-12-02 대량이체 파일).
+    const clear = (c) => c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c);
+    const bare = [...pg.querySelectorAll("thead th")].filter((th) => visible(th) && getComputedStyle(th).position === "sticky" && clear(getComputedStyle(th).backgroundColor));
+    if (bare.length) out.push(`붙어 있는 표 제목 줄에 바탕이 없음(내리면 내용과 겹침): ${name(bare[0].closest("table"))} 등 ${bare.length}칸`);
     return out;
   }, { ...r, slack: SLACK });
   problems.push(...s);

@@ -142,15 +142,12 @@ ${table(["무엇", "왜 다른가"], [
 ${g.uncompared.length ? `<details class="more"><summary>견주지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
 }
 
-/** 주별 예상 표 옆 「이번 주 건별」: 줄 수가 많으면 큰 것 8줄과 나머지 합. 전부는 그 주 줄을 눌러 서랍에서. */
+/** 주별 예상 표 옆 「이번 주 건별」: 그 주 입출금 전부(날짜 순). 화면에 안 들어가는 줄은 쪽으로 넘긴다(ownPage 의 pageTable). */
 function weekSide(m: ReportModel, st: ViewState, w: { from: string; to: string } | undefined): string {
   if (!w) return "";
-  const all = weekItems(m, st, w), TOP = 8;
-  const top = all.length > TOP ? [...all].sort((a, b) => b.amount - a.amount).slice(0, TOP - 1).sort((a, b) => a.date.localeCompare(b.date)) : all;
-  const rest = all.filter((x) => !top.includes(x));
+  const all = [...weekItems(m, st, w)].sort((a, b) => a.date.localeCompare(b.date));
   const n = (k: string) => all.filter((x) => x.kind === k).length;
-  const rows = top.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${x.kind}</td><td class="c-name">${x.ref ? `<a href="#own/${esc(x.ref)}">${esc(x.label)}</a>` : esc(x.label)}</td><td class="n">${x.kind.endsWith("입금") ? "+" : "−"}${won(x.amount)}</td></tr>`);
-  if (rest.length) rows.push(`<tr><td colspan="3" class="meta">그 밖 ${rest.length}건 (주 줄을 누르면 전부)</td><td class="n">${won(rest.reduce((a, x) => a + (x.kind.endsWith("입금") ? x.amount : -x.amount), 0)).replace(/^-/, "−")}</td></tr>`);
+  const rows = all.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${x.kind}</td><td class="c-name">${x.ref ? `<a href="#own/${esc(x.ref)}">${esc(x.label)}</a>` : esc(x.label)}</td><td class="n">${x.kind.endsWith("입금") ? "+" : "−"}${won(x.amount)}</td></tr>`);
   return `<div class="cash-side" id="r-o-week0"><h3>이번 주 건별 <span class="meta">${md(w.from)} ~ ${md(w.to)} · 입금 ${n("입금")}건 · 출금 ${n("출금")}건${n("예상 입금") + n("예상 출금") ? ` · 예상 ${n("예상 입금") + n("예상 출금")}건` : ""}</span></h3>
 ${table(["날", "구분", "내용", "금액(원)|n"], rows.length ? rows : [`<tr><td colspan="4" class="meta">이번 주에 잡힌 입출금이 없습니다.</td></tr>`])}</div>`;
 }
