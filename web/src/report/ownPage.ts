@@ -116,7 +116,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     secTabs(el.querySelector<HTMLElement>('#r-o-proj [data-pyear-pane="cur"]'), "own-proj", [
       { title: "프로젝트 표", start: "*" }, { title: "이익 차이", start: "#r-gap" }, { title: "차이 까닭", start: "#r-gap ~ h3" },
       { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
-    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table").forEach(pageTable);
+    // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
+    el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-sales .stab-body > table, #r-cost > table, #r-o-sales .two table, #r-o-in > table").forEach((t) => pageTable(t));
     const r = refOf();
     if (keepScroll) scrollTo(0, y);
     else if (r) { const p = focusRef(el, r, ft.reveal); if (p) part = p as OwnPart; }

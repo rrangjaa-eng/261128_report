@@ -194,3 +194,12 @@ describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
     expect(html.match(/check-more/g)?.length).toBe(1);
   });
 });
+
+describe("gapRate", () => {
+  it("이익 ÷ 매출을 % 로(100배 작게 나오지 않음), 기준이 0 이면 –", async () => {
+    const { gapRate } = await import("./views");
+    expect(gapRate(40_171_431, 239_000_000)).toBe("16.8%");
+    expect(gapRate(-50, 100)).toMatch(/^[-−]50\.0%$/);
+    expect(gapRate(10, 0)).toBe("–");
+  });
+});

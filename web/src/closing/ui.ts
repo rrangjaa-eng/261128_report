@@ -191,9 +191,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const fixes = readFixes(await backend.get(FIXES_KEY).catch(() => null)); // 점검에서 직접 이은 프로젝트·거래처
     const budgetStore = readBudgetStore(await backend.get(BUDGET_KEY).catch(() => null));
     try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
-    catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
+    catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
-    if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금 준비</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
+    if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     let payHtml: string;
     try { taxesM = buildTaxes(captures, today, m.schedule, fixes); payHtml = renderTaxes(taxesM); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }

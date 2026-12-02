@@ -44,7 +44,7 @@ const metaOf = (s: Summary) => {
 function section(s: Summary) {
   const rows = s.columns.map((c) =>
     `<tr><td>${esc(c.name)}</td><td>${c.kind}</td><td class="n">${Math.round(c.filled * 100)}%</td></tr>`).join("");
-  return `<details class="src-cols"><summary><b>${esc(s.label)}</b><span class="meta">${esc(metaOf(s))}</span></summary>
+  return `<details class="src-cols" name="src-cols"><summary><b>${esc(s.label)}</b><span class="meta">${esc(metaOf(s))}</span></summary>
 <table><thead><tr><th>칸</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
@@ -59,7 +59,7 @@ const sourceList = (summaries: Summary[]) => {
 export function renderOverview(summaries: Summary[]): string {
   const items = sourceList(summaries).map(({ label, s }) => s ? section(s)
     : `<div class="src-cols is-empty"><b>${esc(label)}</b><span class="meta">아직 없음</span></div>`);
-  return `<details class="block more src-cols" open><summary><b>자료별 칸</b> <span class="meta">칸 이름·종류·채움 비율. 값은 보이지 않습니다.</span></summary>${items.join("\n")}</details>`;
+  return `<details class="block more src-cols" open><summary><b>자료별 칸</b> <span class="meta">칸 이름·종류·채움 비율. 값은 보이지 않습니다.</span></summary><div class="src-grid">${items.join("\n")}</div></details>`;
 }
 
 /** 현황 화면: 자료 8가지가 모였는지 한 줄씩. */

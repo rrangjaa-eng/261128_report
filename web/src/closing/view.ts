@@ -278,7 +278,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
   };
   const bad = m.selfCheck.filter((c) => c.status !== "ok").length;
   const more = renderMore(m);
-  return `<section class="closing"><div class="block-head"><h2>결산·세금 준비</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값</span></div>
+  return `<section class="closing"><div class="block-head"><h2>결산·세금</h2><span class="meta">${esc(day(m.asOf))} 기준 · 세무사 확인 필요 어림값</span></div>
 <dl class="figs">
 <div class="fig"><dt>법인세 추가 납부세액<small>연말 어림</small></dt><dd>${won(payable)}</dd></div>
 <div class="fig"><dt>감면·공제<small>해당 · 확인 필요 · 조건부</small></dt><dd>${count("해당")} · ${count("확인 필요")} · ${count("조건 되면 가능")}</dd></div>

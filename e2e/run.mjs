@@ -23,14 +23,14 @@ const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 
 // 열어 볼 화면: 주소 → 보여야 할 쪽(#page-…)·제목 글·표가 있어야 할 곳
 const ROUTES = [
-  { hash: "#today", page: "today", title: "회사 현황", must: "#summary .sum-gap tbody tr" },   // 첫 화면 = 요약(프로젝트 차이·대표 보고·법인세 예상)
-  { hash: "#today/todo", page: "today", title: "회사 현황", must: "#today-list" },
+  { hash: "#today", page: "today", title: "현황", must: "#summary .sum-gap tbody tr" },   // 첫 화면 = 요약(프로젝트 차이·대표 보고·법인세 예상)
+  { hash: "#today/todo", page: "today", title: "현황", must: "#today-list" },
   { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
   // 업무 보고는 업무일지 메뉴의 탭(사용자 2026-12-02): 업무일지에 불, 탭 줄에서 「업무 보고」가 눌림, 보고서 메뉴 위 단추에는 없음.
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
   { hash: "#money", page: "money", title: "자금 현황", table: "#page-money" },
   { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
-  { hash: "#results/clients", page: "results", title: "손익·프로젝트 현황", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
+  { hash: "#results/clients", page: "results", title: "손익·프로젝트", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금 현황", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr" },   // 주별 예상 옆 이번 주 건별
   { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
@@ -427,9 +427,15 @@ async function checkRoute(page, r, problems) {
     const others = [...document.querySelectorAll("main > .page")].filter((p) => p !== pg && !p.hidden).map((p) => p.id);
     if (others.length) out.push(`다른 쪽도 보임: ${others.join(", ")}`);
     if (r.must) { const el = document.querySelector(r.must); if (!visible(el) || !el.textContent.trim()) out.push(`${r.must} 가 비었거나 안 보임`); }
+    // 메뉴 이름과 화면 제목이 같아야 한다(사용자 2026-12-02 「요약 할일에 회사 현황이 나오잖아」). 보고서 보기처럼 제목 줄을 숨긴 화면은 뺀다.
+    const h1 = [...pg.querySelectorAll(":scope > .page-head h1, :scope .closing > .block-head h2")].filter(visible)[0];
+    const cur = document.querySelector('nav.rail [data-tab][aria-current="page"] span');
+    if (h1 && cur && h1.textContent.trim() !== cur.textContent.trim()) out.push(`메뉴 「${cur.textContent.trim()}」과 화면 제목 「${h1.textContent.trim()}」이 다름`);
     if (r.cur && !document.querySelector(`[data-tab="${r.cur}"][aria-current="page"]`)) out.push(`메뉴 「${r.cur}」에 불이 안 켜짐`);
     for (const q of r.notIn ?? []) if (document.querySelector(q)) out.push(`있으면 안 되는 것이 있음: ${q}`);
     if (r.table && ![...document.querySelectorAll(`${r.table} table`)].some(visible)) out.push(`${r.table} 안에 보이는 표가 없음`);
+    // 쪽으로 나눈 표에 보이는 줄이 하나도 없으면 안 된다(쪽 크기가 0 이 되어 줄이 모두 숨던 오류, 2026-12-02).
+    for (const t of [...(pg?.querySelectorAll("table[data-paged]") ?? [])].filter(visible)) if (t.tBodies[0]?.rows.length && ![...t.tBodies[0].rows].some(visible)) out.push(`쪽으로 나눈 표에 보이는 줄이 없음: ${t.className || t.parentElement?.id || "표"}`);
     const text = pg?.innerText ?? "";
     for (const w of ["NaN", "undefined", "[object Object]", "Infinity"]) if (text.includes(w)) out.push(`화면에 「${w}」 글자가 있음: …${text.slice(Math.max(0, text.indexOf(w) - 30), text.indexOf(w) + 20).replace(/\s+/g, " ")}…`);
     // 가로 넘침. 이 사이트는 body·main 이 overflow:hidden(화면 높이 고정, fit.ts)이라 문서 scrollWidth 만으로는 넘침이 안 잡히고

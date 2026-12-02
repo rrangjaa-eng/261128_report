@@ -227,7 +227,7 @@ watchFit(MENUS.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["회사 현황 요약", "#today"], ["오늘 할 일", "#today/todo"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
+  const screens: FindItem[] = ([["현황 요약", "#today"], ["오늘 할 일", "#today/todo"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
@@ -364,6 +364,8 @@ let lastIntegrity: ReturnType<typeof integrityOf> = null;
 const recalc = makeRecalc([
   { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries); pageTable($("sources").querySelector("table"), 8);   // 문제 있는 것부터라 첫 쪽에 할 일이 보인다
     $("overview").innerHTML = renderOverview(summaries);
+    // 자료를 펼치면 칸 표를 화면 높이에 맞춘 쪽으로(한 번에 하나만 열린다).
+    $("overview").querySelectorAll<HTMLDetailsElement>(".src-grid > details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) pageTable(d.querySelector("table"), 12); }));
     // 받은 자료와 자료별 칸을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     const sp = ($("sources").closest(".stab-body")?.parentElement ?? $("sources").parentElement) as HTMLElement | null;   // 두 번째부터는 묶음 안에 있다
     // 「확장 받기」·저장 상태는 받은 자료 탭에 둔다(자료별 칸 앞으로 옮긴 뒤 나눔, 처음 한 번).
