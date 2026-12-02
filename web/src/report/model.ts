@@ -111,7 +111,9 @@ export interface PrevYearProject {
  *  parts 금액을 더하면 diff 와 원 단위로 같다. id = 프로젝트 id(proj-{id} 근거 전표와 같음). */
 export interface ProfitGapRow { id: string; code: string; name: string; quote: Won; budget: Won; revenue: Won; cost: Won; iProfit: Won; bProfit: Won; diff: Won; parts: { key: string; name: string; amount: Won }[]; note: string; closed: boolean;
   /** 인트라넷 승인 단계: '승인 전' · '대표 승인(관리팀 전)'(예전 인트라넷이면 앞에 '예전 인트라넷 · '). 관리팀 승인 끝난 프로젝트는 rows 에 없다. */
-  approval: string }
+  approval: string;
+  /** 행사일(YYYY-MM-DD, 인트라넷). 오늘 할 일 「계산서 미발행」 판정에 쓴다(행사 지났는데 장부 매출 0). */
+  event?: string }
 export interface ProfitGapModel {
   /** 관리팀 승인까지 끝나 분석에서 뺀 프로젝트(수, 차이 있는 수, 인트라넷·장부 이익 합). */
   excluded: { n: number; diffN: number; iProfit: Won; bProfit: Won };

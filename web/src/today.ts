@@ -4,7 +4,34 @@
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 export interface TodayAct { label: string; hash?: string; todo?: string; fix?: string; pri?: boolean }
-export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[] }
+export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[];
+  /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
+  grp?: string; amt?: number }
+
+/** 손익·프로젝트 묶음(이름은 짧게 — 사용자 2026-12-02 「묶음명을 간소화」). 순서 = 화면 순서. */
+export const GAP_GROUPS = ["계산서 미발행", "원가 전표 누락", "원가 초과", "매출 차이", "실행가 미입력", "입력 대기", "그 밖"] as const;
+type GapRowIn = { id: string; code: string; name: string; quote: number; budget: number; revenue: number; cost: number; event?: string; parts: { key: string; amount: number }[]; note?: string };
+const wn = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
+const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
+/** 프로젝트 이익 차이(손익·프로젝트 화면과 같은 판정)에서 손볼 것만 원인 묶음으로. 시간이 지나면 맞는 것(행사 전·승인 전 요청·작년 자료 없음)은 뺀다.
+ *  프로젝트는 코드로만 잇는다(차이 표 그대로). 근거 한 줄 = 판정에 쓴 숫자. */
+export function gapTodos(rows: GapRowIn[], today: string): TodayItem[] {
+  const out: TodayItem[] = [];
+  for (const r of rows) {
+    const past = !!r.event && r.event < today;
+    for (const p of r.parts) {
+      const one = (grp: string, sub: string, level: "주의" | "확인" = "확인") => out.push({ id: `gap-${r.code}-${p.key}`, kind: "손익·프로젝트", grp, amt: Math.abs(p.amount), level, title: `[${r.code}] ${r.name}`, sub,
+        acts: [{ label: "프로젝트 보기", hash: `#own/proj-${r.id}`, pri: true }] });
+      if (p.key === "missing_book") one("계산서 미발행", `행사 ${r.event ? md(r.event) : ""} 지남 · 장부에 매출·원가 전표 없음 · 견적 ${wn(r.quote)}`, "주의");
+      else if (p.key === "revenue_not_yet" && past) one("계산서 미발행", `행사 ${md(r.event!)} 지남 · 장부 매출 0 · 견적 ${wn(r.quote)}`, "주의");
+      else if (p.key === "paid_not_booked") one("원가 전표 누락", `대표 승인 끝난 지급요청 ${wn(p.amount)}(부가세 뺀 값)이 장부 원가에 없음`, "주의");
+      else if (p.key === "cost_more") one("원가 초과", `장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)} · ${wn(-p.amount)} 많음`);
+      else if (p.key === "revenue_diff") one("매출 차이", `장부 매출 ${wn(r.revenue)} · 견적 ${wn(r.quote)} · 차이 ${p.amount > 0 ? "+" : "−"}${wn(Math.abs(p.amount))}`);
+      else if (p.key === "intranet_blank") one("실행가 미입력", `인트라넷 실행가 ${wn(r.budget)} · 견적 ${wn(r.quote)}`);
+    }
+  }
+  return out;
+}
 
 /** 분류 탭(사용자 2026-12-02 「카테고리별로 분류」, 결정 카드 안 A): 종류 → 분류. 한 번에 한 분류만 보여 스크롤을 줄인다. */
 const FILTER: Record<TodayKind, string> = { 자금: "자금·미수", 미수: "자금·미수", 점검: "점검", 세금: "보고·세금", 보고: "보고·세금", 일지: "내 할 일", "손익·프로젝트": "손익·프로젝트", 기타: "손익·프로젝트" };
@@ -34,7 +61,7 @@ export function sortToday(items: TodayItem[], today: string) {
     .sort((a, b) => (a.due ?? "9999") .localeCompare(b.due ?? "9999") || LV[a.level ?? "확인"]! - LV[b.level ?? "확인"]!) })).filter((x) => x.rows.length);
 }
 
-export function renderToday(items: TodayItem[], today: string, doneToday: number, filter: string): string {
+export function renderToday(items: TodayItem[], today: string, doneToday: number, filter: string, sub = ""): string {
   const tab = FILTERS.includes(filter) ? filter : firstTab(items, today);
   const shown = items.filter((x) => FILTER[x.kind] === tab);
   const tabs = `<div class="today-tabs" role="tablist" aria-label="할 일 분류">${FILTERS.map((f) => {
@@ -53,9 +80,16 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
   // 분류 안에서는 급한 순(오늘 → 이번 주 → 나중), 묶음 제목 줄은 두지 않는다(기한 칸이 같은 뜻).
   const rows = sortToday(shown, today).flatMap((g) => g.rows);
-  const body = rows.length ? rows.map(row).join("")
+  // 원인 묶음이 있는 분류(손익·프로젝트): 원인별 작은 탭으로 한 묶음만(사용자 2026-12-02 「스크롤로 다 내리지 말고 카테고리마다 나눠서」). 안에서는 금액 큰 순.
+  let subTabs = "", body: string;
+  if (rows.some((x) => x.grp)) {
+    const gs = GAP_GROUPS.map((g) => { const xs = rows.filter((x) => (x.grp ?? "그 밖") === g).sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0)); return { g, xs, amt: xs.reduce((s, x) => s + (x.amt ?? 0), 0) }; }).filter((x) => x.xs.length);
+    const cur = gs.find((x) => x.g === sub) ?? gs[0]!;
+    subTabs = `<div class="today-sub" role="tablist" aria-label="원인">${gs.map((x) => `<button type="button" role="tab" data-tsub="${esc(x.g)}" aria-pressed="${x === cur}" aria-selected="${x === cur}">${esc(x.g)} <b>${x.xs.length}</b>${x.amt ? `<small>${wn(x.amt)}</small>` : ""}</button>`).join("")}</div>`;
+    body = cur.xs.map(row).join("");
+  } else body = rows.length ? rows.map(row).join("")
     : `<tr><td colspan="3" class="meta">${items.length ? "이 분류에는 할 일이 없습니다." : "지금 할 일이 없습니다."}</td></tr>`;
-  return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2></div>${tabs}
+  return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2></div>${tabs}${subTabs}
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>할 일</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
 }
 
@@ -72,11 +106,12 @@ export function adviceKind(ref: string): { kind: TodayKind; act: string } {
 
 /** 화면 붙이기: 거르기 단추·「끝내기」(일지 서랍)는 여기서 받는다. */
 export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, onFix?: (kindKey: string) => void) {
-  let filter = "", last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
-  const draw = () => { el.innerHTML = last.today ? renderToday(last.items, last.today, last.done, filter) : ""; };
+  let filter = "", sub = "", last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
+  const draw = () => { el.innerHTML = last.today ? renderToday(last.items, last.today, last.done, filter, sub) : ""; };
   el.addEventListener("click", (e) => {
-    const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]");
+    const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), g = t.closest<HTMLElement>("[data-tsub]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]");
     if (f) { filter = f.dataset.tf!; draw(); }
+    else if (g) { sub = g.dataset.tsub!; draw(); }
     else if (x) onFix?.(x.dataset.todoFix!);
     else if (d) onFinishTodo(d.dataset.todoDone!);
   });

@@ -443,6 +443,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     rows: gapKept.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
+      ...(() => { const ev = projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate; return ev && /^\d{8}$/.test(ev) ? { event: `${ev.slice(0, 4)}-${ev.slice(4, 6)}-${ev.slice(6, 8)}` } : {}; })(),
       approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
         return (o ? "예전 인트라넷 · " : "") + ((p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : "승인 전"); })(),
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
