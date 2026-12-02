@@ -7,7 +7,7 @@ import { renderOverview, renderRun, renderSources, homeFigures, type RunStatus }
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
-import { mountDrop, mountUpload } from "./upload/ui";
+import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { withExpected } from "./report/derive";
@@ -22,7 +22,7 @@ import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
-import { adviceKind, gapTodos, mountToday, type TodayItem } from "./today";
+import { adviceKind, gapTodos, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
 import { factsFrom } from "./worklog/facts";
@@ -30,7 +30,7 @@ import { ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
 import { normalizeJournal } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
-import type { SiteEvent } from "./worklog/model";
+import { newId, type Area, type SiteEvent } from "./worklog/model";
 import { makeRecalc, type Change } from "./recalc";
 import { makePayoutChecks } from "./payouts/checks";
 import { readSettings, restoreSettings } from "./backup/settings";
@@ -80,7 +80,12 @@ document.getElementById("log-close")!.addEventListener("click", () => worklog.cl
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
 mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
-const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); });
+const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
+  if (a.act === "seen") own.seen(a.key, a.sig ?? "");
+  else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
+  else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
+  else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
+});
 /** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
 const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
@@ -96,21 +101,36 @@ function drawToday() {
     if (x.state === "냄" || d > d30) continue;
     items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 모름" : `${x.amount.toLocaleString("ko-KR")}원`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
   }
-  // 직접 고칠 수 있는 건: 점검 「건별로 보기」의 [잇기]·[짝 고르기]… 를 한 줄씩(이름으로 짐작하지 않음 — 고르는 것은 본인).
-  const per: Record<string, number> = {};
-  for (const c of m?.checks ?? []) for (const r of c.rows ?? []) {
-    const fx = typeof r._fix === "string" ? r._fix : "", kind = fx.split("|")[0]!, lab = FIX_TODO[kind];
-    if (!lab) continue;
-    per[kind] = (per[kind] ?? 0) + 1;
-    if (per[kind]! > 3) continue;
-    const what = Object.entries(r).find(([k, v]) => !k.startsWith("_") && typeof v === "string" && v.trim())?.[1] as string | undefined;
-    items.push({ id: `fix-${fx}`, kind: "점검", title: `${lab[0]}: ${what ?? fx.slice(kind.length + 1)}`, sub: c.title, level: "확인", acts: [{ label: lab[1], fix: fx }, { label: "그 줄 보기", hash: `#own/${chkRef(c.title)}`, pri: false }] });
-  }
+  // 점검에서 바로 처리할 건(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로 한 줄씩.
+  // 종류(고치기 종류, 없으면 확인함 열쇠 앞머리)마다 3건까지, 나머지는 점검마다 「n건 더」 한 줄(규칙 10). 고르는 것은 본인(이름으로 짐작하지 않음).
+  const per: Record<string, number> = {}, restBy: Record<string, number> = {};
+  const have = new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean));
   for (const c of m?.checks ?? []) {
-    const fx = (c.rows ?? []).map((r) => (typeof r._fix === "string" ? r._fix.split("|")[0]! : "")).filter((k) => FIX_TODO[k]);
-    const rest = fx.length - Math.min(fx.length, 3);
-    if (rest > 0 && fx.length) items.push({ id: `fixmore-${c.title}`, kind: "점검", title: `${c.title}: 직접 고칠 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}` }] });
+    if (c.status === "ok" || c.title === "직접 정한 것") continue;
+    for (const r of c.rows ?? []) {
+      const fx = typeof r._fix === "string" ? r._fix : "", seen = typeof r._seen === "string" ? r._seen : "";
+      const kind = fx ? fx.split("|")[0]! : seen ? seen.split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : "";
+      if (!kind || (fx && !FIX_TODO[kind])) continue;
+      per[kind] = (per[kind] ?? 0) + 1;
+      if (per[kind]! > 3) { restBy[c.title] = (restBy[c.title] ?? 0) + 1; continue; }
+      // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
+      const whole = r.내용 === "이 점검 전체";
+      const vis = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim()))).slice(0, 3)
+        .map(([, v]) => (typeof v === "number" ? v.toLocaleString("ko-KR") : String(v)));
+      const what = whole ? `점검 「${c.title}」` : vis.length ? vis.join(" · ") : undefined;
+      const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
+      if (fx) acts.push({ label: FIX_TODO[kind]![1], fix: fx });
+      if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
+      if (r._upload) acts.push({ label: "파일 올리기", hash: `#own/${chkRef(c.title)}`, pri: true });
+      if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
+      else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
+      if (r._todo) acts.push(have.has(todoKey) ? { label: "할 일에 있음", own: { act: "todo", key: todoKey }, off: true } : { label: "할 일로", own: { act: "todo", key: todoKey, todo: String(r._todo) } });
+      acts.push({ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}`, pri: false });
+      const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.title}`;
+      items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? c.detail.slice(0, 80) : c.title, level: "확인", acts });
+    }
   }
+  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(title)}` }] });
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
@@ -476,6 +496,10 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
   return r;
 }
 
+/** 점검 줄 열쇠 → 업무일지 분야. */
+function checkArea(key: string): Area {
+  return /^(notplan|apnoplan|pastreq|noactual|stale|vouchers|planPairs)/.test(key) ? "자금·지급" : /^(noproj|nodept|unplanned|dup)/.test(key) ? "회계·증빙" : "기타";
+}
 async function start() {
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
   // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
@@ -483,6 +507,17 @@ async function start() {
   // 엑셀 올리기·백업은 확장이 없어도 쓸 수 있어야 한다(비상용).
   mountUpload($("upload"), () => { showOverview(extensionReady); }, store);
   mountDrop($("src-drop"), () => { showOverview(extensionReady); }, store);
+  // 점검 줄 바로 처리(사용자 2026-12-02): [할 일로] = 업무일지 할 일(같은 줄은 한 번만), [지금 모으기] = 위 「자료 수집」, [파일 올리기] = 엑셀 올리기와 같은 길.
+  own.setHooks({
+    todo: (key, title) => worklog.update((wl) => {
+      if (wl.todos.some((x) => !x.deleted && !x.doneOn && x.fromCheck === key)) return wl;
+      const now = new Date().toISOString();
+      return { ...wl, todos: [...wl.todos, { id: newId("t", new Date()), title, area: checkArea(key), kind: "이슈", fromCheck: key, createdAt: now, updatedAt: now }] };
+    }).then(() => drawToday()),
+    todoKeys: () => new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean)),
+    collect: () => { ($("collect") as HTMLButtonElement).click(); },
+    upload: async (files) => { const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
+  });
   // 받은 자료 표: 「다시 수집」 = 위 「자료 수집」, 「펼치기」 = 그 밖 최신 자료 보이기
   $("sources").addEventListener("click", (e) => {
     const t = e.target as HTMLElement;

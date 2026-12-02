@@ -25,7 +25,9 @@ export { dueOf };
 type Part = "write" | "todo" | "case" | "past" | "flow" | "report";
 const PARTS: [Part, string][] = [["write", "기록"], ["todo", "할 일"], ["case", "사안"], ["past", "지난 일지"], ["flow", "하루 흐름"], ["report", "업무 보고"]];
 /** 오른쪽 칸 부분(2026-12-01 사용자 승인 시안): 오늘 적은 것 · 이어지는 일(할 일·사안) · 지난 일지(하루 흐름은 그 안에서 엶). */
-const SIDE: [Part, string][] = [["write", "오늘 적은 것"], ["todo", "이어지는 일"], ["past", "지난 일지"]];
+// 업무 보고도 업무일지 탭으로(사용자 2026-12-02 「업무일지 보고서는 업무일지 메뉴에서」). 보고서 목록에는 한 줄만 남아 여기로 온다.
+// 휴대폰은 탭 4개가 한 줄에 들어가게 「오늘 적은 것」을 「오늘」로 줄여 보인다.
+const SIDE: [Part, string][] = [["write", `<span class="t-long">오늘 적은 것</span><span class="t-short">오늘</span>`], ["todo", "이어지는 일"], ["past", "지난 일지"], ["report", "업무 보고"]];
 const sideOf = (p: Part): Part => (p === "case" ? "todo" : p);
 const isoNow = () => new Date().toISOString();
 /** 적은 시각(한국 시간 HH:MM). 오늘 적은 것 칸의 「때」. */
@@ -403,8 +405,8 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const step = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
     const ver = rs.length > 1 ? `<label class="rv-ver">판 <select id="wl-rver" aria-label="판">${[...rs].reverse().map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(x.confirmed.at.slice(0, 10))}` : "초안"}`, x.id === r?.id)).join("")}</select></label>` : "";
     const close = rKind === "month" ? `<form class="rv-close" id="wl-close-form"><label>${+start.slice(5, 7)}월 결산 소요일 <input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일">일</label><button type="submit" class="rv-btn">저장</button></form>` : "";
-    const head = `<div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>업무 보고</h1></div><div class="rv-ctl no-print">${seg}${step}${ver}${close}</div>`;
-    const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><a href="#log/write">업무일지로</a><span class="sp"></span>${btns}</div></div>`;
+    const head = `<div class="rv-ctl no-print">${seg}${step}${ver}${close}</div>`;
+    const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><span class="sp"></span>${btns}</div></div>`;
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
     const inPeriod = wl.entries.filter((e) => !e.deleted && e.date >= start && e.date <= end).length;
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${nf(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
@@ -443,14 +445,14 @@ ${dl ? `<section class="block no-print"><h2>정기 운영 기한표(사이트 �
   // ───────── 그리기 ─────────
   function render() {
     const p = part();
-    // 업무 보고는 대표 보고와 같은 조작 줄만(요약·부분 메뉴는 「업무일지로」 링크로, 2026-12-01 시안)
-    if (p === "report") { el.innerHTML = `<div class="wl wl-rv">${reportPart()}</div>`; return; }
+    // 업무 보고: 업무일지 탭 줄 아래에 대표 보고와 같은 조작 줄(2026-12-02, 보고서 메뉴에서 옮김)
+    if (p === "report") { el.innerHTML = `<div class="wl wl-rv">${wideHead("report")}${reportPart()}</div>`; return; }
     if (p === "flow") { el.innerHTML = `<div class="wl"><p class="wl-back no-print"><a class="btn sm" href="#log/past">← 지난 일지</a></p>${flowPart()}</div>`; return; }
     // 목록을 넓게(사용자 2026-12-02 「오른쪽 목록이 좁다」): 적기·고치기·끝내기는 가운데 팝업에서, 업무일지 화면은 목록만 화면 너비로.
     // 팝업이 없는 곳(테스트 등)만 예전 두 칸(시안): 왼쪽 새로 적기, 오른쪽 목록.
     const sp = sideOf(p);
     if (dr) {
-      el.innerHTML = `<div class="wl wl-wide"><div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav><button type="button" class="tool-btn primary" data-act="write">+ 새로 적기</button></div>
+      el.innerHTML = `<div class="wl wl-wide">${wideHead(sp)}
 ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp === "write" ? writePart("today") : sp === "todo" ? `<div class="wl-cols">${todoPart()}${casePart()}</div>` : writePart("past")}</div>`;
       return;
     }
@@ -459,6 +461,8 @@ ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp
 <div class="wl-right"><nav class="seg wl-parts no-print" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav>
 ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() : writePart("past")}</div></div>`;
   }
+
+  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav><button type="button" class="tool-btn primary" data-act="write">+ 새로 적기</button></div>`; }
 
   function setReport(r: Report) { wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
   function dialog(html: string, onOk: (f: HTMLFormElement, btn?: HTMLButtonElement | null) => void, _root: HTMLElement = el) {

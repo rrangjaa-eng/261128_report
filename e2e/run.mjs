@@ -25,9 +25,11 @@ const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 const ROUTES = [
   { hash: "#today", page: "today", title: "오늘 할 일", must: "#today-list" },
   { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
+  // 업무 보고는 업무일지 메뉴의 탭(사용자 2026-12-02): 업무일지에 불, 탭 줄에서 「업무 보고」가 눌림, 보고서 메뉴 위 단추에는 없음.
+  { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
   { hash: "#money", page: "money", title: "자금 현황", table: "#page-money" },
   { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
-  { hash: "#reports", page: "reports", title: "보고서", table: "#report-list" },
+  { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
   { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
@@ -90,6 +92,7 @@ async function withExtension(vp) {
   }
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
+  await checkActs(page, log, vp);
   await projYear(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
@@ -103,6 +106,66 @@ async function withExtension(vp) {
       await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
   }
   await page.context().close();
+}
+
+/** 점검 줄 바로 처리(2026-12-02 사용자 「점검을 했으면 처리를 바로」): 처리 칸 단추, [확인함] 누르면 그 줄이 내려가고 「직접 정한 것」에 생김, [보기] 창. */
+async function checkActs(page, log, vp) {
+  await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
+    const n = await page.evaluate(() => ({ acts: document.querySelectorAll("td.c-act .fix-btn").length, seen: document.querySelectorAll("button[data-seen]").length }));
+    if (!n.acts) { problems.push("점검 표에 처리 단추가 하나도 없음"); return; }
+    const shot = async (name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}acts_${vp.name}_${name}.png` }); };
+    const b = page.locator("button[data-seen]").filter({ visible: true }).first();
+    if (!(await b.count())) {   // PC: 왼쪽 목록에서 [확인함] 줄이 있는 점검을 골라 오른쪽 칸에 연다. 휴대폰: 접힌 「건별로 보기」를 펼친다.
+      const rows = page.locator("tr.check").filter({ visible: true });
+      for (let i = 0, k = await rows.count(); i < k; i++) {
+        await rows.nth(i).click(); await page.waitForTimeout(150);
+        if (await page.locator("button[data-seen]").filter({ visible: true }).count()) break;
+      }
+      await page.evaluate(() => { const btn = [...document.querySelectorAll("button[data-seen]")].find((x) => visible(x)) ?? document.querySelector("button[data-seen]"); btn?.closest("details")?.setAttribute("open", ""); btn?.scrollIntoView({ block: "center" }); });
+      await page.waitForTimeout(200);
+    }
+    const seen = page.locator("button[data-seen]").filter({ visible: true }).first();
+    if (!(await seen.count())) { problems.push(`[확인함] 단추가 안 보임(전체 ${n.seen}개)`); return; }
+    await seen.scrollIntoViewIfNeeded(); await shot("1_list");
+    const key = await seen.getAttribute("data-seen");
+    const look = page.locator(`button[data-look]`).filter({ visible: true }).first();
+    if (await look.count()) {
+      await look.click(); await page.waitForTimeout(250);
+      const open = await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].some((d) => visible(d)));
+      if (!open) problems.push("[보기] 창이 안 열림");
+      await shot("2_look");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    }
+    await page.locator(`button[data-seen="${key}"]`).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
+    const after = await page.evaluate((k) => ({ still: [...document.querySelectorAll(`button[data-seen="${CSS.escape(k)}"]`)].length, doc: document.scrollingElement.scrollHeight - innerHeight }), key);
+    if (after.still) problems.push(`[확인함] 뒤에도 그 줄(${key})이 남음`);
+    if (after.doc > 2) problems.push(`쪽 전체가 ${after.doc}px 구름`);
+    await shot("3_after");
+    // 오늘 할 일 점검 탭: 같은 단추가 있고 [보기]는 원자료 창을 연다.
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
+    await page.locator('#today-list [data-tf="점검"]').click().catch(() => {}); await page.waitForTimeout(250);
+    await shot("4_today");
+    const tl = await todayFind(page, page.locator("#today-list [data-own-act]").filter({ hasText: /^보기$/ }).filter({ visible: true }).first());
+    if (!(await tl.count())) problems.push("오늘 할 일 점검 탭에 [보기] 단추가 없음");
+    else {
+      await tl.click(); await page.waitForTimeout(300);
+      const d = await page.evaluate(() => { const x = [...document.querySelectorAll("dialog[open]")].find((e) => visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
+      if (!d.open || !d.rows || !d.inView) problems.push(`[보기] 창: ${JSON.stringify(d)}`);
+      await shot("2_look");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    }
+  });
+}
+
+/** 오늘 할 일은 쪽으로 나뉘므로(2026-12-02) 찾는 단추가 보일 때까지 「다음 ›」을 누른다. */
+async function todayFind(page, loc) {
+  for (let i = 0; i < 40 && !(await loc.count()); i++) {
+    const nx = page.locator("#today-list .today-pager [data-tpg]").last();
+    if (!(await nx.count()) || (await nx.isDisabled())) break;
+    await nx.click(); await page.waitForTimeout(120);
+  }
+  return loc;
 }
 
 /** 프로젝트 표 연도 고르기(2026-12-02 사용자 결정): 작년을 고르면 작년에 끝난 프로젝트가 작년 장부 값으로 보이고, 올해 표는 숨는다. */
@@ -182,7 +245,8 @@ async function navChecks(page, log, vp) {
   await step(`이동 · ${vp.name} · 할 일 [잇기] → 고르기 창`, page, log, async (problems) => {
     await go("#today");
     await page.locator('#today-list [data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
-    const f = page.locator("#today-list [data-todo-fix]").first();
+    await page.waitForTimeout(200);
+    const f = await todayFind(page, page.locator("#today-list [data-todo-fix]").first());
     if (!(await f.count())) { problems.push(`오늘 할 일에 직접 고칠 건([잇기] 등)이 없음 · 점검 표의 고치기 단추 ${await page.evaluate(() => [...document.querySelectorAll("button.fix-btn[data-fix]")].map((b) => b.dataset.fix).join(","))} · 할 일 ${await page.evaluate(() => document.querySelectorAll("#today-list tbody tr").length)}줄`); return; }
     await f.click(); await page.waitForTimeout(300);
     const open = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return !!d && visible(d); });
@@ -339,6 +403,8 @@ async function checkRoute(page, r, problems) {
     const others = [...document.querySelectorAll("main > .page")].filter((p) => p !== pg && !p.hidden).map((p) => p.id);
     if (others.length) out.push(`다른 쪽도 보임: ${others.join(", ")}`);
     if (r.must) { const el = document.querySelector(r.must); if (!visible(el) || !el.textContent.trim()) out.push(`${r.must} 가 비었거나 안 보임`); }
+    if (r.cur && !document.querySelector(`[data-tab="${r.cur}"][aria-current="page"]`)) out.push(`메뉴 「${r.cur}」에 불이 안 켜짐`);
+    for (const q of r.notIn ?? []) if (document.querySelector(q)) out.push(`있으면 안 되는 것이 있음: ${q}`);
     if (r.table && ![...document.querySelectorAll(`${r.table} table`)].some(visible)) out.push(`${r.table} 안에 보이는 표가 없음`);
     const text = pg?.innerText ?? "";
     for (const w of ["NaN", "undefined", "[object Object]", "Infinity"]) if (text.includes(w)) out.push(`화면에 「${w}」 글자가 있음: …${text.slice(Math.max(0, text.indexOf(w) - 30), text.indexOf(w) + 20).replace(/\s+/g, " ")}…`);

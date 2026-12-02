@@ -146,3 +146,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .stab-body > details.stab-open > summary::-webkit-details-marker { display: none; }
 @media (max-width: 600px) { .stabs > button { flex: 1 1 calc(50% - 6px); } }
 @media print { .stab-body[hidden] { display: block; } }
+/* 업무일지 탭 4개(업무 보고 더함, 2026-12-02): 휴대폰은 긴 이름을 줄이고 줄바꿈 없이 */
+.wl-parts .t-short { display: none; }
+@media (max-width: 600px) { .wl-parts .t-long { display: none; } .wl-parts .t-short { display: inline; } .wl-parts a.seg-btn { white-space: nowrap; gap: 4px; } }
