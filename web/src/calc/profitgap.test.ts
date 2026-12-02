@@ -13,7 +13,7 @@ const P = (code: string, o: { quote: number | null; budget: number | null; rev: 
 });
 const R = (ps: ProjectResult[], stale: ProjectResults["stalePayments"] = []): ProjectResults => ({
   projects: ps, unassigned: { revenue: 0, cost: 500, evidence: ["x"] }, totals: { revenue: 0, cost: 0 }, unassignedShare: { revenue: null, cost: null },
-  unreadablePayments: [], projectConflicts: [], stalePayments: stale, matched: [], check: { id: "", title: "", status: "ok", detail: "" },
+  unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], check: { id: "", title: "", status: "ok", detail: "" },
 });
 const opt = (ev: Record<string, string>, hasPrev = true) => ({ asOf: "20261130", hasPrev, eventOf: (c: string) => ev[c] ?? null, closedOf: () => false });
 const parts = (g: ReturnType<typeof profitGap>, code: string) => Object.fromEntries(g.rows.find((r) => r.code === code)!.parts.map((p) => [p.key, p.amount]));

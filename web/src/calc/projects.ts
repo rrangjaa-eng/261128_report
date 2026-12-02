@@ -1,7 +1,7 @@
 // 프로젝트: 계획(인트라넷 견적금액·실행가·수익률) 대 실제(분개장 nm_project 코드의 매출·원가).
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
 import { parseLooseAmount, parsePercent, isBlank } from "./money";
-import { isRevenue, isCost } from "./accounts";
+import { isRevenue, isCost, inGroup, groupOf } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
@@ -94,6 +94,9 @@ export interface ProjectResults {
   /** 장부에서 못 찾았지만 대표 승인(사장님승인 '수락완료')이 끝난 요청.
    *  대표 승인까지 끝난 요청은 이미 출금된 것(사용자 규칙 2026-11-30)이라 요청·예상 출금에 넣지 않고, 장부와 못 맞춘 것만 점검에 알린다. */
   stalePayments: { id: string; code: string; amount: number; date: string | null; partner?: string }[];
+  /** 대표 승인 끝난 요청 중 원가 줄은 금액이 달라 못 잇지만, 같은 프로젝트 코드·같은 금액의 미지급금·미지급비용 줄(세운 것 또는 갚은 것)이 장부에 있는 것.
+   *  공급가액·부가세를 1/11 이 아니게 나눠 적었거나(끝수) 판관비 계정에 적은 건(2026-12-02 실제 22건). 장부에 있음으로 본다. */
+  bookedByLiability: { payId: string; line: JournalLine }[];
   /** 장부 원가 줄과 하나로 이어진 요청(프로젝트 코드 + 금액, 후보가 여럿이면 거래처로 좁혀 하나일 때). */
   matched: { payId: string; partner: string; reg: string | null; line: JournalLine }[];
   check: CheckResult;
@@ -162,6 +165,15 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const matched: ProjectResults["matched"] = [];
   const regOf = (pay: RawRow) => normDate(str(pay.등록일).slice(0, 10));
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
+  // 프로젝트별 미지급금·미지급비용 줄(올해 + 작년). 대표 승인 끝난 요청을 장부에서 찾을 때 원가 줄 다음으로 본다.
+  const isLiab = (l: JournalLine) => inGroup(l.account, "payable") || inGroup(l.account, "accrued") || groupOf(l.account) === "262";
+  const liabLines = new Map<string, JournalLine[]>();
+  for (const l of [...(prevLines ?? []), ...lines]) {
+    if (l.date > asOf || !l.projectCode || !isLiab(l)) continue;
+    (liabLines.get(l.projectCode) ?? liabLines.set(l.projectCode, []).get(l.projectCode)!).push(l);
+  }
+  const liabUsed = new Set<JournalLine>();
+  const bookedByLiability: ProjectResults["bookedByLiability"] = [];
   const idx = buildTradeIndex(prevLines ? [...prevLines, ...lines] : lines, [], links);
   const projectConflicts: string[] = [];
   for (const pay of payments) {
@@ -181,7 +193,13 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       || afterWithholding(l.debit, 0.03) === amt || afterWithholding(l.debit, 0.08) === amt));
     if (!cands.length) {
       // 대표 승인까지 끝난 요청 = 이미 출금됨(사용자 규칙). 승인 전 요청만 예정 비용.
-      if (isPaidApproval(pay)) { stalePayments.push({ id: pid, code, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)) ?? regOf(pay), partner: str(pay.파트너) }); continue; }
+      if (isPaidApproval(pay)) {
+        // 확실한 키: 같은 프로젝트 코드 + 요청액과 꼭 같은 미지급금·미지급비용 줄. 갚은 줄(차변, 출금)을 먼저, 없으면 세운 줄(대변).
+        const ls = (liabLines.get(code) ?? []).filter((l) => !liabUsed.has(l));
+        const hit = ls.find((l) => l.debit === amt) ?? ls.find((l) => l.credit === amt);
+        if (hit) { liabUsed.add(hit); bookedByLiability.push({ payId: pid, line: hit }); continue; }
+        stalePayments.push({ id: pid, code, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)) ?? regOf(pay), partner: str(pay.파트너) }); continue;
+      }
       r.pending.amount += amt; r.pending.ids.push(pid);
       r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너), reg: regOf(pay) });
       continue;
@@ -224,7 +242,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     detail: ok ? `프로젝트 ${list.length}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
   };
   return {
-    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, matched, check,
+    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, bookedByLiability, matched, check,
     unassignedShare: {
       revenue: Math.abs(totals.revenue) > EPS ? unassigned.revenue / totals.revenue : null,
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,
