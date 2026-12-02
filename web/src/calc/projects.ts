@@ -22,6 +22,8 @@ export interface Project {
   ceoApproved: boolean;
   /** 관리팀 칸이 '승인…'(인트라넷 '최종완료건' 기준). 끝난 프로젝트로 본다(실제 2026-11-30: 관리팀 승인 55건 원가 ÷ 실행가 99.8%). */
   mgmtApproved: boolean;
+  /** 팀장 칸이 '승인…'(담당자 → 팀장 승인까지 끝남). 손익·프로젝트는 이 프로젝트만 가져온다(사용자 2026-12-02). 팀장 칸이 없는 예전 자료는 true. */
+  leadApproved: boolean;
   /** 인트라넷 프로젝트 고유번호(pro_num, 확장 0.4.2부터). 없으면 "". */
   proNum: string;
   /** 값이 적혀 있는데 못 읽은 칸. */
@@ -52,7 +54,7 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, budget, planRate,
       // 대표이사 칸은 늘 글자가 있다(실제 2026-11-30: 미승인 112·승인완료 40). '승인…'만 승인(예전엔 칸이 차 있으면 승인으로 봐 모두 끝난 것이 됐음).
-      ceoApproved: /^승인/.test(str(r.대표이사)), mgmtApproved: /^승인/.test(str(r.관리팀)), proNum: str(r.pro_num), warnings,
+      ceoApproved: /^승인/.test(str(r.대표이사)), mgmtApproved: /^승인/.test(str(r.관리팀)), leadApproved: r.팀장 === undefined || /^승인/.test(str(r.팀장)), proNum: str(r.pro_num), warnings,
     });
   }
   return { items, unreadable };

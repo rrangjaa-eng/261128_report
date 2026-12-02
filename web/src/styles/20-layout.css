@@ -185,3 +185,25 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   main .cost-scroll table.cost-t:not(.kdoc *) thead th { background: #fff; }
   .drawer .fit-scroll thead th, .drawer-b thead th { background: var(--paper); }
 }
+
+/* ── 현황 › 할 일 위쪽 줄이기(2026-12-02 사용자 「상단이 차지하는 공간이 너무 커」) ──
+   분류 탭은 「현황」 제목 줄로 올리고(today.ts place), 「미처리 n건」 줄은 없앴다. 원인 작은 탭·표 머리는 낮게. 크기·배치만, 선·색은 19번 파일. */
+.today-slot:empty { display: none; }
+.today-done { margin-left: auto; align-self: center; font-size: 12.5px; white-space: nowrap; }
+#page-today #today-box { margin-top: 4px; padding-top: 0; }
+#today-box .today-tbl { margin-top: 4px; }
+@media (min-width: 861px) {
+  #page-today .today-slot { display: none; }
+  #page-today:has(> .pane[data-pane="todo"]:not([hidden])) .today-slot:not(:empty) { display: flex; flex: 1 1 auto; min-width: 0; align-self: stretch; }
+  .today-slot .today-tabs { margin: 0; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; align-items: stretch; gap: 22px; }
+  .today-slot .today-tabs > button { min-height: 34px; white-space: nowrap; }
+  .today-sub { margin: 0 0 4px; gap: 4px; }
+  .today-sub > button { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
+  .today-sub > button small { font-size: 11.5px; }
+  .today-tbl thead th { padding: 5px 10px; }
+}
+@media (min-width: 861px) and (max-width: 1180px) {
+  #page-today .page-head { flex-wrap: wrap; row-gap: 0; }
+  #page-today .today-slot { order: 9; flex-basis: 100%; }
+  .today-slot .today-tabs { gap: 16px; }
+}

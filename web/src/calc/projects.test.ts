@@ -28,6 +28,10 @@ describe("parseProjects", () => {
     const at = (v: string) => parseProjects([{ 행사명: "[P9]가", 대표이사: v }]).items[0]!.ceoApproved;
     expect([at("미승인"), at("반려"), at("승인완료"), at("")]).toEqual([false, false, true, false]);
   });
+  it("팀장 칸이 '승인완료'일 때만 팀장 승인, 팀장 칸이 없는 예전 자료는 승인으로 본다(사용자 2026-12-02)", () => {
+    const at = (v?: string) => parseProjects([{ 행사명: "[P9]가", ...(v === undefined ? {} : { 팀장: v }) }]).items[0]!.leadApproved;
+    expect([at("승인완료"), at("미승인"), at(""), at(undefined)]).toEqual([true, false, false, true]);
+  });
   it("코드 없는 줄은 따로", () => {
     expect(r.unreadable.length).toBe(1);
   });

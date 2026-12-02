@@ -18,7 +18,7 @@ const lines = [
 ];
 const P = (code: string, eventDate: string | null, quote: number | null, o: Partial<Project> = {}): Project => ({
   code, name: `행사 ${code}`, client: "", dept: "", team: "", eventDate, invoicedRaw: "", quote, quoteFrom: quote === null ? null : "견적금액", budget: null, planRate: null,
-  ceoApproved: false, mgmtApproved: false, proNum: "", warnings: [], ...o });
+  ceoApproved: false, mgmtApproved: false, leadApproved: true, proNum: "", warnings: [], ...o });
 const R = (code: string, revenue: number, pending = 0) => ({ code, whole: { revenue, cost: 0, profit: revenue, rate: null }, pending: { amount: pending, ids: [], items: [] } });
 const B = (code: string, remain: number | null, closed = false) => ({ code, remain, closed }) as BudgetRow;
 const res = (rs: ReturnType<typeof R>[]) => ({ projects: rs }) as unknown as ProjectResults;
