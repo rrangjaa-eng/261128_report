@@ -119,3 +119,13 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .wl-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
 @media (max-width: 1100px) { .wl-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) { .wl-wide-head > .tool-btn { display: none; } }
+
+/* 오늘 할 일 분류 탭(사용자 2026-12-02 결정 카드 안 A): 탭에 건수, 오늘 할 것이 있으면 빨강. 고른 분류만 아래 표에. */
+.today-tabs { display: flex; border: 1px solid var(--ink); border-radius: 4px; overflow: hidden; margin: 8px 0 6px; }
+.today-tabs > button { flex: 1 1 0; min-height: 48px; font: inherit; font-size: 14px; font-weight: 600; border: 0; border-left: 1px solid var(--ink); background: var(--bg); color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; }
+.today-tabs > button:first-child { border-left: 0; }
+.today-tabs > button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.today-tabs .n { font-size: 12px; min-width: 20px; height: 20px; border-radius: 10px; background: #e8e8e8; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+.today-tabs .n.late { background: var(--bad); color: #fff; }
+.today-tabs > button[aria-pressed="true"] .n:not(.late) { background: #fff; }
+@media (max-width: 600px) { .today-tabs { flex-wrap: wrap; } .today-tabs > button { flex: 1 1 33%; border-top: 1px solid var(--ink); font-size: 13px; min-height: 44px; } }

@@ -6,9 +6,13 @@ export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "
 export interface TodayAct { label: string; hash?: string; todo?: string; fix?: string; pri?: boolean }
 export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[] }
 
-/** 거르기 단추: 종류 → 묶음. */
-const FILTER: Record<TodayKind, string> = { 자금: "자금", 미수: "자금", 점검: "점검", 세금: "보고·세금", 보고: "보고·세금", 일지: "일지", "손익·프로젝트": "손익·프로젝트", 기타: "손익·프로젝트" };
-const FILTERS = ["자금", "점검", "보고·세금", "일지", "손익·프로젝트"];
+/** 분류 탭(사용자 2026-12-02 「카테고리별로 분류」, 결정 카드 안 A): 종류 → 분류. 한 번에 한 분류만 보여 스크롤을 줄인다. */
+const FILTER: Record<TodayKind, string> = { 자금: "자금·미수", 미수: "자금·미수", 점검: "점검", 세금: "보고·세금", 보고: "보고·세금", 일지: "내 할 일", "손익·프로젝트": "손익·프로젝트", 기타: "손익·프로젝트" };
+const FILTERS = ["자금·미수", "점검", "보고·세금", "내 할 일", "손익·프로젝트"];
+/** 처음 열 분류: 오늘(기한 지남·오늘·주의)이 있는 첫 분류, 없으면 건이 있는 첫 분류. */
+export function firstTab(items: TodayItem[], today: string): string {
+  return FILTERS.find((f) => items.some((x) => FILTER[x.kind] === f && groupOf(x, today) === "오늘")) ?? FILTERS.find((f) => items.some((x) => FILTER[x.kind] === f)) ?? FILTERS[0]!;
+}
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -31,10 +35,12 @@ export function sortToday(items: TodayItem[], today: string) {
 }
 
 export function renderToday(items: TodayItem[], today: string, doneToday: number, filter: string): string {
-  const has = FILTERS.filter((f) => items.some((x) => FILTER[x.kind] === f));
-  const shown = filter === "all" ? items : items.filter((x) => FILTER[x.kind] === filter);
-  const chips = `<div class="wl-chips today-f" role="group" aria-label="할 일 거르기">${[["all", "전부", items.length] as const, ...has.map((f) => [f, f, items.filter((x) => FILTER[x.kind] === f).length] as const)]
-    .map(([k, l, n]) => `<button type="button" class="chip" data-tf="${esc(k)}" aria-pressed="${k === filter}" title="${n}건">${esc(l)}</button>`).join("")}</div>`;
+  const tab = FILTERS.includes(filter) ? filter : firstTab(items, today);
+  const shown = items.filter((x) => FILTER[x.kind] === tab);
+  const tabs = `<div class="today-tabs" role="tablist" aria-label="할 일 분류">${FILTERS.map((f) => {
+    const xs = items.filter((x) => FILTER[x.kind] === f), late = xs.some((x) => groupOf(x, today) === "오늘");
+    return `<button type="button" role="tab" data-tf="${esc(f)}" aria-pressed="${f === tab}" aria-selected="${f === tab}">${esc(f)} <span class="n${late ? " late" : ""}"${late ? ' title="오늘 할 것 있음"' : ""}>${xs.length}</span></button>`;
+  }).join("")}</div>`;
   const dueCell = (x: TodayItem) => {
     if (!x.due) return x.level === "주의" ? `<span class="today-late" title="주의">오늘</span>` : x.level === "참고" ? `<span title="참고">-</span>` : `<span title="확인">이번 주</span>`;
     if (x.due < today) return `<span class="today-late">${mdw(x.due)} 지남</span>`;
@@ -44,12 +50,13 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const act = (a: TodayAct) => a.fix ? `<button type="button" class="btn sm pri" data-todo-fix="${esc(a.fix)}">${esc(a.label)}</button>`
     : a.todo ? `<button type="button" class="btn sm${a.pri === false ? "" : " pri"}" data-todo-done="${esc(a.todo)}">${esc(a.label)}</button>`
     : `<a class="btn sm${a.pri ? " pri" : ""}" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`;
-  const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-k">${esc(x.kind)}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
-  const groups = sortToday(shown, today);
-  const body = groups.length ? groups.map(({ g, rows }) => `<tr class="today-g"><th colspan="4">${g}</th></tr>${rows.map(row).join("")}`).join("")
-    : `<tr><td colspan="4" class="meta">${items.length ? "이 묶음에는 할 일이 없습니다." : "지금 할 일이 없습니다."}</td></tr>`;
-  return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2>${items.length ? chips : ""}</div>
-<div class="today-scroll"><table class="today-tbl"><thead><tr><th>할 일</th><th>종류</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
+  const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
+  // 분류 안에서는 급한 순(오늘 → 이번 주 → 나중), 묶음 제목 줄은 두지 않는다(기한 칸이 같은 뜻).
+  const rows = sortToday(shown, today).flatMap((g) => g.rows);
+  const body = rows.length ? rows.map(row).join("")
+    : `<tr><td colspan="3" class="meta">${items.length ? "이 분류에는 할 일이 없습니다." : "지금 할 일이 없습니다."}</td></tr>`;
+  return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2></div>${tabs}
+<div class="today-scroll"><table class="today-tbl"><thead><tr><th>할 일</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
 }
 
 /** 본인 확인표 「확인할 것」의 ref → 종류·단추 이름. */
@@ -65,7 +72,7 @@ export function adviceKind(ref: string): { kind: TodayKind; act: string } {
 
 /** 화면 붙이기: 거르기 단추·「끝내기」(일지 서랍)는 여기서 받는다. */
 export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, onFix?: (kindKey: string) => void) {
-  let filter = "all", last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
+  let filter = "", last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
   const draw = () => { el.innerHTML = last.today ? renderToday(last.items, last.today, last.done, filter) : ""; };
   el.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]");
@@ -73,5 +80,5 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, 
     else if (x) onFix?.(x.dataset.todoFix!);
     else if (d) onFinishTodo(d.dataset.todoDone!);
   });
-  return { show(items: TodayItem[], today: string, done: number) { last = { items, today, done }; if (filter !== "all" && !items.some((x) => FILTER[x.kind] === filter)) filter = "all"; draw(); } };
+  return { show(items: TodayItem[], today: string, done: number) { last = { items, today, done }; if (filter && !items.some((x) => FILTER[x.kind] === filter)) filter = ""; draw(); } };
 }

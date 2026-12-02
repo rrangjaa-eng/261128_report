@@ -108,6 +108,7 @@ async function navChecks(page, log, vp) {
   const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
   await step(`이동 · ${vp.name} · 할 일 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today");
+    await page.locator('#today-list [data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
     const a = page.locator('#today-list a.btn[href^="#own/chk-"]').first();
     if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
     await a.click(); await page.waitForTimeout(400);
@@ -128,6 +129,7 @@ async function navChecks(page, log, vp) {
   });
   await step(`이동 · ${vp.name} · 할 일 [잇기] → 고르기 창`, page, log, async (problems) => {
     await go("#today");
+    await page.locator('#today-list [data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
     const f = page.locator("#today-list [data-todo-fix]").first();
     if (!(await f.count())) { problems.push(`오늘 할 일에 직접 고칠 건([잇기] 등)이 없음 · 점검 표의 고치기 단추 ${await page.evaluate(() => [...document.querySelectorAll("button.fix-btn[data-fix]")].map((b) => b.dataset.fix).join(","))} · 할 일 ${await page.evaluate(() => document.querySelectorAll("#today-list tbody tr").length)}줄`); return; }
     await f.click(); await page.waitForTimeout(300);
