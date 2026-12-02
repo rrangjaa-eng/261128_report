@@ -61,7 +61,7 @@ export function sortToday(items: TodayItem[], today: string) {
     .sort((a, b) => (a.due ?? "9999") .localeCompare(b.due ?? "9999") || LV[a.level ?? "확인"]! - LV[b.level ?? "확인"]!) })).filter((x) => x.rows.length);
 }
 
-export function renderToday(items: TodayItem[], today: string, doneToday: number, filter: string): string {
+export function renderToday(items: TodayItem[], today: string, doneToday: number, filter: string, sub = ""): string {
   const tab = FILTERS.includes(filter) ? filter : firstTab(items, today);
   const shown = items.filter((x) => FILTER[x.kind] === tab);
   const tabs = `<div class="today-tabs" role="tablist" aria-label="할 일 분류">${FILTERS.map((f) => {
@@ -80,16 +80,16 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
   // 분류 안에서는 급한 순(오늘 → 이번 주 → 나중), 묶음 제목 줄은 두지 않는다(기한 칸이 같은 뜻).
   const rows = sortToday(shown, today).flatMap((g) => g.rows);
-  // 원인 묶음이 있는 분류(손익·프로젝트): 묶음 머리줄(건수·금액) 아래 금액 큰 순.
-  const grouped = rows.some((x) => x.grp) ? GAP_GROUPS.flatMap((gname) => {
-    const xs = rows.filter((x) => (x.grp ?? "그 밖") === gname).sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0));
-    if (!xs.length) return [];
-    const amt = xs.reduce((s, x) => s + (x.amt ?? 0), 0);
-    return [`<tr class="today-g"><th colspan="3">${esc(gname)} <span>${xs.length}건${amt ? ` · ${wn(amt)}` : ""}</span></th></tr>`, ...xs.map(row)];
-  }) : null;
-  const body = grouped ? grouped.join("") : rows.length ? rows.map(row).join("")
+  // 원인 묶음이 있는 분류(손익·프로젝트): 원인별 작은 탭으로 한 묶음만(사용자 2026-12-02 「스크롤로 다 내리지 말고 카테고리마다 나눠서」). 안에서는 금액 큰 순.
+  let subTabs = "", body: string;
+  if (rows.some((x) => x.grp)) {
+    const gs = GAP_GROUPS.map((g) => { const xs = rows.filter((x) => (x.grp ?? "그 밖") === g).sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0)); return { g, xs, amt: xs.reduce((s, x) => s + (x.amt ?? 0), 0) }; }).filter((x) => x.xs.length);
+    const cur = gs.find((x) => x.g === sub) ?? gs[0]!;
+    subTabs = `<div class="today-sub" role="tablist" aria-label="원인">${gs.map((x) => `<button type="button" role="tab" data-tsub="${esc(x.g)}" aria-pressed="${x === cur}" aria-selected="${x === cur}">${esc(x.g)} <b>${x.xs.length}</b>${x.amt ? `<small>${wn(x.amt)}</small>` : ""}</button>`).join("")}</div>`;
+    body = cur.xs.map(row).join("");
+  } else body = rows.length ? rows.map(row).join("")
     : `<tr><td colspan="3" class="meta">${items.length ? "이 분류에는 할 일이 없습니다." : "지금 할 일이 없습니다."}</td></tr>`;
-  return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2></div>${tabs}
+  return `<section class="today" id="today-box"><div class="today-head"><h2>미처리 ${items.length}건${doneToday ? ` · 오늘 끝낸 일 ${doneToday}건` : ""}</h2></div>${tabs}${subTabs}
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>할 일</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
 }
 
@@ -106,11 +106,12 @@ export function adviceKind(ref: string): { kind: TodayKind; act: string } {
 
 /** 화면 붙이기: 거르기 단추·「끝내기」(일지 서랍)는 여기서 받는다. */
 export function mountToday(el: HTMLElement, onFinishTodo: (id: string) => void, onFix?: (kindKey: string) => void) {
-  let filter = "", last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
-  const draw = () => { el.innerHTML = last.today ? renderToday(last.items, last.today, last.done, filter) : ""; };
+  let filter = "", sub = "", last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
+  const draw = () => { el.innerHTML = last.today ? renderToday(last.items, last.today, last.done, filter, sub) : ""; };
   el.addEventListener("click", (e) => {
-    const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]");
+    const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), g = t.closest<HTMLElement>("[data-tsub]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]");
     if (f) { filter = f.dataset.tf!; draw(); }
+    else if (g) { sub = g.dataset.tsub!; draw(); }
     else if (x) onFix?.(x.dataset.todoFix!);
     else if (d) onFinishTodo(d.dataset.todoDone!);
   });
