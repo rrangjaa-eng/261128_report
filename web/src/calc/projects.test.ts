@@ -173,4 +173,37 @@ describe("대표 승인까지 끝난 지급 요청 = 이미 출금됨(사용자 
     expect(r.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 700, ids: ["pay:22"] });
     expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:21"]);
   });
+  it("원가 줄 금액이 끝수로 달라도 같은 프로젝트 코드·꼭 같은 금액의 미지급금 줄이 있으면 장부에 있음(2026-12-02)", () => {
+    const pays = [
+      { 번호: "31", 행사명: "[P1]a", 파트너: "가", 금액: "405000", 사장님승인: "수락완료" },
+      { 번호: "32", 행사명: "[P1]a", 파트너: "가", 금액: "405000", 사장님승인: "수락완료" },
+      { 번호: "33", 행사명: "[P2]b", 파트너: "가", 금액: "405000", 사장님승인: "수락완료" },
+    ];
+    // 원가 368,175 + 부가세 36,825 = 미지급금 405,000 (÷1.1 이면 368,182). P1 에만 미지급금 줄 하나.
+    const ls = [L("20261007", "1", "45100", 368175, 0, "P1", "가"), L("20261007", "1", "25300", 0, 405000, "P1", "가")];
+    const r = projectResults(ls, parseProjects(rows).items, pays, "20261130");
+    expect(r.bookedByLiability.map((x) => x.payId)).toEqual(["pay:31"]);
+    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:32", "pay:33"]);
+  });
+  it("같은 프로젝트·같은 거래처 코드 요청 여러 건의 합이 미지급금 한 줄과 꼭 같으면 함께 장부에 있음", () => {
+    const pays = [
+      { 번호: "41", 행사명: "[P1]a", 파트너: "가", 금액: "9570000", 사장님승인: "수락완료" },
+      { 번호: "42", 행사명: "[P1]a", 파트너: "가", 금액: "1958000", 사장님승인: "수락완료" },
+      { 번호: "43", 행사명: "[P1]a", 파트너: "가", 금액: "88000", 사장님승인: "수락완료" },
+      { 번호: "44", 행사명: "[P1]a", 파트너: "가", 금액: "5000", 사장님승인: "수락완료" },
+    ];
+    const ls = [L("20261001", "1", "45100", 10560000, 0, "P1", "가"), L("20261001", "1", "25300", 0, 11616000, "P1", "가"),
+      L("20261020", "2", "25300", 11616000, 0, "P1", "가")];
+    const r = projectResults(ls, parseProjects(rows).items, pays, "20261130");
+    expect(r.bookedByLiability.map((x) => x.payId).sort()).toEqual(["pay:41", "pay:42", "pay:43"]);
+    expect(r.bookedByLiability[0]!.line.debit).toBe(11616000);
+    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:44"]);
+  });
+  it("합이 맞는 묶음이 둘 이상이면 잇지 않음", () => {
+    const pays = ["51", "52", "53"].map((n) => ({ 번호: n, 행사명: "[P1]a", 파트너: "가", 금액: "100", 사장님승인: "수락완료" }));
+    const ls = [L("20261001", "1", "25300", 200, 0, "P1", "가")];
+    const r = projectResults(ls, parseProjects(rows).items, pays, "20261130");
+    expect(r.bookedByLiability).toEqual([]);
+    expect(r.stalePayments).toHaveLength(3);
+  });
 });
