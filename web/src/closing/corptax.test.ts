@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { statementsFrom } from "./statements";
-import { taxAdjustments, estimateTax, depreciationInput } from "./corptax";
+import { taxAdjustments, estimateTax, depreciationInput, rateHow, rateLabel } from "./corptax";
 import type { JournalLine } from "../calc/journal";
 import { line } from "../calc/testdata";
 
@@ -208,5 +208,26 @@ describe("업무용 승용차", () => {
     expect(adj({ dep: 20_000_000, months: [12], prior: { base: 110, bookPretax: 100, carOver: 10 } })).toMatchObject({ amount: 12_000_000, include: true });
     expect(adj({ dep: 20_000_000, months: [12] })).toMatchObject({ include: false, status: "확인 필요" });
     expect(adj({ dep: 20_000_000, months: [12], kind: "승용차 아님" }).amount).toBe(0);
+  });
+  it("표 끝에 법인세 등(법인세 + 지방소득세)을 뺀 당기순이익이 나온다", () => {
+    const e = estimateTax({ ...st, pretax: 300_000_000, prepaidTax: 5_000_000 }, []);
+    expect(e.taxTotal).toBe(e.afterCredits + e.local);
+    expect(e.netIncome).toBe(e.pretax - e.afterCredits - e.local);
+    expect(e.payable).toBe(e.taxTotal + e.nong - e.prepaid);
+    expect(e.steps.at(-2)).toMatchObject({ label: "− 법인세 등(법인세 + 지방소득세)", amount: -e.taxTotal });
+    expect(e.steps.at(-1)).toMatchObject({ label: "= 당기순이익(세전이익 − 법인세 등)", amount: e.netIncome });
+    expect(e.steps.find((x) => x.label === "= 추가 납부세액")!.amount).toBe(e.payable);
+  });
+  it("산출세액·지방소득세 줄에 적용한 세율과 금액이 나온다(2026년 10%·20%)", () => {
+    const e = estimateTax({ ...st, pretax: 300_000_000 }, []);
+    const c = e.steps.find((x) => x.label.startsWith("산출세액"))!, l = e.steps.find((x) => x.label.startsWith("+ 지방소득세"))!;
+    expect(c.label).toBe("산출세액(2억 이하 10%, 넘는 금액 20%)");
+    expect(c.how).toBe("과세표준 2억 초과 200억 이하 구간: 200,000,000원 × 10% + 100,000,000원 × 20%");
+    expect(c.amount).toBe(40_000_000);
+    expect(l.label).toBe("+ 지방소득세(산출세액의 10%)");
+    expect(l.how).toBe("산출세액 40,000,000원 × 10%");
+    expect(rateHow(150_000_000, [[2e8, 0.1], [200e8, 0.2]])).toBe("과세표준 2억 이하 구간: 150,000,000원 × 10%");
+    expect(rateHow(0, [[2e8, 0.1]])).toBe("");
+    expect(rateLabel([[2e8, 0.1], [200e8, 0.2], [3000e8, 0.22], [Infinity, 0.25]], 250e8)).toBe("2억 이하 10%, 200억까지 20%, 넘는 금액 22%");
   });
 });

@@ -163,6 +163,9 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   /* 결산 표: 둘째 줄(연말 어림 계산식)은 같은 줄 옆으로 */
   .closing .est td > div.meta { display: inline; margin-left: 8px; }
 }
+/* 결산 표: 금액 칸 아래 계산식(세율 × 금액)은 금액 밑에. 이름 칸이 좁아지지 않게 너비를 잡아 둔다. */
+.closing .est td.n > div.meta { display: block; margin-left: 0; white-space: normal; }
+.closing .est th:first-child { width: 42%; }
 /* 비용표: 숫자를 눌러 근거 전표를 열면 근거 표만 보인다(「닫기」로 비용표로). 두 표를 위아래로 쌓으면 화면 안에서 다시 스크롤해야 했다. */
 @media screen and (min-width: 861px) {
   .cost:has(#cost-ev > *) :is(.cost-scroll, .cost-scroll + .ft-pager, .foot-note, .cost-bar + .cost-bar):not(#cost-ev *) { display: none; }

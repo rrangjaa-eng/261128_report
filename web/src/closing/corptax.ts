@@ -202,8 +202,13 @@ export interface TaxEstimate {
   carryNext: number;
   creditLines: CreditLine[];
   local: number; prepaid: number; payable: number;
+  /** 법인세 등(총부담세액) = 감면·공제 뒤 법인세 + 지방소득세(사용자 2026-12-02 기준. 농어촌특별세는 넣지 않음, 선납 여부와 상관없는 한 해 세금). */
+  taxTotal: number;
+  /** 당기순이익 = 세전이익 − 법인세 등. */
+  netIncome: number;
   dep: { booked: number; year: number; adj: number; source: DepSource | null; why: string };
-  steps: { label: string; amount: number; note: string }[];
+  /** how: 그 금액을 어떤 세율로 계산했는지(산출세액·지방소득세). 화면에서 금액 아래에 보인다. */
+  steps: { label: string; amount: number; note: string; how?: string }[];
 }
 
 /** 감가상각비: 올해 장부에 넣은 것(기준일까지)과 한 해 금액(fixedassets.ts chooseDepreciation 이 고름). */
@@ -270,6 +275,9 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const local = Math.floor(computed * rule<number>("지방소득세비율", st.year).value / 10) * 10;
   const prepaid = Math.max(0, st.prepaidTax);
   const payable = tax + nong + local - prepaid;
+  const brackets = rule<[number, number][]>("법인세율", st.year).value, localRate = rule<number>("지방소득세비율", st.year).value;
+  const computedHow = rateHow(base, brackets), localHow = computed ? `산출세액 ${won(computed)} × ${pct(localRate)}` : "";
+  const taxTotal = tax + local, netIncome = pretax - taxTotal;
   const usedSum = computed - tax;
   const lost = creditLines.filter((c) => c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
   const depNote = !d ? "장부 그대로"
@@ -279,7 +287,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     : `한 해 ${won(d.annual)} × 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달/12 − 장부 ${won(booked)}(${d.source})`;
   return {
     yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
-    credits: usedSum, afterCredits: tax, minTaxFloor: floor, nong, carryNext, creditLines, local, prepaid, payable,
+    credits: usedSum, afterCredits: tax, minTaxFloor: floor, nong, carryNext, creditLines, local, prepaid, payable, taxTotal, netIncome,
     dep: { booked, year: Math.round(depYear), adj: depAdj, source: d?.source ?? null, why: d?.why ?? "" },
     steps: [
       ...plRows(st, f, rm),
@@ -288,14 +296,16 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${won(st.pretax)}${rm.months ? ` + 남은 ${rm.months}달 예상 ${won(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 뺌)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(넣은 것)", amount: added, note: "'확인 필요'는 넣지 않음" },
-      { label: "− 이월결손금", amount: -carryLoss, note: carryLoss ? "입력한 값" : "없음 또는 모름" },
+      { label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 모름" },
       { label: "= 과세표준", amount: base, note: "" },
-      { label: "산출세액", amount: computed, note: `${st.year}년 세율 구간` },
-      { label: "− 감면·공제", amount: -usedSum, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${won(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${won(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${won(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${won(lost)}은 사라짐` : ""}` : "넣은 감면·공제 없음" },
+      { label: `산출세액(${rateLabel(brackets, base)})`, amount: computed, note: `${st.year}년 세율 구간`, how: computedHow },
+      { label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${won(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${won(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${won(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${won(lost)}은 사라짐` : ""}` : "넣은 감면·공제 없음" },
       { label: "+ 농어촌특별세", amount: nong, note: nong ? "쓴 고용·투자 공제 등의 20%" : "붙는 공제를 쓰지 않음" },
-      { label: "+ 지방소득세", amount: local, note: "감면·공제 전 산출세액의 10%(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
+      { label: `+ 지방소득세(산출세액의 ${pct(localRate)})`, amount: local, how: localHow, note: "감면·공제 전 산출세액의 10%(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
       { label: "− 이미 낸 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 추가 납부세액", amount: payable, note: payable < 0 ? "환급세액" : "" },
+      { label: "− 법인세 등(법인세 + 지방소득세)", amount: -taxTotal + 0, note: "감면·공제 뒤 법인세 + 지방소득세. 이미 낸 세금도 들어간 한 해 세금" },
+      { label: "= 당기순이익(세전이익 − 법인세 등)", amount: netIncome, note: "" },
     ],
   };
 }
@@ -316,4 +326,25 @@ function plRows(st: Statements, f: number, rm: RemainSum | null = null): TaxEsti
   ];
 }
 
+const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
+const eok = (n: number) => (n % 1e8 === 0 ? `${(n / 1e8).toLocaleString("ko-KR")}억` : won(n));
+/** 세율 구간 이름: 과세표준이 닿는 구간까지만(최소 둘째 구간까지). 예: 「2억 이하 10%, 넘는 금액 20%」. */
+export function rateLabel(brackets: [number, number][], base: number): string {
+  let n = brackets.findIndex(([hi]) => base <= hi) + 1;
+  n = Math.max(2, n || brackets.length);
+  return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${eok(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${eok(hi)}까지 ${pct(r)}`)).join(", ");
+}
+/** 과세표준이 든 구간과, 구간마다 적용한 금액 × 세율. 예: 「과세표준 2억 초과 200억 이하 구간: 200,000,000원 × 10% + 50,000,000원 × 20%」. */
+export function rateHow(base: number, brackets: [number, number][]): string {
+  if (!(base > 0)) return "";
+  const parts: string[] = [];
+  let lo = 0, band = "";
+  for (const [hi, r] of brackets) {
+    if (base <= lo) break;
+    parts.push(`${won(Math.min(base, hi) - lo)} × ${pct(r)}`);
+    band = lo === 0 ? `${eok(hi)} 이하` : Number.isFinite(hi) ? `${eok(lo)} 초과 ${eok(hi)} 이하` : `${eok(lo)} 초과`;
+    lo = hi;
+  }
+  return `과세표준 ${band} 구간: ${parts.join(" + ")}`;
+}
 export const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
