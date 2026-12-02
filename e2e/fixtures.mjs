@@ -90,6 +90,8 @@ export function makeCaptures(now = new Date()) {
       { 번호: "2", 파트너: "가짜상사(미등록)", 금액: String(1 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "1" },
       // 관리팀 「반려」(대표 승인 전) → 점검 「지급 요청 · 관리팀 반려」와 오늘 할 일 [뺄지 고르기]
       { 번호: "3", 파트너: VENDOR.name, 금액: String(2 * M), 지급예정일: `${ny}-${pad(nm)}-11`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "3", 사장님승인: "미승인", 관리팀승인: "반려" },
+      // 대표 승인 끝났는데 장부에 같은 금액 원가 줄이 없는 요청 → 오늘 할 일 손익·프로젝트 「원가 전표 누락」에 번호·요청서 금액 그대로
+      { 번호: "4", 파트너: VENDOR.name, 금액: "770,000", 지급요청일: `${Y}.${pad(curM)}.01`, 행사명: `[${PROJECTS[2].code}] ${PROJECTS[2].name}`, pro_num: "102", quo_num: "4", 사장님승인: "수락완료", 관리팀승인: "수락완료" },
     ] } } },
   };
 }

@@ -14,9 +14,20 @@ describe("손익·프로젝트 원인 묶음(2026-12-02)", () => {
   });
   it("원인별 묶음과 시간이 해결하는 원인 제외", () => {
     const xs = gapTodos([{ ...base, revenue: 1000, cost: 900, event: "2026-11-01", parts: [
-      { key: "paid_not_booked", amount: -50 }, { key: "cost_more", amount: -100 }, { key: "revenue_diff", amount: 20 },
+      { key: "cost_less", amount: 50 }, { key: "card_vat", amount: 10 }, { key: "cost_more", amount: -100 }, { key: "revenue_diff", amount: 20 },
       { key: "intranet_blank", amount: 0 }, { key: "pending", amount: -30 }, { key: "before", amount: 0 }, { key: "prior_missing", amount: 0 }] }], t);
-    expect(xs.map((x) => x.grp)).toEqual(["원가 전표 누락", "원가 초과", "매출 차이", "실행가 미입력"]);
+    expect(xs.map((x) => x.grp)).toEqual(["원가 초과", "매출 차이", "실행가 미입력"]);
+    expect(xs[0].sub).toContain("장부 원가가 실행가보다 100원 많음");
+    expect(xs[1].sub).toContain("장부 매출이 견적보다 20원 많음");
+  });
+  it("못 찾은 승인 끝난 요청은 번호·요청서 금액 그대로, 실행가 차이 금액은 알리지 않음", () => {
+    const xs = gapTodos([{ ...base, revenue: 1000, cost: 700, parts: [{ key: "cost_less", amount: 100 }], unfound: [{ no: "285", amount: 88000, why: "증빙을 기다리는 중으로 보임", fix: "vouchers|pay:285" }, { no: "5", amount: 100 }] }], t);
+    expect(xs).toHaveLength(2);
+    expect(xs[0]).toMatchObject({ grp: "원가 전표 누락", amt: 88000, level: "확인" });
+    expect(xs[1].acts.map((a) => a.label)).toEqual(["보기", "프로젝트 보기"]);
+    expect(xs[0].sub).toContain("285번 88,000원(요청서 금액)과 같은 금액의 장부 원가 줄을 못 찾음 · 추정: 증빙을 기다리는 중으로 보임");
+    expect(xs[0].acts[0]).toMatchObject({ label: "짝 고르기", fix: "vouchers|pay:285" });
+    expect(xs[0].acts[1]).toMatchObject({ label: "보기", own: { act: "look", key: "stale:pay:285" } });
   });
   it("원인별 작은 탭으로 한 묶음만, 탭에 건수·금액, 안에서는 금액 큰 순", () => {
     const xs = gapTodos([
