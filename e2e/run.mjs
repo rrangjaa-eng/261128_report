@@ -257,7 +257,8 @@ async function navChecks(page, log, vp) {
   await step(`이동 · ${vp.name} · 반려 요청 [뺄지 고르기]`, page, log, async (problems) => {
     await go("#today");
     await page.locator('#today-list [data-tf="점검"]').click().catch(() => {});
-    const f = page.locator('#today-list [data-todo-fix^="rejected|"]').first();
+    await page.waitForTimeout(200);
+    const f = await todayFind(page, page.locator('#today-list [data-todo-fix^="rejected|"]').first());
     if (!(await f.count())) { problems.push("오늘 할 일에 반려 요청 [뺄지 고르기]가 없음"); return; }
     await f.click(); await page.waitForTimeout(300);
     const d = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return { open: !!d && visible(d), opts: [...(d?.querySelectorAll("#fix-skip option") ?? [])].map((o) => o.value).join(","), facts: d?.innerText.includes("반려") ?? false }; });
@@ -268,7 +269,8 @@ async function navChecks(page, log, vp) {
     await page.selectOption("dialog#fix-dialog #fix-skip", "skip");
     await page.locator('dialog#fix-dialog button[value="ok"]').click(); await page.waitForTimeout(500);
     await go("#today"); await page.locator('#today-list [data-tf="점검"]').click().catch(() => {});
-    if (await page.locator('#today-list [data-todo-fix^="rejected|"]').count()) problems.push("고른 뒤에도 할 일에 [뺄지 고르기]가 남음");
+    await page.waitForTimeout(200);
+    if (await (await todayFind(page, page.locator('#today-list [data-todo-fix^="rejected|"]'))).count()) problems.push("고른 뒤에도 할 일에 [뺄지 고르기]가 남음");
   });
   await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 잇기」`, page, log, async (problems) => {
     await go("#money");
