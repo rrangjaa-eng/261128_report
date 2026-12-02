@@ -281,10 +281,11 @@ function fourWeeks(m: ReportModel, pj: Projection) {
     remark(`주말 잔액: 자금계획대로 입출금된 뒤의 잔액${keepIncl(m)}.${exLine}${fcLine(m)}`);
 }
 
+/** 입금 예정일이 지난 것: 거래처명은 줄임표 없이 전체(사용자 2026-12-02). 다른 표의 거래처 칸은 그대로 줄임표. */
 function overdueTable(m: ReportModel) {
   const od = m.overdue;
   return od.length ? grid(["거래처", "입금 예정일", "지난 날|n", "금액|n"], od.map((r) =>
-    `<tr${edRow("ar", r.key)}><td class="cl">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}</td><td>${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}${n(figE(`ar-${r.id}`, r.amount) + edTag(m, "ar", r.key, "amount"))}</tr>`),
+    `<tr${edRow("ar", r.key)}><td class="cl full">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}</td><td>${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}${n(figE(`ar-${r.id}`, r.amount) + edTag(m, "ar", r.key, "amount"))}</tr>`),
     `<tr><th colspan="3">합계 ${od.length}건</th>${n(figE("ar", sum(od)))}</tr>`) : `<p class="plain">없음</p>`;
 }
 /** 계산서 미발행: 합계만(사용자 요청 2026-11-30). 건별 내역은 본인 확인표·경영관리 보고. */
