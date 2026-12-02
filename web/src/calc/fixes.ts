@@ -7,7 +7,8 @@
 //   planPairs 지급 요청(pay:번호) → 자금계획 지급 줄(planKey). 후보가 여럿이던 요청.
 //   vouchers  지급 요청(pay:번호) → 출금 전표(YYYYMMDD-전표번호). 후보가 여럿이던 요청.
 //   amounts   지급 요청(pay:번호) → 「이 금액으로 확인함」: 요청서 금액과 장부(원장) 금액이 다를 때 본인이 어느 쪽을 맞다고 보는지(side)와 그때의 두 금액. 금액이 바뀌면 다시 점검에 나온다. 계산은 그대로.
-//   seen      확인함(문제 없음): 중복 의심 전표 묶음(dup:날짜:전표들)·장부에서 못 찾은 승인 끝난 요청(stale:pay:번호).
+//   seen      확인함(문제 없음): 중복 의심 전표 묶음(dup:날짜:전표들)·장부에서 못 찾은 승인 끝난 요청(stale:pay:번호),
+//             그 밖에 점검 줄마다 「확인함」(사용자 2026-12-02 「점검을 했으면 처리를 바로」). sig = 확인할 때의 금액·날짜 등. 지금 값과 다르면 다시 점검에 나온다.
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
 
@@ -20,7 +21,7 @@ export type CheckFixes = {
   planPairs: Record<string, { key: string; at: string }>;
   vouchers: Record<string, { key: string; at: string }>;
   amounts: Record<string, { side: "ledger" | "request"; request: number; ledger: number; at: string }>;
-  seen: Record<string, { at: string }>;
+  seen: Record<string, { at: string; sig?: string }>;
 };
 export type FixKind = keyof CheckFixes;
 export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "seen"];
@@ -41,7 +42,7 @@ export function readFixes(v: unknown): CheckFixes {
   each("planPairs", (k, x) => { if (s(x.key)) out.planPairs[k] = { key: s(x.key), at: s(x.at) }; });
   each("vouchers", (k, x) => { if (s(x.key)) out.vouchers[k] = { key: s(x.key), at: s(x.at) }; });
   each("amounts", (k, x) => { const side = x.side === "ledger" || x.side === "request" ? x.side : null; if (side && Number.isFinite(x.request) && Number.isFinite(x.ledger)) out.amounts[k] = { side, request: Number(x.request), ledger: Number(x.ledger), at: s(x.at) }; });
-  each("seen", (k, x) => { out.seen[k] = { at: s(x.at) }; });
+  each("seen", (k, x) => { out.seen[k] = { at: s(x.at), ...(s(x.sig) ? { sig: s(x.sig) } : {}) }; });
   return out;
 }
 
@@ -73,3 +74,6 @@ export function applyProjectLinks(rows: RawRow[], links: CheckFixes["projects"])
 /** 자금계획 줄의 변하지 않는 열쇠: 원전표(비고의 거래처코드-전표일자순번), 없으면 예정일·거래처코드·금액·자금항목. */
 export const planKey = (p: { ref?: string | null; date: string; tradeCode: string; amount: number; itemCode?: string }) =>
   p.ref ? `ref:${p.ref}` : `row:${p.date}:${tradeKey(p.tradeCode)}:${p.amount}:${p.itemCode ?? ""}`;
+
+/** 확인함으로 내린 건인지: 열쇠가 있고, 확인할 때의 값(sig)이 지금 값과 같을 때만(값이 바뀌면 다시 나온다). */
+export const isSeen = (f: CheckFixes, key: string, sig = "") => { const x = f.seen[key]; return !!x && (x.sig ?? "") === sig; };

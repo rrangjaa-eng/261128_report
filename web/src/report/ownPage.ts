@@ -54,6 +54,12 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
  *  그 값을 쓰는 다른 모든 화면을 다시 그리는 데 쓴다(main.ts → recalc.ts). */
 /** corpTax: 결산 칸이 만든 법인세·지방소득세·중간예납 납부 일정(예상 출금). */
 /** accounts: 거래처 계좌(지급 화면과 같은 /api/accounts). 못 읽었으면 null — 거래처 잇기 후보(계좌 일치) 없이 예전과 같다. */
+/** 점검 줄 처리에 쓰는 바깥 기능. todo: 업무일지 할 일로(열쇠로 한 번만), todoKeys: 이미 넣은 열쇠, collect: 「자료 수집」, upload: 파일 올리기(결과 줄). */
+export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>; todoKeys?: () => Set<string>; collect?: () => void; upload?: (files: File[]) => Promise<string[]> }
+function syncPicks(box: ParentNode) {
+  const n = box.querySelectorAll("input.seen-pick:checked").length, b = box.querySelector<HTMLButtonElement>("button[data-seen-many]");
+  if (b) { b.disabled = !n; b.textContent = n ? `고른 ${n.toLocaleString("ko-KR")}건 확인함` : "고른 것 확인함"; }
+}
 export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null) {
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
@@ -124,6 +130,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
     aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${sub || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
     aside.querySelectorAll("details").forEach((d) => { d.open = true; });
+    markTodos(aside);
     aside.scrollTop = 0;
   }
   wideChk.addEventListener?.("change", syncCheck);
@@ -155,6 +162,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     applyChecks();
     draw(keep);
     if (keep) el.querySelectorAll<HTMLElement>("tr[data-check]").forEach((tr) => { if (open.includes(tr.dataset.check ?? "")) { const d = moreOf(tr); if (d) d.open = true; } });
+    markTodos(el);
   }
 
   /** 저장된 금요일 출금 체크(지급 화면과 같은 것)를 새로 계산한 모델에 입힌다. 다시 계산해도 뺀 체크가 풀리지 않는다. */
@@ -177,6 +185,50 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     onChange("fixes");
   }
   const stamp = () => new Date().toISOString();
+
+  // ── 점검 줄 바로 처리(사용자 2026-12-02): 확인함·보기·할 일로·지금 모으기·파일 올리기. 업무일지·수집·올리기는 main 이 이어 준다. ──
+  let hooks: OwnHooks = {};
+  /** 이미 업무일지 할 일에 넣은 줄은 「할 일에 있음」으로. */
+  function markTodos(root: ParentNode) {
+    const have = hooks.todoKeys?.() ?? new Set<string>();
+    root.querySelectorAll<HTMLButtonElement>("button[data-todo-key]").forEach((b) => { if (have.has(b.dataset.todoKey ?? "")) { b.disabled = true; b.textContent = "할 일에 있음"; } });
+  }
+  /** 확인함 여러 건을 한 번에 저장하고 한 번만 다시 계산한다. */
+  async function saveSeen(list: { key: string; sig: string }[]) {
+    if (!list.length) return;
+    const at = stamp();
+    for (const x of list) fixes = setFix(fixes, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) });
+    await backend.set(FIXES_KEY, fixes).catch(() => {});
+    rebuild(true);
+    onChange("fixes");
+  }
+  async function toTodo(b: HTMLButtonElement) {
+    if (!hooks.todo) return;
+    b.disabled = true;
+    await hooks.todo(b.dataset.todoKey ?? "", b.dataset.todo ?? "").catch(() => { b.disabled = false; });
+    if (b.disabled) b.textContent = "할 일에 있음";
+    markTodos(el);
+  }
+  /** [보기] 창: 그 건의 원자료(장부 줄)를 보고, 그 자리에서 확인함·할 일로. */
+  function openLook(key: string, sig: string, todo: string) {
+    const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog") ?? document.querySelector<HTMLDialogElement>("body > #fix-dialog");
+    if (!dlg || !data) return;
+    if (dlg.parentElement !== document.body) document.body.append(dlg);
+    const sub = data.fixOptions.subjects[`look|${key}`];
+    const cell = (v: string | number) => (typeof v === "number" ? `<td class="n">${won(v)}</td>` : `<td>${esc(v)}</td>`);
+    const body = sub ? `<section class="fix-side"><h3>이 건 <span class="meta">${esc(sub.from)}</span></h3><dl class="fix-facts">${sub.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${
+      sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">앞 ${sub.table.more.toLocaleString("ko-KR")}줄은 생략</p>` : ""}` : `<p class="meta">보일 장부 줄이 없습니다.</p>`
+    }</section><p class="meta">처리: ${esc(sub.to)}. 「직접 정한 것」에서 되돌릴 수 있습니다.</p>` : `<p class="meta">지금 자료에서 이 건을 찾지 못했습니다.</p>`;
+    const have = hooks.todoKeys?.().has(key);
+    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>점검 건 보기</h2>${body}<div class="ed-btns"><button type="submit" value="seen" class="tool-btn primary">확인함</button>${todo && hooks.todo ? `<button type="submit" value="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? "할 일에 있음" : "할 일로"}</button>` : ""}<button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
+    dlg.onclose = () => {
+      if (dlg.returnValue === "seen") void saveSeen([{ key, sig }]);
+      else if (dlg.returnValue === "todo" && hooks.todo) void hooks.todo(key, todo).then(() => markTodos(el)).catch(() => {});
+    };
+    dlg.returnValue = "";
+    dlg.showModal();
+    dlg.scrollTop = 0;
+  }
 
   // 고르는 창: 위에 「이 건」(잇는 쪽 원자료), 아래에 「고를 것」(후보와 비교할 근거). 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).
   function openFix(kind: FixKind, key: string) {
@@ -231,7 +283,21 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>(".ev-btn");
     if (b) { toggleEvidence(el, b.dataset.ev!); return; }
-    const fb = (e.target as HTMLElement).closest<HTMLButtonElement>("button.fix-btn");
+    const t = e.target as HTMLElement;
+    const pickAll = t.closest<HTMLInputElement>("input.seen-pick-all");
+    if (pickAll) { const box = pickAll.closest(".check-more, .chk-detail") ?? el; box.querySelectorAll<HTMLInputElement>("input.seen-pick").forEach((x) => { x.checked = pickAll.checked; }); syncPicks(box); return; }
+    const pick = t.closest<HTMLInputElement>("input.seen-pick");
+    if (pick) { syncPicks(pick.closest(".check-more, .chk-detail") ?? el); return; }
+    const fb = t.closest<HTMLButtonElement>("button.fix-btn");
+    if (fb && fb.dataset.seenMany !== undefined) {
+      const box = fb.closest(".check-more, .chk-detail") ?? el;
+      void saveSeen(Array.from(box.querySelectorAll<HTMLInputElement>("input.seen-pick:checked")).map((x) => ({ key: x.dataset.seen ?? "", sig: x.dataset.sig ?? "" })).filter((x) => x.key));
+      return;
+    }
+    if (fb && fb.dataset.seen) { void saveSeen([{ key: fb.dataset.seen, sig: fb.dataset.sig ?? "" }]); return; }
+    if (fb && fb.dataset.look) { openLook(fb.dataset.look, fb.dataset.sig ?? "", fb.dataset.todo ?? ""); return; }
+    if (fb && fb.dataset.todo !== undefined) { void toTodo(fb); return; }
+    if (fb && fb.dataset.collect) { hooks.collect?.(); return; }
     if (fb) {
       const key = fb.dataset.key ?? "";
       if (fb.dataset.undo) void saveFix(fb.dataset.undo as FixKind, key, null);
@@ -267,6 +333,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   });
   el.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
+    if (t.dataset.upload) {
+      const files = Array.from(t.files ?? []);
+      if (!files.length || !hooks.upload) return;
+      const lab = t.closest("label"); if (lab) lab.firstChild!.textContent = "읽는 중…";
+      void hooks.upload(files).then((lines) => { if (lab) lab.firstChild!.textContent = "파일 올리기"; t.value = ""; if (lines.length) lab?.setAttribute("title", lines.join("\n")); });
+      return;
+    }
     const pay = t.dataset.pay, req = t.dataset.req;
     const pd = data?.model.fourWeeks.payDate.replace(/-/g, "") ?? "";
     if (pay && data) {
@@ -325,6 +398,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     fixes: () => fixes,
     /** 오늘 할 일의 [잇기]·[짝 고르기] 등: 점검 화면과 같은 고르기 창을 바로 연다(제안 2). */
     openFix(kind: FixKind, key: string) { openFix(kind, key); },
+    /** 점검 줄 처리에 쓰는 바깥 기능(업무일지 할 일·자료 수집·파일 올리기). */
+    setHooks(h: OwnHooks) { hooks = h; markTodos(el); },
+    /** 오늘 할 일 등 바깥에서 [확인함]·[보기]를 누를 때. */
+    seen(key: string, sig: string) { void saveSeen([{ key, sig }]); },
+    look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
+    async addTodo(key: string, title: string) { await hooks.todo?.(key, title).catch(() => {}); markTodos(el); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
     setPart(p: OwnPart) { part = p; showPart(el, p); },
     loadFixes,
