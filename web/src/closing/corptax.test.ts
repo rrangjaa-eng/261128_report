@@ -67,7 +67,7 @@ describe("세무조정 어림", () => {
   it("세전이익 위에 매출·원가·판관비·영업외 손익을 보인다(연말 어림은 같은 배수로)", () => {
     const amt = (e: ReturnType<typeof estimateTax>, l: string) => e.steps.find((x) => x.label === l)?.amount;
     const now = estimateTax(st, [], {}), ye = estimateTax(st, [], { yearEnd: true });
-    expect(now.steps.map((x) => x.label).slice(0, 9)).toEqual(["매출", "− 매출원가", "− 판관비", "= 영업이익", "+ 영업외수익", "− 영업외비용", "± 감가상각비(결산 때 넣을 것)", "− 대손충당금(결산 때 쌓을 것)", "= 세전이익"]);
+    expect(now.steps.map((x) => x.label).slice(0, 9)).toEqual(["매출", "− 매출원가", "− 판관비", "= 영업이익", "+ 영업외수익", "− 영업외비용", "± 감가상각비(결산 때 넣을 것)", "− 대손상각비(충당금 설정)", "= 세전이익"]);
     expect(amt(now, "매출")).toBe(1_000_000_000);
     expect(amt(now, "− 판관비")).toBe(-30_200_000);
     expect(amt(now, "− 영업외비용")).toBe(-1_000_000);
@@ -101,7 +101,7 @@ describe("세무조정 어림", () => {
   it("대손충당금: 연말 어림에서만 이익에서 뺀다", () => {
     const now = estimateTax(st, [], { badDebt: 5_000_000 }), ye0 = estimateTax(st, [], { yearEnd: true });
     const ye = estimateTax(st, [], { yearEnd: true, badDebt: 5_000_000 });
-    const amt = (e: ReturnType<typeof estimateTax>) => e.steps.find((x) => x.label.startsWith("− 대손충당금"))!.amount;
+    const amt = (e: ReturnType<typeof estimateTax>) => e.steps.find((x) => x.label.startsWith("− 대손상각비(충당금 설정)"))!.amount;
     expect(amt(ye)).toBe(-5_000_000);
     expect(amt(now)).toBe(0);
     expect(ye.pretax).toBe(ye0.pretax - 5_000_000);
