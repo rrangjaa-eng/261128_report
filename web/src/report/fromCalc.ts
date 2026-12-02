@@ -3,7 +3,7 @@
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
-import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, PrevYearProject, ProfitGapRow, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
 import { dupKey } from "../calc/dupvouchers";
@@ -20,7 +20,7 @@ import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { teamProfit } from "../calc/teamprofit";
-import { isCost, isRevenue, plSection } from "../calc/accounts";
+import { isRevenue, plSection } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { openingByTrade } from "../calc/openingtrade";
@@ -30,7 +30,7 @@ import { monthlyPL } from "../calc/profit";
 import { isPaidApproval, parseProjects, projectResults } from "../calc/projects";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
-import { profitGap, gapSummary, GAP_CAUSES, projectCardVat, unfoundCause } from "../calc/profitgap";
+import { profitGap, gapSummary, GAP_CAUSES } from "../calc/profitgap";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, checkLevelRow, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
@@ -440,16 +440,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   }
 
   // ── 프로젝트 이익 차이(인트라넷 ↔ 장부) ── 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 차이.
-  // 대표 승인 끝났는데 장부에서 못 찾은 요청 중 본인이 「확인함」으로 내렸거나 출금 전표를 골라 준 건은 여기서도 뺀다(점검에서 처리하면 손익·프로젝트에서도 사라짐).
-  const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
-  const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
-  // 못 찾은 요청마다 추정 원인(설명만): 같은 프로젝트 원가 줄 중 다른 요청과 이어지지 않은 것에서 금액이 조금 다른 줄을 찾고, 요청 상세 글을 본다.
-  const matchedLines = new Set(res.matched.map((x) => x.line));
-  const freeCost = new Map<string, JournalLine[]>();
-  for (const l of [...(prev.lines ?? []), ...lines]) if (l.projectCode && l.date <= asOf && isCost(l.account, l.accountName) && !matchedLines.has(l)) (freeCost.get(l.projectCode) ?? freeCost.set(l.projectCode, []).get(l.projectCode)!).push(l);
-  const staleWhy = new Map(stale.map((x) => { const r = payById.get(x.id); return [x.id, unfoundCause(x.amount, freeCost.get(x.code) ?? [], str(detailOf.get(`${str(r?.pro_num)}|${str(r?.quo_num)}`)?.세부사항)).text] as const; }));
-  const gap = projects.length || res.projects.some((r) => r.old) ? profitGap({ ...res, stalePayments: stale }, {
-    asOf, hasPrev: prev.lines !== null, cardVat: projectCardVat([...(prev.lines ?? []), ...lines], asOf),
+  const gap = projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
+    asOf, hasPrev: prev.lines !== null,
     eventOf: (code) => projByCode.get(code)?.eventDate ?? res.projects.find((r) => r.code === code)?.old?.eventDate ?? null,
     closedOf: (code) => bRow.get(code)?.closed ?? !!res.projects.find((r) => r.code === code)?.old,
   }) : null;
@@ -467,10 +459,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ...(() => { const ev = projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate; return ev && /^\d{8}$/.test(ev) ? { event: `${ev.slice(0, 4)}-${ev.slice(4, 6)}-${ev.slice(6, 8)}` } : {}; })(),
       approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
         return (o ? "예전 인트라넷 · " : "") + ((p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : "승인 전"); })(),
-      parts: g.parts.map((p) => ({ key: p.key, name: p.key === "revenue_diff" ? (p.amount > 0 ? "장부 매출이 견적보다 많음" : "견적이 장부 매출보다 많음") : causeName.get(p.key) ?? p.key, amount: p.amount })),
-      ...(g.paidNotBooked.items.length ? { unfound: g.paidNotBooked.items.map((x) => ({ no: x.id.replace(/^pay:/, ""), amount: x.amount, why: staleWhy.get(x.id) ?? "" }) as NonNullable<ProfitGapRow["unfound"]>[number]) } : {}),
+      parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
       note: [
-        g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에서 같은 금액 줄을 못 찾은 요청 ${g.paidNotBooked.items.length}건: ${g.paidNotBooked.items.map((x) => `${x.id.replace(/^pay:/, "")}번 ${wonT(x.amount)}(요청서 금액) → ${staleWhy.get(x.id) ?? ""}`).join(" / ")}` : "",
+        g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
         g.pending.ids.length ? `승인 전 요청 ${g.pending.ids.length}건 ${wonT(g.pending.amount)}(부가세 포함 원문)` : "",
         g.ambiguous ? `장부에 있는지 못 정한 요청 ${g.ambiguous}건(같은 프로젝트·금액 원가 줄이 여럿)` : "",
       ].filter(Boolean).join(" · "),
@@ -630,16 +621,15 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 대표 승인이 끝난(= 이미 출금된) 요청 중 장부(프로젝트 코드·금액)에서 못 찾은 것: 요청·예상 출금에 넣지 않음(calc/projects.ts stalePayments).
   // 본인이 확인함으로 표시한 건은 이 점검에서 내린다(계산은 그대로: 원래도 예상 출금에 넣지 않는 건).
   // 본인이 출금 전표를 골라 준 건(출금 전표 고르기)도 내린다.
+  const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
+  const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
   // 승인 끝난 요청의 출금 전표 후보: 요청일 앞뒤 60일 안 출금 전표 중 거래처코드나 프로젝트 코드가 같은 것(금액은 달라도 보임).
   const outMoves = cashMovesAll(lines, "00000000", asOf).filter((m) => m.direction === "out");
   const staleCands = (x: (typeof stale)[number]) => { const code = reqTrade(x.id), d = x.date ?? asOf;
     return outMoves.filter((m) => Math.abs(daysBetween(d, m.date)) <= 60 && ((code && m.trades.includes(code)) || m.projects.includes(x.code))); };
-  const staleFix = new Set(stale.filter((x) => staleCands(x).length).map((x) => x.id));
-  // 손익·프로젝트의 못 찾은 요청 줄에도 같은 [짝 고르기]를 붙인다(그 자리에서 처리).
-  for (const r of profitGapOut?.rows ?? []) for (const u of r.unfound ?? []) if (staleFix.has(`pay:${u.no}`)) u.fix = `vouchers|pay:${u.no}`;
   checks.push(stale.length
     ? { status: "unknown", title: "대표 승인 끝난 지급 요청 · 장부에서 못 찾음", detail: `${stale.length}건, ${stale.reduce((a, x) => a + x.amount, 0).toLocaleString("ko-KR")}원(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${x.id.replace("pay:", "")}번 ${x.amount.toLocaleString("ko-KR")}원`).join(", ")}). 대표 승인이 끝나 이미 출금된 건이라 예상 출금에 넣지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 적힌 것입니다.`,
-        rows: stale.map((x) => ({ 번호: x.id.replace("pay:", ""), 프로젝트: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, 거래처: x.partner ?? "", 날짜: x.date ? iso(x.date) : "", "금액(원)": x.amount, "추정 원인": staleWhy.get(x.id) ?? "", ...(staleFix.has(x.id) ? { _fix: `vouchers|${x.id}` } : {}), ...seenCols(seenLabels, `stale:${x.id}`, "", `장부에서 못 찾은 승인 끝난 요청 ${x.id.replace("pay:", "")}번`, { look: true }) })) }
+        rows: stale.map((x) => ({ 번호: x.id.replace("pay:", ""), 프로젝트: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, 거래처: x.partner ?? "", 날짜: x.date ? iso(x.date) : "", "금액(원)": x.amount, ...(staleCands(x).length ? { _fix: `vouchers|${x.id}` } : {}), ...seenCols(seenLabels, `stale:${x.id}`, "", `장부에서 못 찾은 승인 끝난 요청 ${x.id.replace("pay:", "")}번`, { look: true }) })) }
     : { status: "ok", title: "대표 승인 끝난 지급 요청 · 장부에서 못 찾음", detail: "없음" });
   // 관리팀 「반려」 요청: 다시 올리는 건인지 지급하지 않는 건인지 자료로는 알 수 없어 건마다 본인이 고른다(2026-12-02 결정).
   const rejOpen = rejectedRows.filter((r) => !(`pay:${str(r.번호)}` in fx.rejected));

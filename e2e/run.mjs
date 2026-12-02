@@ -94,7 +94,6 @@ async function withExtension(vp) {
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
   await projYear(page, log, vp);
-  await gapUnfound(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -177,27 +176,6 @@ async function projYear(page, log, vp) {
     for (const c of ["071", "084", "092", "P01"]) if (!st.rows.includes(c)) problems.push(`작년 표에 ${c} 없음`);
     await page.screenshot({ path: `${OUT}proj_prev_${vp.name}.png` });
     await page.locator('#page-results button[data-pyear="cur"]').click();
-  });
-}
-
-/** 못 찾은 승인 끝난 요청(2026-12-02 사용자 지적): 오늘 할 일 손익·프로젝트에 요청 번호·요청서 금액 그대로와 추정 원인, 줄마다 [보기]로 그 자리에서 처리. */
-async function gapUnfound(page, log, vp) {
-  await step(`오늘 할 일 · ${vp.name} · 못 찾은 승인 끝난 요청`, page, log, async (problems) => {
-    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
-    await page.locator('#today-list [data-tf="손익·프로젝트"]').click(); await page.waitForTimeout(200);
-    await page.locator('#today-list [data-tsub="원가 전표 누락"]').click().catch(() => problems.push("「원가 전표 누락」 묶음이 없음")); await page.waitForTimeout(200);
-    const text = await page.locator("#today-list").innerText();
-    if (!text.includes("4번 770,000원(요청서 금액)")) problems.push("요청 번호·요청서 금액이 그대로 안 보임");
-    if (!text.includes("추정:")) problems.push("추정 원인이 안 보임");
-    if (text.includes("부가세 뺀 값)이 장부 원가에 없음")) problems.push("예전 글(잘라 만든 금액)이 남아 있음");
-    await page.screenshot({ path: `${OUT}gap_unfound_${vp.name}.png` });
-    const lk = page.locator("#today-list [data-own-act]").filter({ hasText: /^보기$/ }).filter({ visible: true }).first();
-    if (!(await lk.count())) { problems.push("[보기] 단추가 없음"); return; }
-    await lk.click(); await page.waitForTimeout(300);
-    const d = await page.evaluate(() => { const x = [...document.querySelectorAll("dialog[open]")].find((e) => visible(e)); return { hash: location.hash, open: !!x, seen: !!x && /확인함/.test(x.innerText) }; });
-    if (d.hash !== "#today" || !d.open) problems.push(`[보기] 창: ${JSON.stringify(d)}`);
-    await page.screenshot({ path: `${OUT}gap_unfound_look_${vp.name}.png` });
-    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
   });
 }
 

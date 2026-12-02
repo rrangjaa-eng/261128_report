@@ -12,9 +12,7 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
 
 /** 손익·프로젝트 묶음(이름은 짧게 — 사용자 2026-12-02 「묶음명을 간소화」). 순서 = 화면 순서. */
 export const GAP_GROUPS = ["계산서 미발행", "원가 전표 누락", "원가 초과", "매출 차이", "실행가 미입력", "입력 대기", "그 밖"] as const;
-type GapRowIn = { id: string; code: string; name: string; quote: number; budget: number; revenue: number; cost: number; event?: string; parts: { key: string; amount: number }[]; note?: string;
-  /** 대표 승인 끝났는데 장부에서 같은 금액 줄을 못 찾은 요청(번호·원문 금액 그대로). */
-  unfound?: { no: string; amount: number; why?: string; fix?: string }[] };
+type GapRowIn = { id: string; code: string; name: string; quote: number; budget: number; revenue: number; cost: number; event?: string; parts: { key: string; amount: number }[]; note?: string };
 const wn = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 /** 프로젝트 이익 차이(손익·프로젝트 화면과 같은 판정)에서 손볼 것만 원인 묶음으로. 시간이 지나면 맞는 것(행사 전·승인 전 요청·작년 자료 없음)은 뺀다.
@@ -28,15 +26,11 @@ export function gapTodos(rows: GapRowIn[], today: string): TodayItem[] {
         acts: [{ label: "프로젝트 보기", hash: `#own/proj-${r.id}`, pri: true }] });
       if (p.key === "missing_book") one("계산서 미발행", `행사 ${r.event ? md(r.event) : ""} 지남 · 장부에 매출·원가 전표 없음 · 견적 ${wn(r.quote)}`, "주의");
       else if (p.key === "revenue_not_yet" && past) one("계산서 미발행", `행사 ${md(r.event!)} 지남 · 장부 매출 0 · 견적 ${wn(r.quote)}`, "주의");
-      else if (p.key === "cost_more") one("원가 초과", `장부 원가가 실행가보다 ${wn(-p.amount)} 많음 · 장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)}`);
-      else if (p.key === "revenue_diff") one("매출 차이", `${p.amount > 0 ? "장부 매출이 견적보다" : "견적이 장부 매출보다"} ${wn(Math.abs(p.amount))} 많음 · 장부 매출 ${wn(r.revenue)} · 견적 ${wn(r.quote)}`);
+      else if (p.key === "paid_not_booked") one("원가 전표 누락", `대표 승인 끝난 지급요청 ${wn(p.amount)}(부가세 뺀 값)이 장부 원가에 없음`, "주의");
+      else if (p.key === "cost_more") one("원가 초과", `장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)} · ${wn(-p.amount)} 많음`);
+      else if (p.key === "revenue_diff") one("매출 차이", `장부 매출 ${wn(r.revenue)} · 견적 ${wn(r.quote)} · 차이 ${p.amount > 0 ? "+" : "−"}${wn(Math.abs(p.amount))}`);
       else if (p.key === "intranet_blank") one("실행가 미입력", `인트라넷 실행가 ${wn(r.budget)} · 견적 ${wn(r.quote)}`);
     }
-    // 못 찾은 요청은 요청 번호와 요청서 금액 그대로(사용자 2026-12-02). 실행가와의 차이는 알림이 아니다(예산은 어림값).
-    // 요청마다 한 줄, 점검 줄과 같은 단추로 그 자리에서 처리한다(짝 고르기·보기). 처리하면 점검과 여기서 함께 내려간다.
-    for (const u of r.unfound ?? []) out.push({ id: `gap-${r.code}-unfound-${u.no}`, kind: "손익·프로젝트", grp: "원가 전표 누락", amt: u.amount, level: "확인", title: `[${r.code}] ${r.name}`,
-      sub: `대표 승인 끝난 지급요청 ${u.no}번 ${wn(u.amount)}(요청서 금액)과 같은 금액의 장부 원가 줄을 못 찾음${u.why ? ` · 추정: ${u.why}` : ""}`,
-      acts: [...(u.fix ? [{ label: "짝 고르기", fix: u.fix, pri: true }] : []), { label: "보기", own: { act: "look" as const, key: `stale:pay:${u.no}`, sig: "" } }, { label: "프로젝트 보기", hash: `#own/proj-${r.id}` }] });
   }
   return out;
 }

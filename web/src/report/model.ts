@@ -113,9 +113,7 @@ export interface ProfitGapRow { id: string; code: string; name: string; quote: W
   /** 인트라넷 승인 단계: '승인 전' · '대표 승인(관리팀 전)'(예전 인트라넷이면 앞에 '예전 인트라넷 · '). 관리팀 승인 끝난 프로젝트는 rows 에 없다. */
   approval: string;
   /** 행사일(YYYY-MM-DD, 인트라넷). 오늘 할 일 「계산서 미발행」 판정에 쓴다(행사 지났는데 장부 매출 0). */
-  event?: string;
-  /** 대표 승인 끝났는데 장부에서 같은 금액 줄을 못 찾은 요청(번호·요청서 금액). 확인함·출금 전표를 고른 건은 없다. */
-  unfound?: { no: string; amount: Won; why?: string; /** 출금 전표 후보가 있으면 고치기 열쇠(vouchers|pay:번호). */ fix?: string }[] }
+  event?: string }
 export interface ProfitGapModel {
   /** 관리팀 승인까지 끝나 분석에서 뺀 프로젝트(수, 차이 있는 수, 인트라넷·장부 이익 합). */
   excluded: { n: number; diffN: number; iProfit: Won; bProfit: Won };
