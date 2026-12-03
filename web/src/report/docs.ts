@@ -91,7 +91,13 @@ export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.sli
 export function weekLabel(from: string): string {
   const d = new Date(`${from}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
-  return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`;
+  return `${d.getUTCFullYear()}년 ${weekName(from)}`;
+}
+/** 연도 없는 주차 이름: 「12월 1주차」(4주 표의 줄 이름, 제목과 같은 규칙). */
+export function weekName(from: string): string {
+  const d = new Date(`${from}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
+  return `${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`;
 }
 const docNo = (kind: string, d: string) => `재무-${d.replace(/-/g, "").slice(2)}-${kind}`;
 
@@ -139,7 +145,7 @@ export function paper(o: Paper): string {
     ? `<div class="attach"><span class="attach-h">붙임</span><ol>${o.attach.map((a, i) => `<li>${i + 1}. ${a.title} 1부.</li>`).join("")}</ol></div>`
     : "";
   const annex = o.attach.map((a, i) => `<section class="annex"><p class="annex-h">붙임 ${i + 1}</p><h2 class="annex-title">${a.title}</h2>${a.body}</section>`).join("");
-  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}">
+  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}${o.kind === "주간" ? " kdoc-week" : ""}">
 ${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(o.kind, m.asOf)}${m.sample ? " (시안·가짜 숫자)" : ""}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>
@@ -251,7 +257,6 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
 
 /** "2026-11" → "2026-11-30" */
 const monthEnd = (mo: string) => new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5, 7), 0)).toISOString().slice(0, 10);
-const WEEK = ["이번 주", "다음 주", "3주째", "4주째"];
 /** 지난 예상과 실제 한 줄(사용자 2026-12-02 승인, 제안 18): 지난 예상이 얼마나 맞았는지 대표가 함께 본다. 기록이 없으면 내지 않는다. */
 export function fcLine(m: ReportModel): string {
   const f = m.fcCheck;
@@ -268,8 +273,8 @@ function fourWeeks(m: ReportModel, pj: Projection) {
     series: [{ label: "확정 잔액", values: pj.days.map((d) => d.bal) }, ...(hasExp ? [{ label: "예상까지 넣으면", values: pj.days.map((d) => d.balExp) }] : [])],
     floor: m.minCash ? { value: m.minCash, label: `최소 보유현금 ${short(m.minCash)}` } : undefined,
     low: lowI >= 0 ? { i: lowI, text: `가장 적음 ${md(pj.low.date)} ${short(pj.low.balance)}` } : undefined });
-  const wk = (w: { from: string; to: string }, i: number) => `<td>${WEEK[i] ?? `${i + 1}주째`} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
-  return chart + grid(["기간", "입금 예정|n", "출금 예정|n", "주말 잔액|n"], pj.weeks.map((w, i) => `<tr>${wk(w, i)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
+  const wk = (w: { from: string; to: string }) => `<td>${weekName(w.from)} <span class="nowrap">(${md(w.from)}~${md(w.to)})</span></td>`;
+  return chart + grid(["기간", "입금 예정|n", "출금 예정|n", "주말 잔액|n"], pj.weeks.map((w, i) => `<tr>${wk(w)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
     (fcLine(m) ? remark(fcLine(m)) : "");
 }
 
@@ -332,10 +337,14 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const end4 = lastOf(pj.weeks);
   const sp = spare(m, pj.low.balance);
   const late30 = od.filter((r) => r.daysLate >= 30).length;
+  // 출금 후 남는 잔액: 금요일 그날 자금계획 입출금과 출금 예정까지 뺀 잔액(확정분). 금요일이 4주 밖이면 현재 잔액 − 출금 예정.
+  const afterPay = pj.days.find((d) => d.date === m.fourWeeks.payDate)?.bal ?? m.fourWeeks.opening - pj.payTotal;
   return paper({ m, kind: "주간", title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
     gist: qTable([
+      { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${pays.length}건.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
+      { q: `출금 후 남는 잔액(${md(m.fourWeeks.payDate)})`, a: "", amt: `<b>${eok(afterPay)}</b>` },
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }, m.fourWeeks.expected.length ? { when: `날(${md(pj.lowExp.date)})`, bal: pj.lowExp.balance } : null), amt: figE("fw-low", Math.min(pj.low.balance, m.fourWeeks.expected.length ? pj.lowExp.balance : Infinity)) },
       { q: "연체 매출채권", a: od.length ? `${od.length}건.${late30 ? ` ${late30}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },

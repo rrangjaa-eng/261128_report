@@ -99,3 +99,15 @@
 .kdoc-title { margin-bottom: 4px; }
 .kdoc .grid tfoot th { text-align: left; }
 
+
+/* 대표 주간: 보고 요약·1.·2.·3. 항목 사이 여백 줄이기(사용자 2026-12-03, 인쇄 쪽수 줄이기) */
+.kdoc-week .gist-sec.gist-box { margin: 14px 0 4px; }
+.kdoc-week .item > h2 { margin: 18px 0 8px; }
+.kdoc-week .sub-item { margin: 8px 0; }
+@media print {
+  .kdoc-week .gist-sec.gist-box { margin: 8px 0 2px; }
+  .kdoc-week .item { margin-top: 0; }
+  .kdoc-week .item > h2 { margin: 10px 0 4px; padding-bottom: 3px; }
+  .kdoc-week .sub-item { margin: 4px 0; }
+  .kdoc-week .chart { margin: 4px 0; }
+}

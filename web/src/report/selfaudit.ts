@@ -72,8 +72,9 @@ ok(A, "숫자 아닌 값 없음", !m.accounts.some((a) => bad(a.balance)));
 ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.opening, S(m.accounts.map((a) => a.balance))), fmt(m.fourWeeks.opening));
 {
   const w = m.fourWeeks.weeks; let cont = w.length === 4;
-  for (let i = 0; i < w.length; i++) { const f = new Date(w[i].from), t = new Date(w[i].to); if ((+t - +f) / 864e5 !== 6) cont = false; if (i && (+f - +new Date(w[i - 1].to)) / 864e5 !== 1) cont = false; }
-  ok("본인·자금 / 4주 전망", "주 4개, 7일씩, 빈틈·겹침 없음", cont, w.map((x) => `${x.from}~${x.to}`).join(" "));
+  // 달력 주(월~일): 모든 주는 일요일에 끝나고, 첫 주 뒤로는 월요일에 시작해 7일(첫 주는 장부일 다음 날부터라 짧을 수 있음).
+  for (let i = 0; i < w.length; i++) { const f = new Date(w[i].from), t = new Date(w[i].to); if (t.getUTCDay() !== 0) cont = false; if (i && ((+t - +f) / 864e5 !== 6 || f.getUTCDay() !== 1)) cont = false; if (i && (+f - +new Date(w[i - 1].to)) / 864e5 !== 1) cont = false; }
+  ok("본인·자금 / 4주 전망", "달력 주 4개(월~일), 빈틈·겹침 없음", cont, w.map((x) => `${x.from}~${x.to}`).join(" "));
   const end = w.at(-1)!.to, start = w[0].from;
   ok("본인·자금 / 4주 전망", "날마다 들고 남이 4주 안(기간 경계)", m.fourWeeks.flows.every((f) => f.date >= start && f.date <= end), `${m.fourWeeks.flows.length}일`);
   const plan = m.fourWeeks.plan ?? [];

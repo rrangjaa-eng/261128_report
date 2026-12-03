@@ -188,19 +188,24 @@ export interface WeekForecast {
   past: CashEvent[];
 }
 
-/** 장부일 다음 날부터 28일. 자금계획(plan) + 본인이 체크한 지급 요청(extra)만. */
+/** 장부일 다음 날부터 달력 주(월~일) 4개: 첫 주는 장부일 다음 날~그 주 일요일, 다음 3주는 월~일.
+ *  보고서 제목의 주차(그 주 목요일이 든 달의 몇째 주)와 같은 주로 나눈다(사용자 2026-12-03). 자금계획(plan) + 본인이 체크한 지급 요청(extra)만. */
 export function forecastWeeks(inp: { start: StartingCash; plan: CashEvent[]; extra: CashEvent[]; expected?: CashEvent[] }): WeekForecast {
-  const from = addDays(inp.start.asOf, 1), to = addDays(inp.start.asOf, 28);
+  const from = addDays(inp.start.asOf, 1);
+  const dow = new Date(Date.UTC(+from.slice(0, 4), +from.slice(4, 6) - 1, +from.slice(6, 8))).getUTCDay();   // 0=일
+  const firstLen = dow === 0 ? 1 : 8 - dow;   // 첫 주 남은 날(그 주 일요일까지)
+  const to = addDays(from, firstLen + 21 - 1);
   const all = [...inp.plan, ...inp.extra];
   const days = simulate(inp.start.balance, all, from, to);
+  const cuts = [0, firstLen, firstLen + 7, firstLen + 14, firstLen + 21];
   const weeks = [0, 1, 2, 3].map((w) => {
-    const ds = days.slice(w * 7, w * 7 + 7);
+    const ds = days.slice(cuts[w]!, cuts[w + 1]!), last = ds[ds.length - 1]!;
     return {
-      from: ds[0]!.date, to: ds[6]!.date,
+      from: ds[0]!.date, to: last.date,
       inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0),
-      endBalance: ds[6]!.balance,
-      expectedOut: sumExpected(inp.expected, ds[0]!.date, ds[6]!.date),
-      expectedIn: sumExpected(inp.expected, ds[0]!.date, ds[6]!.date, "in"),
+      endBalance: last.balance,
+      expectedOut: sumExpected(inp.expected, ds[0]!.date, last.date),
+      expectedIn: sumExpected(inp.expected, ds[0]!.date, last.date, "in"),
     };
   });
   const expected = (inp.expected ?? []).filter((e) => e.date >= from && e.date <= to);
