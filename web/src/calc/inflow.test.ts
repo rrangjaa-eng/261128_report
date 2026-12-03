@@ -53,7 +53,7 @@ describe("expectedInflows (들어올 돈 예상)", () => {
     const start = startingCash([{ cd_acctit: "10100", llp: "100", rrp: "0" }], "20261130", [], "20261130");
     const f = forecastWeeks({ start, plan, extra: [], expected: r.events });
     expect(f.weeks[0]!.expectedIn).toBe(900);
-    expect(f.weeks[1]!.expectedIn).toBe(1_000); // 12-14 는 둘째 주(12-08~12-14)
+    expect(f.weeks[2]!.expectedIn).toBe(1_000); // 12-14 는 달력 셋째 주(12-14~12-20, 첫 주는 12-01~12-06)
     expect(f.weeks[1]!.endBalance).toBe(1_800); // 12-10·12-11 자금계획 입금 700·1,000 은 확정
   });
 });

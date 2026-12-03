@@ -268,7 +268,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const unplannedRequests = pickReq.map((q) => toRequest(q.payId)).filter((q): q is PaymentRequest => !!q);
 
   const flowsBy = new Map<string, { in: number; out: number }>();
-  const end4 = addDays(asOf, 28);
+  const end4 = fw.weeks[3]!.to;   // 4주(달력 주) 끝날
   for (const p of plan.items) {
     if (p.date <= asOf || p.date > end4) continue;
     if (p.direction === "out" && p.date === payDate) continue; // 금요일 출금은 payouts 로

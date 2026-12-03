@@ -3,7 +3,7 @@
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
-import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, pjT, clT } from "./docs";
+import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT } from "./docs";
 import { expectedCarry, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
@@ -176,8 +176,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   }) : [];
   if (payTotal) rows.push({ date: fw.payDate, kind: "나감", label: `${day(fw.payDate)} 출금 ${pays.length}건`, src: "1항 합계", amount: payTotal });
   const r = runCash(fw.opening, rows, fw.weeks);
-  const W = ["이번 주", "다음 주", "3주째", "4주째"];
-  const tbl = r.spans.map((s, i) => cashTable(s, `${W[i] ?? `${i + 1}주째`} (${md(s.from)}~${md(s.to)})`, `fw-w${i}`, i === 0)).join("");
+  const tbl = r.spans.map((s, i) => cashTable(s, `${weekName(s.from)} (${md(s.from)}~${md(s.to)})`, `fw-w${i}`, i === 0)).join("");
   // 다. 예상(잔액에 넣지 않음)
   const taken = new Set(pays.map((p) => `req_${p.id}`));
   const exp: CashRow[] = fw.expected.filter((e) => !taken.has(e.id)).map((e) => ({ date: e.date, kind: e.kind, label: e.label, src: "예상", amount: e.amount }));
