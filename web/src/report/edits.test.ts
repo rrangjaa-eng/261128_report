@@ -235,3 +235,18 @@ describe("묶은 출금(같은 자금항목 3건 이상)도 고칠 수 있다", 
     expect(h2).toContain("25만");
   });
 });
+
+describe("묶은 출금 줄의 이름·내용을 고친다", () => {
+  it("고친 이름·내용이 묶음 줄에 나오고 고침 표시가 붙는다", () => {
+    const m = model();
+    const base = m.payouts[0]!;
+    m.payouts = [...m.payouts, ...[1, 2, 3].map((i) => ({ ...base, id: `w${i}`, client: `직원${i}`, amount: 100_000, request: null, checked: true, key: `plan:00000009${i}-2026120300`, item: "114", itemName: "복리후생비" }))];
+    expect(renderCeoWeek(m, { added: new Set() })).toContain(`class="payg-sum" data-edit="payg|114"`);
+    const e = setRow(m, {}, "payg", "114", { name: "12월 복지포인트", what: "직원 3명 복지포인트" }, now);
+    const h = renderCeoWeek(applyEdits(m, e), { added: new Set() });
+    expect(h).toContain("12월 복지포인트");
+    expect(h).toContain("직원 3명 복지포인트");
+    expect(h).not.toContain("복리후생비 3건");
+    expect(Object.keys(readEdits(JSON.parse(JSON.stringify(e))))).toHaveLength(2);
+  });
+});

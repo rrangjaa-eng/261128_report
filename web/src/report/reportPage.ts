@@ -127,7 +127,7 @@ export function accuracyNote(m: ReportModel, log: FcLog): string {
 /** 「고친 것」 목록(화면에만): 보고서 위 [고친 것 N] 단추로 여는 오른쪽 서랍. 한 칸에 한 줄, 같은 보고 줄은 묶고,
  *  손볼 것(원자료 바뀜·자료에 없음)을 먼저. 서랍보다 길면 서랍 안에서만 구른다(머리줄 고정). 2026-12-02 사용자 「한 페이지에 다 들어오게」. */
 const STATE_ORDER: Record<string, number> = { "자료에 없음": 0, "원자료 바뀜": 1, "적용": 2 };
-const KIND_ORDER: EditKind[] = ["pay", "req", "ar", "inv", "proj"];
+const KIND_ORDER: EditKind[] = ["pay", "payg", "req", "ar", "inv", "proj"];
 export function editsList(base: ReportModel, edits: Edits, open = false): string {
   const st = editStatus(base, edits);
   if (!st.length) return "";
