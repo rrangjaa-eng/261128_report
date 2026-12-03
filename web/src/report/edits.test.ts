@@ -220,3 +220,18 @@ describe("월간 보고 올해 비용", () => {
     expect(r.noCost.map((p) => p.id)).toContain("zero");
   });
 });
+
+describe("묶은 출금(같은 자금항목 3건 이상)도 고칠 수 있다", () => {
+  it("묶음 줄 밑에 건별 줄을 열쇠와 함께 넣고, 한 건을 고치면 묶음 합계와 고침 표시가 따라간다", () => {
+    const m = model();
+    const base = m.payouts[0]!;
+    m.payouts = [...m.payouts, ...[1, 2, 3].map((i) => ({ ...base, id: `w${i}`, client: `직원${i}`, amount: 100_000, request: null, checked: true, key: `plan:00000009${i}-2026120300`, item: "114", itemName: "복리후생비" }))];
+    const h = renderCeoWeek(m, { added: new Set() });
+    expect(h).toContain(`class="payg-sum"`);
+    for (const i of [1, 2, 3]) expect(h).toContain(`class="payg-item" data-edit="pay|plan:00000009${i}-2026120300"`);
+    const m2 = applyEdits(m, setRow(m, {}, "pay", "plan:000000091-2026120300", { amount: 50_000 }, now));
+    const h2 = renderCeoWeek(m2, { added: new Set() });
+    expect(h2).toMatch(/묶음\(지급요청서 없음\)<sup class="ed no-print">고침<\/sup>/);
+    expect(h2).toContain("25만");
+  });
+});

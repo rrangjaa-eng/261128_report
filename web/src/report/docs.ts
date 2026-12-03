@@ -223,26 +223,34 @@ const anyPending = (m: ReportModel) => [m.monthSales, m.lastMonth, m.profit.mont
 function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   // 지급요청서가 없고 같은 자금항목(위하고 자금항목 코드)인 줄이 3건 이상이면 한 줄로 묶는다(예: 직원별 10만 원 8줄). 내역은 본인 확인표.
+  // 고치기 때는 묶음 줄 대신 건별 줄을 펼쳐 한 건씩 고친다(사용자 2026-12-03 「복리후생비 8건은 왜 수정이 안 되는데」). 인쇄·보기는 묶음 줄.
   const groups = payGroups(pays);
   const grouped = (p: Payout) => !p.request && !!p.item && groups.has(p.item);
   const done = new Set<string>();
   const rows: string[] = [];
+  /** 건별 한 줄. inGroup: 묶음 안 줄(고치기 때만 보임, 숫자는 묶음 줄이 이미 셈). */
+  const one = (p: Payout, inGroup = false) => {
+    const q = p.request, pr = p.project !== undefined ? p.project : q?.project ?? null;
+    const known = pr && m.projects.some((x) => x.id === pr.code);   // 프로젝트 코드로만 잇는다
+    const what = p.what !== undefined ? p.what : q ? [q.item, q.detail].filter(Boolean).join(" · ") : inGroup ? p.itemName ?? "" : "";
+    // 자금계획에 없던 요청은 요청 번호(=id), 자금계획 출금은 원 전표 열쇠로 고친다.
+    const isReq = m.unplannedRequests.some((x) => x.id === p.id);
+    const [kind, key]: [EditKind, string | null | undefined] = isReq ? ["req", p.id] : ["pay", p.key];
+    const proj = m.projects.find((x) => x.id === pr?.code)?.name ?? pr?.name ?? "";
+    const amt = inGroup ? ref(payRef(m, p.id), eok(p.amount)) : figE(payRef(m, p.id), p.amount);
+    return `<tr${inGroup ? ` class="payg-item"` : ""}${edRow(kind, key)}><td class="cl" title="${esc(p.client)}"><span class="cl-t">${ref(payRef(m, p.id), esc(p.client))}</span></td>${pnoCell(pr?.code)}<td class="pj"${proj ? ` title="${esc(proj)}"` : ""}>${pr && proj ? `<span class="pj-t">${known ? ref(`proj-${pr.code}`, esc(proj)) : esc(proj)}</span>` : ""}${edTag(m, kind, key, "project")}</td><td>${esc(what)}${edTag(m, kind, key, "what")}</td>${n(amt + edTag(m, kind, key, "amount"))}</tr>`;
+  };
   for (const p of pays) {
     if (grouped(p)) {
       if (done.has(p.item!)) continue;
       done.add(p.item!);
       const g = groups.get(p.item!)!;
-      rows.push(`<tr><td class="cl" title="${esc(p.itemName || "같은 자금항목")} ${g.length}건"><span class="cl-t">${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</span></td><td class="pno-c"></td><td class="pj"></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
+      const tag = g.some((x) => edTag(m, "pay", x.key, "project", "what", "amount")) ? `<sup class="ed no-print">고침</sup>` : "";
+      rows.push(`<tr class="payg-sum"><td class="cl" title="${esc(p.itemName || "같은 자금항목")} ${g.length}건"><span class="cl-t">${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</span></td><td class="pno-c"></td><td class="pj"></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)${tag}</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
+      for (const x of g) rows.push(one(x, true));
       continue;
     }
-    const q = p.request, pr = p.project !== undefined ? p.project : q?.project ?? null;
-    const known = pr && m.projects.some((x) => x.id === pr.code);   // 프로젝트 코드로만 잇는다
-    const what = p.what !== undefined ? p.what : q ? [q.item, q.detail].filter(Boolean).join(" · ") : "";
-    // 자금계획에 없던 요청은 요청 번호(=id), 자금계획 출금은 원 전표 열쇠로 고친다.
-    const isReq = m.unplannedRequests.some((x) => x.id === p.id);
-    const [kind, key]: [EditKind, string | null | undefined] = isReq ? ["req", p.id] : ["pay", p.key];
-    const proj = m.projects.find((x) => x.id === pr?.code)?.name ?? pr?.name ?? "";
-    rows.push(`<tr${edRow(kind, key)}><td class="cl" title="${esc(p.client)}"><span class="cl-t">${ref(payRef(m, p.id), esc(p.client))}</span></td>${pnoCell(pr?.code)}<td class="pj"${proj ? ` title="${esc(proj)}"` : ""}>${pr && proj ? `<span class="pj-t">${known ? ref(`proj-${pr.code}`, esc(proj)) : esc(proj)}</span>` : ""}${edTag(m, kind, key, "project")}</td><td>${esc(what)}${edTag(m, kind, key, "what")}</td>${n(figE(payRef(m, p.id), p.amount) + edTag(m, kind, key, "amount"))}</tr>`);
+    rows.push(one(p));
   }
   // 합계를 표 맨 위(머리 바로 아래)에: 총 출금액이 먼저 보이고, 인쇄로 여러 쪽에 걸쳐도 첫 쪽 위에 있다(사용자 2026-12-02).
   const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`;
