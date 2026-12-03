@@ -347,14 +347,11 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const end4 = lastOf(pj.weeks);
   const sp = spare(m, pj.low.balance);
   const late30 = od.filter((r) => r.daysLate >= 30).length;
-  // 출금 후 남는 잔액: 금요일 그날 자금계획 입출금과 출금 예정까지 뺀 잔액(확정분). 금요일이 4주 밖이면 현재 잔액 − 출금 예정.
-  const afterPay = pj.days.find((d) => d.date === m.fourWeeks.payDate)?.bal ?? m.fourWeeks.opening - pj.payTotal;
   return paper({ m, kind: "주간", title: `${weekLabel(m.fourWeeks.weeks[0].from)} 주간 자금 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(m.fourWeeks.weeks[0].from)} ~ ${dot(end4.to)} (4주)`,
     gist: qTable([
-      { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${pays.length}건.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
-      { q: `출금 후 남는 잔액(${md(m.fourWeeks.payDate)})`, a: "", amt: `<b>${eok(afterPay)}</b>` },
+      { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }, m.fourWeeks.expected.length ? { when: `날(${md(pj.lowExp.date)})`, bal: pj.lowExp.balance } : null), amt: figE("fw-low", Math.min(pj.low.balance, m.fourWeeks.expected.length ? pj.lowExp.balance : Infinity)) },
       { q: "연체 매출채권", a: od.length ? `${od.length}건.${late30 ? ` ${late30}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },
