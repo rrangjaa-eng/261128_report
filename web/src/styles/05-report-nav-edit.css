@@ -20,12 +20,11 @@
 .report-edit-tip { margin: 0 0 10px; }
 .report-doc.editing tr[data-edit] { outline: 1px dashed #1f2731; outline-offset: -2px; cursor: pointer; }
 .report-doc.editing tr[data-edit]:hover td { background: #eef1f4; }
-/* 묶은 출금(같은 자금항목 3건 이상): 보기·인쇄는 묶음 줄, 고치기 때는 건별 줄(2026-12-03). */
+/* 묶은 출금(같은 자금항목 3건 이상): 보기·인쇄는 묶음 줄, 고치기 때는 묶음 줄(이름·내용 고침) 밑에 건별 줄(2026-12-03). */
 .report-doc tr.payg-item { display: none; }
 .report-doc.editing tr.payg-item { display: table-row; }
-.report-doc.editing tr.payg-sum { display: none; }
 .report-doc.editing tr.payg-item td.cl { padding-left: 14px; }
-@media print { .report-doc.editing tr.payg-item { display: none; } .report-doc.editing tr.payg-sum { display: table-row; } }
+@media print { .report-doc.editing tr.payg-item { display: none; } }
 .report-doc sup.ed { font-size: 10px; font-weight: 600; color: var(--warn); margin-left: 3px; }
 .report-edits { margin-top: 16px; padding: 16px; background: #fff; border: 1px solid #d5dae0; border-radius: 6px; }
 .report-edits h2 { font-size: 15px; margin: 0 0 8px; }

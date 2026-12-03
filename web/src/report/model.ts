@@ -212,6 +212,8 @@ export interface ReportModel {
   expectedAll?: ExpectedItem[];
   /** 대표 보고에서 고친 칸("종류|열쇠|칸"). 화면에서 표시만 한다. */
   edited?: Set<string>;
+  /** 대표 보고에서 고친 묶은 출금 줄의 이름·내용(자금항목 코드 → 고친 글). 없으면 기본 문구. */
+  groupLabels?: Record<string, { name?: string; what?: string }>;
   /** 6개월 전망(sixMonths)에 넣은 입출금 건별. 달별 합 = sixMonths 의 들어올·나갈 돈. */
   forecastLines?: ForecastLine[];
   /** 작년 손익(작년 분개장, 결산 대체 전표를 뺀 장부 값). same = 작년 1월~올해와 같은 달까지. 작년 분개장이 없으면 null. */

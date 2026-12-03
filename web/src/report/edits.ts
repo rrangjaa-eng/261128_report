@@ -5,7 +5,7 @@
 // 합계·잔액·판단은 고친 줄로 다시 계산된다(derive 가 모델에서 계산하므로). 합계 자체는 고치지 않는다.
 import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
 
-export type EditKind = "pay" | "req" | "ar" | "inv" | "proj";
+export type EditKind = "pay" | "payg" | "req" | "ar" | "inv" | "proj";
 export type Val = string | number | boolean | null;
 export interface Edit { kind: EditKind; key: string; field: string; value: Val; /** 고칠 때의 원자료 값 */ orig: Val; at: string }
 export type Edits = Record<string, Edit>;
@@ -19,6 +19,8 @@ export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
   pay: { title: "금요일 출금", fields: [
     { field: "project", label: "프로젝트", type: "project" }, { field: "what", label: "내용", type: "text" },
     { field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
+  payg: { title: "금요일 출금(같은 항목 묶음)", fields: [
+    { field: "name", label: "이름(거래처 칸)", type: "text" }, { field: "what", label: "내용", type: "text" }] },
   req: { title: "금요일 출금(자금계획에 없던 요청)", fields: [
     { field: "project", label: "프로젝트", type: "project" }, { field: "what", label: "내용", type: "text" },
     { field: "amount", label: "금액", type: "won" }] },
@@ -35,12 +37,23 @@ export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
 const one = (s: string) => s.replace(/\s+/g, " ").trim();
 const payWhat = (q: PaymentRequest | null) => (q ? one([q.item, q.detail].filter(Boolean).join(" · ")) : "");
 
+/** 묶은 출금(요청서 없는 같은 자금항목) 줄의 기본 이름·내용. 대표 주간 표와 고치기가 같은 글을 쓴다. */
+export const paygName = (itemName: string, n: number) => `${itemName} ${n}건`;
+export const paygWhat = (n: number) => `자금계획 같은 항목 ${n}건을 묶음(지급요청서 없음)`;
+const paygOf = (m: ReportModel, item: string) => m.payouts.filter((p) => p.checked && !p.request && p.item === item);
+
 /** 원자료(고치기 전 모델)에서 그 줄의 칸 값과 줄 이름. 줄이 없으면 null. */
 export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: string; values: Record<string, Val> } | null {
   switch (kind) {
     case "pay": {
       const p = m.payouts.find((x) => x.key === key);
       return p ? { label: p.client, values: { project: p.request?.project?.code ?? "", what: payWhat(p.request), amount: p.amount, drop: false } } : null;
+    }
+    case "payg": {
+      const g = paygOf(m, key);
+      if (!g.length) return null;
+      const nm = g[0]!.itemName || "같은 자금항목";
+      return { label: nm, values: { name: paygName(nm, g.length), what: paygWhat(g.length) } };
     }
     case "req": {
       const q = m.unplannedRequests.find((x) => x.id === key);
@@ -106,6 +119,11 @@ export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
       ...(has(o, "what") ? { what: String(o.what ?? "") } : {}),
     };
   });
+  const groupLabels: Record<string, { name?: string; what?: string }> = {};
+  for (const [, e] of list) if (e.kind === "payg" && (e.field === "name" || e.field === "what") && typeof e.value === "string" && e.value.trim()) {
+    (groupLabels[e.key] ??= {})[e.field] = e.value.trim();
+    edited.add(editId("payg", e.key, e.field));
+  }
   const unplannedRequests: PaymentRequest[] = m.unplannedRequests.map((q) => {
     const o = by("req", q.id);
     if (!Object.keys(o).length) return q;
@@ -144,7 +162,7 @@ export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
       done: has(o, "done") ? o.done === true : p.done,
     };
   });
-  return { ...m, payouts, unplannedRequests, overdue, monthSales: { ...m.monthSales, invoicesDue }, projects, edited };
+  return { ...m, payouts, unplannedRequests, overdue, monthSales: { ...m.monthSales, invoicesDue }, projects, edited, groupLabels };
 }
 
 /** 한 줄의 고친 값을 바꾼다. 원자료와 같은 값으로 바꾸면 고친 것에서 뺀다(되돌리기). */

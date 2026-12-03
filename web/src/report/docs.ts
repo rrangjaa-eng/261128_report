@@ -4,7 +4,7 @@
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { expectedCarry, hasBudget, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, sum, topBottomProfit, withExpected, type Projection } from "./derive";
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, won } from "./format";
-import { editId, type EditKind } from "./edits";
+import { editId, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short } from "./charts";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
@@ -251,8 +251,10 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
       if (done.has(p.item!)) continue;
       done.add(p.item!);
       const g = groups.get(p.item!)!;
+      const lab = m.groupLabels?.[p.item!] ?? {};
+      const nm = lab.name ?? paygName(p.itemName || "같은 자금항목", g.length), wt = lab.what ?? paygWhat(g.length);
       const tag = g.some((x) => edTag(m, "pay", x.key, "project", "what", "amount")) ? `<sup class="ed no-print">고침</sup>` : "";
-      rows.push(`<tr class="payg-sum"><td class="cl" title="${esc(p.itemName || "같은 자금항목")} ${g.length}건"><span class="cl-t">${ref("pay-h", `${esc(p.itemName || "같은 자금항목")} ${g.length}건`)}</span></td><td class="pno-c"></td><td class="pj"></td><td>자금계획 같은 항목 ${g.length}건을 묶음(지급요청서 없음)${tag}</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
+      rows.push(`<tr class="payg-sum"${edRow("payg", p.item)}><td class="cl" title="${esc(nm)}"><span class="cl-t">${ref("pay-h", esc(nm))}</span>${edTag(m, "payg", p.item, "name")}</td><td class="pno-c"></td><td class="pj"></td><td>${esc(wt)}${edTag(m, "payg", p.item, "what")}${tag}</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
       for (const x of g) rows.push(one(x, true));
       continue;
     }
