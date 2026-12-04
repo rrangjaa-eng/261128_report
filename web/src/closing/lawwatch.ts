@@ -189,8 +189,9 @@ export function flagsOf(store: WatchStore | undefined, year: number): Flags {
     if (!it) continue;
     for (const k of w.keys) {
       const tm = it.tmiss?.[k];
-      if (it.miss[k]) out[k] = { year, since: it.miss[k]!, why: tm ? `표의 값 ${tm}이(가) 조문(법률·시행령·시행규칙)에 안 보임` : "지금 값이 조문에 안 보임" };
-      else if (it.changedAt) out[k] = { year, since: it.changedAt, why: "조문이 바뀜" };
+      const changed = it.changedAt ? { changed: it.changedAt } : {};
+      if (it.miss[k]) out[k] = { year, since: it.miss[k]!, why: tm ? `표의 값 ${tm}이(가) 조문(법률·시행령·시행규칙)에 안 보임` : "지금 값이 조문에 안 보임", ...changed };
+      else if (it.changedAt) out[k] = { year, since: it.changedAt, why: "조문이 바뀜", ...changed };
     }
   }
   // 계산표는 코드에 적은 값이라, 그해 조문과 대조하기 전에는 「자료확인」이라 하지 않는다.
