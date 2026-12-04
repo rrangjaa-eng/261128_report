@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { profitGap, gapSummary } from "./profitgap";
+import { profitGap, gapSummary, gapScope } from "./profitgap";
 import type { ProjectResult, ProjectResults } from "./projects";
 
 const P = (code: string, o: { quote: number | null; budget: number | null; rev: number; cost: number; lines?: number; pending?: number; old?: boolean }): ProjectResult => ({
@@ -62,4 +62,25 @@ describe("프로젝트 이익 차이: 원인별 금액을 더하면 차이", () 
     const g = profitGap(R([P("A", { quote: 15, budget: 10, rev: 14, cost: 6 }), P("D", { quote: 15, budget: 10, rev: 15, cost: 12 })]), opt({}));
     expect(gapSummary(g).reduce((s, c) => s + c.amount, 0)).toBe(g.rows.reduce((s, r) => s + r.diff, 0));
   });
+});
+
+describe("원인별 대상 프로젝트(사용자 2026-12-04)", () => {
+  const row = (code: string, parts: [string, number][]) => ({ code, diff: parts.reduce((s, p) => s + p[1], 0), parts: parts.map(([key, amount]) => ({ key: key as never, amount })) });
+  const st: Record<string, { lead: boolean; mgmt: boolean }> = { A: { lead: false, mgmt: false }, B: { lead: true, mgmt: false }, C: { lead: true, mgmt: true }, D: { lead: true, mgmt: true } };
+  const { kept, excluded } = gapScope([
+    row("A", [["revenue_diff", 100], ["cost_more", -30], ["paid_not_booked", 20]]),
+    row("B", [["revenue_diff", 50], ["cost_more", -10]]),
+    row("C", [["revenue_diff", 40], ["cost_more", -5]]),
+    row("D", [["revenue_diff", 40]]),
+  ], (c) => st[c]!);
+  const by = new Map(kept.map((r) => [r.code, r]));
+  it("팀장 승인 전: 원가 두 원인은 빼서 「팀장 승인 전」 한 줄로, 나머지 원인은 그대로", () => {
+    expect(by.get("A")!.parts).toEqual([{ key: "revenue_diff", amount: 100 }, { key: "out_lead", amount: -10 }]);
+  });
+  it("팀장 승인·관리팀 전: 모든 원인 그대로", () => { expect(by.get("B")!.parts.map((p) => p.key)).toEqual(["revenue_diff", "cost_more"]); });
+  it("관리팀 승인 끝: 원가 두 원인만 남기고 나머지는 「관리팀 승인 끝」 한 줄로, 원가 두 원인이 없으면 뺌", () => {
+    expect(by.get("C")!.parts).toEqual([{ key: "cost_more", amount: -5 }, { key: "out_mgmt", amount: 40 }]);
+    expect(excluded.map((r) => r.code)).toEqual(["D"]);
+  });
+  it("줄마다 원인별 합 = 차이", () => { for (const r of kept) expect(r.parts.reduce((s, p) => s + p.amount, 0)).toBe(r.diff); });
 });

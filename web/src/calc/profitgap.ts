@@ -7,7 +7,12 @@ import type { ProjectResults } from "./projects";
 export type GapCause =
   | "prior_missing" | "before" | "missing_book" | "intranet_blank"
   | "revenue_not_yet" | "revenue_diff"
-  | "paid_not_booked" | "pending" | "cost_less" | "cost_more";
+  | "paid_not_booked" | "pending" | "cost_less" | "cost_more"
+  | "out_lead" | "out_mgmt";
+
+/** 원인별 대상 프로젝트(사용자 2026-12-04): 이 두 원인은 인트라넷 팀장 승인된 프로젝트만, 나머지 원인은 관리팀 승인 전 프로젝트 전부.
+ *  대상이 아닌 원인 금액은 지우지 않고 out_lead·out_mgmt 한 줄로 모아 원인별 합 = 차이를 지킨다(gapScope). */
+export const LEAD_ONLY_CAUSES: ReadonlySet<GapCause> = new Set<GapCause>(["paid_not_booked", "cost_more"]);
 
 /** 원인 이름 · 장부를 다 정리한 뒤에도 남는지 · 할 일. 순서 = 표의 줄 순서. */
 export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: string }[] = [
@@ -25,6 +30,8 @@ export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: str
     todo: "아직 안 들어온 증빙, 프로젝트를 안 넣은 원가 전표, 카드 사용분 부가세(실행가엔 포함, 장부엔 뺌), 또는 실행가보다 덜 쓴 금액" },
   { key: "cost_more", name: "장부 원가가 실행가보다 많음", stays: "마감 뒤에도 남음",
     todo: "실행가에 없는 지출(추가 비용), 또는 다른 프로젝트 원가가 이 코드로 들어감. 실행가를 고치거나 전표 프로젝트를 고침" },
+  { key: "out_lead", name: "팀장 승인 전 · 원가 차이는 안 봄", stays: "대상 아님", todo: "팀장 승인 뒤 원가 차이를 봄" },
+  { key: "out_mgmt", name: "관리팀 승인 끝 · 원가 밖 차이는 안 봄", stays: "대상 아님", todo: "정산이 끝나 원가 두 원인만 봄" },
 ];
 
 export interface GapRow {
@@ -95,6 +102,24 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
   rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.code.localeCompare(b.code));
   const balanced = rows.every((x) => Math.abs(x.parts.reduce((s, p) => s + p.amount, 0) - x.diff) < 1);
   return { rows, uncompared, unassigned: { revenue: r0(res.unassigned.revenue), cost: r0(res.unassigned.cost), lines: res.unassigned.evidence.length }, balanced };
+}
+
+/**
+ * 원인별 대상 프로젝트 나누기(사용자 2026-12-04). lead: 팀장 승인됨, mgmt: 관리팀 승인 끝(정산 끝).
+ * 원인 p 는 LEAD_ONLY_CAUSES 면 lead 일 때만, 나머지는 !mgmt 일 때만 대상. 대상인 원인이 하나도 없고 mgmt 인 줄은 뺀다(excluded).
+ * 남긴 줄에서 대상 아닌 원인 금액은 out_lead(팀장 승인 전)·out_mgmt(관리팀 승인 끝) 한 줄로 모아 합 = 차이를 지킨다.
+ */
+export function gapScope<R extends { code: string; parts: { key: GapCause; amount: number }[] }>(rows: R[], st: (code: string) => { lead: boolean; mgmt: boolean }): { kept: R[]; excluded: R[] } {
+  const kept: R[] = [], excluded: R[] = [];
+  for (const r of rows) {
+    const { lead, mgmt } = st(r.code);
+    const inScope = (k: GapCause) => (LEAD_ONLY_CAUSES.has(k) ? lead : !mgmt);
+    const ins = r.parts.filter((p) => inScope(p.key)), outs = r.parts.filter((p) => !inScope(p.key));
+    if (mgmt && !ins.length) { excluded.push(r); continue; }
+    const out = r0(outs.reduce((s, p) => s + p.amount, 0));
+    kept.push(outs.length ? { ...r, parts: [...ins, ...(out ? [{ key: (mgmt ? "out_mgmt" : "out_lead") as GapCause, amount: out }] : [])] } : r);
+  }
+  return { kept, excluded };
 }
 
 /** 원인별 합계: 프로젝트 수(겹침), 금액. 금액 합 = 모든 줄 차이 합. */
