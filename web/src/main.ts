@@ -203,7 +203,7 @@ addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) draw
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
 reportRows = () => reportPage.list();
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); }, onSplits: () => { void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
@@ -548,6 +548,7 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
   await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
   own.reloadSettings(); reportPage.reload();
   if (r.transfers) await transfer.reloadLog();
+  await transfer.reloadSplits();
   return r;
 }
 
@@ -581,7 +582,7 @@ async function start() {
     if (m) { const open = m.getAttribute("aria-expanded") !== "true"; m.setAttribute("aria-expanded", String(open)); m.textContent = open ? "접기" : "펼치기"; $("sources").querySelectorAll<HTMLElement>(`.${m.dataset.srcMore || "src-more-row"}`).forEach((r) => { r.hidden = !open; }); }
   });
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
-    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); own.reloadSettings(); reportPage.reload(); } },
+    settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
     saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
@@ -593,6 +594,7 @@ async function start() {
       cloudView = cv.backup;
       backend.viewOnly(viewValues(cv.backup, { edits: EDITS_KEY, fixes: FIXES_KEY }));
       await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
+      await transfer.reloadSplits();
       own.reloadSettings(); reportPage.reload();
       const at = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(cv.backup.madeAt));
       $("status").textContent = `읽기 전용 보기입니다. 이 기기에는 수집 확장이 없어 내 구글 클라우드에 올려 둔 자료(${at} 저장)를 보여 줍니다. 여기서 바꾼 값은 저장되지 않습니다.`;

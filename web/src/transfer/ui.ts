@@ -13,6 +13,7 @@ import { makeAccountStore, type AccountStore } from "./accountStore";
 import { BANK_CODES, HEADER, SHEET, bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
 import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
+import { TRANSFER_SPLITS, readSavedSplits, splitsOn, withSplits, type SavedSplits } from "./splits";
 import { textSheetXlsx } from "./xlsx";
 import type { PayoutCheckStore } from "../payouts/checks";
 
@@ -227,13 +228,21 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
 }
 
 /** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. accounts: 거래처 계좌 저장소(기본 /api/accounts). */
-export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore }) {
+export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore; onSplits?: () => void }) {
   const store = d.accounts ?? makeAccountStore();
   let all: Captures = {};
   const s: TransferState = { payDate: comingFriday(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), accounts: null, accError: "",
     splits: new Map(), open: null, formError: "", confirmDel: "", log: [], now: new Date().toISOString(), done: "" };
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
+  // 나누기는 지급일마다 저장해 다시 열거나 새로고침해도, 파일을 만든 뒤에도 그대로 둔다(splits.ts).
+  let saved: SavedSplits = {};
+  const splitsReady = d.backend.get(TRANSFER_SPLITS).then((v) => { saved = readSavedSplits(v); s.splits = splitsOn(saved, s.payDate); }).catch(() => {});
+  const keepSplits = async () => {
+    saved = withSplits(saved, s.payDate, s.splits, d.today());
+    await d.backend.set(TRANSFER_SPLITS, saved).catch(() => {});
+    d.onSplits?.();
+  };
   const draw = () => {
     // 입력 중인 칸이 다시 그려져도 자리를 잃지 않게 스크롤은 그대로 둔다.
     const y = scrollY;
@@ -292,7 +301,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       const p = s.picks.find((x) => x.id === t.dataset.pick);
       if (p && d.checks) { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
     }
-    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.splits.clear(); s.open = null; } }
+    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.splits = splitsOn(saved, v); s.open = null; } }
     else if (t.id === "pay-import") {
       const f = t.files?.[0];
       if (!f || !s.accounts) return;
@@ -345,11 +354,13 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       if (use.length === 1) {
         // 한 계좌에 전액이면 나누기가 아니라 그 계좌를 기본으로 쓰는 것.
         s.splits.delete(o.key);
+        await keepSplits();
         await commit(setMain(s.accounts, use[0]!.id, nowIso()), "그 계좌를 기본으로 정했습니다.");
         return;
       }
       s.splits.set(o.key, use);
-      s.open = null; s.formError = ""; s.done = `${use.length}줄로 나눴습니다(이번 파일에만).`;
+      await keepSplits();
+      s.open = null; s.formError = ""; s.done = `${use.length}줄로 나눴습니다. 이 지급일에는 파일을 만든 뒤에도 그대로 남습니다.`;
       draw();
     }
   });
@@ -383,7 +394,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     else if (act === "add") s.open = { kind: "add", key: b.dataset.key!, code: b.dataset.code ?? "", name: b.dataset.name ?? "", ...(b.dataset.back === "split" ? { back: "split" as const } : {}) };
     else if (act === "edit") s.open = { kind: "edit", id: b.dataset.id!, where: b.dataset.where === "list" ? "list" : "result" };
     else if (act === "split") s.open = { kind: "split", key: b.dataset.key! };
-    else if (act === "unsplit") { s.splits.delete(b.dataset.key!); s.open = null; }
+    else if (act === "unsplit") { s.splits.delete(b.dataset.key!); s.open = null; await keepSplits(); }
     else if (act === "main" && s.accounts) { await commit(setMain(s.accounts, b.dataset.id!, nowIso()), "기본 계좌를 바꿨습니다.", true); return; }
     else if (act === "del" && s.accounts) {
       if (s.confirmDel !== b.dataset.id) { s.confirmDel = b.dataset.id!; draw(); return; }
@@ -416,12 +427,14 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   }
 
   readLog(d.backend).then((l) => { s.log = l; d.onLog?.(l); }).catch(() => {});
-  void load();
+  void splitsReady.then(load);
   return {
     /** 모은 자료가 바뀔 때마다 부른다. */
     show(c: Captures) { all = withPlanDirection(c); refresh(); },
     /** 클라우드에서 이체 파일 기록을 합친 뒤 다시 읽는다. */
     async reloadLog() { s.log = await readLog(d.backend).catch(() => s.log); draw(); },
+    /** 클라우드에서 나누기를 합친 뒤 다시 읽는다. */
+    async reloadSplits() { saved = readSavedSplits(await d.backend.get(TRANSFER_SPLITS).catch(() => null)); s.splits = splitsOn(saved, s.payDate); draw(); },
   };
 }
 

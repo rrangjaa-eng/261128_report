@@ -50,7 +50,7 @@ export interface TransferLine {
 export type BlockKind = "noCode" | "noAccount" | "choose" | "bad" | "split" | "zero";
 export interface Blocked { tradeCode: string; tradeName: string; amount: number; reason: string; picks: TransferPick[]; kind: BlockKind; key: string; accountId?: string }
 
-/** 거래처코드(tradeKey) → 계좌별 금액. 지급 화면에서 이번 파일에만 쓴다(저장하지 않음). */
+/** 거래처코드(tradeKey) → 계좌별 금액. 지급 화면에서 지급일마다 저장한다(splits.ts, 계좌번호 없이 id·금액만). */
 export type Splits = Map<string, { id: string; amount: number }[]>;
 
 /** 체크한 지급 → 파일 줄(거래처코드마다 한 줄로 합침, 나누면 계좌마다 한 줄)과 못 넣은 것. */
