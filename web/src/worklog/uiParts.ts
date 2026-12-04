@@ -8,6 +8,7 @@ import { todoList } from "./todos";
 import { checkVoucher, getLedger } from "./ledger";
 import { routineLabel, wrapUp } from "./measures";
 import { suggestAreas, type AreaGuess } from "./area";
+import type { PickProject } from "./projpick";
 
 export const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 export const nf = (v: number) => v.toLocaleString("ko-KR");
@@ -17,10 +18,20 @@ export function dueOf(k: string, t: string): string {
   const add = (n: number) => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10);
   return k === "1" ? add(1) : k === "week" ? (dow <= 5 ? add(5 - dow) : t) : add(12 - dow);
 }
-/** 관련 프로젝트 고르기 칸의 선택지. 비워 둘 수 있게 맨 앞은 「고르지 않음」. */
-export function projOptsHtml(ps: { id: string; name: string }[], cur?: string | null): string {
-  const o = (v: string, t: string, on = false) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(t)}</option>`;
-  return o("", "고르지 않음") + ps.map((p) => o(p.id, p.name ? `${p.id} ${p.name}` : p.id, p.id === cur)).join("");
+/** 관련 프로젝트 고르기 칸(사용자 2026-12-04 「찾는 방식이 불편」): 한 칸에 치면 바로 아래에 맞는 프로젝트, 눌러 고름.
+ *  저장되는 값은 숨은 칸(name=project)뿐이다. 최근 일지에 쓴 프로젝트는 칸 아래 한 줄로 바로 고른다. */
+export function projPickHtml(cur: PickProject | null, recent: PickProject[]): string {
+  return `<div class="wl-pp"><input type="hidden" name="project" value="${esc(cur?.id ?? "")}">
+ <div class="wl-pp-box"><input type="search" id="wl-proj-q" role="combobox" aria-expanded="false" aria-controls="wl-pp-list" aria-autocomplete="list" aria-describedby="wl-pp-note" autocomplete="off" placeholder="번호·이름·거래처·팀으로 찾기" aria-label="관련 프로젝트" value="${esc(cur ? projLabel(cur) : "")}">
+ <ul id="wl-pp-list" class="wl-pp-list" role="listbox" aria-label="찾은 프로젝트" hidden></ul></div>
+ ${recent.length ? `<div class="wl-chips wl-pp-recent" role="group" aria-label="최근 쓴 프로젝트"><span class="meta">최근</span>${recent.map((p) => `<button type="button" class="chip" data-pp="${esc(p.id)}" aria-pressed="${p.id === cur?.id}" title="${esc(projLabel(p))}">${esc(projLabel(p))}</button>`).join("")}</div>` : ""}
+ <span class="meta wl-pp-note" id="wl-pp-note" aria-live="polite"></span></div>`;
+}
+export const projLabel = (p: PickProject) => (p.name ? `${p.id} ${p.name}` : p.id);
+/** 찾은 프로젝트 목록 줄들. 번호 · 이름(긴 것은 말줄임) · 거래처·팀. */
+export function projListHtml(ps: PickProject[]): string {
+  if (!ps.length) return `<li class="wl-pp-none" role="presentation">맞는 프로젝트가 없습니다.</li>`;
+  return ps.map((p, i) => `<li role="option" id="wl-pp-o${i}" data-pp="${esc(p.id)}" aria-selected="false"><b>${esc(p.id)}</b><span class="wl-pp-n">${esc(p.name)}</span><span class="wl-pp-s">${esc([p.client, p.team].filter(Boolean).join(" · "))}</span></li>`).join("");
 }
 
 export const qtyRow = (q?: Qty) => `<div class="wl-line"><input name="qi" list="wl-qitems" placeholder="항목(예: 전표)" value="${esc(q?.item ?? "")}" aria-label="처리 항목"><input name="qa" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${q ? q.amount : ""}" aria-label="수량"><input name="qu" list="wl-qunits" placeholder="단위(건)" value="${esc(q?.unit ?? "")}" aria-label="단위"></div>`;

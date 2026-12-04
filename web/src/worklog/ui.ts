@@ -19,7 +19,8 @@ import { checkVoucher, getLedger, voucherKey } from "./ledger";
 import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
-import { opt, nf, dueOf, projOptsHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
+import { findProjects, recentProjects, type PickProject } from "./projpick";
+import { opt, nf, dueOf, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
 export { dueOf };
 
 type Part = "write" | "todo" | "case" | "past" | "flow" | "report";
@@ -47,7 +48,7 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
 
 
-export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: () => string; fetchFn?: typeof fetch; onChange?: () => void; drawer?: LogDrawer; projects?: () => { id: string; name: string }[] } = {}): WorklogPage {
+export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: () => string; fetchFn?: typeof fetch; onChange?: () => void; drawer?: LogDrawer; projects?: () => PickProject[] } = {}): WorklogPage {
   const today = opts.today ?? todayIso;
   const store = makeWorklogStore(backend, opts.fetchFn);
   let wl: Worklog = emptyWorklog();
@@ -137,7 +138,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     // 사이트 틀 2(사용자 승인 시안 2026-12-01): 1. 한 일 → 2. 다음 할 일 → 3. 결과 확인(접힘). 관련 프로젝트는 1의 맨 아래 (선택).
     const issueOn = kind !== "정기";
     const projs = opts.projects?.() ?? [];
-    const projOpts = [...(e.project && !projs.some((p) => p.id === e.project) ? [{ id: e.project, name: "" }] : []), ...projs];
+    const projCur = e.project ? projs.find((p) => p.id === e.project) ?? { id: e.project, name: "", client: "", team: "" } : null;
     const one = `<fieldset class="wl-sec"><legend>1. 한 일</legend>
 <div class="wl-grid wl-head">
  <div class="ed-field"><span class="lab">업무 구분</span><div class="wl-chips" role="group" aria-label="업무 구분">${KINDS.map((k) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${k === kind}">${WORK_KIND_NAME[k]}</button>`).join("")}</div>
@@ -156,7 +157,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 </div>
 <label class="ed-field"><span>처리 내용</span><textarea name="action" rows="3" placeholder="무엇이 문제였고 어떻게 했는지. 대표 보고에 이 글이 그대로 나갑니다.">${esc(d.action ?? "")}</textarea></label>
 <div class="ed-field wl-opt"><span class="lab">관련 프로젝트 <small>(선택) 비워 두어도 됩니다</small></span>
- <div class="wl-grid"><input type="search" id="wl-proj-q" placeholder="번호·이름으로 찾기" aria-label="프로젝트 찾기"><select name="project" aria-label="관련 프로젝트">${projOptsHtml(projOpts, e.project)}</select></div></div>
+ ${projPickHtml(projCur, recentProjects(wl.entries, projs, 5))}</div>
 ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
 </fieldset>`;
     return `<form class="wl-form" id="wl-form" novalidate data-ceocases="${esc(wl.cases.filter((c) => ceoInvolved(wl, { caseId: c.id })).map((c) => c.id).join(" "))}">
@@ -498,14 +499,6 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
   function closeDrawer() { if (!dr || !drOpen) return; drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer(); }
   function goWrite(pre: typeof prefill) { if (dr) { openDrawer(pre); return; } prefill = pre; editing = null; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
 
-  /** 그린 뒤에 프로젝트 목록이 생겼으면(첫 화면이 자료 계산보다 먼저 그려진 경우) 고르기 칸을 다시 채운다. */
-  function fillProjects(sel: HTMLSelectElement) {
-    if (sel.options.length > 1) return;
-    const ps = opts.projects?.() ?? [];
-    if (ps.length) sel.innerHTML = projOptsHtml(ps, sel.value);
-  }
-  for (const r of [el, ...(dr ? [dr] : [])]) r.addEventListener("focusin", (ev) => { const t = ev.target as HTMLElement; if (t.id === "wl-proj-q" || (t as HTMLSelectElement).name === "project") { const sel = t.closest("form")?.querySelector<HTMLSelectElement>("[name=project]"); if (sel) fillProjects(sel); } });
-
   // ───────── 누르기 ─────────
   const roots = [el, ...(dr ? [dr] : [])];
   const on = (type: string, fn: (ev: Event, R: HTMLElement) => unknown) => { for (const r of roots) r.addEventListener(type, (ev) => fn(ev, r)); };
@@ -689,23 +682,66 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     const x = ev.target as HTMLInputElement;
     if (x.name === "text" && x.form?.id === "wl-form") { const h = R.querySelector("#wl-area-why"); if (h && !(x.form.querySelector("[name=area]") as HTMLInputElement).value) h.textContent = areaHint(x.value, (x.form.querySelector("[name=caseId]") as HTMLSelectElement).value || null); }
     else if (x.id === "wl-case-filter") { caseQ = x.value.trim(); const pos = x.selectionStart; render(); const y = el.querySelector<HTMLInputElement>("#wl-case-filter")!; y.focus(); y.setSelectionRange(pos, pos); }
-    else if (x.id === "wl-proj-q") {
-      // 프로젝트 목록은 자료 계산이 끝난 뒤에 생긴다. 화면을 먼저 그렸으면 찾을 때 채운다.
-      const sel = R.querySelector<HTMLSelectElement>("[name=project]")!;
-      // 찾기는 목록만 줄인다. 고르는 것은 사람이 한다(찾기만 해도 엉뚱한 프로젝트가 저장되던 것 고침).
-      // option.hidden 은 아이폰 Safari 가 따르지 않아 맞는 것만 다시 그린다. 지금 고른 것은 늘 남긴다.
-      const cur = sel.value, q = x.value.trim().toLowerCase();
-      const ps = opts.projects?.() ?? [];
-      const all = [...(cur && !ps.some((p) => p.id === cur) ? [{ id: cur, name: "" }] : []), ...ps];
-      const hit = all.filter((p) => !q || p.id === cur || `${p.id} ${p.name}`.toLowerCase().includes(q));
-      sel.innerHTML = projOptsHtml(hit, cur);
-      sel.value = cur;
-    }
+    else if (x.id === "wl-proj-q") ppOpen(R, true);
     else if (x.id === "wl-case-q") {
       const q = x.value.trim(), sel = R.querySelector<HTMLSelectElement>("[name=caseId]")!;
       for (const o of Array.from(sel.options)) o.hidden = !!q && !!o.value && o.value !== "__new" && !o.text.includes(q);
       const first = Array.from(sel.options).find((o) => !o.hidden && o.value && o.value !== "__new");
       if (q && first) sel.value = first.value;
+    }
+  });
+  // ───────── 관련 프로젝트 고르기(projpick.ts) ─────────
+  // 치면 저장 값은 비우고 목록만 다시 그린다. 눌러(또는 ↑↓·Enter) 고를 때만 저장 값이 생긴다.
+  const ppAll = (): PickProject[] => opts.projects?.() ?? [];
+  function ppOpen(R: HTMLElement, typed: boolean) {
+    const q = R.querySelector<HTMLInputElement>("#wl-proj-q"), list = R.querySelector<HTMLElement>("#wl-pp-list"), val = R.querySelector<HTMLInputElement>("#wl-form [name=project]");
+    if (!q || !list || !val) return;
+    if (typed) { val.value = ""; ppMark(R); }
+    const text = val.value ? "" : q.value, all = ppAll();
+    const recent = text.trim() ? [] : recentProjects(wl.entries, all, 5);
+    // 빈 칸이면 최근 쓴 것 먼저, 이어 최근 번호. 맞는 것은 50개까지 보이고(목록 안에서 내려 봄) 넘으면 더 쳐서 줄이라고 한 줄.
+    const top = recent.slice(0, 3), hit = findProjects(all.filter((p) => !top.some((r) => r.id === p.id)), text), shown = [...top, ...hit].slice(0, 50), more = top.length + hit.length - shown.length;
+    list.innerHTML = (all.length || top.length ? projListHtml(shown) : `<li class="wl-pp-none" role="presentation">프로젝트 목록을 아직 못 읽었습니다.</li>`) + (more > 0 ? `<li class="wl-pp-none" role="presentation">${more}개 더 있음 · 더 쳐서 줄이세요</li>` : "");
+    list.hidden = false; q.setAttribute("aria-expanded", "true"); q.removeAttribute("aria-activedescendant");
+    list.scrollIntoView?.({ block: "nearest" });   // 창 맨 아래 칸이라 목록이 가려지지 않게
+    R.querySelector("#wl-pp-note")!.textContent = "";
+  }
+  function ppClose(R: HTMLElement) {
+    const q = R.querySelector<HTMLInputElement>("#wl-proj-q"), list = R.querySelector<HTMLElement>("#wl-pp-list"), val = R.querySelector<HTMLInputElement>("#wl-form [name=project]");
+    if (!q || !list || !val) return;
+    list.hidden = true; q.setAttribute("aria-expanded", "false"); q.removeAttribute("aria-activedescendant");
+    R.querySelector("#wl-pp-note")!.textContent = q.value.trim() && !val.value ? "목록에서 눌러 골라야 저장됩니다. 비워 두어도 됩니다." : "";
+  }
+  /** 최근 칩의 눌림 표시를 저장 값에 맞춘다. */
+  function ppMark(R: HTMLElement) { const v = R.querySelector<HTMLInputElement>("#wl-form [name=project]")?.value ?? ""; R.querySelectorAll<HTMLElement>(".wl-pp-recent [data-pp]").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.pp === v))); }
+  function ppPick(R: HTMLElement, id: string) {
+    const q = R.querySelector<HTMLInputElement>("#wl-proj-q")!, val = R.querySelector<HTMLInputElement>("#wl-form [name=project]")!;
+    const p = ppAll().find((x) => x.id === id) ?? recentProjects(wl.entries, [], 5).find((x) => x.id === id) ?? { id, name: "", client: "", team: "" };
+    val.value = p.id; q.value = p.name ? `${p.id} ${p.name}` : p.id; ppMark(R); ppClose(R);
+  }
+  on("focusin", (ev, R) => { if ((ev.target as HTMLElement).id === "wl-proj-q") ppOpen(R, false); });
+  on("focusout", (ev, R) => { if ((ev.target as HTMLElement).id === "wl-proj-q") setTimeout(() => { if (document.activeElement?.id !== "wl-proj-q") ppClose(R); }, 0); });
+  // 누르기는 mousedown 으로(칸에서 포커스가 떠나 목록이 닫히기 전에 고른다)
+  // 목록 안 어디를 눌러도(스크롤바·「N개 더 있음」 줄) 칸 포커스를 지켜 목록이 닫히지 않게 한다. 고르기는 줄을 누를 때만.
+  on("mousedown", (ev, R) => { const t = ev.target as HTMLElement; if (!t.closest("#wl-pp-list")) return; ev.preventDefault(); const li = t.closest<HTMLElement>("[data-pp]"); if (li) ppPick(R, li.dataset.pp!); });
+  on("click", (ev, R) => { const c = (ev.target as HTMLElement).closest<HTMLElement>(".wl-pp-recent [data-pp]"); if (c) ppPick(R, c.dataset.pp!); });
+  on("keydown", (ev, R) => {
+    const k = ev as KeyboardEvent, q = k.target as HTMLInputElement;
+    if (q.id !== "wl-proj-q") return;
+    const list = R.querySelector<HTMLElement>("#wl-pp-list")!, items = Array.from(list.querySelectorAll<HTMLElement>("[data-pp]"));
+    const cur = items.findIndex((li) => li.getAttribute("aria-selected") === "true");
+    if (k.key === "ArrowDown" || k.key === "ArrowUp") {
+      k.preventDefault(); if (list.hidden) ppOpen(R, false);
+      const all = Array.from(list.querySelectorAll<HTMLElement>("[data-pp]")); if (!all.length) return;
+      const n = k.key === "ArrowDown" ? (cur + 1) % all.length : (cur <= 0 ? all.length - 1 : cur - 1);
+      all.forEach((li, i) => li.setAttribute("aria-selected", String(i === n))); q.setAttribute("aria-activedescendant", all[n].id); all[n].scrollIntoView({ block: "nearest" });
+    } else if (k.key === "Enter" && !k.ctrlKey && !k.metaKey) {
+      const val = R.querySelector<HTMLInputElement>("#wl-form [name=project]")!;
+      if (list.hidden) { if (q.value.trim() && !val.value) { k.preventDefault(); ppOpen(R, false); } return; }   // 고르지 않은 글자로 저장되지 않게 목록을 다시 연다
+      k.preventDefault(); const li = cur >= 0 ? items[cur] : items.length === 1 ? items[0] : null; if (li) ppPick(R, li.dataset.pp!);
+    } else if (k.key === "Escape") {
+      // 열려 있으면 목록만 닫는다. 닫혀 있으면 검색 칸 기본 동작(글자 지우기)으로 고른 값이 지워지지 않게 막고 창 닫기에 맡긴다.
+      if (!list.hidden) { k.preventDefault(); k.stopPropagation(); ppClose(R); } else k.preventDefault();
     }
   });
   // Ctrl+Enter로 저장(시안)
