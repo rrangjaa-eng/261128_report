@@ -149,3 +149,10 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 /* 업무일지 탭 4개(업무 보고 더함, 2026-12-02): 휴대폰은 긴 이름을 줄이고 줄바꿈 없이 */
 .wl-parts .t-short { display: none; }
 @media (max-width: 600px) { .wl-parts .t-long { display: none; } .wl-parts .t-short { display: inline; } .wl-parts a.seg-btn { white-space: nowrap; gap: 4px; } }
+/* 업무일지 「오늘」: 적은 일지(넓게) | 진행 중인 일(좁게). 사용자 2026-12-04 */
+.wl-cols.wl-today { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 1100px) { .wl-cols.wl-today { grid-template-columns: minmax(0, 1fr); } }
+.wl-today .wl-card { padding: 8px 10px; }
+.wl-today .wl-card-h > .wl-acts { margin-left: auto; }
+.wl-today .wl-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-today .wl-card .wl-list > li { padding: 2px 0; }
