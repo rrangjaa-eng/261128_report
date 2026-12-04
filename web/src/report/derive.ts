@@ -63,6 +63,8 @@ export const rate = (revenue: Won, cost: Won): number | null => (revenue ? ((rev
  */
 /** 예산(실행가)이 있는 프로젝트인지. 예산은 앞으로 나갈 돈을 어림잡는 값일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자). */
 export const hasBudget = (p: Project) => budgetOf(p) > 0;
+/** 화면·보고서에 보이는 프로젝트: 인트라넷 팀장 승인 전 프로젝트는 뺀다(사용자 2026-12-02). 장부 대조(selfaudit)는 전체를 쓴다. */
+export const shownProjects = (ps: Project[]): Project[] => ps.filter((p) => !p.leadPending);
 /** 예산 = max(실행가, 사전견적 × 원가율)(사용자 2026-12-04). 실행가는 쓸 때마다 늘어 미리 보는 예산으로 모자라다. */
 export const budgetOf = (p: Project): Won => Math.max(p.planCost, p.estBudget ?? 0);
 

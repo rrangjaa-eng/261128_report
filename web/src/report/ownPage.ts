@@ -1,7 +1,7 @@
 import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
-import type { Backend, Captures } from "../localstore";
+import { updateStored, type Backend, type Captures } from "../localstore";
 import type { CashEvent } from "../calc/cashflow";
 import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
@@ -226,8 +226,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
-    fixes = setFix(fixes, kind, key, value);
-    await backend.set(FIXES_KEY, fixes).catch(() => {});
+    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => setFix(f, kind, key, value), fixes);
     rebuild(true);
     onChange("fixes");
   }
@@ -244,8 +243,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   async function saveSeen(list: { key: string; sig: string }[]) {
     if (!list.length) return;
     const at = stamp();
-    for (const x of list) fixes = setFix(fixes, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) });
-    await backend.set(FIXES_KEY, fixes).catch(() => {});
+    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => list.reduce((g, x) => setFix(g, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) }), f), fixes);
     rebuild(true);
     onChange("fixes");
   }

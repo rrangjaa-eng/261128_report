@@ -86,3 +86,14 @@ describe("엑셀(첨부 양식)", () => {
     expect(open.find((r) => r[0] === "직원급여")![4]).toBe(3000);
   });
 });
+
+describe("비용표 잠정 표시: 장부 마지막 날짜의 달과 전월(사용자 2026-12-04)", () => {
+  it("오늘이 4월이라도 장부가 2월 말에 멈춰 있으면 1·2월이 잠정, 3월은 아님", async () => {
+    const { renderCosts } = await import("./ui");
+    const t = buildCostTable(lines.filter((l) => l.date <= "20260228"), { year: "2026", from: 1, to: 3 });
+    const s = { year: "2026", from: 1, to: 3, dept: null, q: "", subs: true, sort: "", dir: 1 as const, ev: null, hideSalary: false };
+    const html = renderCosts(t, s, { depts: [], years: ["2026"], today: "20260404", book: "20260228", trial: null, lines: [] });
+    const heads = [...html.matchAll(/data-sort="m(\d+)"[^]*?<\/th>/g)].map((x) => [x[1], x[0].includes("잠정")]);
+    expect(heads).toEqual([["1", true], ["2", true], ["3", false]]);
+  });
+});

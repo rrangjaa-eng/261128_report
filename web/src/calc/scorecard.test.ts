@@ -75,3 +75,13 @@ describe("lateTrades", () => {
     expect(xs.find((x) => x.tradeCode === "7")!.limit).toBe(60);
   });
 });
+
+describe("최근 느려짐 설명 문구는 규칙(14일 이상, 사용자 확정 값)과 같다(2026-12-04)", () => {
+  it("「14일 이상」, 「어림 기준」이라 하지 않는다", async () => {
+    const { scorecard } = await import("./scorecard");
+    const c = scorecard([], [], "20260101", "20261204");
+    expect(c.how).toContain("14일 이상 길 때");
+    expect(c.how).not.toContain("넘게 길 때");
+    expect(c.how).not.toContain("어림 기준");
+  });
+});

@@ -77,3 +77,18 @@ describe("installments: 장부의 상환 패턴으로 분할 상환 추정", () 
   });
   it("상환이 끊겼으면(두 달 넘게 없음) 추정하지 않음", () => expect(installments(r.loans, [], "20270228", "20270831")).toEqual([]));
 });
+
+describe("installments: 1~2월에는 작년 상환도 함께 본다(사용자 2026-12-04 Q8)", () => {
+  const prev = [
+    L("20261121", "29300", "00679", 1_000_000, 0), L("20261221", "29300", "00679", 1_000_000, 0),
+  ];
+  const cur = [L("20270121", "29300", "00679", 1_010_000, 0)];
+  const open27 = [{ cd_acctit: "29300", mn_amt: 70_000_000, cd_trade: "0000000679", nm_trade: "나캐피탈" }];
+  const r = loanBooks({ lines: cur, openingRows: open27, loanRows: [], asOf: "20270131" });
+  it("올해 상환 1회 + 작년 11·12월 상환 → 이어진 세 달로 보고 2월부터 추정", () => {
+    expect(installments(r.loans, [], "20270131", "20270430")).toEqual([]);   // 작년 줄 없이는 못 봄
+    const x = installments(r.loans, [], "20270131", "20270430", prev);
+    expect(x.map((i) => [i.key, i.amount, i.day, i.count])).toEqual([["679", 1_010_000, 21, 3]]);
+    expect(x[0].events.map((e) => e.date)).toEqual(["20270221", "20270321", "20270421"]);
+  });
+});

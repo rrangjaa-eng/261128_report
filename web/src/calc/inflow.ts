@@ -13,14 +13,19 @@
 import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
 import { addDays, daysBetween } from "./util";
+import { payFriday } from "../worklog/bizday";
 import { linkPlanToJournal, planOrigin, tradeKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 
 const AR_DAYS = 60;
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 const weekday = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))).getUTCDay();
-/** 기준일 다음 날부터 첫 금요일. */
-export const thisWeekFriday = (asOf: string) => addDays(asOf, ((5 - weekday(asOf) + 7) % 7) || 7);
+/** 기준일 다음 날부터 첫 출금 금요일(공휴일이면 그 전 영업일, 그날이 기준일 이전이면 다음 주). */
+export function thisWeekFriday(asOf: string): string {
+  let fri = addDays(asOf, ((5 - weekday(asOf) + 7) % 7) || 7);
+  for (let i = 0; i < 3; i++, fri = addDays(fri, 7)) { const d = payFriday(fri); if (d > asOf) return d; }
+  return fri;
+}
 
 /**
  * 자금계획 줄이 장부에서 이미 끝났는지(지급·입금됨), 코드와 잔액으로만 확인한다.

@@ -72,7 +72,7 @@ export interface MonthFlow extends Completeness { month: string; in: Won; out: W
 
 /** 7. 팀별 실적 대 목표. 팀 = 분개장 부서 코드. 목표(targetYear)는 본인이 넣은 한 해 매출 목표 그대로(1/12로 나누지 않음).
  *  profit: 그 부서의 매출 − 원가 − 판관비(급여 포함, 장부 감가상각 그대로). 모르면 null. */
-export interface Team { id: string; name: string; targetYear: Won; actualYtd: Won; actualMonth: Won; profitYtd?: Won | null; profitMonth?: Won | null; /** 목표 수익률(매출 총이익률, %). 본인이 넣는 값, 없으면 null. */ targetRate?: number | null }
+export interface Team { id: string; name: string; targetYear: Won; actualYtd: Won; actualMonth: Won; profitYtd?: Won | null; profitMonth?: Won | null; /** 목표 수익률(팀 총이익률, %). 본인이 넣는 값, 없으면 null. */ targetRate?: number | null }
 
 /** 부서별 손익(본인 화면). team: 매출이 있는 부서(팀). */
 /** sgaProject: 판관비 가운데 프로젝트 코드가 붙은 줄(월간 보고 팀 비용 = 원가 + 이것). 없으면 0으로 본다. */

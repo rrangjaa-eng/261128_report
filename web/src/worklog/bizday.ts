@@ -13,6 +13,15 @@ const HOLIDAYS = new Set([
 ]);
 const add1 = (s: string) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
 export const isOffDay = (s: string) => { const w = new Date(s + "T00:00:00Z").getUTCDay(); return w === 0 || w === 6 || HOLIDAYS.has(s); };
+const sub1 = (s: string) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+/** 그날이 쉬는 날이면 그 전 영업일, 아니면 그날. */
+export function prevBizDay(s: string): string {
+  let d = s;
+  for (let i = 0; i < 15 && isOffDay(d); i++) d = sub1(d);
+  return d;
+}
+/** 출금 금요일: 금요일(YYYYMMDD)이 공휴일이면 그 전 영업일(위하고 자금계획도 그날로 잡힘, 실제 2026-12-24·12-31). */
+export const payFriday = (fri: string) => prevBizDay(`${fri.slice(0, 4)}-${fri.slice(4, 6)}-${fri.slice(6, 8)}`).replace(/-/g, "");
 /** 그날이 쉬는 날이면 다음 영업일, 아니면 그날. */
 export function nextBizDay(s: string): string {
   let d = s;

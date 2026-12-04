@@ -334,7 +334,7 @@ function renderBudget(m: ClosingModel) {
   const compare = cmp ? `<h4 data-sec="실적 비교">${cmp.year}년 확정 예산과 실적(1~${cmp.uptoMonth}월 누계)</h4>
 <p class="meta">${esc(day(cmp.at))}에 확정한 예산을 끝난 달까지의 장부와 견줍니다. 매출 달성률 ${cmp.company[0]!.ratio === null ? "—" : pc(cmp.company[0]!.ratio)}, 영업이익 차이 ${won(cmp.company[4]!.diff)}.</p>
 <div class="tw"><table class="budget">${head}<tbody>${cmp.company.map((r) => cr(r)).join("")}</tbody></table></div>
-<details class="lines" data-key="bg-cmp-team"><summary>팀별 ${cmp.teams.length}곳</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.teams.map((t) => cr(t.revenue, `${t.name} 매출`) + cr(t.gp, `${t.name} 매출 총이익`)).join("")}</tbody></table></div></details>
+<details class="lines" data-key="bg-cmp-team"><summary>팀별 ${cmp.teams.length}곳</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.teams.map((t) => cr(t.revenue, `${t.name} 매출`) + cr(t.gp, `${t.name} 팀 총이익`)).join("")}</tbody></table></div></details>
 <details class="lines" data-key="bg-cmp-month"><summary>달마다 ${cmp.monthly.length}달</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.monthly.map((x) => cr(x.revenue, `${x.month}월 매출`) + cr(x.profit, `${x.month}월 영업이익`)).join("")}</tbody></table></div></details>`
     : `<h4 data-sec="실적 비교">${m.st.year}년 확정 예산과 실적</h4><p class="meta">${m.st.year}년에 확정해 둔 예산이 없어 견줄 것이 없습니다. 아래에서 ${p.year}년 예산을 확정해 두면 ${p.year}년 장부가 모일 때 달마다 견줍니다.</p>`;
   return `<h3 id="c-budget">${p.year}년 예산</h3>
@@ -342,8 +342,8 @@ function renderBudget(m: ClosingModel) {
 <p class="meta">까닭: ${p.baseYear}년 1~${p.closedMonths}월 장부를 부서 코드로 나눠 1년으로 늘리고, 팀별 성장률·늘릴 인원과 급여 인상률·물가를 넣었습니다. ${c ? (same ? `${esc(day(c.at))}에 확정한 예산과 같습니다.` : `${esc(day(c.at))}에 확정한 예산과 다릅니다(기준이나 장부가 바뀜). 맞으면 다시 확정하세요.`) : "아직 확정하지 않은 초안입니다."}</p>
 ${p.missing.map((t) => `<p class="tool-warn">${esc(t)}</p>`).join("")}
 <h4>팀별 예산</h4>
-<div class="tw"><table class="budget"><thead><tr><th>팀(원)</th><th class="n">${p.baseYear}년 1~${p.closedMonths}월 매출</th><th class="n">1년 환산</th><th class="n">성장률</th><th class="n">${p.year}년 매출</th><th class="n">총이익률</th><th class="n">매출 총이익</th><th class="n">늘릴 인원</th></tr></thead><tbody>${teamRows}</tbody></table></div>
-<details class="lines" data-key="bg-months"><summary>달별 예산 12달</summary><div class="tw"><table class="budget"><thead><tr><th>달(원)</th><th class="n">매출</th><th class="n">매출 총이익</th><th class="n">급여</th><th class="n">그 밖의 판관비</th><th class="n">영업이익</th></tr></thead><tbody>${monthRows}
+<div class="tw"><table class="budget"><thead><tr><th>팀(원)</th><th class="n">${p.baseYear}년 1~${p.closedMonths}월 매출</th><th class="n">1년 환산</th><th class="n">성장률</th><th class="n">${p.year}년 매출</th><th class="n">총이익률</th><th class="n">팀 총이익</th><th class="n">늘릴 인원</th></tr></thead><tbody>${teamRows}</tbody></table></div>
+<details class="lines" data-key="bg-months"><summary>달별 예산 12달</summary><div class="tw"><table class="budget"><thead><tr><th>달(원)</th><th class="n">매출</th><th class="n">팀 총이익</th><th class="n">급여</th><th class="n">그 밖의 판관비</th><th class="n">영업이익</th></tr></thead><tbody>${monthRows}
 <tr class="sum"><td class="d">합계</td><td class="n">${num(p.total.revenue)}</td><td class="n">${num(p.total.gp)}</td><td class="n">${num(p.total.salary)}</td><td class="n">${num(p.total.other)}</td><td class="n">${num(p.total.profit)}</td></tr></tbody></table></div></details>
 <h4 data-sec="기준 넣기·확정">할 일</h4>
 <ul class="notes"><li>팀마다 성장률과 늘릴 인원을 넣고 저장하면 바로 다시 계산합니다.</li><li>숫자가 맞으면 「이 예산으로 확정」을 누르세요. 확정한 예산은 ${p.year}년 장부가 모일 때 달마다 실적과 견줍니다.</li></ul>
@@ -353,13 +353,13 @@ ${compare}
 <details class="lines" data-key="bg-basis"><summary>계산 방법 ${p.basis.length}가지</summary><ul class="notes">${p.basis.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`;
 }
 
-/** 배당 총액별 세금표: 총액마다 늘어나는 소득세·건강보험료와 주주 손에 남는 돈, 주주별(옛 dividend.render 의 둘째 표). */
+/** 배당 총액별 세금표: 총액마다 늘어나는 소득세·건강보험료와 주주 실수령액, 주주별(옛 dividend.render 의 둘째 표). */
 export function divLevelsHtml(d: NonNullable<ClosingModel["dividend"]>, cls = "") {
   if (!d.table.length) return "";
   const names = d.table[0]!.rows.map((r) => r.name);
   return `<h4 data-sec="총액별 세금">배당 총액별 세금·건강보험료</h4>
 <p class="meta">배당 총액을 바꾸면 주주가 더 내는 소득세(지방소득세 포함)와 건강보험료가 얼마인지 봅니다. 비율이 15.4%를 넘는 줄부터는 떼는 세금보다 더 냅니다.</p>
-<div class="tw"><table class="div-levels${cls ? ` ${cls}` : ""}"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">세금·보험료 합</th><th class="n">비율</th><th class="n">주주 손에 남는 돈</th>${names.map((n) => `<th class="n">${esc(n)}</th>`).join("")}</tr></thead><tbody>${d.table.map((t) =>
+<div class="tw"><table class="div-levels${cls ? ` ${cls}` : ""}"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">세금·보험료 합</th><th class="n">비율</th><th class="n">주주 실수령액</th>${names.map((n) => `<th class="n">${esc(n)}</th>`).join("")}</tr></thead><tbody>${d.table.map((t) =>
     `<tr${t.best ? ' class="sum"' : ""}><td class="n">${won(t.total)}${t.best ? ` <span class="tag">권장</span>` : ""}</td><td class="n">${won(t.tax)}</td><td class="n">${won(t.health)}</td><td class="n">${won(t.cost)}</td><td class="n">${(t.rate * 100).toFixed(1)}%</td><td class="n">${won(t.net)}</td>${t.rows.map((r) => `<td class="n">${won(r.amount)}<div class="meta">세금 ${won(r.tax)}${r.health ? ` · 건보 ${won(r.health)}` : ""}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 

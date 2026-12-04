@@ -73,7 +73,7 @@ export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearS
     seen.add(key);
     const settledAmount = xs.reduce((s, x) => s + x.amount, 0);
     const ages = open.map((o) => o.ageDays).filter((a): a is number => a !== null);
-    // 최근 느려짐: 다 받은 날(paidOn) 가장 최근 3건 가중 평균이 전체 가중 평균의 1.3배 이상이고 14일 넘게 길 때. 5건 미만이면 판단하지 않음.
+    // 최근 느려짐: 다 받은 날(paidOn) 가장 최근 3건 가중 평균이 전체 가중 평균의 1.3배 이상이고 14일 이상 길 때(사용자 확정 값 2026-12-04). 5건 미만이면 판단하지 않음.
     const avg = wavg(xs);
     const recent = [...xs].sort((a, b) => (a.paidOn < b.paidOn ? 1 : a.paidOn > b.paidOn ? -1 : 0)).slice(0, RECENT_N);
     const recentAvg = xs.length >= SLOW_MIN_COUNT ? wavg(recent) : null;
@@ -98,10 +98,10 @@ export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearS
     openBalance: rows.reduce((s, r) => s + r.openBalance, 0), oldestAge: ages.length ? Math.max(...ages) : null,
   };
   const how = `기간 ${yearStart.slice(0, 4)}년 ${+yearStart.slice(4, 6)}월 ${+yearStart.slice(6, 8)}일 ~ ${+asOf.slice(4, 6)}월 ${+asOf.slice(6, 8)}일, 거래처코드(숫자)로 묶음. `
-    + `올해 매출 = 매출 계정 대변 − 차변(장부 값). 다 받은 건 = 먼저 난 매출부터 들어온 돈으로 지웠을 때 올해 다 받은 매출(매출일부터 마지막 입금일까지 걸린 날). `
+    + `올해 매출 = 매출 계정 대변 − 차변(장부 값). 다 받은 건 = 먼저 난 매출부터 입금액으로 지웠을 때 올해 다 받은 매출(매출일부터 마지막 입금일까지 걸린 날). `
     + `평균 회수일 = Σ(걸린 날 × 금액) ÷ Σ금액(금액 가중). ${NORMAL_DAYS}일 넘김 비율 = 걸린 날이 ${NORMAL_DAYS}일을 넘긴 다 받은 금액 ÷ 다 받은 금액. `
     + `남은 잔액·가장 오래된 경과일 = 아직 안 지워진 매출(기준일까지, 날짜를 아는 것만 경과일). `
-    + `「최근 느려짐」 = 다 받은 건이 ${SLOW_MIN_COUNT}건 이상인 거래처에서, 최근에 다 받은 ${RECENT_N}건의 가중 평균이 그 거래처 올해 전체 가중 평균의 ${SLOW_RATIO}배 이상이면서 ${SLOW_MIN_GAP_DAYS}일 넘게 길 때(건수가 적으면 판단하지 않음; 배수·일수는 정한 값이 아니라 어림 기준). `
+    + `「최근 느려짐」 = 다 받은 건이 ${SLOW_MIN_COUNT}건 이상인 거래처에서, 최근에 다 받은 ${RECENT_N}건의 가중 평균이 그 거래처 올해 전체 가중 평균의 ${SLOW_RATIO}배 이상이면서 ${SLOW_MIN_GAP_DAYS}일 이상 길 때(건수가 적으면 판단하지 않음). `
     + `합계의 평균은 모든 다 받은 건을 한꺼번에 가중한 값. 코드 없는 거래처 ${noCode}곳은 표에서 뺐습니다. 점수·등급은 매기지 않습니다.`;
   return { rows, total, noCode, how };
 }

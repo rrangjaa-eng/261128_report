@@ -2,7 +2,7 @@
 // 숫자는 본인 확인표와 같은 모델·같은 체크(금요일 출금)를 쓰고, 숫자·글자를 누르면 #own/<항목> 으로 간다.
 // 지난달 잔액·매출·이익은 분개장에서 바로 계산한다(fromCalc). [인쇄] 때 남긴 숫자는
 // ①그때 계산할 수 없는 값(지난주 밀린 돈) ②그때의 예상 잔액과 오늘 실제 잔액 비교(예상 오차)에만 쓴다.
-import type { Backend } from "../localstore";
+import { updateStored, type Backend } from "../localstore";
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, unlinkOtherMonth } from "./docs";
@@ -13,7 +13,7 @@ import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type M
 import { reportBlocks } from "./gate";
 import { planChanges } from "./changes";
 import type { PlanFlow } from "./model";
-import { applyEdits, editStatus, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
+import { applyEdits, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
 import { endOfMonth } from "../calc/util";
@@ -409,14 +409,16 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   }
 
   /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */
-  async function saveEdits(next: Edits, toLog = true) {
+  async function saveEdits(next: Edits, toLog = true, replace = false) {
     // 새로 고친 줄은 업무일지 후보로(줄마다 하루 한 번).
     const at = new Date().toISOString();
     if (toLog) for (const [id, x] of Object.entries(next)) if (edits[id]?.at !== x.at && x.at) {
       const f = FIELDS[x.kind]; onEvent?.(editEvent({ at, kind: x.kind, key: x.key, title: f.title, label: f.fields.find((y) => y.field === x.field)?.label ?? x.field }));
     }
-    edits = next;
-    await backend.set(EDITS_KEY, edits).catch(() => {});
+    // 다른 탭이 그 사이 저장한 줄을 지우지 않게 저장소 값을 다시 읽어 이 탭에서 바뀐 줄만 반영한다(클라우드 되살리기는 통째로).
+    const old = edits;
+    edits = replace ? next : await updateStored(backend, EDITS_KEY, readEdits, (cur) => mergeEdits(cur, old, next), next);
+    if (replace) await backend.set(EDITS_KEY, edits).catch(() => {});
     onEdits?.(edits);
     draw();
     drawMgmt();
@@ -547,7 +549,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
         const done = cur ? a[cur] : undefined;
         const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(done.at.slice(0, 10))}` : `제출 전${nEd ? ` · 고친 값 ${nEd}` : ""}`;
         const last = keys.at(-1);
-        const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀별 매출 총이익·자금 흐름" : "올해 실적·내년 예산";
+        const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀 총이익·자금 흐름" : "올해 실적·내년 예산";
         return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, desc, period: label, status: sc === "week" && !blocks.length && !done ? `금요일 제출 · ${status}` : status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(last ? { past: { href: `#report/${sc}/${last}/p`, n: keys.length } } : {}) };
       });
       const mg = lastMgmt as { rec: { ok: boolean }[] } | null;
@@ -562,6 +564,6 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
     async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },
     /** 백업에서 되살린 고친 값. */
-    async restoreEdits(v: unknown) { await saveEdits(readEdits(v), false); },
+    async restoreEdits(v: unknown) { await saveEdits(readEdits(v), false, true); },
   };
 }

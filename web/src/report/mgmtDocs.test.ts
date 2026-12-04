@@ -103,3 +103,17 @@ describe("주간 대표 보고 계산서 미발행 합계", () => {
     expect(d.html).toContain("3. 계산서 미발행");
   });
 });
+
+describe("보고서 프로젝트 표도 팀장 승인 전 프로젝트는 뺀다(손익·프로젝트 화면과 같은 기준, 사용자 2026-12-02)", () => {
+  it("연간·팀장 경영관리 보고와 대표 팀 보고에 미승인 프로젝트 이름이 없다", () => {
+    const M = buildOwn(caps, "20261130", { minCash: null })!.model;
+    const p0 = M.projects[0]!;
+    const m = withHistory({ ...M, projects: [...M.projects, { ...p0, id: "P9", name: "미승인행사", leadPending: true }] }, hist);
+    const team = m.teams[0]?.id ?? "";
+    const ctx = { ceo: [], edits: editStatus(M, {}), missing: [] };
+    for (const h of [renderMgmtYear(m, ctx).html, renderMgmtTeam(m, team, ctx).html, renderTeam(m, team), renderCeoYear(m, st)]) {
+      expect(h).not.toContain("미승인행사");
+    }
+    expect(renderMgmtYear(m, ctx).html).toContain(`프로젝트 전체 ${M.projects.length}개`);
+  });
+});

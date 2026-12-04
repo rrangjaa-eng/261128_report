@@ -8,6 +8,7 @@ import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type JournalLine } from "../calc/journal";
 import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
+import { bookDate } from "../report/fromCalcUtil";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const won = (n: number) => (n || 0).toLocaleString("ko-KR");
@@ -25,9 +26,10 @@ function sorted<T extends CostRow>(rows: T[], s: State, t: CostTable): T[] {
 
 const hit = (q: string, ...xs: string[]) => !q || xs.some((x) => x.toLowerCase().includes(q.toLowerCase()));
 
-export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string; name: string; n: number }[]; years: string[]; today: string; trial: TrialCheck | null; lines: JournalLine[] }): string {
+export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string; name: string; n: number }[]; years: string[]; today: string; book?: string | null; trial: TrialCheck | null; lines: JournalLine[] }): string {
   const deptLabel = s.dept === null ? "전체" : ctx.depts.find((d) => d.code === s.dept)?.name ?? s.dept;
-  const cur = ctx.today.slice(0, 6), prevM = prevYm(cur);
+  // 잠정 = 장부 마지막 날짜(오늘 이하)의 달과 전월. 대표 보고와 같은 기준(사용자 2026-12-04). 장부가 없으면 오늘.
+  const cur = (ctx.book ?? ctx.today).slice(0, 6), prevM = prevYm(cur);
   const sortBtn = (label: string, col: string) => {
     const on = s.sort === col || (!s.sort && col === "code");
     return `<button type="button" class="ft-sort" data-sort="${col}" aria-label="${esc(label)} 정렬">${esc(label)}<span class="ft-dir" aria-hidden="true">${on ? (s.dir === -1 ? " ▼" : " ▲") : ""}</span></button>`;
@@ -114,7 +116,7 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     const t = buildCostTable(ls, s);
     const years = [...new Set([...lines, ...prevLines].map((l) => l.date.slice(0, 4)))].sort().reverse();
     const focus = (document.activeElement as HTMLElement | null)?.dataset?.k;
-    root.innerHTML = renderCosts(t, s, { depts: deptsOf(ls, s.year), years, today: today(), trial: s.year === trial?.asOf.slice(0, 4) ? trial : null, lines: ls });
+    root.innerHTML = renderCosts(t, s, { depts: deptsOf(ls, s.year), years, today: today(), book: bookDate(lines, today()), trial: s.year === trial?.asOf.slice(0, 4) ? trial : null, lines: ls });
     // 긴 표는 화면 높이에 맞춘 쪽으로(화면 안에서 다시 스크롤하지 않게). 다시 그려도 보던 쪽을 기억한다.
     pageTable(root.querySelector<HTMLTableElement>("table.cost-t"), 15, { key: "cost-t" });
     pageTable(root.querySelector<HTMLTableElement>("table.cost-evt"), 10);

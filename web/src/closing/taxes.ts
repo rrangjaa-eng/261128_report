@@ -92,7 +92,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const openingAll = openingByTrade(inp.openingAllRows ?? [], prev, inp.openingTrades).rows;
   const plan = parsePlan(inp.planRows ?? []).items;
   const to = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
-  const tax = taxPayments(lines, plan, asOf, to, opening, openingAll.length ? openingAll : null);
+  const tax = taxPayments(lines, plan, asOf, to, opening, openingAll.length ? openingAll : null, prev);
 
   // ── 낼 세금(앞으로 여섯 달) ──
   const due: DueRow[] = [];
