@@ -146,7 +146,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   /* 오른쪽(넣을 줄·못 넣은 건·저장된 계좌)이 화면의 3분의 2(사용자 결정: 오른쪽 칸은 3분의 2). 한 번에 탭 하나의 표만. */
   .pay-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
   .pay-col > :first-child { margin-top: 0; }
-  .pay-col > table.pay-list { margin-top: 0; }
+  .pay-col > table.pay-list, .pay-result > table.pay-out { margin-top: 0; }
   .pay-tabs .pay-make { min-height: 32px; }
   .pay-saved { margin-top: 0; padding-top: 0; border-top: 0; }
   /* 줄 높이를 왼쪽 표와 같게(글자 단추가 줄을 높이지 않게) */

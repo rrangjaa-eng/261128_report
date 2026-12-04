@@ -69,9 +69,10 @@ export function renderTransfer(s: TransferState): string {
   }
 
   return `<section class="tool transfer">
-  <div class="block-head pay-head"><h2>대량이체 파일(신한)</h2><label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label><span class="count">${won(total)}원</span></div>
+  <h2 class="sr">대량이체 파일(신한)</h2>
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${s.unreadable}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
-  <div class="pay-cols"><div class="pay-col">${list}</div>
+  ${s.done && s.accounts && !s.accError ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
+  <div class="pay-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label><span class="count">${won(total)}원</span></div>${list}</div>
   <div class="pay-col pay-right">${result}</div></div>
 </section>`;
 }
@@ -130,9 +131,8 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
   const tb = (t: PayTab, label: string, cls = "") => `<button type="button" role="tab" data-pay-tab="${t}"${cls ? ` class="${cls}"` : ""} aria-pressed="${tab === t}" aria-selected="${tab === t}">${label}</button>`;
   const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일에 넣을 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}줄 · ${won(useSum)}원`)}${tb("no", `못 넣은 ${blocked.length}건${blocked.length ? ` · ${won(bsum)}원` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
   ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${sentKeys.length}줄 빼기</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${use.length}줄)` : ""}</button></div>`;
-  const done = s.done ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : "";
   const body = tab === "put" ? put : tab === "no" ? no + (accN ? "" : renderSaved(s)) : renderSaved(s);
-  return `<div class="pay-result">${tabs}${done}${body}</div>`;
+  return `<div class="pay-result">${tabs}${body}</div>`;
 }
 
 function blockAction(b: Blocked): string {
