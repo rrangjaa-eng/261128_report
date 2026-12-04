@@ -64,7 +64,7 @@ export interface MonthInOut extends Completeness { month: string; inItems: FlowI
 
 /** 6·연간: 한 달 자금 흐름. events: 대출 상환·세금 낼 날. */
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
-/** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
+/** in·out·end 는 확정(자금계획·실제 + 확실한 예상). expIn·expOut 은 그 달 어림 예상(프로젝트 남은 예산·미수 입금, 잔액에 안 넣음). */
 /** noPlan: 그 달 자금계획 줄이 하나도 없음(잔액은 앞 달 그대로라 '계획 없음'으로 보인다). */
 export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean;
   /** 그 달 말 정기예금·적금 잔액(장부). 달말 잔액(end)에는 없고, 「정기예금 포함」으로 따로 보인다. 지난 달에만. */
@@ -94,6 +94,10 @@ export interface Profit { month: ProfitPeriod; ytd: ProfitPeriod; depreciationYe
 export interface Project {
   id: string; name: string; teamId: string; client: string;
   planRevenue: Won; planCost: Won;
+  /** 사전견적 × 원가율(사용자 2026-12-04, 예전 프로그램 방식). 예산 = max(실행가 planCost, 이것). 없으면 실행가만. estHow: 계산식. */
+  estBudget?: Won | null; estHow?: string;
+  /** 인트라넷 팀장 승인까지 끝남: 남은 예산을 예상 출금에 넣지 않는다(사용자 2026-12-04). */
+  leadDone?: boolean;
   actualRevenue: Won; actualCost: Won;
   requested: Won; done: boolean;
   /** 해를 넘긴 프로젝트의 작년 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·수익률에는 더한다. */

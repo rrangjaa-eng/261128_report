@@ -8,6 +8,7 @@ export const SETTINGS_KEYS = {
   teamTargets: "팀 목표",
   loanDue: "차입금 만기일(직접 입력)",
   loanDueState: "차입금 만기 상태(연장 완료·연장 예정·만기 상환 예정)",
+  manualOut: "직접 넣은 예정 출금(장부·인트라넷에 없는 것)",
   "closing-answers": "결산 질문 답",
   "closing-rules": "세법 기준 확인 값",
   "closing-lawwatch": "세법 조문 확인 기록",

@@ -28,12 +28,12 @@ describe("금요일 출금에 체크한 지급 요청은 예상에서 뺀다", (
   it("req_<id> 예상 출금이 체크한 요청과 같으면 한 번만", async () => {
     const { projectFourWeeks } = await import("./derive");
     const fw = { opening: 1000, payDate: "2026-12-04", weeks: [{ from: "2026-12-01", to: "2026-12-07" }], flows: [],
-      expected: [{ id: "req_pay_9", date: "2026-12-04", kind: "나감" as const, label: "요청", amount: 100 }] };
+      expected: [{ id: "req_pay_9", date: "2026-12-04", kind: "나감" as const, label: "요청", amount: 100, cat: "지급 요청(장부에 없음)" }] };
+    // 지급 요청은 확실한 예상이라 확정 잔액에 들어간다(사용자 2026-12-04). 체크해도 한 번만.
     const on = projectFourWeeks(fw, [{ id: "pay_9", client: "Z", amount: 100, request: null, checked: true }]);
-    expect(on.weeks[0]!.endExp).toBe(900);
+    expect([on.weeks[0]!.end, on.weeks[0]!.endExp]).toEqual([900, 900]);
     const off = projectFourWeeks(fw, [{ id: "pay_9", client: "Z", amount: 100, request: null, checked: false }]);
-    expect(off.weeks[0]!.endExp).toBe(900);
-    expect(off.weeks[0]!.end).toBe(1000);
+    expect([off.weeks[0]!.end, off.weeks[0]!.endExp]).toEqual([900, 900]);
   });
 });
 

@@ -18,6 +18,8 @@
 .own-goals label span:first-child { font-weight: 600; }
 .own-goals input { font: inherit; min-height: 36px; width: 100%; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
 .own-goals .tool-btn { justify-self: start; }
+/* 팀 목표는 프로젝트 탭 위(2026-12-04): 넓은 화면은 한 팀 = 한 줄(매출 · 수익률)로 표를 덜 밀어낸다. */
+@media (min-width: 760px) { .own-goals { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 860px; column-gap: 24px; } .own-goals .tool-btn { grid-column: 1 / -1; } }
 /* 지급: 대량이체 파일 */
 .transfer h3 { font-size: 15px; font-weight: 700; margin: 18px 0 0; }
 .transfer .warn, .transfer h3.warn { color: var(--warn); }

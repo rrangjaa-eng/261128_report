@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { makeSample } from "../mock/sample";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderOwn, renderTeam, projection, payoutsOf } from "./views";
 import { parseHash } from "./app";
-import { sum } from "./derive";
+import { isRough, sum } from "./derive";
 
 const st = () => ({ added: new Set<string>() });
 const refs = (h: string) => [...h.matchAll(/href="#own\/([^"]+)"/g)].map((x) => x[1]);
@@ -132,13 +132,15 @@ describe("프로젝트 예산", () => {
     expect(html).not.toContain("예산 넘음");
     expect(html).toContain("남은 예산");
   });
-  it("예상 금액은 확정 잔액에 들어가지 않고 따로 쌓인다", () => {
+  it("어림 예상(남은 예산·미수 입금)은 확정 잔액에 안 들어가고, 확실한 예상은 확정에 들어간다", () => {
     const m = makeSample();
     const pj = projection(m, { added: new Set() });
-    const net = m.fourWeeks.expected.reduce((a, e) => a + (e.kind === "들어옴" ? e.amount : -e.amount), 0);
-    expect(pj.weeks[3].endExp - pj.weeks[3].end).toBe(net);
+    const net = (xs: typeof m.fourWeeks.expected) => xs.reduce((a, e) => a + (e.kind === "들어옴" ? e.amount : -e.amount), 0);
+    const rough = m.fourWeeks.expected.filter(isRough), sure = m.fourWeeks.expected.filter((e) => !isRough(e));
+    expect(rough.length && sure.length).toBeTruthy();
+    expect(pj.weeks[3].endExp - pj.weeks[3].end).toBe(net(rough));
     m.fourWeeks.expected = [];
-    expect(projection(m, { added: new Set() }).weeks[3].end).toBe(pj.weeks[3].end);
+    expect(projection(m, { added: new Set() }).weeks[3].end).toBe(pj.weeks[3].end - net(sure));
   });
 });
 

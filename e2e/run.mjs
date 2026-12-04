@@ -99,6 +99,8 @@ async function withExtension(vp) {
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
   await projYear(page, log, vp);
+  await manualOut(page, log, vp);
+  if (vp.name === "pc") await expNotes(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -194,6 +196,52 @@ async function projYear(page, log, vp) {
     if (!st.shown) problems.push("작년 표 첫 쪽에 보이는 줄이 없음");
     await page.screenshot({ path: `${OUT}proj_prev_${vp.name}.png` });
     await page.locator('#page-results button[data-pyear="cur"]').click();
+  });
+}
+
+/** 예정 출금 직접 넣기(사용자 결정 2026-12-04): 자금 현황 › 자세히에서 넣으면 줄이 생기고 이번 주 건별에 출금으로 보이며, 지우면 사라진다. */
+async function manualOut(page, log, vp) {
+  await step(`자금 현황 · ${vp.name} · 예정 출금 직접 넣기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(300);
+    await page.evaluate(() => { const d = document.querySelector("#r-o-cash-more"); if (d) d.open = true; });
+    const f = page.locator("#own-manual");
+    if (!(await f.count())) { problems.push("예정 출금 넣는 칸(#own-manual)이 없음"); return; }
+    // 이번 주 안 날짜: 이번 주 제목(「12/5 ~ 12/6 · …」)의 끝날. 해는 오늘(검사 자료의 장부일이 오늘 기준).
+    const day = await page.evaluate(() => document.querySelector("#r-o-week0 h3 .meta")?.textContent ?? "");
+    const mt = /~\s*(\d{1,2})\/(\d{1,2})/.exec(day), yr = await page.evaluate(() => new Date().getFullYear());
+    const date = mt ? `${yr}-${mt[1].padStart(2, "0")}-${mt[2].padStart(2, "0")}` : "";
+    if (!date) { problems.push(`이번 주 날짜를 못 찾음(${day})`); return; }
+    await f.locator('input[name="date"]').fill(date);
+    await f.locator('input[name="label"]').fill("시험 예정 출금");
+    await f.locator('input[name="amount"]').fill("1234567");
+    await f.locator('button[name="add"]').click(); await page.waitForTimeout(400);
+    await page.evaluate(() => { const d = document.querySelector("#r-o-cash-more"); if (d) d.open = true; });
+    const st = await page.evaluate(() => ({ row: [...document.querySelectorAll("#own-manual tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금")),
+      week: [...document.querySelectorAll("#r-o-week0 tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금") && r.textContent.includes("출금") && !r.textContent.includes("예상 출금")) }));
+    if (!st.row) problems.push("넣은 예정 출금이 목록에 없음");
+    if (!st.week) problems.push("넣은 예정 출금이 이번 주 건별에 확정 출금으로 없음");
+    await page.locator("#own-manual").screenshot({ path: `${OUT}manual_${vp.name}.png` }).catch(() => {});
+    await page.locator('#own-manual button[name="del"]').first().click(); await page.waitForTimeout(400);
+    const gone = await page.evaluate(() => ![...document.querySelectorAll("#own-manual tbody tr")].some((r) => r.textContent?.includes("시험 예정 출금")));
+    if (!gone) problems.push("지우기를 눌러도 예정 출금이 남음");
+  });
+}
+
+/** 확정·어림 예상 나누기(사용자 결정 2026-12-04): 대표 주간·월간 표에 「예상까지」 칸이 없고, 표 아래 한 줄 안내로만. 월간 자금계획 표는 3개월 뒤까지. */
+async function expNotes(page, log, vp) {
+  for (const [hash, name] of [["#report/week", "주간"], ["#report/month", "월간"]]) await step(`대표 ${name} · ${vp.name} · 예상까지 한 줄`, page, log, async (problems) => {
+    await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(400);
+    const st = await page.evaluate(() => {
+      const doc = document.querySelector("#report .report-doc");
+      return { head: [...(doc?.querySelectorAll("th") ?? [])].some((t) => /예상까지/.test(t.textContent ?? "")),
+        note: [...(doc?.querySelectorAll("p.remark") ?? [])].filter((p) => p.textContent?.includes("예상까지 계산한")).length,
+        months: [...(doc?.querySelectorAll("h4, h3, .sub-h") ?? [])].some((h) => /앞으로 6개월/.test(h.textContent ?? "")) };
+    });
+    if (st.head) problems.push("표에 「예상까지」 칸이 남아 있음");
+    // 검사 자료에 어림 예상이 없으면 안내 줄도 없다(확정과 같으면 안 씀). 있으면 한 줄만.
+    if (st.note > 1) problems.push(`「예상까지 계산한」 안내가 ${st.note}줄(한 줄이어야 함)`);
+    if (st.months) problems.push("「앞으로 6개월」이 남아 있음(3개월 뒤까지만)");
+    await page.locator("#report .report-doc").screenshot({ path: `${OUT}exp_${hash.slice(8)}_${vp.name}.png` }).catch(() => {});
   });
 }
 

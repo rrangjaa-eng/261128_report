@@ -7,8 +7,13 @@ const DAY = 86_400_000;
 const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
 const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/** 어림잡은 예상(사용자 2026-12-04): 프로젝트 남은 예산·자금계획에 없는 미수 입금·예정일 지난 자금계획 입금. 잔액에 넣지 않고 「예상까지」로만.
+ *  나머지 예상(지급 요청·고정 지출·카드 대금·세금·차입금 상환·직접 넣은 예정 출금·예정일 지난 자금계획 출금)은 확실한 것이라 확정 잔액에 넣는다. */
+export const ROUGH_CATS = ["프로젝트 남은 예산", "자금계획에 없는 미수"];
+export const isRough = (e: { cat?: string; kind?: string; direction?: string }) =>
+  ROUGH_CATS.includes(e.cat ?? "") || (e.cat === "예정일 지난 자금계획" && (e.kind === "들어옴" || e.direction === "in"));
 export interface WeekRow { from: string; to: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; endExp: Won }
-/** end·low = 확정분만, endExp·lowExp = 예상까지 넣었을 때. */
+/** end·low = 확정(자금계획 + 확실한 예상), endExp·lowExp = 어림 예상까지 넣었을 때. */
 export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; weeks: WeekRow[]; low: { date: string; balance: Won }; lowExp: { date: string; balance: Won }; payTotal: Won }
 
 /** 4주 잔액. 체크된 금요일 출금만 payDate 에 나가는 것으로 더한다. 가장 낮은 날은 그날 움직임 뒤 잔액 기준. */
@@ -24,6 +29,8 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
   const taken = new Set(payouts.filter((p) => p.checked).map((p) => `req_${p.id}`));
   for (const e of fw.expected ?? []) {
     if (taken.has(e.id)) continue;
+    // 확실한 예상은 확정(자금계획과 같은 줄)에 더한다.
+    if (!isRough(e)) { add(e.date, e.kind === "들어옴" ? e.amount : 0, e.kind === "들어옴" ? 0 : e.amount); continue; }
     const v = expDay.get(e.date) ?? { in: 0, out: 0 };
     if (e.kind === "들어옴") v.in += e.amount; else v.out += e.amount;
     expDay.set(e.date, v);
@@ -52,17 +59,19 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
 export const rate = (revenue: Won, cost: Won): number | null => (revenue ? ((revenue - cost) / revenue) * 100 : null);
 
 /** 예산 계산(옛 프로그램 규칙):
- *  남은 예산 = 실행가 − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
+ *  남은 예산 = 예산(max(실행가, 사전견적 × 원가율)) − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
  */
 /** 예산(실행가)이 있는 프로젝트인지. 예산은 앞으로 나갈 돈을 어림잡는 값일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자). */
-export const hasBudget = (p: Project) => p.planCost > 0;
+export const hasBudget = (p: Project) => budgetOf(p) > 0;
+/** 예산 = max(실행가, 사전견적 × 원가율)(사용자 2026-12-04). 실행가는 쓸 때마다 늘어 미리 보는 예산으로 모자라다. */
+export const budgetOf = (p: Project): Won => Math.max(p.planCost, p.estBudget ?? 0);
 
 export function projectBudget(p: Project) {
   const spent = p.actualCost + (p.prior?.cost ?? 0);   // 작년에 쓴 돈도 같은 예산에서 나간 것
   const committed = spent + p.requested;
   return {
     committed,
-    remain: p.done ? 0 : Math.max(0, p.planCost - committed),
+    remain: p.done || p.leadDone ? 0 : Math.max(0, budgetOf(p) - committed),
     /** 장부 원가(올해 + 작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30). */
     spent,
   };
@@ -109,6 +118,10 @@ export function withExpected<T extends { end: Won; expIn: Won; expOut: Won }>(ms
   return ms.map((f) => { acc += f.expIn - f.expOut; return { ...f, endExp: f.end + acc }; });
 }
 
+/** "2026-12" + k달 → "2027-03" */
+export const addMonthsIso = (ym: string, k: number) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + k; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
+/** 월간 보고의 앞으로 자금: 이번 달부터 자금계획을 받는 3개월 뒤 달까지(사용자 2026-12-04). */
+export const planWindow = <T extends { month: string }>(m: { asOf: string; sixMonths: T[] }): T[] => m.sixMonths.filter((f) => f.month <= addMonthsIso(m.asOf.slice(0, 7), 3));
 /** 달 목록(six)에서 first 달보다 앞 달에 쌓인 예상 순액. 내년 달만 잘라 볼 때 올해 남은 달의 예상을 이어 받게 한다
  *  (실제 2026-12-01: 12월 예상 순지급 5,539만이 빠져 연간 보고의 내년 잔액이 월간 보고보다 많았음). */
 export const expectedCarry = (six: { month: string; expIn: Won; expOut: Won }[], first: string | undefined): Won =>

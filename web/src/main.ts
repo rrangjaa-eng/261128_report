@@ -239,7 +239,7 @@ function findIndex(): FindItem[] {
   screens.splice(2, 0, { kind: "기능", title: "일지 적기", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
   const fns: FindItem[] = ([["거래처 잇기", "자료 수집 › 점검", "#data/checks"], ["프로젝트 잇기", "자료 수집 › 점검", "#data/checks"], ["자금계획 짝 고르기", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
-    ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 매출·이익", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`],
+    ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 프로젝트", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`],
     ["세법 기준 값 고치기", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 내려받기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["엑셀 올리기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["확장 받기", "자료 수집 › 받은 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;

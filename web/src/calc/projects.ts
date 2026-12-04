@@ -18,12 +18,16 @@ export interface Project {
   /** 계산서 칸: 비었거나 0 이면 미발행으로 봄. 글자(예: '발행')면 발행으로 봄(가정, 실제 값 모양 확인 전). */
   invoicedRaw: string;
   quote: number | null; quoteFrom: "견적금액" | "사전견적" | null;
+  /** 사전견적 칸(원문 그대로, 비었거나 못 읽으면 null). 예산 = 사전견적 × 원가율(예전 프로그램과 같음, 사용자 2026-12-04). */
+  pre: number | null;
   budget: number | null; planRate: number | null;
   ceoApproved: boolean;
   /** 관리팀 칸이 '승인…'(인트라넷 '최종완료건' 기준). 끝난 프로젝트로 본다(실제 2026-11-30: 관리팀 승인 55건 원가 ÷ 실행가 99.8%). */
   mgmtApproved: boolean;
   /** 팀장 칸이 '승인…'(담당자 → 팀장 승인까지 끝남). 손익·프로젝트는 이 프로젝트만 가져온다(사용자 2026-12-02). 팀장 칸이 없는 예전 자료는 true. */
   leadApproved: boolean;
+  /** 팀장 칸이 실제로 '승인…'(칸이 없으면 false). 팀장 승인까지 끝난 프로젝트의 남은 예산은 예상 출금에서 뺀다(사용자 2026-12-04). */
+  leadDone: boolean;
   /** 인트라넷 프로젝트 고유번호(pro_num, 확장 0.4.2부터). 없으면 "". */
   proNum: string;
   /** 값이 적혀 있는데 못 읽은 칸. */
@@ -52,9 +56,9 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
     items.push({
       code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
       eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
-      quote, quoteFrom, budget, planRate,
+      quote, quoteFrom, pre, budget, planRate,
       // 대표이사 칸은 늘 글자가 있다(실제 2026-11-30: 미승인 112·승인완료 40). '승인…'만 승인(예전엔 칸이 차 있으면 승인으로 봐 모두 끝난 것이 됐음).
-      ceoApproved: /^승인/.test(str(r.대표이사)), mgmtApproved: /^승인/.test(str(r.관리팀)), leadApproved: r.팀장 === undefined || /^승인/.test(str(r.팀장)), proNum: str(r.pro_num), warnings,
+      ceoApproved: /^승인/.test(str(r.대표이사)), mgmtApproved: /^승인/.test(str(r.관리팀)), leadApproved: r.팀장 === undefined || /^승인/.test(str(r.팀장)), leadDone: /^승인/.test(str(r.팀장)), proNum: str(r.pro_num), warnings,
     });
   }
   return { items, unreadable };
