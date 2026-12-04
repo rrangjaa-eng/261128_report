@@ -17,11 +17,13 @@ const wn = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 /** 프로젝트 이익 차이(손익·프로젝트 화면과 같은 판정)에서 손볼 것만 원인 묶음으로. 시간이 지나면 맞는 것(행사 전·승인 전 요청·작년 자료 없음)은 뺀다.
  *  프로젝트는 코드로만 잇는다(차이 표 그대로). 근거 한 줄 = 판정에 쓴 숫자. */
-export function gapTodos(rows: GapRowIn[], today: string): TodayItem[] {
+export function gapTodos(rows: GapRowIn[], today: string, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
   const out: TodayItem[] = [];
   for (const r of rows) {
     const past = !!r.event && r.event < today;
     for (const p of r.parts) {
+      // 계산서 낼 것(invoiceTodo)에 이미 있는 프로젝트는 계산서 쪽 원인(장부 전표 없음·매출 0·매출이 견적보다 적음)을 한 줄로만(사용자 2026-12-04).
+      if (invoiced.has(r.code) && (p.key === "missing_book" || p.key === "revenue_not_yet" || (p.key === "revenue_diff" && p.amount < 0 && past))) continue;
       const one = (grp: string, sub: string, level: "주의" | "확인" = "확인") => out.push({ id: `gap-${r.code}-${p.key}`, kind: "손익·프로젝트", grp, amt: Math.abs(p.amount), level, title: `[${r.code}] ${r.name}`, sub,
         acts: [{ label: "프로젝트 보기", hash: `#own/proj-${r.id}`, pri: true }] });
       if (p.key === "missing_book") one("계산서 미발행", `행사 ${r.event ? md(r.event) : ""} 지남 · 장부에 매출·원가 전표 없음 · 견적 ${wn(r.quote)}`, "주의");
@@ -33,6 +35,15 @@ export function gapTodos(rows: GapRowIn[], today: string): TodayItem[] {
     }
   }
   return out;
+}
+
+/** 계산서 미발행 한 줄(사용자 2026-12-04 「계산서 안 낸 것으로 보이는 것도 전부 계산서 미발행」): 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트.
+ *  전부 안 낸 것(장부 매출 0)과 일부만 낸 것을 같이 둔다. amount = 견적 − 장부 매출(모르면 null). */
+export function invoiceTodo(x: { client: string; date: string; amount: number | null }, ref: string, today: string): TodayItem {
+  const days = Math.round((Date.parse(today) - Date.parse(x.date)) / 864e5);
+  return { id: `inv-${ref}`, kind: "손익·프로젝트", grp: "계산서 미발행", amt: x.amount ?? 0, level: "주의", title: x.client,
+    sub: `행사 ${md(x.date)}(${days}일 지남) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `안 낸 금액 ${wn(x.amount)}(견적 − 장부 매출)`}`,
+    acts: [{ label: "근거 보기", hash: `#own/${ref}`, pri: true }] };
 }
 
 /** 분류 탭(사용자 2026-12-02 「카테고리별로 분류」, 결정 카드 안 A): 종류 → 분류. 한 번에 한 분류만 보여 스크롤을 줄인다. */

@@ -24,7 +24,7 @@ import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
 import { mountSummary } from "./summary";
 import { projectFourWeeks, projectRates } from "./report/derive";
-import { adviceKind, gapTodos, mountToday, type TodayAct, type TodayItem } from "./today";
+import { adviceKind, gapTodos, invoiceTodo, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
 import { mountPlanChanges } from "./planchg/ui";
@@ -97,7 +97,11 @@ const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기"
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
-  for (const [i, a] of (m?.advice ?? []).entries()) { const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
+  const invoiced = new Set<string>();
+  for (const [i, a] of (m?.advice ?? []).entries()) {
+    const inv = a.ref.startsWith("inv-") ? m?.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref) : undefined;
+    if (inv) { invoiced.add(inv.client.match(/^\[([^\]]+)\]/)?.[1] ?? ""); items.push(invoiceTodo(inv, a.ref, t)); continue; }
+    const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
   if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 쓰는 세율·한도 값입니다. 숫자 칸으로 바로 고칩니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
@@ -152,7 +156,7 @@ function drawToday() {
   if (closingModel && !closingModel.planConfirmed)
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
   // 손익·프로젝트: 프로젝트 이익 차이의 원인을 묶음으로(계산서 미발행·장부에 원가 없음…). 손익·프로젝트 화면 판정 그대로.
-  items.push(...gapTodos(m?.profitGap?.rows ?? [], t));
+  items.push(...gapTodos(m?.profitGap?.rows ?? [], t, invoiced));
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
   const td = document.getElementById("today-date");
