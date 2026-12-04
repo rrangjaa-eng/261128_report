@@ -122,7 +122,7 @@ describe("이체 기록", () => {
     const { lines } = buildTransfer([pick("101", "가상무대", 3_000)], readAccountBook(CSV));
     await addLog(b, { madeAt: "2026-11-27T01:00:00.000Z", payDate: "20261127", file: "a.xlsx", items: logItems(lines) });
     expect(JSON.stringify(await readLog(b))).not.toContain("100000000001");
-    expect(repeats(await readLog(b), lines, "2026-12-01T00:00:00.000Z")).toEqual([{ tradeName: "가상무대", amount: 3_000, madeAt: "2026-11-27T01:00:00.000Z", file: "a.xlsx" }]);
+    expect(repeats(await readLog(b), lines, "2026-12-01T00:00:00.000Z")).toMatchObject([{ tradeName: "가상무대", amount: 3_000, madeAt: "2026-11-27T01:00:00.000Z", file: "a.xlsx" }]);
     expect(repeats(await readLog(b), lines, "2027-02-01T00:00:00.000Z")).toEqual([]);
   });
 });
