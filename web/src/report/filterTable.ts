@@ -201,7 +201,13 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
   const stateOf = (box: HTMLElement) => {
     const id = box.dataset.ft!;
     let s = states.get(id);
-    if (!s) { s = { ...ftDefault(box), ...(keepGet<Partial<FtState>>(`ft:${id}`) ?? {}) }; states.set(id, s); }
+    if (!s) {
+      s = { ...ftDefault(box), ...(keepGet<Partial<FtState>>(`ft:${id}`) ?? {}) };
+      // 남겨 둔 거르기가 이제 없는 것(자료가 바뀌어 그 까닭이 사라짐)이면 처음 고른 것으로(빈 표가 되지 않게).
+      const ks = [...Array.from(box.querySelectorAll<HTMLElement>(".ft-chip:not(.ft-chip2)")).map((b) => b.dataset.ftk ?? ""), ...Array.from(box.querySelector<HTMLSelectElement>(".ft-more")?.options ?? []).map((o) => o.value)];
+      if (ks.length && s.k !== "all" && !ks.includes(s.k)) s.k = ftDefault(box).k;
+      states.set(id, s);
+    }
     return s;
   };
   root.addEventListener("click", (e) => {

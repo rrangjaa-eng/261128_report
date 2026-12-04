@@ -22,4 +22,11 @@ describe("찾기 목록의 프로젝트", () => {
     expect(xs[2]!.hash).toBe("#own/gap-3");
     expect(xs[2]!.detail?.find(([k]) => k === "장부 − 인트라넷")?.[1]).toBe("+30원");
   });
+  it("그릴 줄이 없는 곳(차이 0, 차이표에 없는 승인 전)으로는 보내지 않는다(코드 검토 2026-12-04)", () => {
+    const z = { ...g("5"), diff: 0 }, z2 = { ...g("6"), diff: 0 };
+    const mm = { projects: [p("5", { leadPending: true }), p("7", { leadPending: true })], profitGap: { rows: [z, z2] }, evidence: {} } as unknown as ReportModel;
+    const xs = projectFindItems(mm);
+    expect(xs.map((x) => x.hash)).toEqual(["#results/proj", "#results/proj", "#results/proj"]);
+    expect(xs.every((x) => x.tag === "팀장 승인 전")).toBe(true);
+  });
 });
