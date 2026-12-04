@@ -21,7 +21,7 @@
 @media print {
   .kdoc-head .kdoc-title { font-size: 20pt; }
   .kdoc .kdoc-head .approve th, .kdoc .kdoc-head .approve td { padding: 1px 8px; }
-  .kdoc-info th, .kdoc-info td { padding-top: 3px !important; padding-bottom: 3px !important; }
+  .kdoc-info th, .kdoc-info td { padding-top: 3px; padding-bottom: 3px; }
   .gist-sec.gist-box { margin-top: 14px; }
 }
 

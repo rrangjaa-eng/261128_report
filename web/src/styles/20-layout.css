@@ -323,3 +323,5 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .page-head .menu-seg::-webkit-scrollbar { display: none; }
   .page-head .menu-seg .seg-btn { flex: 1 0 auto; white-space: nowrap; }
 }
+/* 인쇄: 본문 둘레 여백 없음(화면용 main 여백보다 뒤에 둔다) */
+@media print { main { padding: 0; } }
