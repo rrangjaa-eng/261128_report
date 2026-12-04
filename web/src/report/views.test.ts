@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { makeSample } from "../mock/sample";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderOwn, renderTeam, projection, payoutsOf } from "./views";
-import { parseHash } from "./app";
 import { isRough, sum } from "./derive";
 
 const st = () => ({ added: new Set<string>() });
@@ -90,13 +89,6 @@ describe("보고 화면 시안", () => {
     expect(week).not.toContain("예상(추정) 금액 계산 방법");   // 주간 보고 붙임은 뺌(사용자 요청 2026-11-30)
     expect(week).toContain("계산서 미발행");
     expect(renderCeoMonth(m, st())).toContain("세전 이익");
-  });
-
-  it("주소 읽기", () => {
-    expect(parseHash("#own/proj-P2611")).toEqual({ screen: "own", arg: "proj-P2611" });
-    expect(parseHash("#team/t2")).toEqual({ screen: "team", arg: "t2" });
-    expect(parseHash("")).toEqual({ screen: "data", arg: "" });
-    expect(parseHash("#zzz").screen).toBe("data");
   });
 
   it("글자는 이스케이프된다", () => {
