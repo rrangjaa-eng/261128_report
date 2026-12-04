@@ -57,7 +57,7 @@ describe("예산 확정과 실적 비교", () => {
     const r = compareBudget(c, year(2027, 3, 2), "20270331")!;
     expect(r.uptoMonth).toBe(3);
     expect(r.company[0]).toMatchObject({ label: "매출", budget: 4500, actual: 9000, diff: 4500, ratio: 2 });
-    expect(r.company[1]).toMatchObject({ budget: 1200, actual: 2400 });           // 매출 총이익 (1000−600−100 + 500−400) × 3
+    expect(r.company[1]).toMatchObject({ budget: 1200, actual: 2400 });           // 팀 총이익 (1000−600−100 + 500−400) × 3
     expect(r.company[2]).toMatchObject({ budget: 600, actual: 600 });             // 급여
     expect(r.company[4]!.actual).toBe(2400 - 600 - 150);
     expect(r.teams.find((t) => t.code === "01")!.revenue).toMatchObject({ budget: 3000, actual: 6000 });

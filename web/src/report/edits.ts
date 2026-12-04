@@ -190,3 +190,11 @@ export function readEdits(v: unknown): Edits {
   }
   return out;
 }
+
+/** 저장소 값(stored)에 이 탭에서 old → next 로 바뀐 줄만 반영한다. 다른 탭이 그 사이 저장한 줄은 남긴다. */
+export function mergeEdits(stored: Edits, old: Edits, next: Edits): Edits {
+  const out: Edits = { ...stored };
+  for (const id of Object.keys(old)) if (!(id in next)) delete out[id];
+  for (const [id, x] of Object.entries(next)) if (JSON.stringify(old[id]) !== JSON.stringify(x)) out[id] = x;
+  return out;
+}

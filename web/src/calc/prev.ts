@@ -28,7 +28,7 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: J
   if (j.unreadable.length) bad.push(`못 읽는 줄 ${j.unreadable.length}개`);
   if (Math.abs(debit - credit) > EPS) bad.push(`차변 합(${debit})과 대변 합(${credit})이 다름`);
   if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 쓰지 않았습니다.` } };
-  return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}줄, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 어림의 감가상각비 어림에만 씁니다.` } };
+  return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}줄, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 어림의 감가상각비 어림, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 씁니다.` } };
 }
 
 /**

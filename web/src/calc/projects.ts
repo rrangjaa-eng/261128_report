@@ -88,6 +88,8 @@ export interface ProjectResult {
 
 /** 지급 요청서의 대표(사장님) 승인이 끝났는지. 끝난 건은 이미 출금된 건이다(사용자 규칙 2026-11-30). */
 export const isPaidApproval = (pay: Record<string, unknown>) => String(pay.사장님승인 ?? "").trim() === "수락완료";
+/** 대표(사장님)가 반려한 요청. 나갈 돈이 아니라 예상 출금에 넣지 않는다(사용자 2026-12-04). */
+export const isCeoRejected = (pay: Record<string, unknown>) => String(pay.사장님승인 ?? "").trim() === "반려";
 
 /** 지급 요청서 결재 단계. 인트라넷 목록의 관리팀 칸은 대표 승인 전에는 관리팀이 누를 단추 글자를 보인다:
  *  「승인」 = 관리팀이 아직 승인 안 함, 「반려」 = 관리팀이 승인함(이제 누를 수 있는 것이 반려). 반려된 요청이 아니다(사용자 2026-12-04).
@@ -238,6 +240,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
         if (hit) { liabUsed.add(hit); bookedByLiability.push({ payId: pid, line: hit }); continue; }
         stalePayments.push({ id: pid, code, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)) ?? regOf(pay), partner: str(pay.파트너) }); continue;
       }
+      if (isCeoRejected(pay)) continue;
       r.pending.amount += amt; r.pending.ids.push(pid);
       r.pending.items.push({ id: pid, amount: amt, date: normDate(str(pay.지급예정일) || str(pay.지급요청일)), partner: str(pay.파트너), reg: regOf(pay) });
       continue;

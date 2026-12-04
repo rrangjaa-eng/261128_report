@@ -31,6 +31,8 @@ export interface FourWeeks {
   expected: ExpectedItem[];                        // 예상: 잔액에 넣지 않고 "예상까지 넣으면"으로 따로 보인다
   /** 4주 안 자금계획 줄 하나하나(금요일 출금 포함). 인쇄 때 남겨 다음 주에 "바뀐 일정"을 찾는다. */
   plan?: PlanFlow[];
+  /** 지금 장부로 센 날마다 끝 잔액(최근 60일, 날짜 YYYY-MM-DD). 예상 정확도는 장부가 다 들어온 날만 이것으로 채점한다(사용자 2026-12-04). */
+  cashAt?: Record<string, Won>;
 }
 
 /** 자금계획 한 줄. key = 거래처코드(없으면 item:자금항목 코드) — 받을 때마다 바뀌는 줄 번호 대신 쓰는 묶음 열쇠. */
@@ -72,7 +74,7 @@ export interface MonthFlow extends Completeness { month: string; in: Won; out: W
 
 /** 7. 팀별 실적 대 목표. 팀 = 분개장 부서 코드. 목표(targetYear)는 본인이 넣은 한 해 매출 목표 그대로(1/12로 나누지 않음).
  *  profit: 그 부서의 매출 − 원가 − 판관비(급여 포함, 장부 감가상각 그대로). 모르면 null. */
-export interface Team { id: string; name: string; targetYear: Won; actualYtd: Won; actualMonth: Won; profitYtd?: Won | null; profitMonth?: Won | null; /** 목표 수익률(매출 총이익률, %). 본인이 넣는 값, 없으면 null. */ targetRate?: number | null }
+export interface Team { id: string; name: string; targetYear: Won; actualYtd: Won; actualMonth: Won; profitYtd?: Won | null; profitMonth?: Won | null; /** 목표 수익률(팀 총이익률, %). 본인이 넣는 값, 없으면 null. */ targetRate?: number | null }
 
 /** 부서별 손익(본인 화면). team: 매출이 있는 부서(팀). */
 /** sgaProject: 판관비 가운데 프로젝트 코드가 붙은 줄(월간 보고 팀 비용 = 원가 + 이것). 없으면 0으로 본다. */

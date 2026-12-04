@@ -292,7 +292,7 @@ export interface TaxItem {
  * - 원천세: 달 말 잔액 중 장부일까지 이미 낸 몫(달 말 다음 날~장부일 예수금 차변)은 뺀다(10일 전에 미리 낸 경우 두 번 세지 않게).
  * - 기간이 안 끝난 세금(unknown)은 장부일까지 쌓인 금액을 accrued 에 적고 expected(예상 출금)로 돌려준다. 확정 잔액에는 넣지 않는다.
  */
-export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = [], openingRows: RawRow[] | null = null): { items: TaxItem[]; events: CashEvent[]; expected: CashEvent[] } {
+export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = [], openingRows: RawRow[] | null = null, prevLines: JournalLine[] = []): { items: TaxItem[]; events: CashEvent[]; expected: CashEvent[] } {
   const items: TaxItem[] = [];
   const used = new Set<string>();
   const outs = plan.filter((p) => p.direction === "out");
@@ -363,7 +363,25 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     const payMonths = [...new Set(g.lines.filter((l) => l.debit > 0).map((l) => monthOf(l.date)))].sort();
     let skipped = 0;
     if (key) for (let x = `${asOf.slice(0, 4)}01`; addMonths(x, 1) <= monthOf(asOf); x = addMonths(x, 1)) if (balance(endOfMonth(x)) > 0 && !payMonths.includes(addMonths(x, 1)) && endOfMonth(addMonths(x, 1)) <= asOf) skipped++;
-    const semiannual = !!key && payMonths.length > 0 && payMonths.every((x) => ["01", "07"].includes(x.slice(4, 6))) && skipped >= 2;
+    // 1~3월엔 올해 기록이 짧아 건너뛴 달을 셀 수 없다 → 작년 분개장도 본다(실제 2026 1~3월: 세무서·구청을 매달 납부로 잘못 봄).
+    // 작년 달 x: 마지막 납부 달부터 x까지 쌓인 금액이 있는데 다음 달에 안 냈으면 건너뜀.
+    const yearStart = `${asOf.slice(0, 4)}0101`;
+    const prevW = key ? prevLines.filter((l) => l.date < yearStart && inGroup(l.account, "withholding") && tradeKey(l.tradeCode) === key) : [];
+    const prevPay = [...new Set(prevW.filter((l) => l.debit > 0).map((l) => monthOf(l.date)))].sort();
+    let prevSkipped = 0;
+    if (prevW.length) {
+      const py = `${+asOf.slice(0, 4) - 1}`;
+      let acc = 0;
+      for (let x = `${py}01`; x <= `${py}12`; x = addMonths(x, 1)) {
+        if (prevPay.includes(x)) acc = 0;
+        acc += prevW.filter((l) => monthOf(l.date) === x).reduce((t, l) => t + l.credit, 0);
+        const nx = addMonths(x, 1);
+        if (acc > 0 && !(nx.startsWith(py) ? prevPay : payMonths).includes(nx) && endOfMonth(nx) <= asOf) prevSkipped++;
+      }
+    }
+    const halfOnly = (ms: string[]) => ms.length > 0 && ms.every((x) => ["01", "07"].includes(x.slice(4, 6)));
+    // 올해 기록으로 판단되면 그대로(작년에 매달 냈어도: 실제 2025 매달 → 2026 반기). 올해 기록이 모자랄 때만 작년을 더해 본다.
+    const semiannual = !!key && (skipped >= 2 ? halfOnly(payMonths) : (payMonths.length === 0 || halfOnly(payMonths)) && halfOnly(prevPay) && skipped + prevSkipped >= 2);
     const lastCredit = g.lines.filter((l) => monthOf(l.date) === lastFull).reduce((s, l) => s + l.credit, 0);
     // 미지급비용 경유
     const accLines = key ? lines.filter((l) => l.date <= asOf && isAcc(l) && tradeKey(l.tradeCode) === key) : [];
@@ -513,11 +531,11 @@ export interface MonthForecast {
 }
 
 /** 장부일 다음 날이 속한 달부터 6달. 자금계획 + 체크한 지급 요청 + 차입금 만기 + 세금. */
-export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; extra: CashEvent[]; loans: RawRow[]; lines: JournalLine[]; opening?: OpeningEntry[]; openingRows?: RawRow[] | null; expected?: CashEvent[] }): MonthForecast {
+export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; extra: CashEvent[]; loans: RawRow[]; lines: JournalLine[]; opening?: OpeningEntry[]; openingRows?: RawRow[] | null; expected?: CashEvent[]; prevLines?: JournalLine[] }): MonthForecast {
   const asOf = inp.start.asOf, from = addDays(asOf, 1);
   const first = monthOf(from), last = addMonths(first, 5), to = endOfMonth(last);
   const loan = loanMaturities(inp.loans, inp.plan, asOf, to);
-  const tax = taxPayments(inp.lines, inp.plan, asOf, to, inp.opening ?? [], inp.openingRows ?? null);
+  const tax = taxPayments(inp.lines, inp.plan, asOf, to, inp.opening ?? [], inp.openingRows ?? null, inp.prevLines ?? []);
   const all = [...inp.plan, ...inp.extra, ...loan.events, ...tax.events];
   const days = simulate(inp.start.balance, all, from, to);
   const expected = [...(inp.expected ?? []), ...tax.expected];

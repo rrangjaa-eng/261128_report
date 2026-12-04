@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT } from "./docs";
-import { expectedCarry, isRough, planWindow, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
+import { expectedCarry, isRough, planWindow, payGroups, projectRates, profitOf, shownProjects, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
@@ -41,7 +41,7 @@ export function refLabel(r: string): string {
   if (r === "profit-month") return "이달 이익";
   if (r === "profit-ytd") return "올해 누계 이익";
   if (r === "o-dept") return "팀 이익(올해)";
-  if (r === "o-dept-gp") return "팀 매출 총이익(올해)";
+  if (r === "o-dept-gp") return "팀 총이익(올해)";
   let x;
   if ((x = m(/^fw-w(\d)$/))) return `${+x[1]! + 1}주째 주말 잔액`;
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
@@ -302,16 +302,16 @@ function teamBasis(m: ReportModel, idx: number, withMonth: boolean, only?: strin
     const pY = x.ytd.revenue - x.ytd.cost - x.ytd.sga, pM = x.month.revenue - x.month.cost - x.month.sga;
     const isT = tid.has(x.id);
     const revM = isT ? fig(`team-${x.id}`, x.month.revenue) : w(x.month.revenue), revY = isT ? fig(`team-${x.id}`, x.ytd.revenue) : w(x.ytd.revenue);
-    // 매출 총이익(월간 대표 보고 팀 표) = 매출 − 원가 − 프로젝트 코드가 붙은 판관비
+    // 팀 총이익(월간 대표 보고 팀 표) = 매출 − 원가 − 프로젝트 코드가 붙은 판관비
     const spY = x.ytd.sgaProject ?? 0, gY = x.ytd.revenue - x.ytd.cost - spY;
     return `<tr><td>${esc(x.name)}<span class="sub">부서 ${esc(x.id)}</span></td>${withMonth ? n(revM) : ""}${n(revY)}${n(w(x.ytd.cost))}${n(w(spY))}${n(profitTeams.has(x.id) ? fig("o-dept-gp", gY) : w(gY))}${n(w(x.ytd.sga - spY))}${n(only || profitTeams.has(x.id) ? fig("o-dept", pY) : w(pY))}${withMonth ? n(only ? fig("o-dept", pM) : w(pM)) : ""}</tr>`;
   });
   const unk = only ? null : m.teams.find((t) => t.id === "unknown");
   if (unk) rows.push(`<tr><td>팀 모름<span class="sub">부서 코드 없는 매출</span></td>${withMonth ? n(fig("team-unknown", unk.actualMonth)) : ""}${n(fig("team-unknown", unk.actualYtd))}${n("")}${n("")}${n("")}${n("")}${n("")}${withMonth ? n("") : ""}</tr>`);
-  const cols = ["부서", ...(withMonth ? [`${month(m.monthSales.month)} 매출|n`] : []), "올해 매출|n", "올해 원가|n", "프로젝트 판관비|n", "매출 총이익|n", "그 밖 판관비|n", "올해 이익|n", ...(withMonth ? [`${month(m.monthSales.month)} 이익|n`] : [])];
+  const cols = ["부서", ...(withMonth ? [`${month(m.monthSales.month)} 매출|n`] : []), "올해 매출|n", "올해 원가|n", "프로젝트 판관비|n", "팀 총이익|n", "그 밖 판관비|n", "올해 이익|n", ...(withMonth ? [`${month(m.monthSales.month)} 이익|n`] : [])];
   const tg = m.teams.filter((t) => t.targetYear && (!only || t.id === only));
   return sub(idx, "팀(분개장 부서 코드)별 손익", g(cols, rows) +
-    remark("팀 = 분개장 부서 코드. 프로젝트 판관비 = 판관비 중 프로젝트 코드가 붙은 줄. 매출 총이익 = 매출 − 원가 − 프로젝트 판관비(대표 월간 보고 팀 표). 그 밖 판관비(급여 포함)까지 빼면 올해 이익. 매출 없는 부서(경영관리 등) 비용은 팀에 나누지 않음." +
+    remark("팀 = 분개장 부서 코드. 프로젝트 판관비 = 판관비 중 프로젝트 코드가 붙은 줄. 팀 총이익 = 매출 − 원가 − 프로젝트 판관비(대표 월간 보고 팀 표). 그 밖 판관비(급여 포함)까지 빼면 올해 이익. 매출 없는 부서(경영관리 등) 비용은 팀에 나누지 않음." +
       (tg.length ? ` 연 목표(본인이 넣은 한 해 목표): ${tg.map((t) => `${esc(t.name)} ${w(t.targetYear)}원`).join(", ")}.` : "")));
 }
 
@@ -449,14 +449,14 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   return finish("year", m, ctx, { kind: "경영-연간", title: `${y}년 연간 경영관리 보고(대표 보고 근거)`, period: `${dot(`${y}-01-01`)} ~ ${dot(m.asOf)}`,
     body: () => item(1, "실적", yearPL(m) + profitBasis(m, 1, true) + teamBasis(m, 2, false)) +
       item(2, "자금", yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, false) : "") + monthsBasis(m, m.nextYear, "내년(자금계획 건별)", 2, true)) +
-      item(3, "프로젝트 이익", projectsAll(m, m.projects, 0, `프로젝트 전체 ${m.projects.length}개`) + profitGapBasis(m, 1)) +
+      item(3, "프로젝트 이익", projectsAll(m, shownProjects(m.projects), 0, `프로젝트 전체 ${shownProjects(m.projects).length}개`) + profitGapBasis(m, 1)) +
       item(4, "매출채권(대표 보고 2항 다.)", receivables(m)) });
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {
   const t = m.teams.find((x) => x.id === teamId) ?? m.teams[0];
   if (!t) return { html: `<article class="doc kdoc"><p>팀 자료가 없습니다.</p></article>`, rec: [] };
-  const ps = m.projects.filter((p) => p.teamId === t.id);
+  const ps = shownProjects(m.projects).filter((p) => p.teamId === t.id);
   const doc = finish("team", m, ctx, { kind: `경영-팀`, title: `${t.name} ${month(m.monthSales.month)} 경영관리 보고(팀장 보고 근거)`, period: `${dot(`${m.monthSales.month}-01`)} ~ ${dot(m.asOf)}`,
     body: () => item(1, "팀 실적", t.id === "unknown" ? g(["구분", "매출|n"], [`<tr><td>${month(m.monthSales.month)}</td>${n(fig(`team-${t.id}`, t.actualMonth))}</tr>`, `<tr><td>올해 누계</td>${n(fig(`team-${t.id}`, t.actualYtd))}</tr>`]) : teamBasis(m, 0, true, t.id)) +
       item(2, "프로젝트", projectsAll(m, ps, 0, `${t.name} 프로젝트 ${ps.length}개`) + profitGapBasis(m, 1, new Set(ps.map((p) => p.id)))) });

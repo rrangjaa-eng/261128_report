@@ -172,3 +172,19 @@ describe("자금계획에 없는 미수: 거래처 실제 입금 습관으로 �
     expect(q.events.find((e) => e.id === "ar:D:0")).toMatchObject({ date: "20261204" });
   });
 });
+
+describe("금요일이 공휴일이면 그 전 영업일을 출금일로(실제 자금계획: 2026-12-24·12-31에 지급 줄)", () => {
+  it("thisWeekFriday", async () => {
+    const { thisWeekFriday } = await import("./inflow");
+    expect(thisWeekFriday("20261130")).toBe("20261204");
+    expect(thisWeekFriday("20261221")).toBe("20261224");
+    expect(thisWeekFriday("20261228")).toBe("20261231");
+    expect(thisWeekFriday("20261224")).toBe("20261231");   // 당겨진 날이 기준일이면 다음 주
+  });
+  it("comingFriday(대량이체)", async () => {
+    const { comingFriday } = await import("../transfer/build");
+    expect(comingFriday("20261221")).toBe("20261224");
+    expect(comingFriday("20261224")).toBe("20261224");
+    expect(comingFriday("20261225")).toBe("20261231");
+  });
+});

@@ -1,7 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import type { ClientRow, PrevYearProject, ReportModel } from "./model";
-import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, sum } from "./derive";
+import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, shownProjects, sum } from "./derive";
 import { chkRef, day, esc, md, month, pct, ratio, won } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
@@ -43,8 +43,8 @@ function teamSection(m: ReportModel): string {
   const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
   const gp = (x: { revenue: number; cost: number; sgaProject?: number }) => x.revenue - x.cost - (x.sgaProject ?? 0);
   const depts = d.length ? `<details class="more" id="r-o-dept"><summary>부서별 손익 ${d.length}곳 (올해)</summary>
-<p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 매출 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
-${table(["부서", "매출|n", "원가 + 판관비|n", "매출 총이익|n", "이익|n"], d.map((x) =>
+<p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
+${table(["부서", "매출|n", "원가 + 판관비|n", "팀 총이익|n", "이익|n"], d.map((x) =>
   `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${won(x.ytd.revenue)}</td><td class="n">${won(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${won(x.ytd.sga)}</span></td><td class="n">${won(gp(x.ytd))}<span class="sub">프로젝트 판관비 ${won(x.ytd.sgaProject ?? 0)}</span></td><td class="n"><b>${won(pl(x.ytd))}</b></td></tr>`),
   `<tr><th>합계</th><td class="n">${won(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${won(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${won(d.reduce((a, x) => a + gp(x.ytd), 0))}</td><td class="n">${won(d.reduce((a, x) => a + pl(x.ytd), 0))}</td></tr>`)}
 </details>` : "";
@@ -58,7 +58,7 @@ function teamGoalForm(m: ReportModel): string {
   const real = m.teams.filter((t) => t.id !== "unknown");
   const form = real.length ? `<details class="more no-print" id="r-team-goal"><summary>팀 목표 ${hasT ? "고치기" : "넣기"} (${m.asOf.slice(0, 4)}년 매출·수익률)</summary>
 <form class="own-goals" id="own-targets">${real.map((t) => `<label><span>${esc(t.name)} 매출</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label><label><span>${esc(t.name)} 수익률</span><input name="${esc(t.id)}:rate" inputmode="decimal" autocomplete="off" value="${t.targetRate != null ? t.targetRate : ""}" placeholder="없음"><span>%</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button></form>
-<p class="meta">수익률 목표는 프로젝트 예산(사전견적 × (1 − 목표 수익률))에도 씁니다. 매출: 한 해 매출 목표(대표 보고는 연 목표 대비 올해 누계 실적만 보입니다). 수익률: 매출 총이익률 목표(%). 매출 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것. 월간 대표 보고 팀 표에서 실제와 견줍니다.</p></details>` : "";
+<p class="meta">수익률 목표는 프로젝트 예산(사전견적 × (1 − 목표 수익률))에도 씁니다. 매출: 한 해 매출 목표(대표 보고는 연 목표 대비 올해 누계 실적만 보입니다). 수익률: 팀 총이익률 목표(%). 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것. 월간 대표 보고 팀 표에서 실제와 견줍니다.</p></details>` : "";
   return form;
 }
 
@@ -217,7 +217,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
 
   // 프로젝트: 손볼 것(장부 손해) 먼저. 예산은 앞으로 출금될 금액 어림일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자).
   // 인트라넷 팀장 승인 전 프로젝트는 뺀다(사용자 2026-12-02).
-  const projRows = m.projects.filter((x) => !x.leadPending).map((x) => {
+  const projRows = shownProjects(m.projects).map((x) => {
     const r = projectRates(x), b = projectBudget(x);
     const bad = r.ledger != null && r.ledger < 0;
     return { x, r, b, bad, score: (bad ? 1 : 0) + (x.done ? -1 : 0) };

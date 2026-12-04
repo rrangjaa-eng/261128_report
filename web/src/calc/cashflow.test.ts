@@ -258,6 +258,25 @@ describe("taxPayments", () => {
     expect(t1.how).toContain("반기 납부");
     expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ amount: 5, due: "20270111" });
   });
+  it("1~3월에는 올해 기록이 짧아 작년 분개장으로 반기 납부를 알아본다(2026-12-04 점검: 실제 1~3월에 매달로 잘못 봄)", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });
+    const prev = [W("20260110", "a", 60, 0), W("20260710", "b", 60, 0), ...["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 10))];
+    const cur = [W("20270112", "x", 60, 0), W("20270125", "y", 0, 10), W("20270225", "z", 0, 10)];
+    const open = [{ cd_acctit: "25400", mn_amt: 60, cd_trade: "T1" }];
+    // 작년 줄 없이: 1월에만 냈고 건너뛴 달이 아직 없어 매달 납부로 봄 → 3/10 에 2월 몫이 잡힘(잘못).
+    expect(taxPayments(cur, [], "20270228", "20270331", [], open).events.some((e) => e.id.startsWith("tax:wht:202702:T1"))).toBe(true);
+    // 작년 줄과 함께: 반기 납부 → 3월에 없음.
+    const r = taxPayments(cur, [], "20270228", "20270331", [], open, prev);
+    expect(r.events.filter((e) => e.id.startsWith("tax:wht") && e.id.includes("T1"))).toEqual([]);
+  });
+  it("올해 기록으로 반기 납부가 이미 보이면 작년에 매달 냈어도 반기 납부(실제 2025 매달 → 2026 반기)", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });
+    const prev = ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].flatMap((m, i) => [W(`2025${m}10`, `p${i}`, 10, 0), W(`2025${m}25`, `q${i}`, 0, 10)]);
+    const cur = [W("20260110", "a", 60, 0), W("20260710", "b", 60, 0), ...["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 10))];
+    const open = [{ cd_acctit: "25400", mn_amt: 60, cd_trade: "T1" }];
+    const r = taxPayments(cur, [], "20261130", "20261231", [], open, prev);
+    expect(r.events.filter((e) => e.id.startsWith("tax:wht") && e.id.includes("T1"))).toEqual([]);
+  });
   it("기간이 아직 안 끝났으면 금액 null, 더하지 않음", () => {
     const r = taxPayments(taxLines, [], "20261215", "20270131");
     expect(r.events).toEqual([]);

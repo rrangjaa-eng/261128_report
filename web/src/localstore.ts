@@ -7,6 +7,18 @@ export type Captures = Record<string, Capture>;
 /** 키 하나에 값 하나를 두는 저장 칸. 실제는 IndexedDB, 시험은 메모리. */
 export interface Backend { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> }
 
+/**
+ * 저장 직전에 저장소 값을 다시 읽어 바꿀 것만 더해 쓴다. 같은 브라우저의 다른 탭이 그 사이 저장한 것을 지우지 않게(2026-12-04 화면 점검).
+ * 읽기가 실패하면 들고 있던 값(held)에 더한다. 돌려준 값이 새 값이다.
+ */
+export async function updateStored<T>(backend: Backend, key: string, read: (v: unknown) => T, apply: (cur: T) => T, held: T): Promise<T> {
+  let cur = held;
+  try { cur = read(await backend.get(key)); } catch { /* 들고 있던 값 */ }
+  const next = apply(cur);
+  await backend.set(key, next).catch(() => {});
+  return next;
+}
+
 export function memoryBackend(): Backend {
   const m = new Map<string, unknown>();
   return { get: async (k) => structuredClone(m.get(k)), set: async (k, v) => void m.set(k, structuredClone(v)) };

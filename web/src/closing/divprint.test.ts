@@ -60,3 +60,13 @@ describe("인쇄 틀", () => {
     expect(doc.body.classList.contains("print-sheet-on")).toBe(false);
   });
 });
+
+describe("배당 세금표 용어: 「돈」 대신 업무 용어(RULES 용어, 사용자 2026-12-04)", () => {
+  const m = buildClosing(caps, answers, "20261130")!;
+  it("인쇄·화면 모두 「주주 실수령액」", () => {
+    for (const h of [dividendSheet(m), renderClosing(m)]) {
+      expect(h).not.toContain("주주 손에 남는 돈");
+    }
+    expect(dividendSheet(m)).toContain("주주 실수령액");
+  });
+});

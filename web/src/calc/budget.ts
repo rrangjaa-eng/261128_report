@@ -26,6 +26,8 @@ import type { Project, ProjectResult, ProjectResults } from "./projects";
 import type { CashEvent } from "./cashflow";
 import { addDays, addMonths, endOfMonth, monthOf } from "./util";
 import type { PayTiming } from "./paytiming";
+import { payFriday } from "../worklog/bizday";
+import { thisWeekFriday } from "./inflow";
 
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 
@@ -61,13 +63,15 @@ export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, num
 /** 남은 예산 지급 예정일과 나눈 금액. 행사일을 모르면 빈 목록. 끝전은 마지막 날에. */
 export function budgetDueDates(eventDate: string | null, amount: number, asOf: string): { date: string; amount: number }[] {
   if (!eventDate) return [];
-  const due = lastFriday(addMonths(monthOf(eventDate), 1));
+  // 금요일이 공휴일이면 그 전 영업일(payFriday): 대량이체·대표 보고와 같은 날.
+  const due = payFriday(lastFriday(addMonths(monthOf(eventDate), 1)));
   if (due > asOf) return [{ date: due, amount }];
   const first = nextFriday(asOf);
   let end = lastFriday(monthOf(first));
   if (end <= first) end = lastFriday(addMonths(monthOf(first), 1));
   const days: string[] = [];
-  for (let d = first; d <= end; d = addDays(d, 7)) days.push(d);
+  for (let d = first; d <= end; d = addDays(d, 7)) { const p = payFriday(d); if (p > asOf) days.push(p); }
+  if (!days.length) days.push(first);
   const each = Math.floor(amount / days.length);
   // 나눈 몫이 0원인 날은 넣지 않는다(실제: 남은 예산 몇 원이 금요일 셋에 0원씩 잡혔음).
   return days.map((date, i) => ({ date, amount: i === days.length - 1 ? amount - each * (days.length - 1) : each })).filter((d) => d.amount > 0);
@@ -171,7 +175,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
       requestCash += q.amount;
       const dated = q.date !== null && q.date > asOf;
       // 날짜: 요청서의 지급예정일(앞날) → 없으면 등록일 + 그 파트너의 실제 지급까지 걸린 날(중앙값, 2건 이상) → 회사 전체 중앙값 → 그날이 지났거나 모르면 다음 금요일.
-      let date = dated ? q.date! : nextFriday(asOf);
+      let date = dated ? q.date! : thisWeekFriday(asOf);
       let when = dated ? `요청서의 지급예정일 ${md(q.date!)}.` : q.date !== null ? `요청서의 지급예정일 ${md(q.date)}이 지났는데 장부에 지급이 없어 다음 금요일.` : "지급예정일이 없어 다음 금요일.";
       if (q.date === null && q.reg) {
         const h = opts.timing?.byPartner.get(q.partner), c = opts.timing?.company;

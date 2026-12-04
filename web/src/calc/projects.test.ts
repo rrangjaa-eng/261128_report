@@ -66,6 +66,10 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
     expect(p1.cost).toBe(400);
     expect(r.unreadablePayments.length).toBe(1);
   });
+  it("대표가 반려한 요청은 예정 비용에 넣지 않는다(사용자 2026-12-04)", () => {
+    const rej = projectResults(lines, parseProjects(rows).items, [{ 번호: "14", 행사명: "[P1]봄 행사", 파트너: "라", 금액: "200원", 사장님승인: "반려" }], "20261130");
+    expect(rej.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 0, ids: [] });
+  });
   it("매출 0 이면 수익률 null, 인트라넷에 없는 코드도 나온다", () => {
     const p9 = r.projects.find((p) => p.code === "P9")!;
     expect(p9).toMatchObject({ revenue: 0, cost: 20, rate: null, inIntranet: false });

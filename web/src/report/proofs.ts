@@ -4,7 +4,7 @@
 // 값은 같은 모델·같은 계산(projection)을 쓰고 여기서 새로 추정하지 않는다.
 import type { ReportModel } from "./model";
 import type { Projection } from "./derive";
-import { isRough, profitOf, projectRates, sum } from "./derive";
+import { isRough, profitOf, projectRates, shownProjects, sum } from "./derive";
 import { day, esc, md, month, won } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
@@ -63,7 +63,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   const fin = sum(pj.weeks.map((w) => ({ amount: w.in }))), fout = sum(pj.weeks.map((w) => ({ amount: w.out })));
   const pays = payoutsOf(m, st).filter((x) => x.checked);
   const oldest = m.overdue.reduce((a, r) => Math.max(a, r.daysLate), 0);
-  const runs = m.projects.filter((x) => !x.done), lowRate = runs.filter((x) => { const r = projectRates(x).ledger; return r != null && r < 0.1; });
+  const runs = shownProjects(m.projects).filter((x) => !x.done), lowRate = runs.filter((x) => { const r = projectRates(x).ledger; return r != null && r < 0.1; });
   const ub = m.unbooked ?? [];
   const pYtd = profitOf(p.ytd);
   const fig = (fors: string, key: string, label: string, value: string, sub: string, cls = "") =>

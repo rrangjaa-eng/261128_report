@@ -25,7 +25,7 @@ export function dividendSheet(m: ClosingModel): string {
     [m.cashDividendFrom === "답" ? "실제로 할 현금배당(넣은 값)" : "판단이 제안한 현금배당", won(m.cashDividend)],
     ...(d ? [["세율 15.4% 선 배당 총액", won(d.recommended)] as [string, string]] : []),
   ];
-  const levels = d?.table.length ? `<table class="grid"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">합(비율)</th><th class="n">주주 손에 남는 돈</th></tr></thead><tbody>${d.table.map((t) =>
+  const levels = d?.table.length ? `<table class="grid"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">합(비율)</th><th class="n">주주 실수령액</th></tr></thead><tbody>${d.table.map((t) =>
     `<tr${t.best ? ' class="sum"' : ""}><td class="n">${won(t.total)}${t.best ? " (권장)" : ""}</td><td class="n">${won(t.tax)}</td><td class="n">${won(t.health)}</td><td class="n">${won(t.cost)} (${pct(t.rate)})</td><td class="n">${won(t.net)}</td></tr>`).join("")}</tbody></table>
 <p class="remark">※ 주주가 1년에 더 내는 세금입니다. 건강보험료는 회사 급여를 받는 주주의 배당·이자·그 밖의 소득이 건강보험 기준을 넘는 몫에 붙습니다.</p>` : "";
   const S = p?.scenarios ?? [];

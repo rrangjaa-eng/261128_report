@@ -136,10 +136,17 @@ export interface Installment { key: string; name: string; amount: number; day: n
  * 이자는 넣지 않는다(이자비용은 고정 지출 추정이 따로 센다). 자금계획에 그 거래처코드의 지급이 그달에 있으면 넣지 않는다.
  * 확정 잔액이 아니라 예상 출금으로만 쓴다.
  */
-export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, to: string): Installment[] {
+export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, to: string, prevLines: JournalLine[] = []): Installment[] {
   const out: Installment[] = [];
+  // 작년 분개장의 원금 상환도 앞에 붙인다: 1~2월에는 올해 상환이 세 번이 안 되어 추정이 빠졌다(사용자 2026-12-04 Q8).
+  const yearStart = `${asOf.slice(0, 4)}0101`;
+  // 같은 날 같은 거래처 같은 금액이 다른 차입금 계정 대변에 있으면 계정 대체(예: 연말 장기 → 유동성)라 상환이 아니다.
+  const moved = (l: JournalLine) => prevLines.some((x) => x !== l && x.date === l.date && isLoan(x.account) && x.account !== l.account && Math.abs(x.credit - l.debit) < 0.5 && tradeKey(x.tradeCode) === tradeKey(l.tradeCode));
+  const prevPay = (k: string) => prevLines.filter((l) => l.date < yearStart && isLoan(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === k && !moved(l))
+    .sort((x, y) => x.date.localeCompare(y.date)).map((l) => ({ date: l.date, amount: l.debit }));
   for (const b of loans) {
-    const last = b.repayments.slice(-3);
+    const reps = b.repayments.length >= 3 ? b.repayments : [...prevPay(b.key), ...b.repayments];
+    const last = reps.slice(-3);
     if (last.length < 3 || b.balance <= 0) continue;
     const ms = last.map((r) => monthOf(r.date));
     if (ms[1] !== addMonths(ms[0], 1) || ms[2] !== addMonths(ms[1], 1)) continue;
@@ -147,7 +154,7 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
     const amount = last[2].amount, day = last.map((r) => +r.date.slice(6, 8)).sort((x, y) => x - y)[1];
     const events: CashEvent[] = [];
     let left = b.balance;
-    const how = `장부의 원금 상환 전표 ${b.repayments.length}회 중 최근 3회(${last.map((r) => `${+r.date.slice(4, 6)}/${+r.date.slice(6, 8)} ${Math.round(r.amount).toLocaleString("ko-KR")}원`).join(", ")})가 매달 이어져, 직전 상환액을 매달 ${day}일에 상환한다고 봄. 이자는 고정 지출에 따로 있음.`;
+    const how = `장부의 원금 상환 전표 ${reps.length}회${reps.length > b.repayments.length ? `(작년 ${reps.length - b.repayments.length}회 포함)` : ""} 중 최근 3회(${last.map((r) => `${+r.date.slice(4, 6)}/${+r.date.slice(6, 8)} ${Math.round(r.amount).toLocaleString("ko-KR")}원`).join(", ")})가 매달 이어져, 직전 상환액을 매달 ${day}일에 상환한다고 봄. 이자는 고정 지출에 따로 있음.`;
     for (let mo = addMonths(ms[2], 1); mo <= monthOf(to) && left >= 0.5; mo = addMonths(mo, 1)) {
       const end = endOfMonth(mo), date = `${mo}${String(day).padStart(2, "0")}` > end ? end : `${mo}${String(day).padStart(2, "0")}`;
       if (date <= asOf || date > to) continue;
@@ -157,7 +164,7 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
       if (plan.some((p) => p.direction === "out" && monthOf(p.date) === mo && tradeKey(p.tradeCode) === b.key)) continue;
       events.push({ id: `loanpay:${b.key}:${mo}`, date, direction: "out", amount: amt, source: "loan", label: `${b.name} 차입금 분할 상환`, cat: "차입금 분할 상환", how });
     }
-    if (events.length) out.push({ key: b.key, name: b.name, amount, day, count: b.repayments.length, how, events });
+    if (events.length) out.push({ key: b.key, name: b.name, amount, day, count: reps.length, how, events });
   }
   return out;
 }

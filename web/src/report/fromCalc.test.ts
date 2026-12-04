@@ -326,6 +326,17 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
   });
 });
 
+describe("buildOwn: 대표가 반려한 지급 요청은 예상 출금에 넣지 않는다(사용자 2026-12-04)", () => {
+  it("반려 요청은 예상 출금·이번 주 금요일 후보에서 빠진다", () => {
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      { 번호: "1", 파트너: "처음 보는 곳", 금액: "110", 등록일: "2026-11-25 10:00", 행사명: "[P1] 행사", 사장님승인: "반려" },
+    ] } } } } as Captures);
+    const m = buildOwn(c, "20261130")!.model;
+    expect(m.expectedAll!.filter((e) => e.cat === "지급 요청(장부에 없음)")).toEqual([]);
+    expect(m.unplannedRequests.map((r) => r.amount)).toEqual([]);
+  });
+});
+
 describe("buildOwn: 팀 목표는 연 목표 그대로(사용자 2026-12-02)", () => {
   it("11월 기준이어도 목표를 1/12·누계로 나누지 않는다", () => {
     const dj = journal.map((r) => (r.nm_project ? { ...r, nm_dept: "[0002]기획1팀" } : r));

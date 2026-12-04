@@ -136,14 +136,14 @@ describe("대표 보고 고친 값", () => {
 });
 
 describe("월간 보고 올해 비용", () => {
-  it("팀별 매출 총이익 표(그 달 | 누계): 팀 비용 = 원가 + 프로젝트 판관비, 매출 − 팀 비용 = 매출 총이익(그 밖 판관비는 빼지 않음)", async () => {
+  it("팀 총이익 표(그 달 | 누계): 팀 비용 = 원가 + 프로젝트 판관비, 매출 − 팀 비용 = 팀 총이익(그 밖 판관비는 빼지 않음)", async () => {
     const { renderCeoMonth } = await import("./docs");
     const m = makeSample();
     m.teams = [{ id: "d1", name: "기획1팀", targetYear: 0, actualYtd: 900, actualMonth: 0, profitYtd: 300, profitMonth: 0 }];
     m.deptPL = [{ id: "d1", name: "기획1팀", team: true, month: { revenue: 100_000_000, cost: 50_000_000, sga: 15_000_000, sgaProject: 10_000_000 }, ytd: { revenue: 1_000_000_000, cost: 600_000_000, sga: 150_000_000, sgaProject: 20_000_000 } }];
     const h = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     // 한 표에 그 달과 누계 두 칸, 이름은 하나(「올해」「올해 누계」를 섞지 않음)
-    expect(h).toMatch(/기획1팀 매출 1억 10억 팀 비용 6,000만 6억 2,000만 매출 총이익 4,000만 3억 8,000만 매출 총이익률 40\.0% 38\.0%/);
+    expect(h).toMatch(/기획1팀 매출 1억 10억 팀 비용 6,000만 6억 2,000만 팀 총이익 4,000만 3억 8,000만 팀 총이익률 40\.0% 38\.0%/);
     expect(h).not.toContain("팀별(올해)");
     expect(h).not.toContain("3. 팀별 실적");
     expect(h).toContain("3. 매출채권");
@@ -248,5 +248,17 @@ describe("묶은 출금 줄의 이름·내용을 고친다", () => {
     expect(h).toContain("직원 3명 복지포인트");
     expect(h).not.toContain("복리후생비 3건");
     expect(Object.keys(readEdits(JSON.parse(JSON.stringify(e))))).toHaveLength(2);
+  });
+});
+
+describe("mergeEdits: 다른 탭이 저장한 고친 값을 지우지 않는다(2026-12-04 화면 점검)", () => {
+  it("이 탭에서 바꾼 줄·지운 줄만 저장소 값에 반영", async () => {
+    const { mergeEdits } = await import("./edits");
+    const e = (at: string) => ({ kind: "proj", key: "k", field: "f", value: 1, orig: 0, at }) as never;
+    const stored = { a: e("1"), b: e("2"), x: e("9") };   // x 는 다른 탭이 저장
+    const old = { a: e("1"), b: e("2") };
+    const next = { a: e("5"), c: e("6") };                // a 바꿈, b 지움, c 새로
+    expect(Object.keys(mergeEdits(stored, old, next)).sort()).toEqual(["a", "c", "x"]);
+    expect(mergeEdits(stored, old, next).a).toMatchObject({ at: "5" });
   });
 });

@@ -2,7 +2,7 @@
 // 숫자는 본인 확인표와 같은 모델·같은 체크(금요일 출금)를 쓰고, 숫자·글자를 누르면 #own/<항목> 으로 간다.
 // 지난달 잔액·매출·이익은 분개장에서 바로 계산한다(fromCalc). [인쇄] 때 남긴 숫자는
 // ①그때 계산할 수 없는 값(지난주 밀린 돈) ②그때의 예상 잔액과 오늘 실제 잔액 비교(예상 오차)에만 쓴다.
-import type { Backend } from "../localstore";
+import { updateStored, type Backend } from "../localstore";
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, unlinkOtherMonth } from "./docs";
@@ -13,7 +13,7 @@ import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type M
 import { reportBlocks } from "./gate";
 import { planChanges } from "./changes";
 import type { PlanFlow } from "./model";
-import { applyEdits, editStatus, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
+import { applyEdits, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
 import { endOfMonth } from "../calc/util";
@@ -94,8 +94,8 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   const lwEnd = lw?.plan?.length ? lw.plan.reduce((a, x) => (x.date > a ? x.date : a), "") : "";
   const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, nextDay(m.asOf), lwEnd) : null;
   // 지난 예상과 실제: 수집 때마다 남긴 예상 기록의 1주 전 예상. 없으면 앞선 인쇄 기록.
-  const a1 = accuracy(log, m.asOf, m.fourWeeks.opening)[0];
-  const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: m.asOf, predicted: a1.predicted, actual: m.fourWeeks.opening } : forecastCheck(m, h);
+  const a1 = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
+  const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : forecastCheck(m, h);
   return { ...m, fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales } : null, prevMonth };
 }
 
@@ -110,7 +110,8 @@ export function forecastCheck(m: ReportModel, h: History): { made: string; on: s
 const signed = (n: number) => `${n > 0 ? "+" : ""}${won(n)}`;
 /** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
 export function accuracyNote(m: ReportModel, log: FcLog): string {
-  const rows = accuracy(log, m.asOf, m.fourWeeks.opening);
+  const rows = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt);
+  const on = rows[0]!.on;
   const n = Object.keys(log).length;
   if (!rows.some((r) => r.made)) return `<p class="meta no-print report-fc">예상 정확도: 자료를 모을 때마다 4주 예상 잔액을 남깁니다(지금 ${n}일치). 1주가 지나면 예상과 실제를 견준 표가 여기에 나옵니다.</p>`;
   const head = rows.find((r) => r.made)!;
@@ -118,11 +119,11 @@ export function accuracyNote(m: ReportModel, log: FcLog): string {
     ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${won(r.predicted!)}</td><td class="n">${won(r.actual)}</td><td class="n">${signed(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${r.n}번)`}</td></tr>`
     : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
   const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
-  const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], m.asOf, rows[0]!.diff) : null;
+  const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], on, rows[0]!.diff) : null;
   const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signed(c.amount)}</td><td class="meta">${esc(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
   return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${won(Math.abs(head.diff!))}원 ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${head.pct.toFixed(1)}%)`}`} <span class="meta">눌러서 표 보기</span></summary>
-<table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(m.asOf)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
-<p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 그 날짜가 오면 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치). 장부 숫자는 바꾸지 않습니다.</p></details>`;
+<table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(on)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
+<p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 장부 입력이 늦으므로 7일 지난 날만 지금 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치). 장부 숫자는 바꾸지 않습니다.</p></details>`;
 }
 
 /** 「고친 것」 목록(화면에만): 보고서 위 [고친 것 N] 단추로 여는 오른쪽 서랍. 한 칸에 한 줄, 같은 보고 줄은 묶고,
@@ -409,14 +410,16 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   }
 
   /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */
-  async function saveEdits(next: Edits, toLog = true) {
+  async function saveEdits(next: Edits, toLog = true, replace = false) {
     // 새로 고친 줄은 업무일지 후보로(줄마다 하루 한 번).
     const at = new Date().toISOString();
     if (toLog) for (const [id, x] of Object.entries(next)) if (edits[id]?.at !== x.at && x.at) {
       const f = FIELDS[x.kind]; onEvent?.(editEvent({ at, kind: x.kind, key: x.key, title: f.title, label: f.fields.find((y) => y.field === x.field)?.label ?? x.field }));
     }
-    edits = next;
-    await backend.set(EDITS_KEY, edits).catch(() => {});
+    // 다른 탭이 그 사이 저장한 줄을 지우지 않게 저장소 값을 다시 읽어 이 탭에서 바뀐 줄만 반영한다(클라우드 되살리기는 통째로).
+    const old = edits;
+    edits = replace ? next : await updateStored(backend, EDITS_KEY, readEdits, (cur) => mergeEdits(cur, old, next), next);
+    if (replace) await backend.set(EDITS_KEY, edits).catch(() => {});
     onEdits?.(edits);
     draw();
     drawMgmt();
@@ -547,7 +550,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
         const done = cur ? a[cur] : undefined;
         const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(done.at.slice(0, 10))}` : `제출 전${nEd ? ` · 고친 값 ${nEd}` : ""}`;
         const last = keys.at(-1);
-        const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀별 매출 총이익·자금 흐름" : "올해 실적·내년 예산";
+        const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀 총이익·자금 흐름" : "올해 실적·내년 예산";
         return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, desc, period: label, status: sc === "week" && !blocks.length && !done ? `금요일 제출 · ${status}` : status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(last ? { past: { href: `#report/${sc}/${last}/p`, n: keys.length } } : {}) };
       });
       const mg = lastMgmt as { rec: { ok: boolean }[] } | null;
@@ -562,6 +565,6 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
     async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },
     /** 백업에서 되살린 고친 값. */
-    async restoreEdits(v: unknown) { await saveEdits(readEdits(v), false); },
+    async restoreEdits(v: unknown) { await saveEdits(readEdits(v), false, true); },
   };
 }

@@ -34,7 +34,7 @@ describe("배당과 급여(상여) 견주기", () => {
     expect(r.verdict).toBe("급여(상여)");
     expect(r.todo.join(" ")).toContain("임원 보수 한도");
   });
-  it("길마다 세금·보험료 + 주주 손에 남는 돈 = 회사 돈", () => {
+  it("길마다 세금·보험료 + 주주 실수령액 = 회사 지급액", () => {
     const r = run([sh(60_000_000, 0.7), sh(0, 0.3, "을")], 500_000_000, 100_000_000);
     for (const s of r.scenarios) {
       expect(s.cost + s.net).toBe(r.budget);

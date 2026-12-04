@@ -2,7 +2,7 @@
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요약 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임(끝. 없음, 사용자 2026-12-01)
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
-import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, sum, topBottomProfit, withExpected, type Projection } from "./derive";
+import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, topBottomProfit, withExpected, type Projection } from "./derive";
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, won } from "./format";
 import { editId, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short } from "./charts";
@@ -239,7 +239,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   /** 건별 한 줄. inGroup: 묶음 안 줄(고치기 때만 보임, 숫자는 묶음 줄이 이미 셈). */
   const one = (p: Payout, inGroup = false) => {
     const q = p.request, pr = p.project !== undefined ? p.project : q?.project ?? null;
-    const known = pr && m.projects.some((x) => x.id === pr.code);   // 프로젝트 코드로만 잇는다
+    const known = pr && shownProjects(m.projects).some((x) => x.id === pr.code);   // 프로젝트 코드로만 잇는다
     // 내용은 요청 항목 한 줄만(요청 상세의 일정 협의 경위·「- 세금계산서」 같은 메모는 대표 보고에 넣지 않음, 사용자 2026-12-04). 항목이 비면 상세.
     const what = p.what !== undefined ? p.what : q ? q.item || q.detail || "" : inGroup ? p.itemName ?? "" : "";
     // 자금계획에 없던 요청은 요청 번호(=id), 자금계획 출금은 원 전표 열쇠로 고친다.
@@ -393,7 +393,7 @@ function teamTable(m: ReportModel, withMonth: boolean) {
     `<tr><th>합계</th>${cells(tsum("actualMonth"), tsum("actualYtd"), tsum("targetYear"))}</tr>`) + teamChart(m);
 }
 const hasTeamGp = (m: ReportModel) => m.teams.some((t) => t.profitYtd != null && m.deptPL?.some((x) => x.id === t.id));
-/** 팀별 매출 총이익: 분개장 부서 코드로 매출 − 팀 비용. 팀 비용 = 원가 + 판관비 중 프로젝트 코드가 붙은 줄(사용자 2026-12-01).
+/** 팀 총이익: 분개장 부서 코드로 매출 − 팀 비용. 팀 비용 = 원가 + 판관비 중 프로젝트 코드가 붙은 줄(사용자 2026-12-01).
  *  급여 등 프로젝트 코드 없는 판관비는 팀에 넣지 않는다(회사 이익 표에만). 팀 모름 줄은 뺀다.
  *  월간은 「그 달 | 누계」 두 칸(사용자 2026-12-01: 그 달 중심, 누계는 옆 칸 하나), 연간은 누계 한 칸. 목표(연 목표)와 견주는 것은 누계 칸에만.
  *  매출·총이익·목표를 한 표에 둔다(예전엔 「팀별(올해)」와 「팀별 실적」 두 표에 같은 매출이 따로 있었음). */
@@ -411,7 +411,7 @@ function teamGpTable(m: ReportModel, withMonth: boolean) {
   const head = (name: string) => `<tr class="subtotal"><th colspan="${withMonth ? 3 : 2}">${name}</th></tr>`;
   const blockOf = (name: string, mo: Per, yt: Per, gpCell: string, extra: string[]) => [head(name),
     line("매출", eok(mo.rev), eok(yt.rev)), line("팀 비용", eok(mo.cost), eok(yt.cost)),
-    line("매출 총이익", eok(mo.gp), gpCell, true), line("매출 총이익률", pct(rateOf(mo)), pct(rateOf(yt))), ...extra];
+    line("팀 총이익", eok(mo.gp), gpCell, true), line("팀 총이익률", pct(rateOf(mo)), pct(rateOf(yt))), ...extra];
   const rows = ts.flatMap(({ t, d }) => {
     const mo = per(d.month), yt = per(d.ytd), r = rateOf(yt);
     const extra = [
@@ -426,8 +426,8 @@ function teamGpTable(m: ReportModel, withMonth: boolean) {
   const unk = m.teams.find((t) => t.id === "unknown");
   return grid(["구분", ...(withMonth ? [`${esc(p.month.label)}${provMark(p.month)}|n`] : []), `${esc(p.ytd.label)}${withMonth ? "" : provMark(p.ytd)}|n`], rows) + teamChart(m);
 }
-/** 팀별 영업이익 표(예전 프로그램 월간 팀 표, 사용자 2026-11-03·12-02 「인당 영업이익」): 팀마다 매출 · 매출 총이익 · 이익률 · 급여 · 판관비 · 영업이익 · 평균 인원 · 1인당 영업이익 · 급여 대비.
- *  매출 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(규칙 7). 급여 = 직원급여(802). 판관비 = 그 밖 판관비. 영업이익 = 매출 총이익 − 급여 − 판관비 = 매출 − 원가 − 판관비.
+/** 팀별 영업이익 표(예전 프로그램 월간 팀 표, 사용자 2026-11-03·12-02 「인당 영업이익」): 팀마다 매출 · 팀 총이익 · 이익률 · 급여 · 판관비 · 영업이익 · 평균 인원 · 1인당 영업이익 · 급여 대비.
+ *  팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(규칙 7). 급여 = 직원급여(802). 판관비 = 그 밖 판관비. 영업이익 = 팀 총이익 − 급여 − 판관비 = 매출 − 원가 − 판관비.
  *  본부: 이름이 「XX본부」이고 「XX…팀」인 팀이 있는 부서(예전 프로그램과 같은 규칙). 본부 자체 비용은 팀에 나누지 않고 본부 합계에서 뺀다.
  *  회사 전체 = 모든 부서 합(경영관리·플랜트8 등 매출 없는 부서 비용 포함). 회사 인원은 팀과 그 본부만 센다(예전, 사용자 2026-11-03).
  *  표 아래: + 영업외 수익(부서별) − 영업외 비용(부서별) = 세전 이익. 수익과 비용을 따로 적어 경영관리 수익이 비용과 섞여 작아 보이지 않게(사용자 2026-12-02).
@@ -671,13 +671,13 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const ub = m.unbooked ?? [];
   const depEnd = m.yearMonths.find((f) => f.month === lm.month)?.depositEnd;
   const rateY = p.ytd.revenue ? (profitOf(p.ytd) / p.ytd.revenue) * 100 : null;
-  // 팀 요지: 매출 목표가 있으면 목표 대비, 없으면 목표 수익률, 그것도 없으면 팀별 매출 총이익률(목표 자료가 없어도 볼 것이 있게).
+  // 팀 요지: 매출 목표가 있으면 목표 대비, 없으면 목표 수익률, 그것도 없으면 팀 총이익률(목표 자료가 없어도 볼 것이 있게).
   const gps = m.teams.flatMap((t) => { const d = t.profitYtd != null ? m.deptPL?.find((x) => x.id === t.id) : undefined; if (!d) return []; const gp = d.ytd.revenue - d.ytd.cost - (d.ytd.sgaProject ?? 0); return [{ t, gp, rate: d.ytd.revenue ? (gp / d.ytd.revenue) * 100 : null }]; });
   const withGoal = m.teams.filter((t) => t.targetYear);
   const under = gps.filter((x) => x.t.targetRate != null && x.rate != null && x.rate < x.t.targetRate);
   const teamA = hasTargets(m) ? `${withGoal.map((t) => `${esc(t.name)} ${ratio(t.actualYtd, t.targetYear)}%`).join(", ")}.`
     : gps.some((x) => x.t.targetRate != null) ? (under.length ? `<b>${under.length}팀 목표 수익률 미달.</b> ${under.map((x) => `${esc(x.t.name)} ${pct(x.rate)}(목표 ${x.t.targetRate}%)`).join(", ")}.` : "모든 팀 목표 수익률 달성.")
-    : gps.length ? `매출 총이익률 ${gps.map((x) => `${esc(x.t.name)} ${pct(x.rate)}`).join(", ")}.` : "팀 손익 자료가 없음.";
+    : gps.length ? `팀 총이익률 ${gps.map((x) => `${esc(x.t.name)} ${pct(x.rate)}`).join(", ")}.` : "팀 손익 자료가 없음.";
   return paper({ m, kind: "월간", title: `${y}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${lm.month}-01`)} ~ ${dot(monthEnd(lm.month) < m.asOf ? monthEnd(lm.month) : m.asOf)}`,
     gist: qTable([
@@ -689,7 +689,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
       { q: `${ML} 매출${mark(m.monthSales.complete)}`, a: pm ? vs(month(pm.month), m.monthSales.sales, pm.sales).trim() : "장부 매출.", amt: figE("sales", m.monthSales.sales) },
       // 매출 목표가 있으면 줄 이름·금액도 목표와 같은 기준(매출 누계)으로(사용자 2026-12-04: 이름은 총이익인데 판단은 달성률이던 것).
       hasTargets(m) ? { q: `팀별 매출 목표 달성률(${CUM})`, a: teamA, amt: eok(withGoal.reduce((a, t) => a + t.actualYtd, 0)) }
-        : { q: `${gps.length ? "팀별 매출 총이익" : "팀별 매출"}(${CUM})`, a: teamA, amt: gps.length ? eok(gps.reduce((a, x) => a + x.gp, 0)) : eok(m.teams.reduce((a, t) => a + t.actualYtd, 0)) },
+        : { q: `${gps.length ? "팀 총이익" : "팀별 매출"}(${CUM})`, a: teamA, amt: gps.length ? eok(gps.reduce((a, x) => a + x.gp, 0)) : eok(m.teams.reduce((a, t) => a + t.actualYtd, 0)) },
       { q: "입금 예정일이 지난 매출채권", a: `${od.length ? `${od.length}건.${pm ? vs(month(pm.month), sum(od), pm.overdue) : ""}` : "없음."}`, amt: figE("ar", sum(od)) },
     ]),
     body:
@@ -697,7 +697,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
           [`<tr>${n(eok(start))}${n(figE("inout", lm.inTotal))}${n(figE("inout", lm.outTotal))}${n(figE(`flow-${lm.month}`, nowEnd))}</tr>`])) +
         sub(1, "앞으로 3개월(자금계획 기준)", m.past ? `<p class="plain">${PAST_NOTE}</p>` : monthsTable(m, ms3, y))) +
       item(2, "이익", sub(0, "회사", profitGrid(m, pm?.profit)) + (hasTeamOp(m) ? /* 월간은 누계만(사용자 2026-12-02) */ sub(1, `팀별 영업이익(${esc(m.profit.ytd.label)}${provMark(m.profit.ytd)})`, teamOpTable(m, "ytd") + teamGoalTable(m) + teamChart(m))
-        : (hasTeamGp(m) ? sub(1, "팀별 매출 총이익", teamGpTable(m, true)) : sub(1, "팀별 매출", teamTable(m, true))) + (deptNonOpTable(m, true) ? sub(2, "부서별 영업외 손익", deptNonOpTable(m, true)) : ""))) +
+        : (hasTeamGp(m) ? sub(1, "팀 총이익", teamGpTable(m, true)) : sub(1, "팀별 매출", teamTable(m, true))) + (deptNonOpTable(m, true) ? sub(2, "부서별 영업외 손익", deptNonOpTable(m, true)) : ""))) +
       item(3, "매출채권", arSummary(m)),
     // 붙임의 예상(추정) 금액은 지움(사용자 2026-12-02)
     attach: [{ title: `${ML} 주요 입출금 내역`, body: inOutAnnex(m) }],
@@ -720,7 +720,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   // 「내년 상반기」는 6월까지 다 있을 때만. 전망이 5월까지면 「내년 1~5월」(실제 2026-12-01: 6개월 전망이 5월에서 끝남).
   const nyLast = m.nextYear.length ? +lastOf(m.nextYear).month.slice(5) : 0;
   const nyLabel = nyLast === 6 || !nyLast ? "내년 상반기" : `내년 1~${nyLast}월`;
-  const { top, bottom, noCost } = topBottomProfit(m.projects);
+  const { top, bottom, noCost } = topBottomProfit(shownProjects(m.projects));
   const pcols = ["번호", "프로젝트", "팀", "계약 금액|n", "매출(장부)|n", "원가(장부)|n", "이익(장부)|n", "수익률|n", "상태"];
   // 올해 달마다: 지난 달은 장부, 이번 달부터는 계획(sixMonths). 같은 달이 둘 다 있으면 계획(표 제목 「12월은 계획」·요지 「올해 말(계획)」과 같은 값).
   const planned = new Set(m.sixMonths.map((f) => f.month));
@@ -730,7 +730,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
   const start = first ? first.end - first.in + first.out + (first.deposit ?? 0) : null;
   const rate = p.ytd.revenue ? (profitOf(p.ytd) / p.ytd.revenue) * 100 : null;
   // 장부 원가가 장부 매출보다 많은 프로젝트: 끝난 것(손해 확정)과 진행 중(매출이 아직 덜 잡힌 것)을 가른다.
-  const weak = m.projects.filter((x) => { const r = projectRates(x); return r.ledger != null && r.ledger < 0; });
+  const weak = shownProjects(m.projects).filter((x) => { const r = projectRates(x); return r.ledger != null && r.ledger < 0; });
   const lossDone = weak.filter((x) => x.done), lossOpen = weak.filter((x) => !x.done);
   const depNow = [...m.yearMonths].reverse().find((f) => f.depositEnd != null)?.depositEnd;
   const loans = m.loans ?? [], loanExp = loans.filter((x) => x.expired);
@@ -754,7 +754,7 @@ export function renderCeoYear(m: ReportModel, st: ViewState): string {
             a: { label: "매출", values: m.plMonths.map((x) => x.revenue) },
             b: { label: "영업이익", values: m.plMonths.map((x) => x.revenue - x.cost) } })) +
         (hasTeamOp(m) ? sub(1, `팀별 영업이익(${esc(m.profit.ytd.label)}${provMark(m.profit.ytd)})`, teamOpTable(m, "ytd") + teamGoalTable(m) + teamChart(m))
-          : (hasTeamGp(m) ? sub(1, "팀별 매출 총이익", teamGpTable(m, false)) : sub(1, "팀별 매출", teamTable(m, false))) +
+          : (hasTeamGp(m) ? sub(1, "팀 총이익", teamGpTable(m, false)) : sub(1, "팀별 매출", teamTable(m, false))) +
             (deptNonOpTable(m, false) ? sub(2, "부서별 영업외 손익", deptNonOpTable(m, false)) : ""))) +
       item(2, "자금", sub(0, `${y}년 월별(12월은 계획)`, yr.chart) +
         sub(1, `${nyLabel}(자금계획 기준)`, nx.chart) +
@@ -781,7 +781,7 @@ function teamPL(m: ReportModel, t: ReportModel["teams"][number], mo: string) {
 export function renderTeam(m: ReportModel, teamId: string): string {
   const t = m.teams.find((x) => x.id === teamId) ?? m.teams[0];
   if (!t) return `<article class="doc kdoc"><p>팀 자료가 없습니다.</p></article>`;
-  const ps = m.projects.filter((p) => p.teamId === t.id);
+  const ps = shownProjects(m.projects).filter((p) => p.teamId === t.id);
   const watch = ps.filter((p) => { const r = projectRates(p); return r.ledger != null && r.ledger < 0; });
   const picker = `<label class="picker no-print">팀 <select id="team-pick">${m.teams.map((x) => `<option value="${esc(x.id)}"${x.id === t.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
   const mo = `${month(m.monthSales.month)}${mark(m.monthSales.complete)}`;

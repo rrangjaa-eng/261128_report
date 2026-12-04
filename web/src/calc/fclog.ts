@@ -51,6 +51,7 @@ export const HORIZONS: [number, string][] = [[7, "1주 전"], [14, "2주 전"], 
 
 export interface AccRow {
   days: number; label: string;
+  on: string;                         // 채점한 날(실제 잔액의 날)
   made: string | null;                // 그 예상을 남긴 장부일(없으면 기록 없음)
   predicted: number | null; actual: number;
   diff: number | null;                // 실제 − 예상
@@ -61,15 +62,24 @@ export interface AccRow {
 
 const pctOf = (diff: number, predicted: number) => (predicted ? (Math.abs(diff) / Math.abs(predicted)) * 100 : null);
 
-/** 정확도 표: 오늘(장부일 asOf, 실제 잔액 opening)을 1·2·4주 전에 얼마로 예상했나 + 간격별 평균 오차율. */
-export function accuracy(log: FcLog, asOf: string, opening: number): AccRow[] {
-  // 실제 잔액을 아는 날: 기록이 있는 날(그날의 opening)과 오늘.
-  const actuals = new Map<string, number>(Object.values(log).map((s) => [s.asOf, s.opening]));
-  actuals.set(asOf, opening);
+/** 장부 입력이 늦어(가운데 3일, 늦은 쪽 10%는 16일) 최근 날의 잔액은 아직 덜 들어와 있다. 이만큼 지난 날만 채점한다(사용자 2026-12-04). */
+export const MATURE_DAYS = 7;
+
+/**
+ * 정확도 표: 1·2·4주 전에 얼마로 예상했나 + 간격별 평균 오차율.
+ * cashAt(날짜 → 지금 장부로 센 그날 끝 잔액)이 있으면 장부가 다 들어온 날(asOf − 7일)을 채점하고 평균도 그런 날로만 낸다.
+ * 없으면 예전처럼 오늘(asOf, opening)과 기록에 남은 그날 잔액으로 견준다.
+ */
+export function accuracy(log: FcLog, asOf: string, opening: number, cashAt?: Record<string, number>): AccRow[] {
+  const on = cashAt ? addDays(asOf, -MATURE_DAYS) : asOf;
+  const actuals = new Map<string, number>();
+  if (cashAt) { for (const [d, v] of Object.entries(cashAt)) if (d <= on) actuals.set(d, v); }
+  else { for (const s of Object.values(log)) actuals.set(s.asOf, s.opening); actuals.set(asOf, opening); }
+  const actual = actuals.get(on) ?? null;
   return HORIZONS.map(([days, label]) => {
-    const s = madeBefore(log, asOf, days);
-    const predicted = s ? s.fc[asOf]! : null;
-    const diff = predicted == null ? null : opening - predicted;
+    const s = actual == null ? null : madeBefore(log, on, days);
+    const predicted = s ? s.fc[on]! : null;
+    const diff = predicted == null || actual == null ? null : actual - predicted;
     let sumPct = 0, n = 0;
     for (const [d, act] of actuals) {
       const p = madeBefore(log, d, days);
@@ -78,7 +88,7 @@ export function accuracy(log: FcLog, asOf: string, opening: number): AccRow[] {
       if (x == null) continue;
       sumPct += x; n++;
     }
-    return { days, label, made: s?.asOf ?? null, predicted, actual: opening, diff, pct: diff == null || predicted == null ? null : pctOf(diff, predicted), avgPct: n ? sumPct / n : null, n };
+    return { days, label, on, made: s?.asOf ?? null, predicted, actual: actual ?? opening, diff, pct: diff == null || predicted == null ? null : pctOf(diff, predicted), avgPct: n ? sumPct / n : null, n };
   });
 }
 
