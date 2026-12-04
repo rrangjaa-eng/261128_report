@@ -58,3 +58,25 @@ describe("읽기 전용 보기(확장이 없는 기기)", () => {
     expect(await disk.get("minCash")).toBe(2);       // 저장소는 안 바뀜
   });
 });
+
+describe("다시 열 때 같은 자료는 다시 올리지 않음(2026-12-04 느림 고침)", () => {
+  it("조각 받은 시각·줄 수가 같으면 새 객체라도 안 보내고, 다시 모으면(받은 시각 바뀜) 보낸다", async () => {
+    const mem = new Map<string, string>();
+    const g = globalThis as unknown as { localStorage?: unknown; fetch: typeof fetch };
+    const oldLs = g.localStorage, oldFetch = g.fetch;
+    let posts = 0;
+    g.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } };
+    g.fetch = (async () => { posts++; return new Response(JSON.stringify({ saved: true }), { status: 200 }); }) as typeof fetch;
+    try {
+      const mk = (at: string) => ({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [{ 금액: 1 }] } } } });
+      const now = new Date("2026-12-04T00:00:00Z");
+      expect(await saveToCloud({ extension: mk("t1"), uploads: {}, now, settings: { minCash: 1 } })).toMatchObject({ ok: true, saved: true });
+      expect(await saveToCloud({ extension: mk("t1"), uploads: {}, now, settings: { minCash: 1 } })).toMatchObject({ ok: true, saved: false });
+      expect(posts).toBe(1);
+      await saveToCloud({ extension: mk("t1"), uploads: {}, now, settings: { minCash: 2 } });   // 직접 정한 값이 바뀜
+      expect(posts).toBe(2);
+      await saveToCloud({ extension: mk("t2"), uploads: {}, now, settings: { minCash: 2 } });   // 다시 모음
+      expect(posts).toBe(3);
+    } finally { g.localStorage = oldLs; g.fetch = oldFetch; }
+  });
+});
