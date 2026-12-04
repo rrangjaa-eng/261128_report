@@ -22,10 +22,10 @@ export function dueOf(k: string, t: string): string {
  *  저장되는 값은 숨은 칸(name=project)뿐이다. 최근 일지에 쓴 프로젝트는 칸 아래 한 줄로 바로 고른다. */
 export function projPickHtml(cur: PickProject | null, recent: PickProject[]): string {
   return `<div class="wl-pp"><input type="hidden" name="project" value="${esc(cur?.id ?? "")}">
- <div class="wl-pp-box"><input type="search" id="wl-proj-q" role="combobox" aria-expanded="false" aria-controls="wl-pp-list" aria-autocomplete="list" autocomplete="off" placeholder="번호·이름·거래처·팀으로 찾기" aria-label="관련 프로젝트" value="${esc(cur ? projLabel(cur) : "")}">
+ <div class="wl-pp-box"><input type="search" id="wl-proj-q" role="combobox" aria-expanded="false" aria-controls="wl-pp-list" aria-autocomplete="list" aria-describedby="wl-pp-note" autocomplete="off" placeholder="번호·이름·거래처·팀으로 찾기" aria-label="관련 프로젝트" value="${esc(cur ? projLabel(cur) : "")}">
  <ul id="wl-pp-list" class="wl-pp-list" role="listbox" aria-label="찾은 프로젝트" hidden></ul></div>
  ${recent.length ? `<div class="wl-chips wl-pp-recent" role="group" aria-label="최근 쓴 프로젝트"><span class="meta">최근</span>${recent.map((p) => `<button type="button" class="chip" data-pp="${esc(p.id)}" aria-pressed="${p.id === cur?.id}" title="${esc(projLabel(p))}">${esc(projLabel(p))}</button>`).join("")}</div>` : ""}
- <span class="meta wl-pp-note" id="wl-pp-note"></span></div>`;
+ <span class="meta wl-pp-note" id="wl-pp-note" aria-live="polite"></span></div>`;
 }
 export const projLabel = (p: PickProject) => (p.name ? `${p.id} ${p.name}` : p.id);
 /** 찾은 프로젝트 목록 줄들. 번호 · 이름(긴 것은 말줄임) · 거래처·팀. */

@@ -722,7 +722,8 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   on("focusin", (ev, R) => { if ((ev.target as HTMLElement).id === "wl-proj-q") ppOpen(R, false); });
   on("focusout", (ev, R) => { if ((ev.target as HTMLElement).id === "wl-proj-q") setTimeout(() => { if (document.activeElement?.id !== "wl-proj-q") ppClose(R); }, 0); });
   // 누르기는 mousedown 으로(칸에서 포커스가 떠나 목록이 닫히기 전에 고른다)
-  on("mousedown", (ev, R) => { const li = (ev.target as HTMLElement).closest<HTMLElement>("#wl-pp-list [data-pp]"); if (li) { ev.preventDefault(); ppPick(R, li.dataset.pp!); } });
+  // 목록 안 어디를 눌러도(스크롤바·「N개 더 있음」 줄) 칸 포커스를 지켜 목록이 닫히지 않게 한다. 고르기는 줄을 누를 때만.
+  on("mousedown", (ev, R) => { const t = ev.target as HTMLElement; if (!t.closest("#wl-pp-list")) return; ev.preventDefault(); const li = t.closest<HTMLElement>("[data-pp]"); if (li) ppPick(R, li.dataset.pp!); });
   on("click", (ev, R) => { const c = (ev.target as HTMLElement).closest<HTMLElement>(".wl-pp-recent [data-pp]"); if (c) ppPick(R, c.dataset.pp!); });
   on("keydown", (ev, R) => {
     const k = ev as KeyboardEvent, q = k.target as HTMLInputElement;
@@ -734,9 +735,14 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const all = Array.from(list.querySelectorAll<HTMLElement>("[data-pp]")); if (!all.length) return;
       const n = k.key === "ArrowDown" ? (cur + 1) % all.length : (cur <= 0 ? all.length - 1 : cur - 1);
       all.forEach((li, i) => li.setAttribute("aria-selected", String(i === n))); q.setAttribute("aria-activedescendant", all[n].id); all[n].scrollIntoView({ block: "nearest" });
-    } else if (k.key === "Enter" && !list.hidden && !k.ctrlKey && !k.metaKey) {
+    } else if (k.key === "Enter" && !k.ctrlKey && !k.metaKey) {
+      const val = R.querySelector<HTMLInputElement>("#wl-form [name=project]")!;
+      if (list.hidden) { if (q.value.trim() && !val.value) { k.preventDefault(); ppOpen(R, false); } return; }   // 고르지 않은 글자로 저장되지 않게 목록을 다시 연다
       k.preventDefault(); const li = cur >= 0 ? items[cur] : items.length === 1 ? items[0] : null; if (li) ppPick(R, li.dataset.pp!);
-    } else if (k.key === "Escape" && !list.hidden) { k.preventDefault(); k.stopPropagation(); ppClose(R); }
+    } else if (k.key === "Escape") {
+      // 열려 있으면 목록만 닫는다. 닫혀 있으면 검색 칸 기본 동작(글자 지우기)으로 고른 값이 지워지지 않게 막고 창 닫기에 맡긴다.
+      if (!list.hidden) { k.preventDefault(); k.stopPropagation(); ppClose(R); } else k.preventDefault();
+    }
   });
   // Ctrl+Enter로 저장(시안)
   on("keydown", (ev) => { const k = ev as KeyboardEvent, f = (k.target as HTMLElement).closest?.("form"); if (k.key === "Enter" && (k.ctrlKey || k.metaKey) && f?.id === "wl-form") { k.preventDefault(); (f as HTMLFormElement).requestSubmit(); } });
