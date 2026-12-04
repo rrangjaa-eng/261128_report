@@ -52,7 +52,7 @@
 .gist-box .grid td.a .why { display: inline; margin: 0 0 0 8px; font-size: 12.5px; color: var(--muted); }
 .gist-box .grid td.n, .gist-box .grid:has(td.a) td.n { font-size: 14px; font-weight: 700; width: 15%; white-space: nowrap; }
 .gist-box .gist-line { margin: 0 0 8px; font-size: 13.5px; }
-@media screen and (max-width: 860px) { .gist-box table.grid thead, .gist-box table.grid.stack > thead { display: none; } .gist-box table.grid tr, .gist-box table.grid.stack > tbody > tr { padding: 4px 10px; } .gist-box .grid td.q, .gist-box .grid td.n { width: auto; } .gist-box .grid td.a .why { display: block; margin: 2px 0 0; } }
+@media screen and (max-width: 860px) { .gist-box table.grid thead, .gist-box table.grid.stack > thead { display: none; } .gist-box table.grid tr, .gist-box table.grid.stack > tbody > tr, .gist-box table.grid.stack > tfoot > tr { padding: 4px 10px; } .gist-box .grid td.q, .gist-box .grid td.n { width: auto; } .gist-box .grid td.a .why { display: block; margin: 2px 0 0; } }
 /* 항목 제목·괘선 표: 사이트 표와 같은 값 */
 .kdoc .item > h2, .kdoc .annex-title { font-size: 17px; margin: 32px 0 10px; padding-bottom: 6px; border-bottom: 1.5px solid var(--ink); }
 .kdoc .grid { border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--ink); }

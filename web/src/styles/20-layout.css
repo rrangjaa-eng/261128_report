@@ -275,6 +275,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 /* 20. 팀장 보고 인쇄: 마지막 A4 쪽에 「확인 필요 사항」 5줄만 넘어갔다 → 팀장 보고 표만 줄 위아래 여백을 줄여 3쪽 안에. 글씨 크기(9pt)는 그대로. */
 @media print {
   .kdoc-team .grid th, .kdoc-team .grid td { padding-top: 1px; padding-bottom: 1px; }
+  .kdoc-team .gist-box .grid td { padding-top: 10px; padding-bottom: 10px; }   /* 보고 요약은 12 의 인쇄 여백 그대로 */
   .kdoc-team .item > h2 { margin: 12px 0 4px; }
 }
 /* 16. 화면 글씨는 12px 아래로 내리지 않는다(2026-12-02 점검: 바로 처리 N·예상 금액·견적·칸 이름·차트 눈금·「고침」이 10~11.5px). 인쇄는 그대로. */

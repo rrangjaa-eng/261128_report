@@ -2,7 +2,7 @@
 // 모든 요소(::before·::after 포함)의 계산된 스타일(getComputedStyle 전부)을 견준다. 하나라도 다르면 어디·무엇이 다른지 적고 종료 코드 1.
 //   node e2e/style-diff.mjs <전 dist 폴더> <후 dist 폴더>
 // 안 보이는(display:none) 덩이는 그 요소만 보고 속은 건너뛴다(속은 그 덩이가 보이는 주소에서 본다).
-// 화면: PC 1280·1920, 휴대폰 390 에서 아래 주소들 + 보고서 4종은 인쇄(print) 모양도. 마우스를 올린 모양(:hover)·열린 창은 보지 않는다.
+// 화면: PC 1280·1920, 태블릿 768, 휴대폰 390 에서 아래 주소들 + 보고서 4종은 인쇄(print) 모양도. 마우스를 올린 모양(:hover)·열린 창은 보지 않는다.
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { startServer } from "./server.mjs";
@@ -12,14 +12,19 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const [A, B] = process.argv.slice(2).map((p) => resolve(p));
 if (!A || !B) { console.error("쓰기: node e2e/style-diff.mjs <전 dist> <후 dist>"); process.exit(2); }
 
-const VPS = [{ name: "pc", width: 1280, height: 800 }, { name: "wide", width: 1920, height: 1080 }, { name: "phone", width: 390, height: 844 }];
+const VPS = [{ name: "pc", width: 1280, height: 800 }, { name: "wide", width: 1920, height: 1080 }, { name: "tablet", width: 768, height: 1024 }, { name: "phone", width: 390, height: 844 },
+  // 종이(A4)는 약 700px 너비로 인쇄되므로, 인쇄 모양만 이 너비에서 따로 본다.
+  { name: "paper", width: 700, height: 1000, printOnly: true }];
 const HASHES = ["#today", "#today/todo", "#log", "#log/todo", "#log/past", "#log/flow", "#log/report",
   "#money", "#money/req", "#money/cash", "#money/in", "#money/pay", "#money/pchg", "#results", "#results/proj", "#results/pl", "#results/cost", "#results/clients",
   "#reports", "#closing", "#closing/pay", "#closing/law", "#data", "#data/checks", "#data/sources", "#data/upload",
-  "#report/week", "#report/month", "#report/year", "#mgmt/week", "#mgmt/month"];
+  "#report/week", "#report/month", "#report/year", "#report/team", "#mgmt/week", "#mgmt/month",
+  "#closing@sheet"];   // 「설명 한 장 인쇄」(body.print-sheet-on) 모양
 // SD_ONLY="#money,#closing" 처럼 주면 그 주소만, SD_VP="pc" 처럼 주면 그 크기만 본다(고치는 중에 빨리 볼 때).
 const ONLY = process.env.SD_ONLY?.split(","), VPONLY = process.env.SD_VP?.split(",");
-const PRINT = new Set(["#report/week", "#report/month", "#report/year", "#mgmt/week", "#mgmt/month"]);
+const PRINT = new Set(["#report/week", "#report/month", "#report/year", "#report/team", "#mgmt/week", "#mgmt/month", "#closing@sheet"]);
+const ONLY_PRINT = new Set(["#closing@sheet"]);
+let sheet = null;   // 「설명 한 장 인쇄」 종이 HTML(sheetHtml)
 
 const captures = makeCaptures(), latest = makeLatest();
 const browser = await chromium.launch();
@@ -28,7 +33,8 @@ let diffs = 0, checked = 0;
 try {
   for (const vp of VPS.filter((v) => !VPONLY || VPONLY.includes(v.name))) {
     const [pa, pb] = await Promise.all([open(sa.url, vp), open(sb.url, vp)]);
-    for (const h of HASHES.filter((x) => !ONLY || ONLY.includes(x))) for (const media of PRINT.has(h) ? ["screen", "print"] : ["screen"]) {
+    for (const h of HASHES.filter((x) => (!ONLY || ONLY.includes(x)) && (!vp.printOnly || PRINT.has(x))))
+    for (const media of vp.printOnly || ONLY_PRINT.has(h) ? ["print"] : PRINT.has(h) ? ["screen", "print"] : ["screen"]) {
       const [ma, mb] = await Promise.all([pa, pb].map((p) => go(p, h, media)));
       checked++;
       const keys = [...new Set([...Object.keys(ma), ...Object.keys(mb)])].filter((k) => ma[k] !== mb[k]);
@@ -52,6 +58,7 @@ try {
 } finally {
   await browser.close(); await sa.close(); await sb.close();
 }
+if (!checked) { console.error("본 화면이 없습니다(SD_ONLY·SD_VP 를 확인)."); process.exit(2); }
 console.log(diffs ? `\n다름: ${diffs}개 요소` : `\n같음: ${checked}개 화면, 모든 요소의 계산된 스타일이 같습니다.`);
 process.exit(diffs ? 1 : 0);
 
@@ -84,10 +91,37 @@ async function open(url, vp) {
   return page;
 }
 
+/** 「설명 한 장 인쇄」 종이 HTML. 배당 설명 시험(divprint.test.ts)과 같은 가짜 자료로 지금 소스에서 만든다. */
+async function sheetHtml() {
+  if (sheet) return sheet;
+  const { build } = await import("esbuild");
+  const src = `import { buildClosing } from "./web/src/closing/build"; import { dividendSheet } from "./web/src/closing/divprint";
+const j = (da_date, no_acct, cd_acctit, nm_acctit, mn_bungae1, mn_bungae2) => ({ da_date, no_acct, cd_acctit, nm_acctit, mn_bungae1, mn_bungae2, nm_remark: "" });
+const caps = { wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [
+  j("20261105", "1", "10300", "보통예금", 500000000, 0), j("20261105", "1", "40100", "용역매출", 0, 500000000),
+  j("20261110", "2", "81300", "접대비", 30000000, 0), j("20261110", "2", "10300", "보통예금", 0, 30000000)] } } },
+  wehago_opening: { label: "초기이월", parts: { bsflist_01: { at: "x", rows: [{ cd_acctit: "37500", nm_acctit: "이월이익잉여금", mn_amt: 100000000 }] } } } };
+const answers = { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음", shareholders: "가 / 100 / 아니오 / 30,000,000 / 0" };
+export default dividendSheet(buildClosing(caps, answers, "20261130"));`;
+  const out = await build({ stdin: { contents: src, resolveDir: resolve(import.meta.dirname, ".."), loader: "ts" }, bundle: true, write: false,
+    platform: "node", format: "esm", logLevel: "error", loader: { ".css": "empty" }, define: { __EXPECTED_EXT_VERSION__: '"0"' } });
+  sheet = (await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"))).default;
+  return sheet;
+}
+
 /** 주소로 가서 화면이 자리 잡은 뒤, 요소마다 계산된 스타일의 지문을 받는다(키 = 문서 안 위치). */
 async function go(page, hash, media) {
   await page.emulateMedia({ media });
-  await page.evaluate((h) => { location.hash = h; }, hash);
+  await page.evaluate((h) => { location.hash = h.split("@")[0]; }, hash);
+  if (hash.endsWith("@sheet")) {
+    // 인쇄 창을 띄우지 않고, 인쇄하는 동안의 모양(#print-sheet 를 붙이고 body.print-sheet-on)을 그대로 만든다.
+    // 가짜 자료에는 배당이 없어, 같은 종이(가짜 금액)를 두 쪽에 똑같이 붙인다. 견주는 것은 CSS 뿐이다.
+    await page.evaluate((html) => {
+      document.getElementById("print-sheet")?.remove();
+      document.body.appendChild(Object.assign(document.createElement("div"), { id: "print-sheet", innerHTML: html }));
+      document.body.classList.add("print-sheet-on");
+    }, await sheetHtml());
+  }
   // 높이 맞추기·늦은 그리기가 끝나 두 번 잇달아 같은 지문이 나올 때까지 기다린다.
   let prev = null;
   for (let i = 0; i < 6; i++) {
