@@ -183,18 +183,25 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
   });
 });
 
-describe("손익·프로젝트는 인트라넷 팀장 승인 프로젝트만(사용자 2026-12-02)", () => {
-  it("팀장 미승인 프로젝트는 이익 차이·할 일·수주 잔고에서 빠지고 표 줄에는 leadPending, 장부 숫자는 그대로", () => {
-    const rows = (lead: string) => caps({ intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "발행", 견적금액: "900", 실행가: "300", 팀장: lead }] } } } });
+describe("손익·프로젝트는 인트라넷 팀장 승인 프로젝트만(사용자 2026-12-02), 원인별 대상은 따로(2026-12-04)", () => {
+  const rows = (lead: string, budget = "300", mgmt = "미승인") => caps({ intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 계산서: "발행", 견적금액: "900", 실행가: budget, 팀장: lead, 관리팀: mgmt }] } } } });
+  it("팀장 미승인 프로젝트는 수주 잔고에서 빠지고 표 줄에는 leadPending, 장부 숫자는 그대로", () => {
     const ok = buildOwn(rows("승인완료"), "20261130")!.model, no = buildOwn(rows("미승인"), "20261130")!.model;
-    expect(ok.profitGap?.rows.map((r) => r.code)).toEqual(["P1"]);
     expect(ok.projects.find((x) => x.id === "P1")!.leadPending).toBeUndefined();
-    expect(no.profitGap?.rows ?? []).toEqual([]);
     const p = no.projects.find((x) => x.id === "P1")!;
     expect(p.leadPending).toBe(true);
     expect([p.actualRevenue, p.actualCost]).toEqual([500, 200]);
     expect(no.extra?.backlog ?? "").not.toContain("P1");
     expect(ok.extra?.backlog ?? "").toContain("P1");
+  });
+  it("이익 차이: 매출 차이 같은 원인은 팀장 승인 전에도 보고, 「장부 원가가 실행가보다 많음」은 팀장 승인 전이면 「팀장 승인 전」 한 줄로", () => {
+    const keys = (m: ReturnType<typeof buildOwn>) => m!.model.profitGap!.rows.find((r) => r.code === "P1")!.parts.map((x) => x.key);
+    expect(keys(buildOwn(rows("미승인"), "20261130"))).toEqual(["revenue_diff", "cost_less"]);
+    expect(keys(buildOwn(rows("미승인", "100"), "20261130"))).toEqual(["revenue_diff", "out_lead"]);
+    expect(keys(buildOwn(rows("승인완료", "100"), "20261130"))).toEqual(["revenue_diff", "cost_more"]);
+    // 관리팀 승인 끝: 원가 두 원인만 보고, 없으면 줄을 뺀다
+    expect(keys(buildOwn(rows("승인완료", "100", "승인완료"), "20261130"))).toEqual(["cost_more", "out_mgmt"]);
+    expect(buildOwn(rows("승인완료", "300", "승인완료"), "20261130")!.model.profitGap!.rows).toEqual([]);
   });
 });
 

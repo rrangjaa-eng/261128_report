@@ -30,7 +30,7 @@ import { monthlyPL } from "../calc/profit";
 import { isPaidApproval, parseProjects, projectResults } from "../calc/projects";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
-import { profitGap, gapSummary, GAP_CAUSES } from "../calc/profitgap";
+import { profitGap, gapSummary, gapScope, GAP_CAUSES } from "../calc/profitgap";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, checkLevelRow, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
@@ -454,8 +454,10 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const wonT = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
   // 관리팀 승인까지 끝난 프로젝트(지금·예전 인트라넷 '관리팀' 칸)는 차이 분석에서 뺀다(사용자 2026-12-01: 정산이 끝나 볼 필요 없음).
   const mgmtOf = (code: string) => { const p = projByCode.get(code); return !!(p ? p.mgmtApproved : res.projects.find((r) => r.code === code)?.old?.mgmtApproved); };
-  const gapKept = gap ? { ...gap, rows: gap.rows.filter((r) => !mgmtOf(r.code) && leadOk(r.code)) } : null;
-  const gapOut = gap ? gap.rows.filter((r) => mgmtOf(r.code) && leadOk(r.code)) : [];
+  // 원인별 대상(사용자 2026-12-04): 「장부에 원가 없음」·「장부 원가가 실행가보다 많음」은 팀장 승인된 프로젝트만, 나머지 원인은 관리팀 승인 전 프로젝트 전부.
+  const scoped = gap ? gapScope(gap.rows, (code) => ({ lead: leadOk(code), mgmt: mgmtOf(code) })) : null;
+  const gapKept = gap && scoped ? { ...gap, rows: scoped.kept } : null;
+  const gapOut = scoped?.excluded ?? [];
   const profitGapOut = gap && gapKept ? {
     excluded: { n: gapOut.length, diffN: gapOut.filter((r) => r.diff).length, iProfit: gapOut.reduce((a, r) => a + r.iProfit, 0), bProfit: gapOut.reduce((a, r) => a + r.bProfit, 0) },
     rows: gapKept.rows.map((g) => ({
@@ -463,7 +465,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
       ...(() => { const ev = projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate; return ev && /^\d{8}$/.test(ev) ? { event: `${ev.slice(0, 4)}-${ev.slice(4, 6)}-${ev.slice(6, 8)}` } : {}; })(),
       approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
-        return (o ? "예전 인트라넷 · " : "") + ((p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : "승인 전"); })(),
+        // 인트라넷 승인 순서 = 팀장 → 관리팀 → 대표(실제 자료 2026-12-04). 원인별 대상이 이 단계로 갈린다.
+        return (o ? "예전 인트라넷 · " : "") + (mgmtOf(g.code) ? "관리팀 승인 끝" : (p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : leadOk(g.code) ? "팀장 승인" : "팀장 승인 전"); })(),
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
       note: [
         g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
@@ -472,7 +475,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
       ].filter(Boolean).join(" · "),
     })),
     summary: gapSummary(gapKept),
-    uncompared: gap.uncompared.filter((u) => !mgmtOf(u.code) && leadOk(u.code)).map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
+    uncompared: gap.uncompared.filter((u) => !mgmtOf(u.code)).map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
     unassigned: gap.unassigned, balanced: gapKept.rows.every((x) => Math.abs(x.parts.reduce((a, p) => a + p.amount, 0) - x.diff) < 1),
   } : null;
 
@@ -849,7 +852,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
 
   // ── 조언 ──
   const adv = advise({
-    weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv.filter((u) => leadOk(u.code)),   // 손익·프로젝트 할 일: 팀장 승인 프로젝트만
+    weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv.filter((u) => !mgmtOf(u.code)),   // 손익·프로젝트 할 일(계산서): 관리팀 승인 전 프로젝트 전부(사용자 2026-12-04)
     requestsNotInPlan: pickReq, checks: calcChecks,   // 승인·출금 끝난 요청은 빼고 이번 금요일에 넣을 후보만(대표 보고 체크 목록과 같은 셈, 2026-12-02 점검 1)
     duplicates: dup.groups, unplannedPayables: unpaid,
   }, { minCash: opts.minCash });
