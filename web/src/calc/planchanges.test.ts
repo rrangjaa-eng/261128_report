@@ -1,0 +1,79 @@
+import { describe, it, expect } from "vitest";
+import { classifyGone, mondayOf, nowPlan, planChanges, planLineKey, stepNote, type PlanLog } from "./planchanges";
+import type { JournalLine } from "./journal";
+
+const jl = (o: Partial<JournalLine>): JournalLine => ({ date: "20261201", voucher: "1", seq: null, account: "10300", accountName: "보통예금", debit: 0, credit: 0, tradeCode: "", tradeName: "", remark: "", project: "", projectCode: null, wehagoProject: null, dept: "", deptCode: null, deptName: "", ...o });
+const rmk = (t: string, o: string) => `매입 - ${t.padStart(10, "0")}-${o}-[지급예정일:x]`;
+const T0 = "2026-11-30T00:00:00.000Z", T1 = "2026-12-02T00:00:00.000Z", T2 = "2026-12-04T00:00:00.000Z";
+const caps = (rows: Record<string, unknown>[], at = T2) => ({
+  wehago_plan: { label: "", parts: { "gisu=2&date=202612": { at, rows: [{ cd_fitem: "102", yn_inout: "지급" }] } } },
+  wehago_plan_detail: { label: "", parts: { "gisu=2&date=202612&cd_fitem=102": { at, rows } } },
+} as never);
+
+describe("자금계획 줄 열쇠·지금 줄", () => {
+  it("원전표 열쇠, 0원 줄 빼기, 계획월+일로 예정일", () => {
+    expect(planLineKey({ cd_trade: "0000000101", rmk_fplan: rmk("101", "2026110103") })).toBe("101-2026110103");
+    const n = nowPlan(caps([{ cd_trade: "101", nm_trade: "가", cd_fitem: "102", da_fplan: "26", mn_fplan: "1,000", rmk_fplan: rmk("101", "2026110101") }, { cd_trade: "102", cd_fitem: "102", da_fplan: "26", mn_fplan: "0", rmk_fplan: rmk("102", "2026110101") }]));
+    expect(n.at).toBe(T2);
+    expect(n.lines).toEqual({ "101-2026110101": { t: "101", tn: "가", f: "102", io: "지급", d: "20261226", a: 1000 } });
+  });
+});
+
+describe("처음 값 ↔ 지금", () => {
+  const log: PlanLog = { version: 1, from: T0, at: T2, last: "", lines: {
+    "101-2026110101": { t: "101", tn: "가", f: "102", io: "지급", h: [[T0, "20261226", 1000], [T1, "20270130", 1000]] },
+    "102-2026110201": { t: "102", tn: "나", f: "102", io: "지급", h: [[T0, "20261211", 500]] },
+    "103-2026110301": { t: "103", tn: "다", f: "102", io: "지급", h: [[T0, "20261204", 300]], x: T1 },
+    "104-2026120101": { t: "104", tn: "라", f: "102", io: "지급", h: [[T1, "20261218", 700]] },
+  } };
+  const now = nowPlan(caps([
+    { cd_trade: "101", nm_trade: "가", cd_fitem: "102", da_fplan: "30", date: "20270130", mn_fplan: 1000, rmk_fplan: rmk("101", "2026110101") },
+    { cd_trade: "102", nm_trade: "나", cd_fitem: "102", da_fplan: "11", mn_fplan: 450, rmk_fplan: rmk("102", "2026110201") },
+    { cd_trade: "104", nm_trade: "라", cd_fitem: "102", da_fplan: "18", mn_fplan: 700, rmk_fplan: rmk("104", "2026120101") },
+  ]));
+  const journal = [jl({ date: "20261203", voucher: "9", account: "25300", debit: 300, tradeCode: "103" }), jl({ date: "20261203", voucher: "9", account: "10300", accountName: "보통예금", credit: 300 })];
+  const rows = planChanges(log, now, journal);
+  const by = (k: string) => rows.find((r) => r.key === k)!;
+  it("일자 바뀜: 처음 예정일과 지금, 바뀐 횟수·마지막 바뀐 날", () => {
+    expect(by("101-2026110101")).toMatchObject({ kind: "일자 바뀜", firstDate: "20261226", nowDate: "20270130", times: 1, lastDay: "20261202", note: "35일 미뤄짐" });
+  });
+  it("금액 바뀜: 기록이 지금 자료보다 늦게 채워져도 지금 값을 끝에 더함", () => {
+    expect(by("102-2026110201")).toMatchObject({ kind: "금액 바뀜", firstAmt: 500, nowAmt: 450, note: "−50", times: 1 });
+  });
+  it("없어짐: 같은 거래처코드·같은 금액이 예금과 함께 반제되면 입출금됨", () => {
+    expect(by("103-2026110301")).toMatchObject({ kind: "없어짐", gone: "입출금됨", note: "12/03 보통예금 출금 300", lastDay: "20261202" });
+  });
+  it("새로 생김: 기록 시작 뒤 처음 본 줄", () => {
+    expect(by("104-2026120101")).toMatchObject({ kind: "새로 생김", firstDate: null, nowAmt: 700 });
+  });
+  it("지금 자료보다 늦게 받은 기록은 쓰지 않는다(지금 조회하는 기준)", () => {
+    const old = nowPlan(caps([{ cd_trade: "101", cd_fitem: "102", date: "20261226", mn_fplan: 1000, rmk_fplan: rmk("101", "2026110101") }], T0));
+    const r = planChanges(log, old, []);
+    expect(r.find((x) => x.key === "101-2026110101")).toBeUndefined();
+    expect(r.find((x) => x.key === "104-2026120101")).toBeUndefined();
+  });
+});
+
+describe("없어진 줄 구분", () => {
+  const p = { tradeCode: "103", dir: "out" as const, amount: 300, origin: "20261101" };
+  it("원전표만 있고 반제 없음 → 아직 안 나감, 원전표 없음 → 취소 추정, 분개장이 더 늦게 시작 → 모름", () => {
+    const origin = jl({ date: "20261101", voucher: "3", account: "25300", credit: 300, tradeCode: "103" });
+    expect(classifyGone(p, [origin], new Set()).kind).toBe("아직 안 나감");
+    expect(classifyGone(p, [jl({ date: "20261001", tradeCode: "9" })], new Set()).kind).toBe("취소 추정");
+    expect(classifyGone(p, [jl({ date: "20261201", tradeCode: "9" })], new Set()).kind).toBe("모름");
+  });
+  it("같은 반제 전표는 한 줄에만", () => {
+    const j = [jl({ date: "20261203", voucher: "9", account: "25300", debit: 300, tradeCode: "103" }), jl({ date: "20261203", voucher: "9", account: "10300", credit: 300 })];
+    const used = new Set<string>();
+    expect(classifyGone(p, j, used).kind).toBe("입출금됨");
+    expect(classifyGone(p, j, used).kind).not.toBe("입출금됨");
+  });
+});
+
+describe("도우미", () => {
+  it("바뀐 것 설명·월요일", () => {
+    expect(stepNote({ d: "20261128", a: 5500 }, { d: "20261218", a: 4950 })).toBe("−550 · 20일 미뤄짐");
+    expect(stepNote(null, { d: "20261128", a: 1 })).toBe("처음 본 날");
+    expect(mondayOf("20261204")).toBe("20261130");
+  });
+});

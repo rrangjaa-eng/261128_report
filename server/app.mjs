@@ -20,7 +20,7 @@ function send(res, status, body, type = "text/plain; charset=utf-8", extra = {})
 // law: 조문 중계(lawwatch.mjs, 등록한 사이트 주소를 Referer 로). lawOc: 확장(이 PC)이 대신 받을 때 쓸 OC.
 // save: 모은 자료를 본인 버킷에 두기(cloudsave.mjs). 없으면 /api/save 는 503.
 // saved: 본인이 정한 값 꺼내기(savedvalues.mjs). 없으면 503.
-export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, saved }) {
+export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, saved, planlog }) {
   const base = normalize(root + sep);
   return async function handle(req, res) {
     const who = await check(req.headers);
@@ -43,6 +43,12 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
       if (!saved) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
       const r = url.pathname === "/api/saved-points" ? await saved.points() : await saved.get(url.searchParams.get("name") || "");
       return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
+    }
+    // 자금계획 줄 기록(planlog.mjs): 자금 현황 「자금계획 변동」이 읽는다.
+    if (url.pathname === "/api/planlog") {
+      if (!planlog) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
+      const r = await planlog.get();
+      return send(res, r.status, JSON.stringify(r), TYPES[".json"]);
     }
     if (url.pathname === "/api/me") return send(res, 200, JSON.stringify({ email: who.email }), TYPES[".json"]);
     if (url.pathname === "/api/law") {

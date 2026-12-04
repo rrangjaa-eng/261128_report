@@ -25,6 +25,7 @@ export const NEEDS: Record<string, Change[]> = {
   "업무일지": ["data", "fixes"],                            // 지급요청 사실(직접 넣은 지급요청일)·장부 전표
   "점검": ["data", "fixes"],                                // 현황 정합성 점검(프로젝트 잇기가 연결 수에 듦)
   "비용표": ["data"],                                       // 분개장·시산표만 씀
+  "자금계획 변동": ["data"],                                // 자금계획 상세·목록 + 분개장(없어진 줄 구분) + 서버 줄 기록. 직접 정한 값과 무관
   "결산": ["data", "fixes", "settings"],                             // 장부·시산표·초기이월 + 최소 보유현금·팀 목표·차입금 만기(배당 판단·예산) + 점검에서 직접 이은 프로젝트·거래처(fixes). 결산 답은 결산 칸이 스스로 다시 그림
   "본인 확인표": ["data", "fixes", "settings", "payouts", "closing", "accounts"],   // closing: 법인세 납부 일정(결산 칸 연말 어림)이 자금 예상 출금에 듦. accounts: 거래처 잇기 후보(계좌 일치)
   "대표 보고": ["data", "fixes", "settings", "payouts", "closing"],
@@ -36,7 +37,7 @@ export const RECALC_PAGES: Record<string, string[]> = {
   // 사이트 틀 2(2026-12-01): 메뉴 7개. 본인 확인표는 부분마다 오늘 할 일·자금 현황·손익·프로젝트·자료 수집에 나눠 달린다(shell.ts).
   today: ["본인 확인표", "업무일지", "대표 보고", "결산", "현황 숫자"],   // 요약: 대표 보고 상태·법인세 예상도 보인다
   log: ["업무일지"],
-  money: ["본인 확인표", "지급"],
+  money: ["본인 확인표", "지급", "자금계획 변동"],
   results: ["본인 확인표", "비용표"],
   reports: ["대표 보고"],            // 경영관리 보고는 대표 보고와 같은 모델로 함께 그린다(reportPage.show)
   closing: ["결산"],

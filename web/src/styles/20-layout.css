@@ -287,3 +287,22 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .kdoc .gist-box table.grid.stack > tbody > tr > td.n:not(.key) { grid-column: 1; grid-row: auto; font-size: 14px; }
   .kdoc .gist-box table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
 }
+
+/* 자금계획 변동(시안3 2026-12-04, 사용자 「구분·거래처 칸이 너무 좁다」): 구분·날짜·금액은 한 줄, 거래처는 정한 너비에서 말줄임, 차이·까닭만 남는 너비를 씀. */
+.pchg-sum { margin: 8px 0; padding: 6px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); line-height: 1.7; }
+.pchg .ft-chips2 { margin-left: 12px; }
+.pchg-tbl .pc-kind, .pchg-tbl .pc-io, .pchg-tbl .pc-d { white-space: nowrap; }
+.pchg-tbl .pc-trade { width: 11em; max-width: 11em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pchg-tbl tr.pchg-row { cursor: pointer; }
+.pchg-tbl tr.pchg-row:hover > td, .pchg-tbl tr.pchg-row.is-proof > td { background: var(--head); }
+.pchg-hsum { margin-top: 14px; }
+@media (max-width: 860px) {
+  .pchg .ft-chips2 { margin-left: 0; margin-top: 6px; }
+  .pchg-tbl .pc-trade { width: auto; max-width: 9em; }
+}
+/* 휴대폰: 부분 단추가 한 줄에 다 안 들어가면(자금 현황 5개) 그 줄만 옆으로 밀어 본다(본문은 넘치지 않음). */
+@media screen and (max-width: 600px) {
+  .page-head .menu-seg { max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .page-head .menu-seg::-webkit-scrollbar { display: none; }
+  .page-head .menu-seg .seg-btn { flex: 1 0 auto; white-space: nowrap; }
+}

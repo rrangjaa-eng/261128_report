@@ -33,6 +33,7 @@ const ROUTES = [
   { hash: "#results/clients", page: "results", title: "손익·프로젝트", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금 현황", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr" },   // 주별 예상 옆 이번 주 건별
+  { hash: "#money/pchg", page: "money", title: "자금 현황", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
   { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
   { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
@@ -398,6 +399,9 @@ async function openPage(vp, { extension }) {
       case "/api/law-oc": return json({ oc: "" });
       case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} });
       case "/api/saved-points": return json({ status: 200, points: [] });
+      // 자금계획 줄 기록(server/planlog.mjs 모양): 지금 자금계획에 없는 줄 하나 → 「없어짐」 한 줄
+      case "/api/planlog": return json({ status: 200, more: false, log: { version: 1, from: "2026-11-30T00:00:00.000Z", at: "2026-11-30T00:00:00.000Z", last: "",
+        lines: { "999-2026110101": { t: "999", tn: "검사상사", f: "1", io: "지급", h: [["2026-11-30T00:00:00.000Z", "20261226", 1000000]] } } } });
       default: log.unknownApi.push(`${req.method()} ${p}`); return json({ error: "검사에 없는 API" }, 404);
     }
   });
