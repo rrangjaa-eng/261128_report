@@ -18,6 +18,10 @@ describe("지급요청 승인 확인일(사용자 2026-12-01 「승인 확인한
     expect(payReviewCount(p2, "2099-01-05", "2099-01-11", wl.payApproved)).toBe(1);   // 등록은 지난주, 승인 확인은 이번 주
     expect(payReviewCount(p2, "2099-01-05", "2099-01-11")).toBe(0);                     // 예전 기준(등록일)
   });
+  it("관리팀 칸 「반려」(단추 글자, 삭제 칸 Y)는 관리팀 승인으로 센다. 「승인」은 아직 안 함(2026-12-04)", () => {
+    const p = payReviewsFrom([row("1", "2099-01-02", "반려", "Y"), row("2", "2099-01-03", "승인", "Y")] as never);
+    expect(p.regs).toEqual({ "1": "2099-01-02" });
+  });
   it("합칠 때 먼저 확인한 날이 이김", () => {
     const a = { ...emptyWorklog(), payApproved: { "2": "2099-01-06" } }, b = { ...emptyWorklog(), payApproved: { "2": "2099-01-05", "9": "2099-01-07" } };
     expect(mergeWorklog(a, b).payApproved).toEqual({ "2": "2099-01-05", "9": "2099-01-07" });

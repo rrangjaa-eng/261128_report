@@ -136,7 +136,7 @@ export interface Account { id: string; bank: string; name: string; balance: Won 
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */
 export interface ClientRow { id: string; client: string; sales: Won; purchases: Won; ar: Won; arLate: Won; ap: Won; nextIn: { date: string; amount: Won } | null; avgDays: number | null }
 /** 지급 요청 한 줄(지급 요청 탭). 승인 전 요청만 앞으로 나갈 출금이다. */
-export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; amount: Won; state: "승인 전" | "반려" | "승인 끝남"; approval: string; due: string | null; inPlan: boolean }
+export interface RequestRow { id: string; date: string; client: string; project: { code: string; name: string } | null; amount: Won; state: "승인 전" | "승인 끝남"; approval: string; due: string | null; inPlan: boolean }
 export interface TradeRow { id: string; client: string; month: Won; ytd: Won }
 /** 근거 전표 한 줄(위하고 분개장). 본인 화면에서 숫자 아래 펼쳐 본다. */
 export interface EvidenceLine { date: string; no: string; account: string; client: string; memo: string; amount: Won }
@@ -192,7 +192,7 @@ export interface ReportModel {
   trades: { monthLabel: string; ytdLabel: string; sales: TradeRow[]; purchases: TradeRow[] };
   /** 거래처 한눈에(코드로 이은 것만). */
   clients?: ClientRow[];
-  /** 지급 요청 한눈에: 승인 전·반려 전부 + 최근 90일에 등록된 승인 끝난 요청. */
+  /** 지급 요청 한눈에: 승인 전 전부 + 최근 90일에 등록된 승인 끝난 요청. */
   requests?: RequestRow[];
   costAccounts: CostAccount[];          // 이익 표 비용의 계정과목별 내역(세목은 펼쳐 봄)
   unplannedRequests: PaymentRequest[];  // 자금계획에 없는 지급 요청: 본인이 체크한 것만 금요일 출금에 더한다

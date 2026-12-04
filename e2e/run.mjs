@@ -258,24 +258,14 @@ async function navChecks(page, log, vp) {
     if (!open) problems.push("고르기 창이 안 열림");
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
-  // 관리팀 「반려」 요청(2026-12-02 사용자 결정): 오늘 할 일 [뺄지 고르기] → 고르기 창에서 고르면 그 할 일이 내려간다.
-  await step(`이동 · ${vp.name} · 반려 요청 [뺄지 고르기]`, page, log, async (problems) => {
-    await go("#today/todo");
-    await page.locator('[data-tf="점검"]').click().catch(() => {});
+  // 관리팀 칸 「반려」는 관리팀이 승인한 요청이다(단추 글자, 2026-12-04 사용자). 지급 요청 표에 반려로 보이면 안 된다.
+  await step(`이동 · ${vp.name} · 지급 요청 · 관리팀 승인함`, page, log, async (problems) => {
+    await go("#money/req");
+    await page.locator('#r-o-req .ft-chip[data-ftk="all"]').first().click().catch(() => {});
     await page.waitForTimeout(200);
-    const f = await todayFind(page, page.locator('#today-list [data-todo-fix^="rejected|"]').first());
-    if (!(await f.count())) { problems.push("오늘 할 일에 반려 요청 [뺄지 고르기]가 없음"); return; }
-    await f.click(); await page.waitForTimeout(300);
-    const d = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return { open: !!d && visible(d), opts: [...(d?.querySelectorAll("#fix-skip option") ?? [])].map((o) => o.value).join(","), facts: d?.innerText.includes("반려") ?? false }; });
-    if (!d.open) { problems.push("고르기 창이 안 열림"); return; }
-    if (d.opts !== ",skip,keep") problems.push(`고를 것이 「${d.opts}」`);
-    if (!d.facts) problems.push("고르기 창에 그 요청의 관리팀승인(반려)이 안 보임");
-    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}shot_${vp.name}_rejected.png` });
-    await page.selectOption("dialog#fix-dialog #fix-skip", "skip");
-    await page.locator('dialog#fix-dialog button[value="ok"]').click(); await page.waitForTimeout(500);
-    await go("#today/todo"); await page.locator('[data-tf="점검"]').click().catch(() => {});
-    await page.waitForTimeout(200);
-    if (await (await todayFind(page, page.locator('#today-list [data-todo-fix^="rejected|"]'))).count()) problems.push("고른 뒤에도 할 일에 [뺄지 고르기]가 남음");
+    const r = await page.evaluate(() => { const sec = document.querySelector("#r-o-req"); return { rej: sec?.textContent?.includes("반려") ?? true, ok: [...(sec?.querySelectorAll("tbody tr") ?? [])].some((tr) => (tr.textContent ?? "").includes("관리팀 승인함 · 대표 승인 전")) }; });
+    if (r.rej) problems.push("지급 요청에 「반려」 글자가 보임");
+    if (!r.ok) problems.push("관리팀이 승인한 요청이 「관리팀 승인함 · 대표 승인 전」으로 안 보임");
   });
   await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 잇기」`, page, log, async (problems) => {
     await go("#money");
