@@ -4,13 +4,14 @@ import { creditNeedsConfirm, creditLawText } from "./creditlaw";
 import { cashStatement } from "./cashstmt";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
-import { normalizeJournal } from "../calc/journal";
+import { normalizeJournal, type RawRow } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
 import { corpTaxSchedule, corpTaxPaid } from "./schedule";
+import { priorYearCaptures, PRIOR_UNTIL_MONTH } from "./prioryear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
 export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
@@ -151,6 +152,31 @@ export interface ClosingExt { minCash?: number | null; forecastLow?: { month: st
 type Finish = NonNullable<ReturnType<typeof closingBase>>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
+  const own = buildClosingYear(c, stored, today, ext);
+  // 1~5월: 작년 분개장으로 작년을 한 번 더 결산해 아직 안 낸 작년 법인세·지방소득세를 일정에 더한다(사용자 2026-12-04).
+  const pc = Number(today.slice(4, 6)) <= PRIOR_UNTIL_MONTH ? priorYearCaptures(c) : null;
+  if (!pc) return own;
+  const cy = Number(today.slice(0, 4)), py = cy - 1;
+  if (own && own.st.year !== cy) return own;
+  const prior = buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext);
+  if (!own) return prior;   // 올해 분개장이 아직 비어 있음(1월 초): 작년으로 계산
+  if (!prior || prior.st.year !== py) return own;
+  // 올해 장부에서 이미 낸 미지급세금(261 차변, 1월 1일~오늘)만큼 작년 법인세부터 낸 것으로 본다.
+  let paidSum = normalizeJournal(Object.values(c.wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines
+    .filter((l) => l.account.startsWith("261") && l.debit > 0 && l.date >= `${cy}0101` && l.date <= today).reduce((a, l) => a + l.debit, 0);
+  const due = prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((x) => {
+      if (x.paid) { paidSum = Math.max(0, paidSum - x.amount); return x; }   // 날짜가 지나 낸 것으로 본 것도 낸 전표를 먼저 차지한다
+      if (paidSum >= x.amount - 0.5) { paidSum -= x.amount; return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 낸 것으로 봄` }; }
+      const left = Math.max(0, x.amount - paidSum), part = paidSum;
+      paidSum = 0;
+      return part > 0 ? { ...x, amount: Math.round(left), how: `${x.how}. 올해 장부에서 이미 낸 ${Math.round(part).toLocaleString("ko-KR")}원을 뺌` } : x;
+    });
+  return { ...own, schedule: [...due, ...own.schedule.filter((x) => !due.some((d) => d.id === x.id))] };
+}
+
+function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
   const { forecastLow = null, ...rest } = ext;
   const key = JSON.stringify([stored, today, rest]) + ruleStateText() + creditLawText();   // 세법 기준 확인·조문 기록이 바뀌어도 다시
   let byKey = baseMemo.get(c);

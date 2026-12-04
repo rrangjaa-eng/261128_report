@@ -80,6 +80,11 @@ describe("지난 보고 보기(사용자 2026-12-01)", () => {
     expect(periodOptions("week", "2026-12-04", a)).toEqual([{ value: "", label: "이번 주(지금)" }, { value: "2026-11-27/p", label: "11/27 지급 주 인쇄본(11/24 인쇄)" }]);
     expect(periodOptions("year", "2026", a)).toHaveLength(1);
   });
+  it("연간: 작년 분개장이 있으면 작년을 장부로 다시 세어 고를 수 있다(사용자 2026-12-04)", async () => {
+    const { periodOptions } = await import("./reportPage");
+    expect(periodOptions("year", "2027", {}, { prevYear: true })).toEqual([{ value: "", label: "올해(지금)" }, { value: "2026", label: "2026년 · 장부로 다시 셈" }]);
+    expect(periodOptions("year", "2027", {})).toEqual([{ value: "", label: "올해(지금)" }]);
+  });
   it("인쇄본은 화면마다 최근 60개만(같은 기간은 새 것으로)", async () => {
     const { addArchive } = await import("./reportPage");
     let a = {};
