@@ -1,7 +1,7 @@
 // 실제 자료 대조 검사(realcheck.ts): 고치기 전·후 화면과 점검 결과를 견준다.
 // 회사 자료는 저장소에 두지 않으므로 여기서는 손자료로 함수만 확인한다. 실제 자료는 scripts/real-check.mjs.
 import { describe, it, expect } from "vitest";
-import { snapshot, compare, type Snapshot } from "./realcheck";
+import { snapshot, compare, keyRows, safeLabel, type Snapshot } from "./realcheck";
 
 const at = "2026-11-30T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
@@ -45,5 +45,14 @@ describe("실제 자료 대조 검사", () => {
       { kind: "점검", key: "새 / 규칙", before: undefined, after: "통과|" },
       { kind: "점검", key: "표 / 규칙", before: "통과|1", after: "실패|2" },
     ]);
+  });
+  it("같은 표·규칙 이름이 여러 줄이면 번호를 붙여 모두 남긴다(뒤 줄이 앞 줄을 덮지 않음)", () => {
+    const r = (detail: string) => ({ table: "가", rule: "근거 (A)", status: "통과" as const, detail });
+    expect(keyRows([r("1"), r("2"), r("3")])).toEqual({ "가 / 근거 (A)": "통과|1", "가 / 근거 (A) #2": "통과|2", "가 / 근거 (A) #3": "통과|3" });
+  });
+  it("찍는 이름에는 거래처·팀 이름이 나오지 않는다", () => {
+    expect(safeLabel({ kind: "점검", key: "본인·자금 / 연체 매출채권 / 근거 전표 합 = 금액 (갑회사) #2", before: "", after: "" })).toBe("[점검] 본인·자금 / 연체 매출채권 / 근거 전표 합 = 금액 (…) #2");
+    expect(safeLabel({ kind: "화면", key: "팀-영업1팀", before: "", after: undefined })).toBe("[화면] 팀-… (없어짐)");
+    expect(safeLabel({ kind: "점검", key: "화면 / 팀-영업1팀 / 그림", before: undefined, after: "" })).toBe("[점검] 화면 / 팀-… / 그림 (새로 생김)");
   });
 });
