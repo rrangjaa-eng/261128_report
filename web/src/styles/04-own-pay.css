@@ -26,8 +26,11 @@
 .transfer .chk input { width: 18px; height: 18px; }
 .transfer .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 /* 제목 줄에 지급일·합계, 오른쪽 탭 줄 끝에 만들기 단추 */
-.pay-head { align-items: center; justify-content: flex-start; margin-bottom: 8px; }
-.pay-head .count { margin-left: auto; }
+/* 왼쪽 머리(지급일·합계)와 오른쪽 탭 줄은 같은 높이 → 두 표가 같은 높이에서 시작 */
+.pay-lhead, .pay-tabs { box-sizing: border-box; height: 52px; }
+.pay-lhead { display: flex; align-items: center; gap: 8px; padding: 6px 0 0; margin: 0 0 6px; border-bottom: 1px solid var(--line); }
+.pay-lhead .count { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pay-tabs { flex-wrap: nowrap; }
 .pay-tabs { align-items: center; }
 .pay-tabs > button.warn { color: var(--warn); }
 .pay-tabs .pay-make { margin: 0 0 0 auto; min-height: 40px; padding: 0 18px; }
