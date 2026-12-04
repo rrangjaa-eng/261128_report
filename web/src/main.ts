@@ -78,8 +78,9 @@ const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
   drawer: { body: document.getElementById("log-drawer-body")!,
     show: (on) => { logDrawer.classList.toggle("open", on); logDrawer.setAttribute("aria-hidden", String(!on)); logScrim.hidden = !on; },
     saved: (msg) => toast(msg) },
-  // 관련 프로젝트(선택): 장부·인트라넷으로 이은 프로젝트 목록, 최근 번호 먼저
-  projects: () => [...(own.state().data?.model?.projects ?? [])].sort((a, b) => (a.id < b.id ? 1 : -1)).map((x) => ({ id: x.id, name: x.name })),
+  // 관련 프로젝트(선택): 장부·인트라넷으로 이은 프로젝트 목록(팀장 승인 전 것도, 사용자 2026-12-04), 최근 번호 먼저. 거래처·팀으로도 찾는다.
+  projects: () => { const m = own.state().data?.model, team = new Map((m?.teams ?? []).map((t) => [t.id, t.name]));
+    return [...(m?.projects ?? [])].sort((a, b) => (a.id < b.id ? 1 : -1)).map((x) => ({ id: x.id, name: x.name, client: x.client, team: team.get(x.teamId) ?? "" })); },
 });
 document.getElementById("log-close")!.addEventListener("click", () => worklog.closeDrawer());
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)

@@ -194,6 +194,18 @@ a.btn { text-decoration: none; }
 .chip { height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 16px; background: var(--paper); color: var(--ink); font: 500 13px/1 var(--font); cursor: pointer; }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .wl-due input[type=date] { height: 32px; width: auto; }
+/* 일지 관련 프로젝트 고르기(2026-12-04): 위 줄 찾기(.find-list)와 같은 목록 모양. 한 칸에 치면 바로 아래 목록, 눌러 고름. */
+.wl-pp-box { position: relative; }
+.wl .wl-pp-box input[type="search"] { width: 100%; max-width: none; margin: 0; }
+.wl-pp-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 0; list-style: none; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .08); z-index: 30; max-height: 320px; overflow: auto; }
+.wl-pp-list li { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 220px); gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+.wl-pp-list li[aria-selected="true"], .wl-pp-list li[data-pp]:hover { background: var(--head); }
+.wl-pp-list .wl-pp-n, .wl-pp-list .wl-pp-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-pp-list .wl-pp-s { color: var(--muted); font-size: 13px; text-align: right; }
+.wl-pp-list li.wl-pp-none { display: block; color: var(--muted); cursor: default; }
+.wl-pp-recent { margin-top: 6px; }
+.wl-pp-recent .chip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 날짜 칸 공통 모양(점검 2026-12-02): 어느 화면이든 사이트 입력 칸과 같은 테·글꼴·숫자 폭. 높이는 칸마다 옆 칸에 맞춘 규칙이 이긴다(:where 로 우선순위 0). */
 :where(input[type="date"]) { font: inherit; font-size: 14px; min-height: 32px; padding: 0 8px; border: 1px solid #7c8a86; border-radius: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
 :where(input[type="date"])::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: pointer; }
@@ -276,3 +288,7 @@ nav.rail .brand { text-align: left; align-self: stretch; }
 
 .pyear-seg { width: max-content; margin: 0 0 8px; }
 .pyear-seg .seg-btn { flex: none; white-space: nowrap; padding: 0 18px; height: 32px; font-size: 13px; }
+@media (max-width: 600px) {
+  .wl-pp-list li { grid-template-columns: 56px minmax(0, 1fr); row-gap: 2px; }
+  .wl-pp-list .wl-pp-s { grid-column: 2; text-align: left; }
+}
