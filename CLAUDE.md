@@ -37,6 +37,19 @@ CI(`.github/workflows/deploy.yml`):
 - 모든 가지 push와 PR: typecheck → test → build.
 - `main`에 push(머지)되면 검사 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만).
 
+## 일하는 순서
+
+한 작업 = 한 PR. 단계마다 아래 스킬을 Skill 도구로 실제로 부르고 따른다(plant8 공통 지침 3.5).
+
+1. 계획: 이유·목표·성공 기준을 적어 사용자 승인을 받는다. 결정이 필요한 것은 결정 카드로.
+2. 만들기·고치기: `test-driven-development`. 실패하는 테스트를 먼저 쓰고 실패를 본 뒤 고친다.
+3. 버그·테스트 실패·CI 실패: `systematic-debugging`. 원인을 찾기 전에 고치지 않는다.
+4. 확인: `verification-before-completion`. typecheck·test·build 를 새로 돌려 결과를 본 뒤에만 「됐다」고 말한다. 숫자·화면이 바뀔 수 있는 고침은 `node scripts/real-check.mjs` 로 실제 자료의 전·후를 견준다(같으면 0, 다르면 1, 못 견주면 2). 화면 겉모양은 이 검사가 보지 않으므로 화면 사진으로 대조한다.
+5. 머지 전: `requesting-code-review`. 지적은 고치거나 까닭을 들어 반박한다.
+6. 머지: 사용자 확인 뒤.
+
+해당하지 않는 스킬을 관성으로 덧붙이거나 같은 계획·검토를 겹쳐 쌓지 않는다.
+
 ## 금지
 
 - 사이트·위하고를 브라우저로 열지 않는다. 위하고는 한 브라우저만 로그인되어 사용자가 로그아웃된다. 확인은 버킷 자료(`scripts/read-cloud-data.sh`)와 코드로만 한다.
