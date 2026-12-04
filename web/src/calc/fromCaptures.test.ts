@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { inputsFromCaptures } from "./fromCaptures";
 import type { Captures } from "../localstore";
+import { emptyFixes } from "./fixes";
+import { withPlanDirection } from "./plandir";
+import { runIntegrity } from "./integrity";
 
 const j = (sq: string) => ({ da_date: "20260105", no_acct: "1", sq_acttax2: sq, cd_acctit: "11100", mn_bungae1: "100", mn_bungae2: "0" });
 
@@ -84,5 +87,30 @@ describe("거래처별초기이월 계정별 거래처 값(확장 0.9.7)", () =>
       진단: { at: "2026-12-01T01:00:00Z", rows: [], info: { 까닭: "x" } },
     } } });
     expect([...(e.openingTrades ?? new Map())]).toEqual([["10800", [{ cd_trade: "1" }]]]);
+  });
+});
+
+describe("모은 자료 읽기 한 번만(2026-12-04 되풀이 계산 고침)", () => {
+  const at = "2026-11-30T00:00:00Z";
+  const raw = (): Captures => ({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [{ da_date: "20261110", no_acct: "1", cd_acctit: "10300", mn_bungae1: 1, mn_bungae2: 0 }] } } } } as Captures);
+  it("같은 자료·같은 내용의 직접 정한 값이면 앞서 읽은 것을 그대로 쓴다(자금계획 방향을 붙인 자료로 불러도)", () => {
+    const c = raw();
+    const a = inputsFromCaptures(c, emptyFixes());
+    expect(inputsFromCaptures(c, emptyFixes())).toBe(a);
+    expect(inputsFromCaptures(withPlanDirection(c), emptyFixes())).toBe(a);
+    expect(a).toEqual(inputsFromCaptures(raw(), emptyFixes()));
+  });
+  it("직접 정한 값이 다르면 다시 읽는다", () => {
+    const c = raw();
+    const a = inputsFromCaptures(c, emptyFixes());
+    const f = emptyFixes(); f.payDates["pay:1"] = { date: "20261201", at };
+    expect(inputsFromCaptures(c, f)).not.toBe(a);
+    expect(inputsFromCaptures(c, null)).not.toBe(a);
+  });
+  it("정합성 점검도 같은 읽은 자료·같은 날이면 한 번만", () => {
+    const inp = inputsFromCaptures(raw(), null);
+    const r = runIntegrity(inp, "20261130");
+    expect(runIntegrity(inp, "20261130")).toBe(r);
+    expect(runIntegrity(inp, "20261201")).not.toBe(r);
   });
 });

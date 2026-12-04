@@ -57,7 +57,10 @@ const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6
 
 let items: Record<string, Item> | null = null;
 /** 사이트가 조문 기록을 읽은 뒤 부른다(기록이 없어도 부른다 → 모든 후보가 「조문 대조 전」). 부르지 않거나 null 을 넘기면 대조를 하지 않는다(계산 검사용). */
-export function setCreditLaw(store: { items: Record<string, Item> } | undefined | null) { items = store === null ? null : store?.items ?? {}; }
+let itemsText = "null";
+export function setCreditLaw(store: { items: Record<string, Item> } | undefined | null) { items = store === null ? null : store?.items ?? {}; itemsText = JSON.stringify(items); }
+/** 지금 쓰는 조문 기록(글). 결산 계산을 함께 쓸지 견줄 때 쓴다(closing/build.ts). */
+export const creditLawText = () => itemsText;
 export const creditLawOn = () => items !== null;
 
 /** 후보별 조문 대조 결과. 대조를 켜지 않았으면 null.

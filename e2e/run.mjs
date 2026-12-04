@@ -60,6 +60,7 @@ const browser = await chromium.launch();
 try {
   for (const vp of VIEWPORTS) await withExtension(vp);
   for (const vp of VIEWPORTS) await withoutExtension(vp);
+  await restoredEdits(VIEWPORTS[0]);
 } finally {
   await browser.close();
   await srv.close();
@@ -385,10 +386,25 @@ async function withoutExtension(vp) {
 
 // ───────────────────────────── 도우미
 
-async function openPage(vp, { extension }) {
+/** 다른 기기에서 고친 대표 보고 줄을 받아 올 때(클라우드 직접 정한 값): 받아 온 것은 오늘 고친 것이 아니므로
+ *  업무일지에 「대표 보고 고침」을 남기지 않는다(2026-12-04: 받은 줄마다 일지를 따로 저장해 첫 화면을 23번 다시 그렸음). */
+async function restoredEdits(vp) {
+  const saved = { reportEdits: { "proj|E2E-없는-코드|planRevenue": { kind: "proj", key: "E2E-없는-코드", field: "planRevenue", value: 2000, orig: 1000, at: "2026-11-01T00:00:00.000Z" } } };
+  const { page, log } = await openPage(vp, { extension: true, saved });
+  await step(`확장 있음 · ${vp.name} · 받아 온 보고 고친 줄`, page, log, async (problems) => {
+    await page.goto(srv.url + "/#today");
+    await waitReady(page, problems);
+    await page.waitForTimeout(1500);
+    const n = log.worklogPosts.filter((b) => b.includes("대표 보고 고침")).length;
+    if (n) problems.push(`받아 온 고친 줄을 오늘 고친 것으로 업무일지에 ${n}번 남김`);
+  });
+  await page.context().close();
+}
+
+async function openPage(vp, { extension, saved = null }) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: "ko-KR", timezoneId: "Asia/Seoul", ...(vp.name === "phone" ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
   const page = await ctx.newPage();
-  const log = { errors: [], unknownApi: [] };
+  const log = { errors: [], unknownApi: [], worklogPosts: [] };
   page.on("console", (m) => { if (m.type() === "error") log.errors.push(`콘솔 오류: ${m.text()}${m.location()?.url ? ` (${m.location().url})` : ""}`); });
   page.on("pageerror", (e) => log.errors.push(`페이지 오류: ${e.message}`));
   // 화면 공통 함수(검사 쪽 evaluate 에서 씀)
@@ -421,6 +437,7 @@ async function openPage(vp, { extension }) {
       case "/api/me": return json({ email: "tester@example.com" });
       case "/api/save": return json({ status: 200, saved: true });
       case "/api/worklog": case "/api/accounts":
+        if (p === "/api/worklog" && !get) log.worklogPosts.push(req.postData() ?? "");
         return json(get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" });
       case "/api/latest": return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);
       case "/api/law": {
@@ -435,7 +452,7 @@ async function openPage(vp, { extension }) {
           items: hire ? [{ law: "조세특례제한법 시행령", jo: 26, sub: 8, title: "제26조의8", effective: "20260918", text: "법 제29조의8제1항 검사용 가짜 시행령: 400만원, 900만원, 1천만원" }] : [] });
       }
       case "/api/law-oc": return json({ oc: "" });
-      case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} });
+      case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, ...(saved ?? {}) });
       case "/api/saved-points": return json({ status: 200, points: [] });
       // 자금계획 줄 기록(server/planlog.mjs 모양): 지금 자금계획에 없는 줄 하나 → 「없어짐」 한 줄
       case "/api/planlog": return json({ status: 200, more: false, log: { version: 1, from: "2026-11-30T00:00:00.000Z", at: "2026-11-30T00:00:00.000Z", last: "",

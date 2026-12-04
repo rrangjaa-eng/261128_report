@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { answersFor, storeAnswers, buildClosing, yearBasisDate } from "./build";
 import type { Captures } from "../localstore";
+import { setRuleState } from "./rules";
+import { setCreditLaw } from "./creditlaw";
 
 // 손자료(실제 금액 아님)
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -132,5 +134,40 @@ describe("연말 어림은 끝난 달까지만(사용자 결정 2026-11-30)", ()
     // 공통 답(차 종류)을 바꾸면 모든 해에.
     const again = storeAnswers(saved, { ...answersFor(saved, 2026), carKind: "승용차 아님" }, 2026);
     expect(answersFor(again, 2027).carKind).toBe("승용차 아님");
+  });
+});
+
+describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
+  const low = { month: "2027-03", balance: -1_000_000 };
+  it("6개월 자금 전망의 가장 낮은 잔액만 바뀌면 무거운 계산은 함께 쓰고 배당 판단만 다시 한다", () => {
+    const a = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
+    const b = buildClosing(caps, {}, "20261130", { minCash: 0, forecastLow: low })!;
+    expect(b.credits).toBe(a.credits);
+    expect(b.yearEnd).toBe(a.yearEnd);
+    expect(b.advice).not.toEqual(a.advice);
+  });
+  it("함께 써도 처음부터 계산한 것과 같다", () => {
+    buildClosing(caps, {}, "20261130", { minCash: 0 });
+    const shared = buildClosing(caps, {}, "20261130", { minCash: 0, forecastLow: low });
+    const fresh = buildClosing(structuredClone(caps), {}, "20261130", { minCash: 0, forecastLow: low });
+    expect(shared).toEqual(fresh);
+  });
+  it("다른 값(답·최소 보유현금)이 바뀌면 다시 계산한다", () => {
+    const a = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
+    expect(buildClosing(caps, {}, "20261130", { minCash: 5 })!.credits).not.toBe(a.credits);
+    expect(buildClosing(caps, { badDebtBook: "쌓음" }, "20261130", { minCash: 0 })!.credits).not.toBe(a.credits);
+  });
+  it("세법 기준 확인·조문 알림·조문 기록이 바뀌면 다시 계산한다(같은 내용을 다시 읽으면 함께 씀)", () => {
+    try {
+      const a = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
+      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜" } }, null);
+      const b = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
+      expect(b.credits).not.toBe(a.credits);
+      expect(b.lawNeeds).not.toBe(a.lawNeeds);
+      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜" } }, null);
+      expect(buildClosing(caps, {}, "20261130", { minCash: 0 })!.credits).toBe(b.credits);
+      setCreditLaw({ items: {} });
+      expect(buildClosing(caps, {}, "20261130", { minCash: 0 })!.credits).not.toBe(b.credits);
+    } finally { setRuleState(null, null, null); setCreditLaw(null); }
   });
 });

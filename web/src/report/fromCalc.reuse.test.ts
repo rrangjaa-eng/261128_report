@@ -1,0 +1,57 @@
+// 본인 확인표와 월간 보고가 같은 자료·같은 기준일이면 달(focus)과 상관없는 무거운 계산은 한 번만 한다(2026-12-04 되풀이 계산 고침).
+import { describe, it, expect, vi } from "vitest";
+import type { Captures } from "../localstore";
+
+const calls: Record<string, number> = {};
+const counted = <T extends (...a: never[]) => unknown>(name: string, fn: T) => ((...a: Parameters<T>) => { calls[name] = (calls[name] ?? 0) + 1; return fn(...a); }) as T;
+vi.mock("../calc/projects", async (orig) => { const m = await orig<typeof import("../calc/projects")>(); return { ...m, projectResults: counted("projectResults", m.projectResults) }; });
+vi.mock("../calc/cashflow", async (orig) => { const m = await orig<typeof import("../calc/cashflow")>(); return { ...m, forecastMonths: counted("forecastMonths", m.forecastMonths), forecastWeeks: counted("forecastWeeks", m.forecastWeeks) }; });
+vi.mock("../calc/inflow", async (orig) => { const m = await orig<typeof import("../calc/inflow")>(); return { ...m, expectedInflows: counted("expectedInflows", m.expectedInflows) }; });
+vi.mock("../calc/budget", async (orig) => { const m = await orig<typeof import("../calc/budget")>(); return { ...m, budgetOutlook: counted("budgetOutlook", m.budgetOutlook) }; });
+vi.mock("../calc/loans", async (orig) => { const m = await orig<typeof import("../calc/loans")>(); return { ...m, loanBooks: counted("loanBooks", m.loanBooks) }; });
+const { buildOwn } = await import("./fromCalc");
+
+const at = "2026-11-30T00:00:00Z";
+const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
+  ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
+// 손숫자(실제 금액 아님): 11/10 매출 500(P1), 11/20 외주 200 지급, 12/2 매출 100.
+const caps = (): Captures => ({
+  wehago_journal: { label: "분개장", parts: { a: { at, rows: [
+    j("20261110", "1", "1", "10800", "외상매출금", 500, 0, "1", "A", "[W1][P1] 행사"), j("20261110", "1", "2", "40100", "용역매출", 0, 500, "1", "A", "[W1][P1] 행사"),
+    j("20261120", "2", "3", "45500", "외주용역비", 200, 0, "2", "B", "[W1][P1] 행사"), j("20261120", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+    j("20261202", "3", "5", "10800", "외상매출금", 100, 0, "1", "A", "[W1][P1] 행사"), j("20261202", "3", "6", "40100", "용역매출", 0, 100, "1", "A", "[W1][P1] 행사"),
+  ] } } },
+  wehago_opening: { label: "초기이월", parts: { bsflist_01: { at, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }] } } },
+  wehago_plan_detail: { label: "자금계획", parts: { "date=202612&cd_fitem=1": { at, rows: [
+    { date: "20261211", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" },
+    { date: "20261215", yn_inout: "입금", nm_fitem: "매출", cd_trade: "1", nm_trade: "A", mn_fplan: "500" },
+  ] } } },
+  intranet_projects: { label: "프로젝트", parts: { p: { at, rows: [{ 행사명: "[P1] 행사", 클라이언트: "A", 팀: "1팀", 행사일: "2026-11-10", 견적금액: "500", 실행가: "300" }] } } },
+} as Captures);
+const opts = { minCash: 100, targets: { d1: 1000 }, loanDue: null, loanState: null, manualOut: null };
+
+describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함께 씀", () => {
+  it("같은 자료로 본인 확인표 뒤 월간 보고를 만들면 프로젝트·예상 입금·예산·차입금·자금 전망은 한 번만 센다", () => {
+    const c = caps();
+    for (const k of Object.keys(calls)) delete calls[k];
+    buildOwn(c, "20261204", opts);
+    buildOwn(c, "20261204", { ...opts, focus: "month" });
+    expect(calls).toEqual({ projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
+  });
+  it("함께 써도 월간 보고·본인 확인표 숫자는 따로 만든 것과 같다", () => {
+    const c = caps();
+    const own = buildOwn(c, "20261204", opts)!, mon = buildOwn(c, "20261204", { ...opts, focus: "month" })!;
+    expect(mon).toEqual(buildOwn(caps(), "20261204", { ...opts, focus: "month" }));
+    expect(own).toEqual(buildOwn(caps(), "20261204", opts));
+    expect(mon.model.monthSales.month).not.toBe(own.model.monthSales.month);   // 달은 다름(11월·12월)
+  });
+  it("팀 목표가 다르면 예산·자금 전망은 다시 세고, 목표와 상관없는 프로젝트 계산은 함께 쓴다", () => {
+    const c = caps();
+    for (const k of Object.keys(calls)) delete calls[k];
+    buildOwn(c, "20261204", opts);
+    buildOwn(c, "20261204", { ...opts, targets: { "d1:rate": 30 } });
+    expect(calls.budgetOutlook).toBe(2);
+    expect(calls.forecastMonths).toBe(2);
+    expect(calls.projectResults).toBe(1);
+  });
+});

@@ -1,6 +1,6 @@
 // 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
 import type { Captures } from "../localstore";
-import { creditNeedsConfirm } from "./creditlaw";
+import { creditNeedsConfirm, creditLawText } from "./creditlaw";
 import { cashStatement } from "./cashstmt";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
@@ -20,7 +20,7 @@ import { prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
 import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
-import { corpTax, rule, RULE_KEYS } from "./rules";
+import { corpTax, rule, RULE_KEYS, ruleStateText } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
 import { headcountOf } from "./headcount";
@@ -146,7 +146,22 @@ export interface ClosingExt { minCash?: number | null; forecastLow?: { month: st
   /** 점검에서 직접 이은 프로젝트·거래처(checkFixes). 결산 계산(남은 달 예상의 프로젝트별 장부 매출·원가)에도 쓴다(사용자 2026-12-02). */
   fixes?: CheckFixes | null }
 
-export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
+// 같은 자료·같은 답·같은 바깥 값이면 무거운 계산은 한 번만 하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
+// 6개월 자금 전망의 가장 낮은 잔액(forecastLow)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단만 다시 한다.
+type Finish = NonNullable<ReturnType<typeof closingBase>>;
+const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
+export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
+  const { forecastLow = null, ...rest } = ext;
+  const key = JSON.stringify([stored, today, rest]) + ruleStateText() + creditLawText();   // 세법 기준 확인·조문 기록이 바뀌어도 다시
+  let byKey = baseMemo.get(c);
+  if (!byKey) baseMemo.set(c, (byKey = new Map()));
+  let fin = byKey.get(key);
+  // 답을 고칠 때마다 쌓이지 않게 가장 오래된 것부터 지운다.
+  if (fin === undefined) { if (byKey.size >= 8) byKey.delete(byKey.keys().next().value!); fin = closingBase(c, stored, today, rest); byKey.set(key, fin); }
+  return fin ? fin(forecastLow) : null;
+}
+
+function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt) {
   // 점검에서 직접 이은 프로젝트·거래처도 쓴다(사용자 2026-12-02: 결산 계산에도 직접 이은 것을 쓴다).
   const inp = inputsFromCaptures(c, ext.fixes ?? null);
   if (!inp.journalRows.length) return null;
@@ -311,27 +326,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
     retire: strA("dv_retire"), retireAmt: numA("dv_retireAmt"), wage: strA("dv_wage"), gift: strA("dv_gift"),
     meet: strA("dv_meet"), pay: strA("dv_pay"), netIncome: taxAdvised,
   };
-  const dg = diagnose(cash), hl = health(cash);
-  const low = ext.forecastLow ?? null, minCash = ext.minCash ?? null;
-  const signals: Signal[] = [
-    low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
-      text: `6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
-      : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 현황의 6개월 자금 전망이 계산되면 채워집니다." },
-    ...flowSignals(lines, prev.lines ? withoutClosingTransfer(prev.lines) : null, yearBasis.date),
-    { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 견줍니다(내년 예산 확정 기능을 만든 뒤)." },
-  ];
-  const advice = adviseDividend({
-    year: st.year, basis: yearBasis.date, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
-    cash: cash.end, deposit: cash.deposit, minCash,
-    taxes: schedule.filter((t) => !t.paid).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
-    loans, answers: divAnswers,
-    health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
-    taxBest: dividend ? dividend.recommended : null, signals,
-  });
-  // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 세율 15.4% 선 권장액으로 견준다.
-  const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
   const payout = people.length ? payoutCompare({ year: st.year, shareholders: people, corpBase: yearEnd.base, dividend: typeof answers.cashDividend === "number" ? answers.cashDividend : dividend?.recommended ?? 0, distributable }) : null;
-  const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
 
   // 내년 예산(순서 6): 끝난 달까지 장부를 부서 코드로 나눠 팀별 성장률·늘릴 인원으로. 확정한 예산은 그해 장부와 견준다.
   const plan = budgetPlan({ lines, baseYear: st.year, basis: yearBasis.date, answers: answers as Record<string, unknown>, targets: ext.teamTargets?.[String(st.year + 1)] ?? null });
@@ -355,14 +350,40 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
     ...credits.results.filter((r) => r.verdict === "조건 되면 가능" && r.howTo).slice(0, 2).map((r) => `${r.name} 검토 — ${r.howTo}`),
     ...(badDebt.amount && !badDebtBook ? [`대손충당금 쌓기 검토 — ${badDebt.text}`] : []),
   ];
-  return {
-    cash,
-    lawNeeds: RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year),
-    asOf, years, closingYear: year, sme, st, yearBasis, remain, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
-    depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax: corpTaxPaid(st.year, lines, prior),
-    credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
-    annual: annualClosingSummary({ credit, todos }),
-    answeredQuestions: answeredQuestions(answers),
+  const dg = diagnose(cash), hl = health(cash);
+  const annual = annualClosingSummary({ credit, todos });
+  const flows = flowSignals(lines, prev.lines ? withoutClosingTransfer(prev.lines) : null, yearBasis.date);
+  const lawNeeds = RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year);
+  const paidTax = corpTaxPaid(st.year, lines, prior), answered = answeredQuestions(answers);
+  return (low: ClosingExt["forecastLow"]) => {
+    const minCash = ext.minCash ?? null;
+    const signals: Signal[] = [
+      low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
+        text: `6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
+        : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 현황의 6개월 자금 전망이 계산되면 채워집니다." },
+      ...flows,
+      { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 견줍니다(내년 예산 확정 기능을 만든 뒤)." },
+    ];
+    const advice = adviseDividend({
+      year: st.year, basis: yearBasis.date, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
+      cash: cash.end, deposit: cash.deposit, minCash,
+      taxes: schedule.filter((t) => !t.paid).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
+      loans, answers: divAnswers,
+      health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
+      taxBest: dividend ? dividend.recommended : null, signals,
+    });
+    // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 세율 15.4% 선 권장액으로 견준다.
+    const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
+    const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
+    return {
+      cash,
+      lawNeeds,
+      asOf, years, closingYear: year, sme, st, yearBasis, remain, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
+      depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
+      credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
+      annual,
+      answeredQuestions: answered,
+    };
   };
 }
 export type ClosingModel = NonNullable<ReturnType<typeof buildClosing>>;
