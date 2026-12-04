@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { basename, extname, join, normalize, sep } from "node:path";
 import { MAX_BYTES } from "./cloudsave.mjs";
 import { WORKLOG_MAX } from "./worklog.mjs";
@@ -10,6 +11,14 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
   "x-frame-options": "DENY", "cache-control": "no-store",
   "content-security-policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" };
+
+// 화면 파일 보내기(2026-12-04 느림 고침): 예전에는 모든 파일을 「저장 금지」·압축 없이 보내 열 때마다 JS 1.1MB 를 다시 받았다.
+// - 이름에 지문이 붙은 /assets/ 파일(vite 가 내용이 바뀌면 이름을 바꿈)은 1년 보관(immutable). index.html 등은 그대로 저장 금지.
+// - 글자 파일(html·js·css·svg·json)은 브라우저가 받으면 gzip 으로 보낸다. 압축본은 파일 이름으로 담아 둔다(배포 뒤 바뀌지 않음).
+const IMMUTABLE = "public, max-age=31536000, immutable";
+const TEXTY = new Set([".html", ".js", ".css", ".svg", ".json"]);
+const gzCache = new Map();
+export const isHashedAsset = (path) => /^\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/.test(path);
 
 function send(res, status, body, type = "text/plain; charset=utf-8", extra = {}) {
   res.writeHead(status, { ...SECURITY, ...extra, "content-type": type });
@@ -74,10 +83,19 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
     const file = normalize(join(base, path));
     if (!file.startsWith(base)) return send(res, 404, "없음");
     try {
-      const body = await readFile(file);
+      const ext = extname(file);
       // .zip(확장 내려받기)은 화면에 열지 않고 내려받게 한다.
-      const dl = extname(file) === ".zip" ? { "content-disposition": `attachment; filename="${basename(file)}"` } : {};
-      send(res, 200, req.method === "HEAD" ? "" : body, TYPES[extname(file)] || "application/octet-stream", dl);
+      const extra = ext === ".zip" ? { "content-disposition": `attachment; filename="${basename(file)}"` } : {};
+      if (isHashedAsset(path)) extra["cache-control"] = IMMUTABLE;
+      const gz = TEXTY.has(ext) && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+      let body;
+      if (TEXTY.has(ext)) extra.vary = "accept-encoding";
+      if (gz) {
+        body = gzCache.get(file);
+        if (!body) { body = gzipSync(await readFile(file), { level: 9 }); if (isHashedAsset(path)) gzCache.set(file, body); }
+        extra["content-encoding"] = "gzip";
+      } else body = await readFile(file);
+      send(res, 200, req.method === "HEAD" ? "" : body, TYPES[ext] || "application/octet-stream", extra);
     } catch {
       send(res, 404, "없음");
     }

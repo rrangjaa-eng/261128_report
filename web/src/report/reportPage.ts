@@ -17,6 +17,7 @@ import { applyEdits, editStatus, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, ty
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
 import { endOfMonth } from "../calc/util";
+import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 
 type Screen = "week" | "month" | "year" | "team";
@@ -274,7 +275,9 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   }
   /** 지금 보고의 기간(고르기 목록의 「지금」). */
   function currentPeriod(screen: ArchScreen, data: OwnData): string {
-    return screen === "week" ? data.model.fourWeeks.payDate : screen === "month" ? (monthModel()?.lastMonth.month ?? "") : data.model.asOf.slice(0, 4);
+    // 월간: 월간 모델(buildOwn focus month)의 lastMonth.month 와 같은 값 = 장부 기준일의 보고 달. 목록에 달 이름만 쓰려고
+    // 월간 모델 전체를 만들지 않는다(2026-12-04 느림 고침: 첫 화면에서 약 1.6초).
+    return screen === "week" ? data.model.fourWeeks.payDate : screen === "month" ? isoM(reportMonthOf(data.model.asOf.replace(/-/g, ""))) : data.model.asOf.slice(0, 4);
   }
   function periodOpts(screen: Screen, data: OwnData): { value: string; label: string }[] {
     if (screen === "team") return [];

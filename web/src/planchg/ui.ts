@@ -17,10 +17,10 @@ const korDay = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 
 export type LogFetch = () => Promise<{ log: PlanLog | null; error?: string }>;
 
-/** 서버에서 줄 기록을 받는다. 한 번에 다 못 채웠으면(more) 몇 번 더 부른다. */
+/** 서버에서 줄 기록을 받는다. 한 번에 다 못 채웠으면(more) 몇 번 더 부른다(서버는 한 번에 4초 안쪽만 채운다 — 처음 채울 때 백업 200여 개면 10번 남짓). */
 export const fetchPlanLog: LogFetch = async () => {
   try {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 20; i++) {
       const r = await fetch("/api/planlog", { headers: { accept: "application/json" } });
       if (!r.ok) return { log: null, error: r.status === 503 ? "이 사이트에는 줄 기록 저장 칸이 없습니다" : `줄 기록을 받지 못했습니다(${r.status})` };
       const j = await r.json();

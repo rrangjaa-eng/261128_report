@@ -73,7 +73,19 @@ function dupKey(r: RawRow): string {
   return ["f", str(r.da_date), str(r.no_acct), str(r.cd_acctit), amtKey(r.mn_bungae1), amtKey(r.mn_bungae2), str(r.nm_remark)].join("\u0000");
 }
 
+// 같은 줄 배열을 여러 화면이 또 정리하지 않게 결과를 담아 둔다(2026-12-04 느림 고침: 한 번 열 때 8번 되풀이, 실제 자료 약 0.8초).
+// 받은 배열(줄 묶음)이 같을 때만 같은 결과. 결과 배열은 얼려 두어 누가 고치면 바로 드러나게 한다.
+const journalMemo = new WeakMap<readonly RawRow[], JournalResult>();
 export function normalizeJournal(rawRows: RawRow[]): JournalResult {
+  const hit = journalMemo.get(rawRows);
+  if (hit) return hit;
+  const r = normalizeJournalOnce(rawRows);
+  Object.freeze(r.lines); Object.freeze(r.unreadable);
+  journalMemo.set(rawRows, r);
+  return r;
+}
+
+function normalizeJournalOnce(rawRows: RawRow[]): JournalResult {
   const seen = new Set<string>();
   const lines: JournalLine[] = [];
   const unreadable: Unreadable[] = [];

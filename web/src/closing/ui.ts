@@ -177,6 +177,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
   // 본인 확인표가 계산한 6개월 자금 전망의 가장 낮은 잔액(배당 판단 「함께 본 것」). 본인 확인표가 그려진 뒤 setForecast 로 받는다.
   let forecastLow: ClosingExt["forecastLow"] = null;
+  let forecastStale = false;   // 6개월 자금 전망이 바뀌었는데 결산 화면이 안 보여 아직 다시 그리지 않음
+  const shown = () => !el.closest<HTMLElement>(".page")?.hidden;
+  window.addEventListener("hashchange", () => setTimeout(() => { if (forecastStale && model && shown()) void draw(Object.fromEntries(fieldsIn(el).map((f) => [f.dataset.q!, f.value]))); }, 0));
   type F = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const fieldsIn = (root: ParentNode) => Array.from(root.querySelectorAll<F>("[data-q]"));
 
@@ -198,6 +201,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
+    forecastStale = false;
     if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
     let payHtml: string;
     try { taxesM = buildTaxes(captures, today, m.schedule, fixes); payHtml = renderTaxes(taxesM); }
@@ -391,6 +395,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   async setForecast(low: ClosingExt["forecastLow"]) {
     if (JSON.stringify(low ?? null) === JSON.stringify(forecastLow ?? null)) return;
     forecastLow = low ?? null;
-    if (model) await draw();
+    if (!model) return;
+    // 결산 화면이 안 보이면 지금 다시 계산하지 않고, 결산 화면을 열 때 한 번 그린다(2026-12-04 느림 고침: 열 때마다 결산 전체를 두 번 계산했음).
+    if (shown()) await draw(); else forecastStale = true;
   } };
 }

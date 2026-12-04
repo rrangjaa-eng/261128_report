@@ -5,7 +5,13 @@
 // 줄 하나: { t: 거래처코드, tn: 거래처, f: 자금항목 코드, io: 입금/지급, h: [[받은 시각, 예정일 YYYYMMDD, 금액], …], x?: 없어진 것을 처음 본 시각 }
 // 받은 시각 = 그 수집에서 자금계획 조각을 받은 시각(저장 시각 아님). at = 넣은 것 중 가장 늦은 받은 시각, last = 마지막으로 본 history 이름.
 // 없어짐은 그 줄의 마지막 예정월을 그 수집이 실제로 받았을 때만 적는다(그 달·그 자금항목을 안 받았으면 모름으로 둔다).
-import { gunzipSync } from "node:zlib";
+import { gunzip } from "node:zlib";
+import { promisify } from "node:util";
+
+const gunzipAsync = promisify(gunzip);
+// 백업 하나를 풀고 읽는 데 서버 CPU 가 0.17초쯤 든다(실제 20MB, 2026-12-04 잼). 216개를 한 요청에 몰아 하면
+// 그동안 다른 화면 요청이 기다려 사이트 전체가 느려졌다 → 파일마다 차례를 양보하고, 한 요청은 budgetMs 안에서만 채운다.
+const yieldTurn = () => new Promise((ok) => setImmediate(ok));
 
 export const PLANLOG = "planlog/planlog.json";
 const API = "https://storage.googleapis.com";
@@ -102,7 +108,7 @@ export function mergeSnap(log, snap, at) {
 
 export const emptyLog = () => ({ version: 1, from: null, at: null, last: "", lines: {} });
 
-export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 100 }) {
+export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 100, budgetMs = 4000, now = () => Date.now() }) {
   const b = encodeURIComponent(bucket);
   const obj = (name) => `${API}/storage/v1/b/${b}/o/${encodeURIComponent(name)}`;
   let running = null;   // 한 번에 하나만 채운다(같은 서버 안)
@@ -139,32 +145,57 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`기록 읽기 실패(${r.status})`);
     let buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b) buf = gunzipSync(buf, { maxOutputLength: 200 * 1024 * 1024 });
+    if (buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b) buf = await gunzipAsync(buf, { maxOutputLength: 200 * 1024 * 1024 });
     return JSON.parse(buf.toString("utf8"));
   }
 
-  /** 아직 넣지 않은 기록(history/ 시각 이름 순)을 차례로 넣고 저장. → {log, more}. 한 번에 max 개까지(요청 시간 안에 끝나게, 남으면 다음에 이어서). */
+  /** 백업 하나를 기록에 넣는다(자금계획을 받지 않은 수집, 이미 넣은 것보다 새 자금계획이 아닌 저장(다른 기기의 예전 자료 등)은 넘긴다). */
+  function add(log, name, bk) {
+    log.last = name;
+    if (!bk) return;
+    const snap = extractPlan(bk);
+    if (!snap.at || snap.at <= (log.at ?? "")) return;
+    if (!log.from) log.from = snap.at;
+    mergeSnap(log, snap, snap.at);
+  }
+
+  /** 아직 넣지 않은 기록(history/ 시각 이름 순)을 차례로 넣고 저장. → {log, more}. 한 번에 max 개·budgetMs 안에서만(남으면 다음에 이어서). */
   async function catchUp() {
     const auth = `Bearer ${await token()}`;
     for (let tries = 0; tries < 3; tries++) {
       const { log, generation } = await readLog(auth);
       const all = await names(auth, log.last ?? ""), todo = all.slice(0, max);
       if (!todo.length) return { log, more: false };
+      const start = now();
+      let done = 0;
       for (const n of todo) {
-        const bk = await readBackup(auth, n).catch(() => null);
-        log.last = n;
-        if (!bk) continue;
-        const snap = extractPlan(bk);
-        // 자금계획을 받지 않은 수집, 이미 넣은 것보다 새 자금계획이 아닌 저장(다른 기기의 예전 자료 등)은 넘긴다.
-        if (!snap.at || snap.at <= (log.at ?? "")) continue;
-        if (!log.from) log.from = snap.at;
-        mergeSnap(log, snap, snap.at);
+        if (done && now() - start > budgetMs) break;
+        add(log, n, await readBackup(auth, n).catch(() => null));
+        done++;
+        await yieldTurn();
       }
-      if (await writeLog(auth, log, generation)) return { log, more: all.length > todo.length };
+      if (await writeLog(auth, log, generation)) return { log, more: all.length > done };
     }
     throw new Error("자금계획 기록을 다른 곳에서 같이 고치고 있습니다");
   }
-  const once = () => (running ??= catchUp().finally(() => { running = null; }));
+
+  /** 방금 저장한 백업(이미 읽은 것)을 바로 넣는다. 기록이 이 저장 바로 앞까지 채워져 있을 때만(아니면 다음 읽기 때 차례로 채운다). 버킷에서 다시 받지 않는다. */
+  async function addSaved(name, bk) {
+    const auth = `Bearer ${await token()}`;
+    for (let tries = 0; tries < 3; tries++) {
+      const { log, generation } = await readLog(auth);
+      if (generation === "0") return;   // 아직 한 번도 채우지 않음 → 화면이 처음 열 때 채운다
+      const left = await names(auth, log.last ?? "");
+      if (left.length !== 1 || left[0] !== name) return;
+      add(log, name, bk);
+      if (await writeLog(auth, log, generation)) return;
+    }
+  }
+
+  // 한 번에 하나만 고친다(같은 서버 안).
+  let chain = Promise.resolve();
+  const serial = (fn) => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
+  const once = () => (running ??= serial(catchUp).finally(() => { running = null; }));
 
   return {
     /** 기록을 최신으로 채운 뒤 돌려준다. 한 번에 다 못 채웠으면 more(화면이 다시 부른다). → {status, log, more} */
@@ -172,7 +203,7 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
       try { return { status: 200, ...(await once()) }; }
       catch (e) { return { status: 502, error: String(e?.message || e) }; }
     },
-    /** 새 기록을 남긴 저장 뒤에 부른다(실패해도 저장은 그대로). */
-    async after() { try { await once(); } catch (e) { console.error("자금계획 기록", e); } },
+    /** 새 기록을 남긴 저장 뒤에 부른다(name: 그 기록 이름, bk: 저장한 백업). 실패해도 저장은 그대로. */
+    async after(name, bk) { try { await serial(() => addSaved(name, bk)); } catch (e) { console.error("자금계획 기록", e); } },
   };
 }
