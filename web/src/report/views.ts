@@ -256,6 +256,8 @@ ${ftWrap("projp", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: 
     if (!rs.length) return "";
     const heads = Object.keys(rs[0]).filter((h) => !h.startsWith("_"));
     const numCol = (h: string) => rs.every((r) => typeof r[h] === "number");
+    // 긴 글 칸(거래처·행사명·적요 등, 7자 넘는 글이 있는 칸. 날짜·번호 칸은 빼고): PC 오른쪽 칸에서는 말줄임표로 줄이고 전체 글은 마우스를 올리면 보인다(사용자 2026-12-04 「가로 스크롤 없이」).
+    const longCol = (h: string) => !numCol(h) && rs.some((r) => String(r[h] ?? "").length > 6) && !rs.every((r) => /^[\d\s\-.:/~]*$/.test(String(r[h] ?? "")));
     // 처리 단추(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 고치기·보기·확인함·할 일로·지금 모으기·파일 올리기. 줄마다 그 자리에서.
     const act = rs.some(rowActs);
     const many = rs.filter((r) => r._seen).length >= 2;
@@ -274,7 +276,7 @@ ${ftWrap("projp", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: 
     };
     const fixable = rs.filter(rowActs).length;
     const bar = many ? `<div class="seen-bar"><label><input type="checkbox" class="seen-pick-all"> 모두 고르기</label><button type="button" class="fix-btn" data-seen-many disabled>고른 것 확인함</button><span class="meta">확인함은 장부를 바꾸지 않고 점검에서만 내립니다. 「직접 정한 것」에서 되돌립니다.</span></div>` : "";
-    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 바로 처리 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary>${bar}<div class="check-rows">${table([...(act ? ["처리"] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h))], rs.map((r) => `<tr>${act ? btn(r) : ""}${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
+    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 바로 처리 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary>${bar}<div class="check-rows">${table([...(act ? ["처리"] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h))], rs.map((r) => `<tr>${act ? btn(r) : ""}${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : longCol(h) ? `<td class="c-long" title="${esc(String(r[h] ?? ""))}">${esc(String(r[h] ?? ""))}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
   };
   // 점검 한 줄: 상태·항목·내용·걸린 건. 「건별로 보기」는 바로 아래 줄(.ft-sub)에 그대로 둔다.
   const checkTr = (c: (typeof m.checks)[number]) => {
@@ -291,9 +293,8 @@ ${figs}
 ${opart("todo", todo || `<p class="meta own-none">지금 확인할 것이 없습니다.</p>`)}
 
 ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h2>
-<h3 class="vh">주별 예상</h3>
-<div class="cash-grid"><div class="cash-weeks">${table(["주", "입금(확정)|n", "출금(확정)|n", "주말 잔액(확정)|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
-  `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}원${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}원${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${won(w.endExp)}원 · 누르면 근거"` : ""}>${won(w.end)}원</td><td class="c-big">${bigMoves(m, st, w.from, w.to)}</td></tr>`))}
+<div class="cash-grid"><div class="cash-weeks"><h3>주별 예상 <span class="meta">${pj.weeks.length ? `${md(pj.weeks[0]!.from)} ~ ${md(pj.weeks[pj.weeks.length - 1]!.to)} · ${pj.weeks.length}주` : ""}</span></h3>${table(["주", "입금(확정)|n", "출금(확정)|n", "주말 잔액(확정)|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
+  `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}원${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}원${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${won(w.endExp)}원 · 누르면 근거"` : ""}>${won(w.end)}원</td>${((t) => `<td class="c-big" title="${t}">${t}</td>`)(bigMoves(m, st, w.from, w.to))}</tr>`))}
 </div>${weekSide(m, st, pj.weeks[0])}</div>
 <details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 달마다 자금</summary><div class="cash-more-b">
 <p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분).${m.minCash ? ` 최소 보유현금 ${won(m.minCash)}원을 빼면 여유 <strong>${won(pj.low.balance - m.minCash)}원</strong>.` : ""}${m.fourWeeks.expected.length ? ` 예상까지 넣으면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.` : ""}</p>

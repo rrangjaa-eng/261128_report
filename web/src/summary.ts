@@ -31,11 +31,11 @@ export function renderSummary(x: SummaryIn): string {
   const ip = all.reduce((s, r) => s + r.iProfit, 0), bp = all.reduce((s, r) => s + r.bProfit, 0);
   const causes = [...(x.gap?.summary ?? [])].filter((c) => c.n > 0 && !c.key.startsWith("out_")).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
   const gapHtml = !x.gap ? `<p class="meta">분개장과 인트라넷 프로젝트 목록을 모으면 나옵니다.</p>`
-    : `<div class="sum-line"><span>인트라넷 이익 <b>${won(ip)}</b></span><span>장부 이익 <b>${won(bp)}</b></span><span>차이 <b>${sg(bp - ip)}</b></span><span class="sum-unit">단위: 원 · 차이 큰 순</span></div>
-${causes.length ? `<div class="sum-line sum-why"><span>까닭</span>${causes.map((c) => `<span>${esc(c.name)} <b>${sg(c.amount)}</b> · ${c.n}개</span>`).join("")}</div>` : ""}
-<div class="tw"><table class="today-tbl sum-gap"><thead><tr><th>번호</th><th>프로젝트</th><th class="n">인트라넷 이익</th><th class="n">장부 이익</th><th class="n">차이</th><th>가장 큰 까닭</th></tr></thead><tbody>${
+    : `<div class="tw"><table class="today-tbl sum-gap"><thead><tr><th>번호</th><th>프로젝트</th><th class="n">인트라넷 이익</th><th class="n">장부 이익</th><th class="n">차이</th><th>가장 큰 까닭</th></tr></thead><tbody>${
       rows.map((r) => `<tr><td>${esc(r.code)}</td><td class="sum-name"><a href="#own/gap-${esc(encodeURIComponent(r.id))}">${esc(r.name)}</a></td><td class="n">${won(r.iProfit)}</td><td class="n">${won(r.bProfit)}</td><td class="n"><b>${sg(r.diff)}</b></td><td class="sum-mut">${esc(r.why)}</td></tr>`).join("")
-      || `<tr><td colspan="6" class="meta">장부와 인트라넷 이익이 다른 프로젝트가 없습니다.</td></tr>`}</tbody></table></div>`;
+      || `<tr><td colspan="6" class="meta">장부와 인트라넷 이익이 다른 프로젝트가 없습니다.</td></tr>`}</tbody></table></div>
+<div class="sum-foot"><div class="sum-line"><span>인트라넷 이익 <b>${won(ip)}</b></span><span>장부 이익 <b>${won(bp)}</b></span><span>차이 <b>${sg(bp - ip)}</b></span><span class="sum-unit">단위: 원 · 차이 큰 순</span></div>
+${causes.length ? `<div class="sum-line sum-why"><span>까닭</span>${causes.map((c) => `<span>${esc(c.name)} <b>${sg(c.amount)}</b> · ${c.n}개</span>`).join("")}</div>` : ""}</div>`;
   const reps = x.reports.filter((r) => r.open.startsWith("#report/"));
   const repHtml = reps.length ? `<table class="sum-kv"><tbody>${reps.map((r) => `<tr><td><b>${esc(r.kind.replace(/^대표 | 보고$/g, ""))}</b> <span class="sum-mut">${esc(r.period)}</span></td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span> <a class="btn sm" href="${esc(r.open)}">열기</a></td></tr>`).join("")}</tbody></table>`
     : `<p class="meta">분개장을 모으면 만듭니다.</p>`;
@@ -67,7 +67,8 @@ export function mountSummary(el: HTMLElement) {
     if (!first || rows.length < 2 || !el.offsetParent) return;
     const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
     const rowH = first.getBoundingClientRect().height || 36;
-    const room = innerHeight - first.getBoundingClientRect().top - 64;   // 아래 쪽 넘기기 줄과 여백
+    const foot = el.querySelector<HTMLElement>(".sum-foot")?.getBoundingClientRect().height ?? 0;   // 표 아래 합계·까닭 줄
+    const room = innerHeight - first.getBoundingClientRect().top - 64 - foot;   // 아래 쪽 넘기기 줄과 여백
     const per = narrow ? 6 : Math.max(3, Math.floor(room / rowH));
     if (rows.length <= per) return;
     const pages = Math.ceil(rows.length / per);
@@ -81,7 +82,7 @@ export function mountSummary(el: HTMLElement) {
       nav.querySelectorAll<HTMLButtonElement>("[data-sp]").forEach((b) => { b.disabled = b.dataset.sp === "-1" ? page === 0 : page >= pages - 1; });
     };
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-sp]"); if (!b) return; page = Math.min(pages - 1, Math.max(0, page + Number(b.dataset.sp))); draw(); });
-    tb.closest(".tw")!.after(nav);
+    tb.closest(".tw")!.after(nav);   // 쪽 넘기기는 표 바로 아래, 합계·까닭 줄은 그 아래
     draw();
   }
   let last = "";

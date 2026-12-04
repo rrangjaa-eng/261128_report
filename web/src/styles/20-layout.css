@@ -11,6 +11,7 @@
 .sum-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
 .sum-line .sum-unit { margin-left: auto; font-size: 12px; color: var(--muted); }
 .sum-why { border-bottom: 0; }
+.sum-foot { margin-top: 2px; }   /* 합계·까닭 줄은 표 아래(두 칸 표가 같은 높이에서 시작, 사용자 2026-12-04) */
 .sum-gap { font-variant-numeric: tabular-nums; }
 .sum-gap thead th { padding: 6px 8px; position: static; }
 .sum-gap thead th.n, .sum-gap td.n { text-align: right; white-space: nowrap; }
@@ -51,14 +52,30 @@
 .find-list li[data-i] { align-items: center; }
 #summary .ft-pn { white-space: nowrap; }
 
-/* ── 주별 예상 옆 이번 주 건별 ── */
-.cash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+/* ── 주별 예상 | 이번 주 건별: 1:1(사용자 2026-12-04). 나란히 견주는 두 표는 제목 줄 높이를 같게 해 표가 같은 높이에서 시작한다. ── */
+.cash-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .cash-grid > * { min-width: 0; }
-.cash-side h3 { margin: 0 0 4px; }
+.cash-grid > * > h3 { margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cash-side table { width: 100%; }
 .cash-side td, .cash-side th { white-space: nowrap; }
+@media (min-width: 1101px) {   /* 두 칸으로 나란할 때만(좁은 화면은 위아래로 쌓고 예전 그대로) */
+  .cash-weeks table { width: 100%; }
+  .cash-weeks td, .cash-weeks th { white-space: nowrap; }
+  .cash-weeks td.c-big, .cash-weeks th:last-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .page .cash-weeks table:not(.grid) td > .sub { display: block; margin: 0; line-height: 1.3; }   /* 「예상 ±」는 금액 아래 줄: 반 폭에서도 칸이 넘치지 않게 */
+}
 .cash-side td.c-name { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cash-side a, #r-o-req td a { color: inherit; }
+/* 점검 오른쪽 칸 건별 표: 가로 스크롤 없이 칸 안에 맞춘다. 긴 글 칸(.c-long)은 말줄임표, 전체 글은 마우스를 올리면(title). 사용자 2026-12-04 */
+@media (min-width: 1100px) {
+  .chk-detail .check-rows { overflow-x: visible; }
+  .chk-detail .check-rows table { width: 100%; }
+  .chk-detail .check-rows th { white-space: normal; }
+  .chk-detail .check-rows td, .chk-detail .check-rows th { padding-left: 5px; padding-right: 5px; font-size: 13.5px; }
+  .chk-detail .check-rows td.c-act .fix-btn { padding: 0 6px; }
+  .chk-detail .check-rows td { width: 1%; }   /* 짧은 칸(처리·번호·날짜·금액)은 글 너비만큼만 */
+  .chk-detail .check-rows td.c-long { width: auto; min-width: 4em; max-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 남는 너비는 긴 글 칸끼리 나눔 */
+}
 @media (max-width: 1100px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── 프로젝트 표: 표가 위에서 바로 시작, 줄은 한 줄(35px) ── */
