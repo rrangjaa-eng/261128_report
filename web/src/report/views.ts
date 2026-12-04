@@ -1,7 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import type { ClientRow, PrevYearProject, ReportModel } from "./model";
-import { budgetOf, hasBudget, projectBudget, projectRates, profitOf, rate, sum } from "./derive";
+import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, sum } from "./derive";
 import { chkRef, day, esc, md, month, pct, ratio, won } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
@@ -70,8 +70,9 @@ function expectedBlock(m: ReportModel): string {
   const item = (e: (typeof all)[number], withId: boolean) =>
     `<tr${withId ? ` id="r-exp-${esc(e.id)}"` : ""}><td>${md(e.date)}</td><td>${e.kind} · ${esc(e.label)}${e.how ? `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(e.how)}</p></details>` : ""}</td><td class="n">${e.kind === "나감" ? "−" : "+"}${won(e.amount)}</td></tr>`;
   const later = all.filter((e) => !ids.has(e.id));
-  return `<details class="more" id="r-exp"><summary>예상(추정) 금액 ${four.length}건 (4주 안, 잔액에 안 넣음)</summary>
-<p class="meta">자금계획에 아직 없는 입출금을 장부·인트라넷 자료로 추정한 것입니다. 잔액과 실제 금액(매출·비용·이익)에는 넣지 않고, 대표 보고에는 "예상까지 넣으면"으로만 나갑니다. 줄마다 「계산 방법」을 누르면 식과 쓴 숫자가 보입니다.</p>
+  const nRough = four.filter(isRough).length;
+  return `<details class="more" id="r-exp"><summary>예상(추정) 금액 ${four.length}건 (4주 안, 그중 어림 ${nRough}건은 잔액에 안 넣음)</summary>
+<p class="meta">자금계획에 아직 없는 입출금을 장부·인트라넷 자료로 추정한 것입니다. 지급 요청·고정 지출·카드 대금·세금·차입금 상환·직접 넣은 예정 출금은 확실한 것이라 확정 잔액에 넣고, 프로젝트 남은 예산·미수 입금은 어림이라 대표 보고에 "예상까지 넣으면"으로만 나갑니다. 줄마다 「계산 방법」을 누르면 식과 쓴 숫자가 보입니다.</p>
 ${four.length ? table(["날", "내용", "금액(원)|n"], four.map((e) => item(e, true))) : `<p>없습니다.</p>`}
 </details>
 ${all.length ? `<details class="more" id="r-exp-how"><summary>예상(추정) 계산 방법 · 6개월 ${all.length}건</summary>

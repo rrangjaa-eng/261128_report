@@ -64,7 +64,7 @@ export interface MonthInOut extends Completeness { month: string; inItems: FlowI
 
 /** 6·연간: 한 달 자금 흐름. events: 대출 상환·세금 낼 날. */
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
-/** in·out·end 는 확정(자금계획·실제). expIn·expOut 은 그 달 예상(잔액에 안 넣음). */
+/** in·out·end 는 확정(자금계획·실제 + 확실한 예상). expIn·expOut 은 그 달 어림 예상(프로젝트 남은 예산·미수 입금, 잔액에 안 넣음). */
 /** noPlan: 그 달 자금계획 줄이 하나도 없음(잔액은 앞 달 그대로라 '계획 없음'으로 보인다). */
 export interface MonthFlow extends Completeness { month: string; in: Won; out: Won; end: Won; expIn: Won; expOut: Won; events: CashEvent[]; deposit?: Won; noPlan?: boolean;
   /** 그 달 말 정기예금·적금 잔액(장부). 달말 잔액(end)에는 없고, 「정기예금 포함」으로 따로 보인다. 지난 달에만. */

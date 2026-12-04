@@ -4,7 +4,7 @@
 // 값은 같은 모델·같은 계산(projection)을 쓰고 여기서 새로 추정하지 않는다.
 import type { ReportModel } from "./model";
 import type { Projection } from "./derive";
-import { profitOf, projectRates, sum } from "./derive";
+import { isRough, profitOf, projectRates, sum } from "./derive";
 import { day, esc, md, month, won } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
@@ -35,7 +35,8 @@ export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: 
   return [
     ...(inWeek(m.fourWeeks.payDate) ? pays.map((p) => ({ date: m.fourWeeks.payDate, kind: "출금" as const, label: p.client, amount: p.amount, ref: `pay-${p.id}` })) : []),
     ...plan.map((p) => ({ date: p.date, kind: p.kind === "들어옴" ? "입금" as const : "출금" as const, label: p.label, amount: p.amount })),
-    ...exp.map((e) => ({ date: e.date, kind: e.kind === "들어옴" ? "예상 입금" as const : "예상 출금" as const, label: e.label, amount: e.amount })),
+    // 확실한 예상(지급 요청·고정 지출 등)은 확정 입출금으로, 어림(남은 예산·미수 입금)만 「예상」으로(사용자 2026-12-04).
+    ...exp.map((e) => ({ date: e.date, kind: isRough(e) ? (e.kind === "들어옴" ? "예상 입금" as const : "예상 출금" as const) : (e.kind === "들어옴" ? "입금" as const : "출금" as const), label: e.label, amount: e.amount })),
   ].sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
 }
 
@@ -48,10 +49,10 @@ export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projectio
   const pairs: Pair[] = [
     ...(inWeek(m.fourWeeks.payDate) && pays.length ? [[`${md(m.fourWeeks.payDate)} 금요일 출금 ${pays.length}건`, `−${wonU(sum(pays))}`] as Pair] : []),
     ...plan.sort((a, b) => a.date.localeCompare(b.date)).map((p) => [`${md(p.date)} ${esc(p.label)}`, `${p.kind === "들어옴" ? "+" : "−"}${wonU(p.amount)}`] as Pair),
-    ...exp.map((e) => [`${md(e.date)} ${esc(e.label)} <span class="sub">예상(잔액에 안 넣음)</span>`, `${e.kind === "들어옴" ? "+" : "−"}${wonU(e.amount)}`] as Pair),
+    ...exp.map((e) => [`${md(e.date)} ${esc(e.label)} <span class="sub">${isRough(e) ? "어림 예상(잔액에 안 넣음)" : `${esc(e.cat ?? "예상")}(잔액에 넣음)`}</span>`, `${e.kind === "들어옴" ? "+" : "−"}${wonU(e.amount)}`] as Pair),
     ["주말 잔액", `<b>${wonU(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${wonU(w.endExp)}</span>` : ""}`],
   ];
-  return proofTemplate(`week-${i}`, `${md(w.from)} ~ ${md(w.to)} 입출금`, "그 주에 자금계획 날짜로 들어오고 나갈 금액입니다. 예상(추정)은 잔액에 넣지 않고 따로 적었습니다.", pairs, "위하고 자금계획 · 이번 금요일 출금 체크 · 지급요청서", `#own/fw-w${i}`);
+  return proofTemplate(`week-${i}`, `${md(w.from)} ~ ${md(w.to)} 입출금`, "그 주에 들어오고 나갈 금액입니다. 자금계획과 확실한 예상(지급 요청·고정 지출·세금 등)은 잔액에 넣고, 어림 예상(프로젝트 남은 예산·미수 입금)은 넣지 않습니다.", pairs, "위하고 자금계획 · 이번 금요일 출금 체크 · 지급요청서", `#own/fw-w${i}`);
 }
 
 /** 맨 위 숫자 줄과 그 서랍들. 숫자 줄은 자금 현황에만 보인다(사용자 2026-12-02 「자금 현황의 상단 카드만 놔두고 나머지 메뉴에서는 지워」). */

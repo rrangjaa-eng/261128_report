@@ -304,6 +304,11 @@ describe("forecastMonths (6개월)", () => {
     expect(f.excluded.map((e) => e.id)).toEqual(expect.arrayContaining(["tax:vat:2026Q4", "tax:wht:202612"]));
     expect(f.excluded.every((e) => e.reason !== "")).toBe(true);
   });
+  it("added: 자금계획 밖에서 넣은 차입금 만기·세금을 cat 을 붙여 돌려준다(4주 전망이 같은 결과를 씀)", () => {
+    expect(f.added.map((e) => [e.id, e.cat, e.amount])).toEqual([["loan:1", "차입금 만기", 3_000_000]]);
+    const t = forecastMonths({ start, plan: [], extra: [], loans: [], lines: jl });
+    expect(t.added.find((e) => e.id === "tax:wht:202611")).toMatchObject({ cat: "세금", date: "20261210", direction: "out" });
+  });
 });
 
 describe("리뷰 반영", () => {

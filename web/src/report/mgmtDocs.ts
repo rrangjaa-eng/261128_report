@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT } from "./docs";
-import { expectedCarry, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
+import { expectedCarry, isRough, planWindow, payGroups, projectRates, profitOf, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
@@ -175,18 +175,20 @@ function weekCash(m: ReportModel, st: ViewState): string {
     return Math.abs(sumOf(rs.filter((r) => r.kind === "들어옴")) - f.in) > 0.5 || Math.abs(sumOf(rs.filter((r) => r.kind === "나감")) - f.out) > 0.5;
   }) : [];
   if (payTotal) rows.push({ date: fw.payDate, kind: "나감", label: `${day(fw.payDate)} 출금 ${pays.length}건`, src: "1항 합계", amount: payTotal });
+  // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정에 넣는다(사용자 2026-12-04). 체크해 금요일 출금에 넣은 요청은 뺀다.
+  const taken = new Set(pays.map((p) => `req_${p.id}`));
+  for (const e of fw.expected) if (!taken.has(e.id) && !isRough(e)) rows.push({ date: e.date, kind: e.kind, label: e.label, src: e.cat ?? "예상", amount: e.amount });
   const r = runCash(fw.opening, rows, fw.weeks);
   const tbl = r.spans.map((s, i) => cashTable(s, `${weekName(s.from)} (${md(s.from)}~${md(s.to)})`, `fw-w${i}`, i === 0)).join("");
   // 다. 예상(잔액에 넣지 않음)
-  const taken = new Set(pays.map((p) => `req_${p.id}`));
-  const exp: CashRow[] = fw.expected.filter((e) => !taken.has(e.id)).map((e) => ({ date: e.date, kind: e.kind, label: e.label, src: "예상", amount: e.amount }));
+  const exp: CashRow[] = fw.expected.filter((e) => !taken.has(e.id) && isRough(e)).map((e) => ({ date: e.date, kind: e.kind, label: e.label, src: "예상", amount: e.amount }));
   const from = fw.weeks[0]?.from ?? fw.payDate, to = fw.weeks.at(-1)?.to ?? fw.payDate;
   const lowE = lowWithExpected(fw.opening, rows, exp, from, to);
-  const lowV = fw.expected.length ? Math.min(r.low.balance, lowE.balance) : r.low.balance;
-  parts.push(sub(1, "날짜별 입금·출금 예정(자금계획)", tbl +
-    remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${w(r.low.balance)}원${fw.expected.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${w(lowE.balance)}원` : ""} → 대표 보고 금액 ${fig("fw-low", lowV)}원.${m.minCash ? ` 최소 보유현금 ${w(m.minCash)}원.` : ""}` +
+  const lowV = exp.length ? Math.min(r.low.balance, lowE.balance) : r.low.balance;
+  parts.push(sub(1, "날짜별 입금·출금 예정(자금계획 + 확실한 예상)", tbl +
+    remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${w(r.low.balance)}원${exp.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${w(lowE.balance)}원` : ""} → 대표 보고 금액 ${fig("fw-low", lowV)}원.${m.minCash ? ` 최소 보유현금 ${w(m.minCash)}원.` : ""}` +
       (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${flowGap.length}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : ""))));
-  parts.push(sub(2, `예상 입출금(자금계획에 아직 없음, 잔액에 넣지 않음) ${exp.length}건`,
+  parts.push(sub(2, `어림 예상(프로젝트 남은 예산·미수 입금, 잔액에 넣지 않음) ${exp.length}건`,
     g(["날짜", "구분", "내용", "금액|n"], exp.sort((a, b) => a.date.localeCompare(b.date)).map((e) => `<tr><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}</td>${n(w(e.amount))}</tr>`),
       exp.length ? `<tr><th colspan="3">들어올 ${w(sumOf(exp.filter((e) => e.kind === "들어옴")))} · 나갈</th>${n(w(sumOf(exp.filter((e) => e.kind === "나감"))))}</tr>` : "")));
   if (m.planChanges?.length) parts.push(sub(3, `지난주 보고보다 바뀐 일정 ${m.planChanges.length}건(전부)`,
@@ -243,6 +245,8 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   const y = m.asOf.slice(0, 4);
   if (!fl) return sub(idx, title, `<p class="plain warn">건별 자료가 없어 근거를 다시 낼 수 없음.</p>`);
   const rows: CashRow[] = fl.map((l) => ({ date: l.date, kind: l.kind, label: l.label, src: src(l), amount: l.amount }));
+  // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정에 넣는다(사용자 2026-12-04, 대표 보고와 같게).
+  for (const e of m.expectedAll ?? []) if (!isRough(e)) rows.push({ date: e.date, kind: e.kind, label: e.label, src: e.cat ?? "예상", amount: e.amount });
   // 6개월 전체를 처음부터 돌려야 뒤 달 잔액이 맞는다. 보일 달만 고른다.
   const all = m.sixMonths.map((f) => ({ from: `${f.month}-01`, to: monthLast(f.month) }));
   const first = nextDay(m.asOf);
@@ -266,7 +270,7 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   }
   const expRows = ms.filter((f) => f.expIn || f.expOut).map((f) => `<tr><td>${month(f.month, y)}</td>${n(w(f.expIn))}${n(w(f.expOut))}</tr>`);
   return sub(idx, title, tbl + low +
-    (expRows.length ? g(["달", "예상 입금|n", "예상 출금|n"], expRows) + remark("예상: 자금계획에 아직 없는 입금(미수)·지급(남은 예산·정기 지출·기간 중 세금). 잔액에는 넣지 않음.") : "") +
+    (expRows.length ? g(["달", "예상 입금|n", "예상 출금|n"], expRows) + remark("예상: 어림잡은 프로젝트 남은 예산·미수 입금. 잔액에는 넣지 않음.") : "") +
     remark(`출발: 오늘(${dot(m.asOf)}) 잔액 ${w(m.fourWeeks.opening)}원. 자금계획 줄 + 자금계획에 없는 대출 만기·세금.` +
       (gap.length ? `<br><span class="warn">대표 보고 달별 합과 다른 달: ${gap.map((s) => month(s.to.slice(0, 7), y)).join(", ")}.</span>` : "")));
 }
@@ -434,7 +438,7 @@ export function renderMgmtWeek(m: ReportModel, st: ViewState, ctx: MgmtCtx): Mgm
 export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   const lm = m.lastMonth, y = m.asOf.slice(0, 4);
   return finish("month", m, ctx, { kind: "경영-월간", title: `${y}년 ${month(lm.month)} 경영관리 보고(대표 보고 근거)`, period: `${dot(`${lm.month}-01`)} ~ ${dot(monthLast(lm.month) < m.asOf ? monthLast(lm.month) : m.asOf)}`,
-    body: () => item(1, "자금", monthInOut(m) + (m.past ? sub(3, "앞으로 6개월(자금계획 건별)", `<p class="plain">${PAST_NOTE}</p>`) : monthsBasis(m, m.sixMonths, "앞으로 6개월(자금계획 건별)", 3, true))) +
+    body: () => item(1, "자금", monthInOut(m) + (m.past ? sub(3, "앞으로 3개월(자금계획 건별)", `<p class="plain">${PAST_NOTE}</p>`) : monthsBasis(m, planWindow(m), "앞으로 3개월(자금계획 건별)", 3, true))) +
       item(2, "이익", profitBasis(m, 0, true) + salesBasis(m, 1) + teamBasis(m, 2, true)) +
       item(3, "매출채권", receivables(m)) });
 }

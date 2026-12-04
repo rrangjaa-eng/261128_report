@@ -1,5 +1,6 @@
 // 표 × 규칙 전수 점검. 모은 자료로 buildOwn·runIntegrity·buildClosing·모든 화면을 만들고,
 // 표마다 규칙을 돌려 {표, 규칙, 결과, 근거}를 낸다. 기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다.
+import { readManualOut } from "../calc/manualout";
 import { readLoanDue, readLoanState } from "../calc/loans";
 import { buildOwn } from "./fromCalc";
 import { inputsFromCaptures } from "../calc/fromCaptures";
@@ -14,7 +15,7 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMo
 import { renderIntegrity } from "../view";
 import { collectFigures, eok } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
-import { projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
+import { isRough, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
 
 import type { Captures } from "../localstore";
 import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
@@ -28,8 +29,8 @@ export interface AuditRow { table: string; rule: string; status: "통과" | "실
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
-export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown } = {}): AuditRow[] | null {
-const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState);
+export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown } = {}): AuditRow[] | null {
+const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState), manualOut = readManualOut(opts.manualOut);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
 const twoWeeksAgo = new Date(Date.UTC(+Y, +T.slice(4, 6) - 1, +T.slice(6, 8) - 14)).toISOString().slice(0, 10);
@@ -43,9 +44,9 @@ const bad = (x: number) => !Number.isFinite(x);
 const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap((p: any) => p.rows as any[]);
 
-const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState });
+const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut });
   if (!own) return null;
-const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, focus: "month" })!;
+const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, focus: "month" })!;
   const closingM = buildClosing(all, {} as any, T, { fixes });
   if (!closingM) return null;
 const m = own.model, mm = mon.model;
@@ -84,7 +85,11 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   ok("본인·자금 / 4주 전망", "날마다 나갈 합 = 자금계획 지급 합(금요일 출금 빼고)", eq(S(m.fourWeeks.flows.map((f) => f.out)), pout), `${fmt(S(m.fourWeeks.flows.map((f) => f.out)))} vs ${fmt(pout)}`);
   const pj = projectFourWeeks(m.fourWeeks, m.payouts);
   const lastEnd = pj.weeks.at(-1)!.end;
-  ok("본인·자금 / 4주 전망", "4주 끝 잔액 = 시작 + 입금 예정 − 출금 예정 − 금요일 출금", eq(lastEnd, m.fourWeeks.opening + pin - pout - pj.payTotal), `${fmt(lastEnd)}`);
+  // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정 잔액에 들어간다(사용자 2026-12-04). 금요일 출금에 체크한 요청은 한 번만.
+  const taken4 = new Set(m.payouts.filter((p) => p.checked).map((p) => `req_${p.id}`));
+  const sure4 = m.fourWeeks.expected.filter((e) => !isRough(e) && !taken4.has(e.id) && e.date >= start && e.date <= end);
+  const sIn = S(sure4.filter((e) => e.kind === "들어옴").map((e) => e.amount)), sOut = S(sure4.filter((e) => e.kind === "나감").map((e) => e.amount));
+  ok("본인·자금 / 4주 전망", "4주 끝 잔액 = 시작 + 입금 예정 − 출금 예정 − 금요일 출금 + 확실한 예상", eq(lastEnd, m.fourWeeks.opening + pin - pout - pj.payTotal + sIn - sOut), `${fmt(lastEnd)}`);
   const ex = m.fourWeeks.expected;
   { const u = uniq(ex.map((e) => e.id)); ok("본인·자금 / 예상 들고 남", "id 겹침 없음", u.pass, u.detail); }
   ok("본인·자금 / 예상 들고 남", "금액 0 이하 없음", ex.every((e) => e.amount > 0), `${ex.filter((e) => e.amount <= 0).length}건`);

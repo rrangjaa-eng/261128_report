@@ -61,7 +61,7 @@ export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, l
 // ── 돈이 오가는 일 ─────────────────────────────────────────
 
 export type Direction = "in" | "out";
-export type EventSource = "plan" | "payment" | "loan" | "tax" | "budget" | "receivable" | "recurring";
+export type EventSource = "plan" | "payment" | "loan" | "tax" | "budget" | "receivable" | "recurring" | "manual";
 export interface CashEvent {
   id: string; date: string; direction: Direction; amount: number; source: EventSource;
   label: string;
@@ -508,6 +508,8 @@ export interface MonthForecast {
   unreadable: Unreadable[];
   /** 잔액 계산에 넣은 입출금 한 건 한 건(장부일 다음 날 ~ 6달 끝). 경영관리 보고의 달별 근거. */
   events: CashEvent[];
+  /** 자금계획 밖에서 잔액에 넣은 것(차입금 만기·끝난 기간 세금). 4주 전망에도 확정으로 쓴다(같은 계산을 다시 하지 않게). */
+  added: CashEvent[];
 }
 
 /** 장부일 다음 날이 속한 달부터 6달. 자금계획 + 체크한 지급 요청 + 차입금 만기 + 세금. */
@@ -530,5 +532,6 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
     ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 몰라 넣지 않았습니다.` })),
   ];
   return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, taxExpected: tax.expected, excluded, unreadable: loan.unreadable,
-    events: all.filter((e) => e.date >= from && e.date <= to) };
+    events: all.filter((e) => e.date >= from && e.date <= to),
+    added: [...loan.events.map((e) => ({ ...e, cat: e.cat ?? "차입금 만기" })), ...tax.events.map((e) => ({ ...e, cat: e.cat ?? "세금" }))] };
 }
