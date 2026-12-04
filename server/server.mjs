@@ -20,8 +20,8 @@ const bucket = process.env.DATA_BUCKET || "";
 const token = metadataToken();
 // 자금계획 줄 기록(planlog/, 지우지 않음): 모은 자료가 바뀐 저장 뒤마다 이어 채운다.
 const planlog = bucket ? makePlanLog({ bucket, token }) : undefined;
-const save0 = bucket ? makeCloudSave({ bucket, token }) : undefined;
-const save = save0 ? async (gz) => { const r = await save0(gz); if (r.saved && /T\d{2}-/.test(r.name ?? "")) await planlog.after(); return r; } : undefined;
+// 모은 자료가 바뀐 저장(시각 이름)만 기록에 더한다. 저장 때 이미 읽은 백업을 넘겨 버킷에서 다시 받지 않는다.
+const save = bucket ? makeCloudSave({ bucket, token, onSaved: (name, b) => (/T\d{2}-/.test(name) ? planlog.after(name, b) : undefined) }) : undefined;
 // 올려 둔 최신 자료 읽기(확장이 없는 기기의 읽기 전용 보기).
 const latest = bucket ? makeCloudRead({ bucket, token }) : undefined;
 // 업무일지도 같은 버킷 worklog/ 에(PC·휴대폰 공용).

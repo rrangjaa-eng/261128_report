@@ -8,8 +8,16 @@ const monthOf = (partKey: string) => (new URLSearchParams(partKey).get("date") ?
 
 type Item = { io: string; name: string };
 
+// 같은 받은 자료면 같은 결과(새 객체를 매번 만들면 뒤의 계산 담아 두기(fromCaptures.ts)가 안 맞는다, 2026-12-04).
 /** 상세 줄에 yn_inout 이 비었으면 같은 달 목록의 같은 cd_fitem 값을, 그 달 목록에 없으면 모든 달에서 그 코드의 값이 하나뿐일 때만 붙인다. */
+const dirMemo = new WeakMap<Captures, Captures>();
 export function withPlanDirection(c: Captures): Captures {
+  let r = dirMemo.get(c);
+  if (!r) { r = withPlanDirectionOnce(c); dirMemo.set(c, r); dirMemo.set(r, r); }
+  return r;
+}
+
+function withPlanDirectionOnce(c: Captures): Captures {
   const det = c.wehago_plan_detail, list = c.wehago_plan;
   if (!det || !list) return c;
   const byMonth = new Map<string, Map<string, Item>>();

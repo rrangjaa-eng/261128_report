@@ -96,3 +96,60 @@ describe("버킷 기록으로 채우기", () => {
     expect(JSON.parse(objs[PLANLOG].text).at).toBe("2026-12-02T00:00:00Z");
   });
 });
+
+describe("느림 고침(2026-12-04): 나눠 채우기·저장한 백업 바로 넣기", () => {
+  const M = [["202612", [["102", "지급"]]]];
+  function bucket(objs, opts) {
+    let gen = 0;
+    const calls = { backups: 0 };
+    const fetchFn = async (url, init = {}) => {
+      if (url.includes("?prefix=history")) return { ok: true, status: 200, json: async () => ({ items: Object.keys(objs).filter((n) => n.startsWith("history/")).map((name) => ({ name })) }) };
+      if (url.includes("/upload/")) {
+        const q = new URLSearchParams(url.split("?")[1]);
+        const cur = objs[q.get("name")];
+        if (q.get("ifGenerationMatch") !== String(cur ? cur.gen : 0)) return { ok: false, status: 412 };
+        objs[q.get("name")] = { gen: ++gen, text: init.body };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
+      const o = objs[name];
+      if (!o) return { ok: false, status: 404 };
+      if (name === PLANLOG) return { ok: true, status: 200, headers: { get: () => String(o.gen) }, text: async () => o.text };
+      calls.backups++;
+      const body = gzipSync(Buffer.from(JSON.stringify(o)));
+      return { ok: true, status: 200, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) };
+    };
+    return { pl: makePlanLog({ bucket: "b", token: async () => "t", fetchFn, ...opts }), calls };
+  }
+  it("한 요청은 정한 시간 안에서만 채우고(적어도 하나) 나머지는 more", async () => {
+    const objs = {};
+    for (let d = 1; d <= 4; d++) objs[`history/2026-12-0${d}T09-00-00.json.gz`] = bk(`2026-12-0${d}T00:00:00Z`, M, { "202612/102": [row("101", "2026110101", "26", 1000 + d)] });
+    let t = 0;
+    const { pl } = bucket(objs, { budgetMs: 15, now: () => (t += 10) });
+    let r = await pl.get();
+    expect(r.more).toBe(true);
+    expect(r.log.last).toBe("history/2026-12-02T09-00-00.json.gz");
+    while (r.more) r = await pl.get();
+    expect(r.log.lines["101-2026110101"].h.map((e) => e[2])).toEqual([1001, 1002, 1003, 1004]);
+  });
+  it("저장 뒤: 기록이 바로 앞까지 차 있으면 넘겨받은 백업을 버킷에서 다시 받지 않고 넣는다", async () => {
+    const objs = { "history/2026-12-01T09-00-00.json.gz": bk("2026-12-01T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 1000)] }) };
+    const { pl, calls } = bucket(objs, {});
+    await pl.get();
+    const n0 = calls.backups;
+    const b2 = bk("2026-12-02T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 900)] });
+    objs["history/2026-12-02T09-00-00.json.gz"] = b2;
+    await pl.after("history/2026-12-02T09-00-00.json.gz", b2);
+    expect(calls.backups).toBe(n0);
+    const log = JSON.parse(objs[PLANLOG].text);
+    expect(log.last).toBe("history/2026-12-02T09-00-00.json.gz");
+    expect(log.lines["101-2026110101"].h.map((e) => e[2])).toEqual([1000, 900]);
+  });
+  it("저장 뒤: 기록이 아직 없거나 밀려 있으면 아무것도 안 함(화면이 열 때 차례로 채움)", async () => {
+    const objs = { "history/2026-12-01T09-00-00.json.gz": bk("2026-12-01T00:00:00Z", M, {}) };
+    const { pl, calls } = bucket(objs, {});
+    await pl.after("history/2026-12-01T09-00-00.json.gz", objs["history/2026-12-01T09-00-00.json.gz"]);
+    expect(objs[PLANLOG]).toBeUndefined();
+    expect(calls.backups).toBe(0);
+  });
+});

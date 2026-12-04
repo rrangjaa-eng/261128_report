@@ -199,3 +199,52 @@ describe("올려 둔 최신 자료 읽기(/api/latest)", () => {
     await serve(async () => ({ status: 404, error: "없음" }), async (b) => { expect((await fetch(`${b}/api/latest`, { headers: { "x-test": "me" } })).status).toBe(404); });
   });
 });
+
+describe("화면 파일 압축·보관(2026-12-04 느림 고침)", () => {
+  let d2, s2, b2;
+  const js = "console.log('x');".repeat(500);
+  beforeAll(async () => {
+    d2 = await mkdtemp(join(tmpdir(), "dist2-"));
+    await writeFile(join(d2, "index.html"), "<h1>hi</h1>");
+    await mkdir(join(d2, "assets"));
+    await writeFile(join(d2, "assets", "index-DCLEvqT6.js"), js);
+    await writeFile(join(d2, "assets", "PretendardVariable.subset.0-BHUkWNFR.woff2"), "font");
+    s2 = createServer(makeHandler({ check, root: d2 }));
+    await new Promise((r) => s2.listen(0, r));
+    b2 = `http://127.0.0.1:${s2.address().port}`;
+  });
+  afterAll(async () => { s2.close(); await rm(d2, { recursive: true }); });
+  const raw = (path, enc) => new Promise((ok, no) => {
+    import("node:http").then(({ get }) => get(b2 + path, { headers: { "x-test": "me", ...(enc ? { "accept-encoding": enc } : {}) } }, (res) => {
+      const c = []; res.on("data", (x) => c.push(x)); res.on("end", () => ok({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c) }));
+    }).on("error", no));
+  });
+  it("지문 붙은 JS: gzip 으로, 1년 보관", async () => {
+    const { gunzipSync } = await import("node:zlib");
+    const r = await raw("/assets/index-DCLEvqT6.js", "gzip, deflate, br");
+    expect(r.status).toBe(200);
+    expect(r.headers["content-encoding"]).toBe("gzip");
+    expect(r.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(r.headers["vary"]).toBe("accept-encoding");
+    expect(r.body.length).toBeLessThan(js.length / 10);
+    expect(gunzipSync(r.body).toString()).toBe(js);
+    const again = await raw("/assets/index-DCLEvqT6.js", "gzip");   // 담아 둔 압축본
+    expect(gunzipSync(again.body).toString()).toBe(js);
+  });
+  it("gzip 을 안 받는 브라우저에는 압축 없이(담아 둔 압축본을 잘못 주지 않음)", async () => {
+    const r = await raw("/assets/index-DCLEvqT6.js");
+    expect(r.headers["content-encoding"]).toBeUndefined();
+    expect(r.body.toString()).toBe(js);
+  });
+  it("index.html 은 압축해도 저장 금지 그대로", async () => {
+    const r = await raw("/", "gzip");
+    expect(r.headers["cache-control"]).toBe("no-store");
+    expect(r.headers["content-encoding"]).toBe("gzip");
+  });
+  it("글꼴은 압축하지 않고 1년 보관", async () => {
+    const r = await raw("/assets/PretendardVariable.subset.0-BHUkWNFR.woff2", "gzip");
+    expect(r.headers["content-encoding"]).toBeUndefined();
+    expect(r.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(r.body.toString()).toBe("font");
+  });
+});
