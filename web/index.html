@@ -47,8 +47,9 @@
       <div class="pane"><div id="worklog"></div></div>
     </div>
     <div class="page" id="page-money" hidden>
-      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">주별 예상</button><button type="button" class="seg-btn" data-go="money/in">입금 예정</button><button type="button" class="seg-btn" data-go="money/req">지급 요청</button><button type="button" class="seg-btn" data-go="money/pay">대량이체 파일</button></div></div>
+      <div class="page-head"><h1>자금 현황</h1><span class="meta">확정 잔액과 예상을 따로 봅니다</span><div class="seg menu-seg no-print" role="group" aria-label="자금 현황 부분"><button type="button" class="seg-btn" data-go="money/cash">주별 예상</button><button type="button" class="seg-btn" data-go="money/pchg">자금계획 변동</button><button type="button" class="seg-btn" data-go="money/in">입금 예정</button><button type="button" class="seg-btn" data-go="money/req">지급 요청</button><button type="button" class="seg-btn" data-go="money/pay">대량이체 파일</button></div></div>
       <div class="pane" data-pane="cash" data-own="cash"></div>
+      <div class="pane" data-pane="pchg" hidden><div id="pchg"></div></div>
       <div class="pane" data-pane="pay" hidden><div id="transfer"></div></div>
       <div class="pane" data-pane="in" data-own="in" hidden></div>
       <div class="pane" data-pane="req" data-own="req" hidden></div>
