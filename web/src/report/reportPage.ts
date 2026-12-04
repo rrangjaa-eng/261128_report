@@ -50,7 +50,8 @@ export function addArchive(a: Archive, screen: ArchScreen, period: string, x: Ar
   return { ...a, [screen]: cur };
 }
 /** 「보고 기간」 고르기 목록. cur: 지금 보고의 기간(주간 지급일·월간 YYYY-MM·연간 YYYY). 값 ""는 지금 보고. */
-export function periodOptions(screen: ArchScreen, cur: string, a: Archive): { value: string; label: string }[] {
+/** o.prevYear: 작년 분개장이 있어 작년 연간 보고를 장부로 다시 셀 수 있음(사용자 2026-12-04). */
+export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { prevYear?: boolean } = {}): { value: string; label: string }[] {
   const arch = a[screen] ?? {};
   const printed = (k: string, label: string) => (arch[k] ? [{ value: `${k}/p`, label: `${label} 인쇄본(${md(arch[k]!.at.slice(0, 10))} 인쇄)` }] : []);
   if (screen === "month") {
@@ -65,6 +66,12 @@ export function periodOptions(screen: ArchScreen, cur: string, a: Archive): { va
   }
   const now = { value: "", label: screen === "week" ? "이번 주(지금)" : "올해(지금)" };
   const keys = Object.keys(arch).sort().reverse();
+  if (screen === "year") {
+    const py = String(+cur - 1);
+    const again = o.prevYear ? [{ value: py, label: `${py}년 · 장부로 다시 셈` }] : [];
+    const pr = (ks: string[]) => ks.flatMap((k) => printed(k, `${k}년`));
+    return [now, ...pr(keys.filter((k) => k >= cur)), ...again, ...pr(keys.filter((k) => k < cur))];   // 작년: 다시 셈 → 작년 인쇄본 순
+  }
   return [now, ...keys.flatMap((k) => printed(k, screen === "week" ? `${md(k)} 지급 주` : `${k}년`))];
 }
 
@@ -270,6 +277,11 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const p = parsePeriod(r.screen, r.arg);
     if (!p) return { until: undefined, printed: null, period: "" };
     if (p.printed) return { until: undefined, printed: { period: p.period, doc: arch[r.screen]?.[p.period] ?? null }, period: p.period };
+    if (r.screen === "year") {   // 작년 연간 보고: 작년 12월 31일까지 장부로 다시 센다(작년 분개장, 사용자 2026-12-04)
+      const cy = own.state().data?.model.asOf.slice(0, 4);
+      const until = cy && p.period < cy ? `${p.period}1231` : undefined;
+      return { until, printed: null, period: until ? p.period : "" };
+    }
     const cur = r.screen === "month" ? monthModel()?.lastMonth.month : null;
     const until = r.screen === "month" && cur && p.period < cur ? endOfMonth(p.period.replace("-", "")) : undefined;
     return { until, printed: null, period: until ? p.period : "" };
@@ -283,7 +295,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   function periodOpts(screen: Screen, data: OwnData): { value: string; label: string }[] {
     if (screen === "team") return [];
     const cur = currentPeriod(screen, data);
-    return cur ? periodOptions(screen, cur, arch) : [];
+    const prevYear = screen === "year" && Object.values(own.state().captures.wehago_journal_prev?.parts ?? {}).some((p) => p.rows.length > 0);
+    return cur ? periodOptions(screen, cur, arch, { prevYear }) : [];
   }
 
   function draw() {
@@ -313,9 +326,11 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
       return;
     }
-    const raw = r.screen === "month" ? monthModel(ch.until) : data.model;
+    const raw = r.screen === "month" || (r.screen === "year" && ch.until) ? monthModel(ch.until) : data.model;
     if (!raw) { el.innerHTML = reportBar({ tab: "report", screen: r.screen, ...per, state: `<b>자료 없음</b> · ${asOf}` }); return; }
-    const past = raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 다시 센 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 칸은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>` : "";
+    const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
+    const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 칸은 비웁니다.${arch.year?.[yp] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>`
+      : raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 다시 센 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 칸은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>` : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits);
@@ -327,7 +342,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
     if (!nEdits) editsOpen = false;
     const ed = raw.past ? false : editing;
-    const state = raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
+    const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
     const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print", edits: nEdits });
     el.innerHTML = `${bar}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     el.querySelector("[data-edits-open]")?.setAttribute("aria-expanded", String(editsOpen));
@@ -350,7 +365,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       return;
     }
     const ch = chosen(r);
-    const raw = r.screen === "month" ? monthModel(ch.printed ? (ch.printed.period < (monthModel()?.lastMonth.month ?? "") ? endOfMonth(ch.printed.period.replace("-", "")) : undefined) : ch.until) : data.model;
+    const raw = r.screen === "year" && ch.until ? monthModel(ch.until) : r.screen === "month" ? monthModel(ch.printed ? (ch.printed.period < (monthModel()?.lastMonth.month ?? "") ? endOfMonth(ch.printed.period.replace("-", "")) : undefined) : ch.until) : data.model;
     const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.endsWith("/p")), sel: ch.printed ? ch.printed.period : ch.period };
     if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
     const m = raw.past ? raw : applyEdits(raw, edits);
@@ -363,8 +378,9 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const bad = doc.rec.filter((x) => !x.ok).length;
     const picker = r.screen === "team" && mh.teams.length ? `<label class="rv-per rv-team">팀 <select id="mgmt-team-pick">${mh.teams.map((x) => `<option value="${esc(x.id)}"${x.id === (r.arg || mh.teams[0]!.id) ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
     const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
-    const past = raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";
-    const state = `<b>${bad ? `어긋남 ${bad}개` : `대조 ${doc.rec.length}개 모두 일치`}</b> · ${raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
+    const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
+    const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";
+    const state = `<b>${bad ? `어긋남 ${bad}개` : `대조 ${doc.rec.length}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
     mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print" })}${warn}${past}<div class="report-doc">${doc.html}</div>`;
     document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
