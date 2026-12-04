@@ -91,4 +91,9 @@ describe("installments: 1~2월에는 작년 상환도 함께 본다(사용자 20
     expect(x.map((i) => [i.key, i.amount, i.day, i.count])).toEqual([["679", 1_010_000, 21, 3]]);
     expect(x[0].events.map((e) => e.date)).toEqual(["20270221", "20270321", "20270421"]);
   });
+  it("작년 연말 대체(장기차입금 → 유동성장기부채, 같은 날 같은 거래처 같은 금액 대변)는 상환으로 세지 않음", () => {
+    const withMove = [...prev, L("20261231", "29300", "00679", 50_000_000, 0), L("20261231", "26400", "00679", 0, 50_000_000)];
+    const x = installments(r.loans, [], "20270131", "20270430", withMove);
+    expect(x.map((i) => [i.key, i.count])).toEqual([["679", 3]]);
+  });
 });

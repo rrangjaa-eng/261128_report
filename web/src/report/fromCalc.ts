@@ -55,7 +55,7 @@ import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
 export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fromCalcTypes";
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
 
-import { str, iso, isoM, rid, rows, isCash, isDeposit, bookDate, planItems, reportMonthOf, toExpected } from "./fromCalcUtil";
+import { str, iso, isoM, rid, rows, isCash, isDeposit, nowBookDate, planItems, reportMonthOf, toExpected } from "./fromCalcUtil";
 import { cashMovesIn, trialRecon, costAccountsOf, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
 
 /** 지급 요청 목록 상태 아래 작은 글자. 인트라넷 칸 글자(단추 글자)를 그대로 보이지 않는다(「반려」 단추가 반려로 읽힘, 2026-12-04). */
@@ -102,8 +102,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const j = normalizeJournal(inp.journalRows);
   const bookLines = j.lines;
   // 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다.
-  const jDate = bookDate(bookLines, today), tDate = inp.trial?.asOf && inp.trial.asOf <= today ? inp.trial.asOf : null;
-  const nowBook = jDate && tDate ? (tDate > jDate ? tDate : jDate) : jDate;
+  const nowBook = nowBookDate(bookLines, inp.trial?.asOf, today);
   if (!nowBook) return null;
   // 지난 보고(until, 지난 달 말일): 지금 장부일보다 앞이면 그 날을 기준일로 센다(그 날 전표가 없어도 그 날).
   // 그때 자금계획은 남아 있지 않아 앞날(6개월·내년) 숫자는 다시 낼 수 없다(model.past).
@@ -167,6 +166,13 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // ── 자금 ──
   const start = startingCash(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, asOf);
   if (start.balance === null) missing.push(`오늘 잔액을 모릅니다: ${start.reason ?? ""} (잔액 칸은 0에서 시작한 증감입니다)`);
+  // 예상 정확도 채점용: 지금 장부로 센 최근 60일 날마다 끝 잔액(시산표 + 그 뒤 전표, 오늘 잔액과 같은 계산).
+  const cashAt = start.balance === null || past ? null : reuse("cashAt", () => {
+    const out: Record<string, number> = {};
+    for (let i = 60; i >= 1; i--) { const d = addDays(asOf, -i), b = startingCash(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, d).balance; if (b !== null) out[iso(d)] = b; }
+    out[iso(asOf)] = start.balance!;
+    return out;
+  });
   const accounts: Account[] = [];
   if (start.balance !== null && inp.trial) {
     for (const t of inp.trial.rows) {
@@ -687,7 +693,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     : { status: "ok", title: "지난 지급 요청 · 출금 못 찾음", detail: "없음" });
   // 지급 요청 날짜: 연도가 잘못 적힌 것은 같은 줄의 등록일로 바로잡아 계산한다(calc/paydate.ts). 원래 값·고친 값·근거를 건별로 보인다.
   const fixedDates = dateFixes.filter((x) => x.fixed && !x.user), askDates = dateFixes.filter((x) => !x.fixed);
-  const stateOf = (no: string) => { const r = payById.get(`pay:${no}`); return r ? (isPaidApproval(r) ? "승인 끝남(출금됨)" : "승인 전") : ""; };
+  const stateOf = (no: string) => { const r = payById.get(`pay:${no}`); return r ? (isPaidApproval(r) ? "승인 끝남(출금됨)" : isCeoRejected(r) ? "대표 반려(예상 출금에서 뺌)" : "승인 전") : ""; };
   if (fixedDates.length) checks.push({ status: "ok", title: "지급 요청 · 연도 바로잡음", detail: `연도가 잘못 적힌 요청 ${fixedDates.length}건을 같은 줄의 등록일을 근거로 바로잡아 계산했습니다(월·일은 그대로, 연도만 등록일에 가장 가까운 해로. 인트라넷 원자료는 그대로): ${fixedDates.slice(0, 5).map((x) => `${x.no}번 ${x.raw} → ${x.fixed}`).join(", ")}${fixedDates.length > 5 ? ` 외 ${fixedDates.length - 5}건` : ""}.`,
     rows: fixedDates.map((x) => ({ 번호: x.no, "원래 값": x.raw, "고친 값": x.fixed, "근거(등록일)": x.reg, 대표승인: stateOf(x.no) })) });
   if (askDates.length) checks.push({ status: "unknown", title: "지급 요청 · 날짜 확인 필요", detail: `자료로 날짜를 정할 수 없는 요청 ${askDates.length}건: ${askDates.slice(0, 5).map((x) => `${x.no}번 ${x.raw}`).join(", ")}. 날짜로 못 읽는 값은 지급요청일이 없는 요청처럼, 나머지는 적힌 날짜 그대로 계산했습니다.`,
@@ -762,7 +768,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     const r = payById.get(payId); if (!r) return [["요청", `${payId.replace("pay:", "")}번(지금 자료에 없음)`]];
     const no = str(r.번호), d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`), f = dateFixOf.get(no), { due } = reqWhen(payId);
     const out: [string, string][] = [["요청 번호", `${no}번`], ["거래처(파트너)", str(r.파트너)], ["행사명", str(r.행사명)], ["금액", wonS(parseLooseAmount(r.금액) ?? 0)],
-      ["지급요청일", f ? `적힌 값 ${f.raw}${f.fixed ? ` → ${f.fixed}` : ""}` : due ? iso(due) : "없음"], ["등록일", str(r.등록일)], ["대표 승인", isPaidApproval(r) ? "승인 끝남(출금됨)" : "승인 전"],
+      ["지급요청일", f ? `적힌 값 ${f.raw}${f.fixed ? ` → ${f.fixed}` : ""}` : due ? iso(due) : "없음"], ["등록일", str(r.등록일)], ["대표 승인", isPaidApproval(r) ? "승인 끝남(출금됨)" : isCeoRejected(r) ? "대표 반려(예상 출금에서 뺌)" : "승인 전"],
       ["품목", itemsOf(d?.품목)], ["세부사항", str(d?.세부사항)]];
     return out.filter(([, v]) => v);
   };
@@ -893,7 +899,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
     payouts,
-    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows },
+    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, ...(cashAt ? { cashAt } : {}) },
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,

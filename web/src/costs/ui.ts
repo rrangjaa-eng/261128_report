@@ -8,7 +8,7 @@ import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type JournalLine } from "../calc/journal";
 import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
-import { bookDate } from "../report/fromCalcUtil";
+import { nowBookDate } from "../report/fromCalcUtil";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const won = (n: number) => (n || 0).toLocaleString("ko-KR");
@@ -116,7 +116,7 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     const t = buildCostTable(ls, s);
     const years = [...new Set([...lines, ...prevLines].map((l) => l.date.slice(0, 4)))].sort().reverse();
     const focus = (document.activeElement as HTMLElement | null)?.dataset?.k;
-    root.innerHTML = renderCosts(t, s, { depts: deptsOf(ls, s.year), years, today: today(), book: bookDate(lines, today()), trial: s.year === trial?.asOf.slice(0, 4) ? trial : null, lines: ls });
+    root.innerHTML = renderCosts(t, s, { depts: deptsOf(ls, s.year), years, today: today(), book: nowBookDate(lines, trial?.asOf, today()), trial: s.year === trial?.asOf.slice(0, 4) ? trial : null, lines: ls });
     // 긴 표는 화면 높이에 맞춘 쪽으로(화면 안에서 다시 스크롤하지 않게). 다시 그려도 보던 쪽을 기억한다.
     pageTable(root.querySelector<HTMLTableElement>("table.cost-t"), 15, { key: "cost-t" });
     pageTable(root.querySelector<HTMLTableElement>("table.cost-evt"), 10);

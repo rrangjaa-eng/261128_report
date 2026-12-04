@@ -140,7 +140,9 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
   const out: Installment[] = [];
   // 작년 분개장의 원금 상환도 앞에 붙인다: 1~2월에는 올해 상환이 세 번이 안 되어 추정이 빠졌다(사용자 2026-12-04 Q8).
   const yearStart = `${asOf.slice(0, 4)}0101`;
-  const prevPay = (k: string) => prevLines.filter((l) => l.date < yearStart && isLoan(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === k)
+  // 같은 날 같은 거래처 같은 금액이 다른 차입금 계정 대변에 있으면 계정 대체(예: 연말 장기 → 유동성)라 상환이 아니다.
+  const moved = (l: JournalLine) => prevLines.some((x) => x !== l && x.date === l.date && isLoan(x.account) && x.account !== l.account && Math.abs(x.credit - l.debit) < 0.5 && tradeKey(x.tradeCode) === tradeKey(l.tradeCode));
+  const prevPay = (k: string) => prevLines.filter((l) => l.date < yearStart && isLoan(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === k && !moved(l))
     .sort((x, y) => x.date.localeCompare(y.date)).map((l) => ({ date: l.date, amount: l.debit }));
   for (const b of loans) {
     const reps = b.repayments.length >= 3 ? b.repayments : [...prevPay(b.key), ...b.repayments];

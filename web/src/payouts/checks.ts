@@ -1,7 +1,7 @@
 // 금요일 출금 체크 한 곳(사용자 2026-12-01: 값이 바뀌면 다른 화면도 같이 바뀌어야).
 // 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다. 지급일(YYYYMMDD)마다 「뺀 자금계획 줄」과 「더한 지급 요청」만 저장한다(기본은 자금계획 줄 모두 체크).
 // 자금계획 줄 열쇠는 calc/fixes.ts planKey(원전표, 없으면 예정일·거래처코드·금액·자금항목). 줄 번호처럼 다시 모으면 바뀌는 값은 쓰지 않는다.
-import type { Backend } from "../localstore";
+import { updateStored, type Backend } from "../localstore";
 
 export const PAYOUT_CHECKS = "payoutChecks";
 export type PayoutChecks = Record<string, { off: string[]; add: string[] }>;
@@ -42,8 +42,8 @@ export function makePayoutChecks(backend: Backend, onChange: () => void = () => 
     off: (payDate: string) => new Set(c[payDate]?.off ?? []),
     added: (payDate: string) => new Set(c[payDate]?.add ?? []),
     async set(payDate: string, kind: "off" | "add", key: string, on: boolean) {
-      c = setPayoutCheck(c, payDate, kind, key, on);
-      await backend.set(PAYOUT_CHECKS, c).catch(() => {});
+      // 저장 직전 다시 읽어 그 위에 바꾼다: 다른 탭이 저장한 체크를 덮어 지우지 않게.
+      c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => setPayoutCheck(cur, payDate, kind, key, on), c);
       onChange();
     },
     async restore(v: unknown) { c = readPayoutChecks(v); loaded = true; await backend.set(PAYOUT_CHECKS, c).catch(() => {}); },

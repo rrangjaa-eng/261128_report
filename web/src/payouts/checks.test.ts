@@ -43,3 +43,15 @@ describe("본인이 정한 값도 백업·클라우드에 함께", () => {
     expect(await b2.get("secret")).toBeUndefined();
   });
 });
+
+describe("두 탭(사용자 2026-12-04 점검): 다른 탭이 저장한 체크를 지우지 않는다", () => {
+  it("탭 A와 B가 각각 다른 줄을 빼도 둘 다 남는다", async () => {
+    const b = memoryBackend();
+    const a = makePayoutChecks(b), c = makePayoutChecks(b);
+    await a.load(); await c.load();
+    await a.set("20261204", "off", "X", false);
+    await c.set("20261204", "off", "Y", false);
+    const again = makePayoutChecks(b); await again.load();
+    expect([...again.off("20261204")].sort()).toEqual(["X", "Y"]);
+  });
+});
