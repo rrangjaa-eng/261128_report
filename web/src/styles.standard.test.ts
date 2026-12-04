@@ -1,0 +1,56 @@
+// docs/design/STANDARD.md 6절(CSS 쓰는 법)을 지키는지 본다.
+// - 새 색값(#…)을 더하지 않는다: 지금 쓰는 색값 목록 밖의 값이 나오면 실패한다.
+// - !important 는 숨기기(display)에만 쓴다.
+import { describe, expect, it } from "vitest";
+
+// 웹 쪽 tsconfig 에는 node 형식이 없고, vitest 는 CSS 를 ?raw 로 읽어도 빈 글자로 준다. 그래서 node:fs 를 형식만 적어 불러온다.
+type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL): string[] };
+const fs = (await import("node:" + "fs")) as Fs;
+const dir = new URL("./styles/", import.meta.url);
+// 입구 파일(style.css)도 함께 본다.
+const files = ["../style.css", ...fs.readdirSync(dir).filter((f) => f.endsWith(".css")).sort()];
+const css = (f: string) => fs.readFileSync(new URL(f, dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+// 선언 묶음({ … } 안, 선택자 제외)마다 선언 하나씩.
+const decls = (f: string) =>
+  [...css(f).matchAll(/\{([^{}]*)\}/g)].flatMap((m) => m[1].split(";").map((d) => d.trim()).filter(Boolean));
+
+// 2026-12-04 지금 쓰는 색값. 줄이는 것은 괜찮지만 더하려면 사용자 결정(STANDARD.md 4줄)이 먼저다.
+const ALLOWED_HEX = new Set(
+  ("#000 #1a1a1a #1b1d21 #1d6b3a #1e2125 #1f2731 #272b30 #272b31 #2d3137 #333 #33383f #33404f #3a4048 " +
+    "#555 #555a62 #666 #6b6b6b #6f747c #7a4a00 #7c8a86 #8a4b00 #8a5a00 #999 #9aa1ab #9aa5b1 #a12020 " +
+    "#a3161a #a61b1b #aaa #b9bec6 #c4ccd6 #c8c8c8 #cfd2d6 #d5dae0 #d6d6d6 #dfe2e6 #e2e2e2 #e3e3e3 " +
+    "#e3e7ec #e8e8e8 #ececec #eef1f4 #efefef #f1f1f1 #f2f4f6 #f3f3f3 #f4f5f7 #f5f5f5 #f6f6f6 #f7f8fa " +
+    "#fafafa #fbf6ee #ff8f86 #fff #1c1c1e").split(" "),
+);
+
+describe("디자인 기준: CSS 쓰는 법", () => {
+  it("styles 폴더의 CSS 를 읽는다(빈 글자가 아님)", () => {
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) expect(css(f).length, f).toBeGreaterThan(0);
+  });
+
+  it("목록에 없는 새 색값을 쓰지 않는다", () => {
+    const bad: string[] = [];
+    for (const f of files) {
+      for (const d of decls(f)) {
+        // %23… 는 data: 주소 안의 # 이다.
+        for (const h of d.matchAll(/(?:#|%23)([0-9a-fA-F]{3,8})\b/g)) {
+          if (!ALLOWED_HEX.has("#" + h[1].toLowerCase())) bad.push(`${f}: ${h[0]}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("!important 는 display 에만 쓴다", () => {
+    const bad: string[] = [];
+    for (const f of files) {
+      for (const d of decls(f)) {
+        const m = /^([\w-]+)\s*:[\s\S]*!\s*important$/i.exec(d);
+        if (m && m[1].toLowerCase() !== "display") bad.push(`${f}: ${d}`);
+        else if (!m && /!\s*important/i.test(d)) bad.push(`${f}: ${d}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
