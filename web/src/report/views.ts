@@ -169,9 +169,9 @@ ${cs.length ? body : `<p class="meta">거래처 자료가 없습니다.</p>`}
 /** 지급 요청 한눈에(사용자 선택 2026-12-02 「지급 요청 탭」). 승인 전 요청만 앞으로 나갈 출금이다. */
 function requestPart(m: ReportModel): string {
   const rs = m.requests ?? [], of = (s: string) => rs.filter((r) => r.state === s), open = of("승인 전");
-  const key = { "승인 전": "open", "반려": "rej", "승인 끝남": "done" } as const;
+  const key = { "승인 전": "open", "승인 끝남": "done" } as const;
   const body = ftWrap("rq", { ph: "거래처·프로젝트", sort: ["date", -1], def: open.length ? "open" : "all", find: "거래처·프로젝트 번호·이름", limit: 30, stack: true,
-    chips: [{ k: "open", label: "승인 전", n: open.length }, { k: "rej", label: "반려", n: of("반려").length }, { k: "done", label: "승인 끝남 (최근 90일)", n: of("승인 끝남").length }, { k: "all", label: "전부", n: rs.length }] },
+    chips: [{ k: "open", label: "승인 전", n: open.length }, { k: "done", label: "승인 끝남 (최근 90일)", n: of("승인 끝남").length }, { k: "all", label: "전부", n: rs.length }] },
     table([ftSort("등록일", "date"), ftSort("거래처", "name", 1), ftSort("프로젝트", "proj", 1), `${ftSort("금액", "amt")}|n`, ftSort("상태", "st", 1), ftSort("지급 예정일", "due", 1), "자금계획"],
       rs.map((r) => `<tr id="r-rq-${esc(r.id)}"${ftAttrs({ k: [key[r.state]], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""}`, s: { date: r.date, name: r.client, proj: r.project?.code ?? null, amt: r.amount, st: r.state, due: r.due } })}><td class="d">${md(r.date)}</td><td class="c-name">${esc(r.client)}</td><td data-l="프로젝트">${r.project ? `<a href="#own/proj-${esc(r.project.code)}">${esc(r.project.code)}</a> ${esc(r.project.name)}` : "–"}</td><td class="n" data-l="금액">${won(r.amount)}</td><td data-l="상태">${r.state}${r.approval ? `<span class="sub">${esc(r.approval)}</span>` : ""}</td><td class="d" data-l="지급 예정일">${r.due ? md(r.due) : "–"}</td><td data-l="자금계획">${r.state === "승인 끝남" ? "–" : r.inPlan ? "있음" : "없음"}</td></tr>`),
       `<tr class="ft-total"><th colspan="3">합계 <span data-ft-n></span>건</th><td class="n" data-ft-sum="amt"></td><td colspan="3"></td></tr>`));
@@ -242,7 +242,7 @@ ${ftWrap("projp", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: 
   // 점검에 걸린 건 전체: 항목 아래에서 펼쳐 본다(요청 번호·전표·금액). 숫자 칸은 오른쪽 맞춤.
   // _fix = "종류|열쇠": 그 줄을 본인이 직접 고칠 수 있음(ownPage 가 버튼을 받아 고르기 창을 연다). _undo = 직접 정한 것 되돌리기. 밑줄로 시작하는 칸은 표에 안 보인다.
   const rowActs = (r: Record<string, unknown>) => !!(r._fix || r._undo || r._seen || r._collect || r._upload || r._look || r._todo);
-  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", amounts: "금액 확인", seen: "내용 보고 확인", rejected: "뺄지 고르기" };
+  const FIX_LABEL: Record<string, string> = { trades: "잇기", projects: "잇기", payDates: "날짜 넣기", planPairs: "짝 고르기", vouchers: "짝 고르기", amounts: "금액 확인", seen: "내용 보고 확인" };
   const checkRows = (c: (typeof m.checks)[number]) => {
     const rs = c.rows ?? [];
     if (!rs.length) return "";
