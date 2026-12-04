@@ -88,7 +88,10 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
   const tl = tickLabels(ticks);
   const grid = ticks.map((t, i) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 && lo < 0 ? INK : GRID}" stroke-width="1"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${tl[i]}</text>`).join("");
   const every = o.xEvery ?? Math.max(1, Math.ceil(n / 12));
-  const xl = o.x.map((l, i) => (i % every === 0 || i === n - 1 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" fill="${TXT}">${esc(l)}</text>` : "")).join("");
+  // 끝 글씨는 늘 보이고, 그 바로 앞 정기 글씨가 끝 글씨와 겹치면(글자 폭 어림 7px) 앞 것을 뺀다(실제 2026-12-04: 12/26·12/27 겹침).
+  const prevI = n > 1 ? Math.floor((n - 2) / every) * every : -1;
+  const clash = prevI >= 0 && X(n - 1) - X(prevI) < ((o.x[prevI]?.length ?? 0) + (o.x[n - 1]?.length ?? 0)) * 3.5 + 10;
+  const xl = o.x.map((l, i) => ((i % every === 0 && !(clash && i === prevI)) || i === n - 1 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" fill="${TXT}">${esc(l)}</text>` : "")).join("");
   const ends: { x: number; y: number; text: string; dashed: boolean; dotted?: boolean }[] = [];
   const lines = o.series.map((s, k) => {
     const pts = s.values.map((v, i) => (v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`));
