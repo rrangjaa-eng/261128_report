@@ -58,17 +58,17 @@ export function nowHtmlOf(wl: Worklog, today: () => string) {
   const t = today(), L = todoList(wl, t), over = new Set(L.overdue.map((x) => x.id));
   const keyOf = new Map<string, string>(), ths = threads(wl);
   for (const th of ths) for (const x of th.todos) keyOf.set(x.id, th.key);
-  const todoBtn = (x: Todo) => `<li class="${over.has(x.id) ? "is-over" : ""}"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${over.has(x.id) ? " · 기한 지남" : ""}` : "기한 없음"}</span></span><span class="wl-acts"><button type="button" class="tool-btn" data-done="${x.id}">끝내기</button></span></li>`;
+  const todoBtn = (x: Todo) => `<li class="${over.has(x.id) ? "is-over" : ""}"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${over.has(x.id) ? " · 기한 지남" : ""}` : "기한 없음"}</span></span><span class="wl-acts"><button type="button" class="tool-btn" data-done="${x.id}" title="기록 창이 이 일로 채워져 열립니다">끝내기</button></span></li>`;
   const cards = ths.filter((th) => { const st = th.case ? units(wl).find((u) => u.key === `c:${th.case!.id}`) : undefined; return th.todos.some((x) => !x.doneOn && !x.fromRoutine) || (th.case && !th.case.endedOn && st && !["결과 확인", "끝남"].includes(stateAt(st, t))); })
     .sort((a, b) => ((a.entries.at(-1)?.date ?? "") < (b.entries.at(-1)?.date ?? "") ? 1 : -1));
   const loose = L.open.filter((x) => !x.fromRoutine && !keyOf.has(x.id));
   const routine = L.open.filter((x) => x.fromRoutine && (!x.due || x.due <= addDays(t, 3)));
   if (!cards.length && !loose.length && !routine.length) return "";
-  const card = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine), title = th.case?.title ?? th.root?.text ?? "";
-    return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${WORK_KIND_SHORT[th.case.kind ?? "이슈"]}</span>` : ""}</div>${stepsHtmlOf(wl, th, 3)}
-${open.length ? `<ul class="wl-list wl-todos">${open.map(todoBtn).join("")}</ul>` : ""}${th.case && !th.case.endedOn ? `<div class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></div>` : ""}</li>`; };
+  // 한 일에 두 줄: 제목 + 마지막 경과 한 줄. 지난 경과 전부는 끝내기·이어서 창 위에 보인다(사용자 2026-12-04 「진행 중인 일이 자리를 많이 차지해 적은 일지가 밀림」).
+  const card = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine), title = th.case?.title ?? th.root?.text ?? "", last = th.entries.at(-1);
+    return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${WORK_KIND_SHORT[th.case.kind ?? "이슈"]}</span>` : ""}${th.case && !th.case.endedOn ? `<span class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></span>` : ""}</div>${last ? `<span class="meta wl-sub wl-last">${md(last.date)} ${esc(last.text)}${th.entries.length > 1 ? ` · 경과 ${th.entries.length}건` : ""}</span>` : ""}
+${open.length ? `<ul class="wl-list wl-todos">${open.map(todoBtn).join("")}</ul>` : ""}</li>`; };
   return `<section class="block wl-now"><div class="block-head"><h2>진행 중인 일</h2><span class="count">${cards.length + loose.length}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
-<p class="meta">끝내기를 누르면 기록 창이 그 일로 채워져 열립니다. 한 일·결과를 적어 저장하면 할 일이 완료되고 일지는 하나만 남습니다.</p>
 ${cards.length ? `<ul class="wl-cards">${cards.map(card).join("")}</ul>` : ""}
 ${loose.length ? `<h3 class="wl-h3">따로 더한 할 일</h3><ul class="wl-list wl-todos">${loose.map(todoBtn).join("")}</ul>` : ""}
 ${routine.length ? `<h3 class="wl-h3">곧 할 정기 업무</h3><ul class="wl-list wl-todos">${routine.map(todoBtn).join("")}</ul>` : ""}</section>`;
