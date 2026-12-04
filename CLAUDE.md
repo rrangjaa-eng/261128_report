@@ -9,7 +9,7 @@
 | --- | --- |
 | `web/src` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. |
 | `web/src/shell.ts` | 메뉴 7개(data → today 현황(요약·할 일) → reports → log → money → closing → results, 사용자가 정한 순서)와 주소 규칙. 첫 화면은 `#today`(요약, `web/src/summary.ts`), 할 일은 `#today/todo`. 메뉴는 여기서 정한다. |
-| `web/src/recalc.ts` | 중앙 「다시 계산」. 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
+| `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
 | `web/src/closing` | 결산·세금. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
@@ -19,7 +19,7 @@
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장(`/api/save`·`/api/worklog`·`/api/accounts`). |
 | `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다(읽기 전용 계정). |
 | `docs/design/STANDARD.md` | 디자인 기준 한 쪽(색·글자·화면 틀·표·인쇄·CSS 쓰는 법). 화면을 만들거나 고칠 때는 이 기준만 쓴다. |
-| `docs/design/checks` | 화면별 점검표. |
+| `docs/design/checks` | 작업별 점검 기록(날짜순). |
 
 모은 자료는 본인 GCP 버킷에도 백업된다.
 
@@ -35,30 +35,36 @@ npm run e2e         # 화면 자동 검사(빌드 뒤): 가짜 자료로 Chromiu
 
 CI(`.github/workflows/deploy.yml`):
 
-- 모든 가지 push와 PR: typecheck → test → build.
+- 모든 가지 push와 PR: typecheck → test → build → e2e.
 - `main`에 push(머지)되면 검사 통과 뒤 Cloud Run에 자동 배포(IAP, 본인 계정만).
 
 ## 일하는 순서
 
-한 작업 = 한 PR. 단계마다 아래 스킬을 Skill 도구로 실제로 부르고 따른다(plant8 공통 지침 3.5).
+한 작업 = 한 PR. 환경 지침 1절대로 일의 종류에 맞는 스킬을 먼저 부른다: 코드는 `code-flow`, 화면은 `design-flow`도, 문서·제안서·계획은 `prompt-clarify`. 그다음 단계마다 아래 superpowers 스킬을 Skill 도구로 실제로 부르고 따른다.
 
-1. 계획: 이유·목표·성공 기준을 적어 사용자 승인을 받는다. 결정이 필요한 것은 결정 카드로.
+1. 계획: 작은 일(파일 한두 개, 쉽게 되돌림)은 한 줄로 알리고 바로 한다. 그 밖은 이유·목표·성공 기준을 적어 사용자 승인을 받는다. 결정이 필요한 것은 결정 카드로(질문 하나에 카드 하나).
 2. 만들기·고치기: `test-driven-development`. 실패하는 테스트를 먼저 쓰고 실패를 본 뒤 고친다.
 3. 버그·테스트 실패·CI 실패: `systematic-debugging`. 원인을 찾기 전에 고치지 않는다.
 4. 확인: `verification-before-completion`. typecheck·test·build 를 새로 돌려 결과를 본 뒤에만 「됐다」고 말한다. 숫자·화면이 바뀔 수 있는 고침은 `node scripts/real-check.mjs` 로 실제 자료의 전·후를 견준다(같으면 0, 다르면 1, 못 견주면 2). 화면 겉모양은 이 검사가 보지 않으므로 화면 사진으로 대조한다.
 5. 머지 전: `requesting-code-review`. 지적은 고치거나 까닭을 들어 반박한다.
-6. 머지: 사용자 확인 뒤.
+6. 머지·배포: 점검을 다 통과해도 매번 사용자 확인 뒤.
+
+결정이 생기면 그 작업 PR에서 `docs/RULES.md`(숫자·업무 규칙)나 `docs/design/STANDARD.md`(모양)도 함께 고친다.
+
+화면 시안(`design-flow`)은 STANDARD 안에서 만든다. 색·글꼴은 고정이므로 시안은 배치와 정보 구조만 달리한다. 색·글꼴 시안은 사용자가 요청할 때만.
 
 해당하지 않는 스킬을 관성으로 덧붙이거나 같은 계획·검토를 겹쳐 쌓지 않는다.
 
 ## 금지
 
 - 사이트·위하고를 브라우저로 열지 않는다. 위하고는 한 브라우저만 로그인되어 사용자가 로그아웃된다. 확인은 버킷 자료(`scripts/read-cloud-data.sh`)와 코드로만 한다.
-- 머지는 사용자 확인 뒤에 한다.
+- 머지·배포는 매번 사용자 확인 뒤에 한다.
 - 화면을 바꿀 때는 승인된 시안과 실제 화면을 대조·확인한 뒤에 끝낸다.
 - 회사 자료 사본은 작업이 끝나면 지운다.
 - 실패하는 테스트를 건너뛰게(skip) 하지 않는다. 고친다.
 - 키·비밀·계좌번호·사람 이름·실제 금액을 코드·문서·채팅에 쓰지 않는다.
+- 같은 계산을 화면마다 되풀이하지 않는다. 한 번 계산한 공용 결과를 함께 쓴다.
+- 화면·메뉴를 숨기거나 지우자고 제안하지 않는다. 정리는 숫자·모양을 바꾸지 않는 코드 정리만.
 
 ## 예전 기능을 다시 만들 때
 
