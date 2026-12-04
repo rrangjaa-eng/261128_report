@@ -163,10 +163,19 @@ describe("예산 = max(실행가, 사전견적 × 원가율) (사용자 2026-12-
   });
 });
 
-describe("행사가 지난 프로젝트는 실행가만(사용자 2026-12-04)", () => {
-  it("행사일 < 기준일이면 사전견적 × 원가율을 쓰지 않음", () => {
+describe("지난 행사도 사전견적 × 원가율, 팀장 승인(정산 끝)이면 남은 예산을 예상 출금에서 뺌(사용자 2026-12-04)", () => {
+  it("행사가 지나도 사전견적 × 원가율", () => {
     const projects = parseProjects([{ 행사명: "[E]지난 행사", 행사일: "2026-11-01", 사전견적: "1,000", 실행가: "500" }]).items;
     const r = budgetOutlook(projectResults([], projects, [], "20261130"), projects, "20261130");
-    expect(r.projects[0]).toMatchObject({ est: 700, estUsed: false, budget: 500, remain: 500 });
+    expect(r.projects[0]).toMatchObject({ est: 700, estUsed: true, budget: 700, remain: 700, leadDone: false });
+    expect(r.events.some((e) => e.id.startsWith("budget:E"))).toBe(true);
+  });
+  it("팀장 승인이면 남은 예산은 예상 출금에 없고, 장부에 없는 지급 요청만 한 번", () => {
+    const projects = parseProjects([{ 행사명: "[F]정산 끝", 행사일: "2026-11-01", 사전견적: "1,000", 실행가: "500", 팀장: "승인완료" }]).items;
+    const pays = [{ 번호: "9", 행사명: "[F]정산 끝", 파트너: "가", 금액: "110원" }];
+    const r = budgetOutlook(projectResults([], projects, pays, "20261130"), projects, "20261130");
+    expect(r.projects[0]).toMatchObject({ leadDone: true, cash: null, requested: 100, remain: 600, requestCash: 110 });
+    expect(r.events.filter((e) => e.id.startsWith("budget:"))).toEqual([]);
+    expect(r.events.filter((e) => e.id.startsWith("req:")).map((e) => e.amount)).toEqual([110]);
   });
 });

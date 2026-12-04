@@ -2,7 +2,7 @@
 // 팀장 승인까지 끝난 프로젝트의 남은 예산은 예상 출금에 넣지 않는다(사용자 2026-12-04). 장부에 없는 지급 요청은 그대로 넣는다.
 // 예산(사용자 결정 2026-12-04, 예전 프로그램 방식 + 실행가 큰 쪽): 실행가는 쓸 때마다 늘어(실제: 4일 새 10건 늘고 줄어든 건 0, 행사 전 프로젝트는 실행가 ÷ 견적 중앙값 13%)
 //   앞으로 나갈 원가를 미리 보기에 모자라므로, 예산 = max(실행가, 사전견적 × 원가율).
-//   - 행사가 이미 지난 프로젝트(행사일 < 기준일)는 실행가만 쓴다(사용자 2026-12-04, 지난 행사는 실행가가 거의 다 적혀 있음).
+//   - 행사가 지난 프로젝트도 같다. 팀장 승인(= 정산 끝)이 나면 남은 예산을 예상 출금에서 뺀다(사용자 2026-12-04).
 //   - 사전견적 칸이 비었거나 못 읽으면 견적금액.
 //   - 원가율 = 1 − 그 팀(장부 부서 코드) 목표 수익률(본인이 넣은 값) → 없으면 그 팀의 끝난 프로젝트 장부 원가 ÷ 장부 매출(3개 이상)
 //     → 없으면 회사 전체 끝난 프로젝트 같은 비율 → 없으면 70%(예전 프로그램 기본값).
@@ -111,7 +111,7 @@ export interface BudgetRow {
   est: number | null; estFrom: "사전견적" | "견적금액" | null; costRate: CostRate;
   /** 팀장 승인까지 끝남(남은 예산을 예상 출금에 넣지 않음). */
   leadDone: boolean;
-  /** est 를 예산에 썼는지(행사일이 기준일 이후·당일이거나 모를 때만). */
+  /** est 를 예산에 썼는지(사전견적·견적금액이 있을 때). */
   estUsed: boolean;
   spent: number; requested: number;
   /** 예산 − 쓴 돈 − 요청. 예산이 없거나 금액 모르는 요청이 있으면 null. */
@@ -151,8 +151,8 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const costRate = rateOf(r);
     const [base, estFrom] = p.pre !== null && p.pre > 0 ? [p.pre, "사전견적" as const] : p.quote !== null && p.quote > 0 && p.quoteFrom === "견적금액" ? [p.quote, "견적금액" as const] : [null, null];
     const est = base === null ? null : Math.round(base * costRate.rate);
-    // 행사가 지난 프로젝트는 실행가만(사용자 2026-12-04): 실제 행사 지난 26건은 장부 원가가 견적의 56%로 끝나 가는데 원가율 72%로 잡으면 없는 출금이 생겼음.
-    const estUsed = est !== null && (p.eventDate === null || p.eventDate >= asOf);
+    // 행사가 지난 프로젝트도 사전견적 × 원가율로 잡는다(행사 뒤 대금 지급이 있음). 정산이 끝나면(팀장 승인) 남은 예산을 뺀다(사용자 2026-12-04).
+    const estUsed = est !== null;
     const budget = p.budget === null && !estUsed ? null : Math.max(p.budget ?? 0, estUsed ? est! : 0);
     const remain = amountUnknown || budget === null ? null : budget - committed;
     const remainExec = amountUnknown || p.budget === null ? null : p.budget - committed;
@@ -190,7 +190,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     }
     const wonS = (v: number) => (Math.round(v) || 0).toLocaleString("ko-KR");
     const estText = est === null ? "" : `${estFrom} ${wonS(base!)}원 × ${costRate.basis}`;
-    const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "행사가 지나 인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonS(est)}원보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonS(p.budget)}원보다 큼` : ""}`;
+    const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonS(est)}원보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonS(p.budget)}원보다 큼` : ""}`;
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", label: `[${r.code}] ${p.name} 남은 예산`, cat: "프로젝트 남은 예산",
       how: `예산 ${wonS(budget!)}원(${budgetText}) − 장부 원가 ${wonS(spent)}원 − 장부에 없는 지급 요청 ${wonS(requested)}원(÷1.1) = 남은 예산 ${wonS(remain!)}원. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonS(cash!)}원${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 다음 달 마지막 금요일(지났으면 남은 금요일들).` }));
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 모릅니다."

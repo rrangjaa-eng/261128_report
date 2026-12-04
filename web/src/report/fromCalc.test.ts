@@ -128,9 +128,9 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(p.prior).toEqual({ revenue: 0, cost: 100 });
     expect([p.actualRevenue, p.actualCost]).toEqual([500, 200]);   // 올해 숫자는 그대로
     expect(projectBudget({ ...p, requested: 0, done: false, estBudget: null })).toMatchObject({ committed: 300, remain: 0 });   // 실행가 300 = 작년 100 + 올해 200
-    // 행사가 지난 프로젝트라 사전견적 × 원가율은 쓰지 않고 실행가만(사용자 2026-12-04)
-    expect(p.estBudget).toBeNull();
-    expect(projectBudget({ ...p, requested: 0, done: false, estBudget: 350 })).toMatchObject({ committed: 300, remain: 50 });
+    // 예산 = max(실행가 300, 사전견적 500 × 원가율 70%(끝난 프로젝트 장부 자료 없음) = 350) = 350 → 남은 50(사용자 2026-12-04, 지난 행사도 같음)
+    expect(p.estBudget).toBe(350);
+    expect(projectBudget({ ...p, requested: 0, done: false })).toMatchObject({ committed: 300, remain: 50 });
     expect(buildOwn(caps(), "20261130")!.model.projects.find((x) => x.id === "P1")!.prior).toBeNull();
   });
 
