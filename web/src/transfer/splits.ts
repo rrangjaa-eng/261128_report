@@ -1,0 +1,45 @@
+// 지급 화면 「나누기」를 지급일·거래처코드마다 남긴다(사용자 2026-12-04: 파일을 만든 뒤에도 나눈 정보가 그대로 남게, 같은 지급일만).
+// 계좌번호는 남기지 않고 저장된 계좌 id와 금액만. 다른 지급일에는 이어 쓰지 않는다.
+// 지급액이 바뀌거나 계좌가 지워지면 build.ts 가 「나눈 합계가 다름」 등으로 막는다(짐작해 넣지 않음).
+import type { Splits } from "./build";
+
+export const TRANSFER_SPLITS = "transferSplits";
+/** 지급일(YYYYMMDD) → 거래처코드(tradeKey) → 계좌별 금액. */
+export type SavedSplits = Record<string, Record<string, { id: string; amount: number }[]>>;
+export const SPLIT_KEEP_DAYS = 90;
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** 저장소·백업에서 읽은 값을 모양이 맞는 것만 남긴다. */
+export function readSavedSplits(v: unknown): SavedSplits {
+  const out: SavedSplits = {};
+  if (!isObj(v)) return out;
+  for (const [d, day] of Object.entries(v)) {
+    if (!/^\d{8}$/.test(d) || !isObj(day)) continue;
+    const keep: Record<string, { id: string; amount: number }[]> = {};
+    for (const [k, parts] of Object.entries(day)) {
+      if (!k || !Array.isArray(parts)) continue;
+      const ok = parts.filter((p): p is { id: string; amount: number } => isObj(p) && typeof p.id === "string" && !!p.id && typeof p.amount === "number" && Number.isFinite(p.amount))
+        .map((p) => ({ id: p.id, amount: p.amount }));
+      if (ok.length) keep[k] = ok;
+    }
+    if (Object.keys(keep).length) out[d] = keep;
+  }
+  return out;
+}
+
+/** 그 지급일의 나누기. */
+export function splitsOn(all: SavedSplits, payDate: string): Splits {
+  return new Map(Object.entries(all[payDate] ?? {}).map(([k, p]) => [k, p.map((x) => ({ ...x }))]));
+}
+
+/** 그 지급일의 나누기를 바꾼 새 묶음. today(YYYYMMDD)보다 SPLIT_KEEP_DAYS 넘게 지난 지급일은 뺀다. */
+export function withSplits(all: SavedSplits, payDate: string, splits: Splits, today: string): SavedSplits {
+  const out: SavedSplits = {};
+  const t = Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8));
+  const cut = new Date(t - SPLIT_KEEP_DAYS * 86_400_000).toISOString().slice(0, 10).replace(/-/g, "");
+  for (const [d, v] of Object.entries(all)) if (d >= cut && d !== payDate) out[d] = v;
+  const day = Object.fromEntries([...splits].filter(([, p]) => p.length).map(([k, p]) => [k, p.map((x) => ({ id: x.id, amount: x.amount }))]));
+  if (Object.keys(day).length) out[payDate] = day;
+  return out;
+}

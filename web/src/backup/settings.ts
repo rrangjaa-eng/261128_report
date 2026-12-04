@@ -17,6 +17,7 @@ export const SETTINGS_KEYS = {
   forecastLog: "수집 때마다 남긴 4주 예상 잔액(예상 정확도 표)",
   reportArchive: "대표 보고 인쇄본(지난 보고 보기)",
   payoutChecks: "금요일 출금 체크",
+  transferSplits: "지급 나누기(지급일별 계좌 id·금액)",
 } as const;
 export type SettingKey = keyof typeof SETTINGS_KEYS;
 const KEYS = Object.keys(SETTINGS_KEYS) as SettingKey[];
