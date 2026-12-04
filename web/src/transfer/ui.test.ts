@@ -62,7 +62,7 @@ describe("지급 화면", () => {
     expect(h).toContain("저장된 계좌 1곳");
     expect(h).not.toContain("자금계획 줄에 거래처코드가 없음");   // 다른 탭 표는 그리지 않음
     expect(h).not.toContain('class="tool-hint"');
-    expect(h.indexOf('id="pay-make"')).toBeLessThan(h.indexOf('<table class="pay-out"'));
+    expect(h.indexOf('id="pay-make"')).toBeLessThan(h.indexOf('<table class="pay-out'));
     expect(renderTransfer(base({ tab: "saved" }))).toContain('data-ft="pay-accounts"');
   });
   it("열린 입력 칸이 있는 탭을 보이고, 넣을 줄이 없으면 못 넣은 건", () => {
@@ -74,6 +74,17 @@ describe("지급 화면", () => {
     const h = renderTransfer(base({ log: [{ madeAt: "2026-11-28T01:00:00.000Z", payDate: "20261204", file: "f.xlsx", items: [{ sig: "a", tradeName: "가상무대", amount: 1000 }] }] }));
     expect(h).toContain("11.28 만든 파일에 있음");
     expect(h).not.toContain("두 번 보내지 않게");
+    expect(h).toContain('data-act="skip-sent" data-keys="101"');   // 나눠 만들 때: 만든 파일에 있는 줄 한 번에 빼기
+    expect(h).toContain("만든 파일에 있는 1줄 빼기");
+  });
+  it("이번 파일에 넣을 줄만 고르기: 뺀 줄은 만들기 줄 수·합계에서 빠지고 금요일 출금 체크(왼쪽)는 그대로", () => {
+    const two = importBook(saved, readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n202,가상새곳,신한,100-000-000002,가상새곳"), "2026-12-01T00:00:00.000Z").file;
+    const h = renderTransfer(base({ accounts: two, skip: new Set(["202"]) }));
+    expect(h).toContain('data-use="202"');
+    expect(h).toContain("파일에 넣을 1/2줄 · 1,000원");
+    expect(h).toContain("이체 파일 만들기 (1줄)");
+    expect(h).toContain('class="pay-off"');
+    expect(h).toContain("체크한 3건");
   });
   it("계좌를 못 읽으면 다시 읽기", () => {
     expect(renderTransfer(base({ accounts: null, accError: "502" }))).toContain('data-act="reload"');

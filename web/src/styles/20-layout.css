@@ -161,7 +161,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   #r-o-stages > details.how { display: inline-block; vertical-align: top; margin-right: 18px; }
   /* 대량이체 오른쪽 표: 한 줄에 한 건 */
   .pay-out td { white-space: nowrap; }
-  .pay-out td:nth-child(2) { max-width: 0; width: 46%; overflow: hidden; text-overflow: ellipsis; }
+  .pay-out:not(.pay-put) td:nth-child(2), .pay-put td:nth-child(3) { max-width: 0; width: 46%; overflow: hidden; text-overflow: ellipsis; }
   .pay-out .pay-form-row td { white-space: normal; max-width: none; }
   [data-ft="stages"] td details.how { display: inline-block; vertical-align: top; margin: 0 0 0 8px; }
   [data-ft="stages"] td details.how[open] p { white-space: normal; width: 280px; margin: 2px 0 0; }

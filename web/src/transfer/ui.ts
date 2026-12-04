@@ -46,6 +46,8 @@ export interface TransferState {
   done: string;
   /** 오른쪽 칸에서 보는 것: 파일에 넣을 줄 · 못 넣은 건 · 저장된 계좌. */
   tab?: PayTab;
+  /** 이번 파일에서 뺀 거래처코드(tradeKey). 금요일 출금 체크와 따로 — 파일을 나눠 만들 때만 쓴다. 지급일을 바꾸면 비운다. */
+  skip?: Set<string>;
 }
 export type PayTab = "put" | "no" | "saved";
 
@@ -90,8 +92,11 @@ const accLabel = (a: { bank: string; number: string; holder: string }) => `${esc
 const accsOf = (s: TransferState, key: string) => (s.accounts ? live(s.accounts).filter((a) => tradeKey(a.code) === key) : []);
 
 function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[], again: ReturnType<typeof repeats>): string {
-  const sum = lines.reduce((a, l) => a + l.amount, 0);
-  const cols = 4;
+  const cols = 5;
+  const skip = s.skip ?? new Set<string>();
+  const use = lines.filter((l) => !skip.has(l.key));
+  const useSum = use.reduce((a, l) => a + l.amount, 0);
+  const keys = [...new Set(lines.map((l) => l.key))];
   const formRow = (match: boolean) => (match ? `<tr class="pay-form-row"><td colspan="${cols}">${renderForm(s)}</td></tr>` : "");
   const isOpen = (k: string) => (s.open?.kind === "split" || s.open?.kind === "add") && s.open.key === k;
   const tab = payTab(s, lines, blocked);
@@ -102,13 +107,15 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
     return hit ? `<span class="sub warn" title="${esc(hit.file)}">${esc(hit.madeAt.slice(5, 10).replace("-", "."))} 만든 파일에 있음</span>` : "";
   };
   const seen = new Set<string>();
-  const put = lines.length ? `<table class="pay-out"><thead><tr><th>거래처</th><th>은행 · 계좌 · 예금주</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${lines.map((l) => {
+  const allOn = keys.every((k) => !skip.has(k));
+  const put = lines.length ? `<table class="pay-out pay-put"><thead><tr><th class="chk"><input type="checkbox" data-use-all${allOn ? " checked" : ""} aria-label="이번 파일에 모두 넣기"></th><th>거래처</th><th>은행 · 계좌 · 예금주</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${lines.map((l) => {
     const last = !lines.some((x, i) => x.key === l.key && i > lines.indexOf(l));
     const first = !seen.has(l.key);
     seen.add(l.key);
     const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${l.picks.length}건 합침</span>` : "";
     const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 고치기" : "나누기"}</button>` : "";
-    return `<tr><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
+    const box = first ? `<input type="checkbox" data-use="${esc(l.key)}"${skip.has(l.key) ? "" : " checked"} aria-label="${esc(l.tradeName)} 이번 파일에 넣기">` : "";
+    return `<tr${skip.has(l.key) ? ` class="pay-off"` : ""}><td class="chk">${box}</td><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
   }).join("")}</tbody></table>` : `<p class="meta">넣을 줄이 없습니다.</p>`;
 
   const no = blocked.length ? `<table class="pay-out pay-no"><thead><tr><th>거래처</th><th>이유</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${blocked.map((b) => {
@@ -119,9 +126,10 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
 
   const accN = s.accounts ? new Set(live(s.accounts).map((a) => tradeKey(a.code))).size : 0;
   const bsum = blocked.reduce((a, b) => a + b.amount, 0);
+  const sentKeys = [...new Set(lines.filter((l) => l.picks.some((p) => sent.has(p.sig))).map((l) => l.key))];
   const tb = (t: PayTab, label: string, cls = "") => `<button type="button" role="tab" data-pay-tab="${t}"${cls ? ` class="${cls}"` : ""} aria-pressed="${tab === t}" aria-selected="${tab === t}">${label}</button>`;
-  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일에 넣을 ${lines.length}줄 · ${won(sum)}원`)}${tb("no", `못 넣은 ${blocked.length}건${blocked.length ? ` · ${won(bsum)}원` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
-  <button type="button" class="tool-btn is-main pay-make" id="pay-make"${lines.length ? "" : " disabled"}>이체 파일 만들기${lines.length ? ` (${lines.length}줄)` : ""}</button></div>`;
+  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일에 넣을 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}줄 · ${won(useSum)}원`)}${tb("no", `못 넣은 ${blocked.length}건${blocked.length ? ` · ${won(bsum)}원` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
+  ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${sentKeys.length}줄 빼기</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${use.length}줄)` : ""}</button></div>`;
   const done = s.done ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : "";
   const body = tab === "put" ? put : tab === "no" ? no + (accN ? "" : renderSaved(s)) : renderSaved(s);
   return `<div class="pay-result">${tabs}${done}${body}</div>`;
@@ -317,12 +325,19 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
 
   el.addEventListener("change", async (e) => {
     const t = e.target as HTMLInputElement;
+    if (t.dataset.use !== undefined || t.hasAttribute("data-use-all")) {
+      const sk = (s.skip ??= new Set());
+      if (t.hasAttribute("data-use-all")) { sk.clear(); if (!t.checked) el.querySelectorAll<HTMLInputElement>("input[data-use]").forEach((i) => sk.add(i.dataset.use!)); }
+      else if (t.checked) sk.delete(t.dataset.use!); else sk.add(t.dataset.use!);
+      draw();
+      return;
+    }
     if (t.dataset.pick) {
       if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick);
       const p = s.picks.find((x) => x.id === t.dataset.pick);
       if (p && d.checks) { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
     }
-    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.splits = splitsOn(saved, v); s.open = null; } }
+    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitsOn(saved, v); s.open = null; } }
     else if (t.id === "pay-import") {
       const f = t.files?.[0];
       if (!f || !s.accounts) return;
@@ -416,6 +431,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     else if (act === "add") s.open = { kind: "add", key: b.dataset.key!, code: b.dataset.code ?? "", name: b.dataset.name ?? "", ...(b.dataset.back === "split" ? { back: "split" as const } : {}) };
     else if (act === "edit") s.open = { kind: "edit", id: b.dataset.id!, where: b.dataset.where === "list" ? "list" : "result" };
     else if (act === "split") s.open = { kind: "split", key: b.dataset.key! };
+    else if (act === "skip-sent") { const sk = (s.skip ??= new Set()); (b.dataset.keys ?? "").split("\u001f").filter(Boolean).forEach((k) => sk.add(k)); }
     else if (act === "unsplit") { s.splits.delete(b.dataset.key!); s.open = null; await keepSplits(); }
     else if (act === "main" && s.accounts) { await commit(setMain(s.accounts, b.dataset.id!, nowIso()), "기본 계좌를 바꿨습니다.", true); return; }
     else if (act === "del" && s.accounts) {
@@ -429,7 +445,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
 
   async function make() {
     if (!s.accounts) return;
-    const { lines } = buildTransfer(s.picks.filter((p) => !s.unchecked.has(p.id)), bookOf(s.accounts), s.splits);
+    const lines = buildTransfer(s.picks.filter((p) => !s.unchecked.has(p.id)), bookOf(s.accounts), s.splits).lines.filter((l) => !s.skip?.has(l.key));
     if (!lines.length) return;
     const now = new Date();
     const stamp = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "medium" }).format(now).replace(/\D/g, "").slice(8, 14);
