@@ -69,7 +69,16 @@ function whtLabel(i: TaxItem): string {
 /** 법인세 일정 한 줄(closing/schedule.ts TaxDue 와 같은 모양). */
 export interface CorpDue { id: string; date: string; amount: number; label: string; how?: string; paid: boolean }
 
+// 같은 자료·같은 날·같은 법인세 일정·같은 직접 이은 값이면 한 번만 계산하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
+const taxesMemo = new WeakMap<object, Map<string, TaxesModel | null>>();
 export function buildTaxes(raw: Captures, today: string, corp: CorpDue[] = [], fixes: CheckFixes | null = null): TaxesModel | null {
+  const key = JSON.stringify([today, corp, fixes]);
+  let byKey = taxesMemo.get(raw);
+  if (!byKey) taxesMemo.set(raw, (byKey = new Map()));
+  if (!byKey.has(key)) { if (byKey.size >= 8) byKey.delete(byKey.keys().next().value!); byKey.set(key, taxesOnce(raw, today, corp, fixes)); }
+  return byKey.get(key)!;
+}
+function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFixes | null): TaxesModel | null {
   const inp = inputsFromCaptures(raw, fixes);
   if (!inp.journalRows.length) return null;
   const lines = normalizeJournal(inp.journalRows).lines;

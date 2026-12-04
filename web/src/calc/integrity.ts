@@ -28,7 +28,16 @@ export interface IntegrityReport {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
+// 같은 읽은 자료·같은 날이면 한 번만(2026-12-04 되풀이 계산 고침: 살펴보기와 본인 확인표가 따로 세던 것).
+const integrityMemo = new WeakMap<object, Map<string, IntegrityReport>>();
 export function runIntegrity(inp: CheckInputs, today: string): IntegrityReport {
+  let byDay = integrityMemo.get(inp);
+  if (!byDay) integrityMemo.set(inp, (byDay = new Map()));
+  let r = byDay.get(today);
+  if (!r) byDay.set(today, (r = integrityOnce(inp, today)));
+  return r;
+}
+function integrityOnce(inp: CheckInputs, today: string): IntegrityReport {
   const j = normalizeJournal(inp.journalRows);
   const o = inp.opening ? normalizeOpening(inp.opening.rows) : null;
 

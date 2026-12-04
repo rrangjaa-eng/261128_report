@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildTaxes, renderTaxes } from "./taxes";
 import type { Captures } from "../localstore";
+import { emptyFixes } from "../calc/fixes";
 
 // 손자료(실제 금액 아님). 정답은 주석의 손계산.
 const j = (da_date: string, no_acct: string, cd_acctit: string, dr: number, cr: number, cd_trade = "", nm_trade = "") =>
@@ -59,5 +60,20 @@ describe("세금 납부(결산·세금)", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(h).toContain("계산 방법");
     expect(h).toContain("공단 2026년 11월 몫");
+  });
+});
+
+describe("세금 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
+  const corp = [{ id: "tax:corp:final:2026", date: "20270331", amount: 9_000, label: "법인세 2026(확정 신고)", paid: false }];
+  it("같은 자료·같은 날·같은 법인세 일정이면 앞서 계산한 것을 그대로 쓴다", () => {
+    const a = buildTaxes(caps, "20261130", corp)!;
+    expect(buildTaxes(caps, "20261130", corp.map((c) => ({ ...c })))).toBe(a);
+    expect(a).toEqual(buildTaxes(structuredClone(caps), "20261130", corp));
+  });
+  it("날짜·법인세 일정·직접 이은 값이 다르면 다시 계산한다", () => {
+    const a = buildTaxes(caps, "20261130", corp)!;
+    expect(buildTaxes(caps, "20261129", corp)).not.toBe(a);
+    expect(buildTaxes(caps, "20261130", [{ ...corp[0], amount: 8_000 }])).not.toBe(a);
+    expect(buildTaxes(caps, "20261130", corp, emptyFixes())).not.toBe(a);
   });
 });

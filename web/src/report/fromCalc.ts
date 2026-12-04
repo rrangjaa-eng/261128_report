@@ -143,6 +143,8 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 작년 분개장(있을 때만): 작년 미수의 발생일, 해를 넘긴 프로젝트의 작년 원가, 거래처별 기초 잔액에만 쓴다. 올해 잔액·손익에는 넣지 않는다.
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
   const reuse = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}`);
+  // 바깥 값(팀 목표·법인세 일정·차입금 만기·직접 넣은 출금)에 달린 예산·자금 전망은 그 값까지 같을 때만 함께 쓴다.
+  const reuseOut = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}|${JSON.stringify([opts.targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null])}`);
   // 초기이월에 거래처 칸이 없으면 작년 원장의 거래처별 순증감으로 나눈다(합이 초기이월과 같을 때만, calc/openingtrade.ts).
   const openingRaw = inp.openingAllRows ?? [];
   const openingSplit = openingByTrade(openingRaw, prev.lines, inp.openingTrades);
@@ -182,24 +184,28 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   }
 
   const book = { lines, openingRows: openingAll.length ? openingAll : null };
-  const ar = calcReceivables(lines, book.openingRows, asOf, prev.lines);
+  const ar = reuse("ar", () => calcReceivables(lines, book.openingRows, asOf, prev.lines));
   // 자금계획에 없는 미수의 예상 입금일: 거래처별 실제 입금 습관(지난 1년 다 받은 매출)으로(사용자 결정 2026-11-30: 오차 줄이기).
-  const habitAll = collectionHabits(ar.trades, addDays(asOf, -365)).habits;
-  const habitAmt = habitAll.reduce((a, h) => a + h.amount, 0);
-  const inflow = expectedInflows({ plan: plan.items, receivables: ar, asOf, book, habits: {
-    byTrade: new Map(habitAll.map((h) => [tradeKey(h.tradeCode), { avgDays: h.avgDays, maxDays: h.maxDays, count: h.count }])),
-    companyDays: habitAmt ? Math.round(habitAll.reduce((a, h) => a + h.avgDays * h.amount, 0) / habitAmt) : null,
-  } });
+  const inflow = reuse("inflow", () => {
+    const habitAll = collectionHabits(ar.trades, addDays(asOf, -365)).habits;
+    const habitAmt = habitAll.reduce((a, h) => a + h.amount, 0);
+    return expectedInflows({ plan: plan.items, receivables: ar, asOf, book, habits: {
+      byTrade: new Map(habitAll.map((h) => [tradeKey(h.tradeCode), { avgDays: h.avgDays, maxDays: h.maxDays, count: h.count }])),
+      companyDays: habitAmt ? Math.round(habitAll.reduce((a, h) => a + h.avgDays * h.amount, 0) / habitAmt) : null,
+    } });
+  });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${inflow.stale.length}건(${Math.round(inflow.stale.reduce((a, x) => a + x.amount, 0)).toLocaleString("ko-KR")}원)은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 넣지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${inflow.stale.length - 3}건` : ""}`);
-  const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades);
-  const oldCheck = applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);   // 3월 이전 프로젝트 계획(예전 인트라넷)
+  const { res, oldCheck } = reuse("res", () => {
+    const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades);
+    return { res, oldCheck: applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines) };   // 3월 이전 프로젝트 계획(예전 인트라넷)
+  });
   // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
   // 지급요청일 없는 요청의 예상 지급일: 장부에서 이어진 요청(프로젝트 코드 + 금액)이 등록 뒤 실제로 나가기까지 걸린 날(파트너별 중앙값).
   const timing = reuse("timing", () => requestPayTiming(res.matched, [...(prev.lines ?? []), ...lines.filter((l) => l.date <= asOf)]));
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).
   // 예산 = max(실행가, 사전견적 × 원가율). 원가율의 팀 목표 수익률은 손익·프로젝트 › 매출·이익 › 팀 목표의 "<팀 id>:rate"(팀 id = d<부서 코드>).
   const teamGoalRate = (code: string) => { const v = opts.targets?.[`${rid(`d${code}`)}:rate`]; return typeof v === "number" && v >= 0 && v < 100 ? v : null; };
-  const budget = budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]), timing, covered: rvp.matched.map((m) => m.payId), goalRate: teamGoalRate });
+  const budget = reuseOut("budget", () => budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]), timing, covered: rvp.matched.map((m) => m.payId), goalRate: teamGoalRate }));
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
   // 계산서 안 낸 매출(견적 − 장부 매출)은 자금 전망에 넣지 않는다(사용자 2026-12-04: 확정에도 예상에도 넣지 말 것).
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
@@ -214,7 +220,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   // 법인세·지방소득세·중간예납(결산 칸 closing/schedule.ts 가 연말 어림으로 만든 것, 이미 낸 것 빼고).
   const corpTaxEv = (opts.corpTax ?? []).filter((e) => e.date > asOf);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
-  const lb = loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState });
+  const lb = reuseOut("lb", () => loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
   const loanFc = loanForecastRows(lb.loans);
   const sixTo = endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5));
   // 분할 상환: 장부의 상환 패턴(매달 이어진 원금 상환)으로 앞으로의 원금 상환을 예상 출금에 넣는다(확정 잔액에는 넣지 않음).
@@ -224,9 +230,9 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
     missing.push(`${b.name} 차입금 ${Math.round(b.balance).toLocaleString("ko-KR")}원은 만기(${iso(b.due)})가 지났는데 장부에 잔액이 남아 있습니다${b.interestAfterDue ? `(${iso(b.interestAfterDue)}까지 이자 납부 중)` : ""}. 연장된 만기일을 자금 화면의 차입금 표에 넣어야 상환이 자금 전망에 들어갑니다`);
   if (Math.abs(lb.noTrade) >= 0.5) missing.push(`차입금 계정 잔액 ${Math.round(lb.noTrade).toLocaleString("ko-KR")}원은 거래처코드가 없어 차입처별로 나누지 못했습니다`);
   const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events, ...corpTaxEv, ...loanPay.flatMap((x) => x.events), ...manualOutEvents(opts.manualOut ?? [], asOf)];
-  const mf = forecastMonths({ start, plan: plan.items, extra: [], loans: loanFc.rows, lines, opening, openingRows: book.openingRows, expected: expectedEv });
+  const mf = reuseOut("mf", () => forecastMonths({ start, plan: plan.items, extra: [], loans: loanFc.rows, lines, opening, openingRows: book.openingRows, expected: expectedEv }));
   // 4주 전망: 세금(끝난 기간 부가세·원천세 등 + 기간 중 쌓인 것)·차입금 만기도 확실한 예상으로(사용자 2026-12-04 「넣어」). 6달 계산의 결과를 그대로 씀.
-  const fw = forecastWeeks({ start, plan: plan.items, extra: [], expected: [...expectedEv, ...mf.added, ...mf.taxExpected] });
+  const fw = reuseOut("fw", () => forecastWeeks({ start, plan: plan.items, extra: [], expected: [...expectedEv, ...mf.added, ...mf.taxExpected] }));
   const payDate = thisWeekFriday(asOf);
 
   // 지급 요청 ↔ 자금계획

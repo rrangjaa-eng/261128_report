@@ -77,8 +77,24 @@ function dedupeOnce(c: Captures, s: string, keyOf: (r: RawRow, part: string) => 
 }
 
 /** fixes = 본인이 점검에서 직접 정한 것(calc/fixes.ts). 프로젝트 잇기와 지급요청일은 여기서 줄에 반영한다. */
+// 같은 자료·같은 내용의 직접 정한 값이면 한 번만 읽고 함께 쓴다(2026-12-04 되풀이 계산 고침: 한 화면에 8번 읽던 것).
+// 직접 정한 값은 다시 읽으면 내용이 같아도 새 객체라 내용(글)으로 견준다. 고칠 때마다 쌓이지 않게 자료마다 4개까지만 둔다.
+const inputsMemo = new WeakMap<object, Map<string, CheckInputs>>();
+const fixesText = new WeakMap<object, string>();
 export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes | null): CheckInputs {
   const c = withPlanDirection(raw);   // 자금계획 상세에 입금·지급(자금항목 코드로)
+  let t = fixes ? fixesText.get(fixes) : "null";
+  if (t === undefined) fixesText.set(fixes!, (t = JSON.stringify(fixes)));
+  let byFix = inputsMemo.get(c);
+  if (!byFix) inputsMemo.set(c, (byFix = new Map()));
+  let r = byFix.get(t);
+  if (!r) {
+    if (byFix.size >= 4) byFix.delete(byFix.keys().next().value!);
+    byFix.set(t, (r = inputsOnce(c, fixes)));
+  }
+  return r;
+}
+function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
   const journalRows = allRows(c, "wehago_journal");
 
   const op = latest(entries(c, "wehago_opening").filter(([k]) => k.split("&")[0] === "bsflist_01"));

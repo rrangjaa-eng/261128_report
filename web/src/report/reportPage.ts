@@ -408,10 +408,11 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     return true;
   }
 
-  async function saveEdits(next: Edits) {
+  /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */
+  async function saveEdits(next: Edits, toLog = true) {
     // 새로 고친 줄은 업무일지 후보로(줄마다 하루 한 번).
     const at = new Date().toISOString();
-    for (const [id, x] of Object.entries(next)) if (edits[id]?.at !== x.at && x.at) {
+    if (toLog) for (const [id, x] of Object.entries(next)) if (edits[id]?.at !== x.at && x.at) {
       const f = FIELDS[x.kind]; onEvent?.(editEvent({ at, kind: x.kind, key: x.key, title: f.title, label: f.fields.find((y) => y.field === x.field)?.label ?? x.field }));
     }
     edits = next;
@@ -561,6 +562,6 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
     async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },
     /** 백업에서 되살린 고친 값. */
-    async restoreEdits(v: unknown) { await saveEdits(readEdits(v)); },
+    async restoreEdits(v: unknown) { await saveEdits(readEdits(v), false); },
   };
 }
