@@ -20,6 +20,25 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
   return out;
 }
 
+/** 표 한 줄 서랍의 본문(근거 전표 앞까지). 프로젝트 줄(foldHow)은 숫자 → 차이 까닭 → 계산 방법(접기) 순서(2026-12-04 제안서 4번: 계산식 문단이 맨 위를 차지하고 까닭은 없었음). */
+export function rowBody(o: { pairs: { head: string; html: string }[]; how?: string; why?: string; whyHref?: string; foldHow?: boolean }): string {
+  const dl = `<dl class="proof-dl">${o.pairs.map((p) => `<dt>${esc(p.head)}</dt><dd>${p.html}</dd>`).join("")}</dl>`;
+  if (!o.foldHow) return `${o.how ? `<p class="proof-how">${esc(o.how)}</p>` : ""}\n${dl}`;
+  const why = o.why ? `<h3 class="proof-why">차이 까닭 <small>금액 큰 순</small></h3>${o.why}${o.whyHref ? `<p class="proof-go"><a class="btn sm" href="${esc(o.whyHref)}">차이 까닭 화면에서 이 프로젝트 보기</a></p>` : ""}` : "";
+  return `${dl}${why}${o.how ? `<details class="proof-howd"><summary>계산 방법</summary><p class="proof-how">${esc(o.how)}</p></details>` : ""}`;
+}
+
+/** 프로젝트 줄(proj-·gap-)이면 그 프로젝트의 차이 까닭 줄(#r-gap-…)을 찾는다. 번호(첫 칸)로도 찾는다. */
+function gapRowOf(ref: string | null, row: HTMLTableRowElement): HTMLTableRowElement | null {
+  if (!ref) return null;
+  if (ref.startsWith("gap-")) return row;
+  if (!ref.startsWith("proj-")) return null;
+  const code = ref.slice(5);
+  const byId = document.getElementById(`r-gap-${code}`);
+  if (byId instanceof HTMLTableRowElement) return byId;
+  return Array.from(document.querySelectorAll<HTMLTableRowElement>('tr[id^="r-gap-"]')).find((r) => r.querySelector(".c-code")?.textContent?.trim() === code) ?? null;
+}
+
 /** 서랍으로 열지 않고 그 화면으로 가는 항목. */
 // 값을 넣는 곳(최소 보유현금·팀 목표)과 목록 전체는 그 화면으로 간다. 점검 한 줄(chk-)은 서랍에 연다(사용자 2026-12-02 「오른쪽으로 창이 뜨는 거 맞아?」).
 const NAV_ONLY = /^(o-check$|mincash$|team-goal$|o-advice$)/;
@@ -87,8 +106,11 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     const ev = ref ? document.getElementById(`ev-${ref}`) : null;
     const evTable = ev?.querySelector("table.ev")?.outerHTML ?? "";
     const n = ev?.querySelectorAll("table.ev > tbody > tr").length ?? 0;
-    return reveal(name || h || "근거", `${how ? `<p class="proof-how">${esc(how)}</p>` : ""}
-<dl class="proof-dl">${pairs.map((p) => `<dt>${esc(p.head)}</dt><dd>${p.html}</dd>`).join("")}</dl>
+    const proj = !!ref && /^(proj|gap)-/.test(ref);
+    const gr = proj ? gapRowOf(ref, row) : null;
+    const why = gr?.nextElementSibling?.querySelector("table.gap-bridge")?.outerHTML;
+    const body = rowBody({ pairs, how, foldHow: proj, why, whyHref: gr && gr !== row ? `#own/${gr.id.slice(2)}` : undefined });
+    return reveal(name || h || "근거", `${body}
 ${evTable ? `<h3 class="proof-h">근거 ${n}줄 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
   }
   /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */

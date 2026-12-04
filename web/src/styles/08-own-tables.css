@@ -7,7 +7,7 @@
 .ft-chip:focus-visible, .ft-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .ft-n { font-weight: 400; opacity: 0.8; margin-left: 2px; }
 .ft-tools { display: flex; gap: 8px; margin-left: auto; flex: 0 1 auto; }
-.ft-q, .ft-g { font: inherit; font-size: 14px; min-height: 36px; padding: 4px 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); }
+.ft-q, .ft-g, .ft-more { font: inherit; font-size: 14px; min-height: 36px; padding: 4px 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); }
 .ft-q { width: 240px; }
 .ft-count { margin: 6px 0 0; }
 .ft-scroll { overflow-x: auto; }

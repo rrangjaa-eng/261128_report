@@ -69,7 +69,7 @@ export interface ShellHooks {
   /** 찾기 목록(그때그때 지금 자료로) */
   findIndex(): FindItem[];
 }
-export interface FindItem { kind: string; title: string; sub?: string; hash: string; /** 찾기 목록 줄에 바로 보이는 답(예: 「수익률 31.7%」). */ ans?: string; /** 고른 줄 옆에 보이는 숫자들(이름·값). 화면을 옮기지 않고 본다. */ detail?: [string, string][]; /** 있으면 주소를 바꾸지 않고 이것을 한다(예: 일지 적기 팝업). */ run?: () => void }
+export interface FindItem { kind: string; title: string; sub?: string; hash: string; /** 찾기 목록 줄에 바로 보이는 답(예: 「수익률 31.7%」). */ ans?: string; /** 제목 옆 꼬리표(예: 「팀장 승인 전」). */ tag?: string; /** 고른 줄 옆에 보이는 숫자들(이름·값). 화면을 옮기지 않고 본다. */ detail?: [string, string][]; /** 있으면 주소를 바꾸지 않고 이것을 한다(예: 일지 적기 팝업). */ run?: () => void }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll<T>(s));
@@ -207,7 +207,7 @@ export function mountShell(h: ShellHooks) {
     at = 0;
     let last = "";
     list.innerHTML = (hits.length ? hits.map((x, i) => { const g = x.kind !== last ? `<li class="grp" aria-hidden="true">${esc(x.kind)}</li>` : ""; last = x.kind;
-      return `${g}<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="ft${x.kind === "기능" ? " k-fn" : ""}">${esc(x.title)}</span>${x.ans ? `<b class="fa">${esc(x.ans)}</b>` : x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`; }).join("") : `<li class="none">찾은 것이 없습니다</li>`) + `<li class="hint" aria-hidden="true">↑↓ 고르고 Enter · 어디서든 / 또는 Ctrl+K</li>`;
+      return `${g}<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="ft${x.kind === "기능" ? " k-fn" : ""}">${esc(x.title)}</span>${x.tag ? `<span class="ftag">${esc(x.tag)}</span>` : ""}${x.ans ? `<b class="fa">${esc(x.ans)}</b>` : x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`; }).join("") : `<li class="none">찾은 것이 없습니다</li>`) + `<li class="hint" aria-hidden="true">↑↓ 고르고 Enter · 어디서든 / 또는 Ctrl+K</li>`;
     list.hidden = false; find.setAttribute("aria-expanded", "true");
     drawSide();
   };
@@ -239,7 +239,7 @@ export function mountShell(h: ShellHooks) {
     refresh() { const r = routeOf(location.hash, ownPartOf); if (r.menu !== cur.menu || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },
     route: () => cur,
     /** 메뉴 옆 작은 숫자·글(없으면 숨김) */
-    badge(id: "today" | "log" | "reports" | "closing" | "data", text: string) { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; },
+    badge(id: "today" | "log" | "reports" | "closing" | "data", text: string, title = "") { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; el.title = text ? title : ""; },
     /** 위 줄 자료 기준 시각과 왼쪽 메뉴 아래 */
     asOf(text: string, foot: string) { $("#asof")!.textContent = text; $("#rail-foot")!.innerHTML = foot; },
   };

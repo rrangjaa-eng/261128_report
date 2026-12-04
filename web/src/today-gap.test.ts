@@ -26,7 +26,7 @@ describe("손익·프로젝트 원인 묶음(2026-12-02)", () => {
     ], t);
     const h = renderToday(xs, t, 0, "손익·프로젝트");
     expect(h).toContain('data-tsub="장부 원가가 실행가보다 많음" aria-pressed="true"');
-    expect(h).toContain("장부 원가가 실행가보다 많음 <b>2</b><small>400원</small>");
+    expect(h).toContain("장부 원가가 실행가보다 많음 <b>2건</b><small>400원</small>");
     expect(h).toContain('data-tsub="매출 차이" aria-pressed="false"');
     expect(h).not.toContain("[3]");
     expect(h.indexOf("[2]")).toBeLessThan(h.indexOf("[1]"));

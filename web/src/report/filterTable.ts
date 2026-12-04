@@ -10,6 +10,10 @@ export interface FtOpt {
   hint?: string; ph?: string; sort?: [string, 1 | -1];
   /** 상태 버튼. k = "all" 이면 전체. 줄의 data-k(빈칸으로 여러 개)에 그 k 가 있으면 보인다. */
   chips?: FtChip[];
+  /** 단추로 보일 거르기 수(「전체」 포함). 넘는 것은 찾기 칸 옆 고르기 상자 하나로 묶는다(2026-12-04 제안서 3번: 단추가 3줄을 차지해 표를 밀어냄). */
+  chipMax?: number;
+  /** 그 고르기 상자 이름(예: 다른 까닭). */
+  moreLabel?: string;
   /** 처음 고른 버튼. */
   def?: string;
   /** 고르는 칸(예: 팀). 줄의 data-g 와 같으면 보인다. */
@@ -26,8 +30,14 @@ export interface FtOpt {
 
 /** 찾기·거르기 줄 + 표를 감싼다. table 은 docs.table 로 만든 HTML. */
 export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
-  const chips = o.chips?.length
-    ? `<div class="ft-chips" role="group" aria-label="거르기">${o.chips.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
+  const all = o.chips ?? [];
+  const cut = o.chipMax && all.length > o.chipMax ? o.chipMax : all.length;
+  const shown = all.slice(0, cut), rest = all.slice(cut);
+  const more = rest.length
+    ? `<label class="ft-group"><span class="vh">${esc(o.moreLabel ?? "다른 거르기")}</span><select class="ft-more" aria-label="${esc(o.moreLabel ?? "다른 거르기")}"><option value="">${esc(o.moreLabel ?? "다른 거르기")} ${rest.length}가지</option>${rest.map((c) => `<option value="${esc(c.k)}">${esc(c.label)} ${c.n.toLocaleString("ko-KR")}건</option>`).join("")}</select></label>`
+    : "";
+  const chips = shown.length
+    ? `<div class="ft-chips" role="group" aria-label="거르기">${shown.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
     : "";
   const group = o.group
     ? `<label class="ft-group"><span class="vh">${esc(o.group.label)}</span><select class="ft-g"><option value="">${esc(o.group.label)} 전체</option>${o.group.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`
@@ -36,7 +46,7 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
     ? `<div class="ft-chips ft-chips2" role="group" aria-label="${esc(o.chips2.label)}">${o.chips2.chips.map((c) => `<button type="button" class="ft-chip ft-chip2" data-ftg="${esc(c.k)}" aria-pressed="${c.k === ""}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
     : "";
   return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}>
-<div class="ft-bar no-print">${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${group}<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `찾기: ${o.find}`)}"></label></div></div>
+<div class="ft-bar no-print">${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `찾기: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>
 <p class="ft-empty meta" hidden>조건에 맞는 것이 없습니다.</p>
@@ -178,6 +188,8 @@ export function ftApply(box: HTMLElement, s: FtState) {
   });
   const qi = box.querySelector<HTMLInputElement>(".ft-q");
   if (qi && qi.value !== s.q) qi.value = s.q;
+  const mi = box.querySelector<HTMLSelectElement>(".ft-more");
+  if (mi) { const v = Array.from(mi.options).some((o) => o.value === s.k) ? s.k : ""; if (mi.value !== v) mi.value = v; }
   const gi = box.querySelector<HTMLSelectElement>(".ft-g");
   if (gi && gi.value !== s.g) gi.value = s.g;
 }
@@ -215,11 +227,13 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
   });
   root.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
-    if (!t.classList.contains("ft-q") && !t.classList.contains("ft-g")) return;
+    if (!t.classList.contains("ft-q") && !t.classList.contains("ft-g") && !t.classList.contains("ft-more")) return;
     const box = t.closest<HTMLElement>(".ft");
     if (!box) return;
     const s = stateOf(box);
-    if (t.classList.contains("ft-q")) s.q = (t as HTMLInputElement).value; else s.g = (t as HTMLSelectElement).value;
+    if (t.classList.contains("ft-q")) s.q = (t as HTMLInputElement).value;
+    else if (t.classList.contains("ft-more")) s.k = (t as HTMLSelectElement).value || "all";
+    else s.g = (t as HTMLSelectElement).value;
     s.page = 0;
     ftApply(box, s);
     keepSet(`ft:${box.dataset.ft}`, s);

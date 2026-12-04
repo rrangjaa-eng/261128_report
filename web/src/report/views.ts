@@ -121,7 +121,7 @@ function gapOwn(m: ReportModel): string {
   const fixN = diffRows.filter((r) => r.parts.some((p) => fixKeys.has(p.key))).length;
   const bridge = (r: (typeof g.rows)[number]) => `<table class="ev gap-bridge"><tbody>
 <tr><td>인트라넷 이익 <span class="sub">견적 ${won(r.quote)} − 실행가 ${won(r.budget)}</span></td><td class="n">${won(r.iProfit)}</td></tr>
-${r.parts.map((p) => `<tr><td>${p.amount > 0 ? "더함" : "뺌"} · ${esc(p.name)}</td><td class="n">${sg(p.amount)}</td></tr>`).join("")}
+${[...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((p) => `<tr><td>${p.amount > 0 ? "더함" : "뺌"} · ${esc(p.name)}</td><td class="n">${sg(p.amount)}</td></tr>`).join("")}
 <tr><th>= 장부 이익 <span class="sub">장부 매출 ${won(r.revenue)} − 장부 원가 ${won(r.cost)}</span></th><td class="n"><b>${won(r.bProfit)}</b></td></tr>
 <tr><td>수익 금액 차이(장부 − 인트라넷) = 위 더함·뺌의 합</td><td class="n">${sg(r.diff)}</td></tr>
 </tbody></table>${r.note ? `<p class="meta">${esc(r.note)}</p>` : ""}`;
@@ -132,7 +132,7 @@ ${r.parts.map((p) => `<tr><td>${p.amount > 0 ? "더함" : "뺌"} · ${esc(p.name
 ${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c) => `<tr><td>${c.stays === "고치면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${sg(c.amount)}</td></tr>`),
   `<tr><th>합계 = 장부 이익 ${won(sB)} − 인트라넷 이익 ${won(sI)}</th><td class="n">${diffRows.length}</td><td class="n">${sg(sB - sI)}</td></tr>`)}
 ${diffRows.length ? `<h3>프로젝트별 수익 금액 차이와 까닭</h3>
-${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k: "fix", label: "고치면 없어짐", n: fixN }, ...g.summary.map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length }))].filter((c) => c.k === "all" || c.n), find: "이름·코드·까닭", limit: 30, stack: true },
+${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k: "fix", label: "고치면 없어짐", n: fixN }, ...g.summary.map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length })).sort((a, b) => b.n - a.n)].filter((c) => c.k === "all" || c.n), chipMax: 4, moreLabel: "다른 까닭", find: "이름·코드·까닭", limit: 30, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("인트라넷 이익", "ip")}|n`, `${ftSort("장부 이익", "bp")}|n`, `${ftSort("수익 금액 차이(장부−인트라넷)", "diff")}|n`, ""], diffRows.map((r) => {
   const why = r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · ");
   const k = [...r.parts.map((p) => p.key), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];

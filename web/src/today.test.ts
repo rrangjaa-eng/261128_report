@@ -33,4 +33,8 @@ describe("오늘 할 일(2026-12-01 시안)", () => {
     expect(renderToday([{ id: "c", kind: "점검", title: "거래처 잇기", acts: [{ label: "잇기", fix: "trades|x" }] }], t, 0, "all")).toContain('data-todo-fix="trades|x"');
     expect(renderToday([], t, 0, "all")).toContain("지금 할 일이 없습니다");
   });
+  it("분류 탭 숫자는 단위(건)를 붙인다(무엇을 센 것인지 보이게, 2026-12-04 제안서 2번)", () => {
+    const h = renderToday([{ id: "c", kind: "점검", title: "거래처 잇기", acts: [] }, { id: "d", kind: "점검", title: "프로젝트 잇기", acts: [] }], t, 0, "점검");
+    expect(h).toMatch(/data-tf="점검"[^>]*>점검 <span class="n">2건<\/span>/);
+  });
 });
