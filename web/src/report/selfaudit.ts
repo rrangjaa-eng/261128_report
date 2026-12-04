@@ -29,7 +29,7 @@ export interface AuditRow { table: string; rule: string; status: "통과" | "실
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
-export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown } = {}): AuditRow[] | null {
+export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown; pagesOut?: Record<string, string> } = {}): AuditRow[] | null {
 const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState), manualOut = readManualOut(opts.manualOut);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
@@ -316,6 +316,7 @@ tryR("대표 연간", () => (renderCeoYear as any)(m, st));
 for (const tm of mm.teams) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
 for (const part of ["tax", "credits", "credit", "budget"]) tryR("결산-" + part, () => (renderClosing as any)(closing, part));
 tryR("자료 점검", () => renderIntegrity(integ));
+if (opts.pagesOut) Object.assign(opts.pagesOut, pages);
 const ownIds = new Set([...Object.entries(pages)].filter(([k]) => k.startsWith("본인-")).flatMap(([, h]) => [...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1])));
 for (const [k, h] of Object.entries(pages)) {
   const text = h.replace(/<[^>]+>/g, " ");
