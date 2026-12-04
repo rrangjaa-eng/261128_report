@@ -143,11 +143,16 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 @media (min-width: 1100px) {
   /* 대량이체: 고를 줄(왼쪽) · 파일에 넣을 줄과 저장된 계좌(오른쪽) */
-  .pay-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
-  .pay-col > :first-child, .pay-result > h3:first-child { margin-top: 0; }
+  /* 오른쪽(넣을 줄·못 넣은 건·저장된 계좌)이 화면의 3분의 2(사용자 결정: 오른쪽 칸은 3분의 2). 한 번에 탭 하나의 표만. */
+  .pay-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
+  .pay-col > :first-child { margin-top: 0; }
   .pay-col > table.pay-list { margin-top: 0; }
-  .pay-make-row .tool-btn.is-main { min-height: 36px; }
-  .pay-saved { margin-top: 10px; padding-top: 8px; }
+  .pay-tabs .pay-make { min-height: 32px; }
+  .pay-saved { margin-top: 0; padding-top: 0; border-top: 0; }
+  /* 줄 높이를 왼쪽 표와 같게(글자 단추가 줄을 높이지 않게) */
+  .pay-out .link-btn { min-height: 0; line-height: 1.4; }
+  .pay-out .tool-btn.is-small { min-height: 28px; }
+  .pay-out .sub { display: inline; margin-left: 6px; }
   /* 진행 단계: 한 줄에 한 프로젝트(긴 까닭은 줄임표, 마우스를 올리면 전체) */
   [data-ft="stages"] td, [data-ft="stages"] th { white-space: nowrap; }
   [data-ft="stages"] td.c-name { max-width: 0; width: 24%; overflow: hidden; text-overflow: ellipsis; }
@@ -156,7 +161,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   #r-o-stages > details.how { display: inline-block; vertical-align: top; margin-right: 18px; }
   /* 대량이체 오른쪽 표: 한 줄에 한 건 */
   .pay-out td { white-space: nowrap; }
-  .pay-out td:nth-child(2) { max-width: 0; width: 48%; overflow: hidden; text-overflow: ellipsis; }
+  .pay-out:not(.pay-put) td:nth-child(2), .pay-put td:nth-child(3) { max-width: 0; width: 46%; overflow: hidden; text-overflow: ellipsis; }
   .pay-out .pay-form-row td { white-space: normal; max-width: none; }
   [data-ft="stages"] td details.how { display: inline-block; vertical-align: top; margin: 0 0 0 8px; }
   [data-ft="stages"] td details.how[open] p { white-space: normal; width: 280px; margin: 2px 0 0; }

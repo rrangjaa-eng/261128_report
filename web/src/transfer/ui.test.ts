@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkInput, evenParts, renderTransfer, type TransferState } from "./ui";
+import { checkInput, evenParts, payTab, renderTransfer, type TransferState } from "./ui";
 import { readAccountBook } from "./accounts";
 import { emptyAccounts, importBook } from "./book";
 import type { TransferPick } from "./build";
@@ -18,9 +18,9 @@ describe("지급 화면", () => {
     expect(h).toContain("체크한 3건");
     expect(h).toContain("…0001");
     expect(h).not.toContain("100000000001");
-    expect(h).toContain("자금계획 줄에 거래처코드가 없음");
     expect(h).toContain('id="pay-make"');
     expect(h).toContain("이체 파일 만들기 (1줄)");
+    expect(renderTransfer(base({ tab: "no" }))).toContain("자금계획 줄에 거래처코드가 없음");
     expect(h).not.toContain("거래처계좌.csv 고르기");
   });
   it("고를 줄(왼쪽)과 파일에 넣을 줄(오른쪽)을 두 칸으로 나눔", () => {
@@ -29,7 +29,7 @@ describe("지급 화면", () => {
     expect(h.indexOf('class="pay-result"')).toBeGreaterThan(h.indexOf('</table></div>'));
   });
   it("계좌 없는 거래처는 그 줄에 「계좌 넣기」, 누르면 바로 아래 입력 칸", () => {
-    expect(renderTransfer(base())).toContain('data-act="add" data-key="202"');
+    expect(renderTransfer(base({ tab: "no" }))).toContain('data-act="add" data-key="202"');
     const h = renderTransfer(base({ open: { kind: "add", key: "202", code: "202", name: "가상새곳" } }));
     expect(h).toContain('data-form="add"');
     expect(h).toContain("거래처코드 202 · 계좌 넣기");
@@ -53,7 +53,38 @@ describe("지급 화면", () => {
   });
   it("저장된 계좌가 없으면 CSV 한 번 가져오기를 보임, 체크를 다 풀면 만들기 없음", () => {
     expect(renderTransfer(base({ accounts: emptyAccounts() }))).toContain("예전 거래처계좌.csv 한 번 가져오기");
-    expect(renderTransfer(base({ unchecked: new Set(["a", "b", "c"]) }))).not.toContain("pay-make");
+    expect(renderTransfer(base({ unchecked: new Set(["a", "b", "c"]) }))).toMatch(/id="pay-make" disabled/);
+  });
+  it("오른쪽은 탭 하나의 표만: 넣을 줄 · 못 넣은 건 · 저장된 계좌, 만들기 단추는 탭 줄에", () => {
+    const h = renderTransfer(base());
+    expect(h).toContain("파일에 넣을 1줄 · 1,000원");
+    expect(h).toContain("못 넣은 2건 · 800원");
+    expect(h).toContain("저장된 계좌 1곳");
+    expect(h).not.toContain("자금계획 줄에 거래처코드가 없음");   // 다른 탭 표는 그리지 않음
+    expect(h).not.toContain('class="tool-hint"');
+    expect(h.indexOf('id="pay-make"')).toBeLessThan(h.indexOf('<table class="pay-out'));
+    expect(renderTransfer(base({ tab: "saved" }))).toContain('data-ft="pay-accounts"');
+  });
+  it("열린 입력 칸이 있는 탭을 보이고, 넣을 줄이 없으면 못 넣은 건", () => {
+    expect(payTab(base({ open: { kind: "add", key: "202", code: "202", name: "x" } }), [], [{ key: "202" } as never])).toBe("no");
+    expect(payTab(base({ open: { kind: "edit", id: "x", where: "list" } }), [], [])).toBe("saved");
+    expect(payTab(base(), [], [{ key: "1" } as never])).toBe("no");
+  });
+  it("45일 안에 만든 파일에 이미 있는 지급은 그 줄에 표시(따로 목록 없음)", () => {
+    const h = renderTransfer(base({ log: [{ madeAt: "2026-11-28T01:00:00.000Z", payDate: "20261204", file: "f.xlsx", items: [{ sig: "a", tradeName: "가상무대", amount: 1000 }] }] }));
+    expect(h).toContain("11.28 만든 파일에 있음");
+    expect(h).not.toContain("두 번 보내지 않게");
+    expect(h).toContain('data-act="skip-sent" data-keys="101"');   // 나눠 만들 때: 만든 파일에 있는 줄 한 번에 빼기
+    expect(h).toContain("만든 파일에 있는 1줄 빼기");
+  });
+  it("이번 파일에 넣을 줄만 고르기: 뺀 줄은 만들기 줄 수·합계에서 빠지고 금요일 출금 체크(왼쪽)는 그대로", () => {
+    const two = importBook(saved, readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n202,가상새곳,신한,100-000-000002,가상새곳"), "2026-12-01T00:00:00.000Z").file;
+    const h = renderTransfer(base({ accounts: two, skip: new Set(["202"]) }));
+    expect(h).toContain('data-use="202"');
+    expect(h).toContain("파일에 넣을 1/2줄 · 1,000원");
+    expect(h).toContain("이체 파일 만들기 (1줄)");
+    expect(h).toContain('class="pay-off"');
+    expect(h).toContain("체크한 3건");
   });
   it("계좌를 못 읽으면 다시 읽기", () => {
     expect(renderTransfer(base({ accounts: null, accError: "502" }))).toContain('data-act="reload"');
