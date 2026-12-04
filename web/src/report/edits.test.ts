@@ -149,7 +149,7 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toContain("3. 매출채권");
     m.teams[0]!.targetRate = 40;
     const h2 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(h2).toMatch(/목표 수익률 – 40% · 미달 \(−?-?2\.0%p\)/);
+    expect(h2).toMatch(/목표 수익률 – 40% · 미달 \(−?-?2\.0%\)/);
     m.deptPL = [...m.deptPL!, { id: "d4", name: "경영관리", team: false, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 0, cost: 0, sga: 0, nonOpIn: 30_000_000, nonOpOut: 0 } },
       { id: "d5", name: "작은부서", team: false, month: { revenue: 0, cost: 0, sga: 0 }, ytd: { revenue: 0, cost: 0, sga: 0, nonOpIn: 91, nonOpOut: 1 } }];
     const h3 = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -180,7 +180,7 @@ describe("월간 보고 올해 비용", () => {
     expect(h).toMatch(/회사 전체 인원 = 기획본부만 15억 4억 8,000만 32\.0% 2억 4,500만 5,500만 1억 8,000만 5\.5명 3,273만 0\.7배/);
     // 영업외는 수익과 비용을 따로(순액으로 깎지 않음)
     expect(h).toMatch(/\+ 영업외 수익 \(경영관리 3,000만\) 3,000만/);
-    expect(h).toMatch(/− 영업외 비용 \(기획본부 300만 · 그 밖 1곳 4원\) 300만/);
+    expect(h).toMatch(/− 영업외 비용 \(기획본부 300만\) 300만/);
     expect(h).toMatch(/세전 이익 2억 700만/);
     expect(h).not.toContain("부서별 영업외 손익");
     // 회사 손익 아래는 간단한 안내만(사용자 2026-12-02)
@@ -196,7 +196,7 @@ describe("월간 보고 올해 비용", () => {
     // 팀 목표 표: 목표·실제·차이를 칸마다 하나씩
     m.teams[0]!.targetRate = 40; m.teams[0]!.targetYear = 1_200_000_000; m.teams[0]!.actualYtd = 1_000_000_000;
     const g = t(renderCeoMonth(m, { added: new Set() }));
-    expect(g).toMatch(/팀 매출 연 목표 매출 누계 달성률 목표 수익률 실제 수익률 차이 기획1팀 12억 10억 83% 40\.0% 38\.0% −2\.0%p 미달/);
+    expect(g).toMatch(/팀 매출 연 목표 매출 누계 달성률 목표 수익률 실제 수익률 차이 기획1팀 12억 10억 83% 40\.0% 38\.0% −2\.0% 미달/);
   });
 
   it("팀장 보고에 팀 손익(매출 − 비용 = 이익), 연간 프로젝트 표에 장부 원가", async () => {

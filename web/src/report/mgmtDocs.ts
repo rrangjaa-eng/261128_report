@@ -184,7 +184,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   const exp: CashRow[] = fw.expected.filter((e) => !taken.has(e.id) && isRough(e)).map((e) => ({ date: e.date, kind: e.kind, label: e.label, src: "예상", amount: e.amount }));
   const from = fw.weeks[0]?.from ?? fw.payDate, to = fw.weeks.at(-1)?.to ?? fw.payDate;
   const lowE = lowWithExpected(fw.opening, rows, exp, from, to);
-  const lowV = exp.length ? Math.min(r.low.balance, lowE.balance) : r.low.balance;
+  const lowV = r.low.balance;   // 대표 보고는 확정분(그래프·표와 같은 값, 사용자 2026-12-04)
   parts.push(sub(1, "날짜별 입금·출금 예정(자금계획 + 확실한 예상)", tbl +
     remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${w(r.low.balance)}원${exp.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${w(lowE.balance)}원` : ""} → 대표 보고 금액 ${fig("fw-low", lowV)}원.${m.minCash ? ` 최소 보유현금 ${w(m.minCash)}원.` : ""}` +
       (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${flowGap.length}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : ""))));
@@ -257,7 +257,7 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   const tbl = shown.map((s) => cashTable(s, `${month(s.to.slice(0, 7), y)}`, `flow-${s.to.slice(0, 7)}`)).join("");
   // 대표 보고와 같은 달 합인지(같은 원자료) 확인
   const gap = shown.filter((s) => { const f = m.sixMonths.find((x) => x.month === s.to.slice(0, 7)); return !f || Math.abs(f.in - s.in) > 0.5 || Math.abs(f.out - s.out) > 0.5; });
-  // 가장 적은 달(대표 보고 규칙: 월말 잔액 · 예상까지 넣은 월말 잔액 중 적은 것)
+  // 가장 적은 달(대표 보고 규칙: 확정 월말 잔액, 사용자 2026-12-04)
   let low = "";
   if (lowRef) {
     const ends = shown.map((s) => ({ month: s.to.slice(0, 7), end: s.end }));
@@ -266,7 +266,7 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
     const ex = withExpected(ms.map((f) => ({ month: f.month, end: ends.find((e) => e.month === f.month)?.end ?? f.end, expIn: f.expIn, expOut: f.expOut })), expectedCarry(m.sixMonths, ms[0]?.month));
     const hasExp = ex.some((f) => f.endExp !== f.end);
     const lowE = hasExp ? ex.reduce((a, f) => (f.endExp < a.endExp ? f : a)) : null;
-    low = remark(`가장 적은 달: ${month(lowM.month, y)} 말 ${w(lowM.end)}원${lowE ? `, 예상 입출금까지 넣으면 ${month(lowE.month, y)} 말 ${w(lowE.endExp)}원` : ""} → 대표 보고 금액 ${fig(`flow-${lowM.month}`, Math.min(lowM.end, lowE?.endExp ?? Infinity))}원.`);
+    low = remark(`가장 적은 달: ${month(lowM.month, y)} 말 ${w(lowM.end)}원${lowE ? `, 예상 입출금까지 넣으면 ${month(lowE.month, y)} 말 ${w(lowE.endExp)}원` : ""} → 대표 보고 금액 ${fig(`flow-${lowM.month}`, lowM.end)}원.`);
   }
   const expRows = ms.filter((f) => f.expIn || f.expOut).map((f) => `<tr><td>${month(f.month, y)}</td>${n(w(f.expIn))}${n(w(f.expOut))}</tr>`);
   return sub(idx, title, tbl + low +
