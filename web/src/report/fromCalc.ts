@@ -106,8 +106,10 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   const nowYear = (cur?.model.past?.latest ?? cur?.model.asOf ?? iso(today)).slice(0, 4);
   const target = opts.until ? opts.until.slice(0, 6) : cur ? cur.model.monthSales.month.replace("-", "") : reportMonthOf(today);
   if (target.slice(0, 4) >= nowYear) return cur;
-  const pc = priorYearCaptures(raw);
-  if (!pc) return cur;
+  // 작년 분개장이 그 해(바로 작년) 것일 때만 다시 센다. 아니면 지난 보고는 0원 대신 자료 없음(검토 2026-12-04).
+  const py = String(+nowYear - 1), pc = target.slice(0, 4) === py ? priorYearCaptures(raw) : null;
+  const inPy = !!pc && Object.values(pc.wehago_journal?.parts ?? {}).some((p) => (p.rows as RawRow[]).some((r) => normDate(r.da_date)?.startsWith(py)));   // 장부 정리는 한 번만(여기선 날짜만 봄)
+  if (!pc || !inPy) return opts.until ? null : cur;
   const pm = buildOwnYear(pc, today, { ...opts, until: opts.until ?? endOfMonth(target) });
   if (!pm || opts.until || !cur) return pm ?? cur;   // 지난 달을 고름(또는 올해 분개장이 아직 없음): 그 달 보고 그대로
   // 앞날 숫자는 본인 확인표와 같은 올해 모델에서(월간 모델은 해가 보고 달의 해라 작년 분개장을 못 읽는다).

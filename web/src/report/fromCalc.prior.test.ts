@@ -81,4 +81,9 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     const yr = renderCeoYear(buildOwn(jan, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model, st);
     expect(yr).toContain("2026년 연간 경영 보고");
   });
+  it("지난 달·작년을 골랐는데 그 해 자료(작년 분개장)가 없으면 0원 보고 대신 자료 없음", () => {
+    const { wehago_journal_prev: _p, ...noPrev } = jan;
+    expect(buildOwn(noPrev as Captures, "20270112", { minCash: null, focus: "month", until: "20261130" })).toBeNull();
+    expect(buildOwn(jan, "20270112", { minCash: null, focus: "month", until: "20251231" })).toBeNull();   // 2년 전 해
+  });
 });

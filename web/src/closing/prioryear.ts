@@ -2,7 +2,8 @@
 // 확장은 1월이 되면 올해 분개장만 새로 모으고 작년 것은 「작년 분개장」·「작년 말 시산표」로 둔다.
 // 그 둘로 작년을 한 번 더 결산해, 아직 안 낸 작년 법인세(3/31)·지방소득세(4/30)를 올해 납부 일정에 더한다.
 import type { Captures } from "../localstore";
-import { normalizeJournal, normDate, type RawRow } from "../calc/journal";
+import { normalizeJournal, normDate, type RawRow, type JournalLine } from "../calc/journal";
+import { interimLines } from "./schedule";
 import { readPair } from "../calc/money";
 import { groupOf, kindOf, naturalAmount } from "../calc/accounts";
 
@@ -43,8 +44,31 @@ export function priorOpeningRows(prevTrial: RawRow[], prevJournal: RawRow[], asO
   return out;
 }
 
+/**
+ * 올해 장부에서 낸 작년 세금(미지급세금 261 차변, 1/1~5/31, 오늘까지)을 법인세·지방소득세로 가른다(서로 넘기지 않음).
+ * 작년 8~9월 중간예납(136) 거래처(세무서)가 있으면 거래처로(corpTaxPaid 와 같은 방법), 없으면 날짜로(3/31까지 법인세, 그 뒤 지방소득세).
+ */
+export function priorTaxPaid(year: number, cur: readonly JournalLine[], prev: readonly JournalLine[], today: string): { corp: number; local: number } {
+  const office = new Set(interimLines(year - 1, [...prev]).map((l) => l.tradeCode).filter(Boolean));
+  const out = { corp: 0, local: 0 };
+  for (const l of cur) {
+    if (!l.account.startsWith("261") || l.debit <= 0 || l.date < `${year}0101` || l.date > `${year}0531` || l.date > today) continue;
+    const corp = office.size ? office.has(l.tradeCode) : l.date <= `${year}0331`;
+    out[corp ? "corp" : "local"] += l.debit;
+  }
+  return out;
+}
+
+// 같은 모은 자료면 같은 작년 자료(객체)를 돌려준다 — 뒤 계산의 메모(WeakMap)가 맞게(검토 2026-12-04).
+const priorMemo = new WeakMap<Captures, Captures | null>();
 /** 작년 분개장이 있으면 작년을 「올해」로 본 자료. 없으면 null. 나머지 자료(인트라넷 등)는 그대로 둔다. */
 export function priorYearCaptures(c: Captures): Captures | null {
+  if (priorMemo.has(c)) return priorMemo.get(c)!;
+  const out = priorYearOnce(c);
+  priorMemo.set(c, out);
+  return out;
+}
+function priorYearOnce(c: Captures): Captures | null {
   const pj = rowsOf(c, "wehago_journal_prev");
   if (!pj.length) return null;
   const tp = first(c, "wehago_trial_balance_prev");

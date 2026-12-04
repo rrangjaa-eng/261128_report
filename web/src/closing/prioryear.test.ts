@@ -31,11 +31,21 @@ describe("1~5월: 작년 법인세·지방소득세 납부를 예상에서 빠�
     expect(m).not.toBeNull();
     expect(ids(m)).toEqual(expect.arrayContaining(["tax:corp:final:2026", "tax:corp:local:2026"]));
   });
-  it("올해 장부에 미지급세금(261)을 낸 전표가 있으면 그만큼 낸 것으로 본다(법인세 먼저)", () => {
-    const paid = [...cur2027, j("20270330", "9", "26100", "미지급세금", final.amount, 0), j("20270330", "9", "10300", "보통예금", 0, final.amount)];
-    const m = buildClosing(jan(paid), {}, "20270405")!;
+  it("3월에 법인세를 다 내면 법인세만 낸 것으로(남는 돈을 지방소득세로 넘기지 않음)", () => {
+    const paid = [...cur2027, j("20270325", "9", "26100", "미지급세금", final.amount + 5_000_000, 0), j("20270325", "9", "10300", "보통예금", 0, final.amount + 5_000_000)];
+    const m = buildClosing(jan(paid), {}, "20270328")!;
     expect(ids(m)).not.toContain("tax:corp:final:2026");
-    expect(ids(m)).toContain("tax:corp:local:2026");
+    expect(m.schedule.find((x) => x.id === "tax:corp:local:2026")).toMatchObject({ paid: false, amount: dec.schedule.find((x) => x.id === "tax:corp:local:2026")!.amount });
+  });
+  it("법인세를 일부만 냈으면 남은 만큼만 예상에", () => {
+    const paid = [...cur2027, j("20270320", "9", "26100", "미지급세금", 30_000_000, 0), j("20270320", "9", "10300", "보통예금", 0, 30_000_000)];
+    const m = buildClosing(jan(paid), {}, "20270322")!;
+    expect(m.schedule.find((x) => x.id === "tax:corp:final:2026")).toMatchObject({ paid: false, amount: final.amount - 30_000_000 });
+  });
+  it("4월에 낸 지방소득세는 3/31이 지난 법인세에 먹히지 않는다", () => {
+    const loc = dec.schedule.find((x) => x.id === "tax:corp:local:2026")!.amount;
+    const paid = [...cur2027, j("20270420", "9", "26100", "미지급세금", loc, 0), j("20270420", "9", "10300", "보통예금", 0, loc)];
+    expect(ids(buildClosing(jan(paid), {}, "20270425")!)).not.toContain("tax:corp:local:2026");
   });
   it("6월부터는 더하지 않는다", () => {
     const m = buildClosing(jan(cur2027), {}, "20270610")!;
@@ -49,5 +59,29 @@ describe("작년 초기이월 = 작년 시산표 − 작년 분개장", () => {
     const trial = [{ cd_acctit: "10300", nm_acctit: "보통예금", llp: 900, rrp: 0 }];
     const journal = [j("20260110", "1", "10300", "보통예금", 0, 100), j("20261220", "2", "10300", "보통예금", 0, 50)];
     expect(priorOpeningRows(trial, journal, "20261204")).toEqual([{ cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 1000 }]);
+  });
+});
+
+describe("작년 세금 납부 가르기·작년 자료 메모", () => {
+  const L = (date: string, debit: number, tradeCode = "") => ({ date, account: "26100", debit, credit: 0, tradeCode }) as never;
+  it("작년 중간예납 거래처(세무서)가 있으면 거래처로, 없으면 날짜로 가른다", async () => {
+    const { priorTaxPaid } = await import("./prioryear");
+    expect(priorTaxPaid(2027, [L("20270320", 10), L("20270415", 3), L("20270610", 99)], [], "20270630")).toEqual({ corp: 10, local: 3 });
+    const prev = [{ date: "20260831", account: "13600", debit: 5_000_000, credit: 0, tradeCode: "T1" }] as never[];
+    expect(priorTaxPaid(2027, [L("20270420", 10, "T1"), L("20270320", 3, "C9")], prev, "20270630")).toEqual({ corp: 10, local: 3 });
+    expect(priorTaxPaid(2027, [L("20270320", 10)], [], "20270310")).toEqual({ corp: 0, local: 0 });   // 오늘 뒤 전표는 아직
+  });
+  it("같은 모은 자료면 같은 작년 자료 객체(뒤 계산 메모가 맞게)", async () => {
+    const { priorYearCaptures } = await import("./prioryear");
+    const c = jan(cur2027);
+    expect(priorYearCaptures(c)).toBe(priorYearCaptures(c));
+  });
+  it("초기이월 부호: 부채·자본은 대변 잔액을 양수로, 시산표가 없으면 빈 목록", async () => {
+    const { priorOpeningRows } = await import("./prioryear");
+    const trial = [{ cd_acctit: "25100", nm_acctit: "외상매입금", llp: 0, rrp: 300 }, { cd_acctit: "33100", nm_acctit: "자본금", llp: 0, rrp: 1000 }];
+    const journal = [j("20260301", "1", "25100", "외상매입금", 0, 100), j("20260301", "1", "10300", "보통예금", 100, 0)];
+    expect(priorOpeningRows(trial, journal, "20261231")).toEqual(expect.arrayContaining([
+      { cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 200 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 1000 }]));
+    expect(priorOpeningRows([], journal)).toEqual([]);
   });
 });

@@ -11,7 +11,7 @@ import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxA
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
 import { corpTaxSchedule, corpTaxPaid } from "./schedule";
-import { priorYearCaptures, PRIOR_UNTIL_MONTH } from "./prioryear";
+import { priorYearCaptures, priorTaxPaid, PRIOR_UNTIL_MONTH } from "./prioryear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
 export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
@@ -161,18 +161,15 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const prior = buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext);
   if (!own) return prior;   // 올해 분개장이 아직 비어 있음(1월 초): 작년으로 계산
   if (!prior || prior.st.year !== py) return own;
-  // 올해 장부에서 이미 낸 미지급세금(261 차변, 1월 1일~오늘)만큼 작년 법인세부터 낸 것으로 본다.
-  let paidSum = normalizeJournal(Object.values(c.wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines
-    .filter((l) => l.account.startsWith("261") && l.debit > 0 && l.date >= `${cy}0101` && l.date <= today).reduce((a, l) => a + l.debit, 0);
-  const due = prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((x) => {
-      if (x.paid) { paidSum = Math.max(0, paidSum - x.amount); return x; }   // 날짜가 지나 낸 것으로 본 것도 낸 전표를 먼저 차지한다
-      if (paidSum >= x.amount - 0.5) { paidSum -= x.amount; return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 낸 것으로 봄` }; }
-      const left = Math.max(0, x.amount - paidSum), part = paidSum;
-      paidSum = 0;
-      return part > 0 ? { ...x, amount: Math.round(left), how: `${x.how}. 올해 장부에서 이미 낸 ${Math.round(part).toLocaleString("ko-KR")}원을 뺌` } : x;
-    });
+  // 올해 장부에서 이미 낸 작년 세금(261 차변)을 법인세·지방소득세로 갈라 낸 것으로 본다(검토 2026-12-04: 서로 넘기지 않음).
+  const rows = (k: "wehago_journal" | "wehago_journal_prev") => normalizeJournal(Object.values(c[k]?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines;
+  const paid = priorTaxPaid(cy, rows("wehago_journal"), rows("wehago_journal_prev"), today);
+  const due = prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
+    const got = x.id.includes(":final:") ? paid.corp : paid.local;
+    if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 낸 것으로 봄` };
+    if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
+    return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 이미 낸 ${Math.round(got).toLocaleString("ko-KR")}원을 뺌` };
+  });
   return { ...own, schedule: [...due, ...own.schedule.filter((x) => !due.some((d) => d.id === x.id))] };
 }
 

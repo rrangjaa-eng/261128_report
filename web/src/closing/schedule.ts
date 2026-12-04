@@ -10,7 +10,7 @@ const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const MIN_INTERIM = 500_000;
 
 /** 그해 8~9월 선납세금(136) 차변 가운데 중간예납(한 줄 500,000원 이상). 이자 원천징수처럼 작은 줄은 뺀다. */
-const interimLines = (year: number, lines: JournalLine[]) =>
+export const interimLines = (year: number, lines: JournalLine[]) =>
   lines.filter((l) => l.account.startsWith("136") && l.date >= `${year}0801` && l.date <= `${year}0930` && l.debit >= MIN_INTERIM);
 
 export interface PaidTax {
