@@ -52,17 +52,19 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
 export const rate = (revenue: Won, cost: Won): number | null => (revenue ? ((revenue - cost) / revenue) * 100 : null);
 
 /** 예산 계산(옛 프로그램 규칙):
- *  남은 예산 = 실행가 − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
+ *  남은 예산 = 예산(max(실행가, 사전견적 × 원가율)) − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
  */
 /** 예산(실행가)이 있는 프로젝트인지. 예산은 앞으로 나갈 돈을 어림잡는 값일 뿐이라 넘어도 문제로 보지 않는다(2026-12-01 사용자). */
-export const hasBudget = (p: Project) => p.planCost > 0;
+export const hasBudget = (p: Project) => budgetOf(p) > 0;
+/** 예산 = max(실행가, 사전견적 × 원가율)(사용자 2026-12-04). 실행가는 쓸 때마다 늘어 미리 보는 예산으로 모자라다. */
+export const budgetOf = (p: Project): Won => Math.max(p.planCost, p.estBudget ?? 0);
 
 export function projectBudget(p: Project) {
   const spent = p.actualCost + (p.prior?.cost ?? 0);   // 작년에 쓴 돈도 같은 예산에서 나간 것
   const committed = spent + p.requested;
   return {
     committed,
-    remain: p.done ? 0 : Math.max(0, p.planCost - committed),
+    remain: p.done || p.leadDone ? 0 : Math.max(0, budgetOf(p) - committed),
     /** 장부 원가(올해 + 작년 몫). 프로젝트 원가는 원장으로만 잰다(사용자 원칙 2026-11-30). */
     spent,
   };

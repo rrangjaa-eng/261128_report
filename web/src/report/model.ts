@@ -94,6 +94,10 @@ export interface Profit { month: ProfitPeriod; ytd: ProfitPeriod; depreciationYe
 export interface Project {
   id: string; name: string; teamId: string; client: string;
   planRevenue: Won; planCost: Won;
+  /** 사전견적 × 원가율(사용자 2026-12-04, 예전 프로그램 방식). 예산 = max(실행가 planCost, 이것). 없으면 실행가만. estHow: 계산식. */
+  estBudget?: Won | null; estHow?: string;
+  /** 인트라넷 팀장 승인까지 끝남: 남은 예산을 예상 출금에 넣지 않는다(사용자 2026-12-04). */
+  leadDone?: boolean;
   actualRevenue: Won; actualCost: Won;
   requested: Won; done: boolean;
   /** 해를 넘긴 프로젝트의 작년 매출·원가(작년 분개장이 있을 때만). 올해 숫자에는 안 들어 있고, 예산·수익률에는 더한다. */

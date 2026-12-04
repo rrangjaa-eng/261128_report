@@ -1,4 +1,11 @@
 // 프로젝트 예산: 남은 예산, 그 지급 예정(예상 일정).
+// 팀장 승인까지 끝난 프로젝트의 남은 예산은 예상 출금에 넣지 않는다(사용자 2026-12-04). 장부에 없는 지급 요청은 그대로 넣는다.
+// 예산(사용자 결정 2026-12-04, 예전 프로그램 방식 + 실행가 큰 쪽): 실행가는 쓸 때마다 늘어(실제: 4일 새 10건 늘고 줄어든 건 0, 행사 전 프로젝트는 실행가 ÷ 견적 중앙값 13%)
+//   앞으로 나갈 원가를 미리 보기에 모자라므로, 예산 = max(실행가, 사전견적 × 원가율).
+//   - 행사가 이미 지난 프로젝트(행사일 < 기준일)는 실행가만 쓴다(사용자 2026-12-04, 지난 행사는 실행가가 거의 다 적혀 있음).
+//   - 사전견적 칸이 비었거나 못 읽으면 견적금액.
+//   - 원가율 = 1 − 그 팀(장부 부서 코드) 목표 수익률(본인이 넣은 값) → 없으면 그 팀의 끝난 프로젝트 장부 원가 ÷ 장부 매출(3개 이상)
+//     → 없으면 회사 전체 끝난 프로젝트 같은 비율 → 없으면 70%(예전 프로그램 기본값).
 // 예상 지급은 확정 잔액에 더하지 않고 '예상'으로 따로 둔다(전망의 expected).
 // 가정(옛 CEO_REPORT calc.py D-54 따름, 새 자료로 확인 전):
 // - 쓴 돈 = 분개장 프로젝트 원가(공급가). 요청 = 장부에 아직 없는 지급 요청 금액 ÷ 1.1(부가세 포함으로 보고 공급가로).
@@ -15,7 +22,7 @@
 import { projectCode, type JournalLine } from "./journal";
 import { inGroup, isCost } from "./accounts";
 import { voucherKey } from "./keys";
-import type { Project, ProjectResults } from "./projects";
+import type { Project, ProjectResult, ProjectResults } from "./projects";
 import type { CashEvent } from "./cashflow";
 import { addDays, addMonths, endOfMonth, monthOf } from "./util";
 import type { PayTiming } from "./paytiming";
@@ -66,11 +73,51 @@ export function budgetDueDates(eventDate: string | null, amount: number, asOf: s
   return days.map((date, i) => ({ date, amount: i === days.length - 1 ? amount - each * (days.length - 1) : each })).filter((d) => d.amount > 0);
 }
 
+export const DEFAULT_COST_RATE = 0.7;
+const MIN_TEAM_DONE = 3;
+export interface CostRate { rate: number; from: "팀 목표" | "팀 실제" | "회사 실제" | "기본"; basis: string }
+
+/** 프로젝트 원가율 고르기. goalRate: 장부 부서 코드 → 목표 수익률(%, 본인이 넣은 값, 없으면 null). 끝난 프로젝트 = 관리팀·대표 승인 또는 예전 인트라넷. */
+export function costRates(res: ProjectResults, projects: Project[], goalRate?: (teamCode: string) => number | null): (r: ProjectResult) => CostRate {
+  const byCode = new Map(projects.map((p) => [p.code, p]));
+  const team = new Map<string, { rev: number; cost: number; n: number }>();
+  let rev = 0, cost = 0, n = 0;
+  for (const r of res.projects) {
+    const p = byCode.get(r.code);
+    const done = p ? p.mgmtApproved || p.ceoApproved : !!r.old;
+    if (!done || r.whole.revenue <= 0 || r.whole.cost <= 0) continue;
+    rev += r.whole.revenue; cost += r.whole.cost; n++;
+    if (r.teamCode) { const t = team.get(r.teamCode) ?? { rev: 0, cost: 0, n: 0 }; t.rev += r.whole.revenue; t.cost += r.whole.cost; t.n++; team.set(r.teamCode, t); }
+  }
+  const clamp = (x: number) => Math.min(1, Math.max(0, x));
+  const pc = (x: number) => `${Math.round(x * 1000) / 10}%`;
+  return (r) => {
+    const g = r.teamCode ? goalRate?.(r.teamCode) ?? null : null;
+    if (g !== null && g >= 0 && g < 100) { const rate = clamp(1 - g / 100); return { rate, from: "팀 목표", basis: `원가율 ${pc(rate)} = 1 − 이 팀 목표 수익률 ${g}%` }; }
+    const t = r.teamCode ? team.get(r.teamCode) : undefined;
+    if (t && t.n >= MIN_TEAM_DONE) { const rate = clamp(t.cost / t.rev); return { rate, from: "팀 실제", basis: `원가율 ${pc(rate)} = 이 팀 끝난 프로젝트 ${t.n}개의 장부 원가 ÷ 장부 매출` }; }
+    if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pc(rate)} = 회사 전체 끝난 프로젝트 ${n}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 끝난 프로젝트가 ${t?.n ?? 0}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
+    return { rate: DEFAULT_COST_RATE, from: "기본", basis: `원가율 70%(끝난 프로젝트 장부 자료가 없어 예전 프로그램 기본값)` };
+  };
+}
+
 export interface BudgetRow {
   code: string; name: string; closed: boolean;
-  budget: number | null; spent: number; requested: number;
-  /** 실행가 − 쓴 돈 − 요청. 실행가가 없거나 금액 모르는 요청이 있으면 null. */
+  /** 예산 = max(실행가, 사전견적 × 원가율). 둘 다 없으면 null. */
+  budget: number | null;
+  /** 인트라넷 실행가(원문). */
+  exec: number | null;
+  /** 사전견적 × 원가율(사전견적이 없으면 견적금액). 견적이 없으면 null. */
+  est: number | null; estFrom: "사전견적" | "견적금액" | null; costRate: CostRate;
+  /** 팀장 승인까지 끝남(남은 예산을 예상 출금에 넣지 않음). */
+  leadDone: boolean;
+  /** est 를 예산에 썼는지(행사일이 기준일 이후·당일이거나 모를 때만). */
+  estUsed: boolean;
+  spent: number; requested: number;
+  /** 예산 − 쓴 돈 − 요청. 예산이 없거나 금액 모르는 요청이 있으면 null. */
   remain: number | null;
+  /** 실행가 − 쓴 돈 − 요청(결산·세금 남은 달 원가 「실행가」 기준에서 씀). */
+  remainExec: number | null;
   /** 지급 예정 현금(남은 예산 × (1 + 부가세 비율)). 끝났거나 남은 예산이 0 이하·모르면 null. */
   cash: number | null;
   /** 쓴 부가세 비율과 근거. */
@@ -81,11 +128,12 @@ export interface BudgetRow {
   reason: string;
 }
 
-export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null }; timing?: PayTiming } = {}): {
+export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: string, opts: { covered?: Iterable<string>; vat?: { byCode: Map<string, number>; company: number | null }; timing?: PayTiming; goalRate?: (teamCode: string) => number | null } = {}): {
   projects: BudgetRow[]; events: CashEvent[]; undated: string[];
   totals: { remain: number | null; remainUnknown: number; cash: number; requestCash: number };
 } {
   const covered = new Set(opts.covered ?? []);
+  const rateOf = costRates(res, projects, opts.goalRate);
   const byCode = new Map(projects.map((p) => [p.code, p]));
   const unknown = new Set(res.unreadablePayments.map((u) => projectCode(u.row.행사명)).filter((c): c is string => !!c));
   const rows: BudgetRow[] = [];
@@ -100,11 +148,20 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const spent = r.whole.cost, requested = Math.round(r.pending.amount / (1 + VAT));
     const committed = spent + requested;
     const amountUnknown = unknown.has(r.code);
-    const remain = amountUnknown || p.budget === null ? null : p.budget - committed;
+    const costRate = rateOf(r);
+    const [base, estFrom] = p.pre !== null && p.pre > 0 ? [p.pre, "사전견적" as const] : p.quote !== null && p.quote > 0 && p.quoteFrom === "견적금액" ? [p.quote, "견적금액" as const] : [null, null];
+    const est = base === null ? null : Math.round(base * costRate.rate);
+    // 행사가 지난 프로젝트는 실행가만(사용자 2026-12-04): 실제 행사 지난 26건은 장부 원가가 견적의 56%로 끝나 가는데 원가율 72%로 잡으면 없는 출금이 생겼음.
+    const estUsed = est !== null && (p.eventDate === null || p.eventDate >= asOf);
+    const budget = p.budget === null && !estUsed ? null : Math.max(p.budget ?? 0, estUsed ? est! : 0);
+    const remain = amountUnknown || budget === null ? null : budget - committed;
+    const remainExec = amountUnknown || p.budget === null ? null : p.budget - committed;
     const pv = opts.vat?.byCode.get(r.code);
     const vatBasis: BudgetRow["vatBasis"] = pv !== undefined ? "project" : opts.vat?.company != null ? "company" : "default";
     const vatRate = pv ?? opts.vat?.company ?? VAT;
-    const cash = !closed && remain !== null && remain > 0 ? Math.round(remain * (1 + vatRate)) : null;
+    // 팀장 승인까지 끝난 프로젝트는 남은 예산을 예상 출금에 넣지 않는다(사용자 2026-12-04). 요청분은 그대로 넣는다.
+    const leadDone = p.leadDone;
+    const cash = !closed && !leadDone && remain !== null && remain > 0 ? Math.round(remain * (1 + vatRate)) : null;
     const due = cash === null ? [] : budgetDueDates(p.eventDate, cash, asOf);
     if (cash !== null && !due.length) undated.push(r.code);
     // 요청분: 끝난 프로젝트라도 요청한 돈은 나가야 하므로 넣는다.
@@ -132,14 +189,17 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
       events.push(ev);
     }
     const wonS = (v: number) => (Math.round(v) || 0).toLocaleString("ko-KR");
+    const estText = est === null ? "" : `${estFrom} ${wonS(base!)}원 × ${costRate.basis}`;
+    const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "행사가 지나 인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonS(est)}원보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonS(p.budget)}원보다 큼` : ""}`;
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", label: `[${r.code}] ${p.name} 남은 예산`, cat: "프로젝트 남은 예산",
-      how: `인트라넷 실행가 ${wonS(p.budget!)}원 − 장부 원가 ${wonS(spent)}원 − 장부에 없는 지급 요청 ${wonS(requested)}원(÷1.1) = 남은 예산 ${wonS(remain!)}원. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonS(cash!)}원${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 다음 달 마지막 금요일(지났으면 남은 금요일들).` }));
+      how: `예산 ${wonS(budget!)}원(${budgetText}) − 장부 원가 ${wonS(spent)}원 − 장부에 없는 지급 요청 ${wonS(requested)}원(÷1.1) = 남은 예산 ${wonS(remain!)}원. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonS(cash!)}원${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 다음 달 마지막 금요일(지났으면 남은 금요일들).` }));
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 모릅니다."
-      : p.budget === null ? "실행가가 없어 남은 예산을 모릅니다."
+      : budget === null ? "사전견적·실행가가 없어 남은 예산을 모릅니다."
       : closed ? "끝난 프로젝트라 지급 예정으로 잡지 않습니다."
+      : leadDone ? "팀장 승인까지 끝난 프로젝트라 남은 예산을 지급 예정으로 잡지 않습니다."
       : remain !== null && remain <= 0 ? "남은 예산이 0이라 지급 예정으로 잡지 않습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
-    rows.push({ code: r.code, name: p.name, closed, budget: p.budget, spent, requested, remain, cash, vatRate, vatBasis, due, requestCash, reason });
+    rows.push({ code: r.code, name: p.name, closed, budget, exec: p.budget, est, estFrom, costRate, estUsed, leadDone, spent, requested, remain, remainExec, cash, vatRate, vatBasis, due, requestCash, reason });
   }
   const known = rows.filter((r) => r.remain !== null);
   return {

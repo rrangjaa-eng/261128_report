@@ -65,7 +65,7 @@ export function remainingForecast(i: {
     if (!p.eventDate) { noDate++; continue; }
     if (p.eventDate > yearEnd || p.eventDate < oldest) continue;
     const requested = Math.round(r.pending.amount / VAT);
-    const budgetLeft = b && b.remain !== null ? Math.max(0, Math.round(b.remain)) : null;
+    const budgetLeft = b && b.remainExec !== null ? Math.max(0, Math.round(b.remainExec)) : null;   // 결산 남은 달 원가 「실행가」 기준은 실행가 그대로(예산 계산 바꿈과 따로, 2026-12-04)
     projects.push({ code: r.code, name: p.name, eventDate: p.eventDate, quote: p.quote, quoteFrom: p.quoteFrom ?? "견적금액", booked: Math.round(r.whole.revenue),
       revenue: Math.round(rest), requested, budgetLeft, cost: requested + (i.costBasis === "실행가" ? budgetLeft ?? 0 : 0) });
   }

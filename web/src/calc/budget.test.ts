@@ -133,3 +133,40 @@ describe("projectVatRates (남은 예산 부가세 = 그 프로젝트 실제 매
     expect(r.projects.find((p) => p.code === "P9")).toMatchObject({ remain: 1_000, cash: 1_080, vatBasis: "company" });
   });
 });
+
+describe("예산 = max(실행가, 사전견적 × 원가율) (사용자 2026-12-04, 예전 프로그램 방식)", () => {
+  const projects = parseProjects([
+    { 행사명: "[A]행사 전", 행사일: "2026-12-20", 사전견적: "1,000", 실행가: "100" },
+    { 행사명: "[B]실행가 큼", 행사일: "2026-12-20", 사전견적: "1,000", 실행가: "900" },
+    { 행사명: "[C]끝남1", 행사일: "2026-10-01", 사전견적: "100", 관리팀: "승인" },
+    { 행사명: "[D]견적금액만", 행사일: "2026-12-20", 견적금액: "1,000" },
+  ]).items;
+  const lines = [L("20261001", "1", "40100", 0, 100, "C"), L("20261001", "2", "45100", 60, 0, "C")];
+  const res = projectResults(lines, projects, [], "20261130");
+  it("원가율: 팀 목표 → 끝난 프로젝트 장부 원가율(회사) → 70%", () => {
+    const r = budgetOutlook(res, projects, "20261130");
+    const at = (c: string) => r.projects.find((p) => p.code === c)!;
+    expect(at("A")).toMatchObject({ exec: 100, est: 600, budget: 600, remain: 600, remainExec: 100, estFrom: "사전견적" });   // 회사 실제 60%
+    expect(at("A").costRate.from).toBe("회사 실제");
+    expect(at("B")).toMatchObject({ budget: 900 });   // 실행가가 크면 실행가
+    expect(at("D")).toMatchObject({ est: 600, estFrom: "견적금액", budget: 600 });
+    const none = budgetOutlook(projectResults([], projects, [], "20261130"), projects, "20261130");
+    expect(none.projects.find((p) => p.code === "A")).toMatchObject({ est: 700, budget: 700 });   // 자료 없으면 70%
+    expect(r.events.find((e) => e.id === "budget:A")!.how).toContain("사전견적 1,000원 × 원가율 60%");
+  });
+  it("팀 목표 수익률이 있으면 1 − 목표", () => {
+    const res2 = projectResults([...lines, { ...L("20261101", "3", "45100", 1, 0, "A"), deptCode: "D1", deptName: "1팀" }], projects, [], "20261130");
+    expect(res2.projects.find((p) => p.code === "A")!.teamCode).toBe("D1");
+    const r = budgetOutlook(res2, projects, "20261130", { goalRate: (c) => (c === "D1" ? 25 : null) });
+    expect(r.projects.find((p) => p.code === "A")).toMatchObject({ est: 750 });
+    expect(r.projects.find((p) => p.code === "A")!.costRate.from).toBe("팀 목표");
+  });
+});
+
+describe("행사가 지난 프로젝트는 실행가만(사용자 2026-12-04)", () => {
+  it("행사일 < 기준일이면 사전견적 × 원가율을 쓰지 않음", () => {
+    const projects = parseProjects([{ 행사명: "[E]지난 행사", 행사일: "2026-11-01", 사전견적: "1,000", 실행가: "500" }]).items;
+    const r = budgetOutlook(projectResults([], projects, [], "20261130"), projects, "20261130");
+    expect(r.projects[0]).toMatchObject({ est: 700, estUsed: false, budget: 500, remain: 500 });
+  });
+});
