@@ -33,7 +33,7 @@
 .kdoc .grid td.n { white-space: nowrap; text-align: right; }
 .kdoc .grid th.n { width: 13%; white-space: nowrap; }
 .kdoc .grid thead th.n { text-align: center; }
-.kdoc .grid tfoot th, .kdoc .grid tfoot td { border-top: 1.5px solid #000; border-bottom: 0; background: none; }
+.kdoc .grid tfoot th, .kdoc .grid tfoot td { border-top: 1.5px solid #000; border-bottom: 0 var(--line); background: none; }
 .kdoc .grid td.pno-c { width: 1%; white-space: nowrap; text-align: center; color: #333; font-size: 13px; }
 .kdoc a.ref { color: inherit; text-decoration: underline dotted #aaa; text-underline-offset: 3px; }
 /* ※ 설명: 표 바로 아래 작게, 둘째 줄부터 들여쓰기 */
@@ -61,26 +61,26 @@
   /* 문서 정보: 이름 | 값 두 칸으로 쌓기 */
   .kdoc-info, .kdoc-info tbody { display: block; }
   .kdoc-info tr { display: grid; grid-template-columns: 76px 1fr; }
-  .kdoc-info th, .kdoc-info td { width: auto !important; font-size: 13px; padding: 5px 8px; margin: 0 0 -1px -1px; }
+  .kdoc-info th, .kdoc-info td { width: auto; font-size: 13px; padding: 5px 8px; margin: 0 0 -1px -1px; }
   /* 보고 요약: 줄마다 [확인할 것 ……… 금액] / 판단 / 까닭 */
   .gist-sec.gist-box { padding: 12px 12px 10px; margin-top: 16px; }
   .gist-box table.grid thead { display: none; }
   .gist-box table.grid, .gist-box table.grid tbody { display: block; border-bottom: 0; }
   .gist-box table.grid tr { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
   .gist-box table.grid tr:last-child { border-bottom: 1.5px solid #000; }
-  .gist-box .grid td { border: 0 !important; padding: 0 !important; width: auto !important; }
+  .gist-box .grid td { border: 0; padding: 0; width: auto; }
   .gist-box .grid td.q { grid-column: 1; grid-row: 1; font-size: 14px; }
   .gist-box .grid td.n { grid-column: 2; grid-row: 1 / span 2; font-size: 16px; }
   .gist-box .grid td.a { grid-column: 1; grid-row: 2; }
   .gist-box .grid td:not(.q):not(.a):not(.n) { grid-column: 1 / -1; }
   /* 넓은 표(4칸 이상): 줄마다 한 덩이. 첫 칸이 줄 이름, 마지막 금액은 오른쪽 위, 나머지는 「칸 이름 값」 */
   .kdoc .sub-item > .tw, .kdoc .sub-item > .remark, .kdoc .sub-item > .chart { margin-left: 0; }
-  .kdoc table.grid.stack { min-width: 0 !important; }
+  .kdoc table.grid.stack { min-width: 0; }
   .kdoc table.grid.stack > thead { display: none; }
   .kdoc table.grid.stack, .kdoc table.grid.stack > tbody, .kdoc table.grid.stack > tfoot { display: block; }
   .kdoc table.grid.stack > tbody > tr { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; padding: 8px 2px; border-bottom: 1px solid var(--rule); }
   .kdoc table.grid.stack > tbody > tr:last-child { border-bottom: 0; }
-  .kdoc table.grid.stack > tbody > tr > td { border: 0 !important; padding: 0 !important; width: auto !important; min-width: 0 !important; white-space: normal; text-align: left; font-size: 13px; grid-column: 1; }
+  .kdoc table.grid.stack > tbody > tr > td { border: 0; padding: 0; width: auto; min-width: 0; white-space: normal; text-align: left; font-size: 13px; grid-column: 1; }
   .kdoc table.grid.stack > tbody > tr > td:first-child { font-weight: 700; font-size: 14px; }
   .kdoc table.grid.stack > tbody > tr > td.n { text-align: left; }
   .kdoc table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1; text-align: right; font-size: 14.5px; font-weight: 700; }
@@ -90,11 +90,11 @@
   .kdoc table.grid.stack.teamop > tbody > tr:not(.nonop) > td.key { grid-column: 1; grid-row: auto; text-align: left; font-size: 13px; font-weight: 400; }
   .kdoc table.grid.stack.teamop > tbody > tr:not(.nonop) > td.key[data-l]::before { content: attr(data-l); }
   .kdoc table.grid.stack.teamop > tbody > tr:not(.nonop) > td:nth-child(7) { grid-column: 2; grid-row: 1; text-align: right; font-size: 14.5px; }
-  .kdoc table.grid.stack.teamop > tbody > tr.nonop > td::before { content: none !important; }
+  .kdoc table.grid.stack.teamop > tbody > tr.nonop > td::before { content: none; }
   .kdoc table.grid.stack > tbody > tr > td.pno-c { grid-row: auto; text-align: left; color: var(--muted); }
   .kdoc table.grid.stack > tbody > tr > td:empty { display: none; }
   .kdoc table.grid.stack > tfoot > tr { display: flex; justify-content: space-between; gap: 10px; padding: 8px 2px; border-top: 1.5px solid #000; }
-  .kdoc table.grid.stack > tfoot > tr > th, .kdoc table.grid.stack > tfoot > tr > td { border: 0 !important; padding: 0 !important; }
+  .kdoc table.grid.stack > tfoot > tr > th, .kdoc table.grid.stack > tfoot > tr > td { border: 0; padding: 0; }
   /* 3칸 이하 표는 그대로, 글씨만 */
   .kdoc .grid th, .kdoc .grid td { padding: 6px 6px; font-size: 13.5px; }
   .kdoc .grid { min-width: 0; }

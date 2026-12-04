@@ -54,7 +54,7 @@
   .cstep[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
   .cstep[aria-pressed="true"] .cstep-t b { font-weight: 800; }
   .cstep[aria-pressed="true"] .cstep-n { background: var(--ink); color: #fff; border-color: var(--ink); }
-  .cstep[aria-pressed="true"] small { color: var(--muted) !important; }
+  .cstep[aria-pressed="true"] small { color: var(--muted); }
 
   /* 숫자 줄 */
   .figs { border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--rule); }

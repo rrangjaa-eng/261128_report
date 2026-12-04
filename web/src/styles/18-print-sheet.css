@@ -1,7 +1,7 @@
 /* 종이 한 장 인쇄(closing/printsheet.ts): 화면에는 보이지 않고, 인쇄하는 동안만 이 판만 남긴다. 배당 설명 한 장(divprint.ts). */
 #print-sheet { display: none; }
 @media print {
-  body.print-sheet-on { height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff; }
+  body.print-sheet-on { height: auto; min-height: 0; overflow: visible; background: #fff; }
   body.print-sheet-on > :not(#print-sheet) { display: none !important; }
   body.print-sheet-on > #print-sheet { display: block; }
   .kdoc.div-sheet { max-width: none; font-size: 11px; line-height: 1.45; color: #000; }
@@ -23,5 +23,8 @@
   .kdoc.div-sheet .ds-list { margin: 2px 0; padding-left: 1.3em; }
   .kdoc.div-sheet .ds-list li { margin: 1px 0; }
   .kdoc.div-sheet .remark { font-size: 10px; margin: 2px 0 0; }
+  /* 문서 정보 이름 칸·보고 요약 칸은 보고서(12)의 인쇄 여백을 그대로 쓴다 */
+  .kdoc.div-sheet .kdoc-info th { padding-left: 0; }
+  .kdoc.div-sheet .gist-box .grid td { padding: 10px 14px; }
   .kdoc.div-sheet .note { font-size: 10px; margin: 8px 0 0; padding-top: 4px; }
 }

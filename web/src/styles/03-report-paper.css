@@ -114,7 +114,6 @@ a.ref:hover { text-decoration-style: solid; }
 .kdoc a.ref { text-decoration-color: #999; }
 .kdoc-top { display: flex; justify-content: flex-end; margin-top: 8px; }
 .kdoc table.approve { margin: 0; }
-.kdoc .approve th, .kdoc .approve td { border-color: #000; }
 .kdoc-title { text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 0.04em; margin: 18px 0 14px; padding-bottom: 10px; border-bottom: 3px double #000; }
 .kdoc table { margin: 0; font-size: 14px; }
 table.kdoc-info { width: 100%; border-collapse: collapse; }
@@ -186,7 +185,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .grid td.a { line-height: 1.5; }
 .grid tr.strong td.a { font-weight: 400; }
 .kdoc .end-only, .kdoc .note, .kdoc .attach { break-before: avoid; }
-@media print { html, body, main, #report-view { margin-bottom: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; height: auto !important; } .kdoc { margin-bottom: 0; padding-bottom: 0; } .kdoc .end-only { margin-bottom: 0; } }
+@media print { html, body, main, #report-view { margin-bottom: 0; padding-bottom: 0; min-height: 0; height: auto; } .kdoc { margin-bottom: 0; padding-bottom: 0; } .kdoc .end-only { margin-bottom: 0; } }
 
 
 /* 팀별 영업이익 표(가로 10칸): 굵게는 영업이익·1인당 영업이익·세전 이익(<b>)만, 합계 줄은 위 선, 본부 자체 비용은 흐리게. 사용자 2026-12-02 */

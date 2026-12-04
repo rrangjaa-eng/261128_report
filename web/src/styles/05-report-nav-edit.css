@@ -11,8 +11,7 @@
 @media (max-width: 600px) { .report-doc { padding: 16px 12px; } .report-nav a { padding: 0 10px; } }
 @media print {
   .bar, .report-nav, .report-miss { display: none !important; }
-  main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
-  body { background: #fff !important; }
+  body { background: #fff; }
   .report-doc { border: 0; padding: 0; border-radius: 0; }
 }
 
