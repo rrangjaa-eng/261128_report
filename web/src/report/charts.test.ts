@@ -35,3 +35,18 @@ describe("눈금 글자", () => {
     expect(tickLabels([0, 100_000_000, 200_000_000])).toEqual(["0", "1억", "2억"]);
   });
 });
+
+describe("lineChart x 글씨", () => {
+  it("끝 글씨와 바로 앞 정기 글씨가 겹치면 앞 것을 뺀다(12/26·12/27)", async () => {
+    const { lineChart } = await import("./charts");
+    const x = Array.from({ length: 23 }, (_, i) => `12/${5 + i}`);   // 12/5 ~ 12/27, 7일마다 → 12/5·12/12·12/19·12/26 + 끝 12/27
+    const svg = lineChart({ label: "t", x, xEvery: 7, series: [{ label: "a", values: x.map(() => 1) }] });
+    expect(svg).toContain(">12/27<"); expect(svg).toContain(">12/19<"); expect(svg).not.toContain(">12/26<");
+  });
+  it("떨어져 있으면 둘 다 보인다", async () => {
+    const { lineChart } = await import("./charts");
+    const x = Array.from({ length: 28 }, (_, i) => `d${i}`);
+    const svg = lineChart({ label: "t", x, xEvery: 7, series: [{ label: "a", values: x.map(() => 1) }] });
+    expect(svg).toContain(">d21<"); expect(svg).toContain(">d27<");
+  });
+});
