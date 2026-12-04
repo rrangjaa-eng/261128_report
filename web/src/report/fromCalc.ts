@@ -315,7 +315,7 @@ export function buildOwn(raw: Captures, today: string, opts: { minCash: number |
   const overdue: ReportModel["overdue"] = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
     arEvidence(id, openEv.get(e.id), e.amount);
-    return { id, key: keyOfAr(e.id), client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, ""), amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
+    return { id, key: keyOfAr(e.id), client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, "").replace(/^.* · /, ""),   /* 자금항목 머리말(「외상대금 회수 · 」)은 떼고 거래처만(사용자 2026-12-04) */ amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
   });
   for (const x of inflow.stale) {
     const id = rid(x.id), due = addDays(x.date, x.limit);
