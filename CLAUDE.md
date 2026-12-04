@@ -18,6 +18,7 @@
 | `extension/` | 크롬 확장. 위하고·인트라넷 자료는 확장에서만 온다(읽기 전용). |
 | `server/` | Node 서버. 화면(`dist/`) 제공, 본인 확인(IAP), 버킷 저장(`/api/save`·`/api/worklog`·`/api/accounts`). |
 | `scripts/read-cloud-data.sh` | 버킷 백업을 읽는다(읽기 전용 계정). |
+| `docs/design/STANDARD.md` | 디자인 기준 한 쪽(색·글자·화면 틀·표·인쇄·CSS 쓰는 법). 화면을 만들거나 고칠 때는 이 기준만 쓴다. |
 | `docs/design/checks` | 화면별 점검표. |
 
 모은 자료는 본인 GCP 버킷에도 백업된다.
