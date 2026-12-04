@@ -11,6 +11,7 @@
 .sum-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
 .sum-line .sum-unit { margin-left: auto; font-size: 12px; color: var(--muted); }
 .sum-why { border-bottom: 0; }
+.sum-foot { margin-top: 2px; }   /* 합계·까닭 줄은 표 아래(두 칸 표가 같은 높이에서 시작, 사용자 2026-12-04) */
 .sum-gap { font-variant-numeric: tabular-nums; }
 .sum-gap thead th { padding: 6px 8px; position: static; }
 .sum-gap thead th.n, .sum-gap td.n { text-align: right; white-space: nowrap; }
