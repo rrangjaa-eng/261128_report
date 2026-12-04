@@ -21,7 +21,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
     case "": case "home": return { menu: "today", pane: "sum" };
     case "today": return { menu: "today", pane: b === "todo" ? "todo" : "sum" };
     case "log": return { menu: "log", pane: null };
-    case "money": return { menu: "money", pane: b === "pay" || b === "in" || b === "req" ? b : "cash" };
+    case "money": return { menu: "money", pane: b === "pay" || b === "in" || b === "req" || b === "pchg" ? b : "cash" };
     case "pay": return { menu: "money", pane: "pay" };
     case "results": return { menu: "results", pane: ["pl", "proj", "cost", "clients"].includes(b) ? b : "proj" };
     case "cost": return { menu: "results", pane: "cost" };
@@ -43,7 +43,7 @@ export function labelOf(hash: string): string {
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
-  const P: Record<string, string> = { "today/todo": "할 일", "money/pay": "대량이체 파일", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
+  const P: Record<string, string> = { "today/todo": "할 일", "money/pay": "대량이체 파일", "money/pchg": "자금계획 변동", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
   const M: Record<Menu, string> = { today: "현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
   return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
 }

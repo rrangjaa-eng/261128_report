@@ -309,7 +309,8 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
 <span class="wl-acts"><button type="button" class="link-btn" data-edit="${e.id}">고치기</button>${c && !c.endedOn ? `<button type="button" class="link-btn" data-cont="${c.id}">이어서</button>` : ""}${!c && entryKind(e) !== "정기" && !e.detail?.result?.trim() ? `<button type="button" class="link-btn" data-eend="${e.id}">${e.endedOn ? "다시 열기" : "성과 없이 끝냄"}</button>` : ""}<button type="button" class="link-btn" data-del="${e.id}">지우기</button></span></li>`;
     }).join("")}</ul>` : (wDay ? `<p class="meta">${md(wDay)}에 적은 일지가 없습니다.</p>` : `<p class="meta">아직 적은 일지가 없습니다. 위 「1. 한 일」만 채워도 됩니다.</p>`);
     const chk = wl.entries.filter((e) => !e.deleted && e.areaCheck).length;
-    if (mode === "today") return `${tidyHtml()}${nowHtml()}<section class="block"><h2 class="vh">오늘 적은 것</h2>${recent.length ? list : `<p class="meta">오늘 적은 일지가 없습니다. 「+ 새로 적기」(J 키)에서 「1. 한 일」만 채워도 됩니다.</p>`}</section>${candHtml}`;
+    // 적은 일지가 먼저(왼쪽·넓게), 진행 중인 일·정리할 것은 오른쪽 좁은 칸(휴대폰은 아래). 사용자 2026-12-04 「진행 중인 일 때문에 적은 일지가 밀려 안 보임」.
+    if (mode === "today") return `<div class="wl-cols wl-today"><div><section class="block"><div class="block-head"><h2>오늘 적은 일지</h2><span class="count">${nf(recent.length)}건</span></div>${recent.length ? list : `<p class="meta">오늘 적은 일지가 없습니다. 「+ 새로 적기」(J 키)에서 「1. 한 일」만 채워도 됩니다.</p>`}</section>${candHtml}</div><div>${nowHtml()}${tidyHtml()}</div></div>`;
     return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${nf(recent.length)}건 · 전체 ` : ""}${nf(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span><a class="btn sm" href="#log/flow">하루 흐름</a></div>${nav}${list}</section>`;
   }
   function nowHtml() { return nowHtmlOf(wl, today); }

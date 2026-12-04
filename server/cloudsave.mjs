@@ -87,7 +87,8 @@ export function editsName(now) {
   return `history/${new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)}-edits.json.gz`;
 }
 
-export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date() }) {
+// onSaved(name, backup): 새로 저장한 뒤 부른다(이미 읽은 백업을 넘겨 다시 받거나 풀지 않게, 자금계획 기록용).
+export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now = () => new Date(), onSaved }) {
   const b = encodeURIComponent(bucket);
 
   async function current(auth) {
@@ -133,6 +134,7 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
       const meta = { sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), ...(hold ? { hold: day } : {}) };
       await put(auth, name, gz, meta);      // 기록 먼저, 그다음 최신
       await put(auth, LATEST, gz, meta);
+      if (onSaved) await onSaved(name, read.backup);
       return { status: 200, saved: true, name };
     } catch (e) {
       return { status: 502, saved: false, error: String(e?.message || e) };

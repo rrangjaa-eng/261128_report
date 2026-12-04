@@ -27,6 +27,7 @@ import { projectFourWeeks, projectRates } from "./report/derive";
 import { adviceKind, gapTodos, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
+import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
 import { ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
 import { normalizeJournal } from "./calc/journal";
@@ -92,7 +93,7 @@ const today = mountToday(document.getElementById("today-list")!, (id) => worklog
   else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
 });
 /** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
-const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"], rejected: ["반려된 지급 요청 고르기", "뺄지 고르기"] };
+const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -207,6 +208,8 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
+// 자금계획 변동(#pchg): 줄마다 처음 기록된 예정일·금액 ↔ 지금(서버 줄 기록 /api/planlog).
+const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul() });
 let extensionReady = false;
 
 /** 확장 프로그램 ID(extension/manifest.json 의 key 로 고정됨). */
@@ -229,7 +232,7 @@ watchFit(MENUS.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["현황 요약", "#today"], ["오늘 할 일", "#today/todo"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
+  const screens: FindItem[] = ([["현황 요약", "#today"], ["오늘 할 일", "#today/todo"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
@@ -407,6 +410,7 @@ const recalc = makeRecalc([
   // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
   { name: "비용표", run: ({ all, fixes }) => costs.show(all, fixes) },
+  { name: "자금계획 변동", run: ({ all, fixes, change }) => planChg.show(all, fixes, change) },
   // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
   { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch(() => null); } },
   { name: "본인 확인표", run: async ({ all }) => {

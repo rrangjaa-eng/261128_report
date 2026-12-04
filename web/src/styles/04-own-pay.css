@@ -25,11 +25,23 @@
 .transfer .chk { width: 2.5em; text-align: center; }
 .transfer .chk input { width: 18px; height: 18px; }
 .transfer .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* 제목 줄에 지급일·합계, 오른쪽 탭 줄 끝에 만들기 단추 */
+/* 왼쪽 머리(지급일·합계)와 오른쪽 탭 줄은 같은 높이 → 두 표가 같은 높이에서 시작 */
+.pay-lhead, .pay-tabs { box-sizing: border-box; height: 52px; }
+.pay-lhead { display: flex; align-items: center; gap: 8px; padding: 6px 0 0; margin: 0 0 6px; border-bottom: 1px solid var(--line); }
+.pay-lhead .count { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pay-tabs { flex-wrap: nowrap; }
+.pay-tabs { align-items: center; }
+.pay-tabs > button.warn { color: var(--warn); }
+.pay-tabs .pay-make { margin: 0 0 0 auto; min-height: 40px; padding: 0 18px; }
+.pay-saved-head { justify-content: space-between; align-items: center; margin: 0 0 6px; }
+.pay-done { margin: 0 0 6px; }
+/* 이번 파일에서 뺀 줄: 흐리게(색은 그대로, 글자 대비만 낮춤 없이 취소선) */
+.pay-put tr.pay-off > td:not(.chk) { text-decoration: line-through; color: var(--muted); }
 .pay-date { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 .pay-date input { font: inherit; min-height: 40px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; }
 .pay-act { margin-top: 14px; }
 .tool-btn.is-main { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; cursor: pointer; margin-top: 14px; }
-.pay-result ul { margin: 10px 0 0; padding-left: 18px; font-size: 14px; }
 @media (max-width: 480px) { .transfer th, .transfer td { padding: 6px 4px; } }
 .transfer tfoot th, .transfer tfoot td { background: none; border-top: 1px solid var(--ink); }
 /* 지급: 저장된 거래처 계좌로 바로 넣기·나누기(2026-12-01) */
@@ -58,8 +70,6 @@
 .pay-mains { margin: 0; font-size: 13px; }
 .pay-left { margin: 0; font-size: 14px; color: var(--ink); }
 .pay-main { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--ink); border-radius: 3px; vertical-align: 1px; }
-.pay-make-row { align-items: center; gap: 8px 12px; }
-.pay-make-row .tool-btn.is-main { min-height: 48px; padding: 0 22px; font-size: 15px; }
 .pay-saved { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
 .pay-saved > summary { cursor: pointer; font-size: 15px; min-height: 40px; display: flex; align-items: center; gap: 6px; list-style: none; }
 .pay-saved > summary::-webkit-details-marker { display: none; }
@@ -76,6 +86,13 @@
   .pay-out > tbody > tr > td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 13px; }
   .pay-out > tbody > tr > td.act { grid-column: 1 / -1; text-align: left; white-space: normal; }
   .pay-out > tbody > tr > td.act:empty { display: none; }
+  /* 이번 파일 고르기 칸이 있는 표: 체크 · 거래처 · 금액 / 계좌 / 할 일 */
+  .pay-put > tbody > tr:not(.pay-form-row) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .pay-put > tbody > tr > td.chk { grid-column: 1; grid-row: 1 / span 3; width: auto; }
+  .pay-put > tbody > tr > td:nth-child(2) { grid-column: 2; grid-row: 1; font-size: inherit; }
+  .pay-put > tbody > tr > td:nth-child(3) { grid-column: 2 / -1; grid-row: 2; font-size: 13px; }
+  .pay-put > tbody > tr > td.n { grid-column: 3; grid-row: 1; }
+  .pay-put > tbody > tr > td.act { grid-column: 2 / -1; grid-row: 3; }
   .pay-out .pay-form-row { display: block; }
   .pay-out .pay-form-row > td { display: block; }
   .pay-saved .ft-stack tbody > tr[data-ft-row] > td.act { grid-column: 1 / -1; text-align: left; white-space: normal; display: flex; gap: 8px; }

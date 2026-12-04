@@ -20,10 +20,24 @@ async function gzip(text: string): Promise<Blob> {
 
 const count = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys(s.parts).length, 0);
 
+const SENT_KEY = "report.cloudSentSig";
+const readSent = () => { try { return localStorage.getItem(SENT_KEY) ?? ""; } catch { return ""; } };
+const writeSent = (v: string) => { try { localStorage.setItem(SENT_KEY, v); } catch { /* 저장 못 해도 다음에 그냥 올린다 */ } };
+/** 받은 자료의 지문(조각 열쇠·받은 시각·줄 수). 내용 전체를 글로 바꾸지 않는다. */
+const partsSig = (c: Captures) => Object.keys(c).sort().map((s) => [s, Object.keys(c[s].parts).sort().map((k) => [k, c[s].parts[k].at, c[s].parts[k].rows.length])]);
+
 /** 확장에서 자료를 받았을 때만 올린다(확장이 없는 기기에서 빈 자료로 덮지 않게). */
 let lastSentSig = "";
+let lastSent: { extension: Captures; small: string } | null = null;
 export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }): Promise<CloudResult | null> {
   if (count(a.extension) + count(a.uploads) === 0) return null;
+  // 확장에서 받은 자료(20MB 남짓)가 같은 객체이고 올린 파일·직접 정한 값도 같으면 큰 글로 바꾸지도 않는다(2026-12-04: 열 때·화면 옮길 때 0.65초씩 듦).
+  const small = JSON.stringify([a.uploads, a.reportEdits ?? null, a.checkFixes ?? null, a.settings ?? null, a.savedAt ?? null, a.transferLog ?? null]);
+  if (!a.post && lastSent && lastSent.extension === a.extension && lastSent.small === small) return { ok: true, saved: false, at: a.now.toISOString() };
+  // 사이트를 새로 열어도: 조각마다 받은 시각·줄 수와 위 값들이 이 브라우저에서 마지막으로 올려 성공한 것과 같으면 다시 만들지도 보내지도 않는다
+  // (확장이 다시 모으면 그 조각의 받은 시각이 바뀌어 올린다). 2026-12-04: 열 때마다 20MB 를 글로 바꾸고 압축해 보내느라 0.55초.
+  const quick = a.post ? "" : JSON.stringify([partsSig(a.extension), small]);
+  if (quick && readSent() === quick) { lastSent = { extension: a.extension, small }; return { ok: true, saved: false, at: a.now.toISOString() }; }
   const json = JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes, settings: a.settings, savedAt: a.savedAt, transferLog: a.transferLog }));
   // 바로 앞에 올려 성공한 것과 내용(만든 시각 빼고)이 같으면 다시 보내지 않는다. 예전: 화면을 열 때마다 같은 백업 전체를 3번 보냄(2026-12-02 점검 24).
   const sig = json.replace(/"madeAt":"[^"]*"/, "");
@@ -33,7 +47,7 @@ export async function saveToCloud(a: { extension: Captures; uploads: Captures; n
     const r = await (a.post ?? defaultPost)(body);
     const j = (await r.json().catch(() => ({}))) as { saved?: boolean; error?: string };
     if (r.status !== 200) return { ok: false, error: j.error || `응답 ${r.status}` };
-    if (!a.post) lastSentSig = sig;
+    if (!a.post) { lastSentSig = sig; lastSent = { extension: a.extension, small }; writeSent(quick); }
     return { ok: true, saved: !!j.saved, at: a.now.toISOString() };
   } catch (e) {
     return { ok: false, error: String((e as Error).message ?? e) };

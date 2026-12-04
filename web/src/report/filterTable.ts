@@ -14,6 +14,8 @@ export interface FtOpt {
   def?: string;
   /** 고르는 칸(예: 팀). 줄의 data-g 와 같으면 보인다. */
   group?: { label: string; options: [string, string][] };
+  /** 고르는 칸 대신 두 번째 버튼 묶음(예: 바뀐 때 이번 주·이번 달·전부). k = "" 이면 전부. 줄의 data-g(빈칸으로 여러 개)에 그 k 가 있으면 보인다. */
+  chips2?: { label: string; chips: FtChip[] };
   /** 찾기 칸 안내(무엇으로 찾는지). */
   find: string;
   /** 한 쪽에 보일 줄 수의 상한. 실제 쪽 크기는 화면에 맞춘 줄 수(PC 12, 휴대폰 5)와 이 값 중 작은 것(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」 → 「더 보기」 대신 쪽 나누기). */
@@ -30,8 +32,11 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const group = o.group
     ? `<label class="ft-group"><span class="vh">${esc(o.group.label)}</span><select class="ft-g"><option value="">${esc(o.group.label)} 전체</option>${o.group.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`
     : "";
+  const chips2 = o.chips2
+    ? `<div class="ft-chips ft-chips2" role="group" aria-label="${esc(o.chips2.label)}">${o.chips2.chips.map((c) => `<button type="button" class="ft-chip ft-chip2" data-ftg="${esc(c.k)}" aria-pressed="${c.k === ""}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
+    : "";
   return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}>
-<div class="ft-bar no-print">${chips}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${group}<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `찾기: ${o.find}`)}"></label></div></div>
+<div class="ft-bar no-print">${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${group}<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `찾기: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>
 <p class="ft-empty meta" hidden>조건에 맞는 것이 없습니다.</p>
@@ -58,7 +63,8 @@ export function pageSize(box: HTMLElement): number {
   return Math.max(1, Math.min(lim, narrow ? 5 : 12));
 }
 
-const okOfState = (r: HTMLElement, s: FtState) => { const w = s.q.trim().toLowerCase().split(/\s+/).filter(Boolean); return (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && (!s.g || r.dataset.g === s.g) && w.every((x) => (r.dataset.q ?? "").includes(x)); };
+const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(g);
+const okOfState = (r: HTMLElement, s: FtState) => { const w = s.q.trim().toLowerCase().split(/\s+/).filter(Boolean); return (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && w.every((x) => (r.dataset.q ?? "").includes(x)); };
 const rowsOf = (t: HTMLElement) => Array.from(t.querySelectorAll<HTMLTableRowElement>("tbody > tr[data-ft-row]"));
 
 /** 찾은 글자 굵게(사용자 선택 2026-12-02): 보이는 줄의 글자 칸에서 찾는 말을 <mark class="ft-hl">로 감싼다. 단추·입력 칸 안은 건드리지 않는다. */
@@ -108,7 +114,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   const q = s.q.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const per = pageSize(box);
-  const okOf = (r: HTMLElement) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && (!s.g || r.dataset.g === s.g) && words.every((w) => (r.dataset.q ?? "").includes(w));
+  const okOf = (r: HTMLElement) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && words.every((w) => (r.dataset.q ?? "").includes(w));
   const hits = ord.filter(okOf), hit = hits.length, pages = Math.max(1, Math.ceil(hit / per));
   // #own/<항목>으로 온 줄이 있으면 그 줄이 든 쪽으로.
   if (s.page < 0) { const i = hits.findIndex((r) => r.dataset.want === "1"); s.page = i < 0 ? 0 : Math.floor(i / per); }
@@ -162,7 +168,8 @@ export function ftApply(box: HTMLElement, s: FtState) {
     if (pn) pn.textContent = `${s.page + 1} / ${pages}쪽 · ${(s.page * per + 1).toLocaleString("ko-KR")}–${Math.min(hit, s.page * per + per).toLocaleString("ko-KR")}번째`;
     pager.querySelectorAll<HTMLButtonElement>("[data-ftp]").forEach((b) => { b.disabled = b.dataset.ftp === "-1" ? s.page === 0 : s.page >= pages - 1; });
   }
-  box.querySelectorAll<HTMLButtonElement>(".ft-chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ftk === s.k)));
+  box.querySelectorAll<HTMLButtonElement>(".ft-chip:not(.ft-chip2)").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ftk === s.k)));
+  box.querySelectorAll<HTMLButtonElement>(".ft-chip2").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.ftg ?? "") === s.g)));
   box.querySelectorAll<HTMLButtonElement>(".ft-sort").forEach((b) => {
     const on = b.dataset.col === s.sort;
     b.closest("th")?.setAttribute("aria-sort", on ? (s.dir > 0 ? "ascending" : "descending") : "none");
@@ -193,7 +200,8 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     const chip = t.closest<HTMLButtonElement>(".ft-chip");
     const sort = t.closest<HTMLButtonElement>(".ft-sort");
     const pg = t.closest<HTMLButtonElement>("[data-ftp]");
-    if (chip) { s.k = chip.dataset.ftk ?? "all"; s.page = 0; }
+    if (chip?.classList.contains("ft-chip2")) { s.g = chip.dataset.ftg ?? ""; s.page = 0; }
+    else if (chip) { s.k = chip.dataset.ftk ?? "all"; s.page = 0; }
     else if (sort) {
       const c = sort.dataset.col ?? "";
       // 누를 때마다: 처음 방향(금액은 큰 것부터, 글자·번호는 가나다·작은 번호부터) → 반대 → 처음 순서.

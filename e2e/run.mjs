@@ -33,6 +33,7 @@ const ROUTES = [
   { hash: "#results/clients", page: "results", title: "손익·프로젝트", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금 현황", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr" },   // 주별 예상 옆 이번 주 건별
+  { hash: "#money/pchg", page: "money", title: "자금 현황", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
   { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
   { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
@@ -257,24 +258,14 @@ async function navChecks(page, log, vp) {
     if (!open) problems.push("고르기 창이 안 열림");
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
-  // 관리팀 「반려」 요청(2026-12-02 사용자 결정): 오늘 할 일 [뺄지 고르기] → 고르기 창에서 고르면 그 할 일이 내려간다.
-  await step(`이동 · ${vp.name} · 반려 요청 [뺄지 고르기]`, page, log, async (problems) => {
-    await go("#today/todo");
-    await page.locator('[data-tf="점검"]').click().catch(() => {});
+  // 관리팀 칸 「반려」는 관리팀이 승인한 요청이다(단추 글자, 2026-12-04 사용자). 지급 요청 표에 반려로 보이면 안 된다.
+  await step(`이동 · ${vp.name} · 지급 요청 · 관리팀 승인함`, page, log, async (problems) => {
+    await go("#money/req");
+    await page.locator('#r-o-req .ft-chip[data-ftk="all"]').first().click().catch(() => {});
     await page.waitForTimeout(200);
-    const f = await todayFind(page, page.locator('#today-list [data-todo-fix^="rejected|"]').first());
-    if (!(await f.count())) { problems.push("오늘 할 일에 반려 요청 [뺄지 고르기]가 없음"); return; }
-    await f.click(); await page.waitForTimeout(300);
-    const d = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return { open: !!d && visible(d), opts: [...(d?.querySelectorAll("#fix-skip option") ?? [])].map((o) => o.value).join(","), facts: d?.innerText.includes("반려") ?? false }; });
-    if (!d.open) { problems.push("고르기 창이 안 열림"); return; }
-    if (d.opts !== ",skip,keep") problems.push(`고를 것이 「${d.opts}」`);
-    if (!d.facts) problems.push("고르기 창에 그 요청의 관리팀승인(반려)이 안 보임");
-    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}shot_${vp.name}_rejected.png` });
-    await page.selectOption("dialog#fix-dialog #fix-skip", "skip");
-    await page.locator('dialog#fix-dialog button[value="ok"]').click(); await page.waitForTimeout(500);
-    await go("#today/todo"); await page.locator('[data-tf="점검"]').click().catch(() => {});
-    await page.waitForTimeout(200);
-    if (await (await todayFind(page, page.locator('#today-list [data-todo-fix^="rejected|"]'))).count()) problems.push("고른 뒤에도 할 일에 [뺄지 고르기]가 남음");
+    const r = await page.evaluate(() => { const sec = document.querySelector("#r-o-req"); return { rej: sec?.textContent?.includes("반려") ?? true, ok: [...(sec?.querySelectorAll("tbody tr") ?? [])].some((tr) => (tr.textContent ?? "").includes("관리팀 승인함 · 대표 승인 전")) }; });
+    if (r.rej) problems.push("지급 요청에 「반려」 글자가 보임");
+    if (!r.ok) problems.push("관리팀이 승인한 요청이 「관리팀 승인함 · 대표 승인 전」으로 안 보임");
   });
   await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 잇기」`, page, log, async (problems) => {
     await go("#money");
@@ -398,6 +389,9 @@ async function openPage(vp, { extension }) {
       case "/api/law-oc": return json({ oc: "" });
       case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} });
       case "/api/saved-points": return json({ status: 200, points: [] });
+      // 자금계획 줄 기록(server/planlog.mjs 모양): 지금 자금계획에 없는 줄 하나 → 「없어짐」 한 줄
+      case "/api/planlog": return json({ status: 200, more: false, log: { version: 1, from: "2026-11-30T00:00:00.000Z", at: "2026-11-30T00:00:00.000Z", last: "",
+        lines: { "999-2026110101": { t: "999", tn: "검사상사", f: "1", io: "지급", h: [["2026-11-30T00:00:00.000Z", "20261226", 1000000]] } } } });
       default: log.unknownApi.push(`${req.method()} ${p}`); return json({ error: "검사에 없는 API" }, 404);
     }
   });

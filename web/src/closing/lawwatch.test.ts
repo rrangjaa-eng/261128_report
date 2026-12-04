@@ -87,6 +87,19 @@ describe("전부 확인", () => {
     setRuleState({ "2026": { 법인세율: c } }, flagsOf(second.store, 2026));
     expect(rule("법인세율", 2026).status).toBe("세무사 확인");
   });
+  it("한 번 확인한 값은 조문 글이 그대로면 뒤에 새 「안 보임」이 나와도 유지, 글이 바뀌면 다시 확인 필요(사용자 2026-12-04)", async () => {
+    const bad = async (ref: ArticleRef) => (ref.law === "조세특례제한법" && ref.jo === 29 && ref.sub === 8 ? art(ref, "200만원, 900만원, 1천300만원") : good(ref));
+    const c = { value: true, by: "자료" as const, src: "법령정보", who: "본인", effective: "", at: "20261202" };
+    const later = await checkAll(2026, "20261203", undefined, bad);   // 확인한 다음 날 처음 대조해 「안 보임」
+    setRuleState({ "2026": { 통합고용공제액: c } }, flagsOf(later.store, 2026));
+    expect(rule("통합고용공제액", 2026).status).toBe("자료확인");
+    const again = await checkAll(2026, "20261210", later.store, bad);  // 글 그대로 다시 받음
+    setRuleState({ "2026": { 통합고용공제액: c } }, flagsOf(again.store, 2026));
+    expect(rule("통합고용공제액", 2026).status).toBe("자료확인");
+    const changed = await checkAll(2026, "20261215", again.store, async (ref) => (ref.law === "조세특례제한법" && ref.jo === 29 && ref.sub === 8 ? art(ref, "200만원, 900만원, 1천300만원 (개정)") : good(ref)));
+    setRuleState({ "2026": { 통합고용공제액: c } }, flagsOf(changed.store, 2026));
+    expect(rule("통합고용공제액", 2026).status).toBe("확인 필요");
+  });
   it("값이 조문에 안 보이면 확인 필요", async () => {
     const { store } = await checkAll(2026, "20261201", undefined, async (ref) => (ref.jo === 129 ? art(ref, "100분의 15") : good(ref)));
     setRuleState({}, flagsOf(store, 2026));

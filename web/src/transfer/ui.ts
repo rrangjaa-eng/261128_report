@@ -44,7 +44,12 @@ export interface TransferState {
   log: LogEntry[];
   now: string;
   done: string;
+  /** 오른쪽 칸에서 보는 것: 파일에 넣을 줄 · 못 넣은 건 · 저장된 계좌. */
+  tab?: PayTab;
+  /** 이번 파일에서 뺀 거래처코드(tradeKey). 금요일 출금 체크와 따로 — 파일을 나눠 만들 때만 쓴다. 지급일을 바꾸면 비운다. */
+  skip?: Set<string>;
 }
+export type PayTab = "put" | "no" | "saved";
 
 export function renderTransfer(s: TransferState): string {
   const on = s.picks.filter((p) => !s.unchecked.has(p.id));
@@ -58,50 +63,76 @@ export function renderTransfer(s: TransferState): string {
   let result = "";
   if (s.accError) result = `<p class="tool-warn">거래처 계좌를 읽지 못했습니다(${esc(s.accError)}). <button type="button" class="tool-btn" data-act="reload">다시 읽기</button></p>`;
   else if (!s.accounts) result = `<p class="meta">거래처 계좌를 읽는 중…</p>`;
-  else if (on.length) {
-    const { lines, blocked } = buildTransfer(on, bookOf(s.accounts), s.splits);
+  else {
+    const { lines, blocked } = on.length ? buildTransfer(on, bookOf(s.accounts), s.splits) : { lines: [], blocked: [] };
     result = renderResult(s, lines, blocked, repeats(s.log, lines, s.now));
   }
 
   return `<section class="tool transfer">
-  <div class="block-head"><h2>대량이체 파일(신한)</h2><span class="count">${won(total)}원</span></div>
-  <p class="tool-hint">자금계획 지급 줄 중 체크한 것만 담습니다. 계좌는 저장된 거래처 계좌에서 거래처코드로 찾습니다.</p>
-  <label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label>
+  <h2 class="sr">대량이체 파일(신한)</h2>
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${s.unreadable}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
-  <div class="pay-cols"><div class="pay-col">${list}</div>
-  <div class="pay-col">${result}
-  ${s.done ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
-  ${s.accounts ? renderSaved(s) : ""}</div></div>
+  ${s.done && s.accounts && !s.accError ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
+  <div class="pay-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label><span class="count">${won(total)}원</span></div>${list}</div>
+  <div class="pay-col pay-right">${result}</div></div>
 </section>`;
+}
+
+/** 열린 입력 칸이 있는 탭(그 칸이 보이게), 없으면 고른 탭. 넣을 줄이 없으면 못 넣은 건. */
+export function payTab(s: TransferState, lines: TransferLine[], blocked: Blocked[]): PayTab {
+  const o = s.open;
+  if (o?.kind === "edit") return o.where === "list" ? "saved" : "no";
+  if (o && blocked.some((b) => b.key === o.key)) return "no";
+  if (o && lines.some((l) => l.key === o.key)) return "put";
+  const t = s.tab ?? "put";
+  if (t === "put" && !lines.length && blocked.length) return "no";
+  if (t === "no" && !blocked.length && lines.length) return "put";
+  return t;
 }
 
 const accLabel = (a: { bank: string; number: string; holder: string }) => `${esc(a.bank)} ${esc(maskNumber(a.number))}${a.holder ? ` · ${esc(a.holder)}` : ""}`;
 const accsOf = (s: TransferState, key: string) => (s.accounts ? live(s.accounts).filter((a) => tradeKey(a.code) === key) : []);
 
 function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[], again: ReturnType<typeof repeats>): string {
-  const sum = lines.reduce((a, l) => a + l.amount, 0);
-  const cols = 4;
+  const cols = 5;
+  const skip = s.skip ?? new Set<string>();
+  const use = lines.filter((l) => !skip.has(l.key));
+  const useSum = use.reduce((a, l) => a + l.amount, 0);
+  const keys = [...new Set(lines.map((l) => l.key))];
   const formRow = (match: boolean) => (match ? `<tr class="pay-form-row"><td colspan="${cols}">${renderForm(s)}</td></tr>` : "");
   const isOpen = (k: string) => (s.open?.kind === "split" || s.open?.kind === "add") && s.open.key === k;
+  const tab = payTab(s, lines, blocked);
+  // 45일 안에 만든 파일에 이미 담긴 지급: 목록으로 따로 늘어놓지 않고 그 줄에 표시(두 번 보내지 않게).
+  const sent = new Map(again.map((r) => [r.sig, r]));
+  const sentTag = (l: TransferLine) => {
+    const hit = l.picks.map((p) => sent.get(p.sig)).find(Boolean);
+    return hit ? `<span class="sub warn" title="${esc(hit.file)}">${esc(hit.madeAt.slice(5, 10).replace("-", "."))} 만든 파일에 있음</span>` : "";
+  };
   const seen = new Set<string>();
-  const put = lines.length ? `<h3>파일에 넣을 ${lines.length}줄 · ${won(sum)}원</h3><table class="pay-out"><thead><tr><th>거래처</th><th>은행 · 계좌 · 예금주</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${lines.map((l) => {
+  const allOn = keys.every((k) => !skip.has(k));
+  const put = lines.length ? `<table class="pay-out pay-put"><thead><tr><th class="chk"><input type="checkbox" data-use-all${allOn ? " checked" : ""} aria-label="이번 파일에 모두 넣기"></th><th>거래처</th><th>은행 · 계좌 · 예금주</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${lines.map((l) => {
     const last = !lines.some((x, i) => x.key === l.key && i > lines.indexOf(l));
     const first = !seen.has(l.key);
     seen.add(l.key);
     const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${l.picks.length}건 합침</span>` : "";
     const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 고치기" : "나누기"}</button>` : "";
-    return `<tr><td>${esc(l.tradeName)}${tag}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
-  }).join("")}</tbody></table>` : "";
+    const box = first ? `<input type="checkbox" data-use="${esc(l.key)}"${skip.has(l.key) ? "" : " checked"} aria-label="${esc(l.tradeName)} 이번 파일에 넣기">` : "";
+    return `<tr${skip.has(l.key) ? ` class="pay-off"` : ""}><td class="chk">${box}</td><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
+  }).join("")}</tbody></table>` : `<p class="meta">넣을 줄이 없습니다.</p>`;
 
-  const no = blocked.length ? `<h3 class="warn">못 넣은 ${blocked.length}건 · ${won(blocked.reduce((a, b) => a + b.amount, 0))}원</h3><table class="pay-out"><thead><tr><th>거래처</th><th>이유</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${blocked.map((b) => {
+  const no = blocked.length ? `<table class="pay-out pay-no"><thead><tr><th>거래처</th><th>이유</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${blocked.map((b) => {
     const act = blockAction(b);
     const open = b.kind === "bad" ? s.open?.kind === "edit" && s.open.where === "result" && s.open.id === b.accountId : isOpen(b.key);
-    return `<tr><td>${esc(b.tradeName || "(거래처 없음)")}${b.tradeCode ? `<span class="sub">${esc(b.tradeCode)}</span>` : ""}</td><td title="${esc(b.reason)}">${esc(b.reason)}</td><td class="n">${won(b.amount)}</td><td class="act">${act}</td></tr>${formRow(!!b.key && open)}`;
-  }).join("")}</tbody></table>` : "";
+    return `<tr><td>${esc(b.tradeName || "(거래처 없음)")}${b.tradeCode ? `<span class="sub">${esc(b.tradeCode)}</span>` : ""}</td><td>${esc(b.reason)}</td><td class="n">${won(b.amount)}</td><td class="act">${act}</td></tr>${formRow(!!b.key && open)}`;
+  }).join("")}</tbody></table>` : `<p class="meta">못 넣은 건이 없습니다.</p>`;
 
-  const rep = again.length ? `<ul class="tool-warn">${again.map((r) => `<li>${esc(r.tradeName)} ${won(r.amount)}원은 ${esc(r.madeAt.slice(0, 10))}에 만든 파일(${esc(r.file)})에 이미 있습니다. 두 번 보내지 않게 확인하세요.</li>`).join("")}</ul>` : "";
-  const btn = `<div class="tool-row pay-make-row"><button type="button" class="tool-btn is-main" id="pay-make"${lines.length ? "" : " disabled"}>이체 파일 만들기${lines.length ? ` (${lines.length}줄)` : ""}</button>${lines.length ? "" : `<span class="meta">넣을 줄이 없습니다. 위에서 계좌를 넣어 주세요.</span>`}</div>`;
-  return `<div class="pay-result">${put}${no}${rep}${btn}</div>`;
+  const accN = s.accounts ? new Set(live(s.accounts).map((a) => tradeKey(a.code))).size : 0;
+  const bsum = blocked.reduce((a, b) => a + b.amount, 0);
+  const sentKeys = [...new Set(lines.filter((l) => l.picks.some((p) => sent.has(p.sig))).map((l) => l.key))];
+  const tb = (t: PayTab, label: string, cls = "") => `<button type="button" role="tab" data-pay-tab="${t}"${cls ? ` class="${cls}"` : ""} aria-pressed="${tab === t}" aria-selected="${tab === t}">${label}</button>`;
+  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일에 넣을 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}줄 · ${won(useSum)}원`)}${tb("no", `못 넣은 ${blocked.length}건${blocked.length ? ` · ${won(bsum)}원` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
+  ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${sentKeys.length}줄 빼기</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${use.length}줄)` : ""}</button></div>`;
+  const body = tab === "put" ? put : tab === "no" ? no + (accN ? "" : renderSaved(s)) : renderSaved(s);
+  return `<div class="pay-result">${tabs}${body}</div>`;
 }
 
 function blockAction(b: Blocked): string {
@@ -110,7 +141,7 @@ function blockAction(b: Blocked): string {
     case "noAccount": return `<button type="button" class="tool-btn is-small" data-act="add" ${k} data-code="${esc(b.tradeCode)}" data-name="${esc(b.tradeName)}">계좌 넣기</button>`;
     case "choose": case "split": return `<button type="button" class="tool-btn is-small" data-act="split" ${k}>나누기·고르기</button>`;
     case "bad": return b.accountId ? `<button type="button" class="tool-btn is-small" data-act="edit" data-id="${esc(b.accountId)}" data-where="result">계좌 고치기</button>` : "";
-    case "noCode": return `<span class="meta">위하고 자금계획에 거래처를 넣어 주세요</span>`;
+    case "noCode": return `<span class="meta">위하고에서 거래처 넣기</span>`;
     default: return "";
   }
 }
@@ -193,7 +224,7 @@ function renderSaved(s: TransferState): string {
   const accs = live(s.accounts!).sort((a, b) => a.code.localeCompare(b.code, "ko", { numeric: true }) || Number(!!b.main) - Number(!!a.main));
   const importBtn = `<label class="tool-btn">예전 거래처계좌.csv 한 번 가져오기<input type="file" id="pay-import" accept=".csv,text/csv"></label>`;
   if (!accs.length) {
-    return `<div class="pay-saved is-empty"><h3>저장된 거래처 계좌</h3><p class="meta">아직 없습니다. 위 「계좌 넣기」로 하나씩 넣거나, 예전 거래처계좌.csv 가 있으면 한 번 가져오세요. 이미 저장된 거래처코드는 건너뜁니다.</p><div class="tool-row">${importBtn}</div></div>`;
+    return `<div class="pay-saved is-empty"><p class="meta">아직 없습니다. 「못 넣은 건」에서 계좌를 넣거나 예전 파일을 한 번 가져오세요.</p><div class="tool-row">${importBtn}</div></div>`;
   }
   const row = (a: SavedAccount) => {
     const editing = s.open?.kind === "edit" && s.open.where === "list" && s.open.id === a.id;
@@ -202,11 +233,9 @@ function renderSaved(s: TransferState): string {
   };
   const table = `<table><thead><tr><th>${ftSort("거래처코드", "code", 1)}</th><th>${ftSort("거래처", "name", 1)}</th><th>은행·계좌</th><th>예금주</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${accs.map(row).join("")}</tbody></table>`;
   const codes = new Set(accs.map((a) => tradeKey(a.code))).size;
-  return `<details class="pay-saved"${s.open?.kind === "edit" && s.open.where === "list" ? " open" : ""}><summary>저장된 거래처 계좌 <b>${won(codes)}곳</b> · 계좌 ${won(accs.length)}개</summary>
-  <p class="meta">본인 클라우드(버킷)에만 저장됩니다. 계좌번호는 끝 4자리만 보입니다.</p>
+  return `<div class="pay-saved"><div class="tool-row pay-saved-head"><span class="meta">${won(codes)}곳 · 계좌 ${won(accs.length)}개 · 계좌번호는 끝 4자리만</span>${importBtn}</div>
   ${ftWrap("pay-accounts", { find: "거래처코드·거래처·예금주", limit: 30, stack: true }, table)}
-  <div class="tool-row">${importBtn}</div>
-</details>`;
+</div>`;
 }
 
 /** 입력한 계좌 칸 검사(이체 파일이 받는 모양). 문제면 까닭. */
@@ -251,7 +280,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     // PC: 고를 줄(왼쪽)과 파일에 넣을 줄(오른쪽)을 화면 높이에 맞춘 쪽으로. 다시 그려도 보던 쪽을 기억한다. 휴대폰은 그대로(페이지 흐름).
     if (typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches) {
       pageTable(el.querySelector<HTMLTableElement>("table.pay-list"), 15, { key: "pay-list" });
-      el.querySelectorAll<HTMLTableElement>(".pay-result > table.pay-out").forEach((t, i) => pageTable(t, 15, { key: `pay-out-${i}` }));
+      pageTable(el.querySelector<HTMLTableElement>(".pay-result > table.pay-out"), 15, { key: `pay-out-${el.querySelector<HTMLElement>("[data-pay-tab][aria-pressed=true]")?.dataset.payTab ?? ""}` });
     }
     scrollTo({ top: y });
   };
@@ -296,12 +325,19 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
 
   el.addEventListener("change", async (e) => {
     const t = e.target as HTMLInputElement;
+    if (t.dataset.use !== undefined || t.hasAttribute("data-use-all")) {
+      const sk = (s.skip ??= new Set());
+      if (t.hasAttribute("data-use-all")) { sk.clear(); if (!t.checked) el.querySelectorAll<HTMLInputElement>("input[data-use]").forEach((i) => sk.add(i.dataset.use!)); }
+      else if (t.checked) sk.delete(t.dataset.use!); else sk.add(t.dataset.use!);
+      draw();
+      return;
+    }
     if (t.dataset.pick) {
       if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick);
       const p = s.picks.find((x) => x.id === t.dataset.pick);
       if (p && d.checks) { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
     }
-    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.splits = splitsOn(saved, v); s.open = null; } }
+    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitsOn(saved, v); s.open = null; } }
     else if (t.id === "pay-import") {
       const f = t.files?.[0];
       if (!f || !s.accounts) return;
@@ -369,6 +405,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b) return;
     if (b.id === "pay-make") return make();
+    if (b.dataset.payTab) { s.tab = b.dataset.payTab as PayTab; s.open = null; s.formError = ""; s.confirmDel = ""; draw(); return; }
     const act = b.dataset.act;
     if (!act) return;
     // 나누기 줄 더하기·빼기·같은 금액: 다시 그리지 않고 그 칸만 고친다(넣던 값 유지).
@@ -394,6 +431,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     else if (act === "add") s.open = { kind: "add", key: b.dataset.key!, code: b.dataset.code ?? "", name: b.dataset.name ?? "", ...(b.dataset.back === "split" ? { back: "split" as const } : {}) };
     else if (act === "edit") s.open = { kind: "edit", id: b.dataset.id!, where: b.dataset.where === "list" ? "list" : "result" };
     else if (act === "split") s.open = { kind: "split", key: b.dataset.key! };
+    else if (act === "skip-sent") { const sk = (s.skip ??= new Set()); (b.dataset.keys ?? "").split("\u001f").filter(Boolean).forEach((k) => sk.add(k)); }
     else if (act === "unsplit") { s.splits.delete(b.dataset.key!); s.open = null; await keepSplits(); }
     else if (act === "main" && s.accounts) { await commit(setMain(s.accounts, b.dataset.id!, nowIso()), "기본 계좌를 바꿨습니다.", true); return; }
     else if (act === "del" && s.accounts) {
@@ -407,7 +445,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
 
   async function make() {
     if (!s.accounts) return;
-    const { lines } = buildTransfer(s.picks.filter((p) => !s.unchecked.has(p.id)), bookOf(s.accounts), s.splits);
+    const lines = buildTransfer(s.picks.filter((p) => !s.unchecked.has(p.id)), bookOf(s.accounts), s.splits).lines.filter((l) => !s.skip?.has(l.key));
     if (!lines.length) return;
     const now = new Date();
     const stamp = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "medium" }).format(now).replace(/\D/g, "").slice(8, 14);
@@ -422,7 +460,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     await addLog(d.backend, entry).catch(() => {});
     s.log = await readLog(d.backend).catch(() => s.log);
     d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
-    s.done = `${file} 내려받음 — ${lines.length}줄 ${won(lines.reduce((x, l) => x + l.amount, 0))}원. 신한 기업뱅킹 대량이체에서 불러오기 전에 금액·계좌를 한 번 더 확인하세요.`;
+    s.done = `${file} 내려받음 — ${lines.length}줄 ${won(lines.reduce((x, l) => x + l.amount, 0))}원`;
     draw();
   }
 

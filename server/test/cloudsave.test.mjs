@@ -46,6 +46,15 @@ describe("지문", () => {
 });
 
 describe("본인 버킷에 두기", () => {
+  it("새로 저장하면 onSaved 에 기록 이름과 읽은 백업을 넘긴다(자금계획 기록이 다시 받지 않게), 같은 내용이면 안 부른다", async () => {
+    const g = fakeGcs(), got = [];
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-11-30T07:35:01Z"), onSaved: async (n, b) => { got.push([n, b.kind]); } });
+    const r = await save(gz(backup()));
+    expect(r).not.toHaveProperty("backup");
+    expect(got).toEqual([["history/2026-11-30T16-35-01.json.gz", "report-261128-backup"]]);
+    await save(gz(backup()));
+    expect(got).toHaveLength(1);
+  });
   it("처음이면 history 와 latest 를 쓰고, 같은 내용이면(시각만 달라도) 다시 쓰지 않는다", async () => {
     const g = fakeGcs();
     const save = makeCloudSave({ bucket: "report-516015-data", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-11-30T07:35:01Z") });
