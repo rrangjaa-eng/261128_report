@@ -69,7 +69,10 @@ let confirms: Confirms = {};
 let flags: Flags = {};
 let proofs: Proofs = {};
 /** 저장해 둔 확인 값·조문 알림·조문 확인을 계산에 쓴다(결산 칸이 그리기 전에 부른다). */
-export function setRuleState(c?: Confirms | null, f?: Flags | null, p?: Proofs | null) { confirms = c ?? {}; flags = f ?? {}; proofs = p ?? {}; }
+let stateText = "[{},{},{}]";
+export function setRuleState(c?: Confirms | null, f?: Flags | null, p?: Proofs | null) { confirms = c ?? {}; flags = f ?? {}; proofs = p ?? {}; stateText = JSON.stringify([confirms, flags, proofs]); }
+/** 지금 쓰는 확인 값·조문 알림·조문 확인(글). 결산 계산을 함께 쓸지 견줄 때 쓴다(closing/build.ts). */
+export const ruleStateText = () => stateText;
 /** 화면에서 확인해 저장한 것(감면·공제 후보는 「credit:<id>」). */
 export const confirmedOf = (year: number, key: string): Confirmed | undefined => {
   const y = confirms[String(year)], other = LINKED[key];

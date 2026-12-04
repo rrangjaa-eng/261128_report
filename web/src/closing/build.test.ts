@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { answersFor, storeAnswers, buildClosing, yearBasisDate } from "./build";
 import type { Captures } from "../localstore";
+import { setRuleState } from "./rules";
+import { setCreditLaw } from "./creditlaw";
 
 // 손자료(실제 금액 아님)
 const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
@@ -154,5 +156,18 @@ describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
     const a = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
     expect(buildClosing(caps, {}, "20261130", { minCash: 5 })!.credits).not.toBe(a.credits);
     expect(buildClosing(caps, { badDebtBook: "쌓음" }, "20261130", { minCash: 0 })!.credits).not.toBe(a.credits);
+  });
+  it("세법 기준 확인·조문 알림·조문 기록이 바뀌면 다시 계산한다(같은 내용을 다시 읽으면 함께 씀)", () => {
+    try {
+      const a = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
+      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜" } }, null);
+      const b = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
+      expect(b.credits).not.toBe(a.credits);
+      expect(b.lawNeeds).not.toBe(a.lawNeeds);
+      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜" } }, null);
+      expect(buildClosing(caps, {}, "20261130", { minCash: 0 })!.credits).toBe(b.credits);
+      setCreditLaw({ items: {} });
+      expect(buildClosing(caps, {}, "20261130", { minCash: 0 })!.credits).not.toBe(b.credits);
+    } finally { setRuleState(null, null, null); setCreditLaw(null); }
   });
 });

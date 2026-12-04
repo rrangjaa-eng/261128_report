@@ -1,6 +1,6 @@
 // 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
 import type { Captures } from "../localstore";
-import { creditNeedsConfirm } from "./creditlaw";
+import { creditNeedsConfirm, creditLawText } from "./creditlaw";
 import { cashStatement } from "./cashstmt";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
@@ -20,7 +20,7 @@ import { prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
 import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
-import { corpTax, rule, RULE_KEYS } from "./rules";
+import { corpTax, rule, RULE_KEYS, ruleStateText } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
 import { headcountOf } from "./headcount";
@@ -152,7 +152,7 @@ type Finish = NonNullable<ReturnType<typeof closingBase>>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
   const { forecastLow = null, ...rest } = ext;
-  const key = JSON.stringify([stored, today, rest]);
+  const key = JSON.stringify([stored, today, rest]) + ruleStateText() + creditLawText();   // 세법 기준 확인·조문 기록이 바뀌어도 다시
   let byKey = baseMemo.get(c);
   if (!byKey) baseMemo.set(c, (byKey = new Map()));
   let fin = byKey.get(key);
