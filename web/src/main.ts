@@ -2,6 +2,7 @@
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
+import { agoKo, isStale } from "./ago";
 import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
@@ -443,7 +444,8 @@ const recalc = makeRecalc([
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", fails ? `${fails}개` : "", `어긋난 점검 ${fails}개`);
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "");
+    const stale = !!hf.lastAt && isStale(hf.lastAt);
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "", stale);
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 
@@ -466,7 +468,6 @@ setInterval(() => {
 /** 「12월 1일 09:00」(서울) */
 function whenKo(iso: string) { const d = new Date(iso); if (isNaN(+d)) return iso; const p = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return `${g("month")}월 ${g("day")}일 ${g("hour")}:${g("minute")}`; }
 /** 「 · 3시간 전」 */
-function agoKo(iso: string) { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (!(m >= 0)) return ""; return ` · ${m < 60 ? `${m}분` : m < 48 * 60 ? `${Math.round(m / 60)}시간` : `${Math.round(m / 1440)}일`} 전`; }
 /** 오늘(서울) YYYYMMDD. */
 function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, ""); }
 

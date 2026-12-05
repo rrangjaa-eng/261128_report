@@ -137,7 +137,7 @@ export function mountShell(h: ShellHooks) {
     const from = jump?.from ?? new URL((e as HashChangeEvent).oldURL).hash;
     const a = routeOf(from, ownPartOf), b = routeOf(location.hash, ownPartOf);
     if (jump && (a.menu !== b.menu || a.pane !== b.pane) && !/^#own\//.test(from)) {
-      back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.menu}`))?.scrollTop ?? 0 };
+      back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.menu}`))?.scrollTop || scrollY || 0 };
     } else if (!jump && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
     jump = null;
   }, true);
@@ -158,7 +158,7 @@ export function mountShell(h: ShellHooks) {
     const to = back; back = null;
     location.hash = to.hash;
     // 보던 자리로(높이 맞추기가 끝난 뒤)
-    setTimeout(() => { const box = scrollBox(curPage()); if (box) { box.scrollTop = to.y; box.dataset.y = String(to.y); } }, 60);
+    setTimeout(() => { const box = scrollBox(curPage()); if (box) { box.scrollTop = to.y; box.dataset.y = String(to.y); } if (to.y && (!box || box.scrollHeight <= box.clientHeight + 1)) scrollTo(0, to.y); }, 60);
   });
   const paneOfGo = (go: string) => routeOf(`#${go}`).pane;
   addEventListener("hashchange", show);
@@ -241,7 +241,7 @@ export function mountShell(h: ShellHooks) {
     /** 메뉴 옆 작은 숫자·글(없으면 숨김) */
     badge(id: "today" | "log" | "reports" | "closing" | "data", text: string, title = "") { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; el.title = text ? title : ""; },
     /** 위 줄 자료 기준 시각과 왼쪽 메뉴 아래 */
-    asOf(text: string, foot: string) { $("#asof")!.textContent = text; $("#rail-foot")!.innerHTML = foot; },
+    asOf(text: string, foot: string, stale = false) { const a = $("#asof")!; a.textContent = text; a.classList.toggle("is-stale", stale); $("#rail-foot")!.innerHTML = foot; },
   };
 }
 
