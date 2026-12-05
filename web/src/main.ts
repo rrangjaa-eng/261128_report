@@ -24,6 +24,8 @@ import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
 import { mountSummary } from "./summary";
 import { projectFindItems } from "./findProjects";
+import { figureFindItems } from "./findFigures";
+import { projection } from "./report/docs";
 import { projectFourWeeks } from "./report/derive";
 import { adviceKind, gapTodos, invoiceTodo, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
@@ -290,7 +292,13 @@ function findIndex(): FindItem[] {
   // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로
   const rr = reportRows();
   for (const s2 of screens) { const row = rr.find((q) => q.open === s2.hash); if (row) { s2.ans = row.status; s2.detail = [["기간", row.period], ["상태", row.status]]; } }
-  return [...screens, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
+  // 핵심 숫자(제안서 13번): 첫 화면 법인세 칸·자금 현황과 같은 값(결산 모델, projection)을 옮겨 적기만.
+  const os = own.state(), pj = m && os.st ? projection(m, os.st) : null;
+  const figures = figureFindItems({
+    tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable } : null,
+    cash: m && pj ? { opening: m.fourWeeks.opening, payDate: m.fourWeeks.payDate, payTotal: pj.payTotal, low: pj.low } : null,
+  });
+  return [...screens, ...figures, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
 }
 let lastReportHash = /^#report\//.test(location.hash) ? location.hash : "";
 addEventListener("hashchange", () => { if (/^#report\//.test(location.hash)) lastReportHash = location.hash; });

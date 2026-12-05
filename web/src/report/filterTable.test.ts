@@ -19,3 +19,30 @@ describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고�
     expect(h).not.toContain("ft-more");
   });
 });
+
+describe("휴대폰 표(2026-12-04 제안서 12번, 사용자 「한 쪽 15줄」)", () => {
+  it("휴대폰은 한 쪽 15줄(표 상한이 더 작으면 상한), PC는 12줄", async () => {
+    const { rowsPerPage, PHONE_ROWS } = await import("./filterTable");
+    expect(PHONE_ROWS).toBe(15);
+    expect(rowsPerPage(true, 50)).toBe(15);
+    expect(rowsPerPage(true, 8)).toBe(8);
+    expect(rowsPerPage(false, 50)).toBe(12);
+  });
+  it("쌓는 표는 머리줄 정렬 단추를 고르기 상자 하나로도 낸다(휴대폰에서만 보임)", () => {
+    const tbl = `<table><thead><tr><th><button type="button" class="ft-sort" data-col="code" data-first="1">코드<span class="ft-dir"></span></button></th><th><button type="button" class="ft-sort" data-col="amt" data-first="-1">금액<span class="ft-dir"></span></button></th></tr></thead></table>`;
+    const h = ftWrap("x", { find: "이름", stack: true }, tbl);
+    expect(h).toMatch(/<select class="ft-sortsel"[^>]*aria-label="정렬"/);
+    expect(h).toContain('<option value="">정렬: 처음 순서</option>');
+    expect(h).toContain('<option value="code|1">코드 ▲</option>');
+    expect(h).toContain('<option value="code|-1">코드 ▼</option>');
+    expect(h).toContain('<option value="amt|-1">금액 ▼</option>');
+    // 처음 방향이 먼저
+    expect(h.indexOf('"amt|-1"')).toBeLessThan(h.indexOf('"amt|1"'));
+    expect(h.indexOf("ft-sortsel")).toBeGreaterThan(h.indexOf("ft-tools"));
+  });
+  it("쌓지 않는 표나 정렬 단추가 없는 표는 고르기 상자를 내지 않는다", () => {
+    const tbl = `<table><thead><tr><th><button type="button" class="ft-sort" data-col="a" data-first="1">가</button></th></tr></thead></table>`;
+    expect(ftWrap("x", { find: "이름" }, tbl)).not.toContain("ft-sortsel");
+    expect(ftWrap("x", { find: "이름", stack: true }, "<table></table>")).not.toContain("ft-sortsel");
+  });
+});

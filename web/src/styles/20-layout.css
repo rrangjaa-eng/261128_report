@@ -355,3 +355,12 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 .wk-rough summary small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 /* 할 일 줄: 「그 줄 보기」는 단추가 아닌 글 링크(제안서 9번). 처리 단추와 무게를 나눈다. */
 .today-a .today-link { margin-left: 10px; color: var(--muted); font-size: 13px; text-decoration: underline; }
+
+/* 휴대폰 표(2026-12-04 제안서 12번): 쌓는 표의 머리줄 정렬 띠(여러 줄)를 찾기 칸 옆 「정렬」 고르기 상자 하나로. 쪽 글자는 한 줄. */
+.ft-sortsel-l { display: none !important; }
+.ft-pager .ft-pn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ft-pager .tool-btn { flex: none; }
+@media screen and (max-width: 600px) {
+  .ft-stack .ft-sortsel-l { display: inline-flex !important; }
+  .ft-stack:has(.ft-sortsel) thead { display: none !important; }
+}
