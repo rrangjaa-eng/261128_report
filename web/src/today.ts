@@ -5,7 +5,7 @@
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
 export interface TodayOwnAct { act: "seen" | "look" | "todo" | "collect"; key: string; sig?: string; todo?: string }
-export interface TodayAct { label: string; hash?: string; todo?: string; fix?: string; own?: TodayOwnAct; pri?: boolean; off?: boolean }
+export interface TodayAct { label: string; hash?: string; todo?: string; fix?: string; own?: TodayOwnAct; pri?: boolean; off?: boolean; link?: boolean }
 export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: string; due?: string; level?: "주의" | "확인" | "참고"; acts: TodayAct[];
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
   grp?: string; amt?: number }
@@ -91,6 +91,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const act = (a: TodayAct) => a.fix ? `<button type="button" class="btn sm pri" data-todo-fix="${esc(a.fix)}">${esc(a.label)}</button>`
     : a.own ? `<button type="button" class="btn sm${a.pri ? " pri" : ""}" data-own-act="${a.own.act}" data-key="${esc(a.own.key)}" data-sig="${esc(a.own.sig ?? "")}" data-todo="${esc(a.own.todo ?? "")}"${a.off ? " disabled" : ""}>${esc(a.label)}</button>`
     : a.todo ? `<button type="button" class="btn sm${a.pri === false ? "" : " pri"}" data-todo-done="${esc(a.todo)}">${esc(a.label)}</button>`
+    : a.link ? `<a class="today-link" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`
     : `<a class="btn sm${a.pri ? " pri" : ""}" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`;
   const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
   // 분류 안에서는 급한 순(오늘 → 이번 주 → 나중), 묶음 제목 줄은 두지 않는다(기한 칸이 같은 뜻).

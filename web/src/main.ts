@@ -24,6 +24,8 @@ import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
 import { mountSummary } from "./summary";
 import { projectFindItems } from "./findProjects";
+import { figureFindItems } from "./findFigures";
+import { projection } from "./report/docs";
 import { projectFourWeeks } from "./report/derive";
 import { adviceKind, gapTodos, invoiceTodo, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
@@ -46,6 +48,7 @@ import { FIXES_KEY, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
+import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
 mountEllipsisTitle();
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
@@ -136,8 +139,8 @@ function drawToday() {
       if (r._upload) acts.push({ label: "파일 업로드", hash: `#own/${chkRef(c.title)}`, pri: true });
       if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
       else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
-      if (r._todo) acts.push(have.has(todoKey) ? { label: "할 일에 있음", own: { act: "todo", key: todoKey }, off: true } : { label: "할 일로", own: { act: "todo", key: todoKey, todo: String(r._todo) } });
-      acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, pri: false });
+      if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
+      acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, link: true });
       const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.title}`;
       items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? c.detail.slice(0, 80) : c.title, level: "확인", acts });
     }
@@ -289,7 +292,13 @@ function findIndex(): FindItem[] {
   // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로
   const rr = reportRows();
   for (const s2 of screens) { const row = rr.find((q) => q.open === s2.hash); if (row) { s2.ans = row.status; s2.detail = [["기간", row.period], ["상태", row.status]]; } }
-  return [...screens, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
+  // 핵심 숫자(제안서 13번): 첫 화면 법인세 칸·자금 현황과 같은 값(결산 모델, projection)을 옮겨 적기만.
+  const os = own.state(), pj = m && os.st ? projection(m, os.st) : null;
+  const figures = figureFindItems({
+    tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable } : null,
+    cash: m && pj ? { opening: m.fourWeeks.opening, payDate: m.fourWeeks.payDate, payTotal: pj.payTotal, low: pj.low } : null,
+  });
+  return [...screens, ...figures, ...fns, ...checks, ...closingItems, ...reportItems, ...projects, ...trades, ...ar];
 }
 let lastReportHash = /^#report\//.test(location.hash) ? location.hash : "";
 addEventListener("hashchange", () => { if (/^#report\//.test(location.hash)) lastReportHash = location.hash; });

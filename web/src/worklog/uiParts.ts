@@ -45,12 +45,13 @@ export const mRow = (x?: Metric) => `<div class="wl-line"><input name="mn" place
 
 /** 업무일지 탭 옆 작은 숫자(2026-12-02 사용자 「상단 큰 카드를 없애」): 위 숫자 3칸 대신.
  *  기록 = 이번 주 기록 수, 할 일 = 기한 지난 할 일(빨강), 업무 보고 = 이번 달 주요 성과(결과까지 확인된 요청·이슈·개선). */
-export function tabCounts(wl: Worklog, today: () => string): Partial<Record<string, { n: number; bad?: boolean; title: string }>> {
+export function tabCounts(wl: Worklog, today: () => string): Partial<Record<string, { n: number; label?: string; bad?: boolean; title: string }>> {
   const t = today(), w = periodOf("week", t), m = periodOf("month", t);
-  const weekN = aggregate(wl, "week", w.start, w.end).entries.length;
+  const weekE = aggregate(wl, "week", w.start, w.end).entries, weekN = weekE.length;
   const monthA = aggregate(wl, "month", m.start, m.end).achievements.length;
   const over = todoList(wl, t).overdue.length;
-  return { write: { n: weekN, title: `이번 주 기록 ${weekN}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${over}건` }, report: { n: monthA, title: `당월 주요 성과 ${monthA}건(결과까지 확인된 요청·이슈·개선)` } };
+  const dayN = weekE.filter((e) => e.date === t).length;   // 이번 주와 같은 목록에서 세어 오늘이 이번 주보다 커지지 않게
+  return { write: { n: weekN, label: `${dayN} · 이번 주 ${weekN}`, title: `오늘 ${dayN}건 · 이번 주 기록 ${weekN}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${over}건` }, report: { n: monthA, title: `당월 주요 성과 ${monthA}건(결과까지 확인된 요청·이슈·개선)` } };
 }
 /** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
@@ -101,12 +102,11 @@ export function tidyHtmlOf(wl: Worklog) {
 <p class="meta">새 흐름 전에 적은 기록에서 겹치거나 끊긴 곳입니다. 저절로 수정하지 않습니다. 수정하거나 「그대로 둠」을 누르세요.</p>
 <ul class="wl-list">${xs.map((x) => `<li><span class="wl-text"><span class="wl-tag is-warn">${x.kind}</span> ${esc(x.text)}</span><span class="wl-acts">${act(x)}<button type="button" class="link-btn" data-tidyx="${esc(x.id)}">그대로 둠</button></span></li>`).join("")}</ul></section>`;
 }
-/** 분야 칸: 고르기 상자(바꾸면 바로 저장·기억) + 정한 근거. 못 정한 것은 추천 단추. */
+/** 분야 칸: 읽는 목록이라 꼬리표로만 보인다(제안서 11번, 2026-12-04 승인). 바꾸기는 「고치기」 창의 분야 단추에서. 못 정한 것은 추천 단추. */
 export function areaCellHtml(wl: Worklog, e: Entry) {
-  const sel = `<select class="wl-area" data-area="${e.id}" aria-label="분야: ${esc(e.text)}">${e.areaCheck ? opt("", "분야 확인 필요", true) : ""}${AREAS.map((a) => opt(a, a, !e.areaCheck && a === e.area)).join("")}</select>`;
-  if (!e.areaCheck) return `${sel}${e.areaWhy ? ` <span class="wl-why">자동: ${esc(e.areaWhy)}</span>` : ""}`;
+  if (!e.areaCheck) return `<span class="wl-tag">${esc(e.area)}</span>${e.areaWhy ? ` <span class="wl-why">자동: ${esc(e.areaWhy)}</span>` : ""}`;
   const sg: AreaGuess[] = suggestAreas(e, wl);
-  return `<span class="wl-tag is-warn">분야 확인 필요</span> ${sg.length ? `추천: ${sg.map((x) => `<button type="button" class="link-btn" data-aset="${e.id}|${esc(x.area!)}" title="${esc(x.why)}">${esc(x.area!)}</button> <span class="wl-why">(${esc(x.why)})</span>`).join(" ")} · ` : "추천할 근거 없음 · "}${sel}`;
+  return `<span class="wl-tag is-warn">분야 확인 필요</span> ${sg.length ? `추천: ${sg.map((x) => `<button type="button" class="link-btn" data-aset="${e.id}|${esc(x.area!)}" title="${esc(x.why)}">${esc(x.area!)}</button> <span class="wl-why">(${esc(x.why)})</span>`).join(" ")} · 다른 분야는 「고치기」에서` : "추천할 근거 없음 · 「수정」에서 선택하세요"}`;
 }
 export function routinePartHtml(wl: Worklog) {
   const rs = (wl.routines ?? []).filter((r) => !r.deleted);

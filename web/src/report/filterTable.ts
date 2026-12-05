@@ -22,7 +22,7 @@ export interface FtOpt {
   chips2?: { label: string; chips: FtChip[] };
   /** 찾기 칸 안내(무엇으로 찾는지). */
   find: string;
-  /** 한 쪽에 보일 줄 수의 상한. 실제 쪽 크기는 화면에 맞춘 줄 수(PC 12, 휴대폰 5)와 이 값 중 작은 것(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」 → 「더 보기」 대신 쪽 나누기). */
+  /** 한 쪽에 보일 줄 수의 상한. 실제 쪽 크기는 화면에 맞춘 줄 수(PC는 화면에 맞춘 값, 휴대폰 15)와 이 값 중 작은 것(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」 → 「더 보기」 대신 쪽 나누기). */
   limit?: number;
   /** 휴대폰에서 줄을 칸 이름과 함께 세로로 쌓는다(가로 넘침 없이). */
   stack?: boolean;
@@ -45,8 +45,13 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const chips2 = o.chips2
     ? `<div class="ft-chips ft-chips2" role="group" aria-label="${esc(o.chips2.label)}">${o.chips2.chips.map((c) => `<button type="button" class="ft-chip ft-chip2" data-ftg="${esc(c.k)}" aria-pressed="${c.k === ""}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
     : "";
+  // 휴대폰에서 쌓는 표: 머리줄 정렬 단추(여러 줄 띠)를 고르기 상자 하나로(2026-12-04 제안서 12번). 상자는 휴대폰에서만 보인다(CSS).
+  const sorts = o.stack ? [...tableHtml.matchAll(/<button type="button" class="ft-sort" data-col="([^"]*)" data-first="(-?1)">([^<]*)/g)] : [];
+  const sortSel = sorts.length
+    ? `<label class="ft-group ft-sortsel-l"><span class="vh">정렬</span><select class="ft-sortsel" aria-label="정렬"><option value="">정렬: 처음 순서</option>${sorts.map(([, c, f, l]) => [f, String(-Number(f))].map((d) => `<option value="${c}|${d}">${l} ${d === "1" ? "▲" : "▼"}</option>`).join("")).join("")}</select></label>`
+    : "";
   return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}>
-<div class="ft-bar no-print">${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}<label class="ft-find"><span class="vh">검색</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `검색: ${o.find}`)}"></label></div></div>
+<div class="ft-bar no-print">${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}${sortSel}<label class="ft-find"><span class="vh">검색</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `검색: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>
 <p class="ft-empty meta" hidden>조건에 맞는 것이 없습니다.</p>
@@ -65,12 +70,19 @@ export const ftSort = (label: string, col: string, first: 1 | -1 = -1) => `<butt
 
 export interface FtState { k: string; q: string; g: string; sort: string; dir: 1 | -1; /** 쪽(0부터). */ page: number }
 
-/** 한 쪽 줄 수: 화면에 맞춘 값(휴대폰은 줄을 세로로 쌓아 5줄, PC 12줄)과 표가 정한 상한 중 작은 것. */
+/** 휴대폰 한 쪽 줄 수(사용자 2026-12-04 「한 쪽 15줄」). 휴대폰은 위아래 스크롤을 허용하므로 화면 높이에 맞춰 줄이지 않는다. */
+export const PHONE_ROWS = 15;
+const isNarrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
+/** 화면에 맞추기 전 한 쪽 줄 수: 휴대폰 15줄, PC 12줄, 표가 정한 상한을 넘지 않게. */
+export const rowsPerPage = (narrow: boolean, lim: number) => Math.max(1, Math.min(lim, narrow ? PHONE_ROWS : 12));
+
+/** 한 쪽 줄 수: PC는 화면에 맞춘 값, 휴대폰은 15줄. 표가 정한 상한 중 작은 것. */
 export function pageSize(box: HTMLElement): number {
   const lim = Number(box.dataset.limit ?? 50);
-  if (box.dataset.per) return Math.max(1, Math.min(lim, Number(box.dataset.per)));
-  const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
-  return Math.max(1, Math.min(lim, narrow ? 5 : 12));
+  const narrow = isNarrow();
+  if (!narrow && box.dataset.pn) { delete box.dataset.per; delete box.dataset.trim; delete box.dataset.pn; }   // 휴대폰에서 정한 15줄은 PC 너비가 되면 버리고 다시 잰다
+  if (box.dataset.per && !narrow) return Math.max(1, Math.min(lim, Number(box.dataset.per)));
+  return rowsPerPage(narrow, lim);
 }
 
 const gOk = (r: HTMLElement, g: string) => !g || (r.dataset.g ?? "").split(" ").includes(g);
@@ -138,8 +150,10 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (empty) empty.hidden = hit > 0;
   const table = box.querySelector<HTMLElement>("table");
   if (table) table.hidden = hit === 0;
-  // 처음 보일 때 한 번: 실제 줄 높이로 「지금 화면에 다 들어가는 줄 수」를 재서 쪽 크기로 삼는다(PC 5줄·휴대폰 3줄 아래로는 안 줄임).
-  if (!box.dataset.per && on.size) {
+  // 처음 보일 때 한 번(PC만): 실제 줄 높이로 「지금 화면에 다 들어가는 줄 수」를 재서 쪽 크기로 삼는다(5줄 아래로는 안 줄임). 휴대폰은 15줄 그대로.
+  const narrow = isNarrow();
+  if (narrow && !box.dataset.per) { box.dataset.per = String(per); box.dataset.pn = "1"; }   // 다시 재지 않게(크기 바뀜 관찰이 되풀이하지 않도록)
+  if (!narrow && !box.dataset.per && on.size) {
     const sc = box.closest<HTMLElement>(".fit-scroll, .drawer-b"), first = hits[s.page * per];
     const vis = [...on].map((r) => r.getBoundingClientRect().height).filter((h) => h > 0);
     if (sc && first && vis.length && sc.clientHeight > 0) {
@@ -147,15 +161,14 @@ export function ftApply(box: HTMLElement, s: FtState) {
       // 줄 높이는 딸린 줄(「까닭」 같은 아랫줄)까지 넣어 잰다: 지금 쪽의 tbody 높이 ÷ 줄 수. 딸린 줄을 빼고 재면 표가 화면 밖으로 넘친다.
       const bodyH = first.parentElement?.getBoundingClientRect().height ?? 0;
       const rowH = Math.max(vis.reduce((a, b) => a + b, 0) / vis.length, bodyH > 0 ? bodyH / on.size : 0);
-      const narrow = typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
       const footH = box.querySelector<HTMLElement>(":scope > .ft-scroll > table > tfoot")?.offsetHeight ?? 0;   // 합계 줄이 있으면 그만큼 덜
-      const fit = Math.max(narrow ? 3 : 5, Math.floor((sc.clientHeight - top - 56 - footH) / rowH));
+      const fit = Math.max(5, Math.floor((sc.clientHeight - top - 56 - footH) / rowH));
       box.dataset.per = String(fit);
       if (fit !== per) { const keep = s.page * per; s.page = Math.floor(keep / fit); ftApply(box, s); return; }
     }
   }
   // 맞춘 뒤에도 화면 칸이 넘치면(딸린 줄 높이가 제각각) 넘친 만큼 줄 수를 한 번 더 줄인다.
-  if (box.dataset.per && !box.dataset.trim && on.size > 3 && box.offsetParent) {
+  if (!narrow && box.dataset.per && !box.dataset.trim && on.size > 3 && box.offsetParent) {
     box.dataset.trim = "1";
     const sc = fitBox(box), bodyH = hits[s.page * per]?.parentElement?.getBoundingClientRect().height ?? 0;
     const over = sc ? sc.scrollHeight - sc.clientHeight : 0, rh = bodyH / on.size;
@@ -192,6 +205,8 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (mi) { const v = Array.from(mi.options).some((o) => o.value === s.k) ? s.k : ""; if (mi.value !== v) mi.value = v; }
   const gi = box.querySelector<HTMLSelectElement>(".ft-g");
   if (gi && gi.value !== s.g) gi.value = s.g;
+  const si = box.querySelector<HTMLSelectElement>(".ft-sortsel");
+  if (si) { const v = s.sort ? `${s.sort}|${s.dir}` : ""; if (si.value !== v) si.value = v; }
 }
 
 export const ftDefault = (box: HTMLElement): FtState => ({ k: box.dataset.def ?? "all", q: "", g: "", sort: box.dataset.sort ?? "", dir: box.dataset.dir === "-1" ? -1 : 1, page: 0 });
@@ -233,20 +248,21 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
   });
   root.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
-    if (!t.classList.contains("ft-q") && !t.classList.contains("ft-g") && !t.classList.contains("ft-more")) return;
+    if (!t.classList.contains("ft-q") && !t.classList.contains("ft-g") && !t.classList.contains("ft-more") && !t.classList.contains("ft-sortsel")) return;
     const box = t.closest<HTMLElement>(".ft");
     if (!box) return;
     const s = stateOf(box);
     if (t.classList.contains("ft-q")) s.q = (t as HTMLInputElement).value;
     else if (t.classList.contains("ft-more")) s.k = (t as HTMLSelectElement).value || "all";
+    else if (t.classList.contains("ft-sortsel")) { const [c, d] = (t as HTMLSelectElement).value.split("|"); s.sort = c ?? ""; s.dir = d === "1" ? 1 : -1; }
     else s.g = (t as HTMLSelectElement).value;
     s.page = 0;
     ftApply(box, s);
     keepSet(`ft:${box.dataset.ft}`, s);
   });
   // 숨어 있던 표(다른 메뉴·작은 탭)가 처음 보이면 그때 쪽 크기를 잰다.
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if (!b.dataset.per && e.contentRect.height > 0 && b.isConnected) ftApply(b, stateOf(b)); })) : null;
-  root.addEventListener("stab-show", () => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { if (!b.dataset.per && b.offsetParent) ftApply(b, stateOf(b)); }));
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if ((!b.dataset.per || (b.dataset.pn && !isNarrow())) && e.contentRect.height > 0 && b.isConnected) ftApply(b, stateOf(b)); })) : null;
+  root.addEventListener("stab-show", () => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { if ((!b.dataset.per || (b.dataset.pn && !isNarrow())) && b.offsetParent) ftApply(b, stateOf(b)); }));
   return {
     /** 다시 그린 뒤 모든 표에 상태를 입힌다. */
     applyAll() { root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { ftApply(b, stateOf(b)); ro?.observe(b); }); },

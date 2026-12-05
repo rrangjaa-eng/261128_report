@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adviceKind, groupOf, renderToday } from "./today";
+import { TODO_LABEL } from "./report/checkActs";
 
 describe("오늘 할 일(2026-12-01 시안)", () => {
   const t = "2026-12-01";   // 화요일
@@ -36,5 +37,11 @@ describe("오늘 할 일(2026-12-01 시안)", () => {
   it("분류 탭 숫자는 단위(건)를 붙인다(무엇을 센 것인지 보이게, 2026-12-04 제안서 2번)", () => {
     const h = renderToday([{ id: "c", kind: "점검", title: "거래처 잇기", acts: [] }, { id: "d", kind: "점검", title: "프로젝트 잇기", acts: [] }], t, 0, "점검");
     expect(h).toMatch(/data-tf="점검"[^>]*>점검 <span class="n">2건<\/span>/);
+  });
+  it("할 일 단추 이름은 「일지 할 일로」, 「그 줄 보기」는 글 링크(제안서 9번)", () => {
+    expect(TODO_LABEL).toBe("일지 할 일로");
+    const h = renderToday([{ id: "x", kind: "점검", title: "가", level: "확인", acts: [{ label: TODO_LABEL, own: { act: "todo", key: "k", todo: "t" } }, { label: "그 줄 보기", hash: "#own/chk-a", link: true }] }], t, 0, "");
+    expect(h).toContain(">일지 할 일로</button>");
+    expect(h).toContain('<a class="today-link" href="#own/chk-a">그 줄 보기</a>');
   });
 });
