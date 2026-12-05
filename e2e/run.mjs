@@ -104,6 +104,16 @@ async function withExtension(vp) {
     const y = await page.evaluate(() => scrollY);
     if (y) problems.push(`작은 탭을 바꿔도 쪽이 ${y}px 내려가 있음`);
   });
+  if (vp.name === "phone") await step(`휴대폰 · 결산 「다음」을 누르면 새 묶음 맨 위가 보임`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#closing"; }); await page.waitForTimeout(500);
+    const nx = page.locator("#page-closing .sec-next button, #page-closing button.sec-next").filter({ visible: true }).first();
+    if (!(await nx.count())) { problems.push("결산 「다음」 단추가 없음"); return; }
+    await nx.scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
+    if ((await page.evaluate(() => scrollY)) < 200) { problems.push("「다음」 단추까지 쪽이 내려가지 않음(검사 전제)"); return; }
+    await nx.click(); await page.waitForTimeout(400);
+    const top = await page.evaluate(() => { const b = [...document.querySelectorAll("#page-closing .cpart:not([hidden]) [data-sec-body]")].find((x) => !x.hidden); return b ? Math.round(b.getBoundingClientRect().top) : null; });
+    if (top === null || top < -2 || top > 400) problems.push(`「다음」 뒤 새 묶음 맨 위가 화면 밖(${top}px)`);
+  });
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);

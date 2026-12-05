@@ -381,11 +381,13 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   body .fit-scroll thead th { position: static; }
   body .closing > .fit-scroll, body .closing .cdetail, body .closing .cpart:not([hidden]), body .closing > .fit-scroll > .csteps-wrap { display: block !important; overflow: visible; }
   body .closing .csec:not([hidden]) { overflow: visible; max-height: none; }
+  body .drawer-b { overscroll-behavior: contain; }   /* 근거 서랍 안을 끝까지 굴려도 뒤 쪽이 따라 구르지 않게 */
   body .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; }
   /* 결산 단계: 옆으로 밀던 한 줄 → 두 칸 격자(7단계가 한눈에) */
   body .closing .csteps { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; max-height: none; }
   body .closing .cstep { min-width: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   body .closing .cstep:nth-child(2n) { border-right: 0; }
+  body .closing .cstep:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }   /* 홀수 개면 마지막 단계는 한 줄 전체 */
   body .closing .cstep-t { min-width: 0; }
   body .closing .cstep-t b, body .closing .cstep-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* 보고 요약 상자: 한 건 = 위 줄(확인할 것 · 금액), 아래 줄(판단) */

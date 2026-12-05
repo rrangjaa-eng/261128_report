@@ -1,5 +1,6 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
 import { keepGet, keepSet } from "./keep";
+import { pageToTop } from "./fit";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
@@ -46,6 +47,7 @@ function show(box: HTMLElement, key: string, title: string) {
   box.querySelectorAll<HTMLButtonElement>(":scope > .stabs > button").forEach((b) => { const on = b.dataset.stab === title; b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-selected", String(on)); });
   const sc = box.closest<HTMLElement>(".fit-scroll, .drawer-b");
   if (sc && sc.scrollTop > nav0(box)) sc.scrollTop = nav0(box);
+  pageToTop(box.querySelector(":scope > .stabs"));
   box.dispatchEvent(new Event("stab-show", { bubbles: true }));
 }
 const nav0 = (box: HTMLElement) => Math.max(0, (box.querySelector<HTMLElement>(":scope > .stabs")?.offsetTop ?? 0) - 8);

@@ -3,6 +3,7 @@
 //   제목 하나와 그 아래 딸린 설명·표·목록·입력 칸·저장 단추는 한 덩어리로 같은 쪽에 둔다. 표·목록·입력 칸은 중간에서 자르지 않는다.
 //   덩어리가 화면보다 길면 그 쪽은 스크롤한다. 맨 끝에 이어진 참고용 접힌 칸(쉬운 뜻·세무사에게 확인할 것 등)만 칸마다 따로 넘길 수 있다.
 // 숨기기는 data-pg-off 로만 한다(화면이 쓰는 hidden 과 섞이지 않게). 휴대폰(860px 이하)과 인쇄는 나누지 않는다.
+import { pageToTop } from "../fit";
 
 type Leaf = HTMLElement[];   // 함께 보이고 함께 숨는 것(보통 하나, 칸을 합친 표 줄은 여럿)
 interface State { first: number; sig: string; nav: HTMLElement | null; next: HTMLElement | null }
@@ -142,6 +143,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
     if (!b) return;
     page = show(page + Number(b.dataset.bp));
     sec.scrollTo?.(0, 0);
+    pageToTop(sec);
   });
 }
 

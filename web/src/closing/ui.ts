@@ -2,6 +2,7 @@
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import { pageList, secTabs } from "../secTabs";
 import { watchBlocks } from "./blockPager";
+import { pageToTop } from "../fit";
 import { logEstimate, type EstimateLog } from "./remaining";
 import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
@@ -149,6 +150,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const nav = cp.querySelector<HTMLElement>(".subnav"), on = cp.querySelector<HTMLElement>('.sub-btn[aria-pressed="true"]');
     if (nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.offsetLeft - nav.offsetLeft - 8); // 좁은 화면: 고른 묶음 이름이 보이게
     cp.querySelector<HTMLElement>(`[data-sec-body="${id}"]`)?.scrollTo?.(0, 0);
+    pageToTop(nav ?? cp.querySelector(`[data-sec-body="${id}"]`));
     repage();
   };
   const pick = (p: Part) => {
@@ -156,6 +158,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     el.querySelectorAll<HTMLElement>(".cpart").forEach((d) => { d.hidden = d.dataset.part !== part; });
     el.querySelectorAll<HTMLButtonElement>("button[data-part]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.part === part)));
     el.querySelector<HTMLElement>(".cdetail")?.closest(".fit-scroll")?.scrollTo?.(0, 0);
+    pageToTop(el.querySelector(`.cpart[data-part="${part}"]`));
     requestAnimationFrame(showStep);
     repage();
   };
