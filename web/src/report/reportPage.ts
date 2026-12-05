@@ -220,7 +220,7 @@ export function renderReportList(rows: ReportRow[]): string {
 
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
  *  기간 고르기는 칸 하나(◀▶는 그 칸의 옆 기간으로). 인쇄할 때는 모두 숨는다. */
-export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
+export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; /** 태그만 쓴다(&amp; 같은 문자 참조는 title 에서 두 번 바뀜) */ state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
 export function reportBar(o: BarOpts): string {
   const base = o.tab === "report" ? "대표 보고" : "경영관리 보고";
   const seg = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${SCREENS.map(([k, l]) => `<a href="#${o.tab}/${k}" aria-pressed="${k === o.screen}">${l}</a>`).join("")}</div>`;

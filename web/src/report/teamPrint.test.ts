@@ -10,7 +10,7 @@ describe("팀장 보고 순서와 영업이익률", () => {
   const t = m.teams[0]!;
   it("확인 필요 사항이 1번, 팀 손익 2번, 프로젝트 수익률 3번", () => {
     const h = txt(renderTeam(m, t.id));
-    const a = h.indexOf("확인 필요 사항"), b = h.indexOf("팀 손익"), c = h.indexOf("프로젝트 수익률");
+    const a = h.indexOf("1. 확인 필요 사항"), b = h.indexOf("2. 팀 손익"), c = h.indexOf("3. 프로젝트 수익률");
     expect(a).toBeGreaterThan(0);
     expect(a).toBeLessThan(b);
     expect(b).toBeLessThan(c);
@@ -20,6 +20,8 @@ describe("팀장 보고 순서와 영업이익률", () => {
     const h = renderTeam({ ...m, deptPL: [d as never] }, t.id);
     const row = h.match(/<tr><td[^>]*>영업이익률<\/td>(.*?)<\/tr>/)?.[1] ?? "";
     expect(row).not.toContain("100.0");
-    expect(txt(row).trim().split(" ")[0]).toBe("–");
+    const [mo, ytd] = txt(row).trim().split(" ");
+    expect(mo).toBe("–");
+    expect(ytd).toBe("55.6%");   // 누계는 그대로 셈((9−3−1)÷9)
   });
 });

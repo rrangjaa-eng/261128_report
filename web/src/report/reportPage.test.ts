@@ -149,7 +149,7 @@ describe("예상 기록으로 본 예상 정확도(제안 1·18)", () => {
   const ago = (n: number) => new Date(Date.parse(`${m.asOf}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
   const log = { [ago(7)]: { asOf: ago(7), at: "x", opening: 1, fc: { [m.asOf]: m.fourWeeks.opening - 1_000_000 }, plan: [] } };
 
-  it("기록이 없으면 안내만, 있으면 1·2·4주 표와 원인을 화면에만 보인다", () => {
+  it("기록이 없으면 빈 칸, 있으면 1·2·4주 표와 원인을 화면에만 보인다", () => {
     expect(accuracyNote(m, {})).toBe("");   // 견줄 기록 전에는 안내 줄 없음(제안서 14번)
     const html = accuracyNote(m, log);
     expect(html).toContain("no-print");
