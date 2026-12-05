@@ -29,7 +29,7 @@ export function creditLaws(year: number): CreditLaw[] {
     { id: "foreign", name: "외국납부세액공제", ref: { law: "법인세법", jo: 57 }, won: [], ratio: [] },
     { id: "dividend-in", name: "수입배당금 익금불산입", ref: { law: "법인세법", jo: 18, sub: 2 }, won: [], ratio: [] },
     // 계산 규칙의 근거(점검 2026-12-02): 감면과 투자공제를 같은 해 함께 못 받음, 통합투자 공제에서 빼는 자산. 숫자는 쓰지 않아 조문을 받았는지·바뀌었는지만 본다.
-    { id: "overlap-127", name: "감면·공제 중복 배제(고르기 규칙)", ref: J(127), won: [], ratio: [] },
+    { id: "overlap-127", name: "감면·공제 중복 배제(선택 규칙)", ref: J(127), won: [], ratio: [] },
     { id: "invest-exclude", name: "통합투자 공제에서 빼는 자산(토지·건물·차량 등)", ref: { law: "조세특례제한법 시행령", jo: 21 }, won: [], ratio: [] },
   ];
 }
@@ -82,10 +82,10 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
   if (it.cmiss[id]) {
     const found = it.cwhere?.[id] ? ` · 찾은 값: ${it.cwhere[id]}` : "";
     if (confOk) return confirmed(`${head} · 조문에 안 보인 값 ${it.cmiss[id]}${found}`);
-    return { ok: false, text: `${head} · 계산에 쓰는 값 ${it.cmiss[id]}이(가) 법률·시행령·시행규칙 어디에도 보이지 않습니다${found}. 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요(금액이 다르면 감면·공제 표에서 「금액 고치기」)` };
+    return { ok: false, text: `${head} · 계산에 사용하는 값 ${it.cmiss[id]}이(가) 법률·시행령·시행규칙 어디에도 보이지 않습니다${found}. 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요(금액이 다르면 감면·공제 표에서 「금액 수정」)` };
   }
   const changed = it.changedAt ? ` · ${iso(it.changedAt)}에 조문 글이 바뀐 것을 보았습니다(요건이 바뀌었는지 세무사 확인)` : "";
-  const where = it.cwhere?.[id] ? `계산에 쓰는 값이 조문에 있음 — ${it.cwhere[id]}` : `계산에 쓰는 값 ${numbers}이(가) 조문에 있음`;
+  const where = it.cwhere?.[id] ? `계산에 쓰는 값이 조문에 있음 — ${it.cwhere[id]}` : `계산에 사용하는 값 ${numbers}이(가) 조문에 있음`;
   return { ok: true, text: `${head} · ${numbers ? where : "금액은 세무사 계산이라 조문을 받았는지만 봄"}${changed}${confOk ? ` · 확인함(${confirmText(conf!)})` : ""}` };
 }
 /** 조문을 아직 못 받았거나, 다른 해 값으로 대조했거나, 시행령까지 보지 않은 후보가 있는가(스스로 확인할 때를 정함). */

@@ -27,6 +27,6 @@ export function readManualOut(v: unknown): ManualOut[] {
 export function manualOutEvents(xs: ManualOut[], asOf: string): CashEvent[] {
   return xs.filter((x) => x.date > asOf).map((x) => ({
     id: `manual:${x.id}`, date: x.date, direction: "out" as const, amount: x.amount, source: "manual" as const,
-    label: x.label, cat: MANUAL_OUT_CAT, how: `자금 현황에서 직접 넣은 예정 출금 ${x.amount.toLocaleString("ko-KR")}원(넣은 금액·날짜 그대로).`,
+    label: x.label, cat: MANUAL_OUT_CAT, how: `자금 현황에서 직접 입력한 예정 출금 ${x.amount.toLocaleString("ko-KR")}원(반영한 금액·날짜 그대로).`,
   }));
 }

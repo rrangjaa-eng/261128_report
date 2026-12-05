@@ -54,7 +54,7 @@ function trialPlCheck(
     t.set(g, (t.get(g) ?? 0) + (debitNormal(g) ? p.debit - p.credit : p.credit - p.debit));
   }
   const at = iso(trial.asOf);
-  if (!t.size && !unread.size) return { id, status: "unknown", title, detail: `${at} 시산표에 손익 계정 줄이 없어 맞춰 볼 수 없음` };
+  if (!t.size && !unread.size) return { id, status: "unknown", title, detail: `${at} 시산표에 손익 계정 행이 없어 맞춰 볼 수 없음` };
   const diffs = PL.map(({ g, key }) => ({ g, diff: (s2[key] as number) - (t.get(g) ?? 0) })).filter((x) => Math.abs(x.diff) > TOL);
   const bad = diffs.filter((x) => !unread.has(x.g));
   const list = (xs: typeof diffs) => xs.map((b) => `${b.g} ${won(b.diff)}`).join(", ");
@@ -71,6 +71,6 @@ function trialPlCheck(
 
 function unknownCheck(st: Statements): SelfCheck {
   const title = "모르는 계정";
-  if (!st.unknownAccounts.length) return { id: "unknown", status: "ok", title, detail: "모든 계정을 묶음에 넣음" };
+  if (!st.unknownAccounts.length) return { id: "unknown", status: "ok", title, detail: "모든 계정을 묶음에 반영" };
   return { id: "unknown", status: "fail", title, detail: `묶음을 모르는 계정 ${st.unknownAccounts.length}개는 결산 숫자에서 빠짐: ${st.unknownAccounts.slice(0, 5).join(", ")}${st.unknownAccounts.length > 5 ? ` 외 ${st.unknownAccounts.length - 5}개` : ""}` };
 }

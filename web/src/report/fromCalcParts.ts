@@ -82,7 +82,7 @@ export function trialRecon(
     ? { status: "unknown", title: "위하고 시산표와 매출·비용·이익", detail: trial ? "시산표 기준일이 보고 기준일과 달라(또는 금액을 못 읽어) 맞춰 볼 수 없습니다." : "시산표 자료가 없어 맞춰 볼 수 없습니다." }
     : reconBad.length
       ? { status: "fail", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 다름: ${reconBad.map((r) => `${r.label} 시산표 ${Math.round(r.trial).toLocaleString("ko-KR")} / 보고서 ${Math.round(r.report).toLocaleString("ko-KR")} (차이 ${Math.round(r.report - r.trial).toLocaleString("ko-KR")})`).join(", ")}` }
-      : { status: "ok", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 매출·원가·판관비·영업이익·영업외수익·영업외비용·세전 이익 7줄 모두 원 단위까지 같음(영업이익 ${Math.round(recon.rows[3]!.report).toLocaleString("ko-KR")}원).` };
+      : { status: "ok", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 매출·원가·판관비·영업이익·영업외수익·영업외비용·세전 이익 7행 모두 원 단위까지 같음(영업이익 ${Math.round(recon.rows[3]!.report).toLocaleString("ko-KR")}원).` };
   return { recon, reconCheck };
 }
 
@@ -111,7 +111,7 @@ export function costAccountsOf(lines: JournalLine[], yearStart: string, ytdEnd: 
       const subs = [...p.subs.entries()].sort((a, b) => b[1].ytd - a[1].ytd).map(([sc, s]) => ({ code: sc, name: s.name, month: s.month, ytd: s.ytd }));
       // 계정에 바로 적힌 금액(세목 없이)도 한 줄로: 세목 합 = 계정 합(예전엔 63300 행사외주비 12.5억이 세목에 안 보였음).
       const dm = p.month - subs.reduce((a, x) => a + x.month, 0), dy = p.ytd - subs.reduce((a, x) => a + x.ytd, 0);
-      if (subs.length && (dm || dy)) subs.push({ code, name: `${p.name || code} (세목 없이 적힌 것)`, month: dm, ytd: dy });
+      if (subs.length && (dm || dy)) subs.push({ code, name: `${p.name || code} (세목 없이 기재된 것)`, month: dm, ytd: dy });
       return subs;
     })(),
   }));

@@ -183,7 +183,7 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
       if (p && p[1] === e[1] && p[2] === e[2]) return;
       steps.push({ at: e[0], d: e[1], a: e[2], note: stepNote(p ? { d: p[1], a: p[2] } : null, { d: e[1], a: e[2] }) });
     });
-    steps.push({ at: goneAt ?? at, d: null, a: null, note: `없어짐 · ${cl.kind}` });
+    steps.push({ at: goneAt ?? at, d: null, a: null, note: `삭제됨 · ${cl.kind}` });
     rows.push({
       key, kind: "없어짐", gone: cl.kind, dir, trade: L.tn, tradeCode: L.t,
       firstDate: first[1], nowDate: null, firstAmt: first[2], nowAmt: null, note: cl.note,

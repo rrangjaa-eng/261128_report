@@ -70,8 +70,8 @@ export function teamSales(lines: JournalLine[], from: string, to: string): TeamS
   const check: CheckResult = {
     id: "team-sales", title: "팀별 매출 합(분개장 부서 코드)",
     status: !ok ? "fail" : hasUnknown ? "unknown" : "ok",
-    detail: !ok ? `팀 합 + 모름(${sum})이 전사 매출(${total})과 다릅니다.`
-      : hasUnknown ? `팀 ${teams.length}개 합과 팀 모름을 더하면 전사 매출과 같습니다. 부서 코드가 없는 매출 ${unknown.evidence.length}줄 ${Math.round(unknown.amount).toLocaleString("ko-KR")}원은 팀 모름.`
+    detail: !ok ? `팀 합 + 미확인(${sum})이 전사 매출(${total})과 다릅니다.`
+      : hasUnknown ? `팀 ${teams.length}개 합과 부서 미지정을 더하면 전사 매출과 같습니다. 부서 코드가 없는 매출 ${unknown.evidence.length}행 ${Math.round(unknown.amount).toLocaleString("ko-KR")}원은 부서 미지정.`
       : `팀 ${teams.length}개 합이 전사 매출과 같습니다.`,
   };
   return { teams, total, unknown: { amount: unknown.amount + 0, evidence: unknown.evidence }, unknownShare: Math.abs(total) > EPS ? unknown.amount / total : null, check };

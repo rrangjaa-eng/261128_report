@@ -12,7 +12,7 @@ describe("normalizeOpening", () => {
   it("종류를 모르는 계정은 해석 못 함으로", () => {
     const r = normalizeOpening([{ cd_acctit: "01000", mn_amt: "10" }]);
     expect(r.entries).toEqual([]);
-    expect(r.unreadable[0]!.reason).toMatch(/종류를 모름/);
+    expect(r.unreadable[0]!.reason).toMatch(/종류 미확인/);
   });
 });
 

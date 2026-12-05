@@ -45,7 +45,7 @@ export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, l
     trialCash += p.debit - p.credit; rows++;
     evidence.push(`tb:${code}`);
   }
-  if (!rows) return none("시산표에 현금·예금 계정 줄이 없습니다.");
+  if (!rows) return none("시산표에 현금·예금 계정 행이 없습니다.");
   // 장부일이 시산표 기준일보다 앞이면(지난 달 보고) 그 사이 움직임을 거꾸로 뺀다: 잔액(장부일) = 시산표 − (장부일, 기준일] 증감.
   let journalDelta = 0;
   const back = asOf < trialAsOf;
@@ -414,7 +414,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   // 납부월 범위: 장부일 다음 날의 달 ~ to 의 달. 납부일이 토·일·공휴일이면 다음 영업일.
   const from = addDays(asOf, 1);
   const biz = (d: string) => nextBizDay(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).replace(/-/g, "");
-  const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 쉬는 날이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
+  const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
   for (let m = monthOf(from); m <= monthOf(to); m = addMonths(m, 1)) {
     // 예수금(원천세·지방소득세·4대보험): 거래처(납부처)별로, 그 거래처의 실제 납부 주기대로.
     const due10 = biz(`${m}10`);
@@ -435,11 +435,11 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
           if (end <= asOf && booked.length) {
             amount = g.accBalance(asOf);
             for (const l of g.accLines) if (monthOf(l.date) >= pm) evidence.push(lineId(l));
-            how = `장부 미지급비용(262) ${who} 장부일 잔액 ${won(amount)}원. 달 말에 직원 몫 예수금(254)과 회사 몫 비용을 미지급비용으로 옮긴 전표 기준(직원 몫 + 회사 몫). 다음 달 10일 납부.${moveOn}`;
+            how = `장부 미지급비용(262) ${who} 장부일 잔액 ${won(amount)}원. 달 말에 직원 부담분 예수금(254)과 회사 부담분 비용을 미지급비용으로 옮긴 전표 기준(직원 부담분 + 회사 부담분). 익월 10일 납부.${moveOn}`;
           } else {
             const last = g.movedIn(g.lastMoved).reduce((s, l) => s + l.credit, 0);
             if (last > 0) estimate = last;
-            how = `${+pm.slice(4, 6)}월 몫을 미지급비용(262)으로 옮긴 전표가 아직 없어, 직전에 옮긴 ${+g.lastMoved.slice(4, 6)}월 몫 ${won(last)}원(직원 몫 + 회사 몫)으로 어림. 다음 달 10일 납부.${moveOn}`;
+            how = `${+pm.slice(4, 6)}월분을 미지급비용(262)으로 옮긴 전표가 아직 없어, 직전에 옮긴 ${+g.lastMoved.slice(4, 6)}월분 ${won(last)}원(직원 부담분 + 회사 부담분)으로 추정. 익월 10일 납부.${moveOn}`;
           }
         } else if (end <= asOf) {
           // 기간 말 잔액 − 기간 말 다음 날~장부일에 이미 낸 몫(예수금 차변). 0 아래로는 내리지 않는다.
@@ -447,27 +447,27 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
           const bal = g.balance(end);
           amount = paid > 0 ? Math.max(0, bal - paid) + 0 : bal;
           for (const l of g.lines) if (l.date >= pStart && l.date <= end) evidence.push(lineId(l));
-          how = `장부 예수금(254) ${who} ${end.slice(4, 6)}/${end.slice(6, 8)} 잔액 ${won(bal)}원${paid > 0 ? ` − 그 뒤 납부액 ${won(paid)}원` : ""}. ${half ? `이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.` : "다음 달 10일 납부."}${moveOn}`;
+          how = `장부 예수금(254) ${who} ${end.slice(4, 6)}/${end.slice(6, 8)} 잔액 ${won(bal)}원${paid > 0 ? ` − 그 뒤 납부액 ${won(paid)}원` : ""}. ${half ? `이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.` : "익월 10일 납부."}${moveOn}`;
         } else if (pStart <= asOf) {
           // 기간이 안 끝남: 반기 납부처는 장부일 잔액(지금까지 쌓인 것), 매달 납부처는 그달에 새로 쌓인 대변만(그달 차변은 전달 몫 납부).
           const b = half ? g.balance(asOf) : g.lines.filter((l) => l.date >= pStart && l.date <= asOf).reduce((s, l) => s + l.credit, 0);
           if (b > 0) accrued = b;
           how = half ? `장부 예수금(254) ${who} 장부일 잔액 ${won(b)}원(기간이 안 끝나 더 쌓일 수 있음). 이 납부처는 올해 ${g.payMonths.map((x) => `${+x.slice(4, 6)}월`).join("·")}에만 납부(반기 납부)해 ${+m.slice(4, 6)}월 10일로 잡음.`
-            : `장부 예수금(254) ${who} ${+pm.slice(4, 6)}월에 장부일까지 쌓인 대변 ${won(b)}원(기간이 안 끝나 더 쌓일 수 있음). 다음 달 10일 납부.`;
+            : `장부 예수금(254) ${who} ${+pm.slice(4, 6)}월에 장부일까지 쌓인 대변 ${won(b)}원(기간이 안 끝나 더 쌓일 수 있음). 익월 10일 납부.`;
           // 남은 달은 끝난 마지막 달의 실제로 채운다.
           if (g.lastCredit > 0) {
             if (half) {
               let rest = 0;
               for (let x = addMonths(lastFull, 1); x <= pm; x = addMonths(x, 1)) rest++;
               const e = Math.max(b, g.balance(endOfMonth(lastFull)) + rest * g.lastCredit);
-              if (e > b) { estimate = e; how += ` 남은 ${rest}달은 ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원씩 더 쌓인다고 보고 ${won(e)}원으로 어림.`; }
-            } else if (g.lastCredit > b) { estimate = g.lastCredit; how += ` 달이 안 끝나 ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원으로 어림.`; }
+              if (e > b) { estimate = e; how += ` 남은 ${rest}달은 ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원씩 더 쌓인다고 보고 ${won(e)}원으로 추정.`; }
+            } else if (g.lastCredit > b) { estimate = g.lastCredit; how += ` 월 마감 전이라 ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원으로 추정.`; }
           }
           how += moveOn;
         } else if (g.lastCredit > 0) {
           // 아직 시작 안 한 기간: 끝난 마지막 달의 실제로 채운다.
           estimate = half ? 6 * g.lastCredit : g.lastCredit;
-          how = `아직 시작 안 한 기간이라 장부 예수금(254) ${who} ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원${half ? " × 6달" : ""}로 어림.${moveOn}`;
+          how = `아직 시작 안 한 기간이라 장부 예수금(254) ${who} ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원${half ? " × 6달" : ""}로 추정.${moveOn}`;
         }
         if (g.key && amount !== null && amount <= 0) continue;   // 낼 것 없는 납부처는 줄을 만들지 않는다
         if (g.key && amount === null && accrued === undefined && estimate === undefined) continue;
@@ -485,7 +485,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       let accrued: number | undefined;
       // 확정 분기(2·4분기)는 앞 예정 분기가 환급(음수)이면 그만큼 뺀다(예정 분기 환급은 따로 받지 않고 확정 때 정산, 실제 2025 1→2분기).
       const carry = q % 2 === 0 ? Math.min(0, vatSum(`${addMonths(m, -6)}01`, endOfMonth(addMonths(m, -4)), [])) : 0;
-      const carryText = carry < 0 ? ` 앞 분기 환급 ${won(-carry)}원을 뺌(환급을 따로 받았다면 그만큼 더 냅니다).` : "";
+      const carryText = carry < 0 ? ` 앞 분기 환급 ${won(-carry)}원을 제외(환급을 따로 받았다면 그만큼 더 납부합니다).` : "";
       let how: string;
       if (qEnd <= asOf) {
         const raw = vatSum(qStart, qEnd, evidence) + carry;
@@ -495,7 +495,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
         how = `장부 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 부가세예수금(255) 대변 − 부가세대급금(135) 차변${carryText ? "," : ""}${carryText} 10원 미만 버림 = ${won(base)}원.${done > 0 ? ` 분기 뒤 이미 낸 ${won(done)}원을 빼 ${won(amount)}원.` : ""}${st.waiting > 0 ? ` 미지급비용으로 옮겨 둔 ${won(st.waiting)}원은 아직 안 냄.` : ""} 다음 분기 첫 달 25일 납부.${dueText(due25, `${m}25`)}`;
       } else {
         if (qStart <= asOf) { const s = vatSum(qStart, asOf, evidence) + carry; if (s > 0) accrued = s; }
-        how = `장부 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 부가세예수금(255) 대변 − 부가세대급금(135) 차변, 장부일까지 ${won(accrued ?? 0)}원(분기가 안 끝나 더 바뀜).${carryText} 다음 분기 첫 달 25일 납부.${dueText(due25, `${m}25`)}`;
+        how = `장부 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 부가세예수금(255) 대변 − 부가세대급금(135) 차변, 장부일까지 ${won(accrued ?? 0)}원(분기가 안 끝나 더 변경).${carryText} 다음 분기 첫 달 25일 납부.${dueText(due25, `${m}25`)}`;
       }
       settle({ id: `tax:vat:${y}Q${q}`, kind: "vat", period: `${y}Q${q}`, due: due25, amount, evidence, how, ...(accrued !== undefined ? { accrued } : {}) });
     }
@@ -545,9 +545,9 @@ export function forecastMonths(inp: { start: StartingCash; plan: PlanItem[]; ext
     return { month, inflow: ds.reduce((s, d) => s + d.inflow, 0), outflow: ds.reduce((s, d) => s + d.outflow, 0), endBalance: ds.at(-1)!.balance, expectedOut: sumExpected(expected, `${month}01`, endOfMonth(month)), expectedIn: sumExpected(expected, `${month}01`, endOfMonth(month), "in") };
   });
   const excluded = [
-    ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 모릅니다.${(t.estimate ?? t.accrued) !== undefined ? ` ${t.estimate !== undefined ? "어림한" : "장부일까지 쌓인"} ${(t.estimate ?? t.accrued)!.toLocaleString("ko-KR")}원은 예상 출금으로만 보입니다.` : ""}` })),
-    ...tax.items.filter((t) => t.status === "check").map((t) => ({ id: t.id, reason: `${t.period} 세금이 자금계획의 원전표로 못 이은 지급 줄(${(t.candidates ?? []).join(", ")})에 들어 있을 수 있어 더하지 않았습니다. 확인 필요.` })),
-    ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 몰라 넣지 않았습니다.` })),
+    ...tax.items.filter((t) => t.status === "unknown").map((t) => ({ id: t.id, reason: `${t.period} 기간이 장부일까지 끝나지 않아 금액을 알 수 없습니다.${(t.estimate ?? t.accrued) !== undefined ? ` ${t.estimate !== undefined ? "어림한" : "장부일까지 쌓인"} ${(t.estimate ?? t.accrued)!.toLocaleString("ko-KR")}원은 예상 출금으로만 보입니다.` : ""}` })),
+    ...tax.items.filter((t) => t.status === "check").map((t) => ({ id: t.id, reason: `${t.period} 세금이 자금계획의 원전표로 못 연결된 지급 줄(${(t.candidates ?? []).join(", ")})에 들어 있을 수 있어 더하지 않았습니다. 확인 필요.` })),
+    ...loan.notModeled.map((n) => ({ id: n.loanId, reason: `${n.tradeName} ${n.type}: 상환 일정을 알 수 없어 반영하지 않았습니다.` })),
   ];
   return { months, lowest: lowestOf(days), loanMatches: loan.matches, loanNotModeled: loan.notModeled, taxes: tax.items, taxExpected: tax.expected, excluded, unreadable: loan.unreadable,
     events: all.filter((e) => e.date >= from && e.date <= to),

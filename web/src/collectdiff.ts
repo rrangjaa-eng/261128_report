@@ -194,7 +194,7 @@ export function collectDiff(before: Captures, after: Captures): Diff {
 // ---- 그리기 ----
 const n = (x: number) => x.toLocaleString("ko-KR");
 function oneLine(d: Diff): string {
-  if (d.first) return "처음 받은 자료입니다. 다음 수집부터 달라진 것을 알려 드립니다.";
+  if (d.first) return "처음 수집 자료입니다. 다음 수집부터 달라진 것을 알려 드립니다.";
   if (d.none) return "달라진 것이 없습니다";
   const p: string[] = [];
   const j = d.journal;
@@ -202,12 +202,12 @@ function oneLine(d: Diff): string {
   if (j?.removed) p.push(`없어진 전표 ${n(j.removed)}건`);
   if (j?.changed) p.push(`내용이 바뀐 전표 ${n(j.changed)}건`);
   const l = d.plan;
-  if (l) { const t = l.added + l.removed + l.dateChanged + l.amountChanged; if (t) p.push(`자금계획 일정 ${n(t)}건 바뀜`); }
+  if (l) { const t = l.added + l.removed + l.dateChanged + l.amountChanged; if (t) p.push(`자금계획 일정 ${n(t)}건 변경`); }
   const y = d.payments;
   if (y?.added) p.push(`새 지급요청 ${n(y.added)}건`);
   if (y?.statusChanged) p.push(`승인 상태 바뀐 지급요청 ${n(y.statusChanged)}건`);
   for (const s of d.newSources) p.push(`${s} 처음 받음`);
-  for (const o of d.others) p.push(`${o.label} ${n(Math.abs(o.after - o.before))}줄 ${o.after > o.before ? "늘음" : "줄음"}`);
+  for (const o of d.others) p.push(`${o.label} ${n(Math.abs(o.after - o.before))}행 ${o.after > o.before ? "늘음" : "줄음"}`);
   return p.join(", ");
 }
 const when = (iso: string) => {
@@ -227,15 +227,15 @@ export function renderCollectDiff(d: Diff, at: string): string {
   if (d.plan) {
     const l = d.plan;
     const top = l.top.length ? `<table><thead><tr><th>변화</th><th>일자</th><th>내용</th><th class="n">금액</th></tr></thead><tbody>${l.top.map((r) => `<tr><td>${r.kind}</td><td>${r.beforeDate && r.beforeDate !== r.date ? `${md(ymd(r.beforeDate))} → ` : ""}${md(ymd(r.date))}</td><td>${esc(r.label)}</td><td class="n">${r.beforeAmount !== null && r.beforeAmount !== r.amount ? `${won(r.beforeAmount)} → ` : ""}${won(r.amount)}</td></tr>`).join("")}</tbody></table>` : "";
-    sections.push(`<h3>위하고 자금계획(상세)</h3><table><tbody><tr><td>새로 생김</td><td class="n">${n(l.added)}건</td><td class="n">${won(l.addedAmount)}</td></tr><tr><td>없어짐</td><td class="n">${n(l.removed)}건</td><td class="n">${won(l.removedAmount)}</td></tr><tr><td>일자 바뀜</td><td class="n">${n(l.dateChanged)}건</td><td class="n"></td></tr><tr><td>금액 바뀜</td><td class="n">${n(l.amountChanged)}건</td><td class="n">${won(l.amountDelta)}</td></tr></tbody></table>${top}`);
+    sections.push(`<h3>위하고 자금계획(상세)</h3><table><tbody><tr><td>신규</td><td class="n">${n(l.added)}건</td><td class="n">${won(l.addedAmount)}</td></tr><tr><td>없어짐</td><td class="n">${n(l.removed)}건</td><td class="n">${won(l.removedAmount)}</td></tr><tr><td>일자 변경</td><td class="n">${n(l.dateChanged)}건</td><td class="n"></td></tr><tr><td>금액 변경</td><td class="n">${n(l.amountChanged)}건</td><td class="n">${won(l.amountDelta)}</td></tr></tbody></table>${top}`);
   }
   if (d.payments) {
     const y = d.payments;
     sections.push(`<h3>인트라넷 지급 요청</h3><table><tbody><tr><td>새 요청</td><td class="n">${n(y.added)}건</td><td class="n">${won(y.addedAmount)}</td></tr><tr><td>승인 상태가 바뀐 요청</td><td class="n">${n(y.statusChanged)}건</td><td class="n"></td></tr></tbody></table>${big(y.top, "큰 새 요청 · 요청일")}`);
   }
-  if (d.others.length) sections.push(`<h3>그 밖 자료</h3><table><thead><tr><th>자료</th><th class="n">전</th><th class="n">후</th></tr></thead><tbody>${d.others.map((o) => `<tr><td>${esc(o.label)}</td><td class="n">${n(o.before)}줄</td><td class="n">${n(o.after)}줄</td></tr>`).join("")}</tbody></table>`);
-  const how = "받기 전 자료와 받은 뒤 자료를 코드로 견줬습니다(이름으로 맞추지 않음, 줄 순서 무관). 분개장은 전표일+전표번호가 열쇠, 줄의 계정·차변·대변·거래처코드·프로젝트 중 하나라도 다르면 내용이 바뀐 전표. "
-    + "자금계획은 줄 번호가 받을 때마다 바뀔 수 있어 쓰지 않고, 입출금·거래처코드·자금항목 코드로 묶어 일자·금액이 같은 줄끼리 짝지음(일자만 다르면 일자 바뀜, 금액만 다르면 금액 바뀜). 지급 요청은 번호가 열쇠이며 팀장·관리팀·사장님 승인 칸이 달라지면 승인 상태가 바뀐 것. 장부 값은 바꾸지 않고 세기만 합니다.";
+  if (d.others.length) sections.push(`<h3>기타 자료</h3><table><thead><tr><th>자료</th><th class="n">전</th><th class="n">후</th></tr></thead><tbody>${d.others.map((o) => `<tr><td>${esc(o.label)}</td><td class="n">${n(o.before)}줄</td><td class="n">${n(o.after)}줄</td></tr>`).join("")}</tbody></table>`);
+  const how = "받기 전 자료와 받은 뒤 자료를 코드로 견줬습니다(이름으로 맞추지 않음, 행 순서 무관). 분개장은 전표일+전표번호가 열쇠, 행의 계정·차변·대변·거래처코드·프로젝트 중 하나라도 다르면 내용이 바뀐 전표. "
+    + "자금계획은 행 번호가 받을 때마다 바뀔 수 있어 사용하지 않고, 입출금·거래처코드·자금항목 코드로 묶어 일자·금액이 같은 줄끼리 짝지음(일자만 다르면 일자 변경, 금액만 다르면 금액 변경). 지급 요청은 번호가 열쇠이며 팀장·관리팀·사장님 승인 항목이 달라지면 승인 상태가 바뀐 것. 장부 값은 바꾸지 않고 세기만 합니다.";
   const body = sections.length ? sections.join("") : `<p class="meta">견줄 자료가 없습니다.</p>`;
   return `<section class="block"><h2>수집 전후 달라진 것</h2><p>${esc(oneLine(d))}</p>${at ? `<p class="meta">${esc(when(at))} 수집 기준</p>` : ""}
 <details><summary>자료별로 보기</summary>${body}<details class="how"><summary>계산 방법</summary><p class="meta">${how}</p></details></details></section>`;

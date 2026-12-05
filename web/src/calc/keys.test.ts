@@ -121,7 +121,7 @@ describe("linkStats: 잇는 키 점검", () => {
     // 장부가 기준: 장부 코드 A1 은 인트라넷에 있음. 인트라넷 B2 는 아직 장부 줄이 없을 뿐 못 이은 것이 아니다.
     expect([g("project-journal").ok, g("project-journal").of]).toEqual([1, 1]);
     expect(g("project-journal").misses).toEqual([]);
-    expect(g("project-journal").note).toContain("아직 장부 줄이 없는 인트라넷 프로젝트 1개");
+    expect(g("project-journal").note).toContain("아직 장부 행이 없는 인트라넷 프로젝트 1개");
     expect([g("payment-project").ok, g("payment-project").of]).toEqual([1, 3]);
     expect([g("payment-amount").ok, g("payment-amount").of]).toEqual([2, 3]);
   });

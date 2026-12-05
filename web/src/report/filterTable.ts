@@ -34,10 +34,10 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const cut = o.chipMax && all.length > o.chipMax ? o.chipMax : all.length;
   const shown = all.slice(0, cut), rest = all.slice(cut);
   const more = rest.length
-    ? `<label class="ft-group"><span class="vh">${esc(o.moreLabel ?? "다른 거르기")}</span><select class="ft-more" aria-label="${esc(o.moreLabel ?? "다른 거르기")}"><option value="">${esc(o.moreLabel ?? "다른 거르기")} ${rest.length}가지</option>${rest.map((c) => `<option value="${esc(c.k)}">${esc(c.label)} ${c.n.toLocaleString("ko-KR")}건</option>`).join("")}</select></label>`
+    ? `<label class="ft-group"><span class="vh">${esc(o.moreLabel ?? "다른 필터")}</span><select class="ft-more" aria-label="${esc(o.moreLabel ?? "다른 필터")}"><option value="">${esc(o.moreLabel ?? "다른 필터")} ${rest.length}가지</option>${rest.map((c) => `<option value="${esc(c.k)}">${esc(c.label)} ${c.n.toLocaleString("ko-KR")}건</option>`).join("")}</select></label>`
     : "";
   const chips = shown.length
-    ? `<div class="ft-chips" role="group" aria-label="거르기">${shown.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
+    ? `<div class="ft-chips" role="group" aria-label="필터">${shown.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
     : "";
   const group = o.group
     ? `<label class="ft-group"><span class="vh">${esc(o.group.label)}</span><select class="ft-g"><option value="">${esc(o.group.label)} 전체</option>${o.group.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`
@@ -46,11 +46,11 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
     ? `<div class="ft-chips ft-chips2" role="group" aria-label="${esc(o.chips2.label)}">${o.chips2.chips.map((c) => `<button type="button" class="ft-chip ft-chip2" data-ftg="${esc(c.k)}" aria-pressed="${c.k === ""}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
     : "";
   return `<div class="ft${o.stack ? " ft-stack" : ""}" data-ft="${esc(id)}" data-def="${esc(o.def ?? "all")}" data-limit="${o.limit ?? 50}"${o.sort ? ` data-sort="${esc(o.sort[0])}" data-dir="${o.sort[1]}"` : ""}>
-<div class="ft-bar no-print">${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `찾기: ${o.find}`)}"></label></div></div>
+<div class="ft-bar no-print">${chips}${chips2}<div class="ft-tools">${o.hint ? `<span class="ft-hint meta">${esc(o.hint)}</span>` : ""}${more}${group}<label class="ft-find"><span class="vh">검색</span><input type="search" class="ft-q" autocomplete="off" placeholder="${esc(o.ph ?? `검색: ${o.find}`)}"></label></div></div>
 <p class="ft-count meta" aria-live="polite"></p>
 <div class="ft-scroll">${tableHtml}</div>
 <p class="ft-empty meta" hidden>조건에 맞는 것이 없습니다.</p>
-<nav class="ft-pager no-print" aria-label="쪽" hidden><button type="button" class="tool-btn" data-ftp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-ftp="1">다음 ›</button></nav>
+<nav class="ft-pager no-print" aria-label="페이지" hidden><button type="button" class="tool-btn" data-ftp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-ftp="1">다음 ›</button></nav>
 </div>`;
 }
 
@@ -175,7 +175,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (pager) {
     pager.hidden = pages <= 1;
     const pn = pager.querySelector(".ft-pn");
-    if (pn) pn.textContent = `${s.page + 1} / ${pages}쪽 · ${(s.page * per + 1).toLocaleString("ko-KR")}–${Math.min(hit, s.page * per + per).toLocaleString("ko-KR")}번째`;
+    if (pn) pn.textContent = `${s.page + 1} / ${pages}페이지 · ${(s.page * per + 1).toLocaleString("ko-KR")}–${Math.min(hit, s.page * per + per).toLocaleString("ko-KR")}번째`;
     pager.querySelectorAll<HTMLButtonElement>("[data-ftp]").forEach((b) => { b.disabled = b.dataset.ftp === "-1" ? s.page === 0 : s.page >= pages - 1; });
   }
   box.querySelectorAll<HTMLButtonElement>(".ft-chip:not(.ft-chip2)").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ftk === s.k)));

@@ -72,7 +72,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       gen = String(j.generation);
       wl = mergeWorklog(theirs, v);
       await put(wl, tries - 1);
-      return "다른 기기에서 고친 것과 합쳐 저장했습니다.";
+      return "다른 기기에서 수정 내역과 합쳐 저장했습니다.";
     }
     if (!r.ok) throw new Error(j.error ?? `저장 실패(${r.status})`);
     gen = String(j.generation);
@@ -80,7 +80,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
   }
   async function flush(note: string): Promise<{ wl: Worklog; note: string }> {
     try { const msg = await put(wl); await backend.set(KEY, undefined).catch(() => {}); return { wl, note: msg === "저장했습니다." ? note : msg }; }
-    catch (e) { await backend.set(KEY, { wl }).catch(() => {}); return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). 이 브라우저에 두었다가 다음에 다시 보냅니다.` }; }
+    catch (e) { await backend.set(KEY, { wl }).catch(() => {}); return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). 이 브라우저에 두었다가 다음에 다시 보납부합니다.` }; }
   }
   return {
     current: () => wl,

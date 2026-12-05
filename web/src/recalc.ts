@@ -49,7 +49,7 @@ export const RECALC_PAGES: Record<string, string[]> = {
 export function makeRecalc(steps: Step[], get: () => { all: Captures | null; fixes: CheckFixes }) {
   const names = new Set(steps.map((s) => s.name));
   const missing = [...new Set([...Object.values(RECALC_PAGES).flat(), ...Object.keys(NEEDS)])].filter((n) => !names.has(n));
-  if (missing.length) throw new Error(`다시 계산 단계가 빠졌습니다: ${missing.join(", ")}`);
+  if (missing.length) throw new Error(`재계산 단계가 빠졌습니다: ${missing.join(", ")}`);
   const unknown = steps.filter((s) => !NEEDS[s.name]).map((s) => s.name);
   if (unknown.length) throw new Error(`언제 다시 그릴지(NEEDS) 정하지 않은 단계: ${unknown.join(", ")}`);
   let chain: Promise<unknown> = Promise.resolve();
@@ -59,7 +59,7 @@ export function makeRecalc(steps: Step[], get: () => { all: Captures | null; fix
     const ran: string[] = [];
     for (const s of steps) {
       if (skip.includes(s.name) || !NEEDS[s.name]!.includes(change)) continue;
-      try { await s.run({ all, fixes, change }); ran.push(s.name); } catch (e) { console.error(`다시 계산 ${s.name}`, e); }
+      try { await s.run({ all, fixes, change }); ran.push(s.name); } catch (e) { console.error(`재계산 ${s.name}`, e); }
     }
     return ran;
   };

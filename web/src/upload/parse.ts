@@ -117,7 +117,7 @@ export function parseSheets(sheets: Grid[], fileName: string): Parsed {
     }
   }
   const want = Object.values(KINDS).map((k) => `${k.short}: ${k.need}`).join(" / ");
-  throw new UploadError(`${fileName}: 어떤 자료인지 알 수 없습니다. 위쪽 ${HEAD_ROWS}줄 안에 이런 머리글이 있어야 합니다 — ${want}`);
+  throw new UploadError(`${fileName}: 어떤 자료인지 알 수 없습니다. 위쪽 ${HEAD_ROWS}행 안에 이런 머리글이 있어야 합니다 — ${want}`);
 }
 
 /** 읽은 파일 하나를 그 자료의 한 칸(파일 이름)으로 더한다. 같은 이름은 바꾼다. */

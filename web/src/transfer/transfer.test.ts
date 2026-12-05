@@ -68,7 +68,7 @@ describe("이체 줄 만들기", () => {
     ]);
     expect(blocked.map((b) => b.kind)).toEqual(["noCode", "bad", "choose", "noAccount", "noAccount"]);
     expect(blocked.map((b) => [b.tradeName, b.reason])).toEqual([
-      ["코드없는 줄", "자금계획 줄에 거래처코드가 없음"],
+      ["코드없는 줄", "자금계획 행에 거래처코드가 없음"],
       ["가상음향", "은행 코드를 모름(모름은행)"],
       ["가상인력", "계좌 2개 — 기본 계좌를 고르거나 나눠 주세요"],
       ["가상없음", "저장된 계좌 없음(거래처코드 999)"],

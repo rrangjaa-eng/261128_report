@@ -47,7 +47,7 @@ export function readAccountBook(text: string): AccountBook {
   const [head, ...body] = parseCsv(text);
   const h = (head ?? []).map((x) => x.trim());
   const miss = NEED.filter((c) => !h.includes(c));
-  if (miss.length) throw new AccountFileError(`계좌 파일 머리글에 ${miss.join("·")} 칸이 없습니다(필요: 거래처코드,은행,계좌번호 · 있으면 거래처,예금주).`);
+  if (miss.length) throw new AccountFileError(`계좌 파일 머리글에 ${miss.join("·")} 항목이 없습니다(필요: 거래처코드,은행,계좌번호 · 있으면 거래처,예금주).`);
   const at = (r: string[], name: string) => (h.indexOf(name) >= 0 ? (r[h.indexOf(name)] ?? "").trim() : "");
   const byCode = new Map<string, AccountRow[]>();
   let rows = 0, noCode = 0;

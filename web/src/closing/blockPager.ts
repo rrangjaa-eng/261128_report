@@ -93,7 +93,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
   if (sec.scrollHeight <= sec.clientHeight + 1) { st.first = 0; return; }
   // 쪽 넘기기 줄(묶음 아래 고정). 「다음: …」 단추는 이 줄 오른쪽으로 옮긴다.
   const nav = document.createElement("nav");
-  nav.className = "ft-pager csec-pager no-print"; nav.setAttribute("aria-label", "쪽");
+  nav.className = "ft-pager csec-pager no-print"; nav.setAttribute("aria-label", "페이지");
   nav.innerHTML = `<button type="button" class="tool-btn" data-bp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-bp="1">다음 ›</button><span class="csec-pager-gap"></span>`;
   const nextBtn = sec.querySelector<HTMLElement>(":scope > .sec-next > button");
   if (nextBtn) nav.append(nextBtn);
@@ -129,7 +129,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
     sec.querySelectorAll("[data-pg-first]").forEach((x) => x.removeAttribute("data-pg-first"));
     leaves[a]![0]!.setAttribute("data-pg-first", "");
     st!.first = a; kept.set(key, a);
-    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${starts.length}쪽`;
+    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${starts.length}페이지`;
     nav.querySelector<HTMLButtonElement>('[data-bp="-1"]')!.disabled = page === 0;
     nav.querySelector<HTMLButtonElement>('[data-bp="1"]')!.disabled = page === starts.length - 1;
     nav.querySelectorAll<HTMLElement>("[data-bp], .ft-pn").forEach((x) => { x.hidden = starts.length < 2; });   // 한 쪽뿐이면(덩어리 하나가 길어 스크롤) 쪽 단추는 숨기고 「다음: …」만 둔다

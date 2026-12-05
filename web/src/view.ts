@@ -45,7 +45,7 @@ function section(s: Summary) {
   const rows = s.columns.map((c) =>
     `<tr><td>${esc(c.name)}</td><td>${c.kind}</td><td class="n">${Math.round(c.filled * 100)}%</td></tr>`).join("");
   return `<details class="src-cols" name="src-cols"><summary><b>${esc(s.label)}</b><span class="meta">${esc(metaOf(s))}</span></summary>
-<table><thead><tr><th>칸</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+<table><thead><tr><th>항목</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
 const sourceList = (summaries: Summary[]) => {
@@ -59,7 +59,7 @@ const sourceList = (summaries: Summary[]) => {
 export function renderOverview(summaries: Summary[]): string {
   const items = sourceList(summaries).map(({ label, s }) => s ? section(s)
     : `<div class="src-cols is-empty"><b>${esc(label)}</b><span class="meta">아직 없음</span></div>`);
-  return `<details class="block more src-cols" open><summary><b>자료별 칸</b> <span class="meta">칸 이름·종류·채움 비율. 값은 보이지 않습니다.</span></summary><div class="src-grid">${items.join("\n")}</div></details>`;
+  return `<details class="block more src-cols" open><summary><b>자료별 항목</b> <span class="meta">항목 이름·종류·채움 비율. 값은 보이지 않습니다.</span></summary><div class="src-grid">${items.join("\n")}</div></details>`;
 }
 
 /** 현황 화면: 자료 8가지가 모였는지 한 줄씩. */
@@ -78,12 +78,12 @@ export function renderSources(summaries: Summary[], now: number = Date.now()): s
   });
   const tr = (r: (typeof rows)[number], hidden = "") => `<tr class="${r.bad ? "is-missing" : ""}${hidden ? ` ${hidden}` : ""}"${hidden ? " hidden" : ""}><td class="what"><b>${esc(r.label)}</b>${r.s?.dateRange ? `<small>${esc(koDay(r.s.dateRange.from))} ~ ${esc(koDay(r.s.dateRange.to))}</small>` : ""}</td>`
     + `<td class="${r.bad ? "bad" : ""}">${!r.s ? "아직 없음" : r.bad ? `${r.age}일째 미수집` : esc(when(r.s.updatedAt))}</td><td class="n">${r.s ? r.s.rows.toLocaleString("ko-KR") : "-"}</td>`
-    + `<td class="act">${r.bad ? `<button type="button" class="btn sm pri" data-recollect>다시 수집</button>` : ""}</td></tr>`;
+    + `<td class="act">${r.bad ? `<button type="button" class="btn sm pri" data-recollect>재수집</button>` : ""}</td></tr>`;
   const probs = rows.filter((r) => r.bad), fresh = rows.filter((r) => !r.bad);
   const shown = fresh.slice(0, 3), rest = fresh.slice(3);
   const more = rest.length ? `<tr class="src-more"><td class="what"><b>그 밖 ${rest.length}개</b><small>${esc(rest.slice(0, 3).map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join("·"))}${rest.length > 3 ? " 등" : ""}</small></td><td>모두 최신</td><td class="n"></td><td class="act"><button type="button" class="lnk" data-src-more="src-more-row" aria-expanded="false">펼치기</button></td></tr>` : "";
   return `<section class="block src-block"><h2 class="vh">받은 자료 ${have} / ${list.length}</h2>
-<table class="sources"><thead><tr><th>자료</th><th>상태</th><th class="n">줄</th><th class="n">처리</th></tr></thead><tbody>${probs.map((r) => tr(r)).join("")}${shown.map((r) => tr(r)).join("")}${more}${rest.map((r) => tr(r, "src-more-row")).join("")}</tbody></table></section>`;
+<table class="sources"><thead><tr><th>자료</th><th>상태</th><th class="n">행</th><th class="n">처리</th></tr></thead><tbody>${probs.map((r) => tr(r)).join("")}${shown.map((r) => tr(r)).join("")}${more}${rest.map((r) => tr(r, "src-more-row")).join("")}</tbody></table></section>`;
 }
 
 export interface RunStep { label: string; state: string; note: string }
@@ -101,7 +101,7 @@ export function renderRun(st: RunStatus): string {
 // ── 정합성 점검 칸 ──────────────────────────────────────────────
 // 모은 자료로 브라우저 안에서 계산한 점검 결과. 금액은 어긋난 계정 표를 펼칠 때만 보인다.
 
-const STATE = { ok: "통과", fail: "어긋남", unknown: "확인 못 함" } as const;
+const STATE = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 const TABLE_MAX = 30;
 const num = (n: number | null) => (n === null ? "—" : n.toLocaleString("ko-KR"));
 const isoDay = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
@@ -114,7 +114,7 @@ function checkLine(cls: string, state: string, title: string, note: string, more
 
 function mismatchTable(r: IntegrityReport) {
   const rows = r.mismatches.slice(0, TABLE_MAX).map((m) =>
-    `<tr class="mm${m.flip ? " is-flip" : ""}"><td>${esc(m.account)} ${esc(m.name)}<span class="mm-kind">${esc(m.kind ?? "분류 모름")}${m.flip ? " · 부호 반대" : ""}</span></td>` +
+    `<tr class="mm${m.flip ? " is-flip" : ""}"><td>${esc(m.account)} ${esc(m.name)}<span class="mm-kind">${esc(m.kind ?? "분류 미확인")}${m.flip ? " · 부호 반대" : ""}</span></td>` +
     `<td class="n">${num(m.computed)}</td><td class="n">${num(m.trial)}</td><td class="n">${num(m.diff)}</td></tr>`).join("");
   const cut = r.mismatches.length > TABLE_MAX ? ` ${r.mismatches.length}개 중 ${TABLE_MAX}개만 보입니다(차이 큰 순).` : "";
   return `<details class="check-more"><summary>어긋난 계정 ${r.mismatches.length}개 보기</summary>` +
@@ -124,9 +124,9 @@ function mismatchTable(r: IntegrityReport) {
 
 export function renderIntegrity(r: IntegrityReport): string {
   const meta: string[] = [];
-  meta.push(r.meta.asOf ? `시산표 기준일 ${isoDay(r.meta.asOf)}${r.meta.asOfFrom ? `(${r.meta.asOfFrom})` : ""}` : "시산표 기준일 모름");
+  meta.push(r.meta.asOf ? `시산표 기준일 ${isoDay(r.meta.asOf)}${r.meta.asOfFrom ? `(${r.meta.asOfFrom})` : ""}` : "시산표 기준일 미확인");
   meta.push(r.meta.openingPart ? `초기이월 ${r.meta.openingPart}` : "초기이월 없음");
-  meta.push(`분개장 ${r.meta.journalLines.toLocaleString("ko-KR")}줄`);
+  meta.push(`분개장 ${r.meta.journalLines.toLocaleString("ko-KR")}행`);
 
   const items = r.checks.map((c) => {
     let more = "";
@@ -142,20 +142,20 @@ export function renderIntegrity(r: IntegrityReport): string {
   });
 
   items.push(r.duplicates
-    ? checkLine("note", "뺌", "중복 줄", `같은 줄 ${r.duplicates.toLocaleString("ko-KR")}줄을 한 번만 셌습니다.`)
-    : checkLine("ok", STATE.ok, "중복 줄", "없습니다."));
+    ? checkLine("note", "제외", "중복 행", `같은 행 ${r.duplicates.toLocaleString("ko-KR")}행을 한 번만 셌습니다.`)
+    : checkLine("ok", STATE.ok, "중복 행", "없습니다."));
   const reasons = r.unreadable.slice(0, TABLE_MAX).map((u) => `<li>${esc(u.source)}: ${esc(u.reason)}</li>`).join("");
   items.push(r.unreadable.length
-    ? checkLine("fail", "빠짐", "못 읽은 줄", `${r.unreadable.length.toLocaleString("ko-KR")}줄이 계산에서 빠졌습니다.`,
-      `<details class="check-more"><summary>까닭 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
-    : checkLine("ok", STATE.ok, "못 읽은 줄", "없습니다."));
+    ? checkLine("fail", "누락", "읽기 실패 행", `${r.unreadable.length.toLocaleString("ko-KR")}행이 계산에서 빠졌습니다.`,
+      `<details class="check-more"><summary>사유 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
+    : checkLine("ok", STATE.ok, "읽기 실패 행", "없습니다."));
 
   // 잇는 키 점검: 자료끼리 코드·번호로 이어지는 비율. 모두 이어지면 통과, 자료가 없으면 확인 못 함, 아니면 못 이은 것 목록.
   for (const l of r.links ?? []) {
     const state = !l.of ? "unknown" : l.ok === l.of ? "ok" : "fail";
     const note = l.of ? `${l.ok.toLocaleString("ko-KR")} / ${l.of.toLocaleString("ko-KR")} (${share(l)}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
     const more = l.misses.length
-      ? `<details class="check-more"><summary>못 이은 것 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
+      ? `<details class="check-more"><summary>미연결 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
     items.push(checkLine(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : STATE[state], l.title, note, more));
   }
   const nc = r.nameChecks ?? [];
@@ -167,7 +167,7 @@ export function renderIntegrity(r: IntegrityReport): string {
   // 문제 있는 줄을 위로(어긋남·빠짐 → 확인 못 함 → 뺌 → 통과). 같은 등급은 원래 순서.
   const sorted = items.map((h, i) => ({ h, i, r: Number(/data-rank="(\d)"/.exec(h)![1]) })).sort((a, b) => a.r - b.r || a.i - b.i);
   const n = (r: number) => sorted.filter((x) => x.r === r).length;
-  const parts = [n(0) && `문제 ${n(0)}`, n(1) && `확인 못 함 ${n(1)}`, `통과 ${n(3)}`].filter(Boolean).join(" · ");
+  const parts = [n(0) && `오류 ${n(0)}`, n(1) && `미확인 ${n(1)}`, `통과 ${n(3)}`].filter(Boolean).join(" · ");
   return `<section class="block checks"><div class="block-head"><h2>정합성 점검</h2><span class="count${n(0) ? " is-bad" : ""}">${esc(parts)}</span></div>` +
     `<p class="meta">${esc(meta.join(" · "))}</p><ul class="check-list">${sorted.map((x) => x.h).join("")}</ul></section>`;
 }
@@ -194,8 +194,8 @@ export function renderHomeFigures(f: HomeFigures): string {
   const fig = (label: string, sub: string, value: string, cls = "", href = "") =>
     `<div class="fig${cls}">${href ? `<a href="${href}">` : ""}<dt>${esc(label)}<small>${esc(sub)}</small></dt><dd>${value}</dd>${href ? "</a>" : ""}</div>`;
   return `<dl class="figs">${[
-    fig("모은 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : ""),
-    fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `확인 못 함 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : ""),
-    fig("법인세 추가 납부세액", f.lawNeeds ? `연말 어림 · 세법 기준 ${f.lawNeeds}개 확인 필요` : "연말 어림", f.payable === null ? "—" : `${(Math.round(f.payable) || 0).toLocaleString("ko-KR")}원`, f.lawNeeds ? " is-warn" : "", "#closing"),
+    fig("수집 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : ""),
+    fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `미확인 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : ""),
+    fig("법인세 추가 납부세액", f.lawNeeds ? `연말 추정 · 세법 기준 ${f.lawNeeds}개 확인 필요` : "연말 어림", f.payable === null ? "—" : `${(Math.round(f.payable) || 0).toLocaleString("ko-KR")}원`, f.lawNeeds ? " is-warn" : "", "#closing"),
   ].join("")}</dl>`;
 }

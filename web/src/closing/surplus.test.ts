@@ -30,7 +30,7 @@ describe("이익잉여금처분계산서", () => {
     const r = surplusPlan({ ...base, carriedForward: null });
     expect(amt(r, "Ⅰ")).toBeNull();
     expect(amt(r, "Ⅳ")).toBeNull();
-    expect(r.warnings.join(" ")).toContain("모름");
+    expect(r.warnings.join(" ")).toContain("미확인");
   });
   it("처분액이 미처분이익잉여금보다 많으면 알린다", () => {
     const r = surplusPlan({ ...base, cashDividend: 2000 });

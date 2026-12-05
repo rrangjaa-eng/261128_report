@@ -36,7 +36,7 @@ export async function restoreBackup(b: Backup, d: { ask: Ask; store: Store }): P
   const r = await d.ask({ type: "restore", captures: b.extension });
   if (!r.ok) return { extension: "unreachable" };
   try {
-    extReply(r, "되살리기");
+    extReply(r, "복원");
   } catch (e) {
     await d.store.replaceAll(before);
     throw e;
@@ -67,7 +67,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
   const box = el("section", "tool");
   const save = el("button", "tool-btn", "백업 파일 받기");
   save.type = "button";
-  const pick = el("label", "tool-btn", "백업에서 되살리기");
+  const pick = el("label", "tool-btn", "백업에서 복원");
   const file = document.createElement("input");
   file.type = "file";
   file.accept = ".json,application/json";
@@ -115,7 +115,7 @@ export function mountBackup(root: HTMLElement, deps: { ask: Ask; onRestored: () 
       if (!r.ok) return say(r.error);
       const lines = describeBackup(r.backup);
       say(`이 백업에 든 것(${new Date(r.backup.madeAt).toLocaleString("ko-KR")} 만듦):`, lines);
-      if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("되살리기를 그만두었습니다.");
+      if (!confirm(`지금 자료를 이 백업으로 바꿉니다.\n\n${lines.join("\n")}`)) return say("복원을 그만두었습니다.");
       const done = await restoreBackup(r.backup, { ask: deps.ask, store });
       if (r.backup.reportEdits) await deps.edits?.restore(r.backup.reportEdits);
       if (r.backup.checkFixes) await deps.fixes?.restore(r.backup.checkFixes);
@@ -148,8 +148,8 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
   look.type = "button";
   const msg = el("p", "tool-msg"); msg.setAttribute("role", "status");
   const tbl = el("div", "saved-points");
-  box.append(el("h2", "", "직접 정한 값 되살리기"),
-    el("p", "tool-hint", "거래처 잇기·결산 답·최소 보유현금처럼 직접 정한 값은 저장할 때마다 본인 클라우드에 기록이 남습니다. 시점을 고르면 그때 값을 지금 값에 더합니다(지금 값은 그대로, 받은 자료는 안 바뀜)."),
+  box.append(el("h2", "", "직접 설정값 복원"),
+    el("p", "tool-hint", "거래처 연결·결산 답·최소 보유현금처럼 직접 설정값은 저장할 때마다 본인 클라우드에 기록이 남습니다. 시점을 선택하면 그때 값을 지금 값에 더합니다(지금 값은 그대로, 수집 자료는 안 변경)."),
     look, msg, tbl);
   root.append(box);
   look.addEventListener("click", async () => {
@@ -159,7 +159,7 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
     if (typeof ps === "string") { msg.textContent = `기록을 읽지 못했습니다: ${ps}`; return; }
     msg.textContent = ps.length ? `값이 바뀐 시점 ${ps.length}곳(최근 것부터).` : "기록이 없습니다.";
     const t = document.createElement("table");
-    t.innerHTML = `<thead><tr><th>시점</th><th>그때 직접 정한 값</th><th></th></tr></thead>`;
+    t.innerHTML = `<thead><tr><th>시점</th><th>그때 직접 설정값</th><th></th></tr></thead>`;
     const tb = document.createElement("tbody");
     for (const p of ps) {
       const tr = document.createElement("tr");

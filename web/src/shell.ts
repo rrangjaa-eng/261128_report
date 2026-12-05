@@ -43,7 +43,7 @@ export function labelOf(hash: string): string {
   if (a === "mgmt") return `${K[b] ?? "주간"} 경영관리 보고`;
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
-  const P: Record<string, string> = { "today/todo": "할 일", "money/pay": "대량이체 파일", "money/pchg": "자금계획 변동", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 올리기·백업", "reports/list": "보고서 목록" };
+  const P: Record<string, string> = { "today/todo": "할 일", "money/pay": "대량이체 파일", "money/pchg": "자금계획 변동", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 업로드·백업", "reports/list": "보고서 목록" };
   const M: Record<Menu, string> = { today: "현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
   return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
 }
@@ -146,7 +146,7 @@ export function mountShell(h: ShellHooks) {
     if (!back || location.hash === back.hash) return;
     const b = document.createElement("div");
     b.className = "backbar no-print";
-    b.innerHTML = `<a href="${esc(back.hash)}" data-back>← ${esc(back.label)}로 돌아가기</a>${back.what ? `<span>「${esc(back.what)}」에서 왔습니다</span>` : ""}<button type="button" class="x" aria-label="돌아가기 줄 닫기">닫기</button>`;
+    b.innerHTML = `<a href="${esc(back.hash)}" data-back>← ${esc(back.label)}로 돌아가기</a>${back.what ? `<span>「${esc(back.what)}」에서 왔습니다</span>` : ""}<button type="button" class="x" aria-label="돌아가기 행 닫기">닫기</button>`;
     page.prepend(b);
   }
   document.addEventListener("click", (e) => {
@@ -207,7 +207,7 @@ export function mountShell(h: ShellHooks) {
     at = 0;
     let last = "";
     list.innerHTML = (hits.length ? hits.map((x, i) => { const g = x.kind !== last ? `<li class="grp" aria-hidden="true">${esc(x.kind)}</li>` : ""; last = x.kind;
-      return `${g}<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="ft${x.kind === "기능" ? " k-fn" : ""}">${esc(x.title)}</span>${x.tag ? `<span class="ftag">${esc(x.tag)}</span>` : ""}${x.ans ? `<b class="fa">${esc(x.ans)}</b>` : x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`; }).join("") : `<li class="none">찾은 것이 없습니다</li>`) + `<li class="hint" aria-hidden="true">↑↓ 고르고 Enter · 어디서든 / 또는 Ctrl+K</li>`;
+      return `${g}<li role="option" data-i="${i}" aria-selected="${i === at}"><span class="ft${x.kind === "기능" ? " k-fn" : ""}">${esc(x.title)}</span>${x.tag ? `<span class="ftag">${esc(x.tag)}</span>` : ""}${x.ans ? `<b class="fa">${esc(x.ans)}</b>` : x.sub ? `<small>${esc(x.sub)}</small>` : ""}</li>`; }).join("") : `<li class="none">검색 결과 없음</li>`) + `<li class="hint" aria-hidden="true">↑↓ 선택하고 Enter · 어디서든 / 또는 Ctrl+K</li>`;
     list.hidden = false; find.setAttribute("aria-expanded", "true");
     drawSide();
   };
@@ -247,16 +247,16 @@ export function mountShell(h: ShellHooks) {
 
 /** 「바뀐 점」 */
 export const CHANGES: [string, string][] = [
-  ["모든 화면을 더 촘촘하게", "위쪽 줄과 표 줄 높이를 줄여 한 화면에 더 많은 줄이 보입니다. 긴 표는 화면 높이에 맞춘 쪽으로 넘기고, 대량이체는 고를 줄과 파일에 넣을 줄을 나란히 봅니다. 차이 까닭의 수익률이 100배 작게 나오던 것과 근거 표 줄이 안 보이던 것을 고쳤습니다."],
+  ["모든 화면을 더 촘촘하게", "위쪽 행과 표 행 높이를 줄여 한 화면에 더 많은 행이 보입니다. 긴 표는 화면 높이에 맞춘 쪽으로 넘기고, 대량이체는 선택할 행과 파일에 반영할 행을 나란히 봅니다. 차이 사유의 수익률이 100배 작게 나오던 것과 근거 표 행이 안 보이던 것을 수정했습니다."],
   ["첫 화면이 「현황 › 요약」", "프로젝트별 장부·인트라넷 차이, 대표 보고 상태, 법인세 예상, 이번 주 자금을 한 화면에 모았습니다. 할 일은 옆 「할 일」 탭에 그대로 있습니다."],
   ["거래처·지급 요청을 한 화면에", "손익·프로젝트 › 거래처에서 거래처별 올해 매출·매입, 미수·미지급, 다음 입금 예정을, 자금 현황 › 지급 요청에서 요청별 상태를 봅니다. 주별 예상 옆에는 이번 주 건별 입출금이 보입니다."],
   ["메뉴 순서 바꿈", "자료 수집 · 현황 · 보고서 · 업무일지 · 자금 현황 · 결산·세금 · 손익·프로젝트. 숫자 키 1~7도 이 순서입니다."],
   ["첫 화면이 「오늘 할 일」", "본인 확인표·업무일지·결산·자료에 흩어진 할 일을 한곳에 모았습니다. 메뉴 옆에 남은 개수가 늘 보입니다."],
   ["메뉴 9개 → 7개, 하는 일 이름으로", "오늘 할 일 · 업무일지 · 자금 현황 · 손익·프로젝트 · 보고서 · 결산·세금 · 자료 수집. 본인 확인표의 부분은 자금 현황·손익·프로젝트·자료 수집으로 나눠 들어갔습니다."],
-  ["어디서든 찾기", "위 칸에 프로젝트 번호나 거래처, 화면 이름을 치면 그곳으로 바로 갑니다. PC는 / 키."],
-  ["일지는 어디서든 바로", "위 「+ 일지 적기」(J 키), 휴대폰은 아래 가운데 「+ 일지」. 지금 보던 화면을 떠나지 않습니다."],
-  ["자료 기준 시각과 수집 단추가 늘 위에", "어느 화면에서든 한 번 누르면 수집하고 다시 계산합니다."],
-  ["결산·세금은 순서표", "왼쪽에 할 순서와 단계마다 상태 한 줄, 누르면 오른쪽에 자세한 화면이 열립니다."],
-  ["보고 기준일은 ◀ ▶ 로 넘김", "주간·월간·연간을 고르고 이전·다음으로 넘깁니다. 지난 보고는 「장부 기준 재계산」과 「제출본」 중 골라 봅니다."],
+  ["어디서든 찾기", "위 항목에 프로젝트 번호나 거래처, 화면 이름을 치면 그곳으로 바로 갑니다. PC는 / 키."],
+  ["일지는 어디서든 바로", "위 「+ 일지 작성」(J 키), 휴대폰은 아래 가운데 「+ 일지」. 지금 보던 화면을 떠나지 않습니다."],
+  ["자료 기준 시각과 수집 단추가 늘 위에", "어느 화면에서든 한 번 누르면 수집하고 재계산합니다."],
+  ["결산·세금은 순서표", "왼쪽에 할 순서와 단계마다 상태 한 행, 누르면 오른쪽에 자세한 화면이 열립니다."],
+  ["보고 기준일은 ◀ ▶ 로 넘김", "주간·월간·연간을 선택하고 이전·다음으로 넘깁니다. 지난 보고는 「장부 기준 재계산」과 「제출본」 중 선택해 봅니다."],
   ["휴대폰은 아래 메뉴 5칸", "오늘 · 자금 · + 일지 · 보고서 · 더 보기. 엄지가 닿는 곳에 두었습니다."],
 ];

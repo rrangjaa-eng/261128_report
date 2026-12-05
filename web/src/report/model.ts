@@ -5,7 +5,7 @@
 
 export type Won = number;
 
-/** 아직 자료가 다 안 들어온 기간이면 false. 화면에 "아직 다 안 들어옴"이 붙는다. */
+/** 아직 자료가 다 안 들어온 기간이면 false. 화면에 "아직 다 안 입금"이 붙는다. */
 export interface Completeness { complete: boolean }
 
 /** 1. 이번 금요일 출금 한 건(자금계획). request: 인트라넷 지급요청서와 대조해 찾은 요청(없으면 null).
@@ -28,7 +28,7 @@ export interface FourWeeks {
   payDate: string;                                // 이번 금요일
   weeks: { from: string; to: string }[];          // 4개
   flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)
-  expected: ExpectedItem[];                        // 예상: 잔액에 넣지 않고 "예상까지 넣으면"으로 따로 보인다
+  expected: ExpectedItem[];                        // 예상: 잔액에 넣지 않고 "예상까지 반영하면"으로 따로 보인다
   /** 4주 안 자금계획 줄 하나하나(금요일 출금 포함). 인쇄 때 남겨 다음 주에 "바뀐 일정"을 찾는다. */
   plan?: PlanFlow[];
   /** 지금 장부로 센 날마다 끝 잔액(최근 60일, 날짜 YYYY-MM-DD). 예상 정확도는 장부가 다 들어온 날만 이것으로 채점한다(사용자 2026-12-04). */
@@ -216,7 +216,7 @@ export interface ReportModel {
   unbooked?: UnbookedRequest[];
   /** 6개월 예상 금액 전부(4주 밖 포함). 잔액에 안 넣음. 계산 방법을 보이는 데 쓴다. */
   expectedAll?: ExpectedItem[];
-  /** 대표 보고에서 고친 칸("종류|열쇠|칸"). 화면에서 표시만 한다. */
+  /** 대표 보고에서 고친 칸("종류|열쇠|항목"). 화면에서 표시만 한다. */
   edited?: Set<string>;
   /** 대표 보고에서 고친 묶은 출금 줄의 이름·내용(자금항목 코드 → 고친 글). 없으면 기본 문구. */
   groupLabels?: Record<string, { name?: string; what?: string }>;

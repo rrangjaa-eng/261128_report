@@ -56,7 +56,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const basis: string[] = [], missing: string[] = [];
   const A = i.answers;
   const raise = (numAns(A, "bg_raise") ?? 0) / 100, infl = (numAns(A, "bg_inflation") ?? 0) / 100, growthAll = numAns(A, "bg_growth");
-  basis.push(`올해 실적 = ${Y}년 1~${closed}월 장부(끝난 달까지). 12 ÷ ${closed}달을 곱해 1년으로 늘렸습니다.`);
+  basis.push(`올해 실적 = ${Y}년 1~${closed}월 장부(마감 월까지). 12 ÷ ${closed}달을 곱해 1년으로 늘렸습니다.`);
 
   // 달별 매출 비중(회사 전체): 실적 없는 달은 실적 달 평균만큼.
   const byMonth = Array(12).fill(0) as number[];
@@ -75,12 +75,12 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const known = byMonth.slice(0, closed).filter((v) => v > 0);
   const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
   let weights: number[];
-  if (!known.length) { weights = Array(12).fill(1 / 12); missing.push("올해 달별 매출이 없어 12달에 똑같이 나눴습니다."); }
+  if (!known.length) { weights = Array(12).fill(1 / 12); missing.push("올해 월별 매출이 없어 12개월에 똑같이 나눴습니다."); }
   else {
     const raw = byMonth.map((v, k) => (k < closed && v > 0 ? v : avg));
     const sum = raw.reduce((a, b) => a + b, 0);
     weights = raw.map((v) => v / sum);
-    basis.push(`달별 매출은 올해 달별 매출 비중으로 나눴습니다${closed < 12 ? `(남은 ${12 - closed}달은 실적 달 평균만큼)` : ""}.`);
+    basis.push(`월별 매출은 올해 월별 매출 비중으로 나눴습니다${closed < 12 ? `(남은 ${12 - closed}달은 실적 달 평균만큼)` : ""}.`);
   }
 
   // 팀(부서 코드)별
@@ -107,16 +107,16 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
       rateFrom: hasTarget ? "팀 목표 수익률" : "올해 실적", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
   }
   if (!teams.length) missing.push("올해 매출이 있는 부서가 없습니다.");
-  if (noGrowth) missing.push(`성장률을 넣지 않은 팀 ${noGrowth}곳은 0%(올해와 같음)로 셌습니다.`);
-  basis.push("팀 매출 예산 = 올해 매출(1년으로 늘림) × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 씁니다.");
-  basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 넣은 팀 목표 수익률이 있으면 그 값, 없으면 올해 실적률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");
-  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806) ${W(salary)}을 1년으로 늘려 × (1 + 급여 인상률 ${pctText(raise)}), 12달에 똑같이 나눔.`);
-  basis.push(`그 밖의 판관비 = 프로젝트 코드가 없는 나머지 판관비 ${W(other)}을 1년으로 늘려 × (1 + 물가 ${pctText(infl)}), 12달에 똑같이 나눔(감가상각비는 장부에 들어온 금액).`);
+  if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${noGrowth}곳은 0%(올해와 같음)로 셌습니다.`);
+  basis.push("팀 매출 예산 = 올해 매출(1년으로 늘림) × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 사용합니다.");
+  basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 반영한 팀 목표 수익률이 있으면 그 값, 없으면 올해 실적률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");
+  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806) ${W(salary)}을 연환산해 × (1 + 급여 인상률 ${pctText(raise)}), 12개월에 똑같이 나눔.`);
+  basis.push(`기타 판관비 = 프로젝트 코드가 없는 나머지 판관비 ${W(other)}을 연환산해 × (1 + 물가 ${pctText(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
   if (hiresAsked) {
     if (perHead !== null) basis.push(`늘릴 인원 ${hiresAsked}명은 입사 달부터 1명당 한 달 ${W(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${W(lastWage)} ÷ ${lastEmp.size}명 × (1 + 급여 인상률))을 더했습니다.`);
     else missing.push(`늘릴 인원 ${hiresAsked}명의 급여를 넣지 못했습니다 — ${Y}년 ${closed}월 급여 전표에 사원 코드가 없어 1명당 급여를 알 수 없습니다.`);
   }
-  if (numAns(A, "bg_raise") === null || numAns(A, "bg_inflation") === null) missing.push("급여 인상률·물가 상승률을 넣지 않은 칸은 0%로 셌습니다.");
+  if (numAns(A, "bg_raise") === null || numAns(A, "bg_inflation") === null) missing.push("급여 인상률·물가 상승률을 반영하지 않은 항목은 0%로 셌습니다.");
 
   const salaryYear = salary * scale * (1 + raise), otherYear = other * scale * (1 + infl);
   const months: PlanMonth[] = weights.map((_, k) => {
@@ -126,7 +126,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   });
   const sum = (f: keyof Omit<PlanMonth, "month">) => months.reduce((n, m) => n + m[f], 0);
   const baseRev = teams.reduce((n, t) => n + t.baseRevenue, 0), baseGp = teams.reduce((n, t) => n + t.actualGp * scale, 0);
-  basis.push("영업이익 = 팀 총이익 − 급여 − 그 밖의 판관비. 영업외 손익과 법인세는 넣지 않았습니다. 모두 어림값입니다.");
+  basis.push("영업이익 = 팀 총이익 − 급여 − 기타 판관비. 영업외 손익과 법인세는 반영하지 않았습니다. 모두 추정값입니다.");
   return {
     year: Y + 1, baseYear: Y, closedMonths: closed, teams, months, perHead,
     total: { revenue: sum("revenue"), gp: sum("gp"), salary: sum("salary"), other: sum("other"), profit: sum("profit") },
@@ -197,7 +197,7 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
   return {
     year: c.year, at: c.at, uptoMonth: upto,
     company: [row("매출", sb("revenue"), sa("revenue")), row("팀 총이익", sb("gp"), sa("gp")), row("급여", sb("salary"), sa("salary")),
-      row("그 밖의 판관비", sb("other"), sa("other")), row("영업이익", sb("profit"), Ac.reduce((n, a) => n + profitOf(a), 0))],
+      row("기타 판관비", sb("other"), sa("other")), row("영업이익", sb("profit"), Ac.reduce((n, a) => n + profitOf(a), 0))],
     monthly: B.map((m, k) => ({ month: m.month, revenue: row("매출", m.revenue, Ac[k]!.revenue), profit: row("영업이익", m.profit, profitOf(Ac[k]!)) })),
     teams: [...codes].map(([code, name]) => {
       const b = c.teams.find((t) => t.code === code)?.monthly.slice(0, upto) ?? [], d = tp.depts.find((x) => x.code === code);

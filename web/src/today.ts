@@ -11,7 +11,7 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   grp?: string; amt?: number }
 
 /** 손익·프로젝트 묶음(이름은 짧게 — 사용자 2026-12-02 「묶음명을 간소화」). 순서 = 화면 순서. */
-export const GAP_GROUPS = ["계산서 미발행", "장부에 원가 없음", "장부 원가가 실행가보다 많음", "매출 차이", "실행가 미입력", "입력 대기", "그 밖"] as const;
+export const GAP_GROUPS = ["계산서 미발행", "장부에 원가 없음", "장부 원가가 실행가보다 많음", "매출 차이", "실행가 미입력", "입력 대기", "기타"] as const;
 type GapRowIn = { id: string; code: string; name: string; quote: number; budget: number; revenue: number; cost: number; event?: string; parts: { key: string; amount: number }[]; note?: string };
 const wn = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
@@ -28,7 +28,7 @@ export function gapTodos(rows: GapRowIn[], today: string, invoiced: ReadonlySet<
         acts: [{ label: "프로젝트 보기", hash: `#own/proj-${r.id}`, pri: true }] });
       if (p.key === "missing_book") one("계산서 미발행", `행사 ${r.event ? md(r.event) : ""} 지남 · 장부에 매출·원가 전표 없음 · 견적 ${wn(r.quote)}`, "주의");
       else if (p.key === "revenue_not_yet" && past) one("계산서 미발행", `행사 ${md(r.event!)} 지남 · 장부 매출 0 · 견적 ${wn(r.quote)}`, "주의");
-      else if (p.key === "paid_not_booked") one("장부에 원가 없음", `대표 승인 끝난 지급요청 ${wn(p.amount)}(부가세 뺀 값)이 장부 원가에 없음`, "주의");
+      else if (p.key === "paid_not_booked") one("장부에 원가 없음", `대표 승인 완료된 지급요청 ${wn(p.amount)}(부가세 제외한 값)이 장부 원가에 없음`, "주의");
       else if (p.key === "cost_more") one("장부 원가가 실행가보다 많음", `장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)} · 차이 ${wn(-p.amount)}`);
       else if (p.key === "revenue_diff") one("매출 차이", `장부 매출 ${wn(r.revenue)} · 견적 ${wn(r.quote)} · 차이 ${p.amount > 0 ? "+" : "−"}${wn(Math.abs(p.amount))}`);
       else if (p.key === "intranet_blank") one("실행가 미입력", `인트라넷 실행가 ${wn(r.budget)} · 견적 ${wn(r.quote)}`);
@@ -42,7 +42,7 @@ export function gapTodos(rows: GapRowIn[], today: string, invoiced: ReadonlySet<
 export function invoiceTodo(x: { client: string; date: string; amount: number | null }, ref: string, today: string): TodayItem {
   const days = Math.round((Date.parse(today) - Date.parse(x.date)) / 864e5);
   return { id: `inv-${ref}`, kind: "손익·프로젝트", grp: "계산서 미발행", amt: x.amount ?? 0, level: "주의", title: x.client,
-    sub: `행사 ${md(x.date)}(${days}일 지남) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `안 낸 금액 ${wn(x.amount)}(견적 − 장부 매출)`}`,
+    sub: `행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `안 낸 금액 ${wn(x.amount)}(견적 − 장부 매출)`}`,
     acts: [{ label: "근거 보기", hash: `#own/${ref}`, pri: true }] };
 }
 
@@ -98,7 +98,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   // 원인 묶음이 있는 분류(손익·프로젝트): 원인별 작은 탭으로 한 묶음만(사용자 2026-12-02 「스크롤로 다 내리지 말고 카테고리마다 나눠서」). 안에서는 금액 큰 순.
   let subTabs = "", body: string, list: TodayItem[];
   if (rows.some((x) => x.grp)) {
-    const gs = GAP_GROUPS.map((g) => { const xs = rows.filter((x) => (x.grp ?? "그 밖") === g).sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0)); return { g, xs, amt: xs.reduce((s, x) => s + (x.amt ?? 0), 0) }; }).filter((x) => x.xs.length);
+    const gs = GAP_GROUPS.map((g) => { const xs = rows.filter((x) => (x.grp ?? "기타") === g).sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0)); return { g, xs, amt: xs.reduce((s, x) => s + (x.amt ?? 0), 0) }; }).filter((x) => x.xs.length);
     const cur = gs.find((x) => x.g === sub) ?? gs[0]!;
     subTabs = `<div class="today-sub" role="tablist" aria-label="원인">${gs.map((x) => `<button type="button" role="tab" data-tsub="${esc(x.g)}" aria-pressed="${x === cur}" aria-selected="${x === cur}">${esc(x.g)} <b>${x.xs.length}건</b>${x.amt ? `<small>${wn(x.amt)}</small>` : ""}</button>`).join("")}</div>`;
     list = cur.xs;
@@ -114,10 +114,10 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
 
 /** 본인 확인표 「확인할 것」의 ref → 종류·단추 이름. */
 export function adviceKind(ref: string): { kind: TodayKind; act: string } {
-  if (ref === "mincash") return { kind: "자금", act: "넣기" };
+  if (ref === "mincash") return { kind: "자금", act: "입력" };
   if (/^ar/.test(ref)) return { kind: "미수", act: "근거 보기" };
   if (/^(fw-|req|ap|pay|acct)/.test(ref)) return { kind: "자금", act: "근거 보기" };
-  if (ref === "o-check" || ref.startsWith("chk-")) return { kind: "점검", act: "그 줄 보기" };
+  if (ref === "o-check" || ref.startsWith("chk-")) return { kind: "점검", act: "해당 행 보기" };
   if (ref.startsWith("proj-")) return { kind: "손익·프로젝트", act: "프로젝트 보기" };
   if (ref === "o-advice") return { kind: "기타", act: "보기" };
   return { kind: "손익·프로젝트", act: "근거 보기" };

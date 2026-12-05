@@ -25,9 +25,9 @@ describe("정합성 점검 칸", () => {
     const h = renderIntegrity(rep());
     expect(h).toContain("정합성 점검");
     expect(h.match(/class="check is-/g)?.length).toBe(7);  // 4 + 중복 + 못 읽은 줄 + 계정코드 표
-    expect(h).toContain("어긋남");
+    expect(h).toContain("불일치");
     expect(h).toContain("통과");
-    expect(h).toContain("확인 못 함");
+    expect(h).toContain("미확인");
     expect(h).toContain("2026-11-27");
   });
   it("어긋난 계정 표(펼치기)와 부호 반대 비율", () => {
@@ -46,9 +46,9 @@ describe("정합성 점검 칸", () => {
   });
   it("중복·못 읽은 줄 수", () => {
     const h = renderIntegrity(rep());
-    expect(h).toContain("중복 줄");
-    expect(h).toContain("3줄");
-    expect(h).toContain("못 읽은 줄");
+    expect(h).toContain("중복 행");
+    expect(h).toContain("3행");
+    expect(h).toContain("읽기 실패 행");
     expect(h).toContain("차변 금액을 읽을 수 없음: x");
   });
   it("어긋남이 없으면 표도 비율도 없다", () => {
@@ -81,6 +81,6 @@ describe("정합성 점검 요약", () => {
     const h = renderIntegrity(rep());
     const order = [...h.matchAll(/class="check is-(\w+)"/g)].map((m) => m[1]);
     expect(order).toEqual(["fail", "fail", "unknown", "note", "ok", "ok", "ok"]);   // 마지막 ok 는 계정코드 표
-    expect(h).toContain("문제 2 · 확인 못 함 1 · 통과 3");
+    expect(h).toContain("오류 2 · 미확인 1 · 통과 3");
   });
 });

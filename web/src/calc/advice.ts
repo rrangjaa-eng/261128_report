@@ -44,7 +44,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
     if (low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${won(low.balance)}으로 기준(${won(rules.minCash)})보다 낮아집니다.` });
     const m = inp.months?.lowest;
     if (m && inp.suspense && inp.suspense > 0 && m.balance - inp.suspense >= rules.minCash) {
-      out.push({ id: "suspense", level: "참고", text: `가수금 ${won(inp.suspense)}을 지금 갚아도 6개월 최저 잔액이 ${won(m.balance - inp.suspense)}으로 기준 위입니다.` });
+      out.push({ id: "suspense", level: "참고", text: `가수금 ${won(inp.suspense)}을 지금 상환해도 6개월 최저 잔액이 ${won(m.balance - inp.suspense)}으로 기준 위입니다.` });
     }
   }
 
@@ -58,7 +58,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   }
 
   for (const u of inp.uninvoiced ?? []) if (u.days > invoiceDays) {
-    out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다(계산서 안 낸 것으로 보임).` });
+    out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다(계산서 안 납부한 것으로 보임).` });
   }
 
   const dups = inp.duplicates ?? [];
@@ -68,7 +68,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   if (up && up.items.length) out.push({ id: "unplanned-payables", level: "확인", text: `장부에 미지급 채무가 남았는데 자금계획에 없는 거래처 ${up.items.length}곳(${won(up.total)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up.items[0]!.tradeName} ${won(up.items[0]!.gap)}.` });
 
   const rq = inp.requestsNotInPlan ?? [];
-  if (rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${rq.length}건(${won(rq.reduce((s, r) => s + r.amount, 0))}). 넣을 것만 체크하세요.` });
+  if (rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${rq.length}건(${won(rq.reduce((s, r) => s + r.amount, 0))}). 반영할 것만 체크하세요.` });
 
   out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
   return [...checkAdvice, ...out];

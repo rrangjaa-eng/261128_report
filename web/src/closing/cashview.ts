@@ -9,7 +9,7 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(Mat
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const TAG: Record<Level, [string, string]> = { ok: ["양호", "is-in"], info: ["참고", "is-in"], warn: ["주의", "is-check"] };
 const tag = (l: Level) => `<span class="tag ${TAG[l][1]}">${TAG[l][0]}</span>`;
-const SEC: [Section, string, string][] = [["op", "① 영업활동 현금흐름", "행사 대금 회수액에서 협력업체·카드·급여·세금 지급액을 뺀 것"], ["inv", "② 투자활동 현금흐름", "정기예금·보증금·고정자산처럼 현금은 나가도 회사 자산으로 남는 지출과 그 회수액"], ["fin", "③ 재무활동 현금흐름", "금융기관·대표이사·주주와의 자금 거래(차입·상환·증자·배당)"]];
+const SEC: [Section, string, string][] = [["op", "① 영업활동 현금흐름", "행사 대금 회수액에서 협력업체·카드·급여·세금 지급액을 제외한 것"], ["inv", "② 투자활동 현금흐름", "정기예금·보증금·고정자산처럼 현금은 나가도 회사 자산으로 남는 지출과 그 회수액"], ["fin", "③ 재무활동 현금흐름", "금융기관·대표이사·주주와의 자금 거래(차입·상환·증자·배당)"]];
 const ASK = [
   "세무조정계산서에 붙는 현금흐름표(간접법)와 이 표(예금 입출금 기준 직접법)의 영업·투자·재무활동 합계가 크게 다른 곳이 있는지",
   "정기예금·적금 가운데 만기 3개월 이내라 현금성자산으로 분류해야 하는 것이 있는지(이 표는 모두 투자활동으로 분류)",
@@ -45,7 +45,7 @@ ${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${sign
   return `<h3 id="c-cash">현금흐름</h3>
 <p><b>${esc(h.verdict)}</b></p>
 <p class="meta">${esc(span)} 현금·예금 계정의 실제 입출금 기준입니다. 진행 중인 달은 전표가 덜 입력되었을 수 있어 마감된 달까지만 집계합니다.</p>
-<h4 data-pg-with>까닭: 재무 건전성 점검 3항목</h4>
+<h4 data-pg-with>사유: 재무 건전성 점검 3항목</h4>
 <ul class="items">${h.rows.map((x) => `<li>${tag(x.level)} <b>${esc(x.q)}</b><div>${esc(x.a)}</div></li>`).join("")}</ul>
 <p class="meta">현금흐름표만으로는 현금 창출력만 보입니다. 수익성(손익)과 유동성(현금 잔액)을 함께 봐야 해서 세 항목을 같이 점검합니다.</p>
 <h4 data-sec="현금흐름 유형">현금흐름 유형: ${esc(d.name)} ${tag(d.level)}</h4>
@@ -63,6 +63,6 @@ ${imp.length ? `<ol class="notes">${imp.map((x) => `<li><b>${esc(x.todo)}</b><di
 <li>현금·예금 계정이 있는 전표에서 상대 계정별 금액을 입출금액으로 집계합니다(직접법). 전표는 차변과 대변이 같아 합계가 현금·예금 증감과 원 단위로 일치합니다.</li>
 <li>분류 기준은 계정 코드와 거래처 코드입니다. 미지급금·미지급비용은 거래처로 분류합니다: 카드사(거래처명이 「카드사_끝번호」 형식), 급여(해당 거래처 전표의 상대 계정이 급여), 사업·기타소득(예수금을 원천징수한 전표), 공단·세무서(예수금 계정이 있는 거래처), 그 외는 협력업체.</li>
 <li>계좌 간 이체는 입금과 출금이 같아 0이 됩니다. 결산 손익 대체 전표는 제외합니다.</li></ul></details>
-<details class="lines" data-key="cash-words"><summary>쉬운 뜻 ${GLOSSARY.length}개</summary><dl class="tax-words">${GLOSSARY.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="cash-words"><summary>용어 설명 ${GLOSSARY.length}개</summary><dl class="tax-words">${GLOSSARY.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="cash-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
 }

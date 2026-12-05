@@ -24,7 +24,7 @@ export function rowPairs(row: HTMLTableRowElement): { head: string; html: string
 export function rowBody(o: { pairs: { head: string; html: string }[]; how?: string; why?: string; whyHref?: string; foldHow?: boolean }): string {
   const dl = `<dl class="proof-dl">${o.pairs.map((p) => `<dt>${esc(p.head)}</dt><dd>${p.html}</dd>`).join("")}</dl>`;
   if (!o.foldHow) return `${o.how ? `<p class="proof-how">${esc(o.how)}</p>` : ""}\n${dl}`;
-  const why = o.why ? `<h3 class="proof-why">차이 까닭 <small>금액 큰 순</small></h3>${o.why}${o.whyHref ? `<p class="proof-go"><a class="btn sm" href="${esc(o.whyHref)}">차이 까닭 화면에서 이 프로젝트 보기</a></p>` : ""}` : "";
+  const why = o.why ? `<h3 class="proof-why">차이 사유 <small>금액 큰 순</small></h3>${o.why}${o.whyHref ? `<p class="proof-go"><a class="btn sm" href="${esc(o.whyHref)}">차이 사유 화면에서 이 프로젝트 보기</a></p>` : ""}` : "";
   return `${dl}${why}${o.how ? `<details class="proof-howd"><summary>계산 방법</summary><p class="proof-how">${esc(o.how)}</p></details>` : ""}`;
 }
 
@@ -111,7 +111,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     const why = gr?.nextElementSibling?.querySelector("table.gap-bridge")?.outerHTML;
     const body = rowBody({ pairs, how, foldHow: proj, why, whyHref: gr && gr !== row ? `#own/${gr.id.slice(2)}` : undefined });
     return reveal(name || h || "근거", `${body}
-${evTable ? `<h3 class="proof-h">근거 ${n}줄 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
+${evTable ? `<h3 class="proof-h">근거 ${n}행 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
   }
   /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */
   function openCheck(row: HTMLTableRowElement, ref: string) {

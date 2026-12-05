@@ -24,14 +24,14 @@
   <header class="bar">
     <div class="bar-in">
       <div class="find" role="search">
-        <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트 번호, 거래처, 화면 이름으로 찾기" autocomplete="off" aria-label="어디서든 찾기" aria-controls="find-list" aria-expanded="false">
+        <input id="find" type="text" enterkeyhint="go" placeholder="프로젝트 번호, 거래처, 화면 이름으로 검색" autocomplete="off" aria-label="통합 검색" aria-controls="find-list" aria-expanded="false">
         <kbd class="find-key" aria-hidden="true">/</kbd>
         <ul class="find-list" id="find-list" role="listbox" hidden></ul>
       </div>
       <span class="asof" id="asof"></span><a class="newprob" id="newprob" href="#data/checks" hidden></a><a class="newprob" id="cloudfail" href="#data/sources" hidden>클라우드 저장 실패</a>
-      <button type="button" class="btn pri" id="log-open">+ 일지 적기 <kbd aria-hidden="true">J</kbd></button>
+      <button type="button" class="btn pri" id="log-open">+ 일지 작성 <kbd aria-hidden="true">J</kbd></button>
       <button type="button" class="btn" id="collect" disabled>자료 수집</button>
-      <button type="button" class="btn ghost" id="changes-open">바뀐 점</button>
+      <button type="button" class="btn ghost" id="changes-open">변경 사항</button>
       <span class="who" id="who" hidden></span>
     </div>
   </header>
@@ -43,7 +43,7 @@
       <div class="pane" data-pane="todo" hidden><div data-own="todo"><div id="own"></div></div><div id="today-list"></div></div>
     </div>
     <div class="page" id="page-log" hidden>
-      <div class="page-head"><h1>업무일지</h1><span class="meta">어느 화면에서든 위 「+ 일지 적기」(J 키)로 바로 적습니다 · 휴대폰은 아래 가운데 「+ 일지」</span></div>
+      <div class="page-head"><h1>업무일지</h1><span class="meta">어느 화면에서든 위 「+ 일지 작성」(J 키)로 바로 적습니다 · 휴대폰은 아래 가운데 「+ 일지」</span></div>
       <div class="pane"><div id="worklog"></div></div>
     </div>
     <div class="page" id="page-money" hidden>
@@ -55,7 +55,7 @@
       <div class="pane" data-pane="req" data-own="req" hidden></div>
     </div>
     <div class="page" id="page-results" hidden>
-      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 이번 달·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/clients">거래처</button><button type="button" class="seg-btn" data-go="results/pl">달별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
+      <div class="page-head"><h1>손익·프로젝트</h1><span class="meta">장부 값 그대로 · 당월·전월은 잠정</span><div class="seg menu-seg no-print" role="group" aria-label="손익·프로젝트 부분"><button type="button" class="seg-btn" data-go="results/proj">프로젝트</button><button type="button" class="seg-btn" data-go="results/clients">거래처</button><button type="button" class="seg-btn" data-go="results/pl">월별</button><button type="button" class="seg-btn" data-go="results/cost">비용표</button></div></div>
       <div class="pane" data-pane="pl" data-own="pl"></div>
       <div class="pane" data-pane="proj" data-own="proj" hidden></div>
       <div class="pane" data-pane="clients" data-own="client" hidden></div>
@@ -71,11 +71,11 @@
       <div class="pane"><div id="closing"></div></div>
     </div>
     <div class="page" id="page-data" hidden>
-      <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span><div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">받은 자료<span class="sn" id="sn-sources" hidden></span></button><button type="button" class="seg-btn" data-go="data/checks">점검<span class="sn bad" id="sn-checks" hidden></span></button><button type="button" class="seg-btn" data-go="data/upload">엑셀 올리기·백업</button></div></div>
+      <div class="page-head"><h1>자료 수집</h1><span class="meta" id="status">확장 프로그램 확인 중…</span><div class="seg menu-seg no-print" role="group" aria-label="자료 부분"><button type="button" class="seg-btn" data-go="data/sources">수집 자료<span class="sn" id="sn-sources" hidden></span></button><button type="button" class="seg-btn" data-go="data/checks">점검<span class="sn bad" id="sn-checks" hidden></span></button><button type="button" class="seg-btn" data-go="data/upload">엑셀 업로드·백업</button></div></div>
       <div id="run"></div>
-      <div class="pane" data-pane="sources"><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 넣습니다 · <label class="lnk">파일 고르기<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status" id="extget"><b>확장 받기</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 내려받기</a>
+      <div class="pane" data-pane="sources"><div class="drop no-print" id="src-drop">위하고·인트라넷 엑셀을 여기에 끌어다 놓으면 파일 이름으로 자료를 구분해 반영합니다 · <label class="lnk">파일 선택<input type="file" multiple accept=".xlsx,.xls,.csv" hidden></label><span class="drop-msg" role="status"></span></div><div id="collectdiff"></div><div id="sources"></div><div id="overview"></div><p class="status" id="cloud"></p><div class="status" id="extget"><b>확장 다운로드</b> · <span id="extget-ver"></span> <a class="btn sm" id="extget-link" href="#" download>확장 다운로드</a>
         <details><summary>설치·갱신 방법</summary>
-          <p><b>처음 설치</b>: 내려받은 zip을 풀고, 크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켠 뒤 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 고르세요.</p>
+          <p><b>처음 설치</b>: 내려받은 zip을 풀고, 크롬 주소창에 chrome://extensions 를 입력해 「개발자 모드」를 켠 뒤 「압축해제된 확장 프로그램을 로드합니다」에서 푼 폴더를 선택하세요.</p>
           <p><b>갱신</b>: 같은 폴더에 덮어 풀고, chrome://extensions 에서 이 확장의 「새로고침」(↻)을 누른 뒤 이 사이트를 새로고침하세요.</p>
         </details></div></div>
       <div class="pane" data-pane="checks" hidden><div class="own-slot" data-own="check"></div></div>
@@ -95,9 +95,9 @@
     <a href="#data" data-tab="data">자료 수집</a><a href="#log" data-tab="log">업무일지</a><a href="#closing" data-tab="closing">결산·세금</a><a href="#results" data-tab="results">손익·프로젝트</a>
   </div>
   <div class="scrim" id="log-scrim" hidden></div>
-  <aside class="drawer" id="log-drawer" aria-hidden="true" aria-label="일지 적기"><div class="drawer-h"><h2>일지 적기</h2><button type="button" class="btn sm" id="log-close">닫기</button></div><div class="drawer-b" id="log-drawer-body"></div></aside>
+  <aside class="drawer" id="log-drawer" aria-hidden="true" aria-label="일지 작성"><div class="drawer-h"><h2>일지 작성</h2><button type="button" class="btn sm" id="log-close">닫기</button></div><div class="drawer-b" id="log-drawer-body"></div></aside>
   <aside class="drawer proof" id="proof-drawer" aria-hidden="true" aria-label="숫자 근거"><div class="drawer-h"><h2>근거</h2><button type="button" class="btn sm">닫기</button></div><div class="drawer-b"></div></aside>
-  <dialog class="ed-dialog changes" id="changes"><form method="dialog"><h2>바뀐 점</h2><ul class="changes-list" id="changes-list"></ul><div class="ed-btns"><button class="tool-btn primary">닫기</button></div></form></dialog>
+  <dialog class="ed-dialog changes" id="changes"><form method="dialog"><h2>변경 사항</h2><ul class="changes-list" id="changes-list"></ul><div class="ed-btns"><button class="tool-btn primary">닫기</button></div></form></dialog>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

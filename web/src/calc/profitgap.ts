@@ -16,22 +16,22 @@ export const LEAD_ONLY_CAUSES: ReadonlySet<GapCause> = new Set<GapCause>(["paid_
 
 /** 원인 이름 · 장부를 다 정리한 뒤에도 남는지 · 할 일. 순서 = 표의 줄 순서. */
 export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: string }[] = [
-  { key: "prior_missing", name: "작년 분개장이 없어 작년 몫을 모름", stays: "자료를 받으면 없어짐", todo: "작년 분개장을 받으면 작년 매출·원가가 더해져 맞춰짐" },
+  { key: "prior_missing", name: "작년 분개장이 없어 작년분 미확인", stays: "자료를 받으면 없어짐", todo: "작년 분개장을 받으면 작년 매출·원가가 더해져 맞춰짐" },
   { key: "before", name: "행사 전 · 아직 전표 없음", stays: "시간이 지나면 없어짐", todo: "행사가 끝나고 계산서·원가 전표가 들어오면 맞춰짐" },
-  { key: "missing_book", name: "행사 지났는데 장부에 전표 없음", stays: "고치면 없어짐", todo: "계산서 발행·원가 전표 입력이 빠졌는지, 전표에 프로젝트를 안 넣었는지 확인" },
-  { key: "intranet_blank", name: "인트라넷 실행가가 비었거나 너무 작음", stays: "고치면 없어짐", todo: "인트라넷 실행가를 채우거나 고침" },
+  { key: "missing_book", name: "행사 지났는데 장부에 전표 없음", stays: "수정하면 없어짐", todo: "계산서 발행·원가 전표 입력이 빠졌는지, 전표에 프로젝트를 입력하지 않았는지 확인" },
+  { key: "intranet_blank", name: "인트라넷 실행가가 비었거나 너무 작음", stays: "수정하면 없어짐", todo: "인트라넷 실행가를 채우거나 수정" },
   { key: "revenue_not_yet", name: "매출 계산서 아직 안 끊음 (장부 매출 0)", stays: "시간이 지나면 없어짐", todo: "계산서를 발행하면 맞춰짐" },
   { key: "revenue_diff", name: "견적과 장부 매출이 다름", stays: "마감 뒤에도 남음",
     todo: "할인·추가 작업, 계산서를 나눠 끊는 중, 또는 계산서 1장을 여러 프로젝트에 나누지 않아 한 프로젝트에 몰린 것. 몰린 것이면 전표 프로젝트를 나눔" },
-  { key: "paid_not_booked", name: "대표 승인까지 끝난 지급요청이 장부에 없음", stays: "고치면 없어짐",
+  { key: "paid_not_booked", name: "대표 승인까지 완료된 지급요청이 장부에 없음", stays: "수정하면 없어짐",
     todo: "이미 출금됐는데 같은 프로젝트·금액의 원가 전표가 없음. 전표 입력 누락이나 프로젝트 빠짐을 확인" },
   { key: "pending", name: "승인 전 지급요청 (아직 장부 전)", stays: "시간이 지나면 없어짐", todo: "지급하고 전표가 들어오면 맞춰짐" },
   { key: "cost_less", name: "장부 원가가 실행가보다 적음 (나머지)", stays: "일부는 남음",
-    todo: "아직 안 들어온 증빙, 프로젝트를 안 넣은 원가 전표, 카드 사용분 부가세(실행가엔 포함, 장부엔 뺌), 또는 실행가보다 덜 쓴 금액" },
+    todo: "미반영 증빙, 프로젝트를 미입력 원가 전표, 카드 사용분 부가세(실행가엔 포함, 장부엔 제외), 또는 실행가 대비 미사용액" },
   { key: "cost_more", name: "장부 원가가 실행가보다 많음", stays: "마감 뒤에도 남음",
-    todo: "실행가에 없는 지출(추가 비용), 또는 다른 프로젝트 원가가 이 코드로 들어감. 실행가를 고치거나 전표 프로젝트를 고침" },
-  { key: "out_lead", name: "팀장 승인 전 · 원가 차이는 안 봄", stays: "대상 아님", todo: "팀장 승인 뒤 원가 차이를 봄" },
-  { key: "out_mgmt", name: "관리팀 승인 끝 · 원가 밖 차이는 안 봄", stays: "대상 아님", todo: "정산이 끝나 원가 두 원인만 봄" },
+    todo: "실행가에 없는 지출(추가 비용), 또는 다른 프로젝트 원가가 이 코드로 들어감. 실행가를 수정하거나 전표 프로젝트를 수정" },
+  { key: "out_lead", name: "팀장 승인 전 · 원가 차이는 안 봄", stays: "해당 없음", todo: "팀장 승인 뒤 원가 차이를 봄" },
+  { key: "out_mgmt", name: "관리팀 승인 끝 · 원가 밖 차이는 안 봄", stays: "해당 없음", todo: "정산이 끝나 원가 두 원인만 봄" },
 ];
 
 export interface GapRow {

@@ -49,7 +49,7 @@ export function headcountOf(o: {
   const froms = [...new Set(months.map((x) => x.from))];
   return {
     year: o.year, months, avg: months.reduce((n, x) => n + x.n, 0) / months.length, excluded: ex.size + other,
-    from: froms.map((f) => (f === "장부" ? "장부 급여 전표의 사원 코드" : "위하고 급여 화면의 달별 인원")).join(" + "),
+    from: froms.map((f) => (f === "장부" ? "장부 급여 전표의 사원 코드" : "위하고 급여 화면의 월별 인원")).join(" + "),
   };
 }
 

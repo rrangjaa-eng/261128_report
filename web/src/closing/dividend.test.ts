@@ -54,7 +54,7 @@ describe("배당 권장액", () => {
     const r = dividendPlan({ year: 2026, shareholders: [{ ...adult, wage: null, otherFinancial: null }], distributable: 10_000_000 });
     const a = r.assumptions.join(" ");
     expect(a).toContain("갑");
-    expect(a).toContain("모름");
+    expect(a).toContain("미확인");
     expect(a).toContain("근로소득");
     expect(a).toContain("세무사 확인");
   });

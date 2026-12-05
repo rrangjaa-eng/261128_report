@@ -265,7 +265,7 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
   ].filter(Boolean);
   // 「계획에 없던 실제 입출금」과 계획 대 실제 순현금흐름은 세지 않는다(2026-12-02 사용자 지적): 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로,
   // 이미 출금된 건은 계획에 있었어도 「계획에 없던 것」으로 보인다. 남아 있는 지난 계획 줄(아직 안 끝난 것)만 알린다.
-  const tail = ` 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로 이미 끝난 입출금은 계획과 견주지 않습니다. 아직 안 나간 요청 ${rj.unpaid.length}건.`;
+  const tail = ` 위하고 자금계획은 입출금이 완료된 행을 목록에서 지우므로 이미 완료된 입출금은 계획과 비교하지 않습니다. 아직 안 나간 요청 ${rj.unpaid.length}건.`;
   return {
     id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조",
     status: parts.length ? "fail" : "ok",

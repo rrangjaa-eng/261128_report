@@ -158,7 +158,7 @@ describe("작년 비교와 결산 전 할 일", () => {
     expect(r.last).toMatchObject({ grade: "BBB0", year: 2025 });
     expect(r.last!.adj).toBe(["AAA", "AA+", "AA0", "AA-", "A+", "A0", "A-", "BBB+", "BBB0"].indexOf(r.last!.mine) - 8);
     expect(r.gradeRaw).toEqual(base.grade);
-    expect(r.last!.rows.find((x) => x.key === "debt")).toMatchObject({ last: "100.0%", src: "평가서", now: "66.7%", change: "같음" });
+    expect(r.last!.rows.find((x) => x.key === "debt")).toMatchObject({ last: "100.0%", src: "평가서", now: "66.7%", change: "변동 없음" });
     expect(r.last!.rows.find((x) => x.key === "opm")).toMatchObject({ src: "장부" });
     expect(r.explain[0]).toContain("22개 등급 가운데 9번째");
     expect(creditPreview(makeSt(), { nonfin: good }).last).toBeNull();

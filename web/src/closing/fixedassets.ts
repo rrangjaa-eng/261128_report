@@ -60,7 +60,7 @@ export function journalAssets(all: JournalLine[], year: number): { assets: Asset
   const isAsset = (l: JournalLine) => LIFE[group(l.account)] !== undefined;
   const buys = all.filter((l) => isAsset(l) && l.debit > 0 && l.date.slice(0, 4) <= String(year));
   const sells = all.filter((l) => isAsset(l) && l.credit > 0 && l.date.slice(0, 4) <= String(year));
-  if (sells.length) checks.push(`자산 계정에 대변 줄 ${sells.length}개(처분 등)가 있어 그만큼은 계산에 빼지 못했습니다.`);
+  if (sells.length) checks.push(`자산 계정에 대변 행 ${sells.length}개(처분 등)가 있어 그만큼은 계산에 빼지 못했습니다.`);
   // 같은 계정에서 가장 큰 취득 줄 앞뒤 31일 안의 작은 줄(취득세·등록비·운송비 등 부대비용)은 그 자산에 붙이고 취득일은 큰 줄 날짜로 본다(위하고 대장과 같게).
   const groups: { head: JournalLine; cost: number; names: string[] }[] = [];
   const days = (a: string, b: string) => Math.abs(Date.UTC(+a.slice(0, 4), +a.slice(4, 6) - 1, +a.slice(6, 8)) - Date.UTC(+b.slice(0, 4), +b.slice(4, 6) - 1, +b.slice(6, 8))) / 864e5;
@@ -69,7 +69,7 @@ export function journalAssets(all: JournalLine[], year: number): { assets: Asset
     if (g) g.cost += l.debit;
     else groups.push({ head: l, cost: l.debit, names: [] });
   }
-  if (groups.length < buys.length) checks.push(`취득 ${buys.length}줄을 같은 계정·31일 안끼리 묶어 자산 ${groups.length}개로 봤습니다(취득세·운송비 등 부대비용은 본체에 붙임).`);
+  if (groups.length < buys.length) checks.push(`취득 ${buys.length}행을 같은 계정·31일 안끼리 묶어 자산 ${groups.length}개로 봤습니다(취득세·운송비 등 부대비용은 본체에 붙임).`);
   const assets = groups.map(({ head: l, cost }) => {
     const life = LIFE[group(l.account)]!;
     const per = (y: number) => Math.floor((cost / life) * monthsIn(l.date, y) / 12);
@@ -128,11 +128,11 @@ export function chooseDepreciation(s: DepSources): DepChoice {
   const older = olderAssets(s.prevLines, calc.assets);
   if (older.length) {
     calc.assets.push(...older);
-    checks.push(`작년 전에 산 자산은 작년 감가상각누계액으로 본 상각비(${older.map((a) => `${a.name} ${won(a.annual)}`).join(", ")})를 올해도 같게 넣었습니다. 올해 다 상각되거나 처분한 자산이 있으면 직접 입력이나 고정자산관리대장으로 바로잡으세요.`);
+    checks.push(`작년 전에 산 자산은 작년 감가상각누계액으로 본 상각비(${older.map((a) => `${a.name} ${won(a.annual)}`).join(", ")})를 올해도 같게 반영했습니다. 올해 다 상각되거나 처분한 자산이 있으면 직접 입력이나 고정자산관리대장으로 바로잡으세요.`);
   }
 
   if (typeof s.manual === "number") {
-    return { annual: s.manual, car: typeof s.manualCar === "number" ? s.manualCar : carOf(calc.assets), source: "직접 입력", why: `직접 넣은 한 해 감가상각비 ${won(s.manual)}`, assets: calc.assets, checks };
+    return { annual: s.manual, car: typeof s.manualCar === "number" ? s.manualCar : carOf(calc.assets), source: "직접 입력", why: `직접 입력한 한 해 감가상각비 ${won(s.manual)}`, assets: calc.assets, checks };
   }
   if (s.ledgerRows?.length) {
     const assets = ledgerAssets(s.ledgerRows, all);
@@ -144,7 +144,7 @@ export function chooseDepreciation(s: DepSources): DepChoice {
   if (calc.assets.length) {
     const annual = sum(calc.assets);
     return { annual, car: carOf(calc.assets), source: "장부로 계산",
-      why: `장부에서 산 자산 ${calc.assets.length}개(차량·공구·기구·비품)를 정액 5년으로 계산: 원가 ÷ 5 × 올해 가진 달/12`, assets: calc.assets, checks };
+      why: `장부에서 산 자산 ${calc.assets.length}개(차량·공구·기구·비품)를 정액 5년으로 계산: 원가 ÷ 5 × 올해 보유 월/12`, assets: calc.assets, checks };
   }
   if (prevBooked !== null && prevBooked > 0) {
     return { annual: prevBooked, car: null, source: "작년 장부", why: `작년 장부 감가상각비 ${won(prevBooked)}(취득한 해면 몇 달 치일 수 있음)`, assets: [], checks };

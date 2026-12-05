@@ -166,9 +166,9 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const paid = priorTaxPaid(cy, rows("wehago_journal"), rows("wehago_journal_prev"), today);
   const due = prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
     const got = x.id.includes(":final:") ? paid.corp : paid.local;
-    if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 낸 것으로 봄` };
+    if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
     if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
-    return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 이미 낸 ${Math.round(got).toLocaleString("ko-KR")}원을 뺌` };
+    return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
   });
   return { ...own, schedule: [...due, ...own.schedule.filter((x) => !due.some((d) => d.id === x.id))] };
 }
@@ -225,7 +225,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const prev = prevYearJournal(inp.prevJournalRows ?? null, st.year);
   const fa = inp.fixedAssets && inp.fixedAssets.year === st.year ? inp.fixedAssets.rows : null;
   const depChoice = chooseDepreciation({ year: st.year, manual: numA("depAnnual"), manualCar: numA("depCar"), ledgerRows: fa, lines, prevLines: prev.lines });
-  if (prev.check.status === "fail") depChoice.checks.push("작년 분개장이 점검에서 어긋나 계산에 쓰지 않았습니다.");
+  if (prev.check.status === "fail") depChoice.checks.push("작년 분개장이 점검에서 어긋나 계산에 사용하지 않았습니다.");
   const depY = depreciationInput(stY, lines, depChoice), depNow = depreciationInput(st, lines, depChoice);
 
   const carAssets = depChoice.assets.filter((x) => x.account && isCode(x.account, "vehicle"));
@@ -321,8 +321,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const foundedYear = answers.founded ? Number(String(answers.founded).slice(0, 4)) : null;
   const book = surplusBook({
     lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: Number.isFinite(foundedYear) ? foundedYear : null,
-    estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 어림은 ${w(estIncome)}` }
-      : { amount: estIncome, why: `${st.year}년 연말 어림: 세전이익 ${w(yearEnd.pretax)} − 법인세 ${w(yearEnd.afterCredits)} − 법인지방소득세 ${w(yearEnd.local)}` },
+    estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 추정은 ${w(estIncome)}` }
+      : { amount: estIncome, why: `${st.year}년 연말 추정: 세전이익 ${w(yearEnd.pretax)} − 법인세 ${w(yearEnd.afterCredits)} − 법인지방소득세 ${w(yearEnd.local)}` },
   });
   const netIncome = book.cur.netIncome ?? estIncome;
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
@@ -382,10 +382,10 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const minCash = ext.minCash ?? null;
     const signals: Signal[] = [
       low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
-        text: `6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
+        text: `6개월 자금 전망에서 예상 입출금까지 반영한 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
         : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 현황의 6개월 자금 전망이 계산되면 채워집니다." },
       ...flows,
-      { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 견줍니다(내년 예산 확정 기능을 만든 뒤)." },
+      { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 비교합니다(내년 예산 확정 기능을 만든 뒤)." },
     ];
     const advice = adviseDividend({
       year: st.year, basis: yearBasis.date, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,

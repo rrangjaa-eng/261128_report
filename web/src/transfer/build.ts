@@ -61,7 +61,7 @@ export function buildTransfer(picks: TransferPick[], book: AccountBook, splits: 
   const groups = new Map<string, TransferPick[]>();
   for (const p of picks) {
     const k = tradeKey(p.tradeCode);
-    if (!k) { blocked.push({ tradeCode: "", tradeName: p.tradeName, amount: p.amount, reason: "자금계획 줄에 거래처코드가 없음", picks: [p], kind: "noCode", key: "" }); continue; }
+    if (!k) { blocked.push({ tradeCode: "", tradeName: p.tradeName, amount: p.amount, reason: "자금계획 행에 거래처코드가 없음", picks: [p], kind: "noCode", key: "" }); continue; }
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(p);
   }
   for (const [k, ps] of groups) {
@@ -76,7 +76,7 @@ export function buildTransfer(picks: TransferPick[], book: AccountBook, splits: 
       const sum = split.reduce((s, x) => s + x.amount, 0);
       const use = split.map((x) => ({ x, a: accs.find((a) => a.id === x.id) }));
       const gone = use.find((u) => !u.a);
-      if (gone) { block("split", "나누기에 쓴 계좌가 지워졌습니다. 다시 나눠 주세요"); continue; }
+      if (gone) { block("split", "나누기에 사용한 계좌가 지워졌습니다. 다시 나눠 주세요"); continue; }
       if (split.some((x) => x.amount < 0 || !Number.isInteger(x.amount))) { block("split", "나눈 금액은 0보다 큰 원 단위로"); continue; }
       if (sum !== amount) { block("split", `나눈 합계 ${sum.toLocaleString("ko-KR")}원이 지급액과 ${(amount - sum).toLocaleString("ko-KR")}원 다릅니다`); continue; }
       const why = use.map((u) => ({ u, why: accountProblem(u.a!, u.x.amount) })).find((v) => v.why);

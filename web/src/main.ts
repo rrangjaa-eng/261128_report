@@ -95,7 +95,7 @@ const today = mountToday(document.getElementById("today-list")!, (id) => worklog
   else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
 });
 /** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
-const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 잇기", "잇기"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 짝 고르기", "짝 고르기"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 넣기"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
+const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 연결", "연결"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 대응 전표 선택", "대응 전표 선택"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 입력"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -106,12 +106,12 @@ function drawToday() {
     const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
-  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 쓰는 세율·한도 값입니다. 숫자 칸으로 바로 고칩니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
+  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
   const d30 = new Date(Date.parse(t + "T00:00:00Z") + 30 * 864e5).toISOString().slice(0, 10);
   for (const x of closing.taxes()?.due ?? []) {
     const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
     if (x.state === "냄" || d > d30) continue;
-    items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 모름" : `${x.amount.toLocaleString("ko-KR")}원`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
+    items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : `${x.amount.toLocaleString("ko-KR")}원`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
   }
   // 점검에서 바로 처리할 건(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로 한 줄씩.
   // 종류(고치기 종류, 없으면 확인함 열쇠 앞머리)마다 3건까지, 나머지는 점검마다 「n건 더」 한 줄(규칙 10). 고르는 것은 본인(이름으로 짐작하지 않음).
@@ -133,34 +133,34 @@ function drawToday() {
       const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
       if (fx) acts.push({ label: FIX_TODO[kind]![1], fix: fx });
       if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
-      if (r._upload) acts.push({ label: "파일 올리기", hash: `#own/${chkRef(c.title)}`, pri: true });
+      if (r._upload) acts.push({ label: "파일 업로드", hash: `#own/${chkRef(c.title)}`, pri: true });
       if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
-      else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
+      else if (seen) acts.push({ label: "확인 완료", own: { act: "seen", key: seen, sig } });
       if (r._todo) acts.push(have.has(todoKey) ? { label: "할 일에 있음", own: { act: "todo", key: todoKey }, off: true } : { label: "할 일로", own: { act: "todo", key: todoKey, todo: String(r._todo) } });
-      acts.push({ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}`, pri: false });
+      acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, pri: false });
       const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.title}`;
       items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? c.detail.slice(0, 80) : c.title, level: "확인", acts });
     }
   }
-  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "그 줄 보기", hash: `#own/${chkRef(title)}` }] });
+  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
-    items.push({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${t.slice(0, 4)}년 팀 목표 넣기`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "넣기", hash: "#own/team-goal", pri: true }] });
+    items.push({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${t.slice(0, 4)}년 팀 목표 입력`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "입력", hash: "#own/team-goal", pri: true }] });
   // 차입금 만기일(점검 2026-12-02): 잔액이 남았는데 만기일을 모르거나, 차입금현황 만기가 지났거나, 연장 예정으로 넣은 날짜가 지났으면 넣으라고 올린다.
   for (const x of m?.loans ?? []) {
     if (!(x.balance > 0)) continue;
-    const why = !x.due ? "만기일을 몰라 자금 전망에 상환이 빠져 있습니다."
-      : x.due < t && x.dueFrom !== "입력" ? `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 넣어 주세요.`
+    const why = !x.due ? "만기일을 알 수 없어 자금 전망에 상환이 빠져 있습니다."
+      : x.due < t && x.dueFrom !== "입력" ? `차입금현황 만기(${x.due})가 지났는데 잔액이 남아 있습니다. 새 만기일이나 상환 예정을 입력해 주세요.`
       : x.due < t && x.dueState === "예정" ? `연장 예정으로 넣은 만기(${x.due})가 지났습니다. 연장이 끝났으면 「연장 완료」로 바꿔 주세요.` : "";
-    if (why) items.push({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 넣기`, sub: why, level: "확인", acts: [{ label: "넣기", hash: "#own/loans", pri: true }] });
+    if (why) items.push({ id: `need-loan-${x.key ?? x.name}`, kind: "자금", title: `${x.name} 차입금 만기일 입력`, sub: why, level: "확인", acts: [{ label: "입력", hash: "#own/loans", pri: true }] });
   }
   if (closingModel && !closingModel.planConfirmed)
-    items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 견줄 수 있습니다.", level: "참고", acts: [{ label: "넣기", hash: `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`, pri: true }] });
+    items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}`, pri: true }] });
   // 손익·프로젝트: 프로젝트 이익 차이의 원인을 묶음으로(계산서 미발행·장부에 원가 없음…). 손익·프로젝트 화면 판정 그대로.
   items.push(...gapTodos(m?.profitGap?.rows ?? [], t, invoiced));
   const wt = worklog.todos();
-  for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "끝내기", todo: x.id }] });
+  for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }] });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday);
@@ -243,11 +243,11 @@ function findIndex(): FindItem[] {
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
-  screens.splice(2, 0, { kind: "기능", title: "일지 적기", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
+  screens.splice(2, 0, { kind: "기능", title: "일지 작성", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
   const fns: FindItem[] = ([["거래처 잇기", "자료 수집 › 점검", "#data/checks"], ["프로젝트 잇기", "자료 수집 › 점검", "#data/checks"], ["자금계획 짝 고르기", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
-    ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 프로젝트", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 넣기·확정")}`],
-    ["세법 기준 값 고치기", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 내려받기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["엑셀 올리기", "자료 수집 › 엑셀 올리기·백업", "#data/upload"], ["확장 받기", "자료 수집 › 받은 자료", "#data/sources"]] as const)
+    ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 프로젝트", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 입력·확정")}`],
+    ["세법 기준 값 고치기", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 내려받기", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 올리기", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["확장 받기", "자료 수집 › 수집 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
   // 「거래처 잇기」는 실제 점검 이름으로(못 찾으면 점검 화면)
@@ -257,7 +257,7 @@ function findIndex(): FindItem[] {
   if (pc) fns[1] = { ...fns[1]!, hash: `#own/${chkRef(pc.title)}` };
   const pp = m?.checks.find((c) => (c.rows ?? []).some((r) => /^(planPairs|vouchers)\|/.test(String(r._fix ?? ""))));
   if (pp) fns[2] = { ...fns[2]!, hash: `#own/${chkRef(pp.title)}` };
-  const st3: Record<string, string> = { fail: "어긋남", unknown: "확인 못 함", ok: "통과" };
+  const st3: Record<string, string> = { fail: "불일치", unknown: "미확인", ok: "통과" };
   const checks: FindItem[] = (m?.checks ?? []).map((c) => ({ kind: "점검", title: c.title, sub: `자료 수집 › 점검 · ${st3[c.status] ?? ""}`, hash: `#own/${chkRef(c.title)}` }));
   // 결산 단계·묶음: 그려진 화면에서 읽는다(묶음은 자료에 따라 달라짐)
   const closingItems: FindItem[] = [];
@@ -384,7 +384,7 @@ const recalc = makeRecalc([
     const sp = ($("sources").closest(".stab-body")?.parentElement ?? $("sources").parentElement) as HTMLElement | null;   // 두 번째부터는 묶음 안에 있다
     // 「확장 받기」·저장 상태는 받은 자료 탭에 둔다(자료별 칸 앞으로 옮긴 뒤 나눔, 처음 한 번).
     if (sp && !sp.querySelector(":scope > .stabs")) $("overview").before($("cloud"), $("extget"));
-    secTabs(sp, "data-sources", [{ title: "받은 자료", start: "#src-drop" }, { title: "자료별 칸", start: "#overview" }]); } },
+    secTabs(sp, "data-sources", [{ title: "수집 자료", start: "#src-drop" }, { title: "자료별 항목", start: "#overview" }]); } },
   // 지급(대량이체): 자금계획 원문과 금요일 출금 체크를 쓴다.
   { name: "지급", run: ({ all }) => transfer.show(all) },
   { name: "업무일지", run: ({ all, fixes }) => {
@@ -528,9 +528,9 @@ async function collect() {
   const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
-    $("status").textContent = !r.ok && r.error === "없음" ? "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요."
+    $("status").textContent = !r.ok && r.error === "없음" ? "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요."
       : !r.ok ? `확장 프로그램과 연결하지 못했습니다(${r.error}). 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.`
-      : r.value == null ? "확장 프로그램이 예전 것입니다. 아래 「확장 받기」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요."
+      : r.value == null ? "확장 프로그램이 예전 것입니다. 아래 「확장 다운로드」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요."
       : "확장 프로그램이 모으기를 시작하지 못했습니다. 잠시 뒤 다시 누르세요.";
     btn.disabled = false;
     return;
@@ -594,7 +594,7 @@ async function start() {
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   if (!ping.ok || !ping.value?.ok) {
-    $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 받기」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 올리기·백업」 탭에서 올리세요.";
+    $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 업로드·백업」 탭에서 올리세요.";
     // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
     const cv = await loadCloudView();
     if (cv.ok) {
@@ -616,11 +616,11 @@ async function start() {
     note.className = "status"; note.setAttribute("role", "status");
     note.append(`수집 확장이 옛 버전입니다(설치 ${ping.value.version ?? "확인 안 됨"}, 최신 ${EXPECTED_EXT_VERSION}). `);
     const link = document.createElement("a");
-    link.href = EXT_ZIP_URL; link.download = extZipName(EXPECTED_EXT_VERSION); link.textContent = "확장 받기";
+    link.href = EXT_ZIP_URL; link.download = extZipName(EXPECTED_EXT_VERSION); link.textContent = "확장 다운로드";
     note.append(link, "에서 새 확장을 내려받아 같은 폴더에 덮어 풀고, 크롬 확장 관리에서 새로고침한 뒤 이 화면을 새로고침해 주세요.");
     $("status").closest(".page-head")!.after(note);
   }
-  $("status").textContent = "문제 있는 것부터 보입니다"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
+  $("status").textContent = "오류 있는 것부터 보입니다"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", collect);
   showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));

@@ -102,7 +102,7 @@ describe("현금흐름 풀이", () => {
     const html = renderCash(cf);
     expect(html).toContain('id="c-cash"');
     expect(html).toContain("원 단위로 같습니다");
-    expect(html).toContain("쉬운 뜻 10개");
+    expect(html).toContain("용어 설명 10개");
     expect(renderCash(null)).toContain("보류");
   });
 });

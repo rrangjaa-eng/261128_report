@@ -66,7 +66,7 @@ const signed = (n: number) => (n === 0 ? "0" : `${n > 0 ? "+" : ""}${won(n)}`);
 
 /** 결과 표: 지금 전망과 가정 전망을 주마다 나란히. */
 export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
-  if (isNoWhatIf(w)) return `<p class="meta">가정을 넣으면 지금 전망과 나란히 보입니다. 예: 입금이 14일 늦어지면, 입금 예정의 80%만 들어오면.</p>`;
+  if (isNoWhatIf(w)) return `<p class="meta">가정을 반영하면 지금 전망과 나란히 보입니다. 예: 입금이 14일 늦어지면, 입금 예정의 80%만 들어오면.</p>`;
   const base = projection(m, st);
   const x = applyWhatIf(m, w);
   const alt = projection(x.model, st);
@@ -100,10 +100,10 @@ export function whatIfBlock(m: ReportModel, st: ViewState, w: WhatIf, open: bool
   return `<details class="more no-print" id="r-o-whatif"${open ? " open" : ""}><summary>자금 가정 바꿔 보기 (입금이 늦어지거나 덜 들어오면 4주 잔액은?)</summary>
 <form class="own-set" id="whatif">
 <label for="wi-delay">입금이 모두</label><input id="wi-delay" name="delayDays" type="number" min="0" max="60" step="1" inputmode="numeric" value="${w.delayDays || ""}" placeholder="0"><span>일 늦어짐</span>
-<label for="wi-pct">입금 예정의</label><input id="wi-pct" name="inPct" type="number" min="0" max="100" step="5" inputmode="numeric" value="${w.inPct === 100 ? "" : w.inPct}" placeholder="100"><span>%만 들어옴</span>
+<label for="wi-pct">입금 예정의</label><input id="wi-pct" name="inPct" type="number" min="0" max="100" step="5" inputmode="numeric" value="${w.inPct === 100 ? "" : w.inPct}" placeholder="100"><span>%만 입금</span>
 <label for="wi-out">출금이 더</label><input id="wi-out" name="extraOut" inputmode="numeric" autocomplete="off" value="${w.extraOut ? won(w.extraOut) : ""}" placeholder="0"><span>원</span>
 <label for="wi-date">출금일</label><input id="wi-date" name="extraDate" type="date" min="${from}" max="${to}" value="${w.extraDate || from}">
-<button type="reset" class="tool-btn">가정 지우기</button>
+<button type="reset" class="tool-btn">가정 삭제</button>
 </form>
 <div id="whatif-out" aria-live="polite">${whatIfResult(m, st, w)}</div>
 </details>`;

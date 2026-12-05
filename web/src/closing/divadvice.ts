@@ -22,7 +22,7 @@ export const DIV_QUESTIONS: { key: string; group: string; label: string; options
   { key: "dv_loanExtend", group: "회사", label: "차입금 만기 때 연장된다고 볼까요?", options: ["예", "아니오"], hint: "비우면 「예」로 봅니다." },
   { key: "dv_meet", group: "회사", label: "정기 주주총회 예정일", kind: "date", hint: "비우면 3월 31일." },
   { key: "dv_pay", group: "회사", label: "배당 지급 예정일", kind: "date", hint: "비우면 4월 30일." },
-  { key: "dv_netIncome", group: "회사", label: "세무사에게 받은 올해 예상 당기순이익(원)", kind: "number", hint: "넣으면 장부 예상 대신 씁니다." },
+  { key: "dv_netIncome", group: "회사", label: "세무사에게 받은 올해 예상 당기순이익(원)", kind: "number", hint: "반영하면 장부 예상 대신 사용합니다." },
   { key: "dv_wage", group: "계획", label: "대표 급여·상여를 바꿀 계획이 있나요?", options: ["없음", "올림", "내림"], need: true },
   { key: "dv_gift", group: "계획", label: "몇 년 안에 자녀에게 주식을 증여할 계획이 있나요?", options: ["없음", "있음"], need: true },
   { key: "dv_retire", group: "계획", label: "대표 퇴직금 재원으로 회사에 남겨 둘 금액이 있나요?", options: ["없음", "있음"], need: true },
@@ -79,7 +79,7 @@ export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | nul
       text: `최근 3달(${span}) 매출 ${won(now.rev)}, 그 앞 3달보다 ${ch >= 0 ? "+" : "−"}${Math.abs(Math.round(ch * 100))}%${ly && ly.rev > 0 ? `, 작년 같은 3달보다 ${now.rev >= ly.rev ? "+" : "−"}${Math.abs(Math.round((now.rev / ly.rev - 1) * 100))}%` : ""}` });
     const g = now.rev - now.cost, gb = before.rev - before.cost;
     out.push({ level: g < 0 ? "warn" : gb > 0 && g < gb * 0.7 ? "info" : "ok", name: "매출 − 매출원가", text: `최근 3달 ${won(g)}(그 앞 3달 ${won(gb)})` });
-  } else out.push({ level: "hold", name: "매출 흐름", text: "보류: 끝난 달이 여섯 달이 안 되어 최근 3달과 그 앞 3달을 견줄 수 없습니다." });
+  } else out.push({ level: "hold", name: "매출 흐름", text: "보류: 마감 월이 6개월이 안 되어 최근 3달과 그 앞 3달을 비교할 수 없습니다." });
   return out;
 }
 
@@ -137,7 +137,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const cash = i.cash - minus.reduce((n, m) => n + m.amount, 0);
   facts.push({ label: "= 배당에 쓸 수 있는 현금", amount: cash });
   if (i.health) facts.push({ label: `현금흐름 유형(${i.health.basis})`, amount: null, note: i.health.name });
-  if (i.taxBest === null) reasons.push("주주·지분율을 넣지 않아 세율 15.4% 기준 권장액은 계산하지 않았습니다(한도와 현금만 봄).");
+  if (i.taxBest === null) reasons.push("주주·지분율을 반영하지 않아 세율 15.4% 기준 권장액은 계산하지 않았습니다(한도와 현금만 봄).");
   else facts.push({ label: "주주별 세율 15.4% 이하인 최대 배당", amount: i.taxBest });
 
   const cands = [limit, cash, ...(i.taxBest === null ? [] : [i.taxBest])];

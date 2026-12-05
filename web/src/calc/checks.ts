@@ -73,7 +73,7 @@ export function trialBalanceMatch(
 /** 전표(da_date + no_acct)마다 차변 합 = 대변 합. */
 export function voucherBalanced(lines: JournalLine[]): CheckResult {
   const id = "voucher-balanced", title = "전표 차변·대변 합";
-  if (!lines.length) return { id, status: "unknown", title, detail: "분개장 줄이 없습니다." };
+  if (!lines.length) return { id, status: "unknown", title, detail: "분개장 행이 없습니다." };
   const by = new Map<string, { date: string; voucher: string; debit: number; credit: number }>();
   for (const l of lines) {
     const k = `${l.date}\u0000${l.voucher}`;
@@ -89,10 +89,10 @@ export function voucherBalanced(lines: JournalLine[]): CheckResult {
 
 /** 받은 줄 수 = 원본이 알려 준 줄 수. 알려 준 수가 없으면 unknown. */
 export function countMatch(received: number, reported?: number | null): CheckResult {
-  const id = "count-match", title = "받은 줄 수";
-  if (reported === undefined || reported === null) return { id, status: "unknown", title, detail: `${received.toLocaleString("ko-KR")}줄 받음. 원본 전체 줄 수를 몰라 비교할 수 없습니다.` };
-  if (received === reported) return { id, status: "ok", title, detail: `원본 ${reported.toLocaleString("ko-KR")}줄을 모두 받았습니다.` };
-  return { id, status: "fail", title, detail: `원본 ${reported.toLocaleString("ko-KR")}줄 중 ${received.toLocaleString("ko-KR")}줄을 받았습니다.` };
+  const id = "count-match", title = "수집 행 수";
+  if (reported === undefined || reported === null) return { id, status: "unknown", title, detail: `${received.toLocaleString("ko-KR")}행 받음. 원본 전체 행 수를 알 수 없어 비교할 수 없습니다.` };
+  if (received === reported) return { id, status: "ok", title, detail: `원본 ${reported.toLocaleString("ko-KR")}행을 모두 받았습니다.` };
+  return { id, status: "fail", title, detail: `원본 ${reported.toLocaleString("ko-KR")}행 중 ${received.toLocaleString("ko-KR")}행을 받았습니다.` };
 }
 
 const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
@@ -116,10 +116,10 @@ export function businessDaysBetween(from: string, to: string, holidays: string[]
 /** 분개장 마지막 날짜가 오늘(YYYYMMDD)보다 영업일 2일 넘게 오래면 fail. */
 export function freshness(lines: JournalLine[], today: string, holidays: string[] = []): CheckResult {
   const id = "freshness", title = "분개장 최신 여부";
-  if (!lines.length) return { id, status: "unknown", title, detail: "분개장 줄이 없습니다." };
+  if (!lines.length) return { id, status: "unknown", title, detail: "분개장 행이 없습니다." };
   // 오늘 뒤 날짜 전표(12/31 복사전표 등)는 빼고 본다. 넣으면 11월 자료가 끊겨도 늘 '최신'으로 보였다.
   const past = lines.filter((l) => l.date <= today);
-  if (!past.length) return { id, status: "unknown", title, detail: "오늘까지 날짜의 분개장 줄이 없습니다." };
+  if (!past.length) return { id, status: "unknown", title, detail: "오늘까지 날짜의 분개장 행이 없습니다." };
   const last = past.reduce((m, l) => (l.date > m ? l.date : m), past[0]!.date);
   const gap = businessDaysBetween(last, today, holidays);
   const detail = `마지막 날짜 ${iso(last)}, 오늘까지 영업일 ${gap}일.`;

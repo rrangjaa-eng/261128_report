@@ -100,7 +100,7 @@ describe("현황 맨 위 숫자 줄", () => {
       nameChecks: [{ code: "1", name: "n", problem: "p" }], meta: { asOf: null, asOfFrom: "", openingPart: "", journalLines: 0 } } as never;
     const f = homeFigures([s], r, null);
     expect(f).toMatchObject({ problems: 2, unknown: 1 });
-    expect(renderIntegrity(r)).toContain("문제 2 · 확인 못 함 1");
+    expect(renderIntegrity(r)).toContain("오류 2 · 미확인 1");
   });
   it("모은 자료 수는 「모은 자료」 표와 같다(정해 둔 자료 밖에 올린 자료 포함)", () => {
     const extra = { ...s, source: "그밖에_올린_자료", label: "그 밖" };

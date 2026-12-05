@@ -97,7 +97,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
   let no = 0;
   if (f.hours.length) body.push(item(++no, "시간대별 처리", grid(["시간대", "처리 건수|n"], f.hours.map(([h, n]) => `<tr><td>${h}시</td><td class="n">${nf(n)}건</td></tr>`))
     + `<p class="note">처리 건수 = 장부 전표 입력 건수 + 할 일·일지·처리 기록 건수.</p>`));
-  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${x.ev ? `<button type="button" class="link-btn wl-evdel no-print" data-evdel="${esc(x.ev)}" title="하루 흐름·업무 보고 처리량에서 뺌">지우기</button>` : ""}${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`))));
+  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${x.ev ? `<button type="button" class="link-btn wl-evdel no-print" data-evdel="${esc(x.ev)}" title="하루 흐름·업무 보고 처리량에서 제외">삭제</button>` : ""}${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`))));
   if (f.later.length) body.push(item(++no, "이날 한 일(나중에 적어 시각 없음)", grid(["내용"], f.later.map((t) => `<tr><td>${esc(t)}</td></tr>`))));
   if (!body.length) body.push(item(++no, "기록 없음", `<p class="plain">이날 시각이 남은 기록이 없습니다.</p>`));
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
@@ -108,7 +108,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>대상 일자</th><td colspan="3">${dot(day)} (${wd})${day === today ? ` ${seoul(new Date().toISOString())[1]} 기준` : ""}</td></tr>
 </table>
-<section class="gist-sec"><h2>요지</h2>${gist}<p class="note">시각이 남는 기록만 셉니다: 분개장 입력 일시, 할 일 등록·완료를 누른 시각, 일지를 적은 시각, 대량이체 처리·대표 보고 작성·근거 대조 시각. 통화·회의·확인만 한 일은 들어가지 않습니다.</p></section>
+<section class="gist-sec"><h2>요지</h2>${gist}<p class="note">시각이 남는 기록만 계산합니다: 분개장 입력 일시, 할 일 등록·완료를 누른 시각, 일지를 적은 시각, 대량이체 처리·대표 보고 작성·근거 대조 시각. 통화·회의·확인만 한 일은 들어가지 않습니다.</p></section>
 ${body.join("\n")}
 </article>`;
 }

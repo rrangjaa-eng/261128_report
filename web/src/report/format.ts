@@ -30,7 +30,7 @@ export function collectFigures<T>(draw: () => T): { out: T; figs: Figure[] } {
 }
 export const fig = (r: string, n: Won) => (record(r, n), ref(r, won(n)));
 
-export const PENDING = `<span class="pending">아직 다 안 들어옴</span>`;
+export const PENDING = `<span class="pending">아직 다 안 입금</span>`;
 
 /** 대표 보고용 읽기 쉬운 금액: 4억 4,770만 · 8,410만 · 0. 만 원 아래는 반올림(1만 원 미만은 원 그대로). */
 export const eok = (n: Won) => {

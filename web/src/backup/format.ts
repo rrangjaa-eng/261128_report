@@ -90,7 +90,7 @@ export function backupFileName(now: Date): string {
 /** 백업 안에 든 것: 자료 이름과 줄 수만. 값(금액 등)은 보이지 않는다. */
 export function describeBackup(b: Backup): string[] {
   const line = (where: string, c: Captures) => Object.values(c).map((x) =>
-    `${where}: ${x.label} ${Object.values(x.parts).reduce((n, p) => n + p.rows.length, 0)}줄`);
+    `${where}: ${x.label} ${Object.values(x.parts).reduce((n, p) => n + p.rows.length, 0)}행`);
   const lines = [...line("확장", b.extension), ...line("올린 파일", b.uploads)];
   return lines.length ? lines : ["(자료 없음)"];
 }

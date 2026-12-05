@@ -51,7 +51,7 @@ export async function confirmRules(
   b: Backend, year: number, picks: [RuleKey | `credit:${string}`, string | null][], meta: Omit<Confirmed, "value">,
 ): Promise<{ ok: true; n: number } | { ok: false; error: string }> {
   if (!picks.length) return { ok: false, error: "체크한 항목이 없습니다." };
-  if (!meta.src.trim() || !meta.who.trim()) return { ok: false, error: "「확인한 곳」과 「확인한 사람」을 넣어 주세요." };
+  if (!meta.src.trim() || !meta.who.trim()) return { ok: false, error: "「확인처」과 「확인한 사람」을 입력해 주세요." };
   const add: Record<string, Confirmed> = {};
   const memo = meta.memo?.trim() ? { memo: meta.memo.trim() } : {};
   const { memo: _m, ...base } = meta;
@@ -64,7 +64,7 @@ export async function confirmRules(
     }
     const k = key as RuleKey;
     const value = text === null ? rule(k, year).value : parseRule(k, text);
-    if (value === null) return { ok: false, error: `「${ruleLabel(k)}」 값이 비었거나 맞지 않습니다. 숫자를 넣고, 구간은 위 줄보다 큰 상한으로, 세율은 0~100%로 넣어 주세요. (지금 값: ${showRule(k, rule(k, year).value)})` };
+    if (value === null) return { ok: false, error: `「${ruleLabel(k)}」 값이 비었거나 맞지 않습니다. 숫자를 넣고, 구간은 위 줄보다 큰 상한으로, 세율은 0~100%로 입력해 주세요. (지금 값: ${showRule(k, rule(k, year).value)})` };
     add[k] = { ...base, src: meta.src.trim(), who: meta.who.trim(), value, ...memo };
   }
   const all = ((await b.get(RULES).catch(() => undefined)) as Confirms | undefined) ?? {};
@@ -92,7 +92,7 @@ export function parseAnswers(entries: [string, string][]): ClosingAnswers {
 export const loadAnswers = async (b: Backend) => ((await b.get(ANSWERS)) as ClosingAnswers | undefined) ?? {};
 export const saveAnswers = (b: Backend, a: ClosingAnswers) => b.set(ANSWERS, a);
 
-const day = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : "시행일 모름");
+const day = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : "시행일 미확인");
 
 export function lawStateText(r: ArticleResult, cmp?: ReturnType<typeof compareArticle>): string {
   if (!r.ok) return `조문을 못 받음: ${r.reason}`;
@@ -202,7 +202,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
     forecastStale = false;
-    if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">분개장을 모으면 계산합니다.</p></section>`; return; }
+    if (!m) { el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">분개장을 수집하면 계산합니다.</p></section>`; return; }
     let payHtml: string;
     try { taxesM = buildTaxes(captures, today, m.schedule, fixes); payHtml = renderTaxes(taxesM); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }

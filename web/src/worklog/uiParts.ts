@@ -22,9 +22,9 @@ export function dueOf(k: string, t: string): string {
  *  저장되는 값은 숨은 칸(name=project)뿐이다. 최근 일지에 쓴 프로젝트는 칸 아래 한 줄로 바로 고른다. */
 export function projPickHtml(cur: PickProject | null, recent: PickProject[]): string {
   return `<div class="wl-pp"><input type="hidden" name="project" value="${esc(cur?.id ?? "")}">
- <div class="wl-pp-box"><input type="search" id="wl-proj-q" role="combobox" aria-expanded="false" aria-controls="wl-pp-list" aria-autocomplete="list" aria-describedby="wl-pp-note" autocomplete="off" placeholder="번호·이름·거래처·팀으로 찾기" aria-label="관련 프로젝트" value="${esc(cur ? projLabel(cur) : "")}">
+ <div class="wl-pp-box"><input type="search" id="wl-proj-q" role="combobox" aria-expanded="false" aria-controls="wl-pp-list" aria-autocomplete="list" aria-describedby="wl-pp-note" autocomplete="off" placeholder="번호·이름·거래처·팀으로 검색" aria-label="관련 프로젝트" value="${esc(cur ? projLabel(cur) : "")}">
  <ul id="wl-pp-list" class="wl-pp-list" role="listbox" aria-label="찾은 프로젝트" hidden></ul></div>
- ${recent.length ? `<div class="wl-chips wl-pp-recent" role="group" aria-label="최근 쓴 프로젝트"><span class="meta">최근</span>${recent.map((p) => `<button type="button" class="chip" data-pp="${esc(p.id)}" aria-pressed="${p.id === cur?.id}" title="${esc(projLabel(p))}">${esc(projLabel(p))}</button>`).join("")}</div>` : ""}
+ ${recent.length ? `<div class="wl-chips wl-pp-recent" role="group" aria-label="최근 사용한 프로젝트"><span class="meta">최근</span>${recent.map((p) => `<button type="button" class="chip" data-pp="${esc(p.id)}" aria-pressed="${p.id === cur?.id}" title="${esc(projLabel(p))}">${esc(projLabel(p))}</button>`).join("")}</div>` : ""}
  <span class="meta wl-pp-note" id="wl-pp-note" aria-live="polite"></span></div>`;
 }
 export const projLabel = (p: PickProject) => (p.name ? `${p.id} ${p.name}` : p.id);
@@ -50,7 +50,7 @@ export function tabCounts(wl: Worklog, today: () => string): Partial<Record<stri
   const weekN = aggregate(wl, "week", w.start, w.end).entries.length;
   const monthA = aggregate(wl, "month", m.start, m.end).achievements.length;
   const over = todoList(wl, t).overdue.length;
-  return { write: { n: weekN, title: `이번 주 기록 ${weekN}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${over}건` }, report: { n: monthA, title: `이번 달 주요 성과 ${monthA}건(결과까지 확인된 요청·이슈·개선)` } };
+  return { write: { n: weekN, title: `이번 주 기록 ${weekN}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${over}건` }, report: { n: monthA, title: `당월 주요 성과 ${monthA}건(결과까지 확인된 요청·이슈·개선)` } };
 }
 /** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
@@ -69,8 +69,8 @@ export function nowHtmlOf(wl: Worklog, today: () => string) {
   const t = today(), L = todoList(wl, t), over = new Set(L.overdue.map((x) => x.id));
   const keyOf = new Map<string, string>(), ths = threads(wl);
   for (const th of ths) for (const x of th.todos) keyOf.set(x.id, th.key);
-  const todoBtn = (x: Todo) => `<li class="${over.has(x.id) ? "is-over" : ""}"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${over.has(x.id) ? " · 기한 지남" : ""}` : "기한 없음"}</span></span><span class="wl-acts"><button type="button" class="tool-btn" data-done="${x.id}" title="기록 창이 이 일로 채워져 열립니다">끝내기</button></span></li>`;
-  const cards = ths.filter((th) => { const st = th.case ? units(wl).find((u) => u.key === `c:${th.case!.id}`) : undefined; return th.todos.some((x) => !x.doneOn && !x.fromRoutine) || (th.case && !th.case.endedOn && st && !["결과 확인", "끝남"].includes(stateAt(st, t))); })
+  const todoBtn = (x: Todo) => `<li class="${over.has(x.id) ? "is-over" : ""}"><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${over.has(x.id) ? " · 기한 지남" : ""}` : "기한 없음"}</span></span><span class="wl-acts"><button type="button" class="tool-btn" data-done="${x.id}" title="기록 창이 이 일로 채워져 열립니다">완료 처리</button></span></li>`;
+  const cards = ths.filter((th) => { const st = th.case ? units(wl).find((u) => u.key === `c:${th.case!.id}`) : undefined; return th.todos.some((x) => !x.doneOn && !x.fromRoutine) || (th.case && !th.case.endedOn && st && !["결과 확인", "완료"].includes(stateAt(st, t))); })
     .sort((a, b) => ((a.entries.at(-1)?.date ?? "") < (b.entries.at(-1)?.date ?? "") ? 1 : -1));
   const loose = L.open.filter((x) => !x.fromRoutine && !keyOf.has(x.id));
   const routine = L.open.filter((x) => x.fromRoutine && (!x.due || x.due <= addDays(t, 3)));
@@ -92,13 +92,13 @@ export function tidyHtmlOf(wl: Worklog) {
   const open = cases().filter((c) => !c.endedOn);
   const act = (x: (typeof xs)[number]) => {
     if (x.kind === "겹침") return `<button type="button" class="link-btn" data-merge="${x.todoId}">하나로 합치기</button>`;
-    if (x.kind === "잃은 결과") return `<select data-lostto="${x.id.slice(5)}" aria-label="결과를 옮길 일지">${opt("", "결과를 옮길 일지 고르기")}${x.entries.map((e) => opt(e.id, `${md(e.date)} ${e.text}`)).join("")}</select>`;
-    if (x.kind === "같은 날 같은 일") return x.entries.map((e) => `<button type="button" class="link-btn" data-del="${e.id}">${md(e.date)} ${new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(e.createdAt))}에 적은 것 지우기</button>`).join(" ");
-    if (x.kind === "근거 칸") return `<button type="button" class="link-btn" data-evfix="${x.entries[0]!.id}">칸 바로잡기</button>`;
-    return `<select data-joincase="${x.todoId}" aria-label="이을 사안">${opt("", "이을 사안 고르기")}${open.map((c) => opt(c.id, c.title)).join("")}</select>`;
+    if (x.kind === "잃은 결과") return `<select data-lostto="${x.id.slice(5)}" aria-label="결과를 옮길 일지">${opt("", "결과를 옮길 일지 선택")}${x.entries.map((e) => opt(e.id, `${md(e.date)} ${e.text}`)).join("")}</select>`;
+    if (x.kind === "같은 날 같은 일") return x.entries.map((e) => `<button type="button" class="link-btn" data-del="${e.id}">${md(e.date)} ${new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(e.createdAt))}에 적은 것 삭제</button>`).join(" ");
+    if (x.kind === "근거 칸") return `<button type="button" class="link-btn" data-evfix="${x.entries[0]!.id}">항목 바로잡기</button>`;
+    return `<select data-joincase="${x.todoId}" aria-label="이을 사안">${opt("", "이을 사안 선택")}${open.map((c) => opt(c.id, c.title)).join("")}</select>`;
   };
   return `<section class="block wl-tidy"><div class="block-head"><h2>정리할 것</h2><span class="count">${xs.length}건</span></div>
-<p class="meta">새 흐름 전에 적은 기록에서 겹치거나 끊긴 곳입니다. 저절로 고치지 않습니다. 고치거나 「그대로 둠」을 누르세요.</p>
+<p class="meta">새 흐름 전에 적은 기록에서 겹치거나 끊긴 곳입니다. 저절로 수정하지 않습니다. 수정하거나 「그대로 둠」을 누르세요.</p>
 <ul class="wl-list">${xs.map((x) => `<li><span class="wl-text"><span class="wl-tag is-warn">${x.kind}</span> ${esc(x.text)}</span><span class="wl-acts">${act(x)}<button type="button" class="link-btn" data-tidyx="${esc(x.id)}">그대로 둠</button></span></li>`).join("")}</ul></section>`;
 }
 /** 분야 칸: 고르기 상자(바꾸면 바로 저장·기억) + 정한 근거. 못 정한 것은 추천 단추. */
@@ -111,8 +111,8 @@ export function areaCellHtml(wl: Worklog, e: Entry) {
 export function routinePartHtml(wl: Worklog) {
   const rs = (wl.routines ?? []).filter((r) => !r.deleted);
   return `<section class="block"><div class="block-head"><h2>반복 업무</h2><span class="count">${rs.length}가지</span></div>
-<p class="meta">매주·매월·분기·매년 하는 일. 그날 할 일로 저절로 올라오고, 그날이 기한입니다(보고서 「정기 업무 기한 준수」). 다른 부서 자료가 있어야 하는 일은 자료 받을 곳을 적으세요. 자료가 기한보다 늦게 오면 받은 날 + 처리 날수까지를 기한으로 봅니다.</p>
-${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${esc(r.title)}<span class="meta wl-sub">${routineLabel(r)} · ${esc(r.area)}${r.source?.trim() ? ` · ${esc(r.source.trim())} 자료 받은 뒤 ${r.turnDays ?? 0}일` : ""}${r.ledger === "card" ? " · 장부 카드 전표와 연결" : ""}</span></span><span class="wl-acts"><button type="button" class="link-btn" data-rtedit="${r.id}">고치기</button><button type="button" class="link-btn" data-rtnext="${r.id}">다음 회차 미리 처리</button><button type="button" class="link-btn" data-rtdel="${r.id}">지우기</button></span></li>`).join("")}</ul>` : ""}
+<p class="meta">매주·매월·분기·매년 하는 일. 그날 할 일로 저절로 올라오고, 그날이 기한입니다(보고서 「정기 업무 기한 준수」). 다른 부서 자료가 있어야 하는 일은 자료 받을 곳을 입력하세요. 자료가 기한보다 늦게 오면 받은 날 + 처리 날수까지를 기한으로 봅니다.</p>
+${rs.length ? `<ul class="wl-list">${rs.map((r) => `<li><span class="wl-text">${esc(r.title)}<span class="meta wl-sub">${routineLabel(r)} · ${esc(r.area)}${r.source?.trim() ? ` · ${esc(r.source.trim())} 자료 받은 뒤 ${r.turnDays ?? 0}일` : ""}${r.ledger === "card" ? " · 장부 카드 전표와 연결" : ""}</span></span><span class="wl-acts"><button type="button" class="link-btn" data-rtedit="${r.id}">수정</button><button type="button" class="link-btn" data-rtnext="${r.id}">다음 회차 미리 처리</button><button type="button" class="link-btn" data-rtdel="${r.id}">삭제</button></span></li>`).join("")}</ul>` : ""}
 <form class="wl-form" id="wl-routine-form"><div class="wl-grid"><label class="ed-field"><span>반복 업무</span><input name="title" required placeholder="예: 주간 자금계획 보고"></label>
 <label class="ed-field"><span>분야</span><select name="area">${opt("", "자동(사이트가 정함)")}${AREAS.map((a) => opt(a)).join("")}</select></label></div>
 <div class="wl-grid3"><label class="ed-field"><span>주기</span><select name="every">${opt("week", "매주")}${opt("month", "매월")}${opt("quarter", "분기마다")}${opt("year", "매년")}</select></label>
@@ -147,5 +147,5 @@ export function yearPicksHtml(wl: Worklog, r: Report) {
   const rest = p.achievements.filter((u) => !order.includes(u.key));
   const row = (u: Unit, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
   const on = order.map((k) => p.achievements.find((u) => u.key === k)).filter((u): u is Unit => !!u);
-  return `<details class="rv-picks no-print"><summary>대표 사례 고르기·순서 (${on.length}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
+  return `<details class="rv-picks no-print"><summary>대표 사례 선택·순서 (${on.length}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
 }

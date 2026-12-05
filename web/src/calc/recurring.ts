@@ -48,7 +48,7 @@ const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompany(l.tradeName) : nu
 
 /** 금액을 정한 근거. lastMonth 직전 달 실제 · lastYear 작년 같은 달 실제 · cardUnpaid 장부의 안 낸 카드 대금 · average 앞 석 달 평균. */
 export type RecurringBasis = "lastMonth" | "lastYear" | "cardUnpaid" | "cardList" | "average" | "accrualBalance";
-const BASIS_TEXT: Record<RecurringBasis, string> = { lastMonth: "직전 달 실제", lastYear: "작년 같은 달 실제", cardUnpaid: "안 낸 카드 대금(장부 + 위하고 카드 목록의 장부 미반영분)", cardList: "안 낸 카드 대금(위하고 카드 목록 사용액 − 결제액)", average: "앞 석 달 평균", accrualBalance: "장부 미지급비용 잔액" };
+const BASIS_TEXT: Record<RecurringBasis, string> = { lastMonth: "직전 달 실제", lastYear: "작년 동월 실제", cardUnpaid: "안 낸 카드 대금(장부 + 위하고 카드 목록의 장부 미반영분)", cardList: "안 낸 카드 대금(위하고 카드 목록 사용액 − 결제액)", average: "앞 3개월 평균", accrualBalance: "장부 미지급비용 잔액" };
 /** 카드사 납부일(예전 프로그램 입력/카드결제일.csv, 사용자 2026-11-03). 이용기간은 기산일 1일 = 전월 1일~말일(실제 7~11월 결제와 대조해 신한·롯데 작은 카드 맞음, 2026-11-30). */
 export const CARD_PAY_DAY: Record<string, number> = { 신한: 15, 롯데: 14, 비씨: 25 };
 /** 토·일이면 다음 월요일(공휴일은 모름). */
@@ -371,9 +371,9 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         let v = k === 1 ? list.next : k === 2 ? Math.max(curFull, amount) : amount;
         // 목록 몫을 쓸 때만 목록 밖 카드 코드 평균을 더한다(평균에는 이미 들어 있음).
         const fromList = k === 1 || (k === 2 && curFull >= amount);
-        if (k === 1) how = `위하고 카드 목록의 ${+m1s.slice(4, 6)}월·${+m2s.slice(4, 6)}월 사용에서 ${+m1s.slice(4, 6)}월 1일부터 그 카드 결제액 ${wonS(list.paid)}원을 뺀 ${wonS(list.gross)}원 중, 원가(프로젝트 예산과 겹침) 몫을 뺀 금액.${list.extra ? ` 카드 목록에 없는 카드는 앞 석 달 결제액 평균 ${wonS(list.extra)}원을 더함.` : ""}`;
-        else if (k === 2 && fromList) how = `${useMo}월 지금까지 카드 사용 ${wonS(list.curUse)}원${curFull !== list.curUse ? ` × ${dim}일 ÷ ${dayN}일 = ${wonS(curFull)}원(한 달 치로 환산)` : ""}. 앞 석 달 결제액 평균 ${wonS(average)}원보다 커서 이 금액.`;
-        else if (k === 2) how = list.curUse > 0 ? `앞 석 달 결제액 평균. ${useMo}월 지금까지 카드 사용${curFull !== list.curUse ? `을 한 달 치로 환산한 ${wonS(curFull)}원` : ` ${wonS(list.curUse)}원`}이 평균보다 작음.` : `앞 석 달 결제액 평균. ${useMo}월 카드 사용은 위하고 카드 목록에 아직 없음.`;
+        if (k === 1) how = `위하고 카드 목록의 ${+m1s.slice(4, 6)}월·${+m2s.slice(4, 6)}월 사용에서 ${+m1s.slice(4, 6)}월 1일부터 그 카드 결제액 ${wonS(list.paid)}원을 제외한 ${wonS(list.gross)}원 중, 원가(프로젝트 예산과 겹침)분을 제외한 금액.${list.extra ? ` 카드 목록에 없는 카드는 앞 석 달 결제액 평균 ${wonS(list.extra)}원을 더함.` : ""}`;
+        else if (k === 2 && fromList) how = `${useMo}월 지금까지 카드 사용 ${wonS(list.curUse)}원${curFull !== list.curUse ? ` × ${dim}일 ÷ ${dayN}일 = ${wonS(curFull)}원(한 달 치로 환산)` : ""}. 앞 3개월 결제액 평균 ${wonS(average)}원보다 커서 이 금액.`;
+        else if (k === 2) how = list.curUse > 0 ? `앞 3개월 결제액 평균. ${useMo}월 지금까지 카드 사용${curFull !== list.curUse ? `을 한 달 치로 환산한 ${wonS(curFull)}원` : ` ${wonS(list.curUse)}원`}이 평균보다 작음.` : `앞 3개월 결제액 평균. ${useMo}월 카드 사용은 위하고 카드 목록에 아직 없음.`;
         if (fromList) basis = "cardList";
         // 미리 낸 돈은 다음 두 결제까지만 뺀다(목록·장부가 어긋난 카드사가 뒤 평균을 모두 지우지 않게).
         if (k <= 2) { v += carry; carry = Math.min(0, v); }
@@ -390,11 +390,11 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         if (cand.length) { checked.add(cand[0]!.id); skipped.push({ key, label: s.label, month: m, amount, reason: "check", planIds: [cand[0]!.id] }); continue; }
       }
       const paidText = paid.map((p) => `${+p.month.slice(4, 6)}월 ${wonS(p.amount)}원`).join(", ");
-      const cut = costShare > 0.005 ? ` 원가(프로젝트 예산과 겹침) 몫 ${Math.round(costShare * 100)}%는 뺌.` : "";
+      const cut = costShare > 0.005 ? ` 원가(프로젝트 예산과 겹침)분 ${Math.round(costShare * 100)}%는 제외.` : "";
       if (!how) how = basis === "accrualBalance" ? `장부 미지급비용(262) ${s.label.replace(/ 미지급비용 지급$/, "")} 장부일 잔액 ${wonS(amount)}원(미지급액).`
         : basis === "lastMonth" ? `장부상 실제 출금: ${paidText}. 직전 달(${+paid[2]!.month.slice(4, 6)}월) 금액 그대로.${cut}${m === cur && paidNow > 0 ? ` 이번 달 이미 나간 ${wonS(paidNow)}원은 뺌.` : ""}`
         : basis === "cardUnpaid" ? `장부의 그 카드사 미지급금 중 아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지).${cut}`
-        : `장부상 실제 출금: ${paidText}. 석 달 평균.${cut}${m === cur && paidNow > 0 ? ` 이번 달 이미 나간 ${wonS(paidNow)}원은 뺌.` : ""}`;
+        : `장부상 실제 출금: ${paidText}. 3개월 평균.${cut}${m === cur && paidNow > 0 ? ` 이번 달 이미 나간 ${wonS(paidNow)}원은 뺌.` : ""}`;
       how += ` 날짜: ${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(주말이면 월요일)` : `앞 석 달 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}.`;
       const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
       events.push(ev);

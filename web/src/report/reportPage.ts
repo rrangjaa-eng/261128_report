@@ -59,7 +59,7 @@ export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { 
     const y = cur.slice(0, 4);
     for (let mo = +cur.slice(5, 7); mo >= 1; mo--) {
       const k = `${y}-${String(mo).padStart(2, "0")}`;
-      out.push({ value: k === cur ? "" : k, label: k === cur ? `${mo}월(지금)` : `${mo}월 · 장부로 다시 셈` }, ...printed(k, `${mo}월`));
+      out.push({ value: k === cur ? "" : k, label: k === cur ? `${mo}월(지금)` : `${mo}월 · 장부로 재계산` }, ...printed(k, `${mo}월`));
     }
     for (const k of Object.keys(arch).filter((k) => k < `${y}-01`).sort().reverse()) out.push(...printed(k, `${k.slice(0, 4)}년 ${+k.slice(5, 7)}월`));
     return out;
@@ -68,7 +68,7 @@ export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { 
   const keys = Object.keys(arch).sort().reverse();
   if (screen === "year") {
     const py = String(+cur - 1);
-    const again = o.prevYear ? [{ value: py, label: `${py}년 · 장부로 다시 셈` }] : [];
+    const again = o.prevYear ? [{ value: py, label: `${py}년 · 장부로 재계산` }] : [];
     const pr = (ks: string[]) => ks.flatMap((k) => printed(k, `${k}년`));
     return [now, ...pr(keys.filter((k) => k >= cur)), ...again, ...pr(keys.filter((k) => k < cur))];   // 작년: 다시 셈 → 작년 인쇄본 순
   }
@@ -167,8 +167,8 @@ export function editsList(base: ReportModel, edits: Edits, open = false): string
     return `<tr class="${x.state === "적용" ? "" : "warn-row"}${i ? "" : " ed-first"}">${head}<td class="ed-f" title="${f}">${f}</td><td class="n ed-v" title="${o.replace(/<[^>]+>/g, "")}">${o}${now}</td><td class="n ed-v" title="${v.replace(/<[^>]+>/g, "")}"><b>${v}</b><span class="sub ed-was">원래 ${o}</span>${x.state === "원자료 바뀜" ? `<span class="sub warn ed-was">지금 ${show(x.edit.kind, x.edit.field, x.now)}</span>` : ""}${state}</td><td class="ed-a"><button type="button" class="btn sm" data-undo="${esc(x.id)}" aria-label="되돌리기: ${esc(name)} ${f}">되돌리기</button></td></tr>`;
   }));
   const bad = st.filter((x) => x.state !== "적용").length;
-  const sum = `<p class="meta ed-sum">${list.length}줄 ${st.length}칸${bad ? ` · <span class="warn">손볼 것 ${bad}칸</span>(맨 위)` : " · 모두 적용"}. 원자료는 그대로 두고 대표 보고에만 씁니다. 되돌리면 원래 값으로 돌아갑니다.</p>`;
-  return `<aside class="drawer proof ed-drawer no-print${open ? " open" : ""}" id="ed-drawer" aria-hidden="${!open}" aria-label="고친 것"><div class="drawer-h"><h2>대표 보고에서 고친 것 ${st.length}칸</h2><button type="button" class="btn sm" data-edits-close>닫기</button></div><div class="drawer-b">${sum}<table class="ed-tbl"><thead><tr><th>줄</th><th>칸</th><th class="n">원래 값</th><th class="n">고친 값</th><th class="ed-a" aria-label="되돌리기"></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></aside>`;
+  const sum = `<p class="meta ed-sum">${list.length}행 ${st.length}건${bad ? ` · <span class="warn">손볼 것 ${bad}칸</span>(맨 위)` : " · 모두 적용"}. 원자료는 그대로 두고 대표 보고에만 사용합니다. 되돌리면 원래 값으로 돌아갑니다.</p>`;
+  return `<aside class="drawer proof ed-drawer no-print${open ? " open" : ""}" id="ed-drawer" aria-hidden="${!open}" aria-label="수정 내역"><div class="drawer-h"><h2>대표 보고에서 수정 내역 ${st.length}건</h2><button type="button" class="btn sm" data-edits-close>닫기</button></div><div class="drawer-b">${sum}<table class="ed-tbl"><thead><tr><th>줄</th><th>칸</th><th class="n">원래 값</th><th class="n">수정값</th><th class="ed-a" aria-label="되돌리기"></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></aside>`;
 }
 
 /** 줄 하나를 고치는 입력 창. */
@@ -195,7 +195,7 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
       default: return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" autocomplete="off" value="${esc(String(v ?? ""))}">${was}`;
     }
   };
-  return `<form method="dialog" class="ed-form" data-kind="${kind}" data-key="${esc(key)}"><h2>${row.title} 고치기</h2><p class="meta">${esc(raw.label)}</p>${row.fields.map((f) => `<div class="ed-field">${input(f)}</div>`).join("")}<div class="ed-btns"><button type="submit" class="tool-btn primary" value="save">저장</button><button type="submit" class="tool-btn" value="reset">원래대로</button><button type="submit" class="tool-btn" value="cancel" formnovalidate>닫기</button></div></form>`;
+  return `<form method="dialog" class="ed-form" data-kind="${kind}" data-key="${esc(key)}"><h2>${row.title} 수정</h2><p class="meta">${esc(raw.label)}</p>${row.fields.map((f) => `<div class="ed-field">${input(f)}</div>`).join("")}<div class="ed-btns"><button type="submit" class="tool-btn primary" value="save">저장</button><button type="submit" class="tool-btn" value="reset">원래대로</button><button type="submit" class="tool-btn" value="cancel" formnovalidate>닫기</button></div></form>`;
 }
 
 /** 입력 창 값 → 칸 값(원자료 모양으로). */
@@ -213,8 +213,8 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
 /** 보고서 목록(#reports/list) 한 줄. */
 export interface ReportRow { kind: string; period: string; status: string; tone: "ok" | "warn" | "bad" | "info"; open: string; past?: { href: string; n: number }; /** 무엇을 담는지 한 줄(시안). */ desc?: string; /** 일지 적기 단추(업무 보고). 열기는 업무일지 메뉴의 「업무 보고」 탭으로(2026-12-02). */ log?: boolean }
 export function renderReportList(rows: ReportRow[]): string {
-  const body = rows.map((r) => `<tr><td class="rl-k"><b>${esc(r.kind)}</b>${r.desc ? `<small>${esc(r.desc)}</small>` : ""}</td><td>${esc(r.period)}</td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span></td><td class="rl-a">${r.log ? `<button type="button" class="btn sm pri" data-log-open>일지 적기</button>` : ""}<a class="btn sm${r.log || (r.tone !== "warn" && r.tone !== "bad") ? "" : " pri"}" href="${esc(r.open)}">${r.log ? "업무일지에서 열기" : "열기"}</a>${r.past ? `<a class="btn sm" href="${esc(r.past.href)}">지난 제출본 ${r.past.n}</a>` : ""}</td></tr>`).join("");
-  return `<section class="rep-list"><div class="tbl-scroll"><table class="today-tbl rl-tbl"><thead><tr><th>보고</th><th>기간</th><th>상태</th><th class="rl-a">처리</th></tr></thead><tbody>${body || `<tr><td colspan="4" class="meta">분개장을 모으면 만듭니다.</td></tr>`}</tbody></table></div></section>`;
+  const body = rows.map((r) => `<tr><td class="rl-k"><b>${esc(r.kind)}</b>${r.desc ? `<small>${esc(r.desc)}</small>` : ""}</td><td>${esc(r.period)}</td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span></td><td class="rl-a">${r.log ? `<button type="button" class="btn sm pri" data-log-open>일지 작성</button>` : ""}<a class="btn sm${r.log || (r.tone !== "warn" && r.tone !== "bad") ? "" : " pri"}" href="${esc(r.open)}">${r.log ? "업무일지에서 열기" : "열기"}</a>${r.past ? `<a class="btn sm" href="${esc(r.past.href)}">지난 제출본 ${r.past.n}</a>` : ""}</td></tr>`).join("");
+  return `<section class="rep-list"><div class="tbl-scroll"><table class="today-tbl rl-tbl"><thead><tr><th>보고</th><th>기간</th><th>상태</th><th class="rl-a">처리</th></tr></thead><tbody>${body || `<tr><td colspan="4" class="meta">분개장을 수집하면 만듭니다.</td></tr>`}</tbody></table></div></section>`;
 }
 
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
@@ -304,12 +304,12 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (!r) return;
     const { data, st, captures } = own.state();
     const link = `<a class="report-basis" href="#mgmt/${r.screen}${r.arg ? `/${encodeURIComponent(r.arg)}` : ""}">근거 보기</a>`;
-    if (!data) { el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: "<b>자료 없음</b>" })}<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
+    if (!data) { el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: "<b>자료 없음</b>" })}<section class="block"><h2>대표 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`; return; }
     const asOf = `장부 ${md(data.model.asOf)}까지`;
     // 자금계획이 없거나 자료가 오래됐으면 대표 보고를 만들지 않는다(인쇄 단추도 숨김).
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
-      el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: `<b>만들지 않음</b> · ${asOf}`, link })}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 모으면 바로 만듭니다. 숫자는 <a href="#money">자금 현황</a>에서 볼 수 있습니다.</p></section>`;
+      el.innerHTML = `${reportBar({ tab: "report", screen: r.screen, state: `<b>만들지 않음</b> · ${asOf}`, link })}<section class="block report-block" role="alert"><h2>대표 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">틀린 잔액이 대표에게 나가지 않도록 막았습니다. 자료를 다시 수집하면 바로 만듭니다. 숫자는 <a href="#money">자금 현황</a>에서 볼 수 있습니다.</p></section>`;
       document.title = "대표 보고";
       return;
     }
@@ -329,8 +329,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const raw = r.screen === "month" || (r.screen === "year" && ch.until) ? monthModel(ch.until) : data.model;
     if (!raw) { el.innerHTML = reportBar({ tab: "report", screen: r.screen, ...per, state: `<b>자료 없음</b> · ${asOf}` }); return; }
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
-    const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 칸은 비웁니다.${arch.year?.[yp] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>`
-      : raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 다시 센 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 칸은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>` : "";
+    const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 재계산한 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 항목은 비웁니다.${arch.year?.[yp] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>`
+      : raw.past ? `<p class="meta no-print report-past">${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 재계산한 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 항목은 비웁니다.${arch.month?.[raw.lastMonth.month] ? ` 대표에게 냈던 그대로는 기간 칸에서 인쇄본을 고르세요.` : ""}</p>` : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits);
@@ -357,7 +357,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const sub = r.arg ? `/${encodeURIComponent(r.arg)}` : "";
     const link = `<a class="report-basis" href="#report/${r.screen}${sub}">대표 보고로</a>`;
     const bar = (o: Partial<BarOpts> & { state: string }) => reportBar({ tab: "mgmt", screen: r.screen, link, ...o });
-    if (!data) { mgEl.innerHTML = `${bar({ state: "<b>자료 없음</b>" })}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 모으면 만듭니다.</p></section>`; return; }
+    if (!data) { mgEl.innerHTML = `${bar({ state: "<b>자료 없음</b>" })}<section class="block"><h2>경영관리 보고</h2><p class="meta">분개장을 수집하면 만듭니다.</p></section>`; return; }
     const blocks = reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo");
     if (blocks.length) {
       mgEl.innerHTML = `${bar({ state: `<b>만들지 않음</b> · 장부 ${md(data.model.asOf)}까지` })}<section class="block report-block" role="alert"><h2>경영관리 보고를 만들지 않았습니다</h2><ul>${blocks.map((b) => `<li>${esc(b)}</li>`).join("")}</ul><p class="meta">대표 보고를 만들지 않은 것과 같은 이유입니다. 숫자는 <a href="#money">자금 현황</a>에서 볼 수 있습니다.</p></section>`;

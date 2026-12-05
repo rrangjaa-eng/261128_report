@@ -113,7 +113,7 @@ describe("대표 보고 고친 값", () => {
     const m = model();
     const p = m.payouts[0]!;
     const html = editForm(m, {}, "pay", p.key!)!;
-    expect(html).toContain("금요일 출금 고치기");
+    expect(html).toContain("금요일 출금 수정");
     const v = formValues("pay", (n) => ({ project: "", what: "x", amount: "1,234,000" } as Record<string, string>)[n] ?? null, () => false);
     expect(v).toEqual({ project: "", what: "x", amount: 1_234_000, drop: false });
     expect(editForm(m, {}, "pay", "없는 열쇠")).toBeNull();

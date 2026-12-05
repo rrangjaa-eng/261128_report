@@ -35,14 +35,14 @@ export function corpTaxPaid(year: number, lines: JournalLine[], prior: PriorRetu
   const out: PaidTax[] = finals.map((l) => {
     const kind = !office.size ? "미지급세금" as const : office.has(l.tradeCode) ? "법인세" as const : "법인지방소득세" as const;
     const expected = kind === "법인세" ? expCorp : kind === "법인지방소득세" ? prior?.local ?? null : null;
-    const how = kind === "법인세" && expCorp !== null ? `작년 신고서 총부담세액 ${won(prior!.total!)} + 농어촌특별세 ${won(prior!.nong ?? 0)} − 이미 낸 세금 ${won(prior!.paid ?? 0)}`
+    const how = kind === "법인세" && expCorp !== null ? `작년 신고서 총부담세액 ${won(prior!.total!)} + 농어촌특별세 ${won(prior!.nong ?? 0)} − 기납부 세금 ${won(prior!.paid ?? 0)}`
       : kind === "법인지방소득세" && expected !== null ? "작년 신고서의 법인지방소득세"
-      : kind === "미지급세금" ? "올해 중간예납 전표가 없어 법인세와 지방소득세를 가르지 못했습니다" : "작년 신고서 값이 없어 견주지 못했습니다";
+      : kind === "미지급세금" ? "올해 중간예납 전표가 없어 법인세와 지방소득세를 가르지 못했습니다" : "작년 신고서 값이 없어 비교하지 못했습니다";
     return { date: l.date, voucher: l.voucher, kind, forYear: year - 1, amount: l.debit, expected, how };
   });
   const expInterim = prior?.total !== undefined ? Math.floor((prior.total - (prior.paid ?? 0)) * 6 / 12) : null;
   for (const l of interim) out.push({ date: l.date, voucher: l.voucher, kind: "법인세 중간예납", forYear: year, amount: l.debit, expected: expInterim,
-    how: expInterim !== null ? `(작년 총부담세액 ${won(prior!.total!)} − 원천징수 ${won(prior!.paid ?? 0)}) × 6/12` : "작년 신고서 값이 없어 견주지 못했습니다" });
+    how: expInterim !== null ? `(작년 총부담세액 ${won(prior!.total!)} − 원천징수 ${won(prior!.paid ?? 0)}) × 6/12` : "작년 신고서 값이 없어 비교하지 못했습니다" });
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -69,14 +69,14 @@ export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn
   // 그해 법인세(다음 해 3/31)·지방소득세(4/30). 법인세 = 감면 뒤 세액 + 농특세 − 선납세금.
   const corp = e.afterCredits + e.nong - e.prepaid;
   out.push(ev(`final:${year}`, `${year + 1}0331`, corp, `법인세 ${year}(확정 신고)`,
-    `연말 어림 법인세 ${won(e.afterCredits)} + 농어촌특별세 ${won(e.nong)} − 선납세금 ${won(e.prepaid)}`, false));
-  out.push(ev(`local:${year}`, `${year + 1}0430`, e.local, `법인지방소득세 ${year}`, `연말 어림 산출세액 ${won(e.computed)} × 10%`, false));
+    `연말 추정 법인세 ${won(e.afterCredits)} + 농어촌특별세 ${won(e.nong)} − 선납세금 ${won(e.prepaid)}`, false));
+  out.push(ev(`local:${year}`, `${year + 1}0430`, e.local, `법인지방소득세 ${year}`, `연말 추정 산출세액 ${won(e.computed)} × 10%`, false));
 
   // 다음 해 중간예납(다음 해 8/31): 올해 총부담 − 원천징수(선납세금 − 중간예납)의 절반.
   const withheld = Math.max(0, e.prepaid - (interim ?? 0));
   const next = Math.floor((e.afterCredits - withheld) * 6 / 12);
   if (next >= MIN_INTERIM)
     out.push(ev(`interim:${year + 1}`, `${year + 1}0831`, next, `법인세 중간예납 ${year + 1}`,
-      `(${year}년 연말 어림 총부담 ${won(e.afterCredits)} − 원천징수 어림 ${won(withheld)}) × 6/12`, false));
+      `(${year}년 연말 추정 총부담 ${won(e.afterCredits)} − 원천징수 추정 ${won(withheld)}) × 6/12`, false));
   return out.filter((x) => x.amount > 0);
 }

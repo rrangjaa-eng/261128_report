@@ -27,7 +27,7 @@ export function dividendSheet(m: ClosingModel): string {
   ];
   const levels = d?.table.length ? `<table class="grid"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">합(비율)</th><th class="n">주주 실수령액</th></tr></thead><tbody>${d.table.map((t) =>
     `<tr${t.best ? ' class="sum"' : ""}><td class="n">${won(t.total)}${t.best ? " (권장)" : ""}</td><td class="n">${won(t.tax)}</td><td class="n">${won(t.health)}</td><td class="n">${won(t.cost)} (${pct(t.rate)})</td><td class="n">${won(t.net)}</td></tr>`).join("")}</tbody></table>
-<p class="remark">※ 주주가 1년에 더 내는 세금입니다. 건강보험료는 회사 급여를 받는 주주의 배당·이자·그 밖의 소득이 건강보험 기준을 넘는 몫에 붙습니다.</p>` : "";
+<p class="remark">※ 주주가 1년에 추가 부담 세금입니다. 건강보험료는 회사 급여를 받는 주주의 배당·이자·기타 소득이 건강보험 기준을 넘는분에 붙습니다.</p>` : "";
   const S = p?.scenarios ?? [];
   const payout = p && S.length ? `<p>${esc(p.headline)}</p>
 <table class="grid"><thead><tr><th>회사 지출액 ${won(p.budget)} 기준</th>${S.map((s) => `<th class="n">${esc(s.label)}${s.key === p.best ? " (권장)" : ""}</th>`).join("")}</tr></thead><tbody>
@@ -50,6 +50,6 @@ export function dividendSheet(m: ClosingModel): string {
 <table class="grid ds-figs"><tbody>${figs.map(([k, v]) => `<tr><th>${esc(k)}</th><td class="n">${esc(v)}</td></tr>`).join("")}</tbody></table>
 <p class="remark">※ ${esc(a.timing)}</p></section>
 ${items.map(([t, h], i) => `<section class="item"><h2>${i + 1}. ${t}</h2>${h}</section>`).join("\n")}
-<p class="note">모든 숫자는 장부로 센 어림값이며 세율·한도·주주총회 절차는 세무사 확인이 필요합니다. 당기순이익은 12월 31일 결산 전표가 들어오면 「확정」으로 바뀝니다.</p>
+<p class="note">모든 숫자는 장부로 산출한 추정값이며 세율·한도·주주총회 절차는 세무사 확인이 필요합니다. 당기순이익은 12월 31일 결산 전표가 들어오면 「확정」으로 바뀝니다.</p>
 </article>`;
 }

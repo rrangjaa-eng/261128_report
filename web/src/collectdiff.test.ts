@@ -57,7 +57,7 @@ describe("collectDiff", () => {
   it("앞 자료가 없으면 처음 받은 자료", () => {
     const d = collectDiff({}, before());
     expect(d.first).toBe(true);
-    expect(renderCollectDiff(d, "")).toContain("처음 받은 자료");
+    expect(renderCollectDiff(d, "")).toContain("처음 수집 자료");
   });
   it("한 줄 요약과 이스케이프", () => {
     const a = before();

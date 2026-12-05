@@ -61,10 +61,10 @@ export function backlog(m: Pick<ReportModel, "projects" | "teams">): Backlog {
   return {
     teams, doneCount, noQuoteCount, overCount,
     total: { quote: sum("quote"), revenue: sum("revenue"), remain: sum("remain"), over: sum("over"), count: teams.reduce((s, t) => s + t.rows.length, 0) },
-    how: "남은 수주 = 인트라넷 견적(견적금액, 없으면 사전견적; 부가세 뺀 금액) − 장부 매출(분개장 매출, 공급가액; 해를 넘긴 프로젝트는 작년 몫 포함). "
-      + "프로젝트 번호(코드)로만 잇습니다. 진행률 = 장부 매출 ÷ 견적. 장부 매출이 견적보다 크면 남은 수주는 0으로 보고 초과분을 따로 적습니다. "
-      + `끝난 프로젝트 ${doneCount}개와 견적이 없는 프로젝트 ${noQuoteCount}개는 뺐습니다. `
-      + "참고 표일 뿐입니다. 견적은 확정 매출이 아니므로 자금 전망·대표 보고 숫자에는 넣지 않습니다.",
+    how: "남은 수주 = 인트라넷 견적(견적금액, 없으면 사전견적; 부가세 제외한 금액) − 장부 매출(분개장 매출, 공급가액; 해를 넘긴 프로젝트는 작년분 포함). "
+      + "프로젝트 번호(코드)로만 연결합니다. 진행률 = 장부 매출 ÷ 견적. 장부 매출이 견적보다 크면 남은 수주는 0으로 보고 초과분을 따로 적습니다. "
+      + `완료된 프로젝트 ${doneCount}개와 견적이 없는 프로젝트 ${noQuoteCount}개는 뺐습니다. `
+      + "참고 표일 뿐입니다. 견적은 확정 매출이 아니므로 자금 전망·대표 보고 숫자에는 반영하지 않습니다.",
   };
 }
 
@@ -84,10 +84,10 @@ export function renderBacklog(b: Backlog): string {
   }).join("");
   const T = b.total;
   const foot = `<tr class="sum"><th colspan="3">합계 (${T.count}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pctText((T.revenue / T.quote) * 100) : "–"}</td></tr>`;
-  const note = `<p class="meta">끝난 프로젝트 ${b.doneCount}개, 견적이 없는 프로젝트 ${b.noQuoteCount}개는 뺐습니다.`
+  const note = `<p class="meta">완료된 프로젝트 ${b.doneCount}개, 견적이 없는 프로젝트 ${b.noQuoteCount}개는 뺐습니다.`
     + (b.overCount ? ` 장부 매출이 견적보다 큰 프로젝트 ${b.overCount}개(초과 ${won(T.over)})는 남은 수주를 0으로 봅니다.` : "") + `</p>`;
   return `<h3>수주 잔고 (참고)</h3>`
-    + `<p class="meta">견적에는 올랐지만 아직 장부 매출로 잡히지 않은 금액입니다. 참고용이며 자금 전망·대표 보고 숫자에는 넣지 않습니다(견적은 확정 매출이 아님).</p>`
+    + `<p class="meta">견적에는 올랐지만 아직 장부 매출로 잡히지 않은 금액입니다. 참고용이며 자금 전망·대표 보고 숫자에는 반영하지 않습니다(견적은 확정 매출이 아님).</p>`
     + note
     + `<table><thead><tr><th>프로젝트 번호</th><th>이름</th><th>팀</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 수주</th><th class="n">진행률</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table>`
     + `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(b.how)}</p></details>`;
