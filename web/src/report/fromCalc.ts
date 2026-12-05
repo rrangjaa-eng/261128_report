@@ -25,7 +25,7 @@ import { isRevenue, plSection } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { openingByTrade } from "../calc/openingtrade";
-import { requestPayTiming } from "../calc/paytiming";
+import { costPayLag, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan } from "../calc/unplannedpay";
 import { manualOutEvents, type ManualOut } from "../calc/manualout";
 import { isRough, shownProjects } from "./derive";
@@ -239,11 +239,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
   // 지급요청일 없는 요청의 예상 지급일: 장부에서 이어진 요청(프로젝트 코드 + 금액)이 등록 뒤 실제로 나가기까지 걸린 날(파트너별 중앙값).
-  const timing = reuse("timing", () => requestPayTiming(res.matched, [...(prev.lines ?? []), ...lines.filter((l) => l.date <= asOf)]));
+  const paidLines = reuse("paidLines", () => [...(prev.lines ?? []), ...lines.filter((l) => l.date <= asOf)]);   // 지급 습관 두 가지가 같은 배열로 한 번만 계산
+  const timing = reuse("timing", () => requestPayTiming(res.matched, paidLines));
+  const costLag = reuse("costLag", () => costPayLag(paidLines, new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!])), asOf));
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).
   // 예산 = max(실행가, 사전견적 × 원가율). 원가율의 팀 목표 수익률은 손익·프로젝트 › 매출·이익 › 팀 목표의 "<팀 id>:rate"(팀 id = d<부서 코드>).
   const teamGoalRate = (code: string) => { const v = opts.targets?.[`${rid(`d${code}`)}:rate`]; return typeof v === "number" && v >= 0 && v < 100 ? v : null; };
-  const budget = reuseOut("budget", () => budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]), timing, covered: rvp.matched.map((m) => m.payId), goalRate: teamGoalRate }));
+  const budget = reuseOut("budget", () => budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]), timing, lag: costLag, covered: rvp.matched.map((m) => m.payId), goalRate: teamGoalRate }));
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
   // 계산서 안 낸 매출(견적 − 장부 매출)은 자금 전망에 넣지 않는다(사용자 2026-12-04: 확정에도 예상에도 넣지 말 것).
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
