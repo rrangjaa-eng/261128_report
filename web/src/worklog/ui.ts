@@ -78,7 +78,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 
   // ───────── 요약 ─────────
   /** 탭 옆 작은 숫자(0이면 안 보임). */
-  function tabSn(k: string) { const c = tabCounts(wl, today)[k]; return c && c.n ? `<span class="sn${c.bad ? " bad" : ""}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${nf(c.n)}</span>` : ""; }
+  function tabSn(k: string) { const c = tabCounts(wl, today)[k]; return c && c.n ? `<span class="sn${c.bad ? " bad" : ""}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${c.label ?? nf(c.n)}</span>` : ""; }
 
   // ───────── 기록 ─────────
 
@@ -656,7 +656,6 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const st = x.form?.querySelector<HTMLSelectElement>("[name=impSt]"); if (st) st.hidden = !MONEY_IN.includes(x.value as never);
       const ot = x.form?.querySelector<HTMLInputElement>("[name=impOther]"); if (ot) { ot.hidden = x.value !== "기타"; if (!ot.hidden) ot.focus(); }
     }
-    else if (x.dataset.area !== undefined && x.value) { await commit(setArea(x.dataset.area, x.value as Area, now), `분야를 ${x.value}(으)로 고쳤습니다. 같은 표현은 다음부터 이 분야로 정합니다.`); }
     else if (x.dataset.dfor !== undefined) {
       // 판정용 처리일만 바꾼다. 완료를 누른 시각·날짜는 그대로(검토 결정 라-3). 누른 날 뒤로는 못 옮긴다.
       const id = x.dataset.dfor, td = wl.todos.find((t) => t.id === id)!, v = x.value && x.value <= td.doneOn! ? x.value : undefined;

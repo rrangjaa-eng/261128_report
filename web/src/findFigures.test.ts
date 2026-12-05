@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { figureFindItems } from "./findFigures";
+import { findHits } from "./shell";
+
+// 2026-12-04 제안서 13번: 찾기에서 핵심 숫자(법인세·현재 잔액·이번 금요일 출금)를 바로 답한다. 값은 이미 계산한 것을 옮겨 적기만.
+const tax = { nowPretax: 1000, yearPretax: 3000, nowPay: 120, yearPay: 450 };
+const cash = { opening: 5000, payDate: "2026-12-11", payTotal: 777, low: { date: "2026-12-18", balance: 2100 } };
+
+describe("찾기 핵심 숫자", () => {
+  it("법인세·현재 잔액·이번 금요일 출금을 금액과 함께", () => {
+    const xs = figureFindItems({ tax, cash });
+    expect(xs.map((x) => x.title)).toEqual(["법인세 예상", "현재 잔액", "이번 금요일 출금"]);
+    const t = xs[0]!;
+    expect(t.ans).toBe("연말 어림 추가 납부 450원");
+    expect(t.hash).toBe("#closing");
+    expect(t.detail).toEqual([["세전이익(지금까지)", "1,000원"], ["세전이익(연말 어림)", "3,000원"], ["추가 납부(지금까지)", "120원"], ["추가 납부(연말 어림)", "450원"]]);
+    expect(xs[1]!.ans).toBe("5,000원");
+    expect(xs[1]!.detail).toContainEqual(["가장 적은 날(확정)", "12/18 · 2,100원"]);
+    expect(xs[2]!.ans).toBe("12/11 · 777원");
+    expect(xs[2]!.hash).toBe("#own/pay");
+  });
+  it("자주 쓰는 다른 말로도 찾는다(세금·잔액·출금·지급)", () => {
+    const xs = figureFindItems({ tax, cash });
+    expect(findHits(xs, "세금")[0]?.title).toBe("법인세 예상");
+    expect(findHits(xs, "잔액")[0]?.title).toBe("현재 잔액");
+    expect(findHits(xs, "지급")[0]?.title).toBe("이번 금요일 출금");
+  });
+  it("자료가 없으면 그 줄은 내지 않고, 모르는 납부액은 「모름」", () => {
+    expect(figureFindItems({ tax: null, cash: null })).toEqual([]);
+    expect(figureFindItems({ tax: { ...tax, yearPay: null }, cash: null })[0]!.ans).toBe("연말 어림 추가 납부 모름");
+  });
+});
