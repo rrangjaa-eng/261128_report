@@ -79,6 +79,10 @@
   .chk-detail .check-rows td.c-long { width: auto; min-width: 4em; max-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 남는 너비는 긴 글 칸끼리 나눔 */
 }
 @media (max-width: 1100px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }
+/* 자금 핵심 한 줄(제안서 7번): 주별 표 아래. 카드 아님, 글 한 줄. */
+.cash-line { margin: 10px 0 6px; padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; }
+.cash-line b { font-variant-numeric: tabular-nums; }
+.cash-line-more { margin-left: 6px; color: var(--muted); }
 
 /* ── 프로젝트 표: 표가 위에서 바로 시작, 줄은 한 줄(35px) ── */
 /* 안내 문단·계산 방법은 17번 파일에서 이미 접었는데, 연도 칸이 생긴 뒤 선택자가 안 맞아 다시 보이던 것. 근거는 줄을 누르면 서랍에. */
@@ -344,3 +348,10 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 /* 차이 까닭 「다른 까닭」 고르기 상자(제안서 3번): 가장 긴 까닭 이름만큼 넓어지지 않게. 단추 줄과 한 줄에 들어간다. */
 .ft-more { max-width: 11em; }
+/* 주 서랍 묶음(제안서 6번) */
+.wk-sum { border-top: 1px solid var(--rule); padding-top: 8px; }
+.wk-rough { margin: 14px 0 0; }
+.wk-rough summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.wk-rough summary small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+/* 할 일 줄: 「그 줄 보기」는 단추가 아닌 글 링크(제안서 9번). 처리 단추와 무게를 나눈다. */
+.today-a .today-link { margin-left: 10px; color: var(--muted); font-size: 13px; text-decoration: underline; }

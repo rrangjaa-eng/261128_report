@@ -5,8 +5,9 @@ import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, ra
 import { chkRef, day, esc, md, month, pct, ratio, won } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
-import { bigMoves, ownFigures, weekItems } from "./proofs";
+import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
 import { CAT_HOW, eventsText, expectedByCat, monthCell, payoutsOf, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
+import { TODO_LABEL } from "./checkActs";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 // ───────── 본인 확인표: 모든 숫자 + 근거 전표 + 조언 ─────────
@@ -163,7 +164,7 @@ ${table(["날", "구분", "내용", "금액(원)|n"], rows.length ? rows : [`<tr
 /** 거래처 한눈에(사용자 선택 2026-12-02 「거래처 탭」). */
 function clientPart(m: ReportModel): string {
   const cs: ClientRow[] = m.clients ?? [];
-  const body = ftWrap("client", { ph: "거래처", sort: ["ar", -1], find: "거래처", limit: 30, stack: true,
+  const body = ftWrap("client", { ph: "거래처", def: cs.some((c) => c.ar > 0) ? "ar" : "all", sort: ["ar", -1], find: "거래처", limit: 30, stack: true,
     chips: [{ k: "all", label: "전부", n: cs.length }, { k: "ar", label: "미수 있음", n: cs.filter((c) => c.ar > 0).length }, { k: "late", label: "약속일 지남", n: cs.filter((c) => c.arLate > 0).length }, { k: "ap", label: "미지급 있음", n: cs.filter((c) => c.ap > 0).length }] },
     table([ftSort("거래처", "name", 1), `${ftSort("올해 매출", "sales")}|n`, `${ftSort("올해 매입", "buy")}|n`, `${ftSort("미수", "ar")}|n`, `${ftSort("약속일 지남", "late")}|n`, `${ftSort("미지급", "ap")}|n`, ftSort("다음 입금 예정", "next", 1), `${ftSort("평균 회수일", "days")}|n`],
       cs.map((c) => `<tr id="r-cl-${esc(c.id)}"${ftAttrs({ k: [...(c.ar > 0 ? ["ar"] : []), ...(c.arLate > 0 ? ["late"] : []), ...(c.ap > 0 ? ["ap"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, late: c.arLate, ap: c.ap, next: c.nextIn?.date ?? null, days: c.avgDays } })}><td class="c-name">${esc(c.client)}</td><td class="n" data-l="올해 매출">${c.sales ? won(c.sales) : "–"}</td><td class="n" data-l="올해 매입">${c.purchases ? won(c.purchases) : "–"}</td><td class="n" data-l="미수">${c.ar ? won(c.ar) : "–"}</td><td class="n${c.arLate ? " bad" : ""}" data-l="약속일 지남">${c.arLate ? won(c.arLate) : "–"}</td><td class="n" data-l="미지급">${c.ap ? won(c.ap) : "–"}</td><td data-l="다음 입금 예정">${c.nextIn ? `${md(c.nextIn.date)} · ${won(c.nextIn.amount)}` : "–"}</td><td class="n" data-l="평균 회수일">${c.avgDays == null ? "–" : `${c.avgDays}일`}</td></tr>`),
@@ -271,7 +272,7 @@ ${ftWrap("projp", { hint: "줄을 누르면 근거가 옆에 열립니다", ph: 
       if (r._collect) out.push(`<button type="button" class="fix-btn pri" data-collect="1">지금 모으기</button>`);
       if (r._look) out.push(`<button type="button" class="fix-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""}>보기</button>`);
       if (r._seen) out.push(`<button type="button" class="fix-btn" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">확인함</button>`);
-      if (r._todo) out.push(`<button type="button" class="fix-btn" data-todo="${esc(String(r._todo))}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">할 일로</button>`);
+      if (r._todo) out.push(`<button type="button" class="fix-btn" data-todo="${esc(String(r._todo))}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">${TODO_LABEL}</button>`);
       return `<td class="c-act"><div class="acts">${out.join("")}</div></td>`;
     };
     const fixable = rs.filter(rowActs).length;
@@ -296,6 +297,7 @@ ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h
 <div class="cash-grid"><div class="cash-weeks"><h3>주별 예상 <span class="meta">${pj.weeks.length ? `${md(pj.weeks[0]!.from)} ~ ${md(pj.weeks[pj.weeks.length - 1]!.to)} · ${pj.weeks.length}주` : ""}</span></h3>${table(["주", "입금(확정)|n", "출금(확정)|n", "주말 잔액(확정)|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
   `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}원${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}원${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${won(w.endExp)}원 · 누르면 근거"` : ""}>${won(w.end)}원</td>${((t) => `<td class="c-big" title="${t}">${t}</td>`)(bigMoves(m, st, w.from, w.to))}</tr>`))}
 </div>${weekSide(m, st, pj.weeks[0])}</div>
+${cashLine(pj.low, m.minCash, pj.payTotal, m.fourWeeks.payDate)}
 <details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 달마다 자금</summary><div class="cash-more-b">
 <p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분).${m.minCash ? ` 최소 보유현금 ${won(m.minCash)}원을 빼면 여유 <strong>${won(pj.low.balance - m.minCash)}원</strong>.` : ""}${m.fourWeeks.expected.length ? ` 예상까지 넣으면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.` : ""}</p>
 ${expectedBlock(m)}
