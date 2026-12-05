@@ -38,10 +38,38 @@ describe("costPayLag (프로젝트 원가가 행사 달 뒤 몇 달에 나가는
     const { costPayLag } = await import("./paytiming");
     expect(costPayLag(many(5, "20260320", 100), ev, "20260630")).toBeNull();
   });
-  it("행사 뒤 2달이 안 지난 프로젝트와 기준일 뒤 지급은 빼고 센다", async () => {
+  it("행사 뒤 4달이 안 지난 프로젝트와 기준일 뒤 지급은 빼고 센다", async () => {
     const { costPayLag } = await import("./paytiming");
     const lines = [...many(25, "20260220", 100), ...many(30, "20260720", 100)];
     expect(costPayLag(lines, ev, "20260630")).toMatchObject({ months: 1, count: 25 });
-    expect(costPayLag(lines, ev, "20260215")).toBeNull();   // 행사 뒤 2달이 안 지남
+    expect(costPayLag(lines, ev, "20260215")).toBeNull();   // 행사 뒤 4달이 안 지남
+  });
+  it("행사 뒤 4달이 안 지난 프로젝트는 아직 덜 낸 몫이 있어 빼고 센다(검토 지적: 중앙값이 낮게 쏠림)", async () => {
+    const { costPayLag } = await import("./paytiming");
+    const lines = [...many(25, "20260220", 100)];
+    expect(costPayLag(lines, ev, "20260430")).toBeNull();   // 행사 1월, 기준 4월 → 3달
+    expect(costPayLag(lines, ev, "20260531")).toMatchObject({ months: 1 });
+  });
+  it("한 전표에 프로젝트가 둘이면 프로젝트마다 제 행사 달로 센다", async () => {
+    const { costPayLag } = await import("./paytiming");
+    const ev2 = new Map([["P", "20260110"], ["Q", "20260310"]]);
+    // 전표마다 P 원가 1, Q 원가 100, 함께 4월에 지급 → Q 기준 1달이 금액 대부분
+    const lines = Array.from({ length: 25 }, (_, i) => [
+      { ...T("20260315", `m${i}`, "45100", 1, 0, `Y${i}`), projectCode: "P" },
+      { ...T("20260315", `m${i}`, "45100", 100, 0, `Y${i}`), projectCode: "Q" },
+      T("20260315", `m${i}`, "25300", 0, 101, `Y${i}`),
+      ...PAY("20260420", `q${i}`, 101, `Y${i}`),
+    ]).flat();
+    expect(costPayLag(lines, ev2, "20261130")).toMatchObject({ months: 1, count: 50 });
+  });
+  it("미지급금을 세운 전표에 작은 예금 대변(수수료)이 섞여도 미지급금이 지워진 날로 센다", async () => {
+    const { costPayLag } = await import("./paytiming");
+    const lines = Array.from({ length: 25 }, (_, i) => [
+      { ...T("20260115", `f${i}`, "45100", 100, 0, `Z${i}`), projectCode: "P" },
+      T("20260115", `f${i}`, "25300", 0, 99, `Z${i}`),
+      T("20260115", `f${i}`, "10300", 0, 1, `Z${i}`),
+      ...PAY("20260320", `r${i}`, 99, `Z${i}`),
+    ]).flat();
+    expect(costPayLag(lines, ev, "20261130")).toMatchObject({ months: 2 });
   });
 });

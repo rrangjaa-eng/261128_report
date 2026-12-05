@@ -79,21 +79,30 @@ export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]
 // 실제 자료(2026-12-05 되짚기, 3~10월 말 기준): 「행사 다음 달」에 실제로 나간 원가는 15%뿐. 금액 가중 중앙값(2달)으로 두면
 // 원가 줄마다 예상 달과 실제 달의 차이가 1.51달 → 1.23달. 달마다 비율로 나누면 오히려 1.69달이라 한 날로 둔다.
 export const COST_LAG_MIN = 20;
-const COST_LAG_MATURE = 2;   // 행사 뒤 이만큼 지난 프로젝트만(아직 덜 낸 것이 섞이지 않게)
+const COST_LAG_MATURE = 4;   // 행사 뒤 이만큼 지난 프로젝트만(아직 덜 낸 몫이 섞여 중앙값이 낮게 쏠리지 않게. 습관 중앙값이 2달이라 그 두 배)
 export interface CostPayLag { months: number; count: number }
-/** lines: 작년 + 올해 분개장(장부일까지). eventOf: 인트라넷 프로젝트 코드 → 행사일. 표본이 COST_LAG_MIN 보다 적으면 null. */
+/** 원가 전표가 실제로 나간 날. requestPayTiming 과 달리 미지급금을 세운 전표면 수수료 같은 예금 대변이 섞여도 미지급금이 지워진 날로 본다. */
+function costPaidDate(vls: JournalLine[], date: string, paidOn: Map<string, string>): string | undefined {
+  if (vls.some((l) => l.credit > 0 && isLiab(l))) return paidDate(vls.filter((l) => !inGroup(l.account, "cash")), date, paidOn);
+  return paidDate(vls, date, paidOn);
+}
+/** lines: 작년 + 올해 분개장(장부일까지). eventOf: 인트라넷 프로젝트 코드 → 행사일. 표본이 COST_LAG_MIN 보다 적으면 null.
+ *  한 전표에 프로젝트가 여럿이면 프로젝트마다 제 행사 달로 센다. 무게가 반반으로 갈리면 짧은 쪽(median 과 같음). */
 export function costPayLag(lines: readonly JournalLine[], eventOf: Map<string, string>, asOf: string): CostPayLag | null {
   const { vouchers, paidOn } = paidIndex(lines);
   const mo = (d: string) => +d.slice(0, 4) * 12 + +d.slice(4, 6);
   const xs: { k: number; w: number }[] = [];
   for (const vls of vouchers.values()) {
-    const costs = vls.filter((l) => l.debit > 0 && isCost(l.account) && l.projectCode && eventOf.has(l.projectCode));
-    if (!costs.length) continue;
-    const ev = eventOf.get(costs[0]!.projectCode!)!;
-    if (mo(ev) > mo(asOf) - COST_LAG_MATURE) continue;
-    const paid = paidDate(vls, costs[0]!.date, paidOn);
+    const byProj = new Map<string, number>();
+    for (const l of vls) if (l.debit > 0 && isCost(l.account) && l.projectCode && eventOf.has(l.projectCode)) byProj.set(l.projectCode, (byProj.get(l.projectCode) ?? 0) + l.debit);
+    if (!byProj.size) continue;
+    const paid = costPaidDate(vls, vls[0]!.date, paidOn);
     if (!paid || paid > asOf) continue;
-    xs.push({ k: Math.max(0, mo(paid) - mo(ev)), w: costs.reduce((a, l) => a + l.debit, 0) });
+    for (const [pc, w] of byProj) {
+      const ev = eventOf.get(pc)!;
+      if (mo(ev) > mo(asOf) - COST_LAG_MATURE) continue;
+      xs.push({ k: Math.max(0, mo(paid) - mo(ev)), w });
+    }
   }
   if (xs.length < COST_LAG_MIN) return null;
   xs.sort((a, b) => a.k - b.k);
