@@ -26,18 +26,25 @@ export function bigMoves(m: ReportModel, st: ViewState, from: string, to: string
   return out.sort((a, b) => b.amount - a.amount).slice(0, 2).map((x) => esc(x.label)).join(" · ");
 }
 
-/** 한 주의 건별 줄(주별 예상 표 옆, 사용자 선택 2026-12-02): 금요일 출금(체크한 것)·자금계획·예상을 날짜순으로. 서랍(weekProof)과 같은 자료. */
-export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: string }): { date: string; kind: "입금" | "출금" | "예상 입금" | "예상 출금"; label: string; amount: number; ref?: string }[] {
-  const pays = payoutsOf(m, st).filter((p) => p.checked);
+export type WeekRow = { date: string; label: string; tail?: string; sign: "+" | "−"; amount: number; rough: boolean; pay?: boolean; ref?: string };
+/** 한 주의 입출금 줄(이름은 글자 그대로). 주별 표(projectFourWeeks)·대표 보고(mgmtDocs)와 같은 규칙: 자금계획 건별(없으면 날짜별 합), 금요일 자금계획 출금은 체크한 출금으로 갈음, 체크해 넣은 지급 요청은 예상에서 뺌. 주 서랍과 이번 주 건별 표가 함께 쓴다. */
+export function weekRows(m: ReportModel, st: ViewState, w: { from: string; to: string }): WeekRow[] {
+  const fw = m.fourWeeks, pays = payoutsOf(m, st).filter((p) => p.checked);
   const inWeek = (d: string) => d >= w.from && d <= w.to;
-  const plan = (m.fourWeeks.plan ?? []).filter((p) => inWeek(p.date) && !(p.date === m.fourWeeks.payDate && p.kind === "나감" && pays.length));
-  const exp = (m.fourWeeks.expected ?? []).filter((e) => inWeek(e.date));
+  const plan: WeekRow[] = fw.plan
+    ? fw.plan.filter((p) => inWeek(p.date) && !(p.kind === "나감" && p.date === fw.payDate)).map((p) => ({ date: p.date, label: p.label, sign: p.kind === "들어옴" ? "+" : "−", amount: p.amount, rough: false }))
+    : fw.flows.filter((f) => inWeek(f.date)).flatMap((f): WeekRow[] => [...(f.in ? [{ date: f.date, label: "자금계획 입금(건별 없음)", sign: "+" as const, amount: f.in, rough: false }] : []), ...(f.out ? [{ date: f.date, label: "자금계획 출금(건별 없음)", sign: "−" as const, amount: f.out, rough: false }] : [])]);
+  const taken = new Set(pays.map((p) => `req_${p.id}`));
   return [
-    ...(inWeek(m.fourWeeks.payDate) ? pays.map((p) => ({ date: m.fourWeeks.payDate, kind: "출금" as const, label: p.client, amount: p.amount, ref: `pay-${p.id}` })) : []),
-    ...plan.map((p) => ({ date: p.date, kind: p.kind === "들어옴" ? "입금" as const : "출금" as const, label: p.label, amount: p.amount })),
-    // 확실한 예상(지급 요청·고정 지출 등)은 확정 입출금으로, 어림(남은 예산·미수 입금)만 「예상」으로(사용자 2026-12-04).
-    ...exp.map((e) => ({ date: e.date, kind: isRough(e) ? (e.kind === "들어옴" ? "예상 입금" as const : "예상 출금" as const) : (e.kind === "들어옴" ? "입금" as const : "출금" as const), label: e.label, amount: e.amount })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+    ...(inWeek(fw.payDate) ? pays.map((p): WeekRow => ({ date: fw.payDate, label: p.client, sign: "−", amount: p.amount, rough: false, pay: true, ref: `pay-${p.id}` })) : []),
+    ...plan,
+    ...(fw.expected ?? []).filter((e) => inWeek(e.date) && !taken.has(e.id)).map((e): WeekRow => ({ date: e.date, label: e.label, tail: isRough(e) ? "" : catTail(e.label, e.cat ?? "예상"), sign: e.kind === "들어옴" ? "+" : "−", amount: e.amount, rough: isRough(e) })),
+  ].sort((x, y) => x.date.localeCompare(y.date) || y.amount - x.amount);
+}
+
+/** 이번 주 건별 표(오른쪽 칸): 확실한 예상은 확정 입출금으로, 어림만 「예상」으로(사용자 2026-12-04). */
+export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: string }): { date: string; kind: "입금" | "출금" | "예상 입금" | "예상 출금"; label: string; amount: number; ref?: string }[] {
+  return weekRows(m, st, w).map((r) => ({ date: r.date, kind: (r.rough ? (r.sign === "+" ? "예상 입금" : "예상 출금") : r.sign === "+" ? "입금" : "출금") as "입금" | "출금" | "예상 입금" | "예상 출금", label: r.label, amount: r.amount, ...(r.ref ? { ref: r.ref } : {}) }));
 }
 
 /** 주 서랍 본문: 「확정」 묶음과 소계를 먼저, 「어림」 묶음은 소계와 함께 접어 둔다(2026-12-04 제안서 6번: 섞인 54줄에 줄마다 「(잔액에 넣음)」 꼬리말). 확정·어림 규칙은 isRough 그대로. */
@@ -59,17 +66,12 @@ export function catTail(label: string, cat: string): string {
 
 /** 한 주의 입출금 내역(서랍). */
 export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projection["weeks"][number]): string {
-  const pays = payoutsOf(m, st).filter((p) => p.checked);
-  const inWeek = (d: string) => d >= w.from && d <= w.to;
-  const plan = (m.fourWeeks.plan ?? []).filter((p) => inWeek(p.date) && !(p.date === m.fourWeeks.payDate && p.kind === "나감" && pays.length));
-  const exp = (m.fourWeeks.expected ?? []).filter((e) => inWeek(e.date));
-  type R = { date: string; label: string; sign: "+" | "−"; amount: number; rough: boolean };
-  const rows: R[] = [
-    ...(inWeek(m.fourWeeks.payDate) && pays.length ? [{ date: m.fourWeeks.payDate, label: `${md(m.fourWeeks.payDate)} 금요일 출금 ${pays.length}건`, sign: "−", amount: sum(pays), rough: false } as R] : []),
-    ...plan.map((p) => ({ date: p.date, label: `${md(p.date)} ${esc(p.label)}`, sign: p.kind === "들어옴" ? "+" : "−", amount: p.amount, rough: false }) as R),
-    ...exp.map((e) => ({ date: e.date, label: `${md(e.date)} ${esc(e.label)}${isRough(e) ? "" : catTail(e.label, e.cat ?? "예상")}`, sign: e.kind === "들어옴" ? "+" : "−", amount: e.amount, rough: isRough(e) }) as R),
-  ].sort((a, b) => a.date.localeCompare(b.date));
-  const end = `<b>${wonU(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">어림 포함 ${wonU(w.endExp)}</span>` : ""}`;
+  const all = weekRows(m, st, w), pays = all.filter((r) => r.pay);
+  const rows = [
+    ...(pays.length ? [{ date: pays[0]!.date, label: `${md(pays[0]!.date)} 금요일 출금 ${pays.length}건`, sign: "−" as const, amount: sum(pays), rough: false }] : []),
+    ...all.filter((r) => !r.pay).map((r) => ({ date: r.date, label: `${md(r.date)} ${esc(r.label)}${r.tail ?? ""}`, sign: r.sign, amount: r.amount, rough: r.rough })),
+  ].sort((x, y) => x.date.localeCompare(y.date));
+  const end = `<b>${wonU(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${wonU(w.endExp)}</span>` : ""}`;
   return `<template class="proof-t" data-key="week-${i}" data-title="${esc(`${md(w.from)} ~ ${md(w.to)} 입출금`)}" data-go="#own/fw-w${i}">${weekGroups(rows, end)}<p class="proof-src">쓴 자료: 위하고 자금계획 · 이번 금요일 출금 체크 · 지급요청서</p></template>`;
 }
 

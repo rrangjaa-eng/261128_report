@@ -13,9 +13,9 @@ import { isSeen, type CheckFixes } from "../calc/fixes";
 
 type Row = NonNullable<Check["rows"]>[number];
 
-/** 확인함 칸 묶음(줄에 펼쳐 넣는다). label 은 「직접 정한 것」에 보일 이름. */
 /** 점검 줄을 업무일지 할 일로 넘기는 단추 이름(제안서 9번: 「할 일」 화면의 할 일과 헷갈리지 않게). */
 export const TODO_LABEL = "일지 할 일로", TODO_HAVE = "일지 할 일에 있음";
+/** 확인함 칸 묶음(줄에 펼쳐 넣는다). label 은 「직접 정한 것」에 보일 이름. */
 export function seenCols(labels: Record<string, string>, key: string, sig: string | number, label: string, more: { todo?: string; look?: boolean } = {}): Row {
   labels[key] = label;
   return { _seen: key, _sig: String(sig), ...(more.todo ? { _todo: more.todo } : {}), ...(more.look ? { _look: key } : {}) };

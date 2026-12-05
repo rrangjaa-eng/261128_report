@@ -278,7 +278,7 @@ async function navChecks(page, log, vp) {
   await step(`이동 · ${vp.name} · 할 일 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today/todo");
     await page.locator('[data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
-    const a = page.locator('#today-list a.btn[href^="#own/chk-"]').first();
+    const a = page.locator('#today-list a.today-link[href^="#own/chk-"]').first();
     if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
     await a.click(); await page.waitForTimeout(400);
     const d = await page.evaluate(() => ({ hash: location.hash, open: !!document.querySelector("#proof-drawer.open") }));

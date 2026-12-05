@@ -55,3 +55,17 @@ describe("주 서랍 종류 꼬리", () => {
     expect(catTail("급여", "고정 지출")).toContain("고정 지출");
   });
 });
+
+describe("주 서랍 줄 = 주별 표(검토 지적 1)", () => {
+  it("가짜 자료 모든 주: 확정 줄 합(입금−출금)이 표의 입금−출금과 같다", async () => {
+    const { makeSample } = await import("../mock/sample");
+    const { projection } = await import("./views");
+    const { weekRows } = await import("./proofs");
+    const m = makeSample(), st = { added: new Set<string>() }, pj = projection(m, st);
+    for (const w of pj.weeks) {
+      const sure = weekRows(m, st, w).filter((r) => !r.rough);
+      const net = sure.reduce((a, r) => a + (r.sign === "+" ? r.amount : -r.amount), 0);
+      expect(Math.round(net)).toBe(Math.round(w.in - w.out));
+    }
+  });
+});
