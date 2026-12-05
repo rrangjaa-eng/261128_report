@@ -7,8 +7,8 @@ import { normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
 
-export type EntryKind = "매출 전표" | "매입·비용 전표" | "그 밖 전표";
-export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "그 밖 전표"];
+export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
+export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "기타 전표"];
 /** 종류별 건수가 이보다 적으면 판단하지 않는다. */
 export const MIN_VOUCHERS = 30;
 /** 달별 곡선에 쓰려면 그 달 그 종류 전표가 이만큼은 있어야 한다. */
@@ -77,7 +77,7 @@ export function vouchersOf(rows: RawRow[]): Voucher[] {
     const ins = insertDay(r.dt_insert);
     if (ins && (!v.insert || ins < v.insert)) v.insert = ins;
   }
-  return [...by.values()].map((v) => ({ date: v.date, kind: v.rev ? "매출 전표" : v.cost ? "매입·비용 전표" : "그 밖 전표", insert: v.insert }));
+  return [...by.values()].map((v) => ({ date: v.date, kind: v.rev ? "매출 전표" : v.cost ? "매입·비용 전표" : "기타 전표", insert: v.insert }));
 }
 
 function estimate(target: string, asOf: string, refs: { month: string; offs: number[] }[]): MonthEst {
@@ -145,13 +145,13 @@ export function renderEntryLag(r: EntryLagResult): string {
   const rows = r.kinds.map((k) => k.low
     ? `<tr><td>${esc(k.kind)}</td><td class="n">${k.n.toLocaleString("ko-KR")}건</td><td colspan="6">판단하기에 기록이 적음</td></tr>`
     : `<tr><td>${esc(k.kind)}</td><td class="n">${k.n.toLocaleString("ko-KR")}건</td><td class="n">${days(k.median)}</td><td class="n">${days(k.p90)}</td><td class="n">${pc(k.prev)}</td><td class="n">${dt(k.prev)}</td><td class="n">${pc(k.cur)}</td><td class="n">${dt(k.cur)}</td></tr>`).join("");
-  const how = `최근 6개월 전표(전표일 ${esc(r.from)} ~ ${esc(r.to)}, 달이 끝난 지 한 달 넘은 달만; 전월·이번 달은 아직 덜 들어와 기준에서 뺌)를 전표일+전표번호로 묶어 셉니다(전표 ${r.vouchers.toLocaleString("ko-KR")}건 중 입력 시각을 못 읽은 ${r.noInsert.toLocaleString("ko-KR")}건은 뺌). `
-    + `입력 지연일 = 입력일 − 전표일(그 전표 줄 중 가장 이른 입력 시각의 날짜, 음수는 0). 입력 시각(dt_insert)은 위하고가 적어 둔 값입니다. `
-    + `종류는 계정코드로 나눔: 매출 계정이 있으면 매출, 비용·원가 계정이 있으면 매입·비용, 나머지는 그 밖. 90%가 들어온 날 = 지연일을 작은 순으로 세어 90번째 백분위. `
-    + `「지금 몇 % 들어옴」 = 과거 각 달에서 달 끝 기준 같은 날수에 이미 입력돼 있던 전표 비율의 중앙값, 「90% 예상일」 = 과거 각 달에서 90%가 들어온 날(달 끝 기준)의 중앙값을 그 달 끝에 더한 날짜입니다(건수 기준, 금액으로 추정하지 않음; 그 종류가 ${MIN_VOUCHERS}건 미만이면 판단하지 않음). `
-    + `장부 숫자는 바꾸지 않았고 보정·추정 금액도 더하지 않았습니다. 이번 달·전월 숫자가 적은 것은 전표가 아직 덜 들어왔기 때문일 수 있습니다.`;
+  const how = `최근 6개월 전표(전표일 ${esc(r.from)} ~ ${esc(r.to)}, 달이 완료된 지 한 달 넘은 달만; 전월·당월은 아직 덜 들어와 기준에서 제외)를 전표일+전표번호로 묶어 계산합니다(전표 ${r.vouchers.toLocaleString("ko-KR")}건 중 입력 시각을 못 읽은 ${r.noInsert.toLocaleString("ko-KR")}건은 제외). `
+    + `입력 지연일 = 입력일 − 전표일(그 전표 행 중 가장 이른 입력 시각의 날짜, 음수는 0). 입력 시각(dt_insert)은 위하고가 적어 둔 값입니다. `
+    + `종류는 계정코드로 나눔: 매출 계정이 있으면 매출, 비용·원가 계정이 있으면 매입·비용, 나머지는 기타. 90%가 반영된 날 = 지연일을 작은 순으로 세어 90번째 백분위. `
+    + `「지금 몇 % 반영」 = 과거 각 달에서 월말 기준 같은 날수에 이미 입력돼 있던 전표 비율의 중앙값, 「90% 예상일」 = 과거 각 달에서 90%가 반영된 날(월말 기준)의 중앙값을 그 월말에 더한 날짜입니다(건수 기준, 금액으로 추정하지 않음; 그 종류가 ${MIN_VOUCHERS}건 미만이면 판단하지 않음). `
+    + `장부 숫자는 바꾸지 않았고 보정·추정 금액도 더하지 않았습니다. 당월·전월 숫자가 적은 것은 전표가 아직 덜 들어왔기 때문일 수 있습니다.`;
   return `<section class="block"><h2>장부 입력 지연 안내</h2><p>${esc(r.summary)}</p>
-<p class="meta">전표는 전표일보다 보통 며칠 늦게 장부에 들어옵니다. 그래서 이번 달·전월 숫자는 잠정입니다.</p>
-<table><thead><tr><th>종류</th><th class="n">건수</th><th class="n">중앙값</th><th class="n">90% 들어온 날</th><th class="n">${esc(prevM)} 들어온 비율</th><th class="n">${esc(prevM)} 90% 예상일</th><th class="n">${esc(curM)} 들어온 비율</th><th class="n">${esc(curM)} 90% 예상일</th></tr></thead><tbody>${rows}</tbody></table>
+<p class="meta">전표는 전표일보다 보통 며칠 늦게 장부에 들어옵니다. 그래서 당월·전월 숫자는 잠정입니다.</p>
+<table><thead><tr><th>종류</th><th class="n">건수</th><th class="n">중앙값</th><th class="n">90% 반영일</th><th class="n">${esc(prevM)} 반영 비율</th><th class="n">${esc(prevM)} 90% 예상일</th><th class="n">${esc(curM)} 반영 비율</th><th class="n">${esc(curM)} 90% 예상일</th></tr></thead><tbody>${rows}</tbody></table>
 <details class="how"><summary>계산 방법</summary><p class="meta">${how}</p></details></section>`;
 }

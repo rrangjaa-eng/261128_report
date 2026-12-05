@@ -55,7 +55,7 @@ describe("teamSales: 팀 = 분개장 부서 코드 (점검 5: 팀 합 + 모름 =
     expect(r.unknown.amount).toBe(70);
     expect(r.total).toBe(1_500);
     expect(r.check.status).toBe("unknown");
-    expect(r.check.detail).toMatch(/부서 코드가 없는 매출 1줄 70원/);
+    expect(r.check.detail).toMatch(/부서 코드가 없는 매출 1행 70원/);
   });
   it("모두 부서 코드가 있으면 ok", () => {
     expect(teamSales(ls.filter((l) => l.deptCode), "20261101", "20261130").check.status).toBe("ok");

@@ -99,9 +99,9 @@ export function costRates(res: ProjectResults, projects: Project[], goalRate?: (
     const g = r.teamCode ? goalRate?.(r.teamCode) ?? null : null;
     if (g !== null && g >= 0 && g < 100) { const rate = clamp(1 - g / 100); return { rate, from: "팀 목표", basis: `원가율 ${pc(rate)} = 1 − 이 팀 목표 수익률 ${g}%` }; }
     const t = r.teamCode ? team.get(r.teamCode) : undefined;
-    if (t && t.n >= MIN_TEAM_DONE) { const rate = clamp(t.cost / t.rev); return { rate, from: "팀 실제", basis: `원가율 ${pc(rate)} = 이 팀 끝난 프로젝트 ${t.n}개의 장부 원가 ÷ 장부 매출` }; }
-    if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pc(rate)} = 회사 전체 끝난 프로젝트 ${n}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 끝난 프로젝트가 ${t?.n ?? 0}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
-    return { rate: DEFAULT_COST_RATE, from: "기본", basis: `원가율 70%(끝난 프로젝트 장부 자료가 없어 예전 프로그램 기본값)` };
+    if (t && t.n >= MIN_TEAM_DONE) { const rate = clamp(t.cost / t.rev); return { rate, from: "팀 실제", basis: `원가율 ${pc(rate)} = 이 팀 완료된 프로젝트 ${t.n}개의 장부 원가 ÷ 장부 매출` }; }
+    if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pc(rate)} = 회사 전체 완료된 프로젝트 ${n}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 완료된 프로젝트가 ${t?.n ?? 0}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
+    return { rate: DEFAULT_COST_RATE, from: "기본", basis: `원가율 70%(완료된 프로젝트 장부 자료가 없어 예전 프로그램 기본값)` };
   };
 }
 
@@ -188,7 +188,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
         }
       }
       const ev: CashEvent = { id: `req:${q.id}`, date, direction: "out", amount: q.amount, source: "payment", label: `[${r.code}] ${q.partner} 지급 요청(장부·자금계획에 없음)`, cat: "지급 요청(장부에 없음)",
-        how: `금액: 인트라넷 지급요청서 금액 그대로(부가세 포함). 이 프로젝트 장부 원가에 같은 금액(÷1.1·원천세 뗀 금액 포함) 줄이 없고 대표 승인 전. 날짜: ${when}` };
+        how: `금액: 인트라넷 지급요청서 금액 그대로(부가세 포함). 이 프로젝트 장부 원가에 같은 금액(÷1.1·원천세 뗀 금액 포함) 행이 없고 대표 승인 전. 날짜: ${when}` };
       if (!dated) ev.dateAssumed = true;
       events.push(ev);
     }
@@ -196,11 +196,11 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const estText = est === null ? "" : `${estFrom} ${wonS(base!)}원 × ${costRate.basis}`;
     const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonS(est)}원보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonS(p.budget)}원보다 큼` : ""}`;
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", label: `[${r.code}] ${p.name} 남은 예산`, cat: "프로젝트 남은 예산",
-      how: `예산 ${wonS(budget!)}원(${budgetText}) − 장부 원가 ${wonS(spent)}원 − 장부에 없는 지급 요청 ${wonS(requested)}원(÷1.1) = 남은 예산 ${wonS(remain!)}원. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonS(cash!)}원${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 다음 달 마지막 금요일(지났으면 남은 금요일들).` }));
-    const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 모릅니다."
-      : budget === null ? "사전견적·실행가가 없어 남은 예산을 모릅니다."
-      : closed ? "끝난 프로젝트라 지급 예정으로 잡지 않습니다."
-      : leadDone ? "팀장 승인까지 끝난 프로젝트라 남은 예산을 지급 예정으로 잡지 않습니다."
+      how: `예산 ${wonS(budget!)}원(${budgetText}) − 장부 원가 ${wonS(spent)}원 − 장부에 없는 지급 요청 ${wonS(requested)}원(÷1.1) = 남은 예산 ${wonS(remain!)}원. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonS(cash!)}원${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} 익월 마지막 금요일(지났으면 남은 금요일들).` }));
+    const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 알 수 없습니다."
+      : budget === null ? "사전견적·실행가가 없어 남은 예산을 알 수 없습니다."
+      : closed ? "완료된 프로젝트라 지급 예정으로 잡지 않습니다."
+      : leadDone ? "팀장 승인까지 완료된 프로젝트라 남은 예산을 지급 예정으로 잡지 않습니다."
       : remain !== null && remain <= 0 ? "남은 예산이 0이라 지급 예정으로 잡지 않습니다."
       : cash !== null && !due.length ? "행사일을 몰라 지급 날짜를 정하지 못했습니다." : "";
     rows.push({ code: r.code, name: p.name, closed, budget, exec: p.budget, est, estFrom, costRate, estUsed, leadDone, spent, requested, remain, remainExec, cash, vatRate, vatBasis, due, requestCash, reason });

@@ -26,12 +26,12 @@ describe("결산·세금 준비 칸", () => {
     const top = h.slice(0, h.indexOf("<h3"));
     expect(top).toContain("결산 숫자 점검");
     expect(top.match(/class="check is-ok"/g)?.length).toBe(2);         // 대차·모르는 계정
-    expect(top).toMatch(/class="check is-unknown"><span class="check-state">확인 못 함<\/span><span class="check-title">시산표와 손익/);
+    expect(top).toMatch(/class="check is-unknown"><span class="check-state">미확인<\/span><span class="check-title">시산표와 손익/);
   });
   it("모르는 조건 질문은 접어 둔다(폼·칸 이름은 그대로)", () => {
     expect(h).toMatch(/<details class="ask" data-key="questions"><summary>모르는 조건 \d+개 답하기<\/summary><form class="closing-form questions">/);
   });
-  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 어림"); expect(h).toContain("추가 납부세액"); });
+  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 추정"); expect(h).toContain("추가 납부세액"); });
   it("감면·공제: 판정 네 가지와 조문, 질문 칸", () => {
     expect(h).toContain("확인 필요");
     expect(h).toContain("조세특례제한법 제6조");
@@ -91,7 +91,7 @@ describe("이익잉여금·배당 판단", () => {
     const h = renderClosing(buildClosing({ ...caps, ...open } as Captures, {}, "20261130")!);
     const s = h.slice(h.indexOf('id="c-surplus"'));
     expect(s).toContain("<b>판단 보류</b>");
-    expect(s).toMatch(/data-key="surplus-q" open><summary>판단에 쓰는 값 — 꼭 넣을 값 4개 비어 있음/);
+    expect(s).toMatch(/data-key="surplus-q" open><summary>판단에 사용하는 값 — 꼭 입력할 값 4개 비어 있음/);
     expect(s).toContain('data-q="dv_big"');
     expect(s).toContain("전기이월 미처분이익잉여금</dt><dd>100,000,000원");
   });
@@ -99,7 +99,7 @@ describe("이익잉여금·배당 판단", () => {
     const m = buildClosing({ ...caps, ...open } as Captures, { dv_big: "없음", dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" }, "20261130")!;
     const s = renderClosing(m).slice(renderClosing(m).indexOf('id="c-surplus"'));
     expect(m.advice.verdict).not.toBe("보류");
-    const order = [">까닭</h4>", "근거: 판단 근거 표", ">함께 본 것</h4>", "이익잉여금처분계산서(안)", ">할 일과 효과</h4>", "정관으로 본 처리 규칙", "쉬운 뜻", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    const order = [">사유</h4>", "근거: 판단 근거 표", ">참고 자료</h4>", "이익잉여금처분계산서(안)", ">할 일과 효과</h4>", "정관으로 본 처리 규칙", "용어 설명", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(s).toContain("= 배당에 쓸 수 있는 현금");
@@ -116,11 +116,11 @@ describe("신용평가 미리보기", () => {
   const cut = (h: string) => { const s = h.slice(h.indexOf('id="c-credit"')); const e = s.indexOf("<h3", 10); return e > 0 ? s.slice(0, e) : s; };
   it("한 줄 결론·까닭·재무 12항목·비재무 11항목·할 일·세무사 확인이 차례로, 영역 다섯 개", () => {
     const s = cut(renderClosing(buildClosing(caps, {}, "20261130")!));
-    const order = [">까닭</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", ">할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
+    const order = [">사유</h4>", "근거: 재무 12항목", "근거: 비재무 11항목", ">할 일과 효과", "점수 계산 방법", "세무사에게 확인할 것"].map((t) => s.indexOf(t));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     for (const a of ["안정성", "수익성", "현금흐름", "활동성", "성장성"]) expect(s).toContain(a);
-    expect(s).toMatch(/data-key="credit-nonfin" open><summary>비재무 체크리스트 — \d+칸 비어 있음/);
+    expect(s).toMatch(/data-key="credit-nonfin" open><summary>비재무 체크리스트 — \d+개 항목 비어 있음/);
   });
   it("작년 평가서 값을 넣으면 비교 표가 나온다", () => {
     const s = cut(renderClosing(buildClosing(caps, { cr_lastGrade: "BB+", cr_lastYear: 2025, cr_lastDebt: 120 }, "20261130")!));
@@ -181,7 +181,7 @@ describe("영업외수익을 뺀 기준: 전체 기준과 같은 장부 줄", ()
     const h = opsHtml(m);
     expect(h).not.toContain("<details");
     expect(h.indexOf("장부 기준</h4>")).toBeGreaterThan(0);
-    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf(`<h4 data-pg-with>연말 어림</h4>`));   // 지금까지와 연말 어림은 한 쪽에(2026-12-02 사용자)
+    expect(h.indexOf("장부 기준</h4>")).toBeLessThan(h.indexOf(`<h4 data-pg-with>연말 추정</h4>`));   // 지금까지와 연말 어림은 한 쪽에(2026-12-02 사용자)
     expect((h.match(/<tr/g) ?? []).length).toBe(2 * (m.now.steps.length + 1));
   });
 });

@@ -9,7 +9,7 @@ import type { CheckResult } from "./checks";
 
 export interface DupGroup { date: string; vouchers: string[]; amount: number; tradeName: string; lineIds: string[][] }
 
-/** 묶음의 변하지 않는 열쇠(본인이 '확인함'으로 표시할 때 씀): 날짜와 전표번호들. */
+/** 묶음의 변하지 않는 열쇠(본인이 '확인 완료'으로 표시할 때 씀): 날짜와 전표번호들. */
 export const dupKey = (g: { date: string; vouchers: string[] }) => `dup:${g.date}:${g.vouchers.join(",")}`;
 
 /** seen = 본인이 확인함(문제 없음)으로 표시한 묶음(dupKey). 목록·점검에서 뺀다. */

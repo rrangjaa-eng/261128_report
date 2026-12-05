@@ -18,7 +18,7 @@ describe("엑셀 올리기", () => {
     };
     const read = async (_: ArrayBuffer, name: string) => grids[name]!;
     const lines = await uploadFiles([file("a.xlsx"), file("z.xlsx")], store, read, () => "t1");
-    expect(lines[0]).toBe("a.xlsx: 분개장(엑셀) 1,234줄 저장");
+    expect(lines[0]).toBe("a.xlsx: 분개장(엑셀) 1,234행 저장");
     expect(lines[1]).toContain("z.xlsx: 어떤 자료인지 알 수 없습니다");
     await uploadFiles([file("b.xlsx")], store, read, () => "t2");
     const up = (await store.loadUploads()).upload_journal!;

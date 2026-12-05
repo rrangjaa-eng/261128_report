@@ -84,7 +84,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
   it("시산표가 없으면 잔액을 모른다고 밝힌다", () => {
     const c = caps(); delete c.wehago_trial_balance;
     const { missing } = buildOwn(c, "20261130")!;
-    expect(missing.some((t) => t.startsWith("오늘 잔액을 모릅니다"))).toBe(true);
+    expect(missing.some((t) => t.startsWith("오늘 잔액을 알 수 없습니다"))).toBe(true);
   });
 
   it("최소 보유현금을 넘겨 주면 그대로 쓰고 조언에 잔액 경고가 붙는다", () => {
@@ -162,7 +162,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     c.wehago_plan_detail!.parts["date=202611&cd_fitem=1"] = { at, rows: [
       { date: "20261110", yn_inout: "지급", cd_trade: "9", nm_trade: "구", mn_fplan: "1,100", rmk_fplan: "매입 - 0000000009-2026101507-[지급예정일:2026.11.10]-" },
     ] };
-    const ck = buildOwn(c, "20261130")!.model.checks.find((x) => x.title.includes("이미 낸 것"));
+    const ck = buildOwn(c, "20261130")!.model.checks.find((x) => x.title.includes("기납부분"));
     expect(ck?.detail).toMatch(/^1건 1,100원: 11\/10 구/);
   });
 
@@ -182,7 +182,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(m.projects.map((p) => p.id).sort()).toEqual(["P1", "P2", "P3"]);
     expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["B", 300]]);
     expect(m.unplannedRequests).toEqual([]);
-    expect(m.checks.find((x) => x.title.startsWith("겹쳐 받은 줄"))?.detail).toBe("프로젝트 2줄, 지급 1줄, 위하고 자금계획(상세) 1줄");
+    expect(m.checks.find((x) => x.title.startsWith("겹쳐 받은 행"))?.detail).toBe("프로젝트 2행, 지급 1행, 위하고 자금계획(상세) 1행");
   });
 });
 
@@ -270,12 +270,12 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     // 할 일 조언 건수도 같은 2건(예전: 지난·승인 끝난 요청까지 6건으로 셈, 2026-12-02 점검 1).
     expect(m.advice.find((a) => a.ref === "req")?.text).toContain("지급 요청 2건");
     // 5번(2060.09.18)은 등록일(2026-11-01) 근거로 2026.09.18 로 바로잡혀 지난 요청이 된다(2번과 함께 2건).
-    const past = m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음");
+    const past = m.checks.find((x) => x.title === "지난 지급 요청 · 출금 미확인");
     expect(past?.detail).toContain("2건");
     expect(past?.rows?.map((r) => r.번호)).toEqual(["2", "5"]);
     const fixed = m.checks.find((x) => x.title === "지급 요청 · 연도 바로잡음");
     expect(fixed?.detail).toContain("5번 2060.09.18 → 2026.09.18");
-    expect(fixed?.rows).toEqual([expect.objectContaining({ 번호: "5", "원래 값": "2060.09.18", "고친 값": "2026.09.18", "근거(등록일)": "2026.11.01" })]);
+    expect(fixed?.rows).toEqual([expect.objectContaining({ 번호: "5", "원래 값": "2060.09.18", "수정값": "2026.09.18", "근거(등록일)": "2026.11.01" })]);
   });
   it("대표 승인까지 끝난 요청은 이미 출금: 날짜가 이번 주여도 금요일 출금 후보·지난 요청 점검에 넣지 않음", () => {
     const ok = (x: Record<string, string>) => ({ ...x, 사장님승인: "수락완료" });
@@ -284,7 +284,7 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     ] } } } } as Captures);
     const { model: m } = buildOwn(c, "20261130")!;
     expect(m.unplannedRequests.map((q) => q.id)).toEqual(["pay_7"]);
-    expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 못 찾음")?.status).toBe("ok");
+    expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 미확인")?.status).toBe("ok");
   });
 
   it("원장 우선: 이익은 장부 값 그대로, 영업외·세전 이익, 위하고 시산표 대조표(같으면 통과, 다르면 어긋남)", () => {

@@ -26,7 +26,7 @@ export function mgmtPrintEvent(x: { at: string; screen: string; figures: number;
 }
 export function editEvent(x: { at: string; kind: string; key: string; title: string; label: string }): SiteEvent {
   return { id: `대표 보고 고침|${x.kind}|${x.key}|${day(x.at)}`, type: "대표 보고 고침", at: x.at, date: day(x.at),
-    label: `대표 보고 ${x.title} 고침: ${x.label}`, qty: { item: "대표 보고 고친 줄", amount: 1, unit: "건" }, keys: [`${x.kind}:${x.key}`] };
+    label: `대표 보고 ${x.title} 수정: ${x.label}`, qty: { item: "대표 보고 고친 줄", amount: 1, unit: "건" }, keys: [`${x.kind}:${x.key}`] };
 }
 export function collectEvent(x: { at: string; sources: number }): SiteEvent {
   return { id: `자료 수집|${day(x.at)}`, type: "자료 수집", at: x.at, date: day(x.at), label: `위하고·인트라넷 자료 수집(${x.sources}가지)`, qty: { item: "자료 수집", amount: 1, unit: "회" } };

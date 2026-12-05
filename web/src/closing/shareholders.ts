@@ -31,7 +31,7 @@ export function shareholdersFrom(a: Record<string, unknown>, emps: Employee[]): 
     if (!name) continue;
     const w = String(a[`sh_${i}_wage`] ?? "");
     const emp = emps.find((e) => e.code === w);
-    if (w && w !== NO_WAGE && w !== OWN_WAGE && !emp) warnings.push(`${name}: 고른 사원(${w})의 급여 줄이 올해 장부에 없습니다.`);
+    if (w && w !== NO_WAGE && w !== OWN_WAGE && !emp) warnings.push(`${name}: 선택한 사원(${w})의 급여 행이 올해 장부에 없습니다.`);
     const wage = w === NO_WAGE ? 0 : emp ? emp.paid : w === OWN_WAGE ? num(a[`sh_${i}_wageAmt`]) : null;
     people.push({ name, share: (num(a[`sh_${i}_share`]) ?? 0) / 100, minor: a[`sh_${i}_minor`] === "예", wage, otherFinancial: num(a[`sh_${i}_fin`]), otherIncome: num(a[`sh_${i}_other`]) });
   }

@@ -316,25 +316,25 @@ async function navChecks(page, log, vp) {
     if (r.rej) problems.push("지급 요청에 「반려」 글자가 보임");
     if (!r.ok) problems.push("관리팀이 승인한 요청이 「관리팀 승인함 · 대표 승인 전」으로 안 보임");
   });
-  await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 잇기」`, page, log, async (problems) => {
+  await step(`이동 · ${vp.name} · Ctrl+K 찾기 「거래처 연결」`, page, log, async (problems) => {
     await go("#money");
     await page.keyboard.press("Control+k");
     const focused = await page.evaluate(() => document.activeElement?.id);
     if (focused !== "find") problems.push(`Ctrl+K 뒤 초점 ${focused}`);
-    await page.keyboard.type("거래처 잇기"); await page.waitForTimeout(150);
+    await page.keyboard.type("거래처 연결"); await page.waitForTimeout(150);
     const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
-    if (!first.includes("거래처 잇기")) problems.push(`첫 결과가 「${first}」`);
+    if (!first.includes("거래처 연결")) problems.push(`첫 결과가 「${first}」`);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const h = await page.evaluate(() => location.hash);
     if (!/^#(own\/chk-|data\/checks)/.test(h)) problems.push(`찾기 뒤 주소 ${h}`);
   });
-  await step(`이동 · ${vp.name} · 찾기 「일지 적기」는 팝업`, page, log, async (problems) => {
+  await step(`이동 · ${vp.name} · 찾기 「일지 작성」은 팝업`, page, log, async (problems) => {
     await go("#money");
     const before = await page.evaluate(() => location.hash);   // 마지막 본 탭이 붙을 수 있다(#money/cash)
     await page.keyboard.press("Control+k");
-    await page.keyboard.type("일지 적기"); await page.waitForTimeout(150);
+    await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
     const first = await page.evaluate(() => document.querySelector("#find-list li[data-i]")?.textContent ?? "");
-    if (!first.includes("일지 적기")) problems.push(`첫 결과가 「${first}」`);
+    if (!first.includes("일지 작성")) problems.push(`첫 결과가 「${first}」`);
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const r = await page.evaluate(() => ({ h: location.hash, open: document.getElementById("log-drawer")?.classList.contains("open") ?? false, form: !!document.querySelector("#log-drawer-body #wl-form") }));
     if (r.h !== before) problems.push(`찾기 뒤 주소 ${r.h} (화면 그대로여야 함)`);

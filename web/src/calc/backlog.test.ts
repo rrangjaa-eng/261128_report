@@ -39,7 +39,7 @@ describe("backlog", () => {
     expect(h).toContain(`<td class="c-code">A1</td><td>행사A1</td>`);
     expect(h).toContain("가팀 소계");
     expect(h).toContain("합계 (4개)");
-    expect(h).toContain("대표 보고 숫자에는 넣지 않습니다");
+    expect(h).toContain("대표 보고 숫자에는 반영하지 않습니다");
     expect(h).toContain("견적 초과 200");
   });
 });

@@ -71,16 +71,16 @@ ${trialLine}
 <label>시작 <select data-k="from">${monthOpt(t.from)}</select></label>
 <label>끝 <select data-k="to">${monthOpt(t.to)}</select></label>
 <label>부서 <select data-k="dept"><option value="*">전체</option>${ctx.depts.map((d) => `<option value="${esc(d.code)}"${d.code === s.dept ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
-<label class="ft-find"><span class="vh">찾기</span><input type="search" class="ft-q" data-k="q" value="${esc(s.q)}" autocomplete="off" placeholder="찾기: 계정 이름·코드"></label>
+<label class="ft-find"><span class="vh">검색</span><input type="search" class="ft-q" data-k="q" value="${esc(s.q)}" autocomplete="off" placeholder="검색: 계정 이름·코드"></label>
 <label class="cost-chk"><input type="checkbox" data-k="subs"${s.subs ? " checked" : ""}> 세부 보기</label>
 </div>
 <div class="cost-bar no-print">
-<button type="button" class="tool-btn" data-act="xlsx">엑셀 내려받기</button>
-<label class="cost-chk"><input type="checkbox" data-k="hideSalary"${s.hideSalary ? " checked" : ""}> 엑셀에서 급여 달별 숨기기(공유용)</label>
+<button type="button" class="tool-btn" data-act="xlsx">엑셀 다운로드</button>
+<label class="cost-chk"><input type="checkbox" data-k="hideSalary"${s.hideSalary ? " checked" : ""}> 엑셀에서 급여 월별 숨기기(공유용)</label>
 </div>
 ${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${found}개 · 합계 ${won(foundSum)}원 (아래 합계 줄은 찾기와 상관없이 전체)</p>` : ""}
 <div class="cost-scroll"><table class="cost-t"><thead>${head}</thead><tbody>${body.join("")}</tbody><tfoot>${totalRow}</tfoot></table></div>
-<p class="foot-note">숫자를 누르면 그 금액을 이루는 전표 줄이 아래에 열립니다. 이번 달·지난달은 아직 안 들어온 비용이 있을 수 있어 「잠정」입니다. 세부는 위하고 세목 계정(예: 행사진행비_현장F&amp;B)입니다.</p>
+<p class="foot-note">숫자를 누르면 그 금액을 이루는 전표 행이 아래에 열립니다. 당월·전월은 미반영 비용이 있을 수 있어 「잠정」입니다. 세부는 위하고 세목 계정(예: 행사진행비_현장F&amp;B)입니다.</p>
 <div id="cost-ev">${evHtml}</div>
 </section>`;
 }
@@ -91,7 +91,7 @@ function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: str
   const name = rows[0] ? (e.parent ? rows[0].accountName.split("_")[0]! : rows[0].accountName) : e.code;
   const shown = rows.slice(0, 300);
   return `<section class="cost-evb" tabindex="-1"><div class="block-head"><h3>근거 전표 · ${esc(name)} ${esc(e.code)}${e.parent ? " (세부 포함)" : ""} · ${e.ym ? esc(ymLabel(e.ym)) : "기간 전체"}</h3><button type="button" class="ev-btn" data-act="evclose">닫기</button></div>
-<p class="meta">${rows.length}줄 · 합계 ${won(Math.round(sum))}원${rows.length > shown.length ? ` · 앞 ${shown.length}줄만 보임` : ""}</p>
+<p class="meta">${rows.length}행 · 합계 ${won(Math.round(sum))}원${rows.length > shown.length ? ` · 앞 ${shown.length}행만 보임` : ""}</p>
 <div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${won(l.debit - l.credit)}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 
@@ -111,7 +111,7 @@ export function mountCosts(root: HTMLElement, today: () => string) {
   // 올해 분개장과 작년 분개장은 연도가 달라 겹치지 않는다. 표는 고른 연도 줄만 더한다(buildCostTable).
   const linesOf = (year: string) => [...lines, ...prevLines].filter((l) => l.date.slice(0, 4) === year);
   const draw = () => {
-    if (!s) { root.innerHTML = `<p class="meta">위하고 분개장을 모으면 계정과목별 비용표가 나옵니다.</p>`; return; }
+    if (!s) { root.innerHTML = `<p class="meta">위하고 분개장을 수집하면 계정과목별 비용표가 나옵니다.</p>`; return; }
     const ls = linesOf(s.year);
     const t = buildCostTable(ls, s);
     const years = [...new Set([...lines, ...prevLines].map((l) => l.date.slice(0, 4)))].sort().reverse();

@@ -9,16 +9,16 @@ const how = (t: string) => `<details class="how"><summary>계산 방법</summary
 
 export function stagesView(s: StageResult): string {
   const stalled = s.rows.filter((r) => r.stalled).length;
-  const summary = `<p class="meta">진행 중 프로젝트 ${s.included}개를 넣었습니다${s.includeDone ? "(끝난 프로젝트 포함)" : ` · 끝난 프로젝트 ${s.excludedDone}개는 뺐습니다`}. `
+  const summary = `<p class="meta">진행 중 프로젝트 ${s.included}개를 반영했습니다${s.includeDone ? "(완료된 프로젝트 포함)" : ` · 완료된 프로젝트 ${s.excludedDone}개는 제외했습니다`}. `
     + `기준일(장부일) ${iso(s.asOf)}, 마지막 움직임 뒤 ${s.stallDays}일 이상이면 멈춤 · 멈춘 프로젝트 ${stalled}개.</p>`;
   const kinds = s.byKind.length
-    ? table(["멈춘 유형", "쉬운 설명", "권장 행동", "수|n"], s.byKind.map(({ kind, n }) => {
+    ? table(["정체 유형", "용어 설명", "권장 행동", "수|n"], s.byKind.map(({ kind, n }) => {
       const k = STALL_KINDS[kind];
       return `<tr><td>${esc(k.label)}</td><td>${esc(k.plain)}</td><td>${esc(k.todo)}</td><td class="n">${n}</td></tr>`;
     }))
     : `<p>멈춘 프로젝트가 없습니다.</p>`;
 
-  const chips = [{ k: "all", label: "전체", n: s.rows.length }, { k: "stalled", label: "멈춤", n: stalled },
+  const chips = [{ k: "all", label: "전체", n: s.rows.length }, { k: "stalled", label: "정체", n: stalled },
     ...s.byKind.map(({ kind, n }) => ({ k: kind, label: STALL_KINDS[kind].label, n })),
     ...STAGE_ORDER.map((st) => ({ k: `st-${st}`, label: st, n: s.rows.filter((r) => r.stage === st).length }))].filter((c) => c.k === "all" || c.n);
   const teams = [...new Set(s.rows.map((r) => r.team))].map((t) => [t, t || "팀 없음"] as [string, string]);
@@ -34,14 +34,14 @@ export function stagesView(s: StageResult): string {
       + `<td data-l="단계" title="${esc(r.stageWhy)}">${esc(r.stage)}<span class="sub">${esc(r.stageWhy)}</span></td>`
       + `<td class="n" data-l="견적">${r.quote === null ? "–" : won(r.quote)}</td><td class="n" data-l="장부 매출">${won(r.revenue)}</td><td class="n" data-l="장부 원가">${won(r.cost)}</td>`
       + `<td data-l="마지막 움직임">${r.lastMove ? `${iso(r.lastMove)}<span class="sub">${esc(r.lastMoveFrom ?? "")}</span>` : "–"}</td>`
-      + `<td class="n" data-l="멈춘 지(일)">${dayCell}</td><td data-l="멈춘 유형">${kindCell}${how(r.how)}</td></tr>`;
+      + `<td class="n" data-l="멈춘 지(일)">${dayCell}</td><td data-l="정체 유형">${kindCell}${how(r.how)}</td></tr>`;
   });
   const tbl = table([ftSort("번호", "code", 1), ftSort("이름", "name", 1), ftSort("팀", "team", 1), ftSort("단계", "stage", 1),
-    `${ftSort("견적", "quote")}|n`, `${ftSort("장부 매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, ftSort("마지막 움직임", "last"), `${ftSort("멈춘 지(일)", "days")}|n`, ftSort("멈춘 유형", "kind", 1)], rows);
+    `${ftSort("견적", "quote")}|n`, `${ftSort("장부 매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, ftSort("마지막 움직임", "last"), `${ftSort("멈춘 지(일)", "days")}|n`, ftSort("정체 유형", "kind", 1)], rows);
   return `<section id="r-o-stages">
 <p class="meta">프로젝트마다 지금 어느 단계인지(견적 → 원가 → 매출 계산서)와, 마지막 전표·지급요청 뒤 오래 움직임이 없는 곳을 장부와 지급요청으로만 봅니다.</p>
 ${summary}
-${s.byKind.length ? `<details class="how stage-kinds"><summary>멈춘 유형 설명·권장 행동</summary>${kinds}</details>` : kinds}
+${s.byKind.length ? `<details class="how stage-kinds"><summary>정체 유형 설명·권장 행동</summary>${kinds}</details>` : kinds}
 ${how(s.how)}
 ${ftWrap("stages", { chips, find: "번호·이름·팀·단계", limit: 30, stack: true, group: teams.length > 1 ? { label: "팀", options: teams } : undefined }, tbl)}
 </section>`;

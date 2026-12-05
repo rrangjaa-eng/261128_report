@@ -11,9 +11,9 @@ describe("찾기 핵심 숫자", () => {
     const xs = figureFindItems({ tax, cash });
     expect(xs.map((x) => x.title)).toEqual(["법인세 예상", "현재 잔액", "이번 금요일 출금"]);
     const t = xs[0]!;
-    expect(t.ans).toBe("연말 어림 추가 납부 450원");
+    expect(t.ans).toBe("연말 추정 추가 납부 450원");
     expect(t.hash).toBe("#closing");
-    expect(t.detail).toEqual([["세전이익(지금까지)", "1,000원"], ["세전이익(연말 어림)", "3,000원"], ["추가 납부(지금까지)", "120원"], ["추가 납부(연말 어림)", "450원"]]);
+    expect(t.detail).toEqual([["세전이익(지금까지)", "1,000원"], ["세전이익(연말 추정)", "3,000원"], ["추가 납부(지금까지)", "120원"], ["추가 납부(연말 추정)", "450원"]]);
     expect(xs[1]!.ans).toBe("5,000원");
     expect(xs[1]!.detail).toContainEqual(["가장 적은 날(확정)", "12/18 · 2,100원"]);
     expect(xs[2]!.ans).toBe("12/11 · 777원");
@@ -25,8 +25,8 @@ describe("찾기 핵심 숫자", () => {
     expect(findHits(xs, "잔액")[0]?.title).toBe("현재 잔액");
     expect(findHits(xs, "지급")[0]?.title).toBe("이번 금요일 출금");
   });
-  it("자료가 없으면 그 줄은 내지 않고, 모르는 납부액은 「모름」", () => {
+  it("자료가 없으면 그 줄은 내지 않고, 모르는 납부액은 「미확인」", () => {
     expect(figureFindItems({ tax: null, cash: null })).toEqual([]);
-    expect(figureFindItems({ tax: { ...tax, yearPay: null }, cash: null })[0]!.ans).toBe("연말 어림 추가 납부 모름");
+    expect(figureFindItems({ tax: { ...tax, yearPay: null }, cash: null })[0]!.ans).toBe("연말 추정 추가 납부 미확인");
   });
 });

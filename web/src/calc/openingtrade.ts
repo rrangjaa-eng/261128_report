@@ -65,10 +65,10 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
     const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt);
     if (!OPENING_BY_TRADE.includes(groupOf(code) ?? "") || tradeKey(r.cd_trade) || amt === null) { rows.push(r); continue; }
     const bal = openingToBalance(code, amt, str(r.nm_acctit)), m = net.get(code);
-    if (bal === null || !m) { rows.push(r); if (m === undefined && amt) kept.push({ account: code, reason: "작년 분개장에 이 계정 줄이 없음" }); continue; }
+    if (bal === null || !m) { rows.push(r); if (m === undefined && amt) kept.push({ account: code, reason: "작년 분개장에 이 계정 행이 없음" }); continue; }
     const sum = [...m.values()].reduce((a, x) => a + x.v, 0);
     if (Math.abs(sum - bal) > 0.5) { rows.push(r); kept.push({ account: code, reason: `작년 분개장 순증감(${Math.round(sum)})이 초기이월(${Math.round(bal)})과 다름` }); continue; }
-    if ((m.get("")?.v ?? 0) !== 0) { rows.push(r); kept.push({ account: code, reason: "거래처코드 없는 작년 줄이 있음" }); continue; }
+    if ((m.get("")?.v ?? 0) !== 0) { rows.push(r); kept.push({ account: code, reason: "거래처코드 없는 작년 행이 있음" }); continue; }
     const sign = bal === amt ? 1 : -1; // mn_amt 은 정상 방향 금액
     let n = 0;
     for (const [k, x] of m) {

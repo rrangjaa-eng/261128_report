@@ -19,8 +19,8 @@ describe("지급 화면", () => {
     expect(h).toContain("…0001");
     expect(h).not.toContain("100000000001");
     expect(h).toContain('id="pay-make"');
-    expect(h).toContain("이체 파일 만들기 (1줄)");
-    expect(renderTransfer(base({ tab: "no" }))).toContain("자금계획 줄에 거래처코드가 없음");
+    expect(h).toContain("이체 파일 만들기 (1행)");
+    expect(renderTransfer(base({ tab: "no" }))).toContain("자금계획 행에 거래처코드가 없음");
     expect(h).not.toContain("거래처계좌.csv 고르기");
   });
   it("고를 줄(왼쪽)과 파일에 넣을 줄(오른쪽)을 두 칸으로 나눔", () => {
@@ -57,10 +57,10 @@ describe("지급 화면", () => {
   });
   it("오른쪽은 탭 하나의 표만: 넣을 줄 · 못 넣은 건 · 저장된 계좌, 만들기 단추는 탭 줄에", () => {
     const h = renderTransfer(base());
-    expect(h).toContain("파일에 넣을 1줄 · 1,000원");
-    expect(h).toContain("못 넣은 2건 · 800원");
+    expect(h).toContain("파일 반영 1행 · 1,000원");
+    expect(h).toContain("미반영 2건 · 800원");
     expect(h).toContain("저장된 계좌 1곳");
-    expect(h).not.toContain("자금계획 줄에 거래처코드가 없음");   // 다른 탭 표는 그리지 않음
+    expect(h).not.toContain("자금계획 행에 거래처코드가 없음");   // 다른 탭 표는 그리지 않음
     expect(h).not.toContain('class="tool-hint"');
     expect(h.indexOf('id="pay-make"')).toBeLessThan(h.indexOf('<table class="pay-out'));
     expect(renderTransfer(base({ tab: "saved" }))).toContain('data-ft="pay-accounts"');
@@ -75,14 +75,14 @@ describe("지급 화면", () => {
     expect(h).toContain("11.28 만든 파일에 있음");
     expect(h).not.toContain("두 번 보내지 않게");
     expect(h).toContain('data-act="skip-sent" data-keys="101"');   // 나눠 만들 때: 만든 파일에 있는 줄 한 번에 빼기
-    expect(h).toContain("만든 파일에 있는 1줄 빼기");
+    expect(h).toContain("만든 파일에 있는 1행 제외");
   });
   it("이번 파일에 넣을 줄만 고르기: 뺀 줄은 만들기 줄 수·합계에서 빠지고 금요일 출금 체크(왼쪽)는 그대로", () => {
     const two = importBook(saved, readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n202,가상새곳,신한,100-000-000002,가상새곳"), "2026-12-01T00:00:00.000Z").file;
     const h = renderTransfer(base({ accounts: two, skip: new Set(["202"]) }));
     expect(h).toContain('data-use="202"');
-    expect(h).toContain("파일에 넣을 1/2줄 · 1,000원");
-    expect(h).toContain("이체 파일 만들기 (1줄)");
+    expect(h).toContain("파일 반영 1/2행 · 1,000원");
+    expect(h).toContain("이체 파일 만들기 (1행)");
     expect(h).toContain('class="pay-off"');
     expect(h).toContain("체크한 3건");
   });
@@ -90,7 +90,7 @@ describe("지급 화면", () => {
     expect(renderTransfer(base({ accounts: null, accError: "502" }))).toContain('data-act="reload"');
   });
   it("그날 줄이 없으면 알림", () => {
-    expect(renderTransfer(base({ picks: [], planAt: null }))).toContain("자금계획을 아직 모으지 않았습니다");
+    expect(renderTransfer(base({ picks: [], planAt: null }))).toContain("자금계획을 아직 수집하지 않았습니다");
   });
   it("입력 검사: 모르는 은행·숫자 아닌 계좌·긴 예금주", () => {
     expect(checkInput("신한", "110-123", "가상", true)).toBe("");

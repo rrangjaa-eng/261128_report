@@ -42,7 +42,7 @@ export function tidyList(wl: Worklog): Tidy[] {
     for (const t of wl.todos) {
       const e = t.entryId ? live.find((x) => x.id === t.entryId) : undefined;
       if (t.deleted || !e || t.fromEntry || t.fromRoutine || t.caseId || e.caseId || t.bound) continue;
-      out.push({ id: `stray:${t.id}`, kind: "따로 떨어진 일", todoId: t.id, entries: [e], text: `할 일 「${t.title}」로 생긴 일지가 어느 사안에도 이어져 있지 않습니다. 이어진 사안이 있으면 고르세요.` });
+      out.push({ id: `stray:${t.id}`, kind: "따로 떨어진 일", todoId: t.id, entries: [e], text: `할 일 「${t.title}」로 생긴 일지가 어느 사안에도 이어져 있지 않습니다. 이어진 사안이 있으면 선택하세요.` });
     }
   return out.filter((x) => !(wl.dismissed ?? []).includes(`tidy:${x.id}`));
 }

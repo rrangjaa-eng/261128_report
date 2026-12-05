@@ -21,7 +21,7 @@ describe("1. 한 줄 정기 업무", () => {
     expect(items.every((x) => x.sec === "1")).toBe(true);   // 성과·이슈 칸을 억지로 만들지 않음
   });
   it("한 일이 비면 저장 안 됨", () => {
-    expect(entryProblems({ date: "2026-11-30", area: "기타", text: " ", qty: [] })).toContain("오늘 한 일을 적으세요.");
+    expect(entryProblems({ date: "2026-11-30", area: "기타", text: " ", qty: [] })).toContain("오늘 한 일을 입력하세요.");
   });
 });
 

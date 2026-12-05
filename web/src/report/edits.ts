@@ -20,7 +20,7 @@ export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
     { field: "project", label: "프로젝트", type: "project" }, { field: "what", label: "내용", type: "text" },
     { field: "amount", label: "금액", type: "won" }, { field: "drop", label: "이번 보고에서 빼기", type: "bool" }] },
   payg: { title: "금요일 출금(같은 항목 묶음)", fields: [
-    { field: "name", label: "이름(거래처 칸)", type: "text" }, { field: "what", label: "내용", type: "text" }] },
+    { field: "name", label: "이름(거래처 항목)", type: "text" }, { field: "what", label: "내용", type: "text" }] },
   req: { title: "금요일 출금(자금계획에 없던 요청)", fields: [
     { field: "project", label: "프로젝트", type: "project" }, { field: "what", label: "내용", type: "text" },
     { field: "amount", label: "금액", type: "won" }] },
@@ -30,7 +30,7 @@ export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
   proj: { title: "프로젝트", fields: [
     { field: "name", label: "이름", type: "text" }, { field: "teamId", label: "팀", type: "team" },
     { field: "planRevenue", label: "계약 금액", type: "won" }, { field: "planCost", label: "실행가(원가 예산)", type: "won" },
-    { field: "done", label: "끝남", type: "bool" }] },
+    { field: "done", label: "완료", type: "bool" }] },
 };
 
 /** 글자 칸은 줄바꿈·겹친 빈칸을 한 칸으로(입력 칸이 줄바꿈을 못 담아, 안 고쳤는데 고친 것으로 잡히지 않게). */

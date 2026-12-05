@@ -28,7 +28,7 @@ describe("내년 예산 — 팀별", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: {}, targets: { [`${teamId("02")}:rate`]: 30 } });
     expect(p.teams[0]).toMatchObject({ rate: 0.3, rateFrom: "올해 실적" });
     expect(p.teams[1]).toMatchObject({ rate: 0.3, rateFrom: "팀 목표 수익률", gp: 1800 });
-    expect(p.missing.join()).toContain("성장률을 넣지 않은 팀 2곳");
+    expect(p.missing.join()).toContain("성장률을 반영하지 않은 팀 2곳");
   });
   it("급여·그 밖의 판관비: 1년으로 늘려 인상률·물가를 곱하고, 프로젝트 코드 붙은 판관비는 두 번 세지 않는다", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_raise: 10, bg_inflation: 100 } });

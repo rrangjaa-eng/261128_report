@@ -23,7 +23,7 @@ export function lawModel(year: number, store: WatchStore | undefined, rows?: Wat
   const out: LawRow[] = RULE_KEYS.map((key) => {
     const r = rule(key, year), article = articleLabel(ruleRef(key)), it = store?.items[article];
     const watch = failed.has(article) ? `조문을 못 받음: ${failed.get(article)}`
-      : !it ? "조문을 아직 받지 않음"
+      : !it ? "조문을 아직 미수령"
       : `${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)} · ${it.tmiss?.[key] ? `표의 값 일부가 법률·시행령·시행규칙에 안 보임` : it.miss[key] ? `지금 값이 법률·시행령·시행규칙에 안 보임(조문 숫자 ${it.nums})` : it.changedAt ? `${iso(it.changedAt)}에 글이 바뀐 것을 봄` : it.where?.[key] ? `${ruleKind(key) === "표" ? "표의 값이 있는 곳" : "지금 값이 있는 곳"}: ${it.where[key]}` : ruleKind(key) === "표" ? (it.tmiss === undefined ? "표의 값은 아직 조문과 대조하지 않음" : "글이 그대로임") : "지금 값이 조문에 있음"}${it.deleg === undefined ? " · 시행령은 아직 보지 않음" : it.deleg.length ? ` · 함께 본 시행령·시행규칙: ${it.deleg.slice(0, 6).join(", ")}${it.deleg.length > 6 ? ` 외 ${it.deleg.length - 6}개` : ""}` : ""}`;
     return { key, label: ruleLabel(key), shown: showRule(key, r.value), value: r.value, kind: ruleKind(key), status: r.status, note: r.note, article, watch };
   });
@@ -35,7 +35,7 @@ export function lawModel(year: number, store: WatchStore | undefined, rows?: Wat
 }
 
 const WORDS: [string, string][] = [
-  ["세법 기준", "세금 계산에 쓰는 세율·한도 같은 숫자입니다. 법이 바뀌면 이 숫자도 바뀝니다."],
+  ["세법 기준", "세금 계산에 사용하는 세율·한도 같은 숫자입니다. 법이 바뀌면 이 숫자도 바뀝니다."],
   ["조문", "법의 한 조. 예: 법인세법 제55조에 법인세율이 적혀 있습니다."],
   ["시행일", "바뀐 법이 실제로 적용되기 시작하는 날."],
   ["자료확인", "법령 글이나 고시 같은 공개 자료로 확인한 값. 세무사 확인 전입니다."],
@@ -61,12 +61,12 @@ function bracketRow(hi: string, rate: string, label: string, last = false): stri
     : `<tr><td>${wonIn("data-hi", hi, `${label} 구간 상한`)} 원까지</td><td>${pctIn("data-rate", rate, `${label} 구간 세율`)} %</td><td><button type="button" class="law-del" data-br-del>빼기</button></td></tr>`;
 }
 function valueInput(r: LawRow): string {
-  if (r.kind === "표") return `<span class="meta">표는 코드에 들어 있어 값은 고치지 않고 확인만 합니다.</span>`;
+  if (r.kind === "표") return `<span class="meta">표는 코드에 들어 있어 값은 수정하지 않고 확인만 합니다.</span>`;
   if (r.kind === "원") return `<span class="law-num" data-rv="${r.key}" data-kind="원">${wonIn("data-n", won(Number(r.value)), `${r.label} 금액`)} 원</span>`;
   if (r.kind === "비율") return `<span class="law-num" data-rv="${r.key}" data-kind="비율">${pctIn("data-n", pctNum(Number(r.value)), `${r.label} 비율`)} %</span>`;
   const rows = (r.value as [number, number][]).map(([hi, rate]) => bracketRow(won(hi), pctNum(rate), r.label, !Number.isFinite(hi))).join("");
   return `<div data-rv="${r.key}" data-kind="구간"><table class="law-br"><thead><tr><th>과세표준</th><th>세율</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-<button type="button" class="law-add" data-br-add>구간 한 줄 더하기</button></div>`;
+<button type="button" class="law-add" data-br-add>구간 한 행 추가</button></div>`;
 }
 
 function item(r: LawRow): string {
@@ -74,7 +74,7 @@ function item(r: LawRow): string {
   const input = valueInput(r);
   return `<li class="law-item"><label class="item-head"><input type="checkbox" data-rk="${r.key}"><span class="tag ${cls}">${r.status}</span><b>${esc(r.label)}</b></label>
 <p class="law-shown">${esc(r.shown)}</p>
-<details class="lines more" data-key="law-${r.key}"><summary>${esc(r.article)} · 근거 보기 · 값 고치기</summary><div class="law-val">${input}</div><p class="meta">${esc(r.watch)}${r.note ? ` · ${esc(r.note)}` : ""}</p></details></li>`;
+<details class="lines more" data-key="law-${r.key}"><summary>${esc(r.article)} · 근거 보기 · 값 수정</summary><div class="law-val">${input}</div><p class="meta">${esc(r.watch)}${r.note ? ` · ${esc(r.note)}` : ""}</p></details></li>`;
 }
 
 type CreditRow = LawModel["credits"][number];
@@ -96,7 +96,7 @@ export function renderLaw(m: LawModel, busy = ""): string {
   const credNeed = cNeed.length;
   const why2 = [why, credNeed ? `조문에 금액이 안 보이는 감면·공제 ${credNeed}개` : ""].filter(Boolean).join(", ");
   const head = m.needs || credNeed
-    ? `<p><b>${m.year}년 세법 기준 ${m.rows.length}개 가운데 ${m.needs}개${credNeed ? `와 감면·공제 ${credNeed}개` : ""}를 확인해야 합니다.</b></p><p class="meta">까닭: ${esc(why2)}.</p>`
+    ? `<p><b>${m.year}년 세법 기준 ${m.rows.length}개 가운데 ${m.needs}개${credNeed ? `와 감면·공제 ${credNeed}개` : ""}를 확인해야 합니다.</b></p><p class="meta">사유: ${esc(why2)}.</p>`
     : `<p><b>${m.year}년 세법 기준 ${m.rows.length}개를 모두 확인했습니다.</b></p>`;
   const form = `<h3 id="c-lawvals">값 확인하고 저장</h3>
 <form class="closing-form law-form">
@@ -104,7 +104,7 @@ ${need.length + cNeed.length ? `<h4>확인 필요 ${need.length + cNeed.length}�
 <details class="lines" data-key="law-rest"><summary>확인된 것 ${rest.length + cDone.length}개</summary><ul class="items">${rest.map(item).join("")}${cDone.map(creditItem).join("")}</ul></details>
 <h4>체크한 항목 확인함으로 저장</h4>
 <label class="q"><span class="q-label">누구에게 확인했나요?</span><select data-law-by><option value="세무사">세무사</option><option value="자료">조문·고시 같은 자료</option></select></label>
-<label class="q"><span class="q-label">확인한 곳</span><input data-law-src type="text" placeholder="예: ○○세무회계, 국세청 고시"></label>
+<label class="q"><span class="q-label">확인처</span><input data-law-src type="text" placeholder="예: ○○세무회계, 국세청 고시"></label>
 <label class="q"><span class="q-label">확인한 사람</span><input data-law-who type="text"></label>
 <label class="q"><span class="q-label">시행일(아는 경우만)</span><input data-law-eff type="date"></label>
 <label class="q"><span class="q-label">메모(선택)</span><input data-law-memo type="text" placeholder="예: 시행령 제26조의8 별표 금액과 같음, 2026-12-02 전화 확인"></label>
@@ -112,17 +112,17 @@ ${need.length + cNeed.length ? `<h4>확인 필요 ${need.length + cNeed.length}�
   return `<h3 id="c-law">세법 기준 확인</h3>
 ${head}
 <h4>할 일과 효과</h4>
-<ul class="notes"><li>「확인 필요」 값을 세무사에게 물어, 맞으면 체크만 하고 다르면 값을 고쳐 넣은 뒤 저장합니다. 저장한 값은 바로 모든 세금 계산에 쓰입니다.</li>
-<li>확인하기 전에도 계산은 지금 값으로 하고, 그 값을 쓴 곳에 「확인 필요」라고 적습니다.</li>
-<li>조문이 바뀌어도 값을 스스로 바꾸지 않습니다. 여기서 확인한 값만 씁니다.</li></ul>
+<ul class="notes"><li>「확인 필요」 값을 세무사에게 물어, 맞으면 체크만 하고 다르면 값을 수정해 반영한 뒤 저장합니다. 저장한 값은 바로 모든 세금 계산에 쓰입니다.</li>
+<li>확인하기 전에도 계산은 지금 값으로 하고, 그 값을 사용한 곳에 「확인 필요」라고 적습니다.</li>
+<li>조문이 바뀌어도 값을 스스로 바꾸지 않습니다. 여기서 확인한 값만 사용합니다.</li></ul>
 <p><button type="button" class="tool-btn" data-law-all${busy ? " disabled" : ""}>지금 전부 확인</button> <span class="meta" data-law-all-msg>${esc(busy || m.last)}</span></p>
-<p class="meta">국가법령정보센터에서 조문 ${m.articles}개와, 그 조문을 번호로 부르는 시행령·시행규칙 조문을 함께 받아 지난번 글과 견주고, 금액·비율에 지금 값이 있는지 봅니다. 오늘 시행 중인 최신 판을 받습니다. 1월과 7월에 사이트를 처음 열 때, 그리고 결산하는 해의 값이 비어 있을 때 스스로 합니다. 보내는 것은 법령 이름과 조문 번호뿐입니다.</p>
+<p class="meta">국가법령정보센터에서 조문 ${m.articles}개와, 그 조문을 번호로 부르는 시행령·시행규칙 조문을 함께 받아 지난번 글과 비교하고, 금액·비율에 지금 값이 있는지 봅니다. 오늘 시행 중인 최신 판을 받습니다. 1월과 7월에 사이트를 처음 열 때, 그리고 결산하는 해의 값이 비어 있을 때 스스로 합니다. 보내는 것은 법령 이름과 조문 번호뿐입니다.</p>
 ${m.fails.length ? `<details class="lines" data-key="law-fails" open><summary>못 받은 조문 ${m.fails.length}개와 이유</summary><ul class="notes">${m.fails.map((f) => `<li class="meta">${esc(f)}</li>`).join("")}</ul></details>` : ""}
-<details class="lines" data-key="law-words"><summary>쉬운 뜻 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="law-words"><summary>용어 설명 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="law-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>
 ${form}
 ${m.credits.length ? `<h3 id="c-lawcredits">감면·공제 조문 대조</h3>
-<p class="meta">법인세 감면·공제 ${m.credits.length}개는 근거 조문과 그 시행령·시행규칙을 받아 계산에 쓰는 비율·금액이 어디에 있는지 견줍니다. 어디에도 없으면 세무사와 확인한 뒤 위 「값 확인하고 저장」에서 근거와 함께 저장하세요. ${m.credits.some((c) => !c.ok) ? `<b>대조하지 못한 ${m.credits.filter((c) => !c.ok).length}개는 법인세 예상에 스스로 넣지 않습니다.</b>` : "모두 대조했습니다."}</p>
+<p class="meta">법인세 감면·공제 ${m.credits.length}개는 근거 조문과 그 시행령·시행규칙을 받아 계산에 사용하는 비율·금액이 어디에 있는지 비교합니다. 어디에도 없으면 세무사와 확인한 뒤 위 「값 확인하고 저장」에서 근거와 함께 저장하세요. ${m.credits.some((c) => !c.ok) ? `<b>대조하지 못한 ${m.credits.filter((c) => !c.ok).length}개는 법인세 예상에 스스로 반영하지 않습니다.</b>` : "모두 대조했습니다."}</p>
 <details class="lines" data-key="law-credits"${m.credits.some((c) => !c.ok) ? " open" : ""}><summary>감면·공제 ${m.credits.length}개 대조 결과</summary><ul class="items">${m.credits.map((c) =>
     `<li class="law-item"><span class="tag ${c.ok ? "is-in" : "is-check"}">${c.confirmed ? "확인함(근거)" : c.ok ? "대조함" : "확인 필요"}</span> <b>${esc(c.name)}</b><p class="meta">${esc(c.text)}</p></li>`).join("")}</ul></details>` : ""}`;
 }

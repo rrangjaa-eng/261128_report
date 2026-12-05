@@ -113,7 +113,7 @@ describe("맞추기 규칙 점검(2026-12-02)", () => {
     expect(r).toMatchObject({ coveredFrom: null, unplanned: [], items: [] });
     const c = reconcileCheck({ matched: [], requestsNotInPlan: [], ambiguous: [], planNotInRequests: [], candidates: {}, amountDiff: {} }, { unpaid: [] }, r);
     expect(c.status).toBe("ok");
-    expect(c.detail).toMatch(/입출금이 끝난 줄을 목록에서 지우므로/);
+    expect(c.detail).toMatch(/입출금이 완료된 행을 목록에/);
   });
   it("이미 끝난 입출금은 「계획에 없던 것」으로 알리지 않는다(자금계획은 끝난 줄을 지움)", () => {
     const r = planVsActual(plan, lines, "20261101", "20261130");

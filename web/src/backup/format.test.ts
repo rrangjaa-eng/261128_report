@@ -72,7 +72,7 @@ describe("백업 파일", () => {
   });
   it("안에 든 것: 자료 이름과 줄 수만(금액은 없음)", () => {
     const lines = describeBackup(makeBackup({ extension: ext, uploads: up, now }));
-    expect(lines).toEqual(["확장: 위하고 분개장 2줄", "올린 파일: 위하고 분개장(엑셀) 1줄"]);
+    expect(lines).toEqual(["확장: 위하고 분개장 2행", "올린 파일: 위하고 분개장(엑셀) 1행"]);
     expect(lines.join(" ")).not.toContain("100");
   });
   it("비어 있으면 그렇다고 알린다", () => {

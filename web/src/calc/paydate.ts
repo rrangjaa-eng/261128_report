@@ -23,7 +23,7 @@ export function fixPaymentDate(row: RawRow, byUser?: string): { row: RawRow; fix
     // 본인이 넣은 날짜가 가장 우선. 지급예정일 칸이 있으면 계산이 그 칸을 먼저 읽으므로 함께 맞춘다.
     const raw = str(row.지급예정일) || str(row.지급요청일);
     out = { ...row, 지급요청일: dot(byUser), ...(str(row.지급예정일) ? { 지급예정일: dot(byUser) } : {}) };
-    return { row: out, fixes: [{ no: str(row.번호), field: "지급요청일", raw, fixed: dot(byUser), reg: reg ? dot(reg) : "", why: "직접 넣음", user: true }] };
+    return { row: out, fixes: [{ no: str(row.번호), field: "지급요청일", raw, fixed: dot(byUser), reg: reg ? dot(reg) : "", why: "직접 반영", user: true }] };
   }
   for (const field of ["지급예정일", "지급요청일"]) {
     const raw = str(row[field]);

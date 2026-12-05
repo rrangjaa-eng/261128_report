@@ -67,7 +67,7 @@ describe("예전 목록에 같은 코드가 둘 이상일 때", () => {
     const chk = applyOldProjects(res, rows, cur, lines, []);
     expect(res.projects.find((r) => r.code === "129")).toMatchObject({ name: "나", plan: { quote: 11_000_000, budget: 10_000_000 } });
     expect(chk.status).toBe("ok");
-    expect(chk.detail).toContain("계산서 금액 = 장부 매출인 줄로 이음 129");
+    expect(chk.detail).toContain("계산서 금액 = 장부 매출인 행으로 이음 129");
   });
   it("금액이 같은 줄이 없거나 둘이면 붙이지 않는다", () => {
     const lines = [L("20260115", "41200", 0, 777, "129")];

@@ -107,7 +107,7 @@ describe("받아 온 돈·줄어든 세금·비용(사용자 질문 2026-11-30)"
   });
   it("확정은 근거 번호가 있어야, 금액엔 상태가 있어야", () => {
     expect(entryProblems({ date: "2099-01-01", area: "기타", text: "x", qty: [], detail: { impact: { type: "세금·비용을 줄임", amount: 1, basis: "신고서", status: "확정" } } })).toContain("확정 금액은 근거 번호(입금 전표·세금 신고 등)를 함께 넣으세요.");
-    expect(entryProblems({ date: "2099-01-01", area: "기타", text: "x", qty: [], detail: { impact: { type: "돈을 받아 옴", amount: 1, basis: "통보서" } } })).toContain("금액이 결정인지 확정인지 고르세요.");
+    expect(entryProblems({ date: "2099-01-01", area: "기타", text: "x", qty: [], detail: { impact: { type: "돈을 받아 옴", amount: 1, basis: "통보서" } } })).toContain("금액이 결정인지 확정인지 선택하세요.");
   });
   it("「절감」은 줄어든 세금·비용의 확정 금액에서만 점검을 통과", () => {
     const mk2 = (status: "결정" | "확정") => ({ ...emptyWorklog(), entries: [E({ id: "z", date: "2099-05-02", kind: "개선", text: "연구소 인증", detail: { result: "인증 취득", resultDate: "2099-05-02", impact: { type: "세금·비용을 줄임", amount: 5_000_000, status, basis: "신고서" }, evidence: [{ label: "", url: "", key: { kind: "세금 신고", id: "2099-1기" } }] } })] }) as Worklog;

@@ -49,7 +49,7 @@ export function headcountOf(o: {
   const froms = [...new Set(months.map((x) => x.from))];
   return {
     year: o.year, months, avg: months.reduce((n, x) => n + x.n, 0) / months.length, excluded: ex.size + other,
-    from: froms.map((f) => (f === "장부" ? "장부 급여 전표의 사원 코드" : "위하고 급여 화면의 달별 인원")).join(" + "),
+    from: froms.map((f) => (f === "장부" ? "장부 급여 전표의 사원 코드" : "위하고 급여 화면의 월별 인원")).join(" + "),
   };
 }
 
@@ -88,7 +88,7 @@ export function hireCredit(o: { year: number; zone: Zone; now: number; prev: num
     const youth = Math.min(Math.max(youthIn ?? 0, 0), people), base = people - youth;
     const a = Math.round(base * perHead(o.zone, cohort, nth, false) + youth * perHead(o.zone, cohort, nth, true));
     lines.push({ cohort, nth, people, youth, amount: a,
-      text: `${cohort}년에 늘어난 ${people.toFixed(2)}명(${nth}년차)${youth ? ` = 청년 등 ${youth.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, true))} + 그 밖 ${base.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, false))}` : ` × ${W(perHead(o.zone, cohort, nth, false))}`} = ${W(a)}` });
+      text: `${cohort}년에 늘어난 ${people.toFixed(2)}명(${nth}년차)${youth ? ` = 청년 등 ${youth.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, true))} + 기타 ${base.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, false))}` : ` × ${W(perHead(o.zone, cohort, nth, false))}`} = ${W(a)}` });
   };
   add(o.year, 1, o.now - o.prev, o.youthNow);
   const kept = o.now >= o.prev - 1e-9;

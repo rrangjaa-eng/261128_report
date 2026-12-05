@@ -30,22 +30,22 @@ export function renderSummary(x: SummaryIn): string {
   const all = x.gap?.rows ?? [], rows = gapRows(x.gap);
   const ip = all.reduce((s, r) => s + r.iProfit, 0), bp = all.reduce((s, r) => s + r.bProfit, 0);
   const causes = [...(x.gap?.summary ?? [])].filter((c) => c.n > 0 && !c.key.startsWith("out_")).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
-  const gapHtml = !x.gap ? `<p class="meta">분개장과 인트라넷 프로젝트 목록을 모으면 나옵니다.</p>`
-    : `<div class="tw"><table class="today-tbl sum-gap"><thead><tr><th>번호</th><th>프로젝트</th><th class="n">인트라넷 이익</th><th class="n">장부 이익</th><th class="n">차이</th><th>가장 큰 까닭</th></tr></thead><tbody>${
+  const gapHtml = !x.gap ? `<p class="meta">분개장과 인트라넷 프로젝트 목록을 수집하면 나옵니다.</p>`
+    : `<div class="tw"><table class="today-tbl sum-gap"><thead><tr><th>번호</th><th>프로젝트</th><th class="n">인트라넷 이익</th><th class="n">장부 이익</th><th class="n">차이</th><th>가장 큰 사유</th></tr></thead><tbody>${
       rows.map((r) => `<tr><td>${esc(r.code)}</td><td class="sum-name"><a href="#own/gap-${esc(encodeURIComponent(r.id))}">${esc(r.name)}</a></td><td class="n">${won(r.iProfit)}</td><td class="n">${won(r.bProfit)}</td><td class="n"><b>${sg(r.diff)}</b></td><td class="sum-mut">${esc(r.why)}</td></tr>`).join("")
       || `<tr><td colspan="6" class="meta">장부와 인트라넷 이익이 다른 프로젝트가 없습니다.</td></tr>`}</tbody></table></div>
 <div class="sum-foot"><div class="sum-line"><span>인트라넷 이익 <b>${won(ip)}</b></span><span>장부 이익 <b>${won(bp)}</b></span><span>차이 <b>${sg(bp - ip)}</b></span><span class="sum-unit">단위: 원 · 차이 큰 순</span></div>
-${causes.length ? `<div class="sum-line sum-why"><span>까닭</span>${causes.map((c) => `<span>${esc(c.name)} <b>${sg(c.amount)}</b> · ${c.n}개</span>`).join("")}</div>` : ""}</div>`;
+${causes.length ? `<div class="sum-line sum-why"><span>사유</span>${causes.map((c) => `<span>${esc(c.name)} <b>${sg(c.amount)}</b> · ${c.n}개</span>`).join("")}</div>` : ""}</div>`;
   const reps = x.reports.filter((r) => r.open.startsWith("#report/"));
   const repHtml = reps.length ? `<table class="sum-kv"><tbody>${reps.map((r) => `<tr><td><b>${esc(r.kind.replace(/^대표 | 보고$/g, ""))}</b> <span class="sum-mut">${esc(r.period)}</span></td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span> <a class="btn sm" href="${esc(r.open)}">열기</a></td></tr>`).join("")}</tbody></table>`
-    : `<p class="meta">분개장을 모으면 만듭니다.</p>`;
+    : `<p class="meta">분개장을 수집하면 만듭니다.</p>`;
   const t = x.tax;
   const pay = (n: number | null) => (n == null ? "모름" : won(n));
-  const taxHtml = t ? `<table class="sum-kv"><tbody><tr><td>세금 계산용 세전이익 <span class="sum-mut">결산 조정 포함 · 지금까지 / 연말 어림</span></td><td>${won(t.nowPretax)} / ${won(t.yearPretax)}</td></tr>
-<tr><td>추가 납부 <span class="sum-mut">지금까지</span></td><td><b>${pay(t.nowPay)}</b></td></tr><tr><td>추가 납부 <span class="sum-mut">연말 어림</span></td><td><b>${pay(t.yearPay)}</b></td></tr>
-${t.lawNeeds ? `<tr><td>세법 기준 확인 필요</td><td><a class="sum-bad" href="#closing/law">${t.lawNeeds}개</a></td></tr>` : ""}</tbody></table>` : `<p class="meta">분개장·시산표를 모으면 나옵니다.</p>`;
+  const taxHtml = t ? `<table class="sum-kv"><tbody><tr><td>세금 계산용 세전이익 <span class="sum-mut">결산 조정 포함 · 지금까지 / 연말 추정</span></td><td>${won(t.nowPretax)} / ${won(t.yearPretax)}</td></tr>
+<tr><td>추가 납부 <span class="sum-mut">지금까지</span></td><td><b>${pay(t.nowPay)}</b></td></tr><tr><td>추가 납부 <span class="sum-mut">연말 추정</span></td><td><b>${pay(t.yearPay)}</b></td></tr>
+${t.lawNeeds ? `<tr><td>세법 기준 확인 필요</td><td><a class="sum-bad" href="#closing/law">${t.lawNeeds}개</a></td></tr>` : ""}</tbody></table>` : `<p class="meta">분개장·시산표를 수집하면 나옵니다.</p>`;
   const w = x.week;
-  const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 / 출금 <span class="sum-mut">확정${w.expIn || w.expOut ? ` · 예상 +${won(w.expIn)} / −${won(w.expOut)}` : ""}</span></td><td>${won(w.in)} / ${won(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">확정 · 지금 ${won(w.opening)}</span></td><td><b>${won(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 모으면 나옵니다.</td></tr>`}
+  const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 / 출금 <span class="sum-mut">확정${w.expIn || w.expOut ? ` · 예상 +${won(w.expIn)} / −${won(w.expOut)}` : ""}</span></td><td>${won(w.in)} / ${won(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">확정 · 지금 ${won(w.opening)}</span></td><td><b>${won(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 수집하면 나옵니다.</td></tr>`}
 <tr><td>승인 전 지급 요청 <span class="sum-mut">4주 안</span></td><td>${x.req.n ? `${x.req.n}건 · ${won(x.req.amount)}` : "없음"}</td></tr>
 <tr><td>할 일 <span class="sum-mut">미처리</span></td><td><a href="#today/todo">${x.todo}건</a></td></tr></tbody></table>`;
   return `<div class="sum-grid" data-fit-root><section class="sum-main">${head("프로젝트별 장부·인트라넷 차이", x.gap ? `${all.length}개 중 ${rows.length}개 다름` : "", "#results/proj", "전부 보기")}${gapHtml}</section>
@@ -74,11 +74,11 @@ export function mountSummary(el: HTMLElement) {
     const pages = Math.ceil(rows.length / per);
     page = Math.min(page, pages - 1);
     const nav = document.createElement("nav");
-    nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "쪽");
+    nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "페이지");
     nav.innerHTML = `<button type="button" class="tool-btn" data-sp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-sp="1">다음 ›</button>`;
     const draw = () => {
       rows.forEach((r, i) => { r.style.display = Math.floor(i / per) === page ? "" : "none"; });
-      nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${pages}쪽 · ${rows.length.toLocaleString("ko-KR")}개`;
+      nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${pages}페이지 · ${rows.length.toLocaleString("ko-KR")}개`;
       nav.querySelectorAll<HTMLButtonElement>("[data-sp]").forEach((b) => { b.disabled = b.dataset.sp === "-1" ? page === 0 : page >= pages - 1; });
     };
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-sp]"); if (!b) return; page = Math.min(pages - 1, Math.max(0, page + Number(b.dataset.sp))); draw(); });

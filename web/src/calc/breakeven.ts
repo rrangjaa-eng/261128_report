@@ -50,18 +50,18 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
   const avgRevenue = doneYr.length ? doneYr.reduce((s, m) => s + m.revenue, 0) / doneYr.length : null;
   const sgaAvg = used.length ? used.reduce((s, u) => s + u.sga, 0) / used.length : null;
   let reason: string | null = null;
-  if (used.length < 3) reason = `장부가 다 들어온 달이 ${used.length}개뿐이라 최근 3개월 판관비를 낼 수 없습니다.`;
-  else if (gm === null) reason = `${year}년 장부 매출이 없어 매출총이익률을 낼 수 없습니다.`;
+  if (used.length < 3) reason = `장부가 다 들어온 달이 ${used.length}개뿐이라 최근 3개월 판관비를 산출할 수 없습니다.`;
+  else if (gm === null) reason = `${year}년 장부 매출이 없어 매출총이익률을 산출할 수 없습니다.`;
   else if (gm <= 0) reason = `${year}년 매출총이익률이 ${pc(gm)}(0 이하)라 판관비를 덮을 수 없습니다.`;
   const amount = reason ? null : Math.round(sgaAvg! / gm!);
   const gap = amount !== null && avgRevenue !== null ? Math.round(avgRevenue - amount) : null;
   const usedTxt = used.length ? used.map((u) => `${+u.month.slice(5, 7)}월 ${won(u.sga)}원`).join(", ") : "없음";
   const how = `달 손익분기 매출 = 최근 3개월 판관비 달 평균 ÷ ${year}년 매출총이익률. `
     + `매출총이익률 = (${year}년 매출 − 매출원가) ÷ 매출 = (${won(revenue)} − ${won(cost)}) ÷ ${won(revenue)}${gm === null ? "" : ` = ${pc(gm)}`}. `
-    + `쓴 3개월(장부가 다 들어온 최근 달; 이번 달·전월은 전표가 덜 들어와 잠정이라 뺐습니다): ${usedTxt}${sgaAvg === null ? "" : ` → 평균 ${won(sgaAvg)}원`}. `
-    + `올해 달 평균 매출은 장부가 다 들어온 ${doneYr.length}개월 평균. 감가상각은 장부 금액 그대로 원가·판관비에 들어 있습니다. 영업외 손익(이자 등)·세금은 넣지 않았습니다. 본인 확인용이며 대표 보고에는 넣지 않습니다.`;
+    + `사용한 3개월(장부가 다 들어온 최근 달; 당월·전월은 전표가 덜 들어와 잠정이라 제외했습니다): ${usedTxt}${sgaAvg === null ? "" : ` → 평균 ${won(sgaAvg)}원`}. `
+    + `올해 달 평균 매출은 장부가 다 들어온 ${doneYr.length}개월 평균. 감가상각은 장부 금액 그대로 원가·판관비에 들어 있습니다. 영업외 손익(이자 등)·세금은 반영하지 않았습니다. 본인 확인용이며 대표 보고에는 반영하지 않습니다.`;
   return { amount, reason, used, sgaAvg, grossMargin: gm, ytd: { revenue, cost, months: yr.length }, avgRevenue, gap, how,
-    plain: "이 매출을 넘어야 판관비(월급·임대료 같은 고정 비용)를 내고도 남습니다. 그보다 적으면 그 달은 손해입니다." };
+    plain: "이 매출을 넘어야 판관비(월급·임대료 같은 고정 비용)를 내고도 남습니다. 그보다 입력하면 그 달은 손실입니다." };
 }
 
 /** 화면 HTML(본인 화면용). */
@@ -73,7 +73,7 @@ export function renderBreakeven(b: Breakeven): string {
   const gap = b.gap === null ? "–" : b.gap >= 0 ? `${won(b.gap)}원 위` : `${won(-b.gap)}원 아래`;
   const rows = b.used.map((u) => `<tr><td>${+u.month.slice(5, 7)}월</td><td class="n">${won(u.sga)}</td></tr>`).join("");
   return `<h3>손익분기 매출 (본인용)</h3>${head}<p class="meta">${esc(b.plain)}</p>`
-    + `<table><thead><tr><th>쓴 달</th><th class="n">판관비</th></tr></thead><tbody>${rows}</tbody>`
+    + `<table><thead><tr><th>사용한 달</th><th class="n">판관비</th></tr></thead><tbody>${rows}</tbody>`
     + `<tfoot><tr class="sum"><th>달 평균</th><td class="n">${n(b.sgaAvg === null ? null : Math.round(b.sgaAvg))}</td></tr></tfoot></table>`
     + `<table><tbody><tr><th>올해 매출총이익률</th><td class="n">${b.grossMargin === null ? "–" : pc(b.grossMargin)}</td></tr>`
     + `<tr><th>올해 달 평균 매출</th><td class="n">${n(b.avgRevenue === null ? null : Math.round(b.avgRevenue))}</td></tr>`

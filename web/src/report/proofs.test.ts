@@ -10,12 +10,12 @@ describe("주 서랍: 확정 묶음 먼저, 어림은 접기(2026-12-04 제안�
   ];
   it("확정 묶음과 소계, 어림 묶음은 접힌 details 와 소계. 줄에는 꼬리말 없음", () => {
     const h = weekGroups(rows, "<b>1,000원</b>");
-    expect(h).toContain("확정 <small>잔액에 넣음 · 2줄</small>");
+    expect(h).toContain("확정 <small>잔액에 반영 · 2행</small>");
     expect(h).toContain("소계");
     expect(h).toContain("+200원");   // 확정 500 − 300
-    expect(h).toMatch(/<details class="wk-rough"><summary>어림 <small>잔액에 안 넣음 · 2줄 · −100원<\/small><\/summary>/);
-    expect(h).not.toContain("(잔액에 넣음)");
-    expect(h.indexOf("확정")).toBeLessThan(h.indexOf("어림"));
+    expect(h).toMatch(/<details class="wk-rough"><summary>추정 <small>잔액 미반영 · 2행 · −100원<\/small><\/summary>/);
+    expect(h).not.toContain("(잔액에 반영)");
+    expect(h.indexOf("확정")).toBeLessThan(h.indexOf("추정"));
     expect(h).toContain("주말 잔액");
   });
   it("어림이 없으면 접기도 없음", () => {
@@ -33,9 +33,9 @@ describe("cashLine 자금 핵심 한 줄", () => {
     expect(h).toContain("700");
     expect(h).toContain('href="#own/fw-low"');
   });
-  it("최소 보유현금이 없으면 여유를 빼고, 모자라면 「모자람」", () => {
+  it("최소 보유현금이 없으면 여유를 빼고, 모자라면 「부족」", () => {
     expect(cashLine({ date: "2026-12-18", balance: 5000 }, 0, 0, "2026-12-11")).not.toContain("여유");
-    expect(cashLine({ date: "2026-12-18", balance: 1000 }, 2000, 0, "2026-12-11")).toContain("모자람");
+    expect(cashLine({ date: "2026-12-18", balance: 1000 }, 2000, 0, "2026-12-11")).toContain("부족");
   });
 });
 

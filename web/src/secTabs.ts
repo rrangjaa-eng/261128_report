@@ -129,7 +129,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
   };
   let per = per0;
   const nav = document.createElement("nav");
-  nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "쪽");
+  nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "페이지");
   nav.innerHTML = `<button type="button" class="tool-btn" data-tp="-1">‹ 이전</button><span class="ft-pn"></span><button type="button" class="tool-btn" data-tp="1">다음 ›</button>`;
   // first = 지금 쪽의 첫 줄 번호. 쪽 크기가 바뀌어도(화면 맞춤) 이 줄이 든 쪽을 보인다. 쪽을 넘길 때만 바뀐다.
   let page = 0, first = 0;
@@ -143,7 +143,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
     if (key) keptPage.set(key, { first, per });
     rows.forEach((r, i) => { const on = Math.floor(i / per) === page; r.style.display = on ? "" : "none"; tails?.get(r)?.forEach((t) => { t.style.display = on ? "" : "none"; }); });
     nav.hidden = pages <= 1;
-    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${pages}쪽 · ${rows.length.toLocaleString("ko-KR")}줄`;
+    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${pages}페이지 · ${rows.length.toLocaleString("ko-KR")}행`;
     nav.querySelectorAll<HTMLButtonElement>("[data-tp]").forEach((b) => { b.disabled = b.dataset.tp === "-1" ? page === 0 : page >= pages - 1; });
   };
   const setPer = (n: number) => { if (n !== per) { per = n; draw(); } };

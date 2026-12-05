@@ -149,7 +149,7 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
   let check: CheckResult;
   if (Math.abs(sum - accountBalance) > EPS) check = { id, title, status: "fail", detail: `거래처 합(${sum})이 외상매출금 잔액(${accountBalance})과 다릅니다.` };
   else if (lastYearUnknown < -EPS) check = { id, title, status: "fail", detail: `작년 잔액보다 ${-lastYearUnknown} 더 회수된 것으로 나옵니다. 거래처 칸이나 계정 분류를 확인해야 합니다.` };
-  else check = { id, title, status: "ok", detail: `거래처 ${trades.length}곳 합과 작년 잔액(거래처 모름)을 더하면 외상매출금 잔액과 같습니다.` };
+  else check = { id, title, status: "ok", detail: `거래처 ${trades.length}곳 합과 작년 잔액(거래처 미확인)을 더하면 외상매출금 잔액과 같습니다.` };
   return { trades, lastYearUnknown, accountBalance, check };
 }
 

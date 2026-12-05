@@ -47,7 +47,7 @@ export function tradeCodeCheck(payments: RawRow[], idx: TradeIndex): CheckResult
     if (r.status === "ok") ok++;
     else rows.push({ name, result: r.status === "ambiguous" ? "코드 여럿" : "장부·자금계획에 없음", codes: r.status === "ambiguous" ? r.codes.join(", ") : "" });
   }
-  const id = "trade-codes", title = "지급 요청 거래처 코드 찾기";
+  const id = "trade-codes", title = "지급 요청 거래처 코드 검색";
   if (!names.length) return { id, title, status: "unknown", detail: "지급 요청이 없습니다." };
   const detail = `지급 요청 거래처 ${names.length}곳 중 ${ok}곳의 위하고 거래처코드를 찾았습니다(${Math.round((ok / names.length) * 100)}%).`;
   return rows.length ? { id, title, status: "unknown", detail: detail + " 나머지는 이름으로 정하지 않고 확인 필요로 둡니다.", rows } : { id, title, status: "ok", detail };

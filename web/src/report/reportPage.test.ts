@@ -82,7 +82,7 @@ describe("지난 보고 보기(사용자 2026-12-01)", () => {
   });
   it("연간: 작년 분개장이 있으면 작년을 장부로 다시 세어 고를 수 있다(사용자 2026-12-04)", async () => {
     const { periodOptions } = await import("./reportPage");
-    expect(periodOptions("year", "2027", {}, { prevYear: true })).toEqual([{ value: "", label: "올해(지금)" }, { value: "2026", label: "2026년 · 장부로 다시 셈" }]);
+    expect(periodOptions("year", "2027", {}, { prevYear: true })).toEqual([{ value: "", label: "올해(지금)" }, { value: "2026", label: "2026년 · 장부로 재계산" }]);
     expect(periodOptions("year", "2027", {})).toEqual([{ value: "", label: "올해(지금)" }]);
   });
   it("인쇄본은 화면마다 최근 60개만(같은 기간은 새 것으로)", async () => {

@@ -30,6 +30,6 @@ describe("회사 현황 요약", () => {
     expect(h).toContain("2건 · 700");
   });
   it("자료가 없으면 빈 숫자 대신 안내", () => {
-    expect(renderSummary({ ...base, gap: null })).toContain("모으면 나옵니다");
+    expect(renderSummary({ ...base, gap: null })).toContain("수집하면 나옵니다");
   });
 });

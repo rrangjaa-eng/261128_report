@@ -18,17 +18,17 @@ const EPS = 1e-6;
  */
 export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: JournalLine[] | null; check: CheckResult } {
   const id = "prev-journal", title = "작년 분개장";
-  if (!rows || !rows.length) return { lines: null, check: { id, title, status: "unknown", detail: "작년 분개장이 없습니다. 해를 넘긴 프로젝트의 작년 원가와 작년 미수의 발생일은 모름으로 둡니다." } };
+  if (!rows || !rows.length) return { lines: null, check: { id, title, status: "unknown", detail: "작년 분개장이 없습니다. 해를 넘긴 프로젝트의 작년 원가와 작년 미수의 발생일은 미확인으로 둡니다." } };
   const j = normalizeJournal(rows);
   const py = String(year - 1);
   const outside = j.lines.filter((l) => l.date.slice(0, 4) !== py).length;
   const debit = j.lines.reduce((s, l) => s + l.debit, 0), credit = j.lines.reduce((s, l) => s + l.credit, 0);
   const bad: string[] = [];
-  if (outside) bad.push(`${py}년이 아닌 줄 ${outside}개`);
-  if (j.unreadable.length) bad.push(`못 읽는 줄 ${j.unreadable.length}개`);
+  if (outside) bad.push(`${py}년이 아닌 행 ${outside}개`);
+  if (j.unreadable.length) bad.push(`못 읽는 행 ${j.unreadable.length}개`);
   if (Math.abs(debit - credit) > EPS) bad.push(`차변 합(${debit})과 대변 합(${credit})이 다름`);
-  if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 쓰지 않았습니다.` } };
-  return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}줄, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 어림의 감가상각비 어림, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 씁니다.` } };
+  if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 사용하지 않았습니다.` } };
+  return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}행, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 추정의 감가상각비 추정, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 사용합니다.` } };
 }
 
 /**
@@ -42,7 +42,7 @@ export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string |
   if (!opening) return unknown("초기이월 자료가 없어 맞춰 볼 수 없습니다.");
   const rows = (prevTrial ?? []).filter((t) => /^\d{5}$/.test(String(t.cd_acctit ?? "").trim()));
   if (!rows.length) return unknown("작년 말 시산표가 없어 맞춰 볼 수 없습니다.");
-  if (prevAsOf !== `${year - 1}1231`) return unknown(`작년 말 시산표의 기준일(${prevAsOf ?? "모름"})이 ${year - 1}년 12월 31일이 아닙니다.`);
+  if (prevAsOf !== `${year - 1}1231`) return unknown(`작년 말 시산표의 기준일(${prevAsOf ?? "미확인"})이 ${year - 1}년 12월 31일이 아닙니다.`);
   const bs = (code: string) => { const k = kindOf(code); return k === "자산" || k === "부채"; };
   const key = (code: string) => `${groupOf(code) ?? code}00`;
   const tb = new Map<string, number | null>(), op = new Map<string, number>();
@@ -66,7 +66,7 @@ export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string |
     if (t === null) { unknowns++; bad.push({ account: k, lastYearEnd: null, opening: o, diff: null }); }
     else if (Math.abs(t - o) > EPS) { fails++; bad.push({ account: k, lastYearEnd: t, opening: o, diff: o - t }); }
   }
-  if (fails) return { id, title, status: "fail", detail: `자산·부채 ${fails}개 계정의 작년 말 잔액이 올해 초기이월과 다릅니다. 작년 장부가 고쳐졌거나 초기이월이 옛것일 수 있습니다.`, rows: bad };
+  if (fails) return { id, title, status: "fail", detail: `자산·부채 ${fails}개 계정의 작년 말 잔액이 올해 초기이월과 다릅니다. 작년 장부가 수정해졌거나 초기이월이 옛것일 수 있습니다.`, rows: bad };
   if (unknowns) return { id, title, status: "unknown", detail: `${unknowns}개 계정의 작년 말 시산표 금액을 읽지 못했습니다.`, rows: bad };
   return { id, title, status: "ok", detail: `자산·부채 ${codes.length}개 계정의 작년 말 잔액이 올해 초기이월과 같습니다(자본은 손익 대체 전이라 보지 않음).` };
 }

@@ -112,14 +112,14 @@ describe("stagesView", () => {
     expect(h).toContain(`<td class="c-code">A</td>`);
     expect(h).toContain(`<td class="n" data-l="장부 원가">300</td>`);
     expect(h).toContain(`<details class="how"><summary>계산 방법</summary>`);
-    expect(h).toContain("끝난 프로젝트 1개는 뺐습니다");
+    expect(h).toContain("완료된 프로젝트 1개는 제외했습니다");
     expect(h).toContain("매출 계산서 발행 여부 확인");
     expect(h).not.toContain("돈");
   });
   it("유형 설명 표는 접힌 칸 안, 줄에는 유형 이름만(설명은 말풍선) — 줄이 3~4줄로 높아지지 않게", () => {
     const r = projectStages([P("A", { cost: 300 })], [L("20260801", "45100", 300, 0, "A")], [], asOf);
     const h = stagesView(r);
-    expect(h).toContain(`<details class="how stage-kinds"><summary>멈춘 유형 설명·권장 행동</summary>`);
+    expect(h).toContain(`<details class="how stage-kinds"><summary>정체 유형 설명·권장 행동</summary>`);
     const row = h.slice(h.indexOf(`<tr id="r-stage-A"`));
     expect(row.slice(0, row.indexOf("</tr>"))).not.toContain(`<span class="sub">권장:`);
     expect(row.slice(0, row.indexOf("</tr>"))).toMatch(/<span title="[^"]*권장: [^"]*">/);

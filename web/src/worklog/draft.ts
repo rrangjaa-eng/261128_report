@@ -264,12 +264,12 @@ export const orphanEdits = (r: Report) => Object.entries(r.edits).filter(([k]) =
 
 /** 다시 만들기: 자동 줄만 바꾸고 고친 문장은 그대로 둔다. 확정본은 다시 만들지 않는다. */
 export function regenerate(r: Report, wl: Worklog, now: string): { report: Report; prevKeys: Set<string> } {
-  if (r.confirmed) throw new Error("확정한 보고서는 다시 만들 수 없습니다. 사본을 만들어 고치세요.");
+  if (r.confirmed) throw new Error("확정한 보고서는 다시 만들 수 없습니다. 사본을 만들어 수정하세요.");
   const prevKeys = new Set(r.items.map((x) => x.key));
   return { report: { ...r, items: draftItems(wl, r.kind, r.start, r.end, r.picks), generatedAt: now }, prevKeys };
 }
 export function editLine(r: Report, key: string, text: string, now: string, hide = false): Report {
-  if (r.confirmed) throw new Error("확정한 보고서는 고칠 수 없습니다.");
+  if (r.confirmed) throw new Error("확정한 보고서는 수정할 수 없습니다.");
   const item = r.items.find((x) => x.key === key);
   const prev = r.edits[key];
   const edits = { ...r.edits };
@@ -310,7 +310,7 @@ const APPROVED = /(승인|결정됨|적용됨|채택)/;
 export function lint(r: Report, wl: Worklog): { key: string; text: string; why: string }[] {
   const all = new Map(units(wl).map((u) => [u.key, u]));
   const out: { key: string; text: string; why: string }[] = [];
-  if (isStale(r, wl)) out.push({ key: "", text: "", why: "초안을 만든 뒤 일지가 바뀌었습니다. 「다시 만들기」를 눌러 다시 센 뒤 확정하세요." });
+  if (isStale(r, wl)) out.push({ key: "", text: "", why: "초안을 만든 뒤 일지가 바뀌었습니다. 「다시 만들기」를 눌러 재계산한 뒤 확정하세요." });
   for (const l of lines(r)) {
     if (l.hidden) continue;
     const unitKey = l.item.key.replace(/^[a-z0-9]+:/, "");
@@ -322,8 +322,8 @@ export function lint(r: Report, wl: Worklog): { key: string; text: string; why: 
     const tt = okSave ? t.replace(/절감/g, "") : t;
     if (BIG.test(tt) && !BIG.test(l.auto)) out.push({ key: l.item.key, text: t, why: "절감·수익·연간 같은 말이 입력한 근거에 없습니다." });
     if (u && DONE.test(t) && !DONE.test(l.auto) && stateAt(u, r.end) !== "결과 확인") out.push({ key: l.item.key, text: t, why: `이 사안은 ${r.end.slice(5).replace("-", "/")} 기준 '${stateAt(u, r.end)}'입니다.` });
-    if (APPROVED.test(t) && !APPROVED.test(l.auto)) out.push({ key: l.item.key, text: t, why: "승인·적용은 경영진 결정 칸에 적은 것만 씁니다." });
-    if (/%/.test(t) && !/%/.test(l.auto)) out.push({ key: l.item.key, text: t, why: "증감률은 입력한 전후 값이 있을 때만 씁니다." });
+    if (APPROVED.test(t) && !APPROVED.test(l.auto)) out.push({ key: l.item.key, text: t, why: "승인·적용은 경영진 결정 항목에 적은 것만 사용합니다." });
+    if (/%/.test(t) && !/%/.test(l.auto)) out.push({ key: l.item.key, text: t, why: "증감률은 입력한 전후 값이 있을 때만 사용합니다." });
   }
   return out;
 }

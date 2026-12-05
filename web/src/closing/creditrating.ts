@@ -45,9 +45,9 @@ type Cuts = [number, number, number] | null;
 // (키, 영역, 이름, 계산식, 방향 hi=클수록 좋음, [좋음, 보통, 주의] 경계, 단위, 무슨 뜻)
 const FIN: [FinKey, Area, string, string, "hi" | "lo", Cuts, string, string][] = [
   ["debt", "안정성", "부채비율", "부채 ÷ 자본", "lo", [100, 200, 400], "%", "부채가 자기자본의 몇 %인지"],
-  ["equity", "안정성", "자기자본비율", "자본 ÷ 총자산", "hi", [50, 30, 20], "%", "총자산 가운데 갚지 않아도 되는 자기자본의 비율"],
+  ["equity", "안정성", "자기자본비율", "자본 ÷ 총자산", "hi", [50, 30, 20], "%", "총자산 가운데 상환하지 않아도 되는 자기자본의 비율"],
   ["borrow", "안정성", "차입금의존도", "차입금 ÷ 총자산", "lo", [20, 30, 50], "%", "이자를 내는 차입금에 얼마나 의존하는지(대표 가수금 포함)"],
-  ["current", "안정성", "유동비율", "유동자산 ÷ 유동부채", "hi", [200, 120, 100], "%", "1년 안에 갚을 부채를 1년 안에 현금화되는 자산으로 갚을 수 있는지"],
+  ["current", "안정성", "유동비율", "유동자산 ÷ 유동부채", "hi", [200, 120, 100], "%", "1년 안에 상환할 부채를 1년 안에 현금화되는 자산으로 상환할 수 있는지"],
   ["opm", "수익성", "매출액영업이익률", "영업이익 ÷ 매출(올해 누계)", "hi", [10, 5, 0], "%", "본업으로 매출의 몇 %를 남기는지"],
   ["icr", "수익성", "이자보상배율", "영업이익 ÷ 이자비용", "hi", [3, 1.5, 1], "배", "영업이익으로 이자를 몇 번 낼 수 있는지(1배 미만이면 이자도 못 냄)"],
   ["fin", "수익성", "금융비용 대 매출", "이자비용 ÷ 매출", "lo", [2, 3, 5], "%", "매출 가운데 이자로 나가는 비율"],
@@ -141,7 +141,7 @@ function finRaw(st: Statements, x: { growth: Raw; ocf: number | null; collect: n
     fin: st.revenue > 0 ? { v: (st.interest / st.revenue) * 100 } : { v: null, why: "매출 없음" },
     growth: x.growth,
     size: st.revenue > 0 ? { v: annual } : { v: null, why: "매출 없음" },
-    collect: x.collect === null ? { v: null, why: "최근 3달에 회수가 끝난 매출이 없음" } : { v: x.collect },
+    collect: x.collect === null ? { v: null, why: "최근 3달에 회수가 완료된 매출이 없음" } : { v: x.collect },
     turn: st.totalAssets > 0 ? { v: annual / st.totalAssets } : { v: null, why: "총자산 없음" },
     ocf: x.ocf === null ? { v: null, why: "현금흐름표 자료 없음" } : { v: x.ocf },
   };
@@ -214,7 +214,7 @@ const PLAIN: Partial<Record<FinKey, (v: number) => string>> = {
   debt: (v) => `부채가 자기자본의 ${(v / 100).toFixed(1)}배`,
   equity: (v) => `총자산 가운데 자기자본 ${v.toFixed(0)}%`,
   borrow: (v) => `총자산 가운데 차입금 ${v.toFixed(0)}%`,
-  current: (v) => `1년 안에 갚을 부채 대비 1년 안에 현금화되는 자산 ${v.toFixed(0)}%`,
+  current: (v) => `1년 안에 상환할 부채 대비 1년 안에 현금화되는 자산 ${v.toFixed(0)}%`,
 };
 const say = (k: FinKey, v: number) => (PLAIN[k] ? `${fmt(k, v)}(${PLAIN[k]!(v)})` : fmt(k, v));
 
@@ -228,7 +228,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   let growth: Raw, growthSrc = "";
   const pl = input.prevLedgerRevenue, pa = input.prevYearRevenueSameRange;
   if (pl && pl > 0) { growth = { v: (st.revenue / pl - 1) * 100 }; growthSrc = `작년 장부 같은 기간 매출 ${won(pl)}`; }
-  else if (pa && pa > 0) { growth = { v: (st.revenue / pa - 1) * 100 }; growthSrc = `답으로 넣은 작년 같은 기간 매출 ${won(pa)}`; }
+  else if (pa && pa > 0) { growth = { v: (st.revenue / pa - 1) * 100 }; growthSrc = `답으로 반영한 작년 같은 기간 매출 ${won(pa)}`; }
   else if (((ly?.revenue && ly.revenue > 0) || (input.lastSt && input.lastSt.revenue > 0)) && lyYear === st.year - 1) {
     // 작년 같은 기간 장부가 모두 있지 않을 때(설립한 해 등): 작년 한 해 매출(평가서 값, 없으면 작년 장부)과 올해 1년 환산을 견준다.
     const fromReport = !!(ly?.revenue && ly.revenue > 0), lastRev = fromReport ? ly!.revenue! : input.lastSt!.revenue;
@@ -237,7 +237,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     const base = (lastRev * 12) / lm;
     growth = { v: (annual / base - 1) * 100 };
     growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${won(lastRev)}${lm !== 12 ? `(${lm}개월 → 12개월 환산 ${won(base)})` : ""} 대비 올해 1년 환산 ${won(annual)}`;
-  } else growth = { v: null, why: "작년 같은 기간 장부가 모두 있지 않음(작년 매출을 넣으면 계산)" };
+  } else growth = { v: null, why: "작년 같은 기간 장부가 모두 있지 않음(작년 매출을 반영하면 계산)" };
 
   const raw = finRaw(st, { growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
   const ratios: Ratio[] = FIN.map(([key, area, name, formula, , , , plain]) => {
@@ -272,7 +272,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
       if (a === undefined && b === null) return [];
       const ja = a === undefined ? null : judge(key, a), jb = b === null ? null : judge(key, b);
       const d = ja && jb ? ORDER.indexOf(ja) - ORDER.indexOf(jb) : null;
-      return [{ key, name, last: a === undefined ? "모름" : fmt(key, a), lastLevel: ja, src: src[key] ?? "", now: fmt(key, b), nowLevel: jb, change: d === null ? "—" : d > 0 ? "개선" : d < 0 ? "악화" : "같음" }];
+      return [{ key, name, last: a === undefined ? "모름" : fmt(key, a), lastLevel: ja, src: src[key] ?? "", now: fmt(key, b), nowLevel: jb, change: d === null ? "—" : d > 0 ? "개선" : d < 0 ? "악화" : "변동 없음" }];
     });
     last = { year: lyYear, agency: ly.agency ?? "", date: ly.date ?? "", grade, gradeText: grade ?? (ly.grade ?? ""), cr: ly.cr ?? "", note: ly.note ?? "", mine,
       adj: grade ? NOTCHES.indexOf(mine) - NOTCHES.indexOf(grade) : null, rows, values };
@@ -299,11 +299,11 @@ export function creditPreview(st: Statements, input: CreditInput) {
       effect: ar > 0 ? `예: ${won(x)} 회수 시 영업활동 현금흐름 ${won(ocf)} → ${won(ocf + x)}` : "" });
   }
   for (const l of loans) if (l.status === "만기 지남") todos.push({ title: "만기 지난 차입금 확인",
-    text: `${l.name} 차입금 ${won(l.balance)}은 만기(${iso(l.due!)})가 지났는데 장부에 잔액이 남아 있습니다. 상환했으면 상환 전표를 넣어야 결산 재무상태표의 부채가 맞습니다. 연장했으면 자금 현황의 차입금 표에서 새 만기일을 넣으세요(위하고에는 넣을 수 없습니다). 그대로면 1년 안에 갚을 부채로 잡혀 유동비율이 낮아집니다.`, effect: "" });
+    text: `${l.name} 차입금 ${won(l.balance)}은 만기(${iso(l.due!)})가 지났는데 장부에 잔액이 남아 있습니다. 상환했으면 상환 전표를 넣어야 결산 재무상태표의 부채가 맞습니다. 연장했으면 자금 현황의 차입금 표에서 새 만기일을 넣으세요(위하고에는 반영할 수 없습니다). 그대로면 1년 안에 상환할 부채로 잡혀 유동비율이 낮아집니다.`, effect: "" });
   if (moved > 0) {
     const before = st.currentLiab > 0 ? (st.currentAssets / st.currentLiab) * 100 : null, after = raw.current.v;
     todos.push({ title: "1년 안 만기 차입금 정리",
-      text: `결산일(${st.year}-12-31)부터 1년 안에 갚을 장기차입금 ${won(moved)}(${loans.filter((l) => Math.min(l.within, l.long) > 0).map((l) => `${l.name} ${won(Math.min(l.within, l.long))} · ${l.status}`).join(", ")})이 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨집니다. 연장·대환을 결산 전에 확정해 두면 유동비율 하락을 피할 수 있습니다.`,
+      text: `결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${won(moved)}(${loans.filter((l) => Math.min(l.within, l.long) > 0).map((l) => `${l.name} ${won(Math.min(l.within, l.long))} · ${l.status}`).join(", ")})이 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨집니다. 연장·대환을 결산 전에 확정해 두면 유동비율 하락을 피할 수 있습니다.`,
       effect: before !== null && after !== null ? `유동비율 ${p1(before)} → ${p1(after)}(옮기기 전 → 후)` : "" });
   } else if (loans.some((l) => l.status === "만기 모름" && l.long > 0)) {
     const x = loans.filter((l) => l.status === "만기 모름" && l.long > 0).reduce((n, l) => n + l.long, 0);
@@ -335,7 +335,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
       effect: need > 0 ? `200%까지 낮추려면 자본이 ${won(need)} 더 필요(증자·가수금 출자전환 등). 배당하면 그만큼 비율이 다시 올라감` : "" });
   }
   const miss = nonfin.filter((x) => x.level === "모름" && x.src === "답").map((x) => x.name);
-  if (miss.length) todos.push({ title: `비재무 체크리스트 ${miss.length}칸 채우기`, text: `아직 넣지 않은 항목: ${miss.join(", ")}. 채우면 등급 범위가 좁아집니다.`, effect: "" });
+  if (miss.length) todos.push({ title: `비재무 체크리스트 ${miss.length}개 항목 입력`, text: `아직 입력하지 않은 항목: ${miss.join(", ")}. 채우면 등급 범위가 좁아집니다.`, effect: "" });
 
   // 쉬운 설명(정해진 문장틀에 이 화면의 숫자만 넣는다)
   const range = grade.lo === grade.hi ? grade.hi : `${grade.hi} ~ ${grade.lo}`;
@@ -351,13 +351,13 @@ export function creditPreview(st: Statements, input: CreditInput) {
       explain.push(`작년 등급을 가장 낮춘 항목은 ${name} ${say(bad, v)}입니다.${now !== null ? ` 올해는 ${say(bad, now)}로 ${better ? "개선되었습니다" : "악화되었습니다"}.` : ""}`);
     }
   } else if (ly?.grade) explain.push(`작년 등급 「${ly.grade}」은 알아볼 수 없는 글자라 비교하지 않았습니다.`);
-  explain.push(`올해 추정 범위는 ${range}입니다${last?.adj ? "(작년 실제 등급에 맞춰 보정)" : ""}. 모르는 칸(${unknownCount}개)을 채울수록 범위가 좁아집니다.`);
+  explain.push(`올해 추정 범위는 ${range}입니다${last?.adj ? "(작년 실제 등급에 맞춰 보정)" : ""}. 미확인 항목(${unknownCount}개)을 채울수록 범위가 좁아집니다.`);
   if (worst) explain.push(`올해 가장 걸리는 항목은 ${worst.name} ${worst.text}입니다 — ${worst.plain}.`);
 
   const notes = [
     "평가사 모형은 공개되지 않아 추정 범위입니다. 실제 등급과 다를 수 있습니다.",
-    `모르는 칸은 0으로 채우지 않고 범위의 아래(${UNK.lo}점)·가운데(${UNK.mid}점)·위(${UNK.hi}점)로 넣어 범위를 냈습니다.`,
-    "결산 전 숫자라 세무사 확인이 필요한 어림값입니다.",
+    `미확인 항목은 0으로 채우지 않고 범위의 아래(${UNK.lo}점)·가운데(${UNK.mid}점)·위(${UNK.hi}점)로 반영해 범위를 냈습니다.`,
+    "결산 전 숫자라 세무사 확인이 필요한 추정값입니다.",
   ];
   return {
     ratios, nonfin, score, grade, gradeRaw, range, capped, age, last, best, worst, explain, loans, moved, growthSrc,

@@ -18,7 +18,7 @@ describe("효과 「기타」 직접 입력", () => {
   });
   it("비우면 적으라고 알림", () => {
     const e = { ...wl.entries[0]!, detail: { ...wl.entries[0]!.detail, impact: { type: "기타" as const } } };
-    expect(entryProblems(e).join()).toContain("「기타」 효과를 직접 적으세요");
+    expect(entryProblems(e).join()).toContain("「기타」 효과를 직접 입력하세요");
     expect(entryProblems(wl.entries[0]!).join()).not.toContain("「기타」");
   });
   it("업무 보고 주요 성과 「구분」에 직접 적은 글이 나옴", () => {

@@ -80,7 +80,7 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     id: "team-profit", title: "팀별 이익 합(분개장 부서 코드)",
     status: !ok ? "fail" : none ? "unknown" : "ok",
     detail: !ok ? `부서 합(${sum})이 회사 매출 − 원가 − 판관비(${tot.profit})와 다릅니다.`
-      : none ? `부서 ${depts.length - 1}곳과 부서 없음을 더하면 회사 매출 − 원가 − 판관비와 같습니다. 부서 칸이 빈 매출 ${Math.round(none.revenue).toLocaleString("ko-KR")}원, 비용 ${Math.round(none.cost + none.sga).toLocaleString("ko-KR")}원.`
+      : none ? `부서 ${depts.length - 1}곳과 부서 없음을 더하면 회사 매출 − 원가 − 판관비와 같습니다. 부서 항목이 빈 매출 ${Math.round(none.revenue).toLocaleString("ko-KR")}원, 비용 ${Math.round(none.cost + none.sga).toLocaleString("ko-KR")}원.`
       : `부서 ${depts.length}곳 합이 회사 매출 − 원가 − 판관비와 같습니다.`,
   };
   return { depts, total: tot, check };

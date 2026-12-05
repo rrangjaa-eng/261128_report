@@ -23,8 +23,19 @@ export function seenCols(labels: Record<string, string>, key: string, sig: strin
 
 /** 줄이 없는데 통과가 아닌 점검: 점검 전체를 한 줄로 두어 [확인함]·[지금 모으기] 등을 붙인다. 내용(detail)이 바뀌면 다시 나온다. */
 export function checkLevelRow(c: Check, labels: Record<string, string>, extra: Row = {}): Row {
-  return { 내용: "이 점검 전체", ...seenCols(labels, `chk:${c.title}`, c.detail, `점검 「${c.title}」`), ...extra };
+  const old = RENAMED[c.title];
+  const key = `chk:${old ? old[0] : c.title}`, sig = old ? old[1].reduce((s, [a, b]) => s.split(a).join(b), c.detail) : c.detail;
+  return { 내용: "이 점검 전체", ...seenCols(labels, key, sig, `점검 「${c.title}」`), ...extra };
 }
+
+/** 다시 모으면 풀리는 점검(이름 앞머리로 고른다): 줄이 없을 때 [지금 모으기]를 붙인다. 점검 이름을 바꾸면 여기도 함께. */
+export const isCollectCheck = (title: string) => /^(분개장 최신 여부|수집 행 수|빠진 행 · |내년 인트라넷 목록|지급 요청 상세)/.test(title);
+
+/** 화면 문구를 업무 용어로 바꾸며(2026-12-05) 이름이 바뀐 점검: 확인함 열쇠·값은 예전 글자로 만든다(이미 확인한 표시가 다시 뜨지 않게).
+ *  [예전 이름, [지금 내용의 글자 → 예전 글자]]. */
+const RENAMED: Record<string, [string, [string, string][]]> = {
+  "잇는 키 · 거래처별초기이월 거래처 행 → 거래처코드": ["잇는 키 · 거래처별초기이월 거래처 줄 → 거래처코드", [["항목이 없음", "칸이 없음"]]],
+};
 
 /**
  * 확인함으로 표시한 줄을 내린다. 내린 줄이 있고 남은 줄이 모두 참고(_info)면 그 점검은 통과로 본다.

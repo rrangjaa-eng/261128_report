@@ -25,7 +25,7 @@ describe("클라우드 값 더하기", () => {
     expect(await b.get("closing-answers")).toEqual({ q1: "아니오" });
   });
   it("목록 한 줄 설명", () => {
-    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { trades: 93, seen: 7, projects: 0 }, settings: ["closing-answers"], edits: 0 } })).toBe("거래처 잇기 93건 · 확인함 7건 · 결산 질문 답");
+    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { trades: 93, seen: 7, projects: 0 }, settings: ["closing-answers"], edits: 0 } })).toBe("거래처 연결 93건 · 확인 완료 7건 · 결산 질문 답");
   });
 });
 

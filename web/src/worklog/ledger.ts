@@ -141,13 +141,13 @@ export interface VoucherCheck { key: string | null; state: VoucherState; text: s
 /** 근거 전표 하나를 지금 장부와 대조한다. seen = 처음 연결할 때 본 장부 값(있으면 바뀜·삭제를 알 수 있다). 장부가 늘 우선. */
 export function checkVoucher(l: Ledger | null, id: string, seen?: { text: string } | null): VoucherCheck {
   const key = voucherKey(id);
-  if (!key) return { key, state: "번호 모양", text: null, note: "전표 번호는 날짜와 번호를 함께 적으세요(예: 2026-11-03-12)", fact: null };
+  if (!key) return { key, state: "번호 모양", text: null, note: "전표 번호는 날짜와 번호를 함께 입력하세요(예: 2026-11-03-12)", fact: null };
   if (!l?.facts) return { key, state: "장부 없음", text: null, note: null, fact: null };
   const f = l.facts.get(key);
   if (f) {
     const text = voucherText(f);
     return seen && seen.text !== text ? { key, state: "바뀜", text, note: `장부 바뀜: ${seen.text} → 지금 값`, fact: f } : { key, state: "있음", text, note: null, fact: f };
   }
-  if (!l.years?.has(key.slice(0, 4))) return { key, state: "장부 없음", text: null, note: `${key.slice(0, 4)}년 장부를 아직 받지 않음`, fact: null };
+  if (!l.years?.has(key.slice(0, 4))) return { key, state: "장부 없음", text: null, note: `${key.slice(0, 4)}년 장부를 아직 미수령`, fact: null };
   return seen ? { key, state: "삭제됨", text: null, note: `장부에서 삭제됨(전에 본 값: ${seen.text})`, fact: null } : { key, state: "없음", text: null, note: "장부에 없음", fact: null };
 }

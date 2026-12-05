@@ -24,7 +24,7 @@ const has = (n: number) => n >= 0.5;
 /** 멈춤으로 볼 기본 날 수. 근거는 STALL_DAYS_WHY. */
 export const STALL_DAYS = 60;
 export const STALL_DAYS_WHY =
-  "기본 60일: 장부가 아직 덜 들어온 잠정 구간(이번 달·전월)이 길게는 약 두 달이고, 매출 계산서 뒤 입금까지도 보통 60일이라 그보다 짧은 공백은 정상 진행에서도 흔합니다.";
+  "기본 60일: 장부가 아직 덜 들어온 잠정 구간(당월·전월)이 길게는 약 두 달이고, 매출 계산서 뒤 입금까지도 보통 60일이라 그보다 짧은 공백은 정상 진행에서도 흔합니다.";
 
 export type Stage = "견적만 있음" | "지급요청만 있음" | "원가 발생" | "매출 발행" | "자료 없음";
 export const STAGE_ORDER: Stage[] = ["자료 없음", "견적만 있음", "지급요청만 있음", "원가 발생", "매출 발행"];
@@ -38,14 +38,14 @@ export const STALL_KINDS: Record<StallKind, { label: string; plain: string; todo
     todo: "매출 계산서 발행 여부 확인",
   },
   loss: {
-    label: "매출보다 원가가 큼(장부 손해)",
+    label: "매출보다 원가가 큼(장부 손실)",
     plain: "장부에서 이 프로젝트 원가가 매출보다 많은 채로 움직임이 멈췄습니다.",
     todo: "매출 계산서가 덜 나갔는지, 원가 전표의 프로젝트 코드가 맞는지 확인",
   },
   "after-sales": {
     label: "매출 뒤 움직임 없음",
-    plain: "매출 계산서까지 장부에 있고 그 뒤로 전표·지급요청이 없습니다. 끝났는데 끝남 처리가 안 됐을 수 있습니다.",
-    todo: "남은 매출·비용이 없으면 인트라넷 끝남(관리팀 승인) 처리 확인",
+    plain: "매출 계산서까지 장부에 있고 그 뒤로 전표·지급요청이 없습니다. 끝났는데 완료 처리가 안 됐을 수 있습니다.",
+    todo: "남은 매출·비용이 없으면 인트라넷 완료(관리팀 승인) 처리 확인",
   },
   "request-only": {
     label: "지급요청 뒤 장부 원가 없음",
@@ -54,7 +54,7 @@ export const STALL_KINDS: Record<StallKind, { label: string; plain: string; todo
   },
   "quote-only": {
     label: "견적만 있고 아무 전표 없음",
-    plain: "견적만 있고 장부 전표도 지급요청도 없습니다. 날짜 근거가 없어 며칠째인지는 모릅니다.",
+    plain: "견적만 있고 장부 전표도 지급요청도 없습니다. 날짜 근거가 없어 며칠째인지는 알 수 없습니다.",
     todo: "진행 여부 확인(취소됐으면 인트라넷 정리)",
   },
 };
@@ -174,13 +174,13 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
   const byKind = (Object.keys(STALL_KINDS) as StallKind[]).map((kind) => ({ kind, n: rows.filter((r) => r.kind === kind).length })).filter((x) => x.n);
   const byStage = STAGE_ORDER.map((stage) => ({ stage, n: rows.filter((r) => r.stage === stage).length })).filter((x) => x.n);
   const excludedDone = includeDone ? 0 : projects.length - kept.length;
-  const how = `단계는 자료로 확인되는 것만: 장부 매출(매출 계정, 프로젝트 코드가 붙은 줄의 대변 − 차변)이 있으면 「매출 발행」, 없고 장부 원가가 있으면 「원가 발생」, `
-    + `둘 다 없고 지급요청이 있으면 「지급요청만 있음」, 다 없고 인트라넷 견적이 있으면 「견적만 있음」. 장부 매출·원가는 위하고 장부 값 그대로(작년 분개장이 있으면 작년 몫 포함). `
-    + `「입금 완료」는 넣지 않았습니다: 입금 전표(외상매출금)는 거래처코드로만 이어지고 프로젝트 코드로 이을 근거가 없습니다. `
+  const how = `단계는 자료로 확인되는 것만: 장부 매출(매출 계정, 프로젝트 코드가 붙은 행의 대변 − 차변)이 있으면 「매출 발행」, 없고 장부 원가가 있으면 「원가 발생」, `
+    + `둘 다 없고 지급요청이 있으면 「지급요청만 있음」, 다 없고 인트라넷 견적이 있으면 「견적만 있음」. 장부 매출·원가는 위하고 장부 값 그대로(작년 분개장이 있으면 작년분 포함). `
+    + `「입금 완료」는 반영하지 않았습니다: 입금 전표(외상매출금)는 거래처코드로만 이어지고 프로젝트 코드로 이을 근거가 없습니다. `
     + `마지막 움직임 = 그 프로젝트 코드가 붙은 마지막 장부 전표일과 마지막 지급요청일(없으면 등록일) 중 늦은 날. 멈춘 날 = 기준일(장부일 ${iso(asOf)}) − 마지막 움직임. `
-    + `오늘이 아니라 장부일로 세서, 장부가 아직 안 들어온 날만큼 멈춘 날이 늘지 않게 했습니다. 또 마지막 움직임이 잠정 구간(이번 달·전월, ${iso(provisionalFrom)} 이후)이면 날 수와 관계없이 멈춤으로 보지 않습니다. `
-    + `멈춤 기준 ${stallDays}일 이상. ${STALL_DAYS_WHY} 견적만 있는 프로젝트는 날짜 근거가 없어(인트라넷은 견적·지급요청만 씀) 며칠째인지 모릅니다. `
-    + `「예산 넘음」은 기준으로 쓰지 않습니다. ${includeDone ? "끝난 프로젝트도 넣었습니다." : `끝난 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${excludedDone}개는 뺐습니다.`}`;
+    + `오늘이 아니라 장부일로 세서, 장부가 아직 안 입금일만큼 멈춘 날이 늘지 않게 했습니다. 또 마지막 움직임이 잠정 구간(당월·전월, ${iso(provisionalFrom)} 이후)이면 날 수와 관계없이 멈춤으로 보지 않습니다. `
+    + `멈춤 기준 ${stallDays}일 이상. ${STALL_DAYS_WHY} 견적만 있는 프로젝트는 날짜 근거가 없어(인트라넷은 견적·지급요청만 씀) 며칠째인지 알 수 없습니다. `
+    + `「예산 넘음」은 기준으로 사용하지 않습니다. ${includeDone ? "완료된 프로젝트도 반영했습니다." : `완료된 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${excludedDone}개는 제외했습니다.`}`;
   return { asOf, stallDays, provisionalFrom, rows, included: rows.length, excludedDone, includeDone, byKind, byStage, how };
 }
 

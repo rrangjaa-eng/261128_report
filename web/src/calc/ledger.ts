@@ -19,7 +19,7 @@ export function normalizeOpening(rawRows: RawRow[]): { entries: OpeningEntry[]; 
     const amount = parseAmount(r.mn_amt);
     if (amount === null) { unreadable.push({ row: r, reason: `금액을 읽을 수 없음: ${str(r.mn_amt)}` }); continue; }
     const name = str(r.nm_acctit);
-    if (openingToBalance(account, amount, name) === null) { unreadable.push({ row: r, reason: `계정 종류를 모름: ${account} ${name}`.trim() }); continue; }
+    if (openingToBalance(account, amount, name) === null) { unreadable.push({ row: r, reason: `계정 종류 미확인: ${account} ${name}`.trim() }); continue; }
     entries.push({ account, name, amount });
   }
   return { entries, unreadable };

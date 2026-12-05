@@ -74,7 +74,7 @@ export const IMPACT_HINT: Record<ImpactType, string> = {
   "결정을 도움": "대표가 결정할 수 있게 자료·선택지를 만들어 드림",
   "시간·다시 작업을 줄임": "마감·보고가 빨라짐, 다시 하는 일이 줄어듦(전후 값이 있을 때)",
   "정확하게 맞춤": "장부·자료 오류, 중복·누락을 찾아 맞춤",
-  기타: "위 묶음에 맞지 않는 효과. 옆 칸에 직접 적은 글이 보고서 「구분」에 그대로 나옵니다",
+  기타: "위 묶음에 맞지 않는 효과. 옆 항목에 직접 적은 글이 보고서 「구분」에 그대로 나옵니다",
 };
 /** 시작 계기(가-4). 월간·연간엔 건수로만. */
 // 스스로 = 지시·요청 없이 찾아내거나 먼저 처리한 일(사용자 2026-11-30: 「먼저 챙김」은 따로 두지 않음). 정기 업무에도 고를 수 있음.
@@ -233,28 +233,28 @@ export function readWorklog(v: unknown): Worklog | null {
 export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> & { detail?: Detail }, today?: string): string[] {
   const p: string[] = [];
   if (!isDate(e.date)) p.push("날짜를 YYYY-MM-DD로 넣으세요.");
-  if (!(AREAS as readonly string[]).includes(e.area)) p.push("업무 분야를 고르세요.");
-  if (!e.text.trim()) p.push("오늘 한 일을 적으세요.");
+  if (!(AREAS as readonly string[]).includes(e.area)) p.push("업무 분야를 선택하세요.");
+  if (!e.text.trim()) p.push("오늘 한 일을 입력하세요.");
   for (const q of e.qty) if (!q.item.trim() || !q.unit.trim() || !Number.isFinite(q.amount) || q.amount < 0) p.push("처리량은 항목·수량(0 이상)·단위를 모두 넣으세요.");
   const d = e.detail;
   if (d?.resultDate && !isDate(d.resultDate)) p.push("결과 확인일을 YYYY-MM-DD로 넣으세요.");
-  if (d?.resultDate && today && d.resultDate > today) p.push("결과 확인일은 오늘 뒤 날짜로 넣을 수 없습니다.");
-  if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 적으세요.");
+  if (d?.resultDate && today && d.resultDate > today) p.push("결과 확인일은 오늘 뒤 날짜로 입력할 수 없습니다.");
+  if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 입력하세요.");
   if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
-  for (const x of d?.evidence ?? []) if (x.mail && (!isDate(x.mail.date) || !x.mail.who.trim() || !x.mail.subject.trim() || !x.mail.gist.trim())) p.push("메일 근거는 날짜·상대·제목·요지를 모두 적으세요(대표가 읽는 칸입니다).");
+  for (const x of d?.evidence ?? []) if (x.mail && (!isDate(x.mail.date) || !x.mail.who.trim() || !x.mail.subject.trim() || !x.mail.gist.trim())) p.push("메일 근거는 날짜·상대·제목·요지를 모두 입력하세요(대표가 읽는 칸입니다).");
   if (d?.next && !d.next.what.trim() && d.next.due) p.push("다음 할 일 기한만 있고 할 일이 비었습니다.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
-  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 고르세요.");
-  if (d?.impact?.type === "기타" && !d.impact.other?.trim()) p.push("「기타」 효과를 직접 적으세요.");
+  if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 선택하세요.");
+  if (d?.impact?.type === "기타" && !d.impact.other?.trim()) p.push("「기타」 효과를 직접 입력하세요.");
   if (d?.toldOn && !isDate(d.toldOn)) p.push("대표께 알린 날을 YYYY-MM-DD로 넣으세요.");
   if (d?.askedOn && !isDate(d.askedOn)) p.push("대표가 묻거나 지시한 날을 YYYY-MM-DD로 넣으세요.");
-  if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("계기를 고르세요.");
+  if (d?.trigger && !(TRIGGERS as readonly string[]).includes(d.trigger)) p.push("계기를 선택하세요.");
   if (d?.impact?.amount != null && (!Number.isFinite(d.impact.amount) || d.impact.amount < 0)) p.push("금액은 0 이상 숫자로 넣으세요.");
-  if (d?.impact?.amount != null && !d.impact.basis?.trim() && !d.evidence?.length) p.push("금액은 어느 원자료 값인지(근거)를 함께 적으세요.");
-  if (d?.impact && MONEY_IN.includes(d.impact.type) && d.impact.amount != null && !d.impact.status) p.push("금액이 결정인지 확정인지 고르세요.");
+  if (d?.impact?.amount != null && !d.impact.basis?.trim() && !d.evidence?.length) p.push("금액은 어느 원자료 값인지(근거)를 함께 입력하세요.");
+  if (d?.impact && MONEY_IN.includes(d.impact.type) && d.impact.amount != null && !d.impact.status) p.push("금액이 결정인지 확정인지 선택하세요.");
   if (d?.impact?.status === "확정" && !d.evidence?.some((x) => x.key?.id.trim())) p.push("확정 금액은 근거 번호(입금 전표·세금 신고 등)를 함께 넣으세요.");
   const r = (e as { redo?: Redo }).redo;
-  if (r && !(REDO_CAUSES as readonly string[]).includes(r.cause)) p.push("다시 작업 원인을 고르세요.");
+  if (r && !(REDO_CAUSES as readonly string[]).includes(r.cause)) p.push("다시 작업 원인을 선택하세요.");
   return [...new Set(p)];
 }
 
