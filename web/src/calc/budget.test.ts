@@ -30,6 +30,15 @@ describe("budgetDueDates (행사 다음 달 마지막 금요일, 지났으면 �
   });
 });
 
+describe("budgetDueDates: 행사 뒤 몇 달(장부 습관, 사용자 2026-12-05)", () => {
+  it("lag 2면 행사 다다음 달 마지막 금요일", () => {
+    expect(budgetDueDates("20261015", 1_000, "20261130", 2)).toEqual([{ date: "20261224", amount: 1_000 }]);
+  });
+  it("lag 를 안 주면 예전처럼 다음 달", () => {
+    expect(budgetDueDates("20261015", 1_000, "20261031")).toEqual([{ date: "20261127", amount: 1_000 }]);
+  });
+});
+
 describe("budgetOutlook (남은 예산·지급 예정)", () => {
   const projects = parseProjects([
     { 행사명: "[P1]진행", 행사일: "2026-11-15", 실행가: "1,000" },
@@ -54,6 +63,11 @@ describe("budgetOutlook (남은 예산·지급 예정)", () => {
   it("남은 예산 = 실행가 − 쓴 돈 − 요청(공급가). 지급 예정 = 남은 예산 + 부가세 10%", () => {
     expect(at("P1")).toMatchObject({ spent: 300, requested: 200, remain: 500, cash: 550, closed: false });
     expect(at("P1").due).toEqual([{ date: "20261224", amount: 550 }]);
+  });
+  it("장부 습관(lag)이 있으면 행사 그 달 수만큼 뒤 마지막 금요일, 근거에 습관을 적음(사용자 2026-12-05)", () => {
+    const r2 = budgetOutlook(res, projects, "20261130", { lag: { months: 2, count: 40 } });
+    expect(r2.projects.find((p) => p.code === "P1")!.due).toEqual([{ date: "20270129", amount: 550 }]);
+    expect(r2.events.find((e) => e.id === "budget:P1")!.how).toContain("행사 뒤 2달째 달 마지막 금요일(장부에서 프로젝트 원가가 나간 달의 중앙값, 40건)");
   });
   it("해를 넘긴 프로젝트: 작년에 쓴 원가도 쓴 돈에 넣어 남은 예산을 셈(예상 출금이 작년 원가만큼 부풀지 않게)", () => {
     const res2 = projectResults(lines, projects, [], "20261130", [L("20251220", "9", "45100", 400, 0, "P1")]);

@@ -3,7 +3,7 @@
 // 잇는 키는 확실한 것만: 요청 ↔ 장부 원가 줄 = 프로젝트 코드 + 금액(projects.ts matched). 그 원가 전표의 외상매입금·미지급금·미지급비용 대변을
 // 그 거래처코드의 지급(차변)으로 먼저 생긴 것부터 지워, 다 지워진 날을 지급일로 본다. 전표에 예금 대변이 바로 있으면 그 전표일.
 // 파트너별 습관은 인트라넷 파트너 칸 글자가 똑같은 요청끼리만 묶는다(인트라넷 안의 같은 값, 장부 거래처와 이름으로 잇지 않음).
-import { groupOf, inGroup } from "./accounts";
+import { groupOf, inGroup, isCost } from "./accounts";
 import type { JournalLine } from "./journal";
 import { tradeKey, voucherKey } from "./keys";
 import { daysBetween, lineId } from "./util";
@@ -15,7 +15,12 @@ const isLiab = (l: JournalLine) => inGroup(l.account, "payable") || inGroup(l.ac
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
 
 /** lines: 작년 + 올해 분개장(장부일까지). */
-export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]): PayTiming {
+interface PaidIndex { vouchers: Map<string, JournalLine[]>; paidOn: Map<string, string> }
+// 같은 줄 배열이면 한 번만 계산(지급 요청 습관·원가 지급 습관이 함께 씀).
+const paidMemo = new WeakMap<readonly JournalLine[], PaidIndex>();
+function paidIndex(lines: readonly JournalLine[]): PaidIndex {
+  const hit = paidMemo.get(lines);
+  if (hit) return hit;
   const vouchers = new Map<string, JournalLine[]>();
   const byTrade = new Map<string, JournalLine[]>();
   for (const l of lines) {
@@ -39,18 +44,26 @@ export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]
       }
     }
   }
+  const out = { vouchers, paidOn };
+  paidMemo.set(lines, out);
+  return out;
+}
+
+/** 전표 vls 의 원가가 실제로 나간 날: 예금 대변이 같은 전표에 있으면 그날, 아니면 세운 미지급이 다 지워진 날. 모르면 undefined. */
+function paidDate(vls: JournalLine[], date: string, paidOn: Map<string, string>, t?: string): string | undefined {
+  if (vls.some((l) => inGroup(l.account, "cash") && l.credit > 0)) return date;
+  const liab = vls.filter((l) => l.credit > 0 && isLiab(l) && (!t || tradeKey(l.tradeCode) === t));
+  const ds = liab.map((l) => paidOn.get(lineId(l)));
+  return liab.length && ds.every((d): d is string => !!d) ? ds.sort().at(-1) : undefined;
+}
+
+export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]): PayTiming {
+  const { vouchers, paidOn } = paidIndex(lines);
   const samples = new Map<string, number[]>(), all: number[] = [];
   for (const m of matched) {
     if (!m.reg) continue;
     const vls = vouchers.get(voucherKey(m.line)) ?? [];
-    const t = tradeKey(m.line.tradeCode);
-    let paid: string | undefined;
-    if (vls.some((l) => inGroup(l.account, "cash") && l.credit > 0)) paid = m.line.date;
-    else {
-      const liab = vls.filter((l) => l.credit > 0 && isLiab(l) && (!t || tradeKey(l.tradeCode) === t));
-      const ds = liab.map((l) => paidOn.get(lineId(l)));
-      if (liab.length && ds.every((d): d is string => !!d)) paid = ds.sort().at(-1);
-    }
+    const paid = paidDate(vls, m.line.date, paidOn, tradeKey(m.line.tradeCode) || undefined);
     if (!paid) continue;
     const d = daysBetween(m.reg, paid);
     if (d < 0) continue;
@@ -60,4 +73,32 @@ export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]
   const byPartner = new Map<string, { days: number; count: number }>();
   for (const [p, xs] of samples) if (xs.length >= 2) byPartner.set(p, { days: median(xs), count: xs.length });
   return { byPartner, company: all.length >= 5 ? { days: median(all), count: all.length } : null };
+}
+
+// ── 프로젝트 원가가 행사 달 뒤 몇 달에 나가는지(사용자 2026-12-05 「실제 습관에 맞춤」) ──
+// 실제 자료(2026-12-05 되짚기, 3~10월 말 기준): 「행사 다음 달」에 실제로 나간 원가는 15%뿐. 금액 가중 중앙값(2달)으로 두면
+// 원가 줄마다 예상 달과 실제 달의 차이가 1.51달 → 1.23달. 달마다 비율로 나누면 오히려 1.69달이라 한 날로 둔다.
+export const COST_LAG_MIN = 20;
+const COST_LAG_MATURE = 2;   // 행사 뒤 이만큼 지난 프로젝트만(아직 덜 낸 것이 섞이지 않게)
+export interface CostPayLag { months: number; count: number }
+/** lines: 작년 + 올해 분개장(장부일까지). eventOf: 인트라넷 프로젝트 코드 → 행사일. 표본이 COST_LAG_MIN 보다 적으면 null. */
+export function costPayLag(lines: readonly JournalLine[], eventOf: Map<string, string>, asOf: string): CostPayLag | null {
+  const { vouchers, paidOn } = paidIndex(lines);
+  const mo = (d: string) => +d.slice(0, 4) * 12 + +d.slice(4, 6);
+  const xs: { k: number; w: number }[] = [];
+  for (const vls of vouchers.values()) {
+    const costs = vls.filter((l) => l.debit > 0 && isCost(l.account) && l.projectCode && eventOf.has(l.projectCode));
+    if (!costs.length) continue;
+    const ev = eventOf.get(costs[0]!.projectCode!)!;
+    if (mo(ev) > mo(asOf) - COST_LAG_MATURE) continue;
+    const paid = paidDate(vls, costs[0]!.date, paidOn);
+    if (!paid || paid > asOf) continue;
+    xs.push({ k: Math.max(0, mo(paid) - mo(ev)), w: costs.reduce((a, l) => a + l.debit, 0) });
+  }
+  if (xs.length < COST_LAG_MIN) return null;
+  xs.sort((a, b) => a.k - b.k);
+  const half = xs.reduce((a, x) => a + x.w, 0) / 2;
+  let acc = 0;
+  const med = xs.find((x) => (acc += x.w) >= half)!;
+  return { months: Math.max(1, med.k), count: xs.length };
 }

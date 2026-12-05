@@ -22,3 +22,26 @@ describe("requestPayTiming (지급 요청 등록일 → 장부에서 실제로 �
     expect(r.byPartner.size).toBe(0);
   });
 });
+
+describe("costPayLag (프로젝트 원가가 행사 달 뒤 몇 달에 나가는지, 장부 습관 금액 가중 중앙값, 사용자 2026-12-05)", () => {
+  // 원가 전표: 프로젝트 P(행사 1월), 미지급금 세움 → 그 거래처 지급 전표로 지움
+  const C = (d: string, v: string, amt: number, code: string, pc = "P") => [{ ...T(d, v, "45100", amt, 0, code), projectCode: pc }, T(d, v, "25300", 0, amt, code)];
+  const PAY = (d: string, v: string, amt: number, code: string) => [T(d, v, "25300", amt, 0, code), T(d, v, "10300", 0, amt, code)];
+  const ev = new Map([["P", "20260110"]]);
+  const many = (n: number, payDate: string, amt: number) => Array.from({ length: n }, (_, i) => [...C("20260115", `c${payDate}${i}`, amt, `X${payDate}${i}`), ...PAY(payDate, `p${payDate}${i}`, amt, `X${payDate}${i}`)]).flat();
+  it("금액 가중 중앙값 달(행사 1월, 3월에 많이 냄 → 2)", async () => {
+    const { costPayLag } = await import("./paytiming");
+    const lines = [...many(10, "20260220", 100), ...many(15, "20260320", 100)];
+    expect(costPayLag(lines, ev, "20260630")).toMatchObject({ months: 2, count: 25 });
+  });
+  it("표본이 20건보다 적으면 null(예전 규칙)", async () => {
+    const { costPayLag } = await import("./paytiming");
+    expect(costPayLag(many(5, "20260320", 100), ev, "20260630")).toBeNull();
+  });
+  it("행사 뒤 2달이 안 지난 프로젝트와 기준일 뒤 지급은 빼고 센다", async () => {
+    const { costPayLag } = await import("./paytiming");
+    const lines = [...many(25, "20260220", 100), ...many(30, "20260720", 100)];
+    expect(costPayLag(lines, ev, "20260630")).toMatchObject({ months: 1, count: 25 });
+    expect(costPayLag(lines, ev, "20260215")).toBeNull();   // 행사 뒤 2달이 안 지남
+  });
+});
