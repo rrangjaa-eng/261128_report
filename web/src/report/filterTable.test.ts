@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftWrap } from "./filterTable";
+import { ftSort, ftWrap } from "./filterTable";
 
 describe("거르기 단추가 많으면 앞 몇 개만 단추, 나머지는 고르기 상자(2026-12-04 제안서 3번)", () => {
   const chips = [{ k: "all", label: "전체", n: 9 }, { k: "a", label: "가", n: 5 }, { k: "b", label: "나", n: 3 }, { k: "c", label: "다", n: 2 }, { k: "d", label: "라", n: 1 }];
@@ -29,7 +29,8 @@ describe("휴대폰 표(2026-12-04 제안서 12번, 사용자 「한 쪽 15줄�
     expect(rowsPerPage(false, 50)).toBe(12);
   });
   it("쌓는 표는 머리줄 정렬 단추를 고르기 상자 하나로도 낸다(휴대폰에서만 보임)", () => {
-    const tbl = `<table><thead><tr><th><button type="button" class="ft-sort" data-col="code" data-first="1">코드<span class="ft-dir"></span></button></th><th><button type="button" class="ft-sort" data-col="amt" data-first="-1">금액<span class="ft-dir"></span></button></th></tr></thead></table>`;
+    // ftSort 로 만든 머리칸 그대로(머리칸 모양이 바뀌면 이 시험이 깨지게)
+    const tbl = `<table><thead><tr><th>${ftSort("코드", "code", 1)}</th><th>${ftSort("금액", "amt")}</th></tr></thead></table>`;
     const h = ftWrap("x", { find: "이름", stack: true }, tbl);
     expect(h).toMatch(/<select class="ft-sortsel"[^>]*aria-label="정렬"/);
     expect(h).toContain('<option value="">정렬: 처음 순서</option>');

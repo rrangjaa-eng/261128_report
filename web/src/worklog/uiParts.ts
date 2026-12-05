@@ -47,10 +47,10 @@ export const mRow = (x?: Metric) => `<div class="wl-line"><input name="mn" place
  *  기록 = 이번 주 기록 수, 할 일 = 기한 지난 할 일(빨강), 업무 보고 = 이번 달 주요 성과(결과까지 확인된 요청·이슈·개선). */
 export function tabCounts(wl: Worklog, today: () => string): Partial<Record<string, { n: number; label?: string; bad?: boolean; title: string }>> {
   const t = today(), w = periodOf("week", t), m = periodOf("month", t);
-  const weekN = aggregate(wl, "week", w.start, w.end).entries.length;
+  const weekE = aggregate(wl, "week", w.start, w.end).entries, weekN = weekE.length;
   const monthA = aggregate(wl, "month", m.start, m.end).achievements.length;
   const over = todoList(wl, t).overdue.length;
-  const dayN = wl.entries.filter((e) => !e.deleted && e.date === t).length;
+  const dayN = weekE.filter((e) => e.date === t).length;   // 이번 주와 같은 목록에서 세어 오늘이 이번 주보다 커지지 않게
   return { write: { n: weekN, label: `${dayN} · 이번 주 ${weekN}`, title: `오늘 ${dayN}건 · 이번 주 기록 ${weekN}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${over}건` }, report: { n: monthA, title: `이번 달 주요 성과 ${monthA}건(결과까지 확인된 요청·이슈·개선)` } };
 }
 /** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */

@@ -80,6 +80,7 @@ export const rowsPerPage = (narrow: boolean, lim: number) => Math.max(1, Math.mi
 export function pageSize(box: HTMLElement): number {
   const lim = Number(box.dataset.limit ?? 50);
   const narrow = isNarrow();
+  if (!narrow && box.dataset.pn) { delete box.dataset.per; delete box.dataset.trim; delete box.dataset.pn; }   // 휴대폰에서 정한 15줄은 PC 너비가 되면 버리고 다시 잰다
   if (box.dataset.per && !narrow) return Math.max(1, Math.min(lim, Number(box.dataset.per)));
   return rowsPerPage(narrow, lim);
 }
@@ -151,7 +152,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   if (table) table.hidden = hit === 0;
   // 처음 보일 때 한 번(PC만): 실제 줄 높이로 「지금 화면에 다 들어가는 줄 수」를 재서 쪽 크기로 삼는다(5줄 아래로는 안 줄임). 휴대폰은 15줄 그대로.
   const narrow = isNarrow();
-  if (narrow && !box.dataset.per) box.dataset.per = String(per);   // 다시 재지 않게(크기 바뀜 관찰이 되풀이하지 않도록)
+  if (narrow && !box.dataset.per) { box.dataset.per = String(per); box.dataset.pn = "1"; }   // 다시 재지 않게(크기 바뀜 관찰이 되풀이하지 않도록)
   if (!narrow && !box.dataset.per && on.size) {
     const sc = box.closest<HTMLElement>(".fit-scroll, .drawer-b"), first = hits[s.page * per];
     const vis = [...on].map((r) => r.getBoundingClientRect().height).filter((h) => h > 0);
@@ -260,8 +261,8 @@ export function ftMount(root: HTMLElement, states: Map<string, FtState>) {
     keepSet(`ft:${box.dataset.ft}`, s);
   });
   // 숨어 있던 표(다른 메뉴·작은 탭)가 처음 보이면 그때 쪽 크기를 잰다.
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if (!b.dataset.per && e.contentRect.height > 0 && b.isConnected) ftApply(b, stateOf(b)); })) : null;
-  root.addEventListener("stab-show", () => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { if (!b.dataset.per && b.offsetParent) ftApply(b, stateOf(b)); }));
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver((es) => es.forEach((e) => { const b = e.target as HTMLElement; if ((!b.dataset.per || (b.dataset.pn && !isNarrow())) && e.contentRect.height > 0 && b.isConnected) ftApply(b, stateOf(b)); })) : null;
+  root.addEventListener("stab-show", () => root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { if ((!b.dataset.per || (b.dataset.pn && !isNarrow())) && b.offsetParent) ftApply(b, stateOf(b)); }));
   return {
     /** 다시 그린 뒤 모든 표에 상태를 입힌다. */
     applyAll() { root.querySelectorAll<HTMLElement>(".ft").forEach((b) => { ftApply(b, stateOf(b)); ro?.observe(b); }); },
