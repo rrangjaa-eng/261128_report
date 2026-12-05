@@ -120,7 +120,8 @@ export function accuracyNote(m: ReportModel, log: FcLog): string {
   const rows = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt);
   const on = rows[0]!.on;
   const n = Object.keys(log).length;
-  if (!rows.some((r) => r.made)) return `<p class="meta no-print report-fc">예상 정확도: 자료를 모을 때마다 4주 예상 잔액을 남깁니다(지금 ${n}일치). 1주가 지나면 예상과 실제를 견준 표가 여기에 나옵니다.</p>`;
+  // 견줄 기록이 생기기 전에는 안내 줄을 내지 않는다(2026-12-04 제안서 14번: 표 없는 안내가 보고서를 밀어냄).
+  if (!rows.some((r) => r.made)) return "";
   const head = rows.find((r) => r.made)!;
   const tr = rows.map((r) => r.made
     ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${won(r.predicted!)}</td><td class="n">${won(r.actual)}</td><td class="n">${signed(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${r.n}번)`}</td></tr>`
@@ -219,7 +220,7 @@ export function renderReportList(rows: ReportRow[]): string {
 
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
  *  기간 고르기는 칸 하나(◀▶는 그 칸의 옆 기간으로). 인쇄할 때는 모두 숨는다. */
-export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; state: string; link?: string; edit?: boolean | null; printId?: string | null; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
+export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; /** 태그만 쓴다(&amp; 같은 문자 참조는 title 에서 두 번 바뀜) */ state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
 export function reportBar(o: BarOpts): string {
   const base = o.tab === "report" ? "대표 보고" : "경영관리 보고";
   const seg = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${SCREENS.map(([k, l]) => `<a href="#${o.tab}/${k}" aria-pressed="${k === o.screen}">${l}</a>`).join("")}</div>`;
@@ -232,7 +233,7 @@ export function reportBar(o: BarOpts): string {
   const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
   const eds = o.edits ? `<button type="button" class="rv-btn" data-edits-open aria-haspopup="dialog" title="대표 보고에서 고친 것 ${o.edits}칸 보기">고친 것<span class="w"> 보기</span> <b>${o.edits}</b></button>` : "";
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">PDF·인쇄</button>` : "";
-  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s">${o.state}</span>${o.link ?? ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
+  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${o.miss}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
 }
 /** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
 const docTitle = (root: ParentNode) => root.querySelector(".kdoc-title")?.textContent?.trim() || null;
@@ -336,15 +337,14 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const m = applyEdits(raw, edits);
     const mh = withHistory(m, hist, fclog);
     const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
-    const miss = data.missing.length ? `<p class="meta no-print report-miss"><button type="button" class="lnk" data-proof="missing">계산에 빠진 것 ${data.missing.length}가지</button></p>` : "";
     const fc = r.screen === "week" ? accuracyNote(m, fclog) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 위 「고친 것」 단추로 한눈에 봅니다.</p>` : "";
     const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
     if (!nEdits) editsOpen = false;
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
-    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print", edits: nEdits });
-    el.innerHTML = `${bar}${past}${miss}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
+    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print", edits: nEdits, miss: data.missing.length });
+    el.innerHTML = `${bar}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     el.querySelector("[data-edits-open]")?.setAttribute("aria-expanded", String(editsOpen));
     document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
