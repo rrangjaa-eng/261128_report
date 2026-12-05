@@ -361,3 +361,11 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 @media screen and (min-width: 861px) { .rv-bar .rv-state .s:has(+ .rv-miss), .rv-bar .rv-state .s:has(~ .rv-miss) { min-width: 28px; } }
 /* 좁은 PC(861~1100px)에서는 「빠진 것 N가지」로 줄여 PDF·인쇄를 첫 줄에 둔다. */
 @media screen and (min-width: 861px) and (max-width: 1100px) { .rv-bar .rv-state .rv-miss-p { display: none !important; } }
+/* 휴대폰 표(2026-12-04 제안서 12번): 쌓는 표의 머리줄 정렬 띠(여러 줄)를 찾기 칸 옆 「정렬」 고르기 상자 하나로. 쪽 글자는 한 줄. */
+.ft-sortsel-l { display: none !important; }
+.ft-pager .ft-pn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ft-pager .tool-btn { flex: none; }
+@media screen and (max-width: 600px) {
+  .ft-stack .ft-sortsel-l { display: inline-flex !important; }
+  .ft-stack:has(.ft-sortsel) thead { display: none !important; }
+}
