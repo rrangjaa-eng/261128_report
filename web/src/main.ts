@@ -23,7 +23,8 @@ import { fetchSaved, mergeSaved, mergedAny, localExtras, type MergeResult, type 
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
 import { mountSummary } from "./summary";
-import { projectFourWeeks, projectRates, shownProjects } from "./report/derive";
+import { projectFindItems } from "./findProjects";
+import { projectFourWeeks } from "./report/derive";
 import { adviceKind, gapTodos, invoiceTodo, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
@@ -163,9 +164,10 @@ function drawToday() {
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday);
-  shell.badge("today", items.length ? String(items.length) : "");
+  // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 할 일은 건, 점검은 어긋난 점검 개수
+  shell.badge("today", items.length ? `${items.length}건` : "", `처리 안 한 할 일 ${items.length}건`);
   const sn = document.getElementById("sn-todo");
-  if (sn) { sn.textContent = items.length ? String(items.length) : ""; sn.hidden = !items.length; }
+  if (sn) { sn.textContent = items.length ? `${items.length}건` : ""; sn.hidden = !items.length; }
   drawSummary(items.length);
 }
 /** 회사 현황 › 요약: 각 화면이 쓰는 모델 값 그대로(프로젝트 차이·대표 보고 상태·법인세 예상·이번 주 자금). */
@@ -274,12 +276,7 @@ function findIndex(): FindItem[] {
   // 프로젝트·거래처·미회수 채권·대표 보고는 찾기 목록에서 바로 답이 보인다(사용자 선택 2026-12-02). 값은 각 화면과 같은 모델에서.
   const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
-  const projects: FindItem[] = shownProjects(m?.projects ?? []).map((x) => {
-    const r = projectRates(x).ledger, rev = x.actualRevenue + (x.prior?.revenue ?? 0), cost = x.actualCost + (x.prior?.cost ?? 0), ev = m?.evidence[`proj-${x.id}`]?.length ?? 0;
-    const g = m?.profitGap?.rows.find((q) => q.code === x.id);
-    return { kind: "프로젝트", title: `${x.id} ${x.name}`, sub: [x.client, x.done ? "끝남" : "진행 중"].filter(Boolean).join(" · "), hash: `#own/proj-${x.id}`, ans: `수익률 ${pc1(r)}`,
-      detail: [["장부 매출", w(rev)], ["장부 원가", w(cost)], ["이익", w(rev - cost)], ["수익률", pc1(r)], ...(g ? [["인트라넷 이익", w(g.iProfit)], ["장부 − 인트라넷", (g.diff > 0 ? "+" : "") + w(g.diff)]] as [string, string][] : []), ["근거 전표", `${ev.toLocaleString("ko-KR")}줄`]] };
-  });
+  const projects = projectFindItems(m);
   const named = (t: { client: string }) => !!t.client && t.client !== "거래처 없음";
   const lateOf = (client: string) => (m?.overdue ?? []).filter((o) => o.client === client).reduce((s2, o) => s2 + o.amount, 0);
   // 거래처 탭과 같은 줄(코드로 이은 것)이 있으면 미수·다음 입금·미지급까지
@@ -431,11 +428,12 @@ const recalc = makeRecalc([
     const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
-    sn("sn-checks", fails ? String(fails) : "");
+    sn("sn-checks", fails ? `${fails}개` : "");
+    $("sn-checks").title = fails ? `어긋난 점검 ${fails}개` : "";
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", fails ? String(fails) : "");
+    shell.badge("data", fails ? `${fails}개` : "", `어긋난 점검 ${fails}개`);
     shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="받은 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));

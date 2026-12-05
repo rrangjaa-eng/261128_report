@@ -80,7 +80,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   const shown = items.filter((x) => FILTER[x.kind] === tab);
   const tabs = `<div class="today-tabs" role="tablist" aria-label="할 일 분류">${FILTERS.map((f) => {
     const xs = items.filter((x) => FILTER[x.kind] === f), late = xs.some((x) => groupOf(x, today) === "오늘");
-    return `<button type="button" role="tab" data-tf="${esc(f)}" aria-pressed="${f === tab}" aria-selected="${f === tab}">${esc(f)} <span class="n${late ? " late" : ""}"${late ? ' title="오늘 할 것 있음"' : ""}>${xs.length}</span></button>`;
+    return `<button type="button" role="tab" data-tf="${esc(f)}" aria-pressed="${f === tab}" aria-selected="${f === tab}">${esc(f)} <span class="n${late ? " late" : ""}"${late ? ' title="오늘 할 것 있음"' : ""}>${xs.length}건</span></button>`;
   }).join("")}${doneToday ? `<span class="today-done">오늘 끝낸 일 ${doneToday}건</span>` : ""}</div>`;
   const dueCell = (x: TodayItem) => {
     if (!x.due) return x.level === "주의" ? `<span class="today-late" title="주의">오늘</span>` : x.level === "참고" ? `<span title="참고">-</span>` : `<span title="확인">이번 주</span>`;
@@ -100,7 +100,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   if (rows.some((x) => x.grp)) {
     const gs = GAP_GROUPS.map((g) => { const xs = rows.filter((x) => (x.grp ?? "그 밖") === g).sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0)); return { g, xs, amt: xs.reduce((s, x) => s + (x.amt ?? 0), 0) }; }).filter((x) => x.xs.length);
     const cur = gs.find((x) => x.g === sub) ?? gs[0]!;
-    subTabs = `<div class="today-sub" role="tablist" aria-label="원인">${gs.map((x) => `<button type="button" role="tab" data-tsub="${esc(x.g)}" aria-pressed="${x === cur}" aria-selected="${x === cur}">${esc(x.g)} <b>${x.xs.length}</b>${x.amt ? `<small>${wn(x.amt)}</small>` : ""}</button>`).join("")}</div>`;
+    subTabs = `<div class="today-sub" role="tablist" aria-label="원인">${gs.map((x) => `<button type="button" role="tab" data-tsub="${esc(x.g)}" aria-pressed="${x === cur}" aria-selected="${x === cur}">${esc(x.g)} <b>${x.xs.length}건</b>${x.amt ? `<small>${wn(x.amt)}</small>` : ""}</button>`).join("")}</div>`;
     list = cur.xs;
   } else list = rows;
   const pages = per > 0 ? Math.max(1, Math.ceil(list.length / per)) : 1, pg = Math.min(Math.max(0, page), pages - 1);

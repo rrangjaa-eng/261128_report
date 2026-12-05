@@ -36,7 +36,9 @@
 }
 
 /* ── 찾기에서 바로 답 ── */
-.find-list li { grid-template-columns: minmax(0, 1fr) auto; }
+.find-list li { grid-template-columns: minmax(0, 1fr) auto auto; }
+/* 찾기 줄 꼬리표(팀장 승인 전 프로젝트, 2026-12-04) */
+.find-list li .ftag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; white-space: nowrap; }
 .find-list li .ft { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .find-list li.grp { display: block; padding: 7px 12px 3px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 0; cursor: default; background: none; }
 .find-list li .fa { font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -326,3 +328,19 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 /* 인쇄: 본문 둘레 여백 없음(화면용 main 여백보다 뒤에 둔다) */
 @media print { main { padding: 0; } }
+
+/* 프로젝트 서랍: 숫자 → 차이 까닭 → 계산 방법 접기(2026-12-04 제안서 4번) */
+.proof-why { margin: 16px 0 6px; font-size: 14px; }
+.proof-why small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.proof-howd { margin: 14px 0 0; }
+.proof-howd summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.proof-howd .proof-how { margin-top: 6px; }
+
+/* 보고서 「고친 것」 서랍(2026-12-04 제안서 5번): 넓은 화면의 「표 칸 보조 글은 한 줄로(inline)」 규칙이 이 표에도 걸려
+   숨겨야 할 「원래 …」까지 고친 값 옆에 붙어 칸 밖으로 겹쳤다. 이 표는 보조 글을 따로 줄에 두고, 넘치면 말줄임표(전체 글은 칸 title). */
+@media (min-width: 1100px) {
+  .page table.ed-tbl td > .sub { display: block; }
+  .page table.ed-tbl td > .sub.ed-was { display: none; }
+}
+/* 차이 까닭 「다른 까닭」 고르기 상자(제안서 3번): 가장 긴 까닭 이름만큼 넓어지지 않게. 단추 줄과 한 줄에 들어간다. */
+.ft-more { max-width: 11em; }
