@@ -40,19 +40,37 @@ export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: 
   ].sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
 }
 
+/** 주 서랍 본문: 「확정」 묶음과 소계를 먼저, 「어림」 묶음은 소계와 함께 접어 둔다(2026-12-04 제안서 6번: 섞인 54줄에 줄마다 「(잔액에 넣음)」 꼬리말). 확정·어림 규칙은 isRough 그대로. */
+export function weekGroups(rows: { label: string; sign: "+" | "−"; amount: number; rough: boolean }[], endHtml: string): string {
+  const net = (xs: typeof rows) => xs.reduce((a, r) => a + (r.sign === "+" ? r.amount : -r.amount), 0);
+  const sg = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${wonU(Math.abs(n))}`;
+  const dl = (xs: typeof rows) => `<dl class="proof-dl">${xs.map((r) => `<dt>${r.label}</dt><dd>${r.sign}${wonU(r.amount)}</dd>`).join("")}</dl>`;
+  const sure = rows.filter((r) => !r.rough), rough = rows.filter((r) => r.rough);
+  if (!rows.length) return `<p class="meta">이 주에 남은 입출금이 없습니다.</p><dl class="proof-dl wk-sum"><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`;
+  return `<h3 class="proof-why">확정 <small>잔액에 넣음 · ${sure.length}줄</small></h3>${sure.length ? dl(sure) : ""}<dl class="proof-dl wk-sum"><dt>소계</dt><dd><b>${sg(net(sure))}</b></dd><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`
+    + (rough.length ? `<details class="wk-rough"><summary>어림 <small>잔액에 안 넣음 · ${rough.length}줄 · ${sg(net(rough))}</small></summary>${dl(rough)}</details>` : "");
+}
+
+/** 주 서랍 줄 끝의 종류 꼬리. 이름에 종류의 첫 낱말이 이미 있으면 되풀이하지 않는다(「지급 요청 … 지급 요청」). */
+export function catTail(label: string, cat: string): string {
+  const head = cat.split(/[\s(]/)[0] ?? "";
+  return head && label.includes(head) ? "" : ` <span class="sub">${esc(cat)}</span>`;
+}
+
 /** 한 주의 입출금 내역(서랍). */
 export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projection["weeks"][number]): string {
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   const inWeek = (d: string) => d >= w.from && d <= w.to;
   const plan = (m.fourWeeks.plan ?? []).filter((p) => inWeek(p.date) && !(p.date === m.fourWeeks.payDate && p.kind === "나감" && pays.length));
   const exp = (m.fourWeeks.expected ?? []).filter((e) => inWeek(e.date));
-  const pairs: Pair[] = [
-    ...(inWeek(m.fourWeeks.payDate) && pays.length ? [[`${md(m.fourWeeks.payDate)} 금요일 출금 ${pays.length}건`, `−${wonU(sum(pays))}`] as Pair] : []),
-    ...plan.sort((a, b) => a.date.localeCompare(b.date)).map((p) => [`${md(p.date)} ${esc(p.label)}`, `${p.kind === "들어옴" ? "+" : "−"}${wonU(p.amount)}`] as Pair),
-    ...exp.map((e) => [`${md(e.date)} ${esc(e.label)} <span class="sub">${isRough(e) ? "어림 예상(잔액에 안 넣음)" : `${esc(e.cat ?? "예상")}(잔액에 넣음)`}</span>`, `${e.kind === "들어옴" ? "+" : "−"}${wonU(e.amount)}`] as Pair),
-    ["주말 잔액", `<b>${wonU(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${wonU(w.endExp)}</span>` : ""}`],
-  ];
-  return proofTemplate(`week-${i}`, `${md(w.from)} ~ ${md(w.to)} 입출금`, "그 주에 들어오고 나갈 금액입니다. 자금계획과 확실한 예상(지급 요청·고정 지출·세금 등)은 잔액에 넣고, 어림 예상(프로젝트 남은 예산·미수 입금)은 넣지 않습니다.", pairs, "위하고 자금계획 · 이번 금요일 출금 체크 · 지급요청서", `#own/fw-w${i}`);
+  type R = { date: string; label: string; sign: "+" | "−"; amount: number; rough: boolean };
+  const rows: R[] = [
+    ...(inWeek(m.fourWeeks.payDate) && pays.length ? [{ date: m.fourWeeks.payDate, label: `${md(m.fourWeeks.payDate)} 금요일 출금 ${pays.length}건`, sign: "−", amount: sum(pays), rough: false } as R] : []),
+    ...plan.map((p) => ({ date: p.date, label: `${md(p.date)} ${esc(p.label)}`, sign: p.kind === "들어옴" ? "+" : "−", amount: p.amount, rough: false }) as R),
+    ...exp.map((e) => ({ date: e.date, label: `${md(e.date)} ${esc(e.label)}${isRough(e) ? "" : catTail(e.label, e.cat ?? "예상")}`, sign: e.kind === "들어옴" ? "+" : "−", amount: e.amount, rough: isRough(e) }) as R),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const end = `<b>${wonU(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">어림 포함 ${wonU(w.endExp)}</span>` : ""}`;
+  return `<template class="proof-t" data-key="week-${i}" data-title="${esc(`${md(w.from)} ~ ${md(w.to)} 입출금`)}" data-go="#own/fw-w${i}">${weekGroups(rows, end)}<p class="proof-src">쓴 자료: 위하고 자금계획 · 이번 금요일 출금 체크 · 지급요청서</p></template>`;
 }
 
 /** 맨 위 숫자 줄과 그 서랍들. 숫자 줄은 자금 현황에만 보인다(사용자 2026-12-02 「자금 현황의 상단 카드만 놔두고 나머지 메뉴에서는 지워」). */
@@ -104,4 +122,13 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     "인트라넷 지급요청서 · 분개장", "#own/unbooked"));
   pj.weeks.forEach((w, i) => t.push(weekProof(m, st, i, w)));
   return figs + t.join("");
+}
+
+/** 자금 핵심 한 줄(2026-12-04 제안서 7번): 주별 표 바로 아래. 새 계산 없이 projection 값만 옮겨 적고, 근거는 「자세히」로. */
+export function cashLine(low: { date: string; balance: number }, minCash: number, payTotal: number, payDate: string): string {
+  const cushion = low.balance - minCash;
+  const parts = [`가장 적은 날 ${day(low.date)} <b>${won(low.balance)}원</b>`];
+  if (minCash) parts.push(cushion >= 0 ? `최소 보유현금 빼고 여유 <b>${won(cushion)}원</b>` : `최소 보유현금보다 <b>${won(-cushion)}원</b> 모자람`);
+  parts.push(`이번 금요일(${md(payDate)}) 출금 <b>${won(payTotal)}원</b>`);
+  return `<p class="cash-line">${parts.join(" · ")} <a href="#own/fw-low" class="cash-line-more">자세히</a></p>`;
 }

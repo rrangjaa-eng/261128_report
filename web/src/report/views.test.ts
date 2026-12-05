@@ -210,4 +210,17 @@ describe("gapRate", () => {
     expect(gapRate(-50, 100)).toMatch(/^[-−]50\.0%$/);
     expect(gapRate(10, 0)).toBe("–");
   });
+  it("거래처 탭은 「미수 있음」이 기본, 미수 있는 곳이 없으면 「전부」(제안서 8번)", () => {
+    const m = makeSample();
+    const c = (id: string, ar: number) => ({ id, client: id, sales: 1, purchases: 0, ar, arLate: 0, ap: 0, nextIn: null, avgDays: null }) as unknown as NonNullable<typeof m.clients>[number];
+    m.clients = [c("a", 100), c("b", 0)];
+    expect(renderOwn(m, st(), "client")).toContain('data-ft="client" data-def="ar"');
+    m.clients = [c("a", 0)];
+    expect(renderOwn(m, st(), "client")).toContain('data-ft="client" data-def="all"');
+  });
+  it("자금: 주별 표 아래 핵심 한 줄(제안서 7번)", () => {
+    const html = renderOwn(makeSample(), st(), "cash");
+    expect(html).toContain('class="cash-line"');
+    expect(html.indexOf('class="cash-line"')).toBeLessThan(html.indexOf('id="r-o-cash-more"'));
+  });
 });

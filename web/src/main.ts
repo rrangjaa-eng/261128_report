@@ -46,6 +46,7 @@ import { FIXES_KEY, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
+import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
 mountEllipsisTitle();
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
@@ -136,8 +137,8 @@ function drawToday() {
       if (r._upload) acts.push({ label: "파일 올리기", hash: `#own/${chkRef(c.title)}`, pri: true });
       if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
       else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
-      if (r._todo) acts.push(have.has(todoKey) ? { label: "할 일에 있음", own: { act: "todo", key: todoKey }, off: true } : { label: "할 일로", own: { act: "todo", key: todoKey, todo: String(r._todo) } });
-      acts.push({ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}`, pri: false });
+      if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
+      acts.push({ label: "그 줄 보기", hash: `#own/${chkRef(c.title)}`, link: true });
       const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.title}`;
       items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? c.detail.slice(0, 80) : c.title, level: "확인", acts });
     }

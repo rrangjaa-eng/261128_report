@@ -16,6 +16,7 @@ import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from ".
 import type { HintAccount } from "../calc/tradehints";
 import { pageTable, secTabs, stabReveal } from "../secTabs";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
+import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -237,7 +238,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   /** 이미 업무일지 할 일에 넣은 줄은 「할 일에 있음」으로. */
   function markTodos(root: ParentNode) {
     const have = hooks.todoKeys?.() ?? new Set<string>();
-    root.querySelectorAll<HTMLButtonElement>("button[data-todo-key]").forEach((b) => { if (have.has(b.dataset.todoKey ?? "")) { b.disabled = true; b.textContent = "할 일에 있음"; } });
+    root.querySelectorAll<HTMLButtonElement>("button[data-todo-key]").forEach((b) => { if (have.has(b.dataset.todoKey ?? "")) { b.disabled = true; b.textContent = TODO_HAVE; } });
   }
   /** 확인함 여러 건을 한 번에 저장하고 한 번만 다시 계산한다. */
   async function saveSeen(list: { key: string; sig: string }[]) {
@@ -251,7 +252,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (!hooks.todo) return;
     b.disabled = true;
     await hooks.todo(b.dataset.todoKey ?? "", b.dataset.todo ?? "").catch(() => { b.disabled = false; });
-    if (b.disabled) b.textContent = "할 일에 있음";
+    if (b.disabled) b.textContent = TODO_HAVE;
     markTodos(el);
   }
   /** [보기] 창: 그 건의 원자료(장부 줄)를 보고, 그 자리에서 확인함·할 일로. */
@@ -265,7 +266,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">앞 ${sub.table.more.toLocaleString("ko-KR")}줄은 생략</p>` : ""}` : `<p class="meta">보일 장부 줄이 없습니다.</p>`
     }</section><p class="meta">처리: ${esc(sub.to)}. 「직접 정한 것」에서 되돌릴 수 있습니다.</p>` : `<p class="meta">지금 자료에서 이 건을 찾지 못했습니다.</p>`;
     const have = hooks.todoKeys?.().has(key);
-    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>점검 건 보기</h2>${body}<div class="ed-btns"><button type="submit" value="seen" class="tool-btn primary">확인함</button>${todo && hooks.todo ? `<button type="submit" value="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? "할 일에 있음" : "할 일로"}</button>` : ""}<button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
+    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>점검 건 보기</h2>${body}<div class="ed-btns"><button type="submit" value="seen" class="tool-btn primary">확인함</button>${todo && hooks.todo ? `<button type="submit" value="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? TODO_HAVE : TODO_LABEL}</button>` : ""}<button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
     dlg.onclose = () => {
       if (dlg.returnValue === "seen") void saveSeen([{ key, sig }]);
       else if (dlg.returnValue === "todo" && hooks.todo) void hooks.todo(key, todo).then(() => markTodos(el)).catch(() => {});
