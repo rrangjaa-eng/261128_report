@@ -170,7 +170,7 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
         b.disabled = true; msg.textContent = "되살리는 중…";
         const r = await saved.apply(p.name);
         if (!r) { msg.textContent = "그 기록을 읽지 못했습니다."; b.disabled = false; return; }
-        const parts = [r.fixes ? `직접 정한 것 ${r.fixes}건` : "", ...r.settings, r.edits ? `대표 보고 고친 값 ${r.edits}칸` : ""].filter(Boolean);
+        const parts = [r.fixes ? `직접 정한 것 ${r.fixes}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${r.edits}항목` : ""].filter(Boolean);
         msg.textContent = parts.length ? `되살렸습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.` : "더할 값이 없습니다(이미 다 있음).";
       });
       tb.append(tr);

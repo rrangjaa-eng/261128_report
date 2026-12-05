@@ -180,7 +180,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
     + `마지막 움직임 = 그 프로젝트 코드가 붙은 마지막 장부 전표일과 마지막 지급요청일(없으면 등록일) 중 늦은 날. 멈춘 날 = 기준일(장부일 ${iso(asOf)}) − 마지막 움직임. `
     + `오늘이 아니라 장부일로 세서, 장부가 아직 안 입금일만큼 멈춘 날이 늘지 않게 했습니다. 또 마지막 움직임이 잠정 구간(당월·전월, ${iso(provisionalFrom)} 이후)이면 날 수와 관계없이 멈춤으로 보지 않습니다. `
     + `멈춤 기준 ${stallDays}일 이상. ${STALL_DAYS_WHY} 견적만 있는 프로젝트는 날짜 근거가 없어(인트라넷은 견적·지급요청만 씀) 며칠째인지 알 수 없습니다. `
-    + `「예산 넘음」은 기준으로 사용하지 않습니다. ${includeDone ? "완료된 프로젝트도 반영했습니다." : `끝난 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${excludedDone}개는 뺐습니다.`}`;
+    + `「예산 넘음」은 기준으로 사용하지 않습니다. ${includeDone ? "완료된 프로젝트도 반영했습니다." : `완료된 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${excludedDone}개는 제외했습니다.`}`;
   return { asOf, stallDays, provisionalFrom, rows, included: rows.length, excludedDone, includeDone, byKind, byStage, how };
 }
 

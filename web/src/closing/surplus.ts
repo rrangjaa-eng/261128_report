@@ -48,7 +48,7 @@ export function surplusPlan(i: SurplusInput) {
     { label: "Ⅳ. 차기이월 미처분이익잉여금", amount: next, plain: "사용하지 않고 내년으로 이월하는 금액" },
   ];
 
-  const warnings: string[] = ["모든 숫자는 세무사 확인이 필요한 어림값입니다."];
+  const warnings: string[] = ["모든 숫자는 세무사 확인이 필요한 추정값입니다."];
   if (unappropriated === null) {
     warnings.push("전기이월 잉여금 미확인 — 그래서 Ⅰ과 Ⅳ 합계를 내지 않았습니다. 작년 재무제표의 숫자를 반영하면 계산됩니다.");
   } else {

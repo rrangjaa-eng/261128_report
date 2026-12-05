@@ -5,7 +5,9 @@ import { AREA_W, CAP, CUTS, FIN_W, NONFIN_W, UNK, type Area, type Level } from "
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
-const tag = (lv: Level | null) => (!lv || lv === "모름" ? `<span class="meta">모름</span>` : `<span class="tag ${lv === "좋음" || lv === "보통" ? "is-in" : "is-check"}">${lv}</span>`);
+const LV_SHOW: Partial<Record<Level, string>> = { 좋음: "양호", 나쁨: "미흡" };
+const lvShow = (lv: Level) => LV_SHOW[lv] ?? lv;
+const tag = (lv: Level | null) => (!lv || lv === "모름" ? `<span class="meta">미확인</span>` : `<span class="tag ${lv === "좋음" || lv === "보통" ? "is-in" : "is-check"}">${lvShow(lv)}</span>`);
 type Field = [key: string, label: string, options?: readonly string[], kind?: "number" | "date" | "text", hint?: string];
 const field = ([key, label, options, kind = "text", hint]: Field) => `<label class="q"><span class="q-label">${esc(label)}</span>${options
   ? `<select data-q="${key}"><option value="">미확인</option>${options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
@@ -35,7 +37,7 @@ const LAST_FIELDS: Field[] = [
 
 export function renderCredit(m: ClosingModel): string {
   const c = m.credit, st = m.st;
-  const foot = [`점수 ${Math.round(c.score.mid)}점(모르는 칸에 따라 ${Math.round(c.score.lo)}~${Math.round(c.score.hi)}점)`,
+  const foot = [`점수 ${Math.round(c.score.mid)}점(미확인 항목에 따라 ${Math.round(c.score.lo)}~${Math.round(c.score.hi)}점)`,
     ...(c.age !== null && c.age < 3 ? ["업력 3년 미만이라 범위 아래쪽을 한 칸 더 봄"] : []),
     ...(c.last?.adj ? [`작년 실제 등급에 맞춰 ${Math.abs(c.last.adj)}칸 ${c.last.adj > 0 ? "올려" : "내려"} 보정`] : []),
     ...(c.capped ? [`연체·체납이 「있음」이라 ${CAP} 위로 보지 않음`] : [])].join(" · ");
@@ -60,18 +62,18 @@ export function renderCredit(m: ClosingModel): string {
 <ul class="notes">${c.explain.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
 <dl class="figs">
 <div class="fig"><dt>추정 등급 범위</dt><dd>${esc(c.range)}</dd></div>
-<div class="fig"><dt>가장 좋은 점<small>${c.best ? `${esc(c.best.text)} · ${c.best.level}` : ""}</small></dt><dd>${c.best ? esc(c.best.name) : "미확인"}</dd></div>
-<div class="fig"><dt>가장 걸리는 점<small>${c.worst ? `${esc(c.worst.text)} · ${c.worst.level}` : "주의·나쁨 판정 없음"}</small></dt><dd>${c.worst ? esc(c.worst.name) : "없음"}</dd></div>
+<div class="fig"><dt>가장 좋은 점<small>${c.best ? `${esc(c.best.text)} · ${lvShow(c.best.level)}` : ""}</small></dt><dd>${c.best ? esc(c.best.name) : "미확인"}</dd></div>
+<div class="fig"><dt>가장 걸리는 점<small>${c.worst ? `${esc(c.worst.text)} · ${lvShow(c.worst.level)}` : "주의·미흡 판정 없음"}</small></dt><dd>${c.worst ? esc(c.worst.name) : "없음"}</dd></div>
 <div class="fig"><dt>결산 전에 할 일</dt><dd>${c.todos.length}가지</dd></div>
 </dl>
 <h4 data-sec="재무 12항목">근거: 재무 12항목(장부로 계산)</h4>
 <div class="tw"><table><thead><tr><th>영역</th><th>항목 · 계산</th><th class="n">우리 회사</th><th>판정</th><th>기준</th></tr></thead><tbody>${finRows}</tbody></table></div>
 <p class="meta">${day(st.asOf)} 장부 잔액: 총자산 ${won(st.totalAssets)}(유동 ${won(st.currentAssets)} · 비유동 ${won(st.nonCurrentAssets)}), 부채 ${won(st.totalLiab)}(유동 ${won(st.currentLiab)}${c.moved ? ` → 결산 때 ${won(c.currentLiabAdj)}` : ""} · 비유동 ${won(st.nonCurrentLiab)}), 자본 ${won(st.equity)}(= 자산 − 부채). 차입금 ${won(st.borrowings)}(대표 가수금 포함, 평가사 기준과 같게).${c.growthSrc ? ` 매출액증가율: ${esc(c.growthSrc)}.` : ""}</p>
 ${c.loans.length ? `<h4 data-sec="차입금 만기">근거: 차입금별 만기</h4><div class="tw"><table><thead><tr><th>차입처</th><th class="n">잔액</th><th>만기</th><th>상환 방식</th><th class="n">1년 안에 상환할 금액</th><th>상태</th></tr></thead><tbody>${loanRows}</tbody></table></div>
-<p class="meta">잔액은 장부의 차입금 계정을 거래처 코드로 나눈 값, 만기일은 본인 확인표 「자금」에서 직접 넣은 날이 먼저, 없으면 수집한 차입금현황 값입니다. 「연장 예정(미확정)」으로 표시한 차입금은 확정 전이라 넣은 날을 쓰지 않습니다. 결산일(${st.year}-12-31)부터 1년 안에 갚을 장기차입금 ${won(c.moved)}은 유동부채로 옮겨 유동비율을 계산했습니다. 분할 상환은 최근 한 달 상환 원금 × 12로 보았습니다.</p>` : `<p class="meta">차입금현황 자료가 없어 차입금 만기는 반영하지 않았습니다.</p>`}
+<p class="meta">잔액은 장부의 차입금 계정을 거래처 코드로 나눈 값, 만기일은 본인 확인표 「자금」에서 직접 입력한 날이 먼저, 없으면 수집한 차입금현황 값입니다. 「연장 예정(미확정)」으로 표시한 차입금은 확정 전이라 반영한 날을 사용하지 않습니다. 결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${won(c.moved)}은 유동부채로 옮겨 유동비율을 계산했습니다. 분할 상환은 최근 한 달 상환 원금 × 12로 보았습니다.</p>` : `<p class="meta">차입금현황 자료가 없어 차입금 만기는 반영하지 않았습니다.</p>`}
 <h4 data-sec="비재무 11항목">근거: 비재무 11항목</h4>
 <div class="tw"><table><thead><tr><th>항목 · 왜 보는지</th><th>값</th><th>출처</th><th>판정</th></tr></thead><tbody>${nonRows}</tbody></table></div>
-<p class="meta">「있음·없음」처럼 정해진 규칙으로만 점수를 냅니다. 금융 연체·체납이 「있음」이면 재무 점수와 상관없이 ${CAP} 위로 보지 않습니다.</p>
+<p class="meta">「있음·없음」처럼 정해진 규칙으로만 점수를 산출합니다. 금융 연체·체납이 「있음」이면 재무 점수와 상관없이 ${CAP} 위로 보지 않습니다.</p>
 <h4 data-sec="작년 평가 비교">근거: 작년에 받은 평가와 비교</h4>
 ${lastHtml}
 <h4 data-sec="신용평가 할 일">할 일과 효과: 결산 전에 하면 유리한 것</h4>

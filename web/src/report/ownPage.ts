@@ -65,7 +65,7 @@ export interface OwnHooks { todo?: (key: string, title: string) => Promise<void>
 export const chkRedrawOn = (t: Element | null): boolean => !!t?.closest?.(".chk-md") && !t.closest(".chk-detail");
 function syncPicks(box: ParentNode) {
   const n = box.querySelectorAll("input.seen-pick:checked").length, b = box.querySelector<HTMLButtonElement>("button[data-seen-many]");
-  if (b) { b.disabled = !n; b.textContent = n ? `고른 ${n.toLocaleString("ko-KR")}건 확인함` : "선택한 것 확인함"; }
+  if (b) { b.disabled = !n; b.textContent = n ? `선택한 ${n.toLocaleString("ko-KR")}건 확인함` : "선택한 것 확인함"; }
   // 「모두 고르기」는 전부 골랐을 때만 체크, 일부면 중간 표시(2026-12-02 점검 22)
   const all = box.querySelectorAll("input.seen-pick").length, pa = box.querySelector<HTMLInputElement>("input.seen-pick-all");
   if (pa) { pa.checked = !!all && n === all; pa.indeterminate = n > 0 && n < all; }
@@ -265,7 +265,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">앞 ${sub.table.more.toLocaleString("ko-KR")}줄은 생략</p>` : ""}` : `<p class="meta">보일 장부 행이 없습니다.</p>`
     }</section><p class="meta">처리: ${esc(sub.to)}. 「직접 정한 것」에서 되돌릴 수 있습니다.</p>` : `<p class="meta">지금 자료에서 이 건을 찾지 못했습니다.</p>`;
     const have = hooks.todoKeys?.().has(key);
-    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>점검 건 보기</h2>${body}<div class="ed-btns"><button type="submit" value="seen" class="tool-btn primary">확인함</button>${todo && hooks.todo ? `<button type="submit" value="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? "할 일에 있음" : "할 일로"}</button>` : ""}<button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
+    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>점검 건 보기</h2>${body}<div class="ed-btns"><button type="submit" value="seen" class="tool-btn primary">확인 완료</button>${todo && hooks.todo ? `<button type="submit" value="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? "할 일에 있음" : "할 일로"}</button>` : ""}<button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
     dlg.onclose = () => {
       if (dlg.returnValue === "seen") void saveSeen([{ key, sig }]);
       else if (dlg.returnValue === "todo" && hooks.todo) void hooks.todo(key, todo).then(() => markTodos(el)).catch(() => {});

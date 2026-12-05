@@ -116,7 +116,7 @@ export function dividendSettingsAnswers(text: string): Out {
   else if (car === "승용차 없음") { a.carKind = "승용차 아님"; used.add("승용차기록"); }
   const min = n(s.get("최소보유현금")); if (min !== undefined) { store.minCash = min; used.add("최소보유현금"); }
   const skipped = [...s.keys()].filter((k) => !used.has(k));
-  return { answers: a, store, skipped, note: `배당설정 ${used.size}개 항목을 반영했습니다.${skipped.length ? ` 넣지 않은 항목: ${skipped.join("·")}(장부·정관·작년 신고서 칸에서 읽거나 「모름」).` : ""}` };
+  return { answers: a, store, skipped, note: `배당설정 ${used.size}개 항목을 반영했습니다.${skipped.length ? ` 반영하지 않은 항목: ${skipped.join("·")}(장부·정관·작년 신고서 칸에서 읽거나 「미확인」).` : ""}` };
 }
 
 const CREDIT_PICK: [string, string, readonly string[]][] = [

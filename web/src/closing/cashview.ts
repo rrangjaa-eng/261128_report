@@ -38,7 +38,7 @@ export function renderCash(cf: CashStatement | null): string {
 ${REC.map(([k, label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="meta">${esc(desc)}</div></td><td class="n">${signed(r[k])}</td></tr>`).join("")}
 <tr><td class="lbl">기타 자산·부채 증감<div class="meta">위 다섯 항목으로 설명되지 않는 나머지</div></td><td class="n">${signed(r.other)}</td></tr>
 <tr class="sum"><td class="lbl">① 영업활동 현금흐름</td><td class="n">${signed(P.op)}</td></tr></tbody></table></div>
-<p class="meta">계산식: 세전이익 + 매출채권·미지급금·선급금·부가세·예수금의 증감(대변 − 차변) = 영업활동 현금흐름. 쓴 자료: 분개장 ${esc(span)} 전체 전표.</p></details>`;
+<p class="meta">계산식: 세전이익 + 매출채권·미지급금·선급금·부가세·예수금의 증감(대변 − 차변) = 영업활동 현금흐름. 사용한 자료: 분개장 ${esc(span)} 전체 전표.</p></details>`;
   const months = `<details class="lines" data-key="cash-months"><summary>월별 현금흐름과 월말 잔액 ${cf.months.length}달</summary><div class="tw"><table><thead><tr><th>월</th><th class="n">① 영업활동</th><th class="n">② 투자활동</th><th class="n">③ 재무활동</th><th class="n">월말 잔액</th></tr></thead><tbody>
 ${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${signed(m.op)}</td><td class="n">${signed(m.inv)}</td><td class="n">${signed(m.fin)}</td><td class="n">${won(m.end)}</td></tr>`).join("")}</tbody></table></div></details>`;
   const vals = [P.op, P.inv, P.fin];

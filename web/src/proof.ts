@@ -71,7 +71,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   const closeBtn = drawer.querySelector<HTMLButtonElement>(".drawer-h button")!;
   const nav = document.createElement("span");
   nav.className = "proof-nav"; nav.hidden = true;
-  nav.innerHTML = `<button type="button" class="btn sm" data-step="-1" aria-label="앞 줄">‹ 앞</button><span class="proof-pos meta"></span><button type="button" class="btn sm" data-step="1" aria-label="다음 줄">다음 ›</button>`;
+  nav.innerHTML = `<button type="button" class="btn sm" data-step="-1" aria-label="이전 행">‹ 앞</button><span class="proof-pos meta"></span><button type="button" class="btn sm" data-step="1" aria-label="다음 행">다음 ›</button>`;
   closeBtn.before(nav);
   let cur: HTMLTableRowElement | null = null, stepping = false;
   const peers = (row: HTMLTableRowElement) => Array.from(row.parentElement?.querySelectorAll<HTMLTableRowElement>(":scope > tr.row-click") ?? []).filter((r) => !r.classList.contains("ft-off") && !r.hidden && r.offsetParent !== null);
@@ -131,7 +131,7 @@ ${evTable ? `<h3 class="proof-h">근거 ${n}행 <small>${h ? `${esc(h)} · ` : "
     box.querySelectorAll("tbody").forEach((tb) => { Array.from((tb as HTMLTableSectionElement).rows).slice(100).forEach((tr) => { tr.remove(); cut++; }); });
     const fixable = row.querySelector(".c-cnt .sub")?.textContent?.trim();
     return reveal(cell("check-title") || "점검", `<dl class="proof-dl"><dt>상태</dt><dd>${esc(cell("check-state"))}</dd><dt>내용</dt><dd>${esc(cell("check-note"))}</dd><dt>건수</dt><dd>${esc(cell("c-cnt").replace(fixable ?? "", "").trim() || "–")}${fixable ? ` · ${esc(fixable)}` : ""}</dd></dl>
-${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ? `<p class="meta">나머지 ${cut.toLocaleString("ko-KR")}줄은 화면에서 봅니다.</p>` : ""}${fixable ? `<p class="meta">직접 고치기는 「화면에서 보기」에서 합니다.</p>` : ""}${goLink(`#own/${ref}`)}`, row);
+${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ? `<p class="meta">나머지 ${cut.toLocaleString("ko-KR")}행은 화면에서 봅니다.</p>` : ""}${fixable ? `<p class="meta">직접 수정는 「화면에서 보기」에서 합니다.</p>` : ""}${goLink(`#own/${ref}`)}`, row);
   }
   /** #own/<항목>: 서랍에 열 수 있으면 연다(못 열면 false — 그 화면으로 간다). */
   function openRef(ref: string, mark?: Element | null) {

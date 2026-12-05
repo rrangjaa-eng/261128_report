@@ -123,5 +123,5 @@ const FIX_NAME: Record<string, string> = { trades: "거래처 연결", projects:
 export function describePoint(p: SavedPoint): string {
   const f = Object.entries(p.counts.fixes).filter(([, n]) => n > 0).map(([k, n]) => `${FIX_NAME[k] ?? k} ${n}건`);
   const s = p.counts.settings.map((k) => SETTINGS_KEYS[k as SettingKey] ?? k);
-  return [...f, ...s, ...(p.counts.edits ? [`대표 보고 고친 값 ${p.counts.edits}칸`] : [])].join(" · ") || "직접 정한 값 없음";
+  return [...f, ...s, ...(p.counts.edits ? [`대표 보고 수정값 ${p.counts.edits}항목`] : [])].join(" · ") || "직접 정한 값 없음";
 }

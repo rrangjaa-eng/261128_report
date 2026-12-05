@@ -50,7 +50,7 @@ describe("원천세 신고서에 적을 숫자", () => {
     expect(html).toContain("<b>3,000원</b>");   // 소득세 합 2,500 + 300 + 200
     expect(html).toContain("<b>300원</b>");
     expect(html).toContain("2027-01-11");   // 1/10 일요일 → 1/11
-    expect(html).toContain("어림");
+    expect(html).toContain("추정");
   });
   it("인사 화면 자료가 없으면 채우지 않고 받는 방법을 알린다", () => {
     const e = buildWhtForm({}, lines, "20260831", payees);

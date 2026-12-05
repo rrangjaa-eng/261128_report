@@ -298,7 +298,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
     ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년분 포함)", off.length === 0, `불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
     ok(t2, "인트라넷 이익 = 견적 − 실행가 = 프로젝트 표 계약·실행가", gp.rows.every((r) => { const p = byId.get(r.id); return !!p && eq(p.planRevenue, r.quote, 0.5) && eq(p.planCost, r.budget, 0.5) && eq(r.quote - r.budget, r.iProfit, 0.5); }));
   }
-  ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 입금", null, `인트라넷 ${rows("intranet_projects").length - 1}행, 화면 ${ps.length}개(장부 행만 있는 예전 프로젝트 포함)`);
+  ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 반영", null, `인트라넷 ${rows("intranet_projects").length - 1}행, 화면 ${ps.length}개(장부 행만 있는 예전 프로젝트 포함)`);
 }
 // ════ 근거 전표 전체 ════
 {

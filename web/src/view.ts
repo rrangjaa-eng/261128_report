@@ -81,8 +81,8 @@ export function renderSources(summaries: Summary[], now: number = Date.now()): s
     + `<td class="act">${r.bad ? `<button type="button" class="btn sm pri" data-recollect>재수집</button>` : ""}</td></tr>`;
   const probs = rows.filter((r) => r.bad), fresh = rows.filter((r) => !r.bad);
   const shown = fresh.slice(0, 3), rest = fresh.slice(3);
-  const more = rest.length ? `<tr class="src-more"><td class="what"><b>그 밖 ${rest.length}개</b><small>${esc(rest.slice(0, 3).map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join("·"))}${rest.length > 3 ? " 등" : ""}</small></td><td>모두 최신</td><td class="n"></td><td class="act"><button type="button" class="lnk" data-src-more="src-more-row" aria-expanded="false">펼치기</button></td></tr>` : "";
-  return `<section class="block src-block"><h2 class="vh">받은 자료 ${have} / ${list.length}</h2>
+  const more = rest.length ? `<tr class="src-more"><td class="what"><b>기타 ${rest.length}개</b><small>${esc(rest.slice(0, 3).map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join("·"))}${rest.length > 3 ? " 등" : ""}</small></td><td>모두 최신</td><td class="n"></td><td class="act"><button type="button" class="lnk" data-src-more="src-more-row" aria-expanded="false">펼치기</button></td></tr>` : "";
+  return `<section class="block src-block"><h2 class="vh">수집 자료 ${have} / ${list.length}</h2>
 <table class="sources"><thead><tr><th>자료</th><th>상태</th><th class="n">행</th><th class="n">처리</th></tr></thead><tbody>${probs.map((r) => tr(r)).join("")}${shown.map((r) => tr(r)).join("")}${more}${rest.map((r) => tr(r, "src-more-row")).join("")}</tbody></table></section>`;
 }
 
@@ -196,6 +196,6 @@ export function renderHomeFigures(f: HomeFigures): string {
   return `<dl class="figs">${[
     fig("수집 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : ""),
     fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `미확인 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : ""),
-    fig("법인세 추가 납부세액", f.lawNeeds ? `연말 추정 · 세법 기준 ${f.lawNeeds}개 확인 필요` : "연말 어림", f.payable === null ? "—" : `${(Math.round(f.payable) || 0).toLocaleString("ko-KR")}원`, f.lawNeeds ? " is-warn" : "", "#closing"),
+    fig("법인세 추가 납부세액", f.lawNeeds ? `연말 추정 · 세법 기준 ${f.lawNeeds}개 확인 필요` : "연말 추정", f.payable === null ? "—" : `${(Math.round(f.payable) || 0).toLocaleString("ko-KR")}원`, f.lawNeeds ? " is-warn" : "", "#closing"),
   ].join("")}</dl>`;
 }

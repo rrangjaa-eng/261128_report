@@ -11,7 +11,7 @@ const pct = (r: number) => `${(r * 100).toFixed(1)}%`;
 /** 목록 앞 max 줄 + 뺀 줄 수 안내. */
 function list(xs: string[], max: number, tag = "ul") {
   if (!xs.length) return "";
-  const more = xs.length > max ? `<p class="remark">※ 그 밖 ${xs.length - max}개는 화면에서 봅니다.</p>` : "";
+  const more = xs.length > max ? `<p class="remark">※ 기타 ${xs.length - max}개는 화면에서 봅니다.</p>` : "";
   return `<${tag} class="ds-list">${xs.slice(0, max).map((t) => `<li>${esc(t)}</li>`).join("")}</${tag}>${more}`;
 }
 
@@ -37,8 +37,8 @@ export function dividendSheet(m: ClosingModel): string {
 <tr class="sum"><td>주주 세후 수령액</td>${S.map((s) => `<td class="n">${won(s.net)}</td>`).join("")}</tr></tbody></table>`
     : p ? `<p>${esc(p.headline)}</p>` : "";
   const todos = [...(p?.todo ?? []).slice(0, 1), ...articleTodos(m.articleAnswers.rule, m.articleAnswers.cap)];
-  const factHtml = facts.length ? `<table class="grid"><tbody>${facts.slice(0, 8).map((f) => `<tr${f.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(f.label)}</td><td class="n">${won(f.amount)}</td></tr>`).join("")}</tbody></table>${facts.length > 8 ? `<p class="remark">※ 그 밖 ${facts.length - 8}줄은 화면에서 봅니다.</p>` : ""}` : "";
-  const items = ([["까닭", list(a.reasons, 4)], ["판단 근거", factHtml], ["배당 총액별 세금·건강보험료", levels], ["배당과 급여(상여) 견주기", payout], ["할 일", list(todos, 2, "ol")]] as [string, string][])
+  const factHtml = facts.length ? `<table class="grid"><tbody>${facts.slice(0, 8).map((f) => `<tr${f.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(f.label)}</td><td class="n">${won(f.amount)}</td></tr>`).join("")}</tbody></table>${facts.length > 8 ? `<p class="remark">※ 기타 ${facts.length - 8}행은 화면에서 봅니다.</p>` : ""}` : "";
+  const items = ([["사유", list(a.reasons, 4)], ["판단 근거", factHtml], ["배당 총액별 세금·건강보험료", levels], ["배당과 급여(상여) 견주기", payout], ["할 일", list(todos, 2, "ol")]] as [string, string][])
     .filter(([, h]) => h);
   return `<article class="doc kdoc div-sheet">
 <header class="kdoc-head"><h1 class="kdoc-title">${y}년 이익잉여금 처분·배당 판단</h1><div class="kdoc-top">${approve}</div></header>

@@ -108,14 +108,14 @@ export function adviseDividend(i: AdviceInput): Advice {
   const base = { timing, signals: i.signals, amount: 0 };
   const missing = missingAnswers(a);
   if (missing.length) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: [`판단에 꼭 필요한 값 ${missing.length}개가 비어 있습니다: ${missing.join(", ")}. 아래 「판단에 쓰는 값」에 넣으면 판단합니다.`] };
+    reasons: [`판단에 꼭 필요한 값 ${missing.length}개가 비어 있습니다: ${missing.join(", ")}. 아래 「판단에 사용하는 값」에 반영하면 판단합니다.`] };
   if (i.unappropriated === null || i.limit === null) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
     reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다."] };
 
   const reasons: string[] = [], facts: Fact[] = [];
   const keep = a.retire === "있음" ? a.retireAmt ?? 0 : 0;
   const limit = Math.max(i.limit - keep, 0);
-  facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 어림" : "결산 전표 기준" });
+  facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 추정" : "결산 전표 기준" });
   facts.push({ label: `배당 한도(이익준비금 적립분${keep ? "·퇴직금 유보" : ""} 차감)`, amount: limit });
   facts.push({ label: `현금·예금 잔액(${iso(i.basis)}, 장부)`, amount: i.cash, note: i.deposit ? `정기예금·적금 ${won(i.deposit)}은 넣지 않음` : undefined });
   const minus: { label: string; amount: number }[] = [];

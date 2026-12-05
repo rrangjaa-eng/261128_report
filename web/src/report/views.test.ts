@@ -81,7 +81,7 @@ describe("보고 화면 시안", () => {
     expect(pl).toContain("(잠정)");
     expect(pl).toContain("영업이익");
     expect(pl).toMatch(/세전 이익<\/th><td class="n">[\d,−]+<\/td>/);
-    expect(pl).toContain("1줄 다름");
+    expect(pl).toContain("1행 불일치");
     expect(pl).toContain("장부에 아직 없는 지급 요청 1건 · 330,000원");
     expect(cash).toContain("장부 예수금 잔액 100원.");
     expect(cash).toContain("예상(추정) 계산 방법");

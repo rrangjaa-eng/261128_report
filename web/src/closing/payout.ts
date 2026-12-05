@@ -12,7 +12,7 @@ export interface PayoutInput {
   corpBase: number;
   /** 견줄 배당 총액(실제로 할 현금배당, 비우면 권장액). */
   dividend: number;
-  /** 배당 가능 한도(어림). */
+  /** 배당 가능 한도(추정). */
   distributable: number;
 }
 export interface PayoutPerson { name: string; dividend: number; bonus: number; tax: number; insurance: number; net: number }
@@ -95,7 +95,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
     amount = Math.floor(Math.min(input.distributable, 10 * STEP) / STEP) * STEP;
     if (amount > 0) notes.push(`권장 배당이 0원이라 ${won(amount)}을 준다고 보고 비교하었습니다. 「실제로 할 현금배당」을 반영하면 그 금액으로 비교합니다.`);
   }
-  if (!(amount > 0)) return none("보류: 배당 가능 금액이 없어 비교하지 않았습니다.", ["배당 가능 한도(어림)가 1,000,000원보다 작습니다."]);
+  if (!(amount > 0)) return none("보류: 배당 가능 금액이 없어 비교하지 않았습니다.", ["배당 가능 한도(추정)가 1,000,000원보다 작습니다."]);
 
   const base = Math.max(0, input.corpBase);
   const corpRate = 1 + law.local;
@@ -155,7 +155,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   if (!earners.length) {
     return { verdict: "배당", headline: `권장: 배당. 회사 급여를 받는 주주가 없어 급여(상여)로는 줄 수 없습니다.`,
       why: [`배당 ${won(amount)}을 주면 세금을 다 내고 주주 손에 ${won(div.net)}이 남습니다(회사 법인세 ${won(div.corpTax)}, 주주 소득세 ${won(div.personTax)}).`],
-      budget: B, scenarios: [div], best: "div", hold, todo: ["배당은 정기 주주총회에서 정합니다. 금액은 위 「실제로 할 현금배당」에 넣어 두세요."], assumptions };
+      budget: B, scenarios: [div], best: "div", hold, todo: ["배당은 정기 주주총회에서 정합니다. 금액은 위 「실제로 할 현금배당」에 입력해 두세요."], assumptions };
   }
   const wage = at(1, "wage", "모두 급여(상여)");
   let mix: PayoutScenario | null = null;
@@ -179,7 +179,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   if (people.length > earners.length && best.key !== "div") why.push(`급여는 회사 급여를 받는 주주(${earners.map((p) => p.s.name).join(", ")})에게만 갑니다. 다른 주주는 수령액이 줄어드니 주주끼리 먼저 정해야 합니다.`);
   why.push(`회사에 그대로 남기면 법인세 ${won(hold.corpTax)}만 내고 ${won(hold.kept)}이 회사에 쌓입니다. 지금 세금은 가장 적지만 주주 수령액은 없고, 나중에 꺼낼 때 다시 세금이 붙습니다.`);
   const todo = best.key === "div"
-    ? ["배당은 정기 주주총회에서 정합니다. 금액은 「실제로 할 현금배당」에 넣어 두세요."]
+    ? ["배당은 정기 주주총회에서 정합니다. 금액은 「실제로 할 현금배당」에 입력해 두세요."]
     : [askFirst, ...(best.key === "mix" ? ["배당 몫은 정기 주주총회에서 정합니다."] : []), "급여(상여)는 결산일(12월 31일) 전에 주거나 행 것이 정해져 장부에 들어가야 올해 비용이 됩니다."];
   return { verdict, headline, why, budget: B, scenarios: [div, wage, ...(best === mix ? [mix!] : [])], best: best.key, hold, todo, assumptions };
 }

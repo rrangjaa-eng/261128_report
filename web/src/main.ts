@@ -95,7 +95,7 @@ const today = mountToday(document.getElementById("today-list")!, (id) => worklog
   else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
 });
 /** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
-const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 연결", "연결"], projects: ["프로젝트 잇기", "잇기"], planPairs: ["자금계획 대응 전표 선택", "대응 전표 선택"], vouchers: ["출금 전표 짝 고르기", "짝 고르기"], payDates: ["지급요청일 넣기", "날짜 입력"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
+const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 연결", "연결"], projects: ["프로젝트 연결", "연결"], planPairs: ["자금계획 대응 전표 선택", "대응 전표 선택"], vouchers: ["출금 대응 전표 선택", "대응 전표 선택"], payDates: ["지급요청일 입력", "날짜 입력"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -135,7 +135,7 @@ function drawToday() {
       if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
       if (r._upload) acts.push({ label: "파일 업로드", hash: `#own/${chkRef(c.title)}`, pri: true });
       if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
-      else if (seen) acts.push({ label: "확인 완료", own: { act: "seen", key: seen, sig } });
+      else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
       if (r._todo) acts.push(have.has(todoKey) ? { label: "할 일에 있음", own: { act: "todo", key: todoKey }, off: true } : { label: "할 일로", own: { act: "todo", key: todoKey, todo: String(r._todo) } });
       acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, pri: false });
       const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.title}`;
@@ -245,9 +245,9 @@ function findIndex(): FindItem[] {
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
   screens.splice(2, 0, { kind: "기능", title: "일지 작성", sub: "가운데 팝업 · J 키", hash: "#log", run: () => worklog.openDrawer() });
   // 기능: 화면 깊이 있는 단추·입력 칸으로 바로
-  const fns: FindItem[] = ([["거래처 잇기", "자료 수집 › 점검", "#data/checks"], ["프로젝트 잇기", "자료 수집 › 점검", "#data/checks"], ["자금계획 짝 고르기", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
+  const fns: FindItem[] = ([["거래처 연결", "자료 수집 › 점검", "#data/checks"], ["프로젝트 연결", "자료 수집 › 점검", "#data/checks"], ["자금계획 대응 전표 선택", "자료 수집 › 점검", "#data/checks"], ["직접 정한 것 되돌리기", "자료 수집 › 점검", `#own/${chkRef("직접 정한 것")}`],
     ["최소 보유현금", "자금 현황 › 4주", "#own/mincash"], ["거래처 계좌", "자금 현황 › 대량이체 파일", "#money/pay"], ["팀 목표", "손익·프로젝트 › 프로젝트", "#own/team-goal"], ["예산 확정", "결산·세금 › 예산·보고", `#closing/budget/${encodeURIComponent("기준 입력·확정")}`],
-    ["세법 기준 값 고치기", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 내려받기", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 올리기", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["확장 받기", "자료 수집 › 수집 자료", "#data/sources"]] as const)
+    ["세법 기준 값 수정", "결산·세금 › 세법 기준", "#closing/law"], ["세금 납부 일정", "결산·세금", "#closing/pay"], ["백업 다운로드", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["엑셀 업로드", "자료 수집 › 엑셀 업로드·백업", "#data/upload"], ["확장 다운로드", "자료 수집 › 수집 자료", "#data/sources"]] as const)
     .map(([title, sub, hash]) => ({ kind: "기능", title, sub, hash }));
   const m = own.state().data?.model;
   // 「거래처 잇기」는 실제 점검 이름으로(못 찾으면 점검 화면)
@@ -434,7 +434,7 @@ const recalc = makeRecalc([
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", fails ? `${fails}개` : "", `어긋난 점검 ${fails}개`);
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="받은 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "");
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "");
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 

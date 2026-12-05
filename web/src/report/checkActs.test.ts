@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applySeen, checkLevelRow, seenCols, seenName } from "./checkActs";
+import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { emptyFixes, readFixes, setFix, isSeen } from "../calc/fixes";
 import type { Check } from "./model";
 
@@ -61,5 +61,17 @@ describe("점검 줄 확인함(사용자 2026-12-02 「점검을 했으면 처�
   it("「직접 정한 것」 이름: 지금 자료에 있으면 그 이름, 없으면 앞머리로", () => {
     expect(seenName("a:1", labels)).toBe("건 a:1");
     expect(seenName("notplan:pay:7", {})).toBe("자금계획에 없는 지급 요청 pay:7");
+  });
+  it("이름을 바꾼 점검은 예전 이름·내용으로 확인함 열쇠를 만들어, 이미 확인한 표시가 그대로 남는다", () => {
+    const c = { status: "unknown", title: "잇는 키 · 거래처별초기이월 거래처 행 → 거래처코드", detail: "cd_trade: 0/0 (—) · 받은 초기이월에 거래처 항목이 없음(계정 합계만)" } as Check;
+    const r = checkLevelRow(c, {});
+    expect(r._seen).toBe("chk:잇는 키 · 거래처별초기이월 거래처 줄 → 거래처코드");
+    expect(r._sig).toBe("cd_trade: 0/0 (—) · 받은 초기이월에 거래처 칸이 없음(계정 합계만)");
+  });
+  it("다시 모으면 풀리는 점검: 지금 점검 이름(수집 행 수·빠진 행)에 [지금 모으기]", () => {
+    expect(isCollectCheck("수집 행 수")).toBe(true);
+    expect(isCollectCheck("빠진 행 · 인트라넷 지급 요청")).toBe(true);
+    expect(isCollectCheck("분개장 최신 여부")).toBe(true);
+    expect(isCollectCheck("직접 정한 것")).toBe(false);
   });
 });

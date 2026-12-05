@@ -57,8 +57,8 @@ describe("지급 화면", () => {
   });
   it("오른쪽은 탭 하나의 표만: 넣을 줄 · 못 넣은 건 · 저장된 계좌, 만들기 단추는 탭 줄에", () => {
     const h = renderTransfer(base());
-    expect(h).toContain("파일에 넣을 1줄 · 1,000원");
-    expect(h).toContain("못 넣은 2건 · 800원");
+    expect(h).toContain("파일 반영 1행 · 1,000원");
+    expect(h).toContain("미반영 2건 · 800원");
     expect(h).toContain("저장된 계좌 1곳");
     expect(h).not.toContain("자금계획 행에 거래처코드가 없음");   // 다른 탭 표는 그리지 않음
     expect(h).not.toContain('class="tool-hint"');
@@ -81,7 +81,7 @@ describe("지급 화면", () => {
     const two = importBook(saved, readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n202,가상새곳,신한,100-000-000002,가상새곳"), "2026-12-01T00:00:00.000Z").file;
     const h = renderTransfer(base({ accounts: two, skip: new Set(["202"]) }));
     expect(h).toContain('data-use="202"');
-    expect(h).toContain("파일에 넣을 1/2줄 · 1,000원");
+    expect(h).toContain("파일 반영 1/2행 · 1,000원");
     expect(h).toContain("이체 파일 만들기 (1행)");
     expect(h).toContain('class="pay-off"');
     expect(h).toContain("체크한 3건");

@@ -37,7 +37,7 @@ const Q: Record<string, Omit<Question, "key" | "affects">> = {
   independent: { label: "대기업 계열이거나 다른 회사가 지분 30% 이상을 가진 회사인가요?", why: "그렇다면 중소기업 혜택을 못 받을 수 있습니다.", options: ["아니오", "예"] },
   headcountNow: { label: "올해 상시근로자 수(월평균, 명)", why: "작년보다 늘면 통합고용 세액공제를 받습니다. 급여 자료가 있으면 자동으로 계산합니다.", input: "number" },
   headcountPrev: { label: "작년 상시근로자 수(월평균, 명)", why: "올해와 비교합니다. 작년 급여 월별 인원을 수집하면 자동으로 계산합니다.", input: "number" },
-  hcOther: { label: "급여를 수령인 가운데 주주가 아닌 임원, 계약 기간 1년 미만, 1주 15시간 미만 근로자는 몇 명인가요? (없으면 0)", why: "상시근로자 수에서 빼야 합니다. 주주는 주주 항목의 사원 코드로 이미 뺐습니다.", input: "number" },
+  hcOther: { label: "급여를 수령인 가운데 주주가 아닌 임원, 계약 기간 1년 미만, 1주 15시간 미만 근로자는 몇 명인가요? (없으면 0)", why: "상시근로자 수에서 빼야 합니다. 주주는 주주 항목의 사원 코드로 이미 제외했습니다.", input: "number" },
   hcYouth: { label: "올해 늘어난 인원 가운데 청년(15~34세)·장애인·60세 이상·경력단절 근로자는 몇 명인가요? (없으면 0)", why: "이 인원은 통합고용 세액공제 금액이 더 큽니다.", input: "number" },
   hcYouthPrev: { label: "작년에 늘어난 인원 가운데 청년(15~34세)·장애인·60세 이상·경력단절 근로자는 몇 명인가요? (없으면 0)", why: "작년에 늘어난 인원의 2년차 공제 금액이 더 큽니다.", input: "number" },
   labApproved: { label: "기업부설연구소나 연구개발전담부서를 인정받았나요?", why: "인정받아야 연구개발비 세액공제를 받습니다.", options: ["예", "아니오"] },
@@ -186,7 +186,7 @@ export function judgeCredits(ctx: Ctx) {
     push({ id: "startup", name: "창업중소기업 세액감면", kind: "감면", plain: "창업 뒤 5년 동안 법인세를 50~100% 감면합니다.",
       checks, ref: { law: "조세특례제한법", jo: 6 }, minTax: true, lines: [],
       amount: rate ? Math.round(computedTax * rate) : null,
-      amountNote: rate ? `산출세액 × ${rate * 100}%(창업 당시 기준, 소득 전부 감면 대상으로 본 어림)` : "감면율을 알면 계산합니다",
+      amountNote: rate ? `산출세액 × ${rate * 100}%(창업 당시 기준, 소득 전부 감면 대상으로 본 추정)` : "감면율을 알면 계산합니다",
     });
   }
   // 2. 벤처 창업감면(6조②)
@@ -242,7 +242,7 @@ export function judgeCredits(ctx: Ctx) {
     const checks: Check[] = [hcUp];
     if (zone === null) checks.push({ label: "본점 위치(1명당 금액)", ok: null, source: "모름", detail: "본점 위치를 답해 주세요", ask: ["region"] });
     if (hNow || hPrev) checks.push({ label: "상시근로자에서 뺄 사람", ok: true, soft: true, source: ans("hcOther") === null ? "자료" : "답", ask: ["hcOther"],
-      detail: ans("hcOther") === null ? "주주(주주 칸의 사원 코드)와 임원급여 계정은 뺐습니다. 주주가 아닌 임원·계약 1년 미만·단시간 근로자는 0명으로 보았습니다" : `주주와 답한 ${ans("hcOther")}명을 뺐습니다` });
+      detail: ans("hcOther") === null ? "주주(주주 칸의 사원 코드)와 임원급여 계정은 제외했습니다. 주주가 아닌 임원·계약 1년 미만·단시간 근로자는 0명으로 보았습니다" : `주주와 답한 ${ans("hcOther")}명을 제외했습니다` });
     if (hc && hc.lines.length) {
       checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: ans("hcYouth") === null ? "자료" : "답", ask: hc.lines.some((x) => x.nth === 2) ? ["hcYouth", "hcYouthPrev"] : ["hcYouth"],
         detail: ans("hcYouth") === null ? "청년 등 인원을 몰라 모두 일반 금액(작은 쪽)으로 계산했습니다" : `올해 늘어난 인원 중 청년 등 ${ans("hcYouth")}명(답)` });
@@ -281,7 +281,7 @@ export function judgeCredits(ctx: Ctx) {
     ];
     // 자산 종류(기계장치·업종별 사업용 자산 등)가 공제 대상인지는 장부 코드만으로 정할 수 없어 늘 사람이 확인한다 → 자동으로 '해당'이 되지 않음.
     if (invest > 0) checks.push({ label: "산 자산이 공제 대상 자산인지", ok: null, source: "자료", detail: "기계장치 등 사업용 유형자산과 일부 무형자산만 대상 — 세무사 확인" });
-    if (excludedLines.length) checks.push({ label: "대상 아닌 자산은 제외", ok: true, source: "자료", detail: `토지·건물·공구·기구·비품 취득 ${excludedLines.length}행 ${won(excludedLines.reduce((n, l) => n + l.debit, 0))}은 금액에 제외` });
+    if (excludedLines.length) checks.push({ label: "대상 아닌 자산은 제외", ok: true, source: "자료", detail: `토지·건물·공구·기구·비품 취득 ${excludedLines.length}행 ${won(excludedLines.reduce((n, l) => n + l.debit, 0))}은 금액에서 제외` });
     if (carLines.length) checks.push({ label: "차량은 승용차가 아닌지", ok: null, source: "자료", detail: `차량 취득 ${carLines.length}행 — 승용차는 공제 안 됨, 금액에서 제외` });
     push({ id: "investment", name: "통합투자 세액공제", kind: "공제", plain: "사업용 설비·장비를 사면 중소기업은 산 금액의 10%를 공제합니다.",
       checks, ref: { law: "조세특례제한법", jo: 24 }, minTax: true, lines: [...investLines, ...carLines].map((l) => ref(l, l.debit)),

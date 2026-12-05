@@ -161,7 +161,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
 </fieldset>`;
     return `<form class="wl-form" id="wl-form" novalidate data-ceocases="${esc(wl.cases.filter((c) => ceoInvolved(wl, { caseId: c.id })).map((c) => c.id).join(" "))}">
-<h2>${editing ? "일지 고치기" : todo ? "할 일 끝내기" : cont ? "이어서 기록" : "오늘 한 일 기록"}</h2>
+<h2>${editing ? "일지 수정" : todo ? "할 일 완료 처리" : cont ? "이어서 기록" : "오늘 한 일 기록"}</h2>
 ${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : ""}
 ${one}
 ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
@@ -365,7 +365,7 @@ ${routinePart()}`;
       const first = u.entries[0]?.date, last = u.entries.at(-1)?.date;
       return `<li><span class="wl-text"><strong>${esc(c.title)}</strong> <span class="wl-tag">${WORK_KIND_SHORT[c.kind ?? "이슈"]}</span> <span class="wl-tag${st === "결정 대기" ? " is-warn" : ""}">${st}</span>
 <span class="meta wl-sub">${esc(c.area)} · 일지 ${u.entries.length}건${first ? ` · ${md(first)}${last !== first ? `~${md(last!)}` : ""}` : ""}${u.confirmedOn ? ` · 결과 확인 ${md(u.confirmedOn)}` : ""}${need ? ` · 필요한 결정: ${esc(need)}` : ""}${nx ? ` · 다음: ${esc(nx.what)}${nx.due ? `(${md(nx.due)})` : ""}` : ""}</span>
-${span ? `<span class="meta wl-sub">점검 「${esc(span.title)}」: ${span.found ? `${md(span.found)} 어긋남` : "어긋난 기록 없음"}${span.resolved ? ` → ${md(span.resolved)} 다시 맞음` : ""}</span>` : ""}</span>
+${span ? `<span class="meta wl-sub">점검 「${esc(span.title)}」: ${span.found ? `${md(span.found)} 불일치` : "어긋난 기록 없음"}${span.resolved ? ` → ${md(span.resolved)} 다시 맞음` : ""}</span>` : ""}</span>
 <span class="wl-acts">${!c.endedOn ? `<button type="button" class="tool-btn" data-cont="${c.id}">이어서 기록</button>` : ""}<button type="button" class="link-btn" data-crename="${c.id}">제목 수정</button>${span?.resolved && !u.confirmedOn ? `<button type="button" class="link-btn" data-res="${c.id}">${md(span.resolved)}로 결과 적기</button>` : ""}
 ${checks.length ? `<select data-chk="${c.id}" aria-label="점검 잇기">${opt("", "점검 잇기 없음")}${checks.map(([id, v]) => opt(id, v.title, id === c.checkId)).join("")}</select>` : ""}
 ${c.endedOn ? `<button type="button" class="link-btn" data-end="${c.id}">다시 열기</button>` : u.confirmedOn ? "" : `<button type="button" class="link-btn" data-end="${c.id}">성과 없이 완료</button>`}</span></li>`;
@@ -459,7 +459,7 @@ ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp
       return;
     }
     el.innerHTML = `<div class="wl wl-two">
-<div class="wl-left"><h2 class="wl-h">${editing ? "고치기" : "새로 작성"}</h2>${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${writeForm()}</div>
+<div class="wl-left"><h2 class="wl-h">${editing ? "수정" : "새로 작성"}</h2>${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${writeForm()}</div>
 <div class="wl-right"><nav class="seg wl-parts no-print" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav>
 ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() : writePart("past")}</div></div>`;
   }

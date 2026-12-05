@@ -2,6 +2,7 @@
 // 자료: 위하고 인사 화면의 달별 합계(확장 0.9.6, 사원·소득자 이름과 번호는 받지 않음) + 장부 예수금(254).
 // 사용자 결정(2026-12-01): 「신고서 내용을 채우기 위한 정도만」. 급여 점검·4대보험 계산에는 쓰지 않는다.
 // 근로 소득세는 화면에서 받지 않는다(사원을 한 명씩 눌러야 하는 화면): 장부 예수금에서 사업·기타 몫을 뺀 값으로 보고 「어림」이라고 적는다.
+import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import type { JournalLine } from "../calc/journal";
@@ -179,10 +180,10 @@ export function renderWhtForm(f: WhtForm | null): string {
   if (missing.length) todo.push(`받지 않은 자료: ${missing.map((g) => g.label).join(", ")}. 확장 0.9.6 이상으로 「지금 모으기」를 누르면 채워집니다. 사원·소득자 이름과 번호는 받지 않고 월별 합계만 받습니다.`);
   todo.push(...f.unknown, ...f.notes);
   for (const x of f.filings.filter((r) => r.state === "다름")) todo.push(`${x.period} 신고한 소득세 ${won(x.filed)}와 장부 예수금 ${won(x.book)}이 다릅니다. 급여·사업소득 전표의 원천세 행이 빠졌거나 금액이 다른지, 연말정산 환급·추가 납부가 신고서에 섞였는지 세무사에게 물어보세요.`);
-  const fil = f.filings.length ? `<details class="lines" data-key="wht-filed"><summary>지난 신고 ${f.filings.length}건과 장부 대조</summary><p class="meta">위하고에 저장된 신고서의 소득세와, 같은 기간 장부 예수금(소득세 납부처) 대변 합을 견줍니다. 1,000원 안이면 「같음」.</p><div class="ft-stack"><table><thead><tr><th>기간</th><th>구분</th><th>상태</th><th class="n">신고한 소득세</th><th class="n">장부 예수금</th></tr></thead><tbody>${f.filings.map((x) => `<tr data-ft-row><td class="c-code">${esc(x.period)}</td><td data-l="구분">${esc(x.kind || "—")}</td><td data-l="상태"><span class="tag${x.state === "다름" ? " is-check" : ""}">${esc(x.state)}</span></td><td data-l="신고한 소득세" class="n">${won(x.filed)}</td><td data-l="장부 예수금" class="n">${won(x.book)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+  const fil = f.filings.length ? `<details class="lines" data-key="wht-filed"><summary>지난 신고 ${f.filings.length}건과 장부 대조</summary><p class="meta">위하고에 저장된 신고서의 소득세와, 같은 기간 장부 예수금(소득세 납부처) 대변 합을 비교합니다. 1,000원 안이면 「같음」.</p><div class="ft-stack"><table><thead><tr><th>기간</th><th>구분</th><th>상태</th><th class="n">신고한 소득세</th><th class="n">장부 예수금</th></tr></thead><tbody>${f.filings.map((x) => `<tr data-ft-row><td class="c-code">${esc(x.period)}</td><td data-l="구분">${esc(x.kind || "—")}</td><td data-l="상태"><span class="tag${x.state === "다름" ? " is-check" : ""}">${esc(termShow(x.state))}</span></td><td data-l="신고한 소득세" class="n">${won(x.filed)}</td><td data-l="장부 예수금" class="n">${won(x.book)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
   return `<h3 id="c-wht">원천세 신고서에 적을 숫자</h3>
 <p class="tax-head">${head}</p>
-<p class="meta">사업·기타소득은 위하고 인사 화면의 달별 합계 그대로입니다. 근로소득의 소득세는 어림입니다: 장부 예수금(254) 원천징수액에서 사업·기타소득 몫을 뺀 값. ${esc(f.splitWhy)}</p>
+<p class="meta">사업·기타소득은 위하고 인사 화면의 월별 합계 그대로입니다. 근로소득의 소득세는 추정입니다: 장부 예수금(254) 원천징수액에서 사업·기타소득분을 제외한 값. ${esc(f.splitWhy)}</p>
 ${todo.length ? `<ul class="tax-advice">${todo.map((t) => `<li><span class="tag is-check">확인</span> ${esc(t)}</li>`).join("")}</ul>` : ""}
 ${none ? "" : f.halves.map((h, i) => (i === 0 ? `<h4>${esc(h.label)}${h.partial ? " · 장부일까지" : ""}</h4>${table(h)}${monthTable(h)}` : `<details class="lines" data-key="wht-h-${h.from}"><summary>${esc(h.label)} 보기(${esc(day(h.due))} 신고분)</summary>${table(h)}${monthTable(h)}</details>`)).join("")}
 ${fil}

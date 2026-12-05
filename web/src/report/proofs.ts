@@ -49,7 +49,7 @@ export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projectio
   const pairs: Pair[] = [
     ...(inWeek(m.fourWeeks.payDate) && pays.length ? [[`${md(m.fourWeeks.payDate)} 금요일 출금 ${pays.length}건`, `−${wonU(sum(pays))}`] as Pair] : []),
     ...plan.sort((a, b) => a.date.localeCompare(b.date)).map((p) => [`${md(p.date)} ${esc(p.label)}`, `${p.kind === "들어옴" ? "+" : "−"}${wonU(p.amount)}`] as Pair),
-    ...exp.map((e) => [`${md(e.date)} ${esc(e.label)} <span class="sub">${isRough(e) ? "어림 예상(잔액에 안 넣음)" : `${esc(e.cat ?? "예상")}(잔액에 넣음)`}</span>`, `${e.kind === "들어옴" ? "+" : "−"}${wonU(e.amount)}`] as Pair),
+    ...exp.map((e) => [`${md(e.date)} ${esc(e.label)} <span class="sub">${isRough(e) ? "추정 예상(잔액 미반영)" : `${esc(e.cat ?? "예상")}(잔액에 반영)`}</span>`, `${e.kind === "들어옴" ? "+" : "−"}${wonU(e.amount)}`] as Pair),
     ["주말 잔액", `<b>${wonU(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${wonU(w.endExp)}</span>` : ""}`],
   ];
   return proofTemplate(`week-${i}`, `${md(w.from)} ~ ${md(w.to)} 입출금`, "그 주에 입출금 예정액입니다. 자금계획과 확실한 예상(지급 요청·고정 지출·세금 등)은 잔액에 넣고, 추정 예상(프로젝트 남은 예산·미수 입금)은 반영하지 않습니다.", pairs, "위하고 자금계획 · 이번 금요일 출금 체크 · 지급요청서", `#own/fw-w${i}`);

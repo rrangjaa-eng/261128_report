@@ -31,7 +31,7 @@ describe("결산·세금 준비 칸", () => {
   it("모르는 조건 질문은 접어 둔다(폼·칸 이름은 그대로)", () => {
     expect(h).toMatch(/<details class="ask" data-key="questions"><summary>모르는 조건 \d+개 답하기<\/summary><form class="closing-form questions">/);
   });
-  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 어림"); expect(h).toContain("추가 납부세액"); });
+  it("법인세 예상: 지금까지와 연말 어림", () => { expect(h).toContain("지금까지"); expect(h).toContain("연말 추정"); expect(h).toContain("추가 납부세액"); });
   it("감면·공제: 판정 네 가지와 조문, 질문 칸", () => {
     expect(h).toContain("확인 필요");
     expect(h).toContain("조세특례제한법 제6조");
@@ -91,7 +91,7 @@ describe("이익잉여금·배당 판단", () => {
     const h = renderClosing(buildClosing({ ...caps, ...open } as Captures, {}, "20261130")!);
     const s = h.slice(h.indexOf('id="c-surplus"'));
     expect(s).toContain("<b>판단 보류</b>");
-    expect(s).toMatch(/data-key="surplus-q" open><summary>판단에 쓰는 값 — 꼭 입력할 값 4개 비어 있음/);
+    expect(s).toMatch(/data-key="surplus-q" open><summary>판단에 사용하는 값 — 꼭 입력할 값 4개 비어 있음/);
     expect(s).toContain('data-q="dv_big"');
     expect(s).toContain("전기이월 미처분이익잉여금</dt><dd>100,000,000원");
   });

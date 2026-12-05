@@ -100,7 +100,7 @@ export function costRates(res: ProjectResults, projects: Project[], goalRate?: (
     if (g !== null && g >= 0 && g < 100) { const rate = clamp(1 - g / 100); return { rate, from: "팀 목표", basis: `원가율 ${pc(rate)} = 1 − 이 팀 목표 수익률 ${g}%` }; }
     const t = r.teamCode ? team.get(r.teamCode) : undefined;
     if (t && t.n >= MIN_TEAM_DONE) { const rate = clamp(t.cost / t.rev); return { rate, from: "팀 실제", basis: `원가율 ${pc(rate)} = 이 팀 완료된 프로젝트 ${t.n}개의 장부 원가 ÷ 장부 매출` }; }
-    if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pc(rate)} = 회사 전체 완료된 프로젝트 ${n}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 끝난 프로젝트가 ${t?.n ?? 0}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
+    if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pc(rate)} = 회사 전체 완료된 프로젝트 ${n}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 완료된 프로젝트가 ${t?.n ?? 0}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
     return { rate: DEFAULT_COST_RATE, from: "기본", basis: `원가율 70%(완료된 프로젝트 장부 자료가 없어 예전 프로그램 기본값)` };
   };
 }

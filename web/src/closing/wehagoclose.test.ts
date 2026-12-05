@@ -112,9 +112,9 @@ describe("화면", () => {
   it("다른 줄은 표로, 같은 줄은 접어 둔다", () => {
     const list = compareCloseScreens({ c: cap("wehago_bs", { "year=2026": bsRows(350) }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [] });
     const h = closeChecksHtml(list);
-    expect(h).toContain("다른 줄 2개");
+    expect(h).toContain("다른 행 2개");
     expect(h).toContain("+50원");
-    expect(h).toMatch(/<details class="lines" data-key="wehago-close-bs-2026"><summary>같은 줄 \d+개/);
+    expect(h).toMatch(/<details class="lines" data-key="wehago-close-bs-2026"><summary>같은 행 \d+개/);
   });
 });
 

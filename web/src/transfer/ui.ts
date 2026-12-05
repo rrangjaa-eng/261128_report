@@ -114,7 +114,7 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
     const first = !seen.has(l.key);
     seen.add(l.key);
     const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${l.picks.length}건 합침</span>` : "";
-    const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 고치기" : "나누기"}</button>` : "";
+    const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 수정" : "나누기"}</button>` : "";
     const box = first ? `<input type="checkbox" data-use="${esc(l.key)}"${skip.has(l.key) ? "" : " checked"} aria-label="${esc(l.tradeName)} 이번 파일에 넣기">` : "";
     return `<tr${skip.has(l.key) ? ` class="pay-off"` : ""}><td class="chk">${box}</td><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
   }).join("")}</tbody></table>` : `<p class="meta">반영할 행이 없습니다.</p>`;
@@ -129,7 +129,7 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
   const bsum = blocked.reduce((a, b) => a + b.amount, 0);
   const sentKeys = [...new Set(lines.filter((l) => l.picks.some((p) => sent.has(p.sig))).map((l) => l.key))];
   const tb = (t: PayTab, label: string, cls = "") => `<button type="button" role="tab" data-pay-tab="${t}"${cls ? ` class="${cls}"` : ""} aria-pressed="${tab === t}" aria-selected="${tab === t}">${label}</button>`;
-  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일에 넣을 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}줄 · ${won(useSum)}원`)}${tb("no", `못 넣은 ${blocked.length}건${blocked.length ? ` · ${won(bsum)}원` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
+  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일 반영 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}행 · ${won(useSum)}원`)}${tb("no", `미반영 ${blocked.length}건${blocked.length ? ` · ${won(bsum)}원` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
   ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${sentKeys.length}행 제외</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${use.length}행)` : ""}</button></div>`;
   const body = tab === "put" ? put : tab === "no" ? no + (accN ? "" : renderSaved(s)) : renderSaved(s);
   return `<div class="pay-result">${tabs}${body}</div>`;
@@ -140,7 +140,7 @@ function blockAction(b: Blocked): string {
   switch (b.kind) {
     case "noAccount": return `<button type="button" class="tool-btn is-small" data-act="add" ${k} data-code="${esc(b.tradeCode)}" data-name="${esc(b.tradeName)}">계좌 입력</button>`;
     case "choose": case "split": return `<button type="button" class="tool-btn is-small" data-act="split" ${k}>나누기·선택</button>`;
-    case "bad": return b.accountId ? `<button type="button" class="tool-btn is-small" data-act="edit" data-id="${esc(b.accountId)}" data-where="result">계좌 고치기</button>` : "";
+    case "bad": return b.accountId ? `<button type="button" class="tool-btn is-small" data-act="edit" data-id="${esc(b.accountId)}" data-where="result">계좌 수정</button>` : "";
     case "noCode": return `<span class="meta">위하고에서 거래처 입력</span>`;
     default: return "";
   }
@@ -171,7 +171,7 @@ function renderForm(s: TransferState): string {
     const a = s.accounts.accounts.find((x) => x.id === o.id);
     if (!a) return "";
     return `<form class="pay-form" data-form="edit">
-  <p class="pay-form-head"><b>${esc(a.name || "거래처")}</b> <span class="meta">거래처코드 ${esc(a.code)} · 계좌 고치기</span></p>
+  <p class="pay-form-head"><b>${esc(a.name || "거래처")}</b> <span class="meta">거래처코드 ${esc(a.code)} · 계좌 수정</span></p>
   <div class="pay-fields">
     <label>은행<input name="bank" list="pay-banks" autocomplete="off" required value="${esc(a.bank)}"></label>
     <label>계좌번호<input name="number" inputmode="numeric" autocomplete="off" placeholder="${esc(maskNumber(a.number))} — 바꿀 때만 입력"></label>

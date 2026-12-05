@@ -178,7 +178,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const noTrade = needTrade.filter((l) => !tradeKey(l.tradeCode));
   const nt = split(noTrade);
   out.push({ id: "journal-trade", title: "분개장 채권·채무·차입금 행 → 거래처코드", key: "cd_trade", ok: needTrade.length - noTrade.length, of: needTrade.length,
-    note: `외상매출금·받을어음·미수금·외상매입금·지급어음·미지급금·선수금·차입금 줄${noTrade.length ? ` · 코드 없는 줄 가운데 서로 지워져 0원인 줄 ${nt.cancelled}줄 · 금액이 남는 줄 ${nt.left.length}줄 ${won(nt.amount)}원` : ""}`,
+    note: `외상매출금·받을어음·미수금·외상매입금·지급어음·미지급금·선수금·차입금 행${noTrade.length ? ` · 코드 없는 줄 가운데 서로 지워져 0원인 줄 ${nt.cancelled}줄 · 금액이 남는 줄 ${nt.left.length}줄 ${won(nt.amount)}원` : ""}`,
     misses: (nt.left.length ? nt.left : noTrade).slice(0, MISS_MAX).map(lineId) });
 
   // 2. 분개장 매출·원가 줄 → 프로젝트 [코드].
@@ -223,7 +223,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const loanPrev = loans.filter((t) => t && !loanTrades.has(t) && prevLoanTrades.has(t));
   const loanMiss = loans.filter((t) => !t || (!loanTrades.has(t) && !prevLoanTrades.has(t)));
   out.push({ id: "loan-trade", title: "차입금현황 → 분개장 차입금 거래처(올해·작년)", key: "cd_trade", ok: loans.length - loanMiss.length, of: loans.length,
-    note: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부 ${loanPrev.length}건(올해 빌리거나 갚은 줄이 없는 차입금)`, misses: loanMiss.slice(0, MISS_MAX).map((t) => t || "코드 없음") });
+    note: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부 ${loanPrev.length}건(올해 차입하거나 상환한 행이 없는 차입금)`, misses: loanMiss.slice(0, MISS_MAX).map((t) => t || "코드 없음") });
 
   // 6. 거래처별초기이월 거래처 줄 → 거래처코드.
   const opTrade = x.openingRows.filter((r) => "cd_trade" in r);

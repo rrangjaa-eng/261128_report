@@ -67,7 +67,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   const part = scope.yearEnd ? 1 : 1 / annualFactor(st); // 한도를 셀 기간(연의 몇 분의 몇)
   const ys = yearLines(st, lines).filter(isExpense);
   const out: Adjustment[] = [];
-  const when = scope.yearEnd ? "연말 어림(지금 속도로 12달)" : `1~${st.months}월 누계`;
+  const when = scope.yearEnd ? "연말 추정(현재 추세로 12개월)" : `1~${st.months}월 누계`;
 
   // 1) 기업업무추진비 한도 초과
   const ent = ys.filter((l) => isCode(l.account, "entertain"));

@@ -88,7 +88,7 @@ export function hireCredit(o: { year: number; zone: Zone; now: number; prev: num
     const youth = Math.min(Math.max(youthIn ?? 0, 0), people), base = people - youth;
     const a = Math.round(base * perHead(o.zone, cohort, nth, false) + youth * perHead(o.zone, cohort, nth, true));
     lines.push({ cohort, nth, people, youth, amount: a,
-      text: `${cohort}년에 늘어난 ${people.toFixed(2)}명(${nth}년차)${youth ? ` = 청년 등 ${youth.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, true))} + 그 밖 ${base.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, false))}` : ` × ${W(perHead(o.zone, cohort, nth, false))}`} = ${W(a)}` });
+      text: `${cohort}년에 늘어난 ${people.toFixed(2)}명(${nth}년차)${youth ? ` = 청년 등 ${youth.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, true))} + 기타 ${base.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, false))}` : ` × ${W(perHead(o.zone, cohort, nth, false))}`} = ${W(a)}` });
   };
   add(o.year, 1, o.now - o.prev, o.youthNow);
   const kept = o.now >= o.prev - 1e-9;

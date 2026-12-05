@@ -14,7 +14,7 @@ export function badDebtHint(st: Statements, base: number, booked = false): BadDe
   const saving = Math.max(0, tax(base) - tax(Math.max(0, base - amount)));
   return {
     receivables: st.receivables, allowance: st.allowance, rate, amount, saving,
-    text: amount ? `대손충당금 ${won(amount)}을 쌓으면 세금 −${won(saving)}${booked ? " (쌓기로 골라 법인세 연말 어림에서 뺌)" : " (지금은 쌓지 않는 것으로 계산)"}` : "더 쌓을 대손충당금이 없습니다(한도만큼 쌓여 있음).",
+    text: amount ? `대손충당금 ${won(amount)}을 쌓으면 세금 −${won(saving)}${booked ? " (설정을 선택해 법인세 연말 추정에서 제외)" : " (지금은 쌓지 않는 것으로 계산)"}` : "더 쌓을 대손충당금이 없습니다(한도만큼 쌓여 있음).",
     ref: { law: "법인세법 시행령", jo: 61 },
   };
 }

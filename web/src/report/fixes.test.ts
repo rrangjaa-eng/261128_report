@@ -108,7 +108,7 @@ describe("본인 확인표: 점검 줄에 고치기 버튼, 고치면 「직접 
     const d = buildOwn(caps(), "20261130", { minCash: null, fixes })!;
     expect(tradeCheck(fixes)).toBeUndefined();
     const mine = d.model.checks.find((c) => c.title === "직접 정한 것")!;
-    expect(mine.rows).toEqual([{ 종류: "거래처 연결", 대상: "비 주식회사 지점", "정한 값": "2 B", 상태: "적용 중", _undo: "trades|비 주식회사 지점" }]);
+    expect(mine.rows).toEqual([{ 종류: "거래처 연결", 대상: "비 주식회사 지점", "설정값": "2 B", 상태: "적용 중", _undo: "trades|비 주식회사 지점" }]);
     expect(renderOwn(d.model, { added: new Set() }, "check")).toContain(`data-undo="trades" data-key="비 주식회사 지점">되돌리기</button>`);
     expect(d.model.profit).toEqual(before.profit);
     expect(d.model.fourWeeks.opening).toBe(before.fourWeeks.opening);

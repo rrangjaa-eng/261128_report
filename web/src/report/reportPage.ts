@@ -564,7 +564,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
         const label = sc === "week" ? (cur ? `${md(cur)} 지급 주` : "이번 주") : sc === "month" ? (cur ? `${+cur.slice(5, 7)}월` : "지난 달") : `${cur}년 누계`;
         const a = arch[sc] ?? {}, keys = Object.keys(a).sort();
         const done = cur ? a[cur] : undefined;
-        const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(done.at.slice(0, 10))}` : `제출 전${nEd ? ` · 고친 값 ${nEd}` : ""}`;
+        const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(done.at.slice(0, 10))}` : `제출 전${nEd ? ` · 수정값 ${nEd}` : ""}`;
         const last = keys.at(-1);
         const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀 총이익·자금 흐름" : "올해 실적·내년 예산";
         return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, desc, period: label, status: sc === "week" && !blocks.length && !done ? `금요일 제출 · ${status}` : status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(last ? { past: { href: `#report/${sc}/${last}/p`, n: keys.length } } : {}) };

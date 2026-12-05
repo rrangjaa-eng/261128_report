@@ -122,7 +122,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
   return { matched, requestsNotInPlan, ambiguous, candidates, amountDiff, planNotInRequests: plan.filter((p) => p.direction === "out" && !used.has(p.id) && !reserved.has(p.id)).map((p) => p.id) };
 }
 
-export interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 줄의 거래처코드 */ trades: string[]; /** 같은 전표 줄들의 인트라넷 프로젝트 코드 */ projects: string[] }
+export interface CashMove { key: string; date: string; voucher: string; direction: Direction; amount: number; /** 같은 전표 다른 행의 거래처코드 */ trades: string[]; /** 같은 전표 줄들의 인트라넷 프로젝트 코드 */ projects: string[] }
 /** 전표 하나 = 돈이 오간 한 건(현금·예금 줄 합). 같은 전표의 다른 줄 거래처코드를 붙인다. */
 export function cashMoves(lines: JournalLine[], from: string, to: string): CashMove[] {
   const byV = new Map<string, JournalLine[]>();

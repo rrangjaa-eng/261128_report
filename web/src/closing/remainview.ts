@@ -17,7 +17,7 @@ export function remainHow(m: ClosingModel): string {
 }
 
 const WORDS: [string, string][] = [
-  ["연말 어림", "올해가 끝났을 때의 이익과 세금을 미리 산출한 값입니다. 마감 월은 장부 그대로, 잔여 월은 예상입니다."],
+  ["연말 추정", "올해가 끝났을 때의 이익과 세금을 미리 산출한 값입니다. 마감 월은 장부 그대로, 잔여 월은 예상입니다."],
   ["견적", "인트라넷에 기재된 그 행사의 매출 금액(견적금액, 없으면 사전견적). 부가세를 제외한 금액입니다."],
   ["남은 매출", "견적에서 이미 장부에 매출로 잡힌 금액을 제외한 것. 계산서를 아직 내지 않은 매출입니다."],
   ["지급 요청", "인트라넷 지급요청서 가운데 아직 장부에 없는 것. 부가세를 제외하고 원가로 계산합니다."],
@@ -38,15 +38,15 @@ export function remainHtml(m: ClosingModel): string {
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>
 <p><b>남은 ${r.months}달에 이익이 ${won(net)} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
-<p class="meta">까닭: 매출 ${won(r.revenue)}(프로젝트 ${r.projects.length}개의 계산서 안 낸 매출) − 원가 ${won(r.cogs)}(${r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"}) − 판관비 ${won(r.sga)}(${bm}월 실제 ${won(r.sgaMonthly)} × ${r.months}달, 감가상각비는 따로 넣어 뺌). 영업외 손익은 예상하지 않습니다.</p>
+<p class="meta">사유: 매출 ${won(r.revenue)}(프로젝트 ${r.projects.length}개의 계산서 안 낸 매출) − 원가 ${won(r.cogs)}(${r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"}) − 판관비 ${won(r.sga)}(${bm}월 실제 ${won(r.sgaMonthly)} × ${r.months}달, 감가상각비는 따로 반영해 제외). 영업외 손익은 예상하지 않습니다.</p>
 <details class="lines" data-key="remain-rows"><summary>프로젝트 ${r.projects.length}개 근거 보기</summary>
 <div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
 <tfoot><tr><td colspan="5">합계</td><td class="n">${won(sum((p) => p.revenue))}</td><td class="n">${won(sum((p) => p.requested))}</td><td class="n">${won(sum((p) => p.budgetLeft ?? 0))}</td></tr></tfoot></table></div>
-<p class="meta">기준: ${day(r.basis)}까지의 장부. 넣은 프로젝트는 견적과 행사일이 있고, 관리팀·대표 승인 전이며, 행사일이 올해 안이고 ${day(r.basis)}의 180일 전 이후이며, 남은 매출이 100,000원을 넘는 것입니다. 프로젝트는 번호(코드)로만 장부와 잇습니다.${r.noDate ? ` 행사일이 없어 넣지 못한 프로젝트 ${r.noDate}개가 있습니다.` : ""}</p></details>
+<p class="meta">기준: ${day(r.basis)}까지의 장부. 반영한 프로젝트는 견적과 행사일이 있고, 관리팀·대표 승인 전이며, 행사일이 올해 안이고 ${day(r.basis)}의 180일 전 이후이며, 남은 매출이 100,000원을 넘는 것입니다. 프로젝트는 번호(코드)로만 장부와 연결합니다.${r.noDate ? ` 행사일이 없어 넣지 못한 프로젝트 ${r.noDate}개가 있습니다.` : ""}</p></details>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>인트라넷 견적금액과 행사일이 맞는지 확인하세요. 견적이 바뀌면 연말 추정 매출이 그만큼 바뀝니다.</li>
 <li>올해 안에 세금계산서를 내지 않을 행사가 있으면 그만큼 올해 이익과 법인세가 줄어듭니다.</li>
-<li>남은 실행가를 다 쓰지 않을 것 같으면 아래에서 「요청」으로 바꿔 보세요. 지금 차이는 원가 ${won(sum((p) => p.budgetLeft ?? 0))}입니다.</li></ul>
+<li>남은 실행가를 다 사용하지 않을 것 같으면 아래에서 「요청」으로 바꿔 보세요. 지금 차이는 원가 ${won(sum((p) => p.budgetLeft ?? 0))}입니다.</li></ul>
 <form class="closing-form"><h4>잔여 월 원가를 어디까지 넣나요?</h4><label class="q"><span class="q-label">원가 기준</span><select data-q="remainCost"><option value="">실행가(지급 요청 + 남은 실행가)</option><option value="요청">요청(장부에 없는 지급 요청만)</option></select><span class="meta">완료된 프로젝트는 실행가를 거의 다 썼습니다(원가 ÷ 실행가 99.8%). 그래서 기본은 실행가입니다.</span></label><button type="submit" class="tool-btn">저장하고 재계산</button></form>
 <details class="lines" data-key="remain-words"><summary>용어 설명 ${WORDS.length}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="remain-ask"><summary>세무사에게 확인할 것 ${ASK.length}개</summary><ul class="notes">${ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>`;
@@ -72,9 +72,9 @@ ${f ? `<tr class="sum"><td>신고서(${y}년분)</td><td class="n">${f.bookPreta
   return `<h3 id="c-compare">예상과 실제 대조</h3>
 ${head}
 ${backTable}
-<h4>${y}년 달마다 남긴 연말 어림</h4>
-${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 어림</th><th class="n">과세표준 어림</th><th class="n">추가 납부세액 어림</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
-<p class="meta">이 화면을 열 때마다 그달의 연말 어림을 한 줄 남깁니다(같은 달은 마지막 값). ${closed ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 칸에 넣은 값이 맨 아래에 붙습니다.</p>
+<h4>${y}년 매월 남긴 연말 추정</h4>
+${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 달</th><th class="n">세전이익 추정</th><th class="n">과세표준 추정</th><th class="n">추가 납부세액 추정</th><th class="n">확정과 차이(세전이익)</th></tr></thead><tbody>${logRows}${tail}</tbody></table></div>` : `<p class="meta">아직 남긴 기록이 없습니다.</p>`}
+<p class="meta">이 화면을 열 때마다 그달의 연말 추정을 한 행 남깁니다(동월은 마지막 값). ${closed ? "" : `${y}년이 끝나 결산 전표가 들어오면 「결산할 해」에서 ${y}년을 선택해 확정 값과의 차이를 봅니다. `}신고가 끝나면 다음 해 「작년 신고서」 항목에 반영한 값이 맨 아래에 붙습니다.</p>
 <h4>할 일과 효과</h4>
 <ul class="notes"><li>차이가 큰 항목은 세무사에게 어떤 조정이 들어갔는지 물어, 해마다 되풀이되는 것이면 알려 주세요. 계산에 반영하면 올해 추정이 그만큼 가까워집니다.</li>
 <li>매월 추정이 크게 바뀌면 그달 견적·지급 요청이 바뀐 것입니다. 「잔여 월 예상」의 프로젝트 표에서 확인하세요.</li></ul>`;
@@ -90,9 +90,9 @@ export function opsHtml(m: ClosingModel): string {
     return `<tr${s.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(s.label)}</td><td class="n">${won(s.amount)}</td><td class="n">${won(t.amount)}</td><td class="n">${diff(t.amount, s.amount)}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   const nonOp = m.now.pretax - m.nowOps.pretax;
-  return `<h3 id="c-ops">영업외수익을 제외 기준</h3>
+  return `<h3 id="c-ops">영업외수익 제외 기준</h3>
 <p><b>장부(1~${m.st.months}월)에서 영업외수익 ${won(nonOp)}을 빼면 세전이익은 ${won(m.nowOps.pretax)}, 세금은 ${won(tax(m.nowOps))}입니다.</b></p>
-<p class="meta">사유: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 제외하고 봅니다. 실제 신고와 납부할 세금은 「전체(신고 기준)」입니다. 두 기준은 같은 장부 값과 같은 계산(세무조정·감면·공제)을 쓰고 「+ 영업외수익」 행만 뺐습니다. 영업외비용은 빼지 않았습니다.</p>
+<p class="meta">사유: 영업외수익(이자수익 등)은 기획팀이 행사로 낸 이익이 아니라서, 팀 성과로 볼 때는 제외하고 봅니다. 실제 신고와 납부할 세금은 「전체(신고 기준)」입니다. 두 기준은 같은 장부 값과 같은 계산(세무조정·감면·공제)을 쓰고 「+ 영업외수익」 행만 제외했습니다. 영업외비용은 빼지 않았습니다.</p>
 <h4 data-pg-with>지금까지(1~${m.st.months}월) 장부 기준</h4>${table(m.now, m.nowOps)}
-<h4 data-pg-with>연말 추정</h4><p class="meta">영업외수익 ${won(m.yearEnd.pretax - m.yearEndOps.pretax)}을 빼면 연말 어림 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다. 어림하는 방법은 위 「법인세 예상」 표와 같습니다.</p>${table(m.yearEnd, m.yearEndOps)}`;
+<h4 data-pg-with>연말 추정</h4><p class="meta">영업외수익 ${won(m.yearEnd.pretax - m.yearEndOps.pretax)}을 제외하면 연말 추정 세전이익은 ${won(m.yearEndOps.pretax)}, 세금은 ${won(tax(m.yearEndOps))}입니다. 추정하는 방법은 위 「법인세 예상」 표와 같습니다.</p>${table(m.yearEnd, m.yearEndOps)}`;
 }

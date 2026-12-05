@@ -17,7 +17,7 @@ export function projectFindItems(m: Pick<ReportModel, "projects" | "profitGap" |
   const items: FindItem[] = m.projects.map((x) => {
     const r = projectRates(x).ledger, rev = x.actualRevenue + (x.prior?.revenue ?? 0), cost = x.actualCost + (x.prior?.cost ?? 0), ev = m.evidence[`proj-${x.id}`]?.length ?? 0;
     const g = gapOf(x.id);
-    return { kind: "프로젝트", title: `${x.id} ${x.name}`, sub: [x.client, x.done ? "끝남" : "진행 중"].filter(Boolean).join(" · "),
+    return { kind: "프로젝트", title: `${x.id} ${x.name}`, sub: [x.client, x.done ? "완료" : "진행 중"].filter(Boolean).join(" · "),
       hash: !x.leadPending ? `#own/proj-${x.id}` : g?.diff ? `#own/gap-${g.id}` : NO_ROW, ans: `수익률 ${pc1(r)}`, ...(x.leadPending ? { tag: PENDING } : {}),
       detail: [["장부 매출", w(rev)], ["장부 원가", w(cost)], ["이익", w(rev - cost)], ["수익률", pc1(r)], ...(g ? [["인트라넷 이익", w(g.iProfit)], ["장부 − 인트라넷", diffW(g.diff)]] as [string, string][] : []), ["근거 전표", `${ev.toLocaleString("ko-KR")}행`]] };
   });

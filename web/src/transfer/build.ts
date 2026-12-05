@@ -98,7 +98,7 @@ const digits = (t: string) => t.replace(/[\s-]/g, "");
 
 export function accountProblem(a: AccountRow, amount: number): string | null {
   const n = digits(a.number);
-  if (!bankCode(a.bank)) return `은행 코드를 모름(${a.bank || "빈칸"})`;
+  if (!bankCode(a.bank)) return `은행 코드 미확인(${a.bank || "빈칸"})`;
   if (a.holder && (!holderCharsOk(a.holder) || nbytes(a.holder) > MAX_BYTES.holder)) return "예금주 글자·길이 확인(한글 10자 이하)";
   if (!/^\d+$/.test(n) || n.length > MAX_BYTES.account) return "계좌번호 형식 확인(숫자 16자리 이하)";
   if (String(amount).length > MAX_BYTES.amount) return "금액 자릿수 초과";
