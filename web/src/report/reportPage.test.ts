@@ -150,7 +150,7 @@ describe("예상 기록으로 본 예상 정확도(제안 1·18)", () => {
   const log = { [ago(7)]: { asOf: ago(7), at: "x", opening: 1, fc: { [m.asOf]: m.fourWeeks.opening - 1_000_000 }, plan: [] } };
 
   it("기록이 없으면 안내만, 있으면 1·2·4주 표와 원인을 화면에만 보인다", () => {
-    expect(accuracyNote(m, {})).toContain("1주가 지나면");
+    expect(accuracyNote(m, {})).toBe("");   // 견줄 기록 전에는 안내 줄 없음(제안서 14번)
     const html = accuracyNote(m, log);
     expect(html).toContain("no-print");
     expect(html).toContain("1,000,000원 많음");
@@ -164,5 +164,17 @@ describe("예상 기록으로 본 예상 정확도(제안 1·18)", () => {
     expect(mh.fcCheck).toEqual({ made: ago(7), on: m.asOf, predicted: m.fourWeeks.opening - 1_000_000, actual: m.fourWeeks.opening });
     expect(renderCeoWeek(mh, st)).toContain("지난 예상과 실제");
     expect(renderCeoWeek(withHistory(m, h), st)).not.toContain("지난 예상과 실제");
+  });
+});
+
+describe("보고서 위 안내 두 줄 정리(2026-12-04 제안서 14번)", () => {
+  it("「계산에 빠진 것」은 도구 줄 안 글자 단추로(따로 한 줄 없음)", () => {
+    const h = reportBar({ tab: "report", screen: "week", state: "x", edit: false, miss: 2 });
+    expect(h).toMatch(/<div class="rv-state no-print">[\s\S]*<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 <\/span>빠진 것 2가지<\/button>/);
+    expect(reportBar({ tab: "report", screen: "week", state: "x", edit: false, miss: 0 })).not.toContain("rv-miss");
+  });
+  it("예상 정확도는 견줄 기록이 생기기 전에는 안내 줄을 내지 않는다", () => {
+    const m = makeSample();
+    expect(accuracyNote(m, {})).toBe("");
   });
 });

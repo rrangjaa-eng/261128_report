@@ -355,3 +355,9 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 .wk-rough summary small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 /* 할 일 줄: 「그 줄 보기」는 단추가 아닌 글 링크(제안서 9번). 처리 단추와 무게를 나눈다. */
 .today-a .today-link { margin-left: 10px; color: var(--muted); font-size: 13px; text-decoration: underline; }
+
+/* 보고서 도구 줄 「계산에 빠진 것」(2026-12-04 제안서 14번: 따로 한 줄 대신 도구 줄 안 글자 단추). PDF·인쇄가 둘째 줄로 밀리지 않게 상태 글이 먼저 줄어든다. */
+.rv-bar .rv-state .rv-miss { font-size: 12.5px; white-space: nowrap; color: var(--ink); }
+@media screen and (min-width: 861px) { .rv-bar .rv-state .s:has(+ .rv-miss), .rv-bar .rv-state .s:has(~ .rv-miss) { min-width: 28px; } }
+/* 좁은 PC(861~1100px)에서는 「빠진 것 N가지」로 줄여 PDF·인쇄를 첫 줄에 둔다. */
+@media screen and (min-width: 861px) and (max-width: 1100px) { .rv-bar .rv-state .rv-miss-p { display: none !important; } }

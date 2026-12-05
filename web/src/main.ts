@@ -377,7 +377,7 @@ let lastIntegrity: ReturnType<typeof integrityOf> = null;
 
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
 const recalc = makeRecalc([
-  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries); pageTable($("sources").querySelector("table"), 8);   // 문제 있는 것부터라 첫 쪽에 할 일이 보인다
+  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries);   // 문제 있는 것부터, 나머지는 「펼치기」 하나로(2026-12-04 제안서 15번: 쪽 나누기와 겹쳐 지움)
     $("overview").innerHTML = renderOverview(summaries);
     // 자료를 펼치면 칸 표를 화면 높이에 맞춘 쪽으로(한 번에 하나만 열린다).
     $("overview").querySelectorAll<HTMLDetailsElement>(".src-grid > details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) pageTable(d.querySelector("table"), 12); }));
