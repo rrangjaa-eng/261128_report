@@ -78,3 +78,5 @@
 /* 현황 › 할 일: 제목 줄로 올린 분류 탭은 밑줄 괘선 없이(제목 줄 아래 괘선이 대신함), 끝낸 일 수는 흐린 글자 */
 .today-slot .today-tabs { border-bottom: 0; }
 .today-done { color: var(--muted); }
+/* 수집한 지 하루가 넘은 자료(사용자 2026-12-05 휴대폰 시안) */
+.bar .asof.is-stale { color: var(--warn); font-weight: 600; }

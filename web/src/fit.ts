@@ -59,6 +59,7 @@ export function watchFit(pages: HTMLElement[]): void {
       if ((e.target as HTMLElement).closest(".seg button, .report-nav a, nav.wl-parts a")) {
         const box = page.querySelector<HTMLElement>(".fit-scroll");
         if (box) { box.scrollTop = 0; box.dataset.y = "0"; }
+        pageToTop((e.target as HTMLElement).closest(".seg, .report-nav, nav.wl-parts"));
       }
     });
     run();
@@ -69,4 +70,10 @@ export function watchFit(pages: HTMLElement[]): void {
 export function resetFit(page: HTMLElement): void {
   const box = page.querySelector<HTMLElement>(".fit-scroll");
   if (box) { box.scrollTop = 0; box.dataset.y = "0"; }
+}
+
+/** 휴대폰처럼 상자 대신 쪽 전체가 구를 때: el 머리가 화면 위로 지나가 있으면 쪽을 el 맨 위로 올린다. */
+export function pageToTop(el: Element | null | undefined): void {
+  const t = el?.getBoundingClientRect().top;
+  if (typeof t === "number" && t < 0) window.scrollBy(0, t - 4);
 }

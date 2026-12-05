@@ -96,6 +96,24 @@ async function withExtension(vp) {
       await checkRoute(page, r, problems);
     });
   }
+  if (vp.name === "phone") await step(`휴대폰 · 작은 탭을 바꾸면 쪽 맨 위로`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(400);
+    await page.evaluate(() => scrollTo(0, 400)); await page.waitForTimeout(100);
+    if (!(await page.evaluate(() => scrollY))) { problems.push("휴대폰 자금 현황이 위아래로 구르지 않음"); return; }
+    await page.locator("#page-money .menu-seg [data-go='money/in']").click(); await page.waitForTimeout(400);
+    const y = await page.evaluate(() => scrollY);
+    if (y) problems.push(`작은 탭을 바꿔도 쪽이 ${y}px 내려가 있음`);
+  });
+  if (vp.name === "phone") await step(`휴대폰 · 결산 「다음」을 누르면 새 묶음 맨 위가 보임`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#closing"; }); await page.waitForTimeout(500);
+    const nx = page.locator("#page-closing .sec-next button, #page-closing button.sec-next").filter({ visible: true }).first();
+    if (!(await nx.count())) { problems.push("결산 「다음」 단추가 없음"); return; }
+    await nx.scrollIntoViewIfNeeded(); await page.waitForTimeout(100);
+    if ((await page.evaluate(() => scrollY)) < 200) { problems.push("「다음」 단추까지 쪽이 내려가지 않음(검사 전제)"); return; }
+    await nx.click(); await page.waitForTimeout(400);
+    const top = await page.evaluate(() => { const b = [...document.querySelectorAll("#page-closing .cpart:not([hidden]) [data-sec-body]")].find((x) => !x.hidden); return b ? Math.round(b.getBoundingClientRect().top) : null; });
+    if (top === null || top < -2 || top > 400) problems.push(`「다음」 뒤 새 묶음 맨 위가 화면 밖(${top}px)`);
+  });
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
@@ -148,7 +166,7 @@ async function checkActs(page, log, vp) {
     await page.locator(`button[data-seen="${key}"]`).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     const after = await page.evaluate((k) => ({ still: [...document.querySelectorAll(`button[data-seen="${CSS.escape(k)}"]`)].length, doc: document.scrollingElement.scrollHeight - innerHeight }), key);
     if (after.still) problems.push(`[확인함] 뒤에도 그 줄(${key})이 남음`);
-    if (after.doc > 2) problems.push(`쪽 전체가 ${after.doc}px 구름`);
+    if (vp.width > 860 && after.doc > 2) problems.push(`쪽 전체가 ${after.doc}px 구름`);
     await shot("3_after");
     // 오늘 할 일 점검 탭: 같은 단추가 있고 [보기]는 원자료 창을 연다.
     await page.evaluate(() => { location.hash = "#today/todo"; }); await page.waitForTimeout(300);
@@ -516,6 +534,15 @@ async function checkRoute(page, r, problems) {
     const outer = off.filter((el) => !off.includes(el.parentElement));   // 넘친 덩어리의 가장 바깥 것만
     for (const el of outer.slice(0, 8)) { const b = el.getBoundingClientRect(); out.push(`본문이 가로로 넘침(본문 칸 ${Math.round(left)}~${Math.round(right)}px): ${name(el)}[${Math.round(b.left)}~${Math.round(b.right)}]`); }
     if (outer.length > 8) out.push(`본문이 가로로 넘침: 그 밖에 ${outer.length - 8}개`);
+    // 휴대폰(860px 이하)은 쪽 전체가 위아래로 흐른다(사용자 2026-12-05 시안 A 「아래 메뉴만 고정」): 본문 안에 따로 위아래로 구르는 칸이 없어야 한다.
+    if (W <= 860) {
+      const rollers = [...main.querySelectorAll("*")].filter((el) => visible(el) && !el.closest("dialog, .drawer, textarea, select, .find-list") && /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 4);
+      for (const el of rollers.slice(0, 4)) out.push(`휴대폰 본문 안에 따로 구르는 칸: ${name(el)} ${el.clientHeight}/${el.scrollHeight}px`);
+      const steps = pg.querySelector(".closing .csteps");
+      if (visible(steps) && steps.scrollWidth > steps.clientWidth + 2) out.push(`휴대폰 결산 단계 줄이 옆으로 넘침: ${steps.clientWidth}/${steps.scrollWidth}px`);
+      for (const q of [...pg.querySelectorAll(".gist-box td.q")].filter(visible).slice(0, 3)) if (q.getBoundingClientRect().width < main.clientWidth * 0.45) out.push(`휴대폰 보고 요약 「확인할 것」 칸이 좁음: ${Math.round(q.getBoundingClientRect().width)}px`);
+      for (const td of [...pg.querySelectorAll("[data-own='cash'] table tbody td:first-child")].filter(visible).slice(0, 6)) if (/~/.test(td.textContent) && td.getClientRects().length && td.getBoundingClientRect().height > 40) out.push(`휴대폰 주별 예상 날짜 칸이 여러 줄: ${td.textContent.trim()}`);
+    }
     // 내려도 붙어 있는 표 제목 줄(position: sticky)은 바탕이 차 있어야 한다: 비어 있으면 내릴 때 아래 내용과 글자가 겹쳐 보인다(2026-12-02 대량이체 파일).
     const clear = (c) => c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c);
     const bare = [...pg.querySelectorAll("thead th")].filter((th) => visible(th) && getComputedStyle(th).position === "sticky" && clear(getComputedStyle(th).backgroundColor));
