@@ -55,6 +55,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let wl: Worklog = emptyWorklog();
   let note = "";
   let editing: string | null = null;           // 고치는 일지 id
+  let finishing = false;                       // 일지 완료 처리(결과 적기, 사용자 2026-12-07 「완료 처리 단추를 뜨게 해서 결과 확인을 기재하게」)
   // todoId = 할 일을 끝내며 쓰는 기록(저장하면 그 할 일이 이 일지로 완료, 일지는 하나만).
   let prefill: Partial<Entry> & { detailOpen?: boolean; todoId?: string } = {};
   // 기록 화면 목록: null = 최근 30건, 날짜 = 그날 일지만(사용자 2026-11-30 「전날이나 지정한 날짜의 업무일지는?」).
@@ -125,10 +126,11 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  <div id="wl-nrows" data-nidx="${nexts.length ? nIdx : nIdx + 1}">${nexts.length ? nexts.map((x) => nextRowOf(today(), x.idx, x, !editing)).join("") : nextRowOf(today(), nIdx, undefined, !editing)}</div>
  <button type="button" class="link-btn" data-add="next">+ 다음 할 일 더하기</button><p class="meta" id="wl-ncount"${nexts.length > 1 ? "" : " hidden"}>${nexts.length > 1 ? nCountText(nexts.length) : ""}</p></fieldset>`;
     // 요청·안내처럼 보내면 끝나는 일은 결과를 그 자리에서 적을 수 없다(사용자 2026-12-01). 새로 적을 때는 접어 두고, 결과는 다음 할 일을 「끝내기」로 적는다.
-    const resOpen = !!(todo || (detailOpen && !todo) || d.result || d.resultBy || d.resultDate || d.impact || d.evidence?.length);
-    const resBox = (n: number) => `<details class="wl-sec wl-step wl-res"${resOpen ? " open" : ""}${todo ? " data-must" : ""}><summary>${n}. 결과 확인&nbsp; <small>${todo ? "필수" : "지금 알 수 없어도 됩니다 · 나중에 「완료 처리」로"}</small></summary>
- <div class="wl-grid3"><label class="ed-field"><span>결과${todo ? `<span data-req>(필수)</span>: 무엇이 됐는지` : ""}</span><input name="result" value="${esc(d.result ?? "")}" placeholder="예: 기획2팀 재상신 확인"></label>
- <label class="ed-field"><span>확인해 준 사람${todo ? `<span data-req>(필수)</span>` : ceo ? " (대표께 알린·지시받은 일)" : ""}</span><input name="resultBy" list="wl-rby" value="${esc(d.resultBy ?? (ceo ? "대표이사" : ""))}" placeholder="예: 대표이사, 기획2팀, 본인"><datalist id="wl-rby">${[...new Set(["대표이사", "본인", ...wl.entries.map((x) => x.detail?.resultBy?.trim()).filter((x): x is string => !!x)])].map((v) => opt(v)).join("")}</datalist></label>
+    const fin = !!(editing && finishing), must = !!todo || fin;
+    const resOpen = !!(must || (detailOpen && !todo) || d.result || d.resultBy || d.resultDate || d.impact || d.evidence?.length);
+    const resBox = (n: number) => `<details class="wl-sec wl-step wl-res"${resOpen ? " open" : ""}${must ? " data-must" : ""}><summary>${n}. 결과 확인&nbsp; <small>${must ? "필수" : "지금 알 수 없어도 됩니다 · 나중에 「완료 처리」로"}</small></summary>
+ <div class="wl-grid3"><label class="ed-field"><span>결과${must ? `<span data-req>(필수)</span>: 무엇이 됐는지` : ""}</span><input name="result" value="${esc(d.result ?? "")}" placeholder="예: 기획2팀 재상신 확인"></label>
+ <label class="ed-field"><span>확인해 준 사람${must ? `<span data-req>(필수)</span>` : ceo ? " (대표께 알린·지시받은 일)" : ""}</span><input name="resultBy" list="wl-rby" value="${esc(d.resultBy ?? (ceo ? "대표이사" : ""))}" placeholder="예: 대표이사, 기획2팀, 본인"><datalist id="wl-rby">${[...new Set(["대표이사", "본인", ...wl.entries.map((x) => x.detail?.resultBy?.trim()).filter((x): x is string => !!x)])].map((v) => opt(v)).join("")}</datalist></label>
  <label class="ed-field"><span>확인한 날(비우면 날짜)</span><input type="date" name="resultDate" max="${today()}" value="${esc(d.resultDate ?? "")}"></label></div>
  <div class="ed-field"><span class="lab">효과(선택 · 비워 둬도 저장됩니다)</span><div class="wl-grid">
   <select name="impType" aria-label="효과">${opt("", "선택 안 함")}${IMPACTS.map((x) => opt(x, IMPACT_TITLE[x], x === d.impact?.type)).join("")}</select>
@@ -159,14 +161,13 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  ${caseBox}
 </div>
 <label class="ed-field"><span>처리 내용</span><textarea name="action" rows="3" placeholder="무엇이 문제였고 어떻게 했는지. 대표 보고에 이 글이 그대로 나갑니다.">${esc(d.action ?? "")}</textarea></label>
-${todo ? "" : `<div class="ed-field wl-donenow"><button type="button" class="chip" data-donenow aria-pressed="${d.result?.trim() ? "true" : "false"}">이 일은 오늘 끝났음</button><input type="hidden" name="donenow" value="${d.result?.trim() ? "1" : ""}"></div>`}
 <div class="ed-field wl-opt"><span class="lab">관련 프로젝트 <small>(선택) 비워 두어도 됩니다</small></span>
  ${projPickHtml(projCur, recentProjects(wl.entries, projs, 5))}</div>
 ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
 </fieldset>`;
     return `<form class="wl-form" id="wl-form" novalidate data-ceocases="${esc(wl.cases.filter((c) => ceoInvolved(wl, { caseId: c.id })).map((c) => c.id).join(" "))}">
-<h2>${editing ? "일지 수정" : todo ? "할 일 완료 처리" : cont ? "이어서 기록" : "오늘 한 일 기록"}</h2>
-${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : ""}
+<h2>${fin ? "일지 완료 처리" : editing ? "일지 수정" : todo ? "할 일 완료 처리" : cont ? "이어서 기록" : "오늘 한 일 기록"}</h2>
+${ctx}${todo ? `<input type="hidden" name="todoId" value="${esc(todo.id)}">` : ""}${fin ? `<input type="hidden" name="efin" value="1">` : ""}
 ${one}
 ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
 <datalist id="wl-qitems">${[...new Set(wl.entries.filter((x) => !x.deleted).flatMap((x) => x.qty.map((q) => q.item.trim())))].map((v) => opt(v)).join("")}</datalist>
@@ -271,11 +272,11 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     // 할 일을 끝낼 때는 무엇이 됐는지·누가 확인했는지를 꼭 적는다(사용자 2026-12-01 「완료되는 건들이 결과와 안 이어짐」).
     // 일부만 됨(사용자 2026-12-02 「만들어」): 결과 대신 남은 일을 받아 다음 할 일로 잇는다.
     const part = !!s("todoId") && s("fin") === "part";
-    // 「이 일은 오늘 끝났음」을 눌렀으면 결과를 적어야 한다(사용자 2026-12-07 카드). 결과 확인일을 비우면 일지 날짜.
-    if (!s("todoId") && s("donenow") && !s("result")) errors.push("오늘 끝난 일이면 「결과」에 무엇이 됐는지 입력하세요.");
+    // 일지 완료 처리(목록의 「완료 처리」)는 할 일 끝내기처럼 결과·확인해 준 사람이 필수. 확인한 날을 비우면 일지 날짜.
+    if (s("efin") && !s("result")) errors.push("일지를 완료하려면 결과(무엇이 됐는지)를 입력하세요.");
     if (part && !nxs.length) errors.push("남은 일을 「다음 할 일」에 입력하세요.");
     if (s("todoId") && !part && !s("result")) errors.push("할 일을 끝내려면 결과(무엇이 됐는지)를 입력하세요.");
-    if (s("todoId") && s("result") && !s("resultBy")) errors.push("결과를 누가 확인했는지 「확인해 준 사람」에 입력하세요(본인이 확인했으면 「본인」).");
+    if ((s("todoId") || s("efin")) && s("result") && !s("resultBy")) errors.push("결과를 누가 확인했는지 「확인해 준 사람」에 입력하세요(본인이 확인했으면 「본인」).");
     else if (needsResultBy(wl, entry)) errors.push("대표께 알렸거나 대표가 지시한 일입니다. 결과를 누구에게 확인받았는지 「확인해 준 사람」에 입력하세요.");
     return errors.length ? { errors } : { entry, newCase, picked: s("area") ? (s("area") as Area) : null, part };
   }
@@ -308,7 +309,10 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
       const d = e.detail ?? {}, fin = doneBy(wl, e.id), out: string[] = [];
       if (fin.length) out.push(`<span class="meta wl-sub">끝낸 할 일: ${fin.map((x) => esc(x.title)).join(", ")}</span>`);
       if (d.result?.trim()) out.push(`<span class="meta wl-sub wl-res">결과: ${esc(d.result.trim())} (${esc(confirmedText(d))})</span>`);
-      for (const nx of nextTodosOf(wl, e.id)) out.push(`<span class="meta wl-sub">다음 할 일: ${esc(nx.title)}${nx.due ? ` · ${md(nx.due)}까지` : ""} · ${nx.doneOn ? `${md(nx.doneOn)} 끝냄` : `<button type="button" class="link-btn" data-done="${nx.id}">완료 처리</button>`}</span>`);
+      const nts = nextTodosOf(wl, e.id);
+      for (const nx of nts) out.push(`<span class="meta wl-sub">다음 할 일: ${esc(nx.title)}${nx.due ? ` · ${md(nx.due)}까지` : ""} · ${nx.doneOn ? `${md(nx.doneOn)} 끝냄` : `<button type="button" class="link-btn" data-done="${nx.id}">완료 처리</button>`}</span>`);
+      // 결과가 없고 이어지는 할 일 단추도 없는 일지에는 「완료 처리」를 늘 띄운다(사용자 2026-12-07). 누르면 결과 확인을 적는다.
+      if (!d.result?.trim() && !e.endedOn && !nts.some((x) => !x.doneOn)) out.push(`<span class="meta wl-sub">결과 확인 전 · <button type="button" class="link-btn" data-efin="${e.id}">완료 처리</button></span>`);
       return out.join("") + evLinks(e);
     };
     const list = recent.length ? `<ul class="wl-list">${nestByThread(wl, recent).map((e) => {
@@ -499,14 +503,14 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
   function renderDrawer() {
     if (!dr) return;
     dr.innerHTML = drOpen ? `<div class="wl wl-drawer">${drNote ? `<p class="tool-msg" role="status">${esc(drNote)}</p>` : ""}${writeForm()}</div>` : "";
-    if (drOpen) setTimeout(() => dr.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0);
+    if (drOpen) setTimeout(() => dr.querySelector<HTMLInputElement>(`#wl-form [name=${finishing && editing ? "result" : "text"}]`)?.focus(), 0);
   }
-  function openDrawer(pre: typeof prefill = {}, edit: string | null = null) {
+  function openDrawer(pre: typeof prefill = {}, edit: string | null = null, fin = false) {
     if (!dr) { goWrite(pre); return; }
-    editing = edit; prefill = pre; drNote = ""; drOpen = true; opts.drawer!.show(true); renderDrawer();
+    editing = edit; finishing = fin; prefill = pre; drNote = ""; drOpen = true; opts.drawer!.show(true); renderDrawer();
   }
   function closeDrawer() { if (!dr || !drOpen) return; drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer(); }
-  function goWrite(pre: typeof prefill) { if (dr) { openDrawer(pre); return; } prefill = pre; editing = null; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
+  function goWrite(pre: typeof prefill) { if (dr) { openDrawer(pre); return; } prefill = pre; editing = null; finishing = false; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
 
   // ───────── 누르기 ─────────
   const roots = [el, ...(dr ? [dr] : [])];
@@ -545,15 +549,6 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
       if (rows.children.length > 1) row.remove();
       else { (row.querySelector("[name=nextWhat]") as HTMLInputElement).value = ""; (row.querySelector("[name=nextWho]") as HTMLSelectElement).value = ""; }
       nCount(rows); (rows.querySelector<HTMLInputElement>(".wl-nrow:last-child [name=nextWhat]"))?.focus();
-    } else if (ds.donenow !== undefined) {
-      // 바로 끝난 일(사용자 2026-12-07 카드 「「오늘 끝남」 단추 넣기」): 누르면 결과 확인을 펼치고 결과 칸으로 간다.
-      const f = b.closest("form")!, on = b.getAttribute("aria-pressed") !== "true", res = f.querySelector<HTMLDetailsElement>(".wl-res");
-      b.setAttribute("aria-pressed", String(on)); (f.querySelector("[name=donenow]") as HTMLInputElement).value = on ? "1" : "";
-      if (res) {
-        res.querySelector("summary small")!.textContent = on ? "오늘 끝난 일 · 결과를 적으세요" : "지금 알 수 없어도 됩니다 · 나중에 「완료 처리」로";
-        const r = res.querySelector<HTMLInputElement>("[name=result]")!;
-        if (on) { res.open = true; r.focus(); r.scrollIntoView({ block: "center" }); } else if (!r.value.trim()) res.open = false;
-      }
     } else if (ds.add === "next") {
       const rows = b.closest("fieldset")!.querySelector("#wl-nrows")!;
       const idx = Number((rows as HTMLElement).dataset.nidx ?? rows.children.length); (rows as HTMLElement).dataset.nidx = String(idx + 1);
@@ -564,7 +559,7 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
       const box = R.querySelector(ds.add === "qty" ? "#wl-qty" : ds.add === "met" ? "#wl-met" : "#wl-ev")!;
       box.insertAdjacentHTML("beforeend", ds.add === "qty" ? qtyRow() : ds.add === "met" ? mRow() : evRow());
     } else if (ds.act === "write") { openDrawer(); 
-    } else if (ds.act === "new") { editing = null; prefill = {}; if (R === dr) closeDrawer(); else render(); }
+    } else if (ds.act === "new") { editing = null; finishing = false; prefill = {}; if (R === dr) closeDrawer(); else render(); }
     else if (ds.wday) goWrite({ date: ds.wday });
     else if (ds.rtnext) { const a = advanceRoutine(wl, ds.rtnext, t, now, () => newId("t", new Date())); if (a.due) await commit(a.wl, `다음 회차(${md(a.due)} 기한)를 할 일에 올렸습니다. 「일부 처리」나 완료를 누르세요.`); }
     else if (ds.part) {
@@ -580,8 +575,10 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
       });
     }
     else if (ds.rtdel) { const id = ds.rtdel; await commit({ ...wl, routines: (wl.routines ?? []).map((r) => (r.id === id ? { ...r, deleted: true as const, updatedAt: now } : r)) }, "반복 업무를 지웠습니다(이미 올라온 할 일은 그대로)."); }
+    else if (ds.efin && dr) openDrawer({}, ds.efin, true);
+    else if (ds.efin) { editing = ds.efin; finishing = true; prefill = {}; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=result]")?.focus(), 0); }
     else if (ds.edit && dr) openDrawer({}, ds.edit);
-    else if (ds.edit) { editing = ds.edit; prefill = {}; if (part() !== "write") location.hash = "#log/write"; else { render(); el.querySelector("#wl-form")?.scrollIntoView(); } }
+    else if (ds.edit) { editing = ds.edit; finishing = false; prefill = {}; if (part() !== "write") location.hash = "#log/write"; else { render(); el.querySelector("#wl-form")?.scrollIntoView(); } }
     else if (ds.del) { const id = ds.del; await commit({ ...wl, entries: wl.entries.map((e) => (e.id === id ? { ...e, deleted: true as const, updatedAt: now } : e)) }, "지웠습니다(확정한 보고서 근거는 그대로 남습니다)."); }
     else if (ds.cont) { const c = caseOf(ds.cont)!; goWrite({ caseId: c.id, area: c.area, kind: c.kind ?? "이슈" }); }
     else if (ds.res) { const c = caseOf(ds.res)!, s = checkSpan(wl, c.checkId!)!; goWrite({ caseId: c.id, area: c.area, kind: c.kind ?? "이슈", detailOpen: true, detail: { resultDate: s.resolved!, evidence: [{ label: `점검 「${s.title}」 다시 맞음(${md(s.resolved!)})`, url: "#home" }] } }); }
@@ -782,13 +779,13 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const r = readForm(f);
       if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" "); if (r.errors.some((x) => x.includes("확인해 준 사람") || x.includes("결과"))) f.querySelector(".wl-res")?.setAttribute("open", "");
         // 빠진 칸으로 바로 데려간다(사용자 2026-12-02 「효과를 안 적으니 저장이 안 된다」 — 실제로 막힌 칸은 결과·확인해 준 사람).
-        const miss = r.errors.some((x) => x.startsWith("남은 일을")) ? "nextWhat" : r.errors.some((x) => x.startsWith("할 일을 끝내려면") || x.startsWith("오늘 끝난 일이면")) ? "result" : r.errors.some((x) => x.includes("확인해 준 사람")) ? "resultBy" : r.errors.some((x) => x.includes("「기타」 효과")) ? "impOther" : "";
+        const miss = r.errors.some((x) => x.startsWith("남은 일을")) ? "nextWhat" : r.errors.some((x) => x.startsWith("할 일을 끝내려면") || x.startsWith("일지를 완료하려면")) ? "result" : r.errors.some((x) => x.includes("확인해 준 사람")) ? "resultBy" : r.errors.some((x) => x.includes("「기타」 효과")) ? "impOther" : "";
         if (miss) f.querySelector<HTMLInputElement>(`[name=${miss}]`)?.focus();
         return; }
       const tid = String(new FormData(f).get("todoId") ?? "");
       const save = async (entry: Entry) => {
-        const was = editing;
-        editing = null; prefill = {};
+        const was = editing, wasFin = finishing && !!was;
+        editing = null; finishing = false; prefill = {};
         const u = units({ ...wl, entries: [...wl.entries.filter((e) => e.id !== entry.id), entry] }).find((x) => x.entries.some((e) => e.id === entry.id));
         const conf = u ? confirmedWith(wl, u.key) : [];
         const warn = conf.length ? ` 이 성과는 확정한 ${conf.map((c) => `${KIND_LABEL[c.kind]} ${periodLabel(c.kind, c.start, c.end)}`).join(", ")} 보고에 실려 있어 다른 기간에서 다시 세지 않습니다.` : "";
@@ -800,7 +797,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
         if (!was && tid) { next = completeTodoWith(next, tid, entry.id, { date: today(), now: isoNow(), ...(r.part ? { carried: true } : {}) }); bound++; }
         if (!was) for (const tid of new FormData(f).getAll("doneTodo").map(String)) { const t0 = next.todos.find((x) => x.id === tid); if (t0?.caseId === entry.caseId) { next = completeTodoWith(next, tid, entry.id, { date: entry.date, now: isoNow() }); bound++; } }
         const aw = entry.areaCheck ? " 분야를 못 정해 「분야 확인 필요」로 두었습니다. 최근 일지에서 추천 분야를 누르세요." : entry.areaWhy ? ` 분야: ${entry.area}(${entry.areaWhy}).` : "";
-        await commit(next, (was ? "고쳤습니다." : (r.part && tid ? `기록했습니다. 남은 일 「${nextsOf(entry.detail).map((x) => x.what).join("」「")}」을 할 일에 올리고 이 일과 이었습니다.` : `기록했습니다${entry.caseId ? "(사안에 이어짐)" : ""}.${bound ? ` 할 일 ${bound}건도 이 일지로 완료했습니다.` : ""}`)) + aw + warn);
+        await commit(next, (wasFin ? "완료 처리했습니다." : was ? "고쳤습니다." : (r.part && tid ? `기록했습니다. 남은 일 「${nextsOf(entry.detail).map((x) => x.what).join("」「")}」을 할 일에 올리고 이 일과 이었습니다.` : `기록했습니다${entry.caseId ? "(사안에 이어짐)" : ""}.${bound ? ` 할 일 ${bound}건도 이 일지로 완료했습니다.` : ""}`)) + aw + warn);
         if (R === dr) { if (more) { drNote = note; renderDrawer(); } else { closeDrawer(); opts.drawer!.saved(note); } }
         else if (more) setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0);
       };
