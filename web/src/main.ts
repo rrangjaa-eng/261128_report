@@ -119,7 +119,7 @@ function drawToday() {
   }
   // 점검에서 바로 처리할 건(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로 한 줄씩.
   // 종류(고치기 종류, 없으면 확인함 열쇠 앞머리)마다 3건까지, 나머지는 점검마다 「n건 더」 한 줄(규칙 10). 고르는 것은 본인(이름으로 짐작하지 않음).
-  const per: Record<string, number> = {}, restBy: Record<string, number> = {};
+  const per: Record<string, number> = {}, restBy: Record<string, number> = {}, nameBy: Record<string, string> = {};
   const have = new Set(worklog.todos().open.map((x) => x.fromCheck ?? "").filter(Boolean));
   for (const c of m?.checks ?? []) {
     if (c.status === "ok" || c.title === "직접 정한 것") continue;
@@ -128,12 +128,12 @@ function drawToday() {
       const kind = fx ? fx.split("|")[0]! : seen ? seen.split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : "";
       if (!kind || (fx && !FIX_TODO[kind])) continue;
       per[kind] = (per[kind] ?? 0) + 1;
-      if (per[kind]! > 3) { restBy[c.title] = (restBy[c.title] ?? 0) + 1; continue; }
+      if (per[kind]! > 3) { restBy[c.title] = (restBy[c.title] ?? 0) + 1; nameBy[c.title] = c.label ?? c.title; continue; }
       // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
       const whole = r.내용 === "이 점검 전체";
       const vis = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim()))).slice(0, 3)
         .map(([, v]) => (typeof v === "number" ? v.toLocaleString("ko-KR") : String(v)));
-      const what = whole ? `점검 「${c.title}」` : vis.length ? vis.join(" · ") : undefined;
+      const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
       const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
       if (fx) acts.push({ label: FIX_TODO[kind]![1], fix: fx });
       if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
@@ -142,11 +142,11 @@ function drawToday() {
       else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
       if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
       acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, link: true });
-      const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.title}`;
-      items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? c.detail.slice(0, 80) : c.title, level: "확인", acts });
+      const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`;
+      items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts });
     }
   }
-  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
+  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${nameBy[title] ?? title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))

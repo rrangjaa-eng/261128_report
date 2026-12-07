@@ -25,7 +25,7 @@ export function seenCols(labels: Record<string, string>, key: string, sig: strin
 export function checkLevelRow(c: Check, labels: Record<string, string>, extra: Row = {}): Row {
   const old = RENAMED[c.title];
   const key = `chk:${old ? old[0] : c.title}`, sig = old ? old[1].reduce((s, [a, b]) => s.split(a).join(b), c.detail) : c.detail;
-  return { 내용: "이 점검 전체", ...seenCols(labels, key, sig, `점검 「${c.title}」`), ...extra };
+  return { 내용: "이 점검 전체", ...seenCols(labels, key, sig, `점검 「${c.label ?? c.title}」`), ...extra };
 }
 
 /** 다시 모으면 풀리는 점검(이름 앞머리로 고른다): 줄이 없을 때 [지금 모으기]를 붙인다. 점검 이름을 바꾸면 여기도 함께. */

@@ -745,7 +745,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const reqDocName = (k: string) => { const q = new URLSearchParams(k), pro = q.get("pro_num"), quo = q.get("quo_num"); return pro ? `프로젝트 ${pro}번${quo ? ` · 견적 ${quo.split(",").join("·")}번` : ""}` : k; };
   const unread = Object.entries(c.intranet_payment_details?.parts ?? {}).filter(([, p]) => p.info?.못읽음).map(([k]) => k);
   if (c.intranet_payment_details) checks.push(unread.length
-    ? { status: "fail", title: "지급 요청 상세 · 못 읽은 건", brief: `상세를 못 읽은 요청서 ${unread.length}건\n인트라넷에서 그 요청서가 열리는지 보고 다시 모으세요.`, detail: `${unread.length}건(${unread.slice(0, 3).join(", ")}${unread.length > 3 ? " 등" : ""}). 인트라넷에서 그 요청서가 열리는지 보고 다시 모으세요.`, rows: unread.map((k) => ({ 요청서: reqDocName(k), _collect: 1, ...seenCols(seenLabels, `unread:${k}`, "", `못 읽은 지급 요청 상세 ${k}`, { todo: `인트라넷에서 지급 요청서(${k})가 열리는지 확인` }) })) }
+    ? { status: "fail", title: "지급 요청 상세 · 못 읽은 건", brief: `상세를 못 읽은 요청서 ${unread.length}건\n인트라넷에서 그 요청서가 열리는지 보고 다시 모으세요.`, detail: `${unread.length}건(${unread.slice(0, 3).join(", ")}${unread.length > 3 ? " 등" : ""}). 인트라넷에서 그 요청서가 열리는지 보고 다시 모으세요.`, rows: unread.map((k) => ({ 요청서: reqDocName(k), _collect: 1, ...seenCols(seenLabels, `unread:${k}`, "", `못 읽은 지급 요청 상세 ${reqDocName(k)}`, { todo: `인트라넷에서 지급 요청서(${reqDocName(k)})가 열리는지 확인` }) })) }
     : { status: "ok", title: "지급 요청 상세 · 못 읽은 건", detail: "없음" });
   // 같은 자료를 여러 번 받아 다른 조각에 또 들어 있던 줄: 한 번만 셌다(예전엔 그대로 더해 같은 건이 여러 번 보였음).
   const overlap = [...(inp.overlap ?? []).filter((o) => o.source !== "wehago_plan_detail"), ...(plan.dropped ? [{ label: "위하고 자금계획(상세)", dropped: plan.dropped }] : [])];
