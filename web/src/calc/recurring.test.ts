@@ -140,6 +140,15 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
       expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ cardUnpaid: 600_000, cardGross: 800_000 });
       expect(q.cardPending).toMatchObject({ unlinked: { count: 1, amount: 70_000 }, costExcluded: 0 });
     });
+    it("장부에 아직 없는 카드 사용(전표상태 1·5)을 건별로 모은다: 최근 것부터, 기준일 뒤·확정·제외·삭제는 뺌(2026-12-07 제안서 3번)", () => {
+      const rows = card(base).cardPending!.rows;
+      expect(rows.map((r) => [r.date, r.state, r.amount, r.card])).toEqual([
+        ["20261108", "미추천", 100_000, "가상카드"], ["20261107", "확정 가능", 70_000, ""], ["20261105", "확정 가능", 500_000, "가상카드"]]);
+      // 건별 합 = 카드사에 이은 것(byCard) + 못 이은 것 + 원가라 뺀 것
+      const q = card(base).cardPending!;
+      const linked = [...q.byCard.values()].flatMap((m) => [...m.values()]).reduce((a, v) => a + v, 0);
+      expect(rows.reduce((a, r) => a + r.amount, 0)).toBe(linked + q.unlinked.amount + q.costExcluded);
+    });
     it("미리 낸 돈은 다음 결제들에서 뺀다", () => {
       // 11/27 에 1,000,000 을 미리 냄 → 사용보다 200,000 더 냄. 12월 결제 0, 1월 결제 = 평균 550,000 − 200,000
       const q = card([...base, ...pay("20261127", "pp", 1_000_000)]);

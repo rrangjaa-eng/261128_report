@@ -191,6 +191,27 @@ ${rs.length ? body : `<p class="meta">지급 요청 자료가 없습니다.</p>`
 </section>`;
 }
 
+/** 장부에 아직 없는 카드 사용(확정 대기) 건별 목록(RULES 2절 「안 들어온 비용」). 자금 현황 › 자세히의 한 묶음, 긴 표는 쪽으로(ownPage). */
+function cardWaitBlock(m: ReportModel): string {
+  const xs = m.cardWait;
+  if (xs === undefined) return "";
+  if (xs === null) return `<p class="meta" id="r-cardwait">위하고 신용카드 자료가 없어 장부에 아직 없는 카드 사용을 알 수 없습니다. 자료 수집에서 신용카드를 받으세요.</p>`;
+  if (!xs.length) return `<p class="meta" id="r-cardwait">장부에 아직 없는 카드 사용은 없습니다(위하고 신용카드 확정 대기 0건).</p>`;
+  return `<h3 id="r-cardwait">장부에 아직 없는 카드 사용 <span class="meta">위하고 신용카드에서 전표 확정 전 · 최근 사용 순</span></h3>
+${table(["사용일", "카드", "가맹점", "계정", "상태", "금액(원)|n"], xs.map((x) =>
+  `<tr><td class="d">${md(x.date)}</td><td>${esc(x.card) || `<span class="meta">카드사 모름</span>`}</td><td>${esc(x.shop)}</td><td>${x.account && x.account !== x.state ? esc(x.account) : `<span class="meta">미정</span>`}${x.cost ? `<span class="sub">원가</span>` : ""}</td><td>${esc(x.state)}</td><td class="n">${won(x.amount)}</td></tr>`),
+  `<tr><th colspan="5">합계 ${won(xs.length)}건</th><td class="n">${won(sum(xs))}</td></tr>`)}`;
+}
+
+/** 약속일이 지난 미수를 경과 구간으로 나눈 합계 한 줄(입금 예정 표 아래). 지난 미수가 없으면 빈 글. */
+function ageRow(overdue: ReportModel["overdue"]): string {
+  if (!overdue.length) return "";
+  const cut = [{ name: "30일 이하", to: 30 }, { name: "31~60일", to: 60 }, { name: "61일 넘음", to: Infinity }];
+  const part = cut.map((c, i) => { const xs = overdue.filter((r) => r.daysLate <= c.to && r.daysLate > (i ? cut[i - 1].to : -Infinity));
+    return `${c.name} ${xs.length}건 ${i === 2 && xs.length ? `<b>${won(sum(xs))}</b>` : won(sum(xs))}`; });
+  return `<tr id="r-ar-age"><td colspan="5" class="meta">지난 것 경과일별 · ${part.join(" · ")}</td></tr>`;
+}
+
 export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo"): string {
   const pj = projection(m, st);
   const y = m.asOf.slice(0, 4);
@@ -314,7 +335,7 @@ ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h
   `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}원${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}원${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${won(w.endExp)}원 · 누르면 근거"` : ""}>${won(w.end)}원</td>${((t) => `<td class="c-big" title="${t}">${t}</td>`)(bigMoves(m, st, w.from, w.to))}</tr>`))}
 </div>${weekSide(m, st, pj.weeks[0])}</div>
 ${cashLine(pj.low, m.minCash, pj.payTotal, m.fourWeeks.payDate)}
-<details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 매월 자금</summary><div class="cash-more-b">
+<details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 카드 확정 대기, 매월 자금</summary><div class="cash-more-b">
 <p id="r-fw-low">가장 적은 날 ${day(pj.low.date)} <strong>${won(pj.low.balance)}원</strong>(확정분).${m.minCash ? ` 최소 보유현금 ${won(m.minCash)}원을 제외하면 여유 <strong>${won(pj.low.balance - m.minCash)}원</strong>.` : ""}${m.fourWeeks.expected.length ? ` 예상까지 반영하면 ${day(pj.lowExp.date)} ${won(pj.lowExp.balance)}원.` : ""}</p>
 ${expectedBlock(m)}
 
@@ -337,6 +358,8 @@ ${table(["거래처", "자금계획에 없는 금액|n"], m.unplannedPayables.ma
   `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${won(x.balance)} − 자금계획 ${won(x.planned)}</span></td><td class="n"><b>${won(x.gap)}</b></td></tr>`),
   `<tr><th>합계 ${m.unplannedPayables.length}곳</th><td class="n">${won(m.unplannedPayables.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}` : `<p class="meta" id="r-ap">장부의 미지급금은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}
 
+${cardWaitBlock(m)}
+
 <details class="more" id="r-o-flow"><summary>매월 자금 (${month(m.asOf.slice(0, 7))}까지 실제, 그 뒤 자금계획)</summary>
 ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
   `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${f.deposit ? ` <span class="meta">정기예금 ${f.deposit > 0 ? "예치" : "해지"} ${won(Math.abs(f.deposit))}</span>` : ""}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n">${won(f.end)}</td></tr>`))}
@@ -350,7 +373,7 @@ ${opart("in", `<section class="doc-sec" id="r-o-in"><h2 class="vh">입금 예정
 ${(() => { const up = (m.fourWeeks.plan ?? []).filter((p) => p.kind === "들어옴").sort((a, b) => a.date.localeCompare(b.date));
   const rows = [...[...m.overdue].sort((a, b) => b.daysLate - a.daysLate).map((r) => `<tr id="r-ar-${esc(r.id)}" class="row-click"><td>${esc(r.client)}</td><td class="d" data-l="약속일">${md(r.dueDate)}</td><td class="n" data-l="금액">${won(r.amount)}</td><td class="n${r.daysLate > 60 ? " bad" : ""}" data-l="경과일">${r.daysLate}일</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td></tr>${evRow(m, `ar-${r.id}`, 5)}`),
     ...up.map((p, i) => `<tr id="r-in-up${i}"><td>${esc(p.label)}<span class="sub">자금계획</span></td><td class="d" data-l="약속일">${md(p.date)}</td><td class="n" data-l="금액">${won(p.amount)}</td><td class="n" data-l="경과일">아직</td><td></td></tr>`)];
-  return table(["거래처", "약정일", "금액(원)|n", "경과일|n", ""], rows.length ? rows : [`<tr><td colspan="5" class="meta">입금 예정이 없습니다.</td></tr>`], `<tr id="r-ar"><th colspan="2">지난 것 ${m.overdue.length}건 · 4주 안 ${up.length}건</th><td class="n">${won(sum(m.overdue) + up.reduce((a, p) => a + p.amount, 0))}</td><td colspan="2"></td></tr>`); })()}
+  return table(["거래처", "약정일", "금액(원)|n", "경과일|n", ""], rows.length ? rows : [`<tr><td colspan="5" class="meta">입금 예정이 없습니다.</td></tr>`], `<tr id="r-ar"><th colspan="2">지난 것 ${m.overdue.length}건 · 4주 안 ${up.length}건</th><td class="n">${won(sum(m.overdue) + up.reduce((a, p) => a + p.amount, 0))}</td><td colspan="2"></td></tr>${ageRow(m.overdue)}`); })()}
 <p class="meta">약속일이 지난 매출채권(분개장 외상매출금 · 자금계획 날짜)을 먼저, 그다음 4주 안 자금계획 입금을 적었습니다. 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤입니다. 60일이 넘으면 굵게.</p>
 ${m.collection?.length ? `<details class="more" id="r-o-coll"><summary>거래처별 입금까지 걸린 날 (올해 다 받은 매출 ${m.collection.reduce((a, c) => a + c.count, 0)}건)</summary>
 <p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 이 거래처 평균(받은 기록 2건 이상)으로, 기록이 입력하면 회사 평균으로 예상 입금일을 잡습니다. 60일보다 늦는 곳은 굵게.</p>

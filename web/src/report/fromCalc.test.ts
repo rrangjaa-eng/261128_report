@@ -361,3 +361,26 @@ describe("buildOwn: 확인함으로 표시한 승인 끝난 요청은 「장부�
     expect(m.unbooked!.map((x) => [x.client, x.approved])).toEqual([["처음 보는 곳", false]]);
   });
 });
+
+describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금흐름표 계산을 함께 쓴다", () => {
+  it("본인 확인표의 개월 수 = 결산 현금흐름표의 유동성 값(같은 계산 결과)", async () => {
+    const { buildClosing } = await import("../closing/build");
+    const { health } = await import("../closing/cashread");
+    // 달 끝 날 전표가 있어야 결산이 그 달까지를 끝난 달로 본다(yearBasisDate).
+    const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...journal,
+      j("20261130", "99", "98", "81100", "복리후생비", 50, 0), j("20261130", "99", "99", "10300", "보통예금", 0, 50)] } } } } as Captures);
+    const own = buildOwn(c, "20261130", { minCash: 0 })!, cl = buildClosing(c, {}, "20261130")!;
+    const h = health(cl.cash);
+    expect(h.runway).not.toBeNull();
+    expect(own.model.runway?.months).toBe(h.runway);
+    expect(own.model.runway?.level).toBe(h.rows[2].level);
+    expect(own.model.runway?.basis).toBe(h.rows[2].a);
+  });
+  it("같은 자료·같은 날이면 현금흐름표를 한 번만 만든다", async () => {
+    const { cashStatementOf } = await import("../closing/cashshare");
+    const { inputsFromCaptures } = await import("../calc/fromCaptures");
+    const inp = inputsFromCaptures(caps(), null);
+    expect(cashStatementOf(inp, "20261130")).toBe(cashStatementOf(inp, "20261130"));
+    expect(cashStatementOf(inp, "20261031")).not.toBe(cashStatementOf(inp, "20261130"));
+  });
+});

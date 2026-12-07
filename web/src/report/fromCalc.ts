@@ -17,6 +17,7 @@ import { receivables as calcReceivables, payables as calcPayables } from "../cal
 import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
+import { runwayOf } from "../closing/cashshare";
 import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
@@ -935,6 +936,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
 
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
+    runway: past ? null : runwayOf(inp, today),
     payouts,
     fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, ...(cashAt ? { cashAt } : {}) },
     overdue,
@@ -955,6 +957,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     costAccounts, unplannedRequests, evidence, deptPL,
     clients, requests,
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
+    cardWait: recurring.cardPending ? recurring.cardPending.rows.map((r) => ({ ...r, date: iso(r.date) })) : null,
     unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
     ...(planGot.size ? { planUntil: isoM([...planGot].sort().at(-1)!) } : {}),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
