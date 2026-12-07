@@ -32,6 +32,7 @@ describe("breakeven", () => {
     expect(h).toContain("750");
     expect(h).toContain("250원 위");
     expect(h).toContain("넘어야 판관비");
+    expect(h).toContain("그보다 적으면 그 달은 손실");   // 2026-12-07 제안서 20번: 「그보다 입력하면」(치환 흔적)
     expect(renderBreakeven(breakeven([], "2026"))).toContain("계산할 수 없음");
   });
 });

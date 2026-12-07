@@ -256,3 +256,13 @@ describe("gapRate", () => {
     expect(html.indexOf('class="cash-line"')).toBeLessThan(html.indexOf('id="r-o-cash-more"'));
   });
 });
+
+describe("확인할 것 분야(2026-12-07 제안서 23번)", () => {
+  it("정합성 점검에서 온 조언(chk-)은 분야 「점검」(「매출·이익」 아님)", () => {
+    const m = makeSample();
+    m.advice = [{ text: "정합성 점검 「자금계획」이 맞지 않습니다.", figure: null, ref: "chk-abc", level: "주의" }];
+    const h = renderOwn(m, st(), "todo");
+    const row = h.match(/<tr[^>]*class="todo-row[^"]*">.*?<\/tr>/s)![0];
+    expect(row).toContain('<td class="c-area">점검</td>');
+  });
+});

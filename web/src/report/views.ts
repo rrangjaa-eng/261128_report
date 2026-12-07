@@ -204,7 +204,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
 
   // ── 확인할 것: 표(구분·분야·내용·금액). 주의 → 확인 → 참고 순, 앞 5건만 보이고 「더 보기」, 구분 버튼·분야·찾기로 거른다 ──
   const adv = [...m.advice].sort((a, b) => LEVEL_ORDER[a.level ?? "확인"] - LEVEL_ORDER[b.level ?? "확인"]);
-  const areaOf = (r: string) => (/^(fw-|ar|req|ap|pay|acct)/.test(r) ? ["cash", "자금"] : r.startsWith("proj-") ? ["proj", "프로젝트"] : r === "o-check" ? ["check", "점검"] : r === "o-advice" ? ["etc", "기타"] : ["pl", "매출·이익"]) as [string, string];
+  const areaOf = (r: string) => (/^(fw-|ar|req|ap|pay|acct)/.test(r) ? ["cash", "자금"] : r.startsWith("proj-") ? ["proj", "프로젝트"] : r === "o-check" || r.startsWith("chk-") ? ["check", "점검"] : r === "o-advice" ? ["etc", "기타"] : ["pl", "매출·이익"]) as [string, string];
   const lvCls = (l?: string) => (l === "주의" ? "bad" : l === "참고" ? "info" : "warn");
   const advTr = (a: (typeof adv)[number]) => { const [ak, al] = areaOf(a.ref), lv = a.level ?? "확인";
     return `<tr${ftAttrs({ k: [lv], g: ak, q: `${lv} ${al} ${a.text}`, s: { lv: LEVEL_ORDER[lv], area: al, txt: a.text, amt: a.figure } })} class="todo-row is-${lvCls(lv)}"><td class="c-tag"><span class="todo-tag">${esc(lv)}</span></td><td class="c-area">${esc(al)}</td><td class="todo-text">${esc(a.text)}</td><td class="n c-go">${own(a.ref, a.figure === null ? "보기" : `${won(a.figure)}원`)}</td></tr>`; };

@@ -24,4 +24,20 @@ describe("팀장 보고 순서와 영업이익률", () => {
     expect(mo).toBe("–");
     expect(ytd).toBe("55.6%");   // 누계는 그대로 셈((9−3−1)÷9)
   });
+  it("기간 끝은 그 달 말일(기준일이 다음 달이어도), 잠정이면 달·누계 칸에 * 와 잠정 안내(2026-12-07 제안서 18번)", () => {
+    const x = makeSample();
+    x.asOf = "2026-12-07"; x.monthSales = { ...x.monthSales, month: "2026-11", complete: true };
+    x.profit.month = { ...x.profit.month, complete: true, provisional: true }; x.profit.ytd = { ...x.profit.ytd, complete: true, provisional: true };
+    x.deptPL = [{ id: x.teams[0]!.id, name: x.teams[0]!.name, month: { revenue: 5, cost: 1, sga: 1 }, ytd: { revenue: 9, cost: 3, sga: 1 } } as never];
+    const h = txt(renderTeam(x, x.teams[0]!.id));
+    expect(h).toContain("2026. 11. 1. ~ 2026. 11. 30.");
+    expect(h).toContain("구분 11월* 올해 누계*");
+    expect(h).toContain("* 잠정 숫자");
+    x.profit.month.provisional = false; x.profit.ytd.provisional = false;
+    const done = txt(renderTeam(x, x.teams[0]!.id));
+    expect(done).toContain("구분 11월 올해 누계 ");
+    expect(done).not.toContain("* 잠정 숫자");
+    x.asOf = "2026-11-20";
+    expect(txt(renderTeam(x, x.teams[0]!.id))).toContain("2026. 11. 1. ~ 2026. 11. 20.");
+  });
 });

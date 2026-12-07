@@ -215,8 +215,21 @@ export function compareCloseScreens(i: {
     const b = balOf(y);
     if (b) out.push(compareBalanceSheet(p.rows, b.bal, y, p.at, b.basis, names));
   }
-  for (const [y, p] of [...closeParts(i.c, "wehago_surplus")].sort((a, b) => b[0] - a[0])) {
-    out.push(compareSurplusStatement(p.rows, i.books.find((x) => x.year === y), plOf(y), y, p.at));
+  const surplus = [...closeParts(i.c, "wehago_surplus")].sort((a, b) => b[0] - a[0]);
+  for (const [y, p] of surplus) {
+    const book = i.books.find((x) => x.year === y);
+    const cur = compareSurplusStatement(p.rows, book, plOf(y), y, p.at);
+    // 결산 전에는 위하고가 그해 화면에 작년 처분계산서를 그대로 준다(실제 자료 2026-12-07: 줄이 작년 장부와 원 단위로 같음).
+    // 그해 장부와 다르고 작년 장부와는 모두 같으면 작년 대조로 낸다. 작년 장부와도 다르면 그해 대조 그대로(다름을 숨기지 않음).
+    const prevBook = i.books.find((x) => x.year === y - 1);
+    if (cur.diff > 0 && book?.state !== "확정" && prevBook) {
+      const prev = compareSurplusStatement(p.rows, prevBook, plOf(y - 1), y - 1, p.at);
+      if (prev.diff === 0) {
+        if (!surplus.some(([py]) => py === y - 1)) out.push({ ...prev, basis: `${prev.basis} · 위하고 ${y}년 화면이 결산 전이라 ${y - 1}년 값을 보임` });
+        continue;
+      }
+    }
+    out.push(cur);
   }
   return out;
 }

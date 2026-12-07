@@ -44,4 +44,15 @@ describe("대표 보고: 이해하기 쉽게(2026-12-04)", () => {
     expect(t).toContain("카드 대금(비씨 1234)");
     expect(t).not.toContain("비씨_1234");
   });
+  it("월간 자금 수지: 정기예금 예치가 있으면 표에 칸이 생겨 가로 합이 맞고, 요약은 실제 잔액 차이(2026-12-07 제안서 17번)", () => {
+    const m = makeSample(), lm = m.lastMonth, net = lm.inTotal - lm.outTotal;
+    expect(text(renderCeoMonth(m, st()))).not.toContain("예금 예치");
+    lm.deposit = net + 30_000_000;   // 입금−출금은 늘었지만 예치가 더 커서 잔액은 3,000만 줄어듦
+    const t = text(renderCeoMonth(m, st()));
+    expect(t).toMatch(/\d+월 말 잔액\*? 줄었음 월초보다 3,000만 적음/);
+    expect(t).toMatch(/월초 잔액 입금 출금 예금 예치 월말 잔액/);
+    expect(t).toContain(eok(lm.deposit));
+    lm.deposit = -5_000_000;
+    expect(text(renderCeoMonth(m, st()))).toMatch(/월초 잔액 입금 출금 예금 해지 월말 잔액/);
+  });
 });

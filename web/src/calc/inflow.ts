@@ -73,7 +73,7 @@ export function latePlanOutflows(plan: PlanItem[], asOf: string, book: { lines: 
     paid: late.filter((p) => done.has(p.id)).map((p) => p.id),
     events: late.filter((p) => !done.has(p.id)).map((p) => ({
       id: `late:${p.id}`, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date, cat: "예정일 지난 자금계획",
-      how: `자금계획 지급 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있고, 장부에서 이미 납부한 것으로 확인되지 않음. 금액은 자금계획 그대로, 날짜는 이번 주 금요일.`,
+      how: `자금계획 지급 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있고, 장부에서 이미 지급한 것으로 확인되지 않음. 금액은 자금계획 그대로, 날짜는 이번 주 금요일.`,
     })),
   };
 }

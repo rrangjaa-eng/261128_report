@@ -33,10 +33,12 @@ const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
 export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   const agingDays = rules.agingDays ?? 60, invoiceDays = rules.invoiceDays ?? 7;
+  // 이름 끝 글자에 받침이 있으면 「이」, 없으면 「가」(한글이 아니면 「이」).
+  const iGa = (s: string) => { const c = s.trim().charCodeAt(s.trim().length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 === 0 ? "가" : "이"; };
   const out: Advice[] = [];
   const checkAdvice: Advice[] = [];
 
-  for (const c of inp.checks ?? []) if (c.status === "fail") checkAdvice.push({ id: `check:${c.id}`, level: "주의", text: `정합성 점검 「${c.title}」이 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.` });
+  for (const c of inp.checks ?? []) if (c.status === "fail") checkAdvice.push({ id: `check:${c.id}`, level: "주의", text: `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.` });
 
   if (rules.minCash === null) out.push({ id: "min-cash-unset", level: "참고", text: "지켜야 할 최저 잔액을 정하지 않아 잔액 경고를 하지 않습니다." });
   else {
@@ -58,7 +60,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   }
 
   for (const u of inp.uninvoiced ?? []) if (u.days > invoiceDays) {
-    out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다(계산서 안 납부한 것으로 보임).` });
+    out.push({ id: `invoice:${u.code}`, level: "확인", text: `[${u.code}] ${u.name} 행사 뒤 ${u.days}일이 지났는데 장부 매출이 견적보다 적습니다(계산서 미발행으로 보임).` });
   }
 
   const dups = inp.duplicates ?? [];

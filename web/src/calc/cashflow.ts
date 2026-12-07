@@ -459,8 +459,8 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
             if (half) {
               let rest = 0;
               for (let x = addMonths(lastFull, 1); x <= pm; x = addMonths(x, 1)) rest++;
-              const e = Math.max(b, g.balance(endOfMonth(lastFull)) + rest * g.lastCredit);
-              if (e > b) { estimate = e; how += ` 남은 ${rest}달은 ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원씩 더 쌓인다고 보고 ${won(e)}원으로 추정.`; }
+              const closed = g.balance(endOfMonth(lastFull)), e = Math.max(b, closed + rest * g.lastCredit);
+              if (e > b) { estimate = e; how += ` ${+lastFull.slice(4, 6)}월 말 잔액 ${won(closed)}원에 남은 ${rest}달은 ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원씩 더 쌓인다고 보고 ${won(e)}원으로 추정.`; }
             } else if (g.lastCredit > b) { estimate = g.lastCredit; how += ` 월 마감 전이라 ${+lastFull.slice(4, 6)}월 실제 ${won(g.lastCredit)}원으로 추정.`; }
           }
           how += moveOn;

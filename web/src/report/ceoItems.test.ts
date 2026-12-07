@@ -113,3 +113,14 @@ describe("연간 보고", () => {
     expect(t).not.toContain("자산 총계");
   });
 });
+
+describe("연간 결산 요약의 작년 칸 이름(2026-12-07 제안서 24번)", () => {
+  it("손익은 「작년 같은 기간」, 재무 상태 줄 앞에는 「작년 말」 소제목 줄", () => {
+    const m = withClosing();
+    const t = text(renderCeoYear(m, st()));
+    const py = m.prevYear!.year;
+    expect(t).toContain(`구분 ${py}년 같은 기간 `);
+    expect(t).toMatch(new RegExp(`재무 상태 ${py}년 말 .*자산 총계`));
+    expect(t.indexOf("영업이익률")).toBeLessThan(t.indexOf(`재무 상태 ${py}년 말`));
+  });
+});

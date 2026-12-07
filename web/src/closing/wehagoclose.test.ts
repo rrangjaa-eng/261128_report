@@ -103,6 +103,27 @@ describe("위하고 이익잉여금처분계산서 ↔ 장부", () => {
   });
 });
 
+describe("결산 전 위하고 처분계산서가 작년 값을 보일 때(2026-12-07 제안서 19번)", () => {
+  const cur: YearSurplus = { ...book2025, year: 2026, carried: 190, netIncome: 999, state: "예상", reserve: 0, dividend: 0, appropriated: 0, decided: false, unappropriated: 1189, next: 1189 };
+  it("올해 조각의 줄이 작년 장부와 모두 같으면 작년 대조로 내고 까닭을 적는다", () => {
+    const list = compareCloseScreens({ c: cap("wehago_surplus", { "year=2026": surplusRows }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [book2025, cur] });
+    expect(list).toHaveLength(1);
+    expect(list[0]!.year).toBe(2025);
+    expect(list[0]!.diff).toBe(0);
+    expect(list[0]!.basis).toContain("위하고 2026년 화면이 결산 전이라 2025년 값을 보임");
+  });
+  it("작년 조각도 받았으면 같은 대조를 두 번 내지 않는다", () => {
+    const list = compareCloseScreens({ c: cap("wehago_surplus", { "year=2026": surplusRows, "year=2025": surplusRows }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [book2025, cur] });
+    expect(list.map((x) => x.year)).toEqual([2025]);
+  });
+  it("작년 장부와도 다르면 올해 대조 그대로(다름을 숨기지 않음)", () => {
+    const rows = surplusRows.map((r) => (r.nm_sq === "가. 현금배당" ? { ...r, mn_sq: 90 } : r));
+    const list = compareCloseScreens({ c: cap("wehago_surplus", { "year=2026": rows }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [book2025, cur] });
+    expect(list[0]!.year).toBe(2026);
+    expect(list[0]!.diff).toBeGreaterThan(0);
+  });
+});
+
 describe("화면", () => {
   it("받은 것이 없으면 보류와 확장 안내", () => {
     const h = closeChecksHtml([]);
