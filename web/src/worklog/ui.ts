@@ -159,6 +159,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
  ${caseBox}
 </div>
 <label class="ed-field"><span>처리 내용</span><textarea name="action" rows="3" placeholder="무엇이 문제였고 어떻게 했는지. 대표 보고에 이 글이 그대로 나갑니다.">${esc(d.action ?? "")}</textarea></label>
+${todo ? "" : `<div class="ed-field wl-donenow"><button type="button" class="chip" data-donenow aria-pressed="${d.result?.trim() ? "true" : "false"}">이 일은 오늘 끝났음</button><input type="hidden" name="donenow" value="${d.result?.trim() ? "1" : ""}"></div>`}
 <div class="ed-field wl-opt"><span class="lab">관련 프로젝트 <small>(선택) 비워 두어도 됩니다</small></span>
  ${projPickHtml(projCur, recentProjects(wl.entries, projs, 5))}</div>
 ${editing || todo ? "" : caseTodos(e.caseId ?? null)}
@@ -270,6 +271,8 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     // 할 일을 끝낼 때는 무엇이 됐는지·누가 확인했는지를 꼭 적는다(사용자 2026-12-01 「완료되는 건들이 결과와 안 이어짐」).
     // 일부만 됨(사용자 2026-12-02 「만들어」): 결과 대신 남은 일을 받아 다음 할 일로 잇는다.
     const part = !!s("todoId") && s("fin") === "part";
+    // 「이 일은 오늘 끝났음」을 눌렀으면 결과를 적어야 한다(사용자 2026-12-07 카드). 결과 확인일을 비우면 일지 날짜.
+    if (!s("todoId") && s("donenow") && !s("result")) errors.push("오늘 끝난 일이면 「결과」에 무엇이 됐는지 입력하세요.");
     if (part && !nxs.length) errors.push("남은 일을 「다음 할 일」에 입력하세요.");
     if (s("todoId") && !part && !s("result")) errors.push("할 일을 끝내려면 결과(무엇이 됐는지)를 입력하세요.");
     if (s("todoId") && s("result") && !s("resultBy")) errors.push("결과를 누가 확인했는지 「확인해 준 사람」에 입력하세요(본인이 확인했으면 「본인」).");
@@ -542,6 +545,15 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
       if (rows.children.length > 1) row.remove();
       else { (row.querySelector("[name=nextWhat]") as HTMLInputElement).value = ""; (row.querySelector("[name=nextWho]") as HTMLSelectElement).value = ""; }
       nCount(rows); (rows.querySelector<HTMLInputElement>(".wl-nrow:last-child [name=nextWhat]"))?.focus();
+    } else if (ds.donenow !== undefined) {
+      // 바로 끝난 일(사용자 2026-12-07 카드 「「오늘 끝남」 단추 넣기」): 누르면 결과 확인을 펼치고 결과 칸으로 간다.
+      const f = b.closest("form")!, on = b.getAttribute("aria-pressed") !== "true", res = f.querySelector<HTMLDetailsElement>(".wl-res");
+      b.setAttribute("aria-pressed", String(on)); (f.querySelector("[name=donenow]") as HTMLInputElement).value = on ? "1" : "";
+      if (res) {
+        res.querySelector("summary small")!.textContent = on ? "오늘 끝난 일 · 결과를 적으세요" : "지금 알 수 없어도 됩니다 · 나중에 「완료 처리」로";
+        const r = res.querySelector<HTMLInputElement>("[name=result]")!;
+        if (on) { res.open = true; r.focus(); r.scrollIntoView({ block: "center" }); } else if (!r.value.trim()) res.open = false;
+      }
     } else if (ds.add === "next") {
       const rows = b.closest("fieldset")!.querySelector("#wl-nrows")!;
       const idx = Number((rows as HTMLElement).dataset.nidx ?? rows.children.length); (rows as HTMLElement).dataset.nidx = String(idx + 1);
@@ -770,7 +782,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const r = readForm(f);
       if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" "); if (r.errors.some((x) => x.includes("확인해 준 사람") || x.includes("결과"))) f.querySelector(".wl-res")?.setAttribute("open", "");
         // 빠진 칸으로 바로 데려간다(사용자 2026-12-02 「효과를 안 적으니 저장이 안 된다」 — 실제로 막힌 칸은 결과·확인해 준 사람).
-        const miss = r.errors.some((x) => x.startsWith("남은 일을")) ? "nextWhat" : r.errors.some((x) => x.startsWith("할 일을 끝내려면")) ? "result" : r.errors.some((x) => x.includes("확인해 준 사람")) ? "resultBy" : r.errors.some((x) => x.includes("「기타」 효과")) ? "impOther" : "";
+        const miss = r.errors.some((x) => x.startsWith("남은 일을")) ? "nextWhat" : r.errors.some((x) => x.startsWith("할 일을 끝내려면") || x.startsWith("오늘 끝난 일이면")) ? "result" : r.errors.some((x) => x.includes("확인해 준 사람")) ? "resultBy" : r.errors.some((x) => x.includes("「기타」 효과")) ? "impOther" : "";
         if (miss) f.querySelector<HTMLInputElement>(`[name=${miss}]`)?.focus();
         return; }
       const tid = String(new FormData(f).get("todoId") ?? "");
