@@ -61,7 +61,7 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
     + `사용한 3개월(장부가 다 들어온 최근 달; 당월·전월은 전표가 덜 들어와 잠정이라 제외했습니다): ${usedTxt}${sgaAvg === null ? "" : ` → 평균 ${won(sgaAvg)}원`}. `
     + `올해 달 평균 매출은 장부가 다 들어온 ${doneYr.length}개월 평균. 감가상각은 장부 금액 그대로 원가·판관비에 들어 있습니다. 영업외 손익(이자 등)·세금은 반영하지 않았습니다. 본인 확인용이며 대표 보고에는 반영하지 않습니다.`;
   return { amount, reason, used, sgaAvg, grossMargin: gm, ytd: { revenue, cost, months: yr.length }, avgRevenue, gap, how,
-    plain: "이 매출을 넘어야 판관비(월급·임대료 같은 고정 비용)를 내고도 남습니다. 그보다 입력하면 그 달은 손실입니다." };
+    plain: "이 매출을 넘어야 판관비(월급·임대료 같은 고정 비용)를 내고도 남습니다. 그보다 적으면 그 달은 손실입니다." };
 }
 
 /** 화면 HTML(본인 화면용). */

@@ -578,10 +578,15 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const sixEnd = endOfMonth(mf.months.at(-1)!.month);
   const expectedAll: ExpectedItem[] = [...expectedEv, ...mf.taxExpected].filter((e) => e.date > asOf && e.date <= sixEnd)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id))).map(toExpected);
-  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale).
+  // 대표 승인이 끝난(= 이미 출금된) 요청 중 장부(프로젝트 코드·금액)에서 못 찾은 것: 요청·예상 출금에 넣지 않음(calc/projects.ts stalePayments).
+  // 본인이 확인함으로 표시한 건은 이 점검에서 내린다(계산은 그대로: 원래도 예상 출금에 넣지 않는 건).
+  // 본인이 출금 전표를 골라 준 건(출금 전표 고르기)도 내린다.
+  const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
+  const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
+  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
   const unbooked: UnbookedRequest[] = [
     ...res.projects.flatMap((r) => r.pending.items.map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
-    ...res.stalePayments.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
+    ...stale.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
 
   // ── 점검 ──
@@ -695,11 +700,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const settled = [...rj.byProject.map((id) => [id, "프로젝트 코드"] as const), ...rj.byDate.map((id) => [id, "지급요청일"] as const)];
   if (settled.length) checks.push({ status: "ok", title: "지급 요청 · 출금 전표를 코드·날짜로 정함", detail: `같은 거래처코드·같은 금액 출금 전표가 여럿이던 요청 ${settled.length}건을 정했습니다. 프로젝트 코드가 같은 전표가 하나뿐인 것 ${rj.byProject.length}건, 전표 날짜가 지급요청일과 같은 전표가 하나뿐인 것 ${rj.byDate.length}건. 다르면 「건별로 보기」에서 바꾸세요.`,
     rows: settled.map(([id, why]) => { const m = rj.paid.find((x) => x.payId === id); return { ...reqRow(id), "설정 근거": why, "지정 전표": m ? `${iso(m.date)} 전표 ${m.voucher}` : "", "후보 수": String(rj.candidates[id]?.length ?? 0), _fix: `vouchers|${id}` }; }) });
-  // 대표 승인이 끝난(= 이미 출금된) 요청 중 장부(프로젝트 코드·금액)에서 못 찾은 것: 요청·예상 출금에 넣지 않음(calc/projects.ts stalePayments).
-  // 본인이 확인함으로 표시한 건은 이 점검에서 내린다(계산은 그대로: 원래도 예상 출금에 넣지 않는 건).
-  // 본인이 출금 전표를 골라 준 건(출금 전표 고르기)도 내린다.
-  const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
-  const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
   // 승인 끝난 요청의 출금 전표 후보: 요청일 앞뒤 60일 안 출금 전표 중 거래처코드나 프로젝트 코드가 같은 것(금액은 달라도 보임).
   const outMoves = cashMovesAll(lines, "00000000", asOf).filter((m) => m.direction === "out");
   const staleCands = (x: (typeof stale)[number]) => { const code = reqTrade(x.id), d = x.date ?? asOf;
@@ -755,7 +755,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 예정일 지난 자금계획 지급 중 장부에서 이미 낸 것으로 확인돼 예상 출금에서 뺀 줄(다시 세지 않음)
     const byId = new Map(plan.items.map((x) => [x.id, x]));
     const gone = lateOut.paid.map((id) => byId.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
-    checks.push({ status: "ok", title: "지난 자금계획 지급 · 기납부분 제외", detail: `${gone.length}건 ${gone.reduce((t, x) => t + x.amount, 0).toLocaleString("ko-KR")}원: ${gone.slice(0, 3).map((x) => `${x.date.slice(4, 6)}/${x.date.slice(6, 8)} ${x.tradeName || x.itemName}`).join(", ")}${gone.length > 3 ? ` 외 ${gone.length - 3}건` : ""}` });
+    checks.push({ status: "ok", title: "지난 자금계획 지급 · 기납부분 제외", label: "지난 자금계획 지급 · 이미 지급한 건 제외", detail: `${gone.length}건 ${gone.reduce((t, x) => t + x.amount, 0).toLocaleString("ko-KR")}원: ${gone.slice(0, 3).map((x) => `${x.date.slice(4, 6)}/${x.date.slice(6, 8)} ${x.tradeName || x.itemName}`).join(", ")}${gone.length > 3 ? ` 외 ${gone.length - 3}건` : ""}` });
   }
 
   // 줄이 없는데 통과가 아닌 점검: 점검 전체 한 줄로 [확인함]과, 풀 수 있는 곳(다시 모으기·파일 올리기)을 붙인다.

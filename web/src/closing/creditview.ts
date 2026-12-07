@@ -35,9 +35,14 @@ const LAST_FIELDS: Field[] = [
   ["cr_lastRevenue", "매출액(원)", undefined, "number"], ["cr_lastNote", "평가서에 기재된 약점 한 행"],
 ];
 
+/** 점수 한 줄: 범위가 한 점이면(미확인 항목 없음) 괄호 범위를 뺀다. */
+export function scoreText(s: { mid: number; lo: number; hi: number }): string {
+  const lo = Math.round(Math.min(s.lo, s.hi)), hi = Math.round(Math.max(s.lo, s.hi));
+  return `점수 ${Math.round(s.mid)}점${lo === hi ? "" : `(미확인 항목에 따라 ${lo}~${hi}점)`}`;
+}
 export function renderCredit(m: ClosingModel): string {
   const c = m.credit, st = m.st;
-  const foot = [`점수 ${Math.round(c.score.mid)}점(미확인 항목에 따라 ${Math.round(c.score.lo)}~${Math.round(c.score.hi)}점)`,
+  const foot = [scoreText(c.score),
     ...(c.age !== null && c.age < 3 ? ["업력 3년 미만이라 범위 아래쪽을 한 칸 더 봄"] : []),
     ...(c.last?.adj ? [`작년 실제 등급에 맞춰 ${Math.abs(c.last.adj)}칸 ${c.last.adj > 0 ? "올려" : "내려"} 보정`] : []),
     ...(c.capped ? [`연체·체납이 「있음」이라 ${CAP} 위로 보지 않음`] : [])].join(" · ");
@@ -81,7 +86,7 @@ ${c.todos.length ? `<ol class="notes">${c.todos.map((t) => `<li><b>${esc(t.title
 <details class="lines" data-key="credit-nonfin"${missing ? " open" : ""}><summary>비재무 체크리스트${missing ? ` — ${missing}개 항목 비어 있음` : ""}</summary>${form("비재무 체크리스트", "업력은 설립일 답, 거래처 집중도와 직원 수는 장부에서 계산하므로 묻지 않습니다.", NONFIN_FIELDS)}</details>
 <details class="lines" data-key="credit-last"><summary>작년 평가서 값(해마다 한 번)</summary>${form("작년 평가서 값", "평가서에 기재된 값을 그대로 반영합니다. 비운 비율은 작년 장부로 계산한 값을 사용합니다.", LAST_FIELDS)}</details>
 <details class="lines" data-key="credit-method"><summary>점수 계산 방법</summary><div class="tw"><table><tbody>
-<tr><td class="lbl"><b>재무 ${FIN_W}%</b></td><td class="lbl">항목마다 좋음 100 · 보통 60 · 주의 30 · 나쁨 0, 영역 평균에 영역 비중(${areas.map((a) => `${a} ${AREA_W[a]}`).join(" · ")})</td></tr>
+<tr><td class="lbl"><b>재무 ${FIN_W}%</b></td><td class="lbl">항목마다 양호 100 · 보통 60 · 주의 30 · 미흡 0, 영역 평균에 영역 비중(${areas.map((a) => `${a} ${AREA_W[a]}`).join(" · ")})</td></tr>
 <tr><td class="lbl"><b>비재무 ${NONFIN_W}%</b></td><td class="lbl">항목 판정 평균(같은 점수표)</td></tr>
 <tr><td class="lbl"><b>미확인 항목</b></td><td class="lbl">범위 아래 ${UNK.lo}점 · 가운데 ${UNK.mid}점 · 위 ${UNK.hi}점으로 보고 등급 범위를 넓힘</td></tr>
 <tr><td class="lbl"><b>점수 → 등급</b></td><td class="lbl">${CUTS.map(([s, g]) => `${s}점 ${g}`).join(" · ")}</td></tr>

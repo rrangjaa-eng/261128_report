@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { creditPreview, type NonfinKey } from "./creditrating";
+import { creditPreview, unknownNote, type NonfinKey } from "./creditrating";
+import { scoreText } from "./creditview";
 import type { Statements } from "./statements";
 import type { Group } from "./classify";
 
@@ -187,5 +188,26 @@ describe("작년 비교와 결산 전 할 일", () => {
   });
   it("비재무 빈칸이 있으면 채우라고 한다", () => {
     expect(creditPreview(makeSt(), { nonfin: {} }).todo.join(" ")).toContain("채우");
+  });
+});
+
+describe("신용평가 문구(2026-12-07 제안서 25번)", () => {
+  it("미확인 항목이 없으면 「채울수록」 문장을 빼고, 있으면 개수와 함께", () => {
+    expect(unknownNote(0)).toBe("");
+    expect(unknownNote(3)).toBe(" 미확인 항목(3개)을 채울수록 범위가 좁아집니다.");
+    const r = creditPreview(makeSt(), { nonfin: good });
+    const n = r.ratios.filter((x) => x.level === "모름").length + r.nonfin.filter((x) => x.level === "모름").length;
+    expect(n).toBeGreaterThan(0);
+    expect(r.explain.join(" ")).toContain(`미확인 항목(${n}개)을 채울수록`);
+  });
+  it("점수 범위가 한 점이면 괄호 범위를 빼고, 다르면 범위를 적는다", () => {
+    expect(scoreText({ mid: 61.2, lo: 61.4, hi: 60.6 })).toBe("점수 61점");
+    expect(scoreText({ mid: 61, lo: 55, hi: 70 })).toBe("점수 61점(미확인 항목에 따라 55~70점)");
+  });
+  it("판정 낱말은 화면 표와 같은 「양호·미흡」으로", () => {
+    const r = creditPreview(makeSt(), { nonfin: good, ocf: -300 });
+    expect(r.todos[0]!.text).toContain("(현금흐름 「미흡」)");
+    expect(ratio(r, "ocf").threshold).toBe("0보다 크면 양호 · 0 이하면 미흡");
+    expect(ratio(r, "debt").threshold).not.toMatch(/좋음|나쁨/);
   });
 });

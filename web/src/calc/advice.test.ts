@@ -18,6 +18,12 @@ describe("advise (규칙 조언, PC 안에서)", () => {
   };
   const r = advise(base as never, { minCash: 0 });
   const ids = r.map((a) => a.id);
+  it("문구: 계산서는 「미발행」, 점검 이름 뒤 조사는 받침에 맞게(2026-12-07 제안서 20번)", () => {
+    expect(r.find((a) => a.id === "invoice:P1")!.text).toContain("(계산서 미발행으로 보임)");
+    expect(r.find((a) => a.id === "check:trial-balance")!.text).toContain("「시산표와 계정 잔액」이 맞지 않습니다");
+    const v = advise({ ...base, checks: [{ id: "x", status: "fail", title: "잇는 키 · 거래처", detail: "" }] } as never, { minCash: 0 });
+    expect(v.find((a) => a.id === "check:x")!.text).toContain("「잇는 키 · 거래처」가 맞지 않습니다");
+  });
   it("4주 최저 잔액이 기준 아래면 주의", () => {
     expect(r.find((a) => a.id === "cash-low")).toMatchObject({ level: "주의" });
   });

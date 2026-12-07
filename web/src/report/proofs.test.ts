@@ -69,3 +69,20 @@ describe("주 서랍 줄 = 주별 표(검토 지적 1)", () => {
     }
   });
 });
+
+describe("진행 프로젝트 서랍의 수익률 단위(2026-12-07 제안서 15번)", () => {
+  it("수익률이 10%보다 낮은 진행 프로젝트만, % 값 그대로 적는다", async () => {
+    const { makeSample } = await import("../mock/sample");
+    const { projection } = await import("./views");
+    const { ownFigures } = await import("./proofs");
+    const m = makeSample();
+    const st = { added: new Set<string>() };
+    const h = ownFigures(m, st, projection(m, st));
+    const t = h.slice(h.indexOf('data-key="proj-run"'));
+    const body = t.slice(0, t.indexOf("</template>"));
+    expect(body).toContain("P2604");      // 매출 240·원가 228 → 5.0%
+    expect(body).toContain("5.0%");
+    expect(body).not.toContain("500.0%");
+    expect(body).not.toContain("P2609");  // 22.5%
+  });
+});

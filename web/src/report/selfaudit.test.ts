@@ -1,7 +1,7 @@
 // 표 × 규칙 전수 점검(selfaudit.ts)이 손자료에서 돌아가고, 계산 표 규칙이 모두 통과하는지.
 // 실제 자료로는 같은 함수를 스크래치에서 돌린다(회사 자료는 저장소에 두지 않음).
 import { describe, it, expect } from "vitest";
-import { auditAll } from "./selfaudit";
+import { auditAll, evidenceOffScreen } from "./selfaudit";
 import { buildOwn } from "./fromCalc";
 import { renderCeoMonth, unlinkOtherMonth } from "./docs";
 import type { Captures } from "../localstore";
@@ -47,5 +47,16 @@ describe("표 × 규칙 전수 점검", () => {
     expect(h).not.toMatch(/href="#own\/(in-|out-|inout")/);
     expect(h).toMatch(/href="#own\/sales"/); // 11/30 은 두 모델 모두 11월 매출이라 그대로 둔다
     expect(unlinkOtherMonth(raw, mm, mm)).toBe(raw);
+  });
+  it("결산 화면은 저장된 결산 답을 넣어 만든다(2026-12-07 제안서 22번)", () => {
+    const a: Record<string, string> = {}, b: Record<string, string> = {};
+    auditAll(caps, "20261130", { pagesOut: a });
+    auditAll(caps, "20261130", { pagesOut: b, closingAnswers: { byYear: { "2026": { cashDividend: 77 } } } });
+    expect(Object.keys(b).filter((k) => a[k] !== b[k]).every((k) => k.startsWith("결산-"))).toBe(true);
+    expect(Object.keys(b).some((k) => a[k] !== b[k])).toBe(true);
+  });
+  it("근거 전표 열쇠: 작년 프로젝트(projp-)도 화면에 있는 것으로 본다", () => {
+    const m = { evidence: { "proj-A": [], "projp-B": [], "projp-Z": [], "ar-1": [], "in-x": [] }, projects: [{ id: "A" }], overdue: [{ id: "1" }], projectsPrev: { year: "2025", rows: [{ id: "B" }] } };
+    expect(evidenceOffScreen(m as never)).toEqual(["projp-Z"]);
   });
 });

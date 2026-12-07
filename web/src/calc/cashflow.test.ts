@@ -258,6 +258,15 @@ describe("taxPayments", () => {
     expect(t1.how).toContain("반기 납부");
     expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ amount: 5, due: "20270111" });
   });
+  it("반기 납부 추정 설명: 지난 마감 달 말 잔액을 적어 글의 숫자로 합이 맞는다(2026-12-07 제안서 21번)", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });
+    const ls = [W("20260110", "a", 60, 0), W("20260710", "b", 60, 0),
+      ...["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 10)), W("20261205", "x", 0, 3)];
+    const r = taxPayments(ls, [], "20261207", "20270131", [], [{ cd_acctit: "25400", mn_amt: 60, cd_trade: "T1" }]);
+    const hows = [...r.items, ...r.expected].filter((x) => x.id.includes(":T1")).map((x) => x.how ?? "").join(" | ");
+    // 장부일 잔액 53, 11월 말 잔액 50 + 남은 1달 × 10 = 60
+    expect(hows).toContain("11월 말 잔액 50원에 남은 1달은 11월 실제 10원씩 더 쌓인다고 보고 60원으로 추정");
+  });
   it("1~3월에는 올해 기록이 짧아 작년 분개장으로 반기 납부를 알아본다(2026-12-04 점검: 실제 1~3월에 매달로 잘못 봄)", () => {
     const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T1", tradeName: "세무서" });
     const prev = [W("20260110", "a", 60, 0), W("20260710", "b", 60, 0), ...["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].map((m, i) => W(`2026${m}25`, `c${i}`, 0, 10))];

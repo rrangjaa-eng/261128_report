@@ -164,6 +164,7 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     ] };
     const ck = buildOwn(c, "20261130")!.model.checks.find((x) => x.title.includes("기납부분"));
     expect(ck?.detail).toMatch(/^1건 1,100원: 11\/10 구/);
+    expect(ck?.label).toBe("지난 자금계획 지급 · 이미 지급한 건 제외");   // 화면 이름(확인함 열쇠인 title 은 그대로)
   });
 
   it("겹쳐 받은 줄은 한 번만: 인트라넷 쪽이 한 줄씩 밀려 같은 프로젝트가 여러 쪽에, 같은 자금계획 줄이 두 조각에 있어도", () => {
@@ -343,5 +344,20 @@ describe("buildOwn: 팀 목표는 연 목표 그대로(사용자 2026-12-02)", (
     const { model: m } = buildOwn(caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: dj } } } }), "20261130", { minCash: null, targets: { d0002: 12000 } })!;
     expect(m.teams.find((t) => t.id === "d0002")!.targetYear).toBe(12000);
     expect("targetMonth" in m.teams[0]!).toBe(false);
+  });
+});
+
+describe("buildOwn: 확인함으로 표시한 승인 끝난 요청은 「장부에 아직 없는 지급 요청」에서도 내린다(2026-12-07 제안서 16번)", () => {
+  it("stale 확인함 건은 unbooked 에 없고, 승인 전 요청은 그대로", async () => {
+    const { emptyFixes } = await import("../calc/fixes");
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      { 번호: "1", 파트너: "처음 보는 곳", 금액: "110", 등록일: "2026-11-25 10:00", 행사명: "[P1] 행사" },
+      { 번호: "2", 파트너: "다른 곳", 금액: "55", 등록일: "2026-11-20 10:00", 행사명: "[P1] 행사", 사장님승인: "수락완료" },
+    ] } } } } as Captures);
+    const base = buildOwn(c, "20261130")!.model;
+    expect(base.unbooked!.map((x) => x.client)).toEqual(["처음 보는 곳", "다른 곳"]);
+    const fixes = { ...emptyFixes(), seen: { "stale:pay:2": { at } } };
+    const m = buildOwn(c, "20261130", { minCash: 0, fixes })!.model;
+    expect(m.unbooked!.map((x) => [x.client, x.approved])).toEqual([["처음 보는 곳", false]]);
   });
 });

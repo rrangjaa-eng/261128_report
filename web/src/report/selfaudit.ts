@@ -2,6 +2,7 @@
 // 표마다 규칙을 돌려 {표, 규칙, 결과, 근거}를 낸다. 기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다.
 import { readManualOut } from "../calc/manualout";
 import { readLoanDue, readLoanState } from "../calc/loans";
+import type { ReportModel } from "./model";
 import { buildOwn } from "./fromCalc";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { runIntegrity } from "../calc/integrity";
@@ -28,8 +29,13 @@ export interface AuditRow { table: string; rule: string; status: "통과" | "실
 
 /** 표 × 규칙 전수 점검(2026-11-30). 모은 자료로 모든 화면을 만들고 표마다 규칙을 돌린다.
  *  기준 숫자는 되도록 원본(시산표·초기이월·자금계획 원문)에서 따로 계산한다. 자료가 없으면 null. */
+/** 근거 전표 열쇠 중 화면에 항목이 없는 것. proj-(올해 프로젝트)·projp-(작년 프로젝트 표)·ar-(기일 지난 채권)·in-/out-(지난달 입출금). */
+export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" | "overdue" | "projectsPrev">): string[] {
+  const proj = new Set(m.projects.map((p) => `proj-${p.id}`)), prev = new Set((m.projectsPrev?.rows ?? []).map((p) => `projp-${p.id}`)), ar = new Set(m.overdue.map((r) => `ar-${r.id}`));
+  return Object.keys(m.evidence).filter((k) => !(proj.has(k) || prev.has(k) || ar.has(k) || /^(in|out)-/.test(k)));
+}
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
-export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown; pagesOut?: Record<string, string> } = {}): AuditRow[] | null {
+export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown; closingAnswers?: unknown; pagesOut?: Record<string, string> } = {}): AuditRow[] | null {
 const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState), manualOut = readManualOut(opts.manualOut);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
@@ -47,7 +53,8 @@ const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap(
 const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut });
   if (!own) return null;
 const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, focus: "month" })!;
-  const closingM = buildClosing(all, {} as any, T, { fixes });
+  // 결산 화면은 사이트처럼 저장된 결산 답(settings["closing-answers"])을 넣어 만든다. 없으면 빈 답.
+  const closingM = buildClosing(all, (opts.closingAnswers && typeof opts.closingAnswers === "object" ? opts.closingAnswers : {}) as any, T, { fixes });
   if (!closingM) return null;
 const m = own.model, mm = mon.model;
 const inp = inputsFromCaptures(all, fixes);
@@ -302,8 +309,8 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
 }
 // ════ 근거 전표 전체 ════
 {
-  const keys = Object.keys(m.evidence);
-  ok("본인 / 근거 전표", "근거가 있는 항목이 모두 화면에 있음", keys.every((k) => (k.startsWith("proj-") && m.projects.some((p) => `proj-${p.id}` === k)) || (k.startsWith("ar-") && m.overdue.some((r) => `ar-${r.id}` === k)) || /^(in|out)-/.test(k)), keys.filter((k) => k.startsWith("ar-") && !m.overdue.some((r) => `ar-${r.id}` === k)).join(","));
+  const off = evidenceOffScreen(m);
+  ok("본인 / 근거 전표", "근거가 있는 항목이 모두 화면에 있음", off.length === 0, off.join(","));
 }
 // ════ 화면(HTML) ════
 const st: any = { added: new Set<string>() };

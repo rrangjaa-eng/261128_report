@@ -106,10 +106,10 @@ export function fmt(key: FinKey, v: number | null): string {
 }
 function thresholdText(key: FinKey): string {
   const [, , , , dir, cuts, unit] = FIN.find((f) => f[0] === key)!;
-  if (!cuts) return "0보다 크면 좋음 · 0 이하면 나쁨";
+  if (!cuts) return "0보다 크면 양호 · 0 이하면 미흡";   // 화면 표의 판정 낱말(creditview LV_SHOW: 좋음 → 양호, 나쁨 → 미흡)과 같게
   const f = (x: number) => (unit === "원" ? `${(x / 100_000_000).toLocaleString("ko-KR")}억 원` : `${x}${unit}`);
   const [g, o, w] = cuts;
-  return dir === "hi" ? `${f(g)} 이상 좋음 · ${f(o)} 미만 주의 · ${f(w)} 미만 나쁨` : `${f(g)} 이하 좋음 · ${f(o)} 초과 주의 · ${f(w)} 초과 나쁨`;
+  return dir === "hi" ? `${f(g)} 이상 양호 · ${f(o)} 미만 주의 · ${f(w)} 미만 미흡` : `${f(g)} 이하 양호 · ${f(o)} 초과 주의 · ${f(w)} 초과 미흡`;
 }
 
 const gradeOf = (score: number) => CUTS.find(([c]) => score >= c)![1];
@@ -137,7 +137,7 @@ function finRaw(st: Statements, x: { growth: Raw; ocf: number | null; collect: n
     borrow: st.totalAssets > 0 ? { v: (Math.max(st.borrowings, 0) / st.totalAssets) * 100 } : { v: null, why: "총자산 없음" },
     current: cl > 0 ? { v: (st.currentAssets / cl) * 100 } : { v: null, fixed: st.currentAssets > 0 ? "좋음" : undefined, why: "유동부채 없음" },
     opm: st.revenue > 0 ? { v: (st.operating / st.revenue) * 100 } : { v: null, why: "매출 없음" },
-    icr: st.interest > 0 ? { v: st.operating / st.interest } : { v: null, fixed: "좋음", why: "이자비용이 없어 좋음으로 봄" },
+    icr: st.interest > 0 ? { v: st.operating / st.interest } : { v: null, fixed: "좋음", why: "이자비용이 없어 양호로 봄" },
     fin: st.revenue > 0 ? { v: (st.interest / st.revenue) * 100 } : { v: null, why: "매출 없음" },
     growth: x.growth,
     size: st.revenue > 0 ? { v: annual } : { v: null, why: "매출 없음" },
@@ -218,6 +218,8 @@ const PLAIN: Partial<Record<FinKey, (v: number) => string>> = {
 };
 const say = (k: FinKey, v: number) => (PLAIN[k] ? `${fmt(k, v)}(${PLAIN[k]!(v)})` : fmt(k, v));
 
+/** 추정 범위 뒤에 붙는 말: 미확인 항목이 없으면 붙이지 않는다. */
+export const unknownNote = (n: number) => (n > 0 ? ` 미확인 항목(${n}개)을 채울수록 범위가 좁아집니다.` : "");
 export function creditPreview(st: Statements, input: CreditInput) {
   const loans = input.loans ?? [];
   const moved = movedToCurrent(loans);
@@ -295,7 +297,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   if (ocf !== null && ocf < 0) {
     const ar = st.receivables, x = Math.min(ar, -ocf);
     todos.push({ title: "매출채권 회수를 결산일 전으로 당기기",
-      text: `올해 영업활동 현금흐름이 ${won(ocf)}입니다(현금흐름 「나쁨」).${ar > 0 ? ` 매출채권 ${won(ar)}을 12월 31일 전에 회수하면 회수한 만큼 영업활동 현금흐름이 늘고, 유동자산 안에서 매출채권이 현금으로 바뀝니다.` : " 12월 31일 전에 회수할 매출 대금을 당겨 받으면 그만큼 늘어납니다."}`,
+      text: `올해 영업활동 현금흐름이 ${won(ocf)}입니다(현금흐름 「미흡」).${ar > 0 ? ` 매출채권 ${won(ar)}을 12월 31일 전에 회수하면 회수한 만큼 영업활동 현금흐름이 늘고, 유동자산 안에서 매출채권이 현금으로 바뀝니다.` : " 12월 31일 전에 회수할 매출 대금을 당겨 받으면 그만큼 늘어납니다."}`,
       effect: ar > 0 ? `예: ${won(x)} 회수 시 영업활동 현금흐름 ${won(ocf)} → ${won(ocf + x)}` : "" });
   }
   for (const l of loans) if (l.status === "만기 지남") todos.push({ title: "만기 지난 차입금 확인",
@@ -351,7 +353,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
       explain.push(`작년 등급을 가장 낮춘 항목은 ${name} ${say(bad, v)}입니다.${now !== null ? ` 올해는 ${say(bad, now)}로 ${better ? "개선되었습니다" : "악화되었습니다"}.` : ""}`);
     }
   } else if (ly?.grade) explain.push(`작년 등급 「${ly.grade}」은 알아볼 수 없는 글자라 비교하지 않았습니다.`);
-  explain.push(`올해 추정 범위는 ${range}입니다${last?.adj ? "(작년 실제 등급에 맞춰 보정)" : ""}. 미확인 항목(${unknownCount}개)을 채울수록 범위가 좁아집니다.`);
+  explain.push(`올해 추정 범위는 ${range}입니다${last?.adj ? "(작년 실제 등급에 맞춰 보정)" : ""}.${unknownNote(unknownCount)}`);
   if (worst) explain.push(`올해 가장 걸리는 항목은 ${worst.name} ${worst.text}입니다 — ${worst.plain}.`);
 
   const notes = [
