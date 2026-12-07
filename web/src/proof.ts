@@ -115,13 +115,16 @@ ${evTable ? `<h3 class="proof-h">근거 ${n}행 <small>${h ? `${esc(h)} · ` : "
   }
   /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */
   function openCheck(row: HTMLTableRowElement, ref: string) {
-    const cell = (c: string) => row.querySelector(`.${c}`)?.textContent?.trim() ?? "";
+    // 내용 칸은 두 줄(<br>)일 수 있어 줄마다 띄어 잇는다.
+    const cell = (c: string) => Array.from(row.querySelector(`.${c}`)?.childNodes ?? []).map((n) => n.textContent?.trim() ?? "").filter(Boolean).join(" ");
     const box = document.createElement("div");
     const sub = row.nextElementSibling?.matches(".check-sub-row") ? row.nextElementSibling.querySelector("details") : null;
     if (sub) box.append(sub.cloneNode(true));
     box.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
     box.querySelectorAll("details").forEach((d) => { d.open = true; });
-    box.querySelectorAll(".fix-btn, input, select, textarea, form, button").forEach((x) => x.remove());
+    box.querySelectorAll("button[data-look]").forEach((x) => x.replaceWith(x.textContent ?? ""));   // 첫 칸 글 링크(날짜·전표)는 글만 남긴다
+    box.querySelectorAll(".fix-btn, .link-btn, input, select, textarea, form, button, td.c-act").forEach((x) => x.remove());
+    box.querySelectorAll("thead tr").forEach((r) => { const l = r.lastElementChild; if (l?.textContent === "처리") l.remove(); });
     // 고치기 단추를 뺀 뒤 머리와 값이 모두 빈 칸(첫 칸 「잇기」 자리)은 없앤다.
     box.querySelectorAll("table").forEach((t) => {
       const rows = Array.from(t.querySelectorAll("tr"));

@@ -25,7 +25,7 @@ export function seenCols(labels: Record<string, string>, key: string, sig: strin
 export function checkLevelRow(c: Check, labels: Record<string, string>, extra: Row = {}): Row {
   const old = RENAMED[c.title];
   const key = `chk:${old ? old[0] : c.title}`, sig = old ? old[1].reduce((s, [a, b]) => s.split(a).join(b), c.detail) : c.detail;
-  return { 내용: "이 점검 전체", ...seenCols(labels, key, sig, `점검 「${c.title}」`), ...extra };
+  return { 내용: "이 점검 전체", ...seenCols(labels, key, sig, `점검 「${c.label ?? c.title}」`), ...extra };
 }
 
 /** 다시 모으면 풀리는 점검(이름 앞머리로 고른다): 줄이 없을 때 [지금 모으기]를 붙인다. 점검 이름을 바꾸면 여기도 함께. */
@@ -50,6 +50,8 @@ export function applySeen(checks: Check[], fx: CheckFixes): Check[] {
     const done = c.status !== "ok" && keep.every((r) => r._info);
     const tail = ` · 확인함으로 내린 ${hidden.toLocaleString("ko-KR")}건(「직접 정한 것」에서 되돌림)`;
     const out: Check = { ...c, status: done ? "ok" : c.status, detail: (done ? `남은 것 없음. 원래: ${c.detail}` : c.detail) + tail, rows: keep };
+    // 짧은 설명(화면용)에는 첫 줄 끝에 확인함 수만 붙인다.
+    if (c.brief) { const [h, ...r] = c.brief.split("\n"); out.brief = [`${done ? "남은 것 없음 · " : ""}${h} · 확인함 ${hidden.toLocaleString("ko-KR")}건`, ...r].join("\n"); }
     if (!keep.length) delete out.rows;
     return out;
   });

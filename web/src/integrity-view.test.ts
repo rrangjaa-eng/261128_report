@@ -62,9 +62,9 @@ describe("잇는 키 점검·계정코드 표", () => {
   it("다 이어지면 통과, 못 이은 게 있으면 목록, 자료 없으면 확인 못 함", () => {
     const h = renderIntegrity(rep({
       links: [
-        { id: "a", title: "자금계획 → 분개장 원전표", key: "원전표", ok: 3, of: 4, note: "", misses: ["plan:2 장부에 없음"] },
-        { id: "b", title: "차입금현황 → 분개장", key: "cd_trade", ok: 2, of: 2, note: "", misses: [] },
-        { id: "c", title: "지급 요청 → 프로젝트", key: "pro_num", ok: 0, of: 0, note: "다시 모으면 생김", misses: [] },
+        { id: "a", title: "자금계획 → 분개장 원전표", key: "원전표", ok: 3, of: 4, label: "", what: "", why: "", note: "", misses: ["plan:2 장부에 없음"] },
+        { id: "b", title: "차입금현황 → 분개장", key: "cd_trade", ok: 2, of: 2, label: "", what: "", why: "", note: "", misses: [] },
+        { id: "c", title: "지급 요청 → 프로젝트", key: "pro_num", ok: 0, of: 0, label: "", what: "", why: "", note: "다시 모으면 생김", misses: [] },
       ],
       nameChecks: [{ code: "11900", name: "대손<충당금>", problem: "표에 없음" }],
     }));

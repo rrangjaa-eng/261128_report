@@ -138,7 +138,7 @@ async function withExtension(vp) {
 async function checkActs(page, log, vp) {
   await step(`점검 바로 처리 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/checks"; }); await page.waitForTimeout(400);
-    const n = await page.evaluate(() => ({ acts: document.querySelectorAll("td.c-act .fix-btn").length, seen: document.querySelectorAll("button[data-seen]").length }));
+    const n = await page.evaluate(() => ({ acts: document.querySelectorAll("td.c-act button, td.c-act label").length, seen: document.querySelectorAll("button[data-seen]").length }));
     if (!n.acts) { problems.push("점검 표에 처리 단추가 하나도 없음"); return; }
     const shot = async (name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}acts_${vp.name}_${name}.png` }); };
     const b = page.locator("button[data-seen]").filter({ visible: true }).first();
@@ -319,7 +319,7 @@ async function navChecks(page, log, vp) {
     await page.locator('[data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
     await page.waitForTimeout(200);
     const f = await todayFind(page, page.locator("#today-list [data-todo-fix]").first());
-    if (!(await f.count())) { problems.push(`오늘 할 일에 직접 고칠 건([잇기] 등)이 없음 · 점검 표의 고치기 단추 ${await page.evaluate(() => [...document.querySelectorAll("button.fix-btn[data-fix]")].map((b) => b.dataset.fix).join(","))} · 할 일 ${await page.evaluate(() => document.querySelectorAll("#today-list tbody tr").length)}줄`); return; }
+    if (!(await f.count())) { problems.push(`오늘 할 일에 직접 고칠 건([잇기] 등)이 없음 · 점검 표의 고치기 단추 ${await page.evaluate(() => [...document.querySelectorAll("button[data-fix]")].map((b) => b.dataset.fix).join(","))} · 할 일 ${await page.evaluate(() => document.querySelectorAll("#today-list tbody tr").length)}줄`); return; }
     await f.click(); await page.waitForTimeout(300);
     const open = await page.evaluate(() => { const d = document.querySelector("dialog#fix-dialog[open]"); return !!d && visible(d); });
     if (!open) problems.push("고르기 창이 안 열림");
@@ -541,7 +541,7 @@ async function checkRoute(page, r, problems) {
       const steps = pg.querySelector(".closing .csteps");
       if (visible(steps) && steps.scrollWidth > steps.clientWidth + 2) out.push(`휴대폰 결산 단계 줄이 옆으로 넘침: ${steps.clientWidth}/${steps.scrollWidth}px`);
       for (const q of [...pg.querySelectorAll(".gist-box td.q")].filter(visible).slice(0, 3)) if (q.getBoundingClientRect().width < main.clientWidth * 0.45) out.push(`휴대폰 보고 요약 「확인할 것」 칸이 좁음: ${Math.round(q.getBoundingClientRect().width)}px`);
-      for (const td of [...pg.querySelectorAll("[data-own='cash'] table tbody td:first-child")].filter(visible).slice(0, 6)) if (/~/.test(td.textContent) && td.getClientRects().length && td.getBoundingClientRect().height > 40) out.push(`휴대폰 주별 예상 날짜 칸이 여러 줄: ${td.textContent.trim()}`);
+      for (const td of [...pg.querySelectorAll("[data-own='cash'] table tbody td:first-child")].filter(visible).slice(0, 6)) if (/~/.test(td.textContent) && td.getClientRects().length && (() => { const r = document.createRange(); r.selectNodeContents(td); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1; })()) out.push(`휴대폰 주별 예상 날짜 칸이 여러 줄: ${td.textContent.trim()}`);
     }
     // 내려도 붙어 있는 표 제목 줄(position: sticky)은 바탕이 차 있어야 한다: 비어 있으면 내릴 때 아래 내용과 글자가 겹쳐 보인다(2026-12-02 대량이체 파일).
     const clear = (c) => c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c);

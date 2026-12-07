@@ -53,6 +53,11 @@ label.fix-btn { display: inline-flex; align-items: center; }
 td.c-act .acts { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
 td.c-act .fix-btn { min-height: 28px; padding: 0 8px; }
 td.c-act .seen-pick { margin: 0 4px 0 0; width: 16px; height: 16px; }
+/* 점검 건별 표(2026-12-07 시안): 고르기 칸은 맨 앞, 처리는 오른쪽 끝 글 단추, 첫 칸 글(날짜·전표)을 누르면 원자료 보기. */
+td.c-pick .seen-pick { margin: 0; width: 16px; height: 16px; }
+.check-rows td.c-act .link-btn, .check-rows td.c-look .link-btn { white-space: nowrap; }
+.check-rows td.c-look .link-btn { padding: 0; font-size: inherit; }
+.check-rows td.c-act .link-btn.pri { font-weight: 600; }
 .seen-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0; font-size: 13px; }
 .seen-bar label { display: inline-flex; align-items: center; gap: 4px; }
 .seen-bar .meta { font-size: 12px; }

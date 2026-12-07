@@ -68,6 +68,14 @@ describe("점검 줄 확인함(사용자 2026-12-02 「점검을 했으면 처�
     expect(r._seen).toBe("chk:잇는 키 · 거래처별초기이월 거래처 줄 → 거래처코드");
     expect(r._sig).toBe("cd_trade: 0/0 (—) · 받은 초기이월에 거래처 칸이 없음(계정 합계만)");
   });
+  it("점검 전체 확인함: 「직접 정한 것」 이름은 화면 이름(label), 열쇠·값은 원래 이름·내용 그대로", () => {
+    const labels: Record<string, string> = {};
+    const c = { status: "unknown", title: "잇는 키 · 분개장 매출·원가 행 → 프로젝트 코드", label: "장부 매출·원가 줄 → 프로젝트 코드", detail: "x" } as Check;
+    const r = checkLevelRow(c, labels);
+    expect(r._seen).toBe("chk:잇는 키 · 분개장 매출·원가 행 → 프로젝트 코드");
+    expect(r._sig).toBe("x");
+    expect(labels[String(r._seen)]).toBe("점검 「장부 매출·원가 줄 → 프로젝트 코드」");
+  });
   it("다시 모으면 풀리는 점검: 지금 점검 이름(수집 행 수·빠진 행)에 [지금 모으기]", () => {
     expect(isCollectCheck("수집 행 수")).toBe(true);
     expect(isCollectCheck("빠진 행 · 인트라넷 지급 요청")).toBe(true);

@@ -263,29 +263,44 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
     // 처리 단추(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 고치기·보기·확인함·할 일로·지금 모으기·파일 올리기. 줄마다 그 자리에서.
     const act = rs.some(rowActs);
     const many = rs.filter((r) => r._seen).length >= 2;
+    // 사용자 2026-12-07 시안: 고르기 칸은 맨 앞(좁게), 「보기」는 첫 칸 글(날짜·전표 등)을 누르는 링크, 처리 단추는 오른쪽 끝 글 단추.
+    const pick = (r: (typeof rs)[number]) => `<td class="c-pick">${r._seen ? `<input type="checkbox" class="seen-pick" aria-label="선택" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">` : ""}</td>`;
     const btn = (r: (typeof rs)[number]) => {
       const out: string[] = [];
-      if (many && r._seen) out.push(`<input type="checkbox" class="seen-pick" aria-label="선택" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">`);
       const [kind, ...k] = String(r._fix ?? r._undo ?? "").split("|");
-      if (kind) out.push(r._undo ? `<button type="button" class="fix-btn" data-undo="${esc(kind)}" data-key="${esc(k.join("|"))}">되돌리기</button>`
-        : `<button type="button" class="fix-btn pri" data-fix="${esc(kind)}" data-key="${esc(k.join("|"))}">${FIX_LABEL[kind] ?? "수정"}</button>`);
-      if (r._upload) out.push(`<label class="fix-btn pri">파일 업로드<input type="file" hidden multiple accept=".xlsx,.xls,.csv" data-upload="${esc(String(r._upload))}"></label>`);
-      if (r._collect) out.push(`<button type="button" class="fix-btn pri" data-collect="1">지금 모으기</button>`);
-      if (r._look) out.push(`<button type="button" class="fix-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""}>보기</button>`);
-      if (r._seen) out.push(`<button type="button" class="fix-btn" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">확인함</button>`);
-      if (r._todo) out.push(`<button type="button" class="fix-btn" data-todo="${esc(String(r._todo))}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">${TODO_LABEL}</button>`);
+      if (kind) out.push(r._undo ? `<button type="button" class="link-btn" data-undo="${esc(kind)}" data-key="${esc(k.join("|"))}">되돌리기</button>`
+        : `<button type="button" class="link-btn pri" data-fix="${esc(kind)}" data-key="${esc(k.join("|"))}">${FIX_LABEL[kind] ?? "수정"}</button>`);
+      if (r._upload) out.push(`<label class="link-btn pri">파일 업로드<input type="file" hidden multiple accept=".xlsx,.xls,.csv" data-upload="${esc(String(r._upload))}"></label>`);
+      if (r._collect) out.push(`<button type="button" class="link-btn pri" data-collect="1">지금 모으기</button>`);
+      if (r._seen) out.push(`<button type="button" class="link-btn" data-seen="${esc(String(r._seen))}" data-sig="${esc(String(r._sig ?? ""))}">확인함</button>`);
+      if (r._todo) out.push(`<button type="button" class="link-btn" data-todo="${esc(String(r._todo))}" data-todo-key="${esc(String(r._seen ?? r._fix ?? ""))}">${TODO_LABEL}</button>`);
       return `<td class="c-act"><div class="acts">${out.join("")}</div></td>`;
     };
+    const look = (r: (typeof rs)[number], text: string) => `<button type="button" class="link-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""} title="누르면 원자료 보기">${esc(text)}</button>`;
+    const cell = (r: (typeof rs)[number], h: string, i: number) => {
+      if (numCol(h)) return `<td class="n">${won(r[h] as number)}</td>`;
+      const t = String(r[h] ?? "");
+      if (i === 0 && r._look) return `<td class="c-look">${look(r, t || "보기")}</td>`;
+      return longCol(h) ? `<td class="c-long" title="${esc(t)}">${esc(t)}</td>` : `<td>${esc(t)}</td>`;
+    };
+    const acts = rs.some((r) => r._fix || r._undo || r._seen || r._collect || r._upload || r._todo);
     const fixable = rs.filter(rowActs).length;
-    const bar = many ? `<div class="seen-bar"><label><input type="checkbox" class="seen-pick-all"> 모두 선택</label><button type="button" class="fix-btn" data-seen-many disabled>선택한 것 확인함</button><span class="meta">확인함은 장부를 바꾸지 않고 점검에서만 내립니다. 「직접 정한 것」에서 되돌립니다.</span></div>` : "";
-    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 바로 처리 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary>${bar}<div class="check-rows">${table([...(act ? ["처리"] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h))], rs.map((r) => `<tr>${act ? btn(r) : ""}${heads.map((h) => (numCol(h) ? `<td class="n">${won(r[h] as number)}</td>` : longCol(h) ? `<td class="c-long" title="${esc(String(r[h] ?? ""))}">${esc(String(r[h] ?? ""))}</td>` : `<td>${esc(String(r[h] ?? ""))}</td>`)).join("")}</tr>`))}</div></details>`;
+    const bar = many ? `<div class="seen-bar"><label><input type="checkbox" class="seen-pick-all"> 모두 선택</label><button type="button" class="fix-btn" data-seen-many disabled>선택한 것 확인함</button></div>` : "";
+    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 바로 처리 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary>${bar}<div class="check-rows">${table([...(many ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h)), ...(act && acts ? ["처리"] : [])], rs.map((r) => `<tr>${many ? pick(r) : ""}${heads.map((h, i) => cell(r, h, i)).join("")}${act && acts ? btn(r) : ""}</tr>`))}</div></details>`;
+  };
+  // 내용 칸: 짧은 설명(brief)이 있으면 두 줄(첫 줄 = 몇 개가 이어졌나 · 처리할 것, 둘째 줄 = 까닭), 없으면 원래 내용(사용자 2026-12-07 「긴 설명」).
+  const noteHtml = (c: (typeof m.checks)[number], fixable: number) => {
+    if (!c.brief) return esc(c.detail);
+    const [h, ...rest] = c.brief.split("\n");
+    const head = `${h}${c.status !== "ok" && fixable ? ` · 처리할 것 ${fixable.toLocaleString("ko-KR")}건` : ""}`;
+    return `<span class="cn-head">${esc(head)}</span>${rest.length ? `<br>${esc(rest.join(" "))}` : ""}`;
   };
   // 점검 한 줄: 상태·항목·내용·걸린 건. 「건별로 보기」는 바로 아래 줄(.ft-sub)에 그대로 둔다.
   const checkTr = (c: (typeof m.checks)[number]) => {
     const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = mine ? 0 : (c.rows ?? []).filter(rowActs).length;
     const k = [c.status, ...(c.status === "ok" ? [] : ["issue"]), ...(mine ? ["mine"] : []), ...(fixable ? ["fix"] : [])];
     const more = checkRows(c);
-    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.title} ${c.detail}`, s: { n, title: c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.title)}</td><td class="check-note">${esc(c.detail)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">바로 처리 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
+    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.label ?? ""} ${c.title} ${c.brief ?? ""} ${c.detail}`, s: { n, title: c.label ?? c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.label ?? c.title)}</td><td class="check-note">${noteHtml(c, fixable)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">바로 처리 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}</td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
   };
 
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>자금·손익 계산</h1></div></header>
@@ -408,7 +423,7 @@ ${m.extra?.backlog ? `<details class="more" id="r-o-backlog"><summary>수주 잔
 </section>`)}
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
-<p class="meta no-print">「건별로 보기」에서 [연결]·[대응 전표 선택]·[날짜 입력]·[내용 보고 확인]을 누르면 그 건의 원자료와 선택할 후보가 나란히 나옵니다. 장부 값은 바뀌지 않고, 수정 내역은 「직접 정한 것」에서 되돌릴 수 있습니다.</p>
+<p class="meta no-print">점검 줄을 고르면 오른쪽에서 바로 처리합니다. 장부는 바뀌지 않고, 「직접 정한 것」에서 되돌립니다.</p>
 <div class="chk-md">${ftWrap("check", { chips: [{ k: "issue", label: "오류만", n: fails.length + unknowns.length }, { k: "fail", label: "불일치", n: fails.length }, { k: "unknown", label: "미확인", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
   table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}<aside class="chk-detail no-print" aria-live="polite"></aside></div>
 <dialog id="fix-dialog" class="fix-dialog"></dialog>
