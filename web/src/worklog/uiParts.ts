@@ -1,6 +1,6 @@
 // 업무일지 화면(ui.ts)의 HTML 그리기 도움 함수. ui.ts 에서 그대로 옮겨 왔고, 바깥 값(wl·today)은 인자로 받는다(그리는 내용 바뀜 없음).
 import { esc } from "../report/format";
-import { AREAS, EVIDENCE_KEYS, WORK_KIND_SHORT, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog } from "./model";
+import { AREAS, EVIDENCE_KEYS, WORK_KIND_SHORT, nextsOf, type Entry, type Evidence, type MailNote, type Metric, type Qty, type Report, type Todo, type Worklog, type Next } from "./model";
 import { aggregate, confirmedText, md, periodOf, addDays, stateAt, units, type Unit } from "./aggregate";
 import { doneBy, threads, type Thread } from "./thread";
 import { tidyList } from "./tidy";
@@ -34,6 +34,22 @@ export function projListHtml(ps: PickProject[]): string {
   return ps.map((p, i) => `<li role="option" id="wl-pp-o${i}" data-pp="${esc(p.id)}" aria-selected="false"><b>${esc(p.id)}</b><span class="wl-pp-n">${esc(p.name)}</span><span class="wl-pp-s">${esc([p.client, p.team].filter(Boolean).join(" · "))}</span></li>`).join("");
 }
 
+/** 다음 할 일 한 줄(사용자 2026-12-07 「여러 개」): 할 일 · 기한(내일/이번 주/다음 주/날짜) · 기다리는 것 · 지우기. 이름이 같은 칸을 줄마다 둔다(저장은 줄 차례대로). */
+export const nextRow = (today: string, idx: number, n?: Next, defWeek = true, ph = "예: 증빙 수령 확인") => {
+  const due = n?.due ?? (defWeek ? dueOf("week", today) : "");
+  const chips = [["1", "내일"], ["week", "이번 주"], ["next", "다음 주"]].map(([k, l]) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="${!!due && !n?.due && dueOf(k!, today) === due ? "true" : "false"}">${l}</button>`).join("");
+  const whos = [...new Set(["담당자 회신", "거래처 회신", "대표 결재", "세무사", "나", ...(n?.who ? [n.who] : [])])];
+  return `<div class="wl-nrow"><input type="hidden" name="nextIdx" value="${idx}"><input name="nextWhat" value="${esc(n?.what ?? "")}" placeholder="${esc(ph)}" aria-label="다음에 할 일" title="입력하면 할 일에 올라가고, 끝낼 때 이 일과 이어집니다">
+ <div class="wl-chips wl-due" role="group" aria-label="기한">${chips}<input type="date" name="nextDue" value="${esc(due)}" aria-label="기한 날짜"></div>
+ <select name="nextWho" aria-label="기다리는 것">${opt("", "없음")}${whos.map((v) => opt(v, v, v === n?.who)).join("")}</select>
+ <button type="button" class="wl-nx" data-nxdel aria-label="이 줄 지우기" title="이 줄 지우기">×</button></div>`;
+};
+export const nCountText = (n: number) => `저장하면 ${n}건이 할 일에 따로 올라가고, 각각 끝낼 때 이 일지와 이어집니다.`;
+/** 줄 수에 맞춰 안내 한 줄을 고친다(두 줄 이상일 때만 보임). */
+export function nCount(rows: Element) {
+  const p = rows.parentElement?.querySelector<HTMLElement>("#wl-ncount"), n = rows.querySelectorAll(".wl-nrow").length;
+  if (p) { p.hidden = n < 2; p.textContent = n < 2 ? "" : nCountText(n); }
+}
 export const qtyRow = (q?: Qty) => `<div class="wl-line"><input name="qi" list="wl-qitems" placeholder="항목(예: 전표)" value="${esc(q?.item ?? "")}" aria-label="처리 항목"><input name="qa" type="number" min="0" step="any" inputmode="decimal" placeholder="수량" value="${q ? q.amount : ""}" aria-label="수량"><input name="qu" list="wl-qunits" placeholder="단위(건)" value="${esc(q?.unit ?? "")}" aria-label="단위"></div>`;
 // 근거 한 칸(사용자 2026-12-01 「메일 링크 첨부가 안 됨」): 종류를 고르지 않으면 넣은 값으로 정한다(주소 → 링크, 날짜-번호 → 전표, 그 밖 → 글).
 // 메일은 대표가 열 수 없으니 날짜·상대·제목·요지를 적는다(보고서 붙임 「근거 메일」). 메일 주소는 본인 확인용(선택).
@@ -57,7 +73,7 @@ export function tabCounts(wl: Worklog, today: () => string): Partial<Record<stri
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
   if (!th?.entries.length) return "";
   const es = th.entries.slice(-max), more = th.entries.length - es.length;
-  return `<ol class="wl-steps">${more ? `<li class="meta">앞의 ${more}건 생략</li>` : ""}${es.map((e) => { const d = e.detail ?? {}, fin = doneBy(wl, e.id); return `<li><span class="wl-date">${md(e.date)}</span> ${esc(e.text)}${fin.length ? ` <span class="wl-tag">할 일 완료</span>` : ""}${d.result?.trim() ? `<span class="meta wl-sub">결과: ${esc(d.result.trim())} (${esc(confirmedText(d))})</span>` : ""}${d.next?.what?.trim() ? `<span class="meta wl-sub">다음 할 일: ${esc(d.next.what.trim())}${d.next.due ? ` · ${md(d.next.due)}까지` : ""}</span>` : ""}</li>`; }).join("")}</ol>`;
+  return `<ol class="wl-steps">${more ? `<li class="meta">앞의 ${more}건 생략</li>` : ""}${es.map((e) => { const d = e.detail ?? {}, fin = doneBy(wl, e.id); return `<li><span class="wl-date">${md(e.date)}</span> ${esc(e.text)}${fin.length ? ` <span class="wl-tag">할 일 완료</span>` : ""}${d.result?.trim() ? `<span class="meta wl-sub">결과: ${esc(d.result.trim())} (${esc(confirmedText(d))})</span>` : ""}${nextsOf(d).map((n) => `<span class="meta wl-sub">다음 할 일: ${esc(n.what.trim())}${n.due ? ` · ${md(n.due)}까지` : ""}</span>`).join("")}</li>`; }).join("")}</ol>`;
 }
 /** 이어서 기록할 때 그 사안의 남은 할 일: 체크하면 이 일지로 완료(할 일 완료가 일지를 또 만들지 않게, 사용자 2026-12-01). 사안을 바꾸면 그 사안 것만 보인다. */
 export function caseTodosHtml(wl: Worklog, caseId: string | null) {

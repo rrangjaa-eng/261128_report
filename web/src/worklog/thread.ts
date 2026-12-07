@@ -82,4 +82,5 @@ export function nestByThread(wl: Worklog, xs: Entry[]): Entry[] {
 /** 이 일지로 끝낸 할 일들. */
 export const doneBy = (wl: Worklog, entryId: string) => wl.todos.filter((t) => !t.deleted && t.doneOn && t.entryId === entryId);
 /** 이 일지의 「다음 할 일」로 생긴 할 일. */
-export const nextOf = (wl: Worklog, entryId: string) => wl.todos.find((t) => !t.deleted && t.fromEntry === entryId);
+/** 이 일지의 「다음 할 일」로 생긴 할 일 전부(줄 차례대로). */
+export const nextTodosOf = (wl: Worklog, entryId: string) => wl.todos.filter((t) => !t.deleted && t.fromEntry === entryId).sort((a, b) => (a.fromIdx ?? 0) - (b.fromIdx ?? 0));

@@ -1,16 +1,19 @@
 // 할 일(사용자 요청 2026-11-30): 체크하면 그날 일지 1건이 생긴다. 확인된 결과를 적으면 그 일지가 성과 사례가 된다(결과 확인일 = 완료일).
 // 결과를 적지 않으면 업무 기록 1건으로만 센다. 할 일 자체는 어떤 숫자에도 들지 않는다.
 import type { Area, Entry, Todo, Worklog } from "./model";
-import { entryKind } from "./model";
+import { entryKind, nextsOf } from "./model";
 
 /** 일지의 "다음 조치"를 할 일로 올린다(이미 있으면 그대로). 바뀐 일지 목록을 돌려준다. */
 export function syncNextTodos(wl: Worklog, now: string, mkId: () => string): Worklog {
-  const have = new Set(wl.todos.filter((t) => t.fromEntry).map((t) => t.fromEntry));
+  // 다음 할 일 줄마다 하나(사용자 2026-12-07). 열쇠 = 일지 + 줄 번호(첫 줄은 예전처럼 fromIdx 없음).
+  const have = new Set(wl.todos.filter((t) => t.fromEntry).map((t) => `${t.fromEntry}#${t.fromIdx ?? 0}`));
   const add: Todo[] = [];
   for (const e of wl.entries) {
-    const nx = e.detail?.next;
-    if (e.deleted || !nx?.what?.trim() || have.has(e.id)) continue;
-    add.push({ id: mkId(), kind: entryKind(e), title: nx.what.trim() + (nx.who?.trim() ? ` (${nx.who.trim()})` : ""), ...(nx.due ? { due: nx.due } : {}), area: e.area, caseId: e.caseId, fromEntry: e.id, createdAt: now, updatedAt: now });
+    if (e.deleted) continue;
+    for (const nx of nextsOf(e.detail)) {
+      if (have.has(`${e.id}#${nx.idx}`)) continue;
+      add.push({ id: mkId(), kind: entryKind(e), title: nx.what.trim() + (nx.who?.trim() ? ` (${nx.who.trim()})` : ""), ...(nx.due ? { due: nx.due } : {}), area: e.area, caseId: e.caseId, fromEntry: e.id, ...(nx.idx ? { fromIdx: nx.idx } : {}), createdAt: now, updatedAt: now });
+    }
   }
   return add.length ? { ...wl, todos: [...wl.todos, ...add] } : wl;
 }

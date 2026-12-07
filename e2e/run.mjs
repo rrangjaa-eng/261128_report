@@ -359,6 +359,44 @@ async function navChecks(page, log, vp) {
     if (!r.open || !r.form) problems.push(`일지 팝업이 안 열림 open=${r.open} form=${r.form}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
+  // 다음 할 일 여러 개(사용자 2026-12-07): 줄을 더해 두 건 적고 저장하면 할 일 두 건이 이 일지에서 올라간다.
+  await step(`업무일지 · ${vp.name} · 다음 할 일 여러 개`, page, log, async (problems) => {
+    await go("#log");
+    await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    const f = page.locator("#log-drawer-body #wl-form");
+    await f.locator("[name=text]").fill("E2E 증빙 요청 메일 발송");
+    await f.locator(".wl-nrow [name=nextWhat]").first().fill("E2E 증빙 수령 확인");
+    await f.locator("[data-add=next]").click();
+    await f.locator(".wl-nrow").nth(1).locator("[data-duechip=next]").click();
+    await f.locator(".wl-nrow [name=nextWhat]").nth(1).fill("E2E 대표 결재 올리기");
+    const n = await f.locator(".wl-nrow").count(), cnt = await f.locator("#wl-ncount").textContent();
+    if (n !== 2) problems.push(`줄 ${n}개(2개여야 함)`);
+    if (!cnt?.includes("2건")) problems.push(`안내 「${cnt}」`);
+    const pressed = await f.locator(".wl-nrow").evaluateAll((rs) => rs.map((r) => r.querySelector("[aria-pressed=true]")?.dataset.duechip ?? ""));
+    if (pressed.join(",") !== "week,next") problems.push(`기한 단추 눌림 ${pressed}`);
+    const before = log.worklogPosts.length;
+    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(600);
+    const body = log.worklogPosts.slice(before).pop() ?? "";
+    const todos = body ? JSON.parse(body).data?.todos ?? JSON.parse(body).todos ?? [] : [];
+    const mine = todos.filter((x) => x.title.startsWith("E2E "));
+    if (mine.length !== 2 || new Set(mine.map((x) => x.fromEntry)).size !== 1) problems.push(`올라간 할 일 ${JSON.stringify(mine.map((x) => [x.title, x.fromEntry, x.fromIdx]))}`);
+    // 고치기: 첫 줄을 지우고 새 줄을 더해도 번호가 밀리지 않아 새 줄이 할 일로 올라간다(검토 지적 2026-12-07).
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    await go("#log"); await page.locator(`[data-edit="${mine[0]?.fromEntry}"]`).first().click(); await page.waitForTimeout(500);
+    const g = page.locator("#log-drawer-body #wl-form");
+    if (await g.locator(".wl-nrow").count() !== 2) problems.push(`고치기 창 줄 ${await g.locator(".wl-nrow").count()}개`);
+    await g.locator(".wl-nrow").first().locator("[data-nxdel]").click();
+    await g.locator("[data-add=next]").click();
+    await g.locator(".wl-nrow [name=nextWhat]").last().fill("E2E 세무사에 전달");
+    const b2 = log.worklogPosts.length;
+    await g.locator("button.primary[type=submit]").click(); await page.waitForTimeout(600);
+    const body2 = log.worklogPosts.slice(b2).pop() ?? "";
+    const todos2 = body2 ? JSON.parse(body2).data?.todos ?? JSON.parse(body2).todos ?? [] : [];
+    const mine2 = todos2.filter((x) => x.title.startsWith("E2E ")).map((x) => `${x.title}#${x.fromIdx ?? 0}`).sort();
+    if (mine2.join(",") !== "E2E 대표 결재 올리기#1,E2E 세무사에 전달#2,E2E 증빙 수령 확인#0") problems.push(`고친 뒤 할 일 ${mine2}`);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today/todo");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});

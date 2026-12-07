@@ -2,7 +2,7 @@
 // 지키는 것(사용자 요청 5): 금액을 절감·수익으로 바꾸거나 연간 환산하지 않음 / 내가 한 일과 경영진 결정을 따로 /
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
-import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryKind, forReport } from "./model";
+import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryKind, forReport, nextsOf } from "./model";
 import { deadlineRows } from "./events";
 import { aggregate, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 import { doneBy, threadKeys, threads } from "./thread";
@@ -28,7 +28,7 @@ export function entryDetailSegs(e: Entry, withIssue = true): string[] {
   if (withIssue && t(d.action)) s.push(`조치: ${t(d.action)}${d.role ? `(역할: ${d.role})` : ""}`);
   else if (d.role && !(t(d.action) || t(d.problem))) s.push(`역할: ${d.role}`);
   if (t(d.result)) s.push(`결과: ${t(d.result)}${d.resultDate || t(d.resultBy) ? ` (${confirmedText(d)})` : ""}`);
-  if (d.next && t(d.next.what)) s.push(`다음 조치: ${t(d.next.what)}${t(d.next.who) ? ` · ${t(d.next.who)}` : ""}${d.next.due ? ` · ${md(d.next.due)}까지` : ""}`);
+  for (const n of nextsOf(d)) s.push(`다음 조치: ${t(n.what)}${t(n.who) ? ` · ${t(n.who)}` : ""}${n.due ? ` · ${md(n.due)}까지` : ""}`);
   if (d.trigger) s.push(`계기: ${TRIGGER_NAME[d.trigger] ?? d.trigger}`);
   if (d.askedOn) s.push(`대표 지시: ${md(d.askedOn)}`);
   if (d.toldOn) s.push(`대표 보고: ${md(d.toldOn)}`);

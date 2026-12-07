@@ -2,7 +2,7 @@
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
 import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
-import { AREAS, EVENT_AREA, entryKind, forReport } from "./model";
+import { AREAS, EVENT_AREA, entryKind, forReport, nextsOf } from "./model";
 
 // ───────── 기간 ─────────
 const toDate = (s: string) => new Date(s + "T00:00:00Z");
@@ -36,7 +36,7 @@ export interface Unit {
   entries: Entry[];               // 날짜순, 지운 것 빼고
   confirmedOn: string | null;     // 결과가 처음 확인된 날
   endedOn: string | null;         // 성과 없이 끝낸 날
-  nextDone?: Record<string, string>;   // 일지 id → 그 「다음 조치」 할 일을 완료한 날(검토 2026-11-30: 끝낸 조치는 기한 지남으로 안 셈)
+  nextDone?: Record<string, string>;   // 일지 id(둘째 줄부터는 「id#줄」) → 그 「다음 조치」 할 일을 완료한 날(검토 2026-11-30: 끝낸 조치는 기한 지남으로 안 셈)
 }
 
 const live = <T extends { deleted?: true }>(xs: T[]) => xs.filter((x) => !x.deleted);
@@ -47,8 +47,8 @@ export function units(wl: Worklog): Unit[] {
   const entries = live(wl.entries).sort(byDate);
   const out: Unit[] = [];
   const done: Record<string, string> = {};
-  for (const t of live(wl.todos)) if (t.fromEntry && t.doneOn) done[t.fromEntry] = t.doneOn;
-  const nd = (es: Entry[]) => { const o: Record<string, string> = {}; for (const e of es) if (done[e.id]) o[e.id] = done[e.id]!; return Object.keys(o).length ? { nextDone: o } : {}; };
+  for (const t of live(wl.todos)) if (t.fromEntry && t.doneOn) done[nextKey(t.fromEntry, t.fromIdx ?? 0)] = t.doneOn;
+  const nd = (es: Entry[]) => { const o: Record<string, string> = {}; for (const e of es) for (const n of nextsOf(e.detail)) { const k = nextKey(e.id, n.idx); if (done[k]) o[k] = done[k]!; } return Object.keys(o).length ? { nextDone: o } : {}; };
   for (const c of live(wl.cases)) {
     const es = entries.filter((e) => e.caseId === c.id);
     out.push({ key: `c:${c.id}`, title: c.title, area: c.area, kind: c.kind && c.kind !== "정기" ? c.kind : "이슈", case: c, entries: es, confirmedOn: firstResult(es), endedOn: c.endedOn ?? null, ...nd(es) });
@@ -111,11 +111,16 @@ export function pendingDecision(u: Unit, end: string): string | null {
   }
   return need;
 }
+const nextKey = (id: string, idx: number) => (idx ? `${id}#${idx}` : id);
+/** 가장 늦게 적은 일지의 다음 할 일 중 아직 안 끝난 것. 여러 개면 기한 빠른 것 하나 + 「외 N건」(사용자 2026-12-07). */
 export function latestNext(u: Unit, end: string) {
-  let n: { what: string; who: string; due: string; date: string; id: string } | null = null;
-  for (const e of u.entries) if (e.date <= end && e.detail?.next?.what?.trim()) n = { ...e.detail.next, date: e.date, id: e.id };
-  if (n && u.nextDone?.[n.id] && u.nextDone[n.id]! <= end) return null;   // 할 일로 끝낸 다음 조치
-  return n;
+  let last: Entry | null = null;
+  for (const e of u.entries) if (e.date <= end && nextsOf(e.detail).length) last = e;
+  if (!last) return null;
+  const open = nextsOf(last.detail).filter((n) => { const d = u.nextDone?.[nextKey(last!.id, n.idx)]; return !(d && d <= end); });   // 할 일로 끝낸 다음 조치는 뺀다
+  if (!open.length) return null;
+  const first = [...open].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.idx - b.idx)[0]!;
+  return { what: first.what + (open.length > 1 ? ` 외 ${open.length - 1}건` : ""), who: first.who, due: first.due, date: last.date, id: last.id };
 }
 
 // ───────── 기간 집계 ─────────

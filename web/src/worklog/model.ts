@@ -39,7 +39,8 @@ export interface Detail {
   resultBy?: string;       // 결과를 확인해 준 사람(사용자 2026-12-01: 대표께 알린·지시받은 일은 누구에게 확인받았는지)
   metrics?: Metric[];
   evidence?: Evidence[];
-  next?: { what: string; who: string; due: string };   // 다음 조치·담당·기한
+  next?: Next;             // 다음 조치·담당·기한(첫 줄)
+  nextMore?: (Next | null)[];   // 둘째 줄부터(사용자 2026-12-07 「다음 할 일을 미리 여러 개」). 자리 = 줄 번호 − 1, 지운 줄은 null(번호가 밀리지 않게). 예전 일지는 next 하나만
   decisionNeeded?: string; // 필요한 경영진 결정
   decision?: Decision;     // 받은 결정
   trigger?: Trigger;       // 시작 계기(가-4, 모든 구분에서 선택)
@@ -189,10 +190,28 @@ export interface Report {
   deleted?: true;
 }
 
+export interface Next { what: string; who: string; due: string }
+/** 이 일지의 다음 할 일 전부(첫 줄 next + nextMore), 할 일이 빈 줄은 뺀다. 줄 번호 idx 는 할 일의 fromIdx 와 같다. */
+export function nextsOf(d: Detail | undefined): (Next & { idx: number })[] {
+  return [d?.next, ...(d?.nextMore ?? [])].map((x, idx) => (x ? { ...x, idx } : null)).filter((x): x is Next & { idx: number } => !!x?.what?.trim());
+}
+
+/** 적기 창의 줄(번호 idx 는 처음 생길 때 정해져 바뀌지 않음) → 저장 칸. 할 일이 빈 줄은 버리고, 지운 줄 자리는 null 로 남긴다. */
+export function packNexts(rows: (Next & { idx: number })[]): Pick<Detail, "next" | "nextMore"> {
+  const at: (Next | null)[] = [];
+  for (const r of rows) if (r.what.trim()) at[r.idx] = { what: r.what.trim(), who: r.who, due: r.due };
+  const arr = Array.from(at, (x) => x ?? null);
+  const out: Pick<Detail, "next" | "nextMore"> = {};
+  if (arr[0]) out.next = arr[0];
+  if (arr.length > 1) out.nextMore = arr.slice(1);
+  return out;
+}
+
 /** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 성과로 세지 않는다. */
 export interface Todo {
   id: string; title: string; due?: string; area?: Area; caseId?: string | null; kind?: WorkKind;
   fromEntry?: string;      // 일지의 "다음 조치"에서 온 것
+  fromIdx?: number;        // 그 일지의 몇째 다음 할 일인지(0 = 첫 줄, 없으면 0)
   fromRoutine?: string;    // 반복 업무 틀에서 온 것: "<틀 id>|<그날>"(약속한 기한 = due)
   fromCheck?: string;      // 점검 줄 [할 일로]에서 온 것: 그 줄의 열쇠(같은 줄을 두 번 넣지 않음, 사용자 2026-12-02)
   doneOn?: string; entryId?: string;
@@ -240,9 +259,9 @@ export function entryProblems(e: Pick<Entry, "date" | "area" | "text" | "qty"> &
   if (d?.resultDate && !isDate(d.resultDate)) p.push("결과 확인일을 YYYY-MM-DD로 넣으세요.");
   if (d?.resultDate && today && d.resultDate > today) p.push("결과 확인일은 오늘 뒤 날짜로 입력할 수 없습니다.");
   if (d?.resultDate && !d.result?.trim()) p.push("결과 확인일이 있으면 확인된 결과도 입력하세요.");
-  if (d?.next?.due && !isDate(d.next.due)) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
+  if ([d?.next, ...(d?.nextMore ?? [])].some((x) => x?.due && !isDate(x.due))) p.push("다음 조치 기한을 YYYY-MM-DD로 넣으세요.");
   for (const x of d?.evidence ?? []) if (x.mail && (!isDate(x.mail.date) || !x.mail.who.trim() || !x.mail.subject.trim() || !x.mail.gist.trim())) p.push("메일 근거는 날짜·상대·제목·요지를 모두 입력하세요(대표가 읽는 칸입니다).");
-  if (d?.next && !d.next.what.trim() && d.next.due) p.push("다음 할 일 기한만 있고 할 일이 비었습니다.");
+  if ([d?.next, ...(d?.nextMore ?? [])].some((x) => x && !x.what.trim() && x.due)) p.push("다음 할 일 기한만 있고 할 일이 비었습니다.");
   if (d?.decision && (!d.decision.by.trim() || !isDate(d.decision.date))) p.push("경영진 결정은 결정한 사람과 날짜를 넣으세요.");
   if (d?.impact && !(IMPACTS as readonly string[]).includes(d.impact.type)) p.push("성과 유형을 선택하세요.");
   if (d?.impact?.type === "기타" && !d.impact.other?.trim()) p.push("「기타」 효과를 직접 입력하세요.");
