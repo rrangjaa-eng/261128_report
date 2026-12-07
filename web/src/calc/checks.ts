@@ -10,6 +10,9 @@ export interface CheckResult {
   status: CheckStatus;
   title: string;
   detail: string;
+  /** 화면 이름·짧은 설명(report/model.ts Check 와 같음). title·detail 은 확인함 열쇠라 그대로 둔다. */
+  label?: string;
+  brief?: string;
   rows?: Record<string, string | number | null>[];
 }
 

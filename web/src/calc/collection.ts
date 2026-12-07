@@ -34,6 +34,7 @@ export function collectionHabits(trades: TradeReceivable[], from: string, assume
   const all = total ? Math.round(habits.reduce((s, h) => s + h.avgDays * h.amount, 0) / total) : null;
   const check: CheckResult = {
     id: "collection-days", title: `입금까지 걸린 날 · 가정(매출일 + ${assumedDays}일)과 비교`,
+    ...(slow.length ? { brief: `${assumedDays}일보다 늦게 받는 거래처 ${slow.length}곳 · 전체 평균 ${all}일\n이 거래처 미수는 예상 입금일을 실제 평균으로 잡습니다.` } : {}),
     status: !habits.length ? "unknown" : slow.length ? "unknown" : "ok",
     detail: !habits.length ? "올해 다 받은 매출이 없어 잴 수 없습니다."
       : `올해 다 받은 매출 ${habits.reduce((s, h) => s + h.count, 0)}건, 평균 ${all}일.${slow.length ? ` ${slow.length}곳은 평균 ${assumedDays}일보다 늦게 받음: ${slow.slice(0, 3).map((h) => `${h.tradeName || h.tradeCode} ${h.avgDays}일`).join(", ")}${slow.length > 3 ? ` 외 ${slow.length - 3}곳` : ""}. 자금계획에 없는 이 거래처 미수는 예상 입금일을 이 실제 평균으로 잡습니다.` : ` 모든 거래처가 ${assumedDays}일 안에 받았습니다.`}`,

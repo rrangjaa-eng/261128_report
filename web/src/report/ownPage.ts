@@ -166,7 +166,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 원래 줄의 쪽 나누기가 줄에 단 숨김(style)·쪽 넘기기 줄은 옮기지 않는다: style 속성을 HTML로 다시 넣으면 CSP(인라인 style 금지) 오류가 난다(2026-12-02 점검 8).
     const subHtml = sub.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");
     const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
-    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${esc(cell("check-note"))}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
+    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${tr.querySelector(".check-note")?.innerHTML ?? ""}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
     aside.querySelectorAll("details").forEach((d) => { d.open = true; });
     // 건별 표가 오른쪽 칸보다 길면 쪽으로(오른쪽 칸 안에서 다시 스크롤하지 않게, 2026-12-02 전수 조사).
     aside.querySelectorAll<HTMLTableElement>(".check-rows table").forEach((t) => pageTable(t, 10));
@@ -334,7 +334,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (pickAll) { const box = pickAll.closest(".check-more, .chk-detail") ?? el; box.querySelectorAll<HTMLInputElement>("input.seen-pick").forEach((x) => { x.checked = pickAll.checked; }); syncPicks(box); return; }
     const pick = t.closest<HTMLInputElement>("input.seen-pick");
     if (pick) { syncPicks(pick.closest(".check-more, .chk-detail") ?? el); return; }
-    const fb = t.closest<HTMLButtonElement>("button.fix-btn");
+    // 점검 건별 표의 처리 단추는 글 단추(link-btn, 2026-12-07)라 그것도 받는다.
+    const fb = t.closest<HTMLButtonElement>("button.fix-btn, .check-rows button.link-btn");
     if (fb && fb.dataset.seenMany !== undefined) {
       const box = fb.closest(".check-more, .chk-detail") ?? el;
       void saveSeen(Array.from(box.querySelectorAll<HTMLInputElement>("input.seen-pick:checked")).map((x) => ({ key: x.dataset.seen ?? "", sig: x.dataset.sig ?? "" })).filter((x) => x.key));

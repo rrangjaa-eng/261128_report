@@ -189,6 +189,38 @@ describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
     expect(html).toContain("3,575,000");
     expect(html.match(/check-more/g)?.length).toBe(1);
   });
+  it("점검 줄은 화면 이름·짧은 설명(label·brief)을 쓰고, 열쇠(data-check)는 원래 이름 그대로", () => {
+    const m = makeSample();
+    m.checks = [{ status: "fail", title: "잇는 키 · 분개장 매출·원가 행 → 프로젝트 코드", label: "장부 매출·원가 줄 → 프로젝트 코드", detail: "nm_project 맨 앞 [코드]: 1/2", brief: "프로젝트 코드가 붙은 줄 1/2 (50%)\n코드가 없는 줄은 빠집니다.",
+      rows: [{ 날짜: "2026-10-05", 전표: "11", "금액(원)": 1000, _seen: "noproj:x", _sig: "1000", _look: "noproj:x", _todo: "할 일" }] }];
+    const html = renderOwn(m, st(), "check");
+    expect(html).toContain('data-check="잇는 키 · 분개장 매출·원가 행 → 프로젝트 코드"');
+    expect(html).toContain('<td class="check-title">장부 매출·원가 줄 → 프로젝트 코드</td>');
+    expect(html).not.toMatch(/<td class="check-note">[^<]*nm_project/);
+    expect(html).toContain("프로젝트 코드가 붙은 줄 1/2 (50%) · 처리할 것 1건");
+    expect(html).toContain("<br>코드가 없는 줄은 빠집니다.");
+  });
+  it("건별 표: 처리 단추는 오른쪽 끝, 보기는 첫 칸 글 링크, 단추는 글 단추(사용자 2026-12-07 시안)", () => {
+    const m = makeSample();
+    m.checks = [{ status: "fail", title: "가", detail: "2건", rows: [
+      { 날짜: "2026-10-05", 전표: "11", "금액(원)": 1000, _seen: "a", _sig: "1", _look: "a", _todo: "할 일 a" },
+      { 날짜: "2026-10-06", 전표: "12", "금액(원)": 2000, _seen: "b", _sig: "2", _look: "b" }] }];
+    const html = renderOwn(m, st(), "check");
+    const tbl = html.slice(html.indexOf('class="check-rows"'));
+    const body = tbl.slice(tbl.indexOf("<tbody>") + 7);
+    const row = body.slice(0, body.indexOf("</tr>"));
+    expect(row).toMatch(/^<tr><td class="c-pick"><input type="checkbox" class="seen-pick"/);
+    expect(row).toMatch(/<button type="button" class="link-btn" data-look="a"[^>]*>2026-10-05<\/button>/);
+    expect(row).not.toContain(">보기</button>");
+    expect(row).toMatch(/<td class="c-act"><div class="acts">.*<\/div><\/td>$/);
+    expect(row).not.toContain("fix-btn");
+    expect(tbl).not.toContain("확인함은 장부를 바꾸지 않고");
+  });
+  it("맨 위 안내 줄은 지금 화면대로(옛 단추 이름 없이)", () => {
+    const html = renderOwn(makeSample(), st(), "check");
+    expect(html).not.toContain("[내용 보고 확인]");
+    expect(html).toContain("점검 줄을 고르면 오른쪽에서 바로 처리합니다.");
+  });
   it("자금계획에 없는 미지급금: 금액 칸은 자금계획에 없는 몫만, 장부 잔액은 근거 글로(사용자 2026-12-02)", () => {
     const m = makeSample();
     m.unplannedPayables = [{ id: "123", client: "가나상사", balance: 47_002_100, planned: 45_144_000, gap: 1_858_100 }];

@@ -149,6 +149,8 @@ export interface LinkRaw {
 
 /** 한 줄: of 줄 중 ok 줄이 키로 이어짐. of=0 이면 자료 없음. examples 는 못 이은 것 몇 개(값 아닌 코드·번호만). */
 export interface LinkStat { id: string; title: string; key: string; ok: number; of: number; note: string; misses: string[];
+  /** 화면에 보일 업무 용어 이름(label), 「무엇이 몇 개 이어졌나」 앞말(what), 한 줄 까닭(why). title·key·note 는 확인함 열쇠·근거로 그대로 둔다(2026-12-07). */
+  label: string; what: string; why: string;
   /** 점검에서 줄마다 처리할 때 쓰는 전체 목록(misses 는 앞 20개 글). all = 못 이은 것 전부, lines = 금액이 남는 못 이은 장부 줄 전부. */
   all?: string[]; lines?: JournalLine[] }
 
@@ -177,7 +179,8 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const needTrade = x.journal.filter((l) => ["108", "110", "120", "251", "252", "253", "259", "260", "293"].includes(l.account.slice(0, 3)));
   const noTrade = needTrade.filter((l) => !tradeKey(l.tradeCode));
   const nt = split(noTrade);
-  out.push({ id: "journal-trade", title: "분개장 채권·채무·차입금 행 → 거래처코드", key: "cd_trade", ok: needTrade.length - noTrade.length, of: needTrade.length,
+  out.push({ id: "journal-trade", title: "분개장 채권·채무·차입금 행 → 거래처코드", key: "cd_trade", label: "장부 채권·채무·차입금 줄 → 거래처 코드", what: "거래처 코드가 붙은 줄",
+    why: noTrade.length ? `코드가 없는 줄은 거래처별 채권·채무에서 빠집니다. 0원 줄 ${nt.cancelled}줄은 뺐습니다.` : "", ok: needTrade.length - noTrade.length, of: needTrade.length,
     note: `외상매출금·받을어음·미수금·외상매입금·지급어음·미지급금·선수금·차입금 행${noTrade.length ? ` · 코드 없는 줄 가운데 서로 지워져 0원인 줄 ${nt.cancelled}줄 · 금액이 남는 줄 ${nt.left.length}줄 ${won(nt.amount)}원` : ""}`,
     misses: (nt.left.length ? nt.left : noTrade).slice(0, MISS_MAX).map(lineId) });
 
@@ -185,19 +188,22 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const pl = x.journal.filter((l) => { const n = Number(l.account.slice(0, 3)); return n >= 401 && n <= 799; });
   const noProj = pl.filter((l) => !l.projectCode);
   const np = split(noProj);
-  out.push({ id: "journal-project", title: "분개장 매출·원가 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: pl.length - noProj.length, of: pl.length,
+  out.push({ id: "journal-project", title: "분개장 매출·원가 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", label: "장부 매출·원가 줄 → 프로젝트 코드", what: "프로젝트 코드가 붙은 줄",
+    why: noProj.length ? `코드가 없는 줄은 프로젝트·팀 수익률에서 「프로젝트 미확인」으로 빠집니다. 0원 줄 ${np.cancelled}줄은 뺐습니다.` : "", ok: pl.length - noProj.length, of: pl.length,
     note: `코드가 없는 행은 프로젝트·팀 수익률에서 '프로젝트 미확인'으로 빠짐${noProj.length ? ` · 그중 서로 지워져 0원인 줄 ${np.cancelled}줄 · 금액이 남는 줄 ${np.left.length}줄 ${won(np.amount)}원(위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어짐)` : ""}`,
     misses: (np.left.length ? np.left : noProj).slice(0, MISS_MAX).map(lineId), lines: np.left });
 
   // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).
   const rev = pl.filter((l) => Number(l.account.slice(0, 3)) <= 450);
   const revNo = rev.filter((l) => !l.projectCode);
-  out.push({ id: "journal-revenue-project", title: "분개장 매출 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", ok: rev.length - revNo.length, of: rev.length,
+  out.push({ id: "journal-revenue-project", title: "분개장 매출 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", label: "장부 매출 줄 → 프로젝트 코드", what: "프로젝트 코드가 붙은 매출 줄",
+    why: revNo.length ? "코드가 없는 매출은 팀별 매출에서 「부서 미지정」으로 빠집니다." : "", ok: rev.length - revNo.length, of: rev.length,
     note: "코드가 없는 매출은 팀별 매출에서 '부서 미지정'으로 빠짐", misses: revNo.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
 
   // 2-2. 매출 줄 → 부서 코드(팀별 매출은 이 코드로 나눔).
   const revNoDept = rev.filter((l) => !l.deptCode);
-  out.push({ id: "journal-revenue-dept", title: "분개장 매출 행 → 부서(팀) 코드", key: "nm_dept 맨 앞 [코드]", ok: rev.length - revNoDept.length, of: rev.length,
+  out.push({ id: "journal-revenue-dept", title: "분개장 매출 행 → 부서(팀) 코드", key: "nm_dept 맨 앞 [코드]", label: "장부 매출 줄 → 부서(팀) 코드", what: "부서 코드가 붙은 매출 줄",
+    why: revNoDept.length ? "부서 코드가 없는 매출은 팀별 매출에서 「부서 미지정」으로 빠집니다." : "", ok: rev.length - revNoDept.length, of: rev.length,
     note: "부서 코드가 없는 매출은 팀별 매출에서 '부서 미지정'", misses: revNoDept.slice(0, MISS_MAX).map((l) => `${l.date} 전표 ${l.voucher} 계정 ${l.account}`) });
 
   // 3. 자금계획 → 분개장 원전표.
@@ -205,14 +211,16 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const links = linkPlanToJournal(plan, x.journal);
   const one = links.filter((l) => l.status === "하나" || l.status === "여럿");
   const by = (s: PlanLinkStatus) => links.filter((l) => l.status === s).length;
-  out.push({ id: "plan-origin", title: "자금계획 → 분개장 원전표", key: "비고 속 원전표 일자 + cd_trade + 금액", ok: one.length, of: links.length,
+  out.push({ id: "plan-origin", title: "자금계획 → 분개장 원전표", key: "비고 속 원전표 일자 + cd_trade + 금액", label: "자금계획 → 장부 원전표", what: "장부 원전표를 찾은 자금계획 줄",
+    why: links.length - one.length ? `금액 다름 ${by("금액 다름")} · 장부에 없음 ${by("장부에 없음")} · 비고에 원전표 없음 ${by("원전표 없음")}` : "", ok: one.length, of: links.length,
     note: `전표 하나 ${by("하나")} · 같은 키 전표 여럿 ${by("여럿")} · 금액 다름 ${by("금액 다름")} · 장부에 없음 ${by("장부에 없음")} · 비고에 원전표 없음 ${by("원전표 없음")}`,
     misses: links.filter((l) => l.status !== "하나" && l.status !== "여럿").slice(0, MISS_MAX).map((l) => `${l.planId} ${l.status}${l.originDate ? ` (원전표 ${l.originDate})` : ""}`) });
 
   // 4. 자금계획 거래처코드가 분개장에 있나.
   const pt = plan.filter((p) => tradeKey(p.tradeCode));
   const ptMiss = pt.filter((p) => !jTrades.has(tradeKey(p.tradeCode)));
-  out.push({ id: "plan-trade", title: "자금계획 거래처코드 → 분개장 거래처", key: "cd_trade", ok: pt.length - ptMiss.length, of: pt.length,
+  out.push({ id: "plan-trade", title: "자금계획 거래처코드 → 분개장 거래처", key: "cd_trade", label: "자금계획 거래처 → 장부 거래처", what: "장부에 있는 거래처 코드",
+    why: plan.length - pt.length ? `거래처 코드가 빈 자금계획 줄 ${plan.length - pt.length}줄은 세지 않았습니다.` : "", ok: pt.length - ptMiss.length, of: pt.length,
     note: `거래처코드가 빈 자금계획 행 ${plan.length - pt.length}행`, misses: [...new Set(ptMiss.map((p) => tradeKey(p.tradeCode)))].slice(0, MISS_MAX) });
 
   // 5. 차입금현황 → 분개장 차입금(260·293) 거래처. 올해 장부에 없으면(올해 빌리거나 갚은 적 없음) 작년 장부의 차입금 줄에서 찾는다.
@@ -222,13 +230,15 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const loans = x.loanRows.map((r) => tradeKey(r.cd_trade));
   const loanPrev = loans.filter((t) => t && !loanTrades.has(t) && prevLoanTrades.has(t));
   const loanMiss = loans.filter((t) => !t || (!loanTrades.has(t) && !prevLoanTrades.has(t)));
-  out.push({ id: "loan-trade", title: "차입금현황 → 분개장 차입금 거래처(올해·작년)", key: "cd_trade", ok: loans.length - loanMiss.length, of: loans.length,
+  out.push({ id: "loan-trade", title: "차입금현황 → 분개장 차입금 거래처(올해·작년)", key: "cd_trade", label: "차입금 현황 → 장부 차입금 거래처", what: "장부에서 찾은 차입금",
+    why: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부 ${loanPrev.length}건(올해 움직임이 없는 차입금)`, ok: loans.length - loanMiss.length, of: loans.length,
     note: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부 ${loanPrev.length}건(올해 차입하거나 상환한 행이 없는 차입금)`, misses: loanMiss.slice(0, MISS_MAX).map((t) => t || "코드 없음") });
 
   // 6. 거래처별초기이월 거래처 줄 → 거래처코드.
   const opTrade = x.openingRows.filter((r) => "cd_trade" in r);
   const opMiss = opTrade.filter((r) => !tradeKey(r.cd_trade));
-  out.push({ id: "opening-trade", title: "거래처별초기이월 거래처 행 → 거래처코드", key: "cd_trade", ok: opTrade.length - opMiss.length, of: opTrade.length,
+  out.push({ id: "opening-trade", title: "거래처별초기이월 거래처 행 → 거래처코드", key: "cd_trade", label: "거래처별 초기이월 → 거래처 코드", what: "거래처 코드가 있는 줄",
+    why: opTrade.length ? "" : "받은 초기이월에 거래처 항목이 없습니다(계정 합계만).", ok: opTrade.length - opMiss.length, of: opTrade.length,
     note: opTrade.length ? "" : "받은 초기이월에 거래처 항목이 없음(계정 합계만)", misses: opMiss.slice(0, MISS_MAX).map((r) => `계정 ${str(r.cd_acctit)}`) });
 
   // 7. 분개장 프로젝트 코드 → 인트라넷 프로젝트(지금 목록, 없으면 예전 목록). 장부가 기준이므로 장부 코드가 인트라넷에서 찾아지는지를 센다.
@@ -240,7 +250,8 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const viaOld = jCodes.filter((c) => !pCodes.has(c) && oCodes.has(c));
   const nowhere = jCodes.filter((c) => !pCodes.has(c) && !oCodes.has(c));
   const noLedger = pc.filter((p) => !jProjects.has(p.code!));
-  out.push({ id: "project-journal", title: "분개장 프로젝트 코드 → 인트라넷 프로젝트(지금·예전)", key: "nm_project 인트라넷 [코드] = 행사명 [코드]", ok: jCodes.length - nowhere.length, of: jCodes.length,
+  out.push({ id: "project-journal", title: "분개장 프로젝트 코드 → 인트라넷 프로젝트(지금·예전)", key: "nm_project 인트라넷 [코드] = 행사명 [코드]", label: "장부 프로젝트 → 인트라넷 프로젝트", what: "인트라넷에서 찾은 장부 프로젝트",
+    why: `지금 인트라넷 ${jCodes.length - viaOld.length - nowhere.length}개 · 예전 인트라넷 ${viaOld.length}개 · 어느 목록에도 없음 ${nowhere.length}개`, ok: jCodes.length - nowhere.length, of: jCodes.length,
     note: `지금 인트라넷 ${jCodes.length - viaOld.length - nowhere.length}개 · 예전 인트라넷 ${viaOld.length}개 · 어느 목록에도 없음 ${nowhere.length}개`
       + ` · 행사명에 [코드]가 없는 인트라넷 프로젝트 ${projs.length - pc.length}개 · 아직 장부 행이 없는 인트라넷 프로젝트 ${noLedger.length}개(장부에 들어오면 자동으로 이어짐)`,
     misses: nowhere.slice(0, MISS_MAX), all: nowhere });
@@ -249,13 +260,15 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const byPro = new Map(projs.filter((p) => p.pro).map((p) => [p.pro, p.code]));
   const pays = x.paymentRows.map((r) => ({ no: str(r.번호), pro: str(r.pro_num), code: projectCode(r.행사명) }));
   const payMiss = pays.filter((p) => !p.pro || !byPro.has(p.pro) || (p.code && byPro.get(p.pro) !== p.code));
-  out.push({ id: "payment-project", title: "지급 요청 → 인트라넷 프로젝트", key: "pro_num(링크 속 고유번호)", ok: pays.length - payMiss.length, of: pays.length,
+  out.push({ id: "payment-project", title: "지급 요청 → 인트라넷 프로젝트", key: "pro_num(링크 속 고유번호)", label: "지급 요청 → 인트라넷 프로젝트", what: "프로젝트를 찾은 지급 요청",
+    why: !payMiss.length ? "" : pays.some((p) => p.pro) ? "프로젝트 번호가 없거나, 목록에 없거나, 행사명 [코드]와 다른 요청입니다." : "확장 0.4.2부터 받는 칸이라 다시 모으면 생깁니다.", ok: pays.length - payMiss.length, of: pays.length,
     note: pays.some((p) => p.pro) ? "pro_num 이 없거나 프로젝트 목록에 없거나 행사명 [코드]와 다른 요청" : "확장 0.4.2부터 받는 칸이라 다시 수집하면 생김",
     misses: payMiss.slice(0, MISS_MAX).map((p) => `요청 ${p.no || "번호 없음"}${p.pro ? ` pro_num ${p.pro}` : " pro_num 없음"}`) });
 
   // 9. 지급 요청 금액 칸을 읽을 수 있나(이후 장부·자금계획과 금액으로 맞출 때 필요).
   const badAmt = x.paymentRows.filter((r) => parseLooseAmount(r.금액) === null);
-  out.push({ id: "payment-amount", title: "지급 요청 금액 읽기", key: "금액", ok: x.paymentRows.length - badAmt.length, of: x.paymentRows.length,
+  out.push({ id: "payment-amount", title: "지급 요청 금액 읽기", key: "금액", label: "지급 요청 금액 읽기", what: "금액을 읽은 지급 요청",
+    why: badAmt.length ? "금액을 못 읽은 요청은 장부·자금계획과 맞추지 못합니다." : "", ok: x.paymentRows.length - badAmt.length, of: x.paymentRows.length,
     note: "", misses: badAmt.slice(0, MISS_MAX).map((r) => `요청 ${str(r.번호)}`) });
   return out;
 }

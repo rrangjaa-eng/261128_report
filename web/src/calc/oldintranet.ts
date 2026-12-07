@@ -47,7 +47,7 @@ export interface OldInfo { client: string; eventDate: string | null }
  */
 export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, current: Project[], lines: JournalLine[], prevLines: JournalLine[] | null): CheckResult {
   const id = "old-intranet", title = "잇는 키 · 분개장 프로젝트(3월 이전) → 예전 인트라넷";
-  if (!rows) return { id, title, status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료 수집 › 엑셀 업로드·백업」에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다." };
+  if (!rows) return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief: "예전 인트라넷 프로젝트 파일이 없습니다\n「자료 수집 › 엑셀 업로드·백업」에서 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료 수집 › 엑셀 업로드·백업」에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다." };
   const parsed = parseProjects(rows);
   const count = new Map<string, number>();
   for (const p of parsed.items) count.set(p.code, (count.get(p.code) ?? 0) + 1);
@@ -95,5 +95,8 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
     + (dup.length ? ` · 예전 목록에 같은 코드 둘 이상 ${dup.join(", ")}` : "")
     + (miss.length ? ` · 예전 목록에 없음 ${miss.join(", ")}` : "")
     + (parsed.unreadable.length ? ` · 행사명에 [코드]가 없는 예전 행 ${parsed.unreadable.length}개` : "");
-  return { id, title, status: hit.length === codes.length ? "ok" : "fail", detail, rows: rowsOut };
+  // 화면용 이름·짧은 설명(title·detail 은 확인함 열쇠라 그대로, 2026-12-07).
+  const brief = `예전 인트라넷에서 찾은 장부 프로젝트 ${hit.length} / ${codes.length}`
+    + `\n장부 매출이 예전 계산서 금액과 같은 것 ${hit.length - invDiff.length}/${hit.length}${miss.length ? ` · 예전 목록에 없음 ${miss.length}개` : ""}${dup.length ? ` · 같은 코드 여럿 ${dup.length}개` : ""}`;
+  return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief, status: hit.length === codes.length ? "ok" : "fail", detail, rows: rowsOut };
 }

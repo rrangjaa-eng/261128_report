@@ -136,7 +136,8 @@ export interface ProfitGapModel {
 /** 본인 화면 맨 위 조언 한 줄: 말 + 근거 숫자 + 그 숫자가 있는 본인 화면 항목. */
 export interface Advice { text: string; figure: Won | null; ref: string; /** 주의 > 확인 > 참고(없으면 확인으로 봄) */ level?: "주의" | "확인" | "참고" }
 /** rows = 그 점검에 걸린 건 전체(있으면 화면에서 펼쳐 봄). 칸 이름은 첫 줄의 열쇠. */
-export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; rows?: Record<string, string | number | null>[] }
+/** title·detail 은 확인함 열쇠·값으로 쓰므로 바꾸지 않는다. 화면에는 label(업무 용어 이름)·brief(두 줄: 한 줄 요약 \n 까닭) 가 있으면 그것을 보인다(2026-12-07). */
+export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; label?: string; brief?: string; rows?: Record<string, string | number | null>[] }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */

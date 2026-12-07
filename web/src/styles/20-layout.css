@@ -75,6 +75,8 @@
   .chk-detail .check-rows th { white-space: normal; }
   .chk-detail .check-rows td, .chk-detail .check-rows th { padding-left: 5px; padding-right: 5px; font-size: 13.5px; }
   .chk-detail .check-rows td.c-act .fix-btn { padding: 0 6px; }
+  .chk-detail .check-rows td.c-pick { padding-right: 0; }
+  .chk-detail .check-rows td.c-act .link-btn, .chk-detail .check-rows td.c-look .link-btn { min-height: 0; line-height: 1.4; }   /* 넓은 화면은 줄 높이 그대로(휴대폰은 누르기 쉬운 40px) */
   .chk-detail .check-rows td { width: 1%; }   /* 짧은 칸(처리·번호·날짜·금액)은 글 너비만큼만 */
   .chk-detail .check-rows td.c-long { width: auto; min-width: 4em; max-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 남는 너비는 긴 글 칸끼리 나눔 */
 }

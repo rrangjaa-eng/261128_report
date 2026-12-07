@@ -125,6 +125,19 @@ describe("linkStats: 잇는 키 점검", () => {
     expect([g("payment-project").ok, g("payment-project").of]).toEqual([1, 3]);
     expect([g("payment-amount").ok, g("payment-amount").of]).toEqual([2, 3]);
   });
+  it("화면 이름·설명은 업무 용어로 짧게(내부 칸 이름·「분개장」 없이, 사용자 2026-12-07)", () => {
+    for (const s of stats) {
+      expect(s.label, s.id).toBeTruthy();
+      expect(s.what, s.id).toBeTruthy();
+      for (const t of [s.label, s.what, s.why]) {
+        expect(t, s.id).not.toMatch(/[a-z]+_[a-z]+|분개장|pro_num|cd_|nm_/);
+      }
+      expect(s.label.length, s.id).toBeLessThanOrEqual(28);
+      expect(s.why.length, s.id).toBeLessThanOrEqual(80);
+    }
+    expect(g("journal-project").label).toBe("장부 매출·원가 줄 → 프로젝트 코드");
+    expect(g("journal-project").why).toContain("0원 줄");
+  });
 });
 
 describe("planTaxKind: 세금 납부 줄은 원전표 계정 코드로", () => {

@@ -53,4 +53,8 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     }
     expect(bad).toEqual([]);
   });
+  it("점검 화면은 목록 1 : 오른쪽 상세 2(사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」)", () => {
+    const all = files.map(css).join("\n");
+    expect(all).toMatch(/\.chk-md\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/);
+  });
 });

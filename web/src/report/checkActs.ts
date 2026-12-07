@@ -50,6 +50,8 @@ export function applySeen(checks: Check[], fx: CheckFixes): Check[] {
     const done = c.status !== "ok" && keep.every((r) => r._info);
     const tail = ` · 확인함으로 내린 ${hidden.toLocaleString("ko-KR")}건(「직접 정한 것」에서 되돌림)`;
     const out: Check = { ...c, status: done ? "ok" : c.status, detail: (done ? `남은 것 없음. 원래: ${c.detail}` : c.detail) + tail, rows: keep };
+    // 짧은 설명(화면용)에는 첫 줄 끝에 확인함 수만 붙인다.
+    if (c.brief) { const [h, ...r] = c.brief.split("\n"); out.brief = [`${done ? "남은 것 없음 · " : ""}${h} · 확인함 ${hidden.toLocaleString("ko-KR")}건`, ...r].join("\n"); }
     if (!keep.length) delete out.rows;
     return out;
   });

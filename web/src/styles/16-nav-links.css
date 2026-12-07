@@ -40,7 +40,8 @@ tr.check.is-target + tr > td { background: var(--head); }
    왼쪽 목록만 쪽 안에서 구르고, 오른쪽 내용 칸은 제자리(sticky)에서 따로 구른다. 좁은 화면은 예전처럼 줄 아래 펼침. */
 .chk-detail { display: none; }
 @media (min-width: 1100px) {
-  .chk-md { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 16px; align-items: start; }
+  /* 목록 1 : 오른쪽 상세 2(사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」, 예전 4:6). */
+  .chk-md { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
   .chk-md > :first-child .check-note, .chk-md > :first-child thead th:nth-child(3), .chk-md tr.check-sub-row { display: none; }
   .chk-md tr.check { cursor: pointer; }
   .chk-md tr.check:hover > td { background: var(--head); }
@@ -50,5 +51,6 @@ tr.check.is-target + tr > td { background: var(--head); }
   .chk-detail .chk-d-head { display: flex; align-items: baseline; gap: 10px; }
   .chk-detail h3 { margin: 0; font-size: 15px; }
   .chk-detail .check-note { display: block; margin: 6px 0 10px; color: var(--muted); }
+  .chk-detail .check-note .cn-head { color: var(--ink); }
   .chk-detail details > summary { font-size: 13px; color: var(--muted); }
 }
