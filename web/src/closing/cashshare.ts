@@ -22,11 +22,14 @@ export function cashStatementOf(inp: CheckInputs, date: string): CashStatement {
 }
 
 export interface Runway { months: number; level: Level; basis: string; to: string }
-/** 현금 보유 개월 수: 결산이 올해를 볼 때 쓰는 날짜(끝난 달까지)의 현금흐름표에서. 최근 영업활동 지출이 없으면 null. */
+/** 현금 보유 개월 수: 결산이 올해를 볼 때 쓰는 날짜(끝난 달까지)의 현금흐름표에서. 최근 영업활동 지출이 없거나 끝난 달이 없으면 null. */
 export function runwayOf(inp: CheckInputs, today: string): Runway | null {
   const { lines } = normalizeJournal(inp.journalRows);
   if (!lines.length) return null;
-  const cf = cashStatementOf(inp, yearBasisDate(pickAsOf(lines.map((l) => l.date), today)).date);
+  // 끝난 달이 없으면(1월 중) 며칠 치 지출로 나누게 되어 값이 부풀거나 줄어든다 → 내지 않는다.
+  const basis = yearBasisDate(pickAsOf(lines.map((l) => l.date), today));
+  if (!basis.closedOnly) return null;
+  const cf = cashStatementOf(inp, basis.date);
   const h = health(cf), row = h.rows.find((x) => x.q.startsWith("유동성"));
   return h.runway === null || !row ? null : { months: h.runway, level: row.level, basis: row.a, to: cf.to };
 }

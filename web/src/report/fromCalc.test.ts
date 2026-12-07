@@ -376,6 +376,26 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(own.model.runway?.level).toBe(h.rows[2].level);
     expect(own.model.runway?.basis).toBe(h.rows[2].a);
   });
+  it("1월 중(끝난 달이 없음)에는 며칠 치 지출로 나누게 되므로 칸을 내지 않는다(검토 지적)", async () => {
+    const { runwayOf } = await import("../closing/cashshare");
+    const { inputsFromCaptures } = await import("../calc/fromCaptures");
+    const rows = [j("20270110", "1", "1", "81100", "복리후생비", 50, 0), j("20270110", "1", "2", "10300", "보통예금", 0, 50)];
+    const inp = inputsFromCaptures({ wehago_journal: { label: "분개장", parts: { a: { at, rows } } } } as Captures, null);
+    expect(runwayOf(inp, "20270115")).toBeNull();
+    expect(runwayOf(inp, "20270131")).toBeNull();           // 달 끝 전표가 없으면 아직 안 끝난 달
+    const end = inputsFromCaptures({ wehago_journal: { label: "분개장", parts: { a: { at, rows: [...rows, j("20270131", "2", "3", "81100", "복리후생비", 50, 0), j("20270131", "2", "4", "10300", "보통예금", 0, 50)] } } } } as Captures, null);
+    expect(runwayOf(end, "20270205")?.to).toBe("20270131");
+  });
+  it("결산과 본인 확인표가 같은 고침 값을 쓰면 현금흐름표 객체 하나를 함께 쓴다", async () => {
+    const { buildClosing } = await import("../closing/build");
+    const { cashStatementOf } = await import("../closing/cashshare");
+    const { inputsFromCaptures } = await import("../calc/fromCaptures");
+    const { emptyFixes } = await import("../calc/fixes");
+    const c = caps(), fixes = emptyFixes();
+    const cl = buildClosing(c, {}, "20261130", { fixes })!;
+    buildOwn(c, "20261130", { minCash: 0, fixes });
+    expect(cl.cash).toBe(cashStatementOf(inputsFromCaptures(c, fixes), cl.cash.to));
+  });
   it("같은 자료·같은 날이면 현금흐름표를 한 번만 만든다", async () => {
     const { cashStatementOf } = await import("../closing/cashshare");
     const { inputsFromCaptures } = await import("../calc/fromCaptures");
