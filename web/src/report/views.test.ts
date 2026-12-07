@@ -266,3 +266,41 @@ describe("확인할 것 분야(2026-12-07 제안서 23번)", () => {
     expect(row).toContain('<td class="c-area">점검</td>');
   });
 });
+
+describe("입금 예정: 미수 경과 구간 합계(2026-12-07 제안서 1번)", () => {
+  it("약속일이 지난 미수를 30일 이하·31~60일·61일 넘음으로 나눠 합계를 한 줄로 보인다", () => {
+    const m = makeSample();
+    const r = (id: string, daysLate: number, amount: number) => ({ id, key: id, client: id, amount, dueDate: "2026-10-01", daysLate });
+    m.overdue = [r("a", 30, 100), r("b", 31, 2_000), r("c", 60, 30_000), r("d", 61, 400_000), r("e", 5, 5_000_000)];
+    const html = renderOwn(m, st(), "in");
+    const row = (html.match(/<tr id="r-ar-age">[\s\S]*?<\/tr>/)?.[0] ?? "").replace(/<[^>]+>/g, "");
+    expect(row).toContain("30일 이하 2건 5,000,100");
+    expect(row).toContain("31~60일 2건 32,000");
+    expect(row).toContain("61일 넘음 1건 400,000");
+  });
+  it("지난 미수가 없으면 구간 줄을 내지 않는다", () => {
+    const m = makeSample(); m.overdue = [];
+    expect(renderOwn(m, st(), "in")).not.toContain('id="r-ar-age"');
+  });
+});
+
+describe("자금 현황: 카드 확정 대기 건별 목록(2026-12-07 제안서 3번)", () => {
+  const w = (date: string, amount: number, state = "확정 가능") => ({ date, card: "가상카드", shop: "가게", account: "복리후생비", state, amount, cost: false });
+  it("장부에 아직 없는 카드 사용을 건별 표와 합계로 보인다", () => {
+    const m = makeSample(); m.cardWait = [w("2026-11-08", 100_000, "미추천"), w("2026-11-05", 500_000)];
+    const html = renderOwn(m, st(), "cash");
+    const sec = html.slice(html.indexOf('id="r-cardwait"'), html.indexOf('id="r-o-flow"')).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(sec).toContain("장부에 아직 없는 카드 사용");
+    expect(sec).toContain("11/8 가상카드 가게 복리후생비 미추천 100,000");
+    expect(sec).toContain("합계 2건 600,000");
+    // 위하고가 계정을 못 정한 줄은 계정 칸에 상태 글자(미추천)가 와 있다 → 「미정」으로
+    m.cardWait = [{ ...w("2026-11-08", 1, "미추천"), account: "미추천" }];
+    expect(renderOwn(m, st(), "cash")).toContain('<td><span class="meta">미정</span></td><td>미추천</td>');
+  });
+  it("자료가 없으면 없다고, 받았는데 0건이면 0건이라고 적는다", () => {
+    const m = makeSample(); m.cardWait = null;
+    expect(renderOwn(m, st(), "cash")).toContain('<p class="meta" id="r-cardwait">위하고 신용카드 자료가 없어');
+    m.cardWait = [];
+    expect(renderOwn(m, st(), "cash")).toContain('<p class="meta" id="r-cardwait">장부에 아직 없는 카드 사용은 없습니다');
+  });
+});

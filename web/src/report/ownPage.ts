@@ -139,7 +139,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 자금 「자세히」: 펼치면 3,700px 넘게 길어졌다 → 작은 탭으로 나누고 긴 표는 쪽으로(2026-12-02 점검 5).
     secTabs(el.querySelector<HTMLElement>("#r-o-cash-more > .cash-more-b"), "own-cash-more", [
       { title: "가장 적은 날", start: "*" }, { title: "이번 금요일 출금", start: "#r-pay-h" }, { title: "계획에 없는 요청", start: "#r-req" },
-      { title: "계좌 잔액", start: "#r-acct-h" }, { title: "계획에 없는 미지급금", start: "#r-ap" }, { title: "매월 자금", start: "#r-o-flow" }]);
+      { title: "계좌 잔액", start: "#r-acct-h" }, { title: "계획에 없는 미지급금", start: "#r-ap" }, { title: "카드 확정 대기", start: "#r-cardwait" }, { title: "매월 자금", start: "#r-o-flow" }]);
     el.querySelectorAll<HTMLTableElement>("#r-o-cash-more .stab-body > table, #r-o-flow table").forEach((t) => pageTable(t, 10, { fixed: true }));   // 이번 주 건별: 전부 보이되 쪽으로(사용자 2026-12-02 「주별 예상은 왜 스크롤이 안 되는데」)
     const r = refOf();
     if (keepScroll) scrollTo(0, y);

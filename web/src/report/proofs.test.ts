@@ -86,3 +86,24 @@ describe("진행 프로젝트 서랍의 수익률 단위(2026-12-07 제안서 15
     expect(body).not.toContain("P2609");  // 22.5%
   });
 });
+
+describe("현금 보유 개월 수 칸(2026-12-07 제안서 2번)", () => {
+  const figs = async (runway: unknown) => {
+    const { makeSample } = await import("../mock/sample");
+    const { projection } = await import("./views");
+    const { ownFigures } = await import("./proofs");
+    const m = makeSample(); (m as { runway?: unknown }).runway = runway;
+    const st = { added: new Set<string>() };
+    return ownFigures(m, st, projection(m, st));
+  };
+  it("결산에서 넘어온 개월 수를 그대로 한 칸에 적고, 주의면 색을 준다", async () => {
+    const h = await figs({ months: 1.24, level: "warn", basis: "현금 잔액 A ÷ 최근 3개월 평균 = 1.2개월분", to: "20261130" });
+    expect(h).toMatch(/<div class="fig for-cash is-warn"><button type="button" class="fig-b" data-proof="runway"><dt>현금 보유 개월 수<small>11월 말 잔액 ÷ 월평균 영업활동 지출<\/small><\/dt><dd>1\.2개월분<\/dd>/);
+    const t = h.slice(h.indexOf('data-key="runway"'));
+    expect(t.slice(0, t.indexOf("</template>"))).toContain("현금 잔액 A ÷ 최근 3개월 평균 = 1.2개월분");
+  });
+  it("양호·참고면 색 없이, 값이 없으면 칸을 내지 않는다", async () => {
+    expect(await figs({ months: 4, level: "ok", basis: "x", to: "20261130" })).toContain('<div class="fig for-cash"><button type="button" class="fig-b" data-proof="runway">');
+    expect(await figs(null)).not.toContain('data-proof="runway"');
+  });
+});

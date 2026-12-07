@@ -84,6 +84,7 @@ export interface RecurringItem {
 export const CARD_NOT_BOOKED = new Set(["1", "5"]);
 /** 카드 사용으로 셀 전표상태(1·5 장부 미반영 + 2 전표확정·4 중복전표 장부 반영). 3 확정제외·6 삭제는 뺀다. */
 export const CARD_USED = new Set(["1", "2", "4", "5"]);
+export interface CardWaitRow { date: string; card: string; shop: string; account: string; state: "확정 가능" | "미추천"; amount: number; cost: boolean }
 export interface CardPending {
   /** 카드사별 쓴 달(YYYYMM) → 장부에 아직 없는 금액(합계, 부가세 포함, 원가 줄 뺌). */
   byCard: Map<string, Map<string, number>>;
@@ -91,6 +92,8 @@ export interface CardPending {
   unlinked: { count: number; amount: number };
   /** 원가 차변이라 뺀 금액. */
   costExcluded: number;
+  /** 건별 목록(최근 것부터): 장부에 아직 없는 카드 사용 전부(카드사에 못 이은 것·원가 줄 포함). 금액 합 = byCard + unlinked + costExcluded. */
+  rows: CardWaitRow[];
 }
 export interface RecurringSkip { key: string; label: string; month: string; amount: number; reason: "inPlan" | "check"; planIds: string[] }
 const groupOfKey = (key: string) => key.split(":")[1] ?? "";
@@ -229,18 +232,20 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   const companyOf = new Map<string, string>();
   for (const [card, ts] of cardTrades) for (const t of ts) companyOf.set(t, card);
   if (cardRows) {
-    cardPending = { byCard: new Map(), unlinked: { count: 0, amount: 0 }, costExcluded: 0 };
+    cardPending = { byCard: new Map(), unlinked: { count: 0, amount: 0 }, costExcluded: 0, rows: [] };
     for (const r of cardRows) {
       if (!CARD_NOT_BOOKED.has(String(r.ty_jungstat ?? "").trim())) continue;
       const d = String(r.da_sbook ?? "").replace(/\D/g, ""), amt = parseAmount(r.mn_total);
       if (d.length !== 8 || d > asOf || amt === null) continue;
       const dr = String(r.cd_acctit_cha ?? "").trim();
-      if (plSection(dr, String(r.nm_acctit_cha ?? "")) === "원가") { cardPending.costExcluded += amt; continue; }
-      const card = companyOf.get(tradeKey(r.cd_ctrade));
+      const card = companyOf.get(tradeKey(r.cd_ctrade)), cost = plSection(dr, String(r.nm_acctit_cha ?? "")) === "원가";
+      cardPending.rows.push({ date: d, card: card ?? "", shop: String(r.nm_trade ?? "").trim(), account: String(r.nm_acctit_cha ?? "").trim(), state: String(r.ty_jungstat).trim() === "1" ? "확정 가능" : "미추천", amount: amt, cost });
+      if (cost) { cardPending.costExcluded += amt; continue; }
       if (!card) { cardPending.unlinked.count++; cardPending.unlinked.amount += amt; continue; }
       const bm = cardPending.byCard.get(card) ?? cardPending.byCard.set(card, new Map()).get(card)!;
       bm.set(d.slice(0, 6), (bm.get(d.slice(0, 6)) ?? 0) + amt);
     }
+    cardPending.rows.sort((a, b) => b.date.localeCompare(a.date));
   }
 
   // 카드 목록 방식: 카드사별 안 낸 대금 = 카드 목록 사용 − 그 카드로 낸 돈. 최근 쓴 달부터 채워 쓴 달별로 나눈다(원가 줄 몫은 뺌).

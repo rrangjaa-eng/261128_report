@@ -1,7 +1,8 @@
 // 모은 자료 + 답 → 결산 칸에 보일 모든 숫자. 계산은 이 브라우저 안에서만 한다.
 import type { Captures } from "../localstore";
 import { creditNeedsConfirm, creditLawText } from "./creditlaw";
-import { cashStatement } from "./cashstmt";
+import { cashStatementOf } from "./cashshare";
+import { pickAsOf, yearBasisDate } from "./basis";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type RawRow } from "../calc/journal";
@@ -85,29 +86,7 @@ export function parseShareholders(text: string): Shareholder[] {
     }));
 }
 
-/**
- * 기준일: 결산할 해(year)를 고르면 그해 12월 31일, 아니면 오늘까지 분개장에 있는 가장 늦은 날짜(빈 달을 세지 않게).
- * 분개장 날짜가 없으면 오늘.
- */
-export function pickAsOf(dates: string[], today: string, year?: number | null): string {
-  // 고른 해가 아직 안 끝났으면(올해) 12월 31일로 보지 않는다: 남은 달을 다 지난 것으로 세어 연말 어림이 장부 누계 그대로가 되던 것을 막는다.
-  if (year && `${year}1231` <= today) return `${year}1231`;
-  const past = dates.filter((d) => d <= today && (!year || d.startsWith(String(year))));
-  return past.length ? past.reduce((a, b) => (b > a ? b : a)) : today;
-}
-
-/**
- * 연말 어림에 쓸 손익의 끝 날짜(사용자 결정 2026-11-30): 진행 중인 달은 급여·카드 전표가 덜 들어와 이익이 부풀므로 끝난 달까지만 1년으로 늘린다.
- * 기준일이 달 마지막 날이면 그대로. 1월 중이면 끝난 달이 없어 기준일 그대로(closedOnly false).
- */
-export function yearBasisDate(asOf: string): { date: string; closedOnly: boolean } {
-  const y = Number(asOf.slice(0, 4)), m = Number(asOf.slice(4, 6));
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  if (Number(asOf.slice(6, 8)) === last) return { date: asOf, closedOnly: true };
-  if (m === 1) return { date: asOf, closedOnly: false };
-  const pm = String(m - 1).padStart(2, "0");
-  return { date: `${y}${pm}${String(new Date(Date.UTC(y, m - 1, 0)).getUTCDate()).padStart(2, "0")}`, closedOnly: true };
-}
+export { pickAsOf, yearBasisDate };
 
 /** 중소기업 매출 상한(업종과 상관없이 넘으면 아님). */
 const SME_CEILING = 1500e8;
@@ -274,7 +253,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
   const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
-  const cash = cashStatement(opening, lines, yearBasis.date);
+  const cash = cashStatementOf(inp, yearBasis.date);   // 자금 현황의 현금 보유 개월 수와 같은 계산 결과를 함께 쓴다(cashshare.ts)
   // 신용평가 미리보기: 재무 12항목(현금흐름표·차입금 만기 포함)·비재무 11항목·작년 평가 비교
   const nonfin: Partial<Record<NonfinKey, string>> = {};
   for (const k of ["ceo", "delinq", "tax", "suit", "exp", "cert", "audit", "site"] as NonfinKey[]) {

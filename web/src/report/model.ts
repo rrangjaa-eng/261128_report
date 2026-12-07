@@ -167,6 +167,8 @@ export interface ReportModel {
   sample: boolean;              // 가짜 자료면 true — 화면 위에 "시안" 표시
   /** 최소 보유현금(늘 남겨 둘 돈). 여유 = 가장 적을 때 잔액 − 이것. 정하지 않았으면 0. */
   minCash: Won;
+  /** 현금 보유 개월 수: 결산 현금흐름표의 유동성 값 그대로(closing/cashshare.ts). 지난 보고나 최근 지출이 없으면 없음. */
+  runway?: { months: number; level: "ok" | "warn" | "info"; basis: string; to: string } | null;
 
   // 대표 주간
   payouts: Payout[];
@@ -208,6 +210,8 @@ export interface ReportModel {
   deptPL?: DeptPL[];
   /** 거래처별 입금까지 걸린 날(올해 다 받은 매출). */
   collection?: { id: string; client: string; count: number; amount: Won; avgDays: number; maxDays: number }[];
+  /** 장부에 아직 없는 카드 사용(위하고 신용카드 전표상태 확정 가능·미추천) 건별, 최근 것부터. 카드 자료가 없으면 null. */
+  cardWait?: { date: string; card: string; shop: string; account: string; state: string; amount: Won; cost: boolean }[] | null;
   /** 장부에 갚을 돈이 남았는데 자금계획 지급이 없거나 모자란 거래처. 전망에는 안 넣음. */
   unplannedPayables?: { id: string; client: string; balance: Won; planned: Won; gap: Won }[];
   /** 받은 자금계획의 마지막 달(YYYY-MM). 확장은 오늘 기준 3개월 뒤 달까지만 받는다(2026-12-02). */
