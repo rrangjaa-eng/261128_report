@@ -40,7 +40,7 @@ export interface Detail {
   metrics?: Metric[];
   evidence?: Evidence[];
   next?: Next;             // 다음 조치·담당·기한(첫 줄)
-  nextMore?: Next[];       // 둘째 줄부터(사용자 2026-12-07 「다음 할 일을 미리 여러 개」). 예전 일지는 next 하나만
+  nextMore?: (Next | null)[];   // 둘째 줄부터(사용자 2026-12-07 「다음 할 일을 미리 여러 개」). 자리 = 줄 번호 − 1, 지운 줄은 null(번호가 밀리지 않게). 예전 일지는 next 하나만
   decisionNeeded?: string; // 필요한 경영진 결정
   decision?: Decision;     // 받은 결정
   trigger?: Trigger;       // 시작 계기(가-4, 모든 구분에서 선택)
@@ -194,6 +194,17 @@ export interface Next { what: string; who: string; due: string }
 /** 이 일지의 다음 할 일 전부(첫 줄 next + nextMore), 할 일이 빈 줄은 뺀다. 줄 번호 idx 는 할 일의 fromIdx 와 같다. */
 export function nextsOf(d: Detail | undefined): (Next & { idx: number })[] {
   return [d?.next, ...(d?.nextMore ?? [])].map((x, idx) => (x ? { ...x, idx } : null)).filter((x): x is Next & { idx: number } => !!x?.what?.trim());
+}
+
+/** 적기 창의 줄(번호 idx 는 처음 생길 때 정해져 바뀌지 않음) → 저장 칸. 할 일이 빈 줄은 버리고, 지운 줄 자리는 null 로 남긴다. */
+export function packNexts(rows: (Next & { idx: number })[]): Pick<Detail, "next" | "nextMore"> {
+  const at: (Next | null)[] = [];
+  for (const r of rows) if (r.what.trim()) at[r.idx] = { what: r.what.trim(), who: r.who, due: r.due };
+  const arr = Array.from(at, (x) => x ?? null);
+  const out: Pick<Detail, "next" | "nextMore"> = {};
+  if (arr[0]) out.next = arr[0];
+  if (arr.length > 1) out.nextMore = arr.slice(1);
+  return out;
 }
 
 /** 할 일(사용자 요청 2026-11-30, 구글 할 일처럼). 체크하면 그날 일지 1건이 생긴다(entryId). 할 일 자체는 성과로 세지 않는다. */

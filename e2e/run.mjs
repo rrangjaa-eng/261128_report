@@ -381,6 +381,20 @@ async function navChecks(page, log, vp) {
     const todos = body ? JSON.parse(body).data?.todos ?? JSON.parse(body).todos ?? [] : [];
     const mine = todos.filter((x) => x.title.startsWith("E2E "));
     if (mine.length !== 2 || new Set(mine.map((x) => x.fromEntry)).size !== 1) problems.push(`올라간 할 일 ${JSON.stringify(mine.map((x) => [x.title, x.fromEntry, x.fromIdx]))}`);
+    // 고치기: 첫 줄을 지우고 새 줄을 더해도 번호가 밀리지 않아 새 줄이 할 일로 올라간다(검토 지적 2026-12-07).
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    await go("#log"); await page.locator(`[data-edit="${mine[0]?.fromEntry}"]`).first().click(); await page.waitForTimeout(500);
+    const g = page.locator("#log-drawer-body #wl-form");
+    if (await g.locator(".wl-nrow").count() !== 2) problems.push(`고치기 창 줄 ${await g.locator(".wl-nrow").count()}개`);
+    await g.locator(".wl-nrow").first().locator("[data-nxdel]").click();
+    await g.locator("[data-add=next]").click();
+    await g.locator(".wl-nrow [name=nextWhat]").last().fill("E2E 세무사에 전달");
+    const b2 = log.worklogPosts.length;
+    await g.locator("button.primary[type=submit]").click(); await page.waitForTimeout(600);
+    const body2 = log.worklogPosts.slice(b2).pop() ?? "";
+    const todos2 = body2 ? JSON.parse(body2).data?.todos ?? JSON.parse(body2).todos ?? [] : [];
+    const mine2 = todos2.filter((x) => x.title.startsWith("E2E ")).map((x) => `${x.title}#${x.fromIdx ?? 0}`).sort();
+    if (mine2.join(",") !== "E2E 대표 결재 올리기#1,E2E 세무사에 전달#2,E2E 증빙 수령 확인#0") problems.push(`고친 뒤 할 일 ${mine2}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {

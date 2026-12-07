@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyWorklog, entryProblems, nextsOf, type Entry, type Worklog } from "./model";
+import { emptyWorklog, entryProblems, nextsOf, packNexts, type Entry, type Worklog } from "./model";
 import { completeTodoWith, syncNextTodos } from "./todos";
 import { nextTodosOf, threads } from "./thread";
 import { latestNext, units } from "./aggregate";
@@ -58,5 +58,16 @@ describe("다음 할 일 여러 개", () => {
   it("더한 줄도 기한만 있고 할 일이 비면 저장하지 않는다", () => {
     const bad = entry({ next: { what: "하나", who: "", due: "" }, nextMore: [{ what: "", who: "", due: "2099-01-09" }] });
     expect(entryProblems(bad).join(" ")).toContain("기한만 있고");
+  });
+  it("고칠 때 줄을 지우고 더해도 줄 번호가 밀리지 않는다(이미 올라간 할 일과 섞이지 않음)", () => {
+    // 줄 0·1·2 로 할 일이 올라간 일지에서 줄 1을 지우고 새 줄(번호 3)을 더함
+    const d = packNexts([{ idx: 0, what: "증빙 수령 확인", who: "", due: "" }, { idx: 2, what: "대표 결재 올리기", who: "", due: "" }, { idx: 3, what: "세무사에 전달", who: "", due: "" }]);
+    expect(nextsOf(d).map((x) => [x.idx, x.what])).toEqual([[0, "증빙 수령 확인"], [2, "대표 결재 올리기"], [3, "세무사에 전달"]]);
+    const w = syncNextTodos({ ...wl, entries: [entry(d)] }, t, () => "t9");
+    expect(w.todos.length).toBe(4);
+    expect(w.todos.find((x) => x.id === "t9")).toMatchObject({ title: "세무사에 전달", fromIdx: 3 });
+    // 줄 0을 지우면 줄 1이 0으로 당겨지지 않는다(끝낸 할 일의 완료가 남은 일에 붙지 않게)
+    expect(nextsOf(packNexts([{ idx: 1, what: "B", who: "", due: "" }])).map((x) => x.idx)).toEqual([1]);
+    expect(packNexts([{ idx: 0, what: "  ", who: "", due: "2099-01-09" }])).toEqual({});
   });
 });

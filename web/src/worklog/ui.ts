@@ -5,7 +5,7 @@ import type { Backend } from "../localstore";
 import {
   AREAS, MONEY_IN, DECISION_OUTCOMES, TRIGGERS, TRIGGER_NAME, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_HINT, KIND_LABEL, WORK_KIND_NAME, WORK_KIND_SHORT, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
   type Area, type Case, type EvidenceKey, type MailNote, mailLabel, type Routine, type Todo, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
-  nextsOf, type Next,
+  nextsOf, packNexts,
 } from "./model";
 import { aggregate, ceoInvolved, confirmedText, confirmedWith, md, needsResultBy, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
 import { doneBy, nestByThread, nextTodosOf, rootOfThread, threadKeys, threads, type Thread } from "./thread";
@@ -117,10 +117,12 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
     // 할 일 끝내기도 같은 순서(사용자 2026-12-02 카드 「새로 적기와 같은 순서」). 끝내기에서는 결과 확인이 펼쳐져 있고 필수.
     // 시안: 새로 적을 때 기한은 「이번 주」가 기본. 다음 할 일을 안 적으면 저장되지 않는다(d.next 는 nextWhat 이 있을 때만).
     // 다음 할 일은 여러 줄(사용자 2026-12-07 시안 「시안대로 만들기」): 줄마다 할 일 하나로 따로 올라가고, 각각 끝낼 때 이 일지와 이어진다.
-    const nexts: (Next | undefined)[] = [d.next, ...(d.nextMore ?? [])].filter((x) => !!x);
+    // 줄 번호는 처음 생길 때 정해져 바뀌지 않는다(지우고 더해도 이미 올라간 할 일과 섞이지 않게). 새 줄 번호 = 쓴 적 있는 번호 다음.
+    const nexts = nextsOf(d), used = [...nexts.map((x) => x.idx), ...(d.nextMore ? [d.nextMore.length] : []), ...(editing ? wl.todos.filter((x) => x.fromEntry === editing).map((x) => x.fromIdx ?? 0) : [])];
+    const nIdx = used.length ? Math.max(...used) + 1 : 0;
     const nextBox = (n: number) => `<fieldset class="wl-sec wl-step wl-next"><legend>${n}. 다음 할 일 <small>있으면 · 여러 개 가능</small></legend>
  <div class="wl-nhead" aria-hidden="true"><span>할 일</span><span>기한</span><span>기다리는 것</span><span></span></div>
- <div id="wl-nrows">${(nexts.length ? nexts : [undefined]).map((x) => nextRowOf(today(), x, !editing)).join("")}</div>
+ <div id="wl-nrows" data-nidx="${nexts.length ? nIdx : nIdx + 1}">${nexts.length ? nexts.map((x) => nextRowOf(today(), x.idx, x, !editing)).join("") : nextRowOf(today(), nIdx, undefined, !editing)}</div>
  <button type="button" class="link-btn" data-add="next">+ 다음 할 일 더하기</button><p class="meta" id="wl-ncount"${nexts.length > 1 ? "" : " hidden"}>${nexts.length > 1 ? nCountText(nexts.length) : ""}</p></fieldset>`;
     // 요청·안내처럼 보내면 끝나는 일은 결과를 그 자리에서 적을 수 없다(사용자 2026-12-01). 새로 적을 때는 접어 두고, 결과는 다음 할 일을 「끝내기」로 적는다.
     const resOpen = !!(todo || (detailOpen && !todo) || d.result || d.resultBy || d.resultDate || d.impact || d.evidence?.length);
@@ -196,7 +198,7 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     const res = f.querySelector<HTMLDetailsElement>(".wl-res"), nx = f.querySelector(".wl-next");
     f.querySelector("#wl-fin-why")!.textContent = part ? "오늘 한 일과 남은 일을 적고 저장하면 이 할 일은 「이어짐」으로 닫히고, 남은 일이 새 할 일로 올라가 이 일과 이어집니다. 결과는 다 끝났을 때 적습니다."
       : "한 일과 결과를 적고 저장하면 이 할 일이 완료되고 일지는 이것 하나만 남습니다.";
-    if (nx) { nx.querySelector("legend small")!.textContent = part ? "필수 · 남은 일 · 여러 개 가능" : "있으면 · 여러 개 가능"; nx.querySelector<HTMLInputElement>("[name=nextWhat]")!.placeholder = part ? "남은 일, 예: 나머지 증빙 받기" : "예: 증빙 수령 확인"; }
+    if (nx) { nx.querySelector("legend small")!.textContent = part ? "필수 · 남은 일 · 여러 개 가능" : "있으면 · 여러 개 가능"; nx.querySelectorAll<HTMLInputElement>("[name=nextWhat]").forEach((x) => { x.placeholder = part ? "남은 일, 예: 나머지 증빙 받기" : "예: 증빙 수령 확인"; }); }
     if (res) { res.toggleAttribute("data-must", !part); res.open = !part; res.querySelector("summary small")!.textContent = part ? "선택 · 다 끝나면 그때 적기" : "필수";
       res.querySelectorAll<HTMLElement>("[data-req]").forEach((x) => { x.hidden = part; }); }
     const btn = f.querySelector<HTMLButtonElement>(".wl-btns button.primary");
@@ -234,10 +236,9 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     if (metrics.length) d.metrics = metrics;
     if (evidence.length) d.evidence = evidence;
     // 다음 할 일 줄: 할 일을 적은 줄만(기한은 미리 채워져 있으므로 빈 줄은 버린다). 첫 줄 = next, 나머지 = nextMore.
-    const nw = all("nextWhat"), nd = all("nextDue"), nwho = all("nextWho");
-    const nxs: Next[] = nw.map((what, i) => ({ what, who: nwho[i] ?? "", due: nd[i] ?? "" })).filter((x) => x.what);
-    if (nxs.length) d.next = nxs[0]!;
-    if (nxs.length > 1) d.nextMore = nxs.slice(1);
+    const nw = all("nextWhat"), nd = all("nextDue"), nwho = all("nextWho"), ni = all("nextIdx");
+    Object.assign(d, packNexts(nw.map((what, i) => ({ idx: Number(ni[i] ?? i), what, who: nwho[i] ?? "", due: nd[i] ?? "" }))));
+    const nxs = nextsOf(d);
     if (d.result && !d.resultDate && s("date") <= today()) d.resultDate = s("date");   // 결과 확인일을 비우면 그 날짜
     if (s("decBy") || s("decWhat") || s("decDate")) d.decision = { by: s("decBy"), what: s("decWhat"), outcome: s("decOut") as never, date: s("decDate") };
     const issueShown = !f.querySelector<HTMLElement>(".wl-issue")?.hidden;
@@ -543,7 +544,9 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
       nCount(rows); (rows.querySelector<HTMLInputElement>(".wl-nrow:last-child [name=nextWhat]"))?.focus();
     } else if (ds.add === "next") {
       const rows = b.closest("fieldset")!.querySelector("#wl-nrows")!;
-      rows.insertAdjacentHTML("beforeend", nextRowOf(t, undefined, true)); nCount(rows);
+      const idx = Number((rows as HTMLElement).dataset.nidx ?? rows.children.length); (rows as HTMLElement).dataset.nidx = String(idx + 1);
+      const part = (b.closest("form")?.querySelector("[name=fin]") as HTMLInputElement | null)?.value === "part";
+      rows.insertAdjacentHTML("beforeend", nextRowOf(t, idx, undefined, true, part ? "남은 일, 예: 나머지 증빙 받기" : undefined)); nCount(rows);
       rows.querySelector<HTMLInputElement>(".wl-nrow:last-child [name=nextWhat]")!.focus();
     } else if (ds.add) {
       const box = R.querySelector(ds.add === "qty" ? "#wl-qty" : ds.add === "met" ? "#wl-met" : "#wl-ev")!;
@@ -785,7 +788,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
         if (!was && tid) { next = completeTodoWith(next, tid, entry.id, { date: today(), now: isoNow(), ...(r.part ? { carried: true } : {}) }); bound++; }
         if (!was) for (const tid of new FormData(f).getAll("doneTodo").map(String)) { const t0 = next.todos.find((x) => x.id === tid); if (t0?.caseId === entry.caseId) { next = completeTodoWith(next, tid, entry.id, { date: entry.date, now: isoNow() }); bound++; } }
         const aw = entry.areaCheck ? " 분야를 못 정해 「분야 확인 필요」로 두었습니다. 최근 일지에서 추천 분야를 누르세요." : entry.areaWhy ? ` 분야: ${entry.area}(${entry.areaWhy}).` : "";
-        await commit(next, (was ? "고쳤습니다." : (r.part && tid ? `기록했습니다. 남은 일 「${entry.detail?.next?.what ?? ""}」을 할 일에 올리고 이 일과 이었습니다.` : `기록했습니다${entry.caseId ? "(사안에 이어짐)" : ""}.${bound ? ` 할 일 ${bound}건도 이 일지로 완료했습니다.` : ""}`)) + aw + warn);
+        await commit(next, (was ? "고쳤습니다." : (r.part && tid ? `기록했습니다. 남은 일 「${nextsOf(entry.detail).map((x) => x.what).join("」「")}」을 할 일에 올리고 이 일과 이었습니다.` : `기록했습니다${entry.caseId ? "(사안에 이어짐)" : ""}.${bound ? ` 할 일 ${bound}건도 이 일지로 완료했습니다.` : ""}`)) + aw + warn);
         if (R === dr) { if (more) { drNote = note; renderDrawer(); } else { closeDrawer(); opts.drawer!.saved(note); } }
         else if (more) setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0);
       };
