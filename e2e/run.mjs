@@ -397,6 +397,33 @@ async function navChecks(page, log, vp) {
     if (mine2.join(",") !== "E2E 대표 결재 올리기#1,E2E 세무사에 전달#2,E2E 증빙 수령 확인#0") problems.push(`고친 뒤 할 일 ${mine2}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
+  // 「이 일은 오늘 끝났음」(사용자 2026-12-07 카드): 누르면 결과 확인이 펼쳐지고 결과 칸으로 간다. 결과 없이 저장하면 막고, 적으면 결과·확인한 날이 저장된다.
+  await step(`업무일지 · ${vp.name} · 오늘 끝남 단추`, page, log, async (problems) => {
+    await go("#log");
+    await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    const f = page.locator("#log-drawer-body #wl-form");
+    if (await f.locator(".wl-res").first().evaluate((x) => x.open)) problems.push("처음부터 결과 확인이 펼쳐져 있음");
+    await f.locator("[name=text]").fill("E2E 바로 끝난 일");
+    await f.locator("[data-donenow]").click(); await page.waitForTimeout(150);
+    const r = await f.evaluate((x) => ({ open: x.querySelector(".wl-res").open, focus: document.activeElement?.getAttribute("name"), pressed: x.querySelector("[data-donenow]").getAttribute("aria-pressed") }));
+    if (!r.open || r.focus !== "result" || r.pressed !== "true") problems.push(`누른 뒤 ${JSON.stringify(r)}`);
+    const before = log.worklogPosts.length;
+    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(300);
+    const err = await f.locator("#wl-err").textContent();
+    if (log.worklogPosts.length !== before || !err?.includes("결과")) problems.push(`결과 없이 저장됨 또는 안내 없음: ${err}`);
+    await f.locator("[name=result]").fill("E2E 바로 끝남 결과");
+    await f.locator("[name=resultBy]").fill("본인");
+    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(300);
+    // 구분이 「정기」면 결과를 적었을 때 구분을 바꿀지 묻는다(예전부터 있는 확인 창). 여기서는 「정기 그대로 저장」.
+    const keep = page.locator("dialog[open] [data-k=정기]");
+    if (await keep.count()) { await keep.click(); await page.waitForTimeout(500); }
+    const body = log.worklogPosts.slice(before).pop() ?? "";
+    const es = body ? (JSON.parse(body).data?.entries ?? JSON.parse(body).entries ?? []) : [];
+    const e = es.find((x) => x.text === "E2E 바로 끝난 일");
+    if (!e?.detail?.result || !e.detail.resultDate || e.detail.resultDate !== e.date) problems.push(`저장된 결과 ${JSON.stringify(e?.detail ?? null)}`);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today/todo");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
