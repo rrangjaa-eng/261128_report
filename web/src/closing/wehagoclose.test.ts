@@ -116,6 +116,11 @@ describe("결산 전 위하고 처분계산서가 작년 값을 보일 때(2026-
     const list = compareCloseScreens({ c: cap("wehago_surplus", { "year=2026": surplusRows, "year=2025": surplusRows }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [book2025, cur] });
     expect(list.map((x) => x.year)).toEqual([2025]);
   });
+  it("작년 장부에 견줄 값이 없어(전기이월 모름) 당기순이익·차기이월이 같다고 확인되지 않으면 올해 대조 그대로", () => {
+    const unknown = { ...book2025, carried: null } as unknown as YearSurplus;
+    const list = compareCloseScreens({ c: cap("wehago_surplus", { "year=2026": surplusRows }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [unknown, cur] });
+    expect(list[0]!.year).toBe(2026);
+  });
   it("작년 장부와도 다르면 올해 대조 그대로(다름을 숨기지 않음)", () => {
     const rows = surplusRows.map((r) => (r.nm_sq === "가. 현금배당" ? { ...r, mn_sq: 90 } : r));
     const list = compareCloseScreens({ c: cap("wehago_surplus", { "year=2026": rows }) as never, year: 2026, opening, allLines: lines, prevAllLines: null, books: [book2025, cur] });

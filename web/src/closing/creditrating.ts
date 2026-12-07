@@ -137,7 +137,7 @@ function finRaw(st: Statements, x: { growth: Raw; ocf: number | null; collect: n
     borrow: st.totalAssets > 0 ? { v: (Math.max(st.borrowings, 0) / st.totalAssets) * 100 } : { v: null, why: "총자산 없음" },
     current: cl > 0 ? { v: (st.currentAssets / cl) * 100 } : { v: null, fixed: st.currentAssets > 0 ? "좋음" : undefined, why: "유동부채 없음" },
     opm: st.revenue > 0 ? { v: (st.operating / st.revenue) * 100 } : { v: null, why: "매출 없음" },
-    icr: st.interest > 0 ? { v: st.operating / st.interest } : { v: null, fixed: "좋음", why: "이자비용이 없어 좋음으로 봄" },
+    icr: st.interest > 0 ? { v: st.operating / st.interest } : { v: null, fixed: "좋음", why: "이자비용이 없어 양호로 봄" },
     fin: st.revenue > 0 ? { v: (st.interest / st.revenue) * 100 } : { v: null, why: "매출 없음" },
     growth: x.growth,
     size: st.revenue > 0 ? { v: annual } : { v: null, why: "매출 없음" },

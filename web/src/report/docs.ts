@@ -270,6 +270,8 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
 
 /** "2026-11" → "2026-11-30" */
 const monthEnd = (mo: string) => new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5, 7), 0)).toISOString().slice(0, 10);
+/** 보고 기간 끝: 그 달 말일, 기준일이 그보다 앞이면 기준일. */
+const periodEnd = (mo: string, asOf: string) => (monthEnd(mo) < asOf ? monthEnd(mo) : asOf);
 /** 지난 예상과 실제 한 줄(사용자 2026-12-02 승인, 제안 18): 지난 예상이 얼마나 맞았는지 대표가 함께 본다. 기록이 없으면 내지 않는다. */
 export function fcLine(m: ReportModel): string {
   const f = m.fcCheck;
@@ -682,7 +684,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
     : gps.some((x) => x.t.targetRate != null) ? (under.length ? `<b>${under.length}팀 목표 수익률 미달.</b> ${under.map((x) => `${esc(x.t.name)} ${pct(x.rate)}(목표 ${x.t.targetRate}%)`).join(", ")}.` : "모든 팀 목표 수익률 달성.")
     : gps.length ? `팀 총이익률 ${gps.map((x) => `${esc(x.t.name)} ${pct(x.rate)}`).join(", ")}.` : "팀 손익 자료가 없음.";
   return paper({ m, kind: "월간", title: `${y}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
-    period: `${dot(`${lm.month}-01`)} ~ ${dot(monthEnd(lm.month) < m.asOf ? monthEnd(lm.month) : m.asOf)}`,
+    period: `${dot(`${lm.month}-01`)} ~ ${dot(periodEnd(lm.month, m.asOf))}`,
     gist: qTable([
       // 금액 칸이 월말 잔액이므로 줄 이름도 월말 잔액, 증감은 판단 칸에(사용자 2026-12-04).
       { q: `${ML} 말 잔액${c}`, a: `<b>${net >= 0 ? "늘었음" : "줄었음"}.</b> 월초보다 ${eok(Math.abs(net))} ${net >= 0 ? "많음" : "적음"}. 입금 ${eok(lm.inTotal)}, 출금 ${eok(lm.outTotal)}${dep ? `, ${depName} ${eok(Math.abs(dep))}` : ""}.`, amt: figE(`flow-${lm.month}`, nowEnd) },
@@ -797,7 +799,7 @@ export function renderTeam(m: ReportModel, teamId: string): string {
     ...watch.map((p) => { const r = projectRates(p); return { kind: "수익률", target: ref(`proj-${p.id}`, projName(p.id, p.name)), what: `장부 원가가 장부 매출보다 많음(수익률 ${pct(r.ledger)})`, amount: null, todo: "남은 매출·비용 확인" }; }),
   ];
   return paper({ m, lead: picker, kind: `팀${m.teams.indexOf(t) + 1}`, title: `${t.name} ${month(m.monthSales.month)} 실적 보고`, to: `${t.name}장`, approve: ["담당", "팀장"],
-    period: `${dot(`${m.monthSales.month}-01`)} ~ ${dot(monthEnd(m.monthSales.month) < m.asOf ? monthEnd(m.monthSales.month) : m.asOf)}`,
+    period: `${dot(`${m.monthSales.month}-01`)} ~ ${dot(periodEnd(m.monthSales.month, m.asOf))}`,
     gist: `<p class="gist-line">${t.targetYear ? `올해 실적은 연 목표의 ${ratio(t.actualYtd, t.targetYear)}%이고, ` : ""}살펴볼 프로젝트는 ${items.length}건입니다.</p>` +
       grid(["확인할 것", "실적|n", ...(t.targetYear ? ["연 목표|n", "달성률|n"] : [])], [
         `<tr><td>${mo}</td>${n(figE(`team-${t.id}`, t.actualMonth))}${t.targetYear ? `${n("–")}${n("–")}` : ""}</tr>`,

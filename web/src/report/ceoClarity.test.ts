@@ -53,6 +53,9 @@ describe("대표 보고: 이해하기 쉽게(2026-12-04)", () => {
     expect(t).toMatch(/월초 잔액 입금 출금 예금 예치 월말 잔액/);
     expect(t).toContain(eok(lm.deposit));
     lm.deposit = -5_000_000;
-    expect(text(renderCeoMonth(m, st()))).toMatch(/월초 잔액 입금 출금 예금 해지 월말 잔액/);
+    const off = text(renderCeoMonth(m, st()));
+    expect(off).toMatch(/월초 잔액 입금 출금 예금 해지 월말 잔액/);
+    expect(off).toContain(`월초보다 ${eok(net + 5_000_000)} 많음`);   // 해지한 만큼 잔액이 더 늘어남
+    expect(off).toContain("예금 해지 500만");
   });
 });
