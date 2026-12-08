@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, pickCardCapture, excelResult, excelCardKey, thisYearScreenUrl, cardCapturesOfYear, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, excelResult, excelCardKey, thisYearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -313,8 +313,8 @@ export function makeCollector({ replaceSources }) {
   // 줄마다 전표상태가 있어야 받는다(장부에 이미 든 것과 아직 안 든 것을 나누는 칸, 사용자 2026-11-30).
   async function card(s, src) {
     // 올해 기수·연도로 맞춘 주소로 연다(0.11.4): 열린 위하고 탭이 작년 기수여도 작년 목록을 받지 않게.
-    const year = new Date().getFullYear();
-    const url = thisYearScreenUrl(src.url, CARD_SCREEN.code);
+    const now = new Date(), year = now.getFullYear();
+    const url = thisYearScreenUrl(src.url, CARD_SCREEN.code, now);
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
     const tab = await workTab(url);
     const caps = [];
@@ -329,22 +329,17 @@ export function makeCollector({ replaceSources }) {
       closeTab(tab.id);
     }
     if (!caps.length) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
-    // 올해 기간으로 조회한 응답만 쓴다. 엑셀 구간을 나누는 자리(from)는 걸러 내기 전 순서라 함께 옮긴다.
-    const ofYear = (xs) => cardCapturesOfYear(xs, year);
-    const cut = r?.excel ? r.excel.from || caps.length : caps.length;
-    const before = ofYear(caps.slice(0, cut)), after = ofYear(caps.slice(cut));
-    if (!before.got.length) throw new Error(`올해(${year}년) 카드 목록이 아닙니다(받은 것: ${before.other.map((y) => y ?? "기간 모름").join("·")}). 위하고 회계 연도를 올해로 바꾼 뒤 다시 받아 주세요`);
-    // 엑셀 항목을 고르기 전에 온 응답 = 카드사 조회, 그 뒤 = 엑셀 조회(relay 가 알려 준 자리 from 으로 나눈다).
+    // 올해 기간의 카드사 목록(조건 값 15)은 언제 왔든 쓴다. 엑셀 후보는 엑셀 항목을 고른 뒤(relay 가 알려 준 자리 from) 온 것만.
     const ex = r?.excel;
-    const m = pickCardCapture(before.got);   // 카드사 목록인 마지막 응답
-    if (!m) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
-    const bad = checkCardRows(m.rows);
-    if (bad) throw new Error(bad);
+    const sp = splitCardCaptures(caps, ex ? ex.from || caps.length : caps.length, year);
+    const m = sp.company;
+    if (!m && !caps.some((c) => cardYearOf(c.key) === year)) throw new Error(`올해(${year}년) 카드 목록이 아닙니다(받은 것: ${sp.other.map((y) => y ?? "기간 모름").join("·")}). 위하고 회계 연도를 올해로 바꾼 뒤 다시 받아 주세요`);
+    if (!m) throw new Error(`카드사 목록이 오지 않았습니다(받은 응답: ${cardCapturesNote(caps)}). 받지 않고 이전 자료를 그대로 둡니다`);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
     const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사" } } };
     // 엑셀로 올린 카드 자료(0.11.2): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 항목이 없거나 0줄이면 카드사 목록만.
     // 항목은 있는데 못 받았으면(고르기 실패·응답 없음·엑셀 목록이 아님) 단계를 실패로 둔다 — 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
-    const xr = ex?.found ? excelResult(after.got) : ex?.error ? { error: ex.error } : { capture: null };
+    const xr = ex?.found ? excelResult(sp.excel) : ex?.error ? { error: ex.error } : { capture: null };
     if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
     const x = xr.capture;
     if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀" } };
