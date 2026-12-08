@@ -146,32 +146,34 @@ async function queryScreen(source, ms, press = true) {
 const condBox = (name) => [...document.querySelectorAll(".bx_slice")].find((b) => b.querySelector(".inquiry_tit")?.textContent.trim() === name);
 const condText = (name) => condBox(name)?.querySelector(".fakeinput")?.textContent.trim() ?? null;
 // optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
-// 목록이 열리지 않거나 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 목록이 안 열림).
+// 목록이 열리지 않거나, 항목이 없거나, 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 못 고름).
 async function pickCond(name, re, optional = false) {
   const press = (btn) => { for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
   const items = () => [...document.querySelectorAll("li.LSnghSelectResult_listitem a")].filter(visible);
+  let shown = [], why = "";
   for (let n = 0; n < 3; n++) {
     if (re.test(condText(name) ?? "")) return true;
     const btn = condBox(name)?.querySelector(".LS_ngh_select2 .fakebutton");
     if (!btn) throw new Error(`'${name}' 칸을 찾지 못했습니다`);
-    press(btn);
+    if (!items().length) press(btn);   // 이미 열려 있으면(늦게 열린 목록) 다시 누르지 않는다 — 누르면 닫힌다
     const item = await waitFor(() => items().find((a) => re.test(a.textContent.trim())), 3000);
     if (item) {
       item.click();
       if (await waitFor(() => re.test(condText(name) ?? ""), 3000)) return true;
+      why = `'${name}'을 바꾸지 못했습니다(지금: ${condText(name)})`;
       continue;
     }
-    const shown = items().map((x) => x.textContent.trim());
+    shown = items().map((x) => x.textContent.trim());
+    why = pickFailNote(name, condText(name), shown);
     if (shown.length) {   // 목록은 열렸는데 그 항목이 없다
       press(btn);   // 열린 목록을 닫는다
       if (optional) return false;
-      throw new Error(pickFailNote(name, condText(name), shown));
     }
-    await sleep(800);   // 목록이 열리지 않았다 → 잠깐 뒤 다시
+    await sleep(800);
   }
-  throw new Error(pickFailNote(name, condText(name), []));
+  throw new Error(why);
 }
-// 엑셀로 올린 카드 자료(0.11.2): 카드사 목록을 받은 뒤 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다.
+// 엑셀로 올린 카드 자료(0.11.2): 카드사 목록을 받은 뒤 자료 칸에서 「엑셀」 항목(「엑셀(국세청)」 등은 아님)을 골라 한 번 더 조회한다.
 // 항목이 없으면 건너뛴다(found false). 고르지 못했거나 응답이 없으면 error 를 붙인다 → 받는 쪽이 단계를 실패로 둔다.
 async function queryCardExcel(ms) {
   const from = cardSent;
@@ -191,8 +193,10 @@ async function queryCard(ms) {
   // 2026-12-08 실제: 카드사를 골랐는데 조건 값 6 목록만 옴 — 화면이 열리면서 조건이 기본값으로 돌아간 것으로 보임(추정).
   const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
   const pick = async () => { await pickCond("구분", CARD_SCREEN.pick.구분); await sleep(300); await pickCond("자료", CARD_SCREEN.pick.자료); };
-  let r;
+  let r, got = false;
   for (let n = 0; n < 3; n++) {
+    // 다시 할 때는 다른 항목을 골랐다가 카드사를 다시 고른다: 글자는 「2. 카드사」인데 조회는 다른 자료로 나가는 상태일 수 있다(고르기만 하고 조회하지 않는다).
+    if (n) await pickCond("자료", CARD_SCREEN.other, true).catch(() => false);
     await pick();
     await sleep(600);
     await pick();   // 고른 값이 그 사이 바뀌었으면 다시 고른다(그대로면 아무것도 누르지 않는다)
@@ -200,10 +204,12 @@ async function queryCard(ms) {
     if (st !== null && !CARD_SCREEN.status.test(st)) throw new Error(`전표상태가 '${st}'로 걸러져 있습니다(전체여야 함)`);
     r = await queryScreen(CARD_SCREEN.source, ms);
     if (!r.ok) break;
-    if (hasCompanyList(cards()) || (await waitFor(() => hasCompanyList(cards()), 6000, 300))) { await sleep(500); break; }
+    // 마지막 차례는 끝까지(ms) 기다린다: 큰 카드사 목록이 다른 목록보다 한참 늦게 올 수 있다.
+    got = hasCompanyList(cards()) || !!(await waitFor(() => hasCompanyList(cards()), n < 2 ? 10000 : ms, 300));
+    if (got) { await sleep(500); break; }
   }
   if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
-  if (r.ok) r.excel = await queryCardExcel(ms);
+  if (r.ok && got) r.excel = await queryCardExcel(ms);   // 카드사 목록을 못 받았으면 어차피 단계 실패 — 엑셀 조회는 하지 않는다
   return r;
 }
 
