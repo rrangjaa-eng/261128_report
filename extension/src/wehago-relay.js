@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, HR_SOURCES, CLOSE_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, openingAccounts, openingAccountOf } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, openingAccounts, openingAccountOf, cnoOf } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -23,7 +23,7 @@ window.addEventListener("message", (e) => {
   if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
-  const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto };
+  const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: cnoOf(location.href) };   // cno: 이 화면의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
   if (source === "wehago_opening_trade") c.acct = openingAccountOf(c.key, rows, openingAccts);
   if (auto) recent.push(c);
   chrome.runtime.sendMessage(c);

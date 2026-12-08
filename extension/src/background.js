@@ -3,6 +3,7 @@
 import { SOURCES } from "./lib.js";
 import { makeCollector } from "./collect.js";
 import { checkRestore } from "./restore-lib.js";
+import { otherCompany, COMPANY_KEY } from "./auto-lib.js";
 import { lawForOc } from "../../server/lawwatch.mjs";
 
 const STORE = "captures";
@@ -47,10 +48,20 @@ function replaceSources(bySource) {
 const collector = makeCollector({ replaceSources });
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m?.type === "captured" && sender.tab && collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
-  // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 계정을 누를 때 오는 계정별 값이 목록에 섞여 두 번 세지 않게.
-  if (m?.type === "captured" && /^wehago_opening/.test(m.source || "") && !m.auto) { reply({ ok: true }); return false; }
-  if (m?.type === "captured" && sender.tab && m.rows?.length) { save(m.source, m.key, m.rows).then(() => reply({ ok: true })); return true; }
+  // 위하고 회사 확인(0.10.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「지금 모으기」든 평소 조회든 버린다.
+  if (m?.type === "captured" && sender.tab) {
+    chrome.storage.local.get(COMPANY_KEY).then((v) => {
+      if (otherCompany(v[COMPANY_KEY] || "", m)) return reply({ ok: false, skipped: "다른 회사" });
+      if (collector.intercept(sender.tab.id, m)) return reply({ ok: true });
+      // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 계정을 누를 때 오는 계정별 값이 목록에 섞여 두 번 세지 않게.
+      if (/^wehago_opening/.test(m.source || "") && !m.auto) return reply({ ok: true });
+      if (m.rows?.length) return save(m.source, m.key, m.rows).then(() => reply({ ok: true }));
+      reply({ ok: true });
+    });
+    return true;
+  }
+  if (m?.type === "company") { chrome.storage.local.get(COMPANY_KEY).then((v) => reply({ cno: v[COMPANY_KEY] || "" })); return true; }
+  if (m?.type === "forgetCompany") { chrome.storage.local.remove(COMPANY_KEY).then(() => reply({ ok: true })); return true; }
   if (m?.type === "isCollectTab") { reply({ yes: !!(sender.tab && collector.isCollectTab(sender.tab.id)) }); return false; }
   if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }
   if (m?.type === "clear") { chrome.storage.local.remove(STORE).then(() => reply({ ok: true })); return true; }
