@@ -242,7 +242,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 }
 
 /** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
-export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, status: /^전체$/, trade: "15", excel: /엑셀/, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, status: /^전체$/, trade: "15", excel: /^\d+\.\s*엑셀$/, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
 
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
 const badCardShape = (rows) => {

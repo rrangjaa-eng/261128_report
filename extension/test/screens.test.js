@@ -218,6 +218,11 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(CARD_SCREEN.excel.test("3. 엑셀")).toBe(true);
     expect(CARD_SCREEN.excel.test("2. 카드사")).toBe(false);
     expect(CARD_SCREEN.excel.test("1. 국세청")).toBe(false);
+    // 2026-12-08 실제 화면의 「자료」 항목: 1.국세청 2.카드사 3.화물복지 4.엑셀 5.엑셀(국세청) 6.엑셀(화물복지) — 「엑셀」 항목만 고른다
+    expect(CARD_SCREEN.excel.test("4. 엑셀")).toBe(true);
+    expect(CARD_SCREEN.excel.test("4.엑셀")).toBe(true);
+    expect(CARD_SCREEN.excel.test("5. 엑셀(국세청)")).toBe(false);
+    expect(CARD_SCREEN.excel.test("6. 엑셀(화물복지)")).toBe(false);
   });
   it("엑셀 목록은 조회 조건 값이 하나이고 카드사 값(15)이 아니어야 받는다", () => {
     const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000963", da_sbook: "20261102", ty_trade: t });
