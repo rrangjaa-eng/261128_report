@@ -161,45 +161,70 @@ function statusText() {
   return leaf.length ? leaf.join(" ") : null;
 }
 // 전표상태를 「전체」로 맞춘다(0.11.8, 사용자 2026-12-08: 손으로 바꾸게 하지 말 것). 고르기만 하고 저장하지 않는다.
-// 여러 개를 고르는 칸이라 실제 모양을 모른다 → 글자로 찾는다: 칸을 눌러 목록을 열고 「전체」 항목을 누른다.
-// 「전체」 항목이 없으면 안 골린 낱 항목(체크 칸이 있는 것)을 하나씩 누른다. 끝나면 [확인]/[적용]이 보이면 누르고, 없으면 칸을 다시 눌러 닫는다.
-// 돌려주는 것: { status(칸 글자), options(목록에 보인 낱 항목 수), shown(목록에 보인 글자) }. 못 바꾸면 그대로 돌려주고 부르는 쪽이 막는다.
+// 여러 개를 고르는 칸이라 실제 모양을 모른다 → 글자로 찾는다: 칸을 눌러 새로 보인 목록에서 「전체」 항목을 누른다.
+// 「전체」 항목이 없으면 안 골린 낱 항목(체크 칸이 있는 것)을 하나씩 누른다.
+// 누르는 것은 칸을 연 뒤 새로 보인 목록 항목과 그 목록 안의 [확인]/[적용]뿐이다(표·다른 창·다른 단추는 누르지 않는다).
+// 돌려주는 것: { status, options(목록의 낱 항목 수), shown(목록에 보인 글자), pressed(목록에서 무엇이든 눌렀나), error }.
 async function pickStatusAll() {
   const press = (el) => { for (const t of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
   const text = (e) => (e.textContent || "").replace(/\s+/g, " ").trim();
-  const leaves = () => [...document.querySelectorAll("li, label, a, span, div, p, button")].filter((e) => e.children.length === 0 && visible(e) && !e.closest(".inquiry_tit"));
-  let options = 0, shown = [];
+  const leaves = () => [...document.querySelectorAll("li, label, a, span, div, p")].filter((e) => e.children.length === 0 && visible(e) && !e.closest(".inquiry_tit, table, canvas, [role=grid], [role=row]"));
+  const isItem = (e) => isStatusAllItem(text(e)) || isStatusOption(text(e));
+  // 선택 여부: 체크 칸(input)·aria-checked 로 알 수 있으면 true/false, 모르면 null
+  const checked = (e) => {
+    const row = e.closest("li, label") || e.parentElement;
+    const c = row?.querySelector("input[type=checkbox]");
+    if (c) return c.checked;
+    const a = e.closest("[aria-checked]") || row?.querySelector("[aria-checked]");
+    return a ? a.getAttribute("aria-checked") === "true" : null;
+  };
+  let options = 0, shown = [], pressed = false, error = "";
   for (let n = 0; n < 2; n++) {
-    if (!cardStatusProblem(statusText(), options)) break;
+    if (!cardStatusProblem(statusText(), options, pressed)) break;
     const box = statusBox();
-    const opener = box?.querySelector(".fakebutton") || box?.querySelector(".fakeinput") || box?.querySelector("button, input:not([type=checkbox]):not([type=hidden])");
-    if (!opener) break;
-    const before = new Set(leaves()), oldButtons = new Set([...document.querySelectorAll("button, a")].filter(visible));
+    const opener = box?.querySelector(".fakebutton") || box?.querySelector(".fakeinput");
+    if (!opener) { error = "전표상태 칸을 여는 단추를 찾지 못했습니다"; break; }
+    const before = new Set(leaves());
+    const list = () => leaves().filter((e) => !before.has(e) && isItem(e));   // 칸을 연 뒤 새로 보인 항목만(칸의 표시 글자·표의 글자는 아니다)
     press(opener);
-    const fresh = () => leaves().filter((e) => !before.has(e) || box.contains(e));
-    const ready = await waitFor(() => fresh().some((e) => isStatusAllItem(text(e)) || isStatusOption(text(e))), 3000);
-    const list = fresh().filter((e) => isStatusAllItem(text(e)) || isStatusOption(text(e)));
-    shown = list.map(text);
-    const opts = list.filter((e) => isStatusOption(text(e)));
-    options = new Set(opts.map(text)).size || options;
-    const checkOf = (e) => (e.closest("li, label") || e.parentElement)?.querySelector("input[type=checkbox]") ?? null;
-    if (ready) {
-      const all = list.find((e) => isStatusAllItem(text(e)));
+    // 목록이 다 그려질 때까지: 항목 수가 두 번 잇달아 같을 때
+    let last = -1;
+    const ready = await waitFor(() => { const k = list().length; const ok = k > 0 && k === last; last = k; return ok; }, 3000, 200);
+    const items = list();
+    if (!ready || !items.length) { error = "전표상태 목록이 열리지 않았습니다"; continue; }
+    shown = items.map(text);
+    const opts = items.filter((e) => isStatusOption(text(e)));
+    options = new Set(opts.map(text)).size;
+    // 목록 상자 = 항목들을 모두 담는 가장 가까운 조상
+    let wrap = items[0].parentElement;
+    while (wrap && !items.every((e) => wrap.contains(e))) wrap = wrap.parentElement;
+    const close = async () => {
+      const done = wrap && wrap !== document.body ? [...wrap.querySelectorAll("button, a")].filter((e) => visible(e) && /^(확인|적용)$/.test(text(e)))[0] : null;
+      if (done) done.click();
+      if (await waitFor(() => !list().length, 1500)) return true;
+      press(opener);
+      return !!(await waitFor(() => !list().length, 1500));
+    };
+    // 항목 수를 알고 보니 이미 모두 골라져 있으면(「확정가능 외 5 건」 꼴) 누르지 않고 닫는다
+    if (cardStatusProblem(statusText(), options, pressed)) {
+      const all = items.find((e) => isStatusAllItem(text(e)));
       if (all) {
-        const c = checkOf(all);
-        if (!c || !c.checked) press(all);   // 이미 전체가 체크돼 있으면 누르지 않는다(누르면 모두 풀린다)
+        const c = checked(all);
+        // 첫 차례: 칸 글자가 전체가 아니므로 「전체」는 안 골려 있다 → 누른다. 다시 할 때는 안 골린 줄 알 때만 누른다(모르고 누르면 모두 풀릴 수 있다).
+        if (c === false || (c === null && !pressed)) { press(all); pressed = true; }
       } else {
-        for (const e of opts) { const c = checkOf(e); if (c && !c.checked) { press(e); await sleep(150); } }
+        for (const e of opts) {
+          if (checked(e) !== false) continue;
+          press(e); pressed = true; await sleep(150);
+        }
       }
       await sleep(400);
     }
-    // 닫기: 새로 보인 [확인]/[적용]이 있으면 누르고, 없으면 연 칸을 다시 누른다
-    const done = [...document.querySelectorAll("button, a")].filter((e) => visible(e) && !oldButtons.has(e) && /^(확인|적용)$/.test(text(e)))[0];
-    if (done) done.click();
-    else if (fresh().some((e) => isStatusOption(text(e)) && !box.querySelector(".fakeinput")?.contains(e))) press(opener);
-    await sleep(500);
+    if (!(await close())) { error = "전표상태 목록을 닫지 못했습니다"; break; }
+    error = "";
+    await sleep(300);
   }
-  return { status: statusText(), options, shown };
+  return { status: statusText(), options, shown, pressed, error };
 }
 // optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
 // 목록이 열리지 않거나, 항목이 없거나, 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 못 고름).
@@ -259,7 +284,7 @@ async function queryCard(ms) {
     // 전표상태가 걸러져 있으면 확장이 「전체」로 바꾼다. 못 바꾸면 받지 않는다(걸러진 목록이면 확정된 사용이 빠진다).
     const st = await pickStatusAll();
     status = st.status;
-    if (cardStatusProblem(status, st.options)) throw new Error(statusPickFailNote(status, st.shown));
+    if (st.error || cardStatusProblem(status, st.options, st.pressed)) throw new Error(statusPickFailNote(status, st.shown) + (st.error ? ` — ${st.error}` : ""));
     r = await queryScreen(CARD_SCREEN.source, ms);
     if (!r.ok) break;
     // 마지막 차례는 끝까지(ms) 기다린다: 큰 카드사 목록이 다른 목록보다 한참 늦게 올 수 있다.

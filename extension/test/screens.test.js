@@ -292,6 +292,16 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(cardStatusProblem("확정가능 외 2 건", 6)).not.toBe("");
     expect(cardStatusProblem("확정가능 외 5 건")).not.toBe("");
     expect(cardStatusProblem("확정가능 외 5 건", 0)).not.toBe("");
+    // 걸러진 꼴을 전체로 잘못 넘기지 않는다: 항목 수가 꼭 맞아야 한다
+    expect(cardStatusProblem("확정가능 외 2 건", 3)).toBe("");   // 항목이 정말 3개면 전체
+    expect(cardStatusProblem("확정가능 외 2 건", 2)).not.toBe("");
+    expect(cardStatusProblem("확정가능 외 5 건", 7)).not.toBe("");
+    expect(cardStatusProblem("x 확정가능 외 5 건 y", 6)).not.toBe("");
+    // 확장이 목록을 누른 뒤(strict)에는 못 읽거나 빈 글자면 막는다(모두 풀린 채 조회하지 않게)
+    expect(cardStatusProblem(null, 6, true)).not.toBe("");
+    expect(cardStatusProblem("", 6, true)).not.toBe("");
+    expect(cardStatusProblem("전체", 6, true)).toBe("");
+    expect(cardStatusProblem("확정가능 외 5 건", 6, true)).toBe("");
   });
   it("전표상태 목록 항목 이름(0.11.8: 확장이 직접 「전체」를 고른다)", () => {
     for (const t of ["전체", "0. 전체", "전체선택", "전체 선택", " 전체 "]) expect(isStatusAllItem(t)).toBe(true);

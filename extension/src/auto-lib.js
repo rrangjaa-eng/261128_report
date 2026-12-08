@@ -323,13 +323,15 @@ export function pickFailNote(name, now, items) {
 }
 /**
  * 신용카드 화면 전표상태 칸 글자 → 문제 글(없으면 빈 글자). 「전체」가 아니면 걸러진 목록이라 받지 않는다. 칸을 못 읽으면(null) 막지 않는다.
- * options = 전표상태 목록에 보인 항목 수(「전체」 빼고). 「확정가능 외 5 건」처럼 항목을 모두 고른 꼴도 전체로 본다(0.11.8).
+ * options = 전표상태 목록의 낱 항목 수(「전체」 빼고). 「확정가능 외 5 건」처럼 항목을 모두 고른 꼴(외 N 건, N+1 = 항목 수)도 전체로 본다(0.11.8).
  */
-export function cardStatusProblem(st, options = 0) {
+export function cardStatusProblem(st, options = 0, strict = false) {
   const t = st === null || st === undefined ? "" : String(st).trim();
-  if (!t || /^(\d+\.\s*)?전체$/.test(t)) return "";
-  const m = t.match(/외\s*(\d+)\s*건$/);
-  if (m && options > 0 && Number(m[1]) + 1 >= options) return "";
+  // strict: 확장이 목록을 누른 뒤 — 못 읽거나 빈 글자면 막는다(모두 풀린 채 조회하지 않게)
+  if (!t) return strict ? "전표상태를 바꾼 뒤 칸 글자를 읽지 못했습니다" : "";
+  if (/^(\d+\.\s*)?전체$/.test(t)) return "";
+  const m = t.match(/^\S+\s*외\s*(\d+)\s*건$/);
+  if (m && options > 0 && Number(m[1]) + 1 === options) return "";
   return `전표상태가 '${t.slice(0, 40)}'(으)로 걸러져 있습니다. 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요`;
 }
 /** 전표상태 목록의 「전체」 항목 글자인가(「전체거래처」 같은 다른 칸 글자는 아니다). */
