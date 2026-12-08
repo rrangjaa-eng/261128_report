@@ -133,7 +133,7 @@ describe("신용카드 목록은 카드사 목록(ty_trade 15)일 때만 쓴다(
   });
 });
 
-describe("엑셀로 올린 카드 자료(확장 0.11.1)는 카드사 목록과 함께 쓴다", () => {
+describe("엑셀로 올린 카드 자료(확장 0.11.2)는 카드사 목록과 함께 쓴다", () => {
   const row = (sq: string, trade: unknown, amt = 1000, day = "20261102") => ({ da_sbook: day, sq_sbook: sq, cd_ctrade: "0000000963", nm_trade: "가맹점", ty_jungstat: 1, mn_total: amt, ty_trade: trade });
   const of = (main: Record<string, unknown>[], excel: Record<string, unknown>[], info: Record<string, string | number> = { 자료: "엑셀" }): Captures => ({ wehago_card: { label: "위하고 신용카드(카드사 매입)", parts: {
     "dt_from=20260101&dt_to=20261231": { at: "2026-12-08T01:00:00Z", rows: main, info: { 자료: "카드사" } },

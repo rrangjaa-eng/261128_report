@@ -17,7 +17,7 @@ window.addEventListener("message", (e) => {
   if (e.source !== window || !m || m.__r261128 !== 1 || typeof m.url !== "string" || typeof m.text !== "string") return;
   let source = wehagoSourceOf(m.url);
   if (!source) return;
-  if (AUTO_ONLY_SOURCES.includes(source) && !auto) return;   // 인사·결산(0.10.0)·신용카드(0.11.1) 화면은 「지금 모으기」가 누른 조회만 받는다
+  if (AUTO_ONLY_SOURCES.includes(source) && !auto) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
   // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 받는다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
   if (source === "wehago_opening_trade" && openingPhase !== "detail") return;
   if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";
@@ -161,7 +161,7 @@ async function pickCond(name, re, optional = false) {
   if (!(await waitFor(() => re.test(condText(name) ?? ""), 3000))) throw new Error(`'${name}'을 바꾸지 못했습니다(지금: ${condText(name)})`);
   return true;
 }
-// 엑셀로 올린 카드 자료(0.11.1): 카드사 목록을 받은 뒤 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다.
+// 엑셀로 올린 카드 자료(0.11.2): 카드사 목록을 받은 뒤 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다.
 // 항목이 없으면 건너뛴다(found false). 고르지 못했거나 응답이 없으면 error 를 붙인다 → 받는 쪽이 단계를 실패로 둔다.
 async function queryCardExcel(ms) {
   const from = cardSent;
