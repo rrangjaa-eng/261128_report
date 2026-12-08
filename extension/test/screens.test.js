@@ -221,7 +221,7 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(AUTO_ONLY_SOURCES).toContain("wehago_card");
     expect(AUTO_ONLY_SOURCES).not.toContain("wehago_journal");
   });
-  it("엑셀로 올린 카드 자료(0.10.3, 사용자 2026-12-08 롯데카드): 자료 칸에서 이름에 엑셀이 든 항목", () => {
+  it("엑셀로 올린 카드 자료(0.11.1, 사용자 2026-12-08 롯데카드): 자료 칸에서 이름에 엑셀이 든 항목", () => {
     expect(CARD_SCREEN.excel.test("3. 엑셀")).toBe(true);
     expect(CARD_SCREEN.excel.test("2. 카드사")).toBe(false);
     expect(CARD_SCREEN.excel.test("1. 국세청")).toBe(false);

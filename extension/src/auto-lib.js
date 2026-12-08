@@ -200,6 +200,13 @@ export const STEPS = [
   { id: "intranet_payment_details", label: "인트라넷 지급 요청 상세", wehago: false },
 ];
 
+/** 항목별 받기(0.11.0): 사이트가 고른 단계 이름 목록 → 받을 단계(STEPS 순서). 목록이 없으면(null·undefined) 전부. 모르는 이름은 버린다. */
+export function pickSteps(only) {
+  if (only == null) return STEPS;
+  const want = new Set(Array.isArray(only) ? only.map(String) : []);
+  return STEPS.filter((s) => want.has(s.id));
+}
+
 const realDate = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
 
 /**
@@ -255,7 +262,7 @@ export function checkCardRows(rows) {
 /** 한 번 조회에 응답이 여러 개 오면 카드사 목록인 마지막 것을 쓴다(다른 조건 목록이 뒤에 와도 덮지 않게). 없으면 마지막 것 → 받는 쪽이 오류로 알린다. */
 export const pickCardCapture = (got) => got.findLast((m) => !checkCardRows(m.rows)) ?? got.at(-1);
 
-// ── 엑셀로 올린 카드 자료(0.10.3, 사용자 2026-12-08: 롯데카드는 엑셀로 올림) ──
+// ── 엑셀로 올린 카드 자료(0.11.1, 사용자 2026-12-08: 롯데카드는 엑셀로 올림) ──
 // 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다. 조회 조건 값은 실제 화면에서 확인하지 못해 정하지 않는다:
 // 한 목록의 값이 하나이고 카드사 값(15)이 아니면 받는다.
 export function checkExcelCardRows(rows) {

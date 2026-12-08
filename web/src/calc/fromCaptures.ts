@@ -78,7 +78,7 @@ function dedupeOnce(c: Captures, s: string, keyOf: (r: RawRow, part: string) => 
   return r;
 }
 
-// 신용카드 조각: 카드사 목록 + 엑셀로 올린 자료(확장 0.10.3, 조각 info.자료 = "엑셀", 사용자 2026-12-08 롯데카드).
+// 신용카드 조각: 카드사 목록 + 엑셀로 올린 자료(확장 0.11.1, 조각 info.자료 = "엑셀", 사용자 2026-12-08 롯데카드).
 // 카드사 목록에 이미 있는 사용(카드·사용일·가맹점·금액이 같음)은 엑셀 쪽을 뺀다(같은 사용을 두 번 세지 않게). 같은 것이 엑셀에 더 많으면 남는 만큼만 둔다.
 // bad: 엑셀 표시가 없는 조각에 카드사 목록(ty_trade 15)이 아닌 줄이 있음, 또는 엑셀 조각에 카드사 값(15)·잘못 받았던 값(6, 국세청 자료로 보임)의 줄이 있음. 받은 자료가 같으면 한 번만 계산한다.
 const cardMemo = new WeakMap<object, { rows: RawRow[]; dropped: number; bad: boolean }>();

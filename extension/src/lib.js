@@ -44,7 +44,7 @@ export const SOURCES = {
 export const HR_SOURCES = ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"];
 /** 결산 화면 자료(0.10.0). 「지금 모으기」가 누른 조회만 받는다(해마다 따로 열어 받으므로 평소 화면을 볼 때 온 것과 섞이지 않게). */
 export const CLOSE_SOURCES = ["wehago_bs", "wehago_surplus"];
-// 「지금 모으기」가 누른 조회만 받는 자료. 신용카드(0.10.3): 위하고에서 직접 조건을 걸어 본 일부 목록·다른 자료(국세청) 목록이 전체 목록을 덮지 않게.
+// 「지금 모으기」가 누른 조회만 받는 자료. 신용카드(0.11.1): 위하고에서 직접 조건을 걸어 본 일부 목록·다른 자료(국세청) 목록이 전체 목록을 덮지 않게.
 export const AUTO_ONLY_SOURCES = [...HR_SOURCES, ...CLOSE_SOURCES, "wehago_card"];
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
 export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));
