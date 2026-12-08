@@ -321,6 +321,11 @@ export function pickFailNote(name, now, items) {
   const list = items.slice(0, 12).map((t) => String(t).slice(0, 30)).join(", ");
   return `'${name}' 목록에서 고를 값을 찾지 못했습니다(지금 값: ${now ?? "못 읽음"} / 목록에 보인 항목: ${list || "없음 — 목록이 열리지 않았을 수 있음"})`;
 }
+/** 신용카드 화면 전표상태 칸 글자 → 문제 글(없으면 빈 글자). 「전체」가 아니면 걸러진 목록이라 받지 않는다. 칸을 못 읽으면(null) 막지 않는다. */
+export function cardStatusProblem(st) {
+  if (st === null || st === undefined || /전체/.test(st)) return "";
+  return `전표상태가 '${String(st).slice(0, 40)}'(으)로 걸러져 있습니다. 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요`;
+}
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
 

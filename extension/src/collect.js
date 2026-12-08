@@ -374,7 +374,9 @@ export function makeCollector({ replaceSources: save }) {
     const all = [...m.rows, ...(x ? x.rows : [])];
     const notBooked = all.filter((y) => ["1", "5"].includes(String(y.ty_jungstat))).length;
     const excelNote = x ? `엑셀 ${x.rows.length.toLocaleString("ko-KR")}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
-    s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
+    // 전표확정·중복전표 줄이 하나도 없으면 전표상태가 걸러진 목록일 수 있다(2026-12-08 실제). 막지는 않고 알린다.
+    const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
+    s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}`;
   }
 
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.

@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, AUTO_ONLY_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, pickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, pickFailNote, cardStatusProblem, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -145,6 +145,18 @@ async function queryScreen(source, ms, press = true) {
 // 신용카드 화면: 조회 조건 칸(구분·자료)을 목록에서 고른다. 고르기만 하고 저장하지 않는다.
 const condBox = (name) => [...document.querySelectorAll(".bx_slice")].find((b) => b.querySelector(".inquiry_tit")?.textContent.trim() === name);
 const condText = (name) => condBox(name)?.querySelector(".fakeinput")?.textContent.trim() ?? null;
+// 전표상태 칸에 보이는 글자. 여러 개를 고르는 칸이라 다른 칸과 모양이 다를 수 있어(2026-12-08 실제: 「확정가능 외 2 건」인데 못 읽고 지나감)
+// 정해진 자리에 없으면 칸 안 글자에서 제목을 뺀 것을 본다. 칸을 못 찾으면 null.
+function statusText() {
+  const box = [...document.querySelectorAll(".bx_slice")].find((b) => (b.querySelector(".inquiry_tit")?.textContent ?? "").replace(/\s+/g, "") === "전표상태");
+  if (!box) return null;
+  const own = box.querySelector(".fakeinput")?.textContent.trim();
+  if (own) return own;
+  const input = [...box.querySelectorAll("input")].map((x) => (x.value || "").trim()).find(Boolean);
+  if (input) return input;
+  const rest = (box.textContent ?? "").replace(box.querySelector(".inquiry_tit")?.textContent ?? "", "").replace(/\s+/g, " ").trim();
+  return rest || null;
+}
 // optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
 // 목록이 열리지 않거나, 항목이 없거나, 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 못 고름).
 async function pickCond(name, re, optional = false) {
@@ -200,8 +212,8 @@ async function queryCard(ms) {
     await pick();
     await sleep(600);
     await pick();   // 고른 값이 그 사이 바뀌었으면 다시 고른다(그대로면 아무것도 누르지 않는다)
-    const st = condText("전표상태");
-    if (st !== null && !CARD_SCREEN.status.test(st)) throw new Error(`전표상태가 '${st}'로 걸러져 있습니다(전체여야 함)`);
+    const bad = cardStatusProblem(statusText());
+    if (bad) throw new Error(bad);
     r = await queryScreen(CARD_SCREEN.source, ms);
     if (!r.ok) break;
     // 마지막 차례는 끝까지(ms) 기다린다: 큰 카드사 목록이 다른 목록보다 한참 늦게 올 수 있다.
