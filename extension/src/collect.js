@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, pickCardCapture, pickExcelCapture, excelCardKey, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, pickCardCapture, excelResult, excelCardKey, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -334,13 +334,16 @@ export function makeCollector({ replaceSources }) {
     if (bad) throw new Error(bad);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
     const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사" } } };
-    // 엑셀로 올린 카드 자료(0.10.3): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 없거나 0줄이면 카드사 목록만.
-    const x = ex?.found ? pickExcelCapture(got.slice(ex.from)) : null;
+    // 엑셀로 올린 카드 자료(0.10.3): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 항목이 없거나 0줄이면 카드사 목록만.
+    // 항목은 있는데 못 받았으면(고르기 실패·응답 없음·엑셀 목록이 아님) 단계를 실패로 둔다 — 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
+    const xr = ex?.found ? excelResult(got.slice(ex.from)) : ex?.error ? { error: ex.error } : { capture: null };
+    if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
+    const x = xr.capture;
     if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀" } };
     await replaceSources({ [CARD_SCREEN.source]: parts });
     const all = [...m.rows, ...(x ? x.rows : [])];
     const notBooked = all.filter((y) => ["1", "5"].includes(String(y.ty_jungstat))).length;
-    const excelNote = x ? `엑셀 ${x.rows.length.toLocaleString("ko-KR")}줄` : ex?.found ? "엑셀 자료 0줄" : ex?.error ? `엑셀 자료 못 받음(${ex.error})` : "자료 칸에 엑셀 항목 없음";
+    const excelNote = x ? `엑셀 ${x.rows.length.toLocaleString("ko-KR")}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
     s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
   }
 

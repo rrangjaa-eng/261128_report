@@ -162,15 +162,14 @@ async function pickCond(name, re, optional = false) {
   return true;
 }
 // 엑셀로 올린 카드 자료(0.10.3): 카드사 목록을 받은 뒤 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다.
-// 항목이 없으면 건너뛴다. 끝나면 자료 칸을 카드사로 돌려 둔다(조회는 하지 않음).
+// 항목이 없으면 건너뛴다(found false). 고르지 못했거나 응답이 없으면 error 를 붙인다 → 받는 쪽이 단계를 실패로 둔다.
 async function queryCardExcel(ms) {
   const from = cardSent;
   try {
     if (!(await pickCond("자료", CARD_SCREEN.excel, true))) return { found: false, from };
     const name = condText("자료") ?? "";
-    const e = await queryScreen(CARD_SCREEN.source, Math.min(ms, 20000));   // 엑셀 자료가 0줄이면 응답에 줄이 없어 오지 않는다 → 오래 기다리지 않는다
-    await pickCond("자료", CARD_SCREEN.pick.자료).catch(() => {});
-    return { found: true, name, from, count: e.count || 0 };
+    const e = await queryScreen(CARD_SCREEN.source, ms);
+    return { found: true, name, from, count: e.count || 0, ...(e.ok ? {} : { error: e.error || "엑셀 자료 응답이 오지 않았습니다" }) };
   } catch (e) {
     return { found: false, from, error: String(e.message || e) };
   }

@@ -153,4 +153,8 @@ describe("엑셀로 올린 카드 자료(확장 0.10.3)는 카드사 목록과 �
     expect(e.cardRows).toBeNull();
     expect(e.cardNotCompany).toBe(true);
   });
+  it("엑셀 조각에 카드사 값(15)이나 잘못 받았던 값(6)의 줄이 있으면 통째로 쓰지 않는다", () => {
+    expect(inputsFromCaptures(of([row("1", 15)], [row("9", 6)])).cardNotCompany).toBe(true);
+    expect(inputsFromCaptures(of([row("1", 15)], [row("9", 15)])).cardRows).toBeNull();
+  });
 });

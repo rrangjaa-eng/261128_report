@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
 import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, scrub, AUTO_ONLY_SOURCES } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, pickCardCapture, checkExcelCardRows, pickExcelCapture, excelCardKey, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, pickCardCapture, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -231,11 +231,21 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(checkExcelCardRows([row(7), row("7")])).toBe("");
     expect(checkExcelCardRows([row(15)])).toContain("카드사 목록");
     expect(checkExcelCardRows([row(7), row(6)])).toContain("섞여");
+    expect(checkExcelCardRows([row(6)])).toContain("엑셀 목록이 아닙니다");   // 2026-12-01·12-07 에 잘못 저장됐던 목록의 값
     expect(checkExcelCardRows([{ cd_ctrade: "1", da_sbook: "20261102", ty_trade: 7 }])).toContain("1줄");
     const a = { rows: [row(15)] }, b = { rows: [row(7)] };
     expect(pickExcelCapture([a, b, a])).toBe(b);
     expect(pickExcelCapture([a])).toBeNull();
     expect(pickExcelCapture([])).toBeNull();
+  });
+  it("엑셀 조회 결과: 목록이 오면 그것, 빈 목록이 오면 0줄, 아무것도 안 오거나 엑셀 목록이 아니면 오류(이전 자료를 지우지 않게)", () => {
+    const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000963", da_sbook: "20261102", ty_trade: t });
+    const b = { rows: [row(7)] };
+    expect(excelResult([b])).toEqual({ capture: b });
+    expect(excelResult([{ rows: [] }])).toEqual({ capture: null });
+    expect(excelResult([]).error).toContain("응답이 오지 않았습니다");
+    expect(excelResult([{ rows: [row(6)] }]).error).toContain("엑셀 목록이 아닙니다");
+    expect(excelResult([{ rows: [row(15)] }]).error).toContain("카드사 목록");
   });
   it("엑셀 목록은 카드사 목록과 다른 열쇠로 둔다(기간이 같아도 덮지 않게)", () => {
     expect(excelCardKey("dt_from=20260101&dt_to=20261231")).toBe("dt_from=20260101&dt_to=20261231&자료=엑셀");
