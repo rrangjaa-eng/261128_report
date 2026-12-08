@@ -35,6 +35,16 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
   }
 }
 
+/** 메뉴만 누른 주소(bare: "data" 등)에서 마지막 본 곳(last)으로 옮길 주소. 옮기지 않으면 null.
+ *  현황은 늘 요약, 보고서는 늘 목록 탭부터(사용자 2026-12-08). */
+export const NO_RESTORE: readonly Menu[] = ["today", "reports"];
+export function restoreHash(bare: string, last: string | null): string | null {
+  const m = bare === "" || bare === "home" ? "today" : bare;
+  if (!(MENUS as readonly string[]).includes(m) || NO_RESTORE.includes(m as Menu)) return null;
+  if (!last || last === "#" + m || routeOf(last).menu !== m) return null;
+  return last;
+}
+
 /** 주소 → 돌아가기 줄에 쓰는 이름. */
 export function labelOf(hash: string): string {
   const [a = "", b = ""] = hash.replace(/^#/, "").split("/");
@@ -82,11 +92,8 @@ export function mountShell(h: ShellHooks) {
   function show() {
     // 메뉴만 누른 주소(#data 등)면 그 메뉴에서 마지막에 본 곳으로(제안 7)
     const bare = /^#?([a-z]*)$/.exec(location.hash)?.[1] ?? "";
-    const tabNow = (h: string) => routeOf(h).menu;
-    if ((MENUS as readonly string[]).includes(bare) || bare === "" || bare === "home") {
-      const m = bare === "" || bare === "home" ? "today" : bare, last = m === "today" ? null : lastOf(m);   // 첫 화면은 늘 요약
-      if (last && last !== location.hash && tabNow(last) === m) { history.replaceState(null, "", last); }
-    }
+    const to = restoreHash(bare, (MENUS as readonly string[]).includes(bare) ? lastOf(bare) : null);
+    if (to) history.replaceState(null, "", to);
     const r = routeOf(location.hash, ownPartOf);
     cur = r;
     for (const m of MENUS) $(`#page-${m}`)!.hidden = m !== r.menu;
