@@ -34,9 +34,9 @@ function replaceSources(bySource) {
     const at = new Date().toISOString();
     for (const [source, parts] of Object.entries(bySource)) {
       if (!SOURCES[source]) continue;
-      // 조각은 줄 목록, 또는 {rows, info}(0.4.0 화면: 기준일·받은 시각·줄 수 등)
+      // 조각은 줄 목록, 또는 {rows, info}(0.4.0 화면: 기준일·받은 시각·줄 수 등). 예전 조각을 그대로 남길 땐 at 도 넘겨 받은 때를 지킨다(0.11.0).
       all[source] = { label: SOURCES[source].label, parts: Object.fromEntries(Object.entries(parts).map(([k, p]) =>
-        [k, Array.isArray(p) ? { at, rows: p } : { at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }])) };
+        [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }])) };
     }
     await chrome.storage.local.set({ [STORE]: all });
   });
@@ -60,7 +60,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "ping") { reply({ ok: true, version: chrome.runtime.getManifest().version }); return false; }
   if (m?.type === "getAll") { load().then((all) => reply({ ok: true, captures: all })); return true; }
-  if (m?.type === "collect") { reply({ ok: true, started: collector.start() }); return false; }
+  if (m?.type === "collect") { reply({ ok: true, started: collector.start(m.only) }); return false; }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.
   if (m?.type === "law") { lawForOc(m.oc)({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "조문 받기 실패" })); return true; }
   if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }

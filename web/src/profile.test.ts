@@ -33,6 +33,12 @@ describe("자료 살펴보기 요약", () => {
     expect(s.parts).toBe(2);
     expect(s.updatedAt).toBe("2026-11-30T02:00:00Z");
   });
+  it("마지막으로 모은 때는 「진단」 조각(못 받은 까닭)을 세지 않는다", () => {
+    const [d] = profile({ x: { label: "x", parts: { a: { at: "2026-12-01T00:00:00Z", rows: [{ v: 1 }] }, 진단: { at: "2026-12-08T00:00:00Z", rows: [] } } } } as never);
+    expect(d!.updatedAt).toBe("2026-12-01T00:00:00Z");
+    const [only] = profile({ x: { label: "x", parts: { 진단: { at: "2026-12-08T00:00:00Z", rows: [] } } } } as never);
+    expect(only!.updatedAt).toBe("");
+  });
   it("날짜 범위는 날짜 칸의 처음과 끝", () => {
     expect(s.dateRange).toEqual({ column: "da_date", from: "2026-01-05", to: "2026-11-20" });
   });
