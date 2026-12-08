@@ -1,7 +1,7 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, AUTO_ONLY_SOURCES } from "./lib.js";
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, AUTO_ONLY_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, pickFailNote, cardStatusProblem, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
@@ -26,7 +26,7 @@ window.addEventListener("message", (e) => {
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
   if (source === "wehago_opening_trade") c.acct = openingAccountOf(c.key, rows, openingAccts);
   if (auto) recent.push(c);
-  if (source === "wehago_card") cardSent += 1;
+  if (source === "wehago_card") { cardSent += 1; c.cond = condNote(m.url, typeof m.body === "string" ? m.body : ""); }   // cond: 조회 조건(진단용 — 전표상태가 어느 값인지 확인)
   chrome.runtime.sendMessage(c);
 });
 
@@ -152,10 +152,12 @@ function statusText() {
   if (!box) return null;
   const own = box.querySelector(".fakeinput")?.textContent.trim();
   if (own) return own;
-  const input = [...box.querySelectorAll("input")].map((x) => (x.value || "").trim()).find(Boolean);
+  // 글자 칸만 본다(체크박스·숨은 칸의 값 "on"·코드값을 상태로 읽지 않게)
+  const input = [...box.querySelectorAll("input")].filter((x) => ["text", "search", ""].includes((x.getAttribute("type") || "").toLowerCase()) && visible(x)).map((x) => (x.value || "").trim()).find(Boolean);
   if (input) return input;
-  const rest = (box.textContent ?? "").replace(box.querySelector(".inquiry_tit")?.textContent ?? "", "").replace(/\s+/g, " ").trim();
-  return rest || null;
+  // 보이는 끝 요소 글자만(닫힌 목록 항목 li·제목은 뺀다)
+  const leaf = [...box.querySelectorAll("*")].filter((e) => e.children.length === 0 && visible(e) && !e.closest("li") && !e.closest(".inquiry_tit")).map((e) => (e.textContent || "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  return leaf.length ? leaf.join(" ") : null;
 }
 // optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
 // 목록이 열리지 않거나, 항목이 없거나, 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 못 고름).
@@ -205,14 +207,15 @@ async function queryCard(ms) {
   // 2026-12-08 실제: 카드사를 골랐는데 조건 값 6 목록만 옴 — 화면이 열리면서 조건이 기본값으로 돌아간 것으로 보임(추정).
   const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
   const pick = async () => { await pickCond("구분", CARD_SCREEN.pick.구분); await sleep(300); await pickCond("자료", CARD_SCREEN.pick.자료); };
-  let r, got = false;
+  let r, got = false, status = null;
   for (let n = 0; n < 3; n++) {
     // 다시 할 때는 다른 항목을 골랐다가 카드사를 다시 고른다: 글자는 「2. 카드사」인데 조회는 다른 자료로 나가는 상태일 수 있다(고르기만 하고 조회하지 않는다).
     if (n) await pickCond("자료", CARD_SCREEN.other, true).catch(() => false);
     await pick();
     await sleep(600);
     await pick();   // 고른 값이 그 사이 바뀌었으면 다시 고른다(그대로면 아무것도 누르지 않는다)
-    const bad = cardStatusProblem(statusText());
+    status = statusText();
+    const bad = cardStatusProblem(status);
     if (bad) throw new Error(bad);
     r = await queryScreen(CARD_SCREEN.source, ms);
     if (!r.ok) break;
@@ -221,6 +224,7 @@ async function queryCard(ms) {
     if (got) { await sleep(500); break; }
   }
   if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
+  r.status = status;   // 전표상태 칸에서 읽은 글자(못 읽으면 null → 받는 쪽이 알림에 적는다)
   if (r.ok && got) r.excel = await queryCardExcel(ms);   // 카드사 목록을 못 받았으면 어차피 단계 실패 — 엑셀 조회는 하지 않는다
   return r;
 }
