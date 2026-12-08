@@ -299,7 +299,10 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
     const heads = Object.keys(rs[0]).filter((h) => !h.startsWith("_"));
     const numCol = (h: string) => rs.every((r) => typeof r[h] === "number");
     // 긴 글 칸(거래처·행사명·적요 등, 7자 넘는 글이 있는 칸. 날짜·번호 칸은 빼고): PC 오른쪽 칸에서는 말줄임표로 줄이고 전체 글은 마우스를 올리면 보인다(사용자 2026-12-04 「가로 스크롤 없이」).
-    const longCol = (h: string) => !numCol(h) && rs.some((r) => String(r[h] ?? "").length > 6) && !rs.every((r) => /^[\d\s\-.:/~]*$/.test(String(r[h] ?? "")));
+    const longCol = (h: string) => !numCol(h) && rs.some((r) => String(r[h] ?? "").length > 6) && !rs.every((r) => /^([\d\s\-.:/~]*|없음(\(등록 [\d-]+\))?)$/.test(String(r[h] ?? "")));   // 「없음(등록 11-26)」도 날짜 칸(2026-12-08)
+    // 긴 글 칸 중 가장 긴 글이 12자까지인 칸(구분·짧은 상태 등)은 제 너비만큼(c-mid), 더 긴 칸만 남는 너비를 나눈다(c-long).
+    // 예전에는 모두 똑같이 나눠 짧은 「구분」이 넓고 「행사명」은 잘렸다(사용자 2026-12-08 사진).
+    const midCol = (h: string) => rs.every((r) => String(r[h] ?? "").length <= 12);
     // 처리 단추(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 고치기·보기·확인함·할 일로·지금 모으기·파일 올리기. 줄마다 그 자리에서.
     const act = rs.some(rowActs);
     const many = rs.filter((r) => r._seen).length >= 2;
@@ -321,7 +324,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
       if (numCol(h)) return `<td class="n">${won(r[h] as number)}</td>`;
       const t = String(r[h] ?? "");
       if (i === 0 && r._look) return `<td class="c-look">${look(r, t || "보기")}</td>`;
-      return longCol(h) ? `<td class="c-long" title="${esc(t)}">${esc(t)}</td>` : `<td>${esc(t)}</td>`;
+      return longCol(h) ? `<td class="${midCol(h) ? "c-mid" : "c-long"}" title="${esc(t)}">${esc(t)}</td>` : `<td>${esc(t)}</td>`;
     };
     const acts = rs.some((r) => r._fix || r._undo || r._seen || r._collect || r._upload || r._todo);
     const fixable = rs.filter(rowActs).length;
