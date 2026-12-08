@@ -69,6 +69,7 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .src-due { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; white-space: nowrap; }
 .src-due .names { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .src-due .sp { flex: 1; }
+.src-due .bundles { display: flex; gap: 6px; }
 .src-block table.sources td.what { max-width: 0; width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .src-block table.sources td.what small { display: inline; margin-left: 8px; }
 .src-block table.sources th.c, .src-block table.sources td.c { white-space: nowrap; }

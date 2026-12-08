@@ -84,3 +84,12 @@ export function collectPlan(lastBySource: Record<string, string | undefined>, no
 /** 받을 때 된 묶음의 확장 단계 이름(표 순서). */
 export const dueSteps = (rows: CollectPlanRow[]) => rows.filter((r) => r.due).flatMap((r) => r.steps);
 
+
+/** 묶음 받기(사용자 2026-12-08 「매일·매주·매달 묶음 받기」): 큰 주기 묶음은 작은 주기를 품는다(매주 = 매일 + 매주, 매달 = 매주 + 매달).
+ *  해마다 묶음(작년 분개장·초기이월)은 줄 「받기」·「받을 때 된 것 받기」로만. */
+export const BUNDLES: { every: Exclude<Every, "year">; label: string }[] = [
+  { every: "day", label: "매일 묶음" }, { every: "week", label: "매주 묶음" }, { every: "month", label: "매달 묶음" },
+];
+const RANK_OF: Record<Every, number> = { day: 0, week: 1, month: 2, year: 3 };
+export const bundleGroups = (every: Exclude<Every, "year">) => COLLECT_GROUPS.filter((g) => RANK_OF[g.every] <= RANK_OF[every]);
+export const bundleSteps = (every: Exclude<Every, "year">) => bundleGroups(every).flatMap((g) => g.steps);
