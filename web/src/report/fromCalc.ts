@@ -253,7 +253,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const lateOut = reuse("lateOut", () => latePlanOutflows(plan.items, asOf, book));
   // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 직전 달·작년 같은 달·안 낸 카드 대금·평균 중 맞는 근거로 예상 출금(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
   const recurring = reuse("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, inp.cardRows ?? null));
-  if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
+  if (inp.cardNotCompany) missing.push("받은 위하고 신용카드 목록이 카드사 목록이 아니어서 쓰지 않았습니다. 자료 수집에서 다시 받아 주세요");
+  else if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
   else if (recurring.cardPending?.unlinked.count) missing.push(`장부에 아직 없는 카드 사용 ${recurring.cardPending.unlinked.count}건(${Math.round(recurring.cardPending.unlinked.amount).toLocaleString("ko-KR")}원)은 카드 거래처코드가 장부의 카드 거래처와 이어지지 않아 예상 카드 대금에 넣지 못했습니다`);
   { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용액보다 결제액이 훨씬 많아(선결제 등) 다음 카드 대금에 반영하지 않았습니다`); }
   const recCheck = recurring.skipped.filter((x) => x.reason === "check");

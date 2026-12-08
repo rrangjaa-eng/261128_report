@@ -31,6 +31,8 @@ export interface CheckInputs {
   fixedAssets?: { rows: RawRow[]; year: number | null } | null;
   /** wehago_card(위하고 신용카드 카드사 매입, 전표상태 포함). 자료가 없으면 null. */
   cardRows?: RawRow[] | null;
+  /** 받은 신용카드 목록에 카드사 목록(ty_trade 15)이 아닌 줄이 있어 쓰지 않았다(2026-12-08). 이때 cardRows 는 null. */
+  cardNotCompany?: boolean;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
   /** wehago_opening_trade(확장 0.9.7): 거래처별초기이월에서 계정마다 받은 거래처별 값. 계정코드 → 줄. 자료가 없으면 null. */
   openingTrades?: Map<string, RawRow[]> | null;
@@ -142,12 +144,15 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     const g = c[s] ? listGaps(rows) : null;
     if (g) gaps.push({ label: c[s]!.label, ...g });
   }
+  // 신용카드: 카드사 목록(줄의 조회 조건 값 ty_trade 15)만 쓴다. 다른 조건 목록(국세청 등)이 섞였으면 통째로 쓰지 않는다 — 전표상태가 장부와 달라 확정 대기·카드 대금이 틀린다(2026-12-08 실제).
+  const cardAll = c.wehago_card ? once("wehago_card", rowKey) : null;
+  const cardBad = !!cardAll?.some((r) => r.ty_trade !== undefined && String(r.ty_trade) !== "15");
   const pay = fixPaymentDates(payRaw.map(paymentRow), fixes?.payDates);
   return {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? allRows(c, "wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
-    cardRows: c.wehago_card ? once("wehago_card", rowKey) : null,
+    cardRows: cardBad ? null : cardAll, ...(cardBad ? { cardNotCompany: true } : {}),
     fixedAssets: fixedAssetsOf(entries(c, "wehago_fixed_assets")),
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", openingKey),

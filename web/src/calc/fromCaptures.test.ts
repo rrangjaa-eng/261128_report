@@ -114,3 +114,21 @@ describe("모은 자료 읽기 한 번만(2026-12-04 되풀이 계산 고침)", 
     expect(runIntegrity(inp, "20261201")).not.toBe(r);
   });
 });
+
+describe("신용카드 목록은 카드사 목록(ty_trade 15)일 때만 쓴다(2026-12-08)", () => {
+  const row = (sq: string, trade: unknown) => ({ da_sbook: "20261102", sq_sbook: sq, cd_ctrade: "0000000139", ty_jungstat: 1, mn_total: 1000, ...(trade === undefined ? {} : { ty_trade: trade }) });
+  const of = (rows: Record<string, unknown>[]): Captures => ({ wehago_card: { label: "위하고 신용카드(카드사 매입)", parts: { "dt_from=20260101&dt_to=20261231": { at: "2026-12-08T01:00:00Z", rows } } } });
+  it("카드사 목록이면 그대로", () => {
+    const e = inputsFromCaptures(of([row("1", 15), row("2", "15")]));
+    expect(e.cardRows).toHaveLength(2);
+    expect(e.cardNotCompany).toBeFalsy();
+  });
+  it("조회 조건 값이 없는 옛 자료도 그대로", () => {
+    expect(inputsFromCaptures(of([row("1", undefined)])).cardRows).toHaveLength(1);
+  });
+  it("다른 조건 목록이 섞여 있으면 쓰지 않고 표시를 남긴다", () => {
+    const e = inputsFromCaptures(of([row("1", 6), row("2", 15)]));
+    expect(e.cardRows).toBeNull();
+    expect(e.cardNotCompany).toBe(true);
+  });
+});
