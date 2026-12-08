@@ -2,7 +2,7 @@
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
 import type { Metric, Report, Worklog } from "./model";
-import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, forReport } from "./model";
+import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, evDismissed, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
@@ -111,7 +111,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const prNote = pr ? `승인 확인일 기준(수집에서 처음 관리팀 수락완료로 본 날, 기록 시작 전 승인된 건은 등록일), 삭제 건 뺌${pr.asOf ? `, ${md(pr.asOf.slice(0, 10))} 수집` : ""}` : "";
   // 업무 범위: 기간 안 일지·사이트 기록이 닿은 분야(목록 순서, 기타는 맨 뒤). 건수 = 일지 + 일지로 옮기지 않은 사이트 기록.
   const usedEv = new Set(wl.entries.filter((e) => !e.deleted).map((e) => e.fromEvent).filter(Boolean));
-  const spanEv = (wl.events ?? []).filter((ev) => ev.date >= r.start && ev.date <= r.end && !usedEv.has(ev.id) && !(wl.dismissed ?? []).includes(ev.id));
+  const spanEv = (wl.events ?? []).filter((ev) => ev.date >= r.start && ev.date <= r.end && !usedEv.has(ev.id) && !evDismissed(wl, ev.id));
   const siteN = spanEv.length;
   const spanAreas = AREAS.filter((a) => p.entries.some((e) => e.area === a && !e.areaCheck) || spanEv.some((ev) => EVENT_AREA[ev.type] === a));
   // 보고 요약: 구분·내용·건수. 숫자 하나씩.

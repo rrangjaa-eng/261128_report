@@ -153,7 +153,6 @@
 /* 날짜 고르기(하루 흐름·기록 날짜별 보기): 브라우저 기본 모양 대신 사이트 입력 칸과 같은 높이·테(2026-12-02 사용자 「달력 표시가 왜 저래」) */
 .wl-period input[type="date"] { font: inherit; font-size: 14px; height: 36px; padding: 0 10px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; color: var(--ink); font-variant-numeric: tabular-nums; }
 .wl-period .wl-print { margin-left: auto; }
-.wl-evdel { float: right; min-height: 0; padding: 0 0 0 8px; font-size: 12px; color: var(--muted); }   /* 하루 흐름 「처리」 줄 지우기(사용자 2026-12-02) */
 /* 할 일 끝내기: 다 끝남 / 일부만 됨 · 이어서(2026-12-02) */
 .wl-fin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; }
 .wl-fin .lab { font-size: 13px; color: var(--muted); }

@@ -29,12 +29,12 @@ describe("효과 「기타」 직접 입력", () => {
 });
 
 import { dayFlow, flowHtml } from "./flow";
-describe("하루 흐름 「처리」 줄 지우기", () => {
+describe("하루 흐름 「처리」 줄: 따로 지우기 단추 없음, 「안 씀」이면 빠짐(사용자 2026-12-08)", () => {
   const ev = { id: "v1", type: "보고 인쇄", date: "2099-01-05", at: "2099-01-05T01:00:00Z", label: "대표 보고 인쇄" } as never;
-  it("지우기 단추가 있고, 지운(안 씀) 것은 빠짐", () => {
+  it("지우기 단추가 없고, 안 씀(예전 지운 것 포함)은 빠짐", () => {
     const w: Worklog = { ...emptyWorklog(), events: [ev] };
     expect(dayFlow(w, null, "2099-01-05").items.some((x) => x.kind === "처리")).toBe(true);
-    expect(flowHtml(w, null, "2099-01-05", "2099-01-05")).toContain('data-evdel="v1"');
+    expect(flowHtml(w, null, "2099-01-05", "2099-01-05")).not.toContain("data-evdel");
     expect(dayFlow({ ...w, dismissed: ["v1"] }, null, "2099-01-05").items.some((x) => x.kind === "처리")).toBe(false);
   });
 });
