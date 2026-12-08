@@ -242,15 +242,54 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 }
 
 /** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
-export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, status: /^전체$/ };
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, status: /^전체$/, trade: "15", excel: /엑셀/, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
 
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
-export function checkCardRows(rows) {
+const badCardShape = (rows) => {
   if (!rows.length) return "카드 목록이 비었습니다";
   const bad = rows.filter((r) => !/^[1-6]$/.test(String(r.ty_jungstat ?? "")) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
-  if (bad.length) return `전표상태·카드 거래처코드·날짜가 없는 줄이 ${bad.length}줄 있습니다(매입·카드사 목록이 아닐 수 있음)`;
+  return bad.length ? `전표상태·카드 거래처코드·날짜가 없는 줄이 ${bad.length}줄 있습니다(매입·카드사 목록이 아닐 수 있음)` : "";
+};
+export function checkCardRows(rows) {
+  const shape = badCardShape(rows);
+  if (shape) return shape;
+  // 줄마다 조회 조건 값(ty_trade)이 있다. 카드사 목록은 15(응답 주소 /saac0105/15/). 다른 값(2026-12-01·12-07 실제: 6, 국세청 자료로 보임)이면 받지 않는다.
+  const other = rows.filter((r) => r.ty_trade !== undefined && String(r.ty_trade) !== CARD_SCREEN.trade);
+  if (other.length) return `카드사 목록이 아닙니다(조회 조건 값 ${String(other[0].ty_trade)}인 줄 ${other.length}줄). 받지 않고 이전 자료를 그대로 둡니다`;
   return "";
 }
+
+/** 한 번 조회에 응답이 여러 개 오면 카드사 목록인 마지막 것을 쓴다(다른 조건 목록이 뒤에 와도 덮지 않게). 없으면 마지막 것 → 받는 쪽이 오류로 알린다. */
+export const pickCardCapture = (got) => got.findLast((m) => !checkCardRows(m.rows)) ?? got.at(-1);
+
+// ── 엑셀로 올린 카드 자료(0.11.2, 사용자 2026-12-08: 롯데카드는 엑셀로 올림) ──
+// 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다. 조회 조건 값은 실제 화면에서 확인하지 못해 정하지 않는다:
+// 한 목록의 값이 하나이고 카드사 값(15)이 아니면 받는다.
+export function checkExcelCardRows(rows) {
+  const shape = badCardShape(rows);
+  if (shape) return shape;
+  const trades = [...new Set(rows.map((r) => String(r.ty_trade ?? "")))];
+  if (trades.length > 1) return `조회 조건 값이 다른 줄이 섞여 있습니다(${trades.join("·")})`;
+  if (trades[0] === CARD_SCREEN.trade) return "엑셀 목록이 아니라 카드사 목록입니다";
+  if (CARD_SCREEN.notExcel.includes(trades[0])) return `엑셀 목록이 아닙니다(조회 조건 값 ${trades[0]})`;
+  return "";
+}
+/** 엑셀 항목을 고른 뒤 온 응답 가운데 엑셀 목록인 마지막 것. 없으면 null(엑셀 자료 0줄이면 응답에 줄이 없어 오지 않는다). */
+export const pickExcelCapture = (got) => got.findLast((m) => !checkExcelCardRows(m.rows)) ?? null;
+/**
+ * 엑셀 항목을 고른 뒤 온 응답들 → { capture } 또는 { error }.
+ * 엑셀 목록이 오면 그것, 빈 목록만 오면 capture null(0줄). 아무것도 안 오거나 엑셀 목록이 아니면 오류 —
+ * 받는 쪽이 단계를 실패로 두어 이전에 받은 카드 자료(엑셀 조각 포함)를 지우지 않는다.
+ */
+export function excelResult(got) {
+  const capture = pickExcelCapture(got);
+  if (capture) return { capture };
+  if (!got.length) return { error: "엑셀 자료 응답이 오지 않았습니다" };
+  const filled = got.filter((m) => m.rows.length);
+  return filled.length ? { error: checkExcelCardRows(filled.at(-1).rows) } : { capture: null };
+}
+/** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
+export const excelCardKey = (key) => `${key}&자료=엑셀`;
 
 /** 위하고 [조회] 단추 글자인가. 단축키가 붙은 '조회(F12)'·'조회 F12'도 받는다. */
 export const isQueryLabel = (t) => /^조회(\s*\(?F\d{1,2}\)?)?$/.test(String(t ?? "").trim());

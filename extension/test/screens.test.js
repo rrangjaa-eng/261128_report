@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
-import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, scrub } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
+import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, scrub, AUTO_ONLY_SOURCES } from "../src/lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, pickCardCapture, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -201,6 +201,54 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(checkCardRows([])).not.toBe("");
     expect(checkCardRows([ok, { cd_ctrade: "1", da_sbook: "20261102" }])).toContain("1줄");
     expect(checkCardRows([{ ty_jungstat: 2, da_sbook: "20261102" }])).toContain("1줄");
+  });
+  it("카드사 목록(조회 조건 값 ty_trade 15)이 아닌 줄이 있으면 받지 않는다(2026-12-08: 다른 조건 목록이 저장돼 확정 대기가 2천 건으로 보임)", () => {
+    const ok = { ty_jungstat: 2, cd_ctrade: "0000000139", da_sbook: "20261102", mn_total: 1000, ty_trade: 15 };
+    expect(CARD_SCREEN.trade).toBe("15");
+    expect(checkCardRows([ok])).toBe("");
+    expect(checkCardRows([ok, { ...ok, ty_trade: "15" }])).toBe("");
+    expect(checkCardRows([ok, { ...ok, ty_trade: 6 }])).toContain("카드사 목록이 아닙니다");
+    expect(checkCardRows([{ ...ok, ty_trade: 6 }])).toContain("카드사 목록이 아닙니다");
+  });
+  it("여러 응답이 오면 카드사 목록인 마지막 것을 고른다. 없으면 마지막 것(오류를 알리게)", () => {
+    const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000139", da_sbook: "20261102", ty_trade: t });
+    const a = { rows: [row(15)] }, b = { rows: [row(6)] }, c = { rows: [row(15), row(15)] };
+    expect(pickCardCapture([a, b])).toBe(a);
+    expect(pickCardCapture([a, c, b])).toBe(c);
+    expect(pickCardCapture([b])).toBe(b);
+  });
+  it("카드 목록은 「지금 모으기」가 누른 조회만 받는다(위하고에서 직접 조건을 걸어 본 일부 목록이 전체 목록을 덮지 않게)", () => {
+    expect(AUTO_ONLY_SOURCES).toContain("wehago_card");
+    expect(AUTO_ONLY_SOURCES).not.toContain("wehago_journal");
+  });
+  it("엑셀로 올린 카드 자료(0.11.2, 사용자 2026-12-08 롯데카드): 자료 칸에서 이름에 엑셀이 든 항목", () => {
+    expect(CARD_SCREEN.excel.test("3. 엑셀")).toBe(true);
+    expect(CARD_SCREEN.excel.test("2. 카드사")).toBe(false);
+    expect(CARD_SCREEN.excel.test("1. 국세청")).toBe(false);
+  });
+  it("엑셀 목록은 조회 조건 값이 하나이고 카드사 값(15)이 아니어야 받는다", () => {
+    const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000963", da_sbook: "20261102", ty_trade: t });
+    expect(checkExcelCardRows([row(7), row("7")])).toBe("");
+    expect(checkExcelCardRows([row(15)])).toContain("카드사 목록");
+    expect(checkExcelCardRows([row(7), row(6)])).toContain("섞여");
+    expect(checkExcelCardRows([row(6)])).toContain("엑셀 목록이 아닙니다");   // 2026-12-01·12-07 에 잘못 저장됐던 목록의 값
+    expect(checkExcelCardRows([{ cd_ctrade: "1", da_sbook: "20261102", ty_trade: 7 }])).toContain("1줄");
+    const a = { rows: [row(15)] }, b = { rows: [row(7)] };
+    expect(pickExcelCapture([a, b, a])).toBe(b);
+    expect(pickExcelCapture([a])).toBeNull();
+    expect(pickExcelCapture([])).toBeNull();
+  });
+  it("엑셀 조회 결과: 목록이 오면 그것, 빈 목록이 오면 0줄, 아무것도 안 오거나 엑셀 목록이 아니면 오류(이전 자료를 지우지 않게)", () => {
+    const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000963", da_sbook: "20261102", ty_trade: t });
+    const b = { rows: [row(7)] };
+    expect(excelResult([b])).toEqual({ capture: b });
+    expect(excelResult([{ rows: [] }])).toEqual({ capture: null });
+    expect(excelResult([]).error).toContain("응답이 오지 않았습니다");
+    expect(excelResult([{ rows: [row(6)] }]).error).toContain("엑셀 목록이 아닙니다");
+    expect(excelResult([{ rows: [row(15)] }]).error).toContain("카드사 목록");
+  });
+  it("엑셀 목록은 카드사 목록과 다른 열쇠로 둔다(기간이 같아도 덮지 않게)", () => {
+    expect(excelCardKey("dt_from=20260101&dt_to=20261231")).toBe("dt_from=20260101&dt_to=20261231&자료=엑셀");
   });
   it("줄에서 카드번호 칸은 버리고 전표상태·카드 거래처코드는 남긴다", () => {
     const body = { data: [{ ty_jungstat: 1, cd_ctrade: "0000000139", card_no: "1234", no_bisocial_ai: "1138521083", mn_total: 5 }], total: 1, result: 1 };
