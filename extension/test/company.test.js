@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cnoOf, pickSmartaTab, companyCheck, otherCompany } from "../src/auto-lib.js";
+import { cnoOf, requestCno, pickSmartaTab, companyCheck, otherCompany } from "../src/auto-lib.js";
 
 const A = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=111&cd_com=a&gisu=2&yminsa=2026";
 const B = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=222&cd_com=b&gisu=2&yminsa=2026";
@@ -49,5 +49,22 @@ describe("위하고 회사 번호(1단계, 2026-12-08)", () => {
   });
   it("기억한 회사가 아직 없으면 예전처럼 받는다", () => {
     expect(otherCompany("", { source: "wehago_journal", cno: "222" })).toBe(false);
+  });
+});
+
+describe("requestCno — 응답을 낳은 요청에서 위하고 회사 번호 읽기", () => {
+  it("요청 주소의 cno 를 먼저 쓴다", () => {
+    expect(requestCno("/smarta/sabm0109/bsflist?cno=8&gisu=3", "", "https://x/#/?cno=9")).toBe("8");
+  });
+  it("주소에 없으면 요청 본문(폼·JSON)에서 읽는다", () => {
+    expect(requestCno("/smarta/x", "gisu=3&cno=8", "")).toBe("8");
+    expect(requestCno("/smarta/x", '{"gisu":3,"cno":"8"}', "")).toBe("8");
+    expect(requestCno("/smarta/x", '{"cno":8}', "")).toBe("8");
+  });
+  it("요청에 없으면 화면 주소에서 읽는다", () => {
+    expect(requestCno("/smarta/x", "", "https://x/#/smarta?cno=9")).toBe("9");
+  });
+  it("어디에도 없으면 빈 값", () => {
+    expect(requestCno("/smarta/x", "", "https://x/#/smarta")).toBe("");
   });
 });

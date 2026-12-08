@@ -311,8 +311,14 @@ export const COMPANY_KEY = "wehagoCno";
 export const cnoOf = (url) => (String(url || "").match(/[?&]cno=([^&#]+)/) || [])[1] || "";
 
 /** 모을 SmartA 탭: 지금 보고 있는 탭이 SmartA 면 그 탭, 아니면 열린 SmartA 탭이 모두 같은 회사일 때 첫 탭(예전 확장과 같은 규칙). */
+/** 응답을 낳은 요청의 위하고 회사 번호: 요청 주소 → 요청 본문(폼·JSON) → 화면 주소 순서(화면 주소는 화면 안에서 옮겨 다니면 빠질 수 있음). */
+export function requestCno(url, body, pageUrl) {
+  const b = String(body || "");
+  return cnoOf(url) || (b.match(/(?:^|&)cno=([^&]+)/) || b.match(/"cno"\s*:\s*"?([^",}\s]+)/) || [])[1] || cnoOf(pageUrl);
+}
+const screenOk = (url) => { try { return !!smartaScreenUrl(url, "SABK0113"); } catch { return false; } };
 export function pickSmartaTab(tabs, activeId) {
-  const ok = tabs.filter((t) => cnoOf(t.url) && smartaScreenUrl(t.url, "SABK0113"));
+  const ok = tabs.filter((t) => cnoOf(t.url) && screenOk(t.url));
   if (!ok.length) return null;
   const mine = ok.find((t) => t.id === activeId);
   if (mine) return mine;
