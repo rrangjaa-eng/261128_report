@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
 import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, scrub, AUTO_ONLY_SOURCES } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, pickFailNote, cardStatusProblem, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -287,6 +287,19 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     // 다른 글자가 섞여 「전체」가 들어 있기만 한 것은 통과시키지 않는다(닫힌 목록 항목·「전체선택」 단추 글자)
     expect(cardStatusProblem("확정가능 외 2 건 전체 확정가능 전표확정")).not.toBe("");
     expect(cardStatusProblem("on")).not.toBe("");
+    // 0.11.8: 목록의 항목을 모두 고른 꼴(「확정가능 외 5 건」, 항목 6개)도 전체로 본다
+    expect(cardStatusProblem("확정가능 외 5 건", 6)).toBe("");
+    expect(cardStatusProblem("확정가능 외 2 건", 6)).not.toBe("");
+    expect(cardStatusProblem("확정가능 외 5 건")).not.toBe("");
+    expect(cardStatusProblem("확정가능 외 5 건", 0)).not.toBe("");
+  });
+  it("전표상태 목록 항목 이름(0.11.8: 확장이 직접 「전체」를 고른다)", () => {
+    for (const t of ["전체", "0. 전체", "전체선택", "전체 선택", " 전체 "]) expect(isStatusAllItem(t)).toBe(true);
+    for (const t of ["전체거래처", "확정가능", "확정가능 외 2 건", ""]) expect(isStatusAllItem(t)).toBe(false);
+    for (const t of ["확정가능", "1. 전표확정", "확정제외", "중복전표", "미추천", "삭제"]) expect(isStatusOption(t)).toBe(true);
+    for (const t of ["전체", "확정가능 외 2 건", "조회", ""]) expect(isStatusOption(t)).toBe(false);
+    expect(statusPickFailNote("확정가능 외 2 건", ["전체", "확정가능"])).toBe("전표상태를 「전체」로 바꾸지 못했습니다(지금: 확정가능 외 2 건 / 목록에 보인 항목: 전체, 확정가능). 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요");
+    expect(statusPickFailNote(null, [])).toContain("목록에 보인 항목: 없음");
   });
   it("카드 요청의 조회 조건을 조각에 남긴다(전표상태가 요청의 어느 값인지 버킷 자료로 확인하려고). 세션·회사·사용자 값과 긴 값은 버린다", () => {
     expect(condNote("https://api.wehago.com/smarta/saac0105/15/", "dt_from=20260101&dt_to=20261231&is_fix=0&ty_x=1,5&timestamp=1&wehago_s=abc&cno=123&user_id=u&token=t")).toBe("dt_from=20260101&dt_to=20261231&is_fix=0&ty_x=1,5");

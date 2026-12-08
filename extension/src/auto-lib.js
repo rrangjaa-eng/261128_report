@@ -321,10 +321,25 @@ export function pickFailNote(name, now, items) {
   const list = items.slice(0, 12).map((t) => String(t).slice(0, 30)).join(", ");
   return `'${name}' 목록에서 고를 값을 찾지 못했습니다(지금 값: ${now ?? "못 읽음"} / 목록에 보인 항목: ${list || "없음 — 목록이 열리지 않았을 수 있음"})`;
 }
-/** 신용카드 화면 전표상태 칸 글자 → 문제 글(없으면 빈 글자). 「전체」가 아니면 걸러진 목록이라 받지 않는다. 칸을 못 읽으면(null) 막지 않는다. */
-export function cardStatusProblem(st) {
-  if (st === null || st === undefined || !String(st).trim() || /^(\d+\.\s*)?전체$/.test(String(st).trim())) return "";
-  return `전표상태가 '${String(st).slice(0, 40)}'(으)로 걸러져 있습니다. 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요`;
+/**
+ * 신용카드 화면 전표상태 칸 글자 → 문제 글(없으면 빈 글자). 「전체」가 아니면 걸러진 목록이라 받지 않는다. 칸을 못 읽으면(null) 막지 않는다.
+ * options = 전표상태 목록에 보인 항목 수(「전체」 빼고). 「확정가능 외 5 건」처럼 항목을 모두 고른 꼴도 전체로 본다(0.11.8).
+ */
+export function cardStatusProblem(st, options = 0) {
+  const t = st === null || st === undefined ? "" : String(st).trim();
+  if (!t || /^(\d+\.\s*)?전체$/.test(t)) return "";
+  const m = t.match(/외\s*(\d+)\s*건$/);
+  if (m && options > 0 && Number(m[1]) + 1 >= options) return "";
+  return `전표상태가 '${t.slice(0, 40)}'(으)로 걸러져 있습니다. 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요`;
+}
+/** 전표상태 목록의 「전체」 항목 글자인가(「전체거래처」 같은 다른 칸 글자는 아니다). */
+export const isStatusAllItem = (t) => /^(\d+\.\s*)?전체(\s*선택)?$/.test(String(t ?? "").trim());
+/** 전표상태 목록의 낱 항목 글자인가. */
+export const isStatusOption = (t) => /^(\d+\.\s*)?(확정가능|전표확정|확정제외|중복전표|미추천|삭제)$/.test(String(t ?? "").trim());
+/** 확장이 전표상태를 「전체」로 바꾸지 못했을 때의 알림: 지금 값과 목록에 보인 항목 이름. */
+export function statusPickFailNote(now, items) {
+  const list = items.slice(0, 12).map((t) => String(t).slice(0, 20)).join(", ");
+  return `전표상태를 「전체」로 바꾸지 못했습니다(지금: ${now ?? "못 읽음"} / 목록에 보인 항목: ${list || "없음"}). 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요`;
 }
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
