@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -14,8 +14,8 @@ export function makeCollector({ replaceSources }) {
   let status = { running: false, steps: [], finishedAt: "" };
   const listeners = new Map();   // tabId -> (msg) => void : 그 탭에서 온 captured 를 단계가 받는다
 
-  const step = (label) => {
-    const s = { label, state: "기다림", note: "" };
+  const step = (label, id = "") => {
+    const s = { id, label, state: "기다림", note: "" };
     status.steps.push(s);
     return s;
   };
@@ -219,7 +219,7 @@ export function makeCollector({ replaceSources }) {
     if (!last.size) {
       // 예전 조각은 두고 진단만 바꾼다.
       const all = (await chrome.storage.local.get("captures")).captures || {};
-      const old = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { rows: p.rows || [], info: p.info }]));
+      const old = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
       await replaceSources({ wehago_opening_trade: { ...old, 진단: { rows: [], info: diag } } });
       return `계정별 거래처 값 못 받음(${detail?.why || "응답 없음"})`;
     }
@@ -280,7 +280,7 @@ export function makeCollector({ replaceSources }) {
         // 예전 작년 조각은 그 해가 끝난 뒤 받았고(연말 전 처분 전 자료가 아님) 해 확인을 통과한 것만 남긴다.
         const prev = old[`year=${year}`];
         const keep = prev && String(prev.info?.받은시각 || prev.at || "").slice(0, 4) > String(year) && !closeYearMismatch(year, prev.rows || []) ? prev : null;
-        if (keep) parts[`year=${year}`] = { rows: keep.rows || [], info: keep.info };
+        if (keep) parts[`year=${year}`] = { at: keep.at, rows: keep.rows || [], info: keep.info };
         bits.push(`${year}년 못 받음(${msg})${keep ? " · 예전 것 그대로" : ""}`);
       };
       if (!url) { fail("열린 위하고 회계 화면 주소를 읽지 못했습니다"); continue; }
@@ -487,7 +487,7 @@ export function makeCollector({ replaceSources }) {
         const all = (await chrome.storage.local.get("captures")).captures || {};
         const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
         const old = all[store]?.parts || {};
-        const keep = sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { rows: p.rows || [], info: p.info }]));
+        const keep = sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
         await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
       } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
       throw e;
@@ -545,7 +545,7 @@ export function makeCollector({ replaceSources }) {
     }
   }
 
-  async function run() {
+  async function run(only) {
     status = { running: true, steps: [], finishedAt: "" };
     const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
     const work = {
@@ -569,14 +569,14 @@ export function makeCollector({ replaceSources }) {
       intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.
-    const jobs = STEPS.map((d) => [step(d.label), work[d.id], d.wehago]);
+    const jobs = pickSteps(only).map((d) => [step(d.label, d.id), work[d.id], d.wehago]);
     // 모으는 동안 크롬이 확장 배경을 재우지 않도록 20초마다 깨운다.
     const beat = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
     try {
     let src = null, why = "위하고에 로그인한 뒤 회계 화면을 한 번 열어 두세요";
     try { src = await smartaTab(); } catch (e) { why = String(e.message || e); }
     if (src) {
-      // 위하고 회사 확인(0.10.3): 처음 모으는 회사를 기억하고, 다른 회사가 열려 있으면 위하고 단계는 받지 않는다(예전 자료 그대로).
+      // 위하고 회사 확인(0.11.1): 처음 모으는 회사를 기억하고, 다른 회사가 열려 있으면 위하고 단계는 받지 않는다(예전 자료 그대로).
       const c = companyCheck((await chrome.storage.local.get(COMPANY_KEY))[COMPANY_KEY] || "", cnoOf(src.url));
       if (!c.ok) { why = c.error; src = null; }
       else if (c.remember) await chrome.storage.local.set({ [COMPANY_KEY]: c.remember });
@@ -602,9 +602,11 @@ export function makeCollector({ replaceSources }) {
     closing,          // 시험용
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
-    start() {
+    /** only: 받을 단계 이름 목록(0.11.0 항목별 받기). 없으면 전부. 고른 것이 하나도 없으면 시작하지 않는다. */
+    start(only) {
       if (status.running) return false;
-      run().catch((e) => { status.running = false; status.steps.push({ label: "오류", state: "못 함", note: String(e.message || e) }); });
+      if (only != null && !pickSteps(only).length) return false;
+      run(only).catch((e) => { status.running = false; status.steps.push({ label: "오류", state: "못 함", note: String(e.message || e) }); });
       return true;
     },
   };

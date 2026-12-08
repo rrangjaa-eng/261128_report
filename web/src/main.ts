@@ -386,7 +386,7 @@ let lastIntegrity: ReturnType<typeof integrityOf> = null;
 
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
 const recalc = makeRecalc([
-  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries);   // 문제 있는 것부터, 나머지는 「펼치기」 하나로(2026-12-04 제안서 15번: 쪽 나누기와 겹쳐 지움)
+  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries); syncSrcButtons();   // 함께 받는 자료 묶음 12줄 + 받을 때 추천(2026-12-08)
     $("overview").innerHTML = renderOverview(summaries);
     // 자료를 펼치면 칸 표를 화면 높이에 맞춘 쪽으로(한 번에 하나만 열린다).
     $("overview").querySelectorAll<HTMLDetailsElement>(".src-grid > details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) pageTable(d.querySelector("table"), 12); }));
@@ -485,10 +485,11 @@ async function watchRun() {
   let sawRunning = false;
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
-    if (!r.ok || !r.value?.ok) { btn.disabled = false; return; }
+    if (!r.ok || !r.value?.ok) { btn.disabled = false; syncSrcButtons(); return; }
     // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
     $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함") });
     btn.disabled = r.value.running;
+    syncSrcButtons();
     btn.textContent = r.value.running ? "수집 중…" : "자료 수집";
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
@@ -530,12 +531,25 @@ function showCollectDiff(v: unknown) {
   $("collectdiff").innerHTML = x?.diff && typeof x.at === "string" ? renderCollectDiff(x.diff, x.at) : "";
 }
 
-async function collect() {
+/** 표 안 받기 단추도 위 「자료 수집」과 같이 켜고 끈다(확장 없음·모으는 중이면 끔). */
+function syncSrcButtons() {
+  const off = ($("collect") as HTMLButtonElement).disabled;
+  $("sources").querySelectorAll<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due], button[data-collect-all]").forEach((b) => { b.disabled = off; });
+}
+let extVersion = "";
+/** only: 받을 확장 단계 이름(항목별 받기, 확장 0.11.0부터). 없으면 전부. */
+async function collect(only?: string[]) {
   const btn = $("collect") as HTMLButtonElement;
+  if (only && isOlder(extVersion, "0.11.0")) {
+    $("status").textContent = `항목별 받기는 확장 0.11.0부터 됩니다(설치 ${extVersion || "확인 안 됨"}). 아래 「확장 다운로드」로 새 확장을 받아 바꾼 뒤 새로고침하세요. 「전부 받기」는 지금도 됩니다.`;
+    return;
+  }
+  if (only && !only.length) return;
   btn.disabled = true;
+  syncSrcButtons();
   beforeCollect = lastAll;
   failsBefore = failTitles();
-  const r = await ask<{ ok: boolean; started: boolean }>({ type: "collect" });
+  const r = await ask<{ ok: boolean; started: boolean }>(only ? { type: "collect", only } : { type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
     $("status").textContent = !r.ok && r.error === "없음" ? "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요."
@@ -543,6 +557,7 @@ async function collect() {
       : r.value == null ? "확장 프로그램이 예전 것입니다. 아래 「확장 다운로드」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요."
       : "확장 프로그램이 모으기를 시작하지 못했습니다. 잠시 뒤 다시 누르세요.";
     btn.disabled = false;
+    syncSrcButtons();
     return;
   }
   watchRun();
@@ -591,18 +606,19 @@ async function start() {
     collect: () => { ($("collect") as HTMLButtonElement).click(); },
     upload: async (files) => { const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
   });
-  // 받은 자료 표: 「다시 수집」 = 위 「자료 수집」, 「펼치기」 = 그 밖 최신 자료 보이기
+  // 수집 자료 표(2026-12-08): 줄 「받기」 = 그 묶음만, 「받을 때 된 것 받기」 = 받을 때 된 묶음만, 「전부 받기」 = 위 「자료 수집」과 같음.
   $("sources").addEventListener("click", (e) => {
-    const t = e.target as HTMLElement;
-    if (t.closest("[data-recollect]")) { ($("collect") as HTMLButtonElement).click(); return; }
-    const m = t.closest<HTMLButtonElement>("[data-src-more]");
-    if (m) { const open = m.getAttribute("aria-expanded") !== "true"; m.setAttribute("aria-expanded", String(open)); m.textContent = open ? "접기" : "펼치기"; $("sources").querySelectorAll<HTMLElement>(`.${m.dataset.srcMore || "src-more-row"}`).forEach((r) => { r.hidden = !open; }); }
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due], button[data-collect-all]");
+    if (!b || b.disabled) return;
+    const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
+    void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
   });
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {}); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
     saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
+  extVersion = ping.ok ? ping.value?.version ?? "" : "";
   if (!ping.ok || !ping.value?.ok) {
     $("status").textContent = "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요. 급할 때는 「엑셀 업로드·백업」 탭에서 올리세요.";
     // 읽기 전용 보기: 내 구글 클라우드에 올려 둔 최신 자료와 정한 값으로 그린다. 이 기기 저장소와 클라우드는 바꾸지 않는다.
@@ -632,7 +648,7 @@ async function start() {
   }
   $("status").textContent = "오류 있는 것부터 보입니다"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
-  $("collect").addEventListener("click", collect);
+  $("collect").addEventListener("click", () => { void collect(); });
   showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
 }

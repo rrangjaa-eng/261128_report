@@ -200,6 +200,13 @@ export const STEPS = [
   { id: "intranet_payment_details", label: "인트라넷 지급 요청 상세", wehago: false },
 ];
 
+/** 항목별 받기(0.11.0): 사이트가 고른 단계 이름 목록 → 받을 단계(STEPS 순서). 목록이 없으면(null·undefined) 전부. 모르는 이름은 버린다. */
+export function pickSteps(only) {
+  if (only == null) return STEPS;
+  const want = new Set(Array.isArray(only) ? only.map(String) : []);
+  return STEPS.filter((s) => want.has(s.id));
+}
+
 const realDate = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
 
 /**

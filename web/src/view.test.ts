@@ -72,15 +72,37 @@ describe("자료 종류 목록(확장 0.4.0)", () => {
 });
 
 import { renderSources } from "./view";
-describe("현황: 모은 자료 표", () => {
-  it("자료마다 한 줄, 모은 개수, 문제 있는 자료(없음·오래됨)를 먼저(시안)", () => {
-    const h = renderSources([s], Date.parse(s.updatedAt));
-    expect(h.match(/<tr/g)?.length).toBe(Object.keys(ALL_SOURCES).length + 1);
-    expect(h).toContain(`1 / ${Object.keys(ALL_SOURCES).length}`);
-    expect(h).toContain("1,234</td>");
-    expect(h.match(/아직 없음/g)?.length).toBe(Object.keys(ALL_SOURCES).length - 1);
-    expect(h.indexOf("아직 없음")).toBeLessThan(h.indexOf("1,234</td>"));
-    expect(renderSources([s], Date.parse(s.updatedAt) + 5 * 86_400_000)).toContain("5일째 미수집");
+describe("자료 수집: 받을 때 추천 표(2026-12-08 시안)", () => {
+  const sum = (source: string, updatedAt: string, rows = 10): Summary => ({ ...s, source, label: source, rows, updatedAt });
+  it("묶음마다 한 줄(12줄), 줄마다 받기 단추에 그 묶음 단계", () => {
+    const h = renderSources([s], Date.parse("2026-11-30T03:00:00Z"));
+    expect(h.match(/<tr class/g)?.length).toBe(12);
+    expect(h).toContain('data-collect-steps="journal,trial_balance"');
+    expect(h).toContain('data-collect-steps="intranet_payments,intranet_payment_details"');
+  });
+  it("묶음 자료가 다 있고 오늘 받았으면 최신, 하나라도 없으면 받을 때", () => {
+    const t = "2026-12-08T00:30:00Z", now = Date.parse("2026-12-08T03:00:00Z");
+    const h = renderSources([sum("wehago_journal", t, 1234), sum("wehago_trial_balance", t, 66)], now);
+    const journalRow = h.split("<tr").find((r) => r.includes("분개장 · 합계잔액시산표"))!;
+    expect(journalRow).toContain("최신");
+    expect(journalRow).toContain("1,300");   // 묶음 자료 행 합
+    const planRow = h.split("<tr").find((r) => r.includes("위하고 자금계획"))!;
+    expect(planRow).toContain("받을 때");
+    expect(planRow).toContain("아직 없음");
+  });
+  it("위에 받을 때 된 수와 「받을 때 된 것 받기」·「전부 받기」", () => {
+    const h = renderSources([], Date.parse("2026-12-08T03:00:00Z"));
+    expect(h).toContain("받을 때 된 자료 12개");
+    expect(h).toContain("data-collect-due");
+    expect(h).toContain("받을 때 된 것 받기(12)");
+    expect(h).toContain("data-collect-all");
+  });
+  it("엑셀로 올린 자료처럼 확장 밖 자료는 받기 단추 없이 뒤에", () => {
+    const extra = { ...s, source: "old_csv", label: "예전 인트라넷 프로젝트(CSV)" };
+    const h = renderSources([extra], Date.parse("2026-12-08T03:00:00Z"));
+    const row = h.split("<tr").find((r) => r.includes("예전 인트라넷 프로젝트(CSV)"))!;
+    expect(row).not.toContain("data-collect-steps");
+    expect(h.indexOf("예전 인트라넷")).toBeGreaterThan(h.indexOf("거래처별초기이월"));
   });
 });
 
