@@ -2,7 +2,7 @@
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
 import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
-import { AREAS, EVENT_AREA, entryKind, forReport, nextsOf } from "./model";
+import { AREAS, EVENT_AREA, evDismissed, entryKind, forReport, nextsOf } from "./model";
 
 // ───────── 기간 ─────────
 const toDate = (s: string) => new Date(s + "T00:00:00Z");
@@ -158,7 +158,7 @@ export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: st
   // 사이트 기록: 일지로 옮긴 것(같은 기록에서 만든 일지가 있음)·「안 씀」은 빼고 그대로 더한다(두 번 세지 않게).
   const used = new Set(live(wl.entries).map((e) => e.fromEvent).filter(Boolean));
   for (const ev of wl.events ?? []) {
-    if (!inP(ev.date, start, end) || used.has(ev.id) || (wl.dismissed ?? []).includes(ev.id)) continue;
+    if (!inP(ev.date, start, end) || used.has(ev.id) || evDismissed(wl, ev.id)) continue;
     if (ev.qty) addQ(ev.qty, EVENT_AREA[ev.type], true);
     if (ev.amount != null && ev.qty) addQ({ item: `${ev.qty.item} 금액`, unit: "원", amount: ev.amount }, EVENT_AREA[ev.type], true);
   }

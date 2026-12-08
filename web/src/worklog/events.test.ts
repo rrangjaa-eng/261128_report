@@ -19,7 +19,7 @@ describe("사이트 기록 잇기(테스트 자료)", () => {
     wl = { ...wl, entries: [entryFromEvent(tr, "e1", T)] };
     expect(wl.entries[0]!.kind).toBe("정기");
     expect(candidates(wl, "2099-01-05")).toEqual([]);
-    expect(candidates({ ...addEvents(emptyWorklog(), [tr], T), dismissed: [tr.id] }, "2099-01-05")).toEqual([]);
+    expect(candidates({ ...addEvents(emptyWorklog(), [tr], T), dismissed: [tr.id] }, "2099-01-05").map((e) => e.id)).toEqual([tr.id]);   // 안 씀도 목록엔 남음(사용자 2026-12-08)
   });
   it("기한표: 지급일 넘긴 날 작성은 늦음, 같은 기한은 처음 한 것", () => {
     const late = reportPrintEvent({ at: "2099-01-07T01:00:00Z", screen: "week", payDate: "2099-01-06" });

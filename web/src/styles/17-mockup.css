@@ -175,3 +175,5 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .wl-today .wl-card-h > .wl-acts { margin-left: auto; }
 .wl-today .wl-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wl-today .wl-card .wl-list > li { padding: 2px 0; }
+.wl-today .wl-date.wl-dt { flex-basis: 7.6em; white-space: nowrap; }
+.wl-today .wl-off .wl-text { color: var(--muted); }

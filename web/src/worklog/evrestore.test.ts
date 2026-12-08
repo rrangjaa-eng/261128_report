@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { emptyWorklog, evDismissed, setEvOff, type Worklog } from "./model";
+import { addEvents, candidates, transferEvent } from "./events";
+import { mergeWorklog } from "./store";
+import { dayFlow } from "./flow";
+
+const T = "2099-01-05T01:00:00Z";
+const tr = transferEvent({ madeAt: T, payDate: "20990106", file: "x", items: [{ sig: "a", amount: 100 }] });
+
+describe("「안 씀」 하나로(사용자 2026-12-08 「안 씀을 누르면 하루 흐름과 주간, 월간에서도 다 빠지는 거」·「다음 날에는 한 일 목록에 추가할지 보이게」)", () => {
+  it("안 씀: 후보에는 그대로 남고(사용자 「후보에서도 숨기지 말고」) 하루 흐름에서 빠진다", () => {
+    const wl = setEvOff(addEvents(emptyWorklog(), [tr], T), [tr.id], true, T);
+    expect(candidates(wl, "2099-01-05", 30).map((e) => e.id)).toEqual([tr.id]);
+    expect(dayFlow(wl, null, "2099-01-05").items.some((x) => x.ev === tr.id)).toBe(false);
+    expect(evDismissed(wl, tr.id)).toBe(true);
+    expect(evDismissed(setEvOff(wl, [tr.id], false, "2099-01-05T02:00:00Z"), tr.id)).toBe(false);   // 다시 셈
+  });
+  it("예전에 뺀 것(dismissed)도 후보에 다시 뜬다(보고에서는 빠진 채)", () => {
+    const wl = { ...addEvents(emptyWorklog(), [tr], T), dismissed: [tr.id] };
+    expect(candidates(wl, "2099-01-05", 30).map((e) => e.id)).toEqual([tr.id]);
+    expect(evDismissed(wl, tr.id)).toBe(true);
+  });
+  it("합칠 때 나중 누른 것이 이긴다", () => {
+    const base = addEvents(emptyWorklog(), [tr], T);
+    const off = setEvOff(base, [tr.id], true, "2099-01-05T02:00:00Z"), on = setEvOff(base, [tr.id], false, "2099-01-05T03:00:00Z");
+    expect(evDismissed(mergeWorklog(on, off), tr.id)).toBe(false);
+  });
+});
+
+describe("업무 보고 처리량", () => {
+  it("안 씀은 처리량에서 빠지고, 되살린 안 씀도 다시 들어간다", async () => {
+    const { aggregate } = await import("./aggregate");
+    const base = addEvents(emptyWorklog(), [tr], T);
+    const site = (w: Worklog) => aggregate(w, "week", "2099-01-01", "2099-01-07").qty.reduce((a, q) => a + (q.site ?? 0), 0);
+    expect(site(setEvOff(base, [tr.id], true, T))).toBe(0);   // 안 씀이면 보고에서 빠짐
+    expect(site({ ...base, dismissed: [tr.id] })).toBe(0);
+    expect(site(setEvOff({ ...base, dismissed: [tr.id] }, [tr.id], false, T))).toBeGreaterThan(0);
+  });
+});
