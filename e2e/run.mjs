@@ -433,6 +433,17 @@ async function navChecks(page, log, vp) {
     if (await page.locator(`[data-efin="${id}"]`).count()) problems.push("완료 처리 뒤에도 단추가 남음");
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
+  // 오늘 작성분에서 하루 흐름(사용자 2026-12-08): 왼쪽 칸 작은 탭 「작성한 일지 | 하루 흐름」, 하루 흐름은 오늘 날짜 문서.
+  await step(`업무일지 · ${vp.name} · 오늘 하루 흐름 탭`, page, log, async (problems) => {
+    await go("#log/write"); await page.waitForTimeout(300);
+    const t = page.locator("[data-tview=flow]");
+    if (!(await t.count())) { problems.push("「하루 흐름」 탭 없음"); return; }
+    await t.click(); await page.waitForTimeout(300);
+    const r = await page.evaluate(() => ({ doc: !!document.querySelector(".wl-today-flow"), title: document.querySelector(".wl-today-flow")?.textContent?.includes("일일 업무 흐름"), right: !!document.querySelector(".wl-today > div:nth-child(2)")?.textContent?.trim() }));
+    if (!r.doc || !r.title || !r.right) problems.push(`하루 흐름 탭 ${JSON.stringify(r)}`);
+    await page.locator("[data-tview=list]").click(); await page.waitForTimeout(200);
+    if (await page.locator(".wl-today-flow").count()) problems.push("작성한 일지 탭으로 돌아가지 않음");
+  });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
     await go("#data/checks"); await go("#today/todo");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
