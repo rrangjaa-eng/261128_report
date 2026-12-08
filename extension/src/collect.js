@@ -10,8 +10,23 @@ const MAX_PAGES = 300;
 const SCREEN_MS = 60000;       // 새 화면: [조회] 뒤 첫 응답을 기다리는 시간
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function makeCollector({ replaceSources }) {
-  let status = { running: false, steps: [], finishedAt: "" };
+export function makeCollector({ replaceSources: save }) {
+  let status = { running: false, stopping: false, steps: [], finishedAt: "" };
+  // 수집 중단(0.11.5, 사용자 2026-12-08): 멈추면 기다리던 것은 바로 끝내고, 연 창·탭을 닫고, 받던 단계가 쓰려던 자료는 버린다.
+  // 단계마다 쓸 자료를 모아 두었다가 그 단계가 끝날 때 한꺼번에 쓴다(pending). 그래서 멈추면 끝난 단계는 새 자료, 받던 단계·남은 단계는 예전 자료 그대로.
+  let pending = null;
+  const replaceSources = async (x) => { if (pending) pending.push(x); else await save(x); };
+  const aborts = new Set();      // 멈출 때 바로 끝낼 기다림들
+  const opened = new Set();      // 이번 수집이 연 탭(멈출 때 닫음)
+  const STOP = "수집 중단";
+  const stopped = () => status.stopping;
+  async function openTab(opts) {
+    if (stopped()) throw new Error(STOP);
+    const t = await chrome.tabs.create(opts);
+    opened.add(t.id);
+    if (stopped()) { chrome.tabs.remove(t.id).catch(() => {}); throw new Error(STOP); }
+    return t;
+  }
   const listeners = new Map();   // tabId -> (msg) => void : 그 탭에서 온 captured 를 단계가 받는다
 
   const step = (label, id = "") => {
@@ -31,19 +46,25 @@ export function makeCollector({ replaceSources }) {
 
   function waitCaptured(tabId, test, ms) {
     return new Promise((resolve) => {
+      if (stopped()) return resolve(null);
       const got = [];
-      const t = setTimeout(() => { listeners.delete(tabId); resolve(null); }, ms);
+      const end = (v) => { clearTimeout(t); listeners.delete(tabId); aborts.delete(abort); resolve(v); };
+      const abort = () => end(null);
+      const t = setTimeout(abort, ms);
+      aborts.add(abort);
       listeners.set(tabId, (m) => {
         got.push(m);
-        if (test(m, got)) { clearTimeout(t); listeners.delete(tabId); resolve(got); }
+        if (test(m, got)) end(got);
       });
     });
   }
 
   function loaded(tabId, ms) {
     return new Promise((resolve) => {
+      if (stopped()) return resolve();
       const t = setTimeout(done, ms);
-      function done() { clearTimeout(t); chrome.tabs.onUpdated.removeListener(on); resolve(); }
+      aborts.add(done);
+      function done() { clearTimeout(t); aborts.delete(done); chrome.tabs.onUpdated.removeListener(on); resolve(); }
       function on(id, info) { if (id === tabId && info.status === "complete") done(); }
       chrome.tabs.onUpdated.addListener(on);
     });
@@ -74,8 +95,9 @@ export function makeCollector({ replaceSources }) {
   async function workTab(url) {
     if (workWin) { try { await chrome.windows.get(workWin); } catch { workWin = null; } }
     // 창은 빈 탭 하나로 열어 두고(화면 탭을 닫아도 창이 남게), 화면은 그 창의 새 탭(창 안에서 앞쪽)으로 연다.
+    if (stopped()) throw new Error(STOP);
     if (!workWin) workWin = (await chrome.windows.create({ url: "about:blank", focused: false, state: "normal", width: 1200, height: 860 })).id;
-    const tab = await chrome.tabs.create({ windowId: workWin, url: "about:blank", active: true });
+    const tab = await openTab({ windowId: workWin, url: "about:blank", active: true });
     collectTabs.add(tab.id);   // 화면 스크립트가 묻기 전에 표시해 둔다
     await chrome.tabs.update(tab.id, { url });
     return tab;
@@ -383,7 +405,7 @@ export function makeCollector({ replaceSources }) {
   // 인트라넷 목록: 첫 쪽부터 차례로 열어 표만 읽는다. 빈 쪽이나 앞 쪽과 같은 쪽이 나오면 끝.
   // 쪽마다 번호가 1씩 이어지는지 보고(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
   async function intranet(s, kind, source, store = source) {
-    const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+    const tab = await openTab({ url: "about:blank", active: false });
     const parts = {};
     const seen = new Set();
     let rows = 0, ended = false, last = null;
@@ -427,7 +449,7 @@ export function makeCollector({ replaceSources }) {
   // ④ 끝나면(실패해도) 연도 칸을 원래대로 돌려 둔다: 연도가 로그인에 남는 방식이면 다음 수집·본인 화면이 내년으로 열리기 때문.
   async function intranetYear(s, year, store) {
     const source = "intranet_projects", list = intranetPageUrl("project", 1, 0);
-    const tab = await chrome.tabs.create({ url: "about:blank", active: false });
+    const tab = await openTab({ url: "about:blank", active: false });
     // 0.9.3: 한 일을 차례로 적어 둔다(화면 짜임만. 자료 값은 아님). 실패하면 내년 목록 자리에 「진단」으로 남겨 까닭을 찾는다.
     const trail = [];
     const mark = (step, m, extra) => trail.push({ step, ...(m ? pageShape(m, year) : {}), ...(extra || {}) });
@@ -525,7 +547,7 @@ export function makeCollector({ replaceSources }) {
     const today = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
     const queries = pickDetails(rows, today);
     if (!rows.length) throw new Error("지급 요청 목록이 없어 상세를 읽을 수 없습니다");
-    let tab = await chrome.tabs.create({ url: "about:blank", active: false });
+    let tab = await openTab({ url: "about:blank", active: false });
     const parts = {};
     const failed = [];
     const open = async (q) => {
@@ -538,7 +560,7 @@ export function makeCollector({ replaceSources }) {
       let where = "";
       try { const u = new URL((await chrome.tabs.get(tab.id)).url || ""); where = u.host === "intranet.plant8.co.kr" ? u.pathname + u.search : u.host; } catch { /* 모름 */ }
       chrome.tabs.remove(tab.id).catch(() => {});
-      tab = await chrome.tabs.create({ url: "about:blank", active: false });
+      tab = await openTab({ url: "about:blank", active: false });
       return where;
     };
     try {
@@ -558,7 +580,7 @@ export function makeCollector({ replaceSources }) {
   }
 
   async function run(only) {
-    status = { running: true, steps: [], finishedAt: "" };
+    status = { running: true, stopping: false, steps: [], finishedAt: "" };
     const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
     const work = {
       journal: async (s, src) => { ctx.journalAt = (await journal(s, src)) || ""; },
@@ -594,15 +616,26 @@ export function makeCollector({ replaceSources }) {
       else if (c.remember) await chrome.storage.local.set({ [COMPANY_KEY]: c.remember });
     }
     for (const [s, job, needsWehago] of jobs) {
+      if (stopped()) { s.state = "멈춤"; s.note = "멈춰서 안 받음 · 예전 자료 그대로"; continue; }
       if (needsWehago && !src) { s.state = "못 함"; s.note = why; continue; }
       s.state = "받는 중";
-      try { await job(s, src); s.state = "끝"; }
-      catch (e) { s.state = "못 함"; s.note = String(e.message || e) + " · 예전 자료는 그대로 둠"; }
+      pending = [];
+      let err = null;
+      try { await job(s, src); } catch (e) { err = e; }
+      const writes = pending;
+      pending = null;
+      if (stopped()) { s.state = "멈춤"; s.note = "받던 중 멈춤 · 예전 자료 그대로"; continue; }
+      try { for (const w of writes) await save(w); } catch (e) { err ??= e; }
+      if (err) { s.state = "못 함"; s.note = String(err.message || err) + " · 예전 자료는 그대로 둠"; }
+      else s.state = "끝";
     }
     } finally {
       clearInterval(beat);
       if (workWin) { chrome.windows.remove(workWin).catch(() => {}); workWin = null; }
       collectTabs.clear();
+      for (const id of opened) chrome.tabs.remove(id).catch(() => {});
+      opened.clear();
+      pending = null;
       status.running = false;
       status.finishedAt = new Date().toISOString();
     }
@@ -614,6 +647,16 @@ export function makeCollector({ replaceSources }) {
     closing,          // 시험용
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
+    /** 수집 중단(0.11.5): 모으는 중이 아니면 false. 받던 단계가 실제로 끝나야 running 이 false 가 된다(다음 수집과 겹치지 않게). */
+    stop() {
+      if (!status.running) return false;
+      if (status.stopping) return true;
+      status.stopping = true;
+      for (const f of [...aborts]) f();
+      if (workWin) { chrome.windows.remove(workWin).catch(() => {}); workWin = null; }
+      for (const id of opened) chrome.tabs.remove(id).catch(() => {});
+      return true;
+    },
     /** only: 받을 단계 이름 목록(0.11.0 항목별 받기). 없으면 전부. 고른 것이 하나도 없으면 시작하지 않는다. */
     start(only) {
       if (status.running) return false;

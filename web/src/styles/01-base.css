@@ -61,6 +61,7 @@ td:first-child { word-break: break-all; }
 .step-label { font-weight: 600; flex: 0 0 11em; }
 .step-state { color: var(--muted); flex: 0 0 4.5em; }
 .step.못-함 .step-state { color: #a12020; font-weight: 600; }
+.step.멈춤 .step-state { color: var(--ink); font-weight: 600; }
 .step-note { color: var(--muted); flex: 1 1 200px; word-break: break-all; }
 .tools { margin-top: 8px; }
 /* 아래 도구(엑셀 올리기·백업): 같은 모양 */

@@ -4,7 +4,7 @@ import { profile, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
 import { agoKo, isStale } from "./ago";
 import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
-import { renderOverview, renderRun, renderSources, homeFigures, type RunStatus } from "./view";
+import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
@@ -487,14 +487,20 @@ async function watchRun() {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
     if (!r.ok || !r.value?.ok) { btn.disabled = false; syncSrcButtons(); return; }
     // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
-    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함") });
+    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "멈춤") });
     btn.disabled = r.value.running;
     syncSrcButtons();
     btn.textContent = r.value.running ? "수집 중…" : "자료 수집";
+    // 수집 중단(확장 0.11.5부터): 모으는 동안만 「자료 수집」 옆에. 누르면 받던 단계가 정리될 때까지 「멈추는 중…」.
+    const stop = $("collect-stop") as HTMLButtonElement;
+    stop.hidden = !r.value.running || isOlder(extVersion, "0.11.5");
+    stop.disabled = !!r.value.stopping;
+    stop.textContent = r.value.stopping ? "멈추는 중…" : "수집 중단";
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
       await showOverview();
+      if (sawRunning && stopNote(r.value.steps)) $("status").textContent = stopNote(r.value.steps);
       // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
       if (sawRunning && failsBefore) showNewProblems(failsBefore);
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
@@ -534,14 +540,14 @@ function showCollectDiff(v: unknown) {
 /** 표 안 받기 단추도 위 「자료 수집」과 같이 켜고 끈다(확장 없음·모으는 중이면 끔). */
 function syncSrcButtons() {
   const off = ($("collect") as HTMLButtonElement).disabled;
-  $("sources").querySelectorAll<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due], button[data-collect-all]").forEach((b) => { b.disabled = off; });
+  $("sources").querySelectorAll<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due]").forEach((b) => { b.disabled = off; });
 }
 let extVersion = "";
 /** only: 받을 확장 단계 이름(항목별 받기, 확장 0.11.0부터). 없으면 전부. */
 async function collect(only?: string[]) {
   const btn = $("collect") as HTMLButtonElement;
   if (only && isOlder(extVersion, "0.11.0")) {
-    $("status").textContent = `항목별 받기는 확장 0.11.0부터 됩니다(설치 ${extVersion || "확인 안 됨"}). 아래 「확장 다운로드」로 새 확장을 받아 바꾼 뒤 새로고침하세요. 「전부 받기」는 지금도 됩니다.`;
+    $("status").textContent = `항목별 받기는 확장 0.11.0부터 됩니다(설치 ${extVersion || "확인 안 됨"}). 아래 「확장 다운로드」로 새 확장을 받아 바꾼 뒤 새로고침하세요. 위 「자료 수집」(전부 받기)은 지금도 됩니다.`;
     return;
   }
   if (only && !only.length) return;
@@ -606,9 +612,9 @@ async function start() {
     collect: () => { ($("collect") as HTMLButtonElement).click(); },
     upload: async (files) => { const lines = await uploadFiles(files, store); showOverview(extensionReady); return lines; },
   });
-  // 수집 자료 표(2026-12-08): 줄 「받기」 = 그 묶음만, 「받을 때 된 것 받기」 = 받을 때 된 묶음만, 「전부 받기」 = 위 「자료 수집」과 같음.
+  // 수집 자료 표(2026-12-08): 줄 「받기」 = 그 묶음만, 「받을 때 된 것 받기」 = 받을 때 된 묶음만, 매일·매주·매달 묶음 = 그 주기까지(전부는 위 「자료 수집」).
   $("sources").addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due], button[data-collect-all]");
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-collect-steps], button[data-collect-due]");
     if (!b || b.disabled) return;
     const steps = b.dataset.collectSteps ?? b.dataset.collectDue;
     void collect(steps === undefined ? undefined : steps.split(",").filter(Boolean));
@@ -649,6 +655,11 @@ async function start() {
   $("status").textContent = "오류 있는 것부터 보입니다"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
   if (!(await showOverview())) return;
   $("collect").addEventListener("click", () => { void collect(); });
+  $("collect-stop").addEventListener("click", () => {
+    const b = $("collect-stop") as HTMLButtonElement;
+    b.disabled = true; b.textContent = "멈추는 중…";
+    void ask({ type: "stop" });
+  });
   showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));
   watchRun();   // 이미 모으는 중이면 이어서 보여 준다
 }
