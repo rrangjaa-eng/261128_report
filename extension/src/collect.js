@@ -218,7 +218,7 @@ export function makeCollector({ replaceSources }) {
     if (!last.size) {
       // 예전 조각은 두고 진단만 바꾼다.
       const all = (await chrome.storage.local.get("captures")).captures || {};
-      const old = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { rows: p.rows || [], info: p.info }]));
+      const old = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
       await replaceSources({ wehago_opening_trade: { ...old, 진단: { rows: [], info: diag } } });
       return `계정별 거래처 값 못 받음(${detail?.why || "응답 없음"})`;
     }
@@ -279,7 +279,7 @@ export function makeCollector({ replaceSources }) {
         // 예전 작년 조각은 그 해가 끝난 뒤 받았고(연말 전 처분 전 자료가 아님) 해 확인을 통과한 것만 남긴다.
         const prev = old[`year=${year}`];
         const keep = prev && String(prev.info?.받은시각 || prev.at || "").slice(0, 4) > String(year) && !closeYearMismatch(year, prev.rows || []) ? prev : null;
-        if (keep) parts[`year=${year}`] = { rows: keep.rows || [], info: keep.info };
+        if (keep) parts[`year=${year}`] = { at: keep.at, rows: keep.rows || [], info: keep.info };
         bits.push(`${year}년 못 받음(${msg})${keep ? " · 예전 것 그대로" : ""}`);
       };
       if (!url) { fail("열린 위하고 회계 화면 주소를 읽지 못했습니다"); continue; }
@@ -486,7 +486,7 @@ export function makeCollector({ replaceSources }) {
         const all = (await chrome.storage.local.get("captures")).captures || {};
         const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
         const old = all[store]?.parts || {};
-        const keep = sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { rows: p.rows || [], info: p.info }]));
+        const keep = sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
         await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
       } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
       throw e;

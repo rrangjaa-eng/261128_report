@@ -47,13 +47,13 @@ describe("결산 화면 모으기", () => {
   });
 
   it("작년 것만 못 받으면 예전 작년 조각은 그대로", async () => {
-    const keep = { rows: [{ nm_sq: "옛것", da_tdatey: "20270320" }], info: { 기준연도: "2026", 받은시각: "2027-01-20T00:00:00Z" } };
+    const keep = { at: "2027-01-20T00:00:00Z", rows: [{ nm_sq: "옛것", da_tdatey: "20270320" }], info: { 기준연도: "2026", 받은시각: "2027-01-20T00:00:00Z" } };
     const { col, saved } = setup({ old: { "year=2026": keep }, reply: (y) => (y === 2027 ? [{ nm_sq: "x", mn_cal: 1, da_tdatey: "" }] : null) });
     const s = { note: "" };
     const job = col.closing(s, { url: FROM }, "surplus");
     await vi.advanceTimersByTimeAsync(130000);
     await job;
-    expect(saved[0].wehago_surplus["year=2026"]).toEqual(keep);
+    expect(saved[0].wehago_surplus["year=2026"]).toEqual(keep);   // 받은 때(at)도 예전 그대로(수집 추천이 새로 받은 것으로 보지 않게)
     expect(s.note).toContain("예전 것 그대로");
   });
 

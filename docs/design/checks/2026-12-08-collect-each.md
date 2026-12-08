@@ -16,3 +16,4 @@
 - [x] 휴대폰(600px 이하): 머리줄·주기·행 칸 숨기고 이름 아래 한 줄(받을 때/최신 · 주기 · 마지막). 근거: 3-실제-phone 사진, e2e.
 - [x] 색·글꼴 새로 없음(변수만). styles.standard.test 통과.
 - [x] typecheck·test·build·e2e 통과.
+- [x] 코드 검토 지적 고침: ①작년 분개장 묶음이 보관본을 다시 쓴 날도 받은 것으로(by newest) ②못 받은 날 「진단」 조각·남긴 예전 조각이 받은 때를 새로 하지 않게(profile.ts, 확장 replaceSources 가 넘긴 at 지킴) ③매주도 서울 날짜 0시부터 받을 때(「오늘」인데 최신으로 보이던 것). 해마다 4월 한 번은 승인된 추천표대로 두고 RULES 글을 맞춤. 근거: collectPlan.test.ts·profile.test.ts·closing-run.test.js(고치기 전 실패 확인).

@@ -16,6 +16,8 @@ export interface CollectGroup {
   every: Every;
   /** 화면의 「받는 주기」 글자. */
   everyLabel: string;
+  /** "newest": 첫 자료만 꼭 있어야 하고, 받은 때는 있는 자료 중 가장 최근(작년 분개장: 시산표가 그대로면 분개장은 다시 받지 않으므로). 없으면 가장 오래된 것. */
+  by?: "newest";
 }
 
 export const COLLECT_GROUPS: CollectGroup[] = [
@@ -29,12 +31,12 @@ export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "loans", label: "위하고 차입금현황", sub: "", steps: ["loans"], sources: ["wehago_loans"], every: "month", everyLabel: "매달" },
   { key: "fixed", label: "위하고 고정자산관리대장", sub: "", steps: ["fixed_assets"], sources: ["wehago_fixed_assets"], every: "month", everyLabel: "매달" },
   { key: "close", label: "위하고 재무상태표 · 이익잉여금처분계산서", sub: "올해·작년", steps: ["close_bs", "close_surplus"], sources: ["wehago_bs", "wehago_surplus"], every: "month", everyLabel: "매달" },
-  { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "작년 시산표가 그대로면 다시 받지 않음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월" },
+  { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "작년 시산표가 그대로면 다시 받지 않음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월", by: "newest" },
   { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 거래처 값 포함", steps: ["opening"], sources: ["wehago_opening", "wehago_opening_trade"], every: "year", everyLabel: "해마다 1~3월" },
 ];
 
 export interface CollectPlanRow extends CollectGroup {
-  /** 묶음 안 자료 중 가장 오래 전에 받은 시각(ISO). 하나라도 없으면 빈칸. */
+  /** 묶음 안 자료 중 가장 오래 전에 받은 시각(ISO, by "newest" 면 가장 최근). 없으면 빈칸. */
   last: string;
   due: boolean;
   /** 다음 받을 날(서울 YYYY-MM-DD). 받을 때면 오늘. */
@@ -60,8 +62,8 @@ function dueOf(every: Every, lastT: number, now: number): { due: boolean; next: 
     const y = +lastDay.slice(0, 4), m = +lastDay.slice(5, 7);
     next = m <= 3 ? firstOfNextMonth(lastDay) : `${y + 1}-01-01`;
   }
-  // 「다음 받을 날」 0시가 되면 받을 때. 주는 받은 시각부터 꼭 7일.
-  const due = every === "week" ? now >= lastT + 7 * DAY : today >= next;
+  // 「다음 받을 날」(서울) 0시가 되면 받을 때.
+  const due = today >= next;
   return { due, next };
 }
 
@@ -70,8 +72,10 @@ export function collectPlan(lastBySource: Record<string, string | undefined>, no
   const t = now.getTime(), today = seoulDay(t);
   return COLLECT_GROUPS.map((g) => {
     const times = g.sources.map((s) => lastBySource[s]).map((v) => (v ? Date.parse(v) : NaN));
-    if (times.some((x) => Number.isNaN(x))) return { ...g, last: "", due: true, next: today };
-    const i = times.indexOf(Math.min(...times));
+    const newest = g.by === "newest";
+    if (newest ? Number.isNaN(times[0]!) : times.some((x) => Number.isNaN(x))) return { ...g, last: "", due: true, next: today };
+    const have = times.filter((x) => !Number.isNaN(x));
+    const i = times.indexOf(newest ? Math.max(...have) : Math.min(...have));
     const { due, next } = dueOf(g.every, times[i]!, t);
     return { ...g, last: lastBySource[g.sources[i]!]!, due, next: due ? today : next };
   });

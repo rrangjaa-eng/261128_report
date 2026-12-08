@@ -47,7 +47,8 @@ export function profile(captures: Record<string, Capture>): Summary[] {
       const ds = rows.map((r) => isoDate(r[dateCol.name])).filter((d): d is string => !!d).sort();
       if (ds.length) dateRange = { column: dateCol.name, from: ds[0]!, to: ds[ds.length - 1]! };
     }
-    const updatedAt = parts.map((p) => p.at).sort().at(-1) ?? "";
+    // 「진단」 조각(못 받은 까닭)은 받은 자료가 아니므로 마지막으로 모은 때에 넣지 않는다(수집 추천이 못 받은 것을 최신으로 보지 않게).
+    const updatedAt = Object.entries(c.parts).filter(([k]) => k !== "진단").map(([, p]) => p.at).sort().at(-1) ?? "";
     return { source, label: c.label, rows: rows.length, parts: parts.length, updatedAt, dateRange, columns };
   });
 }
