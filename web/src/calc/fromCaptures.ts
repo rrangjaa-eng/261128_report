@@ -78,6 +78,25 @@ function dedupeOnce(c: Captures, s: string, keyOf: (r: RawRow, part: string) => 
   return r;
 }
 
+// 신용카드 조각: 카드사 목록 + 엑셀로 올린 자료(확장 0.10.3, 조각 info.자료 = "엑셀", 사용자 2026-12-08 롯데카드).
+// 카드사 목록에 이미 있는 사용(카드·사용일·가맹점·금액이 같음)은 엑셀 쪽을 뺀다(같은 사용을 두 번 세지 않게). 같은 것이 엑셀에 더 많으면 남는 만큼만 둔다.
+// bad: 엑셀 표시가 없는 조각에 카드사 목록(ty_trade 15)이 아닌 줄이 있음. 받은 자료가 같으면 한 번만 계산한다.
+const cardMemo = new WeakMap<object, { rows: RawRow[]; dropped: number; bad: boolean }>();
+const cardUseKey = (r: RawRow) => [r.cd_ctrade, r.da_sbook, r.nm_trade, r.mn_total].map((v) => String(v ?? "")).join("|");
+function cardRowsOf(src: NonNullable<Captures[string]>): { rows: RawRow[]; dropped: number; bad: boolean } {
+  let r = cardMemo.get(src);
+  if (r) return r;
+  const ps = Object.entries(src.parts).map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[], excel: p.info?.자료 === "엑셀" }));
+  const main = dedupeAcrossParts(ps.filter((p) => !p.excel), rowKey);
+  const excel = dedupeAcrossParts(ps.filter((p) => p.excel), rowKey);
+  const seen = new Map<string, number>();
+  for (const x of main.rows) seen.set(cardUseKey(x), (seen.get(cardUseKey(x)) ?? 0) + 1);
+  const extra = excel.rows.filter((x) => { const k = cardUseKey(x), n = seen.get(k) ?? 0; if (n > 0) seen.set(k, n - 1); return n === 0; });
+  r = { rows: Object.freeze([...main.rows, ...extra]) as RawRow[], dropped: main.dropped + excel.dropped, bad: main.rows.some((x) => x.ty_trade !== undefined && String(x.ty_trade) !== "15") };
+  cardMemo.set(src, r);
+  return r;
+}
+
 /** fixes = 본인이 점검에서 직접 정한 것(calc/fixes.ts). 프로젝트 잇기와 지급요청일은 여기서 줄에 반영한다. */
 // 같은 자료·같은 내용의 직접 정한 값이면 한 번만 읽고 함께 쓴다(2026-12-04 되풀이 계산 고침: 한 화면에 8번 읽던 것).
 // 직접 정한 값은 다시 읽으면 내용이 같아도 새 객체라 내용(글)으로 견준다. 고칠 때마다 쌓이지 않게 자료마다 4개까지만 둔다.
@@ -145,8 +164,9 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     if (g) gaps.push({ label: c[s]!.label, ...g });
   }
   // 신용카드: 카드사 목록(줄의 조회 조건 값 ty_trade 15)만 쓴다. 다른 조건 목록(국세청 등)이 섞였으면 통째로 쓰지 않는다 — 전표상태가 장부와 달라 확정 대기·카드 대금이 틀린다(2026-12-08 실제).
-  const cardAll = c.wehago_card ? once("wehago_card", rowKey) : null;
-  const cardBad = !!cardAll?.some((r) => r.ty_trade !== undefined && String(r.ty_trade) !== "15");
+  const card = c.wehago_card ? cardRowsOf(c.wehago_card) : null;
+  if (card?.dropped) overlap.push({ source: "wehago_card", label: c.wehago_card!.label, dropped: card.dropped });
+  const cardAll = card?.rows ?? null, cardBad = !!card?.bad;
   const pay = fixPaymentDates(payRaw.map(paymentRow), fixes?.payDates);
   return {
     journalRows, opening, trial, counts,

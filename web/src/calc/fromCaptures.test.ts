@@ -132,3 +132,25 @@ describe("신용카드 목록은 카드사 목록(ty_trade 15)일 때만 쓴다(
     expect(e.cardNotCompany).toBe(true);
   });
 });
+
+describe("엑셀로 올린 카드 자료(확장 0.10.3)는 카드사 목록과 함께 쓴다", () => {
+  const row = (sq: string, trade: unknown, amt = 1000, day = "20261102") => ({ da_sbook: day, sq_sbook: sq, cd_ctrade: "0000000963", nm_trade: "가맹점", ty_jungstat: 1, mn_total: amt, ty_trade: trade });
+  const of = (main: Record<string, unknown>[], excel: Record<string, unknown>[], info: Record<string, string | number> = { 자료: "엑셀" }): Captures => ({ wehago_card: { label: "위하고 신용카드(카드사 매입)", parts: {
+    "dt_from=20260101&dt_to=20261231": { at: "2026-12-08T01:00:00Z", rows: main, info: { 자료: "카드사" } },
+    "dt_from=20260101&dt_to=20261231&자료=엑셀": { at: "2026-12-08T01:00:10Z", rows: excel, info },
+  } } });
+  it("엑셀 조각의 줄은 조회 조건 값이 달라도 쓴다", () => {
+    const e = inputsFromCaptures(of([row("1", 15)], [row("9", 7, 2000)]));
+    expect(e.cardRows).toHaveLength(2);
+    expect(e.cardNotCompany).toBeFalsy();
+  });
+  it("카드사 목록에 이미 있는 사용(카드·사용일·가맹점·금액이 같음)은 엑셀 쪽을 뺀다. 같은 것이 엑셀에 더 많으면 남는 만큼만", () => {
+    const e = inputsFromCaptures(of([row("1", 15)], [row("9", 7), row("10", 7), row("11", 7, 3000)]));
+    expect(e.cardRows!.map((r) => r.sq_sbook)).toEqual(["1", "10", "11"]);
+  });
+  it("엑셀 표시가 없는 조각에 다른 조건 줄이 있으면 통째로 쓰지 않는다", () => {
+    const e = inputsFromCaptures(of([row("1", 15)], [row("9", 6)], {}));
+    expect(e.cardRows).toBeNull();
+    expect(e.cardNotCompany).toBe(true);
+  });
+});
