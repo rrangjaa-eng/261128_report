@@ -157,3 +157,17 @@
   .payout .payout-table th.n { min-width: 0; }
 }
 
+/* 건별 추정 원인(사용자 2026-12-08): 차이 줄 바로 아래 늘 보임. 한 원인 = 한 줄(이름 · 영향 금액 · 까닭), 근거는 펼침. */
+.gap-clues { list-style: none; margin: 2px 0 4px; padding: 0; }
+.gap-clues .clue { font-size: 13px; line-height: 1.6; color: var(--ink); }
+.gap-clues .clue > details > summary, .gap-clues .clue-plain { cursor: pointer; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gap-clues .clue-plain { cursor: default; }
+.gap-clues .clue-amt { font-variant-numeric: tabular-nums; }
+.gap-clues .clue-side { color: var(--faint); font-size: 12px; }
+.gap-clues .clue-text { color: var(--muted); margin-left: 6px; }
+.gap-clues .clue-ev { color: var(--muted); text-decoration: underline; margin-left: 4px; }
+.gap-clues .clue-tb { max-width: 56em; margin: 4px 0 8px; }
+.clue-more > summary, .gap-calc > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+tr.clue-zero td { color: var(--faint); }
+/* 원인 줄이 nowrap 이라 칸을 늘리지 않게: 칸 너비는 표에 맡기고 줄은 말줄임 */
+.ft tr.gap-sub > td { max-width: 0; }
