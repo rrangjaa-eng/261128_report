@@ -1,0 +1,102 @@
+import { describe, it, expect } from "vitest";
+import { gapClues, CLUE_RULES, fitsPay, type ClueInput, type ClueRow, type CluePay } from "./gapclues";
+import type { JournalLine } from "./journal";
+
+let n = 0;
+/** 가짜 분개장 줄. kind: rev(매출 40100) · cost(원가 45100) · sga(판관비 81100). */
+const L = (o: { kind: "rev" | "cost" | "sga"; amt: number; code?: string | null; trade?: string; date?: string; voucher?: string; acc?: string }): JournalLine => {
+  const acc = o.kind === "rev" ? "40100" : o.kind === "cost" ? "45100" : "81100";
+  const rev = o.kind === "rev";
+  return { date: o.date ?? "20261010", voucher: o.voucher ?? `v${++n}`, seq: String(++n), account: acc, accountName: o.acc ?? (rev ? "매출" : o.kind === "cost" ? "행사소품비(도)" : "여비교통비_주차비(판)"),
+    debit: rev ? (o.amt < 0 ? -o.amt : 0) : o.amt, credit: rev ? (o.amt > 0 ? o.amt : 0) : 0, tradeCode: o.trade ?? "00100", tradeName: `가상거래처${o.trade ?? "00100"}`, remark: "",
+    project: o.code ? `[1][${o.code}] 가상` : "", projectCode: o.code === undefined ? "A" : o.code, wehagoProject: null, dept: "", deptCode: null, deptName: "" };
+};
+const row = (o: Partial<ClueRow> = {}): ClueRow => ({ code: "A", quote: 10_000_000, budget: 7_000_000, revenue: 10_000_000, cost: 7_000_000, diff: 0, parts: [], event: "20261001", costScope: true, ...o });
+const pay = (o: Partial<CluePay> & { id: string; amount: number }): CluePay => ({ code: "A", trade: "00100", partner: "가상거래처", status: "matched", ...o });
+const run = (r: ClueRow, lines: JournalLine[], pays: CluePay[] = [], o: Partial<ClueInput> = {}) =>
+  gapClues({ asOf: "20261208", rows: [r], quoteOf: new Map([["A", r.quote]]), revOf: new Map([["A", r.revenue]]), lines, pays, linked: new Set(), ...o }).get("A")!;
+const rules = (cs: ReturnType<typeof run>) => cs.map((c) => c.rule);
+
+describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () => {
+  it("원인 종류 목록은 이름이 겹치지 않는다", () => {
+    expect(new Set(CLUE_RULES.map((r) => r.key)).size).toBe(CLUE_RULES.length);
+    expect(new Set(CLUE_RULES.map((r) => r.name)).size).toBe(CLUE_RULES.length);
+  });
+  it("요청과 장부 금액이 같은 건: 같음·÷1.1·원천세 뗀 금액", () => {
+    expect(fitsPay(1_000_000, 1_100_000)).toBe(true);
+    expect(fitsPay(1_000_000, 967_000)).toBe(true);
+    expect(fitsPay(1_000_000, 900_000)).toBe(false);
+  });
+  it("매출 계산서 없음: 행사일이 지났으면 발행 누락", () => {
+    const c = run(row({ revenue: 0 }), []);
+    expect(c[0]!.rule).toBe("rev_none");
+    expect(c[0]!.text).toContain("행사일(10/01)이 지났는데");
+  });
+  it("장부 매출 = 견적 ÷ 1.1 → 견적을 부가세 포함으로 적음", () => {
+    expect(rules(run(row({ quote: 11_000_000, revenue: 10_000_000 }), [L({ kind: "rev", amt: 10_000_000 })]))).toContain("rev_vat");
+  });
+  it("일부만 발행 + 같은 거래처의 코드 없는 계산서", () => {
+    const cs = run(row({ revenue: 6_000_000 }), [L({ kind: "rev", amt: 6_000_000 }), L({ kind: "rev", amt: 4_000_000, code: null })]);
+    expect(rules(cs)).toEqual(expect.arrayContaining(["rev_partial", "rev_nocode"]));
+    expect(cs.find((c) => c.rule === "rev_nocode")!.lines[0]!.project).toBe("코드 없음");
+  });
+  it("견적보다 더 발행: 한 장이 다른 프로젝트 견적과 같고 그 프로젝트 매출이 모자람", () => {
+    const cs = run(row({ revenue: 13_000_000 }), [L({ kind: "rev", amt: 10_000_000 }), L({ kind: "rev", amt: 3_000_000 })], [],
+      { quoteOf: new Map([["A", 10_000_000], ["B", 3_000_000]]), revOf: new Map([["A", 13_000_000], ["B", 0]]) });
+    expect(rules(cs)).toEqual(expect.arrayContaining(["rev_over", "rev_other_quote"]));
+    expect(cs.find((c) => c.rule === "rev_other_quote")!.text).toContain("[B]");
+  });
+  it("계산서가 견적보다 더 발행된 다른 프로젝트 코드로 들어감", () => {
+    const cs = run(row({ revenue: 6_000_000 }), [L({ kind: "rev", amt: 6_000_000 }), L({ kind: "rev", amt: 4_000_000, code: "B" })], [],
+      { quoteOf: new Map([["A", 10_000_000], ["B", 1_000_000]]), revOf: new Map([["A", 6_000_000], ["B", 5_000_000]]) });
+    expect(rules(cs)).toContain("rev_othercode");
+  });
+  it("계산서 중복·매출 취소", () => {
+    const cs = run(row({ revenue: 10_000_000, quote: 10_000_000 }), [L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: 5_000_000 }), L({ kind: "rev", amt: -1_000_000 }), L({ kind: "rev", amt: 1_000_000 })]);
+    expect(rules(cs)).toEqual(expect.arrayContaining(["rev_dup", "rev_cancel"]));
+  });
+  it("이 프로젝트 요청이 장부에서는 다른 프로젝트 코드로 입력됨(약 40만원)", () => {
+    const cs = run(row({ cost: 6_600_000 }), [L({ kind: "cost", amt: 400_000, code: "B", trade: "00200" })], [pay({ id: "pay:7", amount: 440_000, trade: "00200", status: "stale", partner: "가상협력사" })]);
+    const c = cs.find((x) => x.rule === "req_elsewhere")!;
+    expect(c.text).toContain("#7");
+    expect(c.text).toContain("[B]");
+    expect(c.amount).toBe(400_000);
+  });
+  it("이 코드 원가 줄이 다른 프로젝트 요청 건", () => {
+    const l = L({ kind: "cost", amt: 500_000, trade: "00300" });
+    const cs = run(row({ cost: 7_500_000 }), [l], [pay({ id: "pay:8", code: "B", amount: 550_000, trade: "00300", status: "pending" })]);
+    expect(rules(cs)).toContain("cost_other_req");
+    expect(rules(cs)).not.toContain("cost_unreq");   // 같은 줄은 한 단서에서만
+  });
+  it("여러 요청을 한 번에 지급·요청과 금액이 조금 다름", () => {
+    const a = L({ kind: "cost", amt: 300_000, trade: "00400" }), b = L({ kind: "cost", amt: 95_000, trade: "00500" });
+    const cs = run(row({ cost: 7_395_000 }), [a, b], [pay({ id: "pay:1", amount: 110_000, trade: "00400", status: "pending" }), pay({ id: "pay:2", amount: 220_000, trade: "00400", status: "pending" }),
+      pay({ id: "pay:3", amount: 100_000, trade: "00500", status: "pending" })]);
+    expect(rules(cs)).toEqual(expect.arrayContaining(["req_bundle", "req_amount_off"]));
+  });
+  it("판관비 계정으로 입력·같은 전표에 코드 빠진 줄·원가 중복", () => {
+    const cs = run(row({ cost: 8_000_000 }), [L({ kind: "sga", amt: 120_000 }), L({ kind: "cost", amt: 50_000, voucher: "X" }), L({ kind: "cost", amt: 30_000, voucher: "X", code: null }),
+      L({ kind: "cost", amt: 70_000 }), L({ kind: "cost", amt: 70_000 })]);
+    expect(rules(cs)).toEqual(expect.arrayContaining(["cost_sga", "voucher_nocode", "cost_dup", "cost_unreq"]));
+  });
+  it("원가가 적을 때: 카드 부가세 몫·아직 요청 안 함·승인 전 요청", () => {
+    const cs = run(row({ cost: 4_000_000 }), [], [pay({ id: "pay:4", amount: 1_100_000, partner: "법인카드(가상)", status: "matched" }), pay({ id: "pay:5", amount: 2_200_000, status: "pending" })]);
+    expect(rules(cs)).toEqual(expect.arrayContaining(["card_vat", "req_not_yet", "req_pending"]));
+    expect(cs.find((c) => c.rule === "req_not_yet")!.amount).toBe(4_000_000);
+  });
+  it("남은 원가 차이와 같은 금액 줄이 다른 곳에 하나", () => {
+    const cs = run(row({ cost: 6_600_000, parts: [{ key: "cost_less", amount: 400_000 }] }), [L({ kind: "cost", amt: 400_000, code: null, trade: "00900" })]);
+    expect(rules(cs)).toContain("same_amount");
+  });
+  it("오늘 뒤 날짜 전표", () => {
+    expect(rules(run(row(), [L({ kind: "cost", amt: 10_000, date: "20261231" })]))).toContain("future_date");
+  });
+  it("팀장 승인 전 프로젝트는 원가 쪽을 짚지 않는다(사용자 2026-12-04)", () => {
+    const cs = run(row({ costScope: false, cost: 9_000_000 }), [L({ kind: "cost", amt: 2_000_000 }), L({ kind: "sga", amt: 100_000 })]);
+    expect(cs.some((c) => CLUE_RULES.find((r) => r.key === c.rule)!.side === "원가")).toBe(false);
+  });
+  it("영향 금액이 큰 순", () => {
+    const cs = run(row({ revenue: 0, cost: 8_000_000 }), [L({ kind: "sga", amt: 120_000 }), L({ kind: "cost", amt: 1_000_000 })]);
+    expect(cs.map((c) => c.amount)).toEqual([...cs.map((c) => c.amount)].sort((a, b) => b - a));
+  });
+});
