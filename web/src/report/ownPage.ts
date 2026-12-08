@@ -133,11 +133,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       { title: "입금·출금", start: "#r-inout" }, { title: "비용 계정별", start: "#r-cost" }, { title: "거래처별", start: "#r-cost + details" },
       { title: "입력 지연", start: "#r-o-lag" }, { title: "손익분기", start: "#r-o-bep" }]);
     secTabs(el.querySelector<HTMLElement>('#r-o-proj [data-pyear-pane="cur"]'), "own-proj", [
-      { title: "프로젝트 표", start: "*" }, { title: "이익 차이", start: "#r-gap" }, { title: "차이 사유", start: "#r-gap ~ h3" },
+      { title: "프로젝트 표", start: "*" }, { title: "이익 차이", start: "#r-gap" }, { title: "원인 종류", start: "#r-gap-clues" }, { title: "차이 사유", start: "#r-gap-rows" },
       { title: "진행 단계", start: "#r-o-stage" }, { title: "수주 잔고", start: "#r-o-backlog" }]);
     // 화면에 안 들어가는 긴 표는 화면 높이에 맞춘 쪽으로(2026-12-02 실제 자료 전수 조사: 계산서 낼 것·입금·출금·비용 계정별·거래처별·입금 예정이 화면 안에서 다시 스크롤됨).
     el.querySelectorAll<HTMLTableElement>("#r-o-backlog > table, #r-o-backlog > .tw > table, #r-o-sales .stab-body > table, #r-cost > table, #r-o-sales .two table, #r-o-in > table").forEach((t) => pageTable(t));
     pageTable(el.querySelector<HTMLTableElement>("#r-o-week0 table"), 15, { key: "week0" });
+    pageTable(el.querySelector<HTMLTableElement>("#r-gap-kinds table"), 12);   // 원인 종류 24줄: 쪽으로
     // 자금 「자세히」: 펼치면 3,700px 넘게 길어졌다 → 작은 탭으로 나누고 긴 표는 쪽으로(2026-12-02 점검 5).
     secTabs(el.querySelector<HTMLElement>("#r-o-cash-more > .cash-more-b"), "own-cash-more", [
       { title: "가장 적은 날", start: "*" }, { title: "이번 금요일 출금", start: "#r-pay-h" }, { title: "계획에 없는 요청", start: "#r-req" },

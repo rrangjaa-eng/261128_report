@@ -1,7 +1,7 @@
 // 보고 화면 다섯 개의 HTML. 모두 ReportModel 하나만 받아 그린다(가짜든 실제든).
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import { termShow } from "../termShow";
-import type { ClientRow, PrevYearProject, ReportModel } from "./model";
+import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
 import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, shownProjects, sum } from "./derive";
 import { chkRef, day, esc, md, month, pct, ratio, won } from "./format";
 
@@ -9,6 +9,7 @@ import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
 import { CAT_HOW, eventsText, expectedByCat, monthCell, payoutsOf, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
 import { TODO_LABEL } from "./checkActs";
+import { CLUE_RULES } from "../calc/gapclues";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 // ───────── 본인 확인표: 모든 숫자 + 근거 전표 + 조언 ─────────
@@ -109,6 +110,21 @@ ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], u
 
 /** 이익 ÷ 기준(매출·견적)을 % 글자로. pct 는 % 단위 숫자를 받는다(0.168 을 넘기면 「0.2%」로 100배 작게 나오던 오류, 2026-12-02). */
 export const gapRate = (p: number, base: number): string => (base ? pct((p / base) * 100) : "–");
+const CLUE = new Map(CLUE_RULES.map((c) => [c.key, c]));
+/** 건별 추정 원인(calc/gapclues.ts, 사용자 2026-12-08): 앞 3개는 늘 보이고 나머지는 「다른 추정」으로 접는다. 원인마다 근거(장부 줄·요청)를 펼쳐 본다. */
+export function clueList(cs: ProfitGapRow["clues"], show = 3): string {
+  if (!cs.length) return "";
+  const one = (c: (typeof cs)[number]) => {
+    const r = CLUE.get(c.rule);
+    const ev = [...c.lines.map((l) => `<tr><td>${md(l.date)}</td><td>${esc(l.project)}</td><td class="c-name">${esc(l.account)}<span class="sub">${esc(l.trade)}</span></td><td class="n">${won(l.amount)}</td></tr>`),
+      ...c.reqs.map((q) => `<tr><td>요청 ${esc(q.id.replace(/^pay:/, "#"))}</td><td></td><td class="c-name">${esc(q.partner)}</td><td class="n">${won(q.amount)}</td></tr>`)];
+    const head = `<b>${esc(r?.name ?? c.rule)}</b> <span class="clue-amt">${won(c.amount)}</span> <span class="clue-side">${esc(r?.side ?? "")}</span><span class="clue-text">${esc(c.text)}</span>`;
+    return `<li class="clue">${ev.length ? `<details><summary>${head} <span class="clue-ev">근거 ${ev.length}</span></summary><table class="ev clue-tb"><thead><tr><th>일자·번호</th><th>프로젝트</th><th>계정 · 거래처</th><th class="n">금액(원)</th></tr></thead><tbody>${ev.join("")}</tbody></table></details>` : `<div class="clue-plain">${head}</div>`}</li>`;
+  };
+  const a = cs.slice(0, show), b = cs.slice(show);
+  return `<ol class="gap-clues">${a.map(one).join("")}</ol>${b.length ? `<details class="clue-more"><summary>다른 추정 ${b.length}개</summary><ol class="gap-clues">${b.map(one).join("")}</ol></details>` : ""}`;
+}
+
 /** 프로젝트 이익 차이(인트라넷 ↔ 장부) 원인별(예전 CEO_REPORT 경영관리 칸을 따름). 장부가 기준, 인트라넷 이익은 대어 보는 값만.
  *  수익 금액 차이 = 장부 이익 − 인트라넷 이익. 원인별 금액을 더하면 그 차이와 같고, 펼치면 인트라넷 이익 ± 원인 = 장부 이익으로 보인다. */
 function gapOwn(m: ReportModel): string {
@@ -121,6 +137,7 @@ function gapOwn(m: ReportModel): string {
   const ex = g.excluded;
   const fixKeys = new Set(g.summary.filter((c) => c.stays === "수정하면 없어짐").map((c) => c.key));
   const fixN = diffRows.filter((r) => r.parts.some((p) => fixKeys.has(p.key))).length;
+  const clueN = CLUE_RULES.map((c) => { const hit = diffRows.filter((r) => r.clues.some((x) => x.rule === c.key)); return { key: c.key, name: c.name, n: hit.length, amount: hit.reduce((a, r) => a + r.clues.filter((x) => x.rule === c.key).reduce((b, x) => b + x.amount, 0), 0) }; }).filter((c) => c.n).sort((a, b) => b.n - a.n);
   const bridge = (r: (typeof g.rows)[number]) => `<table class="ev gap-bridge"><tbody>
 <tr><td>인트라넷 이익 <span class="sub">견적 ${won(r.quote)} − 실행가 ${won(r.budget)}</span></td><td class="n">${won(r.iProfit)}</td></tr>
 ${[...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((p) => `<tr><td>${p.amount > 0 ? "더함" : "제외"} · ${esc(p.name)}</td><td class="n">${sg(p.amount)}</td></tr>`).join("")}
@@ -133,13 +150,15 @@ ${[...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((p) =
 <details class="how"><summary>계산 방법</summary><p class="meta">기준은 장부입니다. 인트라넷 이익(견적금액, 없으면 사전견적 − 실행가)은 대어 보는 값으로만 쓰고 보고 숫자에는 반영하지 않습니다. 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(해를 넘긴 것은 작년분 포함). 수익 금액 차이 = 장부 이익 − 인트라넷 이익(+면 장부 이익이 더 큼). 이 차이를 원인별로 나누며 더하면 원 단위로 같습니다. 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만, 부가세를 뺀(÷1.1) 금액으로 원가 차이가 남는 만큼만 반영합니다. 한 프로젝트에 원인이 여럿이면 금액을 나눠 반영해 프로젝트 수는 겹칩니다. 수익률 = 이익 ÷ 견적(인트라넷) 또는 장부 매출(장부).</p></details>
 ${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c) => `<tr><td>${c.stays === "수정하면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${sg(c.amount)}</td></tr>`),
   `<tr><th>합계 = 장부 이익 ${won(sB)} − 인트라넷 이익 ${won(sI)}</th><td class="n">${diffRows.length}</td><td class="n">${sg(sB - sI)}</td></tr>`)}
-${diffRows.length ? `<h3>프로젝트별 수익 금액 차이와 사유</h3>
-${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k: "fix", label: "수정하면 없어짐", n: fixN }, ...g.summary.map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length })).sort((a, b) => b.n - a.n)].filter((c) => c.k === "all" || c.n), chipMax: 4, moreLabel: "기타 사유", find: "이름·코드·사유", limit: 30, stack: true },
+${clueN.length ? `<h3 id="r-gap-clues">건별로 짚은 원인 종류</h3>
+<div id="r-gap-kinds">${table(["구분", "원인", "무엇을 보고 짚나", "프로젝트|n", "영향 금액|n"], CLUE_RULES.map((c) => { const x = clueN.find((y) => y.key === c.key); return `<tr${x ? "" : ` class="clue-zero"`}><td>${esc(c.side)}</td><td>${esc(c.name)}</td><td class="c-name">${esc(c.how)}</td><td class="n">${x ? x.n : "–"}</td><td class="n">${x ? won(x.amount) : "–"}</td></tr>`; }))}</div>` : ""}
+${diffRows.length ? `<h3 id="r-gap-rows">프로젝트별 수익 금액 차이와 사유</h3>
+${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k: "fix", label: "수정하면 없어짐", n: fixN }, ...clueN.map((c) => ({ k: `c-${c.key}`, label: c.name, n: c.n })), ...g.summary.map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length })).sort((a, b) => b.n - a.n)].filter((c) => c.k === "all" || c.n), chipMax: 4, moreLabel: "다른 원인", find: "이름·코드·원인", limit: 15, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("인트라넷 이익", "ip")}|n`, `${ftSort("장부 이익", "bp")}|n`, `${ftSort("수익 금액 차이(장부−인트라넷)", "diff")}|n`, ""], diffRows.map((r) => {
   const why = r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · ");
-  const k = [...r.parts.map((p) => p.key), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];
-  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}</span></td><td class="n" data-l="인트라넷 이익">${won(r.iProfit)}<span class="sub">수익률 ${rate(r.iProfit, r.quote)}</span></td><td class="n" data-l="장부 이익">${won(r.bProfit)}<span class="sub">수익률 ${rate(r.bProfit, r.revenue)}</span></td><td class="n" data-l="수익 금액 차이"><b>${sg(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
-<tr class="ft-sub gap-sub"><td colspan="6"><details><summary>사유: ${esc(why)}</summary>${bridge(r)}</details></td></tr>`;
+  const k = [...r.parts.map((p) => p.key), ...r.clues.map((c) => `c-${c.rule}`), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];
+  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}</span></td><td class="n" data-l="인트라넷 이익">${won(r.iProfit)}<span class="sub">수익률 ${rate(r.iProfit, r.quote)}</span></td><td class="n" data-l="장부 이익">${won(r.bProfit)}<span class="sub">수익률 ${rate(r.bProfit, r.revenue)}</span></td><td class="n" data-l="수익 금액 차이"><b>${sg(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
+<tr class="ft-sub gap-sub"><td colspan="6">${r.clues.length ? clueList(r.clues) : ""}<details class="gap-calc"><summary>${r.clues.length ? "계산" : "사유"}: ${esc(why)}</summary>${bridge(r)}</details></td></tr>`;
 })))}` : ""}
 <details class="more"><summary>장부를 다 정리해도 인트라넷 이익과 회사 영업이익이 기타 사유</summary>
 ${table(["무엇", "차이 사유"], [

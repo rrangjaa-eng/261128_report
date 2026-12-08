@@ -1,12 +1,13 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, HR_SOURCES, CLOSE_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, openingAccounts, openingAccountOf } from "./auto-lib.js";
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, AUTO_ONLY_SOURCES } from "./lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
 let auto = false;   // 확장이 [조회]를 누른 뒤에 온 응답인지
+let cardSent = 0;   // 이번 카드 조회에서 배경으로 보낸 카드 목록 응답 수(엑셀 항목을 고르기 전·후를 나누는 데 씀)
 // 거래처별초기이월(0.9.7): "detail" 동안 온 sabm0109 응답은 계정별 거래처 값(wehago_opening_trade)으로 보고 어느 계정 것인지 붙인다.
 let openingPhase = "";
 let openingAccts = [];
@@ -16,16 +17,16 @@ window.addEventListener("message", (e) => {
   if (e.source !== window || !m || m.__r261128 !== 1 || typeof m.url !== "string" || typeof m.text !== "string") return;
   let source = wehagoSourceOf(m.url);
   if (!source) return;
-  if (HR_SOURCES.includes(source) && !auto) return;   // 인사 화면은 「지금 모으기」가 누른 조회만 받는다
-  if (CLOSE_SOURCES.includes(source) && !auto) return;   // 결산 화면(0.10.0)도 「지금 모으기」가 누른 조회만
+  if (AUTO_ONLY_SOURCES.includes(source) && !auto) return;   // 인사·결산(0.10.0)·신용카드(0.11.2) 화면은 「지금 모으기」가 누른 조회만 받는다
   // 계정별 거래처 값 후보는 계정을 차례로 누르는 동안만 받는다. 그때 온 목록 모양 응답도 계정별 값으로 본다.
   if (source === "wehago_opening_trade" && openingPhase !== "detail") return;
   if (source === "wehago_opening" && openingPhase === "detail") source = "wehago_opening_trade";
   const rows = wehagoRows(m.text, source);
   if (!rows) return;
-  const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto };
+  const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
   if (source === "wehago_opening_trade") c.acct = openingAccountOf(c.key, rows, openingAccts);
   if (auto) recent.push(c);
+  if (source === "wehago_card") cardSent += 1;
   chrome.runtime.sendMessage(c);
 });
 
@@ -144,17 +145,37 @@ async function queryScreen(source, ms, press = true) {
 // 신용카드 화면: 조회 조건 칸(구분·자료)을 목록에서 고른다. 고르기만 하고 저장하지 않는다.
 const condBox = (name) => [...document.querySelectorAll(".bx_slice")].find((b) => b.querySelector(".inquiry_tit")?.textContent.trim() === name);
 const condText = (name) => condBox(name)?.querySelector(".fakeinput")?.textContent.trim() ?? null;
-async function pickCond(name, re) {
-  if (re.test(condText(name) ?? "")) return;
+// optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
+async function pickCond(name, re, optional = false) {
+  if (re.test(condText(name) ?? "")) return true;
   const btn = condBox(name)?.querySelector(".LS_ngh_select2 .fakebutton");
   if (!btn) throw new Error(`'${name}' 칸을 찾지 못했습니다`);
   for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));
   const item = await waitFor(() => [...document.querySelectorAll("li.LSnghSelectResult_listitem a")].find((a) => visible(a) && re.test(a.textContent.trim())), 3000);
+  if (!item && optional) {
+    for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));   // 열린 목록을 닫는다
+    return false;
+  }
   if (!item) throw new Error(`'${name}' 목록에서 고를 값을 찾지 못했습니다`);
   item.click();
   if (!(await waitFor(() => re.test(condText(name) ?? ""), 3000))) throw new Error(`'${name}'을 바꾸지 못했습니다(지금: ${condText(name)})`);
+  return true;
+}
+// 엑셀로 올린 카드 자료(0.11.2): 카드사 목록을 받은 뒤 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다.
+// 항목이 없으면 건너뛴다(found false). 고르지 못했거나 응답이 없으면 error 를 붙인다 → 받는 쪽이 단계를 실패로 둔다.
+async function queryCardExcel(ms) {
+  const from = cardSent;
+  try {
+    if (!(await pickCond("자료", CARD_SCREEN.excel, true))) return { found: false, from };
+    const name = condText("자료") ?? "";
+    const e = await queryScreen(CARD_SCREEN.source, ms);
+    return { found: true, name, from, count: e.count || 0, ...(e.ok ? {} : { error: e.error || "엑셀 자료 응답이 오지 않았습니다" }) };
+  } catch (e) {
+    return { found: false, from, error: String(e.message || e) };
+  }
 }
 async function queryCard(ms) {
+  cardSent = 0;
   if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw new Error("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
   await pickCond("구분", CARD_SCREEN.pick.구분);
   await sleep(300);
@@ -163,6 +184,7 @@ async function queryCard(ms) {
   if (st !== null && !CARD_SCREEN.status.test(st)) throw new Error(`전표상태가 '${st}'로 걸러져 있습니다(전체여야 함)`);
   const r = await queryScreen(CARD_SCREEN.source, ms);
   if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
+  if (r.ok) r.excel = await queryCardExcel(ms);
   return r;
 }
 

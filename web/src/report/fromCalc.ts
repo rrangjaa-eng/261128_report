@@ -35,6 +35,7 @@ import { isCeoRejected, isPaidApproval, parseProjects, payStage, projectResults,
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, gapScope, GAP_CAUSES } from "../calc/profitgap";
+import { gapClues, type Clue, type CluePay } from "../calc/gapclues";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
@@ -254,7 +255,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const lateOut = reuse("lateOut", () => latePlanOutflows(plan.items, asOf, book));
   // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 직전 달·작년 같은 달·안 낸 카드 대금·평균 중 맞는 근거로 예상 출금(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
   const recurring = reuse("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, inp.cardRows ?? null));
-  if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
+  if (inp.cardNotCompany) missing.push("받은 위하고 신용카드 목록이 카드사 목록이 아니어서 쓰지 않았습니다. 자료 수집에서 다시 받아 주세요");
+  else if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
   else if (recurring.cardPending?.unlinked.count) missing.push(`장부에 아직 없는 카드 사용 ${recurring.cardPending.unlinked.count}건(${Math.round(recurring.cardPending.unlinked.amount).toLocaleString("ko-KR")}원)은 카드 거래처코드가 장부의 카드 거래처와 이어지지 않아 예상 카드 대금에 넣지 못했습니다`);
   { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용액보다 결제액이 훨씬 많아(선결제 등) 다음 카드 대금에 반영하지 않았습니다`); }
   const recCheck = recurring.skipped.filter((x) => x.reason === "check");
@@ -522,6 +524,22 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const scoped = gap ? gapScope(gap.rows, (code) => ({ lead: leadOk(code), mgmt: mgmtOf(code) })) : null;
   const gapKept = gap && scoped ? { ...gap, rows: scoped.kept } : null;
   const gapOut = scoped?.excluded ?? [];
+  // 건별 추정 원인(사용자 2026-12-08 「약 40만원 적게 차이 → 어떤 건이 다르게 입력됨」, calc/gapclues.ts). 차이 있는 줄만, 한 번 계산.
+  const idx = buildTradeIndex(lines, plan.items, fx.trades);
+  const clues = gapKept ? (() => {
+    const st = new Map<string, CluePay["status"]>();
+    for (const x of res.matched) st.set(x.payId, "matched");
+    for (const x of res.bookedByLiability) st.set(x.payId, "liab");
+    for (const x of res.stalePayments) st.set(x.id, "stale");
+    for (const r of res.projects) { for (const id of r.pending.ids) st.set(id, "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
+    const pays: CluePay[] = payRows.map((pay) => { const id = `pay:${str(pay.번호)}`, t = resolveTrade(idx, str(pay.파트너));
+      return { id, code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount: parseLooseAmount(pay.금액) ?? 0, partner: str(pay.파트너),
+        status: isCeoRejected(pay) ? "rejected" : st.get(id) ?? "other" }; });
+    return gapClues({ asOf, pays, linked: new Set(res.matched.map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
+      quoteOf: new Map(res.projects.filter((r) => r.plan.quote !== null).map((r) => [r.code, r.plan.quote!])), revOf: new Map(res.projects.map((r) => [r.code, r.whole.revenue])),
+      rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
+        event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
+  })() : new Map<string, Clue[]>();
   const profitGapOut = gap && gapKept ? {
     excluded: { n: gapOut.length, diffN: gapOut.filter((r) => r.diff).length, iProfit: gapOut.reduce((a, r) => a + r.iProfit, 0), bProfit: gapOut.reduce((a, r) => a + r.bProfit, 0) },
     rows: gapKept.rows.map((g) => ({
@@ -532,6 +550,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
         // 인트라넷 승인 순서 = 팀장 → 관리팀 → 대표(실제 자료 2026-12-04). 원인별 대상이 이 단계로 갈린다.
         return (o ? "예전 인트라넷 · " : "") + (mgmtOf(g.code) ? "관리팀 승인 끝" : (p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : leadOk(g.code) ? "팀장 승인" : "팀장 승인 전"); })(),
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
+      clues: clues.get(g.code) ?? [],
       note: [
         g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
         g.pending.ids.length ? `승인 전 요청 ${g.pending.ids.length}건 ${wonT(g.pending.amount)}(부가세 포함 원문)` : "",
@@ -598,7 +617,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const recurringTrades = new Set(recurring.items.flatMap((x) => x.trades).map(tradeKey).filter(Boolean));
   const unpaid = payablesNotInPlan(calcPayables(lines, book.openingRows, asOf).trades, plan.items, lateOut.paid, recurringTrades);
   const pa = planVsActual(plan.items, lines, `${lastMonthM}01`, asOf);
-  const idx = buildTradeIndex(lines, plan.items, fx.trades);
   const tradeCheck = tradeCodeCheck(payRows, idx);
   // 지급 요청 거래처 연결 후보(계좌 일치): 요청 상세의 (은행, 끝 4자리) = 거래처 계좌의 (은행, 끝 4자리). 후보로만 보이고 잇지 않는다.
   // 거래처 계좌가 없거나 아직 못 읽었으면 칸을 만들지 않는다(예전과 같음).
