@@ -31,6 +31,8 @@ export interface CheckInputs {
   fixedAssets?: { rows: RawRow[]; year: number | null } | null;
   /** wehago_card(위하고 신용카드 카드사 매입, 전표상태 포함). 자료가 없으면 null. */
   cardRows?: RawRow[] | null;
+  /** 받은 신용카드 목록에 카드사 목록(ty_trade 15)이 아닌 줄이 있어 쓰지 않았다(2026-12-08). 이때 cardRows 는 null. */
+  cardNotCompany?: boolean;
   planRows?: RawRow[]; loanRows?: RawRow[]; openingAllRows?: RawRow[]; projectRows?: RawRow[]; paymentRows?: RawRow[];
   /** wehago_opening_trade(확장 0.9.7): 거래처별초기이월에서 계정마다 받은 거래처별 값. 계정코드 → 줄. 자료가 없으면 null. */
   openingTrades?: Map<string, RawRow[]> | null;
@@ -73,6 +75,25 @@ function dedupeOnce(c: Captures, s: string, keyOf: (r: RawRow, part: string) => 
     Object.freeze(r.rows);
     m.set(keyOf, r);
   }
+  return r;
+}
+
+// 신용카드 조각: 카드사 목록 + 엑셀로 올린 자료(확장 0.11.2, 조각 info.자료 = "엑셀", 사용자 2026-12-08 롯데카드).
+// 카드사 목록에 이미 있는 사용(카드·사용일·가맹점·금액이 같음)은 엑셀 쪽을 뺀다(같은 사용을 두 번 세지 않게). 같은 것이 엑셀에 더 많으면 남는 만큼만 둔다.
+// bad: 엑셀 표시가 없는 조각에 카드사 목록(ty_trade 15)이 아닌 줄이 있음, 또는 엑셀 조각에 카드사 값(15)·잘못 받았던 값(6, 국세청 자료로 보임)의 줄이 있음. 받은 자료가 같으면 한 번만 계산한다.
+const cardMemo = new WeakMap<object, { rows: RawRow[]; dropped: number; bad: boolean }>();
+const cardUseKey = (r: RawRow) => [r.cd_ctrade, r.da_sbook, r.nm_trade, r.mn_total].map((v) => String(v ?? "")).join("|");
+function cardRowsOf(src: NonNullable<Captures[string]>): { rows: RawRow[]; dropped: number; bad: boolean } {
+  let r = cardMemo.get(src);
+  if (r) return r;
+  const ps = Object.entries(src.parts).map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[], excel: p.info?.자료 === "엑셀" }));
+  const main = dedupeAcrossParts(ps.filter((p) => !p.excel), rowKey);
+  const excel = dedupeAcrossParts(ps.filter((p) => p.excel), rowKey);
+  const seen = new Map<string, number>();
+  for (const x of main.rows) seen.set(cardUseKey(x), (seen.get(cardUseKey(x)) ?? 0) + 1);
+  const extra = excel.rows.filter((x) => { const k = cardUseKey(x), n = seen.get(k) ?? 0; if (n > 0) seen.set(k, n - 1); return n === 0; });
+  r = { rows: Object.freeze([...main.rows, ...extra]) as RawRow[], dropped: main.dropped + excel.dropped, bad: main.rows.some((x) => x.ty_trade !== undefined && String(x.ty_trade) !== "15") || excel.rows.some((x) => ["15", "6"].includes(String(x.ty_trade))) };
+  cardMemo.set(src, r);
   return r;
 }
 
@@ -142,12 +163,16 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     const g = c[s] ? listGaps(rows) : null;
     if (g) gaps.push({ label: c[s]!.label, ...g });
   }
+  // 신용카드: 카드사 목록(줄의 조회 조건 값 ty_trade 15)만 쓴다. 다른 조건 목록(국세청 등)이 섞였으면 통째로 쓰지 않는다 — 전표상태가 장부와 달라 확정 대기·카드 대금이 틀린다(2026-12-08 실제).
+  const card = c.wehago_card ? cardRowsOf(c.wehago_card) : null;
+  if (card?.dropped) overlap.push({ source: "wehago_card", label: c.wehago_card!.label, dropped: card.dropped });
+  const cardAll = card?.rows ?? null, cardBad = !!card?.bad;
   const pay = fixPaymentDates(payRaw.map(paymentRow), fixes?.payDates);
   return {
     journalRows, opening, trial, counts,
     prevJournalRows: c.wehago_journal_prev ? allRows(c, "wehago_journal_prev") : null,
     prevTrial: pt ? { rows: pt[1].rows, asOf: normDate(pt[1].info?.기준일) } : null,
-    cardRows: c.wehago_card ? once("wehago_card", rowKey) : null,
+    cardRows: cardBad ? null : cardAll, ...(cardBad ? { cardNotCompany: true } : {}),
     fixedAssets: fixedAssetsOf(entries(c, "wehago_fixed_assets")),
     planRows: once("wehago_plan_detail", planRowKey), loanRows: once("wehago_loans", rowKey),
     openingAllRows: once("wehago_opening", openingKey),

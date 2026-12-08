@@ -13,7 +13,7 @@ async function draw() {
     list.appendChild(tr);
   }
 }
-// 위하고 회사 확인(0.11.1): 이 확장이 모으는 위하고 회사 번호. 지우면 다음 「지금 모으기」 때 그때 열린 회사를 새로 기억한다.
+// 위하고 회사 확인(0.11.3): 이 확장이 모으는 위하고 회사 번호. 지우면 다음 「지금 모으기」 때 그때 열린 회사를 새로 기억한다.
 async function drawCompany() {
   const { cno } = await chrome.runtime.sendMessage({ type: "company" });
   document.getElementById("company").textContent = cno ? `모으는 회사: 위하고 회사 번호 ${cno} (다른 회사 화면의 자료는 받지 않음)` : "모으는 회사: 아직 없음(처음 「지금 모으기」 때 열린 위하고 회사를 기억함)";

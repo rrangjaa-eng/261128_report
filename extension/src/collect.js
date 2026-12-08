@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, pickCardCapture, excelResult, excelCardKey, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -327,13 +327,25 @@ export function makeCollector({ replaceSources }) {
       closeTab(tab.id);
     }
     if (!got.length) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
-    const m = got.at(-1);   // 마지막 조회(고른 조건으로 누른 것)
+    // 엑셀 항목을 고르기 전에 온 응답 = 카드사 조회, 그 뒤 = 엑셀 조회(relay 가 알려 준 자리 from 으로 나눈다).
+    const ex = r?.excel;
+    const m = pickCardCapture(ex ? got.slice(0, ex.from || got.length) : got);   // 카드사 목록인 마지막 응답
+    if (!m) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
     const bad = checkCardRows(m.rows);
     if (bad) throw new Error(bad);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
-    await replaceSources({ [CARD_SCREEN.source]: { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length } } } });
-    const notBooked = m.rows.filter((x) => ["1", "5"].includes(String(x.ty_jungstat))).length;
-    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄 · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
+    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사" } } };
+    // 엑셀로 올린 카드 자료(0.11.2): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 항목이 없거나 0줄이면 카드사 목록만.
+    // 항목은 있는데 못 받았으면(고르기 실패·응답 없음·엑셀 목록이 아님) 단계를 실패로 둔다 — 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
+    const xr = ex?.found ? excelResult(got.slice(ex.from)) : ex?.error ? { error: ex.error } : { capture: null };
+    if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
+    const x = xr.capture;
+    if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀" } };
+    await replaceSources({ [CARD_SCREEN.source]: parts });
+    const all = [...m.rows, ...(x ? x.rows : [])];
+    const notBooked = all.filter((y) => ["1", "5"].includes(String(y.ty_jungstat))).length;
+    const excelNote = x ? `엑셀 ${x.rows.length.toLocaleString("ko-KR")}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
+    s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
   }
 
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
@@ -576,7 +588,7 @@ export function makeCollector({ replaceSources }) {
     let src = null, why = "위하고에 로그인한 뒤 회계 화면을 한 번 열어 두세요";
     try { src = await smartaTab(); } catch (e) { why = String(e.message || e); }
     if (src) {
-      // 위하고 회사 확인(0.11.1): 처음 모으는 회사를 기억하고, 다른 회사가 열려 있으면 위하고 단계는 받지 않는다(예전 자료 그대로).
+      // 위하고 회사 확인(0.11.3): 처음 모으는 회사를 기억하고, 다른 회사가 열려 있으면 위하고 단계는 받지 않는다(예전 자료 그대로).
       const c = companyCheck((await chrome.storage.local.get(COMPANY_KEY))[COMPANY_KEY] || "", cnoOf(src.url));
       if (!c.ok) { why = c.error; src = null; }
       else if (c.remember) await chrome.storage.local.set({ [COMPANY_KEY]: c.remember });
