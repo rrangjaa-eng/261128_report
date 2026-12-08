@@ -1,7 +1,7 @@
 // 하루 흐름(사용자 2026-11-30 「이 업무 보고로 일일 업무 흐름」 → 본인용 화면만, 대표 보고서에는 넣지 않음).
 // 시각이 남는 기록만 시간순으로: 장부 전표 입력(분개장 입력 일시, 한 시간 단위로 묶음) · 할 일 등록·완료(누른 시각) ·
 // 일지(적은 시각) · 사이트 기록(이체 파일·대표 보고 인쇄 등). 누르지 않은 일(통화·회의·확인만 한 것)은 잡히지 않는다.
-import { forReport, type Entry, type Worklog } from "./model";
+import { evDismissed, forReport, type Entry, type Worklog } from "./model";
 import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
 import { esc } from "../report/format";
 import { grid, item } from "../report/docs";
@@ -60,9 +60,8 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     const sub = segsOf(e);
     items.push({ time: c[1], kind: part ? "일부 처리" : fin ? "할 일 완료" : "일지", text: e.text + (e.date !== day ? ` (${e.date} 일)` : ""), ...(sub.length ? { sub } : {}) });
   }
-  // 「처리」 = 사이트에서 한 일 자동 기록. 지운 것(「안 씀」 포함, 사용자 2026-12-02)은 빼고.
-  const gone = new Set(wl.dismissed ?? []);
-  for (const ev of wl.events ?? []) { const c = at(ev.at); if (c && c[0] === day && !gone.has(ev.id)) items.push({ time: c[1], kind: "처리", text: ev.label, ev: ev.id }); }
+  // 「처리」 = 사이트에서 한 일 자동 기록. 「안 씀」은 빼고(따로 지우기 단추 없음, 사용자 2026-12-08).
+  for (const ev of wl.events ?? []) { const c = at(ev.at); if (c && c[0] === day && !evDismissed(wl, ev.id)) items.push({ time: c[1], kind: "처리", text: ev.label, ev: ev.id }); }
   items.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   // 이날 일한 날로 적었지만 다른 날 적은 일지(시각 모름).
   const later = wl.entries.filter((e) => !e.deleted && e.date === day && at(e.createdAt)?.[0] !== day).map((e) => [e.text, ...segsOf(e)].join(" — "));
@@ -97,7 +96,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
   let no = 0;
   if (f.hours.length) body.push(item(++no, "시간대별 처리", grid(["시간대", "처리 건수|n"], f.hours.map(([h, n]) => `<tr><td>${h}시</td><td class="n">${nf(n)}건</td></tr>`))
     + `<p class="note">처리 건수 = 장부 전표 입력 건수 + 할 일·일지·처리 기록 건수.</p>`));
-  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${x.ev ? `<button type="button" class="link-btn wl-evdel no-print" data-evdel="${esc(x.ev)}" title="하루 흐름·업무 보고 처리량에서 제외">삭제</button>` : ""}${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`))));
+  if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}</td></tr>`))));
   if (f.later.length) body.push(item(++no, "이날 한 일(나중에 적어 시각 없음)", grid(["내용"], f.later.map((t) => `<tr><td>${esc(t)}</td></tr>`))));
   if (!body.length) body.push(item(++no, "기록 없음", `<p class="plain">이날 시각이 남은 기록이 없습니다.</p>`));
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;

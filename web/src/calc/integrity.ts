@@ -43,7 +43,7 @@ function integrityOnce(inp: CheckInputs, today: string): IntegrityReport {
 
   let trialCheck: CheckResult;
   if (inp.trial && !inp.trial.asOf) {
-    trialCheck = { id: "trial-balance", status: "unknown", title: "시산표와 계정 잔액", detail: "시산표 기준일을 알 수 없어 맞춰 볼 수 없습니다." };
+    trialCheck = { id: "trial-balance", status: "unknown", title: "시산표와 계정 잔액", detail: "시산표 기준일을 알 수 없어 맞춰 볼 수 없습니다.", evidence: { facts: [["시산표 기준일", "모름"], ["받은 시산표 행", `${inp.trial.rows.length.toLocaleString("ko-KR")}행`]], tables: [] } };
   } else {
     trialCheck = trialBalanceMatch(o?.entries ?? null, j.lines, inp.trial?.rows ?? null, inp.trial?.asOf ?? "");
   }
@@ -92,7 +92,10 @@ function integrityOnce(inp: CheckInputs, today: string): IntegrityReport {
     status = "ok";
     detail = `${per.map(({ c }) => `${c.label.replace(/^위하고 /, "")} ${c.received.toLocaleString("ko-KR")}줄`).join(" · ")}. 위하고가 전체 건수를 알려 주지 않아, 대신 시산표와 모든 계정이 맞는 것으로 확인했습니다(전표가 빠졌다면 그 계정 잔액이 달라집니다).`;
   }
-  const countCheck: CheckResult = { id: "count-match", status, title: "수집 행 수", detail };
+  const countCheck: CheckResult = { id: "count-match", status, title: "수집 행 수", detail, evidence: {
+    facts: [["견준 것", "자료마다 받은 행 수 = 원본이 알려 준 전체 건수"], ["시산표 대사", trialCheck.status === "ok" ? "모든 계정 같음(전체 건수를 몰라도 빠진 전표가 없다는 근거)" : "맞지 않거나 모름"], ["못 읽은 행", noUnreadable ? "없음" : "있음"]],
+    tables: [{ title: `자료 ${per.length}개`, heads: ["자료", "받은 행", "원본 전체", "판정"], rows: per.map(({ c, r }) => [c.label, c.received.toLocaleString("ko-KR"), c.reported === null || c.reported === undefined ? "알려 주지 않음" : c.reported.toLocaleString("ko-KR"), r.status === "ok" ? "같음" : r.status === "fail" ? "모자람" : "비교 못 함"]) }],
+  } };
 
   return {
     checks: [trialCheck, voucherBalanced(j.lines), countCheck, freshness(j.lines, today)],

@@ -1,7 +1,7 @@
 // 거래처 잇기: 인트라넷 지급 요청에는 거래처코드가 없어(파트너 이름뿐) 분개장·자금계획의 이름→거래처코드(cd_trade) 표로 코드를 찾는다.
 // 코드를 찾은 뒤에는 코드로만 맞춘다. 한 이름에 코드가 여럿이면 '확인 필요', 표에 없으면 '못 찾음'(수집 스레드 결정 2026-11-30).
 import type { JournalLine, RawRow } from "./journal";
-import type { CheckResult } from "./checks";
+import type { CheckResult, Evidence } from "./checks";
 import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -41,14 +41,20 @@ export function resolveTrade(idx: TradeIndex, name: string): Resolved {
 export function tradeCodeCheck(payments: RawRow[], idx: TradeIndex): CheckResult {
   const names = [...new Set(payments.map((p) => str(p.파트너)).filter(Boolean))];
   const rows: NonNullable<CheckResult["rows"]> = [];
+  const all: string[][] = [];
   let ok = 0;
   for (const name of names) {
     const r = resolveTrade(idx, name);
+    all.push([name, String(payments.filter((p) => str(p.파트너) === name).length), r.status === "ok" ? r.code : r.status === "ambiguous" ? r.codes.join(", ") : "", r.status === "ok" ? "찾음" : r.status === "ambiguous" ? "코드 여럿" : "장부·자금계획에 없음"]);
     if (r.status === "ok") ok++;
     else rows.push({ name, result: r.status === "ambiguous" ? "코드 여럿" : "장부·자금계획에 없음", codes: r.status === "ambiguous" ? r.codes.join(", ") : "" });
   }
   const id = "trade-codes", title = "지급 요청 거래처 코드 검색";
-  if (!names.length) return { id, title, status: "unknown", detail: "지급 요청이 없습니다." };
+  if (!names.length) return { id, title, status: "unknown", detail: "지급 요청이 없습니다.", evidence: { facts: [["지급 요청", "없음"]], tables: [] } };
   const detail = `지급 요청 거래처 ${names.length}곳 중 ${ok}곳의 위하고 거래처코드를 찾았습니다(${Math.round((ok / names.length) * 100)}%).`;
-  return rows.length ? { id, title, status: "unknown", detail: detail + " 나머지는 이름으로 정하지 않고 확인 필요로 둡니다.", rows } : { id, title, status: "ok", detail };
+  const evidence: Evidence = {
+    facts: [["견준 것", "지급 요청의 거래처 이름(파트너)을 장부·자금계획의 거래처 이름 → 거래처코드 표에서 찾아 코드가 하나로 정해지는지"], ["거래처(이름 기준)", `${names.length}곳`], ["코드 하나로 찾음", `${ok}곳`], ["못 정함", `${names.length - ok}곳`]],
+    tables: [{ title: `거래처 ${names.length}곳`, heads: ["지급 요청 거래처", "요청 건수", "찾은 코드", "결과"], rows: all.sort((a, b) => (a[3] === "찾음" ? 1 : 0) - (b[3] === "찾음" ? 1 : 0) || a[0]!.localeCompare(b[0]!)) }],
+  };
+  return rows.length ? { id, title, status: "unknown", detail: detail + " 나머지는 이름으로 정하지 않고 확인 필요로 둡니다.", rows, evidence } : { id, title, status: "ok", detail, evidence };
 }

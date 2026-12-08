@@ -231,7 +231,19 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   /** 사용자가 고친 분야(표현 → 분야). 같은 표현이 다시 나오면 그 분야로 정한다. */
   areaLearn?: Record<string, { area: Area; at: string }>;
   /** 지급요청 번호 → 관리팀 수락완료를 처음 확인한 날(수집한 날, 서울). 사용자 2026-12-01. */
-  payApproved?: Record<string, string> }
+  payApproved?: Record<string, string>;
+  /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 하루 흐름·업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
+  evOff?: Record<string, { off: boolean; at: string }>;
+}
+/** 사이트 기록이 「안 씀」으로 하루 흐름·업무 보고에서 빠졌는가. */
+export function evDismissed(wl: Pick<Worklog, "evOff" | "dismissed">, id: string): boolean {
+  const s = wl.evOff?.[id];
+  return s ? s.off : (wl.dismissed ?? []).includes(id);
+}
+/** 사이트 기록을 「안 씀」(off=true) 또는 「다시 셈」(off=false)으로. */
+export function setEvOff(wl: Worklog, ids: string[], off: boolean, now: string): Worklog {
+  return { ...wl, evOff: { ...(wl.evOff ?? {}), ...Object.fromEntries(ids.map((id) => [id, { off, at: now }])) } };
+}
 export const emptyWorklog = (): Worklog => ({ version: 1, entries: [], cases: [], reports: [], todos: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { COLLECT_GROUPS, collectPlan, dueSteps } from "./collectPlan";
+import { COLLECT_GROUPS, collectPlan, dueSteps, bundleSteps } from "./collectPlan";
 import { ALL_SOURCES } from "./view";
 
 // 서울 시각으로 만든 순간(UTC+9)
@@ -73,5 +73,12 @@ describe("받을 때 추천(2026-12-08 시안)", () => {
     last.wehago_loans = "2026-11-28T08:00:00Z";
     last.intranet_payment_details = "2026-12-07T09:00:00Z";
     expect(dueSteps(collectPlan(last, kst("2026-12-08T10:00:00")))).toEqual(["intranet_payments", "intranet_payment_details", "loans"]);
+  });
+  it("묶음 받기(사용자 2026-12-08): 매일 ⊂ 매주 ⊂ 매달, 해마다 묶음은 어느 것에도 안 들어감", () => {
+    const day = bundleSteps("day"), week = bundleSteps("week"), month = bundleSteps("month");
+    expect(day).toEqual(["journal", "trial_balance", "plan", "intranet_payments", "intranet_payment_details", "intranet_projects"]);
+    expect(week).toEqual([...day, "card", "intranet_projects_next"]);
+    expect(month).toEqual([...week, "payroll", "biz_income", "other_income", "wht_filings", "loans", "fixed_assets", "close_bs", "close_surplus"]);
+    for (const s of ["journal_prev", "opening"]) expect(month).not.toContain(s);
   });
 });

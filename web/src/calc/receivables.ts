@@ -4,7 +4,7 @@ import { parseAmount } from "./money";
 import { inGroup, openingToBalance, type Group } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { daysBetween, lineId } from "./util";
-import type { CheckResult } from "./checks";
+import { evIso, evWon, type CheckResult, type Evidence } from "./checks";
 import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -139,17 +139,22 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
   trades.sort((a, b) => b.balance - a.balance);
 
   const id = "receivables", title = "거래처별 미수 합";
+  const tradeTable = { title: `거래처 ${trades.length}곳`, heads: ["거래처코드", "거래처", "남은 매출 건", "미수 잔액(원)"], rows: trades.map((t) => [t.tradeCode, t.tradeName, String(t.open.length), t.balance] as (string | number)[]) };
   if (!op) {
-    return { trades, lastYearUnknown: null, accountBalance: null, check: { id, title, status: "unknown", detail: "초기이월 자료가 없어 외상매출금 잔액과 맞춰 볼 수 없습니다." } };
+    return { trades, lastYearUnknown: null, accountBalance: null, check: { id, title, status: "unknown", detail: "초기이월 자료가 없어 외상매출금 잔액과 맞춰 볼 수 없습니다.", evidence: { facts: [["초기이월", "없음"], ["기준일", evIso(asOf)]], tables: [tradeTable] } } };
   }
   const lastYearUnknown = op.unknown - collectedUnknown + 0;
   // 맞춰 볼 숫자는 따로 셈: 초기이월 합 + 분개장 차변 − 대변.
   const accountBalance = op.total + lines.filter((l) => l.date <= asOf && inGroup(l.account, "receivable")).reduce((s, l) => s + l.debit - l.credit, 0) + 0;
   const sum = trades.reduce((s, t) => s + t.balance, 0) + lastYearUnknown;
+  const evidence: Evidence = {
+    facts: [["견준 것", "거래처별 미수 합 + 작년 잔액 중 거래처 모르는 몫 = 외상매출금 잔액(초기이월 + 분개장 차변 − 대변)"], ["기준일", evIso(asOf)], ["외상매출금 잔액", evWon(accountBalance)], ["초기이월 합", evWon(op.total)], ["거래처 합", evWon(sum - lastYearUnknown)], ["작년 잔액 중 거래처 모름(남은 것)", evWon(lastYearUnknown)], ["차이", evWon(sum - accountBalance)]],
+    tables: [tradeTable],
+  };
   let check: CheckResult;
-  if (Math.abs(sum - accountBalance) > EPS) check = { id, title, status: "fail", detail: `거래처 합(${sum})이 외상매출금 잔액(${accountBalance})과 다릅니다.` };
-  else if (lastYearUnknown < -EPS) check = { id, title, status: "fail", detail: `작년 잔액보다 ${-lastYearUnknown} 더 회수된 것으로 나옵니다. 거래처 칸이나 계정 분류를 확인해야 합니다.` };
-  else check = { id, title, status: "ok", detail: `거래처 ${trades.length}곳 합과 작년 잔액(거래처 미확인)을 더하면 외상매출금 잔액과 같습니다.` };
+  if (Math.abs(sum - accountBalance) > EPS) check = { id, title, status: "fail", detail: `거래처 합(${sum})이 외상매출금 잔액(${accountBalance})과 다릅니다.`, evidence };
+  else if (lastYearUnknown < -EPS) check = { id, title, status: "fail", detail: `작년 잔액보다 ${-lastYearUnknown} 더 회수된 것으로 나옵니다. 거래처 칸이나 계정 분류를 확인해야 합니다.`, evidence };
+  else check = { id, title, status: "ok", detail: `거래처 ${trades.length}곳 합과 작년 잔액(거래처 미확인)을 더하면 외상매출금 잔액과 같습니다.`, evidence };
   return { trades, lastYearUnknown, accountBalance, check };
 }
 

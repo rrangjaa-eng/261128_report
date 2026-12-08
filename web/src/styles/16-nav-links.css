@@ -50,6 +50,7 @@ tr.check.is-target + tr > td { background: var(--head); }
   .chk-detail { display: block; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 12px 14px; }
   .chk-detail .chk-d-head { display: flex; align-items: baseline; gap: 10px; }
   .chk-detail h3 { margin: 0; font-size: 15px; }
+  .chk-detail .chk-d-head > button { margin-left: auto; align-self: center; }
   .chk-detail .check-note { display: block; margin: 6px 0 10px; color: var(--muted); }
   .chk-detail .check-note .cn-head { color: var(--ink); }
   .chk-detail details > summary { font-size: 13px; color: var(--muted); }

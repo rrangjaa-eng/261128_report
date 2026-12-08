@@ -5,7 +5,7 @@ import type { Backend } from "../localstore";
 import {
   AREAS, MONEY_IN, DECISION_OUTCOMES, TRIGGERS, TRIGGER_NAME, IMPACTS, IMPACT_HINT, IMPACT_TITLE, KINDS, KIND_HINT, KIND_LABEL, WORK_KIND_NAME, WORK_KIND_SHORT, REDO_CAUSES, ROLES, emptyWorklog, entryKind, entryProblems, newId,
   type Area, type Case, type EvidenceKey, type MailNote, mailLabel, type Routine, type Todo, type Detail, type Entry, type Evidence, type Metric, type Qty, type Report, type ReportKind, type WorkKind, type Worklog,
-  nextsOf, packNexts,
+  nextsOf, packNexts, setEvOff, evDismissed, type SiteEvent,
 } from "./model";
 import { aggregate, ceoInvolved, confirmedText, confirmedWith, md, needsResultBy, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
 import { doneBy, nestByThread, nextTodosOf, rootOfThread, threadKeys, threads, type Thread } from "./thread";
@@ -60,7 +60,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let prefill: Partial<Entry> & { detailOpen?: boolean; todoId?: string } = {};
   // 기록 화면 목록: null = 최근 30건, 날짜 = 그날 일지만(사용자 2026-11-30 「전날이나 지정한 날짜의 업무일지는?」).
   let wDay: string | null = null;
-  let tView: "list" | "flow" = "list";        // 오늘 작성분 왼쪽 칸: 작성한 일지 | 하루 흐름
+  let tView: "list" | "site" | "flow" = "list";        // 오늘 작성분 왼쪽 칸: 작성한 일지 | 사이트에서 한 일 | 하루 흐름
   let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, prevKeys: Set<string> | undefined;
   let caseQ = "";
   let facts: FactsOf | null = null;
@@ -301,8 +301,10 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     const recent = mode === "today" ? live.filter((e) => e.date === t) : wDay ? live.filter((e) => e.date === wDay) : live.slice(0, 30);
     const nav = `<div class="wl-period"><button type="button" class="tool-btn" data-wmove="-1" aria-label="전날">‹</button><input type="date" id="wl-wday" value="${wDay ?? ""}" max="${t}" aria-label="날짜 선택"><button type="button" class="tool-btn" data-wmove="1" aria-label="다음 날"${(wDay ?? t) >= t ? " disabled" : ""}>›</button>${wDay ? `<button type="button" class="link-btn" data-wmove="0">최근 30건</button>` : ""}</div>`;
     const us = new Map(units(wl).flatMap((u) => u.entries.map((e) => [e.id, u] as const)));
-    const candHtml = cand.length ? `<section class="block wl-cand"><div class="block-head"><h2>사이트에서 한 일(누르면 일지가 됩니다)</h2><span class="count">${cand.length}건</span></div>
-<ul class="wl-list">${cand.map((c) => `<li><span class="wl-date">${md(c.date)}</span><span class="wl-text">${esc(c.label)}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button><button type="button" class="link-btn" data-evx="${esc(c.id)}">안 씀</button></span></li>`).join("")}</ul></section>` : "";
+    // 사이트에서 한 일: 0건이어도 탭은 늘 보인다. 「안 씀」을 눌러도 목록에 남기고 표시만(사용자 2026-12-08 「후보에서도 숨기지 말고」).
+    const evRow = (c: SiteEvent) => { const off = evDismissed(wl, c.id);
+      return `<li${off ? ' class="wl-off"' : ""}><span class="wl-date wl-dt">${md(c.date)} ${hm(c.at)}</span><span class="wl-text">${esc(c.label)}${off ? ` <span class="wl-tag">보고에서 뺌</span>` : ""}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button>${off ? `<button type="button" class="link-btn" data-evback="${esc(c.id)}">다시 셈</button>` : `<button type="button" class="link-btn" data-evx="${esc(c.id)}" title="하루 흐름·업무 보고에서 뺌(목록엔 남음)">안 씀</button>`}</span></li>`; };
+    const siteBody = cand.length ? `<ul class="wl-list">${cand.map(evRow).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`;
     // 같은 줄기(사안·다음 할 일로 이어진 일지)는 원래 건 아래에 들여 보인다. 원래 건이 목록 밖이면 원래 건 머리줄을 먼저 단다(사용자 2026-12-01).
     const shown = new Set(recent.map((e) => e.id)), heads = new Set<string>();
     const evLinks = (e: Entry) => { const xs = e.detail?.evidence ?? []; return xs.length ? `<span class="meta wl-sub">근거: ${xs.map((x) => x.url ? `<a href="${esc(x.url)}" target="${x.url.startsWith("#") ? "_self" : "_blank"}" rel="noopener">${esc(x.label)}</a>` : esc(x.label)).join(", ")}</span>` : ""; };
@@ -329,9 +331,9 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
       // 오늘 작성분에서 하루 흐름을 바로 본다(사용자 2026-12-08 「이전 일지로 가서 봐야 하니까 불편」). 왼쪽 칸 작은 탭: 작성한 일지 | 하루 흐름.
       const logHtml = `${recent.length ? list : `<p class="meta">오늘 작성한 일지가 없습니다. 「+ 새로 작성」(J 키)에서 「1. 한 일」만 채워도 됩니다.</p>`}`;
       const flowBody = `<div class="report-doc wl-paper wl-today-flow">${flowHtml(wl, getLedger(), t, t)}</div>`;
-      const tabs = `<div class="stabs no-print" role="tablist"><button type="button" role="tab" data-tview="list" aria-pressed="${tView === "list"}" aria-selected="${tView === "list"}">작성한 일지 ${nf(recent.length)}</button><button type="button" role="tab" data-tview="flow" aria-pressed="${tView === "flow"}" aria-selected="${tView === "flow"}">하루 흐름</button></div>`;
-      const left = `<section class="block"><div class="block-head"><h2>오늘</h2></div>${tabs}${tView === "flow" ? flowBody : logHtml}</section>`;
-      return `<div class="wl-cols wl-today"><div>${left}${candHtml}</div><div>${nowHtml()}${tidyHtml()}</div></div>`;
+      const tabs = `<div class="stabs no-print" role="tablist"><button type="button" role="tab" data-tview="list" aria-pressed="${tView === "list"}" aria-selected="${tView === "list"}">작성한 일지 ${nf(recent.length)}</button><button type="button" role="tab" data-tview="site" aria-pressed="${tView === "site"}" aria-selected="${tView === "site"}">사이트에서 한 일 ${nf(cand.length)}</button><button type="button" role="tab" data-tview="flow" aria-pressed="${tView === "flow"}" aria-selected="${tView === "flow"}">하루 흐름</button></div>`;
+      const left = `<section class="block"><div class="block-head"><h2>오늘</h2></div>${tabs}${tView === "flow" ? flowBody : tView === "site" ? siteBody : logHtml}</section>`;
+      return `<div class="wl-cols wl-today"><div>${left}</div><div>${nowHtml()}${tidyHtml()}</div></div>`;
     }
     return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${nf(recent.length)}건 · 전체 ` : ""}${nf(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span><a class="btn sm" href="#log/flow">하루 흐름</a></div>${nav}${list}</section>`;
   }
@@ -592,8 +594,8 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
     else if (ds.res) { const c = caseOf(ds.res)!, s = checkSpan(wl, c.checkId!)!; goWrite({ caseId: c.id, area: c.area, kind: c.kind ?? "이슈", detailOpen: true, detail: { resultDate: s.resolved!, evidence: [{ label: `점검 「${s.title}」 다시 맞음(${md(s.resolved!)})`, url: "#home" }] } }); }
     else if (ds.end) { const c = caseOf(ds.end)!; await commit({ ...wl, cases: wl.cases.map((x) => (x.id === c.id ? { ...x, endedOn: c.endedOn ? undefined : t, updatedAt: now } : x)) }); }
     else if (ds.ev) { const e = (wl.events ?? []).find((x) => x.id === ds.ev)!; await commit({ ...wl, entries: [...wl.entries, entryFromEvent(e, newId("e", new Date()), now)] }, "일지로 남겼습니다."); }
-    else if (ds.evx) { await commit({ ...wl, dismissed: [...(wl.dismissed ?? []), ds.evx] }); }
-    else if (ds.evdel) { await commit({ ...wl, dismissed: [...new Set([...(wl.dismissed ?? []), ds.evdel])] }, "하루 흐름에서 지웠습니다."); }
+    else if (ds.evx) { await commit(setEvOff(wl, [ds.evx], true, now), "하루 흐름·업무 보고에서 뺐습니다(목록엔 남음)."); }
+    else if (ds.evback) { await commit(setEvOff(wl, [ds.evback], false, now), "다시 셉니다."); }
     else if (ds.aset) { const [id, area] = ds.aset.split("|") as [string, Area]; await commit(setArea(id, area, now), `분야를 ${area}(으)로 정했습니다. 같은 표현은 다음부터 이 분야로 정합니다.`); }
     else if (ds.eend) { const id = ds.eend; await commit({ ...wl, entries: wl.entries.map((e) => (e.id === id ? (e.endedOn ? (({ endedOn: _x, ...rest }) => ({ ...rest, updatedAt: now }))(e) : { ...e, endedOn: t, updatedAt: now }) : e)) }, "바꿨습니다."); }
     else if (ds.crename) {
@@ -642,7 +644,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (ds.tdel) { const id = ds.tdel; await commit({ ...wl, todos: wl.todos.map((x) => (x.id === id ? { ...x, deleted: true as const, updatedAt: now } : x)) }); }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; prevKeys = undefined; render(); }
     else if (ds.wmove) { const m = Number(ds.wmove); if (!m) wDay = null; else { const nx = addDays(wDay ?? t, m); if (nx <= t) wDay = nx; } render(); }
-    else if (ds.tview) { tView = ds.tview === "flow" ? "flow" : "list"; render(); }
+    else if (ds.tview) { tView = ds.tview === "flow" ? "flow" : ds.tview === "site" ? "site" : "list"; render(); }
     else if (ds.fmove) { const nx = addDays(fDay, Number(ds.fmove)); if (nx <= t) { fDay = nx; render(); } }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; prevKeys = undefined; render(); }
     else if (ds.up || ds.down) {

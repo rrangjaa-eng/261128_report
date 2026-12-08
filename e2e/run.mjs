@@ -135,20 +135,23 @@ async function withExtension(vp) {
   await page.context().close();
 }
 
-/** 자료 수집 항목별 받기(2026-12-08): 수집 자료 표 12줄, 줄 「받기」는 그 묶음 단계만, 「전부 받기」는 전부. 휴대폰은 이름+한 줄. */
+/** 자료 수집 항목별 받기(2026-12-08): 수집 자료 표 12줄, 줄 「받기」는 그 묶음 단계만, 매일·매주·매달 묶음은 그 주기까지(「전부 받기」는 위 「자료 수집」과 겹쳐 뺌). 휴대폰은 이름+한 줄. */
 async function collectEach(page, log, vp) {
   await step(`자료 수집 항목별 받기 · ${vp.name}`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#data/sources"; window.__collects = []; }); await page.waitForTimeout(400);
-    const n = await page.evaluate(() => document.querySelectorAll("#sources button[data-collect-steps]").length);
+    const n = await page.evaluate(() => document.querySelectorAll("#sources table button[data-collect-steps]").length);
     if (n !== 12) problems.push(`받기 단추 ${n}개(12개여야 함)`);
-    const row = page.locator("#sources button[data-collect-steps]").filter({ visible: true }).first();
+    const row = page.locator("#sources table button[data-collect-steps]").filter({ visible: true }).first();
     const want = await row.getAttribute("data-collect-steps");
     await row.click(); await page.waitForTimeout(200);
     const got = await page.evaluate(() => window.__collects.at(-1)?.only ?? null);
     if (JSON.stringify(got) !== JSON.stringify(want?.split(","))) problems.push(`줄 받기가 보낸 단계 ${JSON.stringify(got)} ≠ ${want}`);
-    await page.locator("#sources button[data-collect-all]").click(); await page.waitForTimeout(200);
-    const all = await page.evaluate(() => window.__collects.at(-1));
-    if (!all || "only" in all) problems.push(`전부 받기가 단계를 골라 보냄: ${JSON.stringify(all)}`);
+    if (await page.locator("#sources button[data-collect-all]").count()) problems.push("표 위 「전부 받기」가 남아 있음(위 「자료 수집」과 겹침)");
+    await page.locator('#sources button[data-collect-bundle="week"]').click(); await page.waitForTimeout(200);
+    const week = await page.evaluate(() => window.__collects.at(-1)?.only ?? null);
+    if (!week || !week.includes("journal") || !week.includes("card") || week.includes("loans")) problems.push(`매주 묶음이 보낸 단계 ${JSON.stringify(week)}`);
+    const bx = await page.evaluate(() => { const r = document.querySelector("#sources .bundles")?.getBoundingClientRect(); return r ? { right: r.right, w: innerWidth } : null; });
+    if (!bx || bx.right > bx.w + 1) problems.push("묶음 받기 단추가 화면 밖으로 넘침");
     const shape = await page.evaluate(() => ({ head: visible(document.querySelector("#sources thead")), line: visible(document.querySelector("#sources .m-line")), wide: document.documentElement.scrollWidth - innerWidth }));
     if (vp.width <= 600 && (shape.head || !shape.line)) problems.push("휴대폰: 머리줄이 보이거나 한 줄 요약이 안 보임");
     if (vp.width > 600 && (!shape.head || shape.line)) problems.push("PC: 머리줄이 안 보이거나 한 줄 요약이 보임");
@@ -181,8 +184,8 @@ async function checkActs(page, log, vp) {
     const look = page.locator(`button[data-look]`).filter({ visible: true }).first();
     if (await look.count()) {
       await look.click(); await page.waitForTimeout(250);
-      const open = await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].some((d) => visible(d)));
-      if (!open) problems.push("[보기] 창이 안 열림");
+      const open = await page.evaluate(() => visible(document.querySelector("#proof-drawer.open")));   // 점검 근거는 오른쪽 근거 서랍(2026-12-08)
+      if (!open) problems.push("[보기] 근거 서랍이 안 열림");
       await shot("2_look");
       await page.keyboard.press("Escape"); await page.waitForTimeout(150);
     }
@@ -199,7 +202,7 @@ async function checkActs(page, log, vp) {
     if (!(await tl.count())) problems.push("오늘 할 일 점검 탭에 [보기] 단추가 없음");
     else {
       await tl.click(); await page.waitForTimeout(300);
-      const d = await page.evaluate(() => { const x = [...document.querySelectorAll("dialog[open]")].find((e) => visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
+      const d = await page.evaluate(() => { const x = [document.querySelector("#proof-drawer.open")].find((e) => e && visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
       if (!d.open || !d.rows || !d.inView) problems.push(`[보기] 창: ${JSON.stringify(d)}`);
       await shot("2_look");
       await page.keyboard.press("Escape"); await page.waitForTimeout(150);

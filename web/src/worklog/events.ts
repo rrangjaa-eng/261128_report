@@ -43,11 +43,11 @@ export function addEvents(wl: Worklog, evs: SiteEvent[], now: string): Worklog {
 }
 
 // ───────── 오늘 한 일 후보(제안 1) ─────────
-/** 최근 days일 사이트 기록 중 아직 일지로 만들지 않은 것(최근 것 먼저). */
+/** 최근 days일 사이트 기록 중 아직 일지로 만들지 않은 것(최근 것 먼저). 「안 씀」 누른 것도 숨기지 않는다(사용자 2026-12-08). */
 export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
   const used = new Set(wl.entries.filter((e) => !e.deleted && e.fromEvent).map((e) => e.fromEvent));
   const from = new Date(Date.parse(today + "T00:00:00Z") - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !hiddenEvent(e.id) && !(wl.dismissed ?? []).includes(e.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
+  return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !hiddenEvent(e.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
   const evidence: Evidence[] = [{ label: `사이트 기록: ${ev.label}`, url: "" }];

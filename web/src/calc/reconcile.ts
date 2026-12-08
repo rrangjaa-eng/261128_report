@@ -5,7 +5,7 @@ import { inGroup } from "./accounts";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
-import type { CheckResult } from "./checks";
+import { evWon, type CheckResult } from "./checks";
 import { daysBetween } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planKey } from "./fixes";
@@ -270,5 +270,17 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
     id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조",
     status: parts.length ? "fail" : "ok",
     detail: (parts.length ? parts.join(", ") + "." : "모두 짝이 맞습니다.") + tail,
+    evidence: {
+      facts: [
+        ["견준 것", "아직 안 나간 지급 요청 ↔ 위하고 자금계획 지급(같은 거래처코드·같은 금액), 남아 있는 지난 자금계획 ↔ 장부 현금 전표(같은 거래처코드·예정일 ±7일)"],
+        ["자금계획과 짝 지은 요청", `${rp.matched.length}건`],
+        ["자금계획에 없는 요청", `${rp.requestsNotInPlan.length}건 · ${evWon(rp.requestsNotInPlan.reduce((t, q) => t + q.amount, 0))}`],
+        ["자금계획 후보가 여럿", `${rp.ambiguous.length}건`],
+        ["출금 전표 후보가 여럿", `${rj.ambiguous?.length ?? 0}건`],
+        ["요청과 짝이 없는 자금계획 지급", `${rp.planNotInRequests.length}건(요청 없이 잡힌 지급이라 점검하지 않음)`],
+        ["남아 있는 지난 자금계획", `${pa.items.length}건 중 실제를 찾은 것 ${pa.items.length - missingActual}건`],
+      ],
+      tables: [],
+    },
   };
 }

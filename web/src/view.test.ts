@@ -83,19 +83,24 @@ describe("자료 수집: 받을 때 추천 표(2026-12-08 시안)", () => {
   it("묶음 자료가 다 있고 오늘 받았으면 최신, 하나라도 없으면 받을 때", () => {
     const t = "2026-12-08T00:30:00Z", now = Date.parse("2026-12-08T03:00:00Z");
     const h = renderSources([sum("wehago_journal", t, 1234), sum("wehago_trial_balance", t, 66)], now);
-    const journalRow = h.split("<tr").find((r) => r.includes("분개장 · 합계잔액시산표"))!;
+    const journalRow = h.split("<tr").slice(1).find((r) => r.includes("분개장 · 합계잔액시산표"))!;
     expect(journalRow).toContain("최신");
     expect(journalRow).toContain("1,300");   // 묶음 자료 행 합
-    const planRow = h.split("<tr").find((r) => r.includes("위하고 자금계획"))!;
+    const planRow = h.split("<tr").slice(1).find((r) => r.includes("위하고 자금계획"))!;
     expect(planRow).toContain("받을 때");
     expect(planRow).toContain("아직 없음");
   });
-  it("위에 받을 때 된 수와 「받을 때 된 것 받기」·「전부 받기」", () => {
+  it("위에 받을 때 된 수와 「받을 때 된 것 받기」·매일·매주·매달 묶음 받기(「전부 받기」는 위 「자료 수집」과 겹쳐 뺌)", () => {
     const h = renderSources([], Date.parse("2026-12-08T03:00:00Z"));
     expect(h).toContain("받을 때 된 자료 12개");
     expect(h).toContain("data-collect-due");
     expect(h).toContain("받을 때 된 것 받기(12)");
-    expect(h).toContain("data-collect-all");
+    expect(h).not.toContain("data-collect-all");
+    expect(h).not.toContain("전부 받기");
+    expect(h).toContain(">매일 묶음(4)<");
+    expect(h).toContain(">매주 묶음(6)<");
+    expect(h).toContain(">매달 묶음(10)<");
+    expect(h).toContain('data-collect-bundle="day" data-collect-steps="journal,trial_balance,plan,');
   });
   it("엑셀로 올린 자료처럼 확장 밖 자료는 받기 단추 없이 뒤에", () => {
     const extra = { ...s, source: "old_csv", label: "예전 인트라넷 프로젝트(CSV)" };
@@ -131,5 +136,15 @@ describe("현황 맨 위 숫자 줄", () => {
   });
   it("점검할 자료가 없으면 —", () => {
     expect(renderHomeFigures(homeFigures([], null, null))).toContain("점검할 자료 없음");
+  });
+});
+
+import { stopNote } from "./view";
+describe("수집 중단 뒤 한 줄(2026-12-08)", () => {
+  it("끝난 단계와 멈춘 단계 수", () => {
+    const st = (state: string) => ({ label: "x", state, note: "" });
+    expect(stopNote([st("끝"), st("끝"), st("멈춤"), st("멈춤"), st("멈춤")])).toBe("수집을 멈췄습니다. 끝난 2단계는 새 자료로 바꿨고, 나머지 3단계는 예전 자료 그대로입니다.");
+    expect(stopNote([st("멈춤")])).toBe("수집을 멈췄습니다. 나머지 1단계는 예전 자료 그대로입니다.");
+    expect(stopNote([st("끝"), st("못 함")])).toBe("");
   });
 });
