@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, AUTO_ONLY_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, pickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -146,22 +146,34 @@ async function queryScreen(source, ms, press = true) {
 const condBox = (name) => [...document.querySelectorAll(".bx_slice")].find((b) => b.querySelector(".inquiry_tit")?.textContent.trim() === name);
 const condText = (name) => condBox(name)?.querySelector(".fakeinput")?.textContent.trim() ?? null;
 // optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
+// 목록이 열리지 않거나, 항목이 없거나, 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 못 고름).
 async function pickCond(name, re, optional = false) {
-  if (re.test(condText(name) ?? "")) return true;
-  const btn = condBox(name)?.querySelector(".LS_ngh_select2 .fakebutton");
-  if (!btn) throw new Error(`'${name}' 칸을 찾지 못했습니다`);
-  for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));
-  const item = await waitFor(() => [...document.querySelectorAll("li.LSnghSelectResult_listitem a")].find((a) => visible(a) && re.test(a.textContent.trim())), 3000);
-  if (!item && optional) {
-    for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));   // 열린 목록을 닫는다
-    return false;
+  const press = (btn) => { for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
+  const items = () => [...document.querySelectorAll("li.LSnghSelectResult_listitem a")].filter(visible);
+  let shown = [], why = "";
+  for (let n = 0; n < 3; n++) {
+    if (re.test(condText(name) ?? "")) return true;
+    const btn = condBox(name)?.querySelector(".LS_ngh_select2 .fakebutton");
+    if (!btn) throw new Error(`'${name}' 칸을 찾지 못했습니다`);
+    if (!items().length) press(btn);   // 이미 열려 있으면(늦게 열린 목록) 다시 누르지 않는다 — 누르면 닫힌다
+    const item = await waitFor(() => items().find((a) => re.test(a.textContent.trim())), 3000);
+    if (item) {
+      item.click();
+      if (await waitFor(() => re.test(condText(name) ?? ""), 3000)) return true;
+      why = `'${name}'을 바꾸지 못했습니다(지금: ${condText(name)})`;
+      continue;
+    }
+    shown = items().map((x) => x.textContent.trim());
+    why = pickFailNote(name, condText(name), shown);
+    if (shown.length) {   // 목록은 열렸는데 그 항목이 없다
+      press(btn);   // 열린 목록을 닫는다
+      if (optional) return false;
+    }
+    await sleep(800);
   }
-  if (!item) throw new Error(`'${name}' 목록에서 고를 값을 찾지 못했습니다`);
-  item.click();
-  if (!(await waitFor(() => re.test(condText(name) ?? ""), 3000))) throw new Error(`'${name}'을 바꾸지 못했습니다(지금: ${condText(name)})`);
-  return true;
+  throw new Error(why);
 }
-// 엑셀로 올린 카드 자료(0.11.2): 카드사 목록을 받은 뒤 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다.
+// 엑셀로 올린 카드 자료(0.11.2): 카드사 목록을 받은 뒤 자료 칸에서 「엑셀」 항목(「엑셀(국세청)」 등은 아님)을 골라 한 번 더 조회한다.
 // 항목이 없으면 건너뛴다(found false). 고르지 못했거나 응답이 없으면 error 를 붙인다 → 받는 쪽이 단계를 실패로 둔다.
 async function queryCardExcel(ms) {
   const from = cardSent;
@@ -177,17 +189,27 @@ async function queryCardExcel(ms) {
 async function queryCard(ms) {
   cardSent = 0;
   if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw new Error("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
-  await pickCond("구분", CARD_SCREEN.pick.구분);
-  await sleep(300);
-  await pickCond("자료", CARD_SCREEN.pick.자료);
-  const st = condText("전표상태");
-  if (st !== null && !CARD_SCREEN.status.test(st)) throw new Error(`전표상태가 '${st}'로 걸러져 있습니다(전체여야 함)`);
-  const r = await queryScreen(CARD_SCREEN.source, ms);
-  if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
-  // 다른 목록(2026-12-08 실제: 조건 값 6)이 먼저 오면 카드사 목록이 올 때까지 더 기다린다(엑셀 항목을 고르면 그 조회가 끊길 수 있다).
+  // 조건을 고르고 [조회]. 카드사 목록이 아닌 것만 오면 조건을 다시 고르고 한 번 더 조회한다(세 번까지).
+  // 2026-12-08 실제: 카드사를 골랐는데 조건 값 6 목록만 옴 — 화면이 열리면서 조건이 기본값으로 돌아간 것으로 보임(추정).
   const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
-  if (r.ok && !hasCompanyList(cards()) && (await waitFor(() => hasCompanyList(cards()), ms, 300))) await sleep(500);
-  if (r.ok) r.excel = await queryCardExcel(ms);
+  const pick = async () => { await pickCond("구분", CARD_SCREEN.pick.구분); await sleep(300); await pickCond("자료", CARD_SCREEN.pick.자료); };
+  let r, got = false;
+  for (let n = 0; n < 3; n++) {
+    // 다시 할 때는 다른 항목을 골랐다가 카드사를 다시 고른다: 글자는 「2. 카드사」인데 조회는 다른 자료로 나가는 상태일 수 있다(고르기만 하고 조회하지 않는다).
+    if (n) await pickCond("자료", CARD_SCREEN.other, true).catch(() => false);
+    await pick();
+    await sleep(600);
+    await pick();   // 고른 값이 그 사이 바뀌었으면 다시 고른다(그대로면 아무것도 누르지 않는다)
+    const st = condText("전표상태");
+    if (st !== null && !CARD_SCREEN.status.test(st)) throw new Error(`전표상태가 '${st}'로 걸러져 있습니다(전체여야 함)`);
+    r = await queryScreen(CARD_SCREEN.source, ms);
+    if (!r.ok) break;
+    // 마지막 차례는 끝까지(ms) 기다린다: 큰 카드사 목록이 다른 목록보다 한참 늦게 올 수 있다.
+    got = hasCompanyList(cards()) || !!(await waitFor(() => hasCompanyList(cards()), n < 2 ? 10000 : ms, 300));
+    if (got) { await sleep(500); break; }
+  }
+  if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
+  if (r.ok && got) r.excel = await queryCardExcel(ms);   // 카드사 목록을 못 받았으면 어차피 단계 실패 — 엑셀 조회는 하지 않는다
   return r;
 }
 

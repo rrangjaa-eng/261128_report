@@ -242,7 +242,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 }
 
 /** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
-export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, status: /^전체$/, trade: "15", excel: /엑셀/, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, status: /^전체$/, trade: "15", excel: /^\d+\.\s*엑셀$/, other: /^1\./, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
 
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
 const badCardShape = (rows) => {
@@ -261,7 +261,7 @@ export function checkCardRows(rows) {
 
 
 // ── 엑셀로 올린 카드 자료(0.11.2, 사용자 2026-12-08: 롯데카드는 엑셀로 올림) ──
-// 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다. 조회 조건 값은 실제 화면에서 확인하지 못해 정하지 않는다:
+// 자료 칸에서 「엑셀」 항목을 골라 한 번 더 조회한다(2026-12-08 실제 항목: 4. 엑셀 — 「엑셀(국세청)」「엑셀(화물복지)」는 아님). 조회 조건 값은 실제 화면에서 확인하지 못해 정하지 않는다:
 // 한 목록의 값이 하나이고 카드사 값(15)이 아니면 받는다.
 export function checkExcelCardRows(rows) {
   const shape = badCardShape(rows);
@@ -316,6 +316,11 @@ export const cardCapturesNote = (caps) => caps.map((m) => {
   const y = cardYearOf(m.key), t = [...new Set(m.rows.map((r) => String(r.ty_trade ?? "없음")))].join("·") || "없음";
   return `${y ? y + "년" : "기간 모름"} 조건 값 ${t} ${m.rows.length.toLocaleString("ko-KR")}줄`;
 }).join(" / ") || "없음";
+/** 조회 조건 목록에서 고를 값을 못 찾았을 때의 알림: 지금 값과 목록에 보인 항목 이름(조건 이름일 뿐 자료 값이 아니다). */
+export function pickFailNote(name, now, items) {
+  const list = items.slice(0, 12).map((t) => String(t).slice(0, 30)).join(", ");
+  return `'${name}' 목록에서 고를 값을 찾지 못했습니다(지금 값: ${now ?? "못 읽음"} / 목록에 보인 항목: ${list || "없음 — 목록이 열리지 않았을 수 있음"})`;
+}
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
 
