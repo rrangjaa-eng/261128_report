@@ -65,6 +65,24 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .src-block table.sources td.bad { color: var(--bad); font-weight: 600; }
 .src-block table.sources td.act { text-align: right; white-space: nowrap; width: 1%; }
 .src-block table.sources tr.is-missing td.what b { color: var(--ink); }
+/* 자료 수집 › 수집 자료: 받을 때 추천 표(사용자 2026-12-08 시안). 이름 칸은 한 줄(말줄임표), 나머지 칸은 줄바꿈 없이. */
+.src-due { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; white-space: nowrap; }
+.src-due .names { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.src-due .sp { flex: 1; }
+.src-block table.sources td.what { max-width: 0; width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.src-block table.sources td.what small { display: inline; margin-left: 8px; }
+.src-block table.sources th.c, .src-block table.sources td.c { white-space: nowrap; }
+.src-block table.sources .m-line { display: none; }
+.src-block table.sources tr.is-upload td.c { color: var(--muted); }
+@media (max-width: 600px) {
+  /* 휴대폰: 이름 + 「상태 · 주기 · 마지막 수집」 한 줄 + 받기 */
+  .src-due { flex-wrap: wrap; }
+  .src-due .names, .src-due .sp { display: none; }
+  .src-block table.sources thead, .src-block table.sources th.c, .src-block table.sources td.c, .src-block table.sources td.n, .src-block table.sources td.what small { display: none; }
+  .src-block table.sources td.what { max-width: none; width: auto; white-space: normal; }
+  .src-block table.sources .m-line { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+  .src-block table.sources .m-bad { color: var(--bad); font-weight: 600; }
+}
 
 /* 스크롤 칸 안의 화면 읽기용 숨은 제목(.vh, position:absolute)이 칸 밖으로 빠져 쪽 전체가 스크롤되던 것(#results/proj +196px) */
 .fit-scroll { position: relative; }
@@ -95,8 +113,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .wl-res > summary::before { content: "▸"; margin-right: 6px; font-size: 12px; }
 .wl-res[open] > summary::before { content: "▾"; }
 .wl-res .wl-more { margin-top: 10px; }
-.src-block table.sources th:nth-child(3), .src-block table.sources td:nth-child(3) { width: 12%; }
-.src-block table.sources th:nth-child(4), .src-block table.sources td:nth-child(4) { width: 22%; }
 /* 시안: 프로젝트 표는 수익률 낮은 순이 처음이고 머리칸에 「▼」(정렬 중 표시). */
 [data-ft="proj"] th[aria-sort="ascending"] .ft-dir, [data-ft="projp"] th[aria-sort="ascending"] .ft-dir { font-size: 0; }
 [data-ft="proj"] th[aria-sort="ascending"] .ft-dir::after, [data-ft="projp"] th[aria-sort="ascending"] .ft-dir::after { content: " ▼"; font-size: 11px; }

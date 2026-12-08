@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { COLLECT_GROUPS, collectPlan, dueSteps } from "./collectPlan";
+import { ALL_SOURCES } from "./view";
 
 // 서울 시각으로 만든 순간(UTC+9)
 const kst = (s: string) => new Date(`${s}+09:00`);
@@ -12,6 +13,9 @@ describe("받을 때 추천(2026-12-08 시안)", () => {
     const steps = COLLECT_GROUPS.flatMap((g) => g.steps);
     expect(new Set(steps).size).toBe(steps.length);
     expect(steps.sort()).toEqual(["biz_income", "card", "close_bs", "close_surplus", "fixed_assets", "intranet_payment_details", "intranet_payments", "intranet_projects", "intranet_projects_next", "journal", "journal_prev", "loans", "opening", "other_income", "payroll", "plan", "trial_balance", "wht_filings"]);
+  });
+  it("묶음 자료를 모으면 확장이 받는 자료 전부(ALL_SOURCES)와 같다", () => {
+    expect(COLLECT_GROUPS.flatMap((g) => g.sources).sort()).toEqual(Object.keys(ALL_SOURCES).sort());
   });
   it("한 번도 안 받은 자료는 늘 받을 때", () => {
     const r = collectPlan({}, kst("2026-12-08T10:00:00"));

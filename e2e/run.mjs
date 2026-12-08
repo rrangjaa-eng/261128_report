@@ -117,6 +117,7 @@ async function withExtension(vp) {
   if (vp.name === "pc") await navChecks(page, log, vp);
   if (vp.name === "pc") await editsDrawer(page, log, vp);
   await checkActs(page, log, vp);
+  await collectEach(page, log, vp);
   await projYear(page, log, vp);
   await manualOut(page, log, vp);
   if (vp.name === "pc") await expNotes(page, log, vp);
@@ -132,6 +133,28 @@ async function withExtension(vp) {
       await page.locator(`#${id}`).screenshot({ path: `${OUT}shot_${vp.name}_${id}.png` }).catch(() => {});
   }
   await page.context().close();
+}
+
+/** 자료 수집 항목별 받기(2026-12-08): 수집 자료 표 12줄, 줄 「받기」는 그 묶음 단계만, 「전부 받기」는 전부. 휴대폰은 이름+한 줄. */
+async function collectEach(page, log, vp) {
+  await step(`자료 수집 항목별 받기 · ${vp.name}`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#data/sources"; window.__collects = []; }); await page.waitForTimeout(400);
+    const n = await page.evaluate(() => document.querySelectorAll("#sources button[data-collect-steps]").length);
+    if (n !== 12) problems.push(`받기 단추 ${n}개(12개여야 함)`);
+    const row = page.locator("#sources button[data-collect-steps]").filter({ visible: true }).first();
+    const want = await row.getAttribute("data-collect-steps");
+    await row.click(); await page.waitForTimeout(200);
+    const got = await page.evaluate(() => window.__collects.at(-1)?.only ?? null);
+    if (JSON.stringify(got) !== JSON.stringify(want?.split(","))) problems.push(`줄 받기가 보낸 단계 ${JSON.stringify(got)} ≠ ${want}`);
+    await page.locator("#sources button[data-collect-all]").click(); await page.waitForTimeout(200);
+    const all = await page.evaluate(() => window.__collects.at(-1));
+    if (!all || "only" in all) problems.push(`전부 받기가 단계를 골라 보냄: ${JSON.stringify(all)}`);
+    const shape = await page.evaluate(() => ({ head: visible(document.querySelector("#sources thead")), line: visible(document.querySelector("#sources .m-line")), wide: document.documentElement.scrollWidth - innerWidth }));
+    if (vp.width <= 600 && (shape.head || !shape.line)) problems.push("휴대폰: 머리줄이 보이거나 한 줄 요약이 안 보임");
+    if (vp.width > 600 && (!shape.head || shape.line)) problems.push("PC: 머리줄이 안 보이거나 한 줄 요약이 보임");
+    if (shape.wide > 1) problems.push(`가로 넘침 ${shape.wide}px`);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${OUT}collect_each_${vp.name}.png` });
+  });
 }
 
 /** 점검 줄 바로 처리(2026-12-02 사용자 「점검을 했으면 처리를 바로」): 처리 칸 단추, [확인함] 누르면 그 줄이 내려가고 「직접 정한 것」에 생김, [보기] 창. */
@@ -511,7 +534,7 @@ async function openPage(vp, { extension, saved = null }) {
         const v = t === "ping" ? { ok: true, version: "9.9.9" }
           : t === "getAll" ? { ok: true, captures: structuredClone(captures) }
           : t === "status" ? { ok: true, running: false, finishedAt: "", steps: [] }
-          : t === "collect" ? { ok: true, started: false }
+          : t === "collect" ? (window.__collects = [...(window.__collects || []), msg], { ok: true, started: false })
           : t === "restore" ? { ok: true }
           : t === "law" ? { status: 503, error: "검사용 확장" }
           : undefined;
