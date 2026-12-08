@@ -216,6 +216,19 @@ describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
     expect(row).not.toContain("fix-btn");
     expect(tbl).not.toContain("확인함은 장부를 바꾸지 않고");
   });
+  it("건별 표 칸 너비: 12자까지 글 칸은 제 너비(c-mid), 더 긴 글 칸만 남는 너비를 나눔(c-long), 번호·날짜(「없음(등록 …)」 포함)는 그냥(2026-12-08 머리글 쪼개짐)", () => {
+    const m = makeSample();
+    m.checks = [{ status: "fail", title: "가", detail: "2건", rows: [
+      { 구분: "계획에 없는 요청", 번호: "716", 행사명: "[26272] Manufacturing AI Day", 지급요청일: "없음(등록 11-26)", "금액(원)": 1000 },
+      { 구분: "전표 후보 여럿", 번호: "714", 행사명: "[26259] AWS", 지급요청일: "2026-12-04", "금액(원)": 2000 }] }];
+    const html = renderOwn(m, st(), "check");
+    const tbl = html.slice(html.indexOf('class="check-rows"'));
+    const row = tbl.slice(tbl.indexOf("<tbody>") + 7, tbl.indexOf("</tr>", tbl.indexOf("<tbody>")));
+    expect(row).toContain('<td class="c-mid" title="계획에 없는 요청">계획에 없는 요청</td>');
+    expect(row).toContain("<td>716</td>");
+    expect(row).toContain('<td class="c-long" title="[26272] Manufacturing AI Day">');
+    expect(row).toContain("<td>없음(등록 11-26)</td>");   // 날짜 칸은 줄이지 않는다
+  });
   it("맨 위 안내 줄은 지금 화면대로(옛 단추 이름 없이)", () => {
     const html = renderOwn(makeSample(), st(), "check");
     expect(html).not.toContain("[내용 보고 확인]");

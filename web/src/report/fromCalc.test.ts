@@ -278,6 +278,12 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     expect(fixed?.detail).toContain("5번 2060.09.18 → 2026.09.18");
     expect(fixed?.rows).toEqual([expect.objectContaining({ 번호: "5", "원래 값": "2060.09.18", "수정값": "2026.09.18", "근거(등록일)": "2026.11.01" })]);
   });
+  it("대조 점검 건별: 지급요청일이 빈 요청은 「없음(등록 MM-DD)」, 구분은 짧은 이름(2026-12-08 사용자 「왜 이렇게 나와」)", () => {
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [pay("1", "2026.12.04"), pay("3", "", "2026-11-27 09:00:00")] } } } } as Captures);
+    const { model: m } = buildOwn(c, "20261130")!;
+    const rows = m.checks.find((x) => x.title === "자금계획·지급 요청·실제 출금 대조")?.rows ?? [];
+    expect(rows.map((r) => [r.구분, r.번호, r.지급요청일])).toEqual([["계획에 없는 요청", "1", "2026-12-04"], ["계획에 없는 요청", "3", "없음(등록 11-27)"]]);
+  });
   it("대표 승인까지 끝난 요청은 이미 출금: 날짜가 이번 주여도 금요일 출금 후보·지난 요청 점검에 넣지 않음", () => {
     const ok = (x: Record<string, string>) => ({ ...x, 사장님승인: "수락완료" });
     const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [

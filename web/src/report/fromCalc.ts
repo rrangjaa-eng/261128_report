@@ -649,7 +649,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     prev.check, carryForwardMatch(inp.prevTrial?.rows ?? null, inp.prevTrial?.asOf ?? null, inp.opening ? opening : null, +year),
   ];
   // 점검에 걸린 건 전체(화면에서 항목 아래 펼쳐 봄). 계산 모듈이 rows 를 주면 그대로, 아니면 여기서 그 점검이 센 목록을 붙인다.
-  const reqRow = (payId: string) => { const r = payById.get(payId); const { due } = reqWhen(payId); return { 번호: payId.replace("pay:", ""), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : "", "금액(원)": parseLooseAmount(r?.금액) ?? 0 }; };
+  // 지급요청일이 빈 요청(인트라넷에 날짜 없음)은 등록일이 2주 안이라 들어온 것: 빈 칸 대신 그 까닭을 보인다(사용자 2026-12-08 「왜 이렇게 나와」).
+  const reqRow = (payId: string) => { const r = payById.get(payId); const { due, reg } = reqWhen(payId); return { 번호: payId.replace("pay:", ""), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : reg ? `없음(등록 ${iso(reg).slice(5)})` : "없음", "금액(원)": parseLooseAmount(r?.금액) ?? 0 }; };
   const n0 = (v: number | null) => (v === null ? "모름" : (Math.round(v) || 0).toLocaleString("ko-KR"));
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
     // 시산표 어긋난 계정: 한글 머리·쉼표(점검 목록 하나로 합침, 2026-12-02). 잔액은 차변 +, 대변 −.
@@ -665,12 +666,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       ...seenCols(seenLabels, `nodept:${x.account}`, "", `부서 없는 손익 계정 ${x.account} ${x.name}`, { look: true, todo: `위하고에서 ${x.account} ${x.name} 전표에 부서 입력(${x.n}행)` }) })),
     "collection-days": coll.habits.filter((h) => h.avgDays > 60).map((h) => ({ 거래처코드: h.tradeCode, 거래처: h.tradeName, "다 받은 건수": String(h.count), "평균 걸린 날": String(Math.round(h.avgDays)), "가장 늦은 날": String(h.maxDays), "금액(원)": h.amount,
       ...seenCols(seenLabels, `slow:${tradeKey(h.tradeCode)}`, `${h.count}:${Math.round(h.avgDays)}`, `입금이 늦은 거래처 ${h.tradeName}`, { look: true }) })),
+    // 구분은 짧은 이름(칸이 넓어져 행사명이 잘리지 않게, 2026-12-08). 긴 뜻은 점검 내용 칸에 그대로.
     reconcile: [
-      ...pickReq.map((q) => ({ 구분: "자금계획에 없는 지급 요청", ...reqRow(q.payId), ...(freePlans(q.payId).length ? { _fix: `planPairs|${q.payId}` } : {}),
+      ...pickReq.map((q) => ({ 구분: "계획에 없는 요청", ...reqRow(q.payId), ...(freePlans(q.payId).length ? { _fix: `planPairs|${q.payId}` } : {}),
         ...seenCols(seenLabels, `notplan:${q.payId}`, q.amount, `자금계획에 없는 지급 요청 ${q.payId.replace("pay:", "")}번`, { todo: `위하고 자금계획에 지급 요청 ${q.payId.replace("pay:", "")}번 입력` }) })),
-      ...rvp.ambiguous.map((id) => ({ 구분: "자금계획 후보가 여럿", ...reqRow(id), ...(rvp.candidates[id]?.length ? { _fix: `planPairs|${id}` } : {}) })),
-      ...(rj.ambiguous ?? []).map((id) => ({ 구분: "출금 전표 후보가 여럿", ...reqRow(id), ...(rj.candidates[id]?.length ? { _fix: `vouchers|${id}` } : {}) })),
-      ...pa.items.filter((i) => i.actual === null).map((i) => { const p = planById.get(i.planId)!; return { 구분: `실제 ${p.direction === "in" ? "입금" : "출금"}을 못 찾은 계획`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
+      ...rvp.ambiguous.map((id) => ({ 구분: "계획 후보 여럿", ...reqRow(id), ...(rvp.candidates[id]?.length ? { _fix: `planPairs|${id}` } : {}) })),
+      ...(rj.ambiguous ?? []).map((id) => ({ 구분: "전표 후보 여럿", ...reqRow(id), ...(rj.candidates[id]?.length ? { _fix: `vouchers|${id}` } : {}) })),
+      ...pa.items.filter((i) => i.actual === null).map((i) => { const p = planById.get(i.planId)!; return { 구분: `실제 ${p.direction === "in" ? "입금" : "출금"} 못 찾음`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
         ...seenCols(seenLabels, `noactual:${planKey(p)}`, `${p.date}:${p.amount}`, `실제를 못 찾은 자금계획 ${iso(p.date)} ${p.tradeName || p.itemName}`, { todo: `자금계획 ${iso(p.date)} ${p.tradeName || p.itemName} ${p.amount.toLocaleString("ko-KR")}원 실제 입출금 확인` }) }; }),
     ],
   };

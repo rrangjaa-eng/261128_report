@@ -72,13 +72,25 @@
 @media (min-width: 1100px) {
   .chk-detail .check-rows { overflow-x: visible; }
   .chk-detail .check-rows table { width: 100%; }
-  .chk-detail .check-rows th { white-space: normal; }
+  .chk-detail .check-rows th { white-space: nowrap; }   /* 머리글은 한 줄: 값이 짧거나 빈 칸에서 「번호」「지급요청일」이 한 글자씩 세로로 쪼개졌다(2026-12-08) */
   .chk-detail .check-rows td, .chk-detail .check-rows th { padding-left: 5px; padding-right: 5px; font-size: 13.5px; }
   .chk-detail .check-rows td.c-act .fix-btn { padding: 0 6px; }
   .chk-detail .check-rows td.c-pick { padding-right: 0; }
   .chk-detail .check-rows td.c-act .link-btn, .chk-detail .check-rows td.c-look .link-btn { min-height: 0; line-height: 1.4; }   /* 넓은 화면은 줄 높이 그대로(휴대폰은 누르기 쉬운 40px) */
   .chk-detail .check-rows td { width: 1%; }   /* 짧은 칸(처리·번호·날짜·금액)은 글 너비만큼만 */
   .chk-detail .check-rows td.c-long { width: auto; min-width: 4em; max-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 남는 너비는 긴 글 칸끼리 나눔 */
+  .chk-detail .check-rows td.c-mid { width: auto; min-width: 4em; max-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 좁은 칸에서는 12자까지 글 칸(구분 등)도 긴 글 칸과 너비를 나눔 */
+}
+/* 오른쪽 칸이 넉넉하면(1600px 넘는 화면) 12자까지 글 칸은 제 너비(넘치면 12em에서 말줄임표), 남는 너비는 더 긴 글 칸(행사명 등)에게(사용자 2026-12-08 사진: 「구분」만 넓고 행사명이 잘림) */
+@media (min-width: 1600px) {
+  .chk-detail .check-rows td.c-mid { width: 1%; min-width: 0; max-width: 12em; }
+}
+/* 1100~1279px: 오른쪽 칸이 좁아 긴 글 칸 최소 너비를 줄여 가로로 넘치지 않게 */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .chk-detail .check-rows td.c-long, .chk-detail .check-rows td.c-mid { min-width: 2em; }
+  .chk-detail .check-rows td, .chk-detail .check-rows th { padding-left: 4px; padding-right: 4px; }
+  .chk-detail .check-rows td.c-act .acts { gap: 2px; }
+  .chk-detail .check-rows td.c-act .link-btn { padding: 0 3px; }
 }
 @media (max-width: 1100px) { .cash-grid { grid-template-columns: minmax(0, 1fr); } }
 /* 자금 핵심 한 줄(제안서 7번): 주별 표 아래. 카드 아님, 글 한 줄. */
