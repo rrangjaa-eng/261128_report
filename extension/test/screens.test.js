@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
 import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, scrub, AUTO_ONLY_SOURCES } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, pickFailNote, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -266,6 +266,11 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     // 못 받았을 때 알림에 붙일 요약: 응답마다 조회 연도·조건 값·줄 수(금액·이름 없음)
     expect(cardCapturesNote([six, old])).toBe("2026년 조건 값 6 2줄 / 2025년 조건 값 15 1줄");
     expect(cardCapturesNote([])).toBe("없음");
+  });
+  it("조회 조건을 못 고르면 지금 값과 목록에 보인 항목을 알린다(2026-12-08: 「자료」 목록에서 카드사를 못 찾음 — 화면을 볼 수 없어 항목 이름이 필요)", () => {
+    expect(pickFailNote("자료", "1. 국세청", ["1. 국세청", "3. 엑셀"])).toBe("'자료' 목록에서 고를 값을 찾지 못했습니다(지금 값: 1. 국세청 / 목록에 보인 항목: 1. 국세청, 3. 엑셀)");
+    expect(pickFailNote("자료", null, [])).toBe("'자료' 목록에서 고를 값을 찾지 못했습니다(지금 값: 못 읽음 / 목록에 보인 항목: 없음 — 목록이 열리지 않았을 수 있음)");
+    expect(pickFailNote("자료", "x", Array.from({ length: 30 }, (_, i) => "가".repeat(40) + i)).length).toBeLessThan(700);
   });
   it("신용카드 화면은 올해 기수·연도로 맞춘 주소로 연다(열린 탭이 작년 기수여도)", () => {
     const src = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=1&yminsa=2025&searchDate=20251231";

@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, AUTO_ONLY_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, pickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -156,7 +156,7 @@ async function pickCond(name, re, optional = false) {
     for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));   // 열린 목록을 닫는다
     return false;
   }
-  if (!item) throw new Error(`'${name}' 목록에서 고를 값을 찾지 못했습니다`);
+  if (!item) throw new Error(pickFailNote(name, condText(name), [...document.querySelectorAll("li.LSnghSelectResult_listitem a")].filter(visible).map((x) => x.textContent.trim())));
   item.click();
   if (!(await waitFor(() => re.test(condText(name) ?? ""), 3000))) throw new Error(`'${name}'을 바꾸지 못했습니다(지금: ${condText(name)})`);
   return true;

@@ -316,6 +316,11 @@ export const cardCapturesNote = (caps) => caps.map((m) => {
   const y = cardYearOf(m.key), t = [...new Set(m.rows.map((r) => String(r.ty_trade ?? "없음")))].join("·") || "없음";
   return `${y ? y + "년" : "기간 모름"} 조건 값 ${t} ${m.rows.length.toLocaleString("ko-KR")}줄`;
 }).join(" / ") || "없음";
+/** 조회 조건 목록에서 고를 값을 못 찾았을 때의 알림: 지금 값과 목록에 보인 항목 이름(조건 이름일 뿐 자료 값이 아니다). */
+export function pickFailNote(name, now, items) {
+  const list = items.slice(0, 12).map((t) => String(t).slice(0, 30)).join(", ");
+  return `'${name}' 목록에서 고를 값을 찾지 못했습니다(지금 값: ${now ?? "못 읽음"} / 목록에 보인 항목: ${list || "없음 — 목록이 열리지 않았을 수 있음"})`;
+}
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
 
