@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, pickCardCapture, excelResult, excelCardKey, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, pickCardCapture, excelResult, excelCardKey, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -63,7 +63,8 @@ export function makeCollector({ replaceSources }) {
 
   async function smartaTab() {
     const tabs = await chrome.tabs.query({ url: "https://smarta.wehago.com/*" });
-    return tabs.find((t) => { try { return smartaScreenUrl(t.url || "", "SABK0113"); } catch { return false; } }) || null;
+    const [act] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return pickSmartaTab(tabs, act?.id);
   }
 
   // 위하고 화면은 확장이 따로 연 작은 창(앞으로 나오지 않음)에서 연다. 사용자가 보던 창·탭은 그대로 두고 다른 일을 해도 된다.
@@ -584,9 +585,16 @@ export function makeCollector({ replaceSources }) {
     // 모으는 동안 크롬이 확장 배경을 재우지 않도록 20초마다 깨운다.
     const beat = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
     try {
-    const src = await smartaTab().catch(() => null);
+    let src = null, why = "위하고에 로그인한 뒤 회계 화면을 한 번 열어 두세요";
+    try { src = await smartaTab(); } catch (e) { why = String(e.message || e); }
+    if (src) {
+      // 위하고 회사 확인(0.11.3): 처음 모으는 회사를 기억하고, 다른 회사가 열려 있으면 위하고 단계는 받지 않는다(예전 자료 그대로).
+      const c = companyCheck((await chrome.storage.local.get(COMPANY_KEY))[COMPANY_KEY] || "", cnoOf(src.url));
+      if (!c.ok) { why = c.error; src = null; }
+      else if (c.remember) await chrome.storage.local.set({ [COMPANY_KEY]: c.remember });
+    }
     for (const [s, job, needsWehago] of jobs) {
-      if (needsWehago && !src) { s.state = "못 함"; s.note = "위하고에 로그인한 뒤 회계 화면을 한 번 열어 두세요"; continue; }
+      if (needsWehago && !src) { s.state = "못 함"; s.note = why; continue; }
       s.state = "받는 중";
       try { await job(s, src); s.state = "끝"; }
       catch (e) { s.state = "못 함"; s.note = String(e.message || e) + " · 예전 자료는 그대로 둠"; }

@@ -349,3 +349,36 @@ export function openingAccountOf(key, rows, accounts) {
   if (codes.size === 1) { const c = [...codes][0]; if (accounts.some((a) => a.code === c)) return c; }
   return "";
 }
+
+// 위하고 회사 확인(1단계, 사용자 결정 2026-12-08): 위하고에서 다른 회사로 바꾼 채 모으면 지금 회사 자료가 덮이므로,
+// 처음 모은 회사의 위하고 회사 번호(SmartA 주소 cno)를 기억하고 다른 회사 자료는 받지 않는다. 회사 번호는 자료 줄에 넣지 않는다.
+/** 기억한 위하고 회사 번호를 두는 확장 저장소 열쇠. */
+export const COMPANY_KEY = "wehagoCno";
+export const cnoOf = (url) => (String(url || "").match(/[?&]cno=([^&#]+)/) || [])[1] || "";
+
+/** 모을 SmartA 탭: 지금 보고 있는 탭이 SmartA 면 그 탭, 아니면 열린 SmartA 탭이 모두 같은 회사일 때 첫 탭(예전 확장과 같은 규칙). */
+/** 응답을 낳은 요청의 위하고 회사 번호: 요청 주소 → 요청 본문(폼·JSON) → 화면 주소 순서(화면 주소는 화면 안에서 옮겨 다니면 빠질 수 있음). */
+export function requestCno(url, body, pageUrl) {
+  const b = String(body || "");
+  return cnoOf(url) || (b.match(/(?:^|&)cno=([^&]+)/) || b.match(/"cno"\s*:\s*"?([^",}\s]+)/) || [])[1] || cnoOf(pageUrl);
+}
+const screenOk = (url) => { try { return !!smartaScreenUrl(url, "SABK0113"); } catch { return false; } };
+export function pickSmartaTab(tabs, activeId) {
+  const ok = tabs.filter((t) => cnoOf(t.url) && screenOk(t.url));
+  if (!ok.length) return null;
+  const mine = ok.find((t) => t.id === activeId);
+  if (mine) return mine;
+  if (new Set(ok.map((t) => cnoOf(t.url))).size > 1) throw new Error("위하고 회계 화면이 여러 회사로 열려 있습니다. 모을 회사의 화면을 앞에 띄운 뒤 다시 누르세요");
+  return ok[0];
+}
+
+/** 기억한 회사(saved)와 지금 위하고 회사(now)를 견준다. → {ok, remember?} 또는 {ok:false, error}. */
+export function companyCheck(saved, now) {
+  if (!now) return { ok: false, error: "위하고 화면 주소에서 회사 번호를 읽지 못해 받지 않았습니다" };
+  if (!saved) return { ok: true, remember: now };
+  if (saved !== now) return { ok: false, error: `위하고에 다른 회사(회사 번호 ${now})가 열려 있어 받지 않았습니다. 이 확장은 회사 번호 ${saved} 자료만 모읍니다` };
+  return { ok: true };
+}
+
+/** 받은 위하고 응답(m.cno = 그 화면 주소의 회사 번호)이 기억한 회사 것이 아니면 true(버림). 인트라넷 자료와, 기억한 회사가 없을 때는 예전처럼 받는다. */
+export const otherCompany = (saved, m) => !!saved && /^wehago_/.test(String(m.source || "")) && m.cno !== saved;
