@@ -82,11 +82,33 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
   it("원가가 적을 때: 카드 부가세 몫·아직 요청 안 함·승인 전 요청", () => {
     const cs = run(row({ cost: 4_000_000 }), [], [pay({ id: "pay:4", amount: 1_100_000, partner: "법인카드(가상)", status: "matched" }), pay({ id: "pay:5", amount: 2_200_000, status: "pending" })]);
     expect(rules(cs)).toEqual(expect.arrayContaining(["card_vat", "req_not_yet", "req_pending"]));
-    expect(cs.find((c) => c.rule === "req_not_yet")!.amount).toBe(4_000_000);
+    // 카드 요청은 실행가에 부가세까지 들어 있어 ÷1.1 하지 않음(카드 부가세 몫과 두 번 세지 않게): 7,000,000 − 1,100,000 − 2,000,000
+    expect(cs.find((c) => c.rule === "req_not_yet")!.amount).toBe(3_900_000);
   });
   it("남은 원가 차이와 같은 금액 줄이 다른 곳에 하나", () => {
-    const cs = run(row({ cost: 6_600_000, parts: [{ key: "cost_less", amount: 400_000 }] }), [L({ kind: "cost", amt: 400_000, code: null, trade: "00900" })]);
+    const cs = run(row({ cost: 6_600_000, parts: [{ key: "cost_less", amount: 400_000 }] }), [L({ kind: "cost", amt: 400_000, code: null, trade: "00900" })], [pay({ id: "pay:9", amount: 100, trade: "00900" })]);
     expect(rules(cs)).toContain("same_amount");
+  });
+  it("같은 금액 줄이라도 이 프로젝트와 거래처 코드가 안 겹치면 짚지 않는다", () => {
+    const cs = run(row({ cost: 6_600_000, parts: [{ key: "cost_less", amount: 400_000 }] }), [L({ kind: "cost", amt: 400_000, code: null, trade: "00900" })]);
+    expect(rules(cs)).not.toContain("same_amount");
+  });
+  it("근거 줄 날짜는 YYYY-MM-DD", () => {
+    const cs = run(row({ revenue: 6_000_000 }), [L({ kind: "rev", amt: 6_000_000, date: "20261010" })]);
+    expect(cs.find((c) => c.rule === "rev_partial")!.lines[0]!.date).toBe("2026-10-10");
+  });
+  it("전표번호는 날짜와 함께 본다: 다른 날 같은 번호의 같은 금액 줄도 중복 의심", () => {
+    const cs = run(row({ revenue: 12_000_000 }), [L({ kind: "rev", amt: 6_000_000, date: "20261010", voucher: "1" }), L({ kind: "rev", amt: 6_000_000, date: "20261011", voucher: "1" })]);
+    expect(rules(cs)).toContain("rev_dup");
+    expect(cs.find((c) => c.rule === "rev_over")!.text).toContain("계산서 2장");
+  });
+  it("한 요청은 한 추정에만: 묶음 지급에 쓴 요청은 금액이 조금 다름에 다시 안 나옴", () => {
+    const ls = [L({ kind: "cost", amt: 3_000_000 }), L({ kind: "cost", amt: 1_950_000 })];
+    const ps = [pay({ id: "pay:1", amount: 2_000_000, status: "stale" }), pay({ id: "pay:2", amount: 1_000_000, status: "stale" })];
+    const cs = run(row({ cost: 4_950_000 }), ls, ps);
+    const ids = cs.flatMap((c) => c.reqs.map((q) => q.id));
+    expect(rules(cs)).toContain("req_bundle");
+    expect(new Set(ids).size).toBe(ids.length);
   });
   it("오늘 뒤 날짜 전표", () => {
     expect(rules(run(row(), [L({ kind: "cost", amt: 10_000, date: "20261231" })]))).toContain("future_date");
