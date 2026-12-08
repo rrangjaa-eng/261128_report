@@ -60,6 +60,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let prefill: Partial<Entry> & { detailOpen?: boolean; todoId?: string } = {};
   // 기록 화면 목록: null = 최근 30건, 날짜 = 그날 일지만(사용자 2026-11-30 「전날이나 지정한 날짜의 업무일지는?」).
   let wDay: string | null = null;
+  let tView: "list" | "flow" = "list";        // 오늘 작성분 왼쪽 칸: 작성한 일지 | 하루 흐름
   let fDay = today(), rKind: ReportKind = "week", rDate = today(), rId: string | null = null, rEdit = false, prevKeys: Set<string> | undefined;
   let caseQ = "";
   let facts: FactsOf | null = null;
@@ -324,7 +325,14 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
     }).join("")}</ul>` : (wDay ? `<p class="meta">${md(wDay)}에 적은 일지가 없습니다.</p>` : `<p class="meta">아직 작성한 일지가 없습니다. 위 「1. 한 일」만 채워도 됩니다.</p>`);
     const chk = wl.entries.filter((e) => !e.deleted && e.areaCheck).length;
     // 적은 일지가 먼저(왼쪽·넓게), 진행 중인 일·정리할 것은 오른쪽 좁은 칸(휴대폰은 아래). 사용자 2026-12-04 「진행 중인 일 때문에 적은 일지가 밀려 안 보임」.
-    if (mode === "today") return `<div class="wl-cols wl-today"><div><section class="block"><div class="block-head"><h2>오늘 작성한 일지</h2><span class="count">${nf(recent.length)}건</span></div>${recent.length ? list : `<p class="meta">오늘 작성한 일지가 없습니다. 「+ 새로 작성」(J 키)에서 「1. 한 일」만 채워도 됩니다.</p>`}</section>${candHtml}</div><div>${nowHtml()}${tidyHtml()}</div></div>`;
+    if (mode === "today") {
+      // 오늘 작성분에서 하루 흐름을 바로 본다(사용자 2026-12-08 「이전 일지로 가서 봐야 하니까 불편」). 왼쪽 칸 작은 탭: 작성한 일지 | 하루 흐름.
+      const logHtml = `${recent.length ? list : `<p class="meta">오늘 작성한 일지가 없습니다. 「+ 새로 작성」(J 키)에서 「1. 한 일」만 채워도 됩니다.</p>`}`;
+      const flowBody = `<div class="report-doc wl-paper wl-today-flow">${flowHtml(wl, getLedger(), t, t)}</div>`;
+      const tabs = `<div class="stabs no-print" role="tablist"><button type="button" role="tab" data-tview="list" aria-pressed="${tView === "list"}" aria-selected="${tView === "list"}">작성한 일지 ${nf(recent.length)}</button><button type="button" role="tab" data-tview="flow" aria-pressed="${tView === "flow"}" aria-selected="${tView === "flow"}">하루 흐름</button></div>`;
+      const left = `<section class="block"><div class="block-head"><h2>오늘</h2></div>${tabs}${tView === "flow" ? flowBody : logHtml}</section>`;
+      return `<div class="wl-cols wl-today"><div>${left}${candHtml}</div><div>${nowHtml()}${tidyHtml()}</div></div>`;
+    }
     return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${nf(recent.length)}건 · 전체 ` : ""}${nf(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span><a class="btn sm" href="#log/flow">하루 흐름</a></div>${nav}${list}</section>`;
   }
   function nowHtml() { return nowHtmlOf(wl, today); }
@@ -634,6 +642,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     else if (ds.tdel) { const id = ds.tdel; await commit({ ...wl, todos: wl.todos.map((x) => (x.id === id ? { ...x, deleted: true as const, updatedAt: now } : x)) }); }
     else if (ds.rk) { rKind = ds.rk as ReportKind; rId = null; rEdit = false; prevKeys = undefined; render(); }
     else if (ds.wmove) { const m = Number(ds.wmove); if (!m) wDay = null; else { const nx = addDays(wDay ?? t, m); if (nx <= t) wDay = nx; } render(); }
+    else if (ds.tview) { tView = ds.tview === "flow" ? "flow" : "list"; render(); }
     else if (ds.fmove) { const nx = addDays(fDay, Number(ds.fmove)); if (nx <= t) { fDay = nx; render(); } }
     else if (ds.rmove) { const { start, end } = periodOf(rKind, rDate); rDate = ds.rmove === "1" ? addDays(end, 1) : addDays(start, -1); rId = null; prevKeys = undefined; render(); }
     else if (ds.up || ds.down) {
