@@ -60,7 +60,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "ping") { reply({ ok: true, version: chrome.runtime.getManifest().version }); return false; }
   if (m?.type === "getAll") { load().then((all) => reply({ ok: true, captures: all })); return true; }
-  if (m?.type === "collect") { reply({ ok: true, started: collector.start() }); return false; }
+  if (m?.type === "collect") { reply({ ok: true, started: collector.start(m.only) }); return false; }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.
   if (m?.type === "law") { lawForOc(m.oc)({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "조문 받기 실패" })); return true; }
   if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }

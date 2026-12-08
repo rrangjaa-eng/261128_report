@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, checkCardRows, screenInfo, baseDate, trialFingerprint, decidePrevJournal } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -14,8 +14,8 @@ export function makeCollector({ replaceSources }) {
   let status = { running: false, steps: [], finishedAt: "" };
   const listeners = new Map();   // tabId -> (msg) => void : 그 탭에서 온 captured 를 단계가 받는다
 
-  const step = (label) => {
-    const s = { label, state: "기다림", note: "" };
+  const step = (label, id = "") => {
+    const s = { id, label, state: "기다림", note: "" };
     status.steps.push(s);
     return s;
   };
@@ -544,7 +544,7 @@ export function makeCollector({ replaceSources }) {
     }
   }
 
-  async function run() {
+  async function run(only) {
     status = { running: true, steps: [], finishedAt: "" };
     const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
     const work = {
@@ -568,7 +568,7 @@ export function makeCollector({ replaceSources }) {
       intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.
-    const jobs = STEPS.map((d) => [step(d.label), work[d.id], d.wehago]);
+    const jobs = pickSteps(only).map((d) => [step(d.label, d.id), work[d.id], d.wehago]);
     // 모으는 동안 크롬이 확장 배경을 재우지 않도록 20초마다 깨운다.
     const beat = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
     try {
@@ -594,9 +594,11 @@ export function makeCollector({ replaceSources }) {
     closing,          // 시험용
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,
-    start() {
+    /** only: 받을 단계 이름 목록(0.11.0 항목별 받기). 없으면 전부. 고른 것이 하나도 없으면 시작하지 않는다. */
+    start(only) {
       if (status.running) return false;
-      run().catch((e) => { status.running = false; status.steps.push({ label: "오류", state: "못 함", note: String(e.message || e) }); });
+      if (only != null && !pickSteps(only).length) return false;
+      run(only).catch((e) => { status.running = false; status.steps.push({ label: "오류", state: "못 함", note: String(e.message || e) }); });
       return true;
     },
   };
