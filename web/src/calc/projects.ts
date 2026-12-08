@@ -7,7 +7,7 @@ import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
 import { tradeKey } from "./keys";
 import { payProject } from "./payments";
-import type { CheckResult } from "./checks";
+import { evIso, evWon, type CheckResult } from "./checks";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -335,6 +335,10 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const check: CheckResult = {
     id: "project-cost", title: "프로젝트별 원가·매출 합", status: ok ? "ok" : "fail",
     detail: ok ? `프로젝트 ${list.length}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
+    evidence: {
+      facts: [["견준 것", "프로젝트별 장부 매출·원가 합 + 프로젝트 코드 없는 몫 = 전사 매출·원가(기준일까지 분개장)"], ["기준일", evIso(asOf)], ["전사 매출", evWon(totals.revenue)], ["프로젝트 합 + 미지정 매출", evWon(sumRev)], ["전사 원가", evWon(totals.cost)], ["프로젝트 합 + 미지정 원가", evWon(sumCost)]],
+      tables: [{ title: `프로젝트 ${list.length}개`, heads: ["코드", "프로젝트", "매출(원)", "원가(원)"], rows: [...list.map((r) => [r.code, r.name, r.revenue, r.cost]), ["", "프로젝트 코드 없음", unassigned.revenue, unassigned.cost], ["", "합계", sumRev, sumCost]] }],
+    },
   };
   return {
     projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, bookedByLiability, matched, check,

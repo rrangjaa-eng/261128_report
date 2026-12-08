@@ -184,8 +184,8 @@ async function checkActs(page, log, vp) {
     const look = page.locator(`button[data-look]`).filter({ visible: true }).first();
     if (await look.count()) {
       await look.click(); await page.waitForTimeout(250);
-      const open = await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].some((d) => visible(d)));
-      if (!open) problems.push("[보기] 창이 안 열림");
+      const open = await page.evaluate(() => visible(document.querySelector("#proof-drawer.open")));   // 점검 근거는 오른쪽 근거 서랍(2026-12-08)
+      if (!open) problems.push("[보기] 근거 서랍이 안 열림");
       await shot("2_look");
       await page.keyboard.press("Escape"); await page.waitForTimeout(150);
     }
@@ -202,7 +202,7 @@ async function checkActs(page, log, vp) {
     if (!(await tl.count())) problems.push("오늘 할 일 점검 탭에 [보기] 단추가 없음");
     else {
       await tl.click(); await page.waitForTimeout(300);
-      const d = await page.evaluate(() => { const x = [...document.querySelectorAll("dialog[open]")].find((e) => visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
+      const d = await page.evaluate(() => { const x = [document.querySelector("#proof-drawer.open")].find((e) => e && visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
       if (!d.open || !d.rows || !d.inView) problems.push(`[보기] 창: ${JSON.stringify(d)}`);
       await shot("2_look");
       await page.keyboard.press("Escape"); await page.waitForTimeout(150);

@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, AUTO_ONLY_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -184,6 +184,9 @@ async function queryCard(ms) {
   if (st !== null && !CARD_SCREEN.status.test(st)) throw new Error(`전표상태가 '${st}'로 걸러져 있습니다(전체여야 함)`);
   const r = await queryScreen(CARD_SCREEN.source, ms);
   if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
+  // 다른 목록(2026-12-08 실제: 조건 값 6)이 먼저 오면 카드사 목록이 올 때까지 더 기다린다(엑셀 항목을 고르면 그 조회가 끊길 수 있다).
+  const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
+  if (r.ok && !hasCompanyList(cards()) && (await waitFor(() => hasCompanyList(cards()), ms, 300))) await sleep(500);
   if (r.ok) r.excel = await queryCardExcel(ms);
   return r;
 }

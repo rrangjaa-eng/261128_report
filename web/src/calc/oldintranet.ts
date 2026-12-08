@@ -47,7 +47,7 @@ export interface OldInfo { client: string; eventDate: string | null }
  */
 export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, current: Project[], lines: JournalLine[], prevLines: JournalLine[] | null): CheckResult {
   const id = "old-intranet", title = "잇는 키 · 분개장 프로젝트(3월 이전) → 예전 인트라넷";
-  if (!rows) return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief: "예전 인트라넷 프로젝트 파일이 없습니다\n「자료 수집 › 엑셀 업로드·백업」에서 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료 수집 › 엑셀 업로드·백업」에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다." };
+  if (!rows) return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief: "예전 인트라넷 프로젝트 파일이 없습니다\n「자료 수집 › 엑셀 업로드·백업」에서 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", status: "unknown", detail: "예전 인트라넷 프로젝트 CSV 가 없습니다. 「자료 수집 › 엑셀 업로드·백업」에서 PC 수집\\예전인트라넷\\old_projects_2025.csv·old_projects_2026.csv 를 올리면 3월 이전 프로젝트에 계획 숫자가 붙습니다.", evidence: { facts: [["예전 인트라넷 프로젝트 파일", "올리지 않음"]], tables: [] } };
   const parsed = parseProjects(rows);
   const count = new Map<string, number>();
   for (const p of parsed.items) count.set(p.code, (count.get(p.code) ?? 0) + 1);
@@ -98,5 +98,9 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
   // 화면용 이름·짧은 설명(title·detail 은 확인함 열쇠라 그대로, 2026-12-07).
   const brief = `예전 인트라넷에서 찾은 장부 프로젝트 ${hit.length} / ${codes.length}`
     + `\n장부 매출이 예전 계산서 금액과 같은 것 ${hit.length - invDiff.length}/${hit.length}${miss.length ? ` · 예전 목록에 없음 ${miss.length}개` : ""}${dup.length ? ` · 같은 코드 여럿 ${dup.length}개` : ""}`;
-  return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief, status: hit.length === codes.length ? "ok" : "fail", detail, rows: rowsOut };
+  const evidence = {
+    facts: [["견준 것", "장부(작년·올해) 프로젝트 코드 중 지금 인트라넷에 없는 것을 예전 인트라넷 행사명 [코드]로 잇고, 장부 매출과 예전 계산서 금액을 견줌"], ["지금 인트라넷에 없는 장부 코드", `${codes.length}개`], ["예전 목록으로 이음", `${hit.length}개`], ["장부 매출 = 예전 계산서", `${hit.length - invDiff.length}개`], ["예전 목록 행", `${parsed.items.length}행(행사명에 [코드] 없는 행 ${parsed.unreadable.length}개)`]] as [string, string][],
+    tables: [{ title: `장부 코드 ${codes.length}개`, heads: ["코드", "예전 행사명", "장부 매출(원)", "예전 계산서(원)", "상태"], rows: codes.map((c) => { const o = old.get(c), inv = o ? parseLooseAmount(o.invoicedRaw) : null; return [c, o?.name ?? "", rev.get(c) ?? 0, inv ?? "", dup.includes(c) ? "같은 코드 여럿" : !o ? "예전 목록에 없음" : invDiff.includes(c) ? "금액 다름" : "같음"] as (string | number)[]; }) }],
+  };
+  return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief, status: hit.length === codes.length ? "ok" : "fail", detail, rows: rowsOut, evidence };
 }

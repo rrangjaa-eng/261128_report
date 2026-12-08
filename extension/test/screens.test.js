@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
 import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, scrub, AUTO_ONLY_SOURCES } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, pickCardCapture, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -210,13 +210,6 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(checkCardRows([ok, { ...ok, ty_trade: 6 }])).toContain("카드사 목록이 아닙니다");
     expect(checkCardRows([{ ...ok, ty_trade: 6 }])).toContain("카드사 목록이 아닙니다");
   });
-  it("여러 응답이 오면 카드사 목록인 마지막 것을 고른다. 없으면 마지막 것(오류를 알리게)", () => {
-    const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000139", da_sbook: "20261102", ty_trade: t });
-    const a = { rows: [row(15)] }, b = { rows: [row(6)] }, c = { rows: [row(15), row(15)] };
-    expect(pickCardCapture([a, b])).toBe(a);
-    expect(pickCardCapture([a, c, b])).toBe(c);
-    expect(pickCardCapture([b])).toBe(b);
-  });
   it("카드 목록은 「지금 모으기」가 누른 조회만 받는다(위하고에서 직접 조건을 걸어 본 일부 목록이 전체 목록을 덮지 않게)", () => {
     expect(AUTO_ONLY_SOURCES).toContain("wehago_card");
     expect(AUTO_ONLY_SOURCES).not.toContain("wehago_journal");
@@ -246,6 +239,39 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(excelResult([]).error).toContain("응답이 오지 않았습니다");
     expect(excelResult([{ rows: [row(6)] }]).error).toContain("엑셀 목록이 아닙니다");
     expect(excelResult([{ rows: [row(15)] }]).error).toContain("카드사 목록");
+  });
+  it("올해 기간으로 조회한 응답만 쓴다(2026-12-08: 위하고 탭이 작년 기수로 열려 있어 2025년 목록이 저장됨)", () => {
+    expect(cardYearOf("dt_from=20260101&dt_to=20261231&gisu=2")).toBe(2026);
+    expect(cardYearOf("dt_from=20250101&dt_to=20251231&gisu=1")).toBe(2025);
+    expect(cardYearOf("전체")).toBeNull();
+    const a = { key: "dt_from=20250101&dt_to=20251231&gisu=1", rows: [] }, b = { key: "dt_from=20260101&dt_to=20261231&gisu=2", rows: [] };
+    expect(cardCapturesOfYear([a, b], 2026)).toEqual({ got: [b], other: [2025] });
+    expect(cardCapturesOfYear([a], 2026)).toEqual({ got: [], other: [2025] });
+  });
+  it("카드사 목록이 다른 목록보다 늦게 와도 받는다(2026-12-08: 조건 값 6 목록이 먼저 와 카드사 목록을 기다리지 않고 실패)", () => {
+    const K = "dt_from=20260101&dt_to=20261231&gisu=2";
+    const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000139", da_sbook: "20261102", ty_trade: t });
+    const six = { key: K, rows: [row(6), row(6)] }, co = { key: K, rows: [row(15)] }, xl = { key: K, rows: [row(7)] }, old = { key: "dt_from=20250101&dt_to=20251231&gisu=1", rows: [row(15)] };
+    // 카드사 목록이 엑셀 항목을 고른 뒤(자리 1 뒤)에 왔어도 카드사 목록으로 쓰고, 엑셀 후보에는 넣지 않는다
+    expect(splitCardCaptures([six, co], 1, 2026)).toEqual({ company: co, excel: [], other: [] });
+    expect(splitCardCaptures([six, co, xl], 1, 2026)).toEqual({ company: co, excel: [xl], other: [] });
+    expect(splitCardCaptures([co, six, xl], 2, 2026)).toEqual({ company: co, excel: [xl], other: [] });
+    // 엑셀 항목을 고르기 전에 온 다른 목록은 엑셀 후보가 아니다
+    expect(splitCardCaptures([co, xl], 2, 2026).excel).toEqual([]);
+    // 올해 카드사 목록이 없으면 company 없음(작년 것은 쓰지 않는다)
+    expect(splitCardCaptures([six, old], 2, 2026)).toEqual({ company: null, excel: [], other: [2025] });
+    expect(hasCompanyList([six])).toBe(false);
+    expect(hasCompanyList([six, co])).toBe(true);
+    expect(hasCompanyList([{ key: K, rows: [] }])).toBe(false);
+    // 못 받았을 때 알림에 붙일 요약: 응답마다 조회 연도·조건 값·줄 수(금액·이름 없음)
+    expect(cardCapturesNote([six, old])).toBe("2026년 조건 값 6 2줄 / 2025년 조건 값 15 1줄");
+    expect(cardCapturesNote([])).toBe("없음");
+  });
+  it("신용카드 화면은 올해 기수·연도로 맞춘 주소로 연다(열린 탭이 작년 기수여도)", () => {
+    const src = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=1&yminsa=2025&searchDate=20251231";
+    expect(thisYearScreenUrl(src, "SAAC0105", new Date(2026, 11, 8))).toBe("https://smarta.wehago.com/#/smarta/account/SAAC0105?cno=123&cd_com=abc&gisu=2&yminsa=2026");
+    // 기수·연도를 못 읽는 주소면 열린 탭 그대로(받은 뒤 기간 확인이 거른다)
+    expect(thisYearScreenUrl("https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123", "SAAC0105", new Date(2026, 11, 8))).toBe("https://smarta.wehago.com/#/smarta/account/SAAC0105?cno=123");
   });
   it("엑셀 목록은 카드사 목록과 다른 열쇠로 둔다(기간이 같아도 덮지 않게)", () => {
     expect(excelCardKey("dt_from=20260101&dt_to=20261231")).toBe("dt_from=20260101&dt_to=20261231&자료=엑셀");

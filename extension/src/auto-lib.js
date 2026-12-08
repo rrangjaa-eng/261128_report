@@ -259,8 +259,6 @@ export function checkCardRows(rows) {
   return "";
 }
 
-/** 한 번 조회에 응답이 여러 개 오면 카드사 목록인 마지막 것을 쓴다(다른 조건 목록이 뒤에 와도 덮지 않게). 없으면 마지막 것 → 받는 쪽이 오류로 알린다. */
-export const pickCardCapture = (got) => got.findLast((m) => !checkCardRows(m.rows)) ?? got.at(-1);
 
 // ── 엑셀로 올린 카드 자료(0.11.2, 사용자 2026-12-08: 롯데카드는 엑셀로 올림) ──
 // 자료 칸에서 이름에 「엑셀」이 든 항목을 골라 한 번 더 조회한다. 조회 조건 값은 실제 화면에서 확인하지 못해 정하지 않는다:
@@ -288,6 +286,36 @@ export function excelResult(got) {
   const filled = got.filter((m) => m.rows.length);
   return filled.length ? { error: checkExcelCardRows(filled.at(-1).rows) } : { capture: null };
 }
+// ── 올해 목록만(0.11.4, 2026-12-08: 열린 위하고 탭이 작년 기수여서 2025년 목록이 올해 것 자리에 저장됨) ──
+/** 화면을 올해 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
+export const thisYearScreenUrl = (fromUrl, screen, now = new Date()) => smartaScreenUrl(fromUrl, screen, now.getFullYear()) || smartaScreenUrl(fromUrl, screen);
+/** 카드 목록 응답 열쇠(dt_from=YYYYMMDD…)의 조회 연도. 없으면 null. */
+export const cardYearOf = (key) => { const m = String(key ?? "").match(/(?:^|&)dt_from=(\d{4})\d{4}/); return m ? +m[1] : null; };
+/** 올해 기간으로 조회한 응답만 고른다. other = 걸러 낸 응답의 연도(오류 글에 씀). */
+export function cardCapturesOfYear(got, year) {
+  const keep = got.filter((m) => cardYearOf(m.key) === year);
+  return { got: keep, other: [...new Set(got.filter((m) => cardYearOf(m.key) !== year).map((m) => cardYearOf(m.key)))] };
+}
+/** 받은 응답 가운데 카드사 목록(조건 값 15)이 있는가. 화면 스크립트가 카드사 목록이 올 때까지 기다리는 데 쓴다. */
+export const hasCompanyList = (caps) => caps.some((m) => !checkCardRows(m.rows));
+/**
+ * 받은 카드 응답 나누기(0.11.4). 2026-12-08 실제: 조건 값 6 목록이 먼저 오고 카드사 목록이 늦게 와, 온 자리만으로 나누면 카드사 목록을 놓친다.
+ * company = 올해 기간의 카드사 목록인 마지막 응답(언제 왔든). excel = 엑셀 항목을 고른 뒤(cut 자리부터) 온 올해 응답 가운데 카드사 목록이 아닌 것.
+ * other = 올해가 아닌 응답의 연도.
+ */
+export function splitCardCaptures(caps, cut, year) {
+  const mine = (m) => cardYearOf(m.key) === year, isCo = (m) => !checkCardRows(m.rows);
+  return {
+    company: caps.findLast((m) => mine(m) && isCo(m)) ?? null,
+    excel: caps.slice(cut).filter((m) => mine(m) && !isCo(m)),
+    other: cardCapturesOfYear(caps, year).other,
+  };
+}
+/** 못 받았을 때 알림에 붙이는 요약: 응답마다 조회 연도·조건 값·줄 수(금액·이름은 담지 않는다). */
+export const cardCapturesNote = (caps) => caps.map((m) => {
+  const y = cardYearOf(m.key), t = [...new Set(m.rows.map((r) => String(r.ty_trade ?? "없음")))].join("·") || "없음";
+  return `${y ? y + "년" : "기간 모름"} 조건 값 ${t} ${m.rows.length.toLocaleString("ko-KR")}줄`;
+}).join(" / ") || "없음";
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
 
