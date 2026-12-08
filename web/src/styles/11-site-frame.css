@@ -185,6 +185,10 @@ a.btn { text-decoration: none; }
 .proof-h small { font-weight: 400; color: var(--muted); }
 .proof-ev table { width: 100%; font-size: 13px; }
 .proof-ev .sub { display: block; color: var(--muted); font-size: 12px; }
+/* 점검 근거(2026-12-08): 표 칸은 줄바꿈 없이, 긴 글은 말줄임표(전체 글은 title). */
+.look-sec .proof-ev td { white-space: nowrap; }
+.look-sec .proof-ev td:not(.n) { max-width: 30em; overflow: hidden; text-overflow: ellipsis; }
+.look-btns { align-items: center; }
 /* 일지 입력 1·2·3(시안 2026-12-01) */
 .wl-form .wl-sec { border: 0; border-top: 1px solid var(--rule); margin: 14px 0 0; padding: 12px 0 0; min-width: 0; }
 .wl-form .wl-sec > legend, .wl-form details.wl-sec > summary { font-weight: 700; font-size: 15px; padding: 0 6px 0 0; }

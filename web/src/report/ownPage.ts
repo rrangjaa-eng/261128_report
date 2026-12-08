@@ -17,6 +17,7 @@ import type { HintAccount } from "../calc/tradehints";
 import { pageTable, secTabs, stabReveal } from "../secTabs";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
+import { closeProof, openProofHtml } from "../proof";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -255,25 +256,23 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (b.disabled) b.textContent = TODO_HAVE;
     markTodos(el);
   }
-  /** [보기] 창: 그 건의 원자료(장부 줄)를 보고, 그 자리에서 확인함·할 일로. */
+  /** [보기]: 그 건의 근거(계산과 근거 전표)를 오른쪽 근거 서랍에서 보고, 그 자리에서 확인함·할 일로(2026-12-08 「근거를 누르면 화면에서」). */
   function openLook(key: string, sig: string, todo: string) {
-    const dlg = el.querySelector<HTMLDialogElement>("#fix-dialog") ?? document.querySelector<HTMLDialogElement>("body > #fix-dialog");
-    if (!dlg || !data) return;
-    if (dlg.parentElement !== document.body) document.body.append(dlg);
+    if (!data) return;
     const sub = data.fixOptions.subjects[`look|${key}`];
-    const cell = (v: string | number) => (typeof v === "number" ? `<td class="n">${won(v)}</td>` : `<td>${esc(v)}</td>`);
-    const body = sub ? `<section class="fix-side"><h3>이 건 <span class="meta">${esc(sub.from)}</span></h3><dl class="fix-facts">${sub.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${
-      sub.table?.rows.length ? `<div class="fix-table"><table><thead><tr>${sub.table.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sub.table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${sub.table.more ? `<p class="meta">앞 ${sub.table.more.toLocaleString("ko-KR")}줄은 생략</p>` : ""}` : `<p class="meta">보일 장부 행이 없습니다.</p>`
-    }</section><p class="meta">처리: ${esc(sub.to)}. 「직접 정한 것」에서 되돌릴 수 있습니다.</p>` : `<p class="meta">지금 자료에서 이 건을 찾지 못했습니다.</p>`;
+    const cell = (v: string | number) => (typeof v === "number" ? `<td class="n">${won(v)}</td>` : `<td title="${esc(v)}">${esc(v)}</td>`);
+    const table = (t: NonNullable<typeof sub>["table"]) => t?.rows.length ? `<div class="proof-ev"><table class="ev"><thead><tr>${t.heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>${t.more ? `<p class="meta">앞 ${t.more.toLocaleString("ko-KR")}줄은 생략</p>` : ""}` : `<p class="meta">보일 장부 행이 없습니다.</p>`;
+    const secs = sub?.sections ?? (sub?.table ? [{ title: "근거 전표", note: sub.from, table: sub.table }] : []);
     const have = hooks.todoKeys?.().has(key);
-    dlg.innerHTML = `<form method="dialog" class="ed-form"><h2>점검 건 보기</h2>${body}<div class="ed-btns"><button type="submit" value="seen" class="tool-btn primary">확인 완료</button>${todo && hooks.todo ? `<button type="submit" value="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? TODO_HAVE : TODO_LABEL}</button>` : ""}<button type="submit" value="cancel" class="tool-btn" formnovalidate>닫기</button></div></form>`;
-    dlg.onclose = () => {
-      if (dlg.returnValue === "seen") void saveSeen([{ key, sig }]);
-      else if (dlg.returnValue === "todo" && hooks.todo) void hooks.todo(key, todo).then(() => markTodos(el)).catch(() => {});
-    };
-    dlg.returnValue = "";
-    dlg.showModal();
-    dlg.scrollTop = 0;
+    const btns = `<div class="ed-btns look-btns"><button type="button" data-look-act="seen" class="tool-btn primary">확인 완료</button>${todo && hooks.todo ? `<button type="button" data-look-act="todo" class="tool-btn"${have ? " disabled" : ""}>${have ? TODO_HAVE : TODO_LABEL}</button>` : ""}<span class="meta">처리: ${esc(sub?.to ?? "확인함")}. 「직접 정한 것」에서 되돌립니다.</span></div>`;
+    const html = sub
+      ? `<div class="look-sum"><p class="meta">${esc(sub.from)}</p><dl class="proof-dl">${sub.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${btns}</div>${secs.map((x, i) => `<section class="look-sec" data-i="${i}"><h3 class="proof-h">${esc(x.title)}${x.note ? ` <small>${esc(x.note)}</small>` : ""}</h3>${table(x.table)}</section>`).join("")}`
+      : `<p class="meta">지금 자료에서 이 건을 찾지 못했습니다.</p>`;
+    const body = openProofHtml(sub?.title ? `점검 근거 · ${sub.title}` : "점검 근거", html, [{ title: "계산", start: ".look-sum" }, ...secs.map((x, i) => ({ title: x.title, start: `.look-sec[data-i="${i}"]` }))]);
+    body?.querySelectorAll<HTMLButtonElement>("[data-look-act]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.lookAct === "seen") { void saveSeen([{ key, sig }]); closeProof(); }
+      else if (hooks.todo) { b.disabled = true; void hooks.todo(key, todo).then(() => { b.textContent = TODO_HAVE; markTodos(el); }).catch(() => { b.disabled = false; }); }
+    }));
   }
 
   // 고르는 창: 위에 「이 건」(잇는 쪽 원자료), 아래에 「고를 것」(후보와 비교할 근거). 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).

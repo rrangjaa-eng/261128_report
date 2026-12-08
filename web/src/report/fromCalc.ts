@@ -27,7 +27,7 @@ import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { openingByTrade } from "../calc/openingtrade";
 import { costPayLag, requestPayTiming } from "../calc/paytiming";
-import { payablesNotInPlan } from "../calc/unplannedpay";
+import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { manualOutEvents, type ManualOut } from "../calc/manualout";
 import { isRough, shownProjects } from "./derive";
 import { monthlyPL } from "../calc/profit";
@@ -39,7 +39,7 @@ import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMo
 import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
 import { tradeHints, hintText, type HintAccount, type TradeHint } from "../calc/tradehints";
-import { linkStats, share, tradeKey } from "../calc/keys";
+import { linkPlanToJournal, linkStats, share, tradeKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { prevYearPL, statementRows, trialTotals } from "../calc/statement";
@@ -608,6 +608,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 점검 줄마다 바로 처리(사용자 2026-12-02): 확인함 이름, 고르기 후보, 장부 줄 묶음.
   const seenLabels: Record<string, string> = {};
   const planById = new Map(plan.items.map((p) => [p.id, p]));
+  const planLinks = reuse("planLinks", () => linkPlanToJournal(plan.items, lines));
   const linesOfVoucher = new Map<string, JournalLine[]>();
   for (const l of lines) { const k = `${l.date}-${l.voucher}`; (linesOfVoucher.get(k) ?? linesOfVoucher.set(k, []).get(k)!).push(l); }
   const voucherTrade = (date: string, voucher: string) => [...new Set((linesOfVoucher.get(`${date}-${voucher}`) ?? []).map((l) => l.tradeName).filter(Boolean))].join(", ");
@@ -845,12 +846,33 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       const [date = "", voucher = ""] = k.split("-"), ls = linesOfVoucher.get(`${date}-${voucher}`) ?? [];
       return { from: "장부(위하고 분개장)의 전표", to: head === "unplanned" ? "확인함: 계획 없이 오간 것이 맞음(전표는 그대로)" : "확인함: 프로젝트 없는 손익이 맞음(전표는 그대로)", facts: [["날짜", iso(date)], ["전표", voucher], ["줄 수", `${ls.length}행`]], table: tableOf(ls) };
     }
-    if (head === "apnoplan" || head === "slow") {
-      const ls = lines.filter((l) => tradeKey(l.tradeCode) === k && (head === "slow" ? /^(108|110)/.test(l.account) : /^(251|252|253)/.test(l.account))).sort(byDate);
-      const u = unpaid.items.find((x) => tradeKey(x.tradeCode) === k), h = coll.habits.find((x) => tradeKey(x.tradeCode) === k);
-      const facts: [string, string][] = head === "apnoplan" && u ? [["거래처", `${u.tradeName} (${k})`], ["자금계획에 없는 금액", wonS(u.gap)], ["계산", `장부 잔액 ${wonS(u.balance)} − 자금계획 지급 ${wonS(u.planned)}`]]
-        : h ? [["거래처", `${h.tradeName} (${k})`], ["다 받은 건수", `${h.count}건`], ["평균 걸린 날", `${Math.round(h.avgDays)}일`], ["가장 늦은 날", `${h.maxDays}일`]] : [["거래처코드", k]];
-      return { from: head === "slow" ? "장부(위하고 분개장)의 이 거래처 매출·채권 줄" : "장부(위하고 분개장)의 이 거래처 채무 행", to: "확인함(장부는 그대로)", facts, table: tableOf(ls) };
+    if (head === "apnoplan") {
+      const u = unpaid.items.find((x) => tradeKey(x.tradeCode) === k);
+      if (!u) return null;
+      const mine = (l: JournalLine) => tradeKey(l.tradeCode) === k;
+      const cur = lines.filter((l) => mine(l) && l.date <= asOf && /^25[123]/.test(l.account));
+      const settledOut = new Set(lateOut.paid);
+      const pl = plan.items.map((p, i) => ({ p, link: planLinks[i]! })).filter(({ p }) => p.direction === "out" && !settledOut.has(p.id) && tradeKey(p.tradeCode) === k);
+      const ev = payableEvidence({ lines: cur, prevLines: prev.lines ? prev.lines.filter(mine) : null, opening: u.balance - cur.reduce((s, l) => s + l.credit - l.debit, 0),
+        plan: pl.map(({ p, link }) => { const os = link.status === "하나" || link.status === "여럿" ? link.lines : []; return { id: p.id, date: p.date, amount: p.amount, label: os[0]?.remark || p.label, linked: os }; }) });
+      const sp = ev.split, y = yearStart.slice(0, 4), gl = ev.gapLines;
+      return {
+        title: u.tradeName, from: "장부(위하고 분개장)의 이 거래처 채무와 위하고 자금계획 지급", to: "확인함(장부는 그대로)",
+        facts: [["거래처", `${u.tradeName} (${k})`], [`${+y - 1}년 말에서 넘어온 미지급`, wonS(sp.opening)], [`${y}년 새로 생긴 미지급`, wonS(sp.credit)], [`${y}년 지급한 것`, `− ${wonS(sp.debit)}`],
+          ["장부 잔액", wonS(sp.balance)], ["자금계획 지급(안 낸 것)", `− ${wonS(sp.planned)}`], ["자금계획에 없는 금액", wonS(sp.gap)],
+          ["어느 전표인가", gl.status === "one" ? `아래 「자금계획에 없는 몫」 ${gl.lines.length}건의 합이 원 단위까지 같고, 그런 조합은 이것 하나뿐입니다.` : gl.lines.length ? "같은 금액 출금이 없는 전표 중 합이 딱 맞는 조합이 없거나 여럿이라 정할 수 없습니다. 후보 전표를 보입니다." : "작년 분개장이 없어 어느 전표인지 찾을 수 없습니다."]],
+        sections: [
+          { title: `자금계획 ${ev.planRows.length}줄`, note: "자금계획 지급 줄마다 이어진 장부 원전표(원전표 날짜·거래처코드·금액이 같은 줄)", table: { heads: ["지급 예정일", "원전표", "적요", "금액(원)"], rows: ev.planRows.map((r) => [iso(r.date), r.origin || "못 이음", r.label, r.amount]) } },
+          { title: gl.status === "one" ? `자금계획에 없는 몫 ${gl.lines.length}건` : `후보 전표 ${gl.lines.length}건`, note: gl.status === "one" ? "같은 금액 출금 기록이 없는 전표 중 합이 차이와 같은 것" : "같은 금액 출금 기록이 없는 전표(자금계획과 이은 줄은 뺌)", table: { heads: LINE_HEADS, rows: gl.lines.map(lineRow) } },
+          { title: "장부 채무 행 전체", note: `${y}년 이 거래처 미지급금·외상매입금 행`, table: { heads: LINE_HEADS, rows: cur.map(lineRow) } },
+        ],
+      };
+    }
+    if (head === "slow") {
+      const ls = lines.filter((l) => tradeKey(l.tradeCode) === k && /^(108|110)/.test(l.account)).sort(byDate);
+      const h = coll.habits.find((x) => tradeKey(x.tradeCode) === k);
+      const facts: [string, string][] = h ? [["거래처", `${h.tradeName} (${k})`], ["다 받은 건수", `${h.count}건`], ["평균 걸린 날", `${Math.round(h.avgDays)}일`], ["가장 늦은 날", `${h.maxDays}일`]] : [["거래처코드", k]];
+      return { from: "장부(위하고 분개장)의 이 거래처 매출·채권 줄", to: "확인함(장부는 그대로)", facts, table: tableOf(ls) };
     }
     if (head === "nodept") {
       const ls = lines.filter((l) => l.account === k && !l.deptCode && l.date >= yearStart && l.date <= ytdEnd).sort(byDate), x = noDept.find((y) => y.account === k);
