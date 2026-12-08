@@ -228,6 +228,13 @@ function dateKey(url, body) {
 
 const OPENING_DROP = /^(timestamp|cno|cno_\w+|ccode|user_id|ym_insa|cd_com|no_biz\w*|wehago_\w+|locale|menu_type|oldview)$/i;
 
+/** 요청의 조회 조건 요약(진단용, 0.11.7): 세션·회사·사용자·시각 값과 긴 값은 버리고 이름=값만. 400자까지. */
+export function condNote(url, body) {
+  const seen = new Set();
+  const ps = reqParams(url, body).filter(([k, v]) => !SESSION_KEY.test(k) && !OPENING_DROP.test(k) && String(v).length <= 40 && !seen.has(k) && seen.add(k));
+  return ps.map(([k, v]) => `${k}=${v}`).join("&").slice(0, 400);
+}
+
 /** 받은 응답의 열쇠. 시산표는 조회 날짜(기준일을 알려고), 초기이월은 응답 주소 끝(bsflist_01 등)까지. */
 export function captureKey(source, url, body) {
   if (source === "wehago_trial_balance") return dateKey(url, body);

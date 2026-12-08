@@ -363,18 +363,20 @@ export function makeCollector({ replaceSources: save }) {
     if (!m && !caps.some((c) => cardYearOf(c.key) === year)) throw new Error(`올해(${year}년) 카드 목록이 아닙니다(받은 것: ${sp.other.map((y) => y ?? "기간 모름").join("·")}). 위하고 회계 연도를 올해로 바꾼 뒤 다시 받아 주세요`);
     if (!m) throw new Error(`카드사 목록이 오지 않았습니다(받은 응답: ${cardCapturesNote(caps)}). 받지 않고 이전 자료를 그대로 둡니다`);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
-    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사" } } };
+    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사", ...(m.cond ? { 요청조건: m.cond } : {}) } } };
     // 엑셀로 올린 카드 자료(0.11.2): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 항목이 없거나 0줄이면 카드사 목록만.
     // 항목은 있는데 못 받았으면(고르기 실패·응답 없음·엑셀 목록이 아님) 단계를 실패로 둔다 — 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
     const xr = ex?.found ? excelResult(sp.excel) : ex?.error ? { error: ex.error } : { capture: null };
     if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
     const x = xr.capture;
-    if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀" } };
+    if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀", ...(x.cond ? { 요청조건: x.cond } : {}) } };
     await replaceSources({ [CARD_SCREEN.source]: parts });
     const all = [...m.rows, ...(x ? x.rows : [])];
     const notBooked = all.filter((y) => ["1", "5"].includes(String(y.ty_jungstat))).length;
     const excelNote = x ? `엑셀 ${x.rows.length.toLocaleString("ko-KR")}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
-    s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄`;
+    // 전표확정·중복전표 줄이 하나도 없으면 전표상태가 걸러진 목록일 수 있다(2026-12-08 실제). 막지는 않고 알린다.
+    const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
+    s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}${r?.status == null ? " · 전표상태 칸을 읽지 못함" : ""}`;
   }
 
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
