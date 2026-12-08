@@ -1,0 +1,82 @@
+// 자료 수집 항목별 받기·받을 때 추천(사용자 2026-12-08: 「한 번만 받아도 되는 걸 매번 받을 필요가 없다」).
+// 확장 단계(extension/src/auto-lib.js STEPS)를 함께 받아야 하는 것끼리 12묶음으로 나누고, 묶음마다 받는 주기를 둔다.
+// 주기 규칙은 docs/RULES.md 「자료 수집 주기」. 날짜는 서울 기준.
+
+export type Every = "day" | "week" | "month" | "year";
+
+export interface CollectGroup {
+  key: string;
+  label: string;
+  /** 이름 옆 작은 글자(없으면 빈칸). */
+  sub: string;
+  /** 확장에 넘길 단계 이름. */
+  steps: string[];
+  /** 이 묶음이 채우는 자료(받은 시각을 볼 곳). */
+  sources: string[];
+  every: Every;
+  /** 화면의 「받는 주기」 글자. */
+  everyLabel: string;
+}
+
+export const COLLECT_GROUPS: CollectGroup[] = [
+  { key: "journal", label: "위하고 분개장 · 합계잔액시산표", sub: "함께 받음(같은 때여야 맞춰 봄)", steps: ["journal", "trial_balance"], sources: ["wehago_journal", "wehago_trial_balance"], every: "day", everyLabel: "매일" },
+  { key: "plan", label: "위하고 자금계획", sub: "목록·상세", steps: ["plan"], sources: ["wehago_plan", "wehago_plan_detail"], every: "day", everyLabel: "매일" },
+  { key: "pay", label: "인트라넷 지급 요청 · 상세", sub: "", steps: ["intranet_payments", "intranet_payment_details"], sources: ["intranet_payments", "intranet_payment_details"], every: "day", everyLabel: "매일" },
+  { key: "proj", label: "인트라넷 프로젝트 목록", sub: "", steps: ["intranet_projects"], sources: ["intranet_projects"], every: "day", everyLabel: "매일" },
+  { key: "card", label: "위하고 신용카드(카드사 매입)", sub: "", steps: ["card"], sources: ["wehago_card"], every: "week", everyLabel: "매주" },
+  { key: "projnext", label: "인트라넷 프로젝트 목록(내년)", sub: "", steps: ["intranet_projects_next"], sources: ["intranet_projects_next"], every: "week", everyLabel: "매주" },
+  { key: "hr", label: "위하고 인사 4종", sub: "급여·사업소득·기타소득·원천세 신고", steps: ["payroll", "biz_income", "other_income", "wht_filings"], sources: ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"], every: "month", everyLabel: "매달 1~9일" },
+  { key: "loans", label: "위하고 차입금현황", sub: "", steps: ["loans"], sources: ["wehago_loans"], every: "month", everyLabel: "매달" },
+  { key: "fixed", label: "위하고 고정자산관리대장", sub: "", steps: ["fixed_assets"], sources: ["wehago_fixed_assets"], every: "month", everyLabel: "매달" },
+  { key: "close", label: "위하고 재무상태표 · 이익잉여금처분계산서", sub: "올해·작년", steps: ["close_bs", "close_surplus"], sources: ["wehago_bs", "wehago_surplus"], every: "month", everyLabel: "매달" },
+  { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "작년 시산표가 그대로면 다시 받지 않음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월" },
+  { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 거래처 값 포함", steps: ["opening"], sources: ["wehago_opening", "wehago_opening_trade"], every: "year", everyLabel: "해마다 1~3월" },
+];
+
+export interface CollectPlanRow extends CollectGroup {
+  /** 묶음 안 자료 중 가장 오래 전에 받은 시각(ISO). 하나라도 없으면 빈칸. */
+  last: string;
+  due: boolean;
+  /** 다음 받을 날(서울 YYYY-MM-DD). 받을 때면 오늘. */
+  next: string;
+}
+
+const DAY = 86_400_000;
+/** 서울 날짜 YYYY-MM-DD. */
+export const seoulDay = (t: number) => new Date(t + 9 * 3_600_000).toISOString().slice(0, 10);
+/** 서울 YYYY-MM-DD 의 0시(UTC 밀리초). */
+const seoulStart = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
+const firstOfNextMonth = (d: string) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`; };
+
+/** 묶음 하나가 받을 때인지와 다음 받을 날. lastT: 받은 시각(밀리초), now: 지금. */
+function dueOf(every: Every, lastT: number, now: number): { due: boolean; next: string } {
+  const today = seoulDay(now), lastDay = seoulDay(lastT);
+  let next: string;
+  if (every === "day") next = seoulDay(seoulStart(lastDay) + DAY);
+  else if (every === "week") next = seoulDay(lastT + 7 * DAY);
+  else if (every === "month") next = firstOfNextMonth(lastDay);
+  else {
+    // 해마다: 1~3월(작년 장부 마감 무렵)엔 달마다, 4월부터는 그해 4월 1일 뒤 한 번. 그 뒤 다음은 이듬해 1월 1일.
+    const y = +lastDay.slice(0, 4), m = +lastDay.slice(5, 7);
+    next = m <= 3 ? firstOfNextMonth(lastDay) : `${y + 1}-01-01`;
+  }
+  // 「다음 받을 날」 0시가 되면 받을 때. 주는 받은 시각부터 꼭 7일.
+  const due = every === "week" ? now >= lastT + 7 * DAY : today >= next;
+  return { due, next };
+}
+
+/** lastBySource: 자료 이름 → 받은 시각(ISO). 묶음마다 주기·상태·다음 받을 날. */
+export function collectPlan(lastBySource: Record<string, string | undefined>, now: Date = new Date()): CollectPlanRow[] {
+  const t = now.getTime(), today = seoulDay(t);
+  return COLLECT_GROUPS.map((g) => {
+    const times = g.sources.map((s) => lastBySource[s]).map((v) => (v ? Date.parse(v) : NaN));
+    if (times.some((x) => Number.isNaN(x))) return { ...g, last: "", due: true, next: today };
+    const i = times.indexOf(Math.min(...times));
+    const { due, next } = dueOf(g.every, times[i]!, t);
+    return { ...g, last: lastBySource[g.sources[i]!]!, due, next: due ? today : next };
+  });
+}
+
+/** 받을 때 된 묶음의 확장 단계 이름(표 순서). */
+export const dueSteps = (rows: CollectPlanRow[]) => rows.filter((r) => r.due).flatMap((r) => r.steps);
+
