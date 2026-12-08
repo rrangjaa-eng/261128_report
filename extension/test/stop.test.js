@@ -74,4 +74,16 @@ describe("수집 중단", () => {
     expect(st.steps.map((x) => x.state)).toEqual(["멈춤", "멈춤"]);
     expect(st.steps[1].note).toContain("멈춰서 안 받음");
   });
+
+  it("멈춘 탭에서 늦게 온 응답은 받아 두기만 하고(intercept true) 저장하지 않으며, 다음 수집은 새로 시작", async () => {
+    const { col, saved, created } = setup({ silent: [q(1, 10), q(2, 20)] });
+    col.start(["intranet_payment_details"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    col.stop();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(col.intercept(created[0], { type: "captured", source: "intranet_payment_details", key: q(1, 10), rows: [{ 상세: 1 }] })).toBe(true);
+    expect(saved).toHaveLength(0);
+    expect(col.start(["intranet_payment_details"])).toBe(true);
+    expect(col.status()).toMatchObject({ running: true, stopping: false });
+  });
 });

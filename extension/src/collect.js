@@ -18,6 +18,7 @@ export function makeCollector({ replaceSources: save }) {
   const replaceSources = async (x) => { if (pending) pending.push(x); else await save(x); };
   const aborts = new Set();      // 멈출 때 바로 끝낼 기다림들
   const opened = new Set();      // 이번 수집이 연 탭(멈출 때 닫음)
+  const dropTabs = new Set();    // 멈춘 수집이 쓰던 탭(닫힌 뒤 늦게 온 응답도 버림, 탭 번호는 다시 쓰이지 않음)
   const STOP = "수집 중단";
   const stopped = () => status.stopping;
   async function openTab(opts) {
@@ -37,6 +38,8 @@ export function makeCollector({ replaceSources: save }) {
 
   /** 탭에서 온 captured 를 단계가 가로챘으면 true(저장소에 바로 쓰지 않음). */
   function intercept(tabId, msg) {
+    // 멈춘 수집의 탭에서 늦게 온 응답은 받지도 쓰지도 않는다(평소 조회로 저장되지 않게).
+    if (dropTabs.has(tabId)) return true;
     const f = listeners.get(tabId);
     if (!f) return false;
     msg.at = new Date().toISOString();   // 받은 시각(시산표·분개장을 같은 때 받았는지 맞춰 볼 때 씀)
@@ -74,8 +77,10 @@ export function makeCollector({ replaceSources: save }) {
   async function tell(tabId, msg, ms = 30000) {
     const t0 = Date.now();
     for (;;) {
+      if (stopped()) throw new Error(STOP);
       try { return await chrome.tabs.sendMessage(tabId, msg); }
       catch (e) {
+        if (stopped()) throw new Error(STOP);
         if (!/Receiving end does not exist|Could not establish connection/.test(String(e.message || e)) || Date.now() - t0 > ms) throw e;
         await sleep(500);
       }
@@ -452,6 +457,7 @@ export function makeCollector({ replaceSources: save }) {
     const tab = await openTab({ url: "about:blank", active: false });
     // 0.9.3: 한 일을 차례로 적어 둔다(화면 짜임만. 자료 값은 아님). 실패하면 내년 목록 자리에 「진단」으로 남겨 까닭을 찾는다.
     const trail = [];
+    let cleared = false;   // 내년 목록을 비웠음(쓰기는 단계 끝에 한꺼번에 하므로 아래 진단이 저장소 대신 이것을 본다, 0.11.5)
     const mark = (step, m, extra) => trail.push({ step, ...(m ? pageShape(m, year) : {}), ...(extra || {}) });
     const open = async () => {
       const wait = waitCaptured(tab.id, (m) => m.source === source, 30000);
@@ -511,6 +517,7 @@ export function makeCollector({ replaceSources: save }) {
       const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
       if (sameAsThisYear(flat(parts), flat(all[source]?.parts))) {
         await replaceSources({ [store]: {} });
+        cleared = true;
         throw new Error(`${year}년 목록을 받지 못했습니다(올해 목록과 같음). 내년 목록은 비워 두었습니다`);
       }
       await replaceSources({ [store]: parts });
@@ -521,7 +528,7 @@ export function makeCollector({ replaceSources: save }) {
         const all = (await chrome.storage.local.get("captures")).captures || {};
         const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
         const old = all[store]?.parts || {};
-        const keep = sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+        const keep = cleared || sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
         await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
       } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
       throw e;
@@ -652,6 +659,7 @@ export function makeCollector({ replaceSources: save }) {
       if (!status.running) return false;
       if (status.stopping) return true;
       status.stopping = true;
+      for (const id of [...opened, ...collectTabs, ...listeners.keys()]) dropTabs.add(id);
       for (const f of [...aborts]) f();
       if (workWin) { chrome.windows.remove(workWin).catch(() => {}); workWin = null; }
       for (const id of opened) chrome.tabs.remove(id).catch(() => {});

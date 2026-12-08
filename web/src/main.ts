@@ -485,7 +485,7 @@ async function watchRun() {
   let sawRunning = false;
   for (;;) {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
-    if (!r.ok || !r.value?.ok) { btn.disabled = false; syncSrcButtons(); return; }
+    if (!r.ok || !r.value?.ok) { btn.disabled = false; ($("collect-stop") as HTMLButtonElement).hidden = true; syncSrcButtons(); return; }
     // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
     $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "멈춤") });
     btn.disabled = r.value.running;
