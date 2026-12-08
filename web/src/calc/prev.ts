@@ -3,7 +3,7 @@
 // 법인세 연말 어림의 한 해 감가상각비 어림(closing/corptax.ts depreciationInput, 작년 합계만).
 // 올해 잔액·시산표 대조·월 손익에 줄을 합치지 않는다(초기이월과 두 번 세게 됨).
 import { normalizeJournal, type JournalLine, type RawRow } from "./journal";
-import type { CheckResult } from "./checks";
+import { evIso, evWon, type CheckResult, type Evidence } from "./checks";
 import { readPair } from "./money";
 import { groupOf, kindOf, openingToBalance } from "./accounts";
 import type { OpeningEntry } from "./ledger";
@@ -18,7 +18,7 @@ const EPS = 1e-6;
  */
 export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: JournalLine[] | null; check: CheckResult } {
   const id = "prev-journal", title = "작년 분개장";
-  if (!rows || !rows.length) return { lines: null, check: { id, title, status: "unknown", detail: "작년 분개장이 없습니다. 해를 넘긴 프로젝트의 작년 원가와 작년 미수의 발생일은 미확인으로 둡니다." } };
+  if (!rows || !rows.length) return { lines: null, check: { id, title, status: "unknown", detail: "작년 분개장이 없습니다. 해를 넘긴 프로젝트의 작년 원가와 작년 미수의 발생일은 미확인으로 둡니다.", evidence: { facts: [["작년 분개장", "받지 않음"]], tables: [] } } };
   const j = normalizeJournal(rows);
   const py = String(year - 1);
   const outside = j.lines.filter((l) => l.date.slice(0, 4) !== py).length;
@@ -27,8 +27,14 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: J
   if (outside) bad.push(`${py}년이 아닌 행 ${outside}개`);
   if (j.unreadable.length) bad.push(`못 읽는 행 ${j.unreadable.length}개`);
   if (Math.abs(debit - credit) > EPS) bad.push(`차변 합(${debit})과 대변 합(${credit})이 다름`);
-  if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 사용하지 않았습니다.` } };
-  return { lines: j.lines, check: { id, title, status: "ok", detail: `${py}년 ${j.lines.length}행, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 추정의 감가상각비 추정, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 사용합니다.` } };
+  const months = new Map<string, { n: number; debit: number; credit: number }>();
+  for (const l of j.lines) { const m = l.date.slice(0, 6), x = months.get(m) ?? { n: 0, debit: 0, credit: 0 }; x.n++; x.debit += l.debit; x.credit += l.credit; months.set(m, x); }
+  const evidence: Evidence = {
+    facts: [["견준 것", `모든 행이 ${py}년 날짜인지, 못 읽는 행이 없는지, 차변 합 = 대변 합인지`], ["받은 행", `${rows.length.toLocaleString("ko-KR")}행`], [`${py}년이 아닌 행`, `${outside}행`], ["못 읽는 행", `${j.unreadable.length}행`], ["차변 합", evWon(debit)], ["대변 합", evWon(credit)]],
+    tables: [{ title: "달별 행", heads: ["달", "행 수", "차변(원)", "대변(원)"], rows: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([m, x]) => [`${m.slice(0, 4)}-${m.slice(4)}`, String(x.n), x.debit, x.credit]) }],
+  };
+  if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 사용하지 않았습니다.`, evidence } };
+  return { lines: j.lines, check: { id, title, status: "ok", evidence, detail: `${py}년 ${j.lines.length}행, 차변 합과 대변 합이 같습니다. 프로젝트의 작년 매출·원가, 작년 미수 발생일, 법인세 연말 추정의 감가상각비 추정, 원천세 반기 납부 판단, 차입금 분할 상환 추정에 사용합니다.` } };
 }
 
 /**
@@ -38,7 +44,7 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: J
  */
 export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string | null, opening: OpeningEntry[] | null, year: number): CheckResult {
   const id = "carry-forward", title = "작년 말 잔액과 올해 초기이월";
-  const unknown = (detail: string): CheckResult => ({ id, title, status: "unknown", detail });
+  const unknown = (detail: string): CheckResult => ({ id, title, status: "unknown", detail, evidence: { facts: [["초기이월", opening ? `${opening.length}줄` : "없음"], ["작년 말 시산표 행", `${(prevTrial ?? []).length.toLocaleString("ko-KR")}행`], ["작년 말 시산표 기준일", evIso(prevAsOf) || "모름"]], tables: [] } });
   if (!opening) return unknown("초기이월 자료가 없어 맞춰 볼 수 없습니다.");
   const rows = (prevTrial ?? []).filter((t) => /^\d{5}$/.test(String(t.cd_acctit ?? "").trim()));
   if (!rows.length) return unknown("작년 말 시산표가 없어 맞춰 볼 수 없습니다.");
@@ -59,14 +65,20 @@ export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string |
     if (b !== null) op.set(key(o.account), (op.get(key(o.account)) ?? 0) + b);
   }
   const bad: NonNullable<CheckResult["rows"]> = [];
+  const all: (string | number)[][] = [];
   let fails = 0, unknowns = 0;
   const codes = [...new Set([...tb.keys(), ...op.keys()])].sort();
   for (const k of codes) {
     const t = tb.has(k) ? tb.get(k)! : 0, o = op.get(k) ?? 0;
+    all.push([k, t === null ? "못 읽음" : t, o, t === null ? "모름" : o - t, t !== null && Math.abs(t - o) <= EPS ? "같음" : "다름"]);
     if (t === null) { unknowns++; bad.push({ account: k, lastYearEnd: null, opening: o, diff: null }); }
     else if (Math.abs(t - o) > EPS) { fails++; bad.push({ account: k, lastYearEnd: t, opening: o, diff: o - t }); }
   }
-  if (fails) return { id, title, status: "fail", detail: `자산·부채 ${fails}개 계정의 작년 말 잔액이 올해 초기이월과 다릅니다. 작년 장부가 수정해졌거나 초기이월이 옛것일 수 있습니다.`, rows: bad };
-  if (unknowns) return { id, title, status: "unknown", detail: `${unknowns}개 계정의 작년 말 시산표 금액을 읽지 못했습니다.`, rows: bad };
-  return { id, title, status: "ok", detail: `자산·부채 ${codes.length}개 계정의 작년 말 잔액이 올해 초기이월과 같습니다(자본은 손익 대체 전이라 보지 않음).` };
+  const evidence: Evidence = {
+    facts: [["견준 것", "자산·부채 계정 묶음(앞 세 자리)마다 작년 12/31 시산표 잔액 = 올해 초기이월(자본은 손익 대체 전이라 뺌)"], ["작년 말 시산표 기준일", evIso(prevAsOf)], ["견준 계정 묶음", `${codes.length}개`], ["다른 것", `${fails}개`]],
+    tables: [{ title: `계정 묶음 ${codes.length}개`, note: "잔액은 차변 +, 대변 −", heads: ["계정", "작년 말(원)", "올해 초기이월(원)", "차이(원)", "판정"], rows: all }],
+  };
+  if (fails) return { id, title, status: "fail", detail: `자산·부채 ${fails}개 계정의 작년 말 잔액이 올해 초기이월과 다릅니다. 작년 장부가 수정해졌거나 초기이월이 옛것일 수 있습니다.`, rows: bad, evidence };
+  if (unknowns) return { id, title, status: "unknown", detail: `${unknowns}개 계정의 작년 말 시산표 금액을 읽지 못했습니다.`, rows: bad, evidence };
+  return { id, title, status: "ok", evidence, detail: `자산·부채 ${codes.length}개 계정의 작년 말 잔액이 올해 초기이월과 같습니다(자본은 손익 대체 전이라 보지 않음).` };
 }

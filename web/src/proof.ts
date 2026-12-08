@@ -1,7 +1,7 @@
 // 숫자 근거 서랍(사이트 틀 2, 사용자 승인 시안 2026-12-01): 자금 현황·손익·프로젝트에서 [전표 n줄]·[세목 n]을 누르면
 // 표 안에서 펼치는 대신 오른쪽 서랍에 그 줄의 값·계산 방법·근거 분개장 줄을 보인다. 지금 보던 표를 떠나지 않는다.
 // 값은 화면에 그린 것을 그대로 옮긴다(여기서 다시 계산하지 않음).
-import { pageTable, secTabs } from "./secTabs";
+import { pageTable, secTabs, type SecDef } from "./secTabs";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -43,16 +43,22 @@ function gapRowOf(ref: string | null, row: HTMLTableRowElement): HTMLTableRowEle
 // 값을 넣는 곳(최소 보유현금·팀 목표)과 목록 전체는 그 화면으로 간다. 점검 한 줄(chk-)은 서랍에 연다(사용자 2026-12-02 「오른쪽으로 창이 뜨는 거 맞아?」).
 const NAV_ONLY = /^(o-check$|mincash$|team-goal$|o-advice$)/;
 
+let openHtml: ((title: string, html: string, tabs?: SecDef[]) => HTMLElement) | null = null;
+let closeHtml: (() => void) | null = null;
+/** 점검 건 [보기](2026-12-08 「근거를 누르면 화면에서」): 같은 오른쪽 서랍에 만든 HTML 을 탭으로 연다. 서랍 본문을 돌려준다(단추 달기). */
+export function openProofHtml(title: string, html: string, tabs?: SecDef[]): HTMLElement | null { return openHtml ? openHtml(title, html, tabs) : null; }
+export function closeProof(): void { closeHtml?.(); }
+
 export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
   const title = drawer.querySelector<HTMLElement>(".drawer-h h2")!, body = drawer.querySelector<HTMLElement>(".drawer-b")!;
   const show = (on: boolean) => { drawer.classList.toggle("open", on); drawer.setAttribute("aria-hidden", String(!on)); if (!on) { body.innerHTML = ""; document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof")); } };
   const goLink = (hash?: string | null) => hash ? `<p class="proof-go"><a class="btn sm" href="${esc(hash)}">화면에서 보기</a></p>` : "";
-  function reveal(t: string, html: string, mark?: Element | null) {
+  function reveal(t: string, html: string, mark?: Element | null, tabs?: SecDef[]) {
     title.textContent = t;
     // 화면 표에서 옮겨 온 HTML의 style 속성(쪽 나누기 숨김)·쪽 넘기기 줄은 뺀다: style 속성을 HTML로 넣으면 CSP 오류(2026-12-02 점검 8).
     body.innerHTML = html.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");
     // 값과 근거 전표를 작은 탭으로, 긴 전표는 쪽으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
-    secTabs(body, "proof", [{ title: "요약", start: "*" }, { title: "근거 전표", start: "h3.proof-h" }], false);
+    secTabs(body, "proof", tabs ?? [{ title: "요약", start: "*" }, { title: "근거 전표", start: "h3.proof-h" }], false);
     body.querySelectorAll<HTMLTableElement>(".proof-ev > table").forEach((t) => pageTable(t));
     document.querySelectorAll(".is-proof").forEach((e) => e.classList.remove("is-proof"));
     mark?.classList.add("is-proof");
@@ -191,6 +197,8 @@ ${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ?
     }
   }, true);
   closeBtn.addEventListener("click", () => show(false));
+  openHtml = (t, html, tabs) => { reveal(t, html, null, tabs); return body; };
+  closeHtml = () => show(false);
   drawer.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest(".proof-go a")) show(false); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && drawer.classList.contains("open")) show(false); });
   addEventListener("hashchange", () => show(false));

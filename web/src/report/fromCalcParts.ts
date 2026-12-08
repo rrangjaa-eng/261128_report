@@ -78,11 +78,15 @@ export function trialRecon(
     ] };
   }
   const reconBad = recon?.rows.filter((r) => Math.abs(r.trial - r.report) >= 1) ?? [];
+  const evidence = {
+    facts: [["견준 것", "보고서 기준일까지 분개장으로 센 매출·원가·판관비·영업외 = 같은 날 위하고 합계잔액시산표의 같은 묶음 합"], ["보고서 기준일", iso(ytdEnd)], ["시산표 기준일", trial?.asOf ? iso(trial.asOf) : "모름"], ["시산표 계정 행", `${trialRows.length}행`]] as [string, string][],
+    tables: recon ? [{ title: "항목 7개", heads: ["항목", "시산표(원)", "보고서(원)", "차이(원)", "판정"], rows: recon.rows.map((r) => [r.label, r.trial, r.report, r.report - r.trial, Math.abs(r.trial - r.report) >= 1 ? "다름" : "같음"] as (string | number)[]) }] : [],
+  };
   const reconCheck: Check = !recon
-    ? { status: "unknown", title: "위하고 시산표와 매출·비용·이익", detail: trial ? "시산표 기준일이 보고 기준일과 달라(또는 금액을 못 읽어) 맞춰 볼 수 없습니다." : "시산표 자료가 없어 맞춰 볼 수 없습니다." }
+    ? { status: "unknown", title: "위하고 시산표와 매출·비용·이익", detail: trial ? "시산표 기준일이 보고 기준일과 달라(또는 금액을 못 읽어) 맞춰 볼 수 없습니다." : "시산표 자료가 없어 맞춰 볼 수 없습니다.", evidence }
     : reconBad.length
-      ? { status: "fail", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 다름: ${reconBad.map((r) => `${r.label} 시산표 ${Math.round(r.trial).toLocaleString("ko-KR")} / 보고서 ${Math.round(r.report).toLocaleString("ko-KR")} (차이 ${Math.round(r.report - r.trial).toLocaleString("ko-KR")})`).join(", ")}` }
-      : { status: "ok", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 매출·원가·판관비·영업이익·영업외수익·영업외비용·세전 이익 7행 모두 원 단위까지 같음(영업이익 ${Math.round(recon.rows[3]!.report).toLocaleString("ko-KR")}원).` };
+      ? { status: "fail", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 다름: ${reconBad.map((r) => `${r.label} 시산표 ${Math.round(r.trial).toLocaleString("ko-KR")} / 보고서 ${Math.round(r.report).toLocaleString("ko-KR")} (차이 ${Math.round(r.report - r.trial).toLocaleString("ko-KR")})`).join(", ")}`, evidence }
+      : { status: "ok", title: "위하고 시산표와 매출·비용·이익", detail: `${recon.asOf} 기준 매출·원가·판관비·영업이익·영업외수익·영업외비용·세전 이익 7행 모두 원 단위까지 같음(영업이익 ${Math.round(recon.rows[3]!.report).toLocaleString("ko-KR")}원).`, evidence };
   return { recon, reconCheck };
 }
 
