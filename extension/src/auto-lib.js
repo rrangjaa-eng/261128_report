@@ -288,6 +288,16 @@ export function excelResult(got) {
   const filled = got.filter((m) => m.rows.length);
   return filled.length ? { error: checkExcelCardRows(filled.at(-1).rows) } : { capture: null };
 }
+// ── 올해 목록만(0.11.4, 2026-12-08: 열린 위하고 탭이 작년 기수여서 2025년 목록이 올해 것 자리에 저장됨) ──
+/** 화면을 올해 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
+export const thisYearScreenUrl = (fromUrl, screen, now = new Date()) => smartaScreenUrl(fromUrl, screen, now.getFullYear()) || smartaScreenUrl(fromUrl, screen);
+/** 카드 목록 응답 열쇠(dt_from=YYYYMMDD…)의 조회 연도. 없으면 null. */
+export const cardYearOf = (key) => { const m = String(key ?? "").match(/(?:^|&)dt_from=(\d{4})\d{4}/); return m ? +m[1] : null; };
+/** 올해 기간으로 조회한 응답만 고른다. other = 걸러 낸 응답의 연도(오류 글에 씀). */
+export function cardCapturesOfYear(got, year) {
+  const keep = got.filter((m) => cardYearOf(m.key) === year);
+  return { got: keep, other: [...new Set(got.filter((m) => cardYearOf(m.key) !== year).map((m) => cardYearOf(m.key)))] };
+}
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
 
