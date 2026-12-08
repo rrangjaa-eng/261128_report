@@ -2,6 +2,7 @@
 // 지금은 web/src/mock/sample.ts 의 가짜 숫자로 채우고, 나중에 계산(web/src/calc) 결과로 바꿔 끼운다.
 // 모양은 "보고서가 답하는 질문" 그대로: 금액은 모두 원(정수), 날짜는 "YYYY-MM-DD", 달은 "YYYY-MM".
 // 합계·잔액 흐름·수익률처럼 다른 값에서 나오는 숫자는 넣지 않는다(report/derive.ts 가 계산).
+import type { Evidence } from "../calc/checks";
 
 export type Won = number;
 
@@ -137,7 +138,8 @@ export interface ProfitGapModel {
 export interface Advice { text: string; figure: Won | null; ref: string; /** 주의 > 확인 > 참고(없으면 확인으로 봄) */ level?: "주의" | "확인" | "참고" }
 /** rows = 그 점검에 걸린 건 전체(있으면 화면에서 펼쳐 봄). 칸 이름은 첫 줄의 열쇠. */
 /** title·detail 은 확인함 열쇠·값으로 쓰므로 바꾸지 않는다. 화면에는 label(업무 용어 이름)·brief(두 줄: 한 줄 요약 \n 까닭) 가 있으면 그것을 보인다(2026-12-07). */
-export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; label?: string; brief?: string; rows?: Record<string, string | number | null>[] }
+/** evidence = 근거(무엇과 무엇을 견줬나·견준 자료 표), sources = 쓴 자료(이름·받은 때·행 수). 모든 점검에 있어야 한다(2026-12-08 사용자, checkEvidence.test.ts 가 강제). */
+export interface Check { status: "ok" | "fail" | "unknown"; title: string; detail: string; label?: string; brief?: string; rows?: Record<string, string | number | null>[]; evidence?: Evidence; sources?: string[] }
 
 export interface Account { id: string; bank: string; name: string; balance: Won }
 /** 거래처 한 줄(거래처 탭): 올해 매출·매입(부가세 뺀 장부), 장부 미수·미지급 잔액, 약속일 지난 미수, 다음 자금계획 입금, 평균 회수일. */

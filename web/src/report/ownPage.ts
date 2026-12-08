@@ -18,6 +18,7 @@ import { pageTable, secTabs, stabReveal } from "../secTabs";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
+import { evidenceHtml } from "./evidenceView";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -167,7 +168,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     // 원래 줄의 쪽 나누기가 줄에 단 숨김(style)·쪽 넘기기 줄은 옮기지 않는다: style 속성을 HTML로 다시 넣으면 CSP(인라인 style 금지) 오류가 난다(2026-12-02 점검 8).
     const subHtml = sub.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");
     const cell = (c: string) => tr.querySelector(`.${c}`)?.textContent ?? "";
-    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3></div><p class="check-note">${tr.querySelector(".check-note")?.innerHTML ?? ""}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
+    aside.innerHTML = `<div class="chk-d-head"><span class="check-state">${esc(cell("check-state"))}</span><h3>${esc(cell("check-title"))}</h3><button type="button" class="tool-btn sm" data-chk-ev="${esc(chkSel)}">근거 보기</button></div><p class="check-note">${tr.querySelector(".check-note")?.innerHTML ?? ""}</p>${subHtml || `<p class="meta">건별로 볼 것이 없습니다.</p>`}`;
     aside.querySelectorAll("details").forEach((d) => { d.open = true; });
     // 건별 표가 오른쪽 칸보다 길면 쪽으로(오른쪽 칸 안에서 다시 스크롤하지 않게, 2026-12-02 전수 조사).
     aside.querySelectorAll<HTMLTableElement>(".check-rows table").forEach((t) => pageTable(t, 10));
@@ -275,6 +276,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     }));
   }
 
+  /** 점검 [근거]: 견준 것·숫자·쓴 자료·근거 표·걸린 건을 오른쪽 근거 서랍에서(2026-12-08 「점검건은 전부 근거를 누르면 화면에서」). */
+  function openCheckEv(title: string) {
+    const c = data?.model.checks.find((x) => x.title === title);
+    if (!c) return;
+    const v = evidenceHtml(c);
+    openProofHtml(v.title, v.html, v.tabs);
+  }
+
   // 고르는 창: 위에 「이 건」(잇는 쪽 원자료), 아래에 「고를 것」(후보와 비교할 근거). 이름으로 대신 골라 주지 않는다(본인이 고른 것만 저장).
   function openFix(kind: FixKind, key: string) {
     // 창은 본문 밖(body)으로 옮겨 연다: 오늘 할 일에서 열 때 점검 칸이 숨어 있어도 보이게(제안 2).
@@ -341,6 +350,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       return;
     }
     if (fb && fb.dataset.seen) { void saveSeen([{ key: fb.dataset.seen, sig: fb.dataset.sig ?? "" }]); return; }
+    const evb = t.closest<HTMLButtonElement>("button[data-chk-ev]");
+    if (evb) { openCheckEv(evb.dataset.chkEv ?? ""); return; }
     if (fb && fb.dataset.look) { openLook(fb.dataset.look, fb.dataset.sig ?? "", fb.dataset.todo ?? ""); return; }
     if (fb && fb.dataset.todo !== undefined) { void toTodo(fb); return; }
     if (fb && fb.dataset.collect) { hooks.collect?.(); return; }
