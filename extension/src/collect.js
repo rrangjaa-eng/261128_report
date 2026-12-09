@@ -107,6 +107,31 @@ export function makeCollector({ replaceSources: save }) {
     await chrome.tabs.update(tab.id, { url });
     return tab;
   }
+  // 멈춤 지킴이(0.11.12, 사용자 2026-12-09: 작업 창이 흰 화면으로 멈춰 있다가 손으로 눌러야 받아짐).
+  // 화면 스크립트가 단계마다 소식(beat)을 보낸다. ms 동안 소식이 없으면 작업 창을 앞으로 가져오고(한 번만), 끝나면 쓰던 창으로 돌려놓는다.
+  // 사용자가 손으로 창을 누르지 않아도 되게 하는 장치다.
+  const beats = new Map();
+  function stallGuard(tabId, ms, log) {
+    let last = Date.now(), prev = null, fronted = false;
+    const t0 = last;
+    beats.set(tabId, () => { last = Date.now(); });
+    const timer = setInterval(async () => {
+      if (fronted || Date.now() - last < ms) return;
+      fronted = true;
+      try {
+        prev = (await chrome.windows.getLastFocused())?.id ?? null;
+        await chrome.windows.update(workWin, { focused: true });
+        log(`${Math.round((Date.now() - t0) / 1000)}s ${Math.round(ms / 1000)}초 동안 진행이 없어 작업 창을 앞으로 가져옴`);
+      } catch (e) { log(`작업 창을 앞으로 가져오지 못함: ${e?.message || e}`); }
+    }, 1000);
+    return {
+      beat: () => { last = Date.now(); },
+      async end() {
+        clearInterval(timer); beats.delete(tabId);
+        if (fronted && prev != null && prev !== workWin) await chrome.windows.update(prev, { focused: true }).catch(() => {});
+      },
+    };
+  }
   function closeTab(id) {
     collectTabs.delete(id);
     chrome.tabs.remove(id).catch(() => {});
@@ -359,15 +384,19 @@ export function makeCollector({ replaceSources: save }) {
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
     const tab = await workTab(url);
     const caps = [];
+    const bg = [];
+    const guard = stallGuard(tab.id, 12000, (t) => bg.push(t));
     let r;
     try {
       await loaded(tab.id, 30000);
-      listeners.set(tab.id, (m) => { if (m.source === CARD_SCREEN.source && m.auto === true) caps.push(m); });
+      guard.beat();
+      listeners.set(tab.id, (m) => { guard.beat(); if (m.source === CARD_SCREEN.source && m.auto === true) caps.push(m); });
       r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
       await sleep(300);
-      dg.trail = [...(r?.trail || []), `받은 응답: ${cardCapturesNote(caps)}`];
+      dg.trail = [...(r?.trail || []), ...bg, `받은 응답: ${cardCapturesNote(caps)}`];
     } finally {
       listeners.delete(tab.id);
+      await guard.end();
       closeTab(tab.id);
     }
     if (!caps.length) throw new Error(r?.error || "카드 목록이 오지 않았습니다");
@@ -378,7 +407,7 @@ export function makeCollector({ replaceSources: save }) {
     if (!m && !caps.some((c) => cardYearOf(c.key) === year)) throw new Error(`올해(${year}년) 카드 목록이 아닙니다(받은 것: ${sp.other.map((y) => y ?? "기간 모름").join("·")}). 위하고 회계 연도를 올해로 바꾼 뒤 다시 받아 주세요`);
     if (!m) throw new Error(`카드사 목록이 오지 않았습니다(받은 응답: ${cardCapturesNote(caps)}). 받지 않고 이전 자료를 그대로 둡니다`);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
-    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사", ...(m.cond ? { 요청조건: m.cond } : {}) } } };
+    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사", ...(m.cond ? { 요청조건: m.cond } : {}), 한일: (dg.trail || []).join(" / ").slice(0, 4000) } } };   // 한일(0.11.12): 받았을 때도 화면에서 한 일을 남긴다(조건 이름·줄 수·걸린 시간뿐)
     // 엑셀로 올린 카드 자료(0.11.2): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 항목이 없거나 0줄이면 카드사 목록만.
     // 항목은 있는데 못 받았으면(고르기 실패·응답 없음·엑셀 목록이 아님) 단계를 실패로 둔다 — 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
     const xr = ex?.found ? excelResult(sp.excel) : ex?.error ? { error: ex.error } : { capture: null };
@@ -674,6 +703,7 @@ export function makeCollector({ replaceSources: save }) {
     paymentDetails,   // 시험용(단계 하나만 돌려 봄)
     closing,          // 시험용
     isCollectTab: (id) => collectTabs.has(id),
+    beat: (id) => beats.get(id)?.(),
     status: () => status,
     /** 수집 중단(0.11.5): 모으는 중이 아니면 false. 받던 단계가 실제로 끝나야 running 이 false 가 된다(다음 수집과 겹치지 않게). */
     stop() {

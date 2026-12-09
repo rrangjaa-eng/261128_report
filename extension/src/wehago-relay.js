@@ -344,7 +344,8 @@ async function queryCardExcel(ms) {
 // 이 스크립트는 화면 스크립트와 다른 세계라 document.hidden 이 진짜 값이다(보임 장치는 화면 쪽 값만 바꾼다).
 async function queryCard(ms) {
   const t0 = Date.now(), trail = [];
-  const mark = (t) => trail.push(`${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 1500)}`);
+  // 단계마다 배경에 알린다(0.11.12): 한동안 소식이 없으면 배경이 작업 창을 앞으로 가져온다.
+  const mark = (t) => { chrome.runtime.sendMessage({ type: "cardStep" }).catch(() => {}); trail.push(`${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 1500)}`); };
   try {
     const r = await queryCardRun(ms, mark);
     r.trail = trail;
