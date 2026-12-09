@@ -188,7 +188,7 @@ async function pickStatusAll() {
   };
   let options = 0, shown = [], pressed = false, touched = false, error = "", way = 0;
   await waitFor(() => statusText(), 5000, 200);   // 칸이 늦게 그려질 수 있다. 끝내 못 읽으면 받는 쪽이 받은 줄로 가린다(전표확정 줄이 없으면 받지 않음)
-  const notes = [], note = (t) => notes.push(String(t).slice(0, 1500));
+  const notes = [], note = (t) => { notes.push(String(t).slice(0, 1500)); cardMark(String(t).slice(0, 1500)); };   // 0.11.13: 바로 적는다
   // 칸 모양(진단용): 칸 안 요소의 태그·클래스·짧은 글자(조건 이름일 뿐 자료 값이 아니다)
   const cls = (e) => (e.getAttribute("class") || "").trim().split(/\s+/).slice(0, 2).join(".");
   const skeleton = (box) => [...box.querySelectorAll("*")].slice(0, 30).map((e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}${e.children.length ? "" : ":" + text(e).slice(0, 12)}`).join(" ");
@@ -323,6 +323,21 @@ async function pickCond(name, re, optional = false) {
     }
     shown = items().map((x) => x.textContent.trim());
     why = pickFailNote(name, condText(name), shown);
+    if (!shown.length) {
+      // 0.11.13 진단: 작업 창이 숨었을 때 목록이 안 열리는 까닭을 가린다 — 항목이 문서에 아예 없는지, 있는데 크기가 0인지.
+      const all = [...document.querySelectorAll("li.LSnghSelectResult_listitem a")];
+      const boxes = [...document.querySelectorAll("[class*=SelectResult]:not(li), [class*=smartselect_result], ul.result_list")];
+      const st = (e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return `${e.tagName.toLowerCase()}.${String(e.className || "").trim().split(/\s+/).slice(0, 2).join(".")}(${Math.round(r.width)}x${Math.round(r.height)} ${c.display}/${c.visibility}/${c.opacity})`; };
+      cardMark(`'${name}' 목록 안 보임 ${n + 1}회: 문서의 항목 ${all.length}개(크기 있는 것 ${all.filter(visible).length}) · 목록 상자 ${boxes.length ? boxes.slice(0, 4).map(st).join(",") : "없음"} · 단추 ${st(btn)} · 화면 그리기 ${document.visibilityState}`);
+      // 항목이 문서에는 있는데 그려지지 않았으면(크기 0) 그 항목을 바로 누른다(누르기는 그리기와 상관없다)
+      const hid = all.find((a) => re.test(a.textContent.trim()));
+      if (hid) {
+        hid.click();
+        const ok = !!(await waitFor(() => re.test(condText(name) ?? ""), 3000));
+        cardMark(`'${name}' 그려지지 않은 항목 「${hid.textContent.trim()}」 누름 → ${ok ? "바뀜" : "그대로"}`);
+        if (ok) return true;
+      }
+    }
     if (shown.length) {   // 목록은 열렸는데 그 항목이 없다
       press(btn);   // 열린 목록을 닫는다
       if (optional) return false;
@@ -346,74 +361,31 @@ async function queryCardExcel(ms) {
 }
 // 화면에서 한 일(0.11.9): 못 받았을 때 까닭을 가리려고 단계마다 지난 시간·탭이 숨었는지·한 일을 적어 돌려준다(조건 이름·줄 수뿐).
 // 이 스크립트는 화면 스크립트와 다른 세계라 document.hidden 이 진짜 값이다(보임 장치는 화면 쪽 값만 바꾼다).
+let cardMark = () => {};   // pickCond 가 목록을 못 열 때 화면 상태를 적는 곳(카드 단계 동안만)
 async function queryCard(ms) {
   const t0 = Date.now(), trail = [];
-  const mark = (t) => trail.push(`${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 1500)}`);
+  // 0.11.13: 적는 즉시 확장 쪽에도 보낸다 — 작업 화면이 떠나 연결이 끊겨도 어디까지 했는지 남는다(0.11.12 실패 때 기록이 사라짐).
+  const mark = (t) => {
+    const line = `${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 1500)}`;
+    trail.push(line);
+    try { chrome.runtime.sendMessage({ type: "cardStep", t: line }).catch(() => {}); } catch { /* 확장이 다시 읽힌 뒤면 무시 */ }
+  };
+  cardMark = mark;
   try {
     const r = await queryCardRun(ms, mark);
     r.trail = trail;
     return r;
   } catch (e) {
     mark(`실패: ${e?.message || e}`);
-    return { ok: false, clicked: false, error: String(e?.message || e), requestTried: !!e?.requestTried, trail };
-  }
-}
-// 조회 조건 바꾸기(0.11.12, 사용자 2026-12-09 카드 결정): 조건 목록을 열지 않고 [조회]만 누르며, 그 요청의 자료 조건 숫자(카드사 15 → 엑셀 206)를
-// 화면 스크립트(wehago-watch)가 바꾼다. 2026-12-09 진단: 작업 창이 숨으면 목록은 열리지 않았지만 [조회]는 응답이 왔다.
-// 전표상태는 화면을 처음 열 때 「전체」(진단으로 확인) — 「전체」가 아니면 이 방법을 쓰지 않는다. 카드사 목록을 못 받으면 null(목록 고르기로 넘어감).
-let reqTried = false;   // 이번 단계에서 바꾼 요청을 한 번이라도 보냈는지(늦게 온 목록이 그 요청 것일 수 있음)
-const setTrade = (code) => document.dispatchEvent(new CustomEvent("r261128-cardtrade", { detail: JSON.stringify({ code }) }));
-const lastShape = () => recent.filter((c) => c.source === CARD_SCREEN.source).at(-1)?.shape || "없음";
-async function queryCardByRequest(ms, mark) {
-  const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
-  const status = statusText();
-  if (cardStatusProblem(status, 0, false)) { mark(`조건 바꾸기 안 씀: 전표상태 ${status}`); return null; }
-  try {
-    reqTried = true;
-    setTrade(CARD_SCREEN.trade);
-    const r = await queryScreen(CARD_SCREEN.source, ms);
-    mark(`조건 바꿔 조회(${CARD_SCREEN.trade}) ${r.ok ? "응답 옴" : "응답 없음"}(단추 ${r.clicked ? "누름" : "안 누름"} · 창 ${r.dialog || "없음"} · ${r.error || ""}) 받은 것: ${cardCapturesNote(cards())} · 요청 모양 ${lastShape()}`);
-    if (!r.ok) return null;
-    const got = hasCompanyList(cards()) || !!(await waitFor(() => hasCompanyList(cards()), ms, 300));
-    mark(got ? "카드사 목록 옴" : "카드사 목록 안 옴");
-    if (!got) return null;
-    await sleep(500);
-    r.status = status;
-    r.how = "조건 바꾸기";
-    const from = cardSent;
-    setTrade(CARD_SCREEN.excelTrade);
-    const e = await queryScreen(CARD_SCREEN.source, ms);
-    r.excel = { found: true, name: `조건 값 ${CARD_SCREEN.excelTrade}`, from, count: e.count || 0, ...(e.ok ? {} : { error: e.error || "엑셀 자료 응답이 오지 않았습니다" }) };
-    mark(`조건 바꿔 엑셀 조회(${CARD_SCREEN.excelTrade}) ${e.ok ? "응답 옴" : "응답 없음"} 받은 것: ${cardCapturesNote(cards())} · 요청 모양 ${lastShape()}`);
-    if (!e.ok) {   // 바꾼 엑셀 요청이 응답 없으면 예전 방법(목록에서 엑셀 고르기)을 한 번 해 본다
-      setTrade(null);
-      r.excel = await queryCardExcel(ms);
-      mark(`엑셀 목록 고르기로 다시 ${r.excel.found ? "조회함" : "항목 없음"}${r.excel.error ? " · " + r.excel.error : ""}`);
-    }
-    return r;
-  } finally {
-    setTrade(null);
+    return { ok: false, clicked: false, error: String(e?.message || e), trail };
   }
 }
 async function queryCardRun(ms, mark) {
   cardSent = 0;
   if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw new Error("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
   mark(`화면 열림(구분 ${condText("구분")} · 자료 ${condText("자료")} · 전표상태 ${statusText()})`);
-  reqTried = false;
-  const byReq = await queryCardByRequest(ms, mark);
-  if (byReq) return byReq;
-  mark("조건 바꾸기로 못 받음 → 목록 고르기로(창이 숨어 있으면 목록이 안 열릴 수 있음)");
-  const tried = reqTried;
-  try {
-    const r = await queryCardByPicking(ms, mark);
-    r.requestTried = tried;
-    return r;
-  } catch (e) {
-    e.requestTried = tried;
-    throw e;
-  }
+  return queryCardByPicking(ms, mark);
 }
-// 목록 고르기(0.11.11까지의 방법): 조건 바꾸기로 못 받았을 때만.
 async function queryCardByPicking(ms, mark) {
   // 조건을 고르고 [조회]. 카드사 목록이 아닌 것만 오면 조건을 다시 고르고 한 번 더 조회한다(세 번까지).
   // 2026-12-08 실제: 카드사를 골랐는데 조건 값 6 목록만 옴 — 화면이 열리면서 조건이 기본값으로 돌아간 것으로 보임(추정).
@@ -431,7 +403,6 @@ async function queryCardByPicking(ms, mark) {
     const st = await pickStatusAll();
     status = st.status;
     mark(`전표상태 ${status} · 항목 ${st.options} · 보인 것 ${st.shown.join(",")} · ${st.pressed ? "누름" : "안 누름"}${st.error ? " · " + st.error : ""}`);
-    for (const x of st.notes) mark(x);
     if (st.error || cardStatusProblem(status, st.options, st.pressed)) throw new Error(statusPickFailNote(status, st.shown) + (st.error ? ` — ${st.error}` : ""));
     r = await queryScreen(CARD_SCREEN.source, ms);
     mark(`조회 ${r.ok ? "응답 옴" : "응답 없음"}(단추 ${r.clicked ? "누름" : "안 누름"} · 창 ${r.dialog || "없음"} · ${r.error || ""}) 받은 것: ${cardCapturesNote(cards().map((c) => ({ key: c.key, rows: c.rows || [] })))}`);

@@ -253,7 +253,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 }
 
 /** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
-export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: "15", excelTrade: "206", excel: /^\d+\.\s*엑셀$/, other: /^1\./, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: "15", excel: /^\d+\.\s*엑셀$/, other: /^1\./, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
 
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
 const badCardShape = (rows) => {
@@ -362,17 +362,6 @@ export function cardDiagParts(old, { version, error, trail = [] }) {
   const keep = Object.fromEntries(Object.entries(old || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
   return { ...keep, 진단: { rows: [], info: { 버전: version, 오류: String(error), 한일: trail.join(" / ").slice(0, 8000) } } };
 }
-/**
- * 조건 바꾸기(0.11.12)로 받은 카드사 목록이 예전 목록보다 크게 줄었는지. 예전 목록의 마지막 사용일까지 줄 수가 90% 아래면 까닭 글, 아니면 "".
- * 조건 바꾸기는 「구분(매입)」 칸을 고르지 않으므로(작업 창이 숨으면 목록이 안 열림), 다른 목록이 왔을 때 덮어쓰지 않게 막는다.
- */
-export function cardShrinkNote(rows, oldRows) {
-  const day = (r) => String(r?.da_sbook ?? "").replace(/\D/g, "").slice(0, 8);
-  const last = (oldRows || []).map(day).filter(Boolean).sort().at(-1);
-  if (!last) return "";
-  const before = (rows || []).filter((r) => day(r) && day(r) <= last).length, old = oldRows.filter((r) => day(r) && day(r) <= last).length;
-  return before < old * 0.9 ? `새로 받은 카드사 목록이 ${before.toLocaleString("ko-KR")}줄로 예전(${old.toLocaleString("ko-KR")}줄)보다 크게 적습니다(${last.slice(0, 4)}-${last.slice(4, 6)}-${last.slice(6)}까지). 받지 않고 이전 자료를 그대로 둡니다` : "";
-}
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
 
@@ -468,12 +457,9 @@ export function companyCheck(saved, now) {
 /** 받은 위하고 응답(m.cno = 그 화면 주소의 회사 번호)이 기억한 회사 것이 아니면 true(버림). 인트라넷 자료와, 기억한 회사가 없을 때는 예전처럼 받는다. */
 export const otherCompany = (saved, m) => !!saved && /^wehago_/.test(String(m.source || "")) && m.cno !== saved;
 
-// 카드 단계 결과 읽기(0.11.12 검토 반영): 조건 바꾸기를 해 봤으면(requestTried) 목록 고르기로 넘어가도 늦게 온 카드사 목록이
-// 바꾼 요청에서 왔을 수 있으므로 줄어듦 검사를 한다. 엑셀 조회까지 못 갔으면(excel 없음·결과 실패) 받지 않는다 —
-// 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
+// 카드 단계 결과 읽기(0.11.13): 엑셀 조회까지 못 갔으면(excel 없음) 받지 않는다 — 늦게 온 카드사 목록만으로 통째로 바꾸면
+// 전에 받은 엑셀 조각이 사라진다(0.11.12 검토).
 export function cardRunPlan(r) {
-  const how = r?.how || (r?.requestTried ? "목록 고르기(조건 바꾸기 먼저 해 봄)" : "목록 고르기");
-  const checkShrink = !!(r?.how || r?.requestTried);
   const error = r?.excel ? "" : `엑셀 자료 조회까지 가지 못했습니다${r?.error ? `(${r.error})` : ""}. 받지 않고 이전 자료를 그대로 둡니다`;
-  return { how, checkShrink, error };
+  return { how: "목록 고르기", error };
 }

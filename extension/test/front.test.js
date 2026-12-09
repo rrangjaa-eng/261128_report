@@ -3,7 +3,7 @@
 // 위하고 화면은 열린 탭이 올해가 아니면 올해 기수·연도로 연다(올해면 예전 주소 그대로).
 import { describe, it, expect } from "vitest";
 import { yearScreenUrl, smartaScreenUrl } from "../src/auto-lib.js";
-import { setCardTrade, reqShape } from "../src/lib.js";
+import { reqShape } from "../src/lib.js";
 
 const NOW = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&gisu=2&yminsa=2026&searchDate=20261130";
 const OLD = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&gisu=1&yminsa=2025&searchDate=20251231";
@@ -23,22 +23,6 @@ describe("yearScreenUrl", () => {
   it("연도를 못 읽으면 예전처럼 열린 탭 주소로", () => {
     const u = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=1";
     expect(yearScreenUrl(u, "SACL0104", 2026)).toBe(smartaScreenUrl(u, "SACL0104"));
-  });
-});
-
-describe("setCardTrade: 카드 조회 주소의 자료 조건 숫자만 바꾼다", () => {
-  it("주소 끝 숫자(뒤 / 있든 없든, 물음표 뒤 값은 그대로)", () => {
-    expect(setCardTrade("https://smarta.wehago.com/smarta/saac0105/1/?a=1&b=2", "15")).toBe("https://smarta.wehago.com/smarta/saac0105/15/?a=1&b=2");
-    expect(setCardTrade("/smarta/saac0105/6", "206")).toBe("/smarta/saac0105/206");
-    expect(setCardTrade("/smarta/saac0105/6?x=7", "15")).toBe("/smarta/saac0105/15?x=7");
-  });
-  it("다른 주소·카드 아래 다른 경로는 건드리지 않는다", () => {
-    expect(setCardTrade("/smarta/sabk0113/1/?a=1", "15")).toBe("/smarta/sabk0113/1/?a=1");
-    expect(setCardTrade("/smarta/saac0105/init", "15")).toBe("/smarta/saac0105/init");
-    expect(setCardTrade("/smarta/saac0105/6/detail", "15")).toBe("/smarta/saac0105/6/detail");
-  });
-  it("숫자가 아닌 값은 쓰지 않는다", () => {
-    expect(setCardTrade("/smarta/saac0105/6/", "x")).toBe("/smarta/saac0105/6/");
   });
 });
 
@@ -98,29 +82,13 @@ describe("위하고 화면을 올해로 연다(0.11.12)", () => {
   });
 });
 
-import { cardShrinkNote, CARD_SCREEN } from "../src/auto-lib.js";
-describe("cardShrinkNote: 조건 바꾸기로 받은 카드사 목록이 예전보다 크게 줄었으면 받지 않는다(구분 값을 확인 못 했으므로)", () => {
-  const rows = (n, d = "20261105") => Array.from({ length: n }, () => ({ da_sbook: d, ty_trade: "15" }));
-  it("예전 것이 없으면 통과", () => expect(cardShrinkNote(rows(5), [])).toBe(""));
-  it("예전 마지막 날까지의 줄 수가 90% 넘게 남으면 통과(뒤에 새 줄이 더 와도)", () => {
-    expect(cardShrinkNote([...rows(95), ...rows(30, "20261208")], rows(100))).toBe("");
-  });
-  it("크게 줄면 까닭", () => expect(cardShrinkNote(rows(10), rows(100))).toMatch(/10줄.*100줄/));
-  it("엑셀 조건 값은 실제 자료(2026-12-08·12-09)의 206", () => expect(CARD_SCREEN.excelTrade).toBe("206"));
-});
-
-import { cardRunPlan } from "../src/auto-lib.js";
-describe("cardRunPlan: 카드 단계 결과 읽기", () => {
-  it("조건 바꾸기로 받으면 줄어듦 검사", () => expect(cardRunPlan({ ok: true, how: "조건 바꾸기", excel: { found: true } })).toEqual({ how: "조건 바꾸기", checkShrink: true, error: "" }));
-  it("조건 바꾸기를 해 본 뒤 목록 고르기면 줄어듦 검사도 함", () => {
-    const p = cardRunPlan({ ok: true, requestTried: true, excel: { found: false } });
-    expect(p.checkShrink).toBe(true);
-    expect(p.how).toContain("조건 바꾸기 먼저");
-  });
+import { cardRunPlan, CARD_SCREEN } from "../src/auto-lib.js";
+describe("cardRunPlan: 카드 단계 결과 읽기(0.11.13)", () => {
+  it("엑셀 조회까지 갔으면 받음", () => expect(cardRunPlan({ ok: true, excel: { found: false } })).toEqual({ how: "목록 고르기", error: "" }));
   it("엑셀 조회까지 못 갔으면 받지 않음(전에 받은 엑셀 조각을 지우지 않게)", () => {
-    const p = cardRunPlan({ ok: false, requestTried: true, error: "목록이 열리지 않음" });
+    const p = cardRunPlan({ ok: false, error: "목록이 열리지 않음" });
     expect(p.error).toContain("엑셀 자료 조회까지 가지 못했습니다");
     expect(p.error).toContain("목록이 열리지 않음");
   });
-  it("조건 바꾸기를 안 했으면 예전 그대로", () => expect(cardRunPlan({ ok: true, excel: { found: false } })).toEqual({ how: "목록 고르기", checkShrink: false, error: "" }));
+  it("조회 주소를 바꾸는 방법은 쓰지 않는다(0.11.12 실제 실패)", () => expect(CARD_SCREEN.excelTrade).toBeUndefined());
 });
