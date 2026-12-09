@@ -179,13 +179,13 @@ async function pickStatusAll() {
     const a = e.closest("[aria-checked]") || row?.querySelector("[aria-checked]");
     return a ? a.getAttribute("aria-checked") === "true" : null;
   };
-  let options = 0, shown = [], pressed = false, touched = false, error = "";
+  let options = 0, shown = [], pressed = false, touched = false, error = "", way = 0;
   await waitFor(() => statusText(), 5000, 200);   // 칸이 늦게 그려질 수 있다. 끝내 못 읽으면 받는 쪽이 받은 줄로 가린다(전표확정 줄이 없으면 받지 않음)
   const notes = [], note = (t) => notes.push(String(t).slice(0, 900));
   // 칸 모양(진단용): 칸 안 요소의 태그·클래스·짧은 글자(조건 이름일 뿐 자료 값이 아니다)
   const cls = (e) => (e.getAttribute("class") || "").trim().split(/\s+/).slice(0, 2).join(".");
   const skeleton = (box) => [...box.querySelectorAll("*")].slice(0, 30).map((e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}${e.children.length ? "" : ":" + text(e).slice(0, 12)}`).join(" ");
-  for (let n = 0; n < 3; n++) {
+  for (let n = 0; n < 4; n++) {
     if (!cardStatusProblem(statusText(), options, pressed || touched)) { error = ""; break; }
     const box = statusBox();
     if (!box) { error = "전표상태 칸을 찾지 못했습니다"; break; }
@@ -228,24 +228,25 @@ async function pickStatusAll() {
     // 목록 창 = 목록 상자에서 몇 단 위(전표상태 칸·문서 전체는 아닌 곳까지): 고른 표시가 바뀌었는지 볼 범위
     let pop = wrap;
     for (let i = 0; i < 3 && pop?.parentElement && pop.parentElement !== document.body && !pop.parentElement.contains(box); i++) pop = pop.parentElement;
-    const sig = () => [...(pop || document.body).querySelectorAll("*")].map((e) => `${e.getAttribute("class") || ""}${e.checked ? "+" : ""}${e.getAttribute("aria-checked") || ""}${e.getAttribute("aria-selected") || ""}`).join("|");
     if (!n && pop) note(`목록 모양: ${[...pop.querySelectorAll("*")].slice(0, 40).map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${isItem(e) ? ":" + text(e) : ""}${e.checked ? "+" : ""}`).join(" ")}`);
-    // 항목 누르기(2026-12-09 실제: 글자를 누른 것만으로는 반영되지 않았다): 글자 → 체크 칸 → 줄 차례로, 목록의 고른 표시가 바뀌면 멈춘다.
-    const toggle = async (e) => {
-      const row = e.closest("li, label") || e.parentElement;
-      const ways = [["글자", () => press(e)], ["체크 칸", () => row?.querySelector("input[type=checkbox]")?.click()], ["줄", () => row && row !== e && press(row)], ["줄 click", () => row?.click()]];
-      const s0 = sig();
-      for (const [name, fn] of ways) {
-        fn(); await sleep(300);
-        if (sig() !== s0 || !cardStatusProblem(statusText(), options, true)) { note(`「${text(e)}」 ${name} 누름 → 바뀜`); return; }
-      }
-      note(`「${text(e)}」 눌러도 목록이 안 바뀜`);
+    // 항목 누르기(2026-12-09 실제: 글자에 누름을 보낸 것만으로는 반영되지 않았다). 한 차례에 한 가지 방법만 쓴다 —
+    // 한꺼번에 여러 방법으로 누르면 두 번 뒤집혀 도로 풀릴 수 있다. 닫은 뒤 칸 글자가 「전체」가 아니면 다음 차례에 다음 방법.
+    // 체크 칸·줄은 그 줄에 항목이 이것 하나일 때만(줄을 못 가리면 다른 항목의 체크 칸을 누를 수 있다).
+    const toggle = (e) => {
+      const r0 = e.closest("li, label") || e.parentElement;
+      const row = r0 && items.filter((x) => r0.contains(x)).length === 1 ? r0 : null;
+      const box0 = row?.querySelector("input[type=checkbox]");
+      const ways = [["글자", () => press(e)], ...(box0 ? [["체크 칸", () => box0.click()]] : []), ...(row && row !== e ? [["줄", () => press(row)]] : []), ["글자 click", () => e.click()]];
+      const [name, fn] = ways[way % ways.length];
+      way++;
+      fn();
+      note(`「${text(e)}」 ${name} 누름`);
     };
     const close = async () => {
       // [확인]/[적용]: 목록 상자 안, 없으면 목록을 연 뒤 새로 보인 단추(목록 상자 밖 아래에 있을 수 있다 — 안 누르고 닫으면 고른 것이 버려진다)
-      const isDone = (e) => visible(e) && /^(확인|적용|선택)$/.test((e.textContent || "").replace(/\s+/g, ""));
+      const isDone = (e) => visible(e) && /^(확인|적용)$/.test((e.textContent || "").replace(/\s+/g, ""));
       const done = (wrap && wrap !== document.body ? [...wrap.querySelectorAll("button, a, [role=button]")].filter(isDone)[0] : null)
-        || [...document.querySelectorAll("button, a, [role=button]")].filter((e) => !btnBefore.has(e) && isDone(e))[0];
+        || (pop?.parentElement && pop.parentElement !== document.body ? [...pop.parentElement.querySelectorAll("button, a, [role=button]")].filter((e) => !btnBefore.has(e) && isDone(e))[0] : null);   // 목록 창 둘레의 것만(그 사이 뜬 다른 창의 단추는 누르지 않는다)
       note(`닫기: ${done ? "[" + (done.textContent || "").trim() + "] 누름" : "여는 곳 다시 누름"}`);
       if (done) press(done);
       if (await waitFor(() => !list().length, 1500)) return true;
@@ -258,18 +259,19 @@ async function pickStatusAll() {
       if (all) {
         const c = checked(all);
         // 칸 글자가 전체가 아니므로(이 차례에 왔다는 것) 「전체」는 안 골려 있다 → 누른다. 골려 있다고 읽히면 누르지 않는다.
-        if (c !== true) { await toggle(all); pressed = true; }
+        if (c !== true) { toggle(all); pressed = true; }
       } else {
         for (const e of opts) {
           if (checked(e) !== false) continue;
-          await toggle(e); pressed = true;
+          press(e); pressed = true; await sleep(150);
         }
       }
       await sleep(400);
     }
     if (!(await close())) { error = "전표상태 목록을 닫지 못했습니다"; break; }
     error = "";
-    await sleep(300);
+    await waitFor(() => !cardStatusProblem(statusText(), options, true), 2000, 200);   // 칸 글자가 늦게 바뀔 수 있다(바뀌기 전에 다시 누르면 도로 풀린다)
+    note(`닫은 뒤 전표상태 ${statusText()}`);
   }
   return { status: statusText(), options, shown, pressed: pressed || touched, error, notes };
 }
@@ -318,7 +320,7 @@ async function queryCardExcel(ms) {
 // 이 스크립트는 화면 스크립트와 다른 세계라 document.hidden 이 진짜 값이다(보임 장치는 화면 쪽 값만 바꾼다).
 async function queryCard(ms) {
   const t0 = Date.now(), trail = [];
-  const mark = (t) => trail.push(`${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 300)}`);
+  const mark = (t) => trail.push(`${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 900)}`);
   try {
     const r = await queryCardRun(ms, mark);
     r.trail = trail;
@@ -347,7 +349,8 @@ async function queryCardRun(ms, mark) {
     // 전표상태가 걸러져 있으면 확장이 「전체」로 바꾼다. 못 바꾸면 받지 않는다(걸러진 목록이면 확정된 사용이 빠진다).
     const st = await pickStatusAll();
     status = st.status;
-    mark(`전표상태 ${status} · 항목 ${st.options} · 보인 것 ${st.shown.join(",")} · ${st.pressed ? "누름" : "안 누름"}${st.error ? " · " + st.error : ""}${st.notes.length ? " · " + st.notes.join(" | ") : ""}`);
+    mark(`전표상태 ${status} · 항목 ${st.options} · 보인 것 ${st.shown.join(",")} · ${st.pressed ? "누름" : "안 누름"}${st.error ? " · " + st.error : ""}`);
+    for (const x of st.notes) mark(x);
     if (st.error || cardStatusProblem(status, st.options, st.pressed)) throw new Error(statusPickFailNote(status, st.shown) + (st.error ? ` — ${st.error}` : ""));
     r = await queryScreen(CARD_SCREEN.source, ms);
     mark(`조회 ${r.ok ? "응답 옴" : "응답 없음"}(단추 ${r.clicked ? "누름" : "안 누름"} · 창 ${r.dialog || "없음"} · ${r.error || ""}) 받은 것: ${cardCapturesNote(cards().map((c) => ({ key: c.key, rows: c.rows || [] })))}`);
