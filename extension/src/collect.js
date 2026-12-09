@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, excelResult, excelCardKey, thisYearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, cardDiagParts, excelResult, excelCardKey, thisYearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -339,6 +339,20 @@ export function makeCollector({ replaceSources: save }) {
   // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).
   // 줄마다 전표상태가 있어야 받는다(장부에 이미 든 것과 아직 안 든 것을 나누는 칸, 사용자 2026-11-30).
   async function card(s, src) {
+    // 못 받으면 까닭과 화면에서 한 일을 「진단」 조각으로 남긴다(0.11.9): 버킷에서 바로 읽어 원인을 가리게. 전에 받은 조각은 그대로 둔다.
+    const dg = {};
+    try { await cardRun(s, src, dg); }
+    catch (e) {
+      if (!stopped()) {
+        try {
+          const old = (await chrome.storage.local.get("captures")).captures?.[CARD_SCREEN.source]?.parts;
+          await replaceSources({ [CARD_SCREEN.source]: cardDiagParts(old, { version: chrome.runtime.getManifest().version, error: e?.message || e, trail: dg.trail || [] }) });
+        } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
+      }
+      throw e;
+    }
+  }
+  async function cardRun(s, src, dg) {
     // 올해 기수·연도로 맞춘 주소로 연다(0.11.4): 열린 위하고 탭이 작년 기수여도 작년 목록을 받지 않게.
     const now = new Date(), year = now.getFullYear();
     const url = thisYearScreenUrl(src.url, CARD_SCREEN.code, now);
@@ -351,6 +365,7 @@ export function makeCollector({ replaceSources: save }) {
       listeners.set(tab.id, (m) => { if (m.source === CARD_SCREEN.source && m.auto === true) caps.push(m); });
       r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
       await sleep(300);
+      dg.trail = [...(r?.trail || []), `받은 응답: ${cardCapturesNote(caps)}`];
     } finally {
       listeners.delete(tab.id);
       closeTab(tab.id);
