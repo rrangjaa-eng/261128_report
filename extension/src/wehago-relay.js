@@ -180,11 +180,13 @@ async function pickStatusAll() {
     return a ? a.getAttribute("aria-checked") === "true" : null;
   };
   let options = 0, shown = [], pressed = false, touched = false, error = "";
+  await waitFor(() => statusText(), 5000, 200);   // 칸이 늦게 그려질 수 있다. 끝내 못 읽으면 받는 쪽이 받은 줄로 가린다(전표확정 줄이 없으면 받지 않음)
   const notes = [], note = (t) => notes.push(String(t).slice(0, 900));
   // 칸 모양(진단용): 칸 안 요소의 태그·클래스·짧은 글자(조건 이름일 뿐 자료 값이 아니다)
+  const cls = (e) => (e.getAttribute("class") || "").trim().split(/\s+/).slice(0, 2).join(".");
   const skeleton = (box) => [...box.querySelectorAll("*")].slice(0, 30).map((e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}${e.children.length ? "" : ":" + text(e).slice(0, 12)}`).join(" ");
   for (let n = 0; n < 2; n++) {
-    if (!cardStatusProblem(statusText(), options, pressed || touched)) break;
+    if (!cardStatusProblem(statusText(), options, pressed || touched)) { error = ""; break; }
     const box = statusBox();
     if (!box) { error = "전표상태 칸을 찾지 못했습니다"; break; }
     // 여는 곳 후보(2026-12-09 실제: 이 칸에는 .fakebutton·.fakeinput 이 없다 — 다른 조건 칸과 모양이 다름). 칸 안의 것만, 차례로 눌러 목록이 열리는 것을 쓴다.
@@ -194,7 +196,7 @@ async function pickStatusAll() {
       box.querySelector(".fakebutton"), box.querySelector(".fakeinput"),
       ...[...box.querySelectorAll("*")].filter((e) => visible(e) && !e.closest(".inquiry_tit") && now && text(e) === now),
       ...[...box.querySelectorAll("input")].filter((x) => ["text", "search", ""].includes((x.getAttribute("type") || "").toLowerCase()) && visible(x)),
-      ...[...box.querySelectorAll("button, [role=button], [role=combobox]")].filter(visible),
+      ...[...box.querySelectorAll("button, [role=button], [role=combobox]")].filter((e) => visible(e) && !/저장|삭제|조회|초기화/.test(e.textContent || "")),
     ].filter(Boolean))].slice(0, 6);
     if (!cands.length) { error = "전표상태 칸을 여는 곳을 찾지 못했습니다"; note(`칸 모양: ${skeleton(box)}`); break; }
     const before = new Set(leaves());
@@ -206,10 +208,14 @@ async function pickStatusAll() {
       if (c.tagName === "INPUT") c.focus();
       let last = -1;
       ready = !!(await waitFor(() => { const k = list().length; const ok = k > 0 && k === last; last = k; return ok; }, 2000, 200));
-      note(`${c.tagName.toLowerCase()}.${String(c.className || "").split(/\s+/).slice(0, 2).join(".")} 누름 → ${ready ? "목록 열림" : "안 열림"}`);
+      const fresh = leaves().filter((e) => !before.has(e));
+      note(`${c.tagName.toLowerCase()}.${cls(c)} 누름 → ${ready ? "목록 열림" : fresh.length ? "다른 것이 보임" : "안 열림"}`);
       if (ready) { opener = c; break; }
+      // 알아보지 못한 것이 새로 보였으면 다음 후보를 누르지 않는다(같은 칸의 겹친 요소를 또 누르면 도로 닫힌다). 적어 두고 멈춘다.
+      if (fresh.length) break;
     }
-    if (!ready) note(`칸 모양: ${skeleton(box)} / 새로 보인 것: ${leaves().filter((e) => !before.has(e)).slice(0, 25).map((e) => `${e.tagName.toLowerCase()}:${text(e).slice(0, 12)}`).join(",")}`);
+    // 새로 보인 것: 전표상태 항목 이름일 때만 글자를 적고, 그 밖은 태그·클래스·글자 수만(화면의 자료 값·이름이 남지 않게)
+    if (!ready) note(`칸 모양: ${skeleton(box)} / 새로 보인 것: ${leaves().filter((e) => !before.has(e)).slice(0, 25).map((e) => `${e.tagName.toLowerCase()}.${cls(e)}:${isItem(e) ? text(e) : text(e).length + "자"}`).join(",")}`);
     const items = list();
     if (!ready || !items.length) { error = "전표상태 목록이 열리지 않았습니다"; continue; }
     shown = items.map(text);
@@ -219,7 +225,7 @@ async function pickStatusAll() {
     let wrap = items[0].parentElement;
     while (wrap && !items.every((e) => wrap.contains(e))) wrap = wrap.parentElement;
     const close = async () => {
-      const done = wrap && wrap !== document.body ? [...wrap.querySelectorAll("button, a")].filter((e) => visible(e) && /^(확인|적용)$/.test(text(e)))[0] : null;
+      const done = wrap && wrap !== document.body ? [...wrap.querySelectorAll("button, a")].filter((e) => visible(e) && /^(확인|적용)$/.test((e.textContent || "").replace(/\s+/g, "")))[0] : null;
       if (done) done.click();
       if (await waitFor(() => !list().length, 1500)) return true;
       press(opener);
