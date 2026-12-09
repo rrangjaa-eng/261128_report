@@ -173,7 +173,7 @@ async function pickStatusAll() {
   const isItem = (e) => isStatusAllItem(text(e)) || isStatusOption(text(e));
   // 선택 여부: 체크 칸(input)·aria-checked 로 알 수 있으면 true/false, 모르면 null
   const checked = (e) => {
-    const row = e.closest("li, label") || e.parentElement;
+    const row = e.closest("li") || e.closest("label") || e.parentElement;   // 2026-12-09 실제: li > div.LS_form > span.WSC_LUXCheckBox > span > input + label(글자)
     const c = row?.querySelector("input[type=checkbox]");
     if (c) return c.checked;
     const a = e.closest("[aria-checked]") || row?.querySelector("[aria-checked]");
@@ -181,7 +181,7 @@ async function pickStatusAll() {
   };
   let options = 0, shown = [], pressed = false, touched = false, error = "", way = 0;
   await waitFor(() => statusText(), 5000, 200);   // 칸이 늦게 그려질 수 있다. 끝내 못 읽으면 받는 쪽이 받은 줄로 가린다(전표확정 줄이 없으면 받지 않음)
-  const notes = [], note = (t) => notes.push(String(t).slice(0, 900));
+  const notes = [], note = (t) => notes.push(String(t).slice(0, 1500));
   // 칸 모양(진단용): 칸 안 요소의 태그·클래스·짧은 글자(조건 이름일 뿐 자료 값이 아니다)
   const cls = (e) => (e.getAttribute("class") || "").trim().split(/\s+/).slice(0, 2).join(".");
   const skeleton = (box) => [...box.querySelectorAll("*")].slice(0, 30).map((e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}${e.children.length ? "" : ":" + text(e).slice(0, 12)}`).join(" ");
@@ -200,7 +200,10 @@ async function pickStatusAll() {
     ].filter(Boolean))].slice(0, 6);
     if (!cands.length) { error = "전표상태 칸을 여는 곳을 찾지 못했습니다"; note(`칸 모양: ${skeleton(box)}`); break; }
     const before = new Set(leaves());
-    const btnBefore = new Set([...document.querySelectorAll("button, a, [role=button]")].filter(visible));
+    // [확인]/[적용] 글자의 보이는 요소(가장 안쪽 것만). 목록을 열기 전에 이미 보이던 것은 뺀다.
+    const doneText = (e) => /^(확인|적용)$/.test(String(e.value || e.textContent || "").replace(/\s+/g, ""));
+    const doneEls = () => [...document.querySelectorAll("button, a, [role=button], input[type=button], span, div")].filter((e) => doneText(e) && visible(e) && ![...e.children].some(doneText));
+    const doneBefore = new Set(doneEls());
     const list = () => leaves().filter((e) => !before.has(e) && isItem(e));   // 칸을 연 뒤 새로 보인 항목만(칸의 표시 글자·표의 글자는 아니다)
     // 목록이 다 그려질 때까지: 항목 수가 두 번 잇달아 같을 때
     let opener = null, ready = false;
@@ -228,27 +231,40 @@ async function pickStatusAll() {
     // 목록 창 = 목록 상자에서 몇 단 위(전표상태 칸·문서 전체는 아닌 곳까지): 고른 표시가 바뀌었는지 볼 범위
     let pop = wrap;
     for (let i = 0; i < 3 && pop?.parentElement && pop.parentElement !== document.body && !pop.parentElement.contains(box); i++) pop = pop.parentElement;
-    if (!n && pop) note(`목록 모양: ${[...pop.querySelectorAll("*")].slice(0, 40).map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${isItem(e) ? ":" + text(e) : ""}${e.checked ? "+" : ""}`).join(" ")}`);
+    if (!n && pop) note(`목록 모양: ${[...pop.querySelectorAll("*")].filter((e) => !e.closest("svg")).slice(0, 80).map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${isItem(e) || doneText(e) ? ":" + text(e) : ""}${e.checked ? "+" : ""}`).join(" ")}`);
     // 항목 누르기(2026-12-09 실제: 글자에 누름을 보낸 것만으로는 반영되지 않았다). 한 차례에 한 가지 방법만 쓴다 —
     // 한꺼번에 여러 방법으로 누르면 두 번 뒤집혀 도로 풀릴 수 있다. 닫은 뒤 칸 글자가 「전체」가 아니면 다음 차례에 다음 방법.
     // 체크 칸·줄은 그 줄에 항목이 이것 하나일 때만(줄을 못 가리면 다른 항목의 체크 칸을 누를 수 있다).
-    const toggle = (e) => {
-      const r0 = e.closest("li, label") || e.parentElement;
+    const toggle = async (e) => {
+      const r0 = e.closest("li") || e.closest("label") || e.parentElement;
       const row = r0 && items.filter((x) => r0.contains(x)).length === 1 ? r0 : null;
-      const box0 = row?.querySelector("input[type=checkbox]");
-      const ways = [["글자", () => press(e)], ...(box0 ? [["체크 칸", () => box0.click()]] : []), ...(row && row !== e ? [["줄", () => press(row)]] : []), ["글자 click", () => e.click()]];
+      const cb = () => row?.querySelector("input[type=checkbox]");
+      if (cb()) {
+        // 체크 칸이 있으면(실제 화면) 골린 것이 읽히므로, 골릴 때까지 방법을 바꿔 가며 누른다(골린 뒤에는 더 누르지 않는다).
+        const want = !cb().checked;
+        const ways = [["체크 칸", () => cb().click()], ["체크 상자", () => press(cb().closest("[class*=CheckBox]") || cb().parentElement)], ["글자", () => press(e)], ["줄", () => press(row)]];
+        for (const [name, fn] of ways) {
+          fn(); await sleep(300);
+          note(`「${text(e)}」 ${name} 누름 → ${cb()?.checked === want ? "바뀜" : "그대로"}`);
+          if (cb()?.checked === want) return;
+        }
+        return;
+      }
+      const ways = [["글자", () => press(e)], ...(row && row !== e ? [["줄", () => press(row)]] : []), ["글자 click", () => e.click()]];
       const [name, fn] = ways[way % ways.length];
       way++;
       fn();
       note(`「${text(e)}」 ${name} 누름`);
     };
     const close = async () => {
-      // [확인]/[적용]: 목록 상자 안, 없으면 목록을 연 뒤 새로 보인 단추(목록 상자 밖 아래에 있을 수 있다 — 안 누르고 닫으면 고른 것이 버려진다)
-      const isDone = (e) => visible(e) && /^(확인|적용)$/.test((e.textContent || "").replace(/\s+/g, ""));
-      const done = (wrap && wrap !== document.body ? [...wrap.querySelectorAll("button, a, [role=button]")].filter(isDone)[0] : null)
-        || (pop?.parentElement && pop.parentElement !== document.body ? [...pop.parentElement.querySelectorAll("button, a, [role=button]")].filter((e) => !btnBefore.has(e) && isDone(e))[0] : null);   // 목록 창 둘레의 것만(그 사이 뜬 다른 창의 단추는 누르지 않는다)
-      note(`닫기: ${done ? "[" + (done.textContent || "").trim() + "] 누름" : "여는 곳 다시 누름"}`);
-      if (done) press(done);
+      // [확인]/[적용](사용자 2026-12-09: 전체를 체크하고 확인을 눌러야 반영된다). 목록을 연 뒤 새로 보인 것 중에서, 목록 상자 → 전표상태 칸 → 목록 창 둘레 → 문서 순으로 찾는다.
+      // 문서에서 찾을 때는 저장·삭제·변경·마감·불러오기·등록을 묻는 창의 단추는 누르지 않는다.
+      const found = doneEls().filter((e) => !doneBefore.has(e));
+      const near = (e) => { let a = pop; for (let i = 0; i < 6 && a && a !== document.body; i++, a = a.parentElement) if (a.contains(e)) return true; return false; };
+      const risky = (e) => { let a = e.parentElement; for (let i = 0; i < 6 && a && a !== document.body; i++, a = a.parentElement) if ((a.textContent || "").length > 40) return (a.textContent.match(/확정가능|전표확정|확정제외|중복전표|미추천/g) || []).length < 3 && /저장|삭제|변경|마감|불러오|등록/.test(a.textContent); return false; };   // 전표상태 항목이 든 창은 그 목록 창이다
+      const done = found.find((e) => wrap?.contains(e)) || found.find((e) => box.contains(e)) || found.find(near) || found.find((e) => !risky(e));
+      note(`닫기: 새로 보인 확인 단추 ${found.map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${box.contains(e) ? "(칸 안)" : near(e) ? "(목록 둘레)" : ""}`).join(",") || "없음"} → ${done ? "누름" : "여는 곳 다시 누름"}`);
+      if (done) { press(done); if (await waitFor(() => !list().length, 1500)) return true; done.click(); }
       if (await waitFor(() => !list().length, 1500)) return true;
       press(opener);
       return !!(await waitFor(() => !list().length, 1500));
@@ -259,11 +275,11 @@ async function pickStatusAll() {
       if (all) {
         const c = checked(all);
         // 칸 글자가 전체가 아니므로(이 차례에 왔다는 것) 「전체」는 안 골려 있다 → 누른다. 골려 있다고 읽히면 누르지 않는다.
-        if (c !== true) { toggle(all); pressed = true; }
+        if (c !== true) { await toggle(all); pressed = true; }
       } else {
         for (const e of opts) {
           if (checked(e) !== false) continue;
-          press(e); pressed = true; await sleep(150);
+          await toggle(e); pressed = true;
         }
       }
       await sleep(400);
@@ -320,7 +336,7 @@ async function queryCardExcel(ms) {
 // 이 스크립트는 화면 스크립트와 다른 세계라 document.hidden 이 진짜 값이다(보임 장치는 화면 쪽 값만 바꾼다).
 async function queryCard(ms) {
   const t0 = Date.now(), trail = [];
-  const mark = (t) => trail.push(`${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 900)}`);
+  const mark = (t) => trail.push(`${Math.round((Date.now() - t0) / 1000)}s ${document.hidden ? "숨음" : "보임"}${document.hasFocus() ? "" : "·초점 없음"} ${String(t).slice(0, 1500)}`);
   try {
     const r = await queryCardRun(ms, mark);
     r.trail = trail;
