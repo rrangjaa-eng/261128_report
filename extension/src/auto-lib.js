@@ -49,6 +49,17 @@ export function smartaScreenUrl(fromUrl, screen, year, mod = "account") {
   return `${u.origin}/#/smarta/${mod}/${screen}${q}`;   // mod: 인사 화면은 humanresource(0.9.6, 예전 확장과 같은 주소)
 }
 
+/**
+ * 그해 화면 주소(0.11.12): 열린 위하고 탭이 그해(yminsa)면 예전처럼 주소 그대로(화면 번호만 바꿈),
+ * 다른 해면 그해 기수·연도로 바꾼 주소. 연도를 못 읽으면 예전처럼 열린 탭 주소로.
+ * 분개장·시산표·차입금·초기이월·고정자산·인사(올해)가 열린 탭의 기수를 따라 작년 화면으로 열리지 않게.
+ */
+export function yearScreenUrl(fromUrl, screen, year, mod = "account") {
+  const base = +((String(fromUrl).match(/[?&]yminsa=(\d{4})/) || [])[1]);
+  if (!base || base === year) return smartaScreenUrl(fromUrl, screen, undefined, mod);
+  return smartaScreenUrl(fromUrl, screen, year, mod) || smartaScreenUrl(fromUrl, screen, undefined, mod);
+}
+
 /** 인트라넷 목록 주소. 두 목록의 page 뜻이 다르다(2026-11-30 실제 자료로 확인).
  *  - 프로젝트(project): page = 건너뛸 줄 수(2쪽 링크 ?page=10). page=1,2,3… 으로 열면 한 줄씩 밀려 같은 줄이 최대 10번 쌓였다.
  *  - 지급 요청(payment): page = 쪽 번호(10줄씩). 0.7.1 이 줄 수로 열어 10쪽 중 1쪽만 받았다(732건 중 80건).
@@ -242,7 +253,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 }
 
 /** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
-export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: "15", excel: /^\d+\.\s*엑셀$/, other: /^1\./, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: "15", excelTrade: "206", excel: /^\d+\.\s*엑셀$/, other: /^1\./, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
 
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
 const badCardShape = (rows) => {
@@ -350,6 +361,17 @@ export function statusPickFailNote(now, items) {
 export function cardDiagParts(old, { version, error, trail = [] }) {
   const keep = Object.fromEntries(Object.entries(old || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
   return { ...keep, 진단: { rows: [], info: { 버전: version, 오류: String(error), 한일: trail.join(" / ").slice(0, 8000) } } };
+}
+/**
+ * 조건 바꾸기(0.11.12)로 받은 카드사 목록이 예전 목록보다 크게 줄었는지. 예전 목록의 마지막 사용일까지 줄 수가 90% 아래면 까닭 글, 아니면 "".
+ * 조건 바꾸기는 「구분(매입)」 칸을 고르지 않으므로(작업 창이 숨으면 목록이 안 열림), 다른 목록이 왔을 때 덮어쓰지 않게 막는다.
+ */
+export function cardShrinkNote(rows, oldRows) {
+  const day = (r) => String(r?.da_sbook ?? "").replace(/\D/g, "").slice(0, 8);
+  const last = (oldRows || []).map(day).filter(Boolean).sort().at(-1);
+  if (!last) return "";
+  const before = (rows || []).filter((r) => day(r) && day(r) <= last).length, old = oldRows.filter((r) => day(r) && day(r) <= last).length;
+  return before < old * 0.9 ? `새로 받은 카드사 목록이 ${before.toLocaleString("ko-KR")}줄로 예전(${old.toLocaleString("ko-KR")}줄)보다 크게 적습니다(${last.slice(0, 4)}-${last.slice(4, 6)}-${last.slice(6)}까지). 받지 않고 이전 자료를 그대로 둡니다` : "";
 }
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;

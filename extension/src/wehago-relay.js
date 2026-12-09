@@ -1,7 +1,7 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, AUTO_ONLY_SOURCES } from "./lib.js";
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, AUTO_ONLY_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
@@ -26,7 +26,11 @@ window.addEventListener("message", (e) => {
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
   if (source === "wehago_opening_trade") c.acct = openingAccountOf(c.key, rows, openingAccts);
   if (auto) recent.push(c);
-  if (source === "wehago_card") { cardSent += 1; c.cond = condNote(m.url, typeof m.body === "string" ? m.body : ""); }   // cond: 조회 조건(진단용 — 전표상태가 어느 값인지 확인)
+  if (source === "wehago_card") {   // cond: 조회 조건(진단용), shape: 요청 경로와 값 이름(0.11.12 진단용 — 「구분」 값이 요청 어디에 있는지 확인)
+    cardSent += 1;
+    c.cond = condNote(m.url, typeof m.body === "string" ? m.body : "");
+    c.shape = reqShape(m.url, typeof m.body === "string" ? m.body : "");
+  }
   chrome.runtime.sendMessage(c);
 });
 
@@ -36,9 +40,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 chrome.runtime.sendMessage({ type: "isCollectTab" }).then((r) => {
   if (r?.yes) document.dispatchEvent(new CustomEvent("r261128-keepvisible"));
 }).catch(() => {});
+// 기다리는 시간은 실제 시간으로 센다(0.11.12): 창이 숨으면 크롬이 타이머를 1초 넘게 늦춰, 횟수로 세면 30초가 몇 분이 됐다(2026-12-09 진단).
 async function waitFor(fn, ms, step = 150) {
-  for (let t = 0; t < ms; t += step) { const v = fn(); if (v) return v; await sleep(step); }
-  return null;
+  for (const t0 = Date.now(); ; ) { const v = fn(); if (v) return v; if (Date.now() - t0 >= ms) return null; await sleep(step); }
 }
 const visible = (el) => el.getBoundingClientRect().width > 0;
 
@@ -354,10 +358,47 @@ async function queryCard(ms) {
     return { ok: false, clicked: false, error: String(e?.message || e), trail };
   }
 }
+// 조회 조건 바꾸기(0.11.12, 사용자 2026-12-09 카드 결정): 조건 목록을 열지 않고 [조회]만 누르며, 그 요청의 자료 조건 숫자(카드사 15 → 엑셀 206)를
+// 화면 스크립트(wehago-watch)가 바꾼다. 2026-12-09 진단: 작업 창이 숨으면 목록은 열리지 않았지만 [조회]는 응답이 왔다.
+// 전표상태는 화면을 처음 열 때 「전체」(진단으로 확인) — 「전체」가 아니면 이 방법을 쓰지 않는다. 카드사 목록을 못 받으면 null(목록 고르기로 넘어감).
+const setTrade = (code) => document.dispatchEvent(new CustomEvent("r261128-cardtrade", { detail: JSON.stringify({ code }) }));
+const lastShape = () => recent.filter((c) => c.source === CARD_SCREEN.source).at(-1)?.shape || "없음";
+async function queryCardByRequest(ms, mark) {
+  const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
+  const status = statusText();
+  if (cardStatusProblem(status, 0, false)) { mark(`조건 바꾸기 안 씀: 전표상태 ${status}`); return null; }
+  try {
+    setTrade(CARD_SCREEN.trade);
+    const r = await queryScreen(CARD_SCREEN.source, ms);
+    mark(`조건 바꿔 조회(${CARD_SCREEN.trade}) ${r.ok ? "응답 옴" : "응답 없음"}(단추 ${r.clicked ? "누름" : "안 누름"} · 창 ${r.dialog || "없음"} · ${r.error || ""}) 받은 것: ${cardCapturesNote(cards())} · 요청 모양 ${lastShape()}`);
+    if (!r.ok) return null;
+    const got = hasCompanyList(cards()) || !!(await waitFor(() => hasCompanyList(cards()), ms, 300));
+    mark(got ? "카드사 목록 옴" : "카드사 목록 안 옴");
+    if (!got) return null;
+    await sleep(500);
+    r.status = status;
+    r.how = "조건 바꾸기";
+    const from = cardSent;
+    setTrade(CARD_SCREEN.excelTrade);
+    const e = await queryScreen(CARD_SCREEN.source, ms);
+    r.excel = { found: true, name: `조건 값 ${CARD_SCREEN.excelTrade}`, from, count: e.count || 0, ...(e.ok ? {} : { error: e.error || "엑셀 자료 응답이 오지 않았습니다" }) };
+    mark(`조건 바꿔 엑셀 조회(${CARD_SCREEN.excelTrade}) ${e.ok ? "응답 옴" : "응답 없음"} 받은 것: ${cardCapturesNote(cards())} · 요청 모양 ${lastShape()}`);
+    return r;
+  } finally {
+    setTrade(null);
+  }
+}
 async function queryCardRun(ms, mark) {
   cardSent = 0;
   if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw new Error("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
   mark(`화면 열림(구분 ${condText("구분")} · 자료 ${condText("자료")} · 전표상태 ${statusText()})`);
+  const byReq = await queryCardByRequest(ms, mark);
+  if (byReq) return byReq;
+  mark("조건 바꾸기로 못 받음 → 목록 고르기로(창이 숨어 있으면 목록이 안 열릴 수 있음)");
+  return queryCardByPicking(ms, mark);
+}
+// 목록 고르기(0.11.11까지의 방법): 조건 바꾸기로 못 받았을 때만.
+async function queryCardByPicking(ms, mark) {
   // 조건을 고르고 [조회]. 카드사 목록이 아닌 것만 오면 조건을 다시 고르고 한 번 더 조회한다(세 번까지).
   // 2026-12-08 실제: 카드사를 골랐는데 조건 값 6 목록만 옴 — 화면이 열리면서 조건이 기본값으로 돌아간 것으로 보임(추정).
   const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
