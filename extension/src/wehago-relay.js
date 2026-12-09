@@ -166,7 +166,10 @@ function statusText() {
 // 누르는 것은 칸을 연 뒤 새로 보인 목록 항목과 그 목록 안의 [확인]/[적용]뿐이다(표·다른 창·다른 단추는 누르지 않는다).
 // 돌려주는 것: { status, options(목록의 낱 항목 수), shown(목록에 보인 글자), pressed(목록에서 무엇이든 눌렀나), error }.
 async function pickStatusAll() {
-  const press = (el) => { for (const t of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
+  const press = (el) => {
+    if (!el) return;
+    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, button: 0, view: window }));
+  };
   // 요소 바로 아래 글자만(자식 요소의 글자는 빼고): <label><input>전체</label> 처럼 글자가 요소와 섞여 있어도 항목으로 본다
   const text = (e) => [...e.childNodes].filter((x) => x.nodeType === 3).map((x) => x.nodeValue).join(" ").replace(/\s+/g, " ").trim();
   const leaves = () => [...document.querySelectorAll("li, label, a, span, div, p")].filter((e) => text(e) && visible(e) && !e.closest(".inquiry_tit, table, canvas, [role=grid], [role=row]"));
@@ -202,7 +205,7 @@ async function pickStatusAll() {
     const before = new Set(leaves());
     // [확인]/[적용] 글자의 보이는 요소(가장 안쪽 것만). 목록을 열기 전에 이미 보이던 것은 뺀다.
     const doneText = (e) => /^(확인|적용)$/.test(String(e.value || e.textContent || "").replace(/\s+/g, ""));
-    const doneEls = () => [...document.querySelectorAll("button, a, [role=button], input[type=button], span, div")].filter((e) => doneText(e) && visible(e) && ![...e.children].some(doneText));
+    const doneEls = () => [...document.querySelectorAll("button, a, [role=button], input[type=button], input[type=submit], span, div, p, em, li, label")].filter((e) => doneText(e) && visible(e) && ![...e.children].some(doneText) && !e.closest("table, canvas, [role=grid], [role=row]"));
     const doneBefore = new Set(doneEls());
     const list = () => leaves().filter((e) => !before.has(e) && isItem(e));   // 칸을 연 뒤 새로 보인 항목만(칸의 표시 글자·표의 글자는 아니다)
     // 목록이 다 그려질 때까지: 항목 수가 두 번 잇달아 같을 때
@@ -242,11 +245,12 @@ async function pickStatusAll() {
       if (cb()) {
         // 체크 칸이 있으면(실제 화면) 골린 것이 읽히므로, 골릴 때까지 방법을 바꿔 가며 누른다(골린 뒤에는 더 누르지 않는다).
         const want = !cb().checked;
-        const ways = [["체크 칸", () => cb().click()], ["체크 상자", () => press(cb().closest("[class*=CheckBox]") || cb().parentElement)], ["글자", () => press(e)], ["줄", () => press(row)]];
+        const ways = [["체크 칸", () => cb().click()], ["체크 칸 누름", () => press(cb())], ["체크 그림", () => press(cb().nextElementSibling)], ["체크 안쪽", () => press(cb().parentElement)], ["체크 상자", () => press(cb().closest("[class*=CheckBox]"))], ["줄", () => press(row)]];
         for (const [name, fn] of ways) {
-          fn(); await sleep(300);
-          note(`「${text(e)}」 ${name} 누름 → ${cb()?.checked === want ? "바뀜" : "그대로"}`);
-          if (cb()?.checked === want) return;
+          fn();
+          const ok = !!(await waitFor(() => cb()?.checked === want, 1000, 100));
+          note(`「${text(e)}」 ${name} 누름 → ${ok ? "바뀜" : "그대로"}`);
+          if (ok) return;
         }
         return;
       }
@@ -259,11 +263,15 @@ async function pickStatusAll() {
     const close = async () => {
       // [확인]/[적용](사용자 2026-12-09: 전체를 체크하고 확인을 눌러야 반영된다). 목록을 연 뒤 새로 보인 것 중에서, 목록 상자 → 전표상태 칸 → 목록 창 둘레 → 문서 순으로 찾는다.
       // 문서에서 찾을 때는 저장·삭제·변경·마감·불러오기·등록을 묻는 창의 단추는 누르지 않는다.
-      const found = doneEls().filter((e) => !doneBefore.has(e));
-      const near = (e) => { let a = pop; for (let i = 0; i < 6 && a && a !== document.body; i++, a = a.parentElement) if (a.contains(e)) return true; return false; };
-      const risky = (e) => { let a = e.parentElement; for (let i = 0; i < 6 && a && a !== document.body; i++, a = a.parentElement) if ((a.textContent || "").length > 40) return (a.textContent.match(/확정가능|전표확정|확정제외|중복전표|미추천/g) || []).length < 3 && /저장|삭제|변경|마감|불러오|등록/.test(a.textContent); return false; };   // 전표상태 항목이 든 창은 그 목록 창이다
-      const done = found.find((e) => wrap?.contains(e)) || found.find((e) => box.contains(e)) || found.find(near) || found.find((e) => !risky(e));
-      note(`닫기: 새로 보인 확인 단추 ${found.map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${box.contains(e) ? "(칸 안)" : near(e) ? "(목록 둘레)" : ""}`).join(",") || "없음"} → ${done ? "누름" : "여는 곳 다시 누름"}`);
+      // 목록 창·전표상태 칸 안의 것은 전부터 그려져 있었어도 쓴다. 그 밖은 목록을 연 뒤 새로 보인 것만, 다른 것을 묻는 창이 아닐 때만.
+      const inside = (e) => !!(wrap?.contains(e) || pop?.contains(e) || box.contains(e));
+      const risky = (e) => { let a = e.parentElement; for (let i = 0; i < 6 && a && a !== document.body; i++, a = a.parentElement) { const t = a.textContent || ""; if ((t.match(/확정가능|전표확정|확정제외|중복전표|미추천/g) || []).length >= 3) return false; if (/저장|삭제|변경|마감|불러오|등록|하시겠/.test(t)) return true; } return false; };   // 전표상태 항목이 든 창은 그 목록 창이다
+      const all = doneEls();
+      const found = all.filter((e) => inside(e) || !doneBefore.has(e));
+      const done = found.find(inside) || found.find((e) => !risky(e));
+      note(`닫기: 확인 단추 후보 ${found.map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${inside(e) ? "(목록·칸 안)" : risky(e) ? "(다른 창)" : ""}`).join(",") || "없음"} → ${done ? "누름" : "여는 곳 다시 누름"}`);
+      // 못 찾았으면 목록 창 둘레에서 새로 보인 짧은 글자 요소를 적어 둔다(단추 이름이 다를 때 알아보게: 조건 화면의 단추·항목 이름뿐)
+      if (!done) note(`목록 둘레의 짧은 글자: ${[...(pop?.parentElement || pop || box).querySelectorAll("button, a, [role=button], input[type=button], span, div, p")].filter((e) => visible(e) && !e.children.length && !isItem(e) && /^.{1,6}$/.test(String(e.value || e.textContent || "").trim()) && !e.closest("table, canvas, [role=grid], [role=row], .inquiry_tit")).slice(0, 15).map((e) => `${e.tagName.toLowerCase()}.${cls(e)}:${String(e.value || e.textContent).trim()}`).join(",") || "없음"}`);
       if (done) { press(done); if (await waitFor(() => !list().length, 1500)) return true; done.click(); }
       if (await waitFor(() => !list().length, 1500)) return true;
       press(opener);
