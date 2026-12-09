@@ -185,7 +185,7 @@ async function pickStatusAll() {
   // 칸 모양(진단용): 칸 안 요소의 태그·클래스·짧은 글자(조건 이름일 뿐 자료 값이 아니다)
   const cls = (e) => (e.getAttribute("class") || "").trim().split(/\s+/).slice(0, 2).join(".");
   const skeleton = (box) => [...box.querySelectorAll("*")].slice(0, 30).map((e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}${e.children.length ? "" : ":" + text(e).slice(0, 12)}`).join(" ");
-  for (let n = 0; n < 2; n++) {
+  for (let n = 0; n < 3; n++) {
     if (!cardStatusProblem(statusText(), options, pressed || touched)) { error = ""; break; }
     const box = statusBox();
     if (!box) { error = "전표상태 칸을 찾지 못했습니다"; break; }
@@ -200,6 +200,7 @@ async function pickStatusAll() {
     ].filter(Boolean))].slice(0, 6);
     if (!cands.length) { error = "전표상태 칸을 여는 곳을 찾지 못했습니다"; note(`칸 모양: ${skeleton(box)}`); break; }
     const before = new Set(leaves());
+    const btnBefore = new Set([...document.querySelectorAll("button, a, [role=button]")].filter(visible));
     const list = () => leaves().filter((e) => !before.has(e) && isItem(e));   // 칸을 연 뒤 새로 보인 항목만(칸의 표시 글자·표의 글자는 아니다)
     // 목록이 다 그려질 때까지: 항목 수가 두 번 잇달아 같을 때
     let opener = null, ready = false;
@@ -224,9 +225,29 @@ async function pickStatusAll() {
     // 목록 상자 = 항목들을 모두 담는 가장 가까운 조상
     let wrap = items[0].parentElement;
     while (wrap && !items.every((e) => wrap.contains(e))) wrap = wrap.parentElement;
+    // 목록 창 = 목록 상자에서 몇 단 위(전표상태 칸·문서 전체는 아닌 곳까지): 고른 표시가 바뀌었는지 볼 범위
+    let pop = wrap;
+    for (let i = 0; i < 3 && pop?.parentElement && pop.parentElement !== document.body && !pop.parentElement.contains(box); i++) pop = pop.parentElement;
+    const sig = () => [...(pop || document.body).querySelectorAll("*")].map((e) => `${e.getAttribute("class") || ""}${e.checked ? "+" : ""}${e.getAttribute("aria-checked") || ""}${e.getAttribute("aria-selected") || ""}`).join("|");
+    if (!n && pop) note(`목록 모양: ${[...pop.querySelectorAll("*")].slice(0, 40).map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${isItem(e) ? ":" + text(e) : ""}${e.checked ? "+" : ""}`).join(" ")}`);
+    // 항목 누르기(2026-12-09 실제: 글자를 누른 것만으로는 반영되지 않았다): 글자 → 체크 칸 → 줄 차례로, 목록의 고른 표시가 바뀌면 멈춘다.
+    const toggle = async (e) => {
+      const row = e.closest("li, label") || e.parentElement;
+      const ways = [["글자", () => press(e)], ["체크 칸", () => row?.querySelector("input[type=checkbox]")?.click()], ["줄", () => row && row !== e && press(row)], ["줄 click", () => row?.click()]];
+      const s0 = sig();
+      for (const [name, fn] of ways) {
+        fn(); await sleep(300);
+        if (sig() !== s0 || !cardStatusProblem(statusText(), options, true)) { note(`「${text(e)}」 ${name} 누름 → 바뀜`); return; }
+      }
+      note(`「${text(e)}」 눌러도 목록이 안 바뀜`);
+    };
     const close = async () => {
-      const done = wrap && wrap !== document.body ? [...wrap.querySelectorAll("button, a")].filter((e) => visible(e) && /^(확인|적용)$/.test((e.textContent || "").replace(/\s+/g, "")))[0] : null;
-      if (done) done.click();
+      // [확인]/[적용]: 목록 상자 안, 없으면 목록을 연 뒤 새로 보인 단추(목록 상자 밖 아래에 있을 수 있다 — 안 누르고 닫으면 고른 것이 버려진다)
+      const isDone = (e) => visible(e) && /^(확인|적용|선택)$/.test((e.textContent || "").replace(/\s+/g, ""));
+      const done = (wrap && wrap !== document.body ? [...wrap.querySelectorAll("button, a, [role=button]")].filter(isDone)[0] : null)
+        || [...document.querySelectorAll("button, a, [role=button]")].filter((e) => !btnBefore.has(e) && isDone(e))[0];
+      note(`닫기: ${done ? "[" + (done.textContent || "").trim() + "] 누름" : "여는 곳 다시 누름"}`);
+      if (done) press(done);
       if (await waitFor(() => !list().length, 1500)) return true;
       press(opener);
       return !!(await waitFor(() => !list().length, 1500));
@@ -236,12 +257,12 @@ async function pickStatusAll() {
       const all = items.find((e) => isStatusAllItem(text(e)));
       if (all) {
         const c = checked(all);
-        // 첫 차례: 칸 글자가 전체가 아니므로 「전체」는 안 골려 있다 → 누른다. 다시 할 때는 안 골린 줄 알 때만 누른다(모르고 누르면 모두 풀릴 수 있다).
-        if (c === false || (c === null && !pressed)) { press(all); pressed = true; }
+        // 칸 글자가 전체가 아니므로(이 차례에 왔다는 것) 「전체」는 안 골려 있다 → 누른다. 골려 있다고 읽히면 누르지 않는다.
+        if (c !== true) { await toggle(all); pressed = true; }
       } else {
         for (const e of opts) {
           if (checked(e) !== false) continue;
-          press(e); pressed = true; await sleep(150);
+          await toggle(e); pressed = true;
         }
       }
       await sleep(400);
