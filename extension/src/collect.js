@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, cardDiagParts, excelResult, excelCardKey, thisYearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, cardDiagParts, cardRunPlan, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -28,6 +28,7 @@ export function makeCollector({ replaceSources: save }) {
     if (stopped()) { chrome.tabs.remove(t.id).catch(() => {}); throw new Error(STOP); }
     return t;
   }
+  const stepNotes = new Map();   // tabId -> (글) => void : 카드 화면이 보낸 한 일
   const listeners = new Map();   // tabId -> (msg) => void : 그 탭에서 온 captured 를 단계가 받는다
 
   const step = (label, id = "") => {
@@ -94,7 +95,9 @@ export function makeCollector({ replaceSources: save }) {
   }
 
   // 위하고 화면은 확장이 따로 연 작은 창(앞으로 나오지 않음)에서 연다. 사용자가 보던 창·탭은 그대로 두고 다른 일을 해도 된다.
-  // 그 창의 탭에는 화면 스크립트가 '보이는 중'으로 알고 그리게 하는 장치를 켠다(isCollectTab). 창을 내려 두거나 다른 창에 가려도 받는다.
+  // 그 창의 탭에는 화면 스크립트가 '보이는 중'으로 알고 그리게 하는 장치를 켠다(isCollectTab). [조회]·응답은 창이 가려져도 된다.
+  // 다만 2026-12-09 진단: 창이 숨으면 조건 목록(고르는 칸)은 열리지 않았다 → 신용카드는 목록 대신 조회 조건을 바꾼다(0.11.12).
+  // 자금계획(달 고르기·표 줄 누르기)·초기이월(표 줄 누르기)·사업·기타소득(달력·코드도움)도 화면을 누르므로 같은 약점이 있을 수 있다(미확인).
   let workWin = null;
   const collectTabs = new Set();
   async function workTab(url) {
@@ -115,7 +118,7 @@ export function makeCollector({ replaceSources: save }) {
   // 분개장: 화면을 열고 [조회]만 누른다. 화면은 끝날짜를 오늘로 잡으므로 조회 요청의 기간을 그해 1/1~12/31로 바꾼다(사용자 결정).
   // 작년 것은 화면 주소의 기수·연도를 작년으로 맞춰 연다(자금계획과 같은 방식).
   async function fetchJournal(src, year, prev) {
-    const url = prev ? smartaScreenUrl(src.url, "SABK0113", year) : smartaScreenUrl(src.url, "SABK0113");
+    const url = prev ? smartaScreenUrl(src.url, "SABK0113", year) : yearScreenUrl(src.url, "SABK0113", year);   // 올해 것도 그해로(0.11.12: 열린 탭이 작년이어도)
     if (!url) throw new Error("열린 위하고 회계 화면 주소에서 기수·연도를 읽지 못했습니다");
     const tab = await workTab(url);
     try {
@@ -189,7 +192,7 @@ export function makeCollector({ replaceSources: save }) {
   // 그 화면 자료 응답(응답 주소로 알아봄)이 하나라도 와야 바꿔 넣는다. 조각마다 받은 시각·줄 수·화면 전체 건수(있으면)를 붙인다.
   async function screen(s, src, id, ctx) {
     const def = WEHAGO_SCREENS[id];
-    const url = smartaScreenUrl(src.url, def.code);
+    const url = yearScreenUrl(src.url, def.code, new Date().getFullYear());   // 0.11.12: 열린 탭이 작년 기수여도 올해 화면으로
     if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
     const tab = await workTab(url);
     const got = [], trade = [];
@@ -265,7 +268,7 @@ export function makeCollector({ replaceSources: save }) {
     const parts = {};
     const bits = [];
     for (const year of hrYears(now, id)) {
-      const url = smartaScreenUrl(src.url, def.code, year === now.getFullYear() ? undefined : year, "humanresource");
+      const url = year === now.getFullYear() ? yearScreenUrl(src.url, def.code, year, "humanresource") : smartaScreenUrl(src.url, def.code, year, "humanresource");
       if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
       const tab = await workTab(url);
       const got = [];
@@ -363,10 +366,14 @@ export function makeCollector({ replaceSources: save }) {
     try {
       await loaded(tab.id, 30000);
       listeners.set(tab.id, (m) => { if (m.source === CARD_SCREEN.source && m.auto === true) caps.push(m); });
+      const live = [];
+      stepNotes.set(tab.id, (t) => { if (live.length < 200) live.push(t); });
       r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
       await sleep(300);
-      dg.trail = [...(r?.trail || []), `받은 응답: ${cardCapturesNote(caps)}`];
+      // 화면이 돌려준 기록이 없으면(연결이 끊김) 그때그때 받은 기록을 쓴다
+      dg.trail = [...(r?.trail?.length ? r.trail : live), `받은 응답: ${cardCapturesNote(caps)}`];
     } finally {
+      stepNotes.delete(tab.id);
       listeners.delete(tab.id);
       closeTab(tab.id);
     }
@@ -378,13 +385,16 @@ export function makeCollector({ replaceSources: save }) {
     if (!m && !caps.some((c) => cardYearOf(c.key) === year)) throw new Error(`올해(${year}년) 카드 목록이 아닙니다(받은 것: ${sp.other.map((y) => y ?? "기간 모름").join("·")}). 위하고 회계 연도를 올해로 바꾼 뒤 다시 받아 주세요`);
     if (!m) throw new Error(`카드사 목록이 오지 않았습니다(받은 응답: ${cardCapturesNote(caps)}). 받지 않고 이전 자료를 그대로 둡니다`);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
-    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사", ...(m.cond ? { 요청조건: m.cond } : {}) } } };
+    const plan = cardRunPlan(r);
+    if (plan.error) throw new Error(plan.error);
+    const how = plan.how;
+    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사", 받은방법: how, ...(m.cond ? { 요청조건: m.cond } : {}), ...(m.shape ? { 요청모양: m.shape } : {}) } } };
     // 엑셀로 올린 카드 자료(0.11.2): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 항목이 없거나 0줄이면 카드사 목록만.
     // 항목은 있는데 못 받았으면(고르기 실패·응답 없음·엑셀 목록이 아님) 단계를 실패로 둔다 — 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
     const xr = ex?.found ? excelResult(sp.excel) : ex?.error ? { error: ex.error } : { capture: null };
     if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
     const x = xr.capture;
-    if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀", ...(x.cond ? { 요청조건: x.cond } : {}) } };
+    if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀", 받은방법: how, ...(x.cond ? { 요청조건: x.cond } : {}), ...(x.shape ? { 요청모양: x.shape } : {}) } };
     // 전표확정·중복전표 줄이 하나도 없으면 전표상태가 걸러진 목록일 수 있다(2026-12-08 실제). 전표상태 칸까지 못 읽었으면 받지 않는다.
     const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
     if (r?.status == null && !booked) throw new Error("전표상태 칸을 읽지 못했고 전표확정 줄도 없습니다(걸러진 목록일 수 있음). 받지 않고 이전 자료를 그대로 둡니다");
@@ -671,6 +681,8 @@ export function makeCollector({ replaceSources: save }) {
 
   return {
     intercept,
+    /** 카드 화면이 한 일을 적는 즉시 받는다(0.11.13): 작업 화면이 떠나 응답이 끊겨도 진단에 남는다. */
+    cardStep: (tabId, t) => { const f = stepNotes.get(tabId); if (f) f(String(t).slice(0, 1600)); },
     paymentDetails,   // 시험용(단계 하나만 돌려 봄)
     closing,          // 시험용
     isCollectTab: (id) => collectTabs.has(id),

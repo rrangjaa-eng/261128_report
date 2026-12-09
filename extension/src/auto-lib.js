@@ -49,6 +49,17 @@ export function smartaScreenUrl(fromUrl, screen, year, mod = "account") {
   return `${u.origin}/#/smarta/${mod}/${screen}${q}`;   // mod: 인사 화면은 humanresource(0.9.6, 예전 확장과 같은 주소)
 }
 
+/**
+ * 그해 화면 주소(0.11.12): 열린 위하고 탭이 그해(yminsa)면 예전처럼 주소 그대로(화면 번호만 바꿈),
+ * 다른 해면 그해 기수·연도로 바꾼 주소. 연도를 못 읽으면 예전처럼 열린 탭 주소로.
+ * 분개장·시산표·차입금·초기이월·고정자산·인사(올해)가 열린 탭의 기수를 따라 작년 화면으로 열리지 않게.
+ */
+export function yearScreenUrl(fromUrl, screen, year, mod = "account") {
+  const base = +((String(fromUrl).match(/[?&]yminsa=(\d{4})/) || [])[1]);
+  if (!base || base === year) return smartaScreenUrl(fromUrl, screen, undefined, mod);
+  return smartaScreenUrl(fromUrl, screen, year, mod) || smartaScreenUrl(fromUrl, screen, undefined, mod);
+}
+
 /** 인트라넷 목록 주소. 두 목록의 page 뜻이 다르다(2026-11-30 실제 자료로 확인).
  *  - 프로젝트(project): page = 건너뛸 줄 수(2쪽 링크 ?page=10). page=1,2,3… 으로 열면 한 줄씩 밀려 같은 줄이 최대 10번 쌓였다.
  *  - 지급 요청(payment): page = 쪽 번호(10줄씩). 0.7.1 이 줄 수로 열어 10쪽 중 1쪽만 받았다(732건 중 80건).
@@ -445,3 +456,10 @@ export function companyCheck(saved, now) {
 
 /** 받은 위하고 응답(m.cno = 그 화면 주소의 회사 번호)이 기억한 회사 것이 아니면 true(버림). 인트라넷 자료와, 기억한 회사가 없을 때는 예전처럼 받는다. */
 export const otherCompany = (saved, m) => !!saved && /^wehago_/.test(String(m.source || "")) && m.cno !== saved;
+
+// 카드 단계 결과 읽기(0.11.13): 엑셀 조회까지 못 갔으면(excel 없음) 받지 않는다 — 늦게 온 카드사 목록만으로 통째로 바꾸면
+// 전에 받은 엑셀 조각이 사라진다(0.11.12 검토).
+export function cardRunPlan(r) {
+  const error = r?.excel ? "" : `엑셀 자료 조회까지 가지 못했습니다${r?.error ? `(${r.error})` : ""}. 받지 않고 이전 자료를 그대로 둡니다`;
+  return { how: "목록 고르기", error };
+}

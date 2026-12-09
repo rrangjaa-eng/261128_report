@@ -235,6 +235,13 @@ export function condNote(url, body) {
   return ps.map(([k, v]) => `${k}=${v}`).join("&").slice(0, 400);
 }
 
+/** 진단용 요청 모양(0.11.12): 경로(물음표 앞)와 주소·본문의 값 이름만. 값은 남기지 않는다(세션·회사 값이 섞이지 않게). */
+export function reqShape(url, body) {
+  const path = String(url).split("?")[0].replace(/^https?:\/\/[^/]+/, "");
+  const names = [...new Set(reqParams(url, body).map(([k]) => k))].join(",");
+  return `${path} ? ${names}`.slice(0, 600);
+}
+
 /** 받은 응답의 열쇠. 시산표는 조회 날짜(기준일을 알려고), 초기이월은 응답 주소 끝(bsflist_01 등)까지. */
 export function captureKey(source, url, body) {
   if (source === "wehago_trial_balance") return dateKey(url, body);

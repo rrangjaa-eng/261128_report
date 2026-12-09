@@ -75,6 +75,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   if (m?.type === "company") { chrome.storage.local.get(COMPANY_KEY).then((v) => reply({ cno: v[COMPANY_KEY] || "" }), () => reply({ cno: "" })); return true; }
   if (m?.type === "forgetCompany") { chrome.storage.local.remove(COMPANY_KEY).then(() => reply({ ok: true })); return true; }
+  if (m?.type === "cardStep" && sender.tab) { collector.cardStep(sender.tab.id, m.t); return false; }
   if (m?.type === "isCollectTab") { reply({ yes: !!(sender.tab && collector.isCollectTab(sender.tab.id)) }); return false; }
   if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }
   if (m?.type === "clear") { chrome.storage.local.remove(STORE).then(() => reply({ ok: true })); return true; }
