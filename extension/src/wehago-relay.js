@@ -167,8 +167,9 @@ function statusText() {
 // 돌려주는 것: { status, options(목록의 낱 항목 수), shown(목록에 보인 글자), pressed(목록에서 무엇이든 눌렀나), error }.
 async function pickStatusAll() {
   const press = (el) => { for (const t of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
-  const text = (e) => (e.textContent || "").replace(/\s+/g, " ").trim();
-  const leaves = () => [...document.querySelectorAll("li, label, a, span, div, p")].filter((e) => e.children.length === 0 && visible(e) && !e.closest(".inquiry_tit, table, canvas, [role=grid], [role=row]"));
+  // 요소 바로 아래 글자만(자식 요소의 글자는 빼고): <label><input>전체</label> 처럼 글자가 요소와 섞여 있어도 항목으로 본다
+  const text = (e) => [...e.childNodes].filter((x) => x.nodeType === 3).map((x) => x.nodeValue).join(" ").replace(/\s+/g, " ").trim();
+  const leaves = () => [...document.querySelectorAll("li, label, a, span, div, p")].filter((e) => text(e) && visible(e) && !e.closest(".inquiry_tit, table, canvas, [role=grid], [role=row]"));
   const isItem = (e) => isStatusAllItem(text(e)) || isStatusOption(text(e));
   // 선택 여부: 체크 칸(input)·aria-checked 로 알 수 있으면 true/false, 모르면 null
   const checked = (e) => {
@@ -178,18 +179,37 @@ async function pickStatusAll() {
     const a = e.closest("[aria-checked]") || row?.querySelector("[aria-checked]");
     return a ? a.getAttribute("aria-checked") === "true" : null;
   };
-  let options = 0, shown = [], pressed = false, error = "";
+  let options = 0, shown = [], pressed = false, touched = false, error = "";
+  const notes = [], note = (t) => notes.push(String(t).slice(0, 900));
+  // 칸 모양(진단용): 칸 안 요소의 태그·클래스·짧은 글자(조건 이름일 뿐 자료 값이 아니다)
+  const skeleton = (box) => [...box.querySelectorAll("*")].slice(0, 30).map((e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}${e.children.length ? "" : ":" + text(e).slice(0, 12)}`).join(" ");
   for (let n = 0; n < 2; n++) {
-    if (!cardStatusProblem(statusText(), options, pressed)) break;
+    if (!cardStatusProblem(statusText(), options, pressed || touched)) break;
     const box = statusBox();
-    const opener = box?.querySelector(".fakebutton") || box?.querySelector(".fakeinput");
-    if (!opener) { error = "전표상태 칸을 여는 단추를 찾지 못했습니다"; break; }
+    if (!box) { error = "전표상태 칸을 찾지 못했습니다"; break; }
+    // 여는 곳 후보(2026-12-09 실제: 이 칸에는 .fakebutton·.fakeinput 이 없다 — 다른 조건 칸과 모양이 다름). 칸 안의 것만, 차례로 눌러 목록이 열리는 것을 쓴다.
+    // 순서: 다른 칸과 같은 단추 → 지금 값 글자가 든 곳 → 글자 칸 → 칸 안 단추(값을 지우는 단추일 수 있어 맨 뒤).
+    const now = statusText();
+    const cands = [...new Set([
+      box.querySelector(".fakebutton"), box.querySelector(".fakeinput"),
+      ...[...box.querySelectorAll("*")].filter((e) => visible(e) && !e.closest(".inquiry_tit") && now && text(e) === now),
+      ...[...box.querySelectorAll("input")].filter((x) => ["text", "search", ""].includes((x.getAttribute("type") || "").toLowerCase()) && visible(x)),
+      ...[...box.querySelectorAll("button, [role=button], [role=combobox]")].filter(visible),
+    ].filter(Boolean))].slice(0, 6);
+    if (!cands.length) { error = "전표상태 칸을 여는 곳을 찾지 못했습니다"; note(`칸 모양: ${skeleton(box)}`); break; }
     const before = new Set(leaves());
     const list = () => leaves().filter((e) => !before.has(e) && isItem(e));   // 칸을 연 뒤 새로 보인 항목만(칸의 표시 글자·표의 글자는 아니다)
-    press(opener);
     // 목록이 다 그려질 때까지: 항목 수가 두 번 잇달아 같을 때
-    let last = -1;
-    const ready = await waitFor(() => { const k = list().length; const ok = k > 0 && k === last; last = k; return ok; }, 3000, 200);
+    let opener = null, ready = false;
+    for (const c of cands) {
+      press(c); touched = true;   // 칸을 건드린 뒤에는 「전체」가 확인돼야만 조회한다(값을 지우는 단추였을 수 있다)
+      if (c.tagName === "INPUT") c.focus();
+      let last = -1;
+      ready = !!(await waitFor(() => { const k = list().length; const ok = k > 0 && k === last; last = k; return ok; }, 2000, 200));
+      note(`${c.tagName.toLowerCase()}.${String(c.className || "").split(/\s+/).slice(0, 2).join(".")} 누름 → ${ready ? "목록 열림" : "안 열림"}`);
+      if (ready) { opener = c; break; }
+    }
+    if (!ready) note(`칸 모양: ${skeleton(box)} / 새로 보인 것: ${leaves().filter((e) => !before.has(e)).slice(0, 25).map((e) => `${e.tagName.toLowerCase()}:${text(e).slice(0, 12)}`).join(",")}`);
     const items = list();
     if (!ready || !items.length) { error = "전표상태 목록이 열리지 않았습니다"; continue; }
     shown = items.map(text);
@@ -206,7 +226,7 @@ async function pickStatusAll() {
       return !!(await waitFor(() => !list().length, 1500));
     };
     // 항목 수를 알고 보니 이미 모두 골라져 있으면(「확정가능 외 5 건」 꼴) 누르지 않고 닫는다
-    if (cardStatusProblem(statusText(), options, pressed)) {
+    if (cardStatusProblem(statusText(), options, true)) {
       const all = items.find((e) => isStatusAllItem(text(e)));
       if (all) {
         const c = checked(all);
@@ -224,7 +244,7 @@ async function pickStatusAll() {
     error = "";
     await sleep(300);
   }
-  return { status: statusText(), options, shown, pressed, error };
+  return { status: statusText(), options, shown, pressed: pressed || touched, error, notes };
 }
 // optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
 // 목록이 열리지 않거나, 항목이 없거나, 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 못 고름).
@@ -300,7 +320,7 @@ async function queryCardRun(ms, mark) {
     // 전표상태가 걸러져 있으면 확장이 「전체」로 바꾼다. 못 바꾸면 받지 않는다(걸러진 목록이면 확정된 사용이 빠진다).
     const st = await pickStatusAll();
     status = st.status;
-    mark(`전표상태 ${status} · 항목 ${st.options} · 보인 것 ${st.shown.join(",")} · ${st.pressed ? "누름" : "안 누름"}${st.error ? " · " + st.error : ""}`);
+    mark(`전표상태 ${status} · 항목 ${st.options} · 보인 것 ${st.shown.join(",")} · ${st.pressed ? "누름" : "안 누름"}${st.error ? " · " + st.error : ""}${st.notes.length ? " · " + st.notes.join(" | ") : ""}`);
     if (st.error || cardStatusProblem(status, st.options, st.pressed)) throw new Error(statusPickFailNote(status, st.shown) + (st.error ? ` — ${st.error}` : ""));
     r = await queryScreen(CARD_SCREEN.source, ms);
     mark(`조회 ${r.ok ? "응답 옴" : "응답 없음"}(단추 ${r.clicked ? "누름" : "안 누름"} · 창 ${r.dialog || "없음"} · ${r.error || ""}) 받은 것: ${cardCapturesNote(cards().map((c) => ({ key: c.key, rows: c.rows || [] })))}`);
