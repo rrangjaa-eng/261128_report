@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, excelResult, excelCardKey, thisYearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, cardDiagParts, excelResult, excelCardKey, thisYearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -339,6 +339,20 @@ export function makeCollector({ replaceSources: save }) {
   // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).
   // 줄마다 전표상태가 있어야 받는다(장부에 이미 든 것과 아직 안 든 것을 나누는 칸, 사용자 2026-11-30).
   async function card(s, src) {
+    // 못 받으면 까닭과 화면에서 한 일을 「진단」 조각으로 남긴다(0.11.9): 버킷에서 바로 읽어 원인을 가리게. 전에 받은 조각은 그대로 둔다.
+    const dg = {};
+    try { await cardRun(s, src, dg); }
+    catch (e) {
+      if (!stopped() && !dg.saved) {   // 새 자료를 이미 넣은 뒤의 오류면 진단으로 덮지 않는다
+        try {
+          const old = (await chrome.storage.local.get("captures")).captures?.[CARD_SCREEN.source]?.parts;
+          await replaceSources({ [CARD_SCREEN.source]: cardDiagParts(old, { version: chrome.runtime.getManifest().version, error: e?.message || e, trail: dg.trail || [] }) });
+        } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
+      }
+      throw e;
+    }
+  }
+  async function cardRun(s, src, dg) {
     // 올해 기수·연도로 맞춘 주소로 연다(0.11.4): 열린 위하고 탭이 작년 기수여도 작년 목록을 받지 않게.
     const now = new Date(), year = now.getFullYear();
     const url = thisYearScreenUrl(src.url, CARD_SCREEN.code, now);
@@ -351,6 +365,7 @@ export function makeCollector({ replaceSources: save }) {
       listeners.set(tab.id, (m) => { if (m.source === CARD_SCREEN.source && m.auto === true) caps.push(m); });
       r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
       await sleep(300);
+      dg.trail = [...(r?.trail || []), `받은 응답: ${cardCapturesNote(caps)}`];
     } finally {
       listeners.delete(tab.id);
       closeTab(tab.id);
@@ -370,12 +385,14 @@ export function makeCollector({ replaceSources: save }) {
     if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
     const x = xr.capture;
     if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀", ...(x.cond ? { 요청조건: x.cond } : {}) } };
+    // 전표확정·중복전표 줄이 하나도 없으면 전표상태가 걸러진 목록일 수 있다(2026-12-08 실제). 전표상태 칸까지 못 읽었으면 받지 않는다.
+    const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
+    if (r?.status == null && !booked) throw new Error("전표상태 칸을 읽지 못했고 전표확정 줄도 없습니다(걸러진 목록일 수 있음). 받지 않고 이전 자료를 그대로 둡니다");
     await replaceSources({ [CARD_SCREEN.source]: parts });
+    dg.saved = true;
     const all = [...m.rows, ...(x ? x.rows : [])];
     const notBooked = all.filter((y) => ["1", "5"].includes(String(y.ty_jungstat))).length;
     const excelNote = x ? `엑셀 ${x.rows.length.toLocaleString("ko-KR")}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
-    // 전표확정·중복전표 줄이 하나도 없으면 전표상태가 걸러진 목록일 수 있다(2026-12-08 실제). 막지는 않고 알린다.
-    const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
     s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}${r?.status == null ? " · 전표상태 칸을 읽지 못함" : ""}`;
   }
 

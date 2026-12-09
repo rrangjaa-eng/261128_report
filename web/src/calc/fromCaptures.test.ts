@@ -131,6 +131,15 @@ describe("신용카드 목록은 카드사 목록(ty_trade 15)일 때만 쓴다(
     expect(e.cardRows).toBeNull();
     expect(e.cardNotCompany).toBe(true);
   });
+  it("못 받은 까닭만 남은 「진단」 조각뿐이면 카드 자료가 없는 것으로 본다(확장 0.11.9)", () => {
+    const c: Captures = { wehago_card: { label: "위하고 신용카드(카드사 매입)", parts: { 진단: { at: "2026-12-09T01:00:00Z", rows: [], info: { 오류: "x" } } } } };
+    expect(inputsFromCaptures(c).cardRows).toBeNull();
+  });
+  it("「진단」 조각이 함께 있어도 받은 목록은 그대로", () => {
+    const c = of([row("1", 15)]);
+    c.wehago_card!.parts.진단 = { at: "2026-12-09T01:00:00Z", rows: [], info: { 오류: "x" } };
+    expect(inputsFromCaptures(c).cardRows).toHaveLength(1);
+  });
 });
 
 describe("엑셀로 올린 카드 자료(확장 0.11.2)는 카드사 목록과 함께 쓴다", () => {

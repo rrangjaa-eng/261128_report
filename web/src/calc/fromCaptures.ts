@@ -83,10 +83,13 @@ function dedupeOnce(c: Captures, s: string, keyOf: (r: RawRow, part: string) => 
 // bad: 엑셀 표시가 없는 조각에 카드사 목록(ty_trade 15)이 아닌 줄이 있음, 또는 엑셀 조각에 카드사 값(15)·잘못 받았던 값(6, 국세청 자료로 보임)의 줄이 있음. 받은 자료가 같으면 한 번만 계산한다.
 const cardMemo = new WeakMap<object, { rows: RawRow[]; dropped: number; bad: boolean }>();
 const cardUseKey = (r: RawRow) => [r.cd_ctrade, r.da_sbook, r.nm_trade, r.mn_total].map((v) => String(v ?? "")).join("|");
-function cardRowsOf(src: NonNullable<Captures[string]>): { rows: RawRow[]; dropped: number; bad: boolean } {
+// 「진단」 조각(확장 0.11.9, 못 받은 까닭)은 자료가 아니다. 그것뿐이면 카드 자료가 없는 것(null).
+function cardRowsOf(src: NonNullable<Captures[string]>): { rows: RawRow[]; dropped: number; bad: boolean } | null {
   let r = cardMemo.get(src);
   if (r) return r;
-  const ps = Object.entries(src.parts).map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[], excel: p.info?.자료 === "엑셀" }));
+  const real = Object.entries(src.parts).filter(([key]) => key !== "진단");
+  if (!real.length) return null;
+  const ps = real.map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[], excel: p.info?.자료 === "엑셀" }));
   const main = dedupeAcrossParts(ps.filter((p) => !p.excel), rowKey);
   const excel = dedupeAcrossParts(ps.filter((p) => p.excel), rowKey);
   const seen = new Map<string, number>();

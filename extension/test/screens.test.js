@@ -1,7 +1,7 @@
 // 확장 0.4.0: 위하고 화면 3개(합계잔액시산표·차입금현황·거래처별초기이월) 더 받기
 import { describe, it, expect } from "vitest";
 import { SOURCES, wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, scrub, AUTO_ONLY_SOURCES } from "../src/lib.js";
-import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
+import { STEPS, WEHAGO_SCREENS, CARD_SCREEN, checkCardRows, checkExcelCardRows, pickExcelCapture, excelResult, excelCardKey, cardYearOf, cardCapturesOfYear, splitCardCaptures, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, cardDiagParts, cardCapturesNote, hasCompanyList, thisYearScreenUrl, smartaScreenUrl, baseDate, screenInfo, openingAccounts, openingAccountOf } from "../src/auto-lib.js";
 import { checkRestore } from "../src/restore-lib.js";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
@@ -302,6 +302,15 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(cardStatusProblem("", 6, true)).not.toBe("");
     expect(cardStatusProblem("전체", 6, true)).toBe("");
     expect(cardStatusProblem("확정가능 외 5 건", 6, true)).toBe("");
+  });
+  it("못 받은 까닭을 「진단」 조각으로 남긴다(0.11.9): 전에 받은 조각은 그대로, 옛 진단은 바꾼다", () => {
+    const old = { k1: { at: "a1", rows: [{ x: 1 }], info: { 자료: "카드사" }, 딴것: 1 }, "k1&자료=엑셀": { at: "a2", rows: [{ y: 1 }], info: { 자료: "엑셀" } }, 진단: { at: "a0", rows: [], info: { 오류: "옛" } } };
+    const p = cardDiagParts(old, { version: "0.11.9", error: "새 오류", trail: ["0s 숨음 화면 열림", "3s 숨음 전표상태"] });
+    expect(Object.keys(p)).toEqual(["k1", "k1&자료=엑셀", "진단"]);
+    expect(p.k1).toEqual({ at: "a1", rows: [{ x: 1 }], info: { 자료: "카드사" } });
+    expect(p.진단).toEqual({ rows: [], info: { 버전: "0.11.9", 오류: "새 오류", 한일: "0s 숨음 화면 열림 / 3s 숨음 전표상태" } });
+    expect(cardDiagParts(undefined, { version: "v", error: "e" }).진단.info.한일).toBe("");
+    expect(cardDiagParts({}, { version: "v", error: "e", trail: Array(5000).fill("가나다라마바사") }).진단.info.한일.length).toBeLessThanOrEqual(8000);
   });
   it("전표상태 목록 항목 이름(0.11.8: 확장이 직접 「전체」를 고른다)", () => {
     for (const t of ["전체", "0. 전체", "전체선택", "전체 선택", " 전체 "]) expect(isStatusAllItem(t)).toBe(true);

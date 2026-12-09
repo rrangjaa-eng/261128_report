@@ -343,6 +343,14 @@ export function statusPickFailNote(now, items) {
   const list = items.slice(0, 12).map((t) => String(t).slice(0, 20)).join(", ");
   return `전표상태를 「전체」로 바꾸지 못했습니다(지금: ${now ?? "못 읽음"} / 목록에 보인 항목: ${list || "없음"}). 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요`;
 }
+/**
+ * 신용카드를 못 받았을 때 남기는 조각 묶음(0.11.9): 전에 받은 조각은 그대로 두고, 줄 없는 「진단」 조각에 까닭과 한 일을 적는다.
+ * 한 일(trail)은 조건 이름·줄 수뿐이다(금액·이름은 담지 않는다). 다음에 제대로 받으면 조각을 통째로 바꾸므로 진단은 사라진다.
+ */
+export function cardDiagParts(old, { version, error, trail = [] }) {
+  const keep = Object.fromEntries(Object.entries(old || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+  return { ...keep, 진단: { rows: [], info: { 버전: version, 오류: String(error), 한일: trail.join(" / ").slice(0, 8000) } } };
+}
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
 export const excelCardKey = (key) => `${key}&자료=엑셀`;
 
