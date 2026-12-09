@@ -108,3 +108,19 @@ describe("cardShrinkNote: 조건 바꾸기로 받은 카드사 목록이 예전�
   it("크게 줄면 까닭", () => expect(cardShrinkNote(rows(10), rows(100))).toMatch(/10줄.*100줄/));
   it("엑셀 조건 값은 실제 자료(2026-12-08·12-09)의 206", () => expect(CARD_SCREEN.excelTrade).toBe("206"));
 });
+
+import { cardRunPlan } from "../src/auto-lib.js";
+describe("cardRunPlan: 카드 단계 결과 읽기", () => {
+  it("조건 바꾸기로 받으면 줄어듦 검사", () => expect(cardRunPlan({ ok: true, how: "조건 바꾸기", excel: { found: true } })).toEqual({ how: "조건 바꾸기", checkShrink: true, error: "" }));
+  it("조건 바꾸기를 해 본 뒤 목록 고르기면 줄어듦 검사도 함", () => {
+    const p = cardRunPlan({ ok: true, requestTried: true, excel: { found: false } });
+    expect(p.checkShrink).toBe(true);
+    expect(p.how).toContain("조건 바꾸기 먼저");
+  });
+  it("엑셀 조회까지 못 갔으면 받지 않음(전에 받은 엑셀 조각을 지우지 않게)", () => {
+    const p = cardRunPlan({ ok: false, requestTried: true, error: "목록이 열리지 않음" });
+    expect(p.error).toContain("엑셀 자료 조회까지 가지 못했습니다");
+    expect(p.error).toContain("목록이 열리지 않음");
+  });
+  it("조건 바꾸기를 안 했으면 예전 그대로", () => expect(cardRunPlan({ ok: true, excel: { found: false } })).toEqual({ how: "목록 고르기", checkShrink: false, error: "" }));
+});

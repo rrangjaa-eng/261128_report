@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, cardDiagParts, cardShrinkNote, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, cardDiagParts, cardShrinkNote, cardRunPlan, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -381,8 +381,10 @@ export function makeCollector({ replaceSources: save }) {
     if (!m) throw new Error(`카드사 목록이 오지 않았습니다(받은 응답: ${cardCapturesNote(caps)}). 받지 않고 이전 자료를 그대로 둡니다`);
     // 이 화면 응답의 total 은 줄 수가 아니다(2026-11-30 실제: 3,132줄에 total 12 = 카드 수). 전체건수로 남기지 않는다.
     // 조건 바꾸기(0.11.12)는 「구분」 칸을 고르지 않는다 → 예전 카드사 목록보다 크게 줄었으면 다른 목록으로 보고 받지 않는다.
-    const how = r?.how || "목록 고르기";
-    if (r?.how) {
+    const plan = cardRunPlan(r);
+    if (plan.error) throw new Error(plan.error);
+    const how = plan.how;
+    if (plan.checkShrink) {
       const old = Object.entries((await chrome.storage.local.get("captures")).captures?.[CARD_SCREEN.source]?.parts || {})
         .filter(([k, p]) => k !== "진단" && !/자료=엑셀$/.test(k) && cardYearOf(k) === year).flatMap(([, p]) => p.rows || []);
       const shrink = cardShrinkNote(m.rows, old);

@@ -355,12 +355,13 @@ async function queryCard(ms) {
     return r;
   } catch (e) {
     mark(`실패: ${e?.message || e}`);
-    return { ok: false, clicked: false, error: String(e?.message || e), trail };
+    return { ok: false, clicked: false, error: String(e?.message || e), requestTried: !!e?.requestTried, trail };
   }
 }
 // 조회 조건 바꾸기(0.11.12, 사용자 2026-12-09 카드 결정): 조건 목록을 열지 않고 [조회]만 누르며, 그 요청의 자료 조건 숫자(카드사 15 → 엑셀 206)를
 // 화면 스크립트(wehago-watch)가 바꾼다. 2026-12-09 진단: 작업 창이 숨으면 목록은 열리지 않았지만 [조회]는 응답이 왔다.
 // 전표상태는 화면을 처음 열 때 「전체」(진단으로 확인) — 「전체」가 아니면 이 방법을 쓰지 않는다. 카드사 목록을 못 받으면 null(목록 고르기로 넘어감).
+let reqTried = false;   // 이번 단계에서 바꾼 요청을 한 번이라도 보냈는지(늦게 온 목록이 그 요청 것일 수 있음)
 const setTrade = (code) => document.dispatchEvent(new CustomEvent("r261128-cardtrade", { detail: JSON.stringify({ code }) }));
 const lastShape = () => recent.filter((c) => c.source === CARD_SCREEN.source).at(-1)?.shape || "없음";
 async function queryCardByRequest(ms, mark) {
@@ -368,6 +369,7 @@ async function queryCardByRequest(ms, mark) {
   const status = statusText();
   if (cardStatusProblem(status, 0, false)) { mark(`조건 바꾸기 안 씀: 전표상태 ${status}`); return null; }
   try {
+    reqTried = true;
     setTrade(CARD_SCREEN.trade);
     const r = await queryScreen(CARD_SCREEN.source, ms);
     mark(`조건 바꿔 조회(${CARD_SCREEN.trade}) ${r.ok ? "응답 옴" : "응답 없음"}(단추 ${r.clicked ? "누름" : "안 누름"} · 창 ${r.dialog || "없음"} · ${r.error || ""}) 받은 것: ${cardCapturesNote(cards())} · 요청 모양 ${lastShape()}`);
@@ -383,6 +385,11 @@ async function queryCardByRequest(ms, mark) {
     const e = await queryScreen(CARD_SCREEN.source, ms);
     r.excel = { found: true, name: `조건 값 ${CARD_SCREEN.excelTrade}`, from, count: e.count || 0, ...(e.ok ? {} : { error: e.error || "엑셀 자료 응답이 오지 않았습니다" }) };
     mark(`조건 바꿔 엑셀 조회(${CARD_SCREEN.excelTrade}) ${e.ok ? "응답 옴" : "응답 없음"} 받은 것: ${cardCapturesNote(cards())} · 요청 모양 ${lastShape()}`);
+    if (!e.ok) {   // 바꾼 엑셀 요청이 응답 없으면 예전 방법(목록에서 엑셀 고르기)을 한 번 해 본다
+      setTrade(null);
+      r.excel = await queryCardExcel(ms);
+      mark(`엑셀 목록 고르기로 다시 ${r.excel.found ? "조회함" : "항목 없음"}${r.excel.error ? " · " + r.excel.error : ""}`);
+    }
     return r;
   } finally {
     setTrade(null);
@@ -392,10 +399,19 @@ async function queryCardRun(ms, mark) {
   cardSent = 0;
   if (!(await waitFor(() => condBox("구분") && condBox("자료"), 30000))) throw new Error("신용카드 화면이 30초 안에 열리지 않았습니다(위하고 로그인이 풀렸을 수 있음)");
   mark(`화면 열림(구분 ${condText("구분")} · 자료 ${condText("자료")} · 전표상태 ${statusText()})`);
+  reqTried = false;
   const byReq = await queryCardByRequest(ms, mark);
   if (byReq) return byReq;
   mark("조건 바꾸기로 못 받음 → 목록 고르기로(창이 숨어 있으면 목록이 안 열릴 수 있음)");
-  return queryCardByPicking(ms, mark);
+  const tried = reqTried;
+  try {
+    const r = await queryCardByPicking(ms, mark);
+    r.requestTried = tried;
+    return r;
+  } catch (e) {
+    e.requestTried = tried;
+    throw e;
+  }
 }
 // 목록 고르기(0.11.11까지의 방법): 조건 바꾸기로 못 받았을 때만.
 async function queryCardByPicking(ms, mark) {

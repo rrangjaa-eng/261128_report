@@ -467,3 +467,13 @@ export function companyCheck(saved, now) {
 
 /** 받은 위하고 응답(m.cno = 그 화면 주소의 회사 번호)이 기억한 회사 것이 아니면 true(버림). 인트라넷 자료와, 기억한 회사가 없을 때는 예전처럼 받는다. */
 export const otherCompany = (saved, m) => !!saved && /^wehago_/.test(String(m.source || "")) && m.cno !== saved;
+
+// 카드 단계 결과 읽기(0.11.12 검토 반영): 조건 바꾸기를 해 봤으면(requestTried) 목록 고르기로 넘어가도 늦게 온 카드사 목록이
+// 바꾼 요청에서 왔을 수 있으므로 줄어듦 검사를 한다. 엑셀 조회까지 못 갔으면(excel 없음·결과 실패) 받지 않는다 —
+// 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
+export function cardRunPlan(r) {
+  const how = r?.how || (r?.requestTried ? "목록 고르기(조건 바꾸기 먼저 해 봄)" : "목록 고르기");
+  const checkShrink = !!(r?.how || r?.requestTried);
+  const error = r?.excel ? "" : `엑셀 자료 조회까지 가지 못했습니다${r?.error ? `(${r.error})` : ""}. 받지 않고 이전 자료를 그대로 둡니다`;
+  return { how, checkShrink, error };
+}
