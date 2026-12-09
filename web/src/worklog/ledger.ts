@@ -5,6 +5,8 @@
 // 숫자는 원자료에서 센 값 그대로. 입력 일시가 없는 전표는 세지 않고 따로 센다.
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plSection } from "../calc/accounts";
+import { normalizeJournal } from "../calc/journal";
+import type { LedgerEdit } from "./model";
 
 export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
 export interface LedgerVoucher { inserted: string; type: string; date?: string; card?: boolean; src?: string; time?: string; key?: string }   // key = facts 열쇠 YYYYMMDD-NNNNN   // time = 입력 시각 HH:MM(위하고 원문 그대로, 서울)   // inserted·date YYYY-MM-DD
@@ -150,4 +152,29 @@ export function checkVoucher(l: Ledger | null, id: string, seen?: { text: string
   }
   if (!l.years?.has(key.slice(0, 4))) return { key, state: "장부 없음", text: null, note: `${key.slice(0, 4)}년 장부를 아직 미수령`, fact: null };
   return seen ? { key, state: "삭제됨", text: null, note: `장부에서 삭제됨(전에 본 값: ${seen.text})`, fact: null } : { key, state: "없음", text: null, note: "장부에 없음", fact: null };
+}
+
+// ───────── 고친·지운 전표(사용자 2026-12-09 카드 「고친·지운 전표도 남김」) ─────────
+/** 받기 전(before)·후(after) 분개장 원문을 전표일+전표번호로 견준다. 줄(계정·차변·대변·거래처코드·프로젝트·적요)이 하나라도 다르면 고침,
+ *  뒤 자료에 없으면 지움(뒤 자료에 그 해 장부가 있을 때만). 새 전표는 입력 일시로 따로 세므로 넣지 않는다. 바뀐 것이 없거나 앞 자료가 없으면 null. */
+export function ledgerEditsOf(before: RawRow[], after: RawRow[], at: string): LedgerEdit | null {
+  if (!before.length || !after.length) return null;
+  const sigs = (rows: RawRow[]) => {
+    const m = new Map<string, string[]>();
+    for (const l of normalizeJournal(rows).lines) {
+      const k = `${l.date}-${l.voucher.padStart(5, "0")}`, xs = m.get(k) ?? [];
+      xs.push([l.account, l.debit, l.credit, l.tradeCode, l.project, l.remark].join("\u0000")); m.set(k, xs);
+    }
+    return new Map([...m].map(([k, xs]) => [k, xs.sort().join("\u0001")]));
+  };
+  const sb = sigs(before), sa = sigs(after), fb = ledgerFrom(before), fa = ledgerFrom(after);
+  const text = (lg: Ledger, k: string) => { const f = lg.facts?.get(k); return f ? voucherText(f) : `전표 ${+k.slice(4, 6)}. ${+k.slice(6, 8)}. ${+k.slice(9)}번`; };
+  const changed: LedgerEdit["changed"] = [], removed: LedgerEdit["removed"] = [];
+  for (const [k, s] of sb) {
+    const n = sa.get(k);
+    if (n === undefined) { if (fa.years?.has(k.slice(0, 4))) removed.push({ key: k, was: text(fb, k) }); }
+    else if (n !== s) changed.push({ key: k, was: text(fb, k), now: text(fa, k) });
+  }
+  const byKey = (a: { key: string }, b: { key: string }) => (a.key < b.key ? -1 : 1);
+  return changed.length || removed.length ? { at, changed: changed.sort(byKey), removed: removed.sort(byKey) } : null;
 }

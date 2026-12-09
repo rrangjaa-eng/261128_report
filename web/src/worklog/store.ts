@@ -39,6 +39,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
     return m;
   };
   const evOff = later(theirs.evOff, mine.evOff);
+  const ledgerEdits = [...new Map([...(theirs.ledgerEdits ?? []), ...(mine.ledgerEdits ?? [])].map((e) => [e.at, e])).values()].sort((a, b) => (a.at < b.at ? -1 : 1));
   const routines = byId(theirs.routines ?? [], mine.routines ?? []);
   const months = { ...(theirs.months ?? {}) };
   for (const [k, v] of Object.entries(mine.months ?? {})) if (!months[k] || v.updatedAt >= months[k]!.updatedAt) months[k] = v;
@@ -47,7 +48,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const payApproved = { ...(theirs.payApproved ?? {}) };   // 먼저 확인한 날이 이김
   for (const [k, v] of Object.entries(mine.payApproved ?? {})) if (!payApproved[k] || v < payApproved[k]!) payApproved[k] = v;
   return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
-    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(Object.keys(evOff).length ? { evOff } : {}) };
+    todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
 
 export interface WorklogStore {
