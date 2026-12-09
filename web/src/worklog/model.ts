@@ -234,6 +234,15 @@ export interface Worklog { version: 1; entries: Entry[]; cases: Case[]; reports:
   payApproved?: Record<string, string>;
   /** 사이트 기록 「안 씀」·「다시 셈」(id → 뺐나, 누른 시각). 안 씀이면 하루 흐름·업무 보고에서 빠지고 후보에는 표시만 붙어 남는다. 나중에 누른 것이 이긴다. 없으면 예전 dismissed 목록을 본다(사용자 2026-12-08). */
   evOff?: Record<string, { off: boolean; at: string }>;
+  /** 분개장을 받을 때 앞 자료와 견줘 찾은 고친·지운 전표(사용자 2026-12-09 카드). 분개장엔 고친 시각이 없어 받은 시각(at)으로 남긴다. 하루 흐름에만. */
+  ledgerEdits?: LedgerEdit[];
+}
+/** 전표 한 건의 고침·지움. key = 전표 열쇠 YYYYMMDD-NNNNN, was·now = 장부 값 한 줄(voucherText). */
+export interface LedgerEdit { at: string; changed: { key: string; was: string; now: string }[]; removed: { key: string; was: string }[] }
+/** 받은 시각이 같은 기록은 한 번만. */
+export function addLedgerEdit(wl: Worklog, e: LedgerEdit): Worklog {
+  if ((wl.ledgerEdits ?? []).some((x) => x.at === e.at)) return wl;
+  return { ...wl, ledgerEdits: [...(wl.ledgerEdits ?? []), e].sort((a, b) => (a.at < b.at ? -1 : 1)) };
 }
 /** 사이트 기록이 「안 씀」으로 하루 흐름·업무 보고에서 빠졌는가. */
 export function evDismissed(wl: Pick<Worklog, "evOff" | "dismissed">, id: string): boolean {

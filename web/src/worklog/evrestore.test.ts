@@ -20,6 +20,13 @@ describe("「안 씀」 하나로(사용자 2026-12-08 「안 씀을 누르면 �
     expect(candidates(wl, "2099-01-05", 30).map((e) => e.id)).toEqual([tr.id]);
     expect(evDismissed(wl, tr.id)).toBe(true);
   });
+  it("12/4까지 안 씀으로 뺀 줄은 목록에서 숨김, 안 쓴 줄과 그 뒤 안 씀은 남음(사용자 2026-12-09)", () => {
+    const old = transferEvent({ madeAt: "2026-12-04T02:00:00Z", payDate: "20261204", file: "o", items: [{ sig: "o", amount: 1 }] });
+    const keep = transferEvent({ madeAt: "2026-12-03T02:00:00Z", payDate: "20261203", file: "k", items: [{ sig: "k", amount: 1 }] });
+    const after = transferEvent({ madeAt: "2026-12-05T02:00:00Z", payDate: "20261205", file: "n", items: [{ sig: "n", amount: 1 }] });
+    const wl = setEvOff({ ...addEvents(emptyWorklog(), [old, keep, after], T), dismissed: [old.id] }, [after.id], true, T);
+    expect(candidates(wl, "2026-12-09", 30).map((e) => e.id).sort()).toEqual([after.id, keep.id].sort());
+  });
   it("합칠 때 나중 누른 것이 이긴다", () => {
     const base = addEvents(emptyWorklog(), [tr], T);
     const off = setEvOff(base, [tr.id], true, "2099-01-05T02:00:00Z"), on = setEvOff(base, [tr.id], false, "2099-01-05T03:00:00Z");

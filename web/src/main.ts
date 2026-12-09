@@ -33,11 +33,11 @@ import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
-import { ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
-import { normalizeJournal } from "./calc/journal";
+import { ledgerEditsOf, ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
+import { normalizeJournal, type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
-import { newId, type Area, type SiteEvent } from "./worklog/model";
+import { addLedgerEdit, newId, type Area, type SiteEvent } from "./worklog/model";
 import { makeRecalc, type Change } from "./recalc";
 import { makePayoutChecks } from "./payouts/checks";
 import { readSettings, restoreSettings } from "./backup/settings";
@@ -506,6 +506,10 @@ async function watchRun() {
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
       if (sawRunning && beforeCollect && lastAll) {
         const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
+        // 고친·지운 전표 → 업무일지 하루 흐름(사용자 2026-12-09). 분개장을 받은 때만 견준다.
+        const jr = (c: Captures) => Object.values(c.wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);
+        const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
+        if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(() => {});
         beforeCollect = null;
         showCollectDiff(last);
         void backend.set(COLLECT_DIFF, last).catch(() => {});
