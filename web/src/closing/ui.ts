@@ -4,6 +4,7 @@ import { pageList, secTabs } from "../secTabs";
 import { watchBlocks } from "./blockPager";
 import { pageToTop } from "../fit";
 import { logEstimate, type EstimateLog } from "./remaining";
+import { prevEstimate } from "../calc/outlook";
 import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renderClosing, PARTS, type Part } from "./view";
@@ -216,6 +217,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       const old = log.find((x) => x.year === e.year && x.month === e.month);
       if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) { log = logEstimate(log, e); await backend.set(ESTLOG, log).catch(() => {}); }
     }
+    // 대표 월간·연간 「지난달 전망과 견줌」: 같은 해 이번 달 앞의 마지막 연말 어림(확정 + 확보 매출).
+    // 계산 결과는 같은 입력이면 함께 쓰는 값이라 고치지 않고 사본에 붙인다.
+    m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.st.year, today.slice(0, 6)) } };
+    model = m;
     const next = taxesM?.due.filter((x) => x.state !== "냄").sort((a, b) => a.date.localeCompare(b.date))[0];
     const payNote = next && next.date <= addDays8(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);

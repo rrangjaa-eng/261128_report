@@ -166,3 +166,33 @@ export function columnsChart(o: { label: string; x: string[]; a: { label: string
   }).join("");
   return svg(H, o.label, grid + cols + `<g transform="translate(${pl},4)">${legend([{ label: o.a.label, fill: LIGHT }, { label: o.b.label, fill: INK }])}</g>`);
 }
+
+/** 쌓은 가로 막대 하나(올해 전망: 확정 · 확보 · 새 일감 · 목표까지). 흑백: 짙은 회색 → 옅은 회색 → 빗금 → 흰 칸. target 이 있으면 세로 먹선. */
+export function stackBar(o: { label: string; parts: { label: string; value: number }[]; target?: { label: string; value: number } | null }) {
+  const FILLS = ["#3a3a3a", "#a8a8a8", "url(#sb-hatch)", "#fff"];
+  const parts = o.parts.filter((p) => p.value > 0);
+  const total = parts.reduce((a, p) => a + p.value, 0);
+  const max = Math.max(total, o.target?.value ?? 0) || 1;
+  const x0 = 0, w = W - 2, y = 26, h = 30;
+  let x = x0;
+  const segs = parts.map((p, i) => {
+    const sw = (p.value / max) * w, fi = FILLS[o.parts.indexOf(p)] ?? "#fff";
+    const r = `<rect x="${x.toFixed(1)}" y="${y}" width="${sw.toFixed(1)}" height="${h}" fill="${fi}" stroke="${INK}" stroke-width="1"><title>${esc(p.label)} ${won(p.value)}</title></rect>` +
+      (i === 0 && o.parts.indexOf(p) === 0 && sw > 90 ? `<text x="${(x + 8).toFixed(1)}" y="${y + 19}" fill="#fff">${esc(p.label)} ${short(p.value)}</text>` : "");
+    x += sw;
+    return r;
+  }).join("");
+  const tx = o.target ? x0 + (o.target.value / max) * w : null;
+  const tgt = tx == null ? "" : `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${y - 8}" y2="${y + h + 6}" stroke="${INK}" stroke-width="2"/>` +
+    `<text x="${(tx < 120 ? tx + 4 : Math.min(tx, W - 4)).toFixed(1)}" y="${y - 12}" text-anchor="${tx < 120 ? "start" : "end"}" fill="${TXT}">${esc(o.target!.label)} ${short(o.target!.value)}</text>`;
+  const leg = legendRow(o.parts.flatMap((p, i) => (p.value > 0 ? [{ label: `${p.label} ${short(p.value)}`, fill: FILLS[i]! }] : [])), y + h + 24);
+  return svg(y + h + 34, o.label, `<defs><pattern id="sb-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff"/><line x1="0" y1="0" x2="0" y2="6" stroke="${LIGHT}" stroke-width="3"/></pattern></defs>${segs}${tgt}${leg}`);
+}
+function legendRow(items: { label: string; fill: string }[], y: number) {
+  let x = 0;
+  return items.map((it) => {
+    const out = `<rect x="${x}" y="${y - 9}" width="12" height="12" fill="${it.fill}" stroke="${INK}" stroke-width="1"/><text x="${x + 17}" y="${y + 1}" fill="${TXT}">${esc(it.label)}</text>`;
+    x += 30 + textW(it.label);
+    return out;
+  }).join("");
+}

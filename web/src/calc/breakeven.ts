@@ -1,6 +1,6 @@
 // 손익분기 매출(제안 16): 달 손익분기 매출 = 최근 3개월 판관비 달 평균 ÷ 올해 매출총이익률.
 // 매출총이익률 = (올해 매출 − 올해 매출원가) ÷ 올해 매출. 모두 장부(profit.ts monthlyPL 결과) 값 그대로.
-// 영업외 손익·세금은 넣지 않는다. 본인 화면용(대표 보고에 넣지 않음).
+// 영업외 손익·세금은 넣지 않는다. 본인 화면 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다(사용자 카드 2026-12-11).
 import type { MonthPL } from "./profit";
 import { addMonths, endOfMonth } from "./util";
 import { esc, won } from "../report/format";

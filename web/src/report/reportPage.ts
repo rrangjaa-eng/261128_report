@@ -244,7 +244,7 @@ function stepOf(opts: { value: string }[], i: number, d: 1 | -1): string | null 
   return null;
 }
 
-export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
+export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlook?: import("../calc/outlook").ReportOutlook | null; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
   let fclog: FcLog = {};
@@ -266,10 +266,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let monthCache: { key: unknown; mc: string; data: Map<string, OwnData | null> } = { key: null, mc: "", data: new Map() };
   function monthModel(until?: string): ReportModel | null {
     const s = own.state();
-    const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}|${JSON.stringify(s.loanDue ?? {})}|${JSON.stringify(s.loanState ?? {})}|${JSON.stringify(s.manualOut ?? [])}`;
+    const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}|${JSON.stringify(s.outlook ?? null)}|${JSON.stringify(s.loanDue ?? {})}|${JSON.stringify(s.loanState ?? {})}|${JSON.stringify(s.manualOut ?? [])}`;
     if (monthCache.key !== s.captures || monthCache.mc !== key) monthCache = { key: s.captures, mc: key, data: new Map() };
     const k = until ?? "";
-    if (!monthCache.data.has(k)) monthCache.data.set(k, buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax, loanDue: s.loanDue, loanState: s.loanState, manualOut: s.manualOut, ...(until ? { until } : {}) }));
+    if (!monthCache.data.has(k)) monthCache.data.set(k, buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax, outlook: s.outlook, loanDue: s.loanDue, loanState: s.loanState, manualOut: s.manualOut, ...(until ? { until } : {}) }));
     return monthCache.data.get(k)?.model ?? null;
   }
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */

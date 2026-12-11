@@ -29,3 +29,16 @@ describe("결산: 직접 이은 프로젝트", () => {
     expect(b.remain.projects[0]!.booked).toBe(500_000_000);
   });
 });
+
+describe("올해 전망은 결산 연말 어림과 같은 값(제안서 2차 3장)", () => {
+  it("낮게 = 결산 연말 어림의 매출·영업이익, 팀 목표 합으로 더 따야 할 매출", () => {
+    const m = buildClosing(caps, {}, "20261130", { teamTargets: { "2026": { d0002: 2_000_000_000, "d0002:rate": 30 } } })!;
+    const rows = m.yearEnd.steps;
+    const rev = rows.find((r: { label: string }) => r.label === "매출")?.amount;
+    const op = rows.find((r: { label: string }) => r.label === "= 영업이익")?.amount;
+    expect(m.outlook.low.revenue).toBeCloseTo(rev!, 0);
+    expect(m.outlook.low.operating).toBeCloseTo(op!, 0);
+    expect(m.outlook.target).toBe(2_000_000_000);
+    expect(m.outlook.toTarget).toBeCloseTo(2_000_000_000 - m.outlook.low.revenue, 0);
+  });
+});

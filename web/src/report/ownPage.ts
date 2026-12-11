@@ -79,7 +79,7 @@ function manualOutForm(xs: ManualOut[], asOf: string): string {
   const rows = xs.map((x) => `<tr${x.date <= cut ? ' class="is-past"' : ""}><td>${d(x.date)}${x.date <= cut ? `<span class="sub">지남 · 전망에서 빠짐</span>` : ""}</td><td>${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td><button type="submit" class="link-btn" name="del" value="${esc(x.id)}" formnovalidate>삭제</button></td></tr>`).join("");
   return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용"></td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">반영한 금액·날짜 그대로 예상 출금에 들어갑니다. 장부에 들어오면 지워 주세요.</span></form>`;
 }
-export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null) {
+export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null, outlook: () => import("../calc/outlook").ReportOutlook | null = () => null) {
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
@@ -203,12 +203,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     syncCheck();
   });
 
+  let usedOutlook = "null";
   function rebuild(keep = false) {
     // 고친 뒤에는 보던 자리와 펼쳐 둔 「건별로 보기」를 그대로 둔다.
     // 점검 줄(tr[data-check]) 바로 아래 줄에 「건별로 보기」가 있다.
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
-    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState, accounts: accounts(), manualOut }); }
+    usedOutlook = JSON.stringify(outlook() ?? null);
+    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), outlook: outlook(), loanDue, loanState, accounts: accounts(), manualOut }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
@@ -466,7 +468,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
-    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), loanDue, loanState, manualOut }),
+    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), outlook: outlook(), loanDue, loanState, manualOut }),
     fixes: () => fixes,
     /** 오늘 할 일의 [잇기]·[짝 고르기] 등: 점검 화면과 같은 고르기 창을 바로 연다(제안 2). */
     openFix(kind: FixKind, key: string) { openFix(kind, key); },
@@ -481,6 +483,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     loadFixes,
     /** 백업에서 최소 보유현금·팀 목표를 되살린 뒤: 다음 show 때 다시 읽는다. */
     reloadSettings() { loaded = false; },
+    /** 팀 목표를 바꾸면 결산이 올해 전망을 다시 세는데, 이 칸은 그 전에 다시 계산했다: 지금 전망과 다르면 true. */
+    outlookStale() { return JSON.stringify(outlook() ?? null) !== usedOutlook; },
     /** 백업·클라우드에서 되살릴 때. */
     async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; await backend.set(FIXES_KEY, fixes).catch(() => {}); if (loaded) rebuild(); },
     async show(captures: Captures) {

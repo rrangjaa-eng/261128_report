@@ -7,6 +7,7 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type RawRow } from "../calc/journal";
 import { journalWithExcel } from "../calc/excelJournal";
+import { newWorkShare, yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
@@ -195,6 +196,17 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
   const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis });
   const revenueYear = remain.method === "늘림" ? stY.revenue * annualFactor(stY) : stY.revenue + remain.revenue;
+  // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(끝난 달까지 장부) + 확보(위 남은 달 예상) + 가정(작년 패턴·팀 목표). 대표 보고가 이 값을 그대로 쓴다.
+  const outlook = (() => {
+    const f = remain.method === "늘림" ? annualFactor(stY) - 1 : 0;
+    const rm = remain.method === "늘림" ? { revenue: stY.revenue * f, cogs: stY.cogs * f, sga: stY.sga * f } : remain;
+    const tg = ext.teamTargets?.[String(st.year)] ?? null;
+    const target = tg ? Object.entries(tg).filter(([k, v]) => !k.includes(":") && typeof v === "number" && v > 0).reduce((n, [, v]) => n + (v as number), 0) || null : null;
+    const pattern = newWorkShare(withoutClosingTransfer(prevForProj.lines ?? []), yearBasis.date.slice(4, 8));
+    const grossMargin = stY.revenue > 0 ? (stY.revenue - stY.cogs) / stY.revenue : null;
+    return { ...yearOutlook({ ytd: { revenue: stY.revenue, operating: stY.operating }, remain: rm, grossMargin, share: pattern.share, target }), pattern: { share: pattern.share, cutoff: pattern.cutoff }, target, grossMargin, year: st.year, basis: yearBasis.date, method: remain.method,
+      projects: remain.method === "늘림" ? [] : remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null } as ReportOutlook;
+  })();
   const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
   const A = answers as Record<string, unknown>;
@@ -382,7 +394,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     return {
       cash,
       lawNeeds,
-      asOf, years, closingYear: year, sme, st, yearBasis, remain, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
+      asOf, years, closingYear: year, sme, st, yearBasis, remain, outlook, back, filed, selfCheck, now, yearEnd, nowOps, yearEndOps, adjNow, adjYear, credits, badDebt, badDebtBook, hasOpening: !!inp.opening,
       depChoice, prior, employees, shareholderWarnings: sh.warnings, shareholderForm, schedule, paidTax,
       credit, netIncome, surplus, surplusInputs: si, surplusBook: book, closeChecks, divLimit, advice, divAnswers, cashDividend, cashDividendFrom: (typeof answers.cashDividend === "number" ? "답" : "제안") as "답" | "제안", articleAnswers: { rule: strA("dv_retireRule"), cap: strA("dv_payCap") }, dividend, payout, distributable, plan, planConfirmed, budgetCompare,
       annual,

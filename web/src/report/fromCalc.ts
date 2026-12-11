@@ -55,6 +55,7 @@ import { backlog, renderBacklog } from "../calc/backlog";
 import { projectStages, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
+import { teamYearEnd, type ReportOutlook } from "../calc/outlook";
 
 export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fromCalcTypes";
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
@@ -98,7 +99,7 @@ function reuseFor(raw: object, fx: object, key: string): <T>(name: string, fn: (
 /** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(팀 총이익률 %). 본인이 넣는 값. 대표 보고는 연 목표 대비만(사용자 2026-12-02). */
 /** accounts: 거래처 계좌(본인 버킷 accounts/accounts.json). 있으면 지급 요청 거래처 잇기 점검에 「후보(계좌 일치)」를 붙인다. 없으면 예전과 같다. */
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
-type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null; manualOut?: ManualOut[] | null };
+type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; outlook?: ReportOutlook | null; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null; manualOut?: ManualOut[] | null };
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
@@ -1048,11 +1049,18 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   };
   model.checks.push(repeatsCheck(model));
   attachEvidence(model.checks, c);
+  // 손익분기: 본인 확인표 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다.
+  const be = breakeven(monthsFromPL(pl, asOf), year);
+  model.breakeven = past ? null : be;
+  // 팀 확정 값은 전망의 기준일(끝난 달 말일)까지로 센다: 그 뒤 장부 줄은 확보(남은 달 예상)에 이미 들어 있다.
+  const ob = opts.outlook?.basis;
+  const tpB = ob && !past ? (ob === ytdEnd ? tpY : teamProfit(lines, yearStart, ob)) : null;
+  model.outlook = outlookFor(opts.outlook ?? null, past, +year, model, res.projects, tpB ? new Map(tpB.depts.map((d) => [d.code ? rid(`d${d.code}`) : "nodept", d])) : null);
   // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
   model.extra = {
     scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),
     backlog: renderBacklog(backlog({ ...model, projects: shownProjects(model.projects) })),
-    breakeven: renderBreakeven(breakeven(monthsFromPL(pl, asOf), year)),
+    breakeven: renderBreakeven(be),
     // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).
     stages: stagesView(projectStages(stageProjectsFromResults({ projects: res.projects.filter((r) => leadOk(r.code)) }, projects, (code) => bRow.get(code)?.closed),
       [...(prev.lines ?? []), ...lines], stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests, asOf)),
@@ -1060,4 +1068,19 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...(past ? {} : { entryLag: reuse("entryLag", () => renderEntryLag(entryLag(inp.journalRows, asOf))) }),
   };
   return { model, missing, fixOptions };
+}
+
+/** 올해 전망(결산 모델이 계산한 값 그대로) + 팀 연말 예상 수익률(보통). 지난 보고·다른 해면 없음. */
+function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: ReportModel, rs: { code: string; teamCode?: string | null }[], atBasis: Map<string, { revenue: number; cost: number; sgaProject?: number }> | null): ReportModel["outlook"] {
+  if (!o || past || o.year !== year) return null;
+  const teamOf = new Map(rs.map((r) => [r.code, r.teamCode ? rid(`d${r.teamCode}`) : "unknown"]));
+  const teams = m.teams.flatMap((t) => {
+    const d = atBasis?.get(t.id);
+    if (!d) return [];
+    const ps = o.projects.filter((p) => teamOf.get(p.code) === t.id);
+    const rm = { revenue: ps.reduce((a, p) => a + p.revenue, 0), cost: ps.reduce((a, p) => a + p.cost, 0) };
+    const ytd = { revenue: d.revenue, gp: d.revenue - d.cost - (d.sgaProject ?? 0) };
+    return [{ id: t.id, ...teamYearEnd(ytd, rm, { lowRevenue: o.low.revenue, newMid: o.newMid, grossMargin: o.grossMargin }) }];
+  });
+  return { ...o, teams };
 }
