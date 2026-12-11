@@ -1,7 +1,7 @@
 // 업무일지 파일 가져오기(2026-12-11 사용자 요청: 2026년 메일·드라이브에서 찾은 업무를 한 번에 넣기).
 // 지금 일지에 없는 id의 일지·사안·할 일만 더한다. 이미 있는 id는 지운 표시가 있어도, 가져온 쪽이 나중 시각이어도 덮어쓰지 않는다.
-// 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(5MB)를 넘으면 넣지 않는다.
-import { entryProblems, nextsOf, readWorklog, type Entry, type Worklog } from "./model";
+// 파일 안에서 같은 id가 또 나오면 처음 것만. 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(5MB)를 넘으면 넣지 않는다.
+import { entryProblems, nextsOf, readWorklog, type Case, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 
 /** 서버 server/worklog.mjs WORKLOG_MAX 와 같은 값. */
@@ -11,33 +11,41 @@ export type ImportResult =
   | { ok: true; wl: Worklog; added: { entries: number; cases: number; todos: number }; skipped: number; bad: { id: string; why: string }[]; bytes: number; nexts: number }
   | { ok: false; why: string };
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
 export function importWorklog(current: Worklog, raw: unknown, today: string): ImportResult {
+  const bad: { id: string; why: string }[] = [];
+  // 할 일 줄 모양은 readWorklog 가 보지 않는다 → 깨진 줄은 여기서 뺀다(가져오기가 멈추지 않게).
+  if (isObj(raw) && Array.isArray(raw.todos)) raw = { ...raw, todos: raw.todos.filter((t) => (isObj(t) && typeof t.id === "string" && typeof t.title === "string" && t.title.trim() ? true : (bad.push({ id: isObj(t) ? String(t.id) : "?", why: "할 일 모양이 아닙니다(id·제목)." }), false))) };
   const r = readWorklog(raw);
   if (!r) return { ok: false, why: "업무일지 파일 모양이 아닙니다(version 1, entries·cases·reports 칸 필요)." };
-  const inc = migrateAreas(r);
-  const has = (xs: { id: string }[]) => new Set(xs.map((x) => x.id));
-  const [haveE, haveC, haveT] = [has(current.entries), has(current.cases), has(current.todos)];
+  let inc: Worklog;
+  try { inc = migrateAreas(r); } catch { return { ok: false, why: "업무일지 파일의 분야 칸을 읽지 못했습니다." }; }
+  const seen = (xs: { id: string }[]) => new Set(xs.map((x) => x.id));
+  const [haveE, haveC, haveT] = [seen(current.entries), seen(current.cases), seen(current.todos)];
   let skipped = 0;
-  const bad: { id: string; why: string }[] = [];
-  const cases = inc.cases.filter((c) => (haveC.has(c.id) ? (skipped++, false) : true));
-  const caseIds = new Set([...haveC, ...cases.map((c) => c.id)]);
+  const fresh = <T extends { id: string }>(have: Set<string>, x: T) => { if (have.has(x.id)) { skipped++; return false; } have.add(x.id); return true; };   // 파일 안 중복 id도 여기서 건너뜀
+  const cases: Case[] = inc.cases.filter((c) => fresh(haveC, c));
   const entries: Entry[] = [];
   for (const e of inc.entries) {
-    if (haveE.has(e.id)) { skipped++; continue; }
-    const p = entryProblems(e, today);
-    if (e.caseId && !caseIds.has(e.caseId)) p.push("이어진 사안이 파일과 지금 일지 어디에도 없습니다.");
-    if (p.length) { bad.push({ id: e.id, why: p.join(" ") }); continue; }
+    if (!fresh(haveE, e)) continue;
+    let p: string[];
+    try { p = entryProblems(e, today); } catch { p = ["일지 칸 모양이 이상합니다."]; }
+    if (e.caseId && !haveC.has(e.caseId)) p.push("이어진 사안이 파일과 지금 일지 어디에도 없습니다.");
+    if (p.length) { bad.push({ id: e.id, why: p.join(" ") }); haveE.delete(e.id); continue; }
     entries.push(e);
   }
-  const todos = inc.todos.filter((t) => {
-    if (haveT.has(t.id)) { skipped++; return false; }
-    if (typeof t.id !== "string" || typeof t.title !== "string" || !t.title.trim()) { bad.push({ id: String(t.id), why: "할 일 제목이 없습니다." }); return false; }
+  const todos: Todo[] = inc.todos.filter((t) => {
+    if (!fresh(haveT, t)) return false;
+    const why = t.caseId && !haveC.has(t.caseId) ? "이어진 사안이 없습니다." : t.fromEntry && !haveE.has(t.fromEntry) ? "이어진 일지가 없거나 넣지 않았습니다." : "";
+    if (why) { bad.push({ id: t.id, why }); return false; }
     return true;
   });
   const wl: Worklog = { ...current, entries: [...current.entries, ...entries], cases: [...current.cases, ...cases], todos: [...current.todos, ...todos] };
   const bytes = new TextEncoder().encode(JSON.stringify(wl)).length;
   if (bytes > IMPORT_MAX) return { ok: false, why: `합치면 ${(bytes / 1048576).toFixed(1)}MB로 저장 한도 5MB를 넘습니다.` };
-  // 저장할 때 일지의 다음 할 일은 줄마다 할 일이 된다(todos.ts syncNextTodos) — 몇 줄인지 미리 알린다.
-  const nexts = entries.filter((e) => !e.deleted).reduce((n, e) => n + nextsOf(e.detail).length, 0);
+  // 저장할 때 일지의 다음 할 일은 줄마다 할 일이 된다(todos.ts syncNextTodos) — 이미 할 일이 맡은 줄을 빼고 몇 줄인지 미리 알린다.
+  const covered = new Set(wl.todos.filter((t) => t.fromEntry).map((t) => `${t.fromEntry}#${t.fromIdx ?? 0}`));
+  const nexts = entries.filter((e) => !e.deleted).reduce((n, e) => n + nextsOf(e.detail).filter((x) => !covered.has(`${e.id}#${x.idx}`)).length, 0);
   return { ok: true, wl, added: { entries: entries.length, cases: cases.length, todos: todos.length }, skipped, bad, bytes, nexts };
 }

@@ -46,3 +46,30 @@ describe("업무일지 파일 가져오기(테스트 자료)", () => {
     expect(r.ok && r.wl.dismissed).toEqual(["d"]);
   });
 });
+
+describe("가져오기 검토 지적(테스트 자료)", () => {
+  it("파일 안에서 같은 id가 두 번 나오면 하나만 넣는다", () => {
+    const r = importWorklog(emptyWorklog(), { ...emptyWorklog(), entries: [e("d"), e("d")], cases: [c("k"), c("k")] }, "2026-12-11");
+    expect(r.ok && [r.wl.entries.length, r.wl.cases.length]).toEqual([1, 1]);
+  });
+  it("모양이 깨진 줄은 멈추지 않고 빼고 센다", () => {
+    const inc = { ...emptyWorklog(), entries: [e("q", { qty: [{} as never] }), e("ok")], todos: [null] };
+    const r = importWorklog(emptyWorklog(), inc, "2026-12-11");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.wl.entries.map((x) => x.id)).toEqual(["ok"]);
+    expect(r.bad.length).toBe(2);
+  });
+  it("없는 사안·넣지 않은 일지를 가리키는 할 일은 넣지 않는다", () => {
+    const t = (id: string, o: object) => ({ id, title: id, createdAt: "t1", updatedAt: "t1", ...o });
+    const inc = { ...emptyWorklog(), entries: [e("ok")], todos: [t("t1", { caseId: "없음" }), t("t2", { fromEntry: "없는 일지" }), t("t3", { fromEntry: "ok" })] };
+    const r = importWorklog(emptyWorklog(), inc, "2026-12-11");
+    expect(r.ok && r.wl.todos.map((x) => x.id)).toEqual(["t3"]);
+  });
+  it("다음 할 일 줄 수는 가져온 할 일이 이미 맡은 줄을 빼고 센다", () => {
+    const nx = { what: "할 것", who: "", due: "" };
+    const inc = { ...emptyWorklog(), entries: [e("n", { detail: { next: nx, nextMore: [nx] } })], todos: [{ id: "t", title: "할 것", fromEntry: "n", createdAt: "t1", updatedAt: "t1" }] };
+    const r = importWorklog(emptyWorklog(), inc, "2026-12-11");
+    expect(r.ok && r.nexts).toBe(1);
+  });
+});

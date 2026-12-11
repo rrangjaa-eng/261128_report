@@ -493,7 +493,8 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
   // 업무일지 파일 가져오기(2026-12-11): 고른 파일의 새 id만 더한다(importFile.ts). 넣기 전에 건수를 보이고 확인받는다.
   function importDialog() {
     const inp = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
-    inp.addEventListener("change", async () => {
+    inp.addEventListener("change", () => { void pick().catch((e) => { note = `가져오지 않았습니다: ${(e as Error).message}`; render(); }); });
+    async function pick() {
       const f = inp.files?.[0]; if (!f) return;
       let raw: unknown;
       try { raw = JSON.parse(await f.text()); } catch { note = "JSON 파일이 아닙니다."; render(); return; }
@@ -507,8 +508,16 @@ ${r.nexts ? `<li>일지의 다음 할 일 ${nf(r.nexts)}줄이 「이어지는 �
 <li>저장 크기 ${(r.bytes / 1048576).toFixed(2)}MB / 5MB</li></ul>
 ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${nf(r.bad.length)}건</strong></p><ul class="meta">${badList}${r.bad.length > 10 ? `<li>…외 ${nf(r.bad.length - 10)}건</li>` : ""}</ul>` : ""}
 <div class="ed-btns"><button type="submit" value="cancel" class="tool-btn">취소</button><button type="submit" value="ok" class="tool-btn primary"${r.added.entries + r.added.cases + r.added.todos ? "" : " disabled"}>넣기</button></div>`,
-        async () => { const again = importWorklog(wl, raw, today()); if (again.ok) await commit(again.wl, `파일에서 일지 ${nf(again.added.entries)}건을 넣었습니다.`); });
-    });
+        async () => {
+          // 넣기 직전에 서버 최신본을 다시 받아 그것에 대고 다시 가린다(다른 기기가 그사이 저장했어도 그 일지를 덮어쓰지 않게, 검토 2026-12-11).
+          try {
+            const cur = await store.load(); wl = cur.wl;
+            const again = importWorklog(wl, raw, today());
+            if (!again.ok) { note = `가져오지 않았습니다: ${again.why}`; render(); return; }
+            await commit(again.wl, `파일에서 일지 ${nf(again.added.entries)}건을 넣었습니다.`);
+          } catch (e) { note = `가져오지 않았습니다: ${(e as Error).message}`; render(); }
+        });
+    }
     inp.click();
   }
 
