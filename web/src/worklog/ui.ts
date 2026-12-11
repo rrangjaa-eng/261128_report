@@ -17,7 +17,7 @@ import { candidates, checkSpan, entryFromEvent } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { flowHtml } from "./flow";
 import { checkVoucher, getLedger, voucherKey } from "./ledger";
-import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater, askKindChange, lateNexts, textSuggestions } from "./measures";
+import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater, askKindChange, lateNexts, reviveNextTodo, textSuggestions } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
 import { findProjects, recentProjects, type PickProject } from "./projpick";
@@ -42,7 +42,7 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
   /** 오늘 할 일 화면에 올릴 할 일(안 끝난 것)과 오늘 끝낸 수. */
   todos(): { open: Todo[]; doneToday: number };
   /** 할 일 끝내기: 서랍에 그 일을 채워 연다(저장하면 일지 하나 + 할 일 완료). */
-  finishTodo(id: string): void; partTodo(id: string): void; continueFrom(entryId: string): void; lateNexts(): ReturnType<typeof lateNexts>;
+  finishTodo(id: string): void; partTodo(id: string): void; continueFrom(entryId: string, idx: number): void; lateNexts(): ReturnType<typeof lateNexts>;
   /** 그 지급일의 대량이체 파일을 이미 만들었는지(사이트 기록). */
   madeTransfer(payDate: string): boolean }
 /** 일지 적기 서랍(사이트 틀, 2026-12-01). */
@@ -65,7 +65,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let caseQ = "";
   let facts: FactsOf | null = null;
   const dr = opts.drawer?.body ?? null;
-  let drOpen = false, drNote = "", drKept = false;   // drKept: Esc 로 닫아 적던 글을 서랍에 그대로 둠(제안서 2차 6-2 3번)
+  let drOpen = false, drNote = "", draft: [string, string][] | null = null;   // draft: Esc 로 닫은 새 기록의 칸 값(이름, 값) — 다시 열면 채움(제안서 2차 6-2 3번)
 
   const part = (): Part => { const s = location.hash.slice(1).split("/")[1] ?? ""; return (PARTS.map((p) => p[0]) as string[]).includes(s) ? (s as Part) : "write"; };
   const cases = () => wl.cases.filter((c) => !c.deleted);
@@ -529,10 +529,13 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
       const inp = document.querySelector<HTMLInputElement>("body > #wl-modal [name=due]"); if (inp) inp.value = b.dataset.mv ?? "";
     }));
   }
-  /** 기한 지난 다음 조치에서 이어서 적기(제안서 2차 6-2 8번): 그 일지의 사안·구분·분야로 서랍을 연다. */
-  function continueFrom(entryId: string) {
-    const e = wl.entries.find((x) => x.id === entryId && !x.deleted); if (!e) return;
-    openDrawer({ caseId: e.caseId ?? null, kind: e.kind, area: e.area });
+  /** 기한 지난 다음 조치 끝내기(제안서 2차 6-2 8번): 그 조치의 할 일을 되살리거나 올리고, 그 할 일 끝내기로 서랍을 연다(저장하면 조치도 끝남). */
+  async function continueFrom(entryId: string, idx: number) {
+    const r = reviveNextTodo(wl, entryId, idx, isoNow(), () => newId("t", new Date()));
+    if (!r.id) return;
+    if (r.wl !== wl) await commit(r.wl);
+    const td = wl.todos.find((x) => x.id === r.id);
+    if (td) openDrawer({ todoId: td.id, text: td.title, caseId: td.caseId ?? null, ...(td.kind ? { kind: td.kind } : {}), ...(td.area ? { area: td.area } : {}) });
   }
   /** 분야 없는 할 일에서 생긴 일지: 사이트가 분야를 정한다(못 정하면 확인 필요). */
   function autoArea(next: Worklog, entryId: string, on: boolean): Worklog {
@@ -552,17 +555,30 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
   function openDrawer(pre: typeof prefill = {}, edit: string | null = null, fin = false) {
     if (!dr) { goWrite(pre); return; }
     // Esc 로 닫았던 새 기록은 다시 열면 적던 그대로 보인다(다른 일지 고치기·할 일 끝내기로 열면 새로 그림).
-    if (drKept && !edit && !fin && !Object.keys(pre).length) { drKept = false; drOpen = true; opts.drawer!.show(true); setTimeout(() => dr.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); return; }
-    drKept = false;
+    const restore = draft && !edit && !fin && !Object.keys(pre).length ? draft : null;
+    draft = null;
     editing = edit; finishing = fin; prefill = pre; drNote = ""; drOpen = true; opts.drawer!.show(true); renderDrawer();
+    if (restore) fillDraft(restore);
   }
-  /** keep: 새 기록에 적던 글이 있으면 지우지 않고 숨기기만 한다(Esc). */
+  /** 글을 적는 칸(글자·날짜·고르기)의 값만. 숨은 칸·체크 칸은 다시 그린 것을 쓴다. */
+  const draftFields = (f: HTMLFormElement) => Array.from(f.elements).filter((x): x is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+    (x instanceof HTMLInputElement && !["hidden", "checkbox", "radio", "button", "submit", "file"].includes(x.type)) || x instanceof HTMLTextAreaElement || x instanceof HTMLSelectElement).filter((x) => !!x.name);
+  function fillDraft(vals: [string, string][]) {
+    const f = dr?.querySelector<HTMLFormElement>("#wl-form"); if (!f) return;
+    const seen: Record<string, number> = {};
+    for (const [n, v] of vals) {
+      const i = (seen[n] = (seen[n] ?? -1) + 1);
+      const x = draftFields(f).filter((y) => y.name === n)[i];
+      if (x) x.value = v;
+    }
+  }
+  /** keep(Esc): 새 기록(할 일 끝내기·고치기 아님)에 적던 글이 있으면 칸 값을 남겨 두었다가 다시 열 때 채운다. 서랍은 비운다. */
   function closeDrawer(keep = false) {
     if (!dr || !drOpen) return;
-    drOpen = false; drNote = ""; opts.drawer!.show(false);
     const f = dr.querySelector<HTMLFormElement>("#wl-form");
-    if (keep && !editing && !finishing && f && Array.from(f.elements).some((x) => (x instanceof HTMLInputElement || x instanceof HTMLTextAreaElement) && x.name && x.name !== "date" && !["hidden", "checkbox", "radio", "button", "submit"].includes(x.type) && x.value.trim() !== "" && x.value !== x.defaultValue)) { drKept = true; return; }
-    drKept = false; renderDrawer();
+    const fs = f ? draftFields(f) : [];
+    draft = keep && !editing && !finishing && !prefill.todoId && fs.some((x) => x.name !== "date" && x.value.trim() !== "" && x.value !== (x instanceof HTMLSelectElement ? x.querySelector<HTMLOptionElement>("option[selected]")?.value ?? x.options[0]?.value : x.defaultValue)) ? fs.map((x) => [x.name, x.value] as [string, string]) : null;
+    drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer();
   }
   function goWrite(pre: typeof prefill) { if (dr) { openDrawer(pre); return; } prefill = pre; editing = null; finishing = false; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
 
@@ -893,7 +909,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     store, ready, openDrawer: () => openDrawer(), closeDrawer,
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.open.filter((x) => !x.fromRoutine || !x.due || x.due <= addDays(t, 7)), doneToday: L.done.filter((x) => x.doneOn === t).length }; },
     madeTransfer: (pd) => (wl.events ?? []).some((e) => e.type === "이체 파일" && e.due === pd),
-    partTodo: (id) => partDialog(id), continueFrom: (id) => continueFrom(id), lateNexts: () => lateNexts(wl, today()),
+    partTodo: (id) => partDialog(id), continueFrom: (id, idx) => { void continueFrom(id, idx); }, lateNexts: () => lateNexts(wl, today()),
     finishTodo(id) { const td = wl.todos.find((x) => x.id === id && !x.doneOn); if (td) openDrawer({ todoId: td.id, text: td.title, caseId: td.caseId ?? null, ...(td.kind ? { kind: td.kind } : {}), ...(td.area ? { area: td.area } : {}) }); },
     todayCount: () => wl.entries.filter((e) => !e.deleted && e.date === today()).length,
     setData(f: FactsOf | null) { facts = f; setFacts(f); if (location.hash.startsWith("#log")) render(); },

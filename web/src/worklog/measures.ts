@@ -1,8 +1,8 @@
 // 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
 import type { Area, Routine, Todo, Worklog } from "./model";
-import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, type ImpactType } from "./model";
-import { addDays, aggregate, latestNext, periodOf, stateAt, units, type Unit } from "./aggregate";
+import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, nextsOf, type ImpactType } from "./model";
+import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggregate";
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts } from "./todos";
@@ -243,17 +243,37 @@ export function textSuggestions(wl: Worklog, limit = 40): string[] {
   return out;
 }
 
-/** 기한 지난 사안·일지의 다음 조치 중 열린 할 일로 올라 있지 않은 것(할 일을 지웠거나 예전 일지 등) — 오늘 할 일에 올린다(제안서 2차 6-2 8번). */
-export function lateNexts(wl: Worklog, today: string): { entryId: string; title: string; what: string; due: string }[] {
-  const open = new Set(wl.todos.filter((t) => !t.deleted && !t.doneOn && t.fromEntry).map((t) => t.fromEntry!));
-  const out: { entryId: string; title: string; what: string; due: string }[] = [];
+/** 기한 지난 사안·일지의 다음 조치 중 열린 할 일로 올라 있지 않은 것(할 일을 지웠거나 예전 일지 등) — 오늘 할 일에 올린다(제안서 2차 6-2 8번).
+ *  다음 조치 줄마다(일지 + 줄 번호) 따로 본다. 끝낸 다음 조치(할 일 완료)는 뺀다. */
+export function lateNexts(wl: Worklog, today: string): { entryId: string; idx: number; title: string; what: string; due: string }[] {
+  const open = new Set(wl.todos.filter((t) => !t.deleted && !t.doneOn && t.fromEntry).map((t) => `${t.fromEntry}#${t.fromIdx ?? 0}`));
+  const out: { entryId: string; idx: number; title: string; what: string; due: string }[] = [];
   for (const u of units(wl)) {
     const s = stateAt(u, today);
     if (s === "결과 확인" || s === "끝남") continue;
-    const n = latestNext(u, today);
-    if (n?.due && n.due < today && !open.has(n.id)) out.push({ entryId: n.id, title: u.title, what: n.what, due: n.due });
+    let last = null as (typeof u.entries)[number] | null;
+    for (const e of u.entries) if (e.date <= today && nextsOf(e.detail).length) last = e;
+    if (!last) continue;
+    for (const n of nextsOf(last.detail)) {
+      const k = n.idx ? `${last.id}#${n.idx}` : last.id;
+      if (u.nextDone?.[k] || !n.due || n.due >= today || open.has(`${last.id}#${n.idx}`)) continue;
+      out.push({ entryId: last.id, idx: n.idx, title: u.title, what: n.what.trim(), due: n.due });
+    }
   }
   return out;
+}
+
+/** 지난 다음 조치를 끝낼 할 일(제안서 2차 6-2 8번): 지운 할 일이 있으면 되살리고, 없으면 새로 올린다. 그 할 일을 끝내면 다음 조치도 끝난 것으로 센다. */
+export function reviveNextTodo(wl: Worklog, entryId: string, idx: number, now: string, mkId: () => string): { wl: Worklog; id: string | null } {
+  const e = wl.entries.find((x) => x.id === entryId && !x.deleted);
+  const n = e ? nextsOf(e.detail).find((x) => x.idx === idx) : undefined;
+  if (!e || !n) return { wl, id: null };
+  const same = (t: Todo) => t.fromEntry === entryId && (t.fromIdx ?? 0) === idx && !t.doneOn;
+  const old = wl.todos.find(same);
+  if (old) return { wl: old.deleted ? { ...wl, todos: wl.todos.map((t) => (t === old ? (({ deleted: _d, ...r }) => ({ ...r, updatedAt: now }))(t) : t)) } : wl, id: old.id };
+  const id = mkId();
+  const t: Todo = { id, kind: entryKind(e), title: n.what.trim() + (n.who?.trim() ? ` (${n.who.trim()})` : ""), ...(n.due ? { due: n.due } : {}), area: e.area, caseId: e.caseId, fromEntry: e.id, ...(idx ? { fromIdx: idx } : {}), createdAt: now, updatedAt: now };
+  return { wl: { ...wl, todos: [...wl.todos, t] }, id };
 }
 
 // ───────── 나-3 나중에 적음 ─────────

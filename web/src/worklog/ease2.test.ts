@@ -1,7 +1,7 @@
 // 제안서 2차 6-2 업무일지 작은 것 5~8(2026-12-11).
 import { describe, it, expect } from "vitest";
 import { editTodo } from "./todos";
-import { lateNexts, textSuggestions } from "./measures";
+import { lateNexts, reviveNextTodo, textSuggestions } from "./measures";
 import { emptyWorklog, type Worklog, type Entry } from "./model";
 
 const ent = (o: Partial<Entry>): Entry => ({ id: "e1", kind: "이슈", date: "2026-12-01", area: "기타", text: "거래처 확인", qty: [], caseId: null, createdAt: "", updatedAt: "", ...o } as Entry);
@@ -36,11 +36,24 @@ describe("기한 지난 사안 다음 조치를 오늘 할 일로(8번)", () => 
   const e = ent({ detail: { next: { what: "회신 받기", due: "2026-12-05" } } as never });
   it("열린 할 일이 없는 지난 다음 조치만", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [e] };
-    expect(lateNexts(wl, "2026-12-11")).toEqual([{ entryId: "e1", title: "거래처 확인", what: "회신 받기", due: "2026-12-05" }]);
+    expect(lateNexts(wl, "2026-12-11")).toEqual([{ entryId: "e1", idx: 0, title: "거래처 확인", what: "회신 받기", due: "2026-12-05" }]);
     expect(lateNexts(wl, "2026-12-05")).toEqual([]);
   });
   it("같은 일지에서 온 열린 할 일이 있으면 겹치지 않게 뺀다", () => {
     const wl: Worklog = { ...emptyWorklog(), entries: [e], todos: [{ id: "t", title: "회신 받기", fromEntry: "e1", due: "2026-12-05", createdAt: "", updatedAt: "" }] };
     expect(lateNexts(wl, "2026-12-11")).toEqual([]);
+  });
+  it("다음 조치 줄마다 본다(한 줄 할 일이 열려 있어도 다른 지난 줄은 올림)", () => {
+    const e2 = ent({ detail: { next: { what: "회신 받기", due: "2026-12-05" }, nextMore: [{ what: "결재", due: "2026-12-04" }] } as never });
+    const wl: Worklog = { ...emptyWorklog(), entries: [e2], todos: [{ id: "t", title: "회신 받기", fromEntry: "e1", due: "2026-12-05", createdAt: "", updatedAt: "" }] };
+    expect(lateNexts(wl, "2026-12-11").map((x) => [x.idx, x.what])).toEqual([[1, "결재"]]);
+  });
+  it("「완료 처리」는 지운 할 일을 되살리고, 그 할 일을 끝내면 목록에서 빠진다", () => {
+    const wl: Worklog = { ...emptyWorklog(), entries: [e], todos: [{ id: "t", title: "회신 받기", fromEntry: "e1", due: "2026-12-05", deleted: true, createdAt: "", updatedAt: "" }] };
+    const r = reviveNextTodo(wl, "e1", 0, "N", () => "new");
+    expect(r.id).toBe("t");
+    expect(r.wl.todos[0]!.deleted).toBeUndefined();
+    expect(lateNexts(r.wl, "2026-12-11")).toEqual([]);
+    expect(reviveNextTodo({ ...emptyWorklog(), entries: [e] }, "e1", 0, "N", () => "new").wl.todos[0]).toMatchObject({ id: "new", fromEntry: "e1", title: "회신 받기" });
   });
 });

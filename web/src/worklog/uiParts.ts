@@ -18,7 +18,7 @@ export function dueOf(k: string, t: string): string {
   const d = new Date(t + "T00:00:00Z"), dow = d.getUTCDay() || 7;   // 1=월 … 7=일
   const add = (n: number) => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10);
   if (k === "1") return nextBizDay(add(1));
-  if (k === "week") { if (dow > 5) return t; const f = prevBizDay(add(5 - dow)); return f < t ? t : f; }
+  if (k === "week") { if (dow > 5) return t; const f = prevBizDay(add(5 - dow)); return f < t ? nextBizDay(t) : f; }
   return prevBizDay(add(12 - dow));
 }
 /** 관련 프로젝트 고르기 칸(사용자 2026-12-04 「찾는 방식이 불편」): 한 칸에 치면 바로 아래에 맞는 프로젝트, 눌러 고름.
