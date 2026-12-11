@@ -2,7 +2,7 @@
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
 import type { Area, Routine, Todo, Worklog } from "./model";
 import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, type ImpactType } from "./model";
-import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggregate";
+import { addDays, aggregate, latestNext, periodOf, stateAt, units, type Unit } from "./aggregate";
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts } from "./todos";
@@ -232,6 +232,28 @@ export function wrapUp(wl: Worklog, weekStart: string, today: string) {
 export function askKindChange(wl: Worklog, e: { kind?: string; caseId?: string | null; detail?: { result?: string; impact?: unknown } }, todoId: string): boolean {
   if (e.kind !== "정기" || e.caseId || !(e.detail?.result?.trim() || e.detail?.impact)) return false;
   return !wl.todos.find((t) => t.id === todoId)?.fromRoutine;
+}
+
+/** 「무엇을 했나」 자동 완성 후보(제안서 2차 6-2 6번): 최근 일지 문구(새것부터, 겹침 없이 limit 개) + 반복 업무 이름. */
+export function textSuggestions(wl: Worklog, limit = 40): string[] {
+  const out: string[] = [], seen = new Set<string>();
+  const put = (t: string | undefined) => { const v = t?.trim(); if (v && !seen.has(v)) { seen.add(v); out.push(v); } };
+  [...wl.entries].filter((e) => !e.deleted).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).forEach((e) => { if (out.length < limit) put(e.text); });
+  for (const r of wl.routines ?? []) if (!r.deleted) put(r.title);
+  return out;
+}
+
+/** 기한 지난 사안·일지의 다음 조치 중 열린 할 일로 올라 있지 않은 것(할 일을 지웠거나 예전 일지 등) — 오늘 할 일에 올린다(제안서 2차 6-2 8번). */
+export function lateNexts(wl: Worklog, today: string): { entryId: string; title: string; what: string; due: string }[] {
+  const open = new Set(wl.todos.filter((t) => !t.deleted && !t.doneOn && t.fromEntry).map((t) => t.fromEntry!));
+  const out: { entryId: string; title: string; what: string; due: string }[] = [];
+  for (const u of units(wl)) {
+    const s = stateAt(u, today);
+    if (s === "결과 확인" || s === "끝남") continue;
+    const n = latestNext(u, today);
+    if (n?.due && n.due < today && !open.has(n.id)) out.push({ entryId: n.id, title: u.title, what: n.what, due: n.due });
+  }
+  return out;
 }
 
 // ───────── 나-3 나중에 적음 ─────────

@@ -93,7 +93,7 @@ document.getElementById("log-close")!.addEventListener("click", () => worklog.cl
 mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
 const summary = mountSummary(document.getElementById("summary")!);
-const today = mountToday(document.getElementById("today-list")!, (id) => worklog.finishTodo(id), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
+const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? worklog.continueFrom(id) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
   if (a.act === "seen") own.seen(a.key, a.sig ?? "");
   else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
   else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
@@ -165,7 +165,9 @@ function drawToday() {
   // 손익·프로젝트: 프로젝트 이익 차이의 원인을 묶음으로(계산서 미발행·장부에 원가 없음…). 손익·프로젝트 화면 판정 그대로.
   items.push(...gapTodos(m?.profitGap?.rows ?? [], t, invoiced));
   const wt = worklog.todos();
-  for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }] });
+  for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] });
+  // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
+  for (const n of worklog.lateNexts()) items.push({ id: `late:${n.entryId}`, kind: "일지", title: n.what, sub: `사안 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "이어서 적기", todo: n.entryId, todoHow: "cont" }] });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday);

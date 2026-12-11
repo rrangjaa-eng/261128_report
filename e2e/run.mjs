@@ -459,6 +459,34 @@ async function navChecks(page, log, vp) {
     if (await page.locator(`[data-efin="${id}"]`).count()) problems.push("완료 처리 뒤에도 단추가 남음");
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
+  // 제안서 2차 6-2 3·5번(2026-12-11): Esc 로 닫은 새 기록은 다시 열면 적던 그대로. 할 일 「고치기」로 제목·기한(다음 주 칩)을 바꾼다.
+  await step(`업무일지 · ${vp.name} · Esc 보관·할 일 고치기`, page, log, async (problems) => {
+    await go("#log");
+    await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    await page.locator("#log-drawer-body #wl-form [name=text]").fill("E2E 적다 만 글");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    const kept = await page.locator("#log-drawer-body #wl-form [name=text]").inputValue();
+    if (kept !== "E2E 적다 만 글") problems.push(`다시 연 글 「${kept}」`);
+    await page.locator("#log-close").click(); await page.waitForTimeout(200);
+    await go("#log/todo"); await page.waitForTimeout(300);
+    const ed = page.locator("[data-tedit]").first();
+    if (!(await ed.count())) { problems.push("할 일 「고치기」 단추 없음"); return; }
+    const id = await ed.getAttribute("data-tedit");
+    await ed.click(); await page.waitForTimeout(300);
+    const dlg = page.locator("dialog[open]");
+    await dlg.locator("[name=title]").fill("E2E 고친 할 일");
+    const nx = dlg.locator("[data-mv]").nth(1);
+    const want = await nx.count() ? await nx.getAttribute("data-mv") : null;
+    if (want !== null) await nx.click();
+    const before = log.worklogPosts.length;
+    await dlg.locator("button[value=ok]").click(); await page.waitForTimeout(500);
+    const body = log.worklogPosts.slice(before).pop() ?? "";
+    const t = (body ? JSON.parse(body).data?.todos ?? JSON.parse(body).todos ?? [] : []).find((x) => x.id === id);
+    if (t?.title !== "E2E 고친 할 일" || (want !== null && t?.due !== want)) problems.push(`고친 할 일 ${JSON.stringify(t)} (기한 ${want})`);
+  });
   // 오늘 작성분에서 하루 흐름(사용자 2026-12-08): 왼쪽 칸 작은 탭 「작성한 일지 | 하루 흐름」, 하루 흐름은 오늘 날짜 문서.
   await step(`업무일지 · ${vp.name} · 오늘 하루 흐름 탭`, page, log, async (problems) => {
     await go("#log/write"); await page.waitForTimeout(300);
