@@ -4,8 +4,9 @@
 import type { Backend } from "../localstore";
 import { emptyWorklog, readWorklog as readRaw, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
-/** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). */
-const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? migrateAreas(w) : null; };
+import { fixImportedTimes } from "./importFile";
+/** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). 2026 일괄 입력분 작성 시각도 바로잡는다(2026-12-11). */
+const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
 
 type Stamped = { id: string; updatedAt: string };
 function byId<T extends Stamped>(a: T[], b: T[]): T[] {
