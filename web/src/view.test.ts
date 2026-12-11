@@ -80,6 +80,10 @@ describe("자료 수집: 받을 때 추천 표(2026-12-08 시안)", () => {
     expect(h).toContain('data-collect-steps="journal,trial_balance"');
     expect(h).toContain('data-collect-steps="intranet_payments,intranet_payment_details"');
   });
+  it("올린 엑셀 줄에 자료별 한 줄(계산에 쓴 달)을 붙인다", () => {
+    const h = renderSources([sum("upload_journal", "2026-12-08T00:30:00Z")], Date.parse("2026-12-08T03:00:00Z"), { upload_journal: "계산에 씀: 2026년 11월" });
+    expect(h).toContain("계산에 씀: 2026년 11월");
+  });
   it("묶음 자료가 다 있고 오늘 받았으면 최신, 하나라도 없으면 받을 때", () => {
     const t = "2026-12-08T00:30:00Z", now = Date.parse("2026-12-08T03:00:00Z");
     const h = renderSources([sum("wehago_journal", t, 1234), sum("wehago_trial_balance", t, 66)], now);

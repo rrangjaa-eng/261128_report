@@ -1,0 +1,45 @@
+// 엑셀로 올린 분개장을 계산에 잇기(제안서 2차 5-2 3번, 사용자 카드 2026-12-11 「확장 자료가 더 오래됐을 때만」).
+import { describe, it, expect } from "vitest";
+import { journalWithExcel } from "./excelJournal";
+
+const ext = (at: string, rows: Record<string, unknown>[]) => ({ label: "분개장", parts: { p: { at, rows } } });
+const xl = (at: string, rows: Record<string, unknown>[]) => ({ label: "위하고 분개장(엑셀)", parts: { "a.xlsx": { at, rows } } });
+const E = (d: string, no: string, acct: string, dr: number, cr: number, more = {}) => ({ da_date: d, no_acct: no, cd_acctit: acct, nm_acctit: "x", mn_bungae1: dr, mn_bungae2: cr, ...more });
+
+describe("엑셀 분개장 잇기", () => {
+  it("엑셀이 확장보다 늦게 받은 것이면 엑셀에 든 달만 엑셀 줄로 바꾼다", () => {
+    const e = ext("2026-12-01T00:00:00Z", [E("20261015", "1", "81100", 100, 0), E("20261115", "2", "81100", 200, 0)]);
+    const x = xl("2026-12-05T00:00:00Z", [
+      { 전표일자: "2026-11-15", 전표번호: "2", Code: "81100", 계정과목: "복리후생비", 차변: "250", 대변: "", 거래처: "가상상사", Code_2: "000001", 적요: "점심" },
+      { 전표일자: "2026-11-20", 전표번호: "3", Code: "81100", 계정과목: "복리후생비", 차변: 50, 대변: "" },
+    ]);
+    const r = journalWithExcel(e, x);
+    expect(r.months).toEqual(["202611"]);
+    expect(r.rows.map((x) => [x.da_date, x.no_acct, x.mn_bungae1])).toEqual([["20261015", "1", 100], ["20261115", "2", "250"], ["20261120", "3", 50]]);
+    expect(r.rows[1]).toMatchObject({ cd_acctit: "81100", nm_acctit: "복리후생비", nm_trade: "가상상사", cd_trade: "000001", nm_remark: "점심" });
+  });
+  it("확장이 더 새것이면 엑셀은 쓰지 않는다", () => {
+    const e = ext("2026-12-06T00:00:00Z", [E("20261115", "2", "81100", 200, 0)]);
+    const r = journalWithExcel(e, xl("2026-12-05T00:00:00Z", [{ 전표일자: "2026-11-15", 전표번호: "2", Code: "81100", 계정과목: "x", 차변: 1, 대변: "" }]));
+    expect(r.months).toEqual([]);
+    expect(r.rows).toBe(e.parts.p.rows);
+  });
+  it("같은 전표·계정·금액의 확장 줄에서 프로젝트·부서를 이어받는다", () => {
+    const e = ext("2026-12-01T00:00:00Z", [E("20261115", "2", "81100", 200, 0, { nm_project: "[1][2] 행사", nm_dept: "[0002]기획1팀", sq_acttax2: "9" })]);
+    const r = journalWithExcel(e, xl("2026-12-05T00:00:00Z", [{ 일자: "2026-11-15", 전표번호: "00002", 계정코드: "81100", 계정과목: "x", 차변: "200", 대변: "", 거래처명: "가" }]));
+    expect(r.rows[0]).toMatchObject({ nm_project: "[1][2] 행사", nm_dept: "[0002]기획1팀", nm_trade: "가" });
+    expect(r.rows[0]!.sq_acttax2).toBeUndefined();
+  });
+  it("일자가 빈 이어지는 줄은 앞 줄 날짜를 쓰고, 확장 자료가 없어도 쓴다", () => {
+    const r = journalWithExcel(undefined, xl("2026-12-05T00:00:00Z", [
+      { 전표일자: "2026-11-15", 전표번호: "2", Code: "81100", 계정과목: "x", 차변: 1, 대변: "" },
+      { 전표일자: "", 전표번호: "2", Code: "10300", 계정과목: "y", 차변: "", 대변: 1 },
+    ]));
+    expect(r.rows.map((x) => x.da_date)).toEqual(["20261115", "20261115"]);
+  });
+  it("날짜를 못 읽는 엑셀 줄만 있으면 아무 달도 바꾸지 않는다", () => {
+    const e = ext("2026-12-01T00:00:00Z", [E("20261115", "2", "81100", 200, 0)]);
+    const r = journalWithExcel(e, xl("2026-12-05T00:00:00Z", [{ 전표일자: "모름", 전표번호: "2", Code: "1", 계정과목: "x", 차변: 1, 대변: "" }]));
+    expect(r.months).toEqual([]);
+  });
+});

@@ -11,6 +11,7 @@ import { dropTotalRows, listGaps } from "./listgaps";
 import { fixPaymentDates, type PayDateFix } from "./paydate";
 import { applyProjectLinks, type CheckFixes } from "./fixes";
 import { oldProjectRows } from "./oldintranet";
+import { journalWithExcel } from "./excelJournal";
 
 export interface CheckInputs {
   /** wehago_journal 의 모든 조각 줄(중복 제거 전). */
@@ -119,7 +120,9 @@ export function inputsFromCaptures(raw: Captures, fixes?: CheckFixes | null): Ch
   return r;
 }
 function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
-  const journalRows = allRows(c, "wehago_journal");
+  // 엑셀로 올린 분개장이 확장 것보다 늦게 받은 것이면 그 달만 엑셀 줄로(사용자 카드 2026-12-11, excelJournal.ts).
+  const xj = journalWithExcel(c.wehago_journal, c.upload_journal);
+  const journalRows = xj.months.length ? xj.rows : allRows(c, "wehago_journal");
 
   const op = latest(entries(c, "wehago_opening").filter(([k]) => k.split("&")[0] === "bsflist_01"));
   const opening = op ? { part: op[0], rows: op[1].rows } : null;
