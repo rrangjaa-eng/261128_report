@@ -15,6 +15,7 @@ import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { bindCandidates, completeTodoWith, dupOf, liveParts, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
 import { candidates, checkSpan, entryFromEvent } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
+import { importWorklog } from "./importFile";
 import { flowHtml } from "./flow";
 import { checkVoucher, getLedger, voucherKey } from "./ledger";
 import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater, askKindChange, lateNexts, reviveNextTodo, textSuggestions } from "./measures";
@@ -487,7 +488,29 @@ ${note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : ""}${sp
 ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() : writePart("past")}</div></div>`;
   }
 
-  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
+  function wideHead(sp: Part) { return `<div class="wl-wide-head no-print"><nav class="seg wl-parts" aria-label="업무일지">${SIDE.map(([k, l]) => `<a class="seg-btn" href="#log/${k}" aria-pressed="${k === sp}">${l}${tabSn(k)}</a>`).join("")}</nav><button type="button" class="tool-btn" data-act="import" title="업무일지 파일(JSON)의 새 일지만 더함, 있는 일지는 그대로">파일 가져오기</button><button type="button" class="tool-btn primary" data-act="write">+ 새로 작성</button></div>`; }
+
+  // 업무일지 파일 가져오기(2026-12-11): 고른 파일의 새 id만 더한다(importFile.ts). 넣기 전에 건수를 보이고 확인받는다.
+  function importDialog() {
+    const inp = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
+    inp.addEventListener("change", async () => {
+      const f = inp.files?.[0]; if (!f) return;
+      let raw: unknown;
+      try { raw = JSON.parse(await f.text()); } catch { note = "JSON 파일이 아닙니다."; render(); return; }
+      const r = importWorklog(wl, raw, today());
+      if (!r.ok) { note = `가져오지 않았습니다: ${r.why}`; render(); return; }
+      const badList = r.bad.slice(0, 10).map((b) => `<li>${esc(b.id)}: ${esc(b.why)}</li>`).join("");
+      dialog(`<h2>업무일지 파일 가져오기</h2><p>${esc(f.name)}</p>
+<ul><li>새 일지 <b>${nf(r.added.entries)}</b>건 · 사안 ${nf(r.added.cases)}건 · 할 일 ${nf(r.added.todos)}건을 더합니다.</li>
+<li>이미 있는 ${nf(r.skipped)}건은 건너뜁니다(지금 일지를 덮어쓰지 않음).</li>
+${r.nexts ? `<li>일지의 다음 할 일 ${nf(r.nexts)}줄이 「이어지는 일」의 할 일로 생깁니다.</li>` : ""}
+<li>저장 크기 ${(r.bytes / 1048576).toFixed(2)}MB / 5MB</li></ul>
+${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${nf(r.bad.length)}건</strong></p><ul class="meta">${badList}${r.bad.length > 10 ? `<li>…외 ${nf(r.bad.length - 10)}건</li>` : ""}</ul>` : ""}
+<div class="ed-btns"><button type="submit" value="cancel" class="tool-btn">취소</button><button type="submit" value="ok" class="tool-btn primary"${r.added.entries + r.added.cases + r.added.todos ? "" : " disabled"}>넣기</button></div>`,
+        async () => { const again = importWorklog(wl, raw, today()); if (again.ok) await commit(again.wl, `파일에서 일지 ${nf(again.added.entries)}건을 넣었습니다.`); });
+    });
+    inp.click();
+  }
 
   function setReport(r: Report) { wl = { ...wl, reports: wl.reports.some((x) => x.id === r.id) ? wl.reports.map((x) => (x.id === r.id ? r : x)) : [...wl.reports, r] }; rId = r.id; }
   function dialog(html: string, onOk: (f: HTMLFormElement, btn?: HTMLButtonElement | null) => void, _root: HTMLElement = el) {
@@ -628,6 +651,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
     } else if (ds.add) {
       const box = R.querySelector(ds.add === "qty" ? "#wl-qty" : ds.add === "met" ? "#wl-met" : "#wl-ev")!;
       box.insertAdjacentHTML("beforeend", ds.add === "qty" ? qtyRow() : ds.add === "met" ? mRow() : evRow());
+    } else if (ds.act === "import") { importDialog();
     } else if (ds.act === "write") { openDrawer(); 
     } else if (ds.act === "new") { editing = null; finishing = false; prefill = {}; if (R === dr) closeDrawer(); else render(); }
     else if (ds.wday) goWrite({ date: ds.wday });
