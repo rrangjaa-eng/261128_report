@@ -96,3 +96,14 @@ export function todoList(wl: Worklog, today: string) {
   return { open, overdue: open.filter((t) => t.due && t.due < today), soon: open.filter((t) => t.due && t.due >= today && t.due <= addDays(today, 3)), done };
 }
 const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+/** 할 일 고치기(제안서 2차 6-2 5번): 제목(빈 칸이면 그대로)·기한(빈 칸이면 기한 없음). 반복 업무에서 온 할 일은 기한이 약속한 날이라 바꾸지 않는다. */
+export function editTodo(wl: Worklog, id: string, a: { title?: string; due?: string }, now: string): Worklog {
+  return { ...wl, todos: wl.todos.map((t) => {
+    if (t.id !== id) return t;
+    const title = a.title?.trim() || t.title;
+    const { due: _old, ...rest } = t;
+    const due = t.fromRoutine ? t.due : a.due === undefined ? t.due : a.due || undefined;
+    return { ...rest, title, ...(due ? { due } : {}), updatedAt: now };
+  }) };
+}

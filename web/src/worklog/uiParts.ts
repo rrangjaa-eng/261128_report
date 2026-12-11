@@ -7,16 +7,19 @@ import { tidyList } from "./tidy";
 import { todoList } from "./todos";
 import { checkVoucher, getLedger } from "./ledger";
 import { routineLabel, wrapUp } from "./measures";
+import { nextBizDay, prevBizDay } from "./bizday";
 import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
 
 export const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 export const nf = (v: number) => v.toLocaleString("ko-KR");
-/** 기한 칩: 내일 · 이번 주(금요일, 지났으면 오늘) · 다음 주(금요일). */
+/** 기한 칩: 내일(쉬는 날이면 다음 영업일) · 이번 주(금요일, 공휴일이면 그 전 영업일, 지났으면 오늘) · 다음 주(금요일, 공휴일이면 그 전 영업일). 제안서 2차 6-2 4번. */
 export function dueOf(k: string, t: string): string {
   const d = new Date(t + "T00:00:00Z"), dow = d.getUTCDay() || 7;   // 1=월 … 7=일
   const add = (n: number) => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10);
-  return k === "1" ? add(1) : k === "week" ? (dow <= 5 ? add(5 - dow) : t) : add(12 - dow);
+  if (k === "1") return nextBizDay(add(1));
+  if (k === "week") { if (dow > 5) return t; const f = prevBizDay(add(5 - dow)); return f < t ? nextBizDay(t) : f; }
+  return prevBizDay(add(12 - dow));
 }
 /** 관련 프로젝트 고르기 칸(사용자 2026-12-04 「찾는 방식이 불편」): 한 칸에 치면 바로 아래에 맞는 프로젝트, 눌러 고름.
  *  저장되는 값은 숨은 칸(name=project)뿐이다. 최근 일지에 쓴 프로젝트는 칸 아래 한 줄로 바로 고른다. */
