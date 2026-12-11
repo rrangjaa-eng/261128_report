@@ -6,7 +6,7 @@ import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggre
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts } from "./todos";
-import { nextBizDay } from "./bizday";
+import { isOffDay, nextBizDay } from "./bizday";
 
 const seoulDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
 
@@ -219,13 +219,19 @@ export function moneyIn(wl: Worklog, start: string, end: string): { rows: MoneyR
 // ───────── 나-2 금요일 마무리 ─────────
 /** 주간 초안 전에 볼 것: 기록 없는 평일, 결과 안 적은 이슈·개선(이번 주 기록 있음), 기한 지난 할 일. */
 export function wrapUp(wl: Worklog, weekStart: string, today: string) {
-  const days = Array.from({ length: 5 }, (_, i) => addDays(weekStart, i)).filter((d) => d <= today);
+  const days = Array.from({ length: 5 }, (_, i) => addDays(weekStart, i)).filter((d) => d <= today && !isOffDay(d));   // 공휴일은 빠진 날이 아님(제안서 2차 6-2 4번)
   const live = wl.entries.filter((e) => !e.deleted);
   const empty = days.filter((d) => !live.some((e) => e.date === d));
   const p = aggregate(wl, "week", weekStart, addDays(weekStart, 6));
   const noResult = p.progressed.filter((u: Unit) => u.kind !== "정기");
   const overdue = wl.todos.filter((t) => !t.deleted && !t.doneOn && t.due && t.due < today);
   return { empty, noResult, overdue };
+}
+
+/** 정기 일지에 결과·성과 유형을 적었을 때 「구분을 바꿀까요?」를 물을지. 반복 업무에서 온 할 일을 끝낼 때는 묻지 않는다(정기가 맞음, 제안서 2차 6-2 1번). */
+export function askKindChange(wl: Worklog, e: { kind?: string; caseId?: string | null; detail?: { result?: string; impact?: unknown } }, todoId: string): boolean {
+  if (e.kind !== "정기" || e.caseId || !(e.detail?.result?.trim() || e.detail?.impact)) return false;
+  return !wl.todos.find((t) => t.id === todoId)?.fromRoutine;
 }
 
 // ───────── 나-3 나중에 적음 ─────────

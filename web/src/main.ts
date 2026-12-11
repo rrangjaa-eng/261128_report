@@ -191,7 +191,7 @@ function drawSummary(todo = todoCount) {
     req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) }, todo,
   });
 }
-addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(true); });   // Esc: 적던 글은 남김
 /** 화면 아래 한 줄 알림(잠깐 보이고 사라짐). */
 function toast(msg: string) {
   const t = document.getElementById("toast") ?? document.body.appendChild(Object.assign(document.createElement("p"), { id: "toast", className: "toast" }));

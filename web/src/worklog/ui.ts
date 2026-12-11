@@ -17,7 +17,7 @@ import { candidates, checkSpan, entryFromEvent } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { flowHtml } from "./flow";
 import { checkVoucher, getLedger, voucherKey } from "./ledger";
-import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater } from "./measures";
+import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater, askKindChange } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
 import { findProjects, recentProjects, type PickProject } from "./projpick";
@@ -38,7 +38,7 @@ const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul"
 
 export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; homeAlert(): string;
   /** 어느 화면에서든 일지 적기(서랍). 업무일지 기록 화면이면 그 칸으로 간다. */
-  openDrawer(): void; closeDrawer(): void; todayCount(): number;
+  openDrawer(): void; closeDrawer(keep?: boolean): void; todayCount(): number;
   /** 오늘 할 일 화면에 올릴 할 일(안 끝난 것)과 오늘 끝낸 수. */
   todos(): { open: Todo[]; doneToday: number };
   /** 할 일 끝내기: 서랍에 그 일을 채워 연다(저장하면 일지 하나 + 할 일 완료). */
@@ -65,7 +65,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
   let caseQ = "";
   let facts: FactsOf | null = null;
   const dr = opts.drawer?.body ?? null;
-  let drOpen = false, drNote = "";
+  let drOpen = false, drNote = "", drKept = false;   // drKept: Esc 로 닫아 적던 글을 서랍에 그대로 둠(제안서 2차 6-2 3번)
 
   const part = (): Part => { const s = location.hash.slice(1).split("/")[1] ?? ""; return (PARTS.map((p) => p[0]) as string[]).includes(s) ? (s as Part) : "write"; };
   const cases = () => wl.cases.filter((c) => !c.deleted);
@@ -517,9 +517,19 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
   }
   function openDrawer(pre: typeof prefill = {}, edit: string | null = null, fin = false) {
     if (!dr) { goWrite(pre); return; }
+    // Esc 로 닫았던 새 기록은 다시 열면 적던 그대로 보인다(다른 일지 고치기·할 일 끝내기로 열면 새로 그림).
+    if (drKept && !edit && !fin && !Object.keys(pre).length) { drKept = false; drOpen = true; opts.drawer!.show(true); setTimeout(() => dr.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); return; }
+    drKept = false;
     editing = edit; finishing = fin; prefill = pre; drNote = ""; drOpen = true; opts.drawer!.show(true); renderDrawer();
   }
-  function closeDrawer() { if (!dr || !drOpen) return; drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer(); }
+  /** keep: 새 기록에 적던 글이 있으면 지우지 않고 숨기기만 한다(Esc). */
+  function closeDrawer(keep = false) {
+    if (!dr || !drOpen) return;
+    drOpen = false; drNote = ""; opts.drawer!.show(false);
+    const f = dr.querySelector<HTMLFormElement>("#wl-form");
+    if (keep && !editing && !finishing && f && Array.from(f.elements).some((x) => (x instanceof HTMLInputElement || x instanceof HTMLTextAreaElement) && x.name && x.name !== "date" && !["hidden", "checkbox", "radio", "button", "submit"].includes(x.type) && x.value.trim() !== "" && x.value !== x.defaultValue)) { drKept = true; return; }
+    drKept = false; renderDrawer();
+  }
   function goWrite(pre: typeof prefill) { if (dr) { openDrawer(pre); return; } prefill = pre; editing = null; finishing = false; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
 
   // ───────── 누르기 ─────────
@@ -796,7 +806,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const tid = String(new FormData(f).get("todoId") ?? "");
       const save = async (entry: Entry) => {
         const was = editing, wasFin = finishing && !!was;
-        editing = null; finishing = false; prefill = {};
+        editing = null; finishing = false; prefill = more ? { date: entry.date } : {};   // 「하나 더」는 같은 날짜로(제안서 2차 6-2 2번)
         const u = units({ ...wl, entries: [...wl.entries.filter((e) => e.id !== entry.id), entry] }).find((x) => x.entries.some((e) => e.id === entry.id));
         const conf = u ? confirmedWith(wl, u.key) : [];
         const warn = conf.length ? ` 이 성과는 확정한 ${conf.map((c) => `${KIND_LABEL[c.kind]} ${periodLabel(c.kind, c.start, c.end)}`).join(", ")} 보고에 실려 있어 다른 기간에서 다시 세지 않습니다.` : "";
@@ -813,8 +823,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
         else if (more) setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0);
       };
       // 구분이 정기인데 결과·성과 유형을 적으면 이슈·개선으로 바꿀지 묻는다(자동으로 바꾸지 않음, 검토 결정 라-4).
-      const d0 = r.entry.detail;
-      if (r.entry.kind === "정기" && !r.entry.caseId && (d0?.result?.trim() || d0?.impact)) {
+      if (askKindChange(wl, r.entry, tid)) {
         dialog(`<h2>구분을 바꿀까요?</h2><p class="meta">구분이 「정기」면 결과·성과 유형을 적어도 성과로 세지 않습니다(운영 실적으로만 계산합니다).</p>
 <div class="ed-btns"><button value="ok" name="k" class="tool-btn primary" data-k="이슈">요청·이슈 대응으로 저장</button><button value="ok" class="tool-btn" data-k="개선">개선으로 저장</button><button value="ok" class="tool-btn" data-k="정기">정기 그대로 저장</button><button value="cancel" class="tool-btn">돌아가기</button></div>`, (_f, btn) => {
           const k = (btn?.dataset.k ?? "정기") as WorkKind;
