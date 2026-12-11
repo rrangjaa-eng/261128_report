@@ -208,6 +208,27 @@ describe("옛 자료로 최신본 덮지 않기", () => {
     expect(g.latest().extension.wehago_plan).toBeTruthy();
   });
 
+  it("옛 탭이 조각 하나만 새로 받아도, 나머지 조각은 최신본의 더 새 것을 남긴다", async () => {
+    const g = gcsWithBodies();
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-12-10T01:00:00Z") });
+    const j = (parts) => ({ wehago_journal: { label: "분개장", parts } });
+    await save(gz(backup({ extension: j({ a: { at: "2026-12-10T00:00:00Z", rows: [1] }, b: { at: "2026-12-10T00:00:00Z", rows: [2] } }) })));
+    // 다른 PC: a·b 는 어제 것, c 하나만 방금 받음
+    const r = await save(gz(backup({ extension: j({ a: { at: "2026-12-09T00:00:00Z", rows: [0] }, b: { at: "2026-12-09T00:00:00Z", rows: [0] }, c: { at: "2026-12-10T00:30:00Z", rows: [3] } }) })));
+    expect(r).toMatchObject({ saved: true, kept: ["wehago_journal"] });
+    const p = g.latest().extension.wehago_journal.parts;
+    expect([p.a.rows, p.b.rows, p.c.rows]).toEqual([[1], [2], [3]]);
+  });
+
+  it("보낸 쪽이 새로 모으며 뺀 조각은 다시 넣지 않는다", async () => {
+    const g = gcsWithBodies();
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-12-10T01:00:00Z") });
+    const j = (parts) => ({ wehago_journal: { label: "분개장", parts } });
+    await save(gz(backup({ extension: j({ a: { at: "2026-12-09T00:00:00Z", rows: [1] }, old: { at: "2026-12-09T00:00:00Z", rows: [9] } }) })));
+    await save(gz(backup({ extension: j({ a: { at: "2026-12-10T00:00:00Z", rows: [2] } }) })));
+    expect(Object.keys(g.latest().extension.wehago_journal.parts)).toEqual(["a"]);
+  });
+
   it("옛 자료만 보내고 정한 값도 같으면 다시 쓰지 않는다", async () => {
     const g = gcsWithBodies();
     const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-12-10T01:00:00Z") });

@@ -82,6 +82,57 @@ export function olderSources(curTimes, times) {
   return Object.entries(curTimes).filter(([k, at]) => !(k in times) || String(at) > String(times[k])).map(([k]) => k);
 }
 
+/** 자료마다 조각 이름·받은 시각의 짧은 지문. 최신본과 다르면 조각별로 견주어 합친다(조각 하나만 새로 받은 옛 탭 등). */
+export function sourceSigs(b) {
+  const out = {};
+  for (const side of ["extension", "uploads"]) {
+    for (const [src, s] of Object.entries(isObj(b[side]) ? b[side] : {})) {
+      const parts = Object.entries(isObj(s?.parts) ? s.parts : {}).map(([k, p]) => `${k}=${p?.at ?? ""}`).sort().join("\n");
+      out[`${side}/${src}`] = createHash("sha256").update(parts).digest("hex").slice(0, 12);
+    }
+  }
+  return out;
+}
+
+/** 지문이 달라 조각별로 견줄 자료가 있나(최신본에만 있는 자료 포함). 지문 없는 예전 최신본은 받은 시각으로 본다. */
+export function needMerge(cur, b) {
+  if (!cur) return false;
+  if (isObj(cur.srcSig)) { const sig = sourceSigs(b); return Object.entries(cur.srcSig).some(([k, v]) => sig[k] !== v); }
+  return olderSources(cur.srcAt, sourceTimes(b)).length > 0;
+}
+
+/** 같은 자료 둘을 조각별로 합친다: 최신본 조각이 더 늦게 받은 것이면 그것을, 보낸 쪽에 없는 조각은 보낸 쪽의 가장 늦은 시각보다 뒤에 받은 것만 남긴다(보낸 쪽이 일부러 뺀 조각은 다시 넣지 않게). */
+export function mergeSource(sent, latest) {
+  const sp = isObj(sent?.parts) ? sent.parts : {}, lp = isObj(latest?.parts) ? latest.parts : {};
+  const newest = Object.values(sp).map((p) => String(p?.at ?? "")).sort().at(-1) ?? "";
+  const parts = {};
+  let kept = 0;
+  for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !(k in lp))]) {
+    const a = sp[k], b = lp[k];
+    if (b && (!a ? String(b.at ?? "") > newest : String(b.at ?? "") > String(a.at ?? ""))) { parts[k] = b; kept++; }
+    else if (a) parts[k] = a;
+  }
+  return { source: { ...sent, parts }, kept };
+}
+
+/** 보낸 백업에 최신본을 조각별로 합친다. 최신본에만 있는 자료는 남긴다(그 자료를 아직 받지 않은 PC가 지우지 않게). 자료 순서는 최신본을 따른다(같은 내용이면 지문도 같게). */
+export function mergeLatest(sent, latest) {
+  const out = { ...sent }, kept = [];
+  for (const side of ["extension", "uploads"]) {
+    const S = isObj(sent[side]) ? sent[side] : {}, L = isObj(latest?.[side]) ? latest[side] : {};
+    const m = {};
+    for (const src of [...Object.keys(L), ...Object.keys(S).filter((k) => !(k in L))]) {
+      if (!(src in S)) { m[src] = L[src]; kept.push(src); continue; }
+      if (!(src in L)) { m[src] = S[src]; continue; }
+      const r = mergeSource(S[src], L[src]);
+      m[src] = r.source;
+      if (r.kept) kept.push(src);
+    }
+    out[side] = m;
+  }
+  return { backup: out, kept };
+}
+
 /** 압축 본문 → 확인된 백업. 아니면 {error}. */
 export function readBody(gz) {
   if (!Buffer.isBuffer(gz) || gz.length < 2 || gz[0] !== 0x1f || gz[1] !== 0x8b) return { error: "압축(gzip) 본문이 아닙니다" };
@@ -116,9 +167,10 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
     const m = (await r.json()).metadata ?? {};
     let sizes = null;
     try { sizes = m.editSizes ? JSON.parse(m.editSizes) : null; } catch { sizes = null; }
-    let srcAt = null;
+    let srcAt = null, srcSig = null;
     try { srcAt = m.srcAt ? JSON.parse(m.srcAt) : null; } catch { srcAt = null; }
-    return { sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null, srcAt };
+    try { srcSig = m.srcSig ? JSON.parse(m.srcSig) : null; } catch { srcSig = null; }
+    return { sha256: m.sha256 ?? null, dataSha256: m.dataSha256 ?? null, editSizes: sizes, hold: m.hold ?? null, srcAt, srcSig };
   }
 
   async function latestBody(auth) {
@@ -151,19 +203,16 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
       const cur = await current(auth);
       if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true };
       // 옛 자료를 가진 탭·PC의 저장(제안서 2차 5-2 2번): 최신본이 더 새로 받은 자료는 최신본 것을 남기고, 나머지(더 새 자료·본인이 정한 값)는 보낸 것을 쓴다.
-      const older = olderSources(cur?.srcAt, sourceTimes(read.backup));
       let kept = [];
-      if (older.length) {
-        const latest = await latestBody(auth);
-        const merged = { ...read.backup, extension: { ...read.backup.extension }, uploads: { ...read.backup.uploads } };
-        for (const k of older) {
-          const [side, src] = [k.slice(0, k.indexOf("/")), k.slice(k.indexOf("/") + 1)];
-          if (isObj(latest[side]) && latest[side][src]) { merged[side][src] = latest[side][src]; kept.push(src); }
+      if (needMerge(cur, read.backup)) {
+        const m = mergeLatest(read.backup, await latestBody(auth));
+        kept = m.kept;
+        if (kept.length) {
+          read.backup = m.backup;
+          gz = gzipSync(Buffer.from(JSON.stringify(m.backup)));
+          sha256 = fingerprint(m.backup);
+          if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true, kept };
         }
-        read.backup = merged;
-        gz = gzipSync(Buffer.from(JSON.stringify(merged)));
-        sha256 = fingerprint(merged);
-        if (cur?.sha256 === sha256) return { status: 200, saved: false, same: true, kept };
       }
       const dataSha256 = dataFingerprint(read.backup);
       // 모은 자료가 그대로면 그날 「정한 값」 기록 하나에 덮어쓴다. 자료 지문이 없는 예전 최신본 뒤에는 한 번 새 기록을 남긴다.
@@ -174,7 +223,7 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
       const day = editsName(now());
       const hold = sameData && (cur.hold === day || shrank(cur.editSizes, sizes));
       const name = sameData && !hold ? day : historyName(now());
-      const meta = { sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), srcAt: JSON.stringify(sourceTimes(read.backup)), ...(hold ? { hold: day } : {}) };
+      const meta = { sha256, dataSha256, madeAt: read.backup.madeAt, editSizes: JSON.stringify(sizes), srcAt: JSON.stringify(sourceTimes(read.backup)), srcSig: JSON.stringify(sourceSigs(read.backup)), ...(hold ? { hold: day } : {}) };
       await put(auth, name, gz, meta);      // 기록 먼저, 그다음 최신
       await put(auth, LATEST, gz, meta);
       if (onSaved) await onSaved(name, read.backup);

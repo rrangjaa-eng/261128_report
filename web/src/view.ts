@@ -101,7 +101,7 @@ export interface RunStatus { running: boolean; stopping?: boolean; finishedAt: s
 export function stopNote(steps: RunStep[]): string {
   const stopped = steps.filter((s) => s.state === "멈춤").length;
   if (!stopped) return "";
-  const done = steps.filter((s) => s.state === "끝").length;
+  const done = steps.filter((s) => s.state === "끝" || s.state === "일부 못 함").length;
   return `수집을 멈췄습니다. ${done ? `끝난 ${done}단계는 새 자료로 바꿨고, ` : ""}나머지 ${stopped}단계는 예전 자료 그대로입니다.`;
 }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { makeLiveSync } from "./liveSync";
 
-// 제안서 2차 5-2 1번(2026-12-11): 확장 자료가 바뀌면(다른 탭 수집·평소 조회·수집 도중 단계) 열린 화면이 저절로 다시 계산된다.
+// 제안서 2차 5-2 1번(2026-12-11): 확장 자료가 바뀌면(다른 탭 수집·평소 조회, 수집 중에는 끝난 뒤 한 번) 열린 화면이 저절로 다시 계산된다.
 describe("확장 자료 바뀜 따라가기", () => {
   it("번호가 바뀐 때만 다시 계산하고, 첫 번호는 기준으로만 둔다", async () => {
     let rev = 1;
@@ -45,5 +45,17 @@ describe("확장 자료 바뀜 따라가기", () => {
     release(); await first;
     await s.check();
     expect(onChange).toHaveBeenCalledTimes(2);
+  });
+  it("수집 중에는 미뤘다가 끝난 뒤 한 번만 다시 계산한다", async () => {
+    let rev = 1, running = true;
+    const onChange = vi.fn(async () => {});
+    const s = makeLiveSync({ askRev: async () => rev, onChange, visible: () => true, hold: async () => running });
+    await s.prime();
+    rev = 2; await s.check();
+    rev = 3; await s.check();
+    expect(onChange).not.toHaveBeenCalled();
+    running = false;
+    await s.check(); await s.check();
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });

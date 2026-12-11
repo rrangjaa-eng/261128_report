@@ -622,7 +622,7 @@ export function makeCollector({ replaceSources: save }) {
           const where = await fresh(), prev = oldDetails[q];
           failed.push(q);
           parts[q] = prev ? { at: prev.at, rows: prev.rows || [], info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
-          if (prev) kept++;
+          if (prev?.rows?.length) kept++;
         }
         s.note = `${i + 1} / ${queries.length}건${failed.length ? ` · 못 읽음 ${failed.length}` : ""}`;
       }

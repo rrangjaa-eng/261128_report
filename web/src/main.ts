@@ -482,6 +482,12 @@ function integrityOf(all: Captures, fixes: ReturnType<typeof own.fixes>): Integr
   catch (e) { return { error: String((e as Error).message ?? e) }; }
 }
 
+/** 글을 적는 칸인가(체크 칸·단추·고르기 칸은 아님). */
+function typing(el: Element | null): boolean {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"].includes(el.type);
+}
+
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
 async function watchRun() {
   const btn = $("collect") as HTMLButtonElement;
@@ -501,7 +507,7 @@ async function watchRun() {
     stop.textContent = r.value.stopping ? "멈추는 중…" : "수집 중단";
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
-      if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
+      if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length })]);
       await showOverview();
       if (sawRunning && stopNote(r.value.steps)) $("status").textContent = stopNote(r.value.steps);
       // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
@@ -664,8 +670,10 @@ async function start() {
   const live = makeLiveSync({
     askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },
     onChange: () => showOverview(),
-    // 글을 적는 중(입력 칸에 커서·창이 열림)에는 미뤘다가 나온 뒤 다시 본다(적던 글이 다시 그려져 지워지지 않게).
-    visible: () => document.visibilityState === "visible" && !document.querySelector("dialog[open]") && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLSelectElement),
+    // 글을 적는 중(글자 칸에 커서·창이 열림)에는 미뤘다가 나온 뒤 다시 본다(적던 글이 다시 그려져 지워지지 않게). 체크 칸·고르기는 적는 중으로 보지 않는다.
+    visible: () => document.visibilityState === "visible" && !document.querySelector("dialog[open]") && !typing(document.activeElement),
+    // 어느 탭에서든 수집 중이면 끝날 때까지 미룬다(단계마다 버킷에 반쯤 모은 자료를 올리지 않게).
+    hold: async () => { const r = await ask<RunStatus & { ok: boolean }>({ type: "status" }); return !!(r.ok && r.value?.running); },
   });
   await live.prime();
   if (!(await showOverview())) return;
