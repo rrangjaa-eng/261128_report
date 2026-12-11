@@ -50,12 +50,14 @@ const bad = (x: number) => !Number.isFinite(x);
 const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap((p: any) => p.rows as any[]);
 
-const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut });
-  if (!own) return null;
-const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, focus: "month" })!;
   // 결산 화면은 사이트처럼 저장된 결산 답(settings["closing-answers"])을 넣어 만든다. 없으면 빈 답.
-  const closingM = buildClosing(all, (opts.closingAnswers && typeof opts.closingAnswers === "object" ? opts.closingAnswers : {}) as any, T, { fixes });
+  // 사이트처럼 결산 모델을 먼저 만들어 올해 전망(outlook)을 대표 보고에 넘긴다(main.ts mountOwn 과 같음).
+  const closingM = buildClosing(all, (opts.closingAnswers && typeof opts.closingAnswers === "object" ? opts.closingAnswers : {}) as any, T, { fixes, teamTargets: targets ? { [Y]: targets } : null });
   if (!closingM) return null;
+const outlook = closingM.outlook;
+const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook });
+  if (!own) return null;
+const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook, focus: "month" })!;
 const m = own.model, mm = mon.model;
 const inp = inputsFromCaptures(all, fixes);
 const integ = runIntegrity(inp, T);

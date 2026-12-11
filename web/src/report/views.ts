@@ -37,11 +37,19 @@ const LEVEL_ORDER = { 주의: 0, 확인: 1, 참고: 2 } as const;
 function teamSection(m: ReportModel): string {
   const hasT = m.teams.some((t) => t.targetYear);
   const goalOf = (t: ReportModel["teams"][number]) => t.targetYear;
-  const head = ["팀", "당월 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 비용|n", "올해 이익|n"];
+  // 수익률 달성(사용자 2026-12-11): 목표 수익률을 넣은 팀이 있으면 목표·지금(팀 총이익률)·연말 예상(보통, 올해 전망)·달성.
+  const hasR = m.teams.some((t) => t.targetRate != null);
+  const yo = (t: ReportModel["teams"][number]) => m.outlook?.teams.find((x) => x.id === t.id)?.rate ?? null;
+  const hasY = hasR && m.teams.some((t) => yo(t) != null);
+  const nowRate = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id)?.ytd; return d?.revenue ? ((d.revenue - d.cost - (d.sgaProject ?? 0)) / d.revenue) * 100 : null; };
+  const gapTxt = (r: number | null, g: number | null) => (r == null || g == null ? "–" : r >= g ? `+${(r - g).toFixed(1)}% 달성` : `<b>${(r - g).toFixed(1).replace("-", "−")}% 미달</b>`);
+  const pc1 = (r: number | null) => (r == null ? "–" : `${r.toFixed(1)}%`);
+  const rateCells = (t: ReportModel["teams"][number]) => !hasR ? "" : `<td class="n">${pc1(t.targetRate ?? null)}</td><td class="n">${pc1(nowRate(t))}<span class="sub">${gapTxt(nowRate(t), t.targetRate ?? null)}</span></td>${hasY ? `<td class="n">${pc1(yo(t))}</td><td class="n">${gapTxt(yo(t), t.targetRate ?? null)}</td>` : ""}`;
+  const head = ["팀", "당월 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 비용|n", "올해 이익|n", ...(hasR ? ["목표 수익률|n", "지금 수익률|n", ...(hasY ? ["연말 예상 수익률(보통)|n", "연말 달성|n"] : [])] : [])];
   // 올해 비용 = 같은 부서 손익(deptPL)의 원가 + 판관비 → 매출 − 비용 = 이익.
   const costYtd = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id); return d ? d.ytd.cost + d.ytd.sga : null; };
   const body = m.teams.map((t) =>
-    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}</td><td class="n">${won(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${won(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${ratio(t.actualYtd, t.targetYear)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td></tr>`);
+    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}</td><td class="n">${won(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${won(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${ratio(t.actualYtd, t.targetYear)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td>${rateCells(t)}</tr>`);
   const d = m.deptPL ?? [];
   const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
   const gp = (x: { revenue: number; cost: number; sgaProject?: number }) => x.revenue - x.cost - (x.sgaProject ?? 0);
