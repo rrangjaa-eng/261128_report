@@ -408,7 +408,7 @@ const recalc = makeRecalc([
   { name: "지급", run: ({ all }) => transfer.show(all) },
   { name: "업무일지", run: ({ all, fixes }) => {
     try {
-      const inp = inputsFromCaptures(all, fixes), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+      const inp = inputsFromCaptures(all, fixes), at = journalWithExcel(all.wehago_journal, all.upload_journal).at;   // 엑셀로 바꾼 달이 있으면 그 파일 시각
       const lg = inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null;
       // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해 분개장만(중복 뺀 줄).
       if (lg) lg.nonOp = nonOpFrom(normalizeJournal(inp.journalRows).lines);
