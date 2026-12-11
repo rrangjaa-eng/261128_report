@@ -17,6 +17,7 @@ import { mountReport, renderReportList } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
+import { makeLiveSync } from "./liveSync";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
@@ -444,8 +445,10 @@ const recalc = makeRecalc([
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", fails ? `${fails}개` : "", `어긋난 점검 ${fails}개`);
-    const stale = !!hf.lastAt && isStale(hf.lastAt);
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (hf.lastAt ? `${whenKo(hf.lastAt)} 수집${agoKo(hf.lastAt)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함"), hf.lastAt ? `자료 기준 <b>${whenKo(hf.lastAt)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">분개장·자금계획·지급요청서</span>` : "", stale);
+    // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
+    const at = hf.coreAt, stale = !!at && isStale(at);
+    const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? `${whenKo(at)} 수집${agoKo(at)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함"), at ? `자료 기준 <b>${whenKo(at)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>` : "", stale);
   } },
 ], () => ({ all: lastAll, fixes: own.fixes() }));
 
@@ -479,6 +482,12 @@ function integrityOf(all: Captures, fixes: ReturnType<typeof own.fixes>): Integr
   catch (e) { return { error: String((e as Error).message ?? e) }; }
 }
 
+/** 글을 적는 칸인가(체크 칸·단추·고르기 칸은 아님). */
+function typing(el: Element | null): boolean {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"].includes(el.type);
+}
+
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
 async function watchRun() {
   const btn = $("collect") as HTMLButtonElement;
@@ -487,7 +496,7 @@ async function watchRun() {
     const r = await ask<RunStatus & { ok: boolean }>({ type: "status" });
     if (!r.ok || !r.value?.ok) { btn.disabled = false; ($("collect-stop") as HTMLButtonElement).hidden = true; syncSrcButtons(); return; }
     // 모으는 동안은 모든 단계, 끝나면 못 한 단계만 남긴다(나머지는 '모은 자료' 표에 있음).
-    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "멈춤") });
+    $("run").innerHTML = renderRun(r.value.running ? r.value : { ...r.value, steps: r.value.steps.filter((s) => s.state === "못 함" || s.state === "일부 못 함" || s.state === "멈춤") });
     btn.disabled = r.value.running;
     syncSrcButtons();
     btn.textContent = r.value.running ? "수집 중…" : "자료 수집";
@@ -498,7 +507,7 @@ async function watchRun() {
     stop.textContent = r.value.stopping ? "멈추는 중…" : "수집 중단";
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
-      if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝").length })]);
+      if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length })]);
       await showOverview();
       if (sawRunning && stopNote(r.value.steps)) $("status").textContent = stopNote(r.value.steps);
       // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
@@ -657,7 +666,18 @@ async function start() {
     $("status").closest(".page-head")!.after(note);
   }
   $("status").textContent = "오류 있는 것부터 보입니다"; $("collect").title = "위하고·인트라넷에 로그인해 둔 뒤 누르세요.";
+  // 확장 자료가 바뀌면(다른 탭 수집·평소 조회·수집 도중 단계) 새로고침 없이 다시 계산한다(제안서 2차 5-2 1번, 확장 0.11.14부터).
+  const live = makeLiveSync({
+    askRev: async () => { const r = await ask<{ ok: boolean; rev?: number }>({ type: "rev" }); return r.ok && r.value?.ok && typeof r.value.rev === "number" ? r.value.rev : null; },
+    onChange: () => showOverview(),
+    // 글을 적는 중(글자 칸에 커서·창이 열림)에는 미뤘다가 나온 뒤 다시 본다(적던 글이 다시 그려져 지워지지 않게). 체크 칸·고르기는 적는 중으로 보지 않는다.
+    visible: () => document.visibilityState === "visible" && !document.querySelector("dialog[open]") && !typing(document.activeElement),
+    // 어느 탭에서든 수집 중이면 끝날 때까지 미룬다(단계마다 버킷에 반쯤 모은 자료를 올리지 않게).
+    hold: async () => { const r = await ask<RunStatus & { ok: boolean }>({ type: "status" }); return !!(r.ok && r.value?.running); },
+  });
+  await live.prime();
   if (!(await showOverview())) return;
+  live.start();
   $("collect").addEventListener("click", () => { void collect(); });
   $("collect-stop").addEventListener("click", () => {
     const b = $("collect-stop") as HTMLButtonElement;

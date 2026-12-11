@@ -772,7 +772,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   if (c.intranet_payment_details) checks.push(noDetail.length
     ? { status: "fail", title: "지급 요청 상세 · 화면에 보이는 요청", detail: `${shownReq.length}건 중 ${noDetail.length}건은 상세(프로젝트·품목·세부)가 없습니다. 「지금 모으기」로 상세를 다시 받으세요.`, rows: noDetail.map((q) => ({ 번호: q.id, 거래처: q.client, 날짜: q.date, "금액(원)": q.amount, _collect: 1, ...seenCols(seenLabels, `nodetail:${q.id}`, q.amount, `상세 없는 지급 요청 ${q.id}`) })) }
     : { status: "ok", title: "지급 요청 상세 · 화면에 보이는 요청", detail: `${shownReq.length}건 모두 상세가 있습니다.` });
-  // 지급 요청 상세: 확장 0.7.3 은 못 읽은 건을 빈 조각(info.못읽음)으로 남긴다. 그 건은 품목·세부가 비어 보인다.
+  // 지급 요청 상세: 확장 0.7.3 은 못 읽은 건을 조각(info.못읽음)으로 남긴다. 0.11.14부터는 예전에 읽은 상세가 있으면 그 줄을 그대로 두고, 없으면 빈 조각이다.
   // 요청서 열쇠(인트라넷 주소 뒷부분 pro_num=…&quo_num=…)를 화면에는 업무 말로(열쇠는 그대로 확인함에 씀).
   const reqDocName = (k: string) => { const q = new URLSearchParams(k), pro = q.get("pro_num"), quo = q.get("quo_num"); return pro ? `프로젝트 ${pro}번${quo ? ` · 견적 ${quo.split(",").join("·")}번` : ""}` : k; };
   const unread = Object.entries(c.intranet_payment_details?.parts ?? {}).filter(([, p]) => p.info?.못읽음).map(([k]) => k);
