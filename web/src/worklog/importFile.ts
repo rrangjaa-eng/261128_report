@@ -52,15 +52,28 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
 
 // 2026 메일·드라이브 일괄 입력분(id imp26-)은 파일이 작성 시각을 모두 2026-12-11T12:00Z(한국 21:00)로 넣었다.
 // 그래서 오늘 하루 흐름에 905건이 21:00로 몰리고 1~11월 일지가 모두 「나중에 적음」이 됨(사용자 2026-12-11 「한국시간 맞아?」).
-// 읽을 때 그 값만 일한 날 오전 9시(한국)로 바꾼다. 사안은 그 사안 일지 중 가장 이른 날. 고친 시각(updatedAt)은 그대로.
+// 읽을 때 그 값만 일한 날 오전 9시(한국)로 바꾼다(카드 선택). 사안은 그 사안 일지 중 가장 이른 날. 고친 시각(updatedAt)은 그대로.
+// 또 사용자 지시(2026-12-11 「파일 업로드로 한 건은 전부 완료처리」): 아직 손대지 않은(updatedAt 이 그 값 그대로인) 것만
+// 결과 없이 「종료」 — 일지는 그날(목록의 「완료 처리」가 일지 endedOn 만 보므로 사안 일지도), 사안은 그 사안 마지막 일지 날. 확인된 결과가 없으니 성과로 세지 않는다.
+// 사용자가 「다시 열기」 등으로 고치면 updatedAt 이 바뀌어 다시 닫지 않는다.
 const IMP26_BAD_AT = "2026-12-11T12:00:00.000Z";
 const IMP26_HOUR_UTC = "T00:00:00.000Z";   // 한국 09:00
+const imp = (id: string) => id.startsWith("imp26-");
 export function fixImportedTimes(wl: Worklog): Worklog {
-  const bad = (x: { id: string; createdAt: string }) => x.id.startsWith("imp26-") && x.createdAt === IMP26_BAD_AT;
-  if (!wl.entries.some(bad) && !wl.cases.some(bad)) return wl;
-  const first = new Map<string, string>();
-  for (const e of wl.entries) if (e.id.startsWith("imp26-") && e.caseId && (!first.has(e.caseId) || e.date < first.get(e.caseId)!)) first.set(e.caseId, e.date);
+  const badAt = (x: { id: string; createdAt: string }) => imp(x.id) && x.createdAt === IMP26_BAD_AT;
+  const untouched = (x: { id: string; updatedAt: string }) => imp(x.id) && x.updatedAt === IMP26_BAD_AT;
+  const openE = (e: Entry) => untouched(e) && !e.endedOn && !e.detail?.result?.trim();
+  const openC = (c: Case) => untouched(c) && !c.endedOn;
+  if (!wl.entries.some((e) => badAt(e) || openE(e)) && !wl.cases.some((c) => (badAt(c) || openC(c)))) return wl;
+  const first = new Map<string, string>(), last = new Map<string, string>();
+  for (const e of wl.entries) if (imp(e.id) && e.caseId && !e.deleted) {
+    if (!first.has(e.caseId) || e.date < first.get(e.caseId)!) first.set(e.caseId, e.date);
+    if (!last.has(e.caseId) || e.date > last.get(e.caseId)!) last.set(e.caseId, e.date);
+  }
   return { ...wl,
-    entries: wl.entries.map((e) => (bad(e) ? { ...e, createdAt: e.date + IMP26_HOUR_UTC } : e)),
-    cases: wl.cases.map((c) => (bad(c) && first.has(c.id) ? { ...c, createdAt: first.get(c.id)! + IMP26_HOUR_UTC } : c)) };
+    entries: wl.entries.map((e) => (badAt(e) || openE(e) ? { ...e, ...(badAt(e) ? { createdAt: e.date + IMP26_HOUR_UTC } : {}), ...(openE(e) ? { endedOn: e.date } : {}) } : e)),
+    cases: wl.cases.map((c) => {
+      const t = badAt(c) && first.has(c.id), end = openC(c) && last.has(c.id);
+      return t || end ? { ...c, ...(t ? { createdAt: first.get(c.id)! + IMP26_HOUR_UTC } : {}), ...(end ? { endedOn: last.get(c.id)! } : {}) } : c;
+    }) };
 }

@@ -88,3 +88,18 @@ describe("2026 일괄 입력분 작성 시각 바로잡기(테스트 자료)", (
     expect(fixImportedTimes(r)).toBe(r);   // 두 번째는 바꿀 것 없음
   });
 });
+
+describe("2026 일괄 입력분 종료 처리(테스트 자료)", () => {
+  const BAD = "2026-12-11T12:00:00.000Z";
+  it("손대지 않은 imp26- 일지는 그날 종료(사안 일지도), 사안은 마지막 일지 날 종료. 결과가 있거나 사용자가 고친 것은 그대로", () => {
+    const wl: Worklog = { ...emptyWorklog(),
+      entries: [e("imp26-a", { date: "2026-03-02", createdAt: BAD, updatedAt: BAD }), e("imp26-b", { date: "2026-02-10", caseId: "imp26-c", createdAt: BAD, updatedAt: BAD }),
+        e("imp26-d", { date: "2026-05-01", caseId: "imp26-c", createdAt: BAD, updatedAt: BAD }),
+        e("imp26-r", { createdAt: BAD, updatedAt: "2026-12-11T04:00:00.000Z" }), e("imp26-s", { createdAt: BAD, updatedAt: BAD, detail: { result: "됨" } }), e("mine", { createdAt: BAD, updatedAt: BAD })],
+      cases: [{ ...c("imp26-c"), createdAt: BAD, updatedAt: BAD }] };
+    const r = fixImportedTimes(wl);
+    expect(r.entries.map((x) => x.endedOn ?? null)).toEqual(["2026-03-02", "2026-02-10", "2026-05-01", null, null, null]);
+    expect(r.cases[0]!.endedOn).toBe("2026-05-01");
+    expect(fixImportedTimes(r).entries).toEqual(r.entries);
+  });
+});
