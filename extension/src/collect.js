@@ -267,6 +267,7 @@ export function makeCollector({ replaceSources: save }) {
     const now = new Date();
     const parts = {};
     const bits = [];
+    const old = ((await chrome.storage.local.get("captures")).captures || {})[def.source]?.parts || {};
     for (const year of hrYears(now, id)) {
       const url = year === now.getFullYear() ? yearScreenUrl(src.url, def.code, year, "humanresource") : smartaScreenUrl(src.url, def.code, year, "humanresource");
       if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
@@ -283,7 +284,15 @@ export function makeCollector({ replaceSources: save }) {
         closeTab(tab.id);
       }
       // 작년 자료를 못 받아도 올해 자료는 그대로 둔다(0.9.11: 급여는 늘 작년도 받는데, 작년 화면이 안 열리는 회사도 있다).
-      const fail = (msg) => { if (year === now.getFullYear()) throw new Error(msg); bits.push(`${year}년 못 받음(${msg})`); return true; };
+      // 작년 것만 못 받으면 예전에 받은 작년 조각을 그대로 두고 단계는 「일부 못 함」(제안서 2차 5-2 5번, 2026-12-11: 예전엔 작년 자료가 없어졌음).
+      const fail = (msg) => {
+        if (year === now.getFullYear()) throw new Error(msg);
+        const prev = old[`year=${year}`];
+        if (prev) parts[`year=${year}`] = { at: prev.at, rows: prev.rows || [], info: prev.info };
+        s.partial = (s.partial || 0) + 1;
+        bits.push(`${year}년 못 받음(${msg})${prev ? " · 예전 것 그대로" : ""}`);
+        return true;
+      };
       if (!got.length) { if (fail(`${year}년: ${r?.error || "자료 응답이 오지 않았습니다"}`)) continue; }
       if (r?.year && r.year !== String(year)) { if (fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`)) continue; }
       const m = got.at(-1);   // 마지막 조회(조건을 고른 뒤 누른 것)
@@ -588,6 +597,8 @@ export function makeCollector({ replaceSources: save }) {
     let tab = await openTab({ url: "about:blank", active: false });
     const parts = {};
     const failed = [];
+    const oldDetails = all.intranet_payment_details?.parts || {};
+    let kept = 0;
     const open = async (q) => {
       const wait = waitCaptured(tab.id, (m) => m.source === "intranet_payment_details" && m.key === q, 30000);
       await chrome.tabs.update(tab.id, { url: `https://intranet.plant8.co.kr/preview/paymentwrite?${q}` });
@@ -606,12 +617,19 @@ export function makeCollector({ replaceSources: save }) {
         let got = await open(q);
         if (!got) { await fresh(); got = await open(q); }
         if (got) parts[q] = got.at(-1).rows;
-        else { const where = await fresh(); failed.push(q); parts[q] = { rows: [], info: { 못읽음: 1, 열린주소: where } }; }
+        else {
+          // 못 읽은 건: 예전에 읽은 상세가 있으면 지우지 않고 그대로 둔다(못읽음 표시는 남김, 제안서 2차 5-2 5번).
+          const where = await fresh(), prev = oldDetails[q];
+          failed.push(q);
+          parts[q] = prev ? { at: prev.at, rows: prev.rows || [], info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
+          if (prev) kept++;
+        }
         s.note = `${i + 1} / ${queries.length}건${failed.length ? ` · 못 읽음 ${failed.length}` : ""}`;
       }
       if (queries.length && failed.length === queries.length) throw new Error(`상세 ${queries.length}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음) · 예전 자료는 그대로 둠`);
       await replaceSources({ intranet_payment_details: parts });
-      s.note = `${(queries.length - failed.length).toLocaleString("ko-KR")}건(지급요청일 90일 전부터)${failed.length ? ` · 못 읽은 ${failed.length}건: ${failed.join(", ")}` : ""}`;
+      if (failed.length) s.partial = failed.length;
+      s.note = `${(queries.length - failed.length).toLocaleString("ko-KR")}건(지급요청일 90일 전부터)${failed.length ? ` · 못 읽은 ${failed.length}건${kept ? `(${kept}건은 예전 상세 그대로)` : ""}: ${failed.join(", ")}` : ""}`;
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});
     }
@@ -665,7 +683,7 @@ export function makeCollector({ replaceSources: save }) {
       if (stopped()) { s.state = "멈춤"; s.note = "받던 중 멈춤 · 예전 자료 그대로"; continue; }
       try { for (const w of writes) await save(w); } catch (e) { err ??= e; }
       if (err) { s.state = "못 함"; s.note = String(err.message || err) + " · 예전 자료는 그대로 둠"; }
-      else s.state = "끝";
+      else s.state = s.partial ? "일부 못 함" : "끝";   // 일부만 못 받음: 받은 것은 새 자료, 못 받은 것은 예전 자료 그대로(제안서 2차 5-2 5번)
     }
     } finally {
       clearInterval(beat);
@@ -684,6 +702,7 @@ export function makeCollector({ replaceSources: save }) {
     /** 카드 화면이 한 일을 적는 즉시 받는다(0.11.13): 작업 화면이 떠나 응답이 끊겨도 진단에 남는다. */
     cardStep: (tabId, t) => { const f = stepNotes.get(tabId); if (f) f(String(t).slice(0, 1600)); },
     paymentDetails,   // 시험용(단계 하나만 돌려 봄)
+    hr,               // 시험용
     closing,          // 시험용
     isCollectTab: (id) => collectTabs.has(id),
     status: () => status,

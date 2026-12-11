@@ -55,3 +55,26 @@ describe("지급 요청 상세 모으기", () => {
     expect(saved).toHaveLength(0);
   });
 });
+
+// 제안서 2차 5-2 5번(2026-12-11): 못 읽은 건에 예전 상세가 있으면 지우지 않고 그대로 두고(못읽음 표시), 단계는 「일부 못 함」.
+describe("지급 요청 상세 · 일부 못 읽음", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => { vi.useRealTimers(); delete globalThis.chrome; });
+
+  it("못 읽은 건의 예전 상세는 그대로 두고 일부 못 함 수를 남긴다", async () => {
+    const { col, saved } = setup([row(1, 10), row(349, 4306)], [q(349, 4306)]);
+    const old = { at: "2026-12-01T00:00:00Z", rows: [{ 상세: "예전" }], info: { 받은시각: "2026-12-01T00:00:00Z" } };
+    const get = globalThis.chrome.storage.local.get;
+    globalThis.chrome.storage.local.get = async () => { const v = await get(); v.captures.intranet_payment_details = { parts: { [q(349, 4306)]: old } }; return v; };
+    const s = { note: "" };
+    const job = col.paymentDetails(s);
+    await vi.advanceTimersByTimeAsync(70000);
+    await job;
+    const p = saved[0].intranet_payment_details[q(349, 4306)];
+    expect(p.rows).toEqual([{ 상세: "예전" }]);
+    expect(p.at).toBe(old.at);
+    expect(p.info.못읽음).toBe(1);
+    expect(s.partial).toBe(1);
+    expect(s.note).toContain("예전 상세 그대로");
+  });
+});

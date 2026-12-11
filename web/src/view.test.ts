@@ -148,3 +148,20 @@ describe("수집 중단 뒤 한 줄(2026-12-08)", () => {
     expect(stopNote([st("끝"), st("못 함")])).toBe("");
   });
 });
+
+// 제안서 2차 5-2 4번(2026-12-11): 위 줄 자료 기준 시각은 핵심 자료(분개장·자금계획·지급요청서) 중 가장 오래된 것.
+describe("자료 기준 시각", () => {
+  const sum = (source: string, updatedAt: string) => ({ ...s, source, updatedAt });
+  it("핵심 자료 중 가장 오래된 시각을 기준으로, 자료별 시각도 남긴다", () => {
+    const f = homeFigures([sum("wehago_journal", "2026-12-10T01:00:00Z"), sum("wehago_plan", "2026-12-08T01:00:00Z"), sum("intranet_payments", "2026-12-10T03:00:00Z"), sum("wehago_card", "2026-12-11T00:00:00Z")], null, null);
+    expect(f.lastAt).toBe("2026-12-11T00:00:00Z");
+    expect(f.coreAt).toBe("2026-12-08T01:00:00Z");
+    expect(f.core.map((c) => c.label)).toEqual(["분개장", "자금계획", "지급요청서"]);
+    expect(f.core[1].at).toBe("2026-12-08T01:00:00Z");
+  });
+  it("핵심 자료가 하나도 없으면 가장 최근 시각", () => {
+    const f = homeFigures([sum("wehago_card", "2026-12-11T00:00:00Z")], null, null);
+    expect(f.coreAt).toBe("2026-12-11T00:00:00Z");
+    expect(f.core.every((c) => c.at === "")).toBe(true);
+  });
+});

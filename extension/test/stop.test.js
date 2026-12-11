@@ -59,7 +59,7 @@ describe("수집 중단", () => {
     await vi.advanceTimersByTimeAsync(31000);            // 둘째 건 30초 기다림이 끝나 단계 끝(못 읽은 1건 표시)
     await vi.advanceTimersByTimeAsync(31000);
     expect(col.status().running).toBe(false);
-    expect(col.status().steps[0].state).toBe("끝");
+    expect(col.status().steps[0].state).toBe("일부 못 함");   // 못 읽은 1건(제안서 2차 5-2 5번, 2026-12-11: 예전엔 「끝」)
     expect(saved).toHaveLength(1);                       // 멈추지 않으면 단계 끝에 한꺼번에 씀
   });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { gzipSync } from "node:zlib";
+import { gzipSync, gunzipSync } from "node:zlib";
 import { makeCloudSave, readBody, historyName, LATEST } from "../cloudsave.mjs";
 
 const backup = (extra = {}) => ({ kind: "report-261128-backup", version: 1, madeAt: "2026-11-30T07:00:00.000Z",
@@ -154,5 +154,65 @@ describe("최신 자료 읽기(읽기 전용 보기)", () => {
     expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(404, Buffer.alloc(0)) })()).status).toBe(404);
     expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => res(500, Buffer.alloc(0)) })()).status).toBe(502);
     expect((await makeCloudRead({ bucket: "b", token, fetchFn: async () => { throw new Error("x"); } })()).status).toBe(502);
+  });
+});
+
+// 제안서 2차 5-2 2번(2026-12-11): 옛 자료를 가진 탭·PC가 저장해도 버킷 최신본의 자료가 과거로 돌아가지 않는다.
+// 자료(확장·엑셀)마다 받은 시각을 견주어, 최신본 쪽이 더 새것이면 그 자료는 최신본 것을 남긴다. 본인이 정한 값은 보낸 것을 쓴다.
+describe("옛 자료로 최신본 덮지 않기", () => {
+  function gcsWithBodies() {
+    const bodies = new Map(), metas = new Map();
+    const fetchFn = async (url, init = {}) => {
+      if (url.includes("/upload/")) {
+        const t = init.body.toString("latin1");
+        const meta = JSON.parse(t.split("\r\n\r\n")[1].split("\r\n--")[0]);
+        const start = t.indexOf("\r\n\r\n", t.indexOf("content-type: application/json\r\n\r\n", t.indexOf("\r\n--") + 4)) + 4;
+        const end = t.lastIndexOf("\r\n--");
+        bodies.set(meta.name, init.body.subarray(start, end)); metas.set(meta.name, meta.metadata);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
+      if (!bodies.has(name)) return { ok: false, status: 404, json: async () => ({}) };
+      if (url.includes("alt=media")) { const b = bodies.get(name); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; }
+      return { ok: true, status: 200, json: async () => ({ metadata: metas.get(name) }) };
+    };
+    const latest = () => JSON.parse(gunzipSync(bodies.get(LATEST)).toString("utf8"));
+    return { fetchFn, latest };
+  }
+  const ext = (journalAt, planAt) => ({
+    wehago_journal: { label: "분개장", parts: { a: { at: journalAt, rows: [{ 금액: journalAt }] } } },
+    ...(planAt ? { wehago_plan: { label: "자금계획", parts: { p: { at: planAt, rows: [{ 금액: planAt }] } } } } : {}),
+  });
+
+  it("최신본보다 오래된 자료는 최신본 것을 남기고, 더 새 자료와 정한 값은 보낸 것을 쓴다", async () => {
+    const g = gcsWithBodies();
+    let t = "2026-12-10T01:00:00Z";
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date(t) });
+    await save(gz(backup({ extension: ext("2026-12-10T00:00:00Z", "2026-12-09T00:00:00Z"), settings: { minCash: 1 } })));
+    t = "2026-12-10T02:00:00Z";
+    // 아침에 열어 둔 탭: 분개장은 옛것, 자금계획은 더 새것, 정한 값은 바꿈
+    const r = await save(gz(backup({ extension: ext("2026-12-09T00:00:00Z", "2026-12-10T01:30:00Z"), settings: { minCash: 2 } })));
+    expect(r).toMatchObject({ saved: true, kept: ["wehago_journal"] });
+    const l = g.latest();
+    expect(l.extension.wehago_journal.parts.a.at).toBe("2026-12-10T00:00:00Z");
+    expect(l.extension.wehago_plan.parts.p.at).toBe("2026-12-10T01:30:00Z");
+    expect(l.settings).toEqual({ minCash: 2 });
+  });
+
+  it("최신본에만 있는 자료는 남긴다", async () => {
+    const g = gcsWithBodies();
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-12-10T01:00:00Z") });
+    await save(gz(backup({ extension: ext("2026-12-10T00:00:00Z", "2026-12-09T00:00:00Z") })));
+    const r = await save(gz(backup({ extension: ext("2026-12-10T00:00:00Z"), settings: { minCash: 3 } })));
+    expect(r.kept).toEqual(["wehago_plan"]);
+    expect(g.latest().extension.wehago_plan).toBeTruthy();
+  });
+
+  it("옛 자료만 보내고 정한 값도 같으면 다시 쓰지 않는다", async () => {
+    const g = gcsWithBodies();
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn, now: () => new Date("2026-12-10T01:00:00Z") });
+    await save(gz(backup({ extension: ext("2026-12-10T00:00:00Z") })));
+    expect(await save(gz(backup({ extension: ext("2026-12-09T00:00:00Z") })))).toMatchObject({ saved: false, same: true });
+    expect(g.latest().extension.wehago_journal.parts.a.at).toBe("2026-12-10T00:00:00Z");
   });
 });

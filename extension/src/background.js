@@ -7,6 +7,8 @@ import { otherCompany, COMPANY_KEY } from "./auto-lib.js";
 import { lawForOc } from "../../server/lawwatch.mjs";
 
 const STORE = "captures";
+// 자료가 바뀔 때마다 고치는 번호(0.11.14, 제안서 2차 5-2 1번). 사이트가 몇 초마다 이것만 물어, 바뀌었으면 자료를 다시 받아 다시 계산한다.
+const REV = "capturesRev";
 
 async function load() {
   return (await chrome.storage.local.get(STORE))[STORE] || {};
@@ -25,7 +27,7 @@ async function saveNow(source, key, rows) {
   const s = all[source] || { label: SOURCES[source].label, parts: {} };
   s.parts[key] = { at: new Date().toISOString(), rows };
   all[source] = s;
-  await chrome.storage.local.set({ [STORE]: all });
+  await chrome.storage.local.set({ [STORE]: all, [REV]: Date.now() });
 }
 
 /** 한 자료의 조각을 통째로 바꾼다(지금 모으기가 끝까지 받았을 때만). */
@@ -39,7 +41,7 @@ function replaceSources(bySource) {
       all[source] = { label: SOURCES[source].label, parts: Object.fromEntries(Object.entries(parts).map(([k, p]) =>
         [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }])) };
     }
-    await chrome.storage.local.set({ [STORE]: all });
+    await chrome.storage.local.set({ [STORE]: all, [REV]: Date.now() });
   });
   queue = job.catch(() => {});   // 한 번 실패해도 다음 저장은 계속된다
   return job;                     // 실패는 부른 단계가 알도록 그대로 돌려준다
@@ -78,12 +80,13 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "cardStep" && sender.tab) { collector.cardStep(sender.tab.id, m.t); return false; }
   if (m?.type === "isCollectTab") { reply({ yes: !!(sender.tab && collector.isCollectTab(sender.tab.id)) }); return false; }
   if (m?.type === "summary") { load().then((all) => reply(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, { label: s.label, parts: Object.keys(s.parts).length, rows: Object.values(s.parts).reduce((n, p) => n + p.rows.length, 0) }])))); return true; }
-  if (m?.type === "clear") { chrome.storage.local.remove(STORE).then(() => reply({ ok: true })); return true; }
+  if (m?.type === "clear") { chrome.storage.local.remove(STORE).then(() => chrome.storage.local.set({ [REV]: Date.now() })).then(() => reply({ ok: true })); return true; }
   return false;
 });
 
 chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "ping") { reply({ ok: true, version: chrome.runtime.getManifest().version }); return false; }
+  if (m?.type === "rev") { chrome.storage.local.get(REV).then((v) => reply({ ok: true, rev: v[REV] || 0 }), () => reply({ ok: false })); return true; }   // 0.11.14
   if (m?.type === "getAll") { load().then((all) => reply({ ok: true, captures: all })); return true; }
   if (m?.type === "collect") { reply({ ok: true, started: collector.start(m.only) }); return false; }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.
@@ -91,6 +94,6 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }
   if (m?.type === "stop") { reply({ ok: true, stopping: collector.stop() }); return false; }   // 수집 중단(0.11.5)
   if (m?.type === "status") { reply({ ok: true, ...collector.status() }); return false; }
-  if (m?.type === "restore") { const c = checkRestore(m.captures); if (!c.ok) { reply(c); return false; } const job = queue.then(() => chrome.storage.local.set({ [STORE]: c.captures })); queue = job.catch(() => {}); job.then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 백업에서 되살리기: 저장 줄에 서서 통째로 바꾼다
+  if (m?.type === "restore") { const c = checkRestore(m.captures); if (!c.ok) { reply(c); return false; } const job = queue.then(() => chrome.storage.local.set({ [STORE]: c.captures, [REV]: Date.now() })); queue = job.catch(() => {}); job.then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) })); return true; }   // 백업에서 되살리기: 저장 줄에 서서 통째로 바꾼다
   return false;
 });

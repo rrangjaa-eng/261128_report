@@ -189,7 +189,9 @@ export function renderIntegrity(r: IntegrityReport): string {
 }
 
 // ── 현황 맨 위 숫자 줄 ──────────────────────────────────────────
-export interface HomeFigures { have: number; total: number; lastAt: string; problems: number | null; unknown: number | null; payable: number | null; lawNeeds?: number }
+/** 위 줄 자료 기준 시각을 정하는 핵심 자료(제안서 2차 5-2 4번, 2026-12-11). 하나만 오래돼도 「오래됨」이 뜨게 가장 오래된 것을 기준으로. */
+export const CORE_SOURCES: [string, string][] = [["wehago_journal", "분개장"], ["wehago_plan", "자금계획"], ["intranet_payments", "지급요청서"]];
+export interface HomeFigures { coreAt: string; core: { label: string; at: string }[]; have: number; total: number; lastAt: string; problems: number | null; unknown: number | null; payable: number | null; lawNeeds?: number }
 
 export function homeFigures(summaries: Summary[], r: IntegrityReport | null, payable: number | null, lawNeeds = 0): HomeFigures {
   // 「모은 자료」 표(renderSources)와 같은 셈: 정해 둔 자료 + 그 밖에 올린 자료.
@@ -197,13 +199,15 @@ export function homeFigures(summaries: Summary[], r: IntegrityReport | null, pay
   const total = Object.keys(ALL_SOURCES).length + extra;
   const have = Object.keys(ALL_SOURCES).filter((k) => summaries.some((s) => s.source === k)).length + extra;
   const lastAt = summaries.map((s) => s.updatedAt).filter(Boolean).sort().at(-1) ?? "";
-  if (!r) return { have, total, lastAt, problems: null, unknown: null, payable, lawNeeds };
+  const core = CORE_SOURCES.map(([k, label]) => ({ label, at: summaries.find((s) => s.source === k)?.updatedAt ?? "" }));
+  const coreAt = core.map((c) => c.at).filter(Boolean).sort()[0] ?? lastAt;
+  if (!r) return { coreAt, core, have, total, lastAt, problems: null, unknown: null, payable, lawNeeds };
   // 정합성 점검 칸(renderIntegrity) 머리의 「문제·확인 못 함」과 같은 셈: 못 읽은 줄, 못 이은 키, 계정코드 이름 엇갈림까지.
   const links = r.links ?? [];
   const problems = r.checks.filter((c) => c.status === "fail").length + (r.unreadable.length ? 1 : 0)
     + links.filter((l) => l.of && l.ok !== l.of).length + ((r.nameChecks ?? []).length ? 1 : 0);
   const unknown = r.checks.filter((c) => c.status === "unknown").length + links.filter((l) => !l.of).length;
-  return { have, total, lastAt, problems, unknown, payable, lawNeeds };
+  return { coreAt, core, have, total, lastAt, problems, unknown, payable, lawNeeds };
 }
 
 export function renderHomeFigures(f: HomeFigures): string {
