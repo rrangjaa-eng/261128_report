@@ -72,7 +72,7 @@ function priorYearOnce(c: Captures): Captures | null {
   const pj = rowsOf(c, "wehago_journal_prev");
   if (!pj.length) return null;
   const tp = first(c, "wehago_trial_balance_prev");
-  const { wehago_journal_prev: _j, wehago_trial_balance_prev: _t, wehago_opening: _o, wehago_trial_balance: _tb, ...rest } = c;
+  const { wehago_journal_prev: _j, wehago_trial_balance_prev: _t, wehago_opening: _o, wehago_trial_balance: _tb, upload_journal: _u, ...rest } = c;   // 올린 엑셀 분개장은 올해 것: 작년 자료에 넣지 않는다(검토 2026-12-11)
   const out: Captures = { ...rest, wehago_journal: { label: "작년 분개장", parts: { prev: { at: c.wehago_journal_prev!.parts ? Object.values(c.wehago_journal_prev!.parts)[0]!.at : "", rows: pj } } } };
   if (tp) {
     const asOf = normDate(tp.info?.기준일);

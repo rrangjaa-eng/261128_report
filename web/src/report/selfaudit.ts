@@ -214,7 +214,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   ok(t, "본인 확인표의 대조표가 있고 차이 0", rc ? rc.rows.every((r) => eq(r.trial, r.report, 0.5)) : null, rc ? rc.rows.map((r) => `${r.label} ${fmt(r.report - r.trial)}`).join(", ") : "대조표 없음");
   // 달별: 분개장 원문 줄(받은 그대로)을 달·계정 구분으로 따로 더해 보고서의 달별 숫자와 맞춘다(보고서 계산 길과 다른 길).
   const seen = new Set<string>(), byM = new Map<string, { rev: number; cost: number; noi: number; noe: number }>();
-  for (const r of rows("wehago_journal")) {
+  for (const r of inp.journalRows) {   // 계산에 쓴 줄(엑셀로 바꾼 달 포함, 검토 2026-12-11)
     const k = String(r.sq_acttax2 ?? ""); if (k) { if (seen.has(k)) continue; seen.add(k); }
     const g = grp(String(r.cd_acctit ?? "")), d = String(r.da_date ?? "").replace(/\D/g, "");
     if (!g || d > T || !d.startsWith(Y)) continue;
@@ -365,7 +365,7 @@ for (const [k, h] of Object.entries(pages)) {
   const want = Object.entries(sum).flatMap(([k, p]: any) => p.rows.map((r: any) => `${k}&cd_fitem=${r.cd_fitem}`));
   const lack = want.filter((k) => !det.has(k));
   ok("수집 / 위하고 자금계획", "요약에 있는 자금항목마다 상세가 있음", lack.length === 0, `요약 ${want.length}, 상세 ${det.size}, 없음 ${lack.join(",")}`);
-  const jd = rows("wehago_journal").map((r) => String(r.da_date));
+  const jd = inp.journalRows.map((r) => String(r.da_date));
   ok("수집 / 분개장", "기간 경계: 모두 올해", jd.every((d) => d.startsWith(Y)), `${jd.length}행, ${jd.sort()[0]}~${jd.at(-1)}`);
   const tbi = Object.values(all.wehago_trial_balance?.parts ?? {})[0] as any;
   ok("수집 / 시산표", "기준일 = 오늘", tbi ? String(tbi.info?.기준일 ?? "").replace(/-/g, "") === T : null, String(tbi?.info?.기준일 ?? "자료 없음"));

@@ -18,6 +18,7 @@ import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
 import { makeLiveSync } from "./liveSync";
+import { journalWithExcel } from "./calc/excelJournal";
 import { saveToCloud, cloudLine, loadCloudView, viewBackend, viewValues } from "./cloud";
 import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
@@ -384,12 +385,17 @@ async function showOverview(extensionOk = true) {
 }
 
 let lastAll: Captures | null = null;
+/** 올린 엑셀 분개장을 계산에 쓴 달(확장 것보다 늦게 받은 달만, 사용자 카드 2026-12-11). */
+function excelNotes(c: Captures | null): Record<string, string> {
+  const ms = c ? journalWithExcel(c.wehago_journal, c.upload_journal).months : [];
+  return ms.length ? { upload_journal: `계산에 씀: ${ms.map((m) => `${m.slice(0, 4)}년 ${+m.slice(4)}월`).join(", ")}` } : {};
+}
 let summaries: Summary[] = [];
 let lastIntegrity: ReturnType<typeof integrityOf> = null;
 
 // 「다시 계산」 한 곳(recalc.ts). 무엇이 바뀌든 여기를 거쳐 같은 자료·같은 직접 정한 것으로 모든 화면을 다시 그린다.
 const recalc = makeRecalc([
-  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries); syncSrcButtons();   // 함께 받는 자료 묶음 12줄 + 받을 때 추천(2026-12-08)
+  { name: "자료", run: () => { $("sources").innerHTML = renderSources(summaries, Date.now(), excelNotes(lastAll)); syncSrcButtons();   // 함께 받는 자료 묶음 12줄 + 받을 때 추천(2026-12-08)
     $("overview").innerHTML = renderOverview(summaries);
     // 자료를 펼치면 칸 표를 화면 높이에 맞춘 쪽으로(한 번에 하나만 열린다).
     $("overview").querySelectorAll<HTMLDetailsElement>(".src-grid > details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) pageTable(d.querySelector("table"), 12); }));
@@ -402,7 +408,7 @@ const recalc = makeRecalc([
   { name: "지급", run: ({ all }) => transfer.show(all) },
   { name: "업무일지", run: ({ all, fixes }) => {
     try {
-      const inp = inputsFromCaptures(all, fixes), at = Object.values(all.wehago_journal?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
+      const inp = inputsFromCaptures(all, fixes), at = journalWithExcel(all.wehago_journal, all.upload_journal).at;   // 엑셀로 바꾼 달이 있으면 그 파일 시각
       const lg = inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null;
       // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해 분개장만(중복 뺀 줄).
       if (lg) lg.nonOp = nonOpFrom(normalizeJournal(inp.journalRows).lines);

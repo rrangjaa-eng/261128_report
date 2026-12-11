@@ -76,6 +76,11 @@ describe("작년 세금 납부 가르기·작년 자료 메모", () => {
     const c = jan(cur2027);
     expect(priorYearCaptures(c)).toBe(priorYearCaptures(c));
   });
+  it("작년 자료에는 올린 엑셀 분개장을 넣지 않는다(올해 줄이 작년 분개장에 섞이지 않게)", async () => {
+    const { priorYearCaptures } = await import("./prioryear");
+    const c = { ...jan(cur2027), upload_journal: { label: "엑셀", parts: { "a.xlsx": { at: "2099-01-01T00:00:00Z", rows: [{ 전표일자: "2027-01-05", 전표번호: "1", Code: "81100", 계정과목: "x", 차변: 1, 대변: "" }] } } } };
+    expect(priorYearCaptures(c as never)!.upload_journal).toBeUndefined();
+  });
   it("초기이월 부호: 부채·자본은 대변 잔액을 양수로, 시산표가 없으면 빈 목록", async () => {
     const { priorOpeningRows } = await import("./prioryear");
     const trial = [{ cd_acctit: "25100", nm_acctit: "외상매입금", llp: 0, rrp: 300 }, { cd_acctit: "33100", nm_acctit: "자본금", llp: 0, rrp: 1000 }];

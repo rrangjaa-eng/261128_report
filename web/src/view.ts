@@ -67,7 +67,8 @@ export function renderOverview(summaries: Summary[]): string {
  *  위에 받을 때 된 수와 「받을 때 된 것 받기」·매일·매주·매달 묶음 받기(전부는 위 「자료 수집」 단추). 엑셀로 올린 자료처럼 확장 밖 자료는 받기 없이 뒤에.
  *  now: 기준 시각(테스트용). 주기 규칙은 collectPlan.ts. */
 const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
-export function renderSources(summaries: Summary[], now: number = Date.now()): string {
+/** notes: 자료별 한 줄(엑셀 분개장을 계산에 쓴 달 등). */
+export function renderSources(summaries: Summary[], now: number = Date.now(), notes: Record<string, string> = {}): string {
   const list = sourceList(summaries);
   const have = list.filter((x) => x.s).length;
   const by = new Map(summaries.map((x) => [x.source, x]));
@@ -86,7 +87,7 @@ export function renderSources(summaries: Summary[], now: number = Date.now()): s
   });
   // 확장 밖 자료(엑셀로 올린 것 등): 받기 없이 올린 때·행만.
   const extra = summaries.filter((x) => !Object.hasOwn(ALL_SOURCES, x.source)).map((x) =>
-    `<tr class="is-upload"><td class="what"><b>${esc(x.label)}</b><span class="m-line">올린 자료 · ${esc(when(x.updatedAt))}</span></td><td class="c">—</td><td class="c">올린 자료</td><td class="c">${esc(when(x.updatedAt))}</td><td class="c">—</td><td class="n">${x.rows.toLocaleString("ko-KR")}</td><td class="act"></td></tr>`);
+    `<tr class="is-upload"><td class="what"><b>${esc(x.label)}</b><span class="m-line">올린 자료 · ${esc(when(x.updatedAt))}${notes[x.source] ? ` · ${esc(notes[x.source]!)}` : ""}</span></td><td class="c">—</td><td class="c">올린 자료</td><td class="c">${esc(when(x.updatedAt))}</td><td class="c">—</td><td class="n">${x.rows.toLocaleString("ko-KR")}</td><td class="act"></td></tr>`);
   const head = `<div class="src-due">${due.length ? `<b>받을 때 된 자료 ${due.length}개</b><span class="names">${esc(due.map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}</span>` : "<b>모두 최신</b>"}`
     + `<span class="sp"></span>${due.length ? `<button type="button" class="btn sm pri" data-collect-due="${due.flatMap((r) => r.steps).join(",")}">받을 때 된 것 받기(${due.length})</button>` : ""}<span class="bundles">${BUNDLES.map((b) => { const gs = bundleGroups(b.every);
       return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${gs.flatMap((g) => g.steps).join(",")}" title="${esc(gs.map((g) => g.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}">${b.label}(${gs.length})</button>`; }).join("")}</span></div>`;

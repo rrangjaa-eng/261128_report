@@ -6,6 +6,7 @@ import { pickAsOf, yearBasisDate } from "./basis";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type RawRow } from "../calc/journal";
+import { journalWithExcel } from "../calc/excelJournal";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
@@ -141,8 +142,9 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   if (!own) return prior;   // 올해 분개장이 아직 비어 있음(1월 초): 작년으로 계산
   if (!prior || prior.st.year !== py) return own;
   // 올해 장부에서 이미 낸 작년 세금(261 차변)을 법인세·지방소득세로 갈라 낸 것으로 본다(검토 2026-12-04: 서로 넘기지 않음).
-  const rows = (k: "wehago_journal" | "wehago_journal_prev") => normalizeJournal(Object.values(c[k]?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines;
-  const paid = priorTaxPaid(cy, rows("wehago_journal"), rows("wehago_journal_prev"), today);
+  // 올해 장부는 계산과 같은 줄(엑셀로 바꾼 달 포함, excelJournal.ts — 검토 2026-12-11).
+  const thisYear = normalizeJournal(journalWithExcel(c.wehago_journal, c.upload_journal).rows).lines;
+  const paid = priorTaxPaid(cy, thisYear, normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines, today);
   const due = prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
     const got = x.id.includes(":final:") ? paid.corp : paid.local;
     if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
