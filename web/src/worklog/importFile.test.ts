@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, type Case, type Entry, type Worklog } from "./model";
-import { importWorklog, IMPORT_MAX } from "./importFile";
+import { fixImportedTimes, importWorklog, IMPORT_MAX } from "./importFile";
 
 const e = (id: string, o: Partial<Entry> = {}): Entry => ({ id, date: "2026-03-02", area: "기타", text: id, qty: [], caseId: null, createdAt: "t1", updatedAt: "t1", ...o });
 const c = (id: string): Case => ({ id, title: id, area: "기타", createdAt: "t1", updatedAt: "t1" });
@@ -71,5 +71,20 @@ describe("가져오기 검토 지적(테스트 자료)", () => {
     const inc = { ...emptyWorklog(), entries: [e("n", { detail: { next: nx, nextMore: [nx] } })], todos: [{ id: "t", title: "할 것", fromEntry: "n", createdAt: "t1", updatedAt: "t1" }] };
     const r = importWorklog(emptyWorklog(), inc, "2026-12-11");
     expect(r.ok && r.nexts).toBe(1);
+  });
+});
+
+describe("2026 일괄 입력분 작성 시각 바로잡기(테스트 자료)", () => {
+  const BAD = "2026-12-11T12:00:00.000Z";
+  it("imp26- 일지·사안의 일괄 시각을 일한 날 오전 9시(한국)로, 고친 시각은 그대로 둔다", () => {
+    const wl: Worklog = { ...emptyWorklog(),
+      entries: [e("imp26-a", { date: "2026-03-02", caseId: "imp26-c", createdAt: BAD, updatedAt: BAD }), e("imp26-b", { date: "2026-02-10", caseId: "imp26-c", createdAt: BAD, updatedAt: BAD }),
+        e("imp26-x", { createdAt: "2026-12-11T05:00:00.000Z" }), e("mine", { createdAt: BAD })],
+      cases: [{ ...c("imp26-c"), createdAt: BAD, updatedAt: BAD }] };
+    const r = fixImportedTimes(wl);
+    expect(r.entries.map((x) => x.createdAt)).toEqual(["2026-03-02T00:00:00.000Z", "2026-02-10T00:00:00.000Z", "2026-12-11T05:00:00.000Z", BAD]);
+    expect(r.entries[0]!.updatedAt).toBe(BAD);
+    expect(r.cases[0]!.createdAt).toBe("2026-02-10T00:00:00.000Z");
+    expect(fixImportedTimes(r)).toBe(r);   // 두 번째는 바꿀 것 없음
   });
 });

@@ -62,3 +62,13 @@ describe("일지 저장(테스트 자료)", () => {
     expect(puts).toBe(1);
   });
 });
+
+describe("일괄 입력분 시각(테스트 자료)", () => {
+  it("서버에서 읽을 때 imp26- 일지의 일괄 시각을 일한 날로 바로잡는다", async () => {
+    const BAD = "2026-12-11T12:00:00.000Z";
+    const data = { ...emptyWorklog(), entries: [{ ...e("imp26-1", BAD), date: "2026-04-01" }] };
+    const fake = (async () => new Response(JSON.stringify({ data, generation: "1" }), { status: 200 })) as typeof fetch;
+    const { wl } = await makeWorklogStore(memoryBackend(), fake).load();
+    expect(wl.entries[0]!.createdAt).toBe("2026-04-01T00:00:00.000Z");
+  });
+});

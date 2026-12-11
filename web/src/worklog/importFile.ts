@@ -49,3 +49,18 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   const nexts = entries.filter((e) => !e.deleted).reduce((n, e) => n + nextsOf(e.detail).filter((x) => !covered.has(`${e.id}#${x.idx}`)).length, 0);
   return { ok: true, wl, added: { entries: entries.length, cases: cases.length, todos: todos.length }, skipped, bad, bytes, nexts };
 }
+
+// 2026 메일·드라이브 일괄 입력분(id imp26-)은 파일이 작성 시각을 모두 2026-12-11T12:00Z(한국 21:00)로 넣었다.
+// 그래서 오늘 하루 흐름에 905건이 21:00로 몰리고 1~11월 일지가 모두 「나중에 적음」이 됨(사용자 2026-12-11 「한국시간 맞아?」).
+// 읽을 때 그 값만 일한 날 오전 9시(한국)로 바꾼다. 사안은 그 사안 일지 중 가장 이른 날. 고친 시각(updatedAt)은 그대로.
+const IMP26_BAD_AT = "2026-12-11T12:00:00.000Z";
+const IMP26_HOUR_UTC = "T00:00:00.000Z";   // 한국 09:00
+export function fixImportedTimes(wl: Worklog): Worklog {
+  const bad = (x: { id: string; createdAt: string }) => x.id.startsWith("imp26-") && x.createdAt === IMP26_BAD_AT;
+  if (!wl.entries.some(bad) && !wl.cases.some(bad)) return wl;
+  const first = new Map<string, string>();
+  for (const e of wl.entries) if (e.id.startsWith("imp26-") && e.caseId && (!first.has(e.caseId) || e.date < first.get(e.caseId)!)) first.set(e.caseId, e.date);
+  return { ...wl,
+    entries: wl.entries.map((e) => (bad(e) ? { ...e, createdAt: e.date + IMP26_HOUR_UTC } : e)),
+    cases: wl.cases.map((c) => (bad(c) && first.has(c.id) ? { ...c, createdAt: first.get(c.id)! + IMP26_HOUR_UTC } : c)) };
+}
