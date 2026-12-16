@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { statementsFrom } from "./statements";
 import { taxAdjustments, estimateTax, depreciationInput, rateLabel } from "./corptax";
+import { baseRule, setRuleState } from "./rules";
 import type { JournalLine } from "../calc/journal";
 import { line } from "../calc/testdata";
 
@@ -230,5 +231,34 @@ describe("업무용 승용차", () => {
     expect(l.label).toBe("+ 지방소득세");
     expect(e.steps.every((x) => !("how" in x))).toBe(true);
     expect(rateLabel([[2e8, 0.1], [200e8, 0.2], [3000e8, 0.22], [Infinity, 0.25]], 250e8)).toBe("2억 이하 10%, 200억까지 20%, 넘는 금액 22%");
+  });
+});
+
+describe("세법 값은 기준표(rules.ts)에서 읽는다", () => {
+  const ok = (value: number) => ({ value, by: "자료" as const, src: "시험", who: "시험", effective: "", at: "20261201" });
+  const with2026 = (c: Record<string, number>, f: () => void) => {
+    setRuleState({ 2026: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, ok(v)])) }, null, null);
+    try { f(); } finally { setRuleState(null, null, null); }
+  };
+  const car = statementsFrom([], [...lines, L("20260105", "7", "20800", 100_000_000, 0, "차량운반구"), L("20260105", "7", "10300", 0, 100_000_000)], "20261231");
+  const carAdj = (c: Parameters<typeof taxAdjustments>[2]["car"]) => taxAdjustments(car, [], { car: c }, { yearEnd: true }).find((a) => a.id === "car")!;
+  it("업무용 승용차 감가상각비 한도·운행기록부 없을 때 비용 한도", () => {
+    expect(baseRule("승용차감가상각한도", 2025).value).toBe(8_000_000);
+    expect(baseRule("승용차비용한도_기록없음", 2025).value).toBe(15_000_000);
+    with2026({ 승용차감가상각한도: 10_000_000 }, () => expect(carAdj({ dep: 20_000_000, months: [12], kind: "승용차", log: "예" }).amount).toBe(10_000_000));
+  });
+  it("일반 기업 이월결손금 공제 한도율", () => {
+    expect(baseRule("이월결손금공제율_일반", 2025).value).toBe(0.8);
+    const adj = taxAdjustments(st, lines, {});
+    const income = st.pretax + 9_200_000;
+    with2026({ 이월결손금공제율_일반: 0.6 }, () => expect(estimateTax(st, adj, { carryLoss: 1e12, sme: false }).carryLoss).toBe(Math.floor(income * 0.6)));
+  });
+  it("농어촌특별세율(감면·공제 사용액 대비)", () => {
+    expect(baseRule("농어촌특별세율", 2025).value).toBe(0.2);
+    const big = statementsFrom([], [L("20261231", "1", "10800", 300_000_000, 0), L("20261231", "1", "40100", 0, 300_000_000, "용역매출")], "20261231");
+    with2026({ 농어촌특별세율: 0.1 }, () => {
+      const e = estimateTax(big, [], { credits: [{ id: "carry", amount: 1_000_000, minTax: true, nong: true }] });
+      expect(e.nong).toBe(100_000);
+    });
   });
 });
