@@ -23,7 +23,6 @@ export function tradeKey(v: unknown): string {
 }
 
 const ORIGIN = /-\s*(\d{10})\s*-\s*(\d{8})(\d{2})\s*-/;
-const REMARK_DUE = /지급예정일\s*:\s*(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/;
 
 export type OriginResult =
   | { ok: true; date: string; seq: string }
@@ -39,12 +38,6 @@ export function planOrigin(rmk: unknown, cdTrade: unknown): OriginResult {
   const date = normDate(m[2]);
   if (!date) return { ok: false, reason: "원전표 날짜를 읽을 수 없음" };
   return { ok: true, date, seq: m[3]! };
-}
-
-/** 자금계획 비고의 [지급예정일:YYYY.MM.DD] (있으면 YYYYMMDD). */
-export function remarkDue(rmk: unknown): string | null {
-  const m = REMARK_DUE.exec(str(rmk));
-  return m ? normDate(`${m[1]}${m[2]!.padStart(2, "0")}${m[3]!.padStart(2, "0")}`) : null;
 }
 
 /** 자금계획 줄을 이을 때 필요한 칸만. cashflow.ts PlanItem 과 원문 줄 모두에서 만들 수 있다. */

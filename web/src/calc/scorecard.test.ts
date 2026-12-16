@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { receivables } from "./receivables";
-import { scorecard, lateTrades, scorecardHtml } from "./scorecard";
+import { scorecard, scorecardHtml } from "./scorecard";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -57,24 +57,6 @@ describe("scorecard", () => {
   });
 });
 
-describe("lateTrades", () => {
-  const lines: JournalLine[] = [
-    AR("20260101", "1", 100, 0, "5"), AR("20260121", "p1", 0, 100, "5"), // 20일
-    AR("20260201", "2", 100, 0, "5"), AR("20260223", "p2", 0, 100, "5"), // 22일 → 평균 21
-    AR("20261001", "3", 400, 0, "5"),                                     // 60일 경과 > 21
-    AR("20261001", "4", 70, 0, "6"),                                      // 기록 없음: 60일 가정, 60일은 넘기지 않음
-    AR("20260901", "5", 90, 0, "7"),                                      // 90일 > 60
-  ];
-  const ar = receivables(lines, null, "20261130");
-  const xs = lateTrades(ar.trades, "20260101");
-  it("자기 평균(2건 이상) 또는 60일을 넘긴 거래처만", () => {
-    expect(xs.map((x) => x.tradeCode)).toEqual(["7", "5"]);
-    const a = xs.find((x) => x.tradeCode === "5")!;
-    expect(a.limit).toBe(21);
-    expect(a.amount).toBe(400);
-    expect(xs.find((x) => x.tradeCode === "7")!.limit).toBe(60);
-  });
-});
 
 describe("최근 느려짐 설명 문구는 규칙(14일 이상, 사용자 확정 값)과 같다(2026-12-04)", () => {
   it("「14일 이상」, 「어림 기준」이라 하지 않는다", async () => {

@@ -16,8 +16,6 @@
 .rv-btn.ink { border-color: var(--ink); font-weight: 600; }
 .rv-btn.pri { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
 .rv-btn:disabled { opacity: .45; }
-.rv-jump { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.rv-jump select { height: 32px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 0 6px; color: var(--ink); }
 .rv-state { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--rule); margin-bottom: 16px; font-size: 13px; color: var(--muted); }
 .rv-state b { color: var(--ink); }
 .rv-state .sp { flex: 1; }

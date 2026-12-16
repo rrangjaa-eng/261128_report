@@ -150,29 +150,21 @@ main { flex: 1; padding: 18px 28px 0; }
 /* 오늘 할 일(시안 2026-12-01): 한 표, 오늘·이번 주·나중 */
 [data-pane="todo"] .own-todo { display: none; }
 .today { margin-top: 14px; }
-.today-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-.today-head h2 { margin: 0; font-size: 16px; flex: 1; white-space: nowrap; }
 a.btn { text-decoration: none; }
 .today-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .today-tbl thead th { background: var(--head, #f1f1f1); text-align: left; font-weight: 600; font-size: 13px; padding: 8px 10px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 1; }
 .today-tbl td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.today-tbl .today-g th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 14px 10px 6px; border-bottom: 1px solid var(--rule); background: transparent; }
-.today-tbl .today-g span { font-weight: 400; }
 .today-t b { display: block; font-weight: 600; }
 .today-t small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-.today-k { color: var(--muted); white-space: nowrap; width: 90px; }
 .today-d { white-space: nowrap; width: 130px; }
 .today-a { text-align: right; white-space: nowrap; width: 1%; }
 .today-a .btn + .btn { margin-left: 6px; }
 .today-late { color: var(--bad, #a61b1b); font-weight: 600; }
-.today-lv { font-size: 12.5px; font-weight: 600; }
-.today-lv.is-bad { color: var(--bad, #a61b1b); } .today-lv.is-warn { color: var(--warn, #8a5a00); } .today-lv.is-info { color: var(--muted); }
 @media (max-width: 860px) {
   .today-tbl thead { display: none; }
   .today-tbl tr:not(.today-g) { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .today-tbl tr:not(.today-g) td { border: 0; padding: 0; width: auto; }
   .today-tbl .today-t { grid-column: 1 / -1; }
-  .today-tbl .today-k { display: none; }
   .today-tbl .today-d { align-self: center; }
 }
 /* 숫자 근거 서랍 */

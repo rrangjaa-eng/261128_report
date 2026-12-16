@@ -74,7 +74,6 @@ let itemsText = "null";
 export function setCreditLaw(store: { items: Record<string, Item> } | undefined | null) { items = store === null ? null : store?.items ?? {}; itemsText = JSON.stringify(items); }
 /** 지금 쓰는 조문 기록(글). 결산 계산을 함께 쓸지 견줄 때 쓴다(closing/build.ts). */
 export const creditLawText = () => itemsText;
-export const creditLawOn = () => items !== null;
 
 /** 후보별 조문 대조 결과. 대조를 켜지 않았으면 null.
  *  조문(시행령·시행규칙 포함)에 값이 없어도 「세법 기준 → 값 확인하고 저장」에서 확인해 저장했으면(그 뒤 조문이 바뀌지 않았으면) 확인함. */

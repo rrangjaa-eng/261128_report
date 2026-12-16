@@ -133,8 +133,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .page-head .menu-seg { flex: none; }
   /* 할 일: 「미처리 n건」 줄을 분류 탭 줄 오른쪽으로 */
   #today-box { position: relative; }
-  #today-box > .today-head { position: absolute; right: 0; top: 8px; margin: 0; }
-  #today-box > .today-head h2 { font-size: 13px; font-weight: 500; color: var(--muted); }
   /* 작은 탭 아래 같은 이름 제목은 숨기고, 펼친 칸 제목 줄은 낮게 */
   .stab-body > h3:first-child { display: none; }
   .stab-body > details.stab-open > summary { padding-top: 2px; padding-bottom: 2px; min-height: 0; font-size: 13px; color: var(--muted); }

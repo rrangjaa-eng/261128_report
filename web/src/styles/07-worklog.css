@@ -14,7 +14,6 @@
 #wl-met .wl-line { grid-template-columns: 2fr 1fr 1fr 1fr; }
 #wl-ev .wl-line { grid-template-columns: 1fr 1.4fr; }
 .wl-line input { width: 100%; min-width: 0; }
-.wl-seg { margin: 0 0 4px; max-width: 360px; }
 .wl-more { margin: 14px 0 0; border: 1px solid var(--line); border-radius: 4px; padding: 0 12px; }
 .wl-more > summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
 .wl-more[open] { padding-bottom: 12px; }
@@ -77,9 +76,7 @@
 .wl-h3 { font-size: 14px; margin: 16px 0 0; color: var(--muted); }
 .wl-period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
 .wl-period strong { font-size: 16px; }
-.wl-rtools { margin: 4px 0 12px; align-items: center; }
-.wl-rtools .tool-btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.wl-rtools .primary, .ed-btns .tool-btn.primary, .wl-form .tool-btn.primary { background: var(--ink); color: #fff; }
+.ed-btns .tool-btn.primary, .wl-form .tool-btn.primary { background: var(--ink); color: #fff; }
 .wl-lines { margin: 8px 0 0; padding-left: 1.4em; }
 .wl-lines > li { margin: 0 0 12px; }
 .wl-lines .wl-acts { margin: 2px 0 0; justify-content: flex-start; }
@@ -110,24 +107,16 @@
 .wl-doc .grid td:first-child { word-break: keep-all; overflow-wrap: normal; }
 .wl-period .tool-btn { flex: 0 0 auto; min-width: 44px; }
 @media (max-width: 480px) {
-  .wl-rtools { display: grid; grid-template-columns: 1fr 1fr; }
-  .wl-rtools .meta { grid-column: 1 / -1; }
   .wl-period strong { flex: 1 1 auto; text-align: center; font-size: 15px; }
   #wl-rver { flex: 1 1 100%; }
 }
 #wl-ev .wl-line, #wl-ev .wl-ev { grid-template-columns: 1fr 1.4fr 1fr; }
 .wl-line select { box-sizing: border-box; min-height: 40px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; background: var(--bg); min-width: 0; }
-.wl-inline { display: flex; gap: 8px; align-items: center; }
-.wl-inline input { width: 7em; min-height: 40px; padding: 0 10px; font: inherit; border: 1px solid #7c8a86; border-radius: 4px; }
-.wl-wrap { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; font-size: 14px; }
-.wl-wrap ul { margin: 4px 0 0; padding-left: 1.2em; }
-.wl-wrap .wl-h3 { margin: 0; color: var(--ink); }
 .wl-bars { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .wl-bar { margin: 4px 0; }
 .wl-bar figcaption { font-size: 12.5px; }
 .wl-bar svg { max-width: 100%; height: auto; }
 @media (max-width: 600px) { #wl-ev .wl-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } #wl-ev .wl-line input[name="el"] { grid-column: 1 / -1; } }
-.wl-span { grid-column: 1 / -1; }
 /* 업무 성과 보고 표 칸(2026-11-30 양식 다시 만들기) */
 .wl-doc .grid td b { font-weight: 600; }
 .wl-doc .grid td div + div { margin-top: 2px; }
