@@ -221,7 +221,7 @@ export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<
  * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면 → 넘어온 공제 → 올해 공제 순으로 빼되(조특법 144조 이월공제 먼저),
  * 최저한세 대상(minTax)은 과세표준의 최저한세율 아래로 내리지 않는다. 못 쓴 공제는 다음 해로, 감면은 사라진다.
  * 농어촌특별세 = 쓴 공제 중 nong 인 것 × 20%. 지방소득세 = 감면 전 산출세액 × 10%(10원 아래 버림).
- * 2025 실제 신고서로 확인: 산출 14,090,850, 최저한세 10,959,550, 감면 2,788,627 + 고용공제 342,673, 농특세 68,534, 지방세 1,409,080.
+ * 2025 실제 신고서로 확인: 산출세액·최저한세·감면·고용공제·농특세·지방세 모두 신고서와 같음.
  */
 export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean; dep?: DepInput; badDebt?: number; remain?: RemainSum } = {}): TaxEstimate {
   // 연말 어림: 남은 달 예상(remaining.ts)이 있으면 장부 누계 + 남은 달 예상, 없으면 예전처럼 12달로 늘린다.

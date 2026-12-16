@@ -3,7 +3,7 @@
 import type { RawRow } from "./journal";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-/** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null. */
+/** 목록 줄 번호(정수). 맨 위 합계 줄(번호 칸에 '1,234,567,890' 같은 금액)은 null. */
 export const listNo = (r: RawRow): number | null => (/^\d+$/.test(str(r.번호)) ? Number(str(r.번호)) : null);
 
 /** 번호 칸이 있는 목록에서 번호가 정수가 아닌 줄(합계 줄)을 뺀다. 번호 칸이 없는 목록은 그대로. */

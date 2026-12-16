@@ -74,7 +74,7 @@ describe("인트라넷 쪽 넘기기", () => {
     expect(nextPagerIndex(pg, 30, 4)).toBe(-1);
   });
   it("합계 줄은 번호가 아님", () => {
-    expect(listNo({ 번호: "1,592,912,664" })).toBe(null);
+    expect(listNo({ 번호: "1,234,567,890" })).toBe(null);
     expect(listNo({ 번호: "152" })).toBe(152);
   });
   it("쪽 사이 번호가 끊기거나 겹치면 알린다", () => {

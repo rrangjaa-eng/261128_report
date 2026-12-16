@@ -88,7 +88,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
   }
   async function flush(note: string): Promise<{ wl: Worklog; note: string }> {
     try { const msg = await put(wl); await backend.set(KEY, undefined).catch(() => {}); return { wl, note: msg === "저장했습니다." ? note : msg }; }
-    catch (e) { await backend.set(KEY, { wl }).catch(() => {}); return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). 이 브라우저에 두었다가 다음에 다시 보납부합니다.` }; }
+    catch (e) { await backend.set(KEY, { wl }).catch(() => {}); return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). 이 브라우저에 두었다가 다음에 다시 보냅니다.` }; }
   }
   return {
     current: () => wl,

@@ -20,7 +20,7 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
     const k = voucherKey(l);
     (vs.get(k) ?? vs.set(k, []).get(k)!).push(l);
   }
-  // 프로젝트(nm_project)가 다르면 다른 건이다(실제: 같은 날 인스토리 1,870,000원 두 장이 [26049]·[26020] 다른 행사).
+  // 프로젝트(nm_project)가 다르면 다른 건이다(실제: 같은 날 같은 거래처·같은 금액 두 장이 [26049]·[26020] 다른 행사).
   // 마이너스(취소) 전표: 줄마다 금액이 원 전표의 음수. 같은 날 같은 전표 3장 + 취소 2장이면 남는 건 1장이라 중복이 아니다
   // (2026-11-30 실제 자료: 80묶음 대부분이 이렇게 취소된 것이었음).
   const linesSig = (ls: JournalLine[], sign: 1 | -1) => ls.map((l) => `${l.account}:${tradeKey(l.tradeCode)}:${l.project}:${sign * l.debit}:${sign * l.credit}`).sort().join(",");

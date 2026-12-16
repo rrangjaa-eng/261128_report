@@ -93,7 +93,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   const notes: string[] = [];
   if (!(amount > 0)) {
     amount = Math.floor(Math.min(input.distributable, 10 * STEP) / STEP) * STEP;
-    if (amount > 0) notes.push(`권장 배당이 0원이라 ${won(amount)}을 준다고 보고 비교하었습니다. 「실제로 할 현금배당」을 반영하면 그 금액으로 비교합니다.`);
+    if (amount > 0) notes.push(`권장 배당이 0원이라 ${won(amount)}을 준다고 보고 비교했습니다. 「실제로 할 현금배당」을 반영하면 그 금액으로 비교합니다.`);
   }
   if (!(amount > 0)) return none("보류: 배당 가능 금액이 없어 비교하지 않았습니다.", ["배당 가능 한도(추정)가 1,000,000원보다 작습니다."]);
 
@@ -150,7 +150,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   }
   assumptions.push("모든 숫자는 세무사 확인이 필요한 추정값입니다.");
   const hold = { corpTax: B - amount, kept: amount };
-  const askFirst = "급여(상여)로 행 때는 임원 상여가 정관·주주총회에서 정한 임원 보수 한도와 지급 기준 안에 있어야 회사 비용으로 인정됩니다. 주기 전에 세무사에게 확인하세요.";
+  const askFirst = "급여(상여)로 줄 때는 임원 상여가 정관·주주총회에서 정한 임원 보수 한도와 지급 기준 안에 있어야 회사 비용으로 인정됩니다. 주기 전에 세무사에게 확인하세요.";
 
   if (!earners.length) {
     return { verdict: "배당", headline: `권장: 배당. 회사 급여를 받는 주주가 없어 급여(상여)로는 줄 수 없습니다.`,
@@ -170,7 +170,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   const verdict: PayoutVerdict = best.key === "div" ? "배당" : best.key === "wage" ? "급여(상여)" : "나눠서";
   const gap = best.net - (best === mix ? pure.net : other.net);
   const name = (s: PayoutScenario) => (s.key === "div" ? "배당" : s.key === "wage" ? "급여(상여)" : s.label);
-  const headline = `권장: ${best.key === "mix" ? `나눠서 주기(${best.label})` : name(best)}. 같은 회사 지출액 ${won(B)}을 행 때 주주 손에 ${won(best.net)}이 남아 ${best === mix ? name(pure) : name(other)}보다 ${won(gap)} 더 남습니다.`;
+  const headline = `권장: ${best.key === "mix" ? `나눠서 주기(${best.label})` : name(best)}. 같은 회사 지출액 ${won(B)}을 줄 때 주주 손에 ${won(best.net)}이 남아 ${best === mix ? name(pure) : name(other)}보다 ${won(gap)} 더 남습니다.`;
   const line = (s: PayoutScenario) => `${s.label}: 회사 법인세 ${won(s.corpTax)} + 주주 소득세 ${won(s.personTax)} + 건강보험료 ${won(s.companyIns + s.personIns)} = 세금·보험료 ${won(s.cost)}(${pct(s.cost / B)}), 주주 손에 ${won(s.net)}.`;
   const why = [line(div), line(wage), ...(best === mix ? [line(mix!)] : [])];
   if (best.key !== "wage") why.push("배당은 회사가 법인세를 먼저 내지만 주주가 내는 세금이 낮고, 급여는 법인세가 없는 대신 이미 받는 급여 위에 얹혀 높은 세율이 붙습니다.");
@@ -180,6 +180,6 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   why.push(`회사에 그대로 남기면 법인세 ${won(hold.corpTax)}만 내고 ${won(hold.kept)}이 회사에 쌓입니다. 지금 세금은 가장 적지만 주주 수령액은 없고, 나중에 꺼낼 때 다시 세금이 붙습니다.`);
   const todo = best.key === "div"
     ? ["배당은 정기 주주총회에서 정합니다. 금액은 「실제로 할 현금배당」에 입력해 두세요."]
-    : [askFirst, ...(best.key === "mix" ? ["배당 몫은 정기 주주총회에서 정합니다."] : []), "급여(상여)는 결산일(12월 31일) 전에 주거나 행 것이 정해져 장부에 들어가야 올해 비용이 됩니다."];
+    : [askFirst, ...(best.key === "mix" ? ["배당 몫은 정기 주주총회에서 정합니다."] : []), "급여(상여)는 결산일(12월 31일) 전에 주거나 줄 것이 정해져 장부에 들어가야 올해 비용이 됩니다."];
   return { verdict, headline, why, budget: B, scenarios: [div, wage, ...(best === mix ? [mix!] : [])], best: best.key, hold, todo, assumptions };
 }
