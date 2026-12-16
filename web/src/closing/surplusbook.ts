@@ -5,6 +5,7 @@
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { groupOf, isCode } from "../calc/accounts";
+import { rule } from "./rules";
 
 /** 더존 기본 계정표 앞 세 자리. 임의적립금 = 이익준비금(351) 밖의 적립금 352~359. */
 export const VOLUNTARY = ["352", "353", "354", "355", "356", "357", "358", "359"] as const;
@@ -121,16 +122,18 @@ export function surplusBook(i: SurplusBookInput): SurplusBook {
 }
 
 /**
- * 배당 한도(옛 dividend.div_limit): 배당 D 와 이익준비금 적립(D 의 10%, 자본금의 절반까지)이 미처분이익잉여금 안에 들어가야 한다.
- * 더 쌓을 이익준비금이 D/10 보다 작으면 미처분이익잉여금 − 더 쌓을 금액까지 배당할 수 있다.
+ * 배당 한도(옛 dividend.div_limit): 배당 D 와 이익준비금 적립(D × 이익준비금 비율, 자본금의 절반까지)이 미처분이익잉여금 안에 들어가야 한다.
+ * 더 쌓을 이익준비금이 D × 비율보다 작으면 미처분이익잉여금 − 더 쌓을 금액까지 배당할 수 있다. 비율은 그해 기준표(「이익준비금비율」)에서 읽는다.
  */
-export function dividendLimit(unappropriated: number | null, capital: number | null, reserve: number | null): number | null {
+export function dividendLimit(unappropriated: number | null, capital: number | null, reserve: number | null, year: number): number | null {
   if (unappropriated === null) return null;
   if (unappropriated <= 0) return 0;
-  let d = Math.floor(unappropriated * 10 / 11);
+  // 비율을 만분율 정수로 바꿔 나눈다(0.1 같은 소수 나눗셈은 110 ÷ 1.1 = 99.99… 처럼 1원 모자람).
+  const bp = Math.round(rule<number>("이익준비금비율", year).value * 10_000);
+  let d = Math.floor(unappropriated * 10_000 / (10_000 + bp));
   if (capital !== null && reserve !== null) {
     const room = Math.max(Math.floor(capital / 2) - reserve, 0);
-    if (Math.floor(d / 10) > room) d = unappropriated - room;
+    if (Math.floor(d * bp / 10_000) > room) d = unappropriated - room;
   }
   return d;
 }

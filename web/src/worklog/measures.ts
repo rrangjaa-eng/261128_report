@@ -31,10 +31,12 @@ export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: 
   const add: Todo[] = [];
   for (const r of wl.routines ?? []) {
     if (r.deleted) continue;
-    const made = r.createdAt.slice(0, 10);
+    const made = seoulDay(r.createdAt);   // 서울 날짜(아침 9시 전에 만든 틀이 하루 앞당겨지지 않게, 코덱스 검토 업무일지 M14)
+    // 이미 회차가 올라온 기간(지운 것 포함)은 기한을 바꿨어도 다시 만들지 않는다(「아직 안 올라온 회차부터 적용」, 코덱스 검토 업무일지 M14).
+    const donePeriods = new Set(wl.todos.filter((t) => t.fromRoutine?.startsWith(`${r.id}|`)).map((t) => routinePeriodEnd(r, t.fromRoutine!.slice(r.id.length + 1))));
     for (let cur = made, i = 0; cur <= today && i < 400; cur = addDays(routinePeriodEnd(r, cur), 1), i++) {
       const d = occurrence(r, cur), k = `${r.id}|${d}`;
-      if (have.has(k) || made > d) continue;
+      if (have.has(k) || made > d || donePeriods.has(routinePeriodEnd(r, d))) continue;
       have.add(k);
       add.push({ id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now });
     }

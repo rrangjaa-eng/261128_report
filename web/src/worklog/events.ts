@@ -51,9 +51,10 @@ export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
   const from = new Date(Date.parse(today + "T00:00:00Z") - (days - 1) * 86_400_000).toISOString().slice(0, 10);
   return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !hiddenEvent(e.id) && !(e.date <= OLD_OFF_UNTIL && evDismissed(wl, e.id))).sort((a, b) => (a.at < b.at ? 1 : -1));
 }
+/** 금액도 함께 옮긴다(일지로 옮긴 사이트 기록은 집계에서 빠지므로, 코덱스 검토 업무일지 M05). */
 export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
   const evidence: Evidence[] = [{ label: `사이트 기록: ${ev.label}`, url: "" }];
-  return { id, kind: "정기", date: ev.date, area: EVENT_AREA[ev.type], text: ev.label, qty: ev.qty ? [ev.qty] : [], caseId: null, fromEvent: ev.id,
+  return { id, kind: "정기", date: ev.date, area: EVENT_AREA[ev.type], text: ev.label, qty: ev.qty ? [ev.qty, ...(ev.amount != null ? [{ item: `${ev.qty.item} 금액`, unit: "원", amount: ev.amount }] : [])] : [], caseId: null, fromEvent: ev.id,
     detail: { evidence }, createdAt: now, updatedAt: now };
 }
 
@@ -61,7 +62,8 @@ export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
 /** 기한이 있는 사이트 기록(이체 파일·주간 대표 보고): 한 날이 기한(지급일) 이하인가. 같은 기한에 여러 번이면 처음 한 것. */
 export function deadlineRows(wl: Worklog, start: string, end: string) {
   const first = new Map<string, SiteEvent>();
-  for (const e of [...(wl.events ?? [])].sort((a, b) => (a.at < b.at ? -1 : 1)))
+  // 「안 씀」 기록은 빼고 고른다(처리량과 같은 규칙, 코덱스 검토 업무일지 M06).
+  for (const e of [...(wl.events ?? [])].filter((x) => !evDismissed(wl, x.id)).sort((a, b) => (a.at < b.at ? -1 : 1)))
     if (e.due && e.due >= start && e.due <= end && !first.has(`${e.type}|${e.due}`)) first.set(`${e.type}|${e.due}`, e);
   return [...first.values()].sort((a, b) => (a.due! < b.due! ? -1 : 1)).map((e) => ({ type: e.type, due: e.due!, date: e.date, onTime: e.date <= e.due!, label: e.label }));
 }

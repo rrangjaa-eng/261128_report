@@ -113,7 +113,7 @@ export function costAccountsOf(lines: JournalLine[], yearStart: string, ytdEnd: 
     code, name: p.name || [...p.subs.values()][0]?.name || code, month: p.month, ytd: p.ytd,
     subs: (() => {
       const subs = [...p.subs.entries()].sort((a, b) => b[1].ytd - a[1].ytd).map(([sc, s]) => ({ code: sc, name: s.name, month: s.month, ytd: s.ytd }));
-      // 계정에 바로 적힌 금액(세목 없이)도 한 줄로: 세목 합 = 계정 합(예전엔 63300 행사외주비 12.5억이 세목에 안 보였음).
+      // 계정에 바로 적힌 금액(세목 없이)도 한 줄로: 세목 합 = 계정 합(예전엔 세목 없이 계정에 바로 적힌 금액이 안 보였음).
       const dm = p.month - subs.reduce((a, x) => a + x.month, 0), dy = p.ytd - subs.reduce((a, x) => a + x.ytd, 0);
       if (subs.length && (dm || dy)) subs.push({ code, name: `${p.name || code} (세목 없이 기재된 것)`, month: dm, ytd: dy });
       return subs;

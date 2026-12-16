@@ -10,7 +10,8 @@ export interface AccountStore {
   current(): AccountsFile;
 }
 
-export function makeAccountStore(fetchFn: typeof fetch = (...a) => fetch(...a)): AccountStore {
+/** readOnly: 읽기 전용 보기(확장 없는 기기)면 서버에 보내지 않는다(다른 PC 계좌가 바뀌지 않게, 코덱스 검토 화면 틀 H08). */
+export function makeAccountStore(fetchFn: typeof fetch = (...a) => fetch(...a), readOnly: () => boolean = () => false): AccountStore {
   let file = emptyAccounts(), gen = "0", chain: Promise<unknown> = Promise.resolve();
   async function get() {
     const r = await fetchFn("/api/accounts", { headers: { accept: "application/json" } });
@@ -42,6 +43,7 @@ export function makeAccountStore(fetchFn: typeof fetch = (...a) => fetch(...a)):
     current: () => file,
     load: get,
     save(next) {
+      if (readOnly()) return Promise.reject(new Error("읽기 전용 보기라 계좌를 저장하지 않았습니다. 수집 확장이 있는 PC에서 고치세요"));
       const p = chain.then(async () => { const merged = await put(next); return { file, merged }; });
       chain = p.catch(() => {});
       return p;

@@ -461,9 +461,12 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   const row = (label: string, x: V, cls = "", full = true) => `<tr${cls ? ` class="${cls}"` : ""}><td>${label}</td>` +
     (full ? n(eok(x.rev)) + n(eok(x.gp)) + n(pct(x.rev ? (x.gp / x.rev) * 100 : null)) : n("") + n("") + n("")) +
     n(eok(x.salary)) + n(eok(x.sga)) + n(`<b>${eok(x.op)}</b>`) + n(hd(x.heads)) + (full ? n(x.heads ? `<b>${per(x)}</b>` : per(x)) + n(times(x)) : n("") + n("")) + "</tr>";
-  // 본부와 그 팀(이름 규칙). 팀이 없는 본부는 본부로 보지 않는다.
-  const hqs = ds.filter((d) => !d.team && /본부$/.test(d.name)).flatMap((h) => {
-    const pre = h.name.replace(/본부$/, ""), kids = teams.filter((t) => pre && t.name.startsWith(pre) && /팀$/.test(t.name));
+  // 본부와 그 팀(이름 규칙, 장부에 부서의 윗부서 코드가 없음). 팀이 없는 본부는 본부로 보지 않는다.
+  // 본부 이름이 겹치면(A본부·AB본부) 팀은 가장 길게 맞는 본부 하나에만 넣는다(인원·이익이 두 번 세지지 않게, 코덱스 검토 보고 M08).
+  const hqCands = ds.filter((d) => !d.team && /본부$/.test(d.name)).map((h) => ({ h, pre: h.name.replace(/본부$/, "") })).filter((x) => x.pre);
+  const hqOf = (t: { name: string }) => (/팀$/.test(t.name) ? hqCands.filter((x) => t.name.startsWith(x.pre)).sort((a, b) => b.pre.length - a.pre.length)[0]?.h ?? null : null);
+  const hqs = hqCands.flatMap(({ h }) => {
+    const kids = teams.filter((t) => hqOf(t) === h);
     return kids.length ? [{ h, kids }] : [];
   });
   const inHq = new Set(hqs.flatMap((x) => x.kids.map((t) => t.id)));
@@ -563,7 +566,7 @@ const secSum = (st: Statement, ss: StatementSection[]) => st.rows.filter((r) => 
 const ASSETS: StatementSection[] = ["유동자산", "비유동자산"], LIABS: StatementSection[] = ["유동부채", "비유동부채"];
 /** 증감: +1,200만 / −300만 */
 const diffText = (now: number, was: number) => `${now >= was ? "+" : "−"}${eok(Math.abs(now - was))}`;
-/** 작년과 견준 말: "작년 같은 기간(20억 6,872만)보다 79.0% 많음." */
+/** 작년과 견준 말: "작년 같은 기간(10억)보다 50.0% 많음." */
 const vsLast = (now: number, was: number, label = "작년 같은 기간") =>
   `${label}(${eok(was)})보다 ${was > 0 ? `${Math.abs(((now - was) / was) * 100).toFixed(1)}% ` : `${eok(Math.abs(now - was))} `}${now >= was ? "많음" : "적음"}.`;
 /** 결산 요약 한 표(연간 본문): 손익(매출~세전 이익) + 재무 상태(자산·부채·자본). 작년 칸은 손익 = 작년 같은 기간, 재무 상태 = 작년 말.

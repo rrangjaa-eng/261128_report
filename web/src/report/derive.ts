@@ -125,7 +125,7 @@ export const addMonthsIso = (ym: string, k: number) => { const t = +ym.slice(0, 
 /** 월간 보고의 앞으로 자금: 이번 달부터 자금계획을 받는 3개월 뒤 달까지(사용자 2026-12-04). */
 export const planWindow = <T extends { month: string }>(m: { asOf: string; sixMonths: T[] }): T[] => m.sixMonths.filter((f) => f.month <= addMonthsIso(m.asOf.slice(0, 7), 3));
 /** 달 목록(six)에서 first 달보다 앞 달에 쌓인 예상 순액. 내년 달만 잘라 볼 때 올해 남은 달의 예상을 이어 받게 한다
- *  (실제 2026-12-01: 12월 예상 순지급 5,539만이 빠져 연간 보고의 내년 잔액이 월간 보고보다 많았음). */
+ *  (실제 2026-12-01: 12월 예상 순지급이 빠져 연간 보고의 내년 잔액이 월간 보고보다 많았음). */
 export const expectedCarry = (six: { month: string; expIn: Won; expOut: Won }[], first: string | undefined): Won =>
   first ? six.filter((f) => f.month < first).reduce((a, f) => a + f.expIn - f.expOut, 0) : 0;
 

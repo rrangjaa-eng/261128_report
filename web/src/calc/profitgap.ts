@@ -2,7 +2,7 @@
 // 기준은 장부다. 인트라넷 이익(견적 − 실행가)은 대어 보는 값으로만 쓰고 수익률·보고 숫자에 넣지 않는다.
 // 차이 = 장부 이익 − 인트라넷 이익 = (장부 매출 − 견적) − (장부 원가 − 실행가). 원인별 금액을 더하면 차이와 원 단위로 같다.
 // 프로젝트·요청은 코드로만 잇는다(projects.ts 결과를 그대로 씀). 이름으로 짐작하지 않는다.
-import type { ProjectResults } from "./projects";
+import { VAT_IN as VAT, type ProjectResults } from "./projects";
 
 export type GapCause =
   | "prior_missing" | "before" | "missing_book" | "intranet_blank"
@@ -58,7 +58,6 @@ export interface ProfitGap {
   balanced: boolean;
 }
 
-const VAT = 1.1;
 const r0 = (v: number) => Math.round(v) + 0;
 
 /**

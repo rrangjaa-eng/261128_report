@@ -18,6 +18,8 @@ export interface Payout {
   pick?: string;
   /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 비고의 원 전표 "plan:거래처코드-YYYYMMDDNN"). 없으면 고칠 수 없음. */
   key?: string | null;
+  /** 같은 줄을 가리키는 다른 열쇠(fromCalc planEditKeys alt). key 로 고친 값이 없을 때만 찾는다. */
+  keyAlt?: string | null;
   /** 대표 보고에서 고친 프로젝트·내용(없으면 지급요청서 것). */
   project?: { code: string; name: string } | null; what?: string;
   /** 위하고 자금항목 코드·이름(자금계획 줄). 대표 주간 표에서 요청서 없는 같은 항목을 한 줄로 묶는 데 쓴다. */
@@ -52,6 +54,8 @@ export interface Receivable {
   id: string; client: string; amount: Won; dueDate: string; daysLate: number; notExpected?: boolean;
   /** 대표 보고에서 고칠 때 쓰는 열쇠(자금계획 원 전표 또는 거래처코드+매출 전표 줄). 없으면 고칠 수 없음. */
   key?: string | null;
+  /** 같은 줄을 가리키는 다른 열쇠(fromCalc planEditKeys alt). */
+  keyAlt?: string | null;
 }
 
 /** 4. 이번 달 매출과 계산서 날 것. */

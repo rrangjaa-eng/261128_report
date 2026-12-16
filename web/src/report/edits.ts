@@ -46,7 +46,7 @@ const paygOf = (m: ReportModel, item: string) => m.payouts.filter((p) => p.check
 export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: string; values: Record<string, Val> } | null {
   switch (kind) {
     case "pay": {
-      const p = m.payouts.find((x) => x.key === key);
+      const p = m.payouts.find((x) => x.key === key) ?? m.payouts.find((x) => x.keyAlt === key);
       return p ? { label: p.client, values: { project: p.request?.project?.code ?? "", what: payWhat(p.request), amount: p.amount, drop: false } } : null;
     }
     case "payg": {
@@ -60,7 +60,7 @@ export function rowOf(m: ReportModel, kind: EditKind, key: string): { label: str
       return q ? { label: q.client, values: { project: q.project?.code ?? "", what: payWhat(q), amount: q.amount } } : null;
     }
     case "ar": {
-      const r = m.overdue.find((x) => x.key === key);
+      const r = m.overdue.find((x) => x.key === key) ?? m.overdue.find((x) => x.keyAlt === key);
       return r ? { label: r.client, values: { amount: r.amount, drop: false } } : null;
     }
     case "inv": {
@@ -97,6 +97,8 @@ export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
     for (const [, e] of list) if (e.kind === kind && e.key === key) o[e.field] = e.value;
     return o;
   };
+  /** key 로 고친 값, 없는 칸은 같은 줄의 다른 열쇠(keyAlt)로 고친 값. */
+  const by2 = (kind: EditKind, key: string | null | undefined, alt: string | null | undefined) => ({ ...by(kind, alt), ...by(kind, key) });
   const has = (o: Record<string, Val>, f: string) => Object.hasOwn(o, f);
   const num = (v: Val, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
   const projOf = (code: Val) => {
@@ -108,7 +110,7 @@ export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
   const mark = (kind: EditKind, key: string | null | undefined, o: Record<string, Val>) => { for (const f of Object.keys(o)) edited.add(editId(kind, key!, f)); };
 
   const payouts: Payout[] = m.payouts.map((p) => {
-    const o = by("pay", p.key);
+    const o = by2("pay", p.key, p.keyAlt);
     if (!Object.keys(o).length) return p;
     mark("pay", p.key, o);
     return {
@@ -136,7 +138,7 @@ export function applyEdits(m: ReportModel, edits: Edits): ReportModel {
     };
   });
   const overdue = m.overdue.flatMap((r) => {
-    const o = by("ar", r.key);
+    const o = by2("ar", r.key, r.keyAlt);
     if (!Object.keys(o).length) return [r];
     mark("ar", r.key, o);
     if (o.drop === true) return [];
