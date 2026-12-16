@@ -25,6 +25,16 @@ export function payoutsOf(m: ReportModel, st: ViewState): Payout[] {
   return [...m.payouts, ...extra];
 }
 export const projection = (m: ReportModel, st: ViewState): Projection => projectFourWeeks(m.fourWeeks, payoutsOf(m, st));
+/** 첫 화면 「이번 주 자금」: 자금 현황과 같은 전망(체크해 넣은 계획 없는 지급 요청까지)의 첫 주, 아직 금요일 출금에 넣지 않은 지급 요청(사용자 카드 2026-12-16). */
+export function summaryWeek(m: ReportModel, st: ViewState) {
+  const ps = payoutsOf(m, st), w = projectFourWeeks(m.fourWeeks, ps).weeks[0];
+  const taken = new Set(ps.filter((p) => p.checked).map((p) => `req_${p.id}`));
+  const reqs = (m.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && e.id.startsWith("req_") && !taken.has(e.id));
+  return {
+    week: w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening, expIn: w.expIn, expOut: w.expOut } : null,
+    req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) },
+  };
+}
 
 const payRef = (m: ReportModel, id: string) => (m.unplannedRequests.some((q) => q.id === id) ? `req-${id}` : `pay-${id}`);
 export const teamName = (m: ReportModel, id: string) => m.teams.find((t) => t.id === id)?.name ?? "";

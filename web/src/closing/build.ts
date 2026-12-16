@@ -18,7 +18,7 @@ import { priorYearCaptures, priorTaxPaid, PRIOR_UNTIL_MONTH } from "./prioryear"
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
 export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
-import { isCode } from "../calc/accounts";
+import { isCode, STAFF_SALARY } from "../calc/accounts";
 import type { UseMode } from "./credits";
 import { prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
@@ -188,7 +188,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const projects = parseProjects(inp.projectRows ?? []).items;
   let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [];
   if (projects.length && yearBasis.closedOnly) {
-    res = projectResults(lines, projects, inp.paymentRows ?? [], yearBasis.date, prevForProj.lines);
+    // 점검에서 직접 이은 거래처도 쓴다(대표 보고와 같은 맞추기, 사용자 카드 2026-12-16).
+    res = projectResults(lines, projects, inp.paymentRows ?? [], yearBasis.date, prevForProj.lines, ext.fixes?.trades ?? {});
     applyOldProjects(res, oldProjectRows(c), projects, lines, prevForProj.lines);
     budgetRows = budgetOutlook(res, projects, yearBasis.date).projects;
   }
@@ -290,7 +291,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   for (const l of lines) {
     if (l.date < `${st.year}0101` || l.date > st.asOf) continue;
     if (groupOf(l.account, l.accountName) === "매출" && tradeKey(l.tradeCode)) revBy.set(tradeKey(l.tradeCode), (revBy.get(tradeKey(l.tradeCode)) ?? 0) + l.credit - l.debit);
-    if (l.empCode && /^80[12]/.test(l.account)) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
+    if (l.empCode && STAFF_SALARY.test(l.account)) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
   }
   const revTop = [...revBy.values()].filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
   const staffMonth = [...staffBy.keys()].sort().pop();

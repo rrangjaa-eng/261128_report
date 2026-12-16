@@ -3,6 +3,7 @@
 //     전표에 사원 코드가 없는 달은 위하고 급여 화면의 달별 인원(이름·번호 없이 인원만 받음)에서 뺄 인원 수를 뺀다.
 //   · 사람 이름은 쓰지 않는다. 잇는 열쇠는 사원 코드뿐.
 //   · 월평균 = 달마다 인원의 합 ÷ 그해 사업한 달 수(끝난 달까지). 임원·1년 미만 계약·단시간 근로자를 더 빼야 하면 답(hcOther)으로.
+import { STAFF_WAGE } from "../calc/accounts";
 import type { JournalLine, RawRow } from "../calc/journal";
 import { rule } from "./rules";
 
@@ -13,7 +14,6 @@ export interface Headcount {
   excluded: number; from: string;
 }
 
-const STAFF_WAGE = /^80[2-5]/;
 const pad = (n: number) => String(n).padStart(2, "0");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/,/g, "")) || 0);
 

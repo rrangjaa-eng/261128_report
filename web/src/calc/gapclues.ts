@@ -6,6 +6,7 @@ import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { tradeKey } from "./keys";
 import { lineId } from "./util";
+import { afterWithholding } from "./projects";
 
 export type ClueRule =
   | "rev_none" | "rev_vat" | "rev_partial" | "rev_over" | "rev_other_quote" | "rev_nocode" | "rev_othercode" | "rev_dup" | "rev_cancel"
@@ -63,9 +64,33 @@ const r0 = (v: number) => Math.round(v) + 0;
 const W = (v: number) => (r0(v)).toLocaleString("ko-KR");
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
 const revA = (l: JournalLine) => l.credit - l.debit, costA = (l: JournalLine) => l.debit - l.credit;
-/** 요청액과 장부 줄 금액이 같은 건인지: 같음 · ÷1.1 · 원천세 3.3%·8.8% 뗀 금액. 1원 안쪽. */
+/** 요청액과 장부 줄 금액이 같은 건인지: 같음 · ÷1.1(1원 안쪽) · 원천세 3.3%·8.8% 뗀 금액(세금 끝수까지 정확히, 손익·프로젝트 맞추기와 같은 셈, 사용자 카드 2026-12-16). */
 export const fitsPay = (line: number, pay: number) => [pay, pay / VAT].some((v) => Math.abs(line - v) <= 1)
-  || [0.033, 0.088].some((t) => Math.abs(line - line * t - pay) <= 30);   // 소득세·지방소득세를 각각 10원 미만 끊음
+  || afterWithholding(line, 0.03) === pay || afterWithholding(line, 0.08) === pay;
+/** 원천세(rate)를 뗀 뒤 net 이 되는 지급 총액들(끝수 때문에 여럿이거나 없을 수 있음). */
+function grossesOf(net: number, rate: number): number[] {
+  const g0 = Math.floor(net / (1 - rate * 1.1));
+  const out: number[] = [];
+  for (let g = g0 - 40; g <= g0 + 40; g++) if (afterWithholding(g, rate) === net) out.push(g);
+  return out;
+}
+/** 장부 원가 한 줄이 여러 요청의 합계와 같은 건인지(묶음 지급). 원천세는 요청마다 따로 뗀 것으로 보고,
+ *  각 요청의 지급 총액을 더해 장부 줄과 원 단위로 같은지 본다(검토 2026-12-16: 총액에서 한 번 떼면 끝수가 달라 묶음을 놓침). */
+export function fitsBundle(line: number, pays: number[]): boolean {
+  const total = pays.reduce((a, p) => a + p, 0);
+  if ([total, total / VAT].some((v) => Math.abs(line - v) <= 1)) return true;
+  return [0.03, 0.08].some((rate) => {
+    let sums = new Set([0]);
+    for (const p of pays) {
+      const gs = grossesOf(p, rate);
+      const next = new Set<number>();
+      for (const a of sums) for (const g of gs) if (a + g <= line) next.add(a + g);
+      if (!next.size) return false;
+      sums = next;
+    }
+    return sums.has(line);
+  });
+}
 const projLabel = (l: JournalLine) => l.projectCode ? `[${l.projectCode}]` : "코드 없음";
 const isoD = (d: string) => /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d;
 const vk = (l: JournalLine) => `${l.date}|${l.voucher}`;   // 전표번호는 날마다 새로 매김
@@ -121,7 +146,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       let found: CluePay[] | null = null;
       for (let m = 1; m < 1 << same.length && !found; m++) {
         const pick = same.filter((_, i) => m & (1 << i));
-        if (pick.length >= 2 && fitsPay(costA(l), pick.reduce((a, p) => a + p.amount, 0))) found = pick;
+        if (pick.length >= 2 && fitsBundle(costA(l), pick.map((p) => p.amount))) found = pick;
       }
       if (found) { used.add(l); found.forEach((p) => usedReq.add(p.id)); add({ rule: "req_bundle", amount: costA(l), lines: [asLine(l, costA(l))], reqs: found.map(reqOf),
         text: `원가 줄 ${W(costA(l))}원 = 요청 ${found.map((p) => no(p.id)).join("·")} 합계 → 여러 요청을 한 번에 지급해 요청과 하나씩 안 이어짐(같은 건)` }); }
