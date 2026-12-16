@@ -171,3 +171,16 @@ describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
     } finally { setRuleState(null, null, null); setCreditLaw(null); }
   });
 });
+
+describe("신용평가 상시 직원 수", () => {
+  it("임원급여(801) 줄은 세지 않는다(사용자 카드 2026-12-16). 세는 것은 예전처럼 직원급여(802)만 — 잡급(805)의 일용직은 세지 않는다", () => {
+    const e = (d: string, acct: string, name: string, emp: string, v: number) => ({ ...j(d, "5", acct, name, v, 0), nm_emp: emp });
+    const c: Captures = { wehago_journal: { label: "분개장", parts: { a: { at: "2026-11-30T00:00:00Z", rows: [
+      ...caps.wehago_journal!.parts.a!.rows,
+      e("20261125", "80100", "임원급여", "[1]가", 5_000_000), e("20261125", "80200", "직원급여", "[2]나", 3_000_000), e("20261125", "80500", "잡급", "[3]다", 100_000),
+      j("20261125", "5", "10300", "보통예금", 0, 8_100_000),
+    ] } } } };
+    const m = buildClosing(c, {}, "20261130")!;
+    expect(JSON.stringify(m.credit)).toContain("1명(2026년 11월 급여 기준)");
+  });
+});

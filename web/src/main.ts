@@ -29,8 +29,7 @@ import { pageTable, secTabs } from "./secTabs";
 import { mountSummary } from "./summary";
 import { projectFindItems } from "./findProjects";
 import { figureFindItems } from "./findFigures";
-import { projection } from "./report/docs";
-import { projectFourWeeks } from "./report/derive";
+import { projection, summaryWeek } from "./report/docs";
 import { adviceKind, gapTodos, invoiceTodo, mountToday, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
@@ -187,15 +186,13 @@ let todoCount = 0;
 let reportRows: () => ReturnType<typeof reportPage.list> = () => [];   // 대표 보고 화면이 준비된 뒤에 채운다
 function drawSummary(todo = todoCount) {
   todoCount = todo;
-  const m = own.state().data?.model;
-  const w = m ? projectFourWeeks(m.fourWeeks, m.payouts).weeks[0] : undefined;
-  const taken = new Set((m?.payouts ?? []).filter((p) => p.checked).map((p) => `req_${p.id}`));
-  const reqs = (m?.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && e.id.startsWith("req_") && !taken.has(e.id));
+  const os = own.state(), m = os.data?.model;
+  const sw = m ? summaryWeek(m, os.st) : null;   // 자금 현황과 같은 전망(체크해 넣은 계획 없는 요청까지)
   summary.show({
     gap: m?.profitGap, reports: reportRows(),
     tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
-    week: m && w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening, expIn: w.expIn, expOut: w.expOut } : null,
-    req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) }, todo,
+    week: sw?.week ?? null,
+    req: sw?.req ?? { n: 0, amount: 0 }, todo,
   });
 }
 addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(true); });   // Esc: 적던 글은 남김

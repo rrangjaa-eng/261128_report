@@ -185,3 +185,8 @@ export function openingKindChecks(opening: { account: string; name: string; amou
   }
   return out.sort((a, b) => a.code.localeCompare(b.code));
 }
+
+/** 직원 인건비 계정(직원급여·상여·제수당·잡급 802~805). 임원급여(801)는 뺀다: 결산 팀 예산 인건비·고용 공제 인원이 함께 쓴다. */
+export const STAFF_WAGE = /^80[2-5]/;
+/** 직원급여(802)만: 신용평가 상시 직원 수. 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다. */
+export const STAFF_SALARY = /^802/;

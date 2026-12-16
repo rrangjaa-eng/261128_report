@@ -3,11 +3,10 @@
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 실적률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
-import { isCode, isRevenue, plSection } from "../calc/accounts";
+import { isCode, isRevenue, plSection, STAFF_WAGE } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
 
-const STAFF_WAGE = /^80[2-5]/;
 const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
 const W = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 
