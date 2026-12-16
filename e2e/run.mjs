@@ -89,6 +89,10 @@ async function withExtension(vp) {
   await step(`확장 있음 · ${vp.name} · 처음 열기`, page, log, async (problems) => {
     await page.goto(srv.url + "/#today");
     await waitReady(page, problems);
+    // 열 때 확장 자료 받기·전체 계산은 한 번만(2026-12-16 점검: 수집 상태 확인이 한 번 더 돌렸음).
+    await page.waitForTimeout(1500);
+    const n = await page.evaluate(() => window.__getAll || 0);
+    if (n !== 1) problems.push(`열 때 확장 자료를 ${n}번 받음(1번이어야 함)`);
   });
   for (const r of ROUTES) {
     await step(`확장 있음 · ${vp.name} · ${r.hash}`, page, log, async (problems) => {
@@ -574,7 +578,7 @@ async function openPage(vp, { extension, saved = null }) {
       const runtime = { lastError: undefined, sendMessage(_id, msg, cb) {
         const t = msg && msg.type;
         const v = t === "ping" ? { ok: true, version: "9.9.9" }
-          : t === "getAll" ? { ok: true, captures: structuredClone(captures) }
+          : t === "getAll" ? (window.__getAll = (window.__getAll || 0) + 1, { ok: true, captures: structuredClone(captures) })
           : t === "status" ? { ok: true, running: false, finishedAt: "", steps: [] }
           : t === "collect" ? (window.__collects = [...(window.__collects || []), msg], { ok: true, started: false })
           : t === "restore" ? { ok: true }
