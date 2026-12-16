@@ -350,7 +350,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     if (t.dataset.pick) {
       if (t.checked) s.unchecked.delete(t.dataset.pick); else s.unchecked.add(t.dataset.pick);
       const p = s.picks.find((x) => x.id === t.dataset.pick);
-      if (p && d.checks) { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
+      if (p && d.checks) {
+        try { await d.checks.set(s.payDate, "off", p.key, t.checked); d.onChecks?.(); }
+        catch { if (t.checked) s.unchecked.add(t.dataset.pick); else s.unchecked.delete(t.dataset.pick); t.checked = !t.checked; }   // 저장 못 함: 되돌림
+      }
     }
     else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitsOn(saved, v); s.open = null; } }
     else if (t.id === "pay-import") {

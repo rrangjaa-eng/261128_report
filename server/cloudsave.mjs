@@ -64,10 +64,10 @@ export function shrank(before, after) {
   return Object.entries(before).some(([k, n]) => !(after[k] >= n));
 }
 
-/** 자료마다 가장 늦게 받은 시각({"extension/wehago_journal": "2026-…"}). 최신본 메타에 두어, 옛 자료를 가진 탭의 저장을 알아본다. */
 /** 자료의 가장 늦은 시각: 조각들의 받은 시각과, 확장이 자료를 통째로 바꾼 시각(at, 조각이 0개여도 남음 — 코덱스 검토 서버 H03) 가운데 늦은 것. */
 const newestAt = (s) => [String(s?.at ?? ""), ...Object.values(isObj(s?.parts) ? s.parts : {}).map((p) => String(p?.at ?? ""))].sort().at(-1) ?? "";
 
+/** 자료마다 가장 늦게 받은 시각({"extension/wehago_journal": "2026-…"}). 최신본 메타에 두어, 옛 자료를 가진 탭의 저장을 알아본다. */
 export function sourceTimes(b) {
   const out = {};
   for (const side of ["extension", "uploads"]) {

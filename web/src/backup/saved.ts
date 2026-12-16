@@ -49,11 +49,17 @@ function mergeCells(local: Record<string, unknown>, cloud: Record<string, unknow
 export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: boolean; now?: Date } = {}): Promise<MergeResult> {
   const ra = opt.restore ? (opt.now ?? new Date()).toISOString() : undefined;
   const out: MergeResult = { fixes: 0, settings: [], edits: 0, transfers: 0 };
-  const lt = readSavedAt(await b.get(SAVED_AT_KEY).catch(() => undefined)), ct = readSavedAt(v.savedAt);
+  // 이 브라우저 값을 모두 먼저 읽는다. 하나라도 못 읽으면 아무것도 쓰지 않고 멈춘다(빈 값 위에 클라우드 값만 쓰면 이 브라우저 값이 지워진다).
+  const lt = readSavedAt(await b.get(SAVED_AT_KEY)), ct = readSavedAt(v.savedAt);
+  const fixesRaw = await b.get(FIXES_KEY);
+  const settingsRaw = new Map<SettingKey, unknown>();
+  for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) settingsRaw.set(k, await b.get(k));
+  const editsRaw = await b.get(EDITS_KEY);
+  const logs = await readLog(b);
   const times: SavedAt = { ...lt };
 
   // 점검에서 직접 정한 것: 종류마다 건별로
-  const cur = readFixes(await b.get(FIXES_KEY).catch(() => null)), add = readFixes(v.checkFixes);
+  const cur = readFixes(fixesRaw), add = readFixes(v.checkFixes);
   let fixN = 0;
   for (const k of FIX_KINDS) fixN += mergeCells(cur[k], add[k], `f:${k}/`, lt, ct, times, ra);
   if (fixN) await b.set(FIXES_KEY, cur);
@@ -61,7 +67,7 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
 
   // 설정: 열쇠마다. 객체인 설정은 안쪽 칸마다.
   for (const k of Object.keys(SETTINGS_KEYS) as SettingKey[]) {
-    const lraw = await b.get(k).catch(() => undefined);
+    const lraw = settingsRaw.get(k);
     const lv = emptyValue(lraw) ? undefined : lraw;
     const craw = Object.hasOwn(v.settings, k) ? v.settings[k] : undefined;
     const cv = emptyValue(craw) ? undefined : craw;
@@ -80,12 +86,12 @@ export async function mergeSaved(b: Backend, v: SavedValues, opt: { restore?: bo
   }
 
   // 대표 보고 고친 값: 칸마다
-  const ce = readEdits(await b.get(EDITS_KEY).catch(() => null)) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
+  const ce = readEdits(editsRaw) as Record<string, unknown>, ae = readEdits(v.reportEdits) as Record<string, unknown>;
   out.edits = mergeCells(ce, ae, "e:", lt, ct, times, ra);
   if (out.edits) await b.set(EDITS_KEY, ce);
 
   // 이체 파일 기록: 한 번 만들면 바뀌지 않으므로 합집합
-  const { merged, added } = mergeLogs(await readLog(b).catch(() => []), readLogs(v.transferLog));
+  const { merged, added } = mergeLogs(logs, readLogs(v.transferLog));
   if (added) { await b.set(TRANSFER_KEY, merged); out.transfers = added; }
 
   if (!same(times, lt)) await b.set(SAVED_AT_KEY, times);
@@ -122,14 +128,19 @@ export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Prom
  *  ready() 가 false 면 올리지 않는다(빈 설정이 최신본이 되지 않게). */
 export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedValues) => Promise<unknown>): { ready(): Promise<boolean> } {
   let done = false;
+  let running: Promise<boolean> | null = null;   // 동시에 물으면 같은 받기를 함께 기다린다(두 번 받아 두 번 더하지 않게)
+  const once = async () => {
+    const s = await get().catch((e): SavedState => ({ kind: "failed", error: String(e) }));
+    if (s.kind === "failed") return false;
+    if (s.kind === "ok") { try { await apply(s.v); } catch { return false; } }
+    done = true;
+    return true;
+  };
   return {
-    async ready() {
-      if (done) return true;
-      const s = await get().catch((e): SavedState => ({ kind: "failed", error: String(e) }));
-      if (s.kind === "failed") return false;
-      if (s.kind === "ok") { try { await apply(s.v); } catch { return false; } }
-      done = true;
-      return true;
+    ready() {
+      if (done) return Promise.resolve(true);
+      running ??= once().finally(() => { running = null; });
+      return running;
     },
   };
 }

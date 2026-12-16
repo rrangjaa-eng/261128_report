@@ -5,8 +5,11 @@
 // 옛 확장은 번호를 주지 않으므로(null) 아무것도 하지 않는다.
 export interface LiveSync { prime(): Promise<void>; check(): Promise<void>; start(everyMs?: number): void }
 
-export function makeLiveSync(o: { askRev: () => Promise<number | null>; onChange: () => Promise<unknown>; visible: () => boolean; hold?: () => Promise<boolean> }): LiveSync {
+export function makeLiveSync(o: { askRev: () => Promise<number | null>; onChange: () => Promise<unknown>; visible: () => boolean; hold?: () => Promise<boolean>; now?: () => number }): LiveSync {
   let last: number | null = null, busy = false;
+  // 반영이 실패하면 다음 시도까지 6·12·24·48·60초로 늘려 기다린다(실패한 채 3초마다 다시 그리지 않게, 코덱스 검토 다 묶음 리뷰). 성공하면 처음으로.
+  let fails = 0, waitUntil = 0;
+  const now = o.now ?? (() => Date.now());
   const read = async () => { try { return await o.askRev(); } catch { return null; } };
   return {
     async prime() { last = await read(); },
@@ -20,7 +23,10 @@ export function makeLiveSync(o: { askRev: () => Promise<number | null>; onChange
         if (rev === last) return;
         if (o.hold && (await o.hold().catch(() => false))) return;   // 번호를 그대로 두어 끝난 뒤 다시 본다
         // 반영이 끝난 뒤에만 번호를 확정한다. 실패(false·오류)면 다음 확인에서 다시 받는다(코덱스 검토 화면 틀 H06).
-        if ((await o.onChange()) !== false) last = rev;
+        if (fails && now() < waitUntil) return;
+        const done = await o.onChange().then((v) => v !== false, () => false);
+        if (done) { last = rev; fails = 0; waitUntil = 0; }
+        else { fails++; waitUntil = now() + Math.min(3000 * 2 ** fails, 60000); }
       } finally { busy = false; }
     },
     start(everyMs = 3000) {

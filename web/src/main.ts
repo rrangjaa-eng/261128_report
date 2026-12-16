@@ -330,6 +330,7 @@ fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) $(
 let renderSeq = 0;   // 늦게 끝난 옛 그리기가 새 결과를 덮지 않게 한다
 let lastExt: Captures | null = null;   // 마지막으로 확장에서 받은 자료(대표 보고를 고친 뒤 클라우드에 다시 올릴 때, 받기 실패 때 계속 쓸 때)
 let lastUploads: Captures | null = null;   // 마지막으로 읽은 올린 자료(읽기 실패 때 계속 쓸 때)
+let extAnswered = false;   // 마지막 그리기에서 확장이 자료를 주었는지(올린 자료 읽기 실패와 따로 본다)
 
 /** 본인이 정한 값(대표 보고 고친 값·직접 정한 것·설정·체크)이 바뀌면 같은 자료와 함께 본인 클라우드에 다시 올린다(확장 자료를 받은 적 있을 때만).
  *  잇달아 바꾸면 마지막 것만 2초 뒤 한 번 올린다. */
@@ -372,9 +373,10 @@ async function showOverview(extensionOk = true) {
     catch (e) { ok = false; uploads = lastUploads ?? {}; $("status").textContent = `올린 엑셀 자료를 읽지 못해 마지막으로 읽은 자료로 보여 줍니다(${String((e as Error)?.message ?? e)}). 새로고침해 보세요.`; }
   }
   let fromExt: Captures = cloudView ? cloudView.extension : {};
+  extAnswered = false;
   if (extensionOk) {
     const r = await ask<{ ok: boolean; captures: Record<string, Capture> }>({ type: "getAll" });
-    if (r.ok && r.value?.ok) fromExt = r.value.captures;
+    if (r.ok && r.value?.ok) { fromExt = r.value.captures; lastExt = fromExt; extAnswered = true; }   // 받으면 바로 기억한다(올린 자료 읽기가 실패해도)
     else {
       ok = false;
       fromExt = lastExt ?? {};
@@ -384,7 +386,6 @@ async function showOverview(extensionOk = true) {
   if (seq !== renderSeq) return ok;
   // 확장·올린 자료를 모두 받았을 때만 본인 클라우드에 올린다(같은 내용이면 서버가 다시 쓰지 않음).
   if (extensionOk && ok) {
-    lastExt = fromExt;
     // 고친 값·직접 정한 것을 못 읽었으면 올리지 않는다(빈 값이 클라우드 최신본을 덮지 않게).
     const e1 = await reportPage.loadEdits().then(() => true, (e) => { failed("보고서 고친 값을 읽지 못했습니다")(e); return false; });
     const e2 = await own.loadFixes().then(() => true, (e) => { failed("점검에서 직접 정한 것을 읽지 못했습니다")(e); return false; });
@@ -622,7 +623,7 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
   if (!v) return null;
   const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
   if (!mergedAny(r)) return r;
-  if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY).catch(() => null));
+  if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY));   // 못 읽으면 빈 값으로 덮지 않고 멈춘다(다시 받을 때 다시 한다)
   await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
   own.reloadSettings(); reportPage.reload();
@@ -705,7 +706,9 @@ async function start() {
     hold: async () => { const r = await ask<RunStatus & { ok: boolean }>({ type: "status" }); return !!(r.ok && r.value?.running); },
   });
   await live.prime();
-  if (!(await showOverview())) return;
+  // 확장이 답하지 않을 때만 멈춘다. 올린 자료만 못 읽었으면 수집 단추·바뀜 따라가기는 그대로 건다(다시 그리면 다시 읽음).
+  await showOverview();
+  if (!extAnswered) return;
   live.start();
   $("collect").addEventListener("click", () => { void collect(); });
   $("collect-stop").addEventListener("click", () => {

@@ -196,6 +196,13 @@ describe("클라우드 값 받기: 없음과 실패를 가름", () => {
     const ok: SavedState = { kind: "ok", v: { madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, savedAt: {}, transferLog: [] } };
     expect(await makeCloudBase(async () => ok, async () => { throw new Error("저장 실패"); }).ready()).toBe(false);
   });
+  it("동시에 물어도 받기·더하기는 한 번만 한다", async () => {
+    const ok: SavedState = { kind: "ok", v: { madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, savedAt: {}, transferLog: [] } };
+    let gets = 0, applies = 0;
+    const gate = makeCloudBase(async () => { gets++; await new Promise((r) => setTimeout(r, 5)); return ok; }, async () => { applies++; });
+    expect(await Promise.all([gate.ready(), gate.ready(), gate.ready()])).toEqual([true, true, true]);
+    expect([gets, applies]).toEqual([1, 1]);
+  });
 });
 
 describe("올릴 값 읽기 실패", () => {
@@ -203,5 +210,15 @@ describe("올릴 값 읽기 실패", () => {
     const broken = { ...memoryBackend(), get: async () => { throw new Error("읽기 실패"); } };
     await expect(readSettings(broken)).rejects.toThrow();
     await expect(localExtras(broken)).rejects.toThrow();
+  });
+});
+
+describe("클라우드 값 더하기: 이 브라우저 값을 못 읽으면", () => {
+  it.each([2027, 2030])("빈 값 위에 클라우드 값만 써서 덮지 않고 멈춘다(%i)", async (y) => {
+    let sets = 0;
+    const broken = { get: async () => { throw new Error("읽기 실패"); }, set: async () => { sets++; } };
+    const v = { madeAt: `${y}-01-05T00:00:00Z`, checkFixes: { seen: { a: { at: "1" } } }, settings: { minCash: 1 }, reportEdits: {}, savedAt: {}, transferLog: [] };
+    await expect(mergeSaved(broken, v as never)).rejects.toThrow();
+    expect(sets).toBe(0);
   });
 });

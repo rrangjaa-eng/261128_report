@@ -233,7 +233,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
-    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => setFix(f, kind, key, value));
+    try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => setFix(f, kind, key, value)); }
+    catch { rebuild(true); return; }   // 못 읽어 저장하지 않음(알림은 updateStored). 화면은 저장된 대로 다시 그린다.
     rebuild(true);
     onChange("fixes");
   }
@@ -250,7 +251,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   async function saveSeen(list: { key: string; sig: string }[]) {
     if (!list.length) return;
     const at = stamp();
-    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => list.reduce((g, x) => setFix(g, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) }), f));
+    try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => list.reduce((g, x) => setFix(g, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) }), f)); }
+    catch { rebuild(true); return; }
     rebuild(true);
     onChange("fixes");
   }
@@ -406,10 +408,11 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (pay && data) {
       const p = data.model.payouts.find((x) => x.id === pay); if (!p) return;
       p.checked = t.checked;
-      if (p.pick && checks) void checks.set(pd, "off", p.pick, t.checked).then(() => onChange("payouts"));
+      // 저장하지 못하면(읽기 실패) 체크를 되돌린다(저장된 것처럼 보이지 않게).
+      if (p.pick && checks) void checks.set(pd, "off", p.pick, t.checked).then(() => onChange("payouts"), () => { p.checked = !t.checked; t.checked = !t.checked; draw(true); });
     } else if (req) {
       if (t.checked) st.added.add(req); else st.added.delete(req);
-      if (checks && pd) void checks.set(pd, "add", req, t.checked).then(() => onChange("payouts"));
+      if (checks && pd) void checks.set(pd, "add", req, t.checked).then(() => onChange("payouts"), () => { if (t.checked) st.added.delete(req); else st.added.add(req); t.checked = !t.checked; draw(true); });
     } else return;
     draw(true);
   });
