@@ -142,7 +142,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
     const req = isReq(p.id);
     const [kind, key]: [EditKind, string | null | undefined] = req ? ["req", p.id] : ["pay", p.key];
     const what = p.what !== undefined ? p.what : q ? [q.item, q.detail].filter(Boolean).join(" · ") : "";
-    const src = req ? `지급요청 ${esc(p.id)}` : p.key ? `자금계획 ${esc(p.key.replace(/^plan:/, ""))}` : "자금계획(원 전표 없음)";
+    const src = req ? `지급요청 ${esc(p.id)}` : p.key ? `자금계획 ${esc(p.key.replace(/^plan:/, "").split("|")[0]!)}` : "자금계획(원 전표 없음)";
     const qcell = q ? `${esc(q.requester)} ${md(q.date)}<span class="sub">요청 ${w(q.amount)}${q.amount !== p.amount ? " <b>금액 다름</b>" : ""}</span>` : `<b>요청서 없음</b>`;
     const pname = pr ? m.projects.find((x) => x.id === pr.code)?.name ?? pr.name : "";
     const proj = pr ? `${pjT(esc(pname), pname)}<span class="sub">${esc(pr.code)}</span>` : "";

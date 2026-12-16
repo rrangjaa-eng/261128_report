@@ -344,11 +344,19 @@ export function splitAccount(text) {
   return { bank, tail: digits.slice(-4) };
 }
 
-/** 자유 입력 글의 계좌 모양 숫자(숫자 10~16자, 하이픈·빈칸으로 나뉠 수 있음)는 끝 4자리만 남긴다(코덱스 검토 확장 M11). 날짜(8자리)·쉼표 금액은 그대로. */
-const ACCT_LIKE = /(?<![\d,.])\d{2,16}(?:[-‐‑–— ]\d{1,16}){0,4}(?![\d,.])/g;
+/** 자유 입력 글의 계좌 모양 숫자(숫자 10~16자)는 끝 4자리만 남긴다(코덱스 검토 확장 M11).
+ *  계좌 모양: 하이픈으로 나뉜 묶음, 빈칸으로 나뉜 세 묶음 이상, 또는 붙은 숫자. 뒤에 마침표·쉼표가 와도 가린다.
+ *  그대로 두는 것: 날짜·쉼표 금액·「원」 등이 붙은 금액·빈칸 두 묶음(금액 둘)·사업자번호(3-2-5)·전화번호(0으로 시작 2~3-3~4-4)·주민번호(scrub 이 가림). */
+const ACCT_LIKE = /(?<![\d,.])\d{2,16}(?:(?:[-‐‑–—]\d{1,16}){1,4}|(?: \d{1,16}){2,4})?(?!\d|[,.]\d)/g;
+const NOT_ACCT = [/^\d{3}[-‐‑–—]\d{2}[-‐‑–—]\d{5}$/, /^0\d{1,2}[-‐‑–—]\d{3,4}[-‐‑–—]\d{4}$/, /^\d{6}[-‐‑–— ]?[1-8]\d{6}$/];
 export function maskAccounts(t) {
-  return String(t).replace(ACCT_LIKE, (m) => { const d = m.replace(/\D/g, ""); if (/^\d{6}[-‐‑–— ]?[1-8]\d{6}$/.test(m)) return m;   // 주민번호 모양은 scrub 이 가린다
-    return d.length >= 10 && d.length <= 16 ? `****${d.slice(-4)}` : m; });
+  const text = String(t);
+  return text.replace(ACCT_LIKE, (m, at) => {
+    const d = m.replace(/\D/g, "");
+    if (d.length < 10 || d.length > 16 || NOT_ACCT.some((re) => re.test(m))) return m;
+    if (/^\s*(?:원|만|천|억|KRW)/i.test(text.slice(at + m.length))) return m;   // 금액
+    return `****${d.slice(-4)}`;
+  });
 }
 
 const amountOf = (v) => { const t = String(v ?? "").replace(/[,\s원]/g, ""); return /^-?\d+$/.test(t) ? Number(t) : null; };

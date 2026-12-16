@@ -28,9 +28,9 @@ export function korAmount(text: string): number | null {
   if (rest) total += small(rest);
   return total || null;
 }
-/** 조문 글의 적용기한(「2027년 12월 31일 이전에 끝나는 과세연도까지」) 가운데 가장 늦은 해. 없으면 null. */
+/** 조문 글의 적용기한(「2027년 12월 31일 이전에 끝나는 과세연도까지」·「…31일이 속하는 과세연도까지」) 가운데 가장 늦은 해. 없으면 null. */
 export function sunsetYear(text: string): number | null {
-  const ys = [...text.matchAll(/(\d{4})년\s*12월\s*31일\s*이전에\s*끝나는\s*과세연도/g)].map((m) => Number(m[1]));
+  const ys = [...text.matchAll(/(\d{4})년\s*12월\s*31일(?:이\s*속하는|\s*이전에\s*끝나는)\s*과세연도/g)].map((m) => Number(m[1]));
   return ys.length ? Math.max(...ys) : null;
 }
 const DEN: Record<string, number> = { "1천": 1000, "1만": 10000 };

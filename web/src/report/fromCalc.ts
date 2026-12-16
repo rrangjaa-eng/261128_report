@@ -314,7 +314,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
   const outs = plan.items.filter((p) => p.direction === "out" && p.date === payDate), outKeys = planEditKeys(outs);
   const payouts: Payout[] = outs.map((p, i) => ({
-    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!, pick: planKey(p),
+    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!.key, keyAlt: outKeys[i]!.alt, pick: planKey(p),
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
   }));
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제 자료: 올해 요청이 전부 들어가 있었음).
@@ -361,7 +361,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   for (const t of ar.trades) t.open.forEach((o, i) => { openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence); arKey.set(`ar:${t.tradeCode}:${i}`, `ar:${tradeKey(t.tradeCode)}:${o.evidence}`); });
   const ins = plan.items.filter((p) => p.direction === "in"), inKeys = planEditKeys(ins);
   const planRefOf = new Map(ins.map((p, i) => [`late:${p.id}`, inKeys[i]!]));
-  const keyOfAr = (eid: string) => arKey.get(eid) ?? planRefOf.get(eid) ?? null;
+  const keyOfAr = (eid: string) => arKey.get(eid) ?? planRefOf.get(eid)?.key ?? null;
+  const altOfAr = (eid: string) => (arKey.has(eid) ? null : planRefOf.get(eid)?.alt ?? null);
   // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
   // 근거 전표: 매출 일부만 받은 미수는 매출 줄 금액에서 이미 받은 만큼을 한 줄로 빼서 줄 합 = 남은 미수(일부만 받은 매출).
   const arEvidence = (id: string, evId: string | undefined, amount: number) => {
@@ -374,12 +375,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const overdue: ReportModel["overdue"] = inflow.events.filter((e) => e.lateFrom && e.lateFrom < asOf).map((e) => {
     const id = rid(e.id);
     arEvidence(id, openEv.get(e.id), e.amount);
-    return { id, key: keyOfAr(e.id), client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, "").replace(/^.* · /, ""),   /* 자금항목 머리말(「외상대금 회수 · 」)은 떼고 거래처만(사용자 2026-12-04) */ amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
+    return { id, key: keyOfAr(e.id), keyAlt: altOfAr(e.id), client: e.label.replace(/ \(예정일 지남\)$| 미수\(.*$/, "").replace(/^.* · /, ""),   /* 자금항목 머리말(「외상대금 회수 · 」)은 떼고 거래처만(사용자 2026-12-04) */ amount: e.amount, dueDate: iso(e.lateFrom!), daysLate: daysBetween(e.lateFrom!, asOf) };
   });
   for (const x of inflow.stale) {
     const id = rid(x.id), due = addDays(x.date, x.limit);
     arEvidence(id, openEv.get(x.id), x.amount);
-    overdue.push({ id, key: keyOfAr(x.id), client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf), notExpected: true });
+    overdue.push({ id, key: keyOfAr(x.id), keyAlt: altOfAr(x.id), client: x.tradeName, amount: x.amount, dueDate: iso(due), daysLate: daysBetween(due, asOf), notExpected: true });
   }
 
   // ── 매출·매입 ──
@@ -1092,16 +1093,18 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
   return { ...o, teams };
 }
 
-/** 자금계획 줄의 대표 보고 고치기 열쇠. 원전표가 그 목록에 하나뿐이면 예전 그대로 plan:원전표,
- *  한 원전표가 여러 줄로 나뉘었으면 금액과 같은 금액 안 차례를 붙여 가른다(한 줄을 고치면 다른 줄까지 바뀌지 않게, 코덱스 검토 보고 H06). */
-export function planEditKeys(ps: { ref?: string | null; amount: number }[]): (string | null)[] {
+/** 자금계획 줄의 대표 보고 고치기 열쇠(코덱스 검토 보고 H06).
+ *  원전표가 그 목록에 하나뿐이면 예전 열쇠 plan:원전표, 한 원전표가 여러 줄로 나뉘었으면 plan:원전표|예정일|금액(같은 것이 또 있으면 |2…).
+ *  나뉜 열쇠는 목록 순서·다른 주와 무관하게 그 줄로 정해진다. alt: 원전표가 하나뿐일 때 나뉜 열쇠 — 나뉜 줄 하나가 빠져 하나만 남아도 그 줄의 고친 값을 찾는다.
+ *  나뉜 줄에는 예전 열쇠를 alt 로 주지 않는다(한 줄을 고친 값이 다른 줄까지 바꾸므로). */
+export function planEditKeys(ps: { ref?: string | null; date: string; amount: number }[]): { key: string | null; alt: string | null }[] {
   const n = new Map<string, number>(), seen = new Map<string, number>();
   for (const p of ps) if (p.ref) n.set(p.ref, (n.get(p.ref) ?? 0) + 1);
   return ps.map((p) => {
-    if (!p.ref) return null;
-    if (n.get(p.ref) === 1) return `plan:${p.ref}`;
-    const k = `${p.ref}|${p.amount}`, i = (seen.get(k) ?? 0) + 1;
+    if (!p.ref) return { key: null, alt: null };
+    const k = `plan:${p.ref}|${p.date}|${p.amount}`, i = (seen.get(k) ?? 0) + 1;
     seen.set(k, i);
-    return `plan:${k}|${i}`;
+    const split = i > 1 ? `${k}|${i}` : k;
+    return n.get(p.ref) === 1 ? { key: `plan:${p.ref}`, alt: split } : { key: split, alt: null };
   });
 }
