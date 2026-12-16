@@ -46,6 +46,16 @@ export interface WhtForm {
 }
 
 const parts = (c: Captures, s: string): Part[] => Object.values(c[s]?.parts ?? {});
+/** 정상 자료로 받은 해(진단 조각·진단 줄만 있는 조각은 뺌). 조각의 해 = 기준연도 → 열쇠의 year= → 받은 날(서울). 코덱스 검토 M07. */
+const yearsGot = (c: Captures, s: string): Set<string> => {
+  const out = new Set<string>();
+  for (const [k, p] of Object.entries(c[s]?.parts ?? {})) {
+    if (k === "진단" || (p.rows.length > 0 && p.rows.every((r) => r.진단))) continue;
+    const y = String(p.info?.기준연도 ?? "") || /year=(\d{4})/.exec(k)?.[1] || seoulDayOf(String(p.at ?? "")).slice(0, 4);
+    if (/^\d{4}$/.test(y)) out.add(y);
+  }
+  return out;
+};
 const latestAt = (ps: Part[]) => ps.reduce<string | null>((m, p) => (!m || p.at > m ? p.at : m), null);
 const num = (v: unknown) => parseAmount(v as string | number | null | undefined) ?? 0;
 const firstKey = (rows: Record<string, unknown>[], names: string[]) => names.find((n) => rows.some((r) => n in r)) ?? null;
@@ -82,6 +92,7 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
     return by;
   };
   const biz = income(bz, "사업소득"), other = income(ot, "기타소득");
+  const bzY = yearsGot(raw, "wehago_biz_income"), otY = yearsGot(raw, "wehago_other_income");
 
   // ── 장부: 반기 납부처의 예수금(254) 대변을 달마다. 소득세 납부처와 지방소득세 납부처는 금액으로 나눈다(지방소득세 = 소득세의 10%). ──
   const codes = new Set(payees.map((p) => p.code));
@@ -110,12 +121,13 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
     for (let ym = from; ym <= to && ym <= asM; ym = addM(ym, 1)) {
       const b = biz.get(ym), o = other.get(ym), w = wage.get(ym);
       const bt = book(split?.tax, ym), bl = book(split?.local, ym);
-      const have = bz.length > 0 && ot.length > 0;   // 사업·기타를 모두 받았을 때만 근로 몫을 뺄 수 있다
+      const hb = bzY.has(ym.slice(0, 4)), ho = otY.has(ym.slice(0, 4));
+      const have = hb && ho;   // 그해 사업·기타를 모두 받았을 때만 근로 몫을 뺄 수 있다
       months.push({
         ym, bookTax: bt, bookLocal: bl,
         wage: { people: w?.people ?? null, pay: w?.pay ?? null, tax: bt !== null && have ? bt - (b?.tax ?? 0) - (o?.tax ?? 0) : null, local: bl !== null && have ? bl - (b?.local ?? 0) - (o?.local ?? 0) : null, estimate: true },
-        biz: b ?? { people: bz.length ? 0 : null, pay: bz.length ? 0 : null, tax: bz.length ? 0 : null, local: bz.length ? 0 : null },
-        other: o ?? { people: ot.length ? 0 : null, pay: ot.length ? 0 : null, tax: ot.length ? 0 : null, local: ot.length ? 0 : null },
+        biz: hb ? b ?? { people: 0, pay: 0, tax: 0, local: 0 } : { people: null, pay: null, tax: null, local: null },
+        other: ho ? o ?? { people: 0, pay: 0, tax: 0, local: 0 } : { people: null, pay: null, tax: null, local: null },
       });
     }
     const sum = (f: (m: WhtMonth) => WhtCell, est?: boolean): WhtCell => {

@@ -230,6 +230,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const carAssets = depChoice.assets.filter((x) => x.account && isCode(x.account, "vehicle"));
   const car: CarInfo = {
     dep: depChoice.car, months: carAssets.map((x) => monthsIn(x.acquired, st.year)).filter((m) => m > 0),
+    // 차를 하나씩 알 때만(묶음 행·직접 입력한 차 상각비가 아니면) 한도를 차마다 본다.
+    ...(carAssets.length && carAssets.every((x) => x.acquired) && depChoice.source !== "직접 입력"
+      ? { perCar: carAssets.map((x) => ({ dep: x.annual, months: monthsIn(x.acquired, st.year) })).filter((x) => x.months > 0) } : {}),
     kind: answers.carKind ?? null, log: answers.carLog ?? null, carryIn: prior?.carOver ?? null,
     prior: prior?.base !== undefined && prior.bookPretax !== undefined && prior.carOver !== undefined ? { base: prior.base, bookPretax: prior.bookPretax, carOver: prior.carOver } : null,
   };

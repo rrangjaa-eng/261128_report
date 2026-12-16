@@ -36,6 +36,14 @@ describe("내년 예산 — 팀별", () => {
     expect(p.total.other).toBe(1200);    // 50 × 12 × 2
     expect(p.total.profit).toBe(p.total.gp - 2640 - 1200);
   });
+  // 코덱스 검토 M08: 프로젝트 코드가 붙은 급여는 팀 총이익(프로젝트 코드 붙은 판관비)에서 이미 뺐으므로 급여 줄에서 다시 빼지 않는다.
+  it.each([2027, 2028, 2030])("%i년: 프로젝트 코드 붙은 급여는 급여 예산에 두 번 들어가지 않는다", (Y) => {
+    const ls = [...year(Y, 6), ...Array.from({ length: 6 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "80200", 30, 0, "01", { projectCode: "26001", empCode: "0003" }))];
+    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}0630`, answers: {} });
+    expect(p.year).toBe(Y + 1);
+    expect(p.total.salary).toBe(2400);   // 코드 없는 급여 200 × 12. 프로젝트 급여 30은 팀01 총이익에서 뺌
+    expect(p.teams[0]!.actualGp).toBe(6 * (1000 - 600 - 100 - 30));
+  });
   it("늘릴 인원: 입사 달부터 1명당 급여(끝난 마지막 달 직원 급여 ÷ 사원 코드 수)를 더한다", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_h_01: 2, bg_hm_01: 11 } });
     expect(p.perHead).toBe(100);
@@ -63,5 +71,11 @@ describe("예산 확정과 실적 비교", () => {
     expect(r.teams.find((t) => t.code === "01")!.revenue).toMatchObject({ budget: 3000, actual: 6000 });
     expect(r.monthly).toHaveLength(3);
     expect(compareBudget(c, year(2026, 3), "20260331")).toBeNull();               // 다른 해 장부와는 견주지 않음
+  });
+  it("견줄 때도 프로젝트 코드 붙은 급여는 급여가 아니라 팀 총이익 쪽(예산과 같은 기준)", () => {
+    const extra = [1, 2, 3].map((m) => L(`20270${m}20`, "80200", 30, 0, "01", { projectCode: "27001", empCode: "0003" }));
+    const r = compareBudget(c, [...year(2027, 3, 2), ...extra], "20270331")!;
+    expect(r.company[1]!.actual).toBe(2400 - 90);
+    expect(r.company[2]!.actual).toBe(600);
   });
 });

@@ -69,4 +69,32 @@ describe("원천세 신고서에 적을 숫자", () => {
     expect(n.split).toBeNull();
     expect(n.halves[0]!.wage.tax).toBeNull();
   });
+  // 코덱스 검토 M07: 사업·기타소득 조각이 「있기만」 하면 받은 것으로 보던 것. 진단 조각·다른 해 조각만 있으면 받지 않은 것이다.
+  it.each([2027, 2029])("%i년: 진단 조각이나 작년 조각만 있으면 그해 사업·기타소득은 「받지 않음」", (Y) => {
+    const ln = normalizeJournal([
+      j(`${Y}0725`, "2", 0, 1_000, "T1"), j(`${Y}0725`, "2", 0, 100, "T2"),
+    ] as never).lines;
+    const ok = (ym: string) => ({ ym, 건수: 1, 인원: 1, am_pay: 1_000, am_income: 300, am_inhabit: 30 });
+    const c: Captures = {
+      // 사업: 작년 조각만(올해는 못 받음)
+      wehago_biz_income: { label: "", parts: { [`year=${Y - 1}`]: { at: `${Y}-07-31T00:00:00Z`, rows: [ok(`${Y - 1}07`)] as never, info: { 기준연도: String(Y - 1) } } } },
+      // 기타: 진단 조각만
+      wehago_other_income: { label: "", parts: { 진단: { at: `${Y}-07-31T00:00:00Z`, rows: [] as never, info: {} }, [`year=${Y}`]: { at: `${Y}-07-31T00:00:00Z`, rows: [{ 진단: "칸 다름", 칸: "x" }] as never } } },
+    };
+    const g = buildWhtForm(c, ln, `${Y}0731`, payees);
+    const jul = g.halves[0]!.months.find((m) => m.ym === `${Y}07`)!;
+    expect(jul.biz.tax).toBeNull();
+    expect(jul.other.tax).toBeNull();
+    expect(jul.wage.tax).toBeNull();   // 사업·기타를 모르면 근로 몫도 모른다
+    // 그해 조각을 받았으면(그달 줄이 없어도) 0으로 본다
+    const c2: Captures = {
+      wehago_biz_income: { label: "", parts: { [`year=${Y}`]: { at: `${Y + 1}-01-02T00:00:00Z`, rows: [] as never, info: { 기준연도: String(Y) } } } },
+      wehago_other_income: { label: "", parts: { [`year=${Y}`]: { at: `${Y}-12-31T16:00:00Z`, rows: [ok(`${Y}07`)] as never } } },   // 기준연도 없음: 열쇠의 해
+    };
+    const h = buildWhtForm(c2, ln, `${Y}0731`, payees);
+    const m2 = h.halves[0]!.months.find((m) => m.ym === `${Y}07`)!;
+    expect(m2.biz.tax).toBe(0);
+    expect(m2.other.tax).toBe(300);
+    expect(m2.wage.tax).toBe(1_000 - 300);
+  });
 });

@@ -262,3 +262,38 @@ describe("세법 값은 기준표(rules.ts)에서 읽는다", () => {
     });
   });
 });
+
+// 코덱스 검토 H01: 수입배당금 익금불산입은 세액공제가 아니라 과세표준에서 뺀다(법인세법 18조의2).
+describe("익금불산입은 과세표준에서", () => {
+  it.each([2027, 2029, 2030])("%i년: 익금불산입 금액은 이월결손금 앞에서 과세표준을 줄이고, 감면·공제 줄에 들어가지 않는다", (Y) => {
+    const ls = [L(`${Y}0105`, "1", "10800", 500_000_000, 0), L(`${Y}0105`, "1", "40100", 0, 500_000_000, "용역매출")];
+    const s = statementsFrom([], ls, `${Y}1231`);
+    const plain = estimateTax(s, [], {});
+    const e = estimateTax(s, [], { credits: [{ id: "dividend-in", amount: 10_000_000, minTax: false, exclusion: true }], carryLoss: 495_000_000 });
+    expect(e.base).toBe(0);                         // 500,000,000 − 10,000,000 − 이월결손금(한도 490,000,000)
+    expect(e.carryLoss).toBe(490_000_000);
+    expect(e.creditLines.map((c) => c.id)).not.toContain("dividend-in");
+    const f = estimateTax(s, [], { credits: [{ id: "dividend-in", amount: 10_000_000, minTax: false, exclusion: true }] });
+    expect(f.base).toBe(plain.base - 10_000_000);
+    expect(f.credits).toBe(0);
+    expect(f.steps.find((x) => x.label.includes("익금불산입"))!.amount).toBe(-10_000_000);
+  });
+});
+
+// 코덱스 검토 M04: 승용차 감가상각 한도는 1대마다 본다(합계로 보면 한도 안 쓴 차가 넘은 차를 가려 줌).
+describe("승용차 감가상각 한도는 차마다", () => {
+  it.each([2027, 2029, 2030])("%i년: 한 대가 넘고 다른 한 대가 남아도 넘은 몫을 더한다", (Y) => {
+    const ls = [L(`${Y}0105`, "1", "10800", 1_000_000_000, 0), L(`${Y}0105`, "1", "40100", 0, 1_000_000_000, "용역매출"),
+      L(`${Y}0105`, "7", "20800", 100_000_000, 0, "차량운반구"), L(`${Y}0105`, "7", "10300", 0, 100_000_000)];
+    const cs = statementsFrom([], ls, `${Y}1231`);
+    const a = (car: Parameters<typeof taxAdjustments>[2]["car"]) => taxAdjustments(cs, [], { car }, { yearEnd: true }).find((x) => x.id === "car")!;
+    // 차 A 연 12,000,000(한도 8,000,000 넘음 4,000,000), 차 B 연 2,000,000(6,000,000 남음). 합계로 보면 0
+    const per = a({ dep: 14_000_000, months: [12, 12], perCar: [{ dep: 12_000_000, months: 12 }, { dep: 2_000_000, months: 12 }], kind: "승용차", log: "예" });
+    expect(per.amount).toBe(4_000_000);
+    expect(per.why).toContain("차마다");
+    // 6달만 가진 차: 한도 4,000,000 → 5,000,000 중 1,000,000 넘음
+    expect(a({ dep: 5_000_000, months: [6], perCar: [{ dep: 5_000_000, months: 6 }], kind: "승용차", log: "예" }).amount).toBe(1_000_000);
+    // 차별 목록이 없으면(직접 입력·묶음) 예전처럼 합계
+    expect(a({ dep: 14_000_000, months: [12, 12], kind: "승용차", log: "예" }).amount).toBe(0);
+  });
+});

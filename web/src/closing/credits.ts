@@ -185,7 +185,7 @@ export function judgeCredits(ctx: Ctx) {
       : age <= 4 ? { label: "창업 뒤 감면 기간(첫 소득 해부터 5년)", ok: true, source: "답", detail: `${foundedYear}년 설립 → 올해 ${age + 1}년째` }
       : age <= 9 ? { label: "창업 뒤 감면 기간(첫 소득 해부터 5년)", ok: null, source: "답", detail: `${foundedYear}년 설립 → 올해 ${age + 1}년째. 처음 이익 난 해가 언제인지 세무사 확인` }
       : { label: "창업 뒤 감면 기간", ok: false, source: "답", detail: `${foundedYear}년 설립 → 기간 지남` };
-    const checks = [period, indCheck("감면 대상 업종", "s6"),
+    const checks = [period, smeCheck, indCheck("감면 대상 업종", "s6"),
       regionCheck("지역·청년 조건에 맞는 감면율", () => (rate === null ? null : rate > 0)),
       said("youngFounder", "창업 당시 청년 대표 여부", young === null ? null : true, young ? "청년 창업" : "청년 아님")];
     push({ id: "startup", name: "창업중소기업 세액감면", kind: "감면", plain: `창업 뒤 5년 동안 법인세를 ${CREDIT_NUM.startup.half * 100}~${P(CREDIT_NUM.startup.full)} 감면합니다.`,
@@ -202,6 +202,7 @@ export function judgeCredits(ctx: Ctx) {
       age === null ? { label: "창업 3년 안 벤처 확인", ok: null, source: "모름", detail: "설립일을 답해 주세요", ask: ["founded"] }
         : { label: "창업 3년 안", ok: within, source: "답", detail: `${foundedYear}년 설립 → 올해 ${age + 1}년째` },
       said("venture", "벤처기업 확인", v === null ? null : v, v ? "받음" : "아직 안 받음", true),
+      smeCheck,
     ];
     push({ id: "venture", name: "창업벤처중소기업 세액감면", kind: "감면", plain: `창업 3년 안에 벤처 확인을 받으면 5년 동안 법인세 ${P(CREDIT_NUM.venture)}를 감면합니다.`,
       checks, ref: { law: "조세특례제한법", jo: 6 }, minTax: true, lines: [], amount: Math.round(computedTax * CREDIT_NUM.venture),
@@ -216,7 +217,10 @@ export function judgeCredits(ctx: Ctx) {
       if (small) rate = ind.retail ? sm.retail : capital ? sm.capital : sm.local;
       else rate = capital ? (ind.knowledge ? md.knowledgeCapital : 0) : ind.retail ? md.retailLocal : md.local;
     }
-    const checks = [smeCheck, indCheck("감면 대상 업종", "s7"), smallCheck,
+    // 소기업 기준은 감면율을 고르는 데만 쓴다: 넘으면 중기업 감면율(코덱스 검토 M01, 예전엔 중기업이면 「해당 없음」이 됨).
+    const sizeCheck: Check = small === null ? smallCheck
+      : { label: "규모(소기업·중기업)", ok: true, source: "자료", detail: `${smallCheck.detail} → ${small ? "소기업" : "중기업"} 감면율` };
+    const checks = [smeCheck, indCheck("감면 대상 업종", "s7"), sizeCheck,
       regionCheck("규모·지역에 맞는 감면율", () => (rate === null ? null : rate > 0))];
     // 한도(CREDIT_NUM.sme.limit). 상시근로자가 작년보다 줄면 줄어든 1명당 cutPerHead 씩 한도가 준다(7조 ③).
     const { limit: cap, cutPerHead } = CREDIT_NUM.sme;
@@ -359,16 +363,40 @@ export function judgeCredits(ctx: Ctx) {
   // 사용자가 고른 것: 넣음(금액이 있어야) · 안 넣음 · 금액 고침.
   const use = ctx.use ?? {};
   const final = new Map<string, number>(picks.map((r) => [r.id, r.amount!]));
+  const forced = new Set<string>();   // 사용자가 「넣음」으로 고른 것
   for (const r of R) {
     const u = use[r.id] ?? {};
     r.use = u.mode ?? "자동";
     const amt = typeof u.amount === "number" ? u.amount : null;
     if (u.mode === "안 넣음") final.delete(r.id);
-    else if (u.mode === "넣음") {
+    else if (u.mode === "넣음" && r.verdict === "해당 없음") {
+      // 조건이 맞지 않는 후보는 예전에 고른 「넣음」·금액이 남아 있어도 넣지 않는다(코덱스 검토 H07: 그 칸은 화면에서 숨어 고칠 수 없다).
+      notes.push(`${r.name}: 예전에 「넣음」으로 골랐지만 지금은 조건이 맞지 않아(해당 없음) 계산에 넣지 않았습니다.`);
+    } else if (u.mode === "넣음") {
       const a = amt ?? r.amount;
-      if (a !== null && a > 0) final.set(r.id, a);
+      if (a !== null && a > 0) { final.set(r.id, a); forced.add(r.id); }
       else notes.push(`${r.name}: 반영으로 골랐지만 금액을 알 수 없어 계산에 넣지 못했습니다. 금액을 입력하세요.`);
     } else if (amt !== null && final.has(r.id)) final.set(r.id, amt);
+  }
+  // 손으로 고른 뒤에도 감면은 하나만, 감면과 통합투자 공제는 함께 넣지 않는다(조특법 127조, 코덱스 검토 H06). 「넣음」으로 고른 것 먼저, 그다음 큰 금액.
+  const keepOne = (ids: string[]) => [...ids].sort((a, b) => Number(forced.has(b)) - Number(forced.has(a)) || final.get(b)! - final.get(a)!)[0]!;
+  const why = (k: string, ids: string[]) => (forced.has(k) && ids.filter((i) => forced.has(i)).length === 1 ? "「넣음」으로 고른" : "가장 큰");
+  const nameOf = (id: string) => R.find((r) => r.id === id)!.name;
+  const reds = [...final.keys()].filter((id) => REDUCTIONS.includes(id));
+  if (reds.length > 1) {
+    const k = keepOne(reds);
+    for (const id of reds) if (id !== k) final.delete(id);
+    notes.push(`감면은 한 해에 하나만 받을 수 있어 ${reds.map(nameOf).join(", ")} 중 ${why(k, reds)} ${nameOf(k)}만 계산에 넣었습니다.`);
+  }
+  const red = [...final.keys()].find((id) => REDUCTIONS.includes(id));
+  if (red && final.has("investment")) {
+    const pair = [red, "investment"], k = keepOne(pair);
+    final.delete(k === red ? "investment" : red);
+    notes.push(`${nameOf(red)}과 통합투자 세액공제는 같은 해에 함께 받을 수 없어(조세특례제한법 127조) ${why(k, pair)} ${nameOf(k)}만 계산에 넣었습니다.`);
+  }
+  for (const r of R) {
+    const u = use[r.id] ?? {};
+    const amt = typeof u.amount === "number" ? u.amount : null;
     r.inCalc = final.has(r.id);
     if (amt !== null && r.inCalc) r.amountNote = `직접 수정한 금액 ${won(amt)}(계산 ${r.amount === null ? "미확인" : won(r.amount)})`;
   }
@@ -378,7 +406,7 @@ export function judgeCredits(ctx: Ctx) {
     // 조문에 안 보인 값을 화면에서 확인했으면 그 근거를 이름 옆에 적어 법인세 예상 근거(보고서 근거 서랍)에도 보인다.
     const conf = creditLawState(id, year)?.confirmed ? confirmedOf(year, `credit:${id}`) : undefined;
     const tagged = conf ? `${r.name}(${conf.by === "세무사" ? "세무사 확인" : "자료로 확인"} ${conf.at.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")})` : r.name;
-    return { id, amount, minTax: r.minTax, name: tagged, reduction: r.kind === "감면", nong: NONG.has(id) };
+    return { id, amount, minTax: r.minTax, name: tagged, reduction: r.kind === "감면", nong: NONG.has(id), ...(r.kind === "익금불산입" ? { exclusion: true } : {}) };
   });
 
   // ── 질문: 해당 없음이 아닌 후보의 모르는 조건만, 많이 걸린 순 ──

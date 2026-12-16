@@ -67,8 +67,10 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     if (isRevenue(l.account)) { byMonth[Number(l.date.slice(4, 6)) - 1]! += l.credit - l.debit; continue; }
     if (plSection(l.account) !== "판관비") continue;
     const v = l.debit - l.credit;
-    if (isCode(l.account, "salary")) salary += v;
-    else if (!(l.wehagoProject || l.projectCode)) other += v;
+    // 프로젝트 코드가 붙은 판관비(급여 포함)는 팀 총이익에서 이미 뺐다(teamProfit sgaProject) → 급여·기타에 다시 넣지 않는다(코덱스 검토 M08).
+    if (l.wehagoProject || l.projectCode) { /* 팀 총이익 쪽 */ }
+    else if (isCode(l.account, "salary")) salary += v;
+    else other += v;
     if (STAFF_WAGE.test(l.account) && l.date.startsWith(lastYm) && l.debit > 0) { lastWage += l.debit; if (l.empCode) lastEmp.add(l.empCode); else lastNoCode = true; }
   }
   const known = byMonth.slice(0, closed).filter((v) => v > 0);
@@ -109,7 +111,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${noGrowth}곳은 0%(올해와 같음)로 셌습니다.`);
   basis.push("팀 매출 예산 = 올해 매출(1년으로 늘림) × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 사용합니다.");
   basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 반영한 팀 목표 수익률이 있으면 그 값, 없으면 올해 실적률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");
-  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806) ${W(salary)}을 연환산해 × (1 + 급여 인상률 ${pctText(raise)}), 12개월에 똑같이 나눔.`);
+  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806, 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외) ${W(salary)}을 연환산해 × (1 + 급여 인상률 ${pctText(raise)}), 12개월에 똑같이 나눔.`);
   basis.push(`기타 판관비 = 프로젝트 코드가 없는 나머지 판관비 ${W(other)}을 연환산해 × (1 + 물가 ${pctText(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
   if (hiresAsked) {
     if (perHead !== null) basis.push(`늘릴 인원 ${hiresAsked}명은 입사 달부터 1명당 한 달 ${W(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${W(lastWage)} ÷ ${lastEmp.size}명 × (1 + 급여 인상률))을 더했습니다.`);
@@ -181,8 +183,8 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
     const sec = plSection(l.account), v = l.debit - l.credit;
     if (sec === "원가") a.gp -= v;
     else if (sec === "판관비") {
-      if (isCode(l.account, "salary")) a.salary += v;
-      else if (l.wehagoProject || l.projectCode) a.gp -= v;
+      if (l.wehagoProject || l.projectCode) a.gp -= v;   // 프로젝트 코드 붙은 급여도 팀 총이익 쪽(예산과 같은 기준)
+      else if (isCode(l.account, "salary")) a.salary += v;
       else a.other += v;
     }
   }
