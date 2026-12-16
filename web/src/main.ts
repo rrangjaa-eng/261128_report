@@ -500,7 +500,8 @@ function typing(el: Element | null): boolean {
 }
 
 // 진행 상황을 1초마다 묻고, 끝나면 살펴보기를 다시 그린다.
-async function watchRun() {
+// 처음 열 때(idleSkip)는 막 그렸으므로 수집 중이 아니었으면 다시 그리지 않는다(같은 계산 두 번, 2026-12-16 점검).
+async function watchRun(idleSkip = false) {
   const btn = $("collect") as HTMLButtonElement;
   let sawRunning = false;
   for (;;) {
@@ -519,7 +520,7 @@ async function watchRun() {
     if (!r.value.running) {
       // 이번에 실제로 모으고 끝난 때만 업무일지 후보로(이미 끝나 있던 것은 빼고).
       if (sawRunning) logEvents([collectEvent({ at: new Date().toISOString(), sources: r.value.steps.filter((x) => x.state === "끝" || x.state === "일부 못 함").length })]);
-      await showOverview();
+      if (sawRunning || !idleSkip) await showOverview();
       if (sawRunning && stopNote(r.value.steps)) $("status").textContent = stopNote(r.value.steps);
       // 수집 뒤 「새 문제 n건」(제안 8): 수집 전에 없던 어긋남만 센다.
       if (sawRunning && failsBefore) showNewProblems(failsBefore);
@@ -696,7 +697,7 @@ async function start() {
     void ask({ type: "stop" });
   });
   showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));
-  watchRun();   // 이미 모으는 중이면 이어서 보여 준다
+  watchRun(true);   // 이미 모으는 중이면 이어서 보여 준다
 }
 
 start();
