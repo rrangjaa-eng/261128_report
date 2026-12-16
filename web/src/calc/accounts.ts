@@ -18,9 +18,13 @@ export type Side = "debit" | "credit";
 
 const ASSET_EXTRA = new Set(["962"]); // 9로 시작하지만 자산(임차보증금)
 
+// 한 번 다시 계산할 때 장부 줄마다 수백만 번 불려(2026-12-16 점검 실측 약 440만 번) 계정코드별로 한 번만 가린다. 코드 가짓수는 수백 개.
+const groupMemo = new Map<string, string | null>();
 /** 5자리 계정코드 → 앞 세 자리 묶음. 5자리가 아니면 null. */
 export function groupOf(code: string): string | null {
-  return /^\d{5}$/.test(code) ? code.slice(0, 3) : null;
+  let g = groupMemo.get(code);
+  if (g === undefined) { g = /^\d{5}$/.test(code) ? code.slice(0, 3) : null; groupMemo.set(code, g); }
+  return g;
 }
 
 /** 5자리 계정코드 → 종류. 모르면 null. */

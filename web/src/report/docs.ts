@@ -1,7 +1,9 @@
 // 대표 주간·월간·연간, 팀장 월간 보고서. 한국 회사 결재 보고서 양식:
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요약 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임(끝. 없음, 사용자 2026-12-01)
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
+import { LOAN_GROUPS } from "../calc/loans";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
+import { teamGross, teamGrossRate } from "./model";
 import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, topBottomProfit, withExpected, type Projection } from "./derive";
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, won } from "./format";
 import { editId, paygName, paygWhat, type EditKind } from "./edits";
@@ -405,7 +407,7 @@ function teamGpTable(m: ReportModel, withMonth: boolean) {
   const p = m.profit;
   // 목표 수익률·매출 목표를 넣은 팀이 있을 때만 그 줄을 보인다(없으면 빈 줄을 늘리지 않음).
   const hasRate = ts.some(({ t }) => t.targetRate != null), hasGoal = ts.some(({ t }) => t.targetYear);
-  const per = (x: DeptPLPeriod) => { const rev = x.revenue, cost = x.cost + (x.sgaProject ?? 0); return { rev, cost, gp: rev - cost }; };
+  const per = (x: DeptPLPeriod) => ({ rev: x.revenue, cost: x.cost + (x.sgaProject ?? 0), gp: teamGross(x) });
   const rateOf = (x: { rev: number; gp: number }) => (x.rev ? (x.gp / x.rev) * 100 : null);
   type Per = ReturnType<typeof per>;
   const add = (a: Per, b: Per): Per => ({ rev: a.rev + b.rev, cost: a.cost + b.cost, gp: a.gp + b.gp });
@@ -440,7 +442,7 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   if (!teams.length) return "";
   type V = { rev: number; gp: number; salary: number; sga: number; op: number; heads: number | null };
   const v = (x: DeptPLPeriod): V => { const sp = x.sgaProject ?? 0, sal = x.salary ?? 0;
-    return { rev: x.revenue, gp: x.revenue - x.cost - sp, salary: sal, sga: x.sga - sal - sp, op: x.revenue - x.cost - x.sga, heads: x.heads === undefined ? null : x.heads }; };
+    return { rev: x.revenue, gp: teamGross(x), salary: sal, sga: x.sga - sal - sp, op: x.revenue - x.cost - x.sga, heads: x.heads === undefined ? null : x.heads }; };
   const add = (xs: V[]): V => ({ rev: xs.reduce((a, x) => a + x.rev, 0), gp: xs.reduce((a, x) => a + x.gp, 0), salary: xs.reduce((a, x) => a + x.salary, 0),
     sga: xs.reduce((a, x) => a + x.sga, 0), op: xs.reduce((a, x) => a + x.op, 0), heads: xs.some((x) => x.heads == null) ? null : xs.reduce((a, x) => a + x.heads!, 0) });
   const hd = (h: number | null) => (h == null ? "모름" : k === "month" && Number.isInteger(h) ? `${h}명` : `${h.toFixed(1)}명`);
@@ -488,7 +490,7 @@ function teamGoalTable(m: ReportModel): string {
   // 연말 예상 수익률(보통): 올해 전망이 있고 목표 수익률을 넣은 팀이 있을 때(사용자 2026-12-11 「수익률 달성 표시가 없어」).
   const ahead = !!m.outlook && ts.some(({ t }) => t.targetRate != null && teamOutlook(m, t));
   return grid(["팀", "매출 연 목표|n", "매출 누계|n", "달성률|n", "목표 수익률|n", "실제 수익률|n", "차이|n", ...(ahead ? ["연말 예상 <br>수익률(보통)|n", "연말 차이|n"] : [])], ts.map(({ t, d }) => {
-    const rev = d.ytd.revenue, r = rev ? ((rev - d.ytd.cost - (d.ytd.sgaProject ?? 0)) / rev) * 100 : null;
+    const r = teamGrossRate(d.ytd);
     const gap = r == null || t.targetRate == null ? "–" : rateGap(r - t.targetRate);
     const yo = ahead ? teamOutlook(m, t) : null;
     return `<tr><td>${ref(`team-${t.id}`, esc(t.name))}</td>${n(t.targetYear ? eok(t.targetYear) : "–")}${n(eok(t.actualYtd))}${n(rate100(t.actualYtd, t.targetYear))}` +
@@ -618,7 +620,7 @@ function arSummary(m: ReportModel) {
 }
 /** 차입금 표(위하고 차입금현황). 만기가 지났는데 잔액이 남은 것은 눈에 띄게. */
 /** 장부(시산표)의 차입금 잔액: 단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293. 결산표가 없으면 null. */
-const LOAN_ACCTS = ["260", "264", "291", "293"];
+const LOAN_ACCTS = LOAN_GROUPS;
 function ledgerLoans(m: ReportModel): number | null {
   return m.statement ? m.statement.rows.filter((r) => LOAN_ACCTS.includes(r.code.slice(0, 3))).reduce((a, r) => a + r.amount, 0) : null;
 }
@@ -728,7 +730,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const depEnd = m.yearMonths.find((f) => f.month === lm.month)?.depositEnd;
   const rateY = p.ytd.revenue ? (profitOf(p.ytd) / p.ytd.revenue) * 100 : null;
   // 팀 요지: 매출 목표가 있으면 목표 대비, 없으면 목표 수익률, 그것도 없으면 팀 총이익률(목표 자료가 없어도 볼 것이 있게).
-  const gps = m.teams.flatMap((t) => { const d = t.profitYtd != null ? m.deptPL?.find((x) => x.id === t.id) : undefined; if (!d) return []; const gp = d.ytd.revenue - d.ytd.cost - (d.ytd.sgaProject ?? 0); return [{ t, gp, rate: d.ytd.revenue ? (gp / d.ytd.revenue) * 100 : null }]; });
+  const gps = m.teams.flatMap((t) => { const d = t.profitYtd != null ? m.deptPL?.find((x) => x.id === t.id) : undefined; if (!d) return []; const gp = teamGross(d.ytd); return [{ t, gp, rate: d.ytd.revenue ? (gp / d.ytd.revenue) * 100 : null }]; });
   const withGoal = m.teams.filter((t) => t.targetYear);
   const under = gps.filter((x) => x.t.targetRate != null && x.rate != null && x.rate < x.t.targetRate);
   const teamA = hasTargets(m) ? `${withGoal.map((t) => `${esc(t.name)} ${ratio(t.actualYtd, t.targetYear)}%`).join(", ")}.`
@@ -843,7 +845,7 @@ function teamPL(m: ReportModel, t: ReportModel["teams"][number], mo: string) {
 function teamRateLine(m: ReportModel, t: ReportModel["teams"][number]) {
   const d = m.deptPL?.find((x) => x.id === t.id);
   if (t.targetRate == null || !d) return "";
-  const rev = d.ytd.revenue, r = rev ? ((rev - d.ytd.cost - (d.ytd.sgaProject ?? 0)) / rev) * 100 : null;
+  const r = teamGrossRate(d.ytd);
   const yo = teamOutlook(m, t);
   return grid(["수익률", "목표 수익률|n", "지금 수익률|n", "차이|n", ...(yo ? ["연말 예상 수익률(보통)|n", "연말 차이|n"] : [])],
     [`<tr><td>올해 누계</td>${n(pct(t.targetRate))}${n(pct(r))}${n(r == null ? "–" : rateGap(r - t.targetRate))}${yo ? `${n(pct(yo.rate))}${n(rateGap(yo.gap))}` : ""}</tr>`]);

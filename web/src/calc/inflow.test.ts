@@ -191,4 +191,10 @@ describe("금요일이 공휴일이면 그 전 영업일을 출금일로(실제 
     expect(comingFriday("20261224")).toBe("20261224");
     expect(comingFriday("20261225")).toBe("20261231");
   });
+  it("대량이체 출금일 = 자금 예상 출금 금요일과 같은 규칙(그날 포함), 2025~2027 모든 날", async () => {
+    const { comingFriday } = await import("../transfer/build");
+    const { thisWeekFriday } = await import("./inflow");
+    const { addDays } = await import("./util");
+    for (let d = "20250101"; d <= "20271231"; d = addDays(d, 1)) expect(comingFriday(d), d).toBe(thisWeekFriday(addDays(d, -1)));
+  });
 });

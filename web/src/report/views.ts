@@ -2,6 +2,7 @@
 // 본인 화면 항목에는 id="r-<ref>"가 붙고, 대표·팀장 보고의 숫자·글자는 #own/<ref> 로 이어진다.
 import { termShow } from "../termShow";
 import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
+import { teamGross, teamGrossRate } from "./model";
 import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, shownProjects, sum } from "./derive";
 import { chkRef, day, esc, md, month, pct, ratio, won } from "./format";
 
@@ -41,7 +42,7 @@ function teamSection(m: ReportModel): string {
   const hasR = m.teams.some((t) => t.targetRate != null);
   const yo = (t: ReportModel["teams"][number]) => m.outlook?.teams.find((x) => x.id === t.id)?.rate ?? null;
   const hasY = hasR && m.teams.some((t) => yo(t) != null);
-  const nowRate = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id)?.ytd; return d?.revenue ? ((d.revenue - d.cost - (d.sgaProject ?? 0)) / d.revenue) * 100 : null; };
+  const nowRate = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id)?.ytd; return d ? teamGrossRate(d) : null; };
   const gapTxt = (r: number | null, g: number | null) => (r == null || g == null ? "–" : r >= g ? `+${(r - g).toFixed(1)}% 달성` : `<b>${(r - g).toFixed(1).replace("-", "−")}% 미달</b>`);
   const pc1 = (r: number | null) => (r == null ? "–" : `${r.toFixed(1)}%`);
   const rateCells = (t: ReportModel["teams"][number]) => !hasR ? "" : `<td class="n">${pc1(t.targetRate ?? null)}</td><td class="n">${pc1(nowRate(t))}<span class="sub">${gapTxt(nowRate(t), t.targetRate ?? null)}</span></td>${hasY ? `<td class="n">${pc1(yo(t))}</td><td class="n">${gapTxt(yo(t), t.targetRate ?? null)}</td>` : ""}`;
@@ -52,7 +53,7 @@ function teamSection(m: ReportModel): string {
     `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}</td><td class="n">${won(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${won(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${ratio(t.actualYtd, t.targetYear)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td>${rateCells(t)}</tr>`);
   const d = m.deptPL ?? [];
   const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
-  const gp = (x: { revenue: number; cost: number; sgaProject?: number }) => x.revenue - x.cost - (x.sgaProject ?? 0);
+  const gp = teamGross;
   const depts = d.length ? `<details class="more" id="r-o-dept"><summary>부서별 손익 ${d.length}곳 (올해)</summary>
 <p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
 ${table(["부서", "매출|n", "원가 + 판관비|n", "팀 총이익|n", "이익|n"], d.map((x) =>

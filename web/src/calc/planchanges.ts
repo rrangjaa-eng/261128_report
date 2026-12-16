@@ -14,7 +14,7 @@ import { inGroup } from "./accounts";
 import { ORIGIN_ACCOUNTS, tradeKey, voucherKey } from "./keys";
 import { planMonthOf } from "./parts";
 import { withPlanDirection } from "./plandir";
-import { daysBetween } from "./util";
+import { daysBetween, seoulYmd } from "./util";
 
 export interface PlanLogLine { t: string; tn: string; f: string; io: string; h: [string, string, number][]; x?: string }
 export interface PlanLog { version: 1; from: string | null; at: string | null; last: string; lines: Record<string, PlanLogLine> }
@@ -77,7 +77,7 @@ export interface ChangeRow {
 }
 
 /** ISO 시각 → 서울 날짜 YYYYMMDD. */
-export const seoulDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
+export const seoulDay = (iso: string) => seoulYmd(iso);
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
 const won = (n: number) => Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−");
 const dirOf = (io: string): "in" | "out" => (io === "입금" ? "in" : "out");

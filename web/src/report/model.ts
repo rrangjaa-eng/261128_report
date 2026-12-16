@@ -84,6 +84,10 @@ export interface DeptPL { id: string; name: string; team: boolean; month: DeptPL
 /** nonOpIn·nonOpOut: 그 부서로 잡힌 영업외 수익·비용(이자·지원금 등). 이익에는 넣지 않고 따로 보인다(경영관리 성과). */
 /** salary: sga 가운데 직원급여(802). heads: 평균 인원(달마다 급여 전표 사원 코드 수의 평균, 모르면 null). 둘 다 없으면 월간 팀 표에 급여·인원 칸을 안 보인다. */
 export interface DeptPLPeriod { revenue: Won; cost: Won; sga: Won; sgaProject?: Won; nonOpIn?: Won; nonOpOut?: Won; salary?: Won; heads?: number | null }
+/** 팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(월간 대표 보고 팀 표). 모든 화면이 이것만 쓴다. */
+export const teamGross = (x: { revenue: Won; cost: Won; sgaProject?: Won }) => x.revenue - x.cost - (x.sgaProject ?? 0);
+/** 팀 총이익률(%). 매출이 0이면 null. */
+export const teamGrossRate = (x: { revenue: Won; cost: Won; sgaProject?: Won }) => (x.revenue ? (teamGross(x) / x.revenue) * 100 : null);
 
 /** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
 /** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */

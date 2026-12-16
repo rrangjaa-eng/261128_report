@@ -1,5 +1,6 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
+import { seoulYmd } from "../calc/util";
 import { pageList, secTabs } from "../secTabs";
 import { watchBlocks } from "./blockPager";
 import { pageToTop } from "../fit";
@@ -129,7 +130,7 @@ export async function confirmArticle(b: Backend, r: { law: string; jo: number; s
 }
 
 /** 오늘(서울) YYYYMMDD. */
-const todaySeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, "");
+const todaySeoul = () => seoulYmd(Date.now());
 
 /** 칸 하나를 만든다(이벤트는 한 번만 붙임). show(자료) 로 다시 그린다. */
 /** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 추가 납부세액」을 같이 바꾸려고). */

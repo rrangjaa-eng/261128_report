@@ -5,6 +5,7 @@
 //   · 미지급금·미지급비용 거래처가 급여인지 보수인지는 그 거래처 전표의 상대 줄로 가린다(급여 계정이 차변이면 급여, 예수금을 뗀 전표면 보수).
 //   · 정기예금·적금은 만기와 상관없이 투자활동(옛: 만기 3개월 이내는 현금으로 봄). 사이트의 잔액이 정기예금을 뺀 통장 잔액이라 그대로 맞춘다(사용자 결정 2026-11-30).
 // 이익 → 현금 맞추기(간접법): 장부 이익 + 받을 돈·줄 돈·미리 준 돈·맡아 둔 세금의 변화 = 본업 합계. 남는 차이는 「기타 자산·부채 증감」.
+import { LOAN_GROUPS } from "../calc/loans";
 import { groupOf, inGroup, isCode, isCost, kindOf, openingToBalance } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
@@ -49,7 +50,7 @@ export type RecKey = (typeof REC)[number][0] | "other";
 const AR = ["108", "110", "120", "259"];        // 외상매출금·받을어음·미수금·선수금
 const AP = ["251", "252", "253", "262"];        // 외상매입금·지급어음·미지급금·미지급비용
 const TAX = ["135", "136", "254", "255", "261"]; // 부가세대급금·선납세금·예수금·부가세예수금·미지급세금
-const LOAN = ["260", "264", "291", "293"];      // 단기차입금·유동성장기부채·사채·장기차입금
+const LOAN = LOAN_GROUPS;      // 단기차입금·유동성장기부채·사채·장기차입금
 const LENT = ["107", "114", "134"];             // 단기매매증권·단기대여금·가지급금
 const INTEREST_IN = "901", SUBSIDY = "922";     // 이자수익·정부지원금수익(이 회사 장부, accounts.ts 영업외수익 경계 주석)
 const cardCompany = (name: string) => /^([^_\s]+)_\d{3,4}$/.exec(name.trim())?.[1] ?? null;
