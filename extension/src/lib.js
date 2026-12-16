@@ -344,6 +344,13 @@ export function splitAccount(text) {
   return { bank, tail: digits.slice(-4) };
 }
 
+/** 자유 입력 글의 계좌 모양 숫자(숫자 10~16자, 하이픈·빈칸으로 나뉠 수 있음)는 끝 4자리만 남긴다(코덱스 검토 확장 M11). 날짜(8자리)·쉼표 금액은 그대로. */
+const ACCT_LIKE = /(?<![\d,.])\d{2,16}(?:[-‐‑–— ]\d{1,16}){0,4}(?![\d,.])/g;
+export function maskAccounts(t) {
+  return String(t).replace(ACCT_LIKE, (m) => { const d = m.replace(/\D/g, ""); if (/^\d{6}[-‐‑–— ]?[1-8]\d{6}$/.test(m)) return m;   // 주민번호 모양은 scrub 이 가린다
+    return d.length >= 10 && d.length <= 16 ? `****${d.slice(-4)}` : m; });
+}
+
 const amountOf = (v) => { const t = String(v ?? "").replace(/[,\s원]/g, ""); return /^-?\d+$/.test(t) ? Number(t) : null; };
 const after = (cells, label) => { const i = cells.findIndex((c) => label.test(String(c).trim())); return i >= 0 ? String(cells[i + 1] ?? "").trim() : ""; };
 
@@ -353,7 +360,7 @@ export function previewRow({ query, inputs, cells, items = [] }) {
   const projText = after(cells, /^프로젝트\s*명\s*:?$/);
   const pm = projText.match(/^\s*\[([0-9A-Za-z-]+)\]\s*(.*)$/);
   const q = new URLSearchParams(query);
-  const remark = String(inputs.pay_remark ?? "").split(/\r\n|\r|\n/).map((l) => l.trim()).filter(Boolean).join("\n").slice(0, 1000);
+  const remark = String(inputs.pay_remark ?? "").split(/\r\n|\r|\n/).map((l) => l.trim()).filter(Boolean).map(maskAccounts).join("\n").slice(0, 1000);
   return scrub({
     상세: query, pro_num: q.get("pro_num") ?? "", quo_num: q.get("quo_num") ?? "",
     프로젝트: pm?.[1] ?? "", 프로젝트명: pm ? pm[2].trim() : projText,

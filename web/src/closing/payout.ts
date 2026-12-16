@@ -4,7 +4,7 @@
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { corpTax, progressive, rule, type RuleKey } from "./rules";
-import { LAW_KEYS, PERSONAL, healthExtra, healthFor, lawFor, personTax, wageDeduction, type Law, type Shareholder } from "./dividend";
+import { LAW_KEYS, healthExtra, healthFor, lawFor, personTax, wageDeduction, type Law, type Shareholder } from "./dividend";
 
 export interface PayoutInput {
   year: number; shareholders: Shareholder[];
@@ -67,7 +67,7 @@ export function wageCredit(gross: number, wageTax: number): number {
 export function personTotalTax(law: Law, s: { wage: number; otherIncome: number; interest: number }, div: number): number {
   const wageIncome = s.wage - wageDeduction(s.wage);
   const income = wageIncome + s.otherIncome;
-  const otherBase = Math.max(0, income - PERSONAL);
+  const otherBase = Math.max(0, income - law.personal);
   // 근로소득 산출세액 = 금융소득 뺀 과세표준의 세액 × 근로소득 몫(간이)
   const wageTax = income > 0 ? progressive(otherBase, law.brackets) * (wageIncome / income) : 0;
   const credit = Math.round(wageCredit(s.wage, wageTax) * (1 + law.local));
@@ -139,11 +139,11 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
     `견준 회사 지출액 ${won(B)} = 배당 ${won(amount)} + 그 이익에 붙는 법인세·지방소득세 ${won(B - amount)}(과세표준 연말 추정 ${won(base)}의 맨 위 구간).`,
     "급여(상여)는 회사 급여를 받는 주주에게만 그 사람들 지분 비율대로 준다고 보았습니다. 배당은 모든 주주에게 지분율대로 갑니다.",
     `건강보험료는 ${pct(health)}(장기요양 포함, 회사·본인 반씩)로 셌고, 국민연금·고용보험은 반영하지 않았습니다(국민연금은 상한이 있고 나중에 연금으로 돌려받음).`,
-    "소득세는 본인 기본공제 1,500,000원과 근로소득공제·근로소득세액공제만 반영한 간이 계산입니다. 부양가족·카드·보험 같은 다른 공제는 반영하지 않았습니다.",
+    `소득세는 본인 기본공제 ${won(law.personal)}과 근로소득공제·근로소득세액공제만 반영한 간이 계산입니다. 부양가족·카드·보험 같은 다른 공제는 반영하지 않았습니다.`,
     "법인세는 감면·공제와 최저한세를 반영하지 않고 세율 구간만으로 셌습니다.",
     "회사 급여를 받지 않는 주주의 건강보험료(지역가입자·피부양자 자격)는 반영하지 않았습니다.",
   ];
-  const keys: RuleKey[] = [...LAW_KEYS, "법인세율", "근로소득공제", "근로소득세액공제", "기본공제", "건강보험료율", "장기요양보험료비율", "보수외소득기준"];
+  const keys: RuleKey[] = [...LAW_KEYS, "법인세율", "근로소득공제", "근로소득세액공제", "건강보험료율", "장기요양보험료비율", "보수외소득기준"];
   for (const k of keys) {
     const r = rule(k, year);
     if (r.status === "확인 필요") assumptions.push(`${k}: ${r.note}`);

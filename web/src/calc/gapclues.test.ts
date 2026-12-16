@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { afterWithholding } from "./projects";
+import { afterWithholding, fitsPay as projectFitsPay } from "./projects";
 import { gapClues, CLUE_RULES, fitsPay, fitsBundle, type ClueInput, type ClueRow, type CluePay } from "./gapclues";
 import type { JournalLine } from "./journal";
 
@@ -31,6 +31,12 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     expect(fitsPay(1_234_567, 1_193_837)).toBe(true);    // 3.3%: 소득세 37,030 · 지방 3,700
     expect(fitsPay(1_234_567, 1_193_827)).toBe(false);   // 10원 어긋나면 다른 건
     expect(fitsPay(1_234_567, 1_125_937)).toBe(true);    // 8.8%: 소득세 98,760 · 지방 9,870
+  });
+  it("÷1.1 허용은 끝수(1원 미만)만 — 손익·프로젝트 맞추기와 같은 함수(코덱스 검토 M07)", () => {
+    expect(fitsPay(9_999, 11_000)).toBe(false);   // 11,000 ÷ 1.1 = 10,000 딱 떨어짐 → 1원 차이는 다른 건
+    expect(fitsPay(10_000, 11_001)).toBe(true);   // 10,000.9… 끝수 버림
+    expect(fitsPay(10_001, 11_001)).toBe(true);   // 끝수 올림
+    expect(fitsPay).toBe(projectFitsPay);
   });
   it("묶음 지급: 요청마다 원천세를 따로 뗐으면 장부 총액과 요청 합계는 끝수만큼 어긋나도 같은 건(검토 2026-12-16)", () => {
     const gross = [333_333, 444_444, 555_555], line = gross.reduce((a, b) => a + b, 0);

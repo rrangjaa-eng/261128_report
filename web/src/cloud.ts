@@ -23,6 +23,11 @@ const count = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys
 const SENT_KEY = "report.cloudSentSig";
 const readSent = () => { try { return localStorage.getItem(SENT_KEY) ?? ""; } catch { return ""; } };
 const writeSent = (v: string) => { try { localStorage.setItem(SENT_KEY, v); } catch { /* 저장 못 해도 다음에 그냥 올린다 */ } };
+/** 이 브라우저에는 지문의 SHA-256 해시만 남긴다(올린 엑셀·직접 정한 값 원문이 localStorage 에 남지 않게, 코덱스 검토 화면 틀 M11). */
+async function sha256(text: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 /** 받은 자료의 지문(조각 열쇠·받은 시각·줄 수). 내용 전체를 글로 바꾸지 않는다. */
 const partsSig = (c: Captures) => Object.keys(c).sort().map((s) => [s, Object.keys(c[s].parts).sort().map((k) => [k, c[s].parts[k].at, c[s].parts[k].rows.length])]);
 
@@ -36,7 +41,7 @@ export async function saveToCloud(a: { extension: Captures; uploads: Captures; n
   if (!a.post && lastSent && lastSent.extension === a.extension && lastSent.small === small) return { ok: true, saved: false, at: a.now.toISOString() };
   // 사이트를 새로 열어도: 조각마다 받은 시각·줄 수와 위 값들이 이 브라우저에서 마지막으로 올려 성공한 것과 같으면 다시 만들지도 보내지도 않는다
   // (확장이 다시 모으면 그 조각의 받은 시각이 바뀌어 올린다). 2026-12-04: 열 때마다 20MB 를 글로 바꾸고 압축해 보내느라 0.55초.
-  const quick = a.post ? "" : JSON.stringify([partsSig(a.extension), small]);
+  const quick = a.post ? "" : await sha256(JSON.stringify([partsSig(a.extension), small]));
   if (quick && readSent() === quick) { lastSent = { extension: a.extension, small }; return { ok: true, saved: false, at: a.now.toISOString() }; }
   const json = JSON.stringify(makeBackup({ extension: a.extension, uploads: a.uploads, now: a.now, reportEdits: a.reportEdits, checkFixes: a.checkFixes, settings: a.settings, savedAt: a.savedAt, transferLog: a.transferLog }));
   // 바로 앞에 올려 성공한 것과 내용(만든 시각 빼고)이 같으면 다시 보내지 않는다. 예전: 화면을 열 때마다 같은 백업 전체를 3번 보냄(2026-12-02 점검 24).

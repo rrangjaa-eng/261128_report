@@ -79,4 +79,21 @@ describe("다시 열 때 같은 자료는 다시 올리지 않음(2026-12-04 느
       expect(posts).toBe(3);
     } finally { g.localStorage = oldLs; g.fetch = oldFetch; }
   });
+  // 코덱스 검토 화면 틀 M11(2026-12-16): 이 브라우저에 남기는 지문은 고정 길이 해시만(올린 엑셀·직접 정한 값 원문을 남기지 않음).
+  it.each([2027, 2030])("이 브라우저에 남기는 지문에 자료 원문이 없다(%i년)", async (y) => {
+    const mem = new Map<string, string>();
+    const g = globalThis as unknown as { localStorage?: unknown; fetch: typeof fetch };
+    const oldLs = g.localStorage, oldFetch = g.fetch;
+    g.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } };
+    g.fetch = (async () => new Response(JSON.stringify({ saved: true }), { status: 200 })) as typeof fetch;
+    try {
+      const ext = { wehago_journal: { label: "분개장", parts: { a: { at: `${y}-01-02`, rows: [{ 금액: 1 }] } } } };
+      const up = { upload_x: { label: "엑셀", parts: { b: { at: `${y}-01-02`, rows: [{ 거래처: "가나상사표시", 금액: 123456 }] } } } };
+      await saveToCloud({ extension: ext, uploads: up, now: new Date(`${y}-01-02T00:00:00Z`), settings: { memo: "설정원문표시" } });
+      const v = [...mem.values()].join("|");
+      expect(v).toMatch(/^[0-9a-f]{64}$/);
+      expect(v).not.toContain("가나상사표시");
+      expect(v).not.toContain("설정원문표시");
+    } finally { g.localStorage = oldLs; g.fetch = oldFetch; }
+  });
 });

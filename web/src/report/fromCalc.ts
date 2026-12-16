@@ -312,11 +312,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
-  const payouts: Payout[] = plan.items.filter((p) => p.direction === "out" && p.date === payDate).map((p) => ({
-    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: p.ref ? `plan:${p.ref}` : null, pick: planKey(p),
+  const outs = plan.items.filter((p) => p.direction === "out" && p.date === payDate), outKeys = planEditKeys(outs);
+  const payouts: Payout[] = outs.map((p, i) => ({
+    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!, pick: planKey(p),
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
   }));
-  // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제: 올해 요청 659건 15.8억이 다 들어가 있었음).
+  // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제 자료: 올해 요청이 전부 들어가 있었음).
   // ① 장부에서 이미 나간 것으로 찾은 요청은 뺀다. ② 지급요청일이 오늘~이번 금요일. ③ 지급요청일이 비었으면 등록일이 2주 안.
   // 지난 지급요청일인데 장부에서 출금을 못 찾은 요청은 목록에 넣지 않고 점검에 건수로 알린다(이름으로 거래처를 못 찾아 못 맞춘 것이 많음).
   const rj = reuse("rj", () => requestsVsJournal(payRows, lines, asOf, { links: fx.trades, pairs: fx.vouchers }));
@@ -358,10 +359,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const openEv = new Map<string, string>();
   const arKey = new Map<string, string>();   // 대표 보고에서 고칠 열쇠: 거래처코드 + 매출 전표 줄(순번 i 는 바뀔 수 있어 안 씀)
   for (const t of ar.trades) t.open.forEach((o, i) => { openEv.set(`ar:${t.tradeCode}:${i}`, o.evidence); arKey.set(`ar:${t.tradeCode}:${i}`, `ar:${tradeKey(t.tradeCode)}:${o.evidence}`); });
-  const planRefOf = new Map(plan.items.map((p) => [`late:${p.id}`, p.ref ? `plan:${p.ref}` : null]));
+  const ins = plan.items.filter((p) => p.direction === "in"), inKeys = planEditKeys(ins);
+  const planRefOf = new Map(ins.map((p, i) => [`late:${p.id}`, inKeys[i]!]));
   const keyOfAr = (eid: string) => arKey.get(eid) ?? planRefOf.get(eid) ?? null;
   // 오늘이 예정일인 것은 아직 '늦은' 것이 아니다(예상 입금에는 그대로 들어감).
-  // 근거 전표: 매출 일부만 받은 미수는 매출 줄 금액에서 이미 받은 만큼을 한 줄로 빼서 줄 합 = 남은 미수(실제: 4,081만 매출 중 140만 남음).
+  // 근거 전표: 매출 일부만 받은 미수는 매출 줄 금액에서 이미 받은 만큼을 한 줄로 빼서 줄 합 = 남은 미수(일부만 받은 매출).
   const arEvidence = (id: string, evId: string | undefined, amount: number) => {
     if (!evId) return;
     evSigned(`ar-${id}`, [evId], 1);
@@ -1088,4 +1090,18 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
     return [{ id: t.id, ...teamYearEnd(ytd, rm, { lowRevenue: o.low.revenue, newMid: o.newMid, grossMargin: o.grossMargin }) }];
   });
   return { ...o, teams };
+}
+
+/** 자금계획 줄의 대표 보고 고치기 열쇠. 원전표가 그 목록에 하나뿐이면 예전 그대로 plan:원전표,
+ *  한 원전표가 여러 줄로 나뉘었으면 금액과 같은 금액 안 차례를 붙여 가른다(한 줄을 고치면 다른 줄까지 바뀌지 않게, 코덱스 검토 보고 H06). */
+export function planEditKeys(ps: { ref?: string | null; amount: number }[]): (string | null)[] {
+  const n = new Map<string, number>(), seen = new Map<string, number>();
+  for (const p of ps) if (p.ref) n.set(p.ref, (n.get(p.ref) ?? 0) + 1);
+  return ps.map((p) => {
+    if (!p.ref) return null;
+    if (n.get(p.ref) === 1) return `plan:${p.ref}`;
+    const k = `${p.ref}|${p.amount}`, i = (seen.get(k) ?? 0) + 1;
+    seen.set(k, i);
+    return `plan:${k}|${i}`;
+  });
 }

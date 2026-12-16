@@ -346,8 +346,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const shareholderForm: ShareholderField[] = shareholderRows(A).length
     ? shareholderRows(A).map((i) => ({ name: String(A[`sh_${i}_name`] ?? ""), share: numA(`sh_${i}_share`), minor: String(A[`sh_${i}_minor`] ?? ""), wage: String(A[`sh_${i}_wage`] ?? ""), wageAmt: numA(`sh_${i}_wageAmt`), fin: numA(`sh_${i}_fin`), other: numA(`sh_${i}_other`) }))
     : people.map((p) => ({ name: p.name, share: Math.round(p.share * 10000) / 100, minor: p.minor ? "예" : "아니오", wage: p.wage === null ? "" : OWN_WAGE, wageAmt: p.wage, fin: p.otherFinancial, other: p.otherIncome }));
-  // 배당 한도: 배당액과 그 10%의 이익준비금(자본금의 절반까지)이 미처분이익잉여금 안에 들어가는 최대 금액(옛 div_limit). 전기이월을 모르면 0으로 두고 「보류」로 보인다.
-  const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve);
+  // 배당 한도: 배당액과 그 이익준비금(그해 비율, 자본금의 절반까지)이 미처분이익잉여금 안에 들어가는 최대 금액(옛 div_limit). 전기이월을 모르면 0으로 두고 「보류」로 보인다.
+  const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve, st.year);
   const distributable = divLimit ?? 0;
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
   const schedule0 = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines);

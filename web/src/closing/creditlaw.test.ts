@@ -108,3 +108,19 @@ describe("시행령까지 대조와 확인 근거", () => {
     expect(r.store.last).toBeUndefined();
   });
 });
+
+// 적용기한(일몰): 조문 글의 「YYYY년 12월 31일 이전에 끝나는 과세연도까지」를 읽어, 그 해가 지난 결산 해에는 스스로 넣지 않는다(코덱스 검토, 몇 년 뒤에도 맞게).
+describe.each([2027, 2028, 2030])("%i년 결산의 적용기한", (year) => {
+  const SME7 = "100분의 5 100분의 10 100분의 15 100분의 20 100분의 30, 1억원, 1명당 500만원. 2027년 12월 31일 이전에 끝나는 과세연도까지 감면한다.";
+  const run = () => checkAll(year, `${year}0110`, undefined, async (ref) => art(ref.jo === 7 && !ref.sub ? SME7 : "글"));
+  it("기한 안이면 그대로, 지났으면 확인 필요(기한 해를 알림)", async () => {
+    setCreditLaw((await run()).store);
+    const s = creditLawState("sme-special", year)!;
+    if (year <= 2027) expect(s.ok).toBe(true);
+    else { expect(s.ok).toBe(false); expect(s.text).toContain("2027년"); }
+  });
+  it("기한 문구가 없는 조문은 기한을 따지지 않는다", async () => {
+    setCreditLaw((await run()).store);
+    expect(creditLawState("investment", year)!.text).not.toContain("적용기한");
+  });
+});

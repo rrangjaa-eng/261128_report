@@ -28,6 +28,11 @@ export function korAmount(text: string): number | null {
   if (rest) total += small(rest);
   return total || null;
 }
+/** 조문 글의 적용기한(「2027년 12월 31일 이전에 끝나는 과세연도까지」) 가운데 가장 늦은 해. 없으면 null. */
+export function sunsetYear(text: string): number | null {
+  const ys = [...text.matchAll(/(\d{4})년\s*12월\s*31일\s*이전에\s*끝나는\s*과세연도/g)].map((m) => Number(m[1]));
+  return ys.length ? Math.max(...ys) : null;
+}
 const DEN: Record<string, number> = { "1천": 1000, "1만": 10000 };
 /** 조문 글 → 금액(원)과 비율. '100분의 7', '1만분의 719', '10분의 1', '15퍼센트'. */
 export function numbers(text: string): { won: number[]; ratio: number[] } {
@@ -79,6 +84,8 @@ export interface WatchItem { hash: string; effective: string; checkedAt: string;
   where?: Record<string, string>; cwhere?: Record<string, string>;
   /** 감면·공제 후보 id → 조문에 안 보인 값(글). 대조한 결산 해 cyear. 이 칸이 없으면 감면·공제 대조 전(옛 기록). */
   cmiss?: Record<string, string>; cyear?: number;
+  /** 적용기한: 법률 조문 글의 「YYYY년 12월 31일 이전에 끝나는 과세연도까지」 가운데 가장 늦은 해. 글에 없으면 없음. */
+  until?: number;
   /** 계산표(tablelaw.ts) 열쇠 → 조문에 안 보인 표의 숫자(글). 이 칸이 없으면 표 대조 전(옛 기록). */
   tmiss?: Record<string, string> }
 export interface WatchStore {
@@ -151,7 +158,9 @@ export async function checkAll(
       if (at) cwhere[c.id] = at;
     }
     const deleg = d.items.map((a) => `${a.law} ${a.title}`);
+    const until = sunsetYear(r.text);
     items[w.tag] = { hash: r.hash, effective: r.effective, checkedAt: today, miss, nums: short(nums), cmiss, cyear: year, deleg, dhash: d.hash, where, cwhere, tmiss,
+      ...(until ? { until } : {}),
       ...(state === "개정됨" ? { changedAt: today } : old?.changedAt ? { changedAt: old.changedAt } : {}) };
     const also = deleg.length ? ` · 함께 본 조문: ${deleg.slice(0, 8).join(", ")}${deleg.length > 8 ? ` 외 ${deleg.length - 8}개` : ""}${d.cut ? "(너무 많아 앞 40개만)" : ""}` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
     rows.push({ ...w, state, effective: r.effective,

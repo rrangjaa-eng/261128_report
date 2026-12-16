@@ -70,11 +70,11 @@ describe("해마다 처분계산서", () => {
 });
 
 describe("배당 한도", () => {
-  it("배당과 그 10% 이익준비금이 미처분이익잉여금 안에", () => { expect(dividendLimit(110, null, null)).toBe(100); });
+  it("배당과 그 10% 이익준비금이 미처분이익잉여금 안에", () => { expect(dividendLimit(110, null, null, 2026)).toBe(100); });
   it("이익준비금을 더 쌓을 자리가 작으면 그만큼만 빼고 배당", () => {
-    expect(dividendLimit(1_100, 100, 40)).toBe(1_090);   // 자본금 절반 50 − 40 = 10
-    expect(dividendLimit(1_100, 100, 50)).toBe(1_100);   // 이미 다 참
-    expect(dividendLimit(1_100, 10_000, 0)).toBe(1_000); // 자리 넉넉
+    expect(dividendLimit(1_100, 100, 40, 2026)).toBe(1_090);   // 자본금 절반 50 − 40 = 10
+    expect(dividendLimit(1_100, 100, 50, 2026)).toBe(1_100);   // 이미 다 참
+    expect(dividendLimit(1_100, 10_000, 0, 2026)).toBe(1_000); // 자리 넉넉
   });
-  it("0 이하면 0, 모르면 모름", () => { expect(dividendLimit(-5, 1, 1)).toBe(0); expect(dividendLimit(null, 1, 1)).toBeNull(); });
+  it("0 이하면 0, 모르면 모름", () => { expect(dividendLimit(-5, 1, 1, 2026)).toBe(0); expect(dividendLimit(null, 1, 1, 2026)).toBeNull(); });
 });

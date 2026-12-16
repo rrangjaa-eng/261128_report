@@ -70,7 +70,7 @@ const closing = makeClosing(document.getElementById("closing")!, backend, (m) =>
 // 본인 확인표가 스스로 다시 계산한 뒤에도 6개월 자금 전망(가장 낮은 달말 잔액)을 결산 칸에 넘긴다.
 // 거래처 계좌(/api/accounts): 지급 화면이 읽고 고친다. 읽거나 저장할 때마다 본인 확인표(거래처 잇기 후보 「계좌 일치」)를 다시 계산한다.
 // 아직 못 읽었으면(null) 후보 없이 예전과 같다. 계좌 원문은 메모리에만(accountStore.ts).
-const accBase = makeAccountStore();
+const accBase = makeAccountStore(undefined, () => backend.isView());
 let accRead = false;
 const accStore: AccountStore = {
   current: () => accBase.current(),
@@ -289,12 +289,11 @@ function findIndex(): FindItem[] {
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
   const projects = projectFindItems(m);
   const named = (t: { client: string }) => !!t.client && t.client !== "거래처 없음";
-  const lateOf = (client: string) => (m?.overdue ?? []).filter((o) => o.client === client).reduce((s2, o) => s2 + o.amount, 0);
-  // 거래처 탭과 같은 줄(코드로 이은 것)이 있으면 미수·다음 입금·미지급까지
-  const clientMore = (id: string, late: number): [string, string][] => { const c = m?.clients?.find((q) => q.id === id);
-    return c ? [["미수", c.ar ? w(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? w(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${w(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? w(c.ap) : "없음"]] : [["약속일 지난 미수", late ? w(late) : "없음"]]; };
-  const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => { const late = lateOf(t.client);
-      return { kind: "거래처", title: t.client, sub: "매출처", hash: m?.clients?.some((q) => q.id === t.id) ? `#own/cl-${t.id}` : `#own/sale-${t.id}`, ans: `올해 매출 ${w(t.ytd)}`, detail: [["올해 매출", w(t.ytd)], [`${m!.trades.monthLabel} 매출`, w(t.month)], ...clientMore(t.id, late)] as [string, string][] }; }),
+  // 거래처 탭과 같은 줄(코드로 이은 것)이 있으면 미수·다음 입금·미지급까지. 없으면 이름으로 미수를 다시 셈하지 않는다(코드로만 잇기, 코덱스 검토 화면 틀 M15).
+  const clientMore = (id: string): [string, string][] => { const c = m?.clients?.find((q) => q.id === id);
+    return c ? [["미수", c.ar ? w(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? w(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${w(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? w(c.ap) : "없음"]] : []; };
+  const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => {
+      return { kind: "거래처", title: t.client, sub: "매출처", hash: m?.clients?.some((q) => q.id === t.id) ? `#own/cl-${t.id}` : `#own/sale-${t.id}`, ans: `올해 매출 ${w(t.ytd)}`, detail: [["올해 매출", w(t.ytd)], [`${m!.trades.monthLabel} 매출`, w(t.month)], ...clientMore(t.id)] as [string, string][] }; }),
     ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "매입처", hash: `#own/buy-${t.id}`, ans: `올해 매입 ${w(t.ytd)}`, detail: [["올해 매입", w(t.ytd)], [`${m!.trades.monthLabel} 매입`, w(t.month)]] as [string, string][] }))];
   const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}`, ans: `${w(x.amount)} · ${x.daysLate}일 지남`, detail: [["금액", w(x.amount)], ["약속일", x.dueDate], ["지난 날", `${x.daysLate}일`]] as [string, string][] }));
   // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로
@@ -344,7 +343,10 @@ function showCloud(r: Parameters<typeof cloudLine>[0], now: Date) {
   if (r && !r.ok) f.title = `내 구글 클라우드에 올리지 못했습니다(${r.error}). 자료는 이 PC에 그대로 있습니다.`;
 }
 /** 클라우드 최신본을 이 브라우저에 더한 뒤에만 올린다(시작 때 못 받았으면 올리기 전에 다시 받음, 코덱스 검토 화면 틀 H05). */
-const cloudBase = makeCloudBase(() => fetchSavedState(), (v) => applySaved(v));
+const cloudBase = makeCloudBase(() => fetchSavedState(), async (v) => {
+  const r = await applySaved(v);
+  if (r && mergedAny(r)) await recalc("data");   // 시작 뒤 늦게 받아 더했으면 모든 화면을 다시(시작 때는 자료가 아직 없어 그냥 지나감)
+});
 /** 확장 자료·올린 자료·직접 정한 값을 본인 클라우드에 올린다. 어느 하나라도 못 읽었으면 올리지 않는다(빈 값이 최신본을 덮지 않게). */
 async function uploadCloud(extension: Captures, uploads: Captures, now: Date) {
   try {
@@ -664,7 +666,8 @@ async function start() {
   });
   mountBackup($("backup"), { ask: (m) => ask(m), onRestored: () => { showOverview(extensionReady); }, store, edits: { get: () => reportPage.edits(), restore: (v) => reportPage.restoreEdits(v) }, fixes: { get: () => own.fixes(), restore: (v) => own.restoreFixes(v) },
     settings: { get: () => readSettings(backend), restore: async (v) => { await restoreSettings(backend, v); await payChecks.reload().catch(failed("금요일 출금 체크를 읽지 못했습니다")); await transfer.reloadSplits(); own.reloadSettings(); reportPage.reload(); } },
-    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("settings"); void saveCloudAgain(); } return r; } } });
+    // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
+    saved: { apply: async (name) => { const r = await applySaved(await fetchSaved(name), true); if (r && mergedAny(r)) { await recalc("data"); void saveCloudAgain(); } return r; } } });
   const ping = await ask<{ ok: boolean; version?: string }>({ type: "ping" });
   showExtGet(!ping.ok || !ping.value?.ok ? "설치 안 됨" : ping.value.version ?? "확인 안 됨");
   extVersion = ping.ok ? ping.value?.version ?? "" : "";

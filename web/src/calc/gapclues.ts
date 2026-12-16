@@ -6,7 +6,8 @@ import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { tradeKey } from "./keys";
 import { lineId } from "./util";
-import { afterWithholding } from "./projects";
+import { afterWithholding, fitsPay, sameWon, VAT_IN as VAT, WITHHOLD_RATES } from "./projects";
+export { fitsPay };
 
 export type ClueRule =
   | "rev_none" | "rev_vat" | "rev_partial" | "rev_over" | "rev_other_quote" | "rev_nocode" | "rev_othercode" | "rev_dup" | "rev_cancel"
@@ -59,17 +60,13 @@ export interface ClueInput {
 export interface ClueLine { id: string; date: string; account: string; trade: string; project: string; amount: number }
 export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; partner: string; amount: number }[] }
 
-const VAT = 1.1;
 const r0 = (v: number) => Math.round(v) + 0;
 const W = (v: number) => (r0(v)).toLocaleString("ko-KR");
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
 const revA = (l: JournalLine) => l.credit - l.debit, costA = (l: JournalLine) => l.debit - l.credit;
-/** 요청액과 장부 줄 금액이 같은 건인지: 같음 · ÷1.1(1원 안쪽) · 원천세 3.3%·8.8% 뗀 금액(세금 끝수까지 정확히, 손익·프로젝트 맞추기와 같은 셈, 사용자 카드 2026-12-16). */
-export const fitsPay = (line: number, pay: number) => [pay, pay / VAT].some((v) => Math.abs(line - v) <= 1)
-  || afterWithholding(line, 0.03) === pay || afterWithholding(line, 0.08) === pay;
 /** 원천세(rate)를 뗀 뒤 net 이 되는 지급 총액들(끝수 때문에 여럿이거나 없을 수 있음). */
 function grossesOf(net: number, rate: number): number[] {
-  const g0 = Math.floor(net / (1 - rate * 1.1));
+  const g0 = Math.floor(net / (1 - rate * 1.1)); // 소득세 rate + 지방소득세(그 10%) = rate × 1.1 (부가세 아님)
   const out: number[] = [];
   for (let g = g0 - 40; g <= g0 + 40; g++) if (afterWithholding(g, rate) === net) out.push(g);
   return out;
@@ -78,8 +75,8 @@ function grossesOf(net: number, rate: number): number[] {
  *  각 요청의 지급 총액을 더해 장부 줄과 원 단위로 같은지 본다(검토 2026-12-16: 총액에서 한 번 떼면 끝수가 달라 묶음을 놓침). */
 export function fitsBundle(line: number, pays: number[]): boolean {
   const total = pays.reduce((a, p) => a + p, 0);
-  if ([total, total / VAT].some((v) => Math.abs(line - v) <= 1)) return true;
-  return [0.03, 0.08].some((rate) => {
+  if (line === total || sameWon(line, total / VAT)) return true;
+  return WITHHOLD_RATES.some((rate) => {
     let sums = new Set([0]);
     for (const p of pays) {
       const gs = grossesOf(p, rate);
@@ -207,7 +204,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       for (const ls of perV.values()) {
         const v = ls.reduce((a, l) => a + revA(l), 0);
         if (v <= 0) continue;
-        const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (Math.abs(q - v) <= 1 || Math.abs(q / VAT - v) <= 1) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
+        const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (sameWon(q, v) || sameWon(q / VAT, v)) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
         if (hit.length === 1) put({ rule: "rev_other_quote", amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
           text: `계산서 ${W(v)}원이 [${hit[0]![0]}] 견적과 같고 그 프로젝트는 매출이 모자람 → 그 프로젝트 계산서가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${hit[0]![0]}](으)로)` });
       }
@@ -280,7 +277,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       for (const p of r.parts.filter((x) => x.key === "cost_less" || x.key === "cost_more")) {
         const a = Math.abs(p.amount);
         if (a < 1000) continue;
-        const hit = elsewhere.filter((l) => !used.has(l) && myTrades.has(tradeKey(l.tradeCode)) && (Math.abs(costA(l) - a) <= 1 || Math.abs(costA(l) * VAT - a) <= 1));
+        const hit = elsewhere.filter((l) => !used.has(l) && myTrades.has(tradeKey(l.tradeCode)) && (sameWon(costA(l), a) || sameWon(costA(l) * VAT, a)));
         if (hit.length === 1) { used.add(hit[0]!); put({ rule: "same_amount", amount: a, lines: [asLine(hit[0]!, costA(hit[0]!))], reqs: [],
           text: `남은 원가 차이 ${W(a)}원과 같은 금액의 원가 줄이 ${projLabel(hit[0]!)}에 있음 → 이 프로젝트 건이면 전표 프로젝트를 [${r.code}](으)로` }); }
       }

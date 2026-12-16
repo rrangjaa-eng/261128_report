@@ -22,7 +22,7 @@
 import { projectCode, type JournalLine } from "./journal";
 import { inGroup, isCost } from "./accounts";
 import { voucherKey } from "./keys";
-import type { Project, ProjectResult, ProjectResults } from "./projects";
+import { VAT_RATE, VAT_IN, type Project, type ProjectResult, type ProjectResults } from "./projects";
 import type { CashEvent } from "./cashflow";
 import { addDays, addMonths, endOfMonth, monthOf } from "./util";
 import type { CostPayLag, PayTiming } from "./paytiming";
@@ -31,7 +31,7 @@ import { thisWeekFriday } from "./inflow";
 
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 
-const VAT = 0.1;
+const VAT = VAT_RATE;
 const weekday = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))).getUTCDay();
 const lastFriday = (m: string) => { const e = endOfMonth(m); return addDays(e, -((weekday(e) - 5 + 7) % 7)); };
 const nextFriday = (d: string) => addDays(d, ((5 - weekday(d) + 7) % 7) || 7);
@@ -150,7 +150,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     // 끝난 프로젝트 = 관리팀 승인(인트라넷 '최종완료건') 또는 대표 승인. 실제 자료(2026-11-30): 관리팀 승인 55건의 원가 ÷ 실행가 99.8%라 남은 예산을 더 쓰지 않는다.
     const closed = p.mgmtApproved || p.ceoApproved;
     // 예산(실행가)은 프로젝트 전체 몫이므로 작년에 쓴 원가도 쓴 돈에 넣는다(whole = 올해 + 작년).
-    const spent = r.whole.cost, requested = Math.round(r.pending.amount / (1 + VAT));
+    const spent = r.whole.cost, requested = Math.round(r.pending.amount / VAT_IN);
     const committed = spent + requested;
     const amountUnknown = unknown.has(r.code);
     const costRate = rateOf(r);

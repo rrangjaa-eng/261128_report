@@ -65,7 +65,7 @@ export function creditWhere(c: Pick<CreditLaw, "won" | "ratio">, srcs: { label: 
 
 export type CreditLawState = { ok: boolean; text: string; confirmed?: boolean };
 /** 조문 기록의 한 조문 줄에서 읽는 것(lawwatch.ts WatchItem 과 같은 모양). */
-interface Item { effective: string; checkedAt: string; changedAt?: string; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
+interface Item { effective: string; checkedAt: string; changedAt?: string; until?: number; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
 const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || "모름");
 
 let items: Record<string, Item> | null = null;
@@ -89,6 +89,11 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
   if (!it || it.cmiss === undefined) return confOk ? confirmed(`${tag}는 아직 받지 못함`) : { ok: false, text: `${tag}를 아직 받지 못해 대조하지 못했습니다. ${todo}` };
   const numbers = creditNumbers(c);
   if (numbers && it.cyear !== year) return confOk ? confirmed(`${tag}는 ${it.cyear ?? "다른"}년 값으로 대조함`) : { ok: false, text: `${tag}를 ${it.cyear ?? "다른"}년 값으로 대조했습니다. ${year}년 값으로 다시 대조해야 합니다. ${todo}` };
+  // 적용기한이 지난 결산 해: 그해 받은 조문 글에 아직 지난 기한이 적혀 있으면 감면·공제가 끝난 것(연장됐으면 글이 바뀌어 새 해가 적힘).
+  if (it.until && year > it.until) {
+    const why = `${tag}의 적용기한이 ${it.until}년 12월 31일 이전에 끝나는 과세연도까지라 ${year}년에는 적용되지 않을 수 있습니다`;
+    return confOk ? confirmed(why) : { ok: false, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
+  }
   const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${it.deleg.length}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
   const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}${deleg}`;
   if (it.cmiss[id]) {

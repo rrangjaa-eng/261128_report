@@ -262,3 +262,22 @@ describe("mergeEdits: 다른 탭이 저장한 고친 값을 지우지 않는다(
     expect(mergeEdits(stored, old, next).a).toMatchObject({ at: "5" });
   });
 });
+
+// 코덱스 검토 보고 M08(2026-12-16): 본부 이름이 겹쳐도(A본부·AB본부) 한 팀은 한 본부에만 넣는다(가장 길게 맞는 본부). 회사 인원이 두 번 세지지 않게.
+describe("본부·팀 겹침", () => {
+  it.each([2027, 2030])("팀은 가장 길게 맞는 본부 하나에만 들어간다(%i년)", async () => {
+    const { renderCeoMonth } = await import("./docs");
+    const m = makeSample();
+    m.teams = [{ id: "t1", name: "AB1팀", targetYear: 0, actualYtd: 0, actualMonth: 0, profitYtd: 0, profitMonth: 0 }];
+    const z = { revenue: 0, cost: 0, sga: 0, salary: 0, heads: 0 };
+    m.deptPL = [
+      { id: "t1", name: "AB1팀", team: true, month: z, ytd: { revenue: 100_000_000, cost: 0, sga: 0, salary: 10_000_000, heads: 1 } },
+      { id: "h1", name: "A본부", team: false, month: z, ytd: { revenue: 0, cost: 0, sga: 0, salary: 0, heads: 1 } },
+      { id: "h2", name: "AB본부", team: false, month: z, ytd: { revenue: 0, cost: 0, sga: 0, salary: 0, heads: 1 } },
+    ];
+    const h = renderCeoMonth(m, { added: new Set() }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(h).toContain("AB본부 합계");
+    expect(h).not.toContain("A본부 합계");
+    expect(h).toMatch(/회사 전체 인원 = AB본부만 .* 2\.0명/);
+  });
+});
