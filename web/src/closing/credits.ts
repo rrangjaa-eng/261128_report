@@ -351,14 +351,17 @@ export function judgeCredits(ctx: Ctx) {
   const rest = ok.filter((r) => !reductions.includes(r) && r !== inv);
   const notes: string[] = [...early];
   let picks = rest;
+  let autoInv = "", autoRed = "";   // 자동 고르기 알림. 손으로 고른 것 때문에 다시 고르면 그 알림으로 바꾼다(서로 어긋나지 않게).
+  const drop = (n: string) => { const k = notes.indexOf(n); if (n && k >= 0) notes.splice(k, 1); };
   if (bestRed && inv) {
     picks = bestRed.amount! >= inv.amount! ? [bestRed, ...rest] : [inv, ...rest];
-    notes.push(`${bestRed.name}과 통합투자 세액공제는 같은 해에 함께 받을 수 없어(조세특례제한법 127조) 큰 쪽(${picks[0]!.name})만 반영했습니다.`);
+    autoInv = `${bestRed.name}과 통합투자 세액공제는 같은 해에 함께 받을 수 없어(조세특례제한법 127조) 큰 쪽(${picks[0]!.name})만 반영했습니다.`;
+    notes.push(autoInv);
   } else picks = [...(bestRed ? [bestRed] : []), ...(inv ? [inv] : []), ...rest];
   // 통합투자 공제는 자산 확인 전이라 자동으로 넣지 않는다. 감면과 같이 후보일 때는 함께 못 받는다는 것만 알린다.
   const invMaybe = R.find((r) => r.id === "investment" && r.verdict === "확인 필요" && (r.amount ?? 0) > 0);
   if (bestRed && invMaybe) notes.push(`${bestRed.name}과 통합투자 세액공제는 같은 해에 함께 받을 수 없습니다(조세특례제한법 127조). 통합투자 공제(${won(invMaybe.amount!)}, 자산 확인 필요)가 더 크면 세무사와 바꿔 선택하세요.`);
-  if (reductions.length > 1) notes.push(`감면은 한 해에 하나만 받을 수 있어 ${reductions.map((r) => r.name).join(", ")} 중 가장 큰 ${bestRed!.name}을 골랐습니다.`);
+  if (reductions.length > 1) notes.push(autoRed = `감면은 한 해에 하나만 받을 수 있어 ${reductions.map((r) => r.name).join(", ")} 중 가장 큰 ${bestRed!.name}을 골랐습니다.`);
   notes.push(`감면은 최저한세 때문에 못 쓰면 사라지고, 공제는 다음 해로 넘어갑니다(조세특례제한법 144조). 고용·투자 공제 등은 사용액의 ${P(nongRate)}를 농어촌특별세로 납부합니다. 모두 세무사 확인이 필요합니다.`);
   // 사용자가 고른 것: 넣음(금액이 있어야) · 안 넣음 · 금액 고침.
   const use = ctx.use ?? {};
@@ -386,12 +389,14 @@ export function judgeCredits(ctx: Ctx) {
   if (reds.length > 1) {
     const k = keepOne(reds);
     for (const id of reds) if (id !== k) final.delete(id);
+    drop(autoRed);
     notes.push(`감면은 한 해에 하나만 받을 수 있어 ${reds.map(nameOf).join(", ")} 중 ${why(k, reds)} ${nameOf(k)}만 계산에 넣었습니다.`);
   }
   const red = [...final.keys()].find((id) => REDUCTIONS.includes(id));
   if (red && final.has("investment")) {
     const pair = [red, "investment"], k = keepOne(pair);
     final.delete(k === red ? "investment" : red);
+    drop(autoInv);
     notes.push(`${nameOf(red)}과 통합투자 세액공제는 같은 해에 함께 받을 수 없어(조세특례제한법 127조) ${why(k, pair)} ${nameOf(k)}만 계산에 넣었습니다.`);
   }
   for (const r of R) {

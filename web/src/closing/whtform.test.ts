@@ -96,5 +96,13 @@ describe("원천세 신고서에 적을 숫자", () => {
     expect(m2.biz.tax).toBe(0);
     expect(m2.other.tax).toBe(300);
     expect(m2.wage.tax).toBe(1_000 - 300);
+    // 기준연도·year= 키가 없는 조각을 다음 해 1월에 받았으면 받은 날이 아니라 행의 달로 해를 본다
+    const c3: Captures = {
+      wehago_biz_income: { label: "", parts: { a: { at: `${Y + 1}-01-05T00:00:00Z`, rows: [ok(`${Y}06`)] as never } } },
+      wehago_other_income: { label: "", parts: { a: { at: `${Y + 1}-01-05T00:00:00Z`, rows: [ok(`${Y}06`)] as never } } },
+    };
+    const m3 = buildWhtForm(c3, ln, `${Y}0731`, payees).halves[0]!.months.find((m) => m.ym === `${Y}07`)!;
+    expect(m3.biz.tax).toBe(0);
+    expect(m3.other.tax).toBe(0);
   });
 });

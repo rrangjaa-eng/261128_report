@@ -46,7 +46,7 @@ export function priorOpeningRows(prevTrial: RawRow[], prevJournal: RawRow[], asO
 
 /**
  * 올해 장부에서 낸 작년 세금(미지급세금 261 차변, 1/1~5/31, 오늘까지)을 법인세·지방소득세로 가른다(서로 넘기지 않음).
- * 작년 8~9월 중간예납(136) 거래처(세무서)가 있으면 거래처로(corpTaxPaid 와 같은 방법), 없으면 날짜로(3/31까지 법인세, 그 뒤 지방소득세).
+ * 작년 8~10월 중간예납(136) 거래처(세무서)가 있으면 거래처로(corpTaxPaid 와 같은 방법), 없으면 날짜로(3/31까지 법인세, 그 뒤 지방소득세).
  */
 export function priorTaxPaid(year: number, cur: readonly JournalLine[], prev: readonly JournalLine[], today: string): { corp: number; local: number } {
   const office = new Set(interimLines(year - 1, [...prev]).map((l) => l.tradeCode).filter(Boolean));

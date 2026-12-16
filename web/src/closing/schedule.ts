@@ -9,9 +9,16 @@ export interface TaxDue extends CashEvent { paid: boolean }
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const MIN_INTERIM = 500_000;
 
-/** 그해 8~9월 선납세금(136) 차변 가운데 중간예납(한 줄 500,000원 이상). 이자 원천징수처럼 작은 줄은 뺀다. */
-export const interimLines = (year: number, lines: JournalLine[]) =>
-  lines.filter((l) => l.account.startsWith("136") && l.date >= `${year}0801` && l.date <= `${year}0930` && l.debit >= MIN_INTERIM);
+/**
+ * 그해 중간예납 전표: 8~10월 선납세금(136) 차변 가운데 한 줄 500,000원 이상. 이자 원천징수처럼 작은 줄은 뺀다.
+ * 10월까지 보는 까닭: 중소기업은 중간예납을 2개월 안(10/31)까지 나눠 낼 수 있다(법인세법 64조②).
+ * 나눠 낸 둘째 몫은 작을 수 있으므로, 8~9월 중간예납과 같은 납부처(거래처 코드)로 10월에 낸 줄은 금액과 상관없이 넣는다.
+ */
+export const interimLines = (year: number, lines: JournalLine[]) => {
+  const tax = lines.filter((l) => l.account.startsWith("136") && l.debit > 0 && l.date >= `${year}0801` && l.date <= `${year}1031`);
+  const office = new Set(tax.filter((l) => l.date <= `${year}0930` && l.debit >= MIN_INTERIM).map((l) => l.tradeCode).filter(Boolean));
+  return tax.filter((l) => l.debit >= MIN_INTERIM || (l.date >= `${year}1001` && !!l.tradeCode && office.has(l.tradeCode)));
+};
 
 export interface PaidTax {
   date: string; voucher: string; kind: "법인세" | "법인지방소득세" | "법인세 중간예납" | "미지급세금";
@@ -23,7 +30,7 @@ export interface PaidTax {
 }
 
 /**
- * 그해 장부에서 실제로 낸 법인세: 1~5월 미지급세금(261) 차변 = 작년분 법인세·지방소득세, 8~9월 선납세금(136) 차변 = 그해 중간예납.
+ * 그해 장부에서 실제로 낸 법인세: 1~5월 미지급세금(261) 차변 = 작년분 법인세·지방소득세, 8~10월 선납세금(136) 차변 = 그해 중간예납(분납 포함).
  * 법인세와 지방소득세는 이름이 아니라 납부처 코드로 가른다: 중간예납(국세)을 낸 납부처와 같으면 법인세, 다르면 지방소득세.
  * 중간예납 전표가 없으면 가르지 않고 「미지급세금」으로 둔다. 작년 신고서(prior)가 있으면 신고서 값과 견준다.
  */
@@ -48,7 +55,7 @@ export function corpTaxPaid(year: number, lines: JournalLine[], prior: PriorRetu
 
 /**
  * year = 결산할 해. e = 그해 연말 어림. prior = 작년 신고서(중간예납 계산), interimPaid = 그해 중간예납으로 낸 돈(답).
- * lines 가 있으면 그해 8~9월 선납세금(136) 차변으로 중간예납을 냈는지 본다. today 이전 날짜는 낸 것으로(paid) 둔다.
+ * lines 가 있으면 그해 8~10월 선납세금(136) 차변으로 중간예납을 냈는지 본다. today 이전 날짜는 낸 것으로(paid) 둔다.
  */
 export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn | null, interimPaid: number | null, today: string, lines: JournalLine[] = []): TaxDue[] {
   const out: TaxDue[] = [];

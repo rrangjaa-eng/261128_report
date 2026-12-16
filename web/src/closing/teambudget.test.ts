@@ -44,6 +44,11 @@ describe("내년 예산 — 팀별", () => {
     expect(p.total.salary).toBe(2400);   // 코드 없는 급여 200 × 12. 프로젝트 급여 30은 팀01 총이익에서 뺌
     expect(p.teams[0]!.actualGp).toBe(6 * (1000 - 600 - 100 - 30));
   });
+  it.each([2027, 2030])("%i년: 매출 없는 부서의 프로젝트 코드 붙은 급여는 급여 예산에 남긴다", (Y) => {
+    const ls = [...year(Y, 6), ...Array.from({ length: 6 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "80200", 30, 0, "09", { projectCode: "26001", empCode: "0003" }))];
+    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}0630`, answers: {} });
+    expect(p.total.salary).toBe(2400 + 360);   // 팀 총이익에 들어가지 않으므로 급여로
+  });
   it("늘릴 인원: 입사 달부터 1명당 급여(끝난 마지막 달 직원 급여 ÷ 사원 코드 수)를 더한다", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_h_01: 2, bg_hm_01: 11 } });
     expect(p.perHead).toBe(100);

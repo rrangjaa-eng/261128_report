@@ -62,13 +62,16 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   let salary = 0, other = 0, lastWage = 0;
   const lastYm = `${Y}${String(closed).padStart(2, "0")}`, lastEmp = new Set<string>();
   let lastNoCode = false;
+  // 팀(매출 있는 부서)의 총이익에 들어가는 프로젝트 코드 붙은 판관비만 급여·기타에서 뺀다. 매출 없는 부서·부서 없는 것은 급여·기타에 남긴다.
+  const tp = teamProfit(i.lines, from, to);
+  const teamCodes = new Set(tp.depts.filter((d) => d.revenue > 0).map((d) => d.code));
   for (const l of i.lines) {
     if (l.date < from || l.date > to) continue;
     if (isRevenue(l.account)) { byMonth[Number(l.date.slice(4, 6)) - 1]! += l.credit - l.debit; continue; }
     if (plSection(l.account) !== "판관비") continue;
     const v = l.debit - l.credit;
     // 프로젝트 코드가 붙은 판관비(급여 포함)는 팀 총이익에서 이미 뺐다(teamProfit sgaProject) → 급여·기타에 다시 넣지 않는다(코덱스 검토 M08).
-    if (l.wehagoProject || l.projectCode) { /* 팀 총이익 쪽 */ }
+    if ((l.wehagoProject || l.projectCode) && teamCodes.has(l.deptCode ?? "")) { /* 팀 총이익 쪽 */ }
     else if (isCode(l.account, "salary")) salary += v;
     else other += v;
     if (STAFF_WAGE.test(l.account) && l.date.startsWith(lastYm) && l.debit > 0) { lastWage += l.debit; if (l.empCode) lastEmp.add(l.empCode); else lastNoCode = true; }
@@ -85,7 +88,6 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   }
 
   // 팀(부서 코드)별
-  const tp = teamProfit(i.lines, from, to);
   const perHead = lastEmp.size && !lastNoCode ? lastWage / lastEmp.size : null;
   const teams: TeamPlan[] = [];
   let noGrowth = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
@@ -176,6 +178,7 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
   const upto = Number(basis.slice(4, 6));
   if (!(upto >= 1)) return null;
   const act = Array.from({ length: 12 }, () => ({ revenue: 0, gp: 0, salary: 0, other: 0 }));
+  const budgetTeams = new Set(c.teams.map((t) => t.code));
   for (const l of lines) {
     if (!l.date.startsWith(String(c.year)) || l.date > basis) continue;
     const a = act[Number(l.date.slice(4, 6)) - 1]!;
@@ -183,7 +186,7 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
     const sec = plSection(l.account), v = l.debit - l.credit;
     if (sec === "원가") a.gp -= v;
     else if (sec === "판관비") {
-      if (l.wehagoProject || l.projectCode) a.gp -= v;   // 프로젝트 코드 붙은 급여도 팀 총이익 쪽(예산과 같은 기준)
+      if ((l.wehagoProject || l.projectCode) && budgetTeams.has(l.deptCode ?? "")) a.gp -= v;   // 예산 팀의 프로젝트 코드 붙은 판관비(급여 포함)는 팀 총이익 쪽(예산과 같은 기준)
       else if (isCode(l.account, "salary")) a.salary += v;
       else a.other += v;
     }

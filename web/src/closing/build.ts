@@ -230,8 +230,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const carAssets = depChoice.assets.filter((x) => x.account && isCode(x.account, "vehicle"));
   const car: CarInfo = {
     dep: depChoice.car, months: carAssets.map((x) => monthsIn(x.acquired, st.year)).filter((m) => m > 0),
-    // 차를 하나씩 알 때만(묶음 행·직접 입력한 차 상각비가 아니면) 한도를 차마다 본다.
-    ...(carAssets.length && carAssets.every((x) => x.acquired) && depChoice.source !== "직접 입력"
+    // 차를 하나씩 알 때만 한도를 차마다 본다.
+    // 장부로 계산한 자산은 같은 계정·31일 안 취득을 한 자산으로 묶으므로(차 두 대가 한 줄이 될 수 있음) 고정자산관리대장일 때만.
+    ...(carAssets.length && carAssets.every((x) => x.acquired) && depChoice.source === "고정자산관리대장"
       ? { perCar: carAssets.map((x) => ({ dep: x.annual, months: monthsIn(x.acquired, st.year) })).filter((x) => x.months > 0) } : {}),
     kind: answers.carKind ?? null, log: answers.carLog ?? null, carryIn: prior?.carOver ?? null,
     prior: prior?.base !== undefined && prior.bookPretax !== undefined && prior.carOver !== undefined ? { base: prior.base, bookPretax: prior.bookPretax, carOver: prior.carOver } : null,
@@ -263,13 +264,20 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     prev: founded && founded.y >= st.year ? null
       : headcountOf({ ...hcArg, year: st.year - 1, lines: prev.lines ?? [], payroll: payrollOf(st.year - 1), uptoMonth: 12, firstMonth: founded?.y === st.year - 1 ? founded.m : 1 }),
   } : null;
-  const credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use, hire });
+  let credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use, hire });
+  // 익금불산입(과세표준에서 뺌)을 넣으면 산출세액이 줄어든다 → 감면율로 세는 감면도 줄어든 산출세액으로 다시 센다(검토 2026-12-16).
+  const exclusions = credits.chosen.filter((x) => x.exclusion);
+  if (exclusions.length) {
+    const ex = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: exclusions, sme, dep: depY, badDebt: badDebtUse, remain });
+    credits = judgeCredits({ st: stY, lines, answers, computedTax: ex.computed, prior, use, hire });
+  }
   const yearEnd = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
   const now = estimateTax(st, adjNow, { carryLoss, sme, dep: depNow });
   // 영업외수익을 뺀 기준(사용자 2026-12-01: 영업외수익은 기획팀 성과가 아님. 옛 프로그램의 「영업외 수익 뺀 세전 이익 기준」 줄).
   // 신고는 장부 그대로(영업외 포함)가 기준이고, 이 값은 같은 세무조정·감면·공제를 두고 영업외수익만 뺀 견줌용이다.
   const ops = (x: typeof st) => ({ ...x, nonOpIn: 0, pretax: x.pretax - x.nonOpIn });
-  const yearEndOps = estimateTax(ops(stY), adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
+  // 익금불산입(수입배당금)은 영업외수익이라 이 기준에서는 이미 빠졌다 → 다시 빼지 않는다.
+  const yearEndOps = estimateTax(ops(stY), adjYear, { yearEnd: true, carryLoss, credits: credits.chosen.filter((x) => !x.exclusion), sme, dep: depY, badDebt: badDebtUse, remain });
   const nowOps = estimateTax(ops(st), adjNow, { carryLoss, sme, dep: depNow });
 
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.

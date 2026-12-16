@@ -51,8 +51,10 @@ const yearsGot = (c: Captures, s: string): Set<string> => {
   const out = new Set<string>();
   for (const [k, p] of Object.entries(c[s]?.parts ?? {})) {
     if (k === "진단" || (p.rows.length > 0 && p.rows.every((r) => r.진단))) continue;
-    const y = String(p.info?.기준연도 ?? "") || /year=(\d{4})/.exec(k)?.[1] || seoulDayOf(String(p.at ?? "")).slice(0, 4);
-    if (/^\d{4}$/.test(y)) out.add(y);
+    // 해: 기준연도 → 키의 year= → 행의 달(ym) → 받은 날. 받은 날은 1월에 작년 자료를 받으면 틀리므로 마지막에만 쓴다.
+    const y = String(p.info?.기준연도 ?? "") || /year=(\d{4})/.exec(k)?.[1];
+    const ys = y ? [y] : p.rows.length ? p.rows.map((r) => String(r.ym ?? "").slice(0, 4)) : [seoulDayOf(String(p.at ?? "")).slice(0, 4)];
+    for (const v of ys) if (/^\d{4}$/.test(v)) out.add(v);
   }
   return out;
 };
