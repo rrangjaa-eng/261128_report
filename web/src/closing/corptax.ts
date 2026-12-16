@@ -31,6 +31,8 @@ export interface CarInfo {
   dep: number | null;
   /** 차마다 올해 가진 달 수(모르면 빈 배열 → 1대 12달로 봄). */
   months: number[];
+  /** 차마다 한 해 감가상각비와 올해 가진 달 수(대장·장부에서 차를 하나씩 알 때). 있으면 한도를 1대마다 본다(코덱스 검토 M04). */
+  perCar?: { dep: number; months: number }[];
   kind?: "승용차" | "승용차 아님" | null;
   /** 운행기록부를 쓰는가. */
   log?: "예" | "아니오" | null;
@@ -169,12 +171,16 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const ratio = log === "아니오" ? Math.min(1, costLimit / Math.max(1, cost)) : 1;
   const nonBiz = Math.round(cost * (1 - ratio));
   const bizDep = dep * ratio;
-  const over = Math.max(0, Math.round(bizDep - depLimit));
+  // 한도는 1대마다(법인세법 27조의2): 차별 목록이 있으면 차마다 넘은 몫만 더한다. 없으면(직접 입력·묶음) 합계로 본다.
+  const per = c.perCar?.length ? c.perCar : null;
+  const over = per ? Math.max(0, Math.round(per.reduce((n, x) => n + Math.max(0, x.dep * part * ratio - depCap * x.months / 12 * part), 0)))
+    : Math.max(0, Math.round(bizDep - depLimit));
   const back = over ? 0 : Math.min(Math.max(0, c.carryIn ?? 0), Math.round(depLimit - bizDep));
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${Math.round(part * 1000) / 10}%)`;
   const parts = [
-    `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 ${won(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${won(over)}`,
+    per ? `${when} 차마다 감가상각비 − 한도(대당 ${won(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}): ${per.map((x) => `${won(x.dep * part)}·${x.months}달`).join(", ")} → 넘은분 합 ${won(over)}`
+      : `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 ${won(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${won(over)}`,
     log === "아니오" ? `운행기록부가 없어 차 비용 ${won(cost)}(차량유지비 + 감가상각비) 중 ${won(costLimit)}까지만 업무용 → ${won(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
     back ? `한도가 남아 작년에 넘어온 감가상각비 ${won(back)}을 비용으로 돌림` : "",
     !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",
@@ -192,6 +198,8 @@ export interface CreditUse {
   reduction?: boolean;
   /** 쓴 금액에 농어촌특별세 20%가 붙는가(농특세법 5조, 중소기업 특별감면·창업감면·연구개발비 공제 등은 붙지 않음). */
   nong?: boolean;
+  /** 익금불산입(수입배당금 등): 세액이 아니라 과세표준에서 뺀다(법인세법 18조의2, 코덱스 검토 H01). */
+  exclusion?: boolean;
 }
 export interface CreditLine { id: string; name: string; amount: number; used: number; reduction: boolean; nong: boolean; minTax: boolean }
 export interface TaxEstimate {
@@ -250,14 +258,17 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const pretax = Math.round(st.pretax * f) + rmPretax + depAdj - badDebt;
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
   const sme = o.sme !== false;
+  // 익금불산입은 각 사업연도 소득에서 빼고(이월결손금 앞), 감면·공제 줄에는 넣지 않는다.
+  const exclusion = Math.round((o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).reduce((n, c) => n + c.amount, 0));
+  const income = Math.max(0, pretax + added - exclusion);
   // 이월결손금 공제 한도: 중소기업은 소득의 100%, 그 밖은 80%(법인세법 13조).
-  const lossCap = Math.max(0, pretax + added) * (sme ? 1 : rule<number>("이월결손금공제율_일반", st.year).value);
+  const lossCap = income * (sme ? 1 : rule<number>("이월결손금공제율_일반", st.year).value);
   const carryLoss = Math.max(0, Math.min(o.carryLoss ?? 0, Math.floor(lossCap)));
-  const base = Math.max(0, pretax + added - carryLoss);
+  const base = Math.max(0, income - carryLoss);
   const computed = corpTax(base, st.year);
   const floor = sme ? Math.round(base * rule<number>("최저한세율", st.year).value)
     : progressive(base, rule<[number, number][]>("최저한세율_일반", st.year).value);
-  const cs = (o.credits ?? []).filter((c) => c.amount > 0);
+  const cs = (o.credits ?? []).filter((c) => c.amount > 0 && !c.exclusion);
   // 쓰는 순서: 최저한세 대상 감면 → 넘어온 공제(carry) → 올해 공제 → 최저한세 대상 아닌 것.
   const rank = (c: CreditUse) => (!c.minTax ? 3 : c.reduction ? 0 : c.id === "carry" ? 1 : 2);
   const ordered = [...cs].sort((a, b) => rank(a) - rank(b));
@@ -296,6 +307,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${won(st.pretax)}${rm.months ? ` + 남은 ${rm.months}달 예상 ${won(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
+      ...(exclusion ? [{ label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${won(c.amount)}`).join(", ") }] : []),
       { label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },
       { label: "= 과세표준", amount: base, note: "" },
       { label: `산출세액(${rateLabel(brackets, base)})`, amount: computed, note: `${st.year}년 세율 구간` },

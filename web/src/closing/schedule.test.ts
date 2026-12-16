@@ -8,8 +8,22 @@ describe("법인세 납부 일정", () => {
   it("중간예납(작년 총부담 − 원천의 절반), 다음 해 3/31 법인세, 4/30 지방소득세, 다음 해 중간예납", () => {
     const s = corpTaxSchedule(2026, e, { total: 11_000_000, paid: 1_000_000 }, null, "20261201");
     expect(s.map((x) => [x.date, x.amount, x.paid])).toEqual([
-      ["20260831", 5_000_000, true], ["20270331", 15_000_000, false], ["20270430", 3_000_000, false], ["20270831", 9_500_000, false],
+      // 확정 = 20,000,000 + 1,000,000 − 선납 6,000,000 − 장부에 없는 중간예납 5,000,000. 다음 중간예납 = (20,000,000 − 원천 6,000,000) × 6/12
+      ["20260831", 5_000_000, true], ["20270331", 10_000_000, false], ["20270430", 3_000_000, false], ["20270831", 7_000_000, false],
     ]);
+  });
+  // 코덱스 검토 H04: 장부에 없는 예상 중간예납을 확정 신고에서도 빼고, 다음 해 원천징수 추정에는 장부의 중간예납만 뺀다.
+  it.each([2027, 2028, 2030])("%i년: 중간예납이 장부에 있으면 선납세금에 들어 있으니 다시 빼지 않는다", (Y) => {
+    const booked = [{ date: `${Y}0828`, voucher: "1", seq: 1, account: "13600", accountName: "", debit: 5_000_000, credit: 0, tradeCode: "T1", tradeName: "", remark: "" } as never];
+    const ee = { ...e, prepaid: 11_000_000 } as TaxEstimate;   // 원천 6,000,000 + 장부 중간예납 5,000,000
+    const s = corpTaxSchedule(Y, ee, { total: 11_000_000, paid: 1_000_000 }, null, `${Y}1201`, booked);
+    expect(s.find((x) => x.id === `tax:corp:final:${Y}`)!.amount).toBe(10_000_000);
+    expect(s.find((x) => x.id === `tax:corp:interim:${Y + 1}`)!.amount).toBe(7_000_000);
+    // 장부에 없으면 같은 답이 나와야 한다(선납 6,000,000 + 예상 5,000,000)
+    const t = corpTaxSchedule(Y, e, { total: 11_000_000, paid: 1_000_000 }, null, `${Y}0701`);
+    expect(t.find((x) => x.id === `tax:corp:final:${Y}`)!.amount).toBe(10_000_000);
+    expect(t.find((x) => x.id === `tax:corp:final:${Y}`)!.how).toContain("장부에 아직 없는 중간예납");
+    expect(t.find((x) => x.id === `tax:corp:interim:${Y + 1}`)!.amount).toBe(7_000_000);
   });
   it("50만 원 미만 중간예납은 없다", () => {
     expect(corpTaxSchedule(2026, { ...e, afterCredits: 6_500_000 }, null, null, "20261201").map((x) => x.id)).toEqual(["tax:corp:final:2026", "tax:corp:local:2026"]);
@@ -47,5 +61,23 @@ describe("장부의 실제 납부로 보는 법인세", () => {
   it("작년 신고서가 없으면 견줄 값 없이 실제만, 중간예납 전표가 없으면 가르지 않는다", () => {
     expect(corpTaxPaid(2026, lines, null).every((x) => x.expected === null)).toBe(true);
     expect(corpTaxPaid(2026, lines.slice(0, 2), null).map((x) => x.kind)).toEqual(["미지급세금", "미지급세금"]);
+  });
+});
+
+describe("중간예납 분납(10월)", () => {
+  // 중소기업은 중간예납을 2개월 안(10/31까지) 나눠 낼 수 있다(법인세법 64조②). 10월에 낸 몫도 중간예납이다.
+  it.each([2027, 2028, 2029, 2030])("%i년 8월·10월에 나눠 낸 중간예납을 모두 센다", (y) => {
+    const ls = [jl(`${y}0828`, "13600", 3_000_000, "T1"), jl(`${y}1030`, "13600", 2_000_000, "T1")];
+    const p = corpTaxPaid(y, ls, null).filter((x) => x.kind === "법인세 중간예납");
+    expect(p.map((x) => x.amount)).toEqual([3_000_000, 2_000_000]);
+    const s = corpTaxSchedule(y, e, { total: 20_000_000, paid: 0 }, null, `${y}1101`, ls);
+    expect(s[0]).toMatchObject({ amount: 5_000_000, paid: true });
+  });
+});
+
+describe("중간예납 분납의 작은 둘째 몫", () => {
+  it.each([2027, 2030])("%i년 10월에 같은 납부처로 낸 작은 몫도 넣고, 다른 곳의 작은 선납세금은 뺀다", (y) => {
+    const ls = [jl(`${y}0828`, "13600", 10_000_000, "T1"), jl(`${y}1030`, "13600", 300_000, "T1"), jl(`${y}1015`, "13600", 9_480, "B1")];
+    expect(corpTaxPaid(y, ls, null).filter((x) => x.kind === "법인세 중간예납").map((x) => x.amount)).toEqual([10_000_000, 300_000]);
   });
 });

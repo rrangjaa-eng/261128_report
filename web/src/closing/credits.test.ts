@@ -125,4 +125,56 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     const sme = find(run(base, startupOk), "sme-special");
     expect(sme.checks.some((c) => c.source === "자료")).toBe(true);
   });
+
+  // ── 코덱스 검토 묶음 나(법인세 정확성): 여러 해 날짜로 ──
+  const yearBase = (Y: number, rev: number) => [L(`${Y}0105`, "1", "10800", rev, 0, "외상매출금"), L(`${Y}0105`, "1", "40100", 0, rev, "용역매출")];
+  const runY = (Y: number, lines: JournalLine[], answers = {}, use?: Record<string, { mode?: "자동" | "넣음" | "안 넣음"; amount?: number | null }>, computedTax = 50_000_000) =>
+    judgeCredits({ st: statementsFrom([], lines, `${Y}1130`), lines, answers, computedTax, use });
+  const mid = { founded: "2010-03-02", industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "아니오", independent: "아니오" };
+  it.each([2027, 2028, 2030])("%i년 M01: 소기업 기준을 넘는 중기업도 중소기업 특별감면을 중기업 감면율로 받는다", (Y) => {
+    const r = runY(Y, yearBase(Y, 5_000_000_000), mid);   // 연 약 5,454,545,454원 > 소기업 기준 3,000,000,000원
+    const s = find(r, "sme-special");
+    expect(s.verdict).toBe("해당");
+    expect(s.amount).toBe(7_500_000);   // 50,000,000 × 15%(중기업·수도권 밖)
+    // 수도권 안의 지식기반 아닌 중기업은 감면율 0 → 해당 없음
+    expect(find(runY(Y, yearBase(Y, 5_000_000_000), { ...mid, region: "수도권 안(과밀억제권역 밖)" }), "sme-special").verdict).toBe("해당 없음");
+  });
+  it.each([2027, 2029])("%i년 H08: 중소기업이 아니면(계열) 창업·벤처 감면도 해당 없음", (Y) => {
+    const r = runY(Y, yearBase(Y, 1_000_000_000), { ...startupOk, founded: `${Y - 1}-03-02`, independent: "예", venture: "예" });
+    expect(find(r, "startup").verdict).toBe("해당 없음");
+    expect(find(r, "venture").verdict).toBe("해당 없음");
+    expect(r.chosen.map((c) => c.id)).not.toContain("startup");
+  });
+  it.each([2027, 2030])("%i년 H06: 손으로 「넣음」을 골라도 감면은 하나만, 감면과 통합투자 공제는 함께 넣지 않는다", (Y) => {
+    const A = { ...startupOk, founded: `${Y - 1}-03-02` };
+    const lines = [...yearBase(Y, 1_000_000_000), ...machine.map((l) => ({ ...l, date: `${Y}0401` }))];
+    // 창업감면(자동 해당, 50,000,000) + 특별감면 넣음 → 「넣음」으로 고른 특별감면 하나만
+    const a = runY(Y, lines, A, { "sme-special": { mode: "넣음" } });
+    const red = a.chosen.filter((c) => ["startup", "venture", "sme-special", "relocate", "tech"].includes(c.id)).map((c) => c.id);
+    expect(red).toEqual(["sme-special"]);
+    expect(find(a, "startup").inCalc).toBe(false);
+    expect(a.notes.join(" ")).toContain("하나만");
+    // 감면(넣음) + 통합투자(넣음, 금액 고침) → 큰 쪽 하나
+    const b = runY(Y, lines, A, { "sme-special": { mode: "넣음" }, investment: { mode: "넣음", amount: 90_000_000 } });
+    const ids = b.chosen.map((c) => c.id);
+    expect(ids).toContain("investment");
+    expect(ids.filter((i) => ["startup", "sme-special"].includes(i))).toEqual([]);
+    expect(b.notes.join(" ")).toContain("127조");
+  });
+  it.each([2028, 2030])("%i년 H07: 「해당 없음」 후보는 저장된 「넣음」·금액이 있어도 계산에 넣지 않고 알린다", (Y) => {
+    const A = { ...startupOk, youngFounder: "아니오", region: "수도권 과밀억제권역", founded: `${Y - 1}-03-02` };
+    const r = runY(Y, yearBase(Y, 1_000_000_000), A, { startup: { mode: "넣음", amount: 10_000_000 } });
+    expect(find(r, "startup").verdict).toBe("해당 없음");
+    expect(r.chosen.map((c) => c.id)).not.toContain("startup");
+    expect(find(r, "startup").inCalc).toBe(false);
+    expect(r.notes.join(" ")).toContain("창업중소기업 세액감면");
+  });
+  it.each([2027, 2030])("%i년 H01: 수입배당금 익금불산입은 「넣음」 금액을 과세표준 줄이는 것으로 넘긴다", (Y) => {
+    const ls = [...yearBase(Y, 1_000_000_000), L(`${Y}0601`, "9", "10300", 20_000_000, 0, "보통예금"), L(`${Y}0601`, "9", "90300", 0, 20_000_000, "배당금수익")];
+    const r = runY(Y, ls, startupOk, { "dividend-in": { mode: "넣음", amount: 6_000_000 } });
+    const c = r.chosen.find((x) => x.id === "dividend-in")!;
+    expect(c.exclusion).toBe(true);
+    expect(c.reduction).toBe(false);
+    expect(c.nong).toBe(false);
+  });
 });

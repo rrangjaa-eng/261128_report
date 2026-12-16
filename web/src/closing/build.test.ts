@@ -196,3 +196,21 @@ describe("신용평가 상시 직원 수", () => {
     expect(JSON.stringify(m.credit)).toContain("1명(2026년 11월 급여 기준)");
   });
 });
+
+// 코덱스 검토 H01 뒤 검토 지적: 익금불산입은 감면율 계산의 산출세액에도 들어가고, 영업외수익을 뺀 기준에서는 두 번 빼지 않는다.
+describe("익금불산입과 결산 칸", () => {
+  it.each([2027, 2029])("%i년: 감면은 익금불산입 뒤 산출세액으로, 영업외 뺀 기준은 배당을 한 번만 뺀다", (Y) => {
+    const base = [j(`${Y}0105`, "1", "10800", "외상매출금", 500_000_000, 0), j(`${Y}0105`, "1", "40100", "용역매출", 0, 500_000_000),
+      j(`${Y}1120`, "3", "81300", "접대비", 1_000_000, 0), j(`${Y}1120`, "3", "10300", "보통예금", 0, 1_000_000)];
+    const div = [j(`${Y}0301`, "2", "10300", "보통예금", 20_000_000, 0), j(`${Y}0301`, "2", "90300", "배당금수익", 0, 20_000_000)];
+    const cap = (rows: unknown[]): Captures => ({ wehago_journal: { label: "분개장", parts: { a: { at: `${Y}-11-30T00:00:00Z`, rows: rows as never } } } });
+    const A = { founded: `${Y - 1}-03-02`, industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "예", independent: "아니오", "cu_dividend-in": "넣음", "ca_dividend-in": 6_000_000 };
+    const st = storeAnswers({} as never, A, Y);
+    const m = buildClosing(cap([...base, ...div]), st, `${Y}1130`)!;
+    const plain = buildClosing(cap(base), st, `${Y}1130`)!;
+    expect(m.credits.chosen.find((c) => c.id === "dividend-in")?.exclusion).toBe(true);
+    const startup = m.credits.results.find((r) => r.id === "startup")!;
+    expect(startup.amount).toBe(m.yearEnd.computed);   // 청년·수도권 밖 100% = 익금불산입 뒤 산출세액
+    expect(m.yearEndOps.base).toBe(plain.yearEndOps.base);   // 배당 20,000,000은 영업외수익으로 이미 빠짐 → 익금불산입을 또 빼지 않음
+  });
+});

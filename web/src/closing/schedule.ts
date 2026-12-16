@@ -9,9 +9,16 @@ export interface TaxDue extends CashEvent { paid: boolean }
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const MIN_INTERIM = 500_000;
 
-/** 그해 8~9월 선납세금(136) 차변 가운데 중간예납(한 줄 500,000원 이상). 이자 원천징수처럼 작은 줄은 뺀다. */
-export const interimLines = (year: number, lines: JournalLine[]) =>
-  lines.filter((l) => l.account.startsWith("136") && l.date >= `${year}0801` && l.date <= `${year}0930` && l.debit >= MIN_INTERIM);
+/**
+ * 그해 중간예납 전표: 8~10월 선납세금(136) 차변 가운데 한 줄 500,000원 이상. 이자 원천징수처럼 작은 줄은 뺀다.
+ * 10월까지 보는 까닭: 중소기업은 중간예납을 2개월 안(10/31)까지 나눠 낼 수 있다(법인세법 64조②).
+ * 나눠 낸 둘째 몫은 작을 수 있으므로, 8~9월 중간예납과 같은 납부처(거래처 코드)로 10월에 낸 줄은 금액과 상관없이 넣는다.
+ */
+export const interimLines = (year: number, lines: JournalLine[]) => {
+  const tax = lines.filter((l) => l.account.startsWith("136") && l.debit > 0 && l.date >= `${year}0801` && l.date <= `${year}1031`);
+  const office = new Set(tax.filter((l) => l.date <= `${year}0930` && l.debit >= MIN_INTERIM).map((l) => l.tradeCode).filter(Boolean));
+  return tax.filter((l) => l.debit >= MIN_INTERIM || (l.date >= `${year}1001` && !!l.tradeCode && office.has(l.tradeCode)));
+};
 
 export interface PaidTax {
   date: string; voucher: string; kind: "법인세" | "법인지방소득세" | "법인세 중간예납" | "미지급세금";
@@ -23,7 +30,7 @@ export interface PaidTax {
 }
 
 /**
- * 그해 장부에서 실제로 낸 법인세: 1~5월 미지급세금(261) 차변 = 작년분 법인세·지방소득세, 8~9월 선납세금(136) 차변 = 그해 중간예납.
+ * 그해 장부에서 실제로 낸 법인세: 1~5월 미지급세금(261) 차변 = 작년분 법인세·지방소득세, 8~10월 선납세금(136) 차변 = 그해 중간예납(분납 포함).
  * 법인세와 지방소득세는 이름이 아니라 납부처 코드로 가른다: 중간예납(국세)을 낸 납부처와 같으면 법인세, 다르면 지방소득세.
  * 중간예납 전표가 없으면 가르지 않고 「미지급세금」으로 둔다. 작년 신고서(prior)가 있으면 신고서 값과 견준다.
  */
@@ -48,7 +55,7 @@ export function corpTaxPaid(year: number, lines: JournalLine[], prior: PriorRetu
 
 /**
  * year = 결산할 해. e = 그해 연말 어림. prior = 작년 신고서(중간예납 계산), interimPaid = 그해 중간예납으로 낸 돈(답).
- * lines 가 있으면 그해 8~9월 선납세금(136) 차변으로 중간예납을 냈는지 본다. today 이전 날짜는 낸 것으로(paid) 둔다.
+ * lines 가 있으면 그해 8~10월 선납세금(136) 차변으로 중간예납을 냈는지 본다. today 이전 날짜는 낸 것으로(paid) 둔다.
  */
 export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn | null, interimPaid: number | null, today: string, lines: JournalLine[] = []): TaxDue[] {
   const out: TaxDue[] = [];
@@ -66,14 +73,17 @@ export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn
         : interimPaid !== null ? `작년 신고서에 넣은 ${year}년 중간예납 ${won(interimPaid)}` : `(작년 총부담세액 ${won(prior!.total!)} − 원천징수 ${won(prior!.paid ?? 0)}) × 6/12`,
       booked.length > 0 || interimPaid !== null));
 
-  // 그해 법인세(다음 해 3/31)·지방소득세(4/30). 법인세 = 감면 뒤 세액 + 농특세 − 선납세금.
-  const corp = e.afterCredits + e.nong - e.prepaid;
+  // 그해 법인세(다음 해 3/31)·지방소득세(4/30). 법인세 = 감면 뒤 세액 + 농특세 − 선납세금 − 장부에 아직 없는 중간예납.
+  // 장부에 없는 중간예납은 선납세금에 들어 있지 않으므로 따로 뺀다(코덱스 검토 H04: 예전엔 중간예납과 확정 신고에 두 번 셈).
+  const pending = !booked.length && interim !== null && interim >= MIN_INTERIM ? interim : 0;
+  const corp = e.afterCredits + e.nong - e.prepaid - pending;
   out.push(ev(`final:${year}`, `${year + 1}0331`, corp, `법인세 ${year}(확정 신고)`,
-    `연말 추정 법인세 ${won(e.afterCredits)} + 농어촌특별세 ${won(e.nong)} − 선납세금 ${won(e.prepaid)}`, false));
+    `연말 추정 법인세 ${won(e.afterCredits)} + 농어촌특별세 ${won(e.nong)} − 선납세금 ${won(e.prepaid)}${pending ? ` − 장부에 아직 없는 중간예납 ${won(pending)}` : ""}`, false));
   out.push(ev(`local:${year}`, `${year + 1}0430`, e.local, `법인지방소득세 ${year}`, `연말 추정 산출세액 ${won(e.computed)} × 10%`, false));
 
-  // 다음 해 중간예납(다음 해 8/31): 올해 총부담 − 원천징수(선납세금 − 중간예납)의 절반.
-  const withheld = Math.max(0, e.prepaid - (interim ?? 0));
+  // 다음 해 중간예납(다음 해 8/31): 올해 총부담 − 원천징수(선납세금 − 장부의 중간예납)의 절반.
+  // 선납세금에는 장부에 넣은 중간예납만 들어 있다: 장부에 없는 예상 중간예납까지 빼면 원천징수를 작게 센다.
+  const withheld = Math.max(0, e.prepaid - bookedSum);
   const next = Math.floor((e.afterCredits - withheld) * 6 / 12);
   if (next >= MIN_INTERIM)
     out.push(ev(`interim:${year + 1}`, `${year + 1}0831`, next, `법인세 중간예납 ${year + 1}`,
