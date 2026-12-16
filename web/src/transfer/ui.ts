@@ -15,7 +15,7 @@ import { accountWarnings } from "./warn";
 import { BANK_CODES, HEADER, SHEET, bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
 import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
-import { TRANSFER_SPLITS, readSavedSplits, splitsOn, withSplits, type SavedSplits } from "./splits";
+import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplits } from "./splits";
 import { textSheetXlsx } from "./xlsx";
 import type { PayoutCheckStore } from "../payouts/checks";
 
@@ -275,11 +275,16 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
   // 나누기는 지급일마다 저장해 다시 열거나 새로고침해도, 파일을 만든 뒤에도 그대로 둔다(splits.ts).
-  let saved: SavedSplits = {};
-  const splitsReady = d.backend.get(TRANSFER_SPLITS).then((v) => { saved = readSavedSplits(v); s.splits = splitsOn(saved, s.payDate); }).catch(failed("나눠 보내기 설정을 읽지 못했습니다"));
+  // 나누기를 못 읽었으면(splitsOk=false) 파일을 만들지 않는다: 나눈 계좌 대신 기본 계좌에 전액이 들어간다(코덱스 검토 계산 H03).
+  let saved: SavedSplits = {}, splitsOk = false;
+  const readSplits = async () => {
+    try { saved = readSavedSplits(await d.backend.get(TRANSFER_SPLITS)); s.splits = splitsOn(saved, s.payDate); splitsOk = true; }
+    catch (e) { splitsOk = false; failed("나눠 보내기 설정을 읽지 못했습니다")(e); }
+  };
+  const splitsReady = readSplits();
   const keepSplits = async () => {
-    saved = withSplits(saved, s.payDate, s.splits, d.today());
-    await d.backend.set(TRANSFER_SPLITS, saved).catch(failed("나눠 보내기 설정을 저장하지 못했습니다"));
+    try { saved = await saveSplits(d.backend, s.payDate, s.splits, d.today()); splitsOk = true; }
+    catch { return; }   // 못 읽어 저장하지 않음(알림은 saveSplits 가 띄움)
     d.onSplits?.();
   };
   const draw = () => {
@@ -455,6 +460,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
 
   async function make() {
     if (!s.accounts) return;
+    // 나누기·금요일 출금 체크를 못 읽었으면 만들지 않는다(뺀 지급이 다시 들어가거나 나눈 금액이 한 계좌로 몰림).
+    if (!splitsOk) await readSplits();
+    if (d.checks && !d.checks.ready()) await d.checks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
+    if (!splitsOk || (d.checks && !d.checks.ready())) { s.done = "나눠 보내기 설정이나 금요일 출금 체크를 읽지 못해 파일을 만들지 않았습니다. 새로고침한 뒤 다시 해 주세요."; draw(); return; }
     const lines = buildTransfer(s.picks.filter((p) => !s.unchecked.has(p.id)), bookOf(s.accounts), s.splits).lines.filter((l) => !s.skip?.has(l.key));
     if (!lines.length) return;
     const now = new Date();
@@ -482,7 +491,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     /** 클라우드에서 이체 파일 기록을 합친 뒤 다시 읽는다. */
     async reloadLog() { s.log = await readLog(d.backend).catch(() => s.log); draw(); },
     /** 클라우드에서 나누기를 합친 뒤 다시 읽는다. */
-    async reloadSplits() { saved = readSavedSplits(await d.backend.get(TRANSFER_SPLITS).catch(() => null)); s.splits = splitsOn(saved, s.payDate); draw(); },
+    async reloadSplits() { await readSplits(); draw(); },
   };
 }
 

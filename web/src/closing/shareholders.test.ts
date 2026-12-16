@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { JournalLine } from "../calc/journal";
 import { line } from "../calc/testdata";
-import { employeesFrom, shareholdersFrom } from "./shareholders";
+import { employeesFrom, shareholdersFrom, shareholderRows, renumberShareholders } from "./shareholders";
 
 const pay = (date: string, emp: string, amt: number): JournalLine => ({ ...line(date, "1", "80200", amt, 0), empCode: emp, empName: "갑" });
 
@@ -20,5 +20,14 @@ describe("주주 칸", () => {
   });
   it("지분율 합이 100이 아니면 알린다", () => {
     expect(shareholdersFrom({ sh_0_name: "가", sh_0_share: 60 }, emps).warnings[0]).toContain("60%");
+  });
+});
+
+// 코덱스 검토 결산 H14(2026-12-16): 주주 줄을 뺀 뒤 저장하면 번호가 비어(sh_1·sh_2) 화면(0·1번)과 어긋나 다른 주주 칸에 값이 옮겨 붙었다.
+describe("주주 줄 번호 다시 매기기", () => {
+  it.each([2027, 2030])("뺀 줄이 있어도 화면 순서대로 0부터 빈 번호 없이 저장한다(%i)", (y) => {
+    const got = renumberShareholders([["sh_1_name", "B"], ["sh_1_share", "40"], ["sh_4_name", "C"], ["sh_4_share", "60"], ["closingYear", String(y)]]);
+    expect(got).toEqual([["sh_0_name", "B"], ["sh_0_share", "40"], ["sh_1_name", "C"], ["sh_1_share", "60"], ["closingYear", String(y)]]);
+    expect(shareholderRows(Object.fromEntries(got))).toEqual([0, 1]);
   });
 });

@@ -10,14 +10,33 @@ export interface Backend { get(key: string): Promise<unknown>; set(key: string, 
 
 /**
  * 저장 직전에 저장소 값을 다시 읽어 바꿀 것만 더해 쓴다. 같은 브라우저의 다른 탭이 그 사이 저장한 것을 지우지 않게(2026-12-04 화면 점검).
- * 읽기가 실패하면 들고 있던 값(held)에 더한다. 돌려준 값이 새 값이다.
+ * 읽기가 실패하면 알리고 저장하지 않은 채 오류를 넘긴다. 돌려준 값이 새 값이다.
  */
-export async function updateStored<T>(backend: Backend, key: string, read: (v: unknown) => T, apply: (cur: T) => T, held: T): Promise<T> {
-  let cur = held;
-  try { cur = read(await backend.get(key)); } catch { /* 들고 있던 값 */ }
+export async function updateStored<T>(backend: Backend, key: string, read: (v: unknown) => T, apply: (cur: T) => T): Promise<T> {
+  // 읽기에 실패하면 저장하지 않는다: 들고 있던 값(처음부터 못 읽었으면 빈 값)으로 덮으면 저장된 것이 지워진다(코덱스 검토 2026-12-16).
+  let cur: T;
+  try { cur = read(await backend.get(key)); }
+  catch (e) { failed("저장된 값을 읽지 못해 저장하지 않았습니다. 새로고침한 뒤 다시 해 주세요")(e); throw e; }
   const next = apply(cur);
   await backend.set(key, next).catch(failed("이 브라우저에 저장하지 못했습니다"));
   return next;
+}
+
+/** 읽기에 실패한 키는 다시 읽힐 때까지 쓰지 않는 저장 칸(보고 기록·예상 기록처럼 통째로 다시 쓰는 것).
+ *  get: 못 읽으면 알리고 null. set: 못 읽은 키면 알리고 쓰지 않은 채 false. */
+export function guardedStore(backend: Backend) {
+  const bad = new Set<string>();
+  return {
+    ok: (key: string) => !bad.has(key),
+    async get(key: string, label: string): Promise<unknown> {
+      try { const v = await backend.get(key); bad.delete(key); return v; }
+      catch (e) { bad.add(key); failed(`${label}을(를) 읽지 못했습니다`)(e); return null; }
+    },
+    async set(key: string, value: unknown, msg: string): Promise<boolean> {
+      if (bad.has(key)) { failed(msg)(new Error("저장된 기록을 읽지 못해 덮어쓰지 않았습니다")); return false; }
+      try { await backend.set(key, value); return true; } catch (e) { failed(msg)(e); return false; }
+    },
+  };
 }
 
 export function memoryBackend(): Backend {

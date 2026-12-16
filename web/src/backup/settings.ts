@@ -27,7 +27,7 @@ const KEYS = Object.keys(SETTINGS_KEYS) as SettingKey[];
 export async function readSettings(b: Backend): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   for (const k of KEYS) {
-    const v = await b.get(k).catch(() => undefined);
+    const v = await b.get(k);   // 못 읽으면 멈춘다: 빠진 채 백업·클라우드에 올리면 그 값이 최신본에서 사라진다(코덱스 검토 H05)
     if (v === undefined || v === null || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length)) continue;
     out[k] = v;
   }

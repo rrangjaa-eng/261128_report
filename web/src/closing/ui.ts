@@ -9,6 +9,7 @@ import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import type { Backend, Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
+import { renumberShareholders } from "./shareholders";
 import { renderClosing, PARTS, type Part } from "./view";
 import { printSheet } from "./printsheet";
 import { dividendSheet } from "./divprint";
@@ -71,7 +72,10 @@ export async function confirmRules(
     if (value === null) return { ok: false, error: `「${ruleLabel(k)}」 값이 비었거나 맞지 않습니다. 숫자를 넣고, 구간은 위 줄보다 큰 상한으로, 세율은 0~100%로 입력해 주세요. (지금 값: ${showRule(k, rule(k, year).value)})` };
     add[k] = { ...base, src: meta.src.trim(), who: meta.who.trim(), value, ...memo };
   }
-  const all = ((await b.get(RULES).catch(() => undefined)) as Confirms | undefined) ?? {};
+  // 읽기에 실패하면 빈 값으로 보고 저장하지 않는다(그러면 예전 확인 값이 모두 지워진다).
+  let all: Confirms;
+  try { all = ((await b.get(RULES)) as Confirms | undefined) ?? {}; }
+  catch { return { ok: false, error: "저장된 확인 값을 읽지 못해 저장하지 않았습니다. 새로고침한 뒤 다시 해 주세요." }; }
   await b.set(RULES, { ...all, [String(year)]: { ...(all[String(year)] ?? {}), ...add } });
   return { ok: true, n: picks.length };
 }
@@ -213,8 +217,10 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     try { taxesM = buildTaxes(captures, today, m.schedule, fixes); payHtml = renderTaxes(taxesM); }
     catch (e) { payHtml = `<p class="meta">세금 납부 계산이 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p>`; }
     // 예상과 실제 대조: 한 해가 안 끝난 장부일 때 그달의 연말 어림을 한 줄 남긴다(같은 달은 마지막 값, 값이 같으면 다시 쓰지 않음).
-    let log = ((await backend.get(ESTLOG).catch(() => undefined)) as EstimateLog[] | undefined) ?? [];
-    if (m.remain.method !== "없음") {
+    // 읽기에 실패하면 기록을 건너뛴다(빈 기록으로 덮어쓰면 지난 전망이 모두 지워진다).
+    const got = await backend.get(ESTLOG).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: undefined }));
+    let log = (got.v as EstimateLog[] | undefined) ?? [];
+    if (got.ok && m.remain.method !== "없음") {
       const e: EstimateLog = { year: m.st.year, month: today.slice(0, 6), day: today, basis: m.remain.basis, method: m.remain.method, revenue: m.yearEnd.steps[0]?.amount ?? 0, pretax: m.yearEnd.pretax, base: m.yearEnd.base, payable: m.yearEnd.payable, dep: m.yearEnd.dep.year };
       const old = log.find((x) => x.year === e.year && x.month === e.month);
       if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) { log = logEstimate(log, e); await backend.set(ESTLOG, log).catch(failed("법인세 예상 기록을 저장하지 못했습니다")); }
@@ -244,7 +250,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     all().filter((d) => !d.dataset.key).forEach((d, i) => { if (opened[i]) d.open = true; });
     for (const f of fieldsIn(el)) {
       const k = f.dataset.q!;
-      const v = k in keep ? keep[k] : (answers as Record<string, unknown>)[k];
+      // 주주 칸은 화면이 저장된 값으로 이미 그렸다(번호가 화면 순서라 저장 번호로 채우면 다른 줄에 옮겨 붙을 수 있음).
+      const v = k in keep ? keep[k] : /^sh_\d+_/.test(k) ? undefined : (answers as Record<string, unknown>)[k];
       if (v !== undefined) f.value = String(v);
     }
   };
@@ -258,7 +265,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const say = (t: string) => { const s = el.querySelector<HTMLElement>("[data-law-all-msg]"); if (s) s.textContent = t; const b = el.querySelector<HTMLButtonElement>("[data-law-all]"); if (b) b.disabled = true; };
     say(busy);
     try {
-      const prev = (await backend.get(WATCH).catch(() => undefined)) as WatchStore | undefined;
+      const prev = (await backend.get(WATCH)) as WatchStore | undefined; // 못 읽으면 덮어쓰지 않고 아래 catch 로
       const r = await checkAll(year, today, prev, (ref) => fetchArticle(ref, { ask }), (d, n) => { busy = `조문(시행령·시행규칙 포함) 받는 중… ${d}/${n}`; say(busy); },
         (ref) => fetchDelegated(ref, { ask }));
       watchRows = r.rows;
@@ -300,7 +307,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     // 줄을 빼고 더하는 칸(주주): 그 열쇠로 시작하는 답을 모두 지우고 지금 칸으로 다시 쓴다.
     const clear = (formEl.dataset.clear ?? "").split(",").filter(Boolean);
     for (const k of Object.keys(next)) if (clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete next[k];
-    try { await saveAnswers(backend, storeAnswers(stored, { ...next, ...parseAnswers(fields.map((f) => [f.dataset.q!, f.value])) }, year)); }
+    try { await saveAnswers(backend, storeAnswers(stored, { ...next, ...parseAnswers(renumberShareholders(fields.map((f) => [f.dataset.q!, f.value]))) }, year)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
     await draw(keep);
     onModel(model);
@@ -353,7 +360,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     // 내년 예산 확정: 지금 화면의 예산을 그 해 것으로 저장한다(다시 누르면 바뀜).
     if (t.closest("[data-budget-confirm]") && model) {
       try {
-        const all = readBudgetStore(await backend.get(BUDGET_KEY).catch(() => null));
+        const all = readBudgetStore(await backend.get(BUDGET_KEY)); // 못 읽으면 덮어쓰지 않고 아래 catch 로
         await backend.set(BUDGET_KEY, { ...all, [String(model.plan.year)]: confirmBudget(model.plan, today) });
         await redraw();
       } catch { const s = el.querySelector<HTMLElement>("[data-budget-msg]"); if (s) s.textContent = "이 브라우저에 저장하지 못했습니다."; }

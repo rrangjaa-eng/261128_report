@@ -96,17 +96,42 @@ export const mergedAny = (r: MergeResult) => r.fixes + r.settings.length + r.edi
 
 /** 클라우드에 함께 올릴 것: 칸마다 바뀐 시각과 이체 파일 기록. */
 export async function localExtras(b: Backend): Promise<{ savedAt: SavedAt; transferLog: LogEntry[] }> {
-  return { savedAt: readSavedAt(await b.get(SAVED_AT_KEY).catch(() => undefined)), transferLog: await readLog(b).catch(() => []) };
+  // 못 읽으면 멈춘다(빈 기록으로 올리지 않는다).
+  return { savedAt: readSavedAt(await b.get(SAVED_AT_KEY)), transferLog: await readLog(b) };
 }
 
-/** 서버에서 값 받기(name 없으면 최신본). 서버가 없거나 실패하면 null. */
-export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Promise<SavedValues | null> {
+/** 서버에서 값 받기(name 없으면 최신본). ok = 받음, none = 올려 둔 것 없음(404)·저장 칸 없는 서버(503), failed = 읽기 실패.
+ *  없음과 실패를 가른다: 실패를 「없음」으로 보고 올리면 빈 값이 최신본을 덮는다(코덱스 검토 화면 틀 H05). */
+export type SavedState = { kind: "ok"; v: SavedValues } | { kind: "none" } | { kind: "failed"; error: string };
+export async function fetchSavedState(name = "", fetchFn: typeof fetch = fetch): Promise<SavedState> {
   try {
     const r = await fetchFn(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
-    if (!r.ok) return null;
+    if (r.status === 404 || r.status === 503) return { kind: "none" };
+    if (!r.ok) return { kind: "failed", error: `읽기 실패(${r.status})` };
     const j = await r.json();
-    return { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {}, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) };
-  } catch { return null; }
+    return { kind: "ok", v: { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {}, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) } };
+  } catch (e) { return { kind: "failed", error: String((e as Error)?.message ?? e) }; }
+}
+/** 받았으면 값, 아니면 null(옛 시점 되살리기용). */
+export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Promise<SavedValues | null> {
+  const s = await fetchSavedState(name, fetchFn);
+  return s.kind === "ok" ? s.v : null;
+}
+
+/** 클라우드 최신본을 이 브라우저에 더한 뒤에만 다시 올린다. 시작 때 못 받았으면 올리기 전에 다시 받아 본다.
+ *  ready() 가 false 면 올리지 않는다(빈 설정이 최신본이 되지 않게). */
+export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedValues) => Promise<unknown>): { ready(): Promise<boolean> } {
+  let done = false;
+  return {
+    async ready() {
+      if (done) return true;
+      const s = await get().catch((e): SavedState => ({ kind: "failed", error: String(e) }));
+      if (s.kind === "failed") return false;
+      if (s.kind === "ok") { try { await apply(s.v); } catch { return false; } }
+      done = true;
+      return true;
+    },
+  };
 }
 
 export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<SavedPoint[] | string> {

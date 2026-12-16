@@ -1,7 +1,6 @@
 // 금요일 출금 체크 한 곳(사용자 2026-12-01: 값이 바뀌면 다른 화면도 같이 바뀌어야).
 // 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다. 지급일(YYYYMMDD)마다 「뺀 자금계획 줄」과 「더한 지급 요청」만 저장한다(기본은 자금계획 줄 모두 체크).
 // 자금계획 줄 열쇠는 calc/fixes.ts planKey(원전표, 없으면 예정일·거래처코드·금액·자금항목). 줄 번호처럼 다시 모으면 바뀌는 값은 쓰지 않는다.
-import { failed } from "../failNote";
 import { updateStored, type Backend } from "../localstore";
 
 export const PAYOUT_CHECKS = "payoutChecks";
@@ -38,16 +37,21 @@ export function makePayoutChecks(backend: Backend, onChange: () => void = () => 
   let c: PayoutChecks = {};
   let loaded = false;
   return {
-    async load() { if (loaded) return; c = readPayoutChecks(await backend.get(PAYOUT_CHECKS).catch((e) => { failed("금요일 출금 체크를 읽지 못했습니다")(e); return null; })); loaded = true; },
+    /** 못 읽으면 오류를 그대로 넘기고(부른 쪽이 알림) 읽은 것으로 치지 않는다: 빈 체크로 보이거나 덮지 않게. */
+    async load() { if (loaded) return; c = readPayoutChecks(await backend.get(PAYOUT_CHECKS)); loaded = true; },
+    /** 저장소에서 다시 읽는다(백업·클라우드 값을 더한 뒤). 저장하지 않는다. 못 읽으면 들고 있던 체크를 그대로 둔다. */
+    async reload() { c = readPayoutChecks(await backend.get(PAYOUT_CHECKS)); loaded = true; },
     get: () => c,
+    /** 저장된 체크를 읽었는지(못 읽었으면 지급 파일을 만들지 않는다). */
+    ready: () => loaded,
     off: (payDate: string) => new Set(c[payDate]?.off ?? []),
     added: (payDate: string) => new Set(c[payDate]?.add ?? []),
     async set(payDate: string, kind: "off" | "add", key: string, on: boolean) {
       // 저장 직전 다시 읽어 그 위에 바꾼다: 다른 탭이 저장한 체크를 덮어 지우지 않게.
-      c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => setPayoutCheck(cur, payDate, kind, key, on), c);
+      if (!loaded) await this.load();   // 못 읽었으면 여기서 멈춘다(빈 체크 위에 저장하지 않음)
+      c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => setPayoutCheck(cur, payDate, kind, key, on));
       onChange();
     },
-    async restore(v: unknown) { c = readPayoutChecks(v); loaded = true; await backend.set(PAYOUT_CHECKS, c).catch(failed("금요일 출금 체크를 저장하지 못했습니다")); },
   };
 }
 export type PayoutCheckStore = ReturnType<typeof makePayoutChecks>;

@@ -19,8 +19,8 @@ export function makeLiveSync(o: { askRev: () => Promise<number | null>; onChange
         if (last === null) { last = rev; return; }
         if (rev === last) return;
         if (o.hold && (await o.hold().catch(() => false))) return;   // 번호를 그대로 두어 끝난 뒤 다시 본다
-        last = rev;
-        await o.onChange();
+        // 반영이 끝난 뒤에만 번호를 확정한다. 실패(false·오류)면 다음 확인에서 다시 받는다(코덱스 검토 화면 틀 H06).
+        if ((await o.onChange()) !== false) last = rev;
       } finally { busy = false; }
     },
     start(everyMs = 3000) {

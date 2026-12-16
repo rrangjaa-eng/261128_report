@@ -228,12 +228,12 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   }
 
   async function loadFixes() {
-    fixes = readFixes(await backend.get(FIXES_KEY).catch(() => null));
+    fixes = readFixes(await backend.get(FIXES_KEY));   // 못 읽으면 오류를 넘긴다(빈 값으로 보이거나 클라우드에 올리지 않게)
     fixesLoaded = true;
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
-    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => setFix(f, kind, key, value), fixes);
+    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => setFix(f, kind, key, value));
     rebuild(true);
     onChange("fixes");
   }
@@ -250,7 +250,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   async function saveSeen(list: { key: string; sig: string }[]) {
     if (!list.length) return;
     const at = stamp();
-    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => list.reduce((g, x) => setFix(g, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) }), f), fixes);
+    fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => list.reduce((g, x) => setFix(g, "seen", x.key, { at, ...(x.sig ? { sig: x.sig } : {}) }), f));
     rebuild(true);
     onChange("fixes");
   }

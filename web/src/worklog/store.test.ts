@@ -25,6 +25,32 @@ describe("일지 저장(테스트 자료)", () => {
     expect(r.note).toContain("합쳐");
     expect(server.data.entries.map((x) => x.id).sort()).toEqual(["m", "s"]);
   });
+  // 코덱스 검토 화면 틀 H07(2026-12-16): A를 보내는 중 B를 적었고 A가 409를 받아도, 합친 결과에 B가 남는다.
+  it.each(["2027-01-04", "2030-12-31"])("저장 충돌 중에 새로 적은 일지를 잃지 않는다(%s)", async (day) => {
+    const ed = (id: string, at: string): Entry => ({ ...e(id, at), date: day });
+    let server: { data: Worklog; gen: number } = { data: { ...emptyWorklog(), entries: [ed("s", "t1")] }, gen: 5 };
+    let firstPut = true, release!: () => void, started!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const putStarted = new Promise<void>((r) => { started = r; });
+    const fake = (async (_u: string, o?: RequestInit) => {
+      if (!o?.method) return new Response(JSON.stringify({ data: server.data, generation: "4" }), { status: 200 });
+      if (firstPut) { firstPut = false; started(); await gate; }
+      const g = (o.headers as Record<string, string>)["x-worklog-generation"];
+      if (g !== String(server.gen)) return new Response(JSON.stringify({ data: server.data, generation: String(server.gen) }), { status: 409 });
+      server = { data: JSON.parse(String(o.body)), gen: server.gen + 1 };
+      return new Response(JSON.stringify({ generation: String(server.gen) }), { status: 200 });
+    }) as typeof fetch;
+    const st = makeWorklogStore(memoryBackend(), fake);
+    const { wl } = await st.load();
+    const a = { ...wl, entries: [...wl.entries, ed("A", "t2")] };
+    const pa = st.save(a);
+    await putStarted;
+    const pb = st.save({ ...a, entries: [...a.entries, ed("B", "t3")] });   // A 를 보내는 중에 B 를 적음
+    release();
+    await pa; await pb;
+    expect(server.data.entries.map((x) => x.id).sort()).toEqual(["A", "B", "s"]);
+    expect(st.current().entries.map((x) => x.id).sort()).toEqual(["A", "B", "s"]);
+  });
   it("서버가 안 되면 이 브라우저에 남기고 다음에 보낸다", async () => {
     const b = memoryBackend();
     const down = (async () => { throw new Error("끊김"); }) as typeof fetch;

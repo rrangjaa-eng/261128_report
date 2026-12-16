@@ -59,3 +59,20 @@ describe("확장 자료 바뀜 따라가기", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
+
+// 코덱스 검토 화면 틀 H06(2026-12-16): 자료 반영이 실패하면 번호를 확정하지 않아 다음 확인에서 다시 받는다.
+describe("자료 반영 실패 뒤 다시 받기", () => {
+  it.each([2027, 2030])("반영이 실패하면(false·오류) 같은 번호라도 다음에 다시 반영한다(%i)", async () => {
+    let rev = 10;
+    const results: (boolean | Error)[] = [false, new Error("받기 실패"), true];
+    const onChange = vi.fn(async () => { const r = results.shift(); if (r instanceof Error) throw r; return r; });
+    const s = makeLiveSync({ askRev: async () => rev, onChange, visible: () => true });
+    await s.prime();
+    rev = 11;
+    await s.check();
+    await s.check().catch(() => undefined);
+    await s.check();
+    await s.check();
+    expect(onChange).toHaveBeenCalledTimes(3);
+  });
+});
