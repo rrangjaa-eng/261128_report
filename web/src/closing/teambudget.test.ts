@@ -49,6 +49,12 @@ describe("내년 예산 — 팀별", () => {
     const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}0630`, answers: {} });
     expect(p.total.salary).toBe(2400 + 360);   // 팀 총이익에 들어가지 않으므로 급여로
   });
+  it.each([2027, 2030])("%i년: 매출 없는 부서의 프로젝트 코드 붙은 기타 판관비는 기타 예산에 남긴다(빠뜨리지 않는다)", (Y) => {
+    const base = budgetPlan({ lines: year(Y, 6), baseYear: Y, basis: `${Y}0630`, answers: {} });
+    const ls = [...year(Y, 6), ...Array.from({ length: 6 }, (_, k) => L(`${Y}${String(k + 1).padStart(2, "0")}20`, "81100", 10, 0, "09", { projectCode: "26001" }))];
+    const p = budgetPlan({ lines: ls, baseYear: Y, basis: `${Y}0630`, answers: {} });
+    expect(p.total.other - base.total.other).toBe(120);   // 6개월 60을 1년으로
+  });
   it("늘릴 인원: 입사 달부터 1명당 급여(끝난 마지막 달 직원 급여 ÷ 사원 코드 수)를 더한다", () => {
     const p = budgetPlan({ lines, baseYear: 2026, basis: "20260630", answers: { bg_h_01: 2, bg_hm_01: 11 } });
     expect(p.perHead).toBe(100);
