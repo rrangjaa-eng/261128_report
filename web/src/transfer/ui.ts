@@ -1,6 +1,7 @@
 // 「지급」 화면: 금요일 출금(자금계획 지급 줄)을 체크하고, 본인 버킷에 둔 거래처 계좌로 신한 대량이체 파일을 내려받는다.
 // 계좌가 없거나 여러 계좌로 나눠야 하면 이 화면에서 바로 넣는다(사용자 요청 2026-12-01). 거래처는 거래처코드로만 잇는다.
 // 계좌번호는 입력 칸 말고는 끝 4자리만 보인다. 계좌는 서버(버킷)에만 두고 브라우저 저장소에는 남기지 않는다.
+import { failed } from "../failNote";
 import { withPlanDirection } from "../calc/plandir";
 import { pageTable } from "../secTabs";
 import { tradeKey } from "../calc/keys";
@@ -275,10 +276,10 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
   const ft = ftMount(el, ftStates);
   // 나누기는 지급일마다 저장해 다시 열거나 새로고침해도, 파일을 만든 뒤에도 그대로 둔다(splits.ts).
   let saved: SavedSplits = {};
-  const splitsReady = d.backend.get(TRANSFER_SPLITS).then((v) => { saved = readSavedSplits(v); s.splits = splitsOn(saved, s.payDate); }).catch(() => {});
+  const splitsReady = d.backend.get(TRANSFER_SPLITS).then((v) => { saved = readSavedSplits(v); s.splits = splitsOn(saved, s.payDate); }).catch(failed("나눠 보내기 설정을 읽지 못했습니다"));
   const keepSplits = async () => {
     saved = withSplits(saved, s.payDate, s.splits, d.today());
-    await d.backend.set(TRANSFER_SPLITS, saved).catch(() => {});
+    await d.backend.set(TRANSFER_SPLITS, saved).catch(failed("나눠 보내기 설정을 저장하지 못했습니다"));
     d.onSplits?.();
   };
   const draw = () => {
@@ -466,14 +467,14 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     const entry = { madeAt: now.toISOString(), payDate: s.payDate, file, items: logItems(lines) };
-    await addLog(d.backend, entry).catch(() => {});
+    await addLog(d.backend, entry).catch(failed("이체 파일 기록을 저장하지 못했습니다"));
     s.log = await readLog(d.backend).catch(() => s.log);
     d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
     s.done = `${file} 내려받음 — ${lines.length}행 ${won(lines.reduce((x, l) => x + l.amount, 0))}원`;
     draw();
   }
 
-  readLog(d.backend).then((l) => { s.log = l; d.onLog?.(l); }).catch(() => {});
+  readLog(d.backend).then((l) => { s.log = l; d.onLog?.(l); }).catch(failed("이체 파일 기록을 읽지 못했습니다"));
   void splitsReady.then(load);
   return {
     /** 모은 자료가 바뀔 때마다 부른다. */

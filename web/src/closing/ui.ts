@@ -1,5 +1,6 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
+import { failed } from "../failNote";
 import { seoulYmd } from "../calc/util";
 import { pageList, secTabs } from "../secTabs";
 import { watchBlocks } from "./blockPager";
@@ -216,7 +217,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     if (m.remain.method !== "없음") {
       const e: EstimateLog = { year: m.st.year, month: today.slice(0, 6), day: today, basis: m.remain.basis, method: m.remain.method, revenue: m.yearEnd.steps[0]?.amount ?? 0, pretax: m.yearEnd.pretax, base: m.yearEnd.base, payable: m.yearEnd.payable, dep: m.yearEnd.dep.year };
       const old = log.find((x) => x.year === e.year && x.month === e.month);
-      if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) { log = logEstimate(log, e); await backend.set(ESTLOG, log).catch(() => {}); }
+      if (!old || JSON.stringify({ ...old, day: "" }) !== JSON.stringify({ ...e, day: "" })) { log = logEstimate(log, e); await backend.set(ESTLOG, log).catch(failed("법인세 예상 기록을 저장하지 못했습니다")); }
     }
     // 대표 월간·연간 「지난달 전망과 견줌」: 같은 해 이번 달 앞의 마지막 연말 어림(확정 + 확보 매출).
     // 계산 결과는 같은 입력이면 함께 쓰는 값이라 고치지 않고 사본에 붙인다.

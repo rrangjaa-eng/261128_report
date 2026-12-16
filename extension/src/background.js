@@ -17,8 +17,21 @@ async function load() {
 // 저장은 한 번에 하나씩(두 응답이 겹쳐도 앞의 것이 지워지지 않게).
 let queue = Promise.resolve();
 function save(source, key, rows) {
-  queue = queue.then(() => saveNow(source, key, rows)).catch(() => {});
-  return queue;
+  const job = queue.then(() => saveNow(source, key, rows));
+  queue = job.catch(() => {});   // 한 번 실패해도 다음 저장은 계속된다
+  return job;                     // 실패는 부른 쪽이 알도록 그대로(0.11.15: 예전엔 실패해도 「성공」으로 답함)
+}
+
+// 저장 실패 알림(0.11.15, 점검 7단계): 확장 단추에 「!」, 마우스를 올리면 까닭. 다음 저장이 되면 지운다.
+function saveFailed(e) {
+  const why = String(e?.message || e);
+  chrome.action?.setBadgeText({ text: "!" })?.catch?.(() => {});
+  chrome.action?.setTitle({ title: `자료를 이 PC에 저장하지 못했습니다(${why}). 크롬 저장 공간을 확인해 주세요.` })?.catch?.(() => {});
+  return why;
+}
+function saveOk() {
+  chrome.action?.setBadgeText({ text: "" })?.catch?.(() => {});
+  chrome.action?.setTitle({ title: "대표 보고 자료 모으기" })?.catch?.(() => {});
 }
 
 async function saveNow(source, key, rows) {
@@ -64,7 +77,7 @@ function onCaptured(m, sender, reply) {
   if (/^wehago_opening/.test(m.source || "") && !m.auto) { reply({ ok: true }); return false; }
   // 신용카드도 「지금 모으기」가 받은 것만 둔다(0.11.2). 모으기 창에서 온 것은 위 intercept 가 이미 받았다.
   if (m.source === "wehago_card") { reply({ ok: true }); return false; }
-  if (m.rows?.length) { save(m.source, m.key, m.rows).then(() => reply({ ok: true })); return true; }
+  if (m.rows?.length) { save(m.source, m.key, m.rows).then(() => { saveOk(); reply({ ok: true }); }, (e) => reply({ ok: false, error: saveFailed(e) })); return true; }
   reply({ ok: true });
   return false;
 }

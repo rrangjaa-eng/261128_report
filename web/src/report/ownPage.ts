@@ -1,3 +1,4 @@
+import { failed } from "../failNote";
 import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
@@ -424,7 +425,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         const d = i.value.replace(/[^\d]/g, ""); if (d && Number(d) > 0) next[i.name] = Number(d);
       });
       goals = { ...goals, [y]: next };
-      await backend.set(TEAM_TARGETS, goals).catch(() => {});
+      await backend.set(TEAM_TARGETS, goals).catch(failed("팀 목표를 저장하지 못했습니다"));
       rebuild();
       onChange("settings");
       return;
@@ -438,7 +439,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         if (!/^\d{8}$/.test(date) || !label || !(amount > 0)) { f.querySelector<HTMLElement>(".own-manual-msg")?.replaceChildren("날짜·내용·금액을 모두 입력해 주세요."); return; }
         manualOut = readManualOut([...manualOut, { id: `m${Date.now().toString(36)}`, date, label, amount }]);
       }
-      await backend.set(MANUAL_OUT_KEY, manualOut).catch(() => {});
+      await backend.set(MANUAL_OUT_KEY, manualOut).catch(failed("직접 넣은 출금을 저장하지 못했습니다"));
       rebuild(true);
       onChange("settings");
       return;
@@ -450,8 +451,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const ns: LoanStates = {};
       f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (next[k] && (i.value === "예정" || i.value === "상환")) ns[k] = i.value; });
       loanDue = next; loanState = ns;
-      await backend.set(LOAN_DUE_KEY, loanDue).catch(() => {});
-      await backend.set(LOAN_STATE_KEY, loanState).catch(() => {});
+      await backend.set(LOAN_DUE_KEY, loanDue).catch(failed("차입금 만기를 저장하지 못했습니다"));
+      await backend.set(LOAN_STATE_KEY, loanState).catch(failed("차입금 상환 상태를 저장하지 못했습니다"));
       rebuild(true);
       onChange("settings");
       return;
@@ -460,7 +461,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     e.preventDefault();
     const raw = String(new FormData(f).get("minCash") ?? "").replace(/[^\d]/g, "");
     minCash = raw ? Number(raw) : null;
-    await backend.set(MIN_CASH, minCash).catch(() => {});
+    await backend.set(MIN_CASH, minCash).catch(failed("최소 보유현금을 저장하지 못했습니다"));
     rebuild();
     onChange("settings");
   });
@@ -477,7 +478,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 오늘 할 일 등 바깥에서 [확인함]·[보기]를 누를 때. */
     seen(key: string, sig: string) { void saveSeen([{ key, sig }]); },
     look(key: string, sig: string, todo: string) { openLook(key, sig, todo); },
-    async addTodo(key: string, title: string) { await hooks.todo?.(key, title).catch(() => {}); markTodos(el); },
+    async addTodo(key: string, title: string) { await hooks.todo?.(key, title).catch(failed("할 일을 추가하지 못했습니다")); markTodos(el); },
     /** 사이트 틀(shell.ts)이 메뉴마다 한 부분만 보이게 할 때. */
     setPart(p: OwnPart) { part = p; showPart(el, p); },
     loadFixes,
@@ -486,7 +487,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 팀 목표를 바꾸면 결산이 올해 전망을 다시 세는데, 이 칸은 그 전에 다시 계산했다: 지금 전망과 다르면 true. */
     outlookStale() { return JSON.stringify(outlook() ?? null) !== usedOutlook; },
     /** 백업·클라우드에서 되살릴 때. */
-    async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; await backend.set(FIXES_KEY, fixes).catch(() => {}); if (loaded) rebuild(); },
+    async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; await backend.set(FIXES_KEY, fixes).catch(failed("점검에서 직접 정한 것을 저장하지 못했습니다")); if (loaded) rebuild(); },
     async show(captures: Captures) {
       all = captures;
       if (!loaded) {
