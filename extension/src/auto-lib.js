@@ -122,7 +122,7 @@ export function nextPagerIndex(pager, want, n) {
   return (pager || []).findIndex((p) => String(p.text || "").trim() === String(n) && !pageOf(p.href));
 }
 
-/** 목록 줄 번호(1부터의 정수). 맨 위 합계 줄(번호 칸에 '1,592,912,664' 같은 금액)은 null.
+/** 목록 줄 번호(1부터의 정수). 맨 위 합계 줄(번호 칸에 '1,234,567,890' 같은 금액)은 null.
  *  합계가 0원이면 합계 줄의 번호 칸이 '0'이다(2026-12-01 실제: 2027년 목록 = 합계 줄 '0' + 프로젝트 1줄). 번호는 1부터라 0 은 줄이 아니다. */
 export const listNo = (r) => (/^[1-9]\d*$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
 
@@ -143,7 +143,7 @@ export const pageSig = (rows) => (rows.length ? JSON.stringify(rows) : "");
 /**
  * 0.4.0: [조회]만 눌러 받는 위하고 화면(예전 확장의 대조 화면 RECON_SCREENS 중 3개, 화면 번호·응답 주소 같음).
  * 시산표는 분개장 바로 뒤에 받는다: 같은 때 받은 것끼리 맞춰 봐야 그 사이 들어간 전표 때문에 다르게 보이지 않는다
- * (예전 확장 2026-11-13 실제: 재무상태표를 받은 7분 뒤 지급 전표 11건이 들어가 3,561만 원이 달라 보였음).
+ * (예전 확장 2026-11-13 실제: 재무상태표를 받은 7분 뒤 지급 전표 11건이 들어가 잔액이 달라 보였음).
  */
 export const WEHAGO_SCREENS = {
   trial_balance: { code: "SACL0104", source: "wehago_trial_balance", label: "위하고 합계잔액시산표" },
