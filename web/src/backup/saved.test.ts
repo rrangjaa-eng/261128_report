@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { memoryBackend } from "../localstore";
-import { mergeSaved, mergedAny, describePoint } from "./saved";
+import { readSettings } from "./settings";
+import { mergeSaved, mergedAny, describePoint, localExtras, fetchSavedState, makeCloudBase, type SavedState } from "./saved";
 import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { SAVED_AT_KEY, trackedBackend, readSavedAt } from "./savedAt";
 import { TRANSFER_KEY, addLog, readLog, type LogEntry } from "../transfer/history";
@@ -167,5 +168,57 @@ describe("직접 정한 값 되살리기(옛 시점)", () => {
     expect(sa["s:loanDue"].at).toBe(now.toISOString());
     expect(sa["f:seen/x"].at).toBe(now.toISOString());
     expect(r.fixes).toBe(1);
+  });
+});
+
+// 코덱스 검토 화면 틀 H05(2026-12-16): 저장본 없음(404)과 읽기 실패를 가른다. 실패면 빈 값을 최신본으로 올리지 않는다.
+describe("클라우드 값 받기: 없음과 실패를 가름", () => {
+  const res = (status: number, body: unknown = {}) => (async () => ({ ok: status >= 200 && status < 300, status, json: async () => body })) as unknown as typeof fetch;
+  it.each([2027, 2030])("200은 값, 404·503은 없음, 502·네트워크 오류는 실패(%i)", async (y) => {
+    expect(await fetchSavedState("", res(200, { madeAt: `${y}-01-05T00:00:00Z`, settings: {} }))).toMatchObject({ kind: "ok", v: { madeAt: `${y}-01-05T00:00:00Z` } });
+    expect(await fetchSavedState("", res(404))).toEqual({ kind: "none" });
+    expect(await fetchSavedState("", res(503))).toEqual({ kind: "none" });
+    expect((await fetchSavedState("", res(502))).kind).toBe("failed");
+    expect((await fetchSavedState("", (async () => { throw new Error("끊김"); }) as unknown as typeof fetch)).kind).toBe("failed");
+  });
+  it("처음에 못 받았으면 올리기 전에 다시 받아 더하고, 그래도 못 받으면 올리지 않는다", async () => {
+    const states: SavedState[] = [{ kind: "failed", error: "502" }, { kind: "failed", error: "502" }, { kind: "ok", v: { madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, savedAt: {}, transferLog: [] } }];
+    const applied: unknown[] = [];
+    const gate = makeCloudBase(async () => states.shift()!, async (v) => { applied.push(v); });
+    expect(await gate.ready()).toBe(false);   // 시작 때 실패
+    expect(await gate.ready()).toBe(false);   // 올리기 전 다시 받아도 실패 → 올리지 않음
+    expect(await gate.ready()).toBe(true);    // 받아서 더한 뒤에만 올림
+    expect(await gate.ready()).toBe(true);    // 한 번 받으면 다시 묻지 않음
+    expect(applied).toHaveLength(1);
+  });
+  it("저장본이 없으면(새 버킷) 바로 올려도 된다, 더하다 멈추면 올리지 않는다", async () => {
+    expect(await makeCloudBase(async () => ({ kind: "none" }), async () => {}).ready()).toBe(true);
+    const ok: SavedState = { kind: "ok", v: { madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, savedAt: {}, transferLog: [] } };
+    expect(await makeCloudBase(async () => ok, async () => { throw new Error("저장 실패"); }).ready()).toBe(false);
+  });
+  it("동시에 물어도 받기·더하기는 한 번만 한다", async () => {
+    const ok: SavedState = { kind: "ok", v: { madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, savedAt: {}, transferLog: [] } };
+    let gets = 0, applies = 0;
+    const gate = makeCloudBase(async () => { gets++; await new Promise((r) => setTimeout(r, 5)); return ok; }, async () => { applies++; });
+    expect(await Promise.all([gate.ready(), gate.ready(), gate.ready()])).toEqual([true, true, true]);
+    expect([gets, applies]).toEqual([1, 1]);
+  });
+});
+
+describe("올릴 값 읽기 실패", () => {
+  it("설정·이체 기록·바뀐 시각을 못 읽으면 빠진 채 올리지 않고 멈춘다", async () => {
+    const broken = { ...memoryBackend(), get: async () => { throw new Error("읽기 실패"); } };
+    await expect(readSettings(broken)).rejects.toThrow();
+    await expect(localExtras(broken)).rejects.toThrow();
+  });
+});
+
+describe("클라우드 값 더하기: 이 브라우저 값을 못 읽으면", () => {
+  it.each([2027, 2030])("빈 값 위에 클라우드 값만 써서 덮지 않고 멈춘다(%i)", async (y) => {
+    let sets = 0;
+    const broken = { get: async () => { throw new Error("읽기 실패"); }, set: async () => { sets++; } };
+    const v = { madeAt: `${y}-01-05T00:00:00Z`, checkFixes: { seen: { a: { at: "1" } } }, settings: { minCash: 1 }, reportEdits: {}, savedAt: {}, transferLog: [] };
+    await expect(mergeSaved(broken, v as never)).rejects.toThrow();
+    expect(sets).toBe(0);
   });
 });

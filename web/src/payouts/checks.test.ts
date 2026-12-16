@@ -55,3 +55,23 @@ describe("두 탭(사용자 2026-12-04 점검): 다른 탭이 저장한 체크�
     expect([...again.off("20261204")].sort()).toEqual(["X", "Y"]);
   });
 });
+
+// 코덱스 검토(2026-12-16): 체크를 못 읽은 채 빈 체크로 보이거나 저장해 덮지 않는다.
+describe("금요일 출금 체크 읽기 실패", () => {
+  it.each(["20270108", "20300104"])("못 읽으면 빈 체크로 덮지 않고, 다시 읽으면 저장된 체크가 그대로다(%s)", async (d) => {
+    const b = memoryBackend();
+    await makePayoutChecks(b).set(d, "off", "ref:1", false);
+    let broken = true, sets = 0;
+    const flaky = { get: async (k: string) => { if (broken) throw new Error("읽기 실패"); return b.get(k); }, set: async (k: string, v: unknown) => { sets++; return b.set(k, v); } };
+    const a = makePayoutChecks(flaky);
+    await expect(a.load()).rejects.toThrow();
+    await expect(a.set(d, "add", "pay:7", true)).rejects.toThrow();
+    await a.reload().catch(() => undefined);
+    expect(sets).toBe(0);
+    broken = false;
+    await a.load();
+    expect([...a.off(d)]).toEqual(["ref:1"]);
+    await a.reload();
+    expect(sets).toBe(0);
+  });
+});

@@ -248,3 +248,17 @@ describe("화면 파일 압축·보관(2026-12-04 느림 고침)", () => {
     expect(r.body.toString()).toBe("font");
   });
 });
+
+// 코덱스 검토 서버 M10: 잘못된 주소·처리 중 예외에 서버 프로세스가 죽던 것.
+describe("예외에도 서버가 살아 있다", () => {
+  it("잘못된 퍼센트 글자는 400, 처리 중 예외는 500으로 답하고 다음 요청도 받는다", async () => {
+    const s = createServer(makeHandler({ check, root: dir, latest: async () => { throw new Error("버킷 끊김"); } }));
+    await new Promise((r) => s.listen(0, r));
+    const b = `http://127.0.0.1:${s.address().port}`;
+    const bad = await fetch(b + "/%E0%A4%A", { headers: { "x-test": "me" } });
+    const boom = await fetch(b + "/api/latest", { headers: { "x-test": "me" } });
+    const ok = await fetch(b + "/", { headers: { "x-test": "me" } });
+    s.close();
+    expect([bad.status, boom.status, ok.status]).toEqual([400, 500, 200]);
+  });
+});

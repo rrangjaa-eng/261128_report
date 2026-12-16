@@ -31,7 +31,17 @@ function send(res, status, body, type = "text/plain; charset=utf-8", extra = {})
 // saved: 본인이 정한 값 꺼내기(savedvalues.mjs). 없으면 503.
 export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, saved, planlog }) {
   const base = normalize(root + sep);
-  return async function handle(req, res) {
+  // 모든 요청을 한 곳에서 받아 예외를 답으로 바꾼다(코덱스 검토 서버 M10: 잘못된 주소·끊긴 업로드에 프로세스가 죽던 것).
+  return async function guarded(req, res) {
+    try { await handle(req, res); }
+    catch (e) {
+      if (res.headersSent) { res.destroy(); return; }
+      if (e instanceof URIError || e instanceof TypeError && /URL/i.test(String(e.message))) return send(res, 400, "잘못된 주소입니다.");
+      console.error("요청 처리 실패:", e instanceof Error ? e.message : e);
+      send(res, 500, "처리하지 못했습니다.");
+    }
+  };
+  async function handle(req, res) {
     const who = await check(req.headers);
     if (!who.ok) return send(res, 403, "허용되지 않은 접근입니다.");
 
@@ -99,7 +109,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
     } catch {
       send(res, 404, "없음");
     }
-  };
+  }
 }
 
 // 업무일지·거래처 계좌 읽기·쓰기(worklog.mjs makeJsonStore). 쓰기는 /api/save 와 같은 막이(직접 붙이는 머리글 + 같은 출처).

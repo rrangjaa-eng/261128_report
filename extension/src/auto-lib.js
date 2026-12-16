@@ -465,3 +465,16 @@ export function cardRunPlan(r) {
   const error = r?.excel ? "" : `엑셀 자료 조회까지 가지 못했습니다${r?.error ? `(${r.error})` : ""}. 받지 않고 이전 자료를 그대로 둡니다`;
   return { how: "목록 고르기", error };
 }
+
+/**
+ * 계정별 거래처 값(초기이월): 이번에 못 받은 계정은 예전 조각(받은 시각 포함)을 그대로 둔다(코덱스 검토 확장 M03).
+ * 예전에는 받은 계정만으로 통째로 바꿔, 못 받은 계정의 예전 거래처 값이 사라졌다. 진단 조각은 예전 것을 쓰지 않는다.
+ */
+export function keepMissingOpening(parts, oldParts, missing) {
+  const out = { ...parts };
+  for (const code of missing) {
+    const p = oldParts?.[code];
+    if (p && !(code in out)) out[code] = { at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) };
+  }
+  return out;
+}

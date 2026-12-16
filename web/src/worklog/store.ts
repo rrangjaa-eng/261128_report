@@ -78,7 +78,8 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       const theirs = j.data == null ? emptyWorklog() : readWorklog(j.data);
       if (!theirs) throw new Error("서버의 일지 모양이 이상해 합치지 못했습니다");
       gen = String(j.generation);
-      wl = mergeWorklog(theirs, v);
+      // 보내는 동안 새로 적은 것(save 가 바꾼 wl)까지 합친다. 보낸 사본(v)과 합치면 그 사이 적은 일지를 잃는다(코덱스 검토 화면 틀 H07).
+      wl = mergeWorklog(theirs, mergeWorklog(v, wl));
       await put(wl, tries - 1);
       return "다른 기기에서 수정 내역과 합쳐 저장했습니다.";
     }

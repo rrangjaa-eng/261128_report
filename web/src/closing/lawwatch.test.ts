@@ -135,6 +135,17 @@ describe("화면에서 확인한 값", () => {
     expect(parseRule("법인세율", "200,000,000원까지 10%")).toBeNull();
     for (const k of RULE_KEYS) if (ruleKind(k) !== "표") expect(parseRule(k, showRule(k, rule(k, 2026).value))).toEqual(rule(k, 2026).value);
   });
+  it.each([2027, 2030])("저장된 확인 값을 못 읽으면 덮어쓰지 않는다(%i)", async (y) => {
+    const b = memoryBackend();
+    const meta = { by: "세무사" as const, src: "세무회계", who: "나", effective: "", at: `${y}0105` };
+    await confirmRules(b, y, [["최저한세율", "8%"]], meta);
+    const before = JSON.stringify(await b.get("closing-rules"));
+    let sets = 0;
+    const broken = { ...b, get: async () => { throw new Error("읽기 실패"); }, set: async (k: string, v: unknown) => { sets++; return b.set(k, v); } };
+    expect(await confirmRules(broken, y, [["근로소득공제", null]], meta)).toMatchObject({ ok: false });
+    expect(sets).toBe(0);
+    expect(JSON.stringify(await b.get("closing-rules"))).toBe(before);
+  });
   it("저장한 값이 계산에 쓰이고(코드 수정 없이), 누구에게 확인했는지 구분한다", async () => {
     const b = memoryBackend();
     expect(rule("최저한세율", 2026).status).toBe("확인 필요");

@@ -173,7 +173,7 @@ export function mountCosts(root: HTMLElement, today: () => string) {
   return {
     show(all: Captures, fixes: CheckFixes | null) {
       const inp = inputsFromCaptures(all, fixes);
-      lines = normalizeJournal(inp.journalRows).lines;
+      lines = withoutClosingTransfer(normalizeJournal(inp.journalRows).lines);   // 올해 장부에 마감 전표가 들어간 뒤(다음 해 초 결산)에도 비용이 상쇄되지 않게
       // 작년 분개장엔 12/31 마감 대체 전표가 있어 그대로 더하면 수익·비용이 0 으로 지워진다 → 뺀다.
       prevLines = inp.prevJournalRows ? withoutClosingTransfer(normalizeJournal(inp.prevJournalRows).lines) : [];
       trial = trialCheck(lines, inp.trial ? { rows: inp.trial.rows, asOf: inp.trial.asOf } : null);

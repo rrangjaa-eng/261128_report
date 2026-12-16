@@ -2,6 +2,7 @@
 // 계좌번호는 남기지 않고 저장된 계좌 id와 금액만. 다른 지급일에는 이어 쓰지 않는다.
 // 지급액이 바뀌거나 계좌가 지워지면 build.ts 가 「나눈 합계가 다름」 등으로 막는다(짐작해 넣지 않음).
 import type { Splits } from "./build";
+import { updateStored, type Backend } from "../localstore";
 
 export const TRANSFER_SPLITS = "transferSplits";
 /** 지급일(YYYYMMDD) → 거래처코드(tradeKey) → 계좌별 금액. */
@@ -42,4 +43,10 @@ export function withSplits(all: SavedSplits, payDate: string, splits: Splits, to
   const day = Object.fromEntries([...splits].filter(([, p]) => p.length).map(([k, p]) => [k, p.map((x) => ({ id: x.id, amount: x.amount }))]));
   if (Object.keys(day).length) out[payDate] = day;
   return out;
+}
+
+/** 그 지급일의 나누기를 저장한다. 저장 직전 저장소를 다시 읽어 그 지급일만 바꾼다(다른 지급일의 나누기를 지우지 않게).
+ *  못 읽으면 알리고 저장하지 않은 채 오류를 넘긴다(코덱스 검토 2026-12-16). */
+export function saveSplits(b: Backend, payDate: string, splits: Splits, today: string): Promise<SavedSplits> {
+  return updateStored(b, TRANSFER_SPLITS, readSavedSplits, (cur) => withSplits(cur, payDate, splits, today));
 }

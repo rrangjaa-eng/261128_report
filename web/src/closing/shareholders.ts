@@ -21,6 +21,18 @@ export function employeesFrom(lines: JournalLine[], year: number, until: string,
 export const shareholderRows = (a: Record<string, unknown>) =>
   [...new Set(Object.keys(a).map((k) => /^sh_(\d+)_/.exec(k)?.[1]).filter((x): x is string => !!x).map(Number))].sort((x, y) => x - y);
 
+/** 주주 칸(sh_N_*)의 번호를 화면 순서대로 0부터 빈 번호 없이 다시 매긴다(나머지 칸은 그대로).
+ *  줄을 뺀 뒤 번호가 비면 화면(0부터)과 저장 번호가 어긋나 다른 주주 칸에 값이 옮겨 붙는다(코덱스 검토 결산 H14). */
+export function renumberShareholders(entries: [string, string][]): [string, string][] {
+  const map = new Map<string, number>();
+  return entries.map(([k, v]) => {
+    const m = /^sh_(\d+)_(.+)$/.exec(k);
+    if (!m) return [k, v];
+    if (!map.has(m[1]!)) map.set(m[1]!, map.size);
+    return [`sh_${map.get(m[1]!)}_${m[2]}`, v];
+  });
+}
+
 /** 답 → 주주. 회사 급여: 받지 않음 → 0, 사원 코드 → 장부 급여, 직접 입력 → 넣은 금액, 비움 → 모름(null). */
 export function shareholdersFrom(a: Record<string, unknown>, emps: Employee[]): { people: Shareholder[]; warnings: string[] } {
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);

@@ -3,7 +3,7 @@
 // 지난달 잔액·매출·이익은 분개장에서 바로 계산한다(fromCalc). [인쇄] 때 남긴 숫자는
 // ①그때 계산할 수 없는 값(지난주 밀린 돈) ②그때의 예상 잔액과 오늘 실제 잔액 비교(예상 오차)에만 쓴다.
 import { failed } from "../failNote";
-import { updateStored, type Backend } from "../localstore";
+import { updateStored, guardedStore, type Backend } from "../localstore";
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, unlinkOtherMonth } from "./docs";
@@ -250,6 +250,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let arch: Archive = {};
   let fclog: FcLog = {};
   let loaded = false;
+  // 보고 기록·인쇄본·예상 기록은 통째로 다시 쓴다. 못 읽은 기록은 다시 읽힐 때까지 쓰지 않는다(코덱스 검토 보고 H09).
+  const g = guardedStore(backend);
   let edits: Edits = {};
   let editing = false;
   let editsOpen = false;   // 「고친 것」 서랍(다시 그려도 열린 채로)
@@ -394,22 +396,22 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     // 남기는 숫자는 대표에게 낸 그대로(고친 값 포함).
     if (r.screen === "week") { const w = weekSnap(applyEdits(data.model, edits), st); hist.weeks[w.payDate] = w; out.payDate = w.payDate; }
     if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(applyEdits(m, edits)); hist.months[s.month] = s; out.month = s.month; } }
-    await backend.set(HIST, hist).catch(failed("보고 숫자 기록을 저장하지 못했습니다"));
+    await g.set(HIST, hist, "보고 숫자 기록을 저장하지 못했습니다");
     // 인쇄본: 대표에게 낸 문서 그대로 남긴다(지난 보고 보기).
     const html = el.querySelector(".report-doc")?.innerHTML;
     if (html && r.screen !== "team") {
       const key = r.screen === "week" ? out.payDate : r.screen === "month" ? out.month : data.model.asOf.slice(0, 4);
       const asOf = r.screen === "month" ? monthModel()?.asOf ?? data.model.asOf : data.model.asOf;
-      if (key) { arch = addArchive(arch, r.screen, key, { html, at: new Date().toISOString(), asOf }); await backend.set(ARCH, arch).catch(failed("낸 보고서를 보관하지 못했습니다")); }
+      if (key) { arch = addArchive(arch, r.screen, key, { html, at: new Date().toISOString(), asOf }); await g.set(ARCH, arch, "낸 보고서를 보관하지 못했습니다"); }
     }
     return out;
   }
 
   let logLoaded = false;
   async function loadLog() {
-    const v = (await backend.get(FCLOG).catch(() => null)) as FcLog | null;
+    const v = (await g.get(FCLOG, "예상 기록")) as FcLog | null;
     fclog = v && typeof v === "object" ? v : {};
-    logLoaded = true;
+    logLoaded = g.ok(FCLOG);
   }
   /** 예상 기록(제안 1): 자료를 받을 때마다 지금 보는 4주 예상 잔액을 장부일 한 줄로 남긴다. 새로 남겼으면 true.
    *  대표 보고를 만들지 못하는 자료(자금계획 없음·오래됨)면 남기지 않는다. 숫자는 대표 보고와 같은 것(고친 값 포함). */
@@ -417,13 +419,13 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const { data, st, captures } = own.state();
     if (!data || reportBlocks(captures, data.model.asOf, today(), "ceo").length) return false;
     if (!logLoaded) await loadLog();
-    if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null));
+    if (!loaded) { const e = await g.get(EDITS_KEY, "보고서 고친 값"); if (!g.ok(EDITS_KEY)) return false; edits = readEdits(e); }
+    if (!g.ok(FCLOG)) return false;   // 예상 기록을 못 읽었으면 남기지 않는다(빈 기록으로 덮지 않게)
     const w = weekSnap(applyEdits(data.model, edits), st);
     const snap = { asOf: data.model.asOf, at: new Date().toISOString(), opening: w.opening, fc: w.fc ?? {}, plan: w.plan ?? [] };
     if (sameSnap(fclog[snap.asOf], snap)) return false;
     fclog = addSnap(fclog, snap);
-    await backend.set(FCLOG, fclog).catch(failed("예상 기록을 저장하지 못했습니다"));
-    return true;
+    return g.set(FCLOG, fclog, "예상 기록을 저장하지 못했습니다");
   }
 
   /** toLog=false: 다른 기기에서 받아 온 것(클라우드 직접 정한 값). 오늘 이 기기에서 고친 것이 아니므로 업무일지 후보로 남기지 않는다. */
@@ -435,7 +437,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     }
     // 다른 탭이 그 사이 저장한 줄을 지우지 않게 저장소 값을 다시 읽어 이 탭에서 바뀐 줄만 반영한다(클라우드 되살리기는 통째로).
     const old = edits;
-    edits = replace ? next : await updateStored(backend, EDITS_KEY, readEdits, (cur) => mergeEdits(cur, old, next), next);
+    edits = replace ? next : await updateStored(backend, EDITS_KEY, readEdits, (cur) => mergeEdits(cur, old, next));
     if (replace) await backend.set(EDITS_KEY, edits).catch(failed("보고서 고친 값을 저장하지 못했습니다"));
     onEdits?.(edits);
     draw();
@@ -540,13 +542,13 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   return {
     async show() {
       if (!loaded) {
-        const v = (await backend.get(HIST).catch(() => null)) as History | null;
+        const v = (await g.get(HIST, "보고 숫자 기록")) as History | null;
         if (v && typeof v === "object") hist = { weeks: v.weeks ?? {}, months: v.months ?? {} };
-        const a = (await backend.get(ARCH).catch(() => null)) as Archive | null;
+        const a = (await g.get(ARCH, "낸 보고서")) as Archive | null;
         arch = a && typeof a === "object" ? a : {};
-        edits = readEdits(await backend.get(EDITS_KEY).catch(() => null));
+        edits = readEdits(await g.get(EDITS_KEY, "보고서 고친 값"));
         await loadLog();
-        loaded = true;
+        loaded = [HIST, ARCH, EDITS_KEY, FCLOG].every(g.ok);   // 못 읽은 것이 있으면 다음에 다시 읽는다
       }
       monthCache = { key: null, mc: "", data: new Map() };
       draw();
@@ -580,7 +582,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     record,
     edits: () => edits,
     /** 저장해 둔 고친 값을 읽는다(클라우드에 올리기 전에). */
-    async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY).catch(() => null)); },
+    async loadEdits() { if (!loaded) edits = readEdits(await backend.get(EDITS_KEY)); },   // 못 읽으면 오류를 넘긴다(빈 값을 올리지 않게)
     /** 백업에서 되살린 고친 값. */
     async restoreEdits(v: unknown) { await saveEdits(readEdits(v), false, true); },
   };

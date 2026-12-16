@@ -51,7 +51,8 @@ function replaceSources(bySource) {
     for (const [source, parts] of Object.entries(bySource)) {
       if (!SOURCES[source]) continue;
       // 조각은 줄 목록, 또는 {rows, info}(0.4.0 화면: 기준일·받은 시각·줄 수 등). 예전 조각을 그대로 남길 땐 at 도 넘겨 받은 때를 지킨다(0.11.0).
-      all[source] = { label: SOURCES[source].label, parts: Object.fromEntries(Object.entries(parts).map(([k, p]) =>
+      // at = 자료를 통째로 바꾼 시각. 조각이 0개(정상으로 비워짐)여도 남아, 서버가 옛 조각을 되살리지 않게 한다(코덱스 검토 서버 H03).
+      all[source] = { label: SOURCES[source].label, at, parts: Object.fromEntries(Object.entries(parts).map(([k, p]) =>
         [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }])) };
     }
     await chrome.storage.local.set({ [STORE]: all, [REV]: Date.now() });

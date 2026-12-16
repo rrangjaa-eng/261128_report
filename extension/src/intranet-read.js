@@ -54,7 +54,10 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
       const r2 = b2.length ? tableRows([...t.rows[0].cells].map(text), b2.map((tr) => [...tr.cells].map(text)), b2.map((tr) => rowIds(kind, refsOf(tr)))) : [];
       out = r2.some((r) => listNo(r) !== null) ? r2.filter((r) => listNo(r) !== null) : r2;
     }
-    chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows: out, again: !!again,
+    // listed: 목록 표(머리글 칸 3개 이상)를 찾았나. 못 찾은 빈 쪽은 「빈 목록」이 아니라 읽기 실패다(코덱스 검토 확장 H06).
+    const lt = again ? t : table;
+    const listed = !!lt && (lt.rows[0]?.cells.length || 0) >= 3;
+    chrome.runtime.sendMessage({ type: "captured", source, key: intranetKey(location.pathname, location.search), rows: out, again: !!again, listed,
       selects: selects().map((s) => ({ name: s.name || "", value: s.value, form: !!s.form, onchange: !!s.getAttribute("onchange"), options: [...s.options].slice(0, 40).map((o) => ({ value: o.value, text: text(o).trim().slice(0, 12) })) })),
       pager: pagers().map((a) => ({ href: a.getAttribute("href") || "", text: text(a).trim() })), shape: shape() });
   };
