@@ -9,6 +9,8 @@ const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, 
 export const seoulIso = (t: number | string | Date) => new Date((typeof t === "number" ? t : new Date(t).getTime()) + 9 * 3_600_000).toISOString().slice(0, 10);
 /** 서울 날짜 "YYYYMMDD". */
 export const seoulYmd = (t: number | string | Date) => seoulIso(t).replace(/-/g, "");
+/** 받은·인쇄한 시각(ISO 문자열) → 서울 날짜 YYYY-MM-DD. 시각으로 읽을 수 없으면 앞 10자 그대로(코덱스 검토 보고 M14: UTC 날짜를 자르던 것). */
+export const seoulDayOf = (at: string) => (Number.isNaN(Date.parse(at)) ? at.slice(0, 10) : seoulIso(at));
 
 export const addDays = (d: string, n: number) => ymd(utc(d) + n * DAY);
 export const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)) / DAY);

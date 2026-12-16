@@ -19,6 +19,11 @@ describe("reportBlocks", () => {
     expect(reportBlocks(plan("2026-11-22T09:00:00+09:00"), "2026-11-30", "20261130", "ceo")[0]).toContain("8일");
     expect(reportBlocks(plan("2026-11-30T09:00:00+09:00"), "2026-11-20", "20261130", "team")[0]).toContain("분개장");
   });
+  it("받은 시각(UTC)은 서울 날짜로 센다(코덱스 검토 보고 M14, 해 넘김 포함)", () => {
+    expect(reportBlocks(plan("2026-12-08T15:30:00Z"), "2026-12-16", "20261216", "ceo")).toHaveLength(0);   // 서울 12/9 00:30 → 7일
+    expect(reportBlocks(plan("2027-12-31T15:30:00Z"), "2028-01-08", "20280108", "ceo")).toHaveLength(0);   // 서울 2028-01-01
+    expect(reportBlocks(plan("2029-12-31T14:59:00Z"), "2030-01-07", "20300108", "ceo")[0]).toContain("8일");
+  });
 });
 
 describe("planChanges", () => {

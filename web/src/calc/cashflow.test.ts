@@ -207,6 +207,12 @@ describe("taxPayments", () => {
     const direct = [T("20270120", "d", "25500", 700, 0, "TAX"), T("20270120", "d", "10300", 0, 700)];
     expect(taxPayments([...base, ...direct], [], "20270120", "20270131").items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: 0, status: "none" });
   });
+  it("1월: 작년 4분기 부가세는 작년 분개장(prevLines)으로 센다(올해 분개장엔 작년 줄이 없다)", () => {
+    const prev = [line("20261015", "1", "25500", 0, 1_000_000), line("20261020", "2", "13500", 300_000, 0)];
+    const cur = [line("20270103", "5", "25400", 0, 10)];
+    const r = taxPayments(cur, [], "20270105", "20270131", [], null, prev);
+    expect(r.items.find((i) => i.id === "tax:vat:2026Q4")).toMatchObject({ amount: 700_000, status: "added", due: "20270125" });
+  });
   it("달 말에 예수금과 회사 몫을 미지급비용으로 옮기는 납부처(4대보험): 낼 돈 = 미지급비용 잔액, 다음 달들은 직전에 옮긴 금액으로 어림", () => {
     const T = (d: string, v: string, a: string, dr: number, cr: number, t = "") => ({ ...line(d, v, a, dr, cr), tradeCode: t, tradeName: t ? "공단" : "" });
     const month = (m: string, emp: number) => [

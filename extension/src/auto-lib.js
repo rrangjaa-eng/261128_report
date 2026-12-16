@@ -163,6 +163,8 @@ export const CLOSE_SCREENS = {
 };
 /** 결산 화면을 받을 해: 올해와 작년(작년 것은 확정된 계산서·12/31 재무상태표). */
 export const closeYears = (now) => [now.getFullYear(), now.getFullYear() - 1];
+/** 받은 시각(ISO, UTC) → 서울 기준 해(YYYY). 1월 1일 0~9시에 받은 것을 작년으로 보지 않게(코덱스 검토 확장 M02). 읽을 수 없으면 앞 네 자리. */
+export const seoulYearOf = (iso) => { const t = Date.parse(String(iso || "")); return Number.isNaN(t) ? String(iso || "").slice(0, 4) : new Date(t + 9 * 3600000).toISOString().slice(0, 4); };
 /**
  * 받은 결산 화면이 그해 것인지(처분계산서만 날짜가 있음): 처분확정일은 다음 해(정기 총회)이므로 그 해가 year+1 이 아니면 다른 해 화면이다.
  * 날짜가 비어 있으면(올해 처분 전) 볼 수 없으므로 통과. 맞으면 "", 다르면 까닭 글.

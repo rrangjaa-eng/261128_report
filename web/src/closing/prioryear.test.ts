@@ -47,6 +47,18 @@ describe("1~5월: 작년 법인세·지방소득세 납부를 예상에서 빠�
     const paid = [...cur2027, j("20270420", "9", "26100", "미지급세금", loc, 0), j("20270420", "9", "10300", "보통예금", 0, loc)];
     expect(ids(buildClosing(jan(paid), {}, "20270425")!)).not.toContain("tax:corp:local:2026");
   });
+  // 코덱스 검토 결산 H11: 1~5월 배당 판단도 아직 안 낸 작년 법인세·지방소득세를 현금에서 뺀다(납부 일정과 같은 목록).
+  it("배당 판단의 「배당에 쓸 수 있는 현금」에서 작년 법인세·지방소득세를 뺀다", () => {
+    const c = { ...jan(cur2027), wehago_opening: { label: "초기이월", parts: { bsflist_01: { at: "x", rows: [
+      { cd_acctit: "10300", nm_acctit: "보통예금", mn_amt: 2_000_000_000 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 100_000_000 },
+      { cd_acctit: "37700", nm_acctit: "미처분이익잉여금", mn_amt: 1_900_000_000 }] } } } } as Captures;
+    const m = buildClosing(c, { byYear: { "2027": { dv_big: "없음" } }, dv_wage: "없음", dv_gift: "없음", dv_retire: "없음" } as never, "20270215")!;
+    const labels = m.advice.facts.map((f) => f.label);
+    expect(labels.some((l) => l.includes("2026") && l.includes("법인세"))).toBe(true);
+    const minus = m.advice.facts.filter((f) => f.label.startsWith("− ")).reduce((n, f) => n + (f.amount ?? 0), 0);
+    const due = m.schedule.filter((x) => !x.paid && x.date > m.yearBasis.date).reduce((n, x) => n + x.amount, 0);
+    expect(minus).toBeGreaterThanOrEqual(due);
+  });
   it("6월부터는 더하지 않는다", () => {
     const m = buildClosing(jan(cur2027), {}, "20270610")!;
     expect(ids(m).some((x) => x.endsWith(":2026") && !x.includes("interim"))).toBe(false);

@@ -469,7 +469,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
 
   return {
     /** 대표 보고가 같은 숫자·같은 체크(금요일 출금)를 쓰게 지금 상태를 넘긴다. */
-    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), fixes, corpTax: corpTax(), outlook: outlook(), loanDue, loanState, manualOut }),
+    state: () => ({ data, st, captures: all, minCash, targets: goalsNow(), goals, fixes, corpTax: corpTax(), outlook: outlook(), loanDue, loanState, manualOut }),
     fixes: () => fixes,
     /** 오늘 할 일의 [잇기]·[짝 고르기] 등: 점검 화면과 같은 고르기 창을 바로 연다(제안 2). */
     openFix(kind: FixKind, key: string) { openFix(kind, key); },

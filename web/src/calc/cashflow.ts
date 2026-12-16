@@ -283,7 +283,10 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   const outs = plan.filter((p) => p.direction === "out");
   const links = new Map(linkPlanToJournal(outs, lines).map((l) => [l.planId, l]));
   const sameMonth = (p: PlanItem, due: string) => !used.has(p.id) && monthOf(p.date) === monthOf(due);
-  const vatSum = (from: string, upTo: string, evidence: string[]) => vatNet(lines, from, upTo, evidence);
+  // 1월엔 작년 4분기가 올해 분개장에 없다 → 작년 분개장(올해 1/1 앞 줄)도 함께 센다.
+  const prevVat = prevLines.filter((l) => l.date < `${asOf.slice(0, 4)}0101`);
+  const vatLines = prevVat.length ? [...prevVat, ...lines] : lines;
+  const vatSum = (from: string, upTo: string, evidence: string[]) => vatNet(vatLines, from, upTo, evidence);
   const settle = (it: Omit<TaxItem, "status" | "planId">, trade = "") => {
     let status: TaxItem["status"], planId: string | null = null, candidates: string[] | undefined;
     if (it.amount === null) status = "unknown";

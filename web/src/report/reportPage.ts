@@ -17,7 +17,7 @@ import type { PlanFlow } from "./model";
 import { applyEdits, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
-import { endOfMonth } from "../calc/util";
+import { endOfMonth, seoulDayOf } from "../calc/util";
 import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 
@@ -54,7 +54,7 @@ export function addArchive(a: Archive, screen: ArchScreen, period: string, x: Ar
 /** o.prevYear: 작년 분개장이 있어 작년 연간 보고를 장부로 다시 셀 수 있음(사용자 2026-12-04). */
 export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { prevYear?: boolean } = {}): { value: string; label: string }[] {
   const arch = a[screen] ?? {};
-  const printed = (k: string, label: string) => (arch[k] ? [{ value: `${k}/p`, label: `${label} 인쇄본(${md(arch[k]!.at.slice(0, 10))} 인쇄)` }] : []);
+  const printed = (k: string, label: string) => (arch[k] ? [{ value: `${k}/p`, label: `${label} 인쇄본(${md(seoulDayOf(arch[k]!.at))} 인쇄)` }] : []);
   if (screen === "month") {
     const out: { value: string; label: string }[] = [];
     const y = cur.slice(0, 4);
@@ -245,7 +245,7 @@ function stepOf(opts: { value: string }[], i: number, d: 1 | -1): string | null 
   return null;
 }
 
-export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlook?: import("../calc/outlook").ReportOutlook | null; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
+export function mountReport(el: HTMLElement, backend: Backend, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlook?: import("../calc/outlook").ReportOutlook | null; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void) {
   let hist: History = { weeks: {}, months: {} };
   let arch: Archive = {};
   let fclog: FcLog = {};
@@ -267,10 +267,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let monthCache: { key: unknown; mc: string; data: Map<string, OwnData | null> } = { key: null, mc: "", data: new Map() };
   function monthModel(until?: string): ReportModel | null {
     const s = own.state();
-    const key = `${s.minCash}|${JSON.stringify(s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}|${JSON.stringify(s.outlook ?? null)}|${JSON.stringify(s.loanDue ?? {})}|${JSON.stringify(s.loanState ?? {})}|${JSON.stringify(s.manualOut ?? [])}`;
+    const key = `${s.minCash}|${JSON.stringify(s.goals ?? s.targets ?? {})}|${JSON.stringify(s.fixes)}|${JSON.stringify(s.corpTax ?? [])}|${JSON.stringify(s.outlook ?? null)}|${JSON.stringify(s.loanDue ?? {})}|${JSON.stringify(s.loanState ?? {})}|${JSON.stringify(s.manualOut ?? [])}`;
     if (monthCache.key !== s.captures || monthCache.mc !== key) monthCache = { key: s.captures, mc: key, data: new Map() };
     const k = until ?? "";
-    if (!monthCache.data.has(k)) monthCache.data.set(k, buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, fixes: s.fixes, corpTax: s.corpTax, outlook: s.outlook, loanDue: s.loanDue, loanState: s.loanState, manualOut: s.manualOut, ...(until ? { until } : {}) }));
+    if (!monthCache.data.has(k)) monthCache.data.set(k, buildOwn(s.captures, today(), { minCash: s.minCash, focus: "month", targets: s.targets, ...(s.goals ? { targetsByYear: s.goals } : {}), fixes: s.fixes, corpTax: s.corpTax, outlook: s.outlook, loanDue: s.loanDue, loanState: s.loanState, manualOut: s.manualOut, ...(until ? { until } : {}) }));
     return monthCache.data.get(k)?.model ?? null;
   }
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
@@ -322,7 +322,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (ch.printed) {
       const d = ch.printed.doc;
       el.innerHTML = d
-        ? `${reportBar({ tab: "report", screen: r.screen, ...per, state: `<b>인쇄본</b> · ${md(d.at.slice(0, 10))} 인쇄 · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" })}<p class="meta no-print report-past">${md(d.at.slice(0, 10))}에 인쇄해 대표에게 낸 그대로입니다. 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`
+        ? `${reportBar({ tab: "report", screen: r.screen, ...per, state: `<b>인쇄본</b> · ${md(seoulDayOf(d.at))} 인쇄 · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" })}<p class="meta no-print report-past">${md(seoulDayOf(d.at))}에 인쇄해 대표에게 낸 그대로입니다. 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`
         : `${reportBar({ tab: "report", screen: r.screen, ...per, state: "<b>인쇄본 없음</b>" })}<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`;
       lastRaw = null;
       document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`;
@@ -565,7 +565,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
         const label = sc === "week" ? (cur ? `${md(cur)} 지급 주` : "이번 주") : sc === "month" ? (cur ? `${+cur.slice(5, 7)}월` : "지난 달") : `${cur}년 누계`;
         const a = arch[sc] ?? {}, keys = Object.keys(a).sort();
         const done = cur ? a[cur] : undefined;
-        const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(done.at.slice(0, 10))}` : `제출 전${nEd ? ` · 수정값 ${nEd}` : ""}`;
+        const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(seoulDayOf(done.at))}` : `제출 전${nEd ? ` · 수정값 ${nEd}` : ""}`;
         const last = keys.at(-1);
         const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀 총이익·자금 흐름" : "올해 실적·내년 예산";
         return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, desc, period: label, status: sc === "week" && !blocks.length && !done ? `금요일 제출 · ${status}` : status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(last ? { past: { href: `#report/${sc}/${last}/p`, n: keys.length } } : {}) };

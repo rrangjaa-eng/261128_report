@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { wehagoSourceOf, wehagoRows, CLOSE_SOURCES, SOURCES } from "../src/lib.js";
-import { CLOSE_SCREENS, closeYears, smartaScreenUrl, STEPS } from "../src/auto-lib.js";
+import { CLOSE_SCREENS, closeYears, seoulYearOf, smartaScreenUrl, STEPS } from "../src/auto-lib.js";
 
 // 0.10.0 결산 화면(재무상태표·이익잉여금처분계산서). 값은 가짜.
 describe("결산 화면 자료", () => {
@@ -35,4 +35,12 @@ describe("결산 화면 자료", () => {
     const from = "https://smarta.wehago.com/#/smarta/account/SABK0113?gisu=5&yminsa=2026&searchData=2026010120261231";
     expect(smartaScreenUrl(from, CLOSE_SCREENS.bs.code, 2025)).toBe("https://smarta.wehago.com/#/smarta/account/SACL0105?gisu=4&yminsa=2025&searchData=2025010120251231");
   });
+});
+
+describe("받은 시각의 해는 서울 기준(코덱스 검토 확장 M02)", () => {
+  it.each([2027, 2028, 2030])("%i년 1월 1일 0시 30분(서울)에 받은 것은 그해", (y) => {
+    expect(seoulYearOf(`${y - 1}-12-31T15:30:00.000Z`)).toBe(String(y));
+    expect(seoulYearOf(`${y - 1}-12-31T14:59:00.000Z`)).toBe(String(y - 1));
+  });
+  it("읽을 수 없으면 앞 네 자리", () => { expect(seoulYearOf("2027년")).toBe("2027"); expect(seoulYearOf(undefined)).toBe(""); });
 });

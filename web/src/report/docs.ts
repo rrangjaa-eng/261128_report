@@ -747,7 +747,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
     : gps.some((x) => x.t.targetRate != null) ? (under.length ? `<b>${under.length}팀 목표 수익률 미달.</b> ${under.map((x) => `${esc(x.t.name)} ${pct(x.rate)}(목표 ${x.t.targetRate}%)`).join(", ")}.` : "모든 팀 목표 수익률 달성.")
     : gps.length ? `팀 총이익률 ${gps.map((x) => `${esc(x.t.name)} ${pct(x.rate)}`).join(", ")}.` : "팀 손익 자료가 없음.";
   const ol = m.outlook ?? null, k = ol ? 1 : 0;   // 올해 전망이 있으면 본문 1번, 나머지는 한 칸씩 뒤로
-  return paper({ m, kind: "월간", title: `${y}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
+  return paper({ m, kind: "월간", title: `${lm.month.slice(0, 4)}년 ${ML} 월간 보고`, to: "대표이사", approve: ["담당", "대표이사"],
     period: `${dot(`${lm.month}-01`)} ~ ${dot(periodEnd(lm.month, m.asOf))}`,
     gist: qTable([
       ...(ol ? [outlookGist(ol)] : []),

@@ -66,3 +66,17 @@ describe("기타소득(테스트 자료)", () => {
     expect(ledgerCount(l, "2099-03-01", "2099-03-31").bySrc).toEqual([{ src: "카드", n: 1 }, { src: "직접 입력", n: 1 }, { src: "기타소득", n: 2 }]);
   });
 });
+
+// 코덱스 검토 업무일지 M03: 1월에 여는 작년 업무 보고도 작년 분개장의 영업외 수익을 센다(마감 대체 전표는 뺌). 여러 해로 확인.
+describe("영업외 수익: 올해·작년 분개장", () => {
+  const r = (d: string, no: string, seq: string, acct: string, dr: number, cr: number) =>
+    ({ da_date: d, no_acct: no, sq_acttax2: `${d}-${no}-${seq}`, cd_acctit: acct, nm_acctit: "", mn_bungae1: dr, mn_bungae2: cr, nm_dept: "[0009]경영관리" });
+  it.each([2027, 2030])("작년 12월 이자수익은 작년 분개장으로, 마감 대체는 빼고(%i년 1월)", async (y) => {
+    const { nonOpOfBooks, nonOpByDept } = await import("./ledger");
+    const py = y - 1;
+    const prev = [r(`${py}1210`, "1", "1", "10300", 100, 0), r(`${py}1210`, "1", "2", "90100", 0, 100),
+      r(`${py}1231`, "9", "1", "90100", 100, 0), r(`${py}1231`, "9", "2", "40000", 0, 100)];
+    const xs = nonOpOfBooks([], prev);
+    expect(nonOpByDept(xs, `${py}-12-01`, `${py}-12-31`).map((d) => d.total)).toEqual([100]);
+  });
+});

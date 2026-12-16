@@ -45,7 +45,7 @@ import { linkPlanToJournal, linkStats, share, tradeKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { attachEvidence } from "./checkEvidence";
-import { prevYearPL, statementRows, trialTotals } from "../calc/statement";
+import { prevYearPL, statementRows, trialTotals, withoutClosingTransfer } from "../calc/statement";
 import { parseLooseAmount } from "../calc/money";
 import { payProject } from "../calc/payments";
 import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "../calc/util";
@@ -100,7 +100,9 @@ function reuseFor(raw: object, fx: object, key: string): <T>(name: string, fn: (
 /** targets: 팀(부서) id → 그해 매출 목표(원), "<id>:rate" → 목표 수익률(팀 총이익률 %). 본인이 넣는 값. 대표 보고는 연 목표 대비만(사용자 2026-12-02). */
 /** accounts: 거래처 계좌(본인 버킷 accounts/accounts.json). 있으면 지급 요청 거래처 잇기 점검에 「후보(계좌 일치)」를 붙인다. 없으면 예전과 같다. */
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
-type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<string, number>; fixes?: CheckFixes; corpTax?: CashEvent[]; outlook?: ReportOutlook | null; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null; manualOut?: ManualOut[] | null };
+type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<string, number>;
+  /** 해 → 팀 목표. 1월에 여는 작년 달 보고는 그해 목표를 쓴다(코덱스 검토 보고 M03). 없으면 targets 그대로. */
+  targetsByYear?: Record<string, Record<string, number>>; fixes?: CheckFixes; corpTax?: CashEvent[]; outlook?: ReportOutlook | null; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null; manualOut?: ManualOut[] | null };
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
@@ -114,8 +116,9 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   // 작년 분개장이 그 해(바로 작년) 것일 때만 다시 센다. 아니면 지난 보고는 0원 대신 자료 없음(검토 2026-12-04).
   const py = String(+nowYear - 1), pc = target.slice(0, 4) === py ? priorYearCaptures(raw) : null;
   const inPy = !!pc && Object.values(pc.wehago_journal?.parts ?? {}).some((p) => (p.rows as RawRow[]).some((r) => normDate(r.da_date)?.startsWith(py)));   // 장부 정리는 한 번만(여기선 날짜만 봄)
-  if (!pc || !inPy) return opts.until ? null : cur;
-  const pm = buildOwnYear(pc, today, { ...opts, until: opts.until ?? endOfMonth(target) });
+  // 작년 달 보고인데 작년 분개장이 없으면 0원 보고 대신 자료 없음(지금 보고도 같게, 코덱스 검토 보고 H04).
+  if (!pc || !inPy) return null;
+  const pm = buildOwnYear(pc, today, { ...opts, targets: opts.targetsByYear ? opts.targetsByYear[py] ?? {} : opts.targets, until: opts.until ?? endOfMonth(target) });
   if (!pm || opts.until || !cur) return pm ?? cur;   // 지난 달을 고름(또는 올해 분개장이 아직 없음): 그 달 보고 그대로
   // 앞날 숫자는 본인 확인표와 같은 올해 모델에서(월간 모델은 해가 보고 달의 해라 작년 분개장을 못 읽는다).
   const now = buildOwnYear(raw, today, { ...opts, focus: undefined }) ?? cur;
@@ -136,7 +139,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const missing: string[] = [];
   const inp = inputsFromCaptures(c, fx);
   const j = normalizeJournal(inp.journalRows);
-  const bookLines = j.lines;
+  // 마감이 끝난 해(1월에 다시 세는 작년 보고)는 12/31 마감 대체 전표가 손익을 0 으로 지운다 → 뺀다. 올해엔 없어 그대로.
+  const bookLines = withoutClosingTransfer(j.lines);
   // 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다.
   const nowBook = nowBookDate(bookLines, inp.trial?.asOf, today);
   if (!nowBook) return null;

@@ -2,7 +2,7 @@
 // 자금계획이 없거나, 자금계획·분개장이 오래됐으면 대표 보고 대신 이유를 보이고 인쇄하지 않는다. 본인 확인표는 그대로 본다.
 // 팀장 보고는 자금 숫자가 없어 분개장만 본다.
 import type { Captures } from "../localstore";
-import { daysBetween } from "../calc/util";
+import { daysBetween, seoulDayOf } from "../calc/util";
 
 /** 자료가 이만큼(날) 넘게 오래되면 막는다. 예전 프로그램 '위험_자료경과일' 기본값과 같다. */
 export const STALE_DAYS = 7;
@@ -12,7 +12,7 @@ const ymd = (s: string) => s.replace(/\D/g, "").slice(0, 8);
 /** 자금계획(상세)을 가장 늦게 받은 날(YYYYMMDD). 없으면 null. */
 export function planReceivedOn(c: Captures): string | null {
   const parts = Object.values(c.wehago_plan_detail?.parts ?? {}).filter((p) => p.rows?.length);
-  const at = parts.map((p) => ymd(String(p.at ?? ""))).filter((d) => d.length === 8).sort().at(-1);
+  const at = parts.map((p) => ymd(seoulDayOf(String(p.at ?? "")))).filter((d) => d.length === 8).sort().at(-1);   // 서울 날짜로
   return at ?? (parts.length ? "" : null);
 }
 

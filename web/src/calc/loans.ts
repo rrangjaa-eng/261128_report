@@ -87,10 +87,14 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
     b.opening += v; b.balance += v; if (!b.name) b.name = str(o.nm_trade);
   }
   const sorted = inp.lines.filter((l) => l.date <= asOf).sort((a, b) => a.date.localeCompare(b.date));
+  const moves = loanMoves(sorted);
   for (const l of sorted) {
     if (!isLoan(l.account)) continue;
     const b = book(tradeKey(l.tradeCode));
-    b.balance += l.credit - l.debit; b.borrowed += l.credit; b.repaid += l.debit;
+    b.balance += l.credit - l.debit;
+    // 차입금 계정끼리 대체(장기 → 유동성 등)는 잔액만 옮겨지고 차입·상환이 아니다(코덱스 검토 계산 M03).
+    if (moves.has(l)) { if (l.tradeName) b.name = l.tradeName; continue; }
+    b.borrowed += l.credit; b.repaid += l.debit;
     if (l.debit > 0) b.repayments.push({ date: l.date, amount: l.debit });
     if (l.tradeName) b.name = l.tradeName;
   }
@@ -130,9 +134,21 @@ export function loanForecastRows(loans: LoanBook[]): { rows: RawRow[]; noDue: Lo
   };
 }
 
+/** 차입금 계정끼리 대체한 줄: 같은 날 같은 거래처 같은 금액이 다른 차입금 계정 반대쪽에 있으면(예: 연말 장기 → 유동성). 차입·상환으로 세지 않는다. */
+export function loanMoves(lines: readonly JournalLine[]): Set<JournalLine> {
+  const out = new Set<JournalLine>();
+  const loans = lines.filter((l) => isLoan(l.account));
+  for (const d of loans) {
+    if (d.debit <= 0 || out.has(d)) continue;
+    const c = loans.find((x) => !out.has(x) && x !== d && x.date === d.date && x.account !== d.account && x.credit > 0 && Math.abs(x.credit - d.debit) < 0.5 && tradeKey(x.tradeCode) === tradeKey(d.tradeCode));
+    if (c) { out.add(d); out.add(c); }
+  }
+  return out;
+}
+
 export interface Installment { key: string; name: string; amount: number; day: number; count: number; how: string; events: CashEvent[] }
 /**
- * 분할 상환 추정(장부의 상환 패턴): 마지막 세 번의 원금 상환이 이어진 세 달에 한 번씩 있고, 마지막 상환이 기준일의 달이나 그 앞 달이면
+ * 분할 상환 추정(장부의 상환 패턴): 마지막 세 번의 원금 상환이 이어진 세 달에 한 번씩 있고, 마지막 상환이 기준월 − 2 이후이면
  * 그 뒤 달마다 같은 날(세 번의 날짜 가운데 값)에 직전 상환액만큼 원금이 나간다고 본다. 만기일이 있으면 그날까지, 장부 잔액을 넘지 않게.
  * 이자는 넣지 않는다(이자비용은 고정 지출 추정이 따로 센다). 자금계획에 그 거래처코드의 지급이 그달에 있으면 넣지 않는다.
  * 확정 잔액이 아니라 예상 출금으로만 쓴다.
@@ -141,9 +157,8 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
   const out: Installment[] = [];
   // 작년 분개장의 원금 상환도 앞에 붙인다: 1~2월에는 올해 상환이 세 번이 안 되어 추정이 빠졌다(사용자 2026-12-04 Q8).
   const yearStart = `${asOf.slice(0, 4)}0101`;
-  // 같은 날 같은 거래처 같은 금액이 다른 차입금 계정 대변에 있으면 계정 대체(예: 연말 장기 → 유동성)라 상환이 아니다.
-  const moved = (l: JournalLine) => prevLines.some((x) => x !== l && x.date === l.date && isLoan(x.account) && x.account !== l.account && Math.abs(x.credit - l.debit) < 0.5 && tradeKey(x.tradeCode) === tradeKey(l.tradeCode));
-  const prevPay = (k: string) => prevLines.filter((l) => l.date < yearStart && isLoan(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === k && !moved(l))
+  const prevMoves = loanMoves(prevLines);
+  const prevPay = (k: string) => prevLines.filter((l) => l.date < yearStart && isLoan(l.account) && l.debit > 0 && tradeKey(l.tradeCode) === k && !prevMoves.has(l))
     .sort((x, y) => x.date.localeCompare(y.date)).map((l) => ({ date: l.date, amount: l.debit }));
   for (const b of loans) {
     const reps = b.repayments.length >= 3 ? b.repayments : [...prevPay(b.key), ...b.repayments];
@@ -151,7 +166,7 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
     if (last.length < 3 || b.balance <= 0) continue;
     const ms = last.map((r) => monthOf(r.date));
     if (ms[1] !== addMonths(ms[0], 1) || ms[2] !== addMonths(ms[1], 1)) continue;
-    if (ms[2] < addMonths(monthOf(asOf), -1)) continue;
+    if (ms[2] < addMonths(monthOf(asOf), -2)) continue;   // 규칙: 마지막 상환이 기준월 − 2보다 앞이면 멈춤(RULES 「차입금 분할 상환」)
     const amount = last[2].amount, day = last.map((r) => +r.date.slice(6, 8)).sort((x, y) => x - y)[1];
     const events: CashEvent[] = [];
     let left = b.balance;

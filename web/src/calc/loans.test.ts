@@ -97,3 +97,20 @@ describe("installments: 1~2월에는 작년 상환도 함께 본다(사용자 20
     expect(x.map((i) => [i.key, i.count])).toEqual([["679", 3]]);
   });
 });
+
+// 코덱스 검토 계산 M05·M03. 여러 해로 확인.
+describe("차입금: 규칙(기준월 − 2)과 계정 대체", () => {
+  it.each([2026, 2028, 2030])("8·9·10월 상환, 기준일 %i-12-01 → 12월 상환 예상(기준월 − 2보다 앞일 때만 멈춤)", (y) => {
+    const ls = [L(`${y}0815`, "29300", "00679", 1_000_000, 0), L(`${y}0915`, "29300", "00679", 1_000_000, 0), L(`${y}1015`, "29300", "00679", 1_000_000, 0)];
+    const open = [{ cd_acctit: "29300", mn_amt: 50_000_000, cd_trade: "0000000679" }];
+    const r = loanBooks({ lines: ls, openingRows: open, loanRows: [], asOf: `${y}1201` });
+    expect(installments(r.loans, [], `${y}1201`, `${y}1231`)[0]?.events.map((e) => e.date)).toEqual([`${y}1215`]);
+    expect(installments(r.loans, [], `${y + 1}0101`, `${y + 1}0131`)).toEqual([]);
+  });
+  it.each([2027, 2029])("올해 장부의 차입금 계정 대체(장기 → 유동성, 같은 날·거래처·금액)는 차입·상환이 아님(%i)", (y) => {
+    const ls = [L(`${y}0630`, "29300", "00679", 10_000_000, 0), L(`${y}0630`, "26400", "00679", 0, 10_000_000)];
+    const open = [{ cd_acctit: "29300", mn_amt: 50_000_000, cd_trade: "0000000679" }];
+    const b = loanBooks({ lines: ls, openingRows: open, loanRows: [], asOf: `${y}1231` }).loans[0]!;
+    expect([b.balance, b.borrowed, b.repaid, b.repayments.length]).toEqual([50_000_000, 0, 0, 0]);
+  });
+});

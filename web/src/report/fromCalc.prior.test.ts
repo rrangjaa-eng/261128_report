@@ -37,6 +37,8 @@ const jan: Captures = {
   wehago_plan_detail: plan,
 } as Captures;
 
+const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
 describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", () => {
   const ref = buildOwn(dec, "20261231", { minCash: null, focus: "month" })!.model;
   const m = buildOwn(jan, "20270112", { minCash: null, focus: "month" })!.model;
@@ -57,15 +59,37 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     expect(m.sixMonths).toEqual(own.sixMonths);
     expect(m.nextYear.map((f) => f.month)).toEqual(own.sixMonths.filter((f) => f.month <= "2027-06").map((f) => f.month));
   });
+  it("작년 분개장에 결산 마감 대체 전표(12/31, 손익 → 400 → 잉여금)가 있어도 12월 매출·누계는 그대로", () => {
+    const close = [
+      j("20261231", "90", "1", "40100", "용역매출", 1200, 0), j("20261231", "90", "2", "40000", "손익", 0, 1200),
+      j("20261231", "91", "1", "40000", "손익", 200, 0), j("20261231", "91", "2", "45500", "외주용역비", 0, 200),
+      j("20261231", "92", "1", "40000", "손익", 1000, 0), j("20261231", "92", "2", "37700", "미처분이익잉여금", 0, 1000),
+    ];
+    const closed = { ...jan, wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: [...y2026, ...close] } } } } as Captures;
+    const c = buildOwn(closed, "20270112", { minCash: null, focus: "month" })!.model;
+    expect(c.monthSales.sales).toBe(700);
+    expect(c.profit.month).toMatchObject({ revenue: 700, cost: ref.profit.month.cost });
+    expect(c.profit.ytd).toMatchObject({ revenue: 1200, cost: ref.profit.ytd.cost });
+    const y = buildOwn(closed, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model;
+    expect(y.profit.ytd.revenue).toBe(1200);
+  });
+  // 코덱스 검토 보고 M03: 1월에 연 12월 보고의 제목 해·팀 목표 해는 보고 달의 해(지금 해가 아님). 여러 해로 확인.
+  it("제목은 보고 달의 해(2026년 12월), 팀 목표도 그해 것", () => {
+    expect(text(renderCeoMonth(m, { added: new Set<string>() }))).toContain("2026년 12월 월간 보고");
+    const dept = (rows: Record<string, unknown>[]) => rows.map((r) => ({ ...r, nm_dept: "[0002]기획1팀" }));
+    const dj = { ...jan, wehago_journal_prev: { label: "작년 분개장", parts: { a: { at, rows: dept(y2026) } } } } as Captures;
+    const t = buildOwn(dj, "20270112", { minCash: null, focus: "month", targets: { d0002: 9 }, targetsByYear: { "2026": { d0002: 5000 }, "2027": { d0002: 9 } } })!.model;
+    expect(t.teams.find((x) => x.name === "기획1팀")?.targetYear).toBe(5000);
+  });
   it("1월에 지난 달(11월)을 골라도 작년 분개장으로 센다", () => {
     const n = buildOwn(jan, "20270112", { minCash: null, focus: "month", until: "20261130" })!.model;
     expect(n.monthSales).toMatchObject({ month: "2026-11", sales: 500 });
     expect(n.past).toBeDefined();
   });
-  it("작년 분개장이 없으면 예전과 같다(작년 달은 0)", () => {
+  it("작년 분개장이 없으면 12월 보고를 0원으로 내지 않고 자료 없음(코덱스 검토 보고 H04)", () => {
     const { wehago_journal_prev: _p, ...noPrev } = jan;
-    const n = buildOwn(noPrev as Captures, "20270112", { minCash: null, focus: "month" })!.model;
-    expect(n.monthSales.sales).toBe(0);
+    expect(buildOwn(noPrev as Captures, "20270112", { minCash: null, focus: "month" })).toBeNull();
+    expect(buildOwn(noPrev as Captures, "20270112", { minCash: null })).not.toBeNull();   // 본인 확인표·주간은 올해 장부로 그대로
   });
   it("연간 작년 보고: 작년 12월 31일까지 다시 센 지난 보고(앞날 숫자는 비움)", () => {
     const y = buildOwn(jan, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model;
