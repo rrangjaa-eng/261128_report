@@ -16,6 +16,8 @@ export interface SavedAccount {
   main?: boolean;
   deleted?: boolean;
   updatedAt: string;
+  /** 은행·계좌번호를 넣거나 바꾼 때(2026-12-16부터 남김, 그 전 계좌는 없음). 「바뀐 계좌」 표시에 쓴다. */
+  changedAt?: string;
 }
 export interface AccountsFile { version: 1; accounts: SavedAccount[] }
 
@@ -68,16 +70,19 @@ export function addAccount(f: AccountsFile, a: AccountInput, now: string): { fil
   const first = !live(f).some((x) => tradeKey(x.code) === k);
   const main = first || !!a.main;
   const id = newId();
-  const acc: SavedAccount = { id, code: a.code.trim(), name: a.name.trim(), bank: a.bank.trim(), number: digits(a.number), holder: a.holder.trim(), main, updatedAt: now };
+  const acc: SavedAccount = { id, code: a.code.trim(), name: a.name.trim(), bank: a.bank.trim(), number: digits(a.number), holder: a.holder.trim(), main, updatedAt: now, changedAt: now };
   const rest = main ? f.accounts.map((x) => (x.main && tradeKey(x.code) === k ? { ...x, main: false, updatedAt: now } : x)) : f.accounts;
   return { file: { version: 1, accounts: [...rest, acc] }, id };
 }
 
 /** 계좌 고치기. number 가 빈칸이면 계좌번호는 그대로 둔다(화면에 원문을 다시 보이지 않으려고). */
 export function editAccount(f: AccountsFile, id: string, p: Partial<Pick<SavedAccount, "bank" | "number" | "holder">>, now: string): AccountsFile {
-  return { version: 1, accounts: f.accounts.map((a) => (a.id !== id ? a : {
-    ...a, ...(p.bank !== undefined ? { bank: p.bank.trim() } : {}), ...(p.holder !== undefined ? { holder: p.holder.trim() } : {}),
-    ...(p.number && digits(p.number) ? { number: digits(p.number) } : {}), updatedAt: now })) };
+  return { version: 1, accounts: f.accounts.map((a) => {
+    if (a.id !== id) return a;
+    const next = { ...a, ...(p.bank !== undefined ? { bank: p.bank.trim() } : {}), ...(p.holder !== undefined ? { holder: p.holder.trim() } : {}),
+      ...(p.number && digits(p.number) ? { number: digits(p.number) } : {}), updatedAt: now };
+    return next.bank !== a.bank || next.number !== a.number ? { ...next, changedAt: now } : next;
+  }) };
 }
 
 /** 기본 계좌 바꾸기. */

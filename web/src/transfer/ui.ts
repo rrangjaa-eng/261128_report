@@ -10,6 +10,7 @@ import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filter
 import { AccountFileError, decodeText, readAccountBook } from "./accounts";
 import { addAccount, bookOf, editAccount, importBook, live, removeAccount, setMain, type AccountsFile, type SavedAccount } from "./book";
 import { makeAccountStore, type AccountStore } from "./accountStore";
+import { accountWarnings } from "./warn";
 import { BANK_CODES, HEADER, SHEET, bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
 import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
@@ -107,6 +108,8 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
     const hit = l.picks.map((p) => sent.get(p.sig)).find(Boolean);
     return hit ? `<span class="sub warn" title="${esc(hit.file)}">${esc(hit.madeAt.slice(5, 10).replace("-", "."))} 만든 파일에 있음</span>` : "";
   };
+  // 계좌 확인 필요(은행별 자릿수·30일 안에 바뀜·다른 거래처와 같은 계좌): 파일에서 빼지 않고 그 행에 표시만(사용자 카드 2026-12-16).
+  const warnTag = (id?: string) => warnSpan(s, s.accounts?.accounts.find((x) => x.id === id));
   const seen = new Set<string>();
   const allOn = keys.every((k) => !skip.has(k));
   const put = lines.length ? `<table class="pay-out pay-put"><thead><tr><th class="chk"><input type="checkbox" data-use-all${allOn ? " checked" : ""} aria-label="이번 파일에 모두 입력"></th><th>거래처</th><th>은행 · 계좌 · 예금주</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${lines.map((l) => {
@@ -116,7 +119,7 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
     const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${l.picks.length}건 합침</span>` : "";
     const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 수정" : "나누기"}</button>` : "";
     const box = first ? `<input type="checkbox" data-use="${esc(l.key)}"${skip.has(l.key) ? "" : " checked"} aria-label="${esc(l.tradeName)} 이번 파일에 넣기">` : "";
-    return `<tr${skip.has(l.key) ? ` class="pay-off"` : ""}><td class="chk">${box}</td><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
+    return `<tr${skip.has(l.key) ? ` class="pay-off"` : ""}><td class="chk">${box}</td><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}${warnTag(l.accountId)}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
   }).join("")}</tbody></table>` : `<p class="meta">반영할 행이 없습니다.</p>`;
 
   const no = blocked.length ? `<table class="pay-out pay-no"><thead><tr><th>거래처</th><th>이유</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${blocked.map((b) => {
@@ -220,6 +223,12 @@ function sumFor(s: TransferState, key: string) {
   return s.picks.filter((p) => !s.unchecked.has(p.id) && tradeKey(p.tradeCode) === key).reduce((a, p) => a + p.amount, 0);
 }
 
+/** 계좌 확인 필요 사유(warn.ts)를 그 행에 붙일 글. 없으면 빈칸. */
+function warnSpan(s: TransferState, a?: SavedAccount): string {
+  const w = a && s.accounts ? accountWarnings(a, s.accounts.accounts, s.now) : [];
+  return w.length ? `<span class="sub warn">확인 필요: ${esc(w.join(" · "))}</span>` : "";
+}
+
 function renderSaved(s: TransferState): string {
   const accs = live(s.accounts!).sort((a, b) => a.code.localeCompare(b.code, "ko", { numeric: true }) || Number(!!b.main) - Number(!!a.main));
   const importBtn = `<label class="tool-btn">예전 거래처계좌.csv 한 번 가져오기<input type="file" id="pay-import" accept=".csv,text/csv"></label>`;
@@ -229,7 +238,7 @@ function renderSaved(s: TransferState): string {
   const row = (a: SavedAccount) => {
     const editing = s.open?.kind === "edit" && s.open.where === "list" && s.open.id === a.id;
     const del = s.confirmDel === a.id ? `<button type="button" class="tool-btn is-small is-danger" data-act="del" data-id="${esc(a.id)}">정말 지우기</button>` : `<button type="button" class="tool-btn is-small" data-act="del" data-id="${esc(a.id)}">삭제</button>`;
-    return `<tr${ftAttrs({ q: `${a.code} ${a.name} ${a.bank} ${a.holder}`, s: { code: a.code, name: a.name } })}><td data-l="거래처코드">${esc(a.code)}</td><td data-l="거래처">${esc(a.name)}${a.main && accsOf(s, tradeKey(a.code)).length > 1 ? ` <span class="pay-main">기본</span>` : ""}</td><td data-l="은행·계좌">${esc(a.bank)} ${esc(maskNumber(a.number))}</td><td data-l="예금주">${esc(a.holder)}</td><td class="act"><button type="button" class="tool-btn is-small" data-act="edit" data-id="${esc(a.id)}" data-where="list">수정</button>${del}</td></tr>${editing ? `<tr class="ft-sub pay-form-row"><td colspan="5">${renderForm(s)}</td></tr>` : ""}`;
+    return `<tr${ftAttrs({ q: `${a.code} ${a.name} ${a.bank} ${a.holder}`, s: { code: a.code, name: a.name } })}><td data-l="거래처코드">${esc(a.code)}</td><td data-l="거래처">${esc(a.name)}${a.main && accsOf(s, tradeKey(a.code)).length > 1 ? ` <span class="pay-main">기본</span>` : ""}</td><td data-l="은행·계좌">${esc(a.bank)} ${esc(maskNumber(a.number))}${warnSpan(s, a)}</td><td data-l="예금주">${esc(a.holder)}</td><td class="act"><button type="button" class="tool-btn is-small" data-act="edit" data-id="${esc(a.id)}" data-where="list">수정</button>${del}</td></tr>${editing ? `<tr class="ft-sub pay-form-row"><td colspan="5">${renderForm(s)}</td></tr>` : ""}`;
   };
   const table = `<table><thead><tr><th>${ftSort("거래처코드", "code", 1)}</th><th>${ftSort("거래처", "name", 1)}</th><th>은행·계좌</th><th>예금주</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${accs.map(row).join("")}</tbody></table>`;
   const codes = new Set(accs.map((a) => tradeKey(a.code))).size;
