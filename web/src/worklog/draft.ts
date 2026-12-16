@@ -3,7 +3,6 @@
 // 진행 중을 완료로 쓰지 않음 / 비교 자료가 없으면 증감을 만들지 않음 / 정기 운영만으로도 보고가 됨.
 import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, ReportKind, Worklog } from "./model";
 import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryKind, forReport, nextsOf } from "./model";
-import { deadlineRows } from "./events";
 import { aggregate, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 import { doneBy, threadKeys, threads } from "./thread";
 
@@ -139,16 +138,6 @@ export function contributions(p: Period) {
     risk: us.filter((u) => u.kind === "이슈"),
     improve: us.filter((u) => u.kind === "개선"),
   };
-}
-
-/** 정기 업무 '안정 운영' 실적(사용자 2026-11-30): 사이트 기록의 기한(지급일)을 지킨 횟수. 기록이 없으면 줄을 만들지 않는다. */
-export function onTimeItems(wl: Worklog, start: string, end: string): Item[] {
-  const rows = deadlineRows(wl, start, end);
-  const NAME: Record<string, string> = { "이체 파일": "대량이체 파일 작성", "대표 보고 인쇄": "주간 대표 보고" };
-  return [...new Set(rows.map((r) => r.type))].map((t) => {
-    const rs = rows.filter((r) => r.type === t), late = rs.filter((r) => !r.onTime);
-    return it(`t:${t}`, "1t", `[기한·시간] ${NAME[t] ?? t}: ${n(rs.length)}회 중 ${n(rs.length - late.length)}회 지급일까지 마침${late.length ? ` (늦음: ${late.map((r) => `${md(r.due)} 지급분`).join(", ")})` : ""}`, []);
-  });
 }
 
 export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: string, picks?: string[]): Item[] {

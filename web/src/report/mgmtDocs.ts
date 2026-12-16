@@ -5,7 +5,7 @@
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT } from "./docs";
-import { expectedCarry, isRough, planWindow, payGroups, projectRates, profitOf, shownProjects, sum, withExpected } from "./derive";
+import { expectedCarry, isRough, planWindow, payGroups, projectRates, shownProjects, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 
@@ -464,5 +464,3 @@ export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): Mg
   return doc;
 }
 
-/** 대표 보고 화면 값 대조에 쓰는 합계 확인용(시험). */
-export const _test = { runCash, lowWithExpected, profitOf, sum };

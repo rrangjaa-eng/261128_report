@@ -3,7 +3,7 @@
 import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
 import { share } from "./calc/keys";
-import { collectPlan, seoulDay, BUNDLES, bundleGroups } from "./collectPlan";
+import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -89,8 +89,8 @@ export function renderSources(summaries: Summary[], now: number = Date.now(), no
   const extra = summaries.filter((x) => !Object.hasOwn(ALL_SOURCES, x.source)).map((x) =>
     `<tr class="is-upload"><td class="what"><b>${esc(x.label)}</b><span class="m-line">올린 자료 · ${esc(when(x.updatedAt))}${notes[x.source] ? ` · ${esc(notes[x.source]!)}` : ""}</span></td><td class="c">—</td><td class="c">올린 자료</td><td class="c">${esc(when(x.updatedAt))}</td><td class="c">—</td><td class="n">${x.rows.toLocaleString("ko-KR")}</td><td class="act"></td></tr>`);
   const head = `<div class="src-due">${due.length ? `<b>받을 때 된 자료 ${due.length}개</b><span class="names">${esc(due.map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}</span>` : "<b>모두 최신</b>"}`
-    + `<span class="sp"></span>${due.length ? `<button type="button" class="btn sm pri" data-collect-due="${due.flatMap((r) => r.steps).join(",")}">받을 때 된 것 받기(${due.length})</button>` : ""}<span class="bundles">${BUNDLES.map((b) => { const gs = bundleGroups(b.every);
-      return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${gs.flatMap((g) => g.steps).join(",")}" title="${esc(gs.map((g) => g.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}">${b.label}(${gs.length})</button>`; }).join("")}</span></div>`;
+    + `<span class="sp"></span>${due.length ? `<button type="button" class="btn sm pri" data-collect-due="${dueSteps(plan).join(",")}">받을 때 된 것 받기(${due.length})</button>` : ""}<span class="bundles">${BUNDLES.map((b) => { const gs = bundleGroups(b.every);
+      return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${bundleSteps(b.every).join(",")}" title="${esc(gs.map((g) => g.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}">${b.label}(${gs.length})</button>`; }).join("")}</span></div>`;
   return `<section class="block src-block"><h2 class="vh">수집 자료 ${have} / ${list.length}</h2>${head}
 <table class="sources"><thead><tr><th>자료</th><th class="c">받는 주기(추천)</th><th class="c">상태</th><th class="c">마지막 수집</th><th class="c">다음</th><th class="n">행</th><th class="n">처리</th></tr></thead><tbody>${tr.join("")}${extra.join("")}</tbody></table></section>`;
 }
@@ -211,12 +211,3 @@ export function homeFigures(summaries: Summary[], r: IntegrityReport | null, pay
   return { coreAt, core, have, total, lastAt, problems, unknown, payable, lawNeeds };
 }
 
-export function renderHomeFigures(f: HomeFigures): string {
-  const fig = (label: string, sub: string, value: string, cls = "", href = "") =>
-    `<div class="fig${cls}">${href ? `<a href="${href}">` : ""}<dt>${esc(label)}<small>${esc(sub)}</small></dt><dd>${value}</dd>${href ? "</a>" : ""}</div>`;
-  return `<dl class="figs">${[
-    fig("수집 자료", f.lastAt ? `${when(f.lastAt)} 모음` : "아직 안 모음", `${f.have} / ${f.total}`, f.have < f.total ? " is-warn" : ""),
-    fig("점검 문제", f.problems === null ? "점검할 자료 없음" : `미확인 ${f.unknown}`, f.problems === null ? "—" : `${f.problems}건`, f.problems ? " is-bad" : ""),
-    fig("법인세 추가 납부세액", f.lawNeeds ? `연말 추정 · 세법 기준 ${f.lawNeeds}개 확인 필요` : "연말 추정", f.payable === null ? "—" : `${(Math.round(f.payable) || 0).toLocaleString("ko-KR")}원`, f.lawNeeds ? " is-warn" : "", "#closing"),
-  ].join("")}</dl>`;
-}

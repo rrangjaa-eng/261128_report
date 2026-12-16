@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tradeKey, planOrigin, remarkDue, linkPlanToJournal, linkStats, planTaxKind, type PlanKeyRow } from "./keys";
+import { tradeKey, planOrigin, linkPlanToJournal, linkStats, planTaxKind, type PlanKeyRow } from "./keys";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -33,10 +33,6 @@ describe("planOrigin: 자금계획 비고의 원전표", () => {
     expect(planOrigin("", "1")).toEqual({ ok: false, reason: "비고 없음" });
     expect(planOrigin("가상 메모", "1")).toEqual({ ok: false, reason: "원전표 모양 아님" });
     expect(planOrigin(rmk("0000000001", "20261399"), "1")).toEqual({ ok: false, reason: "원전표 날짜를 읽을 수 없음" });
-  });
-  it("비고의 지급예정일", () => {
-    expect(remarkDue(rmk("0000000001", "20261005", "2026.11.7"))).toBe("20261107");
-    expect(remarkDue("없음")).toBe(null);
   });
 });
 

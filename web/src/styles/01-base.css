@@ -108,7 +108,6 @@ td:first-child { word-break: break-all; }
 .closing .ask .closing-form { margin: 0; border: 0; }
 .closing h3 { font-size: 17px; margin: 28px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .closing h4 { font-size: 14px; margin: 14px 0 4px; }
-.closing-note { font-size: 14px; margin: 12px 0 4px; }
 .closing .est tr.sum td { font-weight: 700; }
 .closing .items, .closing .cks, .closing .notes { list-style: none; margin: 6px 0; padding: 0; }
 .closing .notes li { font-size: 13px; padding: 2px 0; }

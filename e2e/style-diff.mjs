@@ -137,7 +137,8 @@ function walk(page) {
   return page.evaluate(() => {
     const out = {};
     const fnv = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
-    const sig = (cs) => { let s = ""; for (let i = 0; i < cs.length; i++) s += cs[i] + ":" + cs.getPropertyValue(cs[i]) + ";"; return s; };
+    // 속성 순서는 CSS 규칙 순서(사용자 정의 속성 --x 가 나온 차례)에 따라 바뀌므로 이름순으로 견준다.
+    const sig = (cs) => { const a = []; for (let i = 0; i < cs.length; i++) a.push(cs[i] + ":" + cs.getPropertyValue(cs[i])); return a.sort().join(";"); };
     const walk = (el, key) => {
       // ::before·::after 는 content 가 있을 때만 그려지므로 그때만 본다(모든 요소에서 보면 세 배 느려짐).
       const pse = (p) => { const cs = getComputedStyle(el, p); return cs.content === "none" ? "" : sig(cs); };

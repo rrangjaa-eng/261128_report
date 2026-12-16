@@ -1,6 +1,6 @@
 // 사이트 자료와 잇기(제안 1~4, 사용자 채택 2026-11-30). 원칙: 금액은 원자료 값 그대로, 연결은 코드·번호 열쇠로만.
 // 사이트 기록은 일지 "후보"이고, 처리량 표에는 누르지 않아도 「사이트 기록」으로 들어간다(검토 결정 라-2, 일지로 옮긴 것은 한 번만).
-import type { CheckLog, Entry, Evidence, SiteEvent, SiteEventType, Worklog } from "./model";
+import type { CheckLog, Entry, Evidence, SiteEvent, Worklog } from "./model";
 import { EVENT_AREA, evDismissed, hiddenEvent } from "./model";
 
 const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
@@ -64,12 +64,6 @@ export function deadlineRows(wl: Worklog, start: string, end: string) {
   for (const e of [...(wl.events ?? [])].sort((a, b) => (a.at < b.at ? -1 : 1)))
     if (e.due && e.due >= start && e.due <= end && !first.has(`${e.type}|${e.due}`)) first.set(`${e.type}|${e.due}`, e);
   return [...first.values()].sort((a, b) => (a.due! < b.due! ? -1 : 1)).map((e) => ({ type: e.type, due: e.due!, date: e.date, onTime: e.date <= e.due!, label: e.label }));
-}
-/** 기간 안 사이트 기록 종류별 횟수. */
-export function eventCounts(wl: Worklog, start: string, end: string) {
-  const m = new Map<SiteEventType, number>();
-  for (const e of wl.events ?? []) if (e.date >= start && e.date <= end) m.set(e.type, (m.get(e.type) ?? 0) + 1);
-  return [...m.entries()].map(([type, count]) => ({ type, count }));
 }
 
 // ───────── 점검 이력(제안 3) ─────────

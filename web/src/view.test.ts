@@ -115,15 +115,12 @@ describe("자료 수집: 받을 때 추천 표(2026-12-08 시안)", () => {
   });
 });
 
-import { homeFigures, renderHomeFigures, renderIntegrity } from "./view";
+import { homeFigures, renderIntegrity } from "./view";
 describe("현황 맨 위 숫자 줄", () => {
   it("모은 자료 수·점검 문제 수·더 낼 돈", () => {
     const f = homeFigures([s], { checks: [{ id: "a", status: "fail", title: "", detail: "" }, { id: "b", status: "unknown", title: "", detail: "" }],
       mismatches: [], flip: null, duplicates: 0, unreadable: [{ source: "x", reason: "y" }], meta: { asOf: null, asOfFrom: "", openingPart: "", journalLines: 0 } } as never, 1_500_000);
     expect(f).toMatchObject({ have: 1, problems: 2, unknown: 1, payable: 1_500_000 });
-    const h = renderHomeFigures(f);
-    expect(h).toContain("2건");
-    expect(h).toContain("1,500,000원");
   });
   it("점검 문제 수는 정합성 점검 칸 머리와 같다(못 이은 키·계정 이름 엇갈림 포함)", () => {
     const r = { checks: [{ id: "a", status: "ok", title: "", detail: "" }], mismatches: [], flip: null, duplicates: 0, unreadable: [],
@@ -137,9 +134,6 @@ describe("현황 맨 위 숫자 줄", () => {
     const extra = { ...s, source: "그밖에_올린_자료", label: "그 밖" };
     const f = homeFigures([s, extra], null, null);
     expect(renderSources([s, extra])).toContain(`${f.have} / ${f.total}`);
-  });
-  it("점검할 자료가 없으면 —", () => {
-    expect(renderHomeFigures(homeFigures([], null, null))).toContain("점검할 자료 없음");
   });
 });
 

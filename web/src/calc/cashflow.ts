@@ -1,14 +1,13 @@
 // 자금: 시작 잔액, 4주(날짜별)·6개월(달별) 전망, 차입금 만기·세금 납부 대조.
 // 원칙(사용자 결정 2026-11-30): 4주 전망의 나갈 돈은 자금계획만. 지급 요청은 본인이 체크한 것만 더한다.
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
-import { parseAmount, parseLooseAmount, readPair } from "./money";
+import { parseAmount, readPair } from "./money";
 import { groupOf, inGroup, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
-import { accountBalances, type OpeningEntry } from "./ledger";
+import type { OpeningEntry } from "./ledger";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween } from "./util";
 import { linkPlanToJournal, planTaxKind, tradeKey, voucherKey } from "./keys";
 import { nextBizDay } from "../worklog/bizday";
-import { payProject } from "./payments";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
@@ -119,33 +118,6 @@ export function parsePlan(rows: RawRow[], planMonth?: string): { items: PlanItem
     });
   });
   return { items, unreadable };
-}
-
-/**
- * 인트라넷 지급 요청 중 본인이 체크한 번호만 나갈 돈으로. 예정일(지급예정일 또는 지급요청일)이 없으면
- * 장부일 다음 날로 잡고 dateAssumed. 체크했는데 목록에 없는 번호는 missing, 금액을 못 읽으면 unreadable.
- */
-export function checkedPayments(rows: RawRow[], checkedIds: string[], asOf: string, projects: { code: string; proNum: string }[] = []): { events: CashEvent[]; missing: string[]; unreadable: Unreadable[] } {
-  const want = new Set(checkedIds.map(String));
-  const found = new Set<string>();
-  const events: CashEvent[] = [];
-  const unreadable: Unreadable[] = [];
-  for (const r of rows) {
-    const no = str(r.번호);
-    if (!want.has(no) || found.has(no)) continue;
-    found.add(no);
-    const amount = parseLooseAmount(r.금액);
-    if (amount === null) { unreadable.push({ row: r, reason: `금액을 읽을 수 없음: ${str(r.금액)}` }); continue; }
-    const raw = str(r.지급예정일) || str(r.지급요청일);
-    const date = normDate(raw);
-    if (raw && !date) { unreadable.push({ row: r, reason: `예정일을 읽을 수 없음: ${raw}` }); continue; }
-    const pp = payProject(r, projects);
-    const tag = pp.conflict ? "[프로젝트 확인 필요]" : pp.code ? `[${pp.code}]` : "";
-    const ev: CashEvent = { id: `pay:${no}`, date: date ?? addDays(asOf, 1), direction: "out", amount, source: "payment", label: [tag, str(r.파트너)].filter(Boolean).join(" ") };
-    if (!date) ev.dateAssumed = true;
-    events.push(ev);
-  }
-  return { events, missing: [...want].filter((id) => !found.has(id)), unreadable };
 }
 
 // ── 날짜별로 더하기 ───────────────────────────────────────

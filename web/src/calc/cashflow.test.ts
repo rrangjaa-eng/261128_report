@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parsePlan, startingCash, checkedPayments, forecastWeeks, loanMaturities, taxPayments, forecastMonths } from "./cashflow";
+import { parsePlan, startingCash, forecastWeeks, loanMaturities, taxPayments, forecastMonths } from "./cashflow";
 import { line } from "./testdata";
 
 // 모든 금액은 손으로 만든 것. 정답은 아래 주석의 손계산.
@@ -71,28 +71,10 @@ describe("parsePlan", () => {
   });
 });
 
-const payments = [
-  { 번호: "7", 행사명: "[P1]행사", 파트너: "가", 금액: "500,000원", 지급예정일: "2026-12-10" },
-  { 번호: "8", 행사명: "[P1]행사", 파트너: "다", 금액: "9", 지급예정일: "2026-12-01" },
-  { 번호: "9", 행사명: "[P2]행사", 파트너: "라", 금액: "300", 지급예정일: "" },
-];
-
-describe("checkedPayments", () => {
-  it("본인이 체크한 id 만, 없는 id 는 missing", () => {
-    const r = checkedPayments(payments, ["7", "99"], "20261115");
-    expect(r.events).toEqual([expect.objectContaining({ id: "pay:7", date: "20261210", direction: "out", amount: 500_000, source: "payment" })]);
-    expect(r.missing).toEqual(["99"]);
-  });
-  it("예정일이 없으면 장부일 다음 날로 잡고 dateAssumed 표시", () => {
-    const r = checkedPayments(payments, ["9"], "20261115");
-    expect(r.events[0]).toMatchObject({ date: "20261116", amount: 300, dateAssumed: true });
-  });
-});
-
 describe("forecastWeeks (4주)", () => {
   const start = startingCash(trial, "20261031", lines, "20261115");
   const plan = parsePlan(planRows, "202612").items;
-  const extra = checkedPayments(payments, ["7"], "20261115").events;
+  const extra = [{ id: "pay:7", date: "20261210", direction: "out" as const, amount: 500_000, source: "payment" as const, label: "가" }];   // 체크한 지급 요청 한 건
   const f = forecastWeeks({ start, plan, extra });
   // 손계산: 5,300,000 → 11/20 −2,000,000 = 3,300,000 → 12/01 +1,000,000 = 4,300,000
   //        → 12/05 −4,000,000 = 300,000 → 12/10 −500,000(체크한 지급 요청) = −200,000
@@ -350,11 +332,6 @@ describe("리뷰 반영", () => {
     expect(r.matches[0]!.status).toBe("added");
     expect(r.events.length).toBe(1);
   });
-  it("체크한 요청의 예정일이 적혀 있는데 못 읽으면 날짜를 지어내지 않고 unreadable", () => {
-    const r = checkedPayments([{ 번호: "17", 금액: "5", 지급예정일: "2026-12-32" }], ["17"], "20261115");
-    expect(r.events).toEqual([]);
-    expect(r.unreadable.length).toBe(1);
-  });
 });
 
 describe("예상(남은 예산) 지급은 잔액에 섞지 않고 따로", () => {
@@ -388,10 +365,3 @@ describe("차입금 만기 ↔ 자금계획 상환은 거래처코드로(앞 0 �
   });
 });
 
-describe("checkedPayments: 프로젝트는 pro_num 먼저", () => {
-  it("pro_num 프로젝트 코드로 이름표, 행사명과 다르면 '프로젝트 확인 필요'", () => {
-    const ps = [{ code: "P7", proNum: "107" }];
-    const r = checkedPayments([{ 번호: "1", pro_num: "107", 행사명: "", 파트너: "가", 금액: "5", 지급예정일: "2026-12-01" }, { 번호: "2", pro_num: "107", 행사명: "[P8]b", 파트너: "나", 금액: "6", 지급예정일: "2026-12-01" }], ["1", "2"], "20261130", ps);
-    expect(r.events.map((e) => e.label)).toEqual(["[P7] 가", "[프로젝트 확인 필요] 나"]);
-  });
-});

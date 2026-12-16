@@ -121,29 +121,6 @@ export interface LateTrade {
   amount: number; oldestAge: number;
 }
 
-/**
- * 지금 남은 채권의 경과일이 그 거래처 자신의 평균 회수일(올해 다 받은 기록 2건 이상, 아니면 60일)을 넘긴 거래처.
- * 이미 있는 것: advice.ts 「aging」은 모든 거래처에 60일 고정, inflow.ts stale 은 자금계획에 없는 미수만 그 거래처 최대·평균 중 큰 날을 넘길 때(평균 자체는 아님).
- * 그래서 「자기 평균 초과」는 이 함수만 한다. 기록은 from(YYYYMMDD) 이후 다 받은 건.
- */
-export function lateTrades(trades: TradeReceivable[], from: string): LateTrade[] {
-  const out: LateTrade[] = [];
-  for (const t of trades) {
-    if (!hasCode(t.tradeCode)) continue;
-    const xs = t.settled.filter((s) => s.paidOn >= from && s.amount > 0);
-    const own = xs.length >= MIN_RECORDS ? wavg(xs) : null;
-    const limit = own ?? NORMAL_DAYS;
-    const items = t.open.filter((o) => o.date && o.ageDays !== null && o.ageDays > limit && o.amount > EPS).map((o) => ({ date: o.date!, amount: o.amount, ageDays: o.ageDays! }));
-    if (!items.length) continue;
-    out.push({
-      tradeCode: t.tradeCode, tradeName: t.tradeName, limit,
-      basis: own !== null ? `이 거래처 올해 평균 회수일 ${own}일(다 받은 ${xs.length}건)` : `다 받은 기록이 ${MIN_RECORDS}건 미만이라 ${NORMAL_DAYS}일 가정`,
-      items, amount: items.reduce((s, x) => s + x.amount, 0), oldestAge: Math.max(...items.map((x) => x.ageDays)),
-    });
-  }
-  return out.sort((a, b) => b.oldestAge - a.oldestAge || b.amount - a.amount);
-}
-
 const days = (n: number | null) => (n === null ? "–" : `${n}일`);
 const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 
@@ -159,10 +136,3 @@ export function scorecardHtml(c: Scorecard): string {
     + `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(c.how)}</p></details>`;
 }
 
-/** 자기 평균을 넘긴 거래처 목록 HTML. */
-export function lateTradesHtml(xs: LateTrade[]): string {
-  if (!xs.length) return `<p class="meta">남은 매출채권 중 그 거래처 평균 회수일을 넘긴 것이 없습니다.</p>`;
-  return `<table><thead><tr><th>거래처</th><th>기준</th><th>넘긴 금액</th><th>가장 오래된 것</th></tr></thead><tbody>`
-    + xs.map((x) => `<tr><td>${esc(x.tradeName || x.tradeCode)}</td><td>${esc(x.basis)}</td><td class="n">${won(x.amount)}</td><td class="n">${x.oldestAge}일</td></tr>`).join("")
-    + `</tbody></table><details class="how"><summary>계산 방법</summary><p class="meta">남은 매출의 매출일부터 기준일까지 경과일이 기준 일수를 넘긴 것을 거래처별로 모음. 기준 일수 = 그 거래처 올해 다 받은 건의 금액 가중 평균 회수일(2건 이상), 없으면 ${NORMAL_DAYS}일.</p></details>`;
-}
