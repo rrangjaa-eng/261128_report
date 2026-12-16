@@ -6,6 +6,7 @@
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plSection } from "../calc/accounts";
 import { normalizeJournal } from "../calc/journal";
+import { withoutClosingTransfer } from "../calc/statement";
 import type { LedgerEdit } from "./model";
 
 export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
@@ -26,6 +27,11 @@ export interface Ledger { vouchers: LedgerVoucher[]; noInsert: number; excluded:
 /** 영업외 수익 한 줄(분개장, 중복 뺀 줄). 부서는 부서 코드로만 묶는다. date YYYY-MM-DD, amount = 대변 − 차변. */
 export interface NonOpLine { date: string; deptCode: string; deptName: string; account: string; accountName: string; amount: number }
 /** 예전 프로그램(사용자 2026-11-03·12-01): 경영관리 등 매출 없는 부서로 잡힌 영업외 수익(정부지원금·이자 등)은 그 부서 성과. */
+/** 올해·작년 분개장 원문 → 영업외 수익 줄. 1월에 여는 작년 업무 보고도 작년 장부로 센다(코덱스 검토 업무일지 M03).
+ *  작년 12/31 결산 마감 대체 전표(손익 → 400)는 영업외 수익을 0으로 지우므로 뺀다. */
+export function nonOpOfBooks(cur: RawRow[], prev: RawRow[] | null | undefined): NonOpLine[] {
+  return nonOpFrom(withoutClosingTransfer(normalizeJournal([...cur, ...(prev ?? [])]).lines));
+}
 export function nonOpFrom(lines: JournalLine[]): NonOpLine[] {
   return lines.filter((l) => plSection(l.account) === "영업외수익").map((l) => ({
     date: `${l.date.slice(0, 4)}-${l.date.slice(4, 6)}-${l.date.slice(6, 8)}`, deptCode: l.deptCode ?? "", deptName: l.deptCode ? l.deptName || l.deptCode : "부서 없음",

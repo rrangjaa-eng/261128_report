@@ -35,7 +35,7 @@ import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
-import { ledgerEditsOf, ledgerFrom, nonOpFrom, setLedger } from "./worklog/ledger";
+import { ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
 import { normalizeJournal, type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
@@ -412,9 +412,11 @@ const recalc = makeRecalc([
   { name: "업무일지", run: ({ all, fixes }) => {
     try {
       const inp = inputsFromCaptures(all, fixes), at = journalWithExcel(all.wehago_journal, all.upload_journal).at;   // 엑셀로 바꾼 달이 있으면 그 파일 시각
-      const lg = inp.journalRows.length ? ledgerFrom([...inp.journalRows, ...(inp.prevJournalRows ?? [])], at) : null;
-      // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해 분개장만(중복 뺀 줄).
-      if (lg) lg.nonOp = nonOpFrom(normalizeJournal(inp.journalRows).lines);
+      // 올해 장부가 아직 비어 있는 1월 초에도 작년 장부로 업무 보고를 낸다(코덱스 검토 화면 틀 M03).
+      const books = [...inp.journalRows, ...(inp.prevJournalRows ?? [])];
+      const lg = books.length ? ledgerFrom(books, at) : null;
+      // 영업외 수익(부서 코드별): 업무 실적 및 성과 보고에 경영관리 성과로(사용자 2026-12-01). 올해·작년 분개장(중복 뺀 줄, 보고 기간으로 거름).
+      if (lg) lg.nonOp = nonOpOfBooks(inp.journalRows, inp.prevJournalRows);
       setLedger(lg);
       const pat = Object.values(all.intranet_payments?.parts ?? {}).map((p) => p.at).sort().pop() ?? null;
       const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;

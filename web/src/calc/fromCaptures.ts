@@ -1,5 +1,6 @@
 // 모은 자료(확장 getAll + 올린 자료) → 점검에 쓸 원문 줄. 계산은 하지 않고 고르기만 한다.
 // 자료 이름·조각 열쇠·info 는 확장 0.4.0(extension/src/lib.js captureKey, auto-lib.js screenInfo)을 따른다.
+import { seoulDayOf } from "./util";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import type { RawRow } from "./journal";
@@ -193,7 +194,7 @@ function fixedAssetsOf(es: [string, Part][]): CheckInputs["fixedAssets"] {
   const last = latest(es);
   if (!last) return null;
   const p = last[1];
-  const y = Number(String(p.info?.기준연도 ?? p.at).slice(0, 4));
+  const y = Number(String(p.info?.기준연도 ?? seoulDayOf(String(p.at ?? ""))).slice(0, 4));
   return { rows: p.rows, year: Number.isInteger(y) && y > 2000 ? y : null };
 }
 

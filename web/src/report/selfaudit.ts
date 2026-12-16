@@ -35,7 +35,7 @@ export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" |
   return Object.keys(m.evidence).filter((k) => !(proj.has(k) || prev.has(k) || ar.has(k) || /^(in|out)-/.test(k)));
 }
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
-export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown; closingAnswers?: unknown; pagesOut?: Record<string, string> } = {}): AuditRow[] | null {
+export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; targetsByYear?: Record<string, Record<string, number>>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown; closingAnswers?: unknown; pagesOut?: Record<string, string> } = {}): AuditRow[] | null {
 const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState), manualOut = readManualOut(opts.manualOut);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
@@ -57,8 +57,10 @@ const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap(
 const outlook = closingM.outlook;
 const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook });
   if (!own) return null;
-const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook, focus: "month" })!;
-const m = own.model, mm = mon.model;
+// 월간(지난달) 보고는 사이트처럼 그 달의 해 팀 목표로. 1월에 작년 분개장이 없으면 null(자료 없음) → 월간 점검은 '확인 못 함' 한 줄.
+const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook, focus: "month", ...(opts.targetsByYear ? { targetsByYear: opts.targetsByYear } : {}) });
+const m = own.model, mm = mon?.model ?? null;
+if (!mm) ok("대표 월간", "작년 분개장(지난달 자료)", null, "작년 분개장이 없어 월간 보고를 만들지 못함");
 const inp = inputsFromCaptures(all, fixes);
 const integ = runIntegrity(inp, T);
 const closing = closingM;
@@ -173,7 +175,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   ok("대표 연간 / 내년 상반기", "기간 경계: 자금계획을 안 받은 달은 '다 안 들어옴'으로 표시", outside.length === 0, `받은 자금계획 ${planMonths[0]}~${planMonths.at(-1)}, 표시 없이 나온 달 ${outside.map((f) => f.month).join(",") || "없음"}`);
   void last6;
 }
-{
+if (mm) {
   const t = "대표 월간 / 전월 들고 남";
   const lm = mm.lastMonth;
   ok(t, "들어온 합 = 항목 합", eq(lm.inTotal, S(lm.inItems.map((x) => x.amount))), `${fmt(lm.inTotal)}`);
@@ -320,9 +322,9 @@ const pages: Record<string, string> = {};
 const tryR = (k: string, f: () => string) => { try { pages[k] = f(); } catch (e) { pages[k] = "THROW " + String((e as Error).message); } };
 for (const part of ["cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part));
 tryR("대표 주간", () => (renderCeoWeek as any)(m, st));
-tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
+if (mm) tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
 tryR("대표 연간", () => (renderCeoYear as any)(m, st));
-for (const tm of mm.teams) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
+for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
 for (const part of ["tax", "credits", "credit", "budget"]) tryR("결산-" + part, () => (renderClosing as any)(closing, part));
 tryR("자료 점검", () => renderIntegrity(integ));
 if (opts.pagesOut) Object.assign(opts.pagesOut, pages);
@@ -344,11 +346,13 @@ for (const [k, h] of Object.entries(pages)) {
   const text = (k: string) => (pages[k] ?? "").replace(/<[^>]+>/g, " ");
   const opTB = revTB - cogsTB - sgaTB;
   ok("대표 연간 / 이익", "올해 누계 매출·이익 = 시산표(억·만 원 표기)", text("대표 연간").includes(eok(opTB)) && text("대표 연간").includes(eok(revTB)), `${eok(revTB)} / ${eok(opTB)}`);
+  if (mm) {
   const ym = mm.monthSales.month.replace("-", ""), end = `${ym}${new Date(+ym.slice(0, 4), +ym.slice(4), 0).getDate()}`;
   const st = statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, normalizeJournal(inp.journalRows).lines, end < T ? end : T);
   const sec = (x: string) => S((st ?? []).filter((r) => r.section === x).map((r) => r.amount));
   const rev = sec("매출"), op = rev - sec("원가") - sec("판관비");
   ok("대표 월간 / 이익", "그 달 말까지 누계 매출·이익 = 시산표에서 그 뒤 전표를 제외한 값(억·만 원 표기)", st ? text("대표 월간").includes(eok(op)) && text("대표 월간").includes(eok(rev)) : null, st ? `${eok(rev)} / ${eok(op)}` : "시산표 없음");
+  }
 }
 // ════ 결산 ════
 {
@@ -383,7 +387,7 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   const ctx = (ceo: ReturnType<typeof collectFigures>["figs"]) => ({ ceo, edits: [], missing: own.missing });
   const screens: [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }][] = [
     ["주간", () => renderCeoWeek(m, st), (c) => renderMgmtWeek(m, st, c)],
-    ["월간", () => renderCeoMonth(mm, st), (c) => renderMgmtMonth(mm, c)],
+    ...(mm ? [["월간", () => renderCeoMonth(mm, st), (c: ReturnType<typeof ctx>) => renderMgmtMonth(mm, c)] as [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }]] : []),
     ["연간", () => renderCeoYear(m, st), (c) => renderMgmtYear(m, c)],
     ...m.teams.map((t) => [`팀장 ${t.name}`, () => renderTeam(m, t.id), (c: ReturnType<typeof ctx>) => renderMgmtTeam(m, t.id, c)] as [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }]),
   ];

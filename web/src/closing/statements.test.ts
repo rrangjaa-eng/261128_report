@@ -44,4 +44,13 @@ describe("손익·재무상태 어림", () => {
     const t = statementsFrom(opening, [line("20260105", "9", "00100", 1, 0)], "20260131");
     expect(t.unknownAccounts).toEqual(["00100"]);
   });
+  // 결산분개(차 법인세비용 / 대 선납세금·미지급세금)로 136이 0이 되어도 선납액은 결산분개 전 잔액(코덱스 검토 결산 H03).
+  it.each([2027, 2029])("결산분개 뒤에도 선납세금은 결산분개 전 잔액(%i년)", (y) => {
+    const ls = [
+      line(`${y}0831`, "1", "13600", 100, 0), line(`${y}0831`, "1", "10300", 0, 100),
+      line(`${y}1231`, "9", "99800", 300, 0), line(`${y}1231`, "9", "13600", 0, 100), line(`${y}1231`, "9", "26100", 0, 200),
+    ];
+    expect(statementsFrom([], ls, `${y}1231`).prepaidTax).toBe(100);
+    expect(statementsFrom([], ls, `${y}0930`).prepaidTax).toBe(100);
+  });
 });

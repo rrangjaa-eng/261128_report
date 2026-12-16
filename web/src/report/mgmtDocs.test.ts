@@ -52,6 +52,19 @@ describe("경영관리 보고", () => {
     const r = reconcile([{ ref: "pay", value: 100 }, { ref: "ar", value: 5 }, { ref: "sales", value: 7 }], [{ ref: "pay", value: 100.2 }, { ref: "ar", value: 6 }]);
     expect(r.map((x) => [x.ref, x.ok, x.mgmt])).toEqual([["pay", true, 100.2], ["ar", false, 6], ["sales", false, null]]);
   });
+  it("reconcile: 대표 보고에 값이 하나뿐인 항목을 경영관리 보고가 다른 값으로도 보이면 어긋남", () => {
+    const r = reconcile([{ ref: "profit-ytd", value: 100 }], [{ ref: "profit-ytd", value: 100 }, { ref: "profit-ytd", value: 90 }]);
+    expect(r.map((x) => [x.ref, x.ok])).toEqual([["profit-ytd", false]]);
+  });
+  it("연간: 감가상각비가 있어도 월별 손익의 이익을 두 번 빼지 않는다(달별 비용에 감가상각이 들어 있음)", () => {
+    const rows = (caps as any).wehago_journal.parts.a.rows;
+    const dep = { ...caps, wehago_journal: { label: "분개장", parts: { a: { at, rows: [...rows,
+      j("20261125", "3", "5", "81800", "감가상각비", 50, 0), j("20261125", "3", "6", "20900", "감가상각누계액", 0, 50)] } } } } as unknown as Captures;
+    const m = withHistory(buildOwn(dep, "20261130", { minCash: null })!.model, hist);
+    const ceo = collectFigures(() => renderCeoYear(m, st)).figs;
+    const d = renderMgmtYear(m, { ceo, edits: [], missing: [] });
+    expect(d.rec.filter((x) => !x.ok)).toEqual([]);
+  });
   it("네 보고 모두 대표 보고 숫자가 근거 합계와 어긋나지 않는다", () => {
     const { out } = both({});
     for (const [k, d] of Object.entries(out)) {

@@ -26,7 +26,10 @@ export function reconcile(ceo: Figure[], mg: Figure[]): Recon[] {
     seen.add(k);
     const same = mg.filter((g) => g.ref === f.ref);
     const hit = same.find((g) => Math.abs(g.value - f.value) < 0.5);
-    out.push({ ref: f.ref, label: refLabel(f.ref), ceo: f.value, mgmt: hit ? hit.value : same[0]?.value ?? null, ok: !!hit });
+    // 대표 보고에 이 항목 값이 하나뿐이면, 경영관리 보고의 같은 항목은 모두 그 값이어야 한다(한 곳만 맞고 다른 곳이 틀린 것을 잡음).
+    const single = ceo.every((c) => c.ref !== f.ref || Math.abs(c.value - f.value) < 0.5);
+    const odd = single ? same.find((g) => Math.abs(g.value - f.value) >= 0.5) : undefined;
+    out.push({ ref: f.ref, label: refLabel(f.ref), ceo: f.value, mgmt: odd ? odd.value : hit ? hit.value : same[0]?.value ?? null, ok: !!hit && !odd });
   }
   return out;
 }
@@ -320,11 +323,12 @@ function teamBasis(m: ReportModel, idx: number, withMonth: boolean, only?: strin
 
 function yearPL(m: ReportModel): string {
   const p = m.profit;
+  // 달별 비용(plMonths.cost)은 원가 + 판관비로 감가상각비가 이미 들어 있다(장부 값 그대로). 이익에서 따로 다시 빼지 않는다.
   const rows = m.plMonths.map((x) => `<tr><td>${month(x.month)}</td>${n(w(x.revenue))}${n(w(x.cost))}${n(w(x.revenue - x.cost))}</tr>`);
   const rev = m.plMonths.reduce((s, x) => s + x.revenue, 0), cost = m.plMonths.reduce((s, x) => s + x.cost, 0);
-  return sub(0, "월별 손익", g(["달", "매출|n", "비용(감가상각 빼고)|n", "감가상각 전 이익|n"], rows,
-    `<tr><th>합계</th>${n(w(rev))}${n(w(cost))}${n(w(rev - cost))}</tr><tr><th>감가상각비(올해)</th>${n("")}${n(w(p.ytd.depreciation))}${n("")}</tr><tr><th>이익</th>${n("")}${n("")}${n(fig("profit-ytd", rev - cost - p.ytd.depreciation))}</tr>`) +
-    remark("분개장 달별 매출·원가·판관비. 이익 = 매출 합 − 비용 합 − 감가상각비."));
+  return sub(0, "월별 손익", g(["달", "매출|n", "비용(원가 + 판관비)|n", "이익|n"], rows,
+    `<tr><th>합계</th>${n(w(rev))}${n(w(cost))}${n(fig("profit-ytd", rev - cost))}</tr><tr><th>그중 감가상각비(올해)</th>${n("")}${n(w(p.ytd.depreciation))}${n("")}</tr>`) +
+    remark("분개장 달별 매출·원가·판관비(감가상각비 포함). 이익 = 매출 합 − 비용 합."));
 }
 
 function yearPast(m: ReportModel): string {
@@ -437,7 +441,7 @@ export function renderMgmtWeek(m: ReportModel, st: ViewState, ctx: MgmtCtx): Mgm
 }
 
 export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
-  const lm = m.lastMonth, y = m.asOf.slice(0, 4);
+  const lm = m.lastMonth, y = lm.month.slice(0, 4);   // 보고 달의 해(1월에 여는 12월 보고, 코덱스 검토 보고 M03)
   return finish("month", m, ctx, { kind: "경영-월간", title: `${y}년 ${month(lm.month)} 경영관리 보고(대표 보고 근거)`, period: `${dot(`${lm.month}-01`)} ~ ${dot(monthLast(lm.month) < m.asOf ? monthLast(lm.month) : m.asOf)}`,
     body: () => item(1, "자금", monthInOut(m) + (m.past ? sub(3, "앞으로 3개월(자금계획 건별)", `<p class="plain">${PAST_NOTE}</p>`) : monthsBasis(m, planWindow(m), "앞으로 3개월(자금계획 건별)", 3, true))) +
       item(2, "이익", profitBasis(m, 0, true) + salesBasis(m, 1) + teamBasis(m, 2, true)) +

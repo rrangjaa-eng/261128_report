@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, closeYearMismatch, CARD_SCREEN, cardDiagParts, cardRunPlan, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, CARD_SCREEN, cardDiagParts, cardRunPlan, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -318,7 +318,7 @@ export function makeCollector({ replaceSources: save }) {
         if (year === now.getFullYear()) throw new Error(msg);
         // 예전 작년 조각은 그 해가 끝난 뒤 받았고(연말 전 처분 전 자료가 아님) 해 확인을 통과한 것만 남긴다.
         const prev = old[`year=${year}`];
-        const keep = prev && String(prev.info?.받은시각 || prev.at || "").slice(0, 4) > String(year) && !closeYearMismatch(year, prev.rows || []) ? prev : null;
+        const keep = prev && seoulYearOf(prev.info?.받은시각 || prev.at) > String(year) && !closeYearMismatch(year, prev.rows || []) ? prev : null;
         if (keep) parts[`year=${year}`] = { at: keep.at, rows: keep.rows || [], info: keep.info };
         bits.push(`${year}년 못 받음(${msg})${keep ? " · 예전 것 그대로" : ""}`);
       };

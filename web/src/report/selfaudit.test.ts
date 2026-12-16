@@ -34,6 +34,13 @@ describe("표 × 규칙 전수 점검", () => {
     const fails = r.filter((x) => x.status === "실패" && !/점검 \//.test(x.table));
     expect(fails).toEqual([]);
   });
+  it.each([2027, 2029])("%i년 1월에 작년 분개장이 없어도 멈추지 않고, 월간 점검은 '확인 못 함' 한 줄", (y) => {
+    const moved = JSON.parse(JSON.stringify(caps).replace(/2026-11/g, `${y}-01`).replace(/202611/g, `${y}01`).replace(/2026-12/g, `${y}-02`).replace(/202612/g, `${y}02`)) as Captures;
+    const r = auditAll(moved, `${y}0130`)!;
+    expect(r).not.toBeNull();
+    expect(r.find((x) => x.table === "대표 월간" && x.rule.includes("작년 분개장"))).toMatchObject({ status: "확인 못 함" });
+    expect(r.filter((x) => /^대표 월간 \/ (전월|이익)/.test(x.table))).toEqual([]);
+  });
   it("자료가 없으면 null", () => {
     expect(auditAll({} as Captures, "20261130")).toBeNull();
   });

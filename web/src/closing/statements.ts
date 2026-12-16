@@ -17,7 +17,9 @@ export interface Statements {
   nonOpIn: number; nonOpOut: number; interest: number; pretax: number; taxBooked: number;
   currentAssets: number; nonCurrentAssets: number; totalAssets: number;
   currentLiab: number; nonCurrentLiab: number; totalLiab: number; equity: number;
-  receivables: number; allowance: number; borrowings: number; prepaidTax: number; officerLoan: number;
+  receivables: number; allowance: number; borrowings: number;
+  /** 선납세금(136) 잔액. 법인세 결산분개로 덜어낸 몫은 되돌려 센다(결산분개 전 잔액). */
+  prepaidTax: number; officerLoan: number;
   /** 계정코드 → { name, balance(정상 방향), group } (기준일 잔액). */
   balances: Map<string, { name: string; balance: number; group: Group }>;
   /** 올해 손익 계정 → 정상 방향 합. */
@@ -44,7 +46,11 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     add(o.account, o.name, openingToBalance(o.account, o.amount, o.name) ?? 0);
   }
   const plRaw = new Map<string, { name: string; dc: number }>();
+  // 법인세 결산분개(차 법인세비용 / 대 선납세금·미지급세금)가 든 전표: 그 전표의 선납세금 대변은 선납액에서 빼지 않는다(결산분개 전 잔액, 코덱스 검토 H03).
+  const taxVouchers = new Set(lines.filter((l) => l.date <= asOf && groupOf(l.account, l.accountName) === "법인세").map((l) => `${l.date}|${l.voucher}`));
+  let prepaidBack = 0;
   for (const l of lines) {
+    if (l.date <= asOf && codeIn(l.account, PREPAID_TAX) && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
     if (l.date > asOf) continue;
     const g = groupOf(l.account, l.accountName);
     if (!g) { unknown.add(l.account); continue; }
@@ -83,17 +89,10 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     pretax: operating + nonOpIn - nonOpOut, taxBooked: sumPl("법인세"),
     currentAssets, nonCurrentAssets, totalAssets, currentLiab, nonCurrentLiab, totalLiab,
     equity: totalAssets - totalLiab,
-    receivables: sumCodes(RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: sumCodes(PREPAID_TAX), officerLoan,
+    receivables: sumCodes(RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: sumCodes(PREPAID_TAX) + prepaidBack, officerLoan,
     balances, pl, unknownAccounts: [...unknown].sort(),
   };
 }
 
-/**
- * 마감 대체 전표(수익·비용을 손익 계정 400 으로 넘기는 전표)를 뺀 줄. 마감이 끝난 해의 분개장은 이 전표 때문에 손익 계정 합이 0 이 된다.
- * 전표(날짜 + 전표번호)에 손익 계정(코드 400…) 줄이 있으면 그 전표를 통째로 뺀다. 결산 때 넣는 다른 전표(감가상각비·원가 대체 등)는 그대로 둔다.
- */
-export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
-  const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
-  const closing = new Set(lines.filter((l) => l.account.startsWith("400")).map(key));
-  return closing.size ? lines.filter((l) => !closing.has(key(l))) : lines;
-}
+/** 마감 대체 전표 판별은 calc/statement.ts 한 곳(결산·보고·비용표가 같은 규칙). */
+export { withoutClosingTransfer } from "../calc/statement";

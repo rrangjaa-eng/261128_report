@@ -18,6 +18,7 @@ export function snapshot(backup: unknown, T: string): Snapshot | null {
     fixes: readFixes(b.checkFixes),
     minCash: typeof set.minCash === "number" ? set.minCash : null,
     targets: ((set.teamTargets as Record<string, Record<string, number>> | undefined) ?? {})[T.slice(0, 4)],
+    targetsByYear: (set.teamTargets as Record<string, Record<string, number>> | undefined) ?? {},
     loanDue: set.loanDue, loanState: set.loanDueState, manualOut: set.manualOut,
     closingAnswers: set["closing-answers"],
     pagesOut: pages,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prevYearPL, statementRows, trialTotals } from "./statement";
+import { prevYearPL, statementRows, trialTotals, withoutClosingTransfer } from "./statement";
 import type { JournalLine } from "./journal";
 
 const L = (date: string, voucher: string, account: string, debit: number, credit: number): JournalLine =>
@@ -59,5 +59,26 @@ describe("작년 손익(작년 분개장)", () => {
   });
   it("until 날까지만", () => {
     expect(prevYearPL(lines, "20251201")).toEqual({ revenue: 1000, cost: 700, nonOpIncome: 0, nonOpExpense: 0 });
+  });
+});
+
+describe("마감 대체 전표 판별(한 곳)", () => {
+  it("400 손익 계정 전표, 손익 계정과 자본 계정이 함께 있는 전표는 빼고, 자본금 납입·잉여금끼리 대체·감가상각 전표는 둔다", () => {
+    const ls = [
+      L("20251231", "1", "40100", 900, 0), L("20251231", "1", "40000", 0, 900),
+      L("20251231", "2", "40100", 100, 0), L("20251231", "2", "37700", 0, 100),
+      L("20251231", "3", "37700", 50, 0), L("20251231", "3", "37500", 0, 50),
+      L("20250105", "4", "10300", 1000, 0), L("20250105", "4", "33100", 0, 1000),
+      L("20251231", "5", "81800", 30, 0), L("20251231", "5", "20900", 0, 30),
+    ];
+    expect(withoutClosingTransfer(ls).map((l) => l.voucher)).toEqual(["3", "3", "4", "4", "5", "5"]);
+  });
+  it.each([2026, 2028, 2030])("%i: 현금·다른 자산 줄이 함께 있는 자본+손익 전표(투자증권 처분·증자 수수료)는 일반 거래라 남긴다", (y) => {
+    const ls = [
+      L(`${y}0615`, "7", "10300", 1200, 0), L(`${y}0615`, "7", "39400", 100, 0), L(`${y}0615`, "7", "17800", 0, 1000), L(`${y}0615`, "7", "90100", 0, 300),
+      L(`${y}0320`, "8", "10300", 990, 0), L(`${y}0320`, "8", "83100", 10, 0), L(`${y}0320`, "8", "33100", 0, 1000),
+      L(`${y}1231`, "9", "40100", 100, 0), L(`${y}1231`, "9", "37700", 0, 100),
+    ];
+    expect(withoutClosingTransfer(ls).map((l) => l.voucher)).toEqual(["7", "7", "7", "7", "8", "8", "8"]);
   });
 });

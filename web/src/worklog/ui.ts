@@ -1,5 +1,6 @@
 // 「업무일지」 메뉴: 기록 · 할 일 · 사안 · 업무 보고. 맨 위에 요약 숫자(서로 더하지 않음).
 // 흐름(사용자 요청): 짧게 기록 → 같은 사안에 이어서 기록 → 기간 고르면 초안 → 고치기 → 확정(사본으로만 다시 고침).
+import { seoulDayOf } from "../calc/util";
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
 import {
@@ -420,7 +421,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     if (!out.includes(cur)) out.push(cur);
     return out.sort().reverse().map((s) => {
       const rs = reportsOf(rKind, s), last = rs.at(-1), c = [...rs].reverse().find((x) => x.confirmed);
-      const st = !last ? "없음" : last.confirmed ? `확정 ${md(last.confirmed.at.slice(0, 10))}` : c ? `${last.version}판 초안` : "초안";
+      const st = !last ? "없음" : last.confirmed ? `확정 ${md(seoulDayOf(last.confirmed.at))}` : c ? `${last.version}판 초안` : "초안";
       return { value: s, label: `${periodLabel(rKind, s, periodOf(rKind, s).end)} · ${st}` };
     });
   }
@@ -429,7 +430,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const ch = periodChoices(t), nextStart = addDays(end, 1);
     const seg = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${(["week", "month", "year"] as const).map((k) => `<a href="#log/report" data-rk="${k}" aria-pressed="${k === rKind}">${KIND_LABEL[k]}</a>`).join("")}</div>`;
     const step = `<div class="rv-step"><button type="button" class="rv-btn" data-rmove="-1" aria-label="이전 기간">◀<span class="t"> 이전</span></button><label class="rv-per"><select id="wl-rper" aria-label="보고 기간">${ch.map((x) => opt(x.value, x.label, x.value === start)).join("")}</select></label><button type="button" class="rv-btn" data-rmove="1" aria-label="다음 기간"${nextStart > t ? " disabled" : ""}><span class="t">다음 </span>▶</button></div>`;
-    const ver = rs.length > 1 ? `<label class="rv-ver">판 <select id="wl-rver" aria-label="판">${[...rs].reverse().map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(x.confirmed.at.slice(0, 10))}` : "초안"}`, x.id === r?.id)).join("")}</select></label>` : "";
+    const ver = rs.length > 1 ? `<label class="rv-ver">판 <select id="wl-rver" aria-label="판">${[...rs].reverse().map((x) => opt(x.id, `${x.version}판 ${x.confirmed ? `확정 ${md(seoulDayOf(x.confirmed.at))}` : "초안"}`, x.id === r?.id)).join("")}</select></label>` : "";
     const close = rKind === "month" ? `<form class="rv-close" id="wl-close-form"><label>${+start.slice(5, 7)}월 결산 소요일 <input name="closeDays" type="number" min="0" step="1" inputmode="numeric" value="${wl.months?.[start.slice(0, 7)]?.closeDays ?? ""}" aria-label="월 결산 소요일">일</label><button type="submit" class="rv-btn">저장</button></form>` : "";
     const head = `<div class="rv-ctl no-print">${seg}${step}${ver}${close}</div>`;
     const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><span class="sp"></span>${btns}</div></div>`;
@@ -444,8 +445,8 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const name = rs.length > 1 ? `${r.version}판 ` : "";
     const stale = !conf && isStale(r, wl);
     const state = conf
-      ? `<b>${name}확정본</b> · ${md(r.confirmed!.at.slice(0, 10))} 확정${after ? ` · <span class="bad">확정 뒤 더하거나 고친 일지 ${after}건</span>(사본에 반영)` : ""}${lgMoved.length ? ` · <span class="bad">확정 뒤 장부 바뀜 ${lgMoved.length}건</span>` : ""} · 수정하려면 사본을 만드세요`
-      : stale ? `<b>${name}초안</b> · <span class="bad">초안 뒤 일지가 바뀜 → 다시 만들기</span>` : `<b>${name}초안</b> · 일지 ${nf(inPeriod)}건에서 · ${md(r.generatedAt.slice(0, 10))} 기준`;
+      ? `<b>${name}확정본</b> · ${md(seoulDayOf(r.confirmed!.at))} 확정${after ? ` · <span class="bad">확정 뒤 더하거나 고친 일지 ${after}건</span>(사본에 반영)` : ""}${lgMoved.length ? ` · <span class="bad">확정 뒤 장부 바뀜 ${lgMoved.length}건</span>` : ""} · 수정하려면 사본을 만드세요`
+      : stale ? `<b>${name}초안</b> · <span class="bad">초안 뒤 일지가 바뀜 → 다시 만들기</span>` : `<b>${name}초안</b> · 일지 ${nf(inPeriod)}건에서 · ${md(seoulDayOf(r.generatedAt))} 기준`;
     const btns = conf
       ? `<button type="button" class="rv-btn ink" data-ract="copy">사본 만들기</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`
       : `<button type="button" class="rv-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "수정 끝" : "행 수정"}</button><button type="button" class="rv-btn${stale ? " ink" : ""}" data-ract="regen">다시 만들기</button><button type="button" class="rv-btn ink" data-ract="confirm">확정</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`;

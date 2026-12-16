@@ -13,7 +13,7 @@ import { statementsFrom, withoutClosingTransfer } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { corpTaxSchedule, corpTaxPaid } from "./schedule";
+import { corpTaxSchedule, corpTaxPaid, type TaxDue } from "./schedule";
 import { priorYearCaptures, priorTaxPaid, PRIOR_UNTIL_MONTH } from "./prioryear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
@@ -97,7 +97,10 @@ const SME_CEILING = 1500e8;
  * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
  * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
  */
-export const isYearly = (k: string) => /^(pr_|cu_|ca_)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Youth|YouthPrev)$/.test(k);
+export const isYearly = (k: string) => /^(pr_|cu_|ca_|cr_last)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Youth|YouthPrev)$/.test(k)
+  // 그해에 매인 답(코덱스 검토 결산 H10): 세무사 예상 순이익·주총일·배당 지급일·큰 지출·임원 보수 한도·인원·대손 선택·작년 같은 기간 매출.
+  || YEARLY_KEYS.has(k);
+const YEARLY_KEYS = new Set(["dv_netIncome", "dv_meet", "dv_pay", "dv_big", "dv_bigAmt", "dv_bigDate", "dv_payCap", "headcountNow", "headcountPrev", "badDebtBook", "prevRevenue"]);
 /** 해별 칸이 생기기 전(2026년)에 맨 위에 둔 해마다 다른 답은 2026년 것으로 본다. */
 const LEGACY_YEAR = 2026;
 type Stored = Record<string, unknown> & { byYear?: Record<string, Record<string, unknown>> };
@@ -106,7 +109,8 @@ const pick = (o: Record<string, unknown>, yearly: boolean) => Object.fromEntries
 /** 저장한 답 → 그해 계산에 쓸 답(공통 답 + 그해 답). */
 export function answersFor(stored: ClosingAnswers, year: number): ClosingAnswers {
   const s = stored as Stored;
-  const legacy = year === LEGACY_YEAR && s.byYear?.[String(LEGACY_YEAR)] === undefined ? pick(s, true) : {};
+  // 맨 위에 남은 해마다 다른 답은 2026년 것(뒤에 해별로 옮긴 열쇠도). 2026년 칸에 같은 열쇠가 있으면 그 칸이 이긴다.
+  const legacy = year === LEGACY_YEAR ? pick(s, true) : {};
   return { ...pick(s, false), ...legacy, ...(s.byYear?.[String(year)] ?? {}) } as ClosingAnswers;
 }
 
@@ -115,7 +119,7 @@ export function storeAnswers(stored: ClosingAnswers, flat: Record<string, unknow
   const s = stored as Stored;
   const byYear = { ...(s.byYear ?? {}) };
   const legacy = pick(s, true);
-  if (Object.keys(legacy).length && byYear[String(LEGACY_YEAR)] === undefined && year !== LEGACY_YEAR) byYear[String(LEGACY_YEAR)] = legacy;
+  if (Object.keys(legacy).length && year !== LEGACY_YEAR) byYear[String(LEGACY_YEAR)] = { ...legacy, ...(byYear[String(LEGACY_YEAR)] ?? {}) };
   byYear[String(year)] = pick(flat, true);
   return { ...pick(flat, false), byYear } as ClosingAnswers;
 }
@@ -152,10 +156,11 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
     if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
     return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
   });
-  return { ...own, schedule: [...due, ...own.schedule.filter((x) => !due.some((d) => d.id === x.id))] };
+  // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
+  return buildClosingYear(c, stored, today, ext, due);
 }
 
-function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
+function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
   const { forecastLow = null, ...rest } = ext;
   const key = JSON.stringify([stored, today, rest]) + ruleStateText() + creditLawText();   // 세법 기준 확인·조문 기록이 바뀌어도 다시
   let byKey = baseMemo.get(c);
@@ -163,7 +168,7 @@ function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ex
   let fin = byKey.get(key);
   // 답을 고칠 때마다 쌓이지 않게 가장 오래된 것부터 지운다.
   if (fin === undefined) { if (byKey.size >= 8) byKey.delete(byKey.keys().next().value!); fin = closingBase(c, stored, today, rest); byKey.set(key, fin); }
-  return fin ? fin(forecastLow) : null;
+  return fin ? fin(forecastLow, extraTaxes) : null;
 }
 
 function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt) {
@@ -334,7 +339,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve);
   const distributable = divLimit ?? 0;
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
-  const schedule = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines);
+  const schedule0 = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines);
   // 배당 판단의 차입금 만기: 신용평가와 같은 값(장부 잔액, 만기는 직접 넣은 날 → 차입금현황).
   const loans = credit.loans.filter((l) => l.due).map((l) => ({ name: l.name || "차입처", due: l.due!, amount: l.balance }));
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
@@ -372,8 +377,10 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const flows = flowSignals(lines, prev.lines ? withoutClosingTransfer(prev.lines) : null, yearBasis.date);
   const lawNeeds = RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year);
   const paidTax = corpTaxPaid(st.year, lines, prior), answered = answeredQuestions(answers);
-  return (low: ClosingExt["forecastLow"]) => {
+  return (low: ClosingExt["forecastLow"], extraTaxes: TaxDue[] = []) => {
     const minCash = ext.minCash ?? null;
+    // 1~5월: 작년 결산에서 온 작년 세금(extraTaxes)을 같은 id 의 올해 일정 대신 앞에 둔다. 납부 일정과 배당 판단이 같은 목록을 쓴다.
+    const schedule = extraTaxes.length ? [...extraTaxes, ...schedule0.filter((x) => !extraTaxes.some((d) => d.id === x.id))] : schedule0;
     const signals: Signal[] = [
       low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
         text: `6개월 자금 전망에서 예상 입출금까지 반영한 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }

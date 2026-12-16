@@ -135,6 +135,18 @@ describe("연말 어림은 끝난 달까지만(사용자 결정 2026-11-30)", ()
     const again = storeAnswers(saved, { ...answersFor(saved, 2026), carKind: "승용차 아님" }, 2026);
     expect(answersFor(again, 2027).carKind).toBe("승용차 아님");
   });
+  // 코덱스 검토 결산 H10: 배당 판단의 예상 순이익·주총일·지급일, 인원, 대손 선택, 작년 등급 등은 그해 답. 이미 2026년 칸(byYear)이 있어도 맨 위 옛 값은 2026년 것.
+  it.each([2027, 2028, 2030])("그해 답(dv_netIncome·dv_meet·headcount·badDebtBook·cr_last*)은 %i년에 섞이지 않는다", (y) => {
+    const old = { byYear: { "2026": { pr_total: 1 } }, dv_netIncome: 100, dv_meet: "2026-03-20", dv_pay: "2026-04-20", headcountNow: 9, headcountPrev: 8, badDebtBook: "쌓음", cr_lastGrade: "BB", dv_wage: "없음" } as never;
+    expect(answersFor(old, 2026)).toMatchObject({ dv_netIncome: 100, dv_meet: "2026-03-20", headcountNow: 9, badDebtBook: "쌓음", cr_lastGrade: "BB", pr_total: 1 });
+    const fresh = answersFor(old, y) as Record<string, unknown>;
+    for (const k of ["dv_netIncome", "dv_meet", "dv_pay", "headcountNow", "headcountPrev", "badDebtBook", "cr_lastGrade"]) expect(fresh[k]).toBeUndefined();
+    expect(fresh.dv_wage).toBe("없음");   // 계획 답은 공통
+    // 새 해에 저장해도 2026년 옛 값은 2026년 칸으로 옮겨 남는다.
+    const saved = storeAnswers(old, { ...fresh, dv_netIncome: 7 }, y);
+    expect(answersFor(saved, y)).toMatchObject({ dv_netIncome: 7 });
+    expect(answersFor(saved, 2026)).toMatchObject({ dv_netIncome: 100, headcountNow: 9, pr_total: 1 });
+  });
 });
 
 describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
