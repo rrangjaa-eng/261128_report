@@ -101,3 +101,18 @@ describe("지급 화면", () => {
     expect(checkInput("신한", "1", "", true)).toBe("");   // 예금주는 안 넣어도 됨
   });
 });
+
+describe("계좌 확인 필요 표시(2026-12-16)", () => {
+  const two = importBook(emptyAccounts(), readAccountBook("거래처코드,거래처,은행,계좌번호,예금주\n101,가상무대,신한,100-000-000001,\n202,가상새곳,신한,100-000-000001,"), "2026-12-10T00:00:00.000Z").file;
+  it("파일에 넣을 줄에 사유를 붙이고, 파일에서는 빼지 않음", () => {
+    const h = renderTransfer(base({ accounts: two, now: "2026-12-16T00:00:00.000Z" }));
+    expect(h).toContain("이체 파일 만들기 (2행)");
+    expect(h).toContain("확인 필요: 12.10 바뀐 계좌 · 다른 거래처와 같은 계좌: 가상새곳(202)");
+    expect(h).not.toContain("100000000001");
+  });
+  it("저장된 계좌 탭의 그 행에도 같은 표시, 30일 지나면 바뀐 계좌 표시는 사라짐", () => {
+    const h = renderTransfer(base({ accounts: two, now: "2027-02-01T00:00:00.000Z", tab: "saved" }));
+    expect(h).toContain("확인 필요: 다른 거래처와 같은 계좌: 가상무대(101)");
+    expect(h).not.toContain("바뀐 계좌");
+  });
+});
