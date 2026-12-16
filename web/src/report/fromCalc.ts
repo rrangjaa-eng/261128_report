@@ -4,6 +4,7 @@
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
 import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
 import { dupKey } from "../calc/dupvouchers";
@@ -1079,7 +1080,7 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
     if (!d) return [];
     const ps = o.projects.filter((p) => teamOf.get(p.code) === t.id);
     const rm = { revenue: ps.reduce((a, p) => a + p.revenue, 0), cost: ps.reduce((a, p) => a + p.cost, 0) };
-    const ytd = { revenue: d.revenue, gp: d.revenue - d.cost - (d.sgaProject ?? 0) };
+    const ytd = { revenue: d.revenue, gp: teamGross(d) };
     return [{ id: t.id, ...teamYearEnd(ytd, rm, { lowRevenue: o.low.revenue, newMid: o.newMid, grossMargin: o.grossMargin }) }];
   });
   return { ...o, teams };

@@ -5,6 +5,11 @@ const DAY = 86_400_000;
 const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
 const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
 
+/** 서울 날짜 "YYYY-MM-DD"(시각·ISO 글·Date). 서울 날짜는 모든 화면이 이것만 쓴다. */
+export const seoulIso = (t: number | string | Date) => new Date((typeof t === "number" ? t : new Date(t).getTime()) + 9 * 3_600_000).toISOString().slice(0, 10);
+/** 서울 날짜 "YYYYMMDD". */
+export const seoulYmd = (t: number | string | Date) => seoulIso(t).replace(/-/g, "");
+
 export const addDays = (d: string, n: number) => ymd(utc(d) + n * DAY);
 export const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)) / DAY);
 export const monthOf = (d: string) => d.slice(0, 6);

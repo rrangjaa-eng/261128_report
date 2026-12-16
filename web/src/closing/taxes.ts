@@ -10,7 +10,7 @@ import { normalizeJournal, type JournalLine } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { openingByTrade } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
-import { parsePlan, taxPayments, type TaxItem } from "../calc/cashflow";
+import { parsePlan, taxPayments, vatNet, vatDue, type TaxItem } from "../calc/cashflow";
 import { groupOf, inGroup } from "../calc/accounts";
 import { parseAmount } from "../calc/money";
 import { tradeKey, voucherKey } from "../calc/keys";
@@ -110,14 +110,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const all = [...prev, ...lines].filter((l) => l.date <= asOf);
   const byVoucher = new Map<string, JournalLine[]>();
   for (const l of all) { const k = voucherKey(l); (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
-  const vatSum = (from: string, upTo: string) => {
-    let s = 0;
-    for (const l of all) {
-      if (l.date < from || l.date > upTo) continue;
-      if (inGroup(l.account, "vatPayable")) s += l.credit; else if (inGroup(l.account, "vatReceivable")) s -= l.debit;
-    }
-    return s;
-  };
+  const vatSum = (from: string, upTo: string) => vatNet(all, from, upTo);
   const first = all.reduce((a, l) => (l.date < a ? l.date : a), asOf);
   const vat: VatRow[] = [];
   for (let m = `${first.slice(0, 4)}${String(Math.floor((+first.slice(4, 6) - 1) / 3) * 3 + 1).padStart(2, "0")}`; endOfMonth(addMonths(m, 2)) <= asOf; m = addMonths(m, 3)) {
@@ -125,7 +118,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
     if (monthOf(first) > addMonths(m, 1)) continue;   // 자료가 분기 셋째 달부터면 견주지 않는다
     const carry = q % 2 === 0 ? Math.min(0, vatSum(`${addMonths(m, -3)}01`, endOfMonth(addMonths(m, -1)))) : 0;
     const rawSum = vatSum(`${m}01`, qEnd) + carry;
-    const calc = rawSum > 0 ? Math.floor(rawSum / 10) * 10 : rawSum;
+    const calc = vatDue(rawSum);
     let paid = 0, paidDate: string | null = null;
     for (const l of all) {
       if (l.date <= qEnd || l.date > endOfMonth(addMonths(m, 4)) || !inGroup(l.account, "vatPayable") || l.debit <= 0) continue;

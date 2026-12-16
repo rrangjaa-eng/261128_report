@@ -2,12 +2,13 @@
 //   · 잔액은 장부(단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293)의 거래처 코드별 잔액 = 거래처별 초기이월 + 분개장.
 //   · 만기일은 사이트에서 직접 넣은 날(loanDue)이 먼저, 없으면 위하고 차입금현황(cd_trade 로 잇는다). 상환 방식은 차입금현황. 장부에 그 거래처 잔액이 없으면 차입금현황 잔액을 쓴다.
 //   · 1년 안에 갚을 장기차입금(291·293)은 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨진다 → 유동비율 계산에 넣는다.
+import { LOAN_GROUPS } from "../calc/loans";
 import { normDate, type JournalLine, type RawRow } from "../calc/journal";
 import { tradeKey } from "../calc/keys";
 import { parseAmount } from "../calc/money";
 import { codeIn } from "./classify";
 
-export const LOAN_DETAIL = ["260", "264", "291", "293"] as const;
+export const LOAN_DETAIL = LOAN_GROUPS;
 export const LONG_LOAN = ["291", "293"] as const;
 export type LoanStatus = "만기 지남" | "1년 안" | "분할 일부" | "1년 넘음" | "만기 모름";
 export interface LoanAt {

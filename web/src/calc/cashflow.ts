@@ -292,21 +292,26 @@ export interface TaxItem {
  * - 원천세: 달 말 잔액 중 장부일까지 이미 낸 몫(달 말 다음 날~장부일 예수금 차변)은 뺀다(10일 전에 미리 낸 경우 두 번 세지 않게).
  * - 기간이 안 끝난 세금(unknown)은 장부일까지 쌓인 금액을 accrued 에 적고 expected(예상 출금)로 돌려준다. 확정 잔액에는 넣지 않는다.
  */
+/** 분기 부가세 = 그 기간 부가세예수금(255) 대변 − 부가세대급금(135) 차변. 반대쪽(정리 전표)은 세지 않는다. 결산 「지난 분기 부가세」도 이것을 쓴다. */
+export function vatNet(lines: JournalLine[], from: string, upTo: string, evidence?: string[]): number {
+  let sum = 0;
+  for (const l of lines) {
+    if (l.date < from || l.date > upTo) continue;
+    if (inGroup(l.account, "vatPayable") && l.credit) { sum += l.credit; evidence?.push(lineId(l)); }
+    else if (inGroup(l.account, "vatReceivable") && l.debit) { sum -= l.debit; evidence?.push(lineId(l)); }
+  }
+  return sum + 0;
+}
+/** 낼 부가세: 10원 미만 버림(환급·0은 그대로). */
+export const vatDue = (raw: number) => (raw > 0 ? Math.floor(raw / 10) * 10 : raw);
+
 export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = [], openingRows: RawRow[] | null = null, prevLines: JournalLine[] = []): { items: TaxItem[]; events: CashEvent[]; expected: CashEvent[] } {
   const items: TaxItem[] = [];
   const used = new Set<string>();
   const outs = plan.filter((p) => p.direction === "out");
   const links = new Map(linkPlanToJournal(outs, lines).map((l) => [l.planId, l]));
   const sameMonth = (p: PlanItem, due: string) => !used.has(p.id) && monthOf(p.date) === monthOf(due);
-  const vatSum = (from: string, upTo: string, evidence: string[]) => {
-    let sum = 0;
-    for (const l of lines) {
-      if (l.date < from || l.date > upTo) continue;
-      if (inGroup(l.account, "vatPayable") && l.credit) { sum += l.credit; evidence.push(lineId(l)); }
-      else if (inGroup(l.account, "vatReceivable") && l.debit) { sum -= l.debit; evidence.push(lineId(l)); }
-    }
-    return sum + 0;
-  };
+  const vatSum = (from: string, upTo: string, evidence: string[]) => vatNet(lines, from, upTo, evidence);
   const settle = (it: Omit<TaxItem, "status" | "planId">, trade = "") => {
     let status: TaxItem["status"], planId: string | null = null, candidates: string[] | undefined;
     if (it.amount === null) status = "unknown";
@@ -489,7 +494,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       let how: string;
       if (qEnd <= asOf) {
         const raw = vatSum(qStart, qEnd, evidence) + carry;
-        const base = raw > 0 ? Math.floor(raw / 10) * 10 : raw;   // 납부는 10원 미만 버림
+        const base = vatDue(raw);
         const st = vatSettled(qEnd), done = st.paid + st.moved - st.waiting;
         amount = base > 0 && done > 0 ? Math.max(0, base - done) : base;
         how = `장부 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 부가세예수금(255) 대변 − 부가세대급금(135) 차변${carryText ? "," : ""}${carryText} 10원 미만 버림 = ${won(base)}원.${done > 0 ? ` 분기 뒤 이미 낸 ${won(done)}원을 빼 ${won(amount)}원.` : ""}${st.waiting > 0 ? ` 미지급비용으로 옮겨 둔 ${won(st.waiting)}원은 아직 안 냄.` : ""} 다음 분기 첫 달 25일 납부.${dueText(due25, `${m}25`)}`;

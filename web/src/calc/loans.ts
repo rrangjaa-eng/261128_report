@@ -11,7 +11,8 @@ import { addMonths, endOfMonth, monthOf } from "./util";
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** 차입금 계정(앞 세 자리): 단기차입금 260 · 유동성장기부채 264 · 사채 291 · 장기차입금 293. */
-export const LOAN_GROUPS = ["260", "264", "291", "293"];
+/** 차입금 계정 묶음(단기차입금·유동성장기부채·사채·장기차입금). 차입금을 보는 모든 화면이 이것만 쓴다. */
+export const LOAN_GROUPS: readonly string[] = ["260", "264", "291", "293"];
 const isLoan = (a: unknown) => LOAN_GROUPS.includes(str(a).slice(0, 3));
 const isInterest = (a: unknown) => str(a).slice(0, 3) === "931";
 

@@ -3,6 +3,7 @@
 // 합계는 모델의 합계를 옮겨 적지 않고 아래 건별 줄을 더해 다시 낸다. 그 합을 대표 보고에 찍힌 숫자와 항목 코드(ref)로 대조해
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
+import { teamGross } from "./model";
 import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT } from "./docs";
 import { expectedCarry, isRough, planWindow, payGroups, projectRates, profitOf, shownProjects, sum, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
@@ -303,7 +304,7 @@ function teamBasis(m: ReportModel, idx: number, withMonth: boolean, only?: strin
     const isT = tid.has(x.id);
     const revM = isT ? fig(`team-${x.id}`, x.month.revenue) : w(x.month.revenue), revY = isT ? fig(`team-${x.id}`, x.ytd.revenue) : w(x.ytd.revenue);
     // 팀 총이익(월간 대표 보고 팀 표) = 매출 − 원가 − 프로젝트 코드가 붙은 판관비
-    const spY = x.ytd.sgaProject ?? 0, gY = x.ytd.revenue - x.ytd.cost - spY;
+    const spY = x.ytd.sgaProject ?? 0, gY = teamGross(x.ytd);
     return `<tr><td>${esc(x.name)}<span class="sub">부서 ${esc(x.id)}</span></td>${withMonth ? n(revM) : ""}${n(revY)}${n(w(x.ytd.cost))}${n(w(spY))}${n(profitTeams.has(x.id) ? fig("o-dept-gp", gY) : w(gY))}${n(w(x.ytd.sga - spY))}${n(only || profitTeams.has(x.id) ? fig("o-dept", pY) : w(pY))}${withMonth ? n(only ? fig("o-dept", pM) : w(pM)) : ""}</tr>`;
   });
   const unk = only ? null : m.teams.find((t) => t.id === "unknown");

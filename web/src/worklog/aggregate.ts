@@ -1,5 +1,6 @@
 // 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
+import { seoulIso } from "../calc/util";
 import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
 import { AREAS, EVENT_AREA, evDismissed, entryKind, forReport, nextsOf } from "./model";
@@ -192,7 +193,7 @@ export function shownIn(wl: Worklog, kind: ReportKind, start: string): Set<strin
 export function confirmedWith(wl: Worklog, unitKey: string) {
   return wl.reports.filter((r) => !r.deleted && r.confirmed?.items.some((x) => x.key === `a:${unitKey}` || x.key === `s:${unitKey}` || x.key === `l:${unitKey}`)).map((r) => ({ kind: r.kind, start: r.start, end: r.end, version: r.version }));
 }
-const seoulDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
+const seoulDay = (iso: string) => seoulIso(iso);
 /** 결과를 적은 날(서울): 결과가 처음 확인된 일지를 마지막으로 저장한 날. */
 export function resultWrittenAt(u: Unit): string | null {
   const e = u.entries.filter(hasResult).sort((a, b) => (a.detail!.resultDate! < b.detail!.resultDate! ? -1 : 1))[0];

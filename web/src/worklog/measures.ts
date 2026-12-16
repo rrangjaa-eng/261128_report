@@ -1,5 +1,6 @@
 // 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
+import { seoulIso } from "../calc/util";
 import type { Area, Routine, Todo, Worklog } from "./model";
 import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, nextsOf, type ImpactType } from "./model";
 import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggregate";
@@ -8,7 +9,7 @@ import { deadlineRows } from "./events";
 import { liveParts } from "./todos";
 import { isOffDay, nextBizDay } from "./bizday";
 
-const seoulDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
+const seoulDay = (iso: string) => seoulIso(iso);
 
 // ───────── 나-1 반복 업무 틀 ─────────
 /** 그 틀이 이 기간(주·달)에 할 날. */

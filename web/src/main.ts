@@ -1,4 +1,5 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
+import { seoulYmd } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
@@ -483,7 +484,7 @@ setInterval(() => {
 function whenKo(iso: string) { const d = new Date(iso); if (isNaN(+d)) return iso; const p = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return `${g("month")}월 ${g("day")}일 ${g("hour")}:${g("minute")}`; }
 /** 「 · 3시간 전」 */
 /** 오늘(서울) YYYYMMDD. */
-function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()).replace(/-/g, ""); }
+function todaySeoul() { return seoulYmd(Date.now()); }
 
 // 정합성 점검: 위하고 분개장·시산표·초기이월 중 하나라도 있으면 브라우저 안에서 계산한다.
 function integrityOf(all: Captures, fixes: ReturnType<typeof own.fixes>): IntegrityReport | { error: string } | null {

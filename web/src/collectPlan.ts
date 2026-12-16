@@ -1,3 +1,4 @@
+import { seoulIso } from "./calc/util";
 // 자료 수집 항목별 받기·받을 때 추천(사용자 2026-12-08: 「한 번만 받아도 되는 걸 매번 받을 필요가 없다」).
 // 확장 단계(extension/src/auto-lib.js STEPS)를 함께 받아야 하는 것끼리 12묶음으로 나누고, 묶음마다 받는 주기를 둔다.
 // 주기 규칙은 docs/RULES.md 「자료 수집 주기」. 날짜는 서울 기준.
@@ -45,7 +46,7 @@ export interface CollectPlanRow extends CollectGroup {
 
 const DAY = 86_400_000;
 /** 서울 날짜 YYYY-MM-DD. */
-export const seoulDay = (t: number) => new Date(t + 9 * 3_600_000).toISOString().slice(0, 10);
+export const seoulDay = (t: number) => seoulIso(t);
 /** 서울 YYYY-MM-DD 의 0시(UTC 밀리초). */
 const seoulStart = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
 const firstOfNextMonth = (d: string) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`; };

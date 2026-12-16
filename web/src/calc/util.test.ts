@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addDays, endOfMonth, daysBetween, monthOf, addMonths, lineId } from "./util";
+import { addDays, endOfMonth, daysBetween, monthOf, addMonths, lineId, seoulYmd, seoulIso } from "./util";
 import { line } from "./testdata";
 
 describe("날짜 도우미", () => {
@@ -15,5 +15,13 @@ describe("날짜 도우미", () => {
   it("줄 id: seq 가 있으면 seq, 없으면 날짜·전표·계정·금액", () => {
     expect(lineId({ ...line("20260101", "7", "10100", 5, 0), seq: "99" })).toBe("jl:99");
     expect(lineId(line("20260101", "7", "10100", 5, 0))).toBe("jl:20260101-7-10100-5-0");
+  });
+});
+
+describe("서울 날짜(한 곳)", () => {
+  it("UTC 15시는 서울 다음 날", () => {
+    expect(seoulYmd("2026-12-15T15:00:00Z")).toBe("20261216");
+    expect(seoulIso(Date.parse("2026-12-15T14:59:59Z"))).toBe("2026-12-15");
+    expect(seoulIso(new Date("2026-12-31T15:00:00Z"))).toBe("2027-01-01");
   });
 });
