@@ -237,3 +237,19 @@ describe("옛 자료로 최신본 덮지 않기", () => {
     expect(g.latest().extension.wehago_journal.parts.a.at).toBe("2026-12-10T00:00:00Z");
   });
 });
+
+import { mergeSource, sourceTimes } from "../cloudsave.mjs";
+// 코덱스 검토 서버 H03: 정상으로 받아 비워진 자료(조각 0개)가 최신본의 옛 조각으로 되살아나던 것.
+describe("비워진 자료는 되살리지 않는다", () => {
+  it.each([2027, 2030])("%i년: 자료를 통째로 다시 받은 시각(at)보다 앞서 받은 최신본 조각은 남기지 않는다", (Y) => {
+    const latest = { label: "자금계획 상세", parts: { a: { at: `${Y}-01-02T00:00:00Z`, rows: [{ x: 1 }] } } };
+    const sent = { label: "자금계획 상세", at: `${Y}-01-05T00:00:00Z`, parts: {} };
+    const r = mergeSource(sent, latest);
+    expect(Object.keys(r.source.parts)).toEqual([]);
+    expect(r.kept).toBe(0);
+    expect(sourceTimes({ extension: { s: sent } })["extension/s"]).toBe(`${Y}-01-05T00:00:00Z`);
+    // 다른 PC가 그 뒤에 받은 조각은 남긴다
+    const later = { label: "자금계획 상세", parts: { a: { at: `${Y}-01-06T00:00:00Z`, rows: [{ x: 1 }] } } };
+    expect(mergeSource(sent, later).kept).toBe(1);
+  });
+});

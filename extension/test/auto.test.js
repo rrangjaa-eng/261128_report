@@ -121,3 +121,14 @@ describe("합계가 0원인 목록 (0.9.4)", () => {
     expect(pageGap094(null, kept)).toBe("");
   });
 });
+
+import { keepMissingOpening } from "../src/auto-lib.js";
+describe("계정별 거래처 값: 못 받은 계정은 예전 것 그대로(코덱스 검토 확장 M03)", () => {
+  it.each([2027, 2030])("%i년: 받은 계정은 새것, 못 받은 계정은 예전 조각과 받은 시각을 남긴다", (Y) => {
+    const old = { 10800: { at: `${Y - 1}-12-01T00:00:00Z`, rows: [{ cd_trade: "1" }], info: { 계정코드: "10800" } }, 진단: { at: "x", rows: [] }, 25100: { at: "o", rows: [{ cd_trade: "9" }] } };
+    const got = keepMissingOpening({ 25100: { rows: [{ cd_trade: "2" }] } }, old, ["10800"]);
+    expect(got[10800]).toEqual(old[10800]);
+    expect(got[25100].rows).toEqual([{ cd_trade: "2" }]);
+    expect(got.진단).toBeUndefined();
+  });
+});

@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, CARD_SCREEN, cardDiagParts, cardRunPlan, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -231,13 +231,13 @@ export function makeCollector({ replaceSources: save }) {
       if (!ctx.journalAt) bits.push("분개장을 못 받아 같은 때 비교는 안 됨");
     }
     if (r.dialog) bits.push(`'${r.dialog}' 확인`);
-    if (id === "opening") bits.push(await openingTrade(r?.detail, trade, parts));
+    if (id === "opening") bits.push(await openingTrade(r?.detail, trade, parts, s));
     s.note = bits.join(" · ");
   }
 
   // 계정별 거래처 값: 계정마다 조각 하나(열쇠 = 계정코드). 못 받은 계정이 있거나 하나도 못 받으면 「진단」 조각에 한 일을 남긴다(화면 짜임만, 자료 값 아님).
   // 하나도 못 받으면 예전 것을 그대로 둔다.
-  async function openingTrade(detail, msgs, listParts) {
+  async function openingTrade(detail, msgs, listParts, s) {
     const names = new Map(Object.values(listParts).flatMap((p) => p.rows).map((x) => [String(x.cd_acctit ?? "").trim(), String(x.nm_acctit ?? "").trim()]));
     const last = new Map();
     for (const m of msgs) if (m.acct) last.set(m.acct, m);   // 같은 계정은 마지막 것
@@ -254,6 +254,12 @@ export function makeCollector({ replaceSources: save }) {
       return `계정별 거래처 값 못 받음(${detail?.why || "응답 없음"})`;
     }
     if (missing.length || unknown) parts.진단 = { rows: [], info: diag };
+    // 못 받은 계정은 예전 조각을 그대로 두고 단계는 「일부 못 함」(코덱스 검토 확장 M03: 예전엔 그 계정의 거래처 값이 사라졌다).
+    if (missing.length) {
+      const all = (await chrome.storage.local.get("captures")).captures || {};
+      Object.assign(parts, keepMissingOpening(parts, all.wehago_opening_trade?.parts, missing));
+      if (s) s.partial = (s.partial || 0) + missing.length;
+    }
     await replaceSources({ wehago_opening_trade: parts });
     const n = Object.values(parts).reduce((a, p) => a + p.rows.length, 0);
     return `계정 ${last.size}/${names.size}개 거래처 값 ${n.toLocaleString("ko-KR")}줄` + (missing.length ? ` · 응답 없는 계정 ${missing.length}개` : "");
@@ -464,6 +470,8 @@ export function makeCollector({ replaceSources: save }) {
           throw new Error(`${n}쪽을 읽지 못했습니다`);
         }
         const m = got.at(-1);
+        // 첫 쪽에 목록 표가 없으면(로그인 화면·오류 화면·화면 모양 바뀜) 빈 목록이 아니라 읽기 실패다. 예전 목록을 지우지 않는다(코덱스 검토 확장 H06).
+        if (n === 1 && !m.rows?.length && m.listed === false) throw new Error("목록 표를 찾지 못했습니다(화면 모양이 바뀌었거나 로그인이 풀렸을 수 있음). 예전 목록은 그대로 둡니다");
         const sig = pageSig(m.rows);
         if (!sig || seen.has(sig)) {
           // 2쪽이 1쪽과 같으면 쪽 넘기기가 안 먹은 것: 1쪽만 남기면 자료가 줄어드니 멈춘다.
