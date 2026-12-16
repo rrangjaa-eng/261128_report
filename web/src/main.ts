@@ -41,6 +41,7 @@ import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/pay
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import { addLedgerEdit, newId, type Area, type SiteEvent } from "./worklog/model";
 import { makeRecalc, type Change } from "./recalc";
+import { failed, setFailSink } from "./failNote";
 import { makePayoutChecks } from "./payouts/checks";
 import { readSettings, restoreSettings } from "./backup/settings";
 import type { ClosingModel } from "./closing/build";
@@ -52,6 +53,7 @@ import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
+setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화면 아래 한 줄로(failNote.ts)
 mountEllipsisTitle();
 
 // 읽기 전용 보기(확장이 없는 기기)에서는 값을 메모리에만 쓴다(cloud.ts viewBackend).
@@ -77,7 +79,7 @@ const accStore: AccountStore = {
 };
 const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(), (change: Change) => {
   // 팀 목표가 바뀌면 결산이 올해 전망(목표 합)을 다시 세므로, 이 칸이 먼저 쓴 옛 전망이면 한 번 더 그린다(대표 연간·팀장 보고가 옛 목표로 남지 않게).
-  void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.show(own.state().captures).catch(() => {}); await reportPage.show().catch(() => {}); drawReportList(); } return pushForecast(); });
+  void recalc(change, ["본인 확인표"]).then(async () => { if (own.outlookStale()) { await own.show(own.state().captures).catch(failed("현황을 다시 계산하지 못했습니다")); await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); drawReportList(); } return pushForecast(); });
   void saveCloudAgain(); }, payChecks,
   () => (closingModel?.schedule ?? []).filter((x) => !x.paid), () => (accRead ? live(accStore.current()) : null), () => closingModel?.outlook ?? null);
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
@@ -203,7 +205,7 @@ function toast(msg: string) {
   clearTimeout(Number(t.dataset.timer)); t.dataset.timer = String(setTimeout(() => t.classList.remove("on"), 4000));
 }
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
-const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(() => {}); };
+const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(failed("업무일지에 기록하지 못했습니다")); };
 /** 보고서 목록 칸: 대표 주간·월간·연간·경영관리 보고의 기간·제출 상태. 안 낸 대표 보고 수를 메뉴에. */
 function drawReportList() {
   const rows = reportPage.list();
@@ -368,8 +370,8 @@ async function showOverview(extensionOk = true) {
   if (extensionOk && ok) {
     const now = new Date();
     lastExt = fromExt;
-    await reportPage.loadEdits().catch(() => {});
-    await own.loadFixes().catch(() => {});
+    await reportPage.loadEdits().catch(failed("보고서 고친 값을 읽지 못했습니다"));
+    await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
     saveToCloud({ extension: fromExt, uploads, now, reportEdits: reportPage.edits(), checkFixes: own.fixes(), settings: await readSettings(backend), ...(await localExtras(backend)) }).then((r) => {
       showCloud(r, now);
     });
@@ -377,8 +379,8 @@ async function showOverview(extensionOk = true) {
   const all = mergeCaptures(fromExt, uploads);
   lastAll = all;
   summaries = profile(all);
-  await own.loadFixes().catch(() => {});
-  await payChecks.load().catch(() => {});
+  await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
+  await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
   await recalc("data");
   // 예상 기록: 확장에서 자료를 받았을 때만 남기고, 새로 남겼으면 클라우드에도 올린다.
   if (extensionOk && ok && (await reportPage.record().catch(() => false))) void saveCloudAgain();
@@ -418,7 +420,7 @@ const recalc = makeRecalc([
       const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
       setPayReviews(pr);
       // 승인 확인일 남기기(사용자 2026-12-01): 수집한 날(서울)에 처음 수락완료로 본 번호.
-      if (pr && pat) { const seen = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(pat)); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(() => {}); }
+      if (pr && pat) { const seen = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(pat)); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
     } catch { setLedger(null); setPayReviews(null); }
     worklog.setData(factsFrom(all, fixes));
   } },
@@ -427,20 +429,20 @@ const recalc = makeRecalc([
     lastIntegrity = report;
     // 점검 목록은 자료 수집 › 점검의 표 하나(본인 확인표 점검 칸)로 보인다(제안 3). 여기서는 날마다 남기기만.
     // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
-    if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(() => {});
+    if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(failed("업무일지에 기록하지 못했습니다"));
   } },
   // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
   { name: "비용표", run: ({ all, fixes }) => costs.show(all, fixes) },
   { name: "자금계획 변동", run: ({ all, fixes, change }) => planChg.show(all, fixes, change) },
   // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
-  { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch(() => null); } },
+  { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch((e) => { failed("결산을 다시 계산하지 못했습니다")(e); return null; }); } },
   { name: "본인 확인표", run: async ({ all }) => {
-    await own.show(all).catch(() => {});
+    await own.show(all).catch(failed("현황을 다시 계산하지 못했습니다"));
     shell.refresh();
     await pushForecast();
   } },
-  { name: "대표 보고", run: async () => { await reportPage.show().catch(() => {}); drawReportList(); } },
+  { name: "대표 보고", run: async () => { await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); drawReportList(); } },
   { name: "현황 숫자", run: () => {
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
@@ -465,7 +467,7 @@ const recalc = makeRecalc([
 async function pushForecast() {
   const six = withExpected(own.state().data?.model.sixMonths ?? []);
   const low = six.length ? six.reduce((x, f) => (f.endExp < x.endExp ? f : x)) : null;
-  await closing.setForecast(low ? { month: low.month, balance: low.endExp } : null).catch(() => {});
+  await closing.setForecast(low ? { month: low.month, balance: low.endExp } : null).catch(failed("배당 판단에 자금 전망을 넘기지 못했습니다"));
 }
 // 날짜가 바뀌면(서울 자정) 기한·이번 금요일·오늘 할 일이 어제 기준으로 남지 않게 모두 다시 계산한다(1분마다 날짜만 봄).
 let shownDay = todaySeoul();
@@ -528,10 +530,10 @@ async function watchRun(idleSkip = false) {
         // 고친·지운 전표 → 업무일지 하루 흐름(사용자 2026-12-09). 분개장을 받은 때만 견준다.
         const jr = (c: Captures) => Object.values(c.wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);
         const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
-        if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(() => {});
+        if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
         beforeCollect = null;
         showCollectDiff(last);
-        void backend.set(COLLECT_DIFF, last).catch(() => {});
+        void backend.set(COLLECT_DIFF, last).catch(failed("수집 전후 달라진 것을 저장하지 못했습니다"));
       }
       return;
     }
@@ -605,7 +607,7 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
   const r = await mergeSaved(backend.isView() ? backend : disk, v, { restore });   // 합치는 쪽이 시각도 직접 옮겨 적으므로 감싸지 않은 저장소로
   if (!mergedAny(r)) return r;
   if (r.edits) await reportPage.restoreEdits(await backend.get(EDITS_KEY).catch(() => null));
-  await own.loadFixes().catch(() => {});
+  await own.loadFixes().catch(failed("점검에서 직접 정한 것을 읽지 못했습니다"));
   await payChecks.restore((await backend.get("payoutChecks").catch(() => null)) ?? {});
   own.reloadSettings(); reportPage.reload();
   if (r.transfers) await transfer.reloadLog();

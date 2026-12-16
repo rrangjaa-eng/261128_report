@@ -4,6 +4,7 @@
 // 새 메뉴(index.html 의 #page-…)를 만들면 RECALC_PAGES 에 무엇을 다시 그리는지 적어야 한다(recalc.test.ts 가 막음).
 import type { Captures } from "./localstore";
 import type { CheckFixes } from "./calc/fixes";
+import { failed } from "./failNote";
 
 /** 무엇이 바뀌었나. data=모은 자료(수집·엑셀 올리기·백업 되살리기), fixes=점검에서 직접 정한 것,
  *  settings=최소 보유현금·팀 목표, closing=결산 질문 답, payouts=금요일 출금 체크,
@@ -59,7 +60,7 @@ export function makeRecalc(steps: Step[], get: () => { all: Captures | null; fix
     const ran: string[] = [];
     for (const s of steps) {
       if (skip.includes(s.name) || !NEEDS[s.name]!.includes(change)) continue;
-      try { await s.run({ all, fixes, change }); ran.push(s.name); } catch (e) { console.error(`재계산 ${s.name}`, e); }
+      try { await s.run({ all, fixes, change }); ran.push(s.name); } catch (e) { failed(`「${s.name}」 화면을 다시 계산하지 못했습니다`)(e); }
     }
     return ran;
   };

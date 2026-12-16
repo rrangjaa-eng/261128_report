@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { failed, setFailSink } from "./failNote";
+import { memoryBackend, updateStored } from "./localstore";
+
+describe("실패 알림(점검 7단계: 오류를 조용히 버리지 않음)", () => {
+  afterEach(() => { setFailSink(() => {}); vi.restoreAllMocks(); });
+
+  it("무엇이 왜 실패했는지 한 줄로 알리고, 같은 알림은 잠깐 사이 한 번만", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const got: string[] = [];
+    setFailSink((m) => got.push(m));
+    failed("최소 보유현금을 저장하지 못했습니다")(new Error("저장 칸 꽉 참"));
+    failed("최소 보유현금을 저장하지 못했습니다")(new Error("저장 칸 꽉 참"));
+    failed("팀 목표를 저장하지 못했습니다")("거부됨");
+    expect(got).toEqual(["최소 보유현금을 저장하지 못했습니다(저장 칸 꽉 참).", "팀 목표를 저장하지 못했습니다(거부됨)."]);
+    expect(console.error).toHaveBeenCalledTimes(3);
+  });
+
+  it("이 브라우저 저장이 실패하면 알린다(예전: 조용히 버림)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const got: string[] = [];
+    setFailSink((m) => got.push(m));
+    const b = memoryBackend();
+    b.set = async () => { throw new Error("QuotaExceededError"); };
+    const next = await updateStored(b, "k", (v) => (v as number) ?? 0, (c) => c + 1, 0);
+    expect(next).toBe(1);
+    expect(got).toEqual(["이 브라우저에 저장하지 못했습니다(QuotaExceededError)."]);
+  });
+});
+
+describe("다시 계산 중 한 화면이 실패하면 알린다", () => {
+  afterEach(() => { setFailSink(() => {}); vi.restoreAllMocks(); });
+  it("실패한 화면 이름으로 한 줄, 나머지 화면은 계속 그린다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { makeRecalc, NEEDS } = await import("./recalc");
+    const got: string[] = [];
+    setFailSink((m) => got.push(m));
+    const steps = Object.keys(NEEDS).map((name) => ({ name, run: () => { if (name === "결산") throw new Error("깨진 자료"); } }));
+    const ran = await makeRecalc(steps, () => ({ all: {}, fixes: {} as never }))("data");
+    expect(ran).not.toContain("결산");
+    expect(ran).toContain("대표 보고");
+    expect(got).toEqual(["「결산」 화면을 다시 계산하지 못했습니다(깨진 자료)."]);
+  });
+});

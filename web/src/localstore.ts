@@ -1,6 +1,7 @@
 // 사이트 쪽 저장: 손으로 올린 파일에서 읽은 자료를 이 브라우저(IndexedDB)에만 둔다. 서버로 보내지 않는다.
 // 확장이 모은 자료는 확장 저장소에 있고, 화면에서는 둘을 합쳐 보인다.
 import type { Capture } from "./profile";
+import { failed } from "./failNote";
 
 export type Captures = Record<string, Capture>;
 
@@ -15,7 +16,7 @@ export async function updateStored<T>(backend: Backend, key: string, read: (v: u
   let cur = held;
   try { cur = read(await backend.get(key)); } catch { /* 들고 있던 값 */ }
   const next = apply(cur);
-  await backend.set(key, next).catch(() => {});
+  await backend.set(key, next).catch(failed("이 브라우저에 저장하지 못했습니다"));
   return next;
 }
 
