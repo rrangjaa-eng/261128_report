@@ -52,3 +52,11 @@ describe("대표가 알아보는 성과 줄(테스트 자료)", () => {
     expect(lint(newReport(wl, "week", "2099-01-05", "r1", t), wl)).toEqual([]);
   });
 });
+
+describe("연간 대표 보고 인쇄의 해는 서울 날짜로", () => {
+  it.each([2027, 2030])("%i-01-01 서울 오전(UTC 전날)에 인쇄하면 새해", (y) => {
+    const e = reportPrintEvent({ at: `${y - 1}-12-31T16:30:00Z`, screen: "year" });
+    expect(e.keys).toEqual([`보고:year:${y}`]);
+    expect(e.date).toBe(`${y}-01-01`);
+  });
+});

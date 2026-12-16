@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { installments, loanBooks, loanForecastRows, readLoanDue, readLoanState } from "./loans";
+import { installments, loanBooks, loanMoves, loanForecastRows, readLoanDue, readLoanState } from "./loans";
 import type { JournalLine } from "./journal";
 import type { PlanItem } from "./cashflow";
 
@@ -112,5 +112,12 @@ describe("차입금: 규칙(기준월 − 2)과 계정 대체", () => {
     const open = [{ cd_acctit: "29300", mn_amt: 50_000_000, cd_trade: "0000000679" }];
     const b = loanBooks({ lines: ls, openingRows: open, loanRows: [], asOf: `${y}1231` }).loans[0]!;
     expect([b.balance, b.borrowed, b.repaid, b.repayments.length]).toEqual([50_000_000, 0, 0, 0]);
+  });
+  it.each([2027, 2030])("다른 전표이거나 거래처코드가 없으면 대체로 묶지 않는다(%i)", (y) => {
+    const other = [{ ...L(`${y}0630`, "29300", "00679", 10_000_000, 0), voucher: "1" }, { ...L(`${y}0630`, "26400", "00679", 0, 10_000_000), voucher: "2" }];
+    expect(loanMoves(other).size).toBe(0);
+    const noTrade = [L(`${y}0630`, "29300", "", 10_000_000, 0), L(`${y}0630`, "26400", "", 0, 10_000_000)];
+    expect(loanMoves(noTrade).size).toBe(0);
+    expect(loanMoves([L(`${y}0630`, "29300", "00679", 10_000_000, 0), L(`${y}0630`, "26400", "00679", 0, 10_000_000)]).size).toBe(2);
   });
 });

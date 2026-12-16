@@ -59,20 +59,22 @@ export interface PLSum { revenue: number; cost: number; nonOpIncome: number; non
 
 /**
  * 마감 대체 전표(결산 때 수익·비용을 손익 계정 400 이나 잉여금 등 자본 계정으로 넘기는 전표)를 뺀 줄. 손익 거래가 아니다.
- * 전표(날짜 + 전표번호)에 손익 계정(400…) 줄이 있거나, 손익 계정 줄과 자본 계정 줄이 함께 있으면 그 전표를 통째로 뺀다.
+ * 전표(날짜 + 전표번호)에 손익 계정(400…) 줄이 있거나, 손익 계정 줄과 자본 계정 줄만 있으면(현금·다른 자산·부채 줄 없음) 그 전표를 통째로 뺀다.
+ * 현금 등이 함께 있는 전표(투자증권 처분·증자 수수료 등)는 일반 거래라 남긴다.
  * 손익 줄이 없는 자본 전표(자본금 납입·잉여금끼리 대체)와 결산 때 넣는 다른 전표(감가상각비 등)는 그대로 둔다.
  * 마감 전 해(올해)에는 이런 전표가 없어 줄이 그대로다. 판별 규칙은 여기 한 곳뿐(결산·보고·비용표가 함께 씀).
  */
 export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
   const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
-  const has400 = new Set<string>(), hasEq = new Set<string>(), hasPL = new Set<string>();
+  const has400 = new Set<string>(), hasEq = new Set<string>(), hasPL = new Set<string>(), hasOther = new Set<string>();
   for (const l of lines) {
     const k = key(l);
     if (l.account.startsWith("400")) has400.add(k);
     else if (kindOf(l.account) === "자본") hasEq.add(k);
     else if (plSection(l.account)) hasPL.add(k);
+    else hasOther.add(k);
   }
-  const closing = new Set([...has400, ...[...hasEq].filter((k) => hasPL.has(k))]);
+  const closing = new Set([...has400, ...[...hasEq].filter((k) => hasPL.has(k) && !hasOther.has(k))]);
   return closing.size ? lines.filter((l) => !closing.has(key(l))) : lines;
 }
 

@@ -14,7 +14,7 @@ export function transferEvent(x: { madeAt: string; payDate: string; file: string
 }
 export function reportPrintEvent(x: { at: string; screen: "week" | "month" | "year" | "team"; payDate?: string; month?: string; team?: string }): SiteEvent {
   const nm = { week: "주간", month: "월간", year: "연간", team: "팀장" }[x.screen];
-  const base = x.screen === "week" ? x.payDate ?? "" : x.screen === "month" ? x.month ?? "" : x.screen === "team" ? x.team ?? "" : x.at.slice(0, 4);
+  const base = x.screen === "week" ? x.payDate ?? "" : x.screen === "month" ? x.month ?? "" : x.screen === "team" ? x.team ?? "" : day(x.at).slice(0, 4);
   return { id: `대표 보고 인쇄|${x.screen}|${base}|${day(x.at)}`, type: "대표 보고 인쇄", at: x.at, date: day(x.at),
     label: `${nm} 대표 보고 작성·인쇄${x.screen === "week" && x.payDate ? `(지급일 ${md(x.payDate)})` : x.screen === "month" && x.month ? `(${+x.month.slice(5, 7)}월)` : ""}`,
     qty: { item: "대표 보고", amount: 1, unit: "회" }, ...(x.screen === "week" && x.payDate ? { due: x.payDate } : {}), keys: [`보고:${x.screen}:${base}`] };

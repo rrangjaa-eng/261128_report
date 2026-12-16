@@ -134,13 +134,13 @@ export function loanForecastRows(loans: LoanBook[]): { rows: RawRow[]; noDue: Lo
   };
 }
 
-/** 차입금 계정끼리 대체한 줄: 같은 날 같은 거래처 같은 금액이 다른 차입금 계정 반대쪽에 있으면(예: 연말 장기 → 유동성). 차입·상환으로 세지 않는다. */
+/** 차입금 계정끼리 대체한 줄: 같은 전표(날짜 + 전표번호)에서 같은 거래처(코드 있는 것만) 같은 금액이 다른 차입금 계정 반대쪽에 있으면(예: 연말 장기 → 유동성). 차입·상환으로 세지 않는다. */
 export function loanMoves(lines: readonly JournalLine[]): Set<JournalLine> {
   const out = new Set<JournalLine>();
   const loans = lines.filter((l) => isLoan(l.account));
   for (const d of loans) {
     if (d.debit <= 0 || out.has(d)) continue;
-    const c = loans.find((x) => !out.has(x) && x !== d && x.date === d.date && x.account !== d.account && x.credit > 0 && Math.abs(x.credit - d.debit) < 0.5 && tradeKey(x.tradeCode) === tradeKey(d.tradeCode));
+    const c = loans.find((x) => !out.has(x) && x !== d && x.date === d.date && x.voucher === d.voucher && x.account !== d.account && x.credit > 0 && Math.abs(x.credit - d.debit) < 0.5 && !!tradeKey(d.tradeCode) && tradeKey(x.tradeCode) === tradeKey(d.tradeCode));
     if (c) { out.add(d); out.add(c); }
   }
   return out;

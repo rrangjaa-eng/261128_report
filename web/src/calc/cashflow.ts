@@ -467,7 +467,13 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       const carry = q % 2 === 0 ? Math.min(0, vatSum(`${addMonths(m, -6)}01`, endOfMonth(addMonths(m, -4)), [])) : 0;
       const carryText = carry < 0 ? ` 앞 분기 환급 ${won(-carry)}원을 제외(환급을 따로 받았다면 그만큼 더 납부합니다).` : "";
       let how: string;
-      if (qEnd <= asOf) {
+      // 작년 분기(1월의 4분기)인데 작년 분개장이 없거나 분기 마지막 달 줄이 없으면 금액을 모른다(0으로 두면 큰 출금이 빠진다).
+      const lastYearQ = qEnd.slice(0, 4) < asOf.slice(0, 4);
+      const lastPrev = prevVat.reduce((a, l) => (l.date > a ? l.date : a), "");
+      const noBooks = lastYearQ && (!vatLines.some((l) => l.date >= qStart && l.date <= qEnd) || (prevVat.length > 0 && lastPrev < `${qEnd.slice(0, 6)}01`));
+      if (noBooks) {
+        how = `작년 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 장부(작년 분개장)가 없거나 ${+qEnd.slice(4, 6)}월까지 받지 않아 금액을 모릅니다. 작년 분개장을 다시 받으면 계산합니다.${dueText(due25, `${m}25`)}`;
+      } else if (qEnd <= asOf) {
         const raw = vatSum(qStart, qEnd, evidence) + carry;
         const base = vatDue(raw);
         const st = vatSettled(qEnd), done = st.paid + st.moved - st.waiting;

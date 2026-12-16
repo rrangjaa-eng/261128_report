@@ -2,6 +2,7 @@
 // 자료: 위하고 인사 화면의 달별 합계(확장 0.9.6, 사원·소득자 이름과 번호는 받지 않음) + 장부 예수금(254).
 // 사용자 결정(2026-12-01): 「신고서 내용을 채우기 위한 정도만」. 급여 점검·4대보험 계산에는 쓰지 않는다.
 // 근로 소득세는 화면에서 받지 않는다(사원을 한 명씩 눌러야 하는 화면): 장부 예수금에서 사업·기타 몫을 뺀 값으로 보고 「어림」이라고 적는다.
+import { seoulDayOf } from "../calc/util";
 import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
@@ -187,5 +188,5 @@ export function renderWhtForm(f: WhtForm | null): string {
 ${todo.length ? `<ul class="tax-advice">${todo.map((t) => `<li><span class="tag is-check">확인</span> ${esc(t)}</li>`).join("")}</ul>` : ""}
 ${none ? "" : f.halves.map((h, i) => (i === 0 ? `<h4>${esc(h.label)}${h.partial ? " · 장부일까지" : ""}</h4>${table(h)}${monthTable(h)}` : `<details class="lines" data-key="wht-h-${h.from}"><summary>${esc(h.label)} 보기(${esc(day(h.due))} 신고분)</summary>${table(h)}${monthTable(h)}</details>`)).join("")}
 ${fil}
-<p class="meta">받은 때: ${none ? "아직 없음" : f.got.map((g) => `${esc(g.label)} ${g.at ? esc(g.at.slice(0, 10)) : "없음"}`).join(" · ")}</p>`;
+<p class="meta">받은 때: ${none ? "아직 없음" : f.got.map((g) => `${esc(g.label)} ${g.at ? esc(seoulDayOf(g.at)) : "없음"}`).join(" · ")}</p>`;
 }
