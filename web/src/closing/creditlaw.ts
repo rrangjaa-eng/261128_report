@@ -7,19 +7,32 @@ import { confirmedOf, confirmText, linkedRule } from "./rules";
 
 export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
 
+/** 감면·공제 계산에 쓰는 숫자. 계산(credits.ts)과 조문 대조(creditLaws)가 이 한 곳을 함께 쓴다. */
+export const CREDIT_NUM = {
+  /** 창업중소기업(6조①): 수도권 과밀억제권역 밖 청년 100%, 그 밖 50%. */
+  startup: { full: 1, half: 0.5 },
+  venture: 0.5,
+  /** 중소기업 특별감면(7조): 규모·지역·업종별 감면율, 한도와 상시근로자 1명 줄 때마다 줄이는 한도. */
+  sme: { small: { retail: 0.1, capital: 0.2, local: 0.3 }, medium: { knowledgeCapital: 0.1, retailLocal: 0.05, local: 0.15 }, limit: 100_000_000, cutPerHead: 5_000_000 },
+  rnd: 0.25,
+  investment: 0.1,
+  wage: 0.2,
+} as const;
+const N = CREDIT_NUM, SME = N.sme;
+
 const J = (jo: number, sub?: number): ArticleRef => ({ law: "조세특례제한법", jo, ...(sub ? { sub } : {}) });
 /** year: 결산 해(통합고용 1명당 금액은 그해에 늘어난 인원의 금액). */
 export function creditLaws(year: number): CreditLaw[] {
   const hire = [...new Set((["수도권", "지방"] as const).flatMap((z) => ([1, 2, 3] as const).flatMap((n) => [perHead(z, year, n, false), perHead(z, year, n, true)])))];
   return [
-    { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [0.5, 1] },
-    { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [0.5] },
-    { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [100_000_000, 5_000_000], ratio: [0.05, 0.1, 0.15, 0.2, 0.3] },
+    { id: "startup", name: "창업중소기업 세액감면", ref: J(6), won: [], ratio: [N.startup.half, N.startup.full] },
+    { id: "venture", name: "창업벤처중소기업 세액감면", ref: J(6), won: [], ratio: [N.venture] },
+    { id: "sme-special", name: "중소기업 특별세액감면", ref: J(7), won: [SME.limit, SME.cutPerHead], ratio: [...new Set([...Object.values(SME.small), ...Object.values(SME.medium)])].sort((a, b) => a - b) },
     { id: "employment", name: "통합고용 세액공제", ref: J(29, 8), won: hire, ratio: [] },
     { id: "carry", name: "넘어온 세액공제(이월)", ref: J(144), won: [], ratio: [] },
-    { id: "rnd", name: "연구·인력개발비 세액공제", ref: J(10), won: [], ratio: [0.25] },
-    { id: "investment", name: "통합투자 세액공제", ref: J(24), won: [], ratio: [0.1] },
-    { id: "wage", name: "근로소득 증대 세액공제", ref: J(29, 4), won: [], ratio: [0.2] },
+    { id: "rnd", name: "연구·인력개발비 세액공제", ref: J(10), won: [], ratio: [N.rnd] },
+    { id: "investment", name: "통합투자 세액공제", ref: J(24), won: [], ratio: [N.investment] },
+    { id: "wage", name: "근로소득 증대 세액공제", ref: J(29, 4), won: [], ratio: [N.wage] },
     { id: "profit-share", name: "성과공유 중소기업 경영성과급 세액공제", ref: J(19), won: [], ratio: [] },
     { id: "winwin", name: "상생결제 지급금액 세액공제", ref: J(7, 4), won: [], ratio: [] },
     { id: "video", name: "영상콘텐츠 제작비용 세액공제", ref: J(25, 6), won: [], ratio: [] },

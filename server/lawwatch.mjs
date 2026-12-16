@@ -7,7 +7,7 @@ const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-2
 
 const BASE = "https://www.law.go.kr/DRF/";
 // 법률마다 시행령·시행규칙도 받는다(사용자 2026-12-02: 모든 조문은 시행령까지 대조). 없는 것(상법 시행규칙 등)은 검색에서 못 찾음으로 끝난다.
-export const BASE_LAWS = ["법인세법", "조세특례제한법", "소득세법", "상법", "지방세법", "국민건강보험법", "노인장기요양보험법"];
+export const BASE_LAWS = ["법인세법", "조세특례제한법", "소득세법", "상법", "지방세법", "국민건강보험법", "노인장기요양보험법", "농어촌특별세법"];
 export const LAWS = BASE_LAWS.flatMap((l) => [l, `${l} 시행령`, `${l} 시행규칙`]);
 /** 아래 법령: 법률 → 시행령·시행규칙, 시행령 → 시행규칙. */
 export function lowerLaws(law) {

@@ -137,8 +137,8 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     });
   }
 
-  // 5) 업무용 승용차(법인세법 27조의2, 시행령 50조의2): 운행기록부가 없으면 비용 합계 연 1,500만 원(대당)까지만 업무용,
-  //    업무용 감가상각비는 대당 연 800만 원(가진 달만큼)까지만 비용. 넘은 감가상각비는 다음 해로 넘어가 한도가 남을 때 비용이 된다.
+  // 5) 업무용 승용차(법인세법 27조의2, 시행령 50조의2): 운행기록부가 없으면 비용 합계 대당 연 한도까지만 업무용,
+  //    업무용 감가상각비는 대당 연 한도(가진 달만큼)까지만 비용(두 한도는 rules.ts). 넘은 감가상각비는 다음 해로 넘어가 한도가 남을 때 비용이 된다.
   const hasCar = [...st.balances].some(([c, b]) => isCode(c, "vehicle") && b.balance !== 0);
   if (hasCar) out.push(carAdjustment(st, ys, a.car, scope, f));
   return out;
@@ -146,8 +146,9 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
 
 function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined, scope: Scope, f: number): Adjustment {
   const car = ys.filter((l) => isCode(l.account, "vehicleCost"));
+  const depCap = rule<number>("승용차감가상각한도", st.year).value, costCap = rule<number>("승용차비용한도_기록없음", st.year).value;
   const base = {
-    id: "car", name: "업무용 승용차 비용 한도", plain: "승용차는 감가상각비가 1대 연 8,000,000원까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.",
+    id: "car", name: "업무용 승용차 비용 한도", plain: `승용차는 감가상각비가 1대 연 ${won(depCap)}까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 ${won(costCap)}까지만 비용입니다.`,
     ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   };
   const ask = (why: string): Adjustment => ({ ...base, amount: null, include: false, status: "확인 필요", why });
@@ -161,8 +162,8 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const sure = !!c.kind && !!c.log;
   const part = scope.yearEnd ? 1 : 1 / annualFactor(st);
   const months = c.months.length ? c.months : [12];
-  const depLimit = months.reduce((n, m) => n + 8_000_000 * m / 12, 0) * part;
-  const costLimit = months.reduce((n, m) => n + 15_000_000 * m / 12, 0) * part;
+  const depLimit = months.reduce((n, m) => n + depCap * m / 12, 0) * part;
+  const costLimit = months.reduce((n, m) => n + costCap * m / 12, 0) * part;
   const dep = c.dep * part;
   const cost = car.reduce((n, l) => n + l.debit - l.credit, 0) * f + dep;
   const ratio = log === "아니오" ? Math.min(1, costLimit / Math.max(1, cost)) : 1;
@@ -173,7 +174,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${Math.round(part * 1000) / 10}%)`;
   const parts = [
-    `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 8,000,000원 × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${won(over)}`,
+    `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 ${won(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${won(over)}`,
     log === "아니오" ? `운행기록부가 없어 차 비용 ${won(cost)}(차량유지비 + 감가상각비) 중 ${won(costLimit)}까지만 업무용 → ${won(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
     back ? `한도가 남아 작년에 넘어온 감가상각비 ${won(back)}을 비용으로 돌림` : "",
     !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",
@@ -250,7 +251,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
   const sme = o.sme !== false;
   // 이월결손금 공제 한도: 중소기업은 소득의 100%, 그 밖은 80%(법인세법 13조).
-  const lossCap = Math.max(0, pretax + added) * (sme ? 1 : 0.8);
+  const lossCap = Math.max(0, pretax + added) * (sme ? 1 : rule<number>("이월결손금공제율_일반", st.year).value);
   const carryLoss = Math.max(0, Math.min(o.carryLoss ?? 0, Math.floor(lossCap)));
   const base = Math.max(0, pretax + added - carryLoss);
   const computed = corpTax(base, st.year);
@@ -270,7 +271,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   });
   tax = Math.max(0, Math.round(tax));
   const carryNext = creditLines.filter((c) => !c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
-  const nong = Math.floor(creditLines.filter((c) => c.nong).reduce((n, c) => n + c.used, 0) * 0.2);
+  const nong = Math.floor(creditLines.filter((c) => c.nong).reduce((n, c) => n + c.used, 0) * rule<number>("농어촌특별세율", st.year).value);
   // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액의 10%(10원 아래 버림).
   const local = Math.floor(computed * rule<number>("지방소득세비율", st.year).value / 10) * 10;
   const prepaid = Math.max(0, st.prepaidTax);

@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { rule, corpTax, RULE_KEYS } from "./rules";
+import { rule, corpTax, RULE_KEYS, ruleRef } from "./rules";
+import { creditLaws } from "./creditlaw";
+// @ts-expect-error 서버 모듈(JS)
+import { LAWS } from "../../../server/lawwatch.mjs";
 
 describe("세법 기준표", () => {
   it("값마다 근거 조문이 있다", () => {
@@ -21,4 +24,11 @@ describe("기준표 해", () => {
   it("그해 값이 따로 없으면 앞 해 값을 쓰되 확인 필요", () => { expect(rule("최저한세율", 2026).status).toBe("확인 필요"); });
   it("그해 값이 있으면 자료확인", () => { expect(rule("법인세율", 2026).status).toBe("자료확인"); });
   it("살펴본 해 뒤는 확인 필요", () => { expect(rule("법인세율", 2027).status).toBe("확인 필요"); });
+});
+
+describe("조문을 받을 수 있는 법령", () => {
+  it("기준표와 감면·공제 후보가 쓰는 법령은 모두 서버가 받는 법령 목록(server/lawwatch.mjs)에 있다", () => {
+    const laws = [...RULE_KEYS.map((k) => ruleRef(k).law), ...creditLaws(2026).map((c) => c.ref.law)];
+    expect(laws.filter((l) => !(LAWS as string[]).includes(l))).toEqual([]);
+  });
 });
