@@ -142,7 +142,26 @@ export interface ClosingExt { minCash?: number | null; forecastLow?: { month: st
 // 6개월 자금 전망의 가장 낮은 잔액(forecastLow)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단만 다시 한다.
 type Finish = NonNullable<ReturnType<typeof closingBase>>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
-export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
+/** 결산 모델 + 해마다 전망(outlooks: 대표 보고가 보고하는 해의 것을 고름)·올해 법인세 예상 기록(thisYearEst)·고른 해인지(yearPicked).
+ *  화면의 결산은 작년일 수 있다(1월 기본·1~5월 작년 고름). 모델 안의 값은 모두 그 한 해로 맞추고, 다른 해 값은 따로 둔다. */
+export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}) {
+  const cy = Number(today.slice(0, 4));
+  const { model, picked, ownNow } = pickClosing(c, stored, today, ext);
+  if (!model) return null;
+  const cur = model.st.year === cy ? model : ownNow && ownNow.st.year === cy ? ownNow : null;
+  const thisYearEst = cur ? estOf(cur) : null;
+  // 대표 보고는 보고하는 해의 전망을 고른다(1월 월간 = 작년 12월 → 작년 전망, 본인 확인표 = 장부의 해). 해마다 하나, 작년 먼저.
+  const outlooks = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => x.outlook)
+    .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i).sort((a, b) => a.year - b.year);
+  return { ...model, thisYearEst, outlooks, yearPicked: picked !== null && picked === model.closingYear };
+}
+/** 법인세 예상 기록(closing-estlog) 한 줄에 넣을 값. 남은 달이 없으면(한 해가 끝난 장부) null. */
+function estOf(m: ReturnType<Finish>) {
+  if (m.remain.method === "없음") return null;
+  return { year: m.st.year, basis: m.remain.basis, method: m.remain.method, revenue: m.yearEnd.steps[0]?.amount ?? 0, pretax: m.yearEnd.pretax, base: m.yearEnd.base, payable: m.yearEnd.payable, dep: m.yearEnd.dep.year };
+}
+
+function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt): { model: ReturnType<Finish> | null; picked: number | null; ownNow: ReturnType<Finish> | null } {
   const cy = Number(today.slice(0, 4)), py = cy - 1, month = Number(today.slice(4, 6));
   // 1월~올해 중간예납 기한(8/31, 쉬는 날이면 다음 영업일): 작년 분개장으로 작년을 한 번 더 결산한다(보는 해 한 곳, calc/viewyear.ts).
   //   1~5월: 아직 안 낸 작년 법인세·지방소득세를 일정에 더하고(사용자 2026-12-04), 「결산할 해」에서 작년도 고를 수 있다(연도 넘어갈 때 점검 15).
@@ -153,20 +172,22 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const choices = pc ? closingYears(today, ownYear) : null;
   const ext2: ClosingExt = choices && choices.length > 1 ? { ...ext, yearChoices: choices } : ext;
   // 1월엔 결산할 해를 고르지 않았으면 작년 결산을 먼저 보인다(올해는 끝난 달이 없음, 사용자 카드 2026-12-17). 올해를 고르면 올해.
-  const picked = typeof stored.closingYear === "number" ? stored.closingYear : null;
+  //   고를 수 없는 해(2년 전 등)를 골라 둔 값은 고르지 않은 것으로 본다.
+  const picked0 = typeof stored.closingYear === "number" ? stored.closingYear : null;
+  const picked = picked0 !== null && (!choices || choices.includes(picked0)) ? picked0 : null;
   const wantPrior = !!choices && choices.length > 1 && (picked === py || (picked === null && month === 1));
   const prior0 = pc ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2) : null;
   const prior = prior0 && prior0.st.year === py ? prior0 : null;
   // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
   const g = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`);
   const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: `${g.how}. 올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없어 작년 연말 추정으로 계산` } } : ext2;
-  // 작년을 보일 때도 대표 보고가 쓰는 「올해 전망」(outlook)은 올해 결산 것을 쓴다(보고는 outlook.year 로 해를 맞춤, report/fromCalc.ts outlookFor).
-  const ownOutlook0 = wantPrior ? buildClosingYear(c, withoutYear(stored), today, extOwn)?.outlook ?? null : null;
-  const ownOutlook = ownOutlook0?.year === cy ? ownOutlook0 : null;
+  // 작년을 보일 때도 올해 결산을 한 번 만들어 둔다(대표 보고 「올해 전망」·법인세 예상 기록은 올해 것, buildClosing outlooks·thisYearEst).
+  const ownNow = wantPrior ? buildClosingYear(c, withoutYear(stored), today, extOwn) : null;
   const own = wantPrior ? null : buildClosingYear(c, stored, today, extOwn);
-  if (!pc) return own;
-  if (own && own.st.year !== cy) return own;
-  if (!prior) return own;
+  const done = (model: ReturnType<Finish> | null) => ({ model, picked, ownNow });
+  if (!pc) return done(own);
+  if (own && own.st.year !== cy) return done(own);
+  if (!prior) return done(own);
   // 작년을 골랐거나 올해 분개장이 아직 비어 있으면(1월 초) 작년 결산이 화면의 결산이다. 아니면 올해 결산에 작년 세금을 더한다.
   const showPrior = !own;
   const base = own ?? prior;
@@ -183,16 +204,11 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
       return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
     }));
   }
-  if (!due.length) return withOwnOutlook(base, ownOutlook);
+  if (!due.length) return done(base);
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
-  const out = showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, extOwn, due);
-  return withOwnOutlook(out, ownOutlook);
+  return done(showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, extOwn, due));
 }
 const withoutYear = (a: ClosingAnswers): ClosingAnswers => { const { closingYear: _y, ...rest } = a; return rest as ClosingAnswers; };
-/** 작년 결산을 보일 때 올해 전망만 올해 것으로(올해 분개장이 있을 때). */
-function withOwnOutlook<T extends { outlook: ReportOutlook }>(m: T | null, o: ReportOutlook | null): T | null {
-  return m && o && o.year !== m.outlook.year ? { ...m, outlook: o } : m;
-}
 
 function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
   const { forecastLow = null, ...rest } = ext;

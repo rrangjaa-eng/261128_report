@@ -39,11 +39,24 @@ describe("1월 연말 추정: 며칠 치를 12달로 늘리지 않는다", () =>
       const d = buildClosing(cap(y), {}, `${y}0115`)!;
       expect(d.st.year).toBe(y - 1);
       expect(d.closingYear).toBe(y - 1);
-      expect(d.outlook.year).toBe(y);
-      expect(d.outlook.method).toBe("예상");
+      expect(d.yearPicked).toBe(false);
+      expect(d.outlook.year).toBe(y - 1);          // 결산 모델 안은 한 해로 맞춘다
+      expect(d.outlooks[1]?.method).toBe("예상");     // 올해 전망은 올해 결산 것
+      expect(d.thisYearEst).toMatchObject({ year: y, method: "예상", revenue: 130_000_000 });
+      // 대표 보고는 보고하는 해의 전망을 골라 쓴다(1월 월간은 작년 12월 = 작년 전망, 본인 확인표는 올해 장부가 있으면 올해).
+      expect(d.outlooks.map((o) => o.year)).toEqual([y - 1, y]);
     });
     it(`${y}년 2월: 고르지 않았으면 올해 결산 그대로`, () => {
-      expect(buildClosing(cap(y), {}, `${y}0215`)!.st.year).toBe(y);
+      const f = buildClosing(cap(y), {}, `${y}0215`)!;
+      expect(f.st.year).toBe(y);
+      expect(f.outlooks).toEqual([f.outlook]);
+      expect(f.thisYearEst?.year).toBe(y);
+      expect(f.outlooks.map((o) => o.year)).toEqual([y]);
+    });
+    it(`${y}년 1월: 2년 전 해를 골라 둔 값은 고른 것으로 보지 않는다(1월 기본 = 작년)`, () => {
+      const d = buildClosing(cap(y), { closingYear: y - 2 }, `${y}0115`)!;
+      expect(d.st.year).toBe(y - 1);
+      expect(d.yearPicked).toBe(false);
     });
   }
 });
@@ -61,10 +74,14 @@ import { renderClosing } from "./view";
 describe("결산할 해 고르기 칸", () => {
   it("1월에 고르지 않았으면 작년이 골라진 채로 보인다", () => {
     const h = renderClosing(buildClosing(cap(2027), {}, "20270115")!);
+    expect(h).toContain(`<option value="" selected>기본(1월은 작년)</option><option>2026</option><option>2027</option>`);
+  });
+  it("작년을 직접 고르면 그 해가 골라진 채로", () => {
+    const h = renderClosing(buildClosing(cap(2027), { closingYear: 2026 }, "20270215")!);
     expect(h).toContain(`<option value="">기본(1월은 작년)</option><option selected>2026</option><option>2027</option>`);
   });
   it("2월 이후 한 해만 고를 수 있으면 「올해 지금까지」", () => {
     const h = renderClosing(buildClosing(cap(2027), {}, "20270615")!);
-    expect(h).toContain(`<option value="">올해 지금까지</option><option>2027</option>`);
+    expect(h).toContain(`<option value="" selected>올해 지금까지</option><option>2027</option>`);
   });
 });
