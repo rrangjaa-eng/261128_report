@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapRows, renderSummary, type SummaryIn } from "./summary";
+import { restoreHash } from "./shell";
 import type { ProfitGapModel } from "./report/model";
 
 const row = (id: string, iProfit: number, bProfit: number, parts: [string, number][]) => ({ id, code: id, name: `프로젝트 ${id}`, quote: 0, budget: 0, revenue: 0, cost: 0, iProfit, bProfit, diff: bProfit - iProfit, parts: parts.map(([name, amount]) => ({ key: name, name, amount })), note: "", closed: false, approval: "승인 전" });
@@ -31,5 +32,16 @@ describe("회사 현황 요약", () => {
   });
   it("자료가 없으면 빈 숫자 대신 안내", () => {
     expect(renderSummary({ ...base, gap: null })).toContain("수집하면 나옵니다");
+  });
+  it("링크는 지난번 본 탭이 아니라 그 숫자가 있는 곳으로 간다(2026-12-17)", () => {
+    const h = renderSummary({ ...base, tax: { nowPretax: 1, yearPretax: 2, nowPay: 1, yearPay: 1, lawNeeds: 0 } });
+    expect(h).toContain('href="#own/gap-rows">전부 보기');
+    expect(h).toContain('href="#closing/tax">계산 근거');
+    const hrefs = [...h.matchAll(/href="#([a-z]*)"/g)].map((m) => m[1]!);
+    for (const b of hrefs) expect(restoreHash(b, `#${b}/x`), `#${b}`).toBeNull();
+  });
+  it("다른 프로젝트가 없으면 전부 보기는 프로젝트 표로", () => {
+    const one = { ...gap, rows: [gap.rows[0]!] } as ProfitGapModel;
+    expect(renderSummary({ ...base, gap: one })).toContain('href="#results/proj">전부 보기');
   });
 });

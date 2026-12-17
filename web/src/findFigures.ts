@@ -14,7 +14,7 @@ const pay = (n: number | null) => (n == null ? "미확인" : w(n));
 export function figureFindItems(x: FigureIn): FindItem[] {
   const out: FindItem[] = [];
   const t = x.tax;
-  if (t) out.push({ kind: "숫자", title: "법인세 예상", sub: "결산·세금", hash: "#closing", ans: `연말 추정 추가 납부 ${pay(t.yearPay)}`,
+  if (t) out.push({ kind: "숫자", title: "법인세 예상", sub: "결산·세금", hash: "#closing/tax", ans: `연말 추정 추가 납부 ${pay(t.yearPay)}`,
     detail: [["세전이익(지금까지)", w(t.nowPretax)], ["세전이익(연말 추정)", w(t.yearPretax)], ["추가 납부(지금까지)", pay(t.nowPay)], ["추가 납부(연말 추정)", pay(t.yearPay)]] });
   const c = x.cash;
   if (c) {

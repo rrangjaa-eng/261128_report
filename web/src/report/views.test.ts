@@ -200,6 +200,13 @@ describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
     expect(html).toContain("프로젝트 코드가 붙은 줄 1/2 (50%) · 처리할 것 1건");
     expect(html).toContain("<br>코드가 없는 줄은 빠집니다.");
   });
+  it("점검 거르기 칩: 불일치+미확인 묶음은 「검토할 것」(「오류만」은 불일치 수와 헷갈림, 2026-12-17)", () => {
+    const m = makeSample();
+    m.checks = [{ status: "fail", title: "가", detail: "" }, { status: "unknown", title: "나", detail: "" }];
+    const html = renderOwn(m, st(), "check");
+    expect(html).toContain("검토할 것");
+    expect(html).not.toContain("오류만");
+  });
   it("건별 표: 처리 단추는 오른쪽 끝, 보기는 첫 칸 글 링크, 단추는 글 단추(사용자 2026-12-07 시안)", () => {
     const m = makeSample();
     m.checks = [{ status: "fail", title: "가", detail: "2건", rows: [

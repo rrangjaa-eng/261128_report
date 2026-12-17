@@ -1,6 +1,7 @@
 // 첫 화면 「회사 현황 › 요약」(사용자 선택 2026-12-02 「3 요약 + 2 찾기 같이」).
 // 이 시스템의 세 목적을 한 화면에: 프로젝트별 장부·인트라넷 차이와 까닭 / 대표 보고 상태 / 법인세 예상. 이번 주 자금과 할 일 건수는 한 줄씩.
 // 숫자는 각 화면이 쓰는 모델 그대로(새 계산 없음). 큰 숫자 카드 대신 괘선 표.
+// 링크는 메뉴만 적지 않고 그 숫자가 있는 탭까지 적는다. 메뉴만 적으면 지난번 본 탭이 열린다(shell.ts restoreHash, 2026-12-17).
 import type { ProfitGapModel } from "./report/model";
 import type { ReportRow } from "./report/reportPage";
 
@@ -48,9 +49,9 @@ ${t.lawNeeds ? `<tr><td>세법 기준 확인 필요</td><td><a class="sum-bad" h
   const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 / 출금 <span class="sum-mut">확정${w.expIn || w.expOut ? ` · 예상 +${won(w.expIn)} / −${won(w.expOut)}` : ""}</span></td><td>${won(w.in)} / ${won(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">확정 · 지금 ${won(w.opening)}</span></td><td><b>${won(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 수집하면 나옵니다.</td></tr>`}
 <tr><td>승인 전 지급 요청 <span class="sum-mut">4주 안</span></td><td>${x.req.n ? `${x.req.n}건 · ${won(x.req.amount)}` : "없음"}</td></tr>
 <tr><td>할 일 <span class="sum-mut">미처리</span></td><td><a href="#today/todo">${x.todo}건</a></td></tr></tbody></table>`;
-  return `<div class="sum-grid" data-fit-root><section class="sum-main">${head("프로젝트별 장부·인트라넷 차이", x.gap ? `${all.length}개 중 ${rows.length}개 다름` : "", "#results/proj", "전부 보기")}${gapHtml}</section>
+  return `<div class="sum-grid" data-fit-root><section class="sum-main">${head("프로젝트별 장부·인트라넷 차이", x.gap ? `${all.length}개 중 ${rows.length}개 다름` : "", rows.length ? "#own/gap-rows" : "#results/proj", "전부 보기")}${gapHtml}</section>
 <div class="sum-side"><section>${head("대표 보고", "", "#reports/list", "보고서 목록")}${repHtml}</section>
-<section>${head("법인세 예상", "", "#closing", "계산 근거")}${taxHtml}</section>
+<section>${head("법인세 예상", "", "#closing/tax", "계산 근거")}${taxHtml}</section>
 <section>${head("이번 주 자금", w ? `${md(w.from)} ~ ${md(w.to)}` : "", "#money/cash", "자금 현황")}${cashHtml}</section></div></div>`;
 }
 

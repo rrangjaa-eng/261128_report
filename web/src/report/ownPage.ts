@@ -52,6 +52,9 @@ function focusRef(root: ParentNode, r: string, reveal: (el: HTMLElement) => void
   if (!el) return null;
   // 찾기·거르기로 숨은 줄이면 그 표의 거르기를 풀어 보이게 한다.
   reveal(el);
+  // 프로젝트 표를 다른 해로 보고 있었으면 그 줄이 든 해로 바꾼다(현황 「전부 보기」·차이 줄 링크, 2026-12-17).
+  const yp = el.closest<HTMLElement>("[data-pyear-pane]");
+  if (yp?.hidden) root.querySelector<HTMLButtonElement>(`button[data-pyear="${yp.dataset.pyearPane}"]`)?.click();
   const part = el.closest<HTMLElement>(".opart")?.dataset.opart ?? null;
   if (part) showPart(root, part);
   for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;

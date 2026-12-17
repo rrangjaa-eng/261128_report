@@ -471,12 +471,12 @@ const recalc = makeRecalc([
     const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
-    sn("sn-checks", fails ? `${fails}개` : "");
-    $("sn-checks").title = fails ? `어긋난 점검 ${fails}개` : "";
+    sn("sn-checks", fails ? `불일치 ${fails}개` : "");
+    $("sn-checks").title = fails ? `불일치 점검 ${fails}개` : "";
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", fails ? `${fails}개` : "", `어긋난 점검 ${fails}개`);
+    shell.badge("data", fails ? `불일치 ${fails}개` : "", `불일치 점검 ${fails}개`);
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
     const at = hf.coreAt, stale = !!at && isStale(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
