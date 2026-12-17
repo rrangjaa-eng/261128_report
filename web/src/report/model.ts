@@ -186,6 +186,8 @@ export interface ReportModel {
   // 대표 주간
   payouts: Payout[];
   fourWeeks: FourWeeks;
+  /** 지난 7일(장부일까지) 장부에 적힌 통장 간 이체, 보낸 → 받는 통장 방향별(calc/transfers.ts). 입·출금 합계·잔액에는 영향 없음. 근거 열쇠 = id. */
+  bankTransfers: { from: string; to: string; routes: { id: string; from: string; to: string; count: number; amount: number }[] };
   overdue: Receivable[];
   monthSales: MonthSales;
   /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */

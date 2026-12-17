@@ -7,6 +7,7 @@ import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import { evWon, type CheckResult } from "./checks";
 import { daysBetween } from "./util";
+import { isBankTransfer } from "./transfers";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planKey } from "./fixes";
 import { tradeKey, linkPlanToJournal, voucherKey } from "./keys";
@@ -134,7 +135,8 @@ export function cashMoves(lines: JournalLine[], from: string, to: string): CashM
   const out: CashMove[] = [];
   for (const ls of byV.values()) {
     const trades = ls.filter((l) => !inGroup(l.account, "cash") && l.tradeCode).map((l) => tradeKey(l.tradeCode));
-    // 전표 안 현금·예금 줄은 합쳐 한 건으로(회사 계좌끼리 옮긴 돈은 합이 0 이라 빠짐).
+    if (isBankTransfer(ls)) continue; // 통장 간 이체(규칙은 calc/transfers.ts 한 곳)
+    // 전표 안 현금·예금 줄은 합쳐 한 건으로.
     const cash = ls.filter((l) => inGroup(l.account, "cash"));
     const net = cash.reduce((s, l) => s + l.debit - l.credit, 0);
     if (Math.abs(net) < 1e-6) continue;

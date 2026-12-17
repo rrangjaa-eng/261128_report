@@ -364,6 +364,14 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
 // ───────── 대표 주간 ─────────
 // 대표의 질문: ①금요일에 얼마 나가나(결재) ②4주 동안 돈이 모자라지 않나 ③못 받은 돈은 ④이번 달 매출은(달 목표는 대표 보고에 넣지 않음, 사용자 2026-12-01)
 
+/** 통장 간 이체 한 줄(지난 7일 장부 실제, calc/transfers.ts): 방향별 건수와 금액. 합계·잔액에는 영향 없음. */
+const transferRow = (m: ReportModel): QRow => {
+  const t = m.bankTransfers, rs = t.routes;
+  return { q: `통장 간 이체(${md(t.from)}~${md(t.to)})`,
+    a: rs.length ? `<b>${rs.map((r) => `${esc(r.from)} → ${esc(r.to)} ${r.count}건`).join(", ")}</b>` : "없음.",
+    amt: rs.length ? rs.map((r) => figE(r.id, r.amount)).join(" / ") : eok(0) };
+};
+
 export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const pj = projection(m, st);
   const pays = payoutsOf(m, st).filter((p) => p.checked);
@@ -376,6 +384,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
     gist: qTable([
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${pays.length}건.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
+      transferRow(m),
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
       { q: "연체 매출채권", a: od.length ? `${od.length}건.${late30 ? ` ${late30}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },
