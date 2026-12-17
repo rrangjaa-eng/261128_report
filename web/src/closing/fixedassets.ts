@@ -17,6 +17,10 @@ export interface AssetRow {
   annual: number;
   /** 작년 상각비(장부로 계산할 때만). */
   prevAnnual?: number;
+  /** 내용연수(년). 모르면 없음(작년 전에 산 자산). */
+  life?: number;
+  /** 올해 전까지 상각한 금액(취득일부터 정액으로). 모르면 없음. */
+  before?: number;
 }
 export type DepSource = "직접 입력" | "고정자산관리대장" | "장부로 계산" | "작년 장부" | "없음";
 export interface DepChoice {
@@ -38,13 +42,17 @@ const group = (code: string | null) => (code ? code.slice(0, 3) : "");
  * 위하고 고정자산관리대장(SAAS0107 /allfixlist) 줄 → 자산. 자산코드(cd_fixast)가 없는 줄은 소계라 뺀다.
  * 계정: 줄에 cd_acctit 가 있으면 그것, 없으면 장부에서 같은 취득일·같은 금액으로 들어온 자산 계정(이름으로 맞추지 않음).
  */
-export function ledgerAssets(rows: RawRow[], lines: JournalLine[]): AssetRow[] {
+export function ledgerAssets(rows: RawRow[], lines: JournalLine[], year: number): AssetRow[] {
   return rows.filter((r) => str(r.cd_fixast)).map((r) => {
     const acquired = normDate(r.da_acquire) ?? "";
     const cost = num(r.mn_base) + num(r.mn_new);
     const own = str(r.cd_acctit);
     const hit = own ? null : lines.find((l) => l.date === acquired && l.debit === cost && isFixedAsset(l.account) && !isCode(l.account, "accumDep"));
-    return { name: str(r.nm_fixast), account: own || hit?.account || null, acquired, cost, annual: num(r.mn_ctdepre1) };
+    const account = own || hit?.account || null;
+    const life = num(r.ty_conts) || (account ? LIFE[lifeSet(account)!] : undefined);
+    const row: AssetRow = { name: str(r.nm_fixast), account, acquired, cost, annual: num(r.mn_ctdepre1) };
+    if (life && acquired && cost > 0) Object.assign(row, { life, before: straightBefore(cost, life, acquired, year) });
+    return row;
   });
 }
 
@@ -53,6 +61,15 @@ export const monthsIn = (acquired: string, y: number) => {
   const ay = Number(acquired.slice(0, 4)), am = Number(acquired.slice(4, 6));
   return ay > y ? 0 : ay === y ? 13 - am : 12;
 };
+
+/** 원가를 내용연수로 나눈 정액 상각의 y 해 몫(원 아래 버림, 취득한 달부터). */
+const straightPer = (cost: number, life: number, acquired: string, y: number) => Math.floor((cost / life) * monthsIn(acquired, y) / 12);
+/** 올해(year) 전까지 정액으로 상각한 합(원가까지). */
+export function straightBefore(cost: number, life: number, acquired: string, year: number): number {
+  let done = 0;
+  for (let y = Number(acquired.slice(0, 4)); y < year; y++) done = Math.min(cost, done + straightPer(cost, life, acquired, y));
+  return done;
+}
 
 /**
  * 장부(작년+올해 분개장)의 자산 취득 줄로 정액 상각비를 센다. 해마다 원가 ÷ 내용연수 × 가진 달/12, 원 아래 버림, 남은 장부가액까지만.
@@ -75,13 +92,13 @@ export function journalAssets(all: JournalLine[], year: number): { assets: Asset
   if (groups.length < buys.length) checks.push(`취득 ${buys.length}행을 같은 계정·31일 안끼리 묶어 자산 ${groups.length}개로 봤습니다(취득세·운송비 등 부대비용은 본체에 붙임).`);
   const assets = groups.map(({ head: l, cost }) => {
     const life = LIFE[lifeSet(l.account)!]!;
-    const per = (y: number) => Math.floor((cost / life) * monthsIn(l.date, y) / 12);
+    const per = (y: number) => straightPer(cost, life, l.date, y);
     const start = Number(l.date.slice(0, 4));
     let done = 0;
     for (let y = start; y < year - 1; y++) done += per(y);
     const prev = year - 1 >= start ? Math.min(per(year - 1), cost - done) : 0;
     const annual = Math.max(0, Math.min(per(year), cost - done - prev));
-    return { name: l.remark || l.accountName, account: l.account, acquired: l.date, cost, annual, prevAnnual: prev };
+    return { name: l.remark || l.accountName, account: l.account, acquired: l.date, cost, annual, prevAnnual: prev, life, before: done + prev };
   });
   return { assets, checks };
 }
@@ -138,7 +155,7 @@ export function chooseDepreciation(s: DepSources): DepChoice {
     return { annual: s.manual, car: typeof s.manualCar === "number" ? s.manualCar : carOf(calc.assets), source: "직접 입력", why: `직접 입력한 한 해 감가상각비 ${won(s.manual)}`, assets: calc.assets, checks };
   }
   if (s.ledgerRows?.length) {
-    const assets = ledgerAssets(s.ledgerRows, all);
+    const assets = ledgerAssets(s.ledgerRows, all, s.year);
     if (assets.length) {
       return { annual: sum(assets), car: carOf(assets), source: "고정자산관리대장",
         why: `위하고 고정자산관리대장 당기 상각비 합(${assets.length}개 자산)`, assets, checks };

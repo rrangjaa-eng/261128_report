@@ -34,9 +34,9 @@ describe("감가상각비 한 해 금액", () => {
     expect(chooseDepreciation({ year: 2026, lines: [], prevLines: null })).toMatchObject({ source: "없음", annual: null });
   });
   it("대장 줄의 계정: cd_acctit 가 없으면 장부에서 같은 취득일·같은 금액 줄로(이름으로 맞추지 않음)", () => {
-    const a = ledgerAssets([{ cd_fixast: "1", nm_acctit: "차량운반구", da_acquire: "20251001", mn_base: 115_000_000, mn_ctdepre1: 1 }], prev);
+    const a = ledgerAssets([{ cd_fixast: "1", nm_acctit: "차량운반구", da_acquire: "20251001", mn_base: 115_000_000, mn_ctdepre1: 1 }], prev, 2026);
     expect(a[0]!.account).toBe("20800");
-    expect(ledgerAssets([{ cd_fixast: "1", da_acquire: "20250102", mn_base: 9, mn_ctdepre1: 1 }], prev)[0]!.account).toBeNull();
+    expect(ledgerAssets([{ cd_fixast: "1", da_acquire: "20250102", mn_base: 9, mn_ctdepre1: 1 }], prev, 2026)[0]!.account).toBeNull();
   });
   it("해가 바뀌어도: 2025년에 산 차를 2027년 결산에서 작년(2026) 감가상각누계액으로 이어 센다", () => {
     const prev2026 = [L("20261231", "9", "81800", 24_000_000, 0), L("20261231", "9", "20900", 0, 24_000_000)];
@@ -53,5 +53,20 @@ describe("감가상각비 한 해 금액", () => {
     const c = chooseDepreciation({ year: 2027, lines: [], prevLines: prev2026 });
     expect(c.assets.map((a) => [a.account, a.annual])).toEqual([["21200", 1_200_000], ["208", 24_000_000]]);
     expect(c).toMatchObject({ annual: 25_200_000, car: 24_000_000 });
+  });
+});
+
+describe("자산마다 내용연수·올해 전까지 상각한 금액(세법 한도 계산에 씀)", () => {
+  it("장부로 셀 때: 내용연수 5년, 올해 전 누계 = 작년까지 정액 상각 합", () => {
+    const { assets } = journalAssets(prev, 2027);
+    expect(assets[0]).toMatchObject({ life: 5, before: 30_000_000, annual: 24_000_000 });
+  });
+  it("대장으로 셀 때: 내용연수는 대장 칸(ty_conts), 올해 전 누계는 취득일부터 정액으로", () => {
+    const rows = [{ cd_fixast: "1", cd_acctit: "21200", da_acquire: "20240701", mn_base: 10_000_000, mn_new: 0, mn_ctdepre1: 2_000_000, ty_conts: "5" }];
+    expect(ledgerAssets(rows, [], 2026)[0]).toMatchObject({ life: 5, before: 3_000_000 });
+  });
+  it("작년 전에 산 자산(원가 모름)은 내용연수·누계도 모름", () => {
+    const { assets } = journalAssets([], 2026);
+    expect(assets).toEqual([]);
   });
 });

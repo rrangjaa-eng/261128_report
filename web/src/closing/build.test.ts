@@ -217,3 +217,15 @@ describe("익금불산입과 결산 칸", () => {
     expect(m.yearEndOps.base).toBe(plain.yearEndOps.base);   // 배당 20,000,000은 영업외수익으로 이미 빠짐 → 익금불산입을 또 빼지 않음
   });
 });
+
+describe("세무조정 나란히: 장부대로라면은 세무조정만 뺀 것", () => {
+  it("이월결손금·공제는 두 줄에 똑같이 → 더 내는 세금은 세무조정 몫만", () => {
+    const m = buildClosing(caps, { carryLoss: 1_000_000 }, "20261130")!;
+    const effects = m.taxBookYear.rows.filter((r) => r.status === "반영").reduce((n, r) => n + (r.effect ?? 0), 0);
+    // 이월결손금·세액공제 이월 줄은 두 칸에 똑같이 들어가 「세금에 주는 영향」이 없다(결과 표에서 봄).
+    expect(m.taxBookYear.rows.filter((r) => r.key === "carry-loss" || r.key === "carry-credit").every((r) => r.effect === null)).toBe(true);
+    expect(m.yearEnd.carryLoss).toBeGreaterThan(0);
+    expect(m.taxBookYear.summary.more).toBe(effects);
+    expect(m.taxBookYear.summary.never).toBeGreaterThanOrEqual(0);
+  });
+});
