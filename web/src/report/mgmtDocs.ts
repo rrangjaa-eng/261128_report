@@ -238,7 +238,7 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
   return basis(idx, id, `프로젝트 남은 예산 예상 출금(어림, 잔액에 넣지 않음) ${cnt(groups.length)}개`, () =>
     g(["프로젝트", "나갈 날", "계산", "금액|n"], groups.map((x) =>
       `<tr${pick(x.code, `${esc(x.code)} ${esc(x.name)}`, x.amount)}><td class="pj">${pjT(esc(x.name), x.name)}<span class="sub">${esc(x.code)}</span></td><td class="nowrap">${x.es.map((e) => `${md(e.date)} ${amt(e.amount)}`).join("<br>")}</td><td>${esc(x.es[0]!.how ?? "")}</td>${n(amt(x.amount))}</tr>`),
-      groups.length ? `<tr><th colspan="3">합계 ${cnt(groups.length)}개 · ${list.length}번</th>${n(amt(total))}</tr>` : "") +
+      groups.length ? `<tr><th colspan="3">합계 ${cnt(groups.length)}개 · ${cnt(list.length)}번</th>${n(amt(total))}</tr>` : "") +
     remark(`${span}. 계산: ${CAT_HOW[BUDGET_CAT]} 프로젝트 코드로 인트라넷 예산과 장부 원가를 이음. 어림값이라 잔액·대표 보고 합계에는 넣지 않음.`),
   () => {
     const big = groups[0];
@@ -289,7 +289,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   const lowV = r.low.balance;   // 대표 보고는 확정분(그래프·표와 같은 값, 사용자 2026-12-04)
   parts.push(basis(1, "w-weeks", "날짜별 입금·출금 예정(자금계획 + 확실한 예상)", () => tbl() +
     remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${wonT(r.low.balance)}${exp.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${wonT(lowE.balance)}` : ""} → 대표 보고 금액 ${figT("fw-low", lowV)}.${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}.` : ""}` +
-      (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${flowGap.length}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : "")),
+      (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${cnt(flowGap.length)}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : "")),
   () => ({ sum: `가장 적은 잔액 ${md(r.low.date)} ${wonT(lowV)}`,
     say: `앞으로 4주 동안 위하고 자금계획의 입금·출금 예정과 확실한 예상(지급 요청·고정 지출·카드 대금·세금 등)을 날짜순으로 더했습니다. 잔액이 가장 적은 날은 <b>${md(r.low.date)}, ${eokT(lowV)}</b>입니다.${m.minCash ? ` 최소 보유현금 ${eokT(m.minCash)}${lowV < m.minCash ? "보다 적습니다" : "보다 많습니다"}.` : ""}${exp.length ? ` 어림 예상까지 넣으면 ${md(lowE.date)} ${eokT(lowE.balance)}입니다.` : ""}`,
     asks: [ask("주마다 끝 잔액은요?", "주마다 펼친 표의 맨 아래 「끝 잔액」입니다. 대표 보고 4주 표와 같은 값입니다."),

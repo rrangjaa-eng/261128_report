@@ -133,7 +133,7 @@ export function accuracyNote(m: ReportModel, log: FcLog): string {
   if (!rows.some((r) => r.made)) return "";
   const head = rows.find((r) => r.made)!;
   const tr = rows.map((r) => r.made
-    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${r.n}번)`}</td></tr>`
+    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${cnt(r.n)}번)`}</td></tr>`
     : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
   const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
   const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], on, rows[0]!.diff) : null;
