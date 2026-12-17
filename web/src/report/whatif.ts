@@ -5,7 +5,7 @@ import type { ViewState } from "./docs";
 import { projection } from "./docs";
 import { day, esc, md } from "./format";
 import { isoAddDays as addDays } from "../calc/util";
-import { amt, signedAmt, wonT } from "../calc/money";
+import { amt, pctPtT, signedAmt, wonT } from "../calc/money";
 
 export interface WhatIf {
   /** 입금 예정이 모두 며칠 늦어지나(0~60) */
@@ -84,7 +84,7 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
   }).join("");
   const parts = [
     w.delayDays ? `입금 예정일을 모두 ${w.delayDays}일 뒤로` : "",
-    w.inPct !== 100 ? `입금 예정 금액의 ${w.inPct}%만` : "",
+    w.inPct !== 100 ? `입금 예정 금액의 ${pctPtT(w.inPct, 4)}만` : "",
     w.extraOut ? `${md(w.extraDate)}에 ${wonT(w.extraOut)} 더 출금` : "",
   ].filter(Boolean).join(", ");
   return `<p>${verdict}</p>

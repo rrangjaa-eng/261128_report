@@ -1,6 +1,6 @@
 // 보고 화면 공통 표기: 금액은 원 단위 쉼표, 날짜는 "12월 4일(금)".
 import type { Won } from "./model";
-import { amt, eok, wonT } from "../calc/money";
+import { amt, eok, signedPctPt, wonT } from "../calc/money";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -13,8 +13,6 @@ export const day = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일(${
 export const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 /** "11월", 해가 다르면 "2027년 1월" */
 export const month = (m: string, baseYear?: string) => (baseYear && m.slice(0, 4) !== baseYear ? `${m.slice(0, 4)}년 ` : "") + `${+m.slice(5, 7)}월`;
-export const pct = (r: number | null) => (r == null ? "–" : `${r.toFixed(1)}%`);
-export const ratio = (a: Won, b: Won) => (b ? Math.round((a / b) * 100) : 0);
 
 /** 대표·팀장 보고의 숫자·글자: 누르면 본인 화면의 그 항목(ref)으로 간다. 인쇄하면 보통 글자. */
 export const ref = (r: string, html: string) => `<a class="ref" href="#own/${esc(r)}">${html}</a>`;
@@ -29,6 +27,9 @@ export function collectFigures<T>(draw: () => T): { out: T; figs: Figure[] } {
   try { return { out: draw(), figs }; } finally { sink = prev; }
 }
 export const fig = (r: string, n: Won) => (record(r, n), ref(r, amt(n)));
+
+/** 목표 수익률 대비: 「+1.2% 달성」·「<b>−1.2% 미달</b>」(차이는 % 단위). 대표 보고·본인 화면이 함께 쓴다. */
+export const rateGap = (gap: number | null) => (gap == null ? "–" : gap >= 0 ? `${signedPctPt(gap)} 달성` : `<b>${signedPctPt(gap)} 미달</b>`);
 
 export const PENDING = `<span class="pending">아직 다 안 입금</span>`;
 
