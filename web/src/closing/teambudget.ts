@@ -89,7 +89,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   // 1명당 급여 = 마감 달 직원 인건비(STAFF_WAGE 802~805) ÷ 그 달 직원 수 — 직원 수 세기 한 곳(headcount.ts).
   const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, STAFF_WAGE, `${lastYm}01`, to);
   const lastHeads = sp.count(lastYm), lastWage = sp.wage(lastYm);
-  const perHead = lastHeads && !sp.nameless(lastYm) ? lastWage / lastHeads : null;
+  const perHead = sp.perHead(lastYm);
   const teams: TeamPlan[] = [];
   let noGrowth = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
   for (const d of tp.depts) {
