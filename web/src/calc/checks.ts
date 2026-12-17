@@ -4,6 +4,7 @@ import { accountBalances, type OpeningEntry } from "./ledger";
 import { groupOf } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { toIso } from "./util";
+import { isOffDay } from "./bizday";
 
 export type CheckStatus = "ok" | "fail" | "unknown";
 export interface CheckResult {
@@ -128,16 +129,15 @@ const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice
 const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
 
 /**
- * from 다음 날부터 to 까지(to 포함) 영업일 수. 영업일 = 토·일과 holidays(YYYYMMDD)를 뺀 날.
- * 가정: 공휴일은 holidays 로 주지 않으면 세지 않는다(평일로 봄). to ≤ from 이면 0.
+ * from 다음 날부터 to 까지(to 포함) 영업일 수. 쉬는 날(토·일·공휴일)은 bizday.ts 한 곳에서 판정하고,
+ * holidays(YYYYMMDD)는 그 밖에 더 쉬는 날. to ≤ from 이면 0.
  */
 export function businessDaysBetween(from: string, to: string, holidays: string[] = []): number {
   const off = new Set(holidays);
   const DAY = 86_400_000;
   let n = 0;
   for (let t = utc(from) + DAY, end = utc(to); t <= end; t += DAY) {
-    const wd = new Date(t).getUTCDay();
-    if (wd !== 0 && wd !== 6 && !off.has(ymd(t))) n++;
+    if (!isOffDay(toIso(ymd(t))) && !off.has(ymd(t))) n++;
   }
   return n;
 }

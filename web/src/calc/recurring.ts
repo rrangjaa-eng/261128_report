@@ -37,6 +37,7 @@ import { cardCompanyOf, tradeKey, voucherKey } from "./keys";
 import { thisWeekFriday } from "./inflow";
 import { addMonths, endOfMonth, monthOf } from "./util";
 import type { RawRow } from "./journal";
+import { dueOn } from "./bizday";
 
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
@@ -50,13 +51,6 @@ export type RecurringBasis = "lastMonth" | "lastYear" | "cardUnpaid" | "cardList
 const BASIS_TEXT: Record<RecurringBasis, string> = { lastMonth: "직전 달 실제", lastYear: "작년 동월 실제", cardUnpaid: "안 낸 카드 대금(장부 + 위하고 카드 목록의 장부 미반영분)", cardList: "안 낸 카드 대금(위하고 카드 목록 사용액 − 결제액)", average: "앞 3개월 평균", accrualBalance: "장부 미지급비용 잔액" };
 /** 카드사 납부일(예전 프로그램 입력/카드결제일.csv, 사용자 2026-11-03). 이용기간은 기산일 1일 = 전월 1일~말일(실제 7~11월 결제와 대조해 신한·롯데 작은 카드 맞음, 2026-11-30). */
 export const CARD_PAY_DAY: Record<string, number> = { 신한: 15, 롯데: 14, 비씨: 25 };
-/** 토·일이면 다음 월요일(공휴일은 모름). */
-const weekdayOn = (ymd: string) => {
-  const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8)));
-  const w = d.getUTCDay();
-  if (w === 6) d.setUTCDate(d.getUTCDate() + 2); else if (w === 0) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10).replace(/-/g, "");
-};
 const FIXED: readonly CodeSet[] = [...SALARY, "rent", "insurance", "interestExpense"];
 const SEASONAL: readonly CodeSet[] = ["utilities"];
 
@@ -352,7 +346,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       const end = endOfMonth(m);
       const payDay = card && CARD_PAY_DAY[card] ? CARD_PAY_DAY[card]! : usualDay;
       let date = `${m}${String(Math.min(payDay, +end.slice(6, 8))).padStart(2, "0")}`;
-      if (card && CARD_PAY_DAY[card]) date = weekdayOn(date);
+      if (card && CARD_PAY_DAY[card]) date = dueOn(date);   // 쉬는 날(토·일·공휴일)이면 다음 영업일
       const paidNow = m === cur ? net(s.per.get(m)?.amount ?? 0) : 0;
       const fromBal = basis === "accrualBalance";   // 잔액은 이미 낸 돈이 빠진 값
       if (!fromBal && m === cur && paidNow >= (1 - REST) * full) continue; // 이번 달 몫은 이미 나갔다
@@ -403,7 +397,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         : basis === "cardUnpaid" ? `장부의 그 카드사 미지급금 중 아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지).${cut}`
         : `장부상 실제 출금: ${paidText}. 3개월 평균.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonS(paidNow)}원은 제외.` : ""}`;
       how += prepaidNote;
-      how += ` 날짜: ${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(주말이면 월요일)` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}.`;
+      how += ` 날짜: ${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(쉬는 날이면 다음 영업일)` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}.`;
       const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
       events.push(ev);
       // 거래처 없는 고정 출금을 넣은 달에, 같은 달 거래처코드 없는 자금계획 지급 줄이 있으면 둘이 같은 돈인지 이을 열쇠가 없다(둘 다 예상에 들어감).

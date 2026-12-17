@@ -7,7 +7,7 @@ import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggre
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts } from "./todos";
-import { isOffDay, nextBizDay } from "./bizday";
+import { isOffDay, nextBizDay } from "../calc/bizday";
 
 const seoulDay = (iso: string) => seoulIso(iso);
 

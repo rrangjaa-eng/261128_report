@@ -5,9 +5,9 @@ import { parseAmount, readPair } from "./money";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
-import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, toIso } from "./util";
+import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
-import { nextBizDay } from "../worklog/bizday";
+import { dueOn } from "./bizday";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
@@ -161,7 +161,7 @@ export interface WeekForecast {
  *  보고서 제목의 주차(그 주 목요일이 든 달의 몇째 주)와 같은 주로 나눈다(사용자 2026-12-03). 자금계획(plan) + 본인이 체크한 지급 요청(extra)만. */
 export function forecastWeeks(inp: { start: StartingCash; plan: CashEvent[]; extra: CashEvent[]; expected?: CashEvent[] }): WeekForecast {
   const from = addDays(inp.start.asOf, 1);
-  const dow = new Date(Date.UTC(+from.slice(0, 4), +from.slice(4, 6) - 1, +from.slice(6, 8))).getUTCDay();   // 0=일
+  const dow = weekdayOf(from);   // 0=일
   const firstLen = dow === 0 ? 1 : 8 - dow;   // 첫 주 남은 날(그 주 일요일까지)
   const to = addDays(from, firstLen + 21 - 1);
   const all = [...inp.plan, ...inp.extra];
@@ -402,7 +402,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
 
   // 납부월 범위: 장부일 다음 날의 달 ~ to 의 달. 납부일이 토·일·공휴일이면 다음 영업일.
   const from = addDays(asOf, 1);
-  const biz = (d: string) => nextBizDay(toIso(d)).replace(/-/g, "");
+  const biz = dueOn;
   const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
   for (let m = monthOf(from); m <= monthOf(to); m = addMonths(m, 1)) {
     // 예수금(원천세·지방소득세·4대보험): 거래처(납부처)별로, 그 거래처의 실제 납부 주기대로.

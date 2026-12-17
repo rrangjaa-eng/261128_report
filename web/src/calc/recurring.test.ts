@@ -197,5 +197,11 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     // 2026-11-15 일요일 → 11/16, 12/15 화, 2027-01-15 금, 2027-02-15 월
     expect(ev.map((e) => e.date)).toEqual(["20261116", "20261215", "20270115", "20270215"]);
   });
+  it("카드 결제일이 공휴일이면 다음 영업일(비씨 25일: 2026-12-25 성탄절 → 12-28 월)", () => {
+    const bc = lines.map((l) => (l.tradeName === "가상카드_1111" ? { ...l, tradeName: "비씨_1111" } : l));
+    const ev = recurringOutflows(bc, [], "20261110", "20270228").events.filter((e) => e.id.startsWith("rec:card:"));
+    expect(ev.map((e) => e.date)).toEqual(["20261125", "20261228", "20270125", "20270225"]);
+    expect(ev[0]!.how).toContain("쉬는 날이면 다음 영업일");
+  });
 });
 

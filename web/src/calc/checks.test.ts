@@ -106,6 +106,9 @@ describe("freshness", () => {
   it("쉬는 날을 주면 빼고 센다", () => {
     expect(freshness([line("20261126", "1", "10100", 1, 0)], "20261130", ["20261127"]).status).toBe("ok");
     expect(businessDaysBetween("20261125", "20261130", ["20261126"])).toBe(2);
+    // 공휴일은 따로 주지 않아도 뺀다(연도 넘어갈 때 점검 라): 12/25 금 공휴일·주말 → 월요일 하루
+    expect(businessDaysBetween("20261224", "20261228")).toBe(1);
+    expect(businessDaysBetween("20261231", "20270104")).toBe(1);   // 1/1 금 공휴일
   });
   it("줄이 없으면 unknown", () => expect(freshness([], "20261130").status).toBe("unknown"));
 });

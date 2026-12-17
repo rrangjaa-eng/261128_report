@@ -16,11 +16,11 @@ import { taxToPay } from "./schedule";
 import { parseAmount } from "../calc/money";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
-import { nextBizDay } from "../worklog/bizday";
+import { dueOn } from "../calc/bizday";
 import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, WHT_WORDS, type WhtForm } from "./whtform";
 
-const biz = (d: string) => nextBizDay(toIso(d)).replace(/-/g, "");
+const biz = dueOn;
 
 export type DueState = "낼 것" | "자금계획에 있음" | "어림" | "확인 필요" | "냄";
 export interface DueRow {

@@ -5,7 +5,7 @@ import { statementsFrom } from "./statements";
 import { line } from "../calc/testdata";
 import type { JournalLine } from "../calc/journal";
 import { buildClosing } from "./build";
-import { closingYears, periodWord } from "../calc/viewyear";
+import { closingYears, periodWord, priorYearNeeded } from "../calc/viewyear";
 import type { Captures } from "../localstore";
 
 // 손자료(실제 금액 아님). 연도 넘어갈 때 점검 「나」: 보는 해 한 곳.
@@ -158,4 +158,13 @@ describe("통합고용 3년차(#26): 재작년에 늘어난 몫도 센다", () =
       expect(r.verdict).not.toBe("조건 되면 가능");   // 조문 대조 전이면 「확인 필요」, 대조하면 「해당」
     });
   }
+});
+
+describe("작년을 다시 보는 마지막 날 = 올해 중간예납 기한(쉬는 날이면 다음 영업일, 점검 라)", () => {
+  it("2030-08-31 토 → 09-02 까지, 2027 은 08-31 까지", () => {
+    expect(priorYearNeeded("20300902")).toBe(true);
+    expect(priorYearNeeded("20300903")).toBe(false);
+    expect(priorYearNeeded("20270831")).toBe(true);
+    expect(priorYearNeeded("20270901")).toBe(false);
+  });
 });

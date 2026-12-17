@@ -7,7 +7,7 @@ import { tidyList } from "./tidy";
 import { todoList } from "./todos";
 import { checkVoucher, getLedger } from "./ledger";
 import { routineLabel, wrapUp } from "./measures";
-import { nextBizDay, prevBizDay } from "./bizday";
+import { nextBizDay, prevBizDay } from "../calc/bizday";
 import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
 

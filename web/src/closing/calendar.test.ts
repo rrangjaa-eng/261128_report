@@ -21,3 +21,11 @@ describe("신고 일정", () => {
     expect(filingCalendar("20261201", false).some((f) => f.what.startsWith("원천세"))).toBe(false);
   });
 });
+
+describe("결산일은 옮기지 않는다", () => {
+  it("2028-12-31(일)도 결산일은 그날, 2029-03-31(토) 법인세는 04-02", () => {
+    const c = filingCalendar("20281201");
+    expect(c.find((f) => f.what === "2028년 결산일")!.date).toBe("20281231");
+    expect(c.find((f) => f.what.startsWith("2028년 법인세 신고"))!.date).toBe("20290402");
+  });
+});
