@@ -70,6 +70,7 @@ const store = makeStore(backend);
 // 금요일 출금 체크: 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다(payouts/checks.ts).
 const payChecks = makePayoutChecks(backend);
 let closingModel: ClosingModel | null = null;
+let lastCost: ReturnType<typeof costLines> | null = null;   // 비용표 단계가 정리한 장부 줄(경영 살핌이 이어 씀)
 const closing = makeClosing(document.getElementById("closing")!, backend, (m) => ask(m), (m) => { closingModel = m; void recalc("closing"); void saveCloudAgain(); });
 // 본인 확인표에서 값(직접 정한 것·최소 보유현금·팀 목표·금요일 출금 체크)이 바뀌면 그 값을 쓰는 모든 화면을 다시 계산한다(본인 확인표는 이미 다시 계산함).
 // 법인세 납부 일정(아직 안 낸 것)은 결산 칸의 연말 어림에서 받아 자금 예상 출금에 넣는다. 결산이 본인 확인표보다 먼저 다시 계산된다(recalc 순서).
@@ -467,18 +468,8 @@ const recalc = makeRecalc([
     // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(failed("업무일지에 기록하지 못했습니다"));
   } },
-  // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
-  // 경영 살핌도 같은 분개장 줄: costLines 한 번 정리해 둘에 함께 넘긴다. 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수).
-  { name: "비용표·경영 살핌", run: ({ all, fixes }) => {
-    const c = costLines(all, fixes);
-    costs.show(c);
-    // 해는 오늘이 아니라 장부의 해(bookYears): 1월 초 결산 전엔 작년 장부라 작년 1~12월을 본다(연도 넘김).
-    const year = c.year ? String(c.year) : todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
-    const w = c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per }) : null;
-    watch.show(w, { year, ...per });
-    const n = w ? flagCount(w.rows) : 0;
-    shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
-  } },
+  // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관). 정리한 줄(costLines)은 경영 살핌이 다시 정리하지 않고 이어 쓴다.
+  { name: "비용표", run: ({ all, fixes }) => { lastCost = costLines(all, fixes); costs.show(lastCost); } },
   { name: "자금계획 변동", run: ({ all, fixes, change }) => planChg.show(all, fixes, change) },
   // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
   // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
@@ -487,6 +478,19 @@ const recalc = makeRecalc([
     await own.show(all).catch(failed("현황을 다시 계산하지 못했습니다"));
     shell.refresh();
     await pushForecast();
+  } },
+  // 경영 살핌: 비용표가 정리한 장부 줄 + 결산의 남은 달 예상(remain) + 본인 확인표 모델의 손익분기. 셋 다 이미 계산한 것을 받기만 한다.
+  // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
+  { name: "경영 살핌", run: () => {
+    const c = lastCost;
+    const year = c?.year ? String(c.year) : todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
+    const om = own.state().data?.model;
+    const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per,
+      remain: closingModel && String(closingModel.st.year) === year ? closingModel.remain : null,
+      breakeven: om && om.asOf.slice(0, 4) === year ? om.breakeven ?? null : null }) : null;
+    watch.show(w, { year, ...per });
+    const n = w ? flagCount(w.rows) : 0;
+    shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
   } },
   { name: "대표 보고", run: async () => { await reportPage.show().catch(failed("대표 보고를 다시 그리지 못했습니다")); drawReportList(); } },
   { name: "현황 숫자", run: () => {
