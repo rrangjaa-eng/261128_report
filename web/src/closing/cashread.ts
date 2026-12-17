@@ -3,7 +3,7 @@
 // 용어는 업무 용어로 쓴다(사용자 2026-12-01: 「돈」 같은 말 대신 업무 용어). 쉬운 뜻은 설명 문장으로만 붙인다.
 // 옛 프로그램과 다른 곳: 매출채권 회수기간(최근 3달 ↔ 그 전) 문장은 뺐다 — 회수기간은 자금 화면이 따로 계산한다.
 import { ITEMS, type CashKey, type CashStatement } from "./cashstmt";
-import { cnt, signedWonT, wonT } from "../calc/money";
+import { cnt, pctT, signedWonT, wonT } from "../calc/money";
 
 export type Level = "ok" | "warn" | "info";
 const BIG = 10_000_000;
@@ -70,8 +70,8 @@ export function insights(cf: CashStatement): Insight[] {
   const span = `${cf.year}년 1월~${cf.months.length}월`;
   if (r.profit > 0) {
     const ratio = P.op / r.profit;
-    if (ratio >= 0.8) out.push({ title: "이익이 현금으로 회수되고 있습니다", body: `${span} 세전이익 ${wonT(r.profit)} 대비 영업활동 현금흐름은 ${wonT(P.op)}입니다(이익 대비 현금 전환율 ${Math.round(ratio * 100)}%).`, look: "행사 종료 후 대금이 기한 내 회수되는지 계속 확인하세요.", level: "ok" });
-    else out.push({ title: "이익 대비 현금 회수가 부족합니다", body: `${span} 세전이익은 ${wonT(r.profit)}인데 영업활동 현금흐름은 ${wonT(P.op)}입니다. ${P.op > 0 ? `이익 대비 현금 전환율 ${Math.round(ratio * 100)}%입니다. ` : "흑자이지만 영업활동에서는 현금이 순유출되었습니다. "}자금이 매출채권 등에 묶여 있다는 뜻입니다.`, look: "「매출채권 증감」 행과 미수금 목록을 함께 확인하세요.", level: "warn" });
+    if (ratio >= 0.8) out.push({ title: "이익이 현금으로 회수되고 있습니다", body: `${span} 세전이익 ${wonT(r.profit)} 대비 영업활동 현금흐름은 ${wonT(P.op)}입니다(이익 대비 현금 전환율 ${pctT(ratio, 0)}).`, look: "행사 종료 후 대금이 기한 내 회수되는지 계속 확인하세요.", level: "ok" });
+    else out.push({ title: "이익 대비 현금 회수가 부족합니다", body: `${span} 세전이익은 ${wonT(r.profit)}인데 영업활동 현금흐름은 ${wonT(P.op)}입니다. ${P.op > 0 ? `이익 대비 현금 전환율 ${pctT(ratio, 0)}입니다. ` : "흑자이지만 영업활동에서는 현금이 순유출되었습니다. "}자금이 매출채권 등에 묶여 있다는 뜻입니다.`, look: "「매출채권 증감」 행과 미수금 목록을 함께 확인하세요.", level: "warn" });
   } else if (r.profit < 0) out.push({ title: "세전손실입니다", body: `${span} 세전손실 ${wonT(r.profit)}, 영업활동 현금흐름 ${wonT(P.op)}입니다.`, look: "손실이 이어지면 현금 잔액이 줄어듭니다. 비용 항목을 점검하세요.", level: "warn" });
   if (r.ar < 0 && -r.ar >= Math.max(Math.abs(r.profit) * 0.3, BIG)) out.push({ title: "매출채권이 증가했습니다", body: `${span} 미회수 매출채권이 ${wonT(-r.ar)} 증가했습니다. 그만큼 매출은 인식했지만 현금은 아직 회수되지 않았습니다.`, look: "회수 기한이 지난 거래처가 있는지 미수금 목록에서 확인하세요.", level: "warn" });
   else if (r.ar >= BIG) out.push({ title: "매출채권을 많이 회수했습니다", body: `${span} 이전에 인식한 매출채권 중 ${wonT(r.ar)}이 회수되어 채권 잔액이 감소했습니다.`, look: "이번 기간 현금흐름이 이익보다 큰 이유입니다. 다음 기간에도 같은 수준을 기대하기는 어렵습니다.", level: "info" });
@@ -86,7 +86,7 @@ export function insights(cf: CashStatement): Insight[] {
   const totOut = outs.reduce((n, [, v]) => n + v, 0);
   if (totOut > 0) {
     const [k, v] = outs.reduce((a, b) => (b[1] > a[1] ? b : a));
-    out.push({ title: `영업활동 지출 중 비중이 가장 큰 항목은 「${label(k)}」입니다`, body: `${span} 영업활동 지출 ${wonT(totOut)} 중 ${wonT(v)}(${Math.round((v * 100) / totOut)}%)입니다.`, look: k === "카드" ? "법인카드 대금이 크면 결제일에 현금이 일시에 유출됩니다." : "이 항목이 매출과 같은 비율로 움직이는지 월별로 확인하세요.", level: "info" });
+    out.push({ title: `영업활동 지출 중 비중이 가장 큰 항목은 「${label(k)}」입니다`, body: `${span} 영업활동 지출 ${wonT(totOut)} 중 ${wonT(v)}(${pctT(v / totOut, 0)})입니다.`, look: k === "카드" ? "법인카드 대금이 크면 결제일에 현금이 일시에 유출됩니다." : "이 항목이 매출과 같은 비율로 움직이는지 월별로 확인하세요.", level: "info" });
   }
   const dep = c["정기넣음"] + c["정기찾음"];
   if (c["정기넣음"] && Math.abs(dep) >= 1_000_000) out.push({ title: "정기예금·적금 가입·해지가 있었습니다", body: `${span} 정기예금·적금에 ${wonT(-c["정기넣음"])}을 가입하고 ${wonT(c["정기찾음"])}을 회수했습니다(순증감 ${signedWonT(dep)}).`, look: "정기예금은 현금 잔액에서 제외되지만 회사 자산입니다. 중도 해지 가능 여부(만기)를 확인해 두세요.", level: "info" });
@@ -108,7 +108,7 @@ export function improve(cf: CashStatement): Improve[] {
   const biz = -c["업체"];
   if (P.op < 0 && biz > 0) { const wk = Math.round(biz / weeks); out.push({ todo: "협력업체 지급일을 고객사 입금일에 맞추기", why: `${span} 외주·매입 대금 지급액이 ${wonT(biz)}, 주 평균 ${wonT(wk)}입니다.`, effect: `협력업체와 「행사 후 ○일 지급」처럼 지급 기한을 정해 고객사 대금 회수 후에 지급하면, 지급을 1주만 늦춰도 현금 잔액이 약 ${wonT(wk)} 늘어납니다(거래처와의 계약 범위 안에서).` }); }
   const card = -c["카드"], outs = ITEMS.reduce((n, [k, s]) => n + (s === "op" && c[k] < 0 ? -c[k] : 0), 0);
-  if (card > 0 && outs && card / outs >= 0.15) out.push({ todo: "법인카드 결제일 조정", why: `${span} 법인카드 결제액이 ${wonT(card)}으로 영업활동 지출의 ${Math.round((card * 100) / outs)}%입니다.`, effect: "카드사별 결제일을 고객사 대금이 많이 회수되는 날 이후로 맞추면 결제일의 현금 부족을 막을 수 있습니다." });
+  if (card > 0 && outs && card / outs >= 0.15) out.push({ todo: "법인카드 결제일 조정", why: `${span} 법인카드 결제액이 ${wonT(card)}으로 영업활동 지출의 ${pctT(card / outs, 0)}입니다.`, effect: "카드사별 결제일을 고객사 대금이 많이 회수되는 날 이후로 맞추면 결제일의 현금 부족을 막을 수 있습니다." });
   const paid = -c["이자낸"], got = c["이자받"];
   if (c["대출받음"] > 0 || (paid > 0 && P.fin > 0)) out.push({ todo: "차입금 상환 계획을 채권 회수에 연동", why: `${span} 차입금 ${wonT(c["대출받음"])}이 유입되었고, 이자 ${wonT(paid)}을 지급했습니다.${c["정기넣음"] && got ? ` 같은 기간 이자 수령액은 ${wonT(got)}입니다.` : ""}`, effect: "매출채권이 회수되면 차입금 원금을 우선 상환하는 순서를 정해 두면 이자 비용이 줄고 「차입 의존형」에서 벗어납니다. 차입금이 있는 상태에서 여유 자금을 정기예금에 넣으면 보통 이자 수익보다 이자 비용이 큽니다." });
   if (P.op > 0 && P.fin >= 0 && P.inv >= 0 && P.total > 0) out.push({ todo: "여유 자금 운용 계획 수립", why: `${span} 영업활동에서 ${wonT(P.op)}이 순유입되어 현금 잔액이 ${wonT(P.total)} 증가했습니다.`, effect: "향후 3개월 지급 예정액은 보통예금에 두고, 초과분은 차입금 상환이나 단기 정기예금으로 운용하면 유휴 자금이 줄어듭니다." });

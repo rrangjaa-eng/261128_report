@@ -7,7 +7,7 @@ import { normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
 import { addMonths, isoMonthEnd, toIso } from "./util";
-import { cnt, withUnit } from "./money";
+import { cnt, pctPt, withUnit } from "./money";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
 export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "기타 전표"];
@@ -128,7 +128,7 @@ const dateKo = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
 
 function sentence(label: string, e: MonthEst, asOf: string): string {
   const when = e.p90Date === null ? "" : e.p90Date <= asOf ? `보통 ${dateKo(e.p90Date)}쯤 90%가 들어오는데 그 시점은 이미 지났습니다.` : `보통 ${dateKo(e.p90Date)}쯤 90%가 들어옵니다.`;
-  const now = e.pctNow === null ? "" : `지금은 과거 같은 시점 기준 약 ${e.pctNow}% 들어온 상태입니다.`;
+  const now = e.pctNow === null ? "" : `지금은 과거 같은 시점 기준 약 ${pctPt(e.pctNow, 0)} 들어온 상태입니다.`;
   return `${mon(e.month)} ${label} 전표는 ${when}${when && now ? " " : ""}${now}`.trim();
 }
 
@@ -140,13 +140,12 @@ function summaryOf(kinds: KindLag[], prev: string, cur: string, asOf: string): s
 }
 
 export function renderEntryLag(r: EntryLagResult): string {
-  const pc = (e: MonthEst | null) => (e && e.pctNow !== null ? `${e.pctNow}%` : "–");
   const dt = (e: MonthEst | null) => (e && e.p90Date ? md(e.p90Date) : "–");
   const days = (x: number | null) => withUnit(x === null ? null : Math.round(x * 10) / 10, "일", "–");
   const prevM = mon(monthOf(addMonths(r.asOf, -1))), curM = mon(monthOf(r.asOf));
   const rows = r.kinds.map((k) => k.low
     ? `<tr><td>${esc(k.kind)}</td><td class="n">${cnt(k.n)}건</td><td colspan="6">판단하기에 기록이 적음</td></tr>`
-    : `<tr><td>${esc(k.kind)}</td><td class="n">${cnt(k.n)}건</td><td class="n">${days(k.median)}</td><td class="n">${days(k.p90)}</td><td class="n">${pc(k.prev)}</td><td class="n">${dt(k.prev)}</td><td class="n">${pc(k.cur)}</td><td class="n">${dt(k.cur)}</td></tr>`).join("");
+    : `<tr><td>${esc(k.kind)}</td><td class="n">${cnt(k.n)}건</td><td class="n">${days(k.median)}</td><td class="n">${days(k.p90)}</td><td class="n">${pctPt(k.prev?.pctNow, 0)}</td><td class="n">${dt(k.prev)}</td><td class="n">${pctPt(k.cur?.pctNow, 0)}</td><td class="n">${dt(k.cur)}</td></tr>`).join("");
   const how = `최근 6개월 전표(전표일 ${esc(r.from)} ~ ${esc(r.to)}, 달이 완료된 지 한 달 넘은 달만; 전월·당월은 아직 덜 들어와 기준에서 제외)를 전표일+전표번호로 묶어 계산합니다(전표 ${cnt(r.vouchers)}건 중 입력 시각을 못 읽은 ${cnt(r.noInsert)}건은 제외). `
     + `입력 지연일 = 입력일 − 전표일(그 전표 행 중 가장 이른 입력 시각의 날짜, 음수는 0). 입력 시각(dt_insert)은 위하고가 적어 둔 값입니다. `
     + `종류는 계정코드로 나눔: 매출 계정이 있으면 매출, 비용·원가 계정이 있으면 매입·비용, 나머지는 기타. 90%가 반영된 날 = 지연일을 작은 순으로 세어 90번째 백분위. `

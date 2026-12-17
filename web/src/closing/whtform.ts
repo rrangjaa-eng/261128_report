@@ -8,7 +8,7 @@ import type { Captures } from "../localstore";
 import { DIAG_PART, receivedAt, type Part } from "../profile";
 import type { JournalLine } from "../calc/journal";
 import { inGroup } from "../calc/accounts";
-import { cnt, parseAmount, ratePct, withUnit, wonT } from "../calc/money";
+import { cnt, parseAmount, pct, pctT, withUnit, wonT } from "../calc/money";
 import { WITHHOLD_RATES } from "../calc/projects";
 import { tradeKey } from "../calc/keys";
 import { dueOn } from "../calc/bizday";
@@ -108,11 +108,11 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
   }
   const tot = (c: string) => [...(credit.get(c)?.values() ?? [])].reduce((s, v) => s + v, 0);
   let split: WhtForm["split"] = null, splitWhy: string;
-  const lr = personLocalRate(+asOf.slice(0, 4)), lrText = ratePct(lr);
+  const lr = personLocalRate(+asOf.slice(0, 4)), lrText = pctT(lr);
   const two = payees.filter((p) => tot(p.code) > 0).sort((a, b) => tot(b.code) - tot(a.code));
   if (two.length === 2 && Math.abs(tot(two[1]!.code) / tot(two[0]!.code) - lr) <= 0.01) {
     split = { tax: two[0]!.code, local: two[1]!.code };
-    splitWhy = `반기 납부처 두 곳 중 「${two[1]!.name}」분의 원천징수액이 「${two[0]!.name}」분의 ${(tot(two[1]!.code) / tot(two[0]!.code) * 100).toFixed(1)}%입니다. 지방소득세는 소득세의 ${lrText}이므로 소득세 납부처는 「${two[0]!.name}」, 지방소득세 납부처는 「${two[1]!.name}」로 보았습니다(이름이 아니라 금액으로 나눔).`;
+    splitWhy = `반기 납부처 두 곳 중 「${two[1]!.name}」분의 원천징수액이 「${two[0]!.name}」분의 ${pct(tot(two[1]!.code) / tot(two[0]!.code), 1)}입니다. 지방소득세는 소득세의 ${lrText}이므로 소득세 납부처는 「${two[0]!.name}」, 지방소득세 납부처는 「${two[1]!.name}」로 보았습니다(이름이 아니라 금액으로 나눔).`;
   } else {
     splitWhy = two.length ? `반기 납부처 ${cnt(two.length)}곳의 금액 비율이 ${lrText}가 아니어서 소득세와 지방소득세를 나누지 못했습니다. 근로 소득세는 비워 둡니다.` : "반기에 한 번 내는 예수금 납부처가 장부에 없어 근로 소득세를 구하지 못했습니다.";
   }
@@ -169,7 +169,7 @@ const day = toIso;
 export const whtWords = (y: number): [string, string][] => [
   ["원천징수이행상황신고서", "회사가 급여·프리랜서 대금 등을 주면서 뗀 소득세를 소득 종류별로 적어 세무서에 내는 신고서. 반기 납부 회사는 1월 10일(7~12월분)·7월 10일(1~6월분)에 납부합니다."],
   ["인원·총지급액", "신고서에 소득 종류마다 적는 두 항목. 인원은 매월 지급받은 사람 수를 더한 것이고(같은 사람이 6개월 받으면 6), 총지급액은 세금을 떼기 전 금액입니다."],
-  ["근로·사업·기타소득", `근로소득은 직원 급여·상여, 사업소득은 프리랜서(${ratePct(WITHHOLD_RATES[0] * (1 + personLocalRate(y)))}를 떼는 대금), 기타소득은 한 번뿐인 강연료·원고료 같은 것(보통 ${ratePct(WITHHOLD_RATES[1] * (1 + personLocalRate(y)))}를 뗌)입니다.`],
+  ["근로·사업·기타소득", `근로소득은 직원 급여·상여, 사업소득은 프리랜서(${pctT(WITHHOLD_RATES[0] * (1 + personLocalRate(y)))}를 떼는 대금), 기타소득은 한 번뿐인 강연료·원고료 같은 것(보통 ${pctT(WITHHOLD_RATES[1] * (1 + personLocalRate(y)))}를 뗌)입니다.`],
 ];
 export const WHT_ASK = [
   "원천세 신고서의 인원·총지급액·소득세는 이 표를 초안으로 쓰고, 세무사가 급여대장·지급명세서로 마지막 확인을 합니다.",

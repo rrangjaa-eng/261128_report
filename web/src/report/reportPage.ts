@@ -23,7 +23,7 @@ import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { isoAddDays, toIso } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
-import { amt, cnt, signedAmt, wonT } from "../calc/money";
+import { amt, cnt, pctPt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -141,12 +141,12 @@ export function accuracyNote(m: ReportModel, log: FcLog): string {
   if (!rows.some((r) => r.made)) return "";
   const head = rows.find((r) => r.made)!;
   const tr = rows.map((r) => r.made
-    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${cnt(r.n)}번)`}</td></tr>`
+    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${pctPt(r.pct, 1)}`}</td><td class="n">${r.avgPct == null ? "–" : `${pctPt(r.avgPct, 1)} (${cnt(r.n)}번)`}</td></tr>`
     : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
   const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
   const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], on, rows[0]!.diff) : null;
   const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${esc(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
-  return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${head.pct.toFixed(1)}%)`}`} <span class="meta">눌러서 표 보기</span></summary>
+  return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${pctPt(head.pct, 1)})`}`} <span class="meta">눌러서 표 보기</span></summary>
 <table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(on)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
 <p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 장부 입력이 늦으므로 7일 지난 날만 지금 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치). 장부 숫자는 바꾸지 않습니다.</p></details>`;
 }

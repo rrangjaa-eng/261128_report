@@ -30,7 +30,7 @@
 //   그달 자금계획에 원전표·거래처코드가 없는 지급 줄이 평균의 50~150% 금액으로 있으면 그 줄일 수 있어 넣지 않고 확인 필요(check).
 // - 확정 잔액에는 넣지 않는다. forecastWeeks·forecastMonths 의 expected 로만 넘긴다.
 import { groupOf, inAny, inGroup, isCode, openingToBalance, OWED, plSection, SALARY, type CodeSet } from "./accounts";
-import { parseAmount, wonT } from "./money";
+import { parseAmount, pctT, wonT } from "./money";
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
 import { cardCompanyOf, tradeKey, voucherKey } from "./keys";
@@ -392,7 +392,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       const same = trades.length ? inMonth.filter((p) => trades.includes(tradeKey(p.tradeCode))) : [];
       if (same.length) { skipped.push({ key, label: s.label, month: m, amount, reason: "inPlan", planIds: same.map((p) => p.id) }); continue; }
       const paidText = paid.map((p) => `${+p.month.slice(4, 6)}월 ${wonT(p.amount)}`).join(", ");
-      const cut = costShare > 0.005 ? ` 원가(프로젝트 예산과 겹침)분 ${Math.round(costShare * 100)}%는 제외.` : "";
+      const cut = costShare > 0.005 ? ` 원가(프로젝트 예산과 겹침)분 ${pctT(costShare, 0)}는 제외.` : "";
       if (!how) how = basis === "accrualBalance" ? `장부 미지급비용(262) ${s.who ?? s.label} 장부일 잔액 ${wonT(amount)}(미지급액).`
         : basis === "lastMonth" ? `장부상 실제 출금: ${paidText}. 직전 달(${+paid[2]!.month.slice(4, 6)}월) 금액 그대로.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonT(paidNow)}은 제외.` : ""}`
         : basis === "cardUnpaid" ? `장부의 그 카드사 미지급금 중 아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지).${cut}`

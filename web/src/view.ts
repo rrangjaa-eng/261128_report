@@ -2,10 +2,9 @@
 // 정합성 점검(renderIntegrity)만 어긋난 계정의 금액을 펼쳐 볼 때 보인다.
 import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
-import { share } from "./calc/keys";
 import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
 import { seoulWhen, toIso } from "./calc/util";
-import { amt, cnt } from "./calc/money";
+import { amt, cnt, pctT } from "./calc/money";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -47,7 +46,7 @@ const metaOf = (s: Summary) => {
 /** 자료 화면: 자료마다 접힌 한 줄(이름·줄 수·기간·모은 때), 펼치면 칸 표. */
 function section(s: Summary) {
   const rows = s.columns.map((c) =>
-    `<tr><td>${esc(c.name)}</td><td>${c.kind}</td><td class="n">${Math.round(c.filled * 100)}%</td></tr>`).join("");
+    `<tr><td>${esc(c.name)}</td><td>${c.kind}</td><td class="n">${pctT(c.filled, 0)}</td></tr>`).join("");
   return `<details class="src-cols" name="src-cols"><summary><b>${esc(s.label)}</b><span class="meta">${esc(metaOf(s))}</span></summary>
 <table><thead><tr><th>항목</th><th>종류</th><th class="n">채움</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
@@ -151,9 +150,8 @@ export function renderIntegrity(r: IntegrityReport): string {
     let more = "";
     if (c.id === "trial-balance" && r.mismatches.length) {
       if (r.flip && r.flip.of) {
-        const pct = Math.round((r.flip.matched / r.flip.of) * 100);
         const kinds = (["자산", "부채", "자본", "매출", "비용", "영업외수익"] as const).filter((k) => r.flip!.kinds[k]).map((k) => [k, r.flip!.kinds[k]] as const).map(([k, n]) => `${k} ${n}`).join(", ");
-        more += `<p class="check-sub">어긋난 ${cnt(r.flip.of)}개 중 ${cnt(r.flip.matched)}개(${pct}%)는 초기이월 부호를 뒤집으면 맞습니다${kinds ? ` — ${esc(kinds)}` : ""}.</p>`;
+        more += `<p class="check-sub">어긋난 ${cnt(r.flip.of)}개 중 ${cnt(r.flip.matched)}개(${pctT(r.flip.matched / r.flip.of, 0)})는 초기이월 부호를 뒤집으면 맞습니다${kinds ? ` — ${esc(kinds)}` : ""}.</p>`;
       }
       more += mismatchTable(r);
     }
@@ -172,7 +170,7 @@ export function renderIntegrity(r: IntegrityReport): string {
   // 잇는 키 점검: 자료끼리 코드·번호로 이어지는 비율. 모두 이어지면 통과, 자료가 없으면 확인 못 함, 아니면 못 이은 것 목록.
   for (const l of r.links ?? []) {
     const state = !l.of ? "unknown" : l.ok === l.of ? "ok" : "fail";
-    const note = l.of ? `${cnt(l.ok)} / ${cnt(l.of)} (${share(l)}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
+    const note = l.of ? `${cnt(l.ok)} / ${cnt(l.of)} (${pctT(l.of ? l.ok / l.of : null, 1, "—")}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
     const more = l.misses.length
       ? `<details class="check-more"><summary>미연결 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
     items.push(checkLine(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : STATE[state], l.title, note, more));

@@ -8,7 +8,7 @@ import { isRough, profitOf, projectRates, shownProjects, sum } from "./derive";
 import { day, esc, md, month } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
-import { cnt, eok, signedWonT, wonT } from "../calc/money";
+import { cnt, eok, pctPt, signedWonT, wonT } from "../calc/money";
 
 // 위 숫자 칸은 요약 꼴(억·만), 서랍 내역은 원 단위까지(calc/money, 3-나 2026-12-17).
 type Pair = [string, string];
@@ -123,7 +123,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   t.push(proofTemplate("ytd-profit", `${y}년 영업이익`, "영업이익 = 매출 − 원가·판관비 − 감가상각. 모두 장부 값 그대로이고, 당월·전월은 비용 입력이 진행 중이라 잠정입니다.",
     [["매출", wonT(p.ytd.revenue)], ["− 원가·판관비", wonT(p.ytd.cost)], ["− 감가상각", wonT(p.ytd.depreciation)], ["영업이익", `<b>${wonT(pYtd)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
   t.push(proofTemplate("proj-run", "진행 프로젝트", "끝나지 않은 프로젝트입니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 10%보다 낮은 것을 아래에 적었습니다.",
-    [["진행 중", `${cnt(runs.length)}개`], ...lowRate.map((x) => [`${esc(x.id)} ${esc(x.name)}`, `${projectRates(x).ledger!.toFixed(1)}%`] as Pair)], "분개장 · 프로젝트 코드로 이음", "#results/proj"));
+    [["진행 중", `${cnt(runs.length)}개`], ...lowRate.map((x) => [`${esc(x.id)} ${esc(x.name)}`, `${pctPt(projectRates(x).ledger!, 1)}`] as Pair)], "분개장 · 프로젝트 코드로 이음", "#results/proj"));
   t.push(proofTemplate("unbooked", "미계상 비용", "인트라넷 지급 요청은 있는데 장부(분개장)에는 아직 없는 비용입니다. 이익·비용에는 반영하지 않았습니다.",
     [...ub.map((x) => [`${md(x.date)} ${esc(x.client)}<span class="sub">${esc(x.project)}</span>`, `${wonT(x.amount)}<span class="sub">승인 ${x.approved ? "완료" : "전"}</span>`] as Pair), ...(ub.length ? [["합", `<b>${wonT(sum(ub))}</b>`] as Pair] : [])],
     "인트라넷 지급요청서 · 분개장", "#own/unbooked"));

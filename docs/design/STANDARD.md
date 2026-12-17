@@ -41,7 +41,7 @@
 | 표 칸 | 14px |
 | 단추 | `.tool-btn` 14px, `.btn` 13.5px, 작은 단추 12.5~13px |
 | 숫자 칸(`td.n`) | 오른쪽 정렬, 같은 너비 숫자(`tabular-nums`) |
-| 금액 꼴(2026-12-17) | `calc/money.ts` 한 곳만 쓴다(그 밖에서 `toLocaleString`·「…원」 꼴을 만들면 `moneyFormat.standard.test` 가 막음). 표 칸 = `amt`(숫자만, 음수 「−」), 글 속 = `wonT`(「N원」), 부호 붙임 = `signedAmt`, 요약·위 숫자 칸·현황 오른쪽 = `eok`(「3억 5,089만」, 1만 원 아래는 「N원」), 보고서 글 속 억·만 = `eokT`(「3억 5,089만원」 — `${eok(x)}원` 처럼 뒤에 원을 붙이지 않음), 부호 붙임 글 = `signedWonT`·`signedEok`·`signedEokT`, 차트 축 = `eokAxis`, 건수 = `cnt`, 단위 붙은 수량 = `withUnit`, 보고서 근거 숫자 = `fig`(표)·`figT`(글)·`figE`(요약). 다른 이름으로 다시 부르기(`won`·`W`·`nf`…)·손으로 「+」·「원」 붙이기 금지(`moneyFormat.standard.test`). 한 칸에 값 하나(「A / B」 금지). |
+| 금액 꼴(2026-12-17) | `calc/money.ts` 한 곳만 쓴다(그 밖에서 `toLocaleString`·「…원」 꼴을 만들면 `moneyFormat.standard.test` 가 막음). 표 칸 = `amt`(숫자만, 음수 「−」), 글 속 = `wonT`(「N원」), 부호 붙임 = `signedAmt`, 요약·위 숫자 칸·현황 오른쪽 = `eok`(「3억 5,089만」, 1만 원 아래는 「N원」), 보고서 글 속 억·만 = `eokT`(「3억 5,089만원」 — `${eok(x)}원` 처럼 뒤에 원을 붙이지 않음), 부호 붙임 글 = `signedWonT`·`signedEok`·`signedEokT`, 차트 축 = `eokAxis`, 건수 = `cnt`, 단위 붙은 수량 = `withUnit`, 보고서 근거 숫자 = `fig`(표)·`figT`(글)·`figE`(요약). 다른 이름으로 다시 부르기(`won`·`W`·`nf`…)·손으로 「+」·「원」 붙이기 금지(`moneyFormat.standard.test`). 한 칸에 값 하나(「A / B」 금지). 비율(3-라)도 같은 파일: 값은 비율(0.123)로 넘겨 표·보고 = `pct`(「12.3%」, 자릿수 고정, 음수 「−」), 글 속 = `pctT`(끝 0 없이 「12%」, 세율은 `pctT(r, 4)`), 증감 = `signedPct`(「+1.2%」, 0 은 부호 없음), 이미 % 단위인 값(목표 수익률 등)만 `pctPt`·`signedPctPt`. 손으로 「…%」·「+」 붙이기 금지(저장 글은 「(금액 꼴 아님)」 표시). |
 | 표 첫 칸(팀·구분 이름) | 낱말 안에서 끊지 않는다(`word-break: keep-all` + `overflow-wrap: break-word`). `overflow-wrap: anywhere` 는 칸이 글자 하나 너비까지 줄어 이름이 세로로 쌓이므로 표 칸에 쓰지 않는다(예외: 업무일지 긴 글 칸, 휴대폰 쌓는 표)(2026-12-17, styles.standard.test.ts 가 막음) |
 
 ## 3. 화면 틀
