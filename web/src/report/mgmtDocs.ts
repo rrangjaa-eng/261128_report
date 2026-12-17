@@ -6,12 +6,12 @@ import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won }
 import { teamGross } from "./model";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW } from "./docs";
 import { expectedCarry, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected } from "./derive";
-import { collectFigures, day, esc, fig, figT, record, md, month, pct, ref, type Figure } from "./format";
+import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
-import { amt, cnt, eokT, signedAmt, signedWonT, wonT } from "../calc/money";
+import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, wonT } from "../calc/money";
 
 /** 긴 요청 내용은 앞부분만(전문은 인트라넷 지급요청). */
 const cut = (t: string, k = 70) => (t.length > k ? `${t.slice(0, k)}…` : t);
@@ -508,14 +508,14 @@ function yearPast(m: ReportModel): string {
 function projectsAll(m: ReportModel, ps: Project[], idx: number, id: string, title: string): string {
   const rows = () => ps.map((p) => {
     const r = projectRates(p);
-    return `<tr${pick(p.id, `${esc(p.id)} ${esc(p.name)}`, p.actualRevenue + (p.prior?.revenue ?? 0))}><td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(amt(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(amt(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(amt(p.actualCost + (p.prior?.cost ?? 0)))}${n(amt(p.requested))}${n(pct(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
+    return `<tr${pick(p.id, `${esc(p.id)} ${esc(p.name)}`, p.actualRevenue + (p.prior?.revenue ?? 0))}><td class="pj">${pjT(ref(`proj-${p.id}`, esc(p.name)), p.name)}${edMark(m, "proj", p.id, "name", "teamId")}<span class="sub">${esc(p.id)} · ${esc(teamName(m, p.teamId) || "팀 모름")} · ${esc(p.client)}</span>${evList(m, `proj-${p.id}`)}</td>${n(fig(`proj-${p.id}`, p.planRevenue) + edMark(m, "proj", p.id, "planRevenue"))}${n(amt(p.planCost) + edMark(m, "proj", p.id, "planCost"))}${n(amt(p.actualRevenue + (p.prior?.revenue ?? 0)))}${n(amt(p.actualCost + (p.prior?.cost ?? 0)))}${n(amt(p.requested))}${n(pctPt(r.ledger))}<td>${p.done ? "끝남" : "진행"}${edMark(m, "proj", p.id, "done")}</td></tr>`;
   });
   const rev = ps.reduce((s, p) => s + p.actualRevenue + (p.prior?.revenue ?? 0), 0), cost = ps.reduce((s, p) => s + p.actualCost + (p.prior?.cost ?? 0), 0);
   return basis(idx, id, title, () => g(["프로젝트", "계약 금액|n", "실행가|n", "매출(장부)|n", "원가(장부)|n", "요청|n", "수익률(장부)|n", "상태"], rows(),
     `<tr><th>합계 ${cnt(ps.length)}개</th>${n(amt(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(amt(ps.reduce((s, p) => s + p.planCost, 0)))}${n(amt(rev))}${n(amt(cost))}${n(amt(ps.reduce((s, p) => s + p.requested, 0)))}<td colspan="2"></td></tr>`) +
     remark("계약 금액·실행가: 인트라넷 프로젝트(코드). 매출·원가: 분개장 프로젝트 코드 줄(해 넘긴 것은 작년 몫 포함). 요청: 장부에 아직 없는 지급 요청. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출, 장부 매출이 아직 없으면 –."),
   () => ({ sum: `${cnt(ps.length)}개 장부 매출 ${wonT(rev)}`,
-    say: `프로젝트 ${cnt(ps.length)}개의 장부 매출은 ${eokT(rev)}, 장부 원가는 ${eokT(cost)}입니다${rev ? `(수익률 ${pct(((rev - cost) / rev) * 100)})` : ""}. 계약 금액·실행가는 인트라넷, 매출·원가는 장부의 프로젝트 코드 줄입니다. 특정 프로젝트를 물으시면 그 줄만 골라 인쇄할 수 있습니다.`,
+    say: `프로젝트 ${cnt(ps.length)}개의 장부 매출은 ${eokT(rev)}, 장부 원가는 ${eokT(cost)}입니다${rev ? `(수익률 ${pct((rev - cost) / rev)})` : ""}. 계약 금액·실행가는 인트라넷, 매출·원가는 장부의 프로젝트 코드 줄입니다. 특정 프로젝트를 물으시면 그 줄만 골라 인쇄할 수 있습니다.`,
     asks: [ask("수익률은 어떻게 냈나요?", "(장부 매출 − 장부 원가) ÷ 장부 매출입니다. 장부 매출이 아직 없으면 –로 둡니다."),
       ask("「요청」 칸은요?", "인트라넷 지급요청 중 장부에 아직 없는 금액입니다. 앞으로 원가로 잡힐 몫입니다.")] }));
 }

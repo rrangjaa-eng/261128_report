@@ -255,13 +255,7 @@ describe("정합성 점검: 걸린 건을 건별로 펼쳐 보기", () => {
   });
 });
 
-describe("gapRate", () => {
-  it("이익 ÷ 매출을 % 로(100배 작게 나오지 않음), 기준이 0 이면 –", async () => {
-    const { gapRate } = await import("./views");
-    expect(gapRate(40_171_431, 239_000_000)).toBe("16.8%");
-    expect(gapRate(-50, 100)).toMatch(/^[-−]50\.0%$/);
-    expect(gapRate(10, 0)).toBe("–");
-  });
+describe("거래처 탭", () => {
   it("거래처 탭은 「미수 있음」이 기본, 미수 있는 곳이 없으면 「전부」(제안서 8번)", () => {
     const m = makeSample();
     const c = (id: string, ar: number) => ({ id, client: id, sales: 1, purchases: 0, ar, arLate: 0, ap: 0, nextIn: null, avgDays: null }) as unknown as NonNullable<typeof m.clients>[number];

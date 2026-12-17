@@ -5,7 +5,7 @@
 import type { JournalLine } from "../calc/journal";
 import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
-import { cnt, ratePct, wonT } from "../calc/money";
+import { cnt, pctT, signedPct, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
 import { rule } from "./rules";
 
@@ -77,7 +77,7 @@ export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | nul
   if (now && before && before.rev > 0) {
     const ch = now.rev / before.rev - 1;
     out.push({ level: ch <= -0.3 ? "warn" : ch <= -0.1 ? "info" : "ok", name: "매출 흐름",
-      text: `최근 3달(${span}) 매출 ${wonT(now.rev)}, 그 앞 3달보다 ${ch >= 0 ? "+" : "−"}${Math.abs(Math.round(ch * 100))}%${ly && ly.rev > 0 ? `, 작년 같은 3달보다 ${now.rev >= ly.rev ? "+" : "−"}${Math.abs(Math.round((now.rev / ly.rev - 1) * 100))}%` : ""}` });
+      text: `최근 3달(${span}) 매출 ${wonT(now.rev)}, 그 앞 3달보다 ${signedPct(ch, 0)}${ly && ly.rev > 0 ? `, 작년 같은 3달보다 ${signedPct(now.rev / ly.rev - 1, 0)}` : ""}` });
     const g = now.rev - now.cost, gb = before.rev - before.cost;
     out.push({ level: g < 0 ? "warn" : gb > 0 && g < gb * 0.7 ? "info" : "ok", name: "매출 − 매출원가", text: `최근 3달 ${wonT(g)}(그 앞 3달 ${wonT(gb)})` });
   } else out.push({ level: "hold", name: "매출 흐름", text: "보류: 마감 월이 6개월이 안 되어 최근 3달과 그 앞 3달을 비교할 수 없습니다." });
@@ -138,7 +138,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const cash = i.cash - minus.reduce((n, m) => n + m.amount, 0);
   facts.push({ label: "= 배당에 쓸 수 있는 현금", amount: cash });
   if (i.health) facts.push({ label: `현금흐름 유형(${i.health.basis})`, amount: null, note: i.health.name });
-  const line = ratePct(dividendLineRate(y));
+  const line = pctT(dividendLineRate(y));
   if (i.taxBest === null) reasons.push(`주주·지분율을 반영하지 않아 세율 ${line} 기준 권장액은 계산하지 않았습니다(한도와 현금만 봄).`);
   else facts.push({ label: `주주별 세율 ${line} 이하인 최대 배당`, amount: i.taxBest });
 

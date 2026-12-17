@@ -15,7 +15,7 @@ import { VAT_IN } from "../calc/vat";
 import { plSum } from "../calc/profit";
 import { groupOf } from "./classify";
 import { corpLocalRate } from "./rules";
-import { ratePct } from "../calc/money";
+import { pctT } from "../calc/money";
 
 export type CostBasis = "요청" | "실행가";
 export interface RemainProject {
@@ -124,7 +124,7 @@ export function backtestRows(calc: { pretax: number; base: number; computed: num
     { label: "세전이익(장부)", calc: calc?.pretax ?? null, filed: f(filed?.bookPretax), note: "작년 분개장 1~12월 손익" },
     { label: "과세표준", calc: calc?.base ?? null, filed: f(filed?.base), note: "세전이익 + 장부로 셀 수 있는 세무조정" },
     { label: "산출세액", calc: calc?.computed ?? null, filed: f(filed?.computed), note: "과세표준 × 그해 세율 구간" },
-    { label: "지방소득세", calc: calc?.local ?? null, filed: f(filed?.local), note: `산출세액의 ${ratePct(corpLocalRate(year))}` },
+    { label: "지방소득세", calc: calc?.local ?? null, filed: f(filed?.local), note: `산출세액의 ${pctT(corpLocalRate(year))}` },
     { label: "총부담세액", calc: null, filed: f(filed?.total), note: "보류: 작년 감면·공제 답이 없어 계산하지 않음" },
   ];
 }

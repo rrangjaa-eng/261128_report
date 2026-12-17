@@ -9,7 +9,7 @@ import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
 import { corpLocalRate, corpTax, localTax, progressive, rule } from "./rules";
 import { monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
-import { cnt, eok, eokExact, ratePct, wonT } from "../calc/money";
+import { cnt, eok, eokExact, pctT, wonT } from "../calc/money";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 /** 차이 성격: 그해로 끝나는 차이(사외유출) · 뒤 해에 반대로 돌아오는 차이(유보). */
@@ -146,7 +146,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       id: "officer-loan", name: "가지급금 인정이자", plain: "대표·직원 대여금에는 이자를 받은 것으로 보고 이익에 더합니다.",
       amount: no ? 0 : interest, include: yes, status: yes || no ? "넣음" : "확인 필요",
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
-        : `기준일 가지급금 ${wonT(st.officerLoan)} × 인정이자율 ${(rate * 100).toFixed(1)}% × ${scope.yearEnd ? "12" : st.months}/12개월(잔액이 기간 내내 같았다고 본 추정). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
+        : `기준일 가지급금 ${wonT(st.officerLoan)} × 인정이자율 ${pctT(rate, 1)} × ${scope.yearEnd ? "12" : st.months}/12개월(잔액이 기간 내내 같았다고 본 추정). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
       ref: { law: "법인세법 시행규칙", jo: 43 }, lines: loanLines.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
       side: [{ key: "officer-loan", name: "가지급금 인정이자", plain: "대표·직원 대여금엔 이자를 받은 것으로 봄", book: 0, tax: no ? 0 : interest, diff: no ? 0 : interest, nature: "올해로 끝", income: true }],
     });
@@ -164,7 +164,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       id: "officer-loan-interest", name: "가지급금 관련 지급이자", plain: "회사가 차입금 이자를 내면서 대표·직원에게 자금을 대여했다면, 그 비율만큼의 이자는 비용으로 인정되지 않습니다.",
       amount: no ? 0 : amount, include: yes, status: yes || no ? "넣음" : "확인 필요",
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
-        : `${when} 이자비용 ${wonT(st.interest * f)} × 가지급금 ${wonT(st.officerLoan)} ÷ 차입금 ${wonT(debt)}(${ratePct(share)}, 기준일 잔액 비율로 본 추정 — 실제는 날마다의 잔액으로 계산). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
+        : `${when} 이자비용 ${wonT(st.interest * f)} × 가지급금 ${wonT(st.officerLoan)} ÷ 차입금 ${wonT(debt)}(${pctT(share)}, 기준일 잔액 비율로 본 추정 — 실제는 날마다의 잔액으로 계산). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
       ref: { law: "법인세법", jo: 28 }, lines: intLines.map((l) => ref(l, plValue(l))).sort(byAmount),
       side: [{ key: "officer-loan-interest", name: "가지급금 관련 지급이자", plain: "대여금 비율만큼의 차입금 이자는 비용이 아님", book: Math.round(st.interest * f), tax: Math.round(st.interest * f) - (no ? 0 : amount), diff: no ? 0 : amount, nature: "올해로 끝" }],
     });
@@ -299,7 +299,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const back = Math.min(confirmedIn, room);
   const couldBack = typeof c.carryIn === "number" ? 0 : Math.min(carryIn, room);
   const amount = nonBiz + over - back;
-  const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${ratePct(part)})`;
+  const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${pctT(part)})`;
   const parts = [
     per ? `${when} 차마다 감가상각비 − 한도(대당 ${wonT(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}): ${per.map((x) => `${wonT(x.dep * part)}·${cnt(x.months)}달`).join(", ")} → 넘은분 합 ${wonT(over)}`
       : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${wonT(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${wonT(over)}`,
@@ -449,7 +449,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: `산출세액(${rateLabel(brackets, base)})`, amount: computed, note: `${st.year}년 세율 구간` },
       { label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${wonT(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${wonT(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${wonT(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${wonT(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
       { label: "+ 농어촌특별세", amount: nong, note: nong ? "쓴 고용·투자 공제 등의 20%" : "붙는 공제를 사용하지 않음" },
-      { label: "+ 지방소득세", amount: local, note: `감면·공제 전 산출세액의 ${ratePct(corpLocalRate(st.year))}(지방소득세에는 법인세 감면·공제가 적용되지 않음)` },
+      { label: "+ 지방소득세", amount: local, note: `감면·공제 전 산출세액의 ${pctT(corpLocalRate(st.year))}(지방소득세에는 법인세 감면·공제가 적용되지 않음)` },
       { label: "− 기납부 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 추가 납부세액", amount: payable, note: payable < 0 ? "환급세액" : "" },
       { label: "− 법인세 등(법인세 + 지방소득세 + 농어촌특별세)", amount: -taxTotal + 0, note: "감면·공제 뒤 법인세 + 지방소득세 + 농어촌특별세. 기납부 세금도 들어간 한 해 세금" },
@@ -493,5 +493,5 @@ function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps
 export function rateLabel(brackets: [number, number][], base: number): string {
   let n = brackets.findIndex(([hi]) => base <= hi) + 1;
   n = Math.max(2, n || brackets.length);
-  return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${eokExact(hi)} 이하 ${ratePct(r)}` : i === n - 1 ? `넘는 금액 ${ratePct(r)}` : `${eokExact(hi)}까지 ${ratePct(r)}`)).join(", ");
+  return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${eokExact(hi)} 이하 ${pctT(r)}` : i === n - 1 ? `넘는 금액 ${pctT(r)}` : `${eokExact(hi)}까지 ${pctT(r)}`)).join(", ");
 }

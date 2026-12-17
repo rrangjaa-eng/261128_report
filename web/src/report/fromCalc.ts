@@ -48,12 +48,12 @@ import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMo
 import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
 import { buildTradeIndex, resolveTrade, tradeCodeCheck } from "../calc/trades";
 import { tradeHints, hintText, type HintAccount, type TradeHint } from "../calc/tradehints";
-import { linkPlanToJournal, linkStats, share, tradeKey } from "../calc/keys";
+import { linkPlanToJournal, linkStats, tradeKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { attachEvidence } from "./checkEvidence";
 import { bookedTo, prevYearPL, statementRows, trialTotals, withoutClosingTransfer } from "../calc/statement";
-import { amt, cnt, parseLooseAmount, wonT } from "../calc/money";
+import { amt, cnt, parseLooseAmount, pctT, wonT } from "../calc/money";
 import { payProject } from "../calc/payments";
 import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
 import type { CheckResult, Evidence } from "../calc/checks";
@@ -767,9 +767,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     };
   };
   for (const s of reuse("linkStats", () => linkStats({ journal: lines, planRows: inp.planRows ?? [], loanRows, openingRows: openingRaw, projectRows: projRows, paymentRows: payRows, oldProjectRows: oldProjectRows(c), prevJournalRows: inp.prevJournalRows ?? null }))) {
-    const p = share(s);
+    const p = pctT(s.of ? s.ok / s.of : null, 1, "—");
     const brief = s.of === 0 ? `${s.what}: 자료 없음` : `${s.what} ${cnt(s.ok)} / ${cnt(s.of)}${p === null ? "" : ` (${p})`}${s.why ? `\n${s.why}` : ""}`;
-    checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, label: s.label, brief, detail: `${s.key}: ${s.ok}/${s.of}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}${s.misses.length ? ` · 못 이은 것: ${s.misses.join(", ")}${s.of - s.ok > s.misses.length ? ` 외 ${cnt(s.of - s.ok - s.misses.length)}건` : ""}` : ""}`, ...(statRows(s).length ? { rows: statRows(s) } : {}) , evidence: linkEvidence(s) });
+    checks.push({ status: s.of === 0 ? "unknown" : s.ok === s.of ? "ok" : "fail", title: `잇는 키 · ${s.title}`, label: s.label, brief, detail: `${s.key}: ${cnt(s.ok)}/${cnt(s.of)}${p === null ? "" : ` (${p})`}${s.note ? ` · ${s.note}` : ""}${s.misses.length ? ` · 못 이은 것: ${s.misses.join(", ")}${s.of - s.ok > s.misses.length ? ` 외 ${cnt(s.of - s.ok - s.misses.length)}건` : ""}` : ""}`, ...(statRows(s).length ? { rows: statRows(s) } : {}) , evidence: linkEvidence(s) });
   }
   // 예전 인트라넷 대조: 줄마다 확인함. 금액만 다른 줄은 참고(점검 통과 여부와 상관없음). CSV 가 없으면 그 자리에서 올린다.
   const oldRows = (oldCheck.rows ?? []).map((r) => { const code = String(r.코드 ?? ""), why = String(r.상태 ?? ""); return { ...r, ...(why.startsWith("장부 매출과") ? { _info: 1 } : {}),

@@ -2,6 +2,7 @@
 import type { JournalLine } from "../calc/journal";
 import type { Shareholder } from "./dividend";
 import { OFFICER_STAFF_PAY } from "../calc/accounts";
+import { pctPtT } from "../calc/money";
 import { sameEmp, staffPayOf } from "./headcount";
 
 export interface Employee { code: string; name: string; paid: number; year: number }
@@ -44,6 +45,6 @@ export function shareholdersFrom(a: Record<string, unknown>, emps: Employee[]): 
     people.push({ name, share: (num(a[`sh_${i}_share`]) ?? 0) / 100, minor: a[`sh_${i}_minor`] === "예", wage, otherFinancial: num(a[`sh_${i}_fin`]), otherIncome: num(a[`sh_${i}_other`]) });
   }
   const total = Math.round(people.reduce((s, p) => s + p.share, 0) * 10000) / 100;
-  if (people.length && total !== 100) warnings.push(`지분율 합이 ${total}%입니다(100%가 되어야 함).`);
+  if (people.length && total !== 100) warnings.push(`지분율 합이 ${pctPtT(total, 4)}입니다(100%가 되어야 함).`);
   return { people, warnings };
 }
