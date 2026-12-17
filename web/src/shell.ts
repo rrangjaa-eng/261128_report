@@ -10,7 +10,7 @@ export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check" | "client
 
 /** 본인 확인표 부분 → 메뉴·부분 */
 const OWN_HOME: Record<OwnPart, Route> = {
-  todo: { menu: "today", pane: "todo" }, cash: { menu: "money", pane: "cash" }, in: { menu: "money", pane: "in" }, pl: { menu: "results", pane: "pl" },
+  todo: { menu: "today", pane: "sum" }, cash: { menu: "money", pane: "cash" }, in: { menu: "money", pane: "in" }, pl: { menu: "results", pane: "pl" },
   proj: { menu: "results", pane: "proj" }, client: { menu: "results", pane: "clients" }, req: { menu: "money", pane: "req" }, check: { menu: "data", pane: "checks" },
 };
 

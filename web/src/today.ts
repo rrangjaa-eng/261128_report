@@ -36,8 +36,16 @@ export function groupKey(x: Pick<TodayItem, "kind" | "grp">): HomeGroup {
   return x.grp && (HOME_GROUPS as readonly string[]).includes(x.grp) ? (x.grp as HomeGroup) : FILTER[x.kind];
 }
 /** 프로젝트 차이: 장부·인트라넷 이익이 다른 프로젝트마다 한 줄(차이 큰 순, 손익·프로젝트 화면 판정 그대로). 근거 = 그 프로젝트의 차이 줄. */
-export function projectGapTodos(gap: ProfitGapModel | null | undefined): TodayItem[] {
-  return gapRows(gap).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
+/** 계산서 쪽 원인만 있는 차이(행사 지났는데 매출 아직·장부 매출이 적음): 「계산서 미발행」 줄이 같은 일을 말한다. */
+const invoiceOnly = (r: { parts: { key: string; amount: number }[] }) => {
+  const ps = r.parts.filter((p) => p.amount !== 0);
+  return ps.length > 0 && ps.every((p) => p.key === "revenue_not_yet" || (p.key === "revenue_diff" && p.amount < 0));
+};
+/** 프로젝트 차이: 장부·인트라넷 이익이 다른 프로젝트마다 한 줄(사용자 카드 2026-12-17). invoiced = 「계산서 미발행」에 오른 프로젝트 코드:
+ *  그 프로젝트의 차이가 계산서 쪽 원인뿐이면 그 줄 하나로 둔다(2026-12-04 「계산서 쪽 원인을 한 줄로만」). 다른 원인도 있으면 남긴다. */
+export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
+  const skip = new Set((gap?.rows ?? []).filter((r) => invoiced.has(r.code) && invoiceOnly(r)).map((r) => r.id));
+  return gapRows(gap).filter((r) => !skip.has(r.id)).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
     sub: `차이 ${r.diff > 0 ? "+" : r.diff < 0 ? "−" : ""}${wn(Math.abs(r.diff))}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wn(r.iProfit)} · 장부 이익 ${wn(r.bProfit)}`,
     acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true }] }));
 }
@@ -62,6 +70,7 @@ export function sortToday(items: TodayItem[], today: string) {
 }
 
 /** 「확인할 것」 한 목록: 묶음 머리 줄(이름·건수·묶음 설명) 아래 그 묶음 줄들. 묶음 안은 프로젝트 차이·계산서 미발행은 금액 큰 순, 나머지는 급한 순.
+ *  notes: 묶음 머리 설명, 이미 이스케이프한 HTML(링크를 담으므로 그대로 넣는다).
  *  page·per: 쪽 나누기(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」, per=0 이면 나누지 않음). 쪽 첫 줄이 묶음 중간이면 머리를 다시 단다. */
 export function renderToday(items: TodayItem[], today: string, doneToday: number, page = 0, per: number | readonly number[] = 0, notes: Partial<Record<HomeGroup, string>> = {}): string {
   const dueCell = (x: TodayItem) => {
@@ -140,6 +149,7 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string, how?: "pa
       }
       const thead = el.querySelector<HTMLElement>(".today-tbl thead")?.getBoundingClientRect().height ?? 0;
       cuts = cutPages(rows, (x) => heads[x] ?? 32, sc.clientHeight - thead - 48);
+      page = Math.min(page, cuts.length - 1);
       el.innerHTML = renderToday(last.items, last.today, last.done, page, cuts, last.notes);
     }
   };
@@ -156,7 +166,9 @@ export function mountToday(el: HTMLElement, onFinishTodo: (id: string, how?: "pa
   return {
     show(items: TodayItem[], today: string, done: number, notes: Partial<Record<HomeGroup, string>> = {}) { last = { items, today, done, notes }; draw(); },
     /** 그 묶음이 시작하는 쪽으로(위 3단계 칸에서). */
-    goGroup(g: string) {
+    goGroup(g?: string) {
+      g ??= homeGroups(last.items, last.today)[0]?.g;
+      if (!g) return;
       if (cuts.length < 2) { el.querySelector(`[data-tg="${CSS.escape(g)}"]`)?.scrollIntoView({ block: "start" }); return; }
       const i = homeGroups(last.items, last.today).flatMap((x) => x.rows.map(() => x.g)).indexOf(g as HomeGroup);
       if (i >= 0) { page = cuts.filter((c) => c <= i).length - 1; draw(); }

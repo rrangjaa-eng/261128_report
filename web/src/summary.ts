@@ -27,13 +27,13 @@ export function gapRows(gap: ProfitGapModel | null | undefined) {
     .map((r) => ({ id: r.id, code: r.code, name: r.name, iProfit: r.iProfit, bProfit: r.bProfit, diff: r.diff, why: [...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0]?.name ?? "" }));
 }
 
-/** 프로젝트 차이 묶음 머리 설명: 견준 프로젝트 전체 합계와 금액 큰 사유 두 개(예전 요약 표 아래 줄). */
-export function gapNote(gap: ProfitGapModel | null | undefined): string {
+/** 프로젝트 차이 묶음 머리 설명: 견준 프로젝트 전체 합계와 금액 큰 사유 두 개(예전 요약 표 아래 줄). invoicedOnly = 계산서 미발행 묶음에만 둔 프로젝트 수. */
+export function gapNote(gap: ProfitGapModel | null | undefined, invoicedOnly = 0): string {
   if (!gap) return "분개장과 인트라넷 프로젝트 목록을 수집하면 나옵니다.";
   const all = gap.rows ?? [], n = gapRows(gap).length;
   const ip = all.reduce((s, r) => s + r.iProfit, 0), bp = all.reduce((s, r) => s + r.bProfit, 0);
   const causes = [...(gap.summary ?? [])].filter((c) => c.n > 0 && !c.key.startsWith("out_")).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
-  const text = esc(`${all.length}개 중 ${n}개 다름 · 인트라넷 이익 ${won(ip)} · 장부 이익 ${won(bp)} · 차이 ${sg(bp - ip)}원${causes.length ? ` · 사유 ${causes.map((c) => `${c.name} ${sg(c.amount)}`).join(", ")}` : ""}`);
+  const text = esc(`${all.length}개 중 ${n}개 다름 · 인트라넷 이익 ${won(ip)} · 장부 이익 ${won(bp)} · 차이 ${sg(bp - ip)}원${causes.length ? ` · 사유 ${causes.map((c) => `${c.name} ${sg(c.amount)}`).join(", ")}` : ""}${invoicedOnly ? ` · 계산서 미발행 ${invoicedOnly}개는 그 묶음에` : ""}`);
   // 프로젝트별 차이 표 전체(원인 칸까지)는 손익·프로젝트의 본인 확인표 그 줄로. 다른 프로젝트가 없으면 프로젝트 표로.
   return `${text} <a class="today-link" href="${n ? "#own/gap-rows" : "#results/proj"}">차이 표 전부</a>`;
 }

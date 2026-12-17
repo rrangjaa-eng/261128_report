@@ -107,6 +107,7 @@ document.getElementById("today-steps")!.addEventListener("click", (e) => {
   if (!g && !s) return;
   e.preventDefault();
   if (g) today.goGroup(g.dataset.homeGroup!);
+  else today.goGroup();   // 「확인할 것」 칸 제목: 첫 묶음으로
 });
 const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? worklog.continueFrom(id.split("#")[0]!, Number(id.split("#")[1] ?? 0)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
   if (a.act === "seen") own.seen(a.key, a.sig ?? "");
@@ -119,9 +120,10 @@ const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 연결"
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
+  const invoiced = new Set<string>();   // 「계산서 미발행」에 오른 프로젝트(프로젝트 차이에서 계산서 쪽 원인만이면 한 줄로)
   for (const [i, a] of (m?.advice ?? []).entries()) {
     const inv = a.ref.startsWith("inv-") ? m?.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref) : undefined;
-    if (inv) { items.push(invoiceTodo(inv, a.ref, t)); continue; }
+    if (inv) { invoiced.add(inv.code); items.push(invoiceTodo(inv, a.ref, t)); continue; }
     const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
@@ -177,14 +179,15 @@ function drawToday() {
   if (closingModel && !closingModel.planConfirmed)
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}`, pri: true }] });
   // 프로젝트 차이(첫 묶음): 장부·인트라넷 이익이 다른 프로젝트마다 한 줄, 손익·프로젝트 화면 판정 그대로(사용자 카드 2026-12-17).
-  items.push(...projectGapTodos(m?.profitGap));
+  const gapItems = projectGapTodos(m?.profitGap, invoiced);
+  items.push(...gapItems);
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] });
   // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
   for (const n of worklog.lateNexts()) items.push({ id: `late:${n.entryId}#${n.idx}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: `${n.entryId}#${n.idx}`, todoHow: "cont" }] });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
-  today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap) });
+  today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap, projectGapTodos(m?.profitGap).length - gapItems.length) });
   // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 확인할 것은 건, 점검은 어긋난 점검 개수
   shell.badge("today", items.length ? `${items.length}건` : "", `확인할 것 ${items.length}건`);
   homeCount = homeGroups(items, t).map((x) => [x.g, x.rows.length] as [string, number]);

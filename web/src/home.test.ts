@@ -21,6 +21,15 @@ describe("현황 「확인할 것」 한 목록", () => {
     expect(xs[0]!.acts[0]).toMatchObject({ hash: "#own/gap-C" });
     expect(groupKey(xs[0]!)).toBe("프로젝트 차이");
   });
+  it("계산서 미발행에 있는 프로젝트는 계산서 쪽 원인만이면 프로젝트 차이에 다시 넣지 않는다(2026-12-04 「한 줄로만」)", () => {
+    const g2 = { ...gap, rows: [...gap.rows, { ...row("D", 500, 0, []), parts: [{ key: "revenue_not_yet", name: "매출 아직", amount: -500 }] },
+      { ...row("E", 500, 100, []), parts: [{ key: "revenue_diff", name: "매출 다름", amount: -300 }, { key: "cost_over", name: "원가 많음", amount: -100 }] }] } as unknown as ProfitGapModel;
+    const xs = projectGapTodos(g2, new Set(["D", "E"]));
+    expect(xs.map((x) => x.id)).not.toContain("pgap-D");
+    expect(xs.map((x) => x.id)).toContain("pgap-E");   // 다른 원인도 있으면 남김
+    expect(projectGapTodos(g2).map((x) => x.id)).toContain("pgap-D");
+    expect(gapNote(g2, 1).replace(/<[^>]+>/g, "")).toContain("계산서 미발행 1개는 그 묶음에");
+  });
   it("묶음 머리 줄로 한 목록, 프로젝트 차이가 첫 묶음, 묶음 이름에 건수", () => {
     const items: TodayItem[] = [{ id: "j", kind: "일지", title: "증빙 받기", due: "2026-11-28", acts: [] }, { id: "s", kind: "세금", title: "원천세 납부", due: "2026-12-10", acts: [] }, ...projectGapTodos(gap)];
     const h = renderToday(items, t, 0, 0, 0, { "프로젝트 차이": "합계 줄" });
@@ -69,6 +78,10 @@ describe("위 3단계와 프로젝트 차이 합계", () => {
   });
   it("현황은 한 화면: #today/todo 도 같은 화면", () => {
     expect(routeOf("#today/todo")).toEqual(routeOf("#today"));
+  });
+  it("목록의 #own/<항목>(확인할 것 부분)도 현황 한 화면 그대로(돌아가기 줄 없음)", () => {
+    expect(routeOf("#own/gap-A", () => "todo")).toEqual(routeOf("#today"));
+    expect(routeOf("#own/x")).toEqual(routeOf("#today"));
   });
 });
 
