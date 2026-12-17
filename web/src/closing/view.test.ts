@@ -194,6 +194,9 @@ describe("세무조정 표: 휴대폰은 공용 세로 쌓기(.ft-stack), 이름
     expect(items).toMatch(/<tr class="tb-row" data-ft-row>/);
     expect(items).toContain('data-l="장부 비용"');
     expect(items).toContain('data-l="세금에 주는 영향"');
+    const carry = (h.match(/<table class="tb-carry">/g) ?? []).length;
+    expect(carry).toBeGreaterThan(0);
+    expect((h.match(/<div class="ft-stack"><table class="tb-carry">/g) ?? []).length).toBe(carry);
   });
   it("항목 이름 칸은 c-name, 이름은 굵게 하지 않는다(굵게는 세금 영향·합계·올해만)", () => {
     expect(items).toMatch(/<td class="clip c-name"><button type="button" class="tb-open"[^>]*>[^<]/);
