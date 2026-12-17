@@ -1,5 +1,6 @@
 // 「신용평가 미리보기」: 한 줄 결론(추정 등급 범위) → 까닭(쉬운 설명) → 숫자 넷 → 근거 표(재무 12·차입금 만기·비재무 11·작년 평가 비교) → 할 일과 효과 → 넣는 값 → 점수 계산 방법 → 세무사 확인.
 import type { ClosingModel } from "./build";
+import { qField, qForm } from "./field";
 import { AREA_W, CAP, CUTS, FIN_W, NONFIN_W, UNK, type Area, type Level } from "./creditrating";
 import { toIso } from "../calc/util";
 import { cnt, pctPt, wonT } from "../calc/money";
@@ -10,11 +11,8 @@ const LV_SHOW: Partial<Record<Level, string>> = { 좋음: "양호", 나쁨: "미
 const lvShow = (lv: Level) => LV_SHOW[lv] ?? lv;
 const tag = (lv: Level | null) => (!lv || lv === "모름" ? `<span class="meta">미확인</span>` : `<span class="tag ${lv === "좋음" || lv === "보통" ? "is-in" : "is-check"}">${lvShow(lv)}</span>`);
 type Field = [key: string, label: string, options?: readonly string[], kind?: "number" | "date" | "text", hint?: string];
-const field = ([key, label, options, kind = "text", hint]: Field) => `<label class="q"><span class="q-label">${esc(label)}</span>${options
-  ? `<select data-q="${key}"><option value="">미확인</option>${options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
-  : `<input data-q="${key}" type="${kind}"${kind === "number" ? ' inputmode="decimal"' : ""}>`}${hint ? `<span class="meta">${esc(hint)}</span>` : ""}</label>`;
 const form = (title: string, note: string, fields: Field[]) =>
-  `<form class="closing-form"><h4>${esc(title)}</h4>${note ? `<p class="meta">${esc(note)}</p>` : ""}${fields.map(field).join("")}<button type="submit" class="tool-btn">저장하고 재계산</button></form>`;
+  qForm(title, fields.map(([key, label, options, kind, hint]) => qField({ key, label, options, kind, hint })).join(""), note);
 
 const NONFIN_FIELDS: Field[] = [
   ["cr_ceo", "대표 개인 신용점수", ["900 이상", "800~899", "800 미만"]],

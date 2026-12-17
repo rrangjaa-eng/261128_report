@@ -171,5 +171,10 @@ describe("계산 정의 한 곳", () => {
     }
     expect(hits).toEqual([]);
   });
+  it("결산 입력 칸·저장 칸 묶음 그리기는 closing/field.ts 하나(꼴 묶음 12-라)", () => {
+    const own = "web/src/closing/field.ts";
+    const re = /class="q"><span class="q-label">|<(?:select|input)\b[^>]*\bdata-(?:q|law-\w+)\b|<form class="closing-form"><h4>/;
+    const hits = files.filter((f) => f !== own && re.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
+    expect(hits).toEqual([]);
+  });
 });
-

@@ -74,15 +74,15 @@ import { renderClosing } from "./view";
 describe("결산할 해 고르기 칸", () => {
   it("1월에 고르지 않았으면 작년이 골라진 채로 보인다", () => {
     const h = renderClosing(buildClosing(cap(2027), {}, "20270115")!);
-    expect(h).toContain(`<option value="" selected>기본(1월은 작년)</option><option>2026</option><option>2027</option>`);
+    expect(h).toContain(`<option value="">기본(1월은 작년)</option><option value="2026">2026</option><option value="2027">2027</option></select>`);
   });
   it("작년을 직접 고르면 그 해가 골라진 채로", () => {
     const h = renderClosing(buildClosing(cap(2027), { closingYear: 2026 }, "20270215")!);
-    expect(h).toContain(`<option value="">기본(1월은 작년)</option><option selected>2026</option><option>2027</option>`);
+    expect(h).toContain(`<option value="">기본(1월은 작년)</option><option value="2026" selected>2026</option><option value="2027">2027</option>`);
   });
   it("2월 이후 한 해만 고를 수 있으면 「올해 지금까지」", () => {
     const h = renderClosing(buildClosing(cap(2027), {}, "20270615")!);
-    expect(h).toContain(`<option value="" selected>올해 지금까지</option><option>2027</option>`);
+    expect(h).toContain(`<option value="">올해 지금까지</option><option value="2027">2027</option></select>`);
   });
 });
 

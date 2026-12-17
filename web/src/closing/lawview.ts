@@ -1,5 +1,6 @@
 // 「세법 기준」 부분: 계산에 쓰는 세법 값마다 지금 값·상태·조문 확인 결과를 보이고, 화면에서 확인하거나 고쳐 넣게 한다.
 // 순서: 한 줄 결론 → 까닭 → 할 일과 효과 → 근거(값 목록) → 쉬운 뜻 → 세무사에게 물을 것.
+import { qField } from "./field";
 import { articleLabel } from "./lawcheck";
 import { creditLawState, creditLaws, creditNumbers } from "./creditlaw";
 import { itemsFor, watchList, type WatchRow, type WatchStore } from "./lawwatch";
@@ -103,11 +104,11 @@ export function renderLaw(m: LawModel, busy = ""): string {
 ${need.length + cNeed.length ? `<h4>확인 필요 ${cnt(need.length + cNeed.length)}개</h4><ul class="items">${need.map(item).join("")}${cNeed.map(creditItem).join("")}</ul>` : ""}
 <details class="lines" data-key="law-rest"><summary>확인된 것 ${cnt(rest.length + cDone.length)}개</summary><ul class="items">${rest.map(item).join("")}${cDone.map(creditItem).join("")}</ul></details>
 <h4>체크한 항목 확인함으로 저장</h4>
-<label class="q"><span class="q-label">누구에게 확인했나요?</span><select data-law-by><option value="세무사">세무사</option><option value="자료">조문·고시 같은 자료</option></select></label>
-<label class="q"><span class="q-label">확인처</span><input data-law-src type="text" placeholder="예: ○○세무회계, 국세청 고시"></label>
-<label class="q"><span class="q-label">확인한 사람</span><input data-law-who type="text"></label>
-<label class="q"><span class="q-label">시행일(아는 경우만)</span><input data-law-eff type="date"></label>
-<label class="q"><span class="q-label">메모(선택)</span><input data-law-memo type="text" placeholder="예: 시행령 제26조의8 별표 금액과 같음, 2026-12-02 전화 확인"></label>
+${qField({ key: "by", attr: "data-law-by", label: "누구에게 확인했나요?", options: [["세무사", "세무사"], ["자료", "조문·고시 같은 자료"]], empty: null })}
+${qField({ key: "src", attr: "data-law-src", label: "확인처", placeholder: "예: ○○세무회계, 국세청 고시" })}
+${qField({ key: "who", attr: "data-law-who", label: "확인한 사람" })}
+${qField({ key: "eff", attr: "data-law-eff", label: "시행일(아는 경우만)", kind: "date" })}
+${qField({ key: "memo", attr: "data-law-memo", label: "메모(선택)", placeholder: "예: 시행령 제26조의8 별표 금액과 같음, 2026-12-02 전화 확인" })}
 <button type="submit" class="tool-btn">체크한 항목 확인함으로 저장</button> <span class="meta" data-law-msg></span></form>`;
   return `<h3 id="c-law">세법 기준 확인</h3>
 ${head}
