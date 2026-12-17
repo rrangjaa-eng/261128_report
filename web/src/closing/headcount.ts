@@ -1,10 +1,11 @@
-// 상시근로자 수(달마다, 월평균)와 통합고용 세액공제 계산(옛 ceo_report/taxbreak.py headcount·check 의 고용 부분).
+// 직원 수 세기 한 곳(staffPayOf·staffCount) + 상시근로자 수(달마다, 월평균)와 통합고용 세액공제 계산(옛 ceo_report/taxbreak.py headcount·check 의 고용 부분).
 //   · 올해: 장부 급여 전표(직원급여 802~805)의 사원 코드를 달마다 센다. 주주(답 sh_N_wage 의 사원 코드)와 임원급여(801)는 뺀다.
 //     전표에 사원 코드가 없는 달은 위하고 급여 화면의 달별 인원(이름·번호 없이 인원만 받음)에서 뺄 인원 수를 뺀다.
 //   · 사람 이름은 쓰지 않는다. 잇는 열쇠는 사원 코드뿐.
 //   · 월평균 = 달마다 인원의 합 ÷ 그해 사업한 달 수(끝난 달까지). 임원·1년 미만 계약·단시간 근로자를 더 빼야 하면 답(hcOther)으로.
-import { inAny, STAFF_WAGE } from "../calc/accounts";
+import { inAny, STAFF_WAGE, type CodeSet } from "../calc/accounts";
 import type { JournalLine, RawRow } from "../calc/journal";
+import { plValue } from "../calc/profit";
 import { rule } from "./rules";
 import { cnt, wonT } from "../calc/money";
 
@@ -13,6 +14,62 @@ export interface Headcount {
   year: number; months: HeadMonth[]; avg: number;
   /** 달마다 뺀 인원(주주 사원 코드 수 + 답으로 받은 그 밖의 인원). */
   excluded: number; from: string;
+}
+
+// ───────── 직원 수 세기 한 곳(2026-12-17 전수 조사표) ─────────
+// 장부 급여 줄을 달·부서·사원으로 묶는 일과 세는 규칙은 여기서만 한다. 상시근로자(통합고용 공제)·신용평가 직원 수·팀 인원·팀 예산 1명당 급여가 모두 이것.
+/** 사원 열쇠: 사원 코드 앞 0 을 뺀 것(같은 사람이 "0001"·"1" 로 적혀도 한 사람). */
+export const empKey = (code: string) => code.replace(/^0+/, "");
+/** 두 사원 코드가 같은 사람인가(앞 0 무시). 저장된 답의 사원 코드와 장부 사원 코드를 맞출 때. */
+export const sameEmp = (a: string, b: string) => !!a && !!b && empKey(a) === empKey(b);
+/** 장부 급여 줄을 한 번 묶은 것. 안쪽 표는 숨기고(밖에서 따로 세지 못하게) 세는 규칙은 아래 메서드에만 둔다. */
+export class StaffPay {
+  /** 달(YYYYMM) → 사원 열쇠 → 부서 코드("" = 없음) → 급여 합(plValue). */
+  readonly #pay = new Map<string, Map<string, Map<string, number>>>();
+  /** 사원 코드 없는 급여(0보다 큰 줄)가 있는 「달|부서」. */
+  readonly #nameless = new Set<string>();
+  /** 사원 열쇠 → 처음 본 사원 코드·이름(보여 주기용). */
+  readonly #who = new Map<string, { code: string; name: string }>();
+  add(l: JournalLine): void {
+    const ym = l.date.slice(0, 6), dept = l.deptCode ?? "", v = plValue(l);
+    if (!l.empCode) { if (v > 0) this.#nameless.add(`${ym}|${dept}`); return; }
+    const k = empKey(l.empCode);
+    if (!this.#who.has(k)) this.#who.set(k, { code: l.empCode, name: l.empName ?? "" });
+    const m = this.#pay.get(ym) ?? this.#pay.set(ym, new Map()).get(ym)!;
+    const e = m.get(k) ?? m.set(k, new Map()).get(k)!;
+    e.set(dept, (e.get(dept) ?? 0) + v);
+  }
+  /** 그 달 사람마다 급여 합(dept 를 주면 그 부서 몫만, 안 주면 부서를 가리지 않고 한 사람으로 합침). */
+  #net(ym: string, dept?: string): [string, number][] {
+    return [...(this.#pay.get(ym) ?? [])].map(([k, e]) => [k, dept !== undefined ? e.get(dept) ?? 0 : [...e.values()].reduce((a, b) => a + b, 0)]);
+  }
+  /** 그 달 직원 수: 급여 합(되돌린 것 뺀 값)이 0보다 큰 사람. exclude 는 사원 열쇠(empKey). */
+  count(ym: string, o: { dept?: string; exclude?: ReadonlySet<string> } = {}): number {
+    return this.#net(ym, o.dept).filter(([k, v]) => v > 1e-6 && !o.exclude?.has(k)).length;
+  }
+  /** 그 달 직원 급여 합: 센 사람(합이 0보다 큰 사람)의 급여만. */
+  wage(ym: string): number { return this.#net(ym).reduce((n, [, v]) => n + (v > 1e-6 ? v : 0), 0); }
+  /** 그 달(dept 를 주면 그 부서)에 사원 코드 없는 급여가 있나 — 있으면 장부로 셀 수 없다. */
+  nameless(ym: string, dept?: string): boolean {
+    return dept !== undefined ? this.#nameless.has(`${ym}|${dept}`) : [...this.#nameless].some((x) => x.startsWith(`${ym}|`));
+  }
+  /** 급여 받은 사람이 있는 마지막 달. */
+  lastMonth(): string | undefined { return [...this.#pay.keys()].sort().reverse().find((ym) => this.count(ym) > 0); }
+  /** 사람별 기간 급여 합(배당 주주 고르기). fromYm 부터 급여 줄이 없는 사람은 뺀다(그만둔 사람). 사원 코드 순. */
+  people(fromYm = ""): { code: string; name: string; paid: number }[] {
+    const paid = new Map<string, number>(), now = new Set<string>();
+    for (const [ym, m] of this.#pay) for (const [k, e] of m) {
+      paid.set(k, (paid.get(k) ?? 0) + [...e.values()].reduce((a, b) => a + b, 0));
+      if (ym >= fromYm) now.add(k);
+    }
+    return [...paid].filter(([k]) => now.has(k)).map(([k, v]) => ({ ...this.#who.get(k)!, paid: v })).sort((a, b) => a.code.localeCompare(b.code));
+  }
+}
+/** 급여 계정(accounts) 줄을 기간(from~to 포함) 안에서 한 번 묶는다. */
+export function staffPayOf(lines: readonly JournalLine[], accounts: readonly CodeSet[], from = "", to = "99999999"): StaffPay {
+  const s = new StaffPay();
+  for (const l of lines) if (l.date >= from && l.date <= to && inAny(l.account, accounts)) s.add(l);
+  return s;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -26,23 +83,15 @@ export function headcountOf(o: {
   year: number; lines: JournalLine[]; payroll: RawRow[] | null; uptoMonth: number; firstMonth?: number;
   excludeCodes: string[]; other?: number;
 }): Headcount | null {
-  const ex = new Set(o.excludeCodes.map((c) => c.replace(/^0+/, "")));
-  const byCode = new Map<string, Set<string>>(), noCode = new Set<string>();
-  for (const l of o.lines) {
-    if (!l.date.startsWith(String(o.year)) || !inAny(l.account, STAFF_WAGE) || l.debit <= 0) continue;
-    const ym = l.date.slice(0, 6);
-    if (!l.empCode) { noCode.add(ym); continue; }
-    const k = l.empCode.replace(/^0+/, "");
-    const s = byCode.get(ym) ?? byCode.set(ym, new Set()).get(ym)!;
-    if (!ex.has(k)) s.add(k);
-  }
+  const ex = new Set(o.excludeCodes.map(empKey));
+  const sp = staffPayOf(o.lines, STAFF_WAGE, `${o.year}0101`, `${o.year}1231`);
   const pay = new Map<string, number>();
   for (const r of o.payroll ?? []) { const m = String(r.월 ?? "").padStart(2, "0"); if (/^\d\d$/.test(m)) pay.set(`${o.year}${m}`, num(r.인원)); }
   const other = Math.max(0, o.other ?? 0);
   const months: HeadMonth[] = [];
   for (let m = o.firstMonth ?? 1; m <= o.uptoMonth; m++) {
     const ym = `${o.year}${pad(m)}`;
-    if (byCode.has(ym) && !noCode.has(ym)) months.push({ ym, n: Math.max(0, byCode.get(ym)!.size - other), from: "장부" });
+    if (sp.count(ym) > 0 && !sp.nameless(ym)) months.push({ ym, n: Math.max(0, sp.count(ym, { exclude: ex }) - other), from: "장부" });
     else if (pay.has(ym)) months.push({ ym, n: Math.max(0, pay.get(ym)! - ex.size - other), from: "급여 화면" });
     else return null;
   }
