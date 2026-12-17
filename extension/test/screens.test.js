@@ -389,4 +389,9 @@ describe("카드 목록이 전표상태 「전체」로 받은 것인가(땜빵 
     expect(cardListProblem(null, [r(2), r(2)])).toContain("걸러진");   // 확정 줄만 = 확정만 고른 목록일 수 있음
     expect(cardListProblem(null, [r(1), r(5)])).toContain("걸러진");   // 미확정만
   });
+  it("「확정가능 외 5 건」처럼 항목을 낱개로 모두 고른 칸은 위하고 화면에서 센 항목 수(6)를 받아 「전체」로 본다(사후 검토 2026-12-17)", () => {
+    expect(cardListProblem("확정가능 외 5 건", [r(2), r(1)], false, 6)).toBe("");
+    expect(cardListProblem("확정가능 외 3 건", [r(2), r(1)], false, 6)).toContain("걸러져");
+    expect(cardListProblem("확정가능 외 5 건", [r(2), r(1)])).toContain("걸러져");   // 항목 수를 모르면 막는다
+  });
 });

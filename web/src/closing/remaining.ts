@@ -34,6 +34,12 @@ export interface Remaining {
   revenue: number; cogs: number; sga: number;
   /** 판관비 근거: 끝난 마지막 달과 그 달 금액(감가상각비 뺌). */
   sgaMonth: number; sgaMonthly: number;
+  /** 판관비를 센 끝난 달(YYYYMM). 1월처럼 끝난 달이 없으면 작년 12월, 그것도 없으면 null(지금까지 속도로 채움). */
+  sgaFrom: string | null;
+  /** 끝난 달이 없어(1월 중) 기준일이 진행 중인 달의 날짜인가. */
+  open: boolean;
+  /** open 일 때 올해 지금까지 판관비(감가상각비 뺌) — 남은 판관비에서 뺀 값. */
+  sgaSoFar: number;
   costBasis: CostBasis;
   projects: RemainProject[];
   /** 견적은 있는데 행사일을 몰라 넣지 못한 프로젝트 수. */
@@ -42,17 +48,39 @@ export interface Remaining {
 
 const MIN_REST = 100_000, OLD_DAYS = 180;
 
+/** open: 끝난 달이 없어(1월 중, closing/basis.ts yearBasisDate closedOnly false) basis 가 진행 중인 달의 날짜(사용자 카드 2026-12-17: 그래도 12달로 늘리지 않고 남은 달 예상으로).
+ *  그때 판관비 = 작년 12월 실제(prevLines, 감가상각비 뺌) × 12달 − 올해 지금까지. 작년 12월 장부가 없으면 지금까지 속도로 한 해를 채운다. */
 export function remainingForecast(i: {
   year: number; basis: string; lines: JournalLine[]; projects: Project[]; res: ProjectResults | null; budget: BudgetRow[]; costBasis: CostBasis;
+  open?: boolean; prevLines?: JournalLine[] | null;
 }): Remaining {
+  const open = !!i.open;
   const bm = Number(i.basis.slice(4, 6)), months = Number(i.basis.slice(0, 4)) === i.year ? 12 - bm : 0;
-  const empty = { basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0 };
+  const empty = { basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0 };
   if (months <= 0) return { ...empty, method: "없음" };
   if (!i.res || !i.projects.length) return { ...empty, method: "늘림" };
 
-  const mm = i.basis.slice(0, 6);
-  const sgaMonthly = i.lines.filter((l) => l.date.slice(0, 6) === mm && l.date <= i.basis && groupOf(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation"))
+  const sgaIn = (ls: JournalLine[], from: string, to: string) => ls.filter((l) => l.date >= from && l.date <= to && groupOf(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation"))
     .reduce((n, l) => n + l.debit - l.credit, 0);
+  let sgaMonthly: number, sga: number, sgaFrom: string | null, sgaMonth = bm, sgaSoFar = 0;
+  if (!open) {
+    const mm = i.basis.slice(0, 6);
+    sgaMonthly = sgaIn(i.lines, `${mm}01`, i.basis);
+    sga = Math.round(sgaMonthly) * months; sgaFrom = mm;
+  } else {
+    const soFar = sgaIn(i.lines, `${i.year}0101`, i.basis);
+    sgaSoFar = Math.round(soFar);
+    const dec = `${i.year - 1}12`, prev = i.prevLines ?? [];
+    if (prev.some((l) => l.date.startsWith(dec))) {
+      sgaMonthly = sgaIn(prev, `${dec}01`, `${dec}31`); sgaFrom = dec; sgaMonth = 12;
+      sga = Math.max(0, Math.round(sgaMonthly) * 12 - Math.round(soFar));
+    } else {
+      const y = i.year, days = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000;
+      const passed = (Date.UTC(y, bm - 1, Number(i.basis.slice(6, 8))) - Date.UTC(y, 0, 1)) / 86_400_000 + 1;
+      sgaMonthly = soFar; sgaFrom = null;
+      sga = Math.max(0, Math.round(soFar * (days / passed)) - Math.round(soFar));
+    }
+  }
 
   const byCode = new Map(i.projects.map((p) => [p.code, p])), bRow = new Map(i.budget.map((b) => [b.code, b]));
   const yearEnd = `${i.year}1231`, oldest = addDays(i.basis, -OLD_DAYS);
@@ -72,7 +100,7 @@ export function remainingForecast(i: {
   }
   projects.sort((a, b) => b.revenue - a.revenue);
   const sum = (f: (p: RemainProject) => number) => projects.reduce((n, p) => n + f(p), 0);
-  return { ...empty, method: "예상", revenue: sum((p) => p.revenue), cogs: sum((p) => p.cost), sga: Math.round(sgaMonthly) * months, sgaMonthly: Math.round(sgaMonthly), projects, noDate };
+  return { ...empty, method: "예상", revenue: sum((p) => p.revenue), cogs: sum((p) => p.cost), sga, sgaMonth, sgaMonthly: Math.round(sgaMonthly), sgaFrom, sgaSoFar, projects, noDate };
 }
 
 /** 예상과 실제 대조 ②: 달마다 그달의 연말 어림을 한 줄씩 남긴다(같은 달에 다시 계산하면 덮어씀). */

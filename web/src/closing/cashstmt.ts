@@ -5,7 +5,7 @@
 //   · 미지급금·미지급비용 거래처가 급여인지 보수인지는 그 거래처 전표의 상대 줄로 가린다(급여 계정이 차변이면 급여, 예수금을 뗀 전표면 보수).
 //   · 정기예금·적금은 만기와 상관없이 투자활동(옛: 만기 3개월 이내는 현금으로 봄). 사이트의 잔액이 정기예금을 뺀 통장 잔액이라 그대로 맞춘다(사용자 결정 2026-11-30).
 // 이익 → 현금 맞추기(간접법): 장부 이익 + 받을 돈·줄 돈·미리 준 돈·맡아 둔 세금의 변화 = 본업 합계. 남는 차이는 「기타 자산·부채 증감」.
-import { groupOf, inAny, inGroup, isCode, isCost, isFixedAsset, isNonCurrentAsset, kindOf, LOANS, openingToBalance, plSection, SALARY, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
+import { groupOf, inAny, inGroup, isCode, isCost, isFixedAsset, isNonCurrentAsset, kindOf, LOANS, OWED, openingToBalance, plSection, SALARY, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { cardCompanyOf, tradeKey } from "../calc/keys";
@@ -51,7 +51,6 @@ const AP: readonly CodeSet[] = ["payable", "notesPayable", "accrued", "accruedEx
 const TAX_PAY: readonly CodeSet[] = ["vatReceivable", "prepaidTax", "vatPayable", "taxPayable"];
 const TAX: readonly CodeSet[] = [...TAX_PAY, "withholding"];
 const LENT: readonly CodeSet[] = ["shortSecurities", "shortLoanLent", "officerLoan"];
-const OWED: readonly CodeSet[] = ["accrued", "accruedExpense"];   // 미지급금·미지급비용(카드·급여·보수·업체로 나눔)
 
 type Kind = "pl" | "cash" | "inv" | "fin" | "ar" | "ap" | "pre" | "tax" | "other";
 function kindOfLine(code: string): Kind {

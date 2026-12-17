@@ -223,27 +223,31 @@ describe("클라우드 값 더하기: 이 브라우저 값을 못 읽으면", ()
   });
 });
 
-describe("고친 시각 적기: 못 읽으면 덮어쓰지 않는다(땜빵 조사 묶음 1)", () => {
+// 사후 검토(2026-12-17): 값만 저장하고 시각을 못 찍으면, 나중에 클라우드 합치기에서 더 늦은 클라우드 값이 방금 고친 값을 덮는다.
+// 그래서 옛 값·시각 목록을 못 읽으면 저장하지 않고 실패로 알린다(updateStored 와 같은 규칙).
+describe("고친 시각 적기: 못 읽으면 저장하지 않는다(땜빵 조사 묶음 1·사후 검토)", () => {
   const T0 = new Date("2026-12-17T00:00:00Z");
-  it("시각 목록을 못 읽으면 옛 시각 목록을 이 칸 하나로 덮지 않는다", async () => {
+  it("시각 목록을 못 읽으면 옛 시각 목록을 이 칸 하나로 덮지 않고 저장도 하지 않는다", async () => {
     const inner = memoryBackend();
     await inner.set(SAVED_AT_KEY, { "s:minCash": { at: T1 }, "s:teamTargets": { at: T1 } });
     let fail = false;
     const flaky = { get: async (k: string) => { if (fail && k === SAVED_AT_KEY) throw new Error("x"); return inner.get(k); }, set: inner.set };
     const b = trackedBackend(flaky, () => T0);
     fail = true;
-    await b.set("minCash", 7);
-    expect(await inner.get("minCash")).toBe(7);
+    await expect(b.set("minCash", 7)).rejects.toThrow();
+    expect(await inner.get("minCash")).toBeUndefined();
     expect(readSavedAt(await inner.get(SAVED_AT_KEY))).toEqual({ "s:minCash": { at: T1 }, "s:teamTargets": { at: T1 } });
   });
-  it("옛 값을 못 읽으면 모든 칸을 지금 고친 것으로 적지 않는다", async () => {
+  it("옛 값을 못 읽으면 모든 칸을 지금 고친 것으로 적지 않고 저장도 하지 않는다", async () => {
     const inner = memoryBackend();
     await inner.set(FIXES_KEY, { trades: { 가: { code: "1", name: "가", at: "x" } } });
     let fail = false;
     const flaky = { get: async (k: string) => { if (fail && k === FIXES_KEY) throw new Error("x"); return inner.get(k); }, set: inner.set };
     const b = trackedBackend(flaky, () => T0);
     fail = true;
-    await b.set(FIXES_KEY, { trades: { 가: { code: "1", name: "가", at: "x" }, 나: { code: "2", name: "나", at: "y" } } });
+    await expect(b.set(FIXES_KEY, { trades: { 가: { code: "1", name: "가", at: "x" }, 나: { code: "2", name: "나", at: "y" } } })).rejects.toThrow();
     expect(readSavedAt(await inner.get(SAVED_AT_KEY))["f:trades/가"]).toBeUndefined();
+    fail = false;
+    expect(Object.keys((await inner.get(FIXES_KEY) as { trades: object }).trades)).toEqual(["가"]);   // 저장 안 됨
   });
 });

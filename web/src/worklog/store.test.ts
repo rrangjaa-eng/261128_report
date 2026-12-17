@@ -67,6 +67,59 @@ describe("일지 저장(테스트 자료)", () => {
     expect((await st2.load()).note).toContain("안 보낸 일지");
     expect(put!.entries[0]!.id).toBe("x");
   });
+  // 사후 검토(2026-12-17): 이 브라우저에 남긴 안 보낸 일지를 못 읽었으면 지우지 않고 알린다(저장 성공 뒤 지워 일지를 잃던 것).
+  it("안 보낸 일지를 못 읽었으면 저장해도 지우지 않고 알린다", async () => {
+    const b = memoryBackend();
+    await b.set("worklogUnsent", { wl: { ...emptyWorklog(), entries: [e("x", "t")] } });
+    let reads = 0;
+    const flaky = { get: async (k: string) => { if (k === "worklogUnsent" && reads++ === 0) throw new Error("읽기 실패"); return b.get(k); }, set: b.set };
+    const ok = (async (_u: string, o?: RequestInit) => new Response(JSON.stringify(o?.method ? { generation: "1" } : { data: null, generation: "0" }), { status: 200 })) as typeof fetch;
+    const st = makeWorklogStore(flaky, ok);
+    expect((await st.load()).note).toContain("안 보낸 일지를 읽지 못했습니다");
+    await st.save({ ...emptyWorklog(), entries: [e("y", "t")] });
+    expect((await b.get("worklogUnsent") as { wl: Worklog }).wl.entries.map((x) => x.id)).toEqual(["x"]);
+  });
+  // 검토(2026-12-17): 못 읽은 안 보낸 일지가 있는데 서버 저장이 실패하면, 지금 일지로 그 자리를 덮어써 잃던 것.
+  describe("못 읽은 안 보낸 일지가 있는데 서버에도 못 보내면", () => {
+    const down = (async () => { throw new Error("끊김"); }) as typeof fetch;
+    it("다시 읽히면 합쳐서 남긴다", async () => {
+      const b = memoryBackend();
+      await b.set("worklogUnsent", { wl: { ...emptyWorklog(), entries: [e("x", "t")] } });
+      let reads = 0;
+      const flaky = { get: async (k: string) => { if (k === "worklogUnsent" && reads++ === 0) throw new Error("읽기 실패"); return b.get(k); }, set: b.set };
+      const st = makeWorklogStore(flaky, down);
+      await st.load();
+      const r = await st.save({ ...emptyWorklog(), entries: [e("y", "t")] });
+      expect(r.note).toContain("이 브라우저에 두었다가");
+      expect((await b.get("worklogUnsent") as { wl: Worklog }).wl.entries.map((x) => x.id).sort()).toEqual(["x", "y"]);
+    });
+    it("여전히 못 읽으면 덮어쓰지 않고 그렇게 알린다", async () => {
+      const b = memoryBackend();
+      await b.set("worklogUnsent", { wl: { ...emptyWorklog(), entries: [e("x", "t")] } });
+      const broken = { get: async (k: string) => { if (k === "worklogUnsent") throw new Error("읽기 실패"); return b.get(k); }, set: b.set };
+      const st = makeWorklogStore(broken, down);
+      await st.load();
+      const r = await st.save({ ...emptyWorklog(), entries: [e("y", "t")] });
+      expect(r.note).toContain("이 브라우저에도 남기지 못했습니다");
+      expect((await b.get("worklogUnsent") as { wl: Worklog }).wl.entries.map((x) => x.id)).toEqual(["x"]);
+    });
+    it("모양이 이상한 옛 것은 따로 옮겨 두고 지금 일지를 남긴다", async () => {
+      const b = memoryBackend();
+      await b.set("worklogUnsent", { wl: { bad: true } });
+      const st = makeWorklogStore(b, down);
+      await st.load();
+      expect((await st.save({ ...emptyWorklog(), entries: [e("y", "t")] })).note).toContain("따로 옮겨 두었습니다");
+      expect((await b.get("worklogUnsent") as { wl: Worklog }).wl.entries.map((x) => x.id)).toEqual(["y"]);
+      expect(await b.get("worklogUnsentUnreadable")).toEqual([{ wl: { bad: true } }]);
+    });
+  });
+  it("서버에도 못 보내고 이 브라우저에도 못 남기면 그렇게 알린다", async () => {
+    const down = (async () => { throw new Error("끊김"); }) as typeof fetch;
+    const st = makeWorklogStore({ get: async () => undefined, set: async () => { throw new Error("가득 참"); } }, down);
+    await st.load();
+    const r = await st.save({ ...emptyWorklog(), entries: [e("x", "t")] });
+    expect(r.note).toContain("이 브라우저에도 남기지 못했습니다");
+  });
   it("확정본은 다른 기기의 늦은 초안 고침과 합쳐도 확정으로 남는다", () => {
     const base = { id: "r1", kind: "month", start: "2099-01-01", end: "2099-01-31", generatedAt: "t1", items: [], edits: {} } as never as Worklog["reports"][number];
     const conf = { ...base, confirmed: { at: "t2", html: "<p>끝</p>" } } as Worklog["reports"][number];

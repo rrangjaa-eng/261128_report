@@ -284,7 +284,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
 </dl>
 <details class="lines chead" data-key="closing-head"><summary>${st.year}년 결산 · ${m.sme ? "중소기업" : "일반 기업"}으로 계산 · 결산 숫자 점검 ${bad ? `<b class="is-warn">${bad}개 확인 필요</b>` : `${m.selfCheck.length}개 통과`}${warn ? ` · <b class="is-warn">알림 있음</b>` : ""}</summary>
 ${selfCheckHtml(m)}${warn}
-<form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value="">올해 지금까지</option>${m.years.map((y) => `<option>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">재계산</button>
+<form class="closing-form year"><label class="q"><span class="q-label">결산할 해</span><select data-q="closingYear"><option value=""${m.yearPicked ? "" : " selected"}>${m.years.length > 1 ? "기본(1월은 작년)" : "올해 지금까지"}</option>${m.years.map((y) => `<option${m.yearPicked && y === m.closingYear ? " selected" : ""}>${y}</option>`).join("")}</select></label><button type="submit" class="tool-btn">재계산</button>
 <span class="meta">${m.sme ? "중소기업으로 계산" : "일반 기업으로 계산(매출이 중소기업 기준을 넘거나 계열사라고 답함)"} · 장부로 셀 수 있는 것만 반영한 추정값, 신고 전 세무사 확인</span></form></details>
 <div class="csteps-wrap"><nav class="csteps" role="group" aria-label="결산 단계">${seg}</nav><div class="cdetail">
 ${cpart("law", lawHtml)}

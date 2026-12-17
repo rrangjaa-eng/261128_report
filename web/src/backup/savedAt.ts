@@ -69,20 +69,20 @@ export function trackedBackend(inner: Backend, now: () => Date = () => new Date(
   let chain: Promise<unknown> = Promise.resolve();
   const doSet = async (key: string, value: unknown) => {
     if (!isTracked(key)) return inner.set(key, value);
-    // 옛 값·시각 목록을 못 읽으면 시각을 적지 않는다(값은 저장). 빈 것으로 보면 모든 칸을 지금 고친 것으로 적거나, 시각 목록을 이 칸 하나로 덮는다.
-    let old: unknown, readOld = true;
-    try { old = await inner.get(key); } catch { readOld = false; }
+    // 옛 값·시각 목록을 먼저 읽는다. 못 읽으면 저장하지 않고 실패로 알린다 — 값만 저장하고 시각을 못 찍으면 나중에 클라우드 합치기에서
+    // 더 늦은 클라우드 값이 방금 고친 값을 덮는다(사후 검토 2026-12-17). 빈 것으로 보면 모든 칸을 지금 고친 것으로 적거나 시각 목록을 덮는다.
+    let old: unknown, m: ReturnType<typeof readSavedAt>;
+    try { old = await inner.get(key); m = readSavedAt(await inner.get(SAVED_AT_KEY)); }
+    catch (e) { const err = new Error(`저장하지 못했습니다(저장된 옛 값이나 고친 시각을 읽지 못함: ${(e as Error).message})`); failed("저장하지 못했습니다")(err); throw err; }
     await inner.set(key, value);
-    if (!readOld) { failed("고친 시각을 적지 못했습니다")(new Error("저장된 옛 값을 읽지 못함")); return; }
     const ch = changedPaths(key, old, value);
     if (!ch.length) return;
     try {
       const t = now(), at = t.toISOString(), cut = new Date(t.getTime() - KEEP_DELETED_DAYS * DAY).toISOString();
-      const m = readSavedAt(await inner.get(SAVED_AT_KEY));
       for (const [p, del] of ch) m[p] = del ? { at, del: true } : { at };
       for (const [p, s] of Object.entries(m)) if (s.del && s.at < cut) delete m[p];
       await inner.set(SAVED_AT_KEY, m);
-    } catch (e) { failed("고친 시각을 적지 못했습니다")(e); }   // 값은 이미 저장됨
+    } catch (e) { failed("고친 시각을 적지 못했습니다")(e); }   // 값은 이미 저장됨(쓰기 실패 — 읽기는 위에서 확인함)
   };
   return {
     get: (k) => inner.get(k),

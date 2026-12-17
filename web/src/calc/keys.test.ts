@@ -185,6 +185,11 @@ describe("새로 들어온 자료도 코드로 자동으로 이어진다", () =>
     const op = linkStats({ ...x, openingRows: [{ cd_acctit: "26000", cd_trade: "300", mn_amt: 500 }, { cd_acctit: "26000", cd_trade: "256", mn_amt: 0 }] }).find((s) => s.id === "loan-trade")!;
     expect([op.ok, op.misses]).toEqual([1, ["256"]]);   // 0원 줄은 잇지 않는다
   });
+  it("유동성장기부채(264)·사채(291)로 옮긴 차입금도 장부 차입금으로 잇는다(차입금 묶음은 accounts.ts LOANS 한 벌, 사후 검토 2026-12-17)", () => {
+    const x = { ...base, journal: [], projectRows: [], loanRows: [{ cd_trade: "0000000256" }, { cd_trade: "0000000300" }],
+      openingRows: [{ cd_acctit: "26400", cd_trade: "256", mn_amt: 500 }, { cd_acctit: "29100", cd_trade: "300", mn_amt: 700 }] };
+    expect(linkStats(x).find((s) => s.id === "loan-trade")!.ok).toBe(2);
+  });
   it("프로젝트 코드가 빈 원가 줄: 넣었다가 되돌려 0원인 줄과 금액이 남는 줄을 나눠 보여 준다", () => {
     const ls = [
       jl("20260130", "50004", "63300", 1190000, 0, "107"), jl("20260204", "50001", "63300", -1190000, 0, "107"),   // 서로 지워짐

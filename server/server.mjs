@@ -8,6 +8,7 @@ import { makeWorklogStore } from "./worklog.mjs";
 import { makeAccountStore } from "./accounts.mjs";
 import { makeSavedValues } from "./savedvalues.mjs";
 import { makePlanLog } from "./planlog.mjs";
+import { makeHistoryPrune } from "./historyprune.mjs";
 
 const check = makeChecker({ allowedEmail: process.env.ALLOWED_EMAIL, audience: process.env.IAP_AUDIENCE });
 const root = fileURLToPath(new URL("../dist", import.meta.url));
@@ -21,7 +22,13 @@ const token = metadataToken();
 // 자금계획 줄 기록(planlog/, 지우지 않음): 모은 자료가 바뀐 저장 뒤마다 이어 채운다.
 const planlog = bucket ? makePlanLog({ bucket, token }) : undefined;
 // 모은 자료가 바뀐 저장(시각 이름)만 기록에 더한다. 저장 때 이미 읽은 백업을 넘겨 버킷에서 다시 받지 않는다.
-const save = bucket ? makeCloudSave({ bucket, token, onSaved: (name, b) => (/T\d{2}-/.test(name) ? planlog.after(name, b) : undefined) }) : undefined;
+// 기록 정리(historyprune.mjs, 사용자 카드 2026-12-17): 90일 지난 history/ 는 달마다 하나만. 하루 한 번, 자금계획 기록을 채운 뒤에.
+const prune = bucket ? makeHistoryPrune({ bucket, token, ingested: () => planlog.last() }) : undefined;
+const save = bucket ? makeCloudSave({ bucket, token, onSaved: async (name, b) => {
+  if (!/T\d{2}-/.test(name)) return;
+  await planlog.after(name, b);
+  prune.run().catch((e) => console.error("기록 정리", e));   // 저장 응답을 기다리게 하지 않는다
+} }) : undefined;
 // 올려 둔 최신 자료 읽기(확장이 없는 기기의 읽기 전용 보기).
 const latest = bucket ? makeCloudRead({ bucket, token }) : undefined;
 // 업무일지도 같은 버킷 worklog/ 에(PC·휴대폰 공용).

@@ -205,3 +205,16 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
   });
 });
 
+
+describe("미지급비용 잔액 설명 글의 거래처 이름", () => {
+  it("설명 글은 표시 글자를 다시 자르지 않고 거래처 이름을 그대로 쓴다", () => {
+    const pay = (m: string): JournalLine[] => [
+      L(`2026${m}25`, `a${m}`, "26200", 800_000, 0, "A1", "가상용역 미지급비용 지급"), L(`2026${m}25`, `a${m}`, "10300", 0, 800_000),
+    ];
+    const ls = [...["08", "09", "10"].flatMap(pay), L("20261031", "z", "81100", 900_000, 0), L("20261031", "z", "26200", 0, 900_000, "A1", "가상용역 미지급비용 지급")];
+    const opening = [{ cd_acctit: "26200", cd_trade: "A1", nm_trade: "가상용역 미지급비용 지급", mn_amt: 2_400_000 }];
+    const r = recurringOutflows(ls, [], "20261110", "20261231", [], opening);
+    const ev = r.events.find((e) => e.id.includes("acc:A1"))!;
+    expect(ev.how).toContain("장부 미지급비용(262) 가상용역 미지급비용 지급 장부일 잔액");
+  });
+});

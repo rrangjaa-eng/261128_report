@@ -83,7 +83,9 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
         const auth = `Bearer ${await token()}`;
         const ns = await names(auth);
         const todo = ns.filter((n) => !cache.has(n) || !FIXED.test(n));
-        for (let i = 0; i < todo.length; i += 8) await Promise.all(todo.slice(i, i + 8).map(async (n) => { const v = await read(auth, n).catch(() => null); if (v) cache.set(n, v); }));
+        // 못 읽은 기록은 목록에서 빠지므로 그 수를 알린다(조용히 빠지지 않게, 사후 검토 2026-12-17).
+        let missed = 0;
+        for (let i = 0; i < todo.length; i += 8) await Promise.all(todo.slice(i, i + 8).map(async (n) => { const v = await read(auth, n).catch(() => { missed++; return null; }); if (v) cache.set(n, v); }));
         const points = [];
         let prev = "";
         // 이름 순서는 「-edits」가 그날 시각 이름보다 앞이라, 만든 시각(madeAt)으로 다시 줄 세운다.
@@ -96,7 +98,7 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
           prev = fp;
           points.push({ name: n, madeAt: v.madeAt, counts: countsOf(v) });
         }
-        return { status: 200, points: points.reverse() };
+        return { status: 200, points: points.reverse(), ...(missed ? { warn: `기록 ${missed}곳을 읽지 못해 목록에서 빠졌습니다. 잠시 뒤 다시 보면 채워질 수 있습니다` } : {}) };
       } catch (e) { return { status: 502, error: String(e?.message || e) }; }
     },
   };

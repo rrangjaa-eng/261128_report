@@ -115,8 +115,9 @@ describe("느림 고침(2026-12-04): 나눠 채우기·저장한 백업 바로 �
       const o = objs[name];
       if (!o) return { ok: false, status: 404 };
       if (name === PLANLOG) return { ok: true, status: 200, headers: { get: () => String(o.gen) }, text: async () => o.text };
-      if (opts.fail?.(name)) return { ok: false, status: 503 };
+      if (opts.fail?.(name)) return { ok: false, status: opts.failStatus ?? 503 };
       calls.backups++;
+      if (opts.broken?.(name)) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([0x1f, 0x8b, 1, 2, 3]).buffer };
       const body = gzipSync(Buffer.from(JSON.stringify(o)));
       return { ok: true, status: 200, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) };
     };
@@ -156,12 +157,41 @@ describe("느림 고침(2026-12-04): 나눠 채우기·저장한 백업 바로 �
     let r = await pl.get();
     expect(r.log.last).toBe("history/2026-12-01T09-00-00.json.gz");
     expect(r.more).toBe(true);
+    // 사후 검토(2026-12-17): 더 못 채워도 이미 채운 기록은 알림과 함께 돌려준다(502 로 화면이 기록을 못 보던 것).
     r = await pl.get();
-    expect(r.status).toBe(502);
+    expect([r.status, r.more, r.log.last]).toEqual([200, false, "history/2026-12-01T09-00-00.json.gz"]);
+    expect(r.warn).toContain("12-02T");
     fail = false;
     r = await pl.get();
     expect(r.status).toBe(200);
     expect(r.log.lines["101-2026110101"].h.map((e) => e[2])).toEqual([1000, 900]);
+  });
+  it("깨진 백업(압축·모양이 망가짐)은 다시 읽어도 같으므로 건너뛴 것으로 기록에 남기고 다음 기록으로 간다(사후 검토 2026-12-17)", async () => {
+    const objs = {
+      "history/2026-12-01T09-00-00.json.gz": bk("2026-12-01T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 1000)] }),
+      "history/2026-12-02T09-00-00.json.gz": bk("2026-12-02T00:00:00Z", M, {}),
+      "history/2026-12-03T09-00-00.json.gz": bk("2026-12-03T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 900)] }),
+    };
+    const { pl } = bucket(objs, { broken: (n) => n.includes("12-02T") });
+    let r = await pl.get();
+    while (r.more) r = await pl.get();
+    expect(r.status).toBe(200);
+    expect(r.log.last).toBe("history/2026-12-03T09-00-00.json.gz");
+    expect(r.log.skipped.map((x) => x.name)).toEqual(["history/2026-12-02T09-00-00.json.gz"]);
+    expect(r.log.lines["101-2026110101"].h.map((e) => e[2])).toEqual([1000, 900]);
+    // 건너뛴 백업은 화면에 알림으로 보인다(남기기만 하고 안 보이던 것, 검토 2026-12-17).
+    expect(r.warn).toContain("건너뛴 백업 1개");
+  });
+  it("권한 실패(401·403)는 망가진 백업이 아니므로 건너뛰지 않고 멈춘다(권한을 고치면 다시 읽게)", async () => {
+    const objs = {
+      "history/2026-12-01T09-00-00.json.gz": bk("2026-12-01T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 1000)] }),
+      "history/2026-12-02T09-00-00.json.gz": bk("2026-12-02T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 900)] }),
+    };
+    const { pl } = bucket(objs, { fail: (n) => n.includes("12-02T"), failStatus: 403 });
+    let r = await pl.get();
+    r = await pl.get();
+    expect(r.log.last).toBe("history/2026-12-01T09-00-00.json.gz");
+    expect(r.log.skipped).toBeUndefined();
   });
   it("저장 뒤: 기록이 아직 없거나 밀려 있으면 아무것도 안 함(화면이 열 때 차례로 채움)", async () => {
     const objs = { "history/2026-12-01T09-00-00.json.gz": bk("2026-12-01T00:00:00Z", M, {}) };
@@ -169,5 +199,13 @@ describe("느림 고침(2026-12-04): 나눠 채우기·저장한 백업 바로 �
     await pl.after("history/2026-12-01T09-00-00.json.gz", objs["history/2026-12-01T09-00-00.json.gz"]);
     expect(objs[PLANLOG]).toBeUndefined();
     expect(calls.backups).toBe(0);
+  });
+});
+
+describe("읽은 마지막 기록(기록 정리용)", () => {
+  it("planlog.json 의 last, 없으면 빈 글자", async () => {
+    const mk = (status, body) => makePlanLog({ bucket: "bk", token: async () => "t", fetchFn: async () => ({ ok: status === 200, status, text: async () => JSON.stringify(body), headers: { get: () => "5" } }) });
+    expect(await mk(200, { ...emptyLog(), last: "history/2026-12-01T00-00-00.json.gz" }).last()).toBe("history/2026-12-01T00-00-00.json.gz");
+    expect(await mk(404, null).last()).toBe("");
   });
 });

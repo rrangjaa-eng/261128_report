@@ -135,6 +135,10 @@ export const LOANS: readonly CodeSet[] = ["shortLoan", "currentLongDebt", "bonds
 export const LONG_LOANS: readonly CodeSet[] = ["bonds", "longLoan"];
 /** 갚을 돈(거래처별): 외상매입금·미지급금·미지급비용. */
 export const PAYABLES: readonly CodeSet[] = ["payable", "accrued", "accruedExpense"];
+/** 외상 채무(거래처별 잔액·자금계획 이음): 외상매입금·미지급금. 미지급비용(262)은 넣지 않는다. */
+export const TRADE_PAYABLES: readonly CodeSet[] = ["payable", "accrued"];
+/** 미지급금·미지급비용(253·262): 카드·급여·보수·업체 대금처럼 비용을 먼저 세우고 나중에 내는 것. */
+export const OWED: readonly CodeSet[] = ["accrued", "accruedExpense"];
 /** 거래처에 줄 채무 원전표(외상매입금·지급어음·미지급금 251~253): 미지급 근거 서랍이 쓴다. 미지급비용(262)은 넣지 않는다. */
 export const AP_LINES: readonly CodeSet[] = ["payable", "notesPayable", "accrued"];
 /** 급여·상여·퇴직급여(801~806). */
