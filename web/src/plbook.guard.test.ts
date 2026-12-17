@@ -19,7 +19,7 @@ const DC = /\b(debit|dr)\s*-\s*[\w.]*credit\b|\bcredit\s*-\s*[\w.]*debit\b|[+-]=
  */
 const ALLOW: Record<string, { n: number; why: string }> = {
   "report/selfaudit.ts": { n: 1, why: "스스로 점검: 시산표 잔액에 시산표 날 뒤 전표를 차변 + 꼴로 더함(손익 계산과 따로 세는 대조)" },
-  "report/fromCalc.ts": { n: 9, why: "근거 줄 원문 표시(차변−대변), 통장·예금 잔액, 미지급 잔액" },
+  "report/fromCalc.ts": { n: 8, why: "근거 줄 원문 표시(차변−대변), 통장·예금 잔액, 미지급 잔액" },
   "report/fromCalcParts.ts": { n: 3, why: "통장·예금 잔액과 상대 계정(현금 흐름)" },
   "collectdiff.ts": { n: 2, why: "새로 받은 전표 차변 합(받기 전·후 견주기)" },
   "calc/unplannedpay.ts": { n: 1, why: "미지급 잔액" },
