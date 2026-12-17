@@ -273,6 +273,19 @@ describe("묶은 출금 줄의 이름·내용을 고친다", () => {
   });
 });
 
+describe("묶음 줄 고친 값은 묶음이 있을 때만(중복 계산 묶음 9, M16)", () => {
+  it("같은 항목이 3건 → 2건이 되면 묶음 줄이 없으므로 고친 이름을 「자료에 없음」으로 보고 붙이지 않는다", () => {
+    const m = model();
+    const base = m.payouts[0]!;
+    const w = (i: number) => ({ ...base, id: `w${i}`, client: `직원${i}`, amount: 100_000, request: null, checked: true, key: `plan:00000009${i}-2026120300`, item: "114", itemName: "복리후생비" });
+    m.payouts = [...m.payouts, w(1), w(2), w(3)];
+    const e = setRow(m, {}, "payg", paygKey(m, "114"), { name: "12월 복지포인트" }, now);
+    const two = { ...m, payouts: m.payouts.filter((p) => p.id !== "w3") };
+    expect(editStatus(two, e).map((x) => x.state)).toEqual(["자료에 없음"]);
+    expect(renderCeoWeek(applyEdits(two, e), { added: new Set() })).not.toContain("12월 복지포인트");
+  });
+});
+
 describe("mergeEdits: 다른 탭이 저장한 고친 값을 지우지 않는다(2026-12-04 화면 점검)", () => {
   it("이 탭에서 바꾼 줄·지운 줄만 저장소 값에 반영", async () => {
     const { mergeEdits } = await import("./edits");
