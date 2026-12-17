@@ -36,6 +36,11 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(m.cols.map((c) => c.label)).toEqual(["거래처", ...["1월"], "올해", "달 평균", "작년 같은 기간"]);
     expect(m.rows.map((x) => x.cells)).toEqual([["거래처1", 1000, 1000, 1000, 350]]);
   });
+  it("되돌려 받기만 한 거래처(비용이 0보다 큰 달 없음)는 쓴 달 0·달 평균 비움", () => {
+    const rf = normalizeJournal([r("20260115", "83100", "지급수수료(판)", 0, 300, "9")]).lines;
+    const x = buildWatch({ lines: [...now, ...rf], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null });
+    expect(x.detail("cost-trade")!.rows.find((q) => q.cells[0] === "거래처9")!.cells.slice(4)).toEqual([0, null]);
+  });
   it("팀별 자세히: 팀 × 인건비·행사 원가·팀 경비, 매출 대비·평균 인원·1인당·팀 총이익(teamProfit 한 규칙)", () => {
     const d = w.detail("cost-team")!;
     expect(d.cols.map((c) => c.label)).toEqual(["팀", "매출", "인건비", "행사 원가", "팀 경비", "합계", "매출 대비", "평균 인원", "1인당", "팀 총이익"]);

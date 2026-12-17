@@ -6,7 +6,7 @@
 import { STAFF_WAGE } from "../calc/accounts";
 import { plRows } from "../calc/profit";
 import type { JournalLine } from "../calc/journal";
-import { sgaKind, teamProfit } from "../calc/teamprofit";
+import { isTeam, sgaKind, teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
 import { cnt, pctT, wonT } from "../calc/money";
 import { staffPayOf } from "./headcount";
@@ -64,7 +64,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   let salary = 0, other = 0;
   // 팀(매출 있는 부서)의 총이익에 들어가는 프로젝트 코드 붙은 판관비만 급여·기타에서 뺀다. 매출 없는 부서·부서 없는 것은 급여·기타에 남긴다.
   const tp = teamProfit(i.lines, from, to);
-  const teamCodes = new Set(tp.depts.filter((d) => d.revenue > 0).map((d) => d.code));
+  const teamCodes = new Set(tp.depts.filter(isTeam).map((d) => d.code));
   for (const x of plRows(i.lines)) {
     if (x.date < from || x.date > to) continue;
     const l = x.line, v = x.v;
@@ -93,7 +93,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const teams: TeamPlan[] = [];
   let noGrowth = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
   for (const d of tp.depts) {
-    if (!(d.revenue > 0)) continue;
+    if (!isTeam(d)) continue;
     const gpNow = d.revenue - d.cost - d.sgaProject;
     const own = numAns(A, `bg_g_${d.code}`);
     const g = own ?? growthAll;
@@ -196,7 +196,7 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
   const profitOf = (a: (typeof act)[number]) => a.gp - a.salary - a.other;
   const tp = teamProfit(lines, `${c.year}0101`, basis);
   const codes = new Map<string, string>(c.teams.map((t) => [t.code, t.name]));
-  for (const d of tp.depts) if (d.revenue > 0 && !codes.has(d.code)) codes.set(d.code, d.name);
+  for (const d of tp.depts) if (isTeam(d) && !codes.has(d.code)) codes.set(d.code, d.name);
   return {
     year: c.year, at: c.at, uptoMonth: upto,
     company: [row("매출", sb("revenue"), sa("revenue")), row("팀 총이익", sb("gp"), sa("gp")), row("급여", sb("salary"), sa("salary")),
