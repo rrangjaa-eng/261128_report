@@ -280,4 +280,11 @@ describe("행사일 기간 꼴(2026-12-17 실제: 「2027.02.01-2027.02.01」)",
     expect(ev("2027.03.01-2027.02.01")).toBeNull();
     expect(ev("2027.02.01-2027.02.30")).toBeNull();
   });
+  it("시작하는 날도 함께 읽는다(하루짜리는 시작 = 끝, 모르면 둘 다 모름 — 차이 목록의 「행사 시작 전」, 2026-12-17)", () => {
+    const st = (d: string) => { const p = parseProjects([{ 행사명: "[P1]가", 행사일: d }]).items[0]!; return [p.eventStart, p.eventDate]; };
+    expect(st("2028.12.30 - 2029.01.02")).toEqual(["20281230", "20290102"]);
+    expect(st("2029.12.31")).toEqual(["20291231", "20291231"]);
+    expect(st("2027.03.01-2027.02.01")).toEqual([null, null]);
+    expect(st("")).toEqual([null, null]);
+  });
 });
