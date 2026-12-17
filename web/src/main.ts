@@ -53,7 +53,7 @@ import type { ClosingModel } from "./closing/build";
 import type { Summary } from "./profile";
 import { EXPECTED_EXT_VERSION, EXT_ZIP_URL, extZipName, isOlder } from "./extversion";
 import { collectDiff, renderCollectDiff, type Diff } from "./collectdiff";
-import { FIXES_KEY, FIX_LABEL, type FixKind } from "./calc/fixes";
+import { FIXES_KEY, type FixKind } from "./calc/fixes";
 import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
@@ -121,7 +121,7 @@ const today = mountToday(document.getElementById("today-list")!, (id, how) => (h
   else if (a.act === "todo" && a.todo) void own.addTodo(a.key, a.todo);
 });
 /** 점검에서 직접 고칠 수 있는 건(제안 2): 고르기 창 이름. 종류마다 3건까지 오늘 할 일에, 나머지는 그 점검 줄로. */
-const FIX_ACT: Record<FixKind, string> = { trades: "연결", projects: "연결", planPairs: "대응 전표 선택", vouchers: "대응 전표 선택", payDates: "날짜 입력", amounts: "금액 확인", seen: "내용 보고 확인" };
+const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 연결", "연결"], projects: ["프로젝트 연결", "연결"], planPairs: ["자금계획 대응 전표 선택", "대응 전표 선택"], vouchers: ["출금 대응 전표 선택", "대응 전표 선택"], payDates: ["지급요청일 입력", "날짜 입력"], amounts: ["금액 다른 지급 요청 확인", "금액 확인"], seen: ["중복 의심 전표 확인", "내용 보고 확인"] };
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
@@ -148,7 +148,7 @@ function drawToday() {
     for (const r of c.rows ?? []) {
       const fx = typeof r._fix === "string" ? r._fix : "", seen = typeof r._seen === "string" ? r._seen : "";
       const kind = fx ? fx.split("|")[0]! : seen ? seen.split(":")[0]! : r._collect ? "collect" : r._upload ? "upload" : "";
-      if (!kind || (fx && !FIX_ACT[kind as FixKind])) continue;
+      if (!kind || (fx && !FIX_TODO[kind])) continue;
       per[kind] = (per[kind] ?? 0) + 1;
       if (per[kind]! > 3) { restBy[c.title] = (restBy[c.title] ?? 0) + 1; nameBy[c.title] = c.label ?? c.title; continue; }
       // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
@@ -157,14 +157,14 @@ function drawToday() {
         .map(([, v]) => (typeof v === "number" ? amt(v) : String(v)));
       const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
       const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
-      if (fx) acts.push({ label: FIX_ACT[kind as FixKind], fix: fx });
+      if (fx) acts.push({ label: FIX_TODO[kind]![1], fix: fx });
       if (r._collect) acts.push({ label: "지금 모으기", own: { act: "collect", key: "" }, pri: true });
       if (r._upload) acts.push({ label: "파일 업로드", hash: `#own/${chkRef(c.title)}`, pri: true });
       if (r._look) acts.push({ label: "보기", own: { act: "look", key: String(r._look), sig, todo: String(r._todo ?? "") } });
       else if (seen) acts.push({ label: "확인함", own: { act: "seen", key: seen, sig } });
       if (r._todo) acts.push(have.has(todoKey) ? { label: TODO_HAVE, own: { act: "todo", key: todoKey }, off: true } : { label: TODO_LABEL, own: { act: "todo", key: todoKey, todo: String(r._todo) } });
       acts.push({ label: "해당 행 보기", hash: `#own/${chkRef(c.title)}`, link: true });
-      const title = fx ? `${FIX_LABEL[kind as FixKind]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`;
+      const title = fx ? `${FIX_TODO[kind]![0]}: ${what ?? fx.slice(kind.length + 1)}` : `${what ?? c.label ?? c.title}`;
       items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts });
     }
   }

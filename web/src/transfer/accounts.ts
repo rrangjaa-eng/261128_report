@@ -1,7 +1,7 @@
 // 예전 거래처계좌.csv 읽기(한 번 가져오기용, book.ts importBook). 읽은 내용은 본인 버킷 계좌 목록에만 들어간다.
 // 머리글: 거래처코드,거래처,은행,계좌번호,예금주. 거래처코드(위하고)로만 잇는다. 코드 없는 줄은 쓰지 않는다(이름으로 맞추지 않음).
 import { tradeKey } from "../calc/keys";
-import { decodeText, parseCsv } from "../upload/csv";
+import { parseCsv } from "../upload/csv";
 
 export interface AccountRow { code: string; name: string; bank: string; number: string; holder: string; id?: string; main?: boolean }
 export interface AccountBook {
@@ -18,7 +18,6 @@ export class AccountFileError extends Error {}
 const NEED = ["거래처코드", "은행", "계좌번호"];   // 예금주 칸은 없어도 됨(2026-12-01 사용자: 고객관리성명 필수 아님)
 
 /** 글자·CSV 읽기는 upload/csv.ts 한 곳. 계좌 파일은 빈 줄을 버린다. */
-export { decodeText };
 
 export function readAccountBook(text: string): AccountBook {
   const [head, ...body] = parseCsv(text).filter((r) => r.some((x) => x.trim()));

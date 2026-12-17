@@ -7,6 +7,7 @@
 import type { Captures } from "./localstore";
 import type { RawRow } from "./calc/journal";
 import { normalizeJournal } from "./calc/journal";
+import { voucherKey } from "./calc/keys";
 import { payDue, payDueText } from "./calc/payreq";
 import { planFromParts } from "./calc/parts";
 import { paymentKey } from "./calc/parts";
@@ -65,7 +66,7 @@ function vouchers(rows: RawRow[]): Map<string, V> {
   const lines = normalizeJournal(rows).lines;
   const by = new Map<string, { date: string; debit: number; remark: string; sigs: string[] }>();
   for (const l of lines) {
-    const k = `${l.date}-${l.voucher}`;
+    const k = voucherKey(l);
     let v = by.get(k);
     if (!v) { v = { date: l.date, debit: 0, remark: "", sigs: [] }; by.set(k, v); }
     v.debit += l.debit;

@@ -228,9 +228,9 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
         return m.who || m.subject || m.gist || v ? { label: mailLabel(m), url: v && isLink(v) ? (/^https?:|^#/i.test(v) ? v : `https://${v}`) : "", mail: m } : null;
       }
       if (k) return { label: label || `${k} ${v}`, url: "", key: { kind: k, id: v, ...(k === "전표" ? seenOf(v) : {}) } };
-      // 자동: 주소 → 링크, 날짜-번호 → 전표, 그 밖의 글(예: 유선 지시) → 이름 칸.
+      // 자동: 주소 → 링크, 날짜-번호(숫자·점·줄표만, 띄어 쓴 글은 아님) → 전표, 그 밖의 글(예: 유선 지시) → 이름 칸.
       if (!v) return label ? { label, url: "" } : null;
-      if (voucherKey(v)) return { label: label || `전표 ${v}`, url: "", key: { kind: "전표", id: v, ...seenOf(v) } };
+      if (/^[\d.-]+$/.test(v) && voucherKey(v)) return { label: label || `전표 ${v}`, url: "", key: { kind: "전표", id: v, ...seenOf(v) } };
       if (isLink(v)) return { label: label || "링크", url: /^https?:|^#/i.test(v) ? v : `https://${v}` };
       return { label: label ? `${label}: ${v}` : v, url: "" };
     }).filter((x): x is Evidence => !!x);

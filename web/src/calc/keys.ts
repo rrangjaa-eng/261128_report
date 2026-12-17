@@ -89,7 +89,8 @@ export function planTaxKind(link: PlanLink, journal?: JournalLine[]): "vat" | "w
   return null;
 }
 
-export const voucherKey = (l: JournalLine) => `${l.date}-${l.voucher}`;
+/** 장부 전표 열쇠 「날짜-전표번호」: 같은 전표 줄 묶기·지급 맞추기·고친 전표 짝이 모두 이것만 쓴다(중복 계산 묶음 10). */
+export const voucherKey = (l: Pick<JournalLine, "date" | "voucher">) => `${l.date}-${l.voucher}`;
 
 /**
  * 자금계획 줄 ↔ 분개장 원전표: (방향, 원전표 일자, 거래처코드, 금액)이 같은 외상매출금 차변·미지급금 대변 줄.

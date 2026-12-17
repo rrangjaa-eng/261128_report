@@ -72,7 +72,9 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
   for (const r of rows) {
     const date = str(r.da_date), no = str(r.no_acct);
     if (!date || !no) continue;
-    const k = ledgerVoucherId(date, no) ?? `${date}-${no}`, ins = str(r.dt_insert), cur = by.get(k), ex = str(r.no_exter2) || "0", card = ex === CARD_EXTER, oi = OTHER_INCOME.test(str(r.nm_remark));
+    const k = ledgerVoucherId(date, no);
+    if (!k) continue;   // 달력에 없는 날짜는 전표 열쇠를 만들지 않는다(장부 계산 normalizeJournal 도 빼고 알림)
+    const ins = str(r.dt_insert), cur = by.get(k), ex = str(r.no_exter2) || "0", card = ex === CARD_EXTER, oi = OTHER_INCOME.test(str(r.nm_remark));
     if (!cur) by.set(k, { ins, type: str(r.nm_yuh), date, no, card, ex, oi });
     else { if (ins && (!cur.ins || ins < cur.ins)) cur.ins = ins; if (card) cur.card = true; if (cur.ex === "0" && ex !== "0") cur.ex = ex; if (oi) cur.oi = true; }
   }
@@ -97,7 +99,7 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     if (!d) { noInsert++; continue; }
     const dd = leadDate(v.date);
     const tm = /[T ](\d{2}):(\d{2})/.exec(v.ins);
-    const key = ledgerVoucherId(v.date, v.no) ?? `${v.date}-${v.no}`;
+    const key = ledgerVoucherId(v.date, v.no)!;
     vouchers.push({ inserted: toIso(d), key, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: toIso(dd) } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
   return { vouchers, noInsert, excluded, asOf, facts, years };

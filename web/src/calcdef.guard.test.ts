@@ -46,8 +46,9 @@ describe("계산 정의 한 곳", () => {
     const hits: string[] = [];
     for (const f of files) {
       const src = fs.readFileSync(path.join(ROOT, f), "utf8");
-      if (f !== "web/src/upload/csv.ts" && (/TextDecoder\(\s*["']euc-kr/.test(src) || /function parseCsv|cell \+= '"'/.test(src))) hits.push(`${f} (CSV)`);
-      if (f !== "web/src/worklog/ledger.ts" && /padStart\(5, "0"\)/.test(src)) hits.push(`${f} (전표 열쇠)`);
+      if (f !== "web/src/upload/csv.ts" && (/TextDecoder\(\s*["']euc-kr/.test(src) || /function\s+parseCsv|const\s+(?:parse|read)Csv\s*=|cell \+= '"'|\\uFEFF|\uFEFF/.test(src))) hits.push(`${f} (CSV)`);
+      if (/padStart\(\s*5\s*,\s*["'`]0["'`]\s*\)/g.test(src) && (f !== "web/src/worklog/ledger.ts" || (src.match(/padStart\(\s*5\s*,/g) ?? []).length > 1)) hits.push(`${f} (전표 열쇠)`);
+      if (f !== "web/src/calc/keys.ts" && /\$\{\w+(?:\.\w+)*\.date\}-\$\{\w+(?:\.\w+)*\.voucher\}`/.test(src)) hits.push(`${f} (장부 전표 열쇠 — calc/keys voucherKey)`);
       if (/\\d\{4\}-\\d\{2\}-\\d\{2\}-\\d\+/.test(src)) hits.push(`${f} (전표 번호 꼴)`);
     }
     expect(hits).toEqual([]);

@@ -1,7 +1,8 @@
 // 가상 거래처·가상 계좌만.
 import { describe, expect, it } from "vitest";
 import { bankCode, HEADER, SHEET } from "./bank";
-import { AccountFileError, decodeText, readAccountBook } from "./accounts";
+import { AccountFileError, readAccountBook } from "./accounts";
+import { decodeText } from "../upload/csv";
 import { parseCsv } from "../upload/csv";
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
