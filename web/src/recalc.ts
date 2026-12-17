@@ -9,9 +9,10 @@ import { failed } from "./failNote";
 /** 무엇이 바뀌었나. data=모은 자료(수집·엑셀 올리기·백업 되살리기), fixes=점검에서 직접 정한 것,
  *  settings=최소 보유현금·팀 목표, closing=결산 질문 답, payouts=금요일 출금 체크,
  *  accounts=거래처 계좌(/api/accounts, 지급 화면이 읽고 고침 — 본인 확인표 거래처 잇기 후보(계좌 일치)에 씀),
- *  worklog=업무일지(읽어 오거나 고침 — 경영 살핌 운영 효율 마가 셈). */
-export type Change = "data" | "fixes" | "settings" | "closing" | "payouts" | "accounts" | "worklog";
-export const CHANGES: Change[] = ["data", "fixes", "settings", "closing", "payouts", "accounts", "worklog"];
+ *  worklog=업무일지(읽어 오거나 고침 — 경영 살핌 운영 효율 마가 셈),
+ *  notes=경영 살핌에 직접 넣은 칸(WATCH_NOTES, 정부지원금 조건 — 경영 살핌만 씀). */
+export type Change = "data" | "fixes" | "settings" | "closing" | "payouts" | "accounts" | "worklog" | "notes";
+export const CHANGES: Change[] = ["data", "fixes", "settings", "closing", "payouts", "accounts", "worklog", "notes"];
 
 export interface RecalcCtx { all: Captures; fixes: CheckFixes; change: Change }
 export interface Step {
@@ -30,7 +31,7 @@ export const NEEDS: Record<string, Change[]> = {
   "자금계획 변동": ["data"],                                // 자금계획 상세·목록 + 분개장(없어진 줄 구분) + 서버 줄 기록. 직접 정한 값과 무관
   "결산": ["data", "fixes", "settings"],                             // 장부·시산표·초기이월 + 최소 보유현금·팀 목표·차입금 만기(배당 판단·예산) + 점검에서 직접 이은 프로젝트·거래처(fixes). 결산 답은 결산 칸이 스스로 다시 그림
   "본인 확인표": ["data", "fixes", "settings", "payouts", "closing", "accounts"],   // closing: 법인세 납부 일정(결산 칸 연말 어림)이 자금 예상 출금에 듦. accounts: 거래처 잇기 후보(계좌 일치)
-  "경영 살핌": ["data", "fixes", "settings", "closing", "worklog"],   // 비용표 줄 + 결산 남은 달 예상(결산과 같은 바뀜·closing) + 본인 확인표 손익분기 + 업무일지(운영 효율 마)
+  "경영 살핌": ["data", "fixes", "settings", "closing", "worklog", "notes"],   // 비용표 줄 + 결산 남은 달 예상(결산과 같은 바뀜·closing) + 본인 확인표 손익분기 + 업무일지(운영 효율 마) + 직접 넣은 칸(notes)
   "대표 보고": ["data", "fixes", "settings", "payouts", "closing"],
   "현황 숫자": ["data", "fixes", "settings", "payouts", "closing"],
 };
