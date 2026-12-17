@@ -26,3 +26,14 @@ describe("근거 전표", () => {
     expect(checkVoucher(other, "2098-11-03-12").state).toBe("장부 없음");   // 그해 장부를 받지 않음
   });
 });
+
+describe("전표 열쇠 한 곳(중복 계산 묶음 10, M24)", () => {
+  it("점 날짜·하이픈 날짜·번호 앞 0 이 달라도 같은 열쇠", async () => {
+    const { ledgerVoucherId } = await import("./ledger");
+    expect(ledgerVoucherId("2099.11.03", "12")).toBe("20991103-00012");
+    expect(ledgerVoucherId("2099-11-03", "00012")).toBe("20991103-00012");
+    expect(ledgerVoucherId("", "12")).toBeNull();
+    const dotted = rows.map((r) => ({ ...r, da_date: "2099.11.03" }) as RawRow);
+    expect(checkVoucher(ledgerFrom(dotted), "2099-11-03-12").state).toBe("있음");
+  });
+});
