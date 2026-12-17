@@ -56,3 +56,10 @@ describe("확인 필요 사유", () => {
     expect(accountWarnings(me, [me, acc({ id: "b", code: "202", bank: "국민" })], NOW)).toEqual([]);
   });
 });
+
+describe("만든 날 꼴 한 곳(중복 계산 묶음 10, M18)", () => {
+  it("서울 날짜로 MM.DD(서울 0~9시도 그날)", async () => {
+    const { kstMmDd } = await import("./warn");
+    expect(kstMmDd("2099-12-16T16:30:00.000Z")).toBe("12.17");
+  });
+});

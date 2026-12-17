@@ -42,4 +42,14 @@ describe("계산 정의 한 곳", () => {
     }
     expect(hits).toEqual([]);
   });
+  it("CSV·글자 읽기는 upload/csv.ts, 업무일지 전표 열쇠는 worklog/ledger.ts ledgerVoucherId 한 곳(중복 계산 묶음 10)", () => {
+    const hits: string[] = [];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      if (f !== "web/src/upload/csv.ts" && (/TextDecoder\(\s*["']euc-kr/.test(src) || /function parseCsv|cell \+= '"'/.test(src))) hits.push(`${f} (CSV)`);
+      if (f !== "web/src/worklog/ledger.ts" && /padStart\(5, "0"\)/.test(src)) hits.push(`${f} (전표 열쇠)`);
+      if (/\\d\{4\}-\\d\{2\}-\\d\{2\}-\\d\+/.test(src)) hits.push(`${f} (전표 번호 꼴)`);
+    }
+    expect(hits).toEqual([]);
+  });
 });

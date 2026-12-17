@@ -9,7 +9,7 @@ export const RECENT_DAYS = 30;
 const DAY = 86_400_000;
 const digits = (t: string) => t.replace(/[\s-]/g, "");
 /** ISO 시각 → 한국 날짜 MM.DD */
-const kstMmDd = (iso: string) => seoulIso(iso).slice(5, 10).replace("-", ".");
+export const kstMmDd = (iso: string) => seoulIso(iso).slice(5, 10).replace("-", ".");
 
 export function accountWarnings(a: SavedAccount, all: SavedAccount[], now: string): string[] {
   const out: string[] = [];

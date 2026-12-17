@@ -26,7 +26,7 @@ describe("클라우드 값 더하기", () => {
     expect(await b.get("closing-answers")).toEqual({ q1: "아니오" });
   });
   it("목록 한 줄 설명", () => {
-    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { trades: 93, seen: 7, projects: 0 }, settings: ["closing-answers"], edits: 0 } })).toBe("거래처 연결 93건 · 확인 완료 7건 · 결산 질문 답");
+    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { trades: 93, seen: 7, projects: 0 }, settings: ["closing-answers"], edits: 0 } })).toBe("거래처 연결 93건 · 내용 확인 7건 · 결산 질문 답");
   });
 });
 
@@ -249,5 +249,13 @@ describe("고친 시각 적기: 못 읽으면 저장하지 않는다(땜빵 조�
     expect(readSavedAt(await inner.get(SAVED_AT_KEY))["f:trades/가"]).toBeUndefined();
     fail = false;
     expect(Object.keys((await inner.get(FIXES_KEY) as { trades: object }).trades)).toEqual(["가"]);   // 저장 안 됨
+  });
+});
+
+describe("수정 종류 이름표 한 벌(중복 계산 묶음 10, M23)", () => {
+  it("저장점 설명과 첫 화면 할 일이 같은 이름(calc/fixes.ts FIX_LABEL)", async () => {
+    const { FIX_LABEL, FIX_KINDS } = await import("../calc/fixes");
+    for (const k of FIX_KINDS) expect(FIX_LABEL[k]).toBeTruthy();
+    expect(describePoint({ name: "n", madeAt: null, counts: { fixes: { amounts: 2 }, settings: [], edits: 0 } })).toBe(`${FIX_LABEL.amounts} 2건`);
   });
 });

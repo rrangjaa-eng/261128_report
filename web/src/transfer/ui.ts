@@ -12,7 +12,7 @@ import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filter
 import { AccountFileError, decodeText, readAccountBook } from "./accounts";
 import { addAccount, bookOf, editAccount, importBook, live, removeAccount, setMain, type AccountsFile, type SavedAccount } from "./book";
 import { makeAccountStore, type AccountStore } from "./accountStore";
-import { accountWarnings } from "./warn";
+import { accountWarnings, kstMmDd } from "./warn";
 import { BANK_CODES, HEADER, SHEET, bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
@@ -110,7 +110,7 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
   const sent = new Map(again.map((r) => [r.sig, r]));
   const sentTag = (l: TransferLine) => {
     const hit = l.picks.map((p) => sent.get(p.sig)).find(Boolean);
-    return hit ? `<span class="sub warn" title="${esc(hit.file)}">${esc(hit.madeAt.slice(5, 10).replace("-", "."))} 만든 파일에 있음</span>` : "";
+    return hit ? `<span class="sub warn" title="${esc(hit.file)}">${esc(kstMmDd(hit.madeAt))} 만든 파일에 있음</span>` : "";
   };
   // 계좌 확인 필요(은행별 자릿수·30일 안에 바뀜·다른 거래처와 같은 계좌): 파일에서 빼지 않고 그 행에 표시만(사용자 카드 2026-12-16).
   const warnTag = (id?: string) => warnSpan(s, s.accounts?.accounts.find((x) => x.id === id));

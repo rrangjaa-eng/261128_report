@@ -27,6 +27,8 @@ export type CheckFixes = {
 };
 export type FixKind = keyof CheckFixes;
 export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPairs", "vouchers", "amounts", "seen"];
+/** 수정 종류 이름(첫 화면 할 일·저장점 설명이 함께 씀, 중복 계산 묶음 10). */
+export const FIX_LABEL: Record<FixKind, string> = { trades: "거래처 연결", projects: "프로젝트 연결", payDates: "지급요청일 입력", planPairs: "자금계획 대응 전표 선택", vouchers: "출금 대응 전표 선택", amounts: "금액 다른 지급 요청 확인", seen: "내용 확인" };
 
 export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, amounts: {}, seen: {} });
 

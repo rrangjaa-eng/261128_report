@@ -1,7 +1,8 @@
 // 가상 거래처·가상 계좌만.
 import { describe, expect, it } from "vitest";
 import { bankCode, HEADER, SHEET } from "./bank";
-import { AccountFileError, decodeText, parseCsv, readAccountBook } from "./accounts";
+import { AccountFileError, decodeText, readAccountBook } from "./accounts";
+import { parseCsv } from "../upload/csv";
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
 import { textSheetXlsx, crc32 } from "./xlsx";
@@ -225,5 +226,12 @@ describe("예금주(고객관리성명)는 필수 아님(2026-12-01)", () => {
   it("예금주 칸이 없는 CSV 도 가져온다", () => {
     const b = readAccountBook("거래처코드,거래처,은행,계좌번호\n500,가상,신한,999");
     expect(b.byCode.get("500")![0]!.holder).toBe("");
+  });
+});
+
+describe("CSV 읽기 한 곳(중복 계산 묶음 10, H12)", () => {
+  it("계좌 파일도 upload/csv.ts 로 읽는다: BOM·가운데 빈 줄", async () => {
+    const book = readAccountBook("\uFEFF거래처코드,거래처,은행,계좌번호\n\n00001,가나,국민,123456789012\n");
+    expect(book.rows).toBe(1);
   });
 });
