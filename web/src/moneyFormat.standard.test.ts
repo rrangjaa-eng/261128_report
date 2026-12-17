@@ -32,8 +32,10 @@ const BAD = [
 ];
 // 비율 꼴은 pct·pctT·pctPt·signedPct·signedPctPt(3-라). CSS 너비(width:${x}%)와 저장 글(SAVE_FORM)은 뺀다.
 const PCT = [/(?<![\w-]:\s*)\$\{(?!(pct|pctT|pctPt|pctPtT|signedPct|signedPctPt)\()[^{}`]+\}%/, /\+\s*["'`]%["'`]/,
-  /\b(pct|pctT|pctPt|signedPct|signedPctPt)\([^()]*\/\s*100\b/,
-  /\b(pctPt|pctPtT|signedPctPt)\([^;]*\)\s*\*\s*100\b/,   // 비율을 ×100 해 % 단위 함수로 — pct·signedPct   // % 단위 값을 ÷100 해 되돌리기 — pctPtT·pctPt
+  /\b(pct|pctT|pctPt|pctPtT|signedPct|signedPctPt)\((?:[^()]|\([^()]*\))*\/\s*100\b/,   // % 단위 값을 ÷100 해 되돌리기 — pctPtT·pctPt
+  /\b(pctPt|pctPtT|signedPctPt)\((?:[^()]|\([^()]*\))*\*\s*100\b/,   // 비율을 ×100 해 % 단위 함수로 — pct·signedPct
+  /\bwithUnit\([^;]*["'`]%["'`]/,   // 「%」를 건수 꼴로 — pctPt·pctPtT
+  /\bfunction\s+\w+\s*\([^)]*\)[^{]*\{\s*return\s+(pct|pctT|pctPt|pctPtT|signedPct|signedPctPt)\(/,   // function 꼴로 감싼 얇은 함수
   /\$\{(?!(pct|pctT|pctPt|pctPtT)\()[^{}`]+\}~\$\{(pct|pctT|pctPt|pctPtT)\(/,   // 「50~100%」 범위 앞쪽만 맨 숫자 — 양쪽 다 비율 함수
   /\b(const|let)\s+\w+\s*=\s*\([^)]*\)(\s*:\s*string)?\s*=>\s*(pct|pctT|pctPt|pctPtT|signedPct|signedPctPt)\(/,   // 비율 함수를 감싸는 얇은 함수(pc·rate…) — 부르는 곳에서 바로
 ];
@@ -82,6 +84,12 @@ describe("금액 꼴 한 곳", () => {
       "`${r >= g ? \"+\" : \"−\"}${pct(r - g)}`",
       "x.toFixed(1) + \"%\"",
       "`${pctT(g / 100, 2)}`",
+      "`${pctT((x.t.targetRate ?? 0) / 100, 4)}`",
+      "`${pctPtT(g / 100)}`",
+      "`${pctPt(r * 100)}`",
+      "`${signedPctPt(d * 100, 1)}`",
+      "withUnit(x, \"%\")",
+      "function pc(r: number) { return pct(r); }",
       "`${half * 100}~${pctT(full, 4)}`",
       "const pc = (e: MonthEst | null) => pctPt(e?.pctNow, 0);",
       "export const gapRate = (p: number, base: number): string => (base ? pctPt((p / base) * 100) : \"–\");",
