@@ -93,6 +93,12 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
     const main = code.find((c) => c.p === "main.ts")!.s;
     if (/live\(accStore\.current\(\)\)/.test(main)) expect(NEEDS["본인 확인표"]).toContain("accounts");
   });
+  it("업무일지 → 경영 살핌만(운영 효율 마가 업무일지를 셈)", async () => {
+    expect(await make().recalc("worklog")).toEqual(["경영 살핌"]);
+    const main = code.find((c) => c.p === "main.ts")!.s;
+    expect(main).toMatch(/worklog: worklog\.current\(\)/);
+    expect(main).toMatch(/recalc\("worklog"\)/);
+  });
   it("새로 모은 자료 → 모든 단계", async () => {
     expect((await make().recalc("data")).sort()).toEqual(Object.keys(NEEDS).sort());
   });

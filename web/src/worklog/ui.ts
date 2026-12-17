@@ -47,7 +47,9 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
   /** 할 일 끝내기: 서랍에 그 일을 채워 연다(저장하면 일지 하나 + 할 일 완료). */
   finishTodo(id: string): void; partTodo(id: string): void; continueFrom(entryId: string, idx: number): void; lateNexts(): ReturnType<typeof lateNexts>;
   /** 그 지급일의 대량이체 파일을 이미 만들었는지(사이트 기록). */
-  madeTransfer(payDate: string): boolean }
+  madeTransfer(payDate: string): boolean;
+  /** 읽어 온 업무일지(경영 살핌이 이 값을 그대로 셈). 아직 못 읽었으면 null. */
+  current(): Worklog | null }
 /** 일지 적기 서랍(사이트 틀, 2026-12-01). */
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
 
@@ -55,7 +57,7 @@ export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(m
 export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: () => string; fetchFn?: typeof fetch; onChange?: () => void; drawer?: LogDrawer; projects?: () => PickProject[] } = {}): WorklogPage {
   const today = opts.today ?? todayIso;
   const store = makeWorklogStore(backend, opts.fetchFn);
-  let wl: Worklog = emptyWorklog();
+  let wl: Worklog = emptyWorklog(), loaded = false;
   let note = "";
   let editing: string | null = null;           // 고치는 일지 id
   let finishing = false;                       // 일지 완료 처리(결과 적기, 사용자 2026-12-07 「완료 처리 단추를 뜨게 해서 결과 확인을 기재하게」)
@@ -936,13 +938,14 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
 
   render();
   const ready = store.load().then(async (r) => {
-    wl = r.wl; note = r.note;
+    wl = r.wl; note = r.note; loaded = true;
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });
   return {
     store, ready, openDrawer: () => openDrawer(), closeDrawer,
     todos: () => { const t = today(), L = todoList(wl, t); return { open: L.open.filter((x) => !x.fromRoutine || !x.due || x.due <= addDays(t, 7)), doneToday: L.done.filter((x) => x.doneOn === t).length }; },
+    current: () => (loaded ? wl : null),
     madeTransfer: (pd) => (wl.events ?? []).some((e) => e.type === "이체 파일" && e.due === pd),
     partTodo: (id) => partDialog(id), continueFrom: (id, idx) => { void continueFrom(id, idx); }, lateNexts: () => lateNexts(wl, today()),
     finishTodo(id) { const td = wl.todos.find((x) => x.id === id && !x.doneOn); if (td) openDrawer({ todoId: td.id, text: td.title, caseId: td.caseId ?? null, ...(td.kind ? { kind: td.kind } : {}), ...(td.area ? { area: td.area } : {}) }); },

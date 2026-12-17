@@ -3,7 +3,7 @@
 import { seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd } from "../calc/util";
 import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
-import { AREAS, EVENT_AREA, evDismissed, entryKind, forReport, nextsOf } from "./model";
+import { AREAS, EVENT_AREA, KINDS, evDismissed, entryKind, forReport, nextsOf } from "./model";
 import { cnt } from "../calc/money";
 
 // ───────── 기간 ─────────
@@ -137,9 +137,16 @@ export interface Period {
   open: Unit[];                   // 기간 끝날 기준 진행 중·결정 대기(후속 관리)
   decisions: { unit: Unit | null; entry: Entry }[];   // 기간 안에 받은 경영진 결정
   byArea: { area: Area; entries: number }[];
+  byKind: Record<WorkKind, number>;   // 업무 구분별 일지 수(entryKind, 사안 구분 따름)
   redo: RedoTotal[];              // 다시 작업: 원인별 기록 수·처리량
 }
 export interface RedoTotal { cause: RedoCause; entries: number; qty: { item: string; unit: string; amount: number }[]; depts: string[] }
+
+const kindCounts = (wl: Worklog, es: Entry[]): Record<WorkKind, number> => {
+  const cs = new Map(wl.cases.map((c) => [c.id, c])), out = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<WorkKind, number>;
+  for (const e of es) out[entryKind(e, e.caseId ? cs.get(e.caseId) : null)]++;
+  return out;
+};
 
 export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: string): Period {
   const wl = forReport(wl0);
@@ -178,6 +185,7 @@ export function aggregate(wl0: Worklog, kind: ReportKind, start: string, end: st
       .map((e) => ({ unit: unitOf.get(e.id) ?? null, entry: e })),
     redo: redoTotals(entries),
     byArea: AREAS.map((area) => ({ area, entries: entries.filter((e) => e.area === area).length })).filter((x) => x.entries),
+    byKind: kindCounts(wl, entries),
   };
 }
 

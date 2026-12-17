@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog, entryProblems, type Entry, type Worklog } from "./model";
 import { completeTodo, partTodo } from "./todos";
-import { advanceRoutine, aheadRows, decisionRows, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
+import { advanceRoutine, aheadRows, decisionRows, kindMonths, moneyIn, keptRows, monthMetrics, occurrence, syncRoutineTodos, triggerCounts, wrapUp, writtenLater, yearGrid } from "./measures";
 import { draftItems, lint, newReport, setFacts, editLine } from "./draft";
 import { buildHtml } from "./paper";
 
@@ -191,5 +191,30 @@ describe("할 일 처리 소요일(사용자 2026-11-30, 테스트 자료)", () 
     const w: Worklog = { ...emptyWorklog(), todos: [{ id: "y", title: "직접", createdAt: t, updatedAt: t }] };
     const c = completeTodo(w, "y", { date: "2099-01-01", area: "기타", now: "2099-01-01T05:00:00Z", entryId: "ey" });
     expect(c.todos[0]!.doneAt).toBe("2099-01-01T05:00:00Z");
+  });
+});
+
+describe("업무 구분별 달 흐름(경영 살핌 운영 효율 마)", () => {
+  const wl: Worklog = { ...emptyWorklog(),
+    cases: [{ id: "c1", title: "사안", area: "자금·지급", kind: "개선", createdAt: t, updatedAt: t }],
+    entries: [
+      E({ id: "a", date: "2099-01-05" }),                                  // 정기(구분 없음)
+      E({ id: "b", date: "2099-01-06", kind: "이슈" }),
+      E({ id: "c", date: "2099-01-07", caseId: "c1" }),                     // 사안 구분 = 개선
+      E({ id: "d", date: "2099-01-08", redo: { cause: "다른 담당자·부서" } }),   // 정기 + 재작업
+      E({ id: "x", date: "2099-01-09", kind: "이슈", deleted: true }),      // 지운 것은 셈에서 뺌
+      E({ id: "f", date: "2099-03-02", kind: "이슈" }),
+    ],
+    todos: [{ id: "t1", title: "할 일", kind: "이슈", createdAt: "2099-01-05T00:00:00Z", doneOn: "2099-01-07", doneAt: "2099-01-07T00:00:00Z", updatedAt: t }],
+  };
+  it("달마다 구분별 일지 수·재작업·할 일 처리 소요일, 기록 없는 달은 0", () => {
+    const ms = kindMonths(wl, "2099", 1, 3);
+    expect(ms.map((m) => [m.month, m.kinds, m.total, m.redo])).toEqual([
+      ["2099-01", { 정기: 2, 이슈: 1, 개선: 1 }, 4, 1],
+      ["2099-02", { 정기: 0, 이슈: 0, 개선: 0 }, 0, 0],
+      ["2099-03", { 정기: 0, 이슈: 1, 개선: 0 }, 1, 0],
+    ]);
+    expect(ms[0]!.lead).toEqual({ n: 1, median: 48 });
+    expect(ms[1]!.lead).toBeNull();
   });
 });

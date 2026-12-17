@@ -1,9 +1,9 @@
 // 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
 import { seoulIso } from "../calc/util";
-import type { Area, Routine, Todo, Worklog } from "./model";
+import type { Area, Routine, Todo, Worklog, WorkKind } from "./model";
 import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, nextsOf, type ImpactType } from "./model";
-import { addDays, aggregate, periodOf, stateAt, units, type Unit } from "./aggregate";
+import { addDays, aggregate, periodOf, stateAt, units, type Period, type Unit } from "./aggregate";
 import { story } from "./draft";
 import { deadlineRows } from "./events";
 import { liveParts } from "./todos";
@@ -162,6 +162,8 @@ export function decisionRows(wl: Worklog, kind: "week" | "month" | "year", start
 }
 
 // ───────── 가-7 매달 같은 기준 지표 ─────────
+/** 기간 안 다시 작업한 일지 수(원인 합). */
+const redoCount = (p: Period) => p.redo.reduce((a, r) => a + r.entries, 0);
 export interface MonthMetric { month: string; closeDays: number | null; redo: number; corrected: number; kept: number; keptTotal: number; dataLate: number }
 /** 끝 달부터 거슬러 n달. 세 달이 안 쌓였으면 값만(추세 그림 없음). */
 export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, today: string, hasOther?: (ym: string) => boolean): MonthMetric[] {
@@ -172,7 +174,7 @@ export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, tod
     const p = aggregate(wl, "month", start, end);
     const ks = keptRows(wl, start, end, today).filter((r) => r.kept !== null);
     out.unshift({ month: start.slice(0, 7), closeDays: wl.months?.[start.slice(0, 7)]?.closeDays ?? null,
-      redo: p.redo.reduce((a, r) => a + r.entries, 0), corrected: p.achievements.filter((u) => story(u, end).impact?.type === "돈을 지킴").length,
+      redo: redoCount(p), corrected: p.achievements.filter((u) => story(u, end).impact?.type === "돈을 지킴").length,
       kept: ks.filter((r) => r.kept).length, keptTotal: ks.length, dataLate: ks.filter((r) => r.late).length });
     s = addDays(start, -1);
   }
@@ -181,6 +183,19 @@ export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, tod
   return out;
 }
 export { REDO_CAUSES };
+
+// ───────── 업무 구분별 달 흐름(경영 살핌 운영 효율 마, 2026-12-17) ─────────
+export interface KindMonth { month: string; kinds: Record<WorkKind, number>; total: number; redo: number; lead: { n: number; median: number } | null }
+/** 그 해 from~to 달마다: 업무 구분별 일지 수(aggregate byKind), 다시 작업한 일지 수, 할 일 처리 소요일 중앙값(leadSummary). 기록 없는 달도 0으로 둔다. */
+export function kindMonths(wl: Worklog, year: string, from: number, to: number): KindMonth[] {
+  const out: KindMonth[] = [];
+  for (let m = from; m <= to; m++) {
+    const { start, end } = periodOf("month", `${year}-${String(m).padStart(2, "0")}-01`);
+    const p = aggregate(wl, "month", start, end);
+    out.push({ month: start.slice(0, 7), kinds: p.byKind, total: p.entries.length, redo: redoCount(p), lead: leadSummary(wl, start, end) });
+  }
+  return out;
+}
 
 // ───────── 가-8 연간 기한 격자 ─────────
 /** 정기 업무 × 12개월: ● 모두 지킴 / ○ 못 지킨 회차 있음 / 빈칸 기록 없음. */
