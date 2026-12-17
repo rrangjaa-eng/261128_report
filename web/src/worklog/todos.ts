@@ -2,6 +2,7 @@
 // 결과를 적지 않으면 업무 기록 1건으로만 센다. 할 일 자체는 어떤 숫자에도 들지 않는다.
 import type { Area, Entry, Todo, Worklog } from "./model";
 import { entryKind, nextsOf } from "./model";
+import { isoAddDays } from "../calc/util";
 
 /** 일지의 "다음 조치"를 할 일로 올린다(이미 있으면 그대로). 바뀐 일지 목록을 돌려준다. */
 export function syncNextTodos(wl: Worklog, now: string, mkId: () => string): Worklog {
@@ -93,9 +94,8 @@ export function todoList(wl: Worklog, today: string) {
   const live = wl.todos.filter((t) => !t.deleted);
   const open = live.filter((t) => !t.doneOn).sort((a, b) => (a.due ?? "9999") < (b.due ?? "9999") ? -1 : (a.due ?? "9999") > (b.due ?? "9999") ? 1 : a.createdAt < b.createdAt ? -1 : 1);
   const done = live.filter((t) => t.doneOn).sort((a, b) => (a.doneOn! < b.doneOn! ? 1 : -1));
-  return { open, overdue: open.filter((t) => t.due && t.due < today), soon: open.filter((t) => t.due && t.due >= today && t.due <= addDays(today, 3)), done };
+  return { open, overdue: open.filter((t) => t.due && t.due < today), soon: open.filter((t) => t.due && t.due >= today && t.due <= isoAddDays(today, 3)), done };
 }
-const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 /** 할 일 고치기(제안서 2차 6-2 5번): 제목(빈 칸이면 그대로)·기한(빈 칸이면 기한 없음). 반복 업무에서 온 할 일은 기한이 약속한 날이라 바꾸지 않는다. */
 export function editTodo(wl: Worklog, id: string, a: { title?: string; due?: string }, now: string): Worklog {

@@ -6,6 +6,7 @@ import type { RawRow } from "./journal";
 import { normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
+import { addMonths, isoMonthEnd, toIso } from "./util";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
 export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "기타 전표"];
@@ -47,9 +48,7 @@ export interface EntryLagResult {
 const dn = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
 const fromDn = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10);
 const monthOf = (s: string) => s.slice(0, 7);
-const monthEnd = (m: string) => fromDn(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1) / 86400000 - 1);
-const addMonths = (m: string, k: number) => { const t = +m.slice(0, 4) * 12 + (+m.slice(5, 7) - 1) + k; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
-const iso8 = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const monthEnd = isoMonthEnd;
 const insertDay = (v: unknown): string | null => {
   const m = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(v == null ? "" : String(v));
   if (!m) return null;
@@ -71,7 +70,7 @@ export function vouchersOf(rows: RawRow[]): Voucher[] {
     const no = String(r.no_acct ?? "").trim();
     const k = `${d}-${no}`;
     let v = by.get(k);
-    if (!v) { v = { date: iso8(d), rev: false, cost: false, insert: null }; by.set(k, v); }
+    if (!v) { v = { date: toIso(d), rev: false, cost: false, insert: null }; by.set(k, v); }
     const acct = String(r.cd_acctit ?? "").trim();
     if (acct) { if (isRevenue(acct)) v.rev = true; if (isExpense(acct) || isCost(acct)) v.cost = true; }
     const ins = insertDay(r.dt_insert);
@@ -98,7 +97,9 @@ function estimate(target: string, asOf: string, refs: { month: string; offs: num
   };
 }
 
-export function entryLag(rows: RawRow[], asOf: string): EntryLagResult {
+/** asOf: 기준일(YYYYMMDD 또는 YYYY-MM-DD). 안에서는 YYYY-MM-DD 로 센다. */
+export function entryLag(rows: RawRow[], asOfIn: string): EntryLagResult {
+  const asOf = toIso(asOfIn);
   const vs = vouchersOf(rows);
   const cur = monthOf(asOf), prev = addMonths(cur, -1);
   // 기준 달: 달이 끝난 지 한 달 넘은 6개 달(전전월부터 거슬러). 전월·이번 달은 덜 들어와 지연이 짧게 보이므로 기준에서 뺀다.

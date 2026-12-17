@@ -8,6 +8,7 @@ import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledge
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, won } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short, stackBar } from "./charts";
+import { isoMonthEnd as monthEnd } from "../calc/util";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -282,7 +283,6 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
 }
 
 /** "2026-11" → "2026-11-30" */
-const monthEnd = (mo: string) => new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5, 7), 0)).toISOString().slice(0, 10);
 /** 보고 기간 끝: 그 달 말일, 기준일이 그보다 앞이면 기준일. */
 const periodEnd = (mo: string, asOf: string) => (monthEnd(mo) < asOf ? monthEnd(mo) : asOf);
 /** 지난 예상과 실제 한 줄(사용자 2026-12-02 승인, 제안 18): 지난 예상이 얼마나 맞았는지 대표가 함께 본다. 기록이 없으면 내지 않는다. */

@@ -14,12 +14,13 @@ import { dropTotalRows } from "./calc/listgaps";
 import { parseLooseAmount } from "./calc/money";
 import { ALL_SOURCES } from "./view";
 import { esc, won, md } from "./report/format";
+import { seoulWhen, toIso, yearPrefix, seoulYear } from "./calc/util";
 
 const TOP = 5;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const partsOf = (c: Captures, s: string) => Object.entries(c[s]?.parts ?? {});
 const rowsOf = (c: Captures, s: string): RawRow[] => partsOf(c, s).flatMap(([, p]) => p.rows as RawRow[]);
-const ymd = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const ymd = toIso;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 export interface BigItem { date: string; text: string; amount: number }
@@ -210,28 +211,27 @@ function oneLine(d: Diff): string {
   for (const o of d.others) p.push(`${o.label} ${n(Math.abs(o.after - o.before))}행 ${o.after > o.before ? "늘음" : "줄음"}`);
   return p.join(", ");
 }
-const when = (iso: string) => {
-  const t = new Date(iso);
-  return Number.isNaN(+t) ? iso : new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(t);
-};
-const mdOf = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? md(d) : esc(d));
-const big = (xs: BigItem[], head: string) => xs.length
-  ? `<table><thead><tr><th>${head}</th><th>내용</th><th class="n">금액</th></tr></thead><tbody>${xs.map((x) => `<tr><td>${mdOf(x.date)}</td><td>${esc(x.text)}</td><td class="n">${won(x.amount)}</td></tr>`).join("")}</tbody></table>` : "";
+const when = (iso: string) => seoulWhen(iso) ?? iso;
+/** 짧은 날짜 M/D. 받은 날(서울)의 해와 다른 해면 앞에 「YYYY/」(해를 넘긴 변경이 헷갈리지 않게). */
+const mdYear = (refYear: number | null) => (d: string) => { const i = toIso(d); return `${refYear === null ? "" : yearPrefix(i, refYear)}${md(i)}`; };
+const big = (xs: BigItem[], head: string, mdY: (d: string) => string) => xs.length
+  ? `<table><thead><tr><th>${head}</th><th>내용</th><th class="n">금액</th></tr></thead><tbody>${xs.map((x) => `<tr><td>${/^\d{4}-\d{2}-\d{2}$/.test(x.date) ? mdY(x.date) : esc(x.date)}</td><td>${esc(x.text)}</td><td class="n">${won(x.amount)}</td></tr>`).join("")}</tbody></table>` : "";
 
 export function renderCollectDiff(d: Diff, at: string): string {
+  const mdY = mdYear(at && !Number.isNaN(Date.parse(at)) ? seoulYear(at) : null);
   const sections: string[] = [];
   if (d.journal) {
     const j = d.journal;
-    sections.push(`<h3>위하고 분개장</h3><table><tbody><tr><td>새 전표</td><td class="n">${n(j.added)}건</td></tr><tr><td>없어진 전표</td><td class="n">${n(j.removed)}건</td></tr><tr><td>내용이 바뀐 전표</td><td class="n">${n(j.changed)}건</td></tr><tr><td>새 전표의 차변 합</td><td class="n">${won(j.addedDebit)}</td></tr></tbody></table>${big(j.top, "큰 새 전표 · 전표일")}`);
+    sections.push(`<h3>위하고 분개장</h3><table><tbody><tr><td>새 전표</td><td class="n">${n(j.added)}건</td></tr><tr><td>없어진 전표</td><td class="n">${n(j.removed)}건</td></tr><tr><td>내용이 바뀐 전표</td><td class="n">${n(j.changed)}건</td></tr><tr><td>새 전표의 차변 합</td><td class="n">${won(j.addedDebit)}</td></tr></tbody></table>${big(j.top, "큰 새 전표 · 전표일", mdY)}`);
   }
   if (d.plan) {
     const l = d.plan;
-    const top = l.top.length ? `<table><thead><tr><th>변화</th><th>일자</th><th>내용</th><th class="n">금액</th></tr></thead><tbody>${l.top.map((r) => `<tr><td>${r.kind}</td><td>${r.beforeDate && r.beforeDate !== r.date ? `${md(ymd(r.beforeDate))} → ` : ""}${md(ymd(r.date))}</td><td>${esc(r.label)}</td><td class="n">${r.beforeAmount !== null && r.beforeAmount !== r.amount ? `${won(r.beforeAmount)} → ` : ""}${won(r.amount)}</td></tr>`).join("")}</tbody></table>` : "";
+    const top = l.top.length ? `<table><thead><tr><th>변화</th><th>일자</th><th>내용</th><th class="n">금액</th></tr></thead><tbody>${l.top.map((r) => `<tr><td>${r.kind}</td><td>${r.beforeDate && r.beforeDate !== r.date ? `${mdY(r.beforeDate)} → ` : ""}${mdY(r.date)}</td><td>${esc(r.label)}</td><td class="n">${r.beforeAmount !== null && r.beforeAmount !== r.amount ? `${won(r.beforeAmount)} → ` : ""}${won(r.amount)}</td></tr>`).join("")}</tbody></table>` : "";
     sections.push(`<h3>위하고 자금계획(상세)</h3><table><tbody><tr><td>신규</td><td class="n">${n(l.added)}건</td><td class="n">${won(l.addedAmount)}</td></tr><tr><td>없어짐</td><td class="n">${n(l.removed)}건</td><td class="n">${won(l.removedAmount)}</td></tr><tr><td>일자 변경</td><td class="n">${n(l.dateChanged)}건</td><td class="n"></td></tr><tr><td>금액 변경</td><td class="n">${n(l.amountChanged)}건</td><td class="n">${won(l.amountDelta)}</td></tr></tbody></table>${top}`);
   }
   if (d.payments) {
     const y = d.payments;
-    sections.push(`<h3>인트라넷 지급 요청</h3><table><tbody><tr><td>새 요청</td><td class="n">${n(y.added)}건</td><td class="n">${won(y.addedAmount)}</td></tr><tr><td>승인 상태가 바뀐 요청</td><td class="n">${n(y.statusChanged)}건</td><td class="n"></td></tr></tbody></table>${big(y.top, "큰 새 요청 · 요청일")}`);
+    sections.push(`<h3>인트라넷 지급 요청</h3><table><tbody><tr><td>새 요청</td><td class="n">${n(y.added)}건</td><td class="n">${won(y.addedAmount)}</td></tr><tr><td>승인 상태가 바뀐 요청</td><td class="n">${n(y.statusChanged)}건</td><td class="n"></td></tr></tbody></table>${big(y.top, "큰 새 요청 · 요청일", mdY)}`);
   }
   if (d.others.length) sections.push(`<h3>기타 자료</h3><table><thead><tr><th>자료</th><th class="n">전</th><th class="n">후</th></tr></thead><tbody>${d.others.map((o) => `<tr><td>${esc(o.label)}</td><td class="n">${n(o.before)}줄</td><td class="n">${n(o.after)}줄</td></tr>`).join("")}</tbody></table>`);
   const how = "받기 전 자료와 받은 뒤 자료를 코드로 견줬습니다(이름으로 맞추지 않음, 행 순서 무관). 분개장은 전표일+전표번호가 열쇠, 행의 계정·차변·대변·거래처코드·프로젝트 중 하나라도 다르면 내용이 바뀐 전표. "

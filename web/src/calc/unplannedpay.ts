@@ -6,6 +6,7 @@ import type { PlanItem } from "./cashflow";
 import { evWon, type CheckResult } from "./checks";
 import { tradeKey } from "./keys";
 import type { JournalLine } from "./journal";
+import { toIso } from "./util";
 
 export interface UnplannedPayable { tradeCode: string; tradeName: string; balance: number; planned: number; gap: number }
 
@@ -61,7 +62,7 @@ export interface PayableEvidence {
   gapLines: { status: "one" | "many" | "none"; lines: JournalLine[] };
 }
 
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
 const MAX_PICK = 4, MAX_TRY = 200_000;
 
 /** 금액 합이 target 인 조합(MAX_PICK 개까지). 2개 찾으면 멈춘다(하나뿐인지만 알면 됨). 너무 오래 걸리면 null. */

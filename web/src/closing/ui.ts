@@ -1,7 +1,7 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import { failed } from "../failNote";
-import { seoulYmd } from "../calc/util";
+import { seoulYmd, addDays } from "../calc/util";
 import { pageList, secTabs } from "../secTabs";
 import { watchBlocks } from "./blockPager";
 import { pageToTop } from "../fit";
@@ -140,7 +140,6 @@ const todaySeoul = () => seoulYmd(Date.now());
 /** 칸 하나를 만든다(이벤트는 한 번만 붙임). show(자료) 로 다시 그린다. */
 /** onModel: 결산 답을 저장해 다시 계산한 뒤 새 결산 모델을 넘긴다(현황 「법인세 추가 납부세액」을 같이 바꾸려고). */
 /** YYYYMMDD 에 n일. */
-const addDays8 = (d: string, n: number) => { const x = new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10).replace(/-/g, ""); };
 
 export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel: (m: ClosingModel | null) => void = () => {}) {
   let captures: Captures = {};
@@ -230,7 +229,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.st.year, today.slice(0, 6)) } };
     model = m;
     const next = taxesM?.due.filter((x) => x.state !== "냄").sort((a, b) => a.date.localeCompare(b.date))[0];
-    const payNote = next && next.date <= addDays8(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
+    const payNote = next && next.date <= addDays(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
     // 감면·공제 판정 묶음(해당·확인 필요·조건·해당 없음)을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     const cf = el.querySelector<HTMLElement>("form.credits-use");

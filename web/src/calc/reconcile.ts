@@ -6,7 +6,7 @@ import { normDate, type JournalLine, type RawRow } from "./journal";
 import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import { evWon, type CheckResult } from "./checks";
-import { daysBetween } from "./util";
+import { daysBetween, addDays } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planKey } from "./fixes";
 import { tradeKey, linkPlanToJournal, voucherKey } from "./keys";
@@ -224,7 +224,7 @@ export interface PlanVsActual {
  * 기간 순현금흐름은 계획 합과 분개장 현금 줄 전체 합을 비교한다(짝 여부와 무관).
  */
 export function planVsActual(plan: PlanItem[], lines: JournalLine[], from: string, to: string): PlanVsActual {
-  const moves = cashMoves(lines, from > "00000000" ? addDaysSafe(from, -7) : from, addDaysSafe(to, 7));
+  const moves = cashMoves(lines, from > "00000000" ? addDays(from, -7) : from, addDays(to, 7));
   const used = new Set<string>();
   const items: PlanVsActual["items"] = [];
   const past = plan.filter((p) => p.date >= from && p.date <= to).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -251,10 +251,6 @@ export function planVsActual(plan: PlanItem[], lines: JournalLine[], from: strin
   };
 }
 
-function addDaysSafe(d: string, n: number): string {
-  const t = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)) + n * 86_400_000;
-  return new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
-}
 
 /** 점검 8 요약: 대조 안 된 건이 하나라도 있으면 fail(목록은 각 결과에). */
 export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambiguous?: string[] }, pa: PlanVsActual): CheckResult {

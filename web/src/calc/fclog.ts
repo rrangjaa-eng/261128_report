@@ -4,6 +4,7 @@
 // - 실제 잔액은 장부 잔액 그대로(모델의 opening). 여기서 장부 값을 고치거나 보정하지 않는다.
 // - 원인 나누기는 그때 자금계획과 지금 자금계획을 거래처코드(없으면 자금항목 코드)로 견준 추정이다. 이름으로 맞추지 않는다.
 import type { PlanFlow } from "../report/model";
+import { isoAddDays as addDays } from "./util";
 
 export const FCLOG = "forecastLog";
 const KEEP_DAYS = 400;      // 기록은 400일치
@@ -19,8 +20,6 @@ export interface FcSnap {
 }
 export type FcLog = Record<string, FcSnap>;
 
-const DAY = 86_400_000;
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 
 /** 기록에 오늘 것을 더한 사본(같은 장부일은 바꿈, 오래된 것은 버림, 오래된 자금계획 줄은 뺌). */
 export function addSnap(log: FcLog, snap: FcSnap): FcLog {

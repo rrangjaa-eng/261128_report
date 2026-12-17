@@ -3,6 +3,7 @@ import { readPair } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { groupOf } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
+import { toIso } from "./util";
 
 export type CheckStatus = "ok" | "fail" | "unknown";
 export interface CheckResult {
@@ -28,7 +29,7 @@ export const evIso = (d: string | null | undefined) => (d && /^\d{8}$/.test(d) ?
 const EPS = 1e-6;
 const same = (a: number, b: number) => Math.abs(a - b) < EPS;
 const round = (n: number) => Math.round(n * 100) / 100 + 0;
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
 
 /**
  * 시산표 대사: 기준일(asOf, YYYYMMDD 포함)까지 앞 세 자리 묶음마다 (초기이월 + 분개장 증감) 잔액 = 시산표 llp − rrp.

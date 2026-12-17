@@ -4,6 +4,7 @@
 // 모든 결과는 세무사 확인 필요 어림값.
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
+import { toIso } from "../calc/util";
 
 export type Level = "좋음" | "보통" | "주의" | "나쁨" | "모름";
 export type NonfinKey = "age" | "ceo" | "delinq" | "tax" | "suit" | "exp" | "conc" | "staff" | "cert" | "audit" | "site";
@@ -367,4 +368,4 @@ export function creditPreview(st: Statements, input: CreditInput) {
     questions: nonfin.filter((x) => x.level === "모름" && x.src === "답").map((x) => `${x.name} — ${x.why}`), notes,
   };
 }
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
