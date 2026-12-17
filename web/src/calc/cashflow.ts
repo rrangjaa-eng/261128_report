@@ -245,8 +245,10 @@ export interface TaxItem {
   label?: string;
   /** 원천세·4대보험 납부처(예수금 거래처). 화면은 label 글이 아니라 이 칸으로 납부처를 안다. */
   payee?: { code: string; name: string };
-  /** 납부 주기: monthly 매달 · semiannual 반기(1·7월) · viaAccrual 매달 미지급비용(262)으로 옮겨 납부. */
-  cycle?: "monthly" | "semiannual" | "viaAccrual";
+  /** 납부 주기: monthly 매달 · semiannual 반기(1·7월). */
+  cycle?: "monthly" | "semiannual";
+  /** 납부처 예수금을 달마다 미지급비용(262)으로 옮겨 납부함(주기와 따로 본다). */
+  viaAccrual?: boolean;
   /** 계산 방법(계산식·쓴 자료·숫자). */
   how?: string;
 }
@@ -452,7 +454,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
         }
         if (g.key && amount !== null && amount <= 0) continue;   // 낼 것 없는 납부처는 줄을 만들지 않는다
         if (g.key && amount === null && accrued === undefined && estimate === undefined) continue;
-        settle({ id: g.key ? `tax:wht:${pm}:${g.key}` : `tax:wht:${pm}`, kind: "wht", period, due: due10, amount, evidence, label: g.key ? `${who} ${g.viaAccrual ? "미지급비용" : "예수금"} ${period}` : `원천세 등 ${period}`, ...(g.key ? { payee: { code: g.key, name: g.name || g.key }, cycle: g.viaAccrual ? "viaAccrual" as const : half ? "semiannual" as const : "monthly" as const } : {}), how, ...(accrued !== undefined ? { accrued } : {}), ...(estimate !== undefined ? { estimate } : {}) }, g.key);
+        settle({ id: g.key ? `tax:wht:${pm}:${g.key}` : `tax:wht:${pm}`, kind: "wht", period, due: due10, amount, evidence, label: g.key ? `${who} ${g.viaAccrual ? "미지급비용" : "예수금"} ${period}` : `원천세 등 ${period}`, ...(g.key ? { payee: { code: g.key, name: g.name || g.key }, cycle: half ? "semiannual" as const : "monthly" as const, viaAccrual: g.viaAccrual } : {}), how, ...(accrued !== undefined ? { accrued } : {}), ...(estimate !== undefined ? { estimate } : {}) }, g.key);
       }
     }
     // 부가세: 1·4·7·10월 25일, 앞 분기 몫.

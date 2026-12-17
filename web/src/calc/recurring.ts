@@ -295,6 +295,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   const wonS = (v: number) => (Math.round(v) || 0).toLocaleString("ko-KR");
   const m1s = lastClosed, m2s = addMonths(lastClosed, -1);
   const outs = plan.filter((p) => p.direction === "out");
+  const unkeyed = new Set<string>();
   const fri = thisWeekFriday(asOf);
   const items: RecurringItem[] = [], events: CashEvent[] = [], skipped: RecurringSkip[] = [];
   for (const [key, s] of [...series].sort((a, b) => a[0].localeCompare(b[0]))) {
@@ -396,10 +397,12 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       how += ` 날짜: ${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(주말이면 월요일)` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}.`;
       const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
       events.push(ev);
+      // 거래처 없는 고정 출금을 넣은 달에, 같은 달 거래처코드 없는 자금계획 지급 줄이 있으면 둘이 같은 돈인지 이을 열쇠가 없다(둘 다 예상에 들어감).
+      if (!trades.length) for (const p of inMonth) if (!tradeKey(p.tradeCode)) unkeyed.add(p.id);
     }
   }
   events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)));
   // 거래처코드가 없는 자금계획 지급 줄은 어느 고정 출금인지 이을 열쇠가 없다. 금액이 비슷하다고 짝짓지 않고(땜빵 조사 묶음 2) 따로 알린다.
-  const unkeyedPlan = outs.filter((p) => !tradeKey(p.tradeCode)).map((p) => p.id).sort();
+  const unkeyedPlan = [...unkeyed].sort();
   return { items, events, skipped, cardPending, unkeyedPlan };
 }

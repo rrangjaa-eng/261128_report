@@ -34,10 +34,12 @@ function dueOf(r, ym) {
   if (/^\d{1,2}$/.test(str(r.da_fplan)) && ym) { const x = ym + f.padStart(2, "0"); return okDate(x) ? x : null; }
   return okDate(f) ? f : null;
 }
-/** 원전표 열쇠 "거래처코드-YYYYMMDDNN"(비고의 거래처코드가 그 줄 cd_trade 와 같을 때만, keys.ts planOrigin 과 같음). */
+/** 달력에 있는 날짜인지(web/src/calc/journal.ts normDate 와 같음: 2월 31일 같은 날도 막음). */
+const realDate = (d) => { if (!/^\d{8}$/.test(d)) return false; const y = +d.slice(0, 4), m = +d.slice(4, 6), dd = +d.slice(6); const t = new Date(Date.UTC(y, m - 1, dd)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === dd; };
+/** 원전표 열쇠 "거래처코드-YYYYMMDDNN"(비고의 거래처코드가 그 줄 cd_trade 와 같고 원전표 날짜가 달력에 있을 때만, keys.ts planOriginKey 와 같음 — planlogParity.test). */
 export function lineKey(r) {
   const m = ORIGIN.exec(str(r.rmk_fplan));
-  if (!m || !tradeKey(r.cd_trade) || tradeKey(m[1]) !== tradeKey(r.cd_trade)) return null;
+  if (!m || !tradeKey(r.cd_trade) || tradeKey(m[1]) !== tradeKey(r.cd_trade) || !realDate(m[2])) return null;
   return `${tradeKey(r.cd_trade)}-${m[2]}${m[3]}`;
 }
 

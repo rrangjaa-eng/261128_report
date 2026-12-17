@@ -15,7 +15,8 @@ export interface TransferPick {
   id: string;
   /** 금요일 출금 체크 열쇠(calc/fixes.ts planKey) — 본인 확인표와 같은 체크(payouts/checks.ts). */
   key: string;
-  /** 같은 지급인지 알아보는 표 = 자금계획 줄 열쇠(planKey: 원전표, 없으면 예정일·거래처코드·금액·자금항목, 같은 열쇠가 또 있으면 #2…). 이체 기록에 남겨 두 번 보내는지 본다. */
+  /** 같은 지급인지 알아보는 표 = 자금계획 줄 열쇠(planKey: 원전표, 없으면 예정일·거래처코드·금액·자금항목) + @금액, 같은 표가 또 있으면 #2…. 이체 기록에 남겨 두 번 보내는지 본다.
+   *  금액을 붙이는 까닭: 한 원전표를 나눠 내면 두 줄의 원전표가 같다. 날짜만 옮긴 같은 금액은 같은 지급으로, 남은 몫(다른 금액)은 다른 지급으로 본다. */
   sig: string;
   /** 2026-12-17 전 꼴 표(예정일|거래처코드|금액|자금항목|순번). 그 전에 남은 이체 기록과 견줄 때만 쓴다(기록에 남기지 않음, 45일 뒤 2027-02-01부터 필요 없음). */
   oldSig?: string;
@@ -31,12 +32,12 @@ export function payoutsOn(parts: Record<string, { rows: RawRow[]; at?: string }>
   const { items, unreadable } = planFromParts(Object.entries(parts).map(([key, p]) => ({ key, at: p.at ?? "", rows: p.rows })));
   for (const p of items) {
     if (p.direction !== "out" || p.date !== payDate) continue;
-    const key = planKey(p);
-    const n = (seen.get(key) ?? 0) + 1;
-    seen.set(key, n);
+    const key = planKey(p), base = `${key}@${p.amount}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
     const old = [p.date, tradeKey(p.tradeCode), p.amount, p.itemCode].join("|"), m = (oldSeen.get(old) ?? 0) + 1;
     oldSeen.set(old, m);
-    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, key, sig: n > 1 ? `${key}#${n}` : key, oldSig: `${old}|${m}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
+    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, key, sig: n > 1 ? `${base}#${n}` : base, oldSig: `${old}|${m}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
   }
   picks.sort((a, b) => a.tradeName.localeCompare(b.tradeName, "ko") || a.amount - b.amount);
   return { picks, unreadable };

@@ -253,6 +253,8 @@ describe("taxPayments", () => {
     const t1 = jan.items.find((i) => i.id === "tax:wht:202612:T1")!;
     expect(t1).toMatchObject({ due: "20270111", amount: 60, period: "2026 하반기" });   // 60(기초) − 60 − 60 + 120 = 60
     expect(t1.how).toContain("반기 납부");
+    expect(t1).toMatchObject({ cycle: "semiannual", viaAccrual: false, payee: { code: "T1" } });
+    expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ cycle: "monthly", viaAccrual: false });
     expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ amount: 5, due: "20270111" });
   });
   it("반기 납부 추정 설명: 지난 마감 달 말 잔액을 적어 글의 숫자로 합이 맞는다(2026-12-07 제안서 21번)", () => {

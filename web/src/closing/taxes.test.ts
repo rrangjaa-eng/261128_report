@@ -23,7 +23,8 @@ const caps: Captures = { wehago_journal: { label: "분개장", parts: { a: { at:
 describe("세금 납부(결산·세금)", () => {
   it("납부 주기는 계산이 정한 값(cycle)을 그대로 쓴다: 이름·기간 글자에서 다시 알아내지 않는다(땜빵 조사 묶음 2)", () => {
     const x = buildTaxes(caps, "20261130")!;
-    expect(x.due.filter((d) => d.kind === "원천세·4대보험").map((d) => d.cycle)).toEqual(x.due.filter((d) => d.kind === "원천세·4대보험").map(() => "viaAccrual"));
+    expect(x.due.filter((d) => d.kind === "원천세·4대보험").map((d) => d.cycle)).toEqual(x.due.filter((d) => d.kind === "원천세·4대보험").map(() => "monthly"));
+    expect(x.due.filter((d) => d.kind === "원천세·4대보험").length).toBeGreaterThan(0);
   });
   it("분개장이 없으면 null, 화면은 안내 한 줄", () => {
     expect(buildTaxes({}, "20261130")).toBeNull();

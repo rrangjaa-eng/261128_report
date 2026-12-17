@@ -101,8 +101,16 @@ describe("금요일 출금 고르기", () => {
     const r = (seq: string) => ({ da_fplan: "04", yn_inout: "지급", cd_fitem: "F1", cd_trade: "101", nm_trade: "가상무대", mn_fplan: "1,000", rmk_fplan: `매입 - 0000000101-202611${seq}-[지급예정일:2026.12.04]` });
     const a = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [r("0101"), r("0201")] } }, "20261204").picks;
     const b = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [r("0201"), r("0101")] } }, "20261204").picks;
-    expect(a.map((p) => p.sig).sort()).toEqual(["ref:0000000101-2026110101", "ref:0000000101-2026110201"]);
+    expect(a.map((p) => p.sig).sort()).toEqual(["ref:0000000101-2026110101@1000", "ref:0000000101-2026110201@1000"]);
     expect(new Set([...a, ...b].map((p) => p.sig)).size).toBe(2);
+  });
+  it("같은 원전표를 나눠 내면(금액 다름) 앞서 보낸 몫과 다른 지급, 날짜만 옮긴 같은 금액은 같은 지급", () => {
+    const row = (d: string, amt: string) => ({ da_fplan: d, yn_inout: "지급", cd_fitem: "F1", cd_trade: "101", nm_trade: "가상무대", mn_fplan: amt, rmk_fplan: "매입 - 0000000101-2026110101-[지급예정일:2026.12.04]" });
+    const sent = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [row("04", "1,000")] } }, "20261204").picks;
+    const log = [{ madeAt: "2026-12-03T01:00:00.000Z", payDate: "20261204", file: "a.xlsx", items: sent.map((p) => ({ sig: p.sig, tradeName: p.tradeName, amount: p.amount })) }];
+    const at = (amt: string) => { const [p] = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [row("18", amt)] } }, "20261218").picks; return [{ bank: "088", bankName: "신한", number: "x", holder: "x", amount: p!.amount, tradeCode: "101", tradeName: "가상무대", picks: [p!], key: "101" }]; };
+    expect(repeats(log, at("2,000"), "2026-12-17T00:00:00.000Z")).toEqual([]);      // 남은 몫(나눠 냄)
+    expect(repeats(log, at("1,000"), "2026-12-17T00:00:00.000Z")).toHaveLength(1);  // 같은 금액을 날짜만 옮김
   });
   it("예전 꼴 표(날짜|거래처|금액|항목|순번)로 남은 이체 기록도 같은 지급으로 알아본다", () => {
     const row = { da_fplan: "04", yn_inout: "지급", cd_fitem: "F1", cd_trade: "101", nm_trade: "가상무대", mn_fplan: "3,000", rmk_fplan: "매입 - 0000000101-2026110101-[지급예정일:2026.12.04]" };

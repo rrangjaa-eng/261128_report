@@ -147,8 +147,8 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const payees: PayeeRow[] = codes.map((code) => {
     const w = cur.filter((l) => inGroup(l.account, "withholding") && tradeKey(l.tradeCode) === code);
     const a = cur.filter((l) => groupOf(l.account) === "262" && tradeKey(l.tradeCode) === code);
-    const cycle = tax.items.find((i) => i.payee?.code === code)?.cycle;
-    const via = cycle === "viaAccrual", half = cycle === "semiannual";
+    const item = tax.items.find((i) => i.payee?.code === code);
+    const via = !!item?.viaAccrual, half = item?.cycle === "semiannual";
     const pays = [...w, ...(via ? a : [])].filter((l) => l.debit > 0 && cashOut(l)).sort((x, y) => x.date.localeCompare(y.date));
     const lastDate = pays.at(-1)?.date ?? null;
     const withheld = (open.get(code)?.w ?? 0) + w.reduce((s, l) => s + l.credit - l.debit, 0);
