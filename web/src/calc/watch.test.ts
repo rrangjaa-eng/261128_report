@@ -250,4 +250,11 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.cols.map((c) => c.label)).toEqual(["달", "정기 업무", "요청·이슈 대응", "개선", "계", "요청·이슈 몫", "재작업", "할 일 처리 소요일(중앙값)"]);
     expect(d.rows[0]!.cells).toEqual(["1월", 1, 2, 1, 4, 0.5, 0, null]);
   });
+  it("업무일지 작년 칸: 작년 첫 달부터 일지를 쓰지 않았으면 비움(그 달들을 다 덮을 때만)", () => {
+    const E = (id: string, date: string, kind?: "이슈") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });
+    const wl = { ...emptyWorklog(), entries: [E("a", "2026-01-05", "이슈"), E("p", "2025-02-08", "이슈")] };
+    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: wl });
+    expect(x.rows.find((q) => q.key === "work-kind")).toMatchObject({ now: 1, prev: null });
+    expect(x.detail("work-kind")!.how).toContain("작년 칸은 비움");
+  });
 });

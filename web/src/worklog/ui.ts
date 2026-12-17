@@ -48,7 +48,7 @@ export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogS
   finishTodo(id: string): void; partTodo(id: string): void; continueFrom(entryId: string, idx: number): void; lateNexts(): ReturnType<typeof lateNexts>;
   /** 그 지급일의 대량이체 파일을 이미 만들었는지(사이트 기록). */
   madeTransfer(payDate: string): boolean;
-  /** 읽어 온 업무일지(경영 살핌이 이 값을 그대로 셈). 아직 못 읽었으면 null. */
+  /** 읽어 온 업무일지(경영 살핌이 이 값을 그대로 셈). 아직 못 읽었거나 서버에서 못 읽었으면 null. */
   current(): Worklog | null }
 /** 일지 적기 서랍(사이트 틀, 2026-12-01). */
 export interface LogDrawer { body: HTMLElement; show(on: boolean): void; saved(msg: string): void }
@@ -938,7 +938,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
 
   render();
   const ready = store.load().then(async (r) => {
-    wl = r.wl; note = r.note; loaded = true;
+    wl = r.wl; note = r.note; loaded = r.read;   // 서버에서 못 읽었으면 경영 살핌은 「못 읽음」으로(0건으로 보이지 않게)
     const next = syncRoutineTodos(syncNextTodos(wl, isoNow(), () => newId("t", new Date())), today(), isoNow(), () => newId("t", new Date()));
     if (next !== wl) await commit(next); else { render(); opts.onChange?.(); }
   });

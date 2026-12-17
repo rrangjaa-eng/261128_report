@@ -53,7 +53,8 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
 }
 
 export interface WorklogStore {
-  load(): Promise<{ wl: Worklog; note: string }>;
+  /** read = 서버에서 읽었는가(못 읽으면 false — 보이는 일지는 이 브라우저에 남은 것뿐). */
+  load(): Promise<{ wl: Worklog; note: string; read: boolean }>;
   save(next: Worklog): Promise<{ wl: Worklog; note: string }>;
   current(): Worklog;
 }
@@ -133,11 +134,11 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       const local = await unsent();
       try {
         const s = await get(); gen = s.gen; wl = s.wl;
-        if (local) { wl = mergeWorklog(wl, local); return flush("안 보낸 일지를 함께 저장했습니다."); }
-        return { wl, note: unsentUnread ? UNREAD_NOTE.trim() : "" };
+        if (local) { wl = mergeWorklog(wl, local); return { ...(await flush("안 보낸 일지를 함께 저장했습니다.")), read: true }; }
+        return { wl, note: unsentUnread ? UNREAD_NOTE.trim() : "", read: true };
       } catch (e) {
         if (local) wl = local;
-        return { wl, note: `서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}` };
+        return { wl, read: false, note: `서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}` };
       }
     },
     save(next) {

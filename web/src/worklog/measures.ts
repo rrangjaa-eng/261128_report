@@ -164,17 +164,22 @@ export function decisionRows(wl: Worklog, kind: "week" | "month" | "year", start
 // ───────── 가-7 매달 같은 기준 지표 ─────────
 /** 기간 안 다시 작업한 일지 수(원인 합). */
 const redoCount = (p: Period) => p.redo.reduce((a, r) => a + r.entries, 0);
-export interface MonthMetric { month: string; closeDays: number | null; redo: number; corrected: number; kept: number; keptTotal: number; dataLate: number }
+/** 달 하나 셈(월별 관리 지표·경영 살핌 업무 구분이 함께 씀): 기간 집계, 재작업 수, 할 일 처리 소요일 중앙값. */
+function monthStats(wl: Worklog, start: string, end: string) {
+  const p = aggregate(wl, "month", start, end);
+  return { p, redo: redoCount(p), lead: leadSummary(wl, start, end) };
+}
+export interface MonthMetric { month: string; closeDays: number | null; redo: number; corrected: number; kept: number; keptTotal: number; dataLate: number; lead: { n: number; median: number } | null }
 /** 끝 달부터 거슬러 n달. 세 달이 안 쌓였으면 값만(추세 그림 없음). */
 export function monthMetrics(wl: Worklog, lastMonthStart: string, n: number, today: string, hasOther?: (ym: string) => boolean): MonthMetric[] {
   const out: MonthMetric[] = [];
   let s = lastMonthStart;
   for (let i = 0; i < n; i++) {
     const { start, end } = periodOf("month", s);
-    const p = aggregate(wl, "month", start, end);
+    const { p, redo, lead } = monthStats(wl, start, end);
     const ks = keptRows(wl, start, end, today).filter((r) => r.kept !== null);
     out.unshift({ month: start.slice(0, 7), closeDays: wl.months?.[start.slice(0, 7)]?.closeDays ?? null,
-      redo: redoCount(p), corrected: p.achievements.filter((u) => story(u, end).impact?.type === "돈을 지킴").length,
+      redo, lead, corrected: p.achievements.filter((u) => story(u, end).impact?.type === "돈을 지킴").length,
       kept: ks.filter((r) => r.kept).length, keptTotal: ks.length, dataLate: ks.filter((r) => r.late).length });
     s = addDays(start, -1);
   }
@@ -186,13 +191,13 @@ export { REDO_CAUSES };
 
 // ───────── 업무 구분별 달 흐름(경영 살핌 운영 효율 마, 2026-12-17) ─────────
 export interface KindMonth { month: string; kinds: Record<WorkKind, number>; total: number; redo: number; lead: { n: number; median: number } | null }
-/** 그 해 from~to 달마다: 업무 구분별 일지 수(aggregate byKind), 다시 작업한 일지 수, 할 일 처리 소요일 중앙값(leadSummary). 기록 없는 달도 0으로 둔다. */
+/** 그 해 from~to 달마다: 업무 구분별 일지 수(aggregate byKind) + 월별 관리 지표와 같은 달 셈(monthStats: 재작업·할 일 처리 소요일). 기록 없는 달도 0으로 둔다. */
 export function kindMonths(wl: Worklog, year: string, from: number, to: number): KindMonth[] {
   const out: KindMonth[] = [];
   for (let m = from; m <= to; m++) {
     const { start, end } = periodOf("month", `${year}-${String(m).padStart(2, "0")}-01`);
-    const p = aggregate(wl, "month", start, end);
-    out.push({ month: start.slice(0, 7), kinds: p.byKind, total: p.entries.length, redo: redoCount(p), lead: leadSummary(wl, start, end) });
+    const { p, redo, lead } = monthStats(wl, start, end);
+    out.push({ month: start.slice(0, 7), kinds: p.byKind, total: p.entries.length, redo, lead });
   }
   return out;
 }

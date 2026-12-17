@@ -153,7 +153,10 @@ export function buildWatch(i: WatchInput): Watch {
     return { code, name: acctName.get(code) ?? code, vs: sorted, total };
   }).sort((a, b) => b.total - a.total);
   // 운영 효율 마: 업무일지 구분별 일지 수·재작업·할 일 처리 소요일 — 업무 보고 「월별 관리 지표」와 같은 셈(worklog/measures kindMonths). 작년 같은 달은 그 달들에 일지가 있을 때만.
-  const km = i.worklog ? kindMonths(i.worklog, i.year, i.from, i.to) : null, kmPrev = i.worklog ? kindMonths(i.worklog, py, i.from, i.to) : null;
+  // 작년은 작년 첫 달(from) 안에 이미 일지가 있을 때만 — 일지를 쓰기 시작한 달이 기간 중간이면 일부 달만으로 견주게 되므로 비움(다른 줄의 「그 달들을 다 덮을 때만」과 같은 뜻).
+  const firstLog = i.worklog?.entries.filter((e) => !e.deleted).reduce<string | null>((a, e) => (a === null || e.date < a ? e.date : a), null) ?? null;
+  const km = i.worklog ? kindMonths(i.worklog, i.year, i.from, i.to) : null;
+  const kmPrev = i.worklog && firstLog && firstLog <= `${py}-${String(i.from).padStart(2, "0")}-31` ? kindMonths(i.worklog, py, i.from, i.to) : null;
   const issueShare = (ms: KindMonth[] | null) => { const t = ms?.reduce((n, m) => n + m.total, 0) ?? 0; return t ? ms!.reduce((n, m) => n + m.kinds.이슈, 0) / t : null; };
   const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
   const rows: WatchRow[] = [
@@ -250,9 +253,9 @@ export function buildWatch(i: WatchInput): Watch {
     "work-kind": () => ({
       cols: [col("달", null), col("정기 업무", "건"), col("요청·이슈 대응", "건"), col("개선", "건"), col("계", "건"), col("요청·이슈 몫", "%"), col("재작업", "건"), col("할 일 처리 소요일(중앙값)", null)],
       rows: (km ?? []).map((m) => ({ key: m.month, cells: [`${+m.month.slice(5)}월`, m.kinds.정기, m.kinds.이슈, m.kinds.개선, m.total, m.total ? m.kinds.이슈 / m.total : null, m.redo, m.lead ? `${leadText(m.lead.median)}(${cnt(m.lead.n)}건)` : null], flag: null })),
-      how: km ? `${i.year}년 ${span} 업무일지(지운 것 뺌)를 업무 구분으로 셈(사안에 든 일지는 사안 구분). 몫 = 요청·이슈 대응 ÷ 계 — 정기 업무 비중이 줄고 요청·이슈가 늘면 일이 밀려 드는지, 개선이 쌓이는지 보는 근거. `
+      how: km ? `${i.year}년 ${span} 업무일지(지운 것 뺌)를 업무 구분으로 셈(일지에 요청·이슈나 개선을 적었으면 그것, 아니면 사안 구분, 둘 다 없으면 정기 — 업무일지 목록 표시와 같음). 몫 = 요청·이슈 대응 ÷ 계 — 정기 업무 비중이 줄고 요청·이슈가 늘면 일이 밀려 드는지, 개선이 쌓이는지 보는 근거. `
         + `재작업 = 다시 작업한 일지 수, 할 일 처리 소요일 = 그 달 끝낸 할 일의 등록→완료 중앙값(업무 보고 「월별 관리 지표」와 같은 셈). `
-        + (issueShare(kmPrev) === null ? "작년 같은 달 일지가 없어 작년 칸은 비움." : "작년은 작년 같은 달 일지.")
+        + (issueShare(kmPrev) === null ? "작년 첫 달부터 쓴 일지가 없어 작년 칸은 비움." : "작년은 작년 같은 달 일지.")
         : "업무일지를 아직 읽지 못해 비움.",
     }),
     "proj-costrate": () => {
