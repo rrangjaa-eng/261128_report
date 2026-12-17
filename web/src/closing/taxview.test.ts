@@ -67,3 +67,25 @@ describe("결과 표와 요약", () => {
     expect(tb.total.diff).toBe(e.added);
   });
 });
+
+describe("익금불산입은 법인세 계산 값 그대로", () => {
+  it("손실이어도 「= 세법 이익」에서 익금불산입을 뺀다", () => {
+    const ls = [L("20260105", "1", "10800", 10_000_000, 0), L("20260105", "1", "40100", 0, 10_000_000, "용역매출"),
+      L("20260110", "2", "81100", 30_000_000, 0, "복리후생비"), L("20260110", "2", "10300", 0, 30_000_000)];
+    const s2 = statementsFrom([], ls, "20261231");
+    const a2 = taxAdjustments(s2, ls, {}, { yearEnd: true });
+    const o = { yearEnd: true, credits: [{ id: "x", amount: 5_000_000, minTax: false, exclusion: true }] };
+    const t = taxBook(a2, estimateTax(s2, a2, o), estimateTax(s2, [], o));
+    const net = t.result.find((r) => r.label === "= 세법 이익")!;
+    expect(net.tax).toBe(s2.pretax + 0 - 5_000_000);
+  });
+});
+
+describe("수익 쪽 세무조정(가지급금 인정이자)", () => {
+  it("풀이가 「장부 비용 중 세법 인정」이 아니라 장부에 없는 수익을 더했다고 말한다", () => {
+    const a = { id: "officer-loan", name: "가지급금 인정이자", plain: "p", amount: 1_000_000, include: true, status: "넣음" as const, why: "w", ref: null, lines: [],
+      side: [{ key: "officer-loan", name: "가지급금 인정이자", plain: "p", book: 0, tax: 1_000_000, diff: 1_000_000, nature: "올해로 끝" as const, income: true }] };
+    const t = taxBook([a] as any, e, book);
+    expect(t.rows.find((r) => r.key === "officer-loan")!.explain).toBe("장부에 없는 수익 1,000,000원을 세법은 받은 것으로 봐 이익에 더했습니다. 이 금액은 올해로 끝납니다.");
+  });
+});

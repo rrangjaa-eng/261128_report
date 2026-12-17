@@ -52,6 +52,7 @@ function whenOf(r: SideRow, year: number): string {
 
 function explainOf(r: SideRow, when: string): string {
   if (r.diff === null || r.book === null || r.tax === null || r.diff === 0) return r.plain;
+  if (r.income) return `장부에 없는 수익 ${wonT(r.diff)}을 세법은 받은 것으로 봐 이익에 더했습니다. 이 금액은 올해로 끝납니다.`;
   const head = r.diff > 0
     ? `장부 비용 ${wonT(r.book)} 중 세법은 ${wonT(r.tax)}까지만 인정해 ${wonT(r.diff)}을 이익에 더했습니다.`
     : `장부 비용 ${wonT(r.book)}보다 세법이 ${wonT(-r.diff)} 더 인정해 그만큼 이익에서 뺐습니다.`;
@@ -67,7 +68,9 @@ export function taxBook(adj: Adjustment[], e: TaxEstimate, book: TaxEstimate): T
   ];
   const rows: BookRow[] = raw.map(({ r, include, why, ref, lines }) => {
     const when = whenOf(r, e.year);
-    const effect = include && r.diff !== null ? (r.diff === 0 ? 0 : effectOf(r.diff)) : null;
+    // 이월결손금·세액공제 이월은 「장부대로라면」에도 똑같이 들어가 세무조정 차이가 아니다 → 영향 칸은 비우고 결과 표에서 본다.
+    const carryOnly = r.key === "carry-loss" || r.key === "carry-credit";
+    const effect = include && !carryOnly && r.diff !== null ? (r.diff === 0 ? 0 : effectOf(r.diff)) : null;
     const group: BookGroup = !include ? "확인 필요" : effect ? "세금에 영향 있음" : "세금에 영향 없음";
     return { ...r, status: include ? "반영" : "확인 필요", effect, when, close: r.nature === "다음 해로 넘어감" ? (r.carry?.close ?? null) : null,
       group, explain: explainOf(r, when), why, ref, lines };
@@ -77,9 +80,7 @@ export function taxBook(adj: Adjustment[], e: TaxEstimate, book: TaxEstimate): T
   const inc = adj.filter((a) => a.include).flatMap((a) => a.side);
   const plus = inc.reduce((n, r) => n + Math.max(0, r.diff ?? 0), 0);
   const minus = inc.reduce((n, r) => n + Math.max(0, -(r.diff ?? 0)), 0);
-  // 익금불산입(세법상 수익 아님): 세전이익 + 세무조정 − (과세표준 + 이월결손금). 소득이 0 아래면 셀 수 없어 0.
-  const exOf = (x: TaxEstimate) => (x.base + x.carryLoss > 0 ? Math.max(0, x.pretax + x.added - x.base - x.carryLoss) : 0);
-  const ex = exOf(e), exB = exOf(book);
+  const ex = e.exclusion, exB = book.exclusion;   // 익금불산입: 법인세 계산이 뺀 값 그대로
   const d = (b: number | null, t: number | null) => (b === null || t === null ? null : t - b);
   const R = (label: string, b: number | null, t: number | null, strong = false): ResultRow => ({ label, book: b, tax: t, diff: d(b ?? 0, t), strong });
   const result: ResultRow[] = [

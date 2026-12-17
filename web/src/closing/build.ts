@@ -313,7 +313,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     badDebt: { set: badDebtUse, allowance: bd.allowance, limit: bd.receivables * bd.rate } };
   const adjNow = taxAdjustments(st, lines, taxA);
   const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true, revenueYear });
-  const plainYear = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain });
+  // 법인세 예상 조건은 한 벌: 연말 어림(oY)·지금까지(oN). 「장부대로라면」·영업외 뺀 기준도 같은 조건에 세무조정·수익만 달리한다.
+  const oY = { yearEnd: true, carryLoss, sme, dep: depY, badDebt: badDebtUse, remain }, oN = { carryLoss, sme, dep: depNow };
+  const plainYear = estimateTax(stY, adjYear, oY);
   // 감면·공제는 연말 어림 산출세액으로 판정·계산한다(법인세는 한 해 단위). 고른 것(cu_)·고친 금액(ca_)을 따른다.
   const use: Record<string, { mode?: UseMode; amount?: number | null }> = {};
   for (const [k, v] of Object.entries(A)) {
@@ -337,20 +339,21 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 익금불산입(과세표준에서 뺌)을 넣으면 산출세액이 줄어든다 → 감면율로 세는 감면도 줄어든 산출세액으로 다시 센다(검토 2026-12-16).
   const exclusions = credits.chosen.filter((x) => x.exclusion);
   if (exclusions.length) {
-    const ex = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: exclusions, sme, dep: depY, badDebt: badDebtUse, remain });
+    const ex = estimateTax(stY, adjYear, { ...oY, credits: exclusions });
     credits = judgeCredits({ st: stY, lines, answers, computedTax: ex.computed, prior, use, hire, revenueYear: revenueYearOf });
   }
-  const yearEnd = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
-  const now = estimateTax(st, adjNow, { carryLoss, sme, dep: depNow });
-  // 회계·세법 나란히: 세무조정·이월결손금 없이 장부대로 센 값(「장부대로라면」 칸)과 견준다. 그 밖(감면·공제·감가상각·대손)은 같게.
-  const taxBookYear = taxBook(adjYear, yearEnd, estimateTax(stY, [], { yearEnd: true, carryLoss: 0, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain }));
-  const taxBookNow = taxBook(adjNow, now, estimateTax(st, [], { carryLoss: 0, sme, dep: depNow }));
+  const oYc = { ...oY, credits: credits.chosen };
+  const yearEnd = estimateTax(stY, adjYear, oYc);
+  const now = estimateTax(st, adjNow, oN);
+  // 회계·세법 나란히: 「장부대로라면」 = 같은 조건(이월결손금·감면·공제·감가상각·대손 같게)에서 세무조정만 뺀 값 → 차이는 세무조정 몫뿐.
+  const taxBookYear = taxBook(adjYear, yearEnd, estimateTax(stY, [], oYc));
+  const taxBookNow = taxBook(adjNow, now, estimateTax(st, [], oN));
   // 영업외수익을 뺀 기준(사용자 2026-12-01: 영업외수익은 기획팀 성과가 아님. 옛 프로그램의 「영업외 수익 뺀 세전 이익 기준」 줄).
   // 신고는 장부 그대로(영업외 포함)가 기준이고, 이 값은 같은 세무조정·감면·공제를 두고 영업외수익만 뺀 견줌용이다.
   const ops = (x: typeof st) => ({ ...x, nonOpIn: 0, pretax: x.pretax - x.nonOpIn });
   // 익금불산입(수입배당금)은 영업외수익이라 이 기준에서는 이미 빠졌다 → 다시 빼지 않는다.
-  const yearEndOps = estimateTax(ops(stY), adjYear, { yearEnd: true, carryLoss, credits: credits.chosen.filter((x) => !x.exclusion), sme, dep: depY, badDebt: badDebtUse, remain });
-  const nowOps = estimateTax(ops(st), adjNow, { carryLoss, sme, dep: depNow });
+  const yearEndOps = estimateTax(ops(stY), adjYear, { ...oY, credits: credits.chosen.filter((x) => !x.exclusion) });
+  const nowOps = estimateTax(ops(st), adjNow, oN);
 
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
   const w = (n: number | null | undefined) => wonT(n);

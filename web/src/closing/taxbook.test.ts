@@ -79,6 +79,12 @@ describe("감가상각비(승용차 말고 다른 자산)", () => {
     expect(a.side[0]).toMatchObject({ book: 3_000_000, tax: 2_000_000, diff: 1_000_000 });
     expect(a.side[0]!.carry).toMatchObject({ open: 0, add: 1_000_000, use: 0, close: 1_000_000 });
     expect(a.amount).toBe(1_000_000);
+    // 상각 방법(정액·정률)을 장부에서 알 수 없어 넘는 몫은 법인세 예상에 넣지 않고 확인 필요(정률이면 한도가 더 큼, 시행령 26조).
+    expect(a).toMatchObject({ include: false, status: "확인 필요" });
+  });
+  it("넘는 몫이 없으면 그대로 넣음", () => {
+    const a = year(taxAdjustments(st, base, { dep: { assets: [{ ...asset, annual: 2_000_000 }] } }, { yearEnd: true }), "depreciation");
+    expect(a).toMatchObject({ include: true, status: "넣음" });
   });
   it("다른 자산이 없으면 줄을 만들지 않는다", () => {
     expect(taxAdjustments(st, base, {}, { yearEnd: true }).some((x) => x.id === "depreciation")).toBe(false);
@@ -113,5 +119,30 @@ describe("이월결손금·세액공제 이월", () => {
     expect(r.carry!.open).toBe(100_000_000);
     expect(r.carry!.use + r.carry!.close).toBe(100_000_000);
     expect(r.carry!.close).toBe(e.carryNext);
+  });
+});
+
+describe("작년 신고서로 확인 안 된 승용차 이월분", () => {
+  it("대장으로 센 이월분을 비용으로 돌리면 법인세 예상에 넣지 않고 확인 필요", () => {
+    const a = year(taxAdjustments(st, base, { car: { ...car, dep: 0 } }, { yearEnd: true }), "car");
+    expect(a.side[0]!.carry!.use).toBeGreaterThan(0);
+    expect(a).toMatchObject({ include: false, status: "확인 필요" });
+  });
+  it("작년 신고서 값이 있으면 넣음", () => {
+    const a = year(taxAdjustments(st, base, { car: { ...car, dep: 0, carryIn: 4_000_000 } }, { yearEnd: true }), "car");
+    expect(a.side[0]!.carry).toMatchObject({ open: 4_000_000, use: 4_000_000 });
+    expect(a).toMatchObject({ include: true, status: "넣음" });
+  });
+});
+
+describe("승용차 여러 대: 한도와 이월은 차마다", () => {
+  it("한 대만 넘었으면 상각이 끝난 뒤에도 그 차 한도(1대 8,000,000)만큼만 돌아온다", () => {
+    const two = { ...car, dep: 28_000_000, months: [12, 12], assets: [{ cost: 120_000_000, acquired: "20250101", life: 5 }, { cost: 20_000_000, acquired: "20250101", life: 5 }] };
+    const ys = year(taxAdjustments(st, base, { car: two }, { yearEnd: true }), "car").side.find((s) => s.key === "car-dep")!.carry!.years!;
+    const after = ys.filter((y) => y.year > 2029 && y.book === 0);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.every((y) => y.use <= 8_000_000)).toBe(true);
+    // 2025: 큰 차 24,000,000 − 8,000,000 = 16,000,000 넘음. 작은 차 남는 한도(4,000,000)로 큰 차 몫을 쓰지 않는다.
+    expect(ys[0]).toMatchObject({ year: 2025, add: 16_000_000, use: 0, close: 16_000_000 });
   });
 });

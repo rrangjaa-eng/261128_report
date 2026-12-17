@@ -18,7 +18,8 @@ export interface Carry { open: number; openFrom: string; add: number; use: numbe
 /** 해마다 남은 금액 한 줄. when: 지난 해(대장·장부로 계산) · 올해(이 계산) · 예상(지금 자산이 그대로일 때). */
 export interface CarryYear { year: number; months: number; when: "지난 해" | "올해" | "예상"; book: number; limit: number; add: number; use: number; close: number }
 /** 회계·세법 나란히 한 줄: 장부 금액, 세법이 인정하는 금액, 세법 이익에 더하는(−뺌) 금액. 모르면 null. */
-export interface SideRow { key: string; name: string; plain: string; book: number | null; tax: number | null; diff: number | null; nature: Nature; carry?: Carry }
+/** income: 비용이 아니라 수익 쪽 조정(장부에 없는 수익을 세법이 더함, 예: 가지급금 인정이자). book·tax 는 그때 수익 금액. */
+export interface SideRow { key: string; name: string; plain: string; book: number | null; tax: number | null; diff: number | null; nature: Nature; carry?: Carry; income?: boolean }
 export interface Adjustment {
   id: string; name: string; plain: string;
   amount: number | null; include: boolean; status: "넣음" | "확인 필요";
@@ -146,7 +147,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
         : `기준일 가지급금 ${won(st.officerLoan)} × 인정이자율 ${(rate * 100).toFixed(1)}% × ${scope.yearEnd ? "12" : st.months}/12개월(잔액이 기간 내내 같았다고 본 추정). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
       ref: { law: "법인세법 시행규칙", jo: 43 }, lines: loanLines.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
-      side: [{ key: "officer-loan", name: "가지급금 인정이자", plain: "대표·직원 대여금엔 이자를 받은 것으로 봄", book: 0, tax: no ? 0 : interest, diff: no ? 0 : interest, nature: "올해로 끝" }],
+      side: [{ key: "officer-loan", name: "가지급금 인정이자", plain: "대표·직원 대여금엔 이자를 받은 것으로 봄", book: 0, tax: no ? 0 : interest, diff: no ? 0 : interest, nature: "올해로 끝", income: true }],
     });
   }
 
@@ -196,7 +197,9 @@ function depAdjustment(st: Statements, assets: DepAsset[], scope: Scope): Adjust
   const b = Math.round(book), t = Math.round(tax), add = b - t;
   return {
     id: "depreciation", name: "감가상각비(승용차 말고 다른 자산)", plain: "자산마다 내용연수로 정한 한도까지만 올해 비용이고, 넘게 상각한 몫은 뒤 해에 한도가 남을 때 비용이 됩니다.",
-    amount: add, include: true, status: "넣음", why: `${scope.yearEnd ? "한 해" : `1~${st.months}월`} 자산별 장부 상각비와 세법 한도: ${rows.join(", ")}.`,
+    // 한도는 정액으로 셌다. 장부의 상각 방법(정액·정률)을 알 수 없으므로 넘는 몫은 예상에 넣지 않고 확인을 받는다(정률이면 한도가 더 큼, 법인세법 시행령 26조).
+    amount: add, include: add <= 0, status: add > 0 ? "확인 필요" : "넣음",
+    why: `${scope.yearEnd ? "한 해" : `1~${st.months}월`} 자산별 장부 상각비와 세법 한도(정액으로 셈): ${rows.join(", ")}.${add > 0 ? " 장부가 정률법이면 한도가 더 커서 넘지 않을 수 있어 법인세 예상에는 넣지 않았습니다(세무사 확인)." : ""}`,
     ref: { law: "법인세법", jo: 23 }, lines: [],
     side: [{ key: "depreciation", name: "감가상각비(승용차 말고 다른 자산)", plain: "자산 종류별 내용연수로 정한 한도까지 비용", book: b, tax: t, diff: add, nature: "다음 해로 넘어감",
       carry: { open: 0, openFrom: NO_PRIOR, add, use: 0, close: add } }],
@@ -216,43 +219,37 @@ function badDebtAdjustment(d: { set: number; allowance: number; limit: number })
   };
 }
 
-/** 승용차 해마다 남은 금액(차마다 정액 상각을 세고 합침). 올해 줄은 이 계산(now), 앞 해는 대장으로 센 것, 뒤 해는 지금 차가 그대로일 때 예상. */
+/** 승용차 해마다 남은 금액. 한도와 넘은 몫·돌아오는 몫은 차마다(법인세법 27조의2: 1대마다) 세고 해마다 합친다.
+ *  올해 줄은 이 계산(now), 앞 해는 대장으로 센 것, 뒤 해는 지금 차가 그대로일 때 예상. 올해 남은 금액이 대장 계산과 다르면 차마다 남은 몫의 비율로 나눠 이어 간다. */
 function carYears(assets: CarAsset[], year: number, now: { book: number; limit: number; add: number; use: number; open: number } | null): CarryYear[] {
   const cap = (y: number) => rule<number>("승용차감가상각한도", Math.min(y, year)).value;   // 뒤 해 한도는 올해 값으로 봄
-  const by = new Map<number, { book: number; limit: number; add: number; room: number; months: number }>();
-  for (const a of assets) {
-    const start = Number(a.acquired.slice(0, 4));
-    let done = 0;
-    for (let y = start; y < start + 60; y++) {
-      const m = monthsIn(a.acquired, y);
-      const dep = Math.max(0, Math.min(Math.floor(a.cost / a.life * m / 12), a.cost - done));
-      done += dep;
-      const lim = cap(y) * m / 12;
-      const r = by.get(y) ?? { book: 0, limit: 0, add: 0, room: 0, months: 0 };
-      r.book += dep; r.limit += lim; r.add += Math.max(0, Math.round(dep - lim)); r.room += dep > lim ? 0 : Math.round(lim - dep); r.months = Math.max(r.months, m);
-      by.set(y, r);
-      if (done >= a.cost && y >= year) break;
-    }
-  }
+  const cars = assets.map((a) => ({ a, start: Number(a.acquired.slice(0, 4)), done: 0, close: 0 }));
+  const first = Math.min(...cars.map((c) => c.start));
   const out: CarryYear[] = [];
-  let close = 0;
-  for (const y of [...by.keys()].sort((p, q) => p - q)) {
-    const r = by.get(y)!;
+  for (let y = first; y < year + 80; y++) {
+    let book = 0, limit = 0, add = 0, use = 0, months = 0;
+    for (const c of cars) {
+      if (y < c.start) continue;
+      const m = monthsIn(c.a.acquired, y);
+      const dep = Math.max(0, Math.min(Math.floor(c.a.cost / c.a.life * m / 12), c.a.cost - c.done));
+      c.done += dep;
+      const lim = cap(y) * (dep > 0 ? m : 12) / 12;   // 상각이 끝난 뒤에도 그 차 한도만큼 해마다 돌아온다
+      const over = Math.max(0, Math.round(dep - lim));
+      const back = over ? 0 : Math.min(c.close, Math.round(lim - dep));
+      c.close += over - back;
+      book += dep; limit += dep > 0 || back > 0 ? lim : 0; add += over; use += back; months = Math.max(months, dep > 0 ? m : 12);
+    }
+    let close = cars.reduce((n, c) => n + c.close, 0);
     if (y === year && now) {
-      close = now.open + now.add - now.use;
-      out.push({ year: y, months: r.months, when: "올해", book: Math.round(now.book), limit: Math.round(now.limit), add: now.add, use: now.use, close });
+      const want = now.open + now.add - now.use;
+      // 대장 계산과 올해 실제(입력·운행 비율)가 다르면 차마다 남은 몫의 비율로 맞춘다(남은 게 없으면 첫 차에).
+      if (close > 0) for (const c of cars) c.close = want * c.close / close; else if (cars[0]) cars[0].close = want;
+      close = want;
+      out.push({ year: y, months, when: "올해", book: Math.round(now.book), limit: Math.round(now.limit), add: now.add, use: now.use, close });
       continue;
     }
-    if (y > year && close <= 0 && r.book === 0) break;
-    const use = r.add ? 0 : Math.min(close, r.room);
-    close = close + r.add - use;
-    out.push({ year: y, months: r.months, when: y < year ? "지난 해" : y === year ? "올해" : "예상", book: Math.round(r.book), limit: Math.round(r.limit), add: r.add, use, close });
-  }
-  // 상각이 끝난 뒤에도 남은 금액은 해마다 한도만큼 돌아온다.
-  for (let y = (out.at(-1)?.year ?? year) + 1; close > 0 && y < year + 80; y++) {
-    const lim = assets.length * cap(y), use = Math.min(close, lim);
-    close -= use;
-    out.push({ year: y, months: 12, when: "예상", book: 0, limit: lim, add: 0, use, close });
+    if (y > year && close <= 0 && book === 0 && use === 0) break;
+    out.push({ year: y, months, when: y < year ? "지난 해" : y === year ? "올해" : "예상", book: Math.round(book), limit: Math.round(limit), add, use, close: Math.round(close) });
   }
   return out;
 }
@@ -266,7 +263,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   };
   const sideOf = (book: number | null, tax: number | null, diff: number | null, cost: number | null, costTax: number | null, costDiff: number | null, carry?: Carry): SideRow[] => [
     { key: "car-dep", name: "업무용 승용차 감가상각비", plain: `1대 연 ${won(depCap)}까지만 올해 비용, 넘은 몫은 뒤 해로`, book, tax, diff, nature: "다음 해로 넘어감", ...(carry ? { carry } : {}) },
-    { key: "car-cost", name: "업무용 승용차 차 비용(운행기록부)", plain: "운행기록부가 있으면 전부, 없으면 1대 연 한도까지 인정", book: cost, tax: costTax, diff: costDiff, nature: "올해로 끝" },
+    { key: "car-cost", name: "업무용 승용차 차 비용 전체(감가상각비 포함)", plain: "운행기록부가 있으면 전부, 없으면 감가상각비까지 합친 차 비용이 1대 연 한도까지 인정", book: cost, tax: costTax, diff: costDiff, nature: "올해로 끝" },
   ];
   const ask = (why: string): Adjustment => ({ ...base, amount: null, include: false, status: "확인 필요", why, side: sideOf(null, null, null, null, null, null) });
   if (c?.kind === "승용차 아님") return { ...base, amount: 0, include: true, status: "넣음", why: "장부의 차량은 승용차가 아니라고 답함(화물차·9인승 이상 등은 한도 없음).", side: sideOf(null, null, 0, null, null, 0) };
@@ -307,7 +304,10 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
     !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",
     !c.log ? (priorLog ? "운행기록부 답이 없어 작년 신고서(과세표준 − 장부 세전이익 = 승용차 상각 초과)로 운행기록부가 있었다고 봄" : "운행기록부 답이 없어 있다고 보고 계산함") : "",
   ].filter(Boolean);
-  const confident = sure || (kind === "승용차" && log !== null);
+  // 작년 신고서로 확인 안 된 이월분(대장으로 센 것)을 올해 비용으로 돌리는 계산은 법인세 예상에 넣지 않는다(세무사 확인).
+  const unconfirmedBack = back > 0 && typeof c.carryIn !== "number";
+  if (unconfirmedBack) parts.push(`작년 신고서로 확인 안 된 이월분 ${won(back)}을 비용으로 돌리는 계산이라 법인세 예상에 넣지 않았습니다(작년 신고서를 넣거나 세무사 확인)`);
+  const confident = (sure || (kind === "승용차" && log !== null)) && !unconfirmedBack;
   const bd = Math.round(bizDep), cs = Math.round(cost);
   const carry: Carry = { open: carryIn, openFrom, add: over, use: back, close: carryIn + over - back,
     ...(scope.yearEnd && assets.length ? { years: carYears(assets, st.year, { book: bizDep, limit: depLimit, add: over, use: back, open: carryIn }) } : {}) };
@@ -339,6 +339,8 @@ export interface TaxEstimate {
   carryNext: number;
   creditLines: CreditLine[];
   local: number; prepaid: number; payable: number;
+  /** 익금불산입(세법상 수익 아님, 과세표준에서 뺀 금액). */
+  exclusion: number;
   /** 법인세 등(총부담세액) = 감면·공제 뒤 법인세 + 지방소득세 + 농어촌특별세(사용자 2026-12-02 기준. 선납 여부와 상관없는 한 해 세금). */
   taxTotal: number;
   /** 당기순이익 = 세전이익 − 법인세 등. */
@@ -427,7 +429,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     : d.source === "작년 장부" ? "장부 그대로(작년 장부만 있어 지금까지 항목은 수정하지 않음)"
     : `한 해 ${won(d.annual)} × 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달/12 − 장부 ${won(booked)}(${d.source})`;
   return {
-    yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
+    yearEnd: !!o.yearEnd, year: st.year, pretax, added, exclusion, carryLoss, base, computed,
     carryLossIn: Math.max(0, o.carryLoss ?? 0), newLoss: Math.max(0, -Math.round(rawIncome)),
     credits: usedSum, afterCredits: tax, minTaxFloor: floor, nong, carryNext, creditLines, local, prepaid, payable, taxTotal, netIncome,
     dep: { booked, year: Math.round(depYear), adj: depAdj, source: d?.source ?? null, why: d?.why ?? "" },
