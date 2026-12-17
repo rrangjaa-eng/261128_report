@@ -39,6 +39,7 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     const d: WatchDetail = {
       cols: [{ label: "계정", unit: null }, { label: "올해", unit: "원" }, { label: "늘어난 비율", unit: "%" }],
       rows: [{ key: "831", cells: ["지급수수료", 1_000_000, 0.25], flag: "주의" }],
+      pickWhy: true,
       why: [{ by: "거래처", cols: [{ label: "거래처", unit: null }, { label: "올해", unit: "원" }], rows: [{ key: "t1", cells: ["가상거래처", 500_000], flag: null }] }],
       how: "작년 같은 기간과 견줌",
     };
@@ -54,6 +55,13 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     expect(after).toContain("500,000");
     expect(after).toContain("25.0%");
     expect(after).toMatch(/<details class="w-how meta"><summary>계산 방법<\/summary>작년 같은 기간과 견줌<\/details>/);   // 계산식은 늘 볼 수 있게(접어 둠)
+  });
+  it("원인 표가 없는 항목(pickWhy 없음)은 줄을 고를 수 없고 「줄을 누르면」 안내도 없다", () => {
+    const d: WatchDetail = { cols: [{ label: "거래처", unit: null }, { label: "올해 매출", unit: "원" }], rows: [{ key: "t1", cells: ["가상거래처", 1_000] , flag: null }], how: "매출을 거래처로 나눔" };
+    const h = detailHtml(row({ key: "sales-conc", label: "매출 쏠림" }), d, null);
+    expect(h).not.toContain("w-pick");
+    expect(h).not.toContain("줄을 누르면");
+    expect(h).toContain('<tr data-ft-row>');
   });
   it("머리 줄: 기간 끝 달 말일 마감 기준", () => {
     expect(periodText({ year: "2026", to: 11 })).toMatch(/2026-11-30 마감 기준$/);

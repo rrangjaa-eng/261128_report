@@ -44,8 +44,8 @@ export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: st
   const why = pick && d.why?.length
     // 거래처·팀·프로젝트별 표는 작은 탭 하나씩(secTabs, 긴 스크롤 없앰). 탭 이름은 「거래처별」처럼 by 에서.
     ? `<h3 class="w-h3">${esc(String(pickName ?? ""))} · 왜 늘었나</h3><div class="w-why-box">${d.why.map((t) => `<section data-by="${esc(t.by)}">${t.rows.length ? tableHtml("w-why", t, null, false) : `<p class="meta">나눠 볼 줄이 없습니다.</p>`}</section>`).join("")}</div>`
-    : d.rows.length ? `<p class="meta w-hint">줄을 누르면 거래처·팀·프로젝트별로 왜 늘었는지 봅니다.</p>` : "";
-  return `<h2 class="w-h">${esc(row.label)}</h2>${d.rows.length ? tableHtml("w-detail", d, pick, true) : `<p class="meta">해당하는 줄이 없습니다.</p>`}${why}<details class="w-how meta"><summary>계산 방법</summary>${esc(d.how)}</details>`;
+    : d.pickWhy && d.rows.length ? `<p class="meta w-hint">줄을 누르면 거래처·팀·프로젝트별로 왜 늘었는지 봅니다.</p>` : "";
+  return `<h2 class="w-h">${esc(row.label)}</h2>${d.rows.length ? tableHtml("w-detail", d, pick, !!d.pickWhy) : `<p class="meta">해당하는 줄이 없습니다.</p>`}${why}<details class="w-how meta"><summary>계산 방법</summary>${esc(d.how)}</details>`;
 }
 
 /** 경영 살핌 화면을 단다(메뉴 옆 「주의 N」은 main.ts 가 shell.badge 로). show(w) 로 계산 결과를 받고, 주소(#watch/<key>)와 고른 줄(pick)로 다시 그린다. */
