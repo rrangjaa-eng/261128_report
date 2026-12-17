@@ -9,7 +9,7 @@ import { normalizeJournal, type RawRow } from "../calc/journal";
 import { journalWithExcel } from "../calc/excelJournal";
 import { newWorkShare, yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
-import { statementsFrom, withoutClosingTransfer, lastYearEnd } from "./statements";
+import { statementsFrom, withoutClosingTransfer, lastYearEnd, trailingYear } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, won, type TaxAnswers, type CarInfo } from "./corptax";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
@@ -279,7 +279,13 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const fa = inp.fixedAssets && inp.fixedAssets.year === st.year ? inp.fixedAssets.rows : null;
   const depChoice = chooseDepreciation({ year: st.year, manual: numA("depAnnual"), manualCar: numA("depCar"), ledgerRows: fa, lines, prevLines: prev.lines });
   if (prev.check.status === "fail") depChoice.checks.push("작년 분개장이 점검에서 어긋나 계산에 사용하지 않았습니다.");
-  const depY = depreciationInput(stY, lines, depChoice), depNow = depreciationInput(st, lines, depChoice);
+  // 1월처럼 끝난 달이 없으면 연말 어림의 세무조정·감가상각 속도·주주 급여를 며칠 치 × 12달 대신 최근 1년 장부(작년 분개장 + 올해)로 센다
+  //   (사용자 카드 2026-12-17 「최근 1년 장부로」). 작년 분개장이 없거나 점검에서 어긋나면 예전처럼 올해 장부 속도로.
+  const pacePrev = !yearBasis.closedOnly && prev.lines?.length && prev.check.status !== "fail" ? withoutClosingTransfer(prev.lines) : null;
+  const paceLines = pacePrev ? [...pacePrev, ...lines] : lines;
+  const stP = pacePrev ? trailingYear(stY, paceLines) : stY;
+  const depY = { ...depreciationInput(stY, lines, depChoice), ...(pacePrev ? { pace: depreciationInput(stP, paceLines, depChoice).booked } : {}) };
+  const depNow = depreciationInput(st, lines, depChoice);
 
   const carAssets = depChoice.assets.filter((x) => x.account && isCode(x.account, "vehicle"));
   const car: CarInfo = {
@@ -293,7 +299,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   };
   const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null, car };
   const adjNow = taxAdjustments(st, lines, taxA);
-  const adjYear = taxAdjustments(stY, lines, taxA, { yearEnd: true });
+  const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true });
   // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 연말 어림에서 뺀다.
   const badDebtBook = answers.badDebtBook === "쌓음";
   const badDebtAmt = badDebtHint(stY, 0).amount; // 연말 어림과 같이 끝난 달 기준 매출채권으로
@@ -393,7 +399,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
   const closeChecks = compareCloseScreens({ c, year: st.year, opening, allLines, prevAllLines: prev.lines, books: book.years });
   // 주주: 칸(sh_N_*)으로 넣은 것. 예전 글 한 덩어리(shareholders)만 있으면 그것을 읽는다.
-  const employees = employeesFrom(lines, st.year, yearBasis.date, annualFactor(stY));
+  const employees = employeesFrom(paceLines, st.year, yearBasis.date, annualFactor(stP), stP.from);
   const sh = shareholderRows(A).length ? shareholdersFrom(A, employees)
     : { people: answers.shareholders ? parseShareholders(answers.shareholders) : [], warnings: [] as string[] };
   const people = sh.people;

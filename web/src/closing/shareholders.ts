@@ -7,10 +7,10 @@ export interface Employee { code: string; name: string; paid: number; year: numb
 export const NO_WAGE = "받지 않음", OWN_WAGE = "직접 입력";
 
 /** 장부 급여 줄(801 임원급여·802 직원급여 등 사원 코드가 붙은 줄)에서 사원별 올해 급여 합 × 1년 배수. */
-export function employeesFrom(lines: JournalLine[], year: number, until: string, factor: number): Employee[] {
+export function employeesFrom(lines: JournalLine[], year: number, until: string, factor: number, from = `${year}0101`): Employee[] {
   const m = new Map<string, Employee>();
   for (const l of lines) {
-    if (!l.empCode || !inAny(l.account, OFFICER_STAFF_PAY) || l.date < `${year}0101` || l.date > until) continue;
+    if (!l.empCode || !inAny(l.account, OFFICER_STAFF_PAY) || l.date < from || l.date > until) continue;
     const e = m.get(l.empCode) ?? { code: l.empCode, name: l.empName ?? "", paid: 0, year };
     e.paid += l.debit - l.credit;
     m.set(l.empCode, e);

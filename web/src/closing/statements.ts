@@ -11,6 +11,8 @@ export interface Statements {
   year: number; asOf: string; months: number;
   /** 1월 1일부터 기준일까지 지난 달 수(소수: 12월 2일 = 11 + 2/31). 1년으로 늘리는 배수는 이 값으로 센다. */
   elapsed: number;
+  /** 손익을 센 첫날(YYYYMMDD). 없으면 그해 1월 1일. 최근 1년 손익(trailingYear)일 때만 작년 날. */
+  from?: string;
   revenue: number; cogs: number; sga: number; operating: number;
   nonOpIn: number; nonOpOut: number; interest: number; pretax: number; taxBooked: number;
   currentAssets: number; nonCurrentAssets: number; totalAssets: number;
@@ -25,8 +27,8 @@ export interface Statements {
   unknownAccounts: string[];
 }
 
-export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], asOf: string): Statements {
-  const year = Number(asOf.slice(0, 4)), start = `${year}0101`;
+export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], asOf: string, from?: string): Statements {
+  const year = Number(asOf.slice(0, 4)), start = from ?? `${year}0101`;
   const months = Number(asOf.slice(4, 6));
   const daysInMonth = new Date(Date.UTC(year, months, 0)).getUTCDate();
   const elapsed = months - 1 + Number(asOf.slice(6, 8)) / daysInMonth;
@@ -82,7 +84,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const allowance = -[...balances].filter(([c]) => isCode(c, "allowance")).reduce((n, [, x]) => n + x.balance, 0) + 0;
   const officerLoan = [...balances].filter(([c]) => isCode(c, "officerLoan")).reduce((n, [, x]) => n + x.balance, 0);
   return {
-    year, asOf, months, elapsed, revenue, cogs, sga, operating, nonOpIn, nonOpOut,
+    year, asOf, months, elapsed, ...(from ? { from } : {}), revenue, cogs, sga, operating, nonOpIn, nonOpOut,
     interest: [...pl].filter(([c]) => isCode(c, "interestExpense")).reduce((n, [, x]) => n + x.amount, 0),
     pretax: operating + nonOpIn - nonOpOut, taxBooked: sumPl("법인세"),
     currentAssets, nonCurrentAssets, totalAssets, currentLiab, nonCurrentLiab, totalLiab,
@@ -90,6 +92,19 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     receivables: sumCodes(TRADE_RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: sumCodes(["prepaidTax"]) + prepaidBack, officerLoan,
     balances, pl, unknownAccounts: [...unknown].sort(),
   };
+}
+
+/** 최근 1년 손익(기준일 1년 전 다음 날 ~ 기준일)으로 센 한 해 속도. 잔액·기준일은 base 그대로.
+ *  1월처럼 끝난 달이 없을 때 며칠 치를 12달로 늘리지 않고 연말 어림의 세무조정·감가상각 속도·급여에 쓴다(사용자 카드 2026-12-17 「최근 1년 장부로」).
+ *  lines 에는 작년 분개장(마감 대체 전표 뺌)과 올해 분개장을 함께 넣는다. elapsed = 12 라 1년으로 늘리는 배수는 1. */
+export function trailingYear(base: Statements, lines: JournalLine[]): Statements {
+  const y = Number(base.asOf.slice(0, 4)) - 1, md = base.asOf.slice(4, 8);
+  const mo = Number(md.slice(0, 2)), dd = Math.min(Number(md.slice(2, 4)), new Date(Date.UTC(y, mo, 0)).getUTCDate());   // 2/29의 1년 전은 2/28
+  const back = new Date(Date.UTC(y, mo - 1, dd + 1));
+  const from = `${back.getUTCFullYear()}${String(back.getUTCMonth() + 1).padStart(2, "0")}${String(back.getUTCDate()).padStart(2, "0")}`;
+  const f = statementsFrom([], lines.filter((l) => l.date >= from), base.asOf, from);
+  return { ...base, from, elapsed: 12, revenue: f.revenue, cogs: f.cogs, sga: f.sga, operating: f.operating, nonOpIn: f.nonOpIn, nonOpOut: f.nonOpOut,
+    interest: f.interest, pretax: f.pretax, taxBooked: f.taxBooked, pl: f.pl };
 }
 
 /** 마감 대체 전표 판별은 calc/statement.ts 한 곳(결산·보고·비용표가 같은 규칙). */

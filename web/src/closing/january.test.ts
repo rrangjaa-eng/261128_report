@@ -85,3 +85,36 @@ describe("결산할 해 고르기 칸", () => {
     expect(h).toContain(`<option value="" selected>올해 지금까지</option><option>2027</option>`);
   });
 });
+
+// 1월 연말 추정의 세무조정·감가상각 속도·주주 급여(사용자 카드 2026-12-17 「최근 1년 장부로」):
+// 며칠 치를 12달로 늘리지 않고, 기준일까지 최근 12달(작년 분개장 + 올해) 장부로 센다.
+describe("1월 연말 추정: 세무조정은 최근 1년 장부로", () => {
+  const capE = (y: number): Captures => {
+    const c = cap(y);
+    const prev = [...prevRows(y - 1),
+      j(`${y - 1}0110`, "5", "81300", "접대비", 50_000_000, 0), j(`${y - 1}0110`, "5", "10300", "보통예금", 0, 50_000_000),   // 최근 1년 밖(기준일 1년 전 앞)
+      j(`${y - 1}0610`, "3", "81300", "접대비", 12_000_000, 0), j(`${y - 1}0610`, "3", "10300", "보통예금", 0, 12_000_000),
+      j(`${y - 1}0630`, "4", "81800", "감가상각비", 6_000_000, 0), j(`${y - 1}0630`, "4", "10300", "보통예금", 0, 6_000_000)];
+    const cur = [...curRows(y), j(`${y}0110`, "3", "81300", "접대비", 1_000_000, 0), j(`${y}0110`, "3", "10300", "보통예금", 0, 1_000_000),
+      j(`${y}0112`, "4", "81800", "감가상각비", 500_000, 0), j(`${y}0112`, "4", "10300", "보통예금", 0, 500_000)];
+    return { ...c, wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: cur as never[] } } }, wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "x", rows: prev as never[] } } } };
+  };
+  for (const y of [2027, 2028, 2029, 2030]) {
+    const m = buildClosing(capE(y), { closingYear: y }, `${y}0115`)!;
+    it(`${y}년 1월 15일: 접대비는 최근 1년(${y - 1}-01-16 ~ ${y}-01-15) 합 13,000,000원 그대로(12달로 늘리지 않음)`, () => {
+      const ent = m.adjYear.find((a) => a.id === "entertain")!;
+      expect(ent.why).toContain("13,000,000원");
+      expect(ent.why).toContain("최근 1년");
+    });
+    it(`${y}년 1월 15일: 감가상각비 속도는 최근 1년 장부(작년 6,000,000 + 1월 500,000, 늘리면 1천만 원대)`, () => {
+      expect(m.yearEnd.dep.year).toBe(6_500_000);
+    });
+  }
+  it("2월 이후(끝난 달이 있으면)는 예전처럼 올해 장부 속도로", () => {
+    const c = capE(2027), rows = c.wehago_journal!.parts.a!.rows as unknown[];
+    const feb = { ...c, wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: [...rows, j("20270210", "9", "81300", "접대비", 100_000, 0), j("20270210", "9", "10300", "보통예금", 0, 100_000)] as never[] } } } };
+    const m = buildClosing(feb, { closingYear: 2027 }, "20270215")!;
+    expect(m.yearBasis.closedOnly).toBe(true);
+    expect(m.adjYear.find((a) => a.id === "entertain")!.why).not.toContain("최근 1년");
+  });
+});

@@ -73,3 +73,19 @@ describe("작년 12월 31일 장부(lastYearEnd, 연도 넘어갈 때 점검 「
     expect(lastYearEnd([], first, opening, 2027)?.totalAssets).toBe(1500);
   });
 });
+
+import { trailingYear } from "./statements";
+describe("최근 1년 손익(trailingYear)", () => {
+  const l = (date: string, account: string, accountName: string, debit: number, credit: number) => ({ date, voucher: "1", account, accountName, debit, credit, remark: "", projectCode: null, tradeCode: null }) as never;
+  for (const [asOf, from] of [["20270115", "20260116"], ["20280229", "20270301"], ["20291231", "20290101"], ["20300131", "20290201"]] as const) {
+    it(`${asOf} → ${from}부터 센다`, () => {
+      const lines = [l(`${Number(from.slice(0, 4))}0101`, "40100", "용역매출", 0, 7), l(from, "40100", "용역매출", 0, 100), l(asOf, "40100", "용역매출", 0, 10), l(asOf, "10800", "외상매출금", 110, 0)];
+      const base = statementsFrom([], lines.filter((x: { date: string }) => x.date >= `${asOf.slice(0, 4)}0101`), asOf);
+      const t = trailingYear(base, lines);
+      expect(t.from).toBe(from);
+      expect(t.revenue).toBe(from.endsWith("0101") ? 117 : 110);
+      expect(t.elapsed).toBe(12);
+      expect(t.balances).toBe(base.balances);   // 잔액은 기준일 그대로
+    });
+  }
+});
