@@ -130,7 +130,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
     sec.querySelectorAll("[data-pg-first]").forEach((x) => x.removeAttribute("data-pg-first"));
     leaves[a]![0]!.setAttribute("data-pg-first", "");
     st!.first = a; kept.set(key, a);
-    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${starts.length}페이지`;
+    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${starts.length}쪽`;   // 서류 덩어리라 건수 없이(「쪽」은 pager.ts 와 같은 말)
     nav.querySelector<HTMLButtonElement>('[data-bp="-1"]')!.disabled = page === 0;
     nav.querySelector<HTMLButtonElement>('[data-bp="1"]')!.disabled = page === starts.length - 1;
     nav.querySelectorAll<HTMLElement>("[data-bp], .ft-pn").forEach((x) => { x.hidden = starts.length < 2; });   // 한 쪽뿐이면(덩어리 하나가 길어 스크롤) 쪽 단추는 숨기고 「다음: …」만 둔다

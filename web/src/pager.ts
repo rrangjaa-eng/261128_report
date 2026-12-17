@@ -1,0 +1,60 @@
+// 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 「확인할 것」·찾기 표(filterTable)·근거 표(secTabs pageTable)가
+// 같은 셈(잰 줄 높이로 칸을 꽉 채움)으로 쪽을 나누고, 같은 글(「1 / 11쪽 · 1–12 / 111건」)로 쪽을 알린다.
+
+/** 잰 줄 높이로 쪽을 나눈다: 쪽마다 첫 줄 번호. g(묶음)가 있으면 쪽 첫 줄과 묶음이 바뀌는 줄 앞에 묶음 머리 줄 높이를 더한다.
+ *  room = 한 쪽에 줄이 쓸 수 있는 높이, max = 한 쪽 줄 수 상한. 한 줄도 안 들어가도 쪽마다 한 줄은 싣는다. */
+export function cutPages(rows: readonly { g?: string; h: number }[], headH: (g: string) => number, room: number, max = Infinity): number[] {
+  const cuts = [0];
+  let used = 0;
+  rows.forEach((r, i) => {
+    const start = cuts[cuts.length - 1] === i;
+    const head = (g: string | undefined) => (g === undefined ? 0 : headH(g));
+    const need = r.h + (start || rows[i - 1]!.g !== r.g ? head(r.g) : 0);
+    if (!start && (used + need > room || i - cuts[cuts.length - 1]! >= max)) { cuts.push(i); used = head(r.g) + r.h; }
+    else used += need;
+  });
+  return cuts;
+}
+
+/** 줄 번호 i 가 든 쪽(0부터). */
+export const pageOf = (cuts: readonly number[], i: number): number => { let p = 0; cuts.forEach((c, k) => { if (c <= i) p = k; }); return p; };
+
+/** 쪽 글: pg 는 0부터, from 은 0부터(보이는 첫 줄), to 는 보이는 끝 줄 다음 번호. */
+export const pagerText = (pg: number, pages: number, from: number, to: number, total: number): string =>
+  `${pg + 1} / ${pages}쪽 · ${(from + 1).toLocaleString("ko-KR")}–${to.toLocaleString("ko-KR")} / ${total.toLocaleString("ko-KR")}건`;
+
+/** 표(anchor) 아래, 감싼 스크롤 칸(sc) 안에 실제로 놓인 것의 높이(옆에 나란히 놓인 것은 빼고 아래 것만). skip 은 세지 않는다(쪽 넘기기 줄 등). */
+export function heightBelow(anchor: Element, sc: Element, skip?: Element | null): number {
+  const ab = anchor.getBoundingClientRect();
+  let below = 0;
+  for (let e: Element | null = anchor; e && e !== sc; e = e.parentElement) {
+    for (let n = e.nextElementSibling as HTMLElement | null; n; n = n.nextElementSibling as HTMLElement | null) {
+      if (n === skip || !n.offsetParent) continue;
+      const r = n.getBoundingClientRect();
+      if (r.top >= ab.bottom - 1) below += r.height + (parseFloat(getComputedStyle(n).marginTop) || 0);
+    }
+  }
+  return below;
+}
+
+/** 이 표 몫만큼 칸 아래로 넘친 높이: 표의 마지막 것(쪽 넘김 줄)과 그 아래 짧은 것(칸 높이 40% 미만)이 칸 보이는 아래 끝을 넘은 만큼.
+ *  칸 전체 넘침(scrollHeight)을 쓰면 같은 칸의 다른 긴 것 몫까지 이 표가 떠안아 쪽이 한 줄씩이 된다(리뷰 2026-12-17). */
+export function ownOverflow(last: Element, sc: Element, below: number): number {
+  const cs = getComputedStyle(sc), sb = sc.getBoundingClientRect();
+  const end = sb.top + (parseFloat(cs.borderTopWidth) || 0) + sc.clientHeight - (parseFloat(cs.paddingBottom) || 0);
+  return last.getBoundingClientRect().bottom + (below < sc.clientHeight * 0.4 ? below : 0) + trailGap(last, sc) - end;
+}
+
+/** last 부터 sc 까지 감싼 것들의 아래 여백(감싼 것의 안쪽 여백·테두리 + 그 안 끝 것의 아래 바깥 여백)을 더한다.
+ *  heightBelow 는 형제 높이만 세므로 이 몫이 빠지면 칸 아래가 몇 px 넘친다(2026-12-17 #own/gap-rows). */
+export function trailGap(last: Element, sc: Element): number {
+  // 감싼 것의 아래 끝 − 안의 것 아래 끝으로 재면 격자·줄 맞춤으로 늘어난 칸(.two 의 짧은 쪽)까지 세므로, 여백·테두리 값만 더한다(리뷰 2026-12-17).
+  const px = (e: Element, k: "paddingBottom" | "borderBottomWidth" | "marginBottom") => parseFloat(getComputedStyle(e)[k]) || 0;
+  let gap = 0;
+  for (let c: Element = last, p = c.parentElement; p && p !== sc; c = p, p = p.parentElement) {
+    let end: Element = c;
+    for (let n = c.nextElementSibling as HTMLElement | null; n; n = n.nextElementSibling as HTMLElement | null) if (n.offsetParent) end = n;
+    gap += px(end, "marginBottom") + px(p, "paddingBottom") + px(p, "borderBottomWidth");
+  }
+  return gap;
+}
