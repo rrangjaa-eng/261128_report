@@ -349,7 +349,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       expect(x.rows.find((q) => q.key === "dc")).toMatchObject({ now: 50, prev: 90, flag: "주의" });
       const d = x.detail("dc")!;
       expect(d.cols.map((c) => c.label)).toEqual(["달", "직원 급여(802~805)", "퇴직급여(806)", "급여의 12분의 1", "작년 같은 달 퇴직급여"]);
-      expect(d.rows[0]!.cells).toEqual(["1월", 1000, 0, 1000 / 12, 0]);
+      expect(d.rows[0]!.cells).toEqual(["1월", 1000, 0, Math.round(1000 / 12), 0]);
       expect(d.rows.at(-1)).toEqual({ key: "total", cells: ["기간", 1200, 50, 100, 90], flag: "주의" });
       // 아직 해가 안 끝났거나 1~12월을 다 보지 않으면 주의 없음(연말에 내므로)
       expect(buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 1, to: 12, today: "20261217", notes: readWatchNotes(null) }).rows.find((q) => q.key === "dc")!.flag).toBeNull();

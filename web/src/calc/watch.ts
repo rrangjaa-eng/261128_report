@@ -4,7 +4,7 @@
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import { cnt } from "./money";
 import type { JournalLine } from "./journal";
-import { costFixedVar, costLabor, costLeaves, costMonths, costPair, ymd, costSavings, costTrend, costWhy, type WhyRow, monthSales, share, type Period, type WhyBy } from "../costs/table";
+import { costFixedVar, costLabor, costLeafNames, costMonths, costPair, ymd, costSavings, costTrend, costWhy, type WhyRow, monthSales, share, type Period, type WhyBy } from "../costs/table";
 import { staffPayOf } from "../closing/headcount";
 import { inAny, isCode, STAFF_WAGE } from "./accounts";
 import { plSum } from "./profit";
@@ -250,9 +250,7 @@ export function buildWatch(i: WatchInput): Watch {
   const leaveSum = dayPay !== null && i.notes.leave.some((n) => n.days !== null) ? i.notes.leave.reduce((a, n) => a + (n.days === null ? 0 : Math.round(n.days * dayPay)), 0) : null;
   // 살필 항목 5 경품·상품권(사용자 카드: 설정에서 계정 직접 고르기) — 고른 세목 코드만 비용표에서. 보기 = 올해·작년 비용표의 세목.
   const giftCodes = new Set(i.notes.giftAcct.map((g) => g.code));
-  const leafLabel = (x: { parentName: string; name: string; code: string }) => (x.name && x.name !== x.parentName ? `${x.parentName} · ${x.name}` : x.parentName);
-  const leaves = new Map<string, string>();
-  for (const x of [...costLeaves(pair.tNow), ...costLeaves(pair.tPrev), ...costLeaves(pair.tYear)]) if (!leaves.has(x.code)) leaves.set(x.code, leafLabel(x));
+  const leaves = costLeafNames(pair);
   const giftOptions = [...leaves].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label: `${label} (${value})` }));
   const giftBy = [...giftCodes].map((code) => ({ code, name: leaves.get(code) ?? code, m: costMonths(pair, (c) => c === code) }));
   const gift = giftCodes.size ? costMonths(pair, (c) => giftCodes.has(c)) : null;
@@ -334,8 +332,8 @@ export function buildWatch(i: WatchInput): Watch {
     }),
     dc: () => ({
       cols: [col("달", null), col("직원 급여(802~805)", "원"), col("퇴직급여(806)", "원"), col("급여의 12분의 1", "원"), col("작년 같은 달 퇴직급여", "원")],
-      rows: [...pair.tNow.months.map((ym, k) => ({ key: ym, cells: [`${+ym.slice(4)}월`, wage.now[k]!, retire.now[k]!, wage.now[k]! / 12, retire.prev ? retire.prev[k]! : null] as (string | number | null)[], flag: null })),
-        { key: "total", cells: ["기간", wage.total, retire.total, wage.total / 12, retire.prevTotal], flag: dcFlag }],
+      rows: [...pair.tNow.months.map((ym, k) => ({ key: ym, cells: [`${+ym.slice(4)}월`, wage.now[k]!, retire.now[k]!, Math.round(wage.now[k]! / 12), retire.prev ? retire.prev[k]! : null] as (string | number | null)[], flag: null })),
+        { key: "total", cells: ["기간", wage.total, retire.total, Math.round(wage.total / 12), retire.prevTotal], flag: dcFlag }],
       how: `${i.year}년 ${span} 장부 퇴직급여(계정 806)와 직원 급여(802~805, 임원급여 801 뺌) 달별(비용표 값). 퇴직연금이 DC형이라 회사 부채는 없고, 볼 것은 부담금을 제때 냈는지(사용자: 한 해에 한 번). `
         + `DC형 최소 부담금 = 한 해 임금 총액의 12분의 1 이상(근로자퇴직급여 보장법). 「주의」 = 1~12월을 보고 그 해가 끝났는데 퇴직급여가 직원 급여의 12분의 1보다 적음 — 해 중간에는 표시하지 않음. `
         + `급여에 상여·수당이 섞여 있고 임원 부담금도 퇴직급여에 들어갈 수 있어 어림 비교이며, 정확한 부담금은 퇴직연금 사업자 납입 내역으로 확인. ` + (retire.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
@@ -355,7 +353,7 @@ export function buildWatch(i: WatchInput): Watch {
         rows: i.notes.giftStock.map((n, k) => ({ key: String(k), cells: [toIso(n.asOf), n.amount, n.memo || null], flag: null })) }],
       how: `${i.year}년 ${span} 고른 계정(비용표 세목, 아래에서 고름) 장부 금액 달별. 경품·상품권 계정은 회사마다 달라 직접 고르고, 고르지 않으면 비움. `
         + `남은 상품권은 장부에 없어 직접 넣은 값 — 산 금액(장부)과 나눠 준 기록·남은 것을 맞춰 두면 비용 근거가 됨. 경품은 받는 사람 기타소득으로 원천징수 대상일 수 있어 세무 대리인과 확인. `
-        + (gift && gift.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+        + (!gift ? "" : gift.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
     "team-gp-head": () => {
       const ms = teamMonths(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31")).map((m) => ({ ym: m.ym, by: new Map(teamCosts(m.tp).map((t) => [t.code, t])) }));

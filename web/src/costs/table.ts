@@ -214,6 +214,13 @@ export function costLabor(c: CostPair, s: { salesNow: number; salesPrev: number 
 /** 비용표 세목(장부 계정 코드 그대로) 한 줄씩, 묶음 이름과 함께. 경영 살핌 경품·상품권(고른 계정)이 쓴다. */
 export const costLeaves = (t: CostTable | null): (CostRow & { parentName: string })[] =>
   t ? t.groups.flatMap((g) => g.parents.flatMap((p) => p.subs.map((x) => ({ ...x, parentName: p.name })))) : [];
+/** 비용표 한 벌(costPair)의 세목 코드 → 보일 이름(「묶음 · 세목」, 같으면 묶음 이름). 올해·작년·한 해 표에 나온 첫 이름(고르는 칸 보기에 씀). */
+export function costLeafNames(c: CostPair): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const x of [...costLeaves(c.tNow), ...costLeaves(c.tPrev), ...costLeaves(c.tYear)])
+    if (!out.has(x.code)) out.set(x.code, x.name && x.name !== x.parentName ? `${x.parentName} · ${x.name}` : x.parentName);
+  return out;
+}
 /** 비용표 한 벌(costPair)에서 계정 코드가 test 에 드는 세목을 달별로 모으기만 한다(인건비·퇴직급여·직원 급여·경품 상품권이 같이 씀).
  *  now·prev = 달별(from~to 순), total·prevTotal = 합. 작년은 비용표가 작년 장부로 그 달들을 다 덮을 때만(아니면 null). */
 export function costMonths(c: CostPair, test: (code: string) => boolean) {

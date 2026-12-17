@@ -1,7 +1,8 @@
 // 경영 살핌 › 직접 넣는 칸(정부지원금 조건·남은 연차·경품 계정·남은 상품권): 장부에 없는 값을 넣는 입력 표 하나의 틀.
 // 칸 이름·꼴은 calc/watch.ts NOTE_SPECS 한 곳, 저장 꼴과 꼴 판정은 readWatchNotes·noteValue — 여기서는 입력 칸 값 ↔ 저장 꼴만 바꾼다.
 // 입력 표 모양은 예정 출금 직접 입력·차입금 만기와 같은 .own-loans-t, 휴대폰은 공용 줄마다 쌓기 .ft-stack(새 모양을 만들지 않음).
-import { NOTE_SPECS, noteValue, readWatchNotes, type NoteField, type NoteKind, type WatchNotes } from "../calc/watch";
+import { updateStored, type Backend } from "../localstore";
+import { NOTE_SPECS, WATCH_NOTES, noteValue, readWatchNotes, type NoteField, type NoteKind, type WatchNotes } from "../calc/watch";
 import { esc } from "../report/format";
 
 /** 입력 칸 한 줄의 값(칸 key → 입력 칸 글. 달 = "2026-03", 날 = "2027-02-28", 숫자 = "12.5", 브라우저 입력 칸 꼴). */
@@ -20,10 +21,11 @@ export function notesFromFields<K extends NoteKind>(kind: K, rows: NoteFields[])
   return readWatchNotes({ [kind]: rows.map((r) => Object.fromEntries(fs.map((f) => [f.key, rawOf(f, r[f.key] ?? "")]))) })[kind];
 }
 
-const FORM_WHY: Record<Exclude<NoteField["type"], "text" | "select">, { re: RegExp; why: string }> = {
+// 달·날은 글 꼴도 본다(2026-3 같은 것). 숫자는 noteValue(0 이상 유한한 수) 하나로 — 브라우저가 받는 1e3·.5 도 그대로 받는다.
+const FORM_WHY: Record<Exclude<NoteField["type"], "text" | "select">, { re?: RegExp; why: string }> = {
   month: { re: /^\d{4}-\d{2}$/, why: "2026-03 꼴로" },
   date: { re: /^\d{4}-\d{2}-\d{2}$/, why: "달력에 있는 날(2027-02-28 꼴)로" },
-  number: { re: /^\d+(\.\d+)?$/, why: "0 이상 숫자로" },
+  number: { why: "0 이상 숫자로" },
 };
 /** 막을 칸: 아무것도 안 넣은 줄은 괜찮고, 다른 칸만 넣고 첫 칸이 비었거나 달·날·숫자 꼴이 틀리면 그 칸(저장하지 않고 까닭을 띄움). 꼴 판정은 noteValue 한 곳. */
 export function notesProblems(kind: NoteKind, rows: NoteFields[]): { row: number; field: string; why: string }[] {
@@ -32,7 +34,11 @@ export function notesProblems(kind: NoteKind, rows: NoteFields[]): { row: number
     const v = (f: NoteField) => (r[f.key] ?? "").trim();
     if (!fs.some((f) => v(f))) return;
     if (!v(fs[0]!)) { out.push({ row, field: fs[0]!.key, why: `「${fs[0]!.label}」 칸을 넣어 주세요.` }); return; }
-    const bad = fs.find((f) => f.type !== "text" && f.type !== "select" && v(f) && (!FORM_WHY[f.type].re.test(v(f)) || noteValue(f.type, rawOf(f, v(f))) === null || noteValue(f.type, rawOf(f, v(f))) === ""));
+    const bad = fs.find((f) => {
+      if (f.type === "text" || f.type === "select" || !v(f)) return false;
+      const re = FORM_WHY[f.type].re, got = noteValue(f.type, rawOf(f, v(f)));
+      return (re && !re.test(v(f))) || got === null || got === "";
+    });
     if (bad && bad.type !== "text" && bad.type !== "select") out.push({ row, field: bad.key, why: `「${bad.label}」 칸은 ${FORM_WHY[bad.type].why} 넣어 주세요.` });
   });
   return out;
@@ -90,8 +96,12 @@ export function readNotesFields(form: HTMLFormElement): NoteFields[] {
 
 /** 저장 순서: 쓰기(write)가 끝난 뒤에만 「저장됨」(done)을 표시하고 다시 계산(refresh)한다.
  *  쓰기가 실패하면 fail 만 — 넣던 값(dirty)은 그대로 두고, 저장 전 값으로 다시 그리지 않는다. */
-export async function saveNotes(n: WatchNotes, o: { write: (n: WatchNotes) => Promise<void>; refresh: () => Promise<unknown>; done: () => void; fail: () => void }): Promise<boolean> {
-  try { await o.write(n); } catch { o.fail(); return false; }
+/** 한 종류만 저장: 저장 직전 값(updateStored)에 그 종류만 바꿔 쓴다. 화면이 들고 있던 값은 다시 계산 전이면 옛 것이라 합치는 기준으로 쓰지 않는다. */
+export async function writeNotesKind<K extends NoteKind>(backend: Backend, kind: K, list: WatchNotes[K]): Promise<void> {
+  await updateStored(backend, WATCH_NOTES, readWatchNotes, (cur) => ({ ...cur, [kind]: list }));
+}
+export async function saveNotes<K extends NoteKind>(kind: K, list: WatchNotes[K], o: { write: <J extends NoteKind>(kind: J, list: WatchNotes[J]) => Promise<void>; refresh: () => Promise<unknown>; done: () => void; fail: () => void }): Promise<boolean> {
+  try { await o.write(kind, list); } catch { o.fail(); return false; }
   o.done();
   await o.refresh();
   return true;

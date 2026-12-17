@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { notesFormHtml, notesFromFields, notesProblems, saveNotes } from "./notesForm";
+import { notesFormHtml, notesFromFields, notesProblems, saveNotes, writeNotesKind } from "./notesForm";
+import { memoryBackend } from "../localstore";
+import { WATCH_NOTES } from "../calc/watch";
 import { readWatchNotes, type WatchNotes } from "../calc/watch";
 
 const E: WatchNotes = { subsidy: [], leave: [], giftAcct: [], giftStock: [] };
@@ -73,11 +75,11 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
   it("저장 순서: 쓰기가 끝난 뒤에만 저장됨 표시·다시 계산, 쓰기 실패면 둘 다 안 함", async () => {
     const log: string[] = [];
     const n = E;
-    const okRun = await saveNotes(n, { write: async () => { log.push("write"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
+    const okRun = await saveNotes("subsidy", n.subsidy, { write: async () => { log.push("write"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
     expect(okRun).toBe(true);
     expect(log).toEqual(["write", "done", "refresh"]);
     log.length = 0;
-    const bad = await saveNotes(n, { write: async () => { throw new Error("QuotaExceededError"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
+    const bad = await saveNotes("subsidy", n.subsidy, { write: async () => { throw new Error("QuotaExceededError"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
     expect(bad).toBe(false);
     expect(log).toEqual(["fail"]);
   });
@@ -98,5 +100,19 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
     expect(g).toContain('<option value="84801" selected>행사진행비 · 상품권</option>');
     expect(g).toContain('<option value="99999" selected>99999(장부에 없음)</option>');
     expect(notesProblems("giftStock", [{ asOf: "", amount: "1000", memo: "" }])[0]).toEqual({ row: 0, field: "asOf", why: "「확인한 날」 칸을 넣어 주세요." });
+  });
+
+  it("한 종류 저장은 저장 직전 값에 그 종류만 바꿔 쓴다(화면이 들고 있던 옛 값으로 다른 종류를 덮지 않음)", async () => {
+    const b = memoryBackend();
+    await b.set(WATCH_NOTES, { giftAcct: [{ code: "81100" }] });
+    await writeNotesKind(b, "giftStock", [{ asOf: "20261201", amount: 5000, memo: "" }]);
+    const got = await b.get(WATCH_NOTES) as Record<string, unknown>;
+    expect(got.giftAcct).toEqual([{ code: "81100" }]);
+    expect(got.giftStock).toEqual([{ asOf: "20261201", amount: 5000, memo: "" }]);
+  });
+  it("숫자 칸: 브라우저가 받는 1e3·.5 는 받고, 음수는 막는다", () => {
+    expect(notesProblems("leave", [{ dept: "가", days: "1e3", asOf: "" }])).toEqual([]);
+    expect(notesProblems("leave", [{ dept: "가", days: ".5", asOf: "" }])).toEqual([]);
+    expect(notesProblems("leave", [{ dept: "가", days: "-1", asOf: "" }])[0]?.field).toBe("days");
   });
 });

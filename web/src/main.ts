@@ -9,7 +9,7 @@ import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
-import { makeStore, indexedDbBackend, mergeCaptures, readNoted, updateStored, guardedStore, type Captures } from "./localstore";
+import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
@@ -37,6 +37,7 @@ import { mountProof } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
 import { flagCount, mountWatch } from "./watch/view";
+import { writeNotesKind } from "./watch/notesForm";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
@@ -247,10 +248,10 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
 // 경영 살핌(#watch): 왼쪽 요약 목록 + 오른쪽 자세히·왜 늘었나. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
-// 경영 살핌 직접 넣는 칸(정부지원금 조건): 저장 직전에 다시 읽어 쓰고(updateStored), 경영 살핌만 다시 계산한다.
+// 경영 살핌 직접 넣는 칸: 저장 직전 값에 고친 종류만 바꿔 쓰고(writeNotesKind), 경영 살핌만 다시 계산한다.
 const watchStore = guardedStore(backend);
 const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!, {
-  write: async (n) => { await updateStored(backend, WATCH_NOTES, readWatchNotes, () => n); },
+  write: (kind, list) => writeNotesKind(backend, kind, list),
   refresh: () => recalc("notes"),
 });
 // 자금계획 변동(#pchg): 줄마다 처음 기록된 예정일·금액 ↔ 지금(서버 줄 기록 /api/planlog).

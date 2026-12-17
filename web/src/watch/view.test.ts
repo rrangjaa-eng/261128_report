@@ -95,11 +95,19 @@ describe("직접 넣는 칸(종류마다 입력 표)", () => {
   });
   it("한 항목에 입력 표가 여럿이면 종류마다 하나씩, 쓰던 값(draft)·저장 알림은 그 종류 표에만", () => {
     const g: WatchDetail = { ...d, notes: [{ kind: "giftAcct", options: [{ value: "84801", label: "상품권" }] }, { kind: "giftStock" }] };
-    const h = detailHtml(row({ key: "gift" }), g, null, E, { kind: "giftStock", draft: [{ asOf: "2026-12-01", amount: "500", memo: "쓰던 것" }], msg: "" });
+    const h = detailHtml(row({ key: "gift" }), g, null, E, { giftStock: { draft: [{ asOf: "2026-12-01", amount: "500", memo: "쓰던 것" }] } });
     expect((h.match(/data-wn-kind=/g) ?? []).length).toBe(2);
     expect(h).toContain('<option value="84801">상품권</option>');
     const stock = h.slice(h.indexOf('data-wn-kind="giftStock"'));
     expect(stock).toContain('value="쓰던 것"');
     expect(h.slice(0, h.indexOf('data-wn-kind="giftStock"'))).not.toContain("쓰던 것");
+  });
+  it("두 입력 표를 다 고치던 중이면 둘 다 되살리고, 막 저장한 표의 알림도 함께", () => {
+    const g: WatchDetail = { ...d, notes: [{ kind: "giftAcct", options: [{ value: "84801", label: "상품권" }] }, { kind: "giftStock" }] };
+    const h = detailHtml(row({ key: "gift" }), g, null, E, { giftAcct: { draft: [{ code: "84801" }], msg: "저장했습니다." }, giftStock: { draft: [{ asOf: "2026-12-01", amount: "", memo: "둘째 것" }] } });
+    const acct = h.slice(h.indexOf('data-wn-kind="giftAcct"'), h.indexOf('data-wn-kind="giftStock"'));
+    expect(acct).toContain('value="84801" selected');
+    expect(acct).toContain("저장했습니다.");
+    expect(h.slice(h.indexOf('data-wn-kind="giftStock"'))).toContain('value="둘째 것"');
   });
 });
