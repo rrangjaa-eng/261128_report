@@ -6,6 +6,7 @@ import { inAny, naturalAmount, openingToBalance, type CodeSet } from "./accounts
 import { parseAmount } from "./money";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey } from "./keys";
+import { DIAG_PART } from "../profile";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 거래처별로 나눠 볼 계정(앞 세 자리): 외상매출금·외상매입금·미지급금·예수금·미지급비용. */
@@ -38,7 +39,7 @@ export function openingTradesOf(es: [string, { at: string; rows: unknown[]; info
   const by = new Map<string, { at: string; rows: unknown[] }>();
   for (const [k, p] of es) {
     const code = String(p.info?.계정코드 ?? k).trim();
-    if (k === "진단" || !/^\d{3,}$/.test(code)) continue;
+    if (k === DIAG_PART || !/^\d{3,}$/.test(code)) continue;
     const old = by.get(code);
     if (!old || p.at > old.at) by.set(code, p);
   }

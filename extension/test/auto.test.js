@@ -167,15 +167,20 @@ describe("지급요청 다른 해 목록이 올해와 같은지(0.11.19)", () =>
 });
 
 describe("본인이 인트라넷에서 다른 해를 골라 볼 때(0.11.19)", () => {
-  it("올해가 아닌 해를 고른 목록 화면은 올해 목록 자리에 저장하지 않는다", async () => {
-    const { passiveIntranetOk } = await import("../src/auto-lib.js");
+  it("올해가 아닌 해를 고른 목록 화면은 올해 목록 자리에 저장하지 않고, 저장하는 목록 조각 열쇠에는 그 해(gyear)를 붙인다", async () => {
+    const { passiveIntranetKey } = await import("../src/auto-lib.js");
     const sel = (v) => [{ name: "gyear", value: String(v), options: [2026, 2027, 2028].map((y) => ({ value: String(y), text: String(y) })) }];
     const now = new Date("2027-01-05T00:00:00Z");
-    expect(passiveIntranetOk({ source: "intranet_payments", selects: sel(2027) }, now)).toBe(true);
-    expect(passiveIntranetOk({ source: "intranet_payments", selects: sel(2026) }, now)).toBe(false);
-    expect(passiveIntranetOk({ source: "intranet_projects", selects: sel(2028) }, now)).toBe(false);
-    // 연도 칸이 없는 화면·다른 자료는 그대로 저장
-    expect(passiveIntranetOk({ source: "intranet_projects", selects: [] }, now)).toBe(true);
-    expect(passiveIntranetOk({ source: "wehago_journal" }, now)).toBe(true);
+    expect(passiveIntranetKey({ source: "intranet_payments", key: "page=2", selects: sel(2027) }, now)).toBe("page=2&gyear=2027");
+    expect(passiveIntranetKey({ source: "intranet_payments", key: "page=1", selects: sel(2026) }, now)).toBeNull();
+    expect(passiveIntranetKey({ source: "intranet_projects", key: "page=1", selects: sel(2028) }, now)).toBeNull();
+    // 연도 칸이 없는 화면도 목록이면 그때의 올해(서울)를 붙인다. 다른 자료는 열쇠 그대로.
+    expect(passiveIntranetKey({ source: "intranet_projects", key: "page=1", selects: [] }, now)).toBe("page=1&gyear=2027");
+    expect(passiveIntranetKey({ source: "wehago_journal", key: "start_date=20270101" }, now)).toBe("start_date=20270101");
+  });
+  it("목록 조각 열쇠의 해는 하나만: 이미 붙은 gyear 는 바꾼다", async () => {
+    const { intranetPartKey } = await import("../src/auto-lib.js");
+    expect(intranetPartKey("page=1", 2026)).toBe("page=1&gyear=2026");
+    expect(intranetPartKey("page=1&gyear=2025&x=1", 2026)).toBe("page=1&x=1&gyear=2026");
   });
 });

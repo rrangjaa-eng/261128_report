@@ -4,6 +4,15 @@ export type Kind = "날짜" | "숫자" | "글자" | "빈칸";
 /** info: 확장 0.4.0이 화면 조각에 붙이는 설명(기준일·받은시각·받은줄수·전체건수 등). */
 export interface Part { at: string; rows: Record<string, unknown>[]; info?: Record<string, string | number> }
 export interface Capture { label: string; parts: Record<string, Part>; at?: string; removed?: Record<string, string> }
+
+/** 「진단」 조각: 확장이 못 받은 까닭을 남긴 것. 받은 자료가 아니다. */
+export const DIAG_PART = "진단";
+/** 자료 조각(「진단」 조각을 뺀 것)만. 조각을 도는 곳은 모두 이것을 쓴다. */
+export const dataParts = <P>(src: { parts?: Record<string, P> } | null | undefined): [string, P][] =>
+  Object.entries(src?.parts ?? {}).filter(([k]) => k !== DIAG_PART);
+/** 받은 때 = 가장 늦게 받은 자료 조각의 시각. 없으면 "". 「진단」 조각은 받은 것이 아니므로 넣지 않는다(중복 계산 조사 묶음 2, 2026-12-17). */
+export const receivedAt = <P extends { at?: string }>(src: { parts?: Record<string, P> } | null | undefined): string =>
+  dataParts(src).map(([, p]) => String(p.at ?? "")).filter(Boolean).sort().at(-1) ?? "";
 export interface Column { name: string; filled: number; kind: Kind }
 export interface Summary {
   source: string; label: string; rows: number; parts: number; updatedAt: string;
@@ -47,8 +56,7 @@ export function profile(captures: Record<string, Capture>): Summary[] {
       const ds = rows.map((r) => isoDate(r[dateCol.name])).filter((d): d is string => !!d).sort();
       if (ds.length) dateRange = { column: dateCol.name, from: ds[0]!, to: ds[ds.length - 1]! };
     }
-    // 「진단」 조각(못 받은 까닭)은 받은 자료가 아니므로 마지막으로 모은 때에 넣지 않는다(수집 추천이 못 받은 것을 최신으로 보지 않게).
-    const updatedAt = Object.entries(c.parts).filter(([k]) => k !== "진단").map(([, p]) => p.at).sort().at(-1) ?? "";
+    const updatedAt = receivedAt(c);
     return { source, label: c.label, rows: rows.length, parts: parts.length, updatedAt, dateRange, columns };
   });
 }

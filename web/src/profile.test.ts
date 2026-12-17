@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { profile, kindOf } from "./profile";
+import { profile, kindOf, receivedAt, dataParts } from "./profile";
+
+describe("받은 때(한 곳)", () => {
+  it("가장 늦게 받은 자료 조각의 시각, 「진단」 조각(못 받은 까닭)은 받은 것이 아니므로 뺀다", () => {
+    const src = { label: "x", parts: { "page=1": { at: "2026-12-01T00:00:00Z", rows: [] }, 진단: { at: "2026-12-09T00:00:00Z", rows: [] }, "page=2": { at: "2026-12-03T00:00:00Z", rows: [] } } };
+    expect(receivedAt(src)).toBe("2026-12-03T00:00:00Z");
+    expect(dataParts(src).map(([k]) => k)).toEqual(["page=1", "page=2"]);
+    expect(receivedAt(undefined)).toBe("");
+    expect(receivedAt({ parts: { 진단: { at: "2026-12-09T00:00:00Z", rows: [] } } })).toBe("");
+  });
+});
 
 describe("칸 종류", () => {
   it("날짜·숫자·글자·빈칸을 가린다", () => {

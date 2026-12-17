@@ -5,7 +5,7 @@
 import { seoulDayOf, toIso } from "../calc/util";
 import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
-import type { Part } from "../profile";
+import { DIAG_PART, type Part } from "../profile";
 import type { JournalLine } from "../calc/journal";
 import { inGroup } from "../calc/accounts";
 import { parseAmount, wonT } from "../calc/money";
@@ -50,7 +50,7 @@ const parts = (c: Captures, s: string): Part[] => Object.values(c[s]?.parts ?? {
 const yearsGot = (c: Captures, s: string): Set<string> => {
   const out = new Set<string>();
   for (const [k, p] of Object.entries(c[s]?.parts ?? {})) {
-    if (k === "진단" || (p.rows.length > 0 && p.rows.every((r) => r.진단))) continue;
+    if (k === DIAG_PART || (p.rows.length > 0 && p.rows.every((r) => r.진단))) continue;
     // 해: 기준연도 → 키의 year= → 행의 달(ym) → 받은 날. 받은 날은 1월에 작년 자료를 받으면 틀리므로 마지막에만 쓴다.
     const y = String(p.info?.기준연도 ?? "") || /year=(\d{4})/.exec(k)?.[1];
     const ys = y ? [y] : p.rows.length ? p.rows.map((r) => String(r.ym ?? "").slice(0, 4)) : [seoulDayOf(String(p.at ?? "")).slice(0, 4)];
