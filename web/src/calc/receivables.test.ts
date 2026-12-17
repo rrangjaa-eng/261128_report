@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { receivables, payables } from "./receivables";
+import { receivables, payables, withPriorSettled } from "./receivables";
+import { collectionHabits } from "./collection";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -80,5 +81,27 @@ describe("receivables 리뷰 반영", () => {
     ], "20261130");
     expect(r.trades.find((t) => t.tradeCode === "B")!.open.map((o) => o.amount)).toEqual([100]);
     expect(r.check.status).toBe("ok");
+  });
+});
+
+// 연도 넘어갈 때 점검 13번: 1월엔 올해 다 받은 매출이 거의 없어 「지난 1년 입금 습관」이 비었다 → 작년에 다 받은 매출도 함께 잰다.
+describe("withPriorSettled: 작년에 다 받은 매출을 입금 습관에 더함", () => {
+  const prev = [L("20261001", "1", "10800", 1_000, 0, "7"), L("20261130", "2", "10800", 0, 1_000, "7"), L("20261215", "3", "10800", 500, 0, "7")];
+  const cur = [L("20270110", "1", "10800", 0, 500, "7")];
+  const open = [{ cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 500, cd_trade: "7", nm_trade: "이름7" }];
+  const now = receivables(cur, open, "20270112", prev), prior = receivables(prev, null, "20261231");
+  it("작년 10/1 매출 → 11/30 입금(60일)과 올해 1/10 에 받은 12/15 매출(26일)을 함께 센다", () => {
+    expect(collectionHabits(now.trades, "20260112").habits).toMatchObject([{ count: 1, avgDays: 26 }]);
+    const merged = withPriorSettled(now.trades, prior.trades);
+    expect(collectionHabits(merged, "20260112").habits).toMatchObject([{ tradeCode: "7", count: 2, amount: 1_500 }]);
+    expect(merged.find((t) => t.tradeCode === "7")!.balance).toBe(0);   // 잔액은 올해 것 그대로
+  });
+  it("작년에만 있던 거래처도 습관에 들어가고 잔액은 0", () => {
+    const merged = withPriorSettled([], prior.trades);
+    expect(merged).toMatchObject([{ tradeCode: "7", balance: 0, open: [] }]);
+    expect(merged[0]!.settled).toHaveLength(1);
+  });
+  it("작년 자료가 없으면 그대로", () => {
+    expect(withPriorSettled(now.trades, null)).toBe(now.trades);
   });
 });

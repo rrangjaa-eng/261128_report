@@ -96,3 +96,13 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
 
 /** 마감 대체 전표 판별은 calc/statement.ts 한 곳(결산·보고·비용표가 같은 규칙). */
 export { withoutClosingTransfer } from "../calc/statement";
+
+/**
+ * 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 전표로 센 잔액이 올해 초기이월과 같을 때만(자산·부채 합과 유동 합이 같음). 다르면 null.
+ * 작년이 첫 해면 작년 초 잔액은 없음([]). 둘째 해부터는 작년 초기이월이 있어야 맞는다(연도 넘어갈 때 점검 「가」).
+ */
+export function lastYearEnd(prevOpening: OpeningEntry[], prevLines: JournalLine[] | null, opening: OpeningEntry[], year: number): Statements | null {
+  if (!prevLines?.length || !opening.length) return null;
+  const last = statementsFrom(prevOpening, prevLines, `${year - 1}1231`), open = statementsFrom(opening, [], `${year}0101`);
+  return last.totalAssets === open.totalAssets && last.totalLiab === open.totalLiab && last.currentAssets === open.currentAssets && last.currentLiab === open.currentLiab ? last : null;
+}
