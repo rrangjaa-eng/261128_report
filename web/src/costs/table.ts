@@ -191,10 +191,27 @@ export function costSavings(c: CostPair) {
   return { rows, salesNow, salesPrev, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null };
 }
 
+/** 경영 살핌 ⑤ 고정·변동: 손익분기(calc/breakeven.ts)와 같은 규칙 — 고정비 = 판관비 전부, 변동비 = 원가, 영업외비용은 따로.
+ *  비용표 한 벌(costPair)의 계정 묶음 값을 구분별로 모으기만 한다(장부를 다시 읽지 않음). salesNow = costSavings 가 낸 그 기간 매출. */
+export interface FixedVarRow { kind: "고정비(판관비)" | "변동비(원가)" | "영업외비용"; months: number[]; now: number; prev: number | null; share: number | null }
+export function costFixedVar(c: CostPair, salesNow: number): FixedVarRow[] {
+  const KINDS: [FixedVarRow["kind"], PLSection][] = [["고정비(판관비)", "판관비"], ["변동비(원가)", "원가"], ["영업외비용", "영업외비용"]];
+  const parents = c.tNow.groups.flatMap((g) => g.parents);
+  return KINDS.map(([kind, sec]) => {
+    const mine = parents.filter((p) => plSection(p.code) === sec);
+    const months = c.tNow.months.map((_, k) => mine.reduce((n, p) => n + p.months[k]!, 0));
+    const now = mine.reduce((n, p) => n + p.total, 0);
+    const prev = c.prev ? [...c.prev].reduce((n, [code, v]) => n + (plSection(code) === sec ? v : 0), 0) : null;
+    return { kind, months, now, prev, share: share(now, salesNow) };
+  });
+}
+
 export type WhyBy = "trade" | "dept" | "project";
-export interface WhyRow { key: string; name: string; now: number; prev: number | null; diff: number | null }
-/** 왜 늘었나: 고른 계정(묶음 코드)을 거래처·팀(부서)·프로젝트 코드로 나눠 올해·작년 같은 기간. 늘어난 금액 큰 순. */
-export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period & { code: string }, by: WhyBy): WhyRow[] {
+/** months = 올해 기간의 달별 금액(o.from~o.to 순), now = 그 합. */
+export interface WhyRow { key: string; name: string; now: number; prev: number | null; diff: number | null; months: number[] }
+/** 왜 늘었나: 고른 계정(묶음 코드)을 거래처·팀(부서)·프로젝트 코드로 나눠 올해·작년 같은 기간. 늘어난 금액 큰 순.
+ *  code 가 null 이면 계정을 가리지 않고 아낄 곳과 같은 비용 전부(경영 살핌 ④ 거래처별). */
+export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period & { code: string | null }, by: WhyBy): WhyRow[] {
   const py = String(+o.year - 1), pl = prevOf(prevLines, py, o), names = new Map<string, string>();
   const keyOf = (l: JournalLine): [string, string] =>
     by === "trade" ? ((k) => [k, k ? l.tradeName || k : NO_TRADE] as [string, string])(tradeKey(l.tradeCode))
@@ -202,12 +219,23 @@ export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o
     // 프로젝트: 인트라넷 코드(둘째 대괄호), 없으면 위하고 코드(첫 대괄호뿐인 옛 프로젝트) — 두 코드가 겹치지 않게 앞에 「위하고」.
     : l.projectCode ? [l.projectCode, l.project] : l.wehagoProject ? [`위하고 ${l.wehagoProject}`, l.project] : ["", "프로젝트 없음"];
   const sum = (ls: JournalLine[], year: string) => plSum(ls, { from: ymd(year, o.from, "01"), to: ymd(year, o.to, "31"), secs: SAVE_SECS,
-    key: (r) => { if (parentCode(r.line.account) !== o.code) return null; const [k, n] = keyOf(r.line); if (!names.has(k)) names.set(k, n); return k; } });
-  const now = sum(lines, o.year), prev = pl ? sum(pl, py) : null;
+    key: (r) => { if (o.code !== null && parentCode(r.line.account) !== o.code) return null; const [k, n] = keyOf(r.line); if (!names.has(k)) names.set(k, n); return `${k}\u0001${r.date.slice(4, 6)}`; } });
+  // 열쇠 = 묶음 + 달: 달별 금액과 기간 합을 한 번의 셈에서 낸다.
+  const fold = (m: Map<string, number>) => {
+    const out = new Map<string, number[]>();
+    for (const [km, v] of m) {
+      const [k, mm] = km.split("\u0001") as [string, string];
+      const a = out.get(k) ?? Array<number>(o.to - o.from + 1).fill(0);
+      a[+mm - o.from]! += v; out.set(k, a);
+    }
+    return out;
+  };
+  const now = fold(sum(lines, o.year)), prev = pl ? fold(sum(pl, py)) : null;
+  const tot = (a: number[] | undefined) => Math.round((a ?? []).reduce((n, v) => n + v, 0));
   const keys = [...new Set([...now.keys(), ...(prev?.keys() ?? [])])];
   return keys.map((k) => {
-    const n = Math.round(now.get(k) ?? 0), p = prev ? Math.round(prev.get(k) ?? 0) : null;
-    return { key: k, name: names.get(k)!, now: n, prev: p, diff: p === null ? null : n - p };
+    const n = tot(now.get(k)), p = prev ? tot(prev.get(k)) : null;
+    return { key: k, name: names.get(k)!, now: n, prev: p, diff: p === null ? null : n - p, months: (now.get(k) ?? Array<number>(o.to - o.from + 1).fill(0)).map((v) => Math.round(v)) };
   }).filter((r) => r.now !== 0 || (r.prev ?? 0) !== 0).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
 }
 

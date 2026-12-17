@@ -181,6 +181,12 @@ describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 �
     expect(costWhy(now, prev, { ...o, code: "45500" }, "project").map((r) => [r.key, r.now, r.prev])).toEqual([["P1", 2000, 0], ["P0", 0, 1500]]);
     expect(costWhy(now, prev, { ...o, code: "45500" }, "dept").map((r) => [r.key, r.name, r.diff])).toEqual([["0003", "기획2팀", 500]]);
   });
+  // 경영 살핌 ④ 거래처별(사용자 2026-12-17): 같은 「왜 늘었나」 셈을 계정을 고르지 않고(code null) 모든 비용으로. 달별 금액으로 쓴 달 수를 본다.
+  it("거래처별: 계정을 고르지 않으면 원가·판관비·영업외비용 모두를 거래처로, 달별 금액(기간 달 순)", () => {
+    const o = { year: "2026", from: 1, to: 3, code: null };
+    expect(costWhy(now, null, o, "trade").map((r) => [r.key, r.now, r.months])).toEqual([["3", 2000, [2000, 0, 0]], ["1", 1000, [1000, 0, 0]], ["2", 300, [0, 300, 0]]]);
+    expect(costWhy(now, null, { ...o, code: "83100" }, "trade").map((r) => [r.key, r.months])).toEqual([["1", [900, 0, 0]], ["2", [0, 300, 0]]]);
+  });
 });
 
 describe("비용을 셀 장부 줄 한 곳(costLines): 비용표 메뉴·경영 살핌이 같이 씀", () => {

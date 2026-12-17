@@ -3,7 +3,8 @@
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import type { JournalLine } from "./journal";
-import { costPair, costSavings, costTrend, costWhy, type Period, type WhyBy } from "../costs/table";
+import { costFixedVar, costPair, costSavings, costTrend, costWhy, type Period, type WhyBy } from "../costs/table";
+import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
 import { teamCosts, teamProfit } from "./teamprofit";
 
@@ -29,6 +30,8 @@ export interface WatchInput {
   year: string; from: number; to: number;
   /** 결산 계산이 이미 낸 남은 달 예상(closing/build.ts 모델의 remain). 계정별 연말 예상은 이것을 나누기만 한다. 결산을 못 냈으면 null(연말 예상 비움). */
   remain: Remaining | null;
+  /** 손익분기(calc/breakeven.ts, 본인 확인표·대표 월간이 함께 쓰는 값 — report 모델의 breakeven). 못 냈으면 null. */
+  breakeven: Breakeven | null;
 }
 export interface Watch {
   rows: WatchRow[];
@@ -49,10 +52,20 @@ export function buildWatch(i: WatchInput): Watch {
   const tp = teamProfit(i.lines, mm(i.year, i.from, "01"), mm(i.year, i.to, "31"));
   const tpPrev = pair.prev && i.prevLines ? teamProfit(i.prevLines, mm(+i.year - 1, i.from, "01"), mm(+i.year - 1, i.to, "31")) : null;
   const team = teamCosts(tp);
+  // 거래처별: 「왜 늘었나」와 같은 셈(costWhy)을 계정을 고르지 않고 모든 비용으로. 쓴 달 = 그 거래처 비용이 0 아닌 달 수.
+  const nMonths = i.to - i.from + 1;
+  const trades = costWhy(i.lines, i.prevLines, { ...p, code: null }, "trade").map((t) => ({ ...t, used: t.months.filter((v) => v !== 0).length }));
+  const active = trades.filter((t) => t.now !== 0).sort((a, b) => b.now - a.now);
+  const monthly = active.filter((t) => t.used === nMonths);
+  const fv = costFixedVar(pair, save.salesNow), fixed = fv[0]!, be = i.breakeven;
   const rows: WatchRow[] = [
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
+    { key: "cost-trade", group: "비용", label: "거래처별 비용", now: active.length, prev: save.prev === null ? null : trades.filter((t) => (t.prev ?? 0) !== 0).length, unit: "곳", flag: null },
+    { key: "cost-monthly", group: "비용", label: "매달 나간 거래처", now: monthly.length, prev: null, unit: "곳", flag: null },
+    { key: "cost-fixed", group: "비용", label: "고정비(판관비)·변동비(원가)", now: fixed.now, prev: fixed.prev, unit: "원", flag: null },
+    { key: "cost-breakeven", group: "비용", label: "한 달 고정비·손익분기 매출", now: be?.amount ?? null, prev: null, unit: "원", flag: null },
   ];
   const details: Record<string, (pick?: string) => WatchDetail> = {
     "cost-save": (pick) => ({
@@ -83,6 +96,28 @@ export function buildWatch(i: WatchInput): Watch {
       rows: team.map((t) => ({ key: t.code, cells: [t.name, t.revenue, t.labor, t.event, t.expense, t.total, t.share, t.heads, t.perHead, t.gp], flag: null })),
       how: `${i.year}년 ${span} 장부를 부서 코드로 나눔. 인건비 = 급여·상여·퇴직급여(계정 801~806), 행사 원가 = 원가 + 프로젝트 코드 붙은 판관비, 팀 경비 = 그 밖 판관비(영업외비용은 뺌). `
         + `팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(대표 월간 팀 표와 같음). 평균 인원 = 달마다 직원급여(802) 받은 사원 수의 평균(사원 코드 없는 급여가 있으면 모름). 매출이 없는 부서는 매출 대비를 비움.`,
+    }),
+    "cost-trade": () => ({
+      cols: [col("거래처", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("쓴 달", "달"), col("달 평균", "원")],
+      rows: active.map((t) => ({ key: t.key, cells: [t.name, t.now, t.prev, t.diff, t.used, Math.round(t.now / t.used)], flag: null })),
+      how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(아낄 곳과 같은 비용)을 거래처 코드로 나눔(코드 앞 0 무시, 코드 없는 줄은 「거래처 코드 없음」 한 줄). `
+        + `쓴 달 = 그 거래처 비용이 있는 달 수, 달 평균 = 올해 ÷ 쓴 달. ` + (save.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+    }),
+    "cost-monthly": () => ({
+      cols: [col("거래처", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("달 평균", "원"), col("작년 같은 기간", "원")],
+      rows: monthly.map((t) => ({ key: t.key, cells: [t.name, ...t.months, t.now, Math.round(t.now / nMonths), t.prev], flag: null })),
+      how: `${i.year}년 ${span} 모든 달에 비용(원가·판관비·영업외비용)이 있는 거래처. 임차·리스·정기 구독·용역 계약처럼 해지·재협상을 살필 곳을 찾는 데 씀(금액 기준 없음, 큰 순).`,
+    }),
+    "cost-fixed": () => ({
+      cols: [col("구분", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("작년 같은 기간", "원"), col("매출 대비(올해)", "%")],
+      rows: fv.map((r) => ({ key: r.kind, cells: [r.kind, ...r.months, r.now, r.prev, r.share], flag: null })),
+      how: `${i.year}년 ${span} 비용을 손익분기와 같은 규칙으로 나눔: 고정비 = 판관비 전부(급여·임차료·보험료 등, 프로젝트 코드 붙은 판관비 포함), 변동비 = 원가(행사 원가), 영업외비용(이자 등)은 따로. `
+        + `금액은 비용표 계정 값을 구분별로 모은 것. 매출 대비 = 그 기간 장부 매출에 대한 비율.`,
+    }),
+    "cost-breakeven": () => ({
+      cols: [col("한 달 고정비", "원"), col("매출총이익률", "%"), col("손익분기 매출", "원"), col("올해 달 평균 매출", "원"), col("차이", "원")],
+      rows: be ? [{ key: "breakeven", cells: [be.sgaAvg === null ? null : Math.round(be.sgaAvg), be.grossMargin, be.amount, be.avgRevenue === null ? null : Math.round(be.avgRevenue), be.gap], flag: null }] : [],
+      how: be ? (be.reason ? `${be.reason} ${be.how}` : be.how) : "손익분기 계산(본인 확인표)이 없어 비움.",
     }),
   };
   return { rows, detail: (key, pick) => details[key]?.(pick) ?? null };
