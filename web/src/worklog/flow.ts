@@ -8,7 +8,7 @@ import { grid, item } from "../report/docs";
 import { dot, md, rootSeg } from "./aggregate";
 import { doneBy, rootOfThread } from "./thread";
 import { entryDetailSegs } from "./draft";
-import { amt } from "../calc/money";
+import { amt, cnt } from "../calc/money";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
@@ -38,13 +38,13 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     for (const x of by.values()) {
       x.t.sort(); x.list.sort((a, b) => (a.time + a.key < b.time + b.key ? -1 : 1));
       const t0 = x.t[0]!, t1 = x.t.at(-1)!;
-      items.push({ time: t0, kind: "전표", n: x.t.length, list: x.list, text: `장부 전표 ${x.t.length}건 입력${t1 !== t0 ? `(${t0}~${t1})` : ""} · ${SRC_ORDER.filter((k) => x.src.get(k)).map((k) => `${k} ${x.src.get(k)}`).join(" · ")}` });
+      items.push({ time: t0, kind: "전표", n: x.t.length, list: x.list, text: `장부 전표 ${cnt(x.t.length)}건 입력${t1 !== t0 ? `(${t0}~${t1})` : ""} · ${SRC_ORDER.filter((k) => x.src.get(k)).map((k) => `${k} ${x.src.get(k)}`).join(" · ")}` });
     }
   }
   // 고친·지운 전표(사용자 2026-12-09): 분개장엔 고친 시각이 없어 받은 시각으로 한 줄.
   for (const e of wl0.ledgerEdits ?? []) {
     const c = at(e.at);
-    if (c && c[0] === day) items.push({ time: c[1], kind: "전표 고침", n: e.changed.length + e.removed.length, edits: e, text: `장부 전표 고침 ${e.changed.length}건 · 지움 ${e.removed.length}건(분개장 받을 때 앞 자료와 견줌)` });
+    if (c && c[0] === day) items.push({ time: c[1], kind: "전표 고침", n: e.changed.length + e.removed.length, edits: e, text: `장부 전표 고침 ${cnt(e.changed.length)}건 · 지움 ${cnt(e.removed.length)}건(분개장 받을 때 앞 자료와 견줌)` });
   }
   const entryIds = new Set<string>();
   const live = new Set(wl.entries.filter((e) => !e.deleted).map((e) => e.id));
@@ -82,12 +82,11 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
 // ───────── 인쇄 문서(사용자 2026-11-30 「인쇄해서 대표에게 전달할 수도」) ─────────
 // 업무 보고와 같은 결재 양식: 결재란 · 제목 · 문서 정보 · 요지 · 1. 2. · 괘선 표 흑백.
 
-const nf = (v: number) => v.toLocaleString("ko-KR");
 /** 시간 줄 아래 펼쳐 보는 전표별 목록. 화면에서만(인쇄는 시간 요약만, 사용자 2026-12-01 선택). */
 function voucherList(xs: FlowVoucher[]): string {
   const day = (k: string) => `${+k.slice(4, 6)}. ${+k.slice(6, 8)}.`;
   const rows = xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${day(v.key)} ${+v.key.slice(9)}번</td><td>${esc(v.fact?.account || "-")}</td><td>${esc(v.fact?.trade || "-")}</td><td class="n">${v.fact ? amt(v.fact.amount) : "-"}</td></tr>`);
-  return `<details class="wl-vlist no-print"><summary>전표 ${nf(xs.length)}건 보기</summary>${grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 분개장 원문 값 그대로.</p></details>`;
+  return `<details class="wl-vlist no-print"><summary>전표 ${cnt(xs.length)}건 보기</summary>${grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 분개장 원문 값 그대로.</p></details>`;
 }
 /** 고친·지운 전표 펼쳐 보기(화면에서만). */
 function editList(e: LedgerEdit): string {
@@ -95,22 +94,22 @@ function editList(e: LedgerEdit): string {
   const rest = (t: string) => t.replace(/^전표 [^·]+· /, "");
   const rows = [...e.changed.map((x) => `<tr><td class="d">${day(x.key)}</td><td>고침</td><td>${esc(rest(x.was))}</td><td>${x.now === x.was ? "계정·거래처·금액 같음(다른 칸 바뀜)" : esc(rest(x.now))}</td></tr>`),
     ...e.removed.map((x) => `<tr><td class="d">${day(x.key)}</td><td>지움</td><td>${esc(rest(x.was))}</td><td>-</td></tr>`)];
-  return `<details class="wl-vlist no-print"><summary>전표 ${nf(rows.length)}건 보기</summary>${grid(["전표(일자·번호)", "구분", "전 값", "지금 값"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 계정·차변·대변·거래처·프로젝트·적요 중 하나라도 다르면 고침.</p></details>`;
+  return `<details class="wl-vlist no-print"><summary>전표 ${cnt(rows.length)}건 보기</summary>${grid(["전표(일자·번호)", "구분", "전 값", "지금 값"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 계정·차변·대변·거래처·프로젝트·적요 중 하나라도 다르면 고침.</p></details>`;
 }
 const WD = "일월화수목금토";
 export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: string): string {
   const f = dayFlow(wl, lg, day);
   const wd = WD[new Date(`${day}T00:00:00Z`).getUTCDay()];
   const gist = grid(["구분", "내용", "건수|n"], [
-    `<tr><td class="q">업무 시간대</td><td class="a">${f.first ? `첫 기록 ${f.first} · 마지막 기록 ${f.last}` : "시각이 남은 기록 없음"}</td><td class="n">${nf(f.items.length)}건</td></tr>`,
-    `<tr><td class="q">장부 전표 입력</td><td class="a">${f.vouchers ? "분개장 입력 일시 기준" : "없음"}</td><td class="n">${nf(f.vouchers)}건</td></tr>`,
-    `<tr><td class="q">장부 전표 고침·지움</td><td class="a">${f.edited ? "분개장 받을 때 앞 자료와 견줌" : "없음"}</td><td class="n">${nf(f.edited)}건</td></tr>`,
-    `<tr><td class="q">할 일 완료</td><td class="a">${f.items.filter((x) => x.kind === "할 일 완료").map((x) => esc(x.text)).slice(0, 3).join("<br>") || "없음"}</td><td class="n">${nf(f.done)}건</td></tr>`,
-    `<tr><td class="q">일지·처리 기록</td><td class="a">일지 ${f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리").length}건 · 처리 ${f.items.filter((x) => x.kind === "처리").length}건</td><td class="n">${nf(f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리" || x.kind === "처리").length)}건</td></tr>`,
+    `<tr><td class="q">업무 시간대</td><td class="a">${f.first ? `첫 기록 ${f.first} · 마지막 기록 ${f.last}` : "시각이 남은 기록 없음"}</td><td class="n">${cnt(f.items.length)}건</td></tr>`,
+    `<tr><td class="q">장부 전표 입력</td><td class="a">${f.vouchers ? "분개장 입력 일시 기준" : "없음"}</td><td class="n">${cnt(f.vouchers)}건</td></tr>`,
+    `<tr><td class="q">장부 전표 고침·지움</td><td class="a">${f.edited ? "분개장 받을 때 앞 자료와 견줌" : "없음"}</td><td class="n">${cnt(f.edited)}건</td></tr>`,
+    `<tr><td class="q">할 일 완료</td><td class="a">${f.items.filter((x) => x.kind === "할 일 완료").map((x) => esc(x.text)).slice(0, 3).join("<br>") || "없음"}</td><td class="n">${cnt(f.done)}건</td></tr>`,
+    `<tr><td class="q">일지·처리 기록</td><td class="a">일지 ${cnt(f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리").length)}건 · 처리 ${cnt(f.items.filter((x) => x.kind === "처리").length)}건</td><td class="n">${cnt(f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리" || x.kind === "처리").length)}건</td></tr>`,
   ]);
   const body: string[] = [];
   let no = 0;
-  if (f.hours.length) body.push(item(++no, "시간대별 처리", grid(["시간대", "처리 건수|n"], f.hours.map(([h, n]) => `<tr><td>${h}시</td><td class="n">${nf(n)}건</td></tr>`))
+  if (f.hours.length) body.push(item(++no, "시간대별 처리", grid(["시간대", "처리 건수|n"], f.hours.map(([h, n]) => `<tr><td>${h}시</td><td class="n">${cnt(n)}건</td></tr>`))
     + `<p class="note">처리 건수 = 장부 전표 입력 건수 + 고친·지운 전표 건수 + 할 일·일지·처리 기록 건수.</p>`));
   if (f.items.length) body.push(item(++no, "업무 흐름", grid(["시각", "구분", "내용"], f.items.map((x) => `<tr><td class="d">${x.time}</td><td>${x.kind}</td><td>${esc(x.text)}${x.sub?.length ? x.sub.map((g) => { const i = g.indexOf(": "); return `<div class="sm">${i > 0 ? `<b>${esc(g.slice(0, i))}</b> ${esc(g.slice(i + 2))}` : esc(g)}</div>`; }).join("") : ""}${x.list?.length ? voucherList(x.list) : ""}${x.edits ? editList(x.edits) : ""}</td></tr>`))));
   if (f.later.length) body.push(item(++no, "이날 한 일(나중에 적어 시각 없음)", grid(["내용"], f.later.map((t) => `<tr><td>${esc(t)}</td></tr>`))));

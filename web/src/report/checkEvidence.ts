@@ -7,6 +7,7 @@ import type { Check } from "./model";
 import { ALL_SOURCES } from "../view";
 import { seoulWhen } from "../calc/util";
 import { dataParts, receivedAt } from "../profile";
+import { cnt } from "../calc/money";
 
 interface Rule { test: RegExp; how: string; src: string[] }
 const J = "wehago_journal", JP = "wehago_journal_prev", TB = "wehago_trial_balance", TBP = "wehago_trial_balance_prev", PL = "wehago_plan", PLD = "wehago_plan_detail";
@@ -71,7 +72,7 @@ export function sourceLine(c: Captures, key: string): string {
   if (!parts.length) return `${name} · 받은 자료 없음`;
   const rows = parts.reduce((t, p) => t + (p.rows?.length ?? 0), 0);
   const at = receivedAt(c[key]);
-  return [name, `${rows.toLocaleString("ko-KR")}행`, fmtAt(at)].filter(Boolean).join(" · ");
+  return [name, `${cnt(rows)}행`, fmtAt(at)].filter(Boolean).join(" · ");
 }
 
 export const ruleOf = (title: string) => RULES.find((r) => r.test.test(title));

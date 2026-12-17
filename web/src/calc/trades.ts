@@ -3,6 +3,7 @@
 import type { JournalLine, RawRow } from "./journal";
 import type { CheckResult, Evidence } from "./checks";
 import { tradeKey } from "./keys";
+import { cnt } from "./money";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -51,10 +52,10 @@ export function tradeCodeCheck(payments: RawRow[], idx: TradeIndex): CheckResult
   }
   const id = "trade-codes", title = "지급 요청 거래처 코드 검색";
   if (!names.length) return { id, title, status: "unknown", detail: "지급 요청이 없습니다.", evidence: { facts: [["지급 요청", "없음"]], tables: [] } };
-  const detail = `지급 요청 거래처 ${names.length}곳 중 ${ok}곳의 위하고 거래처코드를 찾았습니다(${Math.round((ok / names.length) * 100)}%).`;
+  const detail = `지급 요청 거래처 ${cnt(names.length)}곳 중 ${cnt(ok)}곳의 위하고 거래처코드를 찾았습니다(${Math.round((ok / names.length) * 100)}%).`;
   const evidence: Evidence = {
-    facts: [["견준 것", "지급 요청의 거래처 이름(파트너)을 장부·자금계획의 거래처 이름 → 거래처코드 표에서 찾아 코드가 하나로 정해지는지"], ["거래처(이름 기준)", `${names.length}곳`], ["코드 하나로 찾음", `${ok}곳`], ["못 정함", `${names.length - ok}곳`]],
-    tables: [{ title: `거래처 ${names.length}곳`, heads: ["지급 요청 거래처", "요청 건수", "찾은 코드", "결과"], rows: all.sort((a, b) => (a[3] === "찾음" ? 1 : 0) - (b[3] === "찾음" ? 1 : 0) || a[0]!.localeCompare(b[0]!)) }],
+    facts: [["견준 것", "지급 요청의 거래처 이름(파트너)을 장부·자금계획의 거래처 이름 → 거래처코드 표에서 찾아 코드가 하나로 정해지는지"], ["거래처(이름 기준)", `${cnt(names.length)}곳`], ["코드 하나로 찾음", `${cnt(ok)}곳`], ["못 정함", `${cnt(names.length - ok)}곳`]],
+    tables: [{ title: `거래처 ${cnt(names.length)}곳`, heads: ["지급 요청 거래처", "요청 건수", "찾은 코드", "결과"], rows: all.sort((a, b) => (a[3] === "찾음" ? 1 : 0) - (b[3] === "찾음" ? 1 : 0) || a[0]!.localeCompare(b[0]!)) }],
   };
   return rows.length ? { id, title, status: "unknown", detail: detail + " 나머지는 이름으로 정하지 않고 확인 필요로 둡니다.", rows, evidence } : { id, title, status: "ok", detail, evidence };
 }

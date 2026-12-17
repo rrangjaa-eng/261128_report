@@ -4,6 +4,7 @@
 import type { TradeReceivable } from "./receivables";
 import { evIso, type CheckResult } from "./checks";
 import { tradeKey } from "./keys";
+import { cnt } from "./money";
 
 export interface CollectionHabit {
   tradeCode: string; tradeName: string;
@@ -34,13 +35,13 @@ export function collectionHabits(trades: TradeReceivable[], from: string, assume
   const all = total ? Math.round(habits.reduce((s, h) => s + h.avgDays * h.amount, 0) / total) : null;
   const check: CheckResult = {
     id: "collection-days", title: `입금까지 걸린 날 · 가정(매출일 + ${assumedDays}일)과 비교`,
-    ...(slow.length ? { brief: `${assumedDays}일보다 늦게 받는 거래처 ${slow.length}곳 · 전체 평균 ${all}일\n이 거래처 미수는 예상 입금일을 실제 평균으로 잡습니다.` } : {}),
+    ...(slow.length ? { brief: `${assumedDays}일보다 늦게 받는 거래처 ${cnt(slow.length)}곳 · 전체 평균 ${all}일\n이 거래처 미수는 예상 입금일을 실제 평균으로 잡습니다.` } : {}),
     status: !habits.length ? "unknown" : slow.length ? "unknown" : "ok",
     detail: !habits.length ? "올해 다 받은 매출이 없어 잴 수 없습니다."
-      : `올해 다 받은 매출 ${habits.reduce((s, h) => s + h.count, 0)}건, 평균 ${all}일.${slow.length ? ` ${slow.length}곳은 평균 ${assumedDays}일보다 늦게 받음: ${slow.slice(0, 3).map((h) => `${h.tradeName || h.tradeCode} ${h.avgDays}일`).join(", ")}${slow.length > 3 ? ` 외 ${slow.length - 3}곳` : ""}. 자금계획에 없는 이 거래처 미수는 예상 입금일을 이 실제 평균으로 잡습니다.` : ` 모든 거래처가 ${assumedDays}일 안에 받았습니다.`}`,
+      : `올해 다 받은 매출 ${cnt(habits.reduce((s, h) => s + h.count, 0))}건, 평균 ${all}일.${slow.length ? ` ${cnt(slow.length)}곳은 평균 ${assumedDays}일보다 늦게 받음: ${slow.slice(0, 3).map((h) => `${h.tradeName || h.tradeCode} ${h.avgDays}일`).join(", ")}${slow.length > 3 ? ` 외 ${cnt(slow.length - 3)}곳` : ""}. 자금계획에 없는 이 거래처 미수는 예상 입금일을 이 실제 평균으로 잡습니다.` : ` 모든 거래처가 ${assumedDays}일 안에 받았습니다.`}`,
     evidence: {
-      facts: [["견준 것", `거래처마다 다 받은 매출(먼저 난 매출부터 입금으로 지움)의 매출일 → 입금일, 금액으로 가중한 평균이 ${assumedDays}일을 넘는지`], ["센 기간(입금일)", `${evIso(from)}부터`], ["거래처", `${habits.length}곳`], ["전체 평균", all === null ? "모름" : `${all}일`], [`${assumedDays}일보다 늦은 거래처`, `${slow.length}곳`]],
-      tables: habits.length ? [{ title: `거래처 ${habits.length}곳`, heads: ["거래처코드", "거래처", "다 받은 건", "평균 걸린 날", "가장 늦은 날", "금액(원)"], rows: habits.map((h) => [h.tradeCode, h.tradeName, String(h.count), String(h.avgDays), String(h.maxDays), h.amount]) }] : [],
+      facts: [["견준 것", `거래처마다 다 받은 매출(먼저 난 매출부터 입금으로 지움)의 매출일 → 입금일, 금액으로 가중한 평균이 ${assumedDays}일을 넘는지`], ["센 기간(입금일)", `${evIso(from)}부터`], ["거래처", `${cnt(habits.length)}곳`], ["전체 평균", all === null ? "모름" : `${all}일`], [`${assumedDays}일보다 늦은 거래처`, `${cnt(slow.length)}곳`]],
+      tables: habits.length ? [{ title: `거래처 ${cnt(habits.length)}곳`, heads: ["거래처코드", "거래처", "다 받은 건", "평균 걸린 날", "가장 늦은 날", "금액(원)"], rows: habits.map((h) => [h.tradeCode, h.tradeName, String(h.count), String(h.avgDays), String(h.maxDays), h.amount]) }] : [],
     },
   };
   return { habits, check };

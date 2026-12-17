@@ -11,7 +11,7 @@ import { yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer, lastYearEnd, trailingYear } from "./statements";
 import { bookedTo } from "../calc/statement";
-import { taxAdjustments, estimateTax, annualFactor, depreciationInput, won, type TaxAnswers, type CarInfo } from "./corptax";
+import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
 import { taxBook } from "./taxview";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
@@ -267,8 +267,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 법인세 계산은 「중소기업 아님」이 확실할 때만 일반 기업으로 센다(판단 못 함은 중소기업으로).
   const sme = smeStatus(revenueYear, answers.independent).ok !== false;
   const revenueYearOf = { amount: revenueYear, detail: remain.noIntranet
-    ? `1~${stY.months}월 매출 ${won(stY.revenue)}(인트라넷 자료가 없어 남은 달 매출 예상 없음) = 연 ${won(Math.round(revenueYear))}(추정)`
-    : `1~${stY.months}월 매출 ${won(stY.revenue)} + 남은 달 예상 ${won(Math.round(remain.revenue))} = 연 ${won(Math.round(revenueYear))}(추정)` };
+    ? `1~${stY.months}월 매출 ${wonT(stY.revenue)}(인트라넷 자료가 없어 남은 달 매출 예상 없음) = 연 ${wonT(Math.round(revenueYear))}(추정)`
+    : `1~${stY.months}월 매출 ${wonT(stY.revenue)} + 남은 달 예상 ${wonT(Math.round(remain.revenue))} = 연 ${wonT(Math.round(revenueYear))}(추정)` };
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
   const A = answers as Record<string, unknown>;
   const prior = priorFrom(A);
@@ -355,7 +355,6 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const nowOps = estimateTax(ops(st), adjNow, oN);
 
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
-  const w = (n: number | null | undefined) => wonT(n);
   const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
   const cash = cashStatementOf(inp, yearBasis.date);   // 자금 현황의 현금 보유 개월 수와 같은 계산 결과를 함께 쓴다(cashshare.ts)
@@ -407,8 +406,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const foundedYear = answers.founded ? Number(String(answers.founded).slice(0, 4)) : null;
   const book = surplusBook({
     lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: Number.isFinite(foundedYear) ? foundedYear : null,
-    estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 추정은 ${w(estIncome)}` }
-      : { amount: estIncome, why: `${st.year}년 연말 추정: 세전이익 ${w(yearEnd.pretax)} − 법인세 ${w(yearEnd.afterCredits)} − 법인지방소득세 ${w(yearEnd.local)}` },
+    estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 추정은 ${wonT(estIncome)}` }
+      : { amount: estIncome, why: `${st.year}년 연말 추정: 세전이익 ${wonT(yearEnd.pretax)} − 법인세 ${wonT(yearEnd.afterCredits)} − 법인지방소득세 ${wonT(yearEnd.local)}` },
   });
   const netIncome = book.cur.netIncome ?? estIncome;
   // 위하고 결산 화면(확장 0.10.0)과 장부 대조. 받은 것이 없으면 빈 목록.
@@ -470,7 +469,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const schedule = extraTaxes.length ? [...extraTaxes, ...schedule0.filter((x) => !extraTaxes.some((d) => d.id === x.id))] : schedule0;
     const signals: Signal[] = [
       low ? { level: low.balance - (minCash ?? 0) < 0 ? "warn" : "ok", name: "예상 포함 여유 자금",
-        text: `6개월 자금 전망에서 예상 입출금까지 반영한 가장 낮은 잔액 ${w(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${w(minCash)} = ${w(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
+        text: `6개월 자금 전망에서 예상 입출금까지 반영한 가장 낮은 잔액 ${wonT(low.balance)}(${low.month})${minCash ? ` − 최소 보유현금 ${wonT(minCash)} = ${wonT(low.balance - minCash)}` : ""}${low.balance - (minCash ?? 0) < 0 ? " — 부족할 수 있음" : ""}` }
         : { level: "hold", name: "예상 포함 여유 자금", text: "보류: 자금 현황의 6개월 자금 전망이 계산되면 채워집니다." },
       ...flows,
       { level: "hold", name: "예산 대비 매출 · 내년 확정 예산", text: "보류: 회사 연간 예산을 확정하면 비교합니다(내년 예산 확정 기능을 만든 뒤)." },

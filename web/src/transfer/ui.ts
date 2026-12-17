@@ -20,10 +20,9 @@ import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplit
 import { textSheetXlsx } from "./xlsx";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { toIso } from "../calc/util";
-import { amt, wonT } from "../calc/money";
+import { amt, cnt, wonT } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number | null | undefined) => amt(n);
 const isoDay = toIso;
 
 /** 열린 입력 칸: 계좌 넣기(거래처코드) · 고치기(계좌 id) · 나누기(거래처코드). */
@@ -61,8 +60,8 @@ export function renderTransfer(s: TransferState): string {
   const total = on.reduce((a, p) => a + p.amount, 0);
   const list = s.picks.length
     ? `<table class="pay-list"><thead><tr><th class="chk"><span class="sr">체크</span></th><th>거래처 · 자금항목</th><th>거래처코드</th><th class="n">금액(원)</th></tr></thead><tbody>${s.picks.map((p) =>
-      `<tr><td class="chk"><input type="checkbox" data-pick="${esc(p.id)}"${s.unchecked.has(p.id) ? "" : " checked"} aria-label="${esc(p.tradeName)} 이체"></td><td>${esc(p.tradeName || "(거래처 없음)")}<span class="sub">${esc(p.itemName)}</span></td><td>${esc(p.tradeCode) || `<span class="warn">없음</span>`}</td><td class="n">${won(p.amount)}</td></tr>`).join("")}</tbody>
-      <tfoot><tr><td></td><th colspan="2">체크한 ${on.length}건</th><td class="n"><b>${won(total)}</b></td></tr></tfoot></table>`
+      `<tr><td class="chk"><input type="checkbox" data-pick="${esc(p.id)}"${s.unchecked.has(p.id) ? "" : " checked"} aria-label="${esc(p.tradeName)} 이체"></td><td>${esc(p.tradeName || "(거래처 없음)")}<span class="sub">${esc(p.itemName)}</span></td><td>${esc(p.tradeCode) || `<span class="warn">없음</span>`}</td><td class="n">${amt(p.amount)}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td></td><th colspan="2">체크한 ${cnt(on.length)}건</th><td class="n"><b>${amt(total)}</b></td></tr></tfoot></table>`
     : `<p class="meta">${isoDay(s.payDate)}에 나갈 자금계획 지급 행이 없습니다.${s.planAt ? "" : " 자금계획을 아직 수집하지 않았습니다."}</p>`;
 
   let result = "";
@@ -75,7 +74,7 @@ export function renderTransfer(s: TransferState): string {
 
   return `<section class="tool transfer">
   <h2 class="sr">대량이체 파일(신한)</h2>
-  ${s.unreadable ? `<p class="tool-warn">자금계획 ${s.unreadable}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
+  ${s.unreadable ? `<p class="tool-warn">자금계획 ${cnt(s.unreadable)}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
   ${s.done && s.accounts && !s.accError ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
   <div class="pay-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label><span class="count">${wonT(total)}</span></div>${list}</div>
   <div class="pay-col pay-right">${result}</div></div>
@@ -120,24 +119,24 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
     const last = !lines.some((x, i) => x.key === l.key && i > lines.indexOf(l));
     const first = !seen.has(l.key);
     seen.add(l.key);
-    const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${l.picks.length}건 합침</span>` : "";
+    const tag = l.part ? `<span class="sub">나눔 ${l.part[0]}/${l.part[1]}</span>` : l.picks.length > 1 ? `<span class="sub">${cnt(l.picks.length)}건 합침</span>` : "";
     const act = first ? `<button type="button" class="link-btn" data-act="split" data-key="${esc(l.key)}">${l.part ? "나누기 수정" : "나누기"}</button>` : "";
     const box = first ? `<input type="checkbox" data-use="${esc(l.key)}"${skip.has(l.key) ? "" : " checked"} aria-label="${esc(l.tradeName)} 이번 파일에 넣기">` : "";
-    return `<tr${skip.has(l.key) ? ` class="pay-off"` : ""}><td class="chk">${box}</td><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}${warnTag(l.accountId)}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${won(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
+    return `<tr${skip.has(l.key) ? ` class="pay-off"` : ""}><td class="chk">${box}</td><td>${esc(l.tradeName)}${tag}${first ? sentTag(l) : ""}${warnTag(l.accountId)}</td><td title="${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}">${accLabel({ bank: l.bankName, number: l.number, holder: l.holder })}</td><td class="n">${amt(l.amount)}</td><td class="act">${act}</td></tr>${last ? formRow(isOpen(l.key)) : ""}`;
   }).join("")}</tbody></table>` : `<p class="meta">반영할 행이 없습니다.</p>`;
 
   const no = blocked.length ? `<table class="pay-out pay-no"><thead><tr><th>거래처</th><th>이유</th><th class="n">금액(원)</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${blocked.map((b) => {
     const act = blockAction(b);
     const open = b.kind === "bad" ? s.open?.kind === "edit" && s.open.where === "result" && s.open.id === b.accountId : isOpen(b.key);
-    return `<tr><td>${esc(b.tradeName || "(거래처 없음)")}${b.tradeCode ? `<span class="sub">${esc(b.tradeCode)}</span>` : ""}</td><td>${esc(b.reason)}</td><td class="n">${won(b.amount)}</td><td class="act">${act}</td></tr>${formRow(!!b.key && open)}`;
+    return `<tr><td>${esc(b.tradeName || "(거래처 없음)")}${b.tradeCode ? `<span class="sub">${esc(b.tradeCode)}</span>` : ""}</td><td>${esc(b.reason)}</td><td class="n">${amt(b.amount)}</td><td class="act">${act}</td></tr>${formRow(!!b.key && open)}`;
   }).join("")}</tbody></table>` : `<p class="meta">못 반영한 건이 없습니다.</p>`;
 
   const accN = s.accounts ? new Set(live(s.accounts).map((a) => tradeKey(a.code))).size : 0;
   const bsum = blocked.reduce((a, b) => a + b.amount, 0);
   const sentKeys = [...new Set(lines.filter((l) => l.picks.some((p) => sent.has(p.sig))).map((l) => l.key))];
   const tb = (t: PayTab, label: string, cls = "") => `<button type="button" role="tab" data-pay-tab="${t}"${cls ? ` class="${cls}"` : ""} aria-pressed="${tab === t}" aria-selected="${tab === t}">${label}</button>`;
-  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일 반영 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}행 · ${wonT(useSum)}`)}${tb("no", `미반영 ${blocked.length}건${blocked.length ? ` · ${wonT(bsum)}` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
-  ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${sentKeys.length}행 제외</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${use.length}행)` : ""}</button></div>`;
+  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일 반영 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}행 · ${wonT(useSum)}`)}${tb("no", `미반영 ${cnt(blocked.length)}건${blocked.length ? ` · ${wonT(bsum)}` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${cnt(accN)}곳`)}
+  ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${cnt(sentKeys.length)}행 제외</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${cnt(use.length)}행)` : ""}</button></div>`;
   const body = tab === "put" ? put : tab === "no" ? no + (accN ? "" : renderSaved(s)) : renderSaved(s);
   return `<div class="pay-result">${tabs}${body}</div>`;
 }
@@ -210,7 +209,7 @@ function renderForm(s: TransferState): string {
 /** 나누기 한 줄: 계좌 고르기 + 금액 + 빼기. */
 export function splitRow(accs: SavedAccount[], id: string, amount: number): string {
   const opts = accs.map((a) => `<option value="${esc(a.id)}"${a.id === id ? " selected" : ""}>${esc(a.bank)} ${esc(maskNumber(a.number))}${a.holder ? ` · ${esc(a.holder)}` : ""}${a.main ? " (기본)" : ""}</option>`).join("");
-  return `<tr><td><label><span class="sr">계좌</span><select data-split-acc>${opts}</select></label></td><td class="n"><label><span class="sr">금액</span><input data-split inputmode="numeric" autocomplete="off" value="${amount ? won(amount) : ""}" placeholder="0"></label></td><td class="act"><button type="button" class="link-btn" data-act="delrow">빼기</button></td></tr>`;
+  return `<tr><td><label><span class="sr">계좌</span><select data-split-acc>${opts}</select></label></td><td class="n"><label><span class="sr">금액</span><input data-split inputmode="numeric" autocomplete="off" value="${amount ? amt(amount) : ""}" placeholder="0"></label></td><td class="act"><button type="button" class="link-btn" data-act="delrow">빼기</button></td></tr>`;
 }
 
 /** n번에 같은 금액: 원 단위로 나누고 남는 원은 첫 줄에. */
@@ -246,7 +245,7 @@ function renderSaved(s: TransferState): string {
   };
   const table = `<table><thead><tr><th>${ftSort("거래처코드", "code", 1)}</th><th>${ftSort("거래처", "name", 1)}</th><th>은행·계좌</th><th>예금주</th><th><span class="sr">할 일</span></th></tr></thead><tbody>${accs.map(row).join("")}</tbody></table>`;
   const codes = new Set(accs.map((a) => tradeKey(a.code))).size;
-  return `<div class="pay-saved"><div class="tool-row pay-saved-head"><span class="meta">${won(codes)}곳 · 계좌 ${won(accs.length)}개 · 계좌번호는 끝 4자리만</span>${importBtn}</div>
+  return `<div class="pay-saved"><div class="tool-row pay-saved-head"><span class="meta">${cnt(codes)}곳 · 계좌 ${cnt(accs.length)}개 · 계좌번호는 끝 4자리만</span>${importBtn}</div>
   ${ftWrap("pay-accounts", { find: "거래처코드·거래처·예금주", limit: 30, stack: true }, table)}
 </div>`;
 }
@@ -364,8 +363,8 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       try {
         const book = readAccountBook(decodeText(await f.arrayBuffer()));
         const r = importBook(s.accounts, book, nowIso());
-        if (!r.added) { s.done = `가져올 새 거래처가 없습니다(이미 저장된 ${r.skipped}곳 건너뜀${book.noCode ? `, 거래처코드 없는 ${book.noCode}줄 안 씀` : ""}).`; draw(); return; }
-        await commit(r.file, `예전 계좌 파일에서 ${r.added}곳을 가져왔습니다${r.skipped ? `(이미 있는 ${r.skipped}곳 건너뜀)` : ""}${book.noCode ? `. 거래처코드 없는 ${book.noCode}줄은 안 씀` : ""}.`);
+        if (!r.added) { s.done = `가져올 새 거래처가 없습니다(이미 저장된 ${cnt(r.skipped)}곳 건너뜀${book.noCode ? `, 거래처코드 없는 ${cnt(book.noCode)}줄 안 씀` : ""}).`; draw(); return; }
+        await commit(r.file, `예전 계좌 파일에서 ${cnt(r.added)}곳을 가져왔습니다${r.skipped ? `(이미 있는 ${cnt(r.skipped)}곳 건너뜀)` : ""}${book.noCode ? `. 거래처코드 없는 ${cnt(book.noCode)}줄은 안 씀` : ""}.`);
       } catch (err) { s.done = err instanceof AccountFileError ? err.message : `계좌 파일을 읽지 못했습니다(${(err as Error).message ?? err}).`; draw(); }
       return;
     } else return;
@@ -416,7 +415,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       }
       s.splits.set(o.key, use);
       await keepSplits();
-      s.open = null; s.formError = ""; s.done = `${use.length}행으로 나눴습니다. 이 지급일에는 파일을 만든 뒤에도 그대로 남습니다.`;
+      s.open = null; s.formError = ""; s.done = `${cnt(use.length)}행으로 나눴습니다. 이 지급일에는 파일을 만든 뒤에도 그대로 남습니다.`;
       draw();
     }
   });
@@ -484,7 +483,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     await addLog(d.backend, entry).catch(failed("이체 파일 기록을 저장하지 못했습니다"));
     s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다(「이미 만든 파일에 있음」 표시가 늦을 수 있음)")(e); return s.log; });
     d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
-    s.done = `${file} 내려받음 — ${lines.length}행 ${wonT(lines.reduce((x, l) => x + l.amount, 0))}`;
+    s.done = `${file} 내려받음 — ${cnt(lines.length)}행 ${wonT(lines.reduce((x, l) => x + l.amount, 0))}`;
     draw();
   }
 

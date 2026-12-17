@@ -2,6 +2,7 @@
 // 머리글 이름과 모양은 위하고 엑셀 저장 파일에 맞춘 것이다. 계산은 하지 않고 줄만 옮긴다.
 import type { Capture } from "../profile";
 import { scrubRow } from "./scrub";
+import { cnt } from "../calc/money";
 
 export type Grid = unknown[][];
 export type UploadKind = "upload_journal" | "upload_sales_purchase" | "upload_tax_invoice" | "upload_fundplan" | "upload_old_projects";
@@ -117,7 +118,7 @@ export function parseSheets(sheets: Grid[], fileName: string): Parsed {
     }
   }
   const want = Object.values(KINDS).map((k) => `${k.short}: ${k.need}`).join(" / ");
-  throw new UploadError(`${fileName}: 어떤 자료인지 알 수 없습니다. 위쪽 ${HEAD_ROWS}행 안에 이런 머리글이 있어야 합니다 — ${want}`);
+  throw new UploadError(`${fileName}: 어떤 자료인지 알 수 없습니다. 위쪽 ${cnt(HEAD_ROWS)}행 안에 이런 머리글이 있어야 합니다 — ${want}`);
 }
 
 /** 읽은 파일 하나를 그 자료의 한 칸(파일 이름)으로 더한다. 같은 이름은 바꾼다. */

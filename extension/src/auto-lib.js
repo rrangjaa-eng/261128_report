@@ -1,3 +1,4 @@
+import { cnt } from "../../web/src/calc/money.ts";
 // 「지금 모으기」에 쓰는 순수 함수(시험 가능).
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -105,14 +106,14 @@ export function hasYearSelect(selects) {
   return (selects || []).some((s) => s.name === "gyear" || (s.options || []).filter(isYear).length >= 2);
 }
 
-/** 인트라넷 목록 조각 열쇠 = 쪽 열쇠 + 그 목록의 해(gyear=YYYY, 0.11.27). 사이트는 열쇠의 해로 목록을 가른다(받은 시각으로 해를 짐작하지 않음 —
+/** 인트라넷 목록 조각 열쇠 = 쪽 열쇠 + 그 목록의 해(gyear=YYYY, 0.11.28). 사이트는 열쇠의 해로 목록을 가른다(받은 시각으로 해를 짐작하지 않음 —
  *  12/31 밤에 시작한 수집이 1/1 에 저장되어도 그 해 목록으로 읽힘). 올해·내년·작년 자리 모두 같다. 이미 붙은 gyear 는 바꾼다. */
 export function intranetPartKey(key, year) {
   const rest = String(key ?? "").split("&").filter((x) => x && !/^gyear=\d{4}$/.test(x));
   return [...rest, `gyear=${year}`].join("&");
 }
 
-/** 본인이 인트라넷 목록을 볼 때 저절로 저장할 열쇠(0.11.19, 0.11.27). 연도 칸에서 올해가 아닌 해를 골라 둔 화면은
+/** 본인이 인트라넷 목록을 볼 때 저절로 저장할 열쇠(0.11.19, 0.11.28). 연도 칸에서 올해가 아닌 해를 골라 둔 화면은
  *  주소가 올해 목록과 같아 올해 목록 자리를 덮어쓰게 되므로 저장하지 않는다(null, 다른 해 목록은 「지금 모으기」가 따로 받음).
  *  저장하는 목록은 그때의 올해(서울)를 열쇠에 붙인다. 목록이 아닌 자료는 열쇠 그대로. */
 export function passiveIntranetKey(m, now = new Date()) {
@@ -315,14 +316,14 @@ export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { �
 const badCardShape = (rows) => {
   if (!rows.length) return "카드 목록이 비었습니다";
   const bad = rows.filter((r) => !/^[1-6]$/.test(String(r.ty_jungstat ?? "")) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
-  return bad.length ? `전표상태·카드 거래처코드·날짜가 없는 줄이 ${bad.length}줄 있습니다(매입·카드사 목록이 아닐 수 있음)` : "";
+  return bad.length ? `전표상태·카드 거래처코드·날짜가 없는 줄이 ${cnt(bad.length)}줄 있습니다(매입·카드사 목록이 아닐 수 있음)` : "";
 };
 export function checkCardRows(rows) {
   const shape = badCardShape(rows);
   if (shape) return shape;
   // 줄마다 조회 조건 값(ty_trade)이 있다. 카드사 목록은 15(응답 주소 /saac0105/15/). 다른 값(2026-12-01·12-07 실제: 6, 국세청 자료로 보임)이면 받지 않는다.
   const other = rows.filter((r) => r.ty_trade !== undefined && String(r.ty_trade) !== CARD_SCREEN.trade);
-  if (other.length) return `카드사 목록이 아닙니다(조회 조건 값 ${String(other[0].ty_trade)}인 줄 ${other.length}줄). 받지 않고 이전 자료를 그대로 둡니다`;
+  if (other.length) return `카드사 목록이 아닙니다(조회 조건 값 ${String(other[0].ty_trade)}인 줄 ${cnt(other.length)}줄). 받지 않고 이전 자료를 그대로 둡니다`;
   return "";
 }
 
@@ -386,7 +387,7 @@ export function splitCardCaptures(caps, cut, year) {
 /** 못 받았을 때 알림에 붙이는 요약: 응답마다 조회 연도·조건 값·줄 수(금액·이름은 담지 않는다). */
 export const cardCapturesNote = (caps) => caps.map((m) => {
   const y = cardYearOf(m.key), t = [...new Set(m.rows.map((r) => String(r.ty_trade ?? "없음")))].join("·") || "없음";
-  return `${y ? y + "년" : "기간 모름"} 조건 값 ${t} ${m.rows.length.toLocaleString("ko-KR")}줄`;
+  return `${y ? y + "년" : "기간 모름"} 조건 값 ${t} ${cnt(m.rows.length)}줄`;
 }).join(" / ") || "없음";
 /** 조회 조건 목록에서 고를 값을 못 찾았을 때의 알림: 지금 값과 목록에 보인 항목 이름(조건 이름일 뿐 자료 값이 아니다). */
 export function pickFailNote(name, now, items) {
@@ -624,7 +625,7 @@ export function settleYears(results, old, keep) {
   let failed = 0;
   for (const r of results) {
     const k = `year=${r.year}`;
-    if (r.part) { parts[k] = r.part; bits.push(`${r.year}년 ${r.part.rows.length.toLocaleString("ko-KR")}줄`); continue; }
+    if (r.part) { parts[k] = r.part; bits.push(`${r.year}년 ${cnt(r.part.rows.length)}줄`); continue; }
     failed += 1;
     const prev = old?.[k];
     const kept = prev && keep(r.year, prev) ? keepPart(prev) : null;
