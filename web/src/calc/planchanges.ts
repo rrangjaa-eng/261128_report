@@ -11,7 +11,7 @@ import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 import { normDate, type JournalLine } from "./journal";
 import { inGroup } from "./accounts";
-import { ORIGIN_ACCOUNTS, tradeKey, voucherKey } from "./keys";
+import { ORIGIN_ACCOUNTS, planOriginKey, tradeKey, voucherKey } from "./keys";
 import { planMonthOf } from "./parts";
 import { withPlanDirection } from "./plandir";
 import { daysBetween, seoulYmd } from "./util";
@@ -22,15 +22,10 @@ export interface PlanLog { version: 1; from: string | null; at: string | null; l
 export interface NowLine { t: string; tn: string; f: string; io: string; d: string; a: number }
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-const ORIGIN = /-\s*(\d{10})\s*-\s*(\d{8})(\d{2})\s*-/;
 const amountOf = (v: unknown): number | null => { if (typeof v === "number") return Number.isFinite(v) ? v : null; const s = str(v).replace(/,/g, ""); return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
 
-/** 원전표 열쇠(server/planlog.mjs lineKey 와 같음). */
-export function planLineKey(r: RawRow): string | null {
-  const m = ORIGIN.exec(str(r.rmk_fplan));
-  if (!m || !tradeKey(r.cd_trade) || tradeKey(m[1]) !== tradeKey(r.cd_trade)) return null;
-  return `${tradeKey(r.cd_trade)}-${m[2]}${m[3]}`;
-}
+/** 원전표 열쇠(server/planlog.mjs lineKey 와 같음, 읽는 곳은 keys.ts planOriginKey 하나). */
+export const planLineKey = (r: RawRow): string | null => planOriginKey(r.rmk_fplan, r.cd_trade);
 function dueOf(r: RawRow, ym: string | undefined): string | null {
   const d = normDate(r.date);
   if (d || str(r.date)) return d;

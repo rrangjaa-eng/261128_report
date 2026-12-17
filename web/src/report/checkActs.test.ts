@@ -62,11 +62,14 @@ describe("점검 줄 확인함(사용자 2026-12-02 「점검을 했으면 처�
     expect(seenName("a:1", labels)).toBe("건 a:1");
     expect(seenName("notplan:pay:7", {})).toBe("자금계획에 없는 지급 요청 pay:7");
   });
-  it("이름을 바꾼 점검은 예전 이름·내용으로 확인함 열쇠를 만들어, 이미 확인한 표시가 그대로 남는다", () => {
+  it("이름을 바꾼 점검: 예전 이름·내용으로 저장된 확인함은 읽을 때(readFixes) 지금 열쇠·값으로 옮겨져 그대로 남는다(땜빵 조사 묶음 2)", () => {
     const c = { status: "unknown", title: "잇는 키 · 거래처별초기이월 거래처 행 → 거래처코드", detail: "cd_trade: 0/0 (—) · 받은 초기이월에 거래처 항목이 없음(계정 합계만)" } as Check;
     const r = checkLevelRow(c, {});
-    expect(r._seen).toBe("chk:잇는 키 · 거래처별초기이월 거래처 줄 → 거래처코드");
-    expect(r._sig).toBe("cd_trade: 0/0 (—) · 받은 초기이월에 거래처 칸이 없음(계정 합계만)");
+    expect(r._seen).toBe(`chk:${c.title}`);
+    expect(r._sig).toBe(c.detail);
+    const fx = readFixes({ seen: { "chk:잇는 키 · 거래처별초기이월 거래처 줄 → 거래처코드": { at: "t", sig: "cd_trade: 0/0 (—) · 받은 초기이월에 거래처 칸이 없음(계정 합계만)" } } });
+    expect(isSeen(fx, String(r._seen), String(r._sig))).toBe(true);
+    expect(Object.keys(fx.seen)).toEqual([`chk:${c.title}`]);
   });
   it("점검 전체 확인함: 「직접 정한 것」 이름은 화면 이름(label), 열쇠·값은 원래 이름·내용 그대로", () => {
     const labels: Record<string, string> = {};

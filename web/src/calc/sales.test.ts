@@ -30,9 +30,9 @@ describe("byTrade", () => {
     const r = byTrade(lines, "20261101", "20261130", "sales");
     expect(r.map((x) => [x.tradeName, x.amount])).toEqual([["가", 900], ["나", 500], ["다", 70], ["라", 30]]);
   });
-  it("매입은 비용 계정 차변−대변, 거래처 없으면 '거래처 없음'", () => {
+  it("매입은 비용 계정 차변−대변, 거래처 코드 없으면 '거래처 코드 없음'", () => {
     const r = byTrade(lines, "20261101", "20261130", "purchase");
-    expect(r.map((x) => [x.tradeName, x.amount])).toEqual([["마", 400], ["거래처 없음", 60]]);
+    expect(r.map((x) => [x.tradeName, x.amount])).toEqual([["마", 400], ["거래처 코드 없음", 60]]);
   });
 });
 
@@ -59,5 +59,12 @@ describe("teamSales: 팀 = 분개장 부서 코드 (점검 5: 팀 합 + 모름 =
   });
   it("모두 부서 코드가 있으면 ok", () => {
     expect(teamSales(ls.filter((l) => l.deptCode), "20261101", "20261130").check.status).toBe("ok");
+  });
+});
+
+describe("거래처 묶기는 코드로만(땜빵 조사 묶음 2)", () => {
+  it("코드 없는 줄은 이름이 달라도 「거래처 코드 없음」 한 줄로 묶는다(이름으로 거래처를 가르지 않음)", () => {
+    const ls = [L("20261103", "1", "40100", 0, 100, { tradeCode: "", tradeName: "가" }), L("20261104", "2", "40100", 0, 50, { tradeCode: "", tradeName: "나" })];
+    expect(byTrade(ls, "20261101", "20261130", "sales").map((r) => [r.tradeName, r.amount])).toEqual([["거래처 코드 없음", 150]]);
   });
 });

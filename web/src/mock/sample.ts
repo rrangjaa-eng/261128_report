@@ -73,9 +73,9 @@ const overdue = [
   { id: "r3", client: "바다건설", amount: 8_800_000, dueDate: "2026-11-20", daysLate: 10 },
 ];
 const invoicesDue = [
-  { id: "i1", date: "2026-12-01", client: "하늘전자", amount: 66_000_000 },
-  { id: "i2", date: "2026-12-05", client: "들녘식품", amount: 15_400_000 },
-  { id: "i3", date: "2026-12-15", client: "별빛자동차", amount: 110_000_000 },
+  { id: "i1", code: "S1", date: "2026-12-01", client: "하늘전자", amount: 66_000_000 },
+  { id: "i2", code: "S2", date: "2026-12-05", client: "들녘식품", amount: 15_400_000 },
+  { id: "i3", code: "S3", date: "2026-12-15", client: "별빛자동차", amount: 110_000_000 },
 ];
 const inItems = [
   { id: "a1", label: "별빛자동차 모터쇼 중도금", amount: 165_000_000 },

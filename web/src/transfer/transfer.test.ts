@@ -97,6 +97,20 @@ describe("금요일 출금 고르기", () => {
     expect(picks.map((p) => [p.tradeCode, p.amount])).toEqual([["101", 1000], ["101", 1000]]);
     expect(new Set(picks.map((p) => p.sig)).size).toBe(2);   // 똑같은 줄 둘도 따로 센다
   });
+  it("지급 표(sig)는 원전표 열쇠: 같은 날·같은 금액 두 건의 순서가 바뀌어도 각자 제 표를 가진다(땜빵 조사 묶음 2)", () => {
+    const r = (seq: string) => ({ da_fplan: "04", yn_inout: "지급", cd_fitem: "F1", cd_trade: "101", nm_trade: "가상무대", mn_fplan: "1,000", rmk_fplan: `매입 - 0000000101-202611${seq}-[지급예정일:2026.12.04]` });
+    const a = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [r("0101"), r("0201")] } }, "20261204").picks;
+    const b = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [r("0201"), r("0101")] } }, "20261204").picks;
+    expect(a.map((p) => p.sig).sort()).toEqual(["ref:0000000101-2026110101", "ref:0000000101-2026110201"]);
+    expect(new Set([...a, ...b].map((p) => p.sig)).size).toBe(2);
+  });
+  it("예전 꼴 표(날짜|거래처|금액|항목|순번)로 남은 이체 기록도 같은 지급으로 알아본다", () => {
+    const row = { da_fplan: "04", yn_inout: "지급", cd_fitem: "F1", cd_trade: "101", nm_trade: "가상무대", mn_fplan: "3,000", rmk_fplan: "매입 - 0000000101-2026110101-[지급예정일:2026.12.04]" };
+    const [p] = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [row] } }, "20261204").picks;
+    const lines = [{ bank: "088", bankName: "신한", number: "x", holder: "x", amount: 3000, tradeCode: "101", tradeName: "가상무대", picks: [p!], key: "101" }];
+    const log = [{ madeAt: "2026-11-27T01:00:00.000Z", payDate: "20261204", file: "a.xlsx", items: [{ sig: "20261204|101|3000|F1|1", tradeName: "가상무대", amount: 3000 }] }];
+    expect(repeats(log, lines, "2026-12-01T00:00:00.000Z")).toHaveLength(1);
+  });
   it("이번 금요일", () => {
     expect(comingFriday("20261130")).toBe("20261204");   // 월
     expect(comingFriday("20261204")).toBe("20261204");   // 금

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSample } from "../mock/sample";
-import { applyEdits, editStatus, readEdits, setRow, editId } from "./edits";
+import { applyEdits, editStatus, readEdits, setRow, editId, paygKey } from "./edits";
 import { projection, renderCeoWeek, renderCeoYear } from "./docs";
 import { editsList, editForm, formValues } from "./reportPage";
 import { planRef } from "../calc/cashflow";
@@ -16,8 +16,8 @@ function model() {
 
 describe("자금계획 원 전표 열쇠", () => {
   it("비고에서 거래처코드-전표번호를 뽑는다", () => {
-    expect(planRef("매입 - 0000000101-2026100603-[지급예정일:2026.12.04]-(세금계산서교부분)[인스토리]")).toBe("0000000101-2026100603");
-    expect(planRef("메모")).toBeNull();
+    expect(planRef("매입 - 0000000101-2026100603-[지급예정일:2026.12.04]-(세금계산서교부분)[인스토리]", "101")).toBe("0000000101-2026100603");
+    expect(planRef("메모", "101")).toBeNull();
   });
 });
 
@@ -241,13 +241,27 @@ describe("묶은 출금 줄의 이름·내용을 고친다", () => {
     const m = model();
     const base = m.payouts[0]!;
     m.payouts = [...m.payouts, ...[1, 2, 3].map((i) => ({ ...base, id: `w${i}`, client: `직원${i}`, amount: 100_000, request: null, checked: true, key: `plan:00000009${i}-2026120300`, item: "114", itemName: "복리후생비" }))];
-    expect(renderCeoWeek(m, { added: new Set() })).toContain(`class="payg-sum" data-edit="payg|114"`);
-    const e = setRow(m, {}, "payg", "114", { name: "12월 복지포인트", what: "직원 3명 복지포인트" }, now);
+    expect(renderCeoWeek(m, { added: new Set() })).toContain(`class="payg-sum" data-edit="payg|${paygKey(m, "114")}"`);
+    const e = setRow(m, {}, "payg", paygKey(m, "114"), { name: "12월 복지포인트", what: "직원 3명 복지포인트" }, now);
     const h = renderCeoWeek(applyEdits(m, e), { added: new Set() });
     expect(h).toContain("12월 복지포인트");
     expect(h).toContain("직원 3명 복지포인트");
     expect(h).not.toContain("복리후생비 3건");
     expect(Object.keys(readEdits(JSON.parse(JSON.stringify(e))))).toHaveLength(2);
+  });
+  it("묶음 열쇠는 자금항목 + 그 주 금요일: 다음 주 같은 항목 묶음에는 붙지 않는다(땜빵 조사 묶음 2)", () => {
+    const m = model();
+    const base = m.payouts[0]!;
+    m.payouts = [...m.payouts, ...[1, 2, 3].map((i) => ({ ...base, id: `w${i}`, client: `직원${i}`, amount: 100_000, request: null, checked: true, key: `plan:00000009${i}-2026120300`, item: "114", itemName: "복리후생비" }))];
+    const key = paygKey(m, "114");
+    expect(key).toBe(`114@${m.fourWeeks.payDate}`);
+    const e = setRow(m, {}, "payg", key, { name: "12월 복지포인트" }, now);
+    expect(renderCeoWeek(applyEdits(m, e), { added: new Set() })).toContain("12월 복지포인트");
+    const next = { ...m, fourWeeks: { ...m.fourWeeks, payDate: "2099-01-02" } };
+    const h = renderCeoWeek(applyEdits(next, e), { added: new Set() });
+    expect(h).not.toContain("12월 복지포인트");
+    expect(h).toContain("복리후생비 3건");
+    expect(editStatus(next, e).map((x) => x.state)).toEqual(["자료에 없음"]);
   });
 });
 

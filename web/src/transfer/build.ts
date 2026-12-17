@@ -15,8 +15,10 @@ export interface TransferPick {
   id: string;
   /** 금요일 출금 체크 열쇠(calc/fixes.ts planKey) — 본인 확인표와 같은 체크(payouts/checks.ts). */
   key: string;
-  /** 같은 지급인지 알아보는 표(예정일·거래처코드·금액·자금항목). 이체 기록에 남겨 두 번 보내는지 본다. */
+  /** 같은 지급인지 알아보는 표 = 자금계획 줄 열쇠(planKey: 원전표, 없으면 예정일·거래처코드·금액·자금항목, 같은 열쇠가 또 있으면 #2…). 이체 기록에 남겨 두 번 보내는지 본다. */
   sig: string;
+  /** 2026-12-17 전 꼴 표(예정일|거래처코드|금액|자금항목|순번). 그 전에 남은 이체 기록과 견줄 때만 쓴다(기록에 남기지 않음, 45일 뒤 2027-02-01부터 필요 없음). */
+  oldSig?: string;
   date: string; tradeCode: string; tradeName: string; itemName: string; amount: number;
 }
 
@@ -24,15 +26,17 @@ export interface TransferPick {
 /** 자금계획 상세 조각들 → payDate(YYYYMMDD) 에 나갈 지급 줄. 조각 열쇠의 date(YYYYMM…)를 계획월로 쓴다. */
 export function payoutsOn(parts: Record<string, { rows: RawRow[]; at?: string }>, payDate: string): { picks: TransferPick[]; unreadable: number } {
   const picks: TransferPick[] = [];
-  const seen = new Map<string, number>();
+  const seen = new Map<string, number>(), oldSeen = new Map<string, number>();
   // 같은 줄이 다른 조각에 또 있으면 한 번만(두 번 이체하지 않게, calc/parts.ts).
   const { items, unreadable } = planFromParts(Object.entries(parts).map(([key, p]) => ({ key, at: p.at ?? "", rows: p.rows })));
   for (const p of items) {
     if (p.direction !== "out" || p.date !== payDate) continue;
-    const base = [p.date, tradeKey(p.tradeCode), p.amount, p.itemCode].join("|");
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, key: planKey(p), sig: `${base}|${n}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
+    const key = planKey(p);
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    const old = [p.date, tradeKey(p.tradeCode), p.amount, p.itemCode].join("|"), m = (oldSeen.get(old) ?? 0) + 1;
+    oldSeen.set(old, m);
+    picks.push({ id: `${p.part}#${p.id.split("@")[0]}`, key, sig: n > 1 ? `${key}#${n}` : key, oldSig: `${old}|${m}`, date: p.date, tradeCode: p.tradeCode, tradeName: p.tradeName, itemName: p.itemName, amount: p.amount });
   }
   picks.sort((a, b) => a.tradeName.localeCompare(b.tradeName, "ko") || a.amount - b.amount);
   return { picks, unreadable };

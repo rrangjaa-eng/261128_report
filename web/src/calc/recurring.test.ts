@@ -57,10 +57,12 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     expect(q.events.some((e) => e.id === "rec:sga:819:R1:202611")).toBe(true);
     expect(q.events.some((e) => e.id === "rec:sga:819:R1:202612")).toBe(false);
   });
-  it("거래처코드 없는 돈(급여): 그달 자금계획에 원전표·거래처 없는 비슷한 금액 지급이 있으면 넣지 않고 확인 필요", () => {
-    const q = recurringOutflows(lines, [P("plan:1", "20261125", 950_000), P("plan:2", "20261224", 5_000_000)], "20261110", "20261231");
-    expect(q.skipped).toEqual([{ key: "sga:801", label: "급여", month: "202611", amount: 900_000, reason: "check", planIds: ["plan:1"] }]);
+  it("거래처코드 없는 돈(급여): 자금계획 줄과 금액으로 짝짓지 않는다 — 예상에 넣고, 거래처 없는 자금계획 줄은 따로 알린다(땜빵 조사 묶음 2)", () => {
+    const q = recurringOutflows(lines, [P("plan:1", "20261125", 950_000), P("plan:2", "20261224", 5_000_000), P("plan:3", "20261207", 480_000, "R1")], "20261110", "20261231");
+    expect(q.skipped.map((x) => x.reason)).toEqual(["inPlan"]);
+    expect(q.events.some((e) => e.id === "rec:sga:801:202611")).toBe(true);
     expect(q.events.some((e) => e.id === "rec:sga:801:202612")).toBe(true);
+    expect(q.unkeyedPlan).toEqual(["plan:1", "plan:2"]);
   });
   it("석 달 중 한 달이라도 없으면 매달 나가는 돈으로 보지 않음. 평균 10만 원 미만도 뺌", () => {
     const q = recurringOutflows(lines.filter((l) => !(l.voucher === "r" && l.date.startsWith("202609"))), [], "20261110", "20261231");

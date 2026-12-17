@@ -6,7 +6,7 @@ import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, Repo
 import { teamGross, teamGrossRate } from "./model";
 import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, topBottomProfit, withExpected, type Projection } from "./derive";
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, won } from "./format";
-import { editId, paygName, paygWhat, type EditKind } from "./edits";
+import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short, stackBar } from "./charts";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
@@ -266,10 +266,11 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
       if (done.has(p.item!)) continue;
       done.add(p.item!);
       const g = groups.get(p.item!)!;
-      const lab = m.groupLabels?.[p.item!] ?? {};
+      const gk = paygKey(m, p.item!);
+      const lab = m.groupLabels?.[gk] ?? {};
       const nm = lab.name ?? paygName(p.itemName || "같은 자금항목", g.length), wt = lab.what ?? paygWhat(g.length);
       const tag = g.some((x) => edTag(m, "pay", x.key, "project", "what", "amount")) ? `<sup class="ed no-print">고침</sup>` : "";
-      rows.push(`<tr class="payg-sum"${edRow("payg", p.item)}><td class="cl" title="${esc(nm)}"><span class="cl-t">${ref("pay-h", esc(nm))}</span>${edTag(m, "payg", p.item, "name")}</td><td class="pno-c"></td><td class="pj"></td><td>${esc(wt)}${edTag(m, "payg", p.item, "what")}${tag}</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
+      rows.push(`<tr class="payg-sum"${edRow("payg", gk)}><td class="cl" title="${esc(nm)}"><span class="cl-t">${ref("pay-h", esc(nm))}</span>${edTag(m, "payg", gk, "name")}</td><td class="pno-c"></td><td class="pj"></td><td>${esc(wt)}${edTag(m, "payg", gk, "what")}${tag}</td>${n((record(`payg-${p.item}`, sum(g)), ref("pay-h", eok(sum(g)))))}</tr>`);
       for (const x of g) rows.push(one(x, true));
       continue;
     }
