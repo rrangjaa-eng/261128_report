@@ -37,6 +37,8 @@ export function summaryWeek(m: ReportModel, st: ViewState) {
   };
 }
 
+/** 이번 금요일 예정 이체 중 장부에 아직 안 들어온 것. 금요일 출금 표(대표 주간·자금 현황)에 줄로만, 합계에는 안 넣는다. */
+export const fridayTransfers = (m: ReportModel) => m.plannedTransfers.filter((t) => t.state === "todo" && t.date === m.fourWeeks.payDate);
 const payRef = (m: ReportModel, id: string) => (m.unplannedRequests.some((q) => q.id === id) ? `req-${id}` : `pay-${id}`);
 export const teamName = (m: ReportModel, id: string) => m.teams.find((t) => t.id === id)?.name ?? "";
 export const pend = (complete: boolean) => (complete ? "" : ` ${PENDING}`);
@@ -279,7 +281,10 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   }
   // 합계를 표 맨 위(머리 바로 아래)에: 총 출금액이 먼저 보이고, 인쇄로 여러 쪽에 걸쳐도 첫 쪽 위에 있다(사용자 2026-12-02).
   const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`;
-  return grid(["거래처", "번호", "프로젝트", "내용", "금액|n"], [total, ...rows]);
+  // 그 금요일 예정 이체(장부에 아직 안 들어온 것): 표 맨 아래 줄로만, 합계·건수·잔액에는 넣지 않는다(사용자 카드 2026-12-17).
+  const tr = fridayTransfers(m).map((t) =>
+    `<tr class="pay-transfer"><td class="cl"><span class="cl-t">통장 간 이체</span></td><td class="pno-c"></td><td class="pj"></td><td class="wt" title="${esc(`${t.from} → ${t.to}`)}"><span class="wt-t">${esc(t.from)} → ${esc(t.to)}</span></td>${n(eok(t.amount))}</tr>`);
+  return grid(["거래처", "번호", "프로젝트", "내용", "금액|n"], [total, ...rows, ...tr]);
 }
 
 /** "2026-11" → "2026-11-30" */
@@ -365,14 +370,6 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
 // ───────── 대표 주간 ─────────
 // 대표의 질문: ①금요일에 얼마 나가나(결재) ②4주 동안 돈이 모자라지 않나 ③못 받은 돈은 ④이번 달 매출은(달 목표는 대표 보고에 넣지 않음, 사용자 2026-12-01)
 
-/** 통장 간 이체 한 줄(지난 7일 장부 실제, calc/transfers.ts): 방향별 건수와 금액. 합계·잔액에는 영향 없음. */
-const transferRow = (m: ReportModel): QRow => {
-  const t = m.bankTransfers, rs = t.routes;
-  return { q: `통장 간 이체(${md(t.from)}~${md(t.to)})`,
-    a: rs.length ? `<b>${rs.map((r) => `${esc(r.from)} → ${esc(r.to)} ${r.count}건`).join(", ")}</b>` : "없음.",
-    amt: rs.length ? rs.map((r) => figE(r.id, r.amount)).join(" / ") : eok(0) };
-};
-
 export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const pj = projection(m, st);
   const pays = payoutsOf(m, st).filter((p) => p.checked);
@@ -385,7 +382,6 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
     gist: qTable([
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${pays.length}건.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
-      transferRow(m),
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
       { q: "연체 매출채권", a: od.length ? `${od.length}건.${late30 ? ` ${late30}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },
