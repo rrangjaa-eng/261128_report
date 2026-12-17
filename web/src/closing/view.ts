@@ -129,12 +129,12 @@ function creditItem(r: CreditResult) {
 ${r.verdict === "조건 되면 가능" && r.howTo ? `<p class="howto">이렇게 하면 됩니다: ${esc(r.howTo)}</p>` : ""}
 <p class="meta">${r.amount !== null ? esc(r.amountNote) + " " : ""}${lawBtn(r.ref)}</p>${lineTableHtml(r.lines)}
 ${r.verdict === "해당 없음" ? "" : `<div class="use-row">${qField({ key: `cu_${r.id}`, label: "계산에", options: ["넣음", "안 넣음"], empty: `자동(${termShow(r.inCalc ? "넣음" : "안 넣음")})` })}
-${qField({ key: `ca_${r.id}`, label: "금액 수정(원, 비우면 계산값)", kind: "won" })}</div>`}</details></li>`;
+${qField({ key: `ca_${r.id}`, label: "금액 수정(원, 비우면 계산값)", kind: "int" })}</div>`}</details></li>`;
 }
 
 /** 모르는 조건 한 칸: 금액·명은 원 단위 숫자 키패드, 까닭과 걸린 후보는 칸 아래 한 줄. */
 const askField = (q: Pick<Question, "key" | "label" | "options" | "input"> & { why?: string; affects?: string[] }) =>
-  qField({ key: q.key, label: q.label, options: q.options, kind: q.input === "date" ? "date" : "won", hint: q.why ? `${q.why}${q.affects ? ` · 걸린 후보: ${q.affects.join(", ")}` : ""}` : undefined });
+  qField({ key: q.key, label: q.label, options: q.options, kind: q.input === "date" ? "date" : "int", hint: q.why ? `${q.why}${q.affects ? ` · 걸린 후보: ${q.affects.join(", ")}` : ""}` : undefined });
 
 function questionForm(qs: Question[], extra: string, answered: Pick<Question, "key" | "label" | "options" | "input">[]) {
   if (!qs.length && !extra && !answered.length) return "";
@@ -226,9 +226,9 @@ ${qField({ key: `sh_${i}_name`, label: "이름", value: r?.name })}
 ${qField({ key: `sh_${i}_share`, label: "지분율(%)", kind: "number", value: v(r?.share ?? null) })}
 ${qField({ key: `sh_${i}_minor`, label: "미성년", options: ["아니오", "예"], value: r?.minor })}
 ${qField({ key: `sh_${i}_wage`, label: "회사 급여(장부 급여 행의 사원)", options: wageOpts, value: wageOf(r?.wage ?? "") })}
-${qField({ key: `sh_${i}_wageAmt`, label: "직접 입력한 연 급여(원)", kind: "won", value: v(r?.wageAmt ?? null) })}
-${qField({ key: `sh_${i}_fin`, label: "다른 금융소득(원)", kind: "won", value: v(r?.fin ?? null) })}
-${qField({ key: `sh_${i}_other`, label: "기타 종합소득(원)", kind: "won", value: v(r?.other ?? null) })}
+${qField({ key: `sh_${i}_wageAmt`, label: "직접 입력한 연 급여(원)", kind: "int", value: v(r?.wageAmt ?? null) })}
+${qField({ key: `sh_${i}_fin`, label: "다른 금융소득(원)", kind: "int", value: v(r?.fin ?? null) })}
+${qField({ key: `sh_${i}_other`, label: "기타 종합소득(원)", kind: "int", value: v(r?.other ?? null) })}
 <button type="button" class="tool-btn" data-sh-del>이 주주 빼기</button></details></fieldset>`;
   const rows = m.shareholderForm.map((r, i) => row(i, r)).join("");
   return `<form class="closing-form shareholders" data-clear="sh_,shareholders"><h4>주주</h4>
@@ -307,7 +307,7 @@ export function renderClosing(m: ClosingModel, part: Part = "tax", payHtml = "",
       : `<div class="grp"><h4>${v} ${cnt(xs.length)}개</h4>${body}</div>`;
   }).join("");
   const taxQs = [
-    qField({ key: "carryLoss", label: "앞 해에서 넘어온 결손금(원, 없으면 0)", kind: "won", hint: "과세표준에서 제외합니다(법인세법 13조)." }),
+    qField({ key: "carryLoss", label: "앞 해에서 넘어온 결손금(원, 없으면 0)", kind: "int", hint: "과세표준에서 제외합니다(법인세법 13조)." }),
     st.officerLoan > 0 ? qField({ key: "officerLoan", label: "가지급금이 대표·임직원 대여금인가요?", options: ["예", "아니오"], hint: "그렇다면 인정이자를 이익에 더합니다." }) : "",
   ].join("");
   const warn = [

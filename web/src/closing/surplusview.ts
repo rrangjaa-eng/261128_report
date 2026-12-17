@@ -18,7 +18,7 @@ const tag = (t: string, cls = "is-in") => `<span class="tag ${cls}">${esc(t)}</s
 function questionsHtml() {
   const groups = [...new Set(DIV_QUESTIONS.map((q) => q.group))];
   const one = (q: (typeof DIV_QUESTIONS)[number]) =>
-    qField({ key: q.key, label: `${q.need ? "★ " : ""}${q.label}`, options: q.options, kind: q.kind === "date" ? "date" : "won", hint: q.hint, empty: q.need ? "선택하세요" : undefined });
+    qField({ key: q.key, label: `${q.need ? "★ " : ""}${q.label}`, options: q.options, kind: q.kind === "date" ? "date" : "int", hint: q.hint, empty: q.need ? "선택하세요" : undefined });
   return qForm("판단에 사용하는 값", groups.map((g) => `<fieldset><legend>${esc(g)}</legend>${DIV_QUESTIONS.filter((q) => q.group === g).map(one).join("")}</fieldset>`).join(""),
     "★는 꼭 반영할 값입니다. 비어 있으면 판단하지 않고 「보류」로 둡니다. 자본금·이익준비금·당기순이익·차입금 만기·최소 보유현금은 장부와 자금 화면 값을 그대로 쓰므로 묻지 않습니다.");
 }

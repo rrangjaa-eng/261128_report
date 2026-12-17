@@ -1,5 +1,5 @@
 // 결산·세금 화면의 입력 칸 그리기(한 곳). 칸은 모두 `<label class="q">` + data-q(또는 attr) 이고, closing/ui.ts 가 그 속성으로 읽어 저장한다.
-// 고르기의 저장 값은 키 그대로, 보이는 글자만 업무 용어(termShow). 숫자 키패드: number = 소수(율·명·달), won = 원 단위 금액.
+// 고르기의 저장 값은 키 그대로, 보이는 글자만 업무 용어(termShow). 숫자 키패드: number = 소수(율·%), int = 정수 숫자 키패드(원·명).
 import { termShow } from "../termShow";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -9,21 +9,21 @@ export interface QSpec {
   key: string;
   label: string;
   options?: readonly QOption[];
-  kind?: "text" | "number" | "won" | "date";
+  kind?: "text" | "number" | "int" | "date";
   hint?: string;
   /** 넣어 둔 값(고르기는 고른 값). */
   value?: string | null;
   /** 고르기 맨 앞 빈 값의 글자. null 이면 빈 값 없음. */
   empty?: string | null;
-  /** data-q 대신 쓸 속성 이름(값 없음, 예: data-law-by). */
-  attr?: string;
+  /** data-q 대신 쓸 속성 이름(값 없음, 예: data-law-by). 이때 key 는 쓰지 않는다. */
+  attr?: `data-${string}`;
   placeholder?: string;
 }
 
 const INPUT: Record<NonNullable<QSpec["kind"]>, string> = {
   text: ` type="text"`,
   number: ` type="number" inputmode="decimal"`,
-  won: ` type="number" inputmode="numeric"`,
+  int: ` type="number" inputmode="numeric"`,
   date: ` type="date"`,
 };
 
