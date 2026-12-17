@@ -39,7 +39,7 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     const d: WatchDetail = {
       cols: [{ label: "계정", unit: null }, { label: "올해", unit: "원" }, { label: "늘어난 비율", unit: "%" }],
       rows: [{ key: "831", cells: ["지급수수료", 1_000_000, 0.25], flag: "주의" }],
-      pickWhy: true,
+      pickWhy: { hint: "줄을 누르면 거래처·팀·프로젝트별로 왜 늘었는지 봅니다.", title: "왜 늘었나" },
       why: [{ by: "거래처", cols: [{ label: "거래처", unit: null }, { label: "올해", unit: "원" }], rows: [{ key: "t1", cells: ["가상거래처", 500_000], flag: null }] }],
       how: "작년 같은 기간과 견줌",
     };

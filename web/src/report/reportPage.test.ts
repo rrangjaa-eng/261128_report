@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { withHistory, weekSnap, monthSnap, forecastCheck, accuracyNote, reportBar, type History } from "./reportPage";
+import { withHistory, weekSnap, monthSnap, accuracyNote, reportBar, type History } from "./reportPage";
+import { MATURE_DAYS } from "../calc/fclog";
+import { isoAddDays } from "../calc/util";
 import { makeSample } from "../mock/sample";
 import { renderCeoWeek, renderCeoMonth, renderCeoYear, renderTeam } from "./docs";
 
@@ -43,19 +45,37 @@ describe("대표 보고: 지난달은 자료 계산값이 기본", () => {
   });
 });
 
-describe("대표 보고: 예상과 실제", () => {
-  it("오늘보다 앞선 가장 늦은 보고가 예상한 오늘 잔액과 실제 잔액을 견준다", () => {
-    const m = makeSample();
-    const st = { added: new Set<string>() };
-    const snap = weekSnap(m, st);
-    expect(snap.fc && Object.keys(snap.fc).length).toBeGreaterThan(0);
+describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
+  it("예상 기록이 없으면 인쇄 기록을 같은 채점 규칙(장부 7일 지난 날, 1주 전 예상)으로 견준다", () => {
+    const m0 = makeSample();
+    const on = isoAddDays(m0.asOf, -MATURE_DAYS);
+    const m = { ...m0, fourWeeks: { ...m0.fourWeeks, cashAt: { [on]: 500 } } };
+    const snap = weekSnap(m, { added: new Set<string>() });
     const h: History = { weeks: {
-      a: { ...snap, payDate: "a", asOf: "2000-01-01", fc: { [m.asOf]: 100 } },
-      b: { ...snap, payDate: "b", asOf: "2000-01-08", fc: { [m.asOf]: 200 } },
-      c: { ...snap, payDate: "c", asOf: m.asOf, fc: { [m.asOf]: 300 } },   // 오늘 것은 쓰지 않음
+      a: { ...snap, payDate: "a", asOf: isoAddDays(on, -7), fc: { [on]: 450 } },
+      b: { ...snap, payDate: "b", asOf: isoAddDays(m.asOf, -1), fc: { [m.asOf]: 999 } },   // 오늘 잔액 예상: 덜 들어온 날이라 채점 안 함
     }, months: {} };
-    expect(forecastCheck(m, h)).toEqual({ made: "2000-01-08", on: m.asOf, predicted: 200, actual: m.fourWeeks.opening });
-    expect(forecastCheck(m, { weeks: {}, months: {} })).toBeNull();
+    expect(withHistory(m, h).fcCheck).toEqual({ made: isoAddDays(on, -7), on, predicted: 450, actual: 500 });
+    expect(withHistory(m, { weeks: {}, months: {} }).fcCheck).toBeNull();
+    expect(accuracyNote(m, {}, h)).toContain("1주 전");   // 화면 정확도 표도 같은 기록
+  });
+  it("지난 지급 주를 다시 센 인쇄 기록은 예상으로 채점하지 않는다", () => {
+    const m0 = makeSample();
+    const on = isoAddDays(m0.asOf, -MATURE_DAYS);
+    const m = { ...m0, fourWeeks: { ...m0.fourWeeks, cashAt: { [on]: 500 } } };
+    const snap = weekSnap(m, { added: new Set<string>() });
+    const h: History = { weeks: { a: { ...snap, payDate: "a", asOf: isoAddDays(on, -7), fc: { [on]: 450 }, rebuilt: true } }, months: {} };
+    expect(withHistory(m, h).fcCheck).toBeNull();
+  });
+  it("같은 장부일이면 예상 기록이 인쇄 기록보다 먼저", () => {
+    const m0 = makeSample();
+    const on = isoAddDays(m0.asOf, -MATURE_DAYS);
+    const m = { ...m0, fourWeeks: { ...m0.fourWeeks, cashAt: { [on]: 500 } } };
+    const snap = weekSnap(m, { added: new Set<string>() });
+    const made = isoAddDays(on, -7);
+    const h: History = { weeks: { a: { ...snap, payDate: "a", asOf: made, fc: { [on]: 450 } } }, months: {} };
+    const log = { [made]: { asOf: made, at: "", opening: 0, fc: { [on]: 480 } } };
+    expect(withHistory(m, h, log).fcCheck?.predicted).toBe(480);
   });
 });
 

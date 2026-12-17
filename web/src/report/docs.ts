@@ -255,7 +255,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   // 지급요청서가 없고 같은 자금항목(위하고 자금항목 코드)인 줄이 3건 이상이면 한 줄로 묶는다(예: 직원별 10만 원 8줄). 내역은 본인 확인표.
   // 고치기 때는 묶음 줄 대신 건별 줄을 펼쳐 한 건씩 고친다(사용자 2026-12-03 「복리후생비 8건은 왜 수정이 안 되는데」). 인쇄·보기는 묶음 줄.
   const groups = payGroups(pays);
-  const grouped = (p: Payout) => !p.request && !!p.item && groups.has(p.item);
+  const grouped = (p: Payout) => !!p.item && !!groups.get(p.item)?.includes(p);
   const done = new Set<string>();
   const rows: string[] = [];
   /** 건별 한 줄. inGroup: 묶음 안 줄(고치기 때만 보임, 숫자는 묶음 줄이 이미 셈). */
