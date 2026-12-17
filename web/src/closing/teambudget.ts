@@ -9,7 +9,7 @@ import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
 import { wonT } from "../calc/money";
-import { staffPayOf, staffCount, hasNameless } from "./headcount";
+import { staffPayOf } from "./headcount";
 
 const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
 const W = (n: number | null | undefined) => wonT(n);
@@ -90,10 +90,9 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
 
   // 팀(부서 코드)별
   // 1명당 급여 = 마감 달 직원 인건비(STAFF_WAGE 802~805) ÷ 그 달 직원 수 — 직원 수 세기 한 곳(headcount.ts).
-  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, STAFF_WAGE, `${lastYm}01`, `${lastYm}31`);
-  const lastHeads = staffCount(sp, lastYm);
-  const lastWage = [...(sp.byMonth.get(lastYm)?.values() ?? [])].reduce((n, e) => n + [...e.values()].reduce((a, v) => a + Math.max(0, v), 0), 0);
-  const perHead = lastHeads && !hasNameless(sp, lastYm) ? lastWage / lastHeads : null;
+  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, STAFF_WAGE, `${lastYm}01`, to);
+  const lastHeads = sp.count(lastYm), lastWage = sp.wage(lastYm);
+  const perHead = lastHeads && !sp.nameless(lastYm) ? lastWage / lastHeads : null;
   const teams: TeamPlan[] = [];
   let noGrowth = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
   for (const d of tp.depts) {

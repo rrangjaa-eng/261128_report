@@ -7,7 +7,7 @@ import { plRows } from "./profit";
 import type { JournalLine } from "./journal";
 import { evIso, evWon, type CheckResult } from "./checks";
 import { wonT } from "./money";
-import { staffPayOf, staffCount, hasNameless } from "../closing/headcount";
+import { staffPayOf } from "../closing/headcount";
 
 const EPS = 1e-6;
 /** from~to(YYYYMMDD) 사이의 달 YYYYMM 목록. */
@@ -59,8 +59,8 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
   // 인원: 직원 수 세기 한 곳(closing/headcount.ts) — 부서마다 달마다 직원급여(802) 받은 사원 수의 평균.
   const months = monthsBetween(from, to), sp = staffPayOf(lines, ["staffPay"], from, to);
   const headsOf = (code: string): number | null => {
-    if (!months.length || months.some((ym) => hasNameless(sp, ym, code))) return null;
-    return months.reduce((n, ym) => n + staffCount(sp, ym, { dept: code }), 0) / months.length;
+    if (!months.length || months.some((ym) => sp.nameless(ym, code))) return null;
+    return months.reduce((n, ym) => n + sp.count(ym, { dept: code }), 0) / months.length;
   };
   const depts = [...by.values()].map((d) => ({ ...d, heads: headsOf(d.code), profit: d.revenue - d.cost - d.sga + 0 }))
     // 매출 있는 팀 먼저(매출 큰 순), 그다음 비용만 있는 부서, 부서 없음은 맨 끝

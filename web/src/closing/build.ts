@@ -33,7 +33,7 @@ import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
 import { loanBooks } from "../calc/loans";
 import { bookOpeningByTrade } from "../calc/openingtrade";
-import { headcountOf, staffPayOf, staffCount } from "./headcount";
+import { headcountOf, staffPayOf } from "./headcount";
 import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
 import { byTrade } from "../calc/sales";
@@ -382,7 +382,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 신용평가 상시 직원 수: 직원급여(802)만, 직원 수 세기 한 곳(headcount.ts). 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
   const staffPay = staffPayOf(lines, ["staffPay"], `${st.year}0101`, st.to);
   const revTop = revBy.filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
-  const staffMonth = [...staffPay.byMonth.keys()].sort().pop();
+  const staffMonth = staffPay.lastMonth();
   const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
   const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);
   const credit = creditPreview(st, {
@@ -393,7 +393,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
     loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.asOf, st.year),   // 잔액은 센 마지막 날, 만기 지남은 오늘 기준
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
-    staff: staffMonth ? { n: staffCount(staffPay, staffMonth), month: staffMonth } : null,
+    staff: staffMonth ? { n: staffPay.count(staffMonth), month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),
     lastYear: { agency: crS("lastAgency"), date: crS("lastDate"), year: crN("lastYear"), grade: crS("lastGrade"), cr: crS("lastCR"), note: crS("lastNote"),
       debt: crN("lastDebt"), equity: crN("lastEquity"), borrow: crN("lastBorrow"), current: crN("lastCurrent"), opm: crN("lastOpm"), icr: crN("lastIcr"), revenue: crN("lastRevenue") },

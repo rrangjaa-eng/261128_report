@@ -64,6 +64,10 @@ describe("내년 예산 — 팀별", () => {
     expect(noCode.perHead).toBeNull();
     expect(noCode.missing.join()).toContain("늘릴 인원 2명의 급여를 넣지 못했습니다");
   });
+  it("1명당 급여는 기준일까지 장부만(1월 중순 기준일이면 그 뒤 급여 줄은 안 셈, 리뷰 지적 2027)", () => {
+    const ls = [L("20270105", "80200", 300, 0, "09", { empCode: "0001" }), L("20270125", "80200", 500, 0, "09", { empCode: "0002" })];
+    expect(budgetPlan({ lines: ls, baseYear: 2027, basis: "20270110", answers: { bg_h_01: 1 } }).perHead).toBe(300);
+  });
 });
 
 describe("예산 확정과 실적 비교", () => {
