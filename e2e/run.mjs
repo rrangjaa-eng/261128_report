@@ -119,6 +119,23 @@ async function withExtension(vp) {
     const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report-list"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
     if (!/^#report\//.test(b.hash) || !b.back.includes("현황") || !b.above) problems.push(`현황에서 온 보고서 돌아가기 줄 ${JSON.stringify(b)}`);
   });
+  // 디자인 개선 6단계(2026-12-17): 휴대폰 현황은 요약(대표 보고·법인세·자금)이 확인할 것 목록보다 위, 넓은 화면은 목록 왼쪽·요약 오른쪽.
+  await step(`현황 · ${vp.name} · 요약과 확인할 것 자리`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(400);
+    const r = await page.evaluate(() => { const a = document.querySelector("#summary")?.getBoundingClientRect(), b = document.querySelector(".home-main")?.getBoundingClientRect(); return a && b ? { at: Math.round(a.top), al: Math.round(a.left), bt: Math.round(b.top), bl: Math.round(b.left) } : null; });
+    if (!r) problems.push("요약·목록 없음");
+    else if (vp.name === "phone" ? !(r.at < r.bt) : !(r.al > r.bl)) problems.push(`자리 ${JSON.stringify(r)}`);
+  });
+  // 법인세 예상 표 줄을 고르면 오른쪽(휴대폰은 아래) 「선택한 항목」에 그 줄 풀이 하나만(코덱스 04). 처음엔 추가 납부세액.
+  await step(`결산 · ${vp.name} · 법인세 예상 줄 고르면 풀이`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#closing/tax"; }); await page.waitForTimeout(500);
+    const st = () => page.evaluate(() => ({ sel: [...document.querySelectorAll(".est-cols tr.is-sel")].map((x) => x.dataset.step), shown: [...document.querySelectorAll(".est-cols .est-help")].filter((x) => !x.hidden).map((x) => x.dataset.step) }));
+    const a = await st();
+    if (a.sel.join() !== "payable" || a.shown.join() !== "payable") problems.push(`처음 ${JSON.stringify(a)}`);
+    await page.locator('.est-cols tr[data-step="pretax"]').click(); await page.waitForTimeout(200);
+    const b = await st();
+    if (b.sel.join() !== "pretax" || b.shown.join() !== "pretax") problems.push(`세전이익 고른 뒤 ${JSON.stringify(b)}`);
+  });
   if (vp.name === "phone") await step(`휴대폰 · 작은 탭을 바꾸면 쪽 맨 위로`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo(0, 400)); await page.waitForTimeout(100);

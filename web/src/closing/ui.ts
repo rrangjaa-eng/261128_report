@@ -354,6 +354,18 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       note(notes.join(" "));
     } catch { note("파일을 읽거나 저장하지 못했습니다."); }
   });
+  /** 법인세 예상 표에서 줄 하나 고르기: 고른 줄 표시(.is-sel)와 오른쪽 풀이 하나만 보이기. 좁은 화면은 풀이가 표 아래라 그쪽으로 옮겨 보여 준다. */
+  const pickStep = (tr: HTMLElement) => {
+    const box = tr.closest<HTMLElement>(".est-cols")!, k = tr.dataset.step!;
+    box.querySelectorAll<HTMLElement>("tr.pick[data-step]").forEach((x) => x.classList.toggle("is-sel", x === tr));
+    box.querySelectorAll<HTMLElement>(".est-help[data-step]").forEach((x) => { x.hidden = x.dataset.step !== k; });
+    const shown = box.querySelector<HTMLElement>(`.est-help[data-step="${CSS.escape(k)}"]`);
+    if (shown && shown.getBoundingClientRect().top > innerHeight) shown.scrollIntoView({ block: "nearest" });
+  };
+  el.addEventListener("keydown", (ev) => {
+    const k = ev as KeyboardEvent, tr = (k.target as HTMLElement).closest?.<HTMLElement>(".est-cols tr.pick[data-step]");
+    if (tr && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); pickStep(tr); }
+  });
   el.addEventListener("click", async (ev) => {
     const t = ev.target as HTMLElement;
     // 주주 줄 더하기·빼기(저장은 「저장하고 다시 계산」에서).
@@ -367,6 +379,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
+    // 법인세 예상 표 줄: 고르면 오른쪽 「선택한 항목」에 그 줄 풀이(코덱스 04).
+    const pk = t.closest<HTMLElement>(".est-cols tr.pick[data-step]");
+    if (pk) { pickStep(pk); return; }
     // 회계·세법 나란히 항목 줄: 누르면 아래에 풀이·근거 줄을 연다.
     const tb = t.closest<HTMLButtonElement>("button.tb-open");
     if (tb) {
