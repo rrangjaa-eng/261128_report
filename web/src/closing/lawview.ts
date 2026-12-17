@@ -134,7 +134,7 @@ export function readRuleInput(form: ParentNode, key: RuleKey): string | null {
   const v = (i: HTMLInputElement | null) => (i?.value ?? "").trim();
   const kind = box.dataset.kind;
   if (kind === "원") return `${v(box.querySelector("input[data-n]"))}원`;   // 저장 글 꼴(금액 꼴 아님)
-  if (kind === "비율") return `${v(box.querySelector("input[data-n]"))}%`;
+  if (kind === "비율") return `${v(box.querySelector("input[data-n]"))}%`;   // 저장 글 꼴(금액 꼴 아님)
   return Array.from(box.querySelectorAll<HTMLTableRowElement>("tbody tr")).map((tr) =>
     `${tr.hasAttribute("data-br-last") ? "그 위" : `${v(tr.querySelector("input[data-hi]"))}원까지`} ${v(tr.querySelector("input[data-rate]"))}%`).join(" / ");   // 저장 글 꼴(금액 꼴 아님)
 }

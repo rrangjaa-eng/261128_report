@@ -8,9 +8,8 @@ import { plRows } from "../calc/profit";
 import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
-import { cnt, wonT } from "../calc/money";
+import { cnt, pctT, wonT } from "../calc/money";
 
-const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
 
 export interface TeamPlan {
   code: string; name: string;
@@ -114,8 +113,8 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${cnt(noGrowth)}곳은 0%(올해와 같음)로 셌습니다.`);
   basis.push("팀 매출 예산 = 올해 매출(1년으로 늘림) × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 사용합니다.");
   basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 반영한 팀 목표 수익률이 있으면 그 값, 없으면 올해 실적률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");
-  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806, 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외) ${wonT(salary)}을 연환산해 × (1 + 급여 인상률 ${pctText(raise)}), 12개월에 똑같이 나눔.`);
-  basis.push(`기타 판관비 = 팀 총이익에 넣지 않은 나머지 판관비(매출 없는 부서의 프로젝트 코드 붙은 것 포함) ${wonT(other)}을 연환산해 × (1 + 물가 ${pctText(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
+  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806, 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외) ${wonT(salary)}을 연환산해 × (1 + 급여 인상률 ${pctT(raise)}), 12개월에 똑같이 나눔.`);
+  basis.push(`기타 판관비 = 팀 총이익에 넣지 않은 나머지 판관비(매출 없는 부서의 프로젝트 코드 붙은 것 포함) ${wonT(other)}을 연환산해 × (1 + 물가 ${pctT(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
   if (hiresAsked) {
     if (perHead !== null) basis.push(`늘릴 인원 ${cnt(hiresAsked)}명은 입사 달부터 1명당 한 달 ${wonT(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${wonT(lastWage)} ÷ ${cnt(lastEmp.size)}명 × (1 + 급여 인상률))을 더했습니다.`);
     else missing.push(`늘릴 인원 ${cnt(hiresAsked)}명의 급여를 넣지 못했습니다 — ${Y}년 ${closed}월 급여 전표에 사원 코드가 없어 1명당 급여를 알 수 없습니다.`);

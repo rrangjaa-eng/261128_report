@@ -8,7 +8,7 @@ import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import type { JournalLine } from "../calc/journal";
 import { inGroup } from "../calc/accounts";
-import { cnt, parseAmount, withUnit, wonT } from "../calc/money";
+import { cnt, parseAmount, pct, withUnit, wonT } from "../calc/money";
 import { tradeKey } from "../calc/keys";
 import { dueOn } from "../calc/bizday";
 
@@ -110,7 +110,7 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
   const two = payees.filter((p) => tot(p.code) > 0).sort((a, b) => tot(b.code) - tot(a.code));
   if (two.length === 2 && Math.abs(tot(two[1]!.code) / tot(two[0]!.code) - 0.1) <= 0.01) {
     split = { tax: two[0]!.code, local: two[1]!.code };
-    splitWhy = `반기 납부처 두 곳 중 「${two[1]!.name}」분의 원천징수액이 「${two[0]!.name}」분의 ${(tot(two[1]!.code) / tot(two[0]!.code) * 100).toFixed(1)}%입니다. 지방소득세는 소득세의 10%이므로 소득세 납부처는 「${two[0]!.name}」, 지방소득세 납부처는 「${two[1]!.name}」로 보았습니다(이름이 아니라 금액으로 나눔).`;
+    splitWhy = `반기 납부처 두 곳 중 「${two[1]!.name}」분의 원천징수액이 「${two[0]!.name}」분의 ${pct(tot(two[1]!.code) / tot(two[0]!.code), 1)}입니다. 지방소득세는 소득세의 10%이므로 소득세 납부처는 「${two[0]!.name}」, 지방소득세 납부처는 「${two[1]!.name}」로 보았습니다(이름이 아니라 금액으로 나눔).`;
   } else {
     splitWhy = two.length ? `반기 납부처 ${cnt(two.length)}곳의 금액 비율이 10%가 아니어서 소득세와 지방소득세를 나누지 못했습니다. 근로 소득세는 비워 둡니다.` : "반기에 한 번 내는 예수금 납부처가 장부에 없어 근로 소득세를 구하지 못했습니다.";
   }

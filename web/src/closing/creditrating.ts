@@ -6,7 +6,7 @@ import { isCode, type CodeSet } from "../calc/accounts";
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 import { toIso } from "../calc/util";
-import { cnt, eok, withUnit, wonT } from "../calc/money";
+import { cnt, eok, pctPt, withUnit, wonT } from "../calc/money";
 
 export type Level = "좋음" | "보통" | "주의" | "나쁨" | "모름";
 export type NonfinKey = "age" | "ceo" | "delinq" | "tax" | "suit" | "exp" | "conc" | "staff" | "cert" | "audit" | "site";
@@ -92,7 +92,6 @@ const num = (s: string | undefined) => {
   const t = (s ?? "").replace(/[,년점\s]/g, "");
   return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
 };
-const p1 = (v: number) => `${v.toFixed(1)}%`;
 
 function judge(key: FinKey, v: number): Level {
   const [, , , , dir, cuts] = FIN.find((f) => f[0] === key)!;
@@ -104,7 +103,7 @@ function judge(key: FinKey, v: number): Level {
 export function fmt(key: FinKey, v: number | null): string {
   if (v === null) return "모름";
   const unit = FIN.find((f) => f[0] === key)![6];
-  return unit === "원" ? wonT(v) : unit === "%" ? p1(v) : unit === "배" ? `${cnt(v, 1)}배` : unit === "회" ? `${cnt(v, 2)}회` : withUnit(Math.round(v), unit);
+  return unit === "원" ? wonT(v) : unit === "%" ? pctPt(v) : unit === "배" ? `${cnt(v, 1)}배` : unit === "회" ? `${cnt(v, 2)}회` : withUnit(Math.round(v), unit);
 }
 function thresholdText(key: FinKey): string {
   const [, , , , dir, cuts, unit] = FIN.find((f) => f[0] === key)!;
@@ -196,7 +195,7 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
   const ex = num(a.exp);
   out.push({ key: "exp", value: ex === null ? "입력 필요" : `${ex}년`, src: "답", level: ex === null ? "모름" : years(ex) });
   const c = i.conc;
-  out.push(c ? { key: "conc", value: `${cnt(c.n)}곳 · 상위 1곳 ${c.top1.toFixed(1)}% · 상위 3곳 ${c.top3.toFixed(1)}%`, src: "장부", level: c.top1 < 20 ? "좋음" : c.top1 < 30 ? "보통" : c.top1 < 50 ? "주의" : "나쁨" }
+  out.push(c ? { key: "conc", value: `${cnt(c.n)}곳 · 상위 1곳 ${pctPt(c.top1, 1)} · 상위 3곳 ${pctPt(c.top3, 1)}`, src: "장부", level: c.top1 < 20 ? "좋음" : c.top1 < 30 ? "보통" : c.top1 < 50 ? "주의" : "나쁨" }
     : { key: "conc", value: "거래처 코드가 붙은 매출 없음", src: "장부", level: "모름" });
   const s = i.staff;
   out.push(s ? { key: "staff", value: `${cnt(s.n)}명(${s.month.slice(0, 4)}년 ${Number(s.month.slice(4, 6))}월 급여 기준)`, src: "장부", level: s.n >= 50 ? "좋음" : s.n >= 10 ? "보통" : s.n >= 5 ? "주의" : "나쁨" }
@@ -214,9 +213,9 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
 
 const PLAIN: Partial<Record<FinKey, (v: number) => string>> = {
   debt: (v) => `부채가 자기자본의 ${(v / 100).toFixed(1)}배`,
-  equity: (v) => `총자산 가운데 자기자본 ${v.toFixed(0)}%`,
-  borrow: (v) => `총자산 가운데 차입금 ${v.toFixed(0)}%`,
-  current: (v) => `1년 안에 상환할 부채 대비 1년 안에 현금화되는 자산 ${v.toFixed(0)}%`,
+  equity: (v) => `총자산 가운데 자기자본 ${pctPt(v, 0)}`,
+  borrow: (v) => `총자산 가운데 차입금 ${pctPt(v, 0)}`,
+  current: (v) => `1년 안에 상환할 부채 대비 1년 안에 현금화되는 자산 ${pctPt(v, 0)}`,
 };
 const say = (k: FinKey, v: number) => (PLAIN[k] ? `${fmt(k, v)}(${PLAIN[k]!(v)})` : fmt(k, v));
 
@@ -308,7 +307,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     const before = st.currentLiab > 0 ? (st.currentAssets / st.currentLiab) * 100 : null, after = raw.current.v;
     todos.push({ title: "1년 안 만기 차입금 정리",
       text: `결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${wonT(moved)}(${loans.filter((l) => Math.min(l.within, l.long) > 0).map((l) => `${l.name} ${wonT(Math.min(l.within, l.long))} · ${l.status}`).join(", ")})이 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨집니다. 연장·대환을 결산 전에 확정해 두면 유동비율 하락을 피할 수 있습니다.`,
-      effect: before !== null && after !== null ? `유동비율 ${p1(before)} → ${p1(after)}(옮기기 전 → 후)` : "" });
+      effect: before !== null && after !== null ? `유동비율 ${pctPt(before)} → ${pctPt(after)}(옮기기 전 → 후)` : "" });
   } else if (loans.some((l) => l.status === "만기 모름" && l.long > 0)) {
     const x = loans.filter((l) => l.status === "만기 모름" && l.long > 0).reduce((n, l) => n + l.long, 0);
     todos.push({ title: "차입금 만기일 확인", text: `만기일을 모르는 장기차입금 ${wonT(x)}이 있습니다. 만기일을 알아야 결산 때 유동부채로 옮겨지는지 계산할 수 있습니다. 대출 약정서의 만기일을 자금 현황의 차입금 표에 넣으세요.`, effect: "" });
@@ -318,15 +317,15 @@ export function creditPreview(st: Statements, input: CreditInput) {
   const suspense = balOf(st, "suspense");
   if (suspense > 0) todos.push({ title: "대표 가수금 정리",
     text: `장부에 남은 가수금 ${wonT(suspense)}은 부채로 잡혀 부채비율을 높입니다. 상환하거나 자본금으로 전환(출자전환)할지 세무사와 정하세요.`,
-    effect: st.equity > 0 ? `출자전환하면 부채비율 ${p1((st.totalLiab / st.equity) * 100)} → ${p1(((st.totalLiab - suspense) / (st.equity + suspense)) * 100)}` : "" });
+    effect: st.equity > 0 ? `출자전환하면 부채비율 ${pctPt((st.totalLiab / st.equity) * 100)} → ${pctPt(((st.totalLiab - suspense) / (st.equity + suspense)) * 100)}` : "" });
   const cr = raw.current.v, shortBorrow = balOf(st, "shortLoan"), clAdj = st.currentLiab + moved;
   if (cr !== null && cr < 120 && shortBorrow > 0) {
     if (cr >= 100) {
       const x = Math.ceil((1.2 * clAdj - st.currentAssets) / 0.2);
-      if (x <= shortBorrow && x <= st.currentAssets) todos.push({ title: "단기차입금 상환", text: `단기차입금 ${wonT(x)}을 결산 전에 상환하면 유동자산과 유동부채가 함께 줄어 유동비율이 올라갑니다(현금이 그만큼 있을 때).`, effect: `유동비율 ${p1(cr)} → 120.0%` });
+      if (x <= shortBorrow && x <= st.currentAssets) todos.push({ title: "단기차입금 상환", text: `단기차입금 ${wonT(x)}을 결산 전에 상환하면 유동자산과 유동부채가 함께 줄어 유동비율이 올라갑니다(현금이 그만큼 있을 때).`, effect: `유동비율 ${pctPt(cr)} → 120.0%` });
     } else {
       const x = Math.ceil(clAdj - st.currentAssets / 1.2);
-      if (x <= shortBorrow) todos.push({ title: "단기차입금을 장기로 대환", text: `단기차입금 ${wonT(x)}을 만기 1년 넘는 장기차입금으로 대환하면 유동부채가 줄어듭니다.`, effect: `유동비율 ${p1(cr)} → 120.0%` });
+      if (x <= shortBorrow) todos.push({ title: "단기차입금을 장기로 대환", text: `단기차입금 ${wonT(x)}을 만기 1년 넘는 장기차입금으로 대환하면 유동부채가 줄어듭니다.`, effect: `유동비율 ${pctPt(cr)} → 120.0%` });
     }
   }
   for (const [k, word] of [["delinq", "금융 연체"], ["tax", "세금·4대보험 체납"]] as const) if (input.nonfin[k]?.trim() === "있음") todos.push({ title: `${word} 해소`,
@@ -335,7 +334,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   if (debt !== null && debt > 200) {
     const need = Math.ceil(st.totalLiab / 2 - st.equity);
     todos.push({ title: "부채비율 낮추기",
-      text: `부채비율 ${p1(debt)}로 기준 200%를 넘습니다. 올해 이익을 배당하지 않고 유보하면 자본이 그만큼 늘어 비율이 낮아집니다. 결산 전에 상환할 수 있는 미지급금·차입금을 먼저 상환하면 부채와 자산이 함께 줄어 비율이 더 낮아집니다.`,
+      text: `부채비율 ${pctPt(debt)}로 기준 200%를 넘습니다. 올해 이익을 배당하지 않고 유보하면 자본이 그만큼 늘어 비율이 낮아집니다. 결산 전에 상환할 수 있는 미지급금·차입금을 먼저 상환하면 부채와 자산이 함께 줄어 비율이 더 낮아집니다.`,
       effect: need > 0 ? `200%까지 낮추려면 자본이 ${wonT(need)} 더 필요(증자·가수금 출자전환 등). 배당하면 그만큼 비율이 다시 올라감` : "" });
   }
   const miss = nonfin.filter((x) => x.level === "모름" && x.src === "답").map((x) => x.name);

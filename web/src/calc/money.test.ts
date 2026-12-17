@@ -135,3 +135,38 @@ describe("금액 꼴", () => {
     expect(eokExact(200_000_001)).toBe("200,000,001원");
   });
 });
+
+import { pct, pctPt, pctT, signedPct, signedPctPt } from "./money";
+describe("비율 꼴", () => {
+  it("pct: 비율(0.123) → 표·글 「12.3%」, 자릿수 고정, 음수 「−」, 빈 값", () => {
+    expect(pct(0.123)).toBe("12.3%");
+    expect(pct(0.5)).toBe("50.0%");
+    expect(pct(0.5, 0)).toBe("50%");
+    expect(pct(-0.0123)).toBe("−1.2%");
+    expect(pct(-0.0001)).toBe("0.0%");
+    expect(pct(null)).toBe("–");
+    expect(pct(undefined, 1, "—")).toBe("—");
+    expect(pct(12.345, 1)).toBe("1,234.5%");
+  });
+  it("pctT: 글 속 비율은 끝 0 없이(세율 등), 소수 자릿수까지만", () => {
+    expect(pctT(0.12)).toBe("12%");
+    expect(pctT(0.125)).toBe("12.5%");
+    expect(pctT(0.099, 4)).toBe("9.9%");
+    expect(pctT(0.0245, 4)).toBe("2.45%");
+    expect(pctT(null)).toBe("–");
+  });
+  it("pctPt: 이미 % 단위인 값(12.3)", () => {
+    expect(pctPt(12.34)).toBe("12.3%");
+    expect(pctPt(70, 0)).toBe("70%");
+    expect(pctPt(null)).toBe("–");
+  });
+  it("signedPct·signedPctPt: 「+1.2%」·「−1.2%」, 0 은 부호 없음", () => {
+    expect(signedPct(0.012)).toBe("+1.2%");
+    expect(signedPct(-0.012)).toBe("−1.2%");
+    expect(signedPct(0)).toBe("0.0%");
+    expect(signedPct(0.0001)).toBe("0.0%");
+    expect(signedPctPt(-3.25, 1)).toBe("−3.3%");
+    expect(signedPctPt(5, 0)).toBe("+5%");
+    expect(signedPctPt(null)).toBe("–");
+  });
+});

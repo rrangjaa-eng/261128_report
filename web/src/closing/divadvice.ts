@@ -5,7 +5,7 @@
 import type { JournalLine } from "../calc/journal";
 import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
-import { cnt, wonT } from "../calc/money";
+import { cnt, signedPct, wonT } from "../calc/money";
 
 export type Verdict = "배당" | "이월" | "보류";
 export type SignalLevel = "warn" | "info" | "ok" | "hold";
@@ -75,7 +75,7 @@ export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | nul
   if (now && before && before.rev > 0) {
     const ch = now.rev / before.rev - 1;
     out.push({ level: ch <= -0.3 ? "warn" : ch <= -0.1 ? "info" : "ok", name: "매출 흐름",
-      text: `최근 3달(${span}) 매출 ${wonT(now.rev)}, 그 앞 3달보다 ${ch >= 0 ? "+" : "−"}${Math.abs(Math.round(ch * 100))}%${ly && ly.rev > 0 ? `, 작년 같은 3달보다 ${now.rev >= ly.rev ? "+" : "−"}${Math.abs(Math.round((now.rev / ly.rev - 1) * 100))}%` : ""}` });
+      text: `최근 3달(${span}) 매출 ${wonT(now.rev)}, 그 앞 3달보다 ${signedPct(ch, 0)}${ly && ly.rev > 0 ? `, 작년 같은 3달보다 ${signedPct(now.rev / ly.rev - 1, 0)}` : ""}` });
     const g = now.rev - now.cost, gb = before.rev - before.cost;
     out.push({ level: g < 0 ? "warn" : gb > 0 && g < gb * 0.7 ? "info" : "ok", name: "매출 − 매출원가", text: `최근 3달 ${wonT(g)}(그 앞 3달 ${wonT(gb)})` });
   } else out.push({ level: "hold", name: "매출 흐름", text: "보류: 마감 월이 6개월이 안 되어 최근 3달과 그 앞 3달을 비교할 수 없습니다." });

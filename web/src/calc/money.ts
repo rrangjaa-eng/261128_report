@@ -100,3 +100,24 @@ export const cnt = (n: Amount, digits?: number, empty = "—"): string =>
 export const withUnit = (n: Amount, unit: string, empty = "—"): string => (!ok(n) ? empty : unit === "원" ? wonT(n) : `${cnt(n)}${unit}`);
 /** 정확해야 하는 경계 금액(세율 구간 등): 억 단위로 딱 떨어지면 「2억」, 아니면 원 단위까지 「200,000,001원」. */
 export const eokExact = (n: number): string => (n % 1e8 === 0 ? eok(n) : wonT(n));
+
+// ── 비율 꼴 하나(사용 편의성 3-라, 2026-12-17). 손으로 「…%」를 만들지 않는다(moneyFormat.standard.test 가 막음).
+//    값은 비율(0.123)로 받는다. 이미 % 단위인 값(12.3, 사용자가 넣은 목표 등)만 pctPt·signedPctPt.
+const fixP = (p: number, digits: number, trim: boolean): string => {
+  const t = Math.abs(p).toLocaleString("ko-KR", { minimumFractionDigits: trim ? 0 : digits, maximumFractionDigits: digits });
+  return (p < 0 && /[1-9]/.test(t) ? "−" : "") + t;
+};
+/** % 단위 값(12.3) → 「12.3%」. 자릿수 고정(표·보고). */
+export const pctPt = (p: Amount, digits = 1, empty = "–"): string => (ok(p) ? `${fixP(p, digits, false)}%` : empty);
+/** 비율(0.123) → 「12.3%」. 자릿수 고정(표·보고). */
+export const pct = (r: Amount, digits = 1, empty = "–"): string => (ok(r) ? pctPt(r * 100, digits) : empty);
+/** 글 속 비율: 끝 0 없이 「12%」·「9.9%」(세율 등은 pctT(r, 4)). */
+export const pctT = (r: Amount, digits = 1, empty = "–"): string => (ok(r) ? `${fixP(r * 100, digits, true)}%` : empty);
+/** 부호 붙은 % 단위 차이: 「+1.2%」·「−1.2%」, 반올림해 0 이면 부호 없음. */
+export const signedPctPt = (p: Amount, digits = 1, empty = "–"): string => {
+  if (!ok(p)) return empty;
+  const t = pctPt(p, digits);
+  return p > 0 && /[1-9]/.test(t) ? `+${t}` : t;
+};
+/** 부호 붙은 비율 차이(0.012 → 「+1.2%」). */
+export const signedPct = (r: Amount, digits = 1, empty = "–"): string => (ok(r) ? signedPctPt(r * 100, digits) : empty);

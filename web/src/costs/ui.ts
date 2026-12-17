@@ -13,10 +13,9 @@ import { costXlsx } from "./xlsx";
 import { nowBookDate } from "../report/fromCalcUtil";
 import { isProvisionalMonth } from "../calc/provisional";
 import { toIso } from "../calc/util";
-import { amt, cnt, wonT } from "../calc/money";
+import { amt, cnt, pct, wonT } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const pct = (v: number, t: number) => (t ? `${((v / t) * 100).toFixed(1)}%` : "–");
 const ymLabel = (ym: string) => `${ym.slice(0, 4)}-${ym.slice(4)}`;
 
 interface State { year: string; from: number; to: number; dept: string | null; q: string; subs: boolean; sort: string; dir: 1 | -1; ev: { code: string; ym: string | null; parent: boolean } | null; hideSalary: boolean }
@@ -51,10 +50,10 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
       if (!pHit && !subs.length) continue;
       found++; foundSum += pHit ? p.total : subs.reduce((a, x) => a + x.total, 0);
       const target = s.ev && s.ev.code === p.code && s.ev.parent;
-      body.push(`<tr class="${hasSubs(p) ? "cp" : "cs1"}${target ? " is-target" : ""}"><th scope="row">${esc(p.name)}<span class="code">${esc(p.code)}</span>${hasSubs(p) ? `<span class="subn"> 세부 ${p.subs.length}</span>` : ""}</th>${totalCell(p, true)}<td class="n">${pct(p.total, t.total)}</td>${cells(p, true)}</tr>`);
-      if (s.subs) for (const x of subs) body.push(`<tr class="csub${s.ev && s.ev.code === x.code && !s.ev.parent ? " is-target" : ""}"><th scope="row">${esc(x.name)}<span class="code">${esc(x.code)}</span></th>${totalCell(x, false)}<td class="n">${pct(x.total, t.total)}</td>${cells(x, false)}</tr>`);
+      body.push(`<tr class="${hasSubs(p) ? "cp" : "cs1"}${target ? " is-target" : ""}"><th scope="row">${esc(p.name)}<span class="code">${esc(p.code)}</span>${hasSubs(p) ? `<span class="subn"> 세부 ${p.subs.length}</span>` : ""}</th>${totalCell(p, true)}<td class="n">${pct(t.total ? p.total / t.total : null)}</td>${cells(p, true)}</tr>`);
+      if (s.subs) for (const x of subs) body.push(`<tr class="csub${s.ev && s.ev.code === x.code && !s.ev.parent ? " is-target" : ""}"><th scope="row">${esc(x.name)}<span class="code">${esc(x.code)}</span></th>${totalCell(x, false)}<td class="n">${pct(t.total ? x.total / t.total : null)}</td>${cells(x, false)}</tr>`);
     }
-    body.push(`<tr class="cgt"><th scope="row">${esc(g.label)} 합계</th><td class="n">${amt(g.total)}</td><td class="n">${pct(g.total, t.total)}</td>${g.months.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
+    body.push(`<tr class="cgt"><th scope="row">${esc(g.label)} 합계</th><td class="n">${amt(g.total)}</td><td class="n">${pct(t.total ? g.total / t.total : null)}</td>${g.months.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
   }
   // 비용 합계 줄은 표 아래(tfoot)에 둔다: 표를 쪽으로 넘겨도 늘 보인다.
   const totalRow = (`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${amt(t.total)}</td><td class="n">${t.total ? "100.0%" : "–"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
@@ -68,7 +67,7 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
   const evHtml = s.ev ? evidence(ctx.lines, t, s.ev) : "";
   return `<section class="cost block">
 <div class="block-head"><h2>계정과목별 비용표</h2><p class="meta">기간 ${esc(ymLabel(t.months[0]!))} ~ ${esc(ymLabel(t.months.at(-1)!))} · 부서 ${esc(deptLabel)} · 단위 원 · 분개장 차변 − 대변</p></div>
-<dl class="figs"><div class="fig"><dt>비용 합계</dt><dd>${amt(t.total)}</dd></div><div class="fig"><dt>행사비용(원가)</dt><dd>${amt(g0.total)} <small>${pct(g0.total, t.total)}</small></dd></div><div class="fig"><dt>경비(판관비·영업외)</dt><dd>${amt(g1.total)} <small>${pct(g1.total, t.total)}</small></dd></div></dl>
+<dl class="figs"><div class="fig"><dt>비용 합계</dt><dd>${amt(t.total)}</dd></div><div class="fig"><dt>행사비용(원가)</dt><dd>${amt(g0.total)} <small>${pct(t.total ? g0.total / t.total : null)}</small></dd></div><div class="fig"><dt>경비(판관비·영업외)</dt><dd>${amt(g1.total)} <small>${pct(t.total ? g1.total / t.total : null)}</small></dd></div></dl>
 ${trialLine}
 <div class="cost-bar no-print">
 <label>연도 <select data-k="year">${ctx.years.map((y) => `<option${y === t.year ? " selected" : ""}>${y}</option>`).join("")}</select></label>

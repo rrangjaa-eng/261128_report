@@ -7,7 +7,7 @@ import { normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
 import { addMonths, isoMonthEnd, toIso } from "./util";
-import { cnt, withUnit } from "./money";
+import { cnt, pctPt, withUnit } from "./money";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
 export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "기타 전표"];
@@ -128,7 +128,7 @@ const dateKo = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
 
 function sentence(label: string, e: MonthEst, asOf: string): string {
   const when = e.p90Date === null ? "" : e.p90Date <= asOf ? `보통 ${dateKo(e.p90Date)}쯤 90%가 들어오는데 그 시점은 이미 지났습니다.` : `보통 ${dateKo(e.p90Date)}쯤 90%가 들어옵니다.`;
-  const now = e.pctNow === null ? "" : `지금은 과거 같은 시점 기준 약 ${e.pctNow}% 들어온 상태입니다.`;
+  const now = e.pctNow === null ? "" : `지금은 과거 같은 시점 기준 약 ${pctPt(e.pctNow, 0)} 들어온 상태입니다.`;
   return `${mon(e.month)} ${label} 전표는 ${when}${when && now ? " " : ""}${now}`.trim();
 }
 
@@ -140,7 +140,7 @@ function summaryOf(kinds: KindLag[], prev: string, cur: string, asOf: string): s
 }
 
 export function renderEntryLag(r: EntryLagResult): string {
-  const pc = (e: MonthEst | null) => (e && e.pctNow !== null ? `${e.pctNow}%` : "–");
+  const pc = (e: MonthEst | null) => pctPt(e?.pctNow, 0);
   const dt = (e: MonthEst | null) => (e && e.p90Date ? md(e.p90Date) : "–");
   const days = (x: number | null) => withUnit(x === null ? null : Math.round(x * 10) / 10, "일", "–");
   const prevM = mon(monthOf(addMonths(r.asOf, -1))), curM = mon(monthOf(r.asOf));

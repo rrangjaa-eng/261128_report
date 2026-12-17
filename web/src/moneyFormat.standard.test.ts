@@ -11,7 +11,7 @@ const files = fs.readdirSync(root, { recursive: true }).map(String)
 const extRoot = new URL("../../extension/src/", import.meta.url);
 const extFiles = fs.readdirSync(extRoot, { recursive: true }).map(String).filter((f) => f.endsWith(".js") && !f.endsWith(".test.js"));
 // 금액을 숫자 글자로 바꾸는 줄: 「원」을 붙이거나, 반올림한 값을 쉼표 글자로 바꾸거나, 금액 꼴 이름의 함수를 만드는 줄.
-const FNS = "amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|eokAxis|eokExact|cnt|withUnit";
+const FNS = "amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|eokAxis|eokExact|cnt|withUnit|pct|pctT|pctPt|signedPct|signedPctPt";
 const BAD = [
   /\.toLocaleString\(/,   // 숫자 쉼표 꼴(금액 amt·건수 cnt)은 money.ts 한 곳. 날짜(new Date(…), 시간대 옵션)는 DATE 로 뺌
   /Intl\.NumberFormat/,
@@ -30,9 +30,11 @@ const BAD = [
   /\$\{(?!cnt\(|withUnit\()[^{}`]+\}\s?(\/\s?\$\{cnt\(|(건|개|행|명|곳|쪽|줄|회)(?![가-힣]))/,   // 「${a}/${cnt(b)}」·「${n} 건」 — 쌍과 띄운 단위도 cnt
   /=>\s*\(?\s*\w+\s*===?\s*null\s*\?[^:]*:\s*`\$\{\w+\}[가-힣]+`/,   // 「n === null ? "–" : `${n}일`」 — withUnit(n, "일", "–")
 ];
+// 비율 꼴은 pct·pctT·pctPt·signedPct·signedPctPt(3-라). CSS 너비(width:${x}%)와 저장 글(SAVE_FORM)은 뺀다.
+const PCT = [/(?<![\w-]:\s*)\$\{(?!(pct|pctT|pctPt|signedPct|signedPctPt)\()[^{}`]+\}%/, /\+\s*["'`]%["'`]/];
 // 함수 결과·값 뒤에 「원」 손으로 붙이기 — 글 속 금액은 wonT·eokT·signedWonT·figT. 사용자 입력을 저장 글로 되돌리는 줄만 SAVE_FORM 으로 뺀다.
 const WON = /\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s?원(?![가-힣])/;
-const SAVE_FORM = "(금액 꼴 아님)";   // 저장 규칙 글·입력 칸 옆 단위 글처럼 금액을 그리지 않는 줄. 이 표시는 「원」 붙이기 규칙만 뺀다
+const SAVE_FORM = "(금액 꼴 아님)";   // 저장 규칙 글·입력 칸 옆 단위 글처럼 금액·비율을 그리지 않는 줄. 이 표시는 「원」·「%」 붙이기 규칙만 뺀다
 const DATE = /new Date\([^)]*\)\.toLocaleString\("ko-KR"(,\s*\{[^}]*timeZone[^}]*\})?\)|\.toLocaleString\("ko-KR",\s*\{\s*timeZone/g;
 
 describe("금액 꼴 한 곳", () => {
@@ -42,12 +44,12 @@ describe("금액 꼴 한 곳", () => {
     const all = [...files.map((f) => new URL(f, root)), ...extFiles.map((f) => new URL(f, extRoot))];
     for (const u of all) fs.readFileSync(u, "utf8").split("\n").forEach((l, i) => {
       const f = u.pathname.split("/").slice(-3).join("/");
-      if (BAD.some((re) => re.test(l.replace(DATE, ""))) || (!l.includes(SAVE_FORM) && WON.test(l))) hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
+      if (BAD.some((re) => re.test(l.replace(DATE, ""))) || (!l.includes(SAVE_FORM) && (WON.test(l) || PCT.some((re) => re.test(l))))) hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
     });
     expect(hits).toEqual([]);
   });
   it("막는 꼴 견본: 옛 길이 다시 생기면 걸린다", () => {
-    const hit = (l: string) => BAD.some((re) => re.test(l.replace(DATE, ""))) || (!l.includes(SAVE_FORM) && WON.test(l));
+    const hit = (l: string) => BAD.some((re) => re.test(l.replace(DATE, ""))) || (!l.includes(SAVE_FORM) && (WON.test(l) || PCT.some((re) => re.test(l))));
     const bad = [
       "const won = (n: number) => wonT(n);",
       "const nK = (n: number) => `${cnt(n)}`;",
@@ -69,12 +71,18 @@ describe("금액 꼴 한 곳", () => {
       "`${reps.length}회`",
       "`${kOk}/${cnt(kAll)}`",
       "const days = (n: number | null) => (n === null ? \"–\" : `${n}일`);",
+      "`${(r * 100).toFixed(1)}%`",
+      "`${ratio(a, b)}%`",
+      "const pc = (r: number) => pct(r);",
+      "`${r >= g ? \"+\" : \"−\"}${pct(r - g)}`",
+      "x.toFixed(1) + \"%\"",
     ];
     const good = [
       "new Date(x).toLocaleString(\"ko-KR\")",
       "`${wonT(n)} 원가 ${amt(c)}`",
       "`합계 ${cnt(xs.length)}건 · ${withUnit(n, \"명\")}`",
-      "`${signedPctLike}%`",
+      "`${pct(r)} · ${signedPctPt(g, 0)}`",
+      "style=\"width:${w}%\"",
     ];
     expect(bad.filter((l) => !hit(l))).toEqual([]);
     expect(good.filter(hit)).toEqual([]);

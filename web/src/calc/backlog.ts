@@ -3,7 +3,7 @@
 // 입력은 ReportModel 이 이미 가진 값만 쓴다(projects·teams). 이름으로 잇지 않고 프로젝트 번호(코드)만 쓴다.
 import type { Project, ReportModel, Won } from "../report/model";
 import { esc } from "../report/format";
-import { amt, cnt } from "./money";
+import { amt, cnt, pctPt } from "./money";
 
 export interface BacklogRow {
   /** 프로젝트 번호(코드). */
@@ -71,7 +71,6 @@ export function backlog(m: Pick<ReportModel, "projects" | "teams">): Backlog {
 
 const whole = (p: Project) => p.actualRevenue + (p.prior?.revenue ?? 0);
 
-const pctText = (x: number) => `${x.toFixed(1)}%`;
 
 /** 표 HTML. 팀별 소계와 합계. 숫자 칸은 td.n, 계산 방법은 details.how. */
 export function renderBacklog(b: Backlog): string {
@@ -79,12 +78,12 @@ export function renderBacklog(b: Backlog): string {
   const body = b.teams.map((t) => {
     const rows = t.rows.map((r) =>
       `<tr><td class="c-code">${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.team)}</td>${n(r.quote)}${n(r.revenue)}`
-      + `<td class="n">${amt(r.remain)}${r.over > 0 ? `<span class="sub">견적 초과 ${amt(r.over)}</span>` : ""}</td><td class="n">${pctText(r.progress)}</td></tr>`).join("");
-    const sub = `<tr class="sum"><th colspan="3">${esc(t.team)} 소계 (${cnt(t.rows.length)}개)</th>${n(t.quote)}${n(t.revenue)}${n(t.remain)}<td class="n">${t.quote ? pctText((t.revenue / t.quote) * 100) : "–"}</td></tr>`;
+      + `<td class="n">${amt(r.remain)}${r.over > 0 ? `<span class="sub">견적 초과 ${amt(r.over)}</span>` : ""}</td><td class="n">${pctPt(r.progress)}</td></tr>`).join("");
+    const sub = `<tr class="sum"><th colspan="3">${esc(t.team)} 소계 (${cnt(t.rows.length)}개)</th>${n(t.quote)}${n(t.revenue)}${n(t.remain)}<td class="n">${t.quote ? pctPt((t.revenue / t.quote) * 100) : "–"}</td></tr>`;
     return rows + sub;
   }).join("");
   const T = b.total;
-  const foot = `<tr class="sum"><th colspan="3">합계 (${cnt(T.count)}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pctText((T.revenue / T.quote) * 100) : "–"}</td></tr>`;
+  const foot = `<tr class="sum"><th colspan="3">합계 (${cnt(T.count)}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pctPt((T.revenue / T.quote) * 100) : "–"}</td></tr>`;
   const note = `<p class="meta">완료된 프로젝트 ${cnt(b.doneCount)}개, 견적이 없는 프로젝트 ${cnt(b.noQuoteCount)}개는 제외했습니다.`
     + (b.overCount ? ` 장부 매출이 견적보다 큰 프로젝트 ${cnt(b.overCount)}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.` : "") + `</p>`;
   return `<h3>수주 잔고 (참고)</h3>`
