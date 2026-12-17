@@ -28,16 +28,15 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 /** 줄 전체(칸 이름순). 칸 순서가 달라도 같은 줄. */
 export const rowKey = (r: RawRow) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]]));
 
-/** 자금계획 상세 조각 열쇠의 계획월(YYYYMM). 없으면 undefined. */
-export const planMonthOf = (partKey: string) => {
-  const ym = (new URLSearchParams(partKey).get("date") ?? "").replace(/\D/g, "").slice(0, 6);
-  return /^\d{6}$/.test(ym) ? ym : undefined;
-};
+/** 자금계획 조각 열쇠의 계획월(YYYYMM, 없으면 undefined). 원천은 server/planrow.mjs(서버 자금계획 기록·확장과 같은 한 벌). */
+import { planMonthOf } from "../../../server/planrow.mjs";
+import { payReqKey } from "./payreq";
+export { planMonthOf };
 /** 자금계획 상세 줄: 줄에 날짜(date)가 없으면 일(da_fplan)만 있어 계획월이 있어야 같은 줄인지 안다. */
 export const planRowKey = (r: RawRow, part: string) => `${normDate(r.date) ? "" : `${planMonthOf(part) ?? part}|`}${rowKey(r)}`;
 /** 인트라넷 지급 요청: quo_num(요청 고유번호, payreq.ts). 목록 「번호」는 다시 매겨져 열쇠가 아니다.
  *  quo_num 이 없는 예전 줄만 목록 해+번호, 그것도 없으면 줄 전체. */
-export const paymentKey = (r: RawRow) => (str(r.quo_num) ? `q:${str(r.quo_num)}` : str(r.번호) ? `no:${str(r.목록연도)}-${str(r.번호)}` : rowKey(r));
+export const paymentKey = (r: RawRow) => { const k = payReqKey(r); return !k ? rowKey(r) : str(r.quo_num) ? k : `${str(r.목록연도)}|${k}`; };   // 요청 열쇠는 payreq.ts payReqKey 한 벌, 번호 열쇠는 해 목록마다 1번부터라 해를 붙여 겹친 줄만 지운다
 /** 인트라넷 프로젝트: pro_num(인트라넷 고유번호). 없으면 줄 전체. */
 export const projectKey = (r: RawRow) => (str(r.pro_num) ? `pro:${str(r.pro_num)}` : rowKey(r));
 

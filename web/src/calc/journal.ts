@@ -56,13 +56,9 @@ export function deptOf(v: unknown): { code: string | null; name: string } {
 }
 
 /** YYYYMMDD(구분자 - . / 허용, 숫자도 허용) → YYYYMMDD. 달력에 없는 날이면 null. */
-export function normDate(v: unknown): string | null {
-  const s = str(v).replace(/[-./]/g, "");
-  if (!/^\d{8}$/.test(s)) return null;
-  const y = +s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? s : null;
-}
+import { normDate } from "../../../server/ymd.mjs";
+/** 날짜 칸 읽기 원천은 server/ymd.mjs 한 곳(서버·확장도 같은 파일). */
+export { normDate, leadDate } from "../../../server/ymd.mjs";
 
 // 금액 표기("1,000"·1000)가 달라도 같은 줄로 보도록 읽히면 숫자로, 아니면 원문으로.
 const amtKey = (v: unknown) => { const n = parseAmount(v); return n === null ? `raw:${str(v)}` : String(n); };

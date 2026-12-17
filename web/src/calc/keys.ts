@@ -12,16 +12,14 @@
 // - 계정: cd_acctit(accounts.ts).
 import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
-import { normalizeJournal, normDate, projectCode } from "./journal";
+import { normalizeJournal, projectCode } from "./journal";
+import { planDirection, planOriginOf, tradeKey, type PlanOrigin } from "../../../server/planrow.mjs";
 import { cnt, parseAmount, parseLooseAmount, pctT, wonT } from "./money";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-/** 거래처코드 비교용: 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 숫자 아닌 코드는 앞뒤 공백만 뗀 그대로. 비었거나 0뿐이면 "" (코드 없음). */
-export function tradeKey(v: unknown): string {
-  const s = str(v);
-  return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s;
-}
+/** 거래처코드 비교용(원천 server/planrow.mjs, 서버 자금계획 기록과 같은 한 벌): 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 비었거나 0뿐이면 "" (코드 없음). */
+export { tradeKey, planOriginKey } from "../../../server/planrow.mjs";
 
 /** 거래처 코드가 있다 = 위하고 숫자 거래처 코드(0만은 아님). 회수 습관·회수 성적표·매출 쏠림이 이 한 기준으로 거래처를 센다. */
 export const hasTradeCode = (v: unknown): boolean => /^\d+$/.test(str(v)) && !!tradeKey(v);
@@ -35,39 +33,18 @@ export const cardCompanyOf = (tradeName: string): string | null => /^([^_\s]+)_\
 /** 거래처코드가 없는 줄을 묶는 이름. 이름 글자로 거래처를 가르지 않는다(매출·매입·미수·미지급 모두, 땜빵 조사 묶음 2). */
 export const NO_TRADE = "거래처 코드 없음";
 
-const ORIGIN = /-\s*(\d{10})\s*-\s*(\d{8})(\d{2})\s*-/;
-
-export type OriginResult =
-  | { ok: true; date: string; seq: string }
-  | { ok: false; reason: "비고 없음" | "원전표 모양 아님" | "비고 거래처코드가 줄과 다름" | "원전표 날짜를 읽을 수 없음" };
-
-/** 자금계획 비고 → 원전표. 비고 속 거래처코드가 그 줄 cd_trade 와 같을 때만 믿는다. 원전표를 읽는 곳은 여기 하나다(서버 planlog.mjs 는 TS 를 못 읽어 따로 두고 planlogParity.test 가 같은지 막음). */
-function originOf(rmk: unknown, cdTrade: unknown): { ok: true; code10: string; date: string; seq: string } | { ok: false; reason: Exclude<OriginResult, { ok: true }>["reason"] } {
-  const s = str(rmk);
-  if (!s) return { ok: false, reason: "비고 없음" };
-  const m = ORIGIN.exec(s);
-  if (!m) return { ok: false, reason: "원전표 모양 아님" };
-  if (tradeKey(m[1]) !== tradeKey(cdTrade) || !tradeKey(cdTrade)) return { ok: false, reason: "비고 거래처코드가 줄과 다름" };
-  const date = normDate(m[2]);
-  if (!date) return { ok: false, reason: "원전표 날짜를 읽을 수 없음" };
-  return { ok: true, code10: m[1]!, date, seq: m[3]! };
-}
+export type OriginResult = { ok: true; date: string; seq: string } | Extract<PlanOrigin, { ok: false }>;
 
 /** 자금계획 비고 → 원전표 일자·순번. */
 export function planOrigin(rmk: unknown, cdTrade: unknown): OriginResult {
-  const o = originOf(rmk, cdTrade);
+  const o = planOriginOf(rmk, cdTrade);
   return o.ok ? { ok: true, date: o.date, seq: o.seq } : o;
 }
 
-/** 원전표 열쇠, 서버 자금계획 기록(planlog.json) 꼴 "거래처코드(앞 0 뗌)-YYYYMMDDNN". 지난 기록과 견주는 열쇠라 꼴을 바꾸지 않는다. */
-export function planOriginKey(rmk: unknown, cdTrade: unknown): string | null {
-  const o = originOf(rmk, cdTrade);
-  return o.ok ? `${tradeKey(cdTrade)}-${o.date}${o.seq}` : null;
-}
 
 /** 원전표 열쇠, 사이트 저장값(확인함·짝·금요일 출금 체크·대표 보고 고친 값) 꼴 "거래처코드10자리-YYYYMMDDNN"(비고에 적힌 그대로). 저장된 값과 맞추는 열쇠라 꼴을 바꾸지 않는다. */
 export function planRefOf(rmk: unknown, cdTrade: unknown): string | null {
-  const o = originOf(rmk, cdTrade);
+  const o = planOriginOf(rmk, cdTrade);
   return o.ok ? `${o.code10}-${o.date}${o.seq}` : null;
 }
 
@@ -150,8 +127,7 @@ export function linkPlanToJournal(plan: PlanKeyRow[], lines: JournalLine[], prev
 
 /** 자금계획 원문 줄(위하고 키) → PlanKeyRow. 방향·금액을 못 읽으면 null. id 는 plan:줄번호(cashflow.ts parsePlan 과 같음). */
 export function planKeyRow(r: RawRow, i: number): PlanKeyRow | null {
-  const io = str(r.yn_inout);
-  const direction = io === "입금" ? "in" : io === "지급" || io === "출금" ? "out" : null;
+  const direction = planDirection(r.yn_inout);
   const amount = parseAmount(r.mn_fplan);
   if (!direction || amount === null) return null;
   return { id: `plan:${i}`, direction, amount, tradeCode: str(r.cd_trade), remark: str(r.rmk_fplan) };

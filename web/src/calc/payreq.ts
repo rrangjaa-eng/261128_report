@@ -4,12 +4,19 @@
 //   열쇠 = q<quo_num>. 여러 견적을 묶은 요청은 quo_num 이 「4836,4837」꼴이라 그대로 붙인다(그 글 전체가 하나의 고유번호).
 //   quo_num 이 없는 줄(확장 0.4.2 이전 자료·시험 자료)만 n<번호>.
 // 화면·저장에 쓰는 요청 id 는 pay:<열쇠>, 지급요청일 직접 입력(fixes.payDates)의 열쇠는 <열쇠>.
-import type { RawRow } from "./journal";
+import { leadDate, normDate, type RawRow } from "./journal";
 import type { CheckFixes } from "./fixes";
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
+/** 요청 열쇠 한 벌(화면·저장값·모을 때 겹친 줄 지우기 parts.ts paymentKey 모두): q<quo_num>, 없으면 n<번호>, 그것도 없으면 "". 저장된 값의 열쇠라 꼴을 바꾸지 않는다. */
 export const payReqKey = (r: RawRow): string => (str(r.quo_num) ? `q${str(r.quo_num)}` : str(r.번호) ? `n${str(r.번호)}` : "");
+/** 요청서에 적힌 지급일: 지급예정일, 없으면 지급요청일(YYYYMMDD). 비었거나 날짜로 못 읽으면 null. 지급 날을 읽는 곳은 여기 하나(중복 계산 묶음 7). */
+export const payDue = (r: RawRow | undefined): string | null => (r ? normDate(r.지급예정일) ?? normDate(r.지급요청일) : null);
+/** 지급 날 칸의 원문(못 읽을 때 화면·고칠 칸에 그대로 보임): 지급예정일, 없으면 지급요청일. */
+export const payDueText = (r: RawRow): string => str(r.지급예정일) || str(r.지급요청일);
+/** 요청서 등록일(인트라넷이 등록할 때 찍는 시각의 날짜, YYYYMMDD). 못 읽으면 null. */
+export const payReg = (r: RawRow | undefined): string | null => (r ? leadDate(r.등록일) : null);
 export const payIdOf = (r: RawRow) => `pay:${payReqKey(r)}`;
 /** 화면·문구에 쓰는 요청 이름: 목록 번호(#12, 다른 해 목록이면 #2027-3). 번호를 모르면 고유 키. 열쇠로 쓰지 않는다. */
 export const payLabel = (no: string | undefined, id: string): string => `#${no || id.replace(/^pay:/, "")}`;

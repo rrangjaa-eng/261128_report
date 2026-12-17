@@ -6,7 +6,8 @@
 //  - 인트라넷 지급요청: quo_num(요청 고유번호, paymentKey). 목록 번호는 다시 매겨져 쓰지 않는다.
 import type { Captures } from "./localstore";
 import type { RawRow } from "./calc/journal";
-import { normalizeJournal, normDate } from "./calc/journal";
+import { normalizeJournal } from "./calc/journal";
+import { payDue, payDueText } from "./calc/payreq";
 import { planFromParts } from "./calc/parts";
 import { paymentKey } from "./calc/parts";
 import { withPlanDirection } from "./calc/plandir";
@@ -160,7 +161,7 @@ function payDiff(b: Captures, a: Captures): PayDiff {
       added++;
       const amt = parseLooseAmount(r.금액) ?? 0;
       addedAmount += amt;
-      news.push({ date: normDate(r.지급요청일) ? ymd(normDate(r.지급요청일)!) : str(r.지급요청일), text: str(r.파트너) || str(r["파트너(페이먼트)"]), amount: amt });
+      news.push({ date: payDue(r) ? ymd(payDue(r)!) : payDueText(r), text: str(r.파트너) || str(r["파트너(페이먼트)"]), amount: amt });
     } else if (APPROVAL.some((f) => str(o[f]) !== str(r[f]))) statusChanged++;
   }
   news.sort((x, y) => y.amount - x.amount);

@@ -3,9 +3,8 @@
 import type { Captures } from "../localstore";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
-import { normDate } from "../calc/journal";
 import { parseLooseAmount, wonT } from "../calc/money";
-import { payIdOf } from "../calc/payreq";
+import { payDue, payIdOf } from "../calc/payreq";
 import type { FactsOf } from "./draft";
 import { checkVoucher, getLedger } from "./ledger";
 import { failed } from "../failNote";
@@ -25,7 +24,7 @@ export function factsFrom(all: Captures, fixes: CheckFixes | undefined): FactsOf
     if (kind !== "지급요청") return null;
     const r = by.get(id.trim()) ?? by.get(id.replace(/^(R-|pay:)/i, "").trim());
     if (!r) return null;
-    const due = normDate(str(r.지급예정일) || str(r.지급요청일)), amt = parseLooseAmount(r.금액);
+    const due = payDue(r), amt = parseLooseAmount(r.금액);
     if (!due && amt == null) return null;
     return `지급요청 ${str(r.번호)}번${due ? ` ${md(due)} 지급 예정` : ""}${amt != null ? ` ${wonT(amt)}` : ""}`;
   };
