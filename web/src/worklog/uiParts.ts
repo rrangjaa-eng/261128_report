@@ -178,7 +178,7 @@ const MISS_FIELD: [string, string][] = [
   ["남은 일을", "nextWhat"], ["다음 할 일 기한만", "nextWhat"], ["다음 조치 기한", "nextDue"],
   ["확인해 준 사람", "resultBy"], ["확인된 결과도", "result"], ["할 일을 끝내려면", "result"], ["일지를 완료하려면", "result"], ["결과 확인일", "resultDate"],
   ["받은 결정", "decWhat"], ["경영진 결정", "decBy"],
-  ["「기타」 효과", "impOther"], ["성과 유형", "impType"], ["금액은 0 이상", "impAmt"], ["금액은 어느 원자료", "impBasis"], ["금액이 결정인지", "impSt"], ["확정 금액은 근거 번호", "el"],
+  ["「기타」 효과", "impOther"], ["성과 유형", "impType"], ["금액은 0 이상", "impAmt"], ["금액은 어느 원자료", "impBasis"], ["금액이 결정인지", "impSt"], ["확정 금액은 근거 번호", "eu"],
   ["메일 근거", "mdate"], ["처리량", "qi"], ["대표께 알린 날", "toldOn"], ["대표가 묻거나", "askedOn"], ["다시 작업 원인", "redoCause"],
   ["날짜를", "date"], ["업무 분야", "area"], ["오늘 한 일", "text"], ["계기", "trigger"],
 ];

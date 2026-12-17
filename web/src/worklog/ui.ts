@@ -596,12 +596,14 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
     secTabs(box, "wl-form", [{ title: "1. 한 일", start: "fieldset.wl-sec:not(.wl-step)" }, { title: "2. 다음 할 일", start: ".wl-next" }, { title: "3. 결과 확인", start: ".wl-res" }], false);
     if (box.querySelector(".wl-res[data-must]")) stabReveal(box.querySelector(".wl-res")!);
   }
+  /** 창을 열 때 초점: 결과가 꼭 필요한 창(3탭부터 엶)은 결과, 아니면 무엇을 했나. */
+  const firstField = (R: ParentNode) => R.querySelector<HTMLInputElement>(`#wl-form [name=${R.querySelector("#wl-form .wl-res[data-must]") ? "result" : "text"}]`);
   // ───────── 일지 적기 서랍(어느 화면에서든, 지금 화면을 떠나지 않음) ─────────
   function renderDrawer() {
     if (!dr) return;
     dr.innerHTML = drOpen ? `<div class="wl wl-drawer">${drNote ? `<p class="tool-msg" role="status">${esc(drNote)}</p>` : ""}${writeForm()}</div>` : "";
     formTabs(dr);
-    if (drOpen) setTimeout(() => dr.querySelector<HTMLInputElement>(`#wl-form [name=${finishing && editing ? "result" : "text"}]`)?.focus(), 0);
+    if (drOpen) setTimeout(() => firstField(dr)?.focus(), 0);
   }
   function openDrawer(pre: typeof prefill = {}, edit: string | null = null, fin = false) {
     if (!dr) { goWrite(pre); return; }
@@ -631,7 +633,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
     draft = keep && !editing && !finishing && !prefill.todoId && fs.some((x) => x.name !== "date" && x.value.trim() !== "" && x.value !== (x instanceof HTMLSelectElement ? x.querySelector<HTMLOptionElement>("option[selected]")?.value ?? x.options[0]?.value : x.defaultValue)) ? fs.map((x) => [x.name, x.value] as [string, string]) : null;
     drOpen = false; drNote = ""; opts.drawer!.show(false); renderDrawer();
   }
-  function goWrite(pre: typeof prefill) { if (dr) { openDrawer(pre); return; } prefill = pre; editing = null; finishing = false; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => el.querySelector<HTMLInputElement>("#wl-form [name=text]")?.focus(), 0); }
+  function goWrite(pre: typeof prefill) { if (dr) { openDrawer(pre); return; } prefill = pre; editing = null; finishing = false; if (part() !== "write") location.hash = "#log/write"; else render(); setTimeout(() => firstField(el)?.focus(), 0); }
 
   // ───────── 누르기 ─────────
   const roots = [el, ...(dr ? [dr] : [])];
@@ -896,7 +898,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       ev.preventDefault();
       const more = ((ev as SubmitEvent).submitter as HTMLButtonElement | null)?.name === "more";
       const r = readForm(f);
-      if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" "); if (r.errors.some((x) => x.includes("확인해 준 사람") || x.includes("결과"))) f.querySelector(".wl-res")?.setAttribute("open", "");
+      if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" ");
         // 빠진 칸으로 바로 데려간다(사용자 2026-12-02 「효과를 안 적으니 저장이 안 된다」 — 실제로 막힌 칸은 결과·확인해 준 사람).
         // 막힌 칸이 든 탭을 열고 그 칸에 초점(적기 창 3탭). 오류 글 → 칸 이름은 MISS_FIELD 한 곳. 못 가리면 지금 탭 그대로.
         const miss = r.errors.map(missField).find(Boolean);
