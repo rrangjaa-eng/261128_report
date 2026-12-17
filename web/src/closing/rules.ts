@@ -34,6 +34,7 @@ const DEFS = {
   농어촌특별세율: { label: "농어촌특별세율(감면·공제 받은 법인세 대비)", ref: { law: "농어촌특별세법", jo: 5 }, years: { 2025: [0.2] } },
   인정이자율: { label: "가지급금 인정이자율(당좌대출이자율)", ref: { law: "법인세법 시행규칙", jo: 43 }, years: { 2025: [0.046] } },
   지방소득세비율: { label: "법인지방소득세(법인세의 비율, 추정)", ref: { law: "지방세법", jo: 103, sub: 20 }, inText: false, years: { 2025: [0.1] } },
+  개인지방소득세비율: { label: "개인지방소득세(소득세의 비율)", ref: { law: "지방세법", jo: 92 }, inText: false, years: { 2025: [0.1, "92조 세율 구간 = 소득세율의 10분의 1, 원천징수분도 소득세의 10%(103조의13)"] } },
   금융소득기준: { label: "금융소득 종합과세 기준(1인 연)", ref: { law: "소득세법", jo: 14 }, years: { 2025: [20_000_000] } },
   배당원천세율: { label: "배당 원천징수 소득세율(지방세 별도)", ref: { law: "소득세법", jo: 129 }, years: { 2025: [0.14] } },
   배당가산율: { label: "배당 가산율(Gross-up)", ref: { law: "소득세법", jo: 17 }, years: { 2025: [0.10] } },
@@ -186,8 +187,16 @@ export function progressive(base: number, brackets: Bracket[]): number {
 /** 법인세 산출세액(과세표준 → 원). */
 export const corpTax = (base: number, year: number) => progressive(base, rule<Bracket[]>("법인세율", year).value);
 
+/** 세금 끝수: 10원 아래 버림(국고금관리법 47조·지방회계법). 원천 소득세·개인 소득세·지방소득세가 이것을 쓴다. */
+export const tenWon = (x: number) => Math.floor(x / 10) * 10;
+/** 지방소득세 한 벌: 세액 × 비율, 10원 아래 버림. 법인(localTax)·개인(배당·급여·원천징수) 모두 이것으로 센다. */
+export const localOf = (tax: number, rate: number) => tenWon(tax * rate);
+/** 법인지방소득세 비율(법인세의 몫). */
+export const corpLocalRate = (year: number) => rule<number>("지방소득세비율", year).value;
+/** 개인지방소득세 비율(소득세의 몫). */
+export const personLocalRate = (year: number) => rule<number>("개인지방소득세비율", year).value;
 /** 법인지방소득세: 감면 전 산출세액 × 비율, 10원 아래 버림. 법인세 예상·대손·배당·세무조정 화면이 모두 이것만 쓴다. */
-export const localTax = (computed: number, year: number) => Math.floor(computed * rule<number>("지방소득세비율", year).value / 10) * 10;
+export const localTax = (computed: number, year: number) => localOf(computed, corpLocalRate(year));
 
 /** 과세표준 하나에 매기는 법인세 + 지방소득세(감면·공제 앞). */
 export function taxWithLocal(base: number, year: number) {

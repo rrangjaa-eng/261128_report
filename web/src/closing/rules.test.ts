@@ -46,3 +46,15 @@ describe("법인세+지방소득세 한 곳", () => {
     expect(taxCut(50_000_000, -10_000_000, 2026)).toBe(taxWithLocal(50_000_000, 2026) - taxWithLocal(60_000_000, 2026));
   });
 });
+
+describe("지방소득세 끝수·개인 비율", () => {
+  it("localOf: 세액 × 비율, 10원 아래 버림", async () => {
+    const { localOf } = await import("./rules");
+    expect(localOf(140_007, 0.1)).toBe(14_000);
+  });
+  it("개인지방소득세 비율은 법인 것과 따로(지방세법 92조)", () => {
+    expect(rule<number>("개인지방소득세비율", 2026).value).toBe(0.1);
+    expect(ruleRef("개인지방소득세비율")).toMatchObject({ law: "지방세법", jo: 92 });
+  });
+});
+

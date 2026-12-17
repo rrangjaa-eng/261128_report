@@ -1,6 +1,8 @@
 // 신고 일정(앞으로 1년): 12월 결산 법인이 해마다 챙기는 세금 신고·납부 기한. 기한이 쉬는 날이면 다음 영업일(결산일 12/31 은 기한이 아니라 옮기지 않음).
 // 금액은 「납부 일정」 표에 있고, 여기는 언제 무엇을 해야 하는지만 보인다. 원천세는 반기 납부 회사 기준(매달 내는 회사는 다음 달 10일).
 import { dueOn, holidaysKnown } from "../calc/bizday";
+import { ratePct } from "../calc/money";
+import { corpLocalRate } from "./rules";
 
 export interface Filing { date: string; what: string; plain: string; who: "세무사" | "회사" }
 const biz = (y: number, m: number, d: number) => dueOn(`${y}${String(m).padStart(2, "0")}${String(d).padStart(2, "0")}`);
@@ -12,7 +14,7 @@ function yearly(y: number, halfYearWht: boolean): Filing[] {
     { date: biz(y, 3, 10), what: `${y - 1}년 근로·사업·퇴직소득 지급명세서 제출, 연말정산 신고`, plain: "지난해 준 급여·프리랜서 대금을 개인별로 알리는 서류입니다. 늦으면 가산세가 붙습니다.", who: "세무사" },
     { date: biz(y, 3, 31), what: `${y - 1}년 법인세 신고·납부, 정기 주주총회`, plain: "결산을 끝내 법인세를 신고하고 납부합니다. 주주총회에서 재무제표와 배당을 정합니다(결산일부터 3달 안).", who: "세무사" },
     { date: biz(y, 4, 25), what: `부가세 ${y}년 1기 예정 신고·납부`, plain: `${y}년 1~3월 부가세입니다.`, who: "세무사" },
-    { date: biz(y, 4, 30), what: `${y - 1}년 법인지방소득세 신고·납부`, plain: "법인세의 약 10%를 구청에 따로 신고하고 납부합니다.", who: "세무사" },
+    { date: biz(y, 4, 30), what: `${y - 1}년 법인지방소득세 신고·납부`, plain: `법인세의 ${ratePct(corpLocalRate(y - 1))}를 구청에 따로 신고하고 납부합니다.`, who: "세무사" },
     { date: biz(y, 7, 25), what: `부가세 ${y}년 1기 확정 신고·납부`, plain: `${y}년 4~6월 부가세입니다.`, who: "세무사" },
     { date: biz(y, 8, 31), what: `${y}년 법인세 중간예납`, plain: "올해 법인세의 절반쯤을 미리 납부합니다(작년 세금 기준, 500,000원 미만이면 없음).", who: "세무사" },
     { date: biz(y, 10, 25), what: `부가세 ${y}년 2기 예정 신고·납부`, plain: `${y}년 7~9월 부가세입니다.`, who: "세무사" },
