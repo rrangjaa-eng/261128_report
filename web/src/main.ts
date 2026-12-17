@@ -490,7 +490,7 @@ const recalc = makeRecalc([
     const c = lastCost;
     const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
     const om = own.state().data?.model;
-    // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나. 못 읽으면 화면 아래에 알리고 빈 칸으로(여기서는 쓰지 않음).
+    // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나.
     // 못 읽었으면(null) 계산은 빈 값, 입력 표는 잠근다(빈 표를 저장해 저장된 조건을 지우지 않게). 못 읽음 판정은 guardedStore 한 곳.
     const read = await watchStore.get(WATCH_NOTES, "경영 살핌에 직접 넣은 칸");
     const shownNotes = watchStore.ok(WATCH_NOTES) ? readWatchNotes(read) : null, notes = shownNotes ?? { subsidy: [] };
