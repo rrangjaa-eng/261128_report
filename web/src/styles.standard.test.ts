@@ -57,4 +57,11 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     const all = files.map(css).join("\n");
     expect(all).toMatch(/\.chk-md\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/);
   });
+  it("표 첫 칸(팀·구분 이름)은 글자마다 끊지 않는다(사용자 2026-12-17 「팀 이름이 세로로 나와서 표가 뚱뚱해졌잖아」)", () => {
+    // overflow-wrap: anywhere 는 칸의 가장 좁은 너비를 글자 하나로 만든다. 숫자 칸이 많은 표에서 첫 칸이 글자 하나 너비로 줄어
+    // 이름이 세로로 쌓였다. 긴 덩어리만 넘칠 때 끊는 break-word 를 쓴다(가장 좁은 너비는 가장 긴 낱말).
+    const bad: string[] = [];
+    for (const f of files) for (const m of css(f).matchAll(/([^{}]*td:first-child[^{}]*)\{([^{}]*)\}/g)) if (/overflow-wrap:\s*anywhere/.test(m[2])) bad.push(`${f}: ${m[1].trim()}`);
+    expect(bad).toEqual([]);
+  });
 });
