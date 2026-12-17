@@ -21,7 +21,9 @@ export const LEGACY_PAY_YEAR = "2026";
 export function legacyPayIndex(rows: RawRow[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const r of rows) {
-    const y = str(r.목록연도), no = str(r.번호), k = payReqKey(r);
+    // 2026년이 기본 연도가 아니게 되면(2027년 1월부터) 2026년 줄 번호는 「2026-5」꼴로 보이므로 앞의 해를 떼고 견준다.
+    const y = str(r.목록연도), k = payReqKey(r);
+    const no = y === LEGACY_PAY_YEAR ? str(r.번호).replace(new RegExp(`^${LEGACY_PAY_YEAR}-`), "") : str(r.번호);
     if ((y === LEGACY_PAY_YEAR || !y) && /^\d+$/.test(no) && k.startsWith("q") && !(no in out)) out[no] = k;
   }
   return out;

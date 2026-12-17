@@ -641,6 +641,7 @@ export function makeCollector({ replaceSources: save }) {
   async function run(only) {
     status = { running: true, stopping: false, steps: [], finishedAt: "" };
     const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
+    const yrs = intranetYears();     // 올해·내년·작년은 한 번만 정한다(12/31 자정을 넘기는 수집도 같은 해로)
     const work = {
       journal: async (s, src) => { ctx.journalAt = (await journal(s, src)) || ""; },
       trial_balance: (s, src) => screen(s, src, "trial_balance", ctx),
@@ -656,12 +657,12 @@ export function makeCollector({ replaceSources: save }) {
       biz_income: (s, src) => hr(s, src, "biz_income"),
       other_income: (s, src) => hr(s, src, "other_income"),
       wht_filings: (s, src) => hr(s, src, "wht_filings"),
-      intranet_projects: (s) => intranetList(s, "project", intranetYears().now, "intranet_projects"),
-      intranet_projects_next: (s) => intranetList(s, "project", intranetYears().next, "intranet_projects_next"),
-      intranet_projects_prev: (s) => intranetList(s, "project", intranetYears().prev, "intranet_projects_prev"),
-      intranet_payments: (s) => intranetList(s, "payment", intranetYears().now, "intranet_payments"),
-      intranet_payments_next: (s) => intranetList(s, "payment", intranetYears().next, "intranet_payments_next"),
-      intranet_payments_prev: (s) => intranetList(s, "payment", intranetYears().prev, "intranet_payments_prev"),
+      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects"),
+      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next"),
+      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev"),
+      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments"),
+      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next"),
+      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev"),
       intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.
