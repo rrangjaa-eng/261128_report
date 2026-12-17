@@ -4,14 +4,16 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
-import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW } from "./docs";
+import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd } from "./docs";
 import { expectedCarry, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost, marginRatio } from "./derive";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
-import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
+import { editId, editValueText, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, wonT } from "../calc/money";
+import { opProfit } from "../calc/profit";
+import { gapSummary, gapTotals } from "../calc/profitgap";
 
 /** 긴 요청 내용은 앞부분만(전문은 인트라넷 지급요청). */
 const cut = (t: string, k = 70) => (t.length > k ? `${t.slice(0, k)}…` : t);
@@ -360,9 +362,7 @@ function salesBasis(m: ReportModel, idx: number, id: string): string {
 
 function monthInOut(m: ReportModel): string {
   const lm = m.lastMonth;
-  const inS = sumOf(lm.inItems), outS = sumOf(lm.outItems), dep = lm.deposit ?? 0;
-  const end = m.yearMonths.find((f) => f.month === lm.month)?.end ?? m.fourWeeks.opening;
-  const start = end - inS + outS + dep;
+  const inS = lm.inTotal, outS = lm.outTotal, dep = lm.deposit ?? 0, end = lm.end, start = lm.start;   // 합계·월초·월말은 모델 값(fromCalc 한 번)
   const items = (xs: typeof lm.inItems, pre: "in" | "out") => xs.map((x) =>
     `<tr${pick(x.id, esc(x.label), x.amount)}><td>${ref(`${pre}-${x.id}`, esc(x.label))}</td><td>${evCheck(m.evidence[`${pre}-${x.id}`], x.amount)}${evList(m, `${pre}-${x.id}`)}</td>${n(fig(`${pre}-${x.id}`, x.amount))}</tr>`);
   const side = (xs: typeof lm.inItems, word: string, total: Won) => (): BasisText => {
@@ -455,7 +455,7 @@ function teamBasis(m: ReportModel, idx: number, id: string, withMonth: boolean, 
   const tid = new Set(m.teams.map((t) => t.id));
   const profitTeams = new Set(m.teams.filter((t) => t.profitYtd != null).map((t) => t.id));
   const rows = () => d.map((x) => {
-    const pY = x.ytd.revenue - x.ytd.cost - x.ytd.sga, pM = x.month.revenue - x.month.cost - x.month.sga;
+    const pY = opProfit(x.ytd), pM = opProfit(x.month);
     const isT = tid.has(x.id);
     const revM = isT ? fig(`team-${x.id}`, x.month.revenue) : amt(x.month.revenue), revY = isT ? fig(`team-${x.id}`, x.ytd.revenue) : amt(x.ytd.revenue);
     // 팀 총이익(월간 대표 보고 팀 표) = 매출 − 원가 − 프로젝트 코드가 붙은 판관비
@@ -527,18 +527,14 @@ function profitGapBasis(m: ReportModel, idx: number, id: string, only?: Set<stri
   const gp = m.profitGap;
   if (!gp) return "";
   const rows = gp.rows.filter((r) => !only || only.has(r.id)), diffRows = rows.filter((r) => r.diff);
-  const causes = new Map<string, { name: string; stays: string; todo: string; n: number; amount: number }>();
-  for (const c of gp.summary) causes.set(c.key, { ...c, n: 0, amount: 0 });
-  for (const r of diffRows) for (const p of r.parts) { const c = causes.get(p.key); if (c) { c.n++; c.amount += p.amount; } }
-  const sum1 = [...causes.values()].filter((c) => c.n);
-  const sI = rows.reduce((a, r) => a + r.iProfit, 0), sB = rows.reduce((a, r) => a + r.bProfit, 0);
-  const total = diffRows.reduce((a, r) => a + r.diff, 0);
+  const sum1 = gapSummary(diffRows);   // 원인별(고른 프로젝트만이라 모델의 summary 를 다시 셈, 셈은 calc/profitgap 한 곳)
+  const { iProfit: sI, bProfit: sB } = gapTotals(rows), dt = gapTotals(diffRows), total = dt.diff;
   const t1 = g(["원인", "프로젝트|n", "수익 금액 차이|n", "장부 정리 뒤"], sum1.map((c) => `<tr><td>${esc(c.name)}<span class="sub">${esc(c.todo)}</span></td>${n(String(c.n))}${n(signedAmt(c.amount))}<td>${esc(c.stays)}</td></tr>`),
     `<tr><th>합계 = 장부 이익 − 인트라넷 이익</th>${n(String(diffRows.length))}${n(signedAmt(sum1.reduce((a, c) => a + c.amount, 0)))}<td></td></tr>`);
   return basis(idx, id, "인트라넷 이익과 장부 이익의 수익 금액 차이(원인별)", () => {
     const t2 = g(["번호", "프로젝트", "승인 단계", "인트라넷 이익|n", "장부 이익|n", "수익 금액 차이(장부−인트라넷)|n"], diffRows.map((r) =>
       `<tr${pick(r.id, `${esc(r.code)} ${esc(r.name)}`, r.diff)}><td>${esc(r.code)}</td><td>${esc(r.name)}<span class="sub">견적 ${amt(r.quote)} − 실행가 ${amt(r.budget)} / 장부 매출 ${amt(r.revenue)} − 원가 ${amt(r.cost)}</span><span class="sub">까닭: ${esc(r.parts.map((p) => `${p.name} ${signedAmt(p.amount)}`).join(" · "))}</span>${r.note ? `<span class="sub">${esc(r.note)}</span>` : ""}</td><td>${esc(r.approval)}</td>${n(amt(r.iProfit))}${n(amt(r.bProfit))}${n(signedAmt(r.diff))}</tr>`),
-      `<tr><th colspan="3">합계 ${cnt(diffRows.length)}개</th>${n(amt(diffRows.reduce((a, r) => a + r.iProfit, 0)))}${n(amt(diffRows.reduce((a, r) => a + r.bProfit, 0)))}${n(signedAmt(total))}</tr>`);
+      `<tr><th colspan="3">합계 ${cnt(diffRows.length)}개</th>${n(amt(dt.iProfit))}${n(amt(dt.bProfit))}${n(signedAmt(total))}</tr>`);
     return t1 +
       remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${cnt(rows.length)}개: 인트라넷 이익 ${wonT(sI)}, 장부 이익 ${wonT(sB)}.${!only && gp.excluded.n ? ` 관리팀 승인까지 끝난 ${cnt(gp.excluded.n)}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
         (!only && (gp.unassigned.cost || gp.unassigned.revenue) ? ` 프로젝트 코드가 없는 장부 원가 ${wonT(gp.unassigned.cost)}·매출 ${wonT(gp.unassigned.revenue)}은 프로젝트에 나누지 않음.` : "") +
@@ -556,15 +552,7 @@ function profitGapBasis(m: ReportModel, idx: number, id: string, only?: Set<stri
 
 function editsAnnex(m: ReportModel, st: EditStatus[]): string {
   if (!st.length) return `<p class="plain">대표 보고에서 고친 것 없음.</p>`;
-  const show = (x: EditStatus, v: unknown) => {
-    const t = FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.type;
-    if (v === null || v === "") return "없음";
-    if (t === "bool") return v ? "예" : "아니오";
-    if (t === "won" && typeof v === "number") return amt(v);
-    if (t === "project") return esc(m.projects.find((p) => p.id === v)?.name ?? String(v));
-    if (t === "team") return esc(m.teams.find((p) => p.id === v)?.name ?? String(v));
-    return esc(String(v));
-  };
+  const show = (x: EditStatus, v: unknown) => editValueText(m, x.edit.kind, x.edit.field, v, amt);
   // 금액만 숫자 칸(오른쪽·한 줄). 이름·글 값은 글 칸 — 숫자 칸(nowrap)에 긴 이름이 들어가면 인쇄에서 표가 종이 밖으로 나감.
   const cell = (x: EditStatus, v: unknown) => FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.type === "won" ? n(show(x, v)) : `<td>${show(x, v)}</td>`;
   return g(["줄", "칸", "원래 값", "고친 값", "상태"], st.map((x) => `<tr><td>${FIELDS[x.edit.kind].title}<span class="sub">${esc(x.label || x.edit.key)} · ${esc(String(x.edit.key ?? ""))}</span></td><td>${FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.label ?? esc(x.edit.field)}</td>${cell(x, x.edit.orig)}${cell(x, x.edit.value)}<td>${x.state}</td></tr>`)) +
@@ -632,7 +620,7 @@ export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
   const lm = m.lastMonth, y = lm.month.slice(0, 4);   // 보고 달의 해(1월에 여는 12월 보고, 코덱스 검토 보고 M03)
   const win = m.past ? [] : planWindow(m);
   const title = "앞으로 3개월(자금계획 건별)";
-  return finish("month", m, ctx, { kind: "경영-월간", title: `${y}년 ${month(lm.month)} 경영관리 보고(대표 보고 근거)`, period: `${dot(`${lm.month}-01`)} ~ ${dot(monthLast(lm.month) < m.asOf ? monthLast(lm.month) : m.asOf)}`,
+  return finish("month", m, ctx, { kind: "경영-월간", title: `${y}년 ${month(lm.month)} 경영관리 보고(대표 보고 근거)`, period: `${dot(`${lm.month}-01`)} ~ ${dot(periodEnd(lm.month, m.asOf))}`,
     body: () => itm(1, "자금", () => monthInOut(m) +
         (m.past ? basis(3, "m-next", title, () => `<p class="plain">${PAST_NOTE}</p>`, () => ({ sum: "지난 보고", say: "지난 보고라 앞으로 3개월 자금은 다시 내지 않습니다(그때의 자금계획이 남아 있지 않음)." }))
           : monthsBasis(m, win, title, 3, "m-next", true)) +

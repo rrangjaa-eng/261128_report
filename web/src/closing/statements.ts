@@ -3,7 +3,7 @@ import type { JournalLine } from "../calc/journal";
 import { accountBalances, type OpeningEntry } from "../calc/ledger";
 import { debitNormal, groupOf, type Group } from "./classify";
 import { inAny, isCode, LOANS, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
-import { plRows } from "../calc/profit";
+import { opProfitCogs, plRows } from "../calc/profit";
 
 /** 빌린 돈: 가수금 + 차입금(accounts.ts LOANS). */
 const BORROWING: readonly CodeSet[] = ["suspense", ...LOANS];
@@ -67,7 +67,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
 
   const revenue = sumPl("매출"), cogs = sumPl("원가"), sga = sumPl("판관비");
   const nonOpIn = sumPl("영업외수익"), nonOpOut = sumPl("영업외비용");
-  const operating = revenue - cogs - sga;
+  const operating = opProfitCogs({ revenue, cogs, sga });
   const currentAssets = sumBal("유동자산"), nonCurrentAssets = sumBal("비유동자산");
   const currentLiab = sumBal("유동부채"), nonCurrentLiab = sumBal("비유동부채");
   const totalAssets = currentAssets + nonCurrentAssets, totalLiab = currentLiab + nonCurrentLiab;

@@ -46,6 +46,11 @@ export function plSum<K>(lines: readonly JournalLine[], q: { from?: string; to?:
   return out;
 }
 
+/** 영업이익 = 매출 − 원가 − 판관비(부서 손익·달 손익 모두 이 셈 하나, 보고서 안 다시 빼기 묶음). */
+/** 원가 이름이 cogs 인 모양(결산·시산표)은 cost: x.cogs 로 넘긴다(두 이름을 함께 가진 모양이 있어 고르지 않음). */
+export const opProfit = (x: { revenue: number; cost: number; sga: number }): number => x.revenue - x.cost - x.sga;
+export const opProfitCogs = (x: { revenue: number; cogs: number; sga: number }): number => opProfit({ revenue: x.revenue, cost: x.cogs, sga: x.sga });
+
 export interface MonthPL {
   month: string;
   revenue: number; cost: number;
@@ -124,7 +129,7 @@ export function monthlyPL(lines: JournalLine[], months: string[], opts: { annual
       const add = used ?? 0;
       cost += add * ratio; sga += add * (1 - ratio);
     }
-    const operating = used === null ? null : r.revenue - cost - sga + 0;
+    const operating = used === null ? null : opProfit({ revenue: r.revenue, cost, sga }) + 0;
     return {
       month, revenue: r.revenue + 0, cost: cost + 0, sga: sga + 0,
       depreciation: { booked: r.booked + 0, used, estimated, spread: spread && !opts.asBooked },

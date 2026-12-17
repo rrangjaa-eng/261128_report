@@ -73,7 +73,7 @@ describe("프로젝트 이익 차이: 원인별 금액을 더하면 차이", () 
   });
   it("원인별 합계 = 차이 합", () => {
     const g = profitGap(R([P("A", { quote: 15, budget: 10, rev: 14, cost: 6 }), P("D", { quote: 15, budget: 10, rev: 15, cost: 12 })]), opt({}));
-    expect(gapSummary(g).reduce((s, c) => s + c.amount, 0)).toBe(g.rows.reduce((s, r) => s + r.diff, 0));
+    expect(gapSummary(g.rows).reduce((s, c) => s + c.amount, 0)).toBe(g.rows.reduce((s, r) => s + r.diff, 0));
   });
 });
 

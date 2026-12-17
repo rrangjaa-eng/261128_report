@@ -3,7 +3,7 @@
 // 여기서는 판관비에 급여가 들어 있다(같은 계정 묶음). 매출이 없는 부서(경영관리 등)의 비용은 팀에 나누지 않고 따로 줄로 둔다.
 // 감가상각비는 장부에 들어온 금액 그대로(회사 이익 표의 월할 감가상각과 다를 수 있음).
 import { inAny, isCode, SALARY } from "./accounts";
-import { plRows } from "./profit";
+import { opProfit, plRows } from "./profit";
 import type { JournalLine } from "./journal";
 import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
@@ -77,10 +77,10 @@ export function teamProfit(lines: JournalLine[], from: string, to: string, sp: S
     if (!months.length || months.some((ym) => sp.nameless(ym, code))) return null;
     return months.reduce((n, ym) => n + sp.count(ym, { dept: code }), 0) / months.length;
   };
-  const depts = [...by.values()].map((d) => ({ ...d, heads: headsOf(d.code), profit: d.revenue - d.cost - d.sga + 0 }))
+  const depts = [...by.values()].map((d) => ({ ...d, heads: headsOf(d.code), profit: opProfit(d) + 0 }))
     // 매출 있는 팀 먼저(매출 큰 순), 그다음 비용만 있는 부서, 부서 없음은 맨 끝
     .sort((a, b) => (a.code === "" ? 1 : 0) - (b.code === "" ? 1 : 0) || (b.revenue > EPS ? 1 : 0) - (a.revenue > EPS ? 1 : 0) || b.revenue - a.revenue || b.sga + b.cost - a.sga - a.cost);
-  tot.profit = tot.revenue - tot.cost - tot.sga;
+  tot.profit = opProfit(tot);
   const sum = depts.reduce((s, d) => s + d.profit, 0);
   const none = depts.find((d) => d.code === "");
   const ok = Math.abs(sum - tot.profit) < EPS;
@@ -118,6 +118,9 @@ export interface TeamCostRow {
 /** 팀 = 매출이 0보다 큰 부서. 팀별 비용·결산 팀 예산·대표 월간 부서 표가 모두 이 한 규칙을 쓴다. */
 export function isTeam(d: { revenue: number }): boolean { return d.revenue > 0; }
 
+/** 팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(월간 팀 표·다음 해 예산 같은 셈 하나). */
+export const teamGp = (d: { revenue: number; cost: number; sgaProject: number }): number => d.revenue - d.cost - d.sgaProject;
+
 /** 팀(isTeam): 프로젝트 코드 붙은 판관비는 행사 원가로. 팀이 아니면 급여·경비로 둔다(sgaKind 한 규칙). */
 export function teamCosts(tp: TeamProfit): TeamCostRow[] {
   return tp.depts.map((d) => {
@@ -125,6 +128,6 @@ export function teamCosts(tp: TeamProfit): TeamCostRow[] {
     const labor = team ? d.labor - d.projectLabor : d.labor, expense = team ? d.expense - (d.sgaProject - d.projectLabor) : d.expense;
     const event = d.cost + (team ? d.sgaProject : 0), total = event + labor + expense;
     return { code: d.code, name: d.name, revenue: d.revenue, labor, event, expense, total,
-      share: d.revenue > EPS ? total / d.revenue : null, perHead: d.heads ? total / d.heads : null, heads: d.heads, gp: d.revenue - d.cost - d.sgaProject };
+      share: d.revenue > EPS ? total / d.revenue : null, perHead: d.heads ? total / d.heads : null, heads: d.heads, gp: teamGp(d) };
   });
 }

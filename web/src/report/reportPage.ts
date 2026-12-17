@@ -15,7 +15,7 @@ import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtP
 import { planReceivedOn, reportBlocks } from "./gate";
 import { planChanges } from "./changes";
 import type { PlanFlow } from "./model";
-import { applyEdits, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, type EditKind, type Edits, type Val } from "./edits";
+import { applyEdits, editStatus, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditKind, type Edits, type Val } from "./edits";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
 import { endOfMonth, seoulDayOf } from "../calc/util";
@@ -102,7 +102,7 @@ export function weekSnap(m: ReportModel, st: ViewState): WeekSnap {
 }
 export function monthSnap(m: ReportModel): MonthSnap {
   const lm = m.lastMonth;
-  return { month: lm.month, in: lm.inTotal, out: lm.outTotal, sales: m.monthSales.sales, profit: profitOf(m.profit.month), end: m.yearMonths.find((f) => f.month === lm.month)?.end ?? m.fourWeeks.opening, overdue: sum(m.overdue) };
+  return { month: lm.month, in: lm.inTotal, out: lm.outTotal, sales: m.monthSales.sales, profit: profitOf(m.profit.month), end: lm.end, overdue: sum(m.overdue) };
 }
 /** 지금 것보다 앞선 것 중 가장 늦은 것. */
 const before = <T>(xs: Record<string, T>, key: string): T | null => {
@@ -160,15 +160,7 @@ const KIND_ORDER: EditKind[] = ["pay", "payg", "req", "ar", "inv", "proj"];
 export function editsList(base: ReportModel, edits: Edits, open = false): string {
   const st = editStatus(base, edits);
   if (!st.length) return "";
-  const show = (kind: EditKind, field: string, v: Val) => {
-    const t = FIELDS[kind].fields.find((f) => f.field === field)?.type;
-    if (v === null || v === "") return "없음";
-    if (t === "bool") return v ? "예" : "아니오";
-    if (t === "won" && typeof v === "number") return `${wonT(v)}`;
-    if (t === "project") return esc(base.projects.find((p) => p.id === v)?.name ?? String(v));
-    if (t === "team") return esc(base.teams.find((x) => x.id === v)?.name ?? String(v));
-    return esc(String(v));
-  };
+  const show = (kind: EditKind, field: string, v: Val) => editValueText(base, kind, field, v, wonT);
   const fieldAt = (kind: EditKind, field: string) => FIELDS[kind].fields.findIndex((f) => f.field === field);
   const label = (kind: EditKind, field: string) => FIELDS[kind].fields.find((f) => f.field === field)?.label ?? field;
   // 보고 줄 하나(kind+key)로 묶는다. 묶음 순서: 손볼 것 먼저 → 종류 → 줄 이름.
@@ -204,7 +196,7 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
   for (const x of found) cur[x.edit.field] = x.edit.value;
   const input = (f: (typeof row.fields)[number]) => {
     const v = cur[f.field], o = orig[f.field];
-    const was = v === o ? "" : `<span class="sub">원래: ${f.type === "won" && typeof o === "number" ? `${wonT(o)}` : f.type === "bool" ? (o ? "예" : "아니오") : f.type === "project" ? esc(base.projects.find((p) => p.id === o)?.name ?? (o ? String(o) : "없음")) : f.type === "team" ? esc(base.teams.find((t) => t.id === o)?.name ?? String(o ?? "")) : esc(String(o ?? "없음"))}</span>`;
+    const was = v === o ? "" : `<span class="sub">원래: ${editValueText(base, kind, f.field, o, wonT)}</span>`;
     const id = `ed-${f.field}`;
     switch (f.type) {
       case "bool": return `<label class="ed-check"><input type="checkbox" id="${id}" name="${f.field}"${v ? " checked" : ""}> ${f.label}</label>${was}`;
@@ -313,6 +305,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     return modelCache.data.get(k)?.model ?? null;
   }
   const monthModel = (until?: string) => cachedModel(`m|${until ?? ""}`, today(), { focus: "month", ...(until ? { until } : {}) });
+  /** 고른 달(YYYY-MM)이 지금 월간 보고 달보다 앞이면 그 달 말일(그때 기준으로 다시 셈), 아니면 지금 것(undefined). 월간 고르기·인쇄본 다시 셈이 함께 쓴다. */
+  const pastMonthEnd = (period: string) => { const cur = monthModel()?.lastMonth.month; return cur && period < cur ? endOfMonth(period.replace("-", "")) : undefined; };
   /** 고른 지급 주(YYYY-MM-DD): 그 출금일 전날을 「오늘」로 같은 계산(buildOwn)을 한다. 자료는 지금 모은 것 전부(사용자 카드 2026-12-17). */
   const weekModel = (payDate: string) => cachedModel(`w|${payDate}`, isoAddDays(payDate, -1).replace(/-/g, ""), {});
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
@@ -330,8 +324,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       const week = pickedWeek(p.period, own.state().data?.model.fourWeeks.payDate);
       return week ? { week, printed: null, period: week } : { printed: null, period: "" };
     }
-    const cur = r.screen === "month" ? monthModel()?.lastMonth.month : null;
-    const until = r.screen === "month" && cur && p.period < cur ? endOfMonth(p.period.replace("-", "")) : undefined;
+    const until = r.screen === "month" ? pastMonthEnd(p.period) : undefined;
     return { until, printed: null, period: until ? p.period : "" };
   }
   /** 지금 보고의 기간(고르기 목록의 「지금」). */
@@ -415,7 +408,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       return;
     }
     const ch = chosen(r);
-    const raw = ch.week ? weekModel(ch.week) : r.screen === "year" && ch.until ? monthModel(ch.until) : r.screen === "month" ? monthModel(ch.printed ? (ch.printed.period < (monthModel()?.lastMonth.month ?? "") ? endOfMonth(ch.printed.period.replace("-", "")) : undefined) : ch.until) : data.model;
+    const raw = ch.week ? weekModel(ch.week) : r.screen === "year" && ch.until ? monthModel(ch.until) : r.screen === "month" ? monthModel(ch.printed ? pastMonthEnd(ch.printed.period) : ch.until) : data.model;
     const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.endsWith("/p")), sel: ch.printed ? ch.printed.period : ch.period };
     if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
     const m = raw.past ? raw : applyEdits(raw, edits);

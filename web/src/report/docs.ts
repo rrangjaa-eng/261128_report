@@ -13,6 +13,7 @@ import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
 import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, pctT, signedEok, signedPctPt, wonT } from "../calc/money";
+import { opProfit } from "../calc/profit";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -115,15 +116,18 @@ export function expectedByCat(xs: ExpectedItem[]): CatSum[] {
 export const dot = (d: string) => `${d.slice(0, 4)}. ${+d.slice(5, 7)}. ${+d.slice(8, 10)}.`;
 /** 주차 이름(월간·연간 제목과 같은 꼴): 그 주 목요일이 든 달의 몇째 주. 예 2026-11-30(월) → 「2026년 12월 1주차」. */
 export function weekLabel(from: string): string {
-  const d = new Date(`${from}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
-  return `${d.getUTCFullYear()}년 ${weekName(from)}`;
+  return `${weekThu(from).getUTCFullYear()}년 ${weekName(from)}`;
 }
 /** 연도 없는 주차 이름: 「12월 1주차」(4주 표의 줄 이름, 제목과 같은 규칙). */
 export function weekName(from: string): string {
+  const d = weekThu(from);
+  return `${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`;
+}
+/** 그 주(월~일)의 목요일: 주차 이름의 달·해를 정하는 날(한 곳). */
+function weekThu(from: string): Date {
   const d = new Date(`${from}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
-  return `${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`;
+  return d;
 }
 
 /** 괘선 표: 위·아래 굵은 선, 안쪽 가는 선. 금액 단위는 문서 정보에 한 번만 적는다(표마다 안 붙임).
@@ -296,7 +300,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
 
 /** "2026-11" → "2026-11-30" */
 /** 보고 기간 끝: 그 달 말일, 기준일이 그보다 앞이면 기준일. */
-const periodEnd = (mo: string, asOf: string) => (monthEnd(mo) < asOf ? monthEnd(mo) : asOf);
+export const periodEnd = (mo: string, asOf: string) => (monthEnd(mo) < asOf ? monthEnd(mo) : asOf);
 /** 지난 예상과 실제 한 줄(사용자 2026-12-02 승인, 제안 18): 지난 예상이 얼마나 맞았는지 대표가 함께 본다. 기록이 없으면 내지 않는다. */
 export function fcLine(m: ReportModel): string {
   const f = m.fcCheck;
@@ -464,7 +468,7 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   if (!teams.length) return "";
   type V = { rev: number; gp: number; salary: number; sga: number; op: number; heads: number | null };
   const v = (x: DeptPLPeriod): V => { const sp = x.sgaProject ?? 0, sal = x.salary ?? 0;
-    return { rev: x.revenue, gp: teamGross(x), salary: sal, sga: x.sga - sal - sp, op: x.revenue - x.cost - x.sga, heads: x.heads === undefined ? null : x.heads }; };
+    return { rev: x.revenue, gp: teamGross(x), salary: sal, sga: x.sga - sal - sp, op: opProfit(x), heads: x.heads === undefined ? null : x.heads }; };
   const add = (xs: V[]): V => ({ rev: xs.reduce((a, x) => a + x.rev, 0), gp: xs.reduce((a, x) => a + x.gp, 0), salary: xs.reduce((a, x) => a + x.salary, 0),
     sga: xs.reduce((a, x) => a + x.sga, 0), op: xs.reduce((a, x) => a + x.op, 0), heads: xs.some((x) => x.heads == null) ? null : xs.reduce((a, x) => a + x.heads!, 0) });
   const hd = (h: number | null) => (h == null ? "모름" : k === "month" && Number.isInteger(h) ? `${cnt(h)}명` : `${cnt(h, 1)}명`);
@@ -737,14 +741,13 @@ function teamOutlook(m: ReportModel, t: ReportModel["teams"][number]) {
 export const PAST_NOTE = "지난 보고라 다시 낼 수 없음(그때 자금계획을 남겨 두지 않음). 그 뒤 실제 잔액은 이번 달 보고에.";
 export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   const lm = m.lastMonth, p = m.profit, y = m.asOf.slice(0, 4), pm = m.prevMonth, od = m.overdue;
-  const nowEnd = m.yearMonths.find((f) => f.month === lm.month)?.end ?? m.fourWeeks.opening;
+  const nowEnd = lm.end, start = lm.start;   // 월초·월말 잔액은 모델에 한 번(fromCalc)
   const dep = lm.deposit ?? 0;   // 정기예금에 넣은 돈(뺀 돈 −): 입금·출금에 없음
-  const start = nowEnd - lm.inTotal + lm.outTotal + dep;
   const c = mark(lm.complete);
   // 앞으로 자금은 자금계획을 받는 3개월 뒤 달까지만(사용자 2026-12-04).
   const ms3 = planWindow(m);
   const low6 = ms3.length ? ms3.reduce((a, f) => (f.end < a.end ? f : a)) : null;
-  const net = lm.inTotal - lm.outTotal - dep;   // 월말 잔액 − 월초 잔액(정기예금 예치는 입금·출금에 없어 따로 뺌)
+  const net = lm.end - lm.start;   // 월말 잔액 − 월초 잔액(모델 한 값)
   const depName = `예금 ${dep > 0 ? "예치" : "해지"}`;
   const ML = month(lm.month), CUM = esc(p.ytd.label);
   const ub = m.unbooked ?? [];
@@ -856,9 +859,9 @@ function teamPL(m: ReportModel, t: ReportModel["teams"][number], mo: string) {
   const cols = [d.month, d.ytd];
   const line = (label: string, v: (x: (typeof cols)[number]) => number, strong = false) => `<tr${strong ? ` class="strong"` : ""}><td>${label}</td>${cols.map((x) => n(strong ? figE("o-dept", v(x)) : eok(v(x)))).join("")}</tr>`;
   return grid(["구분", `${mo}|n`, `올해 누계${provMark(m.profit.ytd)}|n`], [
-    line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost + x.sga), line("이익", (x) => x.revenue - x.cost - x.sga, true),
+    line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost + x.sga), line("이익", opProfit, true),
     // 비용이 아직 0원(전표가 안 들어온 달)이면 100%로 잘 된 것처럼 읽히므로 「–」(2026-12-04 제안서 16번)
-    `<tr><td>영업이익률</td>${cols.map((x) => n(pct(x.revenue && x.cost + x.sga ? (x.revenue - x.cost - x.sga) / x.revenue : null))).join("")}</tr>`,
+    `<tr><td>영업이익률</td>${cols.map((x) => n(pct(x.revenue && x.cost + x.sga ? opProfit(x) / x.revenue : null))).join("")}</tr>`,
   ]);
 }
 

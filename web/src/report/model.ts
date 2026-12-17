@@ -75,7 +75,8 @@ export interface MonthSales extends Completeness {
 /** 5. 지난달 들고 남(큰 항목). */
 export interface FlowItem { id: string; label: string; amount: Won }
 /** deposit: 정기예금·적금에 넣은 돈(뺀 돈은 −). 들어온·나간 돈에 넣지 않는다. 달초 잔액 = 달말 − 들어온 + 나간 + deposit. */
-export interface MonthInOut extends Completeness { month: string; inItems: FlowItem[]; outItems: FlowItem[]; inTotal: Won; outTotal: Won; deposit?: Won }
+/** start·end: 월초·월말 잔액(분개장 현금·예금, 정기예금 빼고). end = 올해 달마다 자금(yearMonths)의 그 달, start = end − 입금 + 출금 + 정기예금 예치. 화면은 다시 빼지 않고 이 값을 읽는다. */
+export interface MonthInOut extends Completeness { month: string; inItems: FlowItem[]; outItems: FlowItem[]; inTotal: Won; outTotal: Won; deposit?: Won; start: Won; end: Won }
 
 /** 6·연간: 한 달 자금 흐름. events: 대출 상환·세금 낼 날. */
 export interface CashEvent { date: string; kind: "대출 상환" | "세금"; label: string; amount: Won }
@@ -265,6 +266,8 @@ export interface ReportModel {
   scorecard?: import("../calc/scorecard").Scorecard | null;
   /** 지급 요청 등록일 ↔ 행사일(calc/stages.ts requestsVsEvent). 경영 살핌 「행사가 끝난 뒤 등록한 지급 요청」. */
   requestVsEvent?: import("../calc/stages").RequestVsEvent[];
+  /** 위하고 카드 목록 사용 줄(calc/recurring.ts cardUses, 기준일까지). 경영 살핌 「반복 카드 결제」. 목록이 없으면 null. */
+  cardUses?: import("../calc/recurring").CardUse[] | null;
   /** 본인 확인표 각 부분 맨 아래에 접어 두는 참고 표(그려 둔 HTML). 대표 보고·자금 전망 숫자에는 쓰지 않는다. */
   extra?: { scorecard?: string; backlog?: string; breakeven?: string; stages?: string; entryLag?: string };
   /** 올해 전망(결산 모델 outlook 그대로, 대표 월간·연간 본문 1번) + 팀 연말 예상 수익률. 지난 보고·결산 모델이 없으면 null. */
