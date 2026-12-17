@@ -7,7 +7,7 @@ import type { Statements } from "./statements";
 import { groupOf } from "./classify";
 import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
 import { corpLocalRate, corpTax, localTax, progressive, rule } from "./rules";
-import { monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
+import { bookedDepreciation, monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
 import { cnt, eok, eokExact, pctT, wonT } from "../calc/money";
 
@@ -357,7 +357,7 @@ export interface DepInput { booked: number; annual: number | null; source: DepSo
   /** 한 해 감가상각 속도(한 해 금액을 모르거나 작년 장부일 때): 1월은 최근 1년 장부 합. 없으면 올해 장부 × 12 ÷ 지난 달. */
   pace?: number }
 export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<DepChoice, "annual" | "source" | "why">): DepInput {
-  const booked = yearLines(st, lines).filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + plValue(l), 0);
+  const booked = bookedDepreciation(yearLines(st, lines));
   return { booked, annual: c.annual, source: c.source, why: c.why };
 }
 
