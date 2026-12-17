@@ -74,7 +74,6 @@ export function perHead(zone: Zone, cohort: number, nth: 1 | 2 | 3, youth: boole
 export interface HireLine { cohort: number; nth: 1 | 2 | 3; people: number; youth: number; amount: number; text: string }
 export interface HireCredit { lines: HireLine[]; amount: number; kept: boolean; ruleOk: boolean; ruleNote: string }
 
-const W = (n: number | null | undefined) => wonT(n);
 
 /**
  * 올해 공제액 = 올해 늘어난 인원 × 1년차 금액 + 작년에 늘어난 인원 × 2년차 금액(올해 인원이 작년보다 줄지 않았을 때).
@@ -90,7 +89,7 @@ export function hireCredit(o: { year: number; zone: Zone; now: number; prev: num
     const youth = Math.min(Math.max(youthIn ?? 0, 0), people), base = people - youth;
     const a = Math.round(base * perHead(o.zone, cohort, nth, false) + youth * perHead(o.zone, cohort, nth, true));
     lines.push({ cohort, nth, people, youth, amount: a,
-      text: `${cohort}년에 늘어난 ${people.toFixed(2)}명(${nth}년차)${youth ? ` = 청년 등 ${youth.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, true))} + 기타 ${base.toFixed(2)}명 × ${W(perHead(o.zone, cohort, nth, false))}` : ` × ${W(perHead(o.zone, cohort, nth, false))}`} = ${W(a)}` });
+      text: `${cohort}년에 늘어난 ${people.toFixed(2)}명(${nth}년차)${youth ? ` = 청년 등 ${youth.toFixed(2)}명 × ${wonT(perHead(o.zone, cohort, nth, true))} + 기타 ${base.toFixed(2)}명 × ${wonT(perHead(o.zone, cohort, nth, false))}` : ` × ${wonT(perHead(o.zone, cohort, nth, false))}`} = ${wonT(a)}` });
   };
   add(o.year, 1, o.now - o.prev, o.youthNow);
   const kept = o.now >= o.prev - 1e-9;

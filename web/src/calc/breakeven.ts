@@ -2,8 +2,8 @@
 // 매출총이익률 = (올해 매출 − 올해 매출원가) ÷ 올해 매출. 모두 장부(profit.ts monthlyPL 결과) 값 그대로.
 // 영업외 손익·세금은 넣지 않는다. 본인 화면 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다(사용자 카드 2026-12-11).
 import type { MonthPL } from "./profit";
-import { esc, won } from "../report/format";
-import { wonT } from "./money";
+import { esc } from "../report/format";
+import { amt, wonT } from "./money";
 
 /** month: "YYYY-MM"(또는 YYYYMM). complete: 그 달 장부가 다 들어온 달. */
 export interface BreakevenMonth { month: string; revenue: number; cost: number; sga: number; complete: boolean }
@@ -67,7 +67,7 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
   const usedTxt = used.length ? used.map((u) => `${+u.month.slice(5, 7)}월 ${wonT(u.sga)}`).join(", ") : "없음";
   const usedSpan = span(used.map((u) => u.month));
   const how = `달 손익분기 매출 = 최근 3개월 판관비 달 평균 ÷ ${year}년 매출총이익률. `
-    + `매출총이익률 = (${year}년 매출 − 매출원가) ÷ 매출 = (${won(revenue)} − ${won(cost)}) ÷ ${won(revenue)}${gm === null ? "" : ` = ${pc(gm)}`}. `
+    + `매출총이익률 = (${year}년 매출 − 매출원가) ÷ 매출 = (${amt(revenue)} − ${amt(cost)}) ÷ ${amt(revenue)}${gm === null ? "" : ` = ${pc(gm)}`}. `
     + `사용한 3개월(장부가 다 들어온 최근 달${usedSpan ? `, ${usedSpan}` : ""}; 전표가 아직 덜 들어온 잠정 달은 뺐습니다): ${usedTxt}${sgaAvg === null ? "" : ` → 평균 ${wonT(sgaAvg)}`}. `
     + `올해 달 평균 매출은 장부가 다 들어온 ${doneYr.length}개월 평균. 감가상각은 장부 금액 그대로 원가·판관비에 들어 있습니다. 영업외 손익(이자 등)·세금은 반영하지 않았습니다. 대표 월간 보고는 보고하는 달까지 장부가 다 들어온 것으로 보고 같은 식으로 셉니다(그래서 이 화면과 쓴 달이 다를 수 있습니다).`;
   const brief = amount === null || gm === null ? ""
@@ -78,12 +78,12 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
 
 /** 화면 HTML(본인 화면용). */
 export function renderBreakeven(b: Breakeven): string {
-  const n = (v: number | null) => (v === null ? "–" : won(v));
+  const n = (v: number | null) => (v === null ? "–" : amt(v));
   const head = b.amount === null
     ? `<p><strong>계산할 수 없음</strong> — ${esc(b.reason ?? "")}</p>`
     : `<p>달 손익분기 매출 <strong>${wonT(b.amount)}</strong></p>`;
   const gap = b.gap === null ? "–" : b.gap >= 0 ? `${wonT(b.gap)} 위` : `${wonT(-b.gap)} 아래`;
-  const rows = b.used.map((u) => `<tr><td>${+u.month.slice(5, 7)}월</td><td class="n">${won(u.sga)}</td></tr>`).join("");
+  const rows = b.used.map((u) => `<tr><td>${+u.month.slice(5, 7)}월</td><td class="n">${amt(u.sga)}</td></tr>`).join("");
   return `<h3>손익분기 매출 (본인용)</h3>${head}<p class="meta">${esc(b.plain)}</p>`
     + `<table><thead><tr><th>사용한 달</th><th class="n">판관비</th></tr></thead><tbody>${rows}</tbody>`
     + `<tfoot><tr class="sum"><th>달 평균</th><td class="n">${n(b.sgaAvg === null ? null : Math.round(b.sgaAvg))}</td></tr></tfoot></table>`

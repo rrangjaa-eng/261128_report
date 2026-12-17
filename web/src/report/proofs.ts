@@ -8,7 +8,7 @@ import { isRough, profitOf, projectRates, shownProjects, sum } from "./derive";
 import { day, esc, md, month } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
-import { eok, wonT } from "../calc/money";
+import { eok, signedWonT, wonT } from "../calc/money";
 
 // 위 숫자 칸은 요약 꼴(억·만), 서랍 내역은 원 단위까지(calc/money, 3-나 2026-12-17).
 type Pair = [string, string];
@@ -51,12 +51,11 @@ export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: 
 /** 주 서랍 본문: 「확정」 묶음과 소계를 먼저, 「어림」 묶음은 소계와 함께 접어 둔다(2026-12-04 제안서 6번: 섞인 54줄에 줄마다 「(잔액에 넣음)」 꼬리말). 확정·어림 규칙은 isRough 그대로. */
 export function weekGroups(rows: { label: string; sign: "+" | "−"; amount: number; rough: boolean }[], endHtml: string): string {
   const net = (xs: typeof rows) => xs.reduce((a, r) => a + (r.sign === "+" ? r.amount : -r.amount), 0);
-  const sg = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${wonT(Math.abs(n))}`;
   const dl = (xs: typeof rows) => `<dl class="proof-dl">${xs.map((r) => `<dt>${r.label}</dt><dd>${r.sign}${wonT(r.amount)}</dd>`).join("")}</dl>`;
   const sure = rows.filter((r) => !r.rough), rough = rows.filter((r) => r.rough);
   if (!rows.length) return `<p class="meta">이 주에 남은 입출금이 없습니다.</p><dl class="proof-dl wk-sum"><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`;
-  return `<h3 class="proof-why">확정 <small>잔액에 반영 · ${sure.length}행</small></h3>${sure.length ? dl(sure) : ""}<dl class="proof-dl wk-sum"><dt>소계</dt><dd><b>${sg(net(sure))}</b></dd><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`
-    + (rough.length ? `<details class="wk-rough"><summary>추정 <small>잔액 미반영 · ${rough.length}행 · ${sg(net(rough))}</small></summary>${dl(rough)}</details>` : "");
+  return `<h3 class="proof-why">확정 <small>잔액에 반영 · ${sure.length}행</small></h3>${sure.length ? dl(sure) : ""}<dl class="proof-dl wk-sum"><dt>소계</dt><dd><b>${signedWonT(net(sure))}</b></dd><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`
+    + (rough.length ? `<details class="wk-rough"><summary>추정 <small>잔액 미반영 · ${rough.length}행 · ${signedWonT(net(rough))}</small></summary>${dl(rough)}</details>` : "");
 }
 
 /** 주 서랍 줄 끝의 종류 꼬리. 이름에 종류의 첫 낱말이 이미 있으면 되풀이하지 않는다(「지급 요청 … 지급 요청」). */

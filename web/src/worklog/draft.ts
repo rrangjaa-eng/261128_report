@@ -5,16 +5,15 @@ import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, Report
 import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryKind, forReport, nextsOf } from "./model";
 import { aggregate, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 import { doneBy, threadKeys, threads } from "./thread";
-import { wonT } from "../calc/money";
+import { cnt, withUnit, wonT } from "../calc/money";
 
-const n = (v: number) => v.toLocaleString("ko-KR");
-export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${n(q.amount)}${q.unit}`;
+export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${withUnit(q.amount, q.unit)}`;
 const clip = (s: string, max = 80) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? t.slice(0, max - 1) + "…" : t; };
 
 export function metricText(m: Metric): string {
-  if (m.before != null && m.after != null) return `${m.name} ${n(m.before)}${m.unit} → ${n(m.after)}${m.unit}`;
+  if (m.before != null && m.after != null) return `${m.name} ${withUnit(m.before, m.unit)} → ${withUnit(m.after, m.unit)}`;
   const v = m.value ?? m.after ?? m.before;
-  return v == null ? m.name : `${m.name} ${n(v)}${m.unit}`;
+  return v == null ? m.name : `${m.name} ${withUnit(v, m.unit)}`;
 }
 export const entryText = (e: Entry) => `${e.text.trim()}${e.qty.length ? ` (${e.qty.map(qtyText).join(", ")})` : ""}${e.redo ? ` [재작업: ${e.redo.cause}${e.redo.dept?.trim() ? `·${e.redo.dept.trim()}` : ""}]` : ""}`;
 /** 일지에 적은 내용 칸(사용자 2026-12-01 「제목만 나와서 어떤 일을 어떻게 했는지 대표가 알 수 있어?」).
@@ -191,7 +190,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       if (res.length) scope.push(`결과: ${res.join(", ")}`);
       out.push(it(`m1:${a}`, "1", `${a}: ${texts.slice(0, 4).join(", ")}${texts.length > 4 ? ` 외 ${texts.length - 4}가지` : ""}${scope.length ? ` (범위: ${scope.join(", ")})` : ""}`, es.map((e) => e.id)));
     }
-    for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `재작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${n(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
+    for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `재작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${cnt(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "2", `[${u.area}] ${achievementLine(u, end)}`, refsOf(u, end)));
     for (const u of p.late) out.push(it(`l:${u.key}`, "2l", `[${u.area}] ${lateLine(u, end)}`, refsOf(u, end)));
     for (const x of p.decisions) out.push(it(`r:${x.entry.id}`, "2", `대표 결정: ${decisionText(x.entry)}${x.unit ? ` — ${x.unit.title.trim()}` : ""}`, [x.entry.id]));
@@ -205,7 +204,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       const es = u.entries.filter((e) => e.date >= start && e.date <= end), last = es.at(-1)!;
       const st = u.confirmedOn && u.confirmedOn < start ? `완료(${md(u.confirmedOn)})` : `종료(${md(u.endedOn!)})`;
       const act = es.map((e) => e.detail?.action?.trim()).filter(Boolean).at(-1);
-      out.push(it(`f:${u.key}`, "4f", `${u.title.trim()} — 상태: ${st} — 이달 후속 기록 ${n(es.length)}건(${md(last.date)} ${clip(act ?? last.text, 60)})`, es.map((e) => e.id)));
+      out.push(it(`f:${u.key}`, "4f", `${u.title.trim()} — 상태: ${st} — 이달 후속 기록 ${cnt(es.length)}건(${md(last.date)} ${clip(act ?? last.text, 60)})`, es.map((e) => e.id)));
     }
     for (const u of p.open) out.push(it(`o:${u.key}`, "5", openLine(u, end), refsOf(u, end)));
   } else {
@@ -214,7 +213,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       if (!es.length) continue;
       const months = new Set(es.map((e) => e.date.slice(0, 7))).size;
       const scope = [...new Set(es.map((e) => e.detail?.scope?.trim()).filter((x): x is string => !!x))];
-      out.push(it(`y1:${a}`, "1", `${a}: 기록 ${n(es.length)}건, ${months}개월${scope.length ? ` (범위: ${scope.slice(0, 5).join(", ")}${scope.length > 5 ? " 외" : ""})` : ""}`, es.map((e) => e.id)));
+      out.push(it(`y1:${a}`, "1", `${a}: 기록 ${cnt(es.length)}건, ${months}개월${scope.length ? ` (범위: ${scope.slice(0, 5).join(", ")}${scope.length > 5 ? " 외" : ""})` : ""}`, es.map((e) => e.id)));
     }
     for (const u of yearCases(p, picks)) {
       const s = story(u, end);

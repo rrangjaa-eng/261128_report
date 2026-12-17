@@ -1,11 +1,11 @@
 // 점검 8: 자금계획 ↔ 지급 요청 ↔ 실제 출금(분개장 현금 줄) 대조. 보여만 주고 전망에 더하지 않는다.
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
-import { parseLooseAmount } from "./money";
+import { parseLooseAmount, wonT } from "./money";
 import { inGroup, isCode } from "./accounts";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
-import { evWon, type CheckResult } from "./checks";
+import { type CheckResult } from "./checks";
 import { daysBetween, addDays } from "./util";
 import { isBankTransfer } from "./transfers";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
@@ -274,7 +274,7 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
       facts: [
         ["견준 것", "아직 안 나간 지급 요청 ↔ 위하고 자금계획 지급(같은 거래처코드·같은 금액), 남아 있는 지난 자금계획 ↔ 장부 현금 전표(같은 거래처코드·예정일 ±7일)"],
         ["자금계획과 짝 지은 요청", `${rp.matched.length}건`],
-        ["자금계획에 없는 요청", `${rp.requestsNotInPlan.length}건 · ${evWon(rp.requestsNotInPlan.reduce((t, q) => t + q.amount, 0))}`],
+        ["자금계획에 없는 요청", `${rp.requestsNotInPlan.length}건 · ${wonT(rp.requestsNotInPlan.reduce((t, q) => t + q.amount, 0), "모름")}`],
         ["자금계획 후보가 여럿", `${rp.ambiguous.length}건`],
         ["출금 전표 후보가 여럿", `${rj.ambiguous?.length ?? 0}건`],
         ["요청과 짝이 없는 자금계획 지급", `${rp.planNotInRequests.length}건(요청 없이 잡힌 지급이라 점검하지 않음)`],

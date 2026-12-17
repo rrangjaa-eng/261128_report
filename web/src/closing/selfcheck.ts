@@ -13,7 +13,6 @@ export interface SelfCheck { id: "balance" | "trial-pl" | "unknown"; status: "ok
 type TrialRow = Record<string, unknown>;
 
 const TOL = 0.5; // 원 단위 반올림 차이만 허용
-const won = (n: number | null | undefined) => wonT(n);
 const iso = toIso;
 const PL: { g: Group; key: keyof Statements }[] = [
   { g: "매출", key: "revenue" }, { g: "원가", key: "cogs" }, { g: "판관비", key: "sga" },
@@ -34,7 +33,7 @@ function balanceCheck(st: Statements): SelfCheck {
   const profit = sum(["매출", "영업외수익"]) - sum(["원가", "판관비", "영업외비용", "법인세"]);
   const diff = assets - liab - capital - profit;
   if (Math.abs(diff) <= TOL) return { id: "balance", status: "ok", title, detail: `${iso(st.asOf)} 기준 자산 = 부채 + 자본 + 올해 이익` };
-  return { id: "balance", status: "fail", title, detail: `${iso(st.asOf)} 기준 자산이 부채 + 자본 + 올해 이익보다 ${won(Math.abs(diff))} ${diff > 0 ? "많음" : "적음"}` };
+  return { id: "balance", status: "fail", title, detail: `${iso(st.asOf)} 기준 자산이 부채 + 자본 + 올해 이익보다 ${wonT(Math.abs(diff))} ${diff > 0 ? "많음" : "적음"}` };
 }
 
 function trialPlCheck(
@@ -58,7 +57,7 @@ function trialPlCheck(
   if (!t.size && !unread.size) return { id, status: "unknown", title, detail: `${at} 시산표에 손익 계정 행이 없어 맞춰 볼 수 없음` };
   const diffs = PL.map(({ g, key }) => ({ g, diff: (s2[key] as number) - (t.get(g) ?? 0) })).filter((x) => Math.abs(x.diff) > TOL);
   const bad = diffs.filter((x) => !unread.has(x.g));
-  const list = (xs: typeof diffs) => xs.map((b) => `${b.g} ${won(b.diff)}`).join(", ");
+  const list = (xs: typeof diffs) => xs.map((b) => `${b.g} ${wonT(b.diff)}`).join(", ");
   if (bad.length) {
     // 분개장 마지막 전표가 시산표 기준일보다 앞 달이면 차이가 장부 잘못인지 덜 모은 탓인지 알 수 없다.
     // (같은 달 안에서는 전표 없는 날이 흔하므로 달 단위로만 본다.)

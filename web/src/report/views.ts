@@ -4,7 +4,7 @@ import { termShow } from "../termShow";
 import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
 import { teamGross, teamGrossRate } from "./model";
 import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, shownProjects, sum } from "./derive";
-import { chkRef, day, esc, md, month, pct, ratio, won } from "./format";
+import { chkRef, day, esc, md, month, pct, ratio } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
 import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
@@ -12,7 +12,7 @@ import { CAT_HOW, eventsText, expectedByCat, fridayTransfers, monthCell, payouts
 import { TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
 import { payLabel } from "../calc/payreq";
-import { wonT } from "../calc/money";
+import { amt, cnt, signedAmt, signedWonT, wonT } from "../calc/money";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 /** 올해 프로젝트 표의 계산 방법: 화면엔 그리지 않고(표가 위에서 바로 시작, 시안) 줄을 누르면 서랍에 보인다. */
@@ -27,8 +27,8 @@ function evBtn(m: ReportModel, r: string) {
 function evRow(m: ReportModel, r: string, cols: number) {
   const ls = m.evidence[r];
   if (!ls?.length) return "";
-  const body = ls.map((l) => `<tr><td>${md(l.date)}</td><td>${esc(l.no)}</td><td>${esc(l.account)}<span class="sub">${esc([l.client, l.memo].filter(Boolean).join(" · "))}</span></td><td class="n">${won(l.amount)}</td></tr>`).join("");
-  return `<tr class="ev-row" id="ev-${esc(r)}" hidden><td colspan="${cols}"><table class="ev"><thead><tr><th>일자</th><th>전표</th><th>계정 · 내용</th><th class="n">금액</th></tr></thead><tbody>${body}</tbody><tfoot><tr><th colspan="3">합계</th><td class="n">${won(ls.reduce((a, l) => a + l.amount, 0))}</td></tr></tfoot></table></td></tr>`;
+  const body = ls.map((l) => `<tr><td>${md(l.date)}</td><td>${esc(l.no)}</td><td>${esc(l.account)}<span class="sub">${esc([l.client, l.memo].filter(Boolean).join(" · "))}</span></td><td class="n">${amt(l.amount)}</td></tr>`).join("");
+  return `<tr class="ev-row" id="ev-${esc(r)}" hidden><td colspan="${cols}"><table class="ev"><thead><tr><th>일자</th><th>전표</th><th>계정 · 내용</th><th class="n">금액</th></tr></thead><tbody>${body}</tbody><tfoot><tr><th colspan="3">합계</th><td class="n">${amt(ls.reduce((a, l) => a + l.amount, 0))}</td></tr></tfoot></table></td></tr>`;
 }
 /** 본인 표의 한 줄: id 를 달고, 근거 전표가 있으면 바로 아래 펼칠 줄을 붙인다. */
 const row = (m: ReportModel, r: string, cells: string, cols: number) => `<tr id="r-${esc(r)}">${cells}</tr>${evRow(m, r, cols)}`;
@@ -55,15 +55,15 @@ function teamSection(m: ReportModel): string {
   // 올해 비용 = 같은 부서 손익(deptPL)의 원가 + 판관비 → 매출 − 비용 = 이익.
   const costYtd = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id); return d ? d.ytd.cost + d.ytd.sga : null; };
   const body = m.teams.map((t) =>
-    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${won(t.actualMonth)}</td><td class="n">${won(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${won(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${ratio(t.actualYtd, t.targetYear)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : won(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : won(t.profitYtd)}</td>${rateCells(t)}</tr>`);
+    `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${amt(t.actualMonth)}</td><td class="n">${amt(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${amt(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${ratio(t.actualYtd, t.targetYear)}%` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : amt(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : amt(t.profitYtd)}</td>${rateCells(t)}</tr>`);
   const d = m.deptPL ?? [];
   const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
   const gp = teamGross;
   const depts = d.length ? `<details class="more" id="r-o-dept"><summary>부서별 손익 ${d.length}곳 (올해)</summary>
 <p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
 ${table(["부서", "매출|n", "원가 + 판관비|n", "팀 총이익|n", "이익|n"], d.map((x) =>
-  `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${won(x.ytd.revenue)}</td><td class="n">${won(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${won(x.ytd.sga)}</span></td><td class="n">${won(gp(x.ytd))}<span class="sub">프로젝트 판관비 ${won(x.ytd.sgaProject ?? 0)}</span></td><td class="n"><b>${won(pl(x.ytd))}</b></td></tr>`),
-  `<tr><th>합계</th><td class="n">${won(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${won(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${won(d.reduce((a, x) => a + gp(x.ytd), 0))}</td><td class="n">${won(d.reduce((a, x) => a + pl(x.ytd), 0))}</td></tr>`)}
+  `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${amt(x.ytd.revenue)}</td><td class="n">${amt(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${amt(x.ytd.sga)}</span></td><td class="n">${amt(gp(x.ytd))}<span class="sub">프로젝트 판관비 ${amt(x.ytd.sgaProject ?? 0)}</span></td><td class="n"><b>${amt(pl(x.ytd))}</b></td></tr>`),
+  `<tr><th>합계</th><td class="n">${amt(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${amt(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${amt(d.reduce((a, x) => a + gp(x.ytd), 0))}</td><td class="n">${amt(d.reduce((a, x) => a + pl(x.ytd), 0))}</td></tr>`)}
 </details>` : "";
   return table(head, body) + `<p class="meta no-print">팀 목표(매출·수익률)는 <a href="#own/team-goal">프로젝트 탭</a>에서 반영합니다.</p>` + depts;
 }
@@ -74,7 +74,7 @@ function teamGoalForm(m: ReportModel): string {
   const goalOf = (t: ReportModel["teams"][number]) => t.targetYear;
   const real = m.teams.filter((t) => t.id !== "unknown");
   const form = real.length ? `<details class="more no-print" id="r-team-goal"><summary>팀 목표 ${hasT ? "수정" : "입력"} (${m.asOf.slice(0, 4)}년 매출·수익률)</summary>
-<form class="own-goals" id="own-targets" data-year="${m.asOf.slice(0, 4)}">${real.map((t) => `<label><span>${esc(t.name)} 매출</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label><label><span>${esc(t.name)} 수익률</span><input name="${esc(t.id)}:rate" inputmode="decimal" autocomplete="off" value="${t.targetRate != null ? t.targetRate : ""}" placeholder="없음"><span>%</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button><span class="meta own-targets-msg" role="status"></span></form>
+<form class="own-goals" id="own-targets" data-year="${m.asOf.slice(0, 4)}">${real.map((t) => `<label><span>${esc(t.name)} 매출</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? amt(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label><label><span>${esc(t.name)} 수익률</span><input name="${esc(t.id)}:rate" inputmode="decimal" autocomplete="off" value="${t.targetRate != null ? t.targetRate : ""}" placeholder="없음"><span>%</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button><span class="meta own-targets-msg" role="status"></span></form>
 <p class="meta">수익률 목표는 프로젝트 예산(사전견적 × (1 − 목표 수익률))에도 사용합니다. 매출: 한 해 매출 목표(대표 보고는 연 목표 대비 올해 누계 실적만 보입니다). 수익률: 팀 총이익률 목표(%). 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것. 월간 대표 보고 팀 표에서 실제와 비교합니다.</p></details>` : "";
   return form;
 }
@@ -85,7 +85,7 @@ function expectedBlock(m: ReportModel): string {
   const ids = new Set(four.map((e) => e.id));
   const cats = expectedByCat(all);
   const item = (e: (typeof all)[number], withId: boolean) =>
-    `<tr${withId ? ` id="r-exp-${esc(e.id)}"` : ""}><td>${md(e.date)}</td><td>${e.kind} · ${esc(e.label)}${e.how ? `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(e.how)}</p></details>` : ""}</td><td class="n">${e.kind === "나감" ? "−" : "+"}${won(e.amount)}</td></tr>`;
+    `<tr${withId ? ` id="r-exp-${esc(e.id)}"` : ""}><td>${md(e.date)}</td><td>${e.kind} · ${esc(e.label)}${e.how ? `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(e.how)}</p></details>` : ""}</td><td class="n">${e.kind === "나감" ? "−" : "+"}${amt(e.amount)}</td></tr>`;
   const later = all.filter((e) => !ids.has(e.id));
   const nRough = four.filter(isRough).length;
   return `<details class="more" id="r-exp"><summary>예상(추정) 금액 ${four.length}건 (4주 안, 그중 추정 ${nRough}건은 잔액 미반영)</summary>
@@ -93,8 +93,8 @@ function expectedBlock(m: ReportModel): string {
 ${four.length ? table(["일자", "내용", "금액(원)|n"], four.map((e) => item(e, true))) : `<p>없습니다.</p>`}
 </details>
 ${all.length ? `<details class="more" id="r-exp-how"><summary>예상(추정) 계산 방법 · 6개월 ${all.length}건</summary>
-${table(["구분", "건수|n", "입금 예정|n", "출금 예정|n"], cats.map((c) => `<tr><td>${esc(c.cat)}<span class="sub">${esc(CAT_HOW[c.cat] ?? "")}</span></td><td class="n">${c.count}</td><td class="n">${c.in ? won(c.in) : ""}</td><td class="n">${c.out ? won(c.out) : ""}</td></tr>`),
-  `<tr><th>합계</th><td class="n">${all.length}</td><td class="n">${won(cats.reduce((a, c) => a + c.in, 0))}</td><td class="n">${won(cats.reduce((a, c) => a + c.out, 0))}</td></tr>`)}
+${table(["구분", "건수|n", "입금 예정|n", "출금 예정|n"], cats.map((c) => `<tr><td>${esc(c.cat)}<span class="sub">${esc(CAT_HOW[c.cat] ?? "")}</span></td><td class="n">${c.count}</td><td class="n">${c.in ? amt(c.in) : ""}</td><td class="n">${c.out ? amt(c.out) : ""}</td></tr>`),
+  `<tr><th>합계</th><td class="n">${all.length}</td><td class="n">${amt(cats.reduce((a, c) => a + c.in, 0))}</td><td class="n">${amt(cats.reduce((a, c) => a + c.out, 0))}</td></tr>`)}
 ${later.length ? `<details class="more"><summary>4주 뒤 예상 ${later.length}건 보기</summary>${table(["일자", "내용", "금액(원)|n"], later.map((e) => item(e, false)))}</details>` : ""}
 </details>` : ""}`;
 }
@@ -105,7 +105,7 @@ function reconBlock(m: ReportModel): string {
   const bad = rc.rows.filter((r) => Math.abs(r.trial - r.report) >= 1).length;
   const un = m.profit.unassigned;
   return `<details class="more" id="r-recon"${bad ? " open" : ""}><summary>위하고 시산표와 대조 (${rc.asOf}) · ${bad ? `<span class="warn">${bad}행 불일치</span>` : "7행 모두 일치"}</summary>
-${table(["구분(올해 누계)", "위하고 시산표|n", "이 보고서|n", "차이|n"], rc.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${won(r.trial)}</td><td class="n">${won(r.report)}</td><td class="n">${Math.abs(r.report - r.trial) < 1 ? "0" : `<b class="bad">${won(r.report - r.trial)}</b>`}</td></tr>`))}
+${table(["구분(올해 누계)", "위하고 시산표|n", "이 보고서|n", "차이|n"], rc.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${amt(r.trial)}</td><td class="n">${amt(r.report)}</td><td class="n">${Math.abs(r.report - r.trial) < 1 ? "0" : `<b class="bad">${amt(r.report - r.trial)}</b>`}</td></tr>`))}
 <p class="meta">시산표 계정을 손익 구분(계정코드)으로 더한 값과 맞춥니다. 월별 합·부서별 합·거래처별 합·계정과목별 합도 이 누계와 같은지 「점검」에서 늘 확인합니다.${un ? ` 프로젝트에 붙지 않은 매출 ${wonT(un.revenue)}·원가 ${wonT(un.cost)}은 프로젝트 표에 없고 회사 합계에만 있습니다.` : ""}</p>
 </details>`;
 }
@@ -117,8 +117,8 @@ function unbookedBlock(m: ReportModel): string {
   const pend = ub.filter((x) => !x.approved), done = ub.filter((x) => x.approved);
   return `<details class="more" id="r-unbooked"><summary>장부에 아직 없는 지급 요청 ${ub.length}건 · ${wonT(s(ub))} (이익 미반영)</summary>
 <p class="meta">인트라넷 지급요청서 중 그 프로젝트의 장부 원가에서 같은 금액을 찾지 못한 것입니다(프로젝트 코드 + 금액). 금액은 요청서 그대로(부가세 포함)이고, 이익과 비용에는 반영하지 않았습니다. 매입 계산서가 장부에 들어오면 이 목록에서 빠지고 비용이 그만큼 늘어납니다. 대표 승인 전 ${pend.length}건 ${wonT(s(pend))}, 대표 승인 완료 ${done.length}건 ${wonT(s(done))}.</p>
-${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], ub.map((x) => `<tr id="r-unb-${esc(x.id)}"><td>${md(x.date)}</td><td>${esc(x.client)}<span class="sub">${esc(x.project)}</span></td><td>${x.approved ? "완료" : "전"}</td><td class="n">${won(x.amount)}</td></tr>`),
-  `<tr><th colspan="3">합계</th><td class="n">${won(s(ub))}</td></tr>`)}
+${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], ub.map((x) => `<tr id="r-unb-${esc(x.id)}"><td>${md(x.date)}</td><td>${esc(x.client)}<span class="sub">${esc(x.project)}</span></td><td>${x.approved ? "완료" : "전"}</td><td class="n">${amt(x.amount)}</td></tr>`),
+  `<tr><th colspan="3">합계</th><td class="n">${amt(s(ub))}</td></tr>`)}
 </details>`;
 }
 
@@ -130,9 +130,9 @@ export function clueList(cs: ProfitGapRow["clues"], show = 3): string {
   if (!cs.length) return "";
   const one = (c: (typeof cs)[number]) => {
     const r = CLUE.get(c.rule);
-    const ev = [...c.lines.map((l) => `<tr><td>${md(l.date)}</td><td>${esc(l.project)}</td><td class="c-name">${esc(l.account)}<span class="sub">${esc(l.trade)}</span></td><td class="n">${won(l.amount)}</td></tr>`),
-      ...c.reqs.map((q) => `<tr><td>요청 ${esc(payLabel(q.no, q.id))}</td><td></td><td class="c-name">${esc(q.partner)}</td><td class="n">${won(q.amount)}</td></tr>`)];
-    const head = `<b>${esc(r?.name ?? c.rule)}</b> <span class="clue-amt">${won(c.amount)}</span> <span class="clue-side">${esc(r?.side ?? "")}</span><span class="clue-text">${esc(c.text)}</span>`;
+    const ev = [...c.lines.map((l) => `<tr><td>${md(l.date)}</td><td>${esc(l.project)}</td><td class="c-name">${esc(l.account)}<span class="sub">${esc(l.trade)}</span></td><td class="n">${amt(l.amount)}</td></tr>`),
+      ...c.reqs.map((q) => `<tr><td>요청 ${esc(payLabel(q.no, q.id))}</td><td></td><td class="c-name">${esc(q.partner)}</td><td class="n">${amt(q.amount)}</td></tr>`)];
+    const head = `<b>${esc(r?.name ?? c.rule)}</b> <span class="clue-amt">${amt(c.amount)}</span> <span class="clue-side">${esc(r?.side ?? "")}</span><span class="clue-text">${esc(c.text)}</span>`;
     return `<li class="clue">${ev.length ? `<details><summary>${head} <span class="clue-ev">근거 ${ev.length}</span></summary><table class="ev clue-tb"><thead><tr><th>일자·번호</th><th>프로젝트</th><th>계정 · 거래처</th><th class="n">금액(원)</th></tr></thead><tbody>${ev.join("")}</tbody></table></details>` : `<div class="clue-plain">${head}</div>`}</li>`;
   };
   const a = cs.slice(0, show), b = cs.slice(show);
@@ -144,7 +144,6 @@ export function clueList(cs: ProfitGapRow["clues"], show = 3): string {
 function gapOwn(m: ReportModel): string {
   const g = m.profitGap;
   if (!g) return "";
-  const sg = (v: number) => (v > 0 ? "+" : "") + won(v);
   const rate = gapRate;
   const diffRows = g.rows.filter((r) => r.diff);
   const sI = g.rows.reduce((a, r) => a + r.iProfit, 0), sB = g.rows.reduce((a, r) => a + r.bProfit, 0);
@@ -153,25 +152,25 @@ function gapOwn(m: ReportModel): string {
   const fixN = diffRows.filter((r) => r.parts.some((p) => fixKeys.has(p.key))).length;
   const clueN = CLUE_RULES.map((c) => { const hit = diffRows.filter((r) => r.clues.some((x) => x.rule === c.key)); return { key: c.key, name: c.name, n: hit.length, amount: hit.reduce((a, r) => a + r.clues.filter((x) => x.rule === c.key).reduce((b, x) => b + x.amount, 0), 0) }; }).filter((c) => c.n).sort((a, b) => b.n - a.n);
   const bridge = (r: (typeof g.rows)[number]) => `<table class="ev gap-bridge"><tbody>
-<tr><td>인트라넷 이익 <span class="sub">견적 ${won(r.quote)} − 실행가 ${won(r.budget)}</span></td><td class="n">${won(r.iProfit)}</td></tr>
-${[...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((p) => `<tr><td>${p.amount > 0 ? "더함" : "제외"} · ${esc(p.name)}</td><td class="n">${sg(p.amount)}</td></tr>`).join("")}
-<tr><th>= 장부 이익 <span class="sub">장부 매출 ${won(r.revenue)} − 장부 원가 ${won(r.cost)}</span></th><td class="n"><b>${won(r.bProfit)}</b></td></tr>
-<tr><td>수익 금액 차이(장부 − 인트라넷) = 위 더함·제외의 합</td><td class="n">${sg(r.diff)}</td></tr>
+<tr><td>인트라넷 이익 <span class="sub">견적 ${amt(r.quote)} − 실행가 ${amt(r.budget)}</span></td><td class="n">${amt(r.iProfit)}</td></tr>
+${[...r.parts].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((p) => `<tr><td>${p.amount > 0 ? "더함" : "제외"} · ${esc(p.name)}</td><td class="n">${signedAmt(p.amount)}</td></tr>`).join("")}
+<tr><th>= 장부 이익 <span class="sub">장부 매출 ${amt(r.revenue)} − 장부 원가 ${amt(r.cost)}</span></th><td class="n"><b>${amt(r.bProfit)}</b></td></tr>
+<tr><td>수익 금액 차이(장부 − 인트라넷) = 위 더함·제외의 합</td><td class="n">${signedAmt(r.diff)}</td></tr>
 </tbody></table>${r.note ? `<p class="meta">${esc(r.note)}</p>` : ""}`;
   const un = g.unassigned;
   return `<h3 id="r-gap">인트라넷 이익과 장부 이익의 수익 금액 차이</h3>
-<p class="meta">인트라넷 이익(견적 − 실행가)과 장부 이익(장부 매출 − 장부 원가)을 프로젝트마다 비교합니다. 비교한 ${g.rows.length}개: 인트라넷 이익 ${wonT(sI)}, 장부 이익 ${wonT(sB)}, 수익 금액 차이 <b>${sg(sB - sI)}원</b>. 그중 ${diffRows.length}개가 다릅니다.${ex.n ? ` 관리팀 승인까지 완료된 ${ex.n}개는 정산이 끝나 제외했습니다.` : ""}${fixN ? ` <span class="warn">장부를 수정하면 없어지는 차이가 ${fixN}개 프로젝트에 있습니다.</span>` : ""}${g.balanced ? "" : ` <span class="bad">원인별 합이 차이와 어긋난 행이 있습니다.</span>`}</p>
+<p class="meta">인트라넷 이익(견적 − 실행가)과 장부 이익(장부 매출 − 장부 원가)을 프로젝트마다 비교합니다. 비교한 ${g.rows.length}개: 인트라넷 이익 ${wonT(sI)}, 장부 이익 ${wonT(sB)}, 수익 금액 차이 <b>${signedWonT(sB - sI)}</b>. 그중 ${diffRows.length}개가 다릅니다.${ex.n ? ` 관리팀 승인까지 완료된 ${ex.n}개는 정산이 끝나 제외했습니다.` : ""}${fixN ? ` <span class="warn">장부를 수정하면 없어지는 차이가 ${fixN}개 프로젝트에 있습니다.</span>` : ""}${g.balanced ? "" : ` <span class="bad">원인별 합이 차이와 어긋난 행이 있습니다.</span>`}</p>
 <details class="how"><summary>계산 방법</summary><p class="meta">기준은 장부입니다. 인트라넷 이익(견적금액, 없으면 사전견적 − 실행가)은 대어 보는 값으로만 쓰고 보고 숫자에는 반영하지 않습니다. 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(해를 넘긴 것은 작년분 포함). 수익 금액 차이 = 장부 이익 − 인트라넷 이익(+면 장부 이익이 더 큼). 이 차이를 원인별로 나누며 더하면 원 단위로 같습니다. 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만, 부가세를 뺀(÷1.1) 금액으로 원가 차이가 남는 만큼만 반영합니다. 한 프로젝트에 원인이 여럿이면 금액을 나눠 반영해 프로젝트 수는 겹칩니다. 수익률 = 이익 ÷ 견적(인트라넷) 또는 장부 매출(장부).</p></details>
-${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c) => `<tr><td>${c.stays === "수정하면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${sg(c.amount)}</td></tr>`),
-  `<tr><th>합계 = 장부 이익 ${won(sB)} − 인트라넷 이익 ${won(sI)}</th><td class="n">${diffRows.length}</td><td class="n">${sg(sB - sI)}</td></tr>`)}
+${table(["원인", "프로젝트|n", "수익 금액 차이|n"], g.summary.map((c) => `<tr><td>${c.stays === "수정하면 없어짐" ? `<span class="warn">${esc(c.name)}</span>` : esc(c.name)}<span class="sub">${esc(c.stays)} · ${esc(c.todo)}</span></td><td class="n">${c.n}</td><td class="n">${signedAmt(c.amount)}</td></tr>`),
+  `<tr><th>합계 = 장부 이익 ${amt(sB)} − 인트라넷 이익 ${amt(sI)}</th><td class="n">${diffRows.length}</td><td class="n">${signedAmt(sB - sI)}</td></tr>`)}
 ${clueN.length ? `<h3 id="r-gap-clues">건별로 짚은 원인 종류</h3>
-<div id="r-gap-kinds">${table(["구분", "원인", "무엇을 보고 짚나", "프로젝트|n", "영향 금액|n"], CLUE_RULES.map((c) => { const x = clueN.find((y) => y.key === c.key); return `<tr${x ? "" : ` class="clue-zero"`}><td>${esc(c.side)}</td><td>${esc(c.name)}</td><td class="c-name">${esc(c.how)}</td><td class="n">${x ? x.n : "–"}</td><td class="n">${x ? won(x.amount) : "–"}</td></tr>`; }))}</div>` : ""}
+<div id="r-gap-kinds">${table(["구분", "원인", "무엇을 보고 짚나", "프로젝트|n", "영향 금액|n"], CLUE_RULES.map((c) => { const x = clueN.find((y) => y.key === c.key); return `<tr${x ? "" : ` class="clue-zero"`}><td>${esc(c.side)}</td><td>${esc(c.name)}</td><td class="c-name">${esc(c.how)}</td><td class="n">${x ? x.n : "–"}</td><td class="n">${x ? amt(x.amount) : "–"}</td></tr>`; }))}</div>` : ""}
 ${diffRows.length ? `<h3 id="r-gap-rows">프로젝트별 수익 금액 차이와 사유</h3>
 ${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k: "fix", label: "수정하면 없어짐", n: fixN }, ...clueN.map((c) => ({ k: `c-${c.key}`, label: c.name, n: c.n })), ...g.summary.map((c) => ({ k: c.key, label: c.name, n: diffRows.filter((r) => r.parts.some((p) => p.key === c.key)).length })).sort((a, b) => b.n - a.n)].filter((c) => c.k === "all" || c.n), chipMax: 4, moreLabel: "다른 원인", find: "이름·코드·원인", limit: 15, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("인트라넷 이익", "ip")}|n`, `${ftSort("장부 이익", "bp")}|n`, `${ftSort("수익 금액 차이(장부−인트라넷)", "diff")}|n`, ""], diffRows.map((r) => {
-  const why = r.parts.map((p) => `${p.name} ${sg(p.amount)}`).join(" · ");
+  const why = r.parts.map((p) => `${p.name} ${signedAmt(p.amount)}`).join(" · ");
   const k = [...r.parts.map((p) => p.key), ...r.clues.map((c) => `c-${c.rule}`), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];
-  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}</span></td><td class="n" data-l="인트라넷 이익">${won(r.iProfit)}<span class="sub">수익률 ${rate(r.iProfit, r.quote)}</span></td><td class="n" data-l="장부 이익">${won(r.bProfit)}<span class="sub">수익률 ${rate(r.bProfit, r.revenue)}</span></td><td class="n" data-l="수익 금액 차이"><b>${sg(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
+  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}</span></td><td class="n" data-l="인트라넷 이익">${amt(r.iProfit)}<span class="sub">수익률 ${rate(r.iProfit, r.quote)}</span></td><td class="n" data-l="장부 이익">${amt(r.bProfit)}<span class="sub">수익률 ${rate(r.bProfit, r.revenue)}</span></td><td class="n" data-l="수익 금액 차이"><b>${signedAmt(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
 <tr class="ft-sub gap-sub"><td colspan="6">${r.clues.length ? clueList(r.clues) : ""}<details class="gap-calc"><summary>${r.clues.length ? "계산" : "사유"}: ${esc(why)}</summary>${bridge(r)}</details></td></tr>`;
 })))}` : ""}
 <details class="more"><summary>장부를 다 정리해도 인트라넷 이익과 회사 영업이익이 기타 사유</summary>
@@ -190,7 +189,7 @@ function weekSide(m: ReportModel, st: ViewState, w: { from: string; to: string }
   if (!w) return "";
   const all = [...weekItems(m, st, w)].sort((a, b) => a.date.localeCompare(b.date));
   const n = (k: string) => all.filter((x) => x.kind === k).length;
-  const rows = all.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${x.kind}</td><td class="c-name">${x.ref ? `<a href="#own/${esc(x.ref)}">${esc(x.label)}</a>` : esc(x.label)}</td><td class="n">${x.kind.endsWith("입금") ? "+" : "−"}${won(x.amount)}</td></tr>`);
+  const rows = all.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${x.kind}</td><td class="c-name">${x.ref ? `<a href="#own/${esc(x.ref)}">${esc(x.label)}</a>` : esc(x.label)}</td><td class="n">${x.kind.endsWith("입금") ? "+" : "−"}${amt(x.amount)}</td></tr>`);
   return `<div class="cash-side" id="r-o-week0"><h3>이번 주 건별 <span class="meta">${md(w.from)} ~ ${md(w.to)} · 확정 입금 ${n("입금")}건 · 확정 출금 ${n("출금")}건${n("예상 입금") ? ` · 예상 입금 ${n("예상 입금")}건` : ""}${n("예상 출금") ? ` · 예상 출금 ${n("예상 출금")}건` : ""}</span></h3>
 ${table(["일자", "구분", "내용", "금액(원)|n"], rows.length ? rows : [`<tr><td colspan="4" class="meta">이번 주에 잡힌 입출금이 없습니다.</td></tr>`])}</div>`;
 }
@@ -201,7 +200,7 @@ function clientPart(m: ReportModel): string {
   const body = ftWrap("client", { ph: "거래처", def: cs.some((c) => c.ar > 0) ? "ar" : "all", sort: ["ar", -1], find: "거래처", limit: 30, stack: true,
     chips: [{ k: "all", label: "전부", n: cs.length }, { k: "ar", label: "미수 있음", n: cs.filter((c) => c.ar > 0).length }, { k: "late", label: "약속일 지남", n: cs.filter((c) => c.arLate > 0).length }, { k: "ap", label: "미지급 있음", n: cs.filter((c) => c.ap > 0).length }] },
     table([ftSort("거래처", "name", 1), `${ftSort("올해 매출", "sales")}|n`, `${ftSort("올해 매입", "buy")}|n`, `${ftSort("미수", "ar")}|n`, `${ftSort("약속일 지남", "late")}|n`, `${ftSort("미지급", "ap")}|n`, ftSort("다음 입금 예정", "next", 1), `${ftSort("평균 회수일", "days")}|n`],
-      cs.map((c) => `<tr id="r-cl-${esc(c.id)}"${ftAttrs({ k: [...(c.ar > 0 ? ["ar"] : []), ...(c.arLate > 0 ? ["late"] : []), ...(c.ap > 0 ? ["ap"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, late: c.arLate, ap: c.ap, next: c.nextIn?.date ?? null, days: c.avgDays } })}><td class="c-name">${esc(c.client)}</td><td class="n" data-l="올해 매출">${c.sales ? won(c.sales) : "–"}</td><td class="n" data-l="올해 매입">${c.purchases ? won(c.purchases) : "–"}</td><td class="n" data-l="미수">${c.ar ? won(c.ar) : "–"}</td><td class="n${c.arLate ? " bad" : ""}" data-l="약속일 지남">${c.arLate ? won(c.arLate) : "–"}</td><td class="n" data-l="미지급">${c.ap ? won(c.ap) : "–"}</td><td data-l="다음 입금 예정">${c.nextIn ? `${md(c.nextIn.date)} · ${won(c.nextIn.amount)}` : "–"}</td><td class="n" data-l="평균 회수일">${c.avgDays == null ? "–" : `${c.avgDays}일`}</td></tr>`),
+      cs.map((c) => `<tr id="r-cl-${esc(c.id)}"${ftAttrs({ k: [...(c.ar > 0 ? ["ar"] : []), ...(c.arLate > 0 ? ["late"] : []), ...(c.ap > 0 ? ["ap"] : [])], q: c.client, s: { name: c.client, sales: c.sales, buy: c.purchases, ar: c.ar, late: c.arLate, ap: c.ap, next: c.nextIn?.date ?? null, days: c.avgDays } })}><td class="c-name">${esc(c.client)}</td><td class="n" data-l="올해 매출">${c.sales ? amt(c.sales) : "–"}</td><td class="n" data-l="올해 매입">${c.purchases ? amt(c.purchases) : "–"}</td><td class="n" data-l="미수">${c.ar ? amt(c.ar) : "–"}</td><td class="n${c.arLate ? " bad" : ""}" data-l="약속일 지남">${c.arLate ? amt(c.arLate) : "–"}</td><td class="n" data-l="미지급">${c.ap ? amt(c.ap) : "–"}</td><td data-l="다음 입금 예정">${c.nextIn ? `${md(c.nextIn.date)} · ${amt(c.nextIn.amount)}` : "–"}</td><td class="n" data-l="평균 회수일">${c.avgDays == null ? "–" : `${c.avgDays}일`}</td></tr>`),
       `<tr class="ft-total"><th>합계 <span data-ft-n></span>곳</th><td class="n" data-ft-sum="sales"></td><td class="n" data-ft-sum="buy"></td><td class="n" data-ft-sum="ar"></td><td class="n" data-ft-sum="late"></td><td class="n" data-ft-sum="ap"></td><td colspan="2"></td></tr>`));
   return `<section class="doc-sec" id="r-o-client"><h2 class="vh">거래처</h2>
 ${cs.length ? body : `<p class="meta">거래처 자료가 없습니다.</p>`}
@@ -216,7 +215,7 @@ function requestPart(m: ReportModel): string {
   const body = ftWrap("rq", { ph: "거래처·프로젝트", sort: ["date", -1], def: open.length ? "open" : "all", find: "거래처·프로젝트 번호·이름", limit: 30, stack: true,
     chips: [{ k: "open", label: "승인 전", n: open.length }, { k: "done", label: "승인 완료 (최근 90일)", n: of("승인 끝남").length }, { k: "all", label: "전부", n: rs.length }] },
     table([ftSort("등록일", "date"), ftSort("거래처", "name", 1), ftSort("프로젝트", "proj", 1), `${ftSort("금액", "amt")}|n`, ftSort("상태", "st", 1), ftSort("지급 예정일", "due", 1), "자금계획"],
-      rs.map((r) => `<tr id="r-rq-${esc(r.id)}"${ftAttrs({ k: [key[r.state]], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""}`, s: { date: r.date, name: r.client, proj: r.project?.code ?? null, amt: r.amount, st: r.state, due: r.due } })}><td class="d">${md(r.date)}</td><td class="c-name">${esc(r.client)}</td><td data-l="프로젝트">${r.project ? `<a href="#own/proj-${esc(r.project.code)}">${esc(r.project.code)}</a> ${esc(r.project.name)}` : "–"}</td><td class="n" data-l="금액">${won(r.amount)}</td><td data-l="상태">${termShow(r.state)}${r.approval ? `<span class="sub">${esc(r.approval)}</span>` : ""}</td><td class="d" data-l="지급 예정일">${r.due ? md(r.due) : "–"}</td><td data-l="자금계획">${r.state === "승인 끝남" ? "–" : r.inPlan ? "있음" : "없음"}</td></tr>`),
+      rs.map((r) => `<tr id="r-rq-${esc(r.id)}"${ftAttrs({ k: [key[r.state]], q: `${r.client} ${r.project?.code ?? ""} ${r.project?.name ?? ""}`, s: { date: r.date, name: r.client, proj: r.project?.code ?? null, amt: r.amount, st: r.state, due: r.due } })}><td class="d">${md(r.date)}</td><td class="c-name">${esc(r.client)}</td><td data-l="프로젝트">${r.project ? `<a href="#own/proj-${esc(r.project.code)}">${esc(r.project.code)}</a> ${esc(r.project.name)}` : "–"}</td><td class="n" data-l="금액">${amt(r.amount)}</td><td data-l="상태">${termShow(r.state)}${r.approval ? `<span class="sub">${esc(r.approval)}</span>` : ""}</td><td class="d" data-l="지급 예정일">${r.due ? md(r.due) : "–"}</td><td data-l="자금계획">${r.state === "승인 끝남" ? "–" : r.inPlan ? "있음" : "없음"}</td></tr>`),
       `<tr class="ft-total"><th colspan="3">합계 <span data-ft-n></span>건</th><td class="n" data-ft-sum="amt"></td><td colspan="3"></td></tr>`));
   return `<section class="doc-sec" id="r-o-req"><h2 class="vh">지급 요청</h2>
 ${rs.length ? body : `<p class="meta">지급 요청 자료가 없습니다.</p>`}
@@ -232,8 +231,8 @@ function cardWaitBlock(m: ReportModel): string {
   if (!xs.length) return `<p class="meta" id="r-cardwait">장부에 아직 없는 카드 사용은 없습니다(위하고 신용카드 확정 대기 0건).</p>`;
   return `<h3 id="r-cardwait">장부에 아직 없는 카드 사용 <span class="meta">위하고 신용카드에서 전표 확정 전 · 최근 사용 순</span></h3>
 ${table(["사용일", "카드", "가맹점", "계정", "상태", "금액(원)|n"], xs.map((x) =>
-  `<tr><td class="d">${md(x.date)}</td><td>${esc(x.card) || `<span class="meta">카드사 모름</span>`}</td><td>${esc(x.shop)}</td><td>${x.account && x.account !== x.state ? esc(x.account) : `<span class="meta">미정</span>`}${x.cost ? `<span class="sub">원가</span>` : ""}</td><td>${esc(x.state)}</td><td class="n">${won(x.amount)}</td></tr>`),
-  `<tr><th colspan="5">합계 ${won(xs.length)}건</th><td class="n">${won(sum(xs))}</td></tr>`)}`;
+  `<tr><td class="d">${md(x.date)}</td><td>${esc(x.card) || `<span class="meta">카드사 모름</span>`}</td><td>${esc(x.shop)}</td><td>${x.account && x.account !== x.state ? esc(x.account) : `<span class="meta">미정</span>`}${x.cost ? `<span class="sub">원가</span>` : ""}</td><td>${esc(x.state)}</td><td class="n">${amt(x.amount)}</td></tr>`),
+  `<tr><th colspan="5">합계 ${amt(xs.length)}건</th><td class="n">${amt(sum(xs))}</td></tr>`)}`;
 }
 
 /** 약속일이 지난 미수를 경과 구간으로 나눈 합계 한 줄(입금 예정 표 아래). 지난 미수가 없으면 빈 글. */
@@ -241,7 +240,7 @@ function ageRow(overdue: ReportModel["overdue"]): string {
   if (!overdue.length) return "";
   const cut = [{ name: "30일 이하", to: 30 }, { name: "31~60일", to: 60 }, { name: "61일 넘음", to: Infinity }];
   const part = cut.map((c, i) => { const xs = overdue.filter((r) => r.daysLate <= c.to && r.daysLate > (i ? cut[i - 1].to : -Infinity));
-    return `${c.name} ${xs.length}건 ${i === 2 && xs.length ? `<b>${won(sum(xs))}</b>` : won(sum(xs))}`; });
+    return `${c.name} ${xs.length}건 ${i === 2 && xs.length ? `<b>${amt(sum(xs))}</b>` : amt(sum(xs))}`; });
   return `<tr id="r-ar-age"><td colspan="5" class="meta">지난 것 경과일별 · ${part.join(" · ")}</td></tr>`;
 }
 
@@ -300,7 +299,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("견적", "quote")}|n`, `${ftSort("예산", "bud")}|n`, ""], rows.map(({ x, rate, bad }) => {
   const k = [...(bad ? ["loss"] : []), ...(rate != null && rate < 10 ? ["low"] : []), ...(x.carried ? ["carried"] : [])];
   const ref = `projp-${x.id}`;
-  return `<tr id="r-${esc(ref)}" class="row-click"${ftAttrs({ k, q: `${x.name} ${x.code} ${x.client} ${x.team}`, s: { code: x.code, name: x.name, team: x.team, rev: x.revenue, cost: x.cost, rate, quote: x.quote, bud: x.budget } })}><td class="c-code">${esc(x.code)}</td><td class="c-name">${esc(x.name)}${x.client ? `<span class="sub">${esc(x.client)}</span>` : ""}${x.carried ? `<span class="sub">${esc(m.asOf.slice(0, 4))}년에도 장부 행 있음(올해 표에 작년분까지 더해 나옴)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(x.team || "–")}</td><td class="n" data-l="매출">${won(x.revenue)}</td><td class="n" data-l="장부 원가">${won(x.cost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(rate)}</span></td><td class="n" data-l="견적">${x.quote == null ? "–" : won(x.quote)}</td><td class="n" data-l="예산">${x.budget == null ? "–" : won(x.budget)}</td><td class="n c-ev">${evBtn(m, ref)}</td></tr>${evRow(m, ref, 9)}`;
+  return `<tr id="r-${esc(ref)}" class="row-click"${ftAttrs({ k, q: `${x.name} ${x.code} ${x.client} ${x.team}`, s: { code: x.code, name: x.name, team: x.team, rev: x.revenue, cost: x.cost, rate, quote: x.quote, bud: x.budget } })}><td class="c-code">${esc(x.code)}</td><td class="c-name">${esc(x.name)}${x.client ? `<span class="sub">${esc(x.client)}</span>` : ""}${x.carried ? `<span class="sub">${esc(m.asOf.slice(0, 4))}년에도 장부 행 있음(올해 표에 작년분까지 더해 나옴)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(x.team || "–")}</td><td class="n" data-l="매출">${amt(x.revenue)}</td><td class="n" data-l="장부 원가">${amt(x.cost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(rate)}</span></td><td class="n" data-l="견적">${x.quote == null ? "–" : amt(x.quote)}</td><td class="n" data-l="예산">${x.budget == null ? "–" : amt(x.budget)}</td><td class="n c-ev">${evBtn(m, ref)}</td></tr>${evRow(m, ref, 9)}`;
 })))}
 </div>`;
   })() : "";
@@ -337,7 +336,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
     };
     const look = (r: (typeof rs)[number], text: string) => `<button type="button" class="link-btn" data-look="${esc(String(r._look))}" data-sig="${esc(String(r._sig ?? ""))}"${r._todo ? ` data-todo="${esc(String(r._todo))}"` : ""} title="누르면 원자료 보기">${esc(text)}</button>`;
     const cell = (r: (typeof rs)[number], h: string, i: number) => {
-      if (numCol(h)) return `<td class="n">${won(r[h] as number)}</td>`;
+      if (numCol(h)) return `<td class="n">${amt(r[h] as number)}</td>`;
       const t = String(r[h] ?? "");
       if (i === 0 && r._look) return `<td class="c-look">${look(r, t || "보기")}</td>`;
       return longCol(h) ? `<td class="${midCol(h) ? "c-mid" : "c-long"}" title="${esc(t)}">${esc(t)}</td>` : `<td>${esc(t)}</td>`;
@@ -345,13 +344,13 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
     const acts = rs.some((r) => r._fix || r._undo || r._seen || r._collect || r._upload || r._todo);
     const fixable = rs.filter(rowActs).length;
     const bar = many ? `<div class="seen-bar"><label><input type="checkbox" class="seen-pick-all"> 모두 선택</label><button type="button" class="fix-btn" data-seen-many disabled>선택한 것 확인함</button></div>` : "";
-    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${rs.length.toLocaleString("ko-KR")}건${fixable ? ` · 바로 처리 ${fixable.toLocaleString("ko-KR")}건` : ""})</summary>${bar}<div class="check-rows">${table([...(many ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h)), ...(act && acts ? ["처리"] : [])], rs.map((r) => `<tr>${many ? pick(r) : ""}${heads.map((h, i) => cell(r, h, i)).join("")}${act && acts ? btn(r) : ""}</tr>`))}</div></details>`;
+    return `<details class="check-more"${c.title === "직접 정한 것" ? " open" : ""}><summary>건별로 보기 (${cnt(rs.length)}건${fixable ? ` · 바로 처리 ${cnt(fixable)}건` : ""})</summary>${bar}<div class="check-rows">${table([...(many ? [""] : []), ...heads.map((h) => (numCol(h) ? `${h}|n` : h)), ...(act && acts ? ["처리"] : [])], rs.map((r) => `<tr>${many ? pick(r) : ""}${heads.map((h, i) => cell(r, h, i)).join("")}${act && acts ? btn(r) : ""}</tr>`))}</div></details>`;
   };
   // 내용 칸: 짧은 설명(brief)이 있으면 두 줄(첫 줄 = 몇 개가 이어졌나 · 처리할 것, 둘째 줄 = 까닭), 없으면 원래 내용(사용자 2026-12-07 「긴 설명」).
   const noteHtml = (c: (typeof m.checks)[number], fixable: number) => {
     if (!c.brief) return esc(c.detail);
     const [h, ...rest] = c.brief.split("\n");
-    const head = `${h}${c.status !== "ok" && fixable ? ` · 처리할 것 ${fixable.toLocaleString("ko-KR")}건` : ""}`;
+    const head = `${h}${c.status !== "ok" && fixable ? ` · 처리할 것 ${cnt(fixable)}건` : ""}`;
     return `<span class="cn-head">${esc(head)}</span>${rest.length ? `<br>${esc(rest.join(" "))}` : ""}`;
   };
   // 점검 한 줄: 상태·항목·내용·걸린 건. 「건별로 보기」는 바로 아래 줄(.ft-sub)에 그대로 둔다.
@@ -359,7 +358,7 @@ ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: 
     const mine = c.title === "직접 정한 것", n = c.rows?.length ?? 0, fixable = mine ? 0 : (c.rows ?? []).filter(rowActs).length;
     const k = [c.status, ...(c.status === "ok" ? [] : ["issue"]), ...(mine ? ["mine"] : []), ...(fixable ? ["fix"] : [])];
     const more = checkRows(c);
-    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.label ?? ""} ${c.title} ${c.brief ?? ""} ${c.detail}`, s: { n, title: c.label ?? c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.label ?? c.title)}</td><td class="check-note">${noteHtml(c, fixable)}</td><td class="n c-cnt">${n ? `${n.toLocaleString("ko-KR")}건${fixable ? `<span class="sub">바로 처리 ${fixable.toLocaleString("ko-KR")}</span>` : ""}` : "–"}<button type="button" class="link-btn chk-ev-btn no-print" data-chk-ev="${esc(c.title)}">근거</button></td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
+    return `<tr${ftAttrs({ k, q: `${st3[c.status]} ${c.label ?? ""} ${c.title} ${c.brief ?? ""} ${c.detail}`, s: { n, title: c.label ?? c.title, st: c.status === "fail" ? 0 : c.status === "unknown" ? 1 : mine ? 2 : 3 } })} class="check is-${c.status}" id="r-${esc(chkRef(c.title))}" data-check="${esc(c.title)}"><td class="check-state">${mine ? "직접 정함" : st3[c.status]}</td><td class="check-title">${esc(c.label ?? c.title)}</td><td class="check-note">${noteHtml(c, fixable)}</td><td class="n c-cnt">${n ? `${cnt(n)}건${fixable ? `<span class="sub">바로 처리 ${cnt(fixable)}</span>` : ""}` : "–"}<button type="button" class="link-btn chk-ev-btn no-print" data-chk-ev="${esc(c.title)}">근거</button></td></tr>${more ? `<tr class="ft-sub check-sub-row"><td colspan="4">${more}</td></tr>` : ""}`;
   };
 
   return `<article class="doc own"><header class="paper-head"><div class="paper-title"><p class="paper-co">${m.sample ? "(시안·가짜 숫자) " : ""}${esc(m.company)}</p><h1>자금·손익 계산</h1></div></header>
@@ -370,7 +369,7 @@ ${opart("todo", todo || `<p class="meta own-none">지금 확인할 것이 없습
 
 ${opart("cash", `<section class="doc-sec" id="r-o-cash"><h2 class="vh">자금</h2>
 <div class="cash-grid"><div class="cash-weeks"><h3>주별 예상 <span class="meta">${pj.weeks.length ? `${md(pj.weeks[0]!.from)} ~ ${md(pj.weeks[pj.weeks.length - 1]!.to)} · ${pj.weeks.length}주` : ""}</span></h3>${table(["주", "입금(확정)|n", "출금(확정)|n", "주말 잔액(확정)|n", "크게 움직이는 것"], pj.weeks.map((w, i) =>
-  `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${won(w.in)}${w.expIn ? `<span class="sub">예상 +${won(w.expIn)}</span>` : ""}</td><td class="n">${won(w.out)}${w.expOut ? `<span class="sub">예상 −${won(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${wonT(w.endExp)} · 누르면 근거"` : ""}>${won(w.end)}</td>${((t) => `<td class="c-big" title="${t}">${t}</td>`)(bigMoves(m, st, w.from, w.to))}</tr>`))}
+  `<tr id="r-fw-w${i}" class="row-click" data-proof="week-${i}"><td>${md(w.from)} ~ ${md(w.to)}</td><td class="n">${amt(w.in)}${w.expIn ? `<span class="sub">예상 +${amt(w.expIn)}</span>` : ""}</td><td class="n">${amt(w.out)}${w.expOut ? `<span class="sub">예상 −${amt(w.expOut)}</span>` : ""}</td><td class="n${i === pj.weeks.reduce((k, v, j, a) => (v.end < a[k]!.end ? j : k), 0) && pj.weeks.some((v) => v.end !== w.end) ? " is-low" : ""}"${w.endExp !== w.end ? ` title="예상 포함 ${wonT(w.endExp)} · 누르면 근거"` : ""}>${amt(w.end)}</td>${((t) => `<td class="c-big" title="${t}">${t}</td>`)(bigMoves(m, st, w.from, w.to))}</tr>`))}
 </div>${weekSide(m, st, pj.weeks[0])}</div>
 ${cashLine(pj.low, m.minCash, pj.payTotal, m.fourWeeks.payDate)}
 <details class="more cash-more" id="r-o-cash-more"><summary>자세히 · 가장 적은 날·최소 보유현금, 이번 금요일 출금, 계좌 잔액, 미지급금, 카드 확정 대기, 매월 자금</summary><div class="cash-more-b">
@@ -380,28 +379,28 @@ ${expectedBlock(m)}
 <h3 id="r-pay-h">이번 금요일 출금 · ${day(m.fourWeeks.payDate)}</h3>
 <p class="meta">체크를 풀면 대표 보고와 4주 잔액에서 빠집니다. 인트라넷 지급요청서와 대조: 요청서 없음 ${m.payouts.filter((x) => !x.request && !x.manual).length}건, 금액 불일치 ${m.payouts.filter((x) => x.request && x.request.amount !== x.amount).length}건.</p>
 ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.payouts.map((x) => row(m, `pay-${x.id}`,
-  `<td class="chk"><input type="checkbox" data-pay="${esc(x.id)}"${x.checked ? " checked" : ""} aria-label="${esc(x.client)} 출금"></td><td>${esc(x.client)}${x.request ? `<span class="sub">${esc(x.request.reason)}</span>` : ""}</td><td>${requestCell(m, x)}</td><td class="n">${won(x.amount)}</td><td class="n">${evBtn(m, `pay-${x.id}`)}</td>`, 5)).concat(fridayTransfers(m).map((t) =>
-  `<tr class="pay-transfer"><td></td><td>${esc(t.from)} → ${esc(t.to)}<span class="sub">통장 간 이체 · 합계에 안 넣음</span></td><td></td><td class="n">${won(t.amount)}</td><td></td></tr>`)),
-  `<tr id="r-pay"><td></td><th colspan="2">출금 예정 합계</th><td class="n">${won(pj.payTotal)}</td><td></td></tr>`)}
+  `<td class="chk"><input type="checkbox" data-pay="${esc(x.id)}"${x.checked ? " checked" : ""} aria-label="${esc(x.client)} 출금"></td><td>${esc(x.client)}${x.request ? `<span class="sub">${esc(x.request.reason)}</span>` : ""}</td><td>${requestCell(m, x)}</td><td class="n">${amt(x.amount)}</td><td class="n">${evBtn(m, `pay-${x.id}`)}</td>`, 5)).concat(fridayTransfers(m).map((t) =>
+  `<tr class="pay-transfer"><td></td><td>${esc(t.from)} → ${esc(t.to)}<span class="sub">통장 간 이체 · 합계에 안 넣음</span></td><td></td><td class="n">${amt(t.amount)}</td><td></td></tr>`)),
+  `<tr id="r-pay"><td></td><th colspan="2">출금 예정 합계</th><td class="n">${amt(pj.payTotal)}</td><td></td></tr>`)}
 ${m.unplannedRequests.length ? `<h3 id="r-req">자금계획에 없는 지급 요청 <span class="meta">체크한 것만 금요일 출금에 더함</span></h3>
 ${table(["", "요청일", "거래처 · 내용", "금액(원)|n"], m.unplannedRequests.map((q) =>
-  `<tr id="r-req-${esc(q.id)}"><td class="chk"><input type="checkbox" data-req="${esc(q.id)}"${st.added.has(q.id) ? " checked" : ""} aria-label="${esc(q.client)} 더하기"></td><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${esc([q.reason, q.requester].filter(Boolean).join(" · "))}</span></td><td class="n">${won(q.amount)}</td></tr>`))}` : `<p class="meta" id="r-req">자금계획에 없는 지급 요청은 없습니다.</p>`}
+  `<tr id="r-req-${esc(q.id)}"><td class="chk"><input type="checkbox" data-req="${esc(q.id)}"${st.added.has(q.id) ? " checked" : ""} aria-label="${esc(q.client)} 더하기"></td><td>${md(q.date)}</td><td>${esc(q.client)}<span class="sub">${esc([q.reason, q.requester].filter(Boolean).join(" · "))}</span></td><td class="n">${amt(q.amount)}</td></tr>`))}` : `<p class="meta" id="r-req">자금계획에 없는 지급 요청은 없습니다.</p>`}
 
 <h3 id="r-acct-h">오늘 계좌 잔액</h3>
-${table(["계좌", "잔액(원)|n", ""], m.accounts.map((a) => row(m, `acct-${a.id}`, `<td>${esc(a.bank)} ${esc(a.name)}</td><td class="n">${won(a.balance)}</td><td class="n">${evBtn(m, `acct-${a.id}`)}</td>`, 3)),
-  `<tr id="r-acct"><th>합계</th><td class="n">${won(m.fourWeeks.opening)}</td><td></td></tr>`)}
+${table(["계좌", "잔액(원)|n", ""], m.accounts.map((a) => row(m, `acct-${a.id}`, `<td>${esc(a.bank)} ${esc(a.name)}</td><td class="n">${amt(a.balance)}</td><td class="n">${evBtn(m, `acct-${a.id}`)}</td>`, 3)),
+  `<tr id="r-acct"><th>합계</th><td class="n">${amt(m.fourWeeks.opening)}</td><td></td></tr>`)}
 
 ${m.unplannedPayables?.length ? `<h3 id="r-ap">자금계획에 없는 미지급금 <span class="meta">4주 전망에 안 들어 있음</span></h3>
 <p class="meta">거래처 장부 채무(외상매입금·미지급금) 중 자금계획에 지급이 잡히지 않은 금액만 보입니다(거래처코드 기준, 장부 잔액 − 자금계획 지급)${m.planUntil ? `. 자금계획은 ${+m.planUntil.slice(0, 4)}년 ${+m.planUntil.slice(5, 7)}월까지 받은 것으로 계산` : ""}. 지급할 금액이면 위하고 자금계획에 넣으세요.</p>
 ${table(["거래처", "자금계획에 없는 금액|n"], m.unplannedPayables.map((x) =>
-  `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${won(x.balance)} − 자금계획 ${won(x.planned)}</span></td><td class="n"><b>${won(x.gap)}</b></td></tr>`),
-  `<tr><th>합계 ${m.unplannedPayables.length}곳</th><td class="n">${won(m.unplannedPayables.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}` : `<p class="meta" id="r-ap">장부의 미지급금은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}
+  `<tr id="r-ap-${esc(x.id)}"><td>${esc(x.client)}<span class="sub">장부 잔액 ${amt(x.balance)} − 자금계획 ${amt(x.planned)}</span></td><td class="n"><b>${amt(x.gap)}</b></td></tr>`),
+  `<tr><th>합계 ${m.unplannedPayables.length}곳</th><td class="n">${amt(m.unplannedPayables.reduce((a, x) => a + x.gap, 0))}</td></tr>`)}` : `<p class="meta" id="r-ap">장부의 미지급금은 모두 자금계획에 지급이 잡혀 있습니다.</p>`}
 
 ${cardWaitBlock(m)}
 
 <details class="more" id="r-o-flow"><summary>매월 자금 (${month(m.asOf.slice(0, 7))}까지 실제, 그 뒤 자금계획)</summary>
 ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
-  `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${f.deposit ? ` <span class="meta">정기예금 ${f.deposit > 0 ? "예치" : "해지"} ${won(Math.abs(f.deposit))}</span>` : ""}</td><td class="n">${won(f.in)}</td><td class="n">${won(f.out)}</td><td class="n">${won(f.end)}</td></tr>`))}
+  `<tr id="r-flow-${f.month}"><td>${monthCell(f, y)}${pend(f.complete)}${f.deposit ? ` <span class="meta">정기예금 ${f.deposit > 0 ? "예치" : "해지"} ${amt(Math.abs(f.deposit))}</span>` : ""}</td><td class="n">${amt(f.in)}</td><td class="n">${amt(f.out)}</td><td class="n">${amt(f.end)}</td></tr>`))}
 <p class="meta">보통예금과 정기예금 사이에 옮긴 금액(예치·해지)은 입금·출금에 반영하지 않고 달 옆에 따로 적었습니다.</p>
 </details>
 </div></details>
@@ -410,14 +409,14 @@ ${table(["달", "입금|n", "출금|n", "월말 잔액|n"], allFlows.map((f) =>
 ${opart("in", `<section class="doc-sec" id="r-o-in"><h2 class="vh">입금 예정</h2>
 <h3 class="vh">입금 예정</h3>
 ${(() => { const up = (m.fourWeeks.plan ?? []).filter((p) => p.kind === "들어옴").sort((a, b) => a.date.localeCompare(b.date));
-  const rows = [...[...m.overdue].sort((a, b) => b.daysLate - a.daysLate).map((r) => `<tr id="r-ar-${esc(r.id)}" class="row-click"><td>${esc(r.client)}</td><td class="d" data-l="약속일">${md(r.dueDate)}</td><td class="n" data-l="금액">${won(r.amount)}</td><td class="n${r.daysLate > 60 ? " bad" : ""}" data-l="경과일">${r.daysLate}일</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td></tr>${evRow(m, `ar-${r.id}`, 5)}`),
-    ...up.map((p, i) => `<tr id="r-in-up${i}"><td>${esc(p.label)}<span class="sub">자금계획</span></td><td class="d" data-l="약속일">${md(p.date)}</td><td class="n" data-l="금액">${won(p.amount)}</td><td class="n" data-l="경과일">아직</td><td></td></tr>`)];
-  return table(["거래처", "약정일", "금액(원)|n", "경과일|n", ""], rows.length ? rows : [`<tr><td colspan="5" class="meta">입금 예정이 없습니다.</td></tr>`], `<tr id="r-ar"><th colspan="2">지난 것 ${m.overdue.length}건 · 4주 안 ${up.length}건</th><td class="n">${won(sum(m.overdue) + up.reduce((a, p) => a + p.amount, 0))}</td><td colspan="2"></td></tr>${ageRow(m.overdue)}`); })()}
+  const rows = [...[...m.overdue].sort((a, b) => b.daysLate - a.daysLate).map((r) => `<tr id="r-ar-${esc(r.id)}" class="row-click"><td>${esc(r.client)}</td><td class="d" data-l="약속일">${md(r.dueDate)}</td><td class="n" data-l="금액">${amt(r.amount)}</td><td class="n${r.daysLate > 60 ? " bad" : ""}" data-l="경과일">${r.daysLate}일</td><td class="n">${evBtn(m, `ar-${r.id}`)}</td></tr>${evRow(m, `ar-${r.id}`, 5)}`),
+    ...up.map((p, i) => `<tr id="r-in-up${i}"><td>${esc(p.label)}<span class="sub">자금계획</span></td><td class="d" data-l="약속일">${md(p.date)}</td><td class="n" data-l="금액">${amt(p.amount)}</td><td class="n" data-l="경과일">아직</td><td></td></tr>`)];
+  return table(["거래처", "약정일", "금액(원)|n", "경과일|n", ""], rows.length ? rows : [`<tr><td colspan="5" class="meta">입금 예정이 없습니다.</td></tr>`], `<tr id="r-ar"><th colspan="2">지난 것 ${m.overdue.length}건 · 4주 안 ${up.length}건</th><td class="n">${amt(sum(m.overdue) + up.reduce((a, p) => a + p.amount, 0))}</td><td colspan="2"></td></tr>${ageRow(m.overdue)}`); })()}
 <p class="meta">약속일이 지난 매출채권(분개장 외상매출금 · 자금계획 날짜)을 먼저, 그다음 4주 안 자금계획 입금을 적었습니다. 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤입니다. 60일이 넘으면 굵게.</p>
 ${m.collection?.length ? `<details class="more" id="r-o-coll"><summary>거래처별 입금까지 걸린 날 (올해 다 받은 매출 ${m.collection.reduce((a, c) => a + c.count, 0)}건)</summary>
 <p class="meta">매출일부터 그 매출을 다 받은 날까지(금액으로 가중한 평균). 자금계획에 없는 미수는 이 거래처 평균(받은 기록 2건 이상)으로, 기록이 입력하면 회사 평균으로 예상 입금일을 잡습니다. 60일보다 늦는 곳은 굵게.</p>
 ${table(["거래처", "건수|n", "입금액|n", "평균|n", "가장 늦음|n"], m.collection.map((c) =>
-  `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${c.count}</td><td class="n">${won(c.amount)}</td><td class="n">${c.avgDays > 60 ? `<b>${c.avgDays}일</b>` : `${c.avgDays}일`}</td><td class="n">${c.maxDays}일</td></tr>`))}
+  `<tr id="r-coll-${esc(c.id)}"><td>${esc(c.client)}</td><td class="n">${c.count}</td><td class="n">${amt(c.amount)}</td><td class="n">${c.avgDays > 60 ? `<b>${c.avgDays}일</b>` : `${c.avgDays}일`}</td><td class="n">${c.maxDays}일</td></tr>`))}
 </details>` : ""}
 
 ${m.extra?.scorecard ? `<details class="more" id="r-o-score"><summary>거래처별 회수 성적표 (올해 매출·회수일·남은 매출채권)</summary><p class="meta">올해 매출은 부가세를 제외한 장부 매출이고, 다 받은 금액과 남은 매출채권은 부가세를 더한 청구 금액입니다(작년에 발행해 올해 받은 것 포함).</p>${m.extra.scorecard}</details>` : ""}
@@ -439,26 +438,26 @@ ${unbookedBlock(m)}
 </div>
 <h3 id="r-inv">계산서 낼 것</h3>
 <p class="meta">행사일이 지났는데 장부 매출이 견적보다 적은 진행 중 프로젝트(장부 기준). 금액 = 인트라넷 견적 − 장부 매출.</p>
-${s.invoicesDue.length ? table(["일자", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${v.amount == null ? "견적 없음" : won(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
+${s.invoicesDue.length ? table(["일자", "거래처", "금액(원)|n"], s.invoicesDue.map((v) => `<tr id="r-inv-${esc(v.id)}"><td>${md(v.date)}</td><td>${esc(v.client)}</td><td class="n">${v.amount == null ? "견적 없음" : amt(v.amount)}</td></tr>`)) : `<p>없습니다.</p>`}
 <h3 id="r-o-team">팀별 실적</h3>
 ${teamSection(m)}
 <h3 id="r-inout">${month(lm.month)} 입금·출금${pend(lm.complete)}</h3>
 ${table(["내용", "금액(원)|n", ""], [
-  ...lm.inItems.map((x) => row(m, `in-${x.id}`, `<td>입금 · ${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td class="n">${evBtn(m, `in-${x.id}`)}</td>`, 3)),
-  ...lm.outItems.map((x) => row(m, `out-${x.id}`, `<td>나감 · ${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td class="n">${evBtn(m, `out-${x.id}`)}</td>`, 3)),
-], `<tr><th>입금 합계</th><td class="n">${won(lm.inTotal)}</td><td></td></tr><tr><th>출금 합계</th><td class="n">${won(lm.outTotal)}</td><td></td></tr>${lm.deposit ? `<tr><th>정기예금 ${lm.deposit > 0 ? "예치" : "해지"}(위 합계에 없음)</th><td class="n">${won(Math.abs(lm.deposit))}</td><td></td></tr>` : ""}`)}
+  ...lm.inItems.map((x) => row(m, `in-${x.id}`, `<td>입금 · ${esc(x.label)}</td><td class="n">${amt(x.amount)}</td><td class="n">${evBtn(m, `in-${x.id}`)}</td>`, 3)),
+  ...lm.outItems.map((x) => row(m, `out-${x.id}`, `<td>나감 · ${esc(x.label)}</td><td class="n">${amt(x.amount)}</td><td class="n">${evBtn(m, `out-${x.id}`)}</td>`, 3)),
+], `<tr><th>입금 합계</th><td class="n">${amt(lm.inTotal)}</td><td></td></tr><tr><th>출금 합계</th><td class="n">${amt(lm.outTotal)}</td><td></td></tr>${lm.deposit ? `<tr><th>정기예금 ${lm.deposit > 0 ? "예치" : "해지"}(위 합계에 없음)</th><td class="n">${amt(Math.abs(lm.deposit))}</td><td></td></tr>` : ""}`)}
 <details class="more" id="r-cost"><summary>비용 계정별 ${m.costAccounts.length}개 (세목은 펼쳐 봄)</summary>
 ${table(["계정과목", `${p.month.label}|n`, `${p.ytd.label}|n`, ""], m.costAccounts.map((c) => {
   const r = `acc-${c.code}`;
   const btn = c.subs.length ? `<button type="button" class="ev-btn" data-ev="${esc(r)}" aria-expanded="false">세목 ${c.subs.length}</button>` : "";
-  const subs = c.subs.length ? `<tr class="ev-row" id="ev-${esc(r)}" hidden><td colspan="4"><table class="ev"><thead><tr><th>세목</th><th class="n">${esc(p.month.label)}</th><th class="n">${esc(p.ytd.label)}</th></tr></thead><tbody>${c.subs.map((x) => `<tr id="r-acc-${esc(x.code)}${x.code === c.code ? "-self" : ""}"><td>${esc(x.code)} ${esc(x.name)}</td><td class="n">${won(x.month)}</td><td class="n">${won(x.ytd)}</td></tr>`).join("")}</tbody></table></td></tr>` : "";
-  return `<tr id="r-${esc(r)}"><td>${esc(c.name)}<span class="sub">${esc(c.code)}</span></td><td class="n">${won(c.month)}</td><td class="n">${won(c.ytd)}</td><td class="n">${btn}</td></tr>${subs}`;
-}), `<tr><th>비용 합계</th><td class="n">${won(m.costAccounts.reduce((a, c) => a + c.month, 0))}</td><td class="n">${won(m.costAccounts.reduce((a, c) => a + c.ytd, 0))}</td><td></td></tr>`)}
+  const subs = c.subs.length ? `<tr class="ev-row" id="ev-${esc(r)}" hidden><td colspan="4"><table class="ev"><thead><tr><th>세목</th><th class="n">${esc(p.month.label)}</th><th class="n">${esc(p.ytd.label)}</th></tr></thead><tbody>${c.subs.map((x) => `<tr id="r-acc-${esc(x.code)}${x.code === c.code ? "-self" : ""}"><td>${esc(x.code)} ${esc(x.name)}</td><td class="n">${amt(x.month)}</td><td class="n">${amt(x.ytd)}</td></tr>`).join("")}</tbody></table></td></tr>` : "";
+  return `<tr id="r-${esc(r)}"><td>${esc(c.name)}<span class="sub">${esc(c.code)}</span></td><td class="n">${amt(c.month)}</td><td class="n">${amt(c.ytd)}</td><td class="n">${btn}</td></tr>${subs}`;
+}), `<tr><th>비용 합계</th><td class="n">${amt(m.costAccounts.reduce((a, c) => a + c.month, 0))}</td><td class="n">${amt(m.costAccounts.reduce((a, c) => a + c.ytd, 0))}</td><td></td></tr>`)}
 </details>
 <details class="more"><summary>거래처별 매출·매입</summary>
 <div class="two">
-<div><h3>거래처별 매출</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.sales.map((t) => `<tr id="r-sale-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${won(t.month)}</td><td class="n">${won(t.ytd)}</td></tr>`))}</div>
-<div><h3>거래처별 매입</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.purchases.map((t) => `<tr id="r-buy-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${won(t.month)}</td><td class="n">${won(t.ytd)}</td></tr>`))}</div>
+<div><h3>거래처별 매출</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.sales.map((t) => `<tr id="r-sale-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${amt(t.month)}</td><td class="n">${amt(t.ytd)}</td></tr>`))}</div>
+<div><h3>거래처별 매입</h3>${table(["거래처", `${m.trades.monthLabel}|n`, `${m.trades.ytdLabel}|n`], m.trades.purchases.map((t) => `<tr id="r-buy-${esc(t.id)}"><td>${esc(t.client)}</td><td class="n">${amt(t.month)}</td><td class="n">${amt(t.ytd)}</td></tr>`))}</div>
 </div>
 </details>
 ${m.extra?.entryLag ? `<details class="more" id="r-o-lag"><summary>장부 입력 지연 안내 (당월·전월 숫자가 왜 잠정인가, 언제쯤 다 들어오나)</summary>${m.extra.entryLag}</details>` : ""}
@@ -472,9 +471,9 @@ ${ftWrap("proj", { hint: "행을 누르면 근거가 옆에 열립니다", ph: "
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), ftSort("상태", "st", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("예산", "bud")}|n`, `${ftSort("남은 예산", "left")}|n`, ""], projRows.map(({ x, r, b, bad, score }) => {
   const st = x.done ? "완료" : "진행 중";
   const flag = bad ? `<span class="bad">손실</span>` : "";
-  const left = !hasBudget(x) || x.done ? "–" : x.leadDone ? `–<span class="sub">팀장 승인</span>` : won(b.remain);
+  const left = !hasBudget(x) || x.done ? "–" : x.leadDone ? `–<span class="sub">팀장 승인</span>` : amt(b.remain);
   const k = [x.done ? "done" : "run", ...(score > 0 ? ["watch"] : []), ...(bad ? ["loss"] : []), ...(r.ledger != null && r.ledger < 10 ? ["low"] : [])];
-  return `<tr id="r-proj-${esc(x.id)}" class="row-click"${ftAttrs({ k, g: x.teamId, q: `${x.name} ${x.id} ${x.client} ${teamName(m, x.teamId)}`, s: { code: x.id, name: x.name, team: teamName(m, x.teamId), st: (x.done ? 10 : 0) + (bad ? 0 : 1), rev: x.actualRevenue, cost: x.actualCost, rate: r.ledger, bud: hasBudget(x) ? budgetOf(x) : null, left: hasBudget(x) && !x.done && !x.leadDone ? b.remain : null } })}><td class="c-code">${esc(x.id)}</td><td class="c-name">${esc(x.name)}<span class="sub">${esc(x.client)}</span>${x.prior ? `<span class="sub">작년 매출 ${won(x.prior.revenue)} · 원가 ${won(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(teamName(m, x.teamId) || "–")}</td><td class="c-st" data-l="상태">${st}${flag ? `<span class="sub">${flag}</span>` : ""}</td><td class="n" data-l="매출">${won(x.actualRevenue)}</td><td class="n" data-l="장부 원가">${won(x.actualCost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n" data-l="예산" title="${esc(x.estBudget != null && x.estBudget > x.planCost ? `${x.estHow ?? "사전견적 × 원가율"}, 실행가 ${wonT(x.planCost)}` : `실행가 ${wonT(x.planCost)}${x.estBudget != null ? ` (사전견적 × 원가율 ${wonT(x.estBudget)}보다 큼)` : ""}`)}">${hasBudget(x) ? won(budgetOf(x)) : "–"}<span class="sub">${x.estBudget != null && x.estBudget > x.planCost ? "사전견적 × 원가율" : "실행가"}</span></td><td class="n" data-l="남은 예산"${x.requested ? ` title="요청 ${wonT(x.requested)}"` : ""}>${left}${x.requested ? `<span class="sub">요청 ${won(x.requested)}</span>` : ""}</td><td class="n c-ev">${evBtn(m, `proj-${x.id}`)}</td></tr>${evRow(m, `proj-${x.id}`, 10)}`;
+  return `<tr id="r-proj-${esc(x.id)}" class="row-click"${ftAttrs({ k, g: x.teamId, q: `${x.name} ${x.id} ${x.client} ${teamName(m, x.teamId)}`, s: { code: x.id, name: x.name, team: teamName(m, x.teamId), st: (x.done ? 10 : 0) + (bad ? 0 : 1), rev: x.actualRevenue, cost: x.actualCost, rate: r.ledger, bud: hasBudget(x) ? budgetOf(x) : null, left: hasBudget(x) && !x.done && !x.leadDone ? b.remain : null } })}><td class="c-code">${esc(x.id)}</td><td class="c-name">${esc(x.name)}<span class="sub">${esc(x.client)}</span>${x.prior ? `<span class="sub">작년 매출 ${amt(x.prior.revenue)} · 원가 ${amt(x.prior.cost)} (예산·수익률에 더함)</span>` : ""}</td><td class="c-team" data-l="팀">${esc(teamName(m, x.teamId) || "–")}</td><td class="c-st" data-l="상태">${st}${flag ? `<span class="sub">${flag}</span>` : ""}</td><td class="n" data-l="매출">${amt(x.actualRevenue)}</td><td class="n" data-l="장부 원가">${amt(x.actualCost)}</td><td class="n" data-l="수익률"><span class="${bad ? "bad" : ""}">${pct(r.ledger)}</span></td><td class="n" data-l="예산" title="${esc(x.estBudget != null && x.estBudget > x.planCost ? `${x.estHow ?? "사전견적 × 원가율"}, 실행가 ${wonT(x.planCost)}` : `실행가 ${wonT(x.planCost)}${x.estBudget != null ? ` (사전견적 × 원가율 ${wonT(x.estBudget)}보다 큼)` : ""}`)}">${hasBudget(x) ? amt(budgetOf(x)) : "–"}<span class="sub">${x.estBudget != null && x.estBudget > x.planCost ? "사전견적 × 원가율" : "실행가"}</span></td><td class="n" data-l="남은 예산"${x.requested ? ` title="요청 ${wonT(x.requested)}"` : ""}>${left}${x.requested ? `<span class="sub">요청 ${amt(x.requested)}</span>` : ""}</td><td class="n c-ev">${evBtn(m, `proj-${x.id}`)}</td></tr>${evRow(m, `proj-${x.id}`, 10)}`;
 }), `<tr class="ft-total"><th colspan="4">합계 <span data-ft-n></span>건</th><td class="n"><span data-ft-sum="rev"></span>원</td><td class="n"><span data-ft-sum="cost"></span>원</td><td colspan="4"></td></tr>`))}
 ${gapOwn(m)}
 ${m.extra?.stages ? `<details class="more" id="r-o-stage"><summary>프로젝트 진행 단계 · 멈춘 곳</summary>${m.extra.stages}</details>` : ""}

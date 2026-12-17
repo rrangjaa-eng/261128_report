@@ -55,7 +55,7 @@ import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
-import { amt, wonT } from "./calc/money";
+import { amt, cnt, wonT } from "./calc/money";
 setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화면 아래 한 줄로(failNote.ts)
 mountEllipsisTitle();
 
@@ -164,7 +164,7 @@ function drawToday() {
       items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts });
     }
   }
-  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${nameBy[title] ?? title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
+  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${nameBy[title] ?? title}: 바로 처리할 건 ${cnt(rest)}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
@@ -299,17 +299,16 @@ function findIndex(): FindItem[] {
     document.querySelectorAll<HTMLElement>(`#${id} h2, #${id} h3`).forEach((h) => { const t = (h.textContent ?? "").replace(/\s+/g, " ").trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); reportItems.push({ kind: "보고서 표", title: t, sub: id === "report" ? labelOf(hash) : label, hash }); } });
   }
   // 프로젝트·거래처·미회수 채권·대표 보고는 찾기 목록에서 바로 답이 보인다(사용자 선택 2026-12-02). 값은 각 화면과 같은 모델에서.
-  const w = (n: number | null | undefined) => wonT(n);
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
   const projects = projectFindItems(m);
   const named = (t: { client: string }) => !!t.client && t.client !== NO_TRADE;
   // 거래처 탭과 같은 줄(코드로 이은 것)이 있으면 미수·다음 입금·미지급까지. 없으면 이름으로 미수를 다시 셈하지 않는다(코드로만 잇기, 코덱스 검토 화면 틀 M15).
   const clientMore = (id: string): [string, string][] => { const c = m?.clients?.find((q) => q.id === id);
-    return c ? [["미수", c.ar ? w(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? w(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${w(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? w(c.ap) : "없음"]] : []; };
+    return c ? [["미수", c.ar ? wonT(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? wonT(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${wonT(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? wonT(c.ap) : "없음"]] : []; };
   const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => {
-      return { kind: "거래처", title: t.client, sub: "매출처", hash: m?.clients?.some((q) => q.id === t.id) ? `#own/cl-${t.id}` : `#own/sale-${t.id}`, ans: `올해 매출 ${w(t.ytd)}`, detail: [["올해 매출", w(t.ytd)], [`${m!.trades.monthLabel} 매출`, w(t.month)], ...clientMore(t.id)] as [string, string][] }; }),
-    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "매입처", hash: `#own/buy-${t.id}`, ans: `올해 매입 ${w(t.ytd)}`, detail: [["올해 매입", w(t.ytd)], [`${m!.trades.monthLabel} 매입`, w(t.month)]] as [string, string][] }))];
-  const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}`, ans: `${w(x.amount)} · ${x.daysLate}일 지남`, detail: [["금액", w(x.amount)], ["약속일", x.dueDate], ["지난 날", `${x.daysLate}일`]] as [string, string][] }));
+      return { kind: "거래처", title: t.client, sub: "매출처", hash: m?.clients?.some((q) => q.id === t.id) ? `#own/cl-${t.id}` : `#own/sale-${t.id}`, ans: `올해 매출 ${wonT(t.ytd)}`, detail: [["올해 매출", wonT(t.ytd)], [`${m!.trades.monthLabel} 매출`, wonT(t.month)], ...clientMore(t.id)] as [string, string][] }; }),
+    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "매입처", hash: `#own/buy-${t.id}`, ans: `올해 매입 ${wonT(t.ytd)}`, detail: [["올해 매입", wonT(t.ytd)], [`${m!.trades.monthLabel} 매입`, wonT(t.month)]] as [string, string][] }))];
+  const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}`, ans: `${wonT(x.amount)} · ${x.daysLate}일 지남`, detail: [["금액", wonT(x.amount)], ["약속일", x.dueDate], ["지난 날", `${x.daysLate}일`]] as [string, string][] }));
   // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로
   const rr = reportRows();
   for (const s2 of screens) { const row = rr.find((q) => q.open === s2.hash); if (row) { s2.ans = row.status; s2.detail = [["기간", row.period], ["상태", row.status]]; } }

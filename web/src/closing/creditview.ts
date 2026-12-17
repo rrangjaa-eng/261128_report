@@ -5,7 +5,6 @@ import { toIso } from "../calc/util";
 import { wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null | undefined) => wonT(n);
 const day = toIso;
 const LV_SHOW: Partial<Record<Level, string>> = { 좋음: "양호", 나쁨: "미흡" };
 const lvShow = (lv: Level) => LV_SHOW[lv] ?? lv;
@@ -53,7 +52,7 @@ export function renderCredit(m: ClosingModel): string {
     const rs = c.ratios.filter((r) => r.area === a);
     return rs.map((r, i) => `<tr>${i === 0 ? `<td class="lbl" rowspan="${rs.length}"><b>${a}</b><div class="meta">${AREA_W[a]}점</div></td>` : ""}<td class="lbl">${esc(r.name)}<div class="meta">${esc(r.formula)} · ${esc(r.plain)}</div></td><td class="n">${r.value === null ? `<span class="meta">${esc(r.why || "모름")}</span>` : esc(r.text)}</td><td class="d">${tag(r.level)}</td><td class="lbl"><span class="meta">${esc(r.threshold)}</span></td></tr>`);
   }).join("");
-  const loanRows = c.loans.map((l) => `<tr><td class="lbl">${esc(l.name)}</td><td class="n">${won(l.balance)}<div class="meta">${l.balanceFrom}</div></td><td class="d">${l.due ? day(l.due) : "모름"}</td><td>${esc(l.kind || "—")}</td><td class="n">${won(l.within)}</td><td class="d">${l.status === "1년 넘음" ? esc(l.status) : `<span class="tag is-check">${esc(l.status)}</span>`}</td></tr>`).join("");
+  const loanRows = c.loans.map((l) => `<tr><td class="lbl">${esc(l.name)}</td><td class="n">${wonT(l.balance)}<div class="meta">${l.balanceFrom}</div></td><td class="d">${l.due ? day(l.due) : "모름"}</td><td>${esc(l.kind || "—")}</td><td class="n">${wonT(l.within)}</td><td class="d">${l.status === "1년 넘음" ? esc(l.status) : `<span class="tag is-check">${esc(l.status)}</span>`}</td></tr>`).join("");
   const nonRows = c.nonfin.map((x) => `<tr><td class="lbl">${esc(x.name)}<div class="meta">${esc(x.why)}</div></td><td class="lbl">${esc(x.value)}</td><td class="d">${x.src}</td><td class="d">${tag(x.level)}</td></tr>`).join("");
   const L = c.last;
   const lastHtml = !L ? `<p class="meta">작년에 받은 평가 결과(등급·현금흐름등급·평가서의 재무비율)를 아래 「작년 평가서 값」에 반영하면, 같은 규칙으로 작년을 계산해 실제 등급과의 차이만큼 올해 범위를 보정하고 항목별로 비교합니다.</p>`
@@ -75,9 +74,9 @@ export function renderCredit(m: ClosingModel): string {
 </dl>
 <h4 data-sec="재무 12항목">근거: 재무 12항목(장부로 계산)</h4>
 <div class="tw"><table><thead><tr><th>영역</th><th>항목 · 계산</th><th class="n">우리 회사</th><th>판정</th><th>기준</th></tr></thead><tbody>${finRows}</tbody></table></div>
-<p class="meta">${day(st.asOf)} 장부 잔액: 총자산 ${won(st.totalAssets)}(유동 ${won(st.currentAssets)} · 비유동 ${won(st.nonCurrentAssets)}), 부채 ${won(st.totalLiab)}(유동 ${won(st.currentLiab)}${c.moved ? ` → 결산 때 ${won(c.currentLiabAdj)}` : ""} · 비유동 ${won(st.nonCurrentLiab)}), 자본 ${won(st.equity)}(= 자산 − 부채). 차입금 ${won(st.borrowings)}(대표 가수금 포함, 평가사 기준과 같게).${c.growthSrc ? ` 매출액증가율: ${esc(c.growthSrc)}.` : ""}</p>
+<p class="meta">${day(st.asOf)} 장부 잔액: 총자산 ${wonT(st.totalAssets)}(유동 ${wonT(st.currentAssets)} · 비유동 ${wonT(st.nonCurrentAssets)}), 부채 ${wonT(st.totalLiab)}(유동 ${wonT(st.currentLiab)}${c.moved ? ` → 결산 때 ${wonT(c.currentLiabAdj)}` : ""} · 비유동 ${wonT(st.nonCurrentLiab)}), 자본 ${wonT(st.equity)}(= 자산 − 부채). 차입금 ${wonT(st.borrowings)}(대표 가수금 포함, 평가사 기준과 같게).${c.growthSrc ? ` 매출액증가율: ${esc(c.growthSrc)}.` : ""}</p>
 ${c.loans.length ? `<h4 data-sec="차입금 만기">근거: 차입금별 만기</h4><div class="tw"><table><thead><tr><th>차입처</th><th class="n">잔액</th><th>만기</th><th>상환 방식</th><th class="n">1년 안에 상환할 금액</th><th>상태</th></tr></thead><tbody>${loanRows}</tbody></table></div>
-<p class="meta">잔액은 장부의 차입금 계정을 거래처 코드로 나눈 값, 만기일은 본인 확인표 「자금」에서 직접 입력한 날이 먼저, 없으면 수집한 차입금현황 값입니다. 「연장 예정(미확정)」으로 표시한 차입금은 확정 전이라 반영한 날을 사용하지 않습니다. 결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${won(c.moved)}은 유동부채로 옮겨 유동비율을 계산했습니다. 분할 상환은 최근 한 달 상환 원금 × 12로 보았습니다.</p>` : `<p class="meta">차입금현황 자료가 없어 차입금 만기는 반영하지 않았습니다.</p>`}
+<p class="meta">잔액은 장부의 차입금 계정을 거래처 코드로 나눈 값, 만기일은 본인 확인표 「자금」에서 직접 입력한 날이 먼저, 없으면 수집한 차입금현황 값입니다. 「연장 예정(미확정)」으로 표시한 차입금은 확정 전이라 반영한 날을 사용하지 않습니다. 결산일(${st.year}-12-31)부터 1년 안에 상환할 장기차입금 ${wonT(c.moved)}은 유동부채로 옮겨 유동비율을 계산했습니다. 분할 상환은 최근 한 달 상환 원금 × 12로 보았습니다.</p>` : `<p class="meta">차입금현황 자료가 없어 차입금 만기는 반영하지 않았습니다.</p>`}
 <h4 data-sec="비재무 11항목">근거: 비재무 11항목</h4>
 <div class="tw"><table><thead><tr><th>항목 · 왜 보는지</th><th>값</th><th>출처</th><th>판정</th></tr></thead><tbody>${nonRows}</tbody></table></div>
 <p class="meta">「있음·없음」처럼 정해진 규칙으로만 점수를 산출합니다. 금융 연체·체납이 「있음」이면 재무 점수와 상관없이 ${CAP} 위로 보지 않습니다.</p>

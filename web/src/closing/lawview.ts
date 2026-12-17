@@ -51,7 +51,6 @@ const ASK = [
 ];
 
 // 값 고치기(2026-12-01 사용자: 글로 고치지 말고 숫자 등으로): 원·비율은 숫자 칸 하나, 구간은 「상한 원까지 세율 %」 줄들과 줄 더하기·빼기.
-const won = (n: number | null | undefined) => amt(n, "");
 const pctNum = (r: number) => String(+(r * 100).toFixed(4));
 const wonIn = (attr: string, v: string, label: string) =>
   `<input ${attr} type="text" inputmode="numeric" autocomplete="off" value="${v}" aria-label="${esc(label)}" class="law-won">`;
@@ -64,9 +63,9 @@ function bracketRow(hi: string, rate: string, label: string, last = false): stri
 }
 function valueInput(r: LawRow): string {
   if (r.kind === "표") return `<span class="meta">표는 코드에 들어 있어 값은 수정하지 않고 확인만 합니다.</span>`;
-  if (r.kind === "원") return `<span class="law-num" data-rv="${r.key}" data-kind="원">${wonIn("data-n", won(Number(r.value)), `${r.label} 금액`)} 원</span>`;
+  if (r.kind === "원") return `<span class="law-num" data-rv="${r.key}" data-kind="원">${wonIn("data-n", amt(Number(r.value), ""), `${r.label} 금액`)} 원</span>`;
   if (r.kind === "비율") return `<span class="law-num" data-rv="${r.key}" data-kind="비율">${pctIn("data-n", pctNum(Number(r.value)), `${r.label} 비율`)} %</span>`;
-  const rows = (r.value as [number, number][]).map(([hi, rate]) => bracketRow(won(hi), pctNum(rate), r.label, !Number.isFinite(hi))).join("");
+  const rows = (r.value as [number, number][]).map(([hi, rate]) => bracketRow(amt(hi, ""), pctNum(rate), r.label, !Number.isFinite(hi))).join("");
   return `<div data-rv="${r.key}" data-kind="구간"><table class="law-br"><thead><tr><th>과세표준</th><th>세율</th><th></th></tr></thead><tbody>${rows}</tbody></table>
 <button type="button" class="law-add" data-br-add>구간 한 행 추가</button></div>`;
 }
@@ -134,10 +133,10 @@ export function readRuleInput(form: ParentNode, key: RuleKey): string | null {
   if (!box) return null;
   const v = (i: HTMLInputElement | null) => (i?.value ?? "").trim();
   const kind = box.dataset.kind;
-  if (kind === "원") return `${v(box.querySelector("input[data-n]"))}원`;
+  if (kind === "원") return `${v(box.querySelector("input[data-n]"))}원`;   // 저장 글 꼴(금액 꼴 아님)
   if (kind === "비율") return `${v(box.querySelector("input[data-n]"))}%`;
   return Array.from(box.querySelectorAll<HTMLTableRowElement>("tbody tr")).map((tr) =>
-    `${tr.hasAttribute("data-br-last") ? "그 위" : `${v(tr.querySelector("input[data-hi]"))}원까지`} ${v(tr.querySelector("input[data-rate]"))}%`).join(" / ");
+    `${tr.hasAttribute("data-br-last") ? "그 위" : `${v(tr.querySelector("input[data-hi]"))}원까지`} ${v(tr.querySelector("input[data-rate]"))}%`).join(" / ");   // 저장 글 꼴(금액 꼴 아님)
 }
 
 /** 세법 기준 칸 동작: 값을 고치면 그 항목을 체크하고, 금액은 쉼표를 넣어 보이며, 구간 줄을 더하고 뺀다. el에 한 번만 붙인다. */
@@ -152,7 +151,7 @@ export function wireLaw(el: HTMLElement): void {
       // 숫자만 남기고 쉼표를 다시 넣는다. 커서는 오른쪽에서 센 자리를 지킨다.
       const fromEnd = t.value.length - (t.selectionStart ?? t.value.length);
       const digits = t.value.replace(/\D/g, "");
-      t.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+      t.value = digits ? amt(Number(digits), "") : "";
       const at = Math.max(0, t.value.length - fromEnd);
       try { t.setSelectionRange(at, at); } catch { /* 일부 칸은 커서 위치를 못 줌 */ }
     }

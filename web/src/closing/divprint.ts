@@ -5,7 +5,6 @@ import { articleTodos } from "./articles";
 import { wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null | undefined) => wonT(n, "모름");
 const dot = (d: string) => `${d.slice(0, 4)}. ${Number(d.slice(4, 6))}. ${Number(d.slice(6, 8))}.`;
 const pct = (r: number) => `${(r * 100).toFixed(1)}%`;
 
@@ -21,24 +20,24 @@ export function dividendSheet(m: ClosingModel): string {
   const approve = `<table class="approve" aria-label="결재"><tr><th rowspan="2" class="approve-side">결<br>재</th><th>담당</th><th>대표이사</th></tr><tr><td></td><td></td></tr></table>`;
   const facts = a.facts.filter((f) => f.amount !== null);
   const figs: [string, string][] = [
-    ["이번 주주총회 처분 대상(미처분이익잉여금)", `${won(b.unappropriated)}${b.state === "확정" ? "" : ` (${b.state})`}`],
-    ["배당 한도", won(m.divLimit)],
-    [m.cashDividendFrom === "답" ? "실제로 할 현금배당(넣은 값)" : "판단이 제안한 현금배당", won(m.cashDividend)],
-    ...(d ? [["세율 15.4% 선 배당 총액", won(d.recommended)] as [string, string]] : []),
+    ["이번 주주총회 처분 대상(미처분이익잉여금)", `${wonT(b.unappropriated, "모름")}${b.state === "확정" ? "" : ` (${b.state})`}`],
+    ["배당 한도", wonT(m.divLimit, "모름")],
+    [m.cashDividendFrom === "답" ? "실제로 할 현금배당(넣은 값)" : "판단이 제안한 현금배당", wonT(m.cashDividend, "모름")],
+    ...(d ? [["세율 15.4% 선 배당 총액", wonT(d.recommended, "모름")] as [string, string]] : []),
   ];
   const levels = d?.table.length ? `<table class="grid"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">합(비율)</th><th class="n">주주 실수령액</th></tr></thead><tbody>${d.table.map((t) =>
-    `<tr${t.best ? ' class="sum"' : ""}><td class="n">${won(t.total)}${t.best ? " (권장)" : ""}</td><td class="n">${won(t.tax)}</td><td class="n">${won(t.health)}</td><td class="n">${won(t.cost)} (${pct(t.rate)})</td><td class="n">${won(t.net)}</td></tr>`).join("")}</tbody></table>
+    `<tr${t.best ? ' class="sum"' : ""}><td class="n">${wonT(t.total, "모름")}${t.best ? " (권장)" : ""}</td><td class="n">${wonT(t.tax, "모름")}</td><td class="n">${wonT(t.health, "모름")}</td><td class="n">${wonT(t.cost, "모름")} (${pct(t.rate)})</td><td class="n">${wonT(t.net, "모름")}</td></tr>`).join("")}</tbody></table>
 <p class="remark">※ 주주가 1년에 추가 부담 세금입니다. 건강보험료는 회사 급여를 받는 주주의 배당·이자·기타 소득이 건강보험 기준을 넘는분에 붙습니다.</p>` : "";
   const S = p?.scenarios ?? [];
   const payout = p && S.length ? `<p>${esc(p.headline)}</p>
-<table class="grid"><thead><tr><th>회사 지출액 ${won(p.budget)} 기준</th>${S.map((s) => `<th class="n">${esc(s.label)}${s.key === p.best ? " (권장)" : ""}</th>`).join("")}</tr></thead><tbody>
-<tr><td>회사 법인세·지방소득세</td>${S.map((s) => `<td class="n">${won(s.corpTax)}</td>`).join("")}</tr>
-<tr><td>주주 소득세·지방소득세</td>${S.map((s) => `<td class="n">${won(s.personTax)}</td>`).join("")}</tr>
-<tr><td>건강보험료(회사·본인)</td>${S.map((s) => `<td class="n">${won(s.companyIns + s.personIns)}</td>`).join("")}</tr>
-<tr class="sum"><td>주주 세후 수령액</td>${S.map((s) => `<td class="n">${won(s.net)}</td>`).join("")}</tr></tbody></table>`
+<table class="grid"><thead><tr><th>회사 지출액 ${wonT(p.budget, "모름")} 기준</th>${S.map((s) => `<th class="n">${esc(s.label)}${s.key === p.best ? " (권장)" : ""}</th>`).join("")}</tr></thead><tbody>
+<tr><td>회사 법인세·지방소득세</td>${S.map((s) => `<td class="n">${wonT(s.corpTax, "모름")}</td>`).join("")}</tr>
+<tr><td>주주 소득세·지방소득세</td>${S.map((s) => `<td class="n">${wonT(s.personTax, "모름")}</td>`).join("")}</tr>
+<tr><td>건강보험료(회사·본인)</td>${S.map((s) => `<td class="n">${wonT(s.companyIns + s.personIns, "모름")}</td>`).join("")}</tr>
+<tr class="sum"><td>주주 세후 수령액</td>${S.map((s) => `<td class="n">${wonT(s.net, "모름")}</td>`).join("")}</tr></tbody></table>`
     : p ? `<p>${esc(p.headline)}</p>` : "";
   const todos = [...(p?.todo ?? []).slice(0, 1), ...articleTodos(m.articleAnswers.rule, m.articleAnswers.cap)];
-  const factHtml = facts.length ? `<table class="grid"><tbody>${facts.slice(0, 8).map((f) => `<tr${f.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(f.label)}</td><td class="n">${won(f.amount)}</td></tr>`).join("")}</tbody></table>${facts.length > 8 ? `<p class="remark">※ 기타 ${facts.length - 8}행은 화면에서 봅니다.</p>` : ""}` : "";
+  const factHtml = facts.length ? `<table class="grid"><tbody>${facts.slice(0, 8).map((f) => `<tr${f.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(f.label)}</td><td class="n">${wonT(f.amount, "모름")}</td></tr>`).join("")}</tbody></table>${facts.length > 8 ? `<p class="remark">※ 기타 ${facts.length - 8}행은 화면에서 봅니다.</p>` : ""}` : "";
   const items = ([["사유", list(a.reasons, 4)], ["판단 근거", factHtml], ["배당 총액별 세금·건강보험료", levels], ["배당과 급여(상여) 견주기", payout], ["할 일", list(todos, 2, "ol")]] as [string, string][])
     .filter(([, h]) => h);
   return `<article class="doc kdoc div-sheet">

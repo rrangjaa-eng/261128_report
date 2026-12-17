@@ -6,7 +6,7 @@ import type { CashEvent, PlanItem } from "../calc/cashflow";
 import type { FixOption } from "./fromCalcTypes";
 import type { TradeHint } from "../calc/tradehints";
 import { groupOf, plSection } from "../calc/accounts";
-import { amt, parseAmount, wonT } from "../calc/money";
+import { amt, cnt, parseAmount, wonT } from "../calc/money";
 import { tradeKey } from "../calc/keys";
 import { lineId, monthOf } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
@@ -143,7 +143,7 @@ export function hintOptionsOf(hs: TradeHint[], tradeOpt: TradeOpt): FixOption[] 
     const t = tradeOpt.get(code), name = t?.name || xs[0]!.name;
     const why = xs.map((h) => [`${h.bank || "은행 모름"} 끝 ${h.last4}`, `요청 상세 ${h.of}건 중 ${h.matched}건 일치(${h.refs.slice(0, 5).join(", ")}${h.refs.length > 5 ? " 등" : ""})`,
       h.multi ? "여러 곳: 같은 은행·끝 4자리 계좌가 다른 거래처에도 있음" : "", h.bankSure ? "" : `은행 표기 다름(요청 상세 ${h.reqBank || "은행 없음"} · 거래처 계좌 ${h.bank || "은행 없음"})`].filter(Boolean).join(" · "));
-    const book = t ? [t.n ? `장부 ${t.n.toLocaleString("ko-KR")}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : ""].filter(Boolean).join(" · ") : "장부·자금계획에 없는 거래처코드";
+    const book = t ? [t.n ? `장부 ${cnt(t.n)}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : ""].filter(Boolean).join(" · ") : "장부·자금계획에 없는 거래처코드";
     return { v: code, name, label: `[계좌 일치] ${name || "이름 모름"} (${code})`, sub: [...why, book].join(" / ") };
   });
 }

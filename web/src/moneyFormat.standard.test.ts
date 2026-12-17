@@ -9,18 +9,22 @@ const files = fs.readdirSync(root, { recursive: true }).map(String)
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".d.ts") && f !== "calc/money.ts");
 // 금액을 숫자 글자로 바꾸는 줄: 「원」을 붙이거나, 반올림한 값을 쉼표 글자로 바꾸거나, 금액 꼴 이름의 함수를 만드는 줄.
 const BAD = [
-  /toLocaleString\([^)]*\)\)?\}원/,
-  /Math\.round\([^)]*\)\)?(\s*\|\|\s*0\))?\.toLocaleString\(/,
-  /\$\{(won|w|W|wn|wonS|nf|nfk|amt|num|n|eok|wonT)\((?:[^()]|\([^()]*\))*\)\}원/,   // 글 속 금액은 wonT·eokT(「원원」 막음)
-  /\.toLocaleString\([^)]*\)\.replace\(\/\^-\//,   // 음수 「−」 바꿔 붙이기는 amt 안에서만
-  /\b(const|let)\s+(won\w*|wonS|wonT|wonU|W|w|wn|amt|fmt|n0|evWon|num|eok)\s*=\s*\([^)]*\)[^\n]*toLocaleString\(/,
+  /toLocaleString\(\s*("ko-KR")?\s*\)/,   // 숫자 쉼표 꼴(금액 amt·건수 cnt)은 money.ts 한 곳. 날짜(옵션 붙은 꼴·new Date)는 아래에서 뺌
+  /\$\{[\w.]+\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)\}원/,   // 함수 결과 뒤에 「원」 손으로 붙이기 — 글 속 금액은 wonT·eokT·signedWonT
+  /\.toLocaleString\([^)]*\)\.replace\(\/\^-\//,
+  /\b(const|let)\s+\w+\s*=\s*\(\s*(\w+)[^)]*\)(\s*:\s*string)?\s*=>\s*(amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|cnt|withUnit)\(\s*\2\s*[,)]/,   // 다른 이름으로 다시 부르기(won·W·num…) 금지
+  /export\s+const\s+won\b/,
+  /[>]\s*0\s*\?\s*"\+"\s*:\s*""/,   // 손으로 「+」 붙이기 — signedAmt·signedWonT·signedEok
+  /toFixed\([^)]*\)\}?억/,   // 짧은 억 꼴은 eokAxis
 ];
+const SAVE_FORM = "// 저장 글 꼴(금액 꼴 아님)";   // 사용자가 넣은 글을 저장 규칙 글(「N원」)로 되돌리는 줄만 뺀다
+const DATE = /new Date\([^)]*\)\.toLocaleString|toLocaleString\("ko-KR",\s*\{/;
 
 describe("금액 꼴 한 곳", () => {
   it("calc/money.ts 밖에서 금액 꼴을 따로 만들지 않는다", () => {
     const hits: string[] = [];
     for (const f of files) fs.readFileSync(new URL(f, root), "utf8").split("\n").forEach((l, i) => {
-      if (BAD.some((re) => re.test(l))) hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
+      if (!l.includes(SAVE_FORM) && BAD.some((re) => re.test(l.replace(DATE, "")))) hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
     });
     expect(hits).toEqual([]);
   });

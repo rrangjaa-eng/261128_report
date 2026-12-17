@@ -15,7 +15,6 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
   grp?: string; amt?: number }
 
-const wn = (n: number | null | undefined) => wonT(n);
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 // 프로젝트 차이는 원인마다가 아니라 프로젝트마다 한 줄(projectGapTodos, 사용자 카드 2026-12-17 「프로젝트마다 한 줄」). 원인은 「근거 보기」에서.
 
@@ -24,7 +23,7 @@ const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 export function invoiceTodo(x: { client: string; date: string; amount: number | null }, ref: string, today: string): TodayItem {
   const days = Math.round((Date.parse(today) - Date.parse(x.date)) / 864e5);
   return { id: `inv-${ref}`, kind: "손익·프로젝트", grp: "계산서 미발행", amt: x.amount ?? 0, level: "주의", title: x.client,
-    sub: `행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `안 낸 금액 ${wn(x.amount)}(견적 − 장부 매출)`}`,
+    sub: `행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `안 낸 금액 ${wonT(x.amount)}(견적 − 장부 매출)`}`,
     acts: [{ label: "근거 보기", hash: `#own/${ref}`, pri: true }] };
 }
 
@@ -48,7 +47,7 @@ const invoiceOnly = (r: { parts: { key: string; amount: number }[] }) => {
 export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
   const skip = new Set((gap?.rows ?? []).filter((r) => invoiced.has(r.code) && invoiceOnly(r)).map((r) => r.id));
   return gapRows(gap).filter((r) => !skip.has(r.id)).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
-    sub: `차이 ${r.diff > 0 ? "+" : r.diff < 0 ? "−" : ""}${wn(Math.abs(r.diff))}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wn(r.iProfit)} · 장부 이익 ${wn(r.bProfit)}`,
+    sub: `차이 ${r.diff > 0 ? "+" : r.diff < 0 ? "−" : ""}${wonT(Math.abs(r.diff))}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
     acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true }] }));
 }
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };

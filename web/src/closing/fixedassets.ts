@@ -31,7 +31,6 @@ export interface DepChoice {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v: unknown) => parseAmount(v) ?? 0;
-const won = (n: number | null | undefined) => wonT(n);
 const group = (code: string | null) => (code ? code.slice(0, 3) : "");
 
 /**
@@ -124,18 +123,18 @@ export function chooseDepreciation(s: DepSources): DepChoice {
   if (prevBooked !== null && calc.assets.length) {
     const p = sum(calc.assets, (a) => a.prevAnnual ?? 0);
     checks.push(Math.abs(p - prevBooked) <= calc.assets.length
-      ? `장부로 계산한 작년 상각비 ${won(p)}이 작년 장부 감가상각비 ${won(prevBooked)}과 같아 계산 방법(정액·5년·취득한 달부터)이 맞습니다.`
-      : `장부로 계산한 작년 상각비 ${won(p)}과 작년 장부 감가상각비 ${won(prevBooked)}이 다릅니다. 내용연수·상각 방법이 다르거나 작년 전에 산 자산이 있을 수 있습니다.`);
+      ? `장부로 계산한 작년 상각비 ${wonT(p)}이 작년 장부 감가상각비 ${wonT(prevBooked)}과 같아 계산 방법(정액·5년·취득한 달부터)이 맞습니다.`
+      : `장부로 계산한 작년 상각비 ${wonT(p)}과 작년 장부 감가상각비 ${wonT(prevBooked)}이 다릅니다. 내용연수·상각 방법이 다르거나 작년 전에 산 자산이 있을 수 있습니다.`);
   }
   // 작년 전에 산 자산: 분개장(작년·올해)에 취득 줄이 없어 못 센다. 작년 감가상각누계액(209·211·213) 대변 − 장부로 센 작년 몫을 그 계정의 작년 전 자산 상각비로 보고 올해도 같게 둔다.
   const older = olderAssets(s.prevLines, calc.assets);
   if (older.length) {
     calc.assets.push(...older);
-    checks.push(`작년 전에 산 자산은 작년 감가상각누계액으로 본 상각비(${older.map((a) => `${a.name} ${won(a.annual)}`).join(", ")})를 올해도 같게 반영했습니다. 올해 다 상각되거나 처분한 자산이 있으면 직접 입력이나 고정자산관리대장으로 바로잡으세요.`);
+    checks.push(`작년 전에 산 자산은 작년 감가상각누계액으로 본 상각비(${older.map((a) => `${a.name} ${wonT(a.annual)}`).join(", ")})를 올해도 같게 반영했습니다. 올해 다 상각되거나 처분한 자산이 있으면 직접 입력이나 고정자산관리대장으로 바로잡으세요.`);
   }
 
   if (typeof s.manual === "number") {
-    return { annual: s.manual, car: typeof s.manualCar === "number" ? s.manualCar : carOf(calc.assets), source: "직접 입력", why: `직접 입력한 한 해 감가상각비 ${won(s.manual)}`, assets: calc.assets, checks };
+    return { annual: s.manual, car: typeof s.manualCar === "number" ? s.manualCar : carOf(calc.assets), source: "직접 입력", why: `직접 입력한 한 해 감가상각비 ${wonT(s.manual)}`, assets: calc.assets, checks };
   }
   if (s.ledgerRows?.length) {
     const assets = ledgerAssets(s.ledgerRows, all);
@@ -150,7 +149,7 @@ export function chooseDepreciation(s: DepSources): DepChoice {
       why: `장부에서 산 자산 ${calc.assets.length}개(차량·공구·기구·비품)를 정액 5년으로 계산: 원가 ÷ 5 × 올해 보유 월/12`, assets: calc.assets, checks };
   }
   if (prevBooked !== null && prevBooked > 0) {
-    return { annual: prevBooked, car: null, source: "작년 장부", why: `작년 장부 감가상각비 ${won(prevBooked)}(취득한 해면 몇 달 치일 수 있음)`, assets: [], checks };
+    return { annual: prevBooked, car: null, source: "작년 장부", why: `작년 장부 감가상각비 ${wonT(prevBooked)}(취득한 해면 몇 달 치일 수 있음)`, assets: [], checks };
   }
   if (prevBooked === 0) checks.push("작년 분개장에 감가상각비가 아직 없습니다(작년 결산 전). 고정자산관리대장을 모으거나 한 해 감가상각비를 직접 넣으세요.");
   return { annual: null, car: null, source: "없음", why: prevBooked === 0 ? "작년 결산 상각비가 아직 장부에 없어 지금 속도로 늘린 값 그대로" : "고정자산관리대장·장부 자산 취득·작년 분개장이 모두 없어 지금 속도로 늘린 값 그대로", assets: [], checks };

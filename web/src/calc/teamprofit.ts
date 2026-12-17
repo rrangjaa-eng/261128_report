@@ -4,7 +4,7 @@
 // 감가상각비는 장부에 들어온 금액 그대로(회사 이익 표의 월할 감가상각과 다를 수 있음).
 import { isCode, isRevenue, plSection } from "./accounts";
 import type { JournalLine } from "./journal";
-import { evIso, evWon, type CheckResult } from "./checks";
+import { evIso, type CheckResult } from "./checks";
 import { wonT } from "./money";
 
 const EPS = 1e-6;
@@ -82,7 +82,7 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
       : none ? `부서 ${depts.length - 1}곳과 부서 없음을 더하면 회사 매출 − 원가 − 판관비와 같습니다. 부서 항목이 빈 매출 ${wonT(none.revenue)}, 비용 ${wonT(none.cost + none.sga)}.`
       : `부서 ${depts.length}곳 합이 회사 매출 − 원가 − 판관비와 같습니다.`,
     evidence: {
-      facts: [["견준 것", "분개장 손익 행을 부서 코드로 나눈 (매출 − 원가 − 판관비) 합 = 회사 매출 − 원가 − 판관비"], ["기간", `${evIso(from)} ~ ${evIso(to)}`], ["회사 매출 − 원가 − 판관비", evWon(tot.profit)], ["부서 합", evWon(sum)], ["차이", evWon(sum - tot.profit)]],
+      facts: [["견준 것", "분개장 손익 행을 부서 코드로 나눈 (매출 − 원가 − 판관비) 합 = 회사 매출 − 원가 − 판관비"], ["기간", `${evIso(from)} ~ ${evIso(to)}`], ["회사 매출 − 원가 − 판관비", wonT(tot.profit, "모름")], ["부서 합", wonT(sum, "모름")], ["차이", wonT(sum - tot.profit, "모름")]],
       tables: [{ title: `부서 ${depts.length}곳`, heads: ["부서 코드", "부서", "매출(원)", "원가(원)", "판관비(원)", "이익(원)"], rows: [...depts.map((d) => [d.code, d.name, d.revenue, d.cost, d.sga, d.profit]), ["", "합계", tot.revenue, tot.cost, tot.sga, sum]] }],
     },
   };

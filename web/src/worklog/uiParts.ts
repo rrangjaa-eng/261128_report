@@ -12,7 +12,6 @@ import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
 
 export const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
-export const nf = (v: number) => v.toLocaleString("ko-KR");
 /** 기한 칩: 내일(쉬는 날이면 다음 영업일) · 이번 주(금요일, 공휴일이면 그 전 영업일, 지났으면 오늘) · 다음 주(금요일, 공휴일이면 그 전 영업일). 제안서 2차 6-2 4번. */
 export function dueOf(k: string, t: string): string {
   const d = new Date(t + "T00:00:00Z"), dow = d.getUTCDay() || 7;   // 1=월 … 7=일

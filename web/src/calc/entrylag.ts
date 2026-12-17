@@ -7,6 +7,7 @@ import { normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
 import { addMonths, isoMonthEnd, toIso } from "./util";
+import { cnt } from "./money";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
 export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "기타 전표"];
@@ -144,9 +145,9 @@ export function renderEntryLag(r: EntryLagResult): string {
   const days = (x: number | null) => (x === null ? "–" : `${Math.round(x * 10) / 10}일`);
   const prevM = mon(monthOf(addMonths(r.asOf, -1))), curM = mon(monthOf(r.asOf));
   const rows = r.kinds.map((k) => k.low
-    ? `<tr><td>${esc(k.kind)}</td><td class="n">${k.n.toLocaleString("ko-KR")}건</td><td colspan="6">판단하기에 기록이 적음</td></tr>`
-    : `<tr><td>${esc(k.kind)}</td><td class="n">${k.n.toLocaleString("ko-KR")}건</td><td class="n">${days(k.median)}</td><td class="n">${days(k.p90)}</td><td class="n">${pc(k.prev)}</td><td class="n">${dt(k.prev)}</td><td class="n">${pc(k.cur)}</td><td class="n">${dt(k.cur)}</td></tr>`).join("");
-  const how = `최근 6개월 전표(전표일 ${esc(r.from)} ~ ${esc(r.to)}, 달이 완료된 지 한 달 넘은 달만; 전월·당월은 아직 덜 들어와 기준에서 제외)를 전표일+전표번호로 묶어 계산합니다(전표 ${r.vouchers.toLocaleString("ko-KR")}건 중 입력 시각을 못 읽은 ${r.noInsert.toLocaleString("ko-KR")}건은 제외). `
+    ? `<tr><td>${esc(k.kind)}</td><td class="n">${cnt(k.n)}건</td><td colspan="6">판단하기에 기록이 적음</td></tr>`
+    : `<tr><td>${esc(k.kind)}</td><td class="n">${cnt(k.n)}건</td><td class="n">${days(k.median)}</td><td class="n">${days(k.p90)}</td><td class="n">${pc(k.prev)}</td><td class="n">${dt(k.prev)}</td><td class="n">${pc(k.cur)}</td><td class="n">${dt(k.cur)}</td></tr>`).join("");
+  const how = `최근 6개월 전표(전표일 ${esc(r.from)} ~ ${esc(r.to)}, 달이 완료된 지 한 달 넘은 달만; 전월·당월은 아직 덜 들어와 기준에서 제외)를 전표일+전표번호로 묶어 계산합니다(전표 ${cnt(r.vouchers)}건 중 입력 시각을 못 읽은 ${cnt(r.noInsert)}건은 제외). `
     + `입력 지연일 = 입력일 − 전표일(그 전표 행 중 가장 이른 입력 시각의 날짜, 음수는 0). 입력 시각(dt_insert)은 위하고가 적어 둔 값입니다. `
     + `종류는 계정코드로 나눔: 매출 계정이 있으면 매출, 비용·원가 계정이 있으면 매입·비용, 나머지는 기타. 90%가 반영된 날 = 지연일을 작은 순으로 세어 90번째 백분위. `
     + `「지금 몇 % 반영」 = 과거 각 달에서 월말 기준 같은 날수에 이미 입력돼 있던 전표 비율의 중앙값, 「90% 예상일」 = 과거 각 달에서 90%가 반영된 날(월말 기준)의 중앙값을 그 월말에 더한 날짜입니다(건수 기준, 금액으로 추정하지 않음; 그 종류가 ${MIN_VOUCHERS}건 미만이면 판단하지 않음). `

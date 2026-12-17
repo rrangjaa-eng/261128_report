@@ -1,10 +1,10 @@
 // 받을 돈(외상매출금)·줄 돈(외상매입금·미지급금). 초기이월 + 분개장.
 // 미수 경과일: 거래처마다 먼저 난 매출부터 들어온 돈으로 지운다(먼저 들어온 돈은 작년 잔액부터).
-import { parseAmount } from "./money";
+import { parseAmount, wonT } from "./money";
 import { inAny, inGroup, openingToBalance, TRADE_PAYABLES, type Group } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { daysBetween, lineId } from "./util";
-import { evIso, evWon, type CheckResult, type Evidence } from "./checks";
+import { evIso, type CheckResult, type Evidence } from "./checks";
 import { NO_TRADE, tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -148,7 +148,7 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
   const accountBalance = op.total + lines.filter((l) => l.date <= asOf && inGroup(l.account, "receivable")).reduce((s, l) => s + l.debit - l.credit, 0) + 0;
   const sum = trades.reduce((s, t) => s + t.balance, 0) + lastYearUnknown;
   const evidence: Evidence = {
-    facts: [["견준 것", "거래처별 미수 합 + 작년 잔액 중 거래처 모르는 몫 = 외상매출금 잔액(초기이월 + 분개장 차변 − 대변)"], ["기준일", evIso(asOf)], ["외상매출금 잔액", evWon(accountBalance)], ["초기이월 합", evWon(op.total)], ["거래처 합", evWon(sum - lastYearUnknown)], ["작년 잔액 중 거래처 모름(남은 것)", evWon(lastYearUnknown)], ["차이", evWon(sum - accountBalance)]],
+    facts: [["견준 것", "거래처별 미수 합 + 작년 잔액 중 거래처 모르는 몫 = 외상매출금 잔액(초기이월 + 분개장 차변 − 대변)"], ["기준일", evIso(asOf)], ["외상매출금 잔액", wonT(accountBalance, "모름")], ["초기이월 합", wonT(op.total, "모름")], ["거래처 합", wonT(sum - lastYearUnknown, "모름")], ["작년 잔액 중 거래처 모름(남은 것)", wonT(lastYearUnknown, "모름")], ["차이", wonT(sum - accountBalance, "모름")]],
     tables: [tradeTable],
   };
   let check: CheckResult;

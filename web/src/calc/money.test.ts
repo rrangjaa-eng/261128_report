@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { eokT } from "./money";
+import { cnt, eokAxis, eokT, signedEok, signedEokT, signedWonT } from "./money";
 import { parseAmount, readPair } from "./money";
 
 describe("parseAmount", () => {
@@ -101,5 +101,30 @@ describe("금액 꼴", () => {
     expect(eokT(3000)).toBe("3,000원");
     expect(eokT(-3000)).toBe("−3,000원");
     expect(eokT(0)).toBe("0원");
+  });
+  it("부호 붙은 글 금액: 「+3,000원」·「−3,000원」·「0원」", () => {
+    expect(signedWonT(3000)).toBe("+3,000원");
+    expect(signedWonT(-3000)).toBe("−3,000원");
+    expect(signedWonT(0.2)).toBe("0원");
+    expect(signedWonT(null, "모름")).toBe("모름");
+  });
+  it("부호 붙은 요약: 「+1억 2,000만」, 0 은 부호 없음", () => {
+    expect(signedEok(120_000_000)).toBe("+1억 2,000만");
+    expect(signedEok(-84_100_000)).toBe("−8,410만");
+    expect(signedEok(0)).toBe("0");
+    expect(signedEokT(120_000_000)).toBe("+1억 2,000만원");
+    expect(signedEokT(-3000)).toBe("−3,000원");
+  });
+  it("차트 축 짧은 꼴: 4.2억·3,500만·900, 자릿수·만 단위 고르기", () => {
+    expect(eokAxis(420_000_000)).toBe("4.2억");
+    expect(eokAxis(1_500_000_000)).toBe("15억");
+    expect(eokAxis(-35_000_000)).toBe("−3,500만");
+    expect(eokAxis(900)).toBe("900");
+    expect(eokAxis(241_234_567, 2)).toBe("2.41억");
+    expect(eokAxis(241_234_567, "만")).toBe("24,123만");
+  });
+  it("건수 꼴: 쉼표만", () => {
+    expect(cnt(12345)).toBe("12,345");
+    expect(cnt(0)).toBe("0");
   });
 });

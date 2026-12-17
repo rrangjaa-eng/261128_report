@@ -29,7 +29,6 @@ export interface AdviceRules {
   invoiceDays?: number;    // 기본 7일
 }
 
-const won = (n: number | null | undefined) => wonT(n);
 const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
@@ -45,10 +44,10 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   if (rules.minCash === null) out.push({ id: "min-cash-unset", level: "참고", text: "지켜야 할 최저 잔액을 정하지 않아 잔액 경고를 하지 않습니다." });
   else {
     const low = inp.weeks?.lowest;
-    if (low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${won(low.balance)}으로 기준(${won(rules.minCash)})보다 낮아집니다.` });
+    if (low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(rules.minCash)})보다 낮아집니다.` });
     const m = inp.months?.lowest;
     if (m && inp.suspense && inp.suspense > 0 && m.balance - inp.suspense >= rules.minCash) {
-      out.push({ id: "suspense", level: "참고", text: `가수금 ${won(inp.suspense)}을 지금 상환해도 6개월 최저 잔액이 ${won(m.balance - inp.suspense)}으로 기준 위입니다.` });
+      out.push({ id: "suspense", level: "참고", text: `가수금 ${wonT(inp.suspense)}을 지금 상환해도 6개월 최저 잔액이 ${wonT(m.balance - inp.suspense)}으로 기준 위입니다.` });
     }
   }
 
@@ -58,7 +57,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
     if (!late.length) continue;
     const sum = late.reduce((s, o) => s + o.amount, 0);
     const oldest = Math.max(...late.map((o) => o.ageDays!));
-    out.push({ id: `aging:${tradeKey(t.tradeCode)}`, level: "확인", text: `${t.tradeName} 미수 ${won(sum)}이 ${agingDays}일 넘게 남아 있습니다(가장 오래된 것 ${oldest}일).` });
+    out.push({ id: `aging:${tradeKey(t.tradeCode)}`, level: "확인", text: `${t.tradeName} 미수 ${wonT(sum)}이 ${agingDays}일 넘게 남아 있습니다(가장 오래된 것 ${oldest}일).` });
   }
 
   for (const u of inp.uninvoiced ?? []) if (u.days > invoiceDays) {
@@ -66,13 +65,13 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   }
 
   const dups = inp.duplicates ?? [];
-  if (dups.length) out.push({ id: "dup", level: "확인", text: `두 번 입력된 것 같은 전표 ${dups.length}묶음(${won(dups.reduce((s, d) => s + d.amount, 0))}). 가장 큰 것: ${md(dups[0]!.date)} ${dups[0]!.tradeName} ${won(dups[0]!.amount)}(전표 ${dups[0]!.vouchers.join("·")}).` });
+  if (dups.length) out.push({ id: "dup", level: "확인", text: `두 번 입력된 것 같은 전표 ${dups.length}묶음(${wonT(dups.reduce((s, d) => s + d.amount, 0))}). 가장 큰 것: ${md(dups[0]!.date)} ${dups[0]!.tradeName} ${wonT(dups[0]!.amount)}(전표 ${dups[0]!.vouchers.join("·")}).` });
 
   const up = inp.unplannedPayables;
-  if (up && up.items.length) out.push({ id: "unplanned-payables", level: "확인", text: `장부에 미지급 채무가 남았는데 자금계획에 없는 거래처 ${up.items.length}곳(${won(up.total)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up.items[0]!.tradeName} ${won(up.items[0]!.gap)}.` });
+  if (up && up.items.length) out.push({ id: "unplanned-payables", level: "확인", text: `장부에 미지급 채무가 남았는데 자금계획에 없는 거래처 ${up.items.length}곳(${wonT(up.total)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up.items[0]!.tradeName} ${wonT(up.items[0]!.gap)}.` });
 
   const rq = inp.requestsNotInPlan ?? [];
-  if (rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${rq.length}건(${won(rq.reduce((s, r) => s + r.amount, 0))}). 반영할 것만 체크하세요.` });
+  if (rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${rq.length}건(${wonT(rq.reduce((s, r) => s + r.amount, 0))}). 반영할 것만 체크하세요.` });
 
   out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
   return [...checkAdvice, ...out];

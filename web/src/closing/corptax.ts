@@ -87,7 +87,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   out.push({
     id: "entertain", name: "기업업무추진비(접대비) 한도 초과", plain: "접대비는 한도까지만 비용으로 인정돼, 초과액은 이익에 다시 더합니다.",
     amount: over, include: true, status: "넣음",
-    why: `${when} 접대비 ${won(entSum)} − 한도 ${won(limit)}(기본 ${won(basic)}${sme ? "·중소기업" : ""} + 매출 기준 ${won(byRevenue)}). 30,000원 넘는 접대비에 법정 증빙이 없으면 한도와 상관없이 비용이 안 되니 따로 확인하세요.`,
+    why: `${when} 접대비 ${wonT(entSum)} − 한도 ${wonT(limit)}(기본 ${wonT(basic)}${sme ? "·중소기업" : ""} + 매출 기준 ${wonT(byRevenue)}). 30,000원 넘는 접대비에 법정 증빙이 없으면 한도와 상관없이 비용이 안 되니 따로 확인하세요.`,
     ref: { law: "법인세법", jo: 25 }, lines: ent.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   });
 
@@ -107,7 +107,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   if (don.length) out.push({
     id: "donation", name: "기부금 한도", plain: "기부금은 받는 곳의 종류에 따라 한도가 달라 세무사가 정합니다.",
     amount: donSum, include: false, status: "확인 필요",
-    why: `기부금 ${won(donSum)}. 특례·일반·비지정 기부금 구분이 필요해 합계에 반영하지 않았습니다.`,
+    why: `기부금 ${wonT(donSum)}. 특례·일반·비지정 기부금 구분이 필요해 합계에 반영하지 않았습니다.`,
     ref: { law: "법인세법", jo: 24 }, lines: don.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   });
 
@@ -121,7 +121,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       id: "officer-loan", name: "가지급금 인정이자", plain: "대표·직원 대여금에는 이자를 받은 것으로 보고 이익에 더합니다.",
       amount: no ? 0 : interest, include: yes, status: yes || no ? "넣음" : "확인 필요",
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
-        : `기준일 가지급금 ${won(st.officerLoan)} × 인정이자율 ${(rate * 100).toFixed(1)}% × ${scope.yearEnd ? "12" : st.months}/12개월(잔액이 기간 내내 같았다고 본 추정). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
+        : `기준일 가지급금 ${wonT(st.officerLoan)} × 인정이자율 ${(rate * 100).toFixed(1)}% × ${scope.yearEnd ? "12" : st.months}/12개월(잔액이 기간 내내 같았다고 본 추정). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
       ref: { law: "법인세법 시행규칙", jo: 43 }, lines: loanLines.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
     });
   }
@@ -138,7 +138,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       id: "officer-loan-interest", name: "가지급금 관련 지급이자", plain: "회사가 차입금 이자를 내면서 대표·직원에게 자금을 대여했다면, 그 비율만큼의 이자는 비용으로 인정되지 않습니다.",
       amount: no ? 0 : amount, include: yes, status: yes || no ? "넣음" : "확인 필요",
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
-        : `${when} 이자비용 ${won(st.interest * f)} × 가지급금 ${won(st.officerLoan)} ÷ 차입금 ${won(debt)}(${Math.round(share * 1000) / 10}%, 기준일 잔액 비율로 본 추정 — 실제는 날마다의 잔액으로 계산). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
+        : `${when} 이자비용 ${wonT(st.interest * f)} × 가지급금 ${wonT(st.officerLoan)} ÷ 차입금 ${wonT(debt)}(${Math.round(share * 1000) / 10}%, 기준일 잔액 비율로 본 추정 — 실제는 날마다의 잔액으로 계산). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
       ref: { law: "법인세법", jo: 28 }, lines: intLines.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
     });
   }
@@ -154,7 +154,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const car = ys.filter((l) => isCode(l.account, "vehicleCost"));
   const depCap = rule<number>("승용차감가상각한도", st.year).value, costCap = rule<number>("승용차비용한도_기록없음", st.year).value;
   const base = {
-    id: "car", name: "업무용 승용차 비용 한도", plain: `승용차는 감가상각비가 1대 연 ${won(depCap)}까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 ${won(costCap)}까지만 비용입니다.`,
+    id: "car", name: "업무용 승용차 비용 한도", plain: `승용차는 감가상각비가 1대 연 ${wonT(depCap)}까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 ${wonT(costCap)}까지만 비용입니다.`,
     ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   };
   const ask = (why: string): Adjustment => ({ ...base, amount: null, include: false, status: "확인 필요", why });
@@ -183,10 +183,10 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${Math.round(part * 1000) / 10}%)`;
   const parts = [
-    per ? `${when} 차마다 감가상각비 − 한도(대당 ${won(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}): ${per.map((x) => `${won(x.dep * part)}·${x.months}달`).join(", ")} → 넘은분 합 ${won(over)}`
-      : `${when} 차 감가상각비 ${won(dep)} − 한도 ${won(depLimit)}(대당 ${won(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${won(over)}`,
-    log === "아니오" ? `운행기록부가 없어 차 비용 ${won(cost)}(차량유지비 + 감가상각비) 중 ${won(costLimit)}까지만 업무용 → ${won(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
-    back ? `한도가 남아 작년에 넘어온 감가상각비 ${won(back)}을 비용으로 돌림` : "",
+    per ? `${when} 차마다 감가상각비 − 한도(대당 ${wonT(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}): ${per.map((x) => `${wonT(x.dep * part)}·${x.months}달`).join(", ")} → 넘은분 합 ${wonT(over)}`
+      : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${wonT(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${wonT(over)}`,
+    log === "아니오" ? `운행기록부가 없어 차 비용 ${wonT(cost)}(차량유지비 + 감가상각비) 중 ${wonT(costLimit)}까지만 업무용 → ${wonT(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
+    back ? `한도가 남아 작년에 넘어온 감가상각비 ${wonT(back)}을 비용으로 돌림` : "",
     !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",
     !c.log ? (priorLog ? "운행기록부 답이 없어 작년 신고서(과세표준 − 장부 세전이익 = 승용차 상각 초과)로 운행기록부가 있었다고 봄" : "운행기록부 답이 없어 있다고 보고 계산함") : "",
   ].filter(Boolean);
@@ -299,9 +299,9 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const lost = creditLines.filter((c) => c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
   const depNote = !d ? "장부 그대로"
     : d.annual === null ? `${d.why}`
-    : o.yearEnd ? `한 해 ${won(depYear)}(${d.source}: ${d.why}) − 장부에 이미 넣은 값 ${won(depScaled)}`
+    : o.yearEnd ? `한 해 ${wonT(depYear)}(${d.source}: ${d.why}) − 장부에 이미 넣은 값 ${wonT(depScaled)}`
     : d.source === "작년 장부" ? "장부 그대로(작년 장부만 있어 지금까지 항목은 수정하지 않음)"
-    : `한 해 ${won(d.annual)} × 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달/12 − 장부 ${won(booked)}(${d.source})`;
+    : `한 해 ${wonT(d.annual)} × 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달/12 − 장부 ${wonT(booked)}(${d.source})`;
   return {
     yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
     credits: usedSum, afterCredits: tax, minTaxFloor: floor, nong, carryNext, creditLines, local, prepaid, payable, taxTotal, netIncome,
@@ -310,14 +310,14 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       ...plRows(st, rm),
       { label: "± 감가상각비(결산 때 반영할 것)", amount: depAdj, note: depNote },
       { label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? "결산 때 쌓기로 고름: 매출채권 × 1% − 이미 쌓은 것" : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
-      { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${won(st.pretax)}${rm.months ? ` + 남은 ${rm.months}달 예상 ${won(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
+      { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? ` + 남은 ${rm.months}달 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
-      ...(exclusion ? [{ label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${won(c.amount)}`).join(", ") }] : []),
+      ...(exclusion ? [{ label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${wonT(c.amount)}`).join(", ") }] : []),
       { label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },
       { label: "= 과세표준", amount: base, note: "" },
       { label: `산출세액(${rateLabel(brackets, base)})`, amount: computed, note: `${st.year}년 세율 구간` },
-      { label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${won(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${won(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${won(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${won(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
+      { label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${wonT(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${wonT(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${wonT(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${wonT(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
       { label: "+ 농어촌특별세", amount: nong, note: nong ? "쓴 고용·투자 공제 등의 20%" : "붙는 공제를 사용하지 않음" },
       { label: "+ 지방소득세", amount: local, note: "감면·공제 전 산출세액의 10%(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
       { label: "− 기납부 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
@@ -332,7 +332,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
 function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps"] {
   const r = (n: number) => Math.round(n);
   const note = `1~${st.months}월 장부 누계`;
-  const plus = (book: number, more: number, what: string) => (rm && rm.months ? `1~${st.months}월 장부 ${won(book)} + 남은 ${rm.months}달 예상 ${won(more)}(${what})` : null);
+  const plus = (book: number, more: number, what: string) => (rm && rm.months ? `1~${st.months}월 장부 ${wonT(book)} + 남은 ${rm.months}달 예상 ${wonT(more)}(${what})` : null);
   const x = rm ?? { revenue: 0, cogs: 0, sga: 0 };
   return [
     { label: "매출", amount: r(st.revenue) + x.revenue, note: plus(st.revenue, x.revenue, "견적 − 장부 매출") ?? note },
@@ -353,4 +353,3 @@ export function rateLabel(brackets: [number, number][], base: number): string {
   n = Math.max(2, n || brackets.length);
   return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${edge(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${edge(hi)}까지 ${pct(r)}`)).join(", ");
 }
-export const won = (n: number | null | undefined) => wonT(n);

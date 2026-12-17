@@ -79,3 +79,21 @@ export const eok = (n: number): string => {
 };
 /** 글 속 요약 금액: 「4억 4,770만원」. 만 원 미만은 eok 가 이미 「N원」이라 한 번만 붙인다. */
 export const eokT = (n: number): string => { const t = eok(n); return t === "—" || t.endsWith("원") ? t : `${t}원`; };
+/** 부호 붙은 글 금액: 「+3,000원」·「−3,000원」·「0원」. */
+export const signedWonT = (n: Amount, empty = "—"): string => (ok(n) ? `${signedAmt(n)}원` : empty);
+/** 부호 붙은 요약: 「+1억 2,000만」·「−8,410만」·「0」(0 은 부호 없음, signedAmt 와 같게). */
+export const signedEok = (n: number): string => { const t = eok(n); return ok(n) && t !== "0" && n > 0 ? `+${t}` : t; };
+/** 부호 붙은 글 속 요약: 「+1억 2,000만원」. */
+export const signedEokT = (n: number): string => { const t = signedEok(n); return t === "—" || t.endsWith("원") ? t : `${t}원`; };
+/** 차트 축·끝 이름표 짧은 꼴: 「4.2억」·「15억」·「3,500만」·「900」. d = 억 소수 자리, "만" = 만 단위로만. */
+export const eokAxis = (v: number, d?: number | "만"): string => {
+  const a = Math.abs(v), s = v < 0 ? "−" : "";
+  if (d === "만") return `${s}${amt(a / 1e4)}만`;
+  if (a >= 1e8) return `${s}${+(a / 1e8).toFixed(d ?? (a >= 1e9 ? 0 : 1))}억`;
+  if (a >= 1e4) return `${s}${amt(a / 1e4)}만`;
+  return `${s}${amt(a)}`;
+};
+/** 건수·행 수 꼴(금액 아님): 「12,345」. 쉼표 꼴은 이 파일 한 곳에서만 만든다. */
+export const cnt = (n: number): string => n.toLocaleString("ko-KR");
+/** 단위 붙은 수량(업무일지 등): 단위가 「원」이면 금액 꼴(wonT), 아니면 「12,345개」. */
+export const withUnit = (n: number, unit: string): string => (unit === "원" ? wonT(n) : `${cnt(n)}${unit}`);

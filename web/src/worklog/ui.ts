@@ -23,8 +23,8 @@ import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater, ask
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
 import { findProjects, recentProjects, type PickProject } from "./projpick";
-import { opt, nf, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
-import { wonT } from "../calc/money";
+import { opt, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
+import { cnt, withUnit, wonT } from "../calc/money";
 export { dueOf };
 
 type Part = "write" | "todo" | "case" | "past" | "flow" | "report";
@@ -84,7 +84,7 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { today?: 
 
   // ───────── 요약 ─────────
   /** 탭 옆 작은 숫자(0이면 안 보임). */
-  function tabSn(k: string) { const c = tabCounts(wl, today)[k]; return c && c.n ? `<span class="sn${c.bad ? " bad" : ""}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${c.label ?? nf(c.n)}</span>` : ""; }
+  function tabSn(k: string) { const c = tabCounts(wl, today)[k]; return c && c.n ? `<span class="sn${c.bad ? " bad" : ""}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${c.label ?? cnt(c.n)}</span>` : ""; }
 
   // ───────── 기록 ─────────
 
@@ -324,7 +324,7 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     const list = recent.length ? `<ul class="wl-list">${nestByThread(wl, recent).map((e) => {
       const u = us.get(e.id), st = u ? stateAt(u, t) : null, c = caseOf(e.caseId), r = rootOfThread(wl, e);
       const head = r && !shown.has(r.id) && !heads.has(r.id) ? (heads.add(r.id), `<li class="wl-root"><span class="wl-date">${md(r.date)}</span><span class="wl-text"><span class="wl-tag">원래 건</span> ${esc(r.text)}${c ? `<span class="meta wl-sub">사안: ${esc(c.title)}</span>` : ""}</span></li>`) : "";
-      return `${head}<li class="${[e.id === editing ? "is-editing" : "", r ? "wl-child" : ""].filter(Boolean).join(" ")}"><span class="wl-date">${mode === "today" ? hm(e.createdAt) : md(e.date)}</span><span class="wl-text"><span class="wl-tag">${entryKind(e, c)}</span> ${esc(e.text)}${e.qty.length ? ` <span class="meta">(${e.qty.map((q) => `${esc(q.item)} ${nf(q.amount)}${esc(q.unit)}`).join(", ")})</span>` : ""}${e.redo ? ` <span class="wl-tag">재작업</span>` : ""}
+      return `${head}<li class="${[e.id === editing ? "is-editing" : "", r ? "wl-child" : ""].filter(Boolean).join(" ")}"><span class="wl-date">${mode === "today" ? hm(e.createdAt) : md(e.date)}</span><span class="wl-text"><span class="wl-tag">${entryKind(e, c)}</span> ${esc(e.text)}${e.qty.length ? ` <span class="meta">(${e.qty.map((q) => `${esc(q.item)} ${esc(withUnit(q.amount, q.unit))}`).join(", ")})</span>` : ""}${e.redo ? ` <span class="wl-tag">재작업</span>` : ""}
 ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.title)}` : ""}${e.project ? ` · 프로젝트 ${esc(e.project)}` : ""}${st && st !== "진행 중" ? ` · ${st}` : ""}${e.fromEvent ? " · 사이트 기록" : ""}${writtenLater(e) ? " · 나중에 적음" : ""}${needsResultBy(wl, e) ? ` · <strong class="wl-warn">결과 확인자 없음</strong>` : ""}</span>${factLines(e)}</span>
 <span class="wl-acts"><button type="button" class="link-btn" data-edit="${e.id}">수정</button>${c && !c.endedOn ? `<button type="button" class="link-btn" data-cont="${c.id}">이어서</button>` : ""}${!c && entryKind(e) !== "정기" && !e.detail?.result?.trim() ? `<button type="button" class="link-btn" data-eend="${e.id}">${e.endedOn ? "다시 열기" : "성과 없이 끝냄"}</button>` : ""}<button type="button" class="link-btn" data-del="${e.id}">삭제</button></span></li>`;
     }).join("")}</ul>` : (wDay ? `<p class="meta">${md(wDay)}에 적은 일지가 없습니다.</p>` : `<p class="meta">아직 작성한 일지가 없습니다. 위 「1. 한 일」만 채워도 됩니다.</p>`);
@@ -334,11 +334,11 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
       // 오늘 작성분에서 하루 흐름을 바로 본다(사용자 2026-12-08 「이전 일지로 가서 봐야 하니까 불편」). 왼쪽 칸 작은 탭: 작성한 일지 | 하루 흐름.
       const logHtml = `${recent.length ? list : `<p class="meta">오늘 작성한 일지가 없습니다. 「+ 새로 작성」(J 키)에서 「1. 한 일」만 채워도 됩니다.</p>`}`;
       const flowBody = `<div class="report-doc wl-paper wl-today-flow">${flowHtml(wl, getLedger(), t, t)}</div>`;
-      const tabs = `<div class="stabs no-print" role="tablist"><button type="button" role="tab" data-tview="list" aria-pressed="${tView === "list"}" aria-selected="${tView === "list"}">작성한 일지 ${nf(recent.length)}</button><button type="button" role="tab" data-tview="site" aria-pressed="${tView === "site"}" aria-selected="${tView === "site"}">사이트에서 한 일 ${nf(cand.length)}</button><button type="button" role="tab" data-tview="flow" aria-pressed="${tView === "flow"}" aria-selected="${tView === "flow"}">하루 흐름</button></div>`;
+      const tabs = `<div class="stabs no-print" role="tablist"><button type="button" role="tab" data-tview="list" aria-pressed="${tView === "list"}" aria-selected="${tView === "list"}">작성한 일지 ${cnt(recent.length)}</button><button type="button" role="tab" data-tview="site" aria-pressed="${tView === "site"}" aria-selected="${tView === "site"}">사이트에서 한 일 ${cnt(cand.length)}</button><button type="button" role="tab" data-tview="flow" aria-pressed="${tView === "flow"}" aria-selected="${tView === "flow"}">하루 흐름</button></div>`;
       const left = `<section class="block"><div class="block-head"><h2>오늘</h2></div>${tabs}${tView === "flow" ? flowBody : tView === "site" ? siteBody : logHtml}</section>`;
       return `<div class="wl-cols wl-today"><div>${left}</div><div>${nowHtml()}${tidyHtml()}</div></div>`;
     }
-    return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${nf(recent.length)}건 · 전체 ` : ""}${nf(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span><a class="btn sm" href="#log/flow">하루 흐름</a></div>${nav}${list}</section>`;
+    return `<section class="block"><div class="block-head"><h2>${wDay ? `${md(wDay)} 일지` : "최근 일지"}</h2><span class="count">${wDay ? `${cnt(recent.length)}건 · 전체 ` : ""}${cnt(live.length)}건${chk ? ` · 분야 확인 필요 ${chk}` : ""}</span><a class="btn sm" href="#log/flow">하루 흐름</a></div>${nav}${list}</section>`;
   }
   function nowHtml() { return nowHtmlOf(wl, today); }
   function tidyHtml() { return tidyHtmlOf(wl); }
@@ -362,7 +362,7 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
 <label class="ed-field"><span>분야</span><select name="area">${opt("", "자동(사이트가 정함)")}${AREAS.map((a) => opt(a)).join("")}</select></label></div>
 <p class="meta">끝낼 때 기록 칸에서 한 일·결과를 입력하면 일지 하나로 남습니다. 할 일 자체는 성과로 세지 않습니다.</p>
 <div class="ed-btns"><button type="submit" class="tool-btn primary">더하기</button></div></form></section>
-<section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${nf(L.open.length)}건${L.overdue.length ? ` · 기한 지남 ${L.overdue.length}` : ""}</span></div>
+<section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.open.length)}건${L.overdue.length ? ` · 기한 지남 ${L.overdue.length}` : ""}</span></div>
 ${L.open.length ? `<ul class="wl-list wl-todos">${L.open.map(row).join("")}</ul>` : `<p class="meta">남은 할 일이 없습니다.</p>`}
 ${done ? `<h3 class="wl-h3">최근 완료</h3><ul class="wl-list wl-todos">${done}</ul>` : ""}</section>
 ${routinePart()}`;
@@ -396,7 +396,7 @@ ${span ? `<span class="meta wl-sub">점검 「${esc(span.title)}」: ${span.foun
 ${checks.length ? `<select data-chk="${c.id}" aria-label="점검 잇기">${opt("", "점검 잇기 없음")}${checks.map(([id, v]) => opt(id, v.title, id === c.checkId)).join("")}</select>` : ""}
 ${c.endedOn ? `<button type="button" class="link-btn" data-end="${c.id}">다시 열기</button>` : u.confirmedOn ? "" : `<button type="button" class="link-btn" data-end="${c.id}">성과 없이 완료</button>`}</span></li>`;
     };
-    return `<section class="block"><div class="block-head"><h2>사안</h2><span class="count">${nf(cases().length)}건</span></div>
+    return `<section class="block"><div class="block-head"><h2>사안</h2><span class="count">${cnt(cases().length)}건</span></div>
 <p class="meta">여러 날 이어지는 요청·이슈 대응·개선. 제목이 같아도 저절로 합치지 않습니다.</p>
 <input type="search" id="wl-case-filter" placeholder="사안 검색" value="${esc(caseQ)}" aria-label="사안 검색">
 ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p class="meta">${caseQ ? "찾는 사안이 없습니다." : "아직 사안이 없습니다. 기록에서 「새 사안 만들기」를 선택하면 생깁니다."}</p>`}</section>`;
@@ -437,7 +437,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><span class="sp"></span>${btns}</div></div>`;
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
     const inPeriod = wl.entries.filter((e) => !e.deleted && e.date >= start && e.date <= end).length;
-    if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${nf(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
+    if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${cnt(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
       + `${msg}<p class="rv-empty">이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).</p><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
     const after = conf ? wl.entries.filter((e) => e.date >= start && e.date <= end && e.updatedAt > r.confirmed!.at).length : 0;
@@ -447,7 +447,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const stale = !conf && isStale(r, wl);
     const state = conf
       ? `<b>${name}확정본</b> · ${md(seoulDayOf(r.confirmed!.at))} 확정${after ? ` · <span class="bad">확정 뒤 더하거나 고친 일지 ${after}건</span>(사본에 반영)` : ""}${lgMoved.length ? ` · <span class="bad">확정 뒤 장부 바뀜 ${lgMoved.length}건</span>` : ""} · 수정하려면 사본을 만드세요`
-      : stale ? `<b>${name}초안</b> · <span class="bad">초안 뒤 일지가 바뀜 → 다시 만들기</span>` : `<b>${name}초안</b> · 일지 ${nf(inPeriod)}건에서 · ${md(seoulDayOf(r.generatedAt))} 기준`;
+      : stale ? `<b>${name}초안</b> · <span class="bad">초안 뒤 일지가 바뀜 → 다시 만들기</span>` : `<b>${name}초안</b> · 일지 ${cnt(inPeriod)}건에서 · ${md(seoulDayOf(r.generatedAt))} 기준`;
     const btns = conf
       ? `<button type="button" class="rv-btn ink" data-ract="copy">사본 만들기</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`
       : `<button type="button" class="rv-btn" data-ract="edit" aria-pressed="${rEdit}">${rEdit ? "수정 끝" : "행 수정"}</button><button type="button" class="rv-btn${stale ? " ink" : ""}" data-ract="regen">다시 만들기</button><button type="button" class="rv-btn ink" data-ract="confirm">확정</button><button type="button" class="rv-btn pri" data-ract="print">PDF·인쇄</button>`;
@@ -504,11 +504,11 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
       if (!r.ok) { note = `가져오지 않았습니다: ${r.why}`; render(); return; }
       const badList = r.bad.slice(0, 10).map((b) => `<li>${esc(b.id)}: ${esc(b.why)}</li>`).join("");
       dialog(`<h2>업무일지 파일 가져오기</h2><p>${esc(f.name)}</p>
-<ul><li>새 일지 <b>${nf(r.added.entries)}</b>건 · 사안 ${nf(r.added.cases)}건 · 할 일 ${nf(r.added.todos)}건을 더합니다.</li>
-<li>이미 있는 ${nf(r.skipped)}건은 건너뜁니다(지금 일지를 덮어쓰지 않음).</li>
-${r.nexts ? `<li>일지의 다음 할 일 ${nf(r.nexts)}줄이 「이어지는 일」의 할 일로 생깁니다.</li>` : ""}
+<ul><li>새 일지 <b>${cnt(r.added.entries)}</b>건 · 사안 ${cnt(r.added.cases)}건 · 할 일 ${cnt(r.added.todos)}건을 더합니다.</li>
+<li>이미 있는 ${cnt(r.skipped)}건은 건너뜁니다(지금 일지를 덮어쓰지 않음).</li>
+${r.nexts ? `<li>일지의 다음 할 일 ${cnt(r.nexts)}줄이 「이어지는 일」의 할 일로 생깁니다.</li>` : ""}
 <li>저장 크기 ${(r.bytes / 1048576).toFixed(2)}MB / ${IMPORT_MAX_MB}MB</li></ul>
-${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${nf(r.bad.length)}건</strong></p><ul class="meta">${badList}${r.bad.length > 10 ? `<li>…외 ${nf(r.bad.length - 10)}건</li>` : ""}</ul>` : ""}
+${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.length)}건</strong></p><ul class="meta">${badList}${r.bad.length > 10 ? `<li>…외 ${cnt(r.bad.length - 10)}건</li>` : ""}</ul>` : ""}
 <div class="ed-btns"><button type="submit" value="cancel" class="tool-btn">취소</button><button type="submit" value="ok" class="tool-btn primary"${r.added.entries + r.added.cases + r.added.todos ? "" : " disabled"}>넣기</button></div>`,
         async () => {
           // 넣기 직전에 서버 최신본을 다시 받아 그것에 대고 다시 가린다(다른 기기가 그사이 저장했어도 그 일지를 덮어쓰지 않게, 검토 2026-12-11).
@@ -516,7 +516,7 @@ ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${nf(r.bad.lengt
             const cur = await store.load(); wl = cur.wl;
             const again = importWorklog(wl, raw, today());
             if (!again.ok) { note = `가져오지 않았습니다: ${again.why}`; render(); return; }
-            await commit(again.wl, `파일에서 일지 ${nf(again.added.entries)}건을 넣었습니다.`);
+            await commit(again.wl, `파일에서 일지 ${cnt(again.added.entries)}건을 넣었습니다.`);
           } catch (e) { note = `가져오지 않았습니다: ${(e as Error).message}`; render(); }
         });
     }

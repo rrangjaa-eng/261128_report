@@ -3,9 +3,9 @@
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
 import { projection } from "./docs";
-import { day, esc, md, won } from "./format";
+import { day, esc, md } from "./format";
 import { isoAddDays as addDays } from "../calc/util";
-import { wonT } from "../calc/money";
+import { amt, signedAmt, wonT } from "../calc/money";
 
 export interface WhatIf {
   /** 입금 예정이 모두 며칠 늦어지나(0~60) */
@@ -62,7 +62,6 @@ export function applyWhatIf(m: ReportModel, w: WhatIf): { model: ReportModel; mo
   return { model: { ...m, fourWeeks: { ...fw, flows, expected } }, moved, less };
 }
 
-const signed = (n: number) => (n === 0 ? "0" : `${n > 0 ? "+" : ""}${won(n)}`);
 
 /** 결과 표: 지금 전망과 가정 전망을 주마다 나란히. */
 export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
@@ -81,7 +80,7 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
       : `이 가정에서도 4주 동안 잔액이 ${m.minCash ? "최소 보유현금 위에" : "0원 위에"} 있습니다(가장 적은 날 ${day(lowA.date)} ${wonT(lowA.balance)}).`;
   const rows = base.weeks.map((wk, i) => {
     const a = alt.weeks[i]!;
-    return `<tr><td>${md(wk.from)}~${md(wk.to)}</td><td class="n">${won(endOf(wk))}</td><td class="n"><b>${won(endOf(a))}</b></td><td class="n">${signed(endOf(a) - endOf(wk))}</td></tr>`;
+    return `<tr><td>${md(wk.from)}~${md(wk.to)}</td><td class="n">${amt(endOf(wk))}</td><td class="n"><b>${amt(endOf(a))}</b></td><td class="n">${signedAmt(endOf(a) - endOf(wk))}</td></tr>`;
   }).join("");
   const parts = [
     w.delayDays ? `입금 예정일을 모두 ${w.delayDays}일 뒤로` : "",
@@ -90,7 +89,7 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
   ].filter(Boolean).join(", ");
   return `<p>${verdict}</p>
 <table><thead><tr><th>주</th><th class="n">지금 전망 주말 잔액</th><th class="n">가정한 주말 잔액</th><th class="n">차이</th></tr></thead><tbody>${rows}</tbody>
-<tfoot><tr><th>가장 적은 날</th><td class="n">${md(lowB.date)} ${won(lowB.balance)}</td><td class="n"><b>${md(lowA.date)} ${won(lowA.balance)}</b></td><td class="n">${signed(lowA.balance - lowB.balance)}</td></tr></tfoot></table>
+<tfoot><tr><th>가장 적은 날</th><td class="n">${md(lowB.date)} ${amt(lowB.balance)}</td><td class="n"><b>${md(lowA.date)} ${amt(lowA.balance)}</b></td><td class="n">${signedAmt(lowA.balance - lowB.balance)}</td></tr></tfoot></table>
 <p class="meta">계산: 지금 4주 전망(자금계획${hasExp ? " + 예상 입출금" : ""}, 체크한 금요일 출금 포함)에서 ${esc(parts)} 바꿔 다시 더했습니다.${x.moved ? ` 4주 밖으로 밀려 이 기간에 안 들어오는 입금 ${wonT(x.moved)}.` : ""}${x.less ? ` 덜 들어오는 것으로 본 금액 ${wonT(x.less)}.` : ""} 출금 예정은 그대로 두었습니다. 이 화면에서만 보는 계산이며 장부·자금계획·대표 보고는 바뀌지 않고, 가정은 저장되지 않습니다.</p>`;
 }
 
@@ -101,7 +100,7 @@ export function whatIfBlock(m: ReportModel, st: ViewState, w: WhatIf, open: bool
 <form class="own-set" id="whatif">
 <label for="wi-delay">입금이 모두</label><input id="wi-delay" name="delayDays" type="number" min="0" max="60" step="1" inputmode="numeric" value="${w.delayDays || ""}" placeholder="0"><span>일 늦어짐</span>
 <label for="wi-pct">입금 예정의</label><input id="wi-pct" name="inPct" type="number" min="0" max="100" step="5" inputmode="numeric" value="${w.inPct === 100 ? "" : w.inPct}" placeholder="100"><span>%만 입금</span>
-<label for="wi-out">출금이 더</label><input id="wi-out" name="extraOut" inputmode="numeric" autocomplete="off" value="${w.extraOut ? won(w.extraOut) : ""}" placeholder="0"><span>원</span>
+<label for="wi-out">출금이 더</label><input id="wi-out" name="extraOut" inputmode="numeric" autocomplete="off" value="${w.extraOut ? amt(w.extraOut) : ""}" placeholder="0"><span>원</span>
 <label for="wi-date">출금일</label><input id="wi-date" name="extraDate" type="date" min="${from}" max="${to}" value="${w.extraDate || from}">
 <button type="reset" class="tool-btn">가정 삭제</button>
 </form>

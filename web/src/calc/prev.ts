@@ -3,8 +3,8 @@
 // 법인세 연말 어림의 한 해 감가상각비 어림(closing/corptax.ts depreciationInput, 작년 합계만).
 // 올해 잔액·시산표 대조·월 손익에 줄을 합치지 않는다(초기이월과 두 번 세게 됨).
 import { normalizeJournal, type JournalLine, type RawRow } from "./journal";
-import { evIso, evWon, type CheckResult, type Evidence } from "./checks";
-import { readPair } from "./money";
+import { evIso, type CheckResult, type Evidence } from "./checks";
+import { cnt, readPair, wonT } from "./money";
 import { groupOf, kindOf, openingToBalance } from "./accounts";
 import type { OpeningEntry } from "./ledger";
 
@@ -30,7 +30,7 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: J
   const months = new Map<string, { n: number; debit: number; credit: number }>();
   for (const l of j.lines) { const m = l.date.slice(0, 6), x = months.get(m) ?? { n: 0, debit: 0, credit: 0 }; x.n++; x.debit += l.debit; x.credit += l.credit; months.set(m, x); }
   const evidence: Evidence = {
-    facts: [["견준 것", `모든 행이 ${py}년 날짜인지, 못 읽는 행이 없는지, 차변 합 = 대변 합인지`], ["받은 행", `${rows.length.toLocaleString("ko-KR")}행`], [`${py}년이 아닌 행`, `${outside}행`], ["못 읽는 행", `${j.unreadable.length}행`], ["차변 합", evWon(debit)], ["대변 합", evWon(credit)]],
+    facts: [["견준 것", `모든 행이 ${py}년 날짜인지, 못 읽는 행이 없는지, 차변 합 = 대변 합인지`], ["받은 행", `${cnt(rows.length)}행`], [`${py}년이 아닌 행`, `${outside}행`], ["못 읽는 행", `${j.unreadable.length}행`], ["차변 합", wonT(debit, "모름")], ["대변 합", wonT(credit, "모름")]],
     tables: [{ title: "달별 행", heads: ["달", "행 수", "차변(원)", "대변(원)"], rows: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([m, x]) => [`${m.slice(0, 4)}-${m.slice(4)}`, String(x.n), x.debit, x.credit]) }],
   };
   if (bad.length) return { lines: null, check: { id, title, status: "fail", detail: `${bad.join(", ")}. 작년 분개장을 계산에 사용하지 않았습니다.`, evidence } };
@@ -44,7 +44,7 @@ export function prevYearJournal(rows: RawRow[] | null, year: number): { lines: J
  */
 export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string | null, opening: OpeningEntry[] | null, year: number): CheckResult {
   const id = "carry-forward", title = "작년 말 잔액과 올해 초기이월";
-  const unknown = (detail: string): CheckResult => ({ id, title, status: "unknown", detail, evidence: { facts: [["초기이월", opening ? `${opening.length}줄` : "없음"], ["작년 말 시산표 행", `${(prevTrial ?? []).length.toLocaleString("ko-KR")}행`], ["작년 말 시산표 기준일", evIso(prevAsOf) || "모름"]], tables: [] } });
+  const unknown = (detail: string): CheckResult => ({ id, title, status: "unknown", detail, evidence: { facts: [["초기이월", opening ? `${opening.length}줄` : "없음"], ["작년 말 시산표 행", `${cnt((prevTrial ?? []).length)}행`], ["작년 말 시산표 기준일", evIso(prevAsOf) || "모름"]], tables: [] } });
   if (!opening) return unknown("초기이월 자료가 없어 맞춰 볼 수 없습니다.");
   const rows = (prevTrial ?? []).filter((t) => /^\d{5}$/.test(String(t.cd_acctit ?? "").trim()));
   if (!rows.length) return unknown("작년 말 시산표가 없어 맞춰 볼 수 없습니다.");

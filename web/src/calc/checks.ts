@@ -1,5 +1,5 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
-import { readPair, wonT } from "./money";
+import { cnt, readPair, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { groupOf } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
@@ -23,7 +23,6 @@ export interface CheckResult {
 export interface EvTable { title: string; note?: string; heads: string[]; rows: (string | number)[][] }
 export interface Evidence { facts: [string, string][]; tables: EvTable[] }
 /** 근거 글에 쓰는 금액(원, 쉼표). */
-export const evWon = (n: number | null | undefined) => wonT(n, "모름");
 export const evIso = (d: string | null | undefined) => (d && /^\d{8}$/.test(d) ? toIso(d) : String(d ?? ""));
 
 // 원 단위 금액 합에서 생길 수 있는 부동소수 찌꺼기만 무시한다(사실상 0원 차이).
@@ -42,9 +41,9 @@ export function trialBalanceMatch(
   opening: OpeningEntry[] | null, lines: JournalLine[], trial: RawRow[] | null, asOf: string,
 ): CheckResult {
   const id = "trial-balance", title = "시산표와 계정 잔액";
-  if (!opening) return { id, status: "unknown", title, detail: "초기이월 자료가 없어 맞춰 볼 수 없습니다.", evidence: { facts: [["초기이월", "없음"], ["시산표 계정 행", `${(trial ?? []).length.toLocaleString("ko-KR")}행`]], tables: [] } };
+  if (!opening) return { id, status: "unknown", title, detail: "초기이월 자료가 없어 맞춰 볼 수 없습니다.", evidence: { facts: [["초기이월", "없음"], ["시산표 계정 행", `${cnt((trial ?? []).length)}행`]], tables: [] } };
   const accountRows = (trial ?? []).filter((t) => /^\d{5}$/.test(String(t.cd_acctit ?? "").trim()));
-  if (!accountRows.length) return { id, status: "unknown", title, detail: "시산표 자료가 없어 맞춰 볼 수 없습니다.", evidence: { facts: [["시산표 계정 행(코드 다섯 자리)", "없음"], ["받은 시산표 행", `${(trial ?? []).length.toLocaleString("ko-KR")}행`]], tables: [] } };
+  if (!accountRows.length) return { id, status: "unknown", title, detail: "시산표 자료가 없어 맞춰 볼 수 없습니다.", evidence: { facts: [["시산표 계정 행(코드 다섯 자리)", "없음"], ["받은 시산표 행", `${cnt((trial ?? []).length)}행`]], tables: [] } };
 
   // 시산표는 앞 세 자리 묶음(64300)에 세목(64301~)을 합쳐 보이므로 묶음끼리 맞춘다(accounts.ts 가정 4).
   // 묶음은 상위 코드(64300)로 부른다.
@@ -107,7 +106,7 @@ export function voucherBalanced(lines: JournalLine[]): CheckResult {
   for (const v of by.values()) { const m = v.date.slice(0, 6); const x = months.get(m) ?? { n: 0, debit: 0, credit: 0, bad: 0 }; x.n++; x.debit += v.debit; x.credit += v.credit; if (!same(v.debit, v.credit)) x.bad++; months.set(m, x); }
   const dr = lines.reduce((a, l) => a + l.debit, 0), cr = lines.reduce((a, l) => a + l.credit, 0);
   const evidence: Evidence = {
-    facts: [["견준 것", "전표(날짜 + 전표번호)마다 차변 합 = 대변 합"], ["전표", `${by.size.toLocaleString("ko-KR")}개 · ${lines.length.toLocaleString("ko-KR")}행`], ["차변 합", evWon(dr)], ["대변 합", evWon(cr)], ["합이 다른 전표", `${bad.length}개`]],
+    facts: [["견준 것", "전표(날짜 + 전표번호)마다 차변 합 = 대변 합"], ["전표", `${cnt(by.size)}개 · ${cnt(lines.length)}행`], ["차변 합", wonT(dr, "모름")], ["대변 합", wonT(cr, "모름")], ["합이 다른 전표", `${bad.length}개`]],
     tables: [
       ...(bad.length ? [{ title: `합이 다른 전표 ${bad.length}개`, heads: ["날짜", "전표", "차변(원)", "대변(원)", "차이(원)"], rows: bad.map((b) => [iso(b.date), b.voucher, b.debit, b.credit, b.diff]) }] : []),
       { title: "달별 전표", heads: ["달", "전표 수", "차변(원)", "대변(원)", "합이 다른 전표"], rows: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([m, x]) => [`${m.slice(0, 4)}-${m.slice(4)}`, String(x.n), round(x.debit), round(x.credit), String(x.bad)]) },
@@ -120,9 +119,9 @@ export function voucherBalanced(lines: JournalLine[]): CheckResult {
 /** 받은 줄 수 = 원본이 알려 준 줄 수. 알려 준 수가 없으면 unknown. */
 export function countMatch(received: number, reported?: number | null): CheckResult {
   const id = "count-match", title = "수집 행 수";
-  if (reported === undefined || reported === null) return { id, status: "unknown", title, detail: `${received.toLocaleString("ko-KR")}행 받음. 원본 전체 행 수를 알 수 없어 비교할 수 없습니다.` };
-  if (received === reported) return { id, status: "ok", title, detail: `원본 ${reported.toLocaleString("ko-KR")}행을 모두 받았습니다.` };
-  return { id, status: "fail", title, detail: `원본 ${reported.toLocaleString("ko-KR")}행 중 ${received.toLocaleString("ko-KR")}행을 받았습니다.` };
+  if (reported === undefined || reported === null) return { id, status: "unknown", title, detail: `${cnt(received)}행 받음. 원본 전체 행 수를 알 수 없어 비교할 수 없습니다.` };
+  if (received === reported) return { id, status: "ok", title, detail: `원본 ${cnt(reported)}행을 모두 받았습니다.` };
+  return { id, status: "fail", title, detail: `원본 ${cnt(reported)}행 중 ${cnt(received)}행을 받았습니다.` };
 }
 
 const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
@@ -156,7 +155,7 @@ export function freshness(lines: JournalLine[], today: string, holidays: string[
   for (const l of past) byDay.set(l.date, (byDay.get(l.date) ?? 0) + 1);
   const later = lines.length - past.length;
   const evidence: Evidence = {
-    facts: [["견준 것", "분개장 마지막 날짜(오늘 뒤 날짜 행은 뺌)부터 오늘까지 영업일(토·일 뺌)이 2일 넘으면 오래됨"], ["오늘", iso(today)], ["마지막 날짜", iso(last)], ["영업일 차이", `${gap}일`], ["오늘 뒤 날짜 행(뺌)", `${later.toLocaleString("ko-KR")}행`]],
+    facts: [["견준 것", "분개장 마지막 날짜(오늘 뒤 날짜 행은 뺌)부터 오늘까지 영업일(토·일 뺌)이 2일 넘으면 오래됨"], ["오늘", iso(today)], ["마지막 날짜", iso(last)], ["영업일 차이", `${gap}일`], ["오늘 뒤 날짜 행(뺌)", `${cnt(later)}행`]],
     tables: [{ title: "최근 날짜 10개", heads: ["날짜", "행 수"], rows: [...byDay].sort(([a], [b]) => b.localeCompare(a)).slice(0, 10).map(([d, n]) => [iso(d), String(n)]) }],
   };
   return { id, status: gap > 2 ? "fail" : "ok", title, detail, evidence };

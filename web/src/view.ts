@@ -5,7 +5,7 @@ import type { IntegrityReport } from "./calc/integrity";
 import { share } from "./calc/keys";
 import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
 import { seoulWhen, toIso } from "./calc/util";
-import { amt } from "./calc/money";
+import { amt, cnt } from "./calc/money";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -38,7 +38,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const when = (iso: string) => seoulWhen(iso) ?? "";
 
 const metaOf = (s: Summary) => {
-  const meta = [`${s.rows.toLocaleString("ko-KR")}줄`];
+  const meta = [`${cnt(s.rows)}줄`];
   if (s.dateRange) meta.push(`${s.dateRange.from} ~ ${s.dateRange.to}`);
   if (s.updatedAt) meta.push(`${when(s.updatedAt)} 모음`);
   return meta.join(" · ");
@@ -85,12 +85,12 @@ export function renderSources(summaries: Summary[], now: number = Date.now(), no
       + `<span class="m-line"><span class="${r.due ? "m-bad" : ""}">${r.due ? "받을 때" : "최신"}</span> · ${esc(r.everyLabel)} · ${r.last ? `마지막 ${esc(when(r.last))}` : "아직 없음"}</span></td>`
       + `<td class="c">${esc(r.everyLabel)}</td><td class="c${r.due ? " bad" : ""}">${r.due ? "받을 때" : "최신"}</td>`
       + `<td class="c">${r.last ? esc(when(r.last)) : "아직 없음"}</td><td class="c">${r.next === today ? "오늘" : esc(md(r.next))}</td>`
-      + `<td class="n">${got ? rows.toLocaleString("ko-KR") : "-"}</td>`
+      + `<td class="n">${got ? cnt(rows) : "-"}</td>`
       + `<td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td></tr>`;
   });
   // 확장 밖 자료(엑셀로 올린 것 등): 받기 없이 올린 때·행만.
   const extra = summaries.filter((x) => !Object.hasOwn(ALL_SOURCES, x.source)).map((x) =>
-    `<tr class="is-upload"><td class="what"><b>${esc(x.label)}</b><span class="m-line">올린 자료 · ${esc(when(x.updatedAt))}${notes[x.source] ? ` · ${esc(notes[x.source]!)}` : ""}</span></td><td class="c">—</td><td class="c">올린 자료</td><td class="c">${esc(when(x.updatedAt))}</td><td class="c">—</td><td class="n">${x.rows.toLocaleString("ko-KR")}</td><td class="act"></td></tr>`);
+    `<tr class="is-upload"><td class="what"><b>${esc(x.label)}</b><span class="m-line">올린 자료 · ${esc(when(x.updatedAt))}${notes[x.source] ? ` · ${esc(notes[x.source]!)}` : ""}</span></td><td class="c">—</td><td class="c">올린 자료</td><td class="c">${esc(when(x.updatedAt))}</td><td class="c">—</td><td class="n">${cnt(x.rows)}</td><td class="act"></td></tr>`);
   const head = `<div class="src-due">${due.length ? `<b>받을 때 된 자료 ${due.length}개</b><span class="names">${esc(due.map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}</span>` : "<b>모두 최신</b>"}`
     + `<span class="sp"></span>${due.length ? `<button type="button" class="btn sm pri" data-collect-due="${dueSteps(plan).join(",")}">받을 때 된 것 받기(${due.length})</button>` : ""}<span class="bundles">${BUNDLES.map((b) => { const gs = bundleGroups(b.every);
       return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${bundleSteps(b.every).join(",")}" title="${esc(gs.map((g) => g.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}">${b.label}(${gs.length})</button>`; }).join("")}</span></div>`;
@@ -123,7 +123,6 @@ export function renderRun(st: RunStatus): string {
 
 const STATE = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 const TABLE_MAX = 30;
-const num = (n: number | null) => amt(n);   // 금액 칸(calc/money 한 곳)
 const isoDay = toIso;
 
 const RANK: Record<string, number> = { fail: 0, unknown: 1, note: 2, ok: 3 };
@@ -135,7 +134,7 @@ function checkLine(cls: string, state: string, title: string, note: string, more
 function mismatchTable(r: IntegrityReport) {
   const rows = r.mismatches.slice(0, TABLE_MAX).map((m) =>
     `<tr class="mm${m.flip ? " is-flip" : ""}"><td>${esc(m.account)} ${esc(m.name)}<span class="mm-kind">${esc(m.kind ?? "분류 미확인")}${m.flip ? " · 부호 반대" : ""}</span></td>` +
-    `<td class="n">${num(m.computed)}</td><td class="n">${num(m.trial)}</td><td class="n">${num(m.diff)}</td></tr>`).join("");
+    `<td class="n">${amt(m.computed)}</td><td class="n">${amt(m.trial)}</td><td class="n">${amt(m.diff)}</td></tr>`).join("");
   const cut = r.mismatches.length > TABLE_MAX ? ` ${r.mismatches.length}개 중 ${TABLE_MAX}개만 보입니다(차이 큰 순).` : "";
   return `<details class="check-more"><summary>어긋난 계정 ${r.mismatches.length}개 보기</summary>` +
     `<p class="meta">잔액은 차변 +, 대변 −.${cut}</p>` +
@@ -146,7 +145,7 @@ export function renderIntegrity(r: IntegrityReport): string {
   const meta: string[] = [];
   meta.push(r.meta.asOf ? `시산표 기준일 ${isoDay(r.meta.asOf)}${r.meta.asOfFrom ? `(${r.meta.asOfFrom})` : ""}` : "시산표 기준일 미확인");
   meta.push(r.meta.openingPart ? `초기이월 ${r.meta.openingPart}` : "초기이월 없음");
-  meta.push(`분개장 ${r.meta.journalLines.toLocaleString("ko-KR")}행`);
+  meta.push(`분개장 ${cnt(r.meta.journalLines)}행`);
 
   const items = r.checks.map((c) => {
     let more = "";
@@ -162,18 +161,18 @@ export function renderIntegrity(r: IntegrityReport): string {
   });
 
   items.push(r.duplicates
-    ? checkLine("note", "제외", "중복 행", `같은 행 ${r.duplicates.toLocaleString("ko-KR")}행을 한 번만 셌습니다.`)
+    ? checkLine("note", "제외", "중복 행", `같은 행 ${cnt(r.duplicates)}행을 한 번만 셌습니다.`)
     : checkLine("ok", STATE.ok, "중복 행", "없습니다."));
   const reasons = r.unreadable.slice(0, TABLE_MAX).map((u) => `<li>${esc(u.source)}: ${esc(u.reason)}</li>`).join("");
   items.push(r.unreadable.length
-    ? checkLine("fail", "누락", "읽기 실패 행", `${r.unreadable.length.toLocaleString("ko-KR")}행이 계산에서 빠졌습니다.`,
+    ? checkLine("fail", "누락", "읽기 실패 행", `${cnt(r.unreadable.length)}행이 계산에서 빠졌습니다.`,
       `<details class="check-more"><summary>사유 보기</summary><ul class="check-reasons">${reasons}</ul></details>`)
     : checkLine("ok", STATE.ok, "읽기 실패 행", "없습니다."));
 
   // 잇는 키 점검: 자료끼리 코드·번호로 이어지는 비율. 모두 이어지면 통과, 자료가 없으면 확인 못 함, 아니면 못 이은 것 목록.
   for (const l of r.links ?? []) {
     const state = !l.of ? "unknown" : l.ok === l.of ? "ok" : "fail";
-    const note = l.of ? `${l.ok.toLocaleString("ko-KR")} / ${l.of.toLocaleString("ko-KR")} (${share(l)}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
+    const note = l.of ? `${cnt(l.ok)} / ${cnt(l.of)} (${share(l)}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
     const more = l.misses.length
       ? `<details class="check-more"><summary>미연결 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
     items.push(checkLine(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : STATE[state], l.title, note, more));

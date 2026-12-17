@@ -4,7 +4,7 @@ import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
 import { cutPages, heightBelow, ownOverflow, pageOf, pagerText } from "../pager";
-import { amt } from "../calc/money";
+import { amt, cnt } from "../calc/money";
 
 export interface FtChip { k: string; label: string; n: number }
 export interface FtOpt {
@@ -36,16 +36,16 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const cut = o.chipMax && all.length > o.chipMax ? o.chipMax : all.length;
   const shown = all.slice(0, cut), rest = all.slice(cut);
   const more = rest.length
-    ? `<label class="ft-group"><span class="vh">${esc(o.moreLabel ?? "다른 필터")}</span><select class="ft-more" aria-label="${esc(o.moreLabel ?? "다른 필터")}"><option value="">${esc(o.moreLabel ?? "다른 필터")} ${rest.length}가지</option>${rest.map((c) => `<option value="${esc(c.k)}">${esc(c.label)} ${c.n.toLocaleString("ko-KR")}건</option>`).join("")}</select></label>`
+    ? `<label class="ft-group"><span class="vh">${esc(o.moreLabel ?? "다른 필터")}</span><select class="ft-more" aria-label="${esc(o.moreLabel ?? "다른 필터")}"><option value="">${esc(o.moreLabel ?? "다른 필터")} ${rest.length}가지</option>${rest.map((c) => `<option value="${esc(c.k)}">${esc(c.label)} ${cnt(c.n)}건</option>`).join("")}</select></label>`
     : "";
   const chips = shown.length
-    ? `<div class="ft-chips" role="group" aria-label="필터">${shown.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
+    ? `<div class="ft-chips" role="group" aria-label="필터">${shown.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${cnt(c.n)}</span></button>`).join("")}</div>`
     : "";
   const group = o.group
     ? `<label class="ft-group"><span class="vh">${esc(o.group.label)}</span><select class="ft-g"><option value="">${esc(o.group.label)} 전체</option>${o.group.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`
     : "";
   const chips2 = o.chips2
-    ? `<div class="ft-chips ft-chips2" role="group" aria-label="${esc(o.chips2.label)}">${o.chips2.chips.map((c) => `<button type="button" class="ft-chip ft-chip2" data-ftg="${esc(c.k)}" aria-pressed="${c.k === ""}">${esc(c.label)} <span class="ft-n">${c.n.toLocaleString("ko-KR")}</span></button>`).join("")}</div>`
+    ? `<div class="ft-chips ft-chips2" role="group" aria-label="${esc(o.chips2.label)}">${o.chips2.chips.map((c) => `<button type="button" class="ft-chip ft-chip2" data-ftg="${esc(c.k)}" aria-pressed="${c.k === ""}">${esc(c.label)} <span class="ft-n">${cnt(c.n)}</span></button>`).join("")}</div>`
     : "";
   // 휴대폰에서 쌓는 표: 머리줄 정렬 단추(여러 줄 띠)를 고르기 상자 하나로(2026-12-04 제안서 12번). 상자는 휴대폰에서만 보인다(CSS).
   const sorts = o.stack ? [...tableHtml.matchAll(/<button type="button" class="ft-sort" data-col="([^"]*)" data-first="(-?1)">([^<]*)/g)] : [];
@@ -172,7 +172,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   for (const r of ord) r.classList.toggle("ft-off", !on.has(r));
   const total = rows.length;
   const count = box.querySelector<HTMLElement>(".ft-count");
-  if (count) count.textContent = hit === total ? `${total.toLocaleString("ko-KR")}건` : `${total.toLocaleString("ko-KR")}건 중 ${hit.toLocaleString("ko-KR")}건`;
+  if (count) count.textContent = hit === total ? `${cnt(total)}건` : `${cnt(total)}건 중 ${cnt(hit)}건`;
   const empty = box.querySelector<HTMLElement>(".ft-empty");
   if (empty) empty.hidden = hit > 0;
   const table = box.querySelector<HTMLElement>("table");
@@ -182,7 +182,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
     const col = c.dataset.ftSum!, key = `s${col.charAt(0).toUpperCase()}${col.slice(1)}`;
     c.textContent = amt(hits.reduce((a, r) => a + (Number(r.dataset[key]) || 0), 0));
   });
-  box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-n]").forEach((c) => { c.textContent = hit === total ? `${total.toLocaleString("ko-KR")}` : `${hit.toLocaleString("ko-KR")}`; });
+  box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-n]").forEach((c) => { c.textContent = hit === total ? `${cnt(total)}` : `${cnt(hit)}`; });
   markWords(box, [...on], words);
   // 맞춘 뒤에도 칸이 넘치면(재는 사이 모양이 바뀜) 넘친 만큼 덜고 한 번 더 맞춘다.
   // 덜어 낼 높이는 맞출 때마다 새로 잰다(쌓지 않음). 이 표 몫(쪽 넘김 줄·바로 아래 짧은 것)이 넘친 만큼만.

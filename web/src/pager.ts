@@ -1,3 +1,4 @@
+import { cnt } from "./calc/money";
 // 쪽 나누기 공용 부품(사용 편의성 3단계, 2026-12-17): 현황 「확인할 것」·찾기 표(filterTable)·근거 표(secTabs pageTable)가
 // 같은 셈(잰 줄 높이로 칸을 꽉 채움)으로 쪽을 나누고, 같은 글(「1 / 11쪽 · 1–12 / 111건」)로 쪽을 알린다.
 
@@ -21,7 +22,7 @@ export const pageOf = (cuts: readonly number[], i: number): number => { let p = 
 
 /** 쪽 글: pg 는 0부터, from 은 0부터(보이는 첫 줄), to 는 보이는 끝 줄 다음 번호. */
 export const pagerText = (pg: number, pages: number, from: number, to: number, total: number): string =>
-  `${pg + 1} / ${pages}쪽 · ${(from + 1).toLocaleString("ko-KR")}–${to.toLocaleString("ko-KR")} / ${total.toLocaleString("ko-KR")}건`;
+  `${pg + 1} / ${pages}쪽 · ${cnt((from + 1))}–${cnt(to)} / ${cnt(total)}건`;
 
 /** 표(anchor) 아래, 감싼 스크롤 칸(sc) 안에 실제로 놓인 것의 높이(옆에 나란히 놓인 것은 빼고 아래 것만). skip 은 세지 않는다(쪽 넘기기 줄 등). */
 export function heightBelow(anchor: Element, sc: Element, skip?: Element | null): number {

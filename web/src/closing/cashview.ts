@@ -3,11 +3,9 @@
 import { ITEMS, REC, type CashStatement, type Section } from "./cashstmt";
 import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level } from "./cashread";
 import { toIso } from "../calc/util";
-import { signedAmt, wonT } from "../calc/money";
+import { signedWonT, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null | undefined) => wonT(n);
-const signed = (n: number) => `${signedAmt(n)}원`;
 const day = toIso;
 const TAG: Record<Level, [string, string]> = { ok: ["양호", "is-in"], info: ["참고", "is-in"], warn: ["주의", "is-check"] };
 const tag = (l: Level) => `<span class="tag ${TAG[l][1]}">${TAG[l][0]}</span>`;
@@ -24,25 +22,25 @@ export function renderCash(cf: CashStatement | null): string {
   const span = `${cf.year}년 1월 1일~${day(cf.to)}`;
   const body = SEC.map(([s, title, sub]) => {
     const rows = ITEMS.filter(([k, sec]) => sec === s && P.cash[k] !== 0)
-      .map(([k, , label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="meta">${esc(desc)}</div></td><td class="n">${signed(P.cash[k])}</td></tr>`).join("");
-    return `<tr class="sum"><td class="lbl">${esc(title)}<div class="meta">${esc(sub)}</div></td><td class="n">${signed(P[s])}</td></tr>${rows}`;
+      .map(([k, , label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="meta">${esc(desc)}</div></td><td class="n">${signedWonT(P.cash[k])}</td></tr>`).join("");
+    return `<tr class="sum"><td class="lbl">${esc(title)}<div class="meta">${esc(sub)}</div></td><td class="n">${signedWonT(P[s])}</td></tr>${rows}`;
   }).join("");
   const table = `<div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">${cf.year}년 1~${cf.months.length}월</th></tr></thead><tbody>
-<tr><td class="lbl">기초 현금 잔액(${cf.year}-01-01)</td><td class="n">${won(cf.start)}</td></tr>${body}
-<tr class="sum"><td class="lbl">현금 증감(① + ② + ③)</td><td class="n">${signed(P.total)}</td></tr>
-<tr class="sum"><td class="lbl">기말 현금 잔액(${day(cf.to)})</td><td class="n">${won(cf.end)}</td></tr></tbody></table></div>`;
+<tr><td class="lbl">기초 현금 잔액(${cf.year}-01-01)</td><td class="n">${wonT(cf.start)}</td></tr>${body}
+<tr class="sum"><td class="lbl">현금 증감(① + ② + ③)</td><td class="n">${signedWonT(P.total)}</td></tr>
+<tr class="sum"><td class="lbl">기말 현금 잔액(${day(cf.to)})</td><td class="n">${wonT(cf.end)}</td></tr></tbody></table></div>`;
   const check = cf.diff === 0
     ? `<p class="meta">확인: 기초 잔액 + 현금 증감 = 기말 잔액(장부의 현금·예금 잔액)과 원 단위로 같습니다. 정기예금·적금은 현금 잔액에 포함하지 않았습니다.</p>`
-    : `<p><span class="tag is-check">확인 필요</span> 기초 잔액 + 현금 증감이 장부의 현금·예금 잔액과 ${signed(cf.diff)} 다릅니다.</p>`;
-  const alone = cf.alone.length ? `<details class="lines" data-key="cash-alone"><summary>상대 계정이 없는 예금 전표 ${cf.alone.length}건(「기타 영업활동」으로 분류)</summary><ul class="notes">${cf.alone.slice(0, 20).map((a) => `<li>${esc(day(a.date))} 전표 ${esc(a.voucher)} · ${signed(a.amount)}</li>`).join("")}</ul><p class="meta">상대 계정이 없어 입출금 사유를 알 수 없습니다. 전표에 상대 계정을 입력하면 해당 항목으로 분류됩니다.</p></details>` : "";
+    : `<p><span class="tag is-check">확인 필요</span> 기초 잔액 + 현금 증감이 장부의 현금·예금 잔액과 ${signedWonT(cf.diff)} 다릅니다.</p>`;
+  const alone = cf.alone.length ? `<details class="lines" data-key="cash-alone"><summary>상대 계정이 없는 예금 전표 ${cf.alone.length}건(「기타 영업활동」으로 분류)</summary><ul class="notes">${cf.alone.slice(0, 20).map((a) => `<li>${esc(day(a.date))} 전표 ${esc(a.voucher)} · ${signedWonT(a.amount)}</li>`).join("")}</ul><p class="meta">상대 계정이 없어 입출금 사유를 알 수 없습니다. 전표에 상대 계정을 입력하면 해당 항목으로 분류됩니다.</p></details>` : "";
   const r = P.rec;
   const rec = `<details class="lines" data-key="cash-rec"><summary>세전이익과 영업활동 현금흐름의 차이 조정</summary><div class="tw"><table class="est"><tbody>
-${REC.map(([k, label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="meta">${esc(desc)}</div></td><td class="n">${signed(r[k])}</td></tr>`).join("")}
-<tr><td class="lbl">기타 자산·부채 증감<div class="meta">위 다섯 항목으로 설명되지 않는 나머지</div></td><td class="n">${signed(r.other)}</td></tr>
-<tr class="sum"><td class="lbl">① 영업활동 현금흐름</td><td class="n">${signed(P.op)}</td></tr></tbody></table></div>
+${REC.map(([k, label, desc]) => `<tr><td class="lbl">${esc(label)}<div class="meta">${esc(desc)}</div></td><td class="n">${signedWonT(r[k])}</td></tr>`).join("")}
+<tr><td class="lbl">기타 자산·부채 증감<div class="meta">위 다섯 항목으로 설명되지 않는 나머지</div></td><td class="n">${signedWonT(r.other)}</td></tr>
+<tr class="sum"><td class="lbl">① 영업활동 현금흐름</td><td class="n">${signedWonT(P.op)}</td></tr></tbody></table></div>
 <p class="meta">계산식: 세전이익 + 매출채권·미지급금·선급금·부가세·예수금의 증감(대변 − 차변) = 영업활동 현금흐름. 사용한 자료: 분개장 ${esc(span)} 전체 전표.</p></details>`;
   const months = `<details class="lines" data-key="cash-months"><summary>월별 현금흐름과 월말 잔액 ${cf.months.length}달</summary><div class="tw"><table><thead><tr><th>월</th><th class="n">① 영업활동</th><th class="n">② 투자활동</th><th class="n">③ 재무활동</th><th class="n">월말 잔액</th></tr></thead><tbody>
-${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${signed(m.op)}</td><td class="n">${signed(m.inv)}</td><td class="n">${signed(m.fin)}</td><td class="n">${won(m.end)}</td></tr>`).join("")}</tbody></table></div></details>`;
+${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${signedWonT(m.op)}</td><td class="n">${signedWonT(m.inv)}</td><td class="n">${signedWonT(m.fin)}</td><td class="n">${wonT(m.end)}</td></tr>`).join("")}</tbody></table></div></details>`;
   const vals = [P.op, P.inv, P.fin];
   return `<h3 id="c-cash">현금흐름</h3>
 <p><b>${esc(h.verdict)}</b></p>
@@ -52,9 +50,9 @@ ${cf.months.map((m) => `<tr><td class="d">${m.month}월</td><td class="n">${sign
 <p class="meta">현금흐름표만으로는 현금 창출력만 보입니다. 수익성(손익)과 유동성(현금 잔액)을 함께 봐야 해서 세 항목을 같이 점검합니다.</p>
 <h4 data-sec="현금흐름 유형">현금흐름 유형: ${esc(d.name)} ${tag(d.level)}</h4>
 <p>${esc(d.what)}</p>
-<ul class="notes">${SEC.map(([, t], i) => `<li>${esc(t)}: <b>${SIGN_WORD[d.signs[i]!]}</b> (${signed(vals[i]!)})</li>`).join("")}${d.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+<ul class="notes">${SEC.map(([, t], i) => `<li>${esc(t)}: <b>${SIGN_WORD[d.signs[i]!]}</b> (${signedWonT(vals[i]!)})</li>`).join("")}${d.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
 <p><b>대응</b> ${esc(d.look)}</p>
-<p class="meta">판정 방법: 영업·투자·재무활동이 각각 순유입인지 순유출인지의 조합으로 판정합니다(${esc(d.basis)}, ${won(d.threshold)} 미만은 「미미」). 영업활동 순유입, 투자활동 순유출, 재무활동 순유출이 가장 건전한 조합입니다. 행사 대금은 1~2개월 뒤에 회수되어 한 달만 보면 조합이 자주 바뀌므로 누적으로 판정합니다.</p>
+<p class="meta">판정 방법: 영업·투자·재무활동이 각각 순유입인지 순유출인지의 조합으로 판정합니다(${esc(d.basis)}, ${wonT(d.threshold)} 미만은 「미미」). 영업활동 순유입, 투자활동 순유출, 재무활동 순유출이 가장 건전한 조합입니다. 행사 대금은 1~2개월 뒤에 회수되어 한 달만 보면 조합이 자주 바뀌므로 누적으로 판정합니다.</p>
 <h4 data-sec="현금흐름표">근거: 현금흐름표</h4>
 ${table}${check}${alone}${rec}${months}
 <h4 data-sec="시사점·할 일">주요 시사점 ${ins.length}건</h4>
