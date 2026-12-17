@@ -4,7 +4,7 @@
 // 매달 꼭 나갈 돈(recurring.ts)으로 이미 예상 출금에 든 거래처는 뺀다(카드 대금 등, 두 번 알리지 않게).
 import type { PlanItem } from "./cashflow";
 import { type CheckResult } from "./checks";
-import { tradeKey } from "./keys";
+import { codedTradeKey, tradeKey } from "./keys";
 import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 import { toIso } from "./util";
@@ -26,7 +26,7 @@ export function payablesNotInPlan(
   const items: UnplannedPayable[] = [];
   for (const t of payables) {
     // 장부 잔액은 코드가 없으면 이름을 열쇠로 쓰므로(receivables.ts payables) 숫자 거래처코드만 본다.
-    const k = /^\d+$/.test(t.tradeCode.trim()) ? tradeKey(t.tradeCode) : "";
+    const k = codedTradeKey(t.tradeCode);
     if (!k || skipTrades.has(k) || t.balance <= 0) continue;
     const pl = planned.get(k) ?? 0;
     const gap = t.balance - pl;
@@ -43,7 +43,7 @@ export function payablesNotInPlan(
       : "장부에 남은 미지급 채무는 모두 자금계획에 지급이 잡혀 있습니다(거래처코드 기준).",
     evidence: {
       facts: [["견준 것", "거래처마다 장부 미지급 잔액(외상매입금·미지급금) − 아직 안 낸 자금계획 지급 합(거래처코드로 이음). 0원보다 크면 자금계획에 없는 몫"], ["잔액이 남은 거래처", `${cnt(payables.filter((t) => t.balance > 0).length)}곳`], ["자금계획에 없는 몫이 있는 거래처", `${cnt(items.length)}곳 · ${wonT(total, "모름")}`], ["거래처마다 자세히", "건별 표의 거래처를 누르면 자금계획 줄·원전표·남은 전표가 보입니다"]],
-      tables: [{ title: `잔액이 남은 거래처 ${cnt(payables.filter((t) => t.balance > 0).length)}곳`, heads: ["거래처코드", "거래처", "장부 잔액(원)", "자금계획 지급(원)", "자금계획에 없는 몫(원)"], rows: payables.filter((t) => t.balance > 0).map((t) => { const k = /^\d+$/.test(t.tradeCode.trim()) ? tradeKey(t.tradeCode) : "", pl = k ? planned.get(k) ?? 0 : 0; return [t.tradeCode, t.tradeName, t.balance, pl, Math.max(t.balance - pl, 0)] as (string | number)[]; }).sort((a, b) => (b[4] as number) - (a[4] as number)) }],
+      tables: [{ title: `잔액이 남은 거래처 ${cnt(payables.filter((t) => t.balance > 0).length)}곳`, heads: ["거래처코드", "거래처", "장부 잔액(원)", "자금계획 지급(원)", "자금계획에 없는 몫(원)"], rows: payables.filter((t) => t.balance > 0).map((t) => { const k = codedTradeKey(t.tradeCode), pl = k ? planned.get(k) ?? 0 : 0; return [t.tradeCode, t.tradeName, t.balance, pl, Math.max(t.balance - pl, 0)] as (string | number)[]; }).sort((a, b) => (b[4] as number) - (a[4] as number)) }],
     },
   };
   return { items, total, check };

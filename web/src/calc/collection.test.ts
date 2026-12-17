@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { collectionHabits, settledStats } from "./collection";
-import { hasTradeCode } from "./keys";
+import { codedTradeKey, hasTradeCode } from "./keys";
 import type { TradeReceivable } from "./receivables";
 
 const T = (code: string, xs: [string, number, number][]): TradeReceivable =>
@@ -20,6 +20,7 @@ describe("입금까지 걸린 날 한 곳(collection.ts): 거래처별·회사 �
   });
   it("숫자 거래처 코드만 센다(keys.ts hasTradeCode 한 기준)", () => {
     expect([hasTradeCode("0012"), hasTradeCode("000"), hasTradeCode("A1"), hasTradeCode("")]).toEqual([true, false, false, false]);
+    expect([codedTradeKey("0012"), codedTradeKey("A1")]).toEqual(["12", ""]);
     expect(collectionHabits([T("A1", [["20260201", 10, 1]])], "20260101").companyDays).toBeNull();
   });
 });

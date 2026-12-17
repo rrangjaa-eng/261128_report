@@ -48,7 +48,6 @@ export interface Scorecard {
 
 const EPS = 1e-6;
 const wavg = (xs: { days: number; amount: number }[]) => settledStats(xs).avgDays;   // 입금까지 걸린 날 한 셈(collection.ts)
-const hasCode = hasTradeCode;
 
 /**
  * 거래처별 성적표. trades: receivables(...).trades, lines: 분개장 줄, yearStart·asOf: YYYYMMDD.
@@ -56,7 +55,7 @@ const hasCode = hasTradeCode;
  */
 export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearStart: string, asOf: string, sort: "oldest" | "balance" | "avg" = "oldest"): Scorecard {
   const sales = new Map<string, number>();
-  for (const r of byTrade(lines, yearStart, asOf, "sales")) { const k = tradeKey(r.tradeCode); if (k && hasCode(r.tradeCode)) sales.set(k, (sales.get(k) ?? 0) + r.amount); }
+  for (const r of byTrade(lines, yearStart, asOf, "sales")) { const k = tradeKey(r.tradeCode); if (k && hasTradeCode(r.tradeCode)) sales.set(k, (sales.get(k) ?? 0) + r.amount); }
   const rows: ScoreRow[] = [];
   const seen = new Set<string>();
   let noCode = 0;
@@ -64,10 +63,10 @@ export function scorecard(trades: TradeReceivable[], lines: JournalLine[], yearS
     const open = t.open.filter((o) => o.amount > EPS);
     const xs = t.settled.filter((s) => s.paidOn >= yearStart && s.paidOn <= asOf && s.amount > 0);
     const key = tradeKey(t.tradeCode);
-    const sl = hasCode(t.tradeCode) ? sales.get(key) ?? 0 : 0;
+    const sl = hasTradeCode(t.tradeCode) ? sales.get(key) ?? 0 : 0;
     const bal = open.reduce((s, o) => s + o.amount, 0);
     if (!xs.length && !open.length && Math.abs(sl) < EPS) continue;
-    if (!hasCode(t.tradeCode)) { noCode++; continue; }
+    if (!hasTradeCode(t.tradeCode)) { noCode++; continue; }
     if (seen.has(key)) continue; // 같은 코드가 두 줄이면 첫 줄만(receivables 가 이미 묶음)
     seen.add(key);
     const st = settledStats(xs), settledAmount = st.amount;
