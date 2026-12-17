@@ -2,11 +2,9 @@
 // 확장은 1월이 되면 올해 분개장만 새로 모으고 작년 것은 「작년 분개장」·「작년 말 시산표」로 둔다.
 // 그 둘로 작년을 한 번 더 결산해, 아직 안 낸 작년 법인세(3/31)·지방소득세(4/30)를 올해 납부 일정에 더한다.
 import type { Captures } from "../localstore";
-import { normalizeJournal, normDate, type RawRow, type JournalLine } from "../calc/journal";
-import { interimLines } from "./schedule";
-import { dueOn } from "../calc/bizday";
+import { normalizeJournal, normDate, type RawRow } from "../calc/journal";
 import { readPair } from "../calc/money";
-import { groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
+import { groupOf, kindOf, naturalAmount } from "../calc/accounts";
 
 /** 작년 결산을 더하는 마지막 달은 보는 해 한 곳(calc/viewyear.ts)에서 정한다. */
 export { PRIOR_UNTIL_MONTH } from "../calc/viewyear";
@@ -41,21 +39,6 @@ export function priorOpeningRows(prevTrial: RawRow[], prevJournal: RawRow[], asO
   for (const [code, b] of bal) {
     const amt = naturalAmount(code, b.v, b.name);
     if (amt !== null && Math.abs(b.v) >= 0.5) out.push({ cd_acctit: code, nm_acctit: b.name, mn_amt: amt });
-  }
-  return out;
-}
-
-/**
- * 올해 장부에서 낸 작년 세금(미지급세금 261 차변, 1/1~5/31, 오늘까지)을 법인세·지방소득세로 가른다(서로 넘기지 않음).
- * 작년 8~10월 중간예납(136) 거래처(세무서)가 있으면 거래처로(corpTaxPaid 와 같은 방법), 없으면 날짜로(3/31까지 법인세, 그 뒤 지방소득세).
- */
-export function priorTaxPaid(year: number, cur: readonly JournalLine[], prev: readonly JournalLine[], today: string): { corp: number; local: number } {
-  const office = new Set(interimLines(year - 1, [...prev]).map((l) => l.tradeCode).filter(Boolean));
-  const out = { corp: 0, local: 0 };
-  for (const l of cur) {
-    if (!isCode(l.account, "taxPayable") || l.debit <= 0 || l.date < `${year}0101` || l.date > `${year}0531` || l.date > today) continue;
-    const corp = office.size ? office.has(l.tradeCode) : l.date <= dueOn(`${year}0331`);   // 법인세 기한(쉬는 날이면 다음 영업일)까지 낸 것은 법인세
-    out[corp ? "corp" : "local"] += l.debit;
   }
   return out;
 }

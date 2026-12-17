@@ -74,17 +74,7 @@ describe("작년 초기이월 = 작년 시산표 − 작년 분개장", () => {
   });
 });
 
-describe("작년 세금 납부 가르기·작년 자료 메모", () => {
-  const L = (date: string, debit: number, tradeCode = "") => ({ date, account: "26100", debit, credit: 0, tradeCode }) as never;
-  it("작년 중간예납 거래처(세무서)가 있으면 거래처로, 없으면 날짜로 가른다", async () => {
-    const { priorTaxPaid } = await import("./prioryear");
-    expect(priorTaxPaid(2027, [L("20270320", 10), L("20270415", 3), L("20270610", 99)], [], "20270630")).toEqual({ corp: 10, local: 3 });
-    // 법인세 기한이 쉬는 날이면 다음 영업일(2029-03-31 토 → 04-02): 그날 낸 것도 법인세(연도 넘어갈 때 점검 라)
-    expect(priorTaxPaid(2029, [L("20290402", 10), L("20290430", 3)], [], "20290630")).toEqual({ corp: 10, local: 3 });
-    const prev = [{ date: "20260831", account: "13600", debit: 5_000_000, credit: 0, tradeCode: "T1" }] as never[];
-    expect(priorTaxPaid(2027, [L("20270420", 10, "T1"), L("20270320", 3, "C9")], prev, "20270630")).toEqual({ corp: 10, local: 3 });
-    expect(priorTaxPaid(2027, [L("20270320", 10)], [], "20270310")).toEqual({ corp: 0, local: 0 });   // 오늘 뒤 전표는 아직
-  });
+describe("작년 자료 메모", () => {
   it("같은 모은 자료면 같은 작년 자료 객체(뒤 계산 메모가 맞게)", async () => {
     const { priorYearCaptures } = await import("./prioryear");
     const c = jan(cur2027);
