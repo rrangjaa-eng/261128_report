@@ -1,13 +1,13 @@
 // 평소 조회 자료 저장이 실패하면 「성공」으로 답하지 않고 확장 단추에 「!」로 알린다(점검 7단계, 2026-12-16).
 import { describe, it, expect, vi } from "vitest";
 
-async function boot(setImpl) {
+async function boot(setImpl, getImpl = async () => ({})) {
   vi.resetModules();
   let onMsg;
   const badge = { text: "", title: "" };
   globalThis.chrome = {
     runtime: { getManifest: () => ({ version: "0" }), onMessage: { addListener: (f) => { onMsg = f; } }, onMessageExternal: { addListener: () => {} } },
-    storage: { local: { get: async () => ({}), set: setImpl, remove: async () => {} }, onChanged: { addListener: () => {} } },
+    storage: { local: { get: getImpl, set: setImpl, remove: async () => {} }, onChanged: { addListener: () => {} } },
     action: { setBadgeText: async ({ text }) => { badge.text = text; }, setTitle: async ({ title }) => { badge.title = title; } },
     tabs: { onRemoved: { addListener: () => {} }, onUpdated: { addListener: () => {} } },
     windows: { onRemoved: { addListener: () => {} } },
@@ -35,5 +35,25 @@ describe("평소 조회 자료 저장", () => {
     fail = false;
     expect(await send(msg)).toEqual({ ok: true });
     expect(badge.text).toBe("");
+  });
+});
+
+// 사후 검토(2026-12-17): 기억한 회사 번호를 못 읽으면 「회사 없음」으로 보아 다른 회사 확인이 꺼지던 것 → 받지 않고 알린다.
+describe("기억한 위하고 회사 번호를 못 읽으면", () => {
+  it("받은 응답을 저장하지 않고 까닭을 답하며, 다음에 다시 읽는다", async () => {
+    let fail = true;
+    const saved = [];
+    const get = async (k) => { if (k === "wehagoCno" && fail) throw new Error("읽기 실패"); return {}; };
+    const { send } = await boot(async (v) => { saved.push(v); }, get);
+    const r = await send({ ...msg, cno: "999" });
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain("회사 번호를 읽지 못해");
+    expect(saved.filter((v) => v.captures)).toEqual([]);
+    fail = false;
+    expect(await send({ ...msg, cno: "999" })).toEqual({ ok: true });
+  });
+  it("확장 창의 회사 표시에는 빈 번호 대신 오류를 준다", async () => {
+    const { send } = await boot(async () => {}, async (k) => { if (k === "wehagoCno") throw new Error("읽기 실패"); return {}; });
+    expect(await send({ type: "company" })).toEqual({ error: "읽기 실패" });
   });
 });

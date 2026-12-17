@@ -154,11 +154,16 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
     } while (page);
     return out.sort();
   }
+  /** 백업 하나 읽기. 잠깐의 실패(연결·5xx·408·429)는 transient 로 던져 다음에 같은 기록부터 다시 읽는다.
+   *  그 밖의 실패(압축·모양이 망가짐, 너무 큼, 다른 4xx)는 다시 읽어도 같으므로 transient 없이 던진다 → 건너뛴 기록으로 남긴다(사후 검토 2026-12-17). */
   async function readBackup(auth, name) {
-    const r = await fetchFn(`${obj(name)}?alt=media`, { headers: { authorization: auth } });
+    const again = (e) => Object.assign(e, { transient: true });
+    let r;
+    try { r = await fetchFn(`${obj(name)}?alt=media`, { headers: { authorization: auth } }); } catch (e) { throw again(new Error(`기록 읽기 연결 실패(${e?.message || e})`)); }
     if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`기록 읽기 실패(${r.status})`);
-    let buf = Buffer.from(await r.arrayBuffer());
+    if (!r.ok) { const e = new Error(`기록 읽기 실패(${r.status})`); throw r.status >= 500 || r.status === 408 || r.status === 429 ? again(e) : e; }
+    let buf;
+    try { buf = Buffer.from(await r.arrayBuffer()); } catch (e) { throw again(new Error(`기록 받기 끊김(${e?.message || e})`)); }
     if (buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b) buf = await gunzipAsync(buf, { maxOutputLength: 200 * 1024 * 1024 });
     return JSON.parse(buf.toString("utf8"));
   }
@@ -174,6 +179,7 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
   }
 
   /** 아직 넣지 않은 기록(history/ 시각 이름 순)을 차례로 넣고 저장. → {log, more}. 한 번에 max 개·budgetMs 안에서만(남으면 다음에 이어서). */
+  const n0 = (todo) => todo[0].replace(/^history\//, "").replace(/\.json(\.gz)?$/, "");
   async function catchUp() {
     const auth = `Bearer ${await token()}`;
     for (let tries = 0; tries < 3; tries++) {
@@ -185,15 +191,22 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
       let failed = null;
       for (const n of todo) {
         if (done && now() - start > budgetMs) break;
-        // 읽기 실패(404 아님)는 그 기록을 건너뛰지 않는다: 여기서 멈추고 다음 읽기 때 같은 기록부터 다시 시도.
+        // 잠깐의 읽기 실패는 그 기록을 건너뛰지 않는다: 여기서 멈추고 다음 읽기 때 같은 기록부터 다시 시도.
+        // 망가진 백업은 다시 읽어도 같으므로 건너뛴 것으로 기록(log.skipped)에 남기고 다음으로 간다 — 하나 때문에 기록이 영원히 멈추지 않게.
         let bk;
-        try { bk = await readBackup(auth, n); } catch (e) { failed = e; break; }
+        try { bk = await readBackup(auth, n); }
+        catch (e) {
+          if (e?.transient) { failed = e; break; }
+          log.skipped = [...(log.skipped ?? []), { name: n, why: String(e?.message || e).slice(0, 200) }];
+          bk = null;
+        }
         add(log, n, bk);
         done++;
         await yieldTurn();
       }
-      if (!done) throw failed;
-      if (await writeLog(auth, log, generation)) return { log, more: all.length > done };
+      // 하나도 더 못 채웠으면(잠깐의 실패) 이미 채운 기록을 알림과 함께 돌려준다 — 화면이 기록을 못 보지 않게. 다음 읽기 때 이어 채운다.
+      if (!done) return { log, more: false, warn: `자금계획 기록을 ${n0(todo)}부터 더 채우지 못했습니다(${failed?.message ?? failed}). 다음에 열 때 이어서 채웁니다` };
+      if (await writeLog(auth, log, generation)) return { log, more: all.length > done, ...(failed ? { warn: `자금계획 기록을 끝까지 채우지 못했습니다(${failed.message}). 다음에 열 때 이어서 채웁니다` } : {}) };
     }
     throw new Error("자금계획 기록을 다른 곳에서 같이 고치고 있습니다");
   }

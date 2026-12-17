@@ -107,13 +107,14 @@ export function needMerge(cur, b) {
 
 /**
  * 같은 자료 둘을 조각별로 합친다: 최신본 조각이 더 늦게 받은 것이면 그것을. 보낸 쪽에 없는 조각은 보낸 쪽이 일부러 뺀 것이 아니면 남긴다.
- * 뺀 조각은 확장이 removed{조각: 뺀 조각의 받은 시각}으로 적는다 — 그 조각 그대로(받은 시각이 같음)면 다시 넣지 않는다(두 PC 시계를 견주지 않음).
+ * 뺀 조각은 확장이 removed{조각: 뺀 조각의 받은 시각}으로 적는다 — 뺀 기록에 있는 조각은 받은 시각과 상관없이 다시 넣지 않는다
+ * (두 PC 시계를 견주지 않음. 다른 PC가 따로 받은 같은 조각도 되살리지 않는다 — 그 PC가 다음에 보낼 때 자기 조각으로 다시 넣는다).
  * removed 가 없는 예전 자료만 보낸 쪽의 가장 늦은 시각보다 뒤에 받은 것을 남긴다.
  */
 export function mergeSource(sent, latest) {
   const sp = isObj(sent?.parts) ? sent.parts : {}, lp = isObj(latest?.parts) ? latest.parts : {};
   const newest = newestAt(sent), removed = isObj(sent?.removed) ? sent.removed : null;
-  const onlyLatest = (k, b) => (removed ? removed[k] !== String(b.at ?? "") : String(b.at ?? "") > newest);
+  const onlyLatest = (k, b) => (removed ? !Object.hasOwn(removed, k) : String(b.at ?? "") > newest);
   const parts = {};
   let kept = 0;
   for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !(k in lp))]) {

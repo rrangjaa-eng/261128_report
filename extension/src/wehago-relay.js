@@ -407,7 +407,7 @@ async function queryCardByPicking(ms, mark) {
   // 2026-12-08 실제: 카드사를 골랐는데 조건 값 6 목록만 옴 — 화면이 열리면서 조건이 기본값으로 돌아간 것으로 보임(추정).
   const cards = () => recent.filter((c) => c.source === CARD_SCREEN.source);
   const pick = async () => { await pickCond("구분", CARD_SCREEN.pick.구분); await sleep(300); await pickCond("자료", CARD_SCREEN.pick.자료); };
-  let r, got = false, status = null;
+  let r, got = false, status = null, statusOptions = 0;
   for (let n = 0; n < 3; n++) {
     // 다시 할 때는 다른 항목을 골랐다가 카드사를 다시 고른다: 글자는 「2. 카드사」인데 조회는 다른 자료로 나가는 상태일 수 있다(고르기만 하고 조회하지 않는다).
     if (n) await pickCond("자료", CARD_SCREEN.other, true).catch(() => false);
@@ -417,7 +417,7 @@ async function queryCardByPicking(ms, mark) {
     mark(`${n + 1}회 조건 고름(구분 ${condText("구분")} · 자료 ${condText("자료")})`);
     // 전표상태가 걸러져 있으면 확장이 「전체」로 바꾼다. 못 바꾸면 받지 않는다(걸러진 목록이면 확정된 사용이 빠진다).
     const st = await pickStatusAll();
-    status = st.status;
+    status = st.status; statusOptions = st.options;
     mark(`전표상태 ${status} · 항목 ${st.options} · 보인 것 ${st.shown.join(",")} · ${st.pressed ? "누름" : "안 누름"}${st.error ? " · " + st.error : ""}`);
     if (st.error || cardStatusProblem(status, st.options, st.pressed)) throw new Error(statusPickFailNote(status, st.shown) + (st.error ? ` — ${st.error}` : ""));
     r = await queryScreen(CARD_SCREEN.source, ms);
@@ -432,6 +432,7 @@ async function queryCardByPicking(ms, mark) {
   }
   if (!r.ok && !r.error) r.error = "카드 목록이 오지 않았습니다. 위하고에 '결제 계정 및 거래처등록' 창이 떠 있으면 한 번 직접 확인해 주세요(확장은 누르지 않음)";
   r.status = status;   // 전표상태 칸에서 읽은 글자(못 읽으면 null → 받는 쪽이 알림에 적는다)
+  r.statusOptions = statusOptions;   // 그 목록의 항목 수 — 받는 쪽이 「○○ 외 n 건」을 같은 기준으로 본다
   if (r.ok && got) {   // 카드사 목록을 못 받았으면 어차피 단계 실패 — 엑셀 조회는 하지 않는다
     r.excel = await queryCardExcel(ms);
     mark(`엑셀 ${r.excel.found ? "조회함" : "항목 없음"}${r.excel.error ? " · " + r.excel.error : ""}`);

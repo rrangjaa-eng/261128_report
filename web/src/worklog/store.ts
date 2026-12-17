@@ -61,7 +61,18 @@ const KEY = "worklogUnsent";
 
 export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch): WorklogStore {
   let wl = emptyWorklog(), gen = "0", chain: Promise<unknown> = Promise.resolve();
-  const unsent = async () => { try { const v = (await backend.get(KEY)) as { wl: unknown } | undefined; return v ? readWorklog(v.wl) : null; } catch { return null; } };
+  // 이 브라우저에 남긴 안 보낸 일지. 못 읽었으면(읽기 실패·모양 이상) 지우지 않는다 — 저장이 성공해도 그대로 두어 일지를 잃지 않게(사후 검토 2026-12-17).
+  let unsentUnread = false;
+  const unsent = async (): Promise<Worklog | null> => {
+    try {
+      const v = (await backend.get(KEY)) as { wl: unknown } | undefined;
+      if (!v) return null;
+      const w = readWorklog(v.wl);
+      if (!w) unsentUnread = true;
+      return w;
+    } catch { unsentUnread = true; return null; }
+  };
+  const UNREAD_NOTE = " 이 브라우저에 남은 안 보낸 일지를 읽지 못했습니다(지우지 않고 둡니다).";
   async function get(): Promise<{ wl: Worklog; gen: string }> {
     const r = await fetchFn("/api/worklog", { headers: { accept: "application/json" } });
     const j = await r.json();
@@ -88,8 +99,16 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     return j.warn ? `${j.warn}.` : "저장했습니다.";
   }
   async function flush(note: string): Promise<{ wl: Worklog; note: string }> {
-    try { const msg = await put(wl); await backend.set(KEY, undefined).catch(() => {}); return { wl, note: msg === "저장했습니다." ? note : msg }; }
-    catch (e) { await backend.set(KEY, { wl }).catch(() => {}); return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). 이 브라우저에 두었다가 다음에 다시 보냅니다.` }; }
+    let msg: string;
+    try { msg = await put(wl); }
+    catch (e) {
+      const kept = await backend.set(KEY, { wl }).then(() => true, () => false);
+      return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). ${kept ? "이 브라우저에 두었다가 다음에 다시 보냅니다." : "이 브라우저에도 남기지 못했습니다 — 이 창을 닫기 전에 다시 저장해 주세요."}` };
+    }
+    // 보낸 뒤 안 보낸 일지를 비운다. 못 읽은 안 보낸 일지는 비우지 않는다. 비우기에 실패하면 다음에 한 번 더 합쳐질 뿐(같은 일지는 id 로 합쳐짐)이라 저장은 성공으로 본다.
+    const cleared = unsentUnread ? true : await backend.set(KEY, undefined).then(() => true, () => false);
+    const base = msg === "저장했습니다." ? note : msg;
+    return { wl, note: base + (unsentUnread ? UNREAD_NOTE : cleared ? "" : " (이 브라우저의 안 보낸 일지 표시는 다음에 정리합니다.)") };
   }
   return {
     current: () => wl,
@@ -98,7 +117,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       try {
         const s = await get(); gen = s.gen; wl = s.wl;
         if (local) { wl = mergeWorklog(wl, local); return flush("안 보낸 일지를 함께 저장했습니다."); }
-        return { wl, note: "" };
+        return { wl, note: unsentUnread ? UNREAD_NOTE.trim() : "" };
       } catch (e) {
         if (local) wl = local;
         return { wl, note: `서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}` };

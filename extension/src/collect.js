@@ -440,7 +440,7 @@ export function makeCollector({ replaceSources: save }) {
     // 전표상태 「전체」로 받은 목록인지 한 곳(cardListProblem)에서 본다: 칸 글자, 못 읽었으면 받은 줄의 상태.
     const stored = Object.entries(((await chrome.storage.local.get("captures")).captures || {})[CARD_SCREEN.source]?.parts || {});
     const hadRows = stored.some(([k, p]) => cardYearOf(k) === year && (p.rows || []).length > 0);
-    const listProblem = cardListProblem(r?.status, m.rows, hadRows);
+    const listProblem = cardListProblem(r?.status, m.rows, hadRows, r?.statusOptions);
     if (listProblem) throw new Error(listProblem);
     const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
     await replaceSources({ [CARD_SCREEN.source]: parts });

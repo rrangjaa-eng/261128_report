@@ -262,9 +262,16 @@ describe("뺀 조각은 시계가 아니라 뺀 기록으로 안다", () => {
     const sent = { label: "카드", at: "2026-12-05T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
     expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
   });
-  it("뺀 뒤 다른 PC가 새로 받은 조각(받은 시각이 다름)은 남긴다", () => {
+  // 사후 검토(2026-12-17): 받은 시각이 다르다고 되살리면, 두 PC가 같은 조각을 따로 받은 경우 뺀 조각(열쇠가 바뀐 옛 조각 등)이 되살아나 두 번 센다.
+  // 뺀 기록에 있는 조각은 받은 시각과 상관없이 뺀다. 다른 PC가 그 조각을 정말 새로 받았으면 그 PC가 다음에 보낼 때 자기 조각으로 다시 넣는다.
+  it("다른 PC가 따로 받은 같은 조각(받은 시각이 다름)도 뺀 기록에 있으면 되살리지 않는다", () => {
     const latest = { label: "카드", parts: { a: part("2026-12-11T00:00:00Z") } };
     const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
-    expect(mergeSource(sent, latest).kept).toBe(1);
+    expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
+  });
+  it("뺀 기록이 있어도 보낸 쪽이 몰랐던 다른 조각은 남긴다", () => {
+    const latest = { label: "카드", parts: { b: part("2026-12-01T00:00:00Z") } };
+    const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
+    expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual(["b"]);
   });
 });

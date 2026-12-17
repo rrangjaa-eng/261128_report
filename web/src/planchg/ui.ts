@@ -29,7 +29,7 @@ export const fetchPlanLog: LogFetch = async () => {
       const r = await fetch("/api/planlog", { headers: { accept: "application/json" } });
       if (!r.ok) return { log: null, error: r.status === 503 ? "이 사이트에는 줄 기록 저장 칸이 없습니다" : `행 기록을 받지 못했습니다(${r.status})` };
       const j = await r.json();
-      if (!j.more) return { log: j.log as PlanLog };
+      if (!j.more) return { log: j.log as PlanLog, ...(j.warn ? { error: String(j.warn) } : {}) };   // 끝까지 못 채웠으면 채운 데까지 + 알림
     }
     return { log: null, error: "행 기록을 아직 채우는 중입니다. 잠시 뒤 다시 엽니다" };
   } catch { return { log: null, error: "행 기록을 받지 못했습니다(연결)" }; }
@@ -99,7 +99,7 @@ export function mountPlanChanges(el: HTMLElement, o: { today: () => string; fetc
       const inp = inputsFromCaptures(all, fixes);
       const journal = [...normalizeJournal(inp.journalRows).lines, ...(inp.prevJournalRows ? normalizeJournal(inp.prevJournalRows).lines : [])];
       const rows = planChanges(cached.log, now, journal);
-      el.innerHTML = renderPlanChanges(rows, { nowAt: now.at, from: cached.log.from, today: o.today() });
+      el.innerHTML = (cached.error ? `<p class="meta">${esc(cached.error)}</p>` : "") + renderPlanChanges(rows, { nowAt: now.at, from: cached.log.from, today: o.today() });
       ft.applyAll();
     },
   };

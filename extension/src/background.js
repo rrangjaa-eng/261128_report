@@ -63,14 +63,17 @@ const collector = makeCollector({ replaceSources });
 
 // 기억한 위하고 회사 번호는 메모리에 두고(시작 때 읽고, 바뀌면 고침) 받은 응답을 예전처럼 바로 넘긴다.
 // 저장소를 읽고 넘기면 늦어져, 「지금 모으기」가 달마다 기다리는 응답(자금계획 등)을 놓칠 수 있다.
-let savedCno = "";
-let cnoReady = chrome.storage.local.get(COMPANY_KEY).then((v) => { savedCno = v[COMPANY_KEY] || ""; }).catch(() => {}).then(() => { cnoReady = null; });
+// 못 읽으면 「기억한 회사 없음」으로 보지 않는다(그러면 다른 회사 확인이 꺼진다): cnoError 를 두고 응답을 받지 않으며, 다음 응답 때 다시 읽는다(사후 검토 2026-12-17).
+let savedCno = "", cnoError = "";
+const readCno = () => chrome.storage.local.get(COMPANY_KEY).then((v) => { savedCno = v[COMPANY_KEY] || ""; cnoError = ""; }, (e) => { cnoError = String(e?.message || e); });
+let cnoReady = readCno().then(() => { cnoReady = null; });
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === "local" && ch[COMPANY_KEY]) savedCno = ch[COMPANY_KEY].newValue || "";
 });
 
 function onCaptured(m, sender, reply) {
   collector.heard(sender.tab.id, m.seq, m.page);   // 버리는 응답도 번호는 센다(모으기가 「다 왔나」를 번호로 본다, 묶음 6)
+  if (cnoError) { reply({ ok: false, error: `기억한 위하고 회사 번호를 읽지 못해 받지 않았습니다(${cnoError})` }); return false; }
   if (otherCompany(savedCno, m)) { reply({ ok: false, skipped: "다른 회사" }); return false; }
   if (collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
   // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 계정을 누를 때 오는 계정별 값이 목록에 섞여 두 번 세지 않게.
@@ -88,9 +91,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   // 위하고 회사 확인(0.11.3): 기억한 회사가 아닌 위하고 화면에서 온 응답은 「지금 모으기」든 평소 조회든 버린다.
   if (m?.type === "captured" && sender.tab) {
     if (cnoReady) { cnoReady.then(() => onCaptured(m, sender, reply)); return true; }   // 깨어난 직후 첫 응답만 읽기를 기다린다
+    if (cnoError) { readCno().then(() => onCaptured(m, sender, reply)); return true; }   // 전에 못 읽었으면 다시 읽고 본다
     return onCaptured(m, sender, reply);
   }
-  if (m?.type === "company") { chrome.storage.local.get(COMPANY_KEY).then((v) => reply({ cno: v[COMPANY_KEY] || "" }), () => reply({ cno: "" })); return true; }
+  if (m?.type === "company") { chrome.storage.local.get(COMPANY_KEY).then((v) => reply({ cno: v[COMPANY_KEY] || "" }), (e) => reply({ error: String(e?.message || e) })); return true; }
   if (m?.type === "forgetCompany") { chrome.storage.local.remove(COMPANY_KEY).then(() => reply({ ok: true })); return true; }
   if (m?.type === "cardStep" && sender.tab) { collector.cardStep(sender.tab.id, m.t); return false; }
   if (m?.type === "isCollectTab") { reply({ yes: !!(sender.tab && collector.isCollectTab(sender.tab.id)) }); return false; }

@@ -145,12 +145,13 @@ export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedVa
   };
 }
 
-export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<SavedPoint[] | string> {
+/** 값이 바뀐 시점 목록. 서버가 못 읽은 기록이 있으면 warn 으로 함께 준다. 실패면 오류 글. */
+export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<{ points: SavedPoint[]; warn?: string } | string> {
   try {
     const r = await fetchFn("/api/saved-points", { headers: { accept: "application/json" } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return String(j.error ?? r.status);
-    return Array.isArray(j.points) ? j.points : [];
+    return { points: Array.isArray(j.points) ? j.points : [], ...(j.warn ? { warn: String(j.warn) } : {}) };
   } catch (e) { return String((e as Error).message ?? e); }
 }
 

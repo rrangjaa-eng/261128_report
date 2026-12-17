@@ -154,10 +154,11 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
   root.append(box);
   look.addEventListener("click", async () => {
     look.disabled = true; msg.textContent = "기록을 읽는 중입니다(처음엔 조금 걸립니다)…";
-    const ps = await fetchPoints();
+    const got = await fetchPoints();
     look.disabled = false;
-    if (typeof ps === "string") { msg.textContent = `기록을 읽지 못했습니다: ${ps}`; return; }
-    msg.textContent = ps.length ? `값이 바뀐 시점 ${ps.length}곳(최근 것부터).` : "기록이 없습니다.";
+    if (typeof got === "string") { msg.textContent = `기록을 읽지 못했습니다: ${got}`; return; }
+    const ps = got.points;
+    msg.textContent = (ps.length ? `값이 바뀐 시점 ${ps.length}곳(최근 것부터).` : "기록이 없습니다.") + (got.warn ? ` ${got.warn}.` : "");
     const t = document.createElement("table");
     t.innerHTML = `<thead><tr><th>시점</th><th>그때 직접 설정값</th><th></th></tr></thead>`;
     const tb = document.createElement("tbody");

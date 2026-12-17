@@ -117,6 +117,7 @@ describe("느림 고침(2026-12-04): 나눠 채우기·저장한 백업 바로 �
       if (name === PLANLOG) return { ok: true, status: 200, headers: { get: () => String(o.gen) }, text: async () => o.text };
       if (opts.fail?.(name)) return { ok: false, status: 503 };
       calls.backups++;
+      if (opts.broken?.(name)) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([0x1f, 0x8b, 1, 2, 3]).buffer };
       const body = gzipSync(Buffer.from(JSON.stringify(o)));
       return { ok: true, status: 200, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) };
     };
@@ -156,11 +157,27 @@ describe("느림 고침(2026-12-04): 나눠 채우기·저장한 백업 바로 �
     let r = await pl.get();
     expect(r.log.last).toBe("history/2026-12-01T09-00-00.json.gz");
     expect(r.more).toBe(true);
+    // 사후 검토(2026-12-17): 더 못 채워도 이미 채운 기록은 알림과 함께 돌려준다(502 로 화면이 기록을 못 보던 것).
     r = await pl.get();
-    expect(r.status).toBe(502);
+    expect([r.status, r.more, r.log.last]).toEqual([200, false, "history/2026-12-01T09-00-00.json.gz"]);
+    expect(r.warn).toContain("12-02T");
     fail = false;
     r = await pl.get();
     expect(r.status).toBe(200);
+    expect(r.log.lines["101-2026110101"].h.map((e) => e[2])).toEqual([1000, 900]);
+  });
+  it("깨진 백업(압축·모양이 망가짐)은 다시 읽어도 같으므로 건너뛴 것으로 기록에 남기고 다음 기록으로 간다(사후 검토 2026-12-17)", async () => {
+    const objs = {
+      "history/2026-12-01T09-00-00.json.gz": bk("2026-12-01T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 1000)] }),
+      "history/2026-12-02T09-00-00.json.gz": bk("2026-12-02T00:00:00Z", M, {}),
+      "history/2026-12-03T09-00-00.json.gz": bk("2026-12-03T00:00:00Z", M, { "202612/102": [row("101", "2026110101", "26", 900)] }),
+    };
+    const { pl } = bucket(objs, { broken: (n) => n.includes("12-02T") });
+    let r = await pl.get();
+    while (r.more) r = await pl.get();
+    expect(r.status).toBe(200);
+    expect(r.log.last).toBe("history/2026-12-03T09-00-00.json.gz");
+    expect(r.log.skipped.map((x) => x.name)).toEqual(["history/2026-12-02T09-00-00.json.gz"]);
     expect(r.log.lines["101-2026110101"].h.map((e) => e[2])).toEqual([1000, 900]);
   });
   it("저장 뒤: 기록이 아직 없거나 밀려 있으면 아무것도 안 함(화면이 열 때 차례로 채움)", async () => {
