@@ -515,7 +515,7 @@ ${sp === "write" ? writePart("today") : sp === "todo" ? todoPart() + casePart() 
 <ul><li>새 일지 <b>${cnt(r.added.entries)}</b>건 · 사안 ${cnt(r.added.cases)}건 · 할 일 ${cnt(r.added.todos)}건을 더합니다.</li>
 <li>이미 있는 ${cnt(r.skipped)}건은 건너뜁니다(지금 일지를 덮어쓰지 않음).</li>
 ${r.nexts ? `<li>일지의 다음 할 일 ${cnt(r.nexts)}줄이 「이어지는 일」의 할 일로 생깁니다.</li>` : ""}
-<li>저장 크기 ${(r.bytes / 1048576).toFixed(2)}MB / ${IMPORT_MAX_MB}MB</li></ul>
+<li>저장 크기 ${cnt(r.bytes / 1048576, 2)}MB / ${cnt(IMPORT_MAX_MB)}MB</li></ul>
 ${r.bad.length ? `<p><strong>칸 검사에 걸려 넣지 않는 ${cnt(r.bad.length)}건</strong></p><ul class="meta">${badList}${r.bad.length > 10 ? `<li>…외 ${cnt(r.bad.length - 10)}건</li>` : ""}</ul>` : ""}
 <div class="ed-btns"><button type="submit" value="cancel" class="tool-btn">취소</button><button type="submit" value="ok" class="tool-btn primary"${r.added.entries + r.added.cases + r.added.todos ? "" : " disabled"}>넣기</button></div>`,
         async () => {

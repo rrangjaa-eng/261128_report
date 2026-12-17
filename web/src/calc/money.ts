@@ -60,8 +60,11 @@ export const eokAxis = (v: number, d?: number | "만"): string => {
   return `${s}${amt(a)}`;
 };
 /** 건수·행 수·인원 꼴(금액 아님): 「12,345」, 자릿수를 주면 소수 그만큼(「3.50」). 쉼표 꼴은 이 파일 한 곳에서만 만든다. */
-export const cnt = (n: Amount, digits?: number, empty = "—"): string =>
-  !ok(n) ? empty : digits === undefined ? n.toLocaleString("ko-KR") : n.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const cnt = (n: Amount, digits?: number, empty = "—"): string => {
+  if (!ok(n)) return empty;
+  const t = digits === undefined ? Math.abs(n).toLocaleString("ko-KR") : Math.abs(n).toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return (n < 0 && /[1-9]/.test(t) ? "−" : "") + t;   // 음수는 빼기 기호(amt 와 같게), 반올림해 0 이면 부호 없음
+};
 /** 단위 붙은 수량(업무일지 등): 단위가 「원」이면 금액 꼴(wonT), 아니면 「12,345개」. */
 export const withUnit = (n: Amount, unit: string, empty = "—"): string => (!ok(n) ? empty : unit === "원" ? wonT(n) : `${cnt(n)}${unit}`);
 /** 정확해야 하는 경계 금액(세율 구간 등): 억 단위로 딱 떨어지면 「2억」, 아니면 원 단위까지 「200,000,001원」. */
