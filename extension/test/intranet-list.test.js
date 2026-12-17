@@ -94,7 +94,16 @@ describe("인트라넷 지급요청 목록 한 함수로 읽기", () => {
     col.start(["intranet_payments_prev"]);
     await vi.advanceTimersByTimeAsync(5000);
     expect(col.status().steps[0].state).toBe("끝");
-    expect(Object.keys(saved[0].intranet_payments_prev)).toEqual(["없음"]);
+    expect(Object.keys(saved[0].intranet_payments_prev)).toEqual(["없음&gyear=2027"]);
+  });
+
+  it("12/31 밤에 시작해 자정을 넘겨 저장해도 「없음」 조각은 그 자리의 해(작년 자리 = 시작할 때 올해 − 1)로 남는다", async () => {
+    vi.setSystemTime(new Date("2026-12-31T14:59:59Z"));   // 서울 12/31 23:59:59, 새 인트라넷 첫 해라 작년 자리는 받을 해 없음
+    const intra = fakeIntranet({ data: { 2026: 2, 2027: 1 }, sticky: 2026 });
+    const { col, saved } = setup(intra);
+    col.start(["intranet_payments_prev"]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(Object.keys(saved[0].intranet_payments_prev)).toEqual(["없음&gyear=2025"]);
   });
 
   it("올해 보기가 없으면 올해 자리는 덮어쓰지 않고 「못 함」", async () => {

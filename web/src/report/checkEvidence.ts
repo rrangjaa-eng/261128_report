@@ -6,6 +6,7 @@ import type { Captures } from "../localstore";
 import type { Check } from "./model";
 import { ALL_SOURCES } from "../view";
 import { seoulWhen } from "../calc/util";
+import { dataParts, receivedAt } from "../profile";
 
 interface Rule { test: RegExp; how: string; src: string[] }
 const J = "wehago_journal", JP = "wehago_journal_prev", TB = "wehago_trial_balance", TBP = "wehago_trial_balance_prev", PL = "wehago_plan", PLD = "wehago_plan_detail";
@@ -66,10 +67,10 @@ const fmtAt = (iso: string) => {
 /** 자료 한 줄: 「위하고 분개장 · 12,345행 · 12월 8일 09:10 받음」. 없으면 「… · 받은 자료 없음」. */
 export function sourceLine(c: Captures, key: string): string {
   const name = c[key]?.label || ALL_SOURCES[key] || key;
-  const parts = Object.values(c[key]?.parts ?? {});
+  const parts = dataParts(c[key]).map(([, p]) => p);
   if (!parts.length) return `${name} · 받은 자료 없음`;
   const rows = parts.reduce((t, p) => t + (p.rows?.length ?? 0), 0);
-  const at = parts.map((p) => p.at ?? "").filter(Boolean).sort().pop() ?? "";
+  const at = receivedAt(c[key]);
   return [name, `${rows.toLocaleString("ko-KR")}행`, fmtAt(at)].filter(Boolean).join(" · ");
 }
 

@@ -108,7 +108,8 @@ export function hasYearSelect(selects) {
 /** 인트라넷 목록 조각 열쇠 = 쪽 열쇠 + 그 목록의 해(gyear=YYYY, 0.11.27). 사이트는 열쇠의 해로 목록을 가른다(받은 시각으로 해를 짐작하지 않음 —
  *  12/31 밤에 시작한 수집이 1/1 에 저장되어도 그 해 목록으로 읽힘). 올해·내년·작년 자리 모두 같다. 이미 붙은 gyear 는 바꾼다. */
 export function intranetPartKey(key, year) {
-  return `${String(key ?? "").replace(/&gyear=\d{4}(?=&|$)/g, "")}&gyear=${year}`;
+  const rest = String(key ?? "").split("&").filter((x) => x && !/^gyear=\d{4}$/.test(x));
+  return [...rest, `gyear=${year}`].join("&");
 }
 
 /** 본인이 인트라넷 목록을 볼 때 저절로 저장할 열쇠(0.11.19, 0.11.27). 연도 칸에서 올해가 아닌 해를 골라 둔 화면은
@@ -122,6 +123,9 @@ export function passiveIntranetKey(m, now = new Date()) {
   const cur = sel ? (sel.options || []).find((o) => String(o.value) === String(sel.value)) : null;
   const y = (/^\s*(20\d{2})/.exec(String(cur?.value ?? "")) || /^\s*(20\d{2})/.exec(String(cur?.text ?? "")) || [])[1];
   if (y && Number(y) !== year) return null;
+  // 연도 칸을 못 찾았어도 주소에 다른 해가 적혀 있으면 그 해 목록이다(올해 자리에 두지 않음).
+  const inKey = /(?:^|&)gyear=(\d{4})(?:&|$)/.exec(String(m.key ?? ""))?.[1];
+  if (inKey && Number(inKey) !== year) return null;
   return intranetPartKey(m.key, year);
 }
 

@@ -495,11 +495,12 @@ export function makeCollector({ replaceSources: save }) {
   // ④ 쪽마다 번호가 1씩 이어지는지(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
   // ⑤ 끝나면(실패해도) 연도 칸을 처음 해로 돌려 둔다: 본인이 보던 화면·다음 수집이 바뀌지 않게.
   // 올해가 아닌 자리만: 받은 것이 올해 목록과 같으면 그 해 목록이 아니므로 비우고, 실패하면 까닭을 「진단」 조각으로 남긴다(올해 자리는 실패해도 건드리지 않음).
-  async function intranetList(s, kind, year, store) {
+  // slot: 이 자리의 해(올해·내년·작년 = 시작할 때 정한 해, 받을 해가 없어도). 「없음」 조각 열쇠에 붙인다(0.11.27).
+  async function intranetList(s, kind, year, store, slot) {
     const source = kind === "project" ? "intranet_projects" : "intranet_payments";
     const own = store === source;   // 올해 자리
     // 받을 것이 없을 때도 줄 없는 조각 하나를 남긴다: 사이트 「받을 때」가 받은 것으로 알아보게(진단 조각과 달리 받은 것).
-    const none = (why) => replaceSources({ [store]: { 없음: { rows: [], info: { 없음: why } } } });
+    const none = (why) => replaceSources({ [store]: { [intranetPartKey("없음", slot)]: { rows: [], info: { 없음: why } } } });
     if (year === null) { await none("새 인트라넷 첫 해 전"); s.note = "받을 해 없음(새 인트라넷 첫 해 전)"; return; }
     const idKey = kind === "project" ? "pro_num" : "quo_num";
     const tab = await openTab({ url: "about:blank", active: false });
@@ -691,12 +692,12 @@ export function makeCollector({ replaceSources: save }) {
       biz_income: (s, src) => hr(s, src, "biz_income"),
       other_income: (s, src) => hr(s, src, "other_income"),
       wht_filings: (s, src) => hr(s, src, "wht_filings"),
-      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects"),
-      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next"),
-      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev"),
-      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments"),
-      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next"),
-      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev"),
+      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects", yrs.now),
+      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next", yrs.next),
+      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev", yrs.now - 1),
+      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments", yrs.now),
+      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next", yrs.next),
+      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev", yrs.now - 1),
       intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.

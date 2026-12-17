@@ -177,10 +177,14 @@ describe("본인이 인트라넷에서 다른 해를 골라 볼 때(0.11.19)", (
     // 연도 칸이 없는 화면도 목록이면 그때의 올해(서울)를 붙인다. 다른 자료는 열쇠 그대로.
     expect(passiveIntranetKey({ source: "intranet_projects", key: "page=1", selects: [] }, now)).toBe("page=1&gyear=2027");
     expect(passiveIntranetKey({ source: "wehago_journal", key: "start_date=20270101" }, now)).toBe("start_date=20270101");
+    // 연도 칸을 못 찾았어도 주소에 다른 해가 적혀 있으면 그 해 목록이므로 올해 자리에 두지 않는다.
+    expect(passiveIntranetKey({ source: "intranet_payments", key: "page=1&gyear=2025", selects: [] }, now)).toBeNull();
+    expect(passiveIntranetKey({ source: "intranet_payments", key: "page=1&gyear=2027", selects: [] }, now)).toBe("page=1&gyear=2027");
   });
   it("목록 조각 열쇠의 해는 하나만: 이미 붙은 gyear 는 바꾼다", async () => {
     const { intranetPartKey } = await import("../src/auto-lib.js");
     expect(intranetPartKey("page=1", 2026)).toBe("page=1&gyear=2026");
     expect(intranetPartKey("page=1&gyear=2025&x=1", 2026)).toBe("page=1&x=1&gyear=2026");
+    expect(intranetPartKey("gyear=2025&page=1", 2026)).toBe("page=1&gyear=2026");
   });
 });

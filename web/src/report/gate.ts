@@ -3,17 +3,18 @@
 // 팀장 보고는 자금 숫자가 없어 분개장만 본다.
 import type { Captures } from "../localstore";
 import { daysBetween, seoulDayOf } from "../calc/util";
+import { dataParts, receivedAt } from "../profile";
 
 /** 자료가 이만큼(날) 넘게 오래되면 막는다. 예전 프로그램 '위험_자료경과일' 기본값과 같다. */
 export const STALE_DAYS = 7;
 
 const ymd = (s: string) => s.replace(/\D/g, "").slice(0, 8);
 
-/** 자금계획(상세)을 가장 늦게 받은 날(YYYYMMDD). 없으면 null. */
+/** 자금계획(상세)을 받은 날(YYYYMMDD, 받은 때 receivedAt 의 서울 날짜). 받은 자료 조각이 없으면 null, 날짜를 모르면 "". */
 export function planReceivedOn(c: Captures): string | null {
-  const parts = Object.values(c.wehago_plan_detail?.parts ?? {}).filter((p) => p.rows?.length);
-  const at = parts.map((p) => ymd(seoulDayOf(String(p.at ?? "")))).filter((d) => d.length === 8).sort().at(-1);   // 서울 날짜로
-  return at ?? (parts.length ? "" : null);
+  if (!dataParts(c.wehago_plan_detail).length) return null;
+  const d = ymd(seoulDayOf(receivedAt(c.wehago_plan_detail)));
+  return d.length === 8 ? d : "";
 }
 
 /** 막을 이유 목록(비면 통과). bookDate = 장부일 YYYY-MM-DD(분개장 마지막 날), today = YYYYMMDD. */
