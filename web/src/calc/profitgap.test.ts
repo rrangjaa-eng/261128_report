@@ -13,7 +13,7 @@ const P = (code: string, o: { quote: number | null; budget: number | null; rev: 
 });
 const R = (ps: ProjectResult[], stale: ProjectResults["stalePayments"] = []): ProjectResults => ({
   projects: ps, unassigned: { revenue: 0, cost: 500, evidence: ["x"] }, totals: { revenue: 0, cost: 0 }, unassignedShare: { revenue: null, cost: null },
-  unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], prepaid: { items: [], open: [], awaitingAp: new Set() }, check: { id: "", title: "", status: "ok", detail: "" },
+  unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], prepaid: { items: [], open: [] }, check: { id: "", title: "", status: "ok", detail: "" },
 });
 /** 행사일: 「YYYYMMDD」(하루) 또는 「시작-끝」(기간). */
 const opt = (ev: Record<string, string>, hasPrev = true) => ({ asOf: "20261130", hasPrev, closedOf: () => false,

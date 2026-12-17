@@ -30,7 +30,7 @@ import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
-import { awaitingByTrade, prepaidPlanIds, prepayments } from "../calc/prepaid";
+import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
@@ -205,13 +205,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
-  // 선급금 한 번만 세기(prepaid.ts): 한 번 계산해 자금계획·요청 맞추기·남은 예산·미지급 점검이 함께 쓴다.
+  // 선급금 한 번만 세기(prepaid.ts): 한 번 계산해 요청↔장부 맞추기·남은 예산이 함께 쓴다.
   const pre = reuse("prepaid", () => prepayments([...(prev.lines ?? []), ...lines], asOf));
-  // 자금계획 지급 중 선급금으로 이미 낸 증빙 미지급금에서 나온 줄은 앞으로 나갈 출금이 아니므로 처음부터 뺀다(모든 전망·보고가 같은 목록을 씀).
-  const planAll = planItems(c);
-  const prepaidPlan = prepaidPlanIds(planAll.items, reuse("planLinksAll", () => linkPlanToJournal(planAll.items, lines, prev.lines)), pre);
-  const plan = prepaidPlan.size ? { ...planAll, items: planAll.items.filter((p) => !prepaidPlan.has(p.id)) } : planAll;
-  if (prepaidPlan.size) missing.push(`자금계획 지급 ${prepaidPlan.size}줄은 선급금으로 이미 낸 대금(원가 대체 전)이라 앞으로 나갈 출금에서 뺐습니다.`);
+  const plan = planItems(c);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");
   if (plan.unreadable) missing.push(`자금계획 ${plan.unreadable}행을 읽지 못했습니다.`);
   const projRows = inp.projectRows ?? [], payRows = inp.paymentRows ?? [], loanRows = inp.loanRows ?? [];
@@ -668,7 +664,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const dup = reuse("dup", () => duplicateVouchers(lines, yearStart, asOf, fx.seen));
   const coll = collectionHabits(ar.trades, yearStart);
   const recurringTrades = new Set(recurring.items.flatMap((x) => x.trades).map(tradeKey).filter(Boolean));
-  const unpaid = payablesNotInPlan(calcPayables(lines, book.openingRows, asOf).trades, plan.items, lateOut.paid, recurringTrades, awaitingByTrade(pre));
+  const unpaid = payablesNotInPlan(calcPayables(lines, book.openingRows, asOf).trades, plan.items, lateOut.paid, recurringTrades);
   const pa = planVsActual(plan.items, span, `${lastMonthM}01`, asOf);
   const tradeCheck = tradeCodeCheck(payRows, idx);
   // 지급 요청 거래처 연결 후보(계좌 일치): 요청 상세의 (은행, 끝 4자리) = 거래처 계좌의 (은행, 끝 4자리). 후보로만 보이고 잇지 않는다.
@@ -714,7 +710,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 이름으로 코드를 못 찾은 지급 요청 거래처: 본인이 위하고 거래처를 골라 잇는다(열쇠 = 인트라넷에 적힌 이름 그대로).
     "trade-codes": (tradeCheck.rows ?? []).map((r) => { const rs = payRows.filter((x) => str(x.파트너) === String(r.name ?? "")); return { "인트라넷 거래처": String(r.name ?? ""), "요청 건수": String(rs.length), "요청 합계(원)": rs.reduce((t, x) => t + (parseLooseAmount(x.금액) ?? 0), 0), "최근 등록일": rs.map((x) => str(x.등록일).slice(0, 10)).sort().pop() ?? "", 상태: String(r.result ?? ""), "후보 코드": String(r.codes ?? ""), ...(hintsOn ? { "후보(계좌 일치)": (hints.get(String(r.name ?? "")) ?? []).map(hintText).join(" / ") || "없음" } : {}), _fix: `trades|${String(r.name ?? "")}` }; }),
     // 자금계획에 없는 몫만 금액 칸으로 보인다(사용자 2026-12-02: 거래처 전체 채무가 보이면 안 됨). 장부 잔액·자금계획 지급은 계산 칸에 글로만.
-    "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "자금계획에 없는 금액(원)": u.gap, 계산: `장부 잔액 ${u.balance.toLocaleString("ko-KR")}${u.prepaid ? ` − 선급금으로 낸 것 ${u.prepaid.toLocaleString("ko-KR")}` : ""} − 자금계획 ${u.planned.toLocaleString("ko-KR")}`,
+    "payables-not-in-plan": unpaid.items.map((u) => ({ 거래처코드: u.tradeCode, 거래처: u.tradeName, "자금계획에 없는 금액(원)": u.gap, 계산: `장부 잔액 ${u.balance.toLocaleString("ko-KR")} − 자금계획 ${u.planned.toLocaleString("ko-KR")}`,
       ...seenCols(seenLabels, `apnoplan:${tradeKey(u.tradeCode)}`, u.gap, `자금계획 없는 미지급 ${u.tradeName}`, { look: true, todo: `위하고 자금계획에 ${u.tradeName} 지급 입력(모자란 ${u.gap.toLocaleString("ko-KR")}원)` }) })),
     // 부서 칸이 빈 손익 줄(팀별 이익에서 「부서 없음」): 계정별로 묶는다. 확인함 = 이 계정은 부서 없이 쓰는 비용(공통비)이 맞음(금액이 늘어도 다시 묻지 않음).
     "team-profit": noDept.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), "줄 수": String(x.n), "마지막 전표": iso(x.last), "금액(원)": x.amount,
@@ -954,13 +950,12 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       const settledOut = new Set(lateOut.paid);
       const pl = plan.items.map((p, i) => ({ p, link: planLinks[i]! })).filter(({ p }) => p.direction === "out" && !settledOut.has(p.id) && tradeKey(p.tradeCode) === k);
       const ev = payableEvidence({ lines: cur, prevLines: prev.lines ? prev.lines.filter(mine) : null, opening: u.balance - cur.reduce((s, l) => s + l.credit - l.debit, 0),
-        plan: pl.map(({ p, link }) => { const os = link.status === "하나" || link.status === "여럿" ? link.lines : []; return { id: p.id, date: p.date, amount: p.amount, label: os[0]?.remark || p.label, linked: os }; }),
-        prepaid: [...pre.awaitingAp].filter(mine) });
+        plan: pl.map(({ p, link }) => { const os = link.status === "하나" || link.status === "여럿" ? link.lines : []; return { id: p.id, date: p.date, amount: p.amount, label: os[0]?.remark || p.label, linked: os }; }) });
       const sp = ev.split, y = yearStart.slice(0, 4), gl = ev.gapLines;
       return {
         title: u.tradeName, from: "장부(위하고 분개장)의 이 거래처 채무와 위하고 자금계획 지급", to: "확인함(장부는 그대로)",
         facts: [["거래처", `${u.tradeName} (${k})`], [`${+y - 1}년 말에서 넘어온 미지급`, wonS(sp.opening)], [`${y}년 새로 생긴 미지급`, wonS(sp.credit)], [`${y}년 지급한 것`, `− ${wonS(sp.debit)}`],
-          ["장부 잔액", wonS(sp.balance)], ...(sp.prepaid ? [["선급금으로 이미 낸 것(원가 대체 전)", `− ${wonS(sp.prepaid)}`] as [string, string]] : []), ["자금계획 지급(안 낸 것)", `− ${wonS(sp.planned)}`], ["자금계획에 없는 금액", wonS(sp.gap)],
+          ["장부 잔액", wonS(sp.balance)], ["자금계획 지급(안 낸 것)", `− ${wonS(sp.planned)}`], ["자금계획에 없는 금액", wonS(sp.gap)],
           ["어느 전표인가", gl.status === "one" ? `아래 「자금계획에 없는 몫」 ${gl.lines.length}건의 합이 원 단위까지 같고, 그런 조합은 이것 하나뿐입니다.` : gl.lines.length ? "같은 금액 출금이 없는 전표 중 합이 딱 맞는 조합이 없거나 여럿이라 정할 수 없습니다. 후보 전표를 보입니다." : "작년 분개장이 없어 어느 전표인지 찾을 수 없습니다."]],
         sections: [
           { title: `자금계획 ${ev.planRows.length}줄`, note: "자금계획 지급 줄마다 이어진 장부 원전표(원전표 날짜·거래처코드·금액이 같은 줄)", table: { heads: ["지급 예정일", "원전표", "적요", "금액(원)"], rows: ev.planRows.map((r) => [iso(r.date), r.origin || "못 이음", r.label, r.amount]) } },
@@ -1082,7 +1077,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     clients, requests,
     collection: coll.habits.map((h) => ({ id: rid(tradeKey(h.tradeCode)), client: h.tradeName || h.tradeCode, count: h.count, amount: h.amount, avgDays: h.avgDays, maxDays: h.maxDays })),
     cardWait: recurring.cardPending ? recurring.cardPending.rows.map((r) => ({ ...r, date: iso(r.date) })) : null,
-    unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap, ...(x.prepaid ? { prepaid: x.prepaid } : {}) })),
+    unplannedPayables: unpaid.items.map((x) => ({ id: rid(tradeKey(x.tradeCode)), client: x.tradeName || x.tradeCode, balance: x.balance, planned: x.planned, gap: x.gap })),
     ...(planGot.size ? { planUntil: isoM([...planGot].sort().at(-1)!) } : {}),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
