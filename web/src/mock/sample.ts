@@ -1,6 +1,7 @@
 // 화면 시안용 가짜 자료. 가상 회사 「가나다상사」, 실제 회사·금액과 관계없다.
 // 계산 결과(web/src/calc)가 준비되면 이 파일 대신 그 결과로 ReportModel 을 채운다.
 import type { EvidenceLine, MonthFlow, Project, ReportModel, Won } from "../report/model";
+import { BUDGET_CAT } from "../calc/budget";
 
 const M = 1_000_000;
 
@@ -165,8 +166,8 @@ export function makeSample(): ReportModel {
       flows,
       expected: [
         { id: "e1", date: "2026-12-18", kind: "들어옴", label: "푸른시청 미수(매출 11/10, 자금계획에 없음)", amount: 44_000_000, cat: "자금계획에 없는 미수" },
-        { id: "e2", date: "2026-12-25", kind: "나감", label: "[P2604] 축제 남은 예산 14,000,000 + 부가세", amount: 15_400_000, cat: "프로젝트 남은 예산" },
-        { id: "e3", date: "2026-12-25", kind: "나감", label: "[P2609] 도서전 남은 예산 7,000,000 + 부가세", amount: 7_700_000, cat: "프로젝트 남은 예산" },
+        { id: "budget_P2604", project: { code: "P2604", name: "지역 축제 운영" }, date: "2026-12-25", kind: "나감", label: "[P2604] 축제 남은 예산", amount: 15_400_000, cat: BUDGET_CAT, how: "예산 30,000,000원(인트라넷 실행가) − 장부 원가 16,000,000원 − 장부에 없는 지급 요청 0원(÷1.1) = 남은 예산 14,000,000원. 부가세 10.0%(기본 10%)를 더해 15,400,000원." },
+        { id: "budget_P2609", project: { code: "P2609", name: "도서전 특별관" }, date: "2026-12-25", kind: "나감", label: "[P2609] 도서전 남은 예산", amount: 7_700_000, cat: BUDGET_CAT, how: "예산 20,000,000원(인트라넷 실행가) − 장부 원가 13,000,000원 − 장부에 없는 지급 요청 0원(÷1.1) = 남은 예산 7,000,000원. 부가세 10.0%(기본 10%)를 더해 7,700,000원." },
         { id: "e4", date: "2026-12-10", kind: "나감", label: "임차료", amount: 8_000_000, cat: "고정 지출" },
         { id: "e5", date: "2026-12-15", kind: "나감", label: "카드 대금", amount: 12_000_000, cat: "카드 대금" },
         { id: "e6", date: "2026-12-11", kind: "나감", label: "지급 요청(장부에 없음)", amount: 3_300_000, cat: "지급 요청(장부에 없음)" },

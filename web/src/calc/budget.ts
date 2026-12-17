@@ -26,6 +26,9 @@ import { voucherKey } from "./keys";
 import { type Project, type ProjectResult, type ProjectResults } from "./projects";
 import { VAT_RATE, VAT_IN } from "./vat";
 import type { CashEvent } from "./cashflow";
+
+/** 남은 예산 예상 출금의 추정 종류(보고서 붙임 묶음 이름). 이 이름은 여기 한 곳에서만 정한다. */
+export const BUDGET_CAT = "프로젝트 남은 예산";
 import { addDays, addMonths, endOfMonth, monthOf, weekdayOf } from "./util";
 import type { CostPayLag, PayTiming } from "./paytiming";
 import { payFriday } from "./bizday";
@@ -201,7 +204,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     }
     const estText = est === null ? "" : `${estFrom} ${wonT(base!)} × ${costRate.basis}`;
     const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonT(est)}보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonT(p.budget)}보다 큼` : ""}`;
-    due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", label: `[${r.code}] ${p.name} 남은 예산`, cat: "프로젝트 남은 예산",
+    due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", project: { code: r.code, name: p.name }, label: `[${r.code}] ${p.name} 남은 예산`, cat: BUDGET_CAT,
       how: `예산 ${wonT(budget!)}(${budgetText}) − 장부 원가 ${wonT(r.wholeToday.cost)}${r.prepaid.amount ? ` − 원가로 대체 전 선급금 ${wonT(r.prepaid.amount)}` : ""} − 장부에 없는 지급 요청 ${wonT(requested)}(÷1.1) = 남은 예산 ${wonT(remain!)}. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonT(cash!)}${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} ${opts.lag ? `행사 뒤 ${opts.lag.months}달째 달 마지막 금요일(장부에서 프로젝트 원가가 나간 달의 중앙값, ${opts.lag.count}건)` : "익월 마지막 금요일(장부 습관 자료가 모자라 기본)"}(지났으면 남은 금요일들).` }));
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 알 수 없습니다."
       : budget === null ? "사전견적·실행가가 없어 남은 예산을 알 수 없습니다."
