@@ -216,13 +216,14 @@ export function closeYearMismatch(year, rows) {
 
 /**
  * 0.9.6: 인사 화면 네 개(원천세 신고서를 채울 만큼만). 화면 주소는 #/smarta/humanresource/번호.
- * fill "earners": 귀속년월 1~12월·소득자 전체를 고른 뒤 [조회](사업·기타소득조회). tab: 그 탭을 누르면 목록이 온다(원천세신고 「신고리스트」).
+ * fill "earners": 귀속년월 1~12월·소득자 전체를 고른 뒤 [조회](사업·기타소득조회). earnerKey: 그 조회 요청에서 고른 소득자가 실리는 칸
+ * (2026-12-17 실제 요청 기록 — 사업 cd_buemp, 기타 cd_etemps). 받는 쪽은 이 칸이 비면(0명) 그해를 받지 않는다. tab: 그 탭을 누르면 목록이 온다(원천세신고 「신고리스트」).
  * 소득자별근로소득원천징수부(사원을 한 줄씩 눌러야 함)는 받지 않는다: 근로 소득세는 장부 예수금에서 사업·기타 몫을 빼서 본다.
  */
 export const HR_SCREENS = {
   payroll: { code: "SWSA0105", source: "wehago_payroll", label: "위하고 급여 달별 합계" },
-  biz_income: { code: "SWBU0103", source: "wehago_biz_income", label: "위하고 사업소득 달별 합계", fill: "earners" },
-  other_income: { code: "SWET0107", source: "wehago_other_income", label: "위하고 기타소득 달별 합계", fill: "earners" },
+  biz_income: { code: "SWBU0103", source: "wehago_biz_income", label: "위하고 사업소득 달별 합계", fill: "earners", earnerKey: "cd_buemp" },
+  other_income: { code: "SWET0107", source: "wehago_other_income", label: "위하고 기타소득 달별 합계", fill: "earners", earnerKey: "cd_etemps" },
   wht_filings: { code: "SWTA0101", source: "wehago_wht_filings", label: "위하고 원천세 신고 목록", tab: "신고리스트" },
 };
 /** 인사 화면을 받을 해: 올해. 1~3월에는 작년도(1월 반기 신고·3월 결산이 작년 몫이라). */
