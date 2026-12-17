@@ -10,6 +10,7 @@ import { parseAmount } from "../calc/money";
 import { tradeKey } from "../calc/keys";
 import { lineId, monthOf } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
+import { isBankTransfer } from "../calc/transfers";
 
 export type Moves = Map<string, { label: string; amount: number; ids: string[] }>;
 
@@ -44,7 +45,8 @@ export function cashMovesIn(lines: JournalLine[], byVoucher: Map<string, Journal
       if (rest && others[0]) { const [k, lb] = keyOf(others[0]); add(rest, k!, lb!, lineId(l)); }
       continue;
     }
-    if (!others[0]) continue; // 계좌 간 이체
+    if (isBankTransfer(vls)) continue; // 통장 간 이체(규칙은 calc/transfers.ts 한 곳)
+    if (!others[0]) continue; // 상대 줄 없는 통장 줄 하나
     const [k, lb] = keyOf(others[0]);
     add(l.debit - l.credit, k!, lb!, lineId(l));
   }
