@@ -8,6 +8,7 @@ import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE,
 import { expectedCarry, isRough, planWindow, payGroups, projectRates, shownProjects, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
+import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
 
 /** 긴 요청 내용은 앞부분만(전문은 인트라넷 지급요청). */
 const cut = (t: string, k = 70) => (t.length > k ? `${t.slice(0, k)}…` : t);
@@ -87,7 +88,6 @@ function evList(m: ReportModel, r: string): string {
   return `<details class="mg-ev"><summary>근거 전표 ${ls.length}줄</summary><table class="grid mg-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${ls.map((l) => `<tr><td class="nowrap">${l.date ? md(l.date) : ""}</td><td>${esc(l.no)}</td><td>${esc(l.account)}</td><td>${esc(l.client)}</td><td>${esc(l.memo)}</td><td class="n">${w(l.amount)}</td></tr>`).join("")}</tbody></table></details>`;
 }
 const sumOf = (xs: { amount: Won }[]) => xs.reduce((a, x) => a + x.amount, 0);
-const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** 자금 줄 하나(4주·6개월 근거). */
 interface CashRow { date: string; kind: "들어옴" | "나감"; label: string; src: string; amount: Won }
@@ -253,7 +253,7 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
   for (const e of m.expectedAll ?? []) if (!isRough(e)) rows.push({ date: e.date, kind: e.kind, label: e.label, src: e.cat ?? "예상", amount: e.amount });
   // 6개월 전체를 처음부터 돌려야 뒤 달 잔액이 맞는다. 보일 달만 고른다.
   const all = m.sixMonths.map((f) => ({ from: `${f.month}-01`, to: monthLast(f.month) }));
-  const first = nextDay(m.asOf);
+  const first = isoAddDays(m.asOf, 1);
   if (all[0]) all[0].from = first;
   const r = runCash(m.fourWeeks.opening, rows, all);
   const want = new Set(ms.map((f) => f.month));
@@ -278,7 +278,6 @@ function monthsBasis(m: ReportModel, ms: MonthFlow[], title: string, idx: number
     remark(`출발: 오늘(${dot(m.asOf)}) 잔액 ${w(m.fourWeeks.opening)}원. 자금계획 줄 + 자금계획에 없는 대출 만기·세금.` +
       (gap.length ? `<br><span class="warn">대표 보고 달별 합과 다른 달: ${gap.map((s) => month(s.to.slice(0, 7), y)).join(", ")}.</span>` : "")));
 }
-const monthLast = (mo: string) => new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5, 7), 0)).toISOString().slice(0, 10);
 
 /** 회사 손익 근거: 매출 거래처 합 − 비용 계정과목 합 = 이익. */
 function profitBasis(m: ReportModel, idx: number, withMonth: boolean): string {

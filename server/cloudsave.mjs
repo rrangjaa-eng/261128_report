@@ -6,6 +6,7 @@
 // 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { seoulIso, seoulStamp } from "./seoul.mjs";
 
 export const LATEST = "latest.json.gz";
 export const MAX_BYTES = 30 * 1024 * 1024;   // 압축 본문 한도
@@ -155,13 +156,13 @@ export function readBody(gz) {
 
 /** 시각 → history 파일 이름(서울 시각, 2026-11-30T16-35-01). */
 export function historyName(now) {
-  const s = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace(/:/g, "-");
+  const s = seoulStamp(now).slice(0, 19).replace(/:/g, "-");
   return `history/${s}.json.gz`;
 }
 
 /** 본인이 정한 값만 바뀐 날의 기록 이름(서울 날짜, 하루 하나를 덮어씀). */
 export function editsName(now) {
-  return `history/${new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)}-edits.json.gz`;
+  return `history/${seoulIso(now)}-edits.json.gz`;
 }
 
 // onSaved(name, backup): 새로 저장한 뒤 부른다(이미 읽은 백업을 넘겨 다시 받거나 풀지 않게, 자금계획 기록용).

@@ -1,6 +1,7 @@
 // 오늘 할 일(사이트 틀 2, 사용자 승인 시안 2026-12-01): 본인 확인표·업무일지·결산·세금에 흩어진 할 일을 한 표로.
 // 묶음: 오늘(기한 지남·오늘·주의) → 이번 주(이번 주 기한·확인) → 나중. 줄마다 그 일을 하는 단추.
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
+import { isoAddDays, weekdayOf } from "./calc/util";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
@@ -56,14 +57,13 @@ export function firstTab(items: TodayItem[], today: string): string {
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const mdw = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${WD[new Date(s + "T00:00:00Z").getUTCDay()]})`;
 
 export type TodayGroup = "오늘" | "이번 주" | "나중";
 /** 묶음: 기한이 있으면 기한으로, 없으면 급한 정도로. */
 export function groupOf(x: Pick<TodayItem, "due" | "level">, today: string): TodayGroup {
-  const dow = new Date(today + "T00:00:00Z").getUTCDay() || 7, weekEnd = addDays(today, 7 - dow);   // 이번 주 일요일까지
+  const dow = weekdayOf(today) || 7, weekEnd = isoAddDays(today, 7 - dow);   // 이번 주 일요일까지
   if (x.due) return x.due <= today ? "오늘" : x.due <= weekEnd ? "이번 주" : "나중";
   return x.level === "주의" ? "오늘" : x.level === "확인" ? "이번 주" : "나중";
 }

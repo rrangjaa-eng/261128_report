@@ -19,4 +19,14 @@ describe("직접 넣은 예정 출금", () => {
     expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ id: "manual:b", date: "20261205", direction: "out", amount: 7, source: "manual", cat: "직접 넣은 예정 출금" });
   });
+  it("통장 간 이체는 보낸·받는 통장을 함께 읽고(다르고 둘 다 있을 때만), 예상 출금에는 넣지 않는다", () => {
+    const xs = readManualOut([
+      { id: "t", date: "20261218", label: "통장 간 이체", amount: 9, from: { key: "1", name: "가은행" }, to: { key: "2", name: "나은행" } },
+      { id: "u", date: "20261218", label: "같은 통장", amount: 9, from: { key: "1", name: "가은행" }, to: { key: "1", name: "가은행" } },
+    ]);
+    expect(xs[0]).toMatchObject({ id: "t", from: { key: "1", name: "가은행" }, to: { key: "2", name: "나은행" } });
+    expect(xs[1]!.from).toBeUndefined();   // 같은 통장이면 이체로 보지 않음(일반 출금)
+    expect(manualOutEvents([xs[0]!], "20261217")).toEqual([]);
+    expect(manualOutEvents([xs[1]!], "20261217")).toHaveLength(1);
+  });
 });

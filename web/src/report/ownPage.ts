@@ -11,7 +11,8 @@ import { esc, won } from "./format";
 import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
 import type { PayoutCheckStore } from "../payouts/checks";
-import { MANUAL_OUT_KEY, readManualOut, type ManualOut } from "../calc/manualout";
+import { isTransfer, MANUAL_OUT_KEY, readManualOut, TRANSFER_LABEL, type ManualOut } from "../calc/manualout";
+import type { ReportModel } from "./model";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, LOAN_STATE_LABEL, readLoanDue, readLoanState, type LoanDue, type LoanStates } from "../calc/loans";
 import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from "./whatif";
 import type { HintAccount } from "../calc/tradehints";
@@ -22,6 +23,7 @@ import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
 import { evidenceHtml } from "./evidenceView";
+import { toIso } from "../calc/util";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -76,11 +78,21 @@ function syncPicks(box: ParentNode) {
   const all = box.querySelectorAll("input.seen-pick").length, pa = box.querySelector<HTMLInputElement>("input.seen-pick-all");
   if (pa) { pa.checked = !!all && n === all; pa.indeterminate = n > 0 && n < all; }
 }
-/** 직접 넣은 예정 출금 표와 넣는 줄. asOf = YYYY-MM-DD(장부 기준일): 그날까지는 전망에서 빠진다. */
-function manualOutForm(xs: ManualOut[], asOf: string): string {
-  const d = (x: string) => `${x.slice(0, 4)}-${x.slice(4, 6)}-${x.slice(6, 8)}`, cut = asOf.replace(/-/g, "");
-  const rows = xs.map((x) => `<tr${x.date <= cut ? ' class="is-past"' : ""}><td>${d(x.date)}${x.date <= cut ? `<span class="sub">지남 · 전망에서 빠짐</span>` : ""}</td><td>${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td><button type="submit" class="link-btn" name="del" value="${esc(x.id)}" formnovalidate>삭제</button></td></tr>`).join("");
-  return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용"></td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">반영한 금액·날짜 그대로 예상 출금에 들어갑니다. 장부에 들어오면 지워 주세요.</span></form>`;
+/** 직접 넣은 예정 출금 표와 넣는 줄. asOf = YYYY-MM-DD(장부 기준일): 그날까지는 전망에서 빠진다.
+ *  통장 칸에서 보낸 → 받는 통장을 고르면 통장 간 이체: 예상 출금에 안 넣고 금요일 출금 표에 줄로만(사용자 2026-12-17). 상태는 장부와 맞춘 결과(model.plannedTransfers). */
+function manualOutForm(xs: ManualOut[], asOf: string, banks: ReportModel["banks"], planned: ReportModel["plannedTransfers"]): string {
+  const d = (x: string) => toIso(x), cut = asOf.replace(/-/g, "");
+  const stOf = new Map(planned.map((p) => [p.id, p.state]));
+  const sub = (x: ManualOut) => {
+    if (!isTransfer(x)) return x.date <= cut ? `<span class="sub">지남 · 전망에서 빠짐</span>` : "";
+    const s = stOf.get(x.id);
+    return s === "done" ? `<span class="sub">장부에 들어옴</span>` : s === "past" ? `<span class="sub">예정일 지남</span>` : "";
+  };
+  const what = (x: ManualOut) => (isTransfer(x) ? `${esc(x.from.name)} → ${esc(x.to.name)}<span class="sub">${esc(x.label)} · 출금 합계에 안 넣음</span>` : esc(x.label));
+  const rows = xs.map((x) => `<tr${x.date <= cut ? ' class="is-past"' : ""}><td>${d(x.date)}${sub(x)}</td><td>${what(x)}</td><td class="n">${won(x.amount)}</td><td><button type="submit" class="link-btn" name="del" value="${esc(x.id)}" formnovalidate>삭제</button></td></tr>`).join("");
+  const pairs = banks.flatMap((f, i) => banks.map((t, j) => (i === j ? "" : `<option value="${i}:${j}">${esc(f.name)} → ${esc(t.name)}</option>`))).join("");
+  const pick = banks.length > 1 ? ` <select name="bank" aria-label="통장 간 이체"><option value="">일반 출금</option>${pairs}</select>` : "";
+  return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용">${pick}</td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">반영한 금액·날짜 그대로 예상 출금에 들어갑니다. 장부에 들어오면 지워 주세요. 통장 간 이체는 금요일 출금 표에 줄로만 보이고, 장부에 같은 이체가 들어오면 빠집니다.</span></form>`;
 }
 export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null, outlook: () => import("../calc/outlook").ReportOutlook | null = () => null) {
   let data: OwnData | null = null;
@@ -128,7 +140,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         `<tr><td>${esc(x.name)}<span class="sub">${esc(x.kind ? `${x.kind} 상환` : x.pay ? "분할 상환" : "")}</span></td><td class="n">${won(x.balance)}</td><td><input type="date" name="due:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기일" value="${x.dueFrom === "입력" && x.due ? x.due : ""}"> <select name="st:${esc(x.key ?? "")}" aria-label="${esc(x.name)} 만기 상태">${(["완료", "예정", "상환"] as const).map((k) => `<option value="${k}"${(x.dueState ?? "완료") === k ? " selected" : ""}>${k === "상환" ? "만기 상환 예정" : LOAN_STATE_LABEL[k]}</option>`).join("")}</select><span class="sub">${
           x.dueFrom === "입력" ? (x.dueState === "예정" ? "연장 예정(미확정): 넣은 날짜를 예상 만기일로 전망" : x.dueState === "상환" ? "상환 예정: 넣은 날짜에 잔액을 출금 예정으로 전망" : "직접 입력한 만기일(연장 완료)") : x.expired ? `위하고 ${x.due} 지남 · ${x.interestAfterDue ? "이자 납부 중, 만기 확인 필요" : "만기 확인 필요"}` : x.due ? `위하고 차입금현황 ${x.due}` : "만기일 미확인"}${x.pay ? ` · 매월 ${x.pay.day}일 원금 ${won(x.pay.amount)}원 상환으로 봄` : ""}</span></td></tr>`).join("")}</tbody></table><button type="submit" class="tool-btn">만기일 저장</button><span class="sub">날짜를 비워 두면 위하고 차입금현황의 만기일을 사용합니다. 연장 예정은 예상하는 새 만기일을, 만기 상환 예정은 상환일을 넣으세요. 잔액·상환·이자는 분개장(차입금 계정)으로 계산합니다.</span></form>`);
     // 장부·인트라넷에 없는 예정 출금(사용자 결정 2026-12-04): 날짜·내용·금액을 직접 넣는다. 넣은 그대로 예상 출금, 날짜가 지나면 전망에서 빠진다.
-    (el.querySelector("#own-loans") ?? el.querySelector("#own-set"))?.insertAdjacentHTML("afterend", manualOutForm(manualOut, data.model.asOf));
+    (el.querySelector("#own-loans") ?? el.querySelector("#own-set"))?.insertAdjacentHTML("afterend", manualOutForm(manualOut, data.model.asOf, data.model.banks, data.model.plannedTransfers));
     el.querySelector('.opart[data-opart="cash"] section')?.insertAdjacentHTML("beforeend", whatIfBlock(data.model, st, whatIf, wiOpen));
     ft.applyAll();
     // 긴 칸은 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
@@ -455,9 +467,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const by = (e as SubmitEvent).submitter as HTMLButtonElement | null;
       if (by?.name === "del") manualOut = manualOut.filter((x) => x.id !== by.value);
       else {
-        const fd = new FormData(f), date = String(fd.get("date") ?? "").replace(/-/g, ""), label = String(fd.get("label") ?? "").trim(), amount = Number(String(fd.get("amount") ?? "").replace(/[^\d]/g, ""));
+        const fd = new FormData(f), date = String(fd.get("date") ?? "").replace(/-/g, ""), amount = Number(String(fd.get("amount") ?? "").replace(/[^\d]/g, ""));
+        // 통장 간 이체: 고른 보낸·받는 통장(장부 통장 목록 순번). 내용을 비우면 「통장 간 이체」.
+        const [fi, ti] = String(fd.get("bank") ?? "").split(":").map(Number), bs = data?.model.banks ?? [];
+        const from = fi !== undefined ? bs[fi] : undefined, to = ti !== undefined ? bs[ti] : undefined;
+        const label = String(fd.get("label") ?? "").trim() || (from && to ? TRANSFER_LABEL : "");
         if (!/^\d{8}$/.test(date) || !label || !(amount > 0)) { f.querySelector<HTMLElement>(".own-manual-msg")?.replaceChildren("날짜·내용·금액을 모두 입력해 주세요."); return; }
-        manualOut = readManualOut([...manualOut, { id: `m${Date.now().toString(36)}`, date, label, amount }]);
+        manualOut = readManualOut([...manualOut, { id: `m${Date.now().toString(36)}`, date, label, amount, ...(from && to ? { from, to } : {}) }]);
       }
       await settings.set(MANUAL_OUT_KEY, manualOut, "직접 넣은 출금을 저장하지 못했습니다");
       rebuild(true);

@@ -1,21 +1,19 @@
 // 기간 집계. 보고서는 늘 원본 일지·사안에서 그 기간만 다시 센다(주간을 이어 붙이거나 월간을 합치지 않음).
 // 성과 사례 = "성과 단위"(사안, 또는 사안 없이 결과까지 적은 개선·이슈 일지 1건. 정기 업무는 결과를 적어도 운영 실적)의 결과 확인일이 기간 안에 있는 것. 한 단위는 확인일이 든 기간에서 한 번만.
-import { seoulIso } from "../calc/util";
+import { seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd } from "../calc/util";
 import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
 import { AREAS, EVENT_AREA, evDismissed, entryKind, forReport, nextsOf } from "./model";
 
 // ───────── 기간 ─────────
-const toDate = (s: string) => new Date(s + "T00:00:00Z");
-const fromDate = (d: Date) => d.toISOString().slice(0, 10);
-export const addDays = (s: string, n: number) => { const d = toDate(s); d.setUTCDate(d.getUTCDate() + n); return fromDate(d); };
+export const addDays = isoAddDays;
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
-export const weekday = (s: string) => WD[toDate(s).getUTCDay()]!;
+export const weekday = (s: string) => WD[weekdayOf(s)]!;
 
 /** 그 날짜가 든 기간(주 = 월~일). */
 export function periodOf(kind: ReportKind, date: string): { start: string; end: string } {
-  if (kind === "week") { const dow = (toDate(date).getUTCDay() + 6) % 7; const start = addDays(date, -dow); return { start, end: addDays(start, 6) }; }
-  if (kind === "month") { const start = date.slice(0, 8) + "01"; const n = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).getUTCDate(); return { start, end: date.slice(0, 8) + String(n).padStart(2, "0") }; }
+  if (kind === "week") { const start = toIso(mondayOf(date)); return { start, end: addDays(start, 6) }; }
+  if (kind === "month") return { start: date.slice(0, 8) + "01", end: isoMonthEnd(date.slice(0, 7)) };
   return { start: date.slice(0, 4) + "-01-01", end: date.slice(0, 4) + "-12-31" };
 }
 /** 바로 앞 기간. */

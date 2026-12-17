@@ -3,11 +3,12 @@ import type { ClosingModel } from "./build";
 import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, SURPLUS_CHOICES, SURPLUS_WORDS, articleTodos, closingSteps } from "./articles";
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
+import { seoulWhen, toIso } from "../calc/util";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
-const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d); };
-const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const when = (iso: string) => seoulWhen(iso) ?? "";
+const day = toIso;
 const TAG: Record<SignalLevel, [string, string]> = { warn: ["주의", "is-check"], info: ["살펴봄", "is-in"], ok: ["양호", "is-in"], hold: ["보류", "is-check"] };
 const tag = (t: string, cls = "is-in") => `<span class="tag ${cls}">${esc(t)}</span>`;
 

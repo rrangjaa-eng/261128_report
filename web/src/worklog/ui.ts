@@ -1,6 +1,6 @@
 // 「업무일지」 메뉴: 기록 · 할 일 · 사안 · 업무 보고. 맨 위에 요약 숫자(서로 더하지 않음).
 // 흐름(사용자 요청): 짧게 기록 → 같은 사안에 이어서 기록 → 기간 고르면 초안 → 고치기 → 확정(사본으로만 다시 고침).
-import { seoulDayOf } from "../calc/util";
+import { seoulDayOf, seoulIso } from "../calc/util";
 import { esc } from "../report/format";
 import type { Backend } from "../localstore";
 import {
@@ -36,7 +36,7 @@ const sideOf = (p: Part): Part => (p === "case" ? "todo" : p);
 const isoNow = () => new Date().toISOString();
 /** 적은 시각(한국 시간 HH:MM). 오늘 적은 것 칸의 「때」. */
 const hm = (iso?: string) => { if (!iso) return ""; const d = new Date(iso); return isNaN(+d) ? "" : new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(d); };
-const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+const todayIso = () => seoulIso(Date.now());
 
 export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; homeAlert(): string;
   /** 어느 화면에서든 일지 적기(서랍). 업무일지 기록 화면이면 그 칸으로 간다. */

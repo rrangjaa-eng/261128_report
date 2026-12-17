@@ -1,6 +1,6 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
 import { NO_TRADE } from "./calc/keys";
-import { seoulYmd } from "./calc/util";
+import { seoulYmd, isoAddDays, seoulIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
@@ -120,7 +120,7 @@ function drawToday() {
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
   if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
-  const d30 = new Date(Date.parse(t + "T00:00:00Z") + 30 * 864e5).toISOString().slice(0, 10);
+  const d30 = isoAddDays(t, 30);
   for (const x of closing.taxes()?.due ?? []) {
     const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
     if (x.state === "냄" || d > d30) continue;
@@ -441,7 +441,7 @@ const recalc = makeRecalc([
       const pr = inp.paymentRows?.length ? payReviewsFrom(inp.paymentRows, pat) : null;
       setPayReviews(pr);
       // 승인 확인일 남기기(사용자 2026-12-01): 수집한 날(서울)에 처음 수락완료로 본 번호.
-      if (pr && pat) { const seen = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(pat)); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
+      if (pr && pat) { const seen = seoulIso(pat); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
     } catch (e) { setLedger(null); setPayReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
     worklog.setData(factsFrom(all, fixes));
   } },

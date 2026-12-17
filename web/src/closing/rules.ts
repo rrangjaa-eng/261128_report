@@ -2,6 +2,7 @@
 // 상태: '자료확인' = 공개 자료로 확인한 값(세무사 확인 전), '확인 필요' = 그해 값이 없거나 개정 여부를 못 정함.
 // 그해 값이 없으면 가장 가까운 앞 해 값을 쓰되 '확인 필요'로 바꾼다. 조문이 바뀌었는지는 lawcheck.ts 로 본다.
 import type { ArticleRef } from "./lawcheck";
+import { toIso } from "../calc/util";
 
 export type RuleStatus = "세무사 확인" | "자료확인" | "확인 필요";
 export interface Rule<T = unknown> { value: T; status: RuleStatus; ref: ArticleRef; note: string }
@@ -105,7 +106,7 @@ export function baseRule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   return { value: value as T, status, ref: d.ref, note: why };
 }
 
-const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d);
+const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d);
 
 /** 계산에 쓰는 값: 화면에서 확인한 값이 있으면 그것, 없으면 코드 값.
  *  확인한 값은 그 뒤에 조문 글이 바뀌었을 때만 「확인 필요」로 돌아간다. 글은 그대로인데 대조 방식이 늘어 새로 「안 보임」이 나와도 확인은 유지. */

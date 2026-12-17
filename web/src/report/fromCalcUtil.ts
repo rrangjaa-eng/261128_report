@@ -5,11 +5,11 @@ import type { JournalLine, RawRow } from "../calc/journal";
 import type { PlanItem, CashEvent } from "../calc/cashflow";
 import { planFromParts } from "../calc/parts";
 import { inGroup } from "../calc/accounts";
-import { addMonths, endOfMonth, monthOf } from "../calc/util";
+import { addMonths, endOfMonth, monthOf, toIso } from "../calc/util";
 
 export const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** YYYYMMDD → YYYY-MM-DD */
-export const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+export const iso = toIso;
 /** YYYYMM → YYYY-MM */
 export const isoM = (m: string) => `${m.slice(0, 4)}-${m.slice(4, 6)}`;
 /** 화면 id 로 쓸 수 있게(#r-<ref>) */

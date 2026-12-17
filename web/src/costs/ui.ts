@@ -10,6 +10,7 @@ import { withoutClosingTransfer } from "../calc/statement";
 import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
 import { nowBookDate } from "../report/fromCalcUtil";
+import { toIso } from "../calc/util";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const won = (n: number) => (n || 0).toLocaleString("ko-KR");
@@ -97,7 +98,7 @@ function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: str
 }
 
 function prevYm(ym: string) { const y = +ym.slice(0, 4), m = +ym.slice(4); return m === 1 ? `${y - 1}12` : `${y}${String(m - 1).padStart(2, "0")}`; }
-function ymd(d: string) { return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`; }
+function ymd(d: string) { return toIso(d); }
 
 /** 기본 기간: 그 해 1월 ~ 지난달(지난 해면 12월). 1월이면 1월만. */
 export function defaultPeriod(year: string, today: string): { from: number; to: number } {
