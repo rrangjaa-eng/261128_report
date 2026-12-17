@@ -3,7 +3,7 @@
 //  - 작년 손익: 작년 분개장에서 결산 대체 전표(손익을 잉여금으로 넘기는 전표 등 자본 계정 줄이 낀 전표)를 통째로 빼고 손익 계정을 더한다.
 //    그 전표를 넣으면 손익 계정이 0으로 지워져 매출·비용이 사라진다. 전표는 날짜 + 전표번호(코드)로만 가른다.
 import type { JournalLine, RawRow } from "./journal";
-import { groupOf, kindOf, plSection } from "./accounts";
+import { groupOf, isCode, kindOf, plSection } from "./accounts";
 import { groupOf as sectionOf, debitNormal, type Group } from "../closing/classify";
 import { readPair } from "./money";
 
@@ -69,7 +69,7 @@ export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
   const has400 = new Set<string>(), hasEq = new Set<string>(), hasPL = new Set<string>(), hasOther = new Set<string>();
   for (const l of lines) {
     const k = key(l);
-    if (l.account.startsWith("400")) has400.add(k);
+    if (isCode(l.account, "plSummary")) has400.add(k);
     else if (kindOf(l.account) === "자본") hasEq.add(k);
     else if (plSection(l.account)) hasPL.add(k);
     else hasOther.add(k);

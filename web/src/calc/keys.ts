@@ -10,6 +10,7 @@
 //   인트라넷 pro_num(링크 속 고유번호, 확장 0.4.2).
 // - 팀: 분개장 nm_dept 앞 [부서 코드](journal.ts deptOf).
 // - 계정: cd_acctit(accounts.ts).
+import { TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, normDate, projectCode } from "./journal";
 import { parseAmount, parseLooseAmount } from "./money";
@@ -70,8 +71,8 @@ export interface PlanKeyRow { id: string; direction: "in" | "out"; amount: numbe
 
 // 원전표가 되는 분개장 줄: 입금 = 받을 돈이 생긴 줄(외상매출금·받을어음·미수금 차변),
 // 지급 = 줄 돈이 생긴 줄(외상매입금·지급어음·미지급금·예수금·부가세예수금·미지급세금·미지급비용 대변).
-export const ORIGIN_ACCOUNTS = { in: ["108", "110", "120"], out: ["251", "252", "253", "254", "255", "261", "262"] } as const;
-const isOriginAccount = (l: JournalLine, dir: "in" | "out") => ORIGIN_ACCOUNTS[dir].includes(l.account.slice(0, 3) as never);
+export const ORIGIN_ACCOUNTS: Record<"in" | "out", readonly CodeSet[]> = { in: TRADE_RECEIVABLE, out: ["payable", "notesPayable", "accrued", "withholding", "vatPayable", "taxPayable", "accruedExpense"] };
+export const isOriginAccount = (l: JournalLine, dir: "in" | "out") => inAny(l.account, ORIGIN_ACCOUNTS[dir]);
 
 export type PlanLinkStatus = "하나" | "여럿" | "금액 다름" | "장부에 없음" | "원전표 없음";
 export interface PlanLink {
@@ -95,13 +96,13 @@ export interface PlanLink {
  */
 export function planTaxKind(link: PlanLink, journal?: JournalLine[]): "vat" | "wht" | null {
   if (link.status !== "하나" && link.status !== "여럿") return null;
-  if (link.account === "255") return "vat";
-  if (link.account === "254") return "wht";
-  if ((link.account === "261" || link.account === "253") && journal) {
+  if (isCode(link.account ?? "", "vatPayable")) return "vat";
+  if (isCode(link.account ?? "", "withholding")) return "wht";
+  if (inAny(link.account ?? "", ["taxPayable", "accrued"]) && journal) {
     const vs = new Set(link.vouchers);
     const same = journal.filter((l) => vs.has(voucherKey(l)) && l.debit > 0);
-    if (same.some((l) => l.account.startsWith("255"))) return "vat";
-    if (same.some((l) => l.account.startsWith("254"))) return "wht";
+    if (same.some((l) => isCode(l.account, "vatPayable"))) return "vat";
+    if (same.some((l) => isCode(l.account, "withholding"))) return "wht";
   }
   return null;
 }
@@ -197,7 +198,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const lineId = (l: JournalLine) => `${l.date} 전표 ${l.voucher} 계정 ${l.account} ${won(l.debit - l.credit)}원`;
 
   // 1. 분개장 안: 거래처가 있어야 하는 계정 줄에 거래처코드가 있나.
-  const needTrade = x.journal.filter((l) => ["108", "110", "120", "251", "252", "253", "259", "260", "293"].includes(l.account.slice(0, 3)));
+  const needTrade = x.journal.filter((l) => inAny(l.account, [...TRADE_RECEIVABLE, "payable", "notesPayable", "accrued", "advanceReceived", "shortLoan", "longLoan"]));
   const noTrade = needTrade.filter((l) => !tradeKey(l.tradeCode));
   const nt = split(noTrade);
   out.push({ id: "journal-trade", title: "분개장 채권·채무·차입금 행 → 거래처코드", key: "cd_trade", label: "장부 채권·채무·차입금 줄 → 거래처 코드", what: "거래처 코드가 붙은 줄",
@@ -206,7 +207,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
     misses: (nt.left.length ? nt.left : noTrade).slice(0, MISS_MAX).map(lineId) });
 
   // 2. 분개장 매출·원가 줄 → 프로젝트 [코드].
-  const pl = x.journal.filter((l) => { const n = Number(l.account.slice(0, 3)); return n >= 401 && n <= 799; });
+  const pl = x.journal.filter((l) => { const sec = plSection(l.account); return sec === "매출" || sec === "원가"; });
   const noProj = pl.filter((l) => !l.projectCode);
   const np = split(noProj);
   out.push({ id: "journal-project", title: "분개장 매출·원가 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", label: "장부 매출·원가 줄 → 프로젝트 코드", what: "프로젝트 코드가 붙은 줄",
@@ -215,7 +216,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
     misses: (np.left.length ? np.left : noProj).slice(0, MISS_MAX).map(lineId), lines: np.left });
 
   // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).
-  const rev = pl.filter((l) => Number(l.account.slice(0, 3)) <= 450);
+  const rev = pl.filter((l) => plSection(l.account) === "매출");
   const revNo = rev.filter((l) => !l.projectCode);
   out.push({ id: "journal-revenue-project", title: "분개장 매출 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", label: "장부 매출 줄 → 프로젝트 코드", what: "프로젝트 코드가 붙은 매출 줄",
     why: revNo.length ? "코드가 없는 매출은 팀별 매출에서 「부서 미지정」으로 빠집니다." : "", ok: rev.length - revNo.length, of: rev.length,
@@ -246,7 +247,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
 
   // 5. 차입금현황 → 분개장 차입금(260·293) 거래처. 올해 장부에 없으면(올해 빌리거나 갚은 적 없음) 작년 장부의 차입금 줄, 그래도 없으면
   //    올해 초기이월의 거래처별 차입금 줄에서 찾는다(두 해 넘게 움직임이 없는 차입금, 연도 넘어갈 때 점검).
-  const isLoanAcct = (a: unknown) => ["260", "293"].includes(str(a).slice(0, 3));
+  const isLoanAcct = (a: unknown) => inAny(str(a), ["shortLoan", "longLoan"]);
   const loanTrades = new Set(x.journal.filter((l) => isLoanAcct(l.account)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   const prevLoanTrades = new Set([
     ...(x.prevJournalRows ?? []).filter((r) => isLoanAcct(r.cd_acctit)).map((r) => tradeKey(r.cd_trade)),

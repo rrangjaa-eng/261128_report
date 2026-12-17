@@ -24,13 +24,14 @@ import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { teamProfit } from "../calc/teamprofit";
-import { inGroup, isRevenue, plSection } from "../calc/accounts";
+import { AP_LINES, inAny, inGroup, isRevenue, plSection } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { openingByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { manualOutEvents, type ManualOut } from "../calc/manualout";
+import { bankTransfers, transferRoutes } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
 import { monthlyPL } from "../calc/profit";
 import { isCeoRejected, isPaidApproval, parseProjects, payStage, projectResults, type PayStage } from "../calc/projects";
@@ -439,6 +440,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   };
   const lm = cashMoves(`${lastMonthM}01`, endOfMonth(lastMonthM));
   const inItems = top(lm.ins, "in"), outItems = top(lm.outs, "out");
+  // 통장 간 이체(지난 7일, 장부일까지): 입·출금 합계에는 없고 대표 주간 보고 요약에 한 줄로(사용자 2026-12-17). 근거 = 보낸 쪽 통장 줄.
+  const trFrom = addDays(asOf, -6);
+  const bankTr: ReportModel["bankTransfers"] = { from: iso(trFrom), to: iso(asOf), routes: transferRoutes(bankTransfers(lines, trFrom, asOf)).map((r, i) => {
+    const id = `tr-${i}`; evSigned(id, r.ids, -1); return { id, from: r.from, to: r.to, count: r.count, amount: r.amount }; }) };
 
   // ── 이익 ──
   const months: string[] = [];
@@ -919,7 +924,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       const u = unpaid.items.find((x) => tradeKey(x.tradeCode) === k);
       if (!u) return null;
       const mine = (l: JournalLine) => tradeKey(l.tradeCode) === k;
-      const cur = lines.filter((l) => mine(l) && l.date <= asOf && /^25[123]/.test(l.account));
+      const cur = lines.filter((l) => mine(l) && l.date <= asOf && inAny(l.account, AP_LINES));
       const settledOut = new Set(lateOut.paid);
       const pl = plan.items.map((p, i) => ({ p, link: planLinks[i]! })).filter(({ p }) => p.direction === "out" && !settledOut.has(p.id) && tradeKey(p.tradeCode) === k);
       const ev = payableEvidence({ lines: cur, prevLines: prev.lines ? prev.lines.filter(mine) : null, opening: u.balance - cur.reduce((s, l) => s + l.credit - l.debit, 0),
@@ -938,7 +943,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       };
     }
     if (head === "slow") {
-      const ls = lines.filter((l) => tradeKey(l.tradeCode) === k && /^(108|110)/.test(l.account)).sort(byDate);
+      const ls = lines.filter((l) => tradeKey(l.tradeCode) === k && inAny(l.account, ["receivable", "notesReceivable"])).sort(byDate);
       const h = coll.habits.find((x) => tradeKey(x.tradeCode) === k);
       const facts: [string, string][] = h ? [["거래처", `${h.tradeName} (${k})`], ["다 받은 건수", `${h.count}건`], ["평균 걸린 날", `${Math.round(h.avgDays)}일`], ["가장 늦은 날", `${h.maxDays}일`]] : [["거래처코드", k]];
       return { from: "장부(위하고 분개장)의 이 거래처 매출·채권 줄", to: "확인함(장부는 그대로)", facts, table: tableOf(ls) };
@@ -1029,6 +1034,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
     runway: past ? null : runwayOf(inp, today),
     payouts,
+    bankTransfers: bankTr,
     fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, ...(cashAt ? { cashAt } : {}) },
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },

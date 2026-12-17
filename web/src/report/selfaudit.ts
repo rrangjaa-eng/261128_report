@@ -9,6 +9,7 @@ import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
 import { renderClosing } from "../closing/view";
 import { groupOf } from "../closing/classify";
+import { isCode } from "../calc/accounts";
 import { statementRows } from "../calc/statement";
 import { normalizeJournal } from "../calc/journal";
 import { renderOwn } from "./views";
@@ -71,12 +72,12 @@ const closing = closingM;
 const tb = rows("wehago_trial_balance").filter((r) => /^\d{5}$/.test(String(r.cd_acctit)));
 const tbBal = new Map(tb.map((r) => [String(r.cd_acctit), n(r.llp) - n(r.rrp)]));
 const tbSum = (f: (c: string) => boolean) => S([...tbBal].filter(([c]) => f(c)).map(([, v]) => v));
-const cashTB = tbSum((c) => /^10[123]/.test(c));
+const cashTB = tbSum((c) => isCode(c, "cash"));
 const grp = (c: string) => groupOf(c);
 const revTB = -tbSum((c) => grp(c) === "매출");
 const cogsTB = tbSum((c) => grp(c) === "원가"), sgaTB = tbSum((c) => grp(c) === "판관비");
 const opening = rows("wehago_opening");
-const cashOpen = S(opening.filter((r) => /^10[123]/.test(String(r.cd_acctit))).map((r) => n(r.mn_amt)));
+const cashOpen = S(opening.filter((r) => isCode(String(r.cd_acctit), "cash")).map((r) => n(r.mn_amt)));
 
 // ════ 본인 · 자금 ════
 const A = "본인·자금 / 계좌 잔액";
@@ -138,7 +139,7 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   const u = uniq(m.overdue.map((r) => r.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "경과일 > 0, 받기로 한 날 < 오늘", m.overdue.every((r) => r.daysLate > 0 && r.dueDate < iso(T)));
   ok(t, "금액 0 이하 없음", m.overdue.every((r) => r.amount > 0));
-  const arTB = tbSum((c) => /^108/.test(c));
+  const arTB = tbSum((c) => isCode(c, "receivable"));
   ok(t, "연체 매출채권 합 ≤ 시산표 외상매출금", S(m.overdue.map((r) => r.amount)) <= arTB, `${fmt(S(m.overdue.map((r) => r.amount)))} ≤ ${fmt(arTB)}`);
   // 그 거래처가 받아 온 것보다 더 밀린 미수(notExpected)는 일부러 예상 입금에 넣지 않는다 → 이 규칙에서 뺀다.
   const inExp = m.overdue.filter((r) => !r.notExpected);
@@ -199,7 +200,7 @@ if (mm) {
   ok(t, "매월 비용 합 = 누계 비용(+감가상각)", eq(S(m.plMonths.map((x) => x.cost)), p.cost + p.depreciation) || eq(S(m.plMonths.map((x) => x.cost)), p.cost), `${fmt(S(m.plMonths.map((x) => x.cost)))} vs ${fmt(p.cost)}`);
   const pm = m.plMonths.find((x) => x.month === m.profit.month.label.replace(/월$/, "").padStart(2, "0").replace(/^/, `${Y}-`));
   ok("본인·손익 / 이익(당월)", "= 매월 표의 동월", !!pm && eq(pm.revenue, m.profit.month.revenue) && eq(pm.cost, m.profit.month.cost + m.profit.month.depreciation), "");
-  ok("본인·손익 / 이익(당월)", "감가상각비 0 아님(올해 장부에 있으면)", m.profit.depreciationYear > 0 || tbSum((c) => /^818|^518/.test(c)) === 0, `장부 감가상각비 ${fmt(tbSum((c) => /^818|^518/.test(c)))}`);
+  ok("본인·손익 / 이익(당월)", "감가상각비 0 아님(올해 장부에 있으면)", m.profit.depreciationYear > 0 || tbSum((c) => isCode(c, "depreciation")) === 0, `장부 감가상각비 ${fmt(tbSum((c) => isCode(c, "depreciation")))}`);
 }
 // ════ 위하고 결산 자료(시산표) 대조: 회사·달별·부서·팀·프로젝트·대표 보고 모두 원 단위 ════
 {

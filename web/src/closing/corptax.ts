@@ -1,11 +1,10 @@
 // 세무조정과 법인세 예상(어림). 장부로 셀 수 있는 것만 넣고, 사람이 판단할 것은 '확인 필요'로 보이기만 한다.
 // 모든 결과는 세무사 확인 전 어림값이다.
-import { LOAN_GROUPS } from "../calc/loans";
 import type { JournalLine } from "../calc/journal";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
-import { inGroup, isCode } from "../calc/accounts";
+import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
 import { corpTax, progressive, rule } from "./rules";
 import type { DepChoice, DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
@@ -124,7 +123,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
 
   // 4-2) 가지급금 관련 지급이자 — 차입금 이자 중 가지급금 비율만큼은 비용이 아님(법인세법 28조). 기준일 잔액 비율로 본 어림.
   //   차입금 = 단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293(가수금 257은 이자를 내는 빚이 아니라 뺌).
-  const debt = [...st.balances].filter(([c]) => LOAN_GROUPS.includes(c.slice(0, 3))).reduce((n, [, b]) => n + b.balance, 0);
+  const debt = [...st.balances].filter(([c]) => inAny(c, LOANS)).reduce((n, [, b]) => n + b.balance, 0);
   if (st.officerLoan > 0 && st.interest > 0 && debt > 0) {
     const yes = a.officerLoan === "예", no = a.officerLoan === "아니오";
     const share = Math.min(1, st.officerLoan / debt);

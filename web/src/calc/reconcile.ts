@@ -1,12 +1,13 @@
 // 점검 8: 자금계획 ↔ 지급 요청 ↔ 실제 출금(분개장 현금 줄) 대조. 보여만 주고 전망에 더하지 않는다.
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
 import { parseLooseAmount } from "./money";
-import { inGroup } from "./accounts";
+import { inGroup, isCode } from "./accounts";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import { evWon, type CheckResult } from "./checks";
 import { daysBetween, addDays } from "./util";
+import { isBankTransfer } from "./transfers";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planKey } from "./fixes";
 import { tradeKey, linkPlanToJournal, voucherKey } from "./keys";
@@ -100,7 +101,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
     for (const k of linkPlanToJournal(left, lines, prevLines)) {
       if (k.status !== "하나") continue;
       const ls = [...(prevLines ?? []), ...lines].filter((l) => voucherKey(l) === k.vouchers[0]);
-      origin.set(k.planId, { projects: new Set(ls.map((l) => l.projectCode).filter((x): x is string => !!x)), vat: ls.filter((l) => l.account.startsWith("135")).reduce((s, l) => s + l.debit, 0) });
+      origin.set(k.planId, { projects: new Set(ls.map((l) => l.projectCode).filter((x): x is string => !!x)), vat: ls.filter((l) => isCode(l.account, "vatReceivable")).reduce((s, l) => s + l.debit, 0) });
     }
     const want = new Map<string, Req[]>(), got = new Map<string, PlanItem[]>();
     for (const q of requestsNotInPlan) {
@@ -135,7 +136,8 @@ export function cashMoves(lines: JournalLine[], from: string, to: string): CashM
   const out: CashMove[] = [];
   for (const ls of byV.values()) {
     const trades = ls.filter((l) => !inGroup(l.account, "cash") && l.tradeCode).map((l) => tradeKey(l.tradeCode));
-    // 전표 안 현금·예금 줄은 합쳐 한 건으로(회사 계좌끼리 옮긴 돈은 합이 0 이라 빠짐).
+    if (isBankTransfer(ls)) continue; // 통장 간 이체(규칙은 calc/transfers.ts 한 곳)
+    // 전표 안 현금·예금 줄은 합쳐 한 건으로.
     const cash = ls.filter((l) => inGroup(l.account, "cash"));
     const net = cash.reduce((s, l) => s + l.debit - l.credit, 0);
     if (Math.abs(net) < 1e-6) continue;

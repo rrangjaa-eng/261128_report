@@ -1,7 +1,7 @@
 // 대표 주간·월간·연간, 팀장 월간 보고서. 한국 회사 결재 보고서 양식:
 // 결재란 · 제목 · 문서 정보(문서번호·작성일·수신·작성·보고 기간) · 보고 요약 · 1. 2. 3. 항목(가. 나. 다.) · 괘선 표 · 붙임(끝. 없음, 사용자 2026-12-01)
 // 연간 보고는 그달 월간 보고를 붙임으로 단다. 숫자·글자는 화면에서 누르면 #own/<ref>(본인 확인표)로 간다. 인쇄하면 보통 글자.
-import { LOAN_GROUPS } from "../calc/loans";
+import { LOANS, inAny } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { teamGross, teamGrossRate } from "./model";
 import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, topBottomProfit, withExpected, type Projection } from "./derive";
@@ -365,6 +365,14 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
 // ───────── 대표 주간 ─────────
 // 대표의 질문: ①금요일에 얼마 나가나(결재) ②4주 동안 돈이 모자라지 않나 ③못 받은 돈은 ④이번 달 매출은(달 목표는 대표 보고에 넣지 않음, 사용자 2026-12-01)
 
+/** 통장 간 이체 한 줄(지난 7일 장부 실제, calc/transfers.ts): 방향별 건수와 금액. 합계·잔액에는 영향 없음. */
+const transferRow = (m: ReportModel): QRow => {
+  const t = m.bankTransfers, rs = t.routes;
+  return { q: `통장 간 이체(${md(t.from)}~${md(t.to)})`,
+    a: rs.length ? `<b>${rs.map((r) => `${esc(r.from)} → ${esc(r.to)} ${r.count}건`).join(", ")}</b>` : "없음.",
+    amt: rs.length ? rs.map((r) => figE(r.id, r.amount)).join(" / ") : eok(0) };
+};
+
 export function renderCeoWeek(m: ReportModel, st: ViewState): string {
   const pj = projection(m, st);
   const pays = payoutsOf(m, st).filter((p) => p.checked);
@@ -377,6 +385,7 @@ export function renderCeoWeek(m: ReportModel, st: ViewState): string {
     gist: qTable([
       { q: `이번 금요일(${md(m.fourWeeks.payDate)}) 출금 예정`, a: `<b>결재해 주십시오.</b> ${pays.length}건.`, amt: figE("pay", pj.payTotal), strong: true, key: true },
       { q: `현재 잔액(${md(m.asOf)} 장부)`, a: "", amt: eok(m.fourWeeks.opening) },
+      transferRow(m),
       { q: "4주 안에 자금이 부족한가?", a: lowAnswer(m, { when: `날(${md(pj.low.date)})`, bal: pj.low.balance }), amt: figE("fw-low", pj.low.balance) },
       { q: "연체 매출채권", a: od.length ? `${od.length}건.${late30 ? ` ${late30}건은 30일 넘게 연체.` : ""}${vs("지난주", sum(od), lw?.overdue)}` : "없음.", amt: figE("ar", sum(od)) },
       { q: `${month(s.month)} 매출${mark(s.complete)}`, a: "", amt: figE("sales", s.sales) },
@@ -634,9 +643,8 @@ function arSummary(m: ReportModel) {
 }
 /** 차입금 표(위하고 차입금현황). 만기가 지났는데 잔액이 남은 것은 눈에 띄게. */
 /** 장부(시산표)의 차입금 잔액: 단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293. 결산표가 없으면 null. */
-const LOAN_ACCTS = LOAN_GROUPS;
 function ledgerLoans(m: ReportModel): number | null {
-  return m.statement ? m.statement.rows.filter((r) => LOAN_ACCTS.includes(r.code.slice(0, 3))).reduce((a, r) => a + r.amount, 0) : null;
+  return m.statement ? m.statement.rows.filter((r) => inAny(r.code.slice(0, 3), LOANS)).reduce((a, r) => a + r.amount, 0) : null;
 }
 /** 차입금 한 건의 잔액: 장부(그 거래처코드의 차입금 계정) 잔액. */
 const loanBal = (x: Loan) => x.ledger ?? x.balance;

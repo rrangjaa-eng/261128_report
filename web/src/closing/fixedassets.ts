@@ -1,12 +1,15 @@
 // 법인세 어림의 한 해 감가상각비. 고르는 순서: 직접 입력 > 위하고 고정자산관리대장 > 장부로 계산(정액) > 작년 장부.
 // 작년 장부(작년 분개장 감가상각비 차변 합)는 취득한 해의 몇 달 치일 수 있어 맨 뒤에만 쓴다(2026-12-01 사용자 지적: 승용차 3달 치를 한 해로 씀).
 import type { JournalLine, RawRow } from "../calc/journal";
-import { inGroup, isCode } from "../calc/accounts";
+import { ACCOUNT_CODES, inGroup, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import { normDate } from "../calc/journal";
 import { parseAmount } from "../calc/money";
 
-/** 장부로 계산할 수 있는 자산(정액법, 법인세법 시행규칙 별표5 기준내용연수 5년): 차량운반구 208·공구와기구 210·비품 212. */
-export const LIFE: Record<string, number> = { "208": 5, "210": 5, "212": 5 };
+/** 장부로 계산할 수 있는 자산(정액법, 법인세법 시행규칙 별표5 기준내용연수 5년): 차량운반구·공구와기구·비품. */
+export const LIFE: Partial<Record<CodeSet, number>> = { vehicle: 5, tools: 5, fixtures: 5 };
+const LIFE_SETS = Object.keys(LIFE) as CodeSet[];
+/** 계정 → 장부로 상각을 셀 자산 묶음. 아니면 undefined. */
+const lifeSet = (code: string): CodeSet | undefined => LIFE_SETS.find((s) => isCode(code, s));
 
 export interface AssetRow {
   name: string; account: string | null; acquired: string; cost: number;
@@ -40,7 +43,7 @@ export function ledgerAssets(rows: RawRow[], lines: JournalLine[]): AssetRow[] {
     const acquired = normDate(r.da_acquire) ?? "";
     const cost = num(r.mn_base) + num(r.mn_new);
     const own = str(r.cd_acctit);
-    const hit = own ? null : lines.find((l) => l.date === acquired && l.debit === cost && /^2[0-2]\d/.test(l.account) && !isCode(l.account, "accumDep"));
+    const hit = own ? null : lines.find((l) => l.date === acquired && l.debit === cost && isFixedAsset(l.account) && !isCode(l.account, "accumDep"));
     return { name: str(r.nm_fixast), account: own || hit?.account || null, acquired, cost, annual: num(r.mn_ctdepre1) };
   });
 }
@@ -57,7 +60,7 @@ export const monthsIn = (acquired: string, y: number) => {
  */
 export function journalAssets(all: JournalLine[], year: number): { assets: AssetRow[]; checks: string[] } {
   const checks: string[] = [];
-  const isAsset = (l: JournalLine) => LIFE[group(l.account)] !== undefined;
+  const isAsset = (l: JournalLine) => lifeSet(l.account) !== undefined;
   const buys = all.filter((l) => isAsset(l) && l.debit > 0 && l.date.slice(0, 4) <= String(year));
   const sells = all.filter((l) => isAsset(l) && l.credit > 0 && l.date.slice(0, 4) <= String(year));
   if (sells.length) checks.push(`자산 계정에 대변 행 ${sells.length}개(처분 등)가 있어 그만큼은 계산에 빼지 못했습니다.`);
@@ -71,7 +74,7 @@ export function journalAssets(all: JournalLine[], year: number): { assets: Asset
   }
   if (groups.length < buys.length) checks.push(`취득 ${buys.length}행을 같은 계정·31일 안끼리 묶어 자산 ${groups.length}개로 봤습니다(취득세·운송비 등 부대비용은 본체에 붙임).`);
   const assets = groups.map(({ head: l, cost }) => {
-    const life = LIFE[group(l.account)]!;
+    const life = LIFE[lifeSet(l.account)!]!;
     const per = (y: number) => Math.floor((cost / life) * monthsIn(l.date, y) / 12);
     const start = Number(l.date.slice(0, 4));
     let done = 0;
@@ -83,7 +86,6 @@ export function journalAssets(all: JournalLine[], year: number): { assets: Asset
   return { assets, checks };
 }
 
-const ACCUM_NAME: Record<string, string> = { "208": "차량운반구", "210": "공구와기구", "212": "비품" };
 
 /**
  * 작년 전에 산 자산(계정별 한 줄). 작년 분개장의 감가상각누계액(자산 계정 다음 번호) 대변 합 − 장부로 센 그 계정 작년 몫.
@@ -92,12 +94,13 @@ const ACCUM_NAME: Record<string, string> = { "208": "차량운반구", "210": "�
 export function olderAssets(prevLines: JournalLine[] | null, counted: AssetRow[]): AssetRow[] {
   if (!prevLines) return [];
   const out: AssetRow[] = [];
-  for (const g of Object.keys(LIFE)) {
-    const accum = String(Number(g) + 1);
+  for (const set of LIFE_SETS) {
+    // 감가상각누계액은 자산 계정 바로 다음 번호(더존: 208 → 209).
+    const g = ACCOUNT_CODES[set].prefixes[0], accum = String(Number(g) + 1);
     const booked = prevLines.filter((l) => group(l.account) === accum).reduce((n, l) => n + l.credit - l.debit, 0);
     const mine = counted.filter((a) => group(a.account) === g);
     const rest = booked - mine.reduce((n, a) => n + (a.prevAnnual ?? 0), 0);
-    if (rest > mine.length + 1) out.push({ name: `작년 전에 산 ${ACCUM_NAME[g]}`, account: g, acquired: "", cost: 0, annual: Math.round(rest), prevAnnual: Math.round(rest) });
+    if (rest > mine.length + 1) out.push({ name: `작년 전에 산 ${ACCOUNT_CODES[set].label}`, account: g, acquired: "", cost: 0, annual: Math.round(rest), prevAnnual: Math.round(rest) });
   }
   return out;
 }

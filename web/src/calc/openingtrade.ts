@@ -2,14 +2,14 @@
 // 작년 분개장(원장)에서 그 계정의 거래처별 순증감을 구해, 그 합이 초기이월 금액과 정확히 같을 때만 초기이월 줄을 거래처별 줄로 나눈다.
 // (작년이 첫 회계연도라 작년 초 잔액이 0 이면 같아진다. 다르면 작년 초 잔액을 모르는 것이라 나누지 않고 그대로 둔다 = 거래처 모름.)
 // 금액 합은 초기이월 그대로이고, 거래처코드가 없는 작년 줄이 있는 계정도 나누지 않는다. 이름으로 잇지 않는다.
-import { groupOf, naturalAmount, openingToBalance } from "./accounts";
+import { inAny, naturalAmount, openingToBalance, type CodeSet } from "./accounts";
 import { parseAmount } from "./money";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 거래처별로 나눠 볼 계정(앞 세 자리): 외상매출금·외상매입금·미지급금·예수금·미지급비용. */
-export const OPENING_BY_TRADE = ["108", "251", "253", "254", "262"];
+export const OPENING_BY_TRADE: readonly CodeSet[] = ["receivable", "payable", "accrued", "withholding", "accruedExpense"];
 
 /** 위하고 계정별 거래처 값(확장 0.9.7)에서 금액으로 볼 칸 후보. 실제 응답(2026-12-01)은 mn_tr. 응답 모양을 받은 뒤 확정한다: 합이 초기이월과 원 단위로 같은 칸만 쓴다. */
 const TRADE_AMOUNT = ["mn_tr", "mn_amt", "mn_forw", "mn_jan", "mn_janac", "mn_bal", "mn_balance", "tot"];
@@ -88,7 +88,7 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
   const net: TradeStart = new Map();
   for (const [acct, m] of prevStart ?? []) net.set(acct, new Map([...m].map(([k, x]) => [k, { ...x }])));
   for (const l of prevLines) {
-    if (!OPENING_BY_TRADE.includes(groupOf(l.account) ?? "")) continue;
+    if (!inAny(l.account, OPENING_BY_TRADE)) continue;
     const m = net.get(l.account) ?? net.set(l.account, new Map()).get(l.account)!;
     const k = tradeKey(l.tradeCode);
     const x = m.get(k) ?? { code: l.tradeCode, name: l.tradeName, v: 0 };
@@ -98,7 +98,7 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
   const rows: RawRow[] = [];
   for (const r of openingRows) {
     const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt);
-    if (!OPENING_BY_TRADE.includes(groupOf(code) ?? "") || tradeKey(r.cd_trade) || amt === null) { rows.push(r); continue; }
+    if (!inAny(code, OPENING_BY_TRADE) || tradeKey(r.cd_trade) || amt === null) { rows.push(r); continue; }
     const bal = openingToBalance(code, amt, str(r.nm_acctit)), m = net.get(code);
     if (bal === null || !m) { rows.push(r); if (m === undefined && amt) kept.push({ account: code, reason: "작년 분개장에 이 계정 행이 없음" }); continue; }
     const sum = [...m.values()].reduce((a, x) => a + x.v, 0);

@@ -77,7 +77,7 @@ export function surplusInputsFrom(st: Statements) {
   let carried: number | null = null, capital = 0, legalReserve = 0;
   for (const [code, b] of st.balances) {
     if (b.group !== "자본") continue;
-    if (code.startsWith("331")) capital += b.balance;
+    if (isCode(code, "capitalStock")) capital += b.balance;
     else if (isCode(code, "legalReserve")) legalReserve += b.balance;
     else if (isCode(code, "retained")) {
       carried = (carried ?? 0) + b.balance;
