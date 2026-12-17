@@ -718,7 +718,9 @@ function outlookBody(m: ReportModel, o: Outlook, withMonth: boolean): string {
     ...(o.prev ? [`<tr><td>지난달 전망과 견줌</td>${n(signed(o.low.revenue - o.prev.revenue))}<td>${month(ym(o.prev.month))} 연말 매출(확정 + 확보) ${eok(o.prev.revenue)} → ${eok(o.low.revenue)}</td></tr>`] : []),
   ];
   return sub(0, "연말 매출: 확정 · 확보 · 새 일감 · 목표까지", bar) + sub(1, "낮게 · 보통 · 높게", cases) +
-    (extras.length ? sub(2, withMonth ? "목표 · 손익분기 · 지난달 대비" : "목표 · 지난달 대비", grid(["항목", "금액|n", "판단"], extras)) : "");
+    (extras.length ? sub(2, withMonth ? "목표 · 손익분기 · 지난달 대비" : "목표 · 지난달 대비", grid(["항목", "금액|n", "판단"], extras)
+      // 손익분기 줄이 있으면 그 뜻과 계산 한 줄(사용자 2026-12-17 요청, 보고서 설명 금지의 예외). 글은 calc/breakeven.ts brief 한 곳.
+      + (withMonth && be?.amount != null && be.sgaAvg != null && be.brief ? remark(esc(be.brief)) : "")) : "");
 }
 /** 붙임 「올해 전망 읽는 법」(사용자 카드 2026-12-11: 보고서 설명 금지의 예외로 붙임에만). */
 function outlookAnnex(o: Outlook) {
