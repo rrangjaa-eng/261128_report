@@ -4,13 +4,13 @@
 import type { Splits } from "./build";
 import { updateStored, type Backend } from "../localstore";
 import { addDays } from "../calc/util";
+import { isObj } from "../../../server/worklog.mjs";
 
 export const TRANSFER_SPLITS = "transferSplits";
 /** 지급일(YYYYMMDD) → 거래처코드(tradeKey) → 계좌별 금액. */
 export type SavedSplits = Record<string, Record<string, { id: string; amount: number }[]>>;
 export const SPLIT_KEEP_DAYS = 90;
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 저장소·백업에서 읽은 값을 모양이 맞는 것만 남긴다. */
 export function readSavedSplits(v: unknown): SavedSplits {

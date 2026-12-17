@@ -110,6 +110,26 @@ describe("계산 정의 한 곳", () => {
     if ((view.match(/<option value="">미확인<\/option>\$\{q\.options/g) ?? []).length > 1) hits.push("web/src/closing/view.ts (qField)");
     expect(hits).toEqual([]);
   });
+  it("확장·서버·검사 도구의 같은 도우미는 한 파일(중복 계산 묶음 12-다)", () => {
+    const hits: string[] = [];
+    const rules: [RegExp, string][] = [
+      [/storage\.googleapis\.com|nextPageToken/, "server/worklog.mjs"],                     // 버킷 주소·목록 쪽 넘기기
+      [/\bgunzip(?:Sync)?\b|\/\^history\\\/\\d|T\\d\{2\}-|\\\.json\\\.gz\$/, "server/cloudsave.mjs"], // 압축 풀기(unzipJson)·기록 이름 규칙(HISTORY_NAME·SNAPSHOT_NAME)
+      [/history\/\$\{seoulStamp/, "server/worklog.mjs"],                                   // 칸 사본 이름(jsonHistoryName)
+      [/\.ty_jungstat\b|자료: "엑셀"|=== "엑셀"/, "web/src/calc/recurring.ts"],                // 카드 전표상태(cardStateOf)·엑셀 표시
+      [/(?:const|function) (?:goodInfo|goodCapture)\b/, "web/src/localstore.ts"],            // 자료 모양 검사
+      [/k !== "진단"\)|at: \w+\.at, rows: \w+\.rows \|\| \[\]/, "extension/src/auto-lib.js"],          // 옛 조각 남기기(keepPart·keptParts)
+      [/split\("\?"\)\[1\]/, "extension/src/lib.js"],                                       // 요청 값 읽기(reqTexts)
+      [/(?:const|function) isObj\b/, "server/worklog.mjs"],                                  // 배열 아닌 객체 판정(서버·화면·확장 한 함수)
+      [/"mousedown", "mouseup", "click"/, "extension/src/wehago-relay.js"],                   // 누르기 이벤트(press)
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
+    }
+    for (const f of ["e2e/run.mjs", "e2e/style-diff.mjs"]) if (/page\.route\("\*\*\/api|const runtime = \{/.test(fs.readFileSync(path.join(ROOT, f), "utf8"))) hits.push(`${f} (e2e/server.mjs)`);
+    expect(hits).toEqual([]);
+  });
   it("보고서 화면은 모델·원래 파일 값을 읽고 다시 빼지 않는다(보고서 안 다시 빼기 묶음)", () => {
     const hits: string[] = [];
     const rules: [RegExp, string][] = [

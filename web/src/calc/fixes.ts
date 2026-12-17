@@ -13,6 +13,7 @@
 //             그 밖에 점검 줄마다 「확인함」(사용자 2026-12-02 「점검을 했으면 처리를 바로」). sig = 확인할 때의 금액·날짜 등. 지금 값과 다르면 다시 점검에 나온다.
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
+import { isObj } from "../../../server/worklog.mjs";
 
 export const FIXES_KEY = "checkFixes";
 
@@ -30,7 +31,6 @@ export const FIX_KINDS: FixKind[] = ["trades", "projects", "payDates", "planPair
 
 export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDates: {}, planPairs: {}, vouchers: {}, amounts: {}, seen: {} });
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** 점검 이름·내용 글을 바꿔 열쇠가 달라진 확인함: 읽을 때 지금 열쇠·값으로 옮긴다(저장값 옮기기는 여기 한 곳).

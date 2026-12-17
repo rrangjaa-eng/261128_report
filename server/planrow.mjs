@@ -7,10 +7,10 @@
 //     상세 줄엔 yn_inout 이 없다(실제 2026-11-30 상세 142줄 모두) → 같은 달 목록의 같은 자금항목(cd_fitem) 값, 그 달 목록에 없으면 모든 달에서 그 코드 값이 하나뿐일 때만.
 //   · 원전표 열쇠: 비고 rmk_fplan 「- 거래처코드10자리 - 원전표일자8자리+순번2자리 -」, 비고의 거래처코드가 그 줄 cd_trade 와 같고 날짜가 달력에 있을 때만.
 import { normDate } from "./ymd.mjs";
+import { isObj } from "./worklog.mjs";
 import { parseAmount } from "./amount.mjs";
 
 const str = (v) => (v === null || v === undefined ? "" : String(v).trim());
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 거래처코드 비교용: 숫자 코드면 앞 0을 뗀다("0000000256" = "256"). 숫자 아닌 코드는 앞뒤 공백만 뗀 그대로. 비었거나 0뿐이면 "". */
 export const tradeKey = (v) => { const s = str(v); return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s; };

@@ -5,9 +5,10 @@
 // 자금계획 줄 기록(planlog.mjs)이 아직 읽지 않은 기록은 지우지 않는다(그 기록의 줄 변화를 잃지 않게).
 // 업무일지·계좌 기록(worklog/history·accounts/history)은 건드리지 않는다.
 import { seoulIso } from "./seoul.mjs";
+import { GCS_API, listNames } from "./worklog.mjs";
+import { HISTORY_NAME as NAME } from "./cloudsave.mjs";
 
-const API = "https://storage.googleapis.com";
-const NAME = /^history\/(\d{4}-\d{2})-\d{2}(T\d{2}-\d{2}-\d{2}|-edits)\.json\.gz$/;
+const API = GCS_API;
 export const KEEP_DAYS = 90;
 const DAY = 86_400_000;
 
@@ -35,16 +36,7 @@ export function makeHistoryPrune({ bucket, token, fetchFn = globalThis.fetch, no
   let lastDay = "";
   let running = null;
   async function list(auth) {
-    const out = [];
-    let page = "";
-    do {
-      const r = await fetchFn(`${API}/storage/v1/b/${b}/o?prefix=history%2F&fields=items(name%2Cupdated),nextPageToken${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`, { headers: { authorization: auth } });
-      if (!r.ok) throw new Error(`기록 목록 실패(${r.status})`);
-      const j = await r.json();
-      for (const it of j.items ?? []) out.push({ name: it.name, updated: it.updated });
-      page = j.nextPageToken ?? "";
-    } while (page);
-    return out;
+    return (await listNames({ fetchFn, bucket, auth, prefix: "history/", fields: "items(name%2Cupdated)", what: "기록 목록" })).map((it) => ({ name: it.name, updated: it.updated }));
   }
   async function once() {
     const today = seoulIso(now());

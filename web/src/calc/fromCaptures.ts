@@ -14,6 +14,7 @@ import { fixPaymentDates, type PayDateFix } from "./paydate";
 import { applyProjectLinks, type CheckFixes } from "./fixes";
 import { oldProjectRows } from "./oldintranet";
 import { journalWithExcel } from "./excelJournal";
+import { CARD_EXCEL, CARD_TRADE } from "./recurring";
 import { openingTradesOf, tradeStartOf, type TradeStart } from "./openingtrade";
 
 export interface CheckInputs {
@@ -96,13 +97,13 @@ function cardRowsOf(src: NonNullable<Captures[string]>): { rows: RawRow[]; dropp
   if (r) return r;
   const real = dataParts(src);
   if (!real.length) return null;
-  const ps = real.map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[], excel: p.info?.자료 === "엑셀" }));
+  const ps = real.map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[], excel: p.info?.자료 === CARD_EXCEL }));
   const main = dedupeAcrossParts(ps.filter((p) => !p.excel), rowKey);
   const excel = dedupeAcrossParts(ps.filter((p) => p.excel), rowKey);
   const seen = new Map<string, number>();
   for (const x of main.rows) seen.set(cardUseKey(x), (seen.get(cardUseKey(x)) ?? 0) + 1);
   const extra = excel.rows.filter((x) => { const k = cardUseKey(x), n = seen.get(k) ?? 0; if (n > 0) seen.set(k, n - 1); return n === 0; });
-  r = { rows: Object.freeze([...main.rows, ...extra]) as RawRow[], dropped: main.dropped + excel.dropped, bad: main.rows.some((x) => x.ty_trade !== undefined && String(x.ty_trade) !== "15") || excel.rows.some((x) => ["15", "6"].includes(String(x.ty_trade))) };
+  r = { rows: Object.freeze([...main.rows, ...extra]) as RawRow[], dropped: main.dropped + excel.dropped, bad: main.rows.some((x) => x.ty_trade !== undefined && String(x.ty_trade) !== CARD_TRADE) || excel.rows.some((x) => [CARD_TRADE, "6"].includes(String(x.ty_trade))) };
   cardMemo.set(src, r);
   return r;
 }
