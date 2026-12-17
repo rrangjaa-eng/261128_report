@@ -91,7 +91,7 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
     ...invDiff.map((c) => ({ 코드: c, 상태: "장부 매출과 예전 계산서 금액이 다름", "장부 매출": rev.get(c) ?? 0, "예전 계산서": parseLooseAmount(old.get(c)!.invoicedRaw) })),
   ];
   const detail = `행사명 [코드] = nm_project 두 번째 [코드]: ${hit.length}/${codes.length}`
-    + ` · 장부 매출 = 예전 계산서 금액 ${hit.length - invDiff.length}/${hit.length}`
+    + ` · 장부 매출 = 예전 계산서 금액 ${cnt(hit.length - invDiff.length)}/${cnt(hit.length)}`
     + (dupFixed.length ? ` · 예전 목록에 같은 코드가 둘 이상이라 계산서 금액 = 장부 매출인 행으로 이음 ${dupFixed.sort().join(", ")}` : "")
     + (dup.length ? ` · 예전 목록에 같은 코드 둘 이상 ${dup.join(", ")}` : "")
     + (miss.length ? ` · 예전 목록에 없음 ${miss.join(", ")}` : "")

@@ -4,6 +4,7 @@
 import { entryProblems, readWorklog, type Case, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { unclaimedNexts } from "./todos";
+import { cnt } from "../calc/money";
 import { WORKLOG_MAX, isObj } from "../../../server/worklog.mjs";
 
 /** 서버 저장 한도(server/worklog.mjs WORKLOG_MAX 한 값). */
@@ -45,7 +46,7 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   });
   const wl: Worklog = { ...current, entries: [...current.entries, ...entries], cases: [...current.cases, ...cases], todos: [...current.todos, ...todos] };
   const bytes = new TextEncoder().encode(JSON.stringify(wl)).length;
-  if (bytes > IMPORT_MAX) return { ok: false, why: `합치면 ${(bytes / 1048576).toFixed(1)}MB로 저장 한도 ${IMPORT_MAX_MB}MB를 넘습니다.` };
+  if (bytes > IMPORT_MAX) return { ok: false, why: `합치면 ${cnt(bytes / 1048576, 1)}MB로 저장 한도 ${cnt(IMPORT_MAX_MB)}MB를 넘습니다.` };
   // 저장할 때 일지의 다음 할 일은 줄마다 할 일이 된다(todos.ts syncNextTodos) — 이미 할 일이 맡은 줄을 빼고 몇 줄인지 미리 알린다.
   const nexts = unclaimedNexts(wl, entries).length;
   return { ok: true, wl, added: { entries: entries.length, cases: cases.length, todos: todos.length }, skipped, bad, bytes, nexts };

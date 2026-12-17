@@ -186,7 +186,7 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
     const d = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
     age = Math.max(0, (d(st.asOf) - d(f)) / 86_400_000 / 365.25);
     ageText = `${f.slice(0, 4)}년 설립 · ${cnt(age, 1)}년`;
-  } else if (num(a.age) !== null) { age = num(a.age)!; ageText = `${age}년`; }
+  } else if (num(a.age) !== null) { age = num(a.age)!; ageText = `${cnt(age, 1)}년`; }
   out.push({ key: "age", value: ageText, src: "답", level: age === null ? "모름" : years(age) });
   const ceo = (a.ceo ?? "").trim(), cn = num(ceo);
   out.push({ key: "ceo", value: ceo || "입력 필요", src: "답",
