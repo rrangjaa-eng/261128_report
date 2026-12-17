@@ -9,6 +9,7 @@ import type { Part } from "../profile";
 import type { JournalLine } from "../calc/journal";
 import { inGroup } from "../calc/accounts";
 import { parseAmount, wonT, ratePct } from "../calc/money";
+import { WITHHOLD_RATES } from "../calc/projects";
 import { tradeKey } from "../calc/keys";
 import { dueOn } from "../calc/bizday";
 import { personLocalRate } from "./rules";
@@ -167,10 +168,11 @@ const won = (n: number | null | undefined) => wonT(n);
 const cnt = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("ko-KR")}명`);
 const day = toIso;
 
-export const WHT_WORDS: [string, string][] = [
+/** 원천징수 용어(y 해 기준표 비율로 글을 만든다: 사업소득·기타소득 떼는 비율 = 소득세율 × (1 + 개인지방소득세 비율)). */
+export const whtWords = (y: number): [string, string][] => [
   ["원천징수이행상황신고서", "회사가 급여·프리랜서 대금 등을 주면서 뗀 소득세를 소득 종류별로 적어 세무서에 내는 신고서. 반기 납부 회사는 1월 10일(7~12월분)·7월 10일(1~6월분)에 납부합니다."],
   ["인원·총지급액", "신고서에 소득 종류마다 적는 두 항목. 인원은 매월 지급받은 사람 수를 더한 것이고(같은 사람이 6개월 받으면 6), 총지급액은 세금을 떼기 전 금액입니다."],
-  ["근로·사업·기타소득", "근로소득은 직원 급여·상여, 사업소득은 프리랜서(3.3%를 떼는 대금), 기타소득은 한 번뿐인 강연료·원고료 같은 것(보통 8.8%를 뗌)입니다."],
+  ["근로·사업·기타소득", `근로소득은 직원 급여·상여, 사업소득은 프리랜서(${ratePct(WITHHOLD_RATES[0] * (1 + personLocalRate(y)))}를 떼는 대금), 기타소득은 한 번뿐인 강연료·원고료 같은 것(보통 ${ratePct(WITHHOLD_RATES[1] * (1 + personLocalRate(y)))}를 뗌)입니다.`],
 ];
 export const WHT_ASK = [
   "원천세 신고서의 인원·총지급액·소득세는 이 표를 초안으로 쓰고, 세무사가 급여대장·지급명세서로 마지막 확인을 합니다.",

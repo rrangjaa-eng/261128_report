@@ -15,7 +15,7 @@ import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
 import { amt, ratePct, signedAmt, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
-import { LATEST } from "./rules";
+import { corpLocalRate, rule } from "./rules";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null | undefined) => wonT(n, "모름");
@@ -238,11 +238,11 @@ ${field("cashDividend", "실제로 할 현금배당(원, 비우면 권장액)", 
 <button type="submit" class="tool-btn">저장하고 재계산</button></form>`;
 }
 
-const PAYOUT_WORDS: [string, string][] = [
+const payoutWords = (y: number): [string, string][] => [
   ["배당", "회사가 세금(법인세)을 내고 남은 이익을 주주에게 지분율대로 지급하는 금액입니다. 회사 비용이 아닙니다."],
   ["급여(상여)", "회사에서 임직원에게 지급하는 보수입니다. 회사 비용이 되어 법인세가 줄지만, 수령인은 근로소득세와 건강보험료를 납부합니다."],
-  ["법인세", "회사가 번 이익에 내는 세금입니다. 지방소득세(법인세의 10%)가 함께 붙습니다."],
-  ["금융소득 종합과세", `한 사람의 이자·배당이 한 해 20,000,000원을 넘으면 넘는분을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 ${ratePct(dividendLineRate(LATEST))}만 떼고 끝납니다.`],
+  ["법인세", `회사가 번 이익에 내는 세금입니다. 지방소득세(법인세의 ${ratePct(corpLocalRate(y))})가 함께 붙습니다.`],
+  ["금융소득 종합과세", `한 사람의 이자·배당이 한 해 ${wonT(rule<number>("금융소득기준", y).value)}을 넘으면 넘는분을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 ${ratePct(dividendLineRate(y))}만 떼고 끝납니다.`],
   ["배당가산(Gross-up)·배당세액공제", "회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 10%를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치)."],
   ["근로소득공제·근로소득세액공제", "급여에서 일정 금액을 제외하고 세금을 계산하고(공제), 계산된 세금에서 다시 조금 빼 주는 것(세액공제)입니다."],
   ["미처분이익잉여금", "회사가 번 이익 가운데 아직 배당하지 않고 회사에 남겨 둔 이익입니다."],
@@ -259,6 +259,7 @@ const PAYOUT_ASK = [
 function payoutHtml(m: ClosingModel) {
   const p = m.payout;
   if (!p) return "";
+  const words = payoutWords(m.st.year);
   const head = `<p class="payout-head"><b>${esc(p.headline)}</b></p>`;
   const list = (xs: string[], cls = "") => (xs.length ? `<ul class="notes">${xs.map((t) => `<li${cls ? ` class="${cls}"` : ""}>${esc(t)}</li>`).join("")}</ul>` : "");
   if (!p.scenarios.length) return `<div class="payout">${head}${list(p.why)}${list(p.todo)}</div>`;
@@ -280,7 +281,7 @@ ${tr("주주 세후 수령액", (s) => s.net, true)}
 <details class="lines" data-key="payout-who"><summary>주주별로 보기</summary>${who}</details>
 <h4>할 일</h4>${list(p.todo)}
 <details class="lines" data-key="payout-basis"><summary>계산에 사용한 가정 ${p.assumptions.length}개</summary>${list(p.assumptions, "meta")}</details>
-<details class="lines" data-key="payout-words"><summary>용어 설명 ${PAYOUT_WORDS.length}개</summary><dl class="tax-words">${PAYOUT_WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="payout-words"><summary>용어 설명 ${words.length}개</summary><dl class="tax-words">${words.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="payout-ask"><summary>세무사에게 확인할 것 ${PAYOUT_ASK.length}개</summary>${list(PAYOUT_ASK)}</details></div>`;
 }
 

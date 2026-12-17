@@ -29,7 +29,10 @@ describe("세금 규칙 한 곳", () => {
     expect(scan(/"(개인)?지방소득세비율"/, ["closing/rules.ts", "closing/lawwatch.ts", "closing/dividend.ts"])).toEqual([]);
     expect(scan(/"지방소득세비율"/, ["closing/rules.ts", "closing/lawwatch.ts"])).toEqual([]);
   });
-  it("배당에서 떼는 세율(15.4%)을 숫자로 쓰지 않는다(dividendLineRate)", () => {
-    expect(scan(/15\.4%/, [])).toEqual([]);
+  it("세율·기준 금액을 글에 숫자로 박지 않는다(기준표 값: dividendLineRate·corpLocalRate·personLocalRate·금융소득기준)", () => {
+    expect(scan(/15\.4\s*%|0\.154\b|3\.3\s*%|8\.8\s*%|(법인세|소득세|산출세액)의 (약 )?10%|금융소득[^\n]*20,000,000원/, ["closing/rules.ts"])).toEqual([]);
+  });
+  it("세금 계산은 그해 기준표 비율을 쓴다(LATEST 고정 금지)", () => {
+    expect(scan(/(person|corp)LocalRate\(LATEST\)|dividendLineRate\(LATEST\)/, [])).toEqual([]);
   });
 });

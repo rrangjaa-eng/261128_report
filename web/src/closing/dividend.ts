@@ -47,7 +47,7 @@ export function wageDeduction(gross: number, year: number): number {
 export interface Law { /** 세법 해 */ year: number; limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][]; /** 본인 기본공제 */ personal: number }
 
 /** 소득세 + 지방소득세. otherBase = 금융소득 뺀 과세표준, interest = 다른 금융소득, div = 배당. */
-/** 한 사람의 소득세(지방소득세 앞, 10원 아래 버림 — rules.ts tenWon). */
+/** 한 사람의 소득세 산출세액(공제·지방소득세 앞, 끝수 버리기 전). 끝수는 낼 세금(withLocal)에서 한 번만 버린다. */
 export function personIncomeTax(law: Law, otherBase: number, interest: number, div: number): number {
   const F = interest + div;
   const basic = (b: number) => progressive(b, law.brackets);
@@ -61,10 +61,10 @@ export function personIncomeTax(law: Law, otherBase: number, interest: number, d
     const credit = general > compare ? Math.min(g, general - compare) : 0; // 배당세액공제
     t = Math.max(general, compare) - credit;
   }
-  return tenWon(t);
+  return t;
 }
-/** 소득세 + 개인지방소득세(소득세 × 비율, 10원 아래 버림 — rules.ts localOf 한 벌). */
-export const withLocal = (law: Law, incomeTax: number) => incomeTax + localOf(incomeTax, law.local);
+/** 낼 소득세(공제 뒤, 10원 아래 버림 — rules.ts tenWon) + 개인지방소득세(그 소득세 × 비율, localOf). */
+export const withLocal = (law: Law, incomeTax: number) => { const it = tenWon(Math.max(0, incomeTax)); return it + localOf(it, law.local); };
 /** 한 사람의 소득세 + 지방소득세. */
 export const personTax = (law: Law, otherBase: number, interest: number, div: number) => withLocal(law, personIncomeTax(law, otherBase, interest, div));
 

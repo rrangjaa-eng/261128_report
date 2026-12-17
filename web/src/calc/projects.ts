@@ -256,7 +256,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const r = get(code);
     // 확실한 키는 프로젝트 코드 + 금액(또는 ÷1.1). 그런 원가 줄이 없을 때만 장부에 없는 요청(예정 비용).
     // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
-    // 프리랜서·강사 등은 원천세를 떼고 준 금액을 요청한다(실제 61건): 장부 원가(총액)에서 사업소득 3.3%·기타소득 8.8%를 뗀 값이 요청액이면 같은 건.
+    // 프리랜서·강사 등은 원천세를 떼고 준 금액을 요청한다(실제 61건): 장부 원가(총액)에서 사업소득·기타소득 원천세(소득세 + 지방소득세)를 뗀 값이 요청액이면 같은 건.
     const partnerKey = squash(str(pay.파트너));
     const fits = [...(costLines.get(code) ?? []), ...(preLines.get(code) ?? [])].filter((l) => !used.has(l) && !cancelled.has(l) && fitsPay(l.debit, amt, local));
     // 적요에 사람 이름이 적힌 원천세 줄: 그 이름이 파트너에 있는 줄이 꼭 하나면 그 줄. 다른 사람 이름이 적힌 줄은 이 요청의 후보가 아니다.
@@ -407,7 +407,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   };
 }
 
-/** 원천세: 사업소득 3.3%(소득세 3%), 기타소득 8.8%(필요경비 60% 뒤 20% = 8%). */
+/** 원천 소득세율: 사업소득 3%, 기타소득 8%(필요경비 60% 뒤 20%). 지방소득세는 afterWithholding 이 기준표 개인 비율로 더한다. */
 export const WITHHOLD_RATES = [0.03, 0.08] as const;
 /** 원 단위 끝수 차이(1원 미만)인지. ÷1.1 은 끝수를 버리거나 올려 적으므로 이만큼만 같은 금액으로 본다. */
 export const sameWon = (a: number, b: number) => Math.abs(a - b) < 1;

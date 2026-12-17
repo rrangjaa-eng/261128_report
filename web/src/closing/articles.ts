@@ -1,8 +1,8 @@
 // 회사 정관(2025-01-13 시행본, 사용자 제공) 가운데 결산·배당·임원 보수에 쓰는 조항과 이익잉여금 처리 안내(옛 ceo_report/articles.py·surplus.py CHOICES·STEPS).
 // 정관이 바뀌면 이 표만 고친다. 개인정보는 넣지 않는다.
-import { ratePct } from "../calc/money";
+import { ratePct, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
-import { LATEST } from "./rules";
+import { rule } from "./rules";
 
 export const ARTICLES_DATE = "2025-01-13";
 
@@ -30,9 +30,9 @@ export function articleTodos(rule: string | undefined, cap: string | undefined):
 }
 
 /** 처리 방법 4가지: (방법, 현금 잔액, 장점, 유의점). 섞어서 쓸 수 있다. */
-export const SURPLUS_CHOICES: [string, string, string, string][] = [
+export const surplusChoices = (y: number): [string, string, string, string][] => [
   ["이월(그대로 둠)", "변동 없음", "현금이 회사에 남아 차입금 만기·세금에 대비합니다. 절차가 가장 간단합니다.", "오래 쌓이면 주식 가치가 올라 나중에 주식을 넘길 때(증여·상속·양도) 세금이 커질 수 있습니다."],
-  ["현금배당", "감소", "주주(대표) 개인 소득이 됩니다. 잉여금이 지나치게 쌓이는 것을 막습니다.", `배당소득세 ${ratePct(dividendLineRate(LATEST))} 원천징수, 연 금융소득 20,000,000원을 넘으면 종합과세. 배당의 10% 이상을 이익준비금으로 적립해야 합니다(자본금의 절반까지).`],
+  ["현금배당", "감소", "주주(대표) 개인 소득이 됩니다. 잉여금이 지나치게 쌓이는 것을 막습니다.", `배당소득세 ${ratePct(dividendLineRate(y))} 원천징수, 연 금융소득 ${wonT(rule<number>("금융소득기준", y).value)}을 넘으면 종합과세. 배당의 10% 이상을 이익준비금으로 적립해야 합니다(자본금의 절반까지).`],
   ["임의적립금", "변동 없음", "배당 대신 회사에서 쓸 재원이라는 뜻을 장부에 남깁니다.", "세금 효과는 없고 장부 계정 이름만 바뀝니다."],
   ["일부 배당 + 나머지 이월", "일부 감소", "해마다 나눠 배당해 세금과 주식 가치를 고르게 관리합니다.", "주주별 다른 소득과 함께 보고 금액을 정해야 합니다."],
 ];

@@ -80,9 +80,9 @@ export function personTotalTax(law: Law, s: { wage: number; otherIncome: number;
 export function payoutCompare(input: PayoutInput): PayoutCompare {
   const { year } = input;
   const law = lawFor(year);
-  const health = rule<number>("건강보험료율", year).value * (1 + rule<number>("장기요양보험료비율", year).value); // 회사·본인 합
-  const half = health / 2;
   const hl = healthFor(year);
+  const health = hl.rate; // 건강보험료율 × (1 + 장기요양 비율), 회사·본인 합(dividend.ts healthFor 한 벌)
+  const half = health / 2;
   const none = (headline: string, why: string[], todo: string[] = []): PayoutCompare =>
     ({ verdict: "보류", headline, why, budget: 0, scenarios: [], best: null, hold: null, todo, assumptions: [] });
 
