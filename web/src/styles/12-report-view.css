@@ -24,6 +24,32 @@
 .rv-btn { color: var(--ink); font-family: inherit; }
 .rv-btn.pri { color: var(--paper); }
 
+/* 보고서 왼쪽 목록(시안 C, 2026-12-17): 이번에 낼 것·낸 것·다른 보고. 넓은 화면은 목록 | 보고(A4) 두 칸, 휴대폰은 목록 칸에서만 한 화면.
+   경영관리 보고는 자기 왼쪽 목차(.mg-side)가 있어 이 목록을 두지 않는다. */
+#page-reports > #report-list { display: none; }
+#page-reports:has(> .pane[data-pane="list"]:not([hidden])) > #report-list { display: block; }
+.rn-h { margin: 16px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.rn-h:first-child { margin-top: 0; }
+.rep-nav ul { list-style: none; margin: 0; padding: 0; }
+.rep-nav li { display: flex; align-items: center; gap: 6px; }
+.rep-nav .meta { margin: 4px 8px; }
+.rn-i { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; min-height: 36px; padding: 8px 8px 8px 10px; border-left: 2px solid transparent; color: var(--ink); text-decoration: none; font-size: 14px; }
+.rn-i:hover { background: var(--paper); }
+.rn-i[aria-current="page"] { border-left-color: var(--ink); background: var(--paper); font-weight: 600; }
+.rn-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-i .rl-st, .rn-d { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; }
+.rn-d { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media screen and (min-width: 861px) {
+  #page-reports:has(> .pane[data-pane="list"]:not([hidden]), > .pane[data-pane="report"]:not([hidden])) { display: grid; grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "back back" "nav head" "nav pane"; column-gap: 24px; }
+  #page-reports:has(> .pane[data-pane="report"]:not([hidden])) > #report-list { display: block; }
+  #page-reports > #report-list { grid-area: nav; padding-top: 4px; }
+  #page-reports > .page-head { grid-area: head; }
+  #page-reports > .pane { grid-area: pane; }
+  #page-reports > .backbar { grid-area: back; }   /* 돌아가기 줄(shell 이 쪽 맨 앞에 붙임)은 목록·보고 위 한 줄 */
+  /* 목록이 옆에 있으니 보고 위 종류 고르기·「← 보고서 목록」은 두지 않는다(휴대폰은 그대로). */
+  #page-reports > .pane[data-pane="report"] .rv-kinds, #page-reports > .pane[data-pane="report"] .rv-head .back { display: none; }
+}
+
 /* 종이: 거의 흰 바탕 위 흰 종이, 회색 괘선 한 줄 테두리(둥근 모서리·그림자 없음) */
 .report-doc { max-width: 860px; margin: 0 auto 24px; background: var(--paper); border: 1px solid var(--rule); border-radius: 0; box-shadow: none; padding: 36px 44px 44px; }
 .kdoc { max-width: none; color: var(--ink); font-family: var(--font); font-size: 15px; }

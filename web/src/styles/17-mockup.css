@@ -53,8 +53,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .wl-back { margin: 0 0 8px; }
 @media (max-width: 1100px) { .wl-two:not(.fit-flow), .wl-two > .fit-scroll { grid-template-columns: minmax(0, 1fr); } .wl-two .wl-right { margin-top: 18px; } }
 
-/* 보고서 목록: 이름 아래 한 줄 설명(시안) */
-.rl-tbl .rl-k small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; margin-top: 2px; }
 
 /* 자료 수집: 끌어 놓기 칸 · 문제 있는 자료 먼저(시안) */
 .drop { text-align: center; border: 1.5px dashed #b9bec6; border-radius: 8px; padding: 16px 18px; color: var(--muted); font-size: 14px; background: #fff; margin: 0 0 12px; }
@@ -99,7 +97,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .today-t b { font-size: 15px; font-weight: 700; }
 .today-t small { font-size: 13px; margin-top: 3px; }
 #r-o-cash table td { padding-top: 9px; padding-bottom: 9px; font-size: 14.5px; }
-.rl-tbl th.rl-a, .rl-tbl td.rl-a { text-align: right; }
 .rl-st { font-weight: 400; }
 #r-o-proj td.c-code { font-weight: 400; }
 [data-ft="proj"] .ft-n, [data-ft="proj"] .ft-count, [data-ft="projp"] .ft-n, [data-ft="projp"] .ft-count { display: none; }

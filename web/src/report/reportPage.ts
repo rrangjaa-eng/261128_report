@@ -229,11 +229,34 @@ export function formValues(kind: EditKind, get: (name: string) => string | null,
   return out;
 }
 
-/** 보고서 목록(#reports/list) 한 줄. */
-export interface ReportRow { kind: string; period: string; status: string; tone: "ok" | "warn" | "bad" | "info"; open: string; past?: { href: string; n: number }; /** 무엇을 담는지 한 줄(시안). */ desc?: string; /** 일지 적기 단추(업무 보고). 열기는 업무일지 메뉴의 「업무 보고」 탭으로(2026-12-02). */ log?: boolean }
-export function renderReportList(rows: ReportRow[]): string {
-  const body = rows.map((r) => `<tr><td class="rl-k"><b>${esc(r.kind)}</b>${r.desc ? `<small>${esc(r.desc)}</small>` : ""}</td><td>${esc(r.period)}</td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span></td><td class="rl-a">${r.log ? `<button type="button" class="btn sm pri" data-log-open>일지 작성</button>` : ""}<a class="btn sm${r.log || (r.tone !== "warn" && r.tone !== "bad") ? "" : " pri"}" href="${esc(r.open)}">${r.log ? "업무일지에서 열기" : "열기"}</a>${r.past ? `<a class="btn sm" href="${esc(r.past.href)}">지난 제출본 ${r.past.n}</a>` : ""}</td></tr>`).join("");
-  return `<section class="rep-list"><div class="tbl-scroll"><table class="today-tbl rl-tbl"><thead><tr><th>보고</th><th>기간</th><th>상태</th><th class="rl-a">처리</th></tr></thead><tbody>${body || `<tr><td colspan="4" class="meta">분개장을 수집하면 만듭니다.</td></tr>`}</tbody></table></div></section>`;
+/** 보고서 목록 한 줄(이번에 낼 것·다른 보고). 현황 오른쪽 요약도 같은 줄을 쓴다. */
+export interface ReportRow { kind: string; period: string; status: string; tone: "ok" | "warn" | "bad" | "info"; open: string; /** 대표 보고 이번 기간 열쇠(기간 칸으로 연 주소 「open/key」도 이 줄) */ key?: string; /** 일지 적기 단추(업무 보고). 열기는 업무일지 메뉴의 「업무 보고」 탭으로(2026-12-02). */ log?: boolean }
+/** 낸 것(인쇄본) 한 줄. */
+export interface PrintedRow { label: string; date: string; href: string; at: string }
+const ARCH_NAME: Record<ArchScreen, string> = { week: "주간", month: "월간", year: "연간" };
+/** 남긴 인쇄본 → 낸 것 목록(인쇄한 때 늦은 순, n개). 기간 이름은 기간 칸(periodOptions)과 같은 꼴. */
+export function printedList(a: Archive, n = 6): PrintedRow[] {
+  // 월간은 인쇄한 해보다 앞선 해의 달이면 해를 붙인다(1월에 낸 작년 12월 보고).
+  const per = (sc: ArchScreen, k: string, at: string) => sc === "week" ? `${md(k)} 지급 주` : sc === "month" ? `${k.slice(0, 4) < seoulDayOf(at).slice(0, 4) ? `${k.slice(0, 4)}년 ` : ""}${+k.slice(5, 7)}월` : `${k}년`;
+  return (Object.keys(ARCH_NAME) as ArchScreen[]).flatMap((sc) => Object.entries(a[sc] ?? {}).map(([k, x]) => ({ label: `${ARCH_NAME[sc]} · ${per(sc, k, x.at)}`, date: md(seoulDayOf(x.at)), href: `#report/${sc}/${k}/p`, at: x.at })))
+    .sort((p, q) => q.at.localeCompare(p.at)).slice(0, n);
+}
+/** 보고서 왼쪽 목록(시안 C): 이번에 낼 것 · 낸 것 · 다른 보고. here = 지금 주소(그 줄에 aria-current). 상태는 앞 토막만, 전체는 title. */
+export function reportNav(rows: ReportRow[], printed: PrintedRow[], here: string): string {
+  // 지금 보는 줄: 주소가 같은 줄, 팀을 고른 팀장 보고(#report/team/<팀>), 아니면 이번 기간을 기간 칸으로 연 주소(open/key). 지난 기간·목록 밖 인쇄본은 표시 없음.
+  const links = [...rows.map((r) => r.open), "#report/team", ...printed.map((p) => p.href)];
+  const cur = links.includes(here) ? here : here.startsWith("#report/team/") ? "#report/team" : rows.find((r) => r.key && here === `${r.open}/${r.key}`)?.open;
+  const item = (href: string, title: string, right: string, extra = "") =>
+    `<li><a class="rn-i" href="${esc(href)}"${href === cur ? ' aria-current="page"' : ""}><span class="rn-t">${esc(title)}</span>${right}</a>${extra}</li>`;
+  const st = (r: ReportRow) => `<span class="rl-st is-${r.tone}" title="${esc(r.status)}">${esc(r.status.split(" · ")[0]!)}</span>`;
+  const short = (r: ReportRow) => r.kind.replace(/^대표 | 보고$/g, "");
+  const due = rows.filter((r) => r.open.startsWith("#report/")), other = rows.filter((r) => !r.open.startsWith("#report/"));
+  const sec = (h: string, body: string) => `<h2 class="rn-h">${h}</h2>${body}`;
+  return `<nav class="rep-nav no-print" aria-label="보고서 목록">`
+    + sec("이번에 낼 것", `${due.length ? "" : `<p class="meta">분개장을 수집하면 대표 보고를 만듭니다.</p>`}<ul>${due.map((r) => item(r.open, `${short(r)} · ${r.period}`, st(r))).join("")}${item("#report/team", "팀장 보고", "")}</ul>`)
+    + sec("낸 것", printed.length ? `<ul>${printed.map((p) => item(p.href, p.label, `<span class="rn-d">${esc(p.date)}</span>`)).join("")}</ul>` : `<p class="meta">아직 인쇄한 보고가 없습니다.</p>`)
+    + (other.length ? sec("다른 보고", `<ul>${other.map((r) => item(r.open, r.kind, st(r), r.log ? `<button type="button" class="btn sm" data-log-open>일지 작성</button>` : "")).join("")}</ul>`) : "")
+    + `</nav>`;
 }
 
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
@@ -620,18 +643,18 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       const rows: ReportRow[] = (["week", "month", "year"] as ArchScreen[]).map((sc) => {
         const cur = currentPeriod(sc, data);
         const label = sc === "week" ? (cur ? `${md(cur)} 지급 주` : "이번 주") : sc === "month" ? (cur ? `${+cur.slice(5, 7)}월` : "지난 달") : `${cur}년 누계`;
-        const a = arch[sc] ?? {}, keys = Object.keys(a).sort();
+        const a = arch[sc] ?? {};
         const done = cur ? a[cur] : undefined;
         const status = blocks.length ? `만들지 못함 · ${blocks[0]}` : done ? `제출함 ${md(seoulDayOf(done.at))}` : `제출 전${nEd ? ` · 수정값 ${nEd}` : ""}`;
-        const last = keys.at(-1);
-        const desc = sc === "week" ? "잔액·이번 주 입출금·미수" : sc === "month" ? "팀 총이익·자금 흐름" : "올해 실적·내년 예산";
-        return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, desc, period: label, status: sc === "week" && !blocks.length && !done ? `금요일 제출 · ${status}` : status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(last ? { past: { href: `#report/${sc}/${last}/p`, n: keys.length } } : {}) };
+        return { kind: `대표 ${SCREENS.find(([k]) => k === sc)![1]} 보고`, period: label, status: sc === "week" && !blocks.length && !done ? `금요일 제출 · ${status}` : status, tone: blocks.length ? "bad" : done ? "ok" : "warn", open: `#report/${sc}`, ...(cur ? { key: cur } : {}) };
       });
       const mg = lastMgmt as { rec: { ok: boolean }[] } | null;
-      rows.push({ kind: "경영관리 보고", desc: "보고 숫자의 근거, 원 단위 대조", period: "대표 보고 근거", status: mg ? `근거 대조 ${mg.rec.filter((x) => x.ok).length}/${mg.rec.length} 맞음` : "열면 장부와 대조", tone: mg ? (mg.rec.every((x) => x.ok) ? "ok" : "warn") : "info", open: "#mgmt/week" });
-      rows.push({ kind: "업무 보고", desc: "업무일지에서 자동으로", period: "주간·월간·연간", status: "업무일지 메뉴에서 만듦", tone: "info", open: "#log/report", log: true });
+      rows.push({ kind: "경영관리 보고", period: "대표 보고 근거", status: mg ? `근거 대조 ${mg.rec.filter((x) => x.ok).length}/${mg.rec.length} 맞음` : "열면 장부와 대조", tone: mg ? (mg.rec.every((x) => x.ok) ? "ok" : "warn") : "info", open: "#mgmt/week" });
+      rows.push({ kind: "업무 보고", period: "주간·월간·연간", status: "업무일지 메뉴에서 만듦", tone: "info", open: "#log/report", log: true });
       return rows;
     },
+    /** 보고서 목록 「낸 것」: 남긴 인쇄본. */
+    printed: () => printedList(arch),
     /** 백업에서 인쇄 기록 등을 되살린 뒤: 다음 show 때 다시 읽는다. */
     reload() { loaded = false; logLoaded = false; },
     record,
