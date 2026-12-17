@@ -54,6 +54,16 @@ export function notesFormHtml(n: WatchNotes | null, o: { draft?: NoteFields[]; m
 
 /** 화면의 입력 표에서 입력 칸 값 그대로(꼴 바꾸기 전). */
 export function readNotesFields(form: HTMLFormElement): NoteFields[] {
-  const v = (tr: Element, k: string) => tr.querySelector<HTMLInputElement>(`input[name="${k}"]`)?.value ?? "";
+  // 덜 넣은 달·날 칸은 브라우저가 빈 값으로 준다 → 「?」로 넘겨 notesProblems 가 그 칸을 막게 한다(말없이 빈 칸으로 저장하지 않음).
+  const v = (tr: Element, k: string) => { const i = tr.querySelector<HTMLInputElement>(`input[name="${k}"]`); return i?.validity?.badInput ? "?" : i?.value ?? ""; };
   return Array.from(form.querySelectorAll("tbody tr[data-wn-row]")).map((tr) => ({ name: v(tr, "name"), start: v(tr, "start"), until: v(tr, "until"), terms: v(tr, "terms") }));
+}
+
+/** 저장 순서: 쓰기(write)가 끝난 뒤에만 「저장됨」(done)을 표시하고 다시 계산(refresh)한다.
+ *  쓰기가 실패하면 fail 만 — 넣던 값(dirty)은 그대로 두고, 저장 전 값으로 다시 그리지 않는다. */
+export async function saveNotes(n: WatchNotes, o: { write: (n: WatchNotes) => Promise<void>; refresh: () => Promise<unknown>; done: () => void; fail: () => void }): Promise<boolean> {
+  try { await o.write(n); } catch { o.fail(); return false; }
+  o.done();
+  await o.refresh();
+  return true;
 }

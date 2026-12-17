@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notesFormHtml, notesFromFields, notesProblems } from "./notesForm";
+import { notesFormHtml, notesFromFields, notesProblems, saveNotes } from "./notesForm";
 import { readWatchNotes } from "../calc/watch";
 
 describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
@@ -65,5 +65,21 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
     const h = notesFormHtml(null);
     expect(h).not.toContain("data-wn-form");
     expect(h).toContain("읽지 못해");
+  });
+
+  it("저장 순서: 쓰기가 끝난 뒤에만 저장됨 표시·다시 계산, 쓰기 실패면 둘 다 안 함", async () => {
+    const log: string[] = [];
+    const n = { subsidy: [] };
+    const okRun = await saveNotes(n, { write: async () => { log.push("write"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
+    expect(okRun).toBe(true);
+    expect(log).toEqual(["write", "done", "refresh"]);
+    log.length = 0;
+    const bad = await saveNotes(n, { write: async () => { throw new Error("QuotaExceededError"); }, refresh: async () => { log.push("refresh"); }, done: () => log.push("done"), fail: () => log.push("fail") });
+    expect(bad).toBe(false);
+    expect(log).toEqual(["fail"]);
+  });
+  it("덜 넣은 달·날 칸(브라우저가 빈 값으로 주는 것)은 빈 칸으로 넘기지 않고 막는다", () => {
+    expect(notesProblems([{ name: "가", start: "?", until: "", terms: "" }])[0]?.field).toBe("start");
+    expect(notesProblems([{ name: "가", start: "", until: "?", terms: "" }])[0]?.field).toBe("until");
   });
 });

@@ -1,7 +1,7 @@
 // 경영 살핌(8번째 메뉴, 2026-12-17 사용자 시안 「섞기」): 왼쪽 = 항목 요약 목록(시안 B), 오른쪽 = 고른 항목의 자세히 표 +
 // 고른 줄의 「왜 늘었나」 원인 표(시안 C). 계산은 calc/watch.ts buildWatch 하나(이 파일은 그리기만, 새 합계를 만들지 않는다).
 import type { Watch, WatchCol, WatchDetail, WatchNotes, WatchRow, WatchUnit } from "../calc/watch";
-import { notesFormHtml, notesFromFields, notesProblems, readNotesFields, type NoteFields } from "./notesForm";
+import { notesFormHtml, notesFromFields, notesProblems, readNotesFields, saveNotes, type NoteFields } from "./notesForm";
 import { esc } from "../report/format";
 import { refuseInput } from "../failNote";
 import { amt, eok, pct, withUnit } from "../calc/money";
@@ -59,7 +59,7 @@ export function periodText(p: { year: string; to: number }): string {
 }
 
 /** save: 직접 넣은 칸 저장(저장소 쓰기·다시 계산은 main.ts 한 곳). 실패하면 던진다. */
-export function mountWatch(root: HTMLElement, meta: HTMLElement, save: (n: WatchNotes) => Promise<void>) {
+export function mountWatch(root: HTMLElement, meta: HTMLElement, save: { write: (n: WatchNotes) => Promise<void>; refresh: () => Promise<unknown> }) {
   let w: Watch | null = null, pick: string | null = null, shownKey: string | null = null, notes: WatchNotes | null = { subsidy: [] }, saved = "";
   const keyOf = () => { const m = /^#watch\/([^/]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]!) : null; };
   const draw = () => {
@@ -106,15 +106,13 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: (n: Watch
     const fields = readNotesFields(f), bad = notesProblems(fields)[0];
     if (bad) { refuseInput(f.querySelectorAll("tbody tr[data-wn-row]")[bad.row]?.querySelector<HTMLInputElement>(`input[name="${bad.field}"]`) ?? null, bad.why); return; }
     btn.disabled = true; msg.textContent = "저장하는 중…";
-    // 저장 뒤 다시 계산이 show() 로 새 값을 그린다(그때 「저장했습니다」를 펼쳐 둔 표에). 실패하면 넣던 값을 그대로 두고 알린다.
-    delete f.dataset.dirty; saved = "저장했습니다.";
-    let ok = false;
-    try { await save(notesFromFields(fields)); ok = true; }
-    catch { saved = ""; f.dataset.dirty = ""; msg.textContent = "저장하지 못했습니다. 넣은 값은 그대로 있습니다."; }
-    finally {
-      btn.disabled = false;   // 다시 그려지지 않았어도(다시 계산이 건너뜀·실패) 단추가 멈춰 있지 않게
-      if (ok && f.isConnected) { saved = ""; msg.textContent = "저장했습니다."; }
-    }
+    // 쓰기가 끝난 뒤에만 「저장했습니다」로 두고 다시 계산한다(그 사이 다시 그려져도 dirty 라 넣던 값이 남음). 실패하면 넣던 값 그대로 알린다.
+    const ok = await saveNotes(notesFromFields(fields), {
+      ...save,
+      done: () => { delete f.dataset.dirty; saved = "저장했습니다."; },
+      fail: () => { const m = f.isConnected ? msg : root.querySelector<HTMLElement>("[data-wn-msg]"); if (m) m.textContent = "저장하지 못했습니다. 넣은 값은 그대로 있습니다."; },
+    }).finally(() => { btn.disabled = false; });   // 다시 그려지지 않았어도(다시 계산이 건너뜀·실패) 단추가 멈춰 있지 않게
+    if (ok && f.isConnected) { saved = ""; msg.textContent = "저장했습니다."; }
   });
   addEventListener("hashchange", () => { if (/^#watch/.test(location.hash)) draw(); });
   return { show(next: Watch | null, per: { year: string; to: number }, n: WatchNotes | null) { w = next; notes = n; meta.textContent = periodText(per); draw(); } };
