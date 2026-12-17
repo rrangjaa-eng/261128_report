@@ -37,7 +37,7 @@ import { mountProof } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
 import { flagCount, mountWatch } from "./watch/view";
-import { buildWatch } from "./calc/watch";
+import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
 import { ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
@@ -481,11 +481,13 @@ const recalc = makeRecalc([
   } },
   // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표. 셋 다 이미 계산한 것을 받기만 한다.
   // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
-  { name: "경영 살핌", run: () => {
+  { name: "경영 살핌", run: async () => {
     const c = lastCost;
     const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
     const om = own.state().data?.model;
-    const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per,
+    // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나. 못 읽으면 화면 아래에 알리고 빈 칸으로(여기서는 쓰지 않음).
+    const notes = readWatchNotes(await readNoted(backend, WATCH_NOTES, "경영 살핌에 직접 넣은 칸"));
+    const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
       ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null } : { breakeven: null, scorecard: null }) }) : null;
     watch.show(w, { year, ...per });

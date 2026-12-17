@@ -63,6 +63,14 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     expect(h).not.toContain("줄을 누르면");
     expect(h).toContain('<tr data-ft-row>');
   });
+  it("덧붙는 표(extra)는 자세히 표 아래에 제목과 함께, 계산 방법보다 앞", () => {
+    const d: WatchDetail = { cols: [{ label: "달", unit: null }, { label: "직원 수", unit: "명" }], rows: [{ key: "m", cells: ["11월", 12], flag: null }],
+      extra: [{ title: "직접 넣은 지원금 조건", cols: [{ label: "지원금", unit: null }, { label: "남은 날", unit: "일" }], rows: [{ key: "s", cells: ["가상 지원금", 30], flag: null }] }], how: "직원 수" };
+    const h = detailHtml(row({ key: "subsidy", label: "정부지원금" }), d, null);
+    expect(h).toMatch(/<h3 class="w-h3">직접 넣은 지원금 조건<\/h3><div class="ft-stack"><table class="w-extra">/);
+    expect(h).toContain("30일");
+    expect(h.indexOf("w-extra")).toBeLessThan(h.indexOf("w-how"));
+  });
   it("머리 줄: 기간 끝 달 말일 마감 기준", () => {
     expect(periodText({ year: "2026", to: 11 })).toMatch(/2026-11-30 마감 기준$/);
     expect(periodText({ year: "2028", to: 2 })).toMatch(/2028-02-29 마감 기준$/);
