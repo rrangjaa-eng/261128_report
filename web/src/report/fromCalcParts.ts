@@ -14,18 +14,14 @@ import { isBankTransfer } from "../calc/transfers";
 
 export type Moves = Map<string, { label: string; amount: number; ids: string[] }>;
 
+/** 장부로 실제 들고 난 것 한 건(통장 줄 하나): 상대 줄 거래처(없으면 계정) 열쇠, net 은 들어오면 +. */
+export interface CashMove { date: string; key: string; label: string; net: number; id: string }
 /** 들고 남: 현금·예금 줄을 같은 전표의 상대 줄(거래처, 없으면 계정)로 묶는다. 계좌끼리 옮긴 것은 뺀다.
- *  byVoucher: 날짜-전표번호 → 그 전표의 줄(buildOwn 이 lines 로 만든 것). */
-export function cashMovesIn(lines: JournalLine[], byVoucher: Map<string, JournalLine[]>, from: string, to: string): { ins: Moves; outs: Moves; deposit: number } {
-  const ins = new Map<string, { label: string; amount: number; ids: string[] }>(), outs = new Map<string, { label: string; amount: number; ids: string[] }>();
+ *  byVoucher: 날짜-전표번호 → 그 전표의 줄(buildOwn 이 lines 로 만든 것). 지난달 들고 남(cashMovesIn)과 바뀐 일정의 일찍 들고 난 것이 같이 쓴다. */
+export function cashMoveList(lines: JournalLine[], byVoucher: Map<string, JournalLine[]>, from: string, to: string): { moves: CashMove[]; deposit: number } {
+  const moves: CashMove[] = [];
   let deposit = 0;   // 정기예금에 넣은 돈(뺀 돈은 −): 들어온·나간 돈에 넣지 않는다(사용자 결정 2026-11-30)
-  const add = (net: number, key: string, label: string, id: string) => {
-    if (!net) return;
-    const bucket = net >= 0 ? ins : outs;
-    const v = bucket.get(key) ?? { label, amount: 0, ids: [] };
-    v.amount += Math.abs(net); v.ids.push(id);
-    bucket.set(key, v);
-  };
+  const add = (l: JournalLine, net: number, [key, label]: string[]) => { if (net) moves.push({ date: l.date, key: key!, label: label!, net, id: lineId(l) }); };
   const doneV = new Set<string>();
   for (const l of lines) {
     if (l.date < from || l.date > to || !isCash(l.account)) continue;
@@ -42,13 +38,25 @@ export function cashMovesIn(lines: JournalLine[], byVoucher: Map<string, Journal
       const dep = vls.filter((x) => isDeposit(x.account)).reduce((t, x) => t + x.debit - x.credit, 0);
       deposit += dep;
       const rest = cashNet + dep;
-      if (rest && others[0]) { const [k, lb] = keyOf(others[0]); add(rest, k!, lb!, lineId(l)); }
+      if (rest && others[0]) add(l, rest, keyOf(others[0]));
       continue;
     }
     if (isBankTransfer(vls)) continue; // 통장 간 이체(규칙은 calc/transfers.ts 한 곳)
     if (!others[0]) continue; // 상대 줄 없는 통장 줄 하나
-    const [k, lb] = keyOf(others[0]);
-    add(l.debit - l.credit, k!, lb!, lineId(l));
+    add(l, l.debit - l.credit, keyOf(others[0]));
+  }
+  return { moves, deposit };
+}
+
+/** 들고 남을 열쇠별로 더한 것(지난달 들고 남 표). */
+export function cashMovesIn(lines: JournalLine[], byVoucher: Map<string, JournalLine[]>, from: string, to: string): { ins: Moves; outs: Moves; deposit: number } {
+  const ins: Moves = new Map(), outs: Moves = new Map();
+  const { moves, deposit } = cashMoveList(lines, byVoucher, from, to);
+  for (const x of moves) {
+    const bucket = x.net >= 0 ? ins : outs;
+    const v = bucket.get(x.key) ?? { label: x.label, amount: 0, ids: [] };
+    v.amount += Math.abs(x.net); v.ids.push(x.id);
+    bucket.set(x.key, v);
   }
   return { ins, outs, deposit };
 }

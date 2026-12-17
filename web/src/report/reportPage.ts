@@ -101,7 +101,9 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   const prevMonth = m.prevMonth ? { ...m.prevMonth, overdue: m.prevMonth.overdue ?? pmSnap?.overdue ?? null } : pmSnap;
   // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교.
   const lwEnd = lw?.plan?.length ? lw.plan.reduce((a, x) => (x.date > a ? x.date : a), "") : "";
-  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd) : null;
+  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd,
+    // 지난 보고 뒤 장부에 일찍 들고 난 몫은 잔액 차이가 아니다. 기준일을 남기지 않은 옛 기록은 금요일 7일 전으로 본다.
+    m.fourWeeks.settled ? { since: lw.asOf ?? isoAddDays(lw.payDate, -7), moves: m.fourWeeks.settled } : undefined) : null;
   // 지난 예상과 실제: 수집 때마다 남긴 예상 기록의 1주 전 예상. 없으면 앞선 인쇄 기록.
   const a1 = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
   const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : forecastCheck(m, h);

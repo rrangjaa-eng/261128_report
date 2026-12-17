@@ -34,6 +34,23 @@ describe("planChanges", () => {
     const r = planChanges(prev, cur, "2026-12-01", "2026-12-25");
     expect(r.map((x) => [x.key, x.diff])).toEqual([["t:2", -300], ["t:4", -70], ["t:1", -30]]);
   });
+  // 사용자 2026-12-17: 입금 예정이 예정보다 일찍 실제로 들어와 자금계획에서 빠지면 잔액에 마이너스가 아니다(이미 오늘 잔액에 들어 있음). 출금도 같다.
+  const s = (key: string, date: string, kind: PlanFlow["kind"], amount: number) => ({ key, date, kind, amount });
+  it("지난 보고 뒤 장부에 일찍 들어온·나간 몫은 잔액 차이에서 뺀다", () => {
+    const prev = [f("t:2", "2026-12-31", "들어옴", 500), f("t:5", "2026-12-30", "나감", 300), f("t:6", "2026-12-28", "들어옴", 400)];
+    const cur = [f("t:6", "2026-12-28", "들어옴", 400)];
+    const r = planChanges(prev, cur, "2026-12-18", "2027-01-07", { since: "2026-12-10", moves: [s("t:2", "2026-12-15", "들어옴", 500), s("t:5", "2026-12-16", "나감", 300), s("t:6", "2026-12-09", "들어옴", 400)] });
+    expect(r.map((x) => [x.key, x.diff, x.early])).toEqual([["t:2", 0, 500], ["t:5", 0, 300]]);
+  });
+  it("일부만 일찍 들어오면 나머지만 빠짐으로 센다", () => {
+    const r = planChanges([f("t:2", "2026-12-31", "들어옴", 500)], [], "2026-12-18", "2027-01-07", { since: "2026-12-10", moves: [s("t:2", "2026-12-15", "들어옴", 200)] });
+    expect(r.map((x) => [x.diff, x.early])).toEqual([[-300, 200]]);
+  });
+  it("지난 보고에 이미 그 사이 날짜로 잡혀 있던 몫이 제때 들어온 것은 일찍 들어온 것이 아니다", () => {
+    const prev = [f("t:3", "2026-12-12", "들어옴", 100), f("t:3", "2026-12-24", "들어옴", 400)];
+    const r = planChanges(prev, [], "2026-12-18", "2027-01-07", { since: "2026-12-10", moves: [s("t:3", "2026-12-12", "들어옴", 100)] });
+    expect(r.map((x) => [x.diff, x.early])).toEqual([[-400, 0]]);
+  });
 });
 
 describe("대표 보고에 붙인 칸", () => {
@@ -52,5 +69,10 @@ describe("대표 보고에 붙인 칸", () => {
     expect(html).toContain("지난주 보고보다 바뀐 일정");
     expect(html).toContain("가나 새로 생김");
     expect(renderCeoWeek(m, { added: new Set() })).not.toContain("지난주 보고보다 바뀐 일정");
+  });
+  it("일찍 들어온 입금은 「일찍 들어옴」, 잔액에 0", () => {
+    const html = renderCeoWeek({ ...m, planChanges: [{ kind: "들어옴", label: "다라", before: 3_000_000, after: 0, diff: 0, early: 3_000_000 }] }, { added: new Set() });
+    expect(html).toContain("다라 일찍 들어옴");
+    expect(html).not.toContain("다라 빠짐");
   });
 });
