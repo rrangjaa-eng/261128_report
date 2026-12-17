@@ -18,7 +18,7 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMo
 import { renderIntegrity } from "../view";
 import { collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
-import { isRough, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
+import { isFridayPlanOut, isRough, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
 
 import type { Captures } from "../localstore";
 import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
@@ -135,7 +135,7 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
 {
   const t = "본인·자금 / 이번 금요일 출금";
   const u = uniq(m.payouts.map((p) => p.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
-  const planPay = S((m.fourWeeks.plan ?? []).filter((p) => p.kind === "나감" && p.date === m.fourWeeks.payDate).map((p) => p.amount));
+  const planPay = S((m.fourWeeks.plan ?? []).filter((p) => isFridayPlanOut(m.fourWeeks, p)).map((p) => p.amount));
   // 직접 넣은 예정 출금 줄(manual)은 자금계획에 없다: 자금계획과 견줄 때는 뺀다.
   const planPays = m.payouts.filter((p) => !p.manual);
   ok(t, "합 = 자금계획 그날 지급 합", eq(S(planPays.map((p) => p.amount)), planPay), `${amt(S(planPays.map((p) => p.amount)))} vs ${amt(planPay)}`);

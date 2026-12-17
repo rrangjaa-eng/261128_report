@@ -214,10 +214,8 @@ const qTable = (rows: QRow[]) =>
 const vs = (label: string, now: number, prev: number | null | undefined) =>
   prev == null ? "" : now === prev ? ` ${label}와 같음.` : ` ${label}보다 ${eok(Math.abs(now - prev))} ${now > prev ? "많음" : "적음"}.`;
 
-/** 최소 보유현금 기준으로 돈이 모자라는지 */
-const spare = (m: ReportModel, low: number) => low - m.minCash;
-const keepText = (m: ReportModel) => `최소 보유현금 ${eokT(m.minCash)}`;
-/** "(최소 보유현금 N원 포함)" — 정하지 않았으면(0) 빈 글자 */
+/** 최소 보유현금 기준으로 돈이 모자라는지. 정하지 않았으면(null) 0 아래로 갈 때만 모자람. */
+const spare = (m: ReportModel, low: number) => low - (m.minCash ?? 0);
 /** 판단은 확정분(그래프·표와 같은 값)으로 한다. 어림 예상(남은 예산·미수)은 표 아래 한 줄에만(사용자 2026-12-04 「전부 고쳐」: 요약·그래프·표 숫자를 하나로). */
 interface Low { when: string; bal: number }
 const lowAnswer = (m: ReportModel, w: Low) => {

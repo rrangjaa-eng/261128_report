@@ -23,7 +23,7 @@ export interface AdviceInput {
 }
 
 export interface AdviceRules {
-  /** 지켜야 할 최저 잔액. 본인이 정함. null 이면 잔액 규칙은 쓰지 않음. */
+  /** 지켜야 할 최저 잔액. 본인이 정함. null = 정하지 않음: 0원 아래로 갈 때만 알림. */
   minCash: number | null;
   agingDays?: number;      // 기본 60일
   invoiceDays?: number;    // 기본 7일
@@ -41,8 +41,12 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
 
   for (const c of inp.checks ?? []) if (c.status === "fail") checkAdvice.push({ id: `check:${c.id}`, level: "주의", text: `정합성 점검 「${c.title}」${iGa(c.title)} 맞지 않습니다. 관련 숫자를 믿기 전에 먼저 확인하세요.` });
 
-  if (rules.minCash === null) out.push({ id: "min-cash-unset", level: "참고", text: "지켜야 할 최저 잔액을 정하지 않아 잔액 경고를 하지 않습니다." });
-  else {
+  // 빈칸 = 정하지 않음(사용자 카드 2026-12-17): 최소 보유현금과 견주지 않고, 잔액이 0 아래로 갈 때만 알린다(보고서 「부족」과 같은 기준).
+  if (rules.minCash === null) {
+    out.push({ id: "min-cash-unset", level: "참고", text: "최소 보유현금을 정하지 않아 잔액이 0원 아래로 갈 때만 알립니다." });
+    const low = inp.weeks?.lowest;
+    if (low && low.balance < 0) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(-low.balance)} 모자랍니다.` });
+  } else {
     const low = inp.weeks?.lowest;
     if (low && low.balance < rules.minCash) out.push({ id: "cash-low", level: "주의", text: `${md(low.date)} 잔액이 ${wonT(low.balance)}으로 기준(${wonT(rules.minCash)})보다 낮아집니다.` });
     const m = inp.months?.lowest;

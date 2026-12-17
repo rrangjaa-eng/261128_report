@@ -49,12 +49,10 @@ describe("expectedInflows (들어올 돈 예상)", () => {
   it("날짜를 모르는 작년 미수는 날짜 없음 목록으로", () => {
     expect(r.undated).toEqual([{ tradeName: "라", amount: 300 }]);
   });
-  it("4주 전망에 expected 로 넘기면 주별 expectedIn, 확정 잔액은 그대로", () => {
-    const start = startingCash([{ cd_acctit: "10100", llp: "100", rrp: "0" }], "20261130", [], "20261130");
-    const f = forecastWeeks({ start, plan, extra: [], expected: r.events });
-    expect(f.weeks[0]!.expectedIn).toBe(900);
-    expect(f.weeks[2]!.expectedIn).toBe(1_000); // 12-14 는 달력 셋째 주(12-14~12-20, 첫 주는 12-01~12-06)
-    expect(f.weeks[1]!.endBalance).toBe(1_800); // 12-10·12-11 자금계획 입금 700·1,000 은 확정
+  it("4주 전망에 expected 로 넘기면 4주 안의 예상 입금만 남는다(잔액은 report/derive.ts projectFourWeeks 한 곳)", () => {
+    const f = forecastWeeks({ asOf: "20261130", expected: r.events });
+    expect(f.expected.filter((e) => e.direction === "in").map((e) => e.date).sort()).toEqual(r.events.filter((e) => e.direction === "in" && e.date > "20261130" && e.date <= f.weeks[3]!.to).map((e) => e.date).sort());
+    expect(f.weeks[2]).toEqual({ from: "20261214", to: "20261220" }); // 12-14 는 달력 셋째 주(첫 주는 12-01~12-06)
   });
 });
 
@@ -104,14 +102,10 @@ describe("latePlanOutflows (예정일 지난 자금계획 지급 → 이번 주 
   it("지난 지급만 이번 주 금요일(12-04)로, 원래 예정일은 lateFrom", () => {
     expect(late.map((e) => [e.id, e.date, e.amount, e.lateFrom])).toEqual([["late:plan:0", "20261204", 9, "20261125"], ["late:plan:1", "20261204", 20, "20261130"]]);
   });
-  it("예상 출금에만 들어가고 확정 잔액·확정 출금에는 두 번 들어가지 않음", () => {
-    const start = startingCash([{ cd_acctit: "10100", llp: "1000", rrp: "0" }], "20261130", [], "20261130");
-    const f = forecastWeeks({ start, plan: p, extra: [], expected: late });
-    expect(f.weeks[0]!.expectedOut).toBe(29);
-    expect(f.weeks[0]!.outflow).toBe(300);
-    expect(f.weeks[0]!.endBalance).toBe(700);
-    expect(f.weeks.slice(1).every((w) => w.expectedOut === 0)).toBe(true);
-    expect(f.past.filter((e) => e.direction === "out").reduce((a, e) => a + e.amount, 0)).toBe(29); // 목록에는 그대로 남음
+  it("4주 전망의 예상 출금에만 들어감(자금계획 확정 줄은 따로)", () => {
+    const f = forecastWeeks({ asOf: "20261130", expected: late });
+    expect(f.expected.map((e) => e.id)).toEqual(["late:plan:0", "late:plan:1"]);
+    expect(f.expected.every((e) => e.date <= f.weeks[0]!.to)).toBe(true);
   });
   it("지난 지급이 없으면 빈 목록", () => { expect(latePlanOutflows(p, "20261101").events).toEqual([]); });
 });
@@ -200,16 +194,20 @@ describe("금요일이 공휴일이면 그 전 영업일을 출금일로(실제 
       expect(thisWeekFriday(addDays(prev, -1)), `${d} ${prev}`).toBe(prev);
     }
   });
-  it("comingFriday(대량이체)", async () => {
-    const { comingFriday } = await import("../transfer/build");
-    expect(comingFriday("20261221")).toBe("20261224");
-    expect(comingFriday("20261224")).toBe("20261224");
-    expect(comingFriday("20261225")).toBe("20261231");
+  it("payDayFrom(지급일 한 규칙, 대량이체·금요일 출금): 그날 포함", async () => {
+    const { payDayFrom } = await import("./bizday");
+    expect(payDayFrom("20261221")).toBe("20261224");
+    expect(payDayFrom("20261224")).toBe("20261224");
+    expect(payDayFrom("20261225")).toBe("20261231");
   });
-  it("대량이체 출금일 = 자금 예상 출금 금요일과 같은 규칙(그날 포함), 2025~2027 모든 날", async () => {
-    const { comingFriday } = await import("../transfer/build");
+  it("예상 날짜(thisWeekFriday) = 기준일 다음 날의 지급일, 2025~2030 모든 날", async () => {
+    const { payDayFrom } = await import("./bizday");
     const { thisWeekFriday } = await import("./inflow");
     const { addDays } = await import("./util");
-    for (let d = "20250101"; d <= "20271231"; d = addDays(d, 1)) expect(comingFriday(d), d).toBe(thisWeekFriday(addDays(d, -1)));
+    for (let d = "20250101"; d <= "20301231"; d = addDays(d, 1)) {
+      const p = payDayFrom(d);
+      expect(thisWeekFriday(addDays(d, -1)), d).toBe(p);
+      expect(p >= d && p <= addDays(d, 10), d).toBe(true);   // 추석처럼 금요일이 쉬고 그 전 영업일이 지났으면 다음 주
+    }
   });
 });

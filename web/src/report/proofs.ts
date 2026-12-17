@@ -4,7 +4,7 @@
 // 값은 같은 모델·같은 계산(projection)을 쓰고 여기서 새로 추정하지 않는다.
 import type { ReportModel } from "./model";
 import type { Projection } from "./derive";
-import { isRough, profitOf, projectRates, shownProjects, sum } from "./derive";
+import { isFridayPlanOut, isRough, payDayIn, profitOf, projectRates, shownProjects, sum } from "./derive";
 import { day, esc, md, month } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
@@ -20,24 +20,24 @@ export function proofTemplate(key: string, title: string, plain: string, pairs: 
 /** 4주 한 주에 크게 움직이는 것(금요일 출금은 「지급 n건」, 그 밖은 금액 큰 자금계획 줄 둘). */
 export function bigMoves(m: ReportModel, st: ViewState, from: string, to: string): string {
   const out: { label: string; amount: number }[] = [];
-  const pays = payoutsOf(m, st).filter((p) => p.checked);
-  if (m.fourWeeks.payDate >= from && m.fourWeeks.payDate <= to && pays.length) out.push({ label: `지급 ${cnt(pays.length)}건`, amount: sum(pays) });
-  const plan = (m.fourWeeks.plan ?? []).filter((p) => p.date >= from && p.date <= to && p.date !== m.fourWeeks.payDate);
+  const pays = payoutsOf(m, st).filter((p) => p.checked), pd = payDayIn(m.fourWeeks);
+  if (pd >= from && pd <= to && pays.length) out.push({ label: `지급 ${cnt(pays.length)}건`, amount: sum(pays) });
+  const plan = (m.fourWeeks.plan ?? []).filter((p) => p.date >= from && p.date <= to && !isFridayPlanOut(m.fourWeeks, p));
   for (const p of plan) out.push({ label: `${p.label} ${p.kind === "들어옴" ? "입금" : "출금"}`, amount: p.amount });
   return out.sort((a, b) => b.amount - a.amount).slice(0, 2).map((x) => esc(x.label)).join(" · ");
 }
 
 export type WeekRow = { date: string; label: string; tail?: string; sign: "+" | "−"; amount: number; rough: boolean; pay?: boolean; ref?: string };
-/** 한 주의 입출금 줄(이름은 글자 그대로). 주별 표(projectFourWeeks)·대표 보고(mgmtDocs)와 같은 규칙: 자금계획 건별(없으면 날짜별 합), 금요일 자금계획 출금은 체크한 출금으로 갈음, 체크해 넣은 지급 요청은 예상에서 뺌. 주 서랍과 이번 주 건별 표가 함께 쓴다. */
+/** 한 주의 입출금 줄(이름은 글자 그대로). 주별 표(projectFourWeeks)·대표 보고(mgmtDocs)와 같은 규칙: 자금계획 건별(없으면 날짜별 합), 금요일 자금계획 출금은 체크한 출금으로 갈음(날짜는 payDayIn), 체크해 넣은 지급 요청은 예상에서 뺌. 주 서랍과 이번 주 건별 표가 함께 쓴다. */
 export function weekRows(m: ReportModel, st: ViewState, w: { from: string; to: string }): WeekRow[] {
-  const fw = m.fourWeeks, pays = payoutsOf(m, st).filter((p) => p.checked);
+  const fw = m.fourWeeks, pays = payoutsOf(m, st).filter((p) => p.checked), pd = payDayIn(fw);
   const inWeek = (d: string) => d >= w.from && d <= w.to;
   const plan: WeekRow[] = fw.plan
-    ? fw.plan.filter((p) => inWeek(p.date) && !(p.kind === "나감" && p.date === fw.payDate)).map((p) => ({ date: p.date, label: p.label, sign: p.kind === "들어옴" ? "+" : "−", amount: p.amount, rough: false }))
+    ? fw.plan.filter((p) => inWeek(p.date) && !isFridayPlanOut(fw, p)).map((p) => ({ date: p.date, label: p.label, sign: p.kind === "들어옴" ? "+" : "−", amount: p.amount, rough: false }))
     : fw.flows.filter((f) => inWeek(f.date)).flatMap((f): WeekRow[] => [...(f.in ? [{ date: f.date, label: "자금계획 입금(건별 없음)", sign: "+" as const, amount: f.in, rough: false }] : []), ...(f.out ? [{ date: f.date, label: "자금계획 출금(건별 없음)", sign: "−" as const, amount: f.out, rough: false }] : [])]);
   const taken = new Set(pays.map((p) => `req_${p.id}`));
   return [
-    ...(inWeek(fw.payDate) ? pays.map((p): WeekRow => ({ date: fw.payDate, label: p.client, sign: "−", amount: p.amount, rough: false, pay: true, ref: `pay-${p.id}` })) : []),
+    ...(inWeek(pd) ? pays.map((p): WeekRow => ({ date: pd, label: p.client, sign: "−", amount: p.amount, rough: false, pay: true, ref: `pay-${p.id}` })) : []),
     ...plan,
     ...(fw.expected ?? []).filter((e) => inWeek(e.date) && !taken.has(e.id)).map((e): WeekRow => ({ date: e.date, label: e.label, tail: isRough(e) ? "" : catTail(e.label, e.cat ?? "예상"), sign: e.kind === "들어옴" ? "+" : "−", amount: e.amount, rough: isRough(e) })),
   ].sort((x, y) => x.date.localeCompare(y.date) || y.amount - x.amount);
@@ -132,8 +132,8 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
 }
 
 /** 자금 핵심 한 줄(2026-12-04 제안서 7번): 주별 표 바로 아래. 새 계산 없이 projection 값만 옮겨 적고, 근거는 「자세히」로. */
-export function cashLine(low: { date: string; balance: number }, minCash: number, payTotal: number, payDate: string): string {
-  const cushion = low.balance - minCash;
+export function cashLine(low: { date: string; balance: number }, minCash: number | null, payTotal: number, payDate: string): string {
+  const cushion = low.balance - (minCash ?? 0);
   const parts = [`가장 적은 날 ${day(low.date)} <b>${wonT(low.balance)}</b>`];
   if (minCash) parts.push(cushion >= 0 ? `최소 보유현금 제외 시 여유 <b>${wonT(cushion)}</b>` : `최소 보유현금보다 <b>${wonT(-cushion)}</b> 부족`);
   parts.push(`이번 금요일(${md(payDate)}) 출금 <b>${wonT(payTotal)}</b>`);

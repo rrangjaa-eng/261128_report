@@ -5,7 +5,7 @@ import type { JournalLine, RawRow } from "./journal";
 import { line } from "./testdata";
 import { normalizeOpening, accountBalances } from "./ledger";
 import { trialBalanceMatch, voucherBalanced } from "./checks";
-import { startingCash, taxPayments, forecastMonths, forecastWeeks, parsePlan } from "./cashflow";
+import { startingCash, taxPayments, forecastMonths, parsePlan } from "./cashflow";
 import { salesTotal, byTrade } from "./sales";
 import { receivables, payables } from "./receivables";
 import { projectResults, parseProjects } from "./projects";
@@ -215,8 +215,6 @@ describe("규칙끼리 이중으로 세거나 빠뜨리지 않는지", () => {
     // 4월: 7,115만 + 1,300만 − 1,320만 − 부가세 380만 = 6,715만. 예상 입금 2,200만(5월)은 잔액에 없음.
     expect(m.months[0]).toMatchObject({ month: "202604", inflow: 13_000_000, outflow: 17_000_000, endBalance: 67_150_000, expectedIn: 0 });
     expect(m.months[1]).toMatchObject({ month: "202605", endBalance: 67_150_000, expectedIn: 22_000_000 });
-    const w = forecastWeeks({ start, plan, extra: [], expected: inflow.events });
-    expect(w.days.at(-1)!.balance).toBe(71_150_000 + 13_000_000 - 13_200_000); // 4주(4/28까지), 세금은 6개월 전망에서만 더함
   });
   it("지난 미수(매출일 + 60일이 지남)는 이번 주 금요일 예상으로, 금액은 그대로 한 번", () => {
     const late = expectedInflows({ plan: [], receivables: receivables(lines, openingRows, "20260520"), asOf: "20260520" });
