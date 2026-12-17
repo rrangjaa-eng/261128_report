@@ -80,5 +80,5 @@ export const eok = (n: number): string => {
 /** 글 속 요약 금액: 「4억 4,770만원」. 만 원 미만은 eok 가 이미 「N원」이라 한 번만 붙인다. */
 export const eokT = (n: number): string => { const t = eok(n); return t === "—" || t.endsWith("원") ? t : `${t}원`; };
 
-/** 비율 글자(0.1 → 「10%」, 0.154 → 「15.4%」, 소수 한 자리까지). 비율을 화면 글에 쓸 때 이것만 쓴다. */
+/** 비율 글자(0.1 → 「10%」, 0.25 → 「25%」, 소수 한 자리까지, 0은 뗌). 세율·기준표 비율을 글에 쓸 때 쓴다. 표 칸의 소수 고정 꼴(toFixed)은 아직 화면마다 따로 있다. */
 export const ratePct = (r: number): string => `${Math.round(r * 1000) / 10}%`;

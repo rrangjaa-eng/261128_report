@@ -17,12 +17,19 @@ const scan = (bad: RegExp, allow: string[]) => {
 
 describe("세금 규칙 한 곳", () => {
   it("정액 상각식(원가 ÷ 내용연수)은 fixedassets.ts 밖에서 다시 쓰지 않는다", () => {
-    expect(scan(/\/\s*[\w.]*\blife\b\s*\*/, ["closing/fixedassets.ts"])).toEqual([]);
+    expect(scan(/\bcost\s*\/\s*[\w.]*\blife\b|\/\s*[\w.]*\blife\b\s*\*/, ["closing/fixedassets.ts"])).toEqual([]);
   });
-  it("지방소득세는 (1 + 비율)을 곱해 반올림하지 않고 localOf 로 센다", () => {
-    expect(scan(/Math\.round\([^\n]*\(1 \+ [\w.]*local\)/, [])).toEqual([]);
+  it("세금 끝수 10원 버림은 rules.ts tenWon 한 벌", () => {
+    expect(scan(/Math\.floor\([^\n]*\/\s*10\)\s*\*\s*10\b/, ["closing/rules.ts"])).toEqual([]);
   });
-  it("법인 지방소득세 비율 키는 법인세 계산(rules.ts)과 조문 대조(lawwatch.ts)만 쓴다", () => {
+  it("지방소득세 비율을 숫자로 박지 않는다((1 + 비율) 반올림·× 0.1·× 1.1)", () => {
+    expect(scan(/Math\.round\([^\n]*\(1 \+ [\w.]*local\)|\btax\s*\*\s*0\.1\b|\brate\s*\*\s*1\.1\b|-\s*0\.1\)\s*<=/, [])).toEqual([]);
+  });
+  it("지방소득세 비율 키는 rules.ts(값)·lawwatch.ts(조문 대조)·dividend.ts(근거 목록)만 쓴다", () => {
+    expect(scan(/"(개인)?지방소득세비율"/, ["closing/rules.ts", "closing/lawwatch.ts", "closing/dividend.ts"])).toEqual([]);
     expect(scan(/"지방소득세비율"/, ["closing/rules.ts", "closing/lawwatch.ts"])).toEqual([]);
+  });
+  it("배당에서 떼는 세율(15.4%)을 숫자로 쓰지 않는다(dividendLineRate)", () => {
+    expect(scan(/15\.4%/, [])).toEqual([]);
   });
 });

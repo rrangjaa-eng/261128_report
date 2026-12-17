@@ -1,9 +1,9 @@
 // 배당 권장액(어림). 배당 총액을 1백만 원씩 늘려 가며 주주마다 늘어나는 개인 세금과 건강보험료를 계산하고,
-// "늘어난 세금·건강보험료 ÷ 배당 ≤ 15.4%(원천 14% + 지방 1.4%)"인 가장 큰 금액을 권장한다(옛 ceo_report/dividend.py plan 과 같은 규칙).
+// "늘어난 세금·건강보험료 ÷ 배당 ≤ 배당에서 떼는 세금 비율(dividendLineRate: 원천 소득세율 × (1 + 개인지방소득세 비율))"인 가장 큰 금액을 권장한다(옛 ceo_report/dividend.py plan 과 같은 규칙).
 // 건강보험료: 회사 급여를 받는 주주(직장가입자)의 보수 외 소득(금융·그 밖의 소득)이 기준을 넘는 몫에 붙는 소득월액보험료(장기요양 포함, 본인이 다 냄).
 // 배당 총액별 세금표(옛 plan 의 table): 권장액, +1천만, +3천만, 2배(한도 안)에서 주주마다 세금·건강보험료.
 // 간이 계산: 본인 기본공제(기준표 「기본공제」)만 빼고 다른 공제·감면은 넣지 않는다. 세무사 확인 필요 어림값.
-import { localOf, personLocalRate, progressive, rule, type RuleKey } from "./rules";
+import { localOf, personLocalRate, tenWon, progressive, rule, type RuleKey } from "./rules";
 import { wonT, ratePct } from "../calc/money";
 
 export interface Shareholder {
@@ -47,7 +47,7 @@ export function wageDeduction(gross: number, year: number): number {
 export interface Law { /** 세법 해 */ year: number; limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][]; /** 본인 기본공제 */ personal: number }
 
 /** 소득세 + 지방소득세. otherBase = 금융소득 뺀 과세표준, interest = 다른 금융소득, div = 배당. */
-/** 한 사람의 소득세(지방소득세 앞, 원 아래 반올림). */
+/** 한 사람의 소득세(지방소득세 앞, 10원 아래 버림 — rules.ts tenWon). */
 export function personIncomeTax(law: Law, otherBase: number, interest: number, div: number): number {
   const F = interest + div;
   const basic = (b: number) => progressive(b, law.brackets);
@@ -61,7 +61,7 @@ export function personIncomeTax(law: Law, otherBase: number, interest: number, d
     const credit = general > compare ? Math.min(g, general - compare) : 0; // 배당세액공제
     t = Math.max(general, compare) - credit;
   }
-  return Math.round(t);
+  return tenWon(t);
 }
 /** 소득세 + 개인지방소득세(소득세 × 비율, 10원 아래 버림 — rules.ts localOf 한 벌). */
 export const withLocal = (law: Law, incomeTax: number) => incomeTax + localOf(incomeTax, law.local);
@@ -83,6 +83,8 @@ export function healthExtra(h: HealthLaw, p: { wage: number; interest: number; o
 }
 
 export const LAW_KEYS: RuleKey[] = ["금융소득기준", "배당원천세율", "배당가산율", "개인지방소득세비율", "소득세율", "기본공제"];
+/** 배당에서 떼는 세금 비율(배당 원천 소득세율 × (1 + 개인지방소득세 비율)). 배당 권장의 「세율 선」과 그 글은 모두 이 값. */
+export const dividendLineRate = (year: number) => rule<number>("배당원천세율", year).value * (1 + personLocalRate(year));
 export const lawFor = (year: number): Law => ({
   year,
   limit: rule<number>("금융소득기준", year).value,
@@ -98,7 +100,7 @@ export function dividendPlan(input: DividendInput) {
   const keys = LAW_KEYS;
   const law = lawFor(year);
   const hl = healthFor(year);
-  const maxRate = law.withhold * (1 + law.local);
+  const maxRate = dividendLineRate(year);
 
   const assumptions: string[] = [];
   const people = input.shareholders.map((s) => {
@@ -167,7 +169,7 @@ export function dividendPlan(input: DividendInput) {
     const tax = rows.reduce((n, r) => n + r.tax, 0), health = rows.reduce((n, r) => n + r.health, 0);
     return { total, tax, health, cost: tax + health, net: total - tax - health, rate: total > 0 ? (tax + health) / total : 0, best: total === best, rows };
   });
-  return { recommended: best, perPerson: at(best), why, assumptions, table };
+  return { recommended: best, perPerson: at(best), why, assumptions, table, lineRate: maxRate };
 }
 
 /** 한 주주: 배당, 늘어나는 소득세·지방소득세(tax), 건강보험료(health), 둘의 합(extraTax)과 배당 대비 비율. */

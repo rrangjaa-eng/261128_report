@@ -13,7 +13,9 @@ import { NO_WAGE, OWN_WAGE } from "./shareholders";
 import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
-import { amt, signedAmt, wonT } from "../calc/money";
+import { amt, ratePct, signedAmt, wonT } from "../calc/money";
+import { dividendLineRate } from "./dividend";
+import { LATEST } from "./rules";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null | undefined) => wonT(n, "모름");
@@ -240,7 +242,7 @@ const PAYOUT_WORDS: [string, string][] = [
   ["배당", "회사가 세금(법인세)을 내고 남은 이익을 주주에게 지분율대로 지급하는 금액입니다. 회사 비용이 아닙니다."],
   ["급여(상여)", "회사에서 임직원에게 지급하는 보수입니다. 회사 비용이 되어 법인세가 줄지만, 수령인은 근로소득세와 건강보험료를 납부합니다."],
   ["법인세", "회사가 번 이익에 내는 세금입니다. 지방소득세(법인세의 10%)가 함께 붙습니다."],
-  ["금융소득 종합과세", "한 사람의 이자·배당이 한 해 20,000,000원을 넘으면 넘는분을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 15.4%만 떼고 끝납니다."],
+  ["금융소득 종합과세", `한 사람의 이자·배당이 한 해 20,000,000원을 넘으면 넘는분을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 ${ratePct(dividendLineRate(LATEST))}만 떼고 끝납니다.`],
   ["배당가산(Gross-up)·배당세액공제", "회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 10%를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치)."],
   ["근로소득공제·근로소득세액공제", "급여에서 일정 금액을 제외하고 세금을 계산하고(공제), 계산된 세금에서 다시 조금 빼 주는 것(세액공제)입니다."],
   ["미처분이익잉여금", "회사가 번 이익 가운데 아직 배당하지 않고 회사에 남겨 둔 이익입니다."],
@@ -417,7 +419,7 @@ export function divLevelsHtml(d: NonNullable<ClosingModel["dividend"]>, cls = ""
   if (!d.table.length) return "";
   const names = d.table[0]!.rows.map((r) => r.name);
   return `<h4 data-sec="총액별 세금">배당 총액별 세금·건강보험료</h4>
-<p class="meta">배당 총액을 바꾸면 주주가 더 내는 소득세(지방소득세 포함)와 건강보험료가 얼마인지 봅니다. 비율이 15.4%를 넘는 줄부터는 떼는 세금보다 더 납부합니다.</p>
+<p class="meta">배당 총액을 바꾸면 주주가 더 내는 소득세(지방소득세 포함)와 건강보험료가 얼마인지 봅니다. 비율이 ${ratePct(d.lineRate)}를 넘는 줄부터는 떼는 세금보다 더 납부합니다.</p>
 <div class="tw"><table class="div-levels${cls ? ` ${cls}` : ""}"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">세금·보험료 합</th><th class="n">비율</th><th class="n">주주 실수령액</th>${names.map((n) => `<th class="n">${esc(n)}</th>`).join("")}</tr></thead><tbody>${d.table.map((t) =>
     `<tr${t.best ? ' class="sum"' : ""}><td class="n">${won(t.total)}${t.best ? ` <span class="tag">권장</span>` : ""}</td><td class="n">${won(t.tax)}</td><td class="n">${won(t.health)}</td><td class="n">${won(t.cost)}</td><td class="n">${(t.rate * 100).toFixed(1)}%</td><td class="n">${won(t.net)}</td>${t.rows.map((r) => `<td class="n">${won(r.amount)}<div class="meta">세금 ${won(r.tax)}${r.health ? ` · 건보 ${won(r.health)}` : ""}</div></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
@@ -431,13 +433,13 @@ function renderMore(m: ClosingModel) {
   const divHtml = `<h3 id="c-dividend">배당 권장</h3>
 ${d ? `${payoutHtml(m)}
 <h4 data-sec="배당 금액">배당 금액</h4>
-<p><b>세율 15.4% 선 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 한도 ${won(m.distributable)}. 현금 사정까지 본 제안은 위 「이익잉여금·배당 판단」)</span> <button type="button" class="tool-btn" data-div-print>설명 한 장 인쇄</button></p>
+<p><b>세율 ${ratePct(d.lineRate)} 선 배당 총액 ${won(d.recommended)}</b> <span class="meta">(배당 한도 ${won(m.distributable)}. 현금 사정까지 본 제안은 위 「이익잉여금·배당 판단」)</span> <button type="button" class="tool-btn" data-div-print>설명 한 장 인쇄</button></p>
 <table><thead><tr><th>주주</th><th class="n">배당</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">비율</th></tr></thead><tbody>${d.perPerson.map((p) =>
     `<tr><td>${esc(p.name)}</td><td class="n">${won(p.amount)}</td><td class="n">${won(p.tax)}</td><td class="n">${won(p.health)}</td><td class="n">${(p.effRate * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>
 <ul class="notes">${d.why.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul>
 ${divLevelsHtml(d)}
 <details class="lines" data-key="div-basis"><summary>계산에 사용한 가정 ${d.assumptions.length}개</summary><ul class="notes">${d.assumptions.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`
-    : `<p class="meta">주주를 반영하면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 15.4%를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}
+    : `<p class="meta">주주를 반영하면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 ${ratePct(dividendLineRate(m.st.year))}를 넘지 않는 가장 큰 금액을 계산합니다.</p>`}
 <h3 id="c-sh">주주 정보</h3>
 ${shareholderHtml(m)}`;
 

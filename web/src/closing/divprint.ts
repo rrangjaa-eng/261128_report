@@ -2,7 +2,7 @@
 // 화면에 이미 계산된 값만 옮긴다(다시 계산하지 않음). 길어지면 한 장을 넘으므로 목록은 앞의 몇 줄만 싣고, 실은 줄 수를 적는다.
 import type { ClosingModel } from "./build";
 import { articleTodos } from "./articles";
-import { wonT } from "../calc/money";
+import { ratePct, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null | undefined) => wonT(n, "모름");
@@ -24,7 +24,7 @@ export function dividendSheet(m: ClosingModel): string {
     ["이번 주주총회 처분 대상(미처분이익잉여금)", `${won(b.unappropriated)}${b.state === "확정" ? "" : ` (${b.state})`}`],
     ["배당 한도", won(m.divLimit)],
     [m.cashDividendFrom === "답" ? "실제로 할 현금배당(넣은 값)" : "판단이 제안한 현금배당", won(m.cashDividend)],
-    ...(d ? [["세율 15.4% 선 배당 총액", won(d.recommended)] as [string, string]] : []),
+    ...(d ? [[`세율 ${ratePct(d.lineRate)} 선 배당 총액`, won(d.recommended)] as [string, string]] : []),
   ];
   const levels = d?.table.length ? `<table class="grid"><thead><tr><th class="n">배당 총액</th><th class="n">소득세·지방소득세</th><th class="n">건강보험료</th><th class="n">합(비율)</th><th class="n">주주 실수령액</th></tr></thead><tbody>${d.table.map((t) =>
     `<tr${t.best ? ' class="sum"' : ""}><td class="n">${won(t.total)}${t.best ? " (권장)" : ""}</td><td class="n">${won(t.tax)}</td><td class="n">${won(t.health)}</td><td class="n">${won(t.cost)} (${pct(t.rate)})</td><td class="n">${won(t.net)}</td></tr>`).join("")}</tbody></table>

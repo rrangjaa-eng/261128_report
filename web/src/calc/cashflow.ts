@@ -1,6 +1,7 @@
 // 자금: 시작 잔액, 4주(날짜별)·6개월(달별) 전망, 차입금 만기·세금 납부 대조.
 // 원칙(사용자 결정 2026-11-30): 4주 전망의 나갈 돈은 자금계획만. 지급 요청은 본인이 체크한 것만 더한다.
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
+import { tenWon } from "../closing/rules";
 import { parseAmount, readPair, wonT } from "./money";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
@@ -280,7 +281,7 @@ export function vatNet(lines: JournalLine[], from: string, upTo: string, evidenc
   return sum + 0;
 }
 /** 낼 부가세: 10원 미만 버림(환급·0은 그대로). */
-export const vatDue = (raw: number) => (raw > 0 ? Math.floor(raw / 10) * 10 : raw);
+export const vatDue = (raw: number) => (raw > 0 ? tenWon(raw) : raw);   // 세금 끝수 10원 아래 버림(rules.ts tenWon 한 벌)
 
 export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, opening: OpeningEntry[] = [], openingRows: RawRow[] | null = null, prevLines: JournalLine[] = []): { items: TaxItem[]; events: CashEvent[]; expected: CashEvent[] } {
   const items: TaxItem[] = [];

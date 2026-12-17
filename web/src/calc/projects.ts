@@ -12,7 +12,7 @@ import { payIdOf } from "./payreq";
 import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
 import { VAT_IN } from "./vat";
 import { prepayments, type Prepaid } from "./prepaid";
-import { LATEST, localOf, personLocalRate } from "../closing/rules";
+import { localOf, personLocalRate, tenWon } from "../closing/rules";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -147,6 +147,7 @@ export interface ProjectResults {
  */
 export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}, plTo?: string, prepaid?: Prepaid): ProjectResults {
   const to = plTo && plTo > asOf ? plTo : asOf;
+  const local = personLocalRate(+asOf.slice(0, 4));   // 원천징수 맞추기의 개인지방소득세 비율(기준일 해 기준표, 한 번만 읽음)
   const toNow = new Map<string, { revenue: number; cost: number }>();   // asOf 까지 올해 몫(whole 바탕)
   const intranet = new Map(projects.map((p) => [p.code, p]));
   const by = new Map<string, ProjectResult>();
@@ -257,7 +258,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
     // 프리랜서·강사 등은 원천세를 떼고 준 금액을 요청한다(실제 61건): 장부 원가(총액)에서 사업소득 3.3%·기타소득 8.8%를 뗀 값이 요청액이면 같은 건.
     const partnerKey = squash(str(pay.파트너));
-    const fits = [...(costLines.get(code) ?? []), ...(preLines.get(code) ?? [])].filter((l) => !used.has(l) && !cancelled.has(l) && fitsPay(l.debit, amt));
+    const fits = [...(costLines.get(code) ?? []), ...(preLines.get(code) ?? [])].filter((l) => !used.has(l) && !cancelled.has(l) && fitsPay(l.debit, amt, local));
     // 적요에 사람 이름이 적힌 원천세 줄: 그 이름이 파트너에 있는 줄이 꼭 하나면 그 줄. 다른 사람 이름이 적힌 줄은 이 요청의 후보가 아니다.
     const named = fits.filter((l) => personOf(l) && partnerKey.includes(personOf(l)));
     if (named.length === 1 && !reserved.has(named[0]!)) { used.add(named[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: named[0]! }); continue; }
@@ -344,7 +345,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   // 기준일 뒤 날짜로 미리 넣은 원가 줄(plTo 까지)에 이미 들어간 요청. asOf 까지 맞춘 결과는 그대로 두고(자금 전망이 바뀌지 않게) 남은 요청만 같은 규칙으로 본다.
   const matchedAhead: ProjectResults["matchedAhead"] = [];
   const aheadOf = (code: string, amt: number, partner: string): JournalLine | null => {
-    const fits = (aheadLines.get(code) ?? []).filter((l) => !used.has(l) && fitsPay(l.debit, amt));
+    const fits = (aheadLines.get(code) ?? []).filter((l) => !used.has(l) && fitsPay(l.debit, amt, local));
     const key = squash(partner);
     const named = fits.filter((l) => personOf(l) && key.includes(personOf(l)));
     if (named.length === 1) return named[0]!;
@@ -414,14 +415,14 @@ export const sameWon = (a: number, b: number) => Math.abs(a - b) < 1;
  * 지급요청 금액과 장부 원가 한 줄이 같은 건인지(맞추기 규칙 하나, 손익·프로젝트 맞추기와 차이 원인 추정이 함께 씀):
  * 같음 · 요청 ÷ 1.1 의 끝수(1원 미만) · 원천세 뗀 금액(세금 끝수까지 정확히, 사용자 카드 2026-12-16).
  */
-export function fitsPay(line: number, pay: number): boolean {
-  return line === pay || sameWon(line, pay / VAT_IN) || WITHHOLD_RATES.some((r) => afterWithholding(line, r) === pay);
+export function fitsPay(line: number, pay: number, local: number): boolean {
+  return line === pay || sameWon(line, pay / VAT_IN) || WITHHOLD_RATES.some((r) => afterWithholding(line, r, local) === pay);
 }
 
 /** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(rules.ts localOf: 소득세 × 개인지방소득세 비율, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */
-export function afterWithholding(gross: number, rate: number): number {
-  const tax = Math.floor((gross * rate) / 10) * 10;
-  return gross - tax - localOf(tax, personLocalRate(LATEST));
+export function afterWithholding(gross: number, rate: number, local: number): number {
+  const tax = tenWon(gross * rate);
+  return gross - tax - localOf(tax, local);
 }
 
 /** 행사일이 asOf 전인데 계산서 칸이 비었거나 0 인 프로젝트. 오래된 것부터. */

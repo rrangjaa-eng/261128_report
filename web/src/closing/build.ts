@@ -483,7 +483,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
       taxBest: dividend ? dividend.recommended : null, signals,
     });
-    // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 세율 15.4% 선 권장액으로 견준다.
+    // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 배당 세율 선 권장액으로 견준다.
     const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
     const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
     return {

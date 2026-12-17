@@ -8,7 +8,7 @@ import { tradeKey } from "./keys";
 import { lineId, toIso } from "./util";
 import { payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon, WITHHOLD_RATES } from "./projects";
-import { LATEST, personLocalRate } from "../closing/rules";
+import { personLocalRate } from "../closing/rules";
 import { VAT_IN as VAT, vatOfGross } from "./vat";
 import { wonT } from "./money";
 export { fitsPay };
@@ -68,21 +68,21 @@ const r0 = (v: number) => Math.round(v) + 0;
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
 const revA = (l: JournalLine) => l.credit - l.debit, costA = (l: JournalLine) => l.debit - l.credit;
 /** 원천세(rate)를 뗀 뒤 net 이 되는 지급 총액들(끝수 때문에 여럿이거나 없을 수 있음). */
-function grossesOf(net: number, rate: number): number[] {
-  const g0 = Math.floor(net / (1 - rate * (1 + personLocalRate(LATEST)))); // 소득세 rate + 지방소득세(그 비율) 근처에서 찾기 시작(부가세 아님)
+function grossesOf(net: number, rate: number, local: number): number[] {
+  const g0 = Math.floor(net / (1 - rate * (1 + local))); // 소득세 rate + 지방소득세(그 비율) 근처에서 찾기 시작(부가세 아님)
   const out: number[] = [];
-  for (let g = g0 - 40; g <= g0 + 40; g++) if (afterWithholding(g, rate) === net) out.push(g);
+  for (let g = g0 - 40; g <= g0 + 40; g++) if (afterWithholding(g, rate, local) === net) out.push(g);
   return out;
 }
 /** 장부 원가 한 줄이 여러 요청의 합계와 같은 건인지(묶음 지급). 원천세는 요청마다 따로 뗀 것으로 보고,
  *  각 요청의 지급 총액을 더해 장부 줄과 원 단위로 같은지 본다(검토 2026-12-16: 총액에서 한 번 떼면 끝수가 달라 묶음을 놓침). */
-export function fitsBundle(line: number, pays: number[]): boolean {
+export function fitsBundle(line: number, pays: number[], local: number): boolean {
   const total = pays.reduce((a, p) => a + p, 0);
   if (line === total || sameWon(line, total / VAT)) return true;
   return WITHHOLD_RATES.some((rate) => {
     let sums = new Set([0]);
     for (const p of pays) {
-      const gs = grossesOf(p, rate);
+      const gs = grossesOf(p, rate, local);
       const next = new Set<number>();
       for (const a of sums) for (const g of gs) if (a + g <= line) next.add(a + g);
       if (!next.size) return false;
@@ -104,6 +104,7 @@ const no = (p: CluePay) => payLabel(p.no, p.id);
 
 /** 차이 있는 프로젝트마다 건별 추정 원인. 영향 금액이 큰 순. */
 export function gapClues(inp: ClueInput): Map<string, Clue[]> {
+  const local = personLocalRate(+inp.asOf.slice(0, 4));   // 원천징수 맞추기의 개인지방소득세 비율(한 번만 읽음)
   const out = new Map<string, Clue[]>();
   const want = new Set(inp.rows.map((r) => r.code));
   const by = new Map<string | null, { rev: JournalLine[]; cost: JournalLine[]; sga: JournalLine[]; future: JournalLine[] }>();
@@ -146,14 +147,14 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       let found: CluePay[] | null = null;
       for (let m = 1; m < 1 << same.length && !found; m++) {
         const pick = same.filter((_, i) => m & (1 << i));
-        if (pick.length >= 2 && fitsBundle(costA(l), pick.map((p) => p.amount))) found = pick;
+        if (pick.length >= 2 && fitsBundle(costA(l), pick.map((p) => p.amount), local)) found = pick;
       }
       if (found) { used.add(l); found.forEach((p) => usedReq.add(p.id)); add({ rule: "req_bundle", amount: costA(l), lines: [asLine(l, costA(l))], reqs: found.map(reqOf),
         text: `원가 줄 ${wonT(costA(l))} = 요청 ${found.map((p) => no(p)).join("·")} 합계 → 여러 요청을 한 번에 지급해 요청과 하나씩 안 이어짐(같은 건)` }); }
     }
     for (const l of un) {
       if (used.has(l)) continue;
-      const near = myUnfound.filter((p) => !usedReq.has(p.id) && p.trade === tradeKey(l.tradeCode) && !fitsPay(costA(l), p.amount)
+      const near = myUnfound.filter((p) => !usedReq.has(p.id) && p.trade === tradeKey(l.tradeCode) && !fitsPay(costA(l), p.amount, local)
         && [p.amount, p.amount / VAT].some((v) => Math.abs(costA(l) - v) <= v * 0.1));
       if (near.length !== 1) continue;
       const p = near[0]!, base = [p.amount, p.amount / VAT].sort((a, b) => Math.abs(costA(l) - a) - Math.abs(costA(l) - b))[0]!;
@@ -164,7 +165,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     // 이어지지 않은 이 코드 원가 줄이 다른 프로젝트의 못 찾은 요청과 거래처 코드·금액이 같음
     for (const l of un) {
       if (used.has(l)) continue;
-      const hit = otherUnfound.filter((p) => !usedReq.has(p.id) && p.code !== r.code && p.trade === tradeKey(l.tradeCode) && fitsPay(costA(l), p.amount));
+      const hit = otherUnfound.filter((p) => !usedReq.has(p.id) && p.code !== r.code && p.trade === tradeKey(l.tradeCode) && fitsPay(costA(l), p.amount, local));
       if (hit.length !== 1) continue;
       used.add(l); usedReq.add(hit[0]!.id);
       add({ rule: "cost_other_req", amount: costA(l), lines: [asLine(l, costA(l))], reqs: [reqOf(hit[0]!)],
@@ -173,7 +174,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     // 이 프로젝트의 못 찾은 요청 → 다른 코드·코드 없는 원가 줄
     for (const p of myUnfound) {
       if (usedReq.has(p.id)) continue;
-      const hit = elsewhere.filter((l) => !used.has(l) && tradeKey(l.tradeCode) === p.trade && fitsPay(costA(l), p.amount));
+      const hit = elsewhere.filter((l) => !used.has(l) && tradeKey(l.tradeCode) === p.trade && fitsPay(costA(l), p.amount, local));
       if (hit.length !== 1) continue;
       used.add(hit[0]!); usedReq.add(p.id);
       add({ rule: "req_elsewhere", amount: costA(hit[0]!), lines: [asLine(hit[0]!, costA(hit[0]!))], reqs: [reqOf(p)],
