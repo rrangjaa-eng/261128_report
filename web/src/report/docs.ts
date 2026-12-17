@@ -282,7 +282,7 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
   const total = `<tr class="key-amt pay-total"><th colspan="4">출금 예정 합계 ${pays.length}건</th>${n(figE("pay", pj.payTotal))}</tr>`;
   // 그 금요일 예정 이체(장부에 아직 안 들어온 것): 표 맨 아래 줄로만, 합계·건수·잔액에는 넣지 않는다(사용자 카드 2026-12-17).
   const tr = fridayTransfers(m).map((t) =>
-    `<tr class="pay-transfer"><td class="cl" title="${esc(`${t.from} → ${t.to}`)}"><span class="cl-t">${esc(t.from)} → ${esc(t.to)}</span></td><td class="pno-c"></td><td class="pj"></td><td class="wt"><span class="wt-t">통장 간 이체</span></td>${n(eok(t.amount))}</tr>`);
+    `<tr class="pay-transfer"><td class="cl"><span class="cl-t">통장 간 이체</span></td><td class="pno-c"></td><td class="pj"></td><td class="wt" title="${esc(`${t.from} → ${t.to}`)}"><span class="wt-t">${esc(t.from)} → ${esc(t.to)}</span></td>${n(eok(t.amount))}</tr>`);
   return grid(["거래처", "번호", "프로젝트", "내용", "금액|n"], [total, ...rows, ...tr]);
 }
 

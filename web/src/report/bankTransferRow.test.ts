@@ -18,7 +18,7 @@ describe("금요일 출금 표 · 통장 간 이체", () => {
       { id: "t3", date: "2026-12-31", from: "가은행", to: "나은행", amount: 7_000_000, state: "todo" },          // 다른 날 → 안 보임
     ];
     const t = text(renderCeoWeek(m, st()));
-    expect(t).toContain("가은행 → 나은행 통장 간 이체 1,200만");
+    expect(t).toContain("통장 간 이체 가은행 → 나은행 1,200만");
     expect(t).not.toContain("나은행 → 가은행");
     expect(t).not.toContain("700만");
     expect(projectFourWeeks(m.fourWeeks, m.payouts).payTotal).toBe(pay);
