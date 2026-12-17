@@ -4,7 +4,8 @@ import { renderCash } from "./cashview";
 import { renderCredit } from "./creditview";
 import { renderSurplus } from "./surplusview";
 import type { ClosingModel } from "./build";
-import type { Adjustment, LineRef, TaxEstimate } from "./corptax";
+import type { LineRef, TaxEstimate, CarryYear } from "./corptax";
+import { GROUPS, type BookRow, type TaxBook } from "./taxview";
 import type { CreditResult, Question, Verdict } from "./credits";
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { PRIOR_FIELDS } from "./oldinput";
@@ -42,10 +43,68 @@ function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, howRemain
   return `<table class="est">${head}<tbody>${a.steps.map(row).join("")}</tbody></table>\n${meta}`;
 }
 
-function adjList(xs: Adjustment[]) {
-  return `<ul class="items">${xs.map((x) => `<li class="item">
-<div class="item-head"><span class="tag ${x.include ? "is-in" : "is-check"}">${x.include ? "반영" : "확인 필요"}</span><b>${esc(x.name)}</b><span class="n">${won(x.amount)}</span></div>
-<p class="item-plain">${esc(x.plain)}</p><details class="lines more" data-key="adj-${esc(x.id)}"><summary>사유와 근거</summary><p class="meta">${esc(x.why)} ${lawBtn(x.ref)}</p>${lineTableHtml(x.lines)}</details></li>`).join("")}</ul>`;
+// ───────────── 회계·세법 나란히(세무조정 탭, 사용자 2026-12-17 시안 승인) ─────────────
+const sn = (n: number | null) => (n === null ? "—" : n === 0 ? "0" : `${n < 0 ? "−" : ""}${num(Math.abs(n))}`);
+const signed = (n: number | null) => (n === null ? "—" : n === 0 ? "0" : `${n > 0 ? "+" : "−"}${num(Math.abs(n))}`);
+
+/** 맨 위 요약 세 줄 + 읽는 법 + 결과 표(장부대로라면 | 세법 기준 | 차이). */
+function taxResultHtml(b: TaxBook) {
+  const s = b.summary;
+  const sum = `<table class="sum-kv"><tbody>
+<tr><td>세법 기준이면 더 내는 법인세 등 <span class="sum-mut">${b.year}년 연말 추정</span></td><td><b>${won(s.more)}</b></td></tr>
+<tr><td>그중 뒤 해에 비용으로 인정돼 그해 세금이 줄어드는 몫${s.laterFrom ? ` <span class="sum-mut">${s.laterFrom}년부터</span>` : ""}</td><td>${won(s.later)}</td></tr>
+<tr><td>다시 비용으로 인정되지 않는 몫</td><td>${won(s.never)}</td></tr></tbody></table>
+<p class="meta">읽는 법 ① 장부(결산)에는 비용을 전부 넣습니다. 장부는 고치지 않습니다.<br>② 법인세 신고서에서만 세법 한도를 넘은 비용을 이익에 더해 세금을 셉니다. 그래서 올해 세금이 늘 수 있습니다.<br>③ 「뒤 해에 비용으로 인정」 항목은 더한 금액이 뒤 해에 비용으로 인정돼 그해 세금을 줄여 줍니다. 없어지는 돈이 아니라 세금 내는 때가 늦춰지는 것입니다.</p>`;
+  const rows = b.result.map((r) => `<tr${r.label === "당기순이익" ? ' class="tb-net"' : ""}><td>${r.strong ? `<b>${esc(r.label)}</b>` : esc(r.label)}</td><td class="n">${sn(r.book)}</td><td class="n">${r.strong ? `<b>${sn(r.tax)}</b>` : sn(r.tax)}</td><td class="n">${r.diff ? signed(r.diff) : "—"}</td></tr>`).join("");
+  return `${sum}
+<table class="tb-result"><thead><tr><th>단계</th><th class="n">장부대로라면(원)</th><th class="n">세법 기준(실제 신고)(원)</th><th class="n">차이(원)</th></tr></thead><tbody>${rows}</tbody></table>
+<p class="meta">세법 기준 칸은 「법인세 예상」 탭의 연말 추정과 같은 값입니다. 차이가 어느 항목에서 생겼는지는 「항목별」.</p>`;
+}
+
+function bookRowHtml(r: BookRow, i: string) {
+  const tag = r.status === "확인 필요" ? ` <span class="tag is-check">확인 필요</span>` : "";
+  const more = `<tr class="tb-more" data-tb="${i}" hidden><td colspan="7"><p>${esc(r.explain)}</p><p class="meta">${esc(r.why)} ${r.ref ? lawBtn(r.ref) : ""}</p>${lineTableHtml(r.lines)}</td></tr>`;
+  return `<tr class="tb-row"><td class="clip"><button type="button" class="tb-open" data-tb="${i}" aria-expanded="false" title="${esc(r.name)}"><b>${esc(r.name)}</b></button>${tag}</td><td class="n">${sn(r.book)}</td><td class="n">${sn(r.tax)}</td><td class="n">${sn(r.diff)}</td><td class="n"><b>${signed(r.effect)}</b></td><td class="clip" title="${esc(r.when)}">${esc(r.when)}</td><td class="n">${sn(r.close)}</td></tr>${more}`;
+}
+
+function bookTableHtml(b: TaxBook, scope: string) {
+  const groups = GROUPS.map((g) => b.rows.filter((r) => r.group === g)).map((rs, gi) => rs.length
+    ? `<tbody><tr class="grp"><th colspan="7" scope="rowgroup">${esc(GROUPS[gi])} ${rs.length}개</th></tr>${rs.map((r, k) => bookRowHtml(r, `${scope}-${gi}-${k}`)).join("")}</tbody>` : "").join("");
+  return `<table class="tb-items"><thead><tr><th>항목</th><th class="n">장부 비용(원)</th><th class="n">세법 인정(원)</th><th class="n">이익에 더함(원)</th><th class="n">세금에 주는 영향(원)</th><th>언제 비용 인정</th><th class="n">연말 남은 금액(원)</th></tr></thead>${groups}
+<tfoot><tr><td><b>합계</b></td><td></td><td></td><td class="n"><b>${sn(b.total.diff)}</b></td><td class="n"><b>${signed(b.total.effect)}</b></td><td></td><td class="n"><b>${sn(b.total.close)}</b></td></tr></tfoot></table>`;
+}
+
+function carryYearsHtml(name: string, ys: CarryYear[]) {
+  const label = (y: CarryYear) => `${y.year}${y.months < 12 ? `(${y.months}달)` : ""}${y.when === "올해" ? " 올해" : ""}`;
+  const why = (y: CarryYear) => (y.when === "지난 해" ? "고정자산관리대장으로 계산(작년 신고서로 확인 안 됨)" : y.when === "올해" ? "연말 추정" : "지금 차가 그대로일 때 예상");
+  const rows = ys.map((y) => `<tr${y.when === "올해" ? ' class="tb-now"' : ""}><td>${label(y)}</td><td class="n">${sn(y.book)}</td><td class="n">${sn(y.limit)}</td><td class="n">${sn(y.add)}</td><td class="n">${sn(y.use)}</td><td class="clip" title="${why(y)}">${why(y)}</td><td class="n">${sn(y.close)}</td></tr>`).join("");
+  return `<div class="grp"><h4>${esc(name)}</h4><p class="meta">한도를 넘은 감가상각비는 장부 상각이 끝난 뒤 해마다 한도만큼 비용으로 인정됩니다. 차를 팔면 남은 금액은 세무사와 확인하세요.</p>
+<table><thead><tr><th>해</th><th class="n">장부 감가상각비(원)</th><th class="n">세법 한도(원)</th><th class="n">넘어 더한 금액(원)</th><th class="n">비용으로 인정한 금액(원)</th><th>근거</th><th class="n">연말 남은 금액(원)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function carryOneHtml(r: BookRow) {
+  const c = r.carry!;
+  return `<div class="grp"><h4>${esc(r.name)}</h4><p class="meta">${esc(r.plain)}</p>
+<table><thead><tr><th>해</th><th class="n">작년에서 넘어온 금액(원)</th><th class="n">올해 새로 생긴 금액(원)</th><th class="n">올해 쓴 금액(원)</th><th>근거</th><th class="n">연말 남은 금액(원)</th></tr></thead>
+<tbody><tr class="tb-now"><td>올해</td><td class="n">${sn(c.open)}</td><td class="n">${sn(c.add)}</td><td class="n">${sn(c.use)}</td><td class="clip" title="${esc(c.openFrom)}">${esc(c.openFrom)}</td><td class="n">${sn(c.close)}</td></tr></tbody></table></div>`;
+}
+
+/** 세무조정 탭 셋: 결과 · 항목별(연말 추정 | 지금까지) · 해마다 남은 금액. */
+function taxBookHtml(m: ClosingModel, carForm: string) {
+  const y = m.taxBookYear, n = m.taxBookNow;
+  const carYears = y.rows.find((r) => r.key === "car-dep")?.carry?.years;
+  const carries = [
+    ...(carYears?.length ? [carryYearsHtml("업무용 승용차 감가상각비", carYears)] : []),
+    ...y.rows.filter((r) => r.carry && !r.carry.years && (r.key === "carry-loss" || r.key === "carry-credit" || (r.carry.close ?? 0) > 0)).map(carryOneHtml),
+  ];
+  return `<h4 data-sec="세무조정" id="c-adj">세무조정 결과 · ${y.year}년 연말 추정</h4>
+${taxResultHtml(y)}
+<h4 data-sec="항목별">항목별 · 장부와 세법 나란히</h4>
+<p class="meta">줄을 누르면 풀이와 근거 전표가 열립니다. 「세금에 주는 영향」은 더한 금액을 이 회사가 올해 걸리는 세율 구간(법인세+지방소득세)에서 뺐을 때 달라지는 세금입니다.</p>
+<div class="tb-scope"><div class="grp"><h4>연말 추정</h4>${bookTableHtml(y, "y")}</div><div class="grp"><h4>1~${m.st.months}월 지금까지</h4>${bookTableHtml(n, "n")}</div></div>
+${carForm}
+<h4 data-sec="해마다 남은 금액">해마다 남은 금액(뒤 해에 비용으로 인정될 것)</h4>
+<div class="tb-scope">${carries.join("")}</div>`;
 }
 
 const MARK = { true: "✓", false: "✗", null: "?" } as const;
@@ -294,8 +353,7 @@ ${opsHtml(m)}
 ${remainHtml(m)}
 ${scheduleHtml(m)}
 ${depHtml(m)}
-<h3 id="c-adj">세무조정(장부 이익 → 세법 이익)</h3><p class="meta">지금까지(1~${st.months}월) 기준 금액입니다. 연말 추정은 위 표의 세무조정 행.</p>${adjList(m.adjNow)}
-${m.adjNow.some((a) => a.id === "car") ? form("업무용 승용차", field("carKind", "장부의 차량", ["승용차", "승용차 아님"], "text", "화물차·9인승 이상 승합차 등은 한도가 없습니다.") + field("carLog", "운행기록부를 쓰나요?", ["예", "아니오"], "text", "없으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.")) : ""}
+${taxBookHtml(m, m.adjNow.some((a) => a.id === "car") ? form("업무용 승용차", field("carKind", "장부의 차량", ["승용차", "승용차 아님"], "text", "화물차·9인승 이상 승합차 등은 한도가 없습니다.") + field("carLog", "운행기록부를 쓰나요?", ["예", "아니오"], "text", "없으면 차 비용이 1대 연 15,000,000원까지만 비용입니다.")) : "")}
 <h3 id="c-baddebt">대손충당금</h3><p>${esc(m.badDebt.text)}</p>
 <p class="meta">매출채권(외상매출금·받을어음·미수금) ${won(m.badDebt.receivables)} × ${(m.badDebt.rate * 100).toFixed(0)}% − 이미 쌓은 ${won(m.badDebt.allowance)}. 쌓기로 고를 때만 법인세 연말 추정에서 제외합니다(결산 때 쌓아야 비용이 됨). ${lawBtn(m.badDebt.ref)}</p>
 ${m.badDebt.amount ? form("대손충당금", field("badDebtBook", "결산 때 쌓나요?", ["안 쌓음", "쌓음"])) : ""}

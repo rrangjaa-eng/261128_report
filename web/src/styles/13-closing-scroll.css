@@ -65,3 +65,15 @@
   .closing .cstep-t b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .closing .cstep-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; margin-top: 1px; }
 }
+
+/* 회계·세법 나란히(세무조정 탭, 2026-12-17). 배치·간격은 디자인 개선 작업이 이어서 다듬는다. */
+.closing .tb-items, .closing .tb-result { width: 100%; }
+.closing .tb-items { table-layout: fixed; }
+.closing .tb-items th:first-child { width: 24%; }
+.closing td.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; }
+.closing .tb-items tr.grp th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 10px; }
+.closing .tb-open { all: unset; cursor: pointer; }
+.closing .tb-open:focus-visible { outline: 2px solid var(--ink); }
+.closing .tb-result tr.tb-net td { border-top: 1px solid var(--ink); }
+.closing tr.tb-now td { font-weight: 700; }
+.closing .tb-more td { white-space: normal; }
