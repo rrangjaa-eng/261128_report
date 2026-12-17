@@ -143,7 +143,8 @@ export function accountList(t: CostTable, ym: string): CostAccount[] {
 /** 아낄 곳에서 보는 비용: 원가·판관비·영업외비용(법인세는 줄일 비용이 아니라 뺌). */
 export const SAVE_SECS: readonly PLSection[] = ["원가", "판관비", "영업외비용"];
 export interface Period { year: string; from: number; to: number }
-const ymd = (year: string, m: number, d: string) => `${year}${String(m).padStart(2, "0")}${d}`;
+/** 해·달·날 글자 → YYYYMMDD(달은 두 자리). 비용 탭이 기간 끝을 「31」로 쓴다(글자 비교라 그 달 끝까지). */
+export const ymd = (year: string, m: number, d: string) => `${year}${String(m).padStart(2, "0")}${d}`;
 /** 작년 장부: 그 달들을 다 덮지 않으면 모름(null). 0원과 가른다. */
 const prevOf = (prevLines: JournalLine[] | null, py: string, o: Period) => (coversMonths(prevLines, py, o.from, o.to) ? prevLines : null);
 /** 그 기간 장부 매출(calc/sales.ts salesTotal 한 곳). */

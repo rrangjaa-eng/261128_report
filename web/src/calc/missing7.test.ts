@@ -48,12 +48,16 @@ describe("teamProfit: 부서 코드로 매출 − 원가 − 판관비", () => {
     expect(teamProfit([...ps, L("20261105", "h", "80200", 10, 0, T1)], "20261001", "20261130").depts[0]!.heads).toBeNull();
   });
   // 경영 살핌 ③ 팀별(사용자 2026-12-17): 판관비를 프로젝트(행사) · 인건비(급여 801~806) · 팀 경비로 한 번만 나눔. 결산 팀 예산과 같은 규칙.
-  it("판관비 = 프로젝트 코드 붙은 것 + 인건비(801~806) + 팀 경비, 셋 합 = sga", () => {
-    const P = { ...T1, wehagoProject: "26036", projectCode: "26036" };
-    const q = teamProfit([...ls, L("20261107", "7", "80200", 40, 0, P), L("20261107", "8", "80600", 25, 0, T1), L("20261107", "9", "81200", 15, 0, T1)], "20261101", "20261130");
+  it("판관비 = 인건비(801~806) + 그 밖(팀이 아닐 때 규칙), 프로젝트 몫은 따로 셈 — 팀이면 teamCosts 가 행사 원가로, 팀이 아니면 급여·경비 그대로(결산 팀 예산과 같음)", () => {
+    const P = { ...T1, wehagoProject: "26036", projectCode: "26036" }, MP = { ...MG, projectCode: "26036" };
+    const q = teamProfit([...ls, L("20261107", "7", "80200", 40, 0, P), L("20261107", "8", "80600", 25, 0, T1), L("20261107", "9", "81200", 15, 0, T1),
+      L("20261107", "10", "80200", 20, 0, MP), L("20261107", "11", "81200", 7, 0, MP)], "20261101", "20261130");
     const t = q.depts.find((d) => d.code === "0002")!;
-    expect([t.sgaProject, t.labor, t.expense]).toEqual([40, 125, 15]);
-    expect(t.sgaProject + t.labor + t.expense).toBe(t.sga);
+    expect([t.sgaProject, t.labor, t.expense, t.projectLabor]).toEqual([40, 165, 15, 40]);
+    expect(t.labor + t.expense).toBe(t.sga);
+    const rows = teamCosts(q), tr = rows.find((r) => r.code === "0002")!, mg = rows.find((r) => r.code === "0009")!;
+    expect([tr.labor, tr.event, tr.expense]).toEqual([125, 640, 15]);
+    expect([mg.labor, mg.event, mg.expense]).toEqual([320, 0, 7]);   // 매출 없는 부서: 프로젝트 코드가 붙어도 급여·경비
   });
   it("sgaKind: 팀(매출 있는 부서)의 프로젝트 코드 붙은 판관비만 행사 쪽, 그 밖은 급여 계정이면 인건비", () => {
     expect(sgaKind(L("20261107", "7", "80200", 40, 0, { projectCode: "26036" }), true)).toBe("project");

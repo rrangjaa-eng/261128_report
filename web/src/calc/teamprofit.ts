@@ -27,8 +27,9 @@ export interface DeptProfit {
   sgaProject: number;
   /** 영업외 수익·비용(이자·지원금 등). 이익(profit)에는 넣지 않고 따로 둔다. 경영관리 등 매출 없는 부서의 성과로 보인다(예전 프로그램, 사용자 2026-11-03·12-01). */
   nonOpIn: number; nonOpOut: number;
-  /** sga 가운데 프로젝트 코드 없는 급여·상여·퇴직급여(801~806)와 그 밖(팀 경비). sga = sgaProject + labor + expense(sgaKind 한 규칙). 경영 살핌 ③ 팀별. */
-  labor: number; expense: number;
+  /** sga 를 팀이 아닐 때의 규칙(sgaKind team=false)으로 나눈 급여·상여·퇴직급여(801~806)와 그 밖. sga = labor + expense.
+   *  projectLabor = labor 가운데 프로젝트 코드 붙은 몫. 팀(매출 있는 부서)이면 teamCosts 가 프로젝트 몫을 행사 쪽으로 옮긴다(같은 sgaKind 규칙). */
+  labor: number; expense: number; projectLabor: number;
   /** sga 가운데 급여(직원급여 802 계정). 예전 프로그램 부서비용.csv 의 급여 칸과 같은 계정(사용자 2026-11-03). */
   salary: number;
   /** 평균 인원 = 기간의 달마다 그 부서 급여(802) 전표에 나온 사원 코드 수(그 달 합이 0보다 큰 사람)의 평균. 급여 줄이 없는 달은 0명.
@@ -56,15 +57,16 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     if (sec === "법인세") continue;
     const code = l.deptCode ?? "";
     let d = by.get(code);
-    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, labor: 0, expense: 0, nonOpIn: 0, nonOpOut: 0, salary: 0, heads: null, profit: 0 }; by.set(code, d); }
+    if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, labor: 0, expense: 0, projectLabor: 0, nonOpIn: 0, nonOpOut: 0, salary: 0, heads: null, profit: 0 }; by.set(code, d); }
     if (sec === "매출") { d.revenue += v; tot.revenue += v; }
     else if (sec === "영업외수익") d.nonOpIn += v;
     else if (sec === "영업외비용") d.nonOpOut += v;
     else if (sec === "원가") { d.cost += v; tot.cost += v; }
     else {
       d.sga += v; tot.sga += v;
-      const k = sgaKind(l, true);
-      if (k === "project") d.sgaProject += v; else if (k === "labor") d.labor += v; else d.expense += v;
+      const project = sgaKind(l, true) === "project", k = sgaKind(l, false);
+      if (project) d.sgaProject += v;
+      if (k === "labor") { d.labor += v; if (project) d.projectLabor += v; } else d.expense += v;
       if (isCode(l.account, "staffPay")) d.salary += v; // 급여: 직원급여(802). 예전 프로그램 salary_codes 80200.
     }
   }
@@ -106,10 +108,13 @@ export interface TeamCostRow {
   /** 팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(대표 월간 팀 표와 같은 규칙). */
   gp: number;
 }
+/** 팀 = 매출 있는 부서(결산 팀 예산과 같음): 프로젝트 코드 붙은 판관비는 행사 원가로. 팀이 아니면 급여·경비로 둔다(sgaKind 한 규칙). */
 export function teamCosts(tp: TeamProfit): TeamCostRow[] {
   return tp.depts.map((d) => {
-    const event = d.cost + d.sgaProject, total = event + d.labor + d.expense;
-    return { code: d.code, name: d.name, revenue: d.revenue, labor: d.labor, event, expense: d.expense, total,
+    const team = d.revenue > 0;
+    const labor = team ? d.labor - d.projectLabor : d.labor, expense = team ? d.expense - (d.sgaProject - d.projectLabor) : d.expense;
+    const event = d.cost + (team ? d.sgaProject : 0), total = event + labor + expense;
+    return { code: d.code, name: d.name, revenue: d.revenue, labor, event, expense, total,
       share: d.revenue > EPS ? total / d.revenue : null, perHead: d.heads ? total / d.heads : null, heads: d.heads, gp: d.revenue - d.cost - d.sgaProject };
   });
 }

@@ -26,6 +26,12 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = w.detail("cost-trade")!;
     expect(d.cols.map((c) => c.label)).toEqual(["거래처", "올해", "작년 같은 기간", "늘어난 금액", "쓴 달", "달 평균"]);
     expect(d.rows.map((x) => x.cells)).toEqual([["거래처1", 1000, 350, 650, 1, 1000]]);
+    // 거래처 코드 없는 줄은 표에 한 줄로 두지만 「곳」 수·매달 목록에서는 뺀다
+    const nt = normalizeJournal([r("20260110", "80200", "직원급여(판)", 500, 0, "")]).lines;
+    const x = buildWatch({ lines: [...now, ...nt], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null });
+    expect(x.rows.find((q) => q.key === "cost-trade")!.now).toBe(1);
+    expect(x.detail("cost-trade")!.rows.map((q) => q.cells[0])).toEqual(["거래처1", "거래처 코드 없음"]);
+    expect(x.detail("cost-monthly")!.rows.map((q) => q.cells[0])).toEqual(["거래처1"]);
     const m = w.detail("cost-monthly")!;
     expect(m.cols.map((c) => c.label)).toEqual(["거래처", ...["1월"], "올해", "달 평균", "작년 같은 기간"]);
     expect(m.rows.map((x) => x.cells)).toEqual([["거래처1", 1000, 1000, 1000, 350]]);
