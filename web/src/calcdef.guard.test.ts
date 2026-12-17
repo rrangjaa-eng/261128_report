@@ -68,4 +68,28 @@ describe("계산 정의 한 곳", () => {
     }
     expect(hits).toEqual([]);
   });
+  it("열쇠·작은 판정·같은 셈은 원래 파일 함수 하나(중복 계산 묶음 12-가)", () => {
+    const hits: string[] = [];
+    const rules: [RegExp, string][] = [
+      [/`req_\$\{|["']req_["']\s*\+|startsWith\(\s*["']req_["']\s*\)/, "web/src/report/derive.ts"],
+      [/\/\^법인카드\//, "web/src/calc/payreq.ts"],
+      [/\$\{str\(\w+\.pro_num\)\}\|\$\{str\(\w+\.quo_num\)\}/, "web/src/calc/payreq.ts"],
+      [/\(\[\^_\\s\]\+\)_\(\\d\{3,4\}\)/, "web/src/calc/keys.ts"],
+      [/\bNORMAL_DAYS\b|avgDays > 60\b|assumedDays = 60\b/, "web/src/calc/inflow.ts"],
+      [/\/ VAT(?:_IN)?\b/, "web/src/calc/vat.ts"],
+      [/\.find\(\(\w+\) => \w+ <= year\)/, "web/src/closing/rules.ts"],
+      [/const (?:STEP|MIN) = 1_000_000/, "web/src/closing/dividend.ts"],
+      [/founded[^;\n]{0,40}\.(?:slice\(0,\s*4\)|replace\(\/\\D)/, "web/src/closing/credits.ts"],
+      [/carried - \(?(?:r\.)?interim|add\(i\.carriedForward/, "web/src/closing/surplusbook.ts"],
+      [/\.endsWith\(["']_["']\) && \w+\.startsWith\(c\)/, "web/src/closing/build.ts"],
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
+    }
+    // 결산 질문 칸 그리기는 view.ts qField 한 벌.
+    const view = fs.readFileSync(path.join(ROOT, "web/src/closing/view.ts"), "utf8");
+    if ((view.match(/<option value="">미확인<\/option>\$\{q\.options/g) ?? []).length > 1) hits.push("web/src/closing/view.ts (qField)");
+    expect(hits).toEqual([]);
+  });
 });

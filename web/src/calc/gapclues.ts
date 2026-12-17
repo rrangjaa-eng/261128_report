@@ -11,7 +11,7 @@ import { duplicateLines } from "./dupvouchers";
 import { isCardPay, payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon, WITHHOLD_RATES } from "./projects";
 import { personLocalRate } from "../closing/rules";
-import { VAT_IN as VAT, vatOfGross } from "./vat";
+import { VAT_IN, netOfGross, vatOfGross } from "./vat";
 import { cnt, wonT } from "./money";
 export { fitsPay };
 
@@ -82,7 +82,7 @@ function grossesOf(net: number, rate: number, local: number): number[] {
  *  각 요청의 지급 총액을 더해 장부 줄과 원 단위로 같은지 본다(검토 2026-12-16: 총액에서 한 번 떼면 끝수가 달라 묶음을 놓침). */
 export function fitsBundle(line: number, pays: number[], local: number): boolean {
   const total = pays.reduce((a, p) => a + p, 0);
-  if (line === total || sameWon(line, total / VAT)) return true;
+  if (line === total || sameWon(line, netOfGross(total))) return true;
   return WITHHOLD_RATES.some((rate) => {
     let sums = new Set([0]);
     for (const p of pays) {
@@ -161,9 +161,9 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
     for (const l of un) {
       if (used.has(l)) continue;
       const near = myUnfound.filter((p) => !usedReq.has(p.id) && p.trade === tradeKey(l.tradeCode) && !fitsPay(costA(l), p.amount, local)
-        && [p.amount, p.amount / VAT].some((v) => Math.abs(costA(l) - v) <= v * 0.1));
+        && [p.amount, netOfGross(p.amount)].some((v) => Math.abs(costA(l) - v) <= v * 0.1));
       if (near.length !== 1) continue;
-      const p = near[0]!, base = [p.amount, p.amount / VAT].sort((a, b) => Math.abs(costA(l) - a) - Math.abs(costA(l) - b))[0]!;
+      const p = near[0]!, base = [p.amount, netOfGross(p.amount)].sort((a, b) => Math.abs(costA(l) - a) - Math.abs(costA(l) - b))[0]!;
       used.add(l); usedReq.add(p.id);
       add({ rule: "req_amount_off", amount: Math.abs(costA(l) - base), lines: [asLine(l, costA(l))], reqs: [reqOf(p)],
         text: `요청 ${no(p)} ${wonT(p.amount)}${base !== p.amount ? `(부가세 뺀 ${wonT(base)})` : ""}과 장부 줄 ${wonT(costA(l))}이 ${wonT(Math.abs(costA(l) - base))} 다름 → 끝수·할인·원천세·부분 지급으로 금액이 달라 같은 건으로 안 이어짐` });
@@ -200,7 +200,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       put({ rule: "rev_none", amount: r.quote, lines: [], reqs: [], text: r.event && r.event < inp.asOf
         ? `행사일(${md(r.event)})이 지났는데 매출 계산서가 없음 → 계산서 발행 누락인지, 계산서에 프로젝트 코드를 안 넣었는지 확인`
         : r.event ? `행사 전(${md(r.event)}) → 행사 뒤 계산서를 내면 맞춰짐` : "행사일을 모르고 매출 계산서가 없음" });
-    } else if (r.revenue && Math.abs(r.revenue - r.quote / VAT) <= Math.max(1000, r.quote * 0.002)) {
+    } else if (r.revenue && Math.abs(r.revenue - netOfGross(r.quote)) <= Math.max(1000, r.quote * 0.002)) {
       put({ rule: "rev_vat", amount: Math.abs(short), lines: revL.slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
         text: `장부 매출 ${wonT(r.revenue)} = 견적 ${wonT(r.quote)} ÷ 1.1 → 인트라넷 견적을 부가세 포함으로 적은 것으로 보임(견적을 공급가로 고침)` });
     } else if (short > 1) {
@@ -214,7 +214,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       for (const ls of perV.values()) {
         const v = ls.reduce((a, l) => a + revA(l), 0);
         if (v <= 0) continue;
-        const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (sameWon(q, v) || sameWon(q / VAT, v)) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
+        const hit = [...inp.quoteOf].filter(([c, q]) => c !== r.code && q > 0 && (sameWon(q, v) || sameWon(netOfGross(q), v)) && (inp.revOf.get(c) ?? 0) + v <= q + 1);
         if (hit.length === 1) put({ rule: "rev_other_quote", amount: v, lines: ls.map((l) => asLine(l, revA(l))), reqs: [],
           text: `계산서 ${wonT(v)}이 [${hit[0]![0]}] 견적과 같고 그 프로젝트는 매출이 모자람 → 그 프로젝트 계산서가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${hit[0]![0]}](으)로)` });
       }
@@ -265,12 +265,12 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       const cardVat = cardP.reduce((a, p) => a + vatOfGross(p.amount), 0);
       if (cardVat >= 1 && r.cost < r.budget) put({ rule: "card_vat", amount: cardVat, lines: [], reqs: cardP.slice(0, 5).map(reqOf),
         text: `법인카드 지급요청 ${cnt(cardP.length)}건의 부가세 몫 ${wonT(cardVat)} → 실행가엔 부가세까지 들어 있고 장부 원가엔 공급가만 들어가 생긴 차이(고칠 것 없음)` });
-      const reqNet = mine.filter((p) => p.status !== "rejected").reduce((a, p) => a + (isCard(p) ? p.amount : p.amount / VAT), 0);
+      const reqNet = mine.filter((p) => p.status !== "rejected").reduce((a, p) => a + (isCard(p) ? p.amount : netOfGross(p.amount)), 0);
       if (r.budget - reqNet >= 1000 && r.cost < r.budget) put({ rule: "req_not_yet", amount: r.budget - reqNet, lines: [], reqs: [],
         text: `지급요청 합계 ${wonT(reqNet)}(부가세 뺌) → 실행가 중 아직 요청하지 않은 몫 ${wonT(r.budget - reqNet)}(앞으로 나갈 원가이거나 덜 쓴 것)` });
       for (const [st, rule, t] of [["pending", "req_pending", "승인 전 지급요청"], ["stale", "req_stale", "대표 승인까지 끝났는데 장부에 없는 요청"], ["ambiguous", "req_ambiguous", "같은 금액 원가 줄이 여럿이라 하나로 못 고른 요청"]] as const) {
         const ps = mine.filter((p) => p.status === st && !usedReq.has(p.id));
-        if (ps.length) put({ rule, amount: ps.reduce((a, p) => a + p.amount / VAT, 0), lines: [], reqs: ps.slice(0, 5).map(reqOf),
+        if (ps.length) put({ rule, amount: ps.reduce((a, p) => a + netOfGross(p.amount), 0), lines: [], reqs: ps.slice(0, 5).map(reqOf),
           text: `${t} ${cnt(ps.length)}건 ${wonT(ps.reduce((a, p) => a + p.amount, 0))}(${ps.slice(0, 3).map((p) => `${no(p)} ${p.partner}`).join(", ")}${ps.length > 3 ? " 외" : ""})${st === "pending" ? " → 지급 뒤 전표가 들어오면 맞춰짐" : st === "stale" ? " → 원가 전표 입력 누락이나 프로젝트 빠짐 확인" : " → 어느 줄인지 정하면 맞춰짐"}` });
       }
       // 나머지 원가 차이와 같은 금액 줄(다른 코드·코드 없음)이 하나
@@ -278,7 +278,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       for (const p of r.parts.filter((x) => x.key === "cost_less" || x.key === "cost_more")) {
         const a = Math.abs(p.amount);
         if (a < 1000) continue;
-        const hit = elsewhere.filter((l) => !used.has(l) && myTrades.has(tradeKey(l.tradeCode)) && (sameWon(costA(l), a) || sameWon(costA(l) * VAT, a)));
+        const hit = elsewhere.filter((l) => !used.has(l) && myTrades.has(tradeKey(l.tradeCode)) && (sameWon(costA(l), a) || sameWon(costA(l) * VAT_IN, a)));
         if (hit.length === 1) { used.add(hit[0]!); put({ rule: "same_amount", amount: a, lines: [asLine(hit[0]!, costA(hit[0]!))], reqs: [],
           text: `남은 원가 차이 ${wonT(a)}과 같은 금액의 원가 줄이 ${projLabel(hit[0]!)}에 있음 → 이 프로젝트 건이면 전표 프로젝트를 [${r.code}](으)로` }); }
       }
