@@ -4,6 +4,7 @@
 //   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·세율 15.4% 선 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
 import type { JournalLine } from "../calc/journal";
 import { groupOf } from "./classify";
+import { toIso } from "../calc/util";
 
 export type Verdict = "배당" | "이월" | "보류";
 export type SignalLevel = "warn" | "info" | "ok" | "hold";
@@ -34,7 +35,7 @@ export const DIV_QUESTIONS: { key: string; group: string; label: string; options
 const LOOK_DAYS = 183; // 배당 지급일 뒤 6달 안에 만기인 차입금까지 본다
 const MIN = 1_000_000;
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
 const ymd = (s: string | undefined) => { const t = (s ?? "").replace(/\D/g, ""); return t.length === 8 ? t : null; };
 const addDays = (d: string, n: number) => {
   const t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + n));

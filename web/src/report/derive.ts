@@ -1,11 +1,9 @@
 // ReportModel 에서 화면이 바로 쓰는 숫자(합계·4주 잔액·수익률)를 만든다. 화면 표시용 작은 계산만.
 import type { FourWeeks, Payout, Project, ProfitPeriod, Won } from "./model";
+import { isoAddDays } from "../calc/util";
 
 export const sum = (xs: { amount: Won }[]) => xs.reduce((a, x) => a + x.amount, 0);
 
-const DAY = 86_400_000;
-const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
-const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** 어림잡은 예상(사용자 2026-12-04): 프로젝트 남은 예산·자금계획에 없는 미수 입금·예정일 지난 자금계획 입금. 잔액에 넣지 않고 「예상까지」로만.
  *  나머지 예상(지급 요청·고정 지출·카드 대금·세금·차입금 상환·직접 넣은 예정 출금·예정일 지난 자금계획 출금)은 확실한 것이라 확정 잔액에 넣는다. */
@@ -42,8 +40,8 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
   const days: Projection["days"] = [];
   const weeks = fw.weeks.map((w) => {
     let i = 0, o = 0, ei = 0, eo = 0;
-    for (let t = toMs(w.from); t <= toMs(w.to); t += DAY) {
-      const d = toDay(t), v = byDay.get(d), e = expDay.get(d);
+    for (let d = w.from; d <= w.to; d = isoAddDays(d, 1)) {
+      const v = byDay.get(d), e = expDay.get(d);
       if (v) { i += v.in; o += v.out; bal += v.in - v.out; balExp += v.in - v.out; }
       if (e) { ei += e.in; eo += e.out; balExp += e.in - e.out; }
       if (bal < low.balance) low = { date: d, balance: bal };

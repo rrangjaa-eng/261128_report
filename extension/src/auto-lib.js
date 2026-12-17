@@ -2,12 +2,21 @@
 
 const pad = (n) => String(n).padStart(2, "0");
 
-/** 지난달 + 이번 달부터 ahead개월 → ["YYYYMM", ...] */
+// ── 서울 날짜 한 곳(연도 넘어갈 때 점검 다): 확장이 쓰는 「오늘」·「올해」는 모두 이것으로 센다.
+//    PC 시간대가 한국이 아니어도(또는 12/31 밤 9시 뒤 UTC 로 돌아도) 한국 날짜·해를 쓴다.
+/** 서울 날짜 { y, m(1~12), d }. */
+export const seoulParts = (now = new Date()) => { const s = new Date(now.getTime() + 9 * 3600000).toISOString(); return { y: +s.slice(0, 4), m: +s.slice(5, 7), d: +s.slice(8, 10) }; };
+/** 서울 해(숫자). */
+export const seoulYear = (now = new Date()) => seoulParts(now).y;
+/** 서울 날짜 YYYYMMDD. */
+export const seoulYmd8 = (now = new Date()) => { const p = seoulParts(now); return `${p.y}${pad(p.m)}${pad(p.d)}`; };
+
+/** 지난달 + 이번 달부터 ahead개월 → ["YYYYMM", ...] (서울 달 기준) */
 export function planMonths(today, ahead) {
-  const out = [];
+  const { y, m } = seoulParts(today), out = [];
   for (let i = -1; i < ahead; i++) {
-    const d = new Date(today.getFullYear(), today.getMonth() + i, 1);
-    out.push(`${d.getFullYear()}${pad(d.getMonth() + 1)}`);
+    const k = y * 12 + (m - 1) + i;
+    out.push(`${Math.floor(k / 12)}${pad((k % 12) + 1)}`);
   }
   return out;
 }
@@ -86,7 +95,7 @@ export const INTRANET_FIRST_YEAR = 2026;
 /** 올해 ± 1년(0.11.19, 2026-12-17 사용자): 인트라넷 기본 목록은 올해만 보이므로 내년·작년 목록을 따로 읽는다.
  *  해는 서울 날짜로(12/31 밤에도 한국은 이미 새해일 수 있음). 작년이 새 인트라넷 첫 해보다 앞서면 null. */
 export function intranetYears(now = new Date()) {
-  const y = Number(new Date(now.getTime() + 9 * 3600000).toISOString().slice(0, 4));
+  const y = seoulYear(now);
   return { prev: y - 1 >= INTRANET_FIRST_YEAR ? y - 1 : null, now: y, next: y + 1 };
 }
 
@@ -191,9 +200,9 @@ export const CLOSE_SCREENS = {
   surplus: { code: "SACL0108", source: "wehago_surplus", label: "위하고 이익잉여금처분계산서" },
 };
 /** 결산 화면을 받을 해: 올해와 작년(작년 것은 확정된 계산서·12/31 재무상태표). */
-export const closeYears = (now) => [now.getFullYear(), now.getFullYear() - 1];
+export const closeYears = (now) => { const y = seoulYear(now); return [y, y - 1]; };
 /** 받은 시각(ISO, UTC) → 서울 기준 해(YYYY). 1월 1일 0~9시에 받은 것을 작년으로 보지 않게(코덱스 검토 확장 M02). 읽을 수 없으면 앞 네 자리. */
-export const seoulYearOf = (iso) => { const t = Date.parse(String(iso || "")); return Number.isNaN(t) ? String(iso || "").slice(0, 4) : new Date(t + 9 * 3600000).toISOString().slice(0, 4); };
+export const seoulYearOf = (iso) => { const t = Date.parse(String(iso || "")); return Number.isNaN(t) ? String(iso || "").slice(0, 4) : String(seoulYear(new Date(t))); };
 /**
  * 받은 결산 화면이 그해 것인지(처분계산서만 날짜가 있음): 처분확정일은 다음 해(정기 총회)이므로 그 해가 year+1 이 아니면 다른 해 화면이다.
  * 날짜가 비어 있으면(올해 처분 전) 볼 수 없으므로 통과. 맞으면 "", 다르면 까닭 글.
@@ -218,7 +227,7 @@ export const HR_SCREENS = {
 };
 /** 인사 화면을 받을 해: 올해. 1~3월에는 작년도(1월 반기 신고·3월 결산이 작년 몫이라). */
 /** 0.9.11: 급여 달별 합계(payroll)만은 늘 작년도 받는다 — 통합고용 세액공제가 작년 월평균 인원과 올해를 견주기 때문(달별 인원만, 이름·번호 없음). */
-export const hrYears = (now, id) => (now.getMonth() < 3 || id === "payroll" ? [now.getFullYear(), now.getFullYear() - 1] : [now.getFullYear()]);
+export const hrYears = (now, id) => { const { y, m } = seoulParts(now); return m <= 3 || id === "payroll" ? [y, y - 1] : [y]; };
 
 /** 「지금 모으기」 단계 순서. wehago: 열린 위하고 회계 탭이 있어야 하는 단계. */
 export const STEPS = [
@@ -252,7 +261,7 @@ export function pickSteps(only) {
   return STEPS.filter((s) => want.has(s.id));
 }
 
-const realDate = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
+const realDate = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
 
 /**
  * 시산표 기준일: 조회 열쇠(captureKey)에 든 날짜 중 가장 늦은 것(끝 날짜). 달(YYYYMM)만 있으면 그 달 마지막 날.
@@ -264,12 +273,13 @@ export function baseDate(key, now) {
     let iso = null;
     if (/^\d{8}$/.test(v) && realDate(+v.slice(0, 4), +v.slice(4, 6), +v.slice(6))) iso = `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}`;
     else if (/^\d{6}$/.test(v) && +v.slice(4) >= 1 && +v.slice(4) <= 12) {
-      const last = new Date(+v.slice(0, 4), +v.slice(4), 0).getDate();
+      const last = new Date(Date.UTC(+v.slice(0, 4), +v.slice(4), 0)).getUTCDate();
       iso = `${v.slice(0, 4)}-${v.slice(4)}-${pad(last)}`;
     }
     if (iso && (!best || iso > best.date)) best = { date: iso, from: `조회 조건(${k})` };
   }
-  return best || { date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, from: "오늘(조회 조건에 날짜 없음)" };
+  const t = seoulParts(now);
+  return best || { date: `${t.y}-${pad(t.m)}-${pad(t.d)}`, from: "오늘(조회 조건에 날짜 없음)" };
 }
 
 /** 받은 화면 조각에 붙여 두는 설명: 받은 시각·줄 수·화면 전체 건수(있으면), 시산표는 기준일과 같은 때 받은 분개장 시각까지. */
@@ -282,7 +292,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
     info.기준일근거 = b.from;
     info.같은때분개장 = journalAt || "";
   }
-  if (id === "fixed_assets") info.기준연도 = String((now ?? new Date()).getFullYear());
+  if (id === "fixed_assets") info.기준연도 = String(seoulYear(now ?? new Date()));
   return info;
 }
 
@@ -333,7 +343,7 @@ export function excelResult(got) {
 }
 // ── 올해 목록만(0.11.4, 2026-12-08: 열린 위하고 탭이 작년 기수여서 2025년 목록이 올해 것 자리에 저장됨) ──
 /** 화면을 올해 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
-export const thisYearScreenUrl = (fromUrl, screen, now = new Date()) => smartaScreenUrl(fromUrl, screen, now.getFullYear()) || smartaScreenUrl(fromUrl, screen);
+export const thisYearScreenUrl = (fromUrl, screen, now = new Date()) => smartaScreenUrl(fromUrl, screen, seoulYear(now)) || smartaScreenUrl(fromUrl, screen);
 /** 카드 목록 응답 열쇠(dt_from=YYYYMMDD…)의 조회 연도. 없으면 null. */
 export const cardYearOf = (key) => { const m = String(key ?? "").match(/(?:^|&)dt_from=(\d{4})\d{4}/); return m ? +m[1] : null; };
 /** 올해 기간으로 조회한 응답만 고른다. other = 걸러 낸 응답의 연도(오류 글에 씀). */

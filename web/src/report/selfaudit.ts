@@ -26,6 +26,7 @@ import { readPayoutChecks } from "../payouts/checks";
 import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
 import { payReqKey } from "../calc/payreq";
+import { isoAddDays, endOfMonth, toIso } from "../calc/util";
 
 export interface AuditRow { table: string; rule: string; status: "통과" | "실패" | "확인 못 함"; detail: string }
 
@@ -41,7 +42,7 @@ export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | 
 const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState), manualOut = readManualOut(opts.manualOut);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
-const twoWeeksAgo = new Date(Date.UTC(+Y, +T.slice(4, 6) - 1, +T.slice(6, 8) - 14)).toISOString().slice(0, 10);
+const twoWeeksAgo = isoAddDays(T, -14);
 const ok = (table: string, rule: string, pass: boolean | null, detail = "") => R.push({ table, rule, status: pass === null ? "확인 못 함" : pass ? "통과" : "실패", detail });
 const S = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/,/g, "")) || 0);
@@ -49,7 +50,7 @@ const fmt = (x: number) => (Math.round(x) || 0).toLocaleString("ko-KR");
 const eq = (a: number, c: number, tol = 1) => Math.abs(a - c) <= tol;
 const uniq = (xs: string[]) => { const d = xs.filter((x, i) => xs.indexOf(x) !== i); return { pass: d.length === 0, detail: d.length ? `겹침 ${[...new Set(d)].slice(0, 5).join(", ")}` : `${xs.length}개 모두 다름` }; };
 const bad = (x: number) => !Number.isFinite(x);
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
 const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap((p: any) => p.rows as any[]);
 
   // 결산 화면은 사이트처럼 저장된 결산 답(settings["closing-answers"])을 넣어 만든다. 없으면 빈 답.
@@ -349,7 +350,7 @@ for (const [k, h] of Object.entries(pages)) {
   const opTB = revTB - cogsTB - sgaTB;
   ok("대표 연간 / 이익", "올해 누계 매출·이익 = 시산표(억·만 원 표기)", text("대표 연간").includes(eok(opTB)) && text("대표 연간").includes(eok(revTB)), `${eok(revTB)} / ${eok(opTB)}`);
   if (mm) {
-  const ym = mm.monthSales.month.replace("-", ""), end = `${ym}${new Date(+ym.slice(0, 4), +ym.slice(4), 0).getDate()}`;
+  const ym = mm.monthSales.month.replace("-", ""), end = endOfMonth(ym);
   const st = statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, normalizeJournal(inp.journalRows).lines, end < T ? end : T);
   const sec = (x: string) => S((st ?? []).filter((r) => r.section === x).map((r) => r.amount));
   const rev = sec("매출"), op = rev - sec("원가") - sec("판관비");

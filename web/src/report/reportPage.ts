@@ -20,6 +20,7 @@ import type { SiteEvent } from "../worklog/model";
 import { endOfMonth, seoulDayOf } from "../calc/util";
 import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
+import { isoAddDays } from "../calc/util";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -100,14 +101,13 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   const prevMonth = m.prevMonth ? { ...m.prevMonth, overdue: m.prevMonth.overdue ?? pmSnap?.overdue ?? null } : pmSnap;
   // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교.
   const lwEnd = lw?.plan?.length ? lw.plan.reduce((a, x) => (x.date > a ? x.date : a), "") : "";
-  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, nextDay(m.asOf), lwEnd) : null;
+  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd) : null;
   // 지난 예상과 실제: 수집 때마다 남긴 예상 기록의 1주 전 예상. 없으면 앞선 인쇄 기록.
   const a1 = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
   const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : forecastCheck(m, h);
   return { ...m, fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales } : null, prevMonth };
 }
 
-const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** 예상과 실제: 오늘보다 앞선 보고 중 가장 늦은 것이 오늘 잔액을 얼마로 예상했나. */
 export function forecastCheck(m: ReportModel, h: History): { made: string; on: string; predicted: number; actual: number } | null {

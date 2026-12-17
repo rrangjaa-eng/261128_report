@@ -14,12 +14,12 @@ import { parsePlan, taxPayments, vatNet, vatDue, type TaxItem } from "../calc/ca
 import { inAny, inGroup, isCode } from "../calc/accounts";
 import { parseAmount } from "../calc/money";
 import { tradeKey, voucherKey } from "../calc/keys";
-import { addDays, addMonths, daysBetween, endOfMonth, monthOf } from "../calc/util";
+import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
 import { nextBizDay } from "../worklog/bizday";
 import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, WHT_WORDS, type WhtForm } from "./whtform";
 
-const biz = (d: string) => nextBizDay(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).replace(/-/g, "");
+const biz = (d: string) => nextBizDay(toIso(d)).replace(/-/g, "");
 
 export type DueState = "낼 것" | "자금계획에 있음" | "어림" | "확인 필요" | "냄";
 export interface DueRow {
@@ -181,7 +181,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
 // ── 화면 ──
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
-const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const day = toIso;
 
 const GLOSSARY: [string, string][] = [
   ["부가가치세(부가세)", "물건·용역을 팔 때 값의 10%를 고객에게 더 받아 두었다가 나라에 내는 세금. 살 때 낸 10%(매입 세금계산서)는 제외하고 납부합니다. 회사 자금이 아니라 맡아 둔 세금입니다."],

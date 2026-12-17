@@ -17,7 +17,7 @@ const RET = ACCOUNT_CODES.retained.prefixes[0];
 import { openingTradesOf, tradeStartOf } from "./openingtrade";
 import { parseAmount } from "./money";
 import { tradeKey } from "./keys";
-import { seoulYmd } from "./util";
+import { seoulYmd, toIso } from "./util";
 
 export interface BookYear {
   /** 계산할 해(YYYY). */
@@ -146,7 +146,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
     const cur = jByYear.get(year);
     const curRows = (cur?.part.rows ?? []) as RawRow[];
     const asOf = curRows.map((r) => normDate(r.da_date)).filter((d): d is string => !!d && d <= today).sort().at(-1) ?? `${year}0101`;
-    out[TB] = { label: jl(TB, "위하고 합계잔액시산표"), parts: { [`site-carry&search_date=${asOf}`]: { at: [at, cur?.part.at ?? ""].sort().at(-1)!, rows: trialRows(carry.opening, curRows, asOf), info: { ...info, 근거: `${info.근거} + ${year}년 전표`, 기준일: `${asOf.slice(0, 4)}-${asOf.slice(4, 6)}-${asOf.slice(6)}`, 기준일근거: "사이트 계산(작년 말 잔액 + 올해 전표)" } } } };
+    out[TB] = { label: jl(TB, "위하고 합계잔액시산표"), parts: { [`site-carry&search_date=${asOf}`]: { at: [at, cur?.part.at ?? ""].sort().at(-1)!, rows: trialRows(carry.opening, curRows, asOf), info: { ...info, 근거: `${info.근거} + ${year}년 전표`, 기준일: toIso(asOf), 기준일근거: "사이트 계산(작년 말 잔액 + 올해 전표)" } } } };
     selfCarried = true;
   }
   const notes: string[] = [];

@@ -4,6 +4,7 @@
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { perHead } from "./headcount";
 import { confirmedOf, confirmText, linkedRule } from "./rules";
+import { toIso } from "../calc/util";
 
 export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
 
@@ -66,7 +67,7 @@ export function creditWhere(c: Pick<CreditLaw, "won" | "ratio">, srcs: { label: 
 export type CreditLawState = { ok: boolean; text: string; confirmed?: boolean };
 /** 조문 기록의 한 조문 줄에서 읽는 것(lawwatch.ts WatchItem 과 같은 모양). */
 interface Item { effective: string; checkedAt: string; changedAt?: string; until?: number; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
-const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || "모름");
+const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
 
 let items: Record<string, Item> | null = null;
 /** 사이트가 조문 기록을 읽은 뒤 부른다(기록이 없어도 부른다 → 모든 후보가 「조문 대조 전」). 부르지 않거나 null 을 넘기면 대조를 하지 않는다(계산 검사용). */

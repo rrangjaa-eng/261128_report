@@ -5,6 +5,7 @@ import type { Evidence } from "../calc/checks";
 import type { Captures } from "../localstore";
 import type { Check } from "./model";
 import { ALL_SOURCES } from "../view";
+import { seoulWhen } from "../calc/util";
 
 interface Rule { test: RegExp; how: string; src: string[] }
 const J = "wehago_journal", JP = "wehago_journal_prev", TB = "wehago_trial_balance", TBP = "wehago_trial_balance_prev", PL = "wehago_plan", PLD = "wehago_plan_detail";
@@ -59,9 +60,8 @@ const RULES: Rule[] = [
 ];
 
 const fmtAt = (iso: string) => {
-  const d = new Date(iso);
-  if (!iso || Number.isNaN(+d)) return "";
-  return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d) + " 받음";
+  const w = iso ? seoulWhen(iso) : null;
+  return w === null ? "" : w + " 받음";
 };
 /** 자료 한 줄: 「위하고 분개장 · 12,345행 · 12월 8일 09:10 받음」. 없으면 「… · 받은 자료 없음」. */
 export function sourceLine(c: Captures, key: string): string {

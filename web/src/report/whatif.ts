@@ -4,6 +4,7 @@ import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
 import { projection } from "./docs";
 import { day, esc, md, won } from "./format";
+import { isoAddDays as addDays } from "../calc/util";
 
 export interface WhatIf {
   /** 입금 예정이 모두 며칠 늦어지나(0~60) */
@@ -16,8 +17,6 @@ export interface WhatIf {
 export const NO_WHATIF: WhatIf = { delayDays: 0, inPct: 100, extraOut: 0, extraDate: "" };
 export const isNoWhatIf = (w: WhatIf) => !w.delayDays && w.inPct === 100 && !w.extraOut;
 
-const DAY = 86_400_000;
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
 
 /** 입력 글자 → 가정(범위를 벗어나면 가장 가까운 값). */

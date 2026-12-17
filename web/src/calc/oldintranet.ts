@@ -13,6 +13,7 @@ import { normDate, type JournalLine, type RawRow } from "./journal";
 import { eventDateOf, parseProjects, type Project, type ProjectResults } from "./projects";
 import { isRevenue } from "./accounts";
 import { parseLooseAmount } from "./money";
+import { toIso } from "./util";
 
 export const OLD_SOURCE = "upload_old_projects";
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -26,7 +27,7 @@ export function oldProjectRow(r: RawRow): RawRow {
   }
   // 기간이면 끝나는 날(지금 인트라넷과 같은 함수, projects.ts eventDateOf).
   const end = normDate(out.행사일) ? null : eventDateOf(out.행사일);
-  if (end) out.행사일 = `${end.slice(0, 4)}-${end.slice(4, 6)}-${end.slice(6, 8)}`;
+  if (end) out.행사일 = toIso(end);
   out.pro_num = "";             // 예전 내부번호는 지금 인트라넷 pro_num 과 다른 번호다(겹치지 않게 비움)
   out.대표이사 = "승인완료(예전 인트라넷)"; // 끝난 행사(남은 예산 없음)
   return out;

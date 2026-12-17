@@ -7,12 +7,17 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import { normalizeJournal } from "../calc/journal";
 import { mondayOf, nowPlan, planChanges, seoulDay, type ChangeRow, type PlanLog } from "../calc/planchanges";
 import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filterTable";
+import { shortDate, weekdayOf } from "../calc/util";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const won = (n: number | null) => (n === null ? "—" : Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−"));
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
-const dWd = (d: string | null) => (d ? `${d.slice(4, 6)}/${d.slice(6, 8)}(${WD[new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))).getUTCDay()]})` : "—");
-const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
+/** 짧은 날짜 MM/DD(요일). 오늘(서울)의 해와 다른 해면 YYYY/MM/DD(해를 넘긴 변경이 헷갈리지 않게, 연도 넘어갈 때 점검 #32). */
+const fmtFor = (refYear: number) => ({
+  dWd: (d: string | null) => (d ? `${shortDate(d, refYear)}(${WD[weekdayOf(d)]})` : "—"),
+  md: (d: string) => shortDate(d, refYear),
+});
+type Fmt = ReturnType<typeof fmtFor>;
 const korDay = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 
 export type LogFetch = () => Promise<{ log: PlanLog | null; error?: string }>;
@@ -31,6 +36,7 @@ export const fetchPlanLog: LogFetch = async () => {
 };
 
 export function renderPlanChanges(rows: ChangeRow[], ctx: { nowAt: string; from: string | null; today: string }): string {
+  const f = fmtFor(+ctx.today.slice(0, 4)), { dWd, md } = f;
   const changed = rows.filter((r) => r.kind.endsWith("바뀜")), added = rows.filter((r) => r.kind === "새로 생김"), gone = rows.filter((r) => r.kind === "없어짐");
   const goneN = (k: string) => gone.filter((r) => r.gone === k).length;
   const goneSub = (["입출금됨", "아직 안 나감", "취소 추정", "모름"] as const).filter((k) => goneN(k)).map((k) => `${k === "모름" ? "미확인" : k} ${goneN(k)}`).join(" · ");
@@ -59,11 +65,11 @@ export function renderPlanChanges(rows: ChangeRow[], ctx: { nowAt: string; from:
     chips2: { label: "마지막 바뀐 때", chips: [{ k: "week", label: "이번 주", n: wk }, { k: "month", label: "당월", n: mn }, { k: "", label: "전부", n: rows.length }] },
     sort: ["last", -1], find: "거래처·코드", limit: 200, stack: true,
   }, table);
-  return `<div class="pchg">${head}${ft}${rows.map(tpl).join("")}</div>`;
+  return `<div class="pchg">${head}${ft}${rows.map((r) => tpl(r, f)).join("")}</div>`;
 }
 
 /** 줄 하나의 바뀐 기록(근거 서랍에 열림). */
-function tpl(r: ChangeRow): string {
+function tpl(r: ChangeRow, { dWd, md }: Fmt): string {
   const body = r.steps.map((s, i) => `<tr><td>${i === r.steps.length - 1 || s.d === null ? `<b>${esc(dWd(seoulDay(s.at)))}</b>` : esc(dWd(seoulDay(s.at)))}</td><td>${esc(dWd(s.d))}</td><td class="n">${won(s.a)}</td><td${i ? "" : ' class="meta"'}>${esc(s.note)}</td></tr>`).join("");
   const sum = r.kind === "없어짐" ? `${esc(r.gone ?? "")} · ${esc(r.note)}` : r.kind === "새로 생김" ? `처음 본 날 ${esc(md(r.lastDay))}${r.times ? ` · 그 뒤 ${r.times}번 바뀜` : ""}` : `처음 예정보다 <b>${esc(r.note)}</b> · ${r.times}번 변경`;
   return `<template class="proof-t" data-key="${esc(`pchg-${r.key}`)}" data-title="${esc(`${r.trade || r.tradeCode} · ${r.dir === "in" ? "입금" : "출금"}`)}">`

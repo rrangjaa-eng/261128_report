@@ -59,6 +59,14 @@ describe("collectDiff", () => {
     expect(d.first).toBe(true);
     expect(renderCollectDiff(d, "")).toContain("처음 수집 자료");
   });
+  it("해를 넘긴 자금계획 날짜는 해를 붙여 보인다(12/28 → 2027/1/4, 연도 넘어갈 때 점검 #32)", () => {
+    const b: Captures = { wehago_plan_detail: cap("자금계획", [plan("A", "201", "2026-12-28", 100)]) };
+    const a: Captures = { wehago_plan_detail: cap("자금계획", [plan("A", "201", "2027-01-04", 100)]) };
+    const h = renderCollectDiff(collectDiff(b, a), "2026-12-30T01:00:00Z");
+    expect(h).toContain("12/28 → 2027/1/4");
+    const h2 = renderCollectDiff(collectDiff(b, a), "2027-01-02T01:00:00Z");
+    expect(h2).toContain("2026/12/28 → 1/4");
+  });
   it("한 줄 요약과 이스케이프", () => {
     const a = before();
     a.wehago_journal = cap("분개장", [...(before().wehago_journal!.parts.p1!.rows as Record<string, unknown>[]), jl("9", "81100", 10, 0, { nm_remark: "<script>" }), jl("9", "25300", 0, 10)]);

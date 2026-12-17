@@ -12,16 +12,47 @@ export const seoulYmd = (t: number | string | Date) => seoulIso(t).replace(/-/g,
 /** 받은·인쇄한 시각(ISO 문자열) → 서울 날짜 YYYY-MM-DD. 시각으로 읽을 수 없으면 앞 10자 그대로(코덱스 검토 보고 M14: UTC 날짜를 자르던 것). */
 export const seoulDayOf = (at: string) => (Number.isNaN(Date.parse(at)) ? at.slice(0, 10) : seoulIso(at));
 
+/** 서울 해(숫자). */
+export const seoulYear = (t: number | string | Date) => +seoulIso(t).slice(0, 4);
+/** 서울 날짜·시각 "YYYYMMDD-HHmm"(파일 이름 등). */
+export const seoulStamp = (t: number | string | Date) => {
+  const s = new Date((typeof t === "number" ? t : new Date(t).getTime()) + 9 * 3_600_000).toISOString();
+  return `${s.slice(0, 10).replace(/-/g, "")}-${s.slice(11, 13)}${s.slice(14, 16)}`;
+};
+const WHEN = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+/** 받은 시각 → 「12월 17일 09:30」(서울). 시각으로 읽을 수 없으면 null. */
+export const seoulWhen = (t: string | number | Date): string | null => { const d = new Date(t); return Number.isNaN(+d) ? null : WHEN.format(d); };
+
+// 날짜 두 꼴: 계산은 YYYYMMDD, 화면·보고 모형은 YYYY-MM-DD. 꼴을 바꿀 때는 이 둘만 쓴다.
+/** YYYYMMDD 또는 YYYY-MM-DD(뒤에 시각이 붙어도) → YYYY-MM-DD. */
+export const toIso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d.slice(0, 10));
+/** YYYYMMDD 또는 YYYY-MM-DD → YYYYMMDD. */
+export const toYmd = (d: string) => toIso(d).replace(/-/g, "");
+
 export const addDays = (d: string, n: number) => ymd(utc(d) + n * DAY);
+/** ISO 날 더하기(어느 꼴을 받아도 YYYY-MM-DD 로). */
+export const isoAddDays = (d: string, n: number) => toIso(addDays(toYmd(d), n));
+/** 요일(0=일 … 6=토), 달력 날짜 그대로(시간대 영향 없음). */
+export const weekdayOf = (d: string) => new Date(utc(toYmd(d))).getUTCDay();
+/** 그 주 월요일(YYYYMMDD). */
+export const mondayOf = (d: string) => addDays(toYmd(d), -((weekdayOf(d) + 6) % 7));
 export const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)) / DAY);
 export const monthOf = (d: string) => d.slice(0, 6);
+/** 달 더하기. YYYYMM 은 YYYYMM 으로, YYYY-MM(뒤 날짜는 버림)은 YYYY-MM 으로 돌려준다. */
 export function addMonths(m: string, n: number): string {
-  const i = +m.slice(0, 4) * 12 + (+m.slice(4, 6) - 1) + n;
-  return `${Math.floor(i / 12)}${String((i % 12) + 1).padStart(2, "0")}`;
+  const dash = m[4] === "-", mm = dash ? m.slice(5, 7) : m.slice(4, 6);
+  const i = +m.slice(0, 4) * 12 + (+mm - 1) + n;
+  return `${Math.floor(i / 12)}${dash ? "-" : ""}${String((i % 12) + 1).padStart(2, "0")}`;
 }
 export function endOfMonth(m: string): string {
   return addDays(`${addMonths(m, 1)}01`, -1);
 }
+/** 달(YYYY-MM 또는 YYYYMM)의 끝날 YYYY-MM-DD. */
+export const isoMonthEnd = (m: string) => toIso(endOfMonth(m.replace("-", "").slice(0, 6)));
+/** 짧은 날짜에 붙일 해: 기준 해와 같으면 "", 다르면 "YYYY/"(해를 넘긴 날짜가 헷갈리지 않게). */
+export const yearPrefix = (d: string, refYear: number) => (+d.slice(0, 4) === refYear ? "" : `${d.slice(0, 4)}/`);
+/** 짧은 날짜 "MM/DD", 기준 해와 다르면 "YYYY/MM/DD". */
+export const shortDate = (d: string, refYear: number) => { const s = toYmd(d); return `${yearPrefix(s, refYear)}${s.slice(4, 6)}/${s.slice(6, 8)}`; };
 /** 근거 줄 id. seq 가 있으면 jl:seq, 없으면 jl:날짜-전표-계정-차변-대변. */
 export const lineId = (l: JournalLine) =>
   l.seq ? `jl:${l.seq}` : `jl:${l.date}-${l.voucher}-${l.account}-${l.debit}-${l.credit}`;

@@ -1,6 +1,7 @@
 // 업무일지(사용자 요청 2026-11-30): 본인 버킷 worklog/worklog.json 에 둔다. PC·휴대폰에서 같은 일지를 쓰려는 것.
 // 두 기기에서 동시에 고쳐도 덮어쓰지 않게, 읽을 때 받은 판 번호(generation)가 그대로일 때만 쓴다(아니면 409 + 지금 판).
 // 쓸 때마다 worklog/history/<서울 시각>.json 에 사본을 남긴다(잘못 지워도 되살릴 수 있게). 외부 서비스로는 보내지 않는다.
+import { seoulStamp } from "./seoul.mjs";
 export const WORKLOG = "worklog/worklog.json";
 export const WORKLOG_MAX = 5 * 1024 * 1024;
 const API = "https://storage.googleapis.com";
@@ -13,7 +14,7 @@ export function goodWorklog(v) {
 }
 
 export function worklogHistoryName(now) {
-  const s = new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 23).replace(/[:.]/g, "-");
+  const s = seoulStamp(now).slice(0, 23).replace(/[:.]/g, "-");
   return `worklog/history/${s}.json`;
 }
 
