@@ -8,9 +8,10 @@ import { getPayReviews, payReviewCount } from "./payreview";
 import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
-import { aheadRows, decisionRows, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
+import { routineIdOf, aheadRows, decisionRows, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
-import { esc } from "../report/format";
+import { docNo, esc } from "../report/format";
+import { addMonths } from "../calc/util";
 import { FS } from "../report/charts";
 
 /** 업무 보고 표: 모든 줄이 비었거나 「–」뿐인 칸은 뺀다(빈 칸이 자리만 차지하지 않게). 합계 줄·합친 칸이 있는 표는 그대로. */
@@ -28,7 +29,7 @@ function grid(cols: string[], rows: string[], foot = ""): string {
 import { grid as baseGrid, item, sub } from "../report/docs";
 import { amt, cnt, withUnit, wonT } from "../calc/money";
 
-const docNo = (r: Report, d: string) => `업무-${d.replace(/-/g, "").slice(2)}-${r.kind[0]!.toUpperCase()}${r.version > 1 ? `-${r.version}판` : ""}`;
+const reportNo = (r: Report, d: string) => docNo("업무", d, `${r.kind[0]!.toUpperCase()}${r.version > 1 ? `-${r.version}판` : ""}`);
 const head = (t: string) => esc(t.split(" — ")[0]!);
 const rows = (ls: Line[]) => ls.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${esc(l.text).replace(/\n/g, "<br>")}</td></tr>`);
 const listTable = (ls: Line[], empty: string) => (ls.length ? grid(["번호", "내용"], rows(ls)) : `<p class="plain">${empty}</p>`);
@@ -61,6 +62,8 @@ const lab = (name: string, xs?: string[]) => (xs?.length ? xs.map((x) => `<div>$
 const IMPACT_NAMES = Object.values(IMPACT_TITLE);
 const isImpactTag = (t: string) => t.startsWith("기타: ") || IMPACT_NAMES.some((v) => t.startsWith(v));
 const PRI: Record<string, string> = { "결과 확인": "완료", "끝냄": "종료", "진행함": "진행", "기록 없음": "기록 없음" };
+/** 자체 수행 업무를 대표가 물었을 때의 상태 글(성과 표·자체 수행 표가 함께 씀). */
+const askedText = (did: string, asked: string) => `${md(did)} 처리, ${md(asked)} 대표 문의 때 이미 ${asked >= did ? "완료" : "진행 중"}`;
 const monthRange = (ym: string): [string, string] => { const pp = periodOf("month", `${ym}-01`); return [pp.start, pp.end]; };
 
 /** 화면·인쇄용 문서. 확정본은 얼린 문서를 그대로 쓴다. */
@@ -154,7 +157,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
       const q = parse(l.text), tag = q.tags.find(isImpactTag);
       const [tt, ...amt] = tag ? tag.split(" · ") : ["–"];
       const ah = aheadBy.get(l.item.key.replace(/^(a|s):/, ""));
-      const ahTxt = ah ? `<div class="sm">자체 수행${ah.asked ? ` · ${d2(ah.did)} 처리, ${d2(ah.asked)} 대표 문의 때 이미 ${ah.asked >= ah.did ? "완료" : "진행 중"}` : ah.told ? ` · ${d2(ah.told)} 대표 보고` : ""}</div>` : "";
+      const ahTxt = ah ? `<div class="sm">자체 수행${ah.asked ? ` · ${askedText(ah.did, ah.asked)}` : ah.told ? ` · ${d2(ah.told)} 대표 보고` : ""}</div>` : "";
       return `<tr><td>${esc(tt!.replace(/^기타: /, ""))}${amt.length ? `<br><span class="amt">${esc(amt.join(" · "))}</span>` : ""}</td><td>${esc(q.title)}${ahTxt}</td><td>${lab("문제", q.f["문제"])}${lab("예정 사실", q.f["예정돼 있던 사실"])}${lab("조치", q.f["조치"])}${extra(q, ["문제", "예정돼 있던 사실", "조치", "결과", "전→후", "대표 결정", "근거"])}</td><td>${lab("", q.f["결과"])}${lab("전→후", q.f["전→후"])}${lab("대표 결정", q.f["대표 결정"])}${lab("근거", q.f["근거"])}</td></tr>`;
     })).replace('<table class="grid">', '<table class="grid stack">') + `</div>` + bars(xs.map(unitOfLine).filter((u): u is Unit => !!u), r.end);
   };
@@ -193,7 +196,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   };
   // 카드 전표 미리 입력(사용자 2026-11-30): 사용 월 n월분을 처리하는 회차 = 「카드 전표」 표시한 반복 업무의 n+1월 회차. 그 회차의 자료 받은 날로 센다.
   const cardRt = new Set((wl.routines ?? []).filter((x) => x.ledger === "card").map((x) => x.id));
-  const gotOf = (ym: string) => { const nx = addDays(monthRange(ym)[1], 1).slice(0, 7); return wl.todos.find((t) => !t.deleted && t.fromRoutine && cardRt.has(t.fromRoutine.split("|")[0]!) && t.due?.startsWith(nx) && t.gotOn)?.gotOn ?? null; };
+  const gotOf = (ym: string) => { const nx = addMonths(ym, 1); return wl.todos.find((t) => !t.deleted && t.fromRoutine && cardRt.has(routineIdOf(t)!) && t.due?.startsWith(nx) && t.gotOn)?.gotOn ?? null; };
   const cardHtml = () => {
     const cs = lg && r.kind !== "year" ? cardByUseMonth(lg, r.start, r.end, gotOf) : [];
     if (!cs.length) return "";
@@ -245,7 +248,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
       + `<p class="note">매달 같은 기준으로 셉니다.${lg ? ` 장부 전표: ${lgNote}.` : ""}${lagOn ? " 입력 소요일: 전표일자부터 입력일까지 날수의 중앙값(그 달 전표일자 기준, 다음 달 말일이 지난 달만)." : ""}${pr ? ` 지급요청 승인: ${prNote}.` : ""}${leadOn ? " 할 일 처리 소요일: 그 달 완료한 할 일의 등록 시각→완료를 누른 시각 중앙값(정기 업무는 자료 받은 날→완료, 자료 받을 곳이 없는 정기 업무와 기한을 정해 둔 할 일은 뺌)." : ""}</p>`;
   };
   const aheadHtml = () => (ahead.length ? grid(["처리일", "업무", "대표 보고일", "진행 상태"], ahead.map((x) =>
-    `<tr><td class="d">${d2(x.did)}</td><td>${esc(x.what)}</td><td class="d">${x.told ? d2(x.told) : "–"}</td><td>${x.asked ? `${d2(x.did)} 처리, ${d2(x.asked)} 대표 문의 때 이미 ${x.asked >= x.did ? "완료" : "진행 중"}` : esc(STATE_LABEL[x.state] ?? x.state)}</td></tr>`)) : "");
+    `<tr><td class="d">${d2(x.did)}</td><td>${esc(x.what)}</td><td class="d">${x.told ? d2(x.told) : "–"}</td><td>${x.asked ? askedText(x.did, x.asked) : esc(STATE_LABEL[x.state] ?? x.state)}</td></tr>`)) : "");
   // 근거 메일(사용자 2026-12-01): 대표가 메일을 열 수 없으니 적어 둔 날짜·상대·제목·요지를 표로. 메일 주소는 싣지 않는다.
   const mailHtml = () => {
     const ms = p.entries.flatMap((e) => (e.detail?.evidence ?? []).filter((x) => x.mail).map((x) => ({ m: x.mail!, e }))).sort((a, b) => (a.m.date < b.m.date ? -1 : 1));
@@ -299,7 +302,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   return `<article class="doc kdoc wl-doc">
 <header class="kdoc-head">${draft ? `<p class="wl-draft">초안</p>` : ""}<h1 class="kdoc-title">${r.kind === "week" ? "업무 보고" : "업무 실적 및 성과 보고"}(${KIND_LABEL[r.kind]})</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
-<tr><th>문서번호</th><td>${docNo(r, today)}</td><th>작성일</th><td>${dot(today)}</td></tr>
+<tr><th>문서번호</th><td>${reportNo(r, today)}</td><th>작성일</th><td>${dot(today)}</td></tr>
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>보고 기간</th><td colspan="3">${periodLabel(r.kind, r.start, r.end)}${r.end > today ? ` (${md(today)} 기준)` : ""}</td></tr>
 </table>

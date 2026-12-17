@@ -1,8 +1,9 @@
 // 업무일지 파일 가져오기(2026-12-11 사용자 요청: 2026년 메일·드라이브에서 찾은 업무를 한 번에 넣기).
 // 지금 일지에 없는 id의 일지·사안·할 일만 더한다. 이미 있는 id는 지운 표시가 있어도, 가져온 쪽이 나중 시각이어도 덮어쓰지 않는다.
 // 파일 안에서 같은 id가 또 나오면 처음 것만. 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(30MB)를 넘으면 넣지 않는다.
-import { entryProblems, nextsOf, readWorklog, type Case, type Entry, type Todo, type Worklog } from "./model";
+import { entryProblems, readWorklog, type Case, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
+import { unclaimedNexts } from "./todos";
 import { WORKLOG_MAX } from "../../../server/worklog.mjs";
 
 /** 서버 저장 한도(server/worklog.mjs WORKLOG_MAX 한 값). */
@@ -47,8 +48,7 @@ export function importWorklog(current: Worklog, raw: unknown, today: string): Im
   const bytes = new TextEncoder().encode(JSON.stringify(wl)).length;
   if (bytes > IMPORT_MAX) return { ok: false, why: `합치면 ${(bytes / 1048576).toFixed(1)}MB로 저장 한도 ${IMPORT_MAX_MB}MB를 넘습니다.` };
   // 저장할 때 일지의 다음 할 일은 줄마다 할 일이 된다(todos.ts syncNextTodos) — 이미 할 일이 맡은 줄을 빼고 몇 줄인지 미리 알린다.
-  const covered = new Set(wl.todos.filter((t) => t.fromEntry).map((t) => `${t.fromEntry}#${t.fromIdx ?? 0}`));
-  const nexts = entries.filter((e) => !e.deleted).reduce((n, e) => n + nextsOf(e.detail).filter((x) => !covered.has(`${e.id}#${x.idx}`)).length, 0);
+  const nexts = unclaimedNexts(wl, entries).length;
   return { ok: true, wl, added: { entries: entries.length, cases: cases.length, todos: todos.length }, skipped, bad, bytes, nexts };
 }
 

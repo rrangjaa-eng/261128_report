@@ -10,7 +10,7 @@ import {
 } from "./model";
 import { aggregate, ceoInvolved, confirmedText, confirmedWith, md, needsResultBy, pendingDecision, periodLabel, periodOf, addDays, stateAt, units, latestNext, type Unit } from "./aggregate";
 import { doneBy, nestByThread, nextTodosOf, rootOfThread, threadKeys, threads, type Thread } from "./thread";
-import { fixEntryEvidence, isLink, joinCase, moveResult } from "./tidy";
+import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy";
 import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate } from "./draft";
 import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { bindCandidates, completeTodoWith, dupOf, liveParts, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
@@ -19,11 +19,11 @@ import { makeWorklogStore, type WorklogStore } from "./store";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
 import { flowHtml } from "./flow";
 import { checkVoucher, getLedger, voucherKey } from "./ledger";
-import { advanceRoutine, leadText, todoLead, syncRoutineTodos, writtenLater, askKindChange, lateNexts, reviveNextTodo, textSuggestions } from "./measures";
+import { advanceRoutine, sourceRoutineOf, waitsForSource, leadText, todoLead, syncRoutineTodos, writtenLater, askKindChange, lateNexts, reviveNextTodo, textSuggestions } from "./measures";
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
 import { findProjects, recentProjects, type PickProject } from "./projpick";
-import { opt, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
+import { evidenceLinks, opt, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
 import { cnt, withUnit, wonT } from "../calc/money";
 export { dueOf };
 
@@ -227,13 +227,13 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
       const k = ek[i] as EvidenceKey | "메일" | "", v = eu[i] ?? "";
       if (k === "메일") {
         const m: MailNote = { date: md_[i] ?? "", dir: mdir[i] === "보냄" ? "보냄" : "받음", who: mwho[i] ?? "", subject: msub[i] ?? "", gist: mgist[i] ?? "" };
-        return m.who || m.subject || m.gist || v ? { label: mailLabel(m), url: v && isLink(v) ? (/^https?:|^#/i.test(v) ? v : `https://${v}`) : "", mail: m } : null;
+        return m.who || m.subject || m.gist || v ? { label: mailLabel(m), url: v && isLink(v) ? linkUrl(v) : "", mail: m } : null;
       }
       if (k) return { label: label || `${k} ${v}`, url: "", key: { kind: k, id: v, ...(k === "전표" ? seenOf(v) : {}) } };
       // 자동: 주소 → 링크, 날짜-번호(숫자·점·줄표만, 띄어 쓴 글은 아님) → 전표, 그 밖의 글(예: 유선 지시) → 이름 칸.
       if (!v) return label ? { label, url: "" } : null;
       if (/^[\d.-]+$/.test(v) && voucherKey(v)) return { label: label || `전표 ${v}`, url: "", key: { kind: "전표", id: v, ...seenOf(v) } };
-      if (isLink(v)) return { label: label || "링크", url: /^https?:|^#/i.test(v) ? v : `https://${v}` };
+      if (isLink(v)) return { label: label || "링크", url: linkUrl(v) };
       return { label: label ? `${label}: ${v}` : v, url: "" };
     }).filter((x): x is Evidence => !!x);
     const mn = all("mn"), mb = all("mb"), ma = all("ma"), mu = all("mu");
@@ -312,7 +312,7 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     const siteBody = cand.length ? `<ul class="wl-list">${cand.map(evRow).join("")}</ul>` : `<p class="meta">최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.</p>`;
     // 같은 줄기(사안·다음 할 일로 이어진 일지)는 원래 건 아래에 들여 보인다. 원래 건이 목록 밖이면 원래 건 머리줄을 먼저 단다(사용자 2026-12-01).
     const shown = new Set(recent.map((e) => e.id)), heads = new Set<string>();
-    const evLinks = (e: Entry) => { const xs = e.detail?.evidence ?? []; return xs.length ? `<span class="meta wl-sub">근거: ${xs.map((x) => x.url ? `<a href="${esc(x.url)}" target="${x.url.startsWith("#") ? "_self" : "_blank"}" rel="noopener">${esc(x.label)}</a>` : esc(x.label)).join(", ")}</span>` : ""; };
+    const evLinks = (e: Entry) => { const xs = e.detail?.evidence ?? []; return xs.length ? `<span class="meta wl-sub">근거: ${evidenceLinks(xs)}</span>` : ""; };
     const links = (e: Entry) => {
       const d = e.detail ?? {}, fin = doneBy(wl, e.id), out: string[] = [];
       if (fin.length) out.push(`<span class="meta wl-sub">끝낸 할 일: ${fin.map((x) => esc(x.title)).join(", ")}</span>`);
@@ -351,11 +351,10 @@ ${links(e)}<span class="meta wl-sub">${areaCell(e)}${c ? ` · 사안: ${esc(c.ti
     const t = today(), L = todoList(wl, t);
     const over = new Set(L.overdue.map((x) => x.id)), soon = new Set(L.soon.map((x) => x.id));
     // 자료 받을 곳이 있는 반복 업무: 자료 받은 날을 적으면 「받은 날 + 처리 날수」로 기한 준수를 판정한다.
-    const rts = new Map((wl.routines ?? []).map((r) => [r.id, r]));
-    const srcOf = (x: { fromRoutine?: string }) => { const r = x.fromRoutine ? rts.get(x.fromRoutine.split("|")[0]!) : undefined; return r?.source?.trim() ? r : undefined; };
+    const srcOf = (x: { fromRoutine?: string }) => sourceRoutineOf(wl, x);
     const got = (x: { id: string; title: string; fromRoutine?: string; gotOn?: string }) => { const r = srcOf(x); return r ? `<label class="wl-got meta">${esc(r.source!.trim())} 자료 받은 날 <input type="date" data-got="${x.id}" value="${x.gotOn ?? ""}" aria-label="${esc(x.title)}: 자료 받은 날"></label>` : ""; };
     const parts = (x: Todo) => { const ps = liveParts(wl, x); return ps.length ? `<span class="meta wl-sub">미리 일부 처리 ${cnt(ps.length)}회: ${ps.map(md).join("·")}</span>` : ""; };
-    const row = (x: (typeof L.open)[number]) => { const waitSrc = srcOf(x) && !x.gotOn && over.has(x.id); return `<li class="${over.has(x.id) && !waitSrc ? "is-over" : ""}"><button type="button" class="wl-box" data-done="${x.id}" aria-label="완료: ${esc(x.title)}"></button><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${waitSrc ? " · 자료 대기" : over.has(x.id) ? " · 기한 지남" : soon.has(x.id) ? " · 곧" : ""}` : "기한 없음"}${x.kind ? ` · ${x.kind}` : ""}${caseOf(x.caseId) ? ` · 사안: ${esc(caseOf(x.caseId)!.title)}` : ""}${x.fromEntry ? " · 일지의 다음 조치" : ""}</span>${parts(x)}${got(x)}</span><span class="wl-acts">${x.fromRoutine ? `<button type="button" class="link-btn" data-part="${x.id}">일부 처리</button>` : ""}<button type="button" class="link-btn" data-tedit="${x.id}">고치기</button><button type="button" class="link-btn" data-tdel="${x.id}">삭제</button></span></li>`; };
+    const row = (x: (typeof L.open)[number]) => { const waitSrc = waitsForSource(wl, x, t); return `<li class="${over.has(x.id) && !waitSrc ? "is-over" : ""}"><button type="button" class="wl-box" data-done="${x.id}" aria-label="완료: ${esc(x.title)}"></button><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${x.due ? `${md(x.due)}까지${waitSrc ? " · 자료 대기" : over.has(x.id) ? " · 기한 지남" : soon.has(x.id) ? " · 곧" : ""}` : "기한 없음"}${x.kind ? ` · ${x.kind}` : ""}${caseOf(x.caseId) ? ` · 사안: ${esc(caseOf(x.caseId)!.title)}` : ""}${x.fromEntry ? " · 일지의 다음 조치" : ""}</span>${parts(x)}${got(x)}</span><span class="wl-acts">${x.fromRoutine ? `<button type="button" class="link-btn" data-part="${x.id}">일부 처리</button>` : ""}<button type="button" class="link-btn" data-tedit="${x.id}">고치기</button><button type="button" class="link-btn" data-tdel="${x.id}">삭제</button></span></li>`; };
     const done = L.done.slice(0, 10).map((x) => `<li class="is-done"><button type="button" class="wl-box is-on" data-undo="${x.id}" aria-label="완료 풀기: ${esc(x.title)}">✓</button><span class="wl-text">${esc(x.title)}<span class="meta wl-sub">${md(x.doneOn!)} ${x.carried ? "일부 처리 · 남은 일로 이어짐" : "완료"}${x.doneFor && x.doneFor !== x.doneOn ? ` · 처리일 ${md(x.doneFor)}(고침)` : ""}${(() => { const d = todoLead(wl, x); return d === null ? "" : x.fromRoutine ? ` · 자료 받은 뒤 ${leadText(d)}` : ` · 등록 후 ${leadText(d)}`; })()}${x.entryId && !wl.entries.find((e) => e.id === x.entryId)?.deleted ? ` · 일지: ${esc(wl.entries.find((e) => e.id === x.entryId)?.text ?? "")}` : ""}</span>${dupOf(wl, x).length ? `<span class="meta wl-sub wl-dup"><strong class="wl-warn">같은 일을 일지에 따로 적어 두어 두 번 계산합니다</strong> <button type="button" class="link-btn" data-merge="${x.id}">하나로 합치기</button></span>` : ""}${parts(x)}${got(x)}${x.fromRoutine ? `<label class="wl-got meta">기한 판정용 처리일 <input type="date" data-dfor="${x.id}" value="${x.doneFor ?? x.doneOn}" max="${x.doneOn}" aria-label="${esc(x.title)}: 처리일 수정"></label>` : ""}</span></li>`).join("");
     return `<section class="block"><form class="wl-form" id="wl-todo-form"><h2>할 일 더하기</h2>
 <div class="wl-grid"><label class="ed-field"><span>할 일</span><input name="title" required placeholder="예: 12월 법인카드 미확정 전표 확인"></label>
@@ -462,7 +461,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
 <textarea rows="${Math.min(6, Math.ceil(l.text.length / 60) + l.text.split("\n").length - 1)}" aria-label="보고 행">${esc(l.text)}</textarea>
 <span class="wl-acts"><label class="ed-check"><input type="checkbox" data-hide${l.hidden ? " checked" : ""}> 이 행 빼기</label>${l.state !== "자동" && l.state !== "새 항목" ? `<button type="button" class="link-btn" data-orig>자동 문장으로</button>` : ""}</span>
 ${l.state === "원본 바뀜" ? `<span class="meta wl-sub">지금 자동 문장: ${esc(l.auto)}</span>` : ""}
-${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(l.item.refs.length)}건</summary><ul>${l.item.refs.map((id) => entries.get(id)).filter((e): e is Entry => !!e).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${e.detail.evidence.map((x) => x.url ? `<a href="${esc(x.url)}" target="${x.url.startsWith("#") ? "_self" : "_blank"}" rel="noopener">${esc(x.label)}</a>` : esc(x.label)).join(", ")}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol>
+${l.item.refs.length ? `<details class="wl-refs"><summary>근거 일지 ${cnt(l.item.refs.length)}건</summary><ul>${l.item.refs.map((id) => entries.get(id)).filter((e): e is Entry => !!e).map((e) => `<li>${md(e.date)} ${esc(e.text)}${e.detail?.evidence?.length ? ` — ${evidenceLinks(e.detail.evidence)}` : ""}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ol>
 ${orphanEdits(r).length ? `<h3 class="wl-h3">근거가 없어진 수정한 줄(지우지 않고 남겨 둠)</h3><ul>${orphanEdits(r).map((o) => `<li>${esc(o.text)}</li>`).join("")}</ul>` : ""}</section>` : "";
     const picks = rKind === "year" && !conf ? yearPicks(r) : "";
     const dl = deadlineTable(wl, start, end);

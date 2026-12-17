@@ -3,6 +3,7 @@
 // 지운 계좌는 deleted 표시로 남겨 두 기기에서 합칠 때 되살아나지 않게 한다.
 import { tradeKey } from "../calc/keys";
 import type { AccountBook, AccountRow } from "./accounts";
+import { acctDigits as digits } from "./bank";
 
 export interface SavedAccount {
   id: string;
@@ -60,7 +61,6 @@ export function mergeAccounts(theirs: AccountsFile, mine: AccountsFile): Account
 }
 
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
-const digits = (t: string) => t.replace(/[\s-]/g, "");
 
 export interface AccountInput { code: string; name: string; bank: string; number: string; holder: string; main?: boolean }
 

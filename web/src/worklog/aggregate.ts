@@ -111,7 +111,8 @@ export function pendingDecision(u: Unit, end: string): string | null {
   }
   return need;
 }
-const nextKey = (id: string, idx: number) => (idx ? `${id}#${idx}` : id);
+/** 끝낸 다음 조치 기록(nextDone)의 열쇠: 첫 줄은 일지 id, 둘째 줄부터 일지#줄 번호. */
+export const nextKey = (id: string, idx: number) => (idx ? `${id}#${idx}` : id);
 /** 가장 늦게 적은 일지의 다음 할 일 중 아직 안 끝난 것. 여러 개면 기한 빠른 것 하나 + 「외 N건」(사용자 2026-12-07). */
 export function latestNext(u: Unit, end: string) {
   let last: Entry | null = null;

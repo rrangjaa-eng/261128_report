@@ -44,7 +44,9 @@ import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from ".
 import { normalizeJournal, type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
-import { addLedgerEdit, newId, type Area, type SiteEvent } from "./worklog/model";
+import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";
+import { checkArea } from "./worklog/area";
+import { nextTodoKey, splitNextKey } from "./worklog/todos";
 import { makeRecalc, type Change } from "./recalc";
 import { failed, setFailSink } from "./failNote";
 import { makePayoutChecks } from "./payouts/checks";
@@ -114,7 +116,7 @@ document.getElementById("today-steps")!.addEventListener("click", (e) => {
   if (g) today.goGroup(g.dataset.homeGroup!);
   else today.goGroup();   // 「확인할 것」 칸 제목: 첫 묶음으로
 });
-const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? worklog.continueFrom(id.split("#")[0]!, Number(id.split("#")[1] ?? 0)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
+const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
   if (a.act === "seen") own.seen(a.key, a.sig ?? "");
   else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
   else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
@@ -189,7 +191,7 @@ function drawToday() {
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] });
   // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
-  for (const n of worklog.lateNexts()) items.push({ id: `late:${n.entryId}#${n.idx}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: `${n.entryId}#${n.idx}`, todoHow: "cont" }] });
+  for (const n of worklog.lateNexts()) items.push({ id: `late:${nextTodoKey(n.entryId, n.idx)}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: nextTodoKey(n.entryId, n.idx), todoHow: "cont" }] });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap, projectGapTodos(m?.profitGap).length - gapItems.length) });
@@ -506,7 +508,7 @@ const recalc = makeRecalc([
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
     // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
-    const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
+    const fails = own.state().data ? ownFails().length : null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
     sn("sn-checks", fails ? `불일치 ${cnt(fails)}개` : "");
@@ -608,7 +610,9 @@ async function watchRun(idleSkip = false) {
 
 const COLLECT_DIFF = "lastCollectDiff";
 let failsBefore: Set<string> | null = null;
-const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
+/** 본인 확인 점검 중 어긋남(점검 표 「불일치」): 메뉴 옆 숫자·수집 뒤 「새 문제」가 함께 쓴다. */
+function ownFails() { return (own.state().data?.model.checks ?? []).filter((c) => c.status === "fail"); }
+const failTitles = () => new Set(ownFails().map((c) => c.title));
 /** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
 function showNewProblems(before: Set<string>) {
   failsBefore = null;
@@ -680,10 +684,6 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
   return r;
 }
 
-/** 점검 줄 열쇠 → 업무일지 분야. */
-function checkArea(key: string): Area {
-  return /^(notplan|apnoplan|pastreq|noactual|stale|vouchers|planPairs)/.test(key) ? "자금·지급" : /^(noproj|nodept|unplanned|dup)/.test(key) ? "회계·증빙" : "기타";
-}
 async function start() {
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
   // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).

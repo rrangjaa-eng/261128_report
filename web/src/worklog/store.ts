@@ -5,6 +5,7 @@ import type { Backend } from "../localstore";
 import { emptyWorklog, readWorklog as readRaw, type Report, type Worklog } from "./model";
 import { migrateAreas } from "./area";
 import { fixImportedTimes } from "./importFile";
+import { keepEarlier } from "./payreview";
 /** 읽으면서 예전 분야 이름을 새 목록으로 옮긴다(2026-11-30 분야 9개+기타). 2026 일괄 입력분 작성 시각도 바로잡는다(2026-12-11). */
 const readWorklog = (v: unknown) => { const w = readRaw(v); return w ? fixImportedTimes(migrateAreas(w)) : null; };
 
@@ -47,7 +48,7 @@ export function mergeWorklog(theirs: Worklog, mine: Worklog): Worklog {
   const areaLearn = { ...(theirs.areaLearn ?? {}) };
   for (const [k, v] of Object.entries(mine.areaLearn ?? {})) if (!areaLearn[k] || v.at >= areaLearn[k]!.at) areaLearn[k] = v;
   const payApproved = { ...(theirs.payApproved ?? {}) };   // 먼저 확인한 날이 이김
-  for (const [k, v] of Object.entries(mine.payApproved ?? {})) if (!payApproved[k] || v < payApproved[k]!) payApproved[k] = v;
+  for (const [k, v] of Object.entries(mine.payApproved ?? {})) keepEarlier(payApproved, k, v);
   return { version: 1, entries: byId(theirs.entries, mine.entries), cases: byId(theirs.cases, mine.cases), reports: mergeReports(theirs.reports, mine.reports),
     todos: byId(theirs.todos, mine.todos), ...(Object.keys(checks).length ? { checks } : {}), ...(events.length ? { events } : {}), ...(dismissed.length ? { dismissed } : {}), ...(routines.length ? { routines } : {}), ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(areaLearn).length ? { areaLearn } : {}), ...(Object.keys(payApproved).length ? { payApproved } : {}), ...(Object.keys(evOff).length ? { evOff } : {}), ...(ledgerEdits.length ? { ledgerEdits } : {}) };
 }
