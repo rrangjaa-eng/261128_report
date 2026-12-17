@@ -4,6 +4,8 @@ import { rule } from "./rules";
 
 /** 그해 이익준비금 비율(만분율 정수, 10% = 1000). */
 export const reserveBp = (year: number): number => Math.round(rule<number>("이익준비금비율", year).value * 10_000);
+/** 그해 이익준비금 비율(글에 보이는 값, 0.1 = 10%). */
+export const reserveRate = (year: number): number => reserveBp(year) / 10_000;
 /** 더 쌓을 수 있는 이익준비금: 자본금의 절반 − 이미 쌓은 것(0 아래로 가지 않음). */
 export const reserveRoom = (capital: number, reserve: number): number => Math.max(Math.floor(capital / 2) - reserve, 0);
 /** 현금배당 cash 에 법이 요구하는 이익준비금(비율만큼, 원 올림). 자본금 한도는 보지 않는다. */

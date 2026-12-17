@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { JournalLine } from "../calc/journal";
 import { line } from "../calc/testdata";
-import { chooseDepreciation, journalAssets, ledgerAssets, straightIn } from "./fixedassets";
+import { bookedDepreciation, chooseDepreciation, journalAssets, ledgerAssets, straightIn } from "./fixedassets";
 
 // 손자료(실제 금액 아님). 차를 10월 1일에 사고 9월에 취득세를 따로 냄.
 const L = (date: string, v: string, account: string, d: number, c: number, remark = ""): JournalLine => ({ ...line(date, v, account, d, c), remark });
@@ -32,6 +32,12 @@ describe("감가상각비 한 해 금액", () => {
     const onlyPrev = [L("20251231", "3", "81800", 6_000_000, 0)];
     expect(chooseDepreciation({ year: 2026, lines: [], prevLines: onlyPrev })).toMatchObject({ source: "작년 장부", annual: 6_000_000, car: null });
     expect(chooseDepreciation({ year: 2026, lines: [], prevLines: null })).toMatchObject({ source: "없음", annual: null });
+  });
+  // 중복 계산 묶음 4(M9): 장부 감가상각비는 결산 법인세(depreciationInput)와 같은 한 곳(bookedDepreciation) — 고친 전표(대변)는 뺀 순액.
+  it("작년 장부 감가상각비는 대변(취소·고침)을 뺀 순액이다", () => {
+    const prevFix = [L("20251231", "3", "81800", 6_000_000, 0), L("20251231", "4", "81800", 0, 1_000_000)];
+    expect(bookedDepreciation(prevFix)).toBe(5_000_000);
+    expect(chooseDepreciation({ year: 2026, lines: [], prevLines: prevFix })).toMatchObject({ source: "작년 장부", annual: 5_000_000 });
   });
   it("대장 줄의 계정: cd_acctit 가 없으면 장부에서 같은 취득일·같은 금액 줄로(이름으로 맞추지 않음)", () => {
     const a = ledgerAssets([{ cd_fixast: "1", nm_acctit: "차량운반구", da_acquire: "20251001", mn_base: 115_000_000, mn_ctdepre1: 1 }], prev, 2026);

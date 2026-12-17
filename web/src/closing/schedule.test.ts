@@ -52,15 +52,28 @@ describe("장부의 실제 납부로 보는 법인세", () => {
     expect(s[0]!.how).toContain("장부 선납세금");
   });
   it("법인세와 지방소득세를 납부처 코드로 가르고 작년 신고서 값과 견준다", () => {
-    const p = corpTaxPaid(2026, lines, { total: 10_000_000, nong: 0, paid: 1_000_000, local: 1_000_000 });
+    const p = corpTaxPaid(2026, lines, [], { total: 10_000_000, nong: 0, paid: 1_000_000, local: 1_000_000 }, "20261231");
     expect(p.map((x) => [x.date, x.kind, x.forYear, x.amount, x.expected])).toEqual([
       ["20260320", "법인세", 2025, 9_000_000, 9_000_000], ["20260320", "법인지방소득세", 2025, 1_000_000, 1_000_000],
       ["20260825", "법인세 중간예납", 2026, 5_000_000, 4_500_000],
     ]);
   });
-  it("작년 신고서가 없으면 견줄 값 없이 실제만, 중간예납 전표가 없으면 가르지 않는다", () => {
-    expect(corpTaxPaid(2026, lines, null).every((x) => x.expected === null)).toBe(true);
-    expect(corpTaxPaid(2026, lines.slice(0, 2), null).map((x) => x.kind)).toEqual(["미지급세금", "미지급세금"]);
+  it("작년 신고서가 없으면 견줄 값 없이 실제만", () => {
+    expect(corpTaxPaid(2026, lines, [], null, "20261231").every((x) => x.expected === null)).toBe(true);
+  });
+  // 중복 계산 묶음 4(H7): 1~5월 납부 가르기는 한 곳. 1~5월엔 그해 중간예납이 아직 없으니 작년 중간예납 납부처(세무서)로, 그것도 없으면 날짜로.
+  it("1~5월(그해 중간예납 전 ): 작년 중간예납 납부처로 가르고, 결산 일정의 「낸 작년 세금」과 같은 줄·같은 값", () => {
+    const prev = [jl("20250828", "13600", 4_000_000, "T1")];
+    const p = corpTaxPaid(2026, lines.slice(0, 2), prev, null, "20260531");
+    expect(p.map((x) => [x.kind, x.amount])).toEqual([["법인세", 9_000_000], ["법인지방소득세", 1_000_000]]);
+  });
+  it("세무서를 모르면 날짜로(법인세 기한까지 낸 것은 법인세, 쉬는 날이면 다음 영업일), 「날짜로 가름」 표시", () => {
+    const p = corpTaxPaid(2029, [jl("20290402", "26100", 10, "X"), jl("20290430", "26100", 3, "Y")], [], null, "20290630");
+    expect(p.map((x) => [x.kind, x.amount, x.byDate])).toEqual([["법인세", 10, true], ["법인지방소득세", 3, true]]);
+  });
+  it("오늘 뒤 날짜 전표는 아직 낸 것이 아님", () => {
+    expect(corpTaxPaid(2027, [jl("20270320", "26100", 10, "")], [], null, "20270310")).toEqual([]);
+    expect(corpTaxPaid(2027, [jl("20270610", "26100", 99, "")], [], null, "20270630")).toEqual([]);   // 6월부터는 작년 세금 납부가 아님
   });
 });
 
@@ -68,7 +81,7 @@ describe("중간예납 분납(10월)", () => {
   // 중소기업은 중간예납을 2개월 안(10/31까지) 나눠 낼 수 있다(법인세법 64조②). 10월에 낸 몫도 중간예납이다.
   it.each([2027, 2028, 2029, 2030])("%i년 8월·10월에 나눠 낸 중간예납을 모두 센다", (y) => {
     const ls = [jl(`${y}0828`, "13600", 3_000_000, "T1"), jl(`${y}1030`, "13600", 2_000_000, "T1")];
-    const p = corpTaxPaid(y, ls, null).filter((x) => x.kind === "법인세 중간예납");
+    const p = corpTaxPaid(y, ls, [], null, `${y}1231`).filter((x) => x.kind === "법인세 중간예납");
     expect(p.map((x) => x.amount)).toEqual([3_000_000, 2_000_000]);
     const s = corpTaxSchedule(y, e, { total: 20_000_000, paid: 0 }, null, `${y}1101`, ls);
     expect(s[0]).toMatchObject({ amount: 5_000_000, paid: true });
@@ -78,7 +91,7 @@ describe("중간예납 분납(10월)", () => {
 describe("중간예납 분납의 작은 둘째 몫", () => {
   it.each([2027, 2030])("%i년 10월에 같은 납부처로 낸 작은 몫도 넣고, 다른 곳의 작은 선납세금은 뺀다", (y) => {
     const ls = [jl(`${y}0828`, "13600", 10_000_000, "T1"), jl(`${y}1030`, "13600", 300_000, "T1"), jl(`${y}1015`, "13600", 9_480, "B1")];
-    expect(corpTaxPaid(y, ls, null).filter((x) => x.kind === "법인세 중간예납").map((x) => x.amount)).toEqual([10_000_000, 300_000]);
+    expect(corpTaxPaid(y, ls, [], null, `${y}1231`).filter((x) => x.kind === "법인세 중간예납").map((x) => x.amount)).toEqual([10_000_000, 300_000]);
   });
 });
 

@@ -114,3 +114,16 @@ function normalizeJournalOnce(rawRows: RawRow[]): JournalResult {
   }
   return { lines, duplicates, unreadable };
 }
+
+/** 장부일: 오늘까지의 분개장 마지막 날. 분개장이 없으면 null. */
+export function bookDate(lines: JournalLine[], today: string): string | null {
+  let d = "";
+  for (const l of lines) if (l.date <= today && l.date > d) d = l.date;
+  return d || null;
+}
+
+/** 지금 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다. 대표 보고·비용표·결산 세금이 같이 쓴다. */
+export function nowBookDate(lines: JournalLine[], trialAsOf: string | null | undefined, today: string): string | null {
+  const j = bookDate(lines, today), t = trialAsOf && trialAsOf <= today ? trialAsOf : null;
+  return j && t ? (t > j ? t : j) : j;
+}

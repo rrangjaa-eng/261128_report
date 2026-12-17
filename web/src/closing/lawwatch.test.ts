@@ -12,6 +12,7 @@ const art = (ref: ArticleRef, text: string, hash = text): ArticleResult =>
   ({ ok: true, status: 200, law: ref.law, jo: ref.jo, sub: ref.sub ?? 0, title: "", mst: "1", effective: "20260101", text, hash, fetchedAt: "" });
 /** 모든 조문에 "지금 값이 다 있는" 글을 돌려주는 가짜. */
 const TEXTS: Record<string, string> = {
+  "법인세법 제63조": "중간예납세액이 50만원 미만인 내국법인은 중간예납세액을 납부할 의무가 없다",
   "법인세법 제55조": "2억원 이하 100분의 10, 2억원 초과 200억원 이하 100분의 20, 200억원 초과 3천억원 이하 100분의 22, 3천억원 초과 100분의 25",
   "조세특례제한법 제132조": "100분의 7, 100억원 이하 100분의 10, 100억원 초과 1천억원 이하 100분의 12, 1천억원 초과 100분의 17",
   "법인세법 시행령 제61조": "100분의 1",

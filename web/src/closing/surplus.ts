@@ -1,6 +1,6 @@
 // 이익잉여금처분계산서(어림). "올해 남긴 이익을 주총에서 어떻게 나눌지"를 양식 순서로 보여 준다.
 // 전기이월을 모르면 '모름'으로 두고 합계도 내지 않는다(지어내지 않음). 모든 숫자는 세무사 확인 필요 어림값.
-import { reserveFor, reserveNeed, reserveRoom } from "./reserve";
+import { reserveFor, reserveNeed, reserveRate, reserveRoom } from "./reserve";
 import type { Statements } from "./statements";
 import { isCode } from "../calc/accounts";
 import { pctT, wonT } from "../calc/money";
@@ -41,7 +41,7 @@ export function surplusPlan(i: SurplusInput) {
     { label: "  3. 당기순이익", amount: i.netIncome, plain: "올해 번 이익(세금 제외한 뒤, 예상)" },
     { label: "Ⅱ. 임의적립금 이입액", amount: transfer, plain: "예전에 적립한 금액을 다시 꺼내 사용하는 금액(없으면 0)" },
     { label: "Ⅲ. 이익잉여금 처분액", amount: appropriated, plain: "이번에 배당하거나 적립하기로 정하는 금액" },
-    { label: "  1. 이익준비금", amount: reserve, plain: room <= 0 ? "자본금의 절반까지 이미 쌓여 더 쌓지 않아도 됨" : "법에 따라 현금배당의 10% 이상을 회사 안에 남겨 둠" },
+    { label: "  1. 이익준비금", amount: reserve, plain: room <= 0 ? "자본금의 절반까지 이미 쌓여 더 쌓지 않아도 됨" : `법에 따라 현금배당의 ${pctT(reserveRate(i.year))} 이상을 회사 안에 남겨 둠` },
     { label: "  2. 배당금", amount: i.cashDividend + stock, plain: "주주에게 지급하는 금액" },
     { label: "    가. 현금배당", amount: i.cashDividend, plain: `현금으로 지급하는 배당(${pctT(dividendLineRate(i.year))} 떼고 지급)` },
     { label: "    나. 주식배당", amount: stock, plain: "새 주식으로 주는 배당" },
@@ -59,18 +59,10 @@ export function surplusPlan(i: SurplusInput) {
     }
   }
   if (i.cashDividend > 0 && reserve < reserveNeed(i.cashDividend, i.year)) {
-    warnings.push("이익준비금이 자본금의 절반에 거의 차서 현금배당의 10%보다 적게 쌓았습니다.");
+    warnings.push(`이익준비금이 자본금의 절반에 거의 차서 현금배당의 ${pctT(reserveRate(i.year))}보다 적게 쌓았습니다.`);
   }
 
-  const y = i.year, n = y + 1;
-  const steps = [
-    `${y}년 12월 31일: 장부 마감 — 올해 거래를 모두 넣고 결산합니다.`,
-    `${n}년 1월~2월: 세무사와 재무제표와 이 처분계산서(안)를 만듭니다.`,
-    `${n}년 3월 31일까지: 정기 주주총회에서 재무제표 승인과 배당·적립을 결의합니다. 그날 장부에 처분 전표를 반영합니다.`,
-    `${n}년 3월 31일까지: 법인세 신고·납부(지방소득세는 4월 30일까지).`,
-  ];
-  if (i.cashDividend > 0) steps.push(`주총 뒤 1달 안: 배당금 지급 — ${pctT(dividendLineRate(i.year))}를 떼고 주고, 익월 10일까지 원천세를 신고·납부합니다.`);
-  return { rows, warnings, steps };
+  return { rows, warnings };
 }
 
 /** 장부 잔액에서 전기이월·자본금·이익준비금을 읽는다. 이익잉여금 계정이 없으면 전기이월은 null(모름). */

@@ -3,6 +3,8 @@
 import type { JournalLine, RawRow } from "../calc/journal";
 import { ACCOUNT_CODES, inGroup, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import { normDate } from "../calc/journal";
+import { plValue } from "../calc/profit";
+import { withoutClosingTransfer } from "../calc/statement";
 import { cnt, parseAmount, wonT } from "../calc/money";
 
 /** 장부로 계산할 수 있는 자산(정액법, 법인세법 시행규칙 별표5 기준내용연수 5년): 차량운반구·공구와기구·비품. */
@@ -120,6 +122,11 @@ export function olderAssets(prevLines: JournalLine[] | null, counted: AssetRow[]
   return out;
 }
 
+/** 장부 감가상각비 = 감가상각비 계정 줄의 손익 값(차변 − 대변, 고친 전표는 뺀 순액). 연말 손익 대체 전표는 뺀다(작년 분개장에 있음). 결산 법인세(corptax depreciationInput)도 이것을 쓴다. */
+export function bookedDepreciation(lines: JournalLine[]): number {
+  return withoutClosingTransfer(lines).filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + plValue(l), 0);
+}
+
 export interface DepSources {
   year: number;
   /** 사용자가 넣은 한 해 감가상각비(차량 몫 따로). */
@@ -134,7 +141,7 @@ export function chooseDepreciation(s: DepSources): DepChoice {
   const carOf = (xs: AssetRow[]) => (xs.some((a) => a.account === null) ? null : sum(xs.filter((a) => isCode(a.account!, "vehicle"))));
   const all = [...(s.prevLines ?? []), ...s.lines];
   const calc = journalAssets(all, s.year);
-  const prevBooked = s.prevLines ? s.prevLines.filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + l.debit, 0) : null;
+  const prevBooked = s.prevLines ? bookedDepreciation(s.prevLines) : null;
   const checks = [...calc.checks];
   if (prevBooked !== null && calc.assets.length) {
     const p = sum(calc.assets, (a) => a.prevAnnual ?? 0);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parsePlan, startingCash, forecastWeeks, loanMaturities, taxPayments, forecastMonths } from "./cashflow";
+import { parsePlan, startingCash, forecastWeeks, loanMaturities, taxPayments, forecastMonths, vatBookLines, vatQuarterRaw } from "./cashflow";
 import { line } from "./testdata";
 
 // 모든 금액은 손으로 만든 것. 정답은 아래 주석의 손계산.
@@ -387,3 +387,26 @@ describe("차입금 만기 ↔ 자금계획 상환은 거래처코드로(앞 0 �
   });
 });
 
+
+// 중복 계산 묶음 4(M8): 분기 부가세 셈(앞 예정 분기 환급 빼기)과 셈에 쓰는 장부 줄은 자금 전망·결산 「지난 분기 부가세」가 이 둘을 같이 쓴다.
+describe("분기 부가세 한 곳(vatBookLines·vatQuarterRaw)", () => {
+  const ls = [
+    line("20260115", "1", "13500", 400, 0),      // 1분기 환급 −400
+    line("20260415", "2", "25500", 0, 1_000),    // 2분기 +1,000
+    line("20260715", "3", "25500", 0, 500),      // 3분기 +500 (앞 분기 환급과 무관)
+  ];
+  it("확정 분기(2·4분기)는 앞 예정 분기 환급만큼 뺀다", () => {
+    expect(vatQuarterRaw(ls, "20260401", "20260630")).toEqual({ raw: 600, carry: -400 });
+  });
+  it("예정 분기(1·3분기)는 앞 분기를 보지 않는다", () => {
+    expect(vatQuarterRaw(ls, "20260701", "20260930")).toEqual({ raw: 500, carry: 0 });
+  });
+  it("앞 분기가 낼 세금(양수)이면 빼지 않는다", () => {
+    expect(vatQuarterRaw([line("20260115", "1", "25500", 0, 300), ls[1]], "20260401", "20260630")).toEqual({ raw: 1_000, carry: 0 });
+  });
+  it("작년 분개장은 올해 1/1 앞 줄만 더한다", () => {
+    const prev = [line("20251215", "9", "25500", 0, 70), line("20260105", "8", "25500", 0, 5)];
+    expect(vatBookLines(ls, prev, "20260410").map((l) => l.voucher)).toEqual(["9", "1", "2", "3"]);
+    expect(vatBookLines(ls, [], "20260410")).toBe(ls);
+  });
+});

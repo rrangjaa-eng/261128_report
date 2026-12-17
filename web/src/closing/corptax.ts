@@ -7,7 +7,7 @@ import type { Statements } from "./statements";
 import { groupOf } from "./classify";
 import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
 import { corpLocalRate, corpTax, localTax, progressive, rule } from "./rules";
-import { monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
+import { bookedDepreciation, monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
 import { cnt, eok, eokExact, pctT, wonT } from "../calc/money";
 
@@ -179,7 +179,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   //    넘게 상각한 몫(상각부인액)은 다음 해로 넘어가 한도가 남는 해에 비용으로 돌아온다(시인부족액 추인).
   if (a.dep?.assets.length) out.push(depAdjustment(st, a.dep.assets, scope));
   // 7) 대손충당금: 쌓인 잔액(이미 쌓은 것 + 결산 때 쌓을 것)이 한도(받을 돈 × 한도율)를 넘으면 넘는 몫은 비용이 아니다(법인세법 34조). 연말 추정에만.
-  if (scope.yearEnd && a.badDebt) out.push(badDebtAdjustment(a.badDebt));
+  if (scope.yearEnd && a.badDebt) out.push(badDebtAdjustment(a.badDebt, st.year));
   return out;
 }
 
@@ -207,7 +207,7 @@ function depAdjustment(st: Statements, assets: DepAsset[], scope: Scope): Adjust
   };
 }
 
-function badDebtAdjustment(d: { set: number; allowance: number; limit: number }): Adjustment {
+function badDebtAdjustment(d: { set: number; allowance: number; limit: number }, year: number): Adjustment {
   const book = Math.round(d.allowance + d.set), limit = Math.round(d.limit), over = Math.max(0, book - limit);
   return {
     id: "baddebt", name: "대손충당금 한도", plain: "받을 돈 중 떼일 것에 대비해 쌓는 충당금은 받을 돈의 일정 비율까지만 비용입니다.",
@@ -215,7 +215,7 @@ function badDebtAdjustment(d: { set: number; allowance: number; limit: number })
     why: over ? `쌓인 충당금 ${wonT(book)}이 한도 ${wonT(limit)}보다 ${wonT(over)} 많습니다. 작년에 이미 한도를 넘어 신고했는지에 따라 달라 합계에 넣지 않았습니다(세무사 확인).`
       : `쌓인 충당금 ${wonT(book)}(이미 쌓은 ${wonT(d.allowance)} + 결산 때 쌓을 ${wonT(d.set)})이 한도 ${wonT(limit)} 안입니다.`,
     ref: { law: "법인세법", jo: 34 }, lines: [],
-    side: [{ key: "baddebt", name: "대손충당금", plain: "받을 돈의 1%(또는 실제로 떼인 비율)까지 비용", book, tax: limit, diff: over ? null : 0, nature: "다음 해로 넘어감",
+    side: [{ key: "baddebt", name: "대손충당금", plain: `받을 돈의 ${pctT(rule<number>("대손충당금률", year).value)}(또는 실제로 떼인 비율)까지 비용`, book, tax: limit, diff: over ? null : 0, nature: "다음 해로 넘어감",
       carry: { open: 0, openFrom: NO_PRIOR, add: 0, use: 0, close: 0 } }],
   };
 }
@@ -357,7 +357,7 @@ export interface DepInput { booked: number; annual: number | null; source: DepSo
   /** 한 해 감가상각 속도(한 해 금액을 모르거나 작년 장부일 때): 1월은 최근 1년 장부 합. 없으면 올해 장부 × 12 ÷ 지난 달. */
   pace?: number }
 export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<DepChoice, "annual" | "source" | "why">): DepInput {
-  const booked = yearLines(st, lines).filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + plValue(l), 0);
+  const booked = bookedDepreciation(yearLines(st, lines));
   return { booked, annual: c.annual, source: c.source, why: c.why };
 }
 
@@ -439,7 +439,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     steps: [
       ...plRows(st, rm),
       { label: "± 감가상각비(결산 때 반영할 것)", amount: depAdj, note: depNote },
-      { label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? "결산 때 쌓기로 고름: 매출채권 × 1% − 이미 쌓은 것" : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
+      { label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? `결산 때 쌓기로 고름: 매출채권 × ${pctT(rule<number>("대손충당금률", st.year).value)} − 이미 쌓은 것` : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
       { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? ` + 남은 ${cnt(rm.months)}달 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
@@ -447,8 +447,8 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },
       { label: "= 과세표준", amount: base, note: "" },
       { label: `산출세액(${rateLabel(brackets, base)})`, amount: computed, note: `${st.year}년 세율 구간` },
-      { label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${wonT(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${wonT(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${wonT(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${wonT(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
-      { label: "+ 농어촌특별세", amount: nong, note: nong ? "쓴 고용·투자 공제 등의 20%" : "붙는 공제를 사용하지 않음" },
+      { label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${wonT(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? `중소기업 ${pctT(rule<number>("최저한세율", st.year).value)}` : "일반 기업"}) ${wonT(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${wonT(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${wonT(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
+      { label: "+ 농어촌특별세", amount: nong, note: nong ? `쓴 고용·투자 공제 등의 ${pctT(rule<number>("농어촌특별세율", st.year).value)}` : "붙는 공제를 사용하지 않음" },
       { label: "+ 지방소득세", amount: local, note: `감면·공제 전 산출세액의 ${pctT(corpLocalRate(st.year))}(지방소득세에는 법인세 감면·공제가 적용되지 않음)` },
       { label: "− 기납부 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 추가 납부세액", amount: payable, note: payable < 0 ? "환급세액" : "" },

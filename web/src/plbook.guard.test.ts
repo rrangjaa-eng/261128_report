@@ -42,7 +42,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "closing/selfcheck.ts": { n: 1, why: "스스로 점검: 위하고 시산표 줄을 구분별로(분개장 아님)" },
   "closing/cashstmt.ts": { n: 6, why: "현금흐름표: 현금 잔액과 상대 계정(손익 계정 포함, 전표별 현금 짝)" },
   "closing/statements.ts": { n: 2, why: "모든 계정 잔액(대차 점검이 손익 계정 잔액으로 이익을 따로 셈 — 일부러 독립), 법인세 결산분개 전 선납세금" },
-  "closing/prioryear.ts": { n: 3, why: "작년 말 잔액" },
+  "closing/prioryear.ts": { n: 2, why: "작년 말 잔액" },
   "closing/surplusbook.ts": { n: 1, why: "잉여금(자본) 증감" },
   "closing/taxes.ts": { n: 3, why: "원천세·미지급 세금 잔액, 낸 세금" },
   "closing/fixedassets.ts": { n: 2, why: "자산 취득 금액, 감가상각누계액(자산 차감) 잔액" },
