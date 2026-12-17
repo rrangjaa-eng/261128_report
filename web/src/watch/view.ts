@@ -34,7 +34,8 @@ const tableHtml = (cls: string, d: { cols: WatchCol[]; rows: WatchDetail["rows"]
   `<div class="ft-stack"><table class="${cls}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
     `<tr data-ft-row${pickable ? ` class="w-pick pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"` : ""}>${l.cells.map((v, i) => {
       const c = d.cols[i]!;
-      return c.unit === null ? `<td class="c-name">${cellText(v, c)}${i === 0 ? tag(l.flag) : ""}</td>` : `<td class="n" data-l="${esc(c.label)}">${cellText(v, c)}</td>`;
+      // 글 칸: 첫 칸은 줄 이름(칸 이름 없이), 둘째부터는 휴대폰에서도 무슨 칸인지 보이게 칸 이름(data-l).
+      return c.unit === null ? `<td class="c-name"${i === 0 ? "" : ` data-l="${esc(c.label)}"`}>${cellText(v, c)}${i === 0 ? tag(l.flag) : ""}</td>` : `<td class="n" data-l="${esc(c.label)}">${cellText(v, c)}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 
 /** 오른쪽 자세히: 고른 항목 표(줄을 누르면 그 줄의 원인 표), 원인 표(거래처·팀·프로젝트), 계산 방법 한 줄(화면 전용). */

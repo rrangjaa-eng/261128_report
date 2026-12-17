@@ -9,7 +9,7 @@
 .own-loans-t thead th { background: var(--head, #f1f1f1); font-weight: 600; font-size: 13px; }
 .own-loans-t th, .own-loans-t td { border: 0; border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: middle; }
 .own-loans-t .n { text-align: right; font-variant-numeric: tabular-nums; }
-.own-loans-t input, .own-loans-t select { font: inherit; min-height: 36px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; }
+.own-loans-t input, .own-loans-t select { font: inherit; min-height: 36px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; max-width: 100%; box-sizing: border-box; }
 .own-loans .sub { display: block; color: var(--muted); font-size: 12.5px; }
 .own-set input { font: inherit; min-height: 36px; width: 170px; padding: 4px 8px; border: 1px solid #7c8a86; border-radius: 4px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
 /* 팀 목표 넣기: 팀마다 한 줄(이름 · 금액 · 원), 저장은 맨 아래 */
