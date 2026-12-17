@@ -1,7 +1,7 @@
 // 모은 자료로 점검 4가지를 돌리고, 화면에 보일 것(어긋난 계정·부호 반대 비율·중복·못 읽은 줄)을 모은다. 브라우저 안 계산.
 import { normalizeJournal } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, groupOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck } from "./accounts";
+import { kindOf, groupOf, accountNameChecks, openingKindChecks, type Kind, type NameCheck, parentCode } from "./accounts";
 import { linkStats, type LinkStat } from "./keys";
 import { trialBalanceMatch, voucherBalanced, countMatch, freshness, type CheckResult } from "./checks";
 import type { CheckInputs } from "./fromCaptures";
@@ -59,7 +59,7 @@ function integrityOnce(inp: CheckInputs, today: string): IntegrityReport {
   // 대사는 앞 세 자리 묶음(상위 코드)으로 하므로 초기이월도 묶어서 본다.
   const openBal = new Map<string, number>();
   for (const [code, b] of accountBalances(o?.entries ?? [], [])) {
-    const k = `${groupOf(code) ?? code}00`;
+    const k = parentCode(code);
     openBal.set(k, (openBal.get(k) ?? 0) + b.opening);
   }
   const mismatches: MismatchRow[] = (trialCheck.rows ?? []).map((r) => {

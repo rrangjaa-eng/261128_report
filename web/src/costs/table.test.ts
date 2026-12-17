@@ -139,6 +139,8 @@ describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 �
     tr("20250115", "81100", "복리후생비(판)", 150, "1"),
     tr("20250120", "45500", "외주용역비(도)", 1500, "3", 0, "[0003]기획2팀", "[W1][P0] 옛 행사"),
     tr("20250120", "41200", "용역매출", 0, "9", 5000),
+    // 2·3월은 손익 아닌 줄만(작년 장부가 1~3월을 다 덮어야 「작년 같은 기간」을 셈, calc/prev.ts coversMonths)
+    tr("20250210", "10300", "보통예금", 1, "9"), tr("20250310", "10300", "보통예금", 1, "9"),
   ]).lines;
 
   it("계정마다 올해·작년·늘어난 금액·비율·매출 대비, 늘어난 금액 큰 순", () => {
@@ -159,6 +161,18 @@ describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 �
     const s = costSavings(now, null, { year: "2026", from: 1, to: 3 });
     expect([s.prev, s.salesPrev]).toEqual([null, null]);
     expect(s.rows.map((r) => [r.code, r.prev, r.diff, r.flag])).toEqual([["45500", null, null, null], ["83100", null, null, null], ["81100", null, null, null]]);
+  });
+  it("작년 장부가 그 달들을 다 덮지 않으면 작년 칸은 모름(12월만 있는 작년 장부로 1~3월을 0원이라 하지 않음)", () => {
+    const decOnly = normalizeJournal([tr("20251210", "83100", "지급수수료(판)", 200, "1")]).lines;
+    expect(costSavings(now, decOnly, { year: "2026", from: 1, to: 3 }).prev).toBeNull();
+  });
+  it("원인 표 거래처는 코드 앞 0을 뗀 열쇠로, 코드 없으면 「거래처 코드 없음」; 프로젝트는 인트라넷 코드 없으면 위하고 코드로", () => {
+    const a = normalizeJournal([tr("20260110", "83100", "지급수수료(판)", 10, "00012"), tr("20260111", "83100", "지급수수료(판)", 5, "12"),
+      tr("20260112", "83100", "지급수수료(판)", 3, ""),
+      tr("20260113", "45500", "외주용역비(도)", 7, "3", 0, "[0003]기획2팀", "[25998]옛 행사")]).lines;
+    const o = { year: "2026", from: 1, to: 1, code: "83100" };
+    expect(costWhy(a, null, o, "trade").map((r) => [r.key, r.name, r.now])).toEqual([["12", "거래처00012", 15], ["", "거래처 코드 없음", 3]]);
+    expect(costWhy(a, null, { ...o, code: "45500" }, "project").map((r) => [r.key, r.now])).toEqual([["위하고 25998", 7]]);
   });
   it("왜 늘었나: 고른 계정을 거래처·팀·프로젝트별로(코드로 묶음), 늘어난 금액 큰 순", () => {
     const o = { year: "2026", from: 1, to: 3, code: "83100" };
@@ -182,7 +196,7 @@ describe("비용을 셀 장부 줄 한 곳(costLines): 비용표 메뉴·경영 
     }) as unknown as Captures;
     const c = costLines(cap(true), null);
     expect(c.lines.length).toBe(2);
-    expect(costSavings(c.lines, c.prevLines, { year: "2026", from: 1, to: 12 }).prev).toBe(70);
+    expect(costSavings(c.lines, c.prevLines, { year: "2026", from: 1, to: 1 }).prev).toBe(70);
     expect(costLines(cap(false), null).prevLines).toBeNull();
   });
 });

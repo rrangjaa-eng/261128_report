@@ -6,7 +6,7 @@ import { normalizeJournal, normDate, type RawRow, type JournalLine } from "../ca
 import { interimLines } from "./schedule";
 import { dueOn } from "../calc/bizday";
 import { readPair } from "../calc/money";
-import { groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
+import { groupOf, isCode, kindOf, naturalAmount, parentCode } from "../calc/accounts";
 
 /** 작년 결산을 더하는 마지막 달은 보는 해 한 곳(calc/viewyear.ts)에서 정한다. */
 export { PRIOR_UNTIL_MONTH } from "../calc/viewyear";
@@ -20,7 +20,7 @@ const rowsOf = (c: Captures, s: string) => Object.values(c[s]?.parts ?? {}).flat
  * asOf(시산표 기준일)가 있으면 그 날까지 전표만 뺀다(분개장에 뒤 날짜 전표가 미리 들어 있을 수 있음, 실제 자료 2026-12-04).
  */
 export function priorOpeningRows(prevTrial: RawRow[], prevJournal: RawRow[], asOf?: string | null): RawRow[] {
-  const key = (code: string) => `${groupOf(code) ?? code.slice(0, 3)}00`;
+  const key = parentCode;
   const bs = (code: string) => { const k = kindOf(code); return k === "자산" || k === "부채" || k === "자본"; };
   const bal = new Map<string, { name: string; v: number }>();
   for (const t of prevTrial) {

@@ -26,6 +26,8 @@ export function groupOf(code: string): string | null {
   if (g === undefined) { g = /^\d{5}$/.test(code) ? code.slice(0, 3) : null; groupMemo.set(code, g); }
   return g;
 }
+/** 계정 묶음 코드(시산표 위 계정): 앞 세 자리 + 00. 다섯 자리가 아니면 코드 + 00. 비용표·시산표 대조·초기이월 점검이 모두 이것으로 묶는다. */
+export const parentCode = (code: string): string => `${groupOf(code) ?? code}00`;
 
 /** 5자리 계정코드 → 종류. 모르면 null. */
 export function kindOf(code: string): Kind | null {

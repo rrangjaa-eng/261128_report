@@ -203,7 +203,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 지난 기간을 날짜로 잘라 보는 계산(지난달 들고 남·계획 대비 실제·지급 요청 출금 찾기·전표 보기)은 작년 분개장 줄도 함께 본다:
   // 1월의 「지난달」은 작년 12월이고, 12월에 낸 요청·12월 계획은 작년 장부에 있다(연도 넘어갈 때 점검 4번). 잔액·올해 손익에는 쓰지 않는다.
   for (const l of prev.lines ?? []) byId.set(lineId(l), l);   // 근거 줄 표에 작년 줄도(지난달 들고 남·작년 프로젝트 근거)
-  const prevSpan = prev.lines?.length ? withoutClosingTransfer(prev.lines.filter((l) => l.date < yearStart)) : [];
+  const prevSpan = prev.book?.filter((l) => l.date < yearStart) ?? [];
   const span = prevSpan.length ? [...prevSpan, ...lines] : lines;
   const bookSpan = prevSpan.length ? [...prevSpan, ...bookLines] : bookLines;   // 지난 날 잔액을 시산표에서 거꾸로 낼 때(1월의 12월 날들)
   const openingRaw = inp.openingAllRows ?? [];
