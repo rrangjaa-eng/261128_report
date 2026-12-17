@@ -2,6 +2,7 @@
 // 일지(활동 1건) → 사안(여러 일지를 잇는 일) → 기간별 업무 보고(초안 → 고치기 → 확정).
 // 숫자를 섞지 않는다: 기록 수 / 처리량(항목·단위별) / 성과 사례(결과가 확인된 고유 건) / 후속 관리(진행 중·결정 대기).
 // 저장은 서버(/api/worklog → 본인 버킷 worklog/). 이 파일은 모양과 검사만.
+import { goodWorklog } from "../../../server/worklog.mjs";
 
 // 분개장 근거로 묶은 5개 분야 + 기타(직접 고르는 다른 업무). 사용자 2026-11-30, 제안 문서 https://claude.ai/artifact/Sqjtg38CtPW1cvC6yQHsio
 /** 업무 분야 8개(사용자 승인 2026-12-01 사이트 디자인 시안). 예전 이름은 area.ts migrateAreas가 옮긴다. */
@@ -261,11 +262,12 @@ export const isDate = (s: unknown): s is string => typeof s === "string" && DATE
 
 /** 서버에서 받은 것이 일지 모양인지(모르는 모양이면 쓰지 않는다). */
 export function readWorklog(v: unknown): Worklog | null {
-  if (!isObj(v) || v.version !== 1 || !Array.isArray(v.entries) || !Array.isArray(v.cases) || !Array.isArray(v.reports)) return null;
+  // 겉모양(판·칸 종류)은 서버 저장 검사와 한 함수(server/worklog.mjs goodWorklog, 중복 계산 묶음 11). 줄 안 칸은 화면에서만 본다.
+  if (!goodWorklog(v) || !isObj(v) || !Array.isArray(v.entries) || !Array.isArray(v.cases) || !Array.isArray(v.reports)) return null;
   const ok = v.entries.every((e) => isObj(e) && typeof e.id === "string" && isDate(e.date) && typeof e.text === "string" && Array.isArray(e.qty))
     && v.cases.every((c) => isObj(c) && typeof c.id === "string" && typeof c.title === "string")
     && v.reports.every((r) => isObj(r) && typeof r.id === "string" && isDate(r.start) && isDate(r.end) && Array.isArray(r.items));
-  if (!ok || (v.todos !== undefined && !Array.isArray(v.todos))) return null;
+  if (!ok) return null;
   return { ...(v as unknown as Worklog), todos: (v.todos as Todo[] | undefined) ?? [] };
 }
 

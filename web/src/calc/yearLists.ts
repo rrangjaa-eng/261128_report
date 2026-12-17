@@ -11,7 +11,7 @@ import { seoulDayOf } from "./util";
 import type { Captures } from "../localstore";
 import { dataParts } from "../profile";
 import type { RawRow } from "./journal";
-import { dedupeAcrossParts, paymentKey, projectKey } from "./parts";
+import { dedupeAcrossParts, paymentKey, projectKey, sameYearList } from "./parts";
 import { dropTotalRows } from "./listgaps";
 
 /** 기본(그때의 올해) → 내년 → 작년. 같은 것이 남으면 이 차례로 보인다. */
@@ -74,8 +74,8 @@ export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
   const order = (r: RawRow) => sources.indexOf(sourceOf.get(r) as never);
   const merged = all.map((r, i) => ({ r, i })).sort((a, b) => order(a.r) - order(b.r) || a.i - b.i).map((x) => x.r);
   const rows = kind === "payment" ? (merged as RawRow[]).map((r) => (r.목록연도 !== baseYear && baseYear && /^\d+$/.test(String(r.번호 ?? "").trim()) ? { ...r, 번호: `${r.목록연도}-${String(r.번호).trim()}` } : r)) : merged;
-  const baseKeys = new Set(bySource.find((b) => b.source === sources[0])?.rows.map((r) => keyOf(r)) ?? []);
+  const baseRows = bySource.find((b) => b.source === sources[0])?.rows ?? [];
   const next = bySource.find((b) => b.source === sources[1])?.rows.filter((r) => String(r.목록연도) > baseYear) ?? [];
-  const nextSame = next.length && next.every((r) => baseKeys.has(keyOf(r))) ? next.length : undefined;
+  const nextSame = sameYearList(next, baseRows, kind) ? next.length : undefined;
   return { rows, bySource, baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
 }

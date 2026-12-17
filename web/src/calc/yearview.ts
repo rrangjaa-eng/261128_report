@@ -52,21 +52,33 @@ function gisuYears(c: Captures): Map<string, string> {
   const m = new Map<string, string>();
   for (const s of Object.keys(c)) for (const [key] of Object.entries(c[s]?.parts ?? {})) {
     const g = param(key, "gisu"), y = keyYear(key);
-    if (g && y && !m.has(g)) m.set(g, y);
+    if (g && /^\d+$/.test(g) && y && !m.has(String(+g))) m.set(String(+g), y);
   }
   return m;
 }
+// 조각의 해·기수 읽기 세 가지는 확장(extension/src/auto-lib.js 작년 자리로 옮기기·0줄 분개장)도 이것을 쓴다(중복 계산 묶음 11).
+type PartLike = { rows?: unknown[]; info?: Record<string, unknown> };
 /** 분개장 조각의 해: 열쇠의 시작일, 없으면 줄 날짜에 가장 많은 해. */
-function journalYear(e: Entry): string | null {
-  const y = keyYear(e.key);
+export function journalPartYear(key: string, part?: PartLike): string | null {
+  const y = keyYear(key);
   if (y) return y;
   const n = new Map<string, number>();
-  for (const r of e.part.rows) { const d = normDate((r as RawRow).da_date); if (d) n.set(d.slice(0, 4), (n.get(d.slice(0, 4)) ?? 0) + 1); }
+  for (const r of part?.rows ?? []) { const d = normDate((r as RawRow).da_date); if (d) n.set(d.slice(0, 4), (n.get(d.slice(0, 4)) ?? 0) + 1); }
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
-const trialAsOf = (e: Entry) => normDate(e.part.info?.기준일) ?? normDate(param(e.key, "search_date"));
+const trialAsOfKey = (key: string, part?: PartLike) => normDate(part?.info?.기준일) ?? normDate(param(key, "search_date"));
+const trialAsOf = (e: Entry) => trialAsOfKey(e.key, e.part);
+/** 시산표 조각의 해: 기준일, 없으면 열쇠의 search_date. */
+export const trialPartYear = (key: string, part?: PartLike): string | null => trialAsOfKey(key, part)?.slice(0, 4) ?? null;
+/** 초기이월 조각의 기수: 열쇠의 gisu, 없으면 줄의 gisu(모두 같을 때만). */
+export function openingPartGisu(key: string, part?: PartLike): string | null {
+  const g = param(key, "gisu");
+  if (g && /^\d+$/.test(g)) return String(+g);
+  const gs = [...new Set((part?.rows ?? []).map((r) => str((r as RawRow).gisu)).filter((x) => /^\d+$/.test(x) && +x > 0).map((x) => String(+x)))];
+  return gs.length === 1 ? gs[0]! : null;
+}
 const openingYear = (e: Entry, gy: Map<string, string>) => {
-  const g = param(e.key, "gisu") ?? str((e.part.rows[0] as RawRow | undefined)?.gisu);
+  const g = openingPartGisu(e.key, e.part);
   return (g && gy.get(g)) ?? null;
 };
 const isReal = (e: Entry | null) => !!e && e.part.rows.some((r) => (parseAmount((r as RawRow).mn_amt) ?? 0) !== 0);
@@ -86,7 +98,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   // 분개장: 두 이름의 조각을 해별로 모아 해마다 가장 늦게 받은 조각 하나.
   const jByYear = new Map<string, Entry>();
   for (const e of [...entriesOf(c, J), ...entriesOf(c, JP)]) {
-    const y = journalYear(e);
+    const y = journalPartYear(e.key, e.part);
     if (!y) continue;
     const o = jByYear.get(y);
     if (!o || e.part.at > o.part.at) jByYear.set(y, e);

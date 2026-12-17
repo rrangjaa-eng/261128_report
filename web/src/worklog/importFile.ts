@@ -3,9 +3,10 @@
 // 파일 안에서 같은 id가 또 나오면 처음 것만. 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(30MB)를 넘으면 넣지 않는다.
 import { entryProblems, nextsOf, readWorklog, type Case, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
+import { WORKLOG_MAX } from "../../../server/worklog.mjs";
 
-/** 서버 server/worklog.mjs WORKLOG_MAX 와 같은 값. */
-export const IMPORT_MAX = 30 * 1024 * 1024;
+/** 서버 저장 한도(server/worklog.mjs WORKLOG_MAX 한 값). */
+export const IMPORT_MAX = WORKLOG_MAX;
 export const IMPORT_MAX_MB = IMPORT_MAX / 1048576;
 
 export type ImportResult =
