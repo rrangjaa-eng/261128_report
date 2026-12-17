@@ -7,9 +7,13 @@ import { costFixedVar, costPair, ymd, costSavings, costTrend, costWhy, type Peri
 import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
 import { teamCosts, teamProfit } from "./teamprofit";
+import { salesConcentration } from "./sales";
+import { tradeKey } from "./keys";
+import type { Scorecard } from "./scorecard";
+import { concLevel } from "../closing/creditrating";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
-export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달";
+export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건";
 export type WatchFlag = "주의" | null;
 /** 왼쪽 목록 한 줄: 항목 · 지금 · 작년(모르면 null) · 주의. */
 export interface WatchRow { key: string; group: string; label: string; now: number | null; prev: number | null; unit: WatchUnit; flag: WatchFlag }
@@ -32,6 +36,8 @@ export interface WatchInput {
   remain: Remaining | null;
   /** 손익분기(calc/breakeven.ts, 본인 확인표·대표 월간이 함께 쓰는 값 — report 모델의 breakeven). 못 냈으면 null. */
   breakeven: Breakeven | null;
+  /** 거래처별 회수 성적표(calc/scorecard.ts — report 모델의 scorecard, 본인 확인표와 같은 값). 못 냈으면 null. */
+  scorecard: Scorecard | null;
 }
 export interface Watch {
   rows: WatchRow[];
@@ -60,7 +66,14 @@ export function buildWatch(i: WatchInput): Watch {
   const named = (t: { key: string }) => t.key !== "";
   const monthly = active.filter((t) => named(t) && t.used === nMonths);
   const fv = costFixedVar(pair, save.salesNow), fixed = fv[0]!, be = i.breakeven;
+  // 매출 거래처 쏠림: salesConcentration 한 값(신용평가 집중도와 같음). 작년은 비용표가 작년 장부로 그 달들을 다 덮을 때만.
+  const conc = salesConcentration(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31"));
+  const concPrev = pair.prev && i.prevLines ? salesConcentration(i.prevLines, ymd(py, i.from, "01"), ymd(py, i.to, "31")) : null;
+  const sc = i.scorecard;
   const rows: WatchRow[] = [
+    { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
+      flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
+    { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: sc?.total.avgDays ?? null, prev: null, unit: "일", flag: sc?.rows.some((r) => r.slowing) ? "주의" : null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -69,7 +82,22 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "cost-fixed", group: "비용", label: "고정비(판관비)·변동비(원가)", now: fixed.now, prev: fixed.prev, unit: "원", flag: null },
     { key: "cost-breakeven", group: "비용", label: "한 달 고정비·손익분기 매출", now: be?.amount ?? null, prev: null, unit: "원", flag: null },
   ];
+  const prevBy = new Map((concPrev?.rows ?? []).map((r) => [tradeKey(r.tradeCode), r.amount]));   // 코드 앞 0 무시(keys.ts)
+  const cum = (conc?.rows ?? []).map((_, k, a) => a.slice(0, k + 1).reduce((n, r) => n + r.amount, 0) / conc!.sum);
   const details: Record<string, (pick?: string) => WatchDetail> = {
+    "sales-conc": () => ({
+      cols: [col("거래처", null), col("올해 매출", "원"), col("몫", "%"), col("누적 몫", "%"), col("작년 같은 기간", "원")],
+      rows: (conc?.rows ?? []).map((r, k) => ({ key: r.tradeCode, cells: [r.tradeName, r.amount, r.amount / conc!.sum, cum[k]!, concPrev ? prevBy.get(tradeKey(r.tradeCode)) ?? 0 : null], flag: null })),
+      how: `${i.year}년 ${span} 장부 매출(매출 계정 대변 − 차변)을 거래처 코드로 묶음(코드 없는 매출·0 이하는 뺌). 몫 = 그 거래처 매출 ÷ 합계. `
+        + `「주의」 = 상위 1곳 몫 30% 이상(신용평가 집중도 기준: 20% 미만 좋음 · 30% 미만 보통 · 50% 미만 주의 · 그 위 나쁨). `
+        + (concPrev ? "작년은 작년 분개장 같은 달(같은 거래처 코드)." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+    }),
+    "sales-days": () => ({
+      cols: [col("거래처", null), col("올해 매출", "원"), col("다 받은 건", "건"), col("평균 회수일", "일"), col("가장 오래 걸린 날", "일"), col("60일 넘김 비율", "%"),
+        col("남은 매출채권", "원"), col("가장 오래된 경과일", "일"), col("최근 3건 평균", "일"), col("최근 느려짐", null)],
+      rows: (sc?.rows ?? []).map((r) => ({ key: r.tradeCode, cells: [r.tradeName, r.sales, r.settledCount, r.avgDays, r.maxDays, r.overRatio, r.openBalance, r.oldestAge, r.recentAvg, r.slowing ? "느려짐" : null], flag: r.slowing ? "주의" : null })),
+      how: sc ? sc.how : "회수 성적표(본인 확인표)가 없어 비움.",
+    }),
     "cost-save": (pick) => ({
       cols: [col("계정", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col("매출 대비(올해)", "%"), col("매출 대비(작년)", "%")],
       rows: save.rows.map((r) => ({ key: r.code, cells: [r.name, r.now, r.prev, r.diff, r.rate, r.shareNow, r.sharePrev], flag: r.flag })),

@@ -1130,8 +1130,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const tpB = ob && !past ? (ob === ytdEnd ? tpY : teamProfit(lines, yearStart, ob)) : null;
   model.outlook = outlookFor(o, past, +year, model, res.projects, tpB ? new Map(tpB.depts.map((d) => [d.code ? teamIdOf(d.code) : "nodept", d])) : null);
   // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
+  // 회수 성적표는 한 번 셈: 본인 확인표(그린 표)와 경영 살핌(model.scorecard)이 같은 값.
+  model.scorecard = scorecard(ar.trades, lines, yearStart, asOf);
   model.extra = {
-    scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),
+    scorecard: scorecardHtml(model.scorecard),
     backlog: renderBacklog(backlog({ ...model, projects: shownProjects(model.projects) })),
     breakeven: renderBreakeven(be),
     // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).

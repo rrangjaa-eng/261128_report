@@ -35,6 +35,16 @@ export function byTrade(lines: JournalLine[], from: string, to: string, side: "s
   return [...m.values()].filter((r) => Math.abs(r.amount) > EPS).sort((a, b) => b.amount - a.amount);
 }
 
+/** 매출 거래처 쏠림: 거래처 코드가 있고 기간 매출이 0보다 큰 곳(byTrade 매출, 큰 순). 몫은 비율(0.6 = 60%). 신용평가 집중도·경영 살핌이 이 한 값을 쓴다. */
+export interface Concentration { rows: TradeRow[]; n: number; sum: number; top1: number; top3: number; top5: number }
+export function salesConcentration(lines: JournalLine[], from: string, to: string): Concentration | null {
+  const rows = byTrade(lines, from, to, "sales").filter((r) => r.tradeCode && r.amount > 0);
+  const sum = rows.reduce((a, r) => a + r.amount, 0);
+  if (!(sum > EPS)) return null;
+  const top = (k: number) => rows.slice(0, k).reduce((a, r) => a + r.amount, 0) / sum;
+  return { rows, n: rows.length, sum, top1: top(1), top3: top(3), top5: top(5) };
+}
+
 export interface TeamSales {
   /** 팀 = 분개장 부서 코드(nm_dept 앞 [코드]). name 은 부서 이름(표시용). */
   teams: (Amount & { code: string; team: string })[];
