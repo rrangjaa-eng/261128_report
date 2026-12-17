@@ -27,8 +27,11 @@ export interface RemainProject {
   cost: number;
 }
 export interface Remaining {
-  /** 예상: 남은 달을 견적·요청·직전 달로 셈. 늘림: 인트라넷 자료가 없어 예전처럼 12달로 늘림. 없음: 남은 달이 없음(12월 말 기준). */
+  /** 예상: 남은 달을 견적·요청·직전 달로 셈. 없음: 남은 달이 없음(12월 말 기준).
+   *  늘림: 예전 기록(closing-estlog)에만 남은 값 — 인트라넷 자료가 없을 때 12달로 늘리던 방법. 등록되지 않은 일감까지 넣는 셈이라 없앴다(사용자 2026-12-17). */
   method: "예상" | "늘림" | "없음";
+  /** 인트라넷 프로젝트 자료가 없어 남은 매출·원가를 넣지 못함(판관비만). */
+  noIntranet: boolean;
   /** 끝난 달 말일(장부를 센 마지막 날)과 남은 달 수. */
   basis: string; months: number;
   revenue: number; cogs: number; sga: number;
@@ -56,9 +59,9 @@ export function remainingForecast(i: {
 }): Remaining {
   const open = !!i.open;
   const bm = Number(i.basis.slice(4, 6)), months = Number(i.basis.slice(0, 4)) === i.year ? 12 - bm : 0;
-  const empty = { basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0 };
+  const noIntranet = !i.res || !i.projects.length;
+  const empty = { noIntranet, basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0 };
   if (months <= 0) return { ...empty, method: "없음" };
-  if (!i.res || !i.projects.length) return { ...empty, method: "늘림" };
 
   const sgaIn = (ls: JournalLine[], from: string, to: string) => ls.filter((l) => l.date >= from && l.date <= to && groupOf(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation"))
     .reduce((n, l) => n + l.debit - l.credit, 0);
@@ -86,7 +89,7 @@ export function remainingForecast(i: {
   const yearEnd = `${i.year}1231`, oldest = addDays(i.basis, -OLD_DAYS);
   const projects: RemainProject[] = [];
   let noDate = 0;
-  for (const r of i.res.projects) {
+  for (const r of i.res?.projects ?? []) {
     const p = byCode.get(r.code), b = bRow.get(r.code);
     if (!p || p.quote === null || b?.closed) continue;
     const rest = p.quote - r.whole.revenue;

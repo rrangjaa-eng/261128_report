@@ -13,8 +13,12 @@ const base = [
 const rnd = [L("20260301", "2", "82300", 40_000_000, 0, "경상연구개발비"), L("20260301", "2", "10300", 0, 40_000_000, "보통예금")];
 const invest = [L("20260401", "3", "21200", 30_000_000, 0, "비품"), L("20260401", "3", "10300", 0, 30_000_000, "보통예금")];
 const machine = [L("20260401", "3", "20600", 30_000_000, 0, "기계장치"), L("20260401", "3", "10300", 0, 30_000_000, "보통예금")];
-const run = (lines: JournalLine[], answers = {}, computedTax = 50_000_000) =>
-  judgeCredits({ st: statementsFrom([], lines, "20261130"), lines, answers, computedTax });
+// 한 해 매출 예상은 결산(build.ts)이 확정 + 확보로 넘긴다. 여기서는 장부 매출 그대로(12달로 늘리지 않음).
+const ry = (st: { revenue: number }) => ({ amount: st.revenue, detail: "장부 매출" });
+const run = (lines: JournalLine[], answers = {}, computedTax = 50_000_000) => {
+  const st = statementsFrom([], lines, "20261130");
+  return judgeCredits({ st, lines, answers, computedTax, revenueYear: ry(st) });
+};
 const find = (r: ReturnType<typeof run>, id: string) => r.results.find((x) => x.id === id)!;
 
 const startupOk = { founded: "2025-03-02", industry: "전시·행사 대행업", region: "수도권 안(과밀억제권역 밖)", youngFounder: "예", independent: "아니오" };
@@ -72,11 +76,11 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
   it("통합고용: 급여 자료로 센 인원이 답보다 먼저, 올해 설립이면 작년 0명", () => {
     const hc = (year: number, avg: number) => ({ year, months: [{ ym: `${year}01`, n: avg, from: "장부" as const }], avg, excluded: 1, from: "장부 급여 전표의 사원 코드" });
     const st = statementsFrom([], base, "20261130");
-    const r = judgeCredits({ st, lines: base, answers: { ...startupOk, headcountNow: 99, headcountPrev: 1 }, computedTax: 50_000_000, hire: { now: hc(2026, 7), prev: hc(2025, 5) } });
+    const r = judgeCredits({ st, lines: base, answers: { ...startupOk, headcountNow: 99, headcountPrev: 1 }, computedTax: 50_000_000, hire: { now: hc(2026, 7), prev: hc(2025, 5) }, revenueYear: ry(st) });
     const e = r.results.find((x) => x.id === "employment")!;
     expect(e.amount).toBe(2 * 4_000_000 + 5 * 8_500_000);
     expect(e.checks[0]).toMatchObject({ source: "자료", ok: true });
-    const first = judgeCredits({ st, lines: base, answers: { ...startupOk, founded: "2026-02-01" }, computedTax: 50_000_000, hire: { now: hc(2026, 3), prev: null } });
+    const first = judgeCredits({ st, lines: base, answers: { ...startupOk, founded: "2026-02-01" }, computedTax: 50_000_000, hire: { now: hc(2026, 3), prev: null }, revenueYear: ry(st) });
     expect(first.results.find((x) => x.id === "employment")!.amount).toBe(3 * 4_000_000);
   });
   it("중소기업 특별감면 한도는 상시근로자가 줄면 1명당 5,000,000원씩 준다", () => {
@@ -129,7 +133,7 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
   // ── 코덱스 검토 묶음 나(법인세 정확성): 여러 해 날짜로 ──
   const yearBase = (Y: number, rev: number) => [L(`${Y}0105`, "1", "10800", rev, 0, "외상매출금"), L(`${Y}0105`, "1", "40100", 0, rev, "용역매출")];
   const runY = (Y: number, lines: JournalLine[], answers = {}, use?: Record<string, { mode?: "자동" | "넣음" | "안 넣음"; amount?: number | null }>, computedTax = 50_000_000) =>
-    judgeCredits({ st: statementsFrom([], lines, `${Y}1130`), lines, answers, computedTax, use });
+    { const st = statementsFrom([], lines, `${Y}1130`); return judgeCredits({ st, lines, answers, computedTax, use, revenueYear: ry(st) }); }
   const mid = { founded: "2010-03-02", industry: "전시·행사 대행업", region: "수도권 밖", youngFounder: "아니오", independent: "아니오" };
   it.each([2027, 2028, 2030])("%i년 M01: 소기업 기준을 넘는 중기업도 중소기업 특별감면을 중기업 감면율로 받는다", (Y) => {
     const r = runY(Y, yearBase(Y, 5_000_000_000), mid);   // 연 약 5,454,545,454원 > 소기업 기준 3,000,000,000원
@@ -183,7 +187,7 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
 describe("작년에 받은 중소기업 특별세액감면 — 판정은 올해 조건으로", () => {
   const prior = { reduction: 5_000_000, computed: 50_000_000 };
   const runP = (answers: Record<string, string>) =>
-    judgeCredits({ st: statementsFrom([], base, "20261130"), lines: base, answers, computedTax: 50_000_000, prior });
+    { const st = statementsFrom([], base, "20261130"); return judgeCredits({ st, lines: base, answers, computedTax: 50_000_000, prior, revenueYear: ry(st) }); }
   it("올해 조건을 모르면 「확인 필요」로 두고 모르는 조건을 그대로 보인다(금액은 작년 비율)", () => {
     const s = find(runP({}), "sme-special");
     expect(s.verdict).toBe("확인 필요");

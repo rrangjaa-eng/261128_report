@@ -19,7 +19,9 @@ describe("결산 칸 모델", () => {
   it("지금까지·연말 어림 두 가지 법인세 예상, 감면·공제, 대손충당금", () => {
     const m = buildClosing(caps, {}, "20261130")!;
     expect(m.now.base).toBeGreaterThan(0);
-    expect(m.yearEnd.pretax).toBeGreaterThan(m.now.pretax);
+    // 인트라넷 자료가 없으면 남은 매출은 넣지 않고(새 일감 어림 금지, 2026-12-17) 남은 달 판관비만 뺀다.
+    expect(m.remain.revenue).toBe(0);
+    expect(m.yearEnd.pretax).toBe(m.st.pretax - m.remain.sga);
     expect(m.credits.results.length).toBeGreaterThan(10);
     expect(m.badDebt.amount).toBe(5_000_000);
   });
@@ -28,7 +30,8 @@ describe("결산 칸 모델", () => {
       j("20251231", "1", "81800", "감가상각비", 12_000_000, 0), j("20251231", "1", "20900", "감가상각누계액", 0, 12_000_000),
     ] } } } };
     const a = buildClosing(caps, {}, "20261130")!, b = buildClosing(withPrev, {}, "20261130")!;
-    expect(b.yearEnd.pretax).toBe(a.yearEnd.pretax - 12_000_000);
+    expect(a.yearEnd.pretax).toBe(a.st.pretax - a.remain.sga);
+    expect(b.yearEnd.pretax).toBe(b.st.pretax - b.remain.sga - 12_000_000);
     expect(b.depChoice.source).toBe("장부로 계산");
     expect(b.depChoice.assets.map((x) => [x.name, x.annual])).toEqual([["작년 전에 산 차량운반구", 12_000_000]]);
     // 지금까지 칸은 지난 달만큼(12월 결산 전이라 장부에 상각비가 없어도 그만큼 뺀다).
@@ -36,11 +39,11 @@ describe("결산 칸 모델", () => {
   });
   it("대손충당금은 기본은 빼지 않고(작년처럼), 「쌓음」을 고르면 연말 어림 세전이익에서만 뺀다", () => {
     const m = buildClosing(caps, {}, "20261130")!;
-    const f = 12 / m.st.elapsed;
-    expect(m.yearEnd.pretax).toBe(Math.round(m.st.pretax * f));
+    const base = m.st.pretax - m.remain.sga;
+    expect(m.yearEnd.pretax).toBe(base);
     expect(m.badDebt.text).toContain("쌓지 않는 것으로 계산");
     const b = buildClosing(caps, { badDebtBook: "쌓음" }, "20261130")!;
-    expect(b.yearEnd.pretax).toBe(Math.round(m.st.pretax * f) - 5_000_000);
+    expect(b.yearEnd.pretax).toBe(base - 5_000_000);
     expect(b.now.pretax).toBe(m.st.pretax);
     expect(b.annual.todo.join()).not.toContain("대손충당금");
   });

@@ -30,6 +30,7 @@ import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
+import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
@@ -37,7 +38,7 @@ import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
 import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
-import { isProvisionalMonth } from "../calc/provisional";
+import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, gapScope, GAP_CAUSES } from "../calc/profitgap";
@@ -50,7 +51,7 @@ import { linkPlanToJournal, linkStats, share, tradeKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { attachEvidence } from "./checkEvidence";
-import { prevYearPL, statementRows, trialTotals, withoutClosingTransfer } from "../calc/statement";
+import { bookedTo, prevYearPL, statementRows, trialTotals, withoutClosingTransfer } from "../calc/statement";
 import { parseLooseAmount } from "../calc/money";
 import { payProject } from "../calc/payments";
 import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
@@ -161,13 +162,18 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const lastMonthM = opts.focus === "month" ? thisMonth : addMonths(curMonth, -1);
   const year = thisMonth.slice(0, 4);
   const monthDone = (mo: string) => endOfMonth(mo) <= asOf;
-  const toInMonth = endOfMonth(thisMonth) < asOf ? endOfMonth(thisMonth) : asOf;
+  // 손익 끝 날: 장부에 넣은 그해 전표 전부(기준일 뒤 날짜로 미리 넣은 것도, 사용자 카드 2026-12-17 「대표 보고도 전표 전부로」, calc/statement bookedTo).
+  // 지난 보고는 그 날까지. 통장 잔액·앞으로의 예상·「작년 같은 기간」은 기준일(asOf) 그대로.
+  const plEnd = past ? asOf : bookedTo(lines, asOf);
+  const toInMonth = endOfMonth(thisMonth) < plEnd ? endOfMonth(thisMonth) : plEnd;
   const yearStart = `${year}0101`;
   // 팀 목표는 이 보고의 해 것(오늘의 해가 아님, 연도 넘어갈 때 점검 #24).
   const targets = opts.targetsByYear ? opts.targetsByYear[year] ?? {} : opts.targets;
   // 「올해 누계」 끝날: 월간 보고는 보고하는 달 말일까지(이익 표와 같은 기간). 그 뒤 전표(예: 12/1 매출)는 다음 달 보고에.
   // 본인 확인표·주간은 장부일까지. 예전엔 월간 근거 표(거래처·계정·팀)만 장부일까지 세어 이익 표와 어긋났음(2026-12-01).
-  const ytdEnd = opts.focus === "month" ? toInMonth : asOf;
+  const ytdEnd = opts.focus === "month" ? toInMonth : plEnd;
+  // 「작년 같은 기간」·시산표 대조의 날: 달력 날짜(기준일). 월간은 보고하는 달 말일.
+  const sameEnd = opts.focus === "month" ? toInMonth : asOf;
 
   // 근거 줄 표
   const byId = new Map(lines.map((l) => [lineId(l), l]));   // 작년 분개장을 읽은 뒤 작년 줄도 더한다(작년 프로젝트 근거)
@@ -204,6 +210,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
+  // 선급금 한 번만 세기(prepaid.ts): 한 번 계산해 요청↔장부 맞추기·남은 예산이 함께 쓴다.
+  const pre = reuse("prepaid", () => prepayments([...(prev.lines ?? []), ...lines], asOf));
   const plan = planItems(c);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");
   if (plan.unreadable) missing.push(`자금계획 ${plan.unreadable}행을 읽지 못했습니다.`);
@@ -258,7 +266,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${inflow.stale.length}건(${Math.round(inflow.stale.reduce((a, x) => a + x.amount, 0)).toLocaleString("ko-KR")}원)은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 반영하지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${inflow.stale.length - 3}건` : ""}`);
   const { res, oldCheck } = reuse("res", () => {
-    const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades);
+    const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades, plEnd, pre);   // 손익 숫자는 넣은 전표 전부, whole·요청 맞추기·선급금은 asOf
     return { res, oldCheck: applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines) };   // 3월 이전 프로젝트 계획(예전 인트라넷)
   });
   // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
@@ -467,16 +475,24 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // ── 이익 ──
   const months: string[] = [];
   for (let m = `${year}01`; m <= thisMonth; m = addMonths(m, 1)) months.push(m);
+  // 손익 달: 손익 끝 날의 달까지(그 뒤 달에 미리 넣은 전표도 올해 누계에). 달마다 자금 표(months)는 기준일 달까지 그대로.
+  const plMonthsAll = [...months];
+  for (let m = addMonths(thisMonth, 1); m <= monthOf(ytdEnd); m = addMonths(m, 1)) plMonthsAll.push(m);
   // 원장 우선(사용자 지시 2026-11-30): 매출·비용·감가상각 모두 그달 장부 금액 그대로. 추정·보정·달 나누기 없음.
-  const pl = monthlyPL(lines, months, { annualDepreciation: null, asOf, asBooked: true });
+  const pl = monthlyPL(lines, plMonthsAll, { annualDepreciation: null, asOf, to: ytdEnd, asBooked: true });
   const depOf = (p: (typeof pl)[number]) => p.depreciation.booked;
   // 잠정: 비용 전표가 아직 들어오는 달 = 이번 달과 지난달(다음 달 말일까지. 실제 2026년 4~10월: 달 끝에 그 달 비용의 13~81%, 다음 달 25일에 78~100%가 장부에 있었음).
-  const provisional = (mo: string) => isProvisionalMonth(mo, asOf);
+  // 월간 보고는 보고하는 달까지 자료가 다 들어온 뒤 내는 보고라 그 달까지 확정으로 본다(사용자 2026-12-17). 본인 확인표·주간은 기준일 규칙.
+  //   기준일 뒤 날짜로 미리 넣은 전표만 있는 달은 확정이 아니다(손익을 넣은 전표 전부로 셈, provisionalOf → isMonthOpen).
+  const provisional = provisionalOf(asOf, opts.focus === "month" ? thisMonth : undefined);
   const exDep = (p: (typeof pl)[number]) => p.cost + p.sga - depOf(p);
-  const cur = pl.at(-1)!;
-  const ytd = pl.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
+  const cur = pl.find((p) => p.month === thisMonth)!;
+  const ytdOf = (ps: typeof pl) => ps.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
+  const ytd = ytdOf(pl);
   // 위하고 합계잔액시산표와 대조(원 단위): 시산표 계정을 손익 구분(코드)으로 더한 값 ↔ 보고서 값. 기준일이 같을 때만.
-  const { recon, reconCheck } = trialRecon(inp.trial, ytdEnd, ytd);
+  // 시산표는 오늘 날짜로 받으므로 기준일(sameEnd)까지의 손익으로 맞춰 본다(미리 넣은 뒤 날짜 전표는 시산표에 없음).
+  const reconYtd = sameEnd === ytdEnd ? ytd : ytdOf(monthlyPL(lines, months, { annualDepreciation: null, asOf, to: sameEnd, asBooked: true }));
+  const { recon, reconCheck } = trialRecon(inp.trial, sameEnd, reconYtd);
 
   // 그 앞 달(월간 보고의 "지난달보다"): 장부로 바로 계산한 확정 숫자. 밀린 돈은 그때의 자금계획이 있어야 해서 모름(null).
   const prevM = addMonths(thisMonth, -1);
@@ -578,10 +594,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     for (const x of res.bookedByLiability) st.set(x.payId, "liab");
     for (const x of res.stalePayments) st.set(x.id, "stale");
     for (const r of res.projects) { for (const id of r.pending.ids) st.set(id, "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
+    for (const x of res.matchedAhead) st.set(x.payId, "matched");   // 미리 넣은 원가 줄에 이미 들어간 요청(장부와 견줄 때는 장부에 있음)
     const pays: CluePay[] = payRows.map((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너));
       return { id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount: parseLooseAmount(pay.금액) ?? 0, partner: str(pay.파트너),
         status: isCeoRejected(pay) ? "rejected" : st.get(id) ?? "other" }; });
-    return gapClues({ asOf, pays, linked: new Set(res.matched.map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
+    return gapClues({ asOf, pays, linked: new Set([...res.matched, ...res.matchedAhead].map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
       quoteOf: new Map(res.projects.filter((r) => r.plan.quote !== null).map((r) => [r.code, r.plan.quote!])), revOf: new Map(res.projects.map((r) => [r.code, r.whole.revenue])),
       rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
         event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
@@ -613,6 +630,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const netAfter = (d: string) => lines.filter((l) => isCash(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
   // 정기예금·적금 잔액(달말): 시산표의 정기예금 계정 잔액에서 그 뒤 분개장 움직임을 거꾸로 뺀다(달말 잔액과 같은 방법). 시산표가 없으면 모름.
   const stmtAll = statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, asOf);
+  // 보고서 재무 상태 표: 손익과 같은 끝 날(넣은 그해 전표 전부). 정기예금 달말 잔액(depositNow)은 기준일 것으로.
+  const stmtBook = ytdEnd === asOf || opts.focus === "month" ? stmtAll : statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, ytdEnd);
   const depositNow = stmtAll ? stmtAll.filter((r) => isDeposit(r.code)).reduce((a, r) => a + r.amount, 0) : null;
   const depositAfter = (d: string) => lines.filter((l) => isDeposit(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
   const yearMonths: MonthFlow[] = months.map((m) => {
@@ -650,9 +669,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 본인이 출금 전표를 골라 준 건(출금 전표 고르기)도 내린다.
   const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
   const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
-  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
+  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending, 미리 넣은 원가 줄에 이미 들어간 ahead 는 뺌) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
   const unbooked: UnbookedRequest[] = [
-    ...res.projects.flatMap((r) => r.pending.items.map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
+    ...res.projects.flatMap((r) => r.pending.items.filter((q) => !q.ahead).map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
     ...stale.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
 
@@ -1062,7 +1081,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
-      ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: false, provisional: true, nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
+      ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },
     ...(past ? { past: { latest: iso(nowBook) } } : {}),
@@ -1078,7 +1097,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     ...(planGot.size ? { planUntil: isoM([...planGot].sort().at(-1)!) } : {}),
     unbooked: past ? [] : unbooked, expectedAll: past ? [] : expectedAll,   // 지난 보고: 지급 요청은 지금 목록이라 그때 것과 달라 비움
     planChanges: null,
-    prevYear: prev.lines ? { year: +year - 1, full: prevYearPL(prev.lines, `${+year - 1}1231`), same: { until: `${+year - 1}-${ytdEnd.slice(4, 6)}-${ytdEnd.slice(6, 8)}`, ...prevYearPL(prev.lines, `${+year - 1}${ytdEnd.slice(4)}`) } } : null,
+    prevYear: prev.lines ? { year: +year - 1, full: prevYearPL(prev.lines, `${+year - 1}1231`), same: { until: `${+year - 1}-${sameEnd.slice(4, 6)}-${sameEnd.slice(6, 8)}`, ...prevYearPL(prev.lines, `${+year - 1}${sameEnd.slice(4)}`) } } : null,
     arTotal: ar.accountBalance,
     // 차입금: 장부(차입금 계정 × 거래처코드)에 잔액이 있는 차입처. balance = ledger = 장부 잔액, listed = 차입금현황 잔액(참고).
     // 만기는 사이트 입력값이 우선. 만기가 기준일보다 앞인데 잔액이 남았으면 expired.
@@ -1089,13 +1108,17 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
         interestLast: b.interestLast ? iso(b.interestLast) : null, repaid: b.repaid, interest: b.interest,
         ...(pay ? { pay: { amount: pay.amount, day: pay.day, how: pay.how } } : {}) };
     }),
-    statement: stmtAll ? { asOf: iso(asOf), rows: stmtAll, prevEnd: inp.prevTrial?.asOf === `${+year - 1}1231` ? trialTotals(inp.prevTrial.rows) : null } : null,
+    statement: stmtBook ? { asOf: iso(opts.focus === "month" ? asOf : ytdEnd), rows: stmtBook, prevEnd: inp.prevTrial?.asOf === `${+year - 1}1231` ? trialTotals(inp.prevTrial.rows) : null } : null,
     forecastLines: forecastLinesOf(mf.events),
   };
   model.checks.push(repeatsCheck(model));
   attachEvidence(model.checks, c);
   // 손익분기: 본인 확인표 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다.
-  const be = breakeven(monthsFromPL(pl, asOf), year);
+  // 3달이 해를 넘으면(1·2월) 작년 분개장(결산 대체 뺀 것)의 11·12월 판관비도 쓴다. 작년 분개장이 없으면 올해 달만(0원 달을 지어내지 않음).
+  // 매출총이익률·달 평균 매출은 breakeven 이 보고하는 해 것만 센다. 보고하는 달 뒤(미리 넣은 전표의 달)는 넣지 않는다.
+  const priorStart = addMonths(yearStart.slice(0, 6), -2);
+  const bePrior = prevSpan.length ? monthlyPL(prevSpan.filter((l) => l.date >= `${priorStart}01`), [priorStart, addMonths(priorStart, 1)], { annualDepreciation: null, asOf, asBooked: true }) : [];
+  const be = breakeven(monthsFromPL([...bePrior, ...pl.filter((p) => p.month <= thisMonth)], provisional), year);
   model.breakeven = past ? null : be;
   // 팀 확정 값은 전망의 기준일(끝난 달 말일)까지로 센다: 그 뒤 장부 줄은 확보(남은 달 예상)에 이미 들어 있다.
   // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.
@@ -1118,7 +1141,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   return { model, missing, fixOptions };
 }
 
-/** 올해 전망(결산 모델이 계산한 값 그대로) + 팀 연말 예상 수익률(보통). 지난 보고·다른 해면 없음. */
+/** 올해 전망(결산 모델이 계산한 값 그대로) + 팀 연말 예상 수익률. 지난 보고·다른 해면 없음. */
 function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: ReportModel, rs: { code: string; teamCode?: string | null }[], atBasis: Map<string, { revenue: number; cost: number; sgaProject?: number }> | null): ReportModel["outlook"] {
   if (!o || past || o.year !== year) return null;
   const teamOf = new Map(rs.map((r) => [r.code, r.teamCode ? teamIdOf(r.teamCode) : "unknown"]));
@@ -1128,7 +1151,7 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
     const ps = o.projects.filter((p) => teamOf.get(p.code) === t.id);
     const rm = { revenue: ps.reduce((a, p) => a + p.revenue, 0), cost: ps.reduce((a, p) => a + p.cost, 0) };
     const ytd = { revenue: d.revenue, gp: teamGross(d) };
-    return [{ id: t.id, ...teamYearEnd(ytd, rm, { lowRevenue: o.low.revenue, newMid: o.newMid, grossMargin: o.grossMargin }) }];
+    return [{ id: t.id, ...teamYearEnd(ytd, rm) }];
   });
   return { ...o, teams };
 }

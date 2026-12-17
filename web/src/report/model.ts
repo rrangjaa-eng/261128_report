@@ -261,7 +261,7 @@ export interface ReportModel {
   statement?: Statement | null;
   /** 본인 확인표 각 부분 맨 아래에 접어 두는 참고 표(그려 둔 HTML). 대표 보고·자금 전망 숫자에는 쓰지 않는다. */
   extra?: { scorecard?: string; backlog?: string; breakeven?: string; stages?: string; entryLag?: string };
-  /** 올해 전망(결산 모델 outlook 그대로, 대표 월간·연간 본문 1번) + 팀 연말 예상 수익률(보통). 지난 보고·결산 모델이 없으면 null. */
+  /** 올해 전망(결산 모델 outlook 그대로, 대표 월간·연간 본문 1번) + 팀 연말 예상 수익률. 지난 보고·결산 모델이 없으면 null. */
   outlook?: (import("../calc/outlook").ReportOutlook & { teams: { id: string; revenue: Won; gp: Won; rate: number | null }[] }) | null;
   /** 손익분기(calc/breakeven.ts, 본인 참고 표와 같은 값). 지난 보고면 null. */
   breakeven?: import("../calc/breakeven").Breakeven | null;

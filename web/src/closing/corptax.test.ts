@@ -59,31 +59,31 @@ describe("세무조정 어림", () => {
     const s3 = statementsFrom([], lines, "20261202");
     expect(s3.months).toBe(12);
     expect(s3.elapsed).toBeCloseTo(11 + 2 / 31, 10);
+    // 연말 어림은 남은 달 예상이 없으면 장부 그대로(12달로 늘리지 않음, 2026-12-17).
     const e = estimateTax(s3, [], { yearEnd: true });
-    expect(e.pretax).toBe(Math.round(s3.pretax * 12 / (11 + 2 / 31)));
-    expect(e.pretax).toBeGreaterThan(s3.pretax);
+    expect(e.pretax).toBe(s3.pretax);
     // 달 끝이면 예전과 같다.
     expect(statementsFrom([], lines, "20260630").elapsed).toBe(6);
   });
-  it("세전이익 위에 매출·원가·판관비·영업외 손익을 보인다(연말 어림은 같은 배수로)", () => {
+  it("세전이익 위에 매출·원가·판관비·영업외 손익을 보인다(연말 어림도 늘리지 않음)", () => {
     const amt = (e: ReturnType<typeof estimateTax>, l: string) => e.steps.find((x) => x.label === l)?.amount;
     const now = estimateTax(st, [], {}), ye = estimateTax(st, [], { yearEnd: true });
     expect(now.steps.map((x) => x.label).slice(0, 9)).toEqual(["매출", "− 매출원가", "− 판관비", "= 영업이익", "+ 영업외수익", "− 영업외비용", "± 감가상각비(결산 때 반영할 것)", "− 대손상각비(충당금 설정)", "= 세전이익"]);
     expect(amt(now, "매출")).toBe(1_000_000_000);
     expect(amt(now, "− 판관비")).toBe(-30_200_000);
     expect(amt(now, "− 영업외비용")).toBe(-1_000_000);
-    expect(amt(ye, "매출")).toBe(2_000_000_000);       // 6월 말 기준 → × 2
+    expect(amt(ye, "매출")).toBe(1_000_000_000);       // 남은 달 예상이 없으면 장부 그대로(× 2 하지 않음)
     expect(amt(ye, "= 세전이익")).toBe(ye.pretax);
   });
   const dl = [...lines, L("20260630", "9", "81800", 3_000_000, 0, "감가상각비"), L("20260630", "9", "20900", 0, 3_000_000)];
   const ds = statementsFrom([], dl, "20260630");
   const depRow = (e: ReturnType<typeof estimateTax>) => e.steps.find((x) => x.label.startsWith("± 감가상각비"))!.amount;
-  it("감가상각비: 한 해 금액(대장·장부 계산)을 알면 연말 = max(한 해, 올해 장부), 늘린 값과의 차이를 한 줄로", () => {
+  it("감가상각비: 한 해 금액(대장·장부 계산)을 알면 연말 = max(한 해, 올해 장부), 장부에 넣은 값과의 차이를 한 줄로", () => {
     const dep = depreciationInput(ds, dl, { annual: 24_000_000, source: "고정자산관리대장", why: "대장" });
     expect(dep).toMatchObject({ booked: 3_000_000, annual: 24_000_000 });
     const ye = estimateTax(ds, [], { yearEnd: true, dep });
-    expect(depRow(ye)).toBe(6_000_000 - 24_000_000);           // 늘린 값 300만×2 → 한 해 2,400만
-    expect(ye.pretax).toBe(estimateTax(ds, [], { yearEnd: true }).pretax - 18_000_000);
+    expect(depRow(ye)).toBe(3_000_000 - 24_000_000);           // 장부에 넣은 300만 → 한 해 2,400만
+    expect(ye.pretax).toBe(estimateTax(ds, [], { yearEnd: true }).pretax - 21_000_000);
     expect(ye.dep.year).toBe(24_000_000);
   });
   it("감가상각비: 지금까지 칸은 한 해 금액 × 지난 달/12 까지 채운다(장부가 더 크면 그대로)", () => {
@@ -92,12 +92,12 @@ describe("세무조정 어림", () => {
     const small = depreciationInput(ds, dl, { annual: 2_000_000, source: "장부로 계산", why: "" });
     expect(depRow(estimateTax(ds, [], { dep: small }))).toBe(0);
   });
-  it("감가상각비: 작년 장부만 알면 예전처럼 max(늘린 값, 작년, 올해 장부), 지금까지 칸은 그대로", () => {
+  it("감가상각비: 작년 장부만 알면 max(지금 속도로 1년, 작년, 올해 장부), 지금까지 칸은 그대로", () => {
     const dep = depreciationInput(ds, dl, { annual: 10_000_000, source: "작년 장부", why: "" });
-    expect(depRow(estimateTax(ds, [], { yearEnd: true, dep }))).toBe(6_000_000 - 10_000_000);
+    expect(depRow(estimateTax(ds, [], { yearEnd: true, dep }))).toBe(3_000_000 - 10_000_000);
     expect(depRow(estimateTax(ds, [], { dep }))).toBe(0);
     const low = depreciationInput(ds, dl, { annual: 1_000_000, source: "작년 장부", why: "" });
-    expect(depRow(estimateTax(ds, [], { yearEnd: true, dep: low }))).toBe(0);
+    expect(depRow(estimateTax(ds, [], { yearEnd: true, dep: low }))).toBe(3_000_000 - 6_000_000);   // 지금 속도(300만 × 2)가 가장 큼
   });
   it("대손충당금: 연말 어림에서만 이익에서 뺀다", () => {
     const now = estimateTax(st, [], { badDebt: 5_000_000 }), ye0 = estimateTax(st, [], { yearEnd: true });
@@ -156,11 +156,15 @@ describe("법인세 예상", () => {
     expect(e.prepaid).toBe(1_000_000);
     expect(e.payable).toBe(e.afterCredits + e.local - 1_000_000);
   });
-  it("연말 어림은 손익을 12달로 늘리고 한도는 1년치", () => {
+  it("연말 어림: 비용은 지금 속도로 1년, 한도는 1년치, 매출은 늘리지 않음(새 일감 어림 금지 2026-12-17)", () => {
+    // 매출 기준 한도는 연 매출(확정 + 확보, build.ts revenueYear)로. 주지 않으면 장부 매출 그대로(12달로 늘리지 않음).
     const y = taxAdjustments(st, lines, {}, { yearEnd: true }).find((a) => a.id === "entertain")!;
-    expect(y.amount).toBe(60_000_000 - (36_000_000 + 6_000_000));
-    const e = estimateTax(st, taxAdjustments(st, lines, {}, { yearEnd: true }), { yearEnd: true });
-    expect(e.pretax).toBe(st.pretax * 2);
+    expect(y.amount).toBe(60_000_000 - (36_000_000 + 3_000_000));
+    const y2 = taxAdjustments(st, lines, {}, { yearEnd: true, revenueYear: 1_200_000_000 }).find((a) => a.id === "entertain")!;
+    expect(y2.amount).toBe(60_000_000 - (36_000_000 + 3_600_000));
+    // 남은 달 예상(remain)이 없으면 장부 손익 그대로 — 12달로 늘리지 않는다.
+    const e = estimateTax(st, [], { yearEnd: true });
+    expect(e.pretax).toBe(st.pretax);
   });
   it("일반 기업 최저한세는 과세표준 100억까지 10%", () => {
     const e = estimateTax(st, adj, { sme: false, credits: [{ id: "x", amount: 10e9, minTax: true }] });

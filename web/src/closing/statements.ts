@@ -9,6 +9,8 @@ const BORROWING: readonly CodeSet[] = ["suspense", ...LOANS];
 
 export interface Statements {
   year: number; asOf: string; months: number;
+  /** 손익·잔액을 센 마지막 날(기준일 뒤 날짜로 이미 넣은 그해 전표까지, calc/statement bookedTo). 지난 기간(months·elapsed)도 이 날까지. */
+  to: string;
   /** 1월 1일부터 기준일까지 지난 달 수(소수: 12월 2일 = 11 + 2/31). 1년으로 늘리는 배수는 이 값으로 센다. */
   elapsed: number;
   /** 손익을 센 첫날(YYYYMMDD). 없으면 그해 1월 1일. 최근 1년 손익(trailingYear)일 때만 작년 날. */
@@ -27,11 +29,13 @@ export interface Statements {
   unknownAccounts: string[];
 }
 
-export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], asOf: string, from?: string): Statements {
+export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], asOf: string, from?: string, toIn?: string): Statements {
+  const to = toIn && toIn > asOf ? toIn : asOf;
   const year = Number(asOf.slice(0, 4)), start = from ?? `${year}0101`;
-  const months = Number(asOf.slice(4, 6));
+  // 지난 기간은 센 마지막 날(to)까지: 한도 나누기(접대비 등)·「1~N월」 이름이 센 전표의 기간과 같게.
+  const months = Number(to.slice(4, 6));
   const daysInMonth = new Date(Date.UTC(year, months, 0)).getUTCDate();
-  const elapsed = months - 1 + Number(asOf.slice(6, 8)) / daysInMonth;
+  const elapsed = months - 1 + Number(to.slice(6, 8)) / daysInMonth;
   const unknown = new Set<string>();
   const raw = new Map<string, { name: string; dc: number }>(); // 차변 − 대변
   const add = (code: string, name: string, dc: number) => {
@@ -47,11 +51,11 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   }
   const plRaw = new Map<string, { name: string; dc: number }>();
   // 법인세 결산분개(차 법인세비용 / 대 선납세금·미지급세금)가 든 전표: 그 전표의 선납세금 대변은 선납액에서 빼지 않는다(결산분개 전 잔액, 코덱스 검토 H03).
-  const taxVouchers = new Set(lines.filter((l) => l.date <= asOf && groupOf(l.account, l.accountName) === "법인세").map((l) => `${l.date}|${l.voucher}`));
+  const taxVouchers = new Set(lines.filter((l) => l.date <= to && groupOf(l.account, l.accountName) === "법인세").map((l) => `${l.date}|${l.voucher}`));
   let prepaidBack = 0;
   for (const l of lines) {
-    if (l.date <= asOf && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
-    if (l.date > asOf) continue;
+    if (l.date <= to && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
+    if (l.date > to) continue;
     const g = groupOf(l.account, l.accountName);
     if (!g) { unknown.add(l.account); continue; }
     add(l.account, l.accountName, l.debit - l.credit);
@@ -84,7 +88,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const allowance = -[...balances].filter(([c]) => isCode(c, "allowance")).reduce((n, [, x]) => n + x.balance, 0) + 0;
   const officerLoan = [...balances].filter(([c]) => isCode(c, "officerLoan")).reduce((n, [, x]) => n + x.balance, 0);
   return {
-    year, asOf, months, elapsed, ...(from ? { from } : {}), revenue, cogs, sga, operating, nonOpIn, nonOpOut,
+    year, asOf, to, months, elapsed, ...(from ? { from } : {}), revenue, cogs, sga, operating, nonOpIn, nonOpOut,
     interest: [...pl].filter(([c]) => isCode(c, "interestExpense")).reduce((n, [, x]) => n + x.amount, 0),
     pretax: operating + nonOpIn - nonOpOut, taxBooked: sumPl("법인세"),
     currentAssets, nonCurrentAssets, totalAssets, currentLiab, nonCurrentLiab, totalLiab,
