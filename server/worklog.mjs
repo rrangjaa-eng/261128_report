@@ -3,7 +3,9 @@
 // 쓸 때마다 worklog/history/<서울 시각>.json 에 사본을 남긴다(잘못 지워도 되살릴 수 있게). 외부 서비스로는 보내지 않는다.
 import { seoulStamp } from "./seoul.mjs";
 export const WORKLOG = "worklog/worklog.json";
-export const WORKLOG_MAX = 5 * 1024 * 1024;
+// 한도: 한 해 약 1MB씩 늘어 5MB 는 몇 해 안에 찬다(연도 넘어갈 때 점검 #31) → 30MB(백업 압축 본문 한도와 같은 크기, Cloud Run 요청 한도 32MB 안).
+// 사이트 web/src/worklog/importFile.ts IMPORT_MAX 와 같은 값(importFile.test 가 맞춰 본다).
+export const WORKLOG_MAX = 30 * 1024 * 1024;
 const API = "https://storage.googleapis.com";
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
