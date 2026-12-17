@@ -18,7 +18,7 @@ import { tradeKey } from "./keys";
 import type { Scorecard } from "./scorecard";
 import { concLevel } from "../closing/creditrating";
 import type { Project } from "../report/model";
-import { projectSizeBands } from "../report/derive";
+import { projectSizeBands, teamCostRates, type TeamCostRate } from "../report/derive";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건";
@@ -70,6 +70,8 @@ export interface WatchInput {
   notes: WatchNotes;
   /** 프로젝트 목록(report 모델의 projects — 손익·프로젝트 표와 같은 값, 장부 매출·원가·끝남). 못 냈으면 null. */
   projects: Project[] | null;
+  /** 팀 이름(report 모델의 teams: id·name). 못 냈으면 null(팀 id 그대로 보임). */
+  teams: { id: string; name: string }[] | null;
   /** 현금흐름표(closing/cashstmt.ts — 결산 모델의 cash, 자금 현황 보유 개월 수와 같은 값). 못 냈으면 null. */
   cash: CashStatement | null;
 }
@@ -135,6 +137,8 @@ export function buildWatch(i: WatchInput): Watch {
   });
   // 운영 효율 가: 프로젝트 규모별 수익률(report/derive projectSizeBands 한 곳).
   const sizes = i.projects ? projectSizeBands(i.projects) : null;
+  const costRate = i.projects ? teamCostRates(i.projects) : null;
+  const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
       flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
@@ -144,6 +148,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: subSum(subNow), prev: subSum(subPrev), unit: "원", flag: subNotes.some((n) => n.flag) ? "주의" : null },
     { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: sizes?.bands[0]?.rate ?? null, prev: null, unit: "%", flag: sizes?.smallWorse ? "주의" : null },
     { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: gpHead(teamRows), prev: tpPrev ? gpHead(teamRows.map((t) => prevTeam.get(t.code))) : null, unit: "원", flag: null },
+    { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: costRate?.total.ledger.rate ?? null, prev: null, unit: "%", flag: null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -208,6 +213,16 @@ export function buildWatch(i: WatchInput): Watch {
         how: `${i.year}년 ${span} 장부를 부서 코드로 나눈 팀(매출 있는 부서)마다 달별. 1인당 매출총이익 = 팀 총이익(매출 − 원가 − 프로젝트 코드 붙은 판관비, 대표 월간 팀 표와 같음) ÷ 인원. `
           + `인원 = 그 달 그 부서 직원급여(802)를 받은 사원 수, 기간은 달 평균(팀별 비용의 평균 인원과 같음). 사원 코드 없는 급여가 있거나 0명이면 비움(그런 팀이 있으면 목록의 합계도 모름). 작년 칸은 올해 팀과 같은 부서 코드. `
           + (tpPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+      };
+    },
+    "proj-costrate": () => {
+      const line = (key: string, label: string, x: TeamCostRate) => ({ key, cells: [label, x.plan.n, x.plan.quote, x.plan.exec, x.plan.rate, x.ledger.n, x.ledger.revenue, x.ledger.cost, x.ledger.rate], flag: null });
+      return {
+        cols: [col("팀", null), col("견적 건수", "건"), col("사전견적 합", "원"), col("실행가 합", "원"), col("실행가율", "%"), col("장부 건수", "건"), col("장부 매출 합", "원"), col("장부 원가 합", "원"), col("장부 원가율", "%")],
+        rows: costRate ? [...costRate.teams.map((t) => line(t.teamId, teamLabel(t.teamId), t)), ...(costRate.teams.length ? [line("total", "전체", costRate.total)] : [])] : [],
+        how: costRate ? `끝난 프로젝트(인트라넷 팀장 승인 = 정산 끝, 예전 인트라넷 프로젝트 포함, 규모별 수익률과 같은 범위)로 두 비율을 각각 셈 — 프로젝트끼리 잇지 않음(견적을 얼마나 잘 맞추는지 보는 것, 손해 따지기 아님). `
+          + `실행가율 = 인트라넷 실행가 합 ÷ 사전견적 합(둘 다 있는 프로젝트). 장부 원가율 = 장부 원가 합 ÷ 장부 매출 합(작년 몫 포함, 장부 매출 있는 프로젝트; 장부 원가가 아직 없는 ${cnt(costRate.noCost)}건은 뺌). 팀 = 프로젝트의 장부 부서.`
+          : "프로젝트 목록이 없어 비움.",
       };
     },
     "proj-size": () => {

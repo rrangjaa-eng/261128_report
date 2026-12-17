@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ledgerCost, ledgerRevenue, projectSizeBands } from "./derive";
+import { ledgerCost, ledgerRevenue, projectBudget, projectSizeBands, teamCostRates, topBottomProfit } from "./derive";
 import type { Project } from "./model";
 
 const p = (id: string, rev: number, cost: number, done = true, prior: { revenue: number; cost: number } | null = null): Project =>
@@ -35,5 +35,30 @@ describe("프로젝트 규모별 수익률: 끝난 프로젝트를 장부 매출
   it("9건은 3·2·2·2 가 아니라 앞에서부터 고르게(2·2·2·3)", () => {
     const nine = Array.from({ length: 9 }, (_, k) => p(String(k), (k + 1) * 100, 50));
     expect(projectSizeBands(nine).bands.map((x) => x.n)).toEqual([2, 2, 2, 3]);
+  });
+});
+
+describe("팀별 견적 대비 실행가율·장부 원가율(운영 효율 다): 끝난 프로젝트로 두 비율을 각각 셈(프로젝트끼리 잇지 않음)", () => {
+  const q = (id: string, team: string, quote: number, exec: number, rev: number, cost: number, done = true): Project =>
+    ({ ...p(id, rev, cost, done), teamId: team, planRevenue: quote, planCost: exec });
+  const ps = [q("a", "t1", 1000, 700, 1000, 600), q("b", "t1", 1000, 900, 0, 0), q("c", "t1", 0, 500, 500, 0), q("d", "t2", 2000, 1000, 2000, 1500), q("e", "t2", 9000, 9000, 9000, 9000, false)];
+  it("실행가율 = 실행가 합 ÷ 사전견적 합(둘 다 있는 것), 원가율 = 장부 원가 합 ÷ 장부 매출 합(원가 없는 것 뺌), 팀 순서는 처음 나온 순, 전체 줄", () => {
+    const r = teamCostRates(ps);
+    expect(r.teams.map((t) => [t.teamId, t.plan.n, t.plan.quote, t.plan.exec, t.plan.rate, t.ledger.n, t.ledger.revenue, t.ledger.cost, t.ledger.rate])).toEqual([
+      ["t1", 2, 2000, 1600, 0.8, 1, 1000, 600, 0.6], ["t2", 1, 2000, 1000, 0.5, 1, 2000, 1500, 0.75]]);
+    expect([r.total.plan.rate, r.total.ledger.rate]).toEqual([2600 / 4000, 2100 / 3000]);
+    expect(r.noCost).toBe(1);
+  });
+  it("끝난 프로젝트가 없으면 빈 목록, 비율은 null", () => {
+    const r = teamCostRates([]);
+    expect([r.teams, r.total.plan.rate, r.total.ledger.rate]).toEqual([[], null, null]);
+  });
+});
+
+describe("쓴 금액·원가 없는 프로젝트는 한 규칙", () => {
+  it("projectBudget.spent = ledgerCost, 이익 순위의 noCost = isNoCost", () => {
+    const x = p("a", 100, 60, true, { revenue: 50, cost: 10 });
+    expect(projectBudget(x).spent).toBe(ledgerCost(x));
+    expect(topBottomProfit([p("a", 100, 0), p("b", 100, 50)]).noCost.map((y) => y.id)).toEqual(["a"]);
   });
 });
