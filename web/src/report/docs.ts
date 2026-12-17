@@ -239,7 +239,7 @@ function issues(m: ReportModel, st: ViewState, kinds: ("pay" | "ar" | "team" | "
     for (const p of pays.filter((x) => !x.request)) out.push({ kind: "지급", target: ref(payRef(m, p.id), esc(p.client)), what: "지급요청서 없음", amount: p.amount, todo: "요청서 받은 뒤 지급" });
     for (const p of pays.filter((x) => x.request && x.request.amount !== x.amount)) out.push({ kind: "지급", target: ref(payRef(m, p.id), esc(p.client)), what: `요청서 금액(${eok(p.request!.amount)})과 다름`, amount: p.amount, todo: "금액 확인" });
   }
-  if (kinds.includes("ar")) for (const r of m.overdue.filter((x) => x.daysLate >= 30)) out.push({ kind: "매출채권", target: ref(`ar-${r.id}`, esc(r.client)), what: `입금 예정일에서 ${r.daysLate}일 지남`, amount: r.amount, todo: "입금 날짜 확인" });
+  if (kinds.includes("ar")) for (const r of m.overdue.filter((x) => x.daysLate >= 30)) out.push({ kind: "매출채권", target: ref(`ar-${r.id}`, esc(r.client)), what: `입금 예정일에서 ${cnt(r.daysLate)}일 지남`, amount: r.amount, todo: "입금 날짜 확인" });
   return out;
 }
 const issueTable = (xs: Issue[]) => grid(["번호", "구분", "대상", "내용", "금액|n", "조치"],
@@ -328,7 +328,7 @@ function fourWeeks(m: ReportModel, pj: Projection) {
 function overdueTable(m: ReportModel) {
   const od = m.overdue;
   return od.length ? grid(["거래처", "입금 예정일", "지난 날|n", "금액|n"], od.map((r) =>
-    `<tr${edRow("ar", r.key)}><td class="cl full">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}</td><td>${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}${n(figE(`ar-${r.id}`, r.amount) + edTag(m, "ar", r.key, "amount"))}</tr>`),
+    `<tr${edRow("ar", r.key)}><td class="cl full">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}</td><td>${dot(r.dueDate)}</td>${n(`${cnt(r.daysLate)}일`)}${n(figE(`ar-${r.id}`, r.amount) + edTag(m, "ar", r.key, "amount"))}</tr>`),
     `<tr><th colspan="3">합계 ${cnt(od.length)}건</th>${n(figE("ar", sum(od)))}</tr>`) : `<p class="plain">없음</p>`;
 }
 /** 계산서 미발행: 합계만(사용자 요청 2026-11-30). 건별 내역은 본인 확인표·경영관리 보고. */

@@ -204,7 +204,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
 function receivables(m: ReportModel): string {
   const od = m.overdue;
   const a = sub(0, `입금 예정일이 지난 매출채권 ${cnt(od.length)}건`, g(["거래처", "입금 예정일", "지난 날|n", "근거", "금액|n"], od.map((r) =>
-    `<tr><td class="cl">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}<span class="sub">${esc(r.key ?? r.id)}</span></td><td class="nowrap">${dot(r.dueDate)}</td>${n(`${r.daysLate}일`)}<td>${evCheck(m.evidence[`ar-${r.id}`], r.amount)}${evList(m, `ar-${r.id}`)}</td>${n(fig(`ar-${r.id}`, r.amount) + edMark(m, "ar", r.key, "amount", "drop"))}</tr>`),
+    `<tr><td class="cl">${clT(ref(`ar-${r.id}`, esc(r.client)), r.client)}<span class="sub">${esc(r.key ?? r.id)}</span></td><td class="nowrap">${dot(r.dueDate)}</td>${n(`${cnt(r.daysLate)}일`)}<td>${evCheck(m.evidence[`ar-${r.id}`], r.amount)}${evList(m, `ar-${r.id}`)}</td>${n(fig(`ar-${r.id}`, r.amount) + edMark(m, "ar", r.key, "amount", "drop"))}</tr>`),
     `<tr><th colspan="4">합계 ${cnt(od.length)}건</th>${n(fig("ar", sumOf(od)))}</tr>`) +
     remark("입금 예정일: 자금계획 입금 예정일, 없으면 그 거래처가 지금까지 입금해 온 평균 날수로 어림한 날. 근거 전표는 매출(외상) 전표, 일부 받은 것은 받은 만큼 뺀 줄."));
   const inv = m.monthSales.invoicesDue;

@@ -8,7 +8,7 @@ import { normalizeJournal } from "../calc/journal";
 import { mondayOf, nowPlan, planChanges, seoulDay, type ChangeRow, type PlanLog } from "../calc/planchanges";
 import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filterTable";
 import { shortDate, weekdayOf } from "../calc/util";
-import { amt } from "../calc/money";
+import { amt, cnt } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -55,7 +55,7 @@ export function renderPlanChanges(rows: ChangeRow[], ctx: { nowAt: string; from:
       + `<td class="pc-d" data-l="처음 예정일">${esc(dWd(r.firstDate))}</td><td class="pc-d" data-l="지금 예정일">${esc(dWd(r.nowDate))}</td>`
       + `<td class="n pc-d" data-l="처음 금액">${amt(r.firstAmt)}</td><td class="n pc-d" data-l="지금 금액">${amt(r.nowAmt)}</td>`
       + `<td class="meta pc-note" data-l="차이·사유">${esc(r.note)}</td>`
-      + `<td class="n pc-d" data-l="바뀐 횟수">${r.times > 0 && r.kind !== "없어짐" ? `${r.times}번` : ""}</td>`
+      + `<td class="n pc-d" data-l="바뀐 횟수">${r.times > 0 && r.kind !== "없어짐" ? `${cnt(r.times)}번` : ""}</td>`
       + `<td class="pc-d" data-l="마지막 바뀐 날">${esc(md(r.lastDay))}</td></tr>`;
   }).join("");
   const table = `<table class="pchg-tbl"><thead><tr><th class="pc-kind">바뀐 것</th><th class="pc-io">구분</th><th class="pc-trade">거래처</th><th class="pc-d">처음 예정일</th><th class="pc-d">지금 예정일</th><th class="n pc-d">${ftSort("처음 금액", "first")}</th><th class="n pc-d">${ftSort("지금 금액", "now")}</th><th>차이·사유</th><th class="n pc-d">${ftSort("바뀐 횟수", "times")}</th><th class="pc-d">${ftSort("마지막 바뀐 날", "last")}</th></tr></thead><tbody>${tr}</tbody></table>`;
@@ -71,7 +71,7 @@ export function renderPlanChanges(rows: ChangeRow[], ctx: { nowAt: string; from:
 /** 줄 하나의 바뀐 기록(근거 서랍에 열림). */
 function tpl(r: ChangeRow, { dWd, md }: Fmt): string {
   const body = r.steps.map((s, i) => `<tr><td>${i === r.steps.length - 1 || s.d === null ? `<b>${esc(dWd(seoulDay(s.at)))}</b>` : esc(dWd(seoulDay(s.at)))}</td><td>${esc(dWd(s.d))}</td><td class="n">${amt(s.a)}</td><td${i ? "" : ' class="meta"'}>${esc(s.note)}</td></tr>`).join("");
-  const sum = r.kind === "없어짐" ? `${esc(r.gone ?? "")} · ${esc(r.note)}` : r.kind === "새로 생김" ? `처음 본 날 ${esc(md(r.lastDay))}${r.times ? ` · 그 뒤 ${r.times}번 바뀜` : ""}` : `처음 예정보다 <b>${esc(r.note)}</b> · ${r.times}번 변경`;
+  const sum = r.kind === "없어짐" ? `${esc(r.gone ?? "")} · ${esc(r.note)}` : r.kind === "새로 생김" ? `처음 본 날 ${esc(md(r.lastDay))}${r.times ? ` · 그 뒤 ${cnt(r.times)}번 바뀜` : ""}` : `처음 예정보다 <b>${esc(r.note)}</b> · ${cnt(r.times)}번 변경`;
   return `<template class="proof-t" data-key="${esc(`pchg-${r.key}`)}" data-title="${esc(`${r.trade || r.tradeCode} · ${r.dir === "in" ? "입금" : "출금"}`)}">`
     + `<dl class="proof-dl"><dt>바뀐 것</dt><dd>${esc(r.kind)}${r.gone ? ` · ${esc(r.gone)}` : ""}</dd><dt>원전표</dt><dd>${esc(r.key)}</dd><dt>거래처코드</dt><dd>${esc(r.tradeCode)}</dd></dl>`
     + `<table><thead><tr><th>받은 날</th><th>예정일</th><th class="n">금액</th><th>바뀐 것</th></tr></thead><tbody>${body}</tbody></table>`
