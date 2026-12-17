@@ -71,18 +71,18 @@ describe("계산 정의 한 곳", () => {
   it("업무일지·이체의 열쇠·작은 판정은 원래 파일 함수 하나(중복 계산 묶음 12-나)", () => {
     const hits: string[] = [];
     const rules: [RegExp, string][] = [
-      [/fromEntry\}#\$\{/, "web/src/worklog/todos.ts"],                                   // 다음 할 일 ↔ 할 일 열쇠(nextTodoKey·todoNextKey)
-      [/fromRoutine!?\.split\("\|"\)\[0\]/, "web/src/worklog/measures.ts"],              // 정기 업무 id(routineIdOf)
+      [/fromEntry\}#\$\{|#\$\{[\w.]*[iI]dx\}|split\("#"\)/, "web/src/worklog/todos.ts|web/src/worklog/aggregate.ts"], // aggregate nextKey = 다른 열쇠(0번은 id만)                                   // 다음 할 일 ↔ 할 일 열쇠(nextTodoKey·todoNextKey)
+      [/fromRoutine[!?]*\.(split|startsWith|slice)\b|\$\{r\.id\}\|/, "web/src/worklog/measures.ts"],              // 정기 업무 id(routineIdOf)
       [/:\s*`https:\/\/\$\{/, "web/src/worklog/tidy.ts"],                                  // 근거 주소 앞에 https(linkUrl)
       [/url\.startsWith\("#"\) \? "_self"/, "web/src/worklog/uiParts.ts"],                 // 근거 링크 그리기(evidenceLinks)
       [/function\s+checkArea\b/, "web/src/worklog/area.ts"],                                // 점검 열쇠 → 분야
       [/replace\(\/-\/g, ""\)\.slice\(2|slice\(2\)\.replace\(\/-\/g/, "web/src/report/format.ts"], // 문서번호(docNo)
-      [/replace\(\/\[\\s-\]\/g, ""\)/, "web/src/transfer/bank.ts"],                     // 계좌 숫자만(acctDigits)
+      [/replace\(\/\[(\\s-|-\\s|\\s\\-)\]\/g, ""\)/, "web/src/transfer/bank.ts"],                     // 계좌 숫자만(acctDigits)
       [/KEEP_DAYS \* 86_400_000|400 \* 86_400_000\)\.toISOString\(\);\s*$/m, "web/src/transfer/history.ts"], // 이체 기록 보관 기간(logCut)
     ];
     for (const f of files) {
       const src = fs.readFileSync(path.join(ROOT, f), "utf8");
-      for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
+      for (const [re, own] of rules) if (!own.split("|").includes(f) && re.test(src)) hits.push(`${f} (${own})`);
     }
     expect(hits).toEqual([]);
   });

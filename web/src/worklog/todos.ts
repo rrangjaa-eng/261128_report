@@ -6,6 +6,8 @@ import { isoAddDays } from "../calc/util";
 
 /** 다음 할 일 줄의 열쇠 = 일지 + 줄 번호(사용자 2026-12-07 줄마다 할 일 하나). 할 일이 맡은 줄인지는 이것으로만 본다. */
 export const nextTodoKey = (entryId: string, idx: number) => `${entryId}#${idx}`;
+/** nextTodoKey 를 거꾸로 읽음(첫 화면 「이어서」 단추). */
+export const splitNextKey = (k: string) => { const i = k.lastIndexOf("#"); return i < 0 ? { entryId: k, idx: 0 } : { entryId: k.slice(0, i), idx: Number(k.slice(i + 1)) || 0 }; };
 /** 할 일이 맡은 다음 할 일 줄의 열쇠(첫 줄은 예전처럼 fromIdx 없음 = 0). */
 export const todoNextKey = (t: Pick<Todo, "fromEntry" | "fromIdx">) => nextTodoKey(t.fromEntry ?? "", t.fromIdx ?? 0);
 /** 할 일이 아직 맡지 않은 다음 할 일 줄(지운 일지는 뺌). 저장(syncNextTodos)과 파일 가져오기 미리 알림이 함께 쓴다. */

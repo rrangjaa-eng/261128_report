@@ -26,6 +26,9 @@ export function occurrence(r: Routine, today: string): string {
 }
 /** 반복 업무 할 일 열쇠 「틀 id|회차 날」(syncRoutineTodos)의 틀 id. */
 export const routineIdOf = (t: { fromRoutine?: string }): string | null => (t.fromRoutine ? t.fromRoutine.split("|")[0]! : null);
+/** 정기 업무 회차 열쇠 「틀 id|회차 날」과 그 회차 날. */
+export const routineKey = (id: string, d: string) => `${id}|${d}`;
+const routineDayOf = (t: { fromRoutine?: string }) => (t.fromRoutine ? t.fromRoutine.slice(t.fromRoutine.indexOf("|") + 1) : "");
 /** 자료 받을 곳이 있는 반복 업무 틀(없거나 받을 곳이 비었으면 undefined). */
 export const sourceRoutineOf = (wl: Worklog, t: { fromRoutine?: string }): Routine | undefined => {
   const id = routineIdOf(t), r = id ? (wl.routines ?? []).find((x) => x.id === id) : undefined;
@@ -43,9 +46,9 @@ export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: 
     if (r.deleted) continue;
     const made = seoulDay(r.createdAt);   // 서울 날짜(아침 9시 전에 만든 틀이 하루 앞당겨지지 않게, 코덱스 검토 업무일지 M14)
     // 이미 회차가 올라온 기간(지운 것 포함)은 기한을 바꿨어도 다시 만들지 않는다(「아직 안 올라온 회차부터 적용」, 코덱스 검토 업무일지 M14).
-    const donePeriods = new Set(wl.todos.filter((t) => t.fromRoutine?.startsWith(`${r.id}|`)).map((t) => routinePeriodEnd(r, t.fromRoutine!.slice(r.id.length + 1))));
+    const donePeriods = new Set(wl.todos.filter((t) => routineIdOf(t) === r.id).map((t) => routinePeriodEnd(r, routineDayOf(t))));
     for (let cur = made, i = 0; cur <= today && i < 400; cur = addDays(routinePeriodEnd(r, cur), 1), i++) {
-      const d = occurrence(r, cur), k = `${r.id}|${d}`;
+      const d = occurrence(r, cur), k = routineKey(r.id, d);
       if (have.has(k) || made > d || donePeriods.has(routinePeriodEnd(r, d))) continue;
       have.add(k);
       add.push({ id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now });
@@ -57,7 +60,7 @@ export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: 
 export function advanceRoutine(wl: Worklog, routineId: string, today: string, now: string, mkId: () => string): { wl: Worklog; due: string | null } {
   const r = (wl.routines ?? []).find((x) => x.id === routineId && !x.deleted);
   if (!r) return { wl, due: null };
-  const d = occurrence(r, addDays(routinePeriodEnd(r, today), 1)), k = `${r.id}|${d}`;
+  const d = occurrence(r, addDays(routinePeriodEnd(r, today), 1)), k = routineKey(r.id, d);
   if (wl.todos.some((t) => t.fromRoutine === k && !t.deleted)) return { wl, due: d };
   return { wl: { ...wl, todos: [...wl.todos, { id: mkId(), title: r.title, due: d, area: r.area, kind: "정기", fromRoutine: k, createdAt: now, updatedAt: now }] }, due: d };
 }
@@ -300,7 +303,7 @@ export function reviveNextTodo(wl: Worklog, entryId: string, idx: number, now: s
   const e = wl.entries.find((x) => x.id === entryId && !x.deleted);
   const n = e ? nextsOf(e.detail).find((x) => x.idx === idx) : undefined;
   if (!e || !n) return { wl, id: null };
-  const same = (t: Todo) => t.fromEntry === entryId && (t.fromIdx ?? 0) === idx && !t.doneOn;
+  const same = (t: Todo) => !!t.fromEntry && todoNextKey(t) === nextTodoKey(entryId, idx) && !t.doneOn;
   const old = wl.todos.find(same);
   if (old) return { wl: old.deleted ? { ...wl, todos: wl.todos.map((t) => (t === old ? (({ deleted: _d, ...r }) => ({ ...r, updatedAt: now }))(t) : t)) } : wl, id: old.id };
   const id = mkId();

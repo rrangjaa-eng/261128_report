@@ -46,6 +46,7 @@ import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/pay
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
 import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";
 import { checkArea } from "./worklog/area";
+import { nextTodoKey, splitNextKey } from "./worklog/todos";
 import { makeRecalc, type Change } from "./recalc";
 import { failed, setFailSink } from "./failNote";
 import { makePayoutChecks } from "./payouts/checks";
@@ -115,7 +116,7 @@ document.getElementById("today-steps")!.addEventListener("click", (e) => {
   if (g) today.goGroup(g.dataset.homeGroup!);
   else today.goGroup();   // 「확인할 것」 칸 제목: 첫 묶음으로
 });
-const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? worklog.continueFrom(id.split("#")[0]!, Number(id.split("#")[1] ?? 0)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
+const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? (({ entryId, idx }) => worklog.continueFrom(entryId, idx))(splitNextKey(id)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
   if (a.act === "seen") own.seen(a.key, a.sig ?? "");
   else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
   else if (a.act === "collect") ($("collect") as HTMLButtonElement).click();
@@ -190,7 +191,7 @@ function drawToday() {
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] });
   // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
-  for (const n of worklog.lateNexts()) items.push({ id: `late:${n.entryId}#${n.idx}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: `${n.entryId}#${n.idx}`, todoHow: "cont" }] });
+  for (const n of worklog.lateNexts()) items.push({ id: `late:${nextTodoKey(n.entryId, n.idx)}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: nextTodoKey(n.entryId, n.idx), todoHow: "cont" }] });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap, projectGapTodos(m?.profitGap).length - gapItems.length) });
