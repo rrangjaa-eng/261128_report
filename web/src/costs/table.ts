@@ -207,13 +207,21 @@ export function costSavings(c: CostPair) {
  *  비용표 한 벌(costPair)의 계정 묶음 값을 구분별로 모으기만 한다(장부를 다시 읽지 않음). salesNow = costSavings 가 낸 그 기간 매출. */
 /** 인건비(급여·상여·퇴직급여 801~806, 팀별 인건비와 같은 묶음) 달별: 비용표 계정 값을 모으기만 한다. 작년은 같은 달(비용표가 작년 장부로 그 달들을 다 덮을 때만). */
 export function costLabor(c: CostPair, s: { salesNow: number; salesPrev: number | null }) {
-  const pick = (t: CostTable | null) => (t ? t.groups.flatMap((g) => g.parents).filter((p) => isSalary(p.code)) : null);
-  const byMonth = (ps: CostParent[]) => c.tNow.months.map((_, k) => ps.reduce((n, p) => n + (p.months[k] ?? 0), 0));
-  const now = pick(c.tNow)!, prev = pick(c.tPrev);
-  const labor = byMonth(now), prevLabor = prev ? byMonth(prev) : null;
-  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-  const n = sum(labor), p = prevLabor ? sum(prevLabor) : null;
+  const m = costMonths(c, isSalary), labor = m.now, prevLabor = m.prev;
+  const n = m.total, p = m.prevTotal;
   return { months: c.tNow.months, labor, prevLabor, now: n, prev: p, flag: outpaces(n, p, s.salesNow, s.salesPrev) ? "주의" as const : null };
+}
+/** 비용표 세목(장부 계정 코드 그대로) 한 줄씩, 묶음 이름과 함께. 경영 살핌 경품·상품권(고른 계정)이 쓴다. */
+export const costLeaves = (t: CostTable | null): (CostRow & { parentName: string })[] =>
+  t ? t.groups.flatMap((g) => g.parents.flatMap((p) => p.subs.map((x) => ({ ...x, parentName: p.name })))) : [];
+/** 비용표 한 벌(costPair)에서 계정 코드가 test 에 드는 세목을 달별로 모으기만 한다(인건비·퇴직급여·직원 급여·경품 상품권이 같이 씀).
+ *  now·prev = 달별(from~to 순), total·prevTotal = 합. 작년은 비용표가 작년 장부로 그 달들을 다 덮을 때만(아니면 null). */
+export function costMonths(c: CostPair, test: (code: string) => boolean) {
+  const pick = (t: CostTable) => costLeaves(t).filter((x) => test(x.code));
+  const byMonth = (xs: CostRow[]) => c.tNow.months.map((_, k) => xs.reduce((n, x) => n + (x.months[k] ?? 0), 0));
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const now = byMonth(pick(c.tNow)), prev = c.tPrev ? byMonth(pick(c.tPrev)) : null;
+  return { now, prev, total: sum(now), prevTotal: prev ? sum(prev) : null };
 }
 
 export interface FixedVarRow { kind: "고정비(판관비)" | "변동비(원가)" | "영업외비용"; months: number[]; now: number; prev: number | null; share: number | null }

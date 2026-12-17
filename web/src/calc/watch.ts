@@ -4,9 +4,9 @@
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import { cnt } from "./money";
 import type { JournalLine } from "./journal";
-import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, type WhyRow, monthSales, share, type Period, type WhyBy } from "../costs/table";
+import { costFixedVar, costLabor, costLeaves, costMonths, costPair, ymd, costSavings, costTrend, costWhy, type WhyRow, monthSales, share, type Period, type WhyBy } from "../costs/table";
 import { staffPayOf } from "../closing/headcount";
-import { isCode, STAFF_WAGE } from "./accounts";
+import { inAny, isCode, STAFF_WAGE } from "./accounts";
 import { plSum } from "./profit";
 import { addDays, daysBetween, seoulIso, toIso } from "./util";
 import type { Breakeven } from "./breakeven";
@@ -38,24 +38,55 @@ export interface WatchLine { key: string; cells: (string | number | null)[]; fla
 export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
 /** 오른쪽 자세히: 고른 목록 줄의 표 + (표에서 한 줄을 고르면) 아래 「왜 늘었나」 원인 표들 + 계산식·쓴 자료·기간 설명. */
 /** pickWhy: 표에서 줄을 고르면 why(원인 표)가 나오는 항목. hint = 고르기 전 안내, title = 고른 뒤 표 제목(「<줄 이름> · title」). 없으면 화면은 줄을 고르게 하지 않는다. */
-/** notes: 자세히 아래에 직접 넣는 칸(WATCH_NOTES) 입력 표를 붙인다(화면 watch/notesForm.ts). */
-export interface WatchDetail extends WatchTable { pickWhy?: { hint: string; title: string }; notes?: true; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
+/** notes: 자세히 아래에 붙일 직접 넣는 칸 입력 표(종류마다 하나, 화면 watch/notesForm.ts). options = 고르는 칸(select)의 보기. */
+export interface WatchNoteForm { kind: NoteKind; options?: { value: string; label: string }[] }
+export interface WatchDetail extends WatchTable { pickWhy?: { hint: string; title: string }; notes?: WatchNoteForm[]; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
 
 /** 장부에 없어 직접 넣는 칸(사용자 카드 2026-12-17: 장부 + 직접 넣는 칸). 저장은 이 브라우저 설정의 WATCH_NOTES 한 값. */
 export const WATCH_NOTES = "watchNotes";
+/** 칸 꼴: text 글, month 달(YYYYMM), date 날(YYYYMMDD), number 0 이상 숫자, select 보기에서 고름(글). */
+export type NoteType = "text" | "month" | "date" | "number" | "select";
+export interface NoteField { key: string; label: string; type: NoteType; ph?: string }
+/** 직접 넣는 칸 종류 한 곳: 칸 이름·꼴(읽기·입력 표·막기가 모두 이것). 첫 칸이 빈 줄은 줄로 치지 않는다. */
+export const NOTE_SPECS = {
+  subsidy: { summary: "지원금 조건 넣기·고치기", fields: [
+    { key: "name", label: "지원금", type: "text", ph: "예: 청년 일자리 지원" }, { key: "start", label: "받기 시작", type: "month" },
+    { key: "until", label: "유지 기한", type: "date" }, { key: "terms", label: "조건", type: "text", ph: "예: 6개월 고용 유지" }] },
+  leave: { summary: "남은 연차 넣기·고치기", fields: [
+    { key: "dept", label: "부서", type: "text", ph: "예: 행사1팀" }, { key: "days", label: "남은 연차(일)", type: "number" }, { key: "asOf", label: "기준일", type: "date" }] },
+  giftAcct: { summary: "경품·상품권 계정 고르기", fields: [{ key: "code", label: "계정", type: "select" }] },
+  giftStock: { summary: "남은 상품권 넣기·고치기", fields: [
+    { key: "asOf", label: "확인한 날", type: "date" }, { key: "amount", label: "남은 금액(원)", type: "number" }, { key: "memo", label: "메모", type: "text", ph: "예: 문화상품권 10만 원권 5장" }] },
+} as const satisfies Record<string, { summary: string; fields: readonly NoteField[] }>;
+export type NoteKind = keyof typeof NOTE_SPECS;
 /** 정부지원금 조건 한 건: 이름·받기 시작한 달(YYYYMM)·고용 유지 기한(YYYYMMDD)·조건 글. 모르면 "". */
 export interface SubsidyNote { name: string; start: string; until: string; terms: string }
-export interface WatchNotes { subsidy: SubsidyNote[] }
+/** 부서별 남은 연차(사람 이름 없이): 부서 글·남은 일수(모르면 null)·기준일(YYYYMMDD, 모르면 ""). */
+export interface LeaveNote { dept: string; days: number | null; asOf: string }
+/** 경품·상품권으로 볼 계정 코드(비용표 세목 코드, 사용자 카드 2026-12-17: 설정에서 직접 고르기). */
+export interface GiftAcctNote { code: string }
+/** 남은 상품권: 확인한 날·남은 금액(원, 모르면 null)·메모. */
+export interface GiftStockNote { asOf: string; amount: number | null; memo: string }
+export interface WatchNotes { subsidy: SubsidyNote[]; leave: LeaveNote[]; giftAcct: GiftAcctNote[]; giftStock: GiftStockNote[] }
 const realYmd = (d: string) => /^\d{8}$/.test(d) && addDays(d, 0) === d;   // 달력에 있는 날(20261399 같은 것은 버림)
 const realYm = (m: string) => /^\d{6}$/.test(m) && realYmd(`${m}01`);
-/** 저장된 값 읽기: 꼴이 틀린 줄은 버리고, 날짜 꼴이 틀린 칸은 "". */
+/** 칸 하나 읽기(꼴이 틀리면 글은 "", 숫자는 null). 화면 입력 표의 막기도 이것으로 판정한다. */
+export function noteValue(type: NoteType, x: unknown): string | number | null {
+  if (type === "number") return typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null;
+  const v = typeof x === "string" ? x.trim() : "";
+  return type === "month" ? (realYm(v) ? v : "") : type === "date" ? (realYmd(v) ? v : "") : v;
+}
+/** 저장된 값 읽기: 종류마다 꼴이 틀린 줄(첫 칸이 빈 줄·객체가 아닌 것)은 버리고, 꼴이 틀린 칸은 ""·null. */
 export function readWatchNotes(v: unknown): WatchNotes {
-  const list = v && typeof v === "object" && Array.isArray((v as { subsidy?: unknown }).subsidy) ? (v as { subsidy: unknown[] }).subsidy : [];
-  const str = (x: unknown) => (typeof x === "string" ? x : "");
-  const subsidy = list.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && typeof (x as { name?: unknown }).name === "string")
-    .filter((x) => (x.name as string).trim() !== "")
-    .map((x) => ({ name: (x.name as string).trim(), start: realYm(str(x.start)) ? str(x.start) : "", until: realYmd(str(x.until)) ? str(x.until) : "", terms: str(x.terms) }));
-  return { subsidy };
+  const kind = (k: NoteKind) => {
+    const list = v && typeof v === "object" && Array.isArray((v as Record<string, unknown>)[k]) ? (v as Record<string, unknown[]>)[k]! : [];
+    const fields: readonly NoteField[] = NOTE_SPECS[k].fields, first = fields[0]!;
+    return list.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && typeof (x as Record<string, unknown>)[first.key] === "string")
+      .map((x) => Object.fromEntries(fields.map((f) => [f.key, noteValue(f.type, x[f.key])])))
+      .filter((x) => x[first.key] !== "");
+  };
+  return { subsidy: kind("subsidy") as unknown as SubsidyNote[], leave: kind("leave") as unknown as LeaveNote[],
+    giftAcct: kind("giftAcct") as unknown as GiftAcctNote[], giftStock: kind("giftStock") as unknown as GiftStockNote[] };
 }
 
 export interface WatchInput {
@@ -207,6 +238,24 @@ export function buildWatch(i: WatchInput): Watch {
     return { shop, name: last.shopName, acct: last.acctName, used: usedMonths(months.map((m) => shopMonth(us, m).reduce((a, u) => a + u.amount, 0))), n: us.length, sum: us.reduce((a, u) => a + u.amount, 0), us };
   }).filter(everyMonth).sort((a, b) => b.sum - a.sum);
   const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
+  // 살필 항목 10 퇴직연금(DC, 사용자 카드: 한 해에 한 번 냄) — 비용표 세목을 달별로 모으기만(costMonths). 직원 급여 = 802~805(STAFF_WAGE, 인건비 직원 수와 같은 묶음).
+  // 주의 = 1~12월을 보고 그 해가 끝났는데 퇴직급여가 직원 급여의 12분의 1보다 적음(근로자퇴직급여 보장법 DC 최소 부담금, 해 중간에는 아직 안 냈을 수 있어 표시 안 함).
+  const retire = costMonths(pair, (c) => isCode(c, "retirePay")), wage = costMonths(pair, (c) => inAny(c, STAFF_WAGE));
+  const dcFlag = i.from === 1 && i.to === 12 && i.today > `${i.year}1231` && retire.total < wage.total / 12 ? "주의" as const : null;
+  // 연차(사용자 16:37Z 「연차 넣어봐」): 장부·수집 자료에 없어 직접 넣은 부서별 남은 일수 × 1일 임금 어림.
+  // 1일 임금 = 기간 끝 달 직원 1인당 급여(StaffPay perHead, 상여·수당 포함 평균) ÷ 209시간 × 8시간(주 40시간 월 소정근로시간) — 통상임금이 아니라 어림.
+  const dayPay = (() => { const ph = sp.perHead(endYm); return ph === null ? null : ph / 209 * 8; })();
+  const leaveRows = i.notes.leave.map((n, k) => ({ key: String(k), cells: [n.dept, n.days, n.asOf ? toIso(n.asOf) : null, dayPay === null ? null : Math.round(dayPay),
+    dayPay === null || n.days === null ? null : Math.round(n.days * dayPay)] as (string | number | null)[], flag: null }));
+  const leaveSum = dayPay !== null && i.notes.leave.some((n) => n.days !== null) ? i.notes.leave.reduce((a, n) => a + (n.days === null ? 0 : Math.round(n.days * dayPay)), 0) : null;
+  // 살필 항목 5 경품·상품권(사용자 카드: 설정에서 계정 직접 고르기) — 고른 세목 코드만 비용표에서. 보기 = 올해·작년 비용표의 세목.
+  const giftCodes = new Set(i.notes.giftAcct.map((g) => g.code));
+  const leafLabel = (x: { parentName: string; name: string; code: string }) => (x.name && x.name !== x.parentName ? `${x.parentName} · ${x.name}` : x.parentName);
+  const leaves = new Map<string, string>();
+  for (const x of [...costLeaves(pair.tNow), ...costLeaves(pair.tPrev), ...costLeaves(pair.tYear)]) if (!leaves.has(x.code)) leaves.set(x.code, leafLabel(x));
+  const giftOptions = [...leaves].sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label: `${label} (${value})` }));
+  const giftBy = [...giftCodes].map((code) => ({ code, name: leaves.get(code) ?? code, m: costMonths(pair, (c) => c === code) }));
+  const gift = giftCodes.size ? costMonths(pair, (c) => giftCodes.has(c)) : null;
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
       flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
@@ -214,6 +263,8 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: sc?.total.avgDays ?? null, prev: null, unit: "일", flag: sc?.rows.some((r) => r.slowing) ? "주의" : null },
     { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: labor.now, prev: labor.prev, unit: "원", flag: labor.flag },
     { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: subSum(subNow), prev: subSum(subPrev), unit: "원", flag: subNotes.some((n) => n.flag) ? "주의" : null },
+    { key: "dc", group: "인건비", label: "퇴직연금(DC) 부담금(퇴직급여)", now: retire.total, prev: retire.prevTotal, unit: "원", flag: dcFlag },
+    { key: "leave", group: "인건비", label: "남은 연차 미사용 수당(어림)", now: leaveSum, prev: null, unit: "원", flag: null },
     { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: sizes?.bands[0]?.rate ?? null, prev: null, unit: "%", flag: sizes?.smallWorse ? "주의" : null },
     { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: gpHead(teamRows), prev: tpPrev ? gpHead(teamRows.map((t) => prevTeam.get(t.code))) : null, unit: "원", flag: null },
     { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: costRate?.total.ledger.rate ?? null, prev: null, unit: "%", flag: null },
@@ -230,6 +281,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "cost-monthly", group: "비용", label: "매달 나간 거래처", now: monthly.length, prev: null, unit: "곳", flag: null },
     { key: "cost-fixed", group: "비용", label: "고정비(판관비)·변동비(원가)", now: fixed.now, prev: fixed.prev, unit: "원", flag: null },
     { key: "cost-breakeven", group: "비용", label: "한 달 고정비·손익분기 매출", now: be?.amount ?? null, prev: null, unit: "원", flag: null },
+    { key: "gift", group: "비용", label: "경품·상품권 비용(고른 계정)", now: gift?.total ?? null, prev: gift?.prevTotal ?? null, unit: "원", flag: null },
   ];
   const prevBy = new Map((concPrev?.rows ?? []).map((r) => [tradeKey(r.tradeCode), r.amount]));   // 코드 앞 0 무시(keys.ts)
   const cum = (conc?.rows ?? []).map((_, k, a) => a.slice(0, k + 1).reduce((n, r) => n + r.amount, 0) / conc!.sum);
@@ -273,12 +325,37 @@ export function buildWatch(i: WatchInput): Watch {
     subsidy: () => ({
       cols: [col("달", null), col("받은 금액", "원"), col("작년 같은 달", "원"), col("직원 수", "명")],
       rows: labor.months.map((ym) => ({ key: ym, cells: [`${+ym.slice(4)}월`, subNow.get(ym.slice(4)) ?? 0, subPrev ? subPrev.get(ym.slice(4)) ?? 0 : null, sp.heads(ym)], flag: null })),
-      notes: true,
+      notes: [{ kind: "subsidy" }],
       extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes }],
       how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(인건비 추세와 같음). `
         + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 고른 기간 끝 달(모르면 비움). 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
         + (subPrev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+    }),
+    dc: () => ({
+      cols: [col("달", null), col("직원 급여(802~805)", "원"), col("퇴직급여(806)", "원"), col("급여의 12분의 1", "원"), col("작년 같은 달 퇴직급여", "원")],
+      rows: [...pair.tNow.months.map((ym, k) => ({ key: ym, cells: [`${+ym.slice(4)}월`, wage.now[k]!, retire.now[k]!, wage.now[k]! / 12, retire.prev ? retire.prev[k]! : null] as (string | number | null)[], flag: null })),
+        { key: "total", cells: ["기간", wage.total, retire.total, wage.total / 12, retire.prevTotal], flag: dcFlag }],
+      how: `${i.year}년 ${span} 장부 퇴직급여(계정 806)와 직원 급여(802~805, 임원급여 801 뺌) 달별(비용표 값). 퇴직연금이 DC형이라 회사 부채는 없고, 볼 것은 부담금을 제때 냈는지(사용자: 한 해에 한 번). `
+        + `DC형 최소 부담금 = 한 해 임금 총액의 12분의 1 이상(근로자퇴직급여 보장법). 「주의」 = 1~12월을 보고 그 해가 끝났는데 퇴직급여가 직원 급여의 12분의 1보다 적음 — 해 중간에는 표시하지 않음. `
+        + `급여에 상여·수당이 섞여 있고 임원 부담금도 퇴직급여에 들어갈 수 있어 어림 비교이며, 정확한 부담금은 퇴직연금 사업자 납입 내역으로 확인. ` + (retire.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+    }),
+    leave: () => ({
+      cols: [col("부서", null), col("남은 연차", "일"), col("기준일", null), col("1일 임금(어림)", "원"), col("미사용 수당(어림)", "원")],
+      rows: leaveRows,
+      notes: [{ kind: "leave" }],
+      how: `남은 연차는 위하고·인트라넷 수집 자료에 없어 부서별로 직접 넣은 값(사람 이름은 넣지 않음). 1일 임금(어림) = ${+endYm.slice(4)}월 직원 1인당 급여(직원 급여 802~805를 받은 사원 기준, 인건비 추세와 같음) ÷ 209시간 × 8시간. `
+        + `상여·수당이 섞인 평균이라 실제 통상임금과 다르고, 연차 사용 촉진을 했으면 수당을 주지 않을 수 있어 연말에 생길 수 있는 비용의 크기만 봄. ` + (dayPay === null ? "그 달 직원 수를 몰라 1일 임금은 비움." : ""),
+    }),
+    gift: () => ({
+      cols: [col("계정", null), ...pair.tNow.months.map((ym) => col(`${+ym.slice(4)}월`, "원")), col("기간", "원"), col("작년 같은 기간", "원")],
+      rows: giftBy.map((g) => ({ key: g.code, cells: [g.name, ...g.m.now, g.m.total, g.m.prevTotal], flag: null })),
+      notes: [{ kind: "giftAcct", options: giftOptions }, { kind: "giftStock" }],
+      extra: [{ title: "남은 상품권(직접 넣은 것)", cols: [col("확인한 날", null), col("남은 금액", "원"), col("메모", null)],
+        rows: i.notes.giftStock.map((n, k) => ({ key: String(k), cells: [toIso(n.asOf), n.amount, n.memo || null], flag: null })) }],
+      how: `${i.year}년 ${span} 고른 계정(비용표 세목, 아래에서 고름) 장부 금액 달별. 경품·상품권 계정은 회사마다 달라 직접 고르고, 고르지 않으면 비움. `
+        + `남은 상품권은 장부에 없어 직접 넣은 값 — 산 금액(장부)과 나눠 준 기록·남은 것을 맞춰 두면 비용 근거가 됨. 경품은 받는 사람 기타소득으로 원천징수 대상일 수 있어 세무 대리인과 확인. `
+        + (gift && gift.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
     "team-gp-head": () => {
       const ms = teamMonths(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31")).map((m) => ({ ym: m.ym, by: new Map(teamCosts(m.tp).map((t) => [t.code, t])) }));
