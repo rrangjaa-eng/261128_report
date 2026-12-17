@@ -15,7 +15,7 @@ describe("payableEvidence: 자금계획에 없는 몫이 어느 전표인지", (
 
   it("잔액을 작년 말 이월·올해 생김·올해 냄으로 나눈다", () => {
     const e = payableEvidence({ lines: cur, prevLines: prev, opening: 1000, plan });
-    expect(e.split).toEqual({ opening: 1000, credit: 600, debit: 200, balance: 1400, planned: 400, gap: 1000 });
+    expect(e.split).toEqual({ opening: 1000, credit: 600, debit: 200, balance: 1400, prepaid: 0, planned: 400, gap: 1000 });
   });
 
   it("자금계획 줄마다 이어진 원전표를 보인다", () => {
@@ -36,6 +36,13 @@ describe("payableEvidence: 자금계획에 없는 몫이 어느 전표인지", (
     const f = payableEvidence({ lines: cur, prevLines: prev, opening: 1000, plan: [{ ...plan[0]!, amount: 390 }] });
     expect(f.gapLines.status).toBe("none");
     expect(f.gapLines.lines.map((l) => l.voucher)).toEqual(["50001", "50003"]);
+  });
+
+  it("선급금 대체를 기다리는 증빙 미지급금은 이미 낸 것: 차이에서 빼고 후보에도 넣지 않는다(prepaid.ts)", () => {
+    const ls = [L("20260501", "1", 0, 500), L("20260502", "2", 0, 300), L("20260503", "3", 0, 200)];
+    const e = payableEvidence({ lines: ls, prevLines: [], opening: 0, plan: [], prepaid: [ls[0]!] });
+    expect(e.split).toMatchObject({ balance: 1000, prepaid: 500, planned: 0, gap: 500 });
+    expect(e.gapLines).toEqual({ status: "one", lines: [ls[1], ls[2]] });
   });
 
   it("작년 분개장이 없으면 작년 이월은 한 덩어리로 두고 후보에서 뺀다", () => {

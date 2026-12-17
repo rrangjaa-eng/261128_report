@@ -237,7 +237,7 @@ export interface ReportModel {
   /** 장부에 아직 없는 카드 사용(위하고 신용카드 전표상태 확정 가능·미추천) 건별, 최근 것부터. 카드 자료가 없으면 null. */
   cardWait?: { date: string; card: string; shop: string; account: string; state: string; amount: Won; cost: boolean }[] | null;
   /** 장부에 갚을 돈이 남았는데 자금계획 지급이 없거나 모자란 거래처. 전망에는 안 넣음. */
-  unplannedPayables?: { id: string; client: string; balance: Won; planned: Won; gap: Won }[];
+  unplannedPayables?: { id: string; client: string; balance: Won; planned: Won; gap: Won; /** 선급금으로 이미 낸 몫(대체 전) */ prepaid?: Won }[];
   /** 받은 자금계획의 마지막 달(YYYY-MM). 확장은 오늘 기준 3개월 뒤 달까지만 받는다(2026-12-02). */
   planUntil?: string;
   /** 지난주 인쇄한 보고보다 바뀐 4주 일정(큰 차이 순). 지난 기록이 없으면 null. */

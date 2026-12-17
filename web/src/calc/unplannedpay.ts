@@ -9,11 +9,13 @@ import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 import { toIso } from "./util";
 
-export interface UnplannedPayable { tradeCode: string; tradeName: string; balance: number; planned: number; gap: number }
+export interface UnplannedPayable { tradeCode: string; tradeName: string; balance: number; planned: number; gap: number; /** 선급금으로 이미 낸 몫(대체 전 증빙 미지급금, prepaid.ts) */ prepaid: number }
 
 export function payablesNotInPlan(
   payables: { tradeCode: string; tradeName: string; balance: number }[],
   plan: PlanItem[], settledPlanIds: Set<string> | string[], skipTrades: Set<string> = new Set(),
+  /** 거래처코드별 선급금 대체를 기다리는 미지급금(prepaid.ts awaitingByTrade). 이미 선급금으로 냈으므로 갚을 몫이 아니다. */
+  awaitingPrepaid: Map<string, number> = new Map(),
 ): { items: UnplannedPayable[]; total: number; check: CheckResult } {
   const settled = settledPlanIds instanceof Set ? settledPlanIds : new Set(settledPlanIds);
   const planned = new Map<string, number>();
@@ -28,8 +30,8 @@ export function payablesNotInPlan(
     const k = /^\d+$/.test(t.tradeCode.trim()) ? tradeKey(t.tradeCode) : "";
     if (!k || skipTrades.has(k) || t.balance <= 0) continue;
     const pl = planned.get(k) ?? 0;
-    const gap = t.balance - pl;
-    if (gap > 0.5) items.push({ tradeCode: t.tradeCode, tradeName: t.tradeName, balance: t.balance, planned: pl, gap });
+    const pre = awaitingPrepaid.get(k) ?? 0, gap = t.balance - pre - pl;
+    if (gap > 0.5) items.push({ tradeCode: t.tradeCode, tradeName: t.tradeName, balance: t.balance, planned: pl, gap, prepaid: pre });
   }
   items.sort((a, b) => b.gap - a.gap);
   const total = items.reduce((s, x) => s + x.gap, 0);
@@ -43,7 +45,7 @@ export function payablesNotInPlan(
       : "장부에 남은 미지급 채무는 모두 자금계획에 지급이 잡혀 있습니다(거래처코드 기준).",
     evidence: {
       facts: [["견준 것", "거래처마다 장부 미지급 잔액(외상매입금·미지급금) − 아직 안 낸 자금계획 지급 합(거래처코드로 이음). 0원보다 크면 자금계획에 없는 몫"], ["잔액이 남은 거래처", `${payables.filter((t) => t.balance > 0).length}곳`], ["자금계획에 없는 몫이 있는 거래처", `${items.length}곳 · ${evWon(total)}`], ["거래처마다 자세히", "건별 표의 거래처를 누르면 자금계획 줄·원전표·남은 전표가 보입니다"]],
-      tables: [{ title: `잔액이 남은 거래처 ${payables.filter((t) => t.balance > 0).length}곳`, heads: ["거래처코드", "거래처", "장부 잔액(원)", "자금계획 지급(원)", "자금계획에 없는 몫(원)"], rows: payables.filter((t) => t.balance > 0).map((t) => { const k = /^\d+$/.test(t.tradeCode.trim()) ? tradeKey(t.tradeCode) : "", pl = k ? planned.get(k) ?? 0 : 0; return [t.tradeCode, t.tradeName, t.balance, pl, Math.max(t.balance - pl, 0)] as (string | number)[]; }).sort((a, b) => (b[4] as number) - (a[4] as number)) }],
+      tables: [{ title: `잔액이 남은 거래처 ${payables.filter((t) => t.balance > 0).length}곳`, heads: ["거래처코드", "거래처", "장부 잔액(원)", "선급금으로 낸 것(원)", "자금계획 지급(원)", "자금계획에 없는 몫(원)"], rows: payables.filter((t) => t.balance > 0).map((t) => { const k = /^\d+$/.test(t.tradeCode.trim()) ? tradeKey(t.tradeCode) : "", pl = k ? planned.get(k) ?? 0 : 0, pre = k ? awaitingPrepaid.get(k) ?? 0 : 0; return [t.tradeCode, t.tradeName, t.balance, pre, pl, Math.max(t.balance - pre - pl, 0)] as (string | number)[]; }).sort((a, b) => (b[5] as number) - (a[5] as number)) }],
     },
   };
   return { items, total, check };
@@ -53,7 +55,8 @@ export function payablesNotInPlan(
 
 export interface PayableEvidence {
   /** 잔액 = 작년 말 이월 + 올해 생긴 미지급(대변) − 올해 낸 것(차변). gap = 잔액 − 자금계획. */
-  split: { opening: number; credit: number; debit: number; balance: number; planned: number; gap: number };
+  /** gap = 잔액 − 선급금으로 낸 것(prepaid) − 자금계획. */
+  split: { opening: number; credit: number; debit: number; balance: number; prepaid: number; planned: number; gap: number };
   /** 자금계획 지급 줄과 이어진 장부 원전표(날짜·전표번호). 못 이었으면 빈 글자. */
   planRows: { id: string; date: string; amount: number; label: string; origin: string }[];
   /**
@@ -85,18 +88,22 @@ function pickSum(xs: JournalLine[], target: number): JournalLine[][] | null {
  * lines·prevLines 는 그 거래처의 장부 줄(올해·작년). 채무 계정(251·252·253)만 쓴다. opening 은 그 거래처 올해 초기이월 채무.
  * plan 은 아직 안 낸 자금계획 지급 줄과 이어진 원전표 줄(linked, 같은 날·같은 금액이 여럿이면 모두, 못 이었으면 빈 배열).
  */
-export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalLine[] | null; opening: number; plan: { id: string; date: string; amount: number; label: string; linked: JournalLine[] }[] }): PayableEvidence {
+export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalLine[] | null; opening: number; plan: { id: string; date: string; amount: number; label: string; linked: JournalLine[] }[];
+  /** 이 거래처의 선급금 대체를 기다리는 증빙 미지급금 줄(prepaid.ts awaitingAp). 갚을 몫이 아니라 자금계획에 없는 몫 후보에서 뺀다. */
+  prepaid?: JournalLine[] }): PayableEvidence {
   const ap = (l: JournalLine) => inAny(l.account, AP_LINES);
   const cur = inp.lines.filter(ap), prev = (inp.prevLines ?? []).filter(ap);
   const credit = cur.reduce((s, l) => s + l.credit, 0), debit = cur.reduce((s, l) => s + l.debit, 0);
   const balance = inp.opening + credit - debit, planned = inp.plan.reduce((s, p) => s + p.amount, 0);
-  const split = { opening: inp.opening, credit, debit, balance, planned, gap: balance - planned };
+  const prepaid = (inp.prepaid ?? []).reduce((s, l) => s + l.credit, 0);
+  const split = { opening: inp.opening, credit, debit, balance, prepaid, planned, gap: balance - prepaid - planned };
   const planRows = inp.plan.map((p) => ({ id: p.id, date: p.date, amount: p.amount, label: p.label, origin: p.linked.length ? `${iso(p.linked[0]!.date)} ${p.linked.map((l) => l.voucher).join("·")}${p.linked.length > 1 ? " 중 하나" : ""}` : "" }));
   // 후보: 작년 분개장이 있으면 작년·올해, 없으면 올해 대변 줄. 자금계획과 이은 줄, 같은 금액 반대 줄(취소), 같은 금액 출금이 있는 줄은 뺀다.
   const all = [...(inp.prevLines ? prev : []), ...cur].sort((a, b) => a.date.localeCompare(b.date));
   const open = new Set(all.filter((l) => l.credit > 0));
   // 원전표 후보가 여럿(같은 날·같은 금액)이면 아직 안 지운 앞 줄 하나를 자금계획 몫으로 본다.
   for (const p of inp.plan) { const x = p.linked.find((l) => open.has(l)); if (x) open.delete(x); }
+  for (const l of inp.prepaid ?? []) open.delete(l);
   for (const n of all.filter((l) => l.credit < 0)) { const x = [...open].find((l) => l.credit === -n.credit && l.date <= n.date); if (x) open.delete(x); }
   const debits = all.filter((l) => l.debit > 0);
   // 출금 적요의 원전표 열쇠(거래처코드 10자리 + 날짜 8자리 + 순번 2자리)가 있으면 그 날짜·같은 금액 줄 먼저.
