@@ -79,9 +79,8 @@ function bookRowHtml(r: BookRow, i: string) {
 function bookTableHtml(b: TaxBook, scope: string) {
   const groups = GROUPS.map((g) => b.rows.filter((r) => r.group === g)).map((rs, gi) => rs.length
     ? `<tbody><tr class="grp"><th colspan="7" scope="rowgroup">${esc(GROUPS[gi])} ${cnt(rs.length)}개</th></tr>${rs.map((r, k) => bookRowHtml(r, `${scope}-${gi}-${k}`)).join("")}</tbody>` : "").join("");
-  // 합계는 tfoot 이 아닌 마지막 묶음: 휴대폰 세로 쌓기(.ft-stack)는 tfoot 을 숨긴다.
   return `<div class="ft-stack"><table class="tb-items">${headHtml(ITEM_COLS)}${groups}
-<tbody class="tb-total"><tr data-ft-row><td class="c-name"><b>합계</b></td><td></td><td></td><td class="n" data-l="${ITEM_COLS[3]}"><b>${amt(b.total.diff)}</b></td><td class="n" data-l="${ITEM_COLS[4]}"><b>${signedAmt(b.total.effect)}</b></td><td></td><td class="n" data-l="${ITEM_COLS[6]}"><b>${amt(b.total.close)}</b></td></tr></tbody></table></div>`;
+<tfoot><tr><td><b>합계</b></td><td></td><td></td><td class="n" data-l="${ITEM_COLS[3]}"><b>${amt(b.total.diff)}</b></td><td class="n" data-l="${ITEM_COLS[4]}"><b>${signedAmt(b.total.effect)}</b></td><td></td><td class="n" data-l="${ITEM_COLS[6]}"><b>${amt(b.total.close)}</b></td></tr></tfoot></table></div>`;
 }
 
 function carryYearsHtml(name: string, ys: CarryYear[]) {
