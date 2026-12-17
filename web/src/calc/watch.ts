@@ -5,6 +5,7 @@
 import type { JournalLine } from "./journal";
 import { costPair, costSavings, costTrend, costWhy, type Period, type WhyBy } from "../costs/table";
 import type { Remaining } from "../closing/remaining";
+import { teamCosts, teamProfit } from "./teamprofit";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달";
@@ -43,9 +44,15 @@ export function buildWatch(i: WatchInput): Watch {
   const pair = costPair(i.lines, i.prevLines, p);   // 비용표 한 벌을 두 탭이 같이 씀
   const save = costSavings(pair), trend = costTrend(pair, i.remain);
   const span = i.from === i.to ? `${i.from}월` : `${i.from}~${i.to}월`;
+  // 팀별: 팀 이익 계산 한 곳(teamProfit, 대표 월간 팀 표·결산 팀 예산과 같은 규칙)을 같은 기간으로. 작년은 비용표가 작년 장부로 그 달들을 다 덮을 때만.
+  const mm = (y: string | number, m: number, d: string) => `${y}${String(m).padStart(2, "0")}${d}`;
+  const tp = teamProfit(i.lines, mm(i.year, i.from, "01"), mm(i.year, i.to, "31"));
+  const tpPrev = pair.prev && i.prevLines ? teamProfit(i.prevLines, mm(+i.year - 1, i.from, "01"), mm(+i.year - 1, i.to, "31")) : null;
+  const team = teamCosts(tp);
   const rows: WatchRow[] = [
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
+    { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
   ];
   const details: Record<string, (pick?: string) => WatchDetail> = {
     "cost-save": (pick) => ({
@@ -70,6 +77,12 @@ export function buildWatch(i: WatchInput): Watch {
           ? `연말 예상 = ${trend.basis.slice(0, 4)}-${trend.basis.slice(4, 6)}-${trend.basis.slice(6)}까지 장부 + 결산·세금의 남은 판관비를 같은 근거 달의 계정 비율로 나눈 것(판관비만, 감가상각비 뺌, 「올해」 칸과 끝 날이 다를 수 있음). 원가는 프로젝트별 남은 달 예상 한 줄, 영업외비용·감가상각비는 결산 연말 어림에 계정별로 없어 비움. `
           : "결산·세금의 남은 달 예상이 없어 연말 예상은 비움. ")
         + (trend.rows.some((r) => r.prev === null) ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장."),
+    }),
+    "cost-team": () => ({
+      cols: [col("팀", null), col("매출", "원"), col("인건비", "원"), col("행사 원가", "원"), col("팀 경비", "원"), col("합계", "원"), col("매출 대비", "%"), col("평균 인원", "명"), col("1인당", "원"), col("팀 총이익", "원")],
+      rows: team.map((t) => ({ key: t.code, cells: [t.name, t.revenue, t.labor, t.event, t.expense, t.total, t.share, t.heads, t.perHead, t.gp], flag: null })),
+      how: `${i.year}년 ${span} 장부를 부서 코드로 나눔. 인건비 = 급여·상여·퇴직급여(계정 801~806), 행사 원가 = 원가 + 프로젝트 코드 붙은 판관비, 팀 경비 = 그 밖 판관비(영업외비용은 뺌). `
+        + `팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(대표 월간 팀 표와 같음). 평균 인원 = 달마다 직원급여(802) 받은 사원 수의 평균(사원 코드 없는 급여가 있으면 모름). 매출이 없는 부서는 매출 대비를 비움.`,
     }),
   };
   return { rows, detail: (key, pick) => details[key]?.(pick) ?? null };

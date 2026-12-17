@@ -3,10 +3,10 @@
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 실적률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
-import { inAny, SALARY, STAFF_WAGE } from "../calc/accounts";
+import { STAFF_WAGE } from "../calc/accounts";
 import { plRows } from "../calc/profit";
 import type { JournalLine } from "../calc/journal";
-import { teamProfit } from "../calc/teamprofit";
+import { sgaKind, teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
 import { cnt, pctT, wonT } from "../calc/money";
 import { staffPayOf } from "./headcount";
@@ -71,9 +71,8 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     if (x.sec === "매출") { byMonth[Number(x.date.slice(4, 6)) - 1]! += v; continue; }
     if (x.sec !== "판관비") continue;
     // 프로젝트 코드가 붙은 판관비(급여 포함)는 팀 총이익에서 이미 뺐다(teamProfit sgaProject) → 급여·기타에 다시 넣지 않는다(코덱스 검토 M08).
-    if ((l.wehagoProject || l.projectCode) && teamCodes.has(l.deptCode ?? "")) { /* 팀 총이익 쪽 */ }
-    else if (inAny(l.account, SALARY)) salary += v;
-    else other += v;
+    const k = sgaKind(l, teamCodes.has(l.deptCode ?? ""));
+    if (k === "labor") salary += v; else if (k === "expense") other += v;   // project = 팀 총이익 쪽
   }
   const known = byMonth.slice(0, closed).filter((v) => v > 0);
   const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
@@ -187,9 +186,8 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
     if (sec === "매출") { a.revenue += v; a.gp += v; continue; }
     if (sec === "원가") a.gp -= v;
     else if (sec === "판관비") {
-      if ((l.wehagoProject || l.projectCode) && budgetTeams.has(l.deptCode ?? "")) a.gp -= v;   // 예산 팀의 프로젝트 코드 붙은 판관비(급여 포함)는 팀 총이익 쪽(예산과 같은 기준)
-      else if (inAny(l.account, SALARY)) a.salary += v;
-      else a.other += v;
+      const k = sgaKind(l, budgetTeams.has(l.deptCode ?? ""));   // 예산 팀의 프로젝트 코드 붙은 판관비(급여 포함)는 팀 총이익 쪽(예산과 같은 기준)
+      if (k === "project") a.gp -= v; else if (k === "labor") a.salary += v; else a.other += v;
     }
   }
   const B = c.months.slice(0, upto), Ac = act.slice(0, upto);
