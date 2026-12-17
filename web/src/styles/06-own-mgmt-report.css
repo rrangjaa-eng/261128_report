@@ -51,7 +51,7 @@
 @media (max-width: 600px) { .mgdoc table.grid.stack:has(thead th:nth-child(7)) { min-width: 0; } }   /* 휴대폰: 넓은 표도 줄마다 쌓기(09) */
 @media print {
   .mgdoc table.grid:has(thead th:nth-child(7)) { min-width: 0; }
-  .mgdoc table.grid:has(thead th:nth-child(7)) th, .mgdoc table.grid:has(thead th:nth-child(7)) td { font-size: 7.5pt; padding: 2px 3px; }
+  .mgdoc table.grid:has(thead th:nth-child(7)) th, .mgdoc table.grid:has(thead th:nth-child(7)) td { font-size: 9pt; padding: 2px 3px; }
   .mgdoc .grid td:first-child { min-width: 7em; }
 }
 /* 메뉴가 일곱 개라 폰에서는 메뉴 줄만 옆으로 민다(쪽 전체는 밀리지 않게). */

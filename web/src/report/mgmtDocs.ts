@@ -565,7 +565,9 @@ function editsAnnex(m: ReportModel, st: EditStatus[]): string {
     if (t === "team") return esc(m.teams.find((p) => p.id === v)?.name ?? String(v));
     return esc(String(v));
   };
-  return g(["줄", "칸", "원래 값|n", "고친 값|n", "상태"], st.map((x) => `<tr><td>${FIELDS[x.edit.kind].title}<span class="sub">${esc(x.label || x.edit.key)} · ${esc(String(x.edit.key ?? ""))}</span></td><td>${FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.label ?? esc(x.edit.field)}</td>${n(show(x, x.edit.orig))}${n(show(x, x.edit.value))}<td>${x.state}</td></tr>`)) +
+  // 금액만 숫자 칸(오른쪽·한 줄). 이름·글 값은 글 칸 — 숫자 칸(nowrap)에 긴 이름이 들어가면 인쇄에서 표가 종이 밖으로 나감.
+  const cell = (x: EditStatus, v: unknown) => FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.type === "won" ? n(show(x, v)) : `<td>${show(x, v)}</td>`;
+  return g(["줄", "칸", "원래 값", "고친 값", "상태"], st.map((x) => `<tr><td>${FIELDS[x.edit.kind].title}<span class="sub">${esc(x.label || x.edit.key)} · ${esc(String(x.edit.key ?? ""))}</span></td><td>${FIELDS[x.edit.kind].fields.find((f) => f.field === x.edit.field)?.label ?? esc(x.edit.field)}</td>${cell(x, x.edit.orig)}${cell(x, x.edit.value)}<td>${x.state}</td></tr>`)) +
     remark("원자료(위하고·인트라넷)는 그대로 두고 대표 보고에만 쓴 값. 위 근거 표의 (고침) 줄.");
 }
 

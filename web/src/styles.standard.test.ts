@@ -72,3 +72,79 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절, 2026-12-17)", () => {
+  // @media print { … } 안의 font-size 만 본다(중괄호를 세어 블록 끝을 찾음).
+  const printBlocks = (s: string) => {
+    const out: string[] = [];
+    for (const m of s.matchAll(/@media[^{]*\bprint\b[^{]*\{/g)) {
+      let i = m.index! + m[0].length, depth = 1;
+      const start = i;
+      while (i < s.length && depth) { if (s[i] === "{") depth++; else if (s[i] === "}") depth--; i++; }
+      out.push(s.slice(start, i - 1));
+    }
+    return out;
+  };
+  const px = (v: string) => { const m = /^([\d.]+)(px|pt)$/.exec(v.trim()); return m ? (m[2] === "pt" ? +m[1] * 4 / 3 : +m[1]) : null; };
+  it("인쇄 블록 안 font-size 는 모두 12px(9pt) 이상", () => {
+    const bad: string[] = [];
+    for (const f of files) for (const b of printBlocks(css(f))) for (const m of b.matchAll(/([^{};]+)\{[^{}]*?font-size:\s*([\d.]+(?:px|pt))/g)) {
+      const v = px(m[2]!);
+      if (v !== null && v < 11.99) bad.push(`${f}: ${m[1]!.trim()} → ${m[2]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+  it("코드로 그리는 그림(SVG)은 글자 크기를 숫자로 박지 않는다 — report/charts.ts FS 한 곳(12 = 인쇄 9pt)", () => {
+    const src = new URL("./", import.meta.url);
+    const all = (fs as unknown as { readdirSync(p: URL, o: { recursive: true }): string[] }).readdirSync(src, { recursive: true })
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    expect(all).toContain("report/charts.ts");   // 하위 폴더까지 읽었나(빈 목록이면 그냥 통과하지 않게)
+    const bad = all.flatMap((f) => [...fs.readFileSync(new URL(f, src), "utf8").matchAll(/font-size(?:="|:\s*)(\d[\d.]*)/g)].map((m) => `${f}: ${m[0]}`));
+    expect(bad).toEqual([]);
+  });
+  it("종이 규칙(종이 전용 파일 03·09·18 전부 + 종이 안 부품을 고르는 규칙)은 화면 전용 미디어가 아니면 12px·1em 아래로 줄이지 않는다(font 줄임형·rem 포함)", () => {
+    // 규칙마다 둘러싼 @media 조건을 함께 모은다(중괄호를 세어). screen 만 있는 조건(인쇄에 안 걸림)은 뺀다.
+    const rules = (s: string) => {
+      const out: { sel: string; body: string; media: string }[] = [];
+      const walk = (t: string, media: string) => {
+        let i = 0;
+        while (i < t.length) {
+          const open = t.indexOf("{", i); if (open < 0) break;
+          const head = t.slice(i, open).trim();
+          let k = open + 1, depth = 1;
+          while (k < t.length && depth) { if (t[k] === "{") depth++; else if (t[k] === "}") depth--; k++; }
+          const inner = t.slice(open + 1, k - 1);
+          if (head.startsWith("@media")) walk(inner, `${media} ${head}`);
+          else if (/^@(supports|layer|container)\b/.test(head)) walk(inner, media);
+          else if (!head.startsWith("@")) out.push({ sel: head, body: inner, media });
+          i = k;
+        }
+      };
+      walk(s, "");
+      return out;
+    };
+    const screenOnly = (m: string) => /\bscreen\b/.test(m) && !/\bprint\b/.test(m);
+    // 종이 전용 파일은 규칙 전부, 다른 파일은 종이나 종이 안 부품(.grid·.approve·.unit·.sub-item·.remark·.gist-box·.paper)을 고르는 규칙.
+    const paperFiles = ["03-report-paper.css", "09-report-docs.css", "18-print-sheet.css"];
+    for (const f of paperFiles) expect(files).toContain(f);
+    const paper = /\.(doc|kdoc|wl-doc|mgdoc|grid|approve|unit|sub-item|remark|gist-box|paper)\b|#print-sheet/;
+    const bad: string[] = [];
+    for (const f of files) for (const r of rules(css(f))) {
+      if (screenOnly(r.media) || !(paperFiles.includes(f) || paper.test(r.sel))) continue;
+      // font-size 와 font 줄임형(「font: 11px/16px …」)의 크기를 모두 본다.
+      for (const m of r.body.matchAll(/font(?:-size)?:[^;]*?(?<![\w.-])([\d.]+)(px|pt|r?em|%)/g)) {
+        const v = +m[1]!, u = m[2]!;
+        const small = u === "px" ? v < 11.99 : u === "pt" ? v * 4 / 3 < 11.99 : u === "rem" ? v * 16 < 11.99 : u === "em" ? v < 1 : v < 100;
+        if (small) bad.push(`${f}: ${r.sel} → ${v}${u}${r.media ? ` (${r.media.trim()})` : ""}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("인쇄 쪽 넘김: 「뒤에서 넘기지 않음」은 제목에만(2026-12-17)", () => {
+  it("break-after: avoid 는 표 밑 설명(.remark)까지 잡는 넓은 「.sub-item > p」 에 걸지 않는다", () => {
+    const bad = files.flatMap((f) => [...css(f).matchAll(/([^{}]+)\{[^{}]*break-after:\s*avoid/g)].flatMap((m) => m[1]!.split(",").map((x) => x.trim()).filter((x) => /\.sub-item\b[^,]*\bp(?::not\([^)]*\))?$/.test(x)).map((x) => `${f}: ${x}`)));
+    expect(bad).toEqual([]);
+  });
+});
