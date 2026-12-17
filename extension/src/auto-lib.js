@@ -1,5 +1,6 @@
 import { cnt } from "../../web/src/calc/money.ts";
 import { parseAmount } from "../../server/amount.mjs";
+import { normDate } from "../../server/ymd.mjs";
 // 「지금 모으기」에 쓰는 순수 함수(시험 가능).
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -275,7 +276,6 @@ export function pickSteps(only) {
   return STEPS.filter((s) => want.has(s.id));
 }
 
-const realDate = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
 
 /**
  * 시산표 기준일: 조회 열쇠(captureKey)에 든 날짜 중 가장 늦은 것(끝 날짜). 달(YYYYMM)만 있으면 그 달 마지막 날.
@@ -285,7 +285,7 @@ export function baseDate(key, now) {
   let best = null;
   for (const [k, v] of new URLSearchParams(key)) {
     let iso = null;
-    if (/^\d{8}$/.test(v) && realDate(+v.slice(0, 4), +v.slice(4, 6), +v.slice(6))) iso = `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}`;
+    if (/^\d{8}$/.test(v) && normDate(v)) iso = `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}`;
     else if (/^\d{6}$/.test(v) && +v.slice(4) >= 1 && +v.slice(4) <= 12) {
       const last = new Date(Date.UTC(+v.slice(0, 4), +v.slice(4), 0)).getUTCDate();
       iso = `${v.slice(0, 4)}-${v.slice(4)}-${pad(last)}`;

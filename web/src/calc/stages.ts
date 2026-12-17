@@ -8,13 +8,13 @@
 //   근거가 코드·테스트 어디에도 없어 프로젝트별 입금 여부를 확실한 키로 알 수 없다.
 //
 // 「예산 넘음」(실행가 대비)은 기준으로 쓰지 않는다(RULES 3). 인트라넷은 견적 금액과 지급요청만 쓴다(행사일·계산서 칸은 쓰지 않음).
-import { normDate, type JournalLine, type RawRow } from "./journal";
+import type { JournalLine, RawRow } from "./journal";
 import { cnt, parseLooseAmount, wonT } from "./money";
 import { isCost, isRevenue } from "./accounts";
 import { daysBetween, toIso } from "./util";
 import { payProject } from "./payments";
 import type { Project, ProjectResults } from "./projects";
-import { payIdOf } from "./payreq";
+import { payDue, payIdOf, payReg } from "./payreq";
 import { provisionalFrom } from "./provisional";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -209,7 +209,7 @@ export function stageRequestsFromRows(payRows: RawRow[], intranet: { code: strin
     const pp = payProject(r, intranet);
     if (!pp.code) { skipped++; continue; }
     requests.push({ id: payIdOf(r), code: pp.code, amount: parseLooseAmount(r.금액),
-      date: normDate(str(r.지급요청일)) ?? normDate(str(r.등록일).slice(0, 10)) });
+      date: payDue(r) ?? payReg(r) });
   }
   return { requests, skipped };
 }

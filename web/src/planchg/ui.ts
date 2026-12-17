@@ -12,6 +12,7 @@ import { amt, cnt } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
+const dirText = (d: ChangeRow["dir"]) => (d === "in" ? "입금" : d === "out" ? "출금" : "모름");
 /** 짧은 날짜 MM/DD(요일). 오늘(서울)의 해와 다른 해면 YYYY/MM/DD(해를 넘긴 변경이 헷갈리지 않게, 연도 넘어갈 때 점검 #32). */
 const fmtFor = (refYear: number) => ({
   dWd: (d: string | null) => (d ? `${shortDate(d, refYear)}(${WD[weekdayOf(d)]})` : "—"),
@@ -50,7 +51,7 @@ export function renderPlanChanges(rows: ChangeRow[], ctx: { nowAt: string; from:
     const id = `pchg-${r.key}`;
     return `<tr class="pchg-row"${ftAttrs({ k, g: when(r).join(" "), q: `${r.trade} ${r.tradeCode} ${r.key}`, s: { last: r.lastDay, times: r.times, first: r.firstAmt, now: r.nowAmt } })} data-proof="${esc(id)}" tabindex="0">`
       + `<td class="pc-kind" data-l="바뀐 것">${esc(r.kind)}${r.gone ? ` <span class="meta">· ${esc(r.gone)}</span>` : ""}</td>`
-      + `<td class="pc-io" data-l="구분">${r.dir === "in" ? "입금" : "출금"}</td>`
+      + `<td class="pc-io" data-l="구분">${dirText(r.dir)}</td>`
       + `<td class="pc-trade" data-l="거래처" title="${esc(r.trade)}">${esc(r.trade || r.tradeCode)}</td>`
       + `<td class="pc-d" data-l="처음 예정일">${esc(dWd(r.firstDate))}</td><td class="pc-d" data-l="지금 예정일">${esc(dWd(r.nowDate))}</td>`
       + `<td class="n pc-d" data-l="처음 금액">${amt(r.firstAmt)}</td><td class="n pc-d" data-l="지금 금액">${amt(r.nowAmt)}</td>`
@@ -72,7 +73,7 @@ export function renderPlanChanges(rows: ChangeRow[], ctx: { nowAt: string; from:
 function tpl(r: ChangeRow, { dWd, md }: Fmt): string {
   const body = r.steps.map((s, i) => `<tr><td>${i === r.steps.length - 1 || s.d === null ? `<b>${esc(dWd(seoulDay(s.at)))}</b>` : esc(dWd(seoulDay(s.at)))}</td><td>${esc(dWd(s.d))}</td><td class="n">${amt(s.a)}</td><td${i ? "" : ' class="meta"'}>${esc(s.note)}</td></tr>`).join("");
   const sum = r.kind === "없어짐" ? `${esc(r.gone ?? "")} · ${esc(r.note)}` : r.kind === "새로 생김" ? `처음 본 날 ${esc(md(r.lastDay))}${r.times ? ` · 그 뒤 ${cnt(r.times)}번 바뀜` : ""}` : `처음 예정보다 <b>${esc(r.note)}</b> · ${cnt(r.times)}번 변경`;
-  return `<template class="proof-t" data-key="${esc(`pchg-${r.key}`)}" data-title="${esc(`${r.trade || r.tradeCode} · ${r.dir === "in" ? "입금" : "출금"}`)}">`
+  return `<template class="proof-t" data-key="${esc(`pchg-${r.key}`)}" data-title="${esc(`${r.trade || r.tradeCode} · ${dirText(r.dir)}`)}">`
     + `<dl class="proof-dl"><dt>바뀐 것</dt><dd>${esc(r.kind)}${r.gone ? ` · ${esc(r.gone)}` : ""}</dd><dt>원전표</dt><dd>${esc(r.key)}</dd><dt>거래처코드</dt><dd>${esc(r.tradeCode)}</dd></dl>`
     + `<table><thead><tr><th>받은 날</th><th>예정일</th><th class="n">금액</th><th>바뀐 것</th></tr></thead><tbody>${body}</tbody></table>`
     + `<p class="pchg-hsum">${sum}</p><p class="meta">사용한 자료: 모을 때마다 남긴 자금계획 행 기록(지우지 않음, 예정일·금액이 바뀐 때만 남김) · 같은 행은 원전표 번호로 짝지음${r.kind === "없어짐" ? " · 없어진 사유는 분개장(같은 거래처코드·같은 금액의 예금 입출금, 원전표)으로 구분" : ""}</p></template>`;

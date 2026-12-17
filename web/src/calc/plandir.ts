@@ -4,9 +4,8 @@ import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-const monthOf = (partKey: string) => (new URLSearchParams(partKey).get("date") ?? "").replace(/\D/g, "").slice(0, 6);
-
-type Item = { io: string; name: string };
+// 같은 달 목록 먼저, 없으면 모든 달에서 그 코드 값이 하나뿐일 때만 — 규칙은 server/planrow.mjs planItemIndex 한 곳(서버 자금계획 기록과 같은 한 벌).
+import { planItemIndex, planMonthOf } from "../../../server/planrow.mjs";
 
 // 같은 받은 자료면 같은 결과(새 객체를 매번 만들면 뒤의 계산 담아 두기(fromCaptures.ts)가 안 맞는다, 2026-12-04).
 /** 상세 줄에 yn_inout 이 비었으면 같은 달 목록의 같은 cd_fitem 값을, 그 달 목록에 없으면 모든 달에서 그 코드의 값이 하나뿐일 때만 붙인다. */
@@ -20,25 +19,12 @@ export function withPlanDirection(c: Captures): Captures {
 function withPlanDirectionOnce(c: Captures): Captures {
   const det = c.wehago_plan_detail, list = c.wehago_plan;
   if (!det || !list) return c;
-  const byMonth = new Map<string, Map<string, Item>>();
-  const any = new Map<string, Item | null>();   // null = 달마다 달라 정할 수 없음
-  for (const [key, p] of Object.entries(list.parts)) {
-    const m = byMonth.get(monthOf(key)) ?? byMonth.set(monthOf(key), new Map()).get(monthOf(key))!;
-    for (const r of p.rows as RawRow[]) {
-      const code = str(r.cd_fitem), io = str(r.yn_inout);
-      if (!code || !io) continue;
-      const it = { io, name: str(r.nm_fitem) };
-      m.set(code, it);
-      const prev = any.get(code);
-      any.set(code, prev === undefined || (prev && prev.io === io) ? (prev ?? it) : null);
-    }
-  }
+  const itemOf = planItemIndex(list.parts);
   const parts = Object.fromEntries(Object.entries(det.parts).map(([key, p]) => {
-    const m = byMonth.get(monthOf(key));
+    const ym = planMonthOf(key);
     const rows = (p.rows as RawRow[]).map((r) => {
       if (str(r.yn_inout)) return r;
-      const code = str(r.cd_fitem);
-      const it = m?.get(code) ?? any.get(code) ?? null;
+      const it = itemOf(ym, str(r.cd_fitem));
       return it ? { ...r, yn_inout: it.io, nm_fitem: str(r.nm_fitem) || it.name } : r;
     });
     return [key, { ...p, rows }];

@@ -6,7 +6,7 @@
 //   · 연도가 1년만 다르고 등록일보다 반년 넘게 앞선 날짜면 고치지 않고 '확인 필요'(작년 날짜일 수도 있어 자료로 정할 수 없음).
 //   · 날짜로 읽을 수 없는 값(예: 2006.03.0d)도 '확인 필요'. 그 줄은 지급요청일이 없는 요청처럼 다룬다(지금까지와 같음).
 import { normDate, type RawRow } from "./journal";
-import { payReqKey } from "./payreq";
+import { payReg, payReqKey } from "./payreq";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const DAY = 86400000;
@@ -17,7 +17,7 @@ export interface PayDateFix { /** 요청 열쇠(payreq.ts, quo_num) */ key: stri
 
 /** 줄 하나의 날짜 칸을 본다. 고쳤으면 고친 줄과 기록, 정할 수 없으면 기록만, 멀쩡하면 fix 없음. byUser = 본인이 직접 넣은 지급요청일(YYYYMMDD). */
 export function fixPaymentDate(row: RawRow, byUser?: string): { row: RawRow; fixes: PayDateFix[] } {
-  const reg = normDate(str(row.등록일).slice(0, 10));
+  const reg = payReg(row);
   const fixes: PayDateFix[] = [];
   let out = row;
   if (byUser && normDate(byUser)) {

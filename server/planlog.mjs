@@ -7,7 +7,7 @@
 // 없어짐은 그 줄의 마지막 예정월을 그 수집이 실제로 받았을 때만 적는다(그 달·그 자금항목을 안 받았으면 모름으로 둔다).
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
-import { parseAmount } from "./amount.mjs";
+import { planLines, planOriginKey } from "./planrow.mjs";
 
 const gunzipAsync = promisify(gunzip);
 // 백업 하나를 풀고 읽는 데 서버 CPU 가 0.17초쯤 든다(실제 20MB, 2026-12-04 잼). 216개를 한 요청에 몰아 하면
@@ -17,68 +17,13 @@ const yieldTurn = () => new Promise((ok) => setImmediate(ok));
 export const PLANLOG = "planlog/planlog.json";
 const API = "https://storage.googleapis.com";
 const FIXED = /^history\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json\.gz$/;   // 모은 자료가 바뀐 저장만(-edits 는 자료가 같음)
-const ORIGIN = /-\s*(\d{10})\s*-\s*(\d{8})(\d{2})\s*-/;
-
-const str = (v) => (v === null || v === undefined ? "" : String(v).trim());
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-/** 거래처코드 비교용(web/src/calc/keys.ts tradeKey 와 같음). */
-export const tradeKey = (v) => { const s = str(v); return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s; };
-const monthOfKey = (k) => { const ym = (new URLSearchParams(k).get("date") ?? "").replace(/\D/g, "").slice(0, 6); return /^\d{6}$/.test(ym) ? ym : ""; };
-const fitemOfKey = (k) => str(new URLSearchParams(k).get("cd_fitem"));
-const okDate = (d) => /^\d{8}$/.test(d) && +d.slice(4, 6) >= 1 && +d.slice(4, 6) <= 12 && +d.slice(6) >= 1 && +d.slice(6) <= 31;
-/** 예정일: date 칸이 있으면 그것, 없으면 계획월 + da_fplan(일). da_fplan 이 8자리면 그대로(cashflow.ts parsePlan 과 같음). */
-function dueOf(r, ym) {
-  const d = str(r.date).replace(/\D/g, "");
-  if (d) return okDate(d) ? d : null;
-  const f = str(r.da_fplan).replace(/\D/g, "");
-  if (/^\d{1,2}$/.test(str(r.da_fplan)) && ym) { const x = ym + f.padStart(2, "0"); return okDate(x) ? x : null; }
-  return okDate(f) ? f : null;
-}
-/** 달력에 있는 날짜인지(web/src/calc/journal.ts normDate 와 같음: 2월 31일 같은 날도 막음). */
-const realDate = (d) => { if (!/^\d{8}$/.test(d)) return false; const y = +d.slice(0, 4), m = +d.slice(4, 6), dd = +d.slice(6); const t = new Date(Date.UTC(y, m - 1, dd)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === dd; };
-/** 원전표 열쇠 "거래처코드-YYYYMMDDNN"(비고의 거래처코드가 그 줄 cd_trade 와 같고 원전표 날짜가 달력에 있을 때만, keys.ts planOriginKey 와 같음 — planlogParity.test). */
-export function lineKey(r) {
-  const m = ORIGIN.exec(str(r.rmk_fplan));
-  if (!m || !tradeKey(r.cd_trade) || tradeKey(m[1]) !== tradeKey(r.cd_trade) || !realDate(m[2])) return null;
-  return `${tradeKey(r.cd_trade)}-${m[2]}${m[3]}`;
-}
+/** 원전표 열쇠·거래처코드 비교는 화면 계산과 같은 server/planrow.mjs 한 곳(예전엔 여기 따로 적고 planlogParity.test 로 맞춤). */
+export { tradeKey } from "./planrow.mjs";
+export const lineKey = (r) => planOriginKey(r.rmk_fplan, r.cd_trade);
 
-/** 백업 → 이번 수집의 자금계획 줄과 받은 범위. 같은 열쇠가 여러 조각에 있으면 늦게 받은 조각 것. 한 조각 안에 같은 열쇠가 또 있으면 #2, #3… */
-export function extractPlan(b) {
-  const ext = isObj(b?.extension) ? b.extension : {};
-  const list = isObj(ext.wehago_plan?.parts) ? ext.wehago_plan.parts : {};
-  const det = isObj(ext.wehago_plan_detail?.parts) ? ext.wehago_plan_detail.parts : {};
-  // 받은 달: 자금계획 목록 조각이 있는 달(줄이 0이어도 조각은 있다). 그 달 목록의 자금항목 중 상세 조각이 없는 항목은 못 받은 것.
-  const months = {};
-  for (const [k, p] of Object.entries(list)) {
-    const ym = monthOfKey(k);
-    if (!ym) continue;
-    const m = months[ym] ?? (months[ym] = { items: {}, got: {} });
-    for (const r of Array.isArray(p?.rows) ? p.rows : []) if (str(r.cd_fitem)) m.items[str(r.cd_fitem)] = str(r.yn_inout);
-  }
-  const lines = {};
-  let noKey = 0;
-  const parts = Object.entries(det).sort((a, b) => String(b[1]?.at ?? "").localeCompare(String(a[1]?.at ?? "")));
-  for (const [k, p] of parts) {
-    const ym = monthOfKey(k), fi = fitemOfKey(k);
-    if (ym && fi && months[ym]) months[ym].got[fi] = true;
-    const inPart = {};
-    for (const r of Array.isArray(p?.rows) ? p.rows : []) {
-      const base = lineKey(r), d = dueOf(r, ym), a = parseAmount(r.mn_fplan);
-      if (!base || !d || a === null) { noKey++; continue; }
-      if (a === 0) continue;
-      const n = (inPart[base] = (inPart[base] ?? 0) + 1);
-      const key = n > 1 ? `${base}#${n}` : base;
-      if (lines[key]) continue;   // 늦게 받은 조각이 먼저
-      const f = str(r.cd_fitem) || fi;
-      lines[key] = { t: tradeKey(r.cd_trade), tn: str(r.nm_trade), f, io: str(r.yn_inout) || months[ym]?.items[f] || "", d, a };
-    }
-  }
-  // 이 자금계획을 받은 시각: 조각마다 받은 시각(at) 중 가장 늦은 것. 사이트를 여러 기기에서 쓰면 예전 자료를 가진 기기가
-  // 나중에 저장하기도 한다(실제 2026-12-01: 저장 시각은 늦은데 자금계획은 하루 전 것) → 저장 시각이 아니라 이 시각으로 줄 세운다.
-  const ats = [...Object.values(list), ...Object.values(det)].map((p) => String(p?.at ?? "")).filter(Boolean).sort();
-  return { months, lines, noKey, at: ats[ats.length - 1] ?? "" };
-}
+/** 백업 → 이번 수집의 자금계획 줄과 받은 범위(규칙은 화면 nowPlan 과 같은 planrow.mjs planLines 하나). */
+export const extractPlan = (b) => planLines(isObj(b?.extension) ? b.extension : {});
 
 /** 그 줄의 마지막 예정월·자금항목을 이번 수집이 받았나. */
 function covered(snap, ym, f) {
