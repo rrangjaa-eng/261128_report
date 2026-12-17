@@ -11,6 +11,7 @@ import { evIso, evWon, type CheckResult } from "./checks";
 import { payIdOf } from "./payreq";
 import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
 import { VAT_IN } from "./vat";
+import { prepayments, type Prepaid } from "./prepaid";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -103,6 +104,8 @@ export interface ProjectResult {
     ahead?: true }[] };
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
+  /** 아직 원가로 대체되지 않은 선급금(이미 낸 지출, prepaid.ts open). 원가·수익률에는 넣지 않고 남은 예산의 쓴 금액에만 더한다. */
+  prepaid: { amount: number; evidence: string[] };
   evidence: { revenue: string[]; cost: string[] };
   /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
   old?: { client: string; eventDate: string | null; eventStart: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
@@ -127,6 +130,8 @@ export interface ProjectResults {
   /** 기준일(asOf) 뒤 plTo 까지 날짜로 미리 넣은 원가 줄과 이어진 요청(같은 규칙: 프로젝트 코드 + 금액, 거래처로 좁혀 하나). asOf 까지 맞추기가 끝난 뒤 남은 요청만 본다.
    *  승인 전 요청은 pending 에 ahead 표시로 남고(자금 전망 그대로), 대표 승인 끝난 요청은 stalePayments 에서 빠진다(사용자 카드 2026-12-17). */
   matchedAhead: { payId: string; line: JournalLine }[];
+  /** 선급금 한 번만 세기(prepaid.ts). 자금계획·미지급 점검도 이 결과를 함께 쓴다. */
+  prepaid: Prepaid;
   check: CheckResult;
 }
 
@@ -139,7 +144,7 @@ export interface ProjectResults {
  * plTo(asOf 뒤, 그해 안): 손익 숫자(revenue·cost·profit·rate·근거·미지정·전사 합)는 그날까지 넣은 전표 전부(사용자 카드 2026-12-17: 보고·결산 손익 = 넣은 전표 전부).
  *   whole(작년+올해)도 그날까지. 남은 예산(자금 전망)은 wholeToday(asOf 까지), 지급 요청 맞추기도 asOf 까지 그대로(잔액·예상은 오늘 기준).
  */
-export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}, plTo?: string): ProjectResults {
+export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}, plTo?: string, prepaid?: Prepaid): ProjectResults {
   const to = plTo && plTo > asOf ? plTo : asOf;
   const toNow = new Map<string, { revenue: number; cost: number }>();   // asOf 까지 올해 몫(whole 바탕)
   const intranet = new Map(projects.map((p) => [p.code, p]));
@@ -150,7 +155,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       const p = intranet.get(code);
       r = { code, name: p?.name ?? "", teamCode: null, team: "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
         prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null }, wholeToday: { revenue: 0, cost: 0 },
-        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
+        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, evidence: { revenue: [], cost: [] } };
       by.set(code, r);
     }
     return r;
@@ -193,6 +198,18 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (rev) pr.revenue += l.credit - l.debit;
     else { pr.cost += l.debit - l.credit; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
     pr.evidence.push(lineId(l));
+  }
+
+  // 선급금: 아직 원가로 대체되지 않은 것은 이미 낸 지출이다. 지급요청과 잇는 장부 줄 후보에 넣고(같은 열쇠: 프로젝트 코드 + 금액),
+  // 남은 예산의 쓴 금액에 더한다(budget.ts). 원가·수익률에는 넣지 않는다(장부 원가만). 같은 지출은 어디 있든 한 번만(사용자 2026-12-17).
+  const pre = prepaid ?? prepayments([...(prevLines ?? []), ...lines], asOf);
+  const preLines = new Map<string, JournalLine[]>();
+  for (const p of pre.open) {
+    const code = p.line.projectCode;
+    if (!code || !by.has(code)) continue;
+    const r = by.get(code)!;
+    r.prepaid.amount += p.left; r.prepaid.evidence.push(lineId(p.line));
+    if (p.left === p.line.debit) (preLines.get(code) ?? preLines.set(code, []).get(code)!).push(p.line);   // 일부 대체된 줄은 금액이 달라 요청 짝으로 쓰지 않는다
   }
 
   // 취소된 매입(수정세금계산서): 같은 날 같은 프로젝트·계정·거래처코드에 금액이 꼭 반대인 음수 원가 줄이 있으면, 그 양수 줄 하나는 취소된 것이다.
@@ -239,7 +256,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     // ÷1.1 은 원 단위 끝수를 버리거나 올려 적기도 해서(실제 34건) 1원 안쪽 차이는 같은 금액으로 본다.
     // 프리랜서·강사 등은 원천세를 떼고 준 금액을 요청한다(실제 61건): 장부 원가(총액)에서 사업소득 3.3%·기타소득 8.8%를 뗀 값이 요청액이면 같은 건.
     const partnerKey = squash(str(pay.파트너));
-    const fits = (costLines.get(code) ?? []).filter((l) => !used.has(l) && !cancelled.has(l) && fitsPay(l.debit, amt));
+    const fits = [...(costLines.get(code) ?? []), ...(preLines.get(code) ?? [])].filter((l) => !used.has(l) && !cancelled.has(l) && fitsPay(l.debit, amt));
     // 적요에 사람 이름이 적힌 원천세 줄: 그 이름이 파트너에 있는 줄이 꼭 하나면 그 줄. 다른 사람 이름이 적힌 줄은 이 요청의 후보가 아니다.
     const named = fits.filter((l) => personOf(l) && partnerKey.includes(personOf(l)));
     if (named.length === 1 && !reserved.has(named[0]!)) { used.add(named[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: regOf(pay), line: named[0]! }); continue; }
@@ -380,7 +397,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     },
   };
   return {
-    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, bookedByLiability, matched, matchedAhead, check,
+    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, bookedByLiability, matched, matchedAhead, prepaid: pre, check,
     unassignedShare: {
       revenue: Math.abs(totals.revenue) > EPS ? unassigned.revenue / totals.revenue : null,
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,

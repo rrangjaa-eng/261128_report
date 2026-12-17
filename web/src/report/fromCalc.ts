@@ -30,6 +30,7 @@ import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
+import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
@@ -37,7 +38,7 @@ import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
 import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
-import { isMonthOpen } from "../calc/provisional";
+import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, gapScope, GAP_CAUSES } from "../calc/profitgap";
@@ -209,6 +210,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
+  // 선급금 한 번만 세기(prepaid.ts): 한 번 계산해 요청↔장부 맞추기·남은 예산이 함께 쓴다.
+  const pre = reuse("prepaid", () => prepayments([...(prev.lines ?? []), ...lines], asOf));
   const plan = planItems(c);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");
   if (plan.unreadable) missing.push(`자금계획 ${plan.unreadable}행을 읽지 못했습니다.`);
@@ -263,7 +266,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${inflow.stale.length}건(${Math.round(inflow.stale.reduce((a, x) => a + x.amount, 0)).toLocaleString("ko-KR")}원)은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 반영하지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${inflow.stale.length - 3}건` : ""}`);
   const { res, oldCheck } = reuse("res", () => {
-    const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades, plEnd);   // 손익 숫자는 넣은 전표 전부, whole·요청 맞추기는 asOf
+    const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades, plEnd, pre);   // 손익 숫자는 넣은 전표 전부, whole·요청 맞추기·선급금은 asOf
     return { res, oldCheck: applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines) };   // 3월 이전 프로젝트 계획(예전 인트라넷)
   });
   // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).
@@ -479,7 +482,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const pl = monthlyPL(lines, plMonthsAll, { annualDepreciation: null, asOf, to: ytdEnd, asBooked: true });
   const depOf = (p: (typeof pl)[number]) => p.depreciation.booked;
   // 잠정: 비용 전표가 아직 들어오는 달 = 이번 달과 지난달(다음 달 말일까지. 실제 2026년 4~10월: 달 끝에 그 달 비용의 13~81%, 다음 달 25일에 78~100%가 장부에 있었음).
-  const provisional = (mo: string) => isMonthOpen(mo, asOf);   // 잠정 달 + 기준일 뒤 날짜로 미리 넣은 전표만 있는 달
+  // 월간 보고는 보고하는 달까지 자료가 다 들어온 뒤 내는 보고라 그 달까지 확정으로 본다(사용자 2026-12-17). 본인 확인표·주간은 기준일 규칙.
+  //   기준일 뒤 날짜로 미리 넣은 전표만 있는 달은 확정이 아니다(손익을 넣은 전표 전부로 셈, provisionalOf → isMonthOpen).
+  const provisional = provisionalOf(asOf, opts.focus === "month" ? thisMonth : undefined);
   const exDep = (p: (typeof pl)[number]) => p.cost + p.sga - depOf(p);
   const cur = pl.find((p) => p.month === thisMonth)!;
   const ytdOf = (ps: typeof pl) => ps.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
@@ -1076,7 +1081,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },
-      ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: false, provisional: true, nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
+      ytd: { label: opts.focus === "month" ? `1~${+thisMonth.slice(4)}월 누계` : `올해 누계`, revenue: ytd.revenue, cost: ytd.cost, depreciation: ytd.dep, complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: ytd.noi, nonOpExpense: ytd.noe },
       depreciationYear: ytd.dep, recon, unassigned: { revenue: res.unassigned.revenue, cost: res.unassigned.cost },
     },
     ...(past ? { past: { latest: iso(nowBook) } } : {}),
@@ -1109,7 +1114,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   model.checks.push(repeatsCheck(model));
   attachEvidence(model.checks, c);
   // 손익분기: 본인 확인표 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다.
-  const be = breakeven(monthsFromPL(pl.filter((p) => p.month <= thisMonth), asOf), year);
+  // 3달이 해를 넘으면(1·2월) 작년 분개장(결산 대체 뺀 것)의 11·12월 판관비도 쓴다. 작년 분개장이 없으면 올해 달만(0원 달을 지어내지 않음).
+  // 매출총이익률·달 평균 매출은 breakeven 이 보고하는 해 것만 센다. 보고하는 달 뒤(미리 넣은 전표의 달)는 넣지 않는다.
+  const priorStart = addMonths(yearStart.slice(0, 6), -2);
+  const bePrior = prevSpan.length ? monthlyPL(prevSpan.filter((l) => l.date >= `${priorStart}01`), [priorStart, addMonths(priorStart, 1)], { annualDepreciation: null, asOf, asBooked: true }) : [];
+  const be = breakeven(monthsFromPL([...bePrior, ...pl.filter((p) => p.month <= thisMonth)], provisional), year);
   model.breakeven = past ? null : be;
   // 팀 확정 값은 전망의 기준일(끝난 달 말일)까지로 센다: 그 뒤 장부 줄은 확보(남은 달 예상)에 이미 들어 있다.
   // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.
