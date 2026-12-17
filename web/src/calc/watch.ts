@@ -165,6 +165,7 @@ export function buildWatch(i: WatchInput): Watch {
   const todayIso = toIso(i.today), ym = (y: string, m: number) => `${y}-${String(m).padStart(2, "0")}`;
   const months = Array.from({ length: i.to - i.from + 1 }, (_, k) => i.from + k);
   const lagOf = (y: string, m: number, src: string) => (i.ledger ? inputLag(i.ledger, ym(y, m), todayIso).find((x) => x.src === src)?.median ?? null : null);
+  // 입력 날짜 범위는 거르지 않으려고 넓게(해 밖 달이 섞여도 아래에서 그 해 달만 꺼냄). 다음 달 중순 전인 마지막 달은 카드 전표 수가 덜 찬 값.
   const cards = new Map(i.ledger ? cardByUseMonth(i.ledger, `${i.year}-01-01`, "9999-12-31").map((c) => [c.ym, c]) : []);
   const edits = (m: number) => (i.worklog?.ledgerEdits ?? []).filter((e) => seoulIso(e.at).startsWith(ym(i.year, m)));
   const lastLag = [...months].reverse().find((m) => lagOf(i.year, m, "전자세금계산서") !== null) ?? null;

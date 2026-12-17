@@ -263,11 +263,11 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const row = (date: string, no: string, ins: string, ex: string) => ({ da_date: date, no_acct: no, dt_insert: ins, nm_yuh: "매입전표", no_exter2: ex });
     const lg = ledgerFrom([row("20260105", "1", "2026-01-08T09:00:00", "86"), row("20260110", "2", "2026-01-20T09:00:00", "88"), row("20260111", "3", "2026-02-15T09:00:00", "88"),
       row("20250105", "9", "2025-01-15T09:00:00", "86")] as never);
-    const wl = { ...emptyWorklog(), ledgerEdits: [{ at: "2026-01-20T01:00:00Z", changed: [{ key: "k", was: "a", now: "b" }], removed: [{ key: "r", was: "c" }] }] };
+    const wl = { ...emptyWorklog(), ledgerEdits: [{ at: "2026-01-20T01:00:00Z", changed: [{ key: "k", was: "a", now: "b" }], removed: [{ key: "r", was: "c" }] }, { at: "2026-01-31T16:00:00Z", changed: [{ key: "k2", was: "a", now: "b" }], removed: [] }] };   // 둘째는 서울 2월 1일
     const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: wl, ledger: lg });
     expect(x.rows.find((q) => q.key === "ledger-speed")).toMatchObject({ now: 3, prev: 10, unit: "일" });
     const d = x.detail("ledger-speed")!;
     expect(d.cols.map((c) => c.label)).toEqual(["달", "계산서 입력 소요일", "카드 입력 소요일", "카드 전표", "그 달 안에 넣은 카드", "고친 전표", "지운 전표"]);
-    expect(d.rows.map((q) => q.cells)).toEqual([["1월", 3, 23, 2, 1, 1, 1], ["2월", null, null, 0, 0, 0, 0]]);
+    expect(d.rows.map((q) => q.cells)).toEqual([["1월", 3, 23, 2, 1, 1, 1], ["2월", null, null, 0, 0, 1, 0]]);
   });
 });
