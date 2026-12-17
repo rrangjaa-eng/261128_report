@@ -86,6 +86,22 @@ export const cardStateOf = (r: { ty_jungstat?: unknown }) => String(r.ty_jungsta
 export const CARD_TRADE = "15";
 /** 엑셀로 올린 카드 자료 조각 표시(info.자료). 확장이 붙이고 화면이 읽는다. */
 export const CARD_EXCEL = "엑셀";
+/** 위하고 카드 목록 한 줄(카드사 매입). card = 카드 거래처코드(cd_ctrade), shop = 가맹점 거래처코드(cd_trade) — 둘 다 tradeKey(앞 0 뗌), 없으면 "".
+ *  acct = 차변 계정코드, cost = 차변이 원가(plSection). state = 전표상태 글자 그대로. */
+export interface CardUse { date: string; card: string; shop: string; shopName: string; acct: string; acctName: string; state: string; amount: number; cost: boolean }
+/** 카드 목록 줄 읽기 한 곳: 전표상태가 states 안이고, 사용일 8자리·기준일(asOf)까지·금액을 읽을 수 있는 줄만. 예상 카드 대금과 경영 살핌 반복 결제가 함께 쓴다. */
+export function cardUses(rows: readonly RawRow[], states: ReadonlySet<string>, asOf: string): CardUse[] {
+  const out: CardUse[] = [];
+  for (const r of rows) {
+    const state = cardStateOf(r);
+    if (!states.has(state)) continue;
+    const date = String(r.da_sbook ?? "").replace(/\D/g, ""), amount = parseAmount(r.mn_total);
+    if (date.length !== 8 || date > asOf || amount === null) continue;
+    const acct = String(r.cd_acctit_cha ?? "").trim(), acctName = String(r.nm_acctit_cha ?? "").trim();
+    out.push({ date, card: tradeKey(r.cd_ctrade), shop: tradeKey(r.cd_trade), shopName: String(r.nm_trade ?? "").trim(), acct, acctName, state, amount, cost: plSection(acct, String(r.nm_acctit_cha ?? "")) === "원가" });
+  }
+  return out;
+}
 export interface CardWaitRow { date: string; card: string; shop: string; account: string; state: "확정 가능" | "미추천"; amount: number; cost: boolean }
 export interface CardPending {
   /** 카드사별 쓴 달(YYYYMM) → 장부에 아직 없는 금액(합계, 부가세 포함, 원가 줄 뺌). */
@@ -127,7 +143,8 @@ const accrualKey = (l: JournalLine): string | null => {
 /**
  * to: 전망 끝 날(YYYYMMDD). history: 작년 분개장 줄(있으면, 1~3월에 앞 석 달을 채우는 데만).
  */
-export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, history: JournalLine[] = [], openingRows: RawRow[] | null = null, cardRows: RawRow[] | null = null): { items: RecurringItem[]; events: CashEvent[]; skipped: RecurringSkip[]; cardPending: CardPending | null; unkeyedPlan: string[] } {
+/** cards: 위하고 카드 목록 줄(cardUses(rows, CARD_USED, asOf) — 사용한 줄 전부, 그중 장부 미반영 1·5 는 안에서 고름). */
+export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: string, to: string, history: JournalLine[] = [], openingRows: RawRow[] | null = null, cards: CardUse[] | null = null): { items: RecurringItem[]; events: CashEvent[]; skipped: RecurringSkip[]; cardPending: CardPending | null; unkeyedPlan: string[] } {
   const all = [...history, ...lines].filter((l) => l.date <= asOf);
   const cur = monthOf(asOf), curClosed = endOfMonth(cur) <= asOf;
   const lastClosed = curClosed ? cur : addMonths(cur, -1);
@@ -225,15 +242,12 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   let cardPending: CardPending | null = null;
   const companyOf = new Map<string, string>();
   for (const [card, ts] of cardTrades) for (const t of ts) companyOf.set(t, card);
-  if (cardRows) {
+  if (cards) {
     cardPending = { byCard: new Map(), unlinked: { count: 0, amount: 0 }, costExcluded: 0, rows: [] };
-    for (const r of cardRows) {
-      if (!CARD_NOT_BOOKED.has(cardStateOf(r))) continue;
-      const d = String(r.da_sbook ?? "").replace(/\D/g, ""), amt = parseAmount(r.mn_total);
-      if (d.length !== 8 || d > asOf || amt === null) continue;
-      const dr = String(r.cd_acctit_cha ?? "").trim();
-      const card = companyOf.get(tradeKey(r.cd_ctrade)), cost = plSection(dr, String(r.nm_acctit_cha ?? "")) === "원가";
-      cardPending.rows.push({ date: d, card: card ?? "", shop: String(r.nm_trade ?? "").trim(), account: String(r.nm_acctit_cha ?? "").trim(), state: cardStateOf(r) === "1" ? "확정 가능" : "미추천", amount: amt, cost });
+    for (const u of cards) {
+      if (!CARD_NOT_BOOKED.has(u.state)) continue;
+      const d = u.date, amt = u.amount, cost = u.cost, card = companyOf.get(u.card);
+      cardPending.rows.push({ date: d, card: card ?? "", shop: u.shopName, account: u.acctName, state: u.state === "1" ? "확정 가능" : "미추천", amount: amt, cost });
       if (cost) { cardPending.costExcluded += amt; continue; }
       if (!card) { cardPending.unlinked.count++; cardPending.unlinked.amount += amt; continue; }
       const bm = cardPending.byCard.get(card) ?? cardPending.byCard.set(card, new Map()).get(card)!;
@@ -245,19 +259,16 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   // 카드 목록 방식: 카드사별 안 낸 대금 = 카드 목록 사용 − 그 카드로 낸 돈. 최근 쓴 달부터 채워 쓴 달별로 나눈다(원가 줄 몫은 뺌).
   /** 카드 목록 방식 카드사별: gross 다음 결제(원가 몫 빼기 전, 실제 결제와 견줄 값) · next 원가 몫 뺀 것(음수 = 미리 냄) · curUse 아직 안 끝난 달 사용(원가 뺌) · paid 낸 돈 · extra 목록 밖 코드 평균 · irregular 목록으로 셀 수 없는 카드 거래처코드. */
   const listBy = new Map<string, { gross: number; next: number; curUse: number; paid: number; extra: number; irregular: string[] }>();
-  if (cardRows) {
+  if (cards) {
     const use = new Map<string, Map<string, { all: number; cost: number }>>(), codes = new Map<string, Set<string>>();
-    for (const r of cardRows) {
-      if (!CARD_USED.has(cardStateOf(r))) continue;
-      const d = String(r.da_sbook ?? "").replace(/\D/g, ""), amt = parseAmount(r.mn_total);
-      if (d.length !== 8 || d > asOf || amt === null) continue;
-      const t = tradeKey(r.cd_ctrade), card = companyOf.get(t);
+    for (const u of cards) {
+      const d = u.date, amt = u.amount, t = u.card, card = companyOf.get(t);
       if (!card) continue;
       (codes.get(card) ?? codes.set(card, new Set()).get(card)!).add(t);
       const bm = use.get(t) ?? use.set(t, new Map()).get(t)!; // 카드 거래처코드(카드 한 장)별
       const c = bm.get(d.slice(0, 6)) ?? { all: 0, cost: 0 };
       c.all += amt;
-      if (plSection(String(r.cd_acctit_cha ?? "").trim(), String(r.nm_acctit_cha ?? "")) === "원가") c.cost += amt;
+      if (u.cost) c.cost += amt;
       bm.set(d.slice(0, 6), c);
     }
     // 다음 결제 = 끝난 달과 그 앞 달 사용 − 끝난 달 1일부터 낸 돈(1월부터 누적하면 예전 어긋남이 그대로 남아서, 2026-11-30 실제 자료로 확인).
