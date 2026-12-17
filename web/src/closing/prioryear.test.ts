@@ -56,7 +56,7 @@ describe("1~5월: 작년 법인세·지방소득세 납부를 예상에서 빠�
     const labels = m.advice.facts.map((f) => f.label);
     expect(labels.some((l) => l.includes("2026") && l.includes("법인세"))).toBe(true);
     const minus = m.advice.facts.filter((f) => f.label.startsWith("− ")).reduce((n, f) => n + (f.amount ?? 0), 0);
-    const due = m.schedule.filter((x) => !x.paid && x.date > m.yearBasis.date).reduce((n, x) => n + x.amount, 0);
+    const due = m.schedule.filter((x) => !x.paid && x.direction !== "in" && x.date > m.yearBasis.date).reduce((n, x) => n + x.amount, 0);
     expect(minus).toBeGreaterThanOrEqual(due);
   });
   it("6월부터는 더하지 않는다", () => {

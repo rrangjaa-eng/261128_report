@@ -61,6 +61,19 @@ describe("올해 중간예납(#18): 올해 신고서·장부 값이 없어도 1~
       });
     }
   }
+  for (const y of [2027, 2029]) it(`${y}: 작년 추정 중간예납은 올해 확정 법인세에서 뺀다(두 번 세지 않음)`, () => {
+    const m = buildClosing(cap(small(y), rowsOf(y - 1)), {}, `${y}0215`)!;
+    const iv = m.schedule.find((x) => x.id === `tax:corp:interim:${y}`)!;
+    const fin = m.schedule.find((x) => x.id === `tax:corp:final:${y}`);
+    // 올해 장부는 손실이라 확정 법인세는 환급(=− 중간예납) 또는 0: 중간예납만큼 줄어야 한다.
+    expect(fin).toBeDefined();
+    expect(fin!.how).toContain(`장부에 아직 없는 중간예납 ${iv.amount.toLocaleString("ko-KR")}원`);
+    expect(fin).toMatchObject({ direction: "in", amount: iv.amount });
+  });
+  it("올해 중간예납을 0으로 답하면 작년 추정을 쓰지 않는다", () => {
+    const m = buildClosing(cap(small(2027), rowsOf(2026)), { byYear: { "2027": { pr_interim: 0 } } } as never, "20270215")!;
+    expect(m.schedule.map((x) => x.id)).not.toContain("tax:corp:interim:2027");
+  });
   it("9월이 되면 더하지 않는다(납부일 지남)", () => {
     const m = buildClosing(cap(small(2027), rowsOf(2026)), {}, "20270905")!;
     expect(m.schedule.filter((x) => !x.paid).map((x) => x.id)).not.toContain("tax:corp:interim:2027");
@@ -131,6 +144,18 @@ describe("통합고용 3년차(#26): 재작년에 늘어난 몫도 센다", () =
       const all = run({ ...A, hcPrevPrev: 6, hcPrev3: 4 });
       expect(all.amountNote).toContain(`${y - 2}년에 늘어난 2.00명(3년차)`);
       expect(all.amount).toBe(perHead("수도권", y, 1, false) + perHead("수도권", y - 1, 2, false) + 2 * perHead("수도권", y - 2, 3, false));
+    });
+
+    it(`${y}년: 올해 인원이 그대로여도 작년·재작년에 늘어난 몫(2·3년차)을 묻고 센다`, () => {
+      const L = (d: string, a: string, dr: number, cr: number, nm: string): JournalLine => ({ ...line(d, "1", a, dr, cr), accountName: nm });
+      const ls = [L(`${y}0105`, "10800", 1_000_000_000, 0, "외상매출금"), L(`${y}0105`, "40100", 0, 1_000_000_000, "용역매출")];
+      const A = { founded: "2015-03-02", industry: "전시·행사 대행업", region: "수도권 안(과밀억제권역 밖)", independent: "아니오", headcountNow: 7, headcountPrev: 7 };
+      const run = (a: object) => judgeCredits({ st: statementsFrom([], ls, `${y}1130`), lines: ls, answers: a as never, computedTax: 50_000_000 }).results.find((x) => x.id === "employment")!;
+      expect(run(A).checks.flatMap((c) => c.ask ?? [])).toEqual(expect.arrayContaining(["hcPrevPrev", "hcPrev3"]));
+      const r = run({ ...A, hcPrevPrev: 4, hcPrev3: 4 });
+      expect(r.amount).toBe(3 * perHead("수도권", y - 1, 2, false));
+      expect(r.checks[0]).toMatchObject({ label: "상시근로자 증가", ok: true });
+      expect(r.verdict).not.toBe("조건 되면 가능");   // 조문 대조 전이면 「확인 필요」, 대조하면 「해당」
     });
   }
 });

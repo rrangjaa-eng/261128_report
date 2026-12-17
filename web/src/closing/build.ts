@@ -134,7 +134,9 @@ export interface ClosingExt { minCash?: number | null; forecastLow?: { month: st
   /** 점검에서 직접 이은 프로젝트·거래처(checkFixes). 결산 계산(남은 달 예상의 프로젝트별 장부 매출·원가)에도 쓴다(사용자 2026-12-02). */
   fixes?: CheckFixes | null;
   /** 「결산할 해」로 고를 수 있는 해(1~5월의 작년·올해, calc/viewyear.ts closingYears). 없으면 분개장에 있는 해. buildClosing 이 넣는다. */
-  yearChoices?: number[] }
+  yearChoices?: number[];
+  /** 그해 중간예납 어림(1~8월, 작년 연말 추정으로 셈): 그해 신고서 값·답·장부가 없을 때만 일정과 확정 법인세에 쓴다(연도 넘어갈 때 점검 18). */
+  interimGuess?: { year: number; amount: number; how: string } }
 
 // 같은 자료·같은 답·같은 바깥 값이면 무거운 계산은 한 번만 하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
 // 6개월 자금 전망의 가장 낮은 잔액(forecastLow)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단만 다시 한다.
@@ -151,11 +153,15 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const choices = pc ? closingYears(today, ownYear) : null;
   const ext2: ClosingExt = choices && choices.length > 1 ? { ...ext, yearChoices: choices } : ext;
   const wantPrior = !!choices && choices.length > 1 && stored.closingYear === py;
-  const own = wantPrior ? null : buildClosingYear(c, stored, today, ext2);
+  const prior0 = pc ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2) : null;
+  const prior = prior0 && prior0.st.year === py ? prior0 : null;
+  // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
+  const g = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`);
+  const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: `${g.how}. 올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없어 작년 연말 추정으로 계산` } } : ext2;
+  const own = wantPrior ? null : buildClosingYear(c, stored, today, extOwn);
   if (!pc) return own;
   if (own && own.st.year !== cy) return own;
-  const prior = buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2);
-  if (!prior || prior.st.year !== py) return own;
+  if (!prior) return own;
   // 작년을 골랐거나 올해 분개장이 아직 비어 있으면(1월 초) 작년 결산이 화면의 결산이다. 아니면 올해 결산에 작년 세금을 더한다.
   const showPrior = !own;
   const base = own ?? prior;
@@ -172,12 +178,9 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
       return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
     }));
   }
-  const interimId = `tax:corp:interim:${cy}`;
-  if (!showPrior && !base.schedule.some((x) => x.id === interimId))
-    due.push(...prior.schedule.filter((x) => x.id === interimId).map((x) => ({ ...x, how: `${x.how}. 올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없어 작년 연말 추정으로 계산` })));
   if (!due.length) return base;
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
-  return showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, ext2, due);
+  return showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, extOwn, due);
 }
 
 function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
@@ -374,7 +377,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const divLimit = dividendLimit(book.cur.unappropriated, si.capital, si.legalReserve, st.year);
   const distributable = divLimit ?? 0;
   const dividend = people.length ? dividendPlan({ year: st.year, shareholders: people, distributable }) : null;
-  const schedule0 = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines);
+  const schedule0 = corpTaxSchedule(st.year, yearEnd, prior, numA("pr_interim"), today, lines, ext.interimGuess?.year === st.year ? ext.interimGuess : null);
   // 배당 판단의 차입금 만기: 신용평가와 같은 값(장부 잔액, 만기는 직접 넣은 날 → 차입금현황).
   const loans = credit.loans.filter((l) => l.due).map((l) => ({ name: l.name || "차입처", due: l.due!, amount: l.balance }));
   const strA = (k: string) => (typeof A[k] === "string" && A[k] ? String(A[k]) : undefined);
