@@ -55,7 +55,7 @@ export function repeats(log: LogEntry[], lines: TransferLine[], now: string, day
   for (const l of lines) for (const p of l.picks) {
     if (seen.has(p.sig)) continue;
     seen.add(p.sig);
-    const hit = [...log].reverse().find((e) => e.madeAt >= from && e.items.some((i) => i.sig === p.sig));
+    const hit = [...log].reverse().find((e) => e.madeAt >= from && e.items.some((i) => i.sig === p.sig || (!!p.oldSig && i.sig === p.oldSig)));
     if (hit) out.push({ sig: p.sig, tradeName: p.tradeName, amount: p.amount, madeAt: hit.madeAt, file: hit.file });
   }
   return out;

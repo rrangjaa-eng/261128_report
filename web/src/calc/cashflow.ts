@@ -6,7 +6,7 @@ import { groupOf, inGroup, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween } from "./util";
-import { linkPlanToJournal, planTaxKind, tradeKey, voucherKey } from "./keys";
+import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
 import { nextBizDay } from "../worklog/bizday";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -78,11 +78,8 @@ export interface PlanItem extends CashEvent {
   ref?: string | null;
 }
 
-/** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" → "0000000101-2026100603". */
-export function planRef(remark: string): string | null {
-  const m = /(\d+)-(\d{10})-/.exec(remark);
-  return m ? `${m[1]}-${m[2]}` : null;
-}
+/** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" + 그 줄 거래처코드 → "0000000101-2026100603"(keys.ts planRefOf). */
+export const planRef = (remark: string, cdTrade: unknown): string | null => planRefOf(remark, cdTrade);
 
 function direction(v: unknown): Direction | null {
   const s = str(v);
@@ -114,7 +111,7 @@ export function parsePlan(rows: RawRow[], planMonth?: string): { items: PlanItem
     items.push({
       id: `plan:${i}`, date, direction: dir, amount, source: "plan",
       label: [itemName, tradeName].filter(Boolean).join(" · "),
-      itemCode: str(r.cd_fitem), itemName, tradeCode: str(r.cd_trade), tradeName, remark: str(r.rmk_fplan), ref: planRef(str(r.rmk_fplan)),
+      itemCode: str(r.cd_fitem), itemName, tradeCode: str(r.cd_trade), tradeName, remark: str(r.rmk_fplan), ref: planRef(str(r.rmk_fplan), r.cd_trade),
     });
   });
   return { items, unreadable };
@@ -246,6 +243,12 @@ export interface TaxItem {
   evidence: string[];
   /** 보이는 이름(납부처 예수금 기간). 없으면 kind·period 로 만든다. */
   label?: string;
+  /** 원천세·4대보험 납부처(예수금 거래처). 화면은 label 글이 아니라 이 칸으로 납부처를 안다. */
+  payee?: { code: string; name: string };
+  /** 납부 주기: monthly 매달 · semiannual 반기(1·7월). */
+  cycle?: "monthly" | "semiannual";
+  /** 납부처 예수금을 달마다 미지급비용(262)으로 옮겨 납부함(주기와 따로 본다). */
+  viaAccrual?: boolean;
   /** 계산 방법(계산식·쓴 자료·숫자). */
   how?: string;
 }
@@ -451,7 +454,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
         }
         if (g.key && amount !== null && amount <= 0) continue;   // 낼 것 없는 납부처는 줄을 만들지 않는다
         if (g.key && amount === null && accrued === undefined && estimate === undefined) continue;
-        settle({ id: g.key ? `tax:wht:${pm}:${g.key}` : `tax:wht:${pm}`, kind: "wht", period, due: due10, amount, evidence, label: g.key ? `${who} ${g.viaAccrual ? "미지급비용" : "예수금"} ${period}` : `원천세 등 ${period}`, how, ...(accrued !== undefined ? { accrued } : {}), ...(estimate !== undefined ? { estimate } : {}) }, g.key);
+        settle({ id: g.key ? `tax:wht:${pm}:${g.key}` : `tax:wht:${pm}`, kind: "wht", period, due: due10, amount, evidence, label: g.key ? `${who} ${g.viaAccrual ? "미지급비용" : "예수금"} ${period}` : `원천세 등 ${period}`, ...(g.key ? { payee: { code: g.key, name: g.name || g.key }, cycle: half ? "semiannual" as const : "monthly" as const, viaAccrual: g.viaAccrual } : {}), how, ...(accrued !== undefined ? { accrued } : {}), ...(estimate !== undefined ? { estimate } : {}) }, g.key);
       }
     }
     // 부가세: 1·4·7·10월 25일, 앞 분기 몫.

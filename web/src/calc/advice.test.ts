@@ -11,7 +11,7 @@ describe("advise (규칙 조언, PC 안에서)", () => {
       { code: "P2", name: "여름", cost: 1_200, budgetUse: 1.2, plan: { budget: 1_000 } },
       { code: "P3", name: "가을", cost: 10, budgetUse: 0.01, plan: { budget: 1_000 } },
     ],
-    receivables: [{ tradeName: "갑", open: [{ date: "20260801", amount: 300, ageDays: 121 }, { date: "20261101", amount: 9, ageDays: 29 }] }],
+    receivables: [{ tradeCode: "0000000007", tradeName: "갑", open: [{ date: "20260801", amount: 300, ageDays: 121 }, { date: "20261101", amount: 9, ageDays: 29 }] }],
     uninvoiced: [{ code: "P1", name: "봄", eventDate: "20261001", days: 60 }, { code: "P4", name: "겨울", eventDate: "20261127", days: 3 }],
     requestsNotInPlan: [{ payId: "pay:2", partner: "마", amount: 700 }],
     checks: [{ id: "trial-balance", status: "fail", title: "시산표와 계정 잔액", detail: "" }],
@@ -31,7 +31,7 @@ describe("advise (규칙 조언, PC 안에서)", () => {
     expect(ids.some((i) => i.startsWith("budget:"))).toBe(false);
   });
   it("미수 60일 넘음, 계산서 7일 넘음", () => {
-    expect(r.find((a) => a.id === "aging:갑")!.text).toMatch(/300/);
+    expect(r.find((a) => a.id === "aging:7")!.text).toMatch(/300/);
     expect(ids).toContain("invoice:P1");
     expect(ids).not.toContain("invoice:P4");
   });
