@@ -247,19 +247,27 @@ async function pagerFill(page, log, vp) {
       }
     }
     // 둘째 쪽에서 고른 줄은 정렬을 바꿔도 보이고, 합계 줄은 쪽마다 칸 안에 보인다(2026-12-17 사용자 결정 「고른 줄 유지·합계 늘 보임」).
-    await page.evaluate(() => { location.hash = "#money/req"; }); await page.waitForTimeout(700);
-    const box = page.locator("#page-money .ft:visible").filter({ has: page.locator('.ft-pager:not([hidden]) [data-ftp="1"]:not([disabled])') }).first();
-    if (!(await box.count())) { problems.push("#money/req 둘째 쪽이 있는 표가 없음(가짜 자료)"); return; }
+    // 가짜 자료에서 둘째 쪽이 있는 첫 표(줄 높이가 바뀌면 쪽 수도 바뀌므로 화면을 하나로 정하지 않는다).
+    let box = null, at = "";
+    for (const h of ["#money/req", "#results/proj", "#results/cost", "#money/in"]) {
+      await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
+      const b = page.locator(".page:visible .ft:visible").filter({ has: page.locator('.ft-pager:not([hidden]) [data-ftp="1"]:not([disabled])') }).filter({ has: page.locator('.ft-chip[aria-pressed="true"]') }).first();
+      if (await b.count()) { box = b; at = h; break; }
+    }
+    if (!box) { problems.push("둘째 쪽이 있는 표가 없음(가짜 자료)"); return; }
     await box.locator('[data-ftp="1"]').click(); await page.waitForTimeout(200);
     const key = await box.evaluate((b) => { const r = [...b.querySelectorAll(":scope > .ft-scroll > table > tbody > tr")].find((x) => x.offsetParent && !x.classList.contains("ft-off"));
       if (!r) return null; r.classList.add("is-sel"); r.dataset.e2eSel = "1"; return true; });
-    if (!key) { problems.push("#money/req 둘째 쪽에 줄이 없음"); return; }
+    if (!key) { problems.push(`${at} 둘째 쪽에 줄이 없음`); return; }
+    // 지금 고른 거르기 단추를 다시 누르면(줄 순서 그대로) 고른 줄이 든 둘째 쪽에 머문다. 정렬을 바꿔도 그 줄이 보인다.
+    await box.locator('.ft-chip[aria-pressed="true"]').first().click(); await page.waitForTimeout(250);
+    if (!(await box.evaluate((b) => { const r = b.querySelector('[data-e2e-sel="1"]'); return !!r && !!r.offsetParent && !r.classList.contains("ft-off"); }))) problems.push(`${at} 거르기 단추를 다시 누르니 고른 줄이 든 쪽을 떠남`);
     await box.locator(".ft-sort").first().click(); await page.waitForTimeout(250);
     const st = await box.evaluate((b) => { const r = b.querySelector('[data-e2e-sel="1"]'), f = b.querySelector(":scope > .ft-scroll > table > tfoot"), sc = b.closest(".fit-scroll");
       const sb = sc?.getBoundingClientRect(), fb = f?.getBoundingClientRect();
       return { shown: !!r && !!r.offsetParent && !r.classList.contains("ft-off"), foot: !f ? null : fb.height > 0 && (!sb || fb.bottom <= sb.bottom + 1) }; });
-    if (!st.shown) problems.push("#money/req 둘째 쪽에서 고른 줄이 정렬 뒤 안 보임");
-    if (st.foot === false) problems.push("#money/req 합계 줄이 칸 안에 안 보임");
+    if (!st.shown) problems.push(`${at} 둘째 쪽에서 고른 줄이 정렬 뒤 안 보임`);
+    if (st.foot === false) problems.push(`${at} 합계 줄이 칸 안에 안 보임`);
   });
 }
 
