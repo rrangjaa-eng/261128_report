@@ -139,7 +139,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = x.detail("vendor-compare")!;
     expect(d.cols.map((c) => c.label)).toEqual(["계정", "거래처 수", "올해", "가장 큰 거래처", "가장 큰 거래처 몫"]);
     expect(d.rows.map((q) => [q.key, q.cells])).toEqual([["83100", ["지급수수료", 2, 1300, "거래처1", 900 / 1300]]]);   // 코드 없는 50원은 견주기에서 뺌
-    expect(d.pickWhy).toBe(true);
+    expect(d.pickWhy).toEqual({ hint: "계정을 누르면 거래처별 금액·건수를 봅니다.", title: "거래처별" });
     const w2 = x.detail("vendor-compare", "83100")!;
     expect(w2.why![0]!.cols.map((c) => c.label)).toEqual(["거래처", "올해", "건수", "1건당", "몫", "작년 같은 기간"]);
     expect(w2.why![0]!.rows.map((q) => q.cells)).toEqual([["거래처1", 900, 1, 900, 900 / 1300, 200], ["거래처2", 400, 2, 200, 400 / 1300, 0]]);

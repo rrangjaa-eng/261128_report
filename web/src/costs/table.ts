@@ -232,7 +232,8 @@ export function costFixedVar(c: CostPair, salesNow: number): FixedVarRow[] {
 /** account-trade = 계정 묶음 × 거래처(운영 효율 라: 같은 계정을 맡긴 거래처 견주기), 열쇠 = 「묶음 코드\u0001거래처 열쇠」. */
 export type WhyBy = "trade" | "dept" | "project" | "account-trade";
 /** months = 올해 기간의 달별 금액(o.from~o.to 순), now = 그 합. */
-export interface WhyRow { key: string; name: string; now: number; prev: number | null; diff: number | null; months: number[]; /** 올해 기간 서로 다른 전표 수. */ n: number }
+export interface WhyRow { key: string; name: string; now: number; prev: number | null; diff: number | null; months: number[]; /** 올해 기간 서로 다른 전표 수(되돌림 전표도 1건). */ n: number;
+  /** account-trade 일 때만: 계정 묶음 코드·거래처 열쇠(열쇠를 밖에서 쪼개지 않게). */ account?: string; trade?: string }
 /** 왜 늘었나: 고른 계정(묶음 코드)을 거래처·팀(부서)·프로젝트 코드로 나눠 올해·작년 같은 기간. 늘어난 금액 큰 순.
  *  code 가 null 이면 계정을 가리지 않고 아낄 곳과 같은 비용 전부(경영 살핌 ④ 거래처별). */
 export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period & { code: string | null }, by: WhyBy): WhyRow[] {
@@ -268,7 +269,8 @@ export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o
   const keys = [...new Set([...now.keys(), ...(prev?.keys() ?? [])])];
   return keys.map((k) => {
     const n = tot(now.get(k)), p = prev ? tot(prev.get(k)) : null;
-    return { key: k, name: names.get(k)!, now: n, prev: p, diff: p === null ? null : n - p, months: (now.get(k) ?? Array<number>(o.to - o.from + 1).fill(0)).map((v) => Math.round(v)), n: vouchers.get(k)?.size ?? 0 };
+    return { key: k, name: names.get(k)!, now: n, prev: p, diff: p === null ? null : n - p, months: (now.get(k) ?? Array<number>(o.to - o.from + 1).fill(0)).map((v) => Math.round(v)), n: vouchers.get(k)?.size ?? 0,
+      ...(by === "account-trade" ? ((ix) => ({ account: k.slice(0, ix), trade: k.slice(ix + 1) }))(k.indexOf("\u0001")) : {}) };
   }).filter((r) => r.now !== 0 || (r.prev ?? 0) !== 0).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
 }
 

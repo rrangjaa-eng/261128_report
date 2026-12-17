@@ -191,6 +191,7 @@ describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 �
   it("계정 × 거래처: 열쇠 = 계정 묶음 코드 + 거래처 열쇠, 이름은 거래처, 건수(n) = 올해 기간 서로 다른 전표 수", () => {
     const o = { year: "2026", from: 1, to: 3, code: null };
     const two = normalizeJournal([...[tr("20260111", "83100", "지급수수료(판)", 50, "1"), tr("20260111", "83100", "지급수수료(판)", 0, "1", 20)]]).lines;
+    expect(costWhy([...now, ...two], null, o, "account-trade")[1]).toMatchObject({ account: "83100", trade: "1" });
     expect(costWhy([...now, ...two], null, o, "account-trade").map((r) => [r.key, r.name, r.now, r.n])).toEqual([
       ["45500\u00013", "거래처3", 2000, 1], ["83100\u00011", "거래처1", 930, 2], ["83100\u00012", "거래처2", 300, 1], ["81100\u00011", "거래처1", 100, 1]]);
     expect(costWhy(now, null, o, "trade").map((r) => [r.key, r.n])).toEqual([["3", 1], ["1", 2], ["2", 1]]);   // 거래처1: 지급수수료·복리후생비 두 전표
