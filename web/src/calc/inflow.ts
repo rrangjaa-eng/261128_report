@@ -14,19 +14,16 @@ import { inAny, TRADE_PAYABLES, type CodeSet } from "./accounts";
 import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
 import { addDays, daysBetween, weekdayOf } from "./util";
-import { payFriday } from "./bizday";
+import { payDayFrom, payFriday } from "./bizday";
 import { linkPlanToJournal, planOrigin, tradeKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 
 const AR_DAYS = 60;
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 const weekday = weekdayOf;
-/** 기준일 다음 날부터 첫 출금 금요일(공휴일이면 그 전 영업일, 그날이 기준일 이전이면 다음 주). */
-export function thisWeekFriday(asOf: string): string {
-  let fri = addDays(asOf, ((5 - weekday(asOf) + 7) % 7) || 7);
-  for (let i = 0; i < 3; i++, fri = addDays(fri, 7)) { const d = payFriday(fri); if (d > asOf) return d; }
-  return fri;
-}
+/** 기준일 다음 날부터 첫 출금일(payDayFrom 한 규칙). 예상(어림) 날짜를 놓는 데 쓴다: 장부가 들어온 날은 지난 날로 본다.
+ *  금요일 출금 표의 날은 bizday.ts payDayFrom(오늘) — 금요일 당일이면 그날(report/fromCalc.ts payDate). */
+export const thisWeekFriday = (asOf: string): string => payDayFrom(addDays(asOf, 1));
 /** 출금일(YYYYMMDD, thisWeekFriday 값)의 바로 앞 출금일. 그 전날을 기준일로 thisWeekFriday 를 세면 이 날이 된다(지급 주 고르기, 사용자 카드 2026-12-17). */
 export function prevPayFriday(payDate: string): string {
   const fri = addDays(payDate, (5 - weekday(payDate) + 7) % 7);   // 출금일이 든 주의 금요일(당긴 날이면 그 주 금요일)
@@ -74,13 +71,15 @@ export function settledPlanIds(plan: PlanItem[], lines: JournalLine[], openingRo
  * book(분개장·초기이월)을 주면 장부에서 이미 낸 것으로 확인되는 줄(settledPlanIds)은 빼고 paid 에 적는다(예전 프로그램: 이미 낸 것을 또 나갈 돈으로 세던 문제).
  * 확인이 안 되는 줄은 아직 안 낸 것으로 본다.
  */
-export function latePlanOutflows(plan: PlanItem[], asOf: string, book: Book | null = null): { events: ExpectedOut[]; paid: string[] } {
-  const fri = thisWeekFriday(asOf);
+/** paid: 장부에서 이미 나간 것으로 찾은 줄(기준일까지). events: 아직 안 나간 지난 줄 → 다음 출금일 예상.
+ *  payDate(금요일 출금일)가 기준일과 같으면(금요일 당일) 그날 줄은 금요일 출금(payouts)이라 예상에 넣지 않는다(paid 판정은 함께 함). */
+export function latePlanOutflows(plan: PlanItem[], asOf: string, book: Book | null = null, payDate: string | null = null): { events: ExpectedOut[]; paid: string[] } {
+  const fri = thisWeekFriday(asOf), today = payDate === asOf ? asOf : null;
   const late = plan.filter((p) => p.direction === "out" && p.date <= asOf);
   const done = book ? settledPlanIds(plan, book.lines, book.openingRows, asOf, book.prevLines) : new Set<string>();
   return {
     paid: late.filter((p) => done.has(p.id)).map((p) => p.id),
-    events: late.filter((p) => !done.has(p.id)).map((p) => ({
+    events: late.filter((p) => !done.has(p.id) && p.date !== today).map((p) => ({
       id: `late:${p.id}`, date: fri, direction: "out" as const, amount: p.amount, source: "plan" as const, label: `${p.label} (예정일 지남)`, lateFrom: p.date, cat: "예정일 지난 자금계획",
       how: `자금계획 지급 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있고, 장부에서 이미 지급한 것으로 확인되지 않음. 금액은 자금계획 그대로, 날짜는 이번 주 금요일.`,
     })),

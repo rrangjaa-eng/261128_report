@@ -3,8 +3,6 @@
 // 못 넣는 줄은 짐작해 넣지 않고 이유와 함께 따로 돌려준다(돈이 엉뚱한 데로 가지 않게).
 import { planFromParts } from "../calc/parts";
 import { tradeKey } from "../calc/keys";
-import { addDays as addDaysYmd } from "../calc/util";
-import { thisWeekFriday } from "../calc/inflow";
 import { planKey } from "../calc/fixes";
 import type { RawRow } from "../calc/journal";
 import type { AccountBook, AccountRow } from "./accounts";
@@ -117,6 +115,3 @@ export const fileRows = (lines: TransferLine[]): string[][] =>
 
 /** 화면 확인용 계좌 표시: 앞을 가리고 끝 4자리만. */
 export const maskNumber = (n: string) => (n.length > 4 ? `…${n.slice(-4)}` : n);
-
-/** 이번 금요일(오늘이 금요일이면 오늘). 공휴일이면 그 전 영업일, 그날이 지났으면 다음 주. today: YYYYMMDD. 자금 예상 출금 금요일과 같은 규칙(그날 포함). */
-export const comingFriday = (today: string) => thisWeekFriday(addDaysYmd(today, -1));

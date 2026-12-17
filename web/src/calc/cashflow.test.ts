@@ -71,49 +71,24 @@ describe("parsePlan", () => {
   });
 });
 
-describe("forecastWeeks (4주)", () => {
-  const start = startingCash(trial, "20261031", lines, "20261115");
-  const plan = parsePlan(planRows, "202612").items;
-  const extra = [{ id: "pay:7", date: "20261210", direction: "out" as const, amount: 500_000, source: "payment" as const, label: "가" }];   // 체크한 지급 요청 한 건
-  const f = forecastWeeks({ start, plan, extra });
-  // 손계산: 5,300,000 → 11/20 −2,000,000 = 3,300,000 → 12/01 +1,000,000 = 4,300,000
-  //        → 12/05 −4,000,000 = 300,000 → 12/10 −500,000(체크한 지급 요청) = −200,000
-  it("28일, 날짜별 잔액", () => {
-    expect(f.days.length).toBe(28);
-    expect(f.days[0]!.date).toBe("20261116");
-    expect(f.days[27]!.date).toBe("20261213");
-    const at = (d: string) => f.days.find((x) => x.date === d)!;
-    expect(at("20261119").balance).toBe(5_300_000);
-    expect(at("20261120").balance).toBe(3_300_000);
-    expect(at("20261201").balance).toBe(4_300_000);
-    expect(at("20261205").balance).toBe(300_000);
-    expect(at("20261210").balance).toBe(-200_000);
-    expect(at("20261213").balance).toBe(-200_000);
-  });
-  it("주별 합", () => {
-    expect(f.weeks.map((w) => [w.from, w.to, w.inflow, w.outflow, w.endBalance])).toEqual([
-      ["20261116", "20261122", 0, 2_000_000, 3_300_000],
-      ["20261123", "20261129", 0, 0, 3_300_000],
-      ["20261130", "20261206", 1_000_000, 4_000_000, 300_000],
-      ["20261207", "20261213", 0, 500_000, -200_000],
+describe("forecastWeeks (4주 경계)", () => {
+  // 잔액은 세지 않는다: 4주 잔액·최저는 report/derive.ts projectFourWeeks 한 곳(중복 계산 묶음 3).
+  it("장부일 다음 날부터 달력 주 4개(첫 주는 그 주 일요일까지)", () => {
+    expect(forecastWeeks({ asOf: "20261115" }).weeks).toEqual([
+      { from: "20261116", to: "20261122" }, { from: "20261123", to: "20261129" },
+      { from: "20261130", to: "20261206" }, { from: "20261207", to: "20261213" },
     ]);
+    // 장부일이 토요일이면 첫 주는 일요일 하루.
+    expect(forecastWeeks({ asOf: "20261212" }).weeks[0]).toEqual({ from: "20261213", to: "20261213" });
+    expect(forecastWeeks({ asOf: "20261212" }).weeks[3]).toEqual({ from: "20261228", to: "20270103" });
   });
-  it("가장 낮은 날·금액, 지난 예정·4주 밖은 세지 않음", () => {
-    expect(f.lowest).toEqual({ date: "20261210", balance: -200_000 });
-    expect(f.past.map((p) => p.id)).toEqual(["plan:3"]);
-    expect(f.days.flatMap((d) => d.events).map((e) => e.id)).not.toContain("plan:4");
-  });
-  it("지급 요청은 체크한 것만 더한다(체크 안 한 8번은 없음)", () => {
-    expect(f.days.flatMap((d) => d.events).map((e) => e.id)).not.toContain("pay:8");
-  });
-  it("시작 잔액을 모르면 흐름은 세고 잔액·최저는 null", () => {
-    const g = forecastWeeks({ start: startingCash(null, null, [], "20261115"), plan, extra: [] });
-    expect(g.weeks[0]!.outflow).toBe(2_000_000);
-    expect(g.weeks[0]!.endBalance).toBeNull();
-    expect(g.days[0]!.balance).toBeNull();
-    expect(g.lowest).toBeNull();
+  it("예상은 4주 안의 것만(장부일 당일·4주 뒤는 뺌)", () => {
+    const ev = (id: string, date: string) => ({ id, date, direction: "out" as const, amount: 1, source: "payment" as const, label: id });
+    const f = forecastWeeks({ asOf: "20261115", expected: [ev("a", "20261115"), ev("b", "20261116"), ev("c", "20261213"), ev("d", "20261214")] });
+    expect(f.expected.map((e) => e.id)).toEqual(["b", "c"]);
   });
 });
+
 
 describe("loanMaturities", () => {
   const plan = parsePlan([
@@ -387,10 +362,8 @@ describe("예상(남은 예산) 지급은 잔액에 섞지 않고 따로", () =>
   const start = startingCash([{ cd_acctit: "10100", llp: "1,000", rrp: "0" }], "20261130", [], "20261130");
   const exp = [{ id: "budget:P1", date: "20261204", direction: "out" as const, amount: 300, source: "budget" as const, label: "" },
     { id: "budget:P2", date: "20270115", direction: "out" as const, amount: 50, source: "budget" as const, label: "" }];
-  it("4주: 주마다 expectedOut, expected 목록, 잔액은 그대로", () => {
-    const f = forecastWeeks({ start, plan: [], extra: [], expected: exp });
-    expect(f.weeks[0]!.expectedOut).toBe(300);
-    expect(f.weeks[0]!.endBalance).toBe(1_000);
+  it("4주: 4주 안의 expected 목록만", () => {
+    const f = forecastWeeks({ asOf: "20261130", expected: exp });
     expect(f.expected.map((e) => e.id)).toEqual(["budget:P1"]);
   });
   it("6개월: 달마다 expectedOut", () => {

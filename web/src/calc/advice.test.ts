@@ -44,10 +44,13 @@ describe("advise (규칙 조언, PC 안에서)", () => {
   it("자금계획에 없는 지급 요청은 확인", () => {
     expect(ids).toContain("unplanned-requests");
   });
-  it("기준 잔액을 정하지 않았으면 잔액 규칙은 '기준 미설정'으로만", () => {
+  it("최소 보유현금을 정하지 않았으면(빈칸) 「정하지 않음」을 알리고, 잔액이 0 아래로 갈 때만 경고(보고서 「부족」과 같은 기준, 사용자 카드 2026-12-17)", () => {
     const r2 = advise(base as never, { minCash: null });
-    expect(r2.find((a) => a.id === "cash-low")).toBeUndefined();
     expect(r2.find((a) => a.id === "min-cash-unset")).toMatchObject({ level: "참고" });
+    expect(r2.find((a) => a.id === "cash-low")).toMatchObject({ level: "주의" });   // base 의 4주 최저 −200
+    expect(r2.find((a) => a.id === "cash-low")!.text).toContain("모자랍니다");
+    const r4 = advise({ ...base, weeks: { lowest: { date: "20261210", balance: 0 } } } as never, { minCash: null });
+    expect(r4.find((a) => a.id === "cash-low")).toBeUndefined();
   });
   it("잔액을 모르면 잔액 규칙을 건너뛴다(0 으로 보지 않음)", () => {
     const r3 = advise({ ...base, weeks: { lowest: null }, months: { lowest: null } } as never, { minCash: 0 });

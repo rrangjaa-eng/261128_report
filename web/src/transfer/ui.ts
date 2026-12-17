@@ -14,7 +14,8 @@ import { addAccount, bookOf, editAccount, importBook, live, removeAccount, setMa
 import { makeAccountStore, type AccountStore } from "./accountStore";
 import { accountWarnings } from "./warn";
 import { BANK_CODES, HEADER, SHEET, bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
-import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
+import { payDayFrom } from "../calc/bizday";
+import { buildTransfer, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
 import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplits } from "./splits";
 import { textSheetXlsx } from "./xlsx";
@@ -271,7 +272,7 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
 export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore; onSplits?: () => void }) {
   const store = d.accounts ?? makeAccountStore();
   let all: Captures = {};
-  const s: TransferState = { payDate: comingFriday(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), accounts: null, accError: "",
+  const s: TransferState = { payDate: payDayFrom(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), accounts: null, accError: "",
     splits: new Map(), open: null, formError: "", confirmDel: "", log: [], now: new Date().toISOString(), done: "" };
   const ftStates = new Map<string, FtState>();
   const ft = ftMount(el, ftStates);
