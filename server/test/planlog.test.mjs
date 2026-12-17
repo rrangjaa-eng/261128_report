@@ -171,3 +171,11 @@ describe("느림 고침(2026-12-04): 나눠 채우기·저장한 백업 바로 �
     expect(calls.backups).toBe(0);
   });
 });
+
+describe("읽은 마지막 기록(기록 정리용)", () => {
+  it("planlog.json 의 last, 없으면 빈 글자", async () => {
+    const mk = (status, body) => makePlanLog({ bucket: "bk", token: async () => "t", fetchFn: async () => ({ ok: status === 200, status, text: async () => JSON.stringify(body), headers: { get: () => "5" } }) });
+    expect(await mk(200, { ...emptyLog(), last: "history/2026-12-01T00-00-00.json.gz" }).last()).toBe("history/2026-12-01T00-00-00.json.gz");
+    expect(await mk(404, null).last()).toBe("");
+  });
+});

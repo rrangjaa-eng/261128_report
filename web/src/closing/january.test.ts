@@ -1,0 +1,70 @@
+// 1월 연말 추정(연도 넘어갈 때 점검 「바」 #8, 사용자 카드 2026-12-17 「프로젝트 남은 달 예상으로」).
+// 끝난 달이 없는 1월에도 며칠 치 장부를 12달로 늘리지 않고, 1월 지금까지 장부 + 프로젝트 남은 달 예상으로 센다.
+// 1월 결산 화면은 작년 결산을 먼저 보이고(결산할 해를 고르지 않았을 때), 대표 보고가 쓰는 「올해 전망」은 올해 것을 그대로 둔다.
+import { describe, it, expect } from "vitest";
+import { buildClosing } from "./build";
+import type { Captures } from "../localstore";
+
+const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number, pj = "") =>
+  ({ da_date, no_acct, cd_acctit, nm_acctit, mn_bungae1, mn_bungae2, nm_remark: "", nm_project: pj });
+const prevRows = (y: number) => [
+  j(`${y}0305`, "1", "10800", "외상매출금", 900_000_000, 0), j(`${y}0305`, "1", "40100", "용역매출", 0, 900_000_000),
+  j(`${y}1210`, "2", "80100", "급여", 20_000_000, 0), j(`${y}1210`, "2", "10300", "보통예금", 0, 20_000_000),
+];
+const curRows = (y: number) => [
+  j(`${y}0108`, "1", "10800", "외상매출금", 30_000_000, 0, "[W1][P9] 행사"), j(`${y}0108`, "1", "40100", "용역매출", 0, 30_000_000, "[W1][P9] 행사"),
+  j(`${y}0110`, "2", "80100", "급여", 10_000_000, 0), j(`${y}0110`, "2", "10300", "보통예금", 0, 10_000_000),
+];
+const cap = (y: number): Captures => ({
+  wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: curRows(y) as never[] } } },
+  wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "x", rows: prevRows(y - 1) as never[] } } },
+  intranet_projects: { label: "프로젝트", parts: { p: { at: "x", rows: [{ 번호: "1", 행사명: "[P9] 행사", 클라이언트: "A", 팀: "1팀", 행사일: `${y}-03-10`, 계산서: "", 견적금액: "130000000", 실행가: "" }] as never[] } } },
+});
+
+describe("1월 연말 추정: 며칠 치를 12달로 늘리지 않는다", () => {
+  for (const y of [2027, 2028, 2029, 2030]) {
+    const m = buildClosing(cap(y), { closingYear: y }, `${y}0115`)!;
+    it(`${y}년 1월 15일(올해를 고름): 남은 달 예상으로 센다`, () => {
+      expect(m.st.year).toBe(y);
+      expect(m.remain.method).toBe("예상");
+      expect(m.remain.revenue).toBe(100_000_000);   // 견적 1.3억 − 1월 장부 매출 0.3억
+      expect(m.remain.sgaFrom).toBe(`${y - 1}12`);
+      expect(m.remain.sga).toBe(20_000_000 * 12 - 10_000_000);
+    });
+    it(`${y}년 1월 15일: 연 매출 추정 = 1월 장부 + 남은 매출(늘림 배수 없음)`, () => {
+      expect(m.outlook.method).toBe("예상");
+      expect(m.yearEnd.steps[0]?.amount).toBe(30_000_000 + 100_000_000);
+    });
+    it(`${y}년 1월: 결산할 해를 안 골랐으면 작년 결산을 먼저 보이고, 올해 전망은 올해 것`, () => {
+      const d = buildClosing(cap(y), {}, `${y}0115`)!;
+      expect(d.st.year).toBe(y - 1);
+      expect(d.closingYear).toBe(y - 1);
+      expect(d.outlook.year).toBe(y);
+      expect(d.outlook.method).toBe("예상");
+    });
+    it(`${y}년 2월: 고르지 않았으면 올해 결산 그대로`, () => {
+      expect(buildClosing(cap(y), {}, `${y}0215`)!.st.year).toBe(y);
+    });
+  }
+});
+
+import { remainHow, remainHtml } from "./remainview";
+describe("1월 연말 추정 설명", () => {
+  const m = buildClosing(cap(2027), { closingYear: 2027 }, "20270115")!;
+  it("마감 월 대신 1월 지금까지 장부 + 남은 달, 판관비는 작년 12월로 셌다고 쓴다", () => {
+    expect(remainHow(m)).toBe("연말 추정 = 1월 지금까지 장부 + 남은 11달 예상입니다. 끝난 달이 없어 판관비는 2026년 12월 실제로 셉니다.");
+    expect(remainHtml(m)).toContain("판관비 230,000,000원(2026년 12월 실제 20,000,000원 × 12달 − 1월 지금까지 10,000,000원");
+  });
+});
+
+import { renderClosing } from "./view";
+describe("결산할 해 고르기 칸", () => {
+  it("1월에 고르지 않았으면 작년이 골라진 채로 보인다", () => {
+    const h = renderClosing(buildClosing(cap(2027), {}, "20270115")!);
+    expect(h).toContain(`<option value="">기본(1월은 작년)</option><option selected>2026</option><option>2027</option>`);
+  });
+  it("2월 이후 한 해만 고를 수 있으면 「올해 지금까지」", () => {
+    const h = renderClosing(buildClosing(cap(2027), {}, "20270615")!);
+    expect(h).toContain(`<option value="">올해 지금까지</option><option>2027</option>`);
+  });
+});

@@ -14,6 +14,7 @@ export function remainHow(m: ClosingModel): string {
   const r = m.remain, bm = +r.basis.slice(4, 6);
   if (r.method === "없음") return "한 해가 완료된 장부라 연말 추정은 장부 누계 그대로입니다.";
   if (r.method === "늘림") return `인트라넷 프로젝트 자료가 없어(또는 마감 월이 없어) 예전 방법대로 지금까지 속도로 12개월을 채웠습니다.`;
+  if (r.open) return `연말 추정 = ${bm}월 지금까지 장부 + 남은 ${r.months}달 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.`;
   return `연말 추정 = 마감 월(${bm}월)까지 장부 + 남은 ${r.months}달 예상입니다.${m.asOf !== r.basis ? ` 진행 중인 ${+m.asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 장부 대신 예상으로 셉니다.` : ""}`;
 }
 
@@ -30,6 +31,14 @@ const ASK = [
   "결산 때 한 번에 넣는 전표(감가상각비 말고도 재고·선급비용 정리 등)가 있는지",
 ];
 
+/** 남은 판관비를 센 방법. 1월처럼 끝난 달이 없으면 작년 12월 × 12달 − 올해 지금까지(없으면 지금까지 속도). */
+function sgaWhy(r: ClosingModel["remain"]): string {
+  const bm = +r.basis.slice(4, 6);
+  if (!r.open) return `${bm}월 실제 ${won(r.sgaMonthly)} × ${r.months}달`;
+  if (r.sgaFrom) return `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제 ${won(r.sgaMonthly)} × 12달 − ${bm}월 지금까지 ${won(r.sgaSoFar)}`;
+  return `${bm}월 지금까지 ${won(r.sgaSoFar)}을 한 해로 늘린 값 − 지금까지(작년 12월 장부 없음)`;
+}
+
 /** 남은 달 예상의 근거: 결론 → 까닭 → 프로젝트 표 → 할 일 → 쉬운 뜻 → 세무사. */
 export function remainHtml(m: ClosingModel): string {
   const r = m.remain;
@@ -39,7 +48,7 @@ export function remainHtml(m: ClosingModel): string {
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>
 <p><b>남은 ${r.months}달에 이익이 ${won(net)} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
-<p class="meta">사유: 매출 ${won(r.revenue)}(프로젝트 ${r.projects.length}개의 계산서 안 낸 매출) − 원가 ${won(r.cogs)}(${r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"}) − 판관비 ${won(r.sga)}(${bm}월 실제 ${won(r.sgaMonthly)} × ${r.months}달, 감가상각비는 따로 반영해 제외). 영업외 손익은 예상하지 않습니다.</p>
+<p class="meta">사유: 매출 ${won(r.revenue)}(프로젝트 ${r.projects.length}개의 계산서 안 낸 매출) − 원가 ${won(r.cogs)}(${r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"}) − 판관비 ${won(r.sga)}(${sgaWhy(r)}, 감가상각비는 따로 반영해 제외). 영업외 손익은 예상하지 않습니다.</p>
 <details class="lines" data-key="remain-rows"><summary>프로젝트 ${r.projects.length}개 근거 보기</summary>
 <div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>
 <tfoot><tr><td colspan="5">합계</td><td class="n">${won(sum((p) => p.revenue))}</td><td class="n">${won(sum((p) => p.requested))}</td><td class="n">${won(sum((p) => p.budgetLeft ?? 0))}</td></tr></tfoot></table></div>

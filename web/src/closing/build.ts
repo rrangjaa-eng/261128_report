@@ -152,12 +152,17 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const ownYear = ownLines.some((l) => l.date.startsWith(String(cy))) ? cy : py;
   const choices = pc ? closingYears(today, ownYear) : null;
   const ext2: ClosingExt = choices && choices.length > 1 ? { ...ext, yearChoices: choices } : ext;
-  const wantPrior = !!choices && choices.length > 1 && stored.closingYear === py;
+  // 1월엔 결산할 해를 고르지 않았으면 작년 결산을 먼저 보인다(올해는 끝난 달이 없음, 사용자 카드 2026-12-17). 올해를 고르면 올해.
+  const picked = typeof stored.closingYear === "number" ? stored.closingYear : null;
+  const wantPrior = !!choices && choices.length > 1 && (picked === py || (picked === null && month === 1));
   const prior0 = pc ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2) : null;
   const prior = prior0 && prior0.st.year === py ? prior0 : null;
   // 올해 중간예납 어림은 올해 결산에 넘겨 일정과 확정 법인세가 같은 값을 쓰게 한다(나중에 일정에만 붙이면 두 번 셈).
   const g = prior?.schedule.find((x) => x.id === `tax:corp:interim:${cy}`);
   const extOwn: ClosingExt = g ? { ...ext2, interimGuess: { year: cy, amount: g.amount, how: `${g.how}. 올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없어 작년 연말 추정으로 계산` } } : ext2;
+  // 작년을 보일 때도 대표 보고가 쓰는 「올해 전망」(outlook)은 올해 결산 것을 쓴다(보고는 outlook.year 로 해를 맞춤, report/fromCalc.ts outlookFor).
+  const ownOutlook0 = wantPrior ? buildClosingYear(c, withoutYear(stored), today, extOwn)?.outlook ?? null : null;
+  const ownOutlook = ownOutlook0?.year === cy ? ownOutlook0 : null;
   const own = wantPrior ? null : buildClosingYear(c, stored, today, extOwn);
   if (!pc) return own;
   if (own && own.st.year !== cy) return own;
@@ -178,9 +183,15 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
       return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
     }));
   }
-  if (!due.length) return base;
+  if (!due.length) return withOwnOutlook(base, ownOutlook);
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
-  return showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, extOwn, due);
+  const out = showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, extOwn, due);
+  return withOwnOutlook(out, ownOutlook);
+}
+const withoutYear = (a: ClosingAnswers): ClosingAnswers => { const { closingYear: _y, ...rest } = a; return rest as ClosingAnswers; };
+/** 작년 결산을 보일 때 올해 전망만 올해 것으로(올해 분개장이 있을 때). */
+function withOwnOutlook<T extends { outlook: ReportOutlook }>(m: T | null, o: ReportOutlook | null): T | null {
+  return m && o && o.year !== m.outlook.year ? { ...m, outlook: o } : m;
 }
 
 function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
@@ -216,7 +227,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const prevForProj = prevYearJournal(inp.prevJournalRows ?? null, st.year);
   const projects = parseProjects(inp.projectRows ?? []).items;
   let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [];
-  if (projects.length && yearBasis.closedOnly) {
+  // 1월처럼 끝난 달이 없어도(closedOnly false) 기준일까지 장부로 남은 달을 예상한다(사용자 카드 2026-12-17: 며칠 치를 12달로 늘리지 않음).
+  if (projects.length) {
     // 점검에서 직접 이은 거래처도 쓴다(대표 보고와 같은 맞추기, 사용자 카드 2026-12-16).
     res = projectResults(lines, projects, inp.paymentRows ?? [], yearBasis.date, prevForProj.lines, ext.fixes?.trades ?? {});
     applyOldProjects(res, oldProjectRows(c), projects, lines, prevForProj.lines);
@@ -224,7 +236,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   }
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
-  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis });
+  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prevForProj.lines ? withoutClosingTransfer(prevForProj.lines) : null });
   const revenueYear = remain.method === "늘림" ? stY.revenue * annualFactor(stY) : stY.revenue + remain.revenue;
   // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(끝난 달까지 장부) + 확보(위 남은 달 예상) + 가정(작년 패턴·팀 목표). 대표 보고가 이 값을 그대로 쓴다.
   const outlook = (() => {
