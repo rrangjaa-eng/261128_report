@@ -1,5 +1,7 @@
 // 모은 자료를 "어떤 칸이 있고 얼마나 채워졌나"로만 요약한다. 금액 같은 값은 결과에 담지 않는다.
 
+import { parseAmount } from "./calc/money";
+
 export type Kind = "날짜" | "숫자" | "글자" | "빈칸";
 /** info: 확장 0.4.0이 화면 조각에 붙이는 설명(기준일·받은시각·받은줄수·전체건수 등). */
 export interface Part { at: string; rows: Record<string, unknown>[]; info?: Record<string, string | number> }
@@ -22,16 +24,15 @@ export interface Summary {
 
 // 연도 1990~2099, 월 01~12, 일 01~31 인 것만 날짜로 본다(8자리 금액·코드를 날짜로 보지 않게).
 const DATE = /^((?:199|20\d)\d)[-./]?(0[1-9]|1[0-2])[-./]?(0[1-9]|[12]\d|3[01])(?:\D|$)/;
-const NUM = /^-?[\d,]+(\.\d+)?$/;
 const isBlank = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
 
 /** 채워진 값의 80% 이상이 날짜면 날짜, 숫자면 숫자, 아니면 글자. 다 비었으면 빈칸. */
 export function kindOf(values: unknown[]): Kind {
   const vals = values.filter((v) => !isBlank(v)).map((v) => String(v).trim());
   if (!vals.length) return "빈칸";
-  const share = (re: RegExp) => vals.filter((v) => re.test(v)).length / vals.length;
-  if (share(DATE) >= 0.8 && vals.every((v) => v.replace(/\D/g, "").length >= 8)) return "날짜";
-  if (share(NUM) >= 0.8) return "숫자";
+  const share = (ok: (v: string) => boolean) => vals.filter(ok).length / vals.length;
+  if (share((v) => DATE.test(v)) >= 0.8 && vals.every((v) => v.replace(/\D/g, "").length >= 8)) return "날짜";
+  if (share((v) => parseAmount(v) !== null) >= 0.8) return "숫자";
   return "글자";
 }
 

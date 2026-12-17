@@ -57,6 +57,14 @@ describe("인트라넷 금액·비율", () => {
     expect(parseLooseAmount("")).toBeNull();
     expect(parseLooseAmount("미정")).toBeNull();
   });
+  it("손으로 넣는 칸: 고른 단위(원·%·년·점) 하나를 끝에서 떼고, 쉼표는 세 자리마다만", () => {
+    expect(parseLooseAmount("12.5%", ["원", "%"])).toBe(12.5);
+    expect(parseLooseAmount("10 년", ["년", "점"])).toBe(10);
+    expect(parseLooseAmount("(1,000)원")).toBe(-1000);
+    expect(parseLooseAmount("1,00")).toBeNull();
+    expect(parseLooseAmount("12%")).toBeNull();
+    expect(parseLooseAmount(1500)).toBe(1500);
+  });
   it("비율 '12.5%' → 12.5", () => {
     expect(parsePercent("12.5%")).toBe(12.5);
     expect(parsePercent("-3 %")).toBe(-3);

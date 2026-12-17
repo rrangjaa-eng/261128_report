@@ -1,7 +1,7 @@
 // 예전 프로그램 입력 파일(입력/법인세신고.csv·주주.csv·고정자산.csv)을 결산 답 칸으로 옮긴다.
 // 파일은 이 브라우저에서만 읽고 답(이 브라우저 저장소)에만 넣는다. 저장소(코드)에는 회사 숫자를 두지 않는다.
 import type { PriorReturn } from "./credits";
-import { cnt } from "../calc/money";
+import { cnt, parseLooseAmount } from "../calc/money";
 
 /** 따옴표를 아는 간단한 CSV 읽기. 맨 앞 BOM 은 뺀다. */
 export function readCsv(text: string): Record<string, string>[] {
@@ -27,10 +27,7 @@ export function readCsv(text: string): Record<string, string>[] {
   return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
 }
 
-const n = (v: string | undefined) => {
-  const t = (v ?? "").replace(/[,\s원]/g, "");
-  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : undefined;
-};
+const n = (v: string | undefined) => parseLooseAmount(v) ?? undefined;
 
 /** 신고서 칸 이름 → 답 열쇠(pr_*). */
 export const PRIOR_FIELDS: [keyof PriorReturn, string, string][] = [

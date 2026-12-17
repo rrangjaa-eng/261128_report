@@ -7,7 +7,7 @@ import { creditLaws, creditMiss, creditWhere, itemsFor, type CreditLaw } from ".
 export { itemsFor };
 import { tableNumbers } from "./tablelaw";
 import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type Proofs, type RuleKey } from "./rules";
-import { cnt, pctT, wonT } from "../calc/money";
+import { cnt, parseAmount, pctT, wonT } from "../calc/money";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
 const UNITS: [string, number][] = [["조", 1e12], ["억", 1e8], ["만", 1e4]];
@@ -40,10 +40,10 @@ const DEN: Record<string, number> = { "1천": 1000, "1만": 10000 };
 export function numbers(text: string): { won: number[]; ratio: number[] } {
   const won = new Set<number>(), ratio = new Set<number>();
   for (const m of text.match(/[\d,]*(?:\d+[조억만천백]|[조억만천백]\d)[\d조억만천백,]*원/g) ?? []) { const v = korAmount(m); if (v) won.add(v); }
-  for (const m of text.matchAll(/(\d{1,3}(?:,\d{3})+)원/g)) won.add(Number(m[1]!.replace(/,/g, "")));
+  for (const m of text.matchAll(/(\d{1,3}(?:,\d{3})+)원/g)) { const v = parseAmount(m[1]); if (v !== null) won.add(v); }
   for (const m of text.matchAll(/(1천|1만|\d[\d,]*)분의\s*(\d+(?:\.\d+)?)/g)) {
-    const den = DEN[m[1]!] ?? Number(m[1]!.replace(/,/g, ""));
-    if (den > 0) ratio.add(+(Number(m[2]) / den).toFixed(8));
+    const den = DEN[m[1]!] ?? parseAmount(m[1]);
+    if (den !== null && den > 0) ratio.add(+(Number(m[2]) / den).toFixed(8));
   }
   for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*(?:퍼센트|%)/g)) ratio.add(+(Number(m[1]) / 100).toFixed(8));
   return { won: [...won].sort((a, b) => a - b), ratio: [...ratio].sort((a, b) => a - b) };

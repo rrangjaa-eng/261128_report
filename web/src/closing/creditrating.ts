@@ -6,7 +6,7 @@ import { isCode, type CodeSet } from "../calc/accounts";
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 import { toIso } from "../calc/util";
-import { cnt, eok, pct, pctPt, pctPtT, withUnit, wonT } from "../calc/money";
+import { cnt, eok, parseLooseAmount, pct, pctPt, pctPtT, withUnit, wonT } from "../calc/money";
 
 export type Level = "좋음" | "보통" | "주의" | "나쁨" | "모름";
 export type NonfinKey = "age" | "ceo" | "delinq" | "tax" | "suit" | "exp" | "conc" | "staff" | "cert" | "audit" | "site";
@@ -90,10 +90,7 @@ const NONFIN: [NonfinKey, string, string][] = [
 ];
 
 const years = (v: number): Level => (v >= 10 ? "좋음" : v >= 5 ? "보통" : v >= 3 ? "주의" : "나쁨");
-const num = (s: string | undefined) => {
-  const t = (s ?? "").replace(/[,년점\s]/g, "");
-  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
-};
+const num = (s: string | undefined) => parseLooseAmount(s, ["년", "점"]);
 
 function judge(key: FinKey, v: number): Level {
   const [, , , , dir, cuts] = FIN.find((f) => f[0] === key)!;

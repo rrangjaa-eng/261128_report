@@ -28,7 +28,7 @@ import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
 import { payReqKey } from "../calc/payreq";
 import { isoAddDays, endOfMonth, toIso } from "../calc/util";
-import { amt, cnt, eok, wonT } from "../calc/money";
+import { amt, cnt, eok, isBlank, parseAmount, wonT } from "../calc/money";
 
 export interface AuditRow { table: string; rule: string; status: "통과" | "실패" | "확인 못 함"; detail: string }
 
@@ -47,7 +47,8 @@ const Y = T.slice(0, 4);
 const twoWeeksAgo = isoAddDays(T, -14);
 const ok = (table: string, rule: string, pass: boolean | null, detail = "") => R.push({ table, rule, status: pass === null ? "확인 못 함" : pass ? "통과" : "실패", detail });
 const S = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
-const n = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/,/g, "")) || 0);
+/** 원문 금액: 빈 칸은 0, 못 읽으면 NaN(점검이 「실패」로 잡는다). */
+const n = (v: unknown) => (isBlank(v) ? 0 : parseAmount(v) ?? NaN);
 const eq = (a: number, c: number, tol = 1) => Math.abs(a - c) <= tol;
 const uniq = (xs: string[]) => { const d = xs.filter((x, i) => xs.indexOf(x) !== i); return { pass: d.length === 0, detail: d.length ? `겹침 ${[...new Set(d)].slice(0, 5).join(", ")}` : `${cnt(xs.length)}개 모두 다름` }; };
 const bad = (x: number) => !Number.isFinite(x);

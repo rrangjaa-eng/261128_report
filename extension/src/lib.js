@@ -1,4 +1,5 @@
 // 확장에서 쓰는 순수 함수(시험 가능). 화면·저장소에 손대지 않는다.
+import { parseAmount, parseLooseAmount } from "../../server/amount.mjs";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -118,7 +119,6 @@ const inner = (j) => (isObj(j) && isObj(j.data) ? j.data : j);
 // 사업소득조회는 tab1_up(합계 줄 tab1_down 은 안 씀), 기타소득조회는 data 안의 data.
 const ROWS_FIELD = { wehago_bs: "main", wehago_trial_balance: "main_rows", wehago_loans: "group01", wehago_biz_income: "tab1_up", wehago_other_income: "data" };
 
-const numOf = (v) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()) ? Number(v.replace(/,/g, "")) : null);
 /** 줄은 왔는데 달별 합계를 하나도 못 만들었을 때: 칸 이름만 남긴다(값은 남기지 않음). 칸 이름이 바뀐 것을 알아보려고. */
 const shapeOnly = (rows) => [{ 진단: 1, 줄수: rows.length, 칸: [...new Set(rows.flatMap((r) => Object.keys(r)))].sort().join(",").slice(0, 2000) }];
 
@@ -132,7 +132,7 @@ export function payrollMonthly(rows) {
     const had = new Set();
     for (const [k, v] of Object.entries(r)) {
       const m = /^mon_(0[1-9]|1[0-2])_([a-z0-9_]+)$/i.exec(k);
-      const n = m ? numOf(v) : null;
+      const n = m ? parseAmount(v) : null;
       if (!m || !n) continue;
       const o = by.get(m[1]) ?? by.set(m[1], { 월: m[1], 인원: 0 }).get(m[1]);
       o[m[2]] = (o[m[2]] ?? 0) + n;
@@ -159,7 +159,7 @@ export function incomeMonthly(rows) {
     const id = Object.keys(r).filter((k) => EARNER_KEY.test(k) && String(r[k] ?? "").trim()).sort().map((k) => String(r[k]).trim()).join("|");
     if (id) { keyed = true; (who.get(ym) ?? who.set(ym, new Set()).get(ym)).add(id); }
     for (const [k, v] of Object.entries(r)) {
-      const n = AMOUNT_KEY.test(k) ? numOf(v) : null;
+      const n = AMOUNT_KEY.test(k) ? parseAmount(v) : null;
       if (n) o[k] = (o[k] ?? 0) + n;
     }
   }
@@ -423,7 +423,6 @@ export function maskAccounts(t) {
   });
 }
 
-const amountOf = (v) => { const t = String(v ?? "").replace(/[,\s원]/g, ""); return /^-?\d+$/.test(t) ? Number(t) : null; };
 const after = (cells, label) => { const i = cells.findIndex((c) => label.test(String(c).trim())); return i >= 0 ? String(cells[i + 1] ?? "").trim() : ""; };
 
 /** 보기 쪽에서 읽은 입력칸·표 칸·품목 표 → 한 줄. 계좌 원문은 버리고 은행·끝 4자리만 남긴다. */
@@ -437,7 +436,7 @@ export function previewRow({ query, inputs, cells, items = [] }) {
     상세: query, pro_num: q.get("pro_num") ?? "", quo_num: q.get("quo_num") ?? "",
     프로젝트: pm?.[1] ?? "", 프로젝트명: pm ? pm[2].trim() : projText,
     업체명: after(cells, /^업체명$/) || String(inputs.quo_company ?? "").trim(),
-    금액: amountOf(inputs.pay_money), 지급희망일: String(inputs.pay_date ?? "").trim(), 은행: bank, 번호끝4: tail,
+    금액: parseLooseAmount(String(inputs.pay_money ?? "")), 지급희망일: String(inputs.pay_date ?? "").trim(), 은행: bank, 번호끝4: tail,
     품목: items, 세부사항: remark,
   });
 }

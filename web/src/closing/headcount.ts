@@ -7,7 +7,7 @@ import { inAny, STAFF_WAGE, type CodeSet } from "../calc/accounts";
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plValue } from "../calc/profit";
 import { rule } from "./rules";
-import { cnt, wonT } from "../calc/money";
+import { cnt, parseAmount, wonT } from "../calc/money";
 
 export interface HeadMonth { ym: string; n: number; from: "장부" | "급여 화면" }
 export interface Headcount {
@@ -73,7 +73,6 @@ export function staffPayOf(lines: readonly JournalLine[], accounts: readonly Cod
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const num = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/,/g, "")) || 0);
 
 /**
  * year 해의 1월(또는 firstMonth)~uptoMonth 달의 상시근로자 수.
@@ -86,7 +85,7 @@ export function headcountOf(o: {
   const ex = new Set(o.excludeCodes.map(empKey));
   const sp = staffPayOf(o.lines, STAFF_WAGE, `${o.year}0101`, `${o.year}1231`);
   const pay = new Map<string, number>();
-  for (const r of o.payroll ?? []) { const m = String(r.월 ?? "").padStart(2, "0"); if (/^\d\d$/.test(m)) pay.set(`${o.year}${m}`, num(r.인원)); }
+  for (const r of o.payroll ?? []) { const m = String(r.월 ?? "").padStart(2, "0"); const n = parseAmount(r.인원); if (/^\d\d$/.test(m) && n !== null) pay.set(`${o.year}${m}`, n); }
   const other = Math.max(0, o.other ?? 0);
   const months: HeadMonth[] = [];
   for (let m = o.firstMonth ?? 1; m <= o.uptoMonth; m++) {
