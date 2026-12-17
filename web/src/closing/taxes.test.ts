@@ -30,7 +30,7 @@ describe("세금 납부(결산·세금)", () => {
     expect(buildTaxes({}, "20261130")).toBeNull();
     expect(renderTaxes(null)).toContain("분개장을 수집하면");
   });
-  const m = buildTaxes(caps, "20261130", [{ id: "tax:corp:final:2026", date: "20270331", amount: 9_000, label: "법인세 2026(확정 신고)", paid: false }])!;
+  const m = buildTaxes(caps, "20261130", [{ id: "tax:corp:final:2026", date: "20270331", amount: 9_000, label: "법인세 2026(확정 신고)", paid: false, direction: "out" as const }])!;
   it("납부 일정: 공단 12/10 은 미지급비용 잔액(직원 몫 + 회사 몫), 뒤 달은 어림, 부가세는 쌓인 금액, 법인세 일정도 같은 표에", () => {
     expect(m.asOf).toBe("20261130");
     expect(m.due.map((d) => [d.date, d.kind, d.label, d.amount, d.state])).toEqual([
@@ -69,7 +69,7 @@ describe("세금 납부(결산·세금)", () => {
 });
 
 describe("세금 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
-  const corp = [{ id: "tax:corp:final:2026", date: "20270331", amount: 9_000, label: "법인세 2026(확정 신고)", paid: false }];
+  const corp = [{ id: "tax:corp:final:2026", date: "20270331", amount: 9_000, label: "법인세 2026(확정 신고)", paid: false, direction: "out" as const }];
   it("같은 자료·같은 날·같은 법인세 일정이면 앞서 계산한 것을 그대로 쓴다", () => {
     const a = buildTaxes(caps, "20261130", corp)!;
     expect(buildTaxes(caps, "20261130", corp.map((c) => ({ ...c })))).toBe(a);

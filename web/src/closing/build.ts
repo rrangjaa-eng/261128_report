@@ -14,7 +14,7 @@ import { taxAdjustments, estimateTax, annualFactor, depreciationInput, won, type
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
-import { corpTaxSchedule, corpTaxPaid, type TaxDue } from "./schedule";
+import { corpTaxSchedule, corpTaxPaid, taxToPay, type TaxDue } from "./schedule";
 import { priorYearCaptures, priorTaxPaid, PRIOR_UNTIL_MONTH } from "./prioryear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
@@ -150,6 +150,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   const thisYear = normalizeJournal(journalWithExcel(c.wehago_journal, c.upload_journal).rows).lines;
   const paid = priorTaxPaid(cy, thisYear, normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines, today);
   const due = prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
+    if (x.direction === "in") return x;   // 환급(받을 돈)은 낸 세금으로 줄이지 않는다
     const got = x.id.includes(":final:") ? paid.corp : paid.local;
     if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
     if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
@@ -404,7 +405,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const advice = adviseDividend({
       year: st.year, basis: yearBasis.date, unappropriated: book.cur.unappropriated, limit: divLimit, stateOfIncome: book.cur.state,
       cash: cash.end, deposit: cash.deposit, minCash,
-      taxes: schedule.filter((t) => !t.paid).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
+      taxes: taxToPay(schedule).map((t) => ({ label: t.label, date: t.date, amount: t.amount })),
       loans, answers: divAnswers,
       health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
       taxBest: dividend ? dividend.recommended : null, signals,

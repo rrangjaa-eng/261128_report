@@ -9,6 +9,7 @@ export type GapCause =
   | "prior_missing" | "intranet_blank"
   | "revenue_not_yet" | "revenue_diff"
   | "paid_not_booked" | "pending" | "cost_less" | "cost_more"
+  | "unknown"
   | "out_lead" | "out_mgmt";
 
 /** 원인별 대상 프로젝트(사용자 2026-12-04): 이 두 원인은 인트라넷 팀장 승인된 프로젝트만, 나머지 원인은 관리팀 승인 전 프로젝트 전부.
@@ -29,6 +30,8 @@ export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: str
     todo: "미반영 증빙, 프로젝트 미입력 원가 전표, 카드 사용분 부가세(실행가엔 포함, 장부엔 제외), 또는 실행가 대비 미사용액" },
   { key: "cost_more", name: "장부 원가가 실행가보다 많음", stays: "마감 뒤에도 남음",
     todo: "실행가에 없는 지출(추가 비용), 또는 다른 프로젝트 원가가 이 코드로 들어감. 실행가를 수정하거나 전표 프로젝트를 수정" },
+  { key: "unknown", name: "원인 모름", stays: "확인 필요",
+    todo: "원인별로 나눈 금액의 합이 차이와 다릅니다. 계산이 빠뜨린 원인이 있으니 이 프로젝트 코드를 알려 주세요" },
   { key: "out_lead", name: "팀장 승인 전 · 원가 차이는 안 봄", stays: "해당 없음", todo: "팀장 승인 뒤 원가 차이를 봄" },
   { key: "out_mgmt", name: "관리팀 승인 끝 · 원가 밖 차이는 안 봄", stays: "해당 없음", todo: "정산이 끝나 원가 두 원인만 봄" },
 ];
@@ -92,7 +95,8 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
     const priorUnknown = !opts.hasPrev && !!ev && ev.end < yearStart;
     const skip = gapSkip({ event: ev, lines: nLines, asOf: opts.asOf, priorUnknown });
     if (skip) { uncompared.push({ code: r.code, name: r.name, reason: skip }); continue; }
-    const quote = r.plan.quote, budget = r.plan.budget ?? 0;
+    // 견적·실행가(예산 어림은 소수일 수 있음)를 먼저 원 단위로 맞춰, 원인별 금액 합이 차이와 셈으로 같게 한다(끝수를 한 원인에 몰지 않음).
+    const quote = r0(r.plan.quote), budget = r0(r.plan.budget ?? 0);
     const revenue = r0(r.whole.revenue), cost = r0(r.whole.cost);
     const iProfit = r0(quote - budget), bProfit = r0(revenue - cost), diff = r0(bProfit - iProfit);
     const sn = stale.get(r.code) ?? { ids: [], amount: 0 };
@@ -110,9 +114,11 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
       const a = Math.min(gap, r0(sn.amount / VAT)); put("paid_not_booked", a); gap -= r0(a);
       const b = Math.min(gap, r0(r.pending.amount / VAT)); put("pending", b); gap -= r0(b);
     }
-    // 끝수: 원인별 합이 차이와 원 단위로 같게 나머지는 원가 차이에 넣는다.
+    // 원가 차이는 계산한 그대로(실행가 − 장부 원가 − 요청 몫). 남은 차이를 원가에 몰지 않는다(땜빵 조사 묶음 5):
+    // 원인별 합이 차이와 다르면 「원인 모름」 줄로 남겨 보인다.
+    if (gap) put(gap > 0 ? "cost_less" : "cost_more", gap);
     const rest = diff - row.parts.reduce((s, p) => s + p.amount, 0);
-    if (rest) put(rest > 0 ? "cost_less" : "cost_more", rest);
+    if (rest) put("unknown", rest);
   }
   rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.code.localeCompare(b.code));
   const balanced = rows.every((x) => Math.abs(x.parts.reduce((s, p) => s + p.amount, 0) - x.diff) < 1);
@@ -128,7 +134,8 @@ export function gapScope<R extends { code: string; parts: { key: GapCause; amoun
   const kept: R[] = [], excluded: R[] = [];
   for (const r of rows) {
     const { lead, mgmt } = st(r.code);
-    const inScope = (k: GapCause) => (LEAD_ONLY_CAUSES.has(k) ? lead : !mgmt);
+    // 원인 모름은 승인 단계와 상관없이 늘 보인다(다른 줄로 접어 숨기지 않음).
+    const inScope = (k: GapCause) => (k === "unknown" ? true : LEAD_ONLY_CAUSES.has(k) ? lead : !mgmt);
     const ins = r.parts.filter((p) => inScope(p.key)), outs = r.parts.filter((p) => !inScope(p.key));
     if (mgmt && !ins.length) { excluded.push(r); continue; }
     const out = r0(outs.reduce((s, p) => s + p.amount, 0));

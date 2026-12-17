@@ -6,7 +6,7 @@ import { failed } from "../failNote";
 import { updateStored, guardedStore, type Backend } from "../localstore";
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
-import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, unlinkOtherMonth } from "./docs";
+import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, teamOf, teamPicker, unlinkOtherMonth } from "./docs";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { profitOf, sum } from "./derive";
 import { esc, md, won, collectFigures } from "./format";
@@ -379,7 +379,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
-    const picker = r.screen === "team" && mh.teams.length ? `<label class="rv-per rv-team">팀 <select id="mgmt-team-pick">${mh.teams.map((x) => `<option value="${esc(x.id)}"${x.id === (r.arg || mh.teams[0]!.id) ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : "";
+    const picker = r.screen === "team" && mh.teams.length ? teamPicker(mh, teamOf(mh, r.arg)?.id ?? r.arg, "mgmt-team-pick", "rv-per rv-team").replace(" no-print", "") : "";
     const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
     const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";

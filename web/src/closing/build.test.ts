@@ -172,11 +172,11 @@ describe("결산 계산 한 번만(2026-12-04 되풀이 계산 고침)", () => {
   it("세법 기준 확인·조문 알림·조문 기록이 바뀌면 다시 계산한다(같은 내용을 다시 읽으면 함께 씀)", () => {
     try {
       const a = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
-      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜" } }, null);
+      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜", cause: "조문 바뀜" } }, null);
       const b = buildClosing(caps, {}, "20261130", { minCash: 0 })!;
       expect(b.credits).not.toBe(a.credits);
       expect(b.lawNeeds).not.toBe(a.lawNeeds);
-      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜" } }, null);
+      setRuleState(null, { 법인세율: { year: 2026, since: "20261201", why: "조문 바뀜", cause: "조문 바뀜" } }, null);
       expect(buildClosing(caps, {}, "20261130", { minCash: 0 })!.credits).toBe(b.credits);
       setCreditLaw({ items: {} });
       expect(buildClosing(caps, {}, "20261130", { minCash: 0 })!.credits).not.toBe(b.credits);

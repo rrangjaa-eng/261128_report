@@ -3,19 +3,19 @@
 import { articleLabel } from "./lawcheck";
 import { creditLawState, creditLaws, creditNumbers } from "./creditlaw";
 import { watchList, type WatchRow, type WatchStore } from "./lawwatch";
-import { RULE_KEYS, linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleKey, type RuleStatus } from "./rules";
+import { RULE_KEYS, linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleCause, type RuleKey, type RuleStatus } from "./rules";
 import { toIso } from "../calc/util";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
 
-export interface LawRow { key: RuleKey; label: string; shown: string; value: unknown; kind: string; status: RuleStatus; note: string; article: string; watch: string }
+export interface LawRow { key: RuleKey; label: string; shown: string; value: unknown; kind: string; status: RuleStatus; cause: RuleCause | null; note: string; article: string; watch: string }
 export interface LawModel {
   year: number; rows: LawRow[]; needs: number;
   /** 마지막으로 전부 확인을 해 본 결과 한 줄과 실패 이유. */
   last: string; fails: string[]; articles: number;
   /** 감면·공제 후보별 조문 대조 결과. */
-  credits: { id: string; name: string; ok: boolean; confirmed: boolean; numbers: string; text: string }[];
+  credits: { id: string; name: string; ok: boolean; confirmed: boolean; missing: boolean; numbers: string; text: string }[];
 }
 
 /** rows: 방금 한 확인의 결과(없으면 저장된 기록으로 보인다). */
@@ -26,13 +26,13 @@ export function lawModel(year: number, store: WatchStore | undefined, rows?: Wat
     const watch = failed.has(article) ? `조문을 못 받음: ${failed.get(article)}`
       : !it ? "조문을 아직 미수령"
       : `${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)} · ${it.tmiss?.[key] ? `표의 값 일부가 법률·시행령·시행규칙에 안 보임` : it.miss[key] ? `지금 값이 법률·시행령·시행규칙에 안 보임(조문 숫자 ${it.nums})` : it.changedAt ? `${iso(it.changedAt)}에 글이 바뀐 것을 봄` : it.where?.[key] ? `${ruleKind(key) === "표" ? "표의 값이 있는 곳" : "지금 값이 있는 곳"}: ${it.where[key]}` : ruleKind(key) === "표" ? (it.tmiss === undefined ? "표의 값은 아직 조문과 대조하지 않음" : "글이 그대로임") : "지금 값이 조문에 있음"}${it.deleg === undefined ? " · 시행령은 아직 보지 않음" : it.deleg.length ? ` · 함께 본 시행령·시행규칙: ${it.deleg.slice(0, 6).join(", ")}${it.deleg.length > 6 ? ` 외 ${it.deleg.length - 6}개` : ""}` : ""}`;
-    return { key, label: ruleLabel(key), shown: showRule(key, r.value), value: r.value, kind: ruleKind(key), status: r.status, note: r.note, article, watch };
+    return { key, label: ruleLabel(key), shown: showRule(key, r.value), value: r.value, kind: ruleKind(key), status: r.status, cause: r.cause, note: r.note, article, watch };
   });
   const t = store?.lastTry;
   const last = !t ? "아직 한 번도 확인하지 않았습니다."
     : `마지막 확인 ${iso(t.day)}(${t.year}년 값) · 조문 ${t.total}개 가운데 ${t.got}개 받음${t.got < t.total ? " — 못 받은 조문이 있어 다음에 사이트를 열 때 다시 합니다" : ""}`;
   return { year, rows: out, needs: out.filter((r) => r.status === "확인 필요").length, last, fails: t?.fails ?? [], articles: watchList(year).length,
-    credits: creditLaws(year).filter((c) => !linkedRule(c.id)).flatMap((c) => { const st = creditLawState(c.id, year); return st ? [{ id: c.id, name: c.name, ok: st.ok, confirmed: !!st.confirmed, numbers: creditNumbers(c), text: st.text }] : []; }) };
+    credits: creditLaws(year).filter((c) => !linkedRule(c.id)).flatMap((c) => { const st = creditLawState(c.id, year); return st ? [{ id: c.id, name: c.name, ok: st.ok, confirmed: !!st.confirmed, missing: !!st.missing, numbers: creditNumbers(c), text: st.text }] : []; }) };
 }
 
 const WORDS: [string, string][] = [
@@ -89,11 +89,10 @@ function creditItem(c: CreditRow): string {
 export function renderLaw(m: LawModel, busy = ""): string {
   const need = m.rows.filter((r) => r.status === "확인 필요"), rest = m.rows.filter((r) => r.status !== "확인 필요");
   // 조문(시행령·시행규칙 포함)에 금액이 안 보인 것만 여기서 확인한다(아직 못 받은 것은 「지금 전부 확인」이 먼저).
-  const cNeed = m.credits.filter((c) => !c.ok && /어디에도 보이지 않습니다/.test(c.text)), cDone = m.credits.filter((c) => c.confirmed);
-  const borrowed = need.filter((r) => /개정 확인 필요/.test(r.note)).length;
-  const changed = need.filter((r) => /조문이 바뀜/.test(r.note)).length;
-  const missing = need.filter((r) => /조문에 안 보임/.test(r.note)).length;
-  const why = [borrowed ? `${m.year}년 값을 따로 확인하지 않아 앞 해 값을 쓰는 것 ${borrowed}개` : "", changed ? `조문이 바뀐 것 ${changed}개` : "", missing ? `지금 값이 조문에 안 보이는 것 ${missing}개` : ""].filter(Boolean).join(", ");
+  const cNeed = m.credits.filter((c) => !c.ok && c.missing), cDone = m.credits.filter((c) => c.confirmed);
+  const n = (c: RuleCause) => need.filter((r) => r.cause === c).length;
+  const borrowed = n("앞 해 값"), changed = n("조문 바뀜"), missing = n("조문에 안 보임"), unchecked = n("대조 안 함");
+  const why = [borrowed ? `${m.year}년 값을 따로 확인하지 않아 앞 해 값을 쓰는 것 ${borrowed}개` : "", changed ? `조문이 바뀐 것 ${changed}개` : "", missing ? `지금 값이 조문에 안 보이는 것 ${missing}개` : "", unchecked ? `${m.year}년 조문과 아직 대조하지 않은 표 ${unchecked}개` : ""].filter(Boolean).join(", ");
   const credNeed = cNeed.length;
   const why2 = [why, credNeed ? `조문에 금액이 안 보이는 감면·공제 ${credNeed}개` : ""].filter(Boolean).join(", ");
   const head = m.needs || credNeed

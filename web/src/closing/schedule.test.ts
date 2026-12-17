@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { corpTaxSchedule } from "./schedule";
+import { corpTaxSchedule, taxToPay } from "./schedule";
 import type { TaxEstimate } from "./corptax";
 
 const e = { afterCredits: 20_000_000, nong: 1_000_000, prepaid: 6_000_000, local: 3_000_000, computed: 30_000_000 } as TaxEstimate;
@@ -79,5 +79,20 @@ describe("중간예납 분납의 작은 둘째 몫", () => {
   it.each([2027, 2030])("%i년 10월에 같은 납부처로 낸 작은 몫도 넣고, 다른 곳의 작은 선납세금은 뺀다", (y) => {
     const ls = [jl(`${y}0828`, "13600", 10_000_000, "T1"), jl(`${y}1030`, "13600", 300_000, "T1"), jl(`${y}1015`, "13600", 9_480, "B1")];
     expect(corpTaxPaid(y, ls, null).filter((x) => x.kind === "법인세 중간예납").map((x) => x.amount)).toEqual([10_000_000, 300_000]);
+  });
+});
+
+// 땜빵 조사 묶음 5: 확정 신고 법인세가 음수(환급)면 0으로 잘라 지웠다 — 법인세 표는 환급세액을 보이는데 일정은 아무것도 없었다.
+describe("법인세 환급", () => {
+  it.each([2026, 2027, 2030])("%i년: 선납세금이 더 많으면 확정 신고 줄을 환급(받을 돈)으로 남긴다", (Y) => {
+    const ee = { ...e, prepaid: 25_000_000 } as TaxEstimate;
+    const s = corpTaxSchedule(Y, ee, null, null, `${Y}1201`);
+    const f = s.find((x) => x.id === `tax:corp:final:${Y}`)!;
+    expect(f).toMatchObject({ direction: "in", amount: 4_000_000, date: `${Y + 1}0331` });
+    expect(f.label).toContain("환급");
+    // 지방소득세는 따로 낸다
+    expect(s.find((x) => x.id === `tax:corp:local:${Y}`)).toMatchObject({ direction: "out", amount: 3_000_000 });
+    // 낼 세금으로 쓰는 곳(배당 판단·30일 안에 낼 세금)은 환급을 빼고 본다
+    expect(taxToPay(s).map((x) => x.id)).toEqual([`tax:corp:local:${Y}`]);
   });
 });
