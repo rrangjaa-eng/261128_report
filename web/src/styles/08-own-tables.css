@@ -58,6 +58,9 @@
   .ft-stack thead th { background: none; border: 0; padding: 4px 0; }
   .ft-stack thead th:not(:has(.ft-sort)) { display: none; }
   .ft-stack thead tr::before { content: "정렬"; color: var(--muted); font-size: 13px; padding: 4px 0; }
+  .ft-stack thead tr:not(:has(.ft-sort)) { display: none; }   /* 정렬 단추 없는 표(세무조정·경영 살핌 등)는 「정렬」 글만 남지 않게 머리줄째 */
+  .ft-stack tbody > tr.grp, .ft-stack tbody > tr.grp > th { display: block; }   /* 묶음 머리줄은 한 줄 가득 */
+  .ft-stack tbody > tr[data-ft-row] > td:empty { display: none; }   /* 빈 칸(합계 줄의 빈 자리)은 자리를 차지하지 않게 */
   .ft-stack tbody > tr[data-ft-row] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .ft-stack tbody > tr[data-ft-row] > td { display: block; border: 0; padding: 0; width: auto; min-width: 0; }
   .ft-stack td[data-l] { text-align: left; font-size: 13px; white-space: normal; }

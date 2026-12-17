@@ -185,3 +185,23 @@ describe("영업외수익을 뺀 기준: 전체 기준과 같은 장부 줄", ()
     expect((h.match(/<tr/g) ?? []).length).toBe(2 * (m.now.steps.length + 1));
   });
 });
+
+describe("세무조정 표: 휴대폰은 공용 세로 쌓기(.ft-stack), 이름은 굵게 하지 않음", () => {
+  const h = renderClosing(buildClosing(caps, {}, "20261130")!);
+  const items = h.slice(h.indexOf('class="tb-items"') - 40, h.indexOf("</table>", h.indexOf('class="tb-items"')));
+  it("항목별·해마다 표는 .ft-stack 안, 줄마다 data-ft-row, 숫자 칸은 칸 이름(data-l)", () => {
+    expect(h).toMatch(/<div class="ft-stack"><table class="tb-items">/);
+    expect(h).toMatch(/<div class="ft-stack"><table class="tb-carry">|<table class="tb-carry">/);
+    expect(items).toMatch(/<tr class="tb-row" data-ft-row>/);
+    expect(items).toContain('data-l="장부 비용"');
+    expect(items).toContain('data-l="세금에 주는 영향"');
+  });
+  it("항목 이름 칸은 c-name, 이름은 굵게 하지 않는다(굵게는 세금 영향·합계·올해만)", () => {
+    expect(items).toMatch(/<td class="clip c-name"><button type="button" class="tb-open"[^>]*>[^<]/);
+  });
+  it("합계는 휴대폰에서도 보이게 tfoot 이 아닌 마지막 줄 묶음", () => {
+    const all = h.slice(h.indexOf('class="tb-items"'), h.indexOf("</table></div>", h.indexOf('class="tb-total"')));
+    expect(all).not.toContain("<tfoot>");
+    expect(all).toMatch(/<tbody class="tb-total"><tr data-ft-row>/);
+  });
+});
