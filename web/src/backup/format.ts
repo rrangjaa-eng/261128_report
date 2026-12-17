@@ -1,5 +1,5 @@
 // 백업 파일 모양. 이 PC에 내려받고, 되살릴 때 고른 파일을 읽는다. 어디로도 보내지 않는다.
-import type { Captures } from "../localstore";
+import { goodCapture, type Captures } from "../localstore";
 import { KINDS } from "../upload/parse";
 import { scrubRow } from "../upload/scrub";
 import { ALL_SOURCES } from "../view";
@@ -8,6 +8,7 @@ import { readSavedAt, type SavedAt } from "./savedAt";
 import { readLogs, type LogEntry } from "../transfer/history";
 import { seoulStamp } from "../calc/util";
 import { cnt } from "../calc/money";
+import { isObj } from "../../../server/worklog.mjs";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -46,15 +47,10 @@ export function makeBackup(a: { extension: Captures; uploads: Captures; now: Dat
   return b;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
-/** 조각 설명(info)은 없거나 글자·숫자 값만 든 객체. */
-const goodInfo = (i: unknown) => i === undefined || (isObj(i) && Object.values(i).every((v) => typeof v === "string" || typeof v === "number"));
 
 /** {이름: {label, parts:{열쇠:{at, rows:[], info?}}}} 모양인지. */
 function goodCaptures(v: unknown): v is Captures {
-  return isObj(v) && Object.values(v).every((c) => isObj(c) && typeof c.label === "string" && isObj(c.parts)
-    && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows) && goodInfo(p.info)));
+  return isObj(v) && Object.values(v).every(goodCapture);
 }
 
 export type ReadResult = { ok: true; backup: Backup } | { ok: false; error: string };

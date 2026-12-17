@@ -79,12 +79,21 @@ function buttonLabels() {
   return [...new Set(t)].slice(0, 12).join(", ") || "없음";
 }
 
-function clickAt(el, x, y) {
-  for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+/**
+ * 누르기 이벤트를 차례로 보내는 한 곳(중복 계산 묶음 12-다). 위하고 칸마다 실제로 되던 차례가 달라 그대로 둔다:
+ * 표 그림(canvas)은 자리(at)를 실은 포인터+마우스, 전표상태 목록은 포인터+마우스(view), 조회 조건 칸은 마우스만(pointer:false).
+ */
+function press(el, { pointer = true, at = null, view = false } = {}) {
+  if (!el) return;
+  for (const t of pointer ? ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] : ["mousedown", "mouseup", "click"]) {
     const E = t.startsWith("pointer") ? PointerEvent : MouseEvent;
-    el.dispatchEvent(new E(t, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: t.endsWith("down") ? 1 : 0, pointerId: 1, isPrimary: true }));
+    const init = { bubbles: true, cancelable: true, button: 0 };
+    if (at) Object.assign(init, { clientX: at.x, clientY: at.y, buttons: t.endsWith("down") ? 1 : 0, pointerId: 1, isPrimary: true });
+    if (view) init.view = window;
+    el.dispatchEvent(new E(t, init));
   }
 }
+const clickAt = (el, x, y) => press(el, { at: { x, y } });
 
 const param = (key, name) => new URLSearchParams(key).get(name) || "";
 const inMonth = (c, ym) => planMonthOf(c.key) === ym;   // 조각 열쇠의 계획월(server/planrow.mjs 한 곳)
@@ -188,10 +197,7 @@ function statusText() {
 // 누르는 것은 칸을 연 뒤 새로 보인 목록 항목과 그 목록 안의 [확인]/[적용]뿐이다(표·다른 창·다른 단추는 누르지 않는다).
 // 돌려주는 것: { status, options(목록의 낱 항목 수), shown(목록에 보인 글자), pressed(목록에서 무엇이든 눌렀나), error }.
 async function pickStatusAll() {
-  const press = (el) => {
-    if (!el) return;
-    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, button: 0, view: window }));
-  };
+  const pressList = (el) => press(el, { view: true });
   // 요소 바로 아래 글자만(자식 요소의 글자는 빼고): <label><input>전체</label> 처럼 글자가 요소와 섞여 있어도 항목으로 본다
   const text = (e) => [...e.childNodes].filter((x) => x.nodeType === 3).map((x) => x.nodeValue).join(" ").replace(/\s+/g, " ").trim();
   const leaves = () => [...document.querySelectorAll("li, label, a, span, div, p")].filter((e) => text(e) && visible(e) && !e.closest(".inquiry_tit, table, canvas, [role=grid], [role=row]"));
@@ -233,7 +239,7 @@ async function pickStatusAll() {
     // 목록이 다 그려질 때까지: 항목 수가 두 번 잇달아 같을 때
     let opener = null, ready = false;
     for (const c of cands) {
-      press(c); touched = true;   // 칸을 건드린 뒤에는 「전체」가 확인돼야만 조회한다(값을 지우는 단추였을 수 있다)
+      pressList(c); touched = true;   // 칸을 건드린 뒤에는 「전체」가 확인돼야만 조회한다(값을 지우는 단추였을 수 있다)
       if (c.tagName === "INPUT") c.focus();
       let last = -1;
       ready = !!(await waitFor(() => { const k = list().length; const ok = k > 0 && k === last; last = k; return ok; }, 2000, 200));
@@ -267,7 +273,7 @@ async function pickStatusAll() {
       if (cb()) {
         // 체크 칸이 있으면(실제 화면) 골린 것이 읽히므로, 골릴 때까지 방법을 바꿔 가며 누른다(골린 뒤에는 더 누르지 않는다).
         const want = !cb().checked;
-        const ways = [["체크 칸", () => cb().click()], ["체크 칸 누름", () => press(cb())], ["체크 그림", () => press(cb().nextElementSibling)], ["체크 안쪽", () => press(cb().parentElement)], ["체크 상자", () => press(cb().closest("[class*=CheckBox]"))], ["줄", () => press(row)]];
+        const ways = [["체크 칸", () => cb().click()], ["체크 칸 누름", () => pressList(cb())], ["체크 그림", () => pressList(cb().nextElementSibling)], ["체크 안쪽", () => pressList(cb().parentElement)], ["체크 상자", () => pressList(cb().closest("[class*=CheckBox]"))], ["줄", () => pressList(row)]];
         for (const [name, fn] of ways) {
           fn();
           const ok = !!(await waitFor(() => cb()?.checked === want, 1000, 100));
@@ -276,7 +282,7 @@ async function pickStatusAll() {
         }
         return;
       }
-      const ways = [["글자", () => press(e)], ...(row && row !== e ? [["줄", () => press(row)]] : []), ["글자 click", () => e.click()]];
+      const ways = [["글자", () => pressList(e)], ...(row && row !== e ? [["줄", () => pressList(row)]] : []), ["글자 click", () => e.click()]];
       const [name, fn] = ways[way % ways.length];
       way++;
       fn();
@@ -294,9 +300,9 @@ async function pickStatusAll() {
       note(`닫기: 확인 단추 후보 ${found.map((e) => `${e.tagName.toLowerCase()}.${cls(e)}${inside(e) ? "(목록·칸 안)" : risky(e) ? "(다른 창)" : ""}`).join(",") || "없음"} → ${done ? "누름" : "여는 곳 다시 누름"}`);
       // 못 찾았으면 목록 창 둘레에서 새로 보인 짧은 글자 요소를 적어 둔다(단추 이름이 다를 때 알아보게: 조건 화면의 단추·항목 이름뿐)
       if (!done) note(`목록 둘레의 짧은 글자: ${[...(pop?.parentElement || pop || box).querySelectorAll("button, a, [role=button], input[type=button], span, div, p")].filter((e) => visible(e) && !e.children.length && !isItem(e) && /^.{1,6}$/.test(String(e.value || e.textContent || "").trim()) && !e.closest("table, canvas, [role=grid], [role=row], .inquiry_tit")).slice(0, 15).map((e) => `${e.tagName.toLowerCase()}.${cls(e)}:${String(e.value || e.textContent).trim()}`).join(",") || "없음"}`);
-      if (done) { press(done); if (await waitFor(() => !list().length, 1500)) return true; done.click(); }
+      if (done) { pressList(done); if (await waitFor(() => !list().length, 1500)) return true; done.click(); }
       if (await waitFor(() => !list().length, 1500)) return true;
-      press(opener);
+      pressList(opener);
       return !!(await waitFor(() => !list().length, 1500));
     };
     // 항목 수를 알고 보니 이미 모두 골라져 있으면(「확정가능 외 5 건」 꼴) 누르지 않고 닫는다
@@ -324,14 +330,14 @@ async function pickStatusAll() {
 // optional: 목록에 그 항목이 없으면 오류 대신 목록을 닫고 false.
 // 목록이 열리지 않거나, 항목이 없거나, 고른 값이 남지 않으면 세 번까지 다시 한다(2026-12-08 실제: 화면이 다 열리기 전에 누르면 못 고름).
 async function pickCond(name, re, optional = false) {
-  const press = (btn) => { for (const t of ["mousedown", "mouseup", "click"]) btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
+  const pressCond = (btn) => press(btn, { pointer: false });
   const items = () => [...document.querySelectorAll("li.LSnghSelectResult_listitem a")].filter(visible);
   let shown = [], why = "";
   for (let n = 0; n < 3; n++) {
     if (re.test(condText(name) ?? "")) return true;
     const btn = condBox(name)?.querySelector(".LS_ngh_select2 .fakebutton");
     if (!btn) throw new Error(`'${name}' 칸을 찾지 못했습니다`);
-    if (!items().length) press(btn);   // 이미 열려 있으면(늦게 열린 목록) 다시 누르지 않는다 — 누르면 닫힌다
+    if (!items().length) pressCond(btn);   // 이미 열려 있으면(늦게 열린 목록) 다시 누르지 않는다 — 누르면 닫힌다
     const item = await waitFor(() => items().find((a) => re.test(a.textContent.trim())), 3000);
     if (item) {
       item.click();
@@ -357,7 +363,7 @@ async function pickCond(name, re, optional = false) {
       }
     }
     if (shown.length) {   // 목록은 열렸는데 그 항목이 없다
-      press(btn);   // 열린 목록을 닫는다
+      pressCond(btn);   // 열린 목록을 닫는다
       if (optional) return false;
     }
     await sleep(800);

@@ -3,6 +3,7 @@ import { parseAmount } from "../../server/amount.mjs";
 import { normDate } from "../../server/ymd.mjs";
 import { listNo } from "../../web/src/calc/listgaps.ts";
 import { journalPartYear, trialPartYear, openingPartGisu } from "../../web/src/calc/yearview.ts";
+import { CARD_BOOKED, CARD_NOT_BOOKED, CARD_TRADE, cardStateOf } from "../../web/src/calc/recurring.ts";
 // 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
 export { listNo };
 // 「지금 모으기」에 쓰는 순수 함수(시험 가능).
@@ -302,12 +303,12 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 }
 
 /** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
-export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: "15", excel: /^\d+\.\s*엑셀$/, other: /^1\./, excelValue: "206" };   // excelValue: 엑셀로 올린 카드 목록의 조회 조건 값(2026-12-16 실제 수집 116줄 모두 206)
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: CARD_TRADE, excel: /^\d+\.\s*엑셀$/, other: /^1\./, excelValue: "206" };   // excelValue: 엑셀로 올린 카드 목록의 조회 조건 값(2026-12-16 실제 수집 116줄 모두 206)
 
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
 const badCardShape = (rows) => {
   if (!rows.length) return "카드 목록이 비었습니다";
-  const bad = rows.filter((r) => !/^[1-6]$/.test(String(r.ty_jungstat ?? "")) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
+  const bad = rows.filter((r) => !/^[1-6]$/.test(cardStateOf(r)) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
   return bad.length ? `전표상태·카드 거래처코드·날짜가 없는 줄이 ${cnt(bad.length)}줄 있습니다(매입·카드사 목록이 아닐 수 있음)` : "";
 };
 export function checkCardRows(rows) {
@@ -410,8 +411,8 @@ export function cardListProblem(status, rows, hadRows = false, options = 0) {
   if (!rows.length && hadRows) return "카드사 목록이 0줄로 왔습니다(이 해 자료가 전에는 있었음). 받지 않고 이전 자료를 그대로 둡니다";
   if (t) return cardStatusProblem(t, options);   // 「○○ 외 n 건」은 위하고 화면에서 센 항목 수(options)가 있어야 「전체」로 본다(보낸 쪽과 같은 판단)
   if (!rows.length) return "";
-  const has = (set) => rows.some((r) => set.includes(String(r.ty_jungstat)));
-  if (has(["2", "4"]) && has(["1", "5"])) return "";
+  const has = (set) => rows.some((r) => set.has(cardStateOf(r)));
+  if (has(CARD_BOOKED) && has(CARD_NOT_BOOKED)) return "";
   return "전표상태 칸을 읽지 못했고 받은 줄이 장부 반영·미반영 한쪽뿐입니다(걸러진 목록일 수 있음). 받지 않고 이전 자료를 그대로 둡니다";
 }
 /** 전표상태 목록의 「전체」 항목 글자인가(「전체거래처」 같은 다른 칸 글자는 아니다). */
@@ -428,7 +429,7 @@ export function statusPickFailNote(now, items) {
  * 한 일(trail)은 조건 이름·줄 수뿐이다(금액·이름은 담지 않는다). 다음에 제대로 받으면 조각을 통째로 바꾸므로 진단은 사라진다.
  */
 export function cardDiagParts(old, { version, error, trail = [] }) {
-  const keep = Object.fromEntries(Object.entries(old || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+  const keep = keptParts(old);
   return { ...keep, 진단: { rows: [], info: { 버전: version, 오류: String(error), 한일: trail.join(" / ").slice(0, 8000) } } };
 }
 /** 엑셀 목록 조각 열쇠: 기간이 같은 카드사 목록 조각을 덮지 않게 뒤에 표시를 붙인다. */
@@ -532,6 +533,9 @@ export function cardRunPlan(r) {
   return { how: "목록 고르기", error };
 }
 
+/** 남겨 둘 옛 조각 하나: at·rows·info 만(중복 계산 묶음 12-다). */
+export const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
+
 /**
  * 계정별 거래처 값(초기이월): 이번에 못 받은 계정은 예전 조각(받은 시각 포함)을 그대로 둔다(코덱스 검토 확장 M03).
  * 예전에는 받은 계정만으로 통째로 바꿔, 못 받은 계정의 예전 거래처 값이 사라졌다. 진단 조각은 예전 것을 쓰지 않는다.
@@ -540,7 +544,7 @@ export function keepMissingOpening(parts, oldParts, missing) {
   const out = { ...parts };
   for (const code of missing) {
     const p = oldParts?.[code];
-    if (p && !(code in out)) out[code] = { at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) };
+    if (p && !(code in out)) out[code] = keepPart(p);
   }
   return out;
 }
@@ -556,7 +560,8 @@ const journalYearOf = (k, p) => num(journalPartYear(k, p));
 const trialYearOf = (k, p) => num(trialPartYear(k, p));
 const partGisu = (k, p) => num(openingPartGisu(k, p));
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
-const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
+/** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
+export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
 
 /** 보관한 작년 분개장 중 그해(year) 조각. 없으면 null. */
 export function storedPrevJournal(all, year) {
@@ -598,7 +603,7 @@ export function yearSave(all, source, parts) {
     const gOld = oldMain ? partGisu(oldMain, old[oldMain]) : null;
     if (!gNew || !gOld || gOld >= gNew) return { save, changed: false };
     save.wehago_opening_prev = Object.fromEntries(Object.entries(old).filter(([k, p]) => partGisu(k, p) === gOld).map(([k, p]) => [k, keepPart(p)]));
-    save.wehago_opening_trade_prev = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
+    save.wehago_opening_trade_prev = keptParts(all.wehago_opening_trade?.parts);
     return { save, changed: true };
   }
   return { save, changed: false };
