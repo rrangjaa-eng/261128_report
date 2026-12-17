@@ -59,11 +59,11 @@ const pctIn = (attr: string, v: string, label: string) =>
 function bracketRow(hi: string, rate: string, label: string, last = false): string {
   return last
     ? `<tr data-br-last><td>그 위 전부</td><td>${pctIn("data-rate", rate, `${label} 맨 위 구간 세율`)} %</td><td></td></tr>`
-    : `<tr><td>${wonIn("data-hi", hi, `${label} 구간 상한`)} 원까지</td><td>${pctIn("data-rate", rate, `${label} 구간 세율`)} %</td><td><button type="button" class="law-del" data-br-del>빼기</button></td></tr>`;
+    : `<tr><td>${wonIn("data-hi", hi, `${label} 구간 상한`)} 원까지</td><td>${pctIn("data-rate", rate, `${label} 구간 세율`)} %</td><td><button type="button" class="law-del" data-br-del>빼기</button></td></tr>`;   // 입력 칸 옆 단위 글(금액 꼴 아님)
 }
 function valueInput(r: LawRow): string {
   if (r.kind === "표") return `<span class="meta">표는 코드에 들어 있어 값은 수정하지 않고 확인만 합니다.</span>`;
-  if (r.kind === "원") return `<span class="law-num" data-rv="${r.key}" data-kind="원">${wonIn("data-n", amt(Number(r.value), ""), `${r.label} 금액`)} 원</span>`;
+  if (r.kind === "원") return `<span class="law-num" data-rv="${r.key}" data-kind="원">${wonIn("data-n", amt(Number(r.value), ""), `${r.label} 금액`)} 원</span>`;   // 입력 칸 옆 단위 글(금액 꼴 아님)
   if (r.kind === "비율") return `<span class="law-num" data-rv="${r.key}" data-kind="비율">${pctIn("data-n", pctNum(Number(r.value)), `${r.label} 비율`)} %</span>`;
   const rows = (r.value as [number, number][]).map(([hi, rate]) => bracketRow(amt(hi, ""), pctNum(rate), r.label, !Number.isFinite(hi))).join("");
   return `<div data-rv="${r.key}" data-kind="구간"><table class="law-br"><thead><tr><th>과세표준</th><th>세율</th><th></th></tr></thead><tbody>${rows}</tbody></table>

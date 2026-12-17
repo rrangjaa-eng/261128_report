@@ -69,8 +69,8 @@ export const wonT = (n: Amount, empty = "—"): string => (ok(n) ? `${amt(n)}원
 /** 증감: 「+1,200」·「−1,200」, 0 은 「0」. */
 export const signedAmt = (n: Amount, empty = "—"): string => (!ok(n) ? empty : Math.round(n) > 0 ? `+${amt(n)}` : amt(n));
 /** 요약·카드 금액: 「4억 4,770만」·「8,410만」·「0」. 만 원 아래는 반올림(1만 원 미만은 「N원」). */
-export const eok = (n: number): string => {
-  if (!ok(n)) return "—";
+export const eok = (n: Amount, empty = "—"): string => {
+  if (!ok(n)) return empty;
   const a = Math.abs(n), s = n < 0 ? "−" : "";
   if (a > 0 && a < 1e4) return `${s}${amt(a)}원`;
   const r = Math.round(a / 1e4), e = Math.floor(r / 1e4), m = r % 1e4;

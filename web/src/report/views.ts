@@ -189,7 +189,7 @@ function weekSide(m: ReportModel, st: ViewState, w: { from: string; to: string }
   if (!w) return "";
   const all = [...weekItems(m, st, w)].sort((a, b) => a.date.localeCompare(b.date));
   const n = (k: string) => all.filter((x) => x.kind === k).length;
-  const rows = all.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${x.kind}</td><td class="c-name">${x.ref ? `<a href="#own/${esc(x.ref)}">${esc(x.label)}</a>` : esc(x.label)}</td><td class="n">${x.kind.endsWith("입금") ? "+" : "−"}${amt(x.amount)}</td></tr>`);
+  const rows = all.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${x.kind}</td><td class="c-name">${x.ref ? `<a href="#own/${esc(x.ref)}">${esc(x.label)}</a>` : esc(x.label)}</td><td class="n">${signedAmt(x.kind.endsWith("입금") ? x.amount : -x.amount)}</td></tr>`);
   return `<div class="cash-side" id="r-o-week0"><h3>이번 주 건별 <span class="meta">${md(w.from)} ~ ${md(w.to)} · 확정 입금 ${n("입금")}건 · 확정 출금 ${n("출금")}건${n("예상 입금") ? ` · 예상 입금 ${n("예상 입금")}건` : ""}${n("예상 출금") ? ` · 예상 출금 ${n("예상 출금")}건` : ""}</span></h3>
 ${table(["일자", "구분", "내용", "금액(원)|n"], rows.length ? rows : [`<tr><td colspan="4" class="meta">이번 주에 잡힌 입출금이 없습니다.</td></tr>`])}</div>`;
 }

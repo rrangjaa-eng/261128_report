@@ -11,7 +11,7 @@ import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 import { normDate, type JournalLine } from "./journal";
 import { inGroup } from "./accounts";
-import { amt, parseAmount } from "./money";
+import { amt, parseAmount, signedAmt } from "./money";
 import { isOriginAccount, planOriginKey, tradeKey, voucherKey } from "./keys";
 import { planMonthOf } from "./parts";
 import { withPlanDirection } from "./plandir";
@@ -80,7 +80,7 @@ const dirOf = (io: string): "in" | "out" => (io === "입금" ? "in" : "out");
 export function stepNote(p: { d: string; a: number } | null, n: { d: string; a: number }): string {
   if (!p) return "처음 본 날";
   const out: string[] = [];
-  if (p.a !== n.a) out.push(`${n.a > p.a ? "+" : "−"}${amt(Math.abs(n.a - p.a))}`);
+  if (p.a !== n.a) out.push(`${signedAmt(n.a - p.a)}`);
   if (p.d !== n.d) { const g = daysBetween(p.d, n.d); out.push(g > 0 ? `${g}일 미뤄짐` : `${-g}일 당겨짐`); }
   return out.join(" · ") || "그대로";
 }

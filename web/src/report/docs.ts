@@ -209,7 +209,6 @@ export function verdictSplit(a: string): string {
 const qTable = (rows: QRow[]) =>
   grid(["확인할 것", "판단", "금액|n"], rows.map((r) =>
     `<tr${r.strong || r.key ? ` class="${[r.strong ? "strong" : "", r.key ? "key-amt" : ""].filter(Boolean).join(" ")}"` : ""}><td class="q">${r.q}</td><td class="a">${verdictSplit(r.a)}</td>${n(r.amt)}</tr>`));
-const pe = (v: number | null | undefined) => (v == null ? "–" : eok(v));
 /** 지난번과 비교한 말: "지난주보다 870만 늘어남" */
 const vs = (label: string, now: number, prev: number | null | undefined) =>
   prev == null ? "" : now === prev ? ` ${label}와 같음.` : ` ${label}보다 ${eok(Math.abs(now - prev))} ${now > prev ? "많음" : "적음"}.`;
@@ -551,8 +550,8 @@ function changesTable(m: ReportModel) {
   const top = xs.slice(0, 5);
   const what = (x: (typeof xs)[number]) => (earlyWord(x) || (x.before === 0 ? "새로 생김" : x.after === 0 ? "빠짐" : x.after > x.before ? "늘어남" : "줄어듦"));
   return grid(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], top.map((x) =>
-    `<tr><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)} ${what(x)}</td>${n(eok(x.before))}${n(eok(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${eok(Math.abs(x.diff))}`)}</tr>`),
-    `<tr><th colspan="4">바뀐 것 ${xs.length}건 합</th>${n(`${sum2(xs) >= 0 ? "+" : "−"}${eok(Math.abs(sum2(xs)))}`)}</tr>`);
+    `<tr><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)} ${what(x)}</td>${n(eok(x.before))}${n(eok(x.after))}${n(signedEok(x.diff))}</tr>`),
+    `<tr><th colspan="4">바뀐 것 ${xs.length}건 합</th>${n(signedEok(sum2(xs)))}</tr>`);
 }
 const sum2 = (xs: { diff: number }[]) => xs.reduce((a, x) => a + x.diff, 0);
 /** 회사 손익 표 아래 설명(월간·연간 공통): 장부 값 그대로·시산표 대조·잠정·장부에 없는 요청·감가상각. */
@@ -580,7 +579,6 @@ function profitGrid(m: ReportModel, prev?: number | null) {
 const secSum = (st: Statement, ss: StatementSection[]) => st.rows.filter((r) => ss.includes(r.section)).reduce((a, r) => a + r.amount, 0);
 const ASSETS: StatementSection[] = ["유동자산", "비유동자산"], LIABS: StatementSection[] = ["유동부채", "비유동부채"];
 /** 증감: +1,200만 / −300만 */
-const diffText = (now: number, was: number) => `${now >= was ? "+" : "−"}${eok(Math.abs(now - was))}`;
 /** 작년과 견준 말: "작년 같은 기간(10억)보다 50.0% 많음." */
 const vsLast = (now: number, was: number, label = "작년 같은 기간") =>
   `${label}(${eok(was)})보다 ${was > 0 ? `${Math.abs(((now - was) / was) * 100).toFixed(1)}% ` : `${eok(Math.abs(now - was))} `}${now >= was ? "많음" : "적음"}.`;
@@ -592,7 +590,7 @@ function closingSummary(m: ReportModel) {
   const cols = ["구분", ...(py ? [`${py.year}년 같은 기간|n`] : []), `${y}년${provMark(p)}|n`, ...(py ? ["증감|n"] : [])];
   const row = (label: string, now: string, was: string | null, diff: string | null, strong = false) =>
     `<tr${strong ? ` class="strong"` : ""}><td>${label}</td>${py ? n(was ?? "–") : ""}${n(now)}${py ? n(diff ?? "–") : ""}</tr>`;
-  const money = (label: string, now: number, was: number | null | undefined, cell = eok(now), strong = false) => row(label, cell, was == null ? null : eok(was), was == null ? null : diffText(now, was), strong);
+  const money = (label: string, now: number, was: number | null | undefined, cell = eok(now), strong = false) => row(label, cell, was == null ? null : eok(was), was == null ? null : signedEok(now - was), strong);
   const s = py?.same, opNow = profitOf(p), opWas = s ? s.revenue - s.cost : null;
   const rate = (rev: number, op: number) => (rev ? (op / rev) * 100 : null);
   const rNow = rate(p.revenue, opNow), rWas = s && opWas != null ? rate(s.revenue, opWas) : null;

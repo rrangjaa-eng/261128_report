@@ -9,13 +9,12 @@ export interface FigureIn {
 }
 
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
-const pay = (n: number | null) => (n == null ? "미확인" : wonT(n));
 
 export function figureFindItems(x: FigureIn): FindItem[] {
   const out: FindItem[] = [];
   const t = x.tax;
-  if (t) out.push({ kind: "숫자", title: "법인세 예상", sub: "결산·세금", hash: "#closing/tax", ans: `연말 추정 추가 납부 ${pay(t.yearPay)}`,
-    detail: [["세전이익(지금까지)", wonT(t.nowPretax)], ["세전이익(연말 추정)", wonT(t.yearPretax)], ["추가 납부(지금까지)", pay(t.nowPay)], ["추가 납부(연말 추정)", pay(t.yearPay)]] });
+  if (t) out.push({ kind: "숫자", title: "법인세 예상", sub: "결산·세금", hash: "#closing/tax", ans: `연말 추정 추가 납부 ${wonT(t.yearPay, "미확인")}`,
+    detail: [["세전이익(지금까지)", wonT(t.nowPretax)], ["세전이익(연말 추정)", wonT(t.yearPretax)], ["추가 납부(지금까지)", wonT(t.nowPay, "미확인")], ["추가 납부(연말 추정)", wonT(t.yearPay, "미확인")]] });
   const c = x.cash;
   if (c) {
     out.push({ kind: "숫자", title: "현재 잔액", sub: "자금 현황 · 계좌 잔액", hash: "#money/cash", ans: wonT(c.opening),

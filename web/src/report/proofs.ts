@@ -51,7 +51,7 @@ export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: 
 /** 주 서랍 본문: 「확정」 묶음과 소계를 먼저, 「어림」 묶음은 소계와 함께 접어 둔다(2026-12-04 제안서 6번: 섞인 54줄에 줄마다 「(잔액에 넣음)」 꼬리말). 확정·어림 규칙은 isRough 그대로. */
 export function weekGroups(rows: { label: string; sign: "+" | "−"; amount: number; rough: boolean }[], endHtml: string): string {
   const net = (xs: typeof rows) => xs.reduce((a, r) => a + (r.sign === "+" ? r.amount : -r.amount), 0);
-  const dl = (xs: typeof rows) => `<dl class="proof-dl">${xs.map((r) => `<dt>${r.label}</dt><dd>${r.sign}${wonT(r.amount)}</dd>`).join("")}</dl>`;
+  const dl = (xs: typeof rows) => `<dl class="proof-dl">${xs.map((r) => `<dt>${r.label}</dt><dd>${signedWonT(r.sign === "+" ? r.amount : -r.amount)}</dd>`).join("")}</dl>`;
   const sure = rows.filter((r) => !r.rough), rough = rows.filter((r) => r.rough);
   if (!rows.length) return `<p class="meta">이 주에 남은 입출금이 없습니다.</p><dl class="proof-dl wk-sum"><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`;
   return `<h3 class="proof-why">확정 <small>잔액에 반영 · ${sure.length}행</small></h3>${sure.length ? dl(sure) : ""}<dl class="proof-dl wk-sum"><dt>소계</dt><dd><b>${signedWonT(net(sure))}</b></dd><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`

@@ -64,9 +64,8 @@ export function renderSummary(x: SummaryIn): string {
   const repHtml = reps.length ? `<table class="sum-kv"><tbody>${reps.map((r) => `<tr><td><b>${esc(r.kind.replace(/^대표 | 보고$/g, ""))}</b> <span class="sum-mut">${esc(r.period)}</span></td><td><span class="rl-st is-${r.tone}">${esc(r.status)}</span> <a class="btn sm" href="${esc(r.open)}">열기</a></td></tr>`).join("")}</tbody></table>`
     : `<p class="meta">분개장을 수집하면 만듭니다.</p>`;
   const t = x.tax;
-  const pay = (n: number | null) => (n == null ? "모름" : eok(n));
   const taxHtml = t ? `<table class="sum-kv"><tbody><tr><td>세금 계산용 세전이익 <span class="sum-mut">결산 조정 포함 · 지금까지</span></td><td>${eok(t.nowPretax)}</td></tr><tr><td>세금 계산용 세전이익 <span class="sum-mut">연말 추정</span></td><td>${eok(t.yearPretax)}</td></tr>
-<tr><td>추가 납부 <span class="sum-mut">지금까지</span></td><td><b>${pay(t.nowPay)}</b></td></tr><tr><td>추가 납부 <span class="sum-mut">연말 추정</span></td><td><b>${pay(t.yearPay)}</b></td></tr>
+<tr><td>추가 납부 <span class="sum-mut">지금까지</span></td><td><b>${eok(t.nowPay, "모름")}</b></td></tr><tr><td>추가 납부 <span class="sum-mut">연말 추정</span></td><td><b>${eok(t.yearPay, "모름")}</b></td></tr>
 ${t.lawNeeds ? `<tr><td>세법 기준 확인 필요</td><td><a class="sum-bad" href="#closing/law">${t.lawNeeds}개</a></td></tr>` : ""}</tbody></table>` : `<p class="meta">분개장·시산표를 수집하면 나옵니다.</p>`;
   const w = x.week;
   const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 <span class="sum-mut">확정${w.expIn ? ` · 예상 +${eok(w.expIn)}` : ""}</span></td><td>${eok(w.in)}</td></tr><tr><td>출금 <span class="sum-mut">확정${w.expOut ? ` · 예상 −${eok(w.expOut)}` : ""}</span></td><td>${eok(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">확정 · 지금 ${eok(w.opening)}</span></td><td><b>${eok(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 수집하면 나옵니다.</td></tr>`}

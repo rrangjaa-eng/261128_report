@@ -5,7 +5,7 @@ import { isoAddDays, weekdayOf } from "./calc/util";
 import type { ProfitGapModel } from "./report/model";
 import { gapRows } from "./summary";
 import { cutPages, pagerText } from "./pager";
-import { wonT } from "./calc/money";
+import { signedWonT, wonT } from "./calc/money";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
@@ -47,7 +47,7 @@ const invoiceOnly = (r: { parts: { key: string; amount: number }[] }) => {
 export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
   const skip = new Set((gap?.rows ?? []).filter((r) => invoiced.has(r.code) && invoiceOnly(r)).map((r) => r.id));
   return gapRows(gap).filter((r) => !skip.has(r.id)).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
-    sub: `차이 ${r.diff > 0 ? "+" : r.diff < 0 ? "−" : ""}${wonT(Math.abs(r.diff))}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
+    sub: `차이 ${signedWonT(r.diff)}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
     acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true }] }));
 }
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
