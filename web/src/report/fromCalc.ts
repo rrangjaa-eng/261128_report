@@ -24,7 +24,7 @@ import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { teamProfit } from "../calc/teamprofit";
-import { isRevenue, plSection } from "../calc/accounts";
+import { AP_LINES, inAny, isRevenue, plSection } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { openingByTrade } from "../calc/openingtrade";
@@ -910,7 +910,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       const u = unpaid.items.find((x) => tradeKey(x.tradeCode) === k);
       if (!u) return null;
       const mine = (l: JournalLine) => tradeKey(l.tradeCode) === k;
-      const cur = lines.filter((l) => mine(l) && l.date <= asOf && /^25[123]/.test(l.account));
+      const cur = lines.filter((l) => mine(l) && l.date <= asOf && inAny(l.account, AP_LINES));
       const settledOut = new Set(lateOut.paid);
       const pl = plan.items.map((p, i) => ({ p, link: planLinks[i]! })).filter(({ p }) => p.direction === "out" && !settledOut.has(p.id) && tradeKey(p.tradeCode) === k);
       const ev = payableEvidence({ lines: cur, prevLines: prev.lines ? prev.lines.filter(mine) : null, opening: u.balance - cur.reduce((s, l) => s + l.credit - l.debit, 0),
@@ -929,7 +929,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       };
     }
     if (head === "slow") {
-      const ls = lines.filter((l) => tradeKey(l.tradeCode) === k && /^(108|110)/.test(l.account)).sort(byDate);
+      const ls = lines.filter((l) => tradeKey(l.tradeCode) === k && inAny(l.account, ["receivable", "notesReceivable"])).sort(byDate);
       const h = coll.habits.find((x) => tradeKey(x.tradeCode) === k);
       const facts: [string, string][] = h ? [["거래처", `${h.tradeName} (${k})`], ["다 받은 건수", `${h.count}건`], ["평균 걸린 날", `${Math.round(h.avgDays)}일`], ["가장 늦은 날", `${h.maxDays}일`]] : [["거래처코드", k]];
       return { from: "장부(위하고 분개장)의 이 거래처 매출·채권 줄", to: "확인함(장부는 그대로)", facts, table: tableOf(ls) };

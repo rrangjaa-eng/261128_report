@@ -5,6 +5,7 @@
 import type { PlanItem } from "./cashflow";
 import { evWon, type CheckResult } from "./checks";
 import { tradeKey } from "./keys";
+import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 
 export interface UnplannedPayable { tradeCode: string; tradeName: string; balance: number; planned: number; gap: number }
@@ -84,7 +85,7 @@ function pickSum(xs: JournalLine[], target: number): JournalLine[][] | null {
  * plan 은 아직 안 낸 자금계획 지급 줄과 이어진 원전표 줄(linked, 같은 날·같은 금액이 여럿이면 모두, 못 이었으면 빈 배열).
  */
 export function payableEvidence(inp: { lines: JournalLine[]; prevLines: JournalLine[] | null; opening: number; plan: { id: string; date: string; amount: number; label: string; linked: JournalLine[] }[] }): PayableEvidence {
-  const ap = (l: JournalLine) => /^25[123]/.test(l.account);
+  const ap = (l: JournalLine) => inAny(l.account, AP_LINES);
   const cur = inp.lines.filter(ap), prev = (inp.prevLines ?? []).filter(ap);
   const credit = cur.reduce((s, l) => s + l.credit, 0), debit = cur.reduce((s, l) => s + l.debit, 0);
   const balance = inp.opening + credit - debit, planned = inp.plan.reduce((s, p) => s + p.amount, 0);

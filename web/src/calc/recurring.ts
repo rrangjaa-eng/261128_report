@@ -29,7 +29,7 @@
 // - 자금계획에 같은 거래처코드의 지급이 그달에 있으면 넣지 않는다(inPlan). 거래처코드가 없는 돈(급여 등)은
 //   그달 자금계획에 원전표·거래처코드가 없는 지급 줄이 평균의 50~150% 금액으로 있으면 그 줄일 수 있어 넣지 않고 확인 필요(check).
 // - 확정 잔액에는 넣지 않는다. forecastWeeks·forecastMonths 의 expected 로만 넘긴다.
-import { groupOf, inAny, inGroup, isCode, openingToBalance, plSection, type CodeSet } from "./accounts";
+import { groupOf, inAny, inGroup, isCode, openingToBalance, plSection, SALARY, type CodeSet } from "./accounts";
 import { parseAmount } from "./money";
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
@@ -57,7 +57,7 @@ const weekdayOn = (ymd: string) => {
   if (w === 6) d.setUTCDate(d.getUTCDate() + 2); else if (w === 0) d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10).replace(/-/g, "");
 };
-const FIXED: readonly CodeSet[] = ["salary", "rent", "insurance", "interestExpense"];
+const FIXED: readonly CodeSet[] = [...SALARY, "rent", "insurance", "interestExpense"];
 const SEASONAL: readonly CodeSet[] = ["utilities"];
 
 export interface RecurringItem {

@@ -1,7 +1,7 @@
 // 법인세 어림의 한 해 감가상각비. 고르는 순서: 직접 입력 > 위하고 고정자산관리대장 > 장부로 계산(정액) > 작년 장부.
 // 작년 장부(작년 분개장 감가상각비 차변 합)는 취득한 해의 몇 달 치일 수 있어 맨 뒤에만 쓴다(2026-12-01 사용자 지적: 승용차 3달 치를 한 해로 씀).
 import type { JournalLine, RawRow } from "../calc/journal";
-import { ACCOUNT_CODES, inGroup, isCode, type CodeSet } from "../calc/accounts";
+import { ACCOUNT_CODES, inGroup, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import { normDate } from "../calc/journal";
 import { parseAmount } from "../calc/money";
 
@@ -43,7 +43,7 @@ export function ledgerAssets(rows: RawRow[], lines: JournalLine[]): AssetRow[] {
     const acquired = normDate(r.da_acquire) ?? "";
     const cost = num(r.mn_base) + num(r.mn_new);
     const own = str(r.cd_acctit);
-    const hit = own ? null : lines.find((l) => l.date === acquired && l.debit === cost && /^2[0-2]\d/.test(l.account) && !isCode(l.account, "accumDep"));
+    const hit = own ? null : lines.find((l) => l.date === acquired && l.debit === cost && isFixedAsset(l.account) && !isCode(l.account, "accumDep"));
     return { name: str(r.nm_fixast), account: own || hit?.account || null, acquired, cost, annual: num(r.mn_ctdepre1) };
   });
 }

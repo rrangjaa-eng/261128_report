@@ -93,7 +93,11 @@ export const ACCOUNT_CODES = {
   /** 손익(400): 위하고가 손익을 모아 두는 계정. */
   plSummary: { label: "손익", prefixes: ["400"] },
   // ── 비용 ── 원가(5·6·7xx)와 판관비(8xx)가 끝 두 자리를 같이 쓴다(813 접대비 ↔ 613 접대비(도)).
-  salary: { label: "급여·상여·퇴직급여", prefixes: ["801", "802", "803", "804", "805", "806"] },
+  // 급여(801~806)는 쓰임이 갈려 넷으로 나눈다. 묶어 쓸 때는 SALARY, 직원 인건비는 STAFF_WAGE.
+  officerPay: { label: "임원급여", prefixes: ["801"] },
+  staffPay: { label: "직원급여", prefixes: ["802"] },
+  staffOtherPay: { label: "상여금·제수당·잡급", prefixes: ["803", "804", "805"] },
+  retirePay: { label: "퇴직급여", prefixes: ["806"] },
   entertain: { label: "접대비(기업업무추진비)", prefixes: ["513", "613", "713", "813"] },
   /** 계절 비용: 수도광열비·전력비·세금과공과(직전 달 실제로 예상, recurring.ts). */
   utilities: { label: "수도광열비·전력비·세금과공과", prefixes: ["815", "816", "817"] },
@@ -131,6 +135,14 @@ export const LOANS: readonly CodeSet[] = ["shortLoan", "currentLongDebt", "bonds
 export const LONG_LOANS: readonly CodeSet[] = ["bonds", "longLoan"];
 /** 갚을 돈(거래처별): 외상매입금·미지급금·미지급비용. */
 export const PAYABLES: readonly CodeSet[] = ["payable", "accrued", "accruedExpense"];
+/** 거래처에 줄 채무 원전표(외상매입금·지급어음·미지급금 251~253): 미지급 근거 서랍이 쓴다. 미지급비용(262)은 넣지 않는다. */
+export const AP_LINES: readonly CodeSet[] = ["payable", "notesPayable", "accrued"];
+/** 급여·상여·퇴직급여(801~806). */
+export const SALARY: readonly CodeSet[] = ["officerPay", "staffPay", "staffOtherPay", "retirePay"];
+/** 직원 인건비(직원급여·상여·제수당·잡급 802~805). 임원급여(801)는 뺀다: 결산 팀 예산 인건비·고용 공제 인원이 함께 쓴다. */
+export const STAFF_WAGE: readonly CodeSet[] = ["staffPay", "staffOtherPay"];
+/** 임원·직원 급여(801·802): 주주·임원 화면의 사람별 지급액. */
+export const OFFICER_STAFF_PAY: readonly CodeSet[] = ["officerPay", "staffPay"];
 const isContra = (code: string) => isCode(code, "allowance") || isCode(code, "accumDep");
 
 /** 계정의 정상 방향. 자산·비용 = 차변(차감 계정은 대변), 부채·자본·매출·영업외수익 = 대변, 모르면 null. name 은 쓰지 않음(호출 호환용). */
@@ -248,7 +260,3 @@ export function openingKindChecks(opening: { account: string; name: string; amou
   return out.sort((a, b) => a.code.localeCompare(b.code));
 }
 
-/** 직원 인건비 계정(직원급여·상여·제수당·잡급 802~805). 임원급여(801)는 뺀다: 결산 팀 예산 인건비·고용 공제 인원이 함께 쓴다. */
-export const STAFF_WAGE = /^80[2-5]/;
-/** 직원급여(802)만: 신용평가 상시 직원 수. 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다. */
-export const STAFF_SALARY = /^802/;
