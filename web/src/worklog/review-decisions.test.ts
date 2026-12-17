@@ -6,7 +6,7 @@ import { confirm, impactTag, newReport } from "./draft";
 import { buildHtml } from "./paper";
 import { addEvents, transferEvent } from "./events";
 import { keptRows } from "./measures";
-import { isOffDay, nextBizDay } from "./bizday";
+import { isOffDay, nextBizDay } from "../calc/bizday";
 import { guessArea, learnArea, migrateAreas, suggestAreas } from "./area";
 
 const t = "2099-01-01T00:00:00Z";

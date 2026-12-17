@@ -9,9 +9,9 @@ const run = (shareholders: ReturnType<typeof sh>[], corpBase: number, dividend: 
 
 describe("근로소득세액공제", () => {
   it("산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도", () => {
-    expect(wageCredit(30_000_000, 1_000_000)).toBe(550_000);
-    expect(wageCredit(50_000_000, 3_000_000)).toBe(660_000); // 1,225,000 → 한도 66만
-    expect(wageCredit(130_000_000, 20_000_000)).toBe(200_000);
+    expect(wageCredit(30_000_000, 1_000_000, 2026)).toBe(550_000);
+    expect(wageCredit(50_000_000, 3_000_000, 2026)).toBe(660_000); // 1,225,000 → 한도 66만
+    expect(wageCredit(130_000_000, 20_000_000, 2026)).toBe(200_000);
   });
   it("총급여 5천만 원: (3,775만 − 150만)의 세액 4,177,500 − 공제 660,000, 지방소득세 10%", () => {
     expect(personTotalTax(lawFor(2026), { wage: 50_000_000, otherIncome: 0, interest: 0 }, 0)).toBe(3_869_250);

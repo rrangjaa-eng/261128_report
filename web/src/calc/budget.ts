@@ -25,15 +25,15 @@ import { voucherKey } from "./keys";
 import { type Project, type ProjectResult, type ProjectResults } from "./projects";
 import { VAT_RATE, VAT_IN } from "./vat";
 import type { CashEvent } from "./cashflow";
-import { addDays, addMonths, endOfMonth, monthOf } from "./util";
+import { addDays, addMonths, endOfMonth, monthOf, weekdayOf } from "./util";
 import type { CostPayLag, PayTiming } from "./paytiming";
-import { payFriday } from "../worklog/bizday";
+import { payFriday } from "./bizday";
 import { thisWeekFriday } from "./inflow";
 
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 
 const VAT = VAT_RATE;
-const weekday = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8))).getUTCDay();
+const weekday = weekdayOf;
 const lastFriday = (m: string) => { const e = endOfMonth(m); return addDays(e, -((weekday(e) - 5 + 7) % 7)); };
 const nextFriday = (d: string) => addDays(d, ((5 - weekday(d) + 7) % 7) || 7);
 

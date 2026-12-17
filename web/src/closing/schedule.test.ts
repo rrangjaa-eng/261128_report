@@ -96,3 +96,12 @@ describe("법인세 환급", () => {
     expect(taxToPay(s).map((x) => x.id)).toEqual([`tax:corp:local:${Y}`]);
   });
 });
+
+describe("법인세 기한이 쉬는 날이면 다음 영업일(연도 넘어갈 때 점검 라)", () => {
+  it("2028년 법인세(2029-03-31 토) → 04-02, 2030 중간예납(08-31 토) → 09-02", () => {
+    const s = corpTaxSchedule(2028, e, null, null, "20281201");
+    expect(s.find((x) => x.id === "tax:corp:final:2028")!.date).toBe("20290402");
+    const t = corpTaxSchedule(2029, e, null, null, "20291201");
+    expect(t.find((x) => x.id === "tax:corp:interim:2030")!.date).toBe("20300902");
+  });
+});

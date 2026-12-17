@@ -6,11 +6,11 @@ const adult = { name: "갑", share: 1, minor: false, wage: 0, otherFinancial: 0,
 
 describe("근로소득공제 간이표", () => {
   it("구간마다", () => {
-    expect(wageDeduction(4_000_000)).toBe(2_800_000);
-    expect(wageDeduction(10_000_000)).toBe(5_500_000);
-    expect(wageDeduction(30_000_000)).toBe(9_750_000);
-    expect(wageDeduction(100_000_000)).toBe(14_750_000);
-    expect(wageDeduction(1_000_000_000)).toBe(20_000_000);
+    expect(wageDeduction(4_000_000, 2026)).toBe(2_800_000);
+    expect(wageDeduction(10_000_000, 2026)).toBe(5_500_000);
+    expect(wageDeduction(30_000_000, 2026)).toBe(9_750_000);
+    expect(wageDeduction(100_000_000, 2026)).toBe(14_750_000);
+    expect(wageDeduction(1_000_000_000, 2026)).toBe(20_000_000);
   });
 });
 

@@ -5,9 +5,9 @@ import { parseAmount, readPair } from "./money";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
-import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, toIso } from "./util";
+import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
-import { nextBizDay } from "../worklog/bizday";
+import { dueOn } from "./bizday";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
@@ -161,7 +161,7 @@ export interface WeekForecast {
  *  보고서 제목의 주차(그 주 목요일이 든 달의 몇째 주)와 같은 주로 나눈다(사용자 2026-12-03). 자금계획(plan) + 본인이 체크한 지급 요청(extra)만. */
 export function forecastWeeks(inp: { start: StartingCash; plan: CashEvent[]; extra: CashEvent[]; expected?: CashEvent[] }): WeekForecast {
   const from = addDays(inp.start.asOf, 1);
-  const dow = new Date(Date.UTC(+from.slice(0, 4), +from.slice(4, 6) - 1, +from.slice(6, 8))).getUTCDay();   // 0=일
+  const dow = weekdayOf(from);   // 0=일
   const firstLen = dow === 0 ? 1 : 8 - dow;   // 첫 주 남은 날(그 주 일요일까지)
   const to = addDays(from, firstLen + 21 - 1);
   const all = [...inp.plan, ...inp.extra];
@@ -258,7 +258,7 @@ export interface TaxItem {
  * - 부가세: 분기(1~3·4~6·7~9·10~12월) 부가세예수금 대변 합 − 부가세대급금 차변 합. 다음 분기 첫 달 25일.
  *   분기 말 정리 전표(예수금 차변·대급금 대변)에 흔들리지 않도록 반대쪽 금액은 세지 않는다.
  * - 원천세 등 예수금: 그달 말 예수금 잔액(전달 몫은 10일에 냈다고 봄). 다음 달 10일. opening 이 있으면 초기이월부터.
- * - 납부일이 토·일·공휴일이면 다음 영업일(worklog/bizday.ts). 기간이 장부일까지 안 끝났으면 금액 null(unknown).
+ * - 납부일이 토·일·공휴일이면 다음 영업일(calc/bizday.ts). 기간이 장부일까지 안 끝났으면 금액 null(unknown).
  * - 부가세(2026-12-01 실제 2025 3분기~2026 3분기 납부 전표와 대조, 차이 0~10원·한 분기만 천 원대): 10원 미만 버림, 확정 분기는 앞 예정 분기 환급을 뺌,
  *   분기 뒤에 이미 냈거나 미지급비용으로 옮겨 낸 몫은 뺌.
  * - 달 말에 예수금과 회사 몫을 미지급비용(262)으로 옮기는 납부처(4대보험)는 미지급비용 잔액이 낼 돈. 아직 시작 안 한 달은 직전 실제로 어림(estimate).
@@ -402,7 +402,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
 
   // 납부월 범위: 장부일 다음 날의 달 ~ to 의 달. 납부일이 토·일·공휴일이면 다음 영업일.
   const from = addDays(asOf, 1);
-  const biz = (d: string) => nextBizDay(toIso(d)).replace(/-/g, "");
+  const biz = dueOn;
   const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
   for (let m = monthOf(from); m <= monthOf(to); m = addMonths(m, 1)) {
     // 예수금(원천세·지방소득세·4대보험): 거래처(납부처)별로, 그 거래처의 실제 납부 주기대로.
