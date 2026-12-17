@@ -9,6 +9,7 @@ import { expectedCarry, isRough, planWindow, payGroups, projectRates, shownProje
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
+import { earlyWord } from "./changes";
 
 /** 긴 요청 내용은 앞부분만(전문은 인트라넷 지급요청). */
 const cut = (t: string, k = 70) => (t.length > k ? `${t.slice(0, k)}…` : t);
@@ -196,7 +197,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
     g(["날짜", "구분", "내용", "금액|n"], exp.sort((a, b) => a.date.localeCompare(b.date)).map((e) => `<tr><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}</td>${n(w(e.amount))}</tr>`),
       exp.length ? `<tr><th colspan="3">들어올 ${w(sumOf(exp.filter((e) => e.kind === "들어옴")))} · 나갈</th>${n(w(sumOf(exp.filter((e) => e.kind === "나감"))))}</tr>` : "")));
   if (m.planChanges?.length) parts.push(sub(3, `지난주 보고보다 바뀐 일정 ${m.planChanges.length}건(전부)`,
-    g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges.map((x) => `<tr><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}</td>${n(w(x.before))}${n(w(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${w(Math.abs(x.diff))}`)}</tr>`))));
+    g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges.map((x) => `<tr><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}${earlyWord(x) ? ` ${earlyWord(x)}` : ""}</td>${n(w(x.before))}${n(w(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${w(Math.abs(x.diff))}`)}</tr>`))));
   return parts.join("");
 }
 

@@ -39,10 +39,14 @@ export interface FourWeeks {
   plan?: PlanFlow[];
   /** 지금 장부로 센 날마다 끝 잔액(최근 60일, 날짜 YYYY-MM-DD). 예상 정확도는 장부가 다 들어온 날만 이것으로 채점한다(사용자 2026-12-04). */
   cashAt?: Record<string, Won>;
+  /** 기준일까지 최근 두 달 장부로 실제 들고 난 것. 지난주 보고보다 바뀐 일정에서 일찍 들고 난 몫을 가린다. */
+  settled?: SettledFlow[];
 }
 
 /** 자금계획 한 줄. key = 거래처코드(없으면 item:자금항목 코드) — 받을 때마다 바뀌는 줄 번호 대신 쓰는 묶음 열쇠. */
 export interface PlanFlow { key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won }
+/** 장부로 실제 들고 난 것(날짜·거래처별 합, 통장 간 이체·정기예금 뺌). key 는 PlanFlow 와 같은 꼴(t:거래처코드, 없으면 a:계정). */
+export interface SettledFlow { key: string; date: string; kind: "들어옴" | "나감"; amount: Won }
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 /** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
@@ -263,7 +267,8 @@ export interface ReportModel {
   breakeven?: import("../calc/breakeven").Breakeven | null;
   /** 지난 예상과 실제(예상 기록 fclog): made일에 예상한 on일 잔액과 그날 실제 잔액. 대표 주간 「향후 4주 자금」 아래 한 줄. */
   fcCheck?: { made: string; on: string; predicted: Won; actual: Won } | null;
-  planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won }[] | null;
+  /** early: 지난 보고 뒤 장부에 일찍 들고 나 잔액 차이에서 뺀 몫(changes.ts). */
+  planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won; early?: Won }[] | null;
 }
 
 export interface PLSum { revenue: Won; cost: Won; nonOpIncome: Won; nonOpExpense: Won }

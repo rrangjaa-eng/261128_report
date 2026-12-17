@@ -9,6 +9,7 @@ import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, 
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short, stackBar } from "./charts";
 import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
+import { earlyWord } from "./changes";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -540,7 +541,7 @@ function changesTable(m: ReportModel) {
   const xs = m.planChanges;
   if (!xs?.length) return "";
   const top = xs.slice(0, 5);
-  const what = (x: (typeof xs)[number]) => (x.before === 0 ? "새로 생김" : x.after === 0 ? "빠짐" : x.after > x.before ? "늘어남" : "줄어듦");
+  const what = (x: (typeof xs)[number]) => (earlyWord(x) || (x.before === 0 ? "새로 생김" : x.after === 0 ? "빠짐" : x.after > x.before ? "늘어남" : "줄어듦"));
   return grid(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], top.map((x) =>
     `<tr><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)} ${what(x)}</td>${n(eok(x.before))}${n(eok(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${eok(Math.abs(x.diff))}`)}</tr>`),
     `<tr><th colspan="4">바뀐 것 ${xs.length}건 합</th>${n(`${sum2(xs) >= 0 ? "+" : "−"}${eok(Math.abs(sum2(xs)))}`)}</tr>`);

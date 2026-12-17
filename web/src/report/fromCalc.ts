@@ -3,7 +3,7 @@
 // 근거 전표: calc 가 돌려준 근거 줄 id(lineId) → 분개장 줄. 줄 합이 화면 숫자와 같은 항목에만 붙인다.
 import { chkRef } from "./format";
 import type { Captures } from "../localstore";
-import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
+import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem, FlowItem, MonthFlow, PaymentRequest, Payout, RequestRow, PrevYearProject, Project, ReportModel, Team, TradeRow, Check, UnbookedRequest } from "./model";
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
@@ -67,7 +67,7 @@ export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fro
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
 
 import { str, iso, isoM, rid, rows, isCash, isDeposit, nowBookDate, planItems, reportMonthOf, toExpected } from "./fromCalcUtil";
-import { cashMovesIn, trialRecon, costAccountsOf, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
+import { cashMoveList, cashMovesIn, trialRecon, costAccountsOf, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
 
 /** 지급 요청 목록 상태 아래 작은 글자. 인트라넷 칸 글자(단추 글자)를 그대로 보이지 않는다(「반려」 단추가 반려로 읽힘, 2026-12-04). */
 const APPROVAL_TEXT: Record<PayStage, string> = { "승인 끝남": "", "관리팀 승인함": "관리팀 승인함 · 대표 승인 전", "관리팀 승인 전": "관리팀 승인 전", "모름": "승인 항목 글자 미확인" };
@@ -450,6 +450,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     return items;
   };
   const lm = cashMoves(`${lastMonthM}01`, endOfMonth(lastMonthM));
+  // 최근 두 달 장부로 실제 들고 난 것(날짜·열쇠별 합): 지난주 보고보다 바뀐 일정에서 일찍 들고 난 몫을 가린다(report/changes.ts, 사용자 2026-12-17).
+  const settledBy = new Map<string, SettledFlow>();
+  for (const x of cashMoveList(span, byVoucher, addDays(asOf, -62), asOf).moves) {
+    const kind = x.net >= 0 ? "들어옴" : "나감", k = `${x.date}|${kind}|${x.key}`;
+    const v = settledBy.get(k) ?? settledBy.set(k, { key: x.key, date: iso(x.date), kind, amount: 0 }).get(k)!;
+    v.amount += Math.abs(x.net);
+  }
   const inItems = top(lm.ins, "in"), outItems = top(lm.outs, "out");
   // 예정 이체(직접 넣은 예정 출금 중 통장을 고른 것): 장부의 실제 이체와 앞뒤 3일로 맞춘다(calc/transfers.ts). 금요일 출금 표에 줄로만(합계·잔액에 안 넣음).
   const ledgerTr = bankTransfers(lines, addDays(asOf, -400), addDays(asOf, 400));
@@ -1047,7 +1054,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     runway: past ? null : runwayOf(inp, today),
     payouts,
     plannedTransfers, banks,
-    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, ...(cashAt ? { cashAt } : {}) },
+    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) },
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
