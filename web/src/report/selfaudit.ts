@@ -9,6 +9,7 @@ import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
 import { renderClosing } from "../closing/view";
 import { groupOf } from "../closing/classify";
+import { groupOf as acctGroup } from "../calc/accounts";
 import { isCode } from "../calc/accounts";
 import { statementRows } from "../calc/statement";
 import { normalizeJournal } from "../calc/journal";
@@ -72,6 +73,18 @@ const closing = closingM;
 // ── 원본에서 따로: 시산표 계정별 잔액(llp − rrp), 그룹 합 ──
 const tb = rows("wehago_trial_balance").filter((r) => /^\d{5}$/.test(String(r.cd_acctit)));
 const tbBal = new Map(tb.map((r) => [String(r.cd_acctit), n(r.llp) - n(r.rrp)]));
+// 손익 계정은 시산표 날 뒤 날짜로 이미 넣은 그해 전표도 더한다(보고·결산 손익 = 넣은 전표 전부, 사용자 카드 2026-12-17). 잔액 계정은 시산표 그대로.
+{
+  const tbDay0 = String((Object.values(all.wehago_trial_balance?.parts ?? {})[0] as any)?.info?.기준일 ?? "").replace(/-/g, "");
+  const PLG = new Set(["매출", "원가", "판관비", "영업외수익", "영업외비용", "법인세"]);
+  if (/^\d{8}$/.test(tbDay0)) for (const l of normalizeJournal(inp.journalRows).lines) {   // 계산에 쓴 줄(엑셀로 바꾼 달 포함)
+    if (l.date <= tbDay0 || l.date > `${tbDay0.slice(0, 4)}1231` || !PLG.has(groupOf(l.account) ?? "")) continue;
+    // 시산표는 세목을 계정(앞 세 자리 + 00)으로 묶어 내기도 한다: 시산표에 있는 코드로 더한다.
+    const parent = `${acctGroup(l.account) ?? l.account}00`;
+    const k = tbBal.has(l.account) || !tbBal.has(parent) ? l.account : parent;
+    tbBal.set(k, (tbBal.get(k) ?? 0) + l.debit - l.credit);
+  }
+}
 const tbSum = (f: (c: string) => boolean) => S([...tbBal].filter(([c]) => f(c)).map(([, v]) => v));
 const cashTB = tbSum((c) => isCode(c, "cash"));
 const grp = (c: string) => groupOf(c);
@@ -227,7 +240,7 @@ if (mm) {
   for (const r of inp.journalRows) {   // 계산에 쓴 줄(엑셀로 바꾼 달 포함, 검토 2026-12-11)
     const k = String(r.sq_acttax2 ?? ""); if (k) { if (seen.has(k)) continue; seen.add(k); }
     const g = grp(String(r.cd_acctit ?? "")), d = String(r.da_date ?? "").replace(/\D/g, "");
-    if (!g || d > T || !d.startsWith(Y)) continue;
+    if (!g || d > `${Y}1231` || !d.startsWith(Y)) continue;   // 보고 손익 = 그해 넣은 전표 전부(사용자 카드 2026-12-17)
     const v = byM.get(d.slice(0, 6)) ?? { rev: 0, cost: 0, noi: 0, noe: 0 }, dr = n(r.mn_bungae1) - n(r.mn_bungae2);
     if (g === "매출") v.rev -= dr; else if (g === "원가" || g === "판관비") v.cost += dr; else if (g === "영업외수익") v.noi -= dr; else if (g === "영업외비용") v.noe += dr;
     byM.set(d.slice(0, 6), v);
@@ -236,7 +249,7 @@ if (mm) {
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 매출·비용·영업외 = 분개장 원문 행의 그달 합(추정·보정 없음)", offM.length === 0, offM.length ? offM.map((x) => x.month).join(",") + " 차이" : m.plMonths.map((x) => `${+x.month.slice(5)}월 ${fmt(x.revenue - x.cost)}`).join(" · "));
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 이익 합 = 시산표 영업이익", same ? eq(S(m.plMonths.map((x) => x.revenue - x.cost)), opTB, 0.5) : null, `${fmt(S(m.plMonths.map((x) => x.revenue - x.cost)))} vs ${fmt(opTB)}`);
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 영업외 합 = 누계", eq(S(m.plMonths.map((x) => x.nonOpIncome ?? 0)), p.nonOpIncome ?? 0, 0.5) && eq(S(m.plMonths.map((x) => x.nonOpExpense ?? 0)), p.nonOpExpense ?? 0, 0.5), "");
-  const lastM = m.plMonths.at(-1)!;
+  const lastM = m.plMonths.find((x) => x.month === `${Y}-${m.profit.month.label.replace(/월$/, "").padStart(2, "0")}`) ?? m.plMonths.at(-1)!;   // 당월(뒤 달에 미리 넣은 전표가 있어도)
   ok("대조 / 월별 손익 ↔ 분개장 원문", "당월 이익 표 = 월별 표의 당월(매출·비용·영업외)", eq(lastM.revenue, m.profit.month.revenue, 0.5) && eq(lastM.cost, m.profit.month.cost + m.profit.month.depreciation, 0.5) && eq(lastM.nonOpIncome ?? 0, m.profit.month.nonOpIncome ?? 0, 0.5), `${fmt(profitOf(m.profit.month))}`);
   // 부서·팀·프로젝트
   const dp = m.deptPL ?? [];

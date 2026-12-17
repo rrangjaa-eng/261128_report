@@ -201,3 +201,15 @@ describe("지난 행사도 사전견적 × 원가율, 팀장 승인(정산 끝)�
     expect(r.events.filter((e) => e.id.startsWith("req:")).map((e) => e.amount)).toEqual([110]);
   });
 });
+
+describe("budgetOutlook — 남은 예산은 오늘까지 장부로(기준일 뒤 날짜로 미리 넣은 전표 빼고, 사용자 카드 2026-12-17)", () => {
+  for (const y of [2026, 2027, 2028, 2029, 2030]) {
+    it(`${y}년: plTo 로 손익만 늘고 쓴 돈·남은 예산은 그대로`, () => {
+      const projects = parseProjects([{ 행사명: "[P1]진행", 행사일: `${y}-11-15`, 실행가: "1,000" }]).items;
+      const lines = [L(`${y}1101`, "1", "45100", 300, 0, "P1"), L(`${y}1218`, "2", "45100", 100, 0, "P1")];
+      const res = projectResults(lines, projects, [], `${y}1217`, null, {}, `${y}1218`);
+      expect(res.projects[0]!.cost).toBe(400);
+      expect(budgetOutlook(res, projects, `${y}1217`).projects[0]).toMatchObject({ spent: 300, remain: 700 });
+    });
+  }
+});

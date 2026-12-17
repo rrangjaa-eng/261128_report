@@ -514,9 +514,9 @@ function teamGoalTable(m: ReportModel): string {
   const ts = m.teams.flatMap((t) => { const d = m.deptPL?.find((x) => x.id === t.id); return d && (t.targetYear || t.targetRate != null) ? [{ t, d }] : []; });
   if (!ts.length) return "";
   // 목표와 실제를 칸마다 하나씩(한 칸에 「실제 · 미달(차이)」를 섞으면 칸 제목과 어긋나 보임, 사용자 2026-12-02). 숫자는 모두 같은 꼴(소수 한 자리 %).
-  // 연말 예상 수익률(보통): 올해 전망이 있고 목표 수익률을 넣은 팀이 있을 때(사용자 2026-12-11 「수익률 달성 표시가 없어」).
+  // 연말 예상 수익률: 올해 전망이 있고 목표 수익률을 넣은 팀이 있을 때(사용자 2026-12-11 「수익률 달성 표시가 없어」).
   const ahead = !!m.outlook && ts.some(({ t }) => t.targetRate != null && teamOutlook(m, t));
-  return grid(["팀", "매출 연 목표|n", "매출 누계|n", "달성률|n", "목표 수익률|n", "실제 수익률|n", "차이|n", ...(ahead ? ["연말 예상 <br>수익률(보통)|n", "연말 차이|n"] : [])], ts.map(({ t, d }) => {
+  return grid(["팀", "매출 연 목표|n", "매출 누계|n", "달성률|n", "목표 수익률|n", "실제 수익률|n", "차이|n", ...(ahead ? ["연말 예상 <br>수익률|n", "연말 차이|n"] : [])], ts.map(({ t, d }) => {
     const r = teamGrossRate(d.ytd);
     const gap = r == null || t.targetRate == null ? "–" : rateGap(r - t.targetRate);
     const yo = ahead ? teamOutlook(m, t) : null;
@@ -698,26 +698,27 @@ const opRate = (c: { revenue: number; operating: number }) => pct(c.revenue ? (c
 /** 요약 첫 줄. */
 function outlookGist(o: Outlook): QRow {
   const goal = o.target ? (o.toTarget ? ` 목표까지 ${eok(o.toTarget)}.` : " 목표 넘음.") : "";
-  return { q: "올해 연말 전망", a: `매출 ${eok(o.mid.revenue)}, 영업이익 ${eok(o.mid.operating)}(보통).${goal}`, amt: eok(o.mid.operating), strong: true };
+  return { q: "올해 연말 전망", a: `매출 ${eok(o.end.revenue)}, 영업이익 ${eok(o.end.operating)}.${goal}`, amt: eok(o.end.operating), strong: true };
 }
-/** 본문: 쌓은 막대 → 세 안 → 목표·손익분기·지난달. withMonth: 월간(손익분기를 그 달 매출과 견줌). */
+/** 본문: 쌓은 막대 → 확정과 연말 전망 → 목표·손익분기·지난달. withMonth: 월간(손익분기를 그 달 매출과 견줌).
+ *  연말 전망 = 확정 + 확보(인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다(사용자 2026-12-17). */
 function outlookBody(m: ReportModel, o: Outlook, withMonth: boolean): string {
-  const secured = Math.max(0, o.low.revenue - o.ytd.revenue);
-  const rest = o.target ? Math.max(0, o.target - o.mid.revenue) : 0;
-  const bar = stackBar({ label: "연말 매출: 확정 · 확보 · 새 일감 · 목표까지",
-    parts: [{ label: "확정", value: o.ytd.revenue }, { label: "확보", value: secured }, { label: "새 일감(보통)", value: o.newMid }, ...(o.target ? [{ label: "목표까지 나머지", value: rest }] : [])],
+  const secured = Math.max(0, o.end.revenue - o.ytd.revenue);
+  const rest = o.target ? Math.max(0, o.target - o.end.revenue) : 0;
+  const bar = stackBar({ label: "연말 매출: 확정 · 확보 · 목표까지",
+    parts: [{ label: "확정", value: o.ytd.revenue }, { label: "확보", value: secured }, ...(o.target ? [{ label: "목표까지 나머지", value: rest }] : [])],
     target: o.target ? { label: "목표", value: o.target } : null });
-  const row = (label: string, f: (c: Outlook["low"]) => string, strongMid = false) =>
-    `<tr><td>${label}</td>${n(f(o.low))}${n(strongMid ? `<b>${f(o.mid)}</b>` : f(o.mid))}${n(f(o.high))}</tr>`;
-  const cases = grid(["구분", "낮게|n", "보통|n", "높게|n"], [row("연말 매출", (c) => eok(c.revenue)), row("연말 영업이익", (c) => eok(c.operating), true), row("영업이익률", opRate)]);
+  const row = (label: string, f: (c: Outlook["end"]) => string, strong = false) =>
+    `<tr><td>${label}</td>${n(f(o.ytd))}${n(strong ? `<b>${f(o.end)}</b>` : f(o.end))}</tr>`;
+  const cases = grid(["구분", "확정|n", "연말 전망|n"], [row("매출", (c) => eok(c.revenue)), row("영업이익", (c) => eok(c.operating), true), row("영업이익률", opRate)]);
   const be = m.breakeven;
   const extras = [
-    ...(o.target && o.toTarget ? [`<tr><td>목표까지 더 따야 할 매출</td>${n(`<b>${eok(o.toTarget)}</b>`)}<td>목표 ${eok(o.target)} − (확정 + 확보) ${eok(o.low.revenue)}</td></tr>`] : []),
-    ...(o.target && o.toTarget === 0 ? [`<tr><td>목표 넘음</td>${n(signed(o.low.revenue - o.target))}<td>(확정 + 확보) ${eok(o.low.revenue)} − 목표 ${eok(o.target)}</td></tr>`] : []),
+    ...(o.target && o.toTarget ? [`<tr><td>목표까지 더 따야 할 매출</td>${n(`<b>${eok(o.toTarget)}</b>`)}<td>목표 ${eok(o.target)} − (확정 + 확보) ${eok(o.end.revenue)}</td></tr>`] : []),
+    ...(o.target && o.toTarget === 0 ? [`<tr><td>목표 넘음</td>${n(signed(o.end.revenue - o.target))}<td>(확정 + 확보) ${eok(o.end.revenue)} − 목표 ${eok(o.target)}</td></tr>`] : []),
     ...(withMonth && be?.amount != null && be.sgaAvg != null ? [`<tr><td>한 달 고정비 · 손익분기 매출</td>${n(`${eok(be.sgaAvg)} · ${eok(be.amount)}`)}<td>${month(m.monthSales.month)} 매출 ${eok(m.monthSales.sales)}, 손익분기 ${m.monthSales.sales >= be.amount ? "위" : "<b>아래</b>"}</td></tr>`] : []),
-    ...(o.prev ? [`<tr><td>지난달 전망과 견줌</td>${n(signed(o.low.revenue - o.prev.revenue))}<td>${month(ym(o.prev.month))} 연말 매출(확정 + 확보) ${eok(o.prev.revenue)} → ${eok(o.low.revenue)}</td></tr>`] : []),
+    ...(o.prev ? [`<tr><td>지난달 전망과 견줌</td>${n(signed(o.end.revenue - o.prev.revenue))}<td>${month(ym(o.prev.month))} 연말 매출(확정 + 확보) ${eok(o.prev.revenue)} → ${eok(o.end.revenue)}</td></tr>`] : []),
   ];
-  return sub(0, "연말 매출: 확정 · 확보 · 새 일감 · 목표까지", bar) + sub(1, "낮게 · 보통 · 높게", cases) +
+  return sub(0, "연말 매출: 확정 · 확보 · 목표까지", bar) + sub(1, "확정 · 연말 전망", cases) +
     (extras.length ? sub(2, withMonth ? "목표 · 손익분기 · 지난달 대비" : "목표 · 지난달 대비", grid(["항목", "금액|n", "판단"], extras)
       // 손익분기 줄이 있으면 그 뜻과 계산 한 줄(사용자 2026-12-17 요청, 보고서 설명 금지의 예외). 글은 calc/breakeven.ts brief 한 곳.
       + (withMonth && be?.amount != null && be.sgaAvg != null && be.brief ? remark(esc(be.brief)) : "")) : "");
@@ -725,14 +726,12 @@ function outlookBody(m: ReportModel, o: Outlook, withMonth: boolean): string {
 /** 붙임 「올해 전망 읽는 법」(사용자 카드 2026-12-11: 보고서 설명 금지의 예외로 붙임에만). */
 function outlookAnnex(o: Outlook) {
   const p = (b: string, t: string) => `<p class="plain"><b>${b}</b>: ${t}</p>`;
-  const share = o.pattern.share == null ? "작년 장부가 없어 0" : `작년 매출의 ${pct(o.pattern.share * 100)}`;
   return { title: "올해 전망 읽는 법", body:
     p("확정", `${dot(toIso(o.basis))}까지 장부에 든 매출·영업이익.`) +
-    p("확보", o.method === "늘림" ? "남은 달 예상 자료가 없어 지금까지 장부를 12달로 늘린 값." : "견적이 있는 프로젝트의 남은 매출(견적 − 장부 매출)과 남은 원가, 남은 달 판관비. 결산·세금 화면의 연말 어림과 같은 값.") +
-    p("새 일감", `보통 = 작년 같은 날 뒤에 새로 장부에 생긴 프로젝트의 매출 비율(${share})만큼. 높게 = 팀 목표 매출까지(보통이 이미 목표를 넘으면 보통과 같음). 새 일감 이익은 올해 매출총이익률(${pct(o.grossMargin == null ? null : o.grossMargin * 100)})로 셈.`) +
-    p("낮게 · 보통 · 높게", "낮게 = 확정 + 확보, 보통 = 낮게 + 새 일감, 높게 = 목표 매출까지 따는 경우.") };
+    p("확보", "인트라넷에 등록된 프로젝트의 남은 매출(견적 − 장부 매출)과 남은 원가, 남은 달 판관비. 결산·세금 화면의 연말 어림과 같은 값. 등록되지 않은 새 일감은 넣지 않음.") +
+    p("연말 전망", "확정 + 확보.") };
 }
-/** 팀 연말 예상 수익률(보통)과 목표 대비. 없으면 null. */
+/** 팀 연말 예상 수익률과 목표 대비. 없으면 null. */
 function teamOutlook(m: ReportModel, t: ReportModel["teams"][number]) {
   const x = m.outlook?.teams.find((y) => y.id === t.id);
   if (!x || x.rate == null) return null;
@@ -869,13 +868,13 @@ function teamPL(m: ReportModel, t: ReportModel["teams"][number], mo: string) {
   ]);
 }
 
-/** 팀장 보고 수익률 달성(사용자 2026-12-11): 목표 수익률을 넣은 팀만. 지금 = 팀 누계(매출 − 원가 − 프로젝트 판관비) ÷ 매출, 연말 예상 = 올해 전망 보통. */
+/** 팀장 보고 수익률 달성(사용자 2026-12-11): 목표 수익률을 넣은 팀만. 지금 = 팀 누계(매출 − 원가 − 프로젝트 판관비) ÷ 매출, 연말 예상 = 올해 전망(확정 + 확보). */
 function teamRateLine(m: ReportModel, t: ReportModel["teams"][number]) {
   const d = m.deptPL?.find((x) => x.id === t.id);
   if (t.targetRate == null || !d) return "";
   const r = teamGrossRate(d.ytd);
   const yo = teamOutlook(m, t);
-  return grid(["수익률", "목표 수익률|n", "지금 수익률|n", "차이|n", ...(yo ? ["연말 예상 수익률(보통)|n", "연말 차이|n"] : [])],
+  return grid(["수익률", "목표 수익률|n", "지금 수익률|n", "차이|n", ...(yo ? ["연말 예상 수익률|n", "연말 차이|n"] : [])],
     [`<tr><td>올해 누계</td>${n(pct(t.targetRate))}${n(pct(r))}${n(r == null ? "–" : rateGap(r - t.targetRate))}${yo ? `${n(pct(yo.rate))}${n(rateGap(yo.gap))}` : ""}</tr>`]);
 }
 
