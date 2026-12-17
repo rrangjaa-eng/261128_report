@@ -72,7 +72,8 @@ export interface StageProject {
   done: boolean;
 }
 /** 지급요청 한 건(프로젝트 코드는 payProject 로 정한 것). date = 지급 날(payDue: 지급예정일, 없으면 지급요청일), 없으면 등록일. */
-export interface StageRequest { id: string; code: string; amount: number | null; date: string | null }
+/** date = 지급 날(지급예정일 → 지급요청일 → 등록일), reg = 요청서 등록일(payReg). 둘 다 YYYYMMDD. */
+export interface StageRequest { id: string; code: string; amount: number | null; date: string | null; reg: string | null }
 
 export interface StageRow {
   code: string; name: string; team: string; done: boolean;
@@ -211,7 +212,19 @@ export function stageRequestsFromRows(payRows: RawRow[], intranet: { code: strin
     const pp = payProject(r, intranet);
     if (!pp.code) { skipped++; continue; }
     requests.push({ id: payIdOf(r), code: pp.code, amount: parseLooseAmount(r.금액),
-      date: payDue(r) ?? payReg(r) });
+      date: payDue(r) ?? payReg(r), reg: payReg(r) });
   }
   return { requests, skipped };
+}
+
+/** 요청서 등록일 ↔ 그 프로젝트 행사일(기간이면 끝나는 날, 인트라넷 eventDate). 날수 = 행사 끝난 날 → 등록일(행사 전 등록이면 음수).
+ *  등록일·행사일 둘 다 아는 요청만(경영 살핌 「행사가 끝난 뒤 등록한 지급 요청」, 사용자 2026-12-17 운영 효율 사). 「한참 뒤」 기준은 정하지 않음. */
+export interface RequestVsEvent { id: string; code: string; amount: number | null; reg: string; event: string; days: number }
+export function requestsVsEvent(requests: readonly StageRequest[], eventOf: ReadonlyMap<string, string>): RequestVsEvent[] {
+  const out: RequestVsEvent[] = [];
+  for (const q of requests) {
+    const ev = eventOf.get(q.code);
+    if (q.reg && ev) out.push({ id: q.id, code: q.code, amount: q.amount, reg: q.reg, event: ev, days: daysBetween(ev, q.reg) });
+  }
+  return out;
 }

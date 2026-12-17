@@ -61,7 +61,7 @@ import type { CheckResult, Evidence } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
 import { clientRows } from "./clients";
 import { backlog, renderBacklog } from "../calc/backlog";
-import { projectStages, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
+import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows } from "../calc/stages";
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
 import { teamYearEnd, type ReportOutlook } from "../calc/outlook";
@@ -271,7 +271,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 그 줄 첫날 앞 거래처별 미지급: 작년 줄이 있으면 작년 초(작년 초기이월 거래처별), 없으면 올해 초기이월. 모르면 null(예전처럼).
   const liabStart = reuse("liabStart", () => prev.lines ? (inp.prevOpening?.byTrade.size && tradeStartCovers(inp.prevOpening.rows, inp.prevOpening.byTrade, isLiabStartAcct) ? liabStartOf(tradeStartRows(inp.prevOpening.byTrade)) : null) : book.openingRows ? liabStartOf(book.openingRows) : null);
   const timing = reuse("timing", () => requestPayTiming(res.matched, paidLines, liabStart));
-  const costLag = reuse("costLag", () => costPayLag(paidLines, new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!])), asOf, liabStart));
+  const eventOf = new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!]));   // 프로젝트 코드 → 행사일(끝나는 날): 원가 지급 습관·요청 등록 시점이 함께 씀
+  const costLag = reuse("costLag", () => costPayLag(paidLines, eventOf, asOf, liabStart));
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).
   // 예산 = max(실행가, 사전견적 × 원가율). 원가율의 팀 목표 수익률은 손익·프로젝트 › 매출·이익 › 팀 목표의 "<팀 id>:rate"(팀 id = d<부서 코드>).
   const teamGoalRate = (code: string) => goalRateOf(targets, code);
@@ -1126,13 +1127,16 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
   // 회수 성적표는 한 번 셈: 본인 확인표(그린 표)와 경영 살핌(model.scorecard)이 같은 값.
   model.scorecard = scorecard(ar.trades, lines, yearStart, asOf);
+  // 지급 요청 한 줄씩(코드·등록일): 진행 단계 표와 경영 살핌 「행사 뒤 등록」이 같은 목록을 씀.
+  const stageReqs = stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests;
+  model.requestVsEvent = requestsVsEvent(stageReqs, eventOf);
   model.extra = {
     scorecard: scorecardHtml(model.scorecard),
     backlog: renderBacklog(backlog({ ...model, projects: shownProjects(model.projects) })),
     breakeven: renderBreakeven(be),
     // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).
     stages: stagesView(projectStages(stageProjectsFromResults({ projects: res.projects.filter((r) => leadOk(r.code)) }, projects, (code) => bRow.get(code)?.closed),
-      [...(prev.lines ?? []), ...lines], stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests, asOf)),
+      [...(prev.lines ?? []), ...lines], stageReqs, asOf)),
     // 제안 7: 장부 입력 지연 안내(전표일과 위하고 입력 시각만 셈, 장부 숫자는 그대로). 지난 보고에는 넣지 않는다.
     // 입력 지연의 기준 6개 달이 작년에 걸치면(1~8월) 작년 분개장도 함께 본다.
     ...(past ? {} : { entryLag: reuse("entryLag", () => renderEntryLag(entryLag(inp.prevJournalRows?.length ? [...inp.prevJournalRows, ...inp.journalRows] : inp.journalRows, asOf))) }),

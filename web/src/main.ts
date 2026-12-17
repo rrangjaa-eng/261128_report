@@ -489,7 +489,7 @@ const recalc = makeRecalc([
     const notes = readWatchNotes(await readNoted(backend, WATCH_NOTES, "경영 살핌에 직접 넣은 칸"));
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
-      ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams } : { breakeven: null, scorecard: null, projects: null, teams: null }), worklog: worklog.current(), ledger: getLedger() }) : null;
+      ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams, requests: om.requestVsEvent ?? null } : { breakeven: null, scorecard: null, projects: null, teams: null, requests: null }), worklog: worklog.current(), ledger: getLedger() }) : null;
     watch.show(w, { year, ...per });
     const n = w ? flagCount(w.rows) : 0;
     shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);

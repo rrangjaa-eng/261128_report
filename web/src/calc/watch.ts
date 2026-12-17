@@ -22,6 +22,8 @@ import { projectSizeBands, teamCostRates, type TeamCostRate } from "../report/de
 import type { Worklog } from "../worklog/model";
 import { kindMonths, leadText, type KindMonth } from "../worklog/measures";
 import { cardByUseMonth, inputLag, type Ledger } from "../worklog/ledger";
+import type { RequestVsEvent } from "./stages";
+import { payLabel } from "./payreq";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건" | "개";
@@ -81,6 +83,8 @@ export interface WatchInput {
   worklog: Worklog | null;
   /** 업무 보고용 장부 전표 목록(worklog/ledger.ts getLedger — 업무일지 단계가 만든 값 그대로). 없으면 null(운영 효율 바 비움). */
   ledger: Ledger | null;
+  /** 지급 요청 등록일 ↔ 행사일(stages.ts requestsVsEvent, 대표 보고 모델 requestVsEvent). 없으면 null. */
+  requests: RequestVsEvent[] | null;
 }
 export interface Watch {
   rows: WatchRow[];
@@ -169,6 +173,11 @@ export function buildWatch(i: WatchInput): Watch {
   const cards = new Map(i.ledger ? cardByUseMonth(i.ledger, `${i.year}-01-01`, "9999-12-31").map((c) => [c.ym, c]) : []);
   const edits = (m: number) => (i.worklog?.ledgerEdits ?? []).filter((e) => seoulIso(e.at).startsWith(ym(i.year, m)));
   const lastLag = [...months].reverse().find((m) => lagOf(i.year, m, "전자세금계산서") !== null) ?? null;
+  // 운영 효율 사: 지급 요청을 행사가 끝난 뒤 등록한 몫 — 등록한 달(고른 기간)별. 요청↔행사일은 stages.ts requestsVsEvent 한 곳(프로젝트 코드로만 이음).
+  const reqIn = (i.requests ?? []).filter((q) => q.reg.slice(0, 4) === i.year && +q.reg.slice(4, 6) >= i.from && +q.reg.slice(4, 6) <= i.to);
+  const lateIn = reqIn.filter((q) => q.days > 0);
+  const reqMonths = months.map((m) => { const all = reqIn.filter((q) => +q.reg.slice(4, 6) === m), late = all.filter((q) => q.days > 0);
+    return { m, all, late }; }).filter((x) => x.all.length);
   const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
@@ -183,6 +192,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "vendor-compare", group: "운영 효율", label: "같은 계정을 여러 거래처에 맡김(계정 수)", now: vendors.length, prev: null, unit: "개", flag: null },
     { key: "work-kind", group: "운영 효율", label: "업무일지 중 요청·이슈 대응 몫", now: issueShare(km), prev: issueShare(kmPrev), unit: "%", flag: null },
     { key: "ledger-speed", group: "운영 효율", label: "장부 정리 속도(계산서 입력까지 걸린 날, 끝난 마지막 달)", now: lastLag === null ? null : lagOf(i.year, lastLag, "전자세금계산서"), prev: lastLag === null ? null : lagOf(py, lastLag, "전자세금계산서"), unit: "일", flag: null },
+    { key: "pay-late", group: "운영 효율", label: "행사가 끝난 뒤 등록한 지급 요청 몫", now: reqIn.length ? lateIn.length / reqIn.length : null, prev: null, unit: "%", flag: null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -271,6 +281,20 @@ export function buildWatch(i: WatchInput): Watch {
         + `목록 숫자는 계산서 입력 소요일이 있는 마지막 달, 작년은 작년 같은 달.`
         : "업무 보고용 장부 전표 목록이 없어 비움.",
     }),
+    "pay-late": (pick) => {
+      const x = reqMonths.find((r) => String(r.m) === pick);
+      return {
+        cols: [col("등록한 달", null), col("행사일 아는 요청", "건"), col("행사 뒤 등록", "건"), col("몫", "%"), col("행사 뒤 가장 늦은 날수", "일")],
+        rows: reqMonths.map((r) => ({ key: String(r.m), cells: [`${r.m}월`, r.all.length, r.late.length, r.late.length / r.all.length, r.late.length ? Math.max(...r.late.map((q) => q.days)) : null], flag: null })),
+        pickWhy: { hint: "달을 누르면 그 달 행사 뒤에 등록한 요청을 봅니다.", title: "행사 뒤 등록한 요청" },
+        ...(x ? { why: [{ by: "요청", cols: [col("요청", null), col("프로젝트", null), col("행사 끝난 날", null), col("등록일", null), col("행사 뒤 날수", "일"), col("금액", "원")],
+          rows: [...x.late].sort((a, b) => b.days - a.days).map((q) => ({ key: q.id, cells: [payLabel(undefined, q.id), q.code, toIso(q.event), toIso(q.reg), q.days, q.amount], flag: null })) }] } : {}),
+        how: i.requests ? `${i.year}년 ${span}에 등록한 인트라넷 지급 요청서 중 그 프로젝트 행사일(기간이면 끝나는 날)을 아는 것(프로젝트 코드로만 이음, 대표 반려 요청도 등록한 것이라 셈). `
+          + `행사 뒤 등록 = 등록일이 행사 끝난 날 다음 날 이후. 몫 = 행사 뒤 등록 ÷ 행사일 아는 요청. 「한참 뒤」 기준 날수는 정하지 않아 주의 표시는 없음 — 가장 늦은 날수와 요청 목록으로 봄. `
+          + `요청 목록이 작년 그 달들을 다 덮는지 알 수 없어 작년 칸은 비움.`
+          : "인트라넷 지급 요청·프로젝트 목록이 없어 비움.",
+      };
+    },
     "work-kind": () => ({
       cols: [col("달", null), col("정기 업무", "건"), col("요청·이슈 대응", "건"), col("개선", "건"), col("계", "건"), col("요청·이슈 몫", "%"), col("재작업", "건"), col("할 일 처리 소요일(중앙값)", null)],
       rows: (km ?? []).map((m) => ({ key: m.month, cells: [`${+m.month.slice(5)}월`, m.kinds.정기, m.kinds.이슈, m.kinds.개선, m.total, m.total ? m.kinds.이슈 / m.total : null, m.redo, m.lead ? `${leadText(m.lead.median)}(${cnt(m.lead.n)}건)` : null], flag: null })),
