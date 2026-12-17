@@ -11,7 +11,7 @@ import { normalizeOpening } from "../calc/ledger";
 import { openingByTrade } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
 import { parsePlan, taxPayments, vatNet, vatDue, type TaxItem } from "../calc/cashflow";
-import { groupOf, inGroup } from "../calc/accounts";
+import { inAny, inGroup, isCode } from "../calc/accounts";
 import { parseAmount } from "../calc/money";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf } from "../calc/util";
@@ -126,7 +126,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
       if (l.date <= qEnd || l.date > endOfMonth(addMonths(m, 4)) || !inGroup(l.account, "vatPayable") || l.debit <= 0) continue;
       const v = byVoucher.get(voucherKey(l))!;
       if (v.some((x) => inGroup(x.account, "vatReceivable") && x.credit > 0)) continue;
-      if (!v.some((x) => x.credit > 0 && (inGroup(x.account, "cash") || groupOf(x.account) === "262"))) continue;
+      if (!v.some((x) => x.credit > 0 && inAny(x.account, ["cash", "accruedExpense"]))) continue;
       paid += l.debit; paidDate = l.date;
     }
     const state: VatState = calc <= 0 ? "환급" : paid > 0 ? (Math.abs(paid - calc) <= 10 ? "맞음" : "차이") : dueDay > asOf ? "납부 전" : "납부 전표 없음";
@@ -140,13 +140,13 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
     const code = String(r.cd_acctit ?? ""), t = tradeKey(r.cd_trade), amt = parseAmount(r.mn_amt);
     if (!t || amt === null) continue;
     const o = open.get(t) ?? open.set(t, { w: 0, a: 0 }).get(t)!;
-    if (inGroup(code, "withholding")) o.w += amt; else if (groupOf(code) === "262") o.a += amt;
+    if (inGroup(code, "withholding")) o.w += amt; else if (isCode(code, "accruedExpense")) o.a += amt;
   }
   const cashOut = (l: JournalLine) => byVoucher.get(voucherKey(l))?.some((x) => inGroup(x.account, "cash") && x.credit > 0) ?? false;
   const codes = [...new Set(cur.filter((l) => inGroup(l.account, "withholding")).map((l) => tradeKey(l.tradeCode)).filter(Boolean))].sort();
   const payees: PayeeRow[] = codes.map((code) => {
     const w = cur.filter((l) => inGroup(l.account, "withholding") && tradeKey(l.tradeCode) === code);
-    const a = cur.filter((l) => groupOf(l.account) === "262" && tradeKey(l.tradeCode) === code);
+    const a = cur.filter((l) => isCode(l.account, "accruedExpense") && tradeKey(l.tradeCode) === code);
     const item = tax.items.find((i) => i.payee?.code === code);
     const via = !!item?.viaAccrual, half = item?.cycle === "semiannual";
     const pays = [...w, ...(via ? a : [])].filter((l) => l.debit > 0 && cashOut(l)).sort((x, y) => x.date.localeCompare(y.date));

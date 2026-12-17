@@ -4,15 +4,9 @@
 //   · 전기이월: 앞 해 계산서의 차기이월. 앞 해가 없으면 초기이월의 이익잉여금 − 그해에 적힌 처분, 회사 첫해면 0, 그것도 없으면 모름(지어내지 않음).
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
-import { groupOf, isCode } from "../calc/accounts";
+import { isCode } from "../calc/accounts";
 import { rule } from "./rules";
 
-/** 더존 기본 계정표 앞 세 자리. 임의적립금 = 이익준비금(351) 밖의 적립금 352~359. */
-export const VOLUNTARY = ["352", "353", "354", "355", "356", "357", "358", "359"] as const;
-export const DIVIDEND_PAYABLE = ["265"] as const;
-export const INTERIM = ["372"] as const;
-const P_AND_L = "400";
-const inSet = (code: string, set: readonly string[]) => set.includes(groupOf(code) ?? "");
 const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
 
 export type SurplusState = "확정" | "예상" | "모름";
@@ -35,7 +29,7 @@ const blank = (): Raw => ({ closing: 0, closed: false, reserve: 0, dividend: 0, 
 
 /** 분개장 줄 → 해마다 결산 이익과 처분 금액. */
 export function collectSurplus(lines: JournalLine[]): Map<number, Raw> {
-  const closingVouchers = new Set(lines.filter((l) => l.account.startsWith(P_AND_L)).map(key));
+  const closingVouchers = new Set(lines.filter((l) => isCode(l.account, "plSummary")).map(key));
   const out = new Map<number, Raw>();
   for (const l of lines) {
     const y = Number(l.date.slice(0, 4));
@@ -48,9 +42,9 @@ export function collectSurplus(lines: JournalLine[]): Map<number, Raw> {
       continue;
     }
     if (isCode(l.account, "legalReserve")) { r.reserve += a; v("이익준비금", a); }
-    else if (inSet(l.account, VOLUNTARY)) { if (a >= 0) { r.voluntary += a; v("임의적립금", a); } else { r.transfer += -a; v("임의적립금 이입", -a); } }
-    else if (inSet(l.account, DIVIDEND_PAYABLE) && a > 0) { r.dividend += a; v("배당금", a); }
-    else if (inSet(l.account, INTERIM)) { r.interim += -a; v("중간배당", -a); }
+    else if (isCode(l.account, "voluntaryReserve")) { if (a >= 0) { r.voluntary += a; v("임의적립금", a); } else { r.transfer += -a; v("임의적립금 이입", -a); } }
+    else if (isCode(l.account, "dividendPayable") && a > 0) { r.dividend += a; v("배당금", a); }
+    else if (isCode(l.account, "interimDividend")) { r.interim += -a; v("중간배당", -a); }
   }
   return out;
 }

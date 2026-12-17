@@ -2,14 +2,11 @@
 //   · 잔액은 장부(단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293)의 거래처 코드별 잔액 = 거래처별 초기이월 + 분개장.
 //   · 만기일은 사이트에서 직접 넣은 날(loanDue)이 먼저, 없으면 위하고 차입금현황(cd_trade 로 잇는다). 상환 방식은 차입금현황. 장부에 그 거래처 잔액이 없으면 차입금현황 잔액을 쓴다.
 //   · 1년 안에 갚을 장기차입금(291·293)은 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨진다 → 유동비율 계산에 넣는다.
-import { LOAN_GROUPS } from "../calc/loans";
+import { LOANS, LONG_LOANS, inAny } from "../calc/accounts";
 import { normDate, type JournalLine, type RawRow } from "../calc/journal";
 import { tradeKey } from "../calc/keys";
 import { parseAmount } from "../calc/money";
-import { codeIn } from "./classify";
 
-export const LOAN_DETAIL = LOAN_GROUPS;
-export const LONG_LOAN = ["291", "293"] as const;
 export type LoanStatus = "만기 지남" | "1년 안" | "분할 일부" | "1년 넘음" | "만기 모름";
 export interface LoanAt {
   name: string; trade: string;
@@ -30,20 +27,20 @@ export function loansAt(loanRows: RawRow[], lines: JournalLine[], openingTrades:
   const book = new Map<string, Book>();
   const get = (k: string) => book.get(k) ?? book.set(k, { bal: 0, long: 0, name: "", repaid: new Map() }).get(k)!;
   for (const [account, rows] of openingTrades ?? []) {
-    if (!codeIn(account, LOAN_DETAIL)) continue;
+    if (!inAny(account, LOANS)) continue;
     for (const r of rows) {
       const k = tradeKey(r.cd_trade), amt = parseAmount(r.mn_tr);
       if (!k || amt === null) continue;
       const b = get(k);
-      b.bal += amt; if (codeIn(account, LONG_LOAN)) b.long += amt;
+      b.bal += amt; if (inAny(account, LONG_LOANS)) b.long += amt;
     }
   }
   for (const l of lines) {
-    if (l.date > asOf || !codeIn(l.account, LOAN_DETAIL)) continue;
+    if (l.date > asOf || !inAny(l.account, LOANS)) continue;
     const k = tradeKey(l.tradeCode);
     if (!k) continue;
     const b = get(k), x = l.credit - l.debit;
-    b.bal += x; if (codeIn(l.account, LONG_LOAN)) b.long += x;
+    b.bal += x; if (inAny(l.account, LONG_LOANS)) b.long += x;
     if (!b.name) b.name = l.tradeName;
     if (l.debit > 0) b.repaid.set(l.date.slice(0, 6), (b.repaid.get(l.date.slice(0, 6)) ?? 0) + l.debit);
   }

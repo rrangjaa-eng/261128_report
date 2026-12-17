@@ -11,7 +11,7 @@ import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 import { normDate, type JournalLine } from "./journal";
 import { inGroup } from "./accounts";
-import { ORIGIN_ACCOUNTS, planOriginKey, tradeKey, voucherKey } from "./keys";
+import { isOriginAccount, planOriginKey, tradeKey, voucherKey } from "./keys";
 import { planMonthOf } from "./parts";
 import { withPlanDirection } from "./plandir";
 import { daysBetween, seoulYmd } from "./util";
@@ -108,7 +108,7 @@ function indexOf(lines: JournalLine[]) {
 export function classifyGone(p: { tradeCode: string; dir: "in" | "out"; amount: number; origin: string }, lines: JournalLine[], used: Set<string>): { kind: GoneKind; note: string } {
   const t = p.tradeCode;
   const { byV, byT, first } = indexOf(lines);
-  const originAcc = (l: JournalLine) => (ORIGIN_ACCOUNTS[p.dir] as readonly string[]).includes(l.account.slice(0, 3));
+  const originAcc = (l: JournalLine) => isOriginAccount(l, p.dir);
   // 반제: 원전표일 뒤(같은 날 포함), 같은 거래처코드, 같은 금액.
   const mine = byT.get(t) ?? [];
   const cands = mine.filter((l) => l.date >= p.origin && !used.has(voucherKey(l)) && (

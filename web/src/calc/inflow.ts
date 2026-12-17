@@ -10,6 +10,7 @@
 //      이번 주에 들어온다고 보지 않고 '밀린 미수'(stale)로 따로 둔다(예상 입금에 넣지 않음). 날짜 모르는 작년 잔액은 날짜 없음 목록.
 // - 예정일이 지났는데 아직 남은 자금계획 지급도 같은 방식으로 이번 주 금요일 '예상 출금'(latePlanOutflows).
 // - 거래처 이름은 쓰지 않는다. 정기예금 만기 해제는 예적금 자료를 모으지 않아 넣지 않는다.
+import { inAny, type CodeSet } from "./accounts";
 import type { CashEvent, PlanItem } from "./cashflow";
 import { payables, receivables, type Receivables } from "./receivables";
 import { addDays, daysBetween } from "./util";
@@ -43,12 +44,12 @@ export function settledPlanIds(plan: PlanItem[], lines: JournalLine[], openingRo
     out: new Map(payables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
     in: new Map(receivables(lines, openingRows, asOf).trades.map((t) => [tradeKey(t.tradeCode), t.balance])),
   };
-  const ok = { out: ["251", "253"], in: ["108"] };
+  const ok: Record<"in" | "out", readonly CodeSet[]> = { out: ["payable", "accrued"], in: ["receivable"] };
   const links = linkPlanToJournal(plan, lines, prevLines);
   const groups = new Map<string, PlanItem[]>();
   plan.forEach((p, i) => {
     const k = links[i]!, t = tradeKey(p.tradeCode);
-    if (k.status !== "하나" || !k.account || !ok[p.direction].includes(k.account) || !t) return;
+    if (k.status !== "하나" || !k.account || !inAny(k.account, ok[p.direction]) || !t) return;
     const g = `${p.direction}|${t}`;
     (groups.get(g) ?? groups.set(g, []).get(g)!).push(p);
   });

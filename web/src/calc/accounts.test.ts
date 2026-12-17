@@ -57,7 +57,7 @@ describe("계정 방향(더존 계정 체계: 앞 세 자리)", () => {
   });
 });
 
-import { ACCOUNT_ASSUMPTIONS, inGroup, isRevenue, isExpense, isCost, plSection } from "./accounts";
+import { ACCOUNT_CODES, inGroup, isRevenue, isExpense, isCost, plSection } from "./accounts";
 
 describe("계산용 묶음(가정 5)", () => {
   it("앞 3자리로 묶음을 정하고 세목도 들어간다", () => {
@@ -73,7 +73,7 @@ describe("계산용 묶음(가정 5)", () => {
     expect(inGroup("1010", "cash")).toBe(false);
   });
   it("가정 목록은 모두 이름이 있다", () => {
-    for (const g of Object.values(ACCOUNT_ASSUMPTIONS)) expect(g.label).not.toBe("");
+    for (const g of Object.values(ACCOUNT_CODES)) expect(g.label).not.toBe("");
   });
   it("매출·비용·원가", () => {
     expect(isRevenue("40100")).toBe(true);
@@ -129,5 +129,30 @@ describe("계정 판단은 코드로만(이름은 안 봄)", () => {
       { code: "81100", name: "외주비(도)" },            // (도)인데 판관비 코드
     ]);
     expect(r.map((x) => x.code)).toEqual(["11900", "81100", "84500", "93300"]);
+  });
+});
+
+describe("계정 묶음 한 표(땜빵 조사 묶음 3)", () => {
+  it("유동·비유동: 자산 175 유동·176 비유동(962 임차보증금도 비유동), 부채 290 유동·291 비유동", async () => {
+    const { isNonCurrentAsset, isNonCurrentLiab } = await import("./accounts");
+    expect(["17500", "17600", "96200", "10300"].map(isNonCurrentAsset)).toEqual([false, true, true, false]);
+    expect(["29000", "29100", "29300"].map(isNonCurrentLiab)).toEqual([false, true, true]);
+  });
+  it("유형·무형·기타비유동은 201~250, 962 는 넣지 않음", async () => {
+    const { isFixedAsset } = await import("./accounts");
+    expect(["20100", "23200", "25000", "96200", "17600"].map(isFixedAsset)).toEqual([true, true, true, false, false]);
+  });
+  it("묶음은 5자리 코드와 앞 세 자리 모두로 물을 수 있고, 여러 묶음은 inAny·codesOf", async () => {
+    const { isCode, inAny, codesOf, LOANS, TRADE_RECEIVABLE } = await import("./accounts");
+    expect(isCode("26200", "accruedExpense") && isCode("262", "accruedExpense")).toBe(true);
+    expect(isCode("23200", "leaseDeposit") && isCode("96200", "leaseDeposit")).toBe(true);
+    expect(["26000", "26400", "29100", "29300", "25700"].map((c) => inAny(c, LOANS))).toEqual([true, true, true, true, false]);
+    expect(codesOf(TRADE_RECEIVABLE)).toEqual(["108", "110", "120"]);
+  });
+  it("한 계정은 한 묶음 이름에만(같은 앞 세 자리를 두 묶음이 나눠 갖지 않음)", async () => {
+    const { ACCOUNT_CODES } = await import("./accounts");
+    const seen = new Map<string, string>(), dup: string[] = [];
+    for (const [k, v] of Object.entries(ACCOUNT_CODES)) for (const p of v.prefixes) { if (seen.has(p)) dup.push(`${p}: ${seen.get(p)}·${k}`); seen.set(p, k); }
+    expect(dup).toEqual([]);
   });
 });

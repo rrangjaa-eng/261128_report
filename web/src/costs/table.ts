@@ -3,7 +3,7 @@
 // 숫자는 장부(분개장) 값 그대로: 계정마다 차변 − 대변. 다른 자료로 보정하지 않는다.
 // 계정 판단은 계정코드로만(accounts.ts). 세목(64301 등)은 앞 세 자리 묶음(64300) 아래 「세부」 줄이 된다.
 // 부서는 분개장 부서 코드(nm_dept 맨 앞 대괄호)로만 거른다.
-import { groupOf, kindOf, ACCOUNT_CODES } from "../calc/accounts";
+import { groupOf, inAny, isCost as isCostCode, kindOf, SALARY } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { readPair } from "../calc/money";
 import type { RawRow } from "../calc/journal";
@@ -26,9 +26,9 @@ export interface CostTable {
 /** 비용 계정인가: 계정코드 종류가 비용(451~900, 931~999, 962 임차보증금 빼고). */
 export const isCost = (code: string) => kindOf(code) === "비용";
 /** 원가(5·6·7xx) = 행사비용, 나머지(8xx 판관비, 9xx 영업외) = 경비. */
-export const groupKeyOf = (code: string): GroupKey => (/^[567]/.test(code) ? "cost" : "exp");
+export const groupKeyOf = (code: string): GroupKey => (isCostCode(code) ? "cost" : "exp");
 /** 급여 계정(801~806): 공유용 엑셀에서 달별 칸을 숨긴다(첨부 양식 「개별내역 공개 불가」). */
-export const isSalary = (code: string) => (ACCOUNT_CODES.salary.prefixes as readonly string[]).includes(groupOf(code) ?? "");
+export const isSalary = (code: string) => inAny(code, SALARY);
 
 /** 보이는 이름: 끝의 (도)·(판) 표시는 묶음이 이미 말해 주므로 뺀다. */
 export const shortName = (n: string) => n.replace(/\((도|판)\)\s*$/, "").trim();

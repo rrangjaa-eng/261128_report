@@ -1,5 +1,6 @@
 // 법인세·법인지방소득세·중간예납 납부 일정(자금 예상 출금에 넣음). 예전 프로그램 corptax.carry_rows 와 같은 세 줄.
 // 12월 결산 중소기업: 법인세 다음 해 3/31, 지방소득세 4/30, 중간예납 8/31(작년 총부담 − 원천징수의 6/12, 50만 원 미만이면 없음, 법인세법 63조).
+import { isCode } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { CashEvent } from "../calc/cashflow";
 import type { TaxEstimate } from "./corptax";
@@ -15,7 +16,7 @@ const MIN_INTERIM = 500_000;
  * 나눠 낸 둘째 몫은 작을 수 있으므로, 8~9월 중간예납과 같은 납부처(거래처 코드)로 10월에 낸 줄은 금액과 상관없이 넣는다.
  */
 export const interimLines = (year: number, lines: JournalLine[]) => {
-  const tax = lines.filter((l) => l.account.startsWith("136") && l.debit > 0 && l.date >= `${year}0801` && l.date <= `${year}1031`);
+  const tax = lines.filter((l) => isCode(l.account, "prepaidTax") && l.debit > 0 && l.date >= `${year}0801` && l.date <= `${year}1031`);
   const office = new Set(tax.filter((l) => l.date <= `${year}0930` && l.debit >= MIN_INTERIM).map((l) => l.tradeCode).filter(Boolean));
   return tax.filter((l) => l.debit >= MIN_INTERIM || (l.date >= `${year}1001` && !!l.tradeCode && office.has(l.tradeCode)));
 };
@@ -37,7 +38,7 @@ export interface PaidTax {
 export function corpTaxPaid(year: number, lines: JournalLine[], prior: PriorReturn | null): PaidTax[] {
   const interim = interimLines(year, lines);
   const office = new Set(interim.map((l) => l.tradeCode).filter(Boolean));
-  const finals = lines.filter((l) => l.account.startsWith("261") && l.date >= `${year}0101` && l.date <= `${year}0531` && l.debit > 0);
+  const finals = lines.filter((l) => isCode(l.account, "taxPayable") && l.date >= `${year}0101` && l.date <= `${year}0531` && l.debit > 0);
   const expCorp = prior?.total !== undefined ? prior.total + (prior.nong ?? 0) - (prior.paid ?? 0) : null;
   const out: PaidTax[] = finals.map((l) => {
     const kind = !office.size ? "미지급세금" as const : office.has(l.tradeCode) ? "법인세" as const : "법인지방소득세" as const;

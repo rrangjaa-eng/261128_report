@@ -5,8 +5,7 @@
 //   · 미지급금·미지급비용 거래처가 급여인지 보수인지는 그 거래처 전표의 상대 줄로 가린다(급여 계정이 차변이면 급여, 예수금을 뗀 전표면 보수).
 //   · 정기예금·적금은 만기와 상관없이 투자활동(옛: 만기 3개월 이내는 현금으로 봄). 사이트의 잔액이 정기예금을 뺀 통장 잔액이라 그대로 맞춘다(사용자 결정 2026-11-30).
 // 이익 → 현금 맞추기(간접법): 장부 이익 + 받을 돈·줄 돈·미리 준 돈·맡아 둔 세금의 변화 = 본업 합계. 남는 차이는 「기타 자산·부채 증감」.
-import { LOAN_GROUPS } from "../calc/loans";
-import { groupOf, inGroup, isCode, isCost, kindOf, openingToBalance } from "../calc/accounts";
+import { groupOf, inAny, inGroup, isCode, isCost, isFixedAsset, isNonCurrentAsset, kindOf, LOANS, openingToBalance, plSection, SALARY, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { cardCompanyOf, tradeKey } from "../calc/keys";
@@ -47,25 +46,25 @@ export const REC = [
 ] as const;
 export type RecKey = (typeof REC)[number][0] | "other";
 
-const AR = ["108", "110", "120", "259"];        // 외상매출금·받을어음·미수금·선수금
-const AP = ["251", "252", "253", "262"];        // 외상매입금·지급어음·미지급금·미지급비용
-const TAX = ["135", "136", "254", "255", "261"]; // 부가세대급금·선납세금·예수금·부가세예수금·미지급세금
-const LOAN = LOAN_GROUPS;      // 단기차입금·유동성장기부채·사채·장기차입금
-const LENT = ["107", "114", "134"];             // 단기매매증권·단기대여금·가지급금
-const INTEREST_IN = "901", SUBSIDY = "922";     // 이자수익·정부지원금수익(이 회사 장부, accounts.ts 영업외수익 경계 주석)
+const AR: readonly CodeSet[] = [...TRADE_RECEIVABLE, "advanceReceived"];
+const AP: readonly CodeSet[] = ["payable", "notesPayable", "accrued", "accruedExpense"];
+const TAX_PAY: readonly CodeSet[] = ["vatReceivable", "prepaidTax", "vatPayable", "taxPayable"];
+const TAX: readonly CodeSet[] = [...TAX_PAY, "withholding"];
+const LENT: readonly CodeSet[] = ["shortSecurities", "shortLoanLent", "officerLoan"];
+const OWED: readonly CodeSet[] = ["accrued", "accruedExpense"];   // 미지급금·미지급비용(카드·급여·보수·업체로 나눔)
 
 type Kind = "pl" | "cash" | "inv" | "fin" | "ar" | "ap" | "pre" | "tax" | "other";
 function kindOfLine(code: string): Kind {
-  const g = groupOf(code); if (g === null) return "other";
-  const n = Number(g), k = kindOf(code);
+  if (groupOf(code) === null) return "other";
+  const k = kindOf(code);
   if (inGroup(code, "cash")) return "cash";
-  if (inGroup(code, "deposit") || g === "962" || LENT.includes(g) || (k === "자산" && n >= 171)) return "inv";
-  if (k === "자본" || g === "257" || LOAN.includes(g)) return "fin";
+  if (inAny(code, ["deposit", "leaseDeposit", ...LENT]) || isNonCurrentAsset(code)) return "inv";
+  if (k === "자본" || inAny(code, ["suspense", ...LOANS])) return "fin";
   if (k === "매출" || k === "비용" || k === "영업외수익") return "pl";
-  if (AR.includes(g)) return "ar";
-  if (g === "131") return "pre";
-  if (TAX.includes(g)) return "tax";
-  if (AP.includes(g)) return "ap";
+  if (inAny(code, AR)) return "ar";
+  if (isCode(code, "prepayment")) return "pre";
+  if (inAny(code, TAX)) return "tax";
+  if (inAny(code, AP)) return "ap";
   return "other";
 }
 
@@ -74,13 +73,12 @@ interface Roles { payees: Set<string>; salary: Set<string>; fee: Set<string> }
 function rolesOf(vouchers: JournalLine[][]): Roles {
   const payees = new Set<string>(), sal = new Map<string, [number, number]>(), fee = new Set<string>();
   for (const ls of vouchers) {
-    const salaryDebit = ls.reduce((n, l) => n + (isCode(l.account, "salary") ? l.debit : 0), 0);
+    const salaryDebit = ls.reduce((n, l) => n + (inAny(l.account, SALARY) ? l.debit : 0), 0);
     const withheld = ls.some((l) => inGroup(l.account, "withholding") && l.credit > 0);
     for (const l of ls) {
       const t = tradeKey(l.tradeCode); if (!t) continue;
       if (inGroup(l.account, "withholding")) payees.add(t);
-      const g = groupOf(l.account);
-      if ((g === "253" || g === "262") && l.credit > 0) {
+      if (inAny(l.account, OWED) && l.credit > 0) {
         const s = sal.get(t) ?? sal.set(t, [0, 0]).get(t)!;
         s[0] += l.credit; if (salaryDebit > 0) s[1] += l.credit; else if (withheld) fee.add(t);
       }
@@ -94,28 +92,28 @@ function rolesOf(vouchers: JournalLine[][]): Roles {
 
 /** 통장 전표의 상대 줄 하나 → 현금 항목. x = 그 줄의 대변 − 차변(통장에 들어온 돈이면 +). */
 export function itemOf(l: JournalLine, x: number, r: Roles): CashKey {
-  const g = groupOf(l.account) ?? "", n = Number(g), k = kindOf(l.account), t = tradeKey(l.tradeCode);
-  if (inGroup(l.account, "deposit")) return x < 0 ? "정기넣음" : "정기찾음";
-  if (g === "962") return "보증금";
-  if (k === "자산" && n >= 201) return "자산";
-  if (LENT.includes(g) || (k === "자산" && n >= 171)) return "투자기타";
+  const a = l.account, k = kindOf(a), t = tradeKey(l.tradeCode);
+  if (inGroup(a, "deposit")) return x < 0 ? "정기넣음" : "정기찾음";
+  if (isCode(a, "leaseDeposit")) return "보증금";
+  if (isFixedAsset(a)) return "자산";
+  if (inAny(a, LENT) || isNonCurrentAsset(a)) return "투자기타";
   if (k === "자본") return "자본";
-  if (g === "257") return "대표";
-  if (LOAN.includes(g)) return x > 0 ? "대출받음" : "대출갚음";
-  if (AR.includes(g) || k === "매출") return "고객";
-  if (g === SUBSIDY) return "지원금";
-  if (isCode(l.account, "interestExpense")) return "이자낸";
-  if (g === INTEREST_IN) return "이자받";
-  if (["135", "136", "255", "261"].includes(g) || n >= 998) return "세금";
-  if (g === "254" || (t && r.payees.has(t))) return "원천";
-  if (g === "253" || g === "262") {
+  if (isCode(a, "suspense")) return "대표";
+  if (inAny(a, LOANS)) return x > 0 ? "대출받음" : "대출갚음";
+  if (inAny(a, AR) || k === "매출") return "고객";
+  if (isCode(a, "subsidy")) return "지원금";
+  if (isCode(a, "interestExpense")) return "이자낸";
+  if (isCode(a, "interestIncome")) return "이자받";
+  if (inAny(a, TAX_PAY) || plSection(a) === "법인세") return "세금";
+  if (isCode(a, "withholding") || (t && r.payees.has(t))) return "원천";
+  if (inAny(a, OWED)) {
     if (cardCompanyOf(l.tradeName)) return "카드";
     if (t && r.salary.has(t)) return "급여";
     if (t && r.fee.has(t)) return "보수";
     return "업체";
   }
-  if (g === "131" || g === "251" || g === "252") return "업체";
-  if (isCode(l.account, "salary")) return "급여";
+  if (inAny(a, ["prepayment", "payable", "notesPayable"])) return "업체";
+  if (inAny(l.account, SALARY)) return "급여";
   if (isCost(l.account)) return "업체";
   return "기타";
 }

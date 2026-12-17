@@ -5,7 +5,7 @@ import type { JournalLine, RawRow } from "../calc/journal";
 import type { CashEvent, PlanItem } from "../calc/cashflow";
 import type { FixOption } from "./fromCalcTypes";
 import type { TradeHint } from "../calc/tradehints";
-import { groupOf, isExpense, plSection } from "../calc/accounts";
+import { groupOf, plSection } from "../calc/accounts";
 import { parseAmount } from "../calc/money";
 import { tradeKey } from "../calc/keys";
 import { lineId, monthOf } from "../calc/util";
@@ -95,8 +95,8 @@ export function costAccountsOf(lines: JournalLine[], yearStart: string, ytdEnd: 
   const costMap = new Map<string, { name: string; month: number; ytd: number; subs: Map<string, { name: string; month: number; ytd: number }> }>();
   for (const l of lines) {
     // 이익 표 비용 = 원가(451~799) + 판관비(801~900). 영업외비용(이자비용 등 931~)은 이익 표에 없으므로 여기서도 뺀다(합이 맞게).
-    const g3 = Number(groupOf(l.account));
-    if (l.date < yearStart || l.date > ytdEnd || !isExpense(l.account) || !(g3 >= 451 && g3 <= 900)) continue;
+    const sec = plSection(l.account);
+    if (l.date < yearStart || l.date > ytdEnd || (sec !== "원가" && sec !== "판관비")) continue;
     const parent = `${groupOf(l.account) ?? l.account}00`;
     const p = costMap.get(parent) ?? { name: "", month: 0, ytd: 0, subs: new Map() };
     const amt = l.debit - l.credit, inMonth = monthOf(l.date) === thisMonth ? amt : 0;

@@ -5,7 +5,7 @@ import type { Captures } from "../localstore";
 import { normalizeJournal, normDate, type RawRow, type JournalLine } from "../calc/journal";
 import { interimLines } from "./schedule";
 import { readPair } from "../calc/money";
-import { groupOf, kindOf, naturalAmount } from "../calc/accounts";
+import { groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
 
 /** 작년 결산을 더하는 마지막 달(작년 법인세 3/31, 지방소득세 4/30, 성실신고 등 늦은 납부 5/31까지). */
 export const PRIOR_UNTIL_MONTH = 5;
@@ -52,7 +52,7 @@ export function priorTaxPaid(year: number, cur: readonly JournalLine[], prev: re
   const office = new Set(interimLines(year - 1, [...prev]).map((l) => l.tradeCode).filter(Boolean));
   const out = { corp: 0, local: 0 };
   for (const l of cur) {
-    if (!l.account.startsWith("261") || l.debit <= 0 || l.date < `${year}0101` || l.date > `${year}0531` || l.date > today) continue;
+    if (!isCode(l.account, "taxPayable") || l.debit <= 0 || l.date < `${year}0101` || l.date > `${year}0531` || l.date > today) continue;
     const corp = office.size ? office.has(l.tradeCode) : l.date <= `${year}0331`;
     out[corp ? "corp" : "local"] += l.debit;
   }

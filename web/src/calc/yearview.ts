@@ -11,7 +11,9 @@ import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import { normalizeJournal, normDate, type RawRow } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
-import { kindOf, naturalAmount, openingToBalance } from "./accounts";
+import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount, openingToBalance } from "./accounts";
+/** 이월이익잉여금 묶음(375). */
+const RET = ACCOUNT_CODES.retained.prefixes[0];
 import { openingTradesOf, tradeStartOf } from "./openingtrade";
 import { parseAmount } from "./money";
 import { tradeKey } from "./keys";
@@ -182,7 +184,7 @@ export function carryForward(prevOpeningRows: RawRow[], prevJournalRows: RawRow[
   }
   // 손익 합(차변−대변)이 남았으면 이월이익잉여금(375)에 넘긴다: 이익이면 대변(−).
   if (Math.abs(pl) >= 0.5) {
-    const re = bs.find(([code]) => code.startsWith("375")) ?? (bs.push(["37500", 0]), bs.at(-1)!);
+    const re = bs.find(([code]) => groupOf(code) === RET) ?? (bs.push([`${RET}00`, 0]), bs.at(-1)!);
     re[1] += pl;
     if (!names.has(re[0])) names.set(re[0], "이월이익잉여금");
   }

@@ -1,7 +1,7 @@
 // 프로젝트: 계획(인트라넷 견적금액·실행가·수익률) 대 실제(분개장 nm_project 코드의 매출·원가).
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
 import { parseLooseAmount, parsePercent, isBlank } from "./money";
-import { isRevenue, isCost, inGroup, groupOf } from "./accounts";
+import { inAny, isCost, isRevenue, PAYABLES } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
@@ -208,7 +208,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const regOf = (pay: RawRow) => normDate(str(pay.등록일).slice(0, 10));
   const used = new Set<JournalLine>(), reserved = new Set<JournalLine>();
   // 프로젝트별 미지급금·미지급비용 줄(올해 + 작년). 대표 승인 끝난 요청을 장부에서 찾을 때 원가 줄 다음으로 본다.
-  const isLiab = (l: JournalLine) => inGroup(l.account, "payable") || inGroup(l.account, "accrued") || groupOf(l.account) === "262";
+  const isLiab = (l: JournalLine) => inAny(l.account, PAYABLES);
   const liabLines = new Map<string, JournalLine[]>();
   for (const l of [...(prevLines ?? []), ...lines]) {
     if (l.date > asOf || !l.projectCode || !isLiab(l)) continue;

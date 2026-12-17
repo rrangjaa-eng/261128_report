@@ -2,13 +2,11 @@
 // 예전 프로그램(teamprofit.py, 사용자 2026-11-03): 팀 순수익 = 팀 매출총이익 − 그 팀 부서로 잡힌 급여 − 그 팀 판관비.
 // 여기서는 판관비에 급여가 들어 있다(같은 계정 묶음). 매출이 없는 부서(경영관리 등)의 비용은 팀에 나누지 않고 따로 줄로 둔다.
 // 감가상각비는 장부에 들어온 금액 그대로(회사 이익 표의 월할 감가상각과 다를 수 있음).
-import { isRevenue, plSection } from "./accounts";
+import { isCode, isRevenue, plSection } from "./accounts";
 import type { JournalLine } from "./journal";
 import { evIso, evWon, type CheckResult } from "./checks";
 
 const EPS = 1e-6;
-/** 급여 계정: 직원급여(802). 예전 프로그램 salary_codes 80200. */
-const SALARY = /^802/;
 /** from~to(YYYYMMDD) 사이의 달 YYYYMM 목록. */
 function monthsBetween(from: string, to: string): string[] {
   const out: string[] = [];
@@ -55,7 +53,7 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     else if (sec === "원가") { const v = l.debit - l.credit; d.cost += v; tot.cost += v; }
     else {
       const v = l.debit - l.credit; d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v;
-      if (SALARY.test(l.account)) {
+      if (isCode(l.account, "staffPay")) { // 급여: 직원급여(802). 예전 프로그램 salary_codes 80200.
         d.salary += v;
         const ym = l.date.slice(0, 6);
         if (!l.empCode) nameless.add(`${code}|${ym}`);

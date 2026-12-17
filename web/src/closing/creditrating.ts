@@ -2,6 +2,7 @@
 // 판정 기준은 재무분석에서 널리 쓰는 값. 모르는 값은 0으로 채우지 않고 범위의 아래(30점)·가운데(60점)·위(80점)로 넣어 점수 범위를 만든다.
 // 재무 12항목 다섯 영역(안정성 30 · 수익성 25 · 현금흐름 20 · 활동성 15 · 성장성 10) 70% + 비재무 11항목 30%.
 // 모든 결과는 세무사 확인 필요 어림값.
+import { isCode, type CodeSet } from "../calc/accounts";
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 
@@ -122,8 +123,8 @@ function normGrade(s: string | undefined): string | null {
   if (NOTCHES.includes(g)) return g;
   return NOTCHES.includes(g + "0") ? g + "0" : null;
 }
-const balOf = (st: Statements, prefix: string) =>
-  [...st.balances].filter(([c]) => c.startsWith(prefix)).reduce((n, [, x]) => n + x.balance, 0);
+const balOf = (st: Statements, set: CodeSet) =>
+  [...st.balances].filter(([c]) => isCode(c, set)).reduce((n, [, x]) => n + x.balance, 0);
 
 interface Raw { v: number | null; fixed?: Level; why?: string }
 /** 재무 12항목의 값. moved = 유동부채로 옮겨질 장기차입금. */
@@ -313,11 +314,11 @@ export function creditPreview(st: Statements, input: CreditInput) {
   }
   if (st.officerLoan > 0) todos.push({ title: "대표 가지급금 정리",
     text: `가지급금 ${won(st.officerLoan)}이 결산일에 남으면 평가에서 감점되고, 인정이자를 계산해 세금이 붙습니다. 결산 전에 회수하세요.`, effect: "" });
-  const suspense = balOf(st, "257");
+  const suspense = balOf(st, "suspense");
   if (suspense > 0) todos.push({ title: "대표 가수금 정리",
     text: `장부에 남은 가수금 ${won(suspense)}은 부채로 잡혀 부채비율을 높입니다. 상환하거나 자본금으로 전환(출자전환)할지 세무사와 정하세요.`,
     effect: st.equity > 0 ? `출자전환하면 부채비율 ${p1((st.totalLiab / st.equity) * 100)} → ${p1(((st.totalLiab - suspense) / (st.equity + suspense)) * 100)}` : "" });
-  const cr = raw.current.v, shortBorrow = balOf(st, "260"), clAdj = st.currentLiab + moved;
+  const cr = raw.current.v, shortBorrow = balOf(st, "shortLoan"), clAdj = st.currentLiab + moved;
   if (cr !== null && cr < 120 && shortBorrow > 0) {
     if (cr >= 100) {
       const x = Math.ceil((1.2 * clAdj - st.currentAssets) / 0.2);

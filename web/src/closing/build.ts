@@ -18,7 +18,7 @@ import { priorYearCaptures, priorTaxPaid, PRIOR_UNTIL_MONTH } from "./prioryear"
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
 export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
-import { isCode, STAFF_SALARY } from "../calc/accounts";
+import { isCode } from "../calc/accounts";
 import type { UseMode } from "./credits";
 import { prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
@@ -32,8 +32,6 @@ import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
 import { tradeKey } from "../calc/keys";
 
-/** 임차보증금 계정(더존 기본 232, 이 회사 장부는 962). 사업장 답이 비었을 때 「임차」로 보는 근거. */
-const LEASE_DEPOSIT = ["232", "962"] as const;
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
@@ -305,7 +303,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   for (const l of lines) {
     if (l.date < `${st.year}0101` || l.date > st.asOf) continue;
     if (groupOf(l.account, l.accountName) === "매출" && tradeKey(l.tradeCode)) revBy.set(tradeKey(l.tradeCode), (revBy.get(tradeKey(l.tradeCode)) ?? 0) + l.credit - l.debit);
-    if (l.empCode && STAFF_SALARY.test(l.account)) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
+    // 신용평가 상시 직원 수: 직원급여(802)만. 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
+    if (l.empCode && isCode(l.account, "staffPay")) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
   }
   const revTop = [...revBy.values()].filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
   const staffMonth = [...staffBy.keys()].sort().pop();
@@ -320,7 +319,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     loans: loansAt(inp.loanRows ?? [], lines, inp.openingTrades ?? null, st.asOf, st.year, ext.loanDue ?? null),
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
     staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
-    leaseDeposit: [...st.balances].some(([c, b]) => LEASE_DEPOSIT.some((p) => c.startsWith(p)) && b.balance > 0),
+    leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),
     lastYear: { agency: crS("lastAgency"), date: crS("lastDate"), year: crN("lastYear"), grade: crS("lastGrade"), cr: crS("lastCR"), note: crS("lastNote"),
       debt: crN("lastDebt"), equity: crN("lastEquity"), borrow: crN("lastBorrow"), current: crN("lastCurrent"), opm: crN("lastOpm"), icr: crN("lastIcr"), revenue: crN("lastRevenue") },
     lastSt,
