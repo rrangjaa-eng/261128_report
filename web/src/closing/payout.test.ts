@@ -21,9 +21,9 @@ describe("근로소득세액공제", () => {
 describe("배당과 급여(상여) 견주기", () => {
   it("급여가 큰 주주: 배당이 이익(법인세 22% + 배당 15.4% < 급여 위에 얹힌 세율)", () => {
     const r = run([sh(100_000_000)], 300_000_000, 20_000_000);
-    expect(r.budget).toBe(25_641_026); // 20,000,000 ÷ (1 − 20% × 1.1)
+    expect(r.budget).toBe(25_641_037); // ≈ 20,000,000 ÷ (1 − 20% × 1.1), 지방소득세 10원 아래 버림(법인세 예상과 같은 taxCut)
     const [div, wage] = r.scenarios;
-    expect(div).toMatchObject({ corpTax: 5_641_026, personTax: 3_080_000, net: 16_920_000 });
+    expect(div).toMatchObject({ corpTax: 5_641_037, personTax: 3_080_000, net: 16_920_000 });
     expect(wage!.corpTax).toBe(0);
     expect(wage!.net).toBeLessThan(div!.net);
     expect(r.verdict).toBe("배당");
