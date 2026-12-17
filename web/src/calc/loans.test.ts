@@ -39,7 +39,7 @@ describe("loanBooks: 차입금은 장부(차입금 계정 × 거래처코드)로
     expect([by("256").due, by("256").dueFrom, by("256").kind, by("256").interestAfterDue]).toEqual(["20260417", "차입금현황", "일시", "20261117"]);
     expect(by("256").name).toBe("가은행_250417");
   });
-  it("차입금현황에만 있는 줄은 따로", () => expect(r.onlyListed).toEqual([{ name: "장부에 없는 곳", listed: 1_000 }]));
+  it("차입금현황에만 있는 줄은 따로", () => expect(r.onlyListed).toMatchObject([{ name: "장부에 없는 곳", listed: 1_000 }]));
   it("사이트에서 넣은 만기일이 차입금현황보다 우선", () => {
     const r2 = loanBooks({ lines, openingRows: opening, loanRows, asOf: "20261130", dueInput: readLoanDue({ "0000000256": "2027-04-17", x: "없음" }) });
     const b = r2.loans.find((x) => x.key === "256")!;

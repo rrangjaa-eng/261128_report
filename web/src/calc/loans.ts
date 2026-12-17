@@ -2,7 +2,7 @@
 // 위하고 차입금현황은 장부에 없는 것(만기일·상환 방식)에만 쓴다. 실제 자료(2026-12-01): 차입금현황 잔액이 상환 전표 6회분만큼 늦었고,
 // 연장된 대출의 새 만기일을 위하고에 넣을 수 없어(사용자) 사이트에서 직접 넣은 만기일이 차입금현황보다 우선한다.
 // 이름으로 잇지 않는다: 차입금현황 cd_trade = 분개장 거래처코드(tradeKey).
-import { LOANS, inAny, isCode } from "./accounts";
+import { LOANS, LONG_LOANS, inAny, isCode } from "./accounts";
 import type { CashEvent, PlanItem } from "./cashflow";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { tradeKey } from "./keys";
@@ -13,6 +13,7 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 
 // 차입금 계정 묶음은 accounts.ts LOANS(단기차입금·유동성장기부채·사채·장기차입금). 차입금을 보는 모든 화면이 이것만 쓴다.
 const isLoan = (a: unknown) => inAny(str(a), LOANS);
+const isLongLoan = (a: unknown) => inAny(str(a), LONG_LOANS);
 const isInterest = (a: unknown) => isCode(str(a), "interestExpense");
 
 /** 사이트 저장 열쇠: 차입처별로 직접 넣은 만기일. 값 = { [tradeKey(거래처코드)]: "YYYYMMDD" }. */
@@ -48,6 +49,8 @@ export interface LoanBook {
   name: string;
   /** 장부 잔액(기준일): 초기이월 + 분개장 차입금 계정의 그 거래처코드 줄(대변 − 차변). */
   balance: number;
+  /** 그 가운데 장기차입금(사채·장기차입금) 잔액. 결산 때 1년 안에 갚을 몫이 유동부채로 옮겨진다(closing/creditloans). */
+  long: number;
   /** 올해 기초 잔액 · 올해 빌린 금액 · 올해 원금 상환액(기준일까지). */
   opening: number; borrowed: number; repaid: number;
   /** 원금 상환 전표(차입금 계정 차변), 날짜순. */
@@ -68,7 +71,13 @@ export interface LoanBooks {
   /** 거래처코드가 없는 차입금 계정 잔액(차입처별로 나누지 못한 금액). 0 이면 모두 나뉨. */
   noTrade: number;
   /** 차입금현황에는 잔액이 있는데 장부 차입금 계정에 그 거래처코드가 없는 줄. */
-  onlyListed: { name: string; listed: number }[];
+  onlyListed: { key: string; name: string; listed: number; rows: RawRow[] }[];
+  /** 차입금현황 줄(거래처코드별). 한 거래처에 여러 줄이면 만기·방식을 장부 잔액에 붙일 수 없어 여기서 줄별로 본다. */
+  listedRows: Map<string, RawRow[]>;
+  /** 장부(초기이월·분개장)에 차입금 줄이 있는 거래처코드(잔액 0 포함). */
+  booked: Set<string>;
+  /** 직접 넣은 만기일(거래처코드 → YYYYMMDD). 장부에 없는 차입금에도 쓴다. */
+  dueInput: LoanDue;
 }
 
 /**
@@ -78,12 +87,12 @@ export interface LoanBooks {
 export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; loanRows: RawRow[]; asOf: string; dueInput?: LoanDue | null; stateInput?: LoanStates | null }): LoanBooks {
   const { asOf } = inp, dueInput = inp.dueInput ?? {};
   const m = new Map<string, LoanBook>();
-  const book = (k: string) => m.get(k) ?? m.set(k, { key: k, name: "", balance: 0, opening: 0, borrowed: 0, repaid: 0, repayments: [], interest: 0, interestLast: null,
+  const book = (k: string) => m.get(k) ?? m.set(k, { key: k, name: "", balance: 0, long: 0, opening: 0, borrowed: 0, repaid: 0, repayments: [], interest: 0, interestLast: null,
     due: null, dueFrom: null, dueState: null, listedDue: null, kind: "", listed: null, interestAfterDue: null }).get(k)!;
   for (const o of inp.openingRows) {
     if (!isLoan(o.cd_acctit)) continue;
     const b = book(tradeKey(o.cd_trade)), v = parseAmount(o.mn_amt) ?? 0;
-    b.opening += v; b.balance += v; if (!b.name) b.name = str(o.nm_trade);
+    b.opening += v; b.balance += v; if (isLongLoan(o.cd_acctit)) b.long += v; if (!b.name) b.name = str(o.nm_trade);
   }
   const sorted = inp.lines.filter((l) => l.date <= asOf).sort((a, b) => a.date.localeCompare(b.date));
   const moves = loanMoves(sorted);
@@ -91,6 +100,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
     if (!isLoan(l.account)) continue;
     const b = book(tradeKey(l.tradeCode));
     b.balance += l.credit - l.debit;
+    if (isLongLoan(l.account)) b.long += l.credit - l.debit;
     // 차입금 계정끼리 대체(장기 → 유동성 등)는 잔액만 옮겨지고 차입·상환이 아니다(코덱스 검토 계산 M03).
     if (moves.has(l)) { if (l.tradeName) b.name = l.tradeName; continue; }
     b.borrowed += l.credit; b.repaid += l.debit;
@@ -98,6 +108,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
     if (l.tradeName) b.name = l.tradeName;
   }
   const noTrade = m.get("")?.balance ?? 0;
+  const booked = new Set([...m.keys()].filter(Boolean));
   m.delete("");
   // 차입금현황: 거래처코드로만 잇는다. 같은 거래처코드가 여러 줄이면 어느 줄의 만기인지 알 수 없어 만기·방식은 쓰지 않는다.
   const listed = new Map<string, RawRow[]>();
@@ -106,7 +117,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
   for (const [k, rs] of listed) {
     const sum = rs.reduce((a, r) => a + (parseAmount(r.mn_janac) ?? 0), 0);
     const b = m.get(k);
-    if (!b) { if (sum > 0) onlyListed.push({ name: str(rs[0].nm_trade), listed: sum }); continue; }
+    if (!b) { if (sum > 0) onlyListed.push({ key: k, name: str(rs[0].nm_trade), listed: sum, rows: rs }); continue; }
     b.listed = sum;
     if (str(rs[0].nm_trade)) b.name = str(rs[0].nm_trade);
     if (rs.length === 1) { b.listedDue = normDate(rs[0].da_expire); b.kind = str(rs[0].ty_refund2); }
@@ -121,7 +132,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
     if (!b.name) b.name = b.key;
   }
   const loans = [...m.values()].filter((b) => Math.abs(b.balance) >= 0.5).sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
-  return { loans, noTrade, onlyListed };
+  return { loans, noTrade, onlyListed, listedRows: listed, booked, dueInput };
 }
 
 /** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부, 만기는 쓰는 만기일(입력 우선). 만기를 모르는 건은 뺀다(noDue 로 따로 알림). */

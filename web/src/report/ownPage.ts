@@ -23,6 +23,7 @@ import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
 import { evidenceHtml } from "./evidenceView";
+import { isGoalRate } from "../calc/targets";
 import { toIso } from "../calc/util";
 
 const MIN_CASH = "minCash";
@@ -451,11 +452,15 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "own-targets") {
       e.preventDefault();
       const y = today().slice(0, 4), next: Record<string, number> = {};
+      let badRate = false;
       f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => {
-        // 수익률(%)은 소수점까지, 0~100. 매출 목표(원)는 숫자만, 0보다 클 때.
-        if (i.name.endsWith(":rate")) { const r = i.value.replace(/[^\d.]/g, ""); if (r !== "" && Number.isFinite(+r) && +r >= 0 && +r <= 100) next[i.name] = +r; return; }
+        // 수익률(%)은 소수점까지, 0 이상 100 미만(calc/targets.ts 한 곳). 범위 밖이면 저장하지 않고 알린다. 매출 목표(원)는 숫자만, 0보다 클 때.
+        if (i.name.endsWith(":rate")) { const r = i.value.replace(/[^\d.]/g, ""); if (r === "") return; if (isGoalRate(+r)) next[i.name] = +r; else badRate = true; return; }
         const d = i.value.replace(/[^\d]/g, ""); if (d && Number(d) > 0) next[i.name] = Number(d);
       });
+      const msg = f.querySelector<HTMLElement>(".own-targets-msg");
+      if (badRate) { msg?.replaceChildren("수익률은 0 이상 100 미만으로 넣어 주세요. 저장하지 않았습니다."); return; }
+      msg?.replaceChildren();
       goals = { ...goals, [y]: next };
       await settings.set(TEAM_TARGETS, goals, "팀 목표를 저장하지 못했습니다");
       rebuild();

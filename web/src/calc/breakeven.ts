@@ -2,18 +2,17 @@
 // 매출총이익률 = (올해 매출 − 올해 매출원가) ÷ 올해 매출. 모두 장부(profit.ts monthlyPL 결과) 값 그대로.
 // 영업외 손익·세금은 넣지 않는다. 본인 화면 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다(사용자 카드 2026-12-11).
 import type { MonthPL } from "./profit";
-import { addMonths, endOfMonth } from "./util";
+import { isProvisionalMonth } from "./provisional";
 import { esc, won } from "../report/format";
 
 /** month: "YYYY-MM"(또는 YYYYMM). complete: 그 달 장부가 다 들어온 달. */
 export interface BreakevenMonth { month: string; revenue: number; cost: number; sga: number; complete: boolean }
 
 /**
- * monthlyPL 결과(buildOwn 안의 pl)를 입력으로 바꾼다. 「다 들어온 달」은 fromCalc.ts 의 잠정 규칙(provisional)과 같다:
- * 기준일이 그 다음 달 말일 이전(포함)이면 잠정 = 이번 달·전월. (MonthPL.provisional 은 이번 달만 잠정이라 쓰지 않는다.)
+ * monthlyPL 결과(buildOwn 안의 pl)를 입력으로 바꾼다. 「다 들어온 달」 = 잠정 달이 아닌 달(provisional.ts 한 규칙).
  */
 export function monthsFromPL(pl: MonthPL[], asOf: string): BreakevenMonth[] {
-  return pl.map((p) => ({ month: iso(p.month), revenue: p.revenue, cost: p.cost, sga: p.sga, complete: asOf > endOfMonth(addMonths(p.month, 1)) }));
+  return pl.map((p) => ({ month: iso(p.month), revenue: p.revenue, cost: p.cost, sga: p.sga, complete: !isProvisionalMonth(p.month, asOf) }));
 }
 
 export interface Breakeven {

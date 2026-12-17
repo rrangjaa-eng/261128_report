@@ -7,7 +7,8 @@ import { isRevenue, isCost, plSection } from "./accounts";
 import { tradeKey } from "./keys";
 import { lineId, toIso } from "./util";
 import { payLabel } from "./payreq";
-import { afterWithholding, fitsPay, sameWon, VAT_IN as VAT, WITHHOLD_RATES } from "./projects";
+import { afterWithholding, fitsPay, sameWon, WITHHOLD_RATES } from "./projects";
+import { VAT_IN as VAT, vatOfGross } from "./vat";
 export { fitsPay };
 
 export type ClueRule =
@@ -262,7 +263,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
         text: `같은 계정·거래처·금액 원가 줄 ${cd.length}줄이 전표번호만 다름 → 같은 증빙을 두 번 입력했는지 확인` });
       const isCard = (p: CluePay) => /^법인카드/.test(p.partner);   // 카드 요청은 거래처 코드가 없어 요청서의 지급처 글자로만 가린다(줄을 잇는 데는 쓰지 않음)
       const cardP = mine.filter((p) => p.status !== "rejected" && isCard(p));
-      const cardVat = cardP.reduce((a, p) => a + p.amount / 11, 0);
+      const cardVat = cardP.reduce((a, p) => a + vatOfGross(p.amount), 0);
       if (cardVat >= 1 && r.cost < r.budget) put({ rule: "card_vat", amount: cardVat, lines: [], reqs: cardP.slice(0, 5).map(reqOf),
         text: `법인카드 지급요청 ${cardP.length}건의 부가세 몫 ${W(cardVat)}원 → 실행가엔 부가세까지 들어 있고 장부 원가엔 공급가만 들어가 생긴 차이(고칠 것 없음)` });
       const reqNet = mine.filter((p) => p.status !== "rejected").reduce((a, p) => a + (isCard(p) ? p.amount : p.amount / VAT), 0);

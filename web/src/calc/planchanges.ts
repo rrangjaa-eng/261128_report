@@ -11,6 +11,7 @@ import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 import { normDate, type JournalLine } from "./journal";
 import { inGroup } from "./accounts";
+import { parseAmount } from "./money";
 import { isOriginAccount, planOriginKey, tradeKey, voucherKey } from "./keys";
 import { planMonthOf } from "./parts";
 import { withPlanDirection } from "./plandir";
@@ -22,7 +23,6 @@ export interface PlanLog { version: 1; from: string | null; at: string | null; l
 export interface NowLine { t: string; tn: string; f: string; io: string; d: string; a: number }
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-const amountOf = (v: unknown): number | null => { if (typeof v === "number") return Number.isFinite(v) ? v : null; const s = str(v).replace(/,/g, ""); return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
 
 /** 원전표 열쇠(server/planlog.mjs lineKey 와 같음, 읽는 곳은 keys.ts planOriginKey 하나). */
 export const planLineKey = (r: RawRow): string | null => planOriginKey(r.rmk_fplan, r.cd_trade);
@@ -42,7 +42,7 @@ export function nowPlan(all: Captures): { at: string; lines: Record<string, NowL
   for (const [k, p] of det) {
     const ym = planMonthOf(k), inPart: Record<string, number> = {};
     for (const r of p.rows as RawRow[]) {
-      const base = planLineKey(r), d = dueOf(r, ym), a = amountOf(r.mn_fplan);
+      const base = planLineKey(r), d = dueOf(r, ym), a = parseAmount(r.mn_fplan)   // 서버 planlog.mjs 와 같은 금액 읽기(money.ts 한 곳);
       if (!base || !d || a === null || a === 0) continue;
       const n = (inPart[base] = (inPart[base] ?? 0) + 1);
       const key = n > 1 ? `${base}#${n}` : base;

@@ -27,14 +27,17 @@ import { teamProfit } from "../calc/teamprofit";
 import { AP_LINES, inAny, inGroup, isRevenue, plSection } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
-import { openingByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
+import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { isTransfer, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
 import { monthlyPL } from "../calc/profit";
-import { isCeoRejected, isPaidApproval, parseProjects, payStage, projectResults, type PayStage } from "../calc/projects";
+import { parseProjects, projectResults } from "../calc/projects";
+import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
+import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
+import { isProvisionalMonth } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, gapScope, GAP_CAUSES } from "../calc/profitgap";
@@ -195,7 +198,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const span = prevSpan.length ? [...prevSpan, ...lines] : lines;
   const bookSpan = prevSpan.length ? [...prevSpan, ...bookLines] : bookLines;   // 지난 날 잔액을 시산표에서 거꾸로 낼 때(1월의 12월 날들)
   const openingRaw = inp.openingAllRows ?? [];
-  const openingSplit = openingByTrade(openingRaw, prev.lines, inp.openingTrades, inp.prevOpening?.byTrade);
+  const openingSplit = bookOpeningByTrade(inp, prev.lines);
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
@@ -265,7 +268,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const costLag = reuse("costLag", () => costPayLag(paidLines, new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!])), asOf, liabStart));
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).
   // 예산 = max(실행가, 사전견적 × 원가율). 원가율의 팀 목표 수익률은 손익·프로젝트 › 매출·이익 › 팀 목표의 "<팀 id>:rate"(팀 id = d<부서 코드>).
-  const teamGoalRate = (code: string) => { const v = opts.targets?.[`${rid(`d${code}`)}:rate`]; return typeof v === "number" && v >= 0 && v < 100 ? v : null; };
+  const teamGoalRate = (code: string) => goalRateOf(opts.targets, code);
   const budget = reuseOut("budget", () => budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]), timing, lag: costLag, covered: rvp.matched.map((m) => m.payId), goalRate: teamGoalRate }));
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
   // 계산서 안 낸 매출(견적 − 장부 매출)은 자금 전망에 넣지 않는다(사용자 2026-12-04: 확정에도 예상에도 넣지 말 것).
@@ -453,7 +456,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const pl = monthlyPL(lines, months, { annualDepreciation: null, asOf, asBooked: true });
   const depOf = (p: (typeof pl)[number]) => p.depreciation.booked;
   // 잠정: 비용 전표가 아직 들어오는 달 = 이번 달과 지난달(다음 달 말일까지. 실제 2026년 4~10월: 달 끝에 그 달 비용의 13~81%, 다음 달 25일에 78~100%가 장부에 있었음).
-  const provisional = (mo: string) => asOf <= endOfMonth(addMonths(mo, 1));
+  const provisional = (mo: string) => isProvisionalMonth(mo, asOf);
   const exDep = (p: (typeof pl)[number]) => p.cost + p.sga - depOf(p);
   const cur = pl.at(-1)!;
   const ytd = pl.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
@@ -483,10 +486,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const tpY = teamProfit(lines, yearStart, ytdEnd), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
   const profitOfDept = (tp: typeof tpY, code: string) => tp.depts.find((d) => d.code === code)?.profit ?? 0;
   const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
-  // 목표 수익률(팀 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0~100 만.
-  const goalRate = (id: string) => { const v = opts.targets?.[`${id}:rate`]; return typeof v === "number" && v >= 0 && v <= 100 ? v : null; };
+  // 목표 수익률(팀 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0 이상 100 미만만(calc/targets.ts).
+  const goalRate = (id: string) => { const v = opts.targets?.[`${id}:rate`]; return isGoalRate(v) ? v : null; };
   const teams: Team[] = teamCodes.map(([code, name]) => {
-    const id = rid(`d${code}`), g = goal(id);
+    const id = teamIdOf(code), g = goal(id);
     return {
       id, name, targetYear: g,
       actualYtd: ty.teams.find((t) => t.code === code)?.amount ?? 0, actualMonth: tm.teams.find((t) => t.code === code)?.amount ?? 0,
@@ -495,14 +498,14 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   const deptPL: DeptPL[] = tpY.depts.map((d) => {
     const mo = tpM.depts.find((x) => x.code === d.code);
-    return { id: d.code ? rid(`d${d.code}`) : "nodept", name: d.name, team: d.revenue > 0 || teamCodes.some(([c]) => c === d.code),
+    return { id: d.code ? teamIdOf(d.code) : "nodept", name: d.name, team: d.revenue > 0 || teamCodes.some(([c]) => c === d.code),
       month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0, sgaProject: mo?.sgaProject ?? 0, nonOpIn: mo?.nonOpIn ?? 0, nonOpOut: mo?.nonOpOut ?? 0, salary: mo?.salary ?? 0, heads: mo ? mo.heads : 0 },
       ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga, sgaProject: d.sgaProject, nonOpIn: d.nonOpIn, nonOpOut: d.nonOpOut, salary: d.salary, heads: d.heads } };
   });
   if (ty.unknown.amount || tm.unknown.amount) teams.push({ id: "unknown", name: "팀 모름", targetYear: 0, actualYtd: ty.unknown.amount, actualMonth: tm.unknown.amount, profitYtd: null, profitMonth: null });
   // 프로젝트 팀이 매출 없는 부서면(원가만 있는 팀) 목록에 더해 이름이 보이게 한다.
-  for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === rid(`d${r.teamCode}`)))
-    { const id = rid(`d${r.teamCode}`), g = goal(id); teams.push({ id, name: r.team, targetYear: g, actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
+  for (const r of res.projects) if (r.teamCode && !teams.some((t) => t.id === teamIdOf(r.teamCode!)))
+    { const id = teamIdOf(r.teamCode), g = goal(id); teams.push({ id, name: r.team, targetYear: g, actualYtd: 0, actualMonth: 0, profitYtd: profitOfDept(tpY, r.teamCode), profitMonth: profitOfDept(tpM, r.teamCode), targetRate: goalRate(id) }); }
 
   // ── 프로젝트 ──
   // 인트라넷 목록에 없어도 올해 장부 줄이 있으면 넣는다(3월 이전 예전 인트라넷 프로젝트: 예전 목록을 올렸으면 계획 숫자·클라이언트가 붙고 끝난 것으로).
@@ -512,7 +515,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 매출은 +, 원가는 −로: 줄 합 = 이 프로젝트 지금까지 이익
     evSigned(`proj-${id}`, [...r.evidence.revenue, ...r.evidence.cost], -1);
     return {
-      id, name: r.name || p?.name || r.code, teamId: r.teamCode ? rid(`d${r.teamCode}`) : "unknown", client: p?.client ?? r.old?.client ?? "",
+      id, name: r.name || p?.name || r.code, teamId: r.teamCode ? teamIdOf(r.teamCode) : "unknown", client: p?.client ?? r.old?.client ?? "",
       planRevenue: r.plan.quote ?? 0, planCost: r.plan.budget ?? 0, estBudget: b?.estUsed ? b.est : null, ...(b?.leadDone ? { leadDone: true } : {}), estHow: b?.estUsed ? `${b.estFrom} × ${b.costRate.basis}` : undefined,
       actualRevenue: r.revenue, actualCost: r.cost, requested: b?.requested ?? 0, done: b?.closed ?? !!r.old,
       prior: r.prior && (r.prior.revenue || r.prior.cost) ? { revenue: r.prior.revenue, cost: r.prior.cost } : null,
@@ -768,10 +771,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
         rows: stale.map((x) => ({ 번호: noOf(x.id), 프로젝트: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, 거래처: x.partner ?? "", 날짜: x.date ? iso(x.date) : "", "금액(원)": x.amount, ...(staleCands(x).length ? { _fix: `vouchers|${x.id}` } : {}), ...seenCols(seenLabels, `stale:${x.id}`, "", `장부에서 못 찾은 승인 완료된 요청 ${noOf(x.id)}번`, { look: true }) })) }
     : { status: "ok", title: "대표 승인 완료된 지급 요청 · 장부에서 미확인", detail: "없음" });
   // 승인 칸에 처음 보는 글자: 「대표 승인 끝남 = 수락완료」로만 판단하므로 인트라넷이 글자를 바꾸면 모든 요청이 승인 전으로 보인다.
-  const KNOWN_APPROVAL = new Set(["", "수락완료", "미승인", "승인", "반려", "수락요청중"]);
-  const oddApproval = payRows.filter((r) => !KNOWN_APPROVAL.has(str(r.사장님승인)) || !KNOWN_APPROVAL.has(str(r.관리팀승인)));
+  const oddApproval = payRows.filter((r) => oddPayApproval(r).length);
   if (payRows.length) checks.push(oddApproval.length
-    ? { status: "fail", title: "지급 요청 · 처음 보는 승인 글자", detail: `승인 항목에 처음 보는 값이 있는 요청 ${oddApproval.length}건: ${[...new Set(oddApproval.flatMap((r) => [str(r.사장님승인), str(r.관리팀승인)]).filter((v) => !KNOWN_APPROVAL.has(v)))].slice(0, 5).map((v) => `「${v}」`).join(", ")}. 이 요청들은 승인 전으로 셌습니다. 인트라넷이 글자를 바꿨는지 확인이 필요합니다.`,
+    ? { status: "fail", title: "지급 요청 · 처음 보는 승인 글자", detail: `승인 항목에 처음 보는 값이 있는 요청 ${oddApproval.length}건: ${[...new Set(oddApproval.flatMap(oddPayApproval))].slice(0, 5).map((v) => `「${v}」`).join(", ")}. 이 요청들은 승인 전으로 셌습니다. 인트라넷이 글자를 바꿨는지 확인이 필요합니다.`,
         rows: oddApproval.map((r) => ({ ...reqRow(payIdOf(r)), 관리팀승인: str(r.관리팀승인), 대표승인: str(r.사장님승인), ...seenCols(seenLabels, `oddapproval:${payIdOf(r)}`, `${str(r.관리팀승인)}:${str(r.사장님승인)}`, `처음 보는 승인 글자 요청 ${str(r.번호)}번`, { todo: `인트라넷 지급 요청 ${str(r.번호)}번 승인 상태 확인` }) })) }
     : { status: "ok", title: "지급 요청 · 처음 보는 승인 글자", detail: "없음" });
   // 대표 승인이 끝난(= 이미 출금된) 요청인데 자금계획 지급 줄과 짝지어진 것: 그 자금계획 줄이 이미 낸 것이면 예상 출금에 한 번 더 들어 있다.
@@ -1082,7 +1084,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 팀 확정 값은 전망의 기준일(끝난 달 말일)까지로 센다: 그 뒤 장부 줄은 확보(남은 달 예상)에 이미 들어 있다.
   const ob = opts.outlook?.basis;
   const tpB = ob && !past ? (ob === ytdEnd ? tpY : teamProfit(lines, yearStart, ob)) : null;
-  model.outlook = outlookFor(opts.outlook ?? null, past, +year, model, res.projects, tpB ? new Map(tpB.depts.map((d) => [d.code ? rid(`d${d.code}`) : "nodept", d])) : null);
+  model.outlook = outlookFor(opts.outlook ?? null, past, +year, model, res.projects, tpB ? new Map(tpB.depts.map((d) => [d.code ? teamIdOf(d.code) : "nodept", d])) : null);
   // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
   model.extra = {
     scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),
@@ -1101,7 +1103,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
 /** 올해 전망(결산 모델이 계산한 값 그대로) + 팀 연말 예상 수익률(보통). 지난 보고·다른 해면 없음. */
 function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: ReportModel, rs: { code: string; teamCode?: string | null }[], atBasis: Map<string, { revenue: number; cost: number; sgaProject?: number }> | null): ReportModel["outlook"] {
   if (!o || past || o.year !== year) return null;
-  const teamOf = new Map(rs.map((r) => [r.code, r.teamCode ? rid(`d${r.teamCode}`) : "unknown"]));
+  const teamOf = new Map(rs.map((r) => [r.code, r.teamCode ? teamIdOf(r.teamCode) : "unknown"]));
   const teams = m.teams.flatMap((t) => {
     const d = atBasis?.get(t.id);
     if (!d) return [];

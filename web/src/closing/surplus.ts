@@ -1,6 +1,6 @@
 // 이익잉여금처분계산서(어림). "올해 남긴 이익을 주총에서 어떻게 나눌지"를 양식 순서로 보여 준다.
 // 전기이월을 모르면 '모름'으로 두고 합계도 내지 않는다(지어내지 않음). 모든 숫자는 세무사 확인 필요 어림값.
-import { rule } from "./rules";
+import { reserveFor, reserveNeed, reserveRoom } from "./reserve";
 import type { Statements } from "./statements";
 import { isCode } from "../calc/accounts";
 
@@ -24,10 +24,9 @@ const add = (a: number | null, b: number) => (a === null ? null : a + b);
 
 export function surplusPlan(i: SurplusInput) {
   const interim = i.interimDividend ?? 0, stock = i.stockDividend ?? 0, vol = i.voluntary ?? 0;
-  // 상법 458조: 현금배당의 1/10 이상을 자본금의 1/2이 찰 때까지 이익준비금으로 쌓는다(주식배당은 빼고).
-  const rate = rule<number>("이익준비금비율", i.year).value;
-  const room = Math.max(0, i.capital / 2 - i.legalReserve);
-  const reserve = Math.min(Math.ceil(i.cashDividend * rate), room);
+  // 상법 458조: 이익준비금 계산은 reserve.ts 한 곳.
+  const room = reserveRoom(i.capital, i.legalReserve);
+  const reserve = reserveFor(i.cashDividend, i.capital, i.legalReserve, i.year);
   const unappropriated = add(i.carriedForward, i.netIncome - interim);
   const transfer = 0;
   const appropriated = reserve + i.cashDividend + stock + vol;
@@ -57,7 +56,7 @@ export function surplusPlan(i: SurplusInput) {
       warnings.push(`처분하려는 금액(${appropriated.toLocaleString()}원)이 처분 가능 금액(${(unappropriated + transfer).toLocaleString()}원)을 넘습니다. 배당·적립을 줄여야 합니다.`);
     }
   }
-  if (i.cashDividend > 0 && reserve < Math.ceil(i.cashDividend * rate)) {
+  if (i.cashDividend > 0 && reserve < reserveNeed(i.cashDividend, i.year)) {
     warnings.push("이익준비금이 자본금의 절반에 거의 차서 현금배당의 10%보다 적게 쌓았습니다.");
   }
 

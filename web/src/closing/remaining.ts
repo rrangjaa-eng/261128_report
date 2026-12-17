@@ -11,6 +11,7 @@ import type { JournalLine } from "../calc/journal";
 import type { Project, ProjectResults } from "../calc/projects";
 import type { BudgetRow } from "../calc/budget";
 import { addDays } from "../calc/util";
+import { VAT_IN } from "../calc/vat";
 import { groupOf } from "./classify";
 
 export type CostBasis = "요청" | "실행가";
@@ -39,7 +40,7 @@ export interface Remaining {
   noDate: number;
 }
 
-const VAT = 1.1, MIN_REST = 100_000, OLD_DAYS = 180;
+const MIN_REST = 100_000, OLD_DAYS = 180;
 
 export function remainingForecast(i: {
   year: number; basis: string; lines: JournalLine[]; projects: Project[]; res: ProjectResults | null; budget: BudgetRow[]; costBasis: CostBasis;
@@ -64,7 +65,7 @@ export function remainingForecast(i: {
     if (rest <= MIN_REST) continue;
     if (!p.eventDate) { noDate++; continue; }
     if (p.eventDate > yearEnd || p.eventDate < oldest) continue;
-    const requested = Math.round(r.pending.amount / VAT);
+    const requested = Math.round(r.pending.amount / VAT_IN);
     const budgetLeft = b && b.remainExec !== null ? Math.max(0, Math.round(b.remainExec)) : null;   // 결산 남은 달 원가 「실행가」 기준은 실행가 그대로(예산 계산 바꿈과 따로, 2026-12-04)
     projects.push({ code: r.code, name: p.name, eventDate: p.eventDate, quote: p.quote, quoteFrom: p.quoteFrom ?? "견적금액", booked: Math.round(r.whole.revenue),
       revenue: Math.round(rest), requested, budgetLeft, cost: requested + (i.costBasis === "실행가" ? budgetLeft ?? 0 : 0) });

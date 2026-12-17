@@ -6,6 +6,7 @@
 import { inAny, isCode, isRevenue, plSection, SALARY, STAFF_WAGE } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
+import { goalRateOf } from "../calc/targets";
 
 const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
 const W = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
@@ -44,8 +45,8 @@ export interface BudgetInput {
   targets?: Record<string, unknown> | null;
 }
 
-/** 본인 확인표 팀 목표의 팀 id(report/fromCalc.ts rid(`d${code}`))와 같은 모양. */
-export const teamId = (code: string) => `d${code}`.replace(/[^\w가-힣-]/g, "_");
+/** 본인 확인표 팀 목표의 팀 id(calc/targets.ts). */
+export { teamIdOf as teamId } from "../calc/targets";
 const numAns = (a: Record<string, unknown>, k: string) => (typeof a[k] === "number" && Number.isFinite(a[k] as number) ? (a[k] as number) : null);
 
 export function budgetPlan(i: BudgetInput): BudgetPlan {
@@ -97,9 +98,8 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const own = numAns(A, `bg_g_${d.code}`);
     const g = own ?? growthAll;
     if (g === null) noGrowth++;
-    const target = d.code ? i.targets?.[`${teamId(d.code)}:rate`] : undefined;
-    const hasTarget = typeof target === "number" && target >= 0 && target <= 100;
-    const rate = hasTarget ? (target as number) / 100 : gpNow / d.revenue;
+    const target = d.code ? goalRateOf(i.targets, d.code) : null;
+    const rate = target !== null ? target / 100 : gpNow / d.revenue;
     const baseRevenue = d.revenue * scale, revenue = Math.round(baseRevenue * (1 + (g ?? 0) / 100));
     const hires = Math.max(0, Math.floor(numAns(A, `bg_h_${d.code}`) ?? 0));
     const hm = numAns(A, `bg_hm_${d.code}`);
@@ -107,7 +107,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     if (hires > 0) { hiresAsked += hires; if (perHead !== null) for (let k = hireMonth - 1; k < 12; k++) hireCost[k]! += hires * perHead * (1 + raise); }
     const monthly = weights.map((w) => { const r = Math.round(revenue * w); return { revenue: r, gp: Math.round(r * rate) }; });
     teams.push({ code: d.code, name: d.name, actualRevenue: d.revenue, actualGp: gpNow, baseRevenue, growth: g ?? 0, growthSet: g !== null, rate,
-      rateFrom: hasTarget ? "팀 목표 수익률" : "올해 실적", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
+      rateFrom: target !== null ? "팀 목표 수익률" : "올해 실적", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
   }
   if (!teams.length) missing.push("올해 매출이 있는 부서가 없습니다.");
   if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${noGrowth}곳은 0%(올해와 같음)로 셌습니다.`);

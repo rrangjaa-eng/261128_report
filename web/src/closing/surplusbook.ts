@@ -5,7 +5,7 @@
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { isCode } from "../calc/accounts";
-import { rule } from "./rules";
+import { reserveBp, reserveFor, reserveNeed, reserveRoom } from "./reserve";
 
 const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
 
@@ -122,12 +122,9 @@ export function surplusBook(i: SurplusBookInput): SurplusBook {
 export function dividendLimit(unappropriated: number | null, capital: number | null, reserve: number | null, year: number): number | null {
   if (unappropriated === null) return null;
   if (unappropriated <= 0) return 0;
-  // 비율을 만분율 정수로 바꿔 나눈다(0.1 같은 소수 나눗셈은 110 ÷ 1.1 = 99.99… 처럼 1원 모자람).
-  const bp = Math.round(rule<number>("이익준비금비율", year).value * 10_000);
+  // 비율·자본금 절반 한도는 reserve.ts 한 곳(처분계산서와 같은 값). d + 그 이익준비금(원 올림) ≤ 미처분이익잉여금인 가장 큰 d.
+  const bp = reserveBp(year);
   let d = Math.floor(unappropriated * 10_000 / (10_000 + bp));
-  if (capital !== null && reserve !== null) {
-    const room = Math.max(Math.floor(capital / 2) - reserve, 0);
-    if (Math.floor(d * bp / 10_000) > room) d = unappropriated - room;
-  }
+  if (capital !== null && reserve !== null && reserveFor(d, capital, reserve, year) < reserveNeed(d, year)) d = unappropriated - reserveRoom(capital, reserve);
   return d;
 }
