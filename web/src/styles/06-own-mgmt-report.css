@@ -57,3 +57,50 @@
 /* 메뉴가 일곱 개라 폰에서는 메뉴 줄만 옆으로 민다(쪽 전체는 밀리지 않게). */
 @media print { .mgdoc tfoot { display: table-row-group; } }
 
+
+/* 경영관리 보고 근거 목차·고르기(사용자 2026-12-17, 시안 A): 왼쪽 목차 + 오른쪽 한 문서.
+   목차·「대표님께 이렇게 설명」·줄 고르기 칸은 화면 전용(.no-print). 인쇄는 전체 또는 고른 것만(data-print="pick"). */
+.mg-wrap { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+.mg-wrap > .report-doc { margin: 0 0 24px; }
+.mg-side { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100vh - 150px); border: 1px solid var(--rule); background: var(--paper); }
+.mg-print { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+.mg-print .rv-btn { height: 36px; }
+.mg-toc { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 0 6px; font-size: 13px; }
+.mg-toc-h { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+.mg-toc-h span { color: var(--muted); font-size: 12px; }
+.mg-toc-act { display: flex; gap: 6px; padding: 8px 12px 4px; }
+.mg-toc-item { margin: 10px 12px 4px; font-weight: 700; font-size: 12.5px; }
+.mg-toc ol { list-style: none; margin: 0; padding: 0; }
+.mg-toc-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; border-top: 1px solid var(--line); }
+.mg-toc-row.on { background: var(--head); }
+.mg-toc-row > input { justify-self: center; width: 16px; height: 16px; margin: 0; }
+.mg-go { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; min-height: 40px; padding: 5px 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.mg-go:hover .t { text-decoration: underline; text-underline-offset: 3px; }
+.mg-go .no { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mg-go .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* 제목은 두 줄까지 */
+.mg-go .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-go .s { grid-column: 2; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mg-ok { padding: 0 10px 0 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mg-ok.bad { color: var(--bad); font-weight: 700; }
+.mg-basis { scroll-margin-top: 8px; }
+.mg-say { margin: 6px 0 10px; padding: 8px 12px; border-left: 3px solid var(--ink); background: var(--head); font-size: 13.5px; line-height: 1.55; }
+.mg-say p { margin: 0; }
+.mg-say .mg-say-h { margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.mg-asks { margin: 6px 0 0; font-size: 13px; }
+.mg-asks dt { margin-top: 4px; font-weight: 600; }
+.mg-asks dd { margin: 0 0 0 1em; }
+.mg-rowpick { width: 15px; height: 15px; margin: 0 6px 0 0; vertical-align: middle; }
+.rv-chk { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-size: 13px; white-space: nowrap; }
+.mg-evn { color: var(--muted); }
+@media screen and (max-width: 1100px) {
+  .mg-wrap { grid-template-columns: minmax(0, 1fr); }
+  .mg-side { position: static; max-height: none; }
+}
+@media print {
+  .mg-wrap { display: block; }
+  .mg-picksum { margin: 14px 0 8px; }
+  .mg-picksum h2 { font-size: 15px; margin: 0 0 6px; }
+  .report-doc[data-print="pick"] .gist-sec, .report-doc[data-print="pick"] .attach, .report-doc[data-print="pick"] .annex,
+  .report-doc[data-print="pick"] .item:not(:has(.mg-on)), .report-doc[data-print="pick"] .mg-basis:not(.mg-on),
+  .report-doc[data-print="pick"] .mg-rows tr[data-pick]:not(.mg-rowon), .report-doc[data-print="pick"] .mg-rows tfoot { display: none; }
+}
