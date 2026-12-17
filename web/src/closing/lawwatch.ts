@@ -7,7 +7,7 @@ import { creditLaws, creditMiss, creditWhere, itemsFor, type CreditLaw } from ".
 export { itemsFor };
 import { tableNumbers } from "./tablelaw";
 import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type Proofs, type RuleKey } from "./rules";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
 const UNITS: [string, number][] = [["조", 1e12], ["억", 1e8], ["만", 1e4]];
@@ -198,7 +198,7 @@ export async function checkAll(
         ...(until ? { until } : {}), ...(changedAt ? { changedAt } : {}) };
       if (y === main) mainNames = names;
     }
-    const also = deleg.length ? ` · 함께 본 조문: ${deleg.slice(0, 8).join(", ")}${deleg.length > 8 ? ` 외 ${deleg.length - 8}개` : ""}${d.cut ? "(너무 많아 앞 40개만)" : ""}` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
+    const also = deleg.length ? ` · 함께 본 조문: ${deleg.slice(0, 8).join(", ")}${deleg.length > 8 ? ` 외 ${cnt(deleg.length - 8)}개` : ""}${d.cut ? "(너무 많아 앞 40개만)" : ""}` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
     rows.push({ ...w, state, effective: r.effective,
       note: (mainNames.length ? `지금 값이 조문(시행령·시행규칙 포함)에 안 보임: ${mainNames.join(", ")} · 조문 숫자 ${short(nums)}` : "지금 값이 조문에 있음") + also });
   }

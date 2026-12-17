@@ -9,7 +9,7 @@ import { planKey } from "../calc/fixes";
 import type { RawRow } from "../calc/journal";
 import type { AccountBook, AccountRow } from "./accounts";
 import { bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 export interface TransferPick {
   /** 화면 체크 열쇠(자료 조각 + 줄 번호). */
@@ -91,7 +91,7 @@ export function buildTransfer(picks: TransferPick[], book: AccountBook, splits: 
       continue;
     }
     const a = accs.find((x) => x.main) ?? (accs.length === 1 ? accs[0]! : null);
-    if (!a) { block("choose", `계좌 ${accs.length}개 — 기본 계좌를 고르거나 나눠 주세요`); continue; }
+    if (!a) { block("choose", `계좌 ${cnt(accs.length)}개 — 기본 계좌를 고르거나 나눠 주세요`); continue; }
     const why = accountProblem(a, amount);
     if (why) { block("bad", why, a.id); continue; }
     lines.push({ ...head, bank: bankCode(a.bank)!, bankName: a.bank, number: digits(a.number), holder: a.holder, ...(a.id ? { accountId: a.id } : {}) });

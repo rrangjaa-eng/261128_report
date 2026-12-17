@@ -3,6 +3,7 @@
 // 칸 숫자를 누르면 그 칸을 이루는 전표 줄이 아래에 열린다(줄 합 = 그 숫자).
 import type { Captures } from "../localstore";
 import { pageTable } from "../secTabs";
+import { plValue } from "../calc/profit";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type JournalLine } from "../calc/journal";
@@ -12,10 +13,9 @@ import { costXlsx } from "./xlsx";
 import { nowBookDate } from "../report/fromCalcUtil";
 import { isProvisionalMonth } from "../calc/provisional";
 import { toIso } from "../calc/util";
-import { amt, wonT } from "../calc/money";
+import { amt, cnt, wonT } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number | null | undefined) => amt(n);
 const pct = (v: number, t: number) => (t ? `${((v / t) * 100).toFixed(1)}%` : "–");
 const ymLabel = (ym: string) => `${ym.slice(0, 4)}-${ym.slice(4)}`;
 
@@ -38,8 +38,8 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
     const on = s.sort === col || (!s.sort && col === "code");
     return `<button type="button" class="ft-sort" data-sort="${col}" aria-label="${esc(label)} 정렬">${esc(label)}<span class="ft-dir" aria-hidden="true">${on ? (s.dir === -1 ? " ▼" : " ▲") : ""}</span></button>`;
   };
-  const cells = (r: CostRow, parent: boolean) => r.months.map((v, i) => `<td class="n">${v ? `<button type="button" class="cn" data-ev="${r.code}|${t.months[i]}|${parent ? 1 : 0}">${won(v)}</button>` : ""}</td>`).join("");
-  const totalCell = (r: CostRow, parent: boolean) => `<td class="n tot">${r.total ? `<button type="button" class="cn" data-ev="${r.code}||${parent ? 1 : 0}">${won(r.total)}</button>` : ""}</td>`;
+  const cells = (r: CostRow, parent: boolean) => r.months.map((v, i) => `<td class="n">${v ? `<button type="button" class="cn" data-ev="${r.code}|${t.months[i]}|${parent ? 1 : 0}">${amt(v)}</button>` : ""}</td>`).join("");
+  const totalCell = (r: CostRow, parent: boolean) => `<td class="n tot">${r.total ? `<button type="button" class="cn" data-ev="${r.code}||${parent ? 1 : 0}">${amt(r.total)}</button>` : ""}</td>`;
   let found = 0, foundSum = 0;
   const body: string[] = [];
   for (const g of t.groups) {
@@ -54,21 +54,21 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
       body.push(`<tr class="${hasSubs(p) ? "cp" : "cs1"}${target ? " is-target" : ""}"><th scope="row">${esc(p.name)}<span class="code">${esc(p.code)}</span>${hasSubs(p) ? `<span class="subn"> 세부 ${p.subs.length}</span>` : ""}</th>${totalCell(p, true)}<td class="n">${pct(p.total, t.total)}</td>${cells(p, true)}</tr>`);
       if (s.subs) for (const x of subs) body.push(`<tr class="csub${s.ev && s.ev.code === x.code && !s.ev.parent ? " is-target" : ""}"><th scope="row">${esc(x.name)}<span class="code">${esc(x.code)}</span></th>${totalCell(x, false)}<td class="n">${pct(x.total, t.total)}</td>${cells(x, false)}</tr>`);
     }
-    body.push(`<tr class="cgt"><th scope="row">${esc(g.label)} 합계</th><td class="n">${won(g.total)}</td><td class="n">${pct(g.total, t.total)}</td>${g.months.map((v) => `<td class="n">${v ? won(v) : ""}</td>`).join("")}</tr>`);
+    body.push(`<tr class="cgt"><th scope="row">${esc(g.label)} 합계</th><td class="n">${amt(g.total)}</td><td class="n">${pct(g.total, t.total)}</td>${g.months.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
   }
   // 비용 합계 줄은 표 아래(tfoot)에 둔다: 표를 쪽으로 넘겨도 늘 보인다.
-  const totalRow = (`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${won(t.total)}</td><td class="n">${t.total ? "100.0%" : "–"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? won(v) : ""}</td>`).join("")}</tr>`);
+  const totalRow = (`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${amt(t.total)}</td><td class="n">${t.total ? "100.0%" : "–"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? amt(v) : ""}</td>`).join("")}</tr>`);
   const head = `<tr><th scope="col">${sortBtn("계정과목", "code")}</th><th scope="col" class="n">${sortBtn("합계", "total")}</th><th scope="col" class="n">비중</th>${t.months.map((m) => `<th scope="col" class="n">${sortBtn(`${Number(m.slice(4))}월`, `m${Number(m.slice(4))}`)}${isProvisionalMonth(m, asOfDay) ? `<span class="pending">잠정</span>` : ""}</th>`).join("")}</tr>`;
   const monthOpt = (sel: number) => Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === sel ? " selected" : ""}>${i + 1}월</option>`).join("");
   const g0 = t.groups.find((g) => g.key === "cost")!, g1 = t.groups.find((g) => g.key === "exp")!;
   const tr = ctx.trial;
   const trialLine = !tr ? `<p class="meta cost-check">위하고 시산표가 없어 원 단위 대조를 못 했습니다.</p>`
-    : tr.status === "ok" ? `<p class="meta cost-check">위하고 시산표(${esc(ymd(tr.asOf))} 기준, 올해 누계)와 비용 계정 ${tr.checked}개 묶음이 원 단위까지 같습니다.</p>`
-    : `<div class="cost-check is-bad"><p><b>위하고 시산표(${esc(ymd(tr.asOf))} 기준)와 다른 계정 ${tr.diffs.length}개</b>${tr.status === "unknown" ? " (시산표 금액을 읽지 못한 것 포함)" : ""}</p><ul>${tr.diffs.map((d) => `<li>${esc(d.name)} ${esc(d.code)}: 분개장 ${won(d.journal)} · 시산표 ${d.trial === null ? "읽지 못함" : won(d.trial)}</li>`).join("")}</ul></div>`;
+    : tr.status === "ok" ? `<p class="meta cost-check">위하고 시산표(${esc(ymd(tr.asOf))} 기준, 올해 누계)와 비용 계정 ${cnt(tr.checked)}개 묶음이 원 단위까지 같습니다.</p>`
+    : `<div class="cost-check is-bad"><p><b>위하고 시산표(${esc(ymd(tr.asOf))} 기준)와 다른 계정 ${cnt(tr.diffs.length)}개</b>${tr.status === "unknown" ? " (시산표 금액을 읽지 못한 것 포함)" : ""}</p><ul>${tr.diffs.map((d) => `<li>${esc(d.name)} ${esc(d.code)}: 분개장 ${amt(d.journal)} · 시산표 ${d.trial === null ? "읽지 못함" : amt(d.trial)}</li>`).join("")}</ul></div>`;
   const evHtml = s.ev ? evidence(ctx.lines, t, s.ev) : "";
   return `<section class="cost block">
 <div class="block-head"><h2>계정과목별 비용표</h2><p class="meta">기간 ${esc(ymLabel(t.months[0]!))} ~ ${esc(ymLabel(t.months.at(-1)!))} · 부서 ${esc(deptLabel)} · 단위 원 · 분개장 차변 − 대변</p></div>
-<dl class="figs"><div class="fig"><dt>비용 합계</dt><dd>${won(t.total)}</dd></div><div class="fig"><dt>행사비용(원가)</dt><dd>${won(g0.total)} <small>${pct(g0.total, t.total)}</small></dd></div><div class="fig"><dt>경비(판관비·영업외)</dt><dd>${won(g1.total)} <small>${pct(g1.total, t.total)}</small></dd></div></dl>
+<dl class="figs"><div class="fig"><dt>비용 합계</dt><dd>${amt(t.total)}</dd></div><div class="fig"><dt>행사비용(원가)</dt><dd>${amt(g0.total)} <small>${pct(g0.total, t.total)}</small></dd></div><div class="fig"><dt>경비(판관비·영업외)</dt><dd>${amt(g1.total)} <small>${pct(g1.total, t.total)}</small></dd></div></dl>
 ${trialLine}
 <div class="cost-bar no-print">
 <label>연도 <select data-k="year">${ctx.years.map((y) => `<option${y === t.year ? " selected" : ""}>${y}</option>`).join("")}</select></label>
@@ -82,7 +82,7 @@ ${trialLine}
 <button type="button" class="tool-btn" data-act="xlsx">엑셀 다운로드</button>
 <label class="cost-chk"><input type="checkbox" data-k="hideSalary"${s.hideSalary ? " checked" : ""}> 엑셀에서 급여 월별 숨기기(공유용)</label>
 </div>
-${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${found}개 · 합계 ${wonT(foundSum)} (아래 합계 줄은 찾기와 상관없이 전체)</p>` : ""}
+${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${cnt(found)}개 · 합계 ${wonT(foundSum)} (아래 합계 줄은 찾기와 상관없이 전체)</p>` : ""}
 <div class="cost-scroll"><table class="cost-t"><thead>${head}</thead><tbody>${body.join("")}</tbody><tfoot>${totalRow}</tfoot></table></div>
 <p class="foot-note">숫자를 누르면 그 금액을 이루는 전표 행이 아래에 열립니다. 당월·전월은 미반영 비용이 있을 수 있어 「잠정」입니다. 세부는 위하고 세목 계정(예: 행사진행비_현장F&amp;B)입니다.</p>
 <div id="cost-ev">${evHtml}</div>
@@ -91,12 +91,12 @@ ${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${found}개 · 합계 
 
 function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: string | null; parent: boolean }): string {
   const rows = evidenceOf(lines, t, e.code, e.ym, e.parent);
-  const sum = rows.reduce((a, l) => a + l.debit - l.credit, 0);
+  const sum = rows.reduce((a, l) => a + plValue(l), 0);
   const name = rows[0] ? (e.parent ? rows[0].accountName.split("_")[0]! : rows[0].accountName) : e.code;
   const shown = rows.slice(0, 300);
   return `<section class="cost-evb" tabindex="-1"><div class="block-head"><h3>근거 전표 · ${esc(name)} ${esc(e.code)}${e.parent ? " (세부 포함)" : ""} · ${e.ym ? esc(ymLabel(e.ym)) : "기간 전체"}</h3><button type="button" class="ev-btn" data-act="evclose">닫기</button></div>
-<p class="meta">${rows.length}행 · 합계 ${wonT(sum)}${rows.length > shown.length ? ` · 앞 ${shown.length}행만 보임` : ""}</p>
-<div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${won(l.debit - l.credit)}</td></tr>`).join("")}</tbody></table></div></section>`;
+<p class="meta">${cnt(rows.length)}행 · 합계 ${wonT(sum)}${rows.length > shown.length ? ` · 앞 ${cnt(shown.length)}행만 보임` : ""}</p>
+<div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${amt(plValue(l))}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 
 function ymd(d: string) { return toIso(d); }

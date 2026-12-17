@@ -3,6 +3,7 @@ import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { debitNormal, groupOf, type Group } from "./classify";
 import { inAny, isCode, LOANS, openingToBalance, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
+import { plRows } from "../calc/profit";
 
 /** 빌린 돈: 가수금 + 차입금(accounts.ts LOANS). */
 const BORROWING: readonly CodeSet[] = ["suspense", ...LOANS];
@@ -49,7 +50,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     // 초기이월 부호는 계산 쪽 규칙 그대로(차감 계정 누계액·충당금은 대변).
     add(o.account, o.name, openingToBalance(o.account, o.amount, o.name) ?? 0);
   }
-  const plRaw = new Map<string, { name: string; dc: number }>();
+  const plRaw = new Map<string, { name: string; amount: number }>();
   // 법인세 결산분개(차 법인세비용 / 대 선납세금·미지급세금)가 든 전표: 그 전표의 선납세금 대변은 선납액에서 빼지 않는다(결산분개 전 잔액, 코덱스 검토 H03).
   const taxVouchers = new Set(lines.filter((l) => l.date <= to && groupOf(l.account, l.accountName) === "법인세").map((l) => `${l.date}|${l.voucher}`));
   let prepaidBack = 0;
@@ -59,10 +60,12 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     const g = groupOf(l.account, l.accountName);
     if (!g) { unknown.add(l.account); continue; }
     add(l.account, l.accountName, l.debit - l.credit);
-    if (l.date >= start && ["매출", "원가", "판관비", "영업외수익", "영업외비용", "법인세"].includes(g)) {
-      const r = plRaw.get(l.account) ?? { name: l.accountName, dc: 0 };
-      r.dc += l.debit - l.credit; plRaw.set(l.account, r);
-    }
+  }
+  // 손익 계정 금액(정상 방향)은 calc/profit.ts plRows 한 곳에서.
+  for (const x of plRows(lines)) {
+    if (x.date < start || x.date > to) continue;
+    const r = plRaw.get(x.line.account) ?? { name: x.line.accountName, amount: 0 };
+    r.amount += x.v; plRaw.set(x.line.account, r);
   }
   const balances: Statements["balances"] = new Map();
   for (const [code, r] of raw) {
@@ -72,7 +75,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const pl: Statements["pl"] = new Map();
   for (const [code, r] of plRaw) {
     const g = groupOf(code, r.name)!;
-    pl.set(code, { name: r.name, amount: (debitNormal(g) ? r.dc : -r.dc) + 0, group: g });
+    pl.set(code, { name: r.name, amount: r.amount + 0, group: g });
   }
   const sumPl = (g: Group) => [...pl.values()].filter((x) => x.group === g).reduce((n, x) => n + x.amount, 0);
   const sumBal = (g: Group) => [...balances.values()].filter((x) => x.group === g).reduce((n, x) => n + x.balance, 0);

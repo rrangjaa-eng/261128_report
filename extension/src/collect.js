@@ -2,6 +2,7 @@
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
 import { sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
+import { cnt } from "../../web/src/calc/money.ts";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
 // 자금계획 화면은 달 단위로만 고르므로 3개월 뒤 달은 그 달 끝까지 받는다.
@@ -51,7 +52,7 @@ export function makeCollector({ replaceSources: save }) {
     if (!(want > 0)) return;
     for (const t0 = Date.now(); (heardSeq.get(k) || 0) < want && Date.now() - t0 < ms && !stopped(); ) await sleep(50);
     const got = heardSeq.get(k) || 0;
-    if (got < want && !stopped()) throw new Error(`화면이 보낸 응답 ${want}개 중 ${got}개만 왔습니다(${ms / 1000}초 기다림)`);
+    if (got < want && !stopped()) throw new Error(`화면이 보낸 응답 ${cnt(want)}개 중 ${cnt(got)}개만 왔습니다(${ms / 1000}초 기다림)`);
   }
 
   /** 탭에서 온 captured 를 단계가 가로챘으면 true(저장소에 바로 쓰지 않음). */
@@ -167,7 +168,7 @@ export function makeCollector({ replaceSources: save }) {
     const empty = journalEmptyProblem(all, m.key, m.rows.length);
     if (empty) throw new Error(empty);
     await replaceSources(yearSave(all, "wehago_journal", { [m.key]: { rows: m.rows, info } }).save);
-    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
+    s.note = `${cnt(m.rows.length)}줄`;
     return m.at;
   }
 
@@ -203,11 +204,11 @@ export function makeCollector({ replaceSources: save }) {
     }
     const stored = storedPrevJournal(all, year);   // 작년 자리에 여러 해가 있을 수 있어 그해 것을 고른다
     const d = decidePrevJournal({ stored, tb, prevYear: year, now: new Date() });
-    if (d.reuse) { s.note = `바뀐 것 없음 · 보관한 ${stored.rows.length.toLocaleString("ko-KR")}줄 그대로 씀`; return; }
+    if (d.reuse) { s.note = `바뀐 것 없음 · 보관한 ${cnt(stored.rows.length)}줄 그대로 씀`; return; }
     const m = await fetchJournal(src, year, true);
     const info = { 받은시각: m.at, 받은줄수: m.rows.length, 지문: tb?.fp ?? "", 지문기준일: tb?.asOf ?? "", 받은까닭: d.why };
     await replaceSources(yearSave(all, "wehago_journal_prev", { [m.key]: { rows: m.rows, info } }).save);
-    s.note = `${m.rows.length.toLocaleString("ko-KR")}줄 · ${d.why}`;
+    s.note = `${cnt(m.rows.length)}줄 · ${d.why}`;
   }
 
   // 0.4.0 화면(시산표·차입금현황·거래처별초기이월): 화면을 열고 [조회]만 누른다('불러오시겠습니까' 읽기 확인만 함께).
@@ -247,14 +248,14 @@ export function makeCollector({ replaceSources: save }) {
       rows += m.rows.length;
       if (typeof m.total === "number") { total = (total ?? 0) + m.total; counted += m.rows.length; }
     }
-    if (total !== null && counted < total) throw new Error(`화면 전체 ${total.toLocaleString("ko-KR")}건 중 ${counted.toLocaleString("ko-KR")}줄만 받았습니다. 이번 것은 저장하지 않았습니다`);
+    if (total !== null && counted < total) throw new Error(`화면 전체 ${cnt(total)}건 중 ${cnt(counted)}줄만 받았습니다. 이번 것은 저장하지 않았습니다`);
     // 시산표·초기이월은 해(기수)가 바뀌면 자리에 있던 작년 것을 작년 자리로 옮긴다(yearSave).
     const kept = (await chrome.storage.local.get("captures")).captures || {};
     const ys = yearSave(kept, def.source, parts);
     await replaceSources(ys.save);
     if (id === "opening") ctx.openingYearChanged = ys.changed;
-    const bits = [`${rows.toLocaleString("ko-KR")}줄`];
-    if (total !== null) bits.push(counted >= total ? `화면 전체 ${total.toLocaleString("ko-KR")}건` : `화면 전체 ${total.toLocaleString("ko-KR")}건 중 ${counted.toLocaleString("ko-KR")}줄만 받음`);
+    const bits = [`${cnt(rows)}줄`];
+    if (total !== null) bits.push(counted >= total ? `화면 전체 ${cnt(total)}건` : `화면 전체 ${cnt(total)}건 중 ${cnt(counted)}줄만 받음`);
     if (id === "trial_balance") {
       const i = Object.values(parts).at(-1).info;
       bits.push(`기준일 ${i.기준일}`);
@@ -293,7 +294,7 @@ export function makeCollector({ replaceSources: save }) {
     }
     await replaceSources({ wehago_opening_trade: parts });
     const n = Object.values(parts).reduce((a, p) => a + p.rows.length, 0);
-    return `계정 ${last.size}/${names.size}개 거래처 값 ${n.toLocaleString("ko-KR")}줄` + (missing.length ? ` · 응답 없는 계정 ${missing.length}개` : "");
+    return `계정 ${cnt(last.size)}/${cnt(names.size)}개 거래처 값 ${cnt(n)}줄` + (missing.length ? ` · 응답 없는 계정 ${cnt(missing.length)}개` : "");
   }
 
 
@@ -452,8 +453,8 @@ export function makeCollector({ replaceSources: save }) {
     dg.saved = true;
     const all = [...m.rows, ...(x ? x.rows : [])];
     const notBooked = all.filter((y) => ["1", "5"].includes(String(y.ty_jungstat))).length;
-    const excelNote = x ? `엑셀 ${x.rows.length.toLocaleString("ko-KR")}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
-    s.note = `카드사 ${m.rows.length.toLocaleString("ko-KR")}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${notBooked.toLocaleString("ko-KR")}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}${r?.status == null ? " · 전표상태 칸을 읽지 못함" : ""}`;
+    const excelNote = x ? `엑셀 ${cnt(x.rows.length)}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
+    s.note = `카드사 ${cnt(m.rows.length)}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${cnt(notBooked)}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}${r?.status == null ? " · 전표상태 칸을 읽지 못함" : ""}`;
   }
 
   // 자금계획: 작업 창에서 연다. 기수가 해마다 달라 해마다 화면을 따로 연다.
@@ -484,7 +485,7 @@ export function makeCollector({ replaceSources: save }) {
       for (const m of buf) if (by[m.source]) by[m.source][m.key] = m.rows;
       await replaceSources(by);
       const n = Object.values(by.wehago_plan_detail).reduce((a, r) => a + r.length, 0);
-      s.note = `${months.length}개월 · 상세 ${n.toLocaleString("ko-KR")}줄`;
+      s.note = `${cnt(months.length)}개월 · 상세 ${cnt(n)}줄`;
     } finally { /* 탭은 위에서 닫음 */ }
   }
 
@@ -553,12 +554,12 @@ export function makeCollector({ replaceSources: save }) {
         if (!sig || !m.rows.some((r) => listNo(r) !== null)) { ended = true; break; }   // 그 해에 줄이 없거나(합계 줄만) 끝 쪽
         if (seen.has(sig)) {
           // 쪽 주소로 넘길 때 끝을 지나면 마지막 쪽이 다시 올 수 있다. 2쪽이 1쪽과 같거나 링크로 넘겼는데 같으면 쪽 넘기기가 안 된 것.
-          if (picked || n === 2) throw new Error(`${n}쪽이 앞 쪽과 같습니다(쪽 넘기기가 안 됨)`);
+          if (picked || n === 2) throw new Error(`${cnt(n)}쪽이 앞 쪽과 같습니다(쪽 넘기기가 안 됨)`);
           ended = true;
           break;
         }
         const gap = pageGap(last, m.rows);
-        if (gap) throw new Error(`${n}쪽: ${gap}. 이번 목록은 저장하지 않았습니다`);
+        if (gap) throw new Error(`${cnt(n)}쪽: ${gap}. 이번 목록은 저장하지 않았습니다`);
         seen.add(sig);
         // 쪽 이름: 주소로 읽었으면 화면이 준 이름(page=N), 링크로 읽었으면 주소가 바뀌지 않으므로 지어 붙인다. 올해가 아닌 자리·고른 해는 gyear 를 붙인다(사이트가 해를 알아봄).
         const base = picked ? `page=${kind === "project" ? (n === 1 ? 1 : rows) : n}` : m.key;
@@ -566,7 +567,7 @@ export function makeCollector({ replaceSources: save }) {
         rows += m.rows.length;
         const ln = listNo(m.rows.at(-1));
         if (ln !== null) last = ln;
-        s.note = `${own ? "" : `${year}년 `}${n}쪽 · ${rows.toLocaleString("ko-KR")}줄`;
+        s.note = `${own ? "" : `${year}년 `}${cnt(n)}쪽 · ${cnt(rows)}줄`;
         if (last === 1) { ended = true; break; }   // 번호 1까지 왔으면 끝
         if (picked) {
           const i = nextPagerIndex(m.pager, kind === "project" ? rows : n + 1, n + 1);
@@ -574,18 +575,18 @@ export function makeCollector({ replaceSources: save }) {
           const wait = waitCaptured(tab.id, (x) => x.source === source, 30000);
           const r = await tell(tab.id, { type: "goPage", index: i });
           const got = r?.ok ? (await wait)?.at(-1) ?? null : null;
-          mark(`${n + 1}쪽`, got, { 누른링크: m.pager?.[i] || null });
-          if (!got) throw new Error(`${n + 1}쪽을 읽지 못했습니다`);
-          if (pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${n + 1}쪽으로 넘기자 ${year}년 조회가 풀렸습니다. 이번 목록은 저장하지 않았습니다`);
+          mark(`${cnt(n + 1)}쪽`, got, { 누른링크: m.pager?.[i] || null });
+          if (!got) throw new Error(`${cnt(n + 1)}쪽을 읽지 못했습니다`);
+          if (pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${cnt(n + 1)}쪽으로 넘기자 ${year}년 조회가 풀렸습니다. 이번 목록은 저장하지 않았습니다`);
           m = got;
         } else {
-          const got = await load(intranetPageUrl(kind, n + 1, rows), `${n + 1}쪽`);
-          if (!got) throw new Error(`${n + 1}쪽을 읽지 못했습니다`);
-          if (sel && pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${n + 1}쪽이 ${year}년 목록이 아닙니다. 이번 목록은 저장하지 않았습니다`);
+          const got = await load(intranetPageUrl(kind, n + 1, rows), `${cnt(n + 1)}쪽`);
+          if (!got) throw new Error(`${cnt(n + 1)}쪽을 읽지 못했습니다`);
+          if (sel && pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${cnt(n + 1)}쪽이 ${year}년 목록이 아닙니다. 이번 목록은 저장하지 않았습니다`);
           m = got;
         }
       }
-      if (!ended) throw new Error(`${MAX_PAGES}쪽을 넘겨도 끝이 나오지 않았습니다`);
+      if (!ended) throw new Error(`${cnt(MAX_PAGES)}쪽을 넘겨도 끝이 나오지 않았습니다`);
       if (last !== null && last !== 1) throw new Error(`마지막 번호가 ${last}입니다(1까지 와야 함). 이번 목록은 저장하지 않았습니다`);
       if (!own) {
         // 내용으로 확인한다: 올해 목록과 같으면 그 해 목록이 아니다. 저장하지 않고, 예전에 잘못 저장된 것도 비운다.
@@ -597,7 +598,7 @@ export function makeCollector({ replaceSources: save }) {
         }
       }
       await replaceSources({ [store]: parts });
-      if (!own) s.note = `${year}년 ${rows.toLocaleString("ko-KR")}줄`;
+      if (!own) s.note = `${year}년 ${cnt(rows)}줄`;
     } catch (e) {
       // 올해가 아닌 자리: 못 받은 까닭을 「진단」 조각으로 남긴다. 앞서 제대로 받아 둔 그 해 목록이 있으면 그대로 둔다.
       if (!own) {
@@ -661,12 +662,12 @@ export function makeCollector({ replaceSources: save }) {
           parts[q] = prev ? { at: prev.at, rows: prev.rows || [], info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
           if (prev?.rows?.length) kept++;
         }
-        s.note = `${i + 1} / ${queries.length}건${failed.length ? ` · 못 읽음 ${failed.length}` : ""}`;
+        s.note = `${cnt(i + 1)} / ${cnt(queries.length)}건${failed.length ? ` · 못 읽음 ${cnt(failed.length)}` : ""}`;
       }
-      if (queries.length && failed.length === queries.length) throw new Error(`상세 ${queries.length}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음) · 예전 자료는 그대로 둠`);
+      if (queries.length && failed.length === queries.length) throw new Error(`상세 ${cnt(queries.length)}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음) · 예전 자료는 그대로 둠`);
       await replaceSources({ intranet_payment_details: parts });
       if (failed.length) s.partial = failed.length;
-      s.note = `${(queries.length - failed.length).toLocaleString("ko-KR")}건(지급요청일 90일 전부터)${failed.length ? ` · 못 읽은 ${failed.length}건${kept ? `(${kept}건은 예전 상세 그대로)` : ""}: ${failed.join(", ")}` : ""}`;
+      s.note = `${cnt((queries.length - failed.length))}건(지급요청일 90일 전부터)${failed.length ? ` · 못 읽은 ${cnt(failed.length)}건${kept ? `(${cnt(kept)}건은 예전 상세 그대로)` : ""}: ${failed.join(", ")}` : ""}`;
     } finally {
       chrome.tabs.remove(tab.id).catch(() => {});
     }

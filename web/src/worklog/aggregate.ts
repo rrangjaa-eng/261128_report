@@ -4,6 +4,7 @@ import { seoulIso, isoAddDays, weekdayOf, mondayOf, toIso, isoMonthEnd } from ".
 import type { Case, Detail, Entry, Worklog, ReportKind, Area, WorkKind, RedoCause } from "./model";
 import { REDO_CAUSES } from "./model";
 import { AREAS, EVENT_AREA, evDismissed, entryKind, forReport, nextsOf } from "./model";
+import { cnt } from "../calc/money";
 
 // ───────── 기간 ─────────
 export const addDays = isoAddDays;
@@ -119,7 +120,7 @@ export function latestNext(u: Unit, end: string) {
   const open = nextsOf(last.detail).filter((n) => { const d = u.nextDone?.[nextKey(last!.id, n.idx)]; return !(d && d <= end); });   // 할 일로 끝낸 다음 조치는 뺀다
   if (!open.length) return null;
   const first = [...open].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.idx - b.idx)[0]!;
-  return { what: first.what + (open.length > 1 ? ` 외 ${open.length - 1}건` : ""), who: first.who, due: first.due, date: last.date, id: last.id };
+  return { what: first.what + (open.length > 1 ? ` 외 ${cnt(open.length - 1)}건` : ""), who: first.who, due: first.due, date: last.date, id: last.id };
 }
 
 // ───────── 기간 집계 ─────────

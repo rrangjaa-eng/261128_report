@@ -69,8 +69,8 @@ export const wonT = (n: Amount, empty = "—"): string => (ok(n) ? `${amt(n)}원
 /** 증감: 「+1,200」·「−1,200」, 0 은 「0」. */
 export const signedAmt = (n: Amount, empty = "—"): string => (!ok(n) ? empty : Math.round(n) > 0 ? `+${amt(n)}` : amt(n));
 /** 요약·카드 금액: 「4억 4,770만」·「8,410만」·「0」. 만 원 아래는 반올림(1만 원 미만은 「N원」). */
-export const eok = (n: number): string => {
-  if (!ok(n)) return "—";
+export const eok = (n: Amount, empty = "—"): string => {
+  if (!ok(n)) return empty;
   const a = Math.abs(n), s = n < 0 ? "−" : "";
   if (a > 0 && a < 1e4) return `${s}${amt(a)}원`;
   const r = Math.round(a / 1e4), e = Math.floor(r / 1e4), m = r % 1e4;
@@ -79,6 +79,26 @@ export const eok = (n: number): string => {
 };
 /** 글 속 요약 금액: 「4억 4,770만원」. 만 원 미만은 eok 가 이미 「N원」이라 한 번만 붙인다. */
 export const eokT = (n: number): string => { const t = eok(n); return t === "—" || t.endsWith("원") ? t : `${t}원`; };
-
+/** 부호 붙은 글 금액: 「+3,000원」·「−3,000원」·「0원」. */
+export const signedWonT = (n: Amount, empty = "—"): string => (ok(n) ? `${signedAmt(n)}원` : empty);
+/** 부호 붙은 요약: 「+1억 2,000만」·「−8,410만」·「0」(0 은 부호 없음, signedAmt 와 같게). */
+export const signedEok = (n: number): string => { const t = eok(n); return ok(n) && t !== "0" && n > 0 ? `+${t}` : t; };
+/** 부호 붙은 글 속 요약: 「+1억 2,000만원」. */
+export const signedEokT = (n: number): string => { const t = signedEok(n); return t === "—" || t.endsWith("원") ? t : `${t}원`; };
+/** 차트 축·끝 이름표 짧은 꼴: 「4.2억」·「15억」·「3,500만」·「900」. d = 억 소수 자리, "만" = 만 단위로만. */
+export const eokAxis = (v: number, d?: number | "만"): string => {
+  const a = Math.abs(v), s = v < 0 ? "−" : "";
+  if (d === "만") return `${s}${amt(a / 1e4)}만`;
+  if (a >= 1e8) return `${s}${+(a / 1e8).toFixed(d ?? (a >= 1e9 ? 0 : 1))}억`;
+  if (a >= 1e4) return `${s}${amt(a / 1e4)}만`;
+  return `${s}${amt(a)}`;
+};
+/** 건수·행 수·인원 꼴(금액 아님): 「12,345」, 자릿수를 주면 소수 그만큼(「3.50」). 쉼표 꼴은 이 파일 한 곳에서만 만든다. */
+export const cnt = (n: Amount, digits?: number, empty = "—"): string =>
+  !ok(n) ? empty : digits === undefined ? n.toLocaleString("ko-KR") : n.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+/** 단위 붙은 수량(업무일지 등): 단위가 「원」이면 금액 꼴(wonT), 아니면 「12,345개」. */
+export const withUnit = (n: Amount, unit: string, empty = "—"): string => (!ok(n) ? empty : unit === "원" ? wonT(n) : `${cnt(n)}${unit}`);
+/** 정확해야 하는 경계 금액(세율 구간 등): 억 단위로 딱 떨어지면 「2억」, 아니면 원 단위까지 「200,000,001원」. */
+export const eokExact = (n: number): string => (n % 1e8 === 0 ? eok(n) : wonT(n));
 /** 비율 글자(0.1 → 「10%」, 0.25 → 「25%」, 소수 한 자리까지, 0은 뗌). 세율·기준표 비율을 글에 쓸 때 쓴다. 표 칸의 소수 고정 꼴(toFixed)은 아직 화면마다 따로 있다. */
 export const ratePct = (r: number): string => `${Math.round(r * 1000) / 10}%`;

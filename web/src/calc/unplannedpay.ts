@@ -3,12 +3,12 @@
 // 자금계획 지급은 아직 안 낸 줄(장부에서 이미 낸 것으로 확인된 줄은 뺌)만 센다.
 // 매달 꼭 나갈 돈(recurring.ts)으로 이미 예상 출금에 든 거래처는 뺀다(카드 대금 등, 두 번 알리지 않게).
 import type { PlanItem } from "./cashflow";
-import { evWon, type CheckResult } from "./checks";
+import { type CheckResult } from "./checks";
 import { tradeKey } from "./keys";
 import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 import { toIso } from "./util";
-import { wonT } from "./money";
+import { cnt, wonT } from "./money";
 
 export interface UnplannedPayable { tradeCode: string; tradeName: string; balance: number; planned: number; gap: number }
 
@@ -36,14 +36,14 @@ export function payablesNotInPlan(
   const total = items.reduce((s, x) => s + x.gap, 0);
   const check: CheckResult = {
     id: "payables-not-in-plan", title: "장부의 미지급 채무 · 자금계획에 없음",
-    ...(items.length ? { brief: `자금계획 지급이 없거나 모자란 거래처 ${items.length}곳 · ${wonT(total)}\n4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산과 겹칠 수 있음).` } : {}),
+    ...(items.length ? { brief: `자금계획 지급이 없거나 모자란 거래처 ${cnt(items.length)}곳 · ${wonT(total)}\n4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산과 겹칠 수 있음).` } : {}),
     status: items.length ? "unknown" : "ok",
     detail: items.length
-      ? `외상매입금·미지급금이 남았는데 자금계획 지급이 없거나 모자란 거래처 ${items.length}곳, ${wonT(total)}: ${items.slice(0, 3).map((x) => `${x.tradeName || x.tradeCode} ${wonT(x.gap)}`).join(", ")}${items.length > 3 ? ` 외 ${items.length - 3}곳` : ""}. 4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산 예상 출금과 겹칠 수 있음).`
+      ? `외상매입금·미지급금이 남았는데 자금계획 지급이 없거나 모자란 거래처 ${cnt(items.length)}곳, ${wonT(total)}: ${items.slice(0, 3).map((x) => `${x.tradeName || x.tradeCode} ${wonT(x.gap)}`).join(", ")}${items.length > 3 ? ` 외 ${cnt(items.length - 3)}곳` : ""}. 4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산 예상 출금과 겹칠 수 있음).`
       : "장부에 남은 미지급 채무는 모두 자금계획에 지급이 잡혀 있습니다(거래처코드 기준).",
     evidence: {
-      facts: [["견준 것", "거래처마다 장부 미지급 잔액(외상매입금·미지급금) − 아직 안 낸 자금계획 지급 합(거래처코드로 이음). 0원보다 크면 자금계획에 없는 몫"], ["잔액이 남은 거래처", `${payables.filter((t) => t.balance > 0).length}곳`], ["자금계획에 없는 몫이 있는 거래처", `${items.length}곳 · ${evWon(total)}`], ["거래처마다 자세히", "건별 표의 거래처를 누르면 자금계획 줄·원전표·남은 전표가 보입니다"]],
-      tables: [{ title: `잔액이 남은 거래처 ${payables.filter((t) => t.balance > 0).length}곳`, heads: ["거래처코드", "거래처", "장부 잔액(원)", "자금계획 지급(원)", "자금계획에 없는 몫(원)"], rows: payables.filter((t) => t.balance > 0).map((t) => { const k = /^\d+$/.test(t.tradeCode.trim()) ? tradeKey(t.tradeCode) : "", pl = k ? planned.get(k) ?? 0 : 0; return [t.tradeCode, t.tradeName, t.balance, pl, Math.max(t.balance - pl, 0)] as (string | number)[]; }).sort((a, b) => (b[4] as number) - (a[4] as number)) }],
+      facts: [["견준 것", "거래처마다 장부 미지급 잔액(외상매입금·미지급금) − 아직 안 낸 자금계획 지급 합(거래처코드로 이음). 0원보다 크면 자금계획에 없는 몫"], ["잔액이 남은 거래처", `${cnt(payables.filter((t) => t.balance > 0).length)}곳`], ["자금계획에 없는 몫이 있는 거래처", `${cnt(items.length)}곳 · ${wonT(total, "모름")}`], ["거래처마다 자세히", "건별 표의 거래처를 누르면 자금계획 줄·원전표·남은 전표가 보입니다"]],
+      tables: [{ title: `잔액이 남은 거래처 ${cnt(payables.filter((t) => t.balance > 0).length)}곳`, heads: ["거래처코드", "거래처", "장부 잔액(원)", "자금계획 지급(원)", "자금계획에 없는 몫(원)"], rows: payables.filter((t) => t.balance > 0).map((t) => { const k = /^\d+$/.test(t.tradeCode.trim()) ? tradeKey(t.tradeCode) : "", pl = k ? planned.get(k) ?? 0 : 0; return [t.tradeCode, t.tradeName, t.balance, pl, Math.max(t.balance - pl, 0)] as (string | number)[]; }).sort((a, b) => (b[4] as number) - (a[4] as number)) }],
     },
   };
   return { items, total, check };

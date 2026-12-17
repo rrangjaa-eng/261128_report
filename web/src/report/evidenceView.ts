@@ -2,10 +2,11 @@
 // 탭: 계산(판정·견준 것·숫자·쓴 자료) → 근거 표들 → 걸린 건. 계산은 다시 하지 않고 점검이 가진 근거만 그린다.
 import type { SecDef } from "../secTabs";
 import type { Check } from "./model";
-import { esc, won } from "./format";
+import { esc } from "./format";
+import { amt, cnt } from "../calc/money";
 
 const ST = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
-const cell = (v: unknown) => (typeof v === "number" ? `<td class="n">${won(v)}</td>` : `<td title="${esc(String(v ?? ""))}">${esc(String(v ?? ""))}</td>`);
+const cell = (v: unknown) => (typeof v === "number" ? `<td class="n">${amt(v)}</td>` : `<td title="${esc(String(v ?? ""))}">${esc(String(v ?? ""))}</td>`);
 const table = (heads: string[], rows: unknown[][]) =>
   `<div class="proof-ev"><table class="ev"><thead><tr>${heads.map((h) => `<th${h.endsWith("(원)") ? ` class="n"` : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>`;
 
@@ -30,8 +31,8 @@ export function evidenceHtml(c: Check): { title: string; html: string; tabs: Sec
   });
   const hit = hitTable(c);
   if (hit) {
-    parts.push(`<section class="look-sec ev-hit"><h3 class="proof-h">걸린 건 ${hit.rows.length.toLocaleString("ko-KR")}건</h3>${table(hit.heads, hit.rows)}</section>`);
-    tabs.push({ title: `걸린 건 ${hit.rows.length.toLocaleString("ko-KR")}`, start: ".ev-hit" });
+    parts.push(`<section class="look-sec ev-hit"><h3 class="proof-h">걸린 건 ${cnt(hit.rows.length)}건</h3>${table(hit.heads, hit.rows)}</section>`);
+    tabs.push({ title: `걸린 건 ${cnt(hit.rows.length)}`, start: ".ev-hit" });
   }
   return { title: `점검 근거 · ${c.label ?? c.title}`, html: parts.join(""), tabs };
 }

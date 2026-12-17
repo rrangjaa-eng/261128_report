@@ -2,6 +2,7 @@
 // 표 안에서 펼치는 대신 오른쪽 서랍에 그 줄의 값·계산 방법·근거 분개장 줄을 보인다. 지금 보던 표를 떠나지 않는다.
 // 값은 화면에 그린 것을 그대로 옮긴다(여기서 다시 계산하지 않음).
 import { pageTable, secTabs, type SecDef } from "./secTabs";
+import { cnt } from "./calc/money";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -121,7 +122,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     const why = [sub?.querySelector(":scope > td > ol.gap-clues")?.outerHTML, sub?.querySelector(":scope > td > details.clue-more")?.outerHTML, sub?.querySelector("table.gap-bridge")?.outerHTML].filter(Boolean).join("") || undefined;
     const body = rowBody({ pairs, how, foldHow: proj, why, whyHref: gr && gr !== row ? `#own/${gr.id.slice(2)}` : undefined });
     return reveal(name || h || "근거", `${body}
-${evTable ? `<h3 class="proof-h">근거 ${n}행 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
+${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
   }
   /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */
   function openCheck(row: HTMLTableRowElement, ref: string) {
@@ -144,7 +145,7 @@ ${evTable ? `<h3 class="proof-h">근거 ${n}행 <small>${h ? `${esc(h)} · ` : "
     box.querySelectorAll("tbody").forEach((tb) => { Array.from((tb as HTMLTableSectionElement).rows).slice(100).forEach((tr) => { tr.remove(); cut++; }); });
     const fixable = row.querySelector(".c-cnt .sub")?.textContent?.trim();
     return reveal(cell("check-title") || "점검", `<dl class="proof-dl"><dt>상태</dt><dd>${esc(cell("check-state"))}</dd><dt>내용</dt><dd>${esc(cell("check-note"))}</dd><dt>건수</dt><dd>${esc(cell("c-cnt").replace(fixable ?? "", "").trim() || "–")}${fixable ? ` · ${esc(fixable)}` : ""}</dd></dl>
-${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ? `<p class="meta">나머지 ${cut.toLocaleString("ko-KR")}행은 화면에서 봅니다.</p>` : ""}${fixable ? `<p class="meta">직접 수정는 「화면에서 보기」에서 합니다.</p>` : ""}${goLink(`#own/${ref}`)}`, row);
+${box.innerHTML ? `<div class="proof-clone">${box.innerHTML}</div>` : ""}${cut ? `<p class="meta">나머지 ${cnt(cut)}행은 화면에서 봅니다.</p>` : ""}${fixable ? `<p class="meta">직접 수정는 「화면에서 보기」에서 합니다.</p>` : ""}${goLink(`#own/${ref}`)}`, row);
   }
   /** #own/<항목>: 서랍에 열 수 있으면 연다(못 열면 false — 그 화면으로 간다). */
   function openRef(ref: string, mark?: Element | null) {

@@ -2,6 +2,7 @@
 import { makeStore, indexedDbBackend, type Captures } from "../localstore";
 import { makeBackup, readBackup, backupFileName, describeBackup, type Backup } from "./format";
 import { describePoint, fetchPoints, type MergeResult } from "./saved";
+import { cnt } from "../calc/money";
 
 export type Answer = { ok: true; value: unknown } | { ok: false; error: string };
 export type Ask = (msg: unknown) => Promise<Answer>;
@@ -158,7 +159,7 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
     look.disabled = false;
     if (typeof got === "string") { msg.textContent = `기록을 읽지 못했습니다: ${got}`; return; }
     const ps = got.points;
-    msg.textContent = (ps.length ? `값이 바뀐 시점 ${ps.length}곳(최근 것부터).` : "기록이 없습니다.") + (got.warn ? ` ${got.warn}.` : "");
+    msg.textContent = (ps.length ? `값이 바뀐 시점 ${cnt(ps.length)}곳(최근 것부터).` : "기록이 없습니다.") + (got.warn ? ` ${got.warn}.` : "");
     const t = document.createElement("table");
     t.innerHTML = `<thead><tr><th>시점</th><th>그때 직접 설정값</th><th></th></tr></thead>`;
     const tb = document.createElement("tbody");
@@ -171,7 +172,7 @@ function mountSavedPoints(root: HTMLElement, saved: { apply: (name: string) => P
         b.disabled = true; msg.textContent = "되살리는 중…";
         const r = await saved.apply(p.name);
         if (!r) { msg.textContent = "그 기록을 읽지 못했습니다."; b.disabled = false; return; }
-        const parts = [r.fixes ? `직접 정한 것 ${r.fixes}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${r.edits}항목` : ""].filter(Boolean);
+        const parts = [r.fixes ? `직접 정한 것 ${cnt(r.fixes)}건` : "", ...r.settings, r.edits ? `대표 보고 수정값 ${r.edits}항목` : ""].filter(Boolean);
         msg.textContent = parts.length ? `되살렸습니다: ${parts.join(" · ")}. 화면을 다시 계산했습니다.` : "더할 값이 없습니다(이미 다 있음).";
       });
       tb.append(tr);

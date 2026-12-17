@@ -2,7 +2,7 @@
 // 근거 묶음(mgmtDocs Basis)만 읽는다. 숫자는 묶음이 그린 그 값(sum·rows)이라 다시 계산하지 않는다.
 import type { Basis, Recon } from "./mgmtDocs";
 import { esc } from "./format";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 /** 고른 것: 묶음 id → 전부("all") 또는 고른 줄 열쇠. */
 export type Picked = Map<string, "all" | Set<string>>;
@@ -21,7 +21,7 @@ function pickedText(b: Basis, p: "all" | Set<string>): string {
   if (p === "all") return esc(b.sum);
   const rs = b.rows.filter((r) => p.has(r.key));
   const total = rs.reduce((a, r) => a + r.amount, 0);
-  return `고른 ${rs.length}줄 합계 ${wonT(total)} — ${rs.map((r) => `<span>${esc(r.label)}</span>`).join(", ")}`;
+  return `고른 ${cnt(rs.length)}줄 합계 ${wonT(total)} — ${rs.map((r) => `<span>${esc(r.label)}</span>`).join(", ")}`;
 }
 
 /** 고른 것만 인쇄할 때 맨 앞에 붙는 한 장 요약(인쇄용, 설명 글은 넣지 않는다). */
@@ -39,7 +39,7 @@ export function tocHtml(bases: Basis[], rec: Recon[], picked: Picked): string {
   const li = (b: Basis) => {
     const p = picked.get(b.id), part = p instanceof Set ? p.size : 0, ok = basisMatch(b, rec);
     return `<li class="mg-toc-row${p ? " on" : ""}"><input type="checkbox" class="mg-pick" data-basis="${esc(b.id)}" aria-label="${esc(b.no)} 고르기"${p === "all" ? " checked" : ""}${part ? ` data-part="${part}"` : ""}>` +
-      `<button type="button" class="mg-go" data-go="mgb-${esc(b.id)}"><span class="no">${esc(b.no)}</span><span class="t">${esc(b.title)}</span><span class="s">${part ? `고른 ${part}줄` : esc(b.sum)}</span></button>` +
+      `<button type="button" class="mg-go" data-go="mgb-${esc(b.id)}"><span class="no">${esc(b.no)}</span><span class="t">${esc(b.title)}</span><span class="s">${part ? `고른 ${cnt(part)}줄` : esc(b.sum)}</span></button>` +
       `<span class="mg-ok${ok === "어긋남" ? " bad" : ""}">${ok ?? ""}</span></li>`;
   };
   return `<nav class="mg-toc no-print" aria-label="근거 목차"><div class="mg-toc-h"><b>근거 목차</b><span>고른 것만 인쇄할 수 있습니다</span></div>` +

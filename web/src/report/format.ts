@@ -1,11 +1,9 @@
 // 보고 화면 공통 표기: 금액은 원 단위 쉼표, 날짜는 "12월 4일(금)".
 import type { Won } from "./model";
-import { amt, eok } from "../calc/money";
-export { eok };
+import { amt, eok, wonT } from "../calc/money";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export const won = (n: Won) => amt(n);   // 표 칸 금액(calc/money.ts 한 곳)
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (d: string) => DOW[new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay()];
@@ -30,10 +28,12 @@ export function collectFigures<T>(draw: () => T): { out: T; figs: Figure[] } {
   sink = figs;
   try { return { out: draw(), figs }; } finally { sink = prev; }
 }
-export const fig = (r: string, n: Won) => (record(r, n), ref(r, won(n)));
+export const fig = (r: string, n: Won) => (record(r, n), ref(r, amt(n)));
 
 export const PENDING = `<span class="pending">아직 다 안 입금</span>`;
 
 export const figE = (r: string, n: Won) => (record(r, n), ref(r, eok(n)));
+/** 글 속 근거 숫자: 「98,000원」(뒤에 원을 손으로 붙이지 않음). */
+export const figT = (r: string, n: Won) => (record(r, n), ref(r, wonT(n)));
 /** 점검 항목 한 줄의 주소 열쇠(#own/chk-…). 제목에서 글자·숫자만 남긴다(주소에 그대로 넣을 수 있게). */
 export const chkRef = (title: string) => "chk-" + title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");

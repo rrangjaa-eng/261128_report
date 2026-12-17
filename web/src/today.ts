@@ -5,7 +5,7 @@ import { isoAddDays, weekdayOf } from "./calc/util";
 import type { ProfitGapModel } from "./report/model";
 import { gapRows } from "./summary";
 import { cutPages, pagerText } from "./pager";
-import { wonT } from "./calc/money";
+import { cnt, signedWonT, wonT } from "./calc/money";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
@@ -15,7 +15,6 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
   grp?: string; amt?: number }
 
-const wn = (n: number | null | undefined) => wonT(n);
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 // 프로젝트 차이는 원인마다가 아니라 프로젝트마다 한 줄(projectGapTodos, 사용자 카드 2026-12-17 「프로젝트마다 한 줄」). 원인은 「근거 보기」에서.
 
@@ -24,7 +23,7 @@ const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 export function invoiceTodo(x: { client: string; date: string; amount: number | null }, ref: string, today: string): TodayItem {
   const days = Math.round((Date.parse(today) - Date.parse(x.date)) / 864e5);
   return { id: `inv-${ref}`, kind: "손익·프로젝트", grp: "계산서 미발행", amt: x.amount ?? 0, level: "주의", title: x.client,
-    sub: `행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `안 낸 금액 ${wn(x.amount)}(견적 − 장부 매출)`}`,
+    sub: `행사 ${md(x.date)}(${days}일 경과) · ${x.amount === null ? "견적 없음 · 장부 매출 0" : `안 낸 금액 ${wonT(x.amount)}(견적 − 장부 매출)`}`,
     acts: [{ label: "근거 보기", hash: `#own/${ref}`, pri: true }] };
 }
 
@@ -48,7 +47,7 @@ const invoiceOnly = (r: { parts: { key: string; amount: number }[] }) => {
 export function projectGapTodos(gap: ProfitGapModel | null | undefined, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
   const skip = new Set((gap?.rows ?? []).filter((r) => invoiced.has(r.code) && invoiceOnly(r)).map((r) => r.id));
   return gapRows(gap).filter((r) => !skip.has(r.id)).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
-    sub: `차이 ${r.diff > 0 ? "+" : r.diff < 0 ? "−" : ""}${wn(Math.abs(r.diff))}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wn(r.iProfit)} · 장부 이익 ${wn(r.bProfit)}`,
+    sub: `차이 ${signedWonT(r.diff)}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wonT(r.iProfit)} · 장부 이익 ${wonT(r.bProfit)}`,
     acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true }] }));
 }
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
@@ -88,7 +87,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
     : `<a class="btn sm${a.pri ? " pri" : ""}" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`;
   const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
   const groups = homeGroups(items, today);
-  const head = (g: HomeGroup, n: number, cont: boolean) => `<tr class="today-g" data-tg="${esc(g)}"><th colspan="3">${esc(g)} <b>${n}건</b>${cont ? " <small>이어서</small>" : ""}${notes[g] ? `<span class="today-gn">${notes[g]}</span>` : ""}</th></tr>`;
+  const head = (g: HomeGroup, n: number, cont: boolean) => `<tr class="today-g" data-tg="${esc(g)}"><th colspan="3">${esc(g)} <b>${cnt(n)}건</b>${cont ? " <small>이어서</small>" : ""}${notes[g] ? `<span class="today-gn">${notes[g]}</span>` : ""}</th></tr>`;
   const flat = groups.flatMap((x) => x.rows.map((r) => ({ g: x.g, n: x.rows.length, r })));
   // per: 한 쪽 줄 수, 또는 쪽마다 첫 줄 번호(cutPages, 잰 높이로 나눈 것)
   const cuts = typeof per === "number" ? (per > 0 ? Array.from({ length: Math.max(1, Math.ceil(flat.length / per)) }, (_, i) => i * per) : [0]) : per.length ? per : [0];
@@ -98,7 +97,7 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
   shown.forEach((x, i) => { if (i === 0 || shown[i - 1]!.g !== x.g) body += head(x.g, x.n, i === 0 && flat.indexOf(x) > 0 && flat[flat.indexOf(x) - 1]!.g === x.g); body += row(x.r); });
   if (!body) body = `<tr><td colspan="3" class="meta">지금 확인할 것이 없습니다.</td></tr>`;
   const pager = pages > 1 ? `<nav class="ft-pager today-pager" aria-label="쪽"><button type="button" class="tool-btn" data-tpg="${pg - 1}"${pg ? "" : " disabled"}>‹ 이전</button><span class="ft-pn">${pagerText(pg, pages, cuts[pg]!, cuts[pg + 1] ?? flat.length, flat.length)}</span><button type="button" class="tool-btn" data-tpg="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>다음 ›</button></nav>` : "";
-  return `<section class="today" id="today-box"><div class="today-h"><h2>확인할 것 <small>한 목록 · 처리하면 빠짐</small></h2>${doneToday ? `<span class="today-done">오늘 끝낸 일 ${doneToday}건</span>` : ""}</div>
+  return `<section class="today" id="today-box"><div class="today-h"><h2>확인할 것 <small>한 목록 · 처리하면 빠짐</small></h2>${doneToday ? `<span class="today-done">오늘 끝낸 일 ${cnt(doneToday)}건</span>` : ""}</div>
 <div class="today-scroll"><table class="today-tbl"><thead><tr><th>무엇</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table>${pager}</div></section>`;
 }
 /** 묶음별 줄(빈 묶음은 뺌). 위 3단계 칸의 「묶음별 건수」도 이것으로 센다. */
