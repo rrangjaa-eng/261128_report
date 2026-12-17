@@ -32,3 +32,17 @@ describe("조문을 받을 수 있는 법령", () => {
     expect(laws.filter((l) => !(LAWS as string[]).includes(l))).toEqual([]);
   });
 });
+
+describe("법인세+지방소득세 한 곳", () => {
+  it("지방소득세는 산출세액 × 비율, 10원 아래 버림", async () => {
+    const { localTax, taxWithLocal } = await import("./rules");
+    expect(localTax(1_234_567, 2026)).toBe(123_450);
+    expect(taxWithLocal(100_000_000, 2026)).toBe(corpTax(100_000_000, 2026) + localTax(corpTax(100_000_000, 2026), 2026));
+  });
+  it("과세표준에서 금액을 빼면 줄어드는 세금(한계세율, 0 아래로 안 감)", async () => {
+    const { taxCut, taxWithLocal } = await import("./rules");
+    expect(taxCut(300_000_000, 100_000_000, 2026)).toBe(taxWithLocal(300_000_000, 2026) - taxWithLocal(200_000_000, 2026));
+    expect(taxCut(50_000_000, 80_000_000, 2026)).toBe(taxWithLocal(50_000_000, 2026));
+    expect(taxCut(50_000_000, -10_000_000, 2026)).toBe(taxWithLocal(50_000_000, 2026) - taxWithLocal(60_000_000, 2026));
+  });
+});

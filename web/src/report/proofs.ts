@@ -116,7 +116,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     [...pays.map((x) => [esc(x.client), wonT(x.amount)] as Pair), ...added.map((q) => [`${esc(q.client)} <span class="sub">자금계획에 없는 요청</span>`, wonT(q.amount)] as Pair), ["합", `<b>${wonT(pj.payTotal)}</b>`]],
     "위하고 자금계획 · 인트라넷 지급요청서", "#own/pay"));
   t.push(proofTemplate("ar", "회수 기일 경과 채권", "입금 예정일이 지난 매출채권입니다. 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤입니다. 금액이 큰 곳부터 연락합니다.",
-    [...[...m.overdue].sort((a, b) => b.amount - a.amount).map((r) => [esc(r.client), `${wonT(r.amount)}<span class="sub">약속일 ${md(r.dueDate)} · ${r.daysLate}일 지남</span>`] as Pair), ["합", `<b>${wonT(sum(m.overdue))}</b>`]],
+    [...[...m.overdue].sort((a, b) => b.amount - a.amount).map((r) => [esc(r.client), `${wonT(r.amount)}<span class="sub">약속일 ${md(r.dueDate)} · ${cnt(r.daysLate)}일 지남</span>`] as Pair), ["합", `<b>${wonT(sum(m.overdue))}</b>`]],
     "분개장 외상매출금 · 위하고 자금계획 · 거래처 코드로 이음", "#money/in"));
   t.push(proofTemplate("ytd-sales", `${y}년 매출`, "위하고 장부(원장)의 매출 계정 값 그대로입니다. 추정·보정하지 않습니다.",
     [...m.plMonths.map((x) => [`${month(x.month)}${x.provisional ? " (잠정)" : ""}`, wonT(x.revenue)] as Pair), ["합", `<b>${wonT(p.ytd.revenue)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));

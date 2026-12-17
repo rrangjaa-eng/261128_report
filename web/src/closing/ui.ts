@@ -239,6 +239,12 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const next = taxesM?.due.filter((x) => x.state !== "냄").sort((a, b) => a.date.localeCompare(b.date))[0];
     const payNote = next && next.date <= addDays(today, 30) ? `${+next.date.slice(4, 6)}/${+next.date.slice(6, 8)} ${next.label}` : "";
     el.innerHTML = renderClosing(m, part, payHtml, renderLaw(lawModel(m.st.year, rs.watch, watchRows), busy), log, payNote, secs);
+    // 회계·세법 나란히: 항목별(연말 추정 | 지금까지)·해마다 남은 금액(승용차 | 이월결손금 | 세액공제 이월)을 작은 탭으로.
+    el.querySelectorAll<HTMLElement>(".tb-scope").forEach((box, bi) => {
+      const gs = Array.from(box.querySelectorAll<HTMLElement>(":scope > .grp"));
+      gs.forEach((g, i) => { g.dataset.g = String(i); });
+      secTabs(box, `taxbook-${bi}`, gs.map((g, i) => ({ title: g.querySelector("h4")?.textContent?.trim() ?? `묶음 ${i + 1}`, start: `[data-g="${i}"]` })));
+    });
     // 감면·공제 판정 묶음(해당·확인 필요·조건·해당 없음)을 작은 탭으로(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」).
     const cf = el.querySelector<HTMLElement>("form.credits-use");
     if (cf) {
@@ -361,6 +367,13 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     if (t.closest("[data-sh-del]")) { t.closest("[data-sh-row]")?.remove(); return; }
     if (t.closest("[data-law-all]")) { await runWatch(); return; }
+    // 회계·세법 나란히 항목 줄: 누르면 아래에 풀이·근거 줄을 연다.
+    const tb = t.closest<HTMLButtonElement>("button.tb-open");
+    if (tb) {
+      const more = tb.closest("table")?.querySelector<HTMLElement>(`tr.tb-more[data-tb="${tb.dataset.tb}"]`);
+      if (more) { more.hidden = !more.hidden; tb.setAttribute("aria-expanded", String(!more.hidden)); }
+      return;
+    }
     const sb = t.closest<HTMLButtonElement>("button[data-sec]");
     if (sb) { pickSec(sb.closest<HTMLElement>(".cpart")!, sb.dataset.sec!); return; }
     // 배당 설명 한 장: 결재 보고서 양식 A4 한 장만 인쇄한다(화면은 그대로).

@@ -3,7 +3,7 @@
 //  배당: B 에 법인세(지방소득세 포함)를 내고 남은 돈을 지분율대로 나눔 → 주주 배당소득세(2천만 원 넘으면 종합과세·배당가산·배당세액공제).
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
-import { corpTax, progressive, rule, type RuleKey } from "./rules";
+import { progressive, rule, taxCut, type RuleKey } from "./rules";
 import { LAW_KEYS, healthExtra, healthFor, lawFor, personTax, wageDeduction, byYear, type Law, type Shareholder } from "./dividend";
 import { wonT } from "../calc/money";
 
@@ -101,9 +101,8 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   if (!(amount > 0)) return none("보류: 배당 가능 금액이 없어 비교하지 않았습니다.", ["배당 가능 한도(추정)가 1,000,000원보다 작습니다."]);
 
   const base = Math.max(0, input.corpBase);
-  const corpRate = 1 + law.local;
-  /** 과세표준이 hi 에서 lo 로 줄 때 덜 내는 법인세·지방소득세. */
-  const slice = (lo: number, hi: number) => Math.round((corpTax(Math.max(0, hi), year) - corpTax(Math.max(0, lo), year)) * corpRate);
+  /** 과세표준이 hi 에서 lo 로 줄 때 덜 내는 법인세·지방소득세(법인세 예상과 같은 계산, rules.ts taxCut). */
+  const slice = (lo: number, hi: number) => taxCut(hi, hi - lo, year);
   // 배당 amount 를 주려면 필요한 세전 회사 돈 B: B − 법인세(B) = amount
   let B = amount;
   for (let i = 0; i < 40; i++) B = amount + slice(base - B, base);

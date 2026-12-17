@@ -10,7 +10,8 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, t
 import { buildOwn, type OwnData } from "./fromCalc";
 import { profitOf, sum } from "./derive";
 import { esc, md, collectFigures } from "./format";
-import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type MgmtCtx } from "./mgmtDocs";
+import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type MgmtCtx, type MgmtDoc } from "./mgmtDocs";
+import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtPick";
 import { reportBlocks } from "./gate";
 import { planChanges } from "./changes";
 import type { PlanFlow } from "./model";
@@ -228,7 +229,7 @@ export function renderReportList(rows: ReportRow[]): string {
 
 /** 보고서 위 조작 줄(사이트 디자인 2026-12-01): ← 보고서 목록 · 이름 / 종류 · ◀ 기간 ▶ / 상태 · 바로가기 · 수정 · PDF·인쇄.
  *  기간 고르기는 칸 하나(◀▶는 그 칸의 옆 기간으로). 인쇄할 때는 모두 숨는다. */
-export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; /** 태그만 쓴다(&amp; 같은 문자 참조는 title 에서 두 번 바뀜) */ state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
+export interface BarOpts { tab: "report" | "mgmt"; screen: Screen; periodId?: string; options?: { value: string; label: string }[]; sel?: string; extra?: string; /** 태그만 쓴다(&amp; 같은 문자 참조는 title 에서 두 번 바뀜) */ state: string; /** 계산에 빠진 것 수(0이면 단추 없음, 제안서 14번: 따로 한 줄 대신 도구 줄 안) */ miss?: number; link?: string; edit?: boolean | null; printId?: string | null; /** 인쇄 단추 글자(기본 「PDF·인쇄」) */ printLabel?: string; /** 고친 칸 수(0이면 단추 없음) */ edits?: number }
 export function reportBar(o: BarOpts): string {
   const base = o.tab === "report" ? "대표 보고" : "경영관리 보고";
   const seg = `<div class="seg rv-kinds" role="group" aria-label="보고 종류">${SCREENS.map(([k, l]) => `<a href="#${o.tab}/${k}" aria-pressed="${k === o.screen}">${l}</a>`).join("")}</div>`;
@@ -240,7 +241,7 @@ export function reportBar(o: BarOpts): string {
     : "";
   const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
   const eds = o.edits ? `<button type="button" class="rv-btn" data-edits-open aria-haspopup="dialog" title="대표 보고에서 고친 것 ${o.edits}칸 보기">고친 것<span class="w"> 보기</span> <b>${o.edits}</b></button>` : "";
-  const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">PDF·인쇄</button>` : "";
+  const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">${o.printLabel ?? "PDF·인쇄"}</button>` : "";
   return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${cnt(o.miss)}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
 }
 /** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
@@ -262,8 +263,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let edits: Edits = {};
   let editing = false;
   let editsOpen = false;   // 「고친 것」 서랍(다시 그려도 열린 채로)
-  let lastRaw: ReportModel | null = null;
-  let lastMgmt: { rec: { ok: boolean }[] } | null = null;   // 마지막으로 그린 경영관리 보고(인쇄 기록용)   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
+  let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
+  let lastMgmt: MgmtDoc | null = null;   // 마지막으로 그린 경영관리 보고(목차·고른 것 인쇄가 씀)
+  const picked: Picked = new Map();   // 경영관리 보고에서 고른 근거 묶음·줄(종류·기간을 바꿔도 같은 묶음이면 남음)
+  let pickUi: { drawn: () => void } | null = null;   // 목차·고르기(그린 뒤 줄 고르기 칸을 붙임)
 
   const route = (tab: "report" | "mgmt" = "report"): { screen: Screen; arg: string } | null => {
     const [t, s = "week", ...rest] = location.hash.slice(1).split("/");
@@ -393,7 +396,14 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
     const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";
     const state = `<b>${bad ? `어긋남 ${cnt(bad)}개` : `대조 ${cnt(doc.rec.length)}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
-    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print" })}${warn}${past}<div class="report-doc">${doc.html}</div>`;
+    prunePicked(picked, doc.bases);
+    // 고른 것만 인쇄·근거 전표 줄까지(사용자 2026-12-17). 어긋남이 있으면 인쇄를 모두 막는다.
+    // 왼쪽 칸: 인쇄 고르기(고른 것만 인쇄·근거 전표 줄까지) + 근거 목차. 위 줄은 「전체 인쇄」만(위 줄이 넘치지 않게).
+    const tools = bad ? "" : `<div class="mg-print"><button type="button" class="rv-btn pri" id="mgmt-print-pick"${picked.size ? "" : " disabled"}>고른 <b>${picked.size}</b>개 인쇄</button><label class="rv-chk" title="켜면 전체 인쇄에도 근거 전표 목록을 펼칩니다(고른 것만 인쇄는 늘 펼침)"><input type="checkbox" id="mgmt-ev"> 근거 전표 줄까지 <span class="mg-evn" id="mgmt-ev-n"></span></label></div>`;
+    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${doc.html}</div></div>`;
+    const evN = mgEl.querySelectorAll(".mgdoc table.mg-evt tbody tr").length, evEl = mgEl.querySelector("#mgmt-ev-n");
+    if (evEl) evEl.textContent = evN ? `(${cnt(evN)}줄, 약 ${cnt(evPages(evN))}쪽 더)` : "(없음)";
+    pickUi?.drawn();
     document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
@@ -534,21 +544,16 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   if (mgEl) {
     addEventListener("hashchange", drawMgmt);
     stepClick(mgEl);
-    mgEl.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement).id !== "mgmt-print") return;
+    pickUi = mountPicker(mgEl, () => lastMgmt, picked, (mode) => {
       const r = route("mgmt");
-      if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
-      print();
+      if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
     });
     mgEl.addEventListener("change", (e) => {
       const t = e.target as HTMLSelectElement;
       if (t.id === "mgmt-team-pick") location.hash = `#mgmt/team/${encodeURIComponent(t.value)}`;
       if (t.id === "mgmt-period") { const r = route("mgmt"); if (r) location.hash = `#mgmt/${r.screen}${t.value ? `/${t.value}` : ""}`; }
     });
-    // 인쇄할 때는 접어 둔 건별 일정을 펼친다. 근거 전표 목록은 줄 수만 찍는다(프로젝트마다 펼치면 수백 쪽).
-    let closed: HTMLDetailsElement[] = [];
-    addEventListener("beforeprint", () => { closed = Array.from(mgEl.querySelectorAll<HTMLDetailsElement>("details.mg-fold:not([open])")); closed.forEach((d) => (d.open = true)); });
-    addEventListener("afterprint", () => { closed.forEach((d) => (d.open = false)); closed = []; });
+    // 인쇄할 때 펼치기(건별 일정·근거 전표)는 mountPicker 가 인쇄 방식(전체·고른 것만)에 맞춰 한다.
   }
 
   return {
