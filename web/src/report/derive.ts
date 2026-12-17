@@ -81,7 +81,7 @@ export const shownProjects = (ps: Project[]): Project[] => ps.filter((p) => !p.l
 export const budgetOf = (p: Project): Won => Math.max(p.planCost, p.estBudget ?? 0);
 
 export function projectBudget(p: Project) {
-  const spent = p.actualCost + (p.prior?.cost ?? 0);   // 작년에 쓴 돈도 같은 예산에서 나간 것
+  const spent = ledgerCost(p);   // 작년에 쓴 돈도 같은 예산에서 나간 것(장부 원가 한 곳)
   const committed = spent + p.requested;
   return {
     committed,
@@ -121,6 +121,33 @@ export function projectSizeBands(ps: readonly Project[]): { bands: SizeBand[]; t
   return { bands, total, noCost, smallWorse: !!(total && bands.length > 1 && bands[0]!.rate !== null && total.rate !== null && bands[0]!.rate < total.rate - 1e-9) };
 }
 
+export interface TeamCostRate {
+  /** 인트라넷: 끝난 프로젝트 가운데 사전견적·실행가가 둘 다 있는 것. rate = 실행가 합 ÷ 사전견적 합. */
+  plan: { n: number; quote: Won; exec: Won; rate: number | null };
+  /** 장부: 끝난 프로젝트 가운데 장부 매출 > 0, 장부 원가 없는 것(isNoCost) 뺌. rate = 장부 원가 합 ÷ 장부 매출 합. */
+  ledger: { n: number; revenue: Won; cost: Won; rate: number | null };
+}
+/** 팀별 견적 대비 실행가율·장부 원가율(경영 살핌 운영 효율 다). 두 비율은 각각 셈하고 프로젝트끼리 잇지 않는다(사용자 2026-12-02 원가 비교 방식).
+ *  끝난 프로젝트 = done(규모별 수익률과 같은 범위). 팀은 처음 나온 순. noCost = 장부 원가가 없어 원가율에서 뺀 끝난 프로젝트 수. */
+export function teamCostRates(ps: readonly Project[]): { teams: (TeamCostRate & { teamId: string })[]; total: TeamCostRate; noCost: number } {
+  const blank = (): TeamCostRate => ({ plan: { n: 0, quote: 0, exec: 0, rate: null }, ledger: { n: 0, revenue: 0, cost: 0, rate: null } });
+  const by = new Map<string, TeamCostRate>(), total = blank();
+  let noCost = 0;
+  for (const p of ps) {
+    if (!p.done) continue;
+    const plan = p.planRevenue > 0 && p.planCost > 0, ledger = ledgerRevenue(p) > 0 && !isNoCost(p);
+    if (ledgerRevenue(p) > 0 && isNoCost(p)) noCost++;
+    if (!plan && !ledger) continue;
+    const t = by.get(p.teamId) ?? by.set(p.teamId, blank()).get(p.teamId)!;
+    for (const x of [t, total]) {
+      if (plan) { x.plan.n++; x.plan.quote += p.planRevenue; x.plan.exec += p.planCost; }
+      if (ledger) { x.ledger.n++; x.ledger.revenue += ledgerRevenue(p); x.ledger.cost += ledgerCost(p); }
+    }
+  }
+  const fin = (x: TeamCostRate): TeamCostRate => ({ plan: { ...x.plan, rate: x.plan.quote ? x.plan.exec / x.plan.quote : null }, ledger: { ...x.ledger, rate: x.ledger.revenue ? x.ledger.cost / x.ledger.revenue : null } });
+  return { teams: [...by].map(([teamId, x]) => ({ teamId, ...fin(x) })), total: fin(total), noCost };
+}
+
 /** 수익률(장부) 높은·낮은 프로젝트. 장부 매출이 없는 프로젝트는 수익률을 못 내 순위에 없다.
  *  장부 매출은 있는데 장부 원가가 0이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
 /** 장부 매출은 있는데 장부 원가(쓴 금액)가 0: 수익률이 100%로 보여 순위·규모별 수익률에서 빼고 따로 센다. */
@@ -134,11 +161,11 @@ export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Proje
 }
 
 /** 장부 이익(장부 매출 − 장부 원가, 작년 몫 포함). */
-export const ledgerProfit = (p: Project): Won => ledgerRevenue(p) - projectBudget(p).spent;
+export const ledgerProfit = (p: Project): Won => ledgerRevenue(p) - ledgerCost(p);
 /** 이익 금액(장부) 큰·작은 프로젝트. 수익률 순은 몇십만 원짜리가 위에 올라 회사 이익과 동떨어진다(2026-12-01 검토).
  *  장부 매출이 없는 프로젝트는 순위에 없다. 장부 매출은 있는데 장부 원가가 0이면 이익이 매출 그대로라 빼고 noCost 로 센다. */
 export function topBottomProfit(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
-  const noCost = ps.filter((p) => projectRates(p).ledger != null && projectBudget(p).spent === 0);
+  const noCost = ps.filter(isNoCost);
   const scored = ps.filter((p) => !noCost.includes(p) && projectRates(p).ledger != null).sort((a, b) => ledgerProfit(b) - ledgerProfit(a));
   const top = scored.slice(0, Math.min(n, Math.ceil(scored.length / 2)));
   const bottom = scored.slice(top.length).reverse().slice(0, n);
