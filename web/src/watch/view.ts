@@ -1,11 +1,12 @@
 // 경영 살핌(8번째 메뉴, 2026-12-17 사용자 시안 「섞기」): 왼쪽 = 항목 요약 목록(시안 B), 오른쪽 = 고른 항목의 자세히 표 +
 // 고른 줄의 「왜 늘었나」 원인 표(시안 C). 계산은 calc/watch.ts buildWatch 하나(이 파일은 그리기만, 새 합계를 만들지 않는다).
 import type { Watch, WatchCol, WatchDetail, WatchNotes, WatchRow, WatchUnit } from "../calc/watch";
-import { notesFormHtml, readNotesForm } from "./notesForm";
+import { notesFormHtml, notesFromFields, notesProblems, readNotesFields, type NoteFields } from "./notesForm";
+import { esc } from "../report/format";
+import { refuseInput } from "../failNote";
 import { amt, eok, pct, withUnit } from "../calc/money";
 import { pageTable, secTabs } from "../secTabs";
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const tag = (f: string | null) => (f ? ` <span class="tag">${esc(f)}</span>` : "");
 
 /** 단위별 꼴(모두 money.ts): 요약 목록의 원은 억·만(eok), 표 칸의 원은 원 단위(amt). %는 비율 값. */
@@ -39,7 +40,7 @@ const tableHtml = (cls: string, d: { cols: WatchCol[]; rows: WatchDetail["rows"]
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 
 /** 오른쪽 자세히: 고른 항목 표(줄을 누르면 그 줄의 원인 표), 원인 표(거래처·팀·프로젝트), 계산 방법 한 줄(화면 전용). */
-export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: string | null, notes: WatchNotes = { subsidy: [] }): string {
+export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: string | null, notes: WatchNotes | null = { subsidy: [] }, form: { draft?: NoteFields[]; msg?: string } = {}): string {
   if (!row) return "";
   if (!d) return `<h2 class="w-h">${esc(row.label)}</h2><p class="meta">자세히 볼 자료가 없습니다.</p>`;
   const pickName = pick ? d.rows.find((l) => l.key === pick)?.cells[0] : null;
@@ -47,7 +48,7 @@ export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: st
     // 거래처·팀·프로젝트별 표는 작은 탭 하나씩(secTabs, 긴 스크롤 없앰). 탭 이름은 「거래처별」처럼 by 에서.
     ? `<h3 class="w-h3">${esc(String(pickName ?? ""))} · ${esc(d.pickWhy?.title ?? "")}</h3><div class="w-why-box">${d.why.map((t) => `<section data-by="${esc(t.by)}">${t.rows.length ? tableHtml("w-why", t, null, false) : `<p class="meta">나눠 볼 줄이 없습니다.</p>`}</section>`).join("")}</div>`
     : d.pickWhy && d.rows.length ? `<p class="meta w-hint">${esc(d.pickWhy.hint)}</p>` : "";
-  return `<h2 class="w-h">${esc(row.label)}</h2>${d.rows.length ? tableHtml("w-detail", d, pick, !!d.pickWhy) : `<p class="meta">해당하는 줄이 없습니다.</p>`}${why}${(d.extra ?? []).map((t) => `<h3 class="w-h3">${esc(t.title)}</h3>${t.rows.length ? tableHtml("w-extra", t, null, false) : `<p class="meta">넣은 것이 없습니다.</p>`}`).join("")}${d.notes ? notesFormHtml(notes) : ""}<details class="w-how meta"><summary>계산 방법</summary>${esc(d.how)}</details>`;
+  return `<h2 class="w-h">${esc(row.label)}</h2>${d.rows.length ? tableHtml("w-detail", d, pick, !!d.pickWhy) : `<p class="meta">해당하는 줄이 없습니다.</p>`}${why}${(d.extra ?? []).map((t) => `<h3 class="w-h3">${esc(t.title)}</h3>${t.rows.length ? tableHtml("w-extra", t, null, false) : `<p class="meta">넣은 것이 없습니다.</p>`}`).join("")}${d.notes ? notesFormHtml(notes, form) : ""}<details class="w-how meta"><summary>계산 방법</summary>${esc(d.how)}</details>`;
 }
 
 /** 경영 살핌 화면을 단다(메뉴 옆 「주의 N」은 main.ts 가 shell.badge 로). show(w) 로 계산 결과를 받고, 주소(#watch/<key>)와 고른 줄(pick)로 다시 그린다. */
@@ -59,7 +60,7 @@ export function periodText(p: { year: string; to: number }): string {
 
 /** save: 직접 넣은 칸 저장(저장소 쓰기·다시 계산은 main.ts 한 곳). 실패하면 던진다. */
 export function mountWatch(root: HTMLElement, meta: HTMLElement, save: (n: WatchNotes) => Promise<void>) {
-  let w: Watch | null = null, pick: string | null = null, shownKey: string | null = null, notes: WatchNotes = { subsidy: [] };
+  let w: Watch | null = null, pick: string | null = null, shownKey: string | null = null, notes: WatchNotes | null = { subsidy: [] }, saved = "";
   const keyOf = () => { const m = /^#watch\/([^/]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]!) : null; };
   const draw = () => {
     const rows = w?.rows ?? [];
@@ -67,7 +68,11 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: (n: Watch
     if (key !== shownKey) { pick = null; shownKey = key; }
     const row = rows.find((r) => r.key === key) ?? null;
     const d = row && w ? w.detail(row.key, pick ?? undefined) : null;
-    root.innerHTML = `<div class="md-cols"><div class="w-left">${listHtml(rows, key)}</div><div class="w-right">${detailHtml(row, d, pick, notes)}</div></div>`;
+    // 저장 안 한 입력은 다시 그려도 그대로(자료 수집이 끝나 다시 계산될 때 쓰던 글이 날아가지 않게).
+    const dirty = root.querySelector<HTMLFormElement>("form[data-wn-form][data-dirty]");
+    const form = { ...(dirty ? { draft: readNotesFields(dirty) } : {}), ...(saved ? { msg: saved } : {}) };
+    saved = "";
+    root.innerHTML = `<div class="md-cols"><div class="w-left">${listHtml(rows, key)}</div><div class="w-right">${detailHtml(row, d, pick, notes, form)}</div></div>`;
     // 긴 표는 화면 높이에 맞춘 쪽으로(공용 pager). 다시 그려도 보던 쪽을 기억한다.
     pageTable(root.querySelector<HTMLTableElement>("table.w-list"), 15, { key: "w-list" });
     // 줄을 고르면 아래에 왜 늘었나 표가 붙으므로 자세히 표는 6줄씩(고른 줄이 든 쪽), 아니면 화면 높이만큼.
@@ -80,8 +85,8 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: (n: Watch
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     // 직접 넣는 칸: 줄 더하기(빈 줄 틀)·지우기. 저장은 아래 submit 에서.
-    if (t.closest("[data-wn-add]")) { const f = t.closest("form")!; f.querySelector("tbody")!.insertAdjacentHTML("beforeend", f.querySelector<HTMLTemplateElement>("template[data-wn-template]")!.innerHTML); return; }
-    if (t.closest("[data-wn-del]")) { t.closest("tr")?.remove(); return; }
+    if (t.closest("[data-wn-add]")) { const f = t.closest("form")!; f.dataset.dirty = ""; f.querySelector("tbody")!.insertAdjacentHTML("beforeend", f.querySelector<HTMLTemplateElement>("template[data-wn-template]")!.innerHTML); return; }
+    if (t.closest("[data-wn-del]")) { const f = t.closest("form"); if (f) f.dataset.dirty = ""; t.closest("tr")?.remove(); return; }
     const tr = t.closest<HTMLElement>("tr.w-pick");
     if (tr?.dataset.pick) { choose(tr.dataset.pick); return; }
     const row = t.closest<HTMLElement>("tr.w-row");
@@ -91,15 +96,26 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: (n: Watch
     const tr = (e.target as HTMLElement).closest<HTMLElement>("tr.w-pick");
     if (tr?.dataset.pick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(tr.dataset.pick); }
   });
+  root.addEventListener("input", (e) => { const f = (e.target as HTMLElement).closest<HTMLFormElement>("form[data-wn-form]"); if (f) f.dataset.dirty = ""; });
   root.addEventListener("submit", async (e) => {
     const f = (e.target as HTMLElement).closest<HTMLFormElement>("form[data-wn-form]");
     if (!f) return;
     e.preventDefault();
     const msg = f.querySelector<HTMLElement>("[data-wn-msg]")!, btn = f.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    // 못 읽는 칸은 버리지 않고 그 칸에 까닭을 띄운다(공용 refuseInput).
+    const fields = readNotesFields(f), bad = notesProblems(fields)[0];
+    if (bad) { refuseInput(f.querySelectorAll("tbody tr[data-wn-row]")[bad.row]?.querySelector<HTMLInputElement>(`input[name="${bad.field}"]`) ?? null, bad.why); return; }
     btn.disabled = true; msg.textContent = "저장하는 중…";
-    // 저장 뒤 다시 계산이 show() 로 새 값을 그린다. 실패하면 넣던 값을 그대로 두고 알린다.
-    try { await save(readNotesForm(f)); } catch { msg.textContent = "저장하지 못했습니다. 넣은 값은 그대로 있습니다."; btn.disabled = false; }
+    // 저장 뒤 다시 계산이 show() 로 새 값을 그린다(그때 「저장했습니다」를 펼쳐 둔 표에). 실패하면 넣던 값을 그대로 두고 알린다.
+    delete f.dataset.dirty; saved = "저장했습니다.";
+    let ok = false;
+    try { await save(notesFromFields(fields)); ok = true; }
+    catch { saved = ""; f.dataset.dirty = ""; msg.textContent = "저장하지 못했습니다. 넣은 값은 그대로 있습니다."; }
+    finally {
+      btn.disabled = false;   // 다시 그려지지 않았어도(다시 계산이 건너뜀·실패) 단추가 멈춰 있지 않게
+      if (ok && f.isConnected) { saved = ""; msg.textContent = "저장했습니다."; }
+    }
   });
   addEventListener("hashchange", () => { if (/^#watch/.test(location.hash)) draw(); });
-  return { show(next: Watch | null, per: { year: string; to: number }, n: WatchNotes) { w = next; notes = n; meta.textContent = periodText(per); draw(); } };
+  return { show(next: Watch | null, per: { year: string; to: number }, n: WatchNotes | null) { w = next; notes = n; meta.textContent = periodText(per); draw(); } };
 }

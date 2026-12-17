@@ -66,7 +66,6 @@
   .ft-stack tbody > tr[data-ft-row] > td { display: block; border: 0; padding: 0; width: auto; min-width: 0; }
   .ft-stack td[data-l] { text-align: left; font-size: 13px; white-space: normal; }
   .ft-stack td[data-l]::before { content: attr(data-l); display: block; color: var(--muted); font-size: 11px; }
-  .ft-stack td[data-l] > input, .ft-stack td[data-l] > select { display: block; width: 100%; }   /* 입력 칸은 쌓인 칸 너비 가득 */
   .ft-stack td[data-l] .sub { display: block; }
   .ft-stack .c-name, .ft-stack .todo-text, .ft-stack .check-note, .ft-stack tr.check > .check-title { grid-column: 1 / -1; }
   .ft-stack .c-name { grid-column: 1 / -1; }

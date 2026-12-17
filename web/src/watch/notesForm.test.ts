@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notesFormHtml, notesFromFields } from "./notesForm";
+import { notesFormHtml, notesFromFields, notesProblems } from "./notesForm";
 import { readWatchNotes } from "../calc/watch";
 
 describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
@@ -34,5 +34,36 @@ describe("경영 살핌 정부지원금 조건 직접 넣는 칸", () => {
     expect(empty).toMatch(/<details class="w-notes" open>/);
     expect((empty.split("<template")[0]!.match(/data-wn-row/g) ?? []).length).toBe(1);
     expect(notesFormHtml({ subsidy: [{ name: "a", start: "", until: "", terms: "" }] })).toMatch(/<details class="w-notes">/);
+  });
+
+  it("못 읽는 칸은 버리지 않고 막는다: 이름 없이 다른 칸만 넣은 줄, 달·날 꼴이 틀린 칸(빈 줄은 괜찮음)", () => {
+    expect(notesProblems([
+      { name: "", start: "", until: "", terms: "" },
+      { name: "", start: "2026-03", until: "", terms: "유지" },
+      { name: "가", start: "2026.3", until: "", terms: "" },
+      { name: "나", start: "", until: "2026-02-30", terms: "" },
+      { name: "다", start: "2026-03", until: "2027-02-28", terms: "" },
+    ])).toEqual([
+      { row: 1, field: "name", why: "지원금 이름을 넣어 주세요." },
+      { row: 2, field: "start", why: "받기 시작한 달을 2026-03 꼴로 넣어 주세요." },
+      { row: 3, field: "until", why: "유지 기한을 달력에 있는 날(2027-02-28 꼴)로 넣어 주세요." },
+    ]);
+  });
+
+  it("다시 그릴 때 저장 안 한 입력은 그대로(입력 칸 값 그대로 줄로), 막 저장했으면 펼쳐 두고 「저장했습니다」", () => {
+    const h = notesFormHtml({ subsidy: [{ name: "a", start: "", until: "", terms: "" }] }, { draft: [{ name: "쓰던 것", start: "2026.3", until: "", terms: "x" }] });
+    expect(h).toMatch(/<details class="w-notes" open>/);
+    expect(h).toContain('value="쓰던 것"');
+    expect(h).toContain('value="2026.3"');
+    expect(h).not.toContain('value="a"');
+    const s = notesFormHtml({ subsidy: [{ name: "a", start: "", until: "", terms: "" }] }, { msg: "저장했습니다." });
+    expect(s).toMatch(/<details class="w-notes" open>/);
+    expect(s).toContain("저장했습니다.");
+  });
+
+  it("저장된 조건을 못 읽었으면(null) 입력 표 대신 안내만: 빈 표로 저장해 지우지 않게", () => {
+    const h = notesFormHtml(null);
+    expect(h).not.toContain("data-wn-form");
+    expect(h).toContain("읽지 못해");
   });
 });
