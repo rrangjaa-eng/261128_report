@@ -21,7 +21,9 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
   const byDay = new Map<string, { in: Won; out: Won }>();
   const add = (d: string, i: Won, o: Won) => { const v = byDay.get(d) ?? { in: 0, out: 0 }; v.in += i; v.out += o; byDay.set(d, v); };
   for (const f of fw.flows) add(f.date, f.in, f.out);
-  add(fw.payDate, 0, payTotal);
+  const start0 = fw.weeks[0]?.from ?? fw.payDate;
+  // 금요일 당일(지급일 = 장부일)이면 그날 남은 출금은 4주 첫날 잔액에서 뺀다(장부일 잔액에는 아직 없음).
+  add(fw.payDate < start0 ? start0 : fw.payDate, 0, payTotal);
 
   const expDay = new Map<string, { in: Won; out: Won }>();
   // 체크해 금요일 출금에 넣은 지급 요청은 '예상'(req_<요청 id>)에서 뺀다(두 번 세지 않게).

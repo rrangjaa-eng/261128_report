@@ -48,5 +48,5 @@ export function manualOutEvents(xs: ManualOut[], asOf: string): CashEvent[] {
 
 /** 이번 금요일(payDate, YYYYMMDD)에 나갈 직접 넣은 출금(이체 빼고, 기준일 뒤). 금요일 출금 표에 줄로·합계에 더하고, 4주 전망의 예상에서는 뺀다(사용자 카드 2026-12-17). */
 export function fridayManualOut(xs: ManualOut[], payDate: string, asOf: string): ManualOut[] {
-  return xs.filter((x) => !isTransfer(x) && x.date === payDate && x.date > asOf);
+  return xs.filter((x) => !isTransfer(x) && x.date === payDate && x.date >= asOf);
 }

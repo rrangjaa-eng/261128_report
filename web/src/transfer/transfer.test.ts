@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { bankCode, HEADER, SHEET } from "./bank";
 import { AccountFileError, decodeText, parseCsv, readAccountBook } from "./accounts";
-import { buildTransfer, comingFriday, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
+import { payDayFrom } from "../calc/bizday";
+import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
 import { textSheetXlsx, crc32 } from "./xlsx";
 import { addLog, logItems, readLog, repeats } from "./history";
 import { addAccount, bookOf, editAccount, emptyAccounts, importBook, live, mergeAccounts, removeAccount, setMain } from "./book";
@@ -120,9 +121,9 @@ describe("금요일 출금 고르기", () => {
     expect(repeats(log, lines, "2026-12-01T00:00:00.000Z")).toHaveLength(1);
   });
   it("이번 금요일", () => {
-    expect(comingFriday("20261130")).toBe("20261204");   // 월
-    expect(comingFriday("20261204")).toBe("20261204");   // 금
-    expect(comingFriday("20261205")).toBe("20261211");   // 토
+    expect(payDayFrom("20261130")).toBe("20261204");   // 월
+    expect(payDayFrom("20261204")).toBe("20261204");   // 금
+    expect(payDayFrom("20261205")).toBe("20261211");   // 토
   });
 });
 

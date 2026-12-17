@@ -17,6 +17,7 @@ import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
 import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
+import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
 import { runwayOf } from "../closing/cashshare";
@@ -283,7 +284,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
   // 계산서 안 낸 매출(견적 − 장부 매출)은 자금 전망에 넣지 않는다(사용자 2026-12-04: 확정에도 예상에도 넣지 말 것).
   // 예정일이 지났는데 자금계획에 남은 지급 → 이번 주 예상 출금(사용자 결정). 장부에서 이미 낸 것으로 확인되면 뺀다.
-  const lateOut = reuse("lateOut", () => latePlanOutflows(plan.items, asOf, book));
+  // 금요일 출금일 = 오늘부터 첫 지급일(금요일 당일이면 그날, 사용자 카드 2026-12-17 — 대량이체와 같은 payDayFrom). 지난 보고는 그 기준일 다음 지급일.
+  const payDate = past ? thisWeekFriday(asOf) : payDayFrom(today > asOf ? today : asOf);
+  const lateOut = reuse("lateOut", () => latePlanOutflows(plan.items, asOf, book, payDate));
   // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 직전 달·작년 같은 달·안 낸 카드 대금·평균 중 맞는 근거로 예상 출금(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
   const recurring = reuse("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, inp.cardRows ?? null));
   if (inp.cardNotCompany) missing.push("받은 위하고 신용카드 목록이 카드사 목록이 아니어서 쓰지 않았습니다. 자료 수집에서 다시 받아 주세요");
@@ -308,7 +311,6 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events, ...corpTaxEv, ...loanPay.flatMap((x) => x.events), ...manualOutEvents(opts.manualOut ?? [], asOf)];
   const mf = reuseOut("mf", () => forecastMonths({ start, plan: plan.items, extra: [], loans: loanFc.rows, lines, opening, openingRows: book.openingRows, expected: expectedEv, prevLines: prev.lines ?? [] }));
   // 4주 전망: 세금(끝난 기간 부가세·원천세 등 + 기간 중 쌓인 것)·차입금 만기도 확실한 예상으로(사용자 2026-12-04 「넣어」). 6달 계산의 결과를 그대로 씀.
-  const payDate = thisWeekFriday(asOf);
   // 이번 금요일 직접 넣은 출금은 금요일 출금(payouts)으로 센다: 4주 전망의 예상에서는 빼 두 번 빠지지 않게(6달 전망은 그대로 예상).
   const friManual = fridayManualOut(opts.manualOut ?? [], payDate, asOf), friManualIds = new Set(friManual.map((x) => `manual:${x.id}`));
   const fw = reuseOut("fw", () => forecastWeeks({ asOf, expected: [...expectedEv.filter((e) => !friManualIds.has(e.id)), ...mf.added, ...mf.taxExpected] }));
@@ -343,7 +345,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
-  const outs = plan.items.filter((p) => p.direction === "out" && p.date === payDate), outKeys = planEditKeys(outs);
+  const paidLate = new Set(lateOut.paid);   // 금요일 당일: 장부에서 이미 나간 그날 줄은 빼고
+  const outs = plan.items.filter((p) => p.direction === "out" && p.date === payDate && !paidLate.has(p.id)), outKeys = planEditKeys(outs);
   const payouts: Payout[] = outs.map((p, i) => ({
     id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!.key, keyAlt: outKeys[i]!.alt, pick: planKey(p),
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
@@ -1067,7 +1070,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }
 
   const model: ReportModel = {
-    company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
+    company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash,   // null = 정하지 않음(사용자 카드 2026-12-17), 0 으로 바꾸지 않음
     runway: past ? null : runwayOf(inp, today),
     payouts,
     plannedTransfers, banks,

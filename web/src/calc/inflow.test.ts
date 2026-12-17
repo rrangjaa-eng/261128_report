@@ -194,16 +194,20 @@ describe("금요일이 공휴일이면 그 전 영업일을 출금일로(실제 
       expect(thisWeekFriday(addDays(prev, -1)), `${d} ${prev}`).toBe(prev);
     }
   });
-  it("comingFriday(대량이체)", async () => {
-    const { comingFriday } = await import("../transfer/build");
-    expect(comingFriday("20261221")).toBe("20261224");
-    expect(comingFriday("20261224")).toBe("20261224");
-    expect(comingFriday("20261225")).toBe("20261231");
+  it("payDayFrom(지급일 한 규칙, 대량이체·금요일 출금): 그날 포함", async () => {
+    const { payDayFrom } = await import("./bizday");
+    expect(payDayFrom("20261221")).toBe("20261224");
+    expect(payDayFrom("20261224")).toBe("20261224");
+    expect(payDayFrom("20261225")).toBe("20261231");
   });
-  it("대량이체 출금일 = 자금 예상 출금 금요일과 같은 규칙(그날 포함), 2025~2027 모든 날", async () => {
-    const { comingFriday } = await import("../transfer/build");
+  it("예상 날짜(thisWeekFriday) = 기준일 다음 날의 지급일, 2025~2030 모든 날", async () => {
+    const { payDayFrom } = await import("./bizday");
     const { thisWeekFriday } = await import("./inflow");
     const { addDays } = await import("./util");
-    for (let d = "20250101"; d <= "20271231"; d = addDays(d, 1)) expect(comingFriday(d), d).toBe(thisWeekFriday(addDays(d, -1)));
+    for (let d = "20250101"; d <= "20301231"; d = addDays(d, 1)) {
+      const p = payDayFrom(d);
+      expect(thisWeekFriday(addDays(d, -1)), d).toBe(p);
+      expect(p >= d && p <= addDays(d, 10), d).toBe(true);   // 추석처럼 금요일이 쉬고 그 전 영업일이 지났으면 다음 주
+    }
   });
 });

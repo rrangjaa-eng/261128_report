@@ -46,4 +46,8 @@ describe("잔액 낮아짐 조언 = 4주 잔액 한 벌", () => {
     const m = buildOwn(c, "20261209", { minCash: 10_000, loanDue: null, loanState: null, manualOut: [later] } as never)!.model;
     expect(m.advice.some((x) => x.ref === "fw-low")).toBe(false);
   });
+  it("최소 보유현금 빈칸은 모델에서도 null(0 으로 바꾸지 않음), 0 은 0", () => {
+    expect(buildOwn(caps(), "20261209", { minCash: null, loanDue: null, loanState: null } as never)!.model.minCash).toBeNull();
+    expect(buildOwn(caps(), "20261209", { minCash: 0, loanDue: null, loanState: null } as never)!.model.minCash).toBe(0);
+  });
 });
