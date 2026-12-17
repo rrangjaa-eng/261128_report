@@ -618,6 +618,14 @@ async function navChecks(page, log, vp) {
     await f.locator("[data-wlgo=next]").click(); await page.waitForTimeout(150);
     const r2 = await f.evaluate((x) => ({ next: !!x.querySelector("[name=nextWhat]")?.getClientRects().length, text: !!x.querySelector("[name=text]")?.getClientRects().length, focus: document.activeElement?.getAttribute("name") }));
     if (!r2.next || r2.text || r2.focus !== "nextWhat") problems.push(`「다음 할 일 적기」 뒤 ${JSON.stringify(r2)}`);
+    // 저장이 막히면 막힌 칸이 든 탭이 열린다: 한 일 탭에서 저장 → 결과 확인 탭의 「결과」가 빠졌다는 오류 → 3번 탭·결과 칸에 초점.
+    const tab = (t) => f.locator(".stabs [role=tab]", { hasText: t }).click();
+    await tab("3. 결과 확인"); await f.locator("[name=resultDate]").fill("2026-01-02");
+    await tab("1. 한 일"); await f.locator("[name=text]").fill("E2E 탭 오류 확인");
+    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(200);
+    const r3 = await f.evaluate((x) => ({ sel: x.querySelector(".stabs [aria-selected=true]")?.textContent.trim(), focus: document.activeElement?.getAttribute("name") }));
+    if (r3.sel !== "3. 결과 확인" || r3.focus !== "result") problems.push(`막힌 칸 탭 ${JSON.stringify(r3)}`);
+    await f.locator("[name=resultDate]").fill(""); await tab("1. 한 일"); await f.locator("[name=text]").fill("");
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
   // 다음 할 일 여러 개(사용자 2026-12-07): 줄을 더해 두 건 적고 저장하면 할 일 두 건이 이 일지에서 올라간다.

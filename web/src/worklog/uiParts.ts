@@ -171,3 +171,15 @@ export function yearPicksHtml(wl: Worklog, r: Report) {
   const on = order.map((k) => p.achievements.find((u) => u.key === k)).filter((u): u is Unit => !!u);
   return `<details class="rv-picks no-print"><summary>대표 사례 선택·순서 (${cnt(on.length)}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
 }
+
+/** 저장이 막힌 오류 글 → 그 칸의 이름(적기 창 3탭에서 그 칸이 든 탭을 열고 초점). 위에서부터 먼저 맞는 것. 못 가리면 ""(지금 탭 그대로).
+ *  오류 글은 model.entryProblems·ui.readForm 이 낸다. missField.test 가 둘의 오류를 모두 가리는지 막는다. */
+const MISS_FIELD: [string, string][] = [
+  ["남은 일을", "nextWhat"], ["다음 할 일 기한만", "nextWhat"], ["다음 조치 기한", "nextDue"],
+  ["확인해 준 사람", "resultBy"], ["확인된 결과도", "result"], ["할 일을 끝내려면", "result"], ["일지를 완료하려면", "result"], ["결과 확인일", "resultDate"],
+  ["받은 결정", "decWhat"], ["경영진 결정", "decBy"],
+  ["「기타」 효과", "impOther"], ["성과 유형", "impType"], ["금액은 0 이상", "impAmt"], ["금액은 어느 원자료", "impBasis"], ["금액이 결정인지", "impSt"], ["확정 금액은 근거 번호", "el"],
+  ["메일 근거", "mdate"], ["처리량", "qi"], ["대표께 알린 날", "toldOn"], ["대표가 묻거나", "askedOn"], ["다시 작업 원인", "redoCause"],
+  ["날짜를", "date"], ["업무 분야", "area"], ["오늘 한 일", "text"], ["계기", "trigger"],
+];
+export const missField = (msg: string): string => MISS_FIELD.find(([k]) => msg.includes(k))?.[1] ?? "";

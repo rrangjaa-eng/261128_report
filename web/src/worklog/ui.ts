@@ -23,7 +23,7 @@ import { advanceRoutine, sourceRoutineOf, waitsForSource, leadText, todoLead, sy
 import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
 import { findProjects, recentProjects, type PickProject } from "./projpick";
-import { evidenceLinks, opt, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
+import { evidenceLinks, missField, opt, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
 import { cnt, withUnit, wonT } from "../calc/money";
 import { secTabs, stabReveal } from "../secTabs";
 export { dueOf };
@@ -150,7 +150,7 @@ ${goNext("", "res", "결과 확인 적기")}</fieldset>`;
   <input name="impBasis" placeholder="금액의 원자료(예: 이체 파일 12/5)" value="${esc(d.impact?.basis ?? "")}" aria-label="금액 근거"></div>
   <p class="meta" id="wl-imp-hint">${d.impact ? esc(IMPACT_HINT[d.impact.type]) : "보고서는 이 묶음으로 제목을 답니다. 금액은 절감·수익으로 바꾸지 않고 원자료 값 그대로."}</p></div>
  <div class="ed-field"><span class="lab">근거·증빙 링크</span><div id="wl-ev">${(d.evidence?.length ? d.evidence : [undefined]).map(evRow).join("")}</div><button type="button" class="link-btn" data-add="ev">+ 근거 더하기</button></div></details>`;
-    // 사이트 틀 2(사용자 승인 시안 2026-12-01): 1. 한 일 → 2. 다음 할 일 → 3. 결과 확인(접힘). 관련 프로젝트는 1의 맨 아래 (선택).
+    // 사이트 틀 2(사용자 승인 시안 2026-12-01): 1. 한 일 → 2. 다음 할 일 → 3. 결과 확인. 지금은 창 안 탭 셋(아래 formTabs).
     const issueOn = kind !== "정기";
     const projs = opts.projects?.() ?? [];
     const projCur = e.project ? projs.find((p) => p.id === e.project) ?? { id: e.project, name: "", client: "", team: "" } : null;
@@ -213,7 +213,7 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
     f.querySelector("#wl-fin-why")!.textContent = part ? "오늘 한 일과 남은 일을 적고 저장하면 이 할 일은 「이어짐」으로 닫히고, 남은 일이 새 할 일로 올라가 이 일과 이어집니다. 결과는 다 끝났을 때 적습니다."
       : "한 일과 결과를 적고 저장하면 이 할 일이 완료되고 일지는 이것 하나만 남습니다.";
     if (nx) { nx.querySelector("legend small")!.textContent = part ? "필수 · 남은 일 · 여러 개 가능" : "있으면 · 여러 개 가능"; nx.querySelectorAll<HTMLInputElement>("[name=nextWhat]").forEach((x) => { x.placeholder = part ? "남은 일, 예: 나머지 증빙 받기" : "예: 증빙 수령 확인"; }); }
-    if (res) { res.toggleAttribute("data-must", !part); res.open = !part; res.querySelector("summary small")!.textContent = part ? "선택 · 다 끝나면 그때 적기" : "필수";
+    if (res) { res.toggleAttribute("data-must", !part); if (!res.closest(".stab-body")) res.open = !part; res.querySelector("summary small")!.textContent = part ? "선택 · 다 끝나면 그때 적기" : "필수";
       res.querySelectorAll<HTMLElement>("[data-req]").forEach((x) => { x.hidden = part; }); }
     const btn = f.querySelector<HTMLButtonElement>(".wl-btns button.primary");
     if (btn) btn.textContent = part ? "저장하고 다음 할 일로 넘기기" : "저장하고 할 일 완료";
@@ -588,13 +588,13 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
       return g.area ? { ...x, area: g.area, areaWhy: g.why } : { ...x, area: "기타" as Area, areaCheck: true as const };
     }) };
   }
-  /** 적기 창 3탭(사용 편의성 5단계, 코덱스 05): 공용 작은 탭(secTabs)으로 한 번에 한 단계만. 열 때마다 한 일부터, 일지 완료 처리는 결과 확인부터.
+  /** 적기 창 3탭(사용 편의성 5단계, 코덱스 05): 공용 작은 탭(secTabs)으로 한 번에 한 단계만. 열 때마다 한 일부터, 결과가 꼭 필요한 창(일지 완료 처리·할 일 끝내기)은 결과 확인부터.
    *  저장 단추·안내(#wl-err)는 탭 밖이라 늘 보인다. */
   function formTabs(R: HTMLElement) {
     const box = R.querySelector<HTMLElement>("#wl-form > .wl-tabbox");
     if (!box) return;
     secTabs(box, "wl-form", [{ title: "1. 한 일", start: "fieldset.wl-sec:not(.wl-step)" }, { title: "2. 다음 할 일", start: ".wl-next" }, { title: "3. 결과 확인", start: ".wl-res" }], false);
-    if (box.parentElement!.querySelector("[name=efin]")) stabReveal(box.querySelector(".wl-res")!);
+    if (box.querySelector(".wl-res[data-must]")) stabReveal(box.querySelector(".wl-res")!);
   }
   // ───────── 일지 적기 서랍(어느 화면에서든, 지금 화면을 떠나지 않음) ─────────
   function renderDrawer() {
@@ -665,7 +665,8 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "–"
       (f.querySelector("[name=fin]") as HTMLInputElement).value = ds.fin;
       f.querySelectorAll<HTMLElement>("[data-fin]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       setFin(f, part);
-      if (part) f.querySelector<HTMLInputElement>("[name=nextWhat]")?.focus();
+      const nw = part ? f.querySelector<HTMLInputElement>("[name=nextWhat]") : null;
+      if (nw) { stabReveal(nw); nw.focus(); }
     } else if (ds.duechip) {
       const row = b.closest(".wl-nrow")!;
       (row.querySelector("[name=nextDue]") as HTMLInputElement).value = dueOf(ds.duechip, t);
@@ -897,9 +898,9 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
       const r = readForm(f);
       if ("errors" in r) { f.querySelector("#wl-err")!.textContent = r.errors.join(" "); if (r.errors.some((x) => x.includes("확인해 준 사람") || x.includes("결과"))) f.querySelector(".wl-res")?.setAttribute("open", "");
         // 빠진 칸으로 바로 데려간다(사용자 2026-12-02 「효과를 안 적으니 저장이 안 된다」 — 실제로 막힌 칸은 결과·확인해 준 사람).
-        const miss = r.errors.some((x) => x.startsWith("남은 일을")) ? "nextWhat" : r.errors.some((x) => x.startsWith("할 일을 끝내려면") || x.startsWith("일지를 완료하려면")) ? "result" : r.errors.some((x) => x.includes("확인해 준 사람")) ? "resultBy" : r.errors.some((x) => x.includes("「기타」 효과")) ? "impOther" : r.errors.some((x) => x.startsWith("받은 결정")) ? "decWhat" : "";
-        // 막힌 칸이 다른 탭에 있으면 그 탭을 연다(적기 창 3탭). 칸을 못 가리면 한 일 탭(무엇을 했나·날짜).
-        const fld = f.querySelector<HTMLInputElement>(`[name=${miss || "text"}]`);
+        // 막힌 칸이 든 탭을 열고 그 칸에 초점(적기 창 3탭). 오류 글 → 칸 이름은 MISS_FIELD 한 곳. 못 가리면 지금 탭 그대로.
+        const miss = r.errors.map(missField).find(Boolean);
+        const fld = miss ? f.querySelector<HTMLInputElement>(`[name=${miss}]`) : null;
         if (fld) { stabReveal(fld); if (fld.closest("details.wl-more")) (fld.closest("details.wl-more") as HTMLDetailsElement).open = true; fld.focus(); }
         return; }
       const tid = String(new FormData(f).get("todoId") ?? "");
