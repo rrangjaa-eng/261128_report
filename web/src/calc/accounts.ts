@@ -45,27 +45,92 @@ export function kindOf(code: string): Kind | null {
 
 // 계정 판단은 계정코드로만 한다(이름은 보이기용). 더존 기본 계정표 앞 세 자리. 회사가 따로 만든 계정은
 // accountNameChecks 가 '코드와 이름이 안 맞는 계정'으로 정합성 점검에 띄우므로, 보고 이 표에 더한다.
+// 계정 묶음은 이 표 한 곳에만 둔다(땜빵 조사 묶음 3). 다른 파일은 코드 글자("253" 등)를 쓰지 않고 isCode·inAny·codesOf 로 묻는다(accountCodes.test 가 막음).
 export const ACCOUNT_CODES = {
-  allowance: { label: "대손충당금", prefixes: ["109", "111", "113", "115", "117", "121", "132"] },
-  accumDep: { label: "감가상각누계액", prefixes: ["203", "205", "207", "209", "211", "213"] },
+  // ── 자산 ──
+  cash: { label: "현금·예금", prefixes: ["101", "102", "103"] },
+  /** 정기예금·적금: 잔액(현금)에는 넣지 않고, 보통예금과 오간 돈은 들어온·나간 돈에서 빼 따로 보인다(사용자 결정 2026-11-30). */
+  deposit: { label: "정기예금·적금", prefixes: ["105"] },
+  shortSecurities: { label: "단기매매증권", prefixes: ["107"] },
+  receivable: { label: "외상매출금", prefixes: ["108"] },
+  notesReceivable: { label: "받을어음", prefixes: ["110"] },
+  shortLoanLent: { label: "단기대여금", prefixes: ["114"] },
+  otherReceivable: { label: "미수금", prefixes: ["120"] },
+  prepayment: { label: "선급금", prefixes: ["131"] },
   officerLoan: { label: "가지급금", prefixes: ["134"] },
+  vatReceivable: { label: "부가세대급금", prefixes: ["135"] },
+  prepaidTax: { label: "선납세금", prefixes: ["136"] },
+  allowance: { label: "대손충당금", prefixes: ["109", "111", "113", "115", "117", "121", "132"] },
+  land: { label: "토지", prefixes: ["201"] },
+  building: { label: "건물", prefixes: ["202"] },
   vehicle: { label: "차량운반구", prefixes: ["208"] },
+  tools: { label: "공구와기구", prefixes: ["210"] },
+  fixtures: { label: "비품", prefixes: ["212"] },
+  accumDep: { label: "감가상각누계액", prefixes: ["203", "205", "207", "209", "211", "213"] },
+  /** 임차보증금: 232(기타비유동)와 이 회사 장부의 962(9로 시작하지만 자산, ASSET_EXTRA). */
+  leaseDeposit: { label: "임차보증금", prefixes: ["232", "962"] },
+  // ── 부채 ──
+  payable: { label: "외상매입금", prefixes: ["251"] },
+  notesPayable: { label: "지급어음", prefixes: ["252"] },
+  accrued: { label: "미지급금", prefixes: ["253"] },
+  withholding: { label: "예수금", prefixes: ["254"] },
+  vatPayable: { label: "부가세예수금", prefixes: ["255"] },
+  suspense: { label: "가수금", prefixes: ["257"] },
+  advanceReceived: { label: "선수금", prefixes: ["259"] },
+  shortLoan: { label: "단기차입금", prefixes: ["260"] },
+  taxPayable: { label: "미지급세금", prefixes: ["261"] },
+  accruedExpense: { label: "미지급비용", prefixes: ["262"] },
+  currentLongDebt: { label: "유동성장기부채", prefixes: ["264"] },
+  dividendPayable: { label: "미지급배당금", prefixes: ["265"] },
+  bonds: { label: "사채", prefixes: ["291"] },
+  longLoan: { label: "장기차입금", prefixes: ["293"] },
+  // ── 자본 ──
+  capitalStock: { label: "자본금", prefixes: ["331"] },
   legalReserve: { label: "이익준비금", prefixes: ["351"] },
+  voluntaryReserve: { label: "임의적립금", prefixes: ["352", "353", "354", "355", "356", "357", "358", "359"] },
+  interimDividend: { label: "중간배당금", prefixes: ["372"] },
   retained: { label: "이익잉여금·결손금", prefixes: ["375", "376", "377", "378"] },
-  // 비용은 원가(5·6·7xx)와 판관비(8xx)가 끝 두 자리를 같이 쓴다(813 접대비 ↔ 613 접대비(도)).
+  /** 손익(400): 위하고가 손익을 모아 두는 계정. */
+  plSummary: { label: "손익", prefixes: ["400"] },
+  // ── 비용 ── 원가(5·6·7xx)와 판관비(8xx)가 끝 두 자리를 같이 쓴다(813 접대비 ↔ 613 접대비(도)).
   salary: { label: "급여·상여·퇴직급여", prefixes: ["801", "802", "803", "804", "805", "806"] },
   entertain: { label: "접대비(기업업무추진비)", prefixes: ["513", "613", "713", "813"] },
+  /** 계절 비용: 수도광열비·전력비·세금과공과(직전 달 실제로 예상, recurring.ts). */
+  utilities: { label: "수도광열비·전력비·세금과공과", prefixes: ["815", "816", "817"] },
+  // 감가상각비는 원가 묶음마다 끝 두 자리 18(518 제조·618 도급·668 보관·718 분양·768 운송)과 판관비 818.
+  depreciation: { label: "감가상각비", prefixes: ["518", "618", "668", "718", "768", "818"] },
+  rent: { label: "지급임차료", prefixes: ["819"] },
+  insurance: { label: "보험료", prefixes: ["821"] },
   vehicleCost: { label: "차량유지비", prefixes: ["522", "622", "722", "822"] },
   rnd: { label: "경상연구개발비", prefixes: ["523", "623", "723", "823"] },
+  // ── 영업외 ──
+  interestIncome: { label: "이자수익", prefixes: ["901"] },
   dividendIncome: { label: "배당금수익", prefixes: ["903"] },
-  donation: { label: "기부금", prefixes: ["933"] },
+  subsidy: { label: "정부지원금수익", prefixes: ["922"] },
   interestExpense: { label: "이자비용", prefixes: ["931"] },
+  donation: { label: "기부금", prefixes: ["933"] },
 } as const;
 export type CodeSet = keyof typeof ACCOUNT_CODES;
+/** 계정코드(5자리, 또는 앞 세 자리) → 앞 세 자리. 아니면 null. */
+const prefixOf = (code: string): string | null => groupOf(code) ?? (/^\d{3}$/.test(code) ? code : null);
 export function isCode(code: string, set: CodeSet): boolean {
-  const p = groupOf(code) ?? (/^\d{3}$/.test(code) ? code : null);
+  const p = prefixOf(code);
   return p !== null && (ACCOUNT_CODES[set].prefixes as readonly string[]).includes(p);
 }
+/** 여러 묶음 중 하나에 드는지. */
+export const inAny = (code: string, sets: readonly CodeSet[]): boolean => sets.some((s) => isCode(code, s));
+/** 묶음들의 앞 세 자리(표·초기이월 행을 고를 때). */
+export const codesOf = (sets: readonly CodeSet[]): string[] => sets.flatMap((s) => ACCOUNT_CODES[s].prefixes as readonly string[]);
+
+// 함께 쓰는 묶음(여러 화면이 같은 뜻으로 쓰는 것만).
+/** 매출채권: 외상매출금·받을어음·미수금. */
+export const TRADE_RECEIVABLE: readonly CodeSet[] = ["receivable", "notesReceivable", "otherReceivable"];
+/** 차입금: 단기차입금·유동성장기부채·사채·장기차입금. */
+export const LOANS: readonly CodeSet[] = ["shortLoan", "currentLongDebt", "bonds", "longLoan"];
+/** 장기 차입: 사채·장기차입금. */
+export const LONG_LOANS: readonly CodeSet[] = ["bonds", "longLoan"];
+/** 갚을 돈(거래처별): 외상매입금·미지급금·미지급비용. */
+export const PAYABLES: readonly CodeSet[] = ["payable", "accrued", "accruedExpense"];
 const isContra = (code: string) => isCode(code, "allowance") || isCode(code, "accumDep");
 
 /** 계정의 정상 방향. 자산·비용 = 차변(차감 계정은 대변), 부채·자본·매출·영업외수익 = 대변, 모르면 null. name 은 쓰지 않음(호출 호환용). */
@@ -90,28 +155,9 @@ export function naturalAmount(code: string, balance: number, name?: string): num
   return side === "debit" ? balance : -balance + 0;
 }
 
-// 가정 5(계산용 묶음): 앞 세 자리로 정한다(세목 xxx01~ 도 상위 묶음에 들어감). 위하고 기본 계정표 기준.
-//   묶음을 바꿀 때는 이 표만 고친다.
-export const ACCOUNT_ASSUMPTIONS = {
-  cash: { label: "현금·예금", prefixes: ["101", "102", "103"] },
-  /** 정기예금·적금: 잔액(현금)에는 넣지 않고, 보통예금과 오간 돈은 들어온·나간 돈에서 빼 따로 보인다(사용자 결정 2026-11-30). */
-  deposit: { label: "정기예금·적금", prefixes: ["105"] },
-  receivable: { label: "외상매출금", prefixes: ["108"] },
-  vatReceivable: { label: "부가세대급금", prefixes: ["135"] },
-  payable: { label: "외상매입금", prefixes: ["251"] },
-  accrued: { label: "미지급금", prefixes: ["253"] },
-  withholding: { label: "예수금", prefixes: ["254"] },
-  vatPayable: { label: "부가세예수금", prefixes: ["255"] },
-  suspense: { label: "가수금", prefixes: ["257"] },
-  // 감가상각비는 원가 묶음마다 끝 두 자리 18(518 제조·618 도급·668 보관·718 분양·768 운송)과 판관비 818.
-  depreciation: { label: "감가상각비", prefixes: ["518", "618", "668", "718", "768", "818"] },
-} as const;
-export type Group = keyof typeof ACCOUNT_ASSUMPTIONS;
-
-export function inGroup(code: string, g: Group): boolean {
-  const p = groupOf(code);
-  return p !== null && (ACCOUNT_ASSUMPTIONS[g].prefixes as readonly string[]).includes(p);
-}
+// 가정 5(계산용 묶음): 앞 세 자리로 정한다(세목 xxx01~ 도 상위 묶음에 들어감). 위하고 기본 계정표 기준. 묶음은 ACCOUNT_CODES 한 표.
+export type Group = CodeSet;
+export const inGroup = (code: string, g: Group): boolean => isCode(code, g);
 export const isRevenue = (code: string) => kindOf(code) === "매출";
 /** 비용 계정(원가·판관비·영업외비용). */
 export const isExpense = (code: string) => kindOf(code) === "비용";
@@ -129,6 +175,22 @@ export function plSection(code: string, _name = ""): PLSection | null {
   if (isCost(code)) return "원가";
   const n = Number(groupOf(code));
   return n <= 900 ? "판관비" : n <= 997 ? "영업외비용" : "법인세";
+}
+
+// 가정 6(유동·비유동, 더존 앞 세 자리): 자산 101~175 유동 / 176~ 비유동(962 임차보증금 포함), 부채 251~290 유동 / 291~ 비유동.
+//   유형·무형·기타비유동(2xx)은 201~250. 결산표(closing/classify.ts)·현금흐름표(closing/cashstmt.ts)·투자 공제(closing/credits.ts)가 함께 쓴다.
+/** 비유동자산(176~, 962 포함). */
+export function isNonCurrentAsset(code: string): boolean {
+  return kindOf(code) === "자산" && Number(groupOf(code)) >= 176;
+}
+/** 비유동부채(291~). */
+export function isNonCurrentLiab(code: string): boolean {
+  return kindOf(code) === "부채" && Number(groupOf(code)) >= 291;
+}
+/** 유형·무형·기타비유동 자산(201~250, 차감 계정 포함). 962 임차보증금은 넣지 않는다. */
+export function isFixedAsset(code: string): boolean {
+  const n = Number(groupOf(code));
+  return kindOf(code) === "자산" && n >= 201 && n <= 250;
 }
 
 // ── 코드와 이름이 안 맞는 계정(정합성 점검에 보임) ─────────────────

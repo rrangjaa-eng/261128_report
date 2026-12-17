@@ -4,7 +4,7 @@
 import { creditLawState, CREDIT_NUM } from "./creditlaw";
 import { confirmedOf, rule } from "./rules";
 import type { JournalLine } from "../calc/journal";
-import { kindOf, isCode } from "../calc/accounts";
+import { inAny, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import type { CreditUse, LineRef } from "./corptax";
@@ -134,14 +134,13 @@ export function judgeCredits(ctx: Ctx) {
   const rndLines = thisYear.filter((l) => isCode(l.account, "rnd"));
   const rndSpend = Math.round(rndLines.reduce((n, l) => n + l.debit - l.credit, 0));
   const assetLines = thisYear.filter((l) => {
-    const n = Number(l.account.slice(0, 3));
-    return kindOf(l.account) === "자산" && n >= 201 && n <= 250 && l.debit > 0 && !isCode(l.account, "accumDep") && !isCode(l.account, "allowance");
+    return isFixedAsset(l.account) && l.debit > 0 && !isCode(l.account, "accumDep") && !isCode(l.account, "allowance");
   });
   const carLines = assetLines.filter((l) => isCode(l.account, "vehicle"));
   // 통합투자 공제 대상이 아닌 자산은 금액에서 뺀다: 토지 201·건물 202·차량 208·공구와기구 210·비품 212(조특법 시행령 21조, 시행규칙 12조).
-  const NOT_ELIGIBLE = ["201", "202", "208", "210", "212"];
-  const investLines = assetLines.filter((l) => !NOT_ELIGIBLE.includes(l.account.slice(0, 3)));
-  const excludedLines = assetLines.filter((l) => NOT_ELIGIBLE.includes(l.account.slice(0, 3)) && !isCode(l.account, "vehicle"));
+  const NOT_ELIGIBLE: readonly CodeSet[] = ["land", "building", "vehicle", "tools", "fixtures"];
+  const investLines = assetLines.filter((l) => !inAny(l.account, NOT_ELIGIBLE));
+  const excludedLines = assetLines.filter((l) => inAny(l.account, NOT_ELIGIBLE) && !isCode(l.account, "vehicle"));
   const invest = investLines.reduce((n, l) => n + l.debit, 0);
   const divLines = thisYear.filter((l) => isCode(l.account, "dividendIncome"));
 

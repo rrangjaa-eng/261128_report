@@ -1,7 +1,7 @@
 // 점검 8: 자금계획 ↔ 지급 요청 ↔ 실제 출금(분개장 현금 줄) 대조. 보여만 주고 전망에 더하지 않는다.
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
 import { parseLooseAmount } from "./money";
-import { inGroup } from "./accounts";
+import { inGroup, isCode } from "./accounts";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
@@ -99,7 +99,7 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
     for (const k of linkPlanToJournal(left, lines)) {
       if (k.status !== "하나") continue;
       const ls = lines.filter((l) => voucherKey(l) === k.vouchers[0]);
-      origin.set(k.planId, { projects: new Set(ls.map((l) => l.projectCode).filter((x): x is string => !!x)), vat: ls.filter((l) => l.account.startsWith("135")).reduce((s, l) => s + l.debit, 0) });
+      origin.set(k.planId, { projects: new Set(ls.map((l) => l.projectCode).filter((x): x is string => !!x)), vat: ls.filter((l) => isCode(l.account, "vatReceivable")).reduce((s, l) => s + l.debit, 0) });
     }
     const want = new Map<string, Req[]>(), got = new Map<string, PlanItem[]>();
     for (const q of requestsNotInPlan) {

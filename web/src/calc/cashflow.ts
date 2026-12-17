@@ -2,7 +2,7 @@
 // 원칙(사용자 결정 2026-11-30): 4주 전망의 나갈 돈은 자금계획만. 지급 요청은 본인이 체크한 것만 더한다.
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
 import { parseAmount, readPair } from "./money";
-import { groupOf, inGroup, naturalAmount, openingToBalance } from "./accounts";
+import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween } from "./util";
@@ -312,7 +312,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   const byVoucher = new Map<string, JournalLine[]>();
   for (const l of lines) { if (l.date > asOf) continue; const k = voucherKey(l); (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
   const cashPaid = (l: JournalLine) => byVoucher.get(voucherKey(l))!.some((x) => inGroup(x.account, "cash") && x.credit > 0);
-  const isAcc = (l: JournalLine) => groupOf(l.account) === "262";
+  const isAcc = (l: JournalLine) => isCode(l.account, "accruedExpense");
 
   // 예수금 납부처(거래처코드)별 묶음. 거래처코드가 없는 줄은 한 묶음(key "")으로 예전처럼 매달 납부.
   // 반기 납부(semiannual): 올해 그 납부처에 낸 달이 1·7월뿐이고, 달 말에 잔액이 남았는데 다음 달에 안 낸 달이 두 번 이상(실제 2026: 세무서·구청).
@@ -324,7 +324,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   for (const r of openingRows ?? []) {
     const code = str(r.cd_acctit), t = tradeKey(r.cd_trade), amt = parseAmount(r.mn_amt);
     if (!t || amt === null) continue;
-    if (groupOf(code) === "262") { accOpenTrade.set(t, (accOpenTrade.get(t) ?? 0) + amt); continue; }
+    if (isCode(code, "accruedExpense")) { accOpenTrade.set(t, (accOpenTrade.get(t) ?? 0) + amt); continue; }
     if (!inGroup(code, "withholding")) continue;
     whtOpenTrade.set(t, (whtOpenTrade.get(t) ?? 0) + amt); if (opening.length) whtOpenRest -= amt;
   }

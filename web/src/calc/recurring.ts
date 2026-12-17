@@ -29,7 +29,7 @@
 // - 자금계획에 같은 거래처코드의 지급이 그달에 있으면 넣지 않는다(inPlan). 거래처코드가 없는 돈(급여 등)은
 //   그달 자금계획에 원전표·거래처코드가 없는 지급 줄이 평균의 50~150% 금액으로 있으면 그 줄일 수 있어 넣지 않고 확인 필요(check).
 // - 확정 잔액에는 넣지 않는다. forecastWeeks·forecastMonths 의 expected 로만 넘긴다.
-import { groupOf, inGroup, openingToBalance, plSection } from "./accounts";
+import { groupOf, inAny, inGroup, isCode, openingToBalance, plSection, type CodeSet } from "./accounts";
 import { parseAmount } from "./money";
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
@@ -41,7 +41,7 @@ import type { RawRow } from "./journal";
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
-const isAccrual = (l: JournalLine) => inGroup(l.account, "accrued") || groupOf(l.account) === "262";
+const isAccrual = (l: JournalLine) => inAny(l.account, ["accrued", "accruedExpense"]);
 /** 카드 전표 줄: 미지급금(253) 또는 미지급비용(262, 예전 프로그램 실제 자료는 이쪽) 중 거래처 이름이 '카드사_끝번호'. */
 const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompanyOf(l.tradeName) : null);
 
@@ -57,8 +57,8 @@ const weekdayOn = (ymd: string) => {
   if (w === 6) d.setUTCDate(d.getUTCDate() + 2); else if (w === 0) d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10).replace(/-/g, "");
 };
-const FIXED = ["801", "802", "803", "804", "805", "806", "819", "821", "931"];
-const SEASONAL = ["815", "816", "817"];
+const FIXED: readonly CodeSet[] = ["salary", "rent", "insurance", "interestExpense"];
+const SEASONAL: readonly CodeSet[] = ["utilities"];
 
 export interface RecurringItem {
   key: string; label: string;
@@ -109,7 +109,7 @@ function keyOf(l: JournalLine): { key: string; label: string } | null {
   if (inGroup(l.account, "accrued")) {
     return { key: `ap:${t}`, label: t ? `${l.tradeName || t} 미지급금 지급` : "미지급금 지급(거래처코드 없음)" };
   }
-  if (g === "262") return { key: `acc:${t}`, label: t ? `${l.tradeName || t} 미지급비용 지급` : "미지급비용 지급(거래처코드 없음)" };
+  if (isCode(l.account, "accruedExpense")) return { key: `acc:${t}`, label: t ? `${l.tradeName || t} 미지급비용 지급` : "미지급비용 지급(거래처코드 없음)" };
   return null;
 }
 const accrualKey = (l: JournalLine): string | null => {
@@ -117,7 +117,7 @@ const accrualKey = (l: JournalLine): string | null => {
   const card = cardOf(l);
   if (card) return `card:${card}`;
   if (inGroup(l.account, "accrued")) return `ap:${t}`;
-  return groupOf(l.account) === "262" ? `acc:${t}` : null;
+  return isCode(l.account, "accruedExpense") ? `acc:${t}` : null;
 };
 
 /**
@@ -190,21 +190,21 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   if (openingRows) {
     for (const r of openingRows) {
       const code = String(r.cd_acctit ?? ""), amt = parseAmount(r.mn_amt), t = tradeKey(r.cd_trade);
-      if (!t || amt === null || groupOf(code) !== "262") continue;
+      if (!t || amt === null || !isCode(code, "accruedExpense")) continue;
       const b = openingToBalance(code, amt, String(r.nm_acctit ?? ""));
       if (b !== null) accrualBal.set(t, (accrualBal.get(t) ?? 0) - b);
     }
-    for (const l of lines) if (l.date <= asOf && groupOf(l.account) === "262") { const t = tradeKey(l.tradeCode); if (t) accrualBal.set(t, (accrualBal.get(t) ?? 0) + l.credit - l.debit); }
+    for (const l of lines) if (l.date <= asOf && isCode(l.account, "accruedExpense")) { const t = tradeKey(l.tradeCode); if (t) accrualBal.set(t, (accrualBal.get(t) ?? 0) + l.credit - l.debit); }
     // 초기이월에 그 거래처 줄이 없으면(거래처별로 못 나눔) 잔액을 모르는 것이라 쓰지 않는다.
-    const known = new Set(openingRows.filter((r) => groupOf(String(r.cd_acctit ?? "")) === "262").map((r) => tradeKey(r.cd_trade)).filter(Boolean));
-    const anyAccOpening = openingRows.some((r) => groupOf(String(r.cd_acctit ?? "")) === "262");
+    const known = new Set(openingRows.filter((r) => isCode(String(r.cd_acctit ?? ""), "accruedExpense")).map((r) => tradeKey(r.cd_trade)).filter(Boolean));
+    const anyAccOpening = openingRows.some((r) => isCode(String(r.cd_acctit ?? ""), "accruedExpense"));
     if (anyAccOpening && !known.size) accrualBal.clear();
     // 카드 거래처의 미지급금·미지급비용 잔액(대변 +) = 초기이월 + 올해 분개장.
     const bal = new Map<string, number>();
     const addBal = (t: string, v: number) => bal.set(t, (bal.get(t) ?? 0) + v);
     for (const r of openingRows) {
       const code = String(r.cd_acctit ?? ""), amt = parseAmount(r.mn_amt), t = tradeKey(r.cd_trade);
-      if (!t || amt === null || !(inGroup(code, "accrued") || groupOf(code) === "262")) continue;
+      if (!t || amt === null || !inAny(code, ["accrued", "accruedExpense"])) continue;
       const b = openingToBalance(code, amt, String(r.nm_acctit ?? ""));
       if (b !== null) addBal(t, -b);
     }
@@ -328,8 +328,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     let carry = 0; // 카드 목록 방식: 미리 낸 돈 중 아직 못 뺀 것(0 이하)
     const monthsBetween = (a: string, b: string) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(4, 6) - +a.slice(4, 6));
     const g = groupOfKey(key);
-    const fixed = key.startsWith("sga:") || key.startsWith("nonop:") ? FIXED.includes(g) : false;
-    const seasonal = key.startsWith("sga:") && SEASONAL.includes(g);
+    const fixed = key.startsWith("sga:") || key.startsWith("nonop:") ? inAny(g, FIXED) : false;
+    const seasonal = key.startsWith("sga:") && inAny(g, SEASONAL);
     items.push({ key, label: s.label, average, lastMonth, cardUnpaid, cardGross: list ? Math.round(list.gross) : null, cardIrregular: list?.irregular ?? [], paid, costShare, usualDay, trades });
     const accTrade = key.startsWith("acc:") && key.length > 4 && openingRows ? key.slice(4) : "";
     let firstAcc = true, accBalUsed = false;

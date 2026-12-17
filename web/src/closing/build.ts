@@ -32,8 +32,6 @@ import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
 import { tradeKey } from "../calc/keys";
 
-/** 임차보증금 계정(더존 기본 232, 이 회사 장부는 962). 사업장 답이 비었을 때 「임차」로 보는 근거. */
-const LEASE_DEPOSIT = ["232", "962"] as const;
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
@@ -322,7 +320,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     loans: loansAt(inp.loanRows ?? [], lines, inp.openingTrades ?? null, st.asOf, st.year, ext.loanDue ?? null),
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
     staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
-    leaseDeposit: [...st.balances].some(([c, b]) => LEASE_DEPOSIT.some((p) => c.startsWith(p)) && b.balance > 0),
+    leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),
     lastYear: { agency: crS("lastAgency"), date: crS("lastDate"), year: crN("lastYear"), grade: crS("lastGrade"), cr: crS("lastCR"), note: crS("lastNote"),
       debt: crN("lastDebt"), equity: crN("lastEquity"), borrow: crN("lastBorrow"), current: crN("lastCurrent"), opm: crN("lastOpm"), icr: crN("lastIcr"), revenue: crN("lastRevenue") },
     lastSt,

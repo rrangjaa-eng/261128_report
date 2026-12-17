@@ -10,7 +10,7 @@ import type { Captures } from "../localstore";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { accountBalances } from "../calc/ledger";
-import { groupOf, kindOf, naturalAmount } from "../calc/accounts";
+import { ACCOUNT_CODES, groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
 import { parseAmount } from "../calc/money";
 import type { YearSurplus } from "./surplusbook";
 import { withoutClosingTransfer } from "./statements";
@@ -29,7 +29,8 @@ export interface CloseCompare {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const amt = (v: unknown) => (str(v) === "" ? null : parseAmount(v));
-const RETAINED = ["375", "376", "377", "378"];
+/** 이익잉여금 계정들은 위하고 재무상태표처럼 맨 앞 계정 한 줄로 모은다. */
+const RET_KEY = ACCOUNT_CODES.retained.prefixes[0];
 const TOL = 0.5;
 
 function line(label: string, wehago: number | null, ledger: number | null, note?: string): CloseLine {
@@ -78,8 +79,8 @@ export function readBalanceSheet(rows: RawRow[]) {
     const k = kindOf(code);
     if (k !== "자산" && k !== "부채" && k !== "자본") continue;
     if (v === null) { unread.push(`${code} ${name}`.trim()); continue; }
-    const key = RETAINED.includes(g) ? "375" : g;
-    const o = groups.get(key) ?? { name: RETAINED.includes(g) ? "이익잉여금(당기순이익 포함)" : name, amount: 0 };
+    const key = isCode(code, "retained") ? RET_KEY : g;
+    const o = groups.get(key) ?? { name: key === RET_KEY ? "이익잉여금(당기순이익 포함)" : name, amount: 0 };
     o.amount += v;
     groups.set(key, o);
   }
@@ -98,20 +99,20 @@ export function compareBalanceSheet(rows: RawRow[], bal: Map<string, { balance: 
     if (!g || (k !== "자산" && k !== "부채" && k !== "자본")) continue;
     const n = naturalAmount(code, b.balance);
     if (n === null) continue;
-    const key = RETAINED.includes(g) ? "375" : g;
+    const key = isCode(code, "retained") ? RET_KEY : g;
     led.set(key, (led.get(key) ?? 0) + n);
     if (k === "자산") assets += b.balance; else if (k === "부채") liab -= b.balance; else equity -= b.balance;
   }
   const profit = profitOf(bal);
-  led.set("375", (led.get("375") ?? 0) + profit);
+  led.set(RET_KEY, (led.get(RET_KEY) ?? 0) + profit);
   equity += profit;
   const keys = [...new Set([...w.groups.keys(), ...led.keys()])].sort();
   const lines: CloseLine[] = [];
   for (const k of keys) {
     const wv = w.groups.get(k)?.amount ?? 0, lv = Math.round(led.get(k) ?? 0);
     if (!w.groups.has(k) && lv === 0) continue;
-    lines.push(line(`${k} ${w.groups.get(k)?.name ?? (k === "375" ? "이익잉여금(당기순이익 포함)" : names.get(k) ?? "")}`.trim(), w.groups.has(k) ? wv : 0, lv,
-      !w.groups.has(k) ? "위하고 재무상태표에 없는 계정" : k === "375" ? `장부 이익잉여금 + ${year}년 손익 ${profit.toLocaleString("ko-KR")}원` : undefined));
+    lines.push(line(`${k} ${w.groups.get(k)?.name ?? (k === RET_KEY ? "이익잉여금(당기순이익 포함)" : names.get(k) ?? "")}`.trim(), w.groups.has(k) ? wv : 0, lv,
+      !w.groups.has(k) ? "위하고 재무상태표에 없는 계정" : k === RET_KEY ? `장부 이익잉여금 + ${year}년 손익 ${profit.toLocaleString("ko-KR")}원` : undefined));
   }
   const tot: [string, number][] = [["자산총계", assets], ["부채총계", liab], ["자본총계", equity]];
   for (const [name, lv] of tot) if (w.totals.has(name)) lines.push(line(name, w.totals.get(name)!, Math.round(lv)));

@@ -1,13 +1,11 @@
 // 분개장·초기이월 → 올해 손익과 기준일 재무상태(어림). 결산 전이라 자본 = 자산 − 부채로 센다.
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
-import { codeIn, debitNormal, groupOf, type Group } from "./classify";
-import { openingToBalance, isCode } from "../calc/accounts";
+import { debitNormal, groupOf, type Group } from "./classify";
+import { inAny, isCode, LOANS, openingToBalance, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
 
-export const RECEIVABLE = ["108", "110", "120"] as const;           // 외상매출금·받을어음·미수금
-export const BORROWING = ["257", "260", "264", "291", "293"] as const; // 가수금·단기차입금·유동성장기부채·사채·장기차입금
-export const PREPAID_TAX = ["136"] as const;                           // 선납세금
-export const INTEREST = ["931"] as const;                              // 이자비용(더존 931, accounts.ts ACCOUNT_CODES.interestExpense)
+/** 빌린 돈: 가수금 + 차입금(accounts.ts LOANS). */
+const BORROWING: readonly CodeSet[] = ["suspense", ...LOANS];
 
 export interface Statements {
   year: number; asOf: string; months: number;
@@ -50,7 +48,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const taxVouchers = new Set(lines.filter((l) => l.date <= asOf && groupOf(l.account, l.accountName) === "법인세").map((l) => `${l.date}|${l.voucher}`));
   let prepaidBack = 0;
   for (const l of lines) {
-    if (l.date <= asOf && codeIn(l.account, PREPAID_TAX) && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
+    if (l.date <= asOf && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
     if (l.date > asOf) continue;
     const g = groupOf(l.account, l.accountName);
     if (!g) { unknown.add(l.account); continue; }
@@ -72,7 +70,7 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   }
   const sumPl = (g: Group) => [...pl.values()].filter((x) => x.group === g).reduce((n, x) => n + x.amount, 0);
   const sumBal = (g: Group) => [...balances.values()].filter((x) => x.group === g).reduce((n, x) => n + x.balance, 0);
-  const sumCodes = (ps: readonly string[]) => [...balances].filter(([c]) => codeIn(c, ps)).reduce((n, [, x]) => n + x.balance, 0);
+  const sumCodes = (sets: readonly CodeSet[]) => [...balances].filter(([c]) => inAny(c, sets)).reduce((n, [, x]) => n + x.balance, 0);
 
   const revenue = sumPl("매출"), cogs = sumPl("원가"), sga = sumPl("판관비");
   const nonOpIn = sumPl("영업외수익"), nonOpOut = sumPl("영업외비용");
@@ -85,11 +83,11 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const officerLoan = [...balances].filter(([c]) => isCode(c, "officerLoan")).reduce((n, [, x]) => n + x.balance, 0);
   return {
     year, asOf, months, elapsed, revenue, cogs, sga, operating, nonOpIn, nonOpOut,
-    interest: [...pl].filter(([c]) => codeIn(c, INTEREST)).reduce((n, [, x]) => n + x.amount, 0),
+    interest: [...pl].filter(([c]) => isCode(c, "interestExpense")).reduce((n, [, x]) => n + x.amount, 0),
     pretax: operating + nonOpIn - nonOpOut, taxBooked: sumPl("법인세"),
     currentAssets, nonCurrentAssets, totalAssets, currentLiab, nonCurrentLiab, totalLiab,
     equity: totalAssets - totalLiab,
-    receivables: sumCodes(RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: sumCodes(PREPAID_TAX) + prepaidBack, officerLoan,
+    receivables: sumCodes(TRADE_RECEIVABLE), allowance, borrowings: sumCodes(BORROWING), prepaidTax: sumCodes(["prepaidTax"]) + prepaidBack, officerLoan,
     balances, pl, unknownAccounts: [...unknown].sort(),
   };
 }
