@@ -27,7 +27,7 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     const rows = [row({ key: "a", group: "비용", label: "아낄 곳", flag: "주의" }), row({ key: "b", group: "사람·운영과 자금", label: "미수 회수", unit: "일", now: 74, prev: 60 })];
     const h = listHtml(rows, "a");
     expect(h.match(/<tr class="grp">/g)).toHaveLength(2);
-    expect(h).toMatch(/<tr class="w-row is-sel" data-w="a">.*아낄 곳.*<span class="tag">주의<\/span>/);
+    expect(h).toMatch(/<tr class="w-row pick is-sel" data-w="a">.*아낄 곳.*<span class="tag">주의<\/span>/);
     expect(h).toContain('href="#watch/b"');
     expect(h).toContain(">74일<");
     expect(flagCount(rows)).toBe(1);
@@ -45,11 +45,11 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     };
     const r = row({ key: "cost-save", label: "아낄 곳" });
     const before = detailHtml(r, d, null);
-    expect(before).toContain('class="w-pick" data-pick="831"');
+    expect(before).toContain('class="w-pick pick" data-pick="831"');
     expect(before).toContain("줄을 누르면");
     expect(before).not.toContain("w-why");
     const after = detailHtml(r, d, "831");
-    expect(after).toContain('class="w-pick is-sel" data-pick="831"');
+    expect(after).toContain('class="w-pick pick is-sel" data-pick="831"');
     expect(after).toContain("지급수수료 · 왜 늘었나");
     expect(after).toContain('<section data-by="거래처">');   // 거래처·팀·프로젝트별은 작은 탭(secTabs)으로 나뉨
     expect(after).toContain("500,000");

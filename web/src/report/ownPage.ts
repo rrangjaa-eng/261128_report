@@ -180,14 +180,14 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   function syncCheck() {
     const aside = el.querySelector<HTMLElement>(".chk-detail");
     if (!aside) return;
-    if (!wideChk.matches) { aside.innerHTML = ""; return; }
+    if (!wideChk.matches) { aside.innerHTML = ""; el.querySelectorAll(".chk-md tr.check").forEach((x) => x.classList.remove("pick", "is-sel")); return; }
     const target = el.querySelector<HTMLElement>("tr.check.is-target");
     if (target) chkSel = target.dataset.check ?? chkSel;
     const rows = Array.from(el.querySelectorAll<HTMLElement>(".chk-md tr.check"));
     const tr = rows.find((x) => x.dataset.check === chkSel && !x.hidden) ?? rows.find((x) => !x.hidden && x.offsetParent !== null) ?? rows[0];
     if (!tr) { aside.innerHTML = ""; return; }
     chkSel = tr.dataset.check ?? "";
-    rows.forEach((x) => x.classList.toggle("is-sel", x === tr));
+    rows.forEach((x) => { x.classList.add("pick"); x.classList.toggle("is-sel", x === tr); });   // 고를 수 있는 줄·고른 줄 모양은 .md-cols 한 곳(20-layout.css)
     const sub = tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector("td")?.innerHTML ?? "" : "";
     // 원래 줄의 쪽 나누기가 줄에 단 숨김(style)·쪽 넘기기 줄은 옮기지 않는다: style 속성을 HTML로 다시 넣으면 CSP(인라인 style 금지) 오류가 난다(2026-12-02 점검 8).
     const subHtml = sub.replace(/ style="[^"]*"/g, "").replace(/<nav class="ft-pager[\s\S]*?<\/nav>/g, "");

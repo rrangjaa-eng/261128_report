@@ -24,14 +24,14 @@ export function listHtml(rows: readonly WatchRow[], sel: string | null): string 
   if (!rows.length) return `<p class="meta">위하고 분개장(올해·작년)을 수집하면 살필 항목이 나옵니다.</p>`;
   const groups = [...new Set(rows.map((r) => r.group))];
   const body = groups.map((g) => `<tr class="grp"><th colspan="4" scope="rowgroup">${esc(g)}</th></tr>` + rows.filter((r) => r.group === g).map((r) =>
-    `<tr class="w-row${r.key === sel ? " is-sel" : ""}" data-w="${esc(r.key)}"><td class="c-name" title="${esc(r.label)}"><a href="#watch/${encodeURIComponent(r.key)}">${esc(r.label)}</a></td><td class="n">${unitText(r.now, r.unit, "sum")}</td><td class="n">${unitText(r.prev, r.unit, "sum")}</td><td class="w-f">${tag(r.flag)}</td></tr>`).join("")).join("");
+    `<tr class="w-row pick${r.key === sel ? " is-sel" : ""}" data-w="${esc(r.key)}"><td class="c-name" title="${esc(r.label)}"><a href="#watch/${encodeURIComponent(r.key)}">${esc(r.label)}</a></td><td class="n">${unitText(r.now, r.unit, "sum")}</td><td class="n">${unitText(r.prev, r.unit, "sum")}</td><td class="w-f">${tag(r.flag)}</td></tr>`).join("")).join("");
   return `<table class="w-list"><thead><tr><th>항목</th><th class="n">지금</th><th class="n">작년</th><th><span class="vh">표시</span></th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 // 휴대폰(600px 이하)은 공용 줄마다 쌓기(.ft-stack: 줄 data-ft-row, 칸 data-l) — 넓은 표의 이름 칸이 글자 하나 너비로 세로가 되지 않게.
 const tableHtml = (cls: string, d: { cols: WatchCol[]; rows: WatchDetail["rows"] }, pick: string | null, pickable: boolean) =>
   `<div class="ft-stack"><table class="${cls}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
-    `<tr data-ft-row${pickable ? ` class="w-pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"` : ""}>${l.cells.map((v, i) => {
+    `<tr data-ft-row${pickable ? ` class="w-pick pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"` : ""}>${l.cells.map((v, i) => {
       const c = d.cols[i]!;
       return c.unit === null ? `<td class="c-name">${cellText(v, c)}${i === 0 ? tag(l.flag) : ""}</td>` : `<td class="n" data-l="${esc(c.label)}">${cellText(v, c)}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table></div>`;

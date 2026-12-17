@@ -41,8 +41,6 @@ tr.check.is-target + tr > td { background: var(--head); }
 @media (min-width: 1100px) {
   /* 목록 1 : 오른쪽 상세 2(사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」, 예전 4:6) — 격자는 .md-cols 한 곳(20-layout.css). */
   .chk-md > :first-child .check-note, .chk-md > :first-child th.c-note, .chk-md tr.check-sub-row { display: none; }
-  .chk-md tr.check { cursor: pointer; }
-  .chk-md tr.check:hover > td { background: var(--head); }
   .chk-detail { display: block; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 12px 14px; }
   .chk-detail .chk-d-head { display: flex; align-items: baseline; gap: 10px; }
   .chk-detail h3 { margin: 0; font-size: 15px; }

@@ -34,7 +34,7 @@ import { figureFindItems } from "./findFigures";
 import { projection, summaryWeek } from "./report/docs";
 import { adviceKind, homeGroups, invoiceTodo, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
-import { defaultPeriod, mountCosts } from "./costs/ui";
+import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
 import { flagCount, mountWatch } from "./watch/view";
 import { buildWatch } from "./calc/watch";
@@ -483,7 +483,7 @@ const recalc = makeRecalc([
   // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
   { name: "경영 살핌", run: () => {
     const c = lastCost;
-    const year = c?.year ? String(c.year) : todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
+    const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
     const om = own.state().data?.model;
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),

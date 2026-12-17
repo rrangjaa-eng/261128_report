@@ -382,18 +382,16 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 @media (min-width: 1100px) {
   .md-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
 }
-/* 고른 줄(점검 목록·경영 살핌 목록과 자세히 표): 한 모양. 나란히 볼 때만(좁은 화면은 줄 아래 펼침이라 표시 없음, 예전 점검과 같음) */
-@media (min-width: 1100px) {
-  .md-cols tr.is-sel > td { background: var(--head); }
-  .md-cols tr.is-sel > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
-}
+/* 고를 수 있는 줄(.pick)·고른 줄(.is-sel): 점검 목록·경영 살핌 목록과 자세히 표가 한 모양. 줄을 고를 수 있는지는 그리는 쪽이 .pick 으로 정한다
+   (점검은 나란히 볼 때만 — 좁은 화면은 줄 아래 펼침이라 고르지 않음, 경영 살핌은 모든 너비). */
+.md-cols tr.pick { cursor: pointer; }
+.md-cols tr.pick:hover > td, .md-cols tr.is-sel > td { background: var(--head); }
+.md-cols tr.is-sel > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
 /* 표 안 묶음 머리줄(세무조정 항목별·경영 살핌 목록): 한 모양 */
 tr.grp > th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 10px; }
 
 /* ══════ 경영 살핌(#watch, 2026-12-17 시안 「섞기」): 왼쪽 요약 목록(시안 B) · 오른쪽 자세히 + 왜 늘었나(시안 C) ══════ */
 .w-left > table, .w-right > table { width: 100%; }
-.w-list tr.w-row, .w-detail tr.w-pick { cursor: pointer; }
-.w-list tr.w-row:hover > td, .w-detail tr.w-pick:hover > td { background: var(--head); }
 .w-list td.c-name { max-width: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-list td.c-name a { color: inherit; text-decoration: none; }
 .w-list td.w-f { width: 1%; white-space: nowrap; }
