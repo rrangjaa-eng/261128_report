@@ -12,7 +12,7 @@ describe("찾기 핵심 숫자", () => {
     expect(xs.map((x) => x.title)).toEqual(["법인세 예상", "현재 잔액", "이번 금요일 출금"]);
     const t = xs[0]!;
     expect(t.ans).toBe("연말 추정 추가 납부 450원");
-    expect(t.hash).toBe("#closing");
+    expect(t.hash).toBe("#closing/tax");   // 마지막 본 결산 단계가 아니라 법인세 계산표로(2026-12-17)
     expect(t.detail).toEqual([["세전이익(지금까지)", "1,000원"], ["세전이익(연말 추정)", "3,000원"], ["추가 납부(지금까지)", "120원"], ["추가 납부(연말 추정)", "450원"]]);
     expect(xs[1]!.ans).toBe("5,000원");
     expect(xs[1]!.detail).toContainEqual(["가장 적은 날(확정)", "12/18 · 2,100원"]);

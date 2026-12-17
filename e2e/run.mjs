@@ -324,6 +324,20 @@ async function editsDrawer(page, log, vp) {
 /** 메뉴·기능 이동(2026-12-02 승인 제안): 할 일 → 그 줄, 돌아가기 줄, 고르기 창 바로 열기, 찾기, 숫자 키, 마지막 부분 기억. */
 async function navChecks(page, log, vp) {
   const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
+  // 현황 링크는 지난번 본 탭이 아니라 그 숫자가 있는 곳으로(2026-12-17 코덱스 제안서 지적: 「계산 근거」가 신용평가를 열었음).
+  await step(`이동 · ${vp.name} · 현황 「계산 근거」·「전부 보기」는 지난번 본 탭과 상관없이 그 자리로`, page, log, async (problems) => {
+    await go("#closing/credit"); await go("#results/proj");
+    await page.locator('#page-results button[data-pyear="prev"]').click().catch(() => {});
+    await go("#today");
+    await page.locator('#summary a:text-is("계산 근거")').click(); await page.waitForTimeout(400);
+    const tax = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
+    if (tax.on !== "tax") problems.push(`「계산 근거」를 누르자 결산 ${tax.on} 단계가 열림(${tax.hash}, 법인세여야 함)`);
+    await go("#today");
+    await page.locator('#summary a:text-is("전부 보기")').click(); await page.waitForTimeout(500);
+    const g = await page.evaluate(() => { const b = document.querySelector('#page-results .stabs button[data-stab="차이 사유"][aria-pressed="true"]'), c = document.querySelector('#page-results [data-pyear-pane="cur"]'); return { hash: location.hash, shown: !!b && visible(b) && !!c && visible(c) }; });
+    if (!g.shown) problems.push(`「전부 보기」를 누르자 프로젝트별 차이 사유가 안 보임(${g.hash}, 작년 표를 보던 중)`);
+    await page.locator('#page-results button[data-pyear="cur"]').click().catch(() => {});
+  });
   await step(`이동 · ${vp.name} · 할 일 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today/todo");
     await page.locator('[data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
