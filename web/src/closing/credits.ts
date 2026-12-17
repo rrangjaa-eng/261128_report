@@ -8,7 +8,7 @@ import { inAny, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import type { CreditUse, LineRef } from "./corptax";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 import { headText, hireCredit, type Headcount } from "./headcount";
 import { smeStatus } from "./sme";
 
@@ -151,8 +151,8 @@ export function judgeCredits(ctx: Ctx) {
   const foundedThisYear = foundedYear === year;
   const hcNow: number | null = hNow ? hNow.avg : ans("headcountNow") === null ? null : Number(ans("headcountNow"));
   const hcPrev: number | null = foundedThisYear ? 0 : hPrev ? hPrev.avg : ans("headcountPrev") === null ? null : Number(ans("headcountPrev"));
-  const hcNowText = hNow ? headText(hNow) : `올해 ${hcNow}명(답)`;
-  const hcPrevText = foundedThisYear ? "올해 설립이라 작년 0명" : hPrev ? headText(hPrev) : `작년 ${hcPrev}명(답)`;
+  const hcNowText = hNow ? headText(hNow) : `올해 ${cnt(hcNow)}명(답)`;
+  const hcPrevText = foundedThisYear ? "올해 설립이라 작년 0명" : hPrev ? headText(hPrev) : `작년 ${cnt(hcPrev)}명(답)`;
   const hcUp: Check = hcNow === null || hcPrev === null
     ? { label: "상시근로자 증가", ok: null, source: "모름", detail: hcNow === null ? "올해·작년 상시근로자 수를 답해 주세요(급여 자료를 모으면 자동으로 셉니다)"
       : `${hcNowText}. 작년 인원을 알 수 없습니다 — 작년 급여 월별 인원을 모으거나 작년 월평균 인원을 답해 주세요`, ask: hcNow === null ? ["headcountNow", "headcountPrev"] : ["headcountPrev"] }
@@ -228,7 +228,7 @@ export function judgeCredits(ctx: Ctx) {
     const smeRates = [...Object.values(CREDIT_NUM.sme.small), ...Object.values(CREDIT_NUM.sme.medium)];
     const smePlain = `중소기업이면 업종·규모·지역에 따라 법인세를 ${Math.min(...smeRates) * 100}~${P(Math.max(...smeRates))} 감면합니다(한도 ${wonT(cap)}).`;
     const limit = Math.max(0, cap - Math.round(hcDown * cutPerHead));
-    const limitNote = hcDown > 0 ? `한도 ${wonT(limit)}(상시근로자 ${hcDown.toFixed(2)}명 감소 × ${wonT(cutPerHead)}을 ${wonT(cap)}에서 뺌)` : `한도 ${wonT(cap)}`;
+    const limitNote = hcDown > 0 ? `한도 ${wonT(limit)}(상시근로자 ${cnt(hcDown, 2)}명 감소 × ${wonT(cutPerHead)}을 ${wonT(cap)}에서 뺌)` : `한도 ${wonT(cap)}`;
     const amt = rate ? Math.min(Math.round(computedTax * rate), limit) : null;
     const pr = ctx.prior;
     const prRate = pr?.reduction && pr.computed ? pr.reduction / pr.computed : null;
@@ -262,10 +262,10 @@ export function judgeCredits(ctx: Ctx) {
     const checks: Check[] = [carried ? { ...hcUp, ok: true, detail: `${hcUp.detail}. 올해는 늘지 않았지만 작년·재작년에 늘어난 인원을 유지해 2·3년차 공제를 받습니다` } : hcUp];
     if (zone === null) checks.push({ label: "본점 위치(1명당 금액)", ok: null, source: "모름", detail: "본점 위치를 답해 주세요", ask: ["region"] });
     if (hNow || hPrev) checks.push({ label: "상시근로자에서 뺄 사람", ok: true, soft: true, source: ans("hcOther") === null ? "자료" : "답", ask: ["hcOther"],
-      detail: ans("hcOther") === null ? "주주(주주 칸의 사원 코드)와 임원급여 계정은 제외했습니다. 주주가 아닌 임원·계약 1년 미만·단시간 근로자는 0명으로 보았습니다" : `주주와 답한 ${ans("hcOther")}명을 제외했습니다` });
+      detail: ans("hcOther") === null ? "주주(주주 칸의 사원 코드)와 임원급여 계정은 제외했습니다. 주주가 아닌 임원·계약 1년 미만·단시간 근로자는 0명으로 보았습니다" : `주주와 답한 ${cnt(Number(ans("hcOther")))}명을 제외했습니다` });
     if (hc && hc.lines.length) {
       checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: ans("hcYouth") === null ? "자료" : "답", ask: ["hcYouth", ...(hc.lines.some((x) => x.nth === 2) ? ["hcYouthPrev"] : []), ...(hc.lines.some((x) => x.nth === 3) ? ["hcYouthPrev2"] : [])],
-        detail: ans("hcYouth") === null ? "청년 등 인원을 몰라 모두 일반 금액(작은 쪽)으로 계산했습니다" : `올해 늘어난 인원 중 청년 등 ${ans("hcYouth")}명(답)` });
+        detail: ans("hcYouth") === null ? "청년 등 인원을 몰라 모두 일반 금액(작은 쪽)으로 계산했습니다" : `올해 늘어난 인원 중 청년 등 ${cnt(Number(ans("hcYouth")))}명(답)` });
       checks.push({ label: "1명당 금액 기준", ok: hc.ruleOk ? true : null, source: "자료", detail: hc.ruleNote || `${year}년 기준` });
       if (!hc.kept) checks.push({ label: "작년에 늘어난 인원 유지", ok: true, source: "자료", detail: "올해 인원이 작년보다 줄어 작년에 늘어난분(2년차)은 반영하지 않았습니다" });
     }
@@ -287,7 +287,7 @@ export function judgeCredits(ctx: Ctx) {
   {
     const lab = yes("labApproved");
     const checks: Check[] = [
-      { label: "연구개발비 지출", ok: rndSpend > 0, fixable: true, source: "자료", detail: rndSpend > 0 ? `연구·개발 계정 ${rndLines.length}줄 ${wonT(rndSpend)}` : "장부에 연구·개발 계정 지출이 없음" },
+      { label: "연구개발비 지출", ok: rndSpend > 0, fixable: true, source: "자료", detail: rndSpend > 0 ? `연구·개발 계정 ${cnt(rndLines.length)}줄 ${wonT(rndSpend)}` : "장부에 연구·개발 계정 지출이 없음" },
       said("labApproved", "연구소·전담부서 인정", lab, lab ? "인정받음" : "인정 안 받음", true), smeCheck,
     ];
     push({ id: "rnd", name: "연구·인력개발비 세액공제", kind: "공제", plain: `연구소·전담부서의 연구 인건비 등을 쓰면 중소기업은 그 ${P(CREDIT_NUM.rnd)}를 공제합니다.`,
@@ -298,13 +298,13 @@ export function judgeCredits(ctx: Ctx) {
   // 6. 통합투자 세액공제(24조)
   {
     const checks: Check[] = [
-      { label: "사업용 자산 투자", ok: invest > 0, fixable: true, source: "자료", detail: invest > 0 ? `유형·무형자산 취득 ${investLines.length}줄 ${wonT(invest)}(토지·건물·차량·공구·기구·비품 뺌)` : "올해 산 공제 대상 자산이 장부에 없음(토지·건물·차량·공구·기구·비품은 대상 아님)" },
+      { label: "사업용 자산 투자", ok: invest > 0, fixable: true, source: "자료", detail: invest > 0 ? `유형·무형자산 취득 ${cnt(investLines.length)}줄 ${wonT(invest)}(토지·건물·차량·공구·기구·비품 뺌)` : "올해 산 공제 대상 자산이 장부에 없음(토지·건물·차량·공구·기구·비품은 대상 아님)" },
       smeCheck,
     ];
     // 자산 종류(기계장치·업종별 사업용 자산 등)가 공제 대상인지는 장부 코드만으로 정할 수 없어 늘 사람이 확인한다 → 자동으로 '해당'이 되지 않음.
     if (invest > 0) checks.push({ label: "산 자산이 공제 대상 자산인지", ok: null, source: "자료", detail: "기계장치 등 사업용 유형자산과 일부 무형자산만 대상 — 세무사 확인" });
-    if (excludedLines.length) checks.push({ label: "대상 아닌 자산은 제외", ok: true, source: "자료", detail: `토지·건물·공구·기구·비품 취득 ${excludedLines.length}행 ${wonT(excludedLines.reduce((n, l) => n + l.debit, 0))}은 금액에서 제외` });
-    if (carLines.length) checks.push({ label: "차량은 승용차가 아닌지", ok: null, source: "자료", detail: `차량 취득 ${carLines.length}행 — 승용차는 공제 안 됨, 금액에서 제외` });
+    if (excludedLines.length) checks.push({ label: "대상 아닌 자산은 제외", ok: true, source: "자료", detail: `토지·건물·공구·기구·비품 취득 ${cnt(excludedLines.length)}행 ${wonT(excludedLines.reduce((n, l) => n + l.debit, 0))}은 금액에서 제외` });
+    if (carLines.length) checks.push({ label: "차량은 승용차가 아닌지", ok: null, source: "자료", detail: `차량 취득 ${cnt(carLines.length)}행 — 승용차는 공제 안 됨, 금액에서 제외` });
     push({ id: "investment", name: "통합투자 세액공제", kind: "공제", plain: `사업용 설비·장비를 사면 중소기업은 산 금액의 ${P(CREDIT_NUM.investment)}를 공제합니다.`,
       checks, ref: { law: "조세특례제한법", jo: 24 }, minTax: true, lines: [...investLines, ...carLines].map((l) => ref(l, l.debit)),
       amount: invest > 0 ? Math.round(invest * CREDIT_NUM.investment) : null, amountNote: `취득액 × ${P(CREDIT_NUM.investment)}(중소기업 기본, 3년 평균보다 늘면 추가 공제 있음). 농어촌특별세 ${P(nongRate)} 따로`,
@@ -349,7 +349,7 @@ export function judgeCredits(ctx: Ctx) {
     amount: null, amountNote: "해외 납부 증빙으로 계산" });
   // 15. 수입배당금 익금불산입(법인세법 18조의2)
   push({ id: "dividend-in", name: "수입배당금 익금불산입", kind: "익금불산입", plain: "다른 회사에서 받은 배당금 일부는 이익에서 제외합니다(지분율별).",
-    checks: [{ label: "받은 배당금", ok: divLines.length ? null : false, source: "자료", detail: divLines.length ? `배당금수익 ${divLines.length}줄 — 지분율 확인 필요` : "장부에 배당금수익 없음" }],
+    checks: [{ label: "받은 배당금", ok: divLines.length ? null : false, source: "자료", detail: divLines.length ? `배당금수익 ${cnt(divLines.length)}줄 — 지분율 확인 필요` : "장부에 배당금수익 없음" }],
     ref: { law: "법인세법", jo: 18, sub: 2 }, minTax: false, lines: divLines.map((l) => ref(l, l.credit - l.debit)), amount: null, amountNote: "지분율에 따라 30~100%" });
 
   // ── 고르기: 감면(6조·7조·63조 등)은 하나만, 감면과 통합투자 공제는 같은 해 함께 못 받음(조특법 127조) ──

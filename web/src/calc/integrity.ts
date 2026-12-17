@@ -95,7 +95,7 @@ function integrityOnce(inp: CheckInputs, today: string): IntegrityReport {
   }
   const countCheck: CheckResult = { id: "count-match", status, title: "수집 행 수", detail, evidence: {
     facts: [["견준 것", "자료마다 받은 행 수 = 원본이 알려 준 전체 건수"], ["시산표 대사", trialCheck.status === "ok" ? "모든 계정 같음(전체 건수를 몰라도 빠진 전표가 없다는 근거)" : "맞지 않거나 모름"], ["못 읽은 행", noUnreadable ? "없음" : "있음"]],
-    tables: [{ title: `자료 ${per.length}개`, heads: ["자료", "받은 행", "원본 전체", "판정"], rows: per.map(({ c, r }) => [c.label, cnt(c.received), c.reported === null || c.reported === undefined ? "알려 주지 않음" : cnt(c.reported), r.status === "ok" ? "같음" : r.status === "fail" ? "모자람" : "비교 못 함"]) }],
+    tables: [{ title: `자료 ${cnt(per.length)}개`, heads: ["자료", "받은 행", "원본 전체", "판정"], rows: per.map(({ c, r }) => [c.label, cnt(c.received), c.reported === null || c.reported === undefined ? "알려 주지 않음" : cnt(c.reported), r.status === "ok" ? "같음" : r.status === "fail" ? "모자람" : "비교 못 함"]) }],
   } };
 
   return {

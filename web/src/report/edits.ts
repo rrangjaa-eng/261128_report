@@ -4,6 +4,7 @@
 // 프로젝트·계산서 = 프로젝트 코드, 매출채권 = 거래처코드 + 매출 전표 줄(또는 자금계획 원 전표).
 // 합계·잔액·판단은 고친 줄로 다시 계산된다(derive 가 모델에서 계산하므로). 합계 자체는 고치지 않는다.
 import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
+import { cnt } from "../calc/money";
 
 export type EditKind = "pay" | "payg" | "req" | "ar" | "inv" | "proj";
 export type Val = string | number | boolean | null;
@@ -38,8 +39,8 @@ const one = (s: string) => s.replace(/\s+/g, " ").trim();
 const payWhat = (q: PaymentRequest | null) => (q ? one([q.item, q.detail].filter(Boolean).join(" · ")) : "");
 
 /** 묶은 출금(요청서 없는 같은 자금항목) 줄의 기본 이름·내용. 대표 주간 표와 고치기가 같은 글을 쓴다. */
-export const paygName = (itemName: string, n: number) => `${itemName} ${n}건`;
-export const paygWhat = (n: number) => `자금계획 같은 항목 ${n}건을 묶음(지급요청서 없음)`;
+export const paygName = (itemName: string, n: number) => `${itemName} ${cnt(n)}건`;
+export const paygWhat = (n: number) => `자금계획 같은 항목 ${cnt(n)}건을 묶음(지급요청서 없음)`;
 /** 묶은 출금 줄 열쇠 = 자금항목 코드 + 그 주 금요일(지급일). 자금항목만 열쇠로 쓰면 고친 이름이 다음 주·다음 달 같은 항목 묶음에도 붙었다(땜빵 조사 묶음 2). */
 export const paygKey = (m: ReportModel, item: string) => `${item}@${m.fourWeeks.payDate}`;
 const paygOf = (m: ReportModel, key: string) => {

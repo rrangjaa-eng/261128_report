@@ -8,7 +8,7 @@ const root = new URL("./", import.meta.url);
 const files = fs.readdirSync(root, { recursive: true }).map(String)
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".d.ts") && f !== "calc/money.ts");
 // 금액을 숫자 글자로 바꾸는 줄: 「원」을 붙이거나, 반올림한 값을 쉼표 글자로 바꾸거나, 금액 꼴 이름의 함수를 만드는 줄.
-const FNS = "amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|eokAxis|cnt|withUnit";
+const FNS = "amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|eokAxis|eokExact|cnt|withUnit";
 const BAD = [
   /\.toLocaleString\(/,   // 숫자 쉼표 꼴(금액 amt·건수 cnt)은 money.ts 한 곳. 날짜(new Date(…), 시간대 옵션)는 DATE 로 뺌
   /Intl\.NumberFormat/,
@@ -18,7 +18,11 @@ const BAD = [
   /export\s+const\s+won\b/,
   new RegExp(`\\?\\s*["'\`]\\+["'\`]\\s*:[^;]*?\\$\\{(${FNS})\\(`),   // 금액 앞에 손으로 「+」 붙이기 — signedAmt·signedWonT·signedEok
   /\$\{\w+\.sign\}\$\{(amt|wonT|eok)\(/,
+  new RegExp(`[+−-]\\$\\{(${FNS})\\(`),   // 「예상 +${eok(x)}」처럼 글자 부호를 금액 앞에 손으로 붙이기
+  /export\s*\{[^}]*\b(amt|wonT|eok|cnt)\b[^}]*\}/,   // money.ts 함수를 다른 파일에서 다시 내보내기(가져오는 길 두 벌)
   /toFixed\([^)]*\)\}?\s*["'`]?\s*(억|만)/,   // 짧은 억·만 꼴은 eokAxis
+  new RegExp(`=>\\s*\\(?\\s*\\w+\\s*===?\\s*null\\s*\\?[^:]*:\\s*\`?(\\$\\{)?(${FNS})\\(`),   // 빈 값 글만 바꾸는 얇은 함수 — money 함수의 empty 인자로
+  /\$\{(?!cnt\(|withUnit\()[^{}`]+\}(건|개|행|명|곳|쪽|줄)/,   // 건수·인원 꼴은 cnt(1,000 넘으면 쉼표, 소수 자릿수는 cnt(n, 2))
 ];
 // 함수 결과·값 뒤에 「원」 손으로 붙이기 — 글 속 금액은 wonT·eokT·signedWonT·figT. 사용자 입력을 저장 글로 되돌리는 줄만 SAVE_FORM 으로 뺀다.
 const WON = /\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s?원(?![가-힣])/;
@@ -47,11 +51,16 @@ describe("금액 꼴 한 곳", () => {
       "`${total}원`",
       "`${amt(a + b)} 원`",
       "`${(a / 1e8).toFixed(1)}억`",
+      "`예상 +${eok(w.expIn)}`",
+      "export { eok };",
+      "const people = (n: number | null) => (n === null ? \"—\" : withUnit(n, \"명\"));",
+      "`합계 ${xs.length}건`",
+      "`${(m).toFixed(1)}개월`",
     ];
     const good = [
       "new Date(x).toLocaleString(\"ko-KR\")",
       "`${wonT(n)} 원가 ${amt(c)}`",
-      "const people = (n: number | null) => (n === null ? \"—\" : `${cnt(n)}명`);",
+      "`합계 ${cnt(xs.length)}건 · ${withUnit(n, \"명\")}`",
       "`${signedPctLike}%`",
     ];
     expect(bad.filter((l) => !hit(l))).toEqual([]);

@@ -2,7 +2,7 @@
 // 모르는 값(null)은 규칙을 건너뛴다. 0 으로 보지 않는다.
 import type { CheckResult } from "./checks";
 import { tradeKey } from "./keys";
-import { wonT } from "./money";
+import { cnt, wonT } from "./money";
 
 export type Level = "주의" | "확인" | "참고";
 export interface Advice { id: string; level: Level; text: string }
@@ -68,10 +68,10 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
   if (dups.length) out.push({ id: "dup", level: "확인", text: `두 번 입력된 것 같은 전표 ${dups.length}묶음(${wonT(dups.reduce((s, d) => s + d.amount, 0))}). 가장 큰 것: ${md(dups[0]!.date)} ${dups[0]!.tradeName} ${wonT(dups[0]!.amount)}(전표 ${dups[0]!.vouchers.join("·")}).` });
 
   const up = inp.unplannedPayables;
-  if (up && up.items.length) out.push({ id: "unplanned-payables", level: "확인", text: `장부에 미지급 채무가 남았는데 자금계획에 없는 거래처 ${up.items.length}곳(${wonT(up.total)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up.items[0]!.tradeName} ${wonT(up.items[0]!.gap)}.` });
+  if (up && up.items.length) out.push({ id: "unplanned-payables", level: "확인", text: `장부에 미지급 채무가 남았는데 자금계획에 없는 거래처 ${cnt(up.items.length)}곳(${wonT(up.total)}). 4주 전망에 빠져 있습니다. 가장 큰 곳: ${up.items[0]!.tradeName} ${wonT(up.items[0]!.gap)}.` });
 
   const rq = inp.requestsNotInPlan ?? [];
-  if (rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${rq.length}건(${wonT(rq.reduce((s, r) => s + r.amount, 0))}). 반영할 것만 체크하세요.` });
+  if (rq.length) out.push({ id: "unplanned-requests", level: "확인", text: `자금계획에 없는 지급 요청 ${cnt(rq.length)}건(${wonT(rq.reduce((s, r) => s + r.amount, 0))}). 반영할 것만 체크하세요.` });
 
   out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
   return [...checkAdvice, ...out];

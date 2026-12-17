@@ -5,7 +5,7 @@
 import type { JournalLine } from "../calc/journal";
 import { groupOf } from "./classify";
 import { toIso } from "../calc/util";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 export type Verdict = "배당" | "이월" | "보류";
 export type SignalLevel = "warn" | "info" | "ok" | "hold";
@@ -109,7 +109,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const base = { timing, signals: i.signals, amount: 0 };
   const missing = missingAnswers(a);
   if (missing.length) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: [`판단에 꼭 필요한 값 ${missing.length}개가 비어 있습니다: ${missing.join(", ")}. 아래 「판단에 사용하는 값」에 반영하면 판단합니다.`] };
+    reasons: [`판단에 꼭 필요한 값 ${cnt(missing.length)}개가 비어 있습니다: ${missing.join(", ")}. 아래 「판단에 사용하는 값」에 반영하면 판단합니다.`] };
   if (i.unappropriated === null || i.limit === null) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
     reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다."] };
 

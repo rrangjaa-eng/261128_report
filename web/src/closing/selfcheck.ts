@@ -4,7 +4,7 @@
 // ③ 묶음을 모르는 계정이 없을 것
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
-import { readPair, wonT } from "../calc/money";
+import { cnt, readPair, wonT } from "../calc/money";
 import { debitNormal, groupOf, type Group } from "./classify";
 import { statementsFrom, type Statements } from "./statements";
 import { toIso } from "../calc/util";
@@ -72,5 +72,5 @@ function trialPlCheck(
 function unknownCheck(st: Statements): SelfCheck {
   const title = "모르는 계정";
   if (!st.unknownAccounts.length) return { id: "unknown", status: "ok", title, detail: "모든 계정을 묶음에 반영" };
-  return { id: "unknown", status: "fail", title, detail: `묶음을 모르는 계정 ${st.unknownAccounts.length}개는 결산 숫자에서 빠짐: ${st.unknownAccounts.slice(0, 5).join(", ")}${st.unknownAccounts.length > 5 ? ` 외 ${st.unknownAccounts.length - 5}개` : ""}` };
+  return { id: "unknown", status: "fail", title, detail: `묶음을 모르는 계정 ${cnt(st.unknownAccounts.length)}개는 결산 숫자에서 빠짐: ${st.unknownAccounts.slice(0, 5).join(", ")}${st.unknownAccounts.length > 5 ? ` 외 ${cnt(st.unknownAccounts.length - 5)}개` : ""}` };
 }

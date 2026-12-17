@@ -3,7 +3,7 @@
 // 입력은 ReportModel 이 이미 가진 값만 쓴다(projects·teams). 이름으로 잇지 않고 프로젝트 번호(코드)만 쓴다.
 import type { Project, ReportModel, Won } from "../report/model";
 import { esc } from "../report/format";
-import { amt } from "./money";
+import { amt, cnt } from "./money";
 
 export interface BacklogRow {
   /** 프로젝트 번호(코드). */
@@ -64,7 +64,7 @@ export function backlog(m: Pick<ReportModel, "projects" | "teams">): Backlog {
     total: { quote: sum("quote"), revenue: sum("revenue"), remain: sum("remain"), over: sum("over"), count: teams.reduce((s, t) => s + t.rows.length, 0) },
     how: "남은 수주 = 인트라넷 견적(견적금액, 없으면 사전견적; 부가세 제외한 금액) − 장부 매출(분개장 매출, 공급가액; 해를 넘긴 프로젝트는 작년분 포함). "
       + "프로젝트 번호(코드)로만 연결합니다. 진행률 = 장부 매출 ÷ 견적. 장부 매출이 견적보다 크면 남은 수주는 0으로 보고 초과분을 따로 적습니다. "
-      + `완료된 프로젝트 ${doneCount}개와 견적이 없는 프로젝트 ${noQuoteCount}개는 제외했습니다. `
+      + `완료된 프로젝트 ${cnt(doneCount)}개와 견적이 없는 프로젝트 ${cnt(noQuoteCount)}개는 제외했습니다. `
       + "참고 표일 뿐입니다. 견적은 확정 매출이 아니므로 자금 전망·대표 보고 숫자에는 반영하지 않습니다.",
   };
 }
@@ -80,13 +80,13 @@ export function renderBacklog(b: Backlog): string {
     const rows = t.rows.map((r) =>
       `<tr><td class="c-code">${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.team)}</td>${n(r.quote)}${n(r.revenue)}`
       + `<td class="n">${amt(r.remain)}${r.over > 0 ? `<span class="sub">견적 초과 ${amt(r.over)}</span>` : ""}</td><td class="n">${pctText(r.progress)}</td></tr>`).join("");
-    const sub = `<tr class="sum"><th colspan="3">${esc(t.team)} 소계 (${t.rows.length}개)</th>${n(t.quote)}${n(t.revenue)}${n(t.remain)}<td class="n">${t.quote ? pctText((t.revenue / t.quote) * 100) : "–"}</td></tr>`;
+    const sub = `<tr class="sum"><th colspan="3">${esc(t.team)} 소계 (${cnt(t.rows.length)}개)</th>${n(t.quote)}${n(t.revenue)}${n(t.remain)}<td class="n">${t.quote ? pctText((t.revenue / t.quote) * 100) : "–"}</td></tr>`;
     return rows + sub;
   }).join("");
   const T = b.total;
-  const foot = `<tr class="sum"><th colspan="3">합계 (${T.count}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pctText((T.revenue / T.quote) * 100) : "–"}</td></tr>`;
-  const note = `<p class="meta">완료된 프로젝트 ${b.doneCount}개, 견적이 없는 프로젝트 ${b.noQuoteCount}개는 제외했습니다.`
-    + (b.overCount ? ` 장부 매출이 견적보다 큰 프로젝트 ${b.overCount}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.` : "") + `</p>`;
+  const foot = `<tr class="sum"><th colspan="3">합계 (${cnt(T.count)}개)</th>${n(T.quote)}${n(T.revenue)}${n(T.remain)}<td class="n">${T.quote ? pctText((T.revenue / T.quote) * 100) : "–"}</td></tr>`;
+  const note = `<p class="meta">완료된 프로젝트 ${cnt(b.doneCount)}개, 견적이 없는 프로젝트 ${cnt(b.noQuoteCount)}개는 제외했습니다.`
+    + (b.overCount ? ` 장부 매출이 견적보다 큰 프로젝트 ${cnt(b.overCount)}개(초과 ${amt(T.over)})는 남은 수주를 0으로 봅니다.` : "") + `</p>`;
   return `<h3>수주 잔고 (참고)</h3>`
     + `<p class="meta">견적에는 올랐지만 아직 장부 매출로 잡히지 않은 금액입니다. 참고용이며 자금 전망·대표 보고 숫자에는 반영하지 않습니다(견적은 확정 매출이 아님).</p>`
     + note

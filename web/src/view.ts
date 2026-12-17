@@ -91,7 +91,7 @@ export function renderSources(summaries: Summary[], now: number = Date.now(), no
   // 확장 밖 자료(엑셀로 올린 것 등): 받기 없이 올린 때·행만.
   const extra = summaries.filter((x) => !Object.hasOwn(ALL_SOURCES, x.source)).map((x) =>
     `<tr class="is-upload"><td class="what"><b>${esc(x.label)}</b><span class="m-line">올린 자료 · ${esc(when(x.updatedAt))}${notes[x.source] ? ` · ${esc(notes[x.source]!)}` : ""}</span></td><td class="c">—</td><td class="c">올린 자료</td><td class="c">${esc(when(x.updatedAt))}</td><td class="c">—</td><td class="n">${cnt(x.rows)}</td><td class="act"></td></tr>`);
-  const head = `<div class="src-due">${due.length ? `<b>받을 때 된 자료 ${due.length}개</b><span class="names">${esc(due.map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}</span>` : "<b>모두 최신</b>"}`
+  const head = `<div class="src-due">${due.length ? `<b>받을 때 된 자료 ${cnt(due.length)}개</b><span class="names">${esc(due.map((r) => r.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}</span>` : "<b>모두 최신</b>"}`
     + `<span class="sp"></span>${due.length ? `<button type="button" class="btn sm pri" data-collect-due="${dueSteps(plan).join(",")}">받을 때 된 것 받기(${due.length})</button>` : ""}<span class="bundles">${BUNDLES.map((b) => { const gs = bundleGroups(b.every);
       return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${bundleSteps(b.every).join(",")}" title="${esc(gs.map((g) => g.label.replace(/^(위하고|인트라넷) /, "")).join(", "))}">${b.label}(${gs.length})</button>`; }).join("")}</span></div>`;
   return `<section class="block src-block"><h2 class="vh">수집 자료 ${have} / ${list.length}</h2>${head}
@@ -135,8 +135,8 @@ function mismatchTable(r: IntegrityReport) {
   const rows = r.mismatches.slice(0, TABLE_MAX).map((m) =>
     `<tr class="mm${m.flip ? " is-flip" : ""}"><td>${esc(m.account)} ${esc(m.name)}<span class="mm-kind">${esc(m.kind ?? "분류 미확인")}${m.flip ? " · 부호 반대" : ""}</span></td>` +
     `<td class="n">${amt(m.computed)}</td><td class="n">${amt(m.trial)}</td><td class="n">${amt(m.diff)}</td></tr>`).join("");
-  const cut = r.mismatches.length > TABLE_MAX ? ` ${r.mismatches.length}개 중 ${TABLE_MAX}개만 보입니다(차이 큰 순).` : "";
-  return `<details class="check-more"><summary>어긋난 계정 ${r.mismatches.length}개 보기</summary>` +
+  const cut = r.mismatches.length > TABLE_MAX ? ` ${cnt(r.mismatches.length)}개 중 ${cnt(TABLE_MAX)}개만 보입니다(차이 큰 순).` : "";
+  return `<details class="check-more"><summary>어긋난 계정 ${cnt(r.mismatches.length)}개 보기</summary>` +
     `<p class="meta">잔액은 차변 +, 대변 −.${cut}</p>` +
     `<table><thead><tr><th>계정</th><th class="n">계산 잔액</th><th class="n">시산표</th><th class="n">차이</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
@@ -153,7 +153,7 @@ export function renderIntegrity(r: IntegrityReport): string {
       if (r.flip && r.flip.of) {
         const pct = Math.round((r.flip.matched / r.flip.of) * 100);
         const kinds = (["자산", "부채", "자본", "매출", "비용", "영업외수익"] as const).filter((k) => r.flip!.kinds[k]).map((k) => [k, r.flip!.kinds[k]] as const).map(([k, n]) => `${k} ${n}`).join(", ");
-        more += `<p class="check-sub">어긋난 ${r.flip.of}개 중 ${r.flip.matched}개(${pct}%)는 초기이월 부호를 뒤집으면 맞습니다${kinds ? ` — ${esc(kinds)}` : ""}.</p>`;
+        more += `<p class="check-sub">어긋난 ${cnt(r.flip.of)}개 중 ${cnt(r.flip.matched)}개(${pct}%)는 초기이월 부호를 뒤집으면 맞습니다${kinds ? ` — ${esc(kinds)}` : ""}.</p>`;
       }
       more += mismatchTable(r);
     }
@@ -179,7 +179,7 @@ export function renderIntegrity(r: IntegrityReport): string {
   }
   const nc = r.nameChecks ?? [];
   items.push(nc.length
-    ? checkLine("fail", "확인", "계정코드 표와 이름", `${nc.length}개 계정이 코드 표와 이름이 엇갈립니다. 계산은 코드대로 했습니다.`,
+    ? checkLine("fail", "확인", "계정코드 표와 이름", `${cnt(nc.length)}개 계정이 코드 표와 이름이 엇갈립니다. 계산은 코드대로 했습니다.`,
       `<details class="check-more"><summary>계정 보기</summary><ul class="check-reasons">${nc.map((x) => `<li>${esc(x.code)} ${esc(x.name)}: ${esc(x.problem)}</li>`).join("")}</ul></details>`)
     : checkLine("ok", STATE.ok, "계정코드 표와 이름", "엇갈리는 계정이 없습니다."));
 

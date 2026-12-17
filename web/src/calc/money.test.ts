@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cnt, eokAxis, eokT, signedEok, signedEokT, signedWonT } from "./money";
+import { cnt, eokAxis, eokExact, eokT, signedEok, signedEokT, signedWonT, withUnit } from "./money";
 import { parseAmount, readPair } from "./money";
 
 describe("parseAmount", () => {
@@ -126,5 +126,12 @@ describe("금액 꼴", () => {
   it("건수 꼴: 쉼표만", () => {
     expect(cnt(12345)).toBe("12,345");
     expect(cnt(0)).toBe("0");
+    expect(cnt(3.5, 2)).toBe("3.50");   // 인원 평균 등 소수 자릿수 고정(옛 toFixed(2)와 같음)
+    expect(cnt(1234.56, 1)).toBe("1,234.6");
+    expect(cnt(null)).toBe("—");
+    expect(withUnit(null, "명")).toBe("—");
+    expect(withUnit(1200, "명")).toBe("1,200명");
+    expect(eokExact(200_000_000)).toBe("2억");
+    expect(eokExact(200_000_001)).toBe("200,000,001원");
   });
 });

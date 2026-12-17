@@ -12,10 +12,12 @@
 | --- | --- |
 | typecheck · vitest | 통과(2632) |
 | build · e2e | 통과(69/69) |
-| real-check(실제 자료, 기준 origin/main) | 화면 14개·점검 210줄 모두 같음 |
+| real-check(실제 자료, 기준 origin/main) | 다른 곳 8곳 — 모두 1,000 넘는 건수·행 수에 쉼표가 붙은 것(「전표 N개」「N행」). 금액·판정은 같음 |
 | 보고서 4종 글(실제 자료, 주간·월간·연간·팀) | origin/main 과 줄마다 같음(111·189·342·106줄) |
 | 옛 길 남음(리뷰 에이전트 2회) | 아래 |
 | 색·선 새로 없음 | CSS 안 고침 |
 
 리뷰 1회(정확성: 지운 함수 정의와 바뀐 자리를 줄마다 대조) — 잘못 바뀐 자리 없음. 남은 옛 길로 짚은 것(docs·mgmtDocs·planchanges·today 손 부호, fromCalc `nK`·`wonS`, 빈 값 글만 바꾸던 얇은 함수 4개, 테스트가 놓치는 꼴)을 모두 고침.
+리뷰 2회(옛 길만) — 정확성 문제 없음. 남은 것: 글 안에서 금액 앞에 붙인 손 부호(`summary.ts` 예상 입·출금, `views.ts`·`proofs.ts`·`baddebt.ts`), 단위 붙은 수를 따로 만들던 `creditrating.ts`·`whtform.ts`, `report/format.ts` 가 `eok` 를 다시 내보내던 것. 모두 money.ts 함수(`signedEok`·`signedAmt`·`signedWonT`·`withUnit`)로 옮기고 다시 내보내기를 지움(부르던 곳은 `calc/money` 에서 바로). 테스트에 「글자 + 금액 함수 앞 부호」·「money 함수 다시 내보내기」 규칙과 견본 2개를 더함.
 이번 범위 밖, 다음 PR(같은 원인): 비율(%) 꼴도 화면마다 따로다(`pct` 함수 8벌·`toFixed(1)}%` 28곳·손 부호 %). 금액과 같은 방법으로 한 곳으로 모은다.
+리뷰 3회(옛 길만) — 남은 것: `whtform.ts` 빈 값 글만 바꾸는 `people`, `corptax.ts` 세율 경계 꼴 `edge`, `creditrating.ts` 손으로 붙인 `${x}${unit}`. 모두 money.ts 로(`withUnit` 빈 값 인자, 새 `eokExact`, `withUnit`). 같은 검토에서 건수·인원 꼴 `${n}건`·`${n}개`·`${n}명` 등 517곳이 cnt 를 거치지 않아 1,000 넘으면 쉼표가 빠졌다 — 모두 `cnt` 로 옮기고, `toFixed(2)` 로 만든 인원 평균·`amt(건수)` 도 `cnt(n, 2)`·`cnt(n)` 로. 테스트에 「빈 값만 바꾸는 얇은 함수」·「cnt 안 거친 건수」 규칙을 더함. 순번(`${n}번`)은 쉼표를 붙이면 안 되므로 뺐다.

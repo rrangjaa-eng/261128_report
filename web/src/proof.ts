@@ -122,7 +122,7 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     const why = [sub?.querySelector(":scope > td > ol.gap-clues")?.outerHTML, sub?.querySelector(":scope > td > details.clue-more")?.outerHTML, sub?.querySelector("table.gap-bridge")?.outerHTML].filter(Boolean).join("") || undefined;
     const body = rowBody({ pairs, how, foldHow: proj, why, whyHref: gr && gr !== row ? `#own/${gr.id.slice(2)}` : undefined });
     return reveal(name || h || "근거", `${body}
-${evTable ? `<h3 class="proof-h">근거 ${n}행 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
+${evTable ? `<h3 class="proof-h">근거 ${cnt(n)}행 <small>${h ? `${esc(h)} · ` : ""}위하고 분개장 그대로</small></h3><div class="proof-ev">${evTable}</div>` : ""}${ref ? goLink(`#own/${ref}`) : ""}`, row);
   }
   /** 점검 한 줄: 상태·내용과 「건별로 보기」(펼침, 처음 100줄). 고치기는 「화면에서 보기」에서. */
   function openCheck(row: HTMLTableRowElement, ref: string) {

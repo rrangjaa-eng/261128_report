@@ -38,13 +38,13 @@ export function dayFlow(wl0: Worklog, lg: Ledger | null, day: string) {
     for (const x of by.values()) {
       x.t.sort(); x.list.sort((a, b) => (a.time + a.key < b.time + b.key ? -1 : 1));
       const t0 = x.t[0]!, t1 = x.t.at(-1)!;
-      items.push({ time: t0, kind: "전표", n: x.t.length, list: x.list, text: `장부 전표 ${x.t.length}건 입력${t1 !== t0 ? `(${t0}~${t1})` : ""} · ${SRC_ORDER.filter((k) => x.src.get(k)).map((k) => `${k} ${x.src.get(k)}`).join(" · ")}` });
+      items.push({ time: t0, kind: "전표", n: x.t.length, list: x.list, text: `장부 전표 ${cnt(x.t.length)}건 입력${t1 !== t0 ? `(${t0}~${t1})` : ""} · ${SRC_ORDER.filter((k) => x.src.get(k)).map((k) => `${k} ${x.src.get(k)}`).join(" · ")}` });
     }
   }
   // 고친·지운 전표(사용자 2026-12-09): 분개장엔 고친 시각이 없어 받은 시각으로 한 줄.
   for (const e of wl0.ledgerEdits ?? []) {
     const c = at(e.at);
-    if (c && c[0] === day) items.push({ time: c[1], kind: "전표 고침", n: e.changed.length + e.removed.length, edits: e, text: `장부 전표 고침 ${e.changed.length}건 · 지움 ${e.removed.length}건(분개장 받을 때 앞 자료와 견줌)` });
+    if (c && c[0] === day) items.push({ time: c[1], kind: "전표 고침", n: e.changed.length + e.removed.length, edits: e, text: `장부 전표 고침 ${cnt(e.changed.length)}건 · 지움 ${cnt(e.removed.length)}건(분개장 받을 때 앞 자료와 견줌)` });
   }
   const entryIds = new Set<string>();
   const live = new Set(wl.entries.filter((e) => !e.deleted).map((e) => e.id));
@@ -105,7 +105,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
     `<tr><td class="q">장부 전표 입력</td><td class="a">${f.vouchers ? "분개장 입력 일시 기준" : "없음"}</td><td class="n">${cnt(f.vouchers)}건</td></tr>`,
     `<tr><td class="q">장부 전표 고침·지움</td><td class="a">${f.edited ? "분개장 받을 때 앞 자료와 견줌" : "없음"}</td><td class="n">${cnt(f.edited)}건</td></tr>`,
     `<tr><td class="q">할 일 완료</td><td class="a">${f.items.filter((x) => x.kind === "할 일 완료").map((x) => esc(x.text)).slice(0, 3).join("<br>") || "없음"}</td><td class="n">${cnt(f.done)}건</td></tr>`,
-    `<tr><td class="q">일지·처리 기록</td><td class="a">일지 ${f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리").length}건 · 처리 ${f.items.filter((x) => x.kind === "처리").length}건</td><td class="n">${cnt(f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리" || x.kind === "처리").length)}건</td></tr>`,
+    `<tr><td class="q">일지·처리 기록</td><td class="a">일지 ${cnt(f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리").length)}건 · 처리 ${cnt(f.items.filter((x) => x.kind === "처리").length)}건</td><td class="n">${cnt(f.items.filter((x) => x.kind === "일지" || x.kind === "일부 처리" || x.kind === "처리").length)}건</td></tr>`,
   ]);
   const body: string[] = [];
   let no = 0;

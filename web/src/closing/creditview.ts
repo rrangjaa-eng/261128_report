@@ -2,7 +2,7 @@
 import type { ClosingModel } from "./build";
 import { AREA_W, CAP, CUTS, FIN_W, NONFIN_W, UNK, type Area, type Level } from "./creditrating";
 import { toIso } from "../calc/util";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
@@ -84,7 +84,7 @@ ${c.loans.length ? `<h4 data-sec="차입금 만기">근거: 차입금별 만기<
 ${lastHtml}
 <h4 data-sec="신용평가 할 일">할 일과 효과: 결산 전에 하면 유리한 것</h4>
 ${c.todos.length ? `<ol class="notes">${c.todos.map((t) => `<li><b>${esc(t.title)}</b> · ${esc(t.text)}${t.effect ? `<div class="meta">효과: ${esc(t.effect)}</div>` : ""}</li>`).join("")}</ol>` : `<p class="meta">해당하는 규칙이 없습니다.</p>`}
-<details class="lines" data-key="credit-nonfin"${missing ? " open" : ""}><summary>비재무 체크리스트${missing ? ` — ${missing}개 항목 비어 있음` : ""}</summary>${form("비재무 체크리스트", "업력은 설립일 답, 거래처 집중도와 직원 수는 장부에서 계산하므로 묻지 않습니다.", NONFIN_FIELDS)}</details>
+<details class="lines" data-key="credit-nonfin"${missing ? " open" : ""}><summary>비재무 체크리스트${missing ? ` — ${cnt(missing)}개 항목 비어 있음` : ""}</summary>${form("비재무 체크리스트", "업력은 설립일 답, 거래처 집중도와 직원 수는 장부에서 계산하므로 묻지 않습니다.", NONFIN_FIELDS)}</details>
 <details class="lines" data-key="credit-last"><summary>작년 평가서 값(해마다 한 번)</summary>${form("작년 평가서 값", "평가서에 기재된 값을 그대로 반영합니다. 비운 비율은 작년 장부로 계산한 값을 사용합니다.", LAST_FIELDS)}</details>
 <details class="lines" data-key="credit-method"><summary>점수 계산 방법</summary><div class="tw"><table><tbody>
 <tr><td class="lbl"><b>재무 ${FIN_W}%</b></td><td class="lbl">항목마다 양호 100 · 보통 60 · 주의 30 · 미흡 0, 영역 평균에 영역 비중(${areas.map((a) => `${a} ${AREA_W[a]}`).join(" · ")})</td></tr>

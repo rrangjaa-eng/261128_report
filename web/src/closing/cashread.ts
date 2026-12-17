@@ -3,7 +3,7 @@
 // 용어는 업무 용어로 쓴다(사용자 2026-12-01: 「돈」 같은 말 대신 업무 용어). 쉬운 뜻은 설명 문장으로만 붙인다.
 // 옛 프로그램과 다른 곳: 매출채권 회수기간(최근 3달 ↔ 그 전) 문장은 뺐다 — 회수기간은 자금 화면이 따로 계산한다.
 import { ITEMS, type CashKey, type CashStatement } from "./cashstmt";
-import { signedWonT, wonT } from "../calc/money";
+import { cnt, signedWonT, wonT } from "../calc/money";
 
 export type Level = "ok" | "warn" | "info";
 const BIG = 10_000_000;
@@ -22,7 +22,7 @@ export function health(cf: CashStatement): Health {
     // 정기예금·적금은 현금 잔액에 없지만 회사 자산이라, 더하면 넉넉할 때는 「주의」 대신 「참고」로 낮춘다.
     const withDep = (cf.end + Math.max(cf.deposit, 0)) / cf.spendMonthly;
     const level: Level = runway >= 3 ? "ok" : runway >= 1.5 || withDep >= 3 ? "info" : "warn";
-    rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${wonT(cf.end)} ÷ 최근 ${cf.spendMonths}개월 평균 영업활동 지출(월 ${wonT(cf.spendMonthly)}) = ${runway.toFixed(1)}개월분${cf.deposit > 0 ? `. 정기예금·적금 ${wonT(cf.deposit)}을 포함하면 ${withDep.toFixed(1)}개월분` : ""}`, level });
+    rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${wonT(cf.end)} ÷ 최근 ${cnt(cf.spendMonths)}개월 평균 영업활동 지출(월 ${wonT(cf.spendMonthly)}) = ${cnt(runway, 1)}개월분${cf.deposit > 0 ? `. 정기예금·적금 ${wonT(cf.deposit)}을 포함하면 ${cnt(withDep, 1)}개월분` : ""}`, level });
   } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${wonT(cf.end)}`, level: "info" });
   const warn = rows.filter((x) => x.level === "warn");
   if (!warn.length && rows.every((x) => x.level === "ok")) return { verdict: "양호합니다 — 흑자이고, 영업활동 현금흐름이 이익을 뒷받침하며, 현금 보유도 충분합니다.", level: "ok", rows, runway };
@@ -78,7 +78,7 @@ export function insights(cf: CashStatement): Insight[] {
   if (r.ap >= BIG) out.push({ title: "미지급금이 증가했습니다", body: `${span} 협력업체·카드·급여 미지급액이 ${wonT(r.ap)} 증가했습니다. 현재 현금 잔액에는 이 금액이 포함되어 있습니다.`, look: "자금 전망의 지급 일정에 이 금액이 반영되어 있는지 확인하세요.", level: "info" });
   let run = 0;
   for (let i = cf.months.length - 1; i >= 0 && cf.months[i]!.op < 0; i--) run++;
-  if (run >= 2) out.push({ title: `영업활동 현금흐름이 ${run}개월 연속 마이너스입니다`, body: `최근 ${run}개월 동안 영업활동 수입보다 지출이 많았습니다(합계 ${wonT(cf.months.slice(-run).reduce((n, m) => n + m.op, 0))}).`, look: "행사가 몰려 비용이 선집행된 것인지, 채권 회수가 지연된 것인지 매출채권 증감과 함께 확인하세요.", level: "warn" });
+  if (run >= 2) out.push({ title: `영업활동 현금흐름이 ${cnt(run)}개월 연속 마이너스입니다`, body: `최근 ${cnt(run)}개월 동안 영업활동 수입보다 지출이 많았습니다(합계 ${wonT(cf.months.slice(-run).reduce((n, m) => n + m.op, 0))}).`, look: "행사가 몰려 비용이 선집행된 것인지, 채권 회수가 지연된 것인지 매출채권 증감과 함께 확인하세요.", level: "warn" });
   if (P.op < 0 && P.fin > 0) out.push({ title: "영업활동 부족분을 차입금으로 충당했습니다", body: `${span} 영업활동 현금흐름은 ${wonT(P.op)}인데 재무활동으로 ${wonT(P.fin)}이 순유입되었습니다.`, look: "차입금은 상환 의무가 있습니다. 만기·상환 일정과 향후 채권 회수 계획을 함께 확인하세요.", level: "warn" });
   else if (P.op < 0 && P.total < 0) out.push({ title: "영업활동 유출만큼 현금 잔액이 감소했습니다", body: `${span} 영업활동 현금흐름 ${wonT(P.op)}, 현금 잔액은 ${wonT(-P.total)} 감소했습니다.`, look: "현금 보유 개월 수를 자금 전망과 함께 확인하세요.", level: "warn" });
   else if (P.op > 0 && P.fin < 0) out.push({ title: "영업 현금으로 차입금을 상환했습니다", body: `${span} 영업활동 현금흐름 ${wonT(P.op)} 중 ${wonT(-P.fin)}을 차입금·가수금 상환에 사용했습니다.`, look: "부채가 줄어 이자 부담이 감소합니다.", level: "ok" });

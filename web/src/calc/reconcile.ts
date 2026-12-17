@@ -1,6 +1,6 @@
 // 점검 8: 자금계획 ↔ 지급 요청 ↔ 실제 출금(분개장 현금 줄) 대조. 보여만 주고 전망에 더하지 않는다.
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
-import { parseLooseAmount, wonT } from "./money";
+import { cnt, parseLooseAmount, wonT } from "./money";
 import { inGroup, isCode } from "./accounts";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { payProject } from "./payments";
@@ -258,14 +258,14 @@ export function planVsActual(plan: PlanItem[], lines: JournalLine[], from: strin
 export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambiguous?: string[] }, pa: PlanVsActual): CheckResult {
   const missingActual = pa.items.filter((i) => i.actual === null).length;
   const parts = [
-    rp.requestsNotInPlan.length ? `자금계획에 없는 지급 요청 ${rp.requestsNotInPlan.length}건` : "",
-    rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${rp.ambiguous.length}건` : "",
-    rj.ambiguous?.length ? `출금 전표 후보가 여럿인 요청 ${rj.ambiguous.length}건` : "",
-    missingActual ? `실제 출금을 못 찾은 계획 ${missingActual}건` : "",
+    rp.requestsNotInPlan.length ? `자금계획에 없는 지급 요청 ${cnt(rp.requestsNotInPlan.length)}건` : "",
+    rp.ambiguous.length ? `자금계획 후보가 여럿인 요청 ${cnt(rp.ambiguous.length)}건` : "",
+    rj.ambiguous?.length ? `출금 전표 후보가 여럿인 요청 ${cnt(rj.ambiguous.length)}건` : "",
+    missingActual ? `실제 출금을 못 찾은 계획 ${cnt(missingActual)}건` : "",
   ].filter(Boolean);
   // 「계획에 없던 실제 입출금」과 계획 대 실제 순현금흐름은 세지 않는다(2026-12-02 사용자 지적): 위하고 자금계획은 입출금이 끝난 줄을 목록에서 지우므로,
   // 이미 출금된 건은 계획에 있었어도 「계획에 없던 것」으로 보인다. 남아 있는 지난 계획 줄(아직 안 끝난 것)만 알린다.
-  const tail = ` 위하고 자금계획은 입출금이 완료된 행을 목록에서 지우므로 이미 완료된 입출금은 계획과 비교하지 않습니다. 아직 안 나간 요청 ${rj.unpaid.length}건.`;
+  const tail = ` 위하고 자금계획은 입출금이 완료된 행을 목록에서 지우므로 이미 완료된 입출금은 계획과 비교하지 않습니다. 아직 안 나간 요청 ${cnt(rj.unpaid.length)}건.`;
   return {
     id: "reconcile", title: "자금계획·지급 요청·실제 출금 대조",
     status: parts.length ? "fail" : "ok",
@@ -273,12 +273,12 @@ export function reconcileCheck(rp: RequestsVsPlan, rj: { unpaid: string[]; ambig
     evidence: {
       facts: [
         ["견준 것", "아직 안 나간 지급 요청 ↔ 위하고 자금계획 지급(같은 거래처코드·같은 금액), 남아 있는 지난 자금계획 ↔ 장부 현금 전표(같은 거래처코드·예정일 ±7일)"],
-        ["자금계획과 짝 지은 요청", `${rp.matched.length}건`],
-        ["자금계획에 없는 요청", `${rp.requestsNotInPlan.length}건 · ${wonT(rp.requestsNotInPlan.reduce((t, q) => t + q.amount, 0), "모름")}`],
-        ["자금계획 후보가 여럿", `${rp.ambiguous.length}건`],
-        ["출금 전표 후보가 여럿", `${rj.ambiguous?.length ?? 0}건`],
-        ["요청과 짝이 없는 자금계획 지급", `${rp.planNotInRequests.length}건(요청 없이 잡힌 지급이라 점검하지 않음)`],
-        ["남아 있는 지난 자금계획", `${pa.items.length}건 중 실제를 찾은 것 ${pa.items.length - missingActual}건`],
+        ["자금계획과 짝 지은 요청", `${cnt(rp.matched.length)}건`],
+        ["자금계획에 없는 요청", `${cnt(rp.requestsNotInPlan.length)}건 · ${wonT(rp.requestsNotInPlan.reduce((t, q) => t + q.amount, 0), "모름")}`],
+        ["자금계획 후보가 여럿", `${cnt(rp.ambiguous.length)}건`],
+        ["출금 전표 후보가 여럿", `${cnt(rj.ambiguous?.length ?? 0)}건`],
+        ["요청과 짝이 없는 자금계획 지급", `${cnt(rp.planNotInRequests.length)}건(요청 없이 잡힌 지급이라 점검하지 않음)`],
+        ["남아 있는 지난 자금계획", `${cnt(pa.items.length)}건 중 실제를 찾은 것 ${cnt(pa.items.length - missingActual)}건`],
       ],
       tables: [],
     },

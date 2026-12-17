@@ -8,7 +8,7 @@ import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
 import { corpTax, progressive, rule } from "./rules";
 import type { DepChoice, DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
-import { eok, wonT } from "../calc/money";
+import { cnt, eokExact, wonT } from "../calc/money";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 export interface Adjustment {
@@ -97,7 +97,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   out.push({
     id: "penalty", name: "벌금·과태료·가산세", plain: "벌금·과태료·가산세는 세법상 비용이 아니라 이익에 다시 더합니다.",
     amount: penSum, include: true, status: "넣음",
-    why: `적요에 벌금·과태료·가산세 등이 든 비용 ${pen.length}행${f !== 1 ? "(연말 추정은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
+    why: `적요에 벌금·과태료·가산세 등이 든 비용 ${cnt(pen.length)}행${f !== 1 ? "(연말 추정은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
     ref: { law: "법인세법", jo: 21 }, lines: pen.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
   });
 
@@ -346,10 +346,8 @@ function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps
 
 const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
 /** 세율 구간 이름: 과세표준이 닿는 구간까지만(최소 둘째 구간까지). 예: 「2억 이하 10%, 넘는 금액 20%」. */
-/** 구간 경계는 정확해야 한다: 억 단위로 딱 떨어지면 「2억」, 아니면 원 단위까지(검토 2026-12-17). */
-const edge = (n: number) => (n % 1e8 === 0 ? eok(n) : wonT(n));
 export function rateLabel(brackets: [number, number][], base: number): string {
   let n = brackets.findIndex(([hi]) => base <= hi) + 1;
   n = Math.max(2, n || brackets.length);
-  return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${edge(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${edge(hi)}까지 ${pct(r)}`)).join(", ");
+  return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${eokExact(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${eokExact(hi)}까지 ${pct(r)}`)).join(", ");
 }

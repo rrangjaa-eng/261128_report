@@ -4,6 +4,7 @@
 //   덩어리가 화면보다 길면 그 쪽은 스크롤한다. 맨 끝에 이어진 참고용 접힌 칸(쉬운 뜻·세무사에게 확인할 것 등)만 칸마다 따로 넘길 수 있다.
 // 숨기기는 data-pg-off 로만 한다(화면이 쓰는 hidden 과 섞이지 않게). 휴대폰(860px 이하)과 인쇄는 나누지 않는다.
 import { pageToTop } from "../fit";
+import { cnt } from "../calc/money";
 
 type Leaf = HTMLElement[];   // 함께 보이고 함께 숨는 것(보통 하나, 칸을 합친 표 줄은 여럿)
 interface State { first: number; sig: string; nav: HTMLElement | null; next: HTMLElement | null }
@@ -130,7 +131,7 @@ export function pageBlocks(sec: HTMLElement, key: string, force = false): void {
     sec.querySelectorAll("[data-pg-first]").forEach((x) => x.removeAttribute("data-pg-first"));
     leaves[a]![0]!.setAttribute("data-pg-first", "");
     st!.first = a; kept.set(key, a);
-    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${starts.length}쪽`;   // 서류 덩어리라 건수 없이(「쪽」은 pager.ts 와 같은 말)
+    nav.querySelector(".ft-pn")!.textContent = `${page + 1} / ${cnt(starts.length)}쪽`;   // 서류 덩어리라 건수 없이(「쪽」은 pager.ts 와 같은 말)
     nav.querySelector<HTMLButtonElement>('[data-bp="-1"]')!.disabled = page === 0;
     nav.querySelector<HTMLButtonElement>('[data-bp="1"]')!.disabled = page === starts.length - 1;
     nav.querySelectorAll<HTMLElement>("[data-bp], .ft-pn").forEach((x) => { x.hidden = starts.length < 2; });   // 한 쪽뿐이면(덩어리 하나가 길어 스크롤) 쪽 단추는 숨기고 「다음: …」만 둔다

@@ -6,7 +6,7 @@ import { isCode, type CodeSet } from "../calc/accounts";
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 import { toIso } from "../calc/util";
-import { eok, wonT } from "../calc/money";
+import { cnt, eok, withUnit, wonT } from "../calc/money";
 
 export type Level = "좋음" | "보통" | "주의" | "나쁨" | "모름";
 export type NonfinKey = "age" | "ceo" | "delinq" | "tax" | "suit" | "exp" | "conc" | "staff" | "cert" | "audit" | "site";
@@ -104,12 +104,12 @@ function judge(key: FinKey, v: number): Level {
 export function fmt(key: FinKey, v: number | null): string {
   if (v === null) return "모름";
   const unit = FIN.find((f) => f[0] === key)![6];
-  return unit === "원" ? wonT(v) : unit === "%" ? p1(v) : unit === "배" ? `${v.toFixed(1)}배` : unit === "회" ? `${v.toFixed(2)}회` : `${Math.round(v)}${unit}`;
+  return unit === "원" ? wonT(v) : unit === "%" ? p1(v) : unit === "배" ? `${v.toFixed(1)}배` : unit === "회" ? `${v.toFixed(2)}회` : withUnit(Math.round(v), unit);
 }
 function thresholdText(key: FinKey): string {
   const [, , , , dir, cuts, unit] = FIN.find((f) => f[0] === key)!;
   if (!cuts) return "0보다 크면 양호 · 0 이하면 미흡";   // 화면 표의 판정 낱말(creditview LV_SHOW: 좋음 → 양호, 나쁨 → 미흡)과 같게
-  const f = (x: number) => (unit === "원" ? eok(x) : `${x}${unit}`);
+  const f = (x: number) => (unit === "원" ? eok(x) : withUnit(x, unit));
   const [g, o, w] = cuts;
   return dir === "hi" ? `${f(g)} 이상 양호 · ${f(o)} 미만 주의 · ${f(w)} 미만 미흡` : `${f(g)} 이하 양호 · ${f(o)} 초과 주의 · ${f(w)} 초과 미흡`;
 }
@@ -196,10 +196,10 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
   const ex = num(a.exp);
   out.push({ key: "exp", value: ex === null ? "입력 필요" : `${ex}년`, src: "답", level: ex === null ? "모름" : years(ex) });
   const c = i.conc;
-  out.push(c ? { key: "conc", value: `${c.n}곳 · 상위 1곳 ${c.top1.toFixed(1)}% · 상위 3곳 ${c.top3.toFixed(1)}%`, src: "장부", level: c.top1 < 20 ? "좋음" : c.top1 < 30 ? "보통" : c.top1 < 50 ? "주의" : "나쁨" }
+  out.push(c ? { key: "conc", value: `${cnt(c.n)}곳 · 상위 1곳 ${c.top1.toFixed(1)}% · 상위 3곳 ${c.top3.toFixed(1)}%`, src: "장부", level: c.top1 < 20 ? "좋음" : c.top1 < 30 ? "보통" : c.top1 < 50 ? "주의" : "나쁨" }
     : { key: "conc", value: "거래처 코드가 붙은 매출 없음", src: "장부", level: "모름" });
   const s = i.staff;
-  out.push(s ? { key: "staff", value: `${s.n}명(${s.month.slice(0, 4)}년 ${Number(s.month.slice(4, 6))}월 급여 기준)`, src: "장부", level: s.n >= 50 ? "좋음" : s.n >= 10 ? "보통" : s.n >= 5 ? "주의" : "나쁨" }
+  out.push(s ? { key: "staff", value: `${cnt(s.n)}명(${s.month.slice(0, 4)}년 ${Number(s.month.slice(4, 6))}월 급여 기준)`, src: "장부", level: s.n >= 50 ? "좋음" : s.n >= 10 ? "보통" : s.n >= 5 ? "주의" : "나쁨" }
     : { key: "staff", value: "사원 코드가 붙은 급여 줄 없음", src: "장부", level: "모름" });
   const cert = (a.cert ?? "").trim();
   out.push({ key: "cert", value: cert || "입력 필요", src: "답", level: !cert ? "모름" : cert === "없음" || cert === "아니오" ? "보통" : "좋음" });
@@ -221,7 +221,7 @@ const PLAIN: Partial<Record<FinKey, (v: number) => string>> = {
 const say = (k: FinKey, v: number) => (PLAIN[k] ? `${fmt(k, v)}(${PLAIN[k]!(v)})` : fmt(k, v));
 
 /** 추정 범위 뒤에 붙는 말: 미확인 항목이 없으면 붙이지 않는다. */
-export const unknownNote = (n: number) => (n > 0 ? ` 미확인 항목(${n}개)을 채울수록 범위가 좁아집니다.` : "");
+export const unknownNote = (n: number) => (n > 0 ? ` 미확인 항목(${cnt(n)}개)을 채울수록 범위가 좁아집니다.` : "");
 export function creditPreview(st: Statements, input: CreditInput) {
   const loans = input.loans ?? [];
   const moved = movedToCurrent(loans);
@@ -240,7 +240,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     const lm = f.length === 8 && Number(f.slice(0, 4)) === lyYear ? 12 - (Number(f.slice(4, 6)) - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산
     const base = (lastRev * 12) / lm;
     growth = { v: (annual / base - 1) * 100 };
-    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${lm}개월 → 12개월 환산 ${wonT(base)})` : ""} 대비 올해 1년 환산 ${wonT(annual)}`;
+    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} 대비 올해 1년 환산 ${wonT(annual)}`;
   } else growth = { v: null, why: "작년 같은 기간 장부가 모두 있지 않음(작년 매출을 반영하면 계산)" };
 
   const raw = finRaw(st, { growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
@@ -339,7 +339,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
       effect: need > 0 ? `200%까지 낮추려면 자본이 ${wonT(need)} 더 필요(증자·가수금 출자전환 등). 배당하면 그만큼 비율이 다시 올라감` : "" });
   }
   const miss = nonfin.filter((x) => x.level === "모름" && x.src === "답").map((x) => x.name);
-  if (miss.length) todos.push({ title: `비재무 체크리스트 ${miss.length}개 항목 입력`, text: `아직 입력하지 않은 항목: ${miss.join(", ")}. 채우면 등급 범위가 좁아집니다.`, effect: "" });
+  if (miss.length) todos.push({ title: `비재무 체크리스트 ${cnt(miss.length)}개 항목 입력`, text: `아직 입력하지 않은 항목: ${miss.join(", ")}. 채우면 등급 범위가 좁아집니다.`, effect: "" });
 
   // 쉬운 설명(정해진 문장틀에 이 화면의 숫자만 넣는다)
   const range = grade.lo === grade.hi ? grade.hi : `${grade.hi} ~ ${grade.lo}`;

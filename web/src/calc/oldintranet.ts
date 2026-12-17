@@ -12,7 +12,7 @@ import type { CheckResult } from "./checks";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { eventDateOf, parseProjects, type Project, type ProjectResults } from "./projects";
 import { isRevenue } from "./accounts";
-import { parseLooseAmount } from "./money";
+import { cnt, parseLooseAmount } from "./money";
 import { toIso } from "./util";
 
 export const OLD_SOURCE = "upload_old_projects";
@@ -96,13 +96,13 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
     + (dupFixed.length ? ` · 예전 목록에 같은 코드가 둘 이상이라 계산서 금액 = 장부 매출인 행으로 이음 ${dupFixed.sort().join(", ")}` : "")
     + (dup.length ? ` · 예전 목록에 같은 코드 둘 이상 ${dup.join(", ")}` : "")
     + (miss.length ? ` · 예전 목록에 없음 ${miss.join(", ")}` : "")
-    + (parsed.unreadable.length ? ` · 행사명에 [코드]가 없는 예전 행 ${parsed.unreadable.length}개` : "");
+    + (parsed.unreadable.length ? ` · 행사명에 [코드]가 없는 예전 행 ${cnt(parsed.unreadable.length)}개` : "");
   // 화면용 이름·짧은 설명(title·detail 은 확인함 열쇠라 그대로, 2026-12-07).
   const brief = `예전 인트라넷에서 찾은 장부 프로젝트 ${hit.length} / ${codes.length}`
-    + `\n장부 매출이 예전 계산서 금액과 같은 것 ${hit.length - invDiff.length}/${hit.length}${miss.length ? ` · 예전 목록에 없음 ${miss.length}개` : ""}${dup.length ? ` · 같은 코드 여럿 ${dup.length}개` : ""}`;
+    + `\n장부 매출이 예전 계산서 금액과 같은 것 ${hit.length - invDiff.length}/${hit.length}${miss.length ? ` · 예전 목록에 없음 ${cnt(miss.length)}개` : ""}${dup.length ? ` · 같은 코드 여럿 ${cnt(dup.length)}개` : ""}`;
   const evidence = {
-    facts: [["견준 것", "장부(작년·올해) 프로젝트 코드 중 지금 인트라넷에 없는 것을 예전 인트라넷 행사명 [코드]로 잇고, 장부 매출과 예전 계산서 금액을 견줌"], ["지금 인트라넷에 없는 장부 코드", `${codes.length}개`], ["예전 목록으로 이음", `${hit.length}개`], ["장부 매출 = 예전 계산서", `${hit.length - invDiff.length}개`], ["예전 목록 행", `${parsed.items.length}행(행사명에 [코드] 없는 행 ${parsed.unreadable.length}개)`]] as [string, string][],
-    tables: [{ title: `장부 코드 ${codes.length}개`, heads: ["코드", "예전 행사명", "장부 매출(원)", "예전 계산서(원)", "상태"], rows: codes.map((c) => { const o = old.get(c), inv = o ? parseLooseAmount(o.invoicedRaw) : null; return [c, o?.name ?? "", rev.get(c) ?? 0, inv ?? "", dup.includes(c) ? "같은 코드 여럿" : !o ? "예전 목록에 없음" : invDiff.includes(c) ? "금액 다름" : "같음"] as (string | number)[]; }) }],
+    facts: [["견준 것", "장부(작년·올해) 프로젝트 코드 중 지금 인트라넷에 없는 것을 예전 인트라넷 행사명 [코드]로 잇고, 장부 매출과 예전 계산서 금액을 견줌"], ["지금 인트라넷에 없는 장부 코드", `${cnt(codes.length)}개`], ["예전 목록으로 이음", `${cnt(hit.length)}개`], ["장부 매출 = 예전 계산서", `${cnt(hit.length - invDiff.length)}개`], ["예전 목록 행", `${cnt(parsed.items.length)}행(행사명에 [코드] 없는 행 ${cnt(parsed.unreadable.length)}개)`]] as [string, string][],
+    tables: [{ title: `장부 코드 ${cnt(codes.length)}개`, heads: ["코드", "예전 행사명", "장부 매출(원)", "예전 계산서(원)", "상태"], rows: codes.map((c) => { const o = old.get(c), inv = o ? parseLooseAmount(o.invoicedRaw) : null; return [c, o?.name ?? "", rev.get(c) ?? 0, inv ?? "", dup.includes(c) ? "같은 코드 여럿" : !o ? "예전 목록에 없음" : invDiff.includes(c) ? "금액 다름" : "같음"] as (string | number)[]; }) }],
   };
   return { id, title, label: "장부 프로젝트(3월 이전) → 예전 인트라넷", brief, status: hit.length === codes.length ? "ok" : "fail", detail, rows: rowsOut, evidence };
 }

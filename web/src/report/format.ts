@@ -1,7 +1,6 @@
 // 보고 화면 공통 표기: 금액은 원 단위 쉼표, 날짜는 "12월 4일(금)".
 import type { Won } from "./model";
 import { amt, eok, wonT } from "../calc/money";
-export { eok };
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 

@@ -16,7 +16,7 @@ import { normalizeJournal } from "../calc/journal";
 import { renderOwn } from "./views";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
 import { renderIntegrity } from "../view";
-import { collectFigures, eok } from "./format";
+import { collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
 import { isRough, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf } from "./derive";
 
@@ -28,7 +28,7 @@ import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
 import { payReqKey } from "../calc/payreq";
 import { isoAddDays, endOfMonth, toIso } from "../calc/util";
-import { amt, wonT } from "../calc/money";
+import { amt, cnt, eok, wonT } from "../calc/money";
 
 export interface AuditRow { table: string; rule: string; status: "통과" | "실패" | "확인 못 함"; detail: string }
 
@@ -49,7 +49,7 @@ const ok = (table: string, rule: string, pass: boolean | null, detail = "") => R
 const S = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/,/g, "")) || 0);
 const eq = (a: number, c: number, tol = 1) => Math.abs(a - c) <= tol;
-const uniq = (xs: string[]) => { const d = xs.filter((x, i) => xs.indexOf(x) !== i); return { pass: d.length === 0, detail: d.length ? `겹침 ${[...new Set(d)].slice(0, 5).join(", ")}` : `${xs.length}개 모두 다름` }; };
+const uniq = (xs: string[]) => { const d = xs.filter((x, i) => xs.indexOf(x) !== i); return { pass: d.length === 0, detail: d.length ? `겹침 ${[...new Set(d)].slice(0, 5).join(", ")}` : `${cnt(xs.length)}개 모두 다름` }; };
 const bad = (x: number) => !Number.isFinite(x);
 const iso = toIso;
 const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap((p: any) => p.rows as any[]);
@@ -120,7 +120,7 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   ok("본인·자금 / 4주 전망", "4주 끝 잔액 = 시작 + 입금 예정 − 출금 예정 − 금요일 출금 + 확실한 예상", eq(lastEnd, m.fourWeeks.opening + pin - pout - pj.payTotal + sIn - sOut), `${amt(lastEnd)}`);
   const ex = m.fourWeeks.expected;
   { const u = uniq(ex.map((e) => e.id)); ok("본인·자금 / 예상 들고 남", "id 겹침 없음", u.pass, u.detail); }
-  ok("본인·자금 / 예상 들고 남", "금액 0 이하 없음", ex.every((e) => e.amount > 0), `${ex.filter((e) => e.amount <= 0).length}건`);
+  ok("본인·자금 / 예상 들고 남", "금액 0 이하 없음", ex.every((e) => e.amount > 0), `${cnt(ex.filter((e) => e.amount <= 0).length)}건`);
   ok("본인·자금 / 예상 들고 남", "날짜가 오늘 뒤(지난 것은 이번 주 금요일로)", ex.every((e) => e.date > iso(T)), ex.filter((e) => e.date <= iso(T)).map((e) => e.date).slice(0, 3).join(","));
   // 자금계획과 짝지은 지급 요청이 '예상 출금(req_)'으로 또 들어가지 않음
   const matchedReq = new Set(m.payouts.map((p) => p.request?.id).filter(Boolean).map((id) => "req_" + id));
@@ -147,7 +147,7 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
 {
   const t = "본인·자금 / 자금계획에 없는 지급 요청";
   const u = uniq(m.unplannedRequests.map((q) => q.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
-  ok(t, "기간 경계: 날짜가 2주 전~이번 금요일", m.unplannedRequests.every((q) => q.date >= twoWeeksAgo && q.date <= m.fourWeeks.payDate), `${m.unplannedRequests.length}건 ${wonT(S(m.unplannedRequests.map((q) => q.amount)))}`);
+  ok(t, "기간 경계: 날짜가 2주 전~이번 금요일", m.unplannedRequests.every((q) => q.date >= twoWeeksAgo && q.date <= m.fourWeeks.payDate), `${cnt(m.unplannedRequests.length)}건 ${wonT(S(m.unplannedRequests.map((q) => q.amount)))}`);
   ok(t, "금액 0 이하 없음", m.unplannedRequests.every((q) => q.amount > 0));
 }
 {
@@ -159,13 +159,13 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   ok(t, "연체 매출채권 합 ≤ 시산표 외상매출금", S(m.overdue.map((r) => r.amount)) <= arTB, `${amt(S(m.overdue.map((r) => r.amount)))} ≤ ${amt(arTB)}`);
   // 그 거래처가 받아 온 것보다 더 밀린 미수(notExpected)는 일부러 예상 입금에 넣지 않는다 → 이 규칙에서 뺀다.
   const inExp = m.overdue.filter((r) => !r.notExpected);
-  ok(t, "연체 매출채권마다 예상 입금에도 있음(오래 연체돼 예상에서 제외한 것은 제외)", inExp.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), `예상에 반영한 것 ${inExp.length}건, 오래 밀려 제외한 것 ${m.overdue.length - inExp.length}건`);
+  ok(t, "연체 매출채권마다 예상 입금에도 있음(오래 연체돼 예상에서 제외한 것은 제외)", inExp.every((r) => m.fourWeeks.expected.some((e) => e.kind === "들어옴" && e.amount === r.amount)), `예상에 반영한 것 ${cnt(inExp.length)}건, 오래 밀려 제외한 것 ${cnt(m.overdue.length - inExp.length)}건`);
   for (const r of m.overdue) { const ev = m.evidence[`ar-${r.id}`]; if (ev) ok(t, `근거 전표 합 = 금액 (${r.client})`, eq(S(ev.map((l) => l.amount)), r.amount), `${amt(S(ev.map((l) => l.amount)))} vs ${amt(r.amount)}`); }
 }
 {
   const t = "본인·자금 / 장부의 미지급 채무 · 자금계획에 없음";
   const up = m.unplannedPayables ?? [];
-  ok(t, "차이 = 잔액 − 계획, 차이 > 0", up.every((x) => eq(x.gap, x.balance - x.planned) && x.gap > 0), `${up.length}곳`);
+  ok(t, "차이 = 잔액 − 계획, 차이 > 0", up.every((x) => eq(x.gap, x.balance - x.planned) && x.gap > 0), `${cnt(up.length)}곳`);
   const u = uniq(up.map((x) => x.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
 }
 // ════ 달마다 자금 ════
@@ -304,7 +304,7 @@ if (mm) {
 {
   const t = "본인·손익 / 입금까지 걸린 날";
   const c = m.collection ?? [];
-  ok(t, "평균 ≤ 최대, 건수 > 0, 금액 > 0", c.every((x) => x.avgDays <= x.maxDays && x.count > 0 && x.amount > 0 && x.avgDays >= 0), `${c.length}곳`);
+  ok(t, "평균 ≤ 최대, 건수 > 0, 금액 > 0", c.every((x) => x.avgDays <= x.maxDays && x.count > 0 && x.amount > 0 && x.avgDays >= 0), `${cnt(c.length)}곳`);
   const u = uniq(c.map((x) => x.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
 }
 // ════ 프로젝트 ════
@@ -314,21 +314,21 @@ if (mm) {
   const u = uniq(ps.map((p) => p.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   ok(t, "프로젝트 매출 합 ≤ 회사 매출", S(ps.map((p) => p.actualRevenue)) <= m.profit.ytd.revenue + 1, `${amt(S(ps.map((p) => p.actualRevenue)))} / ${amt(m.profit.ytd.revenue)}`);
   const evBad = ps.filter((p) => { const ev = m.evidence[`proj-${p.id}`]; return ev && !eq(S(ev.map((l) => l.amount)), p.actualRevenue - p.actualCost); });
-  ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다)", evBad.length === 0, `${ps.length}개 중 불일치 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
-  ok(t, "남은 예산은 0 이상, 예산 없거나 완료된 프로젝트는 0", ps.every((p) => { const b = projectBudget(p); return b.remain >= 0 && (hasBudget(p) && !p.done || b.remain === 0); }), `예산 없음 ${ps.filter((p) => !hasBudget(p)).length}개`);
+  ok(t, "근거 전표 합 = 매출 − 원가(프로젝트마다)", evBad.length === 0, `${cnt(ps.length)}개 중 불일치 ${evBad.length}: ${evBad.slice(0, 3).map((p) => p.id).join(",")}`);
+  ok(t, "남은 예산은 0 이상, 예산 없거나 완료된 프로젝트는 0", ps.every((p) => { const b = projectBudget(p); return b.remain >= 0 && (hasBudget(p) && !p.done || b.remain === 0); }), `예산 없음 ${cnt(ps.filter((p) => !hasBudget(p)).length)}개`);
   ok(t, "숫자 아닌 수익률 없음", ps.every((p) => { const r = projectRates(p); return [r.plan, r.actual, r.ledger].every((x) => x === null || Number.isFinite(x)); }));
   ok(t, "요청액·실제 원가 음수 없음", ps.every((p) => p.requested >= 0), ps.filter((p) => p.actualCost < 0 || p.actualRevenue < 0).map((p) => `${p.id} 매출 ${amt(p.actualRevenue)} 원가 ${amt(p.actualCost)}`).slice(0, 4).join(", "));
   const gp = m.profitGap;
   if (gp) {
     const t2 = "본인·프로젝트 / 이익 차이(인트라넷 ↔ 장부)";
     const bad = gp.rows.filter((r) => !eq(S(r.parts.map((p) => p.amount)), r.diff, 0.5));
-    ok(t2, "원인별 금액 합 = 차이(프로젝트마다, 원 단위)", bad.length === 0, `${gp.rows.length}개 중 불일치 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
+    ok(t2, "원인별 금액 합 = 차이(프로젝트마다, 원 단위)", bad.length === 0, `${cnt(gp.rows.length)}개 중 불일치 ${bad.length}: ${bad.slice(0, 3).map((r) => r.code).join(",")}`);
     const byId = new Map(ps.map((p) => [p.id, p]));
     const off = gp.rows.filter((r) => { const p = byId.get(r.id); return !p || !eq(p.actualRevenue + (p.prior?.revenue ?? 0) - p.actualCost - (p.prior?.cost ?? 0), r.bProfit, 0.5); });
     ok(t2, "장부 이익 = 프로젝트 표 장부 매출 − 원가(작년분 포함)", off.length === 0, `불일치 ${off.length}: ${off.slice(0, 3).map((r) => r.code).join(",")}`);
     ok(t2, "인트라넷 이익 = 견적 − 실행가 = 프로젝트 표 계약·실행가", gp.rows.every((r) => { const p = byId.get(r.id); return !!p && eq(p.planRevenue, r.quote, 0.5) && eq(p.planCost, r.budget, 0.5) && eq(r.quote - r.budget, r.iProfit, 0.5); }));
   }
-  ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 반영", null, `인트라넷 ${rows("intranet_projects").length - 1}행, 화면 ${ps.length}개(장부 행만 있는 예전 프로젝트 포함)`);
+  ok(t, "인트라넷 프로젝트(삭제 아닌 것) 모두 반영", null, `인트라넷 ${cnt(rows("intranet_projects").length - 1)}행, 화면 ${cnt(ps.length)}개(장부 행만 있는 예전 프로젝트 포함)`);
 }
 // ════ 근거 전표 전체 ════
 {
@@ -355,7 +355,7 @@ for (const [k, h] of Object.entries(pages)) {
   if (!k.startsWith("본인-") && !k.startsWith("결산") && k !== "자료 점검") {
     const refs = [...h.matchAll(/href="#own\/([^"]+)"/g)].map((x) => x[1]);
     const miss = [...new Set(refs.filter((r) => !ownIds.has(r)))];
-    ok(`화면 / ${k}`, "숫자 링크가 본인 확인표 항목으로 이어짐", miss.length === 0, miss.length ? `못 찾는 링크 ${miss.length}: ${miss.slice(0, 4).join(", ")}` : `${refs.length}개`);
+    ok(`화면 / ${k}`, "숫자 링크가 본인 확인표 항목으로 이어짐", miss.length === 0, miss.length ? `못 찾는 링크 ${miss.length}: ${miss.slice(0, 4).join(", ")}` : `${cnt(refs.length)}개`);
   }
 }
 // 대표 주간: 금요일 출금 합 = 본인 표
@@ -391,11 +391,11 @@ for (const [k, h] of Object.entries(pages)) {
   const lack = want.filter((k) => !det.has(k));
   ok("수집 / 위하고 자금계획", "요약에 있는 자금항목마다 상세가 있음", lack.length === 0, `요약 ${want.length}, 상세 ${det.size}, 없음 ${lack.join(",")}`);
   const jd = inp.journalRows.map((r) => String(r.da_date));
-  ok("수집 / 분개장", "기간 경계: 모두 올해", jd.every((d) => d.startsWith(Y)), `${jd.length}행, ${jd.sort()[0]}~${jd.at(-1)}`);
+  ok("수집 / 분개장", "기간 경계: 모두 올해", jd.every((d) => d.startsWith(Y)), `${cnt(jd.length)}행, ${jd.sort()[0]}~${jd.at(-1)}`);
   const tbi = Object.values(all.wehago_trial_balance?.parts ?? {})[0] as any;
   ok("수집 / 시산표", "기준일 = 오늘", tbi ? String(tbi.info?.기준일 ?? "").replace(/-/g, "") === T : null, String(tbi?.info?.기준일 ?? "자료 없음"));
   const pdq = Object.keys(all.intranet_payment_details?.parts ?? {});
-  ok("수집 / 지급 요청 상세", "받은 때가 지급 요청 목록과 같은 모으기", (() => { const a = Object.values(all.intranet_payment_details?.parts ?? {}).map((p: any) => String(p.at ?? "")).sort()[0]; const l = Object.values(all.intranet_payments?.parts ?? {}).map((p: any) => String(p.at ?? "")).sort()[0]; return a && l ? a >= l.slice(0, 13) : null; })(), `상세 ${pdq.length}건`);
+  ok("수집 / 지급 요청 상세", "받은 때가 지급 요청 목록과 같은 모으기", (() => { const a = Object.values(all.intranet_payment_details?.parts ?? {}).map((p: any) => String(p.at ?? "")).sort()[0]; const l = Object.values(all.intranet_payments?.parts ?? {}).map((p: any) => String(p.at ?? "")).sort()[0]; return a && l ? a >= l.slice(0, 13) : null; })(), `상세 ${cnt(pdq.length)}건`);
   for (const c of integ.checks) ok("자료 점검 / " + c.title, "통과", c.status === "ok" ? true : c.status === "fail" ? false : null, c.detail.slice(0, 160));
 }
 for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.title)) ok("본인·점검 / " + c.title, "통과", c.status === "ok" ? true : c.status === "fail" ? false : null, c.detail.slice(0, 160));
@@ -412,7 +412,7 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   ];
   for (const [k, ceoF, mgF] of screens) {
     const rec = mgF(ctx(collectFigures(ceoF).figs)).rec, bad = rec.filter((x) => !x.ok);
-    ok(`경영관리 보고 / ${k}`, "대표 보고 숫자 = 근거 합계", rec.length ? bad.length === 0 : null, `${rec.length}개 대조, 불일치 ${bad.length}${bad.length ? ` (${bad.slice(0, 5).map((x) => x.ref).join(", ")})` : ""}`);
+    ok(`경영관리 보고 / ${k}`, "대표 보고 숫자 = 근거 합계", rec.length ? bad.length === 0 : null, `${cnt(rec.length)}개 대조, 불일치 ${bad.length}${bad.length ? ` (${bad.slice(0, 5).map((x) => x.ref).join(", ")})` : ""}`);
   }
 }
 // ════ 연동(사용자 2026-12-01: "값이 업데이트되면 다른 항목들도 같이 바뀌어야") ════
@@ -421,9 +421,9 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   const L = "연동 / 직접 정한 것";
   const mine = m.checks.find((c) => c.title === "직접 정한 것")?.rows ?? [];
   const want = fixCount(fixes);
-  ok(L, "저장된 것이 모두 본인 확인표 계산에 들어감", mine.length === want, `저장 ${want}건, 본인 확인표 ${mine.length}건`);
+  ok(L, "저장된 것이 모두 본인 확인표 계산에 들어감", mine.length === want, `저장 ${cnt(want)}건, 본인 확인표 ${cnt(mine.length)}건`);
   const idle = mine.filter((r) => !["적용 중", "점검에서 내림"].includes(String(r.상태)));
-  ok(L, "지금 자료에 대상이 있음", idle.length ? null : true, idle.length ? `${idle.length}건: ${idle.slice(0, 5).map((r) => `${r.종류} ${r.대상}(${r.상태})`).join(", ")}` : `${want}건 모두 적용`);
+  ok(L, "지금 자료에 대상이 있음", idle.length ? null : true, idle.length ? `${cnt(idle.length)}건: ${idle.slice(0, 5).map((r) => `${r.종류} ${r.대상}(${r.상태})`).join(", ")}` : `${cnt(want)}건 모두 적용`);
   const facts = factsFrom(all, fixes);
   const byKey = new Map((inp.paymentRows ?? []).map((r) => [payReqKey(r), r]));
   const md = (d: string) => `${+d.slice(4, 6)}. ${+d.slice(6, 8)}.`;
@@ -439,8 +439,8 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   const ownOn = m.payouts.filter((p) => !p.manual && !(p.pick && off.has(p.pick))).map((p) => `${p.pick}|${p.amount}`).sort();
   const tr = payoutsOn(withPlanDirection(all).wehago_plan_detail?.parts ?? {}, pd).picks;
   const trOn = tr.filter((p) => !off.has(p.key)).map((p) => `${p.key}|${p.amount}`).sort();
-  ok(L, "금요일 출금: 본인 확인표 = 지급(대량이체) 같은 행·같은 체크", JSON.stringify(ownOn) === JSON.stringify(trOn), `${pd} 본인 확인표 ${ownOn.length}건, 지급 ${trOn.length}건, 제외 행 ${off.size}건`);
-  ok(L, "업무일지 지급요청 날짜 = 계산에 사용하는 날짜(직접 입력한 날짜 포함)", wrong.length === 0, wrong.length ? `다른 요청 ${wrong.join(", ")}` : `직접 입력한 날짜 ${Object.keys(fixes.payDates).length}건`);
+  ok(L, "금요일 출금: 본인 확인표 = 지급(대량이체) 같은 행·같은 체크", JSON.stringify(ownOn) === JSON.stringify(trOn), `${pd} 본인 확인표 ${cnt(ownOn.length)}건, 지급 ${cnt(trOn.length)}건, 제외 행 ${cnt(off.size)}건`);
+  ok(L, "업무일지 지급요청 날짜 = 계산에 사용하는 날짜(직접 입력한 날짜 포함)", wrong.length === 0, wrong.length ? `다른 요청 ${wrong.join(", ")}` : `직접 입력한 날짜 ${cnt(Object.keys(fixes.payDates).length)}건`);
 }
 return R;
 }

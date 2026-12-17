@@ -1,7 +1,7 @@
 // 대손충당금 예상. 기본은 법인세 연말 어림에서 빼지 않고(작년 결산처럼, 사용자 결정 2026-12-01), 「결산 때 쌓음」을 고를 때만 뺀다.
 import type { Statements } from "./statements";
 import { corpTax, rule } from "./rules";
-import { wonT } from "../calc/money";
+import { signedWonT, wonT } from "../calc/money";
 
 export interface BadDebtHint { receivables: number; allowance: number; rate: number; amount: number; saving: number; text: string; ref: { law: string; jo: number } }
 
@@ -14,7 +14,7 @@ export function badDebtHint(st: Statements, base: number, booked = false): BadDe
   const saving = Math.max(0, tax(base) - tax(Math.max(0, base - amount)));
   return {
     receivables: st.receivables, allowance: st.allowance, rate, amount, saving,
-    text: amount ? `대손충당금 ${wonT(amount)}을 쌓으면 세금 −${wonT(saving)}${booked ? " (설정을 선택해 법인세 연말 추정에서 제외)" : " (지금은 쌓지 않는 것으로 계산)"}` : "더 쌓을 대손충당금이 없습니다(한도만큼 쌓여 있음).",
+    text: amount ? `대손충당금 ${wonT(amount)}을 쌓으면 세금 ${signedWonT(-saving)}${booked ? " (설정을 선택해 법인세 연말 추정에서 제외)" : " (지금은 쌓지 않는 것으로 계산)"}` : "더 쌓을 대손충당금이 없습니다(한도만큼 쌓여 있음).",
     ref: { law: "법인세법 시행령", jo: 61 },
   };
 }

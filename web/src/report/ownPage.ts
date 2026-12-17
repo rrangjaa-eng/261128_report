@@ -345,7 +345,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const hit = items.filter((_, n) => !q || find[n]!.includes(q));
       if (!hit.length) return `<p class="meta">${items.length ? "찾는 것이 없습니다." : "선택할 수 있는 후보가 지금 자료에 없습니다."}</p>`;
       return hit.slice(0, MAX).map((i) => `<label class="fix-opt"><input type="radio" name="pick" value="${esc(i.v)}" required><span><b>${esc(i.label)}</b>${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ""}</span></label>`).join("")
-        + (hit.length > MAX ? `<p class="meta">${cnt(hit.length)}건 중 ${MAX}건만 보입니다. 이름·코드·적요를 더 넣어 좁히세요.</p>` : "");
+        + (hit.length > MAX ? `<p class="meta">${cnt(hit.length)}건 중 ${cnt(MAX)}건만 보입니다. 이름·코드·적요를 더 넣어 좁히세요.</p>` : "");
     };
     const cell = (v: string | number) => (typeof v === "number" ? `<td class="n">${amt(v)}</td>` : `<td>${esc(v)}</td>`);
     const subject = sub ? `<section class="fix-side"><h3>이 건 <span class="meta">${esc(sub.from)}</span></h3><dl class="fix-facts">${sub.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${

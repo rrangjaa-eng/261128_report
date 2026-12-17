@@ -166,7 +166,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
         const body = x.id === root.id && !th.case ? [x.qty.length ? entryText(x).slice(x.text.trim().length).trim() : "", ...segs].filter(Boolean) : [entryText(x), ...segs];
         return `${md(x.date)} ${what}${body.length ? `: ${body.join(" · ")}` : ""}`;
       });
-      const before = root.date < start ? [`이전: ${md(root.date)} ${clip(root.text, 40)}${th.entries.filter((x) => x.date < start).length > 1 ? ` 외 ${th.entries.filter((x) => x.date < start).length - 1}건` : ""}`] : [];
+      const before = root.date < start ? [`이전: ${md(root.date)} ${clip(root.text, 40)}${th.entries.filter((x) => x.date < start).length > 1 ? ` 외 ${cnt(th.entries.filter((x) => x.date < start).length - 1)}건` : ""}`] : [];
       const left = open.map((x) => `남은 일: ${x.title.trim()}${x.due ? `(${md(x.due)}까지)` : ""}`);
       out.push(it(`g:${k}`, "1", [`${md(inP[0]!.date)} [${inP[0]!.area}] ${title}`, ...before, ...steps, ...left].join(" — "), inP.map((x) => x.id)));
     }
@@ -213,7 +213,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       if (!es.length) continue;
       const months = new Set(es.map((e) => e.date.slice(0, 7))).size;
       const scope = [...new Set(es.map((e) => e.detail?.scope?.trim()).filter((x): x is string => !!x))];
-      out.push(it(`y1:${a}`, "1", `${a}: 기록 ${cnt(es.length)}건, ${months}개월${scope.length ? ` (범위: ${scope.slice(0, 5).join(", ")}${scope.length > 5 ? " 외" : ""})` : ""}`, es.map((e) => e.id)));
+      out.push(it(`y1:${a}`, "1", `${a}: 기록 ${cnt(es.length)}건, ${cnt(months)}개월${scope.length ? ` (범위: ${scope.slice(0, 5).join(", ")}${scope.length > 5 ? " 외" : ""})` : ""}`, es.map((e) => e.id)));
     }
     for (const u of yearCases(p, picks)) {
       const s = story(u, end);
@@ -224,7 +224,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
         s.metrics.length ? `전→후: ${s.metrics.join(", ")}` : "",
         s.decisions.length ? `대표 결정: ${s.decisions.join("; ")}` : "",
         u.kind === "이슈" && s.facts.length ? `예정돼 있던 사실: ${s.facts.join("; ")}` : "",
-        `근거: ${s.keys.length ? s.keys.join(", ") : `업무일지 ${s.count}건${s.evidence.length ? `(${s.evidence.join(", ")})` : ""}`}`].filter(Boolean);
+        `근거: ${s.keys.length ? s.keys.join(", ") : `업무일지 ${cnt(s.count)}건${s.evidence.length ? `(${s.evidence.join(", ")})` : ""}`}`].filter(Boolean);
       out.push(it(`s:${u.key}`, "2", lines.join("\n"), refsOf(u, end)));
     }
     const c = contributions(p);

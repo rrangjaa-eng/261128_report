@@ -4,7 +4,7 @@ import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, SURPLUS_CHOICES, SURPLUS_WOR
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
 import { seoulWhen, toIso } from "../calc/util";
-import { signedWonT, wonT } from "../calc/money";
+import { cnt, signedWonT, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const when = (iso: string) => seoulWhen(iso) ?? "";
@@ -31,11 +31,11 @@ export function closeChecksHtml(list: CloseCompare[]): string {
   const thead = `<thead><tr><th>항목</th><th class="n">위하고</th><th class="n">장부</th><th class="n">차이(위하고 − 장부)</th><th>판정</th></tr></thead>`;
   const one = (c: CloseCompare) => {
     const bad = c.lines.filter((l) => l.same !== true), ok = c.lines.filter((l) => l.same === true);
-    const sum = c.diff ? `${tag("확인 필요", "is-check")} 다른 행 ${c.diff}개` : bad.length ? `${tag("보류", "is-check")} 비교하지 못한 행 ${bad.length}개` : tag("모두 일치");
-    return `<p><b>${c.year}년 ${esc(c.kind)}</b> ${sum} · 같은 행 ${ok.length}개 <span class="meta">(${esc(when(c.at))} 받음 · 장부: ${esc(c.basis)})</span></p>
+    const sum = c.diff ? `${tag("확인 필요", "is-check")} 다른 행 ${cnt(c.diff)}개` : bad.length ? `${tag("보류", "is-check")} 비교하지 못한 행 ${cnt(bad.length)}개` : tag("모두 일치");
+    return `<p><b>${c.year}년 ${esc(c.kind)}</b> ${sum} · 같은 행 ${cnt(ok.length)}개 <span class="meta">(${esc(when(c.at))} 받음 · 장부: ${esc(c.basis)})</span></p>
 ${bad.length ? `<div class="tw"><table class="est">${thead}<tbody>${bad.map(row).join("")}</tbody></table></div>` : ""}
-${ok.length ? `<details class="lines" data-key="wehago-close-${c.kind === "재무상태표" ? "bs" : "surplus"}-${c.year}"><summary>같은 행 ${ok.length}개</summary><div class="tw"><table class="est">${thead}<tbody>${ok.map(row).join("")}</tbody></table></div></details>` : ""}
-${c.unread.length ? `<p class="meta">읽기만 하고 비교하지 않은 줄: ${esc(c.unread.slice(0, 8).join(", "))}${c.unread.length > 8 ? ` 외 ${c.unread.length - 8}개` : ""}</p>` : ""}`;
+${ok.length ? `<details class="lines" data-key="wehago-close-${c.kind === "재무상태표" ? "bs" : "surplus"}-${c.year}"><summary>같은 행 ${cnt(ok.length)}개</summary><div class="tw"><table class="est">${thead}<tbody>${ok.map(row).join("")}</tbody></table></div></details>` : ""}
+${c.unread.length ? `<p class="meta">읽기만 하고 비교하지 않은 줄: ${esc(c.unread.slice(0, 8).join(", "))}${c.unread.length > 8 ? ` 외 ${cnt(c.unread.length - 8)}개` : ""}</p>` : ""}`;
   };
   return `${head}<p class="meta">장부(분개장·초기이월)가 기준입니다. 다르면 위하고에 전표가 더 들어갔는지, 결산 전표·처분 전표가 아직 없는지부터 봅니다.</p>${list.map(one).join("\n")}`;
 }
@@ -65,7 +65,7 @@ export function renderSurplus(m: ClosingModel): string {
     ? `<p>${tag("보류", "is-check")} ${esc(c.label)}: 한쪽 값을 알 수 없어 대조하지 못했습니다(${esc(c.note)}).</p>`
     : c.same ? `<p class="meta">장부 대조: ${esc(c.label)} ${wonT(c.ours, "모름")} — ${esc(c.note)}이 원 단위로 같습니다.</p>`
       : `<p>${tag("확인 필요", "is-check")} ${esc(c.label)}: 계산 ${wonT(c.ours, "모름")} ↔ 장부 ${wonT(c.ledger, "모름")} (${esc(c.note)}).</p>`).join("");
-  const vouchers = cur.vouchers.length ? `<details class="lines" data-key="surplus-vouchers"><summary>근거 전표 ${cur.vouchers.length}행</summary><ul class="notes">${cur.vouchers.map((v) => `<li>${esc(day(v.date))} 전표 ${esc(v.voucher)} · ${esc(v.what)} ${wonT(v.amount, "모름")}</li>`).join("")}</ul></details>` : "";
+  const vouchers = cur.vouchers.length ? `<details class="lines" data-key="surplus-vouchers"><summary>근거 전표 ${cnt(cur.vouchers.length)}행</summary><ul class="notes">${cur.vouchers.map((v) => `<li>${esc(day(v.date))} 전표 ${esc(v.voucher)} · ${esc(v.what)} ${wonT(v.amount, "모름")}</li>`).join("")}</ul></details>` : "";
   const todos = articleTodos(m.articleAnswers.rule, m.articleAnswers.cap);
   const wehagoHtml = closeChecksHtml(m.closeChecks);
   const steps = closingSteps(y, m.cashDividend > 0);
@@ -93,10 +93,10 @@ ${pastHtml}
 ${wehagoHtml}
 <h4 data-sec="잉여금 할 일">할 일과 효과</h4>
 <ol class="notes">${todos.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
-<details class="lines" data-key="surplus-q"${a.missing.length ? " open" : ""}><summary>판단에 사용하는 값${a.missing.length ? ` — 꼭 입력할 값 ${a.missing.length}개 비어 있음` : ""}</summary>${questionsHtml()}</details>
+<details class="lines" data-key="surplus-q"${a.missing.length ? " open" : ""}><summary>판단에 사용하는 값${a.missing.length ? ` — 꼭 입력할 값 ${cnt(a.missing.length)}개 비어 있음` : ""}</summary>${questionsHtml()}</details>
 <details class="lines" data-key="surplus-choices"><summary>처리 방법 ${SURPLUS_CHOICES.length}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${SURPLUS_CHOICES.map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${esc(g)}</td><td class="lbl">${esc(w)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-steps"><summary>결산 때 처리 순서 ${steps.length}단계</summary><ol class="notes">${steps.map(([w, t]) => `<li><b>${esc(w)}</b> · ${esc(t)}</li>`).join("")}</ol></details>
-<details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${ARTICLE_RULES.length}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${esc(p)}</td></tr>`).join("")}</tbody></table></div></details>
-<details class="lines" data-key="surplus-words"><summary>용어 설명 ${SURPLUS_WORDS.length}개</summary><dl class="tax-words">${SURPLUS_WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
-<details class="lines" data-key="surplus-ask"><summary>세무사에게 확인할 것 ${SURPLUS_ASK.length}개</summary><ul class="notes">${SURPLUS_ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul><p class="meta">배당은 법에서 정한 한도 안에서만 할 수 있습니다. 세율·한도·이익준비금·주주총회 절차는 세무사 확인이 필요합니다.</p></details>`;
+<details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${cnt(ARTICLE_RULES.length)}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${esc(p)}</td></tr>`).join("")}</tbody></table></div></details>
+<details class="lines" data-key="surplus-words"><summary>용어 설명 ${cnt(SURPLUS_WORDS.length)}개</summary><dl class="tax-words">${SURPLUS_WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="surplus-ask"><summary>세무사에게 확인할 것 ${cnt(SURPLUS_ASK.length)}개</summary><ul class="notes">${SURPLUS_ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul><p class="meta">배당은 법에서 정한 한도 안에서만 할 수 있습니다. 세율·한도·이익준비금·주주총회 절차는 세무사 확인이 필요합니다.</p></details>`;
 }

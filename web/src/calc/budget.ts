@@ -29,7 +29,7 @@ import { addDays, addMonths, endOfMonth, monthOf, weekdayOf } from "./util";
 import type { CostPayLag, PayTiming } from "./paytiming";
 import { payFriday } from "./bizday";
 import { thisWeekFriday } from "./inflow";
-import { wonT } from "./money";
+import { cnt, wonT } from "./money";
 
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 
@@ -104,8 +104,8 @@ export function costRates(res: ProjectResults, projects: Project[], goalRate?: (
     if (g !== null) {   // goalRate 는 calc/targets.ts goalRateOf(쓸 수 있는 값만)
       const rate = clamp(1 - g / 100); return { rate, from: "팀 목표", basis: `원가율 ${pc(rate)} = 1 − 이 팀 목표 수익률 ${g}%` }; }
     const t = r.teamCode ? team.get(r.teamCode) : undefined;
-    if (t && t.n >= MIN_TEAM_DONE) { const rate = clamp(t.cost / t.rev); return { rate, from: "팀 실제", basis: `원가율 ${pc(rate)} = 이 팀 완료된 프로젝트 ${t.n}개의 장부 원가 ÷ 장부 매출` }; }
-    if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pc(rate)} = 회사 전체 완료된 프로젝트 ${n}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 완료된 프로젝트가 ${t?.n ?? 0}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
+    if (t && t.n >= MIN_TEAM_DONE) { const rate = clamp(t.cost / t.rev); return { rate, from: "팀 실제", basis: `원가율 ${pc(rate)} = 이 팀 완료된 프로젝트 ${cnt(t.n)}개의 장부 원가 ÷ 장부 매출` }; }
+    if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pc(rate)} = 회사 전체 완료된 프로젝트 ${cnt(n)}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 완료된 프로젝트가 ${cnt(t?.n ?? 0)}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
     return { rate: DEFAULT_COST_RATE, from: "기본", basis: `원가율 70%(완료된 프로젝트 장부 자료가 없어 예전 프로그램 기본값)` };
   };
 }
@@ -188,7 +188,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
         const d = h ?? c ?? null;
         if (d) {
           const due = addDays(q.reg, d.days);
-          const base = h ? `이 파트너의 요청이 등록 뒤 실제로 나가기까지 걸린 날(장부, ${h.count}건 중앙값) ${h.days}일` : `회사 전체 요청이 등록 뒤 실제로 나가기까지 걸린 날(장부, ${c!.count}건 중앙값) ${c!.days}일`;
+          const base = h ? `이 파트너의 요청이 등록 뒤 실제로 나가기까지 걸린 날(장부, ${cnt(h.count)}건 중앙값) ${h.days}일` : `회사 전체 요청이 등록 뒤 실제로 나가기까지 걸린 날(장부, ${cnt(c!.count)}건 중앙값) ${c!.days}일`;
           if (due > asOf) { date = due; when = `지급예정일이 없어 등록일 ${md(q.reg)} + ${base}.`; }
           else when = `지급예정일이 없고 등록일 ${md(q.reg)} + ${base}이 이미 지나 다음 금요일.`;
         }
@@ -201,7 +201,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const estText = est === null ? "" : `${estFrom} ${wonT(base!)} × ${costRate.basis}`;
     const budgetText = est === null ? "사전견적이 없어 인트라넷 실행가" : !estUsed ? "인트라넷 실행가" : p.budget !== null && p.budget > est ? `인트라넷 실행가가 ${estText} = ${wonT(est)}보다 커서 실행가` : `${estText}${p.budget !== null ? `, 실행가 ${wonT(p.budget)}보다 큼` : ""}`;
     due.forEach((d, i) => events.push({ id: due.length > 1 ? `budget:${r.code}:${i + 1}` : `budget:${r.code}`, date: d.date, direction: "out", amount: d.amount, source: "budget", label: `[${r.code}] ${p.name} 남은 예산`, cat: "프로젝트 남은 예산",
-      how: `예산 ${wonT(budget!)}(${budgetText}) − 장부 원가 ${wonT(r.wholeToday.cost)}${r.prepaid.amount ? ` − 원가로 대체 전 선급금 ${wonT(r.prepaid.amount)}` : ""} − 장부에 없는 지급 요청 ${wonT(requested)}(÷1.1) = 남은 예산 ${wonT(remain!)}. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonT(cash!)}${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} ${opts.lag ? `행사 뒤 ${opts.lag.months}달째 달 마지막 금요일(장부에서 프로젝트 원가가 나간 달의 중앙값, ${opts.lag.count}건)` : "익월 마지막 금요일(장부 습관 자료가 모자라 기본)"}(지났으면 남은 금요일들).` }));
+      how: `예산 ${wonT(budget!)}(${budgetText}) − 장부 원가 ${wonT(r.wholeToday.cost)}${r.prepaid.amount ? ` − 원가로 대체 전 선급금 ${wonT(r.prepaid.amount)}` : ""} − 장부에 없는 지급 요청 ${wonT(requested)}(÷1.1) = 남은 예산 ${wonT(remain!)}. 부가세 ${(vatRate * 100).toFixed(1)}%(${vatBasis === "project" ? "이 프로젝트 장부의 실제 매입 부가세 비율" : vatBasis === "company" ? "회사 전체 장부의 실제 비율" : "기본 10%"})를 더해 ${wonT(cash!)}${due.length > 1 ? `, ${due.length}번에 나눔` : ""}. 날짜: 행사일${p.eventDate ? ` ${md(p.eventDate)}` : ""} ${opts.lag ? `행사 뒤 ${opts.lag.months}달째 달 마지막 금요일(장부에서 프로젝트 원가가 나간 달의 중앙값, ${cnt(opts.lag.count)}건)` : "익월 마지막 금요일(장부 습관 자료가 모자라 기본)"}(지났으면 남은 금요일들).` }));
     const reason = amountUnknown ? "금액을 읽지 못한 지급 요청이 있어 남은 예산을 알 수 없습니다."
       : budget === null ? "사전견적·실행가가 없어 남은 예산을 알 수 없습니다."
       : closed ? "완료된 프로젝트라 지급 예정으로 잡지 않습니다."

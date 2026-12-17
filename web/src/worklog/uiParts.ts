@@ -10,6 +10,7 @@ import { routineLabel, wrapUp } from "./measures";
 import { nextBizDay, prevBizDay } from "../calc/bizday";
 import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
+import { cnt } from "../calc/money";
 
 export const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 /** 기한 칩: 내일(쉬는 날이면 다음 영업일) · 이번 주(금요일, 공휴일이면 그 전 영업일, 지났으면 오늘) · 다음 주(금요일, 공휴일이면 그 전 영업일). 제안서 2차 6-2 4번. */
@@ -47,7 +48,7 @@ export const nextRow = (today: string, idx: number, n?: Next, defWeek = true, ph
  <select name="nextWho" aria-label="기다리는 것">${opt("", "없음")}${whos.map((v) => opt(v, v, v === n?.who)).join("")}</select>
  <button type="button" class="wl-nx" data-nxdel aria-label="이 줄 지우기" title="이 줄 지우기">×</button></div>`;
 };
-export const nCountText = (n: number) => `저장하면 ${n}건이 할 일에 따로 올라가고, 각각 끝낼 때 이 일지와 이어집니다.`;
+export const nCountText = (n: number) => `저장하면 ${cnt(n)}건이 할 일에 따로 올라가고, 각각 끝낼 때 이 일지와 이어집니다.`;
 /** 줄 수에 맞춰 안내 한 줄을 고친다(두 줄 이상일 때만 보임). */
 export function nCount(rows: Element) {
   const p = rows.parentElement?.querySelector<HTMLElement>("#wl-ncount"), n = rows.querySelectorAll(".wl-nrow").length;
@@ -70,13 +71,13 @@ export function tabCounts(wl: Worklog, today: () => string): Partial<Record<stri
   const monthA = aggregate(wl, "month", m.start, m.end).achievements.length;
   const over = todoList(wl, t).overdue.length;
   const dayN = weekE.filter((e) => e.date === t).length;   // 이번 주와 같은 목록에서 세어 오늘이 이번 주보다 커지지 않게
-  return { write: { n: weekN, label: `${dayN} · 이번 주 ${weekN}`, title: `오늘 ${dayN}건 · 이번 주 기록 ${weekN}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${over}건` }, report: { n: monthA, title: `당월 주요 성과 ${monthA}건(결과까지 확인된 요청·이슈·개선)` } };
+  return { write: { n: weekN, label: `${dayN} · 이번 주 ${weekN}`, title: `오늘 ${cnt(dayN)}건 · 이번 주 기록 ${cnt(weekN)}건(${md(w.start)}~${md(w.end)})` }, todo: { n: over, bad: true, title: `기한 지난 할 일 ${cnt(over)}건` }, report: { n: monthA, title: `당월 주요 성과 ${cnt(monthA)}건(결과까지 확인된 요청·이슈·개선)` } };
 }
 /** 이어서·할 일 완료로 쓸 때 위에 보이는 그 일의 지난 경과(최근 4건)와 남은 할 일. */
 export function stepsHtmlOf(wl: Worklog, th: Thread | null, max = 4) {
   if (!th?.entries.length) return "";
   const es = th.entries.slice(-max), more = th.entries.length - es.length;
-  return `<ol class="wl-steps">${more ? `<li class="meta">앞의 ${more}건 생략</li>` : ""}${es.map((e) => { const d = e.detail ?? {}, fin = doneBy(wl, e.id); return `<li><span class="wl-date">${md(e.date)}</span> ${esc(e.text)}${fin.length ? ` <span class="wl-tag">할 일 완료</span>` : ""}${d.result?.trim() ? `<span class="meta wl-sub">결과: ${esc(d.result.trim())} (${esc(confirmedText(d))})</span>` : ""}${nextsOf(d).map((n) => `<span class="meta wl-sub">다음 할 일: ${esc(n.what.trim())}${n.due ? ` · ${md(n.due)}까지` : ""}</span>`).join("")}</li>`; }).join("")}</ol>`;
+  return `<ol class="wl-steps">${more ? `<li class="meta">앞의 ${cnt(more)}건 생략</li>` : ""}${es.map((e) => { const d = e.detail ?? {}, fin = doneBy(wl, e.id); return `<li><span class="wl-date">${md(e.date)}</span> ${esc(e.text)}${fin.length ? ` <span class="wl-tag">할 일 완료</span>` : ""}${d.result?.trim() ? `<span class="meta wl-sub">결과: ${esc(d.result.trim())} (${esc(confirmedText(d))})</span>` : ""}${nextsOf(d).map((n) => `<span class="meta wl-sub">다음 할 일: ${esc(n.what.trim())}${n.due ? ` · ${md(n.due)}까지` : ""}</span>`).join("")}</li>`; }).join("")}</ol>`;
 }
 /** 이어서 기록할 때 그 사안의 남은 할 일: 체크하면 이 일지로 완료(할 일 완료가 일지를 또 만들지 않게, 사용자 2026-12-01). 사안을 바꾸면 그 사안 것만 보인다. */
 export function caseTodosHtml(wl: Worklog, caseId: string | null) {
@@ -97,9 +98,9 @@ export function nowHtmlOf(wl: Worklog, today: () => string) {
   if (!cards.length && !loose.length && !routine.length) return "";
   // 한 일에 두 줄: 제목 + 마지막 경과 한 줄. 지난 경과 전부는 끝내기·이어서 창 위에 보인다(사용자 2026-12-04 「진행 중인 일이 자리를 많이 차지해 적은 일지가 밀림」).
   const card = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine), title = th.case?.title ?? th.root?.text ?? "", last = th.entries.at(-1);
-    return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${WORK_KIND_SHORT[th.case.kind ?? "이슈"]}</span>` : ""}${th.case && !th.case.endedOn ? `<span class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></span>` : ""}</div>${last ? `<span class="meta wl-sub wl-last">${md(last.date)} ${esc(last.text)}${th.entries.length > 1 ? ` · 경과 ${th.entries.length}건` : ""}</span>` : ""}
+    return `<li class="wl-card"><div class="wl-card-h"><strong>${esc(title)}</strong>${th.case ? ` <span class="wl-tag">${WORK_KIND_SHORT[th.case.kind ?? "이슈"]}</span>` : ""}${th.case && !th.case.endedOn ? `<span class="wl-acts"><button type="button" class="link-btn" data-cont="${th.case.id}">이어서 기록</button></span>` : ""}</div>${last ? `<span class="meta wl-sub wl-last">${md(last.date)} ${esc(last.text)}${th.entries.length > 1 ? ` · 경과 ${cnt(th.entries.length)}건` : ""}</span>` : ""}
 ${open.length ? `<ul class="wl-list wl-todos">${open.map(todoBtn).join("")}</ul>` : ""}</li>`; };
-  return `<section class="block wl-now"><div class="block-head"><h2>진행 중인 일</h2><span class="count">${cards.length + loose.length}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
+  return `<section class="block wl-now"><div class="block-head"><h2>진행 중인 일</h2><span class="count">${cnt(cards.length + loose.length)}건${routine.length ? ` · 곧 할 정기 ${routine.length}` : ""}</span></div>
 ${cards.length ? `<ul class="wl-cards">${cards.map(card).join("")}</ul>` : ""}
 ${loose.length ? `<h3 class="wl-h3">따로 더한 할 일</h3><ul class="wl-list wl-todos">${loose.map(todoBtn).join("")}</ul>` : ""}
 ${routine.length ? `<h3 class="wl-h3">곧 할 정기 업무</h3><ul class="wl-list wl-todos">${routine.map(todoBtn).join("")}</ul>` : ""}</section>`;
@@ -117,7 +118,7 @@ export function tidyHtmlOf(wl: Worklog) {
     if (x.kind === "근거 칸") return `<button type="button" class="link-btn" data-evfix="${x.entries[0]!.id}">항목 바로잡기</button>`;
     return `<select data-joincase="${x.todoId}" aria-label="이을 사안">${opt("", "이을 사안 선택")}${open.map((c) => opt(c.id, c.title)).join("")}</select>`;
   };
-  return `<section class="block wl-tidy"><div class="block-head"><h2>정리할 것</h2><span class="count">${xs.length}건</span></div>
+  return `<section class="block wl-tidy"><div class="block-head"><h2>정리할 것</h2><span class="count">${cnt(xs.length)}건</span></div>
 <p class="meta">새 흐름 전에 적은 기록에서 겹치거나 끊긴 곳입니다. 저절로 수정하지 않습니다. 수정하거나 「그대로 둠」을 누르세요.</p>
 <ul class="wl-list">${xs.map((x) => `<li><span class="wl-text"><span class="wl-tag is-warn">${x.kind}</span> ${esc(x.text)}</span><span class="wl-acts">${act(x)}<button type="button" class="link-btn" data-tidyx="${esc(x.id)}">그대로 둠</button></span></li>`).join("")}</ul></section>`;
 }
@@ -157,7 +158,7 @@ export function wrapHtmlOf(wl: Worklog, start: string, today: () => string) {
   return `<p class="rv-check no-print"><b>확정 전에</b>
 ${w.empty.length ? `<span>기록 없는 날 ${w.empty.map((d) => `<button type="button" class="link-btn" data-wday="${d}">${md(d)}</button>`).join(" ")}</span>` : ""}
 ${w.noResult.length ? `<span>결과 안 적은 일 ${w.noResult.map((u) => u.case ? `<button type="button" class="link-btn" data-cont="${u.case.id}">${esc(u.title)}</button>` : `<button type="button" class="link-btn" data-edit="${u.entries[0]!.id}">${esc(u.title)}</button>`).join(" ")}</span>` : ""}
-${w.overdue.length ? `<span>기한 지난 할 일 ${w.overdue.length}건 <a href="#log/todo">할 일 보기</a></span>` : ""}</p>`;
+${w.overdue.length ? `<span>기한 지난 할 일 ${cnt(w.overdue.length)}건 <a href="#log/todo">할 일 보기</a></span>` : ""}</p>`;
 }
 export function yearPicksHtml(wl: Worklog, r: Report) {
   const p = aggregate(wl, "year", r.start, r.end);
@@ -166,5 +167,5 @@ export function yearPicksHtml(wl: Worklog, r: Report) {
   const rest = p.achievements.filter((u) => !order.includes(u.key));
   const row = (u: Unit, on: boolean, i: number) => `<li><label class="ed-check"><input type="checkbox" data-pick="${esc(u.key)}"${on ? " checked" : ""}> ${esc(u.title)}</label>${on ? `<span class="wl-acts"><button type="button" class="link-btn" data-up="${i}" aria-label="위로">↑</button><button type="button" class="link-btn" data-down="${i}" aria-label="아래로">↓</button></span>` : ""}</li>`;
   const on = order.map((k) => p.achievements.find((u) => u.key === k)).filter((u): u is Unit => !!u);
-  return `<details class="rv-picks no-print"><summary>대표 사례 선택·순서 (${on.length}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
+  return `<details class="rv-picks no-print"><summary>대표 사례 선택·순서 (${cnt(on.length)}건 고름)</summary><ol class="wl-list">${on.map((u, i) => row(u, true, i)).join("")}${rest.map((u) => row(u, false, -1)).join("")}</ol></details>`;
 }

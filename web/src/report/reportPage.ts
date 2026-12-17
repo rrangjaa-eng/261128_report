@@ -21,7 +21,7 @@ import { endOfMonth, seoulDayOf } from "../calc/util";
 import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { isoAddDays } from "../calc/util";
-import { amt, signedAmt, wonT } from "../calc/money";
+import { amt, cnt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -176,8 +176,8 @@ export function editsList(base: ReportModel, edits: Edits, open = false): string
     return `<tr class="${x.state === "적용" ? "" : "warn-row"}${i ? "" : " ed-first"}">${head}<td class="ed-f" title="${f}">${f}</td><td class="n ed-v ed-o" title="${o.replace(/<[^>]+>/g, "")}">${o}${now}</td><td class="n ed-v" title="${v.replace(/<[^>]+>/g, "")}"><b>${v}</b><span class="sub ed-was">원래 ${o}</span>${x.state === "원자료 바뀜" ? `<span class="sub warn ed-was">지금 ${show(x.edit.kind, x.edit.field, x.now)}</span>` : ""}${state}</td><td class="ed-a"><button type="button" class="btn sm" data-undo="${esc(x.id)}" aria-label="되돌리기: ${esc(name)} ${f}">되돌리기</button></td></tr>`;
   }));
   const bad = st.filter((x) => x.state !== "적용").length;
-  const sum = `<p class="meta ed-sum">${list.length}행 ${st.length}건${bad ? ` · <span class="warn">손볼 것 ${bad}칸</span>(맨 위)` : " · 모두 적용"}. 원자료는 그대로 두고 대표 보고에만 사용합니다. 되돌리면 원래 값으로 돌아갑니다.</p>`;
-  return `<aside class="drawer proof ed-drawer no-print${open ? " open" : ""}" id="ed-drawer" aria-hidden="${!open}" aria-label="수정 내역"><div class="drawer-h"><h2>대표 보고에서 수정 내역 ${st.length}건</h2><button type="button" class="btn sm" data-edits-close>닫기</button></div><div class="drawer-b">${sum}<table class="ed-tbl"><thead><tr><th>줄</th><th>칸</th><th class="n ed-o">원래 값</th><th class="n">수정값</th><th class="ed-a" aria-label="되돌리기"></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></aside>`;
+  const sum = `<p class="meta ed-sum">${cnt(list.length)}행 ${cnt(st.length)}건${bad ? ` · <span class="warn">손볼 것 ${bad}칸</span>(맨 위)` : " · 모두 적용"}. 원자료는 그대로 두고 대표 보고에만 사용합니다. 되돌리면 원래 값으로 돌아갑니다.</p>`;
+  return `<aside class="drawer proof ed-drawer no-print${open ? " open" : ""}" id="ed-drawer" aria-hidden="${!open}" aria-label="수정 내역"><div class="drawer-h"><h2>대표 보고에서 수정 내역 ${cnt(st.length)}건</h2><button type="button" class="btn sm" data-edits-close>닫기</button></div><div class="drawer-b">${sum}<table class="ed-tbl"><thead><tr><th>줄</th><th>칸</th><th class="n ed-o">원래 값</th><th class="n">수정값</th><th class="ed-a" aria-label="되돌리기"></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></aside>`;
 }
 
 /** 줄 하나를 고치는 입력 창. */
@@ -389,10 +389,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
     const picker = r.screen === "team" && mh.teams.length ? teamPicker(mh, teamOf(mh, r.arg)?.id ?? r.arg, "mgmt-team-pick", "rv-per rv-team", true) : "";
-    const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
+    const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${cnt(bad)}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
     const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : "";
-    const state = `<b>${bad ? `어긋남 ${bad}개` : `대조 ${doc.rec.length}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
+    const state = `<b>${bad ? `어긋남 ${cnt(bad)}개` : `대조 ${cnt(doc.rec.length)}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
     mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print" })}${warn}${past}<div class="report-doc">${doc.html}</div>`;
     document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }

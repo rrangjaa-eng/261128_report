@@ -11,8 +11,8 @@ const how = (t: string) => `<details class="how"><summary>계산 방법</summary
 
 export function stagesView(s: StageResult): string {
   const stalled = s.rows.filter((r) => r.stalled).length;
-  const summary = `<p class="meta">진행 중 프로젝트 ${s.included}개를 반영했습니다${s.includeDone ? "(완료된 프로젝트 포함)" : ` · 완료된 프로젝트 ${s.excludedDone}개는 제외했습니다`}. `
-    + `기준일(장부일) ${iso(s.asOf)}, 마지막 움직임 뒤 ${s.stallDays}일 이상이면 멈춤 · 멈춘 프로젝트 ${stalled}개.</p>`;
+  const summary = `<p class="meta">진행 중 프로젝트 ${cnt(s.included)}개를 반영했습니다${s.includeDone ? "(완료된 프로젝트 포함)" : ` · 완료된 프로젝트 ${cnt(s.excludedDone)}개는 제외했습니다`}. `
+    + `기준일(장부일) ${iso(s.asOf)}, 마지막 움직임 뒤 ${s.stallDays}일 이상이면 멈춤 · 멈춘 프로젝트 ${cnt(stalled)}개.</p>`;
   const kinds = s.byKind.length
     ? table(["정체 유형", "용어 설명", "권장 행동", "수|n"], s.byKind.map(({ kind, n }) => {
       const k = STALL_KINDS[kind];

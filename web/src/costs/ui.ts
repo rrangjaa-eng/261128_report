@@ -12,7 +12,7 @@ import { costXlsx } from "./xlsx";
 import { nowBookDate } from "../report/fromCalcUtil";
 import { isProvisionalMonth } from "../calc/provisional";
 import { toIso } from "../calc/util";
-import { amt, wonT } from "../calc/money";
+import { amt, cnt, wonT } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const pct = (v: number, t: number) => (t ? `${((v / t) * 100).toFixed(1)}%` : "–");
@@ -62,8 +62,8 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
   const g0 = t.groups.find((g) => g.key === "cost")!, g1 = t.groups.find((g) => g.key === "exp")!;
   const tr = ctx.trial;
   const trialLine = !tr ? `<p class="meta cost-check">위하고 시산표가 없어 원 단위 대조를 못 했습니다.</p>`
-    : tr.status === "ok" ? `<p class="meta cost-check">위하고 시산표(${esc(ymd(tr.asOf))} 기준, 올해 누계)와 비용 계정 ${tr.checked}개 묶음이 원 단위까지 같습니다.</p>`
-    : `<div class="cost-check is-bad"><p><b>위하고 시산표(${esc(ymd(tr.asOf))} 기준)와 다른 계정 ${tr.diffs.length}개</b>${tr.status === "unknown" ? " (시산표 금액을 읽지 못한 것 포함)" : ""}</p><ul>${tr.diffs.map((d) => `<li>${esc(d.name)} ${esc(d.code)}: 분개장 ${amt(d.journal)} · 시산표 ${d.trial === null ? "읽지 못함" : amt(d.trial)}</li>`).join("")}</ul></div>`;
+    : tr.status === "ok" ? `<p class="meta cost-check">위하고 시산표(${esc(ymd(tr.asOf))} 기준, 올해 누계)와 비용 계정 ${cnt(tr.checked)}개 묶음이 원 단위까지 같습니다.</p>`
+    : `<div class="cost-check is-bad"><p><b>위하고 시산표(${esc(ymd(tr.asOf))} 기준)와 다른 계정 ${cnt(tr.diffs.length)}개</b>${tr.status === "unknown" ? " (시산표 금액을 읽지 못한 것 포함)" : ""}</p><ul>${tr.diffs.map((d) => `<li>${esc(d.name)} ${esc(d.code)}: 분개장 ${amt(d.journal)} · 시산표 ${d.trial === null ? "읽지 못함" : amt(d.trial)}</li>`).join("")}</ul></div>`;
   const evHtml = s.ev ? evidence(ctx.lines, t, s.ev) : "";
   return `<section class="cost block">
 <div class="block-head"><h2>계정과목별 비용표</h2><p class="meta">기간 ${esc(ymLabel(t.months[0]!))} ~ ${esc(ymLabel(t.months.at(-1)!))} · 부서 ${esc(deptLabel)} · 단위 원 · 분개장 차변 − 대변</p></div>
@@ -81,7 +81,7 @@ ${trialLine}
 <button type="button" class="tool-btn" data-act="xlsx">엑셀 다운로드</button>
 <label class="cost-chk"><input type="checkbox" data-k="hideSalary"${s.hideSalary ? " checked" : ""}> 엑셀에서 급여 월별 숨기기(공유용)</label>
 </div>
-${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${found}개 · 합계 ${wonT(foundSum)} (아래 합계 줄은 찾기와 상관없이 전체)</p>` : ""}
+${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${cnt(found)}개 · 합계 ${wonT(foundSum)} (아래 합계 줄은 찾기와 상관없이 전체)</p>` : ""}
 <div class="cost-scroll"><table class="cost-t"><thead>${head}</thead><tbody>${body.join("")}</tbody><tfoot>${totalRow}</tfoot></table></div>
 <p class="foot-note">숫자를 누르면 그 금액을 이루는 전표 행이 아래에 열립니다. 당월·전월은 미반영 비용이 있을 수 있어 「잠정」입니다. 세부는 위하고 세목 계정(예: 행사진행비_현장F&amp;B)입니다.</p>
 <div id="cost-ev">${evHtml}</div>
@@ -94,7 +94,7 @@ function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: str
   const name = rows[0] ? (e.parent ? rows[0].accountName.split("_")[0]! : rows[0].accountName) : e.code;
   const shown = rows.slice(0, 300);
   return `<section class="cost-evb" tabindex="-1"><div class="block-head"><h3>근거 전표 · ${esc(name)} ${esc(e.code)}${e.parent ? " (세부 포함)" : ""} · ${e.ym ? esc(ymLabel(e.ym)) : "기간 전체"}</h3><button type="button" class="ev-btn" data-act="evclose">닫기</button></div>
-<p class="meta">${rows.length}행 · 합계 ${wonT(sum)}${rows.length > shown.length ? ` · 앞 ${shown.length}행만 보임` : ""}</p>
+<p class="meta">${cnt(rows.length)}행 · 합계 ${wonT(sum)}${rows.length > shown.length ? ` · 앞 ${cnt(shown.length)}행만 보임` : ""}</p>
 <div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${amt(l.debit - l.credit)}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 

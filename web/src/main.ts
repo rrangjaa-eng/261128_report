@@ -128,7 +128,7 @@ function drawToday() {
     const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
-  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
+  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${cnt(closingModel.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
   const d30 = isoAddDays(t, 30);
   for (const x of closing.taxes()?.due ?? []) {
     const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
@@ -190,7 +190,7 @@ function drawToday() {
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap, projectGapTodos(m?.profitGap).length - gapItems.length) });
   // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 확인할 것은 건, 점검은 어긋난 점검 개수
-  shell.badge("today", items.length ? `${items.length}건` : "", `확인할 것 ${items.length}건`);
+  shell.badge("today", items.length ? `${cnt(items.length)}건` : "", `확인할 것 ${cnt(items.length)}건`);
   homeCount = homeGroups(items, t).map((x) => [x.g, x.rows.length] as [string, number]);
   drawSummary();
 }
@@ -225,7 +225,7 @@ function drawReportList() {
   const rows = reportPage.list();
   // 업무 보고 상태: 오늘 일지를 적었는지(시안 「어제 일 안 적음」 자리)
   const wr = rows.find((r) => r.log), n = worklog.todayCount();
-  if (wr) Object.assign(wr, n ? { status: `오늘 ${n}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
+  if (wr) Object.assign(wr, n ? { status: `오늘 ${cnt(n)}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
   $("report-list").innerHTML = renderReportList(rows);
   drawSummary();
   // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
@@ -482,13 +482,13 @@ const recalc = makeRecalc([
     const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
-    sn("sn-checks", fails ? `불일치 ${fails}개` : "");
-    $("sn-checks").title = fails ? `불일치 점검 ${fails}개` : "";
+    sn("sn-checks", fails ? `불일치 ${cnt(fails)}개` : "");
+    $("sn-checks").title = fails ? `불일치 점검 ${cnt(fails)}개` : "";
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     homeCollect = { have: hf.have, total: hf.total, at: hf.coreAt ?? null, stale: !!hf.coreAt && isStale(hf.coreAt) };
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", fails ? `불일치 ${fails}개` : "", `불일치 점검 ${fails}개`);
+    shell.badge("data", fails ? `불일치 ${cnt(fails)}개` : "", `불일치 점검 ${cnt(fails)}개`);
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
     const at = hf.coreAt, stale = !!at && isStale(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
@@ -586,7 +586,7 @@ const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((
 function showNewProblems(before: Set<string>) {
   failsBefore = null;
   const a = $("newprob") as HTMLAnchorElement, n = [...failTitles()].filter((t) => !before.has(t)).length;
-  a.textContent = n ? `새 문제 ${n}건` : "새 문제 없음";
+  a.textContent = n ? `새 문제 ${cnt(n)}건` : "새 문제 없음";
   a.classList.toggle("ok", !n);
   a.hidden = false;
   clearTimeout(Number(a.dataset.timer));

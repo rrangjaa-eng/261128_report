@@ -81,12 +81,12 @@ export function trialBalanceMatch(
   }
   const asOfIso = iso(asOf);
   const evidence: Evidence = {
-    facts: [["기준일", asOfIso], ["견준 것", "계정 묶음(앞 세 자리)마다 초기이월 + 분개장 증감(기준일까지) = 시산표 차변 잔액 − 대변 잔액"], ["견준 계정 묶음", `${codes.length}개`], ["다른 것", `${fails}개`], ["시산표 금액을 못 읽은 것", `${unknowns}개`]],
-    tables: [{ title: `계정 묶음 ${codes.length}개`, note: "잔액은 차변 +, 대변 −", heads: ["계정", "계산 잔액(원)", "시산표(원)", "차이(원)", "판정"], rows: all }],
+    facts: [["기준일", asOfIso], ["견준 것", "계정 묶음(앞 세 자리)마다 초기이월 + 분개장 증감(기준일까지) = 시산표 차변 잔액 − 대변 잔액"], ["견준 계정 묶음", `${cnt(codes.length)}개`], ["다른 것", `${cnt(fails)}개`], ["시산표 금액을 못 읽은 것", `${cnt(unknowns)}개`]],
+    tables: [{ title: `계정 묶음 ${cnt(codes.length)}개`, note: "잔액은 차변 +, 대변 −", heads: ["계정", "계산 잔액(원)", "시산표(원)", "차이(원)", "판정"], rows: all }],
   };
-  if (fails) return { id, status: "fail", title, detail: `${asOfIso} 기준 ${fails}개 계정이 시산표와 다릅니다.${unknowns ? ` (${unknowns}개는 시산표 금액을 읽지 못함)` : ""}`, rows: bad, evidence };
-  if (unknowns) return { id, status: "unknown", title, detail: `${asOfIso} 기준 ${unknowns}개 계정의 시산표 금액을 읽지 못해 판단할 수 없습니다.`, rows: bad, evidence };
-  return { id, status: "ok", title, detail: `${asOfIso} 기준 ${codes.length}개 계정이 모두 시산표와 같습니다.`, evidence };
+  if (fails) return { id, status: "fail", title, detail: `${asOfIso} 기준 ${cnt(fails)}개 계정이 시산표와 다릅니다.${unknowns ? ` (${cnt(unknowns)}개는 시산표 금액을 읽지 못함)` : ""}`, rows: bad, evidence };
+  if (unknowns) return { id, status: "unknown", title, detail: `${asOfIso} 기준 ${cnt(unknowns)}개 계정의 시산표 금액을 읽지 못해 판단할 수 없습니다.`, rows: bad, evidence };
+  return { id, status: "ok", title, detail: `${asOfIso} 기준 ${cnt(codes.length)}개 계정이 모두 시산표와 같습니다.`, evidence };
 }
 
 /** 전표(da_date + no_acct)마다 차변 합 = 대변 합. */
@@ -106,14 +106,14 @@ export function voucherBalanced(lines: JournalLine[]): CheckResult {
   for (const v of by.values()) { const m = v.date.slice(0, 6); const x = months.get(m) ?? { n: 0, debit: 0, credit: 0, bad: 0 }; x.n++; x.debit += v.debit; x.credit += v.credit; if (!same(v.debit, v.credit)) x.bad++; months.set(m, x); }
   const dr = lines.reduce((a, l) => a + l.debit, 0), cr = lines.reduce((a, l) => a + l.credit, 0);
   const evidence: Evidence = {
-    facts: [["견준 것", "전표(날짜 + 전표번호)마다 차변 합 = 대변 합"], ["전표", `${cnt(by.size)}개 · ${cnt(lines.length)}행`], ["차변 합", wonT(dr, "모름")], ["대변 합", wonT(cr, "모름")], ["합이 다른 전표", `${bad.length}개`]],
+    facts: [["견준 것", "전표(날짜 + 전표번호)마다 차변 합 = 대변 합"], ["전표", `${cnt(by.size)}개 · ${cnt(lines.length)}행`], ["차변 합", wonT(dr, "모름")], ["대변 합", wonT(cr, "모름")], ["합이 다른 전표", `${cnt(bad.length)}개`]],
     tables: [
-      ...(bad.length ? [{ title: `합이 다른 전표 ${bad.length}개`, heads: ["날짜", "전표", "차변(원)", "대변(원)", "차이(원)"], rows: bad.map((b) => [iso(b.date), b.voucher, b.debit, b.credit, b.diff]) }] : []),
+      ...(bad.length ? [{ title: `합이 다른 전표 ${cnt(bad.length)}개`, heads: ["날짜", "전표", "차변(원)", "대변(원)", "차이(원)"], rows: bad.map((b) => [iso(b.date), b.voucher, b.debit, b.credit, b.diff]) }] : []),
       { title: "달별 전표", heads: ["달", "전표 수", "차변(원)", "대변(원)", "합이 다른 전표"], rows: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([m, x]) => [`${m.slice(0, 4)}-${m.slice(4)}`, String(x.n), round(x.debit), round(x.credit), String(x.bad)]) },
     ],
   };
-  if (bad.length) return { id, status: "fail", title, detail: `전표 ${by.size}개 중 ${bad.length}개가 차변·대변 합이 다릅니다.`, rows: bad, evidence };
-  return { id, status: "ok", title, detail: `전표 ${by.size}개 모두 차변·대변 합이 같습니다.`, evidence };
+  if (bad.length) return { id, status: "fail", title, detail: `전표 ${cnt(by.size)}개 중 ${cnt(bad.length)}개가 차변·대변 합이 다릅니다.`, rows: bad, evidence };
+  return { id, status: "ok", title, detail: `전표 ${cnt(by.size)}개 모두 차변·대변 합이 같습니다.`, evidence };
 }
 
 /** 받은 줄 수 = 원본이 알려 준 줄 수. 알려 준 수가 없으면 unknown. */

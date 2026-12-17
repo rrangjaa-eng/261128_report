@@ -5,7 +5,7 @@
 // 링크는 메뉴만 적지 않고 그 숫자가 있는 탭까지 적는다. 메뉴만 적으면 지난번 본 탭이 열린다(shell.ts restoreHash, 2026-12-17).
 import type { ProfitGapModel } from "./report/model";
 import type { ReportRow } from "./report/reportPage";
-import { eok, signedEok } from "./calc/money";
+import { cnt, eok, signedEok } from "./calc/money";
 
 export interface SummaryIn {
   gap: ProfitGapModel | null | undefined;
@@ -33,7 +33,7 @@ export function gapNote(gap: ProfitGapModel | null | undefined, invoicedOnly = 0
   const all = gap.rows ?? [], n = gapRows(gap).length;
   const ip = all.reduce((s, r) => s + r.iProfit, 0), bp = all.reduce((s, r) => s + r.bProfit, 0);
   const causes = [...(gap.summary ?? [])].filter((c) => c.n > 0 && !c.key.startsWith("out_")).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
-  const text = esc(`${all.length}개 중 ${n}개 다름 · 인트라넷 이익 ${eok(ip)} · 장부 이익 ${eok(bp)} · 차이 ${signedEok(bp - ip)}${causes.length ? ` · 사유 ${causes.map((c) => `${c.name} ${signedEok(c.amount)}`).join(", ")}` : ""}${invoicedOnly ? ` · 계산서 미발행 ${invoicedOnly}개는 그 묶음에` : ""}`);
+  const text = esc(`${cnt(all.length)}개 중 ${cnt(n)}개 다름 · 인트라넷 이익 ${eok(ip)} · 장부 이익 ${eok(bp)} · 차이 ${signedEok(bp - ip)}${causes.length ? ` · 사유 ${causes.map((c) => `${c.name} ${signedEok(c.amount)}`).join(", ")}` : ""}${invoicedOnly ? ` · 계산서 미발행 ${cnt(invoicedOnly)}개는 그 묶음에` : ""}`);
   // 프로젝트별 차이 표 전체(원인 칸까지)는 손익·프로젝트의 본인 확인표 그 줄로. 다른 프로젝트가 없으면 프로젝트 표로.
   return `${text} <a class="today-link" href="${n ? "#own/gap-rows" : "#results/proj"}">차이 표 전부</a>`;
 }
@@ -54,7 +54,7 @@ export function renderSteps(x: StepsIn): string {
   const when = at ? `${md(kst.slice(0, 10))} ${kst.slice(11, 16)} 기준` : "아직 안 받음";
   return `<ol class="home-steps">
 <li><a href="#data/sources"><span class="hs-n">1</span><b>자료 수집 <span class="${x.stale || x.have < x.total ? "sum-bad" : ""}">${x.have}/${x.total}</span></b><small>${esc(when)}</small></a></li>
-<li><a href="#today" data-home-step="list"><span class="hs-n">2</span><b>확인할 것 <span class="${n ? "sum-bad" : ""}">${n}건</span></b><small>${x.groups.length ? x.groups.map(([g, k]) => `<span data-home-group="${esc(g)}">${esc(g)} ${k}</span>`).join(" · ") : "없음"}</small></a></li>
+<li><a href="#today" data-home-step="list"><span class="hs-n">2</span><b>확인할 것 <span class="${n ? "sum-bad" : ""}">${cnt(n)}건</span></b><small>${x.groups.length ? x.groups.map(([g, k]) => `<span data-home-group="${esc(g)}">${esc(g)} ${k}</span>`).join(" · ") : "없음"}</small></a></li>
 <li><a href="${esc(x.week?.open ?? "#reports/list")}"><span class="hs-n">3</span><b>주간 보고 ${x.week ? `<span class="rl-st is-${esc(x.week.tone)}">${esc(x.week.status)}</span>` : ""}</b><small>${esc(x.week?.period ?? "분개장을 수집하면 만듭니다")}</small></a></li>
 </ol>`;
 }
@@ -66,10 +66,10 @@ export function renderSummary(x: SummaryIn): string {
   const t = x.tax;
   const taxHtml = t ? `<table class="sum-kv"><tbody><tr><td>세금 계산용 세전이익 <span class="sum-mut">결산 조정 포함 · 지금까지</span></td><td>${eok(t.nowPretax)}</td></tr><tr><td>세금 계산용 세전이익 <span class="sum-mut">연말 추정</span></td><td>${eok(t.yearPretax)}</td></tr>
 <tr><td>추가 납부 <span class="sum-mut">지금까지</span></td><td><b>${eok(t.nowPay, "모름")}</b></td></tr><tr><td>추가 납부 <span class="sum-mut">연말 추정</span></td><td><b>${eok(t.yearPay, "모름")}</b></td></tr>
-${t.lawNeeds ? `<tr><td>세법 기준 확인 필요</td><td><a class="sum-bad" href="#closing/law">${t.lawNeeds}개</a></td></tr>` : ""}</tbody></table>` : `<p class="meta">분개장·시산표를 수집하면 나옵니다.</p>`;
+${t.lawNeeds ? `<tr><td>세법 기준 확인 필요</td><td><a class="sum-bad" href="#closing/law">${cnt(t.lawNeeds)}개</a></td></tr>` : ""}</tbody></table>` : `<p class="meta">분개장·시산표를 수집하면 나옵니다.</p>`;
   const w = x.week;
-  const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 <span class="sum-mut">확정${w.expIn ? ` · 예상 +${eok(w.expIn)}` : ""}</span></td><td>${eok(w.in)}</td></tr><tr><td>출금 <span class="sum-mut">확정${w.expOut ? ` · 예상 −${eok(w.expOut)}` : ""}</span></td><td>${eok(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">확정 · 지금 ${eok(w.opening)}</span></td><td><b>${eok(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 수집하면 나옵니다.</td></tr>`}
-<tr><td>승인 전 지급 요청 <span class="sum-mut">4주 안</span></td><td>${x.req.n ? `${x.req.n}건 · ${eok(x.req.amount)}` : "없음"}</td></tr>
+  const cashHtml = `<table class="sum-kv"><tbody>${w ? `<tr><td>입금 <span class="sum-mut">확정${w.expIn ? ` · 예상 ${signedEok(w.expIn)}` : ""}</span></td><td>${eok(w.in)}</td></tr><tr><td>출금 <span class="sum-mut">확정${w.expOut ? ` · 예상 ${signedEok(-w.expOut)}` : ""}</span></td><td>${eok(w.out)}</td></tr><tr><td>주말 잔액 <span class="sum-mut">확정 · 지금 ${eok(w.opening)}</span></td><td><b>${eok(w.end)}</b></td></tr>` : `<tr><td colspan="2" class="meta">자금계획을 수집하면 나옵니다.</td></tr>`}
+<tr><td>승인 전 지급 요청 <span class="sum-mut">4주 안</span></td><td>${x.req.n ? `${cnt(x.req.n)}건 · ${eok(x.req.amount)}` : "없음"}</td></tr>
 </tbody></table>`;
   return `<div class="sum-side"><section>${head("대표 보고", "", "#reports/list", "보고서 목록")}${repHtml}</section>
 <section>${head("법인세 예상", "", "#closing/tax", "계산 근거")}${taxHtml}</section>
