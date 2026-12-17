@@ -189,7 +189,7 @@ export function judgeCredits(ctx: Ctx) {
     const checks = [period, smeCheck, indCheck("감면 대상 업종", "s6"),
       regionCheck("지역·청년 조건에 맞는 감면율", () => (rate === null ? null : rate > 0)),
       said("youngFounder", "창업 당시 청년 대표 여부", young === null ? null : true, young ? "청년 창업" : "청년 아님")];
-    push({ id: "startup", name: "창업중소기업 세액감면", kind: "감면", plain: `창업 뒤 5년 동안 법인세를 ${CREDIT_NUM.startup.half * 100}~${pctT(CREDIT_NUM.startup.full, 4)} 감면합니다.`,
+    push({ id: "startup", name: "창업중소기업 세액감면", kind: "감면", plain: `창업 뒤 5년 동안 법인세를 ${pctT(CREDIT_NUM.startup.half, 4)}~${pctT(CREDIT_NUM.startup.full, 4)} 감면합니다.`,
       checks, ref: { law: "조세특례제한법", jo: 6 }, minTax: true, lines: [],
       amount: rate ? Math.round(computedTax * rate) : null,
       amountNote: rate ? `산출세액 × ${pctT(rate, 4)}(창업 당시 기준, 소득 전부 감면 대상으로 본 추정)` : "감면율을 알면 계산합니다",

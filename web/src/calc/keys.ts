@@ -175,7 +175,6 @@ export interface LinkStat { id: string; title: string; key: string; ok: number; 
   all?: string[]; lines?: JournalLine[] }
 
 const MISS_MAX = 20;
-export const share = (s: LinkStat) => pctT(s.of ? s.ok / s.of : null, 1, "—");
 
 /** 자료 쌍마다 확실한 키로 이어지는 비율. 이름으로 잇는 쌍은 여기 넣지 않는다(계산 쪽에서 '확인 필요'로 따로 보임). */
 export function linkStats(x: LinkRaw): LinkStat[] {

@@ -11,7 +11,7 @@ const files = fs.readdirSync(root, { recursive: true }).map(String)
 const extRoot = new URL("../../extension/src/", import.meta.url);
 const extFiles = fs.readdirSync(extRoot, { recursive: true }).map(String).filter((f) => f.endsWith(".js") && !f.endsWith(".test.js"));
 // 금액을 숫자 글자로 바꾸는 줄: 「원」을 붙이거나, 반올림한 값을 쉼표 글자로 바꾸거나, 금액 꼴 이름의 함수를 만드는 줄.
-const FNS = "amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|eokAxis|eokExact|cnt|withUnit|pct|pctT|pctPt|signedPct|signedPctPt";
+const FNS = "amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|eokAxis|eokExact|cnt|withUnit|pct|pctT|pctPt|pctPtT|signedPct|signedPctPt";
 const BAD = [
   /\.toLocaleString\(/,   // 숫자 쉼표 꼴(금액 amt·건수 cnt)은 money.ts 한 곳. 날짜(new Date(…), 시간대 옵션)는 DATE 로 뺌
   /Intl\.NumberFormat/,
@@ -31,7 +31,12 @@ const BAD = [
   /=>\s*\(?\s*\w+\s*===?\s*null\s*\?[^:]*:\s*`\$\{\w+\}[가-힣]+`/,   // 「n === null ? "–" : `${n}일`」 — withUnit(n, "일", "–")
 ];
 // 비율 꼴은 pct·pctT·pctPt·signedPct·signedPctPt(3-라). CSS 너비(width:${x}%)와 저장 글(SAVE_FORM)은 뺀다.
-const PCT = [/(?<![\w-]:\s*)\$\{(?!(pct|pctT|pctPt|signedPct|signedPctPt)\()[^{}`]+\}%/, /\+\s*["'`]%["'`]/];
+const PCT = [/(?<![\w-]:\s*)\$\{(?!(pct|pctT|pctPt|pctPtT|signedPct|signedPctPt)\()[^{}`]+\}%/, /\+\s*["'`]%["'`]/,
+  /\b(pct|pctT|pctPt|signedPct|signedPctPt)\([^()]*\/\s*100\b/,
+  /\b(pctPt|pctPtT|signedPctPt)\([^;]*\)\s*\*\s*100\b/,   // 비율을 ×100 해 % 단위 함수로 — pct·signedPct   // % 단위 값을 ÷100 해 되돌리기 — pctPtT·pctPt
+  /\$\{(?!(pct|pctT|pctPt|pctPtT)\()[^{}`]+\}~\$\{(pct|pctT|pctPt|pctPtT)\(/,   // 「50~100%」 범위 앞쪽만 맨 숫자 — 양쪽 다 비율 함수
+  /\b(const|let)\s+\w+\s*=\s*\([^)]*\)(\s*:\s*string)?\s*=>\s*(pct|pctT|pctPt|pctPtT|signedPct|signedPctPt)\(/,   // 비율 함수를 감싸는 얇은 함수(pc·rate…) — 부르는 곳에서 바로
+];
 // 함수 결과·값 뒤에 「원」 손으로 붙이기 — 글 속 금액은 wonT·eokT·signedWonT·figT. 사용자 입력을 저장 글로 되돌리는 줄만 SAVE_FORM 으로 뺀다.
 const WON = /\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s?원(?![가-힣])/;
 const SAVE_FORM = "(금액 꼴 아님)";   // 저장 규칙 글·입력 칸 옆 단위 글처럼 금액·비율을 그리지 않는 줄. 이 표시는 「원」·「%」 붙이기 규칙만 뺀다
@@ -76,12 +81,16 @@ describe("금액 꼴 한 곳", () => {
       "const pc = (r: number) => pct(r);",
       "`${r >= g ? \"+\" : \"−\"}${pct(r - g)}`",
       "x.toFixed(1) + \"%\"",
+      "`${pctT(g / 100, 2)}`",
+      "`${half * 100}~${pctT(full, 4)}`",
+      "const pc = (e: MonthEst | null) => pctPt(e?.pctNow, 0);",
+      "export const gapRate = (p: number, base: number): string => (base ? pctPt((p / base) * 100) : \"–\");",
     ];
     const good = [
       "new Date(x).toLocaleString(\"ko-KR\")",
       "`${wonT(n)} 원가 ${amt(c)}`",
       "`합계 ${cnt(xs.length)}건 · ${withUnit(n, \"명\")}`",
-      "`${pct(r)} · ${signedPctPt(g, 0)}`",
+      "`${pct(r)} · ${signedPctPt(g, 0)} · ${pctPtT(t, 4)} · ${pctT(a, 4)}~${pctT(b, 4)}`",
       "style=\"width:${w}%\"",
     ];
     expect(bad.filter((l) => !hit(l))).toEqual([]);

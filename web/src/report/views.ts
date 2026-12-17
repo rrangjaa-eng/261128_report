@@ -121,8 +121,6 @@ ${table(["등록일", "거래처 · 프로젝트", "승인", "금액(원)|n"], u
 </details>`;
 }
 
-/** 이익 ÷ 기준(매출·견적)을 % 글자로. pct 는 % 단위 숫자를 받는다(0.168 을 넘기면 「0.2%」로 100배 작게 나오던 오류, 2026-12-02). */
-export const gapRate = (p: number, base: number): string => (base ? pctPt((p / base) * 100) : "–");
 const CLUE = new Map(CLUE_RULES.map((c) => [c.key, c]));
 /** 건별 추정 원인(calc/gapclues.ts, 사용자 2026-12-08): 앞 3개는 늘 보이고 나머지는 「다른 추정」으로 접는다. 원인마다 근거(장부 줄·요청)를 펼쳐 본다. */
 export function clueList(cs: ProfitGapRow["clues"], show = 3): string {
@@ -143,7 +141,6 @@ export function clueList(cs: ProfitGapRow["clues"], show = 3): string {
 function gapOwn(m: ReportModel): string {
   const g = m.profitGap;
   if (!g) return "";
-  const rate = gapRate;
   const diffRows = g.rows.filter((r) => r.diff);
   const sI = g.rows.reduce((a, r) => a + r.iProfit, 0), sB = g.rows.reduce((a, r) => a + r.bProfit, 0);
   const ex = g.excluded;
@@ -169,7 +166,7 @@ ${ftWrap("gap", { chips: [{ k: "all", label: "전체", n: diffRows.length }, { k
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), `${ftSort("인트라넷 이익", "ip")}|n`, `${ftSort("장부 이익", "bp")}|n`, `${ftSort("수익 금액 차이(장부−인트라넷)", "diff")}|n`, ""], diffRows.map((r) => {
   const why = r.parts.map((p) => `${p.name} ${signedAmt(p.amount)}`).join(" · ");
   const k = [...r.parts.map((p) => p.key), ...r.clues.map((c) => `c-${c.rule}`), ...(r.parts.some((p) => fixKeys.has(p.key)) ? ["fix"] : [])];
-  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}</span></td><td class="n" data-l="인트라넷 이익">${amt(r.iProfit)}<span class="sub">수익률 ${rate(r.iProfit, r.quote)}</span></td><td class="n" data-l="장부 이익">${amt(r.bProfit)}<span class="sub">수익률 ${rate(r.bProfit, r.revenue)}</span></td><td class="n" data-l="수익 금액 차이"><b>${signedAmt(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
+  return `<tr id="r-gap-${esc(r.id)}"${ftAttrs({ k, q: `${r.name} ${r.code} ${r.approval} ${why} ${r.clues.map((c) => `${CLUE.get(c.rule)?.name ?? ""} ${c.text}`).join(" ")}`, s: { code: r.code, name: r.name, ip: r.iProfit, bp: r.bProfit, diff: Math.abs(r.diff) } })}><td class="c-code">${esc(r.code)}</td><td class="c-name">${esc(r.name)}<span class="sub">${esc(r.approval)}${r.closed ? " · 완료" : ""}</span></td><td class="n" data-l="인트라넷 이익">${amt(r.iProfit)}<span class="sub">수익률 ${pct(r.quote ? r.iProfit / r.quote : null)}</span></td><td class="n" data-l="장부 이익">${amt(r.bProfit)}<span class="sub">수익률 ${pct(r.revenue ? r.bProfit / r.revenue : null)}</span></td><td class="n" data-l="수익 금액 차이"><b>${signedAmt(r.diff)}</b></td><td class="n c-ev"><a class="ev-btn" href="#own/proj-${encodeURIComponent(r.id)}">전표</a></td></tr>
 <tr class="ft-sub gap-sub"><td colspan="6">${r.clues.length ? clueList(r.clues) : ""}<details class="gap-calc"><summary>${r.clues.length ? "계산" : "사유"}: ${esc(why)}</summary>${bridge(r)}</details></td></tr>`;
 })))}` : ""}
 <details class="more"><summary>장부를 다 정리해도 인트라넷 이익과 회사 영업이익이 기타 사유</summary>
@@ -292,7 +289,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     const prevHow = `${pv.year}년 분개장 행의 프로젝트 항목 두 번째 [코드]로 연결합니다(올해 표와 같은 키). 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 견적·예산은 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 올려 둔 예전 인트라넷 목록(코드가 글자 그대로 같을 때만)이고 참고만 합니다. 프로젝트 항목이 빈 행과 연말 결산 대체 전표는 어느 프로젝트에도 반영하지 않습니다.`;
     const n = (k: string) => rows.filter((q) => (k === "loss" ? q.bad : k === "low" ? q.rate != null && q.rate < 10 : q.x.carried)).length;
     return `<div class="pyear-pane" data-pyear-pane="prev" data-how="${esc(prevHow)}"${py === "prev" ? "" : " hidden"}>
-<p class="meta">${esc(pv.year)}년 장부(1/1~12/31)의 프로젝트 ${cnt(rows.length)}개 · 매출 ${wonT(rev)} · 장부 원가 ${wonT(cost)} · 수익률 ${pctPt(rev ? ((rev - cost) / rev) * 100 : null)}. 해를 넘긴 프로젝트는 ${esc(pv.year)}년 몫만 보입니다.</p>
+<p class="meta">${esc(pv.year)}년 장부(1/1~12/31)의 프로젝트 ${cnt(rows.length)}개 · 매출 ${wonT(rev)} · 장부 원가 ${wonT(cost)} · 수익률 ${pct(rev ? (rev - cost) / rev : null)}. 해를 넘긴 프로젝트는 ${esc(pv.year)}년 몫만 보입니다.</p>
 ${how(esc(prevHow))}
 ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: "번호·이름·거래처", sort: ["rate", 1], chips: [{ k: "all", label: "전부", n: rows.length }, { k: "loss", label: "손실", n: n("loss") }, { k: "low", label: "수익률 10% 아래", n: n("low") }, { k: "carried", label: `${esc(m.asOf.slice(0, 4))}년에도 이어짐`, n: n("carried") }], find: "번호·이름·거래처·팀", limit: 30, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("견적", "quote")}|n`, `${ftSort("예산", "bud")}|n`, ""], rows.map(({ x, rate, bad }) => {

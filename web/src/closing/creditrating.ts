@@ -6,7 +6,7 @@ import { isCode, type CodeSet } from "../calc/accounts";
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 import { toIso } from "../calc/util";
-import { cnt, eok, pctPt, withUnit, wonT } from "../calc/money";
+import { cnt, eok, pct, pctPt, withUnit, wonT } from "../calc/money";
 
 export type Level = "좋음" | "보통" | "주의" | "나쁨" | "모름";
 export type NonfinKey = "age" | "ceo" | "delinq" | "tax" | "suit" | "exp" | "conc" | "staff" | "cert" | "audit" | "site";
@@ -317,7 +317,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   const suspense = balOf(st, "suspense");
   if (suspense > 0) todos.push({ title: "대표 가수금 정리",
     text: `장부에 남은 가수금 ${wonT(suspense)}은 부채로 잡혀 부채비율을 높입니다. 상환하거나 자본금으로 전환(출자전환)할지 세무사와 정하세요.`,
-    effect: st.equity > 0 ? `출자전환하면 부채비율 ${pctPt((st.totalLiab / st.equity) * 100)} → ${pctPt(((st.totalLiab - suspense) / (st.equity + suspense)) * 100)}` : "" });
+    effect: st.equity > 0 ? `출자전환하면 부채비율 ${pct(st.totalLiab / st.equity)} → ${pct((st.totalLiab - suspense) / (st.equity + suspense))}` : "" });
   const cr = raw.current.v, shortBorrow = balOf(st, "shortLoan"), clAdj = st.currentLiab + moved;
   if (cr !== null && cr < 120 && shortBorrow > 0) {
     if (cr >= 100) {

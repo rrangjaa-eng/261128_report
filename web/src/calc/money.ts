@@ -112,7 +112,9 @@ export const pctPt = (p: Amount, digits = 1, empty = "–"): string => (ok(p) ? 
 /** 비율(0.123) → 「12.3%」. 자릿수 고정(표·보고). */
 export const pct = (r: Amount, digits = 1, empty = "–"): string => (ok(r) ? pctPt(r * 100, digits) : empty);
 /** 글 속 비율: 끝 0 없이 「12%」·「9.9%」(세율 등은 pctT(r, 4)). */
-export const pctT = (r: Amount, digits = 1, empty = "–"): string => (ok(r) ? `${fixP(r * 100, digits, true)}%` : empty);
+export const pctT = (r: Amount, digits = 1, empty = "–"): string => (ok(r) ? pctPtT(r * 100, digits) : empty);
+/** 이미 % 단위인 값(사용자가 넣은 목표·지분·증가율)을 글 속 꼴로: 끝 0 없이 「12%」. ÷100 했다가 pctT 로 되돌리지 않는다. */
+export const pctPtT = (p: Amount, digits = 1, empty = "–"): string => (ok(p) ? `${fixP(p, digits, true)}%` : empty);
 /** 부호 붙은 % 단위 차이: 「+1.2%」·「−1.2%」, 반올림해 0 이면 부호 없음. */
 export const signedPctPt = (p: Amount, digits = 1, empty = "–"): string => {
   if (!ok(p)) return empty;

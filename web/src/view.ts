@@ -2,7 +2,6 @@
 // 정합성 점검(renderIntegrity)만 어긋난 계정의 금액을 펼쳐 볼 때 보인다.
 import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
-import { share } from "./calc/keys";
 import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
 import { seoulWhen, toIso } from "./calc/util";
 import { amt, cnt, pctT } from "./calc/money";
@@ -171,7 +170,7 @@ export function renderIntegrity(r: IntegrityReport): string {
   // 잇는 키 점검: 자료끼리 코드·번호로 이어지는 비율. 모두 이어지면 통과, 자료가 없으면 확인 못 함, 아니면 못 이은 것 목록.
   for (const l of r.links ?? []) {
     const state = !l.of ? "unknown" : l.ok === l.of ? "ok" : "fail";
-    const note = l.of ? `${cnt(l.ok)} / ${cnt(l.of)} (${share(l)}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
+    const note = l.of ? `${cnt(l.ok)} / ${cnt(l.of)} (${pctT(l.of ? l.ok / l.of : null, 1, "—")}) · 키: ${l.key}${l.note ? ` · ${l.note}` : ""}` : `자료 없음${l.note ? ` · ${l.note}` : ""}`;
     const more = l.misses.length
       ? `<details class="check-more"><summary>미연결 보기</summary><ul class="check-reasons">${l.misses.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></details>` : "";
     items.push(checkLine(state === "fail" ? "fail" : state, state === "fail" ? "못 이음 있음" : STATE[state], l.title, note, more));

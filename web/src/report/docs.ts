@@ -11,7 +11,7 @@ import { bulletChart, columnsChart, lineChart, stackBar } from "./charts";
 import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
-import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctT, signedEok, signedPctPt, wonT } from "../calc/money";
+import { pct, amt, cnt, eok, eokAxis, eokT, pctPt, pctPtT, pctT, signedEok, signedPctPt, wonT } from "../calc/money";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -443,7 +443,7 @@ function teamGpTable(m: ReportModel, withMonth: boolean) {
   const rows = ts.flatMap(({ t, d }) => {
     const mo = per(d.month), yt = per(d.ytd), r = rateOf(yt);
     const extra = [
-      ...(hasRate ? [line("목표 수익률", "–", t.targetRate == null ? "–" : `${pctT(t.targetRate / 100, 4)} · ${r == null ? "–" : r >= t.targetRate ? "달성" : `<b>미달</b>(${signedPctPt(r - t.targetRate)})`}`)] : []),
+      ...(hasRate ? [line("목표 수익률", "–", t.targetRate == null ? "–" : `${pctPtT(t.targetRate, 4)} · ${r == null ? "–" : r >= t.targetRate ? "달성" : `<b>미달</b>(${signedPctPt(r - t.targetRate)})`}`)] : []),
       ...(hasGoal ? [line("매출 연 목표", "–", t.targetYear ? `${eok(t.targetYear)} · 올해 누계 ${pct(t.actualYtd / t.targetYear, 0)}` : "–")] : []),
     ];
     return blockOf(ref(`team-${t.id}`, esc(t.name)), mo, yt, (record("o-dept-gp", yt.gp), ref("o-dept", eok(yt.gp))), extra);
@@ -473,7 +473,7 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
   const per = (x: V) => (x.heads ? eok(Math.round(x.op / x.heads)) : "–");
   const times = (x: V) => (x.salary ? `${(x.op / x.salary).toFixed(1).replace("-", "−")}배` : "–");
   const row = (label: string, x: V, cls = "", full = true) => `<tr${cls ? ` class="${cls}"` : ""}><td>${label}</td>` +
-    (full ? n(eok(x.rev)) + n(eok(x.gp)) + n(pctPt(x.rev ? (x.gp / x.rev) * 100 : null)) : n("") + n("") + n("")) +
+    (full ? n(eok(x.rev)) + n(eok(x.gp)) + n(pct(x.rev ? x.gp / x.rev : null)) : n("") + n("") + n("")) +
     n(eok(x.salary)) + n(eok(x.sga)) + n(`<b>${eok(x.op)}</b>`) + n(hd(x.heads)) + (full ? n(x.heads ? `<b>${per(x)}</b>` : per(x)) + n(times(x)) : n("") + n("")) + "</tr>";
   // 본부와 그 팀(이름 규칙, 장부에 부서의 윗부서 코드가 없음). 팀이 없는 본부는 본부로 보지 않는다.
   // 본부 이름이 겹치면(A본부·AB본부) 팀은 가장 길게 맞는 본부 하나에만 넣는다(인원·이익이 두 번 세지지 않게, 코덱스 검토 보고 M08).
@@ -569,7 +569,7 @@ function profitGrid(m: ReportModel, prev?: number | null) {
     line("매출", (x) => eok(x.revenue)),
     line("비용(원가 + 판관비)", (x) => eok(x.cost + x.depreciation)),
     `<tr class="strong"><td>영업이익</td>${cols.map((x, i) => n(figE(keys[i], profitOf(x)))).join("")}</tr>`,
-    line("영업이익률", (x) => pctPt(x.revenue ? (profitOf(x) / x.revenue) * 100 : null)),
+    line("영업이익률", (x) => pct(x.revenue ? profitOf(x) / x.revenue : null)),
     ...(hasNonOp ? [line("영업외수익", (x) => eok(x.nonOpIncome ?? 0)), line("영업외비용", (x) => eok(x.nonOpExpense ?? 0)), line("세전 이익", (x) => eok(preTaxOf(x)))] : []),
   ]) + profitRemark(m);
 }
@@ -692,7 +692,6 @@ export function unlinkOtherMonth(html: string, mm: ReportModel, own: ReportModel
 // ───────── 올해 전망(제안서 2차 3장, 사용자 카드 2026-12-11 「B 맨 앞 그림」): 월간·연간 본문 1번 ─────────
 type Outlook = NonNullable<ReportModel["outlook"]>;
 const ym = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}`;
-const opRate = (c: { revenue: number; operating: number }) => pctPt(c.revenue ? (c.operating / c.revenue) * 100 : null);
 /** 요약 첫 줄. */
 function outlookGist(o: Outlook): QRow {
   const goal = o.target ? (o.toTarget ? ` 목표까지 ${eok(o.toTarget)}.` : " 목표 넘음.") : "";
@@ -708,7 +707,7 @@ function outlookBody(m: ReportModel, o: Outlook, withMonth: boolean): string {
     target: o.target ? { label: "목표", value: o.target } : null });
   const row = (label: string, f: (c: Outlook["end"]) => string, strong = false) =>
     `<tr><td>${label}</td>${n(f(o.ytd))}${n(strong ? `<b>${f(o.end)}</b>` : f(o.end))}</tr>`;
-  const cases = grid(["구분", "확정|n", "연말 전망|n"], [row("매출", (c) => eok(c.revenue)), row("영업이익", (c) => eok(c.operating), true), row("영업이익률", opRate)]);
+  const cases = grid(["구분", "확정|n", "연말 전망|n"], [row("매출", (c) => eok(c.revenue)), row("영업이익", (c) => eok(c.operating), true), row("영업이익률", (c) => pct(c.revenue ? c.operating / c.revenue : null))]);
   const be = m.breakeven;
   const extras = [
     ...(o.target && o.toTarget ? [`<tr><td>목표까지 더 따야 할 매출</td>${n(`<b>${eok(o.toTarget)}</b>`)}<td>목표 ${eok(o.target)} − (확정 + 확보) ${eok(o.end.revenue)}</td></tr>`] : []),
@@ -861,7 +860,7 @@ function teamPL(m: ReportModel, t: ReportModel["teams"][number], mo: string) {
   return grid(["구분", `${mo}|n`, `올해 누계${provMark(m.profit.ytd)}|n`], [
     line("매출", (x) => x.revenue), line("비용(원가 + 판관비)", (x) => x.cost + x.sga), line("이익", (x) => x.revenue - x.cost - x.sga, true),
     // 비용이 아직 0원(전표가 안 들어온 달)이면 100%로 잘 된 것처럼 읽히므로 「–」(2026-12-04 제안서 16번)
-    `<tr><td>영업이익률</td>${cols.map((x) => n(pctPt(x.revenue && x.cost + x.sga ? ((x.revenue - x.cost - x.sga) / x.revenue) * 100 : null))).join("")}</tr>`,
+    `<tr><td>영업이익률</td>${cols.map((x) => n(pct(x.revenue && x.cost + x.sga ? (x.revenue - x.cost - x.sga) / x.revenue : null))).join("")}</tr>`,
   ]);
 }
 

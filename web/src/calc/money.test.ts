@@ -136,8 +136,19 @@ describe("금액 꼴", () => {
   });
 });
 
-import { pct, pctPt, pctT, signedPct, signedPctPt } from "./money";
+import { pct, pctPt, pctPtT, pctT, signedPct, signedPctPt } from "./money";
 describe("비율 꼴", () => {
+  it("pctPtT: 이미 % 단위인 값(목표·지분) → 끝 0 없이, ÷100 되돌리기 없음", () => {
+    expect(pctPtT(12, 4)).toBe("12%");
+    expect(pctPtT(12.5, 2)).toBe("12.5%");
+    expect(pctPtT(7, 4)).toBe("7%");
+    expect(pctPtT(null)).toBe("–");
+  });
+  it("이익 ÷ 매출은 pct(이익/매출) 하나로(예전 gapRate), 기준 0 이면 –", () => {
+    expect(pct(40_171_431 / 239_000_000)).toBe("16.8%");
+    expect(pct(-50 / 100)).toBe("−50.0%");
+    expect(pct(null)).toBe("–");
+  });
   it("pct: 비율(0.123) → 표·글 「12.3%」, 자릿수 고정, 음수 「−」, 빈 값", () => {
     expect(pct(0.123)).toBe("12.3%");
     expect(pct(0.5)).toBe("50.0%");

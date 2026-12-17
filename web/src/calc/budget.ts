@@ -33,7 +33,7 @@ import { addDays, addMonths, endOfMonth, monthOf, weekdayOf } from "./util";
 import type { CostPayLag, PayTiming } from "./paytiming";
 import { payFriday } from "./bizday";
 import { thisWeekFriday } from "./inflow";
-import { cnt, pct, pctT, wonT } from "./money";
+import { cnt, pct, pctPtT, pctT, wonT } from "./money";
 
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 
@@ -105,7 +105,7 @@ export function costRates(res: ProjectResults, projects: Project[], goalRate?: (
   return (r) => {
     const g = r.teamCode ? goalRate?.(r.teamCode) ?? null : null;
     if (g !== null) {   // goalRate 는 calc/targets.ts goalRateOf(쓸 수 있는 값만)
-      const rate = clamp(1 - g / 100); return { rate, from: "팀 목표", basis: `원가율 ${pctT(rate)} = 1 − 이 팀 목표 수익률 ${pctT(g / 100, 2)}` }; }
+      const rate = clamp(1 - g / 100); return { rate, from: "팀 목표", basis: `원가율 ${pctT(rate)} = 1 − 이 팀 목표 수익률 ${pctPtT(g, 2)}` }; }
     const t = r.teamCode ? team.get(r.teamCode) : undefined;
     if (t && t.n >= MIN_TEAM_DONE) { const rate = clamp(t.cost / t.rev); return { rate, from: "팀 실제", basis: `원가율 ${pctT(rate)} = 이 팀 완료된 프로젝트 ${cnt(t.n)}개의 장부 원가 ÷ 장부 매출` }; }
     if (n > 0) { const rate = clamp(cost / rev); return { rate, from: "회사 실제", basis: `원가율 ${pctT(rate)} = 회사 전체 완료된 프로젝트 ${cnt(n)}개의 장부 원가 ÷ 장부 매출${r.teamCode ? `(이 팀은 완료된 프로젝트가 ${cnt(t?.n ?? 0)}개라 회사 전체)` : "(장부에 팀이 아직 없어 회사 전체)"}` }; }
