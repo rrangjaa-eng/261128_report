@@ -508,7 +508,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     : null;
 
   // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00): 비용표 한 곳(costs/table.ts)에서 이익 표 비용(원가·판관비)만.
-  const costAccounts = accountList(buildCostTable(lines, { year, from: 1, to: Number(ytdEnd.slice(4, 6)), secs: ["원가", "판관비"], until: ytdEnd }), thisMonth);
+  // 1월~ytdEnd 달. lines 는 plEnd(=ytdEnd 이상) 뒤 전표가 없어 달로만 끊어도 이익 표와 같은 기간(fromCalc.test 「비용 계정별은 이익 표 비용과」).
+  const costAccounts = accountList(buildCostTable(lines, { year, from: 1, to: Number(ytdEnd.slice(4, 6)), secs: ["원가", "판관비"] }), thisMonth);
 
   // ── 팀 ──
   // 팀 = 분개장 부서 코드(이름으로 잇지 않음). id 는 코드에서.
