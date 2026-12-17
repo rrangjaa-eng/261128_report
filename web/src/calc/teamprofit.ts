@@ -7,6 +7,7 @@ import { plRows } from "./profit";
 import type { JournalLine } from "./journal";
 import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
+import { staffPayOf } from "../closing/headcount";
 
 const EPS = 1e-6;
 /** from~to(YYYYMMDD) 사이의 달 YYYYMM 목록. */
@@ -39,8 +40,6 @@ export interface TeamProfit { depts: DeptProfit[]; total: { revenue: number; cos
 export function teamProfit(lines: JournalLine[], from: string, to: string): TeamProfit {
   const by = new Map<string, DeptProfit>();
   const tot = { revenue: 0, cost: 0, sga: 0, profit: 0 };
-  // 인원: 부서 → 달 → 사원 코드 → 그 달 급여 합. 사원 코드 없는 급여 줄이 있는 부서·달은 nameless.
-  const pay = new Map<string, Map<string, Map<string, number>>>(), nameless = new Set<string>();
   for (const x of plRows(lines)) {
     if (x.date < from || x.date > to) continue;
     const sec = x.sec, l = x.line, v = x.v;
@@ -54,19 +53,14 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     else if (sec === "원가") { d.cost += v; tot.cost += v; }
     else {
       d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v;
-      if (isCode(l.account, "staffPay")) { // 급여: 직원급여(802). 예전 프로그램 salary_codes 80200.
-        d.salary += v;
-        const ym = x.ym;
-        if (!l.empCode) nameless.add(`${code}|${ym}`);
-        else { const byM = pay.get(code) ?? pay.set(code, new Map()).get(code)!; const e = byM.get(ym) ?? byM.set(ym, new Map()).get(ym)!; const k = l.empCode.replace(/^0+/, ""); e.set(k, (e.get(k) ?? 0) + v); }
-      }
+      if (isCode(l.account, "staffPay")) d.salary += v; // 급여: 직원급여(802). 예전 프로그램 salary_codes 80200.
     }
   }
-  const months = monthsBetween(from, to);
+  // 인원: 직원 수 세기 한 곳(closing/headcount.ts) — 부서마다 달마다 직원급여(802) 받은 사원 수의 평균.
+  const months = monthsBetween(from, to), sp = staffPayOf(lines, ["staffPay"], from, to);
   const headsOf = (code: string): number | null => {
-    if (!months.length || months.some((ym) => nameless.has(`${code}|${ym}`))) return null;
-    const byM = pay.get(code);
-    return months.reduce((n, ym) => n + [...(byM?.get(ym)?.values() ?? [])].filter((v) => v > EPS).length, 0) / months.length;
+    if (!months.length || months.some((ym) => sp.nameless(ym, code))) return null;
+    return months.reduce((n, ym) => n + sp.count(ym, { dept: code }), 0) / months.length;
   };
   const depts = [...by.values()].map((d) => ({ ...d, heads: headsOf(d.code), profit: d.revenue - d.cost - d.sga + 0 }))
     // 매출 있는 팀 먼저(매출 큰 순), 그다음 비용만 있는 부서, 부서 없음은 맨 끝
