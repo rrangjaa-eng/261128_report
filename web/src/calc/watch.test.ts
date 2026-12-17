@@ -74,6 +74,8 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(readWatchNotes({ subsidy: [{ name: "고용지원", start: "202603", until: "20270228", terms: "1년 고용 유지" }, { name: 3 }, "x"] }))
       .toEqual({ subsidy: [{ name: "고용지원", start: "202603", until: "20270228", terms: "1년 고용 유지" }] });
     expect(readWatchNotes({ subsidy: [{ name: "가", start: "2026-3", until: "", terms: "" }] })).toEqual({ subsidy: [{ name: "가", start: "", until: "", terms: "" }] });
+    expect(readWatchNotes({ subsidy: [{ name: "가", start: "202613", until: "20261399", terms: "" }, { name: "  ", start: "", until: "", terms: "" }] }))
+      .toEqual({ subsidy: [{ name: "가", start: "", until: "", terms: "" }] });
   });
   it("정부지원금: 장부 정부지원금수익(922) 달별·작년 같은 달, 직접 넣은 조건 표(남은 날·시작 달과 지금 직원 수, 기한 안에 직원이 줄면 주의)", () => {
     const e = (date: string, code: string, name: string, debit: number, credit = 0, emp = ""): RawRow => ({ ...r(date, code, name, debit, credit, "7"), nm_emp: emp });
@@ -95,6 +97,15 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       [["고용지원", "2026-01", "2026-12-31", 305, "1년 고용 유지", 2, 1], "주의"],
       [["끝난 것", "2026-01", "2026-01-31", -29, "", 2, 1], null],
     ]);
+    // 받기 시작한 달이 장부가 덮지 않는 달이면 시작 달 직원 수는 모름(0명이 아님)·주의 없음
+    const y = buildWatch({ lines: a, prevLines: null, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301",
+      notes: readWatchNotes({ subsidy: [{ name: "옛것", start: "202406", until: "20261231", terms: "" }] }) });
+    expect(y.detail("subsidy")!.extra![0]!.rows.map((q) => [q.cells[5], q.cells[6], q.flag])).toEqual([[null, 1, null]]);
+    // 작년 장부가 그 달들을 덮으면 작년 같은 달 받은 금액
+    const b = normalizeJournal([e("20250130", "92200", "정부지원금수익", 0, 100), e("20250228", "10300", "보통예금", 1)]).lines;
+    const z = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301", notes: readWatchNotes(null) });
+    expect(z.rows.find((q) => q.key === "subsidy")).toMatchObject({ now: 500, prev: 100 });
+    expect(z.detail("subsidy")!.rows.map((q) => q.cells[2])).toEqual([100, 0]);
   });
   it("입금까지 걸린 날: 회수 성적표(scorecard) 값을 그대로, 최근 느려진 거래처는 주의", () => {
     const sc = { rows: [

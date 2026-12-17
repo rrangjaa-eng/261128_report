@@ -3,11 +3,11 @@
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import type { JournalLine } from "./journal";
-import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, monthSales, type Period, type WhyBy } from "../costs/table";
+import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, monthSales, share, type Period, type WhyBy } from "../costs/table";
 import { staffPayOf } from "../closing/headcount";
 import { isCode, STAFF_WAGE } from "./accounts";
 import { plSum } from "./profit";
-import { daysBetween, toIso } from "./util";
+import { addDays, daysBetween, toIso } from "./util";
 import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
 import { teamCosts, teamProfit } from "./teamprofit";
@@ -35,12 +35,15 @@ export const WATCH_NOTES = "watchNotes";
 /** 정부지원금 조건 한 건: 이름·받기 시작한 달(YYYYMM)·고용 유지 기한(YYYYMMDD)·조건 글. 모르면 "". */
 export interface SubsidyNote { name: string; start: string; until: string; terms: string }
 export interface WatchNotes { subsidy: SubsidyNote[] }
+const realYmd = (d: string) => /^\d{8}$/.test(d) && addDays(d, 0) === d;   // 달력에 있는 날(20261399 같은 것은 버림)
+const realYm = (m: string) => /^\d{6}$/.test(m) && realYmd(`${m}01`);
 /** 저장된 값 읽기: 꼴이 틀린 줄은 버리고, 날짜 꼴이 틀린 칸은 "". */
 export function readWatchNotes(v: unknown): WatchNotes {
   const list = v && typeof v === "object" && Array.isArray((v as { subsidy?: unknown }).subsidy) ? (v as { subsidy: unknown[] }).subsidy : [];
   const str = (x: unknown) => (typeof x === "string" ? x : "");
   const subsidy = list.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && typeof (x as { name?: unknown }).name === "string")
-    .map((x) => ({ name: x.name as string, start: /^\d{6}$/.test(str(x.start)) ? str(x.start) : "", until: /^\d{8}$/.test(str(x.until)) ? str(x.until) : "", terms: str(x.terms) }));
+    .filter((x) => (x.name as string).trim() !== "")
+    .map((x) => ({ name: (x.name as string).trim(), start: realYm(str(x.start)) ? str(x.start) : "", until: realYmd(str(x.until)) ? str(x.until) : "", terms: str(x.terms) }));
   return { subsidy };
 }
 
@@ -103,20 +106,17 @@ export function buildWatch(i: WatchInput): Watch {
   const gapMonths = cashM.filter((m) => -m.cash["업체"] > m.cash["고객"]);
   // 인건비 추세: 비용표 급여 계정(801~806) 달별(costLabor) + 직원 수(직원 수 세기 한 곳 StaffPay, 직원 인건비 802~805 — 상시근로자·팀 예산과 같은 묶음).
   const labor = costLabor(pair, save), sales = monthSales(i.lines, labor.months);
-  const staff = (lines: JournalLine[], y: string) => {
-    const sp = staffPayOf(lines, STAFF_WAGE, ymd(y, i.from, "01"), ymd(y, i.to, "31"));
-    return (ym: string) => (sp.nameless(ym) ? null : { n: sp.count(ym), wage: sp.wage(ym) });
-  };
-  const staffNow = staff(i.lines, i.year), staffPrev = labor.prevLabor && i.prevLines ? staff(i.prevLines, py) : null;
+  // 직원 수는 작년+올해 장부를 한 번 묶은 StaffPay 하나로(달마다 heads·perHead, 모르는 달은 null). 작년 칸은 비용표가 작년 장부로 그 달들을 덮을 때만.
+  const sp = staffPayOf([...(i.prevLines ?? []), ...i.lines], STAFF_WAGE);
+  const prevYm = (ym: string) => `${py}${ym.slice(4)}`;
   // 정부지원금: 장부 정부지원금수익(922)을 손익 합 한 곳(plSum)으로 달별. 조건(유지 기한)은 직접 넣은 칸, 직원 수는 StaffPay(작년 장부까지 이어서).
   const subsidyBy = (lines: JournalLine[], y: string) => plSum(lines, { from: ymd(y, i.from, "01"), to: ymd(y, i.to, "31"), secs: ["영업외수익"], key: (r) => (isCode(r.line.account, "subsidy") ? r.ym.slice(4) : null) });
   const subNow = subsidyBy(i.lines, i.year), subPrev = pair.prev && i.prevLines ? subsidyBy(i.prevLines, py) : null;
   const subSum = (m: Map<string, number> | null) => (m ? [...m.values()].reduce((a, b) => a + b, 0) : null);
-  const spAll = staffPayOf([...(i.prevLines ?? []), ...i.lines], STAFF_WAGE), lastYm = spAll.lastMonth();
-  const headAt = (ym: string | undefined) => (ym && !spAll.nameless(ym) ? spAll.count(ym) : null);
-  const subNotes = i.notes.subsidy.map((n) => {
-    const left = n.until ? daysBetween(i.today, n.until) : null, a = headAt(n.start || undefined), b = headAt(lastYm);
-    return { key: n.name, cells: [n.name, n.start ? `${n.start.slice(0, 4)}-${n.start.slice(4)}` : null, n.until ? toIso(n.until) : null, left, n.terms, a, b],
+  const endYm = ymd(i.year, i.to, "").slice(0, 6);   // 「지금 직원 수」 = 고른 기간 끝 달
+  const subNotes = i.notes.subsidy.map((n, k) => {
+    const left = n.until ? daysBetween(i.today, n.until) : null, a = n.start ? sp.heads(n.start) : null, b = sp.heads(endYm);
+    return { key: String(k), cells: [n.name, n.start ? `${n.start.slice(0, 4)}-${n.start.slice(4)}` : null, n.until ? toIso(n.until) : null, left, n.terms, a, b],
       flag: left !== null && left >= 0 && a !== null && b !== null && b < a ? "주의" as const : null };
   });
   const rows: WatchRow[] = [
@@ -165,20 +165,20 @@ export function buildWatch(i: WatchInput): Watch {
     labor: () => ({
       cols: [col("달", null), col("인건비", "원"), col("작년 같은 달", "원"), col("직원 수", "명"), col("작년 직원 수", "명"), col("직원 1인당 급여", "원"), col("매출", "원"), col("매출 대비", "%")],
       rows: labor.months.map((ym, k) => {
-        const s = staffNow(ym), sp = staffPrev?.(`${py}${ym.slice(4)}`), v = labor.labor[k]!, m = sales[k]!;
-        return { key: ym, cells: [`${+ym.slice(4)}월`, v, labor.prevLabor?.[k] ?? null, s?.n ?? null, sp ? sp.n : null,
-          s && s.n > 0 ? Math.round(s.wage / s.n) : null, m, m > 0 ? v / m : null], flag: null };
+        const v = labor.labor[k]!, m = sales[k]!, pp = sp.perHead(ym);
+        return { key: ym, cells: [`${+ym.slice(4)}월`, v, labor.prevLabor?.[k] ?? null, sp.heads(ym), labor.prevLabor ? sp.heads(prevYm(ym)) : null,
+          pp === null ? null : Math.round(pp), m, share(v, m)], flag: null };
       }),
       how: `${i.year}년 ${span} 달별. 인건비 = 급여·상여·퇴직급여(계정 801~806, 팀별 비용의 인건비와 같은 묶음, 퇴직연금 DC 부담금은 퇴직급여에 들어감) — 4대보험 회사 부담(세금과공과·보험료·복리후생비 계정)은 넣지 않음(계정별 추이에서 봄). `
-        + `직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(임원 뺌, 상시근로자 수와 같은 셈) — 사원 코드 없는 급여가 있는 달은 모름. 직원 1인당 급여 = 그 사람들 급여 합 ÷ 직원 수. 매출 대비 = 인건비 ÷ 그 달 장부 매출. `
+        + `직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(임원급여 801 뺌; 상시근로자 수와 달리 주주 사원은 빼지 않음) — 급여 줄이 없거나 사원 코드 없는 급여가 있는 달은 모름. 직원 1인당 급여 = 그 사람들 급여 합 ÷ 직원 수. 매출 대비 = 인건비 ÷ 그 달 장부 매출. `
         + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 오름(아낄 곳과 같은 규칙). ` + (labor.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
     subsidy: () => ({
       cols: [col("달", null), col("받은 금액", "원"), col("작년 같은 달", "원"), col("직원 수", "명")],
-      rows: labor.months.map((ym) => ({ key: ym, cells: [`${+ym.slice(4)}월`, subNow.get(ym.slice(4)) ?? 0, subPrev ? subPrev.get(ym.slice(4)) ?? 0 : null, staffNow(ym)?.n ?? null], flag: null })),
+      rows: labor.months.map((ym) => ({ key: ym, cells: [`${+ym.slice(4)}월`, subNow.get(ym.slice(4)) ?? 0, subPrev ? subPrev.get(ym.slice(4)) ?? 0 : null, sp.heads(ym)], flag: null })),
       extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes }],
       how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(인건비 추세와 같음). `
-        + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 급여 받은 사람이 있는 마지막 달. `
+        + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 고른 기간 끝 달(모르면 비움). 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
         + (subPrev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),

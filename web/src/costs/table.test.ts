@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "../calc/journal";
 import type { Captures } from "../localstore";
-import { accountList, buildCostTable, costLabor, costLines, costPair, costSavings, costTrend, costWhy, monthSales, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
+import { accountList, buildCostTable, costLabor, costLines, costPair, costSavings, costTrend, costWhy, monthSales, outpaces, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
 import { costSheet } from "./xlsx";
 import { defaultPeriod } from "./ui";
 import { remainingForecast } from "../closing/remaining";
@@ -278,5 +278,16 @@ describe("경영 살핌 인건비 추세: 급여·상여·퇴직급여(801~806)�
   });
   it("달별 장부 매출 monthSales: 달마다 salesTotal", () => {
     expect(monthSales(now, ["202601", "202602"])).toEqual([4000, 6000]);
+  });
+});
+
+describe("outpaces: 늘었고 매출 대비도 올랐나(아낄 곳 주의 한 곳)", () => {
+  it("작년 모름·매출 0 이하·줄어듦·같은 비율은 아님", () => {
+    expect(outpaces(200, 100, 1000, 1000)).toBe(true);
+    expect(outpaces(200, null, 1000, 1000)).toBe(false);
+    expect(outpaces(200, 100, 0, 1000)).toBe(false);
+    expect(outpaces(100, 200, 1000, 1000)).toBe(false);
+    expect(outpaces(200, 100, 2000, 1000)).toBe(false);
+    expect(outpaces(200, 0, 1000, 1000)).toBe(true);
   });
 });

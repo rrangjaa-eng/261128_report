@@ -150,7 +150,7 @@ const prevOf = (prevLines: JournalLine[] | null, py: string, o: Period) => (cove
 /** 그 기간 장부 매출(calc/sales.ts salesTotal 한 곳). */
 const salesOf = (lines: JournalLine[], year: string, o: Period) => Math.round(salesTotal(lines, ymd(year, o.from, "01"), ymd(year, o.to, "31")).amount);
 /** 매출 대비. 매출이 0 이하(반품이 더 많은 기간)면 비율이 뜻이 없어 null. */
-const share = (v: number | null, sales: number | null) => (v === null || sales === null || sales <= 0 ? null : v / sales);
+export const share = (v: number | null, sales: number | null) => (v === null || sales === null || sales <= 0 ? null : v / sales);
 
 /** 아낄 곳 「주의」 규칙 한 곳: 작년보다 늘었고 매출 대비 비율도 올랐나(매출이 는 만큼 는 것은 아님). 계정마다(costSavings)·인건비 합(costLabor)이 함께 쓴다. */
 export function outpaces(now: number, prev: number | null, salesNow: number | null, salesPrev: number | null): boolean {

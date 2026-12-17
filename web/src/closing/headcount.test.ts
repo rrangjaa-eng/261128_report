@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { headcountOf, hireCredit, perHead } from "./headcount";
+import { headcountOf, hireCredit, perHead, staffPayOf } from "./headcount";
 import type { JournalLine } from "../calc/journal";
 
 // 손자료: 실제 회사·사원 아님
@@ -42,5 +42,15 @@ describe("통합고용 세액공제 금액", () => {
     expect(c.amount).toBe(52_500_000);
     expect(hireCredit({ year: 2026, zone: "수도권", now: 4, prev: 5, prevPrev: 0 })).toMatchObject({ amount: 0, kept: false });
     expect(hireCredit({ year: 2026, zone: "수도권", now: 6, prev: 5, prevPrev: null }).amount).toBe(4_000_000);
+  });
+});
+
+describe("StaffPay 달 직원 수·1인당(모름은 null)", () => {
+  const sp = staffPayOf([w("20260125", "0001"), w("20260125", "0002"), w("20260225", "0001"), w("20260225", undefined)], ["staffPay"]);
+  it("heads: 급여 줄이 없는 달·사원 코드 없는 급여가 있는 달은 모름(null), 아니면 직원 수", () => {
+    expect([sp.heads("202601"), sp.heads("202602"), sp.heads("202603")]).toEqual([2, null, null]);
+  });
+  it("perHead: 직원 급여 합 ÷ 직원 수, 모르는 달은 null", () => {
+    expect([sp.perHead("202601"), sp.perHead("202602"), sp.perHead("202603")]).toEqual([3_000_000, null, null]);
   });
 });
