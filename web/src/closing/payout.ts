@@ -47,7 +47,6 @@ export interface PayoutCompare {
 }
 
 const STEP = 1_000_000;
-const won = (n: number | null | undefined) => wonT(n);
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */
@@ -97,7 +96,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   const notes: string[] = [];
   if (!(amount > 0)) {
     amount = Math.floor(Math.min(input.distributable, 10 * STEP) / STEP) * STEP;
-    if (amount > 0) notes.push(`권장 배당이 0원이라 ${won(amount)}을 준다고 보고 비교했습니다. 「실제로 할 현금배당」을 반영하면 그 금액으로 비교합니다.`);
+    if (amount > 0) notes.push(`권장 배당이 0원이라 ${wonT(amount)}을 준다고 보고 비교했습니다. 「실제로 할 현금배당」을 반영하면 그 금액으로 비교합니다.`);
   }
   if (!(amount > 0)) return none("보류: 배당 가능 금액이 없어 비교하지 않았습니다.", ["배당 가능 한도(추정)가 1,000,000원보다 작습니다."]);
 
@@ -139,10 +138,10 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   if (blank.length) notes.push(`${blank.join(", ")}: 다른 금융소득·기타 소득을 알 수 없어 0으로 보고 계산했습니다. 반영하면 결과가 바뀔 수 있습니다.`);
   const assumptions = [
     ...notes,
-    `견준 회사 지출액 ${won(B)} = 배당 ${won(amount)} + 그 이익에 붙는 법인세·지방소득세 ${won(B - amount)}(과세표준 연말 추정 ${won(base)}의 맨 위 구간).`,
+    `견준 회사 지출액 ${wonT(B)} = 배당 ${wonT(amount)} + 그 이익에 붙는 법인세·지방소득세 ${wonT(B - amount)}(과세표준 연말 추정 ${wonT(base)}의 맨 위 구간).`,
     "급여(상여)는 회사 급여를 받는 주주에게만 그 사람들 지분 비율대로 준다고 보았습니다. 배당은 모든 주주에게 지분율대로 갑니다.",
     `건강보험료는 ${pct(health)}(장기요양 포함, 회사·본인 반씩)로 셌고, 국민연금·고용보험은 반영하지 않았습니다(국민연금은 상한이 있고 나중에 연금으로 돌려받음).`,
-    `소득세는 본인 기본공제 ${won(law.personal)}과 근로소득공제·근로소득세액공제만 반영한 간이 계산입니다. 부양가족·카드·보험 같은 다른 공제는 반영하지 않았습니다.`,
+    `소득세는 본인 기본공제 ${wonT(law.personal)}과 근로소득공제·근로소득세액공제만 반영한 간이 계산입니다. 부양가족·카드·보험 같은 다른 공제는 반영하지 않았습니다.`,
     "법인세는 감면·공제와 최저한세를 반영하지 않고 세율 구간만으로 셌습니다.",
     "회사 급여를 받지 않는 주주의 건강보험료(지역가입자·피부양자 자격)는 반영하지 않았습니다.",
   ];
@@ -157,7 +156,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
 
   if (!earners.length) {
     return { verdict: "배당", headline: `권장: 배당. 회사 급여를 받는 주주가 없어 급여(상여)로는 줄 수 없습니다.`,
-      why: [`배당 ${won(amount)}을 주면 세금을 다 내고 주주 손에 ${won(div.net)}이 남습니다(회사 법인세 ${won(div.corpTax)}, 주주 소득세 ${won(div.personTax)}).`],
+      why: [`배당 ${wonT(amount)}을 주면 세금을 다 내고 주주 손에 ${wonT(div.net)}이 남습니다(회사 법인세 ${wonT(div.corpTax)}, 주주 소득세 ${wonT(div.personTax)}).`],
       budget: B, scenarios: [div], best: "div", hold, todo: ["배당은 정기 주주총회에서 정합니다. 금액은 위 「실제로 할 현금배당」에 입력해 두세요."], assumptions };
   }
   const wage = at(1, "wage", "모두 급여(상여)");
@@ -173,14 +172,14 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   const verdict: PayoutVerdict = best.key === "div" ? "배당" : best.key === "wage" ? "급여(상여)" : "나눠서";
   const gap = best.net - (best === mix ? pure.net : other.net);
   const name = (s: PayoutScenario) => (s.key === "div" ? "배당" : s.key === "wage" ? "급여(상여)" : s.label);
-  const headline = `권장: ${best.key === "mix" ? `나눠서 주기(${best.label})` : name(best)}. 같은 회사 지출액 ${won(B)}을 줄 때 주주 손에 ${won(best.net)}이 남아 ${best === mix ? name(pure) : name(other)}보다 ${won(gap)} 더 남습니다.`;
-  const line = (s: PayoutScenario) => `${s.label}: 회사 법인세 ${won(s.corpTax)} + 주주 소득세 ${won(s.personTax)} + 건강보험료 ${won(s.companyIns + s.personIns)} = 세금·보험료 ${won(s.cost)}(${pct(s.cost / B)}), 주주 손에 ${won(s.net)}.`;
+  const headline = `권장: ${best.key === "mix" ? `나눠서 주기(${best.label})` : name(best)}. 같은 회사 지출액 ${wonT(B)}을 줄 때 주주 손에 ${wonT(best.net)}이 남아 ${best === mix ? name(pure) : name(other)}보다 ${wonT(gap)} 더 남습니다.`;
+  const line = (s: PayoutScenario) => `${s.label}: 회사 법인세 ${wonT(s.corpTax)} + 주주 소득세 ${wonT(s.personTax)} + 건강보험료 ${wonT(s.companyIns + s.personIns)} = 세금·보험료 ${wonT(s.cost)}(${pct(s.cost / B)}), 주주 손에 ${wonT(s.net)}.`;
   const why = [line(div), line(wage), ...(best === mix ? [line(mix!)] : [])];
   if (best.key !== "wage") why.push("배당은 회사가 법인세를 먼저 내지만 주주가 내는 세금이 낮고, 급여는 법인세가 없는 대신 이미 받는 급여 위에 얹혀 높은 세율이 붙습니다.");
   else why.push("급여는 회사 비용이 되어 법인세가 줄고, 주주의 소득세율이 아직 낮아 배당보다 세금이 적습니다.");
-  if (mix && best !== mix && mixGain > 0) why.push(`${mix.label}로 나누면 ${won(mixGain)} 더 남지만, 차이가 회사 지출액의 1%보다 작아 단순한 쪽을 권했습니다.`);
+  if (mix && best !== mix && mixGain > 0) why.push(`${mix.label}로 나누면 ${wonT(mixGain)} 더 남지만, 차이가 회사 지출액의 1%보다 작아 단순한 쪽을 권했습니다.`);
   if (people.length > earners.length && best.key !== "div") why.push(`급여는 회사 급여를 받는 주주(${earners.map((p) => p.s.name).join(", ")})에게만 갑니다. 다른 주주는 수령액이 줄어드니 주주끼리 먼저 정해야 합니다.`);
-  why.push(`회사에 그대로 남기면 법인세 ${won(hold.corpTax)}만 내고 ${won(hold.kept)}이 회사에 쌓입니다. 지금 세금은 가장 적지만 주주 수령액은 없고, 나중에 꺼낼 때 다시 세금이 붙습니다.`);
+  why.push(`회사에 그대로 남기면 법인세 ${wonT(hold.corpTax)}만 내고 ${wonT(hold.kept)}이 회사에 쌓입니다. 지금 세금은 가장 적지만 주주 수령액은 없고, 나중에 꺼낼 때 다시 세금이 붙습니다.`);
   const todo = best.key === "div"
     ? ["배당은 정기 주주총회에서 정합니다. 금액은 「실제로 할 현금배당」에 입력해 두세요."]
     : [askFirst, ...(best.key === "mix" ? ["배당 몫은 정기 주주총회에서 정합니다."] : []), "급여(상여)는 결산일(12월 31일) 전에 주거나 줄 것이 정해져 장부에 들어가야 올해 비용이 됩니다."];

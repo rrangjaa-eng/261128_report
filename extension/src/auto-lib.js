@@ -1,3 +1,4 @@
+import { cnt } from "../../web/src/calc/money.ts";
 // 「지금 모으기」에 쓰는 순수 함수(시험 가능).
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -304,14 +305,14 @@ export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { �
 const badCardShape = (rows) => {
   if (!rows.length) return "카드 목록이 비었습니다";
   const bad = rows.filter((r) => !/^[1-6]$/.test(String(r.ty_jungstat ?? "")) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
-  return bad.length ? `전표상태·카드 거래처코드·날짜가 없는 줄이 ${bad.length}줄 있습니다(매입·카드사 목록이 아닐 수 있음)` : "";
+  return bad.length ? `전표상태·카드 거래처코드·날짜가 없는 줄이 ${cnt(bad.length)}줄 있습니다(매입·카드사 목록이 아닐 수 있음)` : "";
 };
 export function checkCardRows(rows) {
   const shape = badCardShape(rows);
   if (shape) return shape;
   // 줄마다 조회 조건 값(ty_trade)이 있다. 카드사 목록은 15(응답 주소 /saac0105/15/). 다른 값(2026-12-01·12-07 실제: 6, 국세청 자료로 보임)이면 받지 않는다.
   const other = rows.filter((r) => r.ty_trade !== undefined && String(r.ty_trade) !== CARD_SCREEN.trade);
-  if (other.length) return `카드사 목록이 아닙니다(조회 조건 값 ${String(other[0].ty_trade)}인 줄 ${other.length}줄). 받지 않고 이전 자료를 그대로 둡니다`;
+  if (other.length) return `카드사 목록이 아닙니다(조회 조건 값 ${String(other[0].ty_trade)}인 줄 ${cnt(other.length)}줄). 받지 않고 이전 자료를 그대로 둡니다`;
   return "";
 }
 
@@ -375,7 +376,7 @@ export function splitCardCaptures(caps, cut, year) {
 /** 못 받았을 때 알림에 붙이는 요약: 응답마다 조회 연도·조건 값·줄 수(금액·이름은 담지 않는다). */
 export const cardCapturesNote = (caps) => caps.map((m) => {
   const y = cardYearOf(m.key), t = [...new Set(m.rows.map((r) => String(r.ty_trade ?? "없음")))].join("·") || "없음";
-  return `${y ? y + "년" : "기간 모름"} 조건 값 ${t} ${m.rows.length.toLocaleString("ko-KR")}줄`;
+  return `${y ? y + "년" : "기간 모름"} 조건 값 ${t} ${cnt(m.rows.length)}줄`;
 }).join(" / ") || "없음";
 /** 조회 조건 목록에서 고를 값을 못 찾았을 때의 알림: 지금 값과 목록에 보인 항목 이름(조건 이름일 뿐 자료 값이 아니다). */
 export function pickFailNote(name, now, items) {
@@ -613,7 +614,7 @@ export function settleYears(results, old, keep) {
   let failed = 0;
   for (const r of results) {
     const k = `year=${r.year}`;
-    if (r.part) { parts[k] = r.part; bits.push(`${r.year}년 ${r.part.rows.length.toLocaleString("ko-KR")}줄`); continue; }
+    if (r.part) { parts[k] = r.part; bits.push(`${r.year}년 ${cnt(r.part.rows.length)}줄`); continue; }
     failed += 1;
     const prev = old?.[k];
     const kept = prev && keep(r.year, prev) ? keepPart(prev) : null;

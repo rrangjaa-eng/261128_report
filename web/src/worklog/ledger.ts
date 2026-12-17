@@ -4,7 +4,7 @@
 // 빼는 것: 결산전표·잉여금관련전표(연말 결산 분개, 실제 자료에서 세무 결산 때 한꺼번에 들어옴).
 // 숫자는 원자료에서 센 값 그대로. 입력 일시가 없는 전표는 세지 않고 따로 센다.
 import type { JournalLine, RawRow } from "../calc/journal";
-import { plSection } from "../calc/accounts";
+import { plRows } from "../calc/profit";
 import { normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { withoutClosingTransfer } from "../calc/statement";
@@ -35,9 +35,9 @@ export function nonOpOfBooks(cur: RawRow[], prev: RawRow[] | null | undefined): 
   return nonOpFrom(withoutClosingTransfer(normalizeJournal([...cur, ...(prev ?? [])]).lines));
 }
 export function nonOpFrom(lines: JournalLine[]): NonOpLine[] {
-  return lines.filter((l) => plSection(l.account) === "영업외수익").map((l) => ({
+  return plRows(lines).filter((x) => x.sec === "영업외수익").map(({ line: l, v }) => ({
     date: toIso(l.date), deptCode: l.deptCode ?? "", deptName: l.deptCode ? l.deptName || l.deptCode : "부서 없음",
-    account: l.account, accountName: l.accountName, amount: l.credit - l.debit }));
+    account: l.account, accountName: l.accountName, amount: v }));
 }
 /** 기간 안 영업외 수익을 부서 코드·계정으로 묶는다. 금액 큰 부서 먼저. */
 export function nonOpByDept(xs: NonOpLine[], start: string, end: string) {

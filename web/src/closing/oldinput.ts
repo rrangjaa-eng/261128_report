@@ -1,6 +1,7 @@
 // 예전 프로그램 입력 파일(입력/법인세신고.csv·주주.csv·고정자산.csv)을 결산 답 칸으로 옮긴다.
 // 파일은 이 브라우저에서만 읽고 답(이 브라우저 저장소)에만 넣는다. 저장소(코드)에는 회사 숫자를 두지 않는다.
 import type { PriorReturn } from "./credits";
+import { cnt } from "../calc/money";
 
 /** 따옴표를 아는 간단한 CSV 읽기. 맨 앞 BOM 은 뺀다. */
 export function readCsv(text: string): Record<string, string>[] {
@@ -70,7 +71,7 @@ export function shareholderCsvAnswers(text: string): { answers: Record<string, s
     const fin = n(r["다른금융소득"]); if (fin !== undefined) out[`sh_${i}_fin`] = fin;
     const other = n(r["그밖소득"]); if (other !== undefined) out[`sh_${i}_other`] = other;
   });
-  return { answers: out, note: `${rows.length}명을 반영했습니다.${pick ? ` 회사 급여를 받는 ${pick}명은 사원 목록에서 골라 주세요.` : ""}` };
+  return { answers: out, note: `${cnt(rows.length)}명을 반영했습니다.${pick ? ` 회사 급여를 받는 ${cnt(pick)}명은 사원 목록에서 골라 주세요.` : ""}` };
 }
 
 /** 고정자산.csv(기준연도,자산,계정,취득일,취득가,상각률,…,당기상각) → 그해 감가상각비 합(depAnnual)과 차량운반구 몫(depCar). */
@@ -80,7 +81,7 @@ export function fixedAssetCsvAnswers(text: string, year: number): { answers: Rec
   const sum = (xs: Record<string, string>[]) => xs.reduce((s, r) => s + (n(r["당기상각"]) ?? 0), 0);
   // 계정 칸은 위하고 고정자산관리대장의 계정 이름 그대로라 차량운반구 몫만 이 글자로 나눈다(장부 줄과 잇는 데는 쓰지 않음).
   const car = rows.filter((r) => r["계정"] === "차량운반구");
-  return { answers: { depAnnual: sum(rows), depCar: sum(car) }, note: `${year}년 자산 ${rows.length}개의 당기 상각비를 반영했습니다.` };
+  return { answers: { depAnnual: sum(rows), depCar: sum(car) }, note: `${year}년 자산 ${cnt(rows.length)}개의 당기 상각비를 반영했습니다.` };
 }
 
 /** 답(pr_*) → 작년 신고서. 하나도 없으면 null. */
@@ -116,7 +117,7 @@ export function dividendSettingsAnswers(text: string): Out {
   else if (car === "승용차 없음") { a.carKind = "승용차 아님"; used.add("승용차기록"); }
   const min = n(s.get("최소보유현금")); if (min !== undefined) { store.minCash = min; used.add("최소보유현금"); }
   const skipped = [...s.keys()].filter((k) => !used.has(k));
-  return { answers: a, store, skipped, note: `배당설정 ${used.size}개 항목을 반영했습니다.${skipped.length ? ` 반영하지 않은 항목: ${skipped.join("·")}(장부·정관·작년 신고서 칸에서 읽거나 「미확인」).` : ""}` };
+  return { answers: a, store, skipped, note: `배당설정 ${cnt(used.size)}개 항목을 반영했습니다.${skipped.length ? ` 반영하지 않은 항목: ${skipped.join("·")}(장부·정관·작년 신고서 칸에서 읽거나 「미확인」).` : ""}` };
 }
 
 const CREDIT_PICK: [string, string, readonly string[]][] = [
@@ -136,7 +137,7 @@ export function creditSettingsAnswers(text: string): Out {
   for (const [from, to] of CREDIT_NUM) { const v = num(s.get(from)); if (v !== undefined) { a[to] = v; used.add(from); } }
   for (const [from, to] of [["설립일", "founded"], ["작년_평가일", "cr_lastDate"]] as const) { const v = s.get(from); if (v && isDate(v)) { a[to] = v; used.add(from); } }
   const skipped = [...s.keys()].filter((k) => !used.has(k));
-  return { answers: a, skipped, note: `신용평가 ${used.size}개 항목을 반영했습니다.${skipped.length ? ` 넣지 않은 항목: ${skipped.join("·")}.` : ""}` };
+  return { answers: a, skipped, note: `신용평가 ${cnt(used.size)}개 항목을 반영했습니다.${skipped.length ? ` 넣지 않은 항목: ${skipped.join("·")}.` : ""}` };
 }
 
 /** 파일 이름 → 종류. 가져오지 않는 파일은 까닭을 돌려준다. */

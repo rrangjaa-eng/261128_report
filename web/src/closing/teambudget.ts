@@ -3,14 +3,14 @@
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 실적률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
-import { inAny, isCode, isRevenue, plSection, SALARY, STAFF_WAGE } from "../calc/accounts";
+import { inAny, SALARY, STAFF_WAGE } from "../calc/accounts";
+import { plRows } from "../calc/profit";
 import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
-const W = (n: number | null | undefined) => wonT(n);
 
 export interface TeamPlan {
   code: string; name: string;
@@ -57,7 +57,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const basis: string[] = [], missing: string[] = [];
   const A = i.answers;
   const raise = (numAns(A, "bg_raise") ?? 0) / 100, infl = (numAns(A, "bg_inflation") ?? 0) / 100, growthAll = numAns(A, "bg_growth");
-  basis.push(`올해 실적 = ${Y}년 1~${closed}월 장부(마감 월까지). 12 ÷ ${closed}달을 곱해 1년으로 늘렸습니다.`);
+  basis.push(`올해 실적 = ${Y}년 1~${closed}월 장부(마감 월까지). 12 ÷ ${cnt(closed)}달을 곱해 1년으로 늘렸습니다.`);
 
   // 달별 매출 비중(회사 전체): 실적 없는 달은 실적 달 평균만큼.
   const byMonth = Array(12).fill(0) as number[];
@@ -67,11 +67,11 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   // 팀(매출 있는 부서)의 총이익에 들어가는 프로젝트 코드 붙은 판관비만 급여·기타에서 뺀다. 매출 없는 부서·부서 없는 것은 급여·기타에 남긴다.
   const tp = teamProfit(i.lines, from, to);
   const teamCodes = new Set(tp.depts.filter((d) => d.revenue > 0).map((d) => d.code));
-  for (const l of i.lines) {
-    if (l.date < from || l.date > to) continue;
-    if (isRevenue(l.account)) { byMonth[Number(l.date.slice(4, 6)) - 1]! += l.credit - l.debit; continue; }
-    if (plSection(l.account) !== "판관비") continue;
-    const v = l.debit - l.credit;
+  for (const x of plRows(i.lines)) {
+    if (x.date < from || x.date > to) continue;
+    const l = x.line, v = x.v;
+    if (x.sec === "매출") { byMonth[Number(x.date.slice(4, 6)) - 1]! += v; continue; }
+    if (x.sec !== "판관비") continue;
     // 프로젝트 코드가 붙은 판관비(급여 포함)는 팀 총이익에서 이미 뺐다(teamProfit sgaProject) → 급여·기타에 다시 넣지 않는다(코덱스 검토 M08).
     if ((l.wehagoProject || l.projectCode) && teamCodes.has(l.deptCode ?? "")) { /* 팀 총이익 쪽 */ }
     else if (inAny(l.account, SALARY)) salary += v;
@@ -86,7 +86,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const raw = byMonth.map((v, k) => (k < closed && v > 0 ? v : avg));
     const sum = raw.reduce((a, b) => a + b, 0);
     weights = raw.map((v) => v / sum);
-    basis.push(`월별 매출은 올해 월별 매출 비중으로 나눴습니다${closed < 12 ? `(남은 ${12 - closed}달은 실적 달 평균만큼)` : ""}.`);
+    basis.push(`월별 매출은 올해 월별 매출 비중으로 나눴습니다${closed < 12 ? `(남은 ${cnt(12 - closed)}달은 실적 달 평균만큼)` : ""}.`);
   }
 
   // 팀(부서 코드)별
@@ -111,14 +111,14 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
       rateFrom: target !== null ? "팀 목표 수익률" : "올해 실적", revenue, gp: monthly.reduce((n, x) => n + x.gp, 0), hires, hireMonth, monthly });
   }
   if (!teams.length) missing.push("올해 매출이 있는 부서가 없습니다.");
-  if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${noGrowth}곳은 0%(올해와 같음)로 셌습니다.`);
+  if (noGrowth) missing.push(`성장률을 반영하지 않은 팀 ${cnt(noGrowth)}곳은 0%(올해와 같음)로 셌습니다.`);
   basis.push("팀 매출 예산 = 올해 매출(1년으로 늘림) × (1 + 팀 성장률). 팀 성장률이 비면 회사 성장률을 사용합니다.");
   basis.push("팀 총이익 = 매출 × 총이익률. 총이익률은 본인 확인표에 반영한 팀 목표 수익률이 있으면 그 값, 없으면 올해 실적률((매출 − 원가 − 프로젝트 코드가 붙은 판관비) ÷ 매출)입니다.");
-  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806, 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외) ${W(salary)}을 연환산해 × (1 + 급여 인상률 ${pctText(raise)}), 12개월에 똑같이 나눔.`);
-  basis.push(`기타 판관비 = 팀 총이익에 넣지 않은 나머지 판관비(매출 없는 부서의 프로젝트 코드 붙은 것 포함) ${W(other)}을 연환산해 × (1 + 물가 ${pctText(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
+  basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806, 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외) ${wonT(salary)}을 연환산해 × (1 + 급여 인상률 ${pctText(raise)}), 12개월에 똑같이 나눔.`);
+  basis.push(`기타 판관비 = 팀 총이익에 넣지 않은 나머지 판관비(매출 없는 부서의 프로젝트 코드 붙은 것 포함) ${wonT(other)}을 연환산해 × (1 + 물가 ${pctText(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
   if (hiresAsked) {
-    if (perHead !== null) basis.push(`늘릴 인원 ${hiresAsked}명은 입사 달부터 1명당 한 달 ${W(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${W(lastWage)} ÷ ${lastEmp.size}명 × (1 + 급여 인상률))을 더했습니다.`);
-    else missing.push(`늘릴 인원 ${hiresAsked}명의 급여를 넣지 못했습니다 — ${Y}년 ${closed}월 급여 전표에 사원 코드가 없어 1명당 급여를 알 수 없습니다.`);
+    if (perHead !== null) basis.push(`늘릴 인원 ${cnt(hiresAsked)}명은 입사 달부터 1명당 한 달 ${wonT(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${wonT(lastWage)} ÷ ${cnt(lastEmp.size)}명 × (1 + 급여 인상률))을 더했습니다.`);
+    else missing.push(`늘릴 인원 ${cnt(hiresAsked)}명의 급여를 넣지 못했습니다 — ${Y}년 ${closed}월 급여 전표에 사원 코드가 없어 1명당 급여를 알 수 없습니다.`);
   }
   if (numAns(A, "bg_raise") === null || numAns(A, "bg_inflation") === null) missing.push("급여 인상률·물가 상승률을 반영하지 않은 항목은 0%로 셌습니다.");
 
@@ -180,11 +180,11 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
   if (!(upto >= 1)) return null;
   const act = Array.from({ length: 12 }, () => ({ revenue: 0, gp: 0, salary: 0, other: 0 }));
   const budgetTeams = new Set(c.teams.map((t) => t.code));
-  for (const l of lines) {
-    if (!l.date.startsWith(String(c.year)) || l.date > basis) continue;
-    const a = act[Number(l.date.slice(4, 6)) - 1]!;
-    if (isRevenue(l.account)) { const v = l.credit - l.debit; a.revenue += v; a.gp += v; continue; }
-    const sec = plSection(l.account), v = l.debit - l.credit;
+  for (const x of plRows(lines)) {
+    if (!x.date.startsWith(String(c.year)) || x.date > basis) continue;
+    const a = act[Number(x.date.slice(4, 6)) - 1]!;
+    const l = x.line, sec = x.sec, v = x.v;
+    if (sec === "매출") { a.revenue += v; a.gp += v; continue; }
     if (sec === "원가") a.gp -= v;
     else if (sec === "판관비") {
       if ((l.wehagoProject || l.projectCode) && budgetTeams.has(l.deptCode ?? "")) a.gp -= v;   // 예산 팀의 프로젝트 코드 붙은 판관비(급여 포함)는 팀 총이익 쪽(예산과 같은 기준)

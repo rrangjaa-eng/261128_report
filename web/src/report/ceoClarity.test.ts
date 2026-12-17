@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { makeSample } from "../mock/sample";
 import { renderCeoMonth, renderCeoWeek, projection } from "./views";
-import { eok } from "./format";
+import { eok } from "../calc/money";
 
 const st = () => ({ added: new Set<string>() });
 const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");

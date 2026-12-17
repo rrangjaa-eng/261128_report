@@ -1,4 +1,5 @@
 import { SOURCES } from "./lib.js";
+import { cnt } from "../../web/src/calc/money.ts";
 
 const list = document.getElementById("list");
 async function draw() {
@@ -9,7 +10,7 @@ async function draw() {
     const tr = document.createElement("tr");
     tr.innerHTML = `<td></td><td class="n"></td>`;
     tr.children[0].textContent = s.label;
-    tr.children[1].textContent = got ? `${got.rows.toLocaleString()}줄` : "아직 없음";
+    tr.children[1].textContent = got ? `${cnt(got.rows)}줄` : "아직 없음";
     list.appendChild(tr);
   }
 }

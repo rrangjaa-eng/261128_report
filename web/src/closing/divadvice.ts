@@ -3,9 +3,9 @@
 //   2. 배당에 쓸 현금 = 끝난 달 말 현금·예금 − 최소 보유현금 − 배당 지급일까지 낼 법인세·지방소득세 − (연장 안 된다고 답하면) 차입금 만기 − 큰 지출 − 퇴직금 유보.
 //   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·세율 15.4% 선 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
 import type { JournalLine } from "../calc/journal";
-import { groupOf } from "./classify";
+import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 export type Verdict = "배당" | "이월" | "보류";
 export type SignalLevel = "warn" | "info" | "ok" | "hold";
@@ -35,7 +35,6 @@ export const DIV_QUESTIONS: { key: string; group: string; label: string; options
 
 const LOOK_DAYS = 183; // 배당 지급일 뒤 6달 안에 만기인 차입금까지 본다
 const MIN = 1_000_000;
-const won = (n: number | null | undefined) => wonT(n);
 const iso = toIso;
 const ymd = (s: string | undefined) => { const t = (s ?? "").replace(/\D/g, ""); return t.length === 8 ? t : null; };
 const addDays = (d: string, n: number) => {
@@ -58,13 +57,11 @@ export function missingAnswers(a: DivAnswers): string[] {
 /** 매출·원가 흐름: 끝난 최근 3달과 그 앞 3달, 작년 같은 3달(장부). basis = 끝난 달 말일. */
 export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | null, basis: string): Signal[] {
   const by = new Map<string, { rev: number; cost: number }>();
-  for (const l of [...(prevLines ?? []), ...lines]) {
-    if (l.date > basis) continue;
-    const g = groupOf(l.account, l.accountName);
-    if (g !== "매출" && g !== "원가") continue;
-    const m = l.date.slice(0, 6), r = by.get(m) ?? { rev: 0, cost: 0 };
-    if (g === "매출") r.rev += l.credit - l.debit; else r.cost += l.debit - l.credit;
-    by.set(m, r);
+  for (const ls of [prevLines ?? [], lines]) for (const x of plRows(ls)) {
+    if (x.date > basis || (x.sec !== "매출" && x.sec !== "원가")) continue;
+    const r = by.get(x.ym) ?? { rev: 0, cost: 0 };
+    if (x.sec === "매출") r.rev += x.v; else r.cost += x.v;
+    by.set(x.ym, r);
   }
   const shift = (ym: string, k: number) => { const t = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(4, 6) - 1 + k, 1)); return `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, "0")}`; };
   const last = basis.slice(0, 6);
@@ -78,9 +75,9 @@ export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | nul
   if (now && before && before.rev > 0) {
     const ch = now.rev / before.rev - 1;
     out.push({ level: ch <= -0.3 ? "warn" : ch <= -0.1 ? "info" : "ok", name: "매출 흐름",
-      text: `최근 3달(${span}) 매출 ${won(now.rev)}, 그 앞 3달보다 ${ch >= 0 ? "+" : "−"}${Math.abs(Math.round(ch * 100))}%${ly && ly.rev > 0 ? `, 작년 같은 3달보다 ${now.rev >= ly.rev ? "+" : "−"}${Math.abs(Math.round((now.rev / ly.rev - 1) * 100))}%` : ""}` });
+      text: `최근 3달(${span}) 매출 ${wonT(now.rev)}, 그 앞 3달보다 ${ch >= 0 ? "+" : "−"}${Math.abs(Math.round(ch * 100))}%${ly && ly.rev > 0 ? `, 작년 같은 3달보다 ${now.rev >= ly.rev ? "+" : "−"}${Math.abs(Math.round((now.rev / ly.rev - 1) * 100))}%` : ""}` });
     const g = now.rev - now.cost, gb = before.rev - before.cost;
-    out.push({ level: g < 0 ? "warn" : gb > 0 && g < gb * 0.7 ? "info" : "ok", name: "매출 − 매출원가", text: `최근 3달 ${won(g)}(그 앞 3달 ${won(gb)})` });
+    out.push({ level: g < 0 ? "warn" : gb > 0 && g < gb * 0.7 ? "info" : "ok", name: "매출 − 매출원가", text: `최근 3달 ${wonT(g)}(그 앞 3달 ${wonT(gb)})` });
   } else out.push({ level: "hold", name: "매출 흐름", text: "보류: 마감 월이 6개월이 안 되어 최근 3달과 그 앞 3달을 비교할 수 없습니다." });
   return out;
 }
@@ -110,7 +107,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const base = { timing, signals: i.signals, amount: 0 };
   const missing = missingAnswers(a);
   if (missing.length) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: [`판단에 꼭 필요한 값 ${missing.length}개가 비어 있습니다: ${missing.join(", ")}. 아래 「판단에 사용하는 값」에 반영하면 판단합니다.`] };
+    reasons: [`판단에 꼭 필요한 값 ${cnt(missing.length)}개가 비어 있습니다: ${missing.join(", ")}. 아래 「판단에 사용하는 값」에 반영하면 판단합니다.`] };
   if (i.unappropriated === null || i.limit === null) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
     reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다."] };
 
@@ -119,7 +116,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const limit = Math.max(i.limit - keep, 0);
   facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 추정" : "결산 전표 기준" });
   facts.push({ label: `배당 한도(이익준비금 적립분${keep ? "·퇴직금 유보" : ""} 차감)`, amount: limit });
-  facts.push({ label: `현금·예금 잔액(${iso(i.basis)}, 장부)`, amount: i.cash, note: i.deposit ? `정기예금·적금 ${won(i.deposit)}은 넣지 않음` : undefined });
+  facts.push({ label: `현금·예금 잔액(${iso(i.basis)}, 장부)`, amount: i.cash, note: i.deposit ? `정기예금·적금 ${wonT(i.deposit)}은 넣지 않음` : undefined });
   const minus: { label: string; amount: number }[] = [];
   if (i.minCash) minus.push({ label: "최소 보유현금(자금 화면 설정값)", amount: i.minCash });
   else reasons.push("최소 보유현금을 정하지 않아 0원으로 보았습니다(본인 확인표 자금 부분에서 정할 수 있습니다).");
@@ -127,7 +124,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const extend = a.loanExtend !== "아니오";
   for (const l of i.loans) {
     if (!(l.due > i.basis && l.due <= addDays(pay, LOOK_DAYS) && l.amount > 0)) continue;
-    if (extend) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${won(l.amount)})는 연장된다고 보고 차감하지 않았습니다.`);
+    if (extend) reasons.push(`${l.name} 차입금 만기 ${iso(l.due)}(${wonT(l.amount)})는 연장된다고 보고 차감하지 않았습니다.`);
     else minus.push({ label: `${l.name} 차입금 만기 ${iso(l.due)}(상환 가정)`, amount: l.amount });
   }
   if (a.big === "있음" && a.bigAmt) {
@@ -160,6 +157,6 @@ export function adviseDividend(i: AdviceInput): Advice {
   if (a.wage === "올림" || a.wage === "내림") reasons.push(`대표 급여를 ${a.wage === "올림" ? "올릴" : "내릴"} 계획이면 근로소득이 바뀌어 배당 세금도 달라집니다. 바뀐 급여가 장부에 반영된 뒤 다시 확인하세요.`);
   const infoSig = i.signals.filter((s) => s.level === "info").map((s) => s.name);
   if (verdict === "배당" && infoSig.length) reasons.push(`살펴볼 점: ${infoSig.join(" · ")}`);
-  const head = verdict === "배당" ? `현금배당 ${won(amount)} 권장` : "이번에는 이월(차기로 넘김) 권장";
+  const head = verdict === "배당" ? `현금배당 ${wonT(amount)} 권장` : "이번에는 이월(차기로 넘김) 권장";
   return { verdict, amount: verdict === "배당" ? amount : 0, head, timing, reasons, facts, signals: i.signals, missing, cashForDividend: cash };
 }

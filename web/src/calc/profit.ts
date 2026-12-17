@@ -1,8 +1,44 @@
 // 달별 손익. 감가상각비는 월할(작년 연간액 ÷ 12)로 잡고, 감가상각 전표가 들어온 달까지는 장부 금액으로 바꾼다.
-import { inGroup, plSection } from "./accounts";
+import { inGroup, plSection, type PLSection } from "./accounts";
 import type { JournalLine } from "./journal";
 import { isProvisionalMonth } from "./provisional";
-import { endOfMonth, lineId, monthOf } from "./util";
+import { lineId } from "./util";
+
+// ───────── 장부 손익 합계 한 곳(2026-12-17 전수 조사표) ─────────
+// 장부 손익 줄을 손익 구분(accounts.ts plSection)으로 가르고 정상 방향 금액으로 바꾸는 일은 여기서만 한다.
+// 달·팀·계정·거래처·프로젝트별 합은 모두 plSum 으로 낸다(예전엔 13곳이 각자 반복문으로 더함). web/src/plbook.guard.test.ts 가 다른 곳의 새 반복을 막는다.
+/** 손익 줄 하나. v = 정상 방향 금액: 매출·영업외수익은 대변−차변, 원가·판관비·영업외비용·법인세는 차변−대변. */
+export interface PLRow { line: JournalLine; sec: PLSection; v: number; date: string; ym: string }
+/** 비용 쪽 손익 구분 = 계정 종류 「비용」(accounts.ts kindOf) 전부. */
+export const EXPENSE_SECS: readonly PLSection[] = ["원가", "판관비", "영업외비용", "법인세"];
+const normalOf = (sec: PLSection, l: JournalLine) => (sec === "매출" || sec === "영업외수익" ? l.credit - l.debit + 0 : l.debit - l.credit);
+/** 손익 줄 한 줄의 정상 방향 금액(손익 계정이 아니면 0). 줄 하나씩 견줄 때(맞추기·쪼개기) 쓴다. 합은 plSum. */
+export function plValue(l: JournalLine): number { const sec = plSection(l.account); return sec ? normalOf(sec, l) : 0; }
+const rowsMemo = new WeakMap<readonly JournalLine[], PLRow[]>();
+/** 손익 줄만 한 번 가른 것. 같은 줄 배열이면 다시 가르지 않는다. */
+export function plRows(lines: readonly JournalLine[]): readonly PLRow[] {
+  let r = rowsMemo.get(lines);
+  if (r) return r;
+  r = [];
+  for (const l of lines) {
+    const sec = plSection(l.account);
+    if (!sec) continue;
+    r.push({ line: l, sec, v: normalOf(sec, l), date: l.date, ym: l.date.slice(0, 6) });
+  }
+  rowsMemo.set(lines, r);
+  return r;
+}
+/** 손익 줄을 기간(from~to, YYYYMMDD 포함)·구분으로 거르고 key 로 묶어 더한다. key 가 null 이면 뺀다. 처음 나온 순서. */
+export function plSum<K>(lines: readonly JournalLine[], q: { from?: string; to?: string; secs?: readonly PLSection[]; key: (r: PLRow) => K | null }): Map<K, number> {
+  const out = new Map<K, number>();
+  for (const r of plRows(lines)) {
+    if ((q.from && r.date < q.from) || (q.to && r.date > q.to) || (q.secs && !q.secs.includes(r.sec))) continue;
+    const k = q.key(r);
+    if (k === null) continue;
+    out.set(k, (out.get(k) ?? 0) + r.v);
+  }
+  return out;
+}
 
 export interface MonthPL {
   month: string;
@@ -33,31 +69,33 @@ export function monthlyPL(lines: JournalLine[], months: string[], opts: { annual
   const lastBooked = new Map<string, string>(); // 연도 → 감가상각 전표가 있는 마지막 달
   const costShare = new Map<string, { cost: number; all: number }>(); // 연도 → 장부 감가상각 중 원가 쪽
   const bookedMonths = new Map<string, Set<string>>(); // 연도 → 감가상각 전표가 있는 달
-  for (const l of lines) {
-    if (l.date > to || !inGroup(l.account, "depreciation") || l.debit - l.credit === 0) continue;
-    const y = l.date.slice(0, 4), m = monthOf(l.date);
+  const rows = plRows(lines);
+  const byYm = new Map<string, PLRow[]>();
+  for (const x of rows) {
+    if (x.date > to) continue;
+    (byYm.get(x.ym) ?? byYm.set(x.ym, []).get(x.ym)!).push(x);
+    if (!inGroup(x.line.account, "depreciation") || x.v === 0) continue;
+    const y = x.date.slice(0, 4), m = x.ym;
     if ((lastBooked.get(y) ?? "") < m) lastBooked.set(y, m);
     (bookedMonths.get(y) ?? bookedMonths.set(y, new Set()).get(y)!).add(m);
     const c = costShare.get(y) ?? { cost: 0, all: 0 };
-    c.all += l.debit - l.credit;
-    if (plSection(l.account, l.accountName) === "원가") c.cost += l.debit - l.credit;
+    c.all += x.v;
+    if (x.sec === "원가") c.cost += x.v;
     costShare.set(y, c);
   }
   return months.map((month) => {
     const r = { revenue: 0, cost: 0, sga: 0, nonOpIncome: 0, nonOpExpense: 0, booked: 0, bookedCost: 0 };
     const evidence: string[] = [];
-    for (const l of lines) {
-      if (monthOf(l.date) !== month || l.date > to) continue;
-      const s = plSection(l.account, l.accountName);
-      if (!s || s === "법인세") continue;
-      const dr = l.debit - l.credit;
-      if (s === "매출") r.revenue -= dr;
-      else if (s === "원가") r.cost += dr;
-      else if (s === "판관비") r.sga += dr;
-      else if (s === "영업외수익") r.nonOpIncome -= dr;
-      else r.nonOpExpense += dr;
-      if (inGroup(l.account, "depreciation")) { r.booked += dr; if (s === "원가") r.bookedCost += dr; }
-      evidence.push(lineId(l));
+    for (const x of byYm.get(month) ?? []) {
+      const s = x.sec;
+      if (s === "법인세") continue;
+      if (s === "매출") r.revenue += x.v;
+      else if (s === "원가") r.cost += x.v;
+      else if (s === "판관비") r.sga += x.v;
+      else if (s === "영업외수익") r.nonOpIncome += x.v;
+      else r.nonOpExpense += x.v;
+      if (inGroup(x.line.account, "depreciation")) { r.booked += x.v; if (s === "원가") r.bookedCost += x.v; }
+      evidence.push(lineId(x.line));
     }
     const y = month.slice(0, 4);
     const last = lastBooked.get(y) ?? "";

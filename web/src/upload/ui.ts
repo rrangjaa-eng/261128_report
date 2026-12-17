@@ -4,6 +4,7 @@ import { indexedDbBackend, makeStore } from "../localstore";
 import { KINDS, mergeUpload, parseSheets, UploadError, type Grid } from "./parse";
 import { readWorkbook } from "./xlsx";
 import { readCsv } from "./csv";
+import { cnt } from "../calc/money";
 
 export interface FileLike { name: string; arrayBuffer(): Promise<ArrayBuffer> }
 type Store = ReturnType<typeof makeStore>;
@@ -21,7 +22,7 @@ export async function uploadFiles(files: FileLike[], store: Store, read: Reader 
       const { kind, rows } = parseSheets(await read(await f.arrayBuffer(), f.name), f.name);
       const prev = (await store.loadUploads())[kind];
       await store.saveUpload(kind, mergeUpload(prev, kind, f.name, rows, now()));
-      lines.push(`${f.name}: ${KINDS[kind].short} ${rows.length.toLocaleString("ko-KR")}행 저장`);
+      lines.push(`${f.name}: ${KINDS[kind].short} ${cnt(rows.length)}행 저장`);
     } catch (e) {
       lines.push(e instanceof UploadError ? e.message : `${f.name}: 읽지 못했습니다 (${e instanceof Error ? e.message : String(e)})`);
     }

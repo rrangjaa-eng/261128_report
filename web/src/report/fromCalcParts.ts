@@ -6,7 +6,8 @@ import type { CashEvent, PlanItem } from "../calc/cashflow";
 import type { FixOption } from "./fromCalcTypes";
 import type { TradeHint } from "../calc/tradehints";
 import { groupOf, plSection } from "../calc/accounts";
-import { amt, parseAmount, wonT } from "../calc/money";
+import { plRows } from "../calc/profit";
+import { amt, cnt, parseAmount, wonT } from "../calc/money";
 import { tradeKey } from "../calc/keys";
 import { lineId, monthOf } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
@@ -89,7 +90,7 @@ export function trialRecon(
   }
   const reconBad = recon?.rows.filter((r) => Math.abs(r.trial - r.report) >= 1) ?? [];
   const evidence = {
-    facts: [["견준 것", "보고서 기준일까지 분개장으로 센 매출·원가·판관비·영업외 = 같은 날 위하고 합계잔액시산표의 같은 묶음 합"], ["보고서 기준일", iso(ytdEnd)], ["시산표 기준일", trial?.asOf ? iso(trial.asOf) : "모름"], ["시산표 계정 행", `${trialRows.length}행`]] as [string, string][],
+    facts: [["견준 것", "보고서 기준일까지 분개장으로 센 매출·원가·판관비·영업외 = 같은 날 위하고 합계잔액시산표의 같은 묶음 합"], ["보고서 기준일", iso(ytdEnd)], ["시산표 기준일", trial?.asOf ? iso(trial.asOf) : "모름"], ["시산표 계정 행", `${cnt(trialRows.length)}행`]] as [string, string][],
     tables: recon ? [{ title: "항목 7개", heads: ["항목", "시산표(원)", "보고서(원)", "차이(원)", "판정"], rows: recon.rows.map((r) => [r.label, r.trial, r.report, r.report - r.trial, Math.abs(r.trial - r.report) >= 1 ? "다름" : "같음"] as (string | number)[]) }] : [],
   };
   const reconCheck: Check = !recon
@@ -103,13 +104,13 @@ export function trialRecon(
 /** 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00) */
 export function costAccountsOf(lines: JournalLine[], yearStart: string, ytdEnd: string, thisMonth: string): CostAccount[] {
   const costMap = new Map<string, { name: string; month: number; ytd: number; subs: Map<string, { name: string; month: number; ytd: number }> }>();
-  for (const l of lines) {
+  for (const x of plRows(lines)) {
+    const l = x.line;
     // 이익 표 비용 = 원가(451~799) + 판관비(801~900). 영업외비용(이자비용 등 931~)은 이익 표에 없으므로 여기서도 뺀다(합이 맞게).
-    const sec = plSection(l.account);
-    if (l.date < yearStart || l.date > ytdEnd || (sec !== "원가" && sec !== "판관비")) continue;
+    if (l.date < yearStart || l.date > ytdEnd || (x.sec !== "원가" && x.sec !== "판관비")) continue;
     const parent = `${groupOf(l.account) ?? l.account}00`;
     const p = costMap.get(parent) ?? { name: "", month: 0, ytd: 0, subs: new Map() };
-    const amt = l.debit - l.credit, inMonth = monthOf(l.date) === thisMonth ? amt : 0;
+    const amt = x.v, inMonth = monthOf(l.date) === thisMonth ? amt : 0;
     p.ytd += amt; p.month += inMonth;
     if (l.account === parent) p.name ||= l.accountName;
     else {
@@ -141,9 +142,9 @@ export function hintOptionsOf(hs: TradeHint[], tradeOpt: TradeOpt): FixOption[] 
   for (const h of hs) (by.get(h.code) ?? by.set(h.code, []).get(h.code)!).push(h);
   return [...by].map(([code, xs]) => {
     const t = tradeOpt.get(code), name = t?.name || xs[0]!.name;
-    const why = xs.map((h) => [`${h.bank || "은행 모름"} 끝 ${h.last4}`, `요청 상세 ${h.of}건 중 ${h.matched}건 일치(${h.refs.slice(0, 5).join(", ")}${h.refs.length > 5 ? " 등" : ""})`,
+    const why = xs.map((h) => [`${h.bank || "은행 모름"} 끝 ${h.last4}`, `요청 상세 ${cnt(h.of)}건 중 ${cnt(h.matched)}건 일치(${h.refs.slice(0, 5).join(", ")}${h.refs.length > 5 ? " 등" : ""})`,
       h.multi ? "여러 곳: 같은 은행·끝 4자리 계좌가 다른 거래처에도 있음" : "", h.bankSure ? "" : `은행 표기 다름(요청 상세 ${h.reqBank || "은행 없음"} · 거래처 계좌 ${h.bank || "은행 없음"})`].filter(Boolean).join(" · "));
-    const book = t ? [t.n ? `장부 ${t.n.toLocaleString("ko-KR")}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : ""].filter(Boolean).join(" · ") : "장부·자금계획에 없는 거래처코드";
+    const book = t ? [t.n ? `장부 ${cnt(t.n)}줄` : "장부 전표 없음", t.last ? `마지막 ${iso(t.last)} ${t.acct}` : ""].filter(Boolean).join(" · ") : "장부·자금계획에 없는 거래처코드";
     return { v: code, name, label: `[계좌 일치] ${name || "이름 모름"} (${code})`, sub: [...why, book].join(" / ") };
   });
 }

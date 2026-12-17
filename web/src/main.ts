@@ -55,7 +55,7 @@ import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
-import { amt, wonT } from "./calc/money";
+import { amt, cnt, wonT } from "./calc/money";
 setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화면 아래 한 줄로(failNote.ts)
 mountEllipsisTitle();
 
@@ -128,7 +128,7 @@ function drawToday() {
     const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
-  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${closingModel.lawNeeds}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
+  if (closingModel?.lawNeeds) items.push({ id: "law", kind: "세금", title: `세법 기준 ${cnt(closingModel.lawNeeds)}개 확인`, sub: "법인세 계산에 사용하는 세율·한도 값입니다. 숫자 항목으로 바로 수정합니다.", level: "확인", acts: [{ label: "확인하기", hash: "#closing/law", pri: true }] });
   const d30 = isoAddDays(t, 30);
   for (const x of closing.taxes()?.due ?? []) {
     const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
@@ -164,7 +164,7 @@ function drawToday() {
       items.push({ id: `fix-${fx || seen || c.title}`, kind: "점검", title, sub: whole ? (c.brief ?? c.detail).split("\n")[0]!.slice(0, 80) : c.label ?? c.title, level: "확인", acts });
     }
   }
-  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${nameBy[title] ?? title}: 바로 처리할 건 ${rest.toLocaleString("ko-KR")}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
+  for (const [title, rest] of Object.entries(restBy)) items.push({ id: `fixmore-${title}`, kind: "점검", title: `${nameBy[title] ?? title}: 바로 처리할 건 ${cnt(rest)}건 더`, level: "참고", acts: [{ label: "해당 행 보기", hash: `#own/${chkRef(title)}` }] });
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
@@ -190,7 +190,7 @@ function drawToday() {
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
   today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap, projectGapTodos(m?.profitGap).length - gapItems.length) });
   // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 확인할 것은 건, 점검은 어긋난 점검 개수
-  shell.badge("today", items.length ? `${items.length}건` : "", `확인할 것 ${items.length}건`);
+  shell.badge("today", items.length ? `${cnt(items.length)}건` : "", `확인할 것 ${cnt(items.length)}건`);
   homeCount = homeGroups(items, t).map((x) => [x.g, x.rows.length] as [string, number]);
   drawSummary();
 }
@@ -225,7 +225,7 @@ function drawReportList() {
   const rows = reportPage.list();
   // 업무 보고 상태: 오늘 일지를 적었는지(시안 「어제 일 안 적음」 자리)
   const wr = rows.find((r) => r.log), n = worklog.todayCount();
-  if (wr) Object.assign(wr, n ? { status: `오늘 ${n}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
+  if (wr) Object.assign(wr, n ? { status: `오늘 ${cnt(n)}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
   $("report-list").innerHTML = renderReportList(rows);
   drawSummary();
   // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
@@ -299,17 +299,16 @@ function findIndex(): FindItem[] {
     document.querySelectorAll<HTMLElement>(`#${id} h2, #${id} h3`).forEach((h) => { const t = (h.textContent ?? "").replace(/\s+/g, " ").trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); reportItems.push({ kind: "보고서 표", title: t, sub: id === "report" ? labelOf(hash) : label, hash }); } });
   }
   // 프로젝트·거래처·미회수 채권·대표 보고는 찾기 목록에서 바로 답이 보인다(사용자 선택 2026-12-02). 값은 각 화면과 같은 모델에서.
-  const w = (n: number | null | undefined) => wonT(n);
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
   const projects = projectFindItems(m);
   const named = (t: { client: string }) => !!t.client && t.client !== NO_TRADE;
   // 거래처 탭과 같은 줄(코드로 이은 것)이 있으면 미수·다음 입금·미지급까지. 없으면 이름으로 미수를 다시 셈하지 않는다(코드로만 잇기, 코덱스 검토 화면 틀 M15).
   const clientMore = (id: string): [string, string][] => { const c = m?.clients?.find((q) => q.id === id);
-    return c ? [["미수", c.ar ? w(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? w(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${w(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? w(c.ap) : "없음"]] : []; };
+    return c ? [["미수", c.ar ? wonT(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? wonT(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${wonT(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? wonT(c.ap) : "없음"]] : []; };
   const trades: FindItem[] = [...(m?.trades.sales ?? []).filter(named).map((t) => {
-      return { kind: "거래처", title: t.client, sub: "매출처", hash: m?.clients?.some((q) => q.id === t.id) ? `#own/cl-${t.id}` : `#own/sale-${t.id}`, ans: `올해 매출 ${w(t.ytd)}`, detail: [["올해 매출", w(t.ytd)], [`${m!.trades.monthLabel} 매출`, w(t.month)], ...clientMore(t.id)] as [string, string][] }; }),
-    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "매입처", hash: `#own/buy-${t.id}`, ans: `올해 매입 ${w(t.ytd)}`, detail: [["올해 매입", w(t.ytd)], [`${m!.trades.monthLabel} 매입`, w(t.month)]] as [string, string][] }))];
-  const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${x.daysLate}일 지남`, hash: `#own/ar-${x.id}`, ans: `${w(x.amount)} · ${x.daysLate}일 지남`, detail: [["금액", w(x.amount)], ["약속일", x.dueDate], ["지난 날", `${x.daysLate}일`]] as [string, string][] }));
+      return { kind: "거래처", title: t.client, sub: "매출처", hash: m?.clients?.some((q) => q.id === t.id) ? `#own/cl-${t.id}` : `#own/sale-${t.id}`, ans: `올해 매출 ${wonT(t.ytd)}`, detail: [["올해 매출", wonT(t.ytd)], [`${m!.trades.monthLabel} 매출`, wonT(t.month)], ...clientMore(t.id)] as [string, string][] }; }),
+    ...(m?.trades.purchases ?? []).filter(named).map((t) => ({ kind: "거래처", title: t.client, sub: "매입처", hash: `#own/buy-${t.id}`, ans: `올해 매입 ${wonT(t.ytd)}`, detail: [["올해 매입", wonT(t.ytd)], [`${m!.trades.monthLabel} 매입`, wonT(t.month)]] as [string, string][] }))];
+  const ar: FindItem[] = (m?.overdue ?? []).map((x) => ({ kind: "미회수 채권", title: x.client, sub: `${cnt(x.daysLate)}일 지남`, hash: `#own/ar-${x.id}`, ans: `${wonT(x.amount)} · ${cnt(x.daysLate)}일 지남`, detail: [["금액", wonT(x.amount)], ["약속일", x.dueDate], ["지난 날", `${cnt(x.daysLate)}일`]] as [string, string][] }));
   // 대표 보고: 화면 목록의 줄에 기간·제출 상태를 답으로
   const rr = reportRows();
   for (const s2 of screens) { const row = rr.find((q) => q.open === s2.hash); if (row) { s2.ans = row.status; s2.detail = [["기간", row.period], ["상태", row.status]]; } }
@@ -483,13 +482,13 @@ const recalc = makeRecalc([
     const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
-    sn("sn-checks", fails ? `불일치 ${fails}개` : "");
-    $("sn-checks").title = fails ? `불일치 점검 ${fails}개` : "";
+    sn("sn-checks", fails ? `불일치 ${cnt(fails)}개` : "");
+    $("sn-checks").title = fails ? `불일치 점검 ${cnt(fails)}개` : "";
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
     homeCollect = { have: hf.have, total: hf.total, at: hf.coreAt ?? null, stale: !!hf.coreAt && isStale(hf.coreAt) };
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
-    shell.badge("data", fails ? `불일치 ${fails}개` : "", `불일치 점검 ${fails}개`);
+    shell.badge("data", fails ? `불일치 ${cnt(fails)}개` : "", `불일치 점검 ${cnt(fails)}개`);
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
     const at = hf.coreAt, stale = !!at && isStale(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
@@ -587,7 +586,7 @@ const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((
 function showNewProblems(before: Set<string>) {
   failsBefore = null;
   const a = $("newprob") as HTMLAnchorElement, n = [...failTitles()].filter((t) => !before.has(t)).length;
-  a.textContent = n ? `새 문제 ${n}건` : "새 문제 없음";
+  a.textContent = n ? `새 문제 ${cnt(n)}건` : "새 문제 없음";
   a.classList.toggle("ok", !n);
   a.hidden = false;
   clearTimeout(Number(a.dataset.timer));

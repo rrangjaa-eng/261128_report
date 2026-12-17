@@ -278,6 +278,24 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
     expect(fixed?.detail).toContain("5번 2060.09.18 → 2026.09.18");
     expect(fixed?.rows).toEqual([expect.objectContaining({ 번호: "5", "원래 값": "2060.09.18", "수정값": "2026.09.18", "근거(등록일)": "2026.11.01" })]);
   });
+  it("지급 주 고르기: 고른 출금일 전날을 오늘로 세면 그 출금일의 자금계획 출금이 금요일 출금, 잔액은 그 전 장부까지", () => {
+    const c = caps({ wehago_plan_detail: { label: "자금계획", parts: { "date=202611&cd_fitem=1": { at, rows: [
+      { date: "20261127", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "150" },
+      { date: "20261204", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "2", nm_trade: "B", mn_fplan: "300" },
+    ] } } } } as Captures);
+    const { model: m } = buildOwn(c, "20261126")!;
+    expect(m.fourWeeks.payDate).toBe("2026-11-27");
+    expect(m.payouts.map((p) => p.amount)).toEqual([150]);
+    expect(m.asOf <= "2026-11-26").toBe(true);
+  });
+  it("지급요청일이 빈 요청: 등록일이 기준일 뒤여도 이번 금요일까지 등록된 것은 고를 것(지급 주 고르기, 사용자 카드 2026-12-17)", () => {
+    const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [
+      pay("3", "", "2026-12-03 09:00:00"), pay("4", "", "2026-12-05 09:00:00"),
+    ] } } } } as Captures);
+    const { model: m } = buildOwn(c, "20261130")!;
+    expect(m.fourWeeks.payDate).toBe("2026-12-04");
+    expect(m.unplannedRequests.map((q) => q.id)).toEqual(["pay_q3"]);
+  });
   it("대조 점검 건별: 지급요청일이 빈 요청은 「없음(등록 MM-DD)」, 구분은 짧은 이름(2026-12-08 사용자 「왜 이렇게 나와」)", () => {
     const c = caps({ intranet_payments: { label: "지급", parts: { p: { at, rows: [pay("1", "2026.12.04"), pay("3", "", "2026-11-27 09:00:00")] } } } } as Captures);
     const { model: m } = buildOwn(c, "20261130")!;
