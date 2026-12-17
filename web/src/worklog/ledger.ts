@@ -8,7 +8,7 @@ import { plRows } from "../calc/profit";
 import { leadDate, normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { bookYears, joinYears } from "../calc/prev";
-import { isoAddDays, isoMonthEnd, toIso } from "../calc/util";
+import { isoAddDays, isoMonthEnd, median, toIso } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import type { LedgerEdit } from "./model";
 
@@ -125,8 +125,8 @@ export function ledgerLag(l: Ledger, ym: string): { src: string; n: number; medi
     by.set(k, [...(by.get(k) ?? []), d]);
   }
   return SRC_ORDER.filter((k) => by.get(k)?.length).map((src) => {
-    const xs = by.get(src)!.sort((a, b) => a - b), h = xs.length >> 1;
-    return { src, n: xs.length, median: xs.length % 2 ? xs[h]! : Math.round((xs[h - 1]! + xs[h]!) / 2) };
+    const xs = by.get(src)!;
+    return { src, n: xs.length, median: median(xs)! };
   });
 }
 

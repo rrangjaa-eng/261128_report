@@ -10,7 +10,7 @@ describe("requestPayTiming (지급 요청 등록일 → 장부에서 실제로 �
     const lines = [cost1, T("20261001", "1", "25300", 0, 100, "X1"), cost2, T("20261010", "2", "25300", 0, 200, "X1"),
       T("20261031", "3", "25300", 100, 0, "X1"), T("20261031", "3", "10300", 0, 100), T("20261120", "4", "25300", 200, 0, "X1"), T("20261120", "4", "10300", 0, 200)];
     const r = requestPayTiming([{ payId: "pay:1", partner: "가", reg: "20261001", line: cost1 }, { payId: "pay:2", partner: "가", reg: "20261011", line: cost2 }], lines);
-    expect(r.byPartner.get("가")).toEqual({ days: 30, count: 2 });   // 30일, 40일 → 가운데(아래쪽) 30
+    expect(r.byPartner.get("가")).toEqual({ days: 35, count: 2 });   // 30일, 40일 → 두 가운데 평균 35(사용자 카드 2026-12-17)
     expect(r.company).toBeNull();   // 5건 미만이면 회사 값은 쓰지 않음
   });
   it("전표에 예금 대변이 바로 있으면 전표일. 아직 안 갚은 요청·등록일 없는 요청은 표본에서 뺀다", () => {

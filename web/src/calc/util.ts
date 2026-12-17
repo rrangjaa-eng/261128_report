@@ -56,3 +56,10 @@ export const shortDate = (d: string, refYear: number) => { const s = toYmd(d); r
 /** 근거 줄 id. seq 가 있으면 jl:seq, 없으면 jl:날짜-전표-계정-차변-대변. */
 export const lineId = (l: JournalLine) =>
   l.seq ? `jl:${l.seq}` : `jl:${l.date}-${l.voucher}-${l.account}-${l.debit}-${l.credit}`;
+
+/** 중앙값(사용자 카드 2026-12-17): 홀수 건은 가운데, 짝수 건은 두 가운데 평균을 반올림. 없으면 null. 걸린 날·반영 비율 등 모든 중앙값이 이것 하나. */
+export function median(xs: readonly number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b), h = s.length >> 1;
+  return s.length % 2 ? s[h]! : Math.round((s[h - 1]! + s[h]!) / 2);
+}

@@ -185,7 +185,7 @@ describe("할 일 처리 소요일(사용자 2026-11-30, 테스트 자료)", () 
         { id: "x3", title: "B", fromRoutine: "rb|2099-03-05", due: "2099-03-05", doneOn: "2099-03-05", doneAt: "2099-03-05T03:00:00Z", createdAt: t, updatedAt: t }] };
     expect(w.todos.map((x) => todoLead(w, x))).toEqual([5, 60, null]);   // 3/6 0시(서울)=3/5 15시Z → 3/8 3시Z
     expect([leadText(5), leadText(60)]).toEqual(["5시간", "2.5일"]);
-    expect(leadSummary(w, "2099-03-01", "2099-03-31")).toEqual({ n: 2, median: 32.5 });
+    expect(leadSummary(w, "2099-03-01", "2099-03-31")).toEqual({ n: 2, median: 33 });   // 두 가운데 평균 32.5 → 반올림 33(중앙값 한 정의, 사용자 카드 2026-12-17)
   });
   it("완료를 누르면 누른 시각이 남고, 풀면 지워짐", () => {
     const w: Worklog = { ...emptyWorklog(), todos: [{ id: "y", title: "직접", createdAt: t, updatedAt: t }] };
