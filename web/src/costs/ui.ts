@@ -4,11 +4,9 @@
 import type { Captures } from "../localstore";
 import { pageTable } from "../secTabs";
 import { plValue } from "../calc/profit";
-import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
-import { normalizeJournal, type JournalLine } from "../calc/journal";
-import { withoutClosingTransfer } from "../calc/statement";
-import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
+import type { JournalLine } from "../calc/journal";
+import { buildCostTable, costLines, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
 import { nowBookDate } from "../report/fromCalcUtil";
 import { isProvisionalMonth } from "../calc/provisional";
@@ -175,11 +173,9 @@ export function mountCosts(root: HTMLElement, today: () => string) {
   });
   return {
     show(all: Captures, fixes: CheckFixes | null) {
-      const inp = inputsFromCaptures(all, fixes);
-      lines = withoutClosingTransfer(normalizeJournal(inp.journalRows).lines);   // 올해 장부에 마감 전표가 들어간 뒤(다음 해 초 결산)에도 비용이 상쇄되지 않게
-      // 작년 분개장엔 12/31 마감 대체 전표가 있어 그대로 더하면 수익·비용이 0 으로 지워진다 → 뺀다.
-      prevLines = inp.prevJournalRows ? withoutClosingTransfer(normalizeJournal(inp.prevJournalRows).lines) : [];
-      trial = trialCheck(lines, inp.trial ? { rows: inp.trial.rows, asOf: inp.trial.asOf } : null);
+      const c = costLines(all, fixes);
+      lines = c.lines; prevLines = c.prevLines ?? [];
+      trial = trialCheck(lines, c.trial ? { rows: c.trial.rows, asOf: c.trial.asOf } : null);
       if (!lines.length && !prevLines.length) { s = null; draw(); return; }
       if (!s) {
         const year = (lines[0] ?? prevLines[0])!.date.slice(0, 4);

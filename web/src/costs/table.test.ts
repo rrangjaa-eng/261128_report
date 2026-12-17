@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "../calc/journal";
-import { accountList, buildCostTable, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
+import type { Captures } from "../localstore";
+import { accountList, buildCostTable, costLines, costSavings, costWhy, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
 import { costSheet } from "./xlsx";
 import { defaultPeriod } from "./ui";
 
@@ -119,5 +120,69 @@ describe("비용표 잠정 표시: 장부 마지막 날짜의 달과 전월(사�
     const html = renderCosts(t, s, { depts: [], years: ["2026"], today: "20260404", book: "20260228", trial: null, lines: [] });
     const heads = [...html.matchAll(/data-sort="m(\d+)"[^]*?<\/th>/g)].map((x) => [x[1], x[0].includes("잠정")]);
     expect(heads).toEqual([["1", true], ["2", true], ["3", false]]);
+  });
+});
+
+describe("경영 살핌 ① 아낄 곳: 작년 같은 기간과 견줌(같은 비용표·plSum 만 씀)", () => {
+  const tr = (date: string, code: string, name: string, debit: number, trade: string, credit = 0, dept = "[0002]기획1팀", pj = ""): RawRow =>
+    ({ ...row(date, code, name, debit, credit, dept), cd_trade: trade, nm_trade: `거래처${trade}`, nm_project: pj });
+  const now = normalizeJournal([
+    tr("20260110", "83100", "지급수수료(판)", 900, "1"), tr("20260210", "83100", "지급수수료(판)", 300, "2"),
+    tr("20260115", "81100", "복리후생비(판)", 100, "1"),
+    tr("20260120", "45500", "외주용역비(도)", 2000, "3", 0, "[0003]기획2팀", "[W1][P1] 행사"),
+    tr("20260120", "41200", "용역매출", 0, "9", 5000),
+    tr("20260120", "99800", "법인세등", 50, "9"),                     // 법인세: 아낄 곳에서 뺌
+    tr("20260410", "83100", "지급수수료(판)", 5000, "1"),               // 기간 밖
+  ]).lines;
+  const prev = normalizeJournal([
+    tr("20250110", "83100", "지급수수료(판)", 200, "1"),
+    tr("20250115", "81100", "복리후생비(판)", 150, "1"),
+    tr("20250120", "45500", "외주용역비(도)", 1500, "3", 0, "[0003]기획2팀", "[W1][P0] 옛 행사"),
+    tr("20250120", "41200", "용역매출", 0, "9", 5000),
+  ]).lines;
+
+  it("계정마다 올해·작년·늘어난 금액·비율·매출 대비, 늘어난 금액 큰 순", () => {
+    const s = costSavings(now, prev, { year: "2026", from: 1, to: 3 });
+    expect([s.salesNow, s.salesPrev, s.now, s.prev]).toEqual([5000, 5000, 3300, 1850]);
+    expect(s.rows.map((r) => [r.code, r.now, r.prev, r.diff])).toEqual([["83100", 1200, 200, 1000], ["45500", 2000, 1500, 500], ["81100", 100, 150, -50]]);
+    const f = s.rows[0]!;
+    expect([f.rate, f.shareNow, f.sharePrev]).toEqual([5, 0.24, 0.04]);
+  });
+  it("「주의」는 늘었고 매출 대비 비율도 오른 계정만(매출이 늘어 같이 는 것은 아님)", () => {
+    const more = normalizeJournal([...[
+      tr("20260110", "83100", "지급수수료(판)", 400, "1"), tr("20260120", "41200", "용역매출", 0, "9", 10000)]]).lines;
+    const s = costSavings(more, prev, { year: "2026", from: 1, to: 3 });
+    expect(s.rows.find((r) => r.code === "83100")!.flag).toBe(null);   // 200/5000 = 4% → 400/10000 = 4%
+    expect(costSavings(now, prev, { year: "2026", from: 1, to: 3 }).rows.map((r) => r.flag)).toEqual(["주의", "주의", null]);
+  });
+  it("작년 장부가 없으면 작년 칸은 모름(null, 0원으로 보이지 않음)·주의 없음", () => {
+    const s = costSavings(now, null, { year: "2026", from: 1, to: 3 });
+    expect([s.prev, s.salesPrev]).toEqual([null, null]);
+    expect(s.rows.map((r) => [r.code, r.prev, r.diff, r.flag])).toEqual([["45500", null, null, null], ["83100", null, null, null], ["81100", null, null, null]]);
+  });
+  it("왜 늘었나: 고른 계정을 거래처·팀·프로젝트별로(코드로 묶음), 늘어난 금액 큰 순", () => {
+    const o = { year: "2026", from: 1, to: 3, code: "83100" };
+    expect(costWhy(now, prev, o, "trade").map((r) => [r.key, r.name, r.now, r.prev, r.diff])).toEqual([["1", "거래처1", 900, 200, 700], ["2", "거래처2", 300, 0, 300]]);
+    expect(costWhy(now, prev, { ...o, code: "45500" }, "project").map((r) => [r.key, r.now, r.prev])).toEqual([["P1", 2000, 0], ["P0", 0, 1500]]);
+    expect(costWhy(now, prev, { ...o, code: "45500" }, "dept").map((r) => [r.key, r.name, r.diff])).toEqual([["0003", "기획2팀", 500]]);
+  });
+});
+
+describe("비용을 셀 장부 줄 한 곳(costLines): 비용표 메뉴·경영 살핌이 같이 씀", () => {
+  const at = "2026-12-17T00:00:00Z";
+  const j = (d: string, no: string, acct: string, nm: string, dr: number, cr: number) =>
+    ({ da_date: d, no_acct: no, sq_acttax2: `${no}${acct}`, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr });
+  it("작년 분개장 12/31 마감 대체 전표는 빼고(비용이 0 으로 지워지지 않게), 작년 분개장이 없으면 null", () => {
+    const cap = (prev: boolean) => ({
+      wehago_journal: { label: "분개장", parts: { a: { at, rows: [j("20260110", "1", "83100", "지급수수료(판)", 100, 0), j("20260110", "1", "10300", "보통예금", 0, 100)] } } },
+      ...(prev ? { wehago_journal_prev: { label: "작년", parts: { a: { at, rows: [
+        j("20250110", "1", "83100", "지급수수료(판)", 70, 0), j("20250110", "1", "10300", "보통예금", 0, 70),
+        j("20251231", "9", "40000", "손익", 70, 0), j("20251231", "9", "83100", "지급수수료(판)", 0, 70),
+      ] } } } } : {}),
+    }) as unknown as Captures;
+    const c = costLines(cap(true), null);
+    expect(c.lines.length).toBe(2);
+    expect(costSavings(c.lines, c.prevLines, { year: "2026", from: 1, to: 12 }).prev).toBe(70);
+    expect(costLines(cap(false), null).prevLines).toBeNull();
   });
 });
