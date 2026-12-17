@@ -97,12 +97,18 @@ export function reopenTodo(wl: Worklog, id: string, now: string, keepEntry = fal
     todos: wl.todos.map((x) => (x.id === id ? (({ bound: _b, carried: _c, ...rest }) => ({ ...rest, doneOn: undefined, doneAt: undefined, entryId: undefined, updatedAt: now }))(x) : x)) };
 }
 
-/** 보이는 순서: 안 한 것(기한 지난 것 → 기한 가까운 것 → 기한 없음) 다음 최근 완료. */
+/** 「곧 할 일」 = 기한 7일 전부터(사용자 카드 2026-12-17). 오늘 일지·첫 화면·반복 업무 보이기가 이것 하나. */
+export const SOON_DAYS = 7;
+
+/** 보이는 순서: 안 한 것(기한 지난 것 → 기한 가까운 것 → 기한 없음) 다음 최근 완료.
+ *  shown = 보일 안 한 것: 반복 업무는 기한이 SOON_DAYS 안에 들어올 때부터. */
 export function todoList(wl: Worklog, today: string) {
   const live = wl.todos.filter((t) => !t.deleted);
   const open = live.filter((t) => !t.doneOn).sort((a, b) => (a.due ?? "9999") < (b.due ?? "9999") ? -1 : (a.due ?? "9999") > (b.due ?? "9999") ? 1 : a.createdAt < b.createdAt ? -1 : 1);
   const done = live.filter((t) => t.doneOn).sort((a, b) => (a.doneOn! < b.doneOn! ? 1 : -1));
-  return { open, overdue: open.filter((t) => t.due && t.due < today), soon: open.filter((t) => t.due && t.due >= today && t.due <= isoAddDays(today, 3)), done };
+  const soonEnd = isoAddDays(today, SOON_DAYS);
+  const shown = open.filter((t) => !t.fromRoutine || !t.due || t.due <= soonEnd);
+  return { open, shown, overdue: open.filter((t) => t.due && t.due < today), soon: open.filter((t) => t.due && t.due >= today && t.due <= soonEnd), done };
 }
 
 /** 할 일 고치기(제안서 2차 6-2 5번): 제목(빈 칸이면 그대로)·기한(빈 칸이면 기한 없음). 반복 업무에서 온 할 일은 기한이 약속한 날이라 바꾸지 않는다. */

@@ -62,11 +62,14 @@ export function entryFromEvent(ev: SiteEvent, id: string, now: string): Entry {
 }
 
 // ───────── 정기 운영 기한표(제안 4) ─────────
+/** 「안 씀」 기록을 뺀 사이트 기록(처리량과 같은 규칙, 코덱스 검토 업무일지 M06). 기한표·「이체 파일 만듦」이 이것 하나. */
+const liveEvents = (wl: Worklog) => (wl.events ?? []).filter((x) => !evDismissed(wl, x.id));
+/** 그 지급일의 대량이체 파일을 만들었나(「안 씀」은 뺌, 사용자 카드 2026-12-17: 기한표와 같게). */
+export const madeTransfer = (wl: Worklog, payDate: string): boolean => liveEvents(wl).some((e) => e.type === "이체 파일" && e.due === payDate);
 /** 기한이 있는 사이트 기록(이체 파일·주간 대표 보고): 한 날이 기한(지급일) 이하인가. 같은 기한에 여러 번이면 처음 한 것. */
 export function deadlineRows(wl: Worklog, start: string, end: string) {
   const first = new Map<string, SiteEvent>();
-  // 「안 씀」 기록은 빼고 고른다(처리량과 같은 규칙, 코덱스 검토 업무일지 M06).
-  for (const e of [...(wl.events ?? [])].filter((x) => !evDismissed(wl, x.id)).sort((a, b) => (a.at < b.at ? -1 : 1)))
+  for (const e of [...liveEvents(wl)].sort((a, b) => (a.at < b.at ? -1 : 1)))
     if (e.due && e.due >= start && e.due <= end && !first.has(`${e.type}|${e.due}`)) first.set(`${e.type}|${e.due}`, e);
   return [...first.values()].sort((a, b) => (a.due! < b.due! ? -1 : 1)).map((e) => ({ type: e.type, due: e.due!, date: e.date, onTime: e.date <= e.due!, label: e.label }));
 }

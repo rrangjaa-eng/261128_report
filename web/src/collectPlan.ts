@@ -50,6 +50,11 @@ export interface CollectPlanRow extends CollectGroup {
 const DAY = 86_400_000;
 /** 서울 날짜 YYYY-MM-DD. */
 export const seoulDay = (t: number) => seoulIso(t);
+/** 오래된 자료 = 받은 서울 날짜가 오늘(서울)보다 앞(사용자 카드 2026-12-17: 24시간이 아니라 날짜가 바뀌면). 읽을 수 없는 시각은 false. */
+export function isOldData(iso: string, now = Date.now()): boolean {
+  const t = Date.parse(iso);
+  return !isNaN(t) && seoulDay(t) < seoulDay(now);
+}
 /** 서울 YYYY-MM-DD 의 0시(UTC 밀리초). */
 const seoulStart = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
 const firstOfNextMonth = (d: string) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`; };

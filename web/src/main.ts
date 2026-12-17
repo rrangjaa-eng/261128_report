@@ -4,7 +4,8 @@ import { seoulYmd, isoAddDays, seoulIso } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, receivedAt, type Capture } from "./profile";
 import { watchFit, resetFit, fitPage } from "./fit";
-import { agoKo, isStale } from "./ago";
+import { agoKo } from "./ago";
+import { isOldData } from "./collectPlan";
 import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
@@ -514,12 +515,12 @@ const recalc = makeRecalc([
     sn("sn-checks", fails ? `불일치 ${cnt(fails)}개` : "");
     $("sn-checks").title = fails ? `불일치 점검 ${cnt(fails)}개` : "";
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
-    homeCollect = { have: hf.have, total: hf.total, at: hf.coreAt ?? null, stale: !!hf.coreAt && isStale(hf.coreAt) };
+    homeCollect = { have: hf.have, total: hf.total, at: hf.coreAt ?? null, stale: !!hf.coreAt && isOldData(hf.coreAt) };
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", fails ? `불일치 ${cnt(fails)}개` : "", `불일치 점검 ${cnt(fails)}개`);
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
-    const at = hf.coreAt, stale = !!at && isStale(at);
+    const at = hf.coreAt, stale = !!at && isOldData(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
     // 1월 첫 전표 전·위하고 이월 전이면 무엇을 기준으로 셌는지 한 줄(calc/yearview.ts).
     const book = lastAll ? yearView(lastAll, todaySeoul()).book : null;

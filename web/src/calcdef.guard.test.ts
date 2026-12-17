@@ -153,4 +153,22 @@ describe("계산 정의 한 곳", () => {
     for (const [f, re] of once) if ((fs.readFileSync(path.join(ROOT, f), "utf8").match(re) ?? []).length > 1) hits.push(`${f} (한 번만)`);
     expect(hits).toEqual([]);
   });
+  it("판정 기준 일곱은 원래 파일 하나(정할 규칙 묶음, 사용자 카드 2026-12-17)", () => {
+    const hits: string[] = [];
+    const rules: [RegExp, string][] = [
+      [/(?:const|function) median\b|\.length % 2 \?|s\.length >> 1|Math\.floor\(\w+\.length \/ 2\)/, "web/src/calc/util.ts"],          // 중앙값
+      [/daysLate (?:>=?|<=?) [1-9]\d/, "web/src/report/derive.ts"],                                                                         // 30일 넘게 연체
+      [/\b\w*(?:[Pp]rofit|gp|operating|op)\b\)? \/ \(?[\w.]*\b(?:revenue|rev|quote)\b(?! \*)|(?:revenue|rev)\w* - [\w.]*cost\w*\) \/ [\w.]*(?:revenue|rev)\b/, "web/src/calc/profit.ts"], // 이익률
+      [/type === "이체 파일" && \w+\.due ===/, "web/src/worklog/events.ts"],                                                              // 이체 파일 만듦
+      [/now - \w+ > \w*DAY\w* \* 60000|> 24 \* 60 \* 60 \* 1000/, "web/src/collectPlan.ts"],                                           // 오래된 자료
+      [/due <= (?:addDays|isoAddDays)\(\w+, \d+\)/, "web/src/worklog/todos.ts"],                                                         // 곧 할 일
+    ];
+    const allow = new Set(["web/src/closing/teambudget.ts"]);   // 다음 해 예산 어림 비율(표시 아님, 「–」로 둘 수 없음)
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      for (const [re, own] of rules) if (f !== own && !(allow.has(f) && own.endsWith("profit.ts")) && re.test(src)) hits.push(`${f} (${own})`);
+    }
+    expect(hits).toEqual([]);
+  });
 });
+

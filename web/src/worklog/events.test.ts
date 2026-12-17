@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyWorklog } from "./model";
-import { addEvents, candidates, checkSpan, deadlineRows, entryFromEvent, recordChecks, reportPrintEvent, transferEvent } from "./events";
+import { addEvents, candidates, checkSpan, deadlineRows, madeTransfer, entryFromEvent, recordChecks, reportPrintEvent, transferEvent } from "./events";
 
 const T = "2099-01-05T01:00:00Z"; // 테스트용 가상 날짜
 describe("사이트 기록 잇기(테스트 자료)", () => {
@@ -65,5 +65,16 @@ describe("연간 대표 보고 인쇄의 해는 서울 날짜로", () => {
     expect(e.keys).toEqual([`보고:year:${y - 1}`]);
     expect(e.label).toContain(`${y - 1}년`);
     expect(e.date).toBe(`${y}-01-10`);
+  });
+});
+
+describe("「이체 파일 만듦」 = 기한표와 같은 판정(사용자 카드 2026-12-17: 「안 씀」은 뺌)", () => {
+  it("안 씀으로 뺀 이체 파일 기록은 만든 것으로 보지 않는다", () => {
+    const T = "2099-01-05T01:00:00.000Z";
+    const tr = transferEvent({ madeAt: T, payDate: "20990106", file: "x", items: [{ sig: "a", amount: 1 }] });
+    const wl = addEvents(emptyWorklog(), [tr], T);
+    expect(madeTransfer(wl, tr.due!)).toBe(true);
+    expect(madeTransfer({ ...wl, dismissed: [tr.id] }, tr.due!)).toBe(false);
+    expect(deadlineRows({ ...wl, dismissed: [tr.id] }, tr.due!, tr.due!)).toEqual([]);
   });
 });
