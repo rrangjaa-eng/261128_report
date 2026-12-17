@@ -14,8 +14,8 @@ export function remainHow(m: ClosingModel): string {
   const r = m.remain, bm = +r.basis.slice(4, 6);
   if (r.method === "없음") return "한 해가 완료된 장부라 연말 추정은 장부 누계 그대로입니다.";
   const none = r.noIntranet ? " 인트라넷 프로젝트 자료가 없어 남은 매출·원가는 넣지 않았습니다(판관비만)." : "";
-  if (r.open) return `연말 추정 = ${bm}월 지금까지 장부 + 남은 ${r.months}달 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.${none}`;
-  return `연말 추정 = 마감 월(${bm}월)까지 장부 + 남은 ${r.months}달 예상입니다.${m.asOf !== r.basis ? ` 진행 중인 ${+m.asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 장부 대신 예상으로 셉니다.` : ""}${none}`;
+  if (r.open) return `연말 추정 = ${bm}월 지금까지 장부 + 남은 ${cnt(r.months)}달 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.${none}`;
+  return `연말 추정 = 마감 월(${bm}월)까지 장부 + 남은 ${cnt(r.months)}달 예상입니다.${m.asOf !== r.basis ? ` 진행 중인 ${+m.asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 장부 대신 예상으로 셉니다.` : ""}${none}`;
 }
 
 const WORDS: [string, string][] = [
@@ -34,7 +34,7 @@ const ASK = [
 /** 남은 판관비를 센 방법. 1월처럼 끝난 달이 없으면 작년 12월 × 12달 − 올해 지금까지(없으면 지금까지 속도). */
 function sgaWhy(r: ClosingModel["remain"]): string {
   const bm = +r.basis.slice(4, 6);
-  if (!r.open) return `${bm}월 실제 ${wonT(r.sgaMonthly, "모름")} × ${r.months}달`;
+  if (!r.open) return `${bm}월 실제 ${wonT(r.sgaMonthly, "모름")} × ${cnt(r.months)}달`;
   if (r.sgaFrom) return `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제 ${wonT(r.sgaMonthly, "모름")} × 12달 − ${bm}월 지금까지 ${wonT(r.sgaSoFar, "모름")}`;
   return `${bm}월 지금까지 ${wonT(r.sgaSoFar, "모름")}을 한 해로 늘린 값 − 지금까지(작년 12월 장부 없음)`;
 }
@@ -47,7 +47,7 @@ export function remainHtml(m: ClosingModel): string {
   const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${wonT(p.quote, "모름")}<div class="meta">${esc(p.quoteFrom)}</div></td><td class="n">${wonT(p.booked, "모름")}</td><td class="n">${wonT(p.revenue, "모름")}</td><td class="n">${wonT(p.requested, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : wonT(p.budgetLeft, "모름")}</td></tr>`).join("");
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>
-<p><b>남은 ${r.months}달에 이익이 ${wonT(net, "모름")} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
+<p><b>남은 ${cnt(r.months)}달에 이익이 ${wonT(net, "모름")} ${net >= 0 ? "더 생길" : "줄어들"} 것으로 봅니다.</b></p>
 <p class="meta">사유: 매출 ${wonT(r.revenue, "모름")}(프로젝트 ${cnt(r.projects.length)}개의 계산서 안 낸 매출) − 원가 ${wonT(r.cogs, "모름")}(${r.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청"}) − 판관비 ${wonT(r.sga, "모름")}(${sgaWhy(r)}, 감가상각비는 따로 반영해 제외). 영업외 손익은 예상하지 않습니다.</p>
 <details class="lines" data-key="remain-rows"><summary>프로젝트 ${cnt(r.projects.length)}개 근거 보기</summary>
 <div class="tw"><table><thead><tr><th>번호</th><th>행사</th><th>행사일</th><th class="n">견적</th><th class="n">장부 매출</th><th class="n">남은 매출</th><th class="n">지급 요청</th><th class="n">남은 실행가</th></tr></thead><tbody>${rows}</tbody>

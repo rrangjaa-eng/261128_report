@@ -241,7 +241,7 @@ export function reportBar(o: BarOpts): string {
   const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
   const eds = o.edits ? `<button type="button" class="rv-btn" data-edits-open aria-haspopup="dialog" title="대표 보고에서 고친 것 ${o.edits}칸 보기">고친 것<span class="w"> 보기</span> <b>${o.edits}</b></button>` : "";
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">PDF·인쇄</button>` : "";
-  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${o.miss}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
+  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${cnt(o.miss)}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
 }
 /** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
 const docTitle = (root: ParentNode) => root.querySelector(".kdoc-title")?.textContent?.trim() || null;

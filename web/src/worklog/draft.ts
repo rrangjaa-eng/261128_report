@@ -188,7 +188,7 @@ export function draftItems(wl: Worklog, kind: ReportKind, start: string, end: st
       const scope = [...new Set(es.map((e) => e.detail?.scope?.trim()).filter((x): x is string => !!x))];
       const res = es.filter((e) => e.detail?.result?.trim()).map((e) => e.detail!.result!.trim());
       if (res.length) scope.push(`결과: ${res.join(", ")}`);
-      out.push(it(`m1:${a}`, "1", `${a}: ${texts.slice(0, 4).join(", ")}${texts.length > 4 ? ` 외 ${texts.length - 4}가지` : ""}${scope.length ? ` (범위: ${scope.join(", ")})` : ""}`, es.map((e) => e.id)));
+      out.push(it(`m1:${a}`, "1", `${a}: ${texts.slice(0, 4).join(", ")}${texts.length > 4 ? ` 외 ${cnt(texts.length - 4)}가지` : ""}${scope.length ? ` (범위: ${scope.join(", ")})` : ""}`, es.map((e) => e.id)));
     }
     for (const r of p.redo) out.push(it(`m1r:${r.cause}`, "1r", `재작업(원인: ${r.cause}${r.depts.length ? ` · ${r.depts.join(", ")}` : ""}) 기록 ${cnt(r.entries)}건${r.qty.length ? `, ${r.qty.map(qtyText).join(", ")}` : ""}`, p.entries.filter((e) => e.redo?.cause === r.cause).map((e) => e.id)));
     for (const u of p.achievements) out.push(it(`a:${u.key}`, "2", `[${u.area}] ${achievementLine(u, end)}`, refsOf(u, end)));

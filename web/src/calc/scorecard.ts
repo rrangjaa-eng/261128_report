@@ -9,7 +9,7 @@ import type { TradeReceivable } from "./receivables";
 import { byTrade } from "./sales";
 import { tradeKey } from "./keys";
 import { esc } from "../report/format";
-import { amt, cnt } from "./money";
+import { amt, cnt, withUnit } from "./money";
 
 /** 매출 입금 보통 기준(docs/RULES.md 3: 세금계산서 작성일 60일 뒤). */
 export const NORMAL_DAYS = 60;
@@ -122,16 +122,15 @@ export interface LateTrade {
   amount: number; oldestAge: number;
 }
 
-const days = (n: number | null) => (n === null ? "–" : `${n}일`);
 const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 
 /** 성적표를 표 HTML 로. */
 export function scorecardHtml(c: Scorecard): string {
   const head = ["거래처", "올해 매출", "다 받은 건수", "다 받은 금액", "평균 회수일", "가장 오래 걸린 날", `${NORMAL_DAYS}일 넘겨 받은 비율`, "남은 매출채권", "가장 오래된 것"];
   const tr = c.rows.map((r) => `<tr><td>${esc(r.tradeName || r.tradeCode)}${r.tradeName ? ` <span class="meta">${esc(r.tradeCode)}</span>` : ""}${r.slowing ? ` <span class="pending" title="최근 3건 평균 ${r.recentAvg}일, 전체 평균 ${r.avgDays}일">최근 느려짐</span>` : ""}</td>`
-    + `<td class="n">${amt(r.sales)}</td><td class="n">${r.settledCount}</td><td class="n">${amt(r.settledAmount)}</td><td class="n">${days(r.avgDays)}</td><td class="n">${days(r.maxDays)}</td><td class="n">${pct(r.overRatio)}</td><td class="n">${amt(r.openBalance)}</td><td class="n">${days(r.oldestAge)}</td></tr>`).join("");
+    + `<td class="n">${amt(r.sales)}</td><td class="n">${cnt(r.settledCount)}</td><td class="n">${amt(r.settledAmount)}</td><td class="n">${withUnit(r.avgDays, "일", "–")}</td><td class="n">${withUnit(r.maxDays, "일", "–")}</td><td class="n">${pct(r.overRatio)}</td><td class="n">${amt(r.openBalance)}</td><td class="n">${withUnit(r.oldestAge, "일", "–")}</td></tr>`).join("");
   const t = c.total;
-  const foot = `<tr><th>합계·전체 가중 평균</th><td class="n">${amt(t.sales)}</td><td class="n">${t.settledCount}</td><td class="n">${amt(t.settledAmount)}</td><td class="n">${days(t.avgDays)}</td><td class="n">${days(t.maxDays)}</td><td class="n">${pct(t.overRatio)}</td><td class="n">${amt(t.openBalance)}</td><td class="n">${days(t.oldestAge)}</td></tr>`;
+  const foot = `<tr><th>합계·전체 가중 평균</th><td class="n">${amt(t.sales)}</td><td class="n">${cnt(t.settledCount)}</td><td class="n">${amt(t.settledAmount)}</td><td class="n">${withUnit(t.avgDays, "일", "–")}</td><td class="n">${withUnit(t.maxDays, "일", "–")}</td><td class="n">${pct(t.overRatio)}</td><td class="n">${amt(t.openBalance)}</td><td class="n">${withUnit(t.oldestAge, "일", "–")}</td></tr>`;
   return `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${tr || `<tr><td colspan="${head.length}">올해 매출·회수·남은 매출채권이 있는 거래처가 없습니다.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table>`
     + (c.noCode ? `<p class="meta">거래처코드가 없는 ${cnt(c.noCode)}곳은 표에서 제외했습니다.</p>` : "")
     + `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(c.how)}</p></details>`;

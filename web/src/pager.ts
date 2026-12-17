@@ -22,7 +22,7 @@ export const pageOf = (cuts: readonly number[], i: number): number => { let p = 
 
 /** 쪽 글: pg 는 0부터, from 은 0부터(보이는 첫 줄), to 는 보이는 끝 줄 다음 번호. */
 export const pagerText = (pg: number, pages: number, from: number, to: number, total: number): string =>
-  `${pg + 1} / ${cnt(pages)}쪽 · ${cnt((from + 1))}–${cnt(to)} / ${cnt(total)}건`;
+  `${cnt(pg + 1)} / ${cnt(pages)}쪽 · ${cnt((from + 1))}–${cnt(to)} / ${cnt(total)}건`;
 
 /** 표(anchor) 아래, 감싼 스크롤 칸(sc) 안에 실제로 놓인 것의 높이(옆에 나란히 놓인 것은 빼고 아래 것만). skip 은 세지 않는다(쪽 넘기기 줄 등). */
 export function heightBelow(anchor: Element, sc: Element, skip?: Element | null): number {

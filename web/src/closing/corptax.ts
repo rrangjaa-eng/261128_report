@@ -183,7 +183,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${Math.round(part * 1000) / 10}%)`;
   const parts = [
-    per ? `${when} 차마다 감가상각비 − 한도(대당 ${wonT(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}): ${per.map((x) => `${wonT(x.dep * part)}·${x.months}달`).join(", ")} → 넘은분 합 ${wonT(over)}`
+    per ? `${when} 차마다 감가상각비 − 한도(대당 ${wonT(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}): ${per.map((x) => `${wonT(x.dep * part)}·${cnt(x.months)}달`).join(", ")} → 넘은분 합 ${wonT(over)}`
       : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${wonT(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${wonT(over)}`,
     log === "아니오" ? `운행기록부가 없어 차 비용 ${wonT(cost)}(차량유지비 + 감가상각비) 중 ${wonT(costLimit)}까지만 업무용 → ${wonT(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
     back ? `한도가 남아 작년에 넘어온 감가상각비 ${wonT(back)}을 비용으로 돌림` : "",
@@ -301,7 +301,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     : d.annual === null ? `${d.why}`
     : o.yearEnd ? `한 해 ${wonT(depYear)}(${d.source}: ${d.why}) − 장부에 이미 넣은 값 ${wonT(depScaled)}`
     : d.source === "작년 장부" ? "장부 그대로(작년 장부만 있어 지금까지 항목은 수정하지 않음)"
-    : `한 해 ${wonT(d.annual)} × 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달/12 − 장부 ${wonT(booked)}(${d.source})`;
+    : `한 해 ${wonT(d.annual)} × 지난 ${cnt(Math.round((st.elapsed ?? st.months) * 100) / 100)}달/12 − 장부 ${wonT(booked)}(${d.source})`;
   return {
     yearEnd: !!o.yearEnd, year: st.year, pretax, added, carryLoss, base, computed,
     credits: usedSum, afterCredits: tax, minTaxFloor: floor, nong, carryNext, creditLines, local, prepaid, payable, taxTotal, netIncome,
@@ -310,7 +310,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       ...plRows(st, rm),
       { label: "± 감가상각비(결산 때 반영할 것)", amount: depAdj, note: depNote },
       { label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? "결산 때 쌓기로 고름: 매출채권 × 1% − 이미 쌓은 것" : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
-      { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? ` + 남은 ${rm.months}달 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
+      { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${wonT(st.pretax)}${rm.months ? ` + 남은 ${cnt(rm.months)}달 예상 ${wonT(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
         : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
       ...(exclusion ? [{ label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${wonT(c.amount)}`).join(", ") }] : []),
@@ -332,12 +332,12 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
 function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps"] {
   const r = (n: number) => Math.round(n);
   const note = `1~${st.months}월 장부 누계`;
-  const plus = (book: number, more: number, what: string) => (rm && rm.months ? `1~${st.months}월 장부 ${wonT(book)} + 남은 ${rm.months}달 예상 ${wonT(more)}(${what})` : null);
+  const plus = (book: number, more: number, what: string) => (rm && rm.months ? `1~${st.months}월 장부 ${wonT(book)} + 남은 ${cnt(rm.months)}달 예상 ${wonT(more)}(${what})` : null);
   const x = rm ?? { revenue: 0, cogs: 0, sga: 0 };
   return [
     { label: "매출", amount: r(st.revenue) + x.revenue, note: plus(st.revenue, x.revenue, "견적 − 장부 매출") ?? note },
     { label: "− 매출원가", amount: -(r(st.cogs) + x.cogs), note: plus(st.cogs, x.cogs, rm?.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청") ?? "외주·제작 등 원가 계정(451~799)" },
-    { label: "− 판관비", amount: -(r(st.sga) + x.sga), note: plus(st.sga, x.sga, `${rm?.sgaMonth}월 실제 × ${rm?.months}달, 감가상각비 제외`) ?? "급여·임차료 등(800~900)" },
+    { label: "− 판관비", amount: -(r(st.sga) + x.sga), note: plus(st.sga, x.sga, `${rm?.sgaMonth}월 실제 × ${cnt(rm?.months)}달, 감가상각비 제외`) ?? "급여·임차료 등(800~900)" },
     { label: "= 영업이익", amount: r(st.operating) + x.revenue - x.cogs - x.sga, note: "" },
     { label: "+ 영업외수익", amount: r(st.nonOpIn), note: "이자수익 등" },
     { label: "− 영업외비용", amount: -r(st.nonOpOut), note: "이자비용·기부금 등(법인세 계정 제외)" },

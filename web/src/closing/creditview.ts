@@ -70,7 +70,7 @@ export function renderCredit(m: ClosingModel): string {
 <div class="fig"><dt>추정 등급 범위</dt><dd>${esc(c.range)}</dd></div>
 <div class="fig"><dt>가장 좋은 점<small>${c.best ? `${esc(c.best.text)} · ${lvShow(c.best.level)}` : ""}</small></dt><dd>${c.best ? esc(c.best.name) : "미확인"}</dd></div>
 <div class="fig"><dt>가장 걸리는 점<small>${c.worst ? `${esc(c.worst.text)} · ${lvShow(c.worst.level)}` : "주의·미흡 판정 없음"}</small></dt><dd>${c.worst ? esc(c.worst.name) : "없음"}</dd></div>
-<div class="fig"><dt>결산 전에 할 일</dt><dd>${c.todos.length}가지</dd></div>
+<div class="fig"><dt>결산 전에 할 일</dt><dd>${cnt(c.todos.length)}가지</dd></div>
 </dl>
 <h4 data-sec="재무 12항목">근거: 재무 12항목(장부로 계산)</h4>
 <div class="tw"><table><thead><tr><th>영역</th><th>항목 · 계산</th><th class="n">우리 회사</th><th>판정</th><th>기준</th></tr></thead><tbody>${finRows}</tbody></table></div>

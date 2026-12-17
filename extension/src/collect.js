@@ -294,7 +294,7 @@ export function makeCollector({ replaceSources: save }) {
     }
     await replaceSources({ wehago_opening_trade: parts });
     const n = Object.values(parts).reduce((a, p) => a + p.rows.length, 0);
-    return `계정 ${last.size}/${cnt(names.size)}개 거래처 값 ${cnt(n)}줄` + (missing.length ? ` · 응답 없는 계정 ${cnt(missing.length)}개` : "");
+    return `계정 ${cnt(last.size)}/${cnt(names.size)}개 거래처 값 ${cnt(n)}줄` + (missing.length ? ` · 응답 없는 계정 ${cnt(missing.length)}개` : "");
   }
 
 
@@ -662,7 +662,7 @@ export function makeCollector({ replaceSources: save }) {
           parts[q] = prev ? { at: prev.at, rows: prev.rows || [], info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
           if (prev?.rows?.length) kept++;
         }
-        s.note = `${i + 1} / ${cnt(queries.length)}건${failed.length ? ` · 못 읽음 ${failed.length}` : ""}`;
+        s.note = `${cnt(i + 1)} / ${cnt(queries.length)}건${failed.length ? ` · 못 읽음 ${cnt(failed.length)}` : ""}`;
       }
       if (queries.length && failed.length === queries.length) throw new Error(`상세 ${cnt(queries.length)}건을 하나도 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음) · 예전 자료는 그대로 둠`);
       await replaceSources({ intranet_payment_details: parts });

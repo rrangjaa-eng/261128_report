@@ -336,7 +336,7 @@ function renderBudget(m: ClosingModel) {
 <p class="meta">${esc(day(cmp.at))}에 확정한 예산을 끝난 달까지의 장부와 견줍니다. 매출 달성률 ${cmp.company[0]!.ratio === null ? "—" : pc(cmp.company[0]!.ratio)}, 영업이익 차이 ${wonT(cmp.company[4]!.diff, "모름")}.</p>
 <div class="tw"><table class="budget">${head}<tbody>${cmp.company.map((r) => cr(r)).join("")}</tbody></table></div>
 <details class="lines" data-key="bg-cmp-team"><summary>팀별 ${cnt(cmp.teams.length)}곳</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.teams.map((t) => cr(t.revenue, `${t.name} 매출`) + cr(t.gp, `${t.name} 팀 총이익`)).join("")}</tbody></table></div></details>
-<details class="lines" data-key="bg-cmp-month"><summary>달마다 ${cmp.monthly.length}달</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.monthly.map((x) => cr(x.revenue, `${x.month}월 매출`) + cr(x.profit, `${x.month}월 영업이익`)).join("")}</tbody></table></div></details>`
+<details class="lines" data-key="bg-cmp-month"><summary>달마다 ${cnt(cmp.monthly.length)}달</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.monthly.map((x) => cr(x.revenue, `${x.month}월 매출`) + cr(x.profit, `${x.month}월 영업이익`)).join("")}</tbody></table></div></details>`
     : `<h4 data-sec="실적 비교">${m.st.year}년 확정 예산과 실적</h4><p class="meta">${m.st.year}년에 확정해 둔 예산이 없어 견줄 것이 없습니다. 아래에서 ${p.year}년 예산을 확정해 두면 ${p.year}년 장부가 모일 때 매월 비교합니다.</p>`;
   return `<h3 id="c-budget">${p.year}년 예산</h3>
 <p><b>${p.year}년 예산(추정): 매출 ${wonT(p.total.revenue, "모름")}, 영업이익 ${wonT(p.total.profit, "모름")}${p.total.revenue ? `(영업이익률 ${pc(p.total.profit / p.total.revenue)})` : ""}.</b> ${p.baseYear}년을 1년으로 늘린 값과 비교하면 매출 ${up(p.total.revenue, p.base.revenue)}, 영업이익 ${wonT(p.total.profit - p.base.profit, "모름")} 차이입니다.</p>
@@ -351,7 +351,7 @@ ${p.missing.map((t) => `<p class="tool-warn">${esc(t)}</p>`).join("")}
 ${form("예산 기준", [field("bg_growth", "회사 매출 성장률(%)", undefined, "number", "팀 성장률이 빈 팀에 사용합니다."), field("bg_raise", "급여 인상률(%)", undefined, "number"), field("bg_inflation", "물가 상승률(%)", undefined, "number")].join("") + teamFields)}
 <p><button type="button" class="tool-btn" data-budget-confirm>${c ? "이 예산으로 다시 확정" : "이 예산으로 확정"}</button> <span class="meta" data-budget-msg>${c ? `${esc(day(c.at))} 확정` : ""}</span></p>
 ${compare}
-<details class="lines" data-key="bg-basis"><summary>계산 방법 ${p.basis.length}가지</summary><ul class="notes">${p.basis.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`;
+<details class="lines" data-key="bg-basis"><summary>계산 방법 ${cnt(p.basis.length)}가지</summary><ul class="notes">${p.basis.map((t) => `<li class="meta">${esc(t)}</li>`).join("")}</ul></details>`;
 }
 
 /** 배당 총액별 세금표: 총액마다 늘어나는 소득세·건강보험료와 주주 실수령액, 주주별(옛 dividend.render 의 둘째 표). */

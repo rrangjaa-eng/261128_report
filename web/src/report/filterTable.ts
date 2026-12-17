@@ -36,7 +36,7 @@ export function ftWrap(id: string, o: FtOpt, tableHtml: string): string {
   const cut = o.chipMax && all.length > o.chipMax ? o.chipMax : all.length;
   const shown = all.slice(0, cut), rest = all.slice(cut);
   const more = rest.length
-    ? `<label class="ft-group"><span class="vh">${esc(o.moreLabel ?? "다른 필터")}</span><select class="ft-more" aria-label="${esc(o.moreLabel ?? "다른 필터")}"><option value="">${esc(o.moreLabel ?? "다른 필터")} ${rest.length}가지</option>${rest.map((c) => `<option value="${esc(c.k)}">${esc(c.label)} ${cnt(c.n)}건</option>`).join("")}</select></label>`
+    ? `<label class="ft-group"><span class="vh">${esc(o.moreLabel ?? "다른 필터")}</span><select class="ft-more" aria-label="${esc(o.moreLabel ?? "다른 필터")}"><option value="">${esc(o.moreLabel ?? "다른 필터")} ${cnt(rest.length)}가지</option>${rest.map((c) => `<option value="${esc(c.k)}">${esc(c.label)} ${cnt(c.n)}건</option>`).join("")}</select></label>`
     : "";
   const chips = shown.length
     ? `<div class="ft-chips" role="group" aria-label="필터">${shown.map((c) => `<button type="button" class="ft-chip" data-ftk="${esc(c.k)}" aria-pressed="${c.k === (o.def ?? "all")}">${esc(c.label)} <span class="ft-n">${cnt(c.n)}</span></button>`).join("")}</div>`

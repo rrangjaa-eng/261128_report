@@ -345,7 +345,7 @@ async function pickCond(name, re, optional = false) {
       const all = [...document.querySelectorAll("li.LSnghSelectResult_listitem a")];
       const boxes = [...document.querySelectorAll("[class*=SelectResult]:not(li), [class*=smartselect_result], ul.result_list")];
       const st = (e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return `${e.tagName.toLowerCase()}.${String(e.className || "").trim().split(/\s+/).slice(0, 2).join(".")}(${Math.round(r.width)}x${Math.round(r.height)} ${c.display}/${c.visibility}/${c.opacity})`; };
-      cardMark(`'${name}' 목록 안 보임 ${cnt(n + 1)}회: 문서의 항목 ${cnt(all.length)}개(크기 있는 것 ${all.filter(visible).length}) · 목록 상자 ${boxes.length ? boxes.slice(0, 4).map(st).join(",") : "없음"} · 단추 ${st(btn)} · 화면 그리기 ${document.visibilityState}`);
+      cardMark(`'${name}' 목록 안 보임 ${cnt(n + 1)}회: 문서의 항목 ${cnt(all.length)}개(크기 있는 것 ${cnt(all.filter(visible).length)}) · 목록 상자 ${boxes.length ? boxes.slice(0, 4).map(st).join(",") : "없음"} · 단추 ${st(btn)} · 화면 그리기 ${document.visibilityState}`);
       // 항목이 문서에는 있는데 그려지지 않았으면(크기 0) 그 항목을 바로 누른다(누르기는 그리기와 상관없다)
       const hid = all.find((a) => re.test(a.textContent.trim()));
       if (hid) {

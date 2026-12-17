@@ -175,7 +175,7 @@ const chain = (t: string, ms: any[], start: number | null, actual: boolean) => {
     if (prev !== null && !eq(prev + f.in - f.out - (f.deposit ?? 0), f.end)) broken.push(`${f.month}: ${amt(prev + f.in - f.out - (f.deposit ?? 0))}≠${amt(f.end)}`);
     prev = f.end;
   }
-  ok(t, actual ? "월초 + 입금 − 출금 − 정기예금 예치 = 월말(달마다 이어짐)" : "앞 달 말 + 입금 예정 − 출금 예정 = 월말", broken.length === 0, broken.slice(0, 3).join(" / ") || `${ms.length}달`);
+  ok(t, actual ? "월초 + 입금 − 출금 − 정기예금 예치 = 월말(달마다 이어짐)" : "앞 달 말 + 입금 예정 − 출금 예정 = 월말", broken.length === 0, broken.slice(0, 3).join(" / ") || `${cnt(ms.length)}달`);
   const months = ms.map((f) => f.month); let cont = true;
   for (let i = 1; i < months.length; i++) { const [y, mo] = months[i - 1].split("-").map(Number); const nx = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; if (months[i] !== nx) cont = false; }
   ok(t, "달이 빠짐·겹침 없이 이어짐", cont, months.join(","));
@@ -290,7 +290,7 @@ if (mm) {
   ok("본인·손익 / 부서별 손익", "부서 원가+판관비 합 = 회사 비용", eq(S(dp.map((d) => d.ytd.cost + d.ytd.sga)), m.profit.ytd.cost + m.profit.ytd.depreciation), `${amt(S(dp.map((d) => d.ytd.cost + d.ytd.sga)))}`);
   const u2 = uniq(dp.map((d) => d.id)); ok("본인·손익 / 부서별 손익", "id 겹침 없음", u2.pass, u2.detail);
   const pf = m.teams.map((x) => x.profitYtd).filter((x): x is number => typeof x === "number");
-  ok(t, "팀 이익 = 부서별 손익의 같은 부서", m.teams.every((x) => { const d = dp.find((y) => y.id === x.id); return !d || x.profitYtd == null || eq(x.profitYtd, d.ytd.revenue - d.ytd.cost - d.ytd.sga); }), `${pf.length}팀`);
+  ok(t, "팀 이익 = 부서별 손익의 같은 부서", m.teams.every((x) => { const d = dp.find((y) => y.id === x.id); return !d || x.profitYtd == null || eq(x.profitYtd, d.ytd.revenue - d.ytd.cost - d.ytd.sga); }), `${cnt(pf.length)}팀`);
   ok(t, "팀 실적 = 부서별 매출", m.teams.every((x) => { const d = dp.find((y) => y.id === x.id); return !d || eq(x.actualYtd, d.ytd.revenue); }), "");
   void noDept;
 }

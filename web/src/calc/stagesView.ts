@@ -16,7 +16,7 @@ export function stagesView(s: StageResult): string {
   const kinds = s.byKind.length
     ? table(["정체 유형", "용어 설명", "권장 행동", "수|n"], s.byKind.map(({ kind, n }) => {
       const k = STALL_KINDS[kind];
-      return `<tr><td>${esc(k.label)}</td><td>${esc(k.plain)}</td><td>${esc(k.todo)}</td><td class="n">${n}</td></tr>`;
+      return `<tr><td>${esc(k.label)}</td><td>${esc(k.plain)}</td><td>${esc(k.todo)}</td><td class="n">${cnt(n)}</td></tr>`;
     }))
     : `<p>멈춘 프로젝트가 없습니다.</p>`;
 

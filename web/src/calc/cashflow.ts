@@ -1,7 +1,7 @@
 // 자금: 시작 잔액, 4주(날짜별)·6개월(달별) 전망, 차입금 만기·세금 납부 대조.
 // 원칙(사용자 결정 2026-11-30): 4주 전망의 나갈 돈은 자금계획만. 지급 요청은 본인이 체크한 것만 더한다.
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
-import { parseAmount, readPair, wonT } from "./money";
+import { cnt, parseAmount, readPair, wonT } from "./money";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
@@ -448,7 +448,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
               let rest = 0;
               for (let x = addMonths(lastFull, 1); x <= pm; x = addMonths(x, 1)) rest++;
               const closed = g.balance(endOfMonth(lastFull)), e = Math.max(b, closed + rest * g.lastCredit);
-              if (e > b) { estimate = e; how += ` ${+lastFull.slice(4, 6)}월 말 잔액 ${wonT(closed)}에 남은 ${rest}달은 ${+lastFull.slice(4, 6)}월 실제 ${wonT(g.lastCredit)}씩 더 쌓인다고 보고 ${wonT(e)}으로 추정.`; }
+              if (e > b) { estimate = e; how += ` ${+lastFull.slice(4, 6)}월 말 잔액 ${wonT(closed)}에 남은 ${cnt(rest)}달은 ${+lastFull.slice(4, 6)}월 실제 ${wonT(g.lastCredit)}씩 더 쌓인다고 보고 ${wonT(e)}으로 추정.`; }
             } else if (g.lastCredit > b) { estimate = g.lastCredit; how += ` 월 마감 전이라 ${+lastFull.slice(4, 6)}월 실제 ${wonT(g.lastCredit)}으로 추정.`; }
           }
           how += moveOn;

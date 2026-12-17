@@ -32,7 +32,7 @@ export function editEvent(x: { at: string; kind: string; key: string; title: str
     label: `대표 보고 ${x.title} 수정: ${x.label}`, qty: { item: "대표 보고 고친 줄", amount: 1, unit: "건" }, keys: [`${x.kind}:${x.key}`] };
 }
 export function collectEvent(x: { at: string; sources: number }): SiteEvent {
-  return { id: `자료 수집|${day(x.at)}`, type: "자료 수집", at: x.at, date: day(x.at), label: `위하고·인트라넷 자료 수집(${x.sources}가지)`, qty: { item: "자료 수집", amount: 1, unit: "회" } };
+  return { id: `자료 수집|${day(x.at)}`, type: "자료 수집", at: x.at, date: day(x.at), label: `위하고·인트라넷 자료 수집(${cnt(x.sources)}가지)`, qty: { item: "자료 수집", amount: 1, unit: "회" } };
 }
 
 /** 같은 열쇠는 한 번만. 바뀐 게 없으면 같은 객체(저장하지 않게). 400일 지났고 작년 1월 1일보다 앞인 것만 버림(연간 보고 1월이 빠지지 않게, 검토 다-8). */

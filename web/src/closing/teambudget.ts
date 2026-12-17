@@ -56,7 +56,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   const basis: string[] = [], missing: string[] = [];
   const A = i.answers;
   const raise = (numAns(A, "bg_raise") ?? 0) / 100, infl = (numAns(A, "bg_inflation") ?? 0) / 100, growthAll = numAns(A, "bg_growth");
-  basis.push(`올해 실적 = ${Y}년 1~${closed}월 장부(마감 월까지). 12 ÷ ${closed}달을 곱해 1년으로 늘렸습니다.`);
+  basis.push(`올해 실적 = ${Y}년 1~${closed}월 장부(마감 월까지). 12 ÷ ${cnt(closed)}달을 곱해 1년으로 늘렸습니다.`);
 
   // 달별 매출 비중(회사 전체): 실적 없는 달은 실적 달 평균만큼.
   const byMonth = Array(12).fill(0) as number[];
@@ -85,7 +85,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     const raw = byMonth.map((v, k) => (k < closed && v > 0 ? v : avg));
     const sum = raw.reduce((a, b) => a + b, 0);
     weights = raw.map((v) => v / sum);
-    basis.push(`월별 매출은 올해 월별 매출 비중으로 나눴습니다${closed < 12 ? `(남은 ${12 - closed}달은 실적 달 평균만큼)` : ""}.`);
+    basis.push(`월별 매출은 올해 월별 매출 비중으로 나눴습니다${closed < 12 ? `(남은 ${cnt(12 - closed)}달은 실적 달 평균만큼)` : ""}.`);
   }
 
   // 팀(부서 코드)별
