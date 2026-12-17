@@ -26,7 +26,6 @@
 .transfer .sub { display: block; font-size: 12px; color: var(--muted); }
 .transfer .chk { width: 2.5em; text-align: center; }
 .transfer .chk input { width: 18px; height: 18px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 /* 제목 줄에 지급일·합계, 오른쪽 탭 줄 끝에 만들기 단추 */
 /* 왼쪽 머리(지급일·합계)와 오른쪽 탭 줄은 같은 높이 → 두 표가 같은 높이에서 시작 */
 .pay-lhead, .pay-tabs { box-sizing: border-box; height: 52px; }

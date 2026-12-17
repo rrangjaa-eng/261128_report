@@ -467,12 +467,7 @@ const recalc = makeRecalc([
     // 정합성 점검 결과를 날마다 남긴다(상태가 바뀐 날만). 사안의 발견일·해소일 후보가 된다.
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(failed("업무일지에 기록하지 못했습니다"));
   } },
-  // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
-  { name: "자금계획 변동", run: ({ all, fixes, change }) => planChg.show(all, fixes, change) },
-  // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
-  { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch((e) => { failed("결산을 다시 계산하지 못했습니다")(e); return null; }); } },
   // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
-  // 결산 다음(경영 살핌 연말 예상이 결산 모델의 남은 달 예상 closingModel.remain 을 나눠 씀 — 결산을 다시 셈하지 않음).
   // 경영 살핌도 같은 분개장 줄: costLines 한 번 정리해 둘에 함께 넘긴다. 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수).
   { name: "비용표·경영 살핌", run: ({ all, fixes }) => {
     const c = costLines(all, fixes);
@@ -484,6 +479,10 @@ const recalc = makeRecalc([
     const n = w ? flagCount(w.rows) : 0;
     shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
   } },
+  { name: "자금계획 변동", run: ({ all, fixes, change }) => planChg.show(all, fixes, change) },
+  // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
+  // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
+  { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch((e) => { failed("결산을 다시 계산하지 못했습니다")(e); return null; }); } },
   { name: "본인 확인표", run: async ({ all }) => {
     await own.show(all).catch(failed("현황을 다시 계산하지 못했습니다"));
     shell.refresh();

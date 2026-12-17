@@ -108,7 +108,7 @@ export function defaultPeriod(year: string, today: string): { from: number; to: 
 
 export function mountCosts(root: HTMLElement, today: () => string) {
   let lines: JournalLine[] = [], prevLines: JournalLine[] = [], trial: TrialCheck | null = null;
-  let s: State | null = null;
+  let s: State | null = null, bookYear = "";
   // 올해 분개장과 작년 분개장은 연도가 달라 겹치지 않는다. 표는 고른 연도 줄만 더한다(buildCostTable).
   const linesOf = (year: string) => [...lines, ...prevLines].filter((l) => l.date.slice(0, 4) === year);
   const draw = () => {
@@ -176,8 +176,11 @@ export function mountCosts(root: HTMLElement, today: () => string) {
       lines = c.lines; prevLines = c.prevLines ?? [];
       trial = trialCheck(lines, c.trial ? { rows: c.trial.rows, asOf: c.trial.asOf } : null);
       if (!lines.length && !prevLines.length) { s = null; draw(); return; }
+      // 해는 costLines 의 장부 해 하나(경영 살핌과 같음). 장부 해가 바뀌면(1월 새 분개장) 처음 해에 머물러 있던 비용표도 따라간다.
+      const year = c.year ? String(c.year) : (lines[0] ?? prevLines[0])!.date.slice(0, 4);
+      if (s && s.year === bookYear && year !== bookYear) s = null;
+      bookYear = year;
       if (!s) {
-        const year = (lines[0] ?? prevLines[0])!.date.slice(0, 4);
         s = { year, ...defaultPeriod(year, today()), dept: null, q: "", subs: true, sort: "", dir: 1, ev: null, hideSalary: true };
       }
       draw();

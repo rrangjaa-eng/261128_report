@@ -8,7 +8,7 @@
 ## 고친 것
 - 메뉴: `shell.ts` MENUS 8번째 `watch`(손익·프로젝트 다음), 주소 `#watch`·`#watch/<항목>`, 숫자 키 1~8, 찾기 목록, 휴대폰 「더 보기」.
   메뉴 옆 「주의 N」은 다른 메뉴와 같은 `shell.badge` 하나로.
-- 다시 계산: `recalc.ts` NEEDS·RECALC_PAGES 에 「경영 살핌」(분개장만 씀).
+- 다시 계산: `recalc.ts` NEEDS·RECALC_PAGES 에 「비용표·경영 살핌」 한 단계(분개장만 씀).
 - 그리기: `watch/view.ts`(새 합계 없음, 꼴은 money.ts 의 `eok`·`amt`·`pct`·`withUnit`).
   고른 줄을 누르면 거래처·팀·프로젝트별 원인 표가 작은 탭(`secTabs`)으로, 긴 표는 공용 쪽 나누기(`pageTable`).
 
@@ -16,7 +16,8 @@
 - 목록 1 : 자세히 2 격자: 점검 `.chk-md`·대량이체 `.pay-cols` 에 따로 있던 두 벌(간격 16·24px로 갈라짐)을 `.md-cols` 하나로. 세 화면이 함께 씀. `styles.standard.test` 가 다른 이름의 같은 격자를 막음.
 - 고른 줄 모양: 점검 전용 규칙을 `.md-cols tr.is-sel` 하나로.
 - 표 안 묶음 머리줄 `tr.grp > th`: 세무조정 표 전용(`.closing .tb-items`)이던 것을 한 곳으로.
-- 꼬리표 `.tag`: 결산 안에서만 모양이 있던 것을 어디서나. 화면 읽기 전용 글 `.sr`: 대량이체 안에서만 숨던 것을 어디서나.
+- 꼬리표 `.tag`: 결산 안에서만 모양이 있던 것을 어디서나. 화면 읽기 전용 글: 대량이체만 쓰던 `.sr` 를 지우고 사이트 공용 `.vh` 하나로.
+- 장부의 해: 비용표가 `lines[0]` 으로 따로 정하던 해를 `costLines` 의 해(bookYears) 하나로, 경영 살핌과 같게.
 - 쪽 나누기 고른 줄: `pageTable` 이 `is-target` 만 보던 것을 `filterTable` 과 같게 `is-sel` 도(STANDARD 「고른 줄이 있는 쪽을 연다」).
 - 휴대폰 쌓기: 넓은 표는 공용 `.ft-stack`(줄 `data-ft-row`, 칸 `data-l`). 정렬할 칸이 없는 표에 「정렬」 글자만 남던 것(원천세 표도 같음)을 공용 규칙에서 숨김.
 

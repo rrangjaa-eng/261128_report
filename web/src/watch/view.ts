@@ -25,7 +25,7 @@ export function listHtml(rows: readonly WatchRow[], sel: string | null): string 
   const groups = [...new Set(rows.map((r) => r.group))];
   const body = groups.map((g) => `<tr class="grp"><th colspan="4" scope="rowgroup">${esc(g)}</th></tr>` + rows.filter((r) => r.group === g).map((r) =>
     `<tr class="w-row${r.key === sel ? " is-sel" : ""}" data-w="${esc(r.key)}"><td class="c-name" title="${esc(r.label)}"><a href="#watch/${encodeURIComponent(r.key)}">${esc(r.label)}</a></td><td class="n">${unitText(r.now, r.unit, "sum")}</td><td class="n">${unitText(r.prev, r.unit, "sum")}</td><td class="w-f">${tag(r.flag)}</td></tr>`).join("")).join("");
-  return `<table class="w-list"><thead><tr><th>항목</th><th class="n">지금</th><th class="n">작년</th><th><span class="sr">표시</span></th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="w-list"><thead><tr><th>항목</th><th class="n">지금</th><th class="n">작년</th><th><span class="vh">표시</span></th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 // 휴대폰(600px 이하)은 공용 줄마다 쌓기(.ft-stack: 줄 data-ft-row, 칸 data-l) — 넓은 표의 이름 칸이 글자 하나 너비로 세로가 되지 않게.
