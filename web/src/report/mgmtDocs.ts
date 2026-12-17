@@ -5,7 +5,7 @@
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW } from "./docs";
-import { expectedCarry, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost, marginRatio } from "./derive";
+import { expectedCarry, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost, marginRatio } from "./derive";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
@@ -275,7 +275,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   }) : [];
   if (payTotal) rows.push({ date: payDayIn(fw), kind: "나감", label: `${day(fw.payDate)} 출금 ${cnt(pays.length)}건`, src: "1항 합계", amount: payTotal });
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정에 넣는다(사용자 2026-12-04). 체크해 금요일 출금에 넣은 요청은 뺀다.
-  const taken = new Set(pays.map((p) => `req_${p.id}`));
+  const taken = takenReqIds(pays);
   for (const e of fw.expected) if (!taken.has(e.id) && !isRough(e)) rows.push({ date: e.date, kind: e.kind, label: e.label, src: e.cat ?? "예상", amount: e.amount });
   // 그날 끝 잔액·가장 적은 날은 대표 보고 4주 표와 같은 한 벌(projectFourWeeks). 주 합·끝 잔액은 위 건별 줄을 더해 대표 보고와 대조.
   const pj = projectFourWeeks(fw, payoutsOf(m, st)), dayBal = new Map(pj.days.map((d) => [d.date, d.bal]));

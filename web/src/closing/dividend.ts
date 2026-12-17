@@ -3,7 +3,7 @@
 // 건강보험료: 회사 급여를 받는 주주(직장가입자)의 보수 외 소득(금융·그 밖의 소득)이 기준을 넘는 몫에 붙는 소득월액보험료(장기요양 포함, 본인이 다 냄).
 // 배당 총액별 세금표(옛 plan 의 table): 권장액, +1천만, +3천만, 2배(한도 안)에서 주주마다 세금·건강보험료.
 // 간이 계산: 본인 기본공제(기준표 「기본공제」)만 빼고 다른 공제·감면은 넣지 않는다. 세무사 확인 필요 어림값.
-import { localOf, personLocalRate, tenWon, progressive, rule, type RuleKey } from "./rules";
+import { lawYear, localOf, personLocalRate, tenWon, progressive, rule, type RuleKey } from "./rules";
 import { pctT, wonT } from "../calc/money";
 
 export interface Shareholder {
@@ -20,7 +20,9 @@ export interface Shareholder {
 }
 export interface DividendInput { year: number; shareholders: Shareholder[]; distributable: number; cashCap?: number }
 
-const STEP = 1_000_000;
+/** 배당 금액을 고르는 단위(100만 원). 배당 계산·급여 비교·배당 조언이 모두 이것을 쓴다. */
+export const DIV_STEP = 1_000_000;
+const STEP = DIV_STEP;
 
 /** 근로소득공제(한도 2천만 원). */
 /** 근로소득공제 표(소득세법 제47조): [총급여 상한, 그 구간 공제율, 앞 구간까지 공제액]. 조문 대조는 tablelaw.ts. */
@@ -31,10 +33,9 @@ export const WAGE_DED_YEARS: Record<number, { table: readonly [number, number, n
     cap: 20_000_000,
   },
 };
-/** 그해에 쓸 표: 그해 것, 없으면 가장 가까운 앞 해(그보다 앞이면 가장 이른 해) 것. 세법 기준표 baseRule 과 같은 규칙. */
+/** 그해에 쓸 표: 고르는 해는 세법 기준표와 같은 lawYear(rules.ts). */
 export function byYear<T>(t: Record<number, T>, year: number): T {
-  const ys = Object.keys(t).map(Number).sort((a, b) => b - a);
-  return t[ys.find((y) => y <= year) ?? ys[ys.length - 1]!]!;
+  return t[lawYear(Object.keys(t).map(Number), year)]!;
 }
 export function wageDeduction(gross: number, year: number): number {
   const { table, cap } = byYear(WAGE_DED_YEARS, year);

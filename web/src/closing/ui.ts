@@ -8,7 +8,7 @@ import { pageToTop } from "../fit";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
 import { readNoted, type Backend, type Captures } from "../localstore";
-import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
+import { answersFor, buildClosing, dropCleared, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renumberShareholders } from "./shareholders";
 import { renderClosing, PARTS, type Part } from "./view";
 import { printSheet } from "./printsheet";
@@ -320,7 +320,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     for (const f of fields) delete next[f.dataset.q!];
     // 줄을 빼고 더하는 칸(주주): 그 열쇠로 시작하는 답을 모두 지우고 지금 칸으로 다시 쓴다.
     const clear = (formEl.dataset.clear ?? "").split(",").filter(Boolean);
-    for (const k of Object.keys(next)) if (clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete next[k];
+    dropCleared(next, clear);
     try { await saveAnswers(backend, storeAnswers(stored, { ...next, ...parseAnswers(renumberShareholders(fields.map((f) => [f.dataset.q!, f.value]))) }, year)); }
     catch { formEl.insertAdjacentHTML("beforeend", `<p class="tool-warn">이 브라우저에 저장하지 못했습니다(사생활 보호 창이거나 저장 공간 부족).</p>`); return; }
     await draw(keep);
@@ -345,7 +345,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         const r = importAnswers(k.kind, await file.text(), year);
         notes.push(kind === "old" ? `${file.name}: ${r.note}` : r.note);
         if (!Object.keys(r.answers).length && !Object.keys(r.store ?? {}).length) continue;
-        for (const key of Object.keys(next)) if (r.clear.some((c) => key === c || (c.endsWith("_") && key.startsWith(c)))) delete next[key];
+        dropCleared(next, r.clear);
         Object.assign(next, r.answers);
         for (const [sk, sv] of Object.entries(r.store ?? {})) await backend.set(sk, sv);
         changed = true;

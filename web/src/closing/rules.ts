@@ -109,11 +109,16 @@ export const confirmText = (c: Confirmed) =>
 const revive = (v: unknown): unknown =>
   Array.isArray(v) ? v.map((b) => (Array.isArray(b) ? [b[0] === null ? INF : b[0], b[1]] : b)) : v;
 
+/** 세법 값을 쓸 해: 그해 것, 없으면 가장 가까운 앞 해, 그보다 앞이면 가장 이른 해. 기준표·배당 표가 모두 이것을 쓴다. */
+export function lawYear(years: readonly number[], year: number): number {
+  const ys = [...years].sort((a, b) => b - a);
+  return ys.find((v) => v <= year) ?? ys[ys.length - 1]!;
+}
+
 /** 코드에 적어 둔 값(확인 값·알림을 보지 않음). */
 export function baseRule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   const d: Def = DEFS[key];
-  const ys = Object.keys(d.years).map(Number).sort((a, b) => b - a);
-  const y = ys.find((v) => v <= year) ?? ys[ys.length - 1]!;
+  const y = lawYear(Object.keys(d.years).map(Number), year);
   const [value, note = ""] = d.years[y]!;
   // 그해 값을 따로 살펴 넣지 않았으면(앞 해 값을 빌려 쓰면) 개정 여부를 모름 → 확인 필요.
   const status: RuleStatus = y === year ? "자료확인" : "확인 필요";

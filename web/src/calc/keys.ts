@@ -10,6 +10,7 @@
 //   인트라넷 pro_num(링크 속 고유번호, 확장 0.4.2).
 // - 팀: 분개장 nm_dept 앞 [부서 코드](journal.ts deptOf).
 // - 계정: cd_acctit(accounts.ts).
+import { payProject } from "./payments";
 import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, projectCode } from "./journal";
@@ -28,7 +29,8 @@ export const codedTradeKey = (v: unknown): string => (hasTradeCode(v) ? tradeKey
 
 /** 카드 거래처 → 카드사. 카드사는 위하고 거래처 이름 「카드사_끝번호」에만 있다(카드 목록 cd_ctrade 에도 카드사 칸 없음).
  *  카드인지·어느 카드사인지는 여기 한 곳에서만 정한다(자금 전망 recurring.ts·현금흐름표 cashstmt.ts). 2026-12-17 실제 장부: 카드 거래처코드 13개가 모두 한 카드사에만 붙음. */
-export const cardCompanyOf = (tradeName: string): string | null => /^([^_\s]+)_\d{3,4}$/.exec(tradeName.trim())?.[1] ?? null;
+export const cardTradeOf = (tradeName: string): { company: string; tail: string } | null => { const c = /^([^_\s]+)_(\d{3,4})$/.exec(tradeName.trim()); return c ? { company: c[1]!, tail: c[2]! } : null; };
+export const cardCompanyOf = (tradeName: string): string | null => cardTradeOf(tradeName)?.company ?? null;
 
 /** 거래처코드가 없는 줄을 묶는 이름. 이름 글자로 거래처를 가르지 않는다(매출·매입·미수·미지급 모두, 땜빵 조사 묶음 2). */
 export const NO_TRADE = "거래처 코드 없음";
@@ -262,9 +264,10 @@ export function linkStats(x: LinkRaw): LinkStat[] {
     misses: nowhere.slice(0, MISS_MAX), all: nowhere });
 
   // 8. 지급 요청 → 인트라넷 프로젝트(pro_num). 행사명 [코드]와 pro_num 프로젝트의 [코드]가 다르면 못 이음으로 센다.
-  const byPro = new Map(projs.filter((p) => p.pro).map((p) => [p.pro, p.code]));
-  const pays = x.paymentRows.map((r) => ({ no: str(r.번호), pro: str(r.pro_num), code: projectCode(r.행사명) }));
-  const payMiss = pays.filter((p) => !p.pro || !byPro.has(p.pro) || (p.code && byPro.get(p.pro) !== p.code));
+  // 코드가 서로 다른지는 대표 보고·프로젝트와 같은 payProject(calc/payments.ts) 한 판단(중복 계산 묶음 12).
+  const proSet = new Set(projs.filter((p) => p.pro).map((p) => p.pro)), projRef = projs.filter((p) => p.pro && p.code).map((p) => ({ code: p.code!, proNum: p.pro }));
+  const pays = x.paymentRows.map((r) => ({ no: str(r.번호), pro: str(r.pro_num), conflict: payProject(r, projRef).conflict }));
+  const payMiss = pays.filter((p) => !p.pro || !proSet.has(p.pro) || p.conflict);
   out.push({ id: "payment-project", title: "지급 요청 → 인트라넷 프로젝트", key: "pro_num(링크 속 고유번호)", label: "지급 요청 → 인트라넷 프로젝트", what: "프로젝트를 찾은 지급 요청",
     why: !payMiss.length ? "" : pays.some((p) => p.pro) ? "프로젝트 번호가 없거나, 목록에 없거나, 행사명 [코드]와 다른 요청입니다." : "확장 0.4.2부터 받는 칸이라 다시 모으면 생깁니다.", ok: pays.length - payMiss.length, of: pays.length,
     note: pays.some((p) => p.pro) ? "pro_num 이 없거나 프로젝트 목록에 없거나 행사명 [코드]와 다른 요청" : "확장 0.4.2부터 받는 칸이라 다시 수집하면 생김",

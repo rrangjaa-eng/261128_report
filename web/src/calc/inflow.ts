@@ -18,7 +18,8 @@ import { payDayFrom, payFriday } from "./bizday";
 import { linkPlanToJournal, planOrigin, tradeKey } from "./keys";
 import type { JournalLine, RawRow } from "./journal";
 
-const AR_DAYS = 60;
+/** 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤(사용자 업무 규칙). 회수 가정·늦은 거래처·성적표 「넘김」이 모두 이 값 하나(중복 계산 묶음 12). */
+export const AR_DAYS = 60;
 const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 const weekday = weekdayOf;
 /** 기준일 다음 날부터 첫 출금일(payDayFrom 한 규칙). 예상(어림) 날짜를 놓는 데 쓴다: 장부가 들어온 날은 지난 날로 본다.

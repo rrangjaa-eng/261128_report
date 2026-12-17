@@ -8,9 +8,13 @@ import { leadDate, normDate, type RawRow } from "./journal";
 import type { CheckFixes } from "./fixes";
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
+/** 법인카드로 낸 지급요청(지급처 글자가 「법인카드…」). 카드 요청은 거래처 코드가 없어 이 글자로만 가린다(줄을 잇는 데는 쓰지 않음). 한 곳(중복 계산 묶음 12). */
+export const isCardPay = (partner: unknown): boolean => /^법인카드/.test(str(partner));
 
 /** 요청 열쇠 한 벌(화면·저장값·모을 때 겹친 줄 지우기 parts.ts paymentKey 모두): q<quo_num>, 없으면 n<번호>, 그것도 없으면 "". 저장된 값의 열쇠라 꼴을 바꾸지 않는다. */
 export const payReqKey = (r: RawRow): string => (str(r.quo_num) ? `q${str(r.quo_num)}` : str(r.번호) ? `n${str(r.번호)}` : "");
+/** 지급요청 목록 줄 ↔ 상세(intranet_payment_details) 열쇠: pro_num·quo_num(인트라넷 고유번호). 한 곳(중복 계산 묶음 12). */
+export const payDetailKey = (r: RawRow): string => `${str(r.pro_num)}|${str(r.quo_num)}`;
 /** 요청서에 적힌 지급일: 지급예정일, 없으면 지급요청일(YYYYMMDD). 비었거나 날짜로 못 읽으면 null. 지급 날을 읽는 곳은 여기 하나(중복 계산 묶음 7). */
 export const payDue = (r: RawRow | undefined): string | null => (r ? normDate(r.지급예정일) ?? normDate(r.지급요청일) : null);
 /** 지급 날 칸의 원문(못 읽을 때 화면·고칠 칸에 그대로 보임): 지급예정일, 없으면 지급요청일. */

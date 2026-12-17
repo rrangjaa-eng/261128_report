@@ -7,6 +7,7 @@ import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 import { toIso } from "../calc/util";
 import { cnt, eok, parseLooseAmount, pct, pctPt, pctPtT, withUnit, wonT } from "../calc/money";
+import { foundedOf } from "./credits";
 
 export type Level = "좋음" | "보통" | "주의" | "나쁨" | "모름";
 export type NonfinKey = "age" | "ceo" | "delinq" | "tax" | "suit" | "exp" | "conc" | "staff" | "cert" | "audit" | "site";
@@ -179,8 +180,8 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
   };
   // 업력: 설립일이 있으면 날짜로, 없으면 햇수 답으로
   let age: number | null = null, ageText = "설립일 입력 필요";
-  const f = (i.founded ?? "").replace(/\D/g, "");
-  if (f.length === 8) {
+  const f = foundedOf(i.founded)?.ymd;
+  if (f) {
     const d = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
     age = Math.max(0, (d(st.asOf) - d(f)) / 86_400_000 / 365.25);
     ageText = `${f.slice(0, 4)}년 설립 · ${age.toFixed(1)}년`;
@@ -232,8 +233,8 @@ export function creditPreview(st: Statements, input: CreditInput) {
   else if (((ly?.revenue && ly.revenue > 0) || (input.lastSt && input.lastSt.revenue > 0)) && lyYear === st.year - 1) {
     // 작년 같은 기간 장부가 모두 있지 않을 때(설립한 해 등): 작년 한 해 매출(평가서 값, 없으면 작년 장부)과 올해 매출(끝난 달 장부 + 남은 달 예상)을 견준다.
     const fromReport = !!(ly?.revenue && ly.revenue > 0), lastRev = fromReport ? ly!.revenue! : input.lastSt!.revenue;
-    const f = (input.founded ?? "").replace(/\D/g, "");
-    const lm = f.length === 8 && Number(f.slice(0, 4)) === lyYear ? 12 - (Number(f.slice(4, 6)) - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산
+    const f = foundedOf(input.founded);
+    const lm = f && f.y === lyYear ? 12 - (f.m - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산
     const base = (lastRev * 12) / lm;
     growth = { v: (annual / base - 1) * 100 };
     growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} 대비 올해 ${input.revenueYear.detail}`;

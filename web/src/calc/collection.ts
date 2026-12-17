@@ -1,6 +1,7 @@
 // 입금 습관: 거래처마다 매출 뒤 실제로 며칠 만에 돈을 받았나(예전 프로그램 insights 9).
 // 다 받은 매출(receivables.ts settled: 먼저 난 매출부터 들어온 돈으로 지움)만 센다. 거래처는 거래처코드로만 묶는다.
 // 전망(inflow.ts)은 자금계획에 없는 미수의 예상 입금일을 이 습관으로 잡는다(2026-11-30부터, 거래처 기록 2건 이상일 때). 이 점검은 60일 가정과 얼마나 달랐는지 보여 준다.
+import { AR_DAYS } from "./inflow";
 import type { TradeReceivable } from "./receivables";
 import { evIso, type CheckResult } from "./checks";
 import { hasTradeCode } from "./keys";
@@ -27,7 +28,7 @@ export function settledStats(xs: readonly { days: number; amount: number }[]): {
  * from(YYYYMMDD) 이후에 다 받은 것만. assumedDays: 지금 전망에 쓰는 가정(매출일 + N일).
  * companyDays = 센 거래처의 모든 다 받은 건을 한꺼번에 금액 가중(자금 전망·신용평가 회수일이 이 값을 쓴다).
  */
-export function collectionHabits(trades: TradeReceivable[], from: string, assumedDays = 60): { habits: CollectionHabit[]; companyDays: number | null; check: CheckResult } {
+export function collectionHabits(trades: TradeReceivable[], from: string, assumedDays = AR_DAYS): { habits: CollectionHabit[]; companyDays: number | null; check: CheckResult } {
   const habits: CollectionHabit[] = [], every: { days: number; amount: number }[] = [];
   for (const t of trades) {
     if (!hasTradeCode(t.tradeCode)) continue; // 코드 없는 거래처(이름 열쇠)는 안 셈

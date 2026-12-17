@@ -18,6 +18,11 @@ export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; w
 /** 금요일 출금이 4주 잔액에서 빠지는 날. 금요일 당일(지급일 = 장부일)이면 4주 첫날(장부일 잔액에는 아직 없음, 사용자 카드 2026-12-17).
  *  4주 표(projectFourWeeks)·주 서랍 건별 줄(proofs weekRows·bigMoves)·경영관리 4주 근거(mgmtDocs)가 모두 이 날을 쓴다. */
 const fourWeekStart = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => fw.weeks[0]?.from ?? fw.payDate;
+/** 계획 없는 지급 요청의 예상 출금 id(budget 「req:요청」을 fromCalc rid 로 바꾼 꼴). 체크해 금요일 출금에 넣은 요청을 예상에서 빼는 열쇠는 이것 하나(중복 계산 묶음 12). */
+export const reqExpId = (reqId: string) => `req_${reqId}`;
+export const isReqExp = (e: { id: string }) => e.id.startsWith("req_");
+/** 체크해 금요일 출금에 넣은 요청 → 예상에서 뺄 id. */
+export const takenReqIds = (ps: readonly { id: string; checked?: boolean }[]) => new Set(ps.filter((p) => p.checked).map((p) => reqExpId(p.id)));
 export const payDayIn = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => {
   const start = fourWeekStart(fw);
   return fw.payDate < start ? start : fw.payDate;
@@ -35,7 +40,7 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
 
   const expDay = new Map<string, { in: Won; out: Won }>();
   // 체크해 금요일 출금에 넣은 지급 요청은 '예상'(req_<요청 id>)에서 뺀다(두 번 세지 않게).
-  const taken = new Set(payouts.filter((p) => p.checked).map((p) => `req_${p.id}`));
+  const taken = takenReqIds(payouts);
   for (const e of fw.expected ?? []) {
     if (taken.has(e.id)) continue;
     // 확실한 예상은 확정(자금계획과 같은 줄)에 더한다.

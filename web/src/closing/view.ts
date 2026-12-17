@@ -140,12 +140,7 @@ function qField(q: Pick<Question, "key" | "label" | "options" | "input"> & { why
 function questionForm(qs: Question[], extra: string, answered: Pick<Question, "key" | "label" | "options" | "input">[]) {
   if (!qs.length && !extra && !answered.length) return "";
   const done = answered.length ? `<details class="lines" data-key="answered"><summary>답한 조건 ${cnt(answered.length)}개 — 수정</summary>${answered.map(qField).join("")}</details>` : "";
-  const fields = qs.map((q) => {
-    const input = q.options
-      ? `<select data-q="${esc(q.key)}"><option value="">미확인</option>${q.options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
-      : `<input data-q="${esc(q.key)}" type="${q.input === "date" ? "date" : "number"}" inputmode="${q.input === "number" ? "numeric" : "text"}">`;
-    return `<label class="q"><span class="q-label">${esc(q.label)}</span>${input}<span class="meta">${esc(q.why)} · 걸린 후보: ${esc(q.affects.join(", "))}</span></label>`;
-  }).join("");
+  const fields = qs.map(qField).join("");
   return `<details class="ask" data-key="questions"><summary>모르는 조건 ${cnt(qs.length)}개 답하기</summary><form class="closing-form questions">${fields}${extra}${done}
 <button type="submit" class="tool-btn">답 저장하고 다시 판정</button></form></details>`;
 }

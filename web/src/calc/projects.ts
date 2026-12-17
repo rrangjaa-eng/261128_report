@@ -8,9 +8,9 @@ import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
 import { tradeKey } from "./keys";
 import { payProject } from "./payments";
 import { evIso, type CheckResult } from "./checks";
-import { payDue, payIdOf, payReg } from "./payreq";
+import { isCardPay, payDue, payIdOf, payReg } from "./payreq";
 import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
-import { VAT_IN } from "./vat";
+import { netOfGross } from "./vat";
 import { prepayments, type Prepaid } from "./prepaid";
 import { plRows, plSum } from "./profit";
 import { localOf, personLocalRate, tenWon } from "../closing/rules";
@@ -291,7 +291,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (narrowed.length === 1 && !reserved.has(narrowed[0]!)) { used.add(narrowed[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: payReg(pay), line: narrowed[0]! }); continue; }
     // 후보가 하나뿐이면 프로젝트 코드 + 금액만으로 같은 건(이름을 못 찾아도). 다른 요청이 이미 잡은 줄이 아닐 때만.
     // 법인카드로 낸 요청은 파트너가 카드이고 장부 거래처는 가맹점이라 거래처코드를 견줄 수 없다: 이름을 못 찾은 것과 같이 본다.
-    const byCard = /^법인카드/.test(str(pay.파트너));
+    const byCard = isCardPay(pay.파트너);
     if (cands.length === 1 && (t.status !== "ok" || byCard) && !reserved.has(cands[0]!)) { used.add(cands[0]!); matched.push({ payId: pid, partner: str(pay.파트너), reg: payReg(pay), line: cands[0]! }); continue; }
     r.ambiguous.push(pid); cands.forEach((l) => reserved.add(l));
     // 같은 거래처·같은 금액 요청이 여러 건이고 장부 줄도 여러 줄인 경우(매달 같은 금액 등)를 아래에서 다시 본다.
@@ -359,7 +359,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     const t = resolveTrade(idx, partner);
     const narrowed = t.status === "ok" ? cands.filter((l) => tradeKey(l.tradeCode) === t.code) : [];
     if (narrowed.length === 1) return narrowed[0]!;
-    return cands.length === 1 && (t.status !== "ok" || /^법인카드/.test(partner)) ? cands[0]! : null;
+    return cands.length === 1 && (t.status !== "ok" || isCardPay(partner)) ? cands[0]! : null;
   };
   if (aheadLines.size) {
     for (const r of by.values()) for (const q of r.pending.items) {
@@ -417,7 +417,7 @@ export const sameWon = (a: number, b: number) => Math.abs(a - b) < 1;
  * 같음 · 요청 ÷ 1.1 의 끝수(1원 미만) · 원천세 뗀 금액(세금 끝수까지 정확히, 사용자 카드 2026-12-16).
  */
 export function fitsPay(line: number, pay: number, local: number): boolean {
-  return line === pay || sameWon(line, pay / VAT_IN) || WITHHOLD_RATES.some((r) => afterWithholding(line, r, local) === pay);
+  return line === pay || sameWon(line, netOfGross(pay)) || WITHHOLD_RATES.some((r) => afterWithholding(line, r, local) === pay);
 }
 
 /** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(rules.ts localOf: 소득세 × 개인지방소득세 비율, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */
