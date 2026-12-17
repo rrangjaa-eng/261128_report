@@ -27,9 +27,10 @@ export interface ReportOutlook extends YearOutlook {
   prev: { month: string; revenue: number } | null;
 }
 
-/** 결산 연말 어림 기록(closing-estlog)에서 같은 해·이번 달(YYYYMM) 앞의 마지막 기록. */
-export function prevEstimate(log: { year: number; month: string; revenue: number }[], year: number, month: string): { month: string; revenue: number } | null {
-  const xs = log.filter((x) => x.year === year && x.month < month).sort((a, b) => a.month.localeCompare(b.month));
+/** 결산 연말 어림 기록(closing-estlog)에서 같은 해·이번 달(YYYYMM) 앞의 마지막 기록.
+ *  예전 「늘림」 기록(12달로 늘려 등록되지 않은 일감까지 넣은 값)은 지금 전망(확정 + 확보)과 셈이 달라 견주지 않는다. */
+export function prevEstimate(log: { year: number; month: string; revenue: number; method?: string }[], year: number, month: string): { month: string; revenue: number } | null {
+  const xs = log.filter((x) => x.year === year && x.month < month && x.method !== "늘림").sort((a, b) => a.month.localeCompare(b.month));
   const x = xs[xs.length - 1];
   return x ? { month: x.month, revenue: x.revenue } : null;
 }

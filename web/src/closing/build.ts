@@ -260,12 +260,15 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const outlook = (() => {
     const tg = ext.teamTargets?.[String(st.year)] ?? null;
     const target = tg ? Object.entries(tg).filter(([k, v]) => !k.includes(":") && typeof v === "number" && v > 0).reduce((n, [, v]) => n + (v as number), 0) || null : null;
-    return { ...yearOutlook({ ytd: { revenue: stY.revenue, operating: stY.operating }, remain, target }), target, year: st.year, basis: yearBasis.date, method: remain.method,
-      projects: remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null } as ReportOutlook;
+    const o: ReportOutlook = { ...yearOutlook({ ytd: { revenue: stY.revenue, operating: stY.operating }, remain, target }), target, year: st.year, basis: yearBasis.date, method: remain.method,
+      projects: remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null };
+    return o;
   })();
   // 법인세 계산은 「중소기업 아님」이 확실할 때만 일반 기업으로 센다(판단 못 함은 중소기업으로).
   const sme = smeStatus(revenueYear, answers.independent).ok !== false;
-  const revenueYearOf = { amount: revenueYear, detail: `1~${stY.months}월 매출 ${won(stY.revenue)} + 남은 달 예상 ${won(Math.round(remain.revenue))} = 연 ${won(Math.round(revenueYear))}(추정)` };
+  const revenueYearOf = { amount: revenueYear, detail: remain.noIntranet
+    ? `1~${stY.months}월 매출 ${won(stY.revenue)}(인트라넷 자료가 없어 남은 달 매출 예상 없음) = 연 ${won(Math.round(revenueYear))}(추정)`
+    : `1~${stY.months}월 매출 ${won(stY.revenue)} + 남은 달 예상 ${won(Math.round(remain.revenue))} = 연 ${won(Math.round(revenueYear))}(추정)` };
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
   const A = answers as Record<string, unknown>;
   const prior = priorFrom(A);
@@ -298,7 +301,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   };
   const taxA: TaxAnswers = { sme, officerLoan: answers.officerLoan ?? null, car };
   const adjNow = taxAdjustments(st, lines, taxA);
-  const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true });
+  const adjYear = taxAdjustments(stP, paceLines, taxA, { yearEnd: true, revenueYear });
   // 대손충당금: 기본은 쌓지 않음(작년 결산처럼, 사용자 결정 2026-12-01). 「쌓음」을 고르면 연말 어림에서 뺀다.
   const badDebtBook = answers.badDebtBook === "쌓음";
   const badDebtAmt = badDebtHint(stY, 0).amount; // 연말 어림과 같이 끝난 달 기준 매출채권으로
