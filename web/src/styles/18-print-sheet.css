@@ -4,27 +4,27 @@
   body.print-sheet-on { height: auto; min-height: 0; overflow: visible; background: #fff; }
   body.print-sheet-on > :not(#print-sheet) { display: none !important; }
   body.print-sheet-on > #print-sheet { display: block; }
-  .kdoc.div-sheet { max-width: none; font-size: 11px; line-height: 1.45; color: #000; }
+  .kdoc.div-sheet { max-width: none; font-size: 12px; line-height: 1.45; color: #000; }
   .kdoc.div-sheet .kdoc-title { font-size: 20px; margin: 0 0 8px; padding-bottom: 6px; }
   .kdoc.div-sheet .approve tr:last-child td { height: 34px; }
-  .kdoc.div-sheet .kdoc-info th, .kdoc.div-sheet .kdoc-info td { padding: 3px 8px; font-size: 11px; }
+  .kdoc.div-sheet .kdoc-info th, .kdoc.div-sheet .kdoc-info td { padding: 3px 8px; font-size: 12px; }
   .kdoc.div-sheet .gist-sec.gist-box { margin: 8px 0 0; padding: 6px 10px; border: 1.5px solid #000; }
   .kdoc.div-sheet .gist-box > h2 { font-size: 12.5px; margin: 0 0 2px; }
   .kdoc.div-sheet .ds-head { margin: 2px 0 4px; font-size: 12px; }
   .kdoc.div-sheet .item > h2 { font-size: 13px; margin: 8px 0 3px; padding-bottom: 2px; border-bottom: 1px solid #000; }
-  .kdoc.div-sheet table { margin-top: 2px; font-size: 10.5px; break-inside: avoid; }
-  .kdoc.div-sheet .grid th, .kdoc.div-sheet .grid td, .kdoc.div-sheet .grid thead th { padding: 2px 6px; font-size: 10.5px; }
+  .kdoc.div-sheet table { margin-top: 2px; font-size: 12px; break-inside: avoid; }
+  .kdoc.div-sheet .grid th, .kdoc.div-sheet .grid td, .kdoc.div-sheet .grid thead th { padding: 2px 6px; font-size: 12px; }
   .kdoc.div-sheet .grid tr.sum td { font-weight: 700; }
   .kdoc.div-sheet .ds-figs th { text-align: left; font-weight: 500; width: 60%; background: none; }
   .kdoc.div-sheet .ds-figs th, .kdoc.div-sheet .ds-figs td { padding: 1px 6px; line-height: 1.35; }
   .kdoc.div-sheet .grid td, .kdoc.div-sheet .grid th { line-height: 1.35; }
-  .kdoc.div-sheet .gist-sec.gist-box .grid td.n { font-size: 11.5px; }
+  .kdoc.div-sheet .gist-sec.gist-box .grid td.n { font-size: 12px; }
   .kdoc.div-sheet p { margin: 3px 0; }
   .kdoc.div-sheet .ds-list { margin: 2px 0; padding-left: 1.3em; }
   .kdoc.div-sheet .ds-list li { margin: 1px 0; }
-  .kdoc.div-sheet .remark { font-size: 10px; margin: 2px 0 0; }
+  .kdoc.div-sheet .remark { font-size: 12px; margin: 2px 0 0; }
   /* 문서 정보 이름 칸·보고 요약 칸은 보고서(12)의 인쇄 여백을 그대로 쓴다 */
   .kdoc.div-sheet .kdoc-info th { padding-left: 0; }
   .kdoc.div-sheet .gist-box .grid td { padding: 10px 14px; }
-  .kdoc.div-sheet .note { font-size: 10px; margin: 8px 0 0; padding-top: 4px; }
+  .kdoc.div-sheet .note { font-size: 12px; margin: 8px 0 0; padding-top: 4px; }
 }

@@ -50,7 +50,7 @@ a.ref:hover { text-decoration-style: solid; }
   a.ref { text-decoration: none; }
   .is-target, .is-target > td { background: none; }
   .doc-sec { break-inside: avoid; padding: 10px 0; }
-  .doc table { font-size: 11.5px; }
+  .doc table { font-size: 12px; }   /* 인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(styles.standard.test) */
 }
 .nowrap { white-space: nowrap; }
 /* ───── 종이 보고서 양식: 결재란 · 기준일 줄 · 핵심 숫자 · 번호 절 · 끝. ───── */
@@ -92,7 +92,6 @@ a.ref:hover { text-decoration-style: solid; }
 }
 .doc .warn { color: #8a4b00; font-weight: 600; }
 .doc .sub.warn { font-weight: 400; }
-.doc td.n .sub { font-size: 11px; }
 @media (max-width: 560px) { .doc td.n .sub { font-size: 10.5px; letter-spacing: -0.02em; } }
 @media (max-width: 560px) {
   .paper table { font-size: 12.5px; }
@@ -144,6 +143,10 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
   .annex { break-before: page; border-top: none; margin-top: 0; padding-top: 0; }
   .item, .sub-item { break-inside: auto; }
   .grid tr { break-inside: avoid; }
+  /* 표가 쪽을 넘을 때 앞·뒤 쪽에 줄이 셋보다 적게 남지 않게(한 줄만 넘어가는 쪽을 만들지 않음). */
+  .grid:not(:has(tr:nth-child(11))) { break-inside: avoid; }   /* 10줄 이하 표는 쪽을 넘기지 않는다 */
+  .grid tbody tr:nth-child(-n+2) { break-after: avoid; }
+  .grid tbody tr:nth-last-child(-n+2) { break-before: avoid; }
   .tw { overflow: visible; }
 }
 .kdoc section { border: none; padding: 0; }
@@ -176,7 +179,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 /* 글씨는 다른 표와 같은 크기(사용자 2026-12-02 「차이가 큼」). 예전에 12px·8.5pt로 줄였던 까닭은 .kdoc .grid 여백(10px)·th.n 13% 폭이 이 표에도 걸렸기 때문 → 여백·폭만 이 표에 맞게 줄인다. */
 .kdoc .grid.teamop th, .kdoc .grid.teamop td { padding: 5px 3px; letter-spacing: -0.01em; }
 .grid.teamop td:first-child { min-width: 5em; }
-.grid.teamop td:first-child .sub { display: block; font-size: 11.5px; color: #555; }
+.grid.teamop td:first-child .sub { display: block; color: #555; }
 .grid.teamop tr.nonop td:first-child { white-space: normal; }
 .grid.teamop td.n { white-space: nowrap; }
 .grid.teamop tr:not(.mut):not(.sum) td:first-child { white-space: nowrap; }

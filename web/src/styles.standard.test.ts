@@ -72,3 +72,45 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절, 2026-12-17)", () => {
+  // @media print { … } 안의 font-size 만 본다(중괄호를 세어 블록 끝을 찾음).
+  const printBlocks = (s: string) => {
+    const out: string[] = [];
+    for (const m of s.matchAll(/@media[^{]*\bprint\b[^{]*\{/g)) {
+      let i = m.index! + m[0].length, depth = 1;
+      const start = i;
+      while (i < s.length && depth) { if (s[i] === "{") depth++; else if (s[i] === "}") depth--; i++; }
+      out.push(s.slice(start, i - 1));
+    }
+    return out;
+  };
+  const px = (v: string) => { const m = /^([\d.]+)(px|pt)$/.exec(v.trim()); return m ? (m[2] === "pt" ? +m[1] * 4 / 3 : +m[1]) : null; };
+  it("인쇄 블록 안 font-size 는 모두 12px(9pt) 이상", () => {
+    const bad: string[] = [];
+    for (const f of files) for (const b of printBlocks(css(f))) for (const m of b.matchAll(/([^{};]+)\{[^{}]*?font-size:\s*([\d.]+(?:px|pt))/g)) {
+      const v = px(m[2]!);
+      if (v !== null && v < 11.99) bad.push(`${f}: ${m[1]!.trim()} → ${m[2]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+  it("종이 문서 CSS(03·06·18)의 @media 밖 규칙도 인쇄에 그대로 쓰이므로 12px 이상", () => {
+    const outside = (s: string) => {
+      let out = "", i = 0;
+      for (const m of s.matchAll(/@media[^{]*\{/g)) {
+        if (m.index! < i) continue;
+        out += s.slice(i, m.index);
+        let k = m.index! + m[0].length, depth = 1;
+        while (k < s.length && depth) { if (s[k] === "{") depth++; else if (s[k] === "}") depth--; k++; }
+        i = k;
+      }
+      return out + s.slice(i);
+    };
+    const bad: string[] = [];
+    for (const f of files.filter((f) => /^(03|06|18)-/.test(f))) for (const m of outside(css(f)).matchAll(/([^{};]+)\{[^{}]*?font-size:\s*([\d.]+(?:px|pt))/g)) {
+      const v = px(m[2]!);
+      if (v !== null && v < 11.99) bad.push(`${f}: ${m[1]!.trim()} → ${m[2]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
