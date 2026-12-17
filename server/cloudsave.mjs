@@ -5,14 +5,22 @@
 // 예전: 확인 표시 하나마다 전체 자료가 새 기록으로 쌓여 하루 129개(2026-12-01).
 // 서버 계정의 토큰은 Cloud Run 메타데이터 서버에서 받는다(열쇠 파일 없음).
 import { createHash } from "node:crypto";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzip, gunzipSync, gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { GCS_API, isObj } from "./worklog.mjs";
 import { seoulIso, seoulStamp } from "./seoul.mjs";
 
 export const LATEST = "latest.json.gz";
 export const MAX_BYTES = 30 * 1024 * 1024;   // 압축 본문 한도
 const KIND = "report-261128-backup";
 const TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
-const API = "https://storage.googleapis.com";
+const API = GCS_API;
+const gunzipAsync = promisify(gunzip);
+/** 버킷에서 받은 몸(압축이면 풀어서, 200MB 까지) → JSON. 압축 풀기는 비동기(그동안 다른 요청이 기다리지 않게). */
+export async function unzipJson(buf) {
+  const plain = buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b ? await gunzipAsync(buf, { maxOutputLength: 200 * 1024 * 1024 }) : buf;
+  return JSON.parse(plain.toString("utf8"));
+}
 
 /** 메타데이터 서버 토큰(만료 1분 전까지 다시 씀). */
 export function metadataToken(fetchFn = globalThis.fetch) {
@@ -47,7 +55,6 @@ export function dataFingerprint(b) {
   return createHash("sha256").update(JSON.stringify({ extension: b.extension, uploads: b.uploads })).digest("hex");
 }
 
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 본인이 정한 값의 항목별 크기({"settings.minCash": 글자 수 …}). 줄어든 항목이 있는지 보는 데만 쓴다(값은 담지 않음). */
 export function editSizes(b) {
@@ -160,6 +167,10 @@ export function readBody(gz) {
   return { backup: b };
 }
 
+/** history/ 기록 이름: 모은 자료가 바뀐 저장(시각, historyName)과 그날 정한 값(-edits, editsName). [1] = YYYY-MM. 읽는 곳(되살리기·정리·자금계획 기록)이 모두 이것을 쓴다. */
+export const HISTORY_NAME = /^history\/(\d{4}-\d{2})-\d{2}(T\d{2}-\d{2}-\d{2}|-edits)\.json\.gz$/;
+/** 그 가운데 시각 이름(모은 자료가 바뀐 저장, 한 번 쓰면 바뀌지 않음). */
+export const SNAPSHOT_NAME = /^history\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json\.gz$/;
 /** 시각 → history 파일 이름(서울 시각, 2026-11-30T16-35-01). */
 export function historyName(now) {
   const s = seoulStamp(now).slice(0, 19).replace(/:/g, "-");
@@ -191,9 +202,7 @@ export function makeCloudSave({ bucket, token, fetchFn = globalThis.fetch, now =
   async function latestBody(auth) {
     const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(LATEST)}?alt=media`, { headers: { authorization: auth, "accept-encoding": "gzip" } });
     if (!r.ok) throw new Error(`지금 자료 읽기 실패(${r.status})`);
-    let buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) buf = gunzipSync(buf, { maxOutputLength: 200 * 1024 * 1024 });
-    return JSON.parse(buf.toString("utf8"));
+    return unzipJson(Buffer.from(await r.arrayBuffer()));
   }
 
   async function put(auth, name, gz, meta) {

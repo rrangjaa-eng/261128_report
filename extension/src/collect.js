@@ -1,9 +1,10 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
+import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { sameYearList } from "../../web/src/calc/parts.ts";
+import { CARD_BOOKED, CARD_EXCEL, CARD_NOT_BOOKED, cardStateOf } from "../../web/src/calc/recurring.ts";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
 // 자금계획 화면은 달 단위로만 고르므로 3개월 뒤 달은 그 달 끝까지 받는다.
@@ -282,7 +283,7 @@ export function makeCollector({ replaceSources: save }) {
     if (!last.size) {
       // 예전 조각은 두고 진단만 바꾼다.
       const all = (await chrome.storage.local.get("captures")).captures || {};
-      const old = Object.fromEntries(Object.entries(yearChanged ? {} : all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+      const old = keptParts(yearChanged ? {} : all.wehago_opening_trade?.parts);
       await replaceSources({ wehago_opening_trade: { ...old, 진단: { rows: [], info: diag } } });
       return `계정별 거래처 값 못 받음(${detail?.why || "응답 없음"})`;
     }
@@ -443,17 +444,17 @@ export function makeCollector({ replaceSources: save }) {
     const xr = ex?.found ? excelResult(sp.excel) : ex?.error ? { error: ex.error } : { capture: null };
     if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
     const x = xr.capture;
-    if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀", 받은방법: how, ...(x.cond ? { 요청조건: x.cond } : {}), ...(x.shape ? { 요청모양: x.shape } : {}) } };
+    if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: CARD_EXCEL, 받은방법: how, ...(x.cond ? { 요청조건: x.cond } : {}), ...(x.shape ? { 요청모양: x.shape } : {}) } };
     // 전표상태 「전체」로 받은 목록인지 한 곳(cardListProblem)에서 본다: 칸 글자, 못 읽었으면 받은 줄의 상태.
     const stored = Object.entries(((await chrome.storage.local.get("captures")).captures || {})[CARD_SCREEN.source]?.parts || {});
     const hadRows = stored.some(([k, p]) => cardYearOf(k) === year && (p.rows || []).length > 0);
     const listProblem = cardListProblem(r?.status, m.rows, hadRows, r?.statusOptions);
     if (listProblem) throw new Error(listProblem);
-    const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
+    const booked = m.rows.filter((y) => CARD_BOOKED.has(cardStateOf(y))).length;
     await replaceSources({ [CARD_SCREEN.source]: parts });
     dg.saved = true;
     const all = [...m.rows, ...(x ? x.rows : [])];
-    const notBooked = all.filter((y) => ["1", "5"].includes(String(y.ty_jungstat))).length;
+    const notBooked = all.filter((y) => CARD_NOT_BOOKED.has(cardStateOf(y))).length;
     const excelNote = x ? `엑셀 ${cnt(x.rows.length)}줄` : ex?.found ? "엑셀 자료 0줄" : "자료 칸에 엑셀 항목 없음";
     s.note = `카드사 ${cnt(m.rows.length)}줄 · ${excelNote} · 장부 미반영(확정가능·미추천) ${cnt(notBooked)}줄${booked ? "" : " · 전표확정 줄이 없음 — 위하고 전표상태가 「전체」인지 확인해 주세요"}${r?.status == null ? " · 전표상태 칸을 읽지 못함" : ""}`;
   }
@@ -606,7 +607,7 @@ export function makeCollector({ replaceSources: save }) {
         try {
           const all = (await chrome.storage.local.get("captures")).captures || {};
           const old = all[store]?.parts || {};
-          const keep = cleared || sameYearList(flat(old), flat(all[source]?.parts), kind) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+          const keep = cleared || sameYearList(flat(old), flat(all[source]?.parts), kind) ? {} : keptParts(old);
           await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
         } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
       }
@@ -660,7 +661,7 @@ export function makeCollector({ replaceSources: save }) {
           // 못 읽은 건: 예전에 읽은 상세가 있으면 지우지 않고 그대로 둔다(못읽음 표시는 남김, 제안서 2차 5-2 5번).
           const where = await fresh(), prev = oldDetails[q];
           failed.push(q);
-          parts[q] = prev ? { at: prev.at, rows: prev.rows || [], info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
+          parts[q] = prev ? { ...keepPart(prev), info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
           if (prev?.rows?.length) kept++;
         }
         s.note = `${cnt(i + 1)} / ${cnt(queries.length)}건${failed.length ? ` · 못 읽음 ${cnt(failed.length)}` : ""}`;

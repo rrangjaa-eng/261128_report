@@ -2,6 +2,7 @@
 import { parseAmount, parseLooseAmount } from "../../server/amount.mjs";
 import { payDue } from "../../web/src/calc/payreq.ts";
 import { scrub } from "../../web/src/upload/scrub.ts";
+import { isObj } from "../../server/worklog.mjs";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -98,7 +99,6 @@ export function intranetKey(pathname, search) {
   return [`page=${page}`, ...rest.map(([k, v]) => `${k}=${v}`)].join("&");
 }
 
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 /** {data:{...}} 로 싸여 왔으면 안쪽, 아니면 그대로. */
 const inner = (j) => (isObj(j) && isObj(j.data) ? j.data : j);
 // 줄이 든 칸: 시산표 main_rows(계정 줄), 차입금현황 group01(대출 줄). 예전 확장·프로그램이 읽던 칸과 같다.
@@ -205,9 +205,10 @@ export function wehagoTotal(text) {
   return null;
 }
 
-/** 요청 글자(쿼리·JSON)와 주소 쿼리의 [이름, 값] (본문 먼저). */
-function reqParams(url, body) {
-  const out = [];
+/** 요청의 두 글자: 본문(글자일 때)과 주소의 물음표 뒤. 요청 값을 읽는 곳이 모두 이 차례로 본다(중복 계산 묶음 12-다). */
+const reqTexts = (url, body) => [typeof body === "string" ? body : "", String(url).split("?")[1] || ""];
+/** 본문·주소 쿼리를 각각 이름=값 묶음으로(JSON 본문은 글자·숫자 값만). */
+function reqSources(url, body) {
   const fromJson = (t) => {
     try {
       const j = JSON.parse(t);
@@ -215,12 +216,10 @@ function reqParams(url, body) {
       return new URLSearchParams(Object.entries(j).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, String(v)]));
     } catch { return null; }
   };
-  for (const src of [typeof body === "string" ? body : "", String(url).split("?")[1] || ""]) {
-    const p = (src.trim().startsWith("{") && fromJson(src)) || new URLSearchParams(src);
-    out.push(...p);
-  }
-  return out;
+  return reqTexts(url, body).map((src) => (src.trim().startsWith("{") && fromJson(src)) || new URLSearchParams(src));
 }
+/** 요청 글자(쿼리·JSON)와 주소 쿼리의 [이름, 값] (본문 먼저). */
+const reqParams = (url, body) => reqSources(url, body).flatMap((p) => [...p]);
 
 const DATE_NAME = /(date|^da_|^dt_|ym|month|year|^yy)/i;
 /** 날짜 값(4·6·8자리)만 남긴 열쇠. 세션 값은 버린다. */
@@ -251,7 +250,7 @@ export function reqShape(url, body) {
 /** 요청에 실린 한 칸(key)의 값 개수(배열 길이, 「,」「|」로 나눈 개수). 칸이 없거나 비면 0. 묶음 6-2: 소득자를 고른 채 조회됐는지 확인. */
 export function reqListCount(url, body, key) {
   const n = (v) => (Array.isArray(v) ? v.reduce((a, x) => a + n(x), 0) : v == null || typeof v === "object" ? 0 : String(v).split(/[,|]/).map((x) => x.trim()).filter(Boolean).length);
-  for (const src of [typeof body === "string" ? body : "", String(url).split("?")[1] || ""]) {
+  for (const src of reqTexts(url, body)) {
     const t = src.trim();
     if (t.startsWith("{")) {
       try { const j = JSON.parse(t); if (isObj(j) && key in j) return n(j[key]); continue; } catch { /* 아래로 */ }
@@ -268,7 +267,7 @@ export function reqListCount(url, body, key) {
 export function reqCounts(url, body) {
   const out = [];
   const add = (k, n) => { if (n > 1 && !SESSION_KEY.test(k)) out.push(`${k}:${n}`); };
-  for (const src of [typeof body === "string" ? body : "", String(url).split("?")[1] || ""]) {
+  for (const src of reqTexts(url, body)) {
     const t = src.trim();
     if (t.startsWith("{")) {
       try {
@@ -315,17 +314,7 @@ export function captureKey(source, url, body) {
 export function wehagoKey(url, body) {
   const keep = ["start_date", "end_date", "dt_from", "dt_to", "gisu", "date", "cd_fitem"];
   const got = new Map();
-  const fromJson = (t) => {
-    try {
-      const j = JSON.parse(t);
-      if (!j || typeof j !== "object" || Array.isArray(j)) return null;
-      return new URLSearchParams(Object.entries(j).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, String(v)]));
-    } catch { return null; }
-  };
-  for (const src of [typeof body === "string" ? body : "", String(url).split("?")[1] || ""]) {
-    const p = (src.trim().startsWith("{") && fromJson(src)) || new URLSearchParams(src);
-    for (const k of keep) if (p.has(k) && !got.has(k)) got.set(k, p.get(k));
-  }
+  for (const p of reqSources(url, body)) for (const k of keep) if (p.has(k) && !got.has(k)) got.set(k, p.get(k));
   return [...got].map(([k, v]) => `${k}=${v}`).join("&") || "전체";
 }
 

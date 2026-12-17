@@ -78,6 +78,14 @@ export interface RecurringItem {
 export const CARD_NOT_BOOKED = new Set(["1", "5"]);
 /** 카드 사용으로 셀 전표상태(1·5 장부 미반영 + 2 전표확정·4 중복전표 장부 반영). 3 확정제외·6 삭제는 뺀다. */
 export const CARD_USED = new Set(["1", "2", "4", "5"]);
+/** 장부에 반영된 전표상태(2 전표확정·4 중복전표). 확장이 「전체」로 받은 목록인지 볼 때도 이것과 CARD_NOT_BOOKED 를 쓴다. */
+export const CARD_BOOKED = new Set(["2", "4"]);
+/** 줄의 전표상태 글자. */
+export const cardStateOf = (r: { ty_jungstat?: unknown }) => String(r.ty_jungstat ?? "").trim();
+/** 카드사 목록의 거래 구분(ty_trade, 확장 조회 조건 CARD_SCREEN.trade 와 받은 줄 검사가 함께 씀). */
+export const CARD_TRADE = "15";
+/** 엑셀로 올린 카드 자료 조각 표시(info.자료). 확장이 붙이고 화면이 읽는다. */
+export const CARD_EXCEL = "엑셀";
 /** 위하고 카드 목록 한 줄(카드사 매입). card = 카드 거래처코드(cd_ctrade), shop = 가맹점 거래처코드(cd_trade) — 둘 다 tradeKey(앞 0 뗌), 없으면 "".
  *  acct = 차변 계정코드, cost = 차변이 원가(plSection). state = 전표상태 글자 그대로. */
 export interface CardUse { date: string; card: string; shop: string; shopName: string; acct: string; acctName: string; state: string; amount: number; cost: boolean }
@@ -85,7 +93,7 @@ export interface CardUse { date: string; card: string; shop: string; shopName: s
 export function cardUses(rows: readonly RawRow[], states: ReadonlySet<string>, asOf: string): CardUse[] {
   const out: CardUse[] = [];
   for (const r of rows) {
-    const state = String(r.ty_jungstat ?? "").trim();
+    const state = cardStateOf(r);
     if (!states.has(state)) continue;
     const date = String(r.da_sbook ?? "").replace(/\D/g, ""), amount = parseAmount(r.mn_total);
     if (date.length !== 8 || date > asOf || amount === null) continue;

@@ -10,6 +10,7 @@ import { failed } from "../failNote";
 import { FIXES_KEY, FIX_KINDS } from "../calc/fixes";
 import { EDITS_KEY } from "../report/edits";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
+import { isObj } from "../../../server/worklog.mjs";
 
 export const SAVED_AT_KEY = "savedAt";
 export interface Stamp { at: string; del?: true }
@@ -18,7 +19,6 @@ export type SavedAt = Record<string, Stamp>;
 const DAY = 86_400_000;
 const KEEP_DELETED_DAYS = 400;   // 이보다 오래된 지움 표시는 버린다(다른 기기가 그때까지는 다 따라왔다고 본다)
 
-export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 저장소·클라우드에서 읽은 값을 모양 맞는 것만 남긴다. */

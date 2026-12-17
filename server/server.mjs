@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { makeChecker } from "./auth.mjs";
 import { makeHandler } from "./app.mjs";
 import { makeLawProxy } from "./lawwatch.mjs";
-import { makeCloudSave, makeCloudRead, metadataToken } from "./cloudsave.mjs";
+import { makeCloudSave, makeCloudRead, metadataToken, SNAPSHOT_NAME } from "./cloudsave.mjs";
 import { makeWorklogStore } from "./worklog.mjs";
 import { makeAccountStore } from "./accounts.mjs";
 import { makeSavedValues } from "./savedvalues.mjs";
@@ -25,7 +25,7 @@ const planlog = bucket ? makePlanLog({ bucket, token }) : undefined;
 // 기록 정리(historyprune.mjs, 사용자 카드 2026-12-17): 90일 지난 history/ 는 달마다 하나만. 하루 한 번, 자금계획 기록을 채운 뒤에.
 const prune = bucket ? makeHistoryPrune({ bucket, token, ingested: () => planlog.last() }) : undefined;
 const save = bucket ? makeCloudSave({ bucket, token, onSaved: async (name, b) => {
-  if (!/T\d{2}-/.test(name)) return;
+  if (!SNAPSHOT_NAME.test(name)) return;
   await planlog.after(name, b);
   prune.run().catch((e) => console.error("기록 정리", e));   // 저장 응답을 기다리게 하지 않는다
 } }) : undefined;
