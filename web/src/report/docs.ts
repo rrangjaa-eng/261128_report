@@ -747,7 +747,7 @@ export function renderCeoMonth(m: ReportModel, st: ViewState): string {
   // 앞으로 자금은 자금계획을 받는 3개월 뒤 달까지만(사용자 2026-12-04).
   const ms3 = planWindow(m);
   const low6 = ms3.length ? ms3.reduce((a, f) => (f.end < a.end ? f : a)) : null;
-  const net = lm.inTotal - lm.outTotal - dep;   // 월말 잔액 − 월초 잔액(정기예금 예치는 입금·출금에 없어 따로 뺌)
+  const net = lm.end - lm.start;   // 월말 잔액 − 월초 잔액(모델 한 값)
   const depName = `예금 ${dep > 0 ? "예치" : "해지"}`;
   const ML = month(lm.month), CUM = esc(p.ytd.label);
   const ub = m.unbooked ?? [];

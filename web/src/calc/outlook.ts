@@ -1,3 +1,4 @@
+import { opProfitCogs } from "./profit";
 // 올해 전망(제안서 2차 3장, 사용자 카드 2026-12-11): 연말 매출·영업이익 = 확정 + 확보.
 //   확정 = 끝난 달까지 장부. 확보 = 결산 「연말 어림」의 남은 달 예상(closing/remaining.ts, 같은 값을 그대로 받음).
 //   인트라넷에는 확정된 프로젝트만 등록하므로 등록된 프로젝트만 넣고, 아직 등록되지 않은 새 일감은 어림해 넣지 않는다
@@ -13,7 +14,7 @@ export interface YearOutlook {
 }
 
 export function yearOutlook(i: { ytd: OutlookCase; remain: { revenue: number; cogs: number; sga: number }; target: number | null }): YearOutlook {
-  const end = { revenue: i.ytd.revenue + i.remain.revenue, operating: i.ytd.operating + i.remain.revenue - i.remain.cogs - i.remain.sga };
+  const end = { revenue: i.ytd.revenue + i.remain.revenue, operating: i.ytd.operating + opProfitCogs(i.remain) };
   return { ytd: i.ytd, end, toTarget: i.target ? Math.max(0, i.target - end.revenue) : null };
 }
 

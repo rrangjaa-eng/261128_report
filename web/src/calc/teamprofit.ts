@@ -118,6 +118,9 @@ export interface TeamCostRow {
 /** 팀 = 매출이 0보다 큰 부서. 팀별 비용·결산 팀 예산·대표 월간 부서 표가 모두 이 한 규칙을 쓴다. */
 export function isTeam(d: { revenue: number }): boolean { return d.revenue > 0; }
 
+/** 팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(월간 팀 표·다음 해 예산 같은 셈 하나). */
+export const teamGp = (d: { revenue: number; cost: number; sgaProject: number }): number => d.revenue - d.cost - d.sgaProject;
+
 /** 팀(isTeam): 프로젝트 코드 붙은 판관비는 행사 원가로. 팀이 아니면 급여·경비로 둔다(sgaKind 한 규칙). */
 export function teamCosts(tp: TeamProfit): TeamCostRow[] {
   return tp.depts.map((d) => {
@@ -125,6 +128,6 @@ export function teamCosts(tp: TeamProfit): TeamCostRow[] {
     const labor = team ? d.labor - d.projectLabor : d.labor, expense = team ? d.expense - (d.sgaProject - d.projectLabor) : d.expense;
     const event = d.cost + (team ? d.sgaProject : 0), total = event + labor + expense;
     return { code: d.code, name: d.name, revenue: d.revenue, labor, event, expense, total,
-      share: d.revenue > EPS ? total / d.revenue : null, perHead: d.heads ? total / d.heads : null, heads: d.heads, gp: d.revenue - d.cost - d.sgaProject };
+      share: d.revenue > EPS ? total / d.revenue : null, perHead: d.heads ? total / d.heads : null, heads: d.heads, gp: teamGp(d) };
   });
 }

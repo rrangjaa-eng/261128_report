@@ -8,6 +8,7 @@ import type { TradeHint } from "../calc/tradehints";
 import { plSection } from "../calc/accounts";
 import { amt, cnt, wonT } from "../calc/money";
 import { trialNets } from "../calc/statement";
+import { opProfit, opProfitCogs } from "../calc/profit";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { lineId } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
@@ -79,7 +80,7 @@ export function trialRecon(
       const s = sec as keyof typeof tb;
       tb[s] += s === "매출" || s === "영업외수익" ? -t.net : t.net;
     }
-    const op = ytd.revenue - ytd.cogs - ytd.sga, opT = tb.매출 - tb.원가 - tb.판관비;
+    const op = opProfitCogs(ytd), opT = opProfit({ revenue: tb.매출, cost: tb.원가, sga: tb.판관비 });
     if (readable) recon = { asOf: iso(ytdEnd), rows: [
       { label: "매출", trial: tb.매출, report: ytd.revenue }, { label: "원가", trial: tb.원가, report: ytd.cogs }, { label: "판관비", trial: tb.판관비, report: ytd.sga },
       { label: "영업이익", trial: opT, report: op },

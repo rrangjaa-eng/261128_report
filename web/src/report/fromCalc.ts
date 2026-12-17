@@ -648,7 +648,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 지난달(보고 달) 자금 수지: 월말은 올해 달마다 자금의 그 달(1월에 여는 작년 12월도 같은 셈), 월초는 월말에서 거꾸로.
   const lastMonthOut: ReportModel["lastMonth"] = (() => {
     const inTotal = inItems.reduce((s, x) => s + x.amount, 0), outTotal = outItems.reduce((s, x) => s + x.amount, 0);
-    const end = yearMonths.find((f) => f.month === isoM(lastMonthM))?.end ?? cashEndOf(lastMonthM);
+    const end = cashEndOf(lastMonthM);
     return { month: isoM(lastMonthM), inItems, outItems, inTotal, outTotal, deposit: lm.deposit, complete: monthDone(lastMonthM), start: end - inTotal + outTotal + (lm.deposit ?? 0), end };
   })();
   const planMonths = new Set(plan.items.filter((p) => p.date > asOf).map((p) => monthOf(p.date)));

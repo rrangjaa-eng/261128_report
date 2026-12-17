@@ -3,6 +3,7 @@
 import type { ClosingModel } from "./build";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
+import { opProfitCogs } from "../calc/profit";
 import { cnt, signedWonT, wonT } from "../calc/money";
 const gap = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);   // 두 값 차이(어느 쪽이든 없으면 모름)
 
@@ -43,7 +44,7 @@ function sgaWhy(r: ClosingModel["remain"]): string {
 export function remainHtml(m: ClosingModel): string {
   const r = m.remain;
   if (r.method !== "예상") return "";
-  const bm = +r.basis.slice(4, 6), net = r.revenue - r.cogs - r.sga;
+  const bm = +r.basis.slice(4, 6), net = opProfitCogs(r);
   const rows = r.projects.map((p) => `<tr><td class="c-code">${esc(p.code)}</td><td>${esc(p.name)}</td><td class="d">${esc(day(p.eventDate))}</td><td class="n">${wonT(p.quote, "모름")}<div class="meta">${esc(p.quoteFrom)}</div></td><td class="n">${wonT(p.booked, "모름")}</td><td class="n">${wonT(p.revenue, "모름")}</td><td class="n">${wonT(p.requested, "모름")}</td><td class="n">${p.budgetLeft === null ? "미확인" : wonT(p.budgetLeft, "모름")}</td></tr>`).join("");
   const sum = (f: (p: (typeof r.projects)[number]) => number) => r.projects.reduce((n, p) => n + f(p), 0);
   return `<h3 id="c-remain">잔여 월 예상</h3>

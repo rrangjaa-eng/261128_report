@@ -133,16 +133,17 @@ describe("계산 정의 한 곳", () => {
   it("보고서 화면은 모델·원래 파일 값을 읽고 다시 빼지 않는다(보고서 안 다시 빼기 묶음)", () => {
     const hits: string[] = [];
     const rules: [RegExp, string][] = [
-      [/\.revenue - [\w.]+\.cost - [\w.]+\.sga\b/, "web/src/calc/profit.ts"],                         // 영업이익(opProfit)
-      [/\+ \w+\.(?:iProfit|bProfit), 0\)|\.filter\(\(\w+\) => \w+\.diff\)\.length/, "web/src/calc/profitgap.ts"], // 프로젝트 차이 합(gapTotals)
+      [/\brevenue - (?:[\w.]+\.)?(?:cost|cogs) - (?:[\w.]+\.)?sga\b|\brevenue - \((?:[\w.]+\.)?(?:cost|cogs) \+|매출 - [\w.]*원가 - [\w.]*판관비/, "web/src/calc/profit.ts"],
+      [/\brevenue - (?:[\w.]+\.)?cost - (?:[\w.]+\.)?sgaProject\b/, "web/src/calc/teamprofit.ts"],      // 팀 총이익(teamGp)                         // 영업이익(opProfit)
+      [/\+ \w+\.(?:iProfit|bProfit), 0\)|\.filter\(\(\w+\) => \w+\.diff(?: !== 0)?\)\.length/, "web/src/calc/profitgap.ts"], // 프로젝트 차이 합(gapTotals)
       [/causes\.set\(c\.key|c\.n\+\+; c\.amount \+=/, "web/src/calc/profitgap.ts"],                    // 원인별 합(gapSummary)
-      [/f\.month === (?:lm|m\.lastMonth)\.month\)\?\.end\b|- \w+\.inTotal \+ \w+\.outTotal/, "web/src/report/fromCalc.ts"], // 월초·월말 잔액(lastMonth.start·end)
+      [/f\.month === (?:lm|m\.lastMonth)\.month\)\?\.end\b|- (?:\w+\.)?in(?:Total|S)\b \+ (?:\w+\.)?out(?:Total|S)\b/, "web/src/report/fromCalc.ts"], // 월초·월말 잔액(lastMonth.start·end)
       [/isCash\(\w+\.account\) && \w+\.date > /, "web/src/report/fromCalc.ts"],                           // 달말 잔액 거꾸로 빼기(cashEndOf)
       [/getUTCDay\(\) \+ 6\) % 7\) \+ 3/, "web/src/report/docs.ts"],                                       // 주차의 목요일(weekThu)
       [/(?:monthEnd|monthLast|isoMonthEnd)\([^)]*\) < [\w.]*asOf \? (?:monthEnd|monthLast|isoMonthEnd)\(/, "web/src/report/docs.ts"],             // 보고 기간 끝(periodEnd)
-      [/if \(t === "bool"\) return v \? "예" : "아니오"/, "web/src/report/edits.ts"],                         // 고친 값 보이기(editValueText)
+      [/(?:t|type|f\.type) === "bool"\)? (?:return \w+ |\? \(?)\w+ \? "예" : "아니오"/, "web/src/report/edits.ts"],                         // 고친 값 보이기(editValueText)
     ];
-    for (const f of files) {
+    for (const f of files.filter((x) => !x.startsWith("web/src/mock/"))) {   // 가짜 자료는 모델 모양만 흉내 냄
       const src = fs.readFileSync(path.join(ROOT, f), "utf8");
       for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
     }

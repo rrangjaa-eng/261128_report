@@ -196,7 +196,7 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
   for (const x of found) cur[x.edit.field] = x.edit.value;
   const input = (f: (typeof row.fields)[number]) => {
     const v = cur[f.field], o = orig[f.field];
-    const was = v === o ? "" : `<span class="sub">원래: ${f.type === "won" && typeof o === "number" ? `${wonT(o)}` : f.type === "bool" ? (o ? "예" : "아니오") : f.type === "project" ? esc(base.projects.find((p) => p.id === o)?.name ?? (o ? String(o) : "없음")) : f.type === "team" ? esc(base.teams.find((t) => t.id === o)?.name ?? String(o ?? "")) : esc(String(o ?? "없음"))}</span>`;
+    const was = v === o ? "" : `<span class="sub">원래: ${editValueText(base, kind, f.field, o, wonT)}</span>`;
     const id = `ed-${f.field}`;
     switch (f.type) {
       case "bool": return `<label class="ed-check"><input type="checkbox" id="${id}" name="${f.field}"${v ? " checked" : ""}> ${f.label}</label>${was}`;
