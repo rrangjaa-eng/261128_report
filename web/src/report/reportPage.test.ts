@@ -77,8 +77,20 @@ describe("지난 보고 보기(사용자 2026-12-01)", () => {
     expect(mo.map((o) => o.value)).toEqual(["", "2026-10", "2026-10/p", "2026-09", "2026-08", "2026-07", "2026-06", "2026-05", "2026-04", "2026-03", "2026-02", "2026-01"]);
     expect(mo[0]!.label).toBe("11월(지금)");
     expect(mo[2]!.label).toBe("10월 인쇄본(11/2 인쇄)");
-    expect(periodOptions("week", "2026-12-04", a)).toEqual([{ value: "", label: "이번 주(지금)" }, { value: "2026-11-27/p", label: "11/27 지급 주 인쇄본(11/24 인쇄)" }]);
+    // 주간: 바로 앞 지급 주를 그 전날 기준으로 다시 셀 수 있다(사용자 카드 2026-12-17 「지급 주 고르기」) + 인쇄본.
+    expect(periodOptions("week", "2026-12-04", a)).toEqual([{ value: "", label: "이번 주(지금)" }, { value: "2026-11-27", label: "11/27 지급 주 · 11/26 기준 재계산" }, { value: "2026-11-27/p", label: "11/27 지급 주 인쇄본(11/24 인쇄)" }]);
+    expect(periodOptions("week", "2026-12-24", {})).toEqual([{ value: "", label: "이번 주(지금)" }, { value: "2026-12-18", label: "12/18 지급 주 · 12/17 기준 재계산" }]);
+    expect(periodOptions("week", "2027-01-08", {})[1]).toEqual({ value: "2026-12-31", label: "12/31 지급 주 · 12/30 기준 재계산" });
     expect(periodOptions("year", "2026", a)).toHaveLength(1);
+  });
+  it("고른 지급 주 안내: 자금계획을 그 출금일이나 뒤에 받았으면 「이미 나간 줄이 빠졌을 수 있음」(사용자 카드 「지급 전 자료로 뽑기」)", async () => {
+    const { weekNoteText } = await import("./reportPage");
+    expect(weekNoteText("2026-12-18", "20261217")).toEqual({ late: false, text: "12/18 지급 주를 12/17 기준으로 다시 셌습니다. 자료는 지금 모은 것을 그대로 씁니다." });
+    const late = weekNoteText("2026-12-18", "20261218");
+    expect(late.late).toBe(true);
+    expect(late.text).toContain("자금계획을 12/18에 받아 이미 나간 출금 줄이 빠졌을 수 있습니다");
+    expect(weekNoteText("2029-01-05", "20290107").late).toBe(true);
+    expect(weekNoteText("2029-01-05", null).late).toBe(false);
   });
   it("연간: 작년 분개장이 있으면 작년을 장부로 다시 세어 고를 수 있다(사용자 2026-12-04)", async () => {
     const { periodOptions } = await import("./reportPage");

@@ -126,6 +126,7 @@ async function withExtension(vp) {
   await collectEach(page, log, vp);
   await projYear(page, log, vp);
   await manualOut(page, log, vp);
+  await payWeek(page, log, vp);
   if (vp.name === "pc") await expNotes(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
@@ -299,6 +300,23 @@ async function projYear(page, log, vp) {
 }
 
 /** 예정 출금 직접 넣기(사용자 결정 2026-12-04): 자금 현황 › 자세히에서 넣으면 줄이 생기고 이번 주 건별에 출금으로 보이며, 지우면 사라진다. */
+/** 대표 주간 「보고 기간」에서 바로 앞 지급 주를 고르면 그 출금일 전날 기준으로 다시 센 보고(사용자 카드 2026-12-17). */
+async function payWeek(page, log, vp) {
+  await step(`대표 주간 · ${vp.name} · 앞 지급 주 고르기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(500);
+    const opt = await page.evaluate(() => [...document.querySelectorAll("#report-period option")].map((o) => [o.value, o.textContent]).find(([v, t]) => /^\d{4}-\d{2}-\d{2}$/.test(v) && t.includes("기준 재계산")));
+    if (!opt) { problems.push("보고 기간에 앞 지급 주가 없음"); return; }
+    await page.selectOption("#report-period", opt[0]); await page.waitForTimeout(600);
+    const st = await page.evaluate(() => ({ hash: location.hash, note: document.querySelector("#page-reports .report-past")?.textContent ?? "", state: document.querySelector("#page-reports .rv-state, #page-reports [class*=state]")?.textContent ?? "", doc: !!document.querySelector("#page-reports .report-doc") }));
+    const md = `${+opt[0].slice(5, 7)}/${+opt[0].slice(8, 10)}`;
+    if (!st.hash.endsWith(`/${opt[0]}`)) problems.push(`주소가 고른 주로 안 바뀜(${st.hash})`);
+    if (!st.note.includes(`${md} 지급 주를`)) problems.push(`고른 주 안내 줄이 없음(${st.note})`);
+    if (!st.doc) problems.push("고른 주 보고서가 없음");
+    await page.screenshot({ path: `${OUT}payweek_${vp.name}.png` }).catch(() => {});
+    await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(300);
+  });
+}
+
 async function manualOut(page, log, vp) {
   await step(`자금 현황 · ${vp.name} · 예정 출금 직접 넣기`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(300);
