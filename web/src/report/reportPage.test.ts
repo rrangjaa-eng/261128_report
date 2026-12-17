@@ -59,6 +59,14 @@ describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
     expect(withHistory(m, { weeks: {}, months: {} }).fcCheck).toBeNull();
     expect(accuracyNote(m, {}, h)).toContain("1주 전");   // 화면 정확도 표도 같은 기록
   });
+  it("지난 지급 주를 다시 센 인쇄 기록은 예상으로 채점하지 않는다", () => {
+    const m0 = makeSample();
+    const on = isoAddDays(m0.asOf, -MATURE_DAYS);
+    const m = { ...m0, fourWeeks: { ...m0.fourWeeks, cashAt: { [on]: 500 } } };
+    const snap = weekSnap(m, { added: new Set<string>() });
+    const h: History = { weeks: { a: { ...snap, payDate: "a", asOf: isoAddDays(on, -7), fc: { [on]: 450 }, rebuilt: true } }, months: {} };
+    expect(withHistory(m, h).fcCheck).toBeNull();
+  });
   it("같은 장부일이면 예상 기록이 인쇄 기록보다 먼저", () => {
     const m0 = makeSample();
     const on = isoAddDays(m0.asOf, -MATURE_DAYS);

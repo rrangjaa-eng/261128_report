@@ -29,7 +29,8 @@ type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
 const HIST = "reportHistory";
 
-type WeekSnap = NonNullable<ReportModel["lastWeek"]> & { payDate: string; asOf?: string; fc?: Record<string, number>; plan?: PlanFlow[] };
+type WeekSnap = NonNullable<ReportModel["lastWeek"]> & { payDate: string; asOf?: string; fc?: Record<string, number>; plan?: PlanFlow[];
+  /** 지난 지급 주를 뒤에 모은 자료로 다시 센 것(그날 한 예상이 아님 → 예상 채점에 쓰지 않음). */ rebuilt?: true };
 type MonthSnap = NonNullable<ReportModel["prevMonth"]>;
 export interface History { weeks: Record<string, WeekSnap>; months: Record<string, MonthSnap> }
 
@@ -126,10 +127,10 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
 }
 
 
-/** 채점에 쓸 예상 기록: 수집 때마다 남긴 예상 기록, 그 장부일 것이 없으면 그날 인쇄한 주간 보고의 예상(같은 꼴로). */
+/** 채점에 쓸 예상 기록: 수집 때마다 남긴 예상 기록, 그 장부일 것이 없으면 그날 인쇄한 주간 보고의 예상(같은 꼴로). 지난 주를 다시 센 인쇄 기록은 뺌. */
 function scoreLog(log: FcLog, h: History): FcLog {
   const out: FcLog = {};
-  for (const w of Object.values(h.weeks)) if (w.asOf && w.fc) out[w.asOf] = { asOf: w.asOf, at: "", opening: w.opening, fc: w.fc, ...(w.plan ? { plan: w.plan } : {}) };
+  for (const w of Object.values(h.weeks)) if (w.asOf && w.fc && !w.rebuilt) out[w.asOf] = { asOf: w.asOf, at: "", opening: w.opening, fc: w.fc, ...(w.plan ? { plan: w.plan } : {}) };
   return { ...out, ...log };
 }
 /** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
@@ -149,7 +150,7 @@ export function accuracyNote(m: ReportModel, fclog: FcLog, h: History = { weeks:
   const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${esc(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
   return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${pctPt(head.pct, 1)})`}`} <span class="meta">눌러서 표 보기</span></summary>
 <table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(on)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
-<p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 장부 입력이 늦으므로 7일 지난 날만 지금 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치). 장부 숫자는 바꾸지 않습니다.</p></details>`;
+<p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 장부 입력이 늦으므로 7일 지난 날만 지금 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치, 예상 기록이 없는 날은 그날 인쇄한 주간 보고의 예상). 장부 숫자는 바꾸지 않습니다.</p></details>`;
 }
 
 /** 「고친 것」 목록(화면에만): 보고서 위 [고친 것 N] 단추로 여는 오른쪽 서랍. 한 칸에 한 줄, 같은 보고 줄은 묶고,
@@ -452,7 +453,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     // 남기는 숫자는 대표에게 낸 그대로(고친 값 포함).
     const wk = r.screen === "week" ? chosen(r).week : undefined;   // 고른 지급 주면 그 주 모델 그대로 남긴다
     const wm = wk ? weekModel(wk) : data.model;
-    if (r.screen === "week" && wm) { const w = weekSnap(applyEdits(wm, edits), st); hist.weeks[w.payDate] = w; out.payDate = w.payDate; }
+    if (r.screen === "week" && wm) { const w = { ...weekSnap(applyEdits(wm, edits), st), ...(wk ? { rebuilt: true as const } : {}) }; hist.weeks[w.payDate] = w; out.payDate = w.payDate; }
     if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(applyEdits(m, edits)); hist.months[s.month] = s; out.month = s.month; } }
     await g.set(HIST, hist, "보고 숫자 기록을 저장하지 못했습니다");
     // 인쇄본: 대표에게 낸 문서 그대로 남긴다(지난 보고 보기).
