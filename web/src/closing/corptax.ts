@@ -8,6 +8,7 @@ import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
 import { corpTax, progressive, rule } from "./rules";
 import type { DepChoice, DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
+import { eok, wonT } from "../calc/money";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 export interface Adjustment {
@@ -343,11 +344,10 @@ function plRows(st: Statements, f: number, rm: RemainSum | null = null): TaxEsti
 }
 
 const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
-const eok = (n: number) => (n % 1e8 === 0 ? `${(n / 1e8).toLocaleString("ko-KR")}억` : won(n));
 /** 세율 구간 이름: 과세표준이 닿는 구간까지만(최소 둘째 구간까지). 예: 「2억 이하 10%, 넘는 금액 20%」. */
 export function rateLabel(brackets: [number, number][], base: number): string {
   let n = brackets.findIndex(([hi]) => base <= hi) + 1;
   n = Math.max(2, n || brackets.length);
   return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${eok(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${eok(hi)}까지 ${pct(r)}`)).join(", ");
 }
-export const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;   // −0 → 「0원」
+export const won = (n: number | null | undefined) => wonT(n);

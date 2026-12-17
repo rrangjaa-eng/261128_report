@@ -6,7 +6,7 @@
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plSection } from "../calc/accounts";
 import { normalizeJournal } from "../calc/journal";
-import { readPair } from "../calc/money";
+import { readPair, wonT } from "../calc/money";
 import { withoutClosingTransfer } from "../calc/statement";
 import { toIso } from "../calc/util";
 import type { LedgerEdit } from "./model";
@@ -144,9 +144,8 @@ export function voucherKey(id: string): string | null {
   if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return null;
   return `${y}${mo}${d}-${no}`;
 }
-const nfk = (n: number) => n.toLocaleString("ko-KR");
 /** 장부 값 한 줄(보고서·화면 공용). */
-export const voucherText = (f: VoucherFact) => `전표 ${+f.date.slice(5, 7)}. ${+f.date.slice(8, 10)}. ${+f.no}번 · ${f.account}${f.trade ? ` · ${f.trade}` : ""} · ${nfk(f.amount)}원`;
+export const voucherText = (f: VoucherFact) => `전표 ${+f.date.slice(5, 7)}. ${+f.date.slice(8, 10)}. ${+f.no}번 · ${f.account}${f.trade ? ` · ${f.trade}` : ""} · ${wonT(f.amount)}`;
 export type VoucherState = "있음" | "바뀜" | "삭제됨" | "없음" | "장부 없음" | "번호 모양";
 export interface VoucherCheck { key: string | null; state: VoucherState; text: string | null; note: string | null; fact: VoucherFact | null }
 /** 근거 전표 하나를 지금 장부와 대조한다. seen = 처음 연결할 때 본 장부 값(있으면 바뀜·삭제를 알 수 있다). 장부가 늘 우선. */

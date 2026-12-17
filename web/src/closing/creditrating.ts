@@ -6,6 +6,7 @@ import { isCode, type CodeSet } from "../calc/accounts";
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 import { toIso } from "../calc/util";
+import { eok, wonT } from "../calc/money";
 
 export type Level = "좋음" | "보통" | "주의" | "나쁨" | "모름";
 export type NonfinKey = "age" | "ceo" | "delinq" | "tax" | "suit" | "exp" | "conc" | "staff" | "cert" | "audit" | "site";
@@ -91,7 +92,7 @@ const num = (s: string | undefined) => {
   const t = (s ?? "").replace(/[,년점\s]/g, "");
   return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
 };
-const won = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(Math.round(v)).toLocaleString("ko-KR")}원`;
+const won = (n: number | null | undefined) => wonT(n);
 const p1 = (v: number) => `${v.toFixed(1)}%`;
 
 function judge(key: FinKey, v: number): Level {
@@ -109,7 +110,7 @@ export function fmt(key: FinKey, v: number | null): string {
 function thresholdText(key: FinKey): string {
   const [, , , , dir, cuts, unit] = FIN.find((f) => f[0] === key)!;
   if (!cuts) return "0보다 크면 양호 · 0 이하면 미흡";   // 화면 표의 판정 낱말(creditview LV_SHOW: 좋음 → 양호, 나쁨 → 미흡)과 같게
-  const f = (x: number) => (unit === "원" ? `${(x / 100_000_000).toLocaleString("ko-KR")}억 원` : `${x}${unit}`);
+  const f = (x: number) => (unit === "원" ? eok(x) : `${x}${unit}`);
   const [g, o, w] = cuts;
   return dir === "hi" ? `${f(g)} 이상 양호 · ${f(o)} 미만 주의 · ${f(w)} 미만 미흡` : `${f(g)} 이하 양호 · ${f(o)} 초과 주의 · ${f(w)} 초과 미흡`;
 }

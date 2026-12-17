@@ -25,6 +25,7 @@ function grid(cols: string[], rows: string[], foot = ""): string {
   return baseGrid(cols.filter((_, i) => keep[i]), out, foot);
 }
 import { grid as baseGrid, item, sub } from "../report/docs";
+import { wonT } from "../calc/money";
 
 const nf = (v: number) => v.toLocaleString("ko-KR");
 const docNo = (r: Report, d: string) => `업무-${d.replace(/-/g, "").slice(2)}-${r.kind[0]!.toUpperCase()}${r.version > 1 ? `-${r.version}판` : ""}`;
@@ -87,7 +88,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   // 받아 온 돈·줄어든 세금·비용: 이 기간에 확정된 금액만 합계(결정 금액은 따로).
   const mi = moneyIn(wl, r.start, r.end);
   const miSum = MONEY_IN.map((t) => ({ t, sum: mi.rows.filter((x) => x.type === t).reduce((a, x) => a + x.amount, 0), n: mi.rows.filter((x) => x.type === t).length })).filter((x) => x.n);
-  const miLine = miSum.map((x) => `${IMPACT_TITLE[x.t]} 확정 ${nf(x.sum)}원`).join(", ");
+  const miLine = miSum.map((x) => `${IMPACT_TITLE[x.t]} 확정 ${wonT(x.sum)}`).join(", ");
   // 자체 수행 업무(시작 계기 「스스로」, 사용자 2026-11-30): 날짜를 나란히, 판단 문구 없이. 없으면 절을 만들지 않는다.
   const aheadAll = aheadRows(wl, r.start, r.end);
   const achKeys = new Set(ach.map((l) => l.item.key.replace(/^(a|s|l):/, "")));
@@ -96,8 +97,8 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const d2 = (x: string) => md(x);
   const moneyHtml = () => {
     if (!mi.rows.length) return "";   // 확정 금액이 없으면 절을 만들지 않는다(결정 금액은 성과 줄의 꼬리표에 이미 있음)
-    const tbl = grid(["일자", "업무", "구분", "확정 금액|n", "근거"], mi.rows.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${esc(x.title)}</td><td class="d">${IMPACT_TITLE[x.type]}</td><td class="n">${nf(x.amount)}원</td><td>${esc(x.basis)}</td></tr>`));
-    const dec = mi.decided.length ? `<p class="note">결정·미확정(미입금·신고 전 예상, 합계 제외): ${mi.decided.map((x) => `${esc(x.title)} ${nf(x.amount)}원${x.rest ? "(일부 확정 뒤 남은 금액)" : ""}`).join(", ")}</p>` : "";
+    const tbl = grid(["일자", "업무", "구분", "확정 금액|n", "근거"], mi.rows.map((x) => `<tr><td class="d">${md(x.date)}</td><td>${esc(x.title)}</td><td class="d">${IMPACT_TITLE[x.type]}</td><td class="n">${wonT(x.amount)}</td><td>${esc(x.basis)}</td></tr>`));
+    const dec = mi.decided.length ? `<p class="note">결정·미확정(미입금·신고 전 예상, 합계 제외): ${mi.decided.map((x) => `${esc(x.title)} ${wonT(x.amount)}${x.rest ? "(일부 확정 뒤 남은 금액)" : ""}`).join(", ")}</p>` : "";
     return sub(0, `지원금 수령·세액·비용 감면(확정)${miLine ? ` — ${miLine}` : ""}`, tbl + `<p class="note">확정 금액은 입금 전표·세금 신고 등 근거 번호가 있는 것만, 결과 확인일(들어오거나 반영된 날) 기간에 셉니다. 연간 환산하지 않습니다.</p>` + dec);
   };
   // 기간 이름: 오늘이 든 기간만 「이번 주·이번 달·올해」, 지난 기간은 그 기간 이름(1월에 쓰는 작년 보고, 연도 넘어갈 때 점검 #11).
@@ -118,8 +119,8 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const spanAreas = AREAS.filter((a) => p.entries.some((e) => e.area === a && !e.areaCheck) || spanEv.some((ev) => EVENT_AREA[ev.type] === a));
   // 보고 요약: 구분·내용·건수. 숫자 하나씩.
   const gistRows = [
-    `<tr class="strong"><td class="q">주요 성과</td><td class="a">${ach.length ? ach.slice(0, 3).map((l) => esc(parse(l.text).title)).join("<br>") + (ach.length > 3 ? `<br>외 ${ach.length - 3}건` : "") + (saved ? `<br>오지급 방지 금액 ${nf(saved.sum)}원` : "") : `${word} 결과가 확인된 성과 없음`}</td><td class="n">${nf(ach.length)}건${lateN ? `<br><span class="sm">지난 기간 추가 ${lateN}건 포함</span>` : ""}</td></tr>`,
-    ...miSum.map((x) => `<tr class="strong"><td class="q">${IMPACT_TITLE[x.t]} 확정</td><td class="a">${mi.rows.filter((y) => y.type === x.t).map((y) => `${esc(y.title)} ${nf(y.amount)}원`).join("<br>")}</td><td class="n">${nf(x.sum)}원</td></tr>`),
+    `<tr class="strong"><td class="q">주요 성과</td><td class="a">${ach.length ? ach.slice(0, 3).map((l) => esc(parse(l.text).title)).join("<br>") + (ach.length > 3 ? `<br>외 ${ach.length - 3}건` : "") + (saved ? `<br>오지급 방지 금액 ${wonT(saved.sum)}` : "") : `${word} 결과가 확인된 성과 없음`}</td><td class="n">${nf(ach.length)}건${lateN ? `<br><span class="sm">지난 기간 추가 ${lateN}건 포함</span>` : ""}</td></tr>`,
+    ...miSum.map((x) => `<tr class="strong"><td class="q">${IMPACT_TITLE[x.t]} 확정</td><td class="a">${mi.rows.filter((y) => y.type === x.t).map((y) => `${esc(y.title)} ${wonT(y.amount)}`).join("<br>")}</td><td class="n">${wonT(x.sum)}</td></tr>`),
     // 업무 범위(사용자 2026-11-30 「분야를 나누면 처리량이 적어 보이지 않나」): 분야는 나눠 세지 않고, 맡은 분야의 넓이로 보인다.
     ...(spanAreas.length ? [`<tr><td class="q">업무 범위</td><td class="a">담당 분야 ${spanAreas.length}개: ${spanAreas.map(esc).join(", ")}</td><td class="n">${nf(p.entries.length + siteN)}건</td></tr>`] : []),
     `<tr><td class="q">정기 업무 기한 준수</td><td class="a">${ksum.length ? ksum.map((x) => `${esc(x.task)} ${x.kept}/${x.total}${x.late ? `(자료 늦음 ${x.late}회)` : ""}`).join("<br>") : kept.length ? `기한 도래 전 ${kept.length}건` : "기한이 정해진 정기 업무 기록 없음"}</td><td class="n">${kAll ? `${kOk}/${kAll}회` : "–"}</td></tr>`,
@@ -205,9 +206,9 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
   const nonOpHtml = () => {
     const ds = lg?.nonOp ? nonOpByDept(lg.nonOp, r.start, r.end) : [];
     if (!ds.length) return "";
-    const rows = ds.flatMap((d) => d.accounts.map((a, i) => `<tr>${i === 0 ? `<td rowspan="${d.accounts.length}">${esc(d.name)}</td>` : ""}<td>${esc(a.name)}</td><td class="n">${nf(Math.round(a.amount))}원</td></tr>`));
+    const rows = ds.flatMap((d) => d.accounts.map((a, i) => `<tr>${i === 0 ? `<td rowspan="${d.accounts.length}">${esc(d.name)}</td>` : ""}<td>${esc(a.name)}</td><td class="n">${wonT(a.amount)}</td></tr>`));
     const tot = ds.reduce((s, d) => s + d.total, 0);
-    return grid(["부서", "계정", "금액|n"], rows, `<tr><td colspan="2">계</td><td class="n">${nf(Math.round(tot))}원</td></tr>`)
+    return grid(["부서", "계정", "금액|n"], rows, `<tr><td colspan="2">계</td><td class="n">${wonT(tot)}</td></tr>`)
       + `<p class="note">위하고 분개장 영업외 수익 계정을 분개장 부서 코드로 나눈 값(장부 그대로, ${word} 전표일자 기준). 매출이 없는 경영관리 부서로 잡힌 정부지원금·이자 등은 경영관리 성과로 봅니다. 회사 영업이익에는 들어가지 않고 세전 이익에 더해집니다.</p>`;
   };
   const ledgerHtml = () => (lc && lc.n ? grid(["전표 유형", "건수|n"], lc.byType.map((x) => `<tr><td>${esc(x.type)}</td><td class="n">${nf(x.n)}건</td></tr>`), `<tr><td>계</td><td class="n">${nf(lc.n)}건</td></tr>`) + `<p class="note">${srcLine(lc)}. ${lgNote}.</p>` + cardHtml() : "");

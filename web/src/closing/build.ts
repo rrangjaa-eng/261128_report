@@ -40,7 +40,7 @@ import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
 import { diagnose, health } from "./cashread";
-import { parseAmount } from "../calc/money";
+import { parseAmount, wonT } from "../calc/money";
 import { normDate } from "../calc/journal";
 import { dividendPlan, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
@@ -201,7 +201,7 @@ function pickClosing(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       const got = x.id.includes(":final:") ? paid.corp : paid.local;
       if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
       if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
-      return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
+      return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${wonT(got)}을 제외` };
     }));
   }
   if (!due.length) return done(base);
@@ -342,7 +342,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const nowOps = estimateTax(ops(st), adjNow, { carryLoss, sme, dep: depNow });
 
   // 이익잉여금: 결산 전표(12/31)가 장부에 있으면 당기순이익 「확정」, 없으면 연말 어림 「예상」(세전이익 − 법인세 − 지방소득세). 세무사 예상(답)이 있으면 예상 대신 쓴다.
-  const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+  const w = (n: number | null | undefined) => wonT(n);
   const estIncome = yearEnd.netIncome;
   const taxAdvised = numA("dv_netIncome");
   const cash = cashStatementOf(inp, yearBasis.date);   // 자금 현황의 현금 보유 개월 수와 같은 계산 결과를 함께 쓴다(cashshare.ts)

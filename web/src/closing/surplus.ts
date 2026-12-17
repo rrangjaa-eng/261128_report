@@ -3,6 +3,7 @@
 import { reserveFor, reserveNeed, reserveRoom } from "./reserve";
 import type { Statements } from "./statements";
 import { isCode } from "../calc/accounts";
+import { wonT } from "../calc/money";
 
 export interface SurplusInput {
   /** 전기이월 미처분이익잉여금(작년까지 남긴 돈). 모르면 null. */
@@ -53,7 +54,7 @@ export function surplusPlan(i: SurplusInput) {
   } else {
     if (unappropriated < 0) warnings.push("나눌 이익이 없는 상태(결손)입니다. 배당할 수 없고 결손금처리계산서를 써야 할 수 있습니다.");
     if (appropriated > unappropriated + transfer) {
-      warnings.push(`처분하려는 금액(${appropriated.toLocaleString()}원)이 처분 가능 금액(${(unappropriated + transfer).toLocaleString()}원)을 넘습니다. 배당·적립을 줄여야 합니다.`);
+      warnings.push(`처분하려는 금액(${wonT(appropriated)})이 처분 가능 금액(${wonT((unappropriated + transfer))})을 넘습니다. 배당·적립을 줄여야 합니다.`);
     }
   }
   if (i.cashDividend > 0 && reserve < reserveNeed(i.cashDividend, i.year)) {

@@ -52,3 +52,27 @@ export function parsePercent(v: unknown): number | null {
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
   return Number(s) + 0;
 }
+
+// ── 금액 꼴 하나(사용 편의성 3-나, 2026-12-17). 화면·보고·근거 글이 모두 이것만 쓴다(moneyFormat.standard.test 가 막음).
+//    표 칸 = amt(숫자만, 원 단위), 글 = wonT(「N원」), 증감 = signedAmt(「+·−」), 요약·카드 = eok(「억·만」).
+type Amount = number | null | undefined;
+const ok = (n: Amount): n is number => typeof n === "number" && Number.isFinite(n);
+
+/** 표 칸 금액: 원 단위 반올림, 쉼표, 음수는 「−」(빼기 기호), −0 은 「0」. 값이 없으면 empty. */
+export const amt = (n: Amount, empty = "—"): string => {
+  if (!ok(n)) return empty;
+  const r = Math.round(n);
+  return (r < 0 ? "−" : "") + Math.abs(r).toLocaleString("ko-KR");
+};
+/** 글 속 금액: 「98,000원」. */
+export const wonT = (n: Amount, empty = "—"): string => (ok(n) ? `${amt(n)}원` : empty);
+/** 증감: 「+1,200」·「−1,200」, 0 은 「0」. */
+export const signedAmt = (n: Amount, empty = "—"): string => (!ok(n) ? empty : Math.round(n) > 0 ? `+${amt(n)}` : amt(n));
+/** 요약·카드 금액: 「4억 4,770만」·「8,410만」·「0」. 만 원 아래는 반올림(1만 원 미만은 「N원」). */
+export const eok = (n: number): string => {
+  const a = Math.abs(n), s = n < 0 ? "−" : "";
+  if (a > 0 && a < 1e4) return `${s}${amt(a)}원`;
+  const r = Math.round(a / 1e4), e = Math.floor(r / 1e4), m = r % 1e4;
+  if (!e && !m) return "0";
+  return s + [e ? `${e.toLocaleString("ko-KR")}억` : "", m ? `${m.toLocaleString("ko-KR")}만` : ""].filter(Boolean).join(" ");
+};

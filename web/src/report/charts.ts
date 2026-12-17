@@ -2,6 +2,7 @@
 // 축은 한 개(원 단위, 눈금은 "4억"처럼), 격자는 옅은 실선, 점마다 숫자를 달지 않고 끝·가장 낮은 곳만 적는다.
 // 점에는 <title>을 달아 화면에서 올리면 금액이 보인다(인쇄엔 안 나옴).
 import { esc, won } from "./format";
+import { amt, wonT } from "../calc/money";
 
 const W = 680;
 const INK = "#000", MID = "#6b6b6b", LIGHT = "#b5b5b5", GRID = "#e2e2e2", TXT = "#444";
@@ -10,7 +11,7 @@ const INK = "#000", MID = "#6b6b6b", LIGHT = "#b5b5b5", GRID = "#e2e2e2", TXT = 
 export const short = (v: number) => {
   const a = Math.abs(v), s = v < 0 ? "−" : "";
   if (a >= 1e8) return `${s}${+(a / 1e8).toFixed(a >= 1e9 ? 0 : 1)}억`;
-  if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString("ko-KR")}만`;
+  if (a >= 1e4) return `${s}${amt(a / 1e4)}만`;
   return `${s}${a.toLocaleString("ko-KR")}`;
 };
 /** 눈금 글자: 눈금 간격에 맞춰 자릿수를 늘린다(값이 거의 일정할 때 「2.4억」이 여러 번 나오던 것 고침).
@@ -22,7 +23,7 @@ export function tickLabels(ticks: number[]): string[] {
     const t = ticks.map((v) => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a >= 1e8 ? `${s}${+(a / 1e8).toFixed(d)}억` : short(v); });
     if (new Set(t).size === t.length) return t;
   }
-  return ticks.map((v) => `${v < 0 ? "−" : ""}${Math.round(Math.abs(v) / 1e4).toLocaleString("ko-KR")}만`);
+  return ticks.map((v) => `${v < 0 ? "−" : ""}${amt(Math.abs(v) / 1e4)}만`);
 }
 function niceStep(raw: number) {
   const p = 10 ** Math.floor(Math.log10(raw || 1));
@@ -103,7 +104,7 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
     const li = s.values.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0).pop();
     if (li != null) ends.push({ x: X(li) + 6, y: Y(s.values[li]!) + 4, text: short(s.values[li]!), dashed, dotted });
     const end = "";
-    const hits = s.values.map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="8" fill="transparent"><title>${esc(o.x[i])} ${esc(s.label)}: ${won(v)}원</title></circle>`)).join("");
+    const hits = s.values.map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="8" fill="transparent"><title>${esc(o.x[i])} ${esc(s.label)}: ${wonT(v)}</title></circle>`)).join("");
     return path + dots + end + hits;
   }).join("");
   // 끝 이름표가 겹치면 위아래로 13px 띄운다.
@@ -139,7 +140,7 @@ export function bulletChart(o: { label: string; rows: { name: string; value: num
   const rows = o.rows.map((r, i) => {
     const y = pt + i * rh;
     return `<text x="${pl - 8}" y="${y + 15}" text-anchor="end" fill="${INK}">${esc(r.name)}</text>` +
-      `<rect x="${pl}" y="${y + 6}" width="${Math.max(1, X(r.value) - pl)}" height="13" fill="${MID}" rx="2"><title>${esc(r.name)} 실적 ${won(r.value)}원 / 목표 ${won(r.target)}원</title></rect>` +
+      `<rect x="${pl}" y="${y + 6}" width="${Math.max(1, X(r.value) - pl)}" height="13" fill="${MID}" rx="2"><title>${esc(r.name)} 실적 ${wonT(r.value)} / 목표 ${wonT(r.target)}</title></rect>` +
       `<line x1="${X(r.target)}" x2="${X(r.target)}" y1="${y + 1}" y2="${y + 24}" stroke="${INK}" stroke-width="2"/>` +
       `<text x="${W - pr + 10}" y="${y + 16}" fill="${INK}">${esc(r.note)}</text>`;
   }).join("");
@@ -161,7 +162,7 @@ export function columnsChart(o: { label: string; x: string[]; a: { label: string
   };
   const cols = o.x.map((l, i) => {
     const cx = pl + gw * i + gw / 2;
-    return bar(o.a.values[i], cx - bw - 1, LIGHT, `${l} ${o.a.label} ${won(o.a.values[i])}원`) + bar(o.b.values[i], cx + 1, INK, `${l} ${o.b.label} ${won(o.b.values[i])}원`) +
+    return bar(o.a.values[i], cx - bw - 1, LIGHT, `${l} ${o.a.label} ${wonT(o.a.values[i])}`) + bar(o.b.values[i], cx + 1, INK, `${l} ${o.b.label} ${wonT(o.b.values[i])}`) +
       `<text x="${cx}" y="${H - 6}" text-anchor="middle" fill="${TXT}">${esc(l)}${o.pendingLast && i === n - 1 ? "*" : ""}</text>`;
   }).join("");
   return svg(H, o.label, grid + cols + `<g transform="translate(${pl},4)">${legend([{ label: o.a.label, fill: LIGHT }, { label: o.b.label, fill: INK }])}</g>`);

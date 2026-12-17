@@ -7,6 +7,7 @@ import { creditLaws, creditMiss, creditWhere, itemsFor, type CreditLaw } from ".
 export { itemsFor };
 import { tableNumbers } from "./tablelaw";
 import { LATEST, RULE_KEYS, rule, ruleInText, ruleKind, ruleLabel, ruleRef, type Flags, type Proofs, type RuleKey } from "./rules";
+import { wonT } from "../calc/money";
 
 // ───────────── 조문 속 숫자 읽기 ─────────────
 const UNITS: [string, number][] = [["조", 1e12], ["억", 1e8], ["만", 1e4]];
@@ -109,7 +110,7 @@ export function storeYears(store: WatchStore | undefined): number[] {
 export interface WatchRow { tag: string; ref: ArticleRef; keys: RuleKey[]; state: WatchState; effective: string; note: string }
 
 const short = (n: { won: number[]; ratio: number[] }) =>
-  [...n.won.slice(0, 6).map((x) => `${x.toLocaleString("ko-KR")}원`), ...n.ratio.slice(0, 6).map((x) => `${+(x * 100).toFixed(4)}%`)].join(", ") || "없음";
+  [...n.won.slice(0, 6).map((x) => `${wonT(x)}`), ...n.ratio.slice(0, 6).map((x) => `${+(x * 100).toFixed(4)}%`)].join(", ") || "없음";
 
 /** 조문 하나와 그 조문을 부르는 시행령·시행규칙 조문들. */
 export interface Source { label: string; text: string }

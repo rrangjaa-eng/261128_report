@@ -4,6 +4,7 @@
 // 배당 총액별 세금표(옛 plan 의 table): 권장액, +1천만, +3천만, 2배(한도 안)에서 주주마다 세금·건강보험료.
 // 간이 계산: 본인 기본공제(기준표 「기본공제」)만 빼고 다른 공제·감면은 넣지 않는다. 세무사 확인 필요 어림값.
 import { progressive, rule, type RuleKey } from "./rules";
+import { wonT } from "../calc/money";
 
 export interface Shareholder {
   name: string;
@@ -62,7 +63,7 @@ export function personTax(law: Law, otherBase: number, interest: number, div: nu
   return Math.round(t * (1 + law.local));
 }
 
-const won = (v: number) => `${(Math.round(v) || 0).toLocaleString()}원`;
+const won = (n: number | null | undefined) => wonT(n);
 
 /** 직장가입자 보수 외 소득 건강보험료: 기준, 요율(건강보험료율 × (1 + 장기요양 비율), 본인이 다 냄). */
 export interface HealthLaw { limit: number; rate: number }

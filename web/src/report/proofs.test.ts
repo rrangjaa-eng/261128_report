@@ -107,3 +107,17 @@ describe("현금 보유 개월 수 칸(2026-12-07 제안서 2번)", () => {
     expect(await figs(null)).not.toContain('data-proof="runway"');
   });
 });
+
+describe("위 숫자 칸 금액 꼴(3-나 2026-12-17)", () => {
+  it("칸 값은 요약 꼴(억·만), 서랍 내역은 원 단위까지", async () => {
+    const { makeSample } = await import("../mock/sample");
+    const { projection } = await import("./views");
+    const { ownFigures } = await import("./proofs");
+    const { eok, wonT } = await import("../calc/money");
+    const m = makeSample(); const st = { added: new Set<string>() };
+    const h = ownFigures(m, st, projection(m, st));
+    expect(h).toContain(`data-proof="acct"><dt>현재 예금 잔액<small>확정</small></dt><dd>${eok(m.fourWeeks.opening)}</dd>`);
+    const t = h.slice(h.indexOf('data-key="acct"'));
+    expect(t.slice(0, t.indexOf("</template>"))).toContain(`<b>${wonT(m.fourWeeks.opening)}</b>`);
+  });
+});

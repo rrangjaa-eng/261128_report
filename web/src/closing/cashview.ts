@@ -3,10 +3,11 @@
 import { ITEMS, REC, type CashStatement, type Section } from "./cashstmt";
 import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level } from "./cashread";
 import { toIso } from "../calc/util";
+import { signedAmt, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
-const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(Math.round(n)).toLocaleString("ko-KR")}원`;
+const won = (n: number | null | undefined) => wonT(n);
+const signed = (n: number) => `${signedAmt(n)}원`;
 const day = toIso;
 const TAG: Record<Level, [string, string]> = { ok: ["양호", "is-in"], info: ["참고", "is-in"], warn: ["주의", "is-check"] };
 const tag = (l: Level) => `<span class="tag ${TAG[l][1]}">${TAG[l][0]}</span>`;

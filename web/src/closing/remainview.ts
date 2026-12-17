@@ -3,11 +3,12 @@
 import type { ClosingModel } from "./build";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
+import { signedAmt, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
+const won = (n: number | null | undefined) => wonT(n, "모름");
 const day = toIso;
-const diff = (a: number | null, b: number | null) => (a === null || b === null ? "—" : `${a - b >= 0 ? "+" : "−"}${Math.abs(Math.round(a - b)).toLocaleString("ko-KR")}원`);
+const diff = (a: number | null, b: number | null) => (a === null || b === null ? "—" : `${signedAmt(a - b)}원`);
 
 /** 연말 어림 표 아래 한 줄 설명(어떤 방법으로 셌는지). */
 export function remainHow(m: ClosingModel): string {

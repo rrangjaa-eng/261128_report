@@ -10,6 +10,7 @@ import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short, stackBar } from "./charts";
 import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
 import { earlyWord } from "./changes";
+import { wonT } from "../calc/money";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -621,7 +622,7 @@ function balanceSheetAnnex(st: Statement): { title: string; body: string } {
     ...acc("유동자산"), subt("유동자산 계", secSum(st, ["유동자산"])), ...acc("비유동자산"), subt("비유동자산 계", secSum(st, ["비유동자산"])), subt("자산 총계", a, true),
     ...acc("유동부채"), subt("유동부채 계", secSum(st, ["유동부채"])), ...acc("비유동부채"), subt("비유동부채 계", secSum(st, ["비유동부채"])), subt("부채 총계", l, true),
     ...acc("자본"), `<tr><td>올해 이익(결산 전)</td>${n(won(earn))}</tr>`, subt("자본 총계", a - l, true), subt("부채와 자본 총계", a, true),
-  ]) + (Math.abs(earn - plNet) < 1 ? "" : remark(`<b>올해 이익이 붙임 손익계산서와 ${won(earn - plNet)}원 다름(자료 수집 › 점검 참조)</b>`)) };
+  ]) + (Math.abs(earn - plNet) < 1 ? "" : remark(`<b>올해 이익이 붙임 손익계산서와 ${wonT(earn - plNet)} 다름(자료 수집 › 점검 참조)</b>`)) };
 }
 /** 붙임: 손익계산서(계정별, 원 단위). 위하고 손익계산서 순서. */
 function incomeAnnex(st: Statement, y: string): { title: string; body: string } {
@@ -667,7 +668,7 @@ function loanTable(m: ReportModel) {
     `<tr><th colspan="2">합계 ${ls.length}건</th>${n(eok(sum))}</tr>` +
     (led !== null && Math.abs(rest) >= 0.5 ? `<tr><th colspan="2">장부(시산표) 차입금 계정 잔액</th>${n(eok(led))}</tr>` : "")) +
     // 상세 안내는 지우고(사용자 2026-12-02) 장부끼리 안 맞을 때 경고 한 줄만
-    (led !== null && Math.abs(rest) >= 0.5 ? remark(`<b>시산표 차입금 잔액이 차입처별 합계와 ${won(Math.abs(rest))}원 다름</b>`) : "");
+    (led !== null && Math.abs(rest) >= 0.5 ? remark(`<b>시산표 차입금 잔액이 차입처별 합계와 ${wonT(Math.abs(rest))} 다름</b>`) : "");
 }
 /** 카드사 거래처 이름(「카드사_끝번호」, calc/recurring 과 같은 규칙)을 대표가 읽는 말로: 「카드 대금(카드사 끝번호)」(사용자 2026-12-04). */
 const cardLabel = (s: string) => { const c = /^([^_\s]+)_(\d{3,4})$/.exec(s.trim()); return c ? `카드 대금(${c[1]} ${c[2]})` : s; };
