@@ -9,13 +9,15 @@ const P = (code: string, o: { quote: number | null; budget: number | null; rev: 
   plan: { quote: o.quote, budget: o.budget, profit: null, rate: null }, budgetUse: null,
   pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: [] }, ambiguous: [],
   evidence: { revenue: Array(o.lines ?? 1).fill("r"), cost: [] },
-  ...(o.old ? { old: { client: "", eventDate: "20250501" } } : {}),
+  ...(o.old ? { old: { client: "", eventDate: "20250501", eventStart: "20250501" } } : {}),
 });
 const R = (ps: ProjectResult[], stale: ProjectResults["stalePayments"] = []): ProjectResults => ({
   projects: ps, unassigned: { revenue: 0, cost: 500, evidence: ["x"] }, totals: { revenue: 0, cost: 0 }, unassignedShare: { revenue: null, cost: null },
   unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], check: { id: "", title: "", status: "ok", detail: "" },
 });
-const opt = (ev: Record<string, string>, hasPrev = true) => ({ asOf: "20261130", hasPrev, eventOf: (c: string) => ev[c] ?? null, closedOf: () => false });
+/** 행사일: 「YYYYMMDD」(하루) 또는 「시작-끝」(기간). */
+const opt = (ev: Record<string, string>, hasPrev = true) => ({ asOf: "20261130", hasPrev, closedOf: () => false,
+  eventOf: (c: string) => { const v = ev[c]; if (!v) return null; const [start, end = start] = v.split("-"); return { start: start!, end: end! }; } });
 const parts = (g: ReturnType<typeof profitGap>, code: string) => Object.fromEntries(g.rows.find((r) => r.code === code)!.parts.map((p) => [p.key, p.amount]));
 
 describe("프로젝트 이익 차이: 원인별 금액을 더하면 차이", () => {
@@ -37,17 +39,28 @@ describe("프로젝트 이익 차이: 원인별 금액을 더하면 차이", () 
   it("계산서 아직(장부 매출 0)", () => {
     expect(parts(profitGap(R([P("E", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 5_000_000 })]), opt({ E: "20261001" })), "E")).toEqual({ revenue_not_yet: -8_000_000 });
   });
-  it("전표가 없으면 행사일로 행사 전/누락", () => {
-    const g = profitGap(R([P("B", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 0, lines: 0 }), P("C", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 0, lines: 0 })]),
-      opt({ B: "20261215", C: "20260901" }));
-    expect(parts(g, "B")).toEqual({ before: -3_000_000 });
-    expect(parts(g, "C")).toEqual({ missing_book: -3_000_000 });
+  it("장부 전표가 하나도 없는 프로젝트는 차이 목록에서 빼고 견주지 않은 목록에(사용자 2026-12-17)", () => {
+    const g = profitGap(R([P("B", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 0, lines: 0 }), P("C", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 0, lines: 0 }),
+      P("K", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 0, lines: 0 })]), opt({ B: "20261130", C: "20260901" }));
+    expect(g.rows).toHaveLength(0);
+    expect(g.uncompared.map((x) => [x.code, x.reason])).toEqual([["B", "장부에 전표 없음"], ["C", "장부에 전표 없음"], ["K", "장부에 전표 없음"]]);
+  });
+  it("행사가 아직 시작되지 않은 프로젝트는 전표가 있어도 빼고, 기간 행사는 시작한 날부터 견줌(사용자 2026-12-17)", () => {
+    const g = profitGap(R([P("S", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 1_000_000 }), P("T", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 1_000_000 }),
+      P("U", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 1_000_000 }), P("V", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 1_000_000, lines: 0 })]),
+      opt({ S: "20261201", T: "20261125-20261203", U: "20261201-20261203", V: "20270105" }));
+    expect(g.rows.map((r) => r.code)).toEqual(["T"]);
+    expect(g.uncompared.map((x) => [x.code, x.reason])).toEqual([["S", "행사 시작 전"], ["U", "행사 시작 전"], ["V", "행사 시작 전"]]);
+  });
+  it("행사일을 모르면 전표가 있을 때만 견줌", () => {
+    const g = profitGap(R([P("W", { quote: 8_000_000, budget: 5_000_000, rev: 0, cost: 1_000_000 })]), opt({}));
+    expect(parts(g, "W")).toEqual({ revenue_not_yet: -8_000_000, cost_less: 4_000_000 });
+  });
+  it("작년 행사인데 작년 분개장이 없으면 올해 전표가 없어도 작년분 미확인으로 남김", () => {
+    expect(parts(profitGap(R([P("X", { quote: 6_000_000, budget: 3_000_000, rev: 0, cost: 0, lines: 0 })]), opt({ X: "20251201" }, false)), "X")).toEqual({ prior_missing: -3_000_000 });
   });
   it("실행가가 비었거나 너무 작으면 인트라넷 값", () => {
     expect(parts(profitGap(R([P("F", { quote: 70_000_000, budget: 69_000, rev: 0, cost: 60_000 })]), opt({ F: "20261125" })), "F")).toEqual({ intranet_blank: -69_991_000 });
-  });
-  it("전표가 없으면 실행가가 비어도 행사 전/누락이 먼저", () => {
-    expect(parts(profitGap(R([P("J", { quote: 5_000_000, budget: 0, rev: 0, cost: 0, lines: 0 })]), opt({ J: "20261220" })), "J")).toEqual({ before: -5_000_000 });
   });
   it("작년 행사인데 작년 분개장이 없으면 그것이 원인", () => {
     expect(parts(profitGap(R([P("G", { quote: 6_000_000, budget: 3_000_000, rev: 0, cost: 1_000_000 })]), opt({ G: "20251201" }, false)), "G")).toEqual({ prior_missing: -4_000_000 });

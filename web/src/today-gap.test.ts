@@ -15,7 +15,7 @@ describe("손익·프로젝트 원인 묶음(2026-12-02)", () => {
   it("원인별 묶음과 시간이 해결하는 원인 제외", () => {
     const xs = gapTodos([{ ...base, revenue: 1000, cost: 900, event: "2026-11-01", parts: [
       { key: "paid_not_booked", amount: -50 }, { key: "cost_more", amount: -100 }, { key: "revenue_diff", amount: 20 },
-      { key: "intranet_blank", amount: 0 }, { key: "pending", amount: -30 }, { key: "before", amount: 0 }, { key: "prior_missing", amount: 0 }] }], t);
+      { key: "intranet_blank", amount: 0 }, { key: "pending", amount: -30 }, { key: "prior_missing", amount: 0 }] }], t);
     expect(xs.map((x) => x.grp)).toEqual(["장부에 원가 없음", "장부 원가가 실행가보다 많음", "매출 차이", "실행가 미입력"]);
   });
   it("원인별 작은 탭으로 한 묶음만, 탭에 건수·금액, 안에서는 금액 큰 순", () => {

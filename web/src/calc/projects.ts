@@ -17,7 +17,8 @@ const EPS = 1e-6;
 
 export interface Project {
   code: string; name: string; client: string; dept: string; team: string;
-  eventDate: string | null;
+  /** 행사일(기간이면 끝나는 날). eventStart = 시작하는 날(하루짜리는 eventDate 와 같음). 둘 다 eventSpanOf 한 곳에서 읽는다. */
+  eventDate: string | null; eventStart: string | null;
   /** 계산서 칸: 비었거나 0 이면 미발행으로 봄. 글자(예: '발행')면 발행으로 봄(가정, 실제 값 모양 확인 전). */
   invoicedRaw: string;
   quote: number | null; quoteFrom: "견적금액" | "사전견적" | null;
@@ -56,9 +57,10 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
     // 견적금액이 비었거나 0 일 때만 사전견적. 적혀 있는데 못 읽으면 바꾸지 않고 모름.
     const qBlank = isBlank(r.견적금액) || q === 0;
     const [quote, quoteFrom] = q !== null && q !== 0 ? [q, "견적금액" as const] : qBlank && pre !== null ? [pre, "사전견적" as const] : [null, null];
+    const span = eventSpanOf(r.행사일);
     items.push({
       code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
-      eventDate: eventDateOf(r.행사일), invoicedRaw: str(r.계산서),
+      eventDate: span?.end ?? null, eventStart: span?.start ?? null, invoicedRaw: str(r.계산서),
       quote, quoteFrom, pre, budget, planRate,
       // 대표이사 칸은 늘 글자가 있다(실제 2026-11-30: 미승인 112·승인완료 40). '승인…'만 승인(예전엔 칸이 차 있으면 승인으로 봐 모두 끝난 것이 됐음).
       ceoApproved: isProjectApproved(r.대표이사), mgmtApproved: isProjectApproved(r.관리팀), leadApproved: r.팀장 === undefined || isProjectApproved(r.팀장), leadDone: isProjectApproved(r.팀장), proNum: str(r.pro_num), warnings,
@@ -67,13 +69,17 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
   return { items, unreadable };
 }
 
-/** 인트라넷 행사일. 기간(「2027.02.01-2027.02.01」, 2026-12-17 실제 5건)이면 끝나는 날: 행사 뒤 대금 지급·계산서 기준이 행사가 끝난 날이라서.
+/** 인트라넷 행사일 → 시작·끝(YYYYMMDD). 하루짜리는 시작 = 끝. 기간(「2027.02.01-2027.02.01」, 2026-12-17 실제 5건)이면 둘 다.
  *  끝이 시작보다 앞서거나 달력에 없는 날이면 모름(null). */
-export function eventDateOf(v: unknown): string | null {
+export function eventSpanOf(v: unknown): { start: string; end: string } | null {
   const m = /^\s*(\d{4}[-./]?\d{1,2}[-./]?\d{1,2})\s*[-~]\s*(\d{4}[-./]?\d{1,2}[-./]?\d{1,2})\s*$/.exec(String(v ?? ""));
-  if (!m) return normDate(v);
+  if (!m) { const d = normDate(v); return d ? { start: d, end: d } : null; }
   const a = normDate(m[1]), b = normDate(m[2]);
-  return a && b && b >= a ? b : null;
+  return a && b && b >= a ? { start: a, end: b } : null;
+}
+/** 인트라넷 행사일. 기간이면 끝나는 날: 행사 뒤 대금 지급·계산서 기준이 행사가 끝난 날이라서. */
+export function eventDateOf(v: unknown): string | null {
+  return eventSpanOf(v)?.end ?? null;
 }
 
 export interface ProjectResult {
@@ -95,7 +101,7 @@ export interface ProjectResult {
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
   /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
-  old?: { client: string; eventDate: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
+  old?: { client: string; eventDate: string | null; eventStart: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
 }
 
 export interface ProjectResults {
