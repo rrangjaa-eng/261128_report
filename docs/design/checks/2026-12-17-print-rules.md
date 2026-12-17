@@ -26,3 +26,12 @@
 - 겹친 쪽 넘김 규칙 한 곳: `.kdoc .note` break-before 는 09 인쇄 규칙만, `.kdoc .chart` break-inside 는 `figure.chart` 한 줄만.
 - 「고친 것」 표 머리는 왼쪽, 금액 줄만 오른쪽: 한 열에 글과 금액이 섞이므로 그대로 둠.
 - 그 뒤 검사: typecheck 0, vitest 2840, e2e 80/80, real-check 대표 3종 그림 크기·자리만 다름(그림 밖·그림 글자 같음), 주간·월간·연간·팀 PDF 9pt 아래 0·표 넘침 0.
+
+## 재검토 반영(2회째)
+
+- 막대 그림 이름 칸: 왼쪽 여백 상한 = 그림 폭 1/3, 넘는 이름은 줄임표(전체 이름은 title). 테스트: 40자 이름.
+- 종이 글씨 가드 넓힘: 종이 전용 파일(03·09·18)은 규칙 전부, 다른 파일은 종이 안 부품(.grid·.approve·.unit·.sub-item·.remark·.gist-box·.paper) 고르는 규칙까지. font 줄임형·rem·한 규칙 안 여러 값·@supports/@layer/@container 안도 봄.
+- 넓힌 가드가 찾은 것: 업무일지 「전표 N건 보기」(no-print) 표 0.92em → 화면 전용 미디어로 옮김(인쇄에 안 나오는 목록).
+- 남긴 것: 결산 원가 표 `.cost-t thead .pending` 11px는 보고 종이 밖(전수 조사 몫).
+- 검사: tsc 0 · vitest 2860 · build · e2e 80/80 · real-check 다른 곳 대표 연간·월간·주간(그림 글씨 크기·자리만).
+- 옛 길 남음: 없음(재검토 에이전트).
