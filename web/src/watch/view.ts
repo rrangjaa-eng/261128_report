@@ -109,7 +109,12 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: { write: 
     // 쓰기가 끝난 뒤에만 「저장했습니다」로 두고 다시 계산한다(그 사이 다시 그려져도 dirty 라 넣던 값이 남음). 실패하면 넣던 값 그대로 알린다.
     const ok = await saveNotes(notesFromFields(fields), {
       ...save,
-      done: () => { delete f.dataset.dirty; saved = "저장했습니다."; },
+      done: () => {
+        delete f.dataset.dirty; saved = "저장했습니다.";
+        // 쓰는 사이 다시 그려진 폼도, 넣은 값이 저장한 값 그대로면 dirty 를 푼다(더 고친 것이 있으면 남김).
+        const cur = root.querySelector<HTMLFormElement>("form[data-wn-form][data-dirty]");
+        if (cur && JSON.stringify(readNotesFields(cur)) === JSON.stringify(fields)) delete cur.dataset.dirty;
+      },
       fail: () => { const m = f.isConnected ? msg : root.querySelector<HTMLElement>("[data-wn-msg]"); if (m) m.textContent = "저장하지 못했습니다. 넣은 값은 그대로 있습니다."; },
     }).finally(() => { btn.disabled = false; });   // 다시 그려지지 않았어도(다시 계산이 건너뜀·실패) 단추가 멈춰 있지 않게
     if (ok && f.isConnected) { saved = ""; msg.textContent = "저장했습니다."; }
