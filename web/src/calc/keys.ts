@@ -13,7 +13,7 @@
 import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, normDate, projectCode } from "./journal";
-import { parseAmount, parseLooseAmount, wonT } from "./money";
+import { parseAmount, parseLooseAmount, wonT, ratePct } from "./money";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -175,7 +175,7 @@ export interface LinkStat { id: string; title: string; key: string; ok: number; 
   all?: string[]; lines?: JournalLine[] }
 
 const MISS_MAX = 20;
-const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : "—");
+const pct = (a: number, b: number) => (b ? ratePct(a / b) : "—");
 export const share = (s: LinkStat) => pct(s.ok, s.of);
 
 /** 자료 쌍마다 확실한 키로 이어지는 비율. 이름으로 잇는 쌍은 여기 넣지 않는다(계산 쪽에서 '확인 필요'로 따로 보임). */

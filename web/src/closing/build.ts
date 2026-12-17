@@ -451,7 +451,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const eP = estimateTax(stP, taxAdjustments(stP, pl, { sme }), { sme });
     backCalc = { pretax: eP.pretax, base: eP.base, computed: eP.computed, local: eP.local };
   }
-  const back = prior || backCalc ? backtestRows(backCalc, prior) : [];
+  const back = prior || backCalc ? backtestRows(backCalc, prior, st.year - 1) : [];
   // ③ 이 해의 신고서 값(다음 해 답의 「작년 신고서」 칸)
   const filed = priorFrom(answersFor(stored, st.year + 1) as Record<string, unknown>);
   const badDebt = badDebtHint(stY, yearEnd.base + badDebtUse, badDebtBook); // 세금 차이는 빼기 전 과세표준으로

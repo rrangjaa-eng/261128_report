@@ -8,6 +8,7 @@ import { tradeKey } from "./keys";
 import { lineId, toIso } from "./util";
 import { payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon, WITHHOLD_RATES } from "./projects";
+import { LATEST, personLocalRate } from "../closing/rules";
 import { VAT_IN as VAT, vatOfGross } from "./vat";
 import { wonT } from "./money";
 export { fitsPay };
@@ -68,7 +69,7 @@ const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
 const revA = (l: JournalLine) => l.credit - l.debit, costA = (l: JournalLine) => l.debit - l.credit;
 /** 원천세(rate)를 뗀 뒤 net 이 되는 지급 총액들(끝수 때문에 여럿이거나 없을 수 있음). */
 function grossesOf(net: number, rate: number): number[] {
-  const g0 = Math.floor(net / (1 - rate * 1.1)); // 소득세 rate + 지방소득세(그 10%) = rate × 1.1 (부가세 아님)
+  const g0 = Math.floor(net / (1 - rate * (1 + personLocalRate(LATEST)))); // 소득세 rate + 지방소득세(그 비율) 근처에서 찾기 시작(부가세 아님)
   const out: number[] = [];
   for (let g = g0 - 40; g <= g0 + 40; g++) if (afterWithholding(g, rate) === net) out.push(g);
   return out;

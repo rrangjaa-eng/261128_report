@@ -13,6 +13,8 @@ import type { BudgetRow } from "../calc/budget";
 import { addDays } from "../calc/util";
 import { VAT_IN } from "../calc/vat";
 import { groupOf } from "./classify";
+import { corpLocalRate } from "./rules";
+import { ratePct } from "../calc/money";
 
 export type CostBasis = "요청" | "실행가";
 export interface RemainProject {
@@ -115,13 +117,13 @@ export function logEstimate(prev: EstimateLog[] | undefined, e: EstimateLog): Es
 
 /** 예상과 실제 대조 ①: 같은 계산(세전이익 → 세무조정 → 과세표준 → 산출세액)을 작년 장부에 돌린 값과 작년 신고서 칸. 감면·공제는 그해 답이 없어 견주지 않는다. */
 export interface BackRow { label: string; calc: number | null; filed: number | null; note: string }
-export function backtestRows(calc: { pretax: number; base: number; computed: number; local: number } | null, filed: { bookPretax?: number; base?: number; computed?: number; total?: number; local?: number } | null): BackRow[] {
+export function backtestRows(calc: { pretax: number; base: number; computed: number; local: number } | null, filed: { bookPretax?: number; base?: number; computed?: number; total?: number; local?: number } | null, year: number): BackRow[] {
   const f = (v: number | undefined) => (typeof v === "number" ? v : null);
   return [
     { label: "세전이익(장부)", calc: calc?.pretax ?? null, filed: f(filed?.bookPretax), note: "작년 분개장 1~12월 손익" },
     { label: "과세표준", calc: calc?.base ?? null, filed: f(filed?.base), note: "세전이익 + 장부로 셀 수 있는 세무조정" },
     { label: "산출세액", calc: calc?.computed ?? null, filed: f(filed?.computed), note: "과세표준 × 그해 세율 구간" },
-    { label: "지방소득세", calc: calc?.local ?? null, filed: f(filed?.local), note: "산출세액의 10%" },
+    { label: "지방소득세", calc: calc?.local ?? null, filed: f(filed?.local), note: `산출세액의 ${ratePct(corpLocalRate(year))}` },
     { label: "총부담세액", calc: null, filed: f(filed?.total), note: "보류: 작년 감면·공제 답이 없어 계산하지 않음" },
   ];
 }

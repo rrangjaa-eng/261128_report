@@ -3,8 +3,8 @@
 // 건강보험료: 회사 급여를 받는 주주(직장가입자)의 보수 외 소득(금융·그 밖의 소득)이 기준을 넘는 몫에 붙는 소득월액보험료(장기요양 포함, 본인이 다 냄).
 // 배당 총액별 세금표(옛 plan 의 table): 권장액, +1천만, +3천만, 2배(한도 안)에서 주주마다 세금·건강보험료.
 // 간이 계산: 본인 기본공제(기준표 「기본공제」)만 빼고 다른 공제·감면은 넣지 않는다. 세무사 확인 필요 어림값.
-import { progressive, rule, type RuleKey } from "./rules";
-import { wonT } from "../calc/money";
+import { localOf, personLocalRate, progressive, rule, type RuleKey } from "./rules";
+import { wonT, ratePct } from "../calc/money";
 
 export interface Shareholder {
   name: string;
@@ -47,7 +47,8 @@ export function wageDeduction(gross: number, year: number): number {
 export interface Law { /** 세법 해 */ year: number; limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][]; /** 본인 기본공제 */ personal: number }
 
 /** 소득세 + 지방소득세. otherBase = 금융소득 뺀 과세표준, interest = 다른 금융소득, div = 배당. */
-export function personTax(law: Law, otherBase: number, interest: number, div: number): number {
+/** 한 사람의 소득세(지방소득세 앞, 원 아래 반올림). */
+export function personIncomeTax(law: Law, otherBase: number, interest: number, div: number): number {
   const F = interest + div;
   const basic = (b: number) => progressive(b, law.brackets);
   let t: number;
@@ -60,8 +61,12 @@ export function personTax(law: Law, otherBase: number, interest: number, div: nu
     const credit = general > compare ? Math.min(g, general - compare) : 0; // 배당세액공제
     t = Math.max(general, compare) - credit;
   }
-  return Math.round(t * (1 + law.local));
+  return Math.round(t);
 }
+/** 소득세 + 개인지방소득세(소득세 × 비율, 10원 아래 버림 — rules.ts localOf 한 벌). */
+export const withLocal = (law: Law, incomeTax: number) => incomeTax + localOf(incomeTax, law.local);
+/** 한 사람의 소득세 + 지방소득세. */
+export const personTax = (law: Law, otherBase: number, interest: number, div: number) => withLocal(law, personIncomeTax(law, otherBase, interest, div));
 
 const won = (n: number | null | undefined) => wonT(n);
 
@@ -77,13 +82,13 @@ export function healthExtra(h: HealthLaw, p: { wage: number; interest: number; o
   return p.wage > 0 ? Math.max(0, p.interest + p.otherIncome + div - h.limit) * h.rate : 0;
 }
 
-export const LAW_KEYS: RuleKey[] = ["금융소득기준", "배당원천세율", "배당가산율", "지방소득세비율", "소득세율", "기본공제"];
+export const LAW_KEYS: RuleKey[] = ["금융소득기준", "배당원천세율", "배당가산율", "개인지방소득세비율", "소득세율", "기본공제"];
 export const lawFor = (year: number): Law => ({
   year,
   limit: rule<number>("금융소득기준", year).value,
   withhold: rule<number>("배당원천세율", year).value,
   grossUp: rule<number>("배당가산율", year).value,
-  local: rule<number>("지방소득세비율", year).value,
+  local: personLocalRate(year),
   brackets: rule<[number, number][]>("소득세율", year).value,
   personal: rule<number>("기본공제", year).value,
 });
@@ -107,7 +112,7 @@ export function dividendPlan(input: DividendInput) {
     return { s, otherBase, interest: s.otherFinancial ?? 0, hp: { wage, interest: s.otherFinancial ?? 0, otherIncome: s.otherIncome ?? 0 } };
   });
   const shareSum = input.shareholders.reduce((n, s) => n + s.share, 0);
-  if (Math.abs(shareSum - 1) > 1e-6) assumptions.push(`지분율 합이 ${Math.round(shareSum * 1000) / 10}%입니다(100%가 아님). 주주 목록을 확인해 주세요.`);
+  if (Math.abs(shareSum - 1) > 1e-6) assumptions.push(`지분율 합이 ${ratePct(shareSum)}입니다(100%가 아님). 주주 목록을 확인해 주세요.`);
   assumptions.push(`본인 기본공제 ${won(law.personal)}만 넣고 다른 공제·감면은 반영하지 않은 간이 계산입니다.`);
   assumptions.push(`건강보험료: 회사 급여를 받는 주주는 배당·이자·기타 소득 합이 1년 ${won(hl.limit)}을 넘는분에 ${Math.round(hl.rate * 10000) / 100}%(건강보험료율 + 장기요양, 본인이 다 냄)를 더 납부합니다. 회사 급여를 받지 않는 주주(지역가입자·피부양자)의 건강보험료는 반영하지 않았습니다.`);
   for (const k of [...keys, ...HEALTH_KEYS]) {
@@ -132,8 +137,8 @@ export function dividendPlan(input: DividendInput) {
         return `${p.s.name}(미성년자)의 금융소득이 1년 ${won(law.limit)}을 넘게 되어 더 늘리지 않았습니다.`;
       }
       if (r.extraTax > r.amount * maxRate + 1) {
-        if (r.tax <= r.amount * maxRate + 1) return `더 늘리면 ${p.s.name}의 배당·이자·기타 소득이 1년 ${won(hl.limit)}을 넘어 건강보험료가 더 붙고, 늘어나는 세금·건강보험료가 배당의 ${Math.round(maxRate * 1000) / 10}%보다 커집니다.`;
-        return `더 늘리면 ${p.s.name}의 금융소득이 ${won(law.limit)}을 넘어 종합과세되고${r.health > 0 ? "(건강보험료도 더 붙음)" : ""}, 늘어나는 세금이 배당의 ${Math.round(maxRate * 1000) / 10}%보다 커집니다.`;
+        if (r.tax <= r.amount * maxRate + 1) return `더 늘리면 ${p.s.name}의 배당·이자·기타 소득이 1년 ${won(hl.limit)}을 넘어 건강보험료가 더 붙고, 늘어나는 세금·건강보험료가 배당의 ${ratePct(maxRate)}보다 커집니다.`;
+        return `더 늘리면 ${p.s.name}의 금융소득이 ${won(law.limit)}을 넘어 종합과세되고${r.health > 0 ? "(건강보험료도 더 붙음)" : ""}, 늘어나는 세금이 배당의 ${ratePct(maxRate)}보다 커집니다.`;
       }
     }
     return null;
@@ -149,7 +154,7 @@ export function dividendPlan(input: DividendInput) {
   const why: string[] = [];
   if (input.distributable <= 0) why.push("배당할 수 있는 한도(배당가능이익)가 없어 배당을 권하지 않습니다.");
   else {
-    why.push(`권장 배당 ${won(best)}: 주주마다 늘어나는 세금·건강보험료가 배당의 ${Math.round(maxRate * 1000) / 10}%(떼는 세금과 같음) 이하인 가장 큰 금액(1,000,000원 단위)입니다.`);
+    why.push(`권장 배당 ${won(best)}: 주주마다 늘어나는 세금·건강보험료가 배당의 ${ratePct(maxRate)}(떼는 세금과 같음) 이하인 가장 큰 금액(1,000,000원 단위)입니다.`);
     if (stop) why.push(stop);
     else if (input.cashCap !== undefined && input.cashCap < input.distributable) why.push(`회사 현금 한도 ${won(input.cashCap)}을 넘지 않게 했습니다.`);
     else why.push(`배당할 수 있는 한도 ${won(input.distributable)}을 넘지 않게 했습니다.`);

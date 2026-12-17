@@ -4,8 +4,8 @@
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { progressive, rule, taxCut, type RuleKey } from "./rules";
-import { LAW_KEYS, healthExtra, healthFor, lawFor, personTax, wageDeduction, byYear, type Law, type Shareholder } from "./dividend";
-import { wonT } from "../calc/money";
+import { LAW_KEYS, healthExtra, healthFor, lawFor, personIncomeTax, withLocal, wageDeduction, byYear, type Law, type Shareholder } from "./dividend";
+import { wonT, ratePct } from "../calc/money";
 
 export interface PayoutInput {
   year: number; shareholders: Shareholder[];
@@ -48,7 +48,6 @@ export interface PayoutCompare {
 
 const STEP = 1_000_000;
 const won = (n: number | null | undefined) => wonT(n);
-const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */
 /** 근로소득세액공제 표(소득세법 제59조): 산출세액 기준선·공제율, 총급여 구간별 한도 [구간 상한, 시작 한도, 줄이는 비율, 최소 한도]. 조문 대조는 tablelaw.ts. */
@@ -74,8 +73,8 @@ export function personTotalTax(law: Law, s: { wage: number; otherIncome: number;
   const otherBase = Math.max(0, income - law.personal);
   // 근로소득 산출세액 = 금융소득 뺀 과세표준의 세액 × 근로소득 몫(간이)
   const wageTax = income > 0 ? progressive(otherBase, law.brackets) * (wageIncome / income) : 0;
-  const credit = Math.round(wageCredit(s.wage, wageTax, law.year) * (1 + law.local));
-  return Math.max(0, personTax(law, otherBase, s.interest, div) - credit);
+  // 근로소득세액공제는 소득세에서 빼고, 지방소득세는 공제 뒤 소득세에 매긴다.
+  return withLocal(law, Math.max(0, personIncomeTax(law, otherBase, s.interest, div) - wageCredit(s.wage, wageTax, law.year)));
 }
 
 export function payoutCompare(input: PayoutInput): PayoutCompare {
@@ -141,7 +140,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
     ...notes,
     `견준 회사 지출액 ${won(B)} = 배당 ${won(amount)} + 그 이익에 붙는 법인세·지방소득세 ${won(B - amount)}(과세표준 연말 추정 ${won(base)}의 맨 위 구간).`,
     "급여(상여)는 회사 급여를 받는 주주에게만 그 사람들 지분 비율대로 준다고 보았습니다. 배당은 모든 주주에게 지분율대로 갑니다.",
-    `건강보험료는 ${pct(health)}(장기요양 포함, 회사·본인 반씩)로 셌고, 국민연금·고용보험은 반영하지 않았습니다(국민연금은 상한이 있고 나중에 연금으로 돌려받음).`,
+    `건강보험료는 ${ratePct(health)}(장기요양 포함, 회사·본인 반씩)로 셌고, 국민연금·고용보험은 반영하지 않았습니다(국민연금은 상한이 있고 나중에 연금으로 돌려받음).`,
     `소득세는 본인 기본공제 ${won(law.personal)}과 근로소득공제·근로소득세액공제만 반영한 간이 계산입니다. 부양가족·카드·보험 같은 다른 공제는 반영하지 않았습니다.`,
     "법인세는 감면·공제와 최저한세를 반영하지 않고 세율 구간만으로 셌습니다.",
     "회사 급여를 받지 않는 주주의 건강보험료(지역가입자·피부양자 자격)는 반영하지 않았습니다.",
@@ -174,7 +173,7 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
   const gap = best.net - (best === mix ? pure.net : other.net);
   const name = (s: PayoutScenario) => (s.key === "div" ? "배당" : s.key === "wage" ? "급여(상여)" : s.label);
   const headline = `권장: ${best.key === "mix" ? `나눠서 주기(${best.label})` : name(best)}. 같은 회사 지출액 ${won(B)}을 줄 때 주주 손에 ${won(best.net)}이 남아 ${best === mix ? name(pure) : name(other)}보다 ${won(gap)} 더 남습니다.`;
-  const line = (s: PayoutScenario) => `${s.label}: 회사 법인세 ${won(s.corpTax)} + 주주 소득세 ${won(s.personTax)} + 건강보험료 ${won(s.companyIns + s.personIns)} = 세금·보험료 ${won(s.cost)}(${pct(s.cost / B)}), 주주 손에 ${won(s.net)}.`;
+  const line = (s: PayoutScenario) => `${s.label}: 회사 법인세 ${won(s.corpTax)} + 주주 소득세 ${won(s.personTax)} + 건강보험료 ${won(s.companyIns + s.personIns)} = 세금·보험료 ${won(s.cost)}(${ratePct(s.cost / B)}), 주주 손에 ${won(s.net)}.`;
   const why = [line(div), line(wage), ...(best === mix ? [line(mix!)] : [])];
   if (best.key !== "wage") why.push("배당은 회사가 법인세를 먼저 내지만 주주가 내는 세금이 낮고, 급여는 법인세가 없는 대신 이미 받는 급여 위에 얹혀 높은 세율이 붙습니다.");
   else why.push("급여는 회사 비용이 되어 법인세가 줄고, 주주의 소득세율이 아직 낮아 배당보다 세금이 적습니다.");

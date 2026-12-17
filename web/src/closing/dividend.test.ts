@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dividendPlan, wageDeduction } from "./dividend";
+import { dividendPlan, lawFor, personTax, wageDeduction } from "./dividend";
 
 // 손숫자: 실제 회사·주주 금액 아님
 const adult = { name: "갑", share: 1, minor: false, wage: 0, otherFinancial: 0, otherIncome: 0 };
@@ -99,3 +99,11 @@ describe("건강보험료와 총액별 세금표", () => {
     expect(r.table.map((t) => t.total)).toEqual([10_000_000, 30_000_000]);
   });
 });
+
+describe("주주 세금의 지방소득세", () => {
+  it("소득세 × 개인 비율, 10원 아래 버림(반올림 아님)", () => {
+    // 분리과세: 배당 1,000,050 × 14% = 140,007, 지방소득세 14,000 → 154,007
+    expect(personTax(lawFor(2026), 0, 0, 1_000_050)).toBe(154_007);
+  });
+});
+

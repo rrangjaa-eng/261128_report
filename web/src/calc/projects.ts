@@ -12,6 +12,7 @@ import { payIdOf } from "./payreq";
 import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
 import { VAT_IN } from "./vat";
 import { prepayments, type Prepaid } from "./prepaid";
+import { LATEST, localOf, personLocalRate } from "../closing/rules";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -417,10 +418,10 @@ export function fitsPay(line: number, pay: number): boolean {
   return line === pay || sameWon(line, pay / VAT_IN) || WITHHOLD_RATES.some((r) => afterWithholding(line, r) === pay);
 }
 
-/** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(소득세의 10%, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */
+/** 원천징수 뒤 지급액: 총액 − 소득세(총액 × rate, 10원 미만 버림) − 지방소득세(rules.ts localOf: 소득세 × 개인지방소득세 비율, 10원 미만 버림). rate 0.03 사업소득, 0.08 기타소득(필요경비 60% 뒤 20%). */
 export function afterWithholding(gross: number, rate: number): number {
   const tax = Math.floor((gross * rate) / 10) * 10;
-  return gross - tax - Math.floor((tax * 0.1) / 10) * 10;
+  return gross - tax - localOf(tax, personLocalRate(LATEST));
 }
 
 /** 행사일이 asOf 전인데 계산서 칸이 비었거나 0 인 프로젝트. 오래된 것부터. */

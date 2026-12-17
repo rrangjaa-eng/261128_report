@@ -14,6 +14,7 @@ const BAD = [
   /\$\{(won|w|W|wn|wonS|nf|nfk|amt|num|n|eok|wonT)\((?:[^()]|\([^()]*\))*\)\}원/,   // 글 속 금액은 wonT·eokT(「원원」 막음)
   /\.toLocaleString\([^)]*\)\.replace\(\/\^-\//,   // 음수 「−」 바꿔 붙이기는 amt 안에서만
   /\b(const|let)\s+(won\w*|wonS|wonT|wonU|W|w|wn|amt|fmt|n0|evWon|num|eok)\s*=\s*\([^)]*\)[^\n]*toLocaleString\(/,
+  /Math\.round\([^\n]*\* 1000\) \/ 10\}%/,   // 비율 글자는 calc/money.ts ratePct 한 벌
 ];
 
 describe("금액 꼴 한 곳", () => {
