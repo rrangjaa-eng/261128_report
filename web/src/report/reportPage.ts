@@ -83,8 +83,11 @@ export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { 
   }
   // 주간: 바로 앞 지급 주를 그 출금일 전날 기준으로 다시 센다(사용자 카드 2026-12-17 「지급 주 고르기」·「지급 전 자료로 뽑기」).
   const prev = weekBefore(cur), again = { value: prev, label: `${md(prev)} 지급 주 · ${md(isoAddDays(prev, -1))} 기준 재계산` };
-  return [now, again, ...keys.flatMap((k) => printed(k, `${md(k)} 지급 주`))];
+  const pw = (ks: string[]) => ks.flatMap((k) => printed(k, `${md(k)} 지급 주`));
+  return [now, ...pw(keys.filter((k) => k >= cur)), again, ...pw(keys.filter((k) => k < cur))];   // 날짜순: 이번 주 인쇄본 → 앞 주 다시 셈 → 지난 인쇄본
 }
+/** 주소의 주간 기간이 「바로 앞 지급 주」일 때만 그 주로 다시 센다(목록에 없는 날짜·주가 넘어간 옛 주소는 지금 보고). */
+export const pickedWeek = (period: string, curPay: string | undefined): string | undefined => (curPay && period === weekBefore(curPay) ? period : undefined);
 /** 주간 지급일(YYYY-MM-DD)의 바로 앞 지급일. */
 export const weekBefore = (payDate: string) => toIso(prevPayFriday(payDate.replace(/-/g, "")));
 
@@ -313,8 +316,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
       return { until, printed: null, period: until ? p.period : "" };
     }
     if (r.screen === "week") {   // 지난 지급 주: 그 출금일 전날 기준으로 다시 센다
-      const pay = own.state().data?.model.fourWeeks.payDate;
-      return pay && p.period < pay ? { week: p.period, printed: null, period: p.period } : { printed: null, period: "" };
+      const week = pickedWeek(p.period, own.state().data?.model.fourWeeks.payDate);
+      return week ? { week, printed: null, period: week } : { printed: null, period: "" };
     }
     const cur = r.screen === "month" ? monthModel()?.lastMonth.month : null;
     const until = r.screen === "month" && cur && p.period < cur ? endOfMonth(p.period.replace("-", "")) : undefined;
@@ -378,7 +381,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
     if (!nEdits) editsOpen = false;
     const ed = raw.past ? false : editing;
-    const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(ch.week)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
+    const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
     const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past && !yp ? "report-reprint" : "report-print", edits: nEdits, miss: data.missing.length });
     el.innerHTML = `${bar}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     el.querySelector("[data-edits-open]")?.setAttribute("aria-expanded", String(editsOpen));

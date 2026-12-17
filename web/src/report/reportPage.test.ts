@@ -81,7 +81,17 @@ describe("지난 보고 보기(사용자 2026-12-01)", () => {
     expect(periodOptions("week", "2026-12-04", a)).toEqual([{ value: "", label: "이번 주(지금)" }, { value: "2026-11-27", label: "11/27 지급 주 · 11/26 기준 재계산" }, { value: "2026-11-27/p", label: "11/27 지급 주 인쇄본(11/24 인쇄)" }]);
     expect(periodOptions("week", "2026-12-24", {})).toEqual([{ value: "", label: "이번 주(지금)" }, { value: "2026-12-18", label: "12/18 지급 주 · 12/17 기준 재계산" }]);
     expect(periodOptions("week", "2027-01-08", {})[1]).toEqual({ value: "2026-12-31", label: "12/31 지급 주 · 12/30 기준 재계산" });
+    const b = addArchive(a, "week", "2026-12-04", { html: "<p>주</p>", at: "2026-12-01T01:00:00Z", asOf: "2026-12-01" });
+    expect(periodOptions("week", "2026-12-04", b).map((o) => o.value)).toEqual(["", "2026-12-04/p", "2026-11-27", "2026-11-27/p"]);   // 날짜순
     expect(periodOptions("year", "2026", a)).toHaveLength(1);
+  });
+  it("주소의 주간 기간은 바로 앞 지급 주일 때만 다시 셈(옛 주소·목록에 없는 날짜는 지금 보고, 검토 2026-12-17)", async () => {
+    const { pickedWeek } = await import("./reportPage");
+    expect(pickedWeek("2026-12-18", "2026-12-24")).toBe("2026-12-18");
+    expect(pickedWeek("2026-12-11", "2026-12-24")).toBeUndefined();
+    expect(pickedWeek("2026-12-17", "2026-12-24")).toBeUndefined();
+    expect(pickedWeek("2026-12-31", "2027-01-08")).toBe("2026-12-31");
+    expect(pickedWeek("2026-12-18", undefined)).toBeUndefined();
   });
   it("고른 지급 주 안내: 자금계획을 그 출금일이나 뒤에 받았으면 「이미 나간 줄이 빠졌을 수 있음」(사용자 카드 「지급 전 자료로 뽑기」)", async () => {
     const { weekNoteText } = await import("./reportPage");
