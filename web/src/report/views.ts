@@ -178,7 +178,7 @@ ${table(["무엇", "차이 사유"], [
   `<tr><td>장부에만 있는 손익</td><td>프로젝트가 아닌 매출·원가, 감가상각, 이자 같은 것은 인트라넷에 없음</td></tr>`,
 ])}
 </details>
-${g.uncompared.length ? `<details class="more"><summary>비교하지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
+${g.uncompared.length ? `<details class="more"><summary>비교하지 않은 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
 }
 
 /** 주별 예상 표 옆 「이번 주 건별」: 그 주 입출금 전부(날짜 순). 화면에 안 들어가는 줄은 쪽으로 넘긴다(ownPage 의 pageTable). */
@@ -372,7 +372,7 @@ ${cashLine(pj.low, m.minCash, pj.payTotal, m.fourWeeks.payDate)}
 ${expectedBlock(m)}
 
 <h3 id="r-pay-h">이번 금요일 출금 · ${day(m.fourWeeks.payDate)}</h3>
-<p class="meta">체크를 풀면 대표 보고와 4주 잔액에서 빠집니다. 인트라넷 지급요청서와 대조: 요청서 없음 ${m.payouts.filter((x) => !x.request).length}건, 금액 불일치 ${m.payouts.filter((x) => x.request && x.request.amount !== x.amount).length}건.</p>
+<p class="meta">체크를 풀면 대표 보고와 4주 잔액에서 빠집니다. 인트라넷 지급요청서와 대조: 요청서 없음 ${m.payouts.filter((x) => !x.request && !x.manual).length}건, 금액 불일치 ${m.payouts.filter((x) => x.request && x.request.amount !== x.amount).length}건.</p>
 ${table(["", "거래처 · 내용", "지급 요청", "금액(원)|n", ""], m.payouts.map((x) => row(m, `pay-${x.id}`,
   `<td class="chk"><input type="checkbox" data-pay="${esc(x.id)}"${x.checked ? " checked" : ""} aria-label="${esc(x.client)} 출금"></td><td>${esc(x.client)}${x.request ? `<span class="sub">${esc(x.request.reason)}</span>` : ""}</td><td>${requestCell(m, x)}</td><td class="n">${won(x.amount)}</td><td class="n">${evBtn(m, `pay-${x.id}`)}</td>`, 5)).concat(fridayTransfers(m).map((t) =>
   `<tr class="pay-transfer"><td></td><td>${esc(t.from)} → ${esc(t.to)}<span class="sub">통장 간 이체 · 합계에 안 넣음</span></td><td></td><td class="n">${won(t.amount)}</td><td></td></tr>`)),

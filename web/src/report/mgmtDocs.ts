@@ -4,7 +4,7 @@
 // 하나라도 다르면 문서 맨 위에 "어긋남"을 띄우고 인쇄를 막는다(mgmtPage). 줄은 코드 열쇠(거래처코드·전표·요청 번호·프로젝트 코드)로만 잇는다.
 import type { ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
-import { payoutsOf, teamName, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT } from "./docs";
+import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT } from "./docs";
 import { expectedCarry, isRough, planWindow, payGroups, projectRates, shownProjects, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
@@ -368,7 +368,7 @@ function profitGapBasis(m: ReportModel, idx: number, only?: Set<string>): string
   return sub(idx, "인트라넷 이익과 장부 이익의 수익 금액 차이(원인별)", t1 +
     remark(`인트라넷 이익 = 견적금액(없으면 사전견적) − 실행가, 장부 이익 = 프로젝트 코드가 붙은 장부 매출 − 장부 원가(작년 몫 포함), 수익 금액 차이 = 장부 이익 − 인트라넷 이익. 견준 프로젝트 ${rows.length}개: 인트라넷 이익 ${w(sI)}원, 장부 이익 ${w(sB)}원.${!only && gp.excluded.n ? ` 관리팀 승인까지 끝난 ${gp.excluded.n}개는 정산이 끝나 뺌.` : ""} 기준은 장부이고 인트라넷 이익은 대어 보는 값만. 원인별 금액을 더하면 차이와 같음(한 프로젝트에 원인이 여럿이면 금액을 나눔). 지급요청은 같은 프로젝트 코드·금액의 원가 전표가 없는 것만 ÷1.1로 넣음.` +
       (!only && (gp.unassigned.cost || gp.unassigned.revenue) ? ` 프로젝트 코드가 없는 장부 원가 ${w(gp.unassigned.cost)}원·매출 ${w(gp.unassigned.revenue)}원은 프로젝트에 나누지 않음.` : "") +
-      (!only && gp.uncompared.length ? ` 견적이 없거나 인트라넷에 없어 견주지 못한 프로젝트 ${gp.uncompared.length}개.` : "")) +
+      (!only && gp.uncompared.length ? ` 견적 없음·인트라넷에 없음·행사 시작 전·장부에 전표 없음으로 견주지 않은 프로젝트 ${gp.uncompared.length}개.` : "")) +
     (diffRows.length ? t2 + remark("차이 큰 순. 까닭 줄의 금액을 인트라넷 이익에 더하면 장부 이익.") : ""));
 }
 
@@ -458,8 +458,8 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {
-  const t = m.teams.find((x) => x.id === teamId) ?? m.teams[0];
-  if (!t) return { html: `<article class="doc kdoc"><p>팀 자료가 없습니다.</p></article>`, rec: [] };
+  const t = teamOf(m, teamId);
+  if (!t) return { html: teamMissing(m, teamId), rec: [] };
   const ps = shownProjects(m.projects).filter((p) => p.teamId === t.id);
   const doc = finish("team", m, ctx, { kind: `경영-팀`, title: `${t.name} ${month(m.monthSales.month)} 경영관리 보고(팀장 보고 근거)`, period: `${dot(`${m.monthSales.month}-01`)} ~ ${dot(m.asOf)}`,
     body: () => item(1, "팀 실적", t.id === "unknown" ? g(["구분", "매출|n"], [`<tr><td>${month(m.monthSales.month)}</td>${n(fig(`team-${t.id}`, t.actualMonth))}</tr>`, `<tr><td>올해 누계</td>${n(fig(`team-${t.id}`, t.actualYtd))}</tr>`]) : teamBasis(m, 0, true, t.id)) +

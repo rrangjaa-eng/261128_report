@@ -64,7 +64,8 @@ export function creditWhere(c: Pick<CreditLaw, "won" | "ratio">, srcs: { label: 
   return [...by].map(([at, vs]) => `${vs.join(", ")}: ${at}`).join("; ");
 }
 
-export type CreditLawState = { ok: boolean; text: string; confirmed?: boolean };
+/** missing: 계산에 쓰는 값이 조문(시행령·시행규칙 포함)에 안 보임 — 화면은 글자가 아니라 이 칸으로 센다. */
+export type CreditLawState = { ok: boolean; text: string; confirmed?: boolean; missing?: boolean };
 /** 조문 기록의 한 조문 줄에서 읽는 것(lawwatch.ts WatchItem 과 같은 모양). */
 interface Item { effective: string; checkedAt: string; changedAt?: string; until?: number; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
@@ -106,7 +107,7 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
   if (it.cmiss[id]) {
     const found = it.cwhere?.[id] ? ` · 찾은 값: ${it.cwhere[id]}` : "";
     if (confOk) return confirmed(`${head} · 조문에 안 보인 값 ${it.cmiss[id]}${found}`);
-    return { ok: false, text: `${head} · 계산에 사용하는 값 ${it.cmiss[id]}이(가) 법률·시행령·시행규칙 어디에도 보이지 않습니다${found}. 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요(금액이 다르면 감면·공제 표에서 「금액 수정」)` };
+    return { ok: false, missing: true, text: `${head} · 계산에 사용하는 값 ${it.cmiss[id]}이(가) 법률·시행령·시행규칙 어디에도 보이지 않습니다${found}. 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요(금액이 다르면 감면·공제 표에서 「금액 수정」)` };
   }
   const changed = it.changedAt ? ` · ${iso(it.changedAt)}에 조문 글이 바뀐 것을 보았습니다(요건이 바뀌었는지 세무사 확인)` : "";
   const where = it.cwhere?.[id] ? `계산에 사용하는 값이 조문에 있음 — ${it.cwhere[id]}` : `계산에 사용하는 값 ${numbers}이(가) 조문에 있음`;

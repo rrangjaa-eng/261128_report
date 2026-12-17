@@ -54,7 +54,7 @@ export const monthCell = (f: MonthFlow, y: string) =>
 /** 지급 요청 칸: 인트라넷 지급요청서와 대조한 결과. 요청서 없음·금액 다름은 눈에 띄게. */
 export function requestCell(m: ReportModel, p: Payout): string {
   const q = p.request;
-  if (!q) return `<span class="warn">요청서 없음</span>`;
+  if (!q) return p.manual ? `<span class="sub">직접 입력</span>` : `<span class="warn">요청서 없음</span>`;
   const extra = m.unplannedRequests.some((x) => x.id === p.id) ? `<span class="sub">자금계획에 없던 요청</span>` : "";
   const diff = q.amount !== p.amount ? `<span class="sub warn">금액 다름 · 요청 ${won(q.amount)}</span>` : "";
   return `${esc(q.requester)} <span class="nowrap">${md(q.date)}</span>${diff}${extra}`;
@@ -871,12 +871,25 @@ function teamRateLine(m: ReportModel, t: ReportModel["teams"][number]) {
 
 // ───────── 팀장 월간: 그 팀 숫자만(자금 수지·다른 팀 없음) ─────────
 
+/** 팀장 보고의 팀 고르기(한 곳): 팀을 고르지 않았으면 첫 팀, 고른 팀이 없으면 null — 다른 팀 보고로 바꿔 보이지 않는다(땜빵 조사 묶음 5). */
+export function teamOf(m: ReportModel, teamId: string): ReportModel["teams"][number] | null {
+  return teamId ? m.teams.find((x) => x.id === teamId) ?? null : m.teams[0] ?? null;
+}
+/** 팀 고르기 칸: 고른 팀이 없으면 「팀 고르기」 빈 줄이 선택돼 있다(첫 팀이 골라진 것처럼 보이지 않게). */
+export const teamPicker = (m: ReportModel, id: string, sel: string, cls = "picker") => {
+  const none = !m.teams.some((x) => x.id === id);
+  return `<label class="${cls} no-print">팀 <select id="${sel}">${none ? `<option value="" selected disabled>팀 고르기</option>` : ""}${m.teams.map((x) => `<option value="${esc(x.id)}"${x.id === id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
+};
+/** picker: 팀 고르기 칸을 함께 보일 select id(경영관리 보고는 위에 따로 있어 빈 값). */
+export const teamMissing = (m: ReportModel, teamId: string, picker = "") => !m.teams.length ? `<article class="doc kdoc"><p>팀 자료가 없습니다.</p></article>`
+  : `<article class="doc kdoc">${picker ? teamPicker(m, teamId, picker) : ""}<p>고른 팀(${esc(teamId)})이 이번 자료에 없습니다. 팀을 다시 골라 주세요.</p></article>`;
+
 export function renderTeam(m: ReportModel, teamId: string): string {
-  const t = m.teams.find((x) => x.id === teamId) ?? m.teams[0];
-  if (!t) return `<article class="doc kdoc"><p>팀 자료가 없습니다.</p></article>`;
+  const t = teamOf(m, teamId);
+  if (!t) return teamMissing(m, teamId, "team-pick");
   const ps = shownProjects(m.projects).filter((p) => p.teamId === t.id);
   const watch = ps.filter((p) => { const r = projectRates(p); return r.ledger != null && r.ledger < 0; });
-  const picker = `<label class="picker no-print">팀 <select id="team-pick">${m.teams.map((x) => `<option value="${esc(x.id)}"${x.id === t.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
+  const picker = teamPicker(m, t.id, "team-pick");
   const mo = `${month(m.monthSales.month)}${mark(m.monthSales.complete)}`;
   const rows = ps.map((p) => {
     const r = projectRates(p), b = projectBudget(p);

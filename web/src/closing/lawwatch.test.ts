@@ -262,3 +262,23 @@ describe("계산표도 조문과 대조(사용자 2026-12-02: 1명당 금액표�
     setCreditLaw(null);
   });
 });
+
+// 땜빵 조사 묶음 5: 화면이 글자(「조문이 바뀜」)로 세던 것을 까닭 칸으로 센다 — 글이 「조문이 변경」이라 바뀐 조문이 0개로 보였다.
+describe("확인 필요 까닭은 글자가 아니라 까닭 칸으로 센다", () => {
+  it("조문 글이 바뀌면 「조문이 바뀐 것」으로 세고, 대조 안 한 표는 따로 센다", async () => {
+    const first = await checkAll(2026, "20261201", undefined, good);
+    const next = await checkAll(2026, "20261210", first.store, async (ref) => (ref.law === "법인세법" && ref.jo === 55 ? art(ref, TEXTS["법인세법 제55조"]! + " 개정", "새") : good(ref)));
+    setRuleState({}, flagsOf(next.store, 2026));
+    expect(rule("법인세율", 2026)).toMatchObject({ status: "확인 필요", cause: "조문 바뀜" });
+    const m = lawModel(2026, next.store, next.rows);
+    expect(m.rows.find((r) => r.key === "법인세율")!.cause).toBe("조문 바뀜");
+    const changed = m.rows.filter((r) => r.status === "확인 필요" && r.cause === "조문 바뀜").length;
+    expect(changed).toBeGreaterThan(0);
+    expect(renderLaw(m)).toContain(`조문이 바뀐 것 ${changed}개`);
+    const { byYear: _b, ...firstOld } = first.store;   // 옛 꼴 기록(해별 칸 없음)
+    const old: WatchStore = { ...firstOld, items: Object.fromEntries(Object.entries(first.store.items).map(([k, v]) => { const { tmiss: _t, ...rest } = v; return [k, rest]; })) };
+    setRuleState({}, flagsOf(old, 2026));
+    expect(rule("근로소득공제", 2026).cause).toBe("대조 안 함");
+    expect(renderLaw(lawModel(2026, old))).toMatch(/아직 대조하지 않은 표 \d+개/);
+  });
+});

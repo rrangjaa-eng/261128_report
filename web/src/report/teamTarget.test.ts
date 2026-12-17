@@ -24,3 +24,18 @@ describe("대표 보고: 팀 목표는 연 목표 대비만", () => {
     }
   });
 });
+
+// 땜빵 조사 묶음 5: 고른 팀이 없으면 첫 팀 보고를 대신 보이던 것 — 팀을 고르지 않았을 때만 첫 팀.
+describe("팀장 보고: 고른 팀이 없으면 다른 팀으로 바꿔 보이지 않는다", () => {
+  it("없는 팀은 다시 고르라 하고, 팀을 안 골랐으면 첫 팀", async () => {
+    const { renderMgmtTeam } = await import("./mgmtDocs");
+    const m = makeSample();
+    const first = m.teams[0]!;
+    const gone = renderTeam(m, "없는팀");
+    expect(gone).toContain("고른 팀(없는팀)이 이번 자료에 없습니다");
+    expect(gone).toContain('<option value="" selected disabled>팀 고르기</option>');
+    expect(gone).not.toContain(`${first.name} `);
+    expect(renderMgmtTeam(m, "없는팀", { ceo: [], edits: [], missing: [] } as never).html).toContain("이번 자료에 없습니다");
+    expect(renderTeam(m, "")).toBe(renderTeam(m, first.id));
+  });
+});

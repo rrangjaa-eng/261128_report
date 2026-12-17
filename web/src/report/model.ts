@@ -24,6 +24,8 @@ export interface Payout {
   project?: { code: string; name: string } | null; what?: string;
   /** 위하고 자금항목 코드·이름(자금계획 줄). 대표 주간 표에서 요청서 없는 같은 항목을 한 줄로 묶는 데 쓴다. */
   item?: string; itemName?: string;
+  /** 자금 현황에서 직접 넣은 예정 출금(calc/manualout fridayManualOut). 자금계획·대량이체에는 없는 줄. */
+  manual?: boolean;
 }
 
 /** 2. 앞으로 4주. 금요일 출금(payouts)은 flows 에 넣지 않고 payDate 에 따로 더한다. */

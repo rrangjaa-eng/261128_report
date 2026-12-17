@@ -6,9 +6,10 @@ import { type ProjectResults } from "./projects";
 import { VAT_IN as VAT } from "./vat";
 
 export type GapCause =
-  | "prior_missing" | "before" | "missing_book" | "intranet_blank"
+  | "prior_missing" | "intranet_blank"
   | "revenue_not_yet" | "revenue_diff"
   | "paid_not_booked" | "pending" | "cost_less" | "cost_more"
+  | "unknown"
   | "out_lead" | "out_mgmt";
 
 /** 원인별 대상 프로젝트(사용자 2026-12-04): 이 두 원인은 인트라넷 팀장 승인된 프로젝트만, 나머지 원인은 관리팀 승인 전 프로젝트 전부.
@@ -18,8 +19,6 @@ export const LEAD_ONLY_CAUSES: ReadonlySet<GapCause> = new Set<GapCause>(["paid_
 /** 원인 이름 · 장부를 다 정리한 뒤에도 남는지 · 할 일. 순서 = 표의 줄 순서. */
 export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: string }[] = [
   { key: "prior_missing", name: "작년 분개장이 없어 작년분 미확인", stays: "자료를 받으면 없어짐", todo: "작년 분개장을 받으면 작년 매출·원가가 더해져 맞춰짐" },
-  { key: "before", name: "행사 전 · 아직 전표 없음", stays: "시간이 지나면 없어짐", todo: "행사가 끝나고 계산서·원가 전표가 들어오면 맞춰짐" },
-  { key: "missing_book", name: "행사 지났는데 장부에 전표 없음", stays: "수정하면 없어짐", todo: "계산서 발행·원가 전표 입력이 빠졌는지, 전표에 프로젝트를 입력하지 않았는지 확인" },
   { key: "intranet_blank", name: "인트라넷 실행가가 비었거나 너무 작음", stays: "수정하면 없어짐", todo: "인트라넷 실행가를 채우거나 수정" },
   { key: "revenue_not_yet", name: "매출 계산서 아직 안 끊음 (장부 매출 0)", stays: "시간이 지나면 없어짐", todo: "계산서를 발행하면 맞춰짐" },
   { key: "revenue_diff", name: "견적과 장부 매출이 다름", stays: "마감 뒤에도 남음",
@@ -31,6 +30,8 @@ export const GAP_CAUSES: { key: GapCause; name: string; stays: string; todo: str
     todo: "미반영 증빙, 프로젝트 미입력 원가 전표, 카드 사용분 부가세(실행가엔 포함, 장부엔 제외), 또는 실행가 대비 미사용액" },
   { key: "cost_more", name: "장부 원가가 실행가보다 많음", stays: "마감 뒤에도 남음",
     todo: "실행가에 없는 지출(추가 비용), 또는 다른 프로젝트 원가가 이 코드로 들어감. 실행가를 수정하거나 전표 프로젝트를 수정" },
+  { key: "unknown", name: "원인 모름", stays: "확인 필요",
+    todo: "원인별로 나눈 금액의 합이 차이와 다릅니다. 계산이 빠뜨린 원인이 있으니 이 프로젝트 코드를 알려 주세요" },
   { key: "out_lead", name: "팀장 승인 전 · 원가 차이는 안 봄", stays: "해당 없음", todo: "팀장 승인 뒤 원가 차이를 봄" },
   { key: "out_mgmt", name: "관리팀 승인 끝 · 원가 밖 차이는 안 봄", stays: "해당 없음", todo: "정산이 끝나 원가 두 원인만 봄" },
 ];
@@ -51,7 +52,7 @@ export interface GapRow {
 
 export interface ProfitGap {
   rows: GapRow[];
-  /** 견주지 못한 프로젝트: 인트라넷 견적이 없거나 인트라넷 목록에 없음. */
+  /** 견주지 않은 프로젝트: 인트라넷 견적이 없거나 인트라넷 목록에 없음, 또는 차이 목록에서 뺀 것(gapSkip: 행사 시작 전·장부에 전표 없음). */
   uncompared: { code: string; name: string; reason: string }[];
   /** 프로젝트 코드가 없는 장부 매출·원가(회사 전체 금액만, 프로젝트에 나누지 않음). */
   unassigned: { revenue: number; cost: number; lines: number };
@@ -61,11 +62,26 @@ export interface ProfitGap {
 
 const r0 = (v: number) => Math.round(v) + 0;
 
+/** 행사 기간(YYYYMMDD). 하루짜리는 start = end(projects.ts eventSpanOf). */
+export type EventSpan = { start: string; end: string };
+
 /**
- * res: projectResults(+applyOldProjects) 결과. eventOf: 프로젝트 코드 → 행사일(YYYYMMDD, 지금·예전 인트라넷). closedOf: 끝난 프로젝트.
+ * 차이 목록에서 뺄 프로젝트(사용자 2026-12-17 「행사가 시작되지 않았거나 전표가 없는 건은 차이 목록에서 삭제, 헷갈린다」). 뺄 까닭, 아니면 null.
+ * 행사 시작 전 = 시작하는 날이 기준일 뒤(전표가 있어도). 장부에 전표 없음 = 이 프로젝트 코드의 매출·원가 전표가 올해·작년 모두 하나도 없음.
+ * 행사일을 모르면 시작 전인지 알 수 없어 전표로만 가른다. 작년 분개장이 없어 작년 전표를 모르면(priorUnknown) 전표 없음으로 빼지 않는다.
+ * 팀장·관리팀 승인 여부와 상관없이 같다. 프로젝트 표·예산·예상 출금은 이 판정을 쓰지 않는다(차이 목록만).
+ */
+export function gapSkip(x: { event: EventSpan | null; lines: number; asOf: string; priorUnknown: boolean }): "행사 시작 전" | "장부에 전표 없음" | null {
+  if (x.event && x.event.start > x.asOf) return "행사 시작 전";
+  if (!x.lines && !x.priorUnknown) return "장부에 전표 없음";
+  return null;
+}
+
+/**
+ * res: projectResults(+applyOldProjects) 결과. eventOf: 프로젝트 코드 → 행사 시작·끝(YYYYMMDD, 지금·예전 인트라넷). closedOf: 끝난 프로젝트.
  * 요청 금액은 부가세 포함 원문이라 장부 원가와 견줄 때 ÷1.1(남은 예산 계산과 같음). 원가 차이(실행가 − 장부 원가)가 남는 만큼만 요청에 나눈다.
  */
-export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: boolean; eventOf: (code: string) => string | null; closedOf: (code: string) => boolean }): ProfitGap {
+export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: boolean; eventOf: (code: string) => EventSpan | null; closedOf: (code: string) => boolean }): ProfitGap {
   const stale = new Map<string, { ids: string[]; amount: number }>();
   for (const s of res.stalePayments) { const x = stale.get(s.code) ?? stale.set(s.code, { ids: [], amount: 0 }).get(s.code)!; x.ids.push(s.id); x.amount += s.amount; }
   const yearStart = `${opts.asOf.slice(0, 4)}0101`;
@@ -75,7 +91,12 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
     const nLines = r.evidence.revenue.length + r.evidence.cost.length + (r.prior?.evidence.length ?? 0);
     if (!r.inIntranet && !r.old) { if (nLines) uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 목록에 없음" }); continue; }
     if (r.plan.quote === null) { uncompared.push({ code: r.code, name: r.name, reason: "인트라넷 견적금액·사전견적 없음" }); continue; }
-    const quote = r.plan.quote, budget = r.plan.budget ?? 0;
+    const ev = opts.eventOf(r.code);
+    const priorUnknown = !opts.hasPrev && !!ev && ev.end < yearStart;
+    const skip = gapSkip({ event: ev, lines: nLines, asOf: opts.asOf, priorUnknown });
+    if (skip) { uncompared.push({ code: r.code, name: r.name, reason: skip }); continue; }
+    // 견적·실행가(예산 어림은 소수일 수 있음)를 먼저 원 단위로 맞춰, 원인별 금액 합이 차이와 셈으로 같게 한다(끝수를 한 원인에 몰지 않음).
+    const quote = r0(r.plan.quote), budget = r0(r.plan.budget ?? 0);
     const revenue = r0(r.whole.revenue), cost = r0(r.whole.cost);
     const iProfit = r0(quote - budget), bProfit = r0(revenue - cost), diff = r0(bProfit - iProfit);
     const sn = stale.get(r.code) ?? { ids: [], amount: 0 };
@@ -84,9 +105,7 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
     rows.push(row);
     if (!diff) continue;
     const put = (key: GapCause, amount: number) => { const a = r0(amount); if (a) row.parts.push({ key, amount: a }); };
-    const ev = opts.eventOf(r.code);
-    if (!opts.hasPrev && ev && ev < yearStart) { put("prior_missing", diff); continue; }
-    if (!nLines) { put(!ev || ev >= opts.asOf ? "before" : "missing_book", diff); continue; }
+    if (priorUnknown) { put("prior_missing", diff); continue; }
     if (!budget || budget < quote * 0.01) { put("intranet_blank", diff); continue; }
     const dr = revenue - quote;
     if (dr) put(revenue === 0 ? "revenue_not_yet" : "revenue_diff", dr);
@@ -95,9 +114,11 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
       const a = Math.min(gap, r0(sn.amount / VAT)); put("paid_not_booked", a); gap -= r0(a);
       const b = Math.min(gap, r0(r.pending.amount / VAT)); put("pending", b); gap -= r0(b);
     }
-    // 끝수: 원인별 합이 차이와 원 단위로 같게 나머지는 원가 차이에 넣는다.
+    // 원가 차이는 계산한 그대로(실행가 − 장부 원가 − 요청 몫). 남은 차이를 원가에 몰지 않는다(땜빵 조사 묶음 5):
+    // 원인별 합이 차이와 다르면 「원인 모름」 줄로 남겨 보인다.
+    if (gap) put(gap > 0 ? "cost_less" : "cost_more", gap);
     const rest = diff - row.parts.reduce((s, p) => s + p.amount, 0);
-    if (rest) put(rest > 0 ? "cost_less" : "cost_more", rest);
+    if (rest) put("unknown", rest);
   }
   rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || a.code.localeCompare(b.code));
   const balanced = rows.every((x) => Math.abs(x.parts.reduce((s, p) => s + p.amount, 0) - x.diff) < 1);
@@ -113,7 +134,8 @@ export function gapScope<R extends { code: string; parts: { key: GapCause; amoun
   const kept: R[] = [], excluded: R[] = [];
   for (const r of rows) {
     const { lead, mgmt } = st(r.code);
-    const inScope = (k: GapCause) => (LEAD_ONLY_CAUSES.has(k) ? lead : !mgmt);
+    // 원인 모름은 승인 단계와 상관없이 늘 보인다(다른 줄로 접어 숨기지 않음).
+    const inScope = (k: GapCause) => (k === "unknown" ? true : LEAD_ONLY_CAUSES.has(k) ? lead : !mgmt);
     const ins = r.parts.filter((p) => inScope(p.key)), outs = r.parts.filter((p) => !inScope(p.key));
     if (mgmt && !ins.length) { excluded.push(r); continue; }
     const out = r0(outs.reduce((s, p) => s + p.amount, 0));

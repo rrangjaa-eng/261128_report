@@ -162,7 +162,7 @@ describe("법령 대조를 해마다 따로 남긴다(연도 넘어갈 때 점�
 describe("세법 기준 알림·조문 확인도 해마다(연도 넘어갈 때 점검 17)", () => {
   it("두 해의 알림을 함께 넣으면 해마다 제 것을 본다", async () => {
     const { setRuleState, rule } = await import("./rules");
-    setRuleState({}, [{ 법인세율: { year: 2026, since: "20261201", why: "가" } }, { 법인세율: { year: 2027, since: "20270105", why: "나" } }]);
+    setRuleState({}, [{ 법인세율: { year: 2026, since: "20261201", why: "가", cause: "조문 바뀜" } }, { 법인세율: { year: 2027, since: "20270105", why: "나", cause: "조문 바뀜" } }]);
     expect(rule("법인세율", 2026).note).toContain("가");
     expect(rule("법인세율", 2027).note).toContain("나");
     setRuleState();
