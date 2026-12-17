@@ -3,11 +3,11 @@
 // 잇는 키는 확실한 것만: 요청 ↔ 장부 원가 줄 = 프로젝트 코드 + 금액(projects.ts matched). 그 원가 전표의 외상매입금·미지급금·미지급비용 대변을
 // 그 거래처코드의 지급(차변)으로 먼저 생긴 것부터 지워, 다 지워진 날을 지급일로 본다. 전표에 예금 대변이 바로 있으면 그 전표일.
 // 파트너별 습관은 인트라넷 파트너 칸 글자가 똑같은 요청끼리만 묶는다(인트라넷 안의 같은 값, 장부 거래처와 이름으로 잇지 않음).
-import { inAny, inGroup, isCost, openingToBalance, PAYABLES } from "./accounts";
+import { inAny, inGroup, isCost, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
-import { parseAmount } from "./money";
 import { tradeKey, voucherKey } from "./keys";
 import { daysBetween, lineId } from "./util";
+import { openingTradeBalances } from "./openingtrade";
 
 export interface PayTiming { byPartner: Map<string, { days: number; count: number }>; company: { days: number; count: number } | null }
 export interface MatchedRequest { payId: string; partner: string; reg: string | null; line: JournalLine }
@@ -20,14 +20,7 @@ export type LiabStart = ReadonlyMap<string, number>;
 /** 지급 시기 시작 잔액에 쓰는 계정(외상매입금·미지급금 등 채무, 미지급비용 262). */
 export const isLiabStartAcct = (code: string) => inAny(code, PAYABLES);
 export function liabStartOf(rows: RawRow[]): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const r of rows) {
-    const code = String(r.cd_acctit ?? "").trim(), t = tradeKey(r.cd_trade), amt = parseAmount(r.mn_amt);
-    if (!t || amt === null || !isLiabStartAcct(code)) continue;
-    const bal = openingToBalance(code, amt);
-    if (bal !== null) out.set(t, (out.get(t) ?? 0) - bal);
-  }
-  return out;
+  return new Map([...openingTradeBalances(rows, isLiabStartAcct).byTrade].map(([t, x]) => [t, -x.bal + 0]));
 }
 
 /** lines: 작년 + 올해 분개장(장부일까지). start: 줄 첫날 앞 거래처별 미지급(있으면 먼저 지운다, 연도 넘어갈 때 점검 19번). */

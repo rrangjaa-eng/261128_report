@@ -42,6 +42,12 @@ export interface Project {
 }
 
 /** 인트라넷 프로젝트 원문 → 프로젝트. 행사명 맨 앞 [코드]가 없으면 unreadable. 견적금액이 비거나 0 이면 사전견적. */
+/** 인트라넷 견적·실행가 → 프로젝트 계획 칸(계획 이익·이익률·계산서 안 낸 매출). 지금·예전 인트라넷이 함께 쓴다. */
+export function planOf(quote: number | null, budget: number | null, wholeRevenue: number): ProjectResult["plan"] {
+  const profit = quote !== null && budget !== null ? quote - budget : null;
+  return { quote, budget, profit, rate: profit !== null && quote ? profit / quote : null, unbilled: quote !== null ? quote - wholeRevenue + 0 : null };
+}
+
 export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: Unreadable[] } {
   const items: Project[] = [];
   const unreadable: Unreadable[] = [];
@@ -97,7 +103,8 @@ export interface ProjectResult {
   whole: { revenue: number; cost: number; profit: number; rate: number | null };
   /** whole 과 같되 올해 몫은 asOf(오늘)까지만. 남은 예산(자금 전망)의 바탕 — 잔액·예상은 오늘 기준(사용자 카드 2026-12-17). plTo 가 없으면 whole 과 같다. */
   wholeToday: { revenue: number; cost: number };
-  plan: { quote: number | null; budget: number | null; profit: number | null; rate: number | null };
+  /** unbilled = 계산서 안 낸 매출(견적 − 장부 매출 전부(작년 몫 포함)). 견적이 없으면 null. 결산 남은 달 예상·대표 보고 「계산서 낼 것」·프로젝트 단계가 이 한 값을 쓴다(문턱만 화면별, 중복 계산 묶음 8). */
+  plan: { quote: number | null; budget: number | null; profit: number | null; rate: number | null; unbilled: number | null };
   /** 확정 원가(작년 + 올해) ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
   /** 장부에 아직 없는 지급 요청. items = 요청마다 금액(부가세 포함 원문)·예정일(지급예정일, 없으면 지급요청일, 둘 다 없으면 null)·거래처. */
@@ -158,7 +165,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
       const p = intranet.get(code);
       r = { code, name: p?.name ?? "", teamCode: null, team: "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
         prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null }, wholeToday: { revenue: 0, cost: 0 },
-        plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, evidence: { revenue: [], cost: [] } };
+        plan: { quote: null, budget: null, profit: null, rate: null, unbilled: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, evidence: { revenue: [], cost: [] } };
       by.set(code, r);
     }
     return r;
@@ -374,8 +381,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     r.wholeToday = { revenue: now.revenue + (r.prior?.revenue ?? 0) + 0, cost: now.cost + (r.prior?.cost ?? 0) + 0 };
     const p = intranet.get(r.code);
     if (p) {
-      const profit = p.quote !== null && p.budget !== null ? p.quote - p.budget : null;
-      r.plan = { quote: p.quote, budget: p.budget, profit, rate: profit !== null && p.quote ? profit / p.quote : null };
+      r.plan = planOf(p.quote, p.budget, r.whole.revenue);
       r.budgetUse = p.budget ? r.whole.cost / p.budget : null;
     }
   }

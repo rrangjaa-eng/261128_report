@@ -29,7 +29,7 @@
 // - 자금계획에 같은 거래처코드의 지급이 그달에 있으면 넣지 않는다(inPlan). 거래처코드가 없는 돈(급여 등)은
 //   그달 자금계획에 원전표·거래처코드가 없는 지급 줄이 평균의 50~150% 금액으로 있으면 그 줄일 수 있어 넣지 않고 확인 필요(check).
 // - 확정 잔액에는 넣지 않는다. forecastWeeks·forecastMonths 의 expected 로만 넘긴다.
-import { groupOf, inAny, inGroup, isCode, openingToBalance, OWED, plSection, SALARY, type CodeSet } from "./accounts";
+import { groupOf, inAny, inGroup, isCode, OWED, plSection, SALARY, type CodeSet } from "./accounts";
 import { parseAmount, pctT, wonT } from "./money";
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
@@ -38,6 +38,7 @@ import { thisWeekFriday } from "./inflow";
 import { addMonths, endOfMonth, monthOf } from "./util";
 import type { RawRow } from "./journal";
 import { dueOn } from "./bizday";
+import { openingTradeBalances } from "./openingtrade";
 
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
@@ -184,12 +185,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   /** 거래처별 미지급비용(262) 잔액(대변 +) = 초기이월(거래처별) + 올해 분개장. 초기이월이 없으면 비어 있다. */
   const accrualBal = new Map<string, number>();
   if (openingRows) {
-    for (const r of openingRows) {
-      const code = String(r.cd_acctit ?? ""), amt = parseAmount(r.mn_amt), t = tradeKey(r.cd_trade);
-      if (!t || amt === null || !isCode(code, "accruedExpense")) continue;
-      const b = openingToBalance(code, amt, String(r.nm_acctit ?? ""));
-      if (b !== null) accrualBal.set(t, (accrualBal.get(t) ?? 0) - b);
-    }
+    for (const [t, x] of openingTradeBalances(openingRows, (c) => isCode(c, "accruedExpense")).byTrade) accrualBal.set(t, -x.bal);
     for (const l of lines) if (l.date <= asOf && isCode(l.account, "accruedExpense")) { const t = tradeKey(l.tradeCode); if (t) accrualBal.set(t, (accrualBal.get(t) ?? 0) + l.credit - l.debit); }
     // 초기이월에 그 거래처 줄이 없으면(거래처별로 못 나눔) 잔액을 모르는 것이라 쓰지 않는다.
     const known = new Set(openingRows.filter((r) => isCode(String(r.cd_acctit ?? ""), "accruedExpense")).map((r) => tradeKey(r.cd_trade)).filter(Boolean));
@@ -198,12 +194,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     // 카드 거래처의 미지급금·미지급비용 잔액(대변 +) = 초기이월 + 올해 분개장.
     const bal = new Map<string, number>();
     const addBal = (t: string, v: number) => bal.set(t, (bal.get(t) ?? 0) + v);
-    for (const r of openingRows) {
-      const code = String(r.cd_acctit ?? ""), amt = parseAmount(r.mn_amt), t = tradeKey(r.cd_trade);
-      if (!t || amt === null || !inAny(code, OWED)) continue;
-      const b = openingToBalance(code, amt, String(r.nm_acctit ?? ""));
-      if (b !== null) addBal(t, -b);
-    }
+    for (const [t, x] of openingTradeBalances(openingRows, (c) => inAny(c, OWED)).byTrade) addBal(t, -x.bal);
     for (const l of lines) if (l.date <= asOf && isAccrual(l)) addBal(tradeKey(l.tradeCode), l.credit - l.debit);
     for (const [card, ts] of cardTrades) {
       const total = [...ts].reduce((a, t) => a + (bal.get(t) ?? 0), 0);

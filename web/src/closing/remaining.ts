@@ -136,7 +136,7 @@ export function remainingForecast(i: {
   for (const r of i.res?.projects ?? []) {
     const p = byCode.get(r.code), b = bRow.get(r.code);
     if (!p || p.quote === null || b?.closed) continue;
-    const rest = p.quote - r.whole.revenue;
+    const rest = r.plan.unbilled ?? 0;
     if (rest <= MIN_REST) continue;
     if (!p.eventDate) { noDate++; continue; }
     if (p.eventDate > yearEnd || p.eventDate < oldest) continue;

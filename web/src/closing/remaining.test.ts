@@ -4,7 +4,7 @@ import { estimateTax } from "./corptax";
 import { remainingForecast, logEstimate, backtestRows, type EstimateLog } from "./remaining";
 import { pickAsOf } from "./build";
 import type { JournalLine } from "../calc/journal";
-import type { Project, ProjectResults } from "../calc/projects";
+import { planOf, type Project, type ProjectResults } from "../calc/projects";
 import type { BudgetRow } from "../calc/budget";
 import { line } from "../calc/testdata";
 
@@ -21,11 +21,12 @@ const P = (code: string, eventDate: string | null, quote: number | null, o: Part
   ceoApproved: false, mgmtApproved: false, leadApproved: true, leadDone: false, proNum: "", warnings: [], ...o });
 const R = (code: string, revenue: number, pending = 0) => ({ code, whole: { revenue, cost: 0, profit: revenue, rate: null }, pending: { amount: pending, ids: [], items: [] } });
 const B = (code: string, remain: number | null, closed = false) => ({ code, remain, remainExec: remain, closed }) as BudgetRow;
-const res = (rs: ReturnType<typeof R>[]) => ({ projects: rs }) as unknown as ProjectResults;
+/** 프로젝트 결과(계획 칸은 projects.ts planOf 와 같게: 인트라넷 견적 → 계산서 안 낸 매출). */
+const res = (rs: ReturnType<typeof R>[], ps: Project[]) => ({ projects: rs.map((r) => ({ ...r, plan: planOf(ps.find((p) => p.code === r.code)?.quote ?? null, null, r.whole.revenue) })) }) as unknown as ProjectResults;
 
 describe("남은 달 예상", () => {
   const projects = [P("26001", "20261215", 30_000_000), P("26002", "20261120", 10_000_000), P("26003", "20270110", 50_000_000), P("26004", "20260301", 9_000_000), P("26005", null, 8_000_000), P("26006", "20261210", 7_000_000), P("26007", "20261205", 1_050_000)];
-  const r = res([R("26001", 0, 11_000_000), R("26002", 4_000_000), R("26003", 0), R("26004", 0), R("26005", 0), R("26006", 0), R("26007", 1_000_000)]);
+  const r = res([R("26001", 0, 11_000_000), R("26002", 4_000_000), R("26003", 0), R("26004", 0), R("26005", 0), R("26006", 0), R("26007", 1_000_000)], projects);
   const budget = [B("26001", 5_000_000), B("26002", -300_000), B("26006", 1_000_000, true)];
   const f = (costBasis: "요청" | "실행가") => remainingForecast({ year: 2026, basis: "20261130", lines, projects, res: r, budget, costBasis });
   it("매출 = 견적 − 장부 매출. 내년 행사·180일 넘은 행사·끝난 프로젝트·100,000원 이하는 빼고, 행사일 없는 것은 수만 센다", () => {
@@ -57,7 +58,7 @@ describe("남은 달 예상", () => {
 
 describe("연말 어림 = 끝난 달 장부 + 남은 달 예상", () => {
   const st = statementsFrom([], lines, "20261130");
-  const rm = remainingForecast({ year: 2026, basis: "20261130", lines, projects: [P("26001", "20261215", 30_000_000)], res: res([R("26001", 0, 11_000_000)]), budget: [], costBasis: "요청" });
+  const rm = remainingForecast({ year: 2026, basis: "20261130", lines, projects: [P("26001", "20261215", 30_000_000)], res: res([R("26001", 0, 11_000_000)], [P("26001", "20261215", 30_000_000)]), budget: [], costBasis: "요청" });
   it("세전이익은 장부 누계에 남은 달 예상만 더한다(12달로 늘리지 않음)", () => {
     const e = estimateTax(st, [], { yearEnd: true, remain: rm });
     const book = 110_000_000 - 4_000_000 - 9_000_000 - 1_000_000;
@@ -98,7 +99,7 @@ describe("1월처럼 끝난 달이 없을 때도 남은 달 예상으로(사용�
     const prevLines = [L(`${y - 1}1210`, "p1", "80100", 5_000_000, 0, "급여"), L(`${y - 1}1220`, "p2", "81800", 700_000, 0, "감가상각비"), L(`${y - 1}1105`, "p3", "80100", 9_000_000, 0, "급여")];
     const jan = [L(`${y}0110`, "1", "80100", 1_500_000, 0, "급여"), L(`${y}0110`, "1", "10300", 0, 1_500_000)];
     const P1 = P(`${y % 100}001`, `${y}0320`, 20_000_000);
-    const x = remainingForecast({ year: y, basis: `${y}0115`, open: true, lines: jan, prevLines, projects: [P1], res: res([R(P1.code, 0, 2_200_000)]), budget: [], costBasis: "요청" });
+    const x = remainingForecast({ year: y, basis: `${y}0115`, open: true, lines: jan, prevLines, projects: [P1], res: res([R(P1.code, 0, 2_200_000)], [P1]), budget: [], costBasis: "요청" });
     it(`${y}년 1월 15일: 프로젝트 견적·요청으로 남은 달을 센다`, () => {
       expect(x.method).toBe("예상");
       expect(x.revenue).toBe(20_000_000);
@@ -110,7 +111,7 @@ describe("1월처럼 끝난 달이 없을 때도 남은 달 예상으로(사용�
       expect(x.sgaFrom).toBe(`${y - 1}12`);
     });
     it(`${y}년: 작년 12월 장부가 없으면 1월 지금까지 속도로 채우고 알린다`, () => {
-      const z = remainingForecast({ year: y, basis: `${y}0115`, open: true, lines: jan, prevLines: [], projects: [P1], res: res([R(P1.code, 0)]), budget: [], costBasis: "요청" });
+      const z = remainingForecast({ year: y, basis: `${y}0115`, open: true, lines: jan, prevLines: [], projects: [P1], res: res([R(P1.code, 0)], [P1]), budget: [], costBasis: "요청" });
       expect(z.method).toBe("예상");
       expect(z.sgaFrom).toBe(null);
       const days = y % 4 === 0 ? 366 : 365;

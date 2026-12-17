@@ -57,7 +57,7 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
   const p1 = r.projects.find((p) => p.code === "P1")!;
   it("확정 매출·원가·이익·수익률, 계획과 함께", () => {
     expect(p1).toMatchObject({ revenue: 1_000, cost: 400, profit: 600, rate: 0.6 });
-    expect(p1.plan).toEqual({ quote: 1_000, budget: 600, profit: 400, rate: 0.4 });
+    expect(p1.plan).toEqual({ quote: 1_000, budget: 600, profit: 400, rate: 0.4, unbilled: 0 });   // 견적 1,000 − 장부 매출 1,000
     expect(p1.budgetUse).toBeCloseTo(400 / 600);
     expect(p1.evidence.cost).toEqual(["jl:20261006-2-45100-300-0", "jl:20261007-3-61100-100-0"]);
   });
@@ -75,7 +75,7 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
     expect(p9).toMatchObject({ revenue: 0, cost: 20, rate: null, inIntranet: false });
     const p2 = r.projects.find((p) => p.code === "P2")!;
     expect(p2).toMatchObject({ revenue: 0, cost: 0, inIntranet: true });
-    expect(p2.plan).toEqual({ quote: 800, budget: null, profit: null, rate: null });
+    expect(p2.plan).toEqual({ quote: 800, budget: null, profit: null, rate: null, unbilled: 800 });   // 장부 매출 0
   });
   it("미지정과 점검", () => {
     expect(r.unassigned).toMatchObject({ revenue: 70, cost: 40 });

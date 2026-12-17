@@ -8,6 +8,7 @@ import { normDate, type JournalLine, type RawRow } from "./journal";
 import { tradeKey } from "./keys";
 import { cnt, parseAmount, wonT } from "./money";
 import { addMonths, endOfMonth, monthOf } from "./util";
+import { openingTradeBalances } from "./openingtrade";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -89,11 +90,10 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
   const m = new Map<string, LoanBook>();
   const book = (k: string) => m.get(k) ?? m.set(k, { key: k, name: "", balance: 0, long: 0, opening: 0, borrowed: 0, repaid: 0, repayments: [], interest: 0, interestLast: null,
     due: null, dueFrom: null, dueState: null, listedDue: null, kind: "", listed: null, interestAfterDue: null }).get(k)!;
-  for (const o of inp.openingRows) {
-    if (!isLoan(o.cd_acctit)) continue;
-    const b = book(tradeKey(o.cd_trade)), v = parseAmount(o.mn_amt) ?? 0;
-    b.opening += v; b.balance += v; if (isLongLoan(o.cd_acctit)) b.long += v; if (!b.name) b.name = str(o.nm_trade);
-  }
+  // 초기이월 → 거래처별 잔액은 openingtrade.ts 한 곳(차입금은 대변 + 라 부호를 뒤집음). 거래처 칸 없는 줄은 열쇠 ""(거래처 모름) 한 묶음.
+  const openOf = (keep: (c: string) => boolean) => { const o = openingTradeBalances(inp.openingRows, keep); return [...o.byTrade.entries(), ...(o.unknown ? [["", { code: "", name: "", bal: o.unknown }] as const] : [])]; };
+  for (const [t, x] of openOf((c) => isLoan(c))) { const b = book(t), v = -x.bal + 0; b.opening += v; b.balance += v; if (!b.name) b.name = x.name; }
+  for (const [t, x] of openOf((c) => isLoan(c) && isLongLoan(c))) book(t).long += -x.bal + 0;
   const sorted = inp.lines.filter((l) => l.date <= asOf).sort((a, b) => a.date.localeCompare(b.date));
   const moves = loanMoves(sorted);
   for (const l of sorted) {

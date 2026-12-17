@@ -8,12 +8,12 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, nowBookDate, type JournalLine } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
-import { openingByTrade } from "../calc/openingtrade";
+import { openingByTrade, openingTradeBalances } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
 import { parsePlan, taxPayments, vatBookLines, vatQuarterRaw, vatDue, type TaxItem } from "../calc/cashflow";
 import { inAny, inGroup, isCode } from "../calc/accounts";
 import { taxToPay } from "./schedule";
-import { cnt, parseAmount, pctT, wonT } from "../calc/money";
+import { cnt, pctT, wonT } from "../calc/money";
 import { personLocalRate, vatDueDate } from "./rules";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
@@ -131,12 +131,10 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   // ── 납부처별 예수금·미지급비용 ──
   const cur = lines.filter((l) => l.date <= asOf);
   const open = new Map<string, { w: number; a: number }>();
-  for (const r of openingAll) {
-    const code = String(r.cd_acctit ?? ""), t = tradeKey(r.cd_trade), amt = parseAmount(r.mn_amt);
-    if (!t || amt === null) continue;
-    const o = open.get(t) ?? open.set(t, { w: 0, a: 0 }).get(t)!;
-    if (inGroup(code, "withholding")) o.w += amt; else if (isCode(code, "accruedExpense")) o.a += amt;
-  }
+  // 초기이월 → 거래처별 잔액은 calc/openingtrade.ts 한 곳(정상 방향 = 대변 + 이라 부호를 뒤집음).
+  const slot = (t: string) => open.get(t) ?? open.set(t, { w: 0, a: 0 }).get(t)!;
+  for (const [t, x] of openingTradeBalances(openingAll, (c) => inGroup(c, "withholding")).byTrade) slot(t).w += -x.bal + 0;
+  for (const [t, x] of openingTradeBalances(openingAll, (c) => !inGroup(c, "withholding") && isCode(c, "accruedExpense")).byTrade) slot(t).a += -x.bal + 0;
   const cashOut = (l: JournalLine) => byVoucher.get(voucherKey(l))?.some((x) => inGroup(x.account, "cash") && x.credit > 0) ?? false;
   const codes = [...new Set(cur.filter((l) => inGroup(l.account, "withholding")).map((l) => tradeKey(l.tradeCode)).filter(Boolean))].sort();
   const payees: PayeeRow[] = codes.map((code) => {
