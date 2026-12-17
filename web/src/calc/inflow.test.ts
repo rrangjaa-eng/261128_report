@@ -185,6 +185,21 @@ describe("금요일이 공휴일이면 그 전 영업일을 출금일로(실제 
     expect(thisWeekFriday("20261228")).toBe("20261231");
     expect(thisWeekFriday("20261224")).toBe("20261231");   // 당겨진 날이 기준일이면 다음 주
   });
+  it("prevPayFriday: 지금 출금 금요일의 바로 앞 출금일(공휴일이면 당긴 날)", async () => {
+    const { prevPayFriday } = await import("./inflow");
+    expect(prevPayFriday("20261224")).toBe("20261218");   // 12/25 성탄절로 당긴 주의 앞 주
+    expect(prevPayFriday("20261218")).toBe("20261211");
+    expect(prevPayFriday("20270108")).toBe("20261231");   // 2027-01-01 신정 → 12/31(목)
+  });
+  it("지급 주 고르기(사용자 카드 2026-12-17): 고른 출금일의 전날을 기준일로 잡으면 그 출금일이 이번 금요일, 2027~2030 모든 날", async () => {
+    const { thisWeekFriday, prevPayFriday } = await import("./inflow");
+    const { addDays } = await import("./util");
+    for (let d = "20270101"; d <= "20301231"; d = addDays(d, 1)) {
+      const cur = thisWeekFriday(d), prev = prevPayFriday(cur);
+      expect(prev < cur && prev >= addDays(cur, -10), `${d} ${cur} ${prev}`).toBe(true);
+      expect(thisWeekFriday(addDays(prev, -1)), `${d} ${prev}`).toBe(prev);
+    }
+  });
   it("comingFriday(대량이체)", async () => {
     const { comingFriday } = await import("../transfer/build");
     expect(comingFriday("20261221")).toBe("20261224");

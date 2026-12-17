@@ -27,6 +27,11 @@ export function thisWeekFriday(asOf: string): string {
   for (let i = 0; i < 3; i++, fri = addDays(fri, 7)) { const d = payFriday(fri); if (d > asOf) return d; }
   return fri;
 }
+/** 출금일(YYYYMMDD, thisWeekFriday 값)의 바로 앞 출금일. 그 전날을 기준일로 thisWeekFriday 를 세면 이 날이 된다(지급 주 고르기, 사용자 카드 2026-12-17). */
+export function prevPayFriday(payDate: string): string {
+  const fri = addDays(payDate, (5 - weekday(payDate) + 7) % 7);   // 출금일이 든 주의 금요일(당긴 날이면 그 주 금요일)
+  return payFriday(addDays(fri, -7));
+}
 
 /**
  * 자금계획 줄이 장부에서 이미 끝났는지(지급·입금됨), 코드와 잔액으로만 확인한다.
