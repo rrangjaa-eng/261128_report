@@ -9,6 +9,7 @@ import { expectedCarry, isRough, planWindow, payGroups, projectRates, shownProje
 import { collectFigures, day, eok, esc, fig, record, md, month, pct, ref, won, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
+import { BUDGET_CAT } from "../calc/budget";
 import { earlyWord } from "./changes";
 
 /** 긴 요청 내용은 앞부분만(전문은 인트라넷 지급요청). */
@@ -222,16 +223,13 @@ function weekPay(m: ReportModel, st: ViewState): string {
       asks: [ask("이것도 이번 주에 나가나요?", "체크하지 않은 요청은 이번 금요일 합계에 없습니다. 내보내려면 자금 현황에서 체크하면 대표 보고와 이 근거가 함께 바뀝니다.")] })) : "");
 }
 
-const BUDGET_CAT = "프로젝트 남은 예산";
-/** 남은 예산 예상 줄의 프로젝트 코드(calc/budget.ts 가 id 를 budget:코드 또는 budget:코드:n 으로 만든다). */
-const budgetCode = (id: string) => /^budget:(.+?)(?::\d+)?$/.exec(id)?.[1] ?? id;
 
 /** 프로젝트 남은 예산으로 어림한 예상 출금(사용자 2026-12-17 질문 「프로젝트 예산으로 계산한 예상 출금액은 볼 수 없나」).
  *  계산은 calc/budget.ts 가 한 번 하고, 여기서는 그 예상 줄(날짜·금액·계산식 how)을 프로젝트마다 묶어 보인다. 잔액에는 넣지 않는 어림값. */
 function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[], span: string): string {
   const list = xs.filter((e) => e.cat === BUDGET_CAT).sort((a, b) => a.date.localeCompare(b.date));
   const by = new Map<string, ExpectedItem[]>();
-  for (const e of list) { const c = budgetCode(e.id); (by.get(c) ?? by.set(c, []).get(c)!).push(e); }
+  for (const e of list) { const c = e.project ?? e.label; (by.get(c) ?? by.set(c, []).get(c)!).push(e); }
   const groups = [...by].map(([code, es]) => ({ code, es, amount: sumOf(es), name: m.projects.find((p) => p.id === code)?.name ?? es[0]!.label.replace(/^\[[^\]]*\]\s*/, "") }))
     .sort((a, b) => b.amount - a.amount);
   const total = sumOf(list);

@@ -6,6 +6,9 @@ import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type M
 import { pickSummary, tocHtml } from "./mgmtPick";
 import { collectFigures } from "./format";
 import type { ReportModel } from "./model";
+import type { CashEvent } from "../calc/cashflow";
+import { BUDGET_CAT } from "../calc/budget";
+import { toExpected } from "./fromCalcUtil";
 
 const st = { added: new Set<string>() };
 function docs(m: ReportModel): Record<string, MgmtDoc> {
@@ -84,10 +87,10 @@ describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 �
 
   it("월간·연간: 남은 예산 예상 출금을 프로젝트·달별로 보이고 계산식(how)을 함께 적는다", () => {
     const m = makeSample();
-    m.expectedAll = [
-      { id: "budget:P2604:1", date: "2027-01-29", kind: "나감", label: "[P2604] 축제 남은 예산", amount: 1_100_000, cat: "프로젝트 남은 예산", how: "예산 3,000,000원 − 장부 원가 2,000,000원 = 남은 예산 1,000,000원. 부가세 10.0%" },
-      { id: "budget:P2604:2", date: "2027-02-26", kind: "나감", label: "[P2604] 축제 남은 예산", amount: 550_000, cat: "프로젝트 남은 예산", how: "예산 3,000,000원 − 장부 원가 2,000,000원 = 남은 예산 1,000,000원. 부가세 10.0%" },
-    ];
+    // 실제 길: calc/budget.ts 의 예상 출금(CashEvent) → toExpected(id 는 rid 로 바뀜) → 근거 묶음. id 글자 꼴에 기대지 않는다.
+    const how = "예산 3,000,000원 − 장부 원가 2,000,000원 = 남은 예산 1,000,000원. 부가세 10.0%";
+    const ev = (n: number, date: string, amount: number): CashEvent => ({ id: `budget:P2604:${n}`, project: "P2604", date, direction: "out", amount, source: "budget", label: "[P2604] 축제 남은 예산", cat: BUDGET_CAT, how });
+    m.expectedAll = [ev(1, "20270129", 1_100_000), ev(2, "20270226", 550_000)].map(toExpected);
     const all = docs(m);
     for (const [k, id] of [["month", "m-budget"], ["year", "y-budget"]] as const) {
       const b = all[k]!.bases.find((x) => x.id === id)!;
@@ -95,6 +98,8 @@ describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 �
       const sec = sectionOf(all[k]!.html, id);
       expect(sec, k).toContain("P2604");
       expect(sec, k).toContain("남은 예산 1,000,000원");
+      expect(b.rows.map((r) => r.key), k).toEqual([`${id}:P2604`]); // 두 번 나눠 나가도 프로젝트 한 줄
+      expect(sec, k).not.toMatch(/(?<![\w-])budget[_:]/); // 안쪽 id 가 화면·설명에 나오지 않음
     }
   });
 });
