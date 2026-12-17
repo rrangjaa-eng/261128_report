@@ -4,7 +4,7 @@
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import { cnt } from "./money";
 import type { JournalLine } from "./journal";
-import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, monthSales, share, type Period, type WhyBy } from "../costs/table";
+import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, type WhyRow, monthSales, share, type Period, type WhyBy } from "../costs/table";
 import { staffPayOf } from "../closing/headcount";
 import { isCode, STAFF_WAGE } from "./accounts";
 import { plSum } from "./profit";
@@ -21,7 +21,7 @@ import type { Project } from "../report/model";
 import { projectSizeBands, teamCostRates, type TeamCostRate } from "../report/derive";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
-export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건";
+export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건" | "개";
 export type WatchFlag = "주의" | null;
 /** 왼쪽 목록 한 줄: 항목 · 지금 · 작년(모르면 null) · 주의. */
 export interface WatchRow { key: string; group: string; label: string; now: number | null; prev: number | null; unit: WatchUnit; flag: WatchFlag }
@@ -138,6 +138,18 @@ export function buildWatch(i: WatchInput): Watch {
   // 운영 효율 가: 프로젝트 규모별 수익률(report/derive projectSizeBands 한 곳).
   const sizes = i.projects ? projectSizeBands(i.projects) : null;
   const costRate = i.projects ? teamCostRates(i.projects) : null;
+  // 운영 효율 라: 계정 묶음 × 거래처를 「왜 늘었나」와 같은 셈(costWhy account-trade) 한 번으로. 거래처 코드 없는 줄은 견줄 거래처가 아니라 뺌.
+  // 같은 계정에 거래처 코드 있는 곳이 둘 이상(올해 금액 > 0)인 계정만. 몫 = 그 거래처 ÷ 그 계정의 코드 있는 거래처 합.
+  const vendorBy = new Map<string, WhyRow[]>();
+  for (const v of costWhy(i.lines, i.prevLines, { ...p, code: null }, "account-trade")) {
+    const [acct, trade] = v.key.split("\u0001") as [string, string];
+    if (trade && v.now > 0) vendorBy.set(acct, [...(vendorBy.get(acct) ?? []), { ...v, key: trade }]);
+  }
+  const acctName = new Map(save.rows.map((r) => [r.code, r.name]));
+  const vendors = [...vendorBy].filter(([, vs]) => vs.length >= 2).map(([code, vs]) => {
+    const sorted = [...vs].sort((a, b) => b.now - a.now), total = sorted.reduce((n, v) => n + v.now, 0);
+    return { code, name: acctName.get(code) ?? code, vs: sorted, total };
+  }).sort((a, b) => b.total - a.total);
   const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
@@ -149,6 +161,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: sizes?.bands[0]?.rate ?? null, prev: null, unit: "%", flag: sizes?.smallWorse ? "주의" : null },
     { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: gpHead(teamRows), prev: tpPrev ? gpHead(teamRows.map((t) => prevTeam.get(t.code))) : null, unit: "원", flag: null },
     { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: costRate?.total.ledger.rate ?? null, prev: null, unit: "%", flag: null },
+    { key: "vendor-compare", group: "운영 효율", label: "같은 계정을 여러 거래처에 맡김(계정 수)", now: vendors.length, prev: null, unit: "개", flag: null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -213,6 +226,19 @@ export function buildWatch(i: WatchInput): Watch {
         how: `${i.year}년 ${span} 장부를 부서 코드로 나눈 팀(매출 있는 부서)마다 달별. 1인당 매출총이익 = 팀 총이익(매출 − 원가 − 프로젝트 코드 붙은 판관비, 대표 월간 팀 표와 같음) ÷ 인원. `
           + `인원 = 그 달 그 부서 직원급여(802)를 받은 사원 수, 기간은 달 평균(팀별 비용의 평균 인원과 같음). 사원 코드 없는 급여가 있거나 0명이면 비움(그런 팀이 있으면 목록의 합계도 모름). 작년 칸은 올해 팀과 같은 부서 코드. `
           + (tpPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+      };
+    },
+    "vendor-compare": (pick) => {
+      const v = vendors.find((x) => x.code === pick);
+      return {
+        cols: [col("계정", null), col("거래처 수", "곳"), col("올해", "원"), col("가장 큰 거래처", null), col("가장 큰 거래처 몫", "%")],
+        rows: vendors.map((x) => ({ key: x.code, cells: [x.name, x.vs.length, x.total, x.vs[0]!.name, share(x.vs[0]!.now, x.total)], flag: null })),
+        pickWhy: true,
+        ...(v ? { why: [{ by: "거래처", cols: [col("거래처", null), col("올해", "원"), col("건수", "건"), col("1건당", "원"), col("몫", "%"), col("작년 같은 기간", "원")],
+          rows: v.vs.map((t) => ({ key: t.key, cells: [t.name, t.now, t.n, t.n ? t.now / t.n : null, share(t.now, v.total), t.prev], flag: null })) }] } : {}),
+        how: `${i.year}년 ${span} 장부 원가·판관비·영업외비용(아낄 곳과 같은 비용, 계정과목 = 앞 세 자리 묶음)을 계정 × 거래처 코드로 나눔. 같은 계정에 거래처 코드 있는 곳이 둘 이상인 계정만(거래처 코드 없는 줄은 뺌). `
+          + `몫 = 그 거래처 ÷ 그 계정의 거래처 합. 건수 = 서로 다른 전표 수, 1건당 = 올해 ÷ 건수. 계정을 고르면 거래처별로 보임 — 같은 일을 묶어 단가를 맞출 곳을 찾는 근거(일의 내용은 장부에 없어 계정으로만 묶음). `
+          + (save.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
       };
     },
     "proj-costrate": () => {
