@@ -52,24 +52,27 @@ export interface Remaining {
   noDate: number;
   /** 남은 판관비(sga)를 같은 근거 기간의 계정 묶음(parentCode) 비율로 나눈 것. 합 = sga(끝수는 큰 계정부터 1원씩). 경영 살핌 ② 계정별 연말 예상. */
   sgaByAccount: { code: string; amount: number }[];
+  /** 계정 묶음별 판관비 연말 예상 = 올해 1/1~기준일 장부(감가상각비 뺌) + sgaByAccount. 합 = 결산 연말 어림의 판관비(감가상각비 뺌). 경영 살핌 ② 가 그대로 쓴다(다시 셈하지 않음).
+   *  감가상각비·원가·영업외비용은 결산 연말 어림이 계정별로 세지 않아 여기 없다(원가는 프로젝트별 cogs 한 줄). */
+  sgaYearEnd: { code: string; amount: number }[];
 }
 
-/** 기간의 판관비(감가상각비 뺌)를 계정 묶음(parentCode)마다. 남은 판관비와 계정별 연말 예상이 같은 셈을 쓴다. */
+/** 기간의 판관비(감가상각비 뺌)를 계정 묶음(parentCode)마다. 남은 판관비·계정별 나눔·올해 지금까지가 같은 셈을 쓴다. */
 function sgaByCode(ls: JournalLine[], from: string, to: string): Map<string, number> {
   return plSum(ls, { from, to, secs: ["판관비"], key: (x) => (inGroup(x.line.account, "depreciation") ? null : parentCode(x.line.account)) });
 }
 
-/** 계정 묶음별 판관비 연말 예상 = 올해 1/1~기준일 장부(감가상각비 뺌) + 남은 판관비 나눔(sgaByAccount). 합 = 결산 연말 어림의 판관비(감가상각비 뺌).
- *  감가상각비·원가·영업외비용은 결산 연말 어림이 계정별로 세지 않아 여기 없다(원가는 프로젝트별 r.cogs 한 줄). */
-export function sgaYearEndByAccount(lines: JournalLine[], r: Remaining): Map<string, number> {
-  const out = new Map([...sgaByCode(lines, `${r.basis.slice(0, 4)}0101`, r.basis)].map(([k, v]) => [k, Math.round(v)] as [string, number]));
-  for (const a of r.sgaByAccount) out.set(a.code, (out.get(a.code) ?? 0) + a.amount);
-  return new Map([...out].filter(([, v]) => v !== 0).sort(([a], [b]) => a.localeCompare(b)));
+/** 올해 지금까지(ytd) 계정별 판관비에 남은 판관비 나눔을 더한 연말 예상(0 인 계정 뺌, 코드 순). */
+function yearEndOf(ytd: Map<string, number>, split: { code: string; amount: number }[]): { code: string; amount: number }[] {
+  const out = new Map([...ytd].map(([k, v]) => [k, Math.round(v)] as [string, number]));
+  for (const a of split) out.set(a.code, (out.get(a.code) ?? 0) + a.amount);
+  return [...out].filter(([, v]) => v !== 0).sort(([x], [y]) => x.localeCompare(y)).map(([code, amount]) => ({ code, amount }));
 }
 
-/** total 을 base 비율로 나눠 원 단위로(끝수 큰 쪽부터 1원씩, 합 = total). 음수 합(환입이 더 큰 달)도 같은 비율로. base 합이 0 이면 나눌 근거가 없어 빈 목록. */
+/** total 을 base 비율로 나눠 원 단위로(끝수 큰 쪽부터 1원씩, 합 = total). total 과 같은 부호인 계정끼리만 나눈다
+ *  (근거 달의 환입처럼 반대 부호 계정은 남은 달에 되풀이된다고 보지 않음 — 섞어 나누면 계정마다 터무니없는 값이 됨). 나눌 계정이 없으면 빈 목록. */
 function splitByBase(total: number, base: Map<string, number>): { code: string; amount: number }[] {
-  const all = [...base].filter(([, v]) => v !== 0).sort(([a], [b]) => a.localeCompare(b));
+  const all = [...base].filter(([, v]) => v !== 0 && Math.sign(v) === Math.sign(total)).sort(([a], [b]) => a.localeCompare(b));
   const sum = all.reduce((n, [, v]) => n + v, 0);
   if (!total || sum === 0) return [];
   const raw = all.map(([code, v]) => ({ code, x: (total * v) / sum }));
@@ -93,8 +96,10 @@ export function remainingForecast(i: {
   const open = !!i.open;
   const bm = Number(i.basis.slice(4, 6)), months = Number(i.basis.slice(0, 4)) === i.year ? 12 - bm : 0;
   const noIntranet = !i.res || !i.projects.length;
-  const empty = { noIntranet, basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0, sgaByAccount: [] as { code: string; amount: number }[] };
-  if (months <= 0) return { ...empty, method: "없음" };
+  const empty = { noIntranet, basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0, sgaByAccount: [] as { code: string; amount: number }[], sgaYearEnd: [] as { code: string; amount: number }[] };
+  // 올해 1/1~기준일 계정별 판관비(감가상각비 뺌): 연말 예상의 「지금까지」. 1월 중(open)에는 남은 판관비에서 뺄 지금까지와 같은 값이라 한 번만 센다.
+  const ytd = sgaByCode(i.lines, `${i.basis.slice(0, 4)}0101`, i.basis);
+  if (months <= 0) return { ...empty, method: "없음", sgaYearEnd: yearEndOf(ytd, []) };
 
   // 판관비(감가상각비 뺌)를 계정 묶음마다: 합은 남은 판관비의 근거, 나눔은 계정별 연말 예상의 근거(같은 기간·같은 줄).
   let base = new Map<string, number>();
@@ -109,7 +114,8 @@ export function remainingForecast(i: {
     sgaMonthly = sgaIn(i.lines, `${mm}01`, i.basis, true);
     sga = Math.round(sgaMonthly) * months; sgaFrom = mm;
   } else {
-    const soFar = sgaIn(i.lines, `${i.year}0101`, i.basis, true);
+    base = ytd;
+    const soFar = [...ytd.values()].reduce((n, v) => n + v, 0);
     sgaSoFar = Math.round(soFar);
     const dec = `${i.year - 1}12`, prev = i.prevLines ?? [];
     if (prev.some((l) => l.date.startsWith(dec))) {
@@ -141,7 +147,8 @@ export function remainingForecast(i: {
   }
   projects.sort((a, b) => b.revenue - a.revenue);
   const sum = (f: (p: RemainProject) => number) => projects.reduce((n, p) => n + f(p), 0);
-  return { ...empty, method: "예상", revenue: sum((p) => p.revenue), cogs: sum((p) => p.cost), sga, sgaMonth, sgaMonthly: Math.round(sgaMonthly), sgaFrom, sgaSoFar, projects, noDate, sgaByAccount: splitByBase(sga, base) };
+  const split = splitByBase(sga, base);
+  return { ...empty, method: "예상", revenue: sum((p) => p.revenue), cogs: sum((p) => p.cost), sga, sgaMonth, sgaMonthly: Math.round(sgaMonthly), sgaFrom, sgaSoFar, projects, noDate, sgaByAccount: split, sgaYearEnd: yearEndOf(ytd, split) };
 }
 
 /** 예상과 실제 대조 ②: 달마다 그달의 연말 어림을 한 줄씩 남긴다(같은 달에 다시 계산하면 덮어씀). */

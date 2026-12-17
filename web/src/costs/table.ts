@@ -11,7 +11,7 @@ import { readPair } from "../calc/money";
 import { NO_TRADE, tradeKey } from "../calc/keys";
 import { bookYears, coversMonths } from "../calc/prev";
 import { salesTotal } from "../calc/sales";
-import { sgaYearEndByAccount, type Remaining } from "../closing/remaining";
+import type { Remaining } from "../closing/remaining";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import type { Captures } from "../localstore";
@@ -270,14 +270,14 @@ export interface TrendRow {
   months: number[]; now: number;
   /** 작년 같은 기간·작년 한 해. 작년 장부가 그 달들을 다 덮지 않으면 null. */
   prev: number | null; prevYear: number | null;
-  /** 연말 예상: 판관비(감가상각비 뺌)만 = 결산 기준일까지 장부 + 남은 판관비 나눔(closing/remaining.ts sgaYearEndByAccount). 그 밖은 결산이 계정별로 세지 않아 null. */
+  /** 연말 예상: 판관비(감가상각비 뺌)만 = 결산 기준일까지 장부 + 남은 판관비 나눔(결산 계산이 낸 remain.sgaYearEnd). 그 밖은 결산이 계정별로 세지 않아 null. */
   yearEnd: number | null;
 }
 /** 비용표 한 벌(costPair)에 연말 예상을 붙인다: 결산의 남은 달 예상(remain, 결산 계산이 한 번 낸 것)을 계정별로 나눈 것만 쓴다(다시 셈하지 않음).
  *  연말 예상이 있는 계정(근거 달에만 있는 계정 포함)은 모두 줄로 둬서 칸 합 = 결산 기준일까지 판관비(감가상각비 뺌) + 남은 판관비. */
 export function costTrend(c: CostPair, remain: Remaining | null) {
   const use = remain && remain.basis.slice(0, 4) === c.o.year ? remain : null;
-  const ye = use ? sgaYearEndByAccount(c.lines, use) : null;
+  const ye = use ? new Map(use.sgaYearEnd.map((a) => [a.code, a.amount] as [string, number])) : null;
   const sgaOnly = (code: string) => plSection(code) === "판관비" && !inGroup(code, "depreciation");
   const codes = [...c.parents.map((p) => ({ code: p.code, name: c.nameOf(p) })),
     ...[...(ye?.keys() ?? [])].filter((k) => !c.parents.some((p) => p.code === k)).map((k) => ({ code: k, name: nameIn(c.lines, k) }))];
@@ -288,8 +288,8 @@ export function costTrend(c: CostPair, remain: Remaining | null) {
       prev: c.prev ? c.prev.get(code) ?? 0 : null, prevYear: c.prevYear ? c.prevYear.get(code) ?? 0 : null,
       yearEnd: ye && sgaOnly(code) ? ye.get(code) ?? 0 : null };
   }).sort((a, b) => b.now - a.now);
-  // 인트라넷 프로젝트 자료가 없으면 원가 남은 달은 0 이 아니라 모름.
-  return { months: c.tNow.months, rows, cogsRest: use && !use.noIntranet ? use.cogs : null, basis: use?.basis ?? null };
+  // 인트라넷 프로젝트 자료가 없으면 원가 남은 달은 0 이 아니라 모름(남은 달이 없으면 0 이 맞음).
+  return { months: c.tNow.months, rows, cogsRest: use && (!use.noIntranet || use.months <= 0) ? use.cogs : null, basis: use?.basis ?? null };
 }
 /** 표에 없는 계정 묶음의 이름: 그 묶음 줄의 계정 이름(끝 (도)·(판) 뺌), 없으면 코드. */
 function nameIn(lines: JournalLine[], code: string): string {

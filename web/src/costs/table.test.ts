@@ -236,6 +236,8 @@ describe("경영 살핌 ② 계정별 추이·연말 예상(costTrend)", () => {
   });
   it("인트라넷 자료가 없어 원가 남은 달을 모르면 0 이 아니라 모름", () => {
     expect(costTrend(costPair(now, prev, o), { ...remain, noIntranet: true }).cogsRest).toBeNull();
+    // 남은 달이 없으면(12월 말 기준) 인트라넷 자료가 없어도 남은 원가는 0 이 맞다.
+    expect(costTrend(costPair(now, prev, o), { ...remain, noIntranet: true, months: 0, cogs: 0 }).cogsRest).toBe(0);
   });
   it("연말 예상 칸 합 = 결산 기준일까지 판관비(감가상각비 뺌) + 남은 판관비: 근거 달에만 있는 계정도 줄로(1월, 작년 12월 근거)", () => {
     const dec = normalizeJournal([tr("20261210", "80100", "급여", 1000), tr("20261212", "82100", "보험료", 500)]).lines;
