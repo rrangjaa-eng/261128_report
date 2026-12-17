@@ -7,6 +7,7 @@ import { pageTable } from "../secTabs";
 import { tradeKey } from "../calc/keys";
 import type { Captures, Backend } from "../localstore";
 import type { RawRow } from "../calc/journal";
+import { dataParts, receivedAt } from "../profile";
 import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filterTable";
 import { AccountFileError, decodeText, readAccountBook } from "./accounts";
 import { addAccount, bookOf, editAccount, importBook, live, removeAccount, setMain, type AccountsFile, type SavedAccount } from "./book";
@@ -262,9 +263,8 @@ const parseWon = (t: string) => { const v = t.replace(/[,\s원]/g, ""); return v
 
 /** 자금계획 상세 조각과 가장 늦게 받은 때. */
 function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; at: string | null } {
-  const ps = all.wehago_plan_detail?.parts ?? {};
-  const at = Object.values(ps).reduce<string | null>((m, p) => (!m || p.at > m ? p.at : m), null);
-  return { parts: ps as Record<string, { rows: RawRow[] }>, at };
+  const ps = Object.fromEntries(dataParts(all.wehago_plan_detail));
+  return { parts: ps as Record<string, { rows: RawRow[] }>, at: receivedAt(all.wehago_plan_detail) || null };
 }
 
 /** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. accounts: 거래처 계좌 저장소(기본 /api/accounts). */

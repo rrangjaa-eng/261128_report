@@ -2,7 +2,7 @@
 // 자료 이름·조각 열쇠·info 는 확장 0.4.0(extension/src/lib.js captureKey, auto-lib.js screenInfo)을 따른다.
 import { seoulDayOf } from "./util";
 import type { Captures } from "../localstore";
-import type { Part } from "../profile";
+import { dataParts, type Part } from "../profile";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
 import { dedupeAcrossParts, planRowKey, rowKey } from "./parts";
@@ -94,7 +94,7 @@ const cardUseKey = (r: RawRow) => [r.cd_ctrade, r.da_sbook, r.nm_trade, r.mn_tot
 function cardRowsOf(src: NonNullable<Captures[string]>): { rows: RawRow[]; dropped: number; bad: boolean } | null {
   let r = cardMemo.get(src);
   if (r) return r;
-  const real = Object.entries(src.parts).filter(([key]) => key !== "진단");
+  const real = dataParts(src);
   if (!real.length) return null;
   const ps = real.map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[], excel: p.info?.자료 === "엑셀" }));
   const main = dedupeAcrossParts(ps.filter((p) => !p.excel), rowKey);

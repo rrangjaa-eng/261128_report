@@ -448,7 +448,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const eP = estimateTax(stP, taxAdjustments(stP, pl, { sme }), { sme });
     backCalc = { pretax: eP.pretax, base: eP.base, computed: eP.computed, local: eP.local };
   }
-  const back = prior || backCalc ? backtestRows(backCalc, prior) : [];
+  const back = prior || backCalc ? backtestRows(backCalc, prior, st.year - 1) : [];
   // ③ 이 해의 신고서 값(다음 해 답의 「작년 신고서」 칸)
   const filed = priorFrom(answersFor(stored, st.year + 1) as Record<string, unknown>);
   const badDebt = badDebtHint(stY, yearEnd.base + badDebtUse, badDebtBook); // 세금 차이는 빼기 전 과세표준으로
@@ -480,7 +480,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
       taxBest: dividend ? dividend.recommended : null, signals,
     });
-    // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 세율 15.4% 선 권장액으로 견준다.
+    // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 배당 세율 선 권장액으로 견준다.
     const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
     const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
     return {
