@@ -1,6 +1,6 @@
 // 프로젝트: 계획(인트라넷 견적금액·실행가·수익률) 대 실제(분개장 nm_project 코드의 매출·원가).
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
-import { cnt, isBlank, parseLooseAmount, parsePercent, wonT } from "./money";
+import { cnt, isBlank, parseLooseAmount, wonT } from "./money";
 import { inAny, PAYABLES } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
@@ -55,7 +55,7 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
       return n;
     };
     const q = read("견적금액"), pre = read("사전견적"), budget = read("실행가");
-    const planRate = parsePercent(r.수익률);
+    const planRate = parseLooseAmount(r.수익률, ["%"]);
     if (planRate === null && !isBlank(r.수익률)) warnings.push(`수익률을 읽을 수 없음: ${str(r.수익률)}`);
     // 견적금액이 비었거나 0 일 때만 사전견적. 적혀 있는데 못 읽으면 바꾸지 않고 모름.
     const qBlank = isBlank(r.견적금액) || q === 0;

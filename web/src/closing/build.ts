@@ -42,7 +42,7 @@ import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
 import { adviseDividend, flowSignals, type DivAnswers, type Signal } from "./divadvice";
 import { diagnose, health } from "./cashread";
-import { parseAmount, wonT } from "../calc/money";
+import { parseAmount, parseLooseAmount, wonT } from "../calc/money";
 import { normDate } from "../calc/journal";
 import { dividendPlan, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
@@ -78,10 +78,7 @@ export type ClosingAnswers = Answers & TaxAnswers & {
   [k: `pr_${string}` | `cu_${string}` | `ca_${string}` | `sh_${string}` | `dv_${string}` | `bg_${string}`]: string | number | undefined;
 };
 
-const num = (s: string | undefined) => {
-  const t = (s ?? "").replace(/[,\s원%]/g, "");
-  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
-};
+const num = (s: string | undefined) => parseLooseAmount(s, ["원", "%"]);
 
 /** 한 줄에 한 명: "이름 / 지분% / 미성년(예·아니오) / 연 근로소득 / 다른 금융소득". 금액 쉼표와 헷갈리지 않게 / 로 나눈다. 빈 칸은 모름(null). */
 export function parseShareholders(text: string): Shareholder[] {

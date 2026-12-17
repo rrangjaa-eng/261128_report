@@ -8,6 +8,9 @@ describe("결산 칸 — 답 읽기·저장", () => {
       .toEqual({ region: "수도권 밖", carryLoss: 1000, headcountNow: 12 });
   });
   it("못 읽는 숫자는 모름으로 둔다", () => { expect(parseAnswers([["headcountNow", "열둘"]])).toEqual({}); });
+  it("숫자 칸은 금액 읽기 한 규칙(끝 「원」·「%」 허용, 쉼표는 세 자리마다만)", () => {
+    expect(parseAnswers([["carryLoss", "1,000원"], ["cr_lastOpm", "12.5%"], ["headcountNow", "1,00"]])).toEqual({ carryLoss: 1000, cr_lastOpm: 12.5 });
+  });
   it("답은 이 브라우저 저장소에만", async () => {
     const b = memoryBackend();
     expect(await loadAnswers(b)).toEqual({});

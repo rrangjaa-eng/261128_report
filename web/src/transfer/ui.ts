@@ -21,7 +21,7 @@ import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplit
 import { textSheetXlsx } from "./xlsx";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { toIso } from "../calc/util";
-import { amt, cnt, wonT } from "../calc/money";
+import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const isoDay = toIso;
@@ -260,7 +260,8 @@ export function checkInput(bank: string, number: string, holder: string, needNum
   return "";
 }
 
-const parseWon = (t: string) => { const v = t.replace(/[,\s원]/g, ""); return v === "" ? 0 : /^-?\d+$/.test(v) ? Number(v) : NaN; };
+/** 나눠 보낼 금액 칸: 빈 칸은 0, 원 단위 정수만(못 읽으면 NaN → 입력 오류). */
+const parseWon = (t: string) => { if (isBlank(t)) return 0; const v = parseLooseAmount(t); return v !== null && Number.isInteger(v) ? v : NaN; };
 
 /** 자금계획 상세 조각과 가장 늦게 받은 때. */
 function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; at: string | null } {

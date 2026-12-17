@@ -23,6 +23,9 @@ describe("상시근로자 수", () => {
   it("자료가 없는 달이 있으면 세지 않는다(null)", () => {
     expect(headcountOf({ year: 2026, lines, payroll: null, uptoMonth: 3, excludeCodes: [] })).toBeNull();
     expect(headcountOf({ year: 2025, lines: [], payroll: null, uptoMonth: 12, excludeCodes: [] })).toBeNull();
+    // 급여 화면 인원을 못 읽는 달은 0명으로 채우지 않고 빈 달로 본다(금액 읽기 한 규칙).
+    expect(headcountOf({ year: 2025, lines: [], payroll: [{ 월: "01", 인원: "4" }, { 월: "02", 인원: "" }], uptoMonth: 2, excludeCodes: [] })).toBeNull();
+    expect(headcountOf({ year: 2025, lines: [], payroll: [{ 월: "01", 인원: "4" }, { 월: "02", 인원: "1,2" }], uptoMonth: 2, excludeCodes: [] })).toBeNull();
   });
 });
 
