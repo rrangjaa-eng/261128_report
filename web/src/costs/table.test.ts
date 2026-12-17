@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "../calc/journal";
-import { buildCostTable, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
+import { accountList, buildCostTable, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
 import { costSheet } from "./xlsx";
 import { defaultPeriod } from "./ui";
 
@@ -66,6 +66,26 @@ describe("계정과목별 비용표", () => {
     expect(defaultPeriod("2026", "20261201")).toEqual({ from: 1, to: 11 });
     expect(defaultPeriod("2026", "20260115")).toEqual({ from: 1, to: 1 });
     expect(defaultPeriod("2025", "20261201")).toEqual({ from: 1, to: 12 });
+  });
+});
+
+describe("대표 보고 비용 계정별도 같은 표에서(2026-12-17, 옛 costAccountsOf 지움)", () => {
+  it("이익 표 비용(원가·판관비)만, 끝 날까지, 그 달·누계, 많은 순, 세목은 세목이 있을 때만", () => {
+    const t = buildCostTable(lines, { year: "2026", from: 1, to: 3, secs: ["원가", "판관비"], until: "20260301" });
+    expect(t.total).toBe(1000 + 300 + 50 + 4800 + 3000);      // 이자비용(영업외) 뺌
+    const a = accountList(t, "202602");
+    expect(a.map((x) => [x.code, x.month, x.ytd])).toEqual([["63300", 0, 4800], ["80200", 0, 3000], ["64300", 350, 1350]]);
+    expect(a[2]!.subs.map((x) => [x.code, x.name, x.month, x.ytd])).toEqual([["64301", "현장F&B", 0, 1000], ["64302", "스탭식대간식비", 300, 300], ["64300", "(세목 없음)", 50, 50]]);
+    expect(a[0]!.subs).toEqual([]);
+    expect(buildCostTable(lines, { year: "2026", from: 1, to: 3, secs: ["원가", "판관비"], until: "20260228" }).total).toBe(1000 + 300 + 50 + 3000);
+  });
+});
+
+describe("비용 계정별: 원가·판관비에 같은 이름 계정이 있으면 구분을 붙임(한 줄 목록이라 묶음 제목이 없음)", () => {
+  it("행사진행비(도) 64300 과 행사진행비(판) 85200", () => {
+    const ls = normalizeJournal([row("20260105", "64300", "행사진행비(도)", 10), row("20260105", "85200", "행사진행비(판)", 5), row("20260105", "80200", "직원급여(판)", 1)]).lines;
+    const a = accountList(buildCostTable(ls, { year: "2026", from: 1, to: 1, secs: ["원가", "판관비"] }), "202601");
+    expect(a.map((x) => x.name)).toEqual(["행사진행비(원가)", "행사진행비(판관비)", "직원급여"]);
   });
 });
 

@@ -1,15 +1,14 @@
 // fromCalc.ts 의 buildOwn의 떼어 낼 수 있는 계산 덩어리. fromCalc.ts 에서 그대로 옮겨 왔다(계산 순서·내용 바뀜 없음).
 // buildOwn 안의 값은 인자로 받는다.
-import type { CostAccount, Check, PLRecon, ReportModel } from "./model";
+import type { Check, PLRecon, ReportModel } from "./model";
 import type { JournalLine, RawRow } from "../calc/journal";
 import type { CashEvent, PlanItem } from "../calc/cashflow";
 import type { FixOption } from "./fromCalcTypes";
 import type { TradeHint } from "../calc/tradehints";
-import { groupOf, plSection } from "../calc/accounts";
-import { plRows } from "../calc/profit";
+import { plSection } from "../calc/accounts";
 import { amt, cnt, parseAmount, wonT } from "../calc/money";
 import { tradeKey } from "../calc/keys";
-import { lineId, monthOf } from "../calc/util";
+import { lineId } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
 import { isBankTransfer } from "../calc/transfers";
 
@@ -101,37 +100,6 @@ export function trialRecon(
   return { recon, reconCheck };
 }
 
-/** 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00) */
-export function costAccountsOf(lines: JournalLine[], yearStart: string, ytdEnd: string, thisMonth: string): CostAccount[] {
-  const costMap = new Map<string, { name: string; month: number; ytd: number; subs: Map<string, { name: string; month: number; ytd: number }> }>();
-  for (const x of plRows(lines)) {
-    const l = x.line;
-    // 이익 표 비용 = 원가(451~799) + 판관비(801~900). 영업외비용(이자비용 등 931~)은 이익 표에 없으므로 여기서도 뺀다(합이 맞게).
-    if (l.date < yearStart || l.date > ytdEnd || (x.sec !== "원가" && x.sec !== "판관비")) continue;
-    const parent = `${groupOf(l.account) ?? l.account}00`;
-    const p = costMap.get(parent) ?? { name: "", month: 0, ytd: 0, subs: new Map() };
-    const amt = x.v, inMonth = monthOf(l.date) === thisMonth ? amt : 0;
-    p.ytd += amt; p.month += inMonth;
-    if (l.account === parent) p.name ||= l.accountName;
-    else {
-      const s = p.subs.get(l.account) ?? { name: l.accountName, month: 0, ytd: 0 };
-      s.ytd += amt; s.month += inMonth; p.subs.set(l.account, s);
-      p.name ||= "";
-    }
-    costMap.set(parent, p);
-  }
-  const costAccounts: CostAccount[] = [...costMap.entries()].sort((a, b) => b[1].ytd - a[1].ytd).map(([code, p]) => ({
-    code, name: p.name || [...p.subs.values()][0]?.name || code, month: p.month, ytd: p.ytd,
-    subs: (() => {
-      const subs = [...p.subs.entries()].sort((a, b) => b[1].ytd - a[1].ytd).map(([sc, s]) => ({ code: sc, name: s.name, month: s.month, ytd: s.ytd }));
-      // 계정에 바로 적힌 금액(세목 없이)도 한 줄로: 세목 합 = 계정 합(예전엔 세목 없이 계정에 바로 적힌 금액이 안 보였음).
-      const dm = p.month - subs.reduce((a, x) => a + x.month, 0), dy = p.ytd - subs.reduce((a, x) => a + x.ytd, 0);
-      if (subs.length && (dm || dy)) subs.push({ code, name: `${p.name || code} (세목 없이 기재된 것)`, month: dm, ytd: dy });
-      return subs;
-    })(),
-  }));
-  return costAccounts;
-}
 
 /** 위하고 거래처(코드)마다 장부에서 볼 수 있는 것: 전표 줄 수, 마지막 전표일·계정·적요, 자금계획 줄 수. */
 export type TradeOpt = Map<string, { name: string; n: number; last: string; acct: string; memo: string; plan: number }>;
