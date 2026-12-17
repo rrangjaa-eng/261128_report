@@ -232,3 +232,14 @@ describe("자금계획 원전표 열쇠는 한 곳에서 읽는다(땜빵 조사
     expect(planRefOf("메모", "101")).toBeNull();
   });
 });
+
+describe("linkStats 8: 지급 요청 ↔ 프로젝트는 대표 보고·프로젝트와 같은 payProject 판단", () => {
+  it("[코드]가 없는 프로젝트를 가리킨 요청은 행사명 [코드]로 이어진 것으로 센다(코드 충돌만 못 이음)", () => {
+    const s = linkStats({ journal: [], planRows: [], loanRows: [], openingRows: [],
+      projectRows: [{ 행사명: "[A1]가상행사", pro_num: "10" }, { 행사명: "코드 없는 행사", pro_num: "12" }, { 행사명: "[B2]가상행사2", pro_num: "11" }],
+      paymentRows: [{ 번호: "1", 행사명: "[A1]가상행사", pro_num: "12", 금액: "1" }, { 번호: "2", 행사명: "[A1]가상행사", pro_num: "11", 금액: "1" }] } as never);
+    const p = s.find((x) => x.id === "payment-project")!;
+    expect([p.ok, p.of]).toEqual([1, 2]);
+    expect(p.misses).toEqual(["요청 2 pro_num 11"]);
+  });
+});

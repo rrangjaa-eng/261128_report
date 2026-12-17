@@ -13,7 +13,6 @@ import { settledStats } from "./collection";
 import { esc } from "../report/format";
 import { amt, cnt, pctT, withUnit } from "./money";
 
-/** 매출 입금 보통 기준(docs/RULES.md 3: 세금계산서 작성일 60일 뒤). */
 /** 「최근 느려짐」: 최근 다 받은 건수, 판단에 필요한 최소 전체 건수(최근 3 + 그 앞 2), 전체 평균보다 긴 배수·일수. */
 export const RECENT_N = 3;
 export const SLOW_MIN_COUNT = 5;

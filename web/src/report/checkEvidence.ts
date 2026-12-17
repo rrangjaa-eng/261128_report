@@ -4,6 +4,7 @@
 import type { Evidence } from "../calc/checks";
 import type { Captures } from "../localstore";
 import type { Check } from "./model";
+import { AR_DAYS } from "../calc/inflow";
 import { ALL_SOURCES } from "../view";
 import { seoulWhen } from "../calc/util";
 import { dataParts, receivedAt } from "../profile";
@@ -30,7 +31,7 @@ const RULES: Rule[] = [
   { test: /^지급 요청 거래처 코드 검색/, how: "지급 요청 거래처 이름 ↔ 분개장·자금계획의 위하고 거래처(코드)", src: [...PAYS, J, PL] },
   { test: /^중복 입력 의심 전표/, how: "같은 날·같은 거래처·같은 금액인데 전표번호가 다른 전표", src: [J] },
   { test: /^장부의 미지급 채무 · 자금계획에 없음/, how: "거래처별 미지급 잔액(분개장) ↔ 아직 안 끝난 자금계획 지급", src: [J, JP, OP, OPT, PL, PLD] },
-  { test: /^입금까지 걸린 날/, how: "거래처별 매출일 → 실제 입금일 ↔ 가정(매출일 + 60일)", src: [J, JP] },
+  { test: /^입금까지 걸린 날/, how: `거래처별 매출일 → 실제 입금일 ↔ 가정(매출일 + ${AR_DAYS}일)`, src: [J, JP] },
   { test: /^작년 분개장/, how: "작년 분개장이 1~12월 모두 들어왔는지(달별 전표 수)", src: [JP] },
   { test: /^작년 말 잔액과 올해 초기이월/, how: "작년 말 시산표 계정 잔액 ↔ 올해 초기이월", src: [TBP, OP] },
   { test: /^중복 행/, how: "받은 자료 안에서 똑같은 행", src: [J, PL, ...PAYS, IP] },

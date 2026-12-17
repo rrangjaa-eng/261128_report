@@ -72,13 +72,13 @@ describe("계산 정의 한 곳", () => {
     const hits: string[] = [];
     const rules: [RegExp, string][] = [
       [/`req_\$\{|["']req_["']\s*\+|startsWith\(\s*["']req_["']\s*\)/, "web/src/report/derive.ts"],
-      [/\/\^법인카드\//, "web/src/calc/payreq.ts"],
-      [/\$\{str\(\w+\.pro_num\)\}\|\$\{str\(\w+\.quo_num\)\}/, "web/src/calc/payreq.ts"],
+      [/\/\^법인카드\/|startsWith\(\s*["']법인카드/, "web/src/calc/payreq.ts"],
+      [/\$\{str\(\w+\.pro_num\)\}\|\$\{str\(\w+\.quo_num\)\}|pro_num\)\s*\+\s*["']\|["']\s*\+/, "web/src/calc/payreq.ts"],
       [/\(\[\^_\\s\]\+\)_\(\\d\{3,4\}\)/, "web/src/calc/keys.ts"],
-      [/\bNORMAL_DAYS\b|avgDays > 60\b|assumedDays = 60\b/, "web/src/calc/inflow.ts"],
-      [/\/ VAT(?:_IN)?\b/, "web/src/calc/vat.ts"],
-      [/\.find\(\(\w+\) => \w+ <= year\)/, "web/src/closing/rules.ts"],
-      [/const (?:STEP|MIN) = 1_000_000/, "web/src/closing/dividend.ts"],
+      [/\bNORMAL_DAYS\b|[dD]ays\s*[><]=?\s*60\b|[dD]ays\s*=\s*60\b|(?:작성일|매출일)[^"`'\n]{0,12}60일/, "web/src/calc/inflow.ts"],
+      [/\/\s*VAT(?:_IN)?\b|\/\s*1\.1\b|\/\s*\(1 \+ VAT_RATE\)/, "web/src/calc/vat.ts"],
+      [/\.find\(\(?\w+\)? => \w+ <= \w+\) \?\? \w+\[\w+\.length - 1\]/, "web/src/closing/rules.ts"],
+      [/const (?:STEP|MIN) = 1_000_000/, "web/src/closing/dividend.ts"],   // 배당 파일(payout·divadvice·dividend)의 단위 이름만 본다
       [/founded[^;\n]{0,40}\.(?:slice\(0,\s*4\)|replace\(\/\\D)/, "web/src/closing/credits.ts"],
       [/carried - \(?(?:r\.)?interim|add\(i\.carriedForward/, "web/src/closing/surplusbook.ts"],
       [/\.endsWith\(["']_["']\) && \w+\.startsWith\(c\)/, "web/src/closing/build.ts"],
