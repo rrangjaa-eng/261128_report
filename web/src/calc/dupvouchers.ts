@@ -13,11 +13,11 @@ export interface DupGroup { date: string; vouchers: string[]; amount: number; tr
 /** 묶음의 변하지 않는 열쇠(본인이 '확인 완료'으로 표시할 때 씀): 날짜와 전표번호들. */
 export const dupKey = (g: { date: string; vouchers: string[] }) => `dup:${g.date}:${g.vouchers.join(",")}`;
 
-/** seen = 본인이 확인함(문제 없음)으로 표시한 묶음(dupKey). 목록·점검에서 뺀다. */
-export function duplicateVouchers(lines: JournalLine[], from: string, to: string, seen: Record<string, unknown> = {}): { groups: DupGroup[]; seenGroups: DupGroup[]; check: CheckResult } {
+/** 중복 입력 묶음 찾기(기간·확인함 거르기 없이). 중복 전표 판정은 여기 한 곳(점검 목록·프로젝트 차이 추정 원인이 함께 씀, 중복 계산 묶음 8).
+ *  surplus = 원본 한 장을 뺀, 취소되지 않고 남은 나머지 전표들의 줄. */
+export function dupGroupsOf(lines: JournalLine[]): { all: (DupGroup & { surplus: JournalLine[] })[]; vouchers: number; reversals: number } {
   const vs = new Map<string, JournalLine[]>();
   for (const l of lines) {
-    if (l.date < from || l.date > to) continue;
     const k = voucherKey(l);
     (vs.get(k) ?? vs.set(k, []).get(k)!).push(l);
   }
@@ -52,18 +52,35 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
       left.set(`${d}|${lk}`, n - Math.min(n, mine));
     });
   }
-  const all: DupGroup[] = [];
+  const all: (DupGroup & { surplus: JournalLine[] })[] = [];
   for (const [sig, xs] of bySig) {
-    if ((left.get(sig) ?? xs.length) < 2) continue;
+    const n = left.get(sig) ?? xs.length;
+    if (n < 2) continue;
     const ls = xs[0]!.ls;
     const t = ls.find((l) => tradeKey(l.tradeCode));
+    const byNo = [...xs].sort((a, b) => a.voucher.localeCompare(b.voucher, "en", { numeric: true }));
     all.push({
       date: xs[0]!.date, vouchers: xs.map((x) => x.voucher).sort(),
       amount: ls.reduce((s, l) => s + Math.max(l.debit, 0), 0), tradeName: t?.tradeName || t?.tradeCode || "",
       lineIds: xs.map((x) => x.ls.map(lineId)),
+      surplus: byNo.slice(byNo.length - (n - 1)).flatMap((x) => x.ls),   // 남은 n 장 중 뒤에 넣은 n−1 장
     });
   }
   all.sort((a, b) => b.amount - a.amount);
+  return { all, vouchers: vs.size, reversals: [...reversals.values()].reduce((k, x) => k + x.length, 0) };
+}
+
+/** 중복으로 더 들어간 줄(원본 한 장을 뺀 나머지). seen = 확인함(문제 없음)으로 내린 묶음은 뺀다. */
+export function duplicateLines(lines: JournalLine[], seen: Record<string, unknown> = {}): Set<JournalLine> {
+  const out = new Set<JournalLine>();
+  for (const g of dupGroupsOf(lines).all) if (!(dupKey(g) in seen)) for (const l of g.surplus) out.add(l);
+  return out;
+}
+
+/** seen = 본인이 확인함(문제 없음)으로 표시한 묶음(dupKey). 목록·점검에서 뺀다. */
+export function duplicateVouchers(lines: JournalLine[], from: string, to: string, seen: Record<string, unknown> = {}): { groups: DupGroup[]; seenGroups: DupGroup[]; check: CheckResult } {
+  const found = dupGroupsOf(lines.filter((l) => l.date >= from && l.date <= to));
+  const all: DupGroup[] = found.all.map(({ surplus: _s, ...g }) => g);
   const groups = all.filter((g) => !(dupKey(g) in seen)), seenGroups = all.filter((g) => dupKey(g) in seen);
   const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
   const check: CheckResult = {
@@ -73,7 +90,7 @@ export function duplicateVouchers(lines: JournalLine[], from: string, to: string
       ? `같은 날·같은 계정·거래처·금액인데 전표번호만 다른 전표 ${cnt(groups.length)}묶음: ${groups.slice(0, 3).map((g) => `${md(g.date)} ${g.tradeName} ${wonT(g.amount)}(전표 ${g.vouchers.join("·")})`).join(", ")}${groups.length > 3 ? ` 외 ${cnt(groups.length - 3)}묶음` : ""}. 두 번 입력됐는지 위하고에서 확인하세요.`
       : "같은 날·같은 계정·거래처·금액인데 전표번호만 다른 매출·매입 전표가 없습니다.",
     evidence: {
-      facts: [["견준 것", "같은 날·같은 계정·거래처·프로젝트·금액인 손익 전표가 전표번호만 달리 두 장 넘게 있는지(취소 전표로 지워진 것은 뺌)"], ["기간", `${evIso(from)} ~ ${evIso(to)}`], ["살펴본 전표", `${cnt(vs.size)}개`], ["취소(마이너스) 전표", `${cnt([...reversals.values()].reduce((n, x) => n + x.length, 0))}장`], ["의심 묶음", `${cnt(groups.length)}묶음`], ["확인함으로 내린 묶음", `${cnt(seenGroups.length)}묶음`]],
+      facts: [["견준 것", "같은 날·같은 계정·거래처·프로젝트·금액인 손익 전표가 전표번호만 달리 두 장 넘게 있는지(취소 전표로 지워진 것은 뺌)"], ["기간", `${evIso(from)} ~ ${evIso(to)}`], ["살펴본 전표", `${cnt(found.vouchers)}개`], ["취소(마이너스) 전표", `${cnt(found.reversals)}장`], ["의심 묶음", `${cnt(groups.length)}묶음`], ["확인함으로 내린 묶음", `${cnt(seenGroups.length)}묶음`]],
       tables: all.length ? [{ title: `같은 전표 묶음 ${cnt(all.length)}개`, heads: ["날짜", "거래처", "전표번호", "금액(원)", "상태"], rows: all.map((g) => [evIso(g.date), g.tradeName, g.vouchers.join(" · "), g.amount, dupKey(g) in seen ? "확인함" : "확인 필요"]) }] : [],
     },
   };

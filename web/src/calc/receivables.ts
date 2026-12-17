@@ -1,13 +1,13 @@
 // 받을 돈(외상매출금)·줄 돈(외상매입금·미지급금). 초기이월 + 분개장.
 // 미수 경과일: 거래처마다 먼저 난 매출부터 들어온 돈으로 지운다(먼저 들어온 돈은 작년 잔액부터).
-import { cnt, parseAmount, wonT } from "./money";
-import { inAny, inGroup, openingToBalance, TRADE_PAYABLES, type Group } from "./accounts";
+import { cnt, wonT } from "./money";
+import { inAny, inGroup, TRADE_PAYABLES, type Group } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { evIso, type CheckResult, type Evidence } from "./checks";
 import { NO_TRADE, tradeKey } from "./keys";
+import { openingTradeBalances } from "./openingtrade";
 
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
 
 export interface OpenItem { date: string | null; amount: number; ageDays: number | null; evidence: string }
@@ -32,21 +32,9 @@ interface OpeningByTrade { total: number; byTrade: Map<string, { code: string; n
 
 /** 초기이월 원문 중 그 묶음 계정 줄. 거래처 칸(cd_trade)이 있으면 거래처별, 없으면 거래처 모름. */
 function openingFor(rows: RawRow[], g: Group): OpeningByTrade {
-  const o: OpeningByTrade = { total: 0, byTrade: new Map(), unknown: 0 };
-  for (const r of rows) {
-    const code = str(r.cd_acctit);
-    if (!inGroup(code, g)) continue;
-    const amt = parseAmount(r.mn_amt);
-    if (amt === null) continue;
-    const bal = openingToBalance(code, amt, str(r.nm_acctit));
-    if (bal === null) continue;
-    const natural = g === "receivable" ? bal : -bal; // 정상 방향 금액
-    o.total += natural;
-    const t = tradeKey(r.cd_trade); // 자료마다 앞 0 개수가 달라 tradeKey 로 맞춘다
-    if (t) { const x = o.byTrade.get(t) ?? { code: str(r.cd_trade), name: str(r.nm_trade), amount: 0 }; x.amount += natural; o.byTrade.set(t, x); }
-    else o.unknown += natural;
-  }
-  return o;
+  const s = g === "receivable" ? 1 : -1;   // 정상 방향 금액(잔액 셈은 openingtrade.ts 한 곳)
+  const b = openingTradeBalances(rows, (code) => inGroup(code, g));
+  return { total: s * b.total + 0, unknown: s * b.unknown + 0, byTrade: new Map([...b.byTrade].map(([t, x]) => [t, { code: x.code, name: x.name, amount: s * x.bal + 0 }])) };
 }
 
 const inc = (l: JournalLine) => Math.max(l.debit, 0) + Math.max(-l.credit, 0);

@@ -10,6 +10,7 @@ import { planDirection, planDue } from "../../../server/planrow.mjs";
 import { rollLines, trialNets } from "./statement";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
+import { openingTradeBalances } from "./openingtrade";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
@@ -313,12 +314,10 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   //   (실제 2026-10-30부터 4대보험 공단 셋). 낼 돈 = 그 납부처 미지급비용 잔액(직원 몫 + 회사 몫). 예수금에 남은 잔액은 더하지 않는다.
   const whtOpenTrade = new Map<string, number>(), accOpenTrade = new Map<string, number>();
   let whtOpenRest = opening.filter((o) => inGroup(o.account, "withholding")).reduce((a, o) => a + (naturalAmount(o.account, openingToBalanceOf(o)) ?? 0), 0);
-  for (const r of openingRows ?? []) {
-    const code = str(r.cd_acctit), t = tradeKey(r.cd_trade), amt = parseAmount(r.mn_amt);
-    if (!t || amt === null) continue;
-    if (isCode(code, "accruedExpense")) { accOpenTrade.set(t, (accOpenTrade.get(t) ?? 0) + amt); continue; }
-    if (!inGroup(code, "withholding")) continue;
-    whtOpenTrade.set(t, (whtOpenTrade.get(t) ?? 0) + amt); if (opening.length) whtOpenRest -= amt;
+  // 초기이월 → 거래처별 잔액은 openingtrade.ts 한 곳(정상 방향 = 대변 + 이라 부호를 뒤집음).
+  for (const [t, x] of openingTradeBalances(openingRows ?? [], (c) => isCode(c, "accruedExpense")).byTrade) accOpenTrade.set(t, -x.bal + 0);
+  for (const [t, x] of openingTradeBalances(openingRows ?? [], (c) => inGroup(c, "withholding") && !isCode(c, "accruedExpense")).byTrade) {
+    whtOpenTrade.set(t, -x.bal + 0); if (opening.length) whtOpenRest += x.bal;
   }
   const whtBy = new Map<string, { name: string; lines: JournalLine[] }>();
   for (const l of lines) {

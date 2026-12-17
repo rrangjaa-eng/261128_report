@@ -65,6 +65,8 @@ export interface StageProject {
   code: string; name: string; team: string;
   /** 인트라넷 견적금액(없으면 사전견적). 모르면 null. */
   quote: number | null; quoteFrom?: string | null;
+  /** 계산서 안 낸 매출(projects.ts plan.unbilled 그대로). 모르면 null. */
+  unbilled?: number | null;
   revenue: number; cost: number;
   /** 끝난 프로젝트(budget.ts closed = 관리팀·대표 승인, 또는 예전 인트라넷 프로젝트). */
   done: boolean;
@@ -162,7 +164,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
       else if (stage === "지급요청만 있음") kind = "request-only";
       else if (stage === "매출 발행") kind = p.cost > p.revenue ? "loss" : "after-sales";
     }
-    const gap = stage === "매출 발행" && p.quote !== null && p.quote - p.revenue >= 0.5 ? ` 견적보다 장부 매출이 ${wonT(p.quote - p.revenue)} 적음.` : "";
+    const gap = stage === "매출 발행" && p.unbilled != null && p.unbilled >= 0.5 ? ` 견적보다 장부 매출이 ${wonT(p.unbilled)} 적음.` : "";
     const how = `단계: ${stageWhy}.${gap} 마지막 움직임: ${lastMove ? `${iso(lastMove)}(${lastMoveFrom}${lastMoveFrom === "장부" ? `, 프로젝트 코드 [${p.code}]가 붙은 마지막 전표` : ", 지급요청의 지급 날(지급예정일·지급요청일, 없으면 등록일)"})` : "날짜 근거 없음"}`
       + (days !== null ? ` → 기준일 ${iso(asOf)}까지 ${days}일.` : ".")
       + (provisional ? ` 잠정 구간(${iso(fromDay)} 이후) 안이라 멈춤으로 보지 않음.` : days !== null ? ` ${stalled ? `${stallDays}일 이상이라 멈춤.` : `${stallDays}일 미만이라 진행 중.`}` : "");
@@ -196,7 +198,7 @@ export function stageProjectsFromResults(res: Pick<ProjectResults, "projects">, 
     .filter((r) => r.inIntranet || r.evidence.revenue.length || r.evidence.cost.length || (r.prior?.evidence.length ?? 0) > 0)
     .map((r) => {
       const p = byCode.get(r.code);
-      return { code: r.code, name: r.name || p?.name || r.code, team: r.team, quote: r.plan.quote, quoteFrom: p?.quoteFrom ?? null,
+      return { code: r.code, name: r.name || p?.name || r.code, team: r.team, quote: r.plan.quote, quoteFrom: p?.quoteFrom ?? null, unbilled: r.plan.unbilled,
         revenue: r.whole.revenue, cost: r.whole.cost, done: closedOf(r.code) ?? !!r.old };
     });
 }

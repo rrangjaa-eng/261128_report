@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+// 계산 정의 한 곳(중복 계산 묶음 8): 초기이월 → 거래처별 잔액은 calc/openingtrade.ts openingTradeBalances,
+// 계산서 안 낸 매출(견적 − 장부 매출 전부)은 calc/projects.ts planOf 의 plan.unbilled. 다른 파일이 사본을 다시 만들지 않게 막는다.
+type Dirent = { name: string; isDirectory(): boolean };
+type Fs = { readFileSync(p: string, e: "utf8"): string; readdirSync(p: string, o: { withFileTypes: true }): Dirent[] };
+const fs = (await import("node:" + "fs")) as Fs;
+const path = (await import("node:" + "path")) as { join(...p: string[]): string };
+const ROOT = new URL("../../", import.meta.url).pathname;
+/** openingtrade.ts = 원천. keys.ts = 차입금 거래처 「있는지」만 보는 곳(금액을 더하지 않음, openingtrade 가 keys 를 읽어 거꾸로 부르면 순환).
+ *  yearview.ts = 작년 장부로 올해 초기이월 줄을 「만드는」 곳(읽지 않음). */
+const OWN = new Set(["web/src/calc/openingtrade.ts", "web/src/calc/keys.ts", "web/src/calc/yearview.ts"]);
+/** 견적 − 장부 매출을 따로 세도 되는 곳과 까닭. */
+const UNBILLED_OK: Record<string, string> = {
+  "web/src/calc/projects.ts": "원천(planOf)",
+  "web/src/calc/gapclues.ts": "차이 표의 원 단위로 맞춘 견적·매출(표 숫자와 같은 몫)",
+  "web/src/calc/profitgap.ts": "차이 표의 원 단위로 맞춘 견적·매출(원인별 합 = 차이)",
+  "web/src/calc/backlog.ts": "대표 보고에서 사용자가 고친 계약 금액(planRevenue) 위에서 셈",
+};
+const files: string[] = [];
+const walk = (d: string) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) {
+  const p = `${d}/${e.name}`;
+  if (e.isDirectory()) walk(p);
+  else if (/\.(ts|mjs|js)$/.test(e.name) && !/\.test\.|\.d\.mts$/.test(e.name) && !p.includes("node_modules")) files.push(p);
+} };
+walk("web/src"); walk("server"); walk("extension/src");
+describe("계산 정의 한 곳", () => {
+  it("견적 − 장부 매출은 projects.ts planOf 밖에서 셈하지 않는다(정한 예외만)", () => {
+    const hits: string[] = [];
+    const re = [/(quote|planRevenue)!?\s*-\s*[\w.?()]*(\brev\b|[rR]evenue)/, /[rR]evenue\)?\s*-\s*[\w.?]*(quote|planRevenue)\b/];
+    for (const f of files) {
+      if (UNBILLED_OK[f]) continue;
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((l, i) => { if (re.some((r) => r.test(l))) hits.push(`${f}:${i + 1}`); });
+    }
+    expect(hits).toEqual([]);
+  });
+  it("openingtrade.ts 밖에서 초기이월 금액(mn_amt)을 거래처로 묶어 읽지 않는다(파일 단위)", () => {
+    const hits: string[] = [];
+    for (const f of files) {
+      if (OWN.has(f)) continue;
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      if (/\bmn_amt\b/.test(src) && /\bcd_trade\b|\btradeKey\(/.test(src)) hits.push(f);
+    }
+    expect(hits).toEqual([]);
+  });
+});
