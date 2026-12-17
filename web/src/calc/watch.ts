@@ -8,7 +8,7 @@ import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy
 import { staffPayOf } from "../closing/headcount";
 import { isCode, STAFF_WAGE } from "./accounts";
 import { plSum } from "./profit";
-import { addDays, daysBetween, toIso } from "./util";
+import { addDays, daysBetween, seoulIso, toIso } from "./util";
 import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
 import { isTeam, teamCosts, teamMonths, teamProfit, type TeamProfit } from "./teamprofit";
@@ -21,6 +21,7 @@ import type { Project } from "../report/model";
 import { projectSizeBands, teamCostRates, type TeamCostRate } from "../report/derive";
 import type { Worklog } from "../worklog/model";
 import { kindMonths, leadText, type KindMonth } from "../worklog/measures";
+import { cardByUseMonth, inputLag, type Ledger } from "../worklog/ledger";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건" | "개";
@@ -78,6 +79,8 @@ export interface WatchInput {
   cash: CashStatement | null;
   /** 업무일지(업무일지 화면이 읽은 값 그대로). 아직 못 읽었으면 null(운영 효율 마 비움). */
   worklog: Worklog | null;
+  /** 업무 보고용 장부 전표 목록(worklog/ledger.ts getLedger — 업무일지 단계가 만든 값 그대로). 없으면 null(운영 효율 바 비움). */
+  ledger: Ledger | null;
 }
 export interface Watch {
   rows: WatchRow[];
@@ -158,6 +161,14 @@ export function buildWatch(i: WatchInput): Watch {
   const km = i.worklog ? kindMonths(i.worklog, i.year, i.from, i.to) : null;
   const kmPrev = i.worklog && firstLog && firstLog <= `${py}-${String(i.from).padStart(2, "0")}-31` ? kindMonths(i.worklog, py, i.from, i.to) : null;
   const issueShare = (ms: KindMonth[] | null) => { const t = ms?.reduce((n, m) => n + m.total, 0) ?? 0; return t ? ms!.reduce((n, m) => n + m.kinds.이슈, 0) / t : null; };
+  // 운영 효율 바: 장부 정리 속도 — 업무 보고 「월별 관리 지표」·「장부 전표 처리」와 같은 셈(ledger.ts inputLag·cardByUseMonth), 고친·지운 전표는 업무일지에 남은 기록(분개장 받을 때 앞 자료와 견줌).
+  const todayIso = toIso(i.today), ym = (y: string, m: number) => `${y}-${String(m).padStart(2, "0")}`;
+  const months = Array.from({ length: i.to - i.from + 1 }, (_, k) => i.from + k);
+  const lagOf = (y: string, m: number, src: string) => (i.ledger ? inputLag(i.ledger, ym(y, m), todayIso).find((x) => x.src === src)?.median ?? null : null);
+  // 입력 날짜 범위는 거르지 않으려고 넓게(해 밖 달이 섞여도 아래에서 그 해 달만 꺼냄). 다음 달 중순 전인 마지막 달은 카드 전표 수가 덜 찬 값.
+  const cards = new Map(i.ledger ? cardByUseMonth(i.ledger, `${i.year}-01-01`, "9999-12-31").map((c) => [c.ym, c]) : []);
+  const edits = (m: number) => (i.worklog?.ledgerEdits ?? []).filter((e) => seoulIso(e.at).startsWith(ym(i.year, m)));
+  const lastLag = [...months].reverse().find((m) => lagOf(i.year, m, "전자세금계산서") !== null) ?? null;
   const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
@@ -171,6 +182,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: costRate?.total.ledger.rate ?? null, prev: null, unit: "%", flag: null },
     { key: "vendor-compare", group: "운영 효율", label: "같은 계정을 여러 거래처에 맡김(계정 수)", now: vendors.length, prev: null, unit: "개", flag: null },
     { key: "work-kind", group: "운영 효율", label: "업무일지 중 요청·이슈 대응 몫", now: issueShare(km), prev: issueShare(kmPrev), unit: "%", flag: null },
+    { key: "ledger-speed", group: "운영 효율", label: "장부 정리 속도(계산서 입력까지 걸린 날, 끝난 마지막 달)", now: lastLag === null ? null : lagOf(i.year, lastLag, "전자세금계산서"), prev: lastLag === null ? null : lagOf(py, lastLag, "전자세금계산서"), unit: "일", flag: null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -250,6 +262,15 @@ export function buildWatch(i: WatchInput): Watch {
           + (save.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
       };
     },
+    "ledger-speed": () => ({
+      cols: [col("달", null), col("계산서 입력 소요일", "일"), col("카드 입력 소요일", "일"), col("카드 전표", "건"), col("그 달 안에 넣은 카드", "건"), col("고친 전표", "건"), col("지운 전표", "건")],
+      rows: i.ledger ? months.map((m) => { const c = cards.get(ym(i.year, m)), es = edits(m);
+        return { key: String(m), cells: [`${m}월`, lagOf(i.year, m, "전자세금계산서"), lagOf(i.year, m, "카드"), c?.n ?? 0, c?.inMonth ?? 0, es.reduce((n, e) => n + e.changed.length, 0), es.reduce((n, e) => n + e.removed.length, 0)], flag: null }; }) : [],
+      how: i.ledger ? `${i.year}년 ${span} 달별(전표일자 달). 입력 소요일 = 전표일자 → 입력일 날수 중앙값, 계산서·카드만, 다음 달 말일이 지난 달만(업무 보고 「월별 관리 지표」와 같은 셈). `
+        + `카드 전표·그 달 안에 넣은 카드 = 그 달 쓴 카드 전표 수와 그중 같은 달 안에 입력한 수(업무 보고 「장부 전표 처리」와 같은 셈). 고친·지운 전표 = 분개장을 받을 때 앞 자료와 견줘 업무일지에 남긴 수(받은 날 달 기준, 그 기록을 시작한 뒤부터만). `
+        + `목록 숫자는 계산서 입력 소요일이 있는 마지막 달, 작년은 작년 같은 달.`
+        : "업무 보고용 장부 전표 목록이 없어 비움.",
+    }),
     "work-kind": () => ({
       cols: [col("달", null), col("정기 업무", "건"), col("요청·이슈 대응", "건"), col("개선", "건"), col("계", "건"), col("요청·이슈 몫", "%"), col("재작업", "건"), col("할 일 처리 소요일(중앙값)", null)],
       rows: (km ?? []).map((m) => ({ key: m.month, cells: [`${+m.month.slice(5)}월`, m.kinds.정기, m.kinds.이슈, m.kinds.개선, m.total, m.total ? m.kinds.이슈 / m.total : null, m.redo, m.lead ? `${leadText(m.lead.median)}(${cnt(m.lead.n)}건)` : null], flag: null })),

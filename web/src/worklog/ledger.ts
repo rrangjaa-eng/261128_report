@@ -8,7 +8,7 @@ import { plRows } from "../calc/profit";
 import { leadDate, normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { bookYears, joinYears } from "../calc/prev";
-import { toIso } from "../calc/util";
+import { isoAddDays, isoMonthEnd, toIso } from "../calc/util";
 import { normDate } from "../../../server/ymd.mjs";
 import type { LedgerEdit } from "./model";
 
@@ -128,6 +128,13 @@ export function ledgerLag(l: Ledger, ym: string): { src: string; n: number; medi
     const xs = by.get(src)!.sort((a, b) => a - b), h = xs.length >> 1;
     return { src, n: xs.length, median: xs.length % 2 ? xs[h]! : Math.round((xs[h - 1]! + xs[h]!) / 2) };
   });
+}
+
+/** 계산서·카드 입력 소요일(ledgerLag 중 두 출처) — 다음 달 말일이 asOf 전에 지난 달만(아직 안 넣은 전표가 빠져 짧게 나오지 않게, 카드는 보통 다음 달 중순 입력).
+ *  직접 입력은 성격이 섞여 뺀다. 업무 보고 「월별 관리 지표」와 경영 살핌 장부 정리 속도가 함께 쓰는 한 규칙. */
+export function inputLag(l: Ledger, ym: string, asOf: string): { src: string; n: number; median: number }[] {
+  const next = isoAddDays(isoMonthEnd(ym), 1).slice(0, 7);
+  return isoMonthEnd(next) < asOf ? ledgerLag(l, ym).filter((x) => x.src === "전자세금계산서" || x.src === "카드") : [];
 }
 
 /** 카드 전표를 사용 월(전표일자 달)별로: 전표 수, 사용 월 안에 입력한 수, 자료 받은 날(있으면) 전에 입력한 수, start~end 에 입력한 수.
