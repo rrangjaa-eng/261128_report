@@ -22,6 +22,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: null, prev: null, unit: "%", flag: null },
       { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: null, prev: null, unit: "원", flag: null },
       { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: null, prev: null, unit: "%", flag: null },
+      { key: "vendor-compare", group: "운영 효율", label: "같은 계정을 여러 거래처에 맡김(계정 수)", now: 0, prev: null, unit: "개", flag: null },
       { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: 1000, prev: 350, unit: "원", flag: "주의" },
       { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: 1000, prev: 350, unit: "원", flag: null },
       { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: 1000, prev: 350, unit: "원", flag: null },
@@ -130,6 +131,18 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.how).toContain("잇지 않");
     expect(d.how).toContain("1건은 뺌");   // 장부 원가 없는 c
     expect(d.how).toContain("관리팀·대표 승인");
+  });
+  it("같은 계정 여러 거래처: 거래처 코드 있는 곳이 둘 이상인 계정, 고르면 거래처별 금액·건수·1건당·몫·작년(costWhy 한 셈)", () => {
+    const more = normalizeJournal([r("20260112", "83100", "지급수수료(판)", 300, 0, "2"), r("20260113", "83100", "지급수수료(판)", 100, 0, "2"), r("20260114", "83100", "지급수수료(판)", 50, 0, "")]).lines;
+    const x = buildWatch({ lines: [...now, ...more], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    expect(x.rows.find((q) => q.key === "vendor-compare")).toMatchObject({ now: 1, unit: "개" });
+    const d = x.detail("vendor-compare")!;
+    expect(d.cols.map((c) => c.label)).toEqual(["계정", "거래처 수", "올해", "가장 큰 거래처", "가장 큰 거래처 몫"]);
+    expect(d.rows.map((q) => [q.key, q.cells])).toEqual([["83100", ["지급수수료", 2, 1300, "거래처1", 900 / 1300]]]);   // 코드 없는 50원은 견주기에서 뺌
+    expect(d.pickWhy).toEqual({ hint: "계정을 누르면 거래처별 금액·건수를 봅니다.", title: "거래처별" });
+    const w2 = x.detail("vendor-compare", "83100")!;
+    expect(w2.why![0]!.cols.map((c) => c.label)).toEqual(["거래처", "올해", "건수", "1건당", "몫", "작년 같은 기간"]);
+    expect(w2.why![0]!.rows.map((q) => q.cells)).toEqual([["거래처1", 900, 1, 900, 900 / 1300, 200], ["거래처2", 400, 2, 200, 400 / 1300, 0]]);
   });
   it("입금까지 걸린 날: 회수 성적표(scorecard) 값을 그대로, 최근 느려진 거래처는 주의", () => {
     const sc = { rows: [
