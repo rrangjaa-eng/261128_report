@@ -5,7 +5,7 @@
 import { seoulDayOf, toIso } from "../calc/util";
 import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
-import type { Part } from "../profile";
+import { DIAG_PART, receivedAt, type Part } from "../profile";
 import type { JournalLine } from "../calc/journal";
 import { inGroup } from "../calc/accounts";
 import { cnt, parseAmount, withUnit, wonT } from "../calc/money";
@@ -50,7 +50,7 @@ const parts = (c: Captures, s: string): Part[] => Object.values(c[s]?.parts ?? {
 const yearsGot = (c: Captures, s: string): Set<string> => {
   const out = new Set<string>();
   for (const [k, p] of Object.entries(c[s]?.parts ?? {})) {
-    if (k === "진단" || (p.rows.length > 0 && p.rows.every((r) => r.진단))) continue;
+    if (k === DIAG_PART || (p.rows.length > 0 && p.rows.every((r) => r.진단))) continue;
     // 해: 기준연도 → 키의 year= → 행의 달(ym) → 받은 날. 받은 날은 1월에 작년 자료를 받으면 틀리므로 마지막에만 쓴다.
     const y = String(p.info?.기준연도 ?? "") || /year=(\d{4})/.exec(k)?.[1];
     const ys = y ? [y] : p.rows.length ? p.rows.map((r) => String(r.ym ?? "").slice(0, 4)) : [seoulDayOf(String(p.at ?? "")).slice(0, 4)];
@@ -58,7 +58,6 @@ const yearsGot = (c: Captures, s: string): Set<string> => {
   }
   return out;
 };
-const latestAt = (ps: Part[]) => ps.reduce<string | null>((m, p) => (!m || p.at > m ? p.at : m), null);
 const num = (v: unknown) => parseAmount(v as string | number | null | undefined) ?? 0;
 const firstKey = (rows: Record<string, unknown>[], names: string[]) => names.find((n) => rows.some((r) => n in r)) ?? null;
 const addM = (ym: string, n: number) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(4, 6) - 1 + n; return `${Math.floor(t / 12)}${String((t % 12) + 1).padStart(2, "0")}`; };
@@ -74,8 +73,8 @@ const WAGE_PAY_KEYS = ["jigub", "jigup", "jigeup", "ji", "pay", "total", "tot"];
 export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, payees: { code: string; name: string }[]): WhtForm {
   const pr = parts(raw, "wehago_payroll"), bz = parts(raw, "wehago_biz_income"), ot = parts(raw, "wehago_other_income"), fl = parts(raw, "wehago_wht_filings");
   const got = [
-    { label: "급여(월별급상여수당지급현황)", at: latestAt(pr) }, { label: "사업소득조회", at: latestAt(bz) },
-    { label: "기타소득조회", at: latestAt(ot) }, { label: "원천세 신고 목록", at: latestAt(fl) },
+    { label: "급여(월별급상여수당지급현황)", at: receivedAt(raw.wehago_payroll) || null }, { label: "사업소득조회", at: receivedAt(raw.wehago_biz_income) || null },
+    { label: "기타소득조회", at: receivedAt(raw.wehago_other_income) || null }, { label: "원천세 신고 목록", at: receivedAt(raw.wehago_wht_filings) || null },
   ];
   const unknown: string[] = [], notes: string[] = [];
 
