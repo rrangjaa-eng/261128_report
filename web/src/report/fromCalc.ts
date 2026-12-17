@@ -33,7 +33,7 @@ import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
-import { isRough, shownProjects } from "./derive";
+import { isRough, projectFourWeeks, shownProjects } from "./derive";
 import { monthlyPL, plRows } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
 import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
@@ -311,7 +311,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const payDate = thisWeekFriday(asOf);
   // 이번 금요일 직접 넣은 출금은 금요일 출금(payouts)으로 센다: 4주 전망의 예상에서는 빼 두 번 빠지지 않게(6달 전망은 그대로 예상).
   const friManual = fridayManualOut(opts.manualOut ?? [], payDate, asOf), friManualIds = new Set(friManual.map((x) => `manual:${x.id}`));
-  const fw = reuseOut("fw", () => forecastWeeks({ start, plan: plan.items, extra: [], expected: [...expectedEv.filter((e) => !friManualIds.has(e.id)), ...mf.added, ...mf.taxExpected] }));
+  const fw = reuseOut("fw", () => forecastWeeks({ asOf, expected: [...expectedEv.filter((e) => !friManualIds.has(e.id)), ...mf.added, ...mf.taxExpected] }));
 
   // 지급 요청 ↔ 자금계획
   const payById = new Map(payRows.map((r) => [payIdOf(r), r]));
@@ -1042,8 +1042,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }).filter((x): x is RequestRow => !!x).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
 
   // ── 조언 ──
+  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) };
+  // 잔액 조언은 대표 보고 「4주 중 가장 적은 잔액」과 같은 한 벌(projectFourWeeks: 자금계획 + 확실한 예상 + 금요일 출금)에서. 통장 잔액을 모르면 하지 않음.
+  const fwLow = start.balance === null ? null : projectFourWeeks(fourWeeks, payouts).low;
   const adv = advise({
-    weeks: fw, months: mf, receivables: ar.trades, uninvoiced: uninv.filter((u) => !mgmtOf(u.code)),   // 손익·프로젝트 할 일(계산서): 관리팀 승인 전 프로젝트 전부(사용자 2026-12-04)
+    weeks: { lowest: fwLow && { date: fwLow.date.replace(/-/g, ""), balance: fwLow.balance } }, months: mf, receivables: ar.trades, uninvoiced: uninv.filter((u) => !mgmtOf(u.code)),   // 손익·프로젝트 할 일(계산서): 관리팀 승인 전 프로젝트 전부(사용자 2026-12-04)
     requestsNotInPlan: pickReq, checks: calcChecks,   // 승인·출금 끝난 요청은 빼고 이번 금요일에 넣을 후보만(대표 보고 체크 목록과 같은 셈, 2026-12-02 점검 1)
     duplicates: dup.groups, unplannedPayables: unpaid,
   }, { minCash: opts.minCash });
@@ -1051,7 +1054,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   function adviceOf(a: (typeof adv)[number]): Omit<ReportModel["advice"][number], "level"> {
     const [kind, key = ""] = a.id.split(/:(.*)/);
     switch (kind) {
-      case "cash-low": return { text: a.text, figure: fw.lowest?.balance ?? null, ref: "fw-low" };
+      case "cash-low": return { text: a.text, figure: fwLow?.balance ?? null, ref: "fw-low" };
       case "invoice": return { text: a.text, figure: uninv.find((u) => u.code === key)?.rest ?? null, ref: `inv-${rid(key)}` };
       case "aging": return { text: a.text, figure: null, ref: "ar" };
       case "unplanned-requests": return { text: a.text, figure: pickReq.reduce((s, r) => s + r.amount, 0), ref: "req" };
@@ -1068,7 +1071,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     runway: past ? null : runwayOf(inp, today),
     payouts,
     plannedTransfers, banks,
-    fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: [...settledBy.values()], ...(cashAt ? { cashAt } : {}) },
+    fourWeeks,
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
