@@ -16,7 +16,7 @@ const normalOf = (sec: PLSection, l: JournalLine) => (sec === "매출" || sec ==
 export function plValue(l: JournalLine): number { const sec = plSection(l.account); return sec ? normalOf(sec, l) : 0; }
 const rowsMemo = new WeakMap<readonly JournalLine[], PLRow[]>();
 /** 손익 줄만 한 번 가른 것. 같은 줄 배열이면 다시 가르지 않는다. */
-export function plRows(lines: readonly JournalLine[]): PLRow[] {
+export function plRows(lines: readonly JournalLine[]): readonly PLRow[] {
   let r = rowsMemo.get(lines);
   if (r) return r;
   r = [];

@@ -3,6 +3,7 @@
 // 칸 숫자를 누르면 그 칸을 이루는 전표 줄이 아래에 열린다(줄 합 = 그 숫자).
 import type { Captures } from "../localstore";
 import { pageTable } from "../secTabs";
+import { plValue } from "../calc/profit";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type JournalLine } from "../calc/journal";
@@ -91,12 +92,12 @@ ${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${found}개 · 합계 
 
 function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: string | null; parent: boolean }): string {
   const rows = evidenceOf(lines, t, e.code, e.ym, e.parent);
-  const sum = rows.reduce((a, l) => a + l.debit - l.credit, 0);
+  const sum = rows.reduce((a, l) => a + plValue(l), 0);
   const name = rows[0] ? (e.parent ? rows[0].accountName.split("_")[0]! : rows[0].accountName) : e.code;
   const shown = rows.slice(0, 300);
   return `<section class="cost-evb" tabindex="-1"><div class="block-head"><h3>근거 전표 · ${esc(name)} ${esc(e.code)}${e.parent ? " (세부 포함)" : ""} · ${e.ym ? esc(ymLabel(e.ym)) : "기간 전체"}</h3><button type="button" class="ev-btn" data-act="evclose">닫기</button></div>
 <p class="meta">${rows.length}행 · 합계 ${wonT(sum)}${rows.length > shown.length ? ` · 앞 ${shown.length}행만 보임` : ""}</p>
-<div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${won(l.debit - l.credit)}</td></tr>`).join("")}</tbody></table></div></section>`;
+<div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${won(plValue(l))}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 
 function ymd(d: string) { return toIso(d); }
