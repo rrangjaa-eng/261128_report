@@ -30,6 +30,7 @@ import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
+import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
@@ -204,6 +205,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
+  // 선급금 한 번만 세기(prepaid.ts): 한 번 계산해 요청↔장부 맞추기·남은 예산이 함께 쓴다.
+  const pre = reuse("prepaid", () => prepayments([...(prev.lines ?? []), ...lines], asOf));
   const plan = planItems(c);
   if (!plan.items.length) missing.push("자금계획이 없어 앞으로의 입금·출금 예정을 알 수 없습니다.");
   if (plan.unreadable) missing.push(`자금계획 ${plan.unreadable}행을 읽지 못했습니다.`);
@@ -258,7 +261,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${inflow.stale.length}건(${Math.round(inflow.stale.reduce((a, x) => a + x.amount, 0)).toLocaleString("ko-KR")}원)은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 반영하지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${inflow.stale.length - 3}건` : ""}`);
   const { res, oldCheck } = reuse("res", () => {
-    const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades);
+    const res = projectResults(lines, projects, payRows, asOf, prev.lines, fx.trades, pre);
     return { res, oldCheck: applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines) };   // 3월 이전 프로젝트 계획(예전 인트라넷)
   });
   // 남은 예산의 부가세: 그 프로젝트(코드)의 실제 매입 부가세 비율(작년 원가 전표도 포함).

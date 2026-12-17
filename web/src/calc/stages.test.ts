@@ -95,7 +95,7 @@ describe("어댑터", () => {
 
   it("ProjectResults → StageProject: whole(작년 포함)·끝남", () => {
     const base = { inIntranet: true, teamCode: "1", team: "기획팀", revenue: 0, cost: 0, profit: 0, rate: null, prior: null, plan: { quote: 500, budget: 1, profit: null, rate: null },
-      budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
+      budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] }, evidence: { revenue: [], cost: [] } };
     const res = { projects: [
       { ...base, code: "A", name: "가", whole: { revenue: 70, cost: 30, profit: 40, rate: null } },
       { ...base, code: "Z", name: "", inIntranet: false, whole: { revenue: 0, cost: 0, profit: 0, rate: null } },

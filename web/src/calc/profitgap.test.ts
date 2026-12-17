@@ -7,13 +7,13 @@ const P = (code: string, o: { quote: number | null; budget: number | null; rev: 
   revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null, prior: { revenue: 0, cost: 0, evidence: [] },
   whole: { revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null },
   plan: { quote: o.quote, budget: o.budget, profit: null, rate: null }, budgetUse: null,
-  pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: [] }, ambiguous: [],
+  pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] },
   evidence: { revenue: Array(o.lines ?? 1).fill("r"), cost: [] },
   ...(o.old ? { old: { client: "", eventDate: "20250501", eventStart: "20250501" } } : {}),
 });
 const R = (ps: ProjectResult[], stale: ProjectResults["stalePayments"] = []): ProjectResults => ({
   projects: ps, unassigned: { revenue: 0, cost: 500, evidence: ["x"] }, totals: { revenue: 0, cost: 0 }, unassignedShare: { revenue: null, cost: null },
-  unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], check: { id: "", title: "", status: "ok", detail: "" },
+  unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], prepaid: { items: [], open: [] }, check: { id: "", title: "", status: "ok", detail: "" },
 });
 /** 행사일: 「YYYYMMDD」(하루) 또는 「시작-끝」(기간). */
 const opt = (ev: Record<string, string>, hasPrev = true) => ({ asOf: "20261130", hasPrev, closedOf: () => false,
