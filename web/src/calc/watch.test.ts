@@ -296,6 +296,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const d = x.detail("interest")!;
     expect(d.cols.map((c) => c.label)).toEqual(["달", "이자비용", "이자수익", "순이자", "작년 같은 달 순이자", "달 말 통장 잔액", "최소 보유현금 넘는 잔액"]);
     expect(d.rows.map((q) => q.cells)).toEqual([["1월", 300, 0, 300, 100, 1000, 0], ["2월", 300, 50, 250, 0, 2000, 500]]);
+    expect(d.extra![0]!.title).toBe("차입금(차입처별)");
     expect(d.extra![0]!.rows.map((q) => q.cells)).toEqual([["은행가", 5000, 600, "2027-03-01"]]);
     const y = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: cf, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null });
     expect(y.detail("interest")!.rows[1]!.cells[6]).toBeNull();
@@ -309,5 +310,12 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.cols.map((c) => c.label)).toEqual(["가맹점", "최근 계정", "쓴 달", "건수", "기간 합", "한 달 평균"]);
     expect(d.rows.map((q) => q.cells)).toEqual([["가맹1", "소모품비", 2, 3, 220, 110]]);
     expect(x.detail("card-repeat", "1")!.why![0]!.rows.map((q) => q.cells)).toEqual([["1월", 1, 100], ["2월", 2, 120]]);
+  });
+  it("반복 카드 결제 「매달」은 「매달 나간 거래처」와 같은 뜻: 그 달 결제 합이 0보다 큰 달만(취소만 있거나 결제+취소로 0인 달은 안 씀)", () => {
+    const U = (date: string, shop: string, amount: number) => ({ date, card: "9", shop, shopName: `가맹${shop}`, acct: "83100", acctName: "지급수수료", state: "2", amount, cost: false });
+    const cards = [U("20260105", "1", 100), U("20260203", "1", -100), U("20260106", "2", 50), U("20260207", "2", 30), U("20260208", "2", -30), U("20260109", "3", 10), U("20260209", "3", 10)];
+    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards });
+    expect(x.detail("card-repeat")!.rows.map((q) => q.key)).toEqual(["3"]);
+    expect(buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: [] }).rows.find((q) => q.key === "card-repeat")!.now).toBe(0);
   });
 });
