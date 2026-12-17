@@ -16,7 +16,7 @@ import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
 import { amt, cnt, pct, pctPtT, pctT, signedAmt, signedPct, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
-import { corpLocalRate, rule } from "./rules";
+import { corpLocalRate, interimMin, rule } from "./rules";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
@@ -199,7 +199,7 @@ function scheduleHtml(m: ClosingModel) {
 ${m.paidTax.some((x) => x.expected === null) ? `<p class="meta">아래 「작년 신고서」에 총부담세액·기납부세액·지방소득세를 입력하면 비교합니다.</p>` : ""}` : "";
   return `<h3 id="c-schedule">납부 일정</h3>${m.schedule.length ? `<table><thead><tr><th>날짜</th><th>세금</th><th class="n">금액</th><th>상태</th></tr></thead><tbody>${m.schedule.map((x) =>
     `<tr><td class="d">${esc(day(x.date))}</td><td>${esc(x.label)}<div class="meta">${esc(x.how ?? "")}</div></td><td class="n">${wonT(x.amount, "모름")}</td><td class="d">${x.direction === "in" ? "환급 예정" : x.paid ? "납부 완료" : "납부 예정"}</td></tr>`).join("")}</tbody></table>
-<p class="meta">납부 예정 세금은 자금 예상의 예상 출금에 들어갑니다.${m.schedule.some((x) => x.direction === "in") ? " 환급은 받는 날을 몰라 자금 예상에 넣지 않습니다." : ""} 중간예납은 500,000원 미만이면 없습니다. 기한이 휴일이면 다음 영업일까지입니다.</p>` : ""}
+<p class="meta">납부 예정 세금은 자금 예상의 예상 출금에 들어갑니다.${m.schedule.some((x) => x.direction === "in") ? " 환급은 받는 날을 몰라 자금 예상에 넣지 않습니다." : ""} 중간예납은 ${wonT(interimMin(m.st.year))} 미만이면 없습니다. 기한이 휴일이면 다음 영업일까지입니다.</p>` : ""}
 ${paid}`;
 }
 
@@ -208,7 +208,7 @@ function creditCalcHtml(m: ClosingModel) {
   const e = m.yearEnd;
   if (!e.creditLines.length) return `<p class="meta">계산에 반영한 감면·공제가 없습니다.</p>`;
   return `<table><thead><tr><th>계산에 반영한 것</th><th class="n">금액</th><th class="n">사용액</th><th>농특세</th></tr></thead><tbody>${e.creditLines.map((c) =>
-    `<tr><td>${esc(c.name)}</td><td class="n">${wonT(c.amount, "모름")}</td><td class="n">${wonT(c.used, "모름")}</td><td>${c.nong ? "20%" : "없음"}</td></tr>`).join("")}</tbody></table>
+    `<tr><td>${esc(c.name)}</td><td class="n">${wonT(c.amount, "모름")}</td><td class="n">${wonT(c.used, "모름")}</td><td>${c.nong ? pctT(rule<number>("농어촌특별세율", m.st.year).value) : "없음"}</td></tr>`).join("")}</tbody></table>
 <p class="meta">산출세액 ${wonT(e.computed, "모름")} − 최저한세 ${wonT(Math.min(e.minTaxFloor, e.computed), "모름")}까지 씀. 농어촌특별세 ${wonT(e.nong, "모름")}. 다음 해로 넘어가는 공제 ${wonT(e.carryNext, "모름")}.</p>`;
 }
 
@@ -242,7 +242,7 @@ const payoutWords = (y: number): [string, string][] => [
   ["급여(상여)", "회사에서 임직원에게 지급하는 보수입니다. 회사 비용이 되어 법인세가 줄지만, 수령인은 근로소득세와 건강보험료를 납부합니다."],
   ["법인세", `회사가 번 이익에 내는 세금입니다. 지방소득세(법인세의 ${pctT(corpLocalRate(y))})가 함께 붙습니다.`],
   ["금융소득 종합과세", `한 사람의 이자·배당이 한 해 ${wonT(rule<number>("금융소득기준", y).value)}을 넘으면 넘는분을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 ${pctT(dividendLineRate(y))}만 떼고 끝납니다.`],
-  ["배당가산(Gross-up)·배당세액공제", "회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 10%를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치)."],
+  ["배당가산(Gross-up)·배당세액공제", `회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 ${pctT(rule<number>("배당가산율", y).value)}를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치).`],
   ["근로소득공제·근로소득세액공제", "급여에서 일정 금액을 제외하고 세금을 계산하고(공제), 계산된 세금에서 다시 조금 빼 주는 것(세액공제)입니다."],
   ["미처분이익잉여금", "회사가 번 이익 가운데 아직 배당하지 않고 회사에 남겨 둔 이익입니다."],
 ];

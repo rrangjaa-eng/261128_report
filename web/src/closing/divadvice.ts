@@ -7,7 +7,7 @@ import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
 import { cnt, pctT, signedPct, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
-import { rule } from "./rules";
+import { agmDay, rule } from "./rules";
 
 export type Verdict = "배당" | "이월" | "보류";
 export type SignalLevel = "warn" | "info" | "ok" | "hold";
@@ -24,7 +24,7 @@ export const DIV_QUESTIONS: { key: string; group: string; label: string; options
   { key: "dv_bigAmt", group: "회사", label: "있으면 금액(원)", kind: "number" },
   { key: "dv_bigDate", group: "회사", label: "있으면 시기", kind: "date" },
   { key: "dv_loanExtend", group: "회사", label: "차입금 만기 때 연장된다고 볼까요?", options: ["예", "아니오"], hint: "비우면 「예」로 봅니다." },
-  { key: "dv_meet", group: "회사", label: "정기 주주총회 예정일", kind: "date", hint: "비우면 3월 31일." },
+  { key: "dv_meet", group: "회사", label: "정기 주주총회 예정일", kind: "date", hint: "비우면 3월 31일(쉬는 날이면 그 전 영업일, 신고 일정과 같음)." },
   { key: "dv_pay", group: "회사", label: "배당 지급 예정일", kind: "date", hint: "비우면 4월 30일." },
   { key: "dv_netIncome", group: "회사", label: "세무사에게 받은 올해 예상 당기순이익(원)", kind: "number", hint: "반영하면 장부 예상 대신 사용합니다." },
   { key: "dv_wage", group: "계획", label: "대표 급여·상여를 바꿀 계획이 있나요?", options: ["없음", "올림", "내림"], need: true },
@@ -104,7 +104,7 @@ export interface Advice { verdict: Verdict; amount: number; head: string; timing
 
 export function adviseDividend(i: AdviceInput): Advice {
   const a = i.answers, y = i.year;
-  const meet = ymd(a.meet) ?? `${y + 1}0331`, pay = ymd(a.pay) ?? `${y + 1}0430`;
+  const meet = ymd(a.meet) ?? agmDay(y), pay = ymd(a.pay) ?? `${y + 1}0430`;
   const timing = `${y + 1}년 정기 주주총회(${iso(meet)}, ${y}년 이익 처분) · 배당 지급 ${iso(pay)}${i.stateOfIncome === "예상" ? " — 결산 전이라 미리 보기" : ""}`;
   const base = { timing, signals: i.signals, amount: 0 };
   const missing = missingAnswers(a);

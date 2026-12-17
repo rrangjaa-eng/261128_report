@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rule, corpTax, RULE_KEYS, ruleRef } from "./rules";
+import { rule, corpTax, RULE_KEYS, ruleRef, corpTaxDue, corpLocalDue, interimDue, interimMin, vatDueDate, whtDueDate, agmDay } from "./rules";
 import { creditLaws } from "./creditlaw";
 // @ts-expect-error 서버 모듈(JS)
 import { LAWS } from "../../../server/lawwatch.mjs";
@@ -58,3 +58,24 @@ describe("지방소득세 끝수·개인 비율", () => {
   });
 });
 
+
+// 중복 계산 묶음 4: 신고·납부 기한은 rules.ts 한 곳. 여러 해(2027~2031) 쉬는 날을 넘기는지 본다.
+describe("신고·납부 기한 한 곳", () => {
+  it("법인세·지방소득세·중간예납: 쉬는 날이면 다음 영업일", () => {
+    expect(corpTaxDue(2027)).toBe("20280331");
+    expect(corpTaxDue(2028)).toBe("20290402");   // 2029-03-31 토
+    expect(corpTaxDue(2029)).toBe("20300401");   // 2030-03-31 일
+    expect(corpLocalDue(2027)).toBe("20280501"); // 2028-04-30 일
+    expect(interimDue(2030)).toBe("20300902");   // 2030-08-31 토
+    expect(interimMin(2027)).toBe(500_000);
+  });
+  it("부가세 25일·원천세 10일", () => {
+    expect(vatDueDate("202704")).toBe("20270426"); // 2027-04-25 일
+    expect(whtDueDate("202701")).toBe("20270111"); // 2027-01-10 일
+  });
+  it("정기 주주총회 기본 날짜는 기한을 넘기지 않게 그 전 영업일", () => {
+    expect(agmDay(2028)).toBe("20290330");   // 2029-03-31 토 → 금
+    expect(agmDay(2029)).toBe("20300329");   // 2030-03-31 일 → 금
+    expect(agmDay(2026)).toBe("20270331");
+  });
+});

@@ -1,11 +1,12 @@
 // 「이익잉여금·배당 판단」: 한 줄 결론(배당·이월·보류) → 까닭 → 근거 표(판단 근거·함께 본 것·처분계산서·장부 대조·지난 해 처리) → 할 일 → 판단에 쓰는 값 → 처리 방법·순서·정관 → 쉬운 뜻 → 세무사에게 확인할 것.
 import type { ClosingModel } from "./build";
-import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, SURPLUS_WORDS, surplusChoices, articleTodos, closingSteps } from "./articles";
+import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, surplusWords, surplusChoices, articleTodos, closingSteps } from "./articles";
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
 import { seoulWhen, toIso } from "../calc/util";
 import { cnt, pctT, signedAmt, signedWonT, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
+import { reserveRate } from "./reserve";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const when = (iso: string) => seoulWhen(iso) ?? "";
@@ -51,7 +52,7 @@ export function renderSurplus(m: ClosingModel): string {
     "3. 당기순이익": cur.netWhy,
     "Ⅱ.": "장부에 이입 전표 없음",
     "Ⅲ.": "1 + 2 + 3",
-    "1. 이익준비금": "현금배당 × 10%, 자본금의 절반까지(상법 458조)",
+    "1. 이익준비금": `현금배당 × ${pctT(reserveRate(y))}, 자본금의 절반까지(상법 458조)`,
     "가. 현금배당": m.cashDividendFrom === "제안" ? "판단 제안 금액(「실제로 할 현금배당」을 입력하면 그 금액)" : "반영한 「실제로 할 현금배당」",
     "Ⅳ.": "Ⅰ + Ⅱ − Ⅲ",
   };
@@ -98,6 +99,6 @@ ${wehagoHtml}
 <details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(surplusChoices(y).length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${surplusChoices(y).map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${esc(g)}</td><td class="lbl">${esc(w)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-steps"><summary>결산 때 처리 순서 ${steps.length}단계</summary><ol class="notes">${steps.map(([w, t]) => `<li><b>${esc(w)}</b> · ${esc(t)}</li>`).join("")}</ol></details>
 <details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${cnt(ARTICLE_RULES.length)}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${esc(p)}</td></tr>`).join("")}</tbody></table></div></details>
-<details class="lines" data-key="surplus-words"><summary>용어 설명 ${cnt(SURPLUS_WORDS.length)}개</summary><dl class="tax-words">${SURPLUS_WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="surplus-words"><summary>용어 설명 ${cnt(surplusWords(y).length)}개</summary><dl class="tax-words">${surplusWords(y).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="surplus-ask"><summary>세무사에게 확인할 것 ${cnt(SURPLUS_ASK.length)}개</summary><ul class="notes">${SURPLUS_ASK.map((t) => `<li>${esc(t)}</li>`).join("")}</ul><p class="meta">배당은 법에서 정한 한도 안에서만 할 수 있습니다. 세율·한도·이익준비금·주주총회 절차는 세무사 확인이 필요합니다.</p></details>`;
 }

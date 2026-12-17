@@ -37,6 +37,10 @@ describe("배당·이월·보류 판단", () => {
     expect(a.reasons[0]).toContain("배당에 쓸 수 있는 현금");
     expect(a.timing).toContain("결산 전이라 미리 보기");
   });
+  // 중복 계산 묶음 4(M27): 주주총회 기본 날짜는 신고 일정과 같은 rules.ts agmDay(3/31, 쉬는 날이면 그 전 영업일).
+  it("정기 주주총회를 비우면 신고 일정과 같은 날(2029-03-31 토 → 03-30)", () => {
+    expect(adviseDividend({ ...base, year: 2028, answers: { ...base.answers, meet: "" } }).timing).toContain("2029-03-30");
+  });
   it("세율 15.4% 선이 가장 작으면 그 금액", () => {
     const a = adviseDividend({ ...base, taxBest: 126_000_000 });
     expect(a.amount).toBe(126_000_000);

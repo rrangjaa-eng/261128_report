@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { surplusPlan, surplusInputsFrom } from "./surplus";
 import { statementsFrom } from "./statements";
+import { closingSteps } from "./articles";
 
 // 손자료: 실제 회사 금액 아님
 const base = { carriedForward: 300, netIncome: 1000, capital: 10000, legalReserve: 0, cashDividend: 500, year: 2026 };
@@ -36,12 +37,16 @@ describe("이익잉여금처분계산서", () => {
     const r = surplusPlan({ ...base, cashDividend: 2000 });
     expect(r.warnings.some((w) => w.includes("넘"))).toBe(true);
   });
-  it("결산 일정: 12/31 마감, 다음 해 3월 주총, 배당 있으면 지급 일정", () => {
-    const r = surplusPlan(base);
-    expect(r.steps.some((s) => s.includes("2026년 12월 31일"))).toBe(true);
-    expect(r.steps.some((s) => s.includes("2027년 3월") && s.includes("주주총회"))).toBe(true);
-    expect(r.steps.some((s) => s.includes("15.4%"))).toBe(true);
-    expect(surplusPlan({ ...base, cashDividend: 0 }).steps.some((s) => s.includes("15.4%"))).toBe(false);
+  // 중복 계산 묶음 4: 결산 처리 순서는 화면에 보이는 closingSteps 한 벌(surplusPlan.steps 사본 지움), 날짜는 rules.ts 기한.
+  it("결산 일정: 12/31 마감, 다음 해 주총·법인세 기한은 rules.ts 기한(쉬는 날 반영), 배당 있으면 지급 일정", () => {
+    const s = closingSteps(2026, true).map(([w, t]) => `${w} ${t}`);
+    expect(s.some((x) => x.includes("2026년 12월 31일"))).toBe(true);
+    expect(s.some((x) => x.includes("2027년 3월 31일까지") && x.includes("정기 주주총회"))).toBe(true);
+    expect(s.some((x) => x.includes("15.4%"))).toBe(true);
+    const s28 = closingSteps(2028, false).map(([w, t]) => `${w} ${t}`);
+    expect(s28.some((x) => x.includes("2029년 3월 30일까지") && x.includes("정기 주주총회"))).toBe(true);   // 3/31 토 → 그 전 영업일
+    expect(s28.some((x) => x.startsWith("2029년 4월 2일") && x.includes("법인세 신고·납부"))).toBe(true);   // 기한 다음 영업일
+    expect("steps" in surplusPlan(base)).toBe(false);
   });
   it("모든 결과는 세무사 확인 필요 어림값", () => {
     expect(surplusPlan(base).warnings.join(" ")).toContain("세무사 확인");
