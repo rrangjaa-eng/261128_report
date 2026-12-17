@@ -1,3 +1,4 @@
+import { readWatchNotes } from "../calc/watch";
 import { describe, expect, it } from "vitest";
 import { detailHtml, flagCount, listHtml, periodText, unitText } from "./view";
 import { labelOf, MENUS, routeOf } from "../shell";
@@ -83,12 +84,30 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
   });
 });
 
-describe("직접 넣는 칸(정부지원금 조건)", () => {
-  const d: WatchDetail = { cols: [{ label: "달", unit: null }], rows: [], how: "", notes: true };
+describe("직접 넣는 칸(종류마다 입력 표)", () => {
+  const E = readWatchNotes(null);
+  const d: WatchDetail = { cols: [{ label: "달", unit: null }], rows: [], how: "", notes: [{ kind: "subsidy" }] };
   it("자세히에 notes 가 있는 항목만 입력 표를 붙이고, 넣은 값이 칸에 들어 있다", () => {
-    const h = detailHtml(row({ key: "subsidy" }), d, null, { subsidy: [{ name: "청년 일자리", start: "202603", until: "", terms: "" }] });
+    const h = detailHtml(row({ key: "subsidy" }), d, null, { ...E, subsidy: [{ name: "청년 일자리", start: "202603", until: "", terms: "" }] });
     expect(h).toContain("data-wn-form");
     expect(h).toContain('value="청년 일자리"');
-    expect(detailHtml(row({}), { ...d, notes: undefined }, null, { subsidy: [] })).not.toContain("data-wn-form");
+    expect(detailHtml(row({}), { ...d, notes: undefined }, null, E)).not.toContain("data-wn-form");
+  });
+  it("한 항목에 입력 표가 여럿이면 종류마다 하나씩, 쓰던 값(draft)·저장 알림은 그 종류 표에만", () => {
+    const g: WatchDetail = { ...d, notes: [{ kind: "giftAcct", options: [{ value: "84801", label: "상품권" }] }, { kind: "giftStock" }] };
+    const h = detailHtml(row({ key: "gift" }), g, null, E, { giftStock: { draft: [{ asOf: "2026-12-01", amount: "500", memo: "쓰던 것" }] } });
+    expect((h.match(/data-wn-kind=/g) ?? []).length).toBe(2);
+    expect(h).toContain('<option value="84801">상품권</option>');
+    const stock = h.slice(h.indexOf('data-wn-kind="giftStock"'));
+    expect(stock).toContain('value="쓰던 것"');
+    expect(h.slice(0, h.indexOf('data-wn-kind="giftStock"'))).not.toContain("쓰던 것");
+  });
+  it("두 입력 표를 다 고치던 중이면 둘 다 되살리고, 막 저장한 표의 알림도 함께", () => {
+    const g: WatchDetail = { ...d, notes: [{ kind: "giftAcct", options: [{ value: "84801", label: "상품권" }] }, { kind: "giftStock" }] };
+    const h = detailHtml(row({ key: "gift" }), g, null, E, { giftAcct: { draft: [{ code: "84801" }], msg: "저장했습니다." }, giftStock: { draft: [{ asOf: "2026-12-01", amount: "", memo: "둘째 것" }] } });
+    const acct = h.slice(h.indexOf('data-wn-kind="giftAcct"'), h.indexOf('data-wn-kind="giftStock"'));
+    expect(acct).toContain('value="84801" selected');
+    expect(acct).toContain("저장했습니다.");
+    expect(h.slice(h.indexOf('data-wn-kind="giftStock"'))).toContain('value="둘째 것"');
   });
 });

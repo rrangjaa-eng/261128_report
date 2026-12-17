@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "./journal";
 import { emptyWorklog } from "../worklog/model";
 import { ledgerFrom } from "../worklog/ledger";
-import { buildWatch, readWatchNotes } from "./watch";
+import { buildWatch, NOTE_SPECS, readWatchNotes } from "./watch";
 import { breakeven } from "./breakeven";
 import { ITEMS, type CashKey, type CashStatement } from "../closing/cashstmt";
 
@@ -21,6 +21,8 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: null, prev: null, unit: "일", flag: null },
       { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: 0, prev: 0, unit: "원", flag: null },
       { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: 0, prev: 0, unit: "원", flag: null },
+      { key: "dc", group: "인건비", label: "퇴직연금(DC) 부담금(퇴직급여)", now: 0, prev: 0, unit: "원", flag: null },
+      { key: "leave", group: "인건비", label: "남은 연차 미사용 수당(어림)", now: null, prev: null, unit: "원", flag: null },
       { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: null, prev: null, unit: "%", flag: null },
       { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: null, prev: null, unit: "원", flag: null },
       { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: null, prev: null, unit: "%", flag: null },
@@ -37,6 +39,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       { key: "cost-monthly", group: "비용", label: "매달 나간 거래처", now: 1, prev: null, unit: "곳", flag: null },
       { key: "cost-fixed", group: "비용", label: "고정비(판관비)·변동비(원가)", now: 1000, prev: 350, unit: "원", flag: null },
       { key: "cost-breakeven", group: "비용", label: "한 달 고정비·손익분기 매출", now: null, prev: null, unit: "원", flag: null },
+      { key: "gift", group: "비용", label: "경품·상품권 비용(고른 계정)", now: null, prev: null, unit: "원", flag: null },
     ]);
   });
   it("매출 거래처 쏠림 자세히: 거래처·올해 매출·몫·누적 몫·작년 같은 기간(salesConcentration 한 값, 등급은 신용평가 집중도 기준)", () => {
@@ -81,12 +84,24 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.how).toContain("801~806");
   });
   it("직접 넣는 칸 읽기: 꼴이 틀린 줄은 버리고 빈 값은 빈 목록", () => {
-    expect(readWatchNotes(undefined)).toEqual({ subsidy: [] });
+    const E = { subsidy: [], leave: [], giftAcct: [], giftStock: [] };
+    expect(readWatchNotes(undefined)).toEqual(E);
     expect(readWatchNotes({ subsidy: [{ name: "고용지원", start: "202603", until: "20270228", terms: "1년 고용 유지" }, { name: 3 }, "x"] }))
-      .toEqual({ subsidy: [{ name: "고용지원", start: "202603", until: "20270228", terms: "1년 고용 유지" }] });
-    expect(readWatchNotes({ subsidy: [{ name: "가", start: "2026-3", until: "", terms: "" }] })).toEqual({ subsidy: [{ name: "가", start: "", until: "", terms: "" }] });
+      .toEqual({ ...E, subsidy: [{ name: "고용지원", start: "202603", until: "20270228", terms: "1년 고용 유지" }] });
+    expect(readWatchNotes({ subsidy: [{ name: "가", start: "2026-3", until: "", terms: "" }] })).toEqual({ ...E, subsidy: [{ name: "가", start: "", until: "", terms: "" }] });
     expect(readWatchNotes({ subsidy: [{ name: "가", start: "202613", until: "20261399", terms: "" }, { name: "  ", start: "", until: "", terms: "" }] }))
-      .toEqual({ subsidy: [{ name: "가", start: "", until: "", terms: "" }] });
+      .toEqual({ ...E, subsidy: [{ name: "가", start: "", until: "", terms: "" }] });
+  });
+  it("직접 넣는 칸 종류마다 같은 읽기(NOTE_SPECS 한 곳): 첫 칸이 빈 줄은 버리고, 숫자는 0 이상만(아니면 null), 날은 달력에 있는 날만", () => {
+    const n = readWatchNotes({
+      leave: [{ dept: " 행사1팀 ", days: 12.5, asOf: "20261201" }, { dept: "관리", days: -1, asOf: "20261399" }, { dept: "", days: 3, asOf: "" }],
+      giftAcct: [{ code: "84801" }, { code: " " }],
+      giftStock: [{ asOf: "20261210", amount: 500000, memo: "문화상품권" }, { asOf: "x", amount: 1, memo: "" }],
+    });
+    expect(n.leave).toEqual([{ dept: "행사1팀", days: 12.5, asOf: "20261201" }, { dept: "관리", days: null, asOf: "" }]);
+    expect(n.giftAcct).toEqual([{ code: "84801" }]);
+    expect(n.giftStock).toEqual([{ asOf: "20261210", amount: 500000, memo: "문화상품권" }]);
+    expect(Object.keys(NOTE_SPECS)).toEqual(["subsidy", "leave", "giftAcct", "giftStock"]);
   });
   it("정부지원금: 장부 정부지원금수익(922) 달별·작년 같은 달, 직접 넣은 조건 표(남은 날·시작 달과 지금 직원 수, 기한 안에 직원이 줄면 주의)", () => {
     const e = (date: string, code: string, name: string, debit: number, credit = 0, emp = ""): RawRow => ({ ...r(date, code, name, debit, credit, "7"), nm_emp: emp });
@@ -317,5 +332,53 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards });
     expect(x.detail("card-repeat")!.rows.map((q) => q.key)).toEqual(["3"]);
     expect(buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: [] }).rows.find((q) => q.key === "card-repeat")!.now).toBe(0);
+  });
+  describe("퇴직연금(DC)·연차·경품 상품권(살필 항목 5·10, 사용자 카드 2026-12-17)", () => {
+    const base = { breakeven: null, scorecard: null, cash: null, projects: null, teams: null, worklog: null, ledger: null, requests: null, loans: null, minCash: null, cards: null, remain: null };
+    const e = (date: string, code: string, name: string, debit: number, emp = ""): RawRow => ({ ...r(date, code, name, debit, 0, "9"), nm_emp: emp });
+    const a = normalizeJournal([
+      e("20260125", "80200", "직원급여(판)", 600, "[0001]가"), e("20260125", "80200", "직원급여(판)", 400, "[0002]나"),
+      e("20261225", "80200", "직원급여(판)", 200, "[0001]가"), e("20261231", "80600", "퇴직급여(판)", 50),
+      e("20260310", "84801", "행사진행비_상품권", 300), e("20260410", "84802", "행사진행비_경품", 70),
+    ]).lines;
+    // 작년 장부가 1~12월을 다 덮어야 작년 칸을 낸다(coversMonths) — 달마다 한 줄씩.
+    const b = normalizeJournal([e("20251231", "80600", "퇴직급여(판)", 90), e("20250310", "84801", "행사진행비_상품권", 100),
+      ...Array.from({ length: 12 }, (_, k) => e(`2025${String(k + 1).padStart(2, "0")}05`, "81100", "복리후생비(판)", 1))]).lines;
+    it("DC 부담금: 한 해에 한 번 — 1~12월을 보고 그 해가 끝났을 때만 퇴직급여(806)가 직원 급여(802~805)의 12분의 1보다 적으면 주의", () => {
+      const x = buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 1, to: 12, today: "20270105", notes: readWatchNotes(null) });
+      expect(x.rows.find((q) => q.key === "dc")).toMatchObject({ now: 50, prev: 90, flag: "주의" });
+      const d = x.detail("dc")!;
+      expect(d.cols.map((c) => c.label)).toEqual(["달", "직원 급여(802~805)", "퇴직급여(806)", "급여의 12분의 1", "작년 같은 달 퇴직급여"]);
+      expect(d.rows[0]!.cells).toEqual(["1월", 1000, 0, Math.round(1000 / 12), 0]);
+      expect(d.rows.at(-1)).toEqual({ key: "total", cells: ["기간", 1200, 50, 100, 90], flag: "주의" });
+      // 아직 해가 안 끝났거나 1~12월을 다 보지 않으면 주의 없음(연말에 내므로)
+      expect(buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 1, to: 12, today: "20261217", notes: readWatchNotes(null) }).rows.find((q) => q.key === "dc")!.flag).toBeNull();
+      expect(buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 2, to: 12, today: "20270105", notes: readWatchNotes(null) }).rows.find((q) => q.key === "dc")!.flag).toBeNull();
+    });
+    it("연차: 직접 넣은 부서별 남은 일수 × 1일 임금 어림(기간 끝 달 직원 1인당 급여 ÷ 209시간 × 8시간), 1인당 급여를 모르면 비움", () => {
+      const notes = readWatchNotes({ leave: [{ dept: "행사1팀", days: 10, asOf: "20260131" }, { dept: "관리", days: null, asOf: "" }] });
+      const x = buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 1, to: 1, today: "20260205", notes });
+      const day = 500 / 209 * 8;
+      expect(x.rows.find((q) => q.key === "leave")).toMatchObject({ now: Math.round(10 * day), unit: "원", flag: null });
+      const d = x.detail("leave")!;
+      expect(d.cols.map((c) => c.label)).toEqual(["부서", "남은 연차", "기준일", "1일 임금(어림)", "미사용 수당(어림)"]);
+      expect(d.rows.map((q) => q.cells)).toEqual([["행사1팀", 10, "2026-01-31", Math.round(day), Math.round(10 * day)], ["관리", null, null, Math.round(day), null]]);
+      expect(d.notes).toEqual([{ kind: "leave" }]);
+      expect(buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 2, to: 2, today: "20260305", notes }).rows.find((q) => q.key === "leave")!.now).toBeNull();
+    });
+    it("경품·상품권: 고른 계정(비용표 세목 코드)만 달별·작년 같은 기간, 보기는 장부 비용 세목, 남은 상품권은 직접 넣은 표", () => {
+      const notes = readWatchNotes({ giftAcct: [{ code: "84801" }], giftStock: [{ asOf: "20260430", amount: 500, memo: "문화상품권" }] });
+      const x = buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 3, to: 4, today: "20260505", notes });
+      expect(x.rows.find((q) => q.key === "gift")).toMatchObject({ now: 300, prev: 100 });
+      const d = x.detail("gift")!;
+      expect(d.cols.map((c) => c.label)).toEqual(["계정", "3월", "4월", "기간", "작년 같은 기간"]);
+      expect(d.rows.map((q) => q.cells)).toEqual([["행사진행비 · 상품권", 300, 0, 300, 100]]);
+      expect(d.notes![0]!.kind).toBe("giftAcct");
+      expect(d.notes![0]!.options!.map((o) => o.value)).toEqual(expect.arrayContaining(["84801", "84802"]));
+      expect(d.notes![1]).toEqual({ kind: "giftStock" });
+      expect(d.extra![0]!.rows.map((q) => q.cells)).toEqual([["2026-04-30", 500, "문화상품권"]]);
+      // 고른 계정이 없으면 비움
+      expect(buildWatch({ ...base, lines: a, prevLines: b, year: "2026", from: 3, to: 4, today: "20260505", notes: readWatchNotes(null) }).rows.find((q) => q.key === "gift")!.now).toBeNull();
+    });
   });
 });

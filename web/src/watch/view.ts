@@ -1,7 +1,7 @@
 // 경영 살핌(8번째 메뉴, 2026-12-17 사용자 시안 「섞기」): 왼쪽 = 항목 요약 목록(시안 B), 오른쪽 = 고른 항목의 자세히 표 +
 // 고른 줄의 「왜 늘었나」 원인 표(시안 C). 계산은 calc/watch.ts buildWatch 하나(이 파일은 그리기만, 새 합계를 만들지 않는다).
-import type { Watch, WatchCol, WatchDetail, WatchNotes, WatchRow, WatchUnit } from "../calc/watch";
-import { notesFormHtml, notesFromFields, notesProblems, readNotesFields, saveNotes, type NoteFields } from "./notesForm";
+import { readWatchNotes, type NoteKind, type Watch, type WatchCol, type WatchDetail, type WatchNotes, type WatchRow, type WatchUnit } from "../calc/watch";
+import { formKind, notesFormHtml, notesFromFields, notesProblems, readNotesFields, saveNotes, type NoteFields } from "./notesForm";
 import { esc } from "../report/format";
 import { refuseInput } from "../failNote";
 import { amt, eok, pct, withUnit } from "../calc/money";
@@ -39,8 +39,10 @@ const tableHtml = (cls: string, d: { cols: WatchCol[]; rows: WatchDetail["rows"]
       return c.unit === null ? `<td class="c-name"${i === 0 ? "" : ` data-l="${esc(c.label)}"`}>${cellText(v, c)}${i === 0 ? tag(l.flag) : ""}</td>` : `<td class="n" data-l="${esc(c.label)}">${cellText(v, c)}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 
-/** 오른쪽 자세히: 고른 항목 표(줄을 누르면 그 줄의 원인 표), 원인 표(거래처·팀·프로젝트), 계산 방법 한 줄(화면 전용). */
-export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: string | null, notes: WatchNotes | null = { subsidy: [] }, form: { draft?: NoteFields[]; msg?: string } = {}): string {
+/** 입력 표 상태: 종류마다 쓰던 값(draft)·저장 알림(msg) — 그 종류 표에만 붙는다(한 화면에 표가 여럿이어도 저마다). */
+export type NoteFormState = Partial<Record<NoteKind, { draft?: NoteFields[]; msg?: string }>>;
+/** 오른쪽 자세히: 고른 항목 표(줄을 누르면 그 줄의 원인 표), 원인 표(거래처·팀·프로젝트), 직접 넣는 칸(종류마다 입력 표), 계산 방법 한 줄(화면 전용). */
+export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: string | null, notes: WatchNotes | null = readWatchNotes(null), form: NoteFormState = {}): string {
   if (!row) return "";
   if (!d) return `<h2 class="w-h">${esc(row.label)}</h2><p class="meta">자세히 볼 자료가 없습니다.</p>`;
   const pickName = pick ? d.rows.find((l) => l.key === pick)?.cells[0] : null;
@@ -48,7 +50,7 @@ export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: st
     // 거래처·팀·프로젝트별 표는 작은 탭 하나씩(secTabs, 긴 스크롤 없앰). 탭 이름은 「거래처별」처럼 by 에서.
     ? `<h3 class="w-h3">${esc(String(pickName ?? ""))} · ${esc(d.pickWhy?.title ?? "")}</h3><div class="w-why-box">${d.why.map((t) => `<section data-by="${esc(t.by)}">${t.rows.length ? tableHtml("w-why", t, null, false) : `<p class="meta">나눠 볼 줄이 없습니다.</p>`}</section>`).join("")}</div>`
     : d.pickWhy && d.rows.length ? `<p class="meta w-hint">${esc(d.pickWhy.hint)}</p>` : "";
-  return `<h2 class="w-h">${esc(row.label)}</h2>${d.rows.length ? tableHtml("w-detail", d, pick, !!d.pickWhy) : `<p class="meta">해당하는 줄이 없습니다.</p>`}${why}${(d.extra ?? []).map((t) => `<h3 class="w-h3">${esc(t.title)}</h3>${t.rows.length ? tableHtml("w-extra", t, null, false) : `<p class="meta">넣은 것이 없습니다.</p>`}`).join("")}${d.notes ? notesFormHtml(notes, form) : ""}<details class="w-how meta"><summary>계산 방법</summary>${esc(d.how)}</details>`;
+  return `<h2 class="w-h">${esc(row.label)}</h2>${d.rows.length ? tableHtml("w-detail", d, pick, !!d.pickWhy) : `<p class="meta">해당하는 줄이 없습니다.</p>`}${why}${(d.extra ?? []).map((t) => `<h3 class="w-h3">${esc(t.title)}</h3>${t.rows.length ? tableHtml("w-extra", t, null, false) : `<p class="meta">넣은 것이 없습니다.</p>`}`).join("")}${(d.notes ?? []).map((f) => notesFormHtml(f.kind, notes, { ...(f.options ? { options: f.options } : {}), ...form[f.kind] })).join("")}<details class="w-how meta"><summary>계산 방법</summary>${esc(d.how)}</details>`;
 }
 
 /** 경영 살핌 화면을 단다(메뉴 옆 「주의 N」은 main.ts 가 shell.badge 로). show(w) 로 계산 결과를 받고, 주소(#watch/<key>)와 고른 줄(pick)로 다시 그린다. */
@@ -59,8 +61,8 @@ export function periodText(p: { year: string; to: number }): string {
 }
 
 /** save: 직접 넣은 칸 저장(저장소 쓰기·다시 계산은 main.ts 한 곳). 실패하면 던진다. */
-export function mountWatch(root: HTMLElement, meta: HTMLElement, save: { write: (n: WatchNotes) => Promise<void>; refresh: () => Promise<unknown> }) {
-  let w: Watch | null = null, pick: string | null = null, shownKey: string | null = null, notes: WatchNotes | null = { subsidy: [] }, saved = "";
+export function mountWatch(root: HTMLElement, meta: HTMLElement, save: { write: <K extends NoteKind>(kind: K, list: WatchNotes[K]) => Promise<void>; refresh: () => Promise<unknown> }) {
+  let w: Watch | null = null, pick: string | null = null, shownKey: string | null = null, notes: WatchNotes | null = readWatchNotes(null), saved: { kind: NoteKind; msg: string } | null = null;
   const keyOf = () => { const m = /^#watch\/([^/]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]!) : null; };
   const draw = () => {
     const rows = w?.rows ?? [];
@@ -68,10 +70,12 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: { write: 
     if (key !== shownKey) { pick = null; shownKey = key; }
     const row = rows.find((r) => r.key === key) ?? null;
     const d = row && w ? w.detail(row.key, pick ?? undefined) : null;
-    // 저장 안 한 입력은 다시 그려도 그대로(자료 수집이 끝나 다시 계산될 때 쓰던 글이 날아가지 않게).
-    const dirty = root.querySelector<HTMLFormElement>("form[data-wn-form][data-dirty]");
-    const form = { ...(dirty ? { draft: readNotesFields(dirty) } : {}), ...(saved ? { msg: saved } : {}) };
-    saved = "";
+    // 저장 안 한 입력은 다시 그려도 그대로(자료 수집이 끝나 다시 계산될 때 쓰던 글이 날아가지 않게) — 고치던 표마다 그 종류 표에,
+    // 막 저장한 알림은 저장한 종류 표에(다른 표를 고치던 중이어도 함께).
+    const form: NoteFormState = {};
+    root.querySelectorAll<HTMLFormElement>("form[data-wn-form][data-dirty]").forEach((f) => { const k = formKind(f); if (k) form[k] = { draft: readNotesFields(f) }; });
+    if (saved) form[saved.kind] = { ...form[saved.kind], msg: saved.msg };
+    saved = null;
     root.innerHTML = `<div class="md-cols"><div class="w-left">${listHtml(rows, key)}</div><div class="w-right">${detailHtml(row, d, pick, notes, form)}</div></div>`;
     // 긴 표는 화면 높이에 맞춘 쪽으로(공용 pager). 다시 그려도 보던 쪽을 기억한다.
     pageTable(root.querySelector<HTMLTableElement>("table.w-list"), 15, { key: "w-list" });
@@ -101,23 +105,26 @@ export function mountWatch(root: HTMLElement, meta: HTMLElement, save: { write: 
     const f = (e.target as HTMLElement).closest<HTMLFormElement>("form[data-wn-form]");
     if (!f) return;
     e.preventDefault();
+    const kind = formKind(f);
+    if (!kind || !notes) return;
     const msg = f.querySelector<HTMLElement>("[data-wn-msg]")!, btn = f.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     // 못 읽는 칸은 버리지 않고 그 칸에 까닭을 띄운다(공용 refuseInput).
-    const fields = readNotesFields(f), bad = notesProblems(fields)[0];
-    if (bad) { refuseInput(f.querySelectorAll("tbody tr[data-wn-row]")[bad.row]?.querySelector<HTMLInputElement>(`input[name="${bad.field}"]`) ?? null, bad.why); return; }
+    const fields = readNotesFields(f), bad = notesProblems(kind, fields)[0];
+    if (bad) { refuseInput(f.querySelectorAll("tbody tr[data-wn-row]")[bad.row]?.querySelector<HTMLInputElement>(`[name="${bad.field}"]`) ?? null, bad.why); return; }
     btn.disabled = true; msg.textContent = "저장하는 중…";
     // 쓰기가 끝난 뒤에만 「저장했습니다」로 두고 다시 계산한다(그 사이 다시 그려져도 dirty 라 넣던 값이 남음). 실패하면 넣던 값 그대로 알린다.
-    const ok = await saveNotes(notesFromFields(fields), {
+    // 이 종류만 바꿔 쓴다: 다른 종류는 저장 직전 값 그대로(main.ts writeNotesKind — 화면 값은 다시 계산 전이면 옛 것).
+    const ok = await saveNotes(kind, notesFromFields(kind, fields), {
       ...save,
       done: () => {
-        delete f.dataset.dirty; saved = "저장했습니다.";
+        delete f.dataset.dirty; saved = { kind, msg: "저장했습니다." };
         // 쓰는 사이 다시 그려진 폼도, 넣은 값이 저장한 값 그대로면 dirty 를 푼다(더 고친 것이 있으면 남김).
-        const cur = root.querySelector<HTMLFormElement>("form[data-wn-form][data-dirty]");
+        const cur = root.querySelector<HTMLFormElement>(`form[data-wn-form][data-wn-kind="${kind}"][data-dirty]`);
         if (cur && JSON.stringify(readNotesFields(cur)) === JSON.stringify(fields)) delete cur.dataset.dirty;
       },
-      fail: () => { const m = f.isConnected ? msg : root.querySelector<HTMLElement>("[data-wn-msg]"); if (m) m.textContent = "저장하지 못했습니다. 넣은 값은 그대로 있습니다."; },
+      fail: () => { const m = f.isConnected ? msg : root.querySelector<HTMLElement>(`form[data-wn-kind="${kind}"] [data-wn-msg]`); if (m) m.textContent = "저장하지 못했습니다. 넣은 값은 그대로 있습니다."; },
     }).finally(() => { btn.disabled = false; });   // 다시 그려지지 않았어도(다시 계산이 건너뜀·실패) 단추가 멈춰 있지 않게
-    if (ok && f.isConnected) { saved = ""; msg.textContent = "저장했습니다."; }
+    if (ok && f.isConnected) { saved = null; msg.textContent = "저장했습니다."; }
   });
   addEventListener("hashchange", () => { if (/^#watch/.test(location.hash)) draw(); });
   return { show(next: Watch | null, per: { year: string; to: number }, n: WatchNotes | null) { w = next; notes = n; meta.textContent = periodText(per); draw(); } };
