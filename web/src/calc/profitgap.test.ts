@@ -6,7 +6,7 @@ const P = (code: string, o: { quote: number | null; budget: number | null; rev: 
   code, name: `가상 ${code}`, inIntranet: !o.old, teamCode: null, team: "",
   revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null, prior: { revenue: 0, cost: 0, evidence: [] },
   whole: { revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null }, wholeToday: { revenue: o.rev, cost: o.cost },
-  plan: { quote: o.quote, budget: o.budget, profit: null, rate: null }, budgetUse: null,
+  plan: { quote: o.quote, budget: o.budget, profit: null, rate: null, unbilled: o.quote === null ? null : o.quote - o.rev }, budgetUse: null,
   pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] },
   evidence: { revenue: Array(o.lines ?? 1).fill("r"), cost: [] },
   ...(o.old ? { old: { client: "", eventDate: "20250501", eventStart: "20250501" } } : {}),

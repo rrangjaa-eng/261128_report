@@ -91,3 +91,22 @@ describe("tradeStartCovers: 거래처별 시작 잔액이 그 계정들을 모�
     expect(tradeStartCovers(rows, start, isAr)).toBe(true);
   });
 });
+
+describe("openingTradeBalances(중복 계산 묶음 8)", () => {
+  it("거래처별 잔액(차변−대변): 앞 0이 다른 코드는 한 거래처, 거래처 칸 없는 줄은 unknown, 못 읽는 금액·편 모르는 계정은 뺀다", async () => {
+    const { openingTradeBalances } = await import("./openingtrade");
+    const rows = [
+      { cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 1000, cd_trade: "00256", nm_trade: "가상" },
+      { cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 500, cd_trade: "256", nm_trade: "가상" },
+      { cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: 200, cd_trade: "", nm_trade: "" },
+      { cd_acctit: "25300", nm_acctit: "미지급금", mn_amt: "1,00", cd_trade: "300", nm_trade: "가상2" },
+      { cd_acctit: "10800", nm_acctit: "외상매출금", mn_amt: 700, cd_trade: "400", nm_trade: "가상3" },
+    ];
+    const o = openingTradeBalances(rows, (c) => c.startsWith("253"));
+    expect(o.byTrade.get("256")?.bal).toBe(-1500);
+    expect(o.byTrade.has("300")).toBe(false);
+    expect(o.unknown).toBe(-200);
+    expect(o.total).toBe(-1700);
+    expect(openingTradeBalances(rows, (c) => c.startsWith("108")).byTrade.get("400")?.bal).toBe(700);
+  });
+});

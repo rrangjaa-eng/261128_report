@@ -31,6 +31,30 @@ export function wehagoTradeSplit(rows: RawRow[], amt: number): { code: string; n
   return null;
 }
 
+/**
+ * 초기이월 줄 → 거래처(tradeKey)별 잔액(차변 − 대변). 초기이월 금액을 잔액으로 바꾸는 곳은 여기 한 곳(중복 계산 묶음 8):
+ * 미수·미지급·예수금·미지급비용·지급 시기 시작 잔액이 모두 이것을 쓴다. 금액을 못 읽거나 계정 편(차변·대변)을 모르는 줄은 뺀다(금액 그대로 쓰지 않음).
+ * keep: 볼 계정. unknown: 거래처 칸이 없는 줄의 잔액 합. total: keep 계정 전부의 잔액 합.
+ */
+export function openingTradeBalances(rows: readonly RawRow[], keep: (code: string) => boolean): { byTrade: Map<string, { code: string; name: string; bal: number }>; unknown: number; total: number } {
+  const byTrade = new Map<string, { code: string; name: string; bal: number }>();
+  let unknown = 0, total = 0;
+  for (const r of rows) {
+    const code = str(r.cd_acctit);
+    if (!keep(code)) continue;
+    const amt = parseAmount(r.mn_amt);
+    if (amt === null) continue;
+    const bal = openingToBalance(code, amt, str(r.nm_acctit));
+    if (bal === null) continue;
+    total += bal;
+    const t = tradeKey(r.cd_trade);
+    if (!t) { unknown += bal; continue; }
+    const x = byTrade.get(t) ?? byTrade.set(t, { code: str(r.cd_trade), name: str(r.nm_trade), bal: 0 }).get(t)!;
+    x.bal += bal;
+  }
+  return { byTrade, unknown, total };
+}
+
 /** 계정 → 거래처(tradeKey) → 잔액(차변 − 대변). */
 export type TradeStart = Map<string, Map<string, { code: string; name: string; v: number }>>;
 
@@ -54,12 +78,10 @@ export function tradeStartOf(openingRows: RawRow[], wehagoTrades: Map<string, Ra
   const out: TradeStart = new Map();
   if (!wehagoTrades?.size) return out;
   const split = openingByTrade(openingRows, null, wehagoTrades);
-  const done = new Set(split.split.map((x) => x.account));
-  for (const r of split.rows) {
-    const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt);
-    if (!done.has(code) || amt === null) continue;
-    const m = out.get(code) ?? out.set(code, new Map()).get(code)!;
-    m.set(tradeKey(r.cd_trade), { code: str(r.cd_trade), name: str(r.nm_trade), v: openingToBalance(code, amt, str(r.nm_acctit)) ?? amt });
+  for (const { account } of split.split) {
+    const m = new Map<string, { code: string; name: string; v: number }>();
+    for (const [t, x] of openingTradeBalances(split.rows, (c) => c === account).byTrade) m.set(t, { code: x.code, name: x.name, v: x.bal });
+    if (m.size) out.set(account, m);
   }
   return out;
 }

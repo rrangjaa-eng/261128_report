@@ -10,7 +10,7 @@
 import type { Captures } from "../localstore";
 import type { CheckResult } from "./checks";
 import { normDate, type JournalLine, type RawRow } from "./journal";
-import { eventDateOf, parseProjects, type Project, type ProjectResults } from "./projects";
+import { eventDateOf, parseProjects, planOf, type Project, type ProjectResults } from "./projects";
 import { plSum } from "./profit";
 import { cnt, parseLooseAmount } from "./money";
 import { toIso } from "./util";
@@ -76,8 +76,7 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
     const p = old.get(r.code);
     if (!p) continue;
     r.name = p.name || r.name;
-    const profit = p.quote !== null && p.budget !== null ? p.quote - p.budget : null;
-    r.plan = { quote: p.quote, budget: p.budget, profit, rate: profit !== null && p.quote ? profit / p.quote : null };
+    r.plan = planOf(p.quote, p.budget, r.whole.revenue);
     r.old = { client: p.client, eventDate: p.eventDate, eventStart: p.eventStart, mgmtApproved: p.mgmtApproved, ceoApproved: p.ceoApproved };
   }
 

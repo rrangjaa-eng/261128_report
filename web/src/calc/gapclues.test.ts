@@ -124,10 +124,17 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     const cs = run(row({ revenue: 6_000_000 }), [L({ kind: "rev", amt: 6_000_000, date: "20261010" })]);
     expect(cs.find((c) => c.rule === "rev_partial")!.lines[0]!.date).toBe("2026-10-10");
   });
-  it("전표번호는 날짜와 함께 본다: 다른 날 같은 번호의 같은 금액 줄도 중복 의심", () => {
-    const cs = run(row({ revenue: 12_000_000 }), [L({ kind: "rev", amt: 6_000_000, date: "20261010", voucher: "1" }), L({ kind: "rev", amt: 6_000_000, date: "20261011", voucher: "1" })]);
-    expect(rules(cs)).toContain("rev_dup");
+  it("중복 판정은 중복 의심 전표 점검과 같은 규칙(중복 계산 묶음 8): 다른 날 같은 금액 계산서(매달 계산서)는 중복이 아니다", () => {
+    const cs = run(row({ revenue: 12_000_000 }), [L({ kind: "rev", amt: 6_000_000, date: "20261010", voucher: "1" }), L({ kind: "rev", amt: 6_000_000, date: "20261110", voucher: "1" })]);
+    expect(rules(cs)).not.toContain("rev_dup");
     expect(cs.find((c) => c.rule === "rev_over")!.text).toContain("계산서 2장");
+  });
+  it("같은 날 같은 계산서 두 장 중 한 장이 취소됐으면 중복이 아니다 / 확인함으로 내린 묶음은 짚지 않는다", () => {
+    const a = L({ kind: "rev", amt: 5_000_000, voucher: "1" }), b = L({ kind: "rev", amt: 5_000_000, voucher: "2" });
+    const cancel: JournalLine = { ...b, voucher: "3", seq: "c", debit: 0, credit: -5_000_000 };
+    expect(rules(run(row(), [a, b, cancel]))).not.toContain("rev_dup");
+    expect(rules(run(row(), [a, b]))).toContain("rev_dup");
+    expect(rules(run(row(), [a, b], [], { dupSeen: { "dup:20261010:1,2": true } }))).not.toContain("rev_dup");
   });
   it("한 요청은 한 추정에만: 묶음 지급에 쓴 요청은 금액이 조금 다름에 다시 안 나옴", () => {
     const ls = [L({ kind: "cost", amt: 3_000_000 }), L({ kind: "cost", amt: 1_950_000 })];

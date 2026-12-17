@@ -420,7 +420,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   //   금액 = 견적 − 장부 매출(작년 매출 포함). 견적이 없으면 장부 매출이 0일 때만 '견적 없음'으로. 10만 원 이하 차이와 끝난(관리팀·대표 승인) 프로젝트는 뺀다.
   const resBy = new Map(res.projects.map((r) => [r.code, r]));
   const uninv = projects.filter((p) => p.eventDate !== null && p.eventDate < asOf && !bRow.get(p.code)?.closed)
-    .map((p) => { const rev = resBy.get(p.code)?.whole.revenue ?? 0; return { code: p.code, name: p.name, eventDate: p.eventDate!, days: daysBetween(p.eventDate!, asOf), rest: p.quote ? p.quote - rev : rev > 0 ? 0 : null }; })
+    .map((p) => { const r = resBy.get(p.code), rev = r?.whole.revenue ?? 0; return { code: p.code, name: p.name, eventDate: p.eventDate!, days: daysBetween(p.eventDate!, asOf), rest: p.quote ? r?.plan.unbilled ?? p.quote : rev > 0 ? 0 : null }; })
     .filter((u) => u.rest === null || u.rest > 100_000).sort((a, b) => b.days - a.days);
   const invoicesDue = uninv.map((u) => ({ id: rid(u.code), code: u.code, date: iso(u.eventDate), client: `[${u.code}] ${u.name}`, amount: u.rest }));
   const tradeRows = (side: "sales" | "purchase"): TradeRow[] => {
@@ -596,7 +596,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     const pays: CluePay[] = payRows.map((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너));
       return { id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount: parseLooseAmount(pay.금액) ?? 0, partner: str(pay.파트너),
         status: isCeoRejected(pay) ? "rejected" : st.get(id) ?? "other" }; });
-    return gapClues({ asOf, pays, linked: new Set([...res.matched, ...res.matchedAhead].map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
+    return gapClues({ asOf, pays, dupSeen: fx.seen, linked: new Set([...res.matched, ...res.matchedAhead].map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
       quoteOf: new Map(res.projects.filter((r) => r.plan.quote !== null).map((r) => [r.code, r.plan.quote!])), revOf: new Map(res.projects.map((r) => [r.code, r.whole.revenue])),
       rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
         event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
