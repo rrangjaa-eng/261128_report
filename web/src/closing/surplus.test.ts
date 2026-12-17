@@ -44,7 +44,7 @@ describe("이익잉여금처분계산서", () => {
     expect(s.some((x) => x.includes("2027년 3월 31일까지") && x.includes("정기 주주총회"))).toBe(true);
     expect(s.some((x) => x.includes("15.4%"))).toBe(true);
     const s28 = closingSteps(2028, false).map(([w, t]) => `${w} ${t}`);
-    expect(s28.some((x) => x.includes("2029년 3월 30일까지") && x.includes("정기 주주총회"))).toBe(true);   // 3/31 토 → 그 전 영업일
+    expect(s28.some((x) => x.includes("2029년 4월 2일까지") && x.includes("정기 주주총회"))).toBe(true);   // 3/31 토 → 다음 영업일
     expect(s28.some((x) => x.startsWith("2029년 4월 2일") && x.includes("법인세 신고·납부"))).toBe(true);   // 기한 다음 영업일
     expect("steps" in surplusPlan(base)).toBe(false);
   });

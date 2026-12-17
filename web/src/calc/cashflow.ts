@@ -290,8 +290,9 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   const outs = plan.filter((p) => p.direction === "out");
   const links = new Map(linkPlanToJournal(outs, lines, prevLines).map((l) => [l.planId, l]));
   const sameMonth = (p: PlanItem, due: string) => !used.has(p.id) && monthOf(p.date) === monthOf(due);
+  const thisYearStart = `${asOf.slice(0, 4)}0101`;
+  const prevBefore = prevLines.filter((l) => l.date < thisYearStart);   // 작년 분개장의 올해 1/1 앞 줄(부가세·납부 주기에 같이 씀)
   const vatLines = vatBookLines(lines, prevLines, asOf);
-  const prevVat = vatLines === lines ? [] : vatLines.slice(0, vatLines.length - lines.length);
   const settle = (it: Omit<TaxItem, "status" | "planId">, trade = "") => {
     let status: TaxItem["status"], planId: string | null = null, candidates: string[] | undefined;
     if (it.amount === null) status = "unknown";
@@ -313,8 +314,6 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   // 전표별 줄(장부일까지). 돈이 나간 전표인지, 미지급비용으로 옮긴 전표인지 가릴 때 쓴다.
   // 1~3월엔 올해 기록이 짧다: 작년 분개장(올해 1/1 앞 줄)도 납부 주기·옮긴 전표·끝난 달 실제를 알아보는 데 쓴다.
   // 잔액은 기초(올해 1/1) + 올해 줄로만 센다(작년 줄을 잔액에 더하면 두 번 셈).
-  const thisYearStart = `${asOf.slice(0, 4)}0101`;
-  const prevBefore = prevLines.filter((l) => l.date < thisYearStart);
   const byVoucher = new Map<string, JournalLine[]>();
   for (const l of [...prevBefore, ...lines]) { if (l.date > asOf) continue; const k = voucherKey(l); (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
   const cashPaid = (l: JournalLine) => byVoucher.get(voucherKey(l))!.some((x) => inGroup(x.account, "cash") && x.credit > 0);
@@ -477,8 +476,8 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       let how: string;
       // 작년 분기(1월의 4분기)인데 작년 분개장이 없거나 분기 마지막 달 줄이 없으면 금액을 모른다(0으로 두면 큰 출금이 빠진다).
       const lastYearQ = qEnd.slice(0, 4) < asOf.slice(0, 4);
-      const lastPrev = prevVat.reduce((a, l) => (l.date > a ? l.date : a), "");
-      const noBooks = lastYearQ && (!vatLines.some((l) => l.date >= qStart && l.date <= qEnd) || (prevVat.length > 0 && lastPrev < `${qEnd.slice(0, 6)}01`));
+      const lastPrev = prevBefore.reduce((a, l) => (l.date > a ? l.date : a), "");
+      const noBooks = lastYearQ && (!vatLines.some((l) => l.date >= qStart && l.date <= qEnd) || (prevBefore.length > 0 && lastPrev < `${qEnd.slice(0, 6)}01`));
       if (noBooks) {
         how = `작년 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 장부(작년 분개장)가 없거나 ${+qEnd.slice(4, 6)}월까지 받지 않아 금액을 모릅니다. 작년 분개장을 다시 받으면 계산합니다.${dueText(due25, `${m}25`)}`;
       } else if (qEnd <= asOf) {

@@ -3,7 +3,7 @@
 // 그해 값이 없으면 가장 가까운 앞 해 값을 쓰되 '확인 필요'로 바꾼다. 조문이 바뀌었는지는 lawcheck.ts 로 본다.
 import type { ArticleRef } from "./lawcheck";
 import { toIso } from "../calc/util";
-import { dueOn, prevBizDay } from "../calc/bizday";
+import { dueOn } from "../calc/bizday";
 import { pctT, wonT } from "../calc/money";
 
 export type RuleStatus = "세무사 확인" | "자료확인" | "확인 필요";
@@ -52,7 +52,7 @@ const DEFS = {
     2026: [true, "2026년부터 늘어난 인원은 1·2·3년차 금액이 다름(수도권 4,000,000·9,000,000·10,000,000원, 청년 등 7,000,000·16,000,000·17,000,000원 / 수도권 밖 7,000,000·12,000,000·13,000,000원, 청년 등 10,000,000·19,000,000·20,000,000원). 이 금액이 조문(시행령·시행규칙 포함)에 있는지는 「지금 전부 확인」 때 이 표에서 직접 대조합니다"],
   } },
   이익준비금비율: { label: "이익준비금(현금배당의 비율, 자본금 1/2까지)", ref: { law: "상법", jo: 458 }, years: { 2025: [0.1] } },
-  중간예납최소: { label: "법인세 중간예납을 안 내는 금액(이 금액 미만)", ref: { law: "법인세법", jo: 63 }, years: { 2025: [500_000] } },
+  중간예납최소: { label: "중소기업이 법인세 중간예납을 안 내는 금액(이 금액 미만)", ref: { law: "법인세법", jo: 63 }, years: { 2025: [500_000] } },
 } satisfies Record<string, Def>;
 
 /** 기준표를 마지막으로 살펴본 해. 해마다 1월에 값을 살펴 이 숫자를 올린다. */
@@ -222,5 +222,5 @@ export const interimDue = (y: number) => dueOn(`${y}0831`);
 export const vatDueDate = (payMonth: string) => dueOn(`${payMonth}25`);
 /** 원천세(매달은 다음 달, 반기는 7·1월) 10일(소득세법 128조). payMonth YYYYMM. */
 export const whtDueDate = (payMonth: string) => dueOn(`${payMonth}10`);
-/** y 사업연도 정기 주주총회 기본 날짜: 다음 해 3월 31일(결산일부터 3달 안, 정관), 쉬는 날이면 그 전 영업일(기한을 넘기지 않게). */
-export const agmDay = (y: number) => prevBizDay(`${y + 1}-03-31`).replace(/-/g, "");
+/** y 사업연도 정기 주주총회 기본 날짜: 다음 해 3월 31일(결산일부터 3달 안, 정관 22조). 기간 끝날이 쉬는 날이면 다음 날 끝나므로(민법 161조) 법인세 기한과 같은 날이다. */
+export const agmDay = (y: number) => dueOn(`${y + 1}0331`);
