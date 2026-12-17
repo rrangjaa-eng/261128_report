@@ -1,6 +1,7 @@
 // 확장에서 쓰는 순수 함수(시험 가능). 화면·저장소에 손대지 않는다.
 import { parseAmount, parseLooseAmount } from "../../server/amount.mjs";
 import { payDue } from "../../web/src/calc/payreq.ts";
+import { scrub } from "../../web/src/upload/scrub.ts";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -72,24 +73,8 @@ export function replacedSource(old, parts, at, label) {
 export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 
-// 개인정보·비밀값은 저장하지 않는다. 칸 이름으로 버리고, 주민번호 모양 글자는 어디에 있든 뒷자리를 가린다.
-const DROP_KEY = /(passw|^pw_|token|secret|^tel_|^cel_|phone|mobile|email|^em_|^zip|addr|^add_|account_no|acnum|bnkacct|card_no|no_card|ftnumber|profile_url|^ip_|social|jumin|no_res|연락처|전화|휴대|핸드폰|이메일|메일|주소|계좌|카드|주민|비밀번호)/i;
-// 앞 6자리가 실제 생년월일(월 01~12, 일 01~31)일 때만 주민번호로 본다.
-// 이름 끝에 붙은 계좌번호(밑줄 뒤 10자리 넘는 숫자, 예: "신한대출_기술보증기금_987654321098")는 지운다. 날짜 같은 8자리는 둔다.
-const ACCT_TAIL = /_(?:\d[-‐‑–—]?){9,}\d(?!\d)/g;
-const RRN = /(?<!\d)(\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))\s*[-‐‑–—.]?\s*([1-8])\d{6}(?!\d)/g;
-
-export function scrub(v) {
-  if (Array.isArray(v)) return v.map(scrub);
-  if (v && typeof v === "object") {
-    return Object.fromEntries(Object.entries(v).filter(([k]) => !DROP_KEY.test(k)).map(([k, x]) => [k, scrub(x)]));
-  }
-  if (typeof v === "number" && Number.isInteger(v) && String(v).length === 13) {
-    const t = String(v).replace(RRN, "$1-$2******");
-    return t === String(v) ? v : t;
-  }
-  return typeof v === "string" ? v.replace(RRN, "$1-$2******").replace(ACCT_TAIL, "") : v;
-}
+// 개인정보·비밀값은 저장하지 않는다: 화면과 같은 한 함수(web/src/upload/scrub.ts, 중복 계산 묶음 11).
+export { scrub };
 
 /** 요청 본문(문자열·URLSearchParams·FormData) → 쿼리 글자. 그 밖(파일 등)은 빈 글자. */
 export function bodyText(body) {

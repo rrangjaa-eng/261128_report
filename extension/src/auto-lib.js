@@ -1,6 +1,10 @@
 import { cnt } from "../../web/src/calc/money.ts";
 import { parseAmount } from "../../server/amount.mjs";
 import { normDate } from "../../server/ymd.mjs";
+import { listNo } from "../../web/src/calc/listgaps.ts";
+import { journalPartYear, trialPartYear, openingPartGisu } from "../../web/src/calc/yearview.ts";
+// 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
+export { listNo };
 // 「지금 모으기」에 쓰는 순수 함수(시험 가능).
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -84,15 +88,6 @@ export function intranetPageUrl(kind, n, skip, gyear) {
   return `https://intranet.plant8.co.kr/${kind}/index/${q ? `?${q}` : ""}`;
 }
 
-/** 내년 목록이라고 받은 것이 올해 목록과 같은 것인지: 번호 있는 줄의 pro_num 이 모두 올해 목록에 있으면 같다(0.9.2).
- *  2026-11-30 실제: gyear=2027 로 열었는데 인트라넷이 올해 목록 153줄을 그대로 돌려줬고, 주소만 보고 저장했다. */
-/*  idKey: 줄 고유번호 칸. 프로젝트 = pro_num, 지급요청 = quo_num(같은 프로젝트 요청이 두 해 목록에 걸칠 수 있어 pro_num 으로는 못 가림, 0.11.19). */
-export function sameAsThisYear(nextRows, thisRows, idKey = "pro_num") {
-  const ids = (rows) => rows.filter((r) => listNo(r) !== null).map((r) => String(r[idKey] ?? "").trim()).filter(Boolean);
-  const a = new Set(ids(thisRows)), b = ids(nextRows);
-  return b.length > 0 && b.every((x) => a.has(x));
-}
-
 /** 새 인트라넷 첫 해(2026년 3월 시작). 그 전 프로젝트는 예전 인트라넷 파일로 들어오므로 이보다 앞선 해 목록은 읽지 않는다. */
 export const INTRANET_FIRST_YEAR = 2026;
 /** 올해 ± 1년(0.11.19, 2026-12-17 사용자): 인트라넷 기본 목록은 올해만 보이므로 내년·작년 목록을 따로 읽는다.
@@ -173,10 +168,6 @@ export function nextPagerIndex(pager, want, n) {
   if (byHref >= 0) return byHref;
   return (pager || []).findIndex((p) => String(p.text || "").trim() === String(n) && !pageOf(p.href));
 }
-
-/** 목록 줄 번호(1부터의 정수). 맨 위 합계 줄(번호 칸에 '1,234,567,890' 같은 금액)은 null.
- *  합계가 0원이면 합계 줄의 번호 칸이 '0'이다(2026-12-01 실제: 2027년 목록 = 합계 줄 '0' + 프로젝트 1줄). 번호는 1부터라 0 은 줄이 아니다. */
-export const listNo = (r) => (/^[1-9]\d*$/.test(String(r?.번호 ?? "").trim()) ? Number(String(r.번호).trim()) : null);
 
 /** 쪽 사이 번호가 이어지는지: 목록은 번호가 큰 것부터 1씩 줄어든다.
  *  prevLast: 앞 쪽 마지막 번호(첫 쪽이면 null). 어긋나면 그 까닭 글, 맞으면 "". 번호 칸이 없는 목록은 보지 않는다. */
@@ -559,16 +550,17 @@ export function keepMissingOpening(parts, oldParts, missing) {
 // 새해 전표가 아직 없을 때 화면이 비고, 위하고가 이월하기 전 초기이월을 셀 수도 없다. 그래서 바꾸기 전에 작년 것을 「작년」 자리로 옮긴다.
 // 작년 자리에는 작년·그 앞 해 것만 남긴다(계산은 web/src/calc/yearview.ts 가 열쇠의 해로 가른다).
 const yearIn = (k, name) => { const m = new RegExp(`(?:^|&)${name}=(\\d{4})`).exec(k); return m ? +m[1] : null; };
-const journalYearOf = (k) => yearIn(k, "start_date");
-const trialYearOf = (k, p) => { const d = String(p?.info?.기준일 ?? ""); return /^\d{4}/.test(d) ? +d.slice(0, 4) : yearIn(k, "search_date"); };
+// 조각의 해·기수는 화면 계산과 같은 함수(web/src/calc/yearview.ts, 중복 계산 묶음 11). 여기서는 숫자로만 바꾼다.
+const num = (s) => (s ? +s : null);
+const journalYearOf = (k, p) => num(journalPartYear(k, p));
+const trialYearOf = (k, p) => num(trialPartYear(k, p));
+const partGisu = (k, p) => num(openingPartGisu(k, p));
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
-/** 초기이월 조각의 기수: 열쇠의 gisu, 없으면 줄의 gisu(모두 같을 때만). */
-const partGisu = (k, p) => { const g = gisuOf(k); if (g) return g; const gs = [...new Set((p?.rows || []).map((r) => +r.gisu).filter((x) => x > 0))]; return gs.length === 1 ? gs[0] : null; };
 const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
 
 /** 보관한 작년 분개장 중 그해(year) 조각. 없으면 null. */
 export function storedPrevJournal(all, year) {
-  const hit = Object.entries(all.wehago_journal_prev?.parts || {}).filter(([k]) => journalYearOf(k) === year).map(([, p]) => p);
+  const hit = Object.entries(all.wehago_journal_prev?.parts || {}).filter(([k, p]) => journalYearOf(k, p) === year).map(([, p]) => p);
   return hit.sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
 }
 
@@ -656,6 +648,6 @@ export function responseYearProblem(key, year, url) {
 export function journalEmptyProblem(all, key, rows) {
   if (rows > 0) return "";
   const y = journalYearOf(String(key ?? ""));
-  const had = Object.entries(all?.wehago_journal?.parts || {}).some(([k, p]) => journalYearOf(k) === y && (p.rows || []).length > 0);
+  const had = Object.entries(all?.wehago_journal?.parts || {}).some(([k, p]) => journalYearOf(k, p) === y && (p.rows || []).length > 0);
   return had ? `${y}년 분개장이 0줄로 왔습니다(전에는 줄이 있었음). 받지 않고 예전 것을 그대로 둡니다. 위하고에서 그해 전표를 정말 모두 지웠다면 분개장 화면에서 조회가 0건인지 확인해 주세요` : "";
 }

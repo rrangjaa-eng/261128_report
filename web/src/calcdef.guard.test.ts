@@ -53,4 +53,19 @@ describe("계산 정의 한 곳", () => {
     }
     expect(hits).toEqual([]);
   });
+  it("확장과 화면이 같은 함수: 개인정보 거르기·목록 번호·다른 해 목록 판정·조각 해 읽기·일지 모양(중복 계산 묶음 11)", () => {
+    const hits: string[] = [];
+    const rules: [RegExp, string][] = [
+      [/DROP_KEY\s*=|ACCT_TAIL\s*=|RRN\s*=/, "web/src/upload/scrub.ts"],
+      [/listNo\s*=\s*\(|function\s+listNo\b/, "web/src/calc/listgaps.ts"],
+      [/sameAsThisYear|function\s+sameYearList\b/, "web/src/calc/parts.ts"],
+      [/yearIn\(k,\s*"start_date"\)|function\s+journalPartYear\b/, "web/src/calc/yearview.ts"],
+      [/version [!=]== 1 (?:&&|\|\|) !?Array\.isArray\(v\.entries\)/, "server/worklog.mjs"],
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
+    }
+    expect(hits).toEqual([]);
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { sameAsThisYear, pickYearSelect, nextPagerIndex, planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
+import { pickYearSelect, nextPagerIndex, planMonths, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, monthLabel, monthsByYear } from "../src/auto-lib.js";
+import { sameYearList } from "../../web/src/calc/parts.ts";
 
 const SRC = "https://smarta.wehago.com/#/smarta/account/SABK0113?cno=123&cd_com=abc&gisu=2&yminsa=2026&searchDate=20261130";
 
@@ -55,10 +56,10 @@ describe("인트라넷 쪽 넘기기", () => {
     // 0.9.2: 받은 내년 목록이 올해 목록과 같은지는 내용(pro_num)으로 본다. 합계 줄은 빼고, 빈 목록은 같지 않다.
     const R = (no, id) => ({ 번호: no, pro_num: id });
     const year = [R("9,000", ""), R("2", "12"), R("1", "11")];
-    expect(sameAsThisYear([R("9,000", ""), R("2", "12"), R("1", "11")], year)).toBe(true);
-    expect(sameAsThisYear([R("1", "21")], year)).toBe(false);
-    expect(sameAsThisYear([R("2", "12"), R("1", "21")], year)).toBe(false);
-    expect(sameAsThisYear([], year)).toBe(false);
+    expect(sameYearList([R("9,000", ""), R("2", "12"), R("1", "11")], year, "project")).toBe(true);
+    expect(sameYearList([R("1", "21")], year, "project")).toBe(false);
+    expect(sameYearList([R("2", "12"), R("1", "21")], year, "project")).toBe(false);
+    expect(sameYearList([], year, "project")).toBe(false);
     // 0.9.2: 연도는 화면의 고르는 칸으로 바꾼다. 이름이 gyear 인 칸이 먼저, 없으면 연도 보기가 둘 이상인 칸 하나.
     const yo = (...ys) => ys.map((y) => ({ value: String(y), text: `${y}년` }));
     const team = { name: "team", value: "", options: [{ value: "", text: "팀" }, { value: "3", text: "1팀" }] };
@@ -153,16 +154,16 @@ describe("올해 ± 1년 인트라넷 목록(0.11.19, 2026-12-17 사용자: 1월
     expect(hasYearSelect([])).toBe(false);
   });
   it("작년 목록도 올해 목록과 같으면 다른 해 목록이 아님", () => {
-    expect(sameAsThisYear([{ 번호: "1", pro_num: "5" }], [{ 번호: "2", pro_num: "5" }, { 번호: "1", pro_num: "6" }])).toBe(true);
-    expect(sameAsThisYear([{ 번호: "1", pro_num: "7" }], [{ 번호: "1", pro_num: "5" }])).toBe(false);
+    expect(sameYearList([{ 번호: "1", pro_num: "5" }], [{ 번호: "2", pro_num: "5" }, { 번호: "1", pro_num: "6" }], "project")).toBe(true);
+    expect(sameYearList([{ 번호: "1", pro_num: "7" }], [{ 번호: "1", pro_num: "5" }], "project")).toBe(false);
   });
 });
 
 describe("지급요청 다른 해 목록이 올해와 같은지(0.11.19)", () => {
   it("지급요청은 요청 고유번호 quo_num 으로 본다(같은 프로젝트 요청이 두 해에 걸칠 수 있음)", () => {
     const thisY = [{ 번호: "2", pro_num: "5", quo_num: "100" }, { 번호: "1", pro_num: "5", quo_num: "101" }];
-    expect(sameAsThisYear([{ 번호: "1", pro_num: "5", quo_num: "200" }], thisY, "quo_num")).toBe(false);
-    expect(sameAsThisYear([{ 번호: "1", pro_num: "5", quo_num: "101" }], thisY, "quo_num")).toBe(true);
+    expect(sameYearList([{ 번호: "1", pro_num: "5", quo_num: "200" }], thisY, "payment")).toBe(false);
+    expect(sameYearList([{ 번호: "1", pro_num: "5", quo_num: "101" }], thisY, "payment")).toBe(true);
   });
 });
 

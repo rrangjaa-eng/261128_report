@@ -1,6 +1,6 @@
 // 인트라넷 목록·지급 요청서 보기 쪽이 열리면(본인이 열었거나 「지금 모으기」가 열었거나) 보이는 값만 읽는다.
 // 누르는 것은 「지금 모으기」가 내년 목록을 받을 때의 연도 조회·쪽 넘기기뿐이다(0.9.2). 자료를 바꾸는 것은 누르지 않는다.
-import { listNo } from "./auto-lib.js";
+import { dropTotalRows } from "../../web/src/calc/listgaps.ts";
 import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, previewRow, listTableIndex } from "./lib.js";
 
 (() => {
@@ -34,7 +34,7 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
     ? tableRows([...table.rows[0].cells].map(text), body.map((tr) => [...tr.cells].map(text)), body.map((tr) => rowIds(kind, refsOf(tr))))
     : [];
   // 맨 위 합계 줄(번호 칸에 금액, pro_num 없음)은 줄이 아니다. 번호 칸이 있는 목록에서 번호가 정수가 아닌 줄은 버린다.
-  const listRows = rows.some((r) => listNo(r) !== null) ? rows.filter((r) => listNo(r) !== null) : rows;
+  const listRows = dropTotalRows(rows);
   // 0.9.2: 연도 고르는 칸과 쪽 넘기는 링크도 알린다(값만. 지금 모으기가 내년 목록을 받을 때 쓴다).
   const selects = () => [...document.querySelectorAll("select")];
   // 쪽 링크: 주소에 page 가 있거나 글자가 숫자뿐인 링크. 목록 줄 안의 링크(번호 칸 등)는 쪽 링크가 아니다.
@@ -52,7 +52,7 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
     let out = listRows;
     if (again) {   // 화면이 새로 열리지 않고 표만 바뀐 경우: 지금 표를 다시 읽는다
       const r2 = b2.length ? tableRows([...t.rows[0].cells].map(text), b2.map((tr) => [...tr.cells].map(text)), b2.map((tr) => rowIds(kind, refsOf(tr)))) : [];
-      out = r2.some((r) => listNo(r) !== null) ? r2.filter((r) => listNo(r) !== null) : r2;
+      out = dropTotalRows(r2);
     }
     // listed: 목록 표(머리글 칸 3개 이상)를 찾았나. 못 찾은 빈 쪽은 「빈 목록」이 아니라 읽기 실패다(코덱스 검토 확장 H06).
     const lt = again ? t : table;
