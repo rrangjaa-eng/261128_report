@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8 } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -146,6 +146,8 @@ export function makeCollector({ replaceSources: save }) {
     const info = { 받은시각: m.at, 받은줄수: m.rows.length, ...(typeof m.total === "number" ? { 응답total: m.total } : {}) };
     // 해가 바뀌면 자리에 있던 작년 분개장을 작년 자리로 옮긴다(1월에 작년 것을 잃지 않게, yearSave).
     const all = (await chrome.storage.local.get("captures")).captures || {};
+    const empty = journalEmptyProblem(all, m.key, m.rows.length);
+    if (empty) throw new Error(empty);
     await replaceSources(yearSave(all, "wehago_journal", { [m.key]: { rows: m.rows, info } }).save);
     s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
     return m.at;
@@ -215,6 +217,8 @@ export function makeCollector({ replaceSources: save }) {
     if (!got.length) throw new Error(`${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다(조건·오류 응답만 왔을 수 있음)`);
     const last = new Map();
     for (const m of got) last.set(m.key, m);   // 같은 열쇠는 마지막 것
+    // 받은 응답이 올해 것인지(연 화면의 기수·요청의 연도 칸): 1월에 위하고가 작년 기수로 답하면 작년 값을 올해 자리에 두지 않는다.
+    for (const key of last.keys()) { const bad = responseYearProblem(key, seoulYear(), url); if (bad) throw new Error(bad); }
     const parts = {};
     let rows = 0, total = null, counted = 0;   // counted: 전체 건수를 알려 준 조각의 줄 수
     for (const [key, m] of last) {
@@ -278,8 +282,7 @@ export function makeCollector({ replaceSources: save }) {
   async function hr(s, src, id) {
     const def = HR_SCREENS[id];
     const now = new Date();
-    const parts = {};
-    const bits = [];
+    const results = [];
     const old = ((await chrome.storage.local.get("captures")).captures || {})[def.source]?.parts || {};
     for (const year of hrYears(now, id)) {
       const url = year === seoulYear(now) ? yearScreenUrl(src.url, def.code, year, "humanresource") : smartaScreenUrl(src.url, def.code, year, "humanresource");
@@ -296,25 +299,20 @@ export function makeCollector({ replaceSources: save }) {
         listeners.delete(tab.id);
         closeTab(tab.id);
       }
-      // 작년 자료를 못 받아도 올해 자료는 그대로 둔다(0.9.11: 급여는 늘 작년도 받는데, 작년 화면이 안 열리는 회사도 있다).
-      // 작년 것만 못 받으면 예전에 받은 작년 조각을 그대로 두고 단계는 「일부 못 함」(제안서 2차 5-2 5번, 2026-12-11: 예전엔 작년 자료가 없어졌음).
-      const fail = (msg) => {
-        if (year === seoulYear(now)) throw new Error(msg);
-        const prev = old[`year=${year}`];
-        if (prev) parts[`year=${year}`] = { at: prev.at, rows: prev.rows || [], info: prev.info };
-        s.partial = (s.partial || 0) + 1;
-        bits.push(`${year}년 못 받음(${msg})${prev ? " · 예전 것 그대로" : ""}`);
-        return true;
-      };
-      if (!got.length) { if (fail(`${year}년: ${r?.error || "자료 응답이 오지 않았습니다"}`)) continue; }
-      if (r?.year && r.year !== String(year)) { if (fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`)) continue; }
+      // 해마다 따로 실패한다(settleYears): 한 해를 못 받아도 받은 해는 저장하고, 못 받은 해는 예전 조각을 그대로 두며 단계는 「일부 못 함」.
+      // 0.9.11·제안서 2차 5-2 5번은 작년만, 연도 넘어갈 때 점검 「마」(2026-12-17)는 올해도(1월에 새해 화면이 아직 안 열려도 작년 급여 합계는 받게).
+      const fail = (error) => results.push({ year, error });
+      if (!got.length) { fail(r?.error || "자료 응답이 오지 않았습니다"); continue; }
+      if (r?.year && r.year !== String(year)) { fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`); continue; }
       const m = got.at(-1);   // 마지막 조회(조건을 고른 뒤 누른 것)
-      if (m.rows.some((x) => x.진단)) { if (fail(`${year}년: 화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`)) continue; }
-      parts[`year=${year}`] = { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "" } };
-      bits.push(`${year}년 ${m.rows.length.toLocaleString("ko-KR")}줄`);
+      if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
+      results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "" } } });
     }
-    await replaceSources({ [def.source]: parts });
-    s.note = `${bits.join(" · ")} · 달별 합계만(이름·번호 저장 안 함)`;
+    const done = settleYears(results, old, () => true);
+    if (done.error) throw new Error(done.error);
+    if (done.failed) s.partial = (s.partial || 0) + done.failed;
+    await replaceSources({ [def.source]: done.parts });
+    s.note = `${done.bits.join(" · ")} · 달별 합계만(이름·번호 저장 안 함)`;
   }
 
   // 결산 화면(0.10.0): 재무상태표·이익잉여금처분계산서. 해마다 기수를 바꾼 주소로 열고 [조회]만 누른다. 조각 열쇠 year=그해.
@@ -323,18 +321,14 @@ export function makeCollector({ replaceSources: save }) {
   async function closing(s, src, id) {
     const def = CLOSE_SCREENS[id];
     const now = new Date();
-    const parts = {}, bits = [];
+    const results = [];
     const old = ((await chrome.storage.local.get("captures")).captures || {})[def.source]?.parts || {};
+    const cur = seoulYear(now);
+    // 못 받은 해의 예전 조각: 올해 것은 그대로(같은 해 앞선 것), 작년 것은 그 해가 끝난 뒤 받았고(처분 전 자료가 아님) 해 확인을 통과한 것만.
+    const keepOld = (year, prev) => year === cur || (seoulYearOf(prev.info?.받은시각 || prev.at) > String(year) && !closeYearMismatch(year, prev.rows || []));
     for (const year of closeYears(now)) {
-      const url = smartaScreenUrl(src.url, def.code, year) || (year === seoulYear(now) ? smartaScreenUrl(src.url, def.code) : null);
-      const fail = (msg) => {
-        if (year === seoulYear(now)) throw new Error(msg);
-        // 예전 작년 조각은 그 해가 끝난 뒤 받았고(연말 전 처분 전 자료가 아님) 해 확인을 통과한 것만 남긴다.
-        const prev = old[`year=${year}`];
-        const keep = prev && seoulYearOf(prev.info?.받은시각 || prev.at) > String(year) && !closeYearMismatch(year, prev.rows || []) ? prev : null;
-        if (keep) parts[`year=${year}`] = { at: keep.at, rows: keep.rows || [], info: keep.info };
-        bits.push(`${year}년 못 받음(${msg})${keep ? " · 예전 것 그대로" : ""}`);
-      };
+      const url = smartaScreenUrl(src.url, def.code, year) || (year === cur ? smartaScreenUrl(src.url, def.code) : null);
+      const fail = (error) => results.push({ year, error });
       if (!url) { fail("열린 위하고 회계 화면 주소를 읽지 못했습니다"); continue; }
       const tab = await workTab(url);
       const got = [];
@@ -351,14 +345,17 @@ export function makeCollector({ replaceSources: save }) {
       const m = got.at(-1);
       if (!m) { fail(r?.error || `${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다`); continue; }
       if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 읽지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
-      // 해 확인은 작년(확정된 계산서)만: 올해 것은 처분 전이라 날짜 칸이 비었거나 화면 기본값일 수 있다.
-      const wrong = year === seoulYear(now) ? "" : closeYearMismatch(year, m.rows);
+      // 해 확인: 응답 기수가 연 화면과 같은지(모든 해), 처분확정일(작년 확정된 계산서만 — 올해 것은 처분 전이라 날짜 칸이 비었거나 화면 기본값일 수 있다).
+      const wrong = responseYearProblem(m.key, year, url) || (year === cur ? "" : closeYearMismatch(year, m.rows));
       if (wrong) { fail(wrong); continue; }
-      parts[`year=${year}`] = { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 요청: m.key.slice(0, 300) } };
-      bits.push(`${year}년 ${m.rows.length.toLocaleString("ko-KR")}줄`);
+      results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 요청: m.key.slice(0, 300) } } });
     }
-    await replaceSources({ [def.source]: parts });
-    s.note = bits.join(" · ");
+    // 해마다 따로 실패(연도 넘어갈 때 점검 「마」): 1월에 새 기수 화면이 아직 없어도 작년 확정 계산서는 저장한다. 모든 해를 못 받으면 단계 실패.
+    const done = settleYears(results, old, keepOld);
+    if (done.error) throw new Error(done.error);
+    if (done.failed) s.partial = (s.partial || 0) + done.failed;
+    await replaceSources({ [def.source]: done.parts });
+    s.note = done.bits.join(" · ");
   }
 
   // 신용카드(0.8.0): 화면을 열고 구분 2.매입·자료 2.카드사를 고른 뒤 [조회]. 기간은 화면 기본(올해 1/1~12/31).
@@ -418,7 +415,9 @@ export function makeCollector({ replaceSources: save }) {
     const x = xr.capture;
     if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀", 받은방법: how, ...(x.cond ? { 요청조건: x.cond } : {}), ...(x.shape ? { 요청모양: x.shape } : {}) } };
     // 전표상태 「전체」로 받은 목록인지 한 곳(cardListProblem)에서 본다: 칸 글자, 못 읽었으면 받은 줄의 상태.
-    const listProblem = cardListProblem(r?.status, m.rows);
+    const stored = Object.entries(((await chrome.storage.local.get("captures")).captures || {})[CARD_SCREEN.source]?.parts || {});
+    const hadRows = stored.some(([k, p]) => cardYearOf(k) === year && (p.rows || []).length > 0);
+    const listProblem = cardListProblem(r?.status, m.rows, hadRows);
     if (listProblem) throw new Error(listProblem);
     const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
     await replaceSources({ [CARD_SCREEN.source]: parts });

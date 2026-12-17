@@ -351,15 +351,17 @@ export function cardCapturesOfYear(got, year) {
   const keep = got.filter((m) => cardYearOf(m.key) === year);
   return { got: keep, other: [...new Set(got.filter((m) => cardYearOf(m.key) !== year).map((m) => cardYearOf(m.key)))] };
 }
+/** 카드사 조건(15)으로 조회한 빈 응답(그해 카드 자료가 아직 없음, 1월 등): 요청 경로 /saac0105/15/ 로 알아본다. */
+const emptyCompanyList = (m) => !(m.rows || []).length && new RegExp(`/saac0105/${CARD_SCREEN.trade}/`).test(String(m.shape ?? ""));
 /** 받은 응답 가운데 카드사 목록(조건 값 15)이 있는가. 화면 스크립트가 카드사 목록이 올 때까지 기다리는 데 쓴다. */
-export const hasCompanyList = (caps) => caps.some((m) => !checkCardRows(m.rows));
+export const hasCompanyList = (caps) => caps.some((m) => !checkCardRows(m.rows) || emptyCompanyList(m));
 /**
  * 받은 카드 응답 나누기(0.11.4). 2026-12-08 실제: 조건 값 6 목록이 먼저 오고 카드사 목록이 늦게 와, 온 자리만으로 나누면 카드사 목록을 놓친다.
  * company = 올해 기간의 카드사 목록인 마지막 응답(언제 왔든). excel = 엑셀 항목을 고른 뒤(cut 자리부터) 온 올해 응답 가운데 카드사 목록이 아닌 것.
  * other = 올해가 아닌 응답의 연도.
  */
 export function splitCardCaptures(caps, cut, year) {
-  const mine = (m) => cardYearOf(m.key) === year, isCo = (m) => !checkCardRows(m.rows);
+  const mine = (m) => cardYearOf(m.key) === year, isCo = (m) => !checkCardRows(m.rows) || emptyCompanyList(m);
   return {
     company: caps.findLast((m) => mine(m) && isCo(m)) ?? null,
     excel: caps.slice(cut).filter((m) => mine(m) && !isCo(m)),
@@ -394,9 +396,11 @@ export function cardStatusProblem(st, options = 0, strict = false) {
  * 칸 글자를 읽었으면 그 글자로(cardStatusProblem). 못 읽었으면 받은 줄로 본다: 「전체」 목록이면 장부 반영 줄(2 전표확정·4 중복전표)과
  * 미반영 줄(1 확정가능·5 미추천)이 함께 있다. 한쪽만 있으면 걸러진 목록일 수 있어 받지 않는다(이전 자료를 그대로 둠).
  */
-export function cardListProblem(status, rows) {
+export function cardListProblem(status, rows, hadRows = false) {
   const t = status === null || status === undefined ? "" : String(status).trim();
   if (t) return cardStatusProblem(t);
+  // 0줄(그해 카드 자료가 아직 없음): 이 해 자료가 전에 없었으면 받는다. 있었는데 전표상태도 못 읽었으면 걸러진 목록일 수 있어 받지 않는다.
+  if (!rows.length) return hadRows ? "전표상태 칸을 읽지 못했고 카드사 목록이 0줄로 왔습니다(전에는 줄이 있었음). 받지 않고 이전 자료를 그대로 둡니다" : "";
   const has = (set) => rows.some((r) => set.includes(String(r.ty_jungstat)));
   if (has(["2", "4"]) && has(["1", "5"])) return "";
   return "전표상태 칸을 읽지 못했고 받은 줄이 장부 반영·미반영 한쪽뿐입니다(걸러진 목록일 수 있음). 받지 않고 이전 자료를 그대로 둡니다";
@@ -589,4 +593,52 @@ export function yearSave(all, source, parts) {
     return { save, changed: true };
   }
   return { save, changed: false };
+}
+
+// ── 해마다 따로 받기(2026-12-17 연도 넘어갈 때 점검 「마」) ──
+// 1월에는 위하고에 새 기수 화면이 아직 없거나 비어 있을 수 있다. 그때 올해 것을 못 받았다고 작년 확정 자료(결산·급여)까지 버리지 않게
+// 해마다 따로 받고 따로 실패한다. 받은 응답은 연 화면의 해(기수·연도 칸)와 맞을 때만 쓴다.
+
+/**
+ * 해마다 받은 결과 → 저장할 조각. results: [{ year, part }] 또는 [{ year, error }] (받은 순서). old = 예전 조각(열쇠 year=YYYY).
+ * keep(year, oldPart): 못 받은 해의 예전 조각을 남길지. 모든 해를 못 받으면 { error }(단계 실패, 아무것도 바꾸지 않음).
+ */
+export function settleYears(results, old, keep) {
+  const parts = {}, bits = [];
+  let failed = 0;
+  for (const r of results) {
+    const k = `year=${r.year}`;
+    if (r.part) { parts[k] = r.part; bits.push(`${r.year}년 ${r.part.rows.length.toLocaleString("ko-KR")}줄`); continue; }
+    failed += 1;
+    const prev = old?.[k];
+    const kept = prev && keep(r.year, prev) ? keepPart(prev) : null;
+    if (kept) parts[k] = kept;
+    bits.push(`${r.year}년 못 받음(${r.error})${kept ? " · 예전 것 그대로" : ""}`);
+  }
+  if (failed === results.length) return { error: results.map((r) => `${r.year}년 못 받음(${r.error})`).join(" · ") };   // 단계 실패: 예전 것은 모두 그대로
+  return { parts, bits, failed };
+}
+
+/**
+ * 받은 응답이 year 해 것인가 → 문제 글(맞거나 알 수 없으면 빈 글자). url = 확장이 연 화면 주소.
+ * 요청의 기수(gisu)가 연 화면의 기수와 다르거나, 요청의 연도 칸(ym_insa·ac_start_date·start_date·dt_from)이 그해가 아니면 다른 해 응답이다.
+ */
+export function responseYearProblem(key, year, url) {
+  const k = String(key ?? "");
+  const want = +((String(url ?? "").match(/[?&]gisu=(\d+)/) || [])[1]);
+  const got = gisuOf(k);
+  if (want && got && want !== got) return `화면이 다른 해로 열려 ${year}년 자료를 받지 못했습니다(받은 응답 기수 ${got}, 연 화면 기수 ${want})`;
+  for (const name of ["ym_insa", "ac_start_date", "start_date", "dt_from"]) {
+    const y = yearIn(k, name);
+    if (y && y !== year) return `${year}년이 아닌 ${y}년 응답이 왔습니다(${name}). 이번 것은 저장하지 않았습니다`;
+  }
+  return "";
+}
+
+/** 0줄 분개장: 같은 해에 줄이 있던 분개장을 0줄로 바꾸지 않는다(새해 첫 0줄은 저장 — 작년 것은 yearSave 가 작년 자리로 옮긴다). */
+export function journalEmptyProblem(all, key, rows) {
+  if (rows > 0) return "";
+  const y = journalYearOf(String(key ?? ""));
+  const had = Object.entries(all?.wehago_journal?.parts || {}).some(([k, p]) => journalYearOf(k) === y && (p.rows || []).length > 0);
+  return had ? `${y}년 분개장이 0줄로 왔습니다(전에는 줄이 있었음). 받지 않고 예전 것을 그대로 둡니다` : "";
 }
