@@ -266,7 +266,8 @@ describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
     expect(reportNav(rows, [], "#report/week/2026-12-18")).toMatch(/href="#report\/week" aria-current="page"/);   // 이번 기간을 기간 칸으로 연 주소도 주간 줄
     expect(reportNav(rows, [], "#report/week/2026-12-04")).not.toContain("aria-current");   // 지난 기간(인쇄본 아님)은 표시 없음(검토 지적)
     expect(reportNav(rows, [], "#report/week/2026-11-27/p")).not.toContain("aria-current");   // 목록 밖 옛 인쇄본도
-    expect(reportNav([], [], "#reports")).toContain('href="#report/team"');   // 자료가 없어도 팀장 보고 링크
+    expect(reportNav([], [], "#reports")).toContain('href="#report/team"');
+    expect(reportNav(rows, [], "#report/team/t1")).toMatch(/href="#report\/team" aria-current="page"/);   // 팀을 고른 팀장 보고   // 자료가 없어도 팀장 보고 링크
     expect(reportNav(rows, [], "#report/week")).toContain("아직 인쇄한 보고가 없습니다");
     expect(reportNav([], [], "#reports/list")).toContain("분개장을 수집하면 대표 보고를 만듭니다");
   });

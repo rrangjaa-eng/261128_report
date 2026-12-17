@@ -251,9 +251,9 @@ export function printedList(a: Archive, n = 6): PrintedRow[] {
 }
 /** 보고서 왼쪽 목록(시안 C): 이번에 낼 것 · 낸 것 · 다른 보고. here = 지금 주소(그 줄에 aria-current). 상태는 앞 토막만, 전체는 title. */
 export function reportNav(rows: ReportRow[], printed: PrintedRow[], here: string): string {
-  // 지금 보는 줄: 주소가 같은 줄, 아니면 이번 기간을 기간 칸으로 연 주소(open/key). 지난 기간·목록 밖 인쇄본은 표시 없음.
+  // 지금 보는 줄: 주소가 같은 줄, 팀을 고른 팀장 보고(#report/team/<팀>), 아니면 이번 기간을 기간 칸으로 연 주소(open/key). 지난 기간·목록 밖 인쇄본은 표시 없음.
   const links = [...rows.map((r) => r.open), "#report/team", ...printed.map((p) => p.href)];
-  const cur = links.includes(here) ? here : rows.find((r) => r.key && here === `${r.open}/${r.key}`)?.open;
+  const cur = links.includes(here) ? here : here.startsWith("#report/team/") ? "#report/team" : rows.find((r) => r.key && here === `${r.open}/${r.key}`)?.open;
   const item = (href: string, title: string, right: string, extra = "") =>
     `<li><a class="rn-i" href="${esc(href)}"${href === cur ? ' aria-current="page"' : ""}><span class="rn-t">${esc(title)}</span>${right}</a>${extra}</li>`;
   const st = (r: ReportRow) => `<span class="rl-st is-${r.tone}" title="${esc(r.status)}">${esc(r.status.split(" · ")[0]!)}</span>`;

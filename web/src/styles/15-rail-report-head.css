@@ -66,21 +66,26 @@
 .kdoc .grid td.pj { width: 1%; white-space: nowrap; }
 .kdoc .grid td.pj .pj-t { display: inline-block; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media print { .kdoc .grid td.pj .pj-t { max-width: 9em; } }
-@media screen and (max-width: 860px) { .kdoc table.grid.stack td.pj { width: auto; white-space: normal; } .kdoc table.grid.stack td.pj .pj-t { max-width: 100%; white-space: normal; } }
+@media screen and (max-width: 600px) { .kdoc table.grid.stack td.pj { width: auto; white-space: normal; } .kdoc table.grid.stack td.pj .pj-t { max-width: 100%; white-space: normal; } }
 /* 거래처도 흔한 이름(8자 남짓)까지만, 넘으면 … — 남는 폭은 내용 칸으로(사용자 2026-12-02 「거래처 칸이 너무 많이」) */
 .kdoc .grid td.cl { width: 1%; white-space: nowrap; }
 .kdoc .grid td.cl .cl-t { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-@media screen and (max-width: 860px) { .kdoc table.grid.stack td.cl { width: auto; white-space: normal; } .kdoc table.grid.stack td.cl .cl-t { max-width: 100%; white-space: normal; } }
+@media screen and (max-width: 600px) { .kdoc table.grid.stack td.cl { width: auto; white-space: normal; } .kdoc table.grid.stack td.cl .cl-t { max-width: 100%; white-space: normal; } }
 /* PC·종이: 줄임표 칸(프로젝트·거래처)은 종이가 좁으면 머리글 너비까지 줄어든다(max-width: 0 = 칸 최소 너비를 이름 상한에 묶지 않음 —
    2026-12-17 연간 「프로젝트 이익」·경영관리 출금 표 가로 넘침의 원인). 넉넉하면 이름 상한(10em·8em)까지 펴진다.
-   쌓지 않는 너비(601px~)와 종이 모두. 600px 이하는 줄마다 쌓기(.stack)라 그대로. 고친 표시(sup.ed)가 붙은 칸은 그 몫을 남긴다. */
+   쌓지 않는 너비(601px~)와 종이 모두. 600px 이하는 줄마다 쌓기(.stack, 위 두 줄)라 그대로. 고친 표시(경영관리 .mg-ed·대표 보고 sup.ed)가 붙은 칸은 그 몫을 남긴다. */
 @media print, screen and (min-width: 601px) {
   .kdoc .grid td.pj { width: 20%; max-width: 0; } .kdoc .grid td.pj .pj-t { max-width: min(10em, 100%); }
   .kdoc .grid td.cl:not(.full) { width: 16%; max-width: 0; } .kdoc .grid td.cl:not(.full) .cl-t { max-width: min(8em, 100%); }
+  .kdoc .grid td.pj:has(> .mg-ed) .pj-t { max-width: min(10em, calc(100% - 3.5em)); }
+  .kdoc .grid td.cl:not(.full):has(> .mg-ed) .cl-t { max-width: min(8em, calc(100% - 3.5em)); }
+}
+@media print { .kdoc .grid td.pj .pj-t { max-width: min(9em, 100%); } .kdoc .grid td.pj:has(> .mg-ed) .pj-t { max-width: min(9em, calc(100% - 3.5em)); } }
+/* 화면만: 대표 보고 고친 표시(sup.ed, 인쇄 안 됨)의 몫 */
+@media screen and (min-width: 601px) {
   .kdoc .grid td.pj:has(> sup.ed) .pj-t { max-width: min(10em, calc(100% - 2.5em)); }
   .kdoc .grid td.cl:not(.full):has(> sup.ed) .cl-t { max-width: min(8em, calc(100% - 2.5em)); }
 }
-@media print { .kdoc .grid td.pj .pj-t { max-width: min(9em, 100%); } }
 /* 대표 주간 「입금 예정일이 지난 것」: 거래처명은 전체를 보임(사용자 2026-12-02). 칸이 모자라면 낱말 단위로 줄바꿈, 날짜·일수·금액은 한 줄 */
 .kdoc .grid td.cl.full { width: auto; white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
 /* 출금 표 내용 칸: 요청 항목 한 줄, 넘치면 말줄임(사용자 2026-12-04) */
