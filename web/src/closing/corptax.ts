@@ -292,7 +292,11 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const fromAssets = assets.length ? (carYears(assets, st.year, null).filter((y) => y.year < st.year).at(-1)?.close ?? 0) : null;
   const carryIn = typeof c.carryIn === "number" ? Math.max(0, c.carryIn) : fromAssets ?? 0;
   const openFrom = typeof c.carryIn === "number" ? "작년 신고서(승용차 상각 한도 초과 누계)" : fromAssets !== null ? "고정자산관리대장·장부의 차로 계산(작년 신고서로 확인 안 됨)" : NO_PRIOR;
-  const back = over ? 0 : Math.min(carryIn, Math.round(depLimit - bizDep));
+  // 올해 비용으로 돌리는 몫은 작년 신고서로 확인된 이월분에서만(대장으로 센 것은 남은 금액 표시에만, 법인세 예상에 넣지 않음).
+  const room = over ? 0 : Math.max(0, Math.round(depLimit - bizDep));
+  const confirmedIn = typeof c.carryIn === "number" ? carryIn : 0;
+  const back = Math.min(confirmedIn, room);
+  const couldBack = typeof c.carryIn === "number" ? 0 : Math.min(carryIn, room);
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${Math.round(part * 1000) / 10}%)`;
   const parts = [
@@ -304,10 +308,8 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
     !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",
     !c.log ? (priorLog ? "운행기록부 답이 없어 작년 신고서(과세표준 − 장부 세전이익 = 승용차 상각 초과)로 운행기록부가 있었다고 봄" : "운행기록부 답이 없어 있다고 보고 계산함") : "",
   ].filter(Boolean);
-  // 작년 신고서로 확인 안 된 이월분(대장으로 센 것)을 올해 비용으로 돌리는 계산은 법인세 예상에 넣지 않는다(세무사 확인).
-  const unconfirmedBack = back > 0 && typeof c.carryIn !== "number";
-  if (unconfirmedBack) parts.push(`작년 신고서로 확인 안 된 이월분 ${won(back)}을 비용으로 돌리는 계산이라 법인세 예상에 넣지 않았습니다(작년 신고서를 넣거나 세무사 확인)`);
-  const confident = (sure || (kind === "승용차" && log !== null)) && !unconfirmedBack;
+  if (couldBack > 0) parts.push(`작년 신고서로 확인되면 올해 이월분 ${won(couldBack)}을 비용으로 돌릴 수 있습니다(대장으로 센 이월분이라 법인세 예상에는 넣지 않음)`);
+  const confident = sure || (kind === "승용차" && log !== null);
   const bd = Math.round(bizDep), cs = Math.round(cost);
   const carry: Carry = { open: carryIn, openFrom, add: over, use: back, close: carryIn + over - back,
     ...(scope.yearEnd && assets.length ? { years: carYears(assets, st.year, { book: bizDep, limit: depLimit, add: over, use: back, open: carryIn }) } : {}) };

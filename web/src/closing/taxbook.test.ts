@@ -123,10 +123,19 @@ describe("이월결손금·세액공제 이월", () => {
 });
 
 describe("작년 신고서로 확인 안 된 승용차 이월분", () => {
-  it("대장으로 센 이월분을 비용으로 돌리면 법인세 예상에 넣지 않고 확인 필요", () => {
+  it("대장으로 센 이월분은 남은 금액에만 보이고, 올해 비용으로 돌리는 몫은 법인세 예상에 넣지 않는다(나머지 조정은 그대로 넣음)", () => {
     const a = year(taxAdjustments(st, base, { car: { ...car, dep: 0 } }, { yearEnd: true }), "car");
-    expect(a.side[0]!.carry!.use).toBeGreaterThan(0);
-    expect(a).toMatchObject({ include: false, status: "확인 필요" });
+    expect(a.side[0]!.carry!.open).toBeGreaterThan(0);
+    expect(a.side[0]!.carry!.use).toBe(0);
+    expect(a.side[0]!.diff).toBe(0);
+    expect(a).toMatchObject({ include: true, status: "넣음", amount: 0 });
+    expect(a.why).toContain("작년 신고서로 확인되면");
+  });
+  it("운행기록부가 없으면 한도 넘은 차 비용은 확인 안 된 이월분과 상관없이 넣는다", () => {
+    const a = year(taxAdjustments(st, base, { car: { ...car, dep: 0, log: "아니오" } }, { yearEnd: true }), "car");
+    const cost = a.side.find((s) => s.key === "car-cost")!;
+    expect(a.include).toBe(true);
+    expect(a.amount).toBe(cost.diff);
   });
   it("작년 신고서 값이 있으면 넣음", () => {
     const a = year(taxAdjustments(st, base, { car: { ...car, dep: 0, carryIn: 4_000_000 } }, { yearEnd: true }), "car");
