@@ -23,6 +23,7 @@ import type { Worklog } from "../worklog/model";
 import { kindMonths, leadText, type KindMonth } from "../worklog/measures";
 import { cardByUseMonth, inputLag, type Ledger } from "../worklog/ledger";
 import type { RequestVsEvent } from "./stages";
+import type { CardUse } from "./recurring";
 import { payLabel } from "./payreq";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
@@ -90,6 +91,8 @@ export interface WatchInput {
   loans: Loan[] | null;
   /** 최소 보유현금(설정, 대표 보고 모델 minCash). 정하지 않으면 null. */
   minCash: number | null;
+  /** 위하고 카드 목록 사용 줄(recurring.ts cardUses, 대표 보고 모델 cardUses). 없으면 null. */
+  cards: CardUse[] | null;
 }
 export interface Watch {
   rows: WatchRow[];
@@ -191,6 +194,15 @@ export function buildWatch(i: WatchInput): Watch {
   const intNow = intOf(i.lines, i.year), intPrev = pair.prev && i.prevLines ? intOf(i.prevLines, py) : null;
   const netInt = (x: { exp: Map<string, number>; inc: Map<string, number> }, mm?: string) =>
     mm === undefined ? (subSum(x.exp) ?? 0) - (subSum(x.inc) ?? 0) : (x.exp.get(mm) ?? 0) - (x.inc.get(mm) ?? 0);
+  // 운영 효율 자: 반복 카드 결제 — 위하고 카드 목록(cardUses 한 읽기)을 가맹점 거래처코드로 묶어, 고른 달마다 쓴 가맹점(「매달 나간 거래처」와 같은 「매달」 뜻).
+  const cardIn = (i.cards ?? []).filter((u) => hasTradeCode(u.shop) && u.date.slice(0, 4) === i.year && +u.date.slice(4, 6) >= i.from && +u.date.slice(4, 6) <= i.to);
+  const shops = new Map<string, CardUse[]>();
+  for (const u of cardIn) shops.set(u.shop, [...(shops.get(u.shop) ?? []), u]);
+  const shopMonth = (us: CardUse[], m: number) => us.filter((u) => +u.date.slice(4, 6) === m);
+  const repeat = [...shops].map(([shop, us]) => {
+    const last = us.reduce((a, u) => (u.date >= a.date ? u : a));
+    return { shop, name: last.shopName, acct: last.acctName, used: months.filter((m) => shopMonth(us, m).length).length, n: us.length, sum: us.reduce((a, u) => a + u.amount, 0), us };
+  }).filter((x) => x.used === nMonths).sort((a, b) => b.sum - a.sum);
   const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
@@ -207,6 +219,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "ledger-speed", group: "운영 효율", label: "장부 정리 속도(계산서 입력까지 걸린 날, 끝난 마지막 달)", now: lastLag === null ? null : lagOf(i.year, lastLag, "전자세금계산서"), prev: lastLag === null ? null : lagOf(py, lastLag, "전자세금계산서"), unit: "일", flag: null },
     { key: "pay-late", group: "운영 효율", label: "행사가 끝난 뒤 등록한 지급 요청 몫", now: reqIn.length ? lateIn.length / reqIn.length : null, prev: null, unit: "%", flag: null },
     { key: "interest", group: "운영 효율", label: "순이자(이자비용 − 이자수익)", now: netInt(intNow), prev: intPrev ? netInt(intPrev) : null, unit: "원", flag: null },
+    { key: "card-repeat", group: "운영 효율", label: "매달 같은 가맹점에 낸 카드 결제(가맹점 수)", now: i.cards ? repeat.length : null, prev: null, unit: "곳", flag: null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -323,6 +336,20 @@ export function buildWatch(i: WatchInput): Watch {
         + `빌린 돈은 대표 보고 차입금과 같은 값(장부 잔액·올해 1월 1일~기준일 이자, 고른 달과 상관없음; 잔액 남은 차입만이고 거래처코드 없는 이자는 빠져 위 달별 이자비용 합과 다를 수 있음). 남는 현금으로 이자가 높은 차입을 먼저 갚을지 보는 근거 — 갚을 금액·순서 기준은 정하지 않아 주의 표시는 없음. `
         + (intPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
     }),
+    "card-repeat": (pick) => {
+      const x = repeat.find((r) => r.shop === pick);
+      return {
+        cols: [col("가맹점", null), col("최근 계정", null), col("쓴 달", "달"), col("건수", "건"), col("기간 합", "원"), col("한 달 평균", "원")],
+        rows: repeat.map((r) => ({ key: r.shop, cells: [r.name, r.acct, r.used, r.n, r.sum, r.sum / nMonths], flag: null })),
+        pickWhy: { hint: "가맹점을 누르면 달별 결제를 봅니다.", title: "달별 결제" },
+        ...(x ? { why: [{ by: "달", cols: [col("달", null), col("건수", "건"), col("금액", "원")],
+          rows: months.map((m) => { const us = shopMonth(x.us, m); return { key: String(m), cells: [`${m}월`, us.length, us.reduce((a, u) => a + u.amount, 0)], flag: null }; }) }] } : {}),
+        how: i.cards ? `${i.year}년 ${span} 위하고 카드 목록(카드사 매입, 전표상태 확정 가능·전표 확정·중복 전표·미추천 — 예상 카드 대금과 같은 줄)을 가맹점 거래처코드로 묶음(코드 없는 줄은 뺌). `
+          + `고른 달마다 한 번 이상 쓴 가맹점만(「매달 나간 거래처」와 같은 뜻) — 구독·정기 결제처럼 해지·묶음 계약을 볼 곳. 최근 계정 = 가장 늦게 쓴 줄의 차변 계정. 한 달 평균 = 기간 합 ÷ 고른 달 수. `
+          + `카드 목록은 올해 것만 받아 작년 칸은 비움. 주의 기준은 정하지 않음.`
+          : "위하고 카드 목록이 없어 비움.",
+      };
+    },
     "work-kind": () => ({
       cols: [col("달", null), col("정기 업무", "건"), col("요청·이슈 대응", "건"), col("개선", "건"), col("계", "건"), col("요청·이슈 몫", "%"), col("재작업", "건"), col("할 일 처리 소요일(중앙값)", null)],
       rows: (km ?? []).map((m) => ({ key: m.month, cells: [`${+m.month.slice(5)}월`, m.kinds.정기, m.kinds.이슈, m.kinds.개선, m.total, m.total ? m.kinds.이슈 / m.total : null, m.redo, m.lead ? `${leadText(m.lead.median)}(${cnt(m.lead.n)}건)` : null], flag: null })),
