@@ -40,12 +40,16 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   it("행사 대금 시차: 달별 장부 매출·원가와 현금흐름표(통장)의 고객 입금·업체 지급·본업 증감·달 말 잔액, 업체 지급이 더 많은 달 수", () => {
     const zero = () => Object.fromEntries(ITEMS.map(([k]) => [k, 0])) as Record<CashKey, number>;
     const m1 = { month: 1, op: -300, inv: 0, fin: 0, total: -300, end: 700, cash: { ...zero(), 고객: 200, 업체: -500 } };
-    const cf = { months: [m1] } as unknown as CashStatement;
+    const cf = { year: 2026, months: [m1] } as unknown as CashStatement;
     const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: cf });
     expect(x.rows.find((q) => q.key === "event-gap")!.now).toBe(1);
     const d = x.detail("event-gap")!;
-    expect(d.cols.map((c) => c.label)).toEqual(["달", "장부 매출", "장부 원가", "고객 입금", "업체 지급", "입금 − 지급", "본업 현금 증감", "달 말 통장 잔액"]);
+    expect(d.cols.map((c) => c.label)).toEqual(["달", "장부 매출", "장부 원가", "고객 입금", "업체 지급(외주·매입·경비)", "입금 − 지급", "본업 현금 증감", "달 말 통장 잔액"]);
     expect(d.rows).toEqual([{ key: "1", cells: ["1월", 5000, 0, 200, 500, -300, -300, 700], flag: "주의" }]);
+    // 다른 해의 현금흐름표는 붙이지 않는다
+    const y = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: { ...cf, year: 2025 } as CashStatement });
+    expect(y.rows.find((q) => q.key === "event-gap")!.now).toBeNull();
+    expect(y.detail("event-gap")!.rows).toEqual([]);
   });
   it("입금까지 걸린 날: 회수 성적표(scorecard) 값을 그대로, 최근 느려진 거래처는 주의", () => {
     const sc = { rows: [

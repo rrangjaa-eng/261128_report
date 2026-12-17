@@ -74,12 +74,15 @@ export function buildWatch(i: WatchInput): Watch {
   const concPrev = pair.prev && i.prevLines ? salesConcentration(i.prevLines, ymd(py, i.from, "01"), ymd(py, i.to, "31")) : null;
   const sc = i.scorecard;
   // 행사 대금 시차: 달별 장부 매출(salesTotal)·원가(비용표 변동비 줄)와 현금흐름표 달별 고객 입금·업체 지급(cashstmt 항목 「고객」「업체」).
-  const cashM = (i.cash?.months ?? []).filter((m) => m.month >= i.from && m.month <= i.to);
+  // 현금흐름표는 그 해(cash.year)의 것만: 다른 해를 고르면 현금 칸은 모름.
+  const cf = i.cash && i.cash.year === +i.year ? i.cash : null;
+  const cashM = (cf?.months ?? []).filter((m) => m.month >= i.from && m.month <= i.to);
+  const cogs = fv.find((r) => r.kind === "변동비(원가)")!;
   const gapMonths = cashM.filter((m) => -m.cash["업체"] > m.cash["고객"]);
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
       flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
-    { key: "event-gap", group: "매출", label: "행사 대금 시차(업체 지급이 고객 입금보다 많은 달)", now: i.cash ? gapMonths.length : null, prev: null, unit: "달", flag: null },
+    { key: "event-gap", group: "매출", label: "행사 대금 시차(업체 지급이 고객 입금보다 많은 달)", now: cf ? gapMonths.length : null, prev: null, unit: "달", flag: null },
     { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: sc?.total.avgDays ?? null, prev: null, unit: "일", flag: sc?.rows.some((r) => r.slowing) ? "주의" : null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
@@ -100,16 +103,16 @@ export function buildWatch(i: WatchInput): Watch {
         + (concPrev ? "작년은 작년 분개장 같은 달(같은 거래처 코드)." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
     }),
     "event-gap": () => ({
-      cols: [col("달", null), col("장부 매출", "원"), col("장부 원가", "원"), col("고객 입금", "원"), col("업체 지급", "원"), col("입금 − 지급", "원"), col("본업 현금 증감", "원"), col("달 말 통장 잔액", "원")],
+      cols: [col("달", null), col("장부 매출", "원"), col("장부 원가", "원"), col("고객 입금", "원"), col("업체 지급(외주·매입·경비)", "원"), col("입금 − 지급", "원"), col("본업 현금 증감", "원"), col("달 말 통장 잔액", "원")],
       rows: cashM.map((m) => {
         const k = m.month - i.from, inn = m.cash["고객"], out = -m.cash["업체"];
-        return { key: String(m.month), cells: [`${m.month}월`, salesTotal(i.lines, ymd(i.year, m.month, "01"), ymd(i.year, m.month, "31")).amount, fv[1]!.months[k] ?? null, inn, out, inn - out, m.op, m.end],
+        return { key: String(m.month), cells: [`${m.month}월`, salesTotal(i.lines, ymd(i.year, m.month, "01"), ymd(i.year, m.month, "31")).amount, cogs.months[k] ?? null, inn, out, inn - out, m.op, m.end],
           flag: out > inn ? "주의" as const : null };
       }),
-      how: i.cash
-        ? `${i.year}년 ${span} 달별. 장부 매출 = 매출 계정(계산서 기준), 장부 원가 = 원가 계정(고정비·변동비 줄과 같은 값). 고객 입금·업체 지급·본업 현금 증감·달 말 잔액은 결산·세금 현금흐름표(통장 전표의 상대 계정으로 나눔, 부가세 포함) 그대로 — 그 표가 끝난 달까지라 그 뒤 달은 없음. `
+      how: cf
+        ? `${i.year}년 ${span} 달별. 장부 매출 = 매출 계정(계산서 기준), 장부 원가 = 원가 계정(고정비·변동비 줄과 같은 값). 고객 입금·업체 지급·본업 현금 증감·달 말 잔액은 결산·세금 현금흐름표(통장 전표의 상대 계정으로 나눔, 부가세 포함 — 업체 지급은 외주·매입 대금에 협력업체에 낸 경비·미지급금·선급금 지급도 들어가 장부 원가보다 넓음) 그대로 — 그 표가 끝난 달까지라 그 뒤 달은 없음. `
           + `「주의」 = 그 달 업체 지급이 고객 입금보다 많음(행사 원가를 먼저 내고 매출 대금은 늦게 받는 달). 큰 행사 달 두세 달 뒤 잔액을 함께 봄.`
-        : "결산·세금 현금흐름표가 없어 비움.",
+        : i.cash ? `결산·세금 현금흐름표는 ${i.cash.year}년 것이라 ${i.year}년 달별 현금은 비움.` : "결산·세금 현금흐름표가 없어 비움.",
     }),
     "sales-days": () => ({
       cols: [col("거래처", null), col("올해 매출", "원"), col("다 받은 건", "건"), col("평균 회수일", "일"), col("가장 오래 걸린 날", "일"), col("60일 넘김 비율", "%"),
