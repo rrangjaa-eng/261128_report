@@ -244,7 +244,7 @@ async function checkActs(page, log, vp) {
     const tl = await todayFind(page, page.locator("#today-list [data-own-act]").filter({ hasText: /^보기$/ }).filter({ visible: true }).first());
     if (!(await tl.count())) problems.push("현황 확인할 것에 점검 [보기] 단추가 없음");
     else {
-      await tl.click(); await page.waitForSelector("#proof-drawer.open"); await settled(page, "#proof-drawer");
+      await tl.click(); await page.waitForSelector("#proof-drawer.open", { timeout: 5000 }); await settled(page, "#proof-drawer");
       const d = await page.evaluate(() => { const x = [document.querySelector("#proof-drawer.open")].find((e) => e && visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
       if (!d.open || !d.rows || !d.inView) problems.push(`[보기] 창: ${JSON.stringify(d)}`);
       await shot("2_look");
@@ -500,7 +500,7 @@ async function editsDrawer(page, log, vp) {
     if (await page.locator("#report .report-edits").count()) problems.push("보고서 맨 아래에 예전 「고친 것」 표가 남아 있음");
     const btn = page.locator("#report [data-edits-open]");
     if (!(await btn.isVisible())) { problems.push("위 줄에 「고친 것」 단추가 없음"); return; }
-    await btn.click(); await page.waitForSelector("#ed-drawer.open"); await settled(page, "#ed-drawer");
+    await btn.click(); await page.waitForSelector("#ed-drawer.open", { timeout: 5000 }); await settled(page, "#ed-drawer");
     const d = await page.evaluate(() => { const el = document.querySelector("#ed-drawer"); const r = el?.getBoundingClientRect(); return { open: !!el?.classList.contains("open"), inView: !!r && r.top >= 0 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1, rows: el?.querySelectorAll("tbody tr").length ?? 0, doc: document.scrollingElement.scrollHeight - innerHeight }; });
     if (!d.open || !d.inView) problems.push(`서랍이 안 열리거나 화면 밖(${JSON.stringify(d)})`);
     if (d.rows !== 1) problems.push(`서랍 줄 수 ${d.rows}(1이어야 함)`);
@@ -907,12 +907,12 @@ async function checkRoute(page, r, problems) {
   problems.push(...s);
 }
 
-/** 한 검사: 그동안 난 콘솔·페이지 오류와 모르는 API 를 함께 본다. 실패하면 스크린샷. */
 /** 서랍·창이 열리는 움직임(transform .18s)이 끝날 때까지 기다린다. 정해 둔 시간만 쉬면 느린 CI 에서 움직이는 중에 재서 「화면 밖」으로 잘못 나온다(2026-12-17 배포 검사). */
 async function settled(page, sel) {
-  await page.waitForFunction((s) => { const el = document.querySelector(s); return !!el && el.getAnimations({ subtree: false }).every((a) => a.playState !== "running" && a.playState !== "pending"); }, sel, { timeout: 5000 });
+  await page.waitForFunction((s) => { const el = document.querySelector(s); return !!el && el.getAnimations({ subtree: false }).every((a) => a.playState !== "running" && !a.pending); }, sel, { timeout: 5000 });
 }
 
+/** 한 검사: 그동안 난 콘솔·페이지 오류와 모르는 API 를 함께 본다. 실패하면 스크린샷. */
 async function step(name, page, log, fn) {
   log.errors.length = 0; log.unknownApi.length = 0;
   const problems = [];
