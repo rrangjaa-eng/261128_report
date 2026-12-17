@@ -112,7 +112,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
   if (rw) t.push(proofTemplate("runway", "현금 보유 개월 수", `${esc(rw.basis)}.<br>${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월 말 기준입니다. 결산·세금 › 현금흐름표(올해)의 재무 건전성 점검과 같은 계산을 함께 씁니다. 3개월분 이상이면 양호, 1.5개월분보다 적으면 주의로 봅니다(정기예금·적금을 포함해 3개월분 이상이면 참고).`,
     [], "분개장 · 거래처별초기이월"));
   const added = m.unplannedRequests.filter((q) => st.added.has(q.id));
-  t.push(proofTemplate("pay", "이번 주 지급 예정액", `${day(m.fourWeeks.payDate)}에 집행할 출금입니다. 위하고 자금계획의 금요일 출금 중 체크한 것과, 자금계획에 없는 지급 요청 중 더한 것만 계산합니다. 대표 승인까지 완료된 요청은 이미 나간 것이라 반영하지 않습니다.`,
+  t.push(proofTemplate("pay", "이번 주 지급 예정액", `${day(m.fourWeeks.payDate)}에 집행할 출금입니다. 위하고 자금계획의 금요일 출금 중 체크한 것, 자금 현황에서 직접 넣은 그날 출금, 자금계획에 없는 지급 요청 중 더한 것만 계산합니다. 대표 승인까지 완료된 요청은 이미 나간 것이라 반영하지 않습니다.`,
     [...pays.map((x) => [esc(x.client), wonU(x.amount)] as Pair), ...added.map((q) => [`${esc(q.client)} <span class="sub">자금계획에 없는 요청</span>`, wonU(q.amount)] as Pair), ["합", `<b>${wonU(pj.payTotal)}</b>`]],
     "위하고 자금계획 · 인트라넷 지급요청서", "#own/pay"));
   t.push(proofTemplate("ar", "회수 기일 경과 채권", "입금 예정일이 지난 매출채권입니다. 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤입니다. 금액이 큰 곳부터 연락합니다.",

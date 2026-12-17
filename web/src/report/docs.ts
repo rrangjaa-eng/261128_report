@@ -54,7 +54,7 @@ export const monthCell = (f: MonthFlow, y: string) =>
 /** 지급 요청 칸: 인트라넷 지급요청서와 대조한 결과. 요청서 없음·금액 다름은 눈에 띄게. */
 export function requestCell(m: ReportModel, p: Payout): string {
   const q = p.request;
-  if (!q) return `<span class="warn">요청서 없음</span>`;
+  if (!q) return p.manual ? `<span class="sub">직접 입력</span>` : `<span class="warn">요청서 없음</span>`;
   const extra = m.unplannedRequests.some((x) => x.id === p.id) ? `<span class="sub">자금계획에 없던 요청</span>` : "";
   const diff = q.amount !== p.amount ? `<span class="sub warn">금액 다름 · 요청 ${won(q.amount)}</span>` : "";
   return `${esc(q.requester)} <span class="nowrap">${md(q.date)}</span>${diff}${extra}`;

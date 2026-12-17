@@ -44,3 +44,8 @@ export function manualOutEvents(xs: ManualOut[], asOf: string): CashEvent[] {
     label: x.label, cat: MANUAL_OUT_CAT, how: `자금 현황에서 직접 입력한 예정 출금 ${x.amount.toLocaleString("ko-KR")}원(반영한 금액·날짜 그대로).`,
   }));
 }
+
+/** 이번 금요일(payDate, YYYYMMDD)에 나갈 직접 넣은 출금(이체 빼고, 기준일 뒤). 금요일 출금 표에 줄로·합계에 더하고, 4주 전망의 예상에서는 뺀다(사용자 카드 2026-12-17). */
+export function fridayManualOut(xs: ManualOut[], payDate: string, asOf: string): ManualOut[] {
+  return xs.filter((x) => !isTransfer(x) && x.date === payDate && x.date > asOf);
+}

@@ -30,7 +30,7 @@ import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
-import { isTransfer, manualOutEvents, type ManualOut } from "../calc/manualout";
+import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
 import { monthlyPL } from "../calc/profit";
@@ -296,8 +296,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const expectedEv: CashEvent[] = [...budget.events, ...inflow.events, ...lateOut.events, ...recurring.events, ...corpTaxEv, ...loanPay.flatMap((x) => x.events), ...manualOutEvents(opts.manualOut ?? [], asOf)];
   const mf = reuseOut("mf", () => forecastMonths({ start, plan: plan.items, extra: [], loans: loanFc.rows, lines, opening, openingRows: book.openingRows, expected: expectedEv, prevLines: prev.lines ?? [] }));
   // 4주 전망: 세금(끝난 기간 부가세·원천세 등 + 기간 중 쌓인 것)·차입금 만기도 확실한 예상으로(사용자 2026-12-04 「넣어」). 6달 계산의 결과를 그대로 씀.
-  const fw = reuseOut("fw", () => forecastWeeks({ start, plan: plan.items, extra: [], expected: [...expectedEv, ...mf.added, ...mf.taxExpected] }));
   const payDate = thisWeekFriday(asOf);
+  // 이번 금요일 직접 넣은 출금은 금요일 출금(payouts)으로 센다: 4주 전망의 예상에서는 빼 두 번 빠지지 않게(6달 전망은 그대로 예상).
+  const friManual = fridayManualOut(opts.manualOut ?? [], payDate, asOf), friManualIds = new Set(friManual.map((x) => `manual:${x.id}`));
+  const fw = reuseOut("fw", () => forecastWeeks({ start, plan: plan.items, extra: [], expected: [...expectedEv.filter((e) => !friManualIds.has(e.id)), ...mf.added, ...mf.taxExpected] }));
 
   // 지급 요청 ↔ 자금계획
   const payById = new Map(payRows.map((r) => [payIdOf(r), r]));
@@ -334,6 +336,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!.key, keyAlt: outKeys[i]!.alt, pick: planKey(p),
     request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
   }));
+  // 직접 넣은 예정 출금 중 이번 금요일 것: 금요일 출금 표 줄·합계에(사용자 카드 2026-12-17). 체크 열쇠 manual:<id>.
+  for (const x of friManual) payouts.push({ id: `manual-${x.id}`, client: x.label, amount: x.amount, key: null, pick: `manual:${x.id}`, request: null, checked: true, project: null, what: MANUAL_OUT_CAT, manual: true });
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제 자료: 올해 요청이 전부 들어가 있었음).
   // ① 장부에서 이미 나간 것으로 찾은 요청은 뺀다. ② 지급요청일이 오늘~이번 금요일. ③ 지급요청일이 비었으면 등록일이 2주 안.
   // 지난 지급요청일인데 장부에서 출금을 못 찾은 요청은 목록에 넣지 않고 점검에 건수로 알린다(이름으로 거래처를 못 찾아 못 맞춘 것이 많음).
