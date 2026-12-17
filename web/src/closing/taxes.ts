@@ -19,7 +19,7 @@ import { nextBizDay } from "../worklog/bizday";
 import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, WHT_WORDS, type WhtForm } from "./whtform";
 
-const biz = (d: string) => nextBizDay(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).replace(/-/g, "");
+const biz = (d: string) => nextBizDay(toIso(d)).replace(/-/g, "");
 
 export type DueState = "낼 것" | "자금계획에 있음" | "어림" | "확인 필요" | "냄";
 export interface DueRow {

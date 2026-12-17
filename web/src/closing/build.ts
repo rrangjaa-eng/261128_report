@@ -48,6 +48,7 @@ import { parseProjects, projectResults } from "../calc/projects";
 import { budgetOutlook } from "../calc/budget";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { remainingForecast, backtestRows, type CostBasis } from "./remaining";
+import { toIso } from "../calc/util";
 
 export type ClosingAnswers = Answers & TaxAnswers & {
   carryLoss?: number | null;
@@ -314,7 +315,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
     prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.asOf.slice(4)}`).revenue : null,
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
-    ocf: cash.Y.op, ocfBasis: `${cash.from.slice(0, 4)}-${cash.from.slice(4, 6)}-${cash.from.slice(6, 8)} ~ ${cash.to.slice(0, 4)}-${cash.to.slice(4, 6)}-${cash.to.slice(6, 8)}`,
+    ocf: cash.Y.op, ocfBasis: `${toIso(cash.from)} ~ ${toIso(cash.to)}`,
     collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
     loans: loansAt(inp.loanRows ?? [], lines, inp.openingTrades ?? null, st.asOf, st.year, ext.loanDue ?? null),
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,

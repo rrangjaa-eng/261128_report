@@ -50,7 +50,7 @@ import { attachEvidence } from "./checkEvidence";
 import { prevYearPL, statementRows, trialTotals, withoutClosingTransfer } from "../calc/statement";
 import { parseLooseAmount } from "../calc/money";
 import { payProject } from "../calc/payments";
-import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf } from "../calc/util";
+import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
 import type { CheckResult, Evidence } from "../calc/checks";
 import { scorecard, scorecardHtml } from "../calc/scorecard";
 import { clientRows } from "./clients";
@@ -571,7 +571,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     rows: gapKept.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
-      ...(() => { const ev = projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate; return ev && /^\d{8}$/.test(ev) ? { event: `${ev.slice(0, 4)}-${ev.slice(4, 6)}-${ev.slice(6, 8)}` } : {}; })(),
+      ...(() => { const ev = projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate; return ev && /^\d{8}$/.test(ev) ? { event: toIso(ev) } : {}; })(),
       approval: (() => { const p = projByCode.get(g.code); const o = p ? null : res.projects.find((r) => r.code === g.code)?.old;
         // 인트라넷 승인 순서 = 팀장 → 관리팀 → 대표(실제 자료 2026-12-04). 원인별 대상이 이 단계로 갈린다.
         return (o ? "예전 인트라넷 · " : "") + (mgmtOf(g.code) ? "관리팀 승인 끝" : (p?.ceoApproved ?? o?.ceoApproved) ? "대표 승인(관리팀 전)" : leadOk(g.code) ? "팀장 승인" : "팀장 승인 전"); })(),

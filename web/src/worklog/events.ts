@@ -2,14 +2,14 @@
 // 사이트 기록은 일지 "후보"이고, 처리량 표에는 누르지 않아도 「사이트 기록」으로 들어간다(검토 결정 라-2, 일지로 옮긴 것은 한 번만).
 import type { CheckLog, Entry, Evidence, SiteEvent, Worklog } from "./model";
 import { EVENT_AREA, evDismissed, hiddenEvent } from "./model";
-import { seoulIso, isoAddDays } from "../calc/util";
+import { seoulIso, isoAddDays, toIso } from "../calc/util";
 
 const day = (iso: string) => seoulIso(iso);
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 
 // ───────── 사이트 기록 만들기 ─────────
 export function transferEvent(x: { madeAt: string; payDate: string; file: string; items: { sig: string; amount: number }[] }): SiteEvent {
-  const pd = /^\d{8}$/.test(x.payDate) ? `${x.payDate.slice(0, 4)}-${x.payDate.slice(4, 6)}-${x.payDate.slice(6, 8)}` : x.payDate;
+  const pd = /^\d{8}$/.test(x.payDate) ? toIso(x.payDate) : x.payDate;
   return { id: `이체 파일|${x.madeAt}`, type: "이체 파일", at: x.madeAt, date: day(x.madeAt), label: `대량이체 파일 작성(지급일 ${md(pd)}, ${x.items.length}건)`,
     qty: { item: "지급", amount: x.items.length, unit: "건" }, amount: x.items.reduce((a, i) => a + i.amount, 0), due: pd, keys: [`지급일:${pd}`] };
 }

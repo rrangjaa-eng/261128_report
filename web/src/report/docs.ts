@@ -8,7 +8,7 @@ import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledge
 import { PENDING, day, eok, esc, fig, figE, md, month, pct, ratio, record, ref, won } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short, stackBar } from "./charts";
-import { isoMonthEnd as monthEnd } from "../calc/util";
+import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -721,7 +721,7 @@ function outlookAnnex(o: Outlook) {
   const p = (b: string, t: string) => `<p class="plain"><b>${b}</b>: ${t}</p>`;
   const share = o.pattern.share == null ? "작년 장부가 없어 0" : `작년 매출의 ${pct(o.pattern.share * 100)}`;
   return { title: "올해 전망 읽는 법", body:
-    p("확정", `${dot(`${o.basis.slice(0, 4)}-${o.basis.slice(4, 6)}-${o.basis.slice(6, 8)}`)}까지 장부에 든 매출·영업이익.`) +
+    p("확정", `${dot(toIso(o.basis))}까지 장부에 든 매출·영업이익.`) +
     p("확보", o.method === "늘림" ? "남은 달 예상 자료가 없어 지금까지 장부를 12달로 늘린 값." : "견적이 있는 프로젝트의 남은 매출(견적 − 장부 매출)과 남은 원가, 남은 달 판관비. 결산·세금 화면의 연말 어림과 같은 값.") +
     p("새 일감", `보통 = 작년 같은 날 뒤에 새로 장부에 생긴 프로젝트의 매출 비율(${share})만큼. 높게 = 팀 목표 매출까지(보통이 이미 목표를 넘으면 보통과 같음). 새 일감 이익은 올해 매출총이익률(${pct(o.grossMargin == null ? null : o.grossMargin * 100)})로 셈.`) +
     p("낮게 · 보통 · 높게", "낮게 = 확정 + 확보, 보통 = 낮게 + 새 일감, 높게 = 목표 매출까지 따는 경우.") };

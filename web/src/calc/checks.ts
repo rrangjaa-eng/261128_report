@@ -23,7 +23,7 @@ export interface EvTable { title: string; note?: string; heads: string[]; rows: 
 export interface Evidence { facts: [string, string][]; tables: EvTable[] }
 /** 근거 글에 쓰는 금액(원, 쉼표). */
 export const evWon = (n: number | null | undefined) => (n === null || n === undefined ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
-export const evIso = (d: string | null | undefined) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : String(d ?? ""));
+export const evIso = (d: string | null | undefined) => (d && /^\d{8}$/.test(d) ? toIso(d) : String(d ?? ""));
 
 // 원 단위 금액 합에서 생길 수 있는 부동소수 찌꺼기만 무시한다(사실상 0원 차이).
 const EPS = 1e-6;

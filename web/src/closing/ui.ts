@@ -1,7 +1,7 @@
 // 결산 칸을 화면에 붙인다. 답과 받은 조문 기록은 이 브라우저 저장소에만 둔다(서버로 보내지 않음).
 // 조문 확인 단추만 밖으로 나간다: 서버(/api/law-oc)에서 OC 를 받고, 확장이 이 PC 에서 법령 이름·조문 번호만 보내 받는다.
 import { failed } from "../failNote";
-import { seoulYmd, addDays } from "../calc/util";
+import { seoulYmd, addDays, toIso } from "../calc/util";
 import { pageList, secTabs } from "../secTabs";
 import { watchBlocks } from "./blockPager";
 import { pageToTop } from "../fit";
@@ -100,7 +100,7 @@ export function parseAnswers(entries: [string, string][]): ClosingAnswers {
 export const loadAnswers = async (b: Backend) => ((await b.get(ANSWERS)) as ClosingAnswers | undefined) ?? {};
 export const saveAnswers = (b: Backend, a: ClosingAnswers) => b.set(ANSWERS, a);
 
-const day = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : "시행일 미확인");
+const day = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : "시행일 미확인");
 
 export function lawStateText(r: ArticleResult, cmp?: ReturnType<typeof compareArticle>): string {
   if (!r.ok) return `조문을 못 받음: ${r.reason}`;
