@@ -26,9 +26,15 @@ describe("accountBalances", () => {
   ];
   it("잔액 = 초기이월(차변−대변) + 차변 − 대변", () => {
     const m = accountBalances(opening, lines);
-    expect(m.get("10100")).toEqual({ opening: 1000, debit: 500, credit: 200, balance: 1300 });
-    expect(m.get("26000")).toEqual({ opening: -1000, debit: 0, credit: 500, balance: -1500 });
-    expect(m.get("81100")).toEqual({ opening: 0, debit: 200, credit: 0, balance: 200 });
+    expect(m.get("10100")).toEqual({ name: "현금", opening: 1000, debit: 500, credit: 200, balance: 1300 });
+    expect(m.get("26000")).toEqual({ name: "차입금", opening: -1000, debit: 0, credit: 500, balance: -1500 });
+    expect(m.get("81100")).toEqual({ name: "", opening: 0, debit: 200, credit: 0, balance: 200 });
+  });
+  it("계정 이름: 초기이월 이름 먼저, 없으면 분개장의 처음 비지 않은 이름", () => {
+    const named = (d: string, a: string, n: string) => ({ ...line(d, "9", a, 1, 0), accountName: n });
+    const m = accountBalances(opening, [named("20260101", "10100", "보통"), named("20260102", "81100", ""), named("20260103", "81100", "복리후생비"), named("20260104", "81100", "다른 이름")]);
+    expect(m.get("10100")!.name).toBe("현금");
+    expect(m.get("81100")!.name).toBe("복리후생비");
   });
   it("upTo 날짜(포함)까지만 더한다", () => {
     const m = accountBalances(opening, lines, "20260115");

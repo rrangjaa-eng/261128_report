@@ -1,8 +1,8 @@
 // 분개장·초기이월 → 올해 손익과 기준일 재무상태(어림). 결산 전이라 자본 = 자산 − 부채로 센다.
 import type { JournalLine } from "../calc/journal";
-import type { OpeningEntry } from "../calc/ledger";
+import { accountBalances, type OpeningEntry } from "../calc/ledger";
 import { debitNormal, groupOf, type Group } from "./classify";
-import { inAny, isCode, LOANS, openingToBalance, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
+import { inAny, isCode, LOANS, TRADE_RECEIVABLE, type CodeSet } from "../calc/accounts";
 import { plRows } from "../calc/profit";
 
 /** 빌린 돈: 가수금 + 차입금(accounts.ts LOANS). */
@@ -37,30 +37,14 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
   const months = Number(to.slice(4, 6));
   const daysInMonth = new Date(Date.UTC(year, months, 0)).getUTCDate();
   const elapsed = months - 1 + Number(to.slice(6, 8)) / daysInMonth;
-  const unknown = new Set<string>();
-  const raw = new Map<string, { name: string; dc: number }>(); // 차변 − 대변
-  const add = (code: string, name: string, dc: number) => {
-    const r = raw.get(code) ?? { name, dc: 0 };
-    if (!r.name) r.name = name;
-    r.dc += dc; raw.set(code, r);
-  };
-  for (const o of opening) {
-    const g = groupOf(o.account, o.name);
-    if (!g) { unknown.add(o.account); continue; }
-    // 초기이월 부호는 계산 쪽 규칙 그대로(차감 계정 누계액·충당금은 대변).
-    add(o.account, o.name, openingToBalance(o.account, o.amount, o.name) ?? 0);
-  }
+  // 계정 잔액(초기이월 + 분개장, 차변−대변)은 calc/ledger.ts accountBalances 한 곳에서. 결산 묶음을 모르는 계정은 따로 모은다.
+  const bal = accountBalances(opening, lines, to);
+  const unknown = new Set<string>([...opening.map((o) => o.account), ...bal.keys()].filter((c) => !groupOf(c)));
   const plRaw = new Map<string, { name: string; amount: number }>();
   // 법인세 결산분개(차 법인세비용 / 대 선납세금·미지급세금)가 든 전표: 그 전표의 선납세금 대변은 선납액에서 빼지 않는다(결산분개 전 잔액, 코덱스 검토 H03).
   const taxVouchers = new Set(lines.filter((l) => l.date <= to && groupOf(l.account, l.accountName) === "법인세").map((l) => `${l.date}|${l.voucher}`));
   let prepaidBack = 0;
-  for (const l of lines) {
-    if (l.date <= to && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
-    if (l.date > to) continue;
-    const g = groupOf(l.account, l.accountName);
-    if (!g) { unknown.add(l.account); continue; }
-    add(l.account, l.accountName, l.debit - l.credit);
-  }
+  for (const l of lines) if (l.date <= to && isCode(l.account, "prepaidTax") && l.credit > 0 && taxVouchers.has(`${l.date}|${l.voucher}`)) prepaidBack += l.credit;
   // 손익 계정 금액(정상 방향)은 calc/profit.ts plRows 한 곳에서.
   for (const x of plRows(lines)) {
     if (x.date < start || x.date > to) continue;
@@ -68,9 +52,9 @@ export function statementsFrom(opening: OpeningEntry[], lines: JournalLine[], as
     r.amount += x.v; plRaw.set(x.line.account, r);
   }
   const balances: Statements["balances"] = new Map();
-  for (const [code, r] of raw) {
-    const g = groupOf(code, r.name)!;
-    balances.set(code, { name: r.name, balance: (debitNormal(g) ? r.dc : -r.dc) + 0, group: g });
+  for (const [code, b] of bal) {
+    const g = groupOf(code);
+    if (g) balances.set(code, { name: b.name, balance: (debitNormal(g) ? b.balance : -b.balance) + 0, group: g });
   }
   const pl: Statements["pl"] = new Map();
   for (const [code, r] of plRaw) {

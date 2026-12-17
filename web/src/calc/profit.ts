@@ -14,6 +14,12 @@ export const EXPENSE_SECS: readonly PLSection[] = ["원가", "판관비", "영�
 const normalOf = (sec: PLSection, l: JournalLine) => (sec === "매출" || sec === "영업외수익" ? l.credit - l.debit + 0 : l.debit - l.credit);
 /** 손익 줄 한 줄의 정상 방향 금액(손익 계정이 아니면 0). 줄 하나씩 견줄 때(맞추기·쪼개기) 쓴다. 합은 plSum. */
 export function plValue(l: JournalLine): number { const sec = plSection(l.account); return sec ? normalOf(sec, l) : 0; }
+/** 계정 잔액(차변−대변, calc/ledger.ts accountBalances) → 그해 손익(매출·영업외수익 − 비용 전부, 법인세 포함). 손익 구분은 plSection 한 곳. 결산 대체 전표가 들어 있으면 손익 계정이 0이라 0. */
+export function balanceProfit(bal: ReadonlyMap<string, { balance: number }>): number {
+  let p = 0;
+  for (const [code, b] of bal) if (plSection(code)) p -= b.balance;
+  return Math.round(p) + 0;
+}
 const rowsMemo = new WeakMap<readonly JournalLine[], PLRow[]>();
 /** 손익 줄만 한 번 가른 것. 같은 줄 배열이면 다시 가르지 않는다. */
 export function plRows(lines: readonly JournalLine[]): readonly PLRow[] {

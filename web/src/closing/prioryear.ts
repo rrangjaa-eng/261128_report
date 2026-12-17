@@ -3,7 +3,7 @@
 // 그 둘로 작년을 한 번 더 결산해, 아직 안 낸 작년 법인세(3/31)·지방소득세(4/30)를 올해 납부 일정에 더한다.
 import type { Captures } from "../localstore";
 import { normalizeJournal, normDate, type RawRow } from "../calc/journal";
-import { readPair } from "../calc/money";
+import { trialNets } from "../calc/statement";
 import { groupOf, kindOf, naturalAmount, parentCode } from "../calc/accounts";
 
 /** 작년 결산을 더하는 마지막 달은 보는 해 한 곳(calc/viewyear.ts)에서 정한다. */
@@ -20,14 +20,11 @@ const rowsOf = (c: Captures, s: string) => Object.values(c[s]?.parts ?? {}).flat
 export function priorOpeningRows(prevTrial: RawRow[], prevJournal: RawRow[], asOf?: string | null): RawRow[] {
   const key = parentCode;
   const bs = (code: string) => { const k = kindOf(code); return k === "자산" || k === "부채" || k === "자본"; };
+  // 시산표 읽기 한 곳(calc/statement trialNets). 못 읽은 계정이 있으면 틀린 초기이월을 만들지 않고 빈 목록(시산표 없을 때와 같이 손익만으로).
   const bal = new Map<string, { name: string; v: number }>();
-  for (const t of prevTrial) {
-    const code = String(t.cd_acctit ?? "").trim();
-    if (!/^\d{5}$/.test(code) || !bs(code)) continue;
-    const p = readPair(t.llp, t.rrp);
-    if ("error" in p) continue;
-    const k = key(code), b = bal.get(k) ?? { name: String(t.nm_acctit ?? ""), v: 0 };
-    b.v += p.debit - p.credit; bal.set(k, b);
+  for (const [k, t] of trialNets(prevTrial, { key, keep: bs })) {
+    if (t.net === null) return [];
+    bal.set(k, { name: t.name, v: t.net });
   }
   if (!bal.size) return [];
   for (const l of normalizeJournal(prevJournal).lines) {
