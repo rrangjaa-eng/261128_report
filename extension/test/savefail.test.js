@@ -3,10 +3,10 @@ import { describe, it, expect, vi } from "vitest";
 
 async function boot(setImpl, getImpl = async () => ({})) {
   vi.resetModules();
-  let onMsg;
+  let onMsg, onExt;
   const badge = { text: "", title: "" };
   globalThis.chrome = {
-    runtime: { getManifest: () => ({ version: "0" }), onMessage: { addListener: (f) => { onMsg = f; } }, onMessageExternal: { addListener: () => {} } },
+    runtime: { getManifest: () => ({ version: "0" }), onMessage: { addListener: (f) => { onMsg = f; } }, onMessageExternal: { addListener: (f) => { onExt = f; } } },
     storage: { local: { get: getImpl, set: setImpl, remove: async () => {} }, onChanged: { addListener: () => {} } },
     action: { setBadgeText: async ({ text }) => { badge.text = text; }, setTitle: async ({ title }) => { badge.title = title; } },
     tabs: { onRemoved: { addListener: () => {} }, onUpdated: { addListener: () => {} } },
@@ -15,7 +15,8 @@ async function boot(setImpl, getImpl = async () => ({})) {
   await import("../src/background.js");
   await new Promise((r) => setTimeout(r, 0));
   const send = (m) => new Promise((ok) => { if (!onMsg(m, { tab: { id: 1 } }, ok)) { /* 바로 답함 */ } });
-  return { send, badge };
+  const sendExt = (m) => new Promise((ok) => { onExt(m, {}, ok); });
+  return { send, sendExt, badge };
 }
 const msg = { type: "captured", source: "wehago_journal", key: "k", rows: [{ a: 1 }] };
 
@@ -55,5 +56,11 @@ describe("기억한 위하고 회사 번호를 못 읽으면", () => {
   it("확장 창의 회사 표시에는 빈 번호 대신 오류를 준다", async () => {
     const { send } = await boot(async () => {}, async (k) => { if (k === "wehagoCno") throw new Error("읽기 실패"); return {}; });
     expect(await send({ type: "company" })).toEqual({ error: "읽기 실패" });
+  });
+  it("「지금 모으기」도 시작하지 않고 까닭을 답한다(단계마다 시간 초과로 끝나지 않게)", async () => {
+    const { sendExt } = await boot(async () => {}, async (k) => { if (k === "wehagoCno") throw new Error("읽기 실패"); return {}; });
+    const r = await sendExt({ type: "collect" });
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain("회사 번호를 읽지 못해");
   });
 });

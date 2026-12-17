@@ -29,7 +29,7 @@
 // - 자금계획에 같은 거래처코드의 지급이 그달에 있으면 넣지 않는다(inPlan). 거래처코드가 없는 돈(급여 등)은
 //   그달 자금계획에 원전표·거래처코드가 없는 지급 줄이 평균의 50~150% 금액으로 있으면 그 줄일 수 있어 넣지 않고 확인 필요(check).
 // - 확정 잔액에는 넣지 않는다. forecastWeeks·forecastMonths 의 expected 로만 넘긴다.
-import { groupOf, inAny, inGroup, isCode, openingToBalance, plSection, SALARY, type CodeSet } from "./accounts";
+import { groupOf, inAny, inGroup, isCode, openingToBalance, OWED, plSection, SALARY, type CodeSet } from "./accounts";
 import { parseAmount } from "./money";
 import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
@@ -42,7 +42,7 @@ import { dueOn } from "./bizday";
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
-const isAccrual = (l: JournalLine) => inAny(l.account, ["accrued", "accruedExpense"]);
+const isAccrual = (l: JournalLine) => inAny(l.account, OWED);
 /** 카드 전표 줄: 미지급금(253) 또는 미지급비용(262, 예전 프로그램 실제 자료는 이쪽) 중 거래처 이름이 '카드사_끝번호'. */
 const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompanyOf(l.tradeName) : null);
 
@@ -91,7 +91,8 @@ export interface CardPending {
 export interface RecurringSkip { key: string; label: string; month: string; amount: number; reason: "inPlan"; planIds: string[] }
 const groupOfKey = (key: string) => key.split(":")[1] ?? "";
 
-function keyOf(l: JournalLine): { key: string; label: string } | null {
+/** who: 거래처 이름(설명 글에 쓴다 — label 글자에서 다시 뽑지 않게). */
+function keyOf(l: JournalLine): { key: string; label: string; who?: string } | null {
   const g = groupOf(l.account), t = tradeKey(l.tradeCode);
   if (!g || l.debit <= 0) return null;
   const sec = plSection(l.account, l.accountName);
@@ -103,7 +104,7 @@ function keyOf(l: JournalLine): { key: string; label: string } | null {
   if (inGroup(l.account, "accrued")) {
     return { key: `ap:${t}`, label: t ? `${l.tradeName || t} 미지급금 지급` : "미지급금 지급(거래처코드 없음)" };
   }
-  if (isCode(l.account, "accruedExpense")) return { key: `acc:${t}`, label: t ? `${l.tradeName || t} 미지급비용 지급` : "미지급비용 지급(거래처코드 없음)" };
+  if (isCode(l.account, "accruedExpense")) return { key: `acc:${t}`, label: t ? `${l.tradeName || t} 미지급비용 지급` : "미지급비용 지급(거래처코드 없음)", who: t ? l.tradeName || t : "(거래처코드 없음)" };
   return null;
 }
 const accrualKey = (l: JournalLine): string | null => {
@@ -133,11 +134,11 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   }
 
   const taxPayees = new Set(all.filter((l) => inGroup(l.account, "withholding")).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
-  type S = { label: string; per: Map<string, { amount: number; lastDay: number }>; trades: Set<string>; accrued: number; accruedCost: number };
+  type S = { label: string; who?: string; per: Map<string, { amount: number; lastDay: number }>; trades: Set<string>; accrued: number; accruedCost: number };
   const series = new Map<string, S>();
   /** 카드 거래처코드별 예금에서 낸 돈(날짜, 금액). */
   const cardPaid = new Map<string, { date: string; amount: number }[]>();
-  const get = (key: string, label: string) => series.get(key) ?? series.set(key, { label, per: new Map(), trades: new Set(), accrued: 0, accruedCost: 0 }).get(key)!;
+  const get = (key: string, label: string, who?: string) => series.get(key) ?? series.set(key, { label, who, per: new Map(), trades: new Set(), accrued: 0, accruedCost: 0 }).get(key)!;
   for (const ls of vouchers.values()) {
     // 미지급금을 세운 전표: 차변이 원가인 비율.
     const exp = ls.filter((l) => l.debit > 0 && plSection(l.account, l.accountName) !== null && ["원가", "판관비", "영업외비용"].includes(plSection(l.account, l.accountName)!));
@@ -145,7 +146,8 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     for (const l of ls) {
       const k = l.credit > 0 && isAccrual(l) && l.date >= from ? accrualKey(l) : null;
       if (!k || expSum <= 0) continue;
-      const s = get(k, keyOf({ ...l, debit: l.credit })?.label ?? k);
+      const kk = keyOf({ ...l, debit: l.credit });
+      const s = get(k, kk?.label ?? k, kk?.who);
       s.accrued += l.credit; s.accruedCost += l.credit * (costSum / expSum);
     }
     // 돈이 나간 전표.
@@ -160,7 +162,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (!k) continue;
       // 세금·4대보험 납부처(예수금 줄이 있는 거래처)의 미지급비용 지급은 세금 납부(cashflow.ts taxPayments)가 센다.
       if (k.key.startsWith("acc:") && taxPayees.has(k.key.slice(4))) continue;
-      const s = get(k.key, k.label);
+      const s = get(k.key, k.label, k.who);
       const t = tradeKey(l.tradeCode);
       if (t) s.trades.add(t);
       const c = s.per.get(m) ?? { amount: 0, lastDay: 0 };
@@ -198,7 +200,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const addBal = (t: string, v: number) => bal.set(t, (bal.get(t) ?? 0) + v);
     for (const r of openingRows) {
       const code = String(r.cd_acctit ?? ""), amt = parseAmount(r.mn_amt), t = tradeKey(r.cd_trade);
-      if (!t || amt === null || !inAny(code, ["accrued", "accruedExpense"])) continue;
+      if (!t || amt === null || !inAny(code, OWED)) continue;
       const b = openingToBalance(code, amt, String(r.nm_acctit ?? ""));
       if (b !== null) addBal(t, -b);
     }
@@ -392,7 +394,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (same.length) { skipped.push({ key, label: s.label, month: m, amount, reason: "inPlan", planIds: same.map((p) => p.id) }); continue; }
       const paidText = paid.map((p) => `${+p.month.slice(4, 6)}월 ${wonS(p.amount)}원`).join(", ");
       const cut = costShare > 0.005 ? ` 원가(프로젝트 예산과 겹침)분 ${Math.round(costShare * 100)}%는 제외.` : "";
-      if (!how) how = basis === "accrualBalance" ? `장부 미지급비용(262) ${s.label.replace(/ 미지급비용 지급$/, "")} 장부일 잔액 ${wonS(amount)}원(미지급액).`
+      if (!how) how = basis === "accrualBalance" ? `장부 미지급비용(262) ${s.who ?? s.label} 장부일 잔액 ${wonS(amount)}원(미지급액).`
         : basis === "lastMonth" ? `장부상 실제 출금: ${paidText}. 직전 달(${+paid[2]!.month.slice(4, 6)}월) 금액 그대로.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonS(paidNow)}원은 제외.` : ""}`
         : basis === "cardUnpaid" ? `장부의 그 카드사 미지급금 중 아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지).${cut}`
         : `장부상 실제 출금: ${paidText}. 3개월 평균.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonS(paidNow)}원은 제외.` : ""}`;

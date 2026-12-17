@@ -70,4 +70,33 @@ describe("화면 답이 응답보다 먼저 와도 보낸 응답을 다 받는�
     expect(Object.keys(saved[0].wehago_payroll).sort()).toEqual(["year=2026", "year=2027"]);
     expect(s.partial || 0).toBe(0);
   });
+
+  // 검토(2026-12-17): 상한(5초)이 지나도 보낸 응답이 다 안 오면 조용히 넘어가 빠진 자료로 저장하던 것 → 그 단계를 못 함으로.
+  it("상한이 지나도 보낸 응답이 다 안 오면 그 해를 받지 않은 것으로 알린다", async () => {
+    let nextId = 1, col;
+    const urls = new Map();
+    globalThis.chrome = {
+      storage: { local: { get: async () => ({ captures: {} }) } },
+      windows: { create: async () => ({ id: 99 }), get: async () => ({ id: 99 }) },
+      tabs: {
+        create: async () => ({ id: nextId++ }),
+        remove: vi.fn(async () => {}),
+        update: async (id, { url }) => { urls.set(id, url); },
+        onUpdated: { addListener: (f) => queueMicrotask(() => f(nextId - 1, { status: "complete" })), removeListener: () => {} },
+        sendMessage: async (id) => {
+          const year = +urls.get(id).match(/yminsa=(\d{4})/)[1];
+          // 응답 2개를 보냈다는데 1개만 온다.
+          col.intercept(id, { type: "captured", source: "wehago_payroll", auto: true, key: `k${year}`, rows: [{ 달: `${year}01`, 금액: 1 }], seq: 1, page: "B" });
+          return { ok: true, year: String(year), sent: 2, page: "B" };
+        },
+      },
+    };
+    const saved = [];
+    col = makeCollector({ replaceSources: async (x) => { saved.push(x); } });
+    const s = { note: "" };
+    const job = col.hr(s, { url: FROM }, "payroll").then(() => null, (e) => e);
+    await vi.advanceTimersByTimeAsync(60000);
+    const err = await job;
+    expect(`${err?.message ?? ""} ${s.note}`).toContain("응답");
+  });
 });

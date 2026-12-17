@@ -877,9 +877,10 @@ export function teamOf(m: ReportModel, teamId: string): ReportModel["teams"][num
   return teamId ? m.teams.find((x) => x.id === teamId) ?? null : m.teams[0] ?? null;
 }
 /** 팀 고르기 칸: 고른 팀이 없으면 「팀 고르기」 빈 줄이 선택돼 있다(첫 팀이 골라진 것처럼 보이지 않게). */
-export const teamPicker = (m: ReportModel, id: string, sel: string, cls = "picker") => {
+/** print: 인쇄에도 보일지(경영관리 보고는 고른 팀 이름이 인쇄 머리에 필요). 기본은 화면에만. */
+export const teamPicker = (m: ReportModel, id: string, sel: string, cls = "picker", print = false) => {
   const none = !m.teams.some((x) => x.id === id);
-  return `<label class="${cls} no-print">팀 <select id="${sel}">${none ? `<option value="" selected disabled>팀 고르기</option>` : ""}${m.teams.map((x) => `<option value="${esc(x.id)}"${x.id === id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
+  return `<label class="${cls}${print ? "" : " no-print"}">팀 <select id="${sel}">${none ? `<option value="" selected disabled>팀 고르기</option>` : ""}${m.teams.map((x) => `<option value="${esc(x.id)}"${x.id === id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
 };
 /** picker: 팀 고르기 칸을 함께 보일 select id(경영관리 보고는 위에 따로 있어 빈 값). */
 export const teamMissing = (m: ReportModel, teamId: string, picker = "") => !m.teams.length ? `<article class="doc kdoc"><p>팀 자료가 없습니다.</p></article>`

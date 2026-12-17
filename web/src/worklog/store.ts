@@ -58,6 +58,8 @@ export interface WorklogStore {
   current(): Worklog;
 }
 const KEY = "worklogUnsent";
+/** 모양이 이상해 읽지 못한 안 보낸 일지를 지우지 않고 옮겨 두는 곳(목록). */
+const ASIDE = "worklogUnsentUnreadable";
 
 export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch): WorklogStore {
   let wl = emptyWorklog(), gen = "0", chain: Promise<unknown> = Promise.resolve();
@@ -71,6 +73,19 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
       if (!w) unsentUnread = true;
       return w;
     } catch { unsentUnread = true; return null; }
+  };
+  /** 못 읽은 안 보낸 일지를 이 자리에 다시 쓰기 전에 정리한다. 다시 읽히면 지금 일지에 합치고, 모양이 이상하면 따로(ASIDE) 옮겨 둔다.
+   *  여전히 못 읽으면 false — 그 자리를 덮어쓰지 않는다(검토 2026-12-17: 서버 저장 실패 때 지금 일지로 덮어써 잃던 것). */
+  const settleUnread = async (): Promise<boolean> => {
+    if (!unsentUnread) return true;
+    try {
+      const v = (await backend.get(KEY)) as { wl: unknown } | undefined;
+      const w = v ? readWorklog(v.wl) : null;
+      if (w) wl = mergeWorklog(wl, w);
+      else if (v) { const prev = await backend.get(ASIDE); await backend.set(ASIDE, [...(Array.isArray(prev) ? prev : []), v]); }
+      unsentUnread = false;
+      return true;
+    } catch { return false; }
   };
   const UNREAD_NOTE = " 이 브라우저에 남은 안 보낸 일지를 읽지 못했습니다(지우지 않고 둡니다).";
   async function get(): Promise<{ wl: Worklog; gen: string }> {
@@ -102,7 +117,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     let msg: string;
     try { msg = await put(wl); }
     catch (e) {
-      const kept = await backend.set(KEY, { wl }).then(() => true, () => false);
+      const kept = (await settleUnread()) && (await backend.set(KEY, { wl }).then(() => true, () => false));
       return { wl, note: `서버에 못 보냈습니다(${(e as Error).message}). ${kept ? "이 브라우저에 두었다가 다음에 다시 보냅니다." : "이 브라우저에도 남기지 못했습니다 — 이 창을 닫기 전에 다시 저장해 주세요."}` };
     }
     // 보낸 뒤 안 보낸 일지를 비운다. 못 읽은 안 보낸 일지는 비우지 않는다. 비우기에 실패하면 다음에 한 번 더 합쳐질 뿐(같은 일지는 id 로 합쳐짐)이라 저장은 성공으로 본다.
@@ -120,7 +135,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
         return { wl, note: unsentUnread ? UNREAD_NOTE.trim() : "" };
       } catch (e) {
         if (local) wl = local;
-        return { wl, note: `서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}` };
+        return { wl, note: `서버에서 일지를 못 읽었습니다(${(e as Error).message}).${local ? " 이 브라우저에 남은 것을 보입니다." : ""}${unsentUnread ? UNREAD_NOTE : ""}` };
       }
     },
     save(next) {

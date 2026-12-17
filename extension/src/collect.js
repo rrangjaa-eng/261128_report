@@ -44,11 +44,14 @@ export function makeCollector({ replaceSources: save }) {
     const k = `${tabId}|${page}`;
     if (Number.isFinite(seq) && seq > (heardSeq.get(k) || 0)) heardSeq.set(k, seq);
   }
-  /** 화면이 답하기 전에 보낸 응답(sent 번까지)이 배경에 다 올 때까지. 번호가 없는 답(예전 화면 스크립트)은 기다리지 않는다. 시간은 상한(5초)으로만. */
+  /** 화면이 답하기 전에 보낸 응답(sent 번까지)이 배경에 다 올 때까지. 번호가 없는 답(예전 화면 스크립트)은 기다리지 않는다.
+   *  상한(5초)이 지나도 다 안 오면 던진다 — 빠진 응답으로 만든 자료를 저장하지 않게(검토 2026-12-17, 예전: 조용히 넘어감). */
   async function drained(tabId, r, ms = 5000) {
     const want = Number(r?.sent), k = `${tabId}|${r?.page || ""}`;
     if (!(want > 0)) return;
     for (const t0 = Date.now(); (heardSeq.get(k) || 0) < want && Date.now() - t0 < ms && !stopped(); ) await sleep(50);
+    const got = heardSeq.get(k) || 0;
+    if (got < want && !stopped()) throw new Error(`화면이 보낸 응답 ${want}개 중 ${got}개만 왔습니다(${ms / 1000}초 기다림)`);
   }
 
   /** 탭에서 온 captured 를 단계가 가로챘으면 true(저장소에 바로 쓰지 않음). */

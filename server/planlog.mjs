@@ -154,14 +154,14 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
     } while (page);
     return out.sort();
   }
-  /** 백업 하나 읽기. 잠깐의 실패(연결·5xx·408·429)는 transient 로 던져 다음에 같은 기록부터 다시 읽는다.
+  /** 백업 하나 읽기. 잠깐의 실패(연결·5xx·408·429)와 권한 실패(401·403 — 권한을 고치면 다시 읽어야 함)는 transient 로 던져 다음에 같은 기록부터 다시 읽는다.
    *  그 밖의 실패(압축·모양이 망가짐, 너무 큼, 다른 4xx)는 다시 읽어도 같으므로 transient 없이 던진다 → 건너뛴 기록으로 남긴다(사후 검토 2026-12-17). */
   async function readBackup(auth, name) {
     const again = (e) => Object.assign(e, { transient: true });
     let r;
     try { r = await fetchFn(`${obj(name)}?alt=media`, { headers: { authorization: auth } }); } catch (e) { throw again(new Error(`기록 읽기 연결 실패(${e?.message || e})`)); }
     if (r.status === 404) return null;
-    if (!r.ok) { const e = new Error(`기록 읽기 실패(${r.status})`); throw r.status >= 500 || r.status === 408 || r.status === 429 ? again(e) : e; }
+    if (!r.ok) { const e = new Error(`기록 읽기 실패(${r.status})`); throw r.status >= 500 || [401, 403, 408, 429].includes(r.status) ? again(e) : e; }
     let buf;
     try { buf = Buffer.from(await r.arrayBuffer()); } catch (e) { throw again(new Error(`기록 받기 끊김(${e?.message || e})`)); }
     if (buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b) buf = await gunzipAsync(buf, { maxOutputLength: 200 * 1024 * 1024 });
@@ -180,6 +180,8 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
 
   /** 아직 넣지 않은 기록(history/ 시각 이름 순)을 차례로 넣고 저장. → {log, more}. 한 번에 max 개·budgetMs 안에서만(남으면 다음에 이어서). */
   const n0 = (todo) => todo[0].replace(/^history\//, "").replace(/\.json(\.gz)?$/, "");
+  /** 건너뛴 백업 기록은 최근 것만 둔다(끝없이 늘지 않게). */
+  const SKIP_KEEP = 50;
   async function catchUp() {
     const auth = `Bearer ${await token()}`;
     for (let tries = 0; tries < 3; tries++) {
@@ -197,7 +199,7 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
         try { bk = await readBackup(auth, n); }
         catch (e) {
           if (e?.transient) { failed = e; break; }
-          log.skipped = [...(log.skipped ?? []), { name: n, why: String(e?.message || e).slice(0, 200) }];
+          log.skipped = [...(log.skipped ?? []), { name: n, why: String(e?.message || e).slice(0, 200) }].slice(-SKIP_KEEP);
           bk = null;
         }
         add(log, n, bk);
@@ -232,7 +234,14 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
   return {
     /** 기록을 최신으로 채운 뒤 돌려준다. 한 번에 다 못 채웠으면 more(화면이 다시 부른다). → {status, log, more} */
     async get() {
-      try { return { status: 200, ...(await once()) }; }
+      try {
+        const r = await once();
+        // 건너뛴 백업은 기록에만 두지 않고 화면 알림으로 보인다(검토 2026-12-17).
+        const n = r.log?.skipped?.length ?? 0;
+        const skip = n ? `망가져 읽지 못해 건너뛴 백업 ${n}개(${r.log.skipped.at(-1).name} 등)는 자금계획 기록에서 빠졌습니다` : "";
+        const warn = [r.warn, skip].filter(Boolean).join(". ");
+        return { status: 200, ...r, ...(warn ? { warn } : {}) };
+      }
       catch (e) { return { status: 502, error: String(e?.message || e) }; }
     },
     /** 새 기록을 남긴 저장 뒤에 부른다(name: 그 기록 이름, bk: 저장한 백업). 실패해도 저장은 그대로. */

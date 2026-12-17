@@ -66,6 +66,7 @@ const collector = makeCollector({ replaceSources });
 // 못 읽으면 「기억한 회사 없음」으로 보지 않는다(그러면 다른 회사 확인이 꺼진다): cnoError 를 두고 응답을 받지 않으며, 다음 응답 때 다시 읽는다(사후 검토 2026-12-17).
 let savedCno = "", cnoError = "";
 const readCno = () => chrome.storage.local.get(COMPANY_KEY).then((v) => { savedCno = v[COMPANY_KEY] || ""; cnoError = ""; }, (e) => { cnoError = String(e?.message || e); });
+const cnoNote = () => `기억한 위하고 회사 번호를 읽지 못해 받지 않았습니다(${cnoError})`;
 let cnoReady = readCno().then(() => { cnoReady = null; });
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === "local" && ch[COMPANY_KEY]) savedCno = ch[COMPANY_KEY].newValue || "";
@@ -73,7 +74,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
 
 function onCaptured(m, sender, reply) {
   collector.heard(sender.tab.id, m.seq, m.page);   // 버리는 응답도 번호는 센다(모으기가 「다 왔나」를 번호로 본다, 묶음 6)
-  if (cnoError) { reply({ ok: false, error: `기억한 위하고 회사 번호를 읽지 못해 받지 않았습니다(${cnoError})` }); return false; }
+  if (cnoError) { reply({ ok: false, error: cnoNote() }); return false; }
   if (otherCompany(savedCno, m)) { reply({ ok: false, skipped: "다른 회사" }); return false; }
   if (collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
   // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 계정을 누를 때 오는 계정별 값이 목록에 섞여 두 번 세지 않게.
@@ -107,7 +108,11 @@ chrome.runtime.onMessageExternal.addListener((m, sender, reply) => {
   if (m?.type === "ping") { reply({ ok: true, version: chrome.runtime.getManifest().version }); return false; }
   if (m?.type === "rev") { chrome.storage.local.get(REV).then((v) => reply({ ok: true, rev: v[REV] || 0 }), () => reply({ ok: false })); return true; }   // 0.11.14
   if (m?.type === "getAll") { load().then((all) => reply({ ok: true, captures: all })); return true; }
-  if (m?.type === "collect") { reply({ ok: true, started: collector.start(m.only) }); return false; }
+  // 기억한 회사 번호를 못 읽으면 응답을 받지 않으므로 모으기도 시작하지 않고 까닭을 답한다(단계마다 시간 초과로 끝나지 않게, 사후 검토 2026-12-17).
+  if (m?.type === "collect") {
+    readCno().then(() => reply(cnoError ? { ok: false, error: cnoNote() } : { ok: true, started: collector.start(m.only) }));
+    return true;
+  }
   // 근거 조문: 이 PC(법령정보센터에 등록한 IP)에서 받는다. 보내는 것은 법령 이름·조문 번호·OC 뿐.
   if (m?.type === "law") { lawForOc(m.oc)({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "조문 받기 실패" })); return true; }
   if (m?.type === "law-delegated") { lawForOc(m.oc).delegated({ law: m.law, jo: m.jo, sub: m.sub ?? 0 }).then(reply, () => reply({ status: 502, error: "시행령 조문 받기 실패" })); return true; }
