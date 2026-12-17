@@ -17,6 +17,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: 1, prev: 1, unit: "%", flag: "주의" },
       { key: "event-gap", group: "매출", label: "행사 대금 시차(업체 지급이 고객 입금보다 많은 달)", now: null, prev: null, unit: "달", flag: null },
       { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: null, prev: null, unit: "일", flag: null },
+      { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: 0, prev: 0, unit: "원", flag: null },
       { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: 1000, prev: 350, unit: "원", flag: "주의" },
       { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: 1000, prev: 350, unit: "원", flag: null },
       { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: 1000, prev: 350, unit: "원", flag: null },
@@ -50,6 +51,22 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const y = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: { ...cf, year: 2025 } as CashStatement });
     expect(y.rows.find((q) => q.key === "event-gap")!.now).toBeNull();
     expect(y.detail("event-gap")!.rows).toEqual([]);
+  });
+  it("인건비 추세: 달별 인건비(비용표 801~806)·작년 같은 달·직원 수(직원급여 받은 사원, 사원 코드 없는 급여가 있으면 모름)·1인당·매출 대비", () => {
+    const e = (date: string, code: string, name: string, debit: number, credit = 0, emp = ""): RawRow => ({ ...r(date, code, name, debit, credit, "9"), nm_emp: emp });
+    const a = normalizeJournal([
+      e("20260125", "80200", "직원급여(판)", 600, 0, "[0001]가"), e("20260125", "80200", "직원급여(판)", 400, 0, "[0002]나"),
+      e("20260225", "80200", "직원급여(판)", 900, 0, "[0001]가"), e("20260225", "80200", "직원급여(판)", 300),
+      e("20260120", "41200", "용역매출", 0, 4000), e("20260220", "41200", "용역매출", 0, 6000),
+    ]).lines;
+    const b = normalizeJournal([e("20250125", "80200", "직원급여(판)", 500, 0, "[0001]가"), e("20250225", "80200", "직원급여(판)", 500, 0, "[0001]가"),
+      e("20250120", "41200", "용역매출", 0, 5000), e("20250220", "41200", "용역매출", 0, 5000)]).lines;
+    const x = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null });
+    expect(x.rows.find((q) => q.key === "labor")).toMatchObject({ now: 2200, prev: 1000, flag: "주의" });
+    const d = x.detail("labor")!;
+    expect(d.cols.map((c) => c.label)).toEqual(["달", "인건비", "작년 같은 달", "직원 수", "작년 직원 수", "직원 1인당 급여", "매출", "매출 대비"]);
+    expect(d.rows.map((q) => q.cells)).toEqual([["1월", 1000, 500, 2, 1, 500, 4000, 0.25], ["2월", 1200, 500, null, 1, null, 6000, 0.2]]);
+    expect(d.how).toContain("801~806");
   });
   it("입금까지 걸린 날: 회수 성적표(scorecard) 값을 그대로, 최근 느려진 거래처는 주의", () => {
     const sc = { rows: [

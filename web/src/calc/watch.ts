@@ -3,11 +3,13 @@
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import type { JournalLine } from "./journal";
-import { costFixedVar, costPair, ymd, costSavings, costTrend, costWhy, type Period, type WhyBy } from "../costs/table";
+import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, monthSales, type Period, type WhyBy } from "../costs/table";
+import { staffPayOf } from "../closing/headcount";
+import { STAFF_WAGE } from "./accounts";
 import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
 import { teamCosts, teamProfit } from "./teamprofit";
-import { salesConcentration, salesTotal } from "./sales";
+import { salesConcentration } from "./sales";
 import type { CashStatement } from "../closing/cashstmt";
 import { tradeKey } from "./keys";
 import type { Scorecard } from "./scorecard";
@@ -79,11 +81,19 @@ export function buildWatch(i: WatchInput): Watch {
   const cashM = (cf?.months ?? []).filter((m) => m.month >= i.from && m.month <= i.to);
   const cogs = fv.find((r) => r.kind === "변동비(원가)")!;
   const gapMonths = cashM.filter((m) => -m.cash["업체"] > m.cash["고객"]);
+  // 인건비 추세: 비용표 급여 계정(801~806) 달별(costLabor) + 직원 수(직원 수 세기 한 곳 StaffPay, 직원 인건비 802~805 — 상시근로자·팀 예산과 같은 묶음).
+  const labor = costLabor(pair, save), sales = monthSales(i.lines, labor.months);
+  const staff = (lines: JournalLine[], y: string) => {
+    const sp = staffPayOf(lines, STAFF_WAGE, ymd(y, i.from, "01"), ymd(y, i.to, "31"));
+    return (ym: string) => (sp.nameless(ym) ? null : { n: sp.count(ym), wage: sp.wage(ym) });
+  };
+  const staffNow = staff(i.lines, i.year), staffPrev = labor.prevLabor && i.prevLines ? staff(i.prevLines, py) : null;
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
       flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
     { key: "event-gap", group: "매출", label: "행사 대금 시차(업체 지급이 고객 입금보다 많은 달)", now: cf ? gapMonths.length : null, prev: null, unit: "달", flag: null },
     { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: sc?.total.avgDays ?? null, prev: null, unit: "일", flag: sc?.rows.some((r) => r.slowing) ? "주의" : null },
+    { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: labor.now, prev: labor.prev, unit: "원", flag: labor.flag },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -106,7 +116,7 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("달", null), col("장부 매출", "원"), col("장부 원가", "원"), col("고객 입금", "원"), col("업체 지급(외주·매입·경비)", "원"), col("입금 − 지급", "원"), col("본업 현금 증감", "원"), col("달 말 통장 잔액", "원")],
       rows: cashM.map((m) => {
         const k = m.month - i.from, inn = m.cash["고객"], out = -m.cash["업체"];
-        return { key: String(m.month), cells: [`${m.month}월`, salesTotal(i.lines, ymd(i.year, m.month, "01"), ymd(i.year, m.month, "31")).amount, cogs.months[k] ?? null, inn, out, inn - out, m.op, m.end],
+        return { key: String(m.month), cells: [`${m.month}월`, sales[k] ?? null, cogs.months[k] ?? null, inn, out, inn - out, m.op, m.end],
           flag: out > inn ? "주의" as const : null };
       }),
       how: cf
@@ -119,6 +129,17 @@ export function buildWatch(i: WatchInput): Watch {
         col("남은 매출채권", "원"), col("가장 오래된 경과일", "일"), col("최근 3건 평균", "일"), col("최근 느려짐", null)],
       rows: (sc?.rows ?? []).map((r) => ({ key: r.tradeCode, cells: [r.tradeName, r.sales, r.settledCount, r.avgDays, r.maxDays, r.overRatio, r.openBalance, r.oldestAge, r.recentAvg, r.slowing ? "느려짐" : null], flag: r.slowing ? "주의" : null })),
       how: sc ? `회수 성적표(본인 확인표)와 같은 값 — 기간은 그 표대로 올해 1월 1일 ~ 기준일(고른 달과 다를 수 있음), 작년과는 견주지 않아 작년 칸은 비움. 「주의」 = 최근 느려진 거래처가 있음. ${sc.how}` : "회수 성적표(본인 확인표)가 없어 비움.",
+    }),
+    labor: () => ({
+      cols: [col("달", null), col("인건비", "원"), col("작년 같은 달", "원"), col("직원 수", "명"), col("작년 직원 수", "명"), col("직원 1인당 급여", "원"), col("매출", "원"), col("매출 대비", "%")],
+      rows: labor.months.map((ym, k) => {
+        const s = staffNow(ym), sp = staffPrev?.(`${py}${ym.slice(4)}`), v = labor.labor[k]!, m = sales[k]!;
+        return { key: ym, cells: [`${+ym.slice(4)}월`, v, labor.prevLabor?.[k] ?? null, s?.n ?? null, sp ? sp.n : null,
+          s && s.n > 0 ? Math.round(s.wage / s.n) : null, m, m > 0 ? v / m : null], flag: null };
+      }),
+      how: `${i.year}년 ${span} 달별. 인건비 = 급여·상여·퇴직급여(계정 801~806, 팀별 비용의 인건비와 같은 묶음, 퇴직연금 DC 부담금은 퇴직급여에 들어감) — 4대보험 회사 부담(세금과공과·보험료·복리후생비 계정)은 넣지 않음(계정별 추이에서 봄). `
+        + `직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(임원 뺌, 상시근로자 수와 같은 셈) — 사원 코드 없는 급여가 있는 달은 모름. 직원 1인당 급여 = 그 사람들 급여 합 ÷ 직원 수. 매출 대비 = 인건비 ÷ 그 달 장부 매출. `
+        + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 오름(아낄 곳과 같은 규칙). ` + (labor.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
     "cost-save": (pick) => ({
       cols: [col("계정", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col("매출 대비(올해)", "%"), col("매출 대비(작년)", "%")],

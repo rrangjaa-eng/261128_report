@@ -152,6 +152,15 @@ const salesOf = (lines: JournalLine[], year: string, o: Period) => Math.round(sa
 /** 매출 대비. 매출이 0 이하(반품이 더 많은 기간)면 비율이 뜻이 없어 null. */
 const share = (v: number | null, sales: number | null) => (v === null || sales === null || sales <= 0 ? null : v / sales);
 
+/** 아낄 곳 「주의」 규칙 한 곳: 작년보다 늘었고 매출 대비 비율도 올랐나(매출이 는 만큼 는 것은 아님). 계정마다(costSavings)·인건비 합(costLabor)이 함께 쓴다. */
+export function outpaces(now: number, prev: number | null, salesNow: number | null, salesPrev: number | null): boolean {
+  const a = share(now, salesNow), b = share(prev, salesPrev);
+  return prev !== null && now - prev > 0 && a !== null && b !== null && a - b > 1e-9;
+}
+/** 달별 장부 매출(salesTotal, 달 YYYYMM 마다). 경영 살핌 달별 표(인건비·행사 대금 시차)가 함께 쓴다. */
+export const monthSales = (lines: JournalLine[], months: readonly string[]): number[] =>
+  months.map((m) => salesTotal(lines, `${m}01`, `${m}31`).amount);
+
 export interface Saving {
   code: string; name: string;
   now: number; prev: number | null; diff: number | null;
@@ -186,14 +195,24 @@ export function costSavings(c: CostPair) {
     const prev = c.prev ? c.prev.get(p.code) ?? 0 : null;
     const diff = prev === null ? null : now - prev;
     const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev);
-    const up = diff !== null && diff > 0 && shareNow !== null && sharePrev !== null && shareNow - sharePrev > 1e-9;
-    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: up ? "주의" : null };
+    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: outpaces(now, prev, salesNow, salesPrev) ? "주의" : null };
   }).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
   return { rows, salesNow, salesPrev, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null };
 }
 
 /** 경영 살핌 ⑤ 고정·변동: 손익분기(calc/breakeven.ts)와 같은 규칙 — 고정비 = 판관비 전부, 변동비 = 원가, 영업외비용은 따로.
  *  비용표 한 벌(costPair)의 계정 묶음 값을 구분별로 모으기만 한다(장부를 다시 읽지 않음). salesNow = costSavings 가 낸 그 기간 매출. */
+/** 인건비(급여·상여·퇴직급여 801~806, 팀별 인건비와 같은 묶음) 달별: 비용표 계정 값을 모으기만 한다. 작년은 같은 달(비용표가 작년 장부로 그 달들을 다 덮을 때만). */
+export function costLabor(c: CostPair, s: { salesNow: number; salesPrev: number | null }) {
+  const pick = (t: CostTable | null) => (t ? t.groups.flatMap((g) => g.parents).filter((p) => isSalary(p.code)) : null);
+  const byMonth = (ps: CostParent[]) => c.tNow.months.map((_, k) => ps.reduce((n, p) => n + (p.months[k] ?? 0), 0));
+  const now = pick(c.tNow)!, prev = pick(c.tPrev);
+  const labor = byMonth(now), prevLabor = prev ? byMonth(prev) : null;
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const n = sum(labor), p = prevLabor ? sum(prevLabor) : null;
+  return { months: c.tNow.months, labor, prevLabor, now: n, prev: p, flag: outpaces(n, p, s.salesNow, s.salesPrev) ? "주의" as const : null };
+}
+
 export interface FixedVarRow { kind: "고정비(판관비)" | "변동비(원가)" | "영업외비용"; months: number[]; now: number; prev: number | null; share: number | null }
 export function costFixedVar(c: CostPair, salesNow: number): FixedVarRow[] {
   const KINDS: [FixedVarRow["kind"], PLSection][] = [["고정비(판관비)", "판관비"], ["변동비(원가)", "원가"], ["영업외비용", "영업외비용"]];
