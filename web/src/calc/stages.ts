@@ -8,13 +8,13 @@
 //   근거가 코드·테스트 어디에도 없어 프로젝트별 입금 여부를 확실한 키로 알 수 없다.
 //
 // 「예산 넘음」(실행가 대비)은 기준으로 쓰지 않는다(RULES 3). 인트라넷은 견적 금액과 지급요청만 쓴다(행사일·계산서 칸은 쓰지 않음).
-import { normDate, type JournalLine, type RawRow } from "./journal";
+import type { JournalLine, RawRow } from "./journal";
 import { cnt, parseLooseAmount, wonT } from "./money";
 import { isCost, isRevenue } from "./accounts";
 import { daysBetween, toIso } from "./util";
 import { payProject } from "./payments";
 import type { Project, ProjectResults } from "./projects";
-import { payIdOf } from "./payreq";
+import { payDue, payIdOf, payReg } from "./payreq";
 import { provisionalFrom } from "./provisional";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -71,7 +71,7 @@ export interface StageProject {
   /** 끝난 프로젝트(budget.ts closed = 관리팀·대표 승인, 또는 예전 인트라넷 프로젝트). */
   done: boolean;
 }
-/** 지급요청 한 건(프로젝트 코드는 payProject 로 정한 것). date = 지급요청일, 없으면 등록일. */
+/** 지급요청 한 건(프로젝트 코드는 payProject 로 정한 것). date = 지급 날(payDue: 지급예정일, 없으면 지급요청일), 없으면 등록일. */
 export interface StageRequest { id: string; code: string; amount: number | null; date: string | null }
 
 export interface StageRow {
@@ -83,7 +83,7 @@ export interface StageRow {
   requests: { n: number; amount: number; last: string | null };
   /** 이 코드가 붙은 마지막 장부 전표일(아무 계정), 마지막 매출·원가 전표일. YYYYMMDD. */
   lastLedger: string | null; lastRevenue: string | null; lastCost: string | null;
-  /** 마지막 움직임 = 마지막 장부 전표일과 마지막 지급요청일 중 늦은 날. 둘 다 없으면 null. */
+  /** 마지막 움직임 = 마지막 장부 전표일과 마지막 지급요청 날(지급 날, 없으면 등록일) 중 늦은 날. 둘 다 없으면 null. */
   lastMove: string | null; lastMoveFrom: "장부" | "지급요청" | null;
   /** 기준일(장부일) − 마지막 움직임. 마지막 움직임이 기준일 뒤(장부보다 앞선 지급요청)면 0. 모르면 null. */
   days: number | null;
@@ -165,7 +165,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
       else if (stage === "매출 발행") kind = p.cost > p.revenue ? "loss" : "after-sales";
     }
     const gap = stage === "매출 발행" && p.unbilled != null && p.unbilled >= 0.5 ? ` 견적보다 장부 매출이 ${wonT(p.unbilled)} 적음.` : "";
-    const how = `단계: ${stageWhy}.${gap} 마지막 움직임: ${lastMove ? `${iso(lastMove)}(${lastMoveFrom}${lastMoveFrom === "장부" ? `, 프로젝트 코드 [${p.code}]가 붙은 마지막 전표` : ", 지급요청일(없으면 등록일)"})` : "날짜 근거 없음"}`
+    const how = `단계: ${stageWhy}.${gap} 마지막 움직임: ${lastMove ? `${iso(lastMove)}(${lastMoveFrom}${lastMoveFrom === "장부" ? `, 프로젝트 코드 [${p.code}]가 붙은 마지막 전표` : ", 지급요청의 지급 날(지급예정일·지급요청일, 없으면 등록일)"})` : "날짜 근거 없음"}`
       + (days !== null ? ` → 기준일 ${iso(asOf)}까지 ${days}일.` : ".")
       + (provisional ? ` 잠정 구간(${iso(fromDay)} 이후) 안이라 멈춤으로 보지 않음.` : days !== null ? ` ${stalled ? `${stallDays}일 이상이라 멈춤.` : `${stallDays}일 미만이라 진행 중.`}` : "");
     return { code: p.code, name: p.name, team: p.team, done: p.done, stage, stageWhy, quote: p.quote, revenue: p.revenue, cost: p.cost,
@@ -180,7 +180,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
   const how = `단계는 자료로 확인되는 것만: 장부 매출(매출 계정, 프로젝트 코드가 붙은 행의 대변 − 차변)이 있으면 「매출 발행」, 없고 장부 원가가 있으면 「원가 발생」, `
     + `둘 다 없고 지급요청이 있으면 「지급요청만 있음」, 다 없고 인트라넷 견적이 있으면 「견적만 있음」. 장부 매출·원가는 위하고 장부 값 그대로(작년 분개장이 있으면 작년분 포함). `
     + `「입금 완료」는 반영하지 않았습니다: 입금 전표(외상매출금)는 거래처코드로만 이어지고 프로젝트 코드로 이을 근거가 없습니다. `
-    + `마지막 움직임 = 그 프로젝트 코드가 붙은 마지막 장부 전표일과 마지막 지급요청일(없으면 등록일) 중 늦은 날. 멈춘 날 = 기준일(장부일 ${iso(asOf)}) − 마지막 움직임. `
+    + `마지막 움직임 = 그 프로젝트 코드가 붙은 마지막 장부 전표일과 마지막 지급요청의 지급 날(지급예정일·지급요청일, 없으면 등록일) 중 늦은 날. 멈춘 날 = 기준일(장부일 ${iso(asOf)}) − 마지막 움직임. `
     + `오늘이 아니라 장부일로 세서, 장부가 아직 안 입금일만큼 멈춘 날이 늘지 않게 했습니다. 또 마지막 움직임이 잠정 구간(당월·전월, ${iso(fromDay)} 이후)이면 날 수와 관계없이 멈춤으로 보지 않습니다. `
     + `멈춤 기준 ${stallDays}일 이상. ${STALL_DAYS_WHY} 견적만 있는 프로젝트는 날짜 근거가 없어(인트라넷은 견적·지급요청만 씀) 며칠째인지 알 수 없습니다. `
     + `「예산 넘음」은 기준으로 사용하지 않습니다. ${includeDone ? "완료된 프로젝트도 반영했습니다." : `완료된 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${cnt(excludedDone)}개는 제외했습니다.`}`;
@@ -211,7 +211,7 @@ export function stageRequestsFromRows(payRows: RawRow[], intranet: { code: strin
     const pp = payProject(r, intranet);
     if (!pp.code) { skipped++; continue; }
     requests.push({ id: payIdOf(r), code: pp.code, amount: parseLooseAmount(r.금액),
-      date: normDate(str(r.지급요청일)) ?? normDate(str(r.등록일).slice(0, 10)) });
+      date: payDue(r) ?? payReg(r) });
   }
   return { requests, skipped };
 }

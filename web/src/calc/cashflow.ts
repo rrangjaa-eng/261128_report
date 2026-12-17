@@ -6,6 +6,7 @@ import { tenWon, vatDueDate, whtDueDate } from "../closing/rules";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
+import { planDirection, planDue } from "../../../server/planrow.mjs";
 import { rollLines, trialNets } from "./statement";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
@@ -82,12 +83,6 @@ export interface PlanItem extends CashEvent {
 /** 자금계획 비고(rmk_fplan) "매입 - 0000000101-2026100603-[지급예정일:…]…" + 그 줄 거래처코드 → "0000000101-2026100603"(keys.ts planRefOf). */
 export const planRef = (remark: string, cdTrade: unknown): string | null => planRefOf(remark, cdTrade);
 
-function direction(v: unknown): Direction | null {
-  const s = str(v);
-  if (s === "입금") return "in";
-  if (s === "지급" || s === "출금") return "out";
-  return null;
-}
 
 /**
  * 자금계획 원문 → 항목. 예정일은 date, 없으면 계획월(YYYYMM) + da_fplan(일). da_fplan 이 8자리면 그대로.
@@ -97,14 +92,9 @@ export function parsePlan(rows: RawRow[], planMonth?: string): { items: PlanItem
   const items: PlanItem[] = [];
   const unreadable: Unreadable[] = [];
   rows.forEach((r, i) => {
-    let date = normDate(r.date);
-    if (!date && !str(r.date)) {
-      const d = str(r.da_fplan);
-      if (/^\d{1,2}$/.test(d)) date = planMonth ? normDate(planMonth + d.padStart(2, "0")) : null;
-      else date = normDate(d);
-    }
+    const date = planDue(r, planMonth);   // 예정일·입금/지급 규칙은 server/planrow.mjs 한 곳(서버 자금계획 기록과 같은 한 벌)
     if (!date) { unreadable.push({ row: r, reason: `예정일을 읽을 수 없음: ${str(r.date) || str(r.da_fplan)}` }); return; }
-    const dir = direction(r.yn_inout);
+    const dir = planDirection(r.yn_inout);
     if (!dir) { unreadable.push({ row: r, reason: `입금·지급을 알 수 없음: ${str(r.yn_inout)}` }); return; }
     const amount = parseAmount(r.mn_fplan);
     if (amount === null) { unreadable.push({ row: r, reason: `금액을 읽을 수 없음: ${str(r.mn_fplan)}` }); return; }

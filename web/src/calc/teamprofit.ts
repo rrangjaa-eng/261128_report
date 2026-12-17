@@ -7,7 +7,7 @@ import { plRows } from "./profit";
 import type { JournalLine } from "./journal";
 import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
-import { staffPayOf } from "../closing/headcount";
+import { staffPayOf, type StaffPay } from "../closing/headcount";
 
 const EPS = 1e-6;
 /** from~to(YYYYMMDD) 사이의 달 YYYYMM 목록. */
@@ -48,7 +48,8 @@ export function sgaKind(l: JournalLine, team: boolean): "project" | "labor" | "e
 
 export interface TeamProfit { depts: DeptProfit[]; total: { revenue: number; cost: number; sga: number; profit: number }; check: CheckResult }
 
-export function teamProfit(lines: JournalLine[], from: string, to: string): TeamProfit {
+/** sp: 직원급여(802) 줄을 묶은 것. 여러 기간을 잇달아 셀 때(teamMonths) 한 번 묶은 것을 넘긴다. */
+export function teamProfit(lines: JournalLine[], from: string, to: string, sp: StaffPay = staffPayOf(lines, ["staffPay"], from, to)): TeamProfit {
   const by = new Map<string, DeptProfit>();
   const tot = { revenue: 0, cost: 0, sga: 0, profit: 0 };
   for (const x of plRows(lines)) {
@@ -71,7 +72,7 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     }
   }
   // 인원: 직원 수 세기 한 곳(closing/headcount.ts) — 부서마다 달마다 직원급여(802) 받은 사원 수의 평균.
-  const months = monthsBetween(from, to), sp = staffPayOf(lines, ["staffPay"], from, to);
+  const months = monthsBetween(from, to);
   const headsOf = (code: string): number | null => {
     if (!months.length || months.some((ym) => sp.nameless(ym, code))) return null;
     return months.reduce((n, ym) => n + sp.count(ym, { dept: code }), 0) / months.length;
@@ -95,6 +96,12 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     },
   };
   return { depts, total: tot, check };
+}
+
+/** 달마다 팀 이익(teamProfit 한 규칙, 그 달 인원 = 그 달 직원급여 받은 사원 수). 급여 줄은 기간 전체로 한 번만 묶는다. */
+export function teamMonths(lines: JournalLine[], from: string, to: string): { ym: string; tp: TeamProfit }[] {
+  const sp = staffPayOf(lines, ["staffPay"], from, to);
+  return monthsBetween(from, to).map((ym) => ({ ym, tp: teamProfit(lines, `${ym}01` > from ? `${ym}01` : from, `${ym}31` < to ? `${ym}31` : to, sp) }));
 }
 
 /** 경영 살핌 ③ 팀별 비용 한 줄: teamProfit 의 부서 값을 화면 꼴로(더하기만, 장부를 다시 읽지 않음). */

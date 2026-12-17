@@ -82,3 +82,22 @@ describe("번호로 저장된 값 옮기기(한 번)", () => {
     expect(migrateRidList(same, { "12": "q1" }).ids).toBe(same);
   });
 });
+
+describe("지급 날·등록일·겹친 줄 열쇠 한 곳(중복 계산 묶음 7)", () => {
+  it("payDue: 지급예정일, 없으면 지급요청일, 못 읽으면 null / payReg: 등록일 시각 앞 날짜", async () => {
+    const { payDue, payReg } = await import("./payreq");
+    expect(payDue({ 지급예정일: "2026.12.20", 지급요청일: "2026.12.10" })).toBe("20261220");
+    expect(payDue({ 지급요청일: "2026-12-10" })).toBe("20261210");
+    expect(payDue({ 지급요청일: "2026.02.31" })).toBeNull();
+    expect(payDue({ 지급예정일: "미정", 지급요청일: "2026-12-10" })).toBe("20261210");   // 예정일을 못 읽으면 요청일
+    expect(payDue(undefined)).toBeNull();
+    expect(payReg({ 등록일: "2026-12-01 10:20:00" })).toBe("20261201");
+    expect(payReg({ 등록일: "" })).toBeNull();
+  });
+  it("paymentKey 는 payReqKey 에서: quo_num 이면 같은 열쇠, 번호만이면 해 목록마다 따로", async () => {
+    const { paymentKey } = await import("./parts");
+    const { payReqKey } = await import("./payreq");
+    expect(paymentKey({ quo_num: "77", 목록연도: "2026" })).toBe(payReqKey({ quo_num: "77" }));
+    expect(paymentKey({ 번호: "3", 목록연도: "2026" })).not.toBe(paymentKey({ 번호: "3", 목록연도: "2027" }));
+  });
+});

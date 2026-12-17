@@ -7,12 +7,13 @@ import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
-import { payIdOf, payLabel, payReqKey } from "../calc/payreq";
+import { payDue, payIdOf, payLabel, payReg, payReqKey } from "../calc/payreq";
 import { dupKey } from "../calc/dupvouchers";
 import { withPlanDirection } from "../calc/plandir";
 import { runIntegrity } from "../calc/integrity";
 import { entryLag, renderEntryLag } from "../calc/entrylag";
 import { normalizeJournal, nowBookDate, normDate, projectCode, type JournalLine, type RawRow } from "../calc/journal";
+import { planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
@@ -318,13 +319,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const toRequest = (payId: string): PaymentRequest | null => {
     const r = payById.get(payId);
     if (!r) return null;
-    const due = normDate(str(r.지급예정일) || str(r.지급요청일));
+    const due = payDue(r);
     const d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`);
     const pp = payProject(r, projRef);
     if (d) withDetail.add(rid(payId));
     return {
       // 지급요청일이 없으면 등록일(인트라넷 칸)을 보인다. 둘 다 없을 때만 오늘.
-      id: rid(payId), date: iso(due ?? normDate(str(r.등록일).slice(0, 10)) ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
+      id: rid(payId), date: iso(due ?? payReg(r) ?? asOf), requester: str(r.요청자) || str(r.신청자) || str(r.작성자),
       client: str(r.파트너), amount: parseLooseAmount(r.금액) ?? 0, reason: str(r.행사명),
       // 프로젝트 코드는 pro_num 으로 찾은 것(payProject). 행사명 코드와 다르거나 못 찾으면 null.
       project: pp.code ? { code: rid(pp.code), name: projByCode.get(pp.code)?.name ?? "" } : null,
@@ -355,8 +356,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const paidReq = new Set([...rj.paid.map((x) => x.payId), ...res.matched.map((x) => x.payId)]);
   const reqWhen = (payId: string) => {
     const r = payById.get(payId);
-    const due = normDate(str(r?.지급예정일) || str(r?.지급요청일));
-    return { due, reg: normDate(str(r?.등록일).slice(0, 10)) };
+    const due = payDue(r);
+    return { due, reg: payReg(r) };
   };
   // 대표 승인까지 끝난 요청은 이미 출금된 것(사용자 규칙 2026-11-30): 장부에서 못 찾았어도 나갈 돈이 아니다.
   // 대표가 반려한 요청도 나갈 돈이 아니다(사용자 2026-12-04).
@@ -642,7 +643,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   const planMonths = new Set(plan.items.filter((p) => p.date > asOf).map((p) => monthOf(p.date)));
   // 자금계획을 받은 달(요약 조각 date=YYYYMM, 없으면 상세 조각). 받지 않은 달은 '다 안 들어옴'(실제: 2027년 5·6월이 빈 계획인데 끝난 것처럼 보였음).
-  const planGot = new Set(Object.keys((c.wehago_plan ?? c.wehago_plan_detail)?.parts ?? {}).map((k) => /(?:^|&)date=(\d{6})/.exec(k)?.[1]).filter((x): x is string => !!x));
+  const planGot = new Set(Object.keys((c.wehago_plan ?? c.wehago_plan_detail)?.parts ?? {}).map(planMonthOf).filter((x): x is string => !!x));
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정(입금·출금 예정, 월말 잔액)에 넣고, 어림 예상(프로젝트 남은 예산·미수 입금)만 expIn·expOut 으로(사용자 2026-12-04).
   const roughOf = (mo: string, dir: "in" | "out") => expectedEv.filter((e) => isRough(e) && e.direction === dir && monthOf(e.date) === mo).reduce((a, e) => a + e.amount, 0);
   let sureAcc = 0;
@@ -1033,7 +1034,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const requests: RequestRow[] = payRows.map((r): RequestRow | null => {
     const payId = payIdOf(r), q = toRequest(payId);
     if (!q) return null;
-    const paid = isPaidApproval(r), reg = normDate(str(r.등록일).slice(0, 10)), due = normDate(str(r.지급예정일) || str(r.지급요청일));
+    const paid = isPaidApproval(r), reg = payReg(r), due = payDue(r);
     if (paid && (!reg || reg < reqFrom)) return null;
     return { id: q.id, date: reg ? iso(reg) : q.date, client: q.client, project: q.project, amount: q.amount, state: paid ? "승인 끝남" : "승인 전",
       approval: APPROVAL_TEXT[payStage(r)], due: due ? iso(due) : null, inPlan: planOfReq.has(payId) };

@@ -9,12 +9,11 @@
 // - 모름: 그 밖(분개장이 그 날짜보다 늦게 시작 등)
 import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
-import { normDate, type JournalLine } from "./journal";
+import type { JournalLine } from "./journal";
 import { inGroup } from "./accounts";
-import { amt, parseAmount, signedAmt } from "./money";
+import { amt, signedAmt } from "./money";
 import { isOriginAccount, planOriginKey, tradeKey, voucherKey } from "./keys";
-import { planMonthOf } from "./parts";
-import { withPlanDirection } from "./plandir";
+import { planDirection, planLines } from "../../../server/planrow.mjs";
 import { daysBetween, seoulYmd } from "./util";
 
 export interface PlanLogLine { t: string; tn: string; f: string; io: string; h: [string, string, number][]; x?: string }
@@ -24,42 +23,21 @@ export interface NowLine { t: string; tn: string; f: string; io: string; d: stri
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-/** 원전표 열쇠(server/planlog.mjs lineKey 와 같음, 읽는 곳은 keys.ts planOriginKey 하나). */
+/** 원전표 열쇠(server/planrow.mjs planOriginKey 한 곳). */
 export const planLineKey = (r: RawRow): string | null => planOriginKey(r.rmk_fplan, r.cd_trade);
-function dueOf(r: RawRow, ym: string | undefined): string | null {
-  const d = normDate(r.date);
-  if (d || str(r.date)) return d;
-  const f = str(r.da_fplan);
-  if (/^\d{1,2}$/.test(f)) return ym ? normDate(ym + f.padStart(2, "0")) : null;
-  return normDate(f);
-}
 
-/** 이 브라우저가 지금 가진 자금계획 줄(server/planlog.mjs extractPlan 과 같은 규칙). at = 조각을 받은 시각 중 가장 늦은 것. */
+/** 이 브라우저가 지금 가진 자금계획 줄. 서버 자금계획 기록(planlog.mjs)과 같은 함수 server/planrow.mjs planLines 하나로 뽑는다(중복 계산 묶음 7).
+ *  at = 조각을 받은 시각 중 가장 늦은 것, months = 자금계획 목록을 받은 달. */
 export function nowPlan(all: Captures): { at: string; lines: Record<string, NowLine>; months: string[] } {
-  const c = withPlanDirection(all);
-  const det = Object.entries(c.wehago_plan_detail?.parts ?? {}).sort((a, b) => String(b[1].at ?? "").localeCompare(String(a[1].at ?? "")));
-  const lines: Record<string, NowLine> = {};
-  for (const [k, p] of det) {
-    const ym = planMonthOf(k), inPart: Record<string, number> = {};
-    for (const r of p.rows as RawRow[]) {
-      const base = planLineKey(r), d = dueOf(r, ym), a = parseAmount(r.mn_fplan)   // 서버 planlog.mjs 와 같은 금액 읽기(money.ts 한 곳);
-      if (!base || !d || a === null || a === 0) continue;
-      const n = (inPart[base] = (inPart[base] ?? 0) + 1);
-      const key = n > 1 ? `${base}#${n}` : base;
-      if (lines[key]) continue;
-      lines[key] = { t: tradeKey(r.cd_trade), tn: str(r.nm_trade), f: str(r.cd_fitem), io: str(r.yn_inout), d, a };
-    }
-  }
-  const ats = [...Object.values(c.wehago_plan?.parts ?? {}), ...Object.values(c.wehago_plan_detail?.parts ?? {})].map((p) => String(p.at ?? "")).filter(Boolean).sort();
-  const months = Object.keys(c.wehago_plan?.parts ?? {}).map(planMonthOf).filter((x): x is string => !!x).sort();
-  return { at: ats.at(-1) ?? "", lines, months };
+  const s = planLines(all);
+  return { at: s.at, lines: s.lines, months: Object.keys(s.months).sort() };
 }
 
 export type ChangeKind = "일자 바뀜" | "금액 바뀜" | "일자·금액 바뀜" | "새로 생김" | "없어짐";
 export type GoneKind = "입출금됨" | "아직 안 나감" | "취소 추정" | "모름";
 export interface HistStep { at: string; d: string | null; a: number | null; note: string }
 export interface ChangeRow {
-  key: string; kind: ChangeKind; gone?: GoneKind; dir: "in" | "out"; trade: string; tradeCode: string;
+  key: string; kind: ChangeKind; gone?: GoneKind; /** 입금·지급, 모르면 null(지급으로 짐작하지 않음, server/planrow.mjs planDirection). */ dir: "in" | "out" | null; trade: string; tradeCode: string;
   firstDate: string | null; nowDate: string | null; firstAmt: number | null; nowAmt: number | null;
   /** 차이·까닭 한 줄. */
   note: string;
@@ -74,7 +52,6 @@ export interface ChangeRow {
 /** ISO 시각 → 서울 날짜 YYYYMMDD. */
 export const seoulDay = (iso: string) => seoulYmd(iso);
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
-const dirOf = (io: string): "in" | "out" => (io === "입금" ? "in" : "out");
 
 /** 앞 값 → 뒤 값 한 줄 설명. */
 export function stepNote(p: { d: string; a: number } | null, n: { d: string; a: number }): string {
@@ -104,23 +81,25 @@ function indexOf(lines: JournalLine[]) {
 }
 
 /** 없어진 줄을 분개장으로 구분. used: 이미 다른 줄에 쓴 반제 전표(같은 거래처·같은 금액이 여럿일 때 한 번씩만). */
-export function classifyGone(p: { tradeCode: string; dir: "in" | "out"; amount: number; origin: string }, lines: JournalLine[], used: Set<string>): { kind: GoneKind; note: string } {
+export function classifyGone(p: { tradeCode: string; dir: "in" | "out" | null; amount: number; origin: string }, lines: JournalLine[], used: Set<string>): { kind: GoneKind; note: string } {
+  if (!p.dir) return { kind: "모름", note: "입금·지급을 모름(자금항목의 입금·지급이 자금계획 목록에 없음)" };
+  const dir = p.dir;
   const t = p.tradeCode;
   const { byV, byT, first } = indexOf(lines);
-  const originAcc = (l: JournalLine) => isOriginAccount(l, p.dir);
+  const originAcc = (l: JournalLine) => isOriginAccount(l, dir);
   // 반제: 원전표일 뒤(같은 날 포함), 같은 거래처코드, 같은 금액.
   const mine = byT.get(t) ?? [];
   const cands = mine.filter((l) => l.date >= p.origin && !used.has(voucherKey(l)) && (
-    (originAcc(l) && (p.dir === "out" ? l.debit : l.credit) === p.amount && (byV.get(voucherKey(l)) ?? []).some((x) => DEP(x.account)))
-    || (DEP(l.account) && (p.dir === "out" ? l.credit : l.debit) === p.amount)))
+    (originAcc(l) && (dir === "out" ? l.debit : l.credit) === p.amount && (byV.get(voucherKey(l)) ?? []).some((x) => DEP(x.account)))
+    || (DEP(l.account) && (dir === "out" ? l.credit : l.debit) === p.amount)))
     .sort((a, b) => a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher));
   const hit = cands[0];
   if (hit) {
     used.add(voucherKey(hit));
     const dep = DEP(hit.account) ? hit : (byV.get(voucherKey(hit)) ?? []).find((x) => DEP(x.account));
-    return { kind: "입출금됨", note: `${md(hit.date)} ${dep?.accountName || "예금"} ${p.dir === "out" ? "출금" : "입금"} ${amt(p.amount)}` };
+    return { kind: "입출금됨", note: `${md(hit.date)} ${dep?.accountName || "예금"} ${dir === "out" ? "출금" : "입금"} ${amt(p.amount)}` };
   }
-  const orig = mine.some((l) => l.date === p.origin && originAcc(l) && (p.dir === "out" ? l.credit : l.debit) > 0);
+  const orig = mine.some((l) => l.date === p.origin && originAcc(l) && (dir === "out" ? l.credit : l.debit) > 0);
   if (orig) return { kind: "아직 안 나감", note: "원전표 장부에 있음 · 입출금 없음 · 예정일이 수집 범위 밖일 수 있음" };
   if (lines.length && first <= p.origin) return { kind: "취소 추정", note: `원전표(${md(p.origin)})가 분개장에 없음` };
   return { kind: "모름", note: lines.length ? "원전표 날짜가 분개장 기간보다 앞섬" : "분개장 없음" };
@@ -157,7 +136,7 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
     if (!dChg && !aChg && !isNew) continue;
     const kind: ChangeKind = dChg && aChg ? "일자·금액 바뀜" : dChg ? "일자 바뀜" : aChg ? "금액 바뀜" : "새로 생김";
     rows.push({
-      key, kind, dir: dirOf(c.io || L?.io || ""), trade: c.tn || L?.tn || "", tradeCode: c.t,
+      key, kind, dir: planDirection(c.io || L?.io), trade: c.tn || L?.tn || "", tradeCode: c.t,
       firstDate: kind === "새로 생김" ? null : first.d, nowDate: c.d, firstAmt: kind === "새로 생김" ? null : first.a, nowAmt: c.a,
       note: kind === "새로 생김" ? `원전표 ${md(origin)}` : stepNote(first, c), times, lastDay: seoulDay(kind === "새로 생김" ? first.at : lastAt), origin, steps,
     });
@@ -168,7 +147,7 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
   for (const { key, L, hh } of gone) {
     const first = hh[0]!, last = hh.at(-1)!;
     const origin = key.split("-")[1]?.slice(0, 8) ?? "";
-    const dir = dirOf(L.io);
+    const dir = planDirection(L.io);
     const cl = classifyGone({ tradeCode: L.t, dir, amount: last[2], origin }, journal, used);
     const goneAt = L.x && L.x <= at ? L.x : null;
     const steps: HistStep[] = [];

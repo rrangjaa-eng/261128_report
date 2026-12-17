@@ -77,3 +77,10 @@ describe("도우미", () => {
     expect(mondayOf("20261204")).toBe("20261130");
   });
 });
+
+describe("방향 모르는 계획 줄(중복 계산 묶음 7)", () => {
+  it("방향이 없으면 지급으로 짐작하지 않고 「모름」", () => {
+    const p = { tradeCode: "103", dir: null, amount: 300, origin: "20261101" };
+    expect(classifyGone(p, [], new Set()).kind).toBe("모름");
+  });
+});

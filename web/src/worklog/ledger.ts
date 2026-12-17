@@ -5,7 +5,7 @@
 // 숫자는 원자료에서 센 값 그대로. 입력 일시가 없는 전표는 세지 않고 따로 센다.
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plRows } from "../calc/profit";
-import { normalizeJournal } from "../calc/journal";
+import { leadDate, normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { bookYears, joinYears } from "../calc/prev";
 import { toIso } from "../calc/util";
@@ -86,12 +86,12 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
   let noInsert = 0, excluded = 0;
   for (const v of by.values()) {
     if (LEDGER_EXCLUDED.includes(v.type)) { excluded++; continue; }
-    const d = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v.ins);
+    const d = leadDate(v.ins);
     if (!d) { noInsert++; continue; }
-    const dd = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v.date);
+    const dd = leadDate(v.date);
     const tm = /[T ](\d{2}):(\d{2})/.exec(v.ins);
     const key = `${v.date.replace(/-/g, "")}-${v.no.padStart(5, "0")}`;
-    vouchers.push({ inserted: `${d[1]}-${d[2]}-${d[3]}`, key, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: `${dd[1]}-${dd[2]}-${dd[3]}` } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
+    vouchers.push({ inserted: toIso(d), key, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: toIso(dd) } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
   return { vouchers, noInsert, excluded, asOf, facts, years };
 }

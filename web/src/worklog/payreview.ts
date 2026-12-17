@@ -7,7 +7,8 @@
 // 예전에 번호로 남긴 날은 처음 다시 기록할 때 한 번 열쇠로 옮긴다(2026년 목록 번호 기준, 지금 목록에 없는 번호는 그대로 둠).
 import type { RawRow } from "../calc/journal";
 import { payStage } from "../calc/approval";
-import { legacyPayIndex, payReqKey } from "../calc/payreq";
+import { legacyPayIndex, payReg, payReqKey } from "../calc/payreq";
+import { toIso } from "../calc/util";
 import type { Worklog } from "./model";
 
 // dates = 등록일 YYYY-MM-DD, regs = 요청 열쇠 → 등록일, legacy = 2026년 목록 번호 → 요청 열쇠(예전 기록 옮기기)
@@ -17,10 +18,10 @@ const str = (v: unknown) => (v == null ? "" : String(v).trim());
 export function payReviewsFrom(rows: RawRow[], asOf: string | null = null): PayReviews {
   const by = new Map<string, string>();
   for (const r of rows) {
-    const key = payReqKey(r), d = /^(\d{4})[-.](\d{2})[-.](\d{2})/.exec(str(r["등록일"]));
+    const key = payReqKey(r), d = payReg(r);
     const st = payStage(r);
     if (!key || !d || (st !== "관리팀 승인함" && st !== "승인 끝남")) continue;
-    if (!by.has(key)) by.set(key, `${d[1]}-${d[2]}-${d[3]}`);
+    if (!by.has(key)) by.set(key, toIso(d));
   }
   const legacy = legacyPayIndex(rows);
   return { dates: [...by.values()].sort(), asOf, regs: Object.fromEntries(by), ...(Object.keys(legacy).length ? { legacy } : {}) };

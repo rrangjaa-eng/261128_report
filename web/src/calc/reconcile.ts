@@ -2,7 +2,7 @@
 // 계획 대비 실제(planVsActual)는 성공 기준 ② "예상과 실제 오차"를 재는 데 쓴다.
 import { cnt, parseLooseAmount, wonT } from "./money";
 import { inGroup, isCode } from "./accounts";
-import { normDate, type JournalLine, type RawRow } from "./journal";
+import type { JournalLine, RawRow } from "./journal";
 import { payProject } from "./payments";
 import type { Direction, PlanItem } from "./cashflow";
 import { type CheckResult } from "./checks";
@@ -11,7 +11,7 @@ import { isBankTransfer } from "./transfers";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planKey } from "./fixes";
 import { tradeKey, linkPlanToJournal, voucherKey } from "./keys";
-import { payIdOf } from "./payreq";
+import { payDue, payIdOf, payReg } from "./payreq";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -24,8 +24,8 @@ function readRequests(rows: RawRow[], projects: ProjRef[] = []): Req[] {
     const amount = parseLooseAmount(r.금액);
     if (amount === null) continue; // 금액 못 읽는 요청은 projects.ts unreadablePayments 에서 보여 줌
     const pp = payProject(r, projects);
-    const q: Req = { payId: payIdOf(r), partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: pp.code };
-    const reg = normDate(str(r.등록일).slice(0, 10));
+    const q: Req = { payId: payIdOf(r), partner: str(r.파트너), amount, date: payDue(r), projectCode: pp.code };
+    const reg = payReg(r);
     if (reg) q.reg = reg;
     if (pp.conflict) q.projectConflict = true;
     out.push(q);

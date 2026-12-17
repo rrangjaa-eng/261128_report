@@ -4,6 +4,7 @@
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, reqCounts, reqListCount, AUTO_ONLY_SOURCES, HR_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, HR_SCREENS, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
+import { planMonthOf } from "../../server/planrow.mjs";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -86,7 +87,7 @@ function clickAt(el, x, y) {
 }
 
 const param = (key, name) => new URLSearchParams(key).get(name) || "";
-const inMonth = (c, ym) => param(c.key, "date").startsWith(ym);   // 날짜가 YYYYMM 이든 YYYYMMDD 든
+const inMonth = (c, ym) => planMonthOf(c.key) === ym;   // 조각 열쇠의 계획월(server/planrow.mjs 한 곳)
 
 // 한 달: 계획월 고르기 → [조회] → 자금항목 목록 → 항목 줄마다 눌러 상세 받기
 async function collectMonth(ym) {
