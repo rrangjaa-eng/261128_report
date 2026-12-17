@@ -182,3 +182,20 @@ export function payables(lines: JournalLine[], openingRows: RawRow[] | null, asO
   const trades = [...m.values()].filter((t) => Math.abs(t.balance) > EPS).sort((a, b) => b.balance - a.balance);
   return { trades, total: trades.reduce((s, t) => s + t.balance, 0) + (unknownOpening ?? 0), unknownOpening };
 }
+
+/**
+ * 입금 습관(지난 1년, collection.ts)용: 작년 분개장으로 센 거래처별 「다 받은 매출」을 올해 것 앞에 붙인다(연도 넘어갈 때 점검 13번).
+ * 1월엔 올해 다 받은 매출이 거의 없어 습관이 비었다. 잔액·남은 매출(open)은 올해 것 그대로, 작년에만 있던 거래처는 잔액 0.
+ * 올해 계산이 작년 매출일을 붙여 지운 것(작년 말 잔액 → 올해 입금)은 올해 settled 에 있고, 작년 settled 는 작년 안 입금만이라 겹치지 않는다.
+ */
+export function withPriorSettled(trades: TradeReceivable[], prior: TradeReceivable[] | null): TradeReceivable[] {
+  if (!prior?.length) return trades;
+  const keyOf = (t: TradeReceivable) => tradeKey(t.tradeCode) || t.tradeCode;
+  const past = new Map<string, TradeReceivable>();
+  for (const t of prior) if (t.settled.length) past.set(keyOf(t), t);
+  if (!past.size) return trades;
+  const out = trades.map((t) => { const p = past.get(keyOf(t)); return p ? { ...t, settled: [...p.settled, ...t.settled] } : t; });
+  const seen = new Set(trades.map(keyOf));
+  for (const [k, p] of past) if (!seen.has(k)) out.push({ tradeCode: p.tradeCode, tradeName: p.tradeName, balance: 0, open: [], settled: p.settled, lastYearCollected: 0 });
+  return out;
+}

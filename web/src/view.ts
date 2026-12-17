@@ -19,6 +19,8 @@ export const ALL_SOURCES: Record<string, string> = {
   wehago_surplus: "위하고 이익잉여금처분계산서",
   wehago_opening: "위하고 거래처별초기이월",
   wehago_opening_trade: "위하고 거래처별초기이월(계정별 거래처)",
+  wehago_opening_prev: "위하고 작년 거래처별초기이월",
+  wehago_opening_trade_prev: "위하고 작년 거래처별초기이월(계정별 거래처)",
   wehago_card: "위하고 신용카드(카드사 매입)",
   wehago_payroll: "위하고 급여 달별 합계", wehago_biz_income: "위하고 사업소득 달별 합계", wehago_other_income: "위하고 기타소득 달별 합계", wehago_wht_filings: "위하고 원천세 신고 목록",
   intranet_projects: "인트라넷 프로젝트 목록",

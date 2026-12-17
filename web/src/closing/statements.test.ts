@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { statementsFrom } from "./statements";
+import { statementsFrom, lastYearEnd } from "./statements";
 import { line } from "../calc/testdata";
 
 // 손자료: 실제 회사 금액 아님
@@ -52,5 +52,24 @@ describe("손익·재무상태 어림", () => {
     ];
     expect(statementsFrom([], ls, `${y}1231`).prepaidTax).toBe(100);
     expect(statementsFrom([], ls, `${y}0930`).prepaidTax).toBe(100);
+  });
+});
+
+describe("작년 12월 31일 장부(lastYearEnd, 연도 넘어갈 때 점검 「가」)", () => {
+  // 작년(2026) 초 잔액: 예금 1000 / 자본금 1000. 작년 전표: 매출 500 외상. 올해(2027) 초기이월 = 예금 1000·외상매출금 500 / 자본금 1000·이월이익 500.
+  const prevOpening = [{ account: "10300", name: "보통예금", amount: 1000 }, { account: "33100", name: "자본금", amount: 1000 }];
+  const prevPl = [line("20260310", "1", "10800", 500, 0), line("20260310", "1", "40100", 0, 500)];
+  const opening = [{ account: "10300", name: "보통예금", amount: 1000 }, { account: "10800", name: "외상매출금", amount: 500 }, { account: "33100", name: "자본금", amount: 1000 }, { account: "37500", name: "이월이익잉여금", amount: 500 }];
+  it("작년 초 잔액 + 작년 전표가 올해 초기이월과 같으면 쓴다(둘째 해부터)", () => {
+    const st = lastYearEnd(prevOpening, prevPl, opening, 2027);
+    expect(st?.asOf).toBe("20261231");
+    expect(st?.totalAssets).toBe(1500);
+  });
+  it("작년 초 잔액을 모르면(작년 전표만으로는 올해 초기이월과 다르면) 쓰지 않는다", () => {
+    expect(lastYearEnd([], prevPl, opening, 2027)).toBeNull();
+  });
+  it("작년이 첫 해(작년 초 잔액 없음)면 작년 전표만으로 맞으면 쓴다", () => {
+    const first = [line("20260101", "1", "10300", 1000, 0), line("20260101", "1", "33100", 0, 1000), ...prevPl];
+    expect(lastYearEnd([], first, opening, 2027)?.totalAssets).toBe(1500);
   });
 });

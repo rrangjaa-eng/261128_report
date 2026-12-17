@@ -11,7 +11,7 @@
 // - 팀: 분개장 nm_dept 앞 [부서 코드](journal.ts deptOf).
 // - 계정: cd_acctit(accounts.ts).
 import type { JournalLine, RawRow } from "./journal";
-import { normDate, projectCode } from "./journal";
+import { normalizeJournal, normDate, projectCode } from "./journal";
 import { parseAmount, parseLooseAmount } from "./money";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -87,9 +87,10 @@ export const voucherKey = (l: JournalLine) => `${l.date}-${l.voucher}`;
  * 자금계획 줄 ↔ 분개장 원전표: (방향, 원전표 일자, 거래처코드, 금액)이 같은 외상매출금 차변·미지급금 대변 줄.
  * 이름은 보지 않는다. 같은 키 전표가 여럿이면 '여럿'(금액은 같음), 같은 날·거래처는 있는데 금액이 다르면 '금액 다름'(일부 반제 등).
  */
-export function linkPlanToJournal(plan: PlanKeyRow[], lines: JournalLine[]): PlanLink[] {
+export function linkPlanToJournal(plan: PlanKeyRow[], lines: JournalLine[], prevLines?: JournalLine[] | null): PlanLink[] {
   const idx = new Map<string, JournalLine[]>();
-  for (const l of lines) {
+  // 원전표는 작년 전표일 수 있다(1월엔 12월 계산서·작년 줄 대부분, 연도 넘어갈 때 점검 「가」): 작년 분개장(prevLines)도 함께 찾는다.
+  for (const l of prevLines?.length ? [...prevLines, ...lines] : lines) {
     const t = tradeKey(l.tradeCode);
     if (!t) continue;
     for (const dir of ["in", "out"] as const) {
@@ -154,7 +155,9 @@ export const share = (s: LinkStat) => pct(s.ok, s.of);
 /** 자료 쌍마다 확실한 키로 이어지는 비율. 이름으로 잇는 쌍은 여기 넣지 않는다(계산 쪽에서 '확인 필요'로 따로 보임). */
 export function linkStats(x: LinkRaw): LinkStat[] {
   const out: LinkStat[] = [];
-  const jTrades = new Set(x.journal.map((l) => tradeKey(l.tradeCode)).filter(Boolean));
+  // 자금계획 원전표·거래처는 작년 전표일 수 있다(1월엔 대부분 작년 12월 계산서, 연도 넘어갈 때 점검 「가」): 작년 분개장도 함께 찾는다.
+  const prevLines = x.prevJournalRows?.length ? normalizeJournal(x.prevJournalRows).lines : [];
+  const jTrades = new Set([...prevLines, ...x.journal].map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   const jProjects = new Set(x.journal.map((l) => l.projectCode).filter((c): c is string => !!c));
 
   // 서로 지워지는 줄: 키가 빈 줄을 계정 + 거래처코드로 묶어 차변 − 대변 합이 0이면 넣었다가 되돌린 줄이다(금액에 영향 없음). 남는 줄만 손봐야 한다.
@@ -201,7 +204,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
 
   // 3. 자금계획 → 분개장 원전표.
   const plan = x.planRows.map(planKeyRow).filter((p): p is PlanKeyRow => !!p);
-  const links = linkPlanToJournal(plan, x.journal);
+  const links = linkPlanToJournal(plan, x.journal, prevLines);
   const one = links.filter((l) => l.status === "하나" || l.status === "여럿");
   const by = (s: PlanLinkStatus) => links.filter((l) => l.status === s).length;
   out.push({ id: "plan-origin", title: "자금계획 → 분개장 원전표", key: "비고 속 원전표 일자 + cd_trade + 금액", label: "자금계획 → 장부 원전표", what: "장부 원전표를 찾은 자금계획 줄",
@@ -216,16 +219,20 @@ export function linkStats(x: LinkRaw): LinkStat[] {
     why: plan.length - pt.length ? `거래처 코드가 빈 자금계획 줄 ${plan.length - pt.length}줄은 세지 않았습니다.` : "", ok: pt.length - ptMiss.length, of: pt.length,
     note: `거래처코드가 빈 자금계획 행 ${plan.length - pt.length}행`, misses: [...new Set(ptMiss.map((p) => tradeKey(p.tradeCode)))].slice(0, MISS_MAX) });
 
-  // 5. 차입금현황 → 분개장 차입금(260·293) 거래처. 올해 장부에 없으면(올해 빌리거나 갚은 적 없음) 작년 장부의 차입금 줄에서 찾는다.
+  // 5. 차입금현황 → 분개장 차입금(260·293) 거래처. 올해 장부에 없으면(올해 빌리거나 갚은 적 없음) 작년 장부의 차입금 줄, 그래도 없으면
+  //    올해 초기이월의 거래처별 차입금 줄에서 찾는다(두 해 넘게 움직임이 없는 차입금, 연도 넘어갈 때 점검).
   const isLoanAcct = (a: unknown) => ["260", "293"].includes(str(a).slice(0, 3));
   const loanTrades = new Set(x.journal.filter((l) => isLoanAcct(l.account)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
-  const prevLoanTrades = new Set((x.prevJournalRows ?? []).filter((r) => isLoanAcct(r.cd_acctit)).map((r) => tradeKey(r.cd_trade)).filter(Boolean));
+  const prevLoanTrades = new Set([
+    ...(x.prevJournalRows ?? []).filter((r) => isLoanAcct(r.cd_acctit)).map((r) => tradeKey(r.cd_trade)),
+    ...x.openingRows.filter((r) => isLoanAcct(r.cd_acctit) && (parseAmount(r.mn_amt) ?? 0) !== 0).map((r) => tradeKey(r.cd_trade)),
+  ].filter(Boolean));
   const loans = x.loanRows.map((r) => tradeKey(r.cd_trade));
   const loanPrev = loans.filter((t) => t && !loanTrades.has(t) && prevLoanTrades.has(t));
   const loanMiss = loans.filter((t) => !t || (!loanTrades.has(t) && !prevLoanTrades.has(t)));
   out.push({ id: "loan-trade", title: "차입금현황 → 분개장 차입금 거래처(올해·작년)", key: "cd_trade", label: "차입금 현황 → 장부 차입금 거래처", what: "장부에서 찾은 차입금",
-    why: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부 ${loanPrev.length}건(올해 움직임이 없는 차입금)`, ok: loans.length - loanMiss.length, of: loans.length,
-    note: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부 ${loanPrev.length}건(올해 차입하거나 상환한 행이 없는 차입금)`, misses: loanMiss.slice(0, MISS_MAX).map((t) => t || "코드 없음") });
+    why: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부·초기이월 ${loanPrev.length}건(올해 움직임이 없는 차입금)`, ok: loans.length - loanMiss.length, of: loans.length,
+    note: `올해 장부 ${loans.length - loanMiss.length - loanPrev.length}건 · 작년 장부·초기이월 ${loanPrev.length}건(올해 차입하거나 상환한 행이 없는 차입금)`, misses: loanMiss.slice(0, MISS_MAX).map((t) => t || "코드 없음") });
 
   // 6. 거래처별초기이월 거래처 줄 → 거래처코드.
   const opTrade = x.openingRows.filter((r) => "cd_trade" in r);

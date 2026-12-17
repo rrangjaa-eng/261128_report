@@ -5,6 +5,7 @@ import { mergeCaptures, type Captures } from "../localstore";
 import { readFixes } from "../calc/fixes";
 import { migratePayFixes } from "../calc/payreq";
 import { yearListRows } from "../calc/yearLists";
+import { yearView } from "../calc/yearview";
 
 export interface Snapshot { pages: Record<string, string>; audit: Record<string, string> }
 export interface Diff { kind: "화면" | "점검"; key: string; before: string | undefined; after: string | undefined }
@@ -14,7 +15,8 @@ interface Backup { extension?: unknown; uploads?: unknown; checkFixes?: unknown;
 /** 백업 파일 → 화면(HTML)과 점검 결과. 사이트처럼 본인이 정한 값(checkFixes·settings)을 넣어 만든다. 자료가 없으면 null. */
 export function snapshot(backup: unknown, T: string): Snapshot | null {
   const b = (backup ?? {}) as Backup, set = b.settings ?? {};
-  const all = mergeCaptures((b.extension ?? {}) as Captures, (b.uploads ?? {}) as Captures);
+  // 사이트와 같게 해별로 가른 자료로 센다(calc/yearview.ts).
+  const all = yearView(mergeCaptures((b.extension ?? {}) as Captures, (b.uploads ?? {}) as Captures), T).captures;
   const pages: Record<string, string> = {};
   const rows = auditAll(all, T, {
     // 사이트처럼 번호로 저장된 예전 값은 요청 고유번호 열쇠로 옮겨 쓴다(ownPage movePayKeys).

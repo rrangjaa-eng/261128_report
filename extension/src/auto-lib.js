@@ -510,3 +510,59 @@ export function keepMissingOpening(parts, oldParts, missing) {
   }
   return out;
 }
+
+// ── 해가 바뀌는 받기(2026-12-17 연도 넘어갈 때 점검 「가」) ──
+// 1월 첫 받기는 올해 자리(분개장·시산표·초기이월)를 새해 것으로 통째로 바꾼다. 그때 자리에 있던 작년 것을 잃으면
+// 새해 전표가 아직 없을 때 화면이 비고, 위하고가 이월하기 전 초기이월을 셀 수도 없다. 그래서 바꾸기 전에 작년 것을 「작년」 자리로 옮긴다.
+// 작년 자리에는 작년·그 앞 해 것만 남긴다(계산은 web/src/calc/yearview.ts 가 열쇠의 해로 가른다).
+const yearIn = (k, name) => { const m = new RegExp(`(?:^|&)${name}=(\\d{4})`).exec(k); return m ? +m[1] : null; };
+const journalYearOf = (k) => yearIn(k, "start_date");
+const trialYearOf = (k, p) => { const d = String(p?.info?.기준일 ?? ""); return /^\d{4}/.test(d) ? +d.slice(0, 4) : yearIn(k, "search_date"); };
+const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
+const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
+
+/** 보관한 작년 분개장 중 그해(year) 조각. 없으면 null. */
+export function storedPrevJournal(all, year) {
+  const hit = Object.entries(all.wehago_journal_prev?.parts || {}).filter(([k]) => journalYearOf(k) === year).map(([, p]) => p);
+  return hit.sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
+}
+
+/** 저장할 것 → { save: replaceSources 에 넘길 것(작년 자리로 옮긴 것 포함), changed: 올해 자리의 해가 바뀌었는지 }. all = 지금 저장소. */
+export function yearSave(all, source, parts) {
+  const save = { [source]: parts };
+  const old = all[source]?.parts || {};
+  const merge = (prevSource, yearOf, newYear, moved) => {
+    const out = {};
+    for (const [k, p] of Object.entries(all[prevSource]?.parts || {})) { const y = yearOf(k, p); if (y && y < newYear && y >= newYear - 2) out[k] = keepPart(p); }
+    for (const [k, p] of moved) out[k] = keepPart(p);
+    return out;
+  };
+  if (source === "wehago_journal" || source === "wehago_trial_balance") {
+    const yearOf = source === "wehago_journal" ? journalYearOf : trialYearOf;
+    const ny = Math.max(0, ...Object.entries(parts).map(([k, p]) => yearOf(k, p) ?? 0));
+    const moved = Object.entries(old).filter(([k, p]) => { const y = yearOf(k, p); return y && y < ny && y >= ny - 2; });
+    if (!ny || !moved.length) return { save, changed: false };
+    save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved);
+    return { save, changed: true };
+  }
+  if (source === "wehago_journal_prev" || source === "wehago_trial_balance_prev") {
+    const yearOf = source === "wehago_journal_prev" ? journalYearOf : trialYearOf;
+    const ny = Math.max(0, ...Object.entries(parts).map(([k, p]) => yearOf(k, p) ?? 0));
+    if (!ny) return { save, changed: false };
+    // 새로 받은 해의 예전 조각은 새것으로 바뀌고, 그 앞 해 것(1월에 아직 작년 말 기준으로 보는 동안 필요)은 남긴다.
+    const keep = {};
+    for (const [k, p] of Object.entries(old)) { const y = yearOf(k, p); if (y && y < ny && y >= ny - 1) keep[k] = keepPart(p); }
+    save[source] = { ...keep, ...parts };
+    return { save, changed: false };
+  }
+  if (source === "wehago_opening") {
+    const gNew = Math.max(0, ...Object.keys(parts).map((k) => gisuOf(k) ?? 0));
+    const oldMain = Object.keys(old).find((k) => k.split("&")[0] === "bsflist_01");
+    const gOld = oldMain ? gisuOf(oldMain) : null;
+    if (!gNew || !gOld || gOld >= gNew) return { save, changed: false };
+    save.wehago_opening_prev = Object.fromEntries(Object.entries(old).filter(([k]) => gisuOf(k) === gOld).map(([k, p]) => [k, keepPart(p)]));
+    save.wehago_opening_trade_prev = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
+    return { save, changed: true };
+  }
+  return { save, changed: false };
+}
