@@ -36,7 +36,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
 }
 
 /** 메뉴만 누른 주소(bare: "data" 등)에서 마지막 본 곳(last)으로 옮길 주소. 옮기지 않으면 null.
- *  현황은 늘 요약, 보고서는 늘 목록 탭부터(사용자 2026-12-08). */
+ *  현황은 늘 요약, 보고서는 늘 목록 탭부터(사용자 2026-12-08). 메뉴를 고를 때만 쓴다(mountShell 의 menuTarget). */
 export const NO_RESTORE: readonly Menu[] = ["today", "reports"];
 export function restoreHash(bare: string, last: string | null): string | null {
   const m = bare === "" || bare === "home" ? "today" : bare;
@@ -88,12 +88,11 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 export function mountShell(h: ShellHooks) {
   const ownPartOf = (ref: string): OwnPart | null => (h.ownEl.querySelector<HTMLElement>(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart) ?? null;
   let cur: Route = { menu: "today", pane: "sum" };
+  /** 메뉴를 고를 때(왼쪽 메뉴·아래 탭·더 보기·숫자 키) 갈 주소: 그 메뉴에서 마지막에 본 곳(제안 7).
+   *  주소를 바꾸기 전에 정하므로 모든 화면이 hashchange 한 번에 마지막 주소만 본다. 쪽 안 링크·찾기는 적힌 주소 그대로(2026-12-17). */
+  const menuTarget = (href: string) => { const bare = /^#?([a-z]*)$/.exec(href)?.[1] ?? ""; return restoreHash(bare, (MENUS as readonly string[]).includes(bare) ? lastOf(bare) : null) ?? href; };
 
   function show() {
-    // 메뉴만 누른 주소(#data 등)면 그 메뉴에서 마지막에 본 곳으로(제안 7)
-    const bare = /^#?([a-z]*)$/.exec(location.hash)?.[1] ?? "";
-    const to = restoreHash(bare, (MENUS as readonly string[]).includes(bare) ? lastOf(bare) : null);
-    if (to) history.replaceState(null, "", to);
     const r = routeOf(location.hash, ownPartOf);
     cur = r;
     for (const m of MENUS) $(`#page-${m}`)!.hidden = m !== r.menu;
@@ -124,7 +123,7 @@ export function mountShell(h: ShellHooks) {
   const lastMap = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {}; } catch { return {}; } };
   function lastOf(menu: string): string | null { const v = lastMap()[menu]; return typeof v === "string" && v.startsWith("#") ? v : null; }
   function remember(menu: string, hash: string) {
-    if (!hash || hash === "#" + menu) return;
+    if (!hash) return;   // 메뉴만 적힌 주소(첫 탭)도 본 곳이다 — 메뉴로 다시 오면 restoreHash 가 그 첫 탭을 연다
     try { const m = lastMap(); m[menu] = hash; localStorage.setItem(LAST, JSON.stringify(m)); } catch { /* 저장 못 해도 괜찮음 */ }
   }
 
@@ -135,6 +134,11 @@ export function mountShell(h: ShellHooks) {
   const curPage = () => document.querySelector<HTMLElement>("main > .page:not([hidden])");
   document.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='#']");
+    // 메뉴를 고름: 마지막 본 곳으로(새 탭으로 여는 누르기는 브라우저에 맡김)
+    if (a?.closest("nav.rail, .tabbar, #more-menu") && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+      const href = a.getAttribute("href") ?? "", to = menuTarget(href);
+      if (to !== href) { e.preventDefault(); if (location.hash !== to) location.hash = to; }
+    }
     if (!a || a.closest("nav.rail, .tabbar, #more-menu, .backbar, .menu-seg")) return;
     jump = { from: location.hash || "#today", what: (a.closest("tr")?.querySelector("td, th")?.textContent ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) };
     // 근거 서랍이 받아 주소가 안 바뀐 누르기는 건너가기가 아니다
@@ -236,7 +240,7 @@ export function mountShell(h: ShellHooks) {
     const t = e.target as HTMLElement;
     if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
     if (e.key === "/") { e.preventDefault(); find.focus(); }
-    else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = `#${MENUS[Number(e.key) - 1]}`; }
+    else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = menuTarget(`#${MENUS[Number(e.key) - 1]}`); }
     else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
   });
 

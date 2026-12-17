@@ -338,6 +338,29 @@ async function navChecks(page, log, vp) {
     if (!g.shown) problems.push(`「전부 보기」를 누르자 프로젝트별 차이 사유가 안 보임(${g.hash}, 작년 표를 보던 중)`);
     await page.locator('#page-results button[data-pyear="cur"]').click().catch(() => {});
   });
+  // 공용 규칙(2026-12-17): 「마지막 본 탭 기억」은 왼쪽 메뉴·숫자 키로 메뉴를 고를 때만. 쪽 안 링크는 적힌 주소 그대로 연다.
+  await step(`이동 · ${vp.name} · 쪽 안 링크는 마지막 본 탭을 되살리지 않고, 메뉴는 되살림`, page, log, async (problems) => {
+    await go("#closing/credit"); await go("#today");
+    await page.evaluate(() => { const a = document.createElement("a"); a.href = "#closing"; a.id = "e2e-bare"; a.textContent = "결산 링크"; document.querySelector("#page-today .pane:not([hidden])")?.prepend(a); });
+    await page.locator("#e2e-bare").click(); await page.waitForTimeout(400);
+    const l = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
+    if (l.on === "credit" || l.hash === "#closing/credit") problems.push(`쪽 안 링크 #closing 이 마지막 본 ${l.on} 을 되살림(${l.hash})`);
+    await go("#closing/credit"); await go("#today");
+    await page.locator('nav.rail a[data-tab="closing"]:visible, .tabbar a[data-tab="closing"]:visible').first().click(); await page.waitForTimeout(400);
+    const m = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
+    if (m.hash !== "#closing/credit" || m.on !== "credit") problems.push(`왼쪽 메뉴 결산·세금이 마지막 본 곳을 못 되살림(${m.hash}, ${m.on})`);
+    // 단계 단추로 고른 단계도 기억(주소를 바꾸는 길이 하나)
+    await page.locator('#page-closing button[data-part="pay"]').click(); await page.waitForTimeout(300);
+    await go("#money/cash");
+    await page.locator('nav.rail a[data-tab="closing"]:visible, .tabbar a[data-tab="closing"]:visible').first().click(); await page.waitForTimeout(400);
+    const k = await page.evaluate(() => document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part"));
+    if (k !== "pay") problems.push(`단계 단추로 고른 납부 단계를 메뉴가 못 되살림(${k})`);
+    // 메뉴만 적힌 링크로 본 곳(첫 탭)도 「마지막 본 곳」
+    await go("#money/pchg"); await go("#money"); await go("#today");
+    await page.locator('nav.rail a[data-tab="money"]:visible, .tabbar a[data-tab="money"]:visible').first().click(); await page.waitForTimeout(400);
+    const mh = await page.evaluate(() => location.hash);
+    if (mh === "#money/pchg") problems.push(`메뉴만 적힌 주소로 본 뒤에도 메뉴가 그 전 탭(${mh})을 되살림`);
+  });
   await step(`이동 · ${vp.name} · 할 일 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today/todo");
     await page.locator('[data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
