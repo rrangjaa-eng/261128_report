@@ -57,7 +57,14 @@ function box(x: number, y: number, t: string, anchor: "start" | "end"): Box {
   return anchor === "start" ? { x0: x - 2, x1: x + w + 2, y0: y - FS, y1: y + 3 } : { x0: x - w - 2, x1: x + 2, y0: y - FS, y1: y + 3 };
 }
 /** 왼쪽 여백: 오른쪽 끝을 맞춘 글씨(눈금·이름)가 그림 왼쪽 밖으로 잘리지 않게 가장 긴 글씨 폭 + gap, 적어도 min. */
-const leftPad = (labels: string[], gap: number, min: number) => Math.max(min, Math.ceil(Math.max(0, ...labels.map(textW))) + gap);
+const leftPad = (labels: string[], gap: number, min: number, max = Infinity) => Math.min(max, Math.max(min, Math.ceil(Math.max(0, ...labels.map(textW))) + gap));
+/** 폭 w 안에 들게 줄임표로 자른다(전체 글은 <title> 로). */
+const fitText = (t: string, w: number) => {
+  if (textW(t) <= w) return t;
+  const cs = [...t];
+  while (cs.length && textW(cs.join("") + "…") > w) cs.pop();
+  return cs.join("") + "…";
+};
 const overlap = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 /** 선분이 글자 자리를 지나는지(선분을 잘게 나눠 점으로 본다). */
 function hitSeg(b: Box, [x1, y1, x2, y2]: [number, number, number, number]) {
@@ -129,12 +136,12 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
 
 /** 가로 막대 + 목표 눈금(팀 실적 대 목표). 막대 = 실적(진회색), 세로 눈금 = 목표(검정). */
 export function bulletChart(o: { label: string; rows: { name: string; value: number; target: number; note: string }[] }) {
-  const rh = 30, pt = 24, pl = leftPad(o.rows.map((r) => r.name), 10, 84), pr = 150, H = pt + rh * o.rows.length + 4;
+  const rh = 30, pt = 24, pl = leftPad(o.rows.map((r) => r.name), 10, 84, Math.round(W / 3)), pr = 150, H = pt + rh * o.rows.length + 4;
   const max = Math.max(...o.rows.flatMap((r) => [r.value, r.target])) * 1.05 || 1;
   const X = (v: number) => pl + (v * (W - pl - pr)) / max;
   const rows = o.rows.map((r, i) => {
     const y = pt + i * rh;
-    return `<text x="${pl - 8}" y="${y + 15}" text-anchor="end" fill="${INK}">${esc(r.name)}</text>` +
+    return `<text x="${pl - 8}" y="${y + 15}" text-anchor="end" fill="${INK}">${esc(fitText(r.name, pl - 10))}</text>` +
       `<rect x="${pl}" y="${y + 6}" width="${Math.max(1, X(r.value) - pl)}" height="13" fill="${MID}" rx="2"><title>${esc(r.name)} 실적 ${wonT(r.value)} / 목표 ${wonT(r.target)}</title></rect>` +
       `<line x1="${X(r.target)}" x2="${X(r.target)}" y1="${y + 1}" y2="${y + 24}" stroke="${INK}" stroke-width="2"/>` +
       `<text x="${W - pr + 10}" y="${y + 16}" fill="${INK}">${esc(r.note)}</text>`;

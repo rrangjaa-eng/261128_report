@@ -102,7 +102,7 @@ describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절
     const bad = all.flatMap((f) => [...fs.readFileSync(new URL(f, src), "utf8").matchAll(/font-size(?:="|:\s*)(\d[\d.]*)/g)].map((m) => `${f}: ${m[0]}`));
     expect(bad).toEqual([]);
   });
-  it("종이(.doc·.kdoc·.wl-doc·.mgdoc·#print-sheet)를 고르는 규칙은 화면 전용 미디어가 아니면 12px·1em 아래로 줄이지 않는다", () => {
+  it("종이 규칙(종이 전용 파일 03·09·18 전부 + 종이 안 부품을 고르는 규칙)은 화면 전용 미디어가 아니면 12px·1em 아래로 줄이지 않는다(font 줄임형·rem 포함)", () => {
     // 규칙마다 둘러싼 @media 조건을 함께 모은다(중괄호를 세어). screen 만 있는 조건(인쇄에 안 걸림)은 뺀다.
     const rules = (s: string) => {
       const out: { sel: string; body: string; media: string }[] = [];
@@ -114,7 +114,9 @@ describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절
           let k = open + 1, depth = 1;
           while (k < t.length && depth) { if (t[k] === "{") depth++; else if (t[k] === "}") depth--; k++; }
           const inner = t.slice(open + 1, k - 1);
-          if (head.startsWith("@media")) walk(inner, `${media} ${head}`); else if (!head.startsWith("@")) out.push({ sel: head, body: inner, media });
+          if (head.startsWith("@media")) walk(inner, `${media} ${head}`);
+          else if (/^@(supports|layer|container)\b/.test(head)) walk(inner, media);
+          else if (!head.startsWith("@")) out.push({ sel: head, body: inner, media });
           i = k;
         }
       };
@@ -122,15 +124,19 @@ describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절
       return out;
     };
     const screenOnly = (m: string) => /\bscreen\b/.test(m) && !/\bprint\b/.test(m);
-    const paper = /\.(doc|kdoc|wl-doc|mgdoc)\b|#print-sheet/;
+    // 종이 전용 파일은 규칙 전부, 다른 파일은 종이나 종이 안 부품(.grid·.approve·.unit·.sub-item·.remark·.gist-box·.paper)을 고르는 규칙.
+    const paperFiles = ["03-report-paper.css", "09-report-docs.css", "18-print-sheet.css"];
+    for (const f of paperFiles) expect(files).toContain(f);
+    const paper = /\.(doc|kdoc|wl-doc|mgdoc|grid|approve|unit|sub-item|remark|gist-box|paper)\b|#print-sheet/;
     const bad: string[] = [];
     for (const f of files) for (const r of rules(css(f))) {
-      if (screenOnly(r.media) || !paper.test(r.sel)) continue;
-      const m = /font-size:\s*([\d.]+)(px|pt|em|%)/.exec(r.body);
-      if (!m) continue;
-      const v = +m[1]!, u = m[2]!;
-      const small = u === "px" ? v < 11.99 : u === "pt" ? v * 4 / 3 < 11.99 : u === "em" ? v < 1 : v < 100;
-      if (small) bad.push(`${f}: ${r.sel} → ${v}${u}${r.media ? ` (${r.media.trim()})` : ""}`);
+      if (screenOnly(r.media) || !(paperFiles.includes(f) || paper.test(r.sel))) continue;
+      // font-size 와 font 줄임형(「font: 11px/16px …」)의 크기를 모두 본다.
+      for (const m of r.body.matchAll(/font(?:-size)?:[^;]*?(?<![\w.-])([\d.]+)(px|pt|r?em|%)/g)) {
+        const v = +m[1]!, u = m[2]!;
+        const small = u === "px" ? v < 11.99 : u === "pt" ? v * 4 / 3 < 11.99 : u === "rem" ? v * 16 < 11.99 : u === "em" ? v < 1 : v < 100;
+        if (small) bad.push(`${f}: ${r.sel} → ${v}${u}${r.media ? ` (${r.media.trim()})` : ""}`);
+      }
     }
     expect(bad).toEqual([]);
   });

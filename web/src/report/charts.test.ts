@@ -88,4 +88,13 @@ describe("그림 왼쪽 글씨가 잘리지 않는다(2026-12-17 리뷰: 글씨 
     const h = bulletChart({ label: "b", rows: [{ name: "기획본부 사업개발팀", value: 1e8, target: 2e8, note: "50%" }] });
     for (const x of starts(h)) expect(x).toBeGreaterThanOrEqual(0);
   });
+  it("막대: 아주 긴 이름은 그림 폭 1/3 안에서 줄임표, 막대 자리는 남는다(전체 이름은 title)", () => {
+    const long = "가".repeat(40);
+    const h = bulletChart({ label: "b", rows: [{ name: long, value: 1e8, target: 2e8, note: "50%" }] });
+    for (const x of starts(h)) expect(x).toBeGreaterThanOrEqual(0);
+    const rect = /<rect x="([\d.]+)" y="[\d.]+" width="[\d.]+" height="13"/.exec(h)!;
+    expect(+rect[1]!).toBeLessThanOrEqual(680 / 3 + 1);
+    expect(h).toContain("…</text>");
+    expect(h).toContain(`<title>${long} 실적`);
+  });
 });
