@@ -9,5 +9,5 @@ export default defineConfig({
   root: "web",
   define: { __EXPECTED_EXT_VERSION__: JSON.stringify(extVersion) },
   build: { outDir: "../dist", emptyOutDir: true },
-  test: { root: ".", include: ["server/test/**/*.test.mjs", "web/**/*.test.ts", "extension/test/**/*.test.js"] },
+  test: { root: ".", include: ["server/test/**/*.test.mjs", "web/**/*.test.ts", "extension/test/**/*.test.js", "e2e/**/*.test.mjs"] },
 });

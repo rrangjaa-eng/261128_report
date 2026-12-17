@@ -68,7 +68,10 @@ describe("백업 파일", () => {
     expect(readBackup("null").ok).toBe(false);
   });
   it("파일 이름", () => {
-    expect(backupFileName(now)).toBe("report-backup-20261130-0905.json");
+    expect(backupFileName(new Date("2026-11-30T00:05:00Z"))).toBe("report-backup-20261130-0905.json");
+  });
+  it("파일 이름은 이 PC 시간대와 상관없이 서울 날짜·시각(서울 1월 1일 0시 5분)", () => {
+    expect(backupFileName(new Date("2026-12-31T15:05:00Z"))).toBe("report-backup-20270101-0005.json");
   });
   it("안에 든 것: 자료 이름과 줄 수만(금액은 없음)", () => {
     const lines = describeBackup(makeBackup({ extension: ext, uploads: up, now }));

@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startServer } from "./server.mjs";
-import { makeCaptures, makeLatest } from "./fixtures.mjs";
+import { makeCaptures, makeLatest, nearDate } from "./fixtures.mjs";
 
 // 저장소 node_modules 의 playwright, 없으면 전역(NODE_PATH) 것을 쓴다(ESM import 는 NODE_PATH 를 보지 않음).
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -255,10 +255,10 @@ async function manualOut(page, log, vp) {
     await page.evaluate(() => { const d = document.querySelector("#r-o-cash-more"); if (d) d.open = true; });
     const f = page.locator("#own-manual");
     if (!(await f.count())) { problems.push("예정 출금 넣는 칸(#own-manual)이 없음"); return; }
-    // 이번 주 안 날짜: 이번 주 제목(「12/5 ~ 12/6 · …」)의 끝날. 해는 오늘(검사 자료의 장부일이 오늘 기준).
+    // 이번 주 안 날짜: 이번 주 제목(「12/5 ~ 12/6 · …」)의 끝날. 해는 오늘(서울)에 가장 가까운 해(주가 해를 넘으면 12/28 ~ 1/3).
     const day = await page.evaluate(() => document.querySelector("#r-o-week0 h3 .meta")?.textContent ?? "");
-    const mt = /~\s*(\d{1,2})\/(\d{1,2})/.exec(day), yr = await page.evaluate(() => new Date().getFullYear());
-    const date = mt ? `${yr}-${mt[1].padStart(2, "0")}-${mt[2].padStart(2, "0")}` : "";
+    const mt = /~\s*(\d{1,2})\/(\d{1,2})/.exec(day);
+    const date = mt ? nearDate(+mt[1], +mt[2]) : "";
     if (!date) { problems.push(`이번 주 날짜를 못 찾음(${day})`); return; }
     await f.locator('input[name="date"]').fill(date);
     await f.locator('input[name="label"]').fill("시험 예정 출금");

@@ -2,7 +2,7 @@
 // 자료: 위하고 인사 화면의 달별 합계(확장 0.9.6, 사원·소득자 이름과 번호는 받지 않음) + 장부 예수금(254).
 // 사용자 결정(2026-12-01): 「신고서 내용을 채우기 위한 정도만」. 급여 점검·4대보험 계산에는 쓰지 않는다.
 // 근로 소득세는 화면에서 받지 않는다(사원을 한 명씩 눌러야 하는 화면): 장부 예수금에서 사업·기타 몫을 뺀 값으로 보고 「어림」이라고 적는다.
-import { seoulDayOf } from "../calc/util";
+import { seoulDayOf, toIso } from "../calc/util";
 import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
 import type { Part } from "../profile";
@@ -163,7 +163,7 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null) => (n === null ? "—" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
 const cnt = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("ko-KR")}명`);
-const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const day = toIso;
 
 export const WHT_WORDS: [string, string][] = [
   ["원천징수이행상황신고서", "회사가 급여·프리랜서 대금 등을 주면서 뗀 소득세를 소득 종류별로 적어 세무서에 내는 신고서. 반기 납부 회사는 1월 10일(7~12월분)·7월 10일(1~6월분)에 납부합니다."],

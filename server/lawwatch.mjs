@@ -2,6 +2,7 @@
 // 센터는 OC 에 등록한 IP 또는 도메인에서 온 요청만 받는다. 사이트 서버(Cloud Run)는 IP 가 고정이 아니므로
 // 등록한 사이트 주소를 Referer 로 실어 보낸다(referer). 확장(이 PC)도 같은 코드를 쓴다(PC IP 를 등록한 경우).
 // ※ 작성 때 law.go.kr 접속이 막혀 실제 응답 모양은 확인 못 함 — 응답 읽기는 너그럽게 짰다.
+import { seoulYmd } from "./seoul.mjs";
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))]
   .map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -93,7 +94,7 @@ export function makeLawProxy({ oc, fetchImpl = fetch, now = () => Date.now(), tt
     return r.json();
   };
   // 시행일은 한국 날짜로 비교한다.
-  const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(now())).replace(/-/g, "");
+  const today = () => seoulYmd(new Date(now()));
 
   /** 법령 이름 → 오늘 시행 중인 판(MST·시행일). 못 찾으면 { error } (status 403·404). */
   async function findLaw(law) {

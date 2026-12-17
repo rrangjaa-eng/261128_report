@@ -3,8 +3,9 @@ import { esc, won } from "../report/format";
 import { table } from "../report/docs";
 import { ftAttrs, ftSort, ftWrap } from "../report/filterTable";
 import { STAGE_ORDER, STALL_KINDS, type StageResult, type StallKind } from "./stages";
+import { toIso } from "./util";
 
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
 const how = (t: string) => `<details class="how"><summary>계산 방법</summary><p class="meta">${esc(t)}</p></details>`;
 
 export function stagesView(s: StageResult): string {

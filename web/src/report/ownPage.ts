@@ -23,6 +23,7 @@ import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
 import { evidenceHtml } from "./evidenceView";
+import { toIso } from "../calc/util";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -80,7 +81,7 @@ function syncPicks(box: ParentNode) {
 /** 직접 넣은 예정 출금 표와 넣는 줄. asOf = YYYY-MM-DD(장부 기준일): 그날까지는 전망에서 빠진다.
  *  통장 칸에서 보낸 → 받는 통장을 고르면 통장 간 이체: 예상 출금에 안 넣고 금요일 출금 표에 줄로만(사용자 2026-12-17). 상태는 장부와 맞춘 결과(model.plannedTransfers). */
 function manualOutForm(xs: ManualOut[], asOf: string, banks: ReportModel["banks"], planned: ReportModel["plannedTransfers"]): string {
-  const d = (x: string) => `${x.slice(0, 4)}-${x.slice(4, 6)}-${x.slice(6, 8)}`, cut = asOf.replace(/-/g, "");
+  const d = (x: string) => toIso(x), cut = asOf.replace(/-/g, "");
   const stOf = new Map(planned.map((p) => [p.id, p.state]));
   const sub = (x: ManualOut) => {
     if (!isTransfer(x)) return x.date <= cut ? `<span class="sub">지남 · 전망에서 빠짐</span>` : "";
