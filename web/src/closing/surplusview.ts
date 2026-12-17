@@ -1,5 +1,6 @@
 // 「이익잉여금·배당 판단」: 한 줄 결론(배당·이월·보류) → 까닭 → 근거 표(판단 근거·함께 본 것·처분계산서·장부 대조·지난 해 처리) → 할 일 → 판단에 쓰는 값 → 처리 방법·순서·정관 → 쉬운 뜻 → 세무사에게 확인할 것.
 import type { ClosingModel } from "./build";
+import { qField, qForm } from "./field";
 import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, surplusWords, surplusChoices, articleTodos, closingSteps } from "./articles";
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
@@ -16,13 +17,10 @@ const tag = (t: string, cls = "is-in") => `<span class="tag ${cls}">${esc(t)}</s
 
 function questionsHtml() {
   const groups = [...new Set(DIV_QUESTIONS.map((q) => q.group))];
-  const one = (q: (typeof DIV_QUESTIONS)[number]) => `<label class="q"><span class="q-label">${q.need ? "★ " : ""}${esc(q.label)}</span>${q.options
-    ? `<select data-q="${q.key}"><option value="">${q.need ? "선택하세요" : "미확인"}</option>${q.options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
-    : `<input data-q="${q.key}" type="${q.kind === "date" ? "date" : "number"}"${q.kind === "number" ? ' inputmode="numeric"' : ""}>`}${q.hint ? `<span class="meta">${esc(q.hint)}</span>` : ""}</label>`;
-  return `<form class="closing-form"><h4>판단에 사용하는 값</h4>
-<p class="meta">★는 꼭 반영할 값입니다. 비어 있으면 판단하지 않고 「보류」로 둡니다. 자본금·이익준비금·당기순이익·차입금 만기·최소 보유현금은 장부와 자금 화면 값을 그대로 쓰므로 묻지 않습니다.</p>
-${groups.map((g) => `<fieldset><legend>${esc(g)}</legend>${DIV_QUESTIONS.filter((q) => q.group === g).map(one).join("")}</fieldset>`).join("")}
-<button type="submit" class="tool-btn">저장하고 재계산</button></form>`;
+  const one = (q: (typeof DIV_QUESTIONS)[number]) =>
+    qField({ key: q.key, label: `${q.need ? "★ " : ""}${q.label}`, options: q.options, kind: q.kind === "date" ? "date" : "int", hint: q.hint, empty: q.need ? "선택하세요" : undefined });
+  return qForm("판단에 사용하는 값", groups.map((g) => `<fieldset><legend>${esc(g)}</legend>${DIV_QUESTIONS.filter((q) => q.group === g).map(one).join("")}</fieldset>`).join(""),
+    "★는 꼭 반영할 값입니다. 비어 있으면 판단하지 않고 「보류」로 둡니다. 자본금·이익준비금·당기순이익·차입금 만기·최소 보유현금은 장부와 자금 화면 값을 그대로 쓰므로 묻지 않습니다.");
 }
 
 /** 위하고 결산 화면(재무상태표·이익잉여금처분계산서) ↔ 장부 대조. 다른 줄을 먼저 보이고, 같은 줄은 접어 둔다. 받은 것이 없으면 보류 한 줄. */
