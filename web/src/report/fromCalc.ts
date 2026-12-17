@@ -30,8 +30,8 @@ import { collectionHabits } from "../calc/collection";
 import { openingByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
-import { manualOutEvents, type ManualOut } from "../calc/manualout";
-import { bankTransfers, transferRoutes } from "../calc/transfers";
+import { isTransfer, manualOutEvents, type ManualOut } from "../calc/manualout";
+import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
 import { monthlyPL } from "../calc/profit";
 import { isCeoRejected, isPaidApproval, parseProjects, payStage, projectResults, type PayStage } from "../calc/projects";
@@ -440,10 +440,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   };
   const lm = cashMoves(`${lastMonthM}01`, endOfMonth(lastMonthM));
   const inItems = top(lm.ins, "in"), outItems = top(lm.outs, "out");
-  // 통장 간 이체(지난 7일, 장부일까지): 입·출금 합계에는 없고 대표 주간 보고 요약에 한 줄로(사용자 2026-12-17). 근거 = 보낸 쪽 통장 줄.
-  const trFrom = addDays(asOf, -6);
-  const bankTr: ReportModel["bankTransfers"] = { from: iso(trFrom), to: iso(asOf), routes: transferRoutes(bankTransfers(lines, trFrom, asOf)).map((r, i) => {
-    const id = `tr-${i}`; evSigned(id, r.ids, -1); return { id, from: r.from, to: r.to, count: r.count, amount: r.amount }; }) };
+  // 예정 이체(직접 넣은 예정 출금 중 통장을 고른 것): 장부의 실제 이체와 앞뒤 3일로 맞춘다(calc/transfers.ts). 금요일 출금 표에 줄로만(합계·잔액에 안 넣음).
+  const ledgerTr = bankTransfers(lines, addDays(asOf, -400), addDays(asOf, 400));
+  const plannedTransfers: ReportModel["plannedTransfers"] = (opts.manualOut ?? []).filter(isTransfer).map((x) => ({
+    id: x.id, date: iso(x.date), from: x.from.name, to: x.to.name, amount: x.amount, state: transferState(x, ledgerTr, asOf) }));
+  const banks = cashBanks(lines);
 
   // ── 이익 ──
   const months: string[] = [];
@@ -1034,7 +1035,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash ?? 0,
     runway: past ? null : runwayOf(inp, today),
     payouts,
-    bankTransfers: bankTr,
+    plannedTransfers, banks,
     fourWeeks: { opening: start.balance ?? 0, payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, ...(cashAt ? { cashAt } : {}) },
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },

@@ -154,7 +154,7 @@ export function makeSample(): ReportModel {
     asOf: "2026-11-30",
     sample: true,
     payouts,
-    bankTransfers: { from: "2026-11-24", to: "2026-11-30", routes: [] },
+    plannedTransfers: [], banks: [],
     fourWeeks: {
       opening: accounts.reduce((a, k) => a + k.balance, 0),
       payDate: "2026-12-04",

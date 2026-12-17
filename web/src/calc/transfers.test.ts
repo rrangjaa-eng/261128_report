@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JournalLine } from "./journal";
-import { bankTransfers, isBankTransfer, transferRoutes } from "./transfers";
+import { bankTransfers, cashBanks, isBankTransfer, transferState } from "./transfers";
 
 const L = (p: Partial<JournalLine>): JournalLine => ({
   date: "20261215", voucher: "00001", seq: null, account: "10300", accountName: "보통예금", debit: 0, credit: 0,
@@ -30,18 +30,20 @@ describe("통장 간 이체(공통 규칙 한 곳)", () => {
     expect(t[0]!.ids).toHaveLength(1);   // 근거 = 보낸 쪽 줄
   });
 
-  it("방향별로 묶는다(건수·금액), 금액 큰 순", () => {
-    const ls = [
-      L({ ...A, credit: 10 }), L({ ...B, debit: 10 }),
-      L({ voucher: "2", ...A, credit: 30 }), L({ voucher: "2", ...B, debit: 30 }),
-      L({ voucher: "3", ...B, credit: 5 }), L({ voucher: "3", ...A, debit: 5 }),
-    ];
-    const r = transferRoutes(bankTransfers(ls, "20261211", "20261217"));
-    expect(r.map((x) => [x.from, x.to, x.count, x.amount, x.ids.length])).toEqual([["가은행", "나은행", 2, 40, 2], ["나은행", "가은행", 1, 5, 1]]);
+  it("통장 목록: 통장 줄의 거래처(은행)마다 하나, 계좌번호는 끝 4자리만", () => {
+    const ls = [L({ ...A, credit: 1 }), L({ ...B, tradeCode: "0098002", debit: 1 }), L({ ...B, debit: 3 }),
+      L({ tradeCode: "3", tradeName: "다대출_보증_1234567890", credit: 2 }), L({ account: "83100", tradeCode: "9", tradeName: "식당", debit: 2 })];
+    expect(cashBanks(ls)).toEqual([{ key: "98001", name: "가은행" }, { key: "98002", name: "나은행" }, { key: "3", name: "다대출_보증_…7890" }]);
   });
 
-  it("통장 이름의 긴 숫자(계좌번호)는 끝 4자리만", () => {
-    const ls = [L({ tradeCode: "3", tradeName: "다대출_보증_1234567890", credit: 1 }), L({ ...A, debit: 1 })];
-    expect(transferRoutes(bankTransfers(ls, "20261211", "20261217"))[0]!.from).toBe("다대출_보증_…7890");
+  it("예정 이체: 같은 보낸·받는 통장·금액 이체가 예정일 앞뒤 3일 안에 장부에 있으면 실행, 없고 날짜 지났으면 지남", () => {
+    const ls = [L({ date: "20261219", ...A, credit: 100 }), L({ date: "20261219", ...B, debit: 100 })];
+    const ts = bankTransfers(ls, "20260101", "20261231");
+    const p = (date: string, amount = 100, from = "98001", to = "98002") => ({ date, amount, from: { key: from, name: "" }, to: { key: to, name: "" } });
+    expect(transferState(p("20261216"), ts, "20261217")).toBe("done");     // 3일 뒤 실행
+    expect(transferState(p("20261215"), ts, "20261217")).toBe("past");     // 4일 차이 → 다른 건, 날짜 지남
+    expect(transferState(p("20261218", 99), ts, "20261217")).toBe("todo"); // 금액 다름
+    expect(transferState(p("20261218", 100, "98002", "98001"), ts, "20261217")).toBe("todo"); // 방향 다름
+    expect(transferState(p("20261217"), [], "20261217")).toBe("todo");     // 오늘은 아직 지남 아님
   });
 });

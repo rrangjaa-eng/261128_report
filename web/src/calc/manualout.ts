@@ -3,10 +3,20 @@
 // 장부의 전표와 잇지 않는다(이을 확실한 키가 없다): 장부에 들어오면 본인이 지운다.
 import type { CashEvent } from "./cashflow";
 import { normDate } from "./journal";
+import type { Bank } from "./transfers";
 
 /** 사이트 저장 열쇠. 값 = ManualOut[]. */
 export const MANUAL_OUT_KEY = "manualOut";
-export interface ManualOut { id: string; /** YYYYMMDD */ date: string; label: string; amount: number }
+export interface ManualOut {
+  id: string; /** YYYYMMDD */ date: string; label: string; amount: number;
+  /** 통장 간 이체면 보낸·받는 통장(calc/transfers Bank). 예상 출금에 넣지 않고 금요일 출금 표에 줄로만 보인다(사용자 2026-12-17). */
+  from?: Bank; to?: Bank;
+}
+export const TRANSFER_LABEL = "통장 간 이체";
+const bankOf = (v: unknown): Bank | null => {
+  const b = v as Record<string, unknown> | null;
+  return b && typeof b === "object" && typeof b.key === "string" && b.key && typeof b.name === "string" ? { key: b.key, name: b.name } : null;
+};
 export const MANUAL_OUT_CAT = "직접 넣은 예정 출금";
 
 /** 저장된 값 읽기: 날짜·내용·0보다 큰 금액이 있는 줄만. */
@@ -18,14 +28,18 @@ export function readManualOut(v: unknown): ManualOut[] {
     const r = x as Record<string, unknown>;
     const id = typeof r.id === "string" ? r.id : "", date = typeof r.date === "string" ? normDate(r.date) : null;
     const label = typeof r.label === "string" ? r.label.trim() : "", amount = typeof r.amount === "number" ? Math.round(r.amount) : NaN;
-    if (id && date && label && Number.isFinite(amount) && amount > 0) out.push({ id, date, label, amount });
+    if (!(id && date && label && Number.isFinite(amount) && amount > 0)) continue;
+    const from = bankOf(r.from), to = bankOf(r.to);
+    out.push(from && to && from.key !== to.key ? { id, date, label, amount, from, to } : { id, date, label, amount });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }
 
-/** 기준일 뒤 날짜인 것만 예상 출금으로. asOf = YYYYMMDD. */
+export const isTransfer = (x: ManualOut): x is ManualOut & { from: Bank; to: Bank } => !!(x.from && x.to);
+
+/** 기준일 뒤 날짜인 것만 예상 출금으로. asOf = YYYYMMDD. 통장 간 이체는 회사 밖으로 나가지 않으므로 넣지 않는다. */
 export function manualOutEvents(xs: ManualOut[], asOf: string): CashEvent[] {
-  return xs.filter((x) => x.date > asOf).map((x) => ({
+  return xs.filter((x) => x.date > asOf && !isTransfer(x)).map((x) => ({
     id: `manual:${x.id}`, date: x.date, direction: "out" as const, amount: x.amount, source: "manual" as const,
     label: x.label, cat: MANUAL_OUT_CAT, how: `자금 현황에서 직접 입력한 예정 출금 ${x.amount.toLocaleString("ko-KR")}원(반영한 금액·날짜 그대로).`,
   }));

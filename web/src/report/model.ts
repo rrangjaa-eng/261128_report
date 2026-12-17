@@ -186,8 +186,11 @@ export interface ReportModel {
   // 대표 주간
   payouts: Payout[];
   fourWeeks: FourWeeks;
-  /** 지난 7일(장부일까지) 장부에 적힌 통장 간 이체, 보낸 → 받는 통장 방향별(calc/transfers.ts). 입·출금 합계·잔액에는 영향 없음. 근거 열쇠 = id. */
-  bankTransfers: { from: string; to: string; routes: { id: string; from: string; to: string; count: number; amount: number }[] };
+  /** 직접 넣은 예정 이체(calc/transfers.ts). 날짜 YYYY-MM-DD, 통장 이름. state: done = 장부에 들어옴(앞뒤 3일), past = 예정일 지남, todo = 아직.
+   *  금요일 출금 표에 그날 todo 인 것만 줄로 보인다. 출금 합계·잔액에는 넣지 않는다(사용자 카드 2026-12-17). */
+  plannedTransfers: { id: string; date: string; from: string; to: string; amount: number; state: "done" | "past" | "todo" }[];
+  /** 장부 통장 줄의 통장(은행) 목록. 예정 이체에서 고른다. */
+  banks: { key: string; name: string }[];
   overdue: Receivable[];
   monthSales: MonthSales;
   /** 지난주 보고 때 같은 숫자(주간 비교용). 첫 보고면 null. */
