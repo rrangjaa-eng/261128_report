@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "../calc/journal";
 import type { Captures } from "../localstore";
-import { accountList, buildCostTable, costLines, costPair, costSavings, costTrend, costWhy, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
+import { accountList, buildCostTable, costLabor, costLines, costPair, costSavings, costTrend, costWhy, monthSales, outpaces, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
 import { costSheet } from "./xlsx";
 import { defaultPeriod } from "./ui";
 import { remainingForecast } from "../closing/remaining";
@@ -252,5 +252,42 @@ describe("경영 살핌 ② 계정별 추이·연말 예상(costTrend)", () => {
     const t2 = costTrend(costPair(jan, dec, { year: "2027", from: 1, to: 1 }), rm);
     expect(t2.rows.reduce((n, r) => n + (r.yearEnd ?? 0), 0)).toBe(300 + rm.sga);
     expect(t2.rows.find((r) => r.code === "82100")?.now).toBe(0);
+  });
+});
+
+describe("경영 살핌 인건비 추세: 급여·상여·퇴직급여(801~806)를 비용표 계정 값에서 달별로(새로 더하지 않음)", () => {
+  const e = (date: string, code: string, name: string, debit: number, credit = 0): RawRow => ({ ...row(date, code, name, debit, credit), cd_trade: "9", nm_trade: "거래처9" });
+  const now = normalizeJournal([
+    e("20260125", "80200", "직원급여(판)", 1000), e("20260225", "80200", "직원급여(판)", 1200), e("20260225", "80100", "임원급여(판)", 500),
+    e("20260228", "80600", "퇴직급여(판)", 100), e("20260115", "83100", "지급수수료(판)", 70),
+    e("20260120", "41200", "용역매출", 0, 4000), e("20260220", "41200", "용역매출", 0, 6000),
+  ]).lines;
+  const prev = normalizeJournal([
+    e("20250125", "80200", "직원급여(판)", 800), e("20250225", "80200", "직원급여(판)", 800),
+    e("20250120", "41200", "용역매출", 0, 5000), e("20250220", "41200", "용역매출", 0, 5000),
+  ]).lines;
+  const o = { year: "2026", from: 1, to: 2 };
+  it("달별 인건비·작년 같은 달·합계, 늘었고 매출 대비도 오르면 주의(아낄 곳과 같은 규칙)", () => {
+    const c = costPair(now, prev, o), l = costLabor(c, costSavings(c));
+    expect([l.months, l.labor, l.prevLabor, l.now, l.prev]).toEqual([["202601", "202602"], [1000, 1800], [800, 800], 2800, 1600]);
+    expect(l.flag).toBe("주의");   // 1600/10000 = 16% → 2800/10000 = 28%
+  });
+  it("작년 장부가 없으면 작년 칸 모름·주의 없음", () => {
+    const c = costPair(now, null, o), l = costLabor(c, costSavings(c));
+    expect([l.prevLabor, l.prev, l.flag]).toEqual([null, null, null]);
+  });
+  it("달별 장부 매출 monthSales: 달마다 salesTotal", () => {
+    expect(monthSales(now, ["202601", "202602"])).toEqual([4000, 6000]);
+  });
+});
+
+describe("outpaces: 늘었고 매출 대비도 올랐나(아낄 곳 주의 한 곳)", () => {
+  it("작년 모름·매출 0 이하·줄어듦·같은 비율은 아님", () => {
+    expect(outpaces(200, 100, 1000, 1000)).toBe(true);
+    expect(outpaces(200, null, 1000, 1000)).toBe(false);
+    expect(outpaces(200, 100, 0, 1000)).toBe(false);
+    expect(outpaces(100, 200, 1000, 1000)).toBe(false);
+    expect(outpaces(200, 100, 2000, 1000)).toBe(false);
+    expect(outpaces(200, 0, 1000, 1000)).toBe(true);
   });
 });

@@ -75,6 +75,15 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
     const main = code.find((c) => c.p === "main.ts")!.s;
     if (/closingModel\?\.schedule/.test(main)) expect(NEEDS["본인 확인표"]).toContain("closing");
   });
+  it("경영 살핌은 비용표·결산·본인 확인표 뒤에 돌고, 그 셋이 다시 그리는 바뀜에 함께 다시 그린다(이미 낸 결과를 받기만 함)", () => {
+    const main = code.find((c) => c.p === "main.ts")!.s;
+    const at = (n: string) => main.indexOf(`name: "${n}"`);
+    for (const n of ["비용표", "결산", "본인 확인표"]) expect(at(n), n).toBeLessThan(at("경영 살핌"));
+    expect(main).toMatch(/closingModel\.remain/);
+    expect(main).toMatch(/\.breakeven/);
+    expect((main.match(/costLines\(all, fixes\)/g) ?? []).length).toBe(1);   // 장부 줄 정리는 한 번
+    for (const c of ["data", "fixes", "settings", "closing"] as const) expect(NEEDS["경영 살핌"]).toContain(c);
+  });
   it("금요일 출금 체크 → 대표 보고·지급(대량이체)", async () => {
     expect(await make().recalc("payouts")).toEqual(expect.arrayContaining(["대표 보고", "지급"]));
   });

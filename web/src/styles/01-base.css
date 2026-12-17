@@ -104,8 +104,8 @@ td:first-child { word-break: break-all; }
 .closing .item-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .closing .item-head .n { margin-left: auto; }
 .closing .item-plain { margin: 2px 0; font-size: 14px; }
-.closing .tag { font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; }
-.closing .tag.is-check { color: #8a4b00; border-color: #8a4b00; }
+.tag { font-size: 12px; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; }
+.tag.is-check { color: #8a4b00; border-color: #8a4b00; }
 .closing .ck { font-size: 13px; padding: 1px 0; }
 .closing .ck-mark { display: inline-block; width: 1.4em; font-weight: 700; }
 .closing .ck-no .ck-mark { color: #a12020; }

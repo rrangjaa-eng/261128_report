@@ -1,9 +1,10 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
-import { cnt, readPair, wonT } from "./money";
+import { cnt, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { groupOf, parentCode } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { toIso } from "./util";
+import { trialNets } from "./statement";
 import { isOffDay } from "./bizday";
 
 export type CheckStatus = "ok" | "fail" | "unknown";
@@ -53,14 +54,7 @@ export function trialBalanceMatch(
     const k = key(code), prev = computed.get(k);
     computed.set(k, { balance: (prev?.balance ?? 0) + b.balance });
   }
-  const trialBal = new Map<string, number | null>();
-  for (const t of accountRows) {
-    const code = key(String(t.cd_acctit).trim());
-    const p = readPair(t.llp, t.rrp);
-    const v = "error" in p ? null : p.debit - p.credit;
-    const prev = trialBal.get(code);
-    trialBal.set(code, prev === null || v === null ? null : (prev ?? 0) + v);
-  }
+  const trialBal = new Map([...trialNets(accountRows, { key })].map(([k, t]) => [k, t.net]));
 
   const codes = [...new Set([...computed.keys(), ...trialBal.keys()])].sort();
   const bad: NonNullable<CheckResult["rows"]> = [];

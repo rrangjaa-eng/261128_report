@@ -53,7 +53,7 @@ import { linkPlanToJournal, linkStats, tradeKey } from "../calc/keys";
 import { advise } from "../calc/advice";
 import { repeatsCheck } from "./repeats";
 import { attachEvidence } from "./checkEvidence";
-import { bookedTo, prevYearPL, statementRows, trialTotals, withoutClosingTransfer } from "../calc/statement";
+import { bookedTo, prevYearPL, rollLines, statementRows, trialNets, trialTotals, withoutClosingTransfer } from "../calc/statement";
 import { amt, cnt, parseLooseAmount, pctT, wonT } from "../calc/money";
 import { payProject } from "../calc/payments";
 import { addDays, addMonths, daysBetween, endOfMonth, lineId, monthOf, toIso } from "../calc/util";
@@ -240,17 +240,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   const accounts: Account[] = [];
   if (start.balance !== null && inp.trial) {
-    for (const t of inp.trial.rows) {
-      const code = str(t.cd_acctit);
-      if (!isCash(code)) continue;
-      const dr = parseLooseAmount(t.llp) ?? 0, cr = parseLooseAmount(t.rrp) ?? 0;
-      // 지난 달 보고(장부일 < 시산표 기준일)는 그 사이 움직임을 거꾸로 뺀다(startingCash 와 같은 방법).
-      const ta = start.trialAsOf!, back = asOf < ta;
-      const between = bookLines.filter((l) => l.account === code && (back ? l.date > asOf && l.date <= ta : l.date > ta && l.date <= asOf));
-      const balance = dr - cr + (back ? -1 : 1) * between.reduce((s, l) => s + l.debit - l.credit, 0);
-      const id = rid(code);
-      // 시산표 계정 이름 칸은 nm_acctitpr(nm_acctit 은 없음)
-      accounts.push({ id, bank: "", name: str(t.nm_acctitpr) || str(t.nm_acctit) || code, balance });
+    // 계좌마다 시산표 잔액 + 기준일 사이 전표(startingCash 와 같은 trialNets·rollLines). 잔액을 안 때만 오므로 못 읽은 계좌는 없다.
+    const roll = rollLines(bookLines, start.trialAsOf!, asOf, isCash);
+    for (const [code, t] of trialNets(inp.trial.rows, { keep: isCash })) {
+      const balance = (t.net ?? 0) + roll.sign * roll.lines.filter((l) => l.account === code).reduce((s, l) => s + l.debit - l.credit, 0);
+      accounts.push({ id: rid(code), bank: "", name: t.name || code, balance });
     }
   }
 

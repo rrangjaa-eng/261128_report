@@ -2,7 +2,7 @@
 // 찾기는 첫 화면 차이표의 번호를 모두 찾도록 팀장 승인 전 프로젝트도 넣고 꼬리표를 단다(2026-12-04 사용자 결정).
 import type { FindItem } from "./shell";
 import type { ReportModel } from "./report/model";
-import { projectRates } from "./report/derive";
+import { ledgerCost, ledgerRevenue, projectRates } from "./report/derive";
 import { cnt, pctPt, signedWonT, wonT } from "./calc/money";
 
 const PENDING = "팀장 승인 전";
@@ -13,7 +13,7 @@ export function projectFindItems(m: Pick<ReportModel, "projects" | "profitGap" |
   if (!m) return [];
   const gapOf = (id: string) => m.profitGap?.rows.find((q) => q.id === id || q.code === id);
   const items: FindItem[] = m.projects.map((x) => {
-    const r = projectRates(x).ledger, rev = x.actualRevenue + (x.prior?.revenue ?? 0), cost = x.actualCost + (x.prior?.cost ?? 0), ev = m.evidence[`proj-${x.id}`]?.length ?? 0;
+    const r = projectRates(x).ledger, rev = ledgerRevenue(x), cost = ledgerCost(x), ev = m.evidence[`proj-${x.id}`]?.length ?? 0;
     const g = gapOf(x.id);
     return { kind: "프로젝트", title: `${x.id} ${x.name}`, sub: [x.client, x.done ? "완료" : "진행 중"].filter(Boolean).join(" · "),
       hash: !x.leadPending ? `#own/proj-${x.id}` : g?.diff ? `#own/gap-${g.id}` : NO_ROW, ans: `수익률 ${pctPt(r)}`, ...(x.leadPending ? { tag: PENDING } : {}),

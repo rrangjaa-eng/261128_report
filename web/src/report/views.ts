@@ -3,7 +3,7 @@
 import { termShow } from "../termShow";
 import type { ClientRow, PrevYearProject, ProfitGapRow, ReportModel } from "./model";
 import { teamGross, teamGrossRate } from "./model";
-import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, shownProjects, sum } from "./derive";
+import { budgetOf, hasBudget, isRough, projectBudget, projectRates, profitOf, rate, shownProjects, sum, marginRatio } from "./derive";
 import { chkRef, day, esc, md, month, rateGap } from "./format";
 
 import { ftAttrs, ftSort, ftWrap } from "./filterTable";
@@ -289,7 +289,7 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     const prevHow = `${pv.year}년 분개장 행의 프로젝트 항목 두 번째 [코드]로 연결합니다(올해 표와 같은 키). 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 견적·예산은 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 올려 둔 예전 인트라넷 목록(코드가 글자 그대로 같을 때만)이고 참고만 합니다. 프로젝트 항목이 빈 행과 연말 결산 대체 전표는 어느 프로젝트에도 반영하지 않습니다.`;
     const n = (k: string) => rows.filter((q) => (k === "loss" ? q.bad : k === "low" ? q.rate != null && q.rate < 10 : q.x.carried)).length;
     return `<div class="pyear-pane" data-pyear-pane="prev" data-how="${esc(prevHow)}"${py === "prev" ? "" : " hidden"}>
-<p class="meta">${esc(pv.year)}년 장부(1/1~12/31)의 프로젝트 ${cnt(rows.length)}개 · 매출 ${wonT(rev)} · 장부 원가 ${wonT(cost)} · 수익률 ${pct(rev ? (rev - cost) / rev : null)}. 해를 넘긴 프로젝트는 ${esc(pv.year)}년 몫만 보입니다.</p>
+<p class="meta">${esc(pv.year)}년 장부(1/1~12/31)의 프로젝트 ${cnt(rows.length)}개 · 매출 ${wonT(rev)} · 장부 원가 ${wonT(cost)} · 수익률 ${pct(marginRatio(rev, cost))}. 해를 넘긴 프로젝트는 ${esc(pv.year)}년 몫만 보입니다.</p>
 ${how(esc(prevHow))}
 ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: "번호·이름·거래처", sort: ["rate", 1], chips: [{ k: "all", label: "전부", n: rows.length }, { k: "loss", label: "손실", n: n("loss") }, { k: "low", label: "수익률 10% 아래", n: n("low") }, { k: "carried", label: `${esc(m.asOf.slice(0, 4))}년에도 이어짐`, n: n("carried") }], find: "번호·이름·거래처·팀", limit: 30, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("견적", "quote")}|n`, `${ftSort("예산", "bud")}|n`, ""], rows.map(({ x, rate, bad }) => {
@@ -479,7 +479,7 @@ ${m.extra?.backlog ? `<details class="more" id="r-o-backlog"><summary>수주 잔
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
 <p class="meta no-print">점검 줄을 고르면 오른쪽에서 바로 처리합니다. 장부는 바뀌지 않고, 「직접 정한 것」에서 되돌립니다.</p>
-<div class="chk-md">${ftWrap("check", { chips: [{ k: "issue", label: "검토할 것", n: fails.length + unknowns.length }, { k: "fail", label: "불일치", n: fails.length }, { k: "unknown", label: "미확인", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
+<div class="chk-md md-cols">${ftWrap("check", { chips: [{ k: "issue", label: "검토할 것", n: fails.length + unknowns.length }, { k: "fail", label: "불일치", n: fails.length }, { k: "unknown", label: "미확인", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
   table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용|c-note", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}<aside class="chk-detail no-print" aria-live="polite"></aside></div>
 <dialog id="fix-dialog" class="fix-dialog"></dialog>
 </section>`)}

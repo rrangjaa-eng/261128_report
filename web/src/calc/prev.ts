@@ -3,9 +3,9 @@
 // 법인세 연말 어림의 한 해 감가상각비 어림(closing/corptax.ts depreciationInput, 작년 합계만).
 // 올해 잔액·시산표 대조·월 손익에 줄을 합치지 않는다(초기이월과 두 번 세게 됨).
 import { normalizeJournal, type JournalLine, type RawRow } from "./journal";
-import { withoutClosingTransfer } from "./statement";
+import { trialNets, withoutClosingTransfer } from "./statement";
 import { evIso, type CheckResult, type Evidence } from "./checks";
-import { cnt, readPair, wonT } from "./money";
+import { cnt, wonT } from "./money";
 import { groupOf, kindOf, openingToBalance, parentCode } from "./accounts";
 import type { OpeningEntry } from "./ledger";
 
@@ -88,14 +88,7 @@ export function carryForwardMatch(prevTrial: RawRow[] | null, prevAsOf: string |
   if (prevAsOf !== `${year - 1}1231`) return unknown(`작년 말 시산표의 기준일(${prevAsOf ?? "미확인"})이 ${year - 1}년 12월 31일이 아닙니다.`);
   const bs = (code: string) => { const k = kindOf(code); return k === "자산" || k === "부채"; };
   const key = parentCode;
-  const tb = new Map<string, number | null>(), op = new Map<string, number>();
-  for (const t of rows) {
-    const code = String(t.cd_acctit).trim();
-    if (!bs(code)) continue;
-    const p = readPair(t.llp, t.rrp);
-    const v = "error" in p ? null : p.debit - p.credit, k = key(code), prev = tb.get(k);
-    tb.set(k, prev === null || v === null ? null : (prev ?? 0) + v);
-  }
+  const tb = new Map([...trialNets(rows, { key, keep: bs })].map(([k, t]) => [k, t.net])), op = new Map<string, number>();
   for (const o of opening) {
     if (!bs(o.account)) continue;
     const b = openingToBalance(o.account, o.amount, o.name);

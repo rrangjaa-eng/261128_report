@@ -6,7 +6,8 @@ import type { CashEvent, PlanItem } from "../calc/cashflow";
 import type { FixOption } from "./fromCalcTypes";
 import type { TradeHint } from "../calc/tradehints";
 import { plSection } from "../calc/accounts";
-import { amt, cnt, parseAmount, wonT } from "../calc/money";
+import { amt, cnt, wonT } from "../calc/money";
+import { trialNets } from "../calc/statement";
 import { tradeKey } from "../calc/keys";
 import { lineId } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
@@ -72,12 +73,11 @@ export function trialRecon(
   if (trialRows.length) {
     const tb = { 매출: 0, 원가: 0, 판관비: 0, 영업외수익: 0, 영업외비용: 0, 법인세: 0 };
     let readable = true;
-    for (const t of trialRows) {
-      const sec = plSection(str(t.cd_acctit));
-      if (!sec) continue;
-      const d = parseAmount(t.llp), c = parseAmount(t.rrp);
-      if (d === null || c === null) { readable = false; continue; }
-      tb[sec] += sec === "매출" || sec === "영업외수익" ? c - d : d - c;
+    // 시산표 읽기 한 곳(calc/statement trialNets): 손익 구분마다 묶어 차변 − 대변.
+    for (const [sec, t] of trialNets(trialRows, { key: (c) => plSection(c)!, keep: (c) => plSection(c) !== null })) {
+      if (t.net === null) { readable = false; continue; }
+      const s = sec as keyof typeof tb;
+      tb[s] += s === "매출" || s === "영업외수익" ? -t.net : t.net;
     }
     const op = ytd.revenue - ytd.cogs - ytd.sga, opT = tb.매출 - tb.원가 - tb.판관비;
     if (readable) recon = { asOf: iso(ytdEnd), rows: [

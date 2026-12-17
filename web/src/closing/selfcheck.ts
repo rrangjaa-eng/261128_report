@@ -4,7 +4,8 @@
 // ③ 묶음을 모르는 계정이 없을 것
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
-import { cnt, readPair, wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
+import { trialNets } from "../calc/statement";
 import { debitNormal, groupOf, type Group } from "./classify";
 import { statementsFrom, type Statements } from "./statements";
 import { toIso } from "../calc/util";
@@ -43,15 +44,13 @@ function trialPlCheck(
   if (!trial || !trial.asOf) return { id, status: "unknown", title, detail: "시산표 자료나 기준일이 없어 맞춰 볼 수 없음" };
   if (Number(trial.asOf.slice(0, 4)) !== st.year) return { id, status: "unknown", title, detail: `시산표가 ${trial.asOf.slice(0, 4)}년 자료라 올해 손익과 맞춰 볼 수 없음` };
   const s2 = statementsFrom(opening, lines, trial.asOf);
+  // 시산표 읽기 한 곳(calc/statement trialNets): 손익 묶음마다 차변 − 대변, 못 읽은 줄이 든 묶음은 「모름」.
   const t = new Map<Group, number>(), unread = new Set<Group>();
-  for (const r of trial.rows) {
-    const code = String(r.cd_acctit ?? "").trim();
-    if (!/^\d{5}$/.test(code)) continue;
-    const g = groupOf(code);
-    if (!g || !PL.some((p) => p.g === g)) continue;
-    const p = readPair(r.llp, r.rrp);
-    if ("error" in p) { unread.add(g); continue; }
-    t.set(g, (t.get(g) ?? 0) + (debitNormal(g) ? p.debit - p.credit : p.credit - p.debit));
+  const isPl = (c: string) => { const g = groupOf(c); return !!g && PL.some((p) => p.g === g); };
+  for (const [k, n] of trialNets(trial.rows, { key: (c) => groupOf(c)!, keep: isPl })) {
+    const g = k as Group;
+    if (n.net === null) unread.add(g);
+    else t.set(g, debitNormal(g) ? n.net : -n.net);
   }
   const at = iso(trial.asOf);
   if (!t.size && !unread.size) return { id, status: "unknown", title, detail: `${at} 시산표에 손익 계정 행이 없어 맞춰 볼 수 없음` };

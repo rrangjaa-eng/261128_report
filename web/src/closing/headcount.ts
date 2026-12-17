@@ -53,6 +53,15 @@ export class StaffPay {
   nameless(ym: string, dept?: string): boolean {
     return dept !== undefined ? this.#nameless.has(`${ym}|${dept}`) : [...this.#nameless].some((x) => x.startsWith(`${ym}|`));
   }
+  /** 그 달 직원 수, 모르면 null: 그 달 급여 줄이 하나도 없거나(장부가 덮지 않는 달) 사원 코드 없는 급여가 있는 달. */
+  heads(ym: string): number | null {
+    return this.nameless(ym) || !this.#pay.has(ym) ? null : this.count(ym);
+  }
+  /** 그 달 직원 1인당 급여(센 사람 급여 합 ÷ 직원 수), 모르거나 0명이면 null. 경영 살핌 인건비·결산 팀 예산이 함께 쓴다. */
+  perHead(ym: string): number | null {
+    const n = this.heads(ym);
+    return n ? this.wage(ym) / n : null;
+  }
   /** 급여 받은 사람이 있는 마지막 달. */
   lastMonth(): string | undefined { return [...this.#pay.keys()].sort().reverse().find((ym) => this.count(ym) > 0); }
   /** 사람별 기간 급여 합(배당 주주 고르기). fromYm 부터 급여 줄이 없는 사람은 뺀다(그만둔 사람). 사원 코드 순. */

@@ -2,16 +2,23 @@
 // 화면 틀(디자인 작업)은 이 파일의 WatchRow·WatchDetail 꼴과 buildWatch 하나만 읽는다.
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
+import { cnt } from "./money";
 import type { JournalLine } from "./journal";
-import { costFixedVar, costPair, ymd, costSavings, costTrend, costWhy, type Period, type WhyBy } from "../costs/table";
+import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, monthSales, share, type Period, type WhyBy } from "../costs/table";
+import { staffPayOf } from "../closing/headcount";
+import { isCode, STAFF_WAGE } from "./accounts";
+import { plSum } from "./profit";
+import { addDays, daysBetween, toIso } from "./util";
 import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
 import { teamCosts, teamProfit } from "./teamprofit";
-import { salesConcentration, salesTotal } from "./sales";
+import { salesConcentration } from "./sales";
 import type { CashStatement } from "../closing/cashstmt";
 import { tradeKey } from "./keys";
 import type { Scorecard } from "./scorecard";
 import { concLevel } from "../closing/creditrating";
+import type { Project } from "../report/model";
+import { projectSizeBands } from "../report/derive";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건";
@@ -24,7 +31,25 @@ export interface WatchCol { label: string; unit: WatchUnit | null }
 export interface WatchLine { key: string; cells: (string | number | null)[]; flag: WatchFlag }
 export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
 /** 오른쪽 자세히: 고른 목록 줄의 표 + (표에서 한 줄을 고르면) 아래 「왜 늘었나」 원인 표들 + 계산식·쓴 자료·기간 설명. */
-export interface WatchDetail extends WatchTable { why?: (WatchTable & { by: string })[]; how: string }
+/** pickWhy: 표에서 줄을 고르면 why(원인 표)가 나오는 항목(지금은 아낄 곳). 없으면 화면은 줄을 고르게 하지 않는다. */
+export interface WatchDetail extends WatchTable { pickWhy?: true; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
+
+/** 장부에 없어 직접 넣는 칸(사용자 카드 2026-12-17: 장부 + 직접 넣는 칸). 저장은 이 브라우저 설정의 WATCH_NOTES 한 값. */
+export const WATCH_NOTES = "watchNotes";
+/** 정부지원금 조건 한 건: 이름·받기 시작한 달(YYYYMM)·고용 유지 기한(YYYYMMDD)·조건 글. 모르면 "". */
+export interface SubsidyNote { name: string; start: string; until: string; terms: string }
+export interface WatchNotes { subsidy: SubsidyNote[] }
+const realYmd = (d: string) => /^\d{8}$/.test(d) && addDays(d, 0) === d;   // 달력에 있는 날(20261399 같은 것은 버림)
+const realYm = (m: string) => /^\d{6}$/.test(m) && realYmd(`${m}01`);
+/** 저장된 값 읽기: 꼴이 틀린 줄은 버리고, 날짜 꼴이 틀린 칸은 "". */
+export function readWatchNotes(v: unknown): WatchNotes {
+  const list = v && typeof v === "object" && Array.isArray((v as { subsidy?: unknown }).subsidy) ? (v as { subsidy: unknown[] }).subsidy : [];
+  const str = (x: unknown) => (typeof x === "string" ? x : "");
+  const subsidy = list.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && typeof (x as { name?: unknown }).name === "string")
+    .filter((x) => (x.name as string).trim() !== "")
+    .map((x) => ({ name: (x.name as string).trim(), start: realYm(str(x.start)) ? str(x.start) : "", until: realYmd(str(x.until)) ? str(x.until) : "", terms: str(x.terms) }));
+  return { subsidy };
+}
 
 export interface WatchInput {
   /** 올해 분개장 줄: costs/table.ts costLines(마감 대체 전표 뺌)의 lines 를 그대로. */
@@ -39,6 +64,12 @@ export interface WatchInput {
   breakeven: Breakeven | null;
   /** 거래처별 회수 성적표(calc/scorecard.ts — report 모델의 scorecard, 본인 확인표와 같은 값). 못 냈으면 null. */
   scorecard: Scorecard | null;
+  /** 오늘(YYYYMMDD) — 지원금 유지 기한까지 남은 날. */
+  today: string;
+  /** 직접 넣은 칸(readWatchNotes 로 읽은 값). */
+  notes: WatchNotes;
+  /** 프로젝트 목록(report 모델의 projects — 손익·프로젝트 표와 같은 값, 장부 매출·원가·끝남). 못 냈으면 null. */
+  projects: Project[] | null;
   /** 현금흐름표(closing/cashstmt.ts — 결산 모델의 cash, 자금 현황 보유 개월 수와 같은 값). 못 냈으면 null. */
   cash: CashStatement | null;
 }
@@ -79,11 +110,31 @@ export function buildWatch(i: WatchInput): Watch {
   const cashM = (cf?.months ?? []).filter((m) => m.month >= i.from && m.month <= i.to);
   const cogs = fv.find((r) => r.kind === "변동비(원가)")!;
   const gapMonths = cashM.filter((m) => -m.cash["업체"] > m.cash["고객"]);
+  // 인건비 추세: 비용표 급여 계정(801~806) 달별(costLabor) + 직원 수(직원 수 세기 한 곳 StaffPay, 직원 인건비 802~805 — 상시근로자·팀 예산과 같은 묶음).
+  const labor = costLabor(pair, save), sales = monthSales(i.lines, labor.months);
+  // 직원 수는 작년+올해 장부를 한 번 묶은 StaffPay 하나로(달마다 heads·perHead, 모르는 달은 null). 작년 칸은 비용표가 작년 장부로 그 달들을 덮을 때만.
+  const sp = staffPayOf([...(i.prevLines ?? []), ...i.lines], STAFF_WAGE);
+  const prevYm = (ym: string) => `${py}${ym.slice(4)}`;
+  // 정부지원금: 장부 정부지원금수익(922)을 손익 합 한 곳(plSum)으로 달별. 조건(유지 기한)은 직접 넣은 칸, 직원 수는 StaffPay(작년 장부까지 이어서).
+  const subsidyBy = (lines: JournalLine[], y: string) => plSum(lines, { from: ymd(y, i.from, "01"), to: ymd(y, i.to, "31"), secs: ["영업외수익"], key: (r) => (isCode(r.line.account, "subsidy") ? r.ym.slice(4) : null) });
+  const subNow = subsidyBy(i.lines, i.year), subPrev = pair.prev && i.prevLines ? subsidyBy(i.prevLines, py) : null;
+  const subSum = (m: Map<string, number> | null) => (m ? [...m.values()].reduce((a, b) => a + b, 0) : null);
+  const endYm = ymd(i.year, i.to, "").slice(0, 6);   // 「지금 직원 수」 = 고른 기간 끝 달
+  const subNotes = i.notes.subsidy.map((n, k) => {
+    const left = n.until ? daysBetween(i.today, n.until) : null, a = n.start ? sp.heads(n.start) : null, b = sp.heads(endYm);
+    return { key: String(k), cells: [n.name, n.start ? `${n.start.slice(0, 4)}-${n.start.slice(4)}` : null, n.until ? toIso(n.until) : null, left, n.terms, a, b],
+      flag: left !== null && left >= 0 && a !== null && b !== null && b < a ? "주의" as const : null };
+  });
+  // 운영 효율 가: 프로젝트 규모별 수익률(report/derive projectSizeBands 한 곳).
+  const sizes = i.projects ? projectSizeBands(i.projects) : null;
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
       flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
     { key: "event-gap", group: "매출", label: "행사 대금 시차(업체 지급이 고객 입금보다 많은 달)", now: cf ? gapMonths.length : null, prev: null, unit: "달", flag: null },
     { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: sc?.total.avgDays ?? null, prev: null, unit: "일", flag: sc?.rows.some((r) => r.slowing) ? "주의" : null },
+    { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: labor.now, prev: labor.prev, unit: "원", flag: labor.flag },
+    { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: subSum(subNow), prev: subSum(subPrev), unit: "원", flag: subNotes.some((n) => n.flag) ? "주의" : null },
+    { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: sizes?.bands[0]?.rate ?? null, prev: null, unit: "%", flag: sizes?.smallWorse ? "주의" : null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -106,7 +157,7 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("달", null), col("장부 매출", "원"), col("장부 원가", "원"), col("고객 입금", "원"), col("업체 지급(외주·매입·경비)", "원"), col("입금 − 지급", "원"), col("본업 현금 증감", "원"), col("달 말 통장 잔액", "원")],
       rows: cashM.map((m) => {
         const k = m.month - i.from, inn = m.cash["고객"], out = -m.cash["업체"];
-        return { key: String(m.month), cells: [`${m.month}월`, salesTotal(i.lines, ymd(i.year, m.month, "01"), ymd(i.year, m.month, "31")).amount, cogs.months[k] ?? null, inn, out, inn - out, m.op, m.end],
+        return { key: String(m.month), cells: [`${m.month}월`, sales[k] ?? null, cogs.months[k] ?? null, inn, out, inn - out, m.op, m.end],
           flag: out > inn ? "주의" as const : null };
       }),
       how: cf
@@ -120,9 +171,41 @@ export function buildWatch(i: WatchInput): Watch {
       rows: (sc?.rows ?? []).map((r) => ({ key: r.tradeCode, cells: [r.tradeName, r.sales, r.settledCount, r.avgDays, r.maxDays, r.overRatio, r.openBalance, r.oldestAge, r.recentAvg, r.slowing ? "느려짐" : null], flag: r.slowing ? "주의" : null })),
       how: sc ? `회수 성적표(본인 확인표)와 같은 값 — 기간은 그 표대로 올해 1월 1일 ~ 기준일(고른 달과 다를 수 있음), 작년과는 견주지 않아 작년 칸은 비움. 「주의」 = 최근 느려진 거래처가 있음. ${sc.how}` : "회수 성적표(본인 확인표)가 없어 비움.",
     }),
+    labor: () => ({
+      cols: [col("달", null), col("인건비", "원"), col("작년 같은 달", "원"), col("직원 수", "명"), col("작년 직원 수", "명"), col("직원 1인당 급여", "원"), col("매출", "원"), col("매출 대비", "%")],
+      rows: labor.months.map((ym, k) => {
+        const v = labor.labor[k]!, m = sales[k]!, pp = sp.perHead(ym);
+        return { key: ym, cells: [`${+ym.slice(4)}월`, v, labor.prevLabor?.[k] ?? null, sp.heads(ym), labor.prevLabor ? sp.heads(prevYm(ym)) : null,
+          pp === null ? null : Math.round(pp), m, share(v, m)], flag: null };
+      }),
+      how: `${i.year}년 ${span} 달별. 인건비 = 급여·상여·퇴직급여(계정 801~806, 팀별 비용의 인건비와 같은 묶음, 퇴직연금 DC 부담금은 퇴직급여에 들어감) — 4대보험 회사 부담(세금과공과·보험료·복리후생비 계정)은 넣지 않음(계정별 추이에서 봄). `
+        + `직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(임원급여 801 뺌; 상시근로자 수와 달리 주주 사원은 빼지 않음) — 급여 줄이 없거나 사원 코드 없는 급여가 있는 달은 모름. 직원 1인당 급여 = 그 사람들 급여 합 ÷ 직원 수. 매출 대비 = 인건비 ÷ 그 달 장부 매출. `
+        + `「주의」 = 작년 같은 기간보다 늘었고 매출 대비 비율도 오름(아낄 곳과 같은 규칙). ` + (labor.prev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+    }),
+    subsidy: () => ({
+      cols: [col("달", null), col("받은 금액", "원"), col("작년 같은 달", "원"), col("직원 수", "명")],
+      rows: labor.months.map((ym) => ({ key: ym, cells: [`${+ym.slice(4)}월`, subNow.get(ym.slice(4)) ?? 0, subPrev ? subPrev.get(ym.slice(4)) ?? 0 : null, sp.heads(ym)], flag: null })),
+      extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes }],
+      how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(인건비 추세와 같음). `
+        + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 고른 기간 끝 달(모르면 비움). 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
+        + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
+        + (subPrev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
+    }),
+    "proj-size": () => {
+      const bs = sizes?.bands ?? [], name = (k: number) => (k === 0 && bs.length > 1 ? "1(작은 쪽)" : k === bs.length - 1 && bs.length > 1 ? `${k + 1}(큰 쪽)` : String(k + 1));
+      const line = (key: string, label: string, b: NonNullable<typeof sizes>["bands"][number], flag: WatchFlag) => ({ key, cells: [label, b.min, b.max, b.n, b.revenue, b.profit, b.rate, b.loss], flag });
+      return {
+        cols: [col("묶음", null), col("가장 작은 매출", "원"), col("가장 큰 매출", "원"), col("건수", "건"), col("매출 합", "원"), col("이익 합", "원"), col("수익률", "%"), col("적자 건수", "건")],
+        rows: [...bs.map((b, k) => line(String(k + 1), name(k), b, k === 0 && sizes!.smallWorse ? "주의" : null)), ...(sizes?.total ? [line("total", "전체", sizes.total, null)] : [])],
+        how: sizes ? `끝난 프로젝트(인트라넷 팀장 승인 = 정산 끝, 예전 인트라넷 프로젝트 포함) 가운데 장부 매출이 있는 ${cnt(sizes.total?.n ?? 0)}건을 장부 매출(작년 몫 포함) 작은 순으로 건수가 같게 넷으로 나눔(나누는 금액 기준은 정하지 않음, 넷보다 적으면 건수만큼). `
+          + `장부 원가가 아직 없는 프로젝트(${cnt(sizes.noCost)}건)는 수익률 순위처럼 뺌. 이익 = 장부 매출 − 장부 원가(손익·프로젝트 수익률과 같은 값), 수익률 = 이익 합 ÷ 매출 합. 「주의」 = 가장 작은 묶음 수익률이 전체보다 낮음(작은 행사가 손은 들고 남는 것이 적은지 보는 근거).`
+          : "프로젝트 목록이 없어 비움.",
+      };
+    },
     "cost-save": (pick) => ({
       cols: [col("계정", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col("매출 대비(올해)", "%"), col("매출 대비(작년)", "%")],
       rows: save.rows.map((r) => ({ key: r.code, cells: [r.name, r.now, r.prev, r.diff, r.rate, r.shareNow, r.sharePrev], flag: r.flag })),
+      pickWhy: true,
       ...(pick && save.rows.some((r) => r.code === pick) ? { why: WHY.map((w) => ({
         by: w.label, cols: [col(w.label, null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원")],
         rows: costWhy(i.lines, i.prevLines, { ...p, code: pick }, w.by).map((x) => ({ key: x.key, cells: [x.name, x.now, x.prev, x.diff], flag: null })),
