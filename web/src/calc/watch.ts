@@ -35,7 +35,8 @@ export interface WatchLine { key: string; cells: (string | number | null)[]; fla
 export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
 /** 오른쪽 자세히: 고른 목록 줄의 표 + (표에서 한 줄을 고르면) 아래 「왜 늘었나」 원인 표들 + 계산식·쓴 자료·기간 설명. */
 /** pickWhy: 표에서 줄을 고르면 why(원인 표)가 나오는 항목. hint = 고르기 전 안내, title = 고른 뒤 표 제목(「<줄 이름> · title」). 없으면 화면은 줄을 고르게 하지 않는다. */
-export interface WatchDetail extends WatchTable { pickWhy?: { hint: string; title: string }; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
+/** notes: 자세히 아래에 직접 넣는 칸(WATCH_NOTES) 입력 표를 붙인다(화면 watch/notesForm.ts). */
+export interface WatchDetail extends WatchTable { pickWhy?: { hint: string; title: string }; notes?: true; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
 
 /** 장부에 없어 직접 넣는 칸(사용자 카드 2026-12-17: 장부 + 직접 넣는 칸). 저장은 이 브라우저 설정의 WATCH_NOTES 한 값. */
 export const WATCH_NOTES = "watchNotes";
@@ -233,6 +234,7 @@ export function buildWatch(i: WatchInput): Watch {
     subsidy: () => ({
       cols: [col("달", null), col("받은 금액", "원"), col("작년 같은 달", "원"), col("직원 수", "명")],
       rows: labor.months.map((ym) => ({ key: ym, cells: [`${+ym.slice(4)}월`, subNow.get(ym.slice(4)) ?? 0, subPrev ? subPrev.get(ym.slice(4)) ?? 0 : null, sp.heads(ym)], flag: null })),
+      notes: true,
       extra: [{ title: "직접 넣은 지원금 조건", cols: [col("지원금", null), col("받기 시작", null), col("유지 기한", null), col("남은 날", "일"), col("조건", null), col("시작 달 직원 수", "명"), col("지금 직원 수", "명")], rows: subNotes }],
       how: `${i.year}년 ${span} 장부 정부지원금수익(계정 922, 대변 − 차변) 달별. 직원 수 = 그 달 직원 인건비(802~805)를 받은 사원 수(인건비 추세와 같음). `
         + `유지 기한·조건은 장부에 없어 직접 넣은 값. 남은 날 = 오늘부터 유지 기한까지. 지금 직원 수 = 고른 기간 끝 달(모르면 비움). 시작 달 직원 수는 장부(작년 + 올해)가 덮는 달만. `
