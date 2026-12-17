@@ -6,7 +6,7 @@
 // 요청은 quo_num 열쇠(calc/payreq.ts)로 구분한다. 목록 번호는 다시 매겨져(2026-12-17 확인) 같은 요청을 또 세거나 다른 요청에 날을 붙였다.
 // 예전에 번호로 남긴 날은 처음 다시 기록할 때 한 번 열쇠로 옮긴다(2026년 목록 번호 기준, 지금 목록에 없는 번호는 그대로 둠).
 import type { RawRow } from "../calc/journal";
-import { payStage } from "../calc/projects";
+import { payStage } from "../calc/approval";
 import { legacyPayIndex, payReqKey } from "../calc/payreq";
 import type { Worklog } from "./model";
 

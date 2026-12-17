@@ -11,10 +11,11 @@
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { parseLooseAmount } from "./money";
 import { isCost, isRevenue } from "./accounts";
-import { addMonths, daysBetween, monthOf } from "./util";
+import { daysBetween } from "./util";
 import { payProject } from "./payments";
 import type { Project, ProjectResults } from "./projects";
 import { payIdOf } from "./payreq";
+import { provisionalFrom } from "./provisional";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
@@ -118,7 +119,7 @@ export interface StageResult {
 export function projectStages(projects: StageProject[], lines: JournalLine[], requests: StageRequest[], asOf: string,
   opts: { stallDays?: number; includeDone?: boolean } = {}): StageResult {
   const stallDays = opts.stallDays ?? STALL_DAYS, includeDone = !!opts.includeDone;
-  const provisionalFrom = `${addMonths(monthOf(asOf), -1)}01`;
+  const fromDay = provisionalFrom(asOf);
 
   const led = new Map<string, { any: string | null; rev: string | null; cost: string | null }>();
   const later = (a: string | null, b: string) => (a === null || b > a ? b : a);
@@ -152,7 +153,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
 
     const [lastMove, lastMoveFrom] = L.any && (!R.last || L.any >= R.last) ? [L.any, "장부" as const] : R.last ? [R.last, "지급요청" as const] : [null, null];
     const days = lastMove ? Math.max(0, daysBetween(lastMove, asOf)) : null;
-    const provisional = !!lastMove && lastMove >= provisionalFrom;
+    const provisional = !!lastMove && lastMove >= fromDay;
     const stalled = days === null ? null : days >= stallDays && !provisional;
 
     let kind: StallKind | null = null;
@@ -165,7 +166,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
     const gap = stage === "매출 발행" && p.quote !== null && p.quote - p.revenue >= 0.5 ? ` 견적보다 장부 매출이 ${won(p.quote - p.revenue)} 적음.` : "";
     const how = `단계: ${stageWhy}.${gap} 마지막 움직임: ${lastMove ? `${iso(lastMove)}(${lastMoveFrom}${lastMoveFrom === "장부" ? `, 프로젝트 코드 [${p.code}]가 붙은 마지막 전표` : ", 지급요청일(없으면 등록일)"})` : "날짜 근거 없음"}`
       + (days !== null ? ` → 기준일 ${iso(asOf)}까지 ${days}일.` : ".")
-      + (provisional ? ` 잠정 구간(${iso(provisionalFrom)} 이후) 안이라 멈춤으로 보지 않음.` : days !== null ? ` ${stalled ? `${stallDays}일 이상이라 멈춤.` : `${stallDays}일 미만이라 진행 중.`}` : "");
+      + (provisional ? ` 잠정 구간(${iso(fromDay)} 이후) 안이라 멈춤으로 보지 않음.` : days !== null ? ` ${stalled ? `${stallDays}일 이상이라 멈춤.` : `${stallDays}일 미만이라 진행 중.`}` : "");
     return { code: p.code, name: p.name, team: p.team, done: p.done, stage, stageWhy, quote: p.quote, revenue: p.revenue, cost: p.cost,
       requests: R, lastLedger: L.any, lastRevenue: L.rev, lastCost: L.cost, lastMove, lastMoveFrom, days, provisional, stalled, kind, how };
   });
@@ -179,10 +180,10 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
     + `둘 다 없고 지급요청이 있으면 「지급요청만 있음」, 다 없고 인트라넷 견적이 있으면 「견적만 있음」. 장부 매출·원가는 위하고 장부 값 그대로(작년 분개장이 있으면 작년분 포함). `
     + `「입금 완료」는 반영하지 않았습니다: 입금 전표(외상매출금)는 거래처코드로만 이어지고 프로젝트 코드로 이을 근거가 없습니다. `
     + `마지막 움직임 = 그 프로젝트 코드가 붙은 마지막 장부 전표일과 마지막 지급요청일(없으면 등록일) 중 늦은 날. 멈춘 날 = 기준일(장부일 ${iso(asOf)}) − 마지막 움직임. `
-    + `오늘이 아니라 장부일로 세서, 장부가 아직 안 입금일만큼 멈춘 날이 늘지 않게 했습니다. 또 마지막 움직임이 잠정 구간(당월·전월, ${iso(provisionalFrom)} 이후)이면 날 수와 관계없이 멈춤으로 보지 않습니다. `
+    + `오늘이 아니라 장부일로 세서, 장부가 아직 안 입금일만큼 멈춘 날이 늘지 않게 했습니다. 또 마지막 움직임이 잠정 구간(당월·전월, ${iso(fromDay)} 이후)이면 날 수와 관계없이 멈춤으로 보지 않습니다. `
     + `멈춤 기준 ${stallDays}일 이상. ${STALL_DAYS_WHY} 견적만 있는 프로젝트는 날짜 근거가 없어(인트라넷은 견적·지급요청만 씀) 며칠째인지 알 수 없습니다. `
     + `「예산 넘음」은 기준으로 사용하지 않습니다. ${includeDone ? "완료된 프로젝트도 반영했습니다." : `완료된 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${excludedDone}개는 제외했습니다.`}`;
-  return { asOf, stallDays, provisionalFrom, rows, included: rows.length, excludedDone, includeDone, byKind, byStage, how };
+  return { asOf, stallDays, provisionalFrom: fromDay, rows, included: rows.length, excludedDone, includeDone, byKind, byStage, how };
 }
 
 /**

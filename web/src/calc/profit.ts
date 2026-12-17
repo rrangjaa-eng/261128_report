@@ -1,6 +1,7 @@
 // 달별 손익. 감가상각비는 월할(작년 연간액 ÷ 12)로 잡고, 감가상각 전표가 들어온 달까지는 장부 금액으로 바꾼다.
 import { inGroup, plSection } from "./accounts";
 import type { JournalLine } from "./journal";
+import { isProvisionalMonth } from "./provisional";
 import { endOfMonth, lineId, monthOf } from "./util";
 
 export interface MonthPL {
@@ -14,7 +15,7 @@ export interface MonthPL {
   nonOpIncome: number; nonOpExpense: number;
   /** 법인세 차감 전 이익(법인세 계정 998~999는 넣지 않음). */
   ordinary: number | null;
-  /** 기준일이 달 끝 전이거나 감가상각을 추정했으면 true(미확정). */
+  /** 잠정 달(provisional.ts: 이번 달·전월)이거나 감가상각을 추정했으면 true(미확정). */
   provisional: boolean;
   evidence: string[];
 }
@@ -84,7 +85,7 @@ export function monthlyPL(lines: JournalLine[], months: string[], opts: { annual
       depreciation: { booked: r.booked + 0, used, estimated, spread: spread && !opts.asBooked },
       operating, nonOpIncome: r.nonOpIncome + 0, nonOpExpense: r.nonOpExpense + 0,
       ordinary: operating === null ? null : operating + r.nonOpIncome - r.nonOpExpense + 0,
-      provisional: estimated || endOfMonth(month) > opts.asOf,
+      provisional: estimated || isProvisionalMonth(month, opts.asOf),
       evidence,
     };
   });

@@ -10,6 +10,7 @@ import { withoutClosingTransfer } from "../calc/statement";
 import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
 import { nowBookDate } from "../report/fromCalcUtil";
+import { isProvisionalMonth } from "../calc/provisional";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const won = (n: number) => (n || 0).toLocaleString("ko-KR");
@@ -30,7 +31,7 @@ const hit = (q: string, ...xs: string[]) => !q || xs.some((x) => x.toLowerCase()
 export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string; name: string; n: number }[]; years: string[]; today: string; book?: string | null; trial: TrialCheck | null; lines: JournalLine[] }): string {
   const deptLabel = s.dept === null ? "전체" : ctx.depts.find((d) => d.code === s.dept)?.name ?? s.dept;
   // 잠정 = 장부 마지막 날짜(오늘 이하)의 달과 전월. 대표 보고와 같은 기준(사용자 2026-12-04). 장부가 없으면 오늘.
-  const cur = (ctx.book ?? ctx.today).slice(0, 6), prevM = prevYm(cur);
+  const asOfDay = ctx.book ?? ctx.today;
   const sortBtn = (label: string, col: string) => {
     const on = s.sort === col || (!s.sort && col === "code");
     return `<button type="button" class="ft-sort" data-sort="${col}" aria-label="${esc(label)} 정렬">${esc(label)}<span class="ft-dir" aria-hidden="true">${on ? (s.dir === -1 ? " ▼" : " ▲") : ""}</span></button>`;
@@ -55,7 +56,7 @@ export function renderCosts(t: CostTable, s: State, ctx: { depts: { code: string
   }
   // 비용 합계 줄은 표 아래(tfoot)에 둔다: 표를 쪽으로 넘겨도 늘 보인다.
   const totalRow = (`<tr class="cgt all"><th scope="row">비용 합계</th><td class="n">${won(t.total)}</td><td class="n">${t.total ? "100.0%" : "–"}</td>${t.monthsTotal.map((v) => `<td class="n">${v ? won(v) : ""}</td>`).join("")}</tr>`);
-  const head = `<tr><th scope="col">${sortBtn("계정과목", "code")}</th><th scope="col" class="n">${sortBtn("합계", "total")}</th><th scope="col" class="n">비중</th>${t.months.map((m) => `<th scope="col" class="n">${sortBtn(`${Number(m.slice(4))}월`, `m${Number(m.slice(4))}`)}${m === cur || m === prevM ? `<span class="pending">잠정</span>` : ""}</th>`).join("")}</tr>`;
+  const head = `<tr><th scope="col">${sortBtn("계정과목", "code")}</th><th scope="col" class="n">${sortBtn("합계", "total")}</th><th scope="col" class="n">비중</th>${t.months.map((m) => `<th scope="col" class="n">${sortBtn(`${Number(m.slice(4))}월`, `m${Number(m.slice(4))}`)}${isProvisionalMonth(m, asOfDay) ? `<span class="pending">잠정</span>` : ""}</th>`).join("")}</tr>`;
   const monthOpt = (sel: number) => Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}"${i + 1 === sel ? " selected" : ""}>${i + 1}월</option>`).join("");
   const g0 = t.groups.find((g) => g.key === "cost")!, g1 = t.groups.find((g) => g.key === "exp")!;
   const tr = ctx.trial;
@@ -96,7 +97,6 @@ function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: str
 <div class="cost-scroll"><table class="cost-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>부서</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${shown.map((l) => `<tr><td class="nowrap">${esc(ymd(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName)}</td><td class="nowrap">${esc(l.deptName || "–")}</td><td>${esc(l.tradeName)}</td><td>${esc(l.remark)}</td><td class="n">${won(l.debit - l.credit)}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 
-function prevYm(ym: string) { const y = +ym.slice(0, 4), m = +ym.slice(4); return m === 1 ? `${y - 1}12` : `${y}${String(m - 1).padStart(2, "0")}`; }
 function ymd(d: string) { return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`; }
 
 /** 기본 기간: 그 해 1월 ~ 지난달(지난 해면 12월). 1월이면 1월만. */

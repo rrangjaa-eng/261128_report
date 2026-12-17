@@ -9,6 +9,7 @@ import { tradeKey } from "./keys";
 import { payProject } from "./payments";
 import { evIso, evWon, type CheckResult } from "./checks";
 import { payIdOf } from "./payreq";
+import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -59,7 +60,7 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
       eventDate: eventDateOf(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, pre, budget, planRate,
       // 대표이사 칸은 늘 글자가 있다(실제 2026-11-30: 미승인 112·승인완료 40). '승인…'만 승인(예전엔 칸이 차 있으면 승인으로 봐 모두 끝난 것이 됐음).
-      ceoApproved: /^승인/.test(str(r.대표이사)), mgmtApproved: /^승인/.test(str(r.관리팀)), leadApproved: r.팀장 === undefined || /^승인/.test(str(r.팀장)), leadDone: /^승인/.test(str(r.팀장)), proNum: str(r.pro_num), warnings,
+      ceoApproved: isProjectApproved(r.대표이사), mgmtApproved: isProjectApproved(r.관리팀), leadApproved: r.팀장 === undefined || isProjectApproved(r.팀장), leadDone: isProjectApproved(r.팀장), proNum: str(r.pro_num), warnings,
     });
   }
   return { items, unreadable };
@@ -94,21 +95,6 @@ export interface ProjectResult {
   evidence: { revenue: string[]; cost: string[] };
   /** 지금 인트라넷엔 없고 예전 인트라넷(2026년 3월 이전) 목록에서 계획을 붙인 프로젝트(oldintranet.ts). 끝난 행사. */
   old?: { client: string; eventDate: string | null; mgmtApproved?: boolean; ceoApproved?: boolean };
-}
-
-/** 지급 요청서의 대표(사장님) 승인이 끝났는지. 끝난 건은 이미 출금된 건이다(사용자 규칙 2026-11-30). */
-export const isPaidApproval = (pay: Record<string, unknown>) => String(pay.사장님승인 ?? "").trim() === "수락완료";
-/** 대표(사장님)가 반려한 요청. 나갈 돈이 아니라 예상 출금에 넣지 않는다(사용자 2026-12-04). */
-export const isCeoRejected = (pay: Record<string, unknown>) => String(pay.사장님승인 ?? "").trim() === "반려";
-
-/** 지급 요청서 결재 단계. 인트라넷 목록의 관리팀 칸은 대표 승인 전에는 관리팀이 누를 단추 글자를 보인다:
- *  「승인」 = 관리팀이 아직 승인 안 함, 「반려」 = 관리팀이 승인함(이제 누를 수 있는 것이 반려). 반려된 요청이 아니다(사용자 2026-12-04).
- *  모르는 글자는 "모름"(점검 「처음 보는 승인 글자」가 알린다). */
-export type PayStage = "승인 끝남" | "관리팀 승인함" | "관리팀 승인 전" | "모름";
-export function payStage(pay: Record<string, unknown>): PayStage {
-  if (isPaidApproval(pay)) return "승인 끝남";
-  const m = String(pay.관리팀승인 ?? "").trim();
-  return m === "반려" || m === "수락완료" ? "관리팀 승인함" : m === "승인" || m === "" ? "관리팀 승인 전" : "모름";
 }
 
 export interface ProjectResults {
