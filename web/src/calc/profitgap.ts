@@ -134,7 +134,8 @@ export function gapScope<R extends { code: string; parts: { key: GapCause; amoun
   const kept: R[] = [], excluded: R[] = [];
   for (const r of rows) {
     const { lead, mgmt } = st(r.code);
-    const inScope = (k: GapCause) => (LEAD_ONLY_CAUSES.has(k) ? lead : !mgmt);
+    // 원인 모름은 승인 단계와 상관없이 늘 보인다(다른 줄로 접어 숨기지 않음).
+    const inScope = (k: GapCause) => (k === "unknown" ? true : LEAD_ONLY_CAUSES.has(k) ? lead : !mgmt);
     const ins = r.parts.filter((p) => inScope(p.key)), outs = r.parts.filter((p) => !inScope(p.key));
     if (mgmt && !ins.length) { excluded.push(r); continue; }
     const out = r0(outs.reduce((s, p) => s + p.amount, 0));

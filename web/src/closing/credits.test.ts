@@ -190,6 +190,9 @@ describe("작년에 받은 중소기업 특별세액감면 — 판정은 올해 
     expect(s.checks.some((c) => c.ok === null)).toBe(true);
     expect(s.checks[0]!.label).toBe("작년 신고서에 이 감면을 받음");
     expect(s.amount).toBe(5_000_000);
+    const r = runP({});
+    expect(r.chosen.map((c) => c.id)).not.toContain("sme-special");
+    expect(r.notes.some((t) => t.includes("작년엔 중소기업 특별세액감면을 받았지만") && t.includes("법인세 계산에 넣지 않았습니다"))).toBe(true);
   });
   it("올해 조건이 다 맞으면 「해당」", () => {
     const s = find(runP({ ...startupOk, founded: "2015-01-01" }), "sme-special");

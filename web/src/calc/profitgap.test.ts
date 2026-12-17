@@ -113,3 +113,9 @@ describe("남은 차이를 원가에 몰지 않는다", () => {
     expect(GAP_CAUSES.find((c) => c.key === "unknown")!.name).toBe("원인 모름");
   });
 });
+
+it("「원인 모름」은 관리팀 승인 끝난 프로젝트에서도 접지 않고 보인다", () => {
+  const rows = [{ code: "A", parts: [{ key: "cost_less" as const, amount: 5 }, { key: "unknown" as const, amount: 1 }] }];
+  const { kept } = gapScope(rows, () => ({ lead: true, mgmt: true }));
+  expect(kept[0]!.parts.map((p) => p.key)).toEqual(["unknown", "out_mgmt"]);
+});

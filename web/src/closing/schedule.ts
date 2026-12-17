@@ -7,6 +7,8 @@ import type { TaxEstimate } from "./corptax";
 import type { PriorReturn } from "./credits";
 
 export interface TaxDue extends CashEvent { paid: boolean }
+/** 아직 낼 세금만(환급 = 받을 돈은 뺌). 납부 일정을 「낼 세금」으로 쓰는 곳은 모두 이것으로 거른다. */
+export const taxToPay = <T extends { paid: boolean; direction?: string }>(xs: T[]): T[] => xs.filter((x) => !x.paid && x.direction !== "in");
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const MIN_INTERIM = 500_000;
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { corpTaxSchedule } from "./schedule";
+import { corpTaxSchedule, taxToPay } from "./schedule";
 import type { TaxEstimate } from "./corptax";
 
 const e = { afterCredits: 20_000_000, nong: 1_000_000, prepaid: 6_000_000, local: 3_000_000, computed: 30_000_000 } as TaxEstimate;
@@ -92,5 +92,7 @@ describe("법인세 환급", () => {
     expect(f.label).toContain("환급");
     // 지방소득세는 따로 낸다
     expect(s.find((x) => x.id === `tax:corp:local:${Y}`)).toMatchObject({ direction: "out", amount: 3_000_000 });
+    // 낼 세금으로 쓰는 곳(배당 판단·30일 안에 낼 세금)은 환급을 빼고 본다
+    expect(taxToPay(s).map((x) => x.id)).toEqual([`tax:corp:local:${Y}`]);
   });
 });

@@ -12,6 +12,7 @@ import { openingByTrade } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
 import { parsePlan, taxPayments, vatNet, vatDue, type TaxItem } from "../calc/cashflow";
 import { inAny, inGroup, isCode } from "../calc/accounts";
+import { taxToPay } from "./schedule";
 import { parseAmount } from "../calc/money";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
@@ -70,7 +71,7 @@ function whtLabel(i: TaxItem): string {
 }
 
 /** 법인세 일정 한 줄(closing/schedule.ts TaxDue 와 같은 모양). */
-export interface CorpDue { id: string; date: string; amount: number; label: string; how?: string; paid: boolean; direction?: "in" | "out" }
+export interface CorpDue { id: string; date: string; amount: number; label: string; how?: string; paid: boolean; direction: "in" | "out" }
 
 // 같은 자료·같은 날·같은 법인세 일정·같은 직접 이은 값이면 한 번만 계산하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
 const taxesMemo = new WeakMap<object, Map<string, TaxesModel | null>>();
@@ -105,7 +106,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
     if (!state || amount === null || amount <= 0) continue;
     due.push({ id: i.id, date: i.due, kind: i.kind === "vat" ? "부가세" : "원천세·4대보험", label: i.kind === "vat" ? `부가세 ${i.period.replace("Q", "년 ")}분기` : whtLabel(i), amount, state, how: i.how ?? "", ...(i.cycle ? { cycle: i.cycle } : {}) });
   }
-  for (const c of corp) if (!c.paid && c.direction !== "in" && c.date > asOf && c.date <= to) due.push({ id: c.id, date: c.date, kind: "법인세", label: c.label, amount: c.amount, state: "어림", how: c.how ?? "" });
+  for (const c of taxToPay(corp)) if (c.date > asOf && c.date <= to) due.push({ id: c.id, date: c.date, kind: "법인세", label: c.label, amount: c.amount, state: "어림", how: c.how ?? "" });
   due.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
 
   // ── 지난 분기 부가세: 계산값과 실제 납부 ──
