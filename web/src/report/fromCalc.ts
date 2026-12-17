@@ -107,7 +107,7 @@ function reuseFor(raw: object, fx: object, key: string): <T>(name: string, fn: (
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
 type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<string, number>;
   /** 해 → 팀 목표. 보고(장부)의 해 것을 쓴다: 1월에 여는 작년 달 보고·올해 장부가 아직 없을 때는 작년 목표(코덱스 검토 보고 M03, 연도 넘어갈 때 점검 #24). 없으면 targets 그대로. */
-  targetsByYear?: Record<string, Record<string, number>>; fixes?: CheckFixes; corpTax?: CashEvent[]; outlook?: ReportOutlook | null; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null; manualOut?: ManualOut[] | null };
+  targetsByYear?: Record<string, Record<string, number>>; fixes?: CheckFixes; corpTax?: CashEvent[]; outlooks?: ReportOutlook[] | null; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null; manualOut?: ManualOut[] | null };
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
 const NOW_KEYS = ["asOf", "minCash", "payouts", "fourWeeks", "overdue", "sixMonths", "unbooked", "expectedAll", "loans", "planUntil", "forecastLines",
@@ -1098,9 +1098,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const be = breakeven(monthsFromPL(pl, asOf), year);
   model.breakeven = past ? null : be;
   // 팀 확정 값은 전망의 기준일(끝난 달 말일)까지로 센다: 그 뒤 장부 줄은 확보(남은 달 예상)에 이미 들어 있다.
-  const ob = opts.outlook?.basis;
+  // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.
+  const o = opts.outlooks?.find((x) => x.year === +year) ?? null;
+  const ob = o?.basis;
   const tpB = ob && !past ? (ob === ytdEnd ? tpY : teamProfit(lines, yearStart, ob)) : null;
-  model.outlook = outlookFor(opts.outlook ?? null, past, +year, model, res.projects, tpB ? new Map(tpB.depts.map((d) => [d.code ? teamIdOf(d.code) : "nodept", d])) : null);
+  model.outlook = outlookFor(o, past, +year, model, res.projects, tpB ? new Map(tpB.depts.map((d) => [d.code ? teamIdOf(d.code) : "nodept", d])) : null);
   // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
   model.extra = {
     scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),

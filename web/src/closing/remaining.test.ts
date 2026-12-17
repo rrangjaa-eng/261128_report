@@ -86,3 +86,29 @@ describe("달마다 남기는 연말 어림·작년 대조", () => {
     expect(rows.find((r) => r.label === "총부담세액")).toMatchObject({ calc: null, filed: 5 });
   });
 });
+
+describe("1월처럼 끝난 달이 없을 때도 남은 달 예상으로(사용자 카드 2026-12-17, 12달로 늘리지 않음)", () => {
+  for (const y of [2027, 2028, 2029, 2030]) {
+    const prevLines = [L(`${y - 1}1210`, "p1", "80100", 5_000_000, 0, "급여"), L(`${y - 1}1220`, "p2", "81800", 700_000, 0, "감가상각비"), L(`${y - 1}1105`, "p3", "80100", 9_000_000, 0, "급여")];
+    const jan = [L(`${y}0110`, "1", "80100", 1_500_000, 0, "급여"), L(`${y}0110`, "1", "10300", 0, 1_500_000)];
+    const P1 = P(`${y % 100}001`, `${y}0320`, 20_000_000);
+    const x = remainingForecast({ year: y, basis: `${y}0115`, open: true, lines: jan, prevLines, projects: [P1], res: res([R(P1.code, 0, 2_200_000)]), budget: [], costBasis: "요청" });
+    it(`${y}년 1월 15일: 프로젝트 견적·요청으로 남은 달을 센다`, () => {
+      expect(x.method).toBe("예상");
+      expect(x.revenue).toBe(20_000_000);
+      expect(x.cogs).toBe(2_000_000);
+    });
+    it(`${y}년 1월 15일: 판관비는 작년 12월 실제(감가상각비 뺌) × 12달 − 1월 지금까지`, () => {
+      expect(x.sgaMonthly).toBe(5_000_000);
+      expect(x.sga).toBe(5_000_000 * 12 - 1_500_000);
+      expect(x.sgaFrom).toBe(`${y - 1}12`);
+    });
+    it(`${y}년: 작년 12월 장부가 없으면 1월 지금까지 속도로 채우고 알린다`, () => {
+      const z = remainingForecast({ year: y, basis: `${y}0115`, open: true, lines: jan, prevLines: [], projects: [P1], res: res([R(P1.code, 0)]), budget: [], costBasis: "요청" });
+      expect(z.method).toBe("예상");
+      expect(z.sgaFrom).toBe(null);
+      const days = y % 4 === 0 ? 366 : 365;
+      expect(z.sga).toBe(Math.round(1_500_000 * (days / 15)) - 1_500_000);
+    });
+  }
+});

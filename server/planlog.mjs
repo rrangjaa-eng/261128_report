@@ -244,6 +244,8 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
       }
       catch (e) { return { status: 502, error: String(e?.message || e) }; }
     },
+    /** 이미 읽어 넣은 마지막 기록 이름(기록 정리 historyprune.mjs 가 이것보다 뒤는 지우지 않음). 채우지 않고 읽기만. */
+    async last() { const { log } = await readLog(`Bearer ${await token()}`); return log.last ?? ""; },
     /** 새 기록을 남긴 저장 뒤에 부른다(name: 그 기록 이름, bk: 저장한 백업). 실패해도 저장은 그대로. */
     async after(name, bk) { try { await serial(() => addSaved(name, bk)); } catch (e) { console.error("자금계획 기록", e); } },
   };

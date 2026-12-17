@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { makeWorklogStore, WORKLOG } from "../worklog.mjs";
+import { makeWorklogStore, WORKLOG, WORKLOG_MAX } from "../worklog.mjs";
+import { IMPORT_MAX } from "../../web/src/worklog/importFile.ts";
 
 // 가짜 버킷: 판 번호(generation)가 맞을 때만 쓴다.
 function fakeGcs(failName = () => false) {
@@ -77,5 +78,12 @@ describe("거래처 계좌 저장", () => {
     const s = makeAccountStore({ bucket: "b", token: async () => "T", fetchFn: fakeGcs().fetchFn });
     expect((await s.put(JSON.stringify({ version: 1, accounts: [{ id: "x" }] }), "0")).status).toBe(400);
     expect((await s.put(body(), "0")).status).toBe(400);
+  });
+});
+
+describe("업무일지 저장 한도", () => {
+  it("사이트 가져오기 한도와 같은 값(연도 넘어갈 때 점검 #31: 30MB)", () => {
+    expect(WORKLOG_MAX).toBe(IMPORT_MAX);
+    expect(WORKLOG_MAX).toBe(30 * 1024 * 1024);
   });
 });
