@@ -24,11 +24,11 @@ import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { teamProfit } from "../calc/teamprofit";
-import { isRevenue, plSection } from "../calc/accounts";
+import { inGroup, isRevenue, plSection } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
-import { openingByTrade, tradeStartRows } from "../calc/openingtrade";
-import { costPayLag, liabStartOf, requestPayTiming } from "../calc/paytiming";
+import { openingByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
+import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { manualOutEvents, type ManualOut } from "../calc/manualout";
 import { isRough, shownProjects } from "./derive";
@@ -242,7 +242,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 자금계획에 없는 미수의 예상 입금일: 거래처별 실제 입금 습관(지난 1년 다 받은 매출)으로(사용자 결정 2026-11-30: 오차 줄이기).
   const inflow = reuse("inflow", () => {
     // 1월엔 올해 다 받은 매출이 거의 없다: 작년에 다 받은 매출도 함께(작년 초 거래처별 미수를 알 때만. 모르면 작년 초 잔액 입금이 작년 매출을 지운 것으로 잘못 잡힘).
-    const prior = prev.lines && inp.prevOpening?.byTrade.size ? calcReceivables(prev.lines, tradeStartRows(inp.prevOpening.byTrade), `${+year - 1}1231`).trades : null;
+    const prior = prev.lines && inp.prevOpening?.byTrade.size && tradeStartCovers(inp.prevOpening.rows, inp.prevOpening.byTrade, (a) => inGroup(a, "receivable")) ? calcReceivables(prev.lines, tradeStartRows(inp.prevOpening.byTrade), `${+year - 1}1231`).trades : null;
     const habitAll = collectionHabits(withPriorSettled(ar.trades, prior), addDays(asOf, -365)).habits;
     const habitAmt = habitAll.reduce((a, h) => a + h.amount, 0);
     return expectedInflows({ plan: plan.items, receivables: ar, asOf, book, habits: {
@@ -259,7 +259,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 지급요청일 없는 요청의 예상 지급일: 장부에서 이어진 요청(프로젝트 코드 + 금액)이 등록 뒤 실제로 나가기까지 걸린 날(파트너별 중앙값).
   const paidLines = reuse("paidLines", () => [...(prev.lines ?? []), ...lines.filter((l) => l.date <= asOf)]);   // 지급 습관 두 가지가 같은 배열로 한 번만 계산
   // 그 줄 첫날 앞 거래처별 미지급: 작년 줄이 있으면 작년 초(작년 초기이월 거래처별), 없으면 올해 초기이월. 모르면 null(예전처럼).
-  const liabStart = reuse("liabStart", () => prev.lines ? (inp.prevOpening?.byTrade.size ? liabStartOf(tradeStartRows(inp.prevOpening.byTrade)) : null) : book.openingRows ? liabStartOf(book.openingRows) : null);
+  const liabStart = reuse("liabStart", () => prev.lines ? (inp.prevOpening?.byTrade.size && tradeStartCovers(inp.prevOpening.rows, inp.prevOpening.byTrade, isLiabStartAcct) ? liabStartOf(tradeStartRows(inp.prevOpening.byTrade)) : null) : book.openingRows ? liabStartOf(book.openingRows) : null);
   const timing = reuse("timing", () => requestPayTiming(res.matched, paidLines, liabStart));
   const costLag = reuse("costLag", () => costPayLag(paidLines, new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!])), asOf, liabStart));
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).

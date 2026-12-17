@@ -261,6 +261,14 @@ describe("taxPayments", () => {
     expect(r.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ amount: 7, due: "20270111" });
     expect([...r.items, ...r.expected].find((e) => e.id.startsWith("tax:wht:202701:T2"))).toMatchObject({ estimate: 7 });
   });
+  it("2월: 지난 마감 달(1월)이 올해면 어림은 올해 1월 실제로(YYYYMM 과 YYYYMMDD 견줌 실수 막음)", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T2", tradeName: "공단" });
+    const prev = ["10", "11", "12"].flatMap((m, i) => [W(`2026${m}10`, `e${i}`, 5, 0), W(`2026${m}25`, `d${i}`, 0, 7)]);
+    const cur = [W("20270111", "f0", 7, 0), W("20270126", "f1", 0, 9)];
+    const open = [{ cd_acctit: "25400", mn_amt: 7, cd_trade: "T2" }];
+    const r = taxPayments(cur, [], "20270215", "20270331", [], open, prev);
+    expect([...r.items, ...r.expected].find((e) => e.id.startsWith("tax:wht:202702:T2"))).toMatchObject({ estimate: 9 });
+  });
   it("예수금은 납부처(거래처코드)별로: 1·7월에만 내 온 납부처는 반기 납부로 보고 1·7월 10일에만 잡는다", () => {
     const W = (d: string, v: string, dr: number, cr: number, code: string, name: string) => ({ ...line(d, v, "25400", dr, cr), tradeCode: code, tradeName: name });
     const ls = [

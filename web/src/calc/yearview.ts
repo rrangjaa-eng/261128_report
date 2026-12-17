@@ -15,6 +15,7 @@ import { kindOf, naturalAmount, openingToBalance } from "./accounts";
 import { openingTradesOf, tradeStartOf } from "./openingtrade";
 import { parseAmount } from "./money";
 import { tradeKey } from "./keys";
+import { seoulYmd } from "./util";
 
 export interface BookYear {
   /** 계산할 해(YYYY). */
@@ -149,6 +150,14 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   const notes: string[] = [];
   if (year !== todayYear) notes.push(`${todayYear}년 분개장에 아직 전표가 없어 ${year}년 말 기준으로 보여 줍니다.`);
   if (selfCarried) notes.push(`위하고가 아직 ${year}년으로 이월하지 않아 ${py}년 말 잔액(${py}년 초기이월 + ${py}년 전표)을 ${year}년 초기이월로 썼습니다.`);
+  // 위하고 이월 전인데 작년 초기이월이나 작년 분개장이 없어 스스로 셀 수 없음: 잔액이 0부터 시작하니 알린다.
+  if (year === todayYear && !isReal(curMain) && !selfCarried && jByYear.get(year)) notes.push(`${year}년 초기이월이 비어 있어 잔액을 0부터 셉니다. 위하고가 아직 이월하지 않았으면 자료 수집에서 작년 분개장과 작년 거래처별초기이월을 받아 주세요.`);
+  // 새해에 쓰는 작년 분개장이 작년 안에 받은 것(확장이 옮겨 둔 것)이면 그 뒤 전표가 빠져 있을 수 있다. 12/31까지 다 받은 표시(지문기준일)가 있으면 괜찮다.
+  const ly = `${+todayYear - 1}`, lj = jByYear.get(ly);
+  if (lj && seoulYmd(lj.part.at) < `${todayYear}0101` && (lj.part.info as Record<string, unknown> | undefined)?.지문기준일 !== `${ly}-12-31`) {
+    const d = seoulYmd(lj.part.at);
+    notes.push(`${ly}년 분개장은 ${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일에 받은 것이라 그 뒤 전표가 빠져 있을 수 있습니다. 자료 수집에서 작년 분개장을 받으면 맞춰집니다.`);
+  }
   return { captures: out, book: { year, todayYear, selfCarried, note: notes.join(" ") } };
 }
 

@@ -154,3 +154,25 @@ describe("yearView: 확장이 작년 자리로 옮겨 둔 자료(0.11.20)", () =
     expect(Object.keys(v.wehago_opening_trade!.parts)).toEqual(["10800"]);
   });
 });
+
+describe("yearView: 자료가 모자랄 때 알림(코드 검토 2026-12-17)", () => {
+  it("새해에 받은 작년 분개장이 작년 안에 받은 것이면(12/31까지 다 받은 표시도 없음) 빠진 전표가 있을 수 있다고 알린다", () => {
+    const { book } = yearView(base(), "20270106");
+    expect(book.note).toContain("2026년 분개장은 12월 30일에 받은 것이라");
+  });
+  it("새해에 다시 받았거나 12/31까지 받은 표시가 있으면 알리지 않는다", () => {
+    const c = base();
+    c.wehago_journal!.parts[jkey(2026, 2)] = part("2027-01-02T00:00:00Z", j26);
+    expect(yearView(c, "20270106").book.note).not.toContain("받은 것이라");
+    const d = base();
+    d.wehago_journal!.parts[jkey(2026, 2)] = part("2026-12-30T00:00:00Z", j26, { 지문기준일: "2026-12-31" });
+    expect(yearView(d, "20270106").book.note).not.toContain("받은 것이라");
+  });
+  it("위하고 이월 전인데 작년 초기이월·작년 분개장이 없어 스스로 이월하지 못하면 잔액이 0부터라고 알린다", () => {
+    const c = base();
+    c.wehago_opening = { label: "초기이월", parts: { "bsflist_01&gisu=3": part("2027-01-06T00:00:00Z", op26.map((r) => ({ ...r, mn_amt: 0, gisu: "3" }))) } };
+    const { book } = yearView(c, "20270106");
+    expect(book.selfCarried).toBe(false);
+    expect(book.note).toContain("2027년 초기이월이 비어");
+  });
+});

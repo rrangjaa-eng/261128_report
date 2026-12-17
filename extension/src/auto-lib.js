@@ -519,6 +519,8 @@ const yearIn = (k, name) => { const m = new RegExp(`(?:^|&)${name}=(\\d{4})`).ex
 const journalYearOf = (k) => yearIn(k, "start_date");
 const trialYearOf = (k, p) => { const d = String(p?.info?.기준일 ?? ""); return /^\d{4}/.test(d) ? +d.slice(0, 4) : yearIn(k, "search_date"); };
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
+/** 초기이월 조각의 기수: 열쇠의 gisu, 없으면 줄의 gisu(모두 같을 때만). */
+const partGisu = (k, p) => { const g = gisuOf(k); if (g) return g; const gs = [...new Set((p?.rows || []).map((r) => +r.gisu).filter((x) => x > 0))]; return gs.length === 1 ? gs[0] : null; };
 const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
 
 /** 보관한 작년 분개장 중 그해(year) 조각. 없으면 null. */
@@ -556,11 +558,11 @@ export function yearSave(all, source, parts) {
     return { save, changed: false };
   }
   if (source === "wehago_opening") {
-    const gNew = Math.max(0, ...Object.keys(parts).map((k) => gisuOf(k) ?? 0));
+    const gNew = Math.max(0, ...Object.entries(parts).map(([k, p]) => partGisu(k, p) ?? 0));
     const oldMain = Object.keys(old).find((k) => k.split("&")[0] === "bsflist_01");
-    const gOld = oldMain ? gisuOf(oldMain) : null;
+    const gOld = oldMain ? partGisu(oldMain, old[oldMain]) : null;
     if (!gNew || !gOld || gOld >= gNew) return { save, changed: false };
-    save.wehago_opening_prev = Object.fromEntries(Object.entries(old).filter(([k]) => gisuOf(k) === gOld).map(([k, p]) => [k, keepPart(p)]));
+    save.wehago_opening_prev = Object.fromEntries(Object.entries(old).filter(([k, p]) => partGisu(k, p) === gOld).map(([k, p]) => [k, keepPart(p)]));
     save.wehago_opening_trade_prev = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
     return { save, changed: true };
   }

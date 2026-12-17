@@ -17,11 +17,13 @@ const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); retu
 
 /** 거래처별 시작 잔액(외상매입금·미지급금·미지급비용, 대변 쪽 양수): 줄 첫날 앞에 이미 있던 몫. 초기이월 줄(cd_trade·정상 방향 금액)에서. */
 export type LiabStart = ReadonlyMap<string, number>;
+/** 지급 시기 시작 잔액에 쓰는 계정(외상매입금·미지급금 등 채무, 미지급비용 262). */
+export const isLiabStartAcct = (code: string) => inGroup(code, "payable") || inGroup(code, "accrued") || groupOf(code) === "262";
 export function liabStartOf(rows: RawRow[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of rows) {
     const code = String(r.cd_acctit ?? "").trim(), t = tradeKey(r.cd_trade), amt = parseAmount(r.mn_amt);
-    if (!t || amt === null || !(inGroup(code, "payable") || inGroup(code, "accrued") || groupOf(code) === "262")) continue;
+    if (!t || amt === null || !isLiabStartAcct(code)) continue;
     const bal = openingToBalance(code, amt);
     if (bal !== null) out.set(t, (out.get(t) ?? 0) - bal);
   }

@@ -70,6 +70,12 @@ describe("초기이월: 기수가 바뀔 때", () => {
     expect(Object.keys(out.save.wehago_opening_trade_prev)).toEqual(["10800"]);
     expect(out.changed).toBe(true);
   });
+  it("열쇠에 기수가 없으면 줄의 기수(gisu)로 알아본다(옛 초기이월을 덮어쓰지 않게)", () => {
+    const all = { wehago_opening: { parts: { bsflist_01: { at: "2026-03-01T00:00:00Z", rows: [{ cd_acctit: "10300", mn_amt: 5, gisu: "2" }] } } } };
+    const out = yearSave(all, "wehago_opening", { bsflist_01: { rows: [{ cd_acctit: "10300", mn_amt: 0, gisu: "3" }] } });
+    expect(Object.keys(out.save.wehago_opening_prev)).toEqual(["bsflist_01"]);
+    expect(out.changed).toBe(true);
+  });
   it("같은 기수면 그대로", () => {
     const all = { wehago_opening: { parts: { "bsflist_01&gisu=3": part("o") } } };
     const out = yearSave(all, "wehago_opening", { "bsflist_01&gisu=3": { rows: [] } });

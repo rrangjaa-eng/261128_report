@@ -122,3 +122,14 @@ export function tradeStartRows(start: TradeStart): RawRow[] {
   for (const [acct, m] of start) for (const t of m.values()) out.push({ cd_acctit: acct, cd_trade: t.code, nm_trade: t.name, mn_amt: naturalAmount(acct, t.v) ?? t.v });
   return out;
 }
+
+/**
+ * 거래처별 시작 잔액(start)이 초기이월의 그 계정들(pick)을 모두 나눴나. 0원 아닌 계정이 하나라도 빠졌으면 false.
+ * 빠진 계정을 시작 잔액 0으로 보면, 작년 초 잔액을 받은 입금·낸 지급이 작년 새 매출·매입을 지운 것처럼 셈해진다.
+ */
+export function tradeStartCovers(openingRows: RawRow[], start: TradeStart, pick: (acct: string) => boolean): boolean {
+  return openingRows.every((r) => {
+    const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt);
+    return !pick(code) || !amt || start.has(code);
+  });
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { openingByTrade, tradeStartOf, tradeStartRows } from "./openingtrade";
+import { openingByTrade, tradeStartOf, tradeStartRows, tradeStartCovers } from "./openingtrade";
 import { line } from "./testdata";
 
 const T = (d: string, v: string, acct: string, dr: number, cr: number, code: string, name = "") => ({ ...line(d, v, acct, dr, cr), tradeCode: code, tradeName: name });
@@ -76,5 +76,18 @@ describe("tradeStartRows: 거래처별 시작 잔액 → 초기이월 줄 꼴", 
   it("자산은 차변 잔액 그대로, 부채는 정상 방향(대변) 금액", () => {
     const start = new Map([["10800", new Map([["7", { code: "007", name: "가", v: 300 }]])], ["25100", new Map([["8", { code: "8", name: "나", v: -70 }]])]]);
     expect(tradeStartRows(start)).toEqual([{ cd_acctit: "10800", cd_trade: "007", nm_trade: "가", mn_amt: 300 }, { cd_acctit: "25100", cd_trade: "8", nm_trade: "나", mn_amt: 70 }]);
+  });
+});
+
+describe("tradeStartCovers: 거래처별 시작 잔액이 그 계정들을 모두 나눴나", () => {
+  const rows = [{ cd_acctit: "10800", mn_amt: 300 }, { cd_acctit: "11000", mn_amt: 50 }, { cd_acctit: "12000", mn_amt: 0 }, { cd_acctit: "10300", mn_amt: 9 }];
+  const isAr = (a: string) => ["108", "110", "120"].includes(a.slice(0, 3));
+  it("0원 아닌 계정이 하나라도 안 나뉘었으면 false(시작 잔액 0으로 보고 작년 매출을 잘못 지우지 않게)", () => {
+    const start = new Map([["10800", new Map([["7", { code: "7", name: "가", v: 300 }]])]]);
+    expect(tradeStartCovers(rows, start, isAr)).toBe(false);
+  });
+  it("0원 아닌 계정이 모두 나뉘었으면 true(0원 계정·다른 계정은 보지 않음)", () => {
+    const start = new Map([["10800", new Map([["7", { code: "7", name: "가", v: 300 }]])], ["11000", new Map([["8", { code: "8", name: "나", v: 50 }]])]]);
+    expect(tradeStartCovers(rows, start, isAr)).toBe(true);
   });
 });

@@ -366,7 +366,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     const halfOnly = (ms: string[]) => ms.length > 0 && ms.every((x) => ["01", "07"].includes(x.slice(4, 6)));
     // 올해 기록으로 판단되면 그대로(작년에 매달 냈어도: 실제 2025 매달 → 2026 반기). 올해 기록이 모자랄 때만 작년을 더해 본다.
     const semiannual = !!key && (skipped >= 2 ? halfOnly(payMonths) : (payMonths.length === 0 || halfOnly(payMonths)) && halfOnly(prevPay) && skipped + prevSkipped >= 2);
-    const lastFullLines = lastFull < yearStart ? prevBefore.filter((l) => inGroup(l.account, "withholding") && tradeKey(l.tradeCode) === key) : g.lines;
+    const lastFullLines = lastFull < yearStart.slice(0, 6) ? prevBefore.filter((l) => inGroup(l.account, "withholding") && tradeKey(l.tradeCode) === key) : g.lines;
     const lastCredit = lastFullLines.filter((l) => monthOf(l.date) === lastFull).reduce((s, l) => s + l.credit, 0);
     // 미지급비용 경유. 옮긴 전표는 작년 줄까지 본다(1월에 작년 10~12월 옮긴 전표로 알아봄).
     const accLines = key ? lines.filter((l) => l.date <= asOf && isAcc(l) && tradeKey(l.tradeCode) === key) : [];
