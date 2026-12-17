@@ -23,6 +23,10 @@ describe("프로젝트 규모별 수익률: 끝난 프로젝트를 장부 매출
     expect(b.total).toMatchObject({ n: 8, revenue: 3600, profit: 1210 });
     expect(b.smallWorse).toBe(true);   // 작은 묶음 20% < 전체 33.6%
   });
+  it("장부 원가가 아직 없는 끝난 프로젝트는 수익률 순위처럼 빼고 따로 셈(noCost)", () => {
+    const b = projectSizeBands([p("a", 100, 50), p("b", 300, 0)]);
+    expect([b.bands.map((x) => x.n), b.noCost]).toEqual([[1], 1]);
+  });
   it("넷보다 적으면 건수만큼 묶음, 없으면 빈 목록", () => {
     expect(projectSizeBands([p("a", 100, 50), p("b", 300, 100)]).bands.map((x) => x.n)).toEqual([1, 1]);
     expect(projectSizeBands([]).bands).toEqual([]);

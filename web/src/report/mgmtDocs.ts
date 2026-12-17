@@ -5,7 +5,7 @@
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW } from "./docs";
-import { expectedCarry, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost } from "./derive";
+import { expectedCarry, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected, ledgerRevenue, ledgerCost, marginRatio } from "./derive";
 import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
@@ -515,7 +515,7 @@ function projectsAll(m: ReportModel, ps: Project[], idx: number, id: string, tit
     `<tr><th>합계 ${cnt(ps.length)}개</th>${n(amt(ps.reduce((s, p) => s + p.planRevenue, 0)))}${n(amt(ps.reduce((s, p) => s + p.planCost, 0)))}${n(amt(rev))}${n(amt(cost))}${n(amt(ps.reduce((s, p) => s + p.requested, 0)))}<td colspan="2"></td></tr>`) +
     remark("계약 금액·실행가: 인트라넷 프로젝트(코드). 매출·원가: 분개장 프로젝트 코드 줄(해 넘긴 것은 작년 몫 포함). 요청: 장부에 아직 없는 지급 요청. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출, 장부 매출이 아직 없으면 –."),
   () => ({ sum: `${cnt(ps.length)}개 장부 매출 ${wonT(rev)}`,
-    say: `프로젝트 ${cnt(ps.length)}개의 장부 매출은 ${eokT(rev)}, 장부 원가는 ${eokT(cost)}입니다${rev ? `(수익률 ${pct((rev - cost) / rev)})` : ""}. 계약 금액·실행가는 인트라넷, 매출·원가는 장부의 프로젝트 코드 줄입니다. 특정 프로젝트를 물으시면 그 줄만 골라 인쇄할 수 있습니다.`,
+    say: `프로젝트 ${cnt(ps.length)}개의 장부 매출은 ${eokT(rev)}, 장부 원가는 ${eokT(cost)}입니다${rev ? `(수익률 ${pct(marginRatio(rev, cost))})` : ""}. 계약 금액·실행가는 인트라넷, 매출·원가는 장부의 프로젝트 코드 줄입니다. 특정 프로젝트를 물으시면 그 줄만 골라 인쇄할 수 있습니다.`,
     asks: [ask("수익률은 어떻게 냈나요?", "(장부 매출 − 장부 원가) ÷ 장부 매출입니다. 장부 매출이 아직 없으면 –로 둡니다."),
       ask("「요청」 칸은요?", "인트라넷 지급요청 중 장부에 아직 없는 금액입니다. 앞으로 원가로 잡힐 몫입니다.")] }));
 }
