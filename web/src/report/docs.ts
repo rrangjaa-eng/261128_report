@@ -185,7 +185,7 @@ ${annex}
 </article>`;
 }
 export const item = (no: number, title: string, body: string) => `<section class="item"><h2>${no}. ${title}</h2>${body}</section>`;
-const KO = ["가", "나", "다", "라", "마", "바", "사"];
+export const KO = ["가", "나", "다", "라", "마", "바", "사"];
 export const sub = (no: number, title: string, body: string) => `<div class="sub-item"><p><span class="ko">${KO[no]}.</span>${title}</p>${body}</div>`;
 export const remark = (s: string) => `<p class="remark">※ ${s}</p>`;
 export const n = (s: string) => `<td class="n">${s}</td>`;
