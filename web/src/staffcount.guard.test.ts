@@ -10,12 +10,12 @@ const files = fs.readdirSync(root, { recursive: true }).map(String)
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".d.ts"));
 
 /** 사원 코드·이름(장부 급여 줄), 인원 칸(위하고 급여·원천세 화면). */
-const STAFF = /\bemp(Code|Name)\b|\.인원(?![\p{L}\d_])/u;
+const STAFF = /\bemp(Code|Name)\b|\.인원(?![\p{L}\d_])|["'`]인원["'`]/u;
 
 const ALLOW: Record<string, { n: number; why: string }> = {
   "closing/headcount.ts": { n: 4, why: "직원 수 세기 한 곳(StaffPay.add 사원 코드·이름, 급여 화면 달별 인원)" },
   "calc/journal.ts": { n: 3, why: "분개장 읽기: 사원 코드·이름 칸을 줄에 붙임" },
-  "closing/whtform.ts": { n: 2, why: "원천세 신고서 대조: 신고된 인원을 그대로 보여 줌(세지 않음)" },
+  "closing/whtform.ts": { n: 4, why: "원천세 신고서 대조: 신고된 인원을 그대로 보여 줌(세지 않음) — 인원 칸 읽기 2, 모르는 칸 목록에서 인원 빼기 1, 표 칸 이름 1" },
 };
 
 describe("직원 수는 headcount.ts 한 곳", () => {

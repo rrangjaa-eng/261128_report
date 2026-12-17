@@ -1,7 +1,7 @@
 // 배당 계산에 쓸 주주. 칸으로 넣고, 회사 급여는 장부 급여 줄의 사원 코드(nm_emp '[0001]이름')로 골라 금액을 장부에서 읽는다(이름으로 맞추지 않음).
 import type { JournalLine } from "../calc/journal";
 import type { Shareholder } from "./dividend";
-import { inAny, OFFICER_STAFF_PAY } from "../calc/accounts";
+import { OFFICER_STAFF_PAY } from "../calc/accounts";
 import { sameEmp, staffPayOf } from "./headcount";
 
 export interface Employee { code: string; name: string; paid: number; year: number }
