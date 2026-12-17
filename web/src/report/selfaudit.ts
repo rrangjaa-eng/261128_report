@@ -18,7 +18,7 @@ import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMo
 import { renderIntegrity } from "../view";
 import { collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
-import { isFridayPlanOut, isRough, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost } from "./derive";
+import { isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost } from "./derive";
 
 import type { Captures } from "../localstore";
 import { emptyFixes, fixCount, type CheckFixes } from "../calc/fixes";
@@ -116,7 +116,7 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   const pj = projectFourWeeks(m.fourWeeks, m.payouts);
   const lastEnd = pj.weeks.at(-1)!.end;
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정 잔액에 들어간다(사용자 2026-12-04). 금요일 출금에 체크한 요청은 한 번만.
-  const taken4 = new Set(m.payouts.filter((p) => p.checked).map((p) => `req_${p.id}`));
+  const taken4 = takenReqIds(m.payouts);
   const sure4 = m.fourWeeks.expected.filter((e) => !isRough(e) && !taken4.has(e.id) && e.date >= start && e.date <= end);
   const sIn = S(sure4.filter((e) => e.kind === "들어옴").map((e) => e.amount)), sOut = S(sure4.filter((e) => e.kind === "나감").map((e) => e.amount));
   ok("본인·자금 / 4주 전망", "4주 끝 잔액 = 시작 + 입금 예정 − 출금 예정 − 금요일 출금 + 확실한 예상", eq(lastEnd, m.fourWeeks.opening + pin - pout - pj.payTotal + sIn - sOut), `${amt(lastEnd)}`);
@@ -125,13 +125,13 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   ok("본인·자금 / 예상 들고 남", "금액 0 이하 없음", ex.every((e) => e.amount > 0), `${cnt(ex.filter((e) => e.amount <= 0).length)}건`);
   ok("본인·자금 / 예상 들고 남", "날짜가 오늘 뒤(지난 것은 이번 주 금요일로)", ex.every((e) => e.date > iso(T)), ex.filter((e) => e.date <= iso(T)).map((e) => e.date).slice(0, 3).join(","));
   // 자금계획과 짝지은 지급 요청이 '예상 출금(req_)'으로 또 들어가지 않음
-  const matchedReq = new Set(m.payouts.map((p) => p.request?.id).filter(Boolean).map((id) => "req_" + id));
+  const matchedReq = new Set(m.payouts.map((p) => p.request?.id).filter((id): id is string => !!id).map(reqExpId));
   const dupEx = ex.filter((e) => matchedReq.has(e.id));
   ok("본인·자금 / 예상 들고 남", "자금계획과 짝지은 지급 요청이 예상 출금에 또 없음(중복)", dupEx.length === 0, dupEx.slice(0, 3).map((e) => e.label).join(", "));
   // 체크한 요청은 예상에서 빠짐: 같은 출금을 두 번 빼지 않음
   const mk = (on: boolean) => [...m.payouts, ...m.unplannedRequests.map((q) => ({ id: q.id, client: q.client, amount: q.amount, request: q, checked: on }))];
   const a1 = projectFourWeeks(m.fourWeeks, mk(true)).weeks.at(-1)!.endExp, a0 = projectFourWeeks(m.fourWeeks, mk(false)).weeks.at(-1)!.endExp;
-  const extraNotInEx = S(m.unplannedRequests.filter((q) => !ex.some((e) => e.id === "req_" + q.id)).map((q) => q.amount));
+  const extraNotInEx = S(m.unplannedRequests.filter((q) => !ex.some((e) => e.id === reqExpId(q.id))).map((q) => q.amount));
   ok("본인·자금 / 예상 들고 남", "요청을 체크해도 같은 출금을 두 번 빼지 않음", eq(a0 - a1, extraNotInEx), "차이 " + amt(a0 - a1) + " = 예상에 없던 요청 " + amt(extraNotInEx));
 }
 {

@@ -3,7 +3,7 @@
 // 차이 = 장부 이익 − 인트라넷 이익 = (장부 매출 − 견적) − (장부 원가 − 실행가). 원인별 금액을 더하면 차이와 원 단위로 같다.
 // 프로젝트·요청은 코드로만 잇는다(projects.ts 결과를 그대로 씀). 이름으로 짐작하지 않는다.
 import { type ProjectResults } from "./projects";
-import { VAT_IN as VAT } from "./vat";
+import { netOfGross } from "./vat";
 
 export type GapCause =
   | "prior_missing" | "intranet_blank"
@@ -114,8 +114,8 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
     if (dr) put(revenue === 0 ? "revenue_not_yet" : "revenue_diff", dr);
     let gap = budget - cost;   // + 면 장부 원가가 적음(장부 이익이 큼)
     if (gap > 0) {
-      const a = Math.min(gap, r0(sn.amount / VAT)); put("paid_not_booked", a); gap -= r0(a);
-      const b = Math.min(gap, r0(pend.amount / VAT)); put("pending", b); gap -= r0(b);
+      const a = Math.min(gap, r0(netOfGross(sn.amount))); put("paid_not_booked", a); gap -= r0(a);
+      const b = Math.min(gap, r0(netOfGross(pend.amount))); put("pending", b); gap -= r0(b);
     }
     // 원가 차이는 계산한 그대로(실행가 − 장부 원가 − 요청 몫). 남은 차이를 원가에 몰지 않는다(땜빵 조사 묶음 5):
     // 원인별 합이 차이와 다르면 「원인 모름」 줄로 남겨 보인다.

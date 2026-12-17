@@ -13,7 +13,7 @@ import { accountBalances } from "../calc/ledger";
 import { balanceProfit } from "../calc/profit";
 import { ACCOUNT_CODES, groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
 import { parseAmount, wonT } from "../calc/money";
-import type { YearSurplus } from "./surplusbook";
+import { nextCarriedOf, unappropriatedOf, type YearSurplus } from "./surplusbook";
 import { withoutClosingTransfer } from "./statements";
 import { toIso } from "../calc/util";
 
@@ -161,9 +161,9 @@ export function compareSurplusStatement(rows: RawRow[], book: YearSurplus | unde
   const w = readSurplusStatement(rows);
   const ni = book ? (book.state === "확정" ? book.netIncome : profitToDate) : null;
   const carried = book?.carried ?? null, interim = book?.interim ?? null;
-  const unapp = carried === null || ni === null ? null : carried - (interim ?? 0) + ni;
+  const unapp = unappropriatedOf(carried, interim ?? 0, ni);
   const appr = book ? book.appropriated : null;
-  const next = unapp === null || !book ? null : unapp + book.transfer - book.appropriated;
+  const next = book ? nextCarriedOf(unapp, book.transfer, book.appropriated) : null;
   const niNote = !book ? "그해 장부가 없음" : book.state === "확정" ? "12월 31일 결산 전표" : `결산 전 — ${year}년 장부 손익(지금까지)`;
   const ls = [
     line("전기이월 미처분이익잉여금", w.carried, carried, book?.carriedWhy),

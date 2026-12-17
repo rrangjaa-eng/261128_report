@@ -6,7 +6,7 @@ import type { JournalLine } from "../calc/journal";
 import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
 import { cnt, pctT, signedPct, wonT } from "../calc/money";
-import { dividendLineRate } from "./dividend";
+import { DIV_STEP, dividendLineRate } from "./dividend";
 import { agmDay, rule } from "./rules";
 
 export type Verdict = "배당" | "이월" | "보류";
@@ -36,7 +36,7 @@ export const DIV_QUESTIONS: { key: string; group: string; label: string; options
 ];
 
 const LOOK_DAYS = 183; // 배당 지급일 뒤 6달 안에 만기인 차입금까지 본다
-const MIN = 1_000_000;
+const MIN = DIV_STEP;
 const iso = toIso;
 const ymd = (s: string | undefined) => { const t = (s ?? "").replace(/\D/g, ""); return t.length === 8 ? t : null; };
 const addDays = (d: string, n: number) => {
