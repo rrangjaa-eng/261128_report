@@ -17,7 +17,7 @@ import type { CashStatement } from "../closing/cashstmt";
 import { hasTradeCode, tradeKey } from "./keys";
 import type { Scorecard } from "./scorecard";
 import { concLevel } from "../closing/creditrating";
-import type { Project } from "../report/model";
+import type { Loan, Project } from "../report/model";
 import { projectSizeBands, teamCostRates, type TeamCostRate } from "../report/derive";
 import type { Worklog } from "../worklog/model";
 import { kindMonths, leadText, type KindMonth } from "../worklog/measures";
@@ -86,6 +86,10 @@ export interface WatchInput {
   ledger: Ledger | null;
   /** 지급 요청 등록일 ↔ 행사일(stages.ts requestsVsEvent, 대표 보고 모델 requestVsEvent). 없으면 null. */
   requests: RequestVsEvent[] | null;
+  /** 빌린 돈(대표 보고 모델 loans, 장부 잔액·올해 이자). 없으면 null. */
+  loans: Loan[] | null;
+  /** 최소 보유현금(설정, 대표 보고 모델 minCash). 정하지 않으면 null. */
+  minCash: number | null;
 }
 export interface Watch {
   rows: WatchRow[];
@@ -138,7 +142,10 @@ export function buildWatch(i: WatchInput): Watch {
   const sp = staffPayOf([...(i.prevLines ?? []), ...i.lines], STAFF_WAGE);
   const prevYm = (ym: string) => `${py}${ym.slice(4)}`;
   // 정부지원금: 장부 정부지원금수익(922)을 손익 합 한 곳(plSum)으로 달별. 조건(유지 기한)은 직접 넣은 칸, 직원 수는 StaffPay(작년 장부까지 이어서).
-  const subsidyBy = (lines: JournalLine[], y: string) => plSum(lines, { from: ymd(y, i.from, "01"), to: ymd(y, i.to, "31"), secs: ["영업외수익"], key: (r) => (isCode(r.line.account, "subsidy") ? r.ym.slice(4) : null) });
+  // 영업외 계정 하나를 달별로(장부 손익 합 한 곳 plSum) — 정부지원금·이자가 같이 씀. 키 = 달(MM).
+  const nonopBy = (lines: JournalLine[], y: string, sec: "영업외수익" | "영업외비용", set: Parameters<typeof isCode>[1]) =>
+    plSum(lines, { from: ymd(y, i.from, "01"), to: ymd(y, i.to, "31"), secs: [sec], key: (r) => (isCode(r.line.account, set) ? r.ym.slice(4) : null) });
+  const subsidyBy = (lines: JournalLine[], y: string) => nonopBy(lines, y, "영업외수익", "subsidy");
   const subNow = subsidyBy(i.lines, i.year), subPrev = pair.prev && i.prevLines ? subsidyBy(i.prevLines, py) : null;
   const subSum = (m: Map<string, number> | null) => (m ? [...m.values()].reduce((a, b) => a + b, 0) : null);
   const endYm = ymd(i.year, i.to, "").slice(0, 6);   // 「지금 직원 수」 = 고른 기간 끝 달
@@ -179,6 +186,11 @@ export function buildWatch(i: WatchInput): Watch {
   const lateIn = reqIn.filter((q) => q.days > 0);
   const reqMonths = months.map((m) => { const all = reqIn.filter((q) => +q.reg.slice(4, 6) === m), late = all.filter((q) => q.days > 0);
     return { m, all, late }; }).filter((x) => x.all.length);
+  // 운영 효율 아: 쉬고 있는 현금과 이자 — 이자비용(931)·이자수익(901) 달별(nonopBy), 달 말 통장 잔액은 결산·세금 현금흐름표(그 해 것만), 차입금은 대표 보고 차입금(장부 잔액·올해 이자).
+  const intOf = (lines: JournalLine[], y: string) => ({ exp: nonopBy(lines, y, "영업외비용", "interestExpense"), inc: nonopBy(lines, y, "영업외수익", "interestIncome") });
+  const intNow = intOf(i.lines, i.year), intPrev = pair.prev && i.prevLines ? intOf(i.prevLines, py) : null;
+  const netInt = (x: { exp: Map<string, number>; inc: Map<string, number> }, mm?: string) =>
+    mm === undefined ? (subSum(x.exp) ?? 0) - (subSum(x.inc) ?? 0) : (x.exp.get(mm) ?? 0) - (x.inc.get(mm) ?? 0);
   const teamLabel = (id: string) => i.teams?.find((t) => t.id === id)?.name ?? (id === "unknown" ? "팀 모름" : id);
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
@@ -194,6 +206,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "work-kind", group: "운영 효율", label: "업무일지 중 요청·이슈 대응 몫", now: issueShare(km), prev: issueShare(kmPrev), unit: "%", flag: null },
     { key: "ledger-speed", group: "운영 효율", label: "장부 정리 속도(계산서 입력까지 걸린 날, 끝난 마지막 달)", now: lastLag === null ? null : lagOf(i.year, lastLag, "전자세금계산서"), prev: lastLag === null ? null : lagOf(py, lastLag, "전자세금계산서"), unit: "일", flag: null },
     { key: "pay-late", group: "운영 효율", label: "행사가 끝난 뒤 등록한 지급 요청 몫", now: reqIn.length ? lateIn.length / reqIn.length : null, prev: null, unit: "%", flag: null },
+    { key: "interest", group: "운영 효율", label: "순이자(이자비용 − 이자수익)", now: netInt(intNow), prev: intPrev ? netInt(intPrev) : null, unit: "원", flag: null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -297,6 +310,19 @@ export function buildWatch(i: WatchInput): Watch {
           : "고른 해의 대표 보고 자료(인트라넷 지급 요청·프로젝트 목록)가 없어 비움.",
       };
     },
+    interest: () => ({
+      cols: [col("달", null), col("이자비용", "원"), col("이자수익", "원"), col("순이자", "원"), col("작년 같은 달 순이자", "원"), col("달 말 통장 잔액", "원"), col("최소 보유현금 넘는 잔액", "원")],
+      rows: months.map((m) => { const mm = String(m).padStart(2, "0"), c = cashM.find((x) => x.month === m);
+        return { key: String(m), cells: [`${m}월`, intNow.exp.get(mm) ?? 0, intNow.inc.get(mm) ?? 0, netInt(intNow, mm), intPrev ? netInt(intPrev, mm) : null,
+          c ? c.end : null, c && i.minCash !== null ? Math.max(0, c.end - i.minCash) : null], flag: null }; }),
+      extra: [{ title: "빌린 돈(차입처별)", cols: [col("차입처", null), col("장부 잔액", "원"), col("올해 이자", "원"), col("만기", null)],
+        rows: (i.loans ?? []).map((l) => ({ key: l.key ?? l.name, cells: [l.name, l.balance, l.interest ?? null, l.due ? toIso(l.due) : null], flag: null })) }],
+      how: `${i.year}년 ${span} 달별. 이자비용(931)·이자수익(901) = 장부 손익(전표 날짜 달, 결산·세금 손익과 같은 합). 순이자 = 이자비용 − 이자수익. `
+        + (cf ? "달 말 통장 잔액 = 결산·세금 현금흐름표(정기예금·적금은 통장 잔액에 안 들어감). " : "결산·세금 현금흐름표가 그 해 것이 아니거나 없어 잔액 칸은 비움. ")
+        + (i.minCash !== null ? "최소 보유현금 넘는 잔액 = 달 말 잔액 − 설정의 최소 보유현금(0 아래는 0). " : "최소 보유현금을 정하지 않아 그 칸은 비움. ")
+        + `빌린 돈은 대표 보고 차입금과 같은 값(장부 잔액·올해 이자, 기준일 기준). 남는 현금으로 이자가 높은 차입을 먼저 갚을지 보는 근거 — 갚을 금액·순서 기준은 정하지 않아 주의 표시는 없음. `
+        + (intPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+    }),
     "work-kind": () => ({
       cols: [col("달", null), col("정기 업무", "건"), col("요청·이슈 대응", "건"), col("개선", "건"), col("계", "건"), col("요청·이슈 몫", "%"), col("재작업", "건"), col("할 일 처리 소요일(중앙값)", null)],
       rows: (km ?? []).map((m) => ({ key: m.month, cells: [`${+m.month.slice(5)}월`, m.kinds.정기, m.kinds.이슈, m.kinds.개선, m.total, m.total ? m.kinds.이슈 / m.total : null, m.redo, m.lead ? `${leadText(m.lead.median)}(${cnt(m.lead.n)}건)` : null], flag: null })),
