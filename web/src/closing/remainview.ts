@@ -1,6 +1,7 @@
 // 연말 어림의 근거(남은 달 예상)와 「예상과 실제 대조」 화면 조각.
 // 순서: 한 줄 결론 → 까닭 → 근거 표 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
 import type { ClosingModel } from "./build";
+import { pairSteps } from "./corptax";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
 import { opProfitCogs } from "../calc/profit";
@@ -96,9 +97,9 @@ ${mine.length || actual || f ? `<div class="tw"><table><thead><tr><th>계산한 
 export function opsHtml(m: ClosingModel): string {
   type E = ClosingModel["yearEnd"];
   const tax = (e: E) => e.afterCredits + e.nong + e.local;
-  const table = (a: E, b: E) => `<div class="tw"><table class="est"><thead><tr><th></th><th class="n">전체(신고 기준)</th><th class="n">영업외수익 제외 기준</th><th class="n">차이</th></tr></thead><tbody>${a.steps.map((s, i) => {
-    const t = b.steps[i]!;
-    return `<tr${s.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(s.label)}</td><td class="n">${wonT(s.amount, "모름")}</td><td class="n">${wonT(t.amount, "모름")}</td><td class="n">${signedWonT(gap(t.amount, s.amount))}</td></tr>`;
+  const table = (a: E, b: E) => `<div class="tw"><table class="est"><thead><tr><th></th><th class="n">전체(신고 기준)</th><th class="n">영업외수익 제외 기준</th><th class="n">차이</th></tr></thead><tbody>${pairSteps(a, b).map((s) => {
+    const x = s.a?.amount ?? 0, y = s.b?.amount ?? 0;   // 한쪽에만 있는 줄(익금불산입)은 다른 쪽 0
+    return `<tr${s.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(s.label)}</td><td class="n">${wonT(x, "모름")}</td><td class="n">${wonT(y, "모름")}</td><td class="n">${signedWonT(gap(y, x))}</td></tr>`;
   }).join("")}</tbody></table></div>`;
   const nonOp = m.now.pretax - m.nowOps.pretax;
   return `<h3 id="c-ops">영업외수익 제외 기준</h3>

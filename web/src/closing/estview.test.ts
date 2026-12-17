@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { statementsFrom } from "./statements";
-import { estimateTax } from "./corptax";
+import { estimateTax, pairSteps } from "./corptax";
 import { estimateHtml } from "./estview";
 import type { JournalLine } from "../calc/journal";
 import { line } from "../calc/testdata";
@@ -36,5 +36,23 @@ describe("법인세 예상 항목 풀이", () => {
     expect(table).not.toContain('class="meta"');
     expect(h).toContain("계산에 쓴 자료");
     expect(h).toContain("연말 추정 = 장부 + 남은 달 예상입니다.");
+  });
+});
+
+describe("두 계산의 줄은 이름(key)으로 짝짓는다", () => {
+  // 익금불산입은 연말 추정에만 줄이 생긴다(build.ts). 줄 순서로 짝지으면 그 아래 줄이 한 칸씩 밀린다(리뷰 2026-12-17).
+  const ex = estimateTax(st, [], { yearEnd: true, credits: [{ id: "d", name: "수입배당금", amount: 10_000_000, exclusion: true }] as never });
+  it("한쪽에만 있는 줄도 그리고, 다른 줄은 제 짝 금액", () => {
+    expect(ex.steps.length).toBe(now.steps.length + 1);
+    const pairs = pairSteps(now, ex);
+    expect(pairs.map((p) => p.key)).toEqual(ex.steps.map((s) => s.key));
+    for (const p of pairs) {
+      expect(p.a?.key ?? p.key).toBe(p.key);
+      expect(p.b?.key ?? p.key).toBe(p.key);
+    }
+    const h = estimateHtml(now, ex, 6, "");
+    expect(h).toContain('data-step="exclusion"');
+    const carry = h.match(/data-step="carryLoss"[^>]*><td>[^<]*<\/td><td class="n">([^<]*)<\/td><td class="n">([^<]*)</)!;
+    expect(carry[2]).toBe(carry[1]);   // 이월결손금 연말 칸에 익금불산입 금액이 찍히지 않음
   });
 });

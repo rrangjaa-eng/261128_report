@@ -354,6 +354,18 @@ export interface TaxEstimate {
 }
 
 /** 감가상각비: 올해 장부에 넣은 것(기준일까지)과 한 해 금액(fixedassets.ts chooseDepreciation 이 고름). */
+/** 두 계산(지금까지·연말 추정, 전체·영업외수익 제외)의 줄을 이름(key)으로 짝짓는다. 한쪽에만 있는 줄(익금불산입 등)은
+ *  그 쪽의 앞 줄 바로 뒤에 넣는다. 줄 순서(steps[i])로 짝지으면 아래 줄이 한 칸씩 밀린다(리뷰 2026-12-17). 표마다 이것 하나만 쓴다. */
+export type Step = TaxEstimate["steps"][number];
+export function pairSteps(a: Pick<TaxEstimate, "steps">, b: Pick<TaxEstimate, "steps">): { key: string; label: string; plain: string; a?: Step; b?: Step }[] {
+  const keys = a.steps.map((s) => s.key);
+  b.steps.forEach((s, i) => { if (!keys.includes(s.key)) keys.splice(i ? keys.indexOf(b.steps[i - 1]!.key) + 1 : 0, 0, s.key); });
+  return keys.map((key) => {
+    const x = a.steps.find((s) => s.key === key), y = b.steps.find((s) => s.key === key), o = (x ?? y)!;
+    return { key, label: o.label, plain: o.plain, a: x, b: y };
+  });
+}
+
 export interface DepInput { booked: number; annual: number | null; source: DepSource; why: string;
   /** 한 해 감가상각 속도(한 해 금액을 모르거나 작년 장부일 때): 1월은 최근 1년 장부 합. 없으면 올해 장부 × 12 ÷ 지난 달. */
   pace?: number }
@@ -445,12 +457,12 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
         : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
       { key: "adj", plain: "장부에는 비용이지만 세법이 비용으로 인정하지 않는 몫(접대비 한도를 넘은 금액 등)을 이익에 다시 더합니다. 항목은 「세무조정」 탭에 있습니다.", label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
       ...(exclusion ? [{ key: "exclusion", plain: "장부에는 수익이지만 세법은 수익으로 보지 않아 세금 계산에서 빼는 금액입니다.", label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${wonT(c.amount)}`).join(", ") }] : []),
-      { key: "carryLoss", plain: "앞 해에 난 손실 중 아직 쓰지 않은 것을 올해 이익에서 빼 줍니다(15년 안, 일반 기업은 한도 있음).", label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },
-      { key: "base", plain: "세율을 곱하는 금액입니다. 세전이익에 세무조정을 더하고 이월결손금을 뺀 값입니다.", label: "= 과세표준", amount: base, note: "" },
+      { key: "carryLoss", plain: "앞 해에 난 손실 중 아직 쓰지 않은 것을 올해 이익에서 빼 줍니다(생긴 해에 따라 10년·15년 안, 일반 기업은 한도 있음).", label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },
+      { key: "base", plain: "세율을 곱하는 금액입니다. 세전이익에 세무조정을 더하고 익금불산입·이월결손금을 뺀 값입니다.", label: "= 과세표준", amount: base, note: "" },
       { key: "computed", plain: "과세표준에 법인세율을 구간별로 곱한 세금입니다. 감면·공제를 빼기 전 금액입니다.", label: `산출세액(${rateLabel(brackets, base)})`, amount: computed, note: `${st.year}년 세율 구간` },
-      { key: "credits", plain: "고용을 늘리거나 투자한 회사 등에 세금에서 직접 빼 주는 금액입니다. 최저한세보다 아래로는 뺄 수 없습니다.", label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${wonT(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? `중소기업 ${pctT(rule<number>("최저한세율", st.year).value)}` : "일반 기업"}) ${wonT(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${wonT(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${wonT(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
+      { key: "credits", plain: "고용을 늘리거나 투자한 회사 등에 세금에서 직접 빼 주는 금액입니다. 대부분은 최저한세보다 아래로 뺄 수 없습니다(연구·인력개발비 등 예외).", label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${wonT(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? `중소기업 ${pctT(rule<number>("최저한세율", st.year).value)}` : "일반 기업"}) ${wonT(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${wonT(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${wonT(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
       { key: "nong", plain: "일부 공제(고용·투자 공제 등)를 받으면 받은 금액의 일정 비율을 따로 내는 세금입니다.", label: "+ 농어촌특별세", amount: nong, note: nong ? `쓴 고용·투자 공제 등의 ${pctT(rule<number>("농어촌특별세율", st.year).value)}` : "붙는 공제를 사용하지 않음" },
-      { key: "local", plain: "법인세와 함께 지방자치단체에 내는 세금입니다. 감면·공제 전 산출세액에 비율을 곱합니다.", label: "+ 지방소득세", amount: local, note: `감면·공제 전 산출세액의 ${pctT(corpLocalRate(st.year))}(지방소득세에는 법인세 감면·공제가 적용되지 않음)` },
+      { key: "local", plain: "법인세와 함께 지방자치단체에 따로 신고·납부하는 세금입니다. 과세표준에 지방세율(법인세율의 10분의 1)을 곱하고, 법인세 감면·공제는 적용되지 않습니다.", label: "+ 지방소득세", amount: local, note: `감면·공제 전 산출세액의 ${pctT(corpLocalRate(st.year))}(지방소득세에는 법인세 감면·공제가 적용되지 않음)` },
       { key: "prepaid", plain: "올해 이미 낸 세금입니다(8월 중간예납, 이자를 받을 때 떼인 원천세). 신고 때 낼 세금에서 뺍니다.", label: "− 기납부 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { key: "payable", plain: "한 해 세금(법인세 등)에서 이미 낸 세금을 뺀 금액입니다. 신고 때 더 낼 것으로 보는 금액이고, 음수면 환급세액입니다.", label: "= 추가 납부세액", amount: payable, note: payable < 0 ? "환급세액" : "" },
       { key: "taxTotal", plain: "이미 낸 세금까지 합친 올해 한 해 세금 전부입니다. 당기순이익을 셀 때 뺍니다.", label: "− 법인세 등(법인세 + 지방소득세 + 농어촌특별세)", amount: -taxTotal + 0, note: "감면·공제 뒤 법인세 + 지방소득세 + 농어촌특별세. 기납부 세금도 들어간 한 해 세금" },

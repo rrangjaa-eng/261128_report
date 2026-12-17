@@ -255,7 +255,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-st { grid-column: 1; grid-row: 2; }
   :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-st .sub { display: inline; margin-left: 4px; }
 }
-/* 14. 휴대폰 결산 법인세 표: 첫 칸(항목·연말 어림 계산식)이 113px에 6~7줄로 꺾였다 → 항목은 한 층 전체, 두 금액은 그 아래 나란히. */
+/* 14. 휴대폰 결산 법인세 표: 첫 칸(항목 이름)이 좁은 칸에 여러 줄로 꺾였다 → 항목은 한 층 전체, 두 금액은 그 아래 나란히. */
 @media (max-width: 860px) {
   .closing table.est thead tr, .closing table.est tbody tr { display: grid; grid-template-columns: 1fr 1fr; }
   .closing table.est tr > :first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
