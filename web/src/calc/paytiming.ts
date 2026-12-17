@@ -98,7 +98,7 @@ function costPaidDate(vls: JournalLine[], date: string, paidOn: Map<string, stri
   return paidDate(vls, date, paidOn);
 }
 /** lines: 작년 + 올해 분개장(장부일까지). eventOf: 인트라넷 프로젝트 코드 → 행사일. 표본이 COST_LAG_MIN 보다 적으면 null.
- *  한 전표에 프로젝트가 여럿이면 프로젝트마다 제 행사 달로 센다. 무게가 반반으로 갈리면 짧은 쪽(median 과 같음). */
+ *  한 전표에 프로젝트가 여럿이면 프로젝트마다 제 행사 달로 센다. 무게가 반반으로 갈리면 짧은 쪽(달 수 무게 중앙값이라 건수 중앙값 calc/util median 과 다른 셈). */
 export function costPayLag(lines: readonly JournalLine[], eventOf: Map<string, string>, asOf: string, start: LiabStart | null = null): CostPayLag | null {
   const { vouchers, paidOn } = paidIndex(lines, start);
   const mo = (d: string) => +d.slice(0, 4) * 12 + +d.slice(4, 6);
