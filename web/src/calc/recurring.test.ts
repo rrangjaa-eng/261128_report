@@ -116,6 +116,16 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     // 초기이월이 없으면 평균
     expect(recurringOutflows(more, [], "20261110", "20261231").events.filter((e) => e.id.startsWith("rec:card:")).map((e) => e.amount)).toEqual([300_000, 300_000]);
   });
+  // 땜빵 조사 묶음 5: 장부보다 미리 낸 돈은 0으로 지우지 않고 다음 두 결제에서 뺀다(카드 목록 방식과 같은 규칙).
+  it("카드 대금(장부 방식): 장부보다 미리 낸 돈은 다음 두 결제에서 뺀다", () => {
+    const opening = [{ cd_acctit: "25300", cd_trade: "K1", nm_trade: "가상카드_1111", mn_amt: 400_000 }];
+    // 11/05 에 1,200,000 을 미리 냄 → 잔액 400,000 − 1,200,000 = −800,000(미리 낸 돈 800,000)
+    const pre = [...lines, L("20261105", "pp", "25300", 1_200_000, 0, "K1", "가상카드_1111"), L("20261105", "pp", "10300", 0, 1_200_000)];
+    const q = recurringOutflows(pre, [], "20261110", "20270228", [], opening);
+    const ev = q.events.filter((e) => e.id.startsWith("rec:card:"));
+    // 평균 300,000: 12월 0(300,000 뺌), 1월 0(남은 500,000 중 300,000 뺌), 2월은 두 결제가 지나 평균 그대로
+    expect(ev.map((e) => [e.date, e.amount])).toEqual([["20270215", 300_000]]);
+  });
   it("카드 전표가 미지급비용(262)에 있어도 카드사로 묶고 안 낸 금액을 셈", () => {
     const to262 = (l: JournalLine) => (l.account === "25300" ? { ...l, account: "26200" } : l);
     const opening = [{ cd_acctit: "26200", cd_trade: "K1", nm_trade: "가상카드_1111", mn_amt: 400_000 }];

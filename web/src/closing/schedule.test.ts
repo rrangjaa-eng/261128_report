@@ -81,3 +81,16 @@ describe("중간예납 분납의 작은 둘째 몫", () => {
     expect(corpTaxPaid(y, ls, null).filter((x) => x.kind === "법인세 중간예납").map((x) => x.amount)).toEqual([10_000_000, 300_000]);
   });
 });
+
+// 땜빵 조사 묶음 5: 확정 신고 법인세가 음수(환급)면 0으로 잘라 지웠다 — 법인세 표는 환급세액을 보이는데 일정은 아무것도 없었다.
+describe("법인세 환급", () => {
+  it.each([2026, 2027, 2030])("%i년: 선납세금이 더 많으면 확정 신고 줄을 환급(받을 돈)으로 남긴다", (Y) => {
+    const ee = { ...e, prepaid: 25_000_000 } as TaxEstimate;
+    const s = corpTaxSchedule(Y, ee, null, null, `${Y}1201`);
+    const f = s.find((x) => x.id === `tax:corp:final:${Y}`)!;
+    expect(f).toMatchObject({ direction: "in", amount: 4_000_000, date: `${Y + 1}0331` });
+    expect(f.label).toContain("환급");
+    // 지방소득세는 따로 낸다
+    expect(s.find((x) => x.id === `tax:corp:local:${Y}`)).toMatchObject({ direction: "out", amount: 3_000_000 });
+  });
+});

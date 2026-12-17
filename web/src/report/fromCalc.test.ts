@@ -410,3 +410,17 @@ describe("현금 보유 개월 수(2026-12-07 제안서 2번): 결산의 현금�
     expect(cashStatementOf(inp, "20261031")).not.toBe(cashStatementOf(inp, "20261130"));
   });
 });
+
+// 땜빵 조사 묶음 5: 법인세 환급(받을 돈)은 0으로 잘라 지우지 않되, 받는 날을 몰라 자금 전망에 넣지 않고 빠진 것으로 알린다.
+describe("법인세 환급은 자금 전망에 넣지 않고 알린다", () => {
+  it("환급 줄은 예상 입금에 없고 missing 에 남는다, 납부 줄은 그대로 예상 출금", () => {
+    const corpTax = [
+      { id: "tax:corp:final:2026", date: "20270331", direction: "in" as const, amount: 400, source: "tax" as const, label: "법인세 2026 환급(확정 신고)", cat: "법인세" },
+      { id: "tax:corp:local:2026", date: "20270430", direction: "out" as const, amount: 100, source: "tax" as const, label: "법인지방소득세 2026", cat: "법인세" },
+    ];
+    const { missing } = buildOwn(caps(), "20261130", { minCash: null, corpTax })!;
+    expect(missing.some((t) => t.startsWith("법인세 2026 환급(확정 신고) 400원은 받는 날을 몰라"))).toBe(true);
+    const none = buildOwn(caps(), "20261130", { minCash: null, corpTax: corpTax.slice(1) })!;
+    expect(none.missing.some((t) => t.includes("환급"))).toBe(false);
+  });
+});

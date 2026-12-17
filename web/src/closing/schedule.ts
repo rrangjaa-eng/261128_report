@@ -60,8 +60,11 @@ export function corpTaxPaid(year: number, lines: JournalLine[], prior: PriorRetu
  */
 export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn | null, interimPaid: number | null, today: string, lines: JournalLine[] = []): TaxDue[] {
   const out: TaxDue[] = [];
-  const ev = (id: string, date: string, amount: number, label: string, how: string, paid: boolean): TaxDue =>
-    ({ id: `tax:corp:${id}`, date, direction: "out", amount: Math.max(0, Math.round(amount)), source: "tax", label, cat: "법인세", how, paid: paid || date < today });
+  // 음수는 0으로 자르지 않는다: 낼 돈이 아니라 받을 돈(환급)이다(땜빵 조사 묶음 5 — 법인세 표는 환급세액을 보이는데 일정은 지웠다).
+  const ev = (id: string, date: string, amount: number, label: string, how: string, paid: boolean): TaxDue => {
+    const n = Math.round(amount);
+    return { id: `tax:corp:${id}`, date, direction: n < 0 ? "in" : "out", amount: Math.abs(n), source: "tax", label, cat: "법인세", how, paid: paid || date < today };
+  };
 
   // 그해 중간예납(8/31): 장부에 낸 전표가 있으면 그 금액(장부가 기준) > 넣은 답 > 작년 신고서로 계산.
   const booked = interimLines(year, lines);
@@ -78,8 +81,9 @@ export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn
   // 장부에 없는 중간예납은 선납세금에 들어 있지 않으므로 따로 뺀다(코덱스 검토 H04: 예전엔 중간예납과 확정 신고에 두 번 셈).
   const pending = !booked.length && interim !== null && interim >= MIN_INTERIM ? interim : 0;
   const corp = e.afterCredits + e.nong - e.prepaid - pending;
-  out.push(ev(`final:${year}`, `${year + 1}0331`, corp, `법인세 ${year}(확정 신고)`,
-    `연말 추정 법인세 ${won(e.afterCredits)} + 농어촌특별세 ${won(e.nong)} − 선납세금 ${won(e.prepaid)}${pending ? ` − 장부에 아직 없는 중간예납 ${won(pending)}` : ""}`, false));
+  // 환급이면 날짜는 확정 신고 기한(받는 날은 세무서 결정에 따라 달라 모름) — 자금 전망에는 넣지 않는다(report/fromCalc.ts).
+  out.push(ev(`final:${year}`, `${year + 1}0331`, corp, corp < 0 ? `법인세 ${year} 환급(확정 신고)` : `법인세 ${year}(확정 신고)`,
+    `연말 추정 법인세 ${won(e.afterCredits)} + 농어촌특별세 ${won(e.nong)} − 선납세금 ${won(e.prepaid)}${pending ? ` − 장부에 아직 없는 중간예납 ${won(pending)}` : ""}${corp < 0 ? ` = 환급 ${won(-corp)}(확정 신고 뒤 받으며 받는 날은 모름)` : ""}`, false));
   out.push(ev(`local:${year}`, `${year + 1}0430`, e.local, `법인지방소득세 ${year}`, `연말 추정 산출세액 ${won(e.computed)} × 10%`, false));
 
   // 다음 해 중간예납(다음 해 8/31): 올해 총부담 − 원천징수(선납세금 − 장부의 중간예납)의 절반.

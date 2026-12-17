@@ -282,7 +282,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   { const irr = recurring.items.flatMap((i) => i.cardIrregular.map((t) => `${i.key.slice(5)} ${t}`)); if (irr.length) missing.push(`카드 ${irr.join(", ")}는 최근 두 달 사용액보다 결제액이 훨씬 많아(선결제 등) 다음 카드 대금에 반영하지 않았습니다`); }
   if (recurring.unkeyedPlan.length) missing.push(`거래처코드가 없는 자금계획 지급 ${recurring.unkeyedPlan.length}건은 매달 나가는 고정 출금(거래처 없는 급여 등)과 이을 열쇠가 없어 둘 다 예상에 넣었습니다. 같은 돈이면 위하고 자금계획 줄에 거래처를 넣어 주세요`);
   // 법인세·지방소득세·중간예납(결산 칸 closing/schedule.ts 가 연말 어림으로 만든 것, 이미 낸 것 빼고).
-  const corpTaxEv = (opts.corpTax ?? []).filter((e) => e.date > asOf);
+  // 법인세 환급(받을 돈)은 받는 날을 몰라 넣지 않고 빠진 것으로 알린다(closing/schedule.ts).
+  const corpTaxEv = (opts.corpTax ?? []).filter((e) => e.date > asOf && e.direction !== "in");
+  for (const e of (opts.corpTax ?? []).filter((x) => x.date > asOf && x.direction === "in")) missing.push(`${e.label} ${Math.round(e.amount).toLocaleString("ko-KR")}원은 받는 날을 몰라 자금 전망에 넣지 않았습니다`);
   // 차입금: 잔액·상환·이자는 장부(차입금 계정 × 거래처코드), 만기는 사이트 입력값 → 차입금현황 순(calc/loans.ts).
   const lb = reuseOut("lb", () => loanBooks({ lines, openingRows: openingAll, loanRows, asOf, dueInput: opts.loanDue, stateInput: opts.loanState }));
   const loanFc = loanForecastRows(lb.loans);

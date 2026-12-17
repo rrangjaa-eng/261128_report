@@ -5,7 +5,9 @@ import type { ArticleRef } from "./lawcheck";
 import { toIso } from "../calc/util";
 
 export type RuleStatus = "세무사 확인" | "자료확인" | "확인 필요";
-export interface Rule<T = unknown> { value: T; status: RuleStatus; ref: ArticleRef; note: string }
+/** 「확인 필요」 까닭(글자가 아니라 이 칸으로 센다 — 땜빵 조사 묶음 5: 화면이 「조문이 바뀜」을 찾는데 글은 「조문이 변경」이라 세지 못했다). */
+export type RuleCause = "앞 해 값" | "조문 바뀜" | "조문에 안 보임" | "대조 안 함";
+export interface Rule<T = unknown> { value: T; status: RuleStatus; ref: ArticleRef; note: string; cause: RuleCause | null }
 type Bracket = [upTo: number, rate: number];
 
 /** inText: false = 값이 조문 글에 그대로 적혀 있지 않은 것(어림 비율·표) → 조문 속 숫자 대조를 하지 않는다. */
@@ -65,7 +67,7 @@ export interface Confirmed { value: unknown; by: "세무사" | "자료"; src: st
 export type Confirms = Record<string, Record<string, Confirmed>>;
 /** 조문 확인(lawwatch.ts)이 알린 것: 조문이 바뀌었거나 지금 값이 조문에 안 보임.
  *  changed: 그 조문 글이 바뀐 날. 한 번 확인한 값은 그 뒤에 조문 글이 바뀌었을 때만 다시 「확인 필요」가 된다(사용자 2026-12-04). */
-export type Flags = Record<string, { year: number; since: string; why: string; changed?: string }>;
+export type Flags = Record<string, { year: number; since: string; why: string; cause: RuleCause; changed?: string }>;
 
 /** 결산 해로 받은 최신 조문(시행령·시행규칙 포함)에 지금 값이 그대로 있는 것(lawwatch.ts proofsOf). */
 export type Proofs = Record<string, { year: number; where: string; effective: string; at: string }>;
@@ -103,7 +105,7 @@ export function baseRule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   // 그해 값을 따로 살펴 넣지 않았으면(앞 해 값을 빌려 쓰면) 개정 여부를 모름 → 확인 필요.
   const status: RuleStatus = y === year ? "자료확인" : "확인 필요";
   const why = y === year ? note : `${y}년 값 — ${year}년 개정 확인 필요${note ? ` · ${note}` : ""}`;
-  return { value: value as T, status, ref: d.ref, note: why };
+  return { value: value as T, status, ref: d.ref, note: why, cause: y === year ? null : "앞 해 값" };
 }
 
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d);
@@ -114,12 +116,12 @@ export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   let r = baseRule<T>(key, year);
   const c = confirmedOf(year, key);
   const p = proofs[key];
-  if (c) r = { value: revive(c.value) as T, status: c.by === "세무사" ? "세무사 확인" : "자료확인", ref: r.ref, note: confirmText(c) };
+  if (c) r = { value: revive(c.value) as T, status: c.by === "세무사" ? "세무사 확인" : "자료확인", ref: r.ref, note: confirmText(c), cause: null };
   // 코드에 그해 값이 없어 앞 해 값을 빌려 써도, 그해로 받은 최신 조문에 같은 값이 있으면 그해 값으로 확인된 것이다.
-  else if (p && p.year === year) r = { ...r, status: "자료확인",
+  else if (p && p.year === year) r = { ...r, status: "자료확인", cause: null,
     note: `${year}년 값 — ${iso(p.at)}에 받은 최신 조문(${p.where}, 시행 ${iso(p.effective)})에 같은 값이 있음${r.status === "확인 필요" ? "" : r.note ? ` · ${r.note}` : ""}` };
   const f = flags[key];
-  if (f && f.year === year && !(c && c.at >= (f.changed ?? ""))) r = { ...r, status: "확인 필요", note: f.since ? `${f.why} (${iso(f.since)} 조문 확인)` : f.why };
+  if (f && f.year === year && !(c && c.at >= (f.changed ?? ""))) r = { ...r, status: "확인 필요", cause: f.cause, note: f.since ? `${f.why} (${iso(f.since)} 조문 확인)` : f.why };
   return r;
 }
 

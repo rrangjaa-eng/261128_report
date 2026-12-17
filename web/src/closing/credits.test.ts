@@ -178,3 +178,22 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     expect(c.nong).toBe(false);
   });
 });
+
+// 땜빵 조사 묶음 5: 작년 신고서에 감면이 있으면 「해당」으로 고정하고 모르는 조건을 지워 보이지 않게 했다.
+describe("작년에 받은 중소기업 특별세액감면 — 판정은 올해 조건으로", () => {
+  const prior = { reduction: 5_000_000, computed: 50_000_000 };
+  const runP = (answers: Record<string, string>) =>
+    judgeCredits({ st: statementsFrom([], base, "20261130"), lines: base, answers, computedTax: 50_000_000, prior });
+  it("올해 조건을 모르면 「확인 필요」로 두고 모르는 조건을 그대로 보인다(금액은 작년 비율)", () => {
+    const s = find(runP({}), "sme-special");
+    expect(s.verdict).toBe("확인 필요");
+    expect(s.checks.some((c) => c.ok === null)).toBe(true);
+    expect(s.checks[0]!.label).toBe("작년 신고서에 이 감면을 받음");
+    expect(s.amount).toBe(5_000_000);
+  });
+  it("올해 조건이 다 맞으면 「해당」", () => {
+    const s = find(runP({ ...startupOk, founded: "2015-01-01" }), "sme-special");
+    expect(s.checks.filter((c) => c.ok === null)).toEqual([]);
+    expect(s.verdict).toBe("해당");
+  });
+});

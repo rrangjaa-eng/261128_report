@@ -320,12 +320,13 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       if (unpaidMonths) for (const [um, a] of unpaidMonths) if (um < m && !usedMonths.has(um)) { v += a; usedMonths.add(um); }
       // 장부에 아직 없는 카드 사용(원가 줄은 이미 뺐으므로 원가 몫 비율을 다시 곱하지 않음).
       if (pendingMonths) for (const [um, a] of pendingMonths) if (um < m && !usedPending.has(um)) { p += a; usedPending.add(um); }
-      // 미리 낸 돈(v 음수)은 원가 몫을 나누지 않고 그대로 뺀다. 결제 몫은 0 아래로 내리지 않는다.
-      return Math.max(0, (v < 0 ? Math.round(v) : net(v)) + Math.round(p));
+      // 미리 낸 돈(v 음수)은 원가 몫을 나누지 않고 그대로 뺀다. 0 아래(미리 낸 돈이 더 많음)는 그대로 돌려 뒤 결제에서 뺀다.
+      return (v < 0 ? Math.round(v) : net(v)) + Math.round(p);
     };
     const bookKnown = unpaidMonths !== undefined && ((cardUnpaid ?? 0) > 0 || (unpaidMonths.get("000000") ?? 0) < 0);
     const hasCardData = !list && !!card && (bookKnown || (pendingMonths?.size ?? 0) > 0);
-    let carry = 0; // 카드 목록 방식: 미리 낸 돈 중 아직 못 뺀 것(0 이하)
+    let carry = 0; // 미리 낸 돈 중 아직 못 뺀 것(0 이하). 카드 목록 방식·장부 방식 모두 다음 두 결제까지만 뺀다.
+    let bookPays = 0;
     const monthsBetween = (a: string, b: string) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(4, 6) - +a.slice(4, 6));
     const g = groupOfKey(key);
     const fixed = key.startsWith("sga:") || key.startsWith("nonop:") ? inAny(g, FIXED) : false;
@@ -356,13 +357,20 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
       const fromBal = basis === "accrualBalance";   // 잔액은 이미 낸 돈이 빠진 값
       if (!fromBal && m === cur && paidNow >= (1 - REST) * full) continue; // 이번 달 몫은 이미 나갔다
       let amount = m === cur && !fromBal ? full - paidNow : full;
-      let how = "";
+      let how = "", prepaidNote = "";
       if (hasCardData) {
-        const booked = unpaidBefore(m);
+        const raw = unpaidBefore(m), booked = Math.max(0, raw);
         // 첫 결제를 장부 몫 그대로 쓰는 것은 장부의 안 낸 금액(초기이월 포함)을 알 때만. 모르면 평균과 견줘 큰 것.
         if (firstPay && bookKnown) { if (booked > 0) { basis = "cardUnpaid"; amount = booked; } }
         else if (booked > amount) { basis = "cardUnpaid"; amount = booked; }
         firstPay = false;
+        // 장부에 든 사용보다 미리 낸 돈이 더 많으면(raw 음수) 0으로 지우지 않고 다음 두 결제에서 뺀다(카드 목록 방식과 같음, 땜빵 조사 묶음 5).
+        if (raw < 0) carry += raw;
+        if (bookPays++ < 2 && carry < 0) {
+          const v = amount + carry;
+          prepaidNote = ` 장부의 그 카드사 미지급금보다 미리 낸 돈 ${wonS(-carry)}원 중 ${wonS(Math.min(-carry, amount))}원을 제외.`;
+          amount = Math.max(0, v); carry = Math.min(0, v);
+        }
       }
       if (list) {
         // 첫 결제(끝난 달 사용 몫) = 그대로, 그다음(안 끝난 달 사용) = 그달 지금까지 사용과 평균 중 큰 것, 그 뒤 = 평균. 미리 낸 돈(음수)은 뒤 결제에서 뺀다.
@@ -394,6 +402,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
         : basis === "lastMonth" ? `장부상 실제 출금: ${paidText}. 직전 달(${+paid[2]!.month.slice(4, 6)}월) 금액 그대로.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonS(paidNow)}원은 제외.` : ""}`
         : basis === "cardUnpaid" ? `장부의 그 카드사 미지급금 중 아직 안 낸 금액(카드 전표를 세운 달 기준, 결제 달 앞 달까지).${cut}`
         : `장부상 실제 출금: ${paidText}. 3개월 평균.${cut}${m === cur && paidNow > 0 ? ` 당월 이미 나간 ${wonS(paidNow)}원은 제외.` : ""}`;
+      how += prepaidNote;
       how += ` 날짜: ${card && CARD_PAY_DAY[card] ? `${card}카드 결제일 ${CARD_PAY_DAY[card]}일(주말이면 월요일)` : `앞 3개월 지급일의 가운데 값 ${usualDay}일`}${m === cur && date === fri ? "이 지나 이번 주 금요일" : ""}.`;
       const ev: CashEvent = { id: `rec:${key}:${m}`, date, direction: "out", amount, source: "recurring", label: `${s.label} (자금계획에 없음, ${BASIS_TEXT[basis]})`, dateAssumed: true, cat: card ? "카드 대금" : "고정 지출", how };
       events.push(ev);

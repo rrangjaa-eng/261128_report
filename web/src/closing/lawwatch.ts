@@ -199,12 +199,12 @@ export function flagsOf(store: WatchStore | undefined, year: number): Flags {
     for (const k of w.keys) {
       const tm = it.tmiss?.[k];
       const changed = it.changedAt ? { changed: it.changedAt } : {};
-      if (it.miss[k]) out[k] = { year, since: it.miss[k]!, why: tm ? `표의 값 ${tm}이(가) 조문(법률·시행령·시행규칙)에 안 보임` : "지금 값이 조문에 안 보임", ...changed };
-      else if (it.changedAt) out[k] = { year, since: it.changedAt, why: "조문이 변경", ...changed };
+      if (it.miss[k]) out[k] = { year, since: it.miss[k]!, why: tm ? `표의 값 ${tm}이(가) 조문(법률·시행령·시행규칙)에 안 보임` : "지금 값이 조문에 안 보임", cause: "조문에 안 보임", ...changed };
+      else if (it.changedAt) out[k] = { year, since: it.changedAt, why: "조문이 바뀜", cause: "조문 바뀜", ...changed };
     }
   }
   // 계산표는 코드에 적은 값이라, 그해 조문과 대조하기 전에는 「자료확인」이라 하지 않는다.
-  for (const k of RULE_KEYS) if (!out[k] && tableUnchecked(store, k, year)) out[k] = { year, since: "", why: `${year}년 조문(시행령·시행규칙 포함)과 아직 대조하지 않은 표 — 「지금 전부 확인」을 누르면 대조합니다` };
+  for (const k of RULE_KEYS) if (!out[k] && tableUnchecked(store, k, year)) out[k] = { year, since: "", why: `${year}년 조문(시행령·시행규칙 포함)과 아직 대조하지 않은 표 — 「지금 전부 확인」을 누르면 대조합니다`, cause: "대조 안 함" };
   return out;
 }
 /** 계산표인데 그해 조문과 아직 대조하지 않았는가(옛 기록·다른 해·못 받음). */

@@ -231,8 +231,9 @@ export function judgeCredits(ctx: Ctx) {
     // 작년 신고서에 이 감면이 있으면 그 실제 비율(감면 ÷ 산출세액)로 센다(예전 프로그램과 같음): 감면 대상 소득 비율까지 반영돼 업종 표 비율보다 정확하다.
     if (prRate !== null && !checks.some((c) => c.ok === false && !c.fixable)) {
       push({ id: "sme-special", name: "중소기업 특별세액감면", kind: "감면", plain: smePlain,
-        checks: [{ label: "작년 신고서에 이 감면을 받음", ok: true, source: "자료", detail: `작년 감면 ${won(pr!.reduction!)} ÷ 산출세액 ${won(pr!.computed!)} = ${(prRate * 100).toFixed(2)}%` }, ...checks.filter((c) => c.ok !== null)],
-        verdict: "해당", ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [],
+        // 판정은 올해 조건으로 한다: 작년에 받았다고 「해당」으로 고정하거나 모르는 조건을 지우지 않는다(땜빵 조사 묶음 5).
+        checks: [{ label: "작년 신고서에 이 감면을 받음", ok: true, source: "자료", detail: `작년 감면 ${won(pr!.reduction!)} ÷ 산출세액 ${won(pr!.computed!)} = ${(prRate * 100).toFixed(2)}%` }, ...checks],
+        ref: { law: "조세특례제한법", jo: 7 }, minTax: true, lines: [],
         amount: Math.min(Math.round(computedTax * prRate), limit),
         amountNote: `올해 산출세액 × 작년 실제 감면 비율 ${(prRate * 100).toFixed(2)}%(${limitNote}). 업종·규모·지역이 바뀌었으면 수정해 넣으세요` });
     } else {
