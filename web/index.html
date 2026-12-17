@@ -18,6 +18,7 @@
     <a href="#money" data-tab="money"><span>자금 현황</span></a>
     <a href="#closing" data-tab="closing"><span>결산·세금</span><span class="rn" id="rn-closing" hidden></span></a>
     <a href="#results" data-tab="results"><span>손익·프로젝트</span></a>
+    <a href="#watch" data-tab="watch"><span>경영 살핌</span><span class="rn" id="rn-watch" hidden></span></a>
     <span class="rail-foot" id="rail-foot"></span>
   </nav>
   <div class="maincol">
@@ -61,6 +62,10 @@
       <div class="pane" data-pane="clients" data-own="client" hidden></div>
       <div class="pane" data-pane="cost" hidden><div id="cost"></div></div>
     </div>
+    <div class="page" id="page-watch" hidden>
+      <div class="page-head"><h1>경영 살핌</h1><span class="meta" id="watch-meta">한 줄에 한 항목 · 누르면 오른쪽에 자세히</span></div>
+      <div id="watch"></div>
+    </div>
     <div class="page" id="page-reports" hidden>
       <div class="page-head"><h1>보고서</h1><span class="meta">대표 보고·경영관리 보고·업무 보고를 한곳에서</span><div class="seg menu-seg no-print" role="group" aria-label="보고서 종류"><button type="button" class="seg-btn" data-go="reports/list">목록</button><button type="button" class="seg-btn" data-go="report">대표 보고</button><button type="button" class="seg-btn" data-go="mgmt">경영관리 보고</button></div></div>
       <div class="pane" data-pane="list"><div id="report-list"></div></div>
@@ -92,7 +97,7 @@
     <button type="button" id="more-open" class="tb-more" aria-haspopup="true" aria-expanded="false">더 보기</button>
   </nav>
   <div class="more-menu" id="more-menu" hidden>
-    <a href="#data" data-tab="data">자료 수집</a><a href="#log" data-tab="log">업무일지</a><a href="#closing" data-tab="closing">결산·세금</a><a href="#results" data-tab="results">손익·프로젝트</a>
+    <a href="#data" data-tab="data">자료 수집</a><a href="#log" data-tab="log">업무일지</a><a href="#closing" data-tab="closing">결산·세금</a><a href="#results" data-tab="results">손익·프로젝트</a><a href="#watch" data-tab="watch">경영 살핌</a>
   </div>
   <div class="scrim" id="log-scrim" hidden></div>
   <aside class="drawer" id="log-drawer" aria-hidden="true" aria-label="일지 작성"><div class="drawer-h"><h2>일지 작성</h2><button type="button" class="btn sm" id="log-close">닫기</button></div><div class="drawer-b" id="log-drawer-body"></div></aside>

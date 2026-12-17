@@ -92,5 +92,7 @@ describe("작년 자료 메모", () => {
     expect(priorOpeningRows(trial, journal, "20261231")).toEqual(expect.arrayContaining([
       { cd_acctit: "25100", nm_acctit: "외상매입금", mn_amt: 200 }, { cd_acctit: "33100", nm_acctit: "자본금", mn_amt: 1000 }]));
     expect(priorOpeningRows([], journal)).toEqual([]);
+    // 시산표에 못 읽는 계정이 하나라도 있으면 틀린 초기이월을 만들지 않고 빈 목록(손익만으로 결산).
+    expect(priorOpeningRows([...trial, { cd_acctit: "10300", nm_acctit: "보통예금", llp: "1,00", rrp: 0 }], journal, "20261231")).toEqual([]);
   });
 });

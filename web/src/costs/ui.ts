@@ -6,7 +6,7 @@ import { pageTable } from "../secTabs";
 import { plValue } from "../calc/profit";
 import type { CheckFixes } from "../calc/fixes";
 import { nowBookDate, type JournalLine } from "../calc/journal";
-import { buildCostTable, costLines, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
+import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostLines, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
 import { isProvisionalMonth } from "../calc/provisional";
 import { toIso } from "../calc/util";
@@ -99,6 +99,13 @@ function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: str
 
 function ymd(d: string) { return toIso(d); }
 
+/** 비용표·경영 살핌이 여는 해: 올해 줄이 있으면 장부 해(costLines year), 1월 초처럼 올해 분개장이 비어 작년 줄만 있으면 그 줄의 가장 늦은 해(빈 해를 열지 않음). 줄이 없으면 null. */
+export function shownYear(c: Pick<CostLines, "year" | "lines" | "prevLines">): string | null {
+  if (c.lines.length && c.year) return String(c.year);
+  const all = [...c.lines, ...(c.prevLines ?? [])];
+  return all.length ? all.reduce((m, l) => (l.date > m ? l.date : m), "").slice(0, 4) : null;
+}
+
 /** 기본 기간: 그 해 1월 ~ 지난달(지난 해면 12월). 1월이면 1월만. */
 export function defaultPeriod(year: string, today: string): { from: number; to: number } {
   if (year < today.slice(0, 4)) return { from: 1, to: 12 };
@@ -108,7 +115,7 @@ export function defaultPeriod(year: string, today: string): { from: number; to: 
 
 export function mountCosts(root: HTMLElement, today: () => string) {
   let lines: JournalLine[] = [], prevLines: JournalLine[] = [], trial: TrialCheck | null = null;
-  let s: State | null = null;
+  let s: State | null = null, bookYear = "";
   // 올해 분개장과 작년 분개장은 연도가 달라 겹치지 않는다. 표는 고른 연도 줄만 더한다(buildCostTable).
   const linesOf = (year: string) => [...lines, ...prevLines].filter((l) => l.date.slice(0, 4) === year);
   const draw = () => {
@@ -171,13 +178,16 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     }
   });
   return {
-    show(all: Captures, fixes: CheckFixes | null) {
-      const c = costLines(all, fixes);
+    /** c = costLines(all, fixes) 한 번 정리한 분개장 줄. 다시 계산 단계가 한 번 만들어 비용표·경영 살핌에 함께 넘긴다(같은 정리 되풀이 금지). */
+    show(c: CostLines) {
       lines = c.lines; prevLines = c.prevLines ?? [];
       trial = trialCheck(lines, c.trial ? { rows: c.trial.rows, asOf: c.trial.asOf } : null);
       if (!lines.length && !prevLines.length) { s = null; draw(); return; }
+      // 해는 shownYear 하나(경영 살핌과 같음). 장부 해가 바뀌면(1월 새 분개장) 처음 해에 머물러 있던 비용표도 따라간다.
+      const year = shownYear(c)!;
+      if (s && s.year === bookYear && year !== bookYear) s = null;
+      bookYear = year;
       if (!s) {
-        const year = (lines[0] ?? prevLines[0])!.date.slice(0, 4);
         s = { year, ...defaultPeriod(year, today()), dept: null, q: "", subs: true, sort: "", dir: 1, ev: null, hideSalary: true };
       }
       draw();

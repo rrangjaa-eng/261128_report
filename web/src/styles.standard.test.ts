@@ -53,9 +53,12 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     }
     expect(bad).toEqual([]);
   });
-  it("점검 화면은 목록 1 : 오른쪽 상세 2(사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」)", () => {
+  it("목록 1 : 오른쪽 자세히 2 격자는 .md-cols 한 곳(점검·대량이체·경영 살핌, 사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」)", () => {
     const all = files.map(css).join("\n");
-    expect(all).toMatch(/\.chk-md\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/);
+    expect(all).toMatch(/\.md-cols\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/);
+    // 같은 격자를 다른 이름으로 또 적지 않는다(두 벌이 되어 간격·비율이 갈라짐)
+    const dup = [...all.matchAll(/([^{}]+)\{[^{}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/g)].map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, "").trim()).filter((sel) => sel !== ".md-cols");
+    expect(dup).toEqual([]);
   });
   it("표 첫 칸(팀·구분 이름)은 글자마다 끊지 않는다(사용자 2026-12-17 「팀 이름이 세로로 나와서 표가 뚱뚱해졌잖아」)", () => {
     // overflow-wrap: anywhere 는 칸의 가장 좁은 너비를 글자 하나로 만든다. 숫자 칸이 많은 표에서 첫 칸이 글자 하나 너비로 줄어

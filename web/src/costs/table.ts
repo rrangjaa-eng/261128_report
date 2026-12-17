@@ -7,7 +7,7 @@ import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, typ
 import type { JournalLine } from "../calc/journal";
 import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
-import { readPair } from "../calc/money";
+import { trialNets } from "../calc/statement";
 import { NO_TRADE, tradeKey } from "../calc/keys";
 import { bookYears, coversMonths } from "../calc/prev";
 import { salesTotal } from "../calc/sales";
@@ -23,8 +23,11 @@ export function costLines(all: Captures, fixes: CheckFixes | null) {
   const inp = inputsFromCaptures(all, fixes);
   // 작년 줄은 대표 보고·결산과 같은 점검(calc/prev.ts: 모두 작년 날짜·못 읽는 줄 없음·차변 = 대변)을 거친 book 만. 어긋나면 모름.
   const b = bookYears(inp.journalRows, inp.prevJournalRows);
-  return { lines: b.lines, prevLines: b.prev?.book ?? null, trial: inp.trial };
+  return { lines: b.lines, prevLines: b.prev?.book ?? null, trial: inp.trial, year: b.year };   // year = 장부의 해(1월 초 결산 전에도 작년 장부면 작년)
 }
+
+/** costLines 결과(비용표·경영 살핌이 함께 씀). */
+export type CostLines = ReturnType<typeof costLines>;
 
 export type GroupKey = "cost" | "exp";
 export const GROUP_LABEL: Record<GroupKey, string> = { cost: "행사비용(원가)", exp: "경비(판관비·영업외)" };
@@ -291,14 +294,7 @@ export function trialCheck(lines: JournalLine[], trial: { rows: RawRow[]; asOf: 
   const year = trial.asOf.slice(0, 4);
   const j = new Map<string, number>(), t = new Map<string, number | null>(), names = new Map<string, string>();
   for (const [p, v] of plSum(lines, { from: `${year}0101`, to: trial.asOf, secs: EXPENSE_SECS, key: (x) => parentCode(x.line.account) })) j.set(p, v);
-  for (const r of trial.rows) {
-    const code = String(r.cd_acctit ?? "").trim();
-    if (!/^\d{5}$/.test(code) || !isExpense(code)) continue;
-    const p = parentCode(code), v = readPair(r.llp, r.rrp);
-    const prev = t.get(p);
-    t.set(p, "error" in v || prev === null ? null : (prev ?? 0) + v.debit - v.credit);
-    names.set(p, String(r.nm_acctitpr ?? code));
-  }
+  for (const [p, n] of trialNets(trial.rows, { key: parentCode, keep: isExpense })) { t.set(p, n.net); names.set(p, n.name || p); }
   const diffs: TrialCheck["diffs"] = [];
   let unknown = false;
   for (const p of [...new Set([...j.keys(), ...t.keys()])].sort()) {

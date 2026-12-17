@@ -5,7 +5,8 @@ import type { JournalLine, RawRow, Unreadable } from "./journal";
 
 /** 초기이월 한 줄. amount 는 원문 mn_amt 그대로(부호 해석은 accounts.ts openingToBalance). */
 export interface OpeningEntry { account: string; name: string; amount: number }
-export interface AccountBalance { opening: number; debit: number; credit: number; balance: number }
+/** name = 계정 이름(초기이월 이름 먼저, 없으면 분개장의 처음 비지 않은 이름). */
+export interface AccountBalance { name: string; opening: number; debit: number; credit: number; balance: number }
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -33,19 +34,20 @@ export function normalizeOpening(rawRows: RawRow[]): { entries: OpeningEntry[]; 
  */
 export function accountBalances(opening: OpeningEntry[], lines: JournalLine[], upTo?: string): Map<string, AccountBalance> {
   const m = new Map<string, AccountBalance>();
-  const get = (a: string) => {
+  const get = (a: string, name: string) => {
     let b = m.get(a);
-    if (!b) { b = { opening: 0, debit: 0, credit: 0, balance: 0 }; m.set(a, b); }
+    if (!b) { b = { name, opening: 0, debit: 0, credit: 0, balance: 0 }; m.set(a, b); }
+    else if (!b.name) b.name = name;
     return b;
   };
   for (const o of opening) {
     const ob = openingToBalance(o.account, o.amount, o.name);
     if (ob === null) continue;
-    get(o.account).opening += ob;
+    get(o.account, o.name).opening += ob;
   }
   for (const l of lines) {
     if (upTo !== undefined && l.date > upTo) continue;
-    const b = get(l.account);
+    const b = get(l.account, l.accountName);
     b.debit += l.debit;
     b.credit += l.credit;
   }

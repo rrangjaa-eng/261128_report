@@ -10,6 +10,7 @@ import type { Captures } from "../localstore";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { accountBalances } from "../calc/ledger";
+import { balanceProfit } from "../calc/profit";
 import { ACCOUNT_CODES, groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
 import { parseAmount, wonT } from "../calc/money";
 import type { YearSurplus } from "./surplusbook";
@@ -50,16 +51,6 @@ export function closeParts(c: Captures, source: "wehago_bs" | "wehago_surplus"):
     if (!old || p.at > old.at) out.set(y, { rows: p.rows as RawRow[], at: p.at });
   }
   return out;
-}
-
-/** 그해 손익(장부): 매출·영업외수익 − 비용(정상 방향 합). 결산 대체 전표가 들어 있으면 손익 계정이 0이라 0. */
-export function profitOf(bal: Map<string, { balance: number }>): number {
-  let p = 0;
-  for (const [code, b] of bal) {
-    const k = kindOf(code);
-    if (k === "매출" || k === "영업외수익" || k === "비용") p -= b.balance;
-  }
-  return Math.round(p);
 }
 
 // ── 재무상태표 ──
@@ -104,7 +95,7 @@ export function compareBalanceSheet(rows: RawRow[], bal: Map<string, { balance: 
     led.set(key, (led.get(key) ?? 0) + n);
     if (k === "자산") assets += b.balance; else if (k === "부채") liab -= b.balance; else equity -= b.balance;
   }
-  const profit = profitOf(bal);
+  const profit = balanceProfit(bal);
   led.set(RET_KEY, (led.get(RET_KEY) ?? 0) + profit);
   equity += profit;
   const keys = [...new Set([...w.groups.keys(), ...led.keys()])].sort();
@@ -205,7 +196,7 @@ export function compareCloseScreens(i: {
     const ls = y === i.year ? i.allLines : i.prevAllLines;
     if (!ls) return null;
     // 결산 대체 전표(계정 400 이 있는 전표)는 손익을 0으로 만들므로 뺀다.
-    return profitOf(accountBalances([], withoutClosingTransfer(ls.filter((l) => l.date.startsWith(String(y))))));
+    return balanceProfit(accountBalances([], withoutClosingTransfer(ls.filter((l) => l.date.startsWith(String(y))))));
   };
   // 위하고 화면에 없는 계정 줄의 이름: 장부(초기이월·분개장)의 계정명(묶음 앞 세 자리마다 처음 것).
   const names = new Map<string, string>();
