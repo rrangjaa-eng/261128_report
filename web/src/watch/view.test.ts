@@ -76,3 +76,13 @@ describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)
     expect(periodText({ year: "2028", to: 2 })).toMatch(/2028-02-29 마감 기준$/);
   });
 });
+
+describe("직접 넣는 칸(정부지원금 조건)", () => {
+  const d: WatchDetail = { cols: [{ label: "달", unit: null }], rows: [], how: "", notes: true };
+  it("자세히에 notes 가 있는 항목만 입력 표를 붙이고, 넣은 값이 칸에 들어 있다", () => {
+    const h = detailHtml(row({ key: "subsidy" }), d, null, { subsidy: [{ name: "청년 일자리", start: "202603", until: "", terms: "" }] });
+    expect(h).toContain("data-wn-form");
+    expect(h).toContain('value="청년 일자리"');
+    expect(detailHtml(row({}), { ...d, notes: undefined }, null, { subsidy: [] })).not.toContain("data-wn-form");
+  });
+});
