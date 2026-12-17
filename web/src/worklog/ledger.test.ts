@@ -79,4 +79,10 @@ describe("영업외 수익: 올해·작년 분개장", () => {
     const xs = nonOpOfBooks([], prev);
     expect(nonOpByDept(xs, `${py}-12-01`, `${py}-12-31`).map((d) => d.total)).toEqual([100]);
   });
+  it("작년 분개장이 점검에서 어긋나면(차변 ≠ 대변) 작년 영업외 수익을 세지 않는다(calc/prev.ts 와 같은 점검)", async () => {
+    const { nonOpOfBooks } = await import("./ledger");
+    const prev = [r("20261210", "1", "1", "10300", 100, 0), r("20261210", "1", "2", "90100", 0, 90)];
+    const cur = [r("20270110", "1", "1", "10300", 5, 0), r("20270110", "1", "2", "90100", 0, 5)];
+    expect(nonOpOfBooks(cur, prev).map((x) => x.amount)).toEqual([5]);
+  });
 });

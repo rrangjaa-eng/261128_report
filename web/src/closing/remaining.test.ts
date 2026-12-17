@@ -118,3 +118,59 @@ describe("1월처럼 끝난 달이 없을 때도 남은 달 예상으로(사용�
     });
   }
 });
+
+// 경영 살핌 ② 계정별 연말 예상(사용자 2026-12-17): 남은 판관비를 같은 근거 달의 계정(묶음) 비율로 나눈다. 합은 결산의 남은 판관비와 원 단위로 같다.
+describe("남은 판관비를 계정별로(sgaByAccount)", () => {
+  it("끝난 마지막 달 계정 비율대로, 감가상각비는 빼고, 합 = sga", () => {
+    const ls = [L("20261110", "1", "80100", 3_000_000, 0, "급여"), L("20261111", "2", "81101", 1_000_000, 0, "복리후생비_식대"), L("20261120", "3", "81800", 1_000_000, 0, "감가상각비"),
+      L("20261015", "4", "80100", 9_000_000, 0, "급여")];
+    const x = remainingForecast({ year: 2026, basis: "20261031", lines: ls, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(x.sgaByAccount).toEqual([{ code: "80100", amount: 18_000_000 }]);
+    const y = remainingForecast({ year: 2026, basis: "20261130", lines: ls, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(y.sgaByAccount).toEqual([{ code: "80100", amount: 3_000_000 }, { code: "81100", amount: 1_000_000 }]);
+    expect(y.sgaByAccount.reduce((n, a) => n + a.amount, 0)).toBe(y.sga);
+  });
+  it("나눠 떨어지지 않으면 끝수 큰 계정부터 1원씩(합은 sga 그대로)", () => {
+    const prevLines = [L("20261210", "1", "80100", 1, 0), L("20261210", "2", "81100", 1, 0), L("20261210", "3", "82100", 1, 0)];
+    const jan = [L("20270105", "1", "80100", 1, 0)];
+    const x = remainingForecast({ year: 2027, basis: "20270115", open: true, lines: jan, prevLines, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(x.sga).toBe(35);
+    expect(x.sgaByAccount.map((a) => a.amount)).toEqual([12, 12, 11]);
+  });
+  it("근거 달 판관비가 음수(환입이 더 큼)여도 나눈 합 = sga", () => {
+    const ls = [L("20261110", "1", "80100", 300, 0), L("20261111", "2", "81100", 0, 500)];
+    const x = remainingForecast({ year: 2026, basis: "20261031", lines: [...ls.map((l) => ({ ...l, date: l.date.replace("1110", "1010").replace("1111", "1011") }))], projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(x.sga).toBe(-400);
+    expect(x.sgaByAccount.reduce((n, a) => n + a.amount, 0)).toBe(-400);
+  });
+  it("남은 달이 없으면 빈 목록", () => {
+    expect(remainingForecast({ year: 2026, basis: "20261231", lines, projects: [], res: null, budget: [], costBasis: "요청" }).sgaByAccount).toEqual([]);
+  });
+});
+
+describe("계정별 연말 예상(sgaYearEnd) = 기준일까지 장부 + 남은 판관비 나눔, 결산 계산이 한 번 셈", () => {
+  const ls = [L("20260310", "1", "80100", 2_000_000, 0, "급여"), L("20260312", "1", "81100", 500_000, 0, "복리후생비"),
+    L("20261110", "2", "80100", 3_000_000, 0, "급여"), L("20261111", "3", "81101", 1_000_000, 0, "복리후생비_식대"), L("20261120", "4", "81800", 1_000_000, 0, "감가상각비")];
+  const sum = (a: { amount: number }[]) => a.reduce((n, x) => n + x.amount, 0);
+  it("판관비 계정(감가상각비 뺌)만, 합 = 기준일까지 판관비(감가상각비 뺌) + 남은 판관비", () => {
+    const r = remainingForecast({ year: 2026, basis: "20261130", lines: ls, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(r.sgaYearEnd).toEqual([{ code: "80100", amount: 5_000_000 + 3_000_000 }, { code: "81100", amount: 1_500_000 + 1_000_000 }]);
+    expect(sum(r.sgaYearEnd)).toBe(6_500_000 + r.sga);
+  });
+  it("1월(끝난 달 없음)에도 합 = 1월 지금까지 + 남은 판관비 = 작년 12월 × 12", () => {
+    const prevLines = [L("20261210", "1", "80100", 1_000, 0), L("20261210", "2", "81100", 500, 0)];
+    const jan = [L("20270105", "1", "80100", 300, 0)];
+    const r = remainingForecast({ year: 2027, basis: "20270115", open: true, lines: jan, prevLines, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(sum(r.sgaYearEnd)).toBe(1_500 * 12);
+  });
+  it("남은 달이 없으면(12월 말 기준) 연말 예상 = 올해 장부 그대로", () => {
+    const r = remainingForecast({ year: 2026, basis: "20261231", lines: ls, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(r.sgaYearEnd).toEqual([{ code: "80100", amount: 5_000_000 }, { code: "81100", amount: 1_500_000 }]);
+  });
+  it("근거 달에 환입(음수 계정)이 섞이면 남은 판관비는 같은 부호 계정끼리만 나눔(합 = sga)", () => {
+    const mixed = [L("20261010", "1", "80100", 1_000, 0), L("20261011", "2", "81100", 0, 999)];
+    const r = remainingForecast({ year: 2026, basis: "20261031", lines: mixed, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(r.sga).toBe(2);
+    expect(r.sgaByAccount).toEqual([{ code: "80100", amount: 2 }]);
+  });
+});

@@ -3,7 +3,7 @@
 //  - 작년 손익: 작년 분개장에서 결산 대체 전표(손익을 잉여금으로 넘기는 전표 등 자본 계정 줄이 낀 전표)를 통째로 빼고 손익 계정을 더한다.
 //    그 전표를 넣으면 손익 계정이 0으로 지워져 매출·비용이 사라진다. 전표는 날짜 + 전표번호(코드)로만 가른다.
 import type { JournalLine, RawRow } from "./journal";
-import { groupOf, isCode, kindOf, plSection, type PLSection } from "./accounts";
+import { groupOf, isCode, kindOf, plSection, type PLSection, parentCode } from "./accounts";
 import { plSum } from "./profit";
 import { groupOf as sectionOf, debitNormal, type Group } from "../closing/classify";
 import { readPair } from "./money";
@@ -19,7 +19,7 @@ const statementSection = (code: string): StatementSection | null => sectionOf(co
  */
 export function statementRows(trial: RawRow[] | null, trialAsOf: string | null, lines: JournalLine[], asOf: string): StatementRow[] | null {
   if (!trial || !trialAsOf) return null;
-  const key = (code: string) => `${groupOf(code)}00`;
+  const key = parentCode;
   const bal = new Map<string, { name: string; v: number }>();
   for (const t of trial) {
     const code = String(t.cd_acctit ?? "").trim();
@@ -90,9 +90,9 @@ export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
   return closing.size ? lines.filter((l) => !closing.has(key(l))) : lines;
 }
 
-/** 작년 손익(작년 분개장). until(YYYYMMDD)까지. 마감 대체 전표는 뺀다(withoutClosingTransfer). cost = 원가 + 판관비(법인세 빼고). */
-export function prevYearPL(lines: JournalLine[], until: string): PLSum {
-  const by = plSum(withoutClosingTransfer(lines), { to: until, key: (x) => x.sec });
+/** 작년 손익. book = 마감 대체 전표를 뺀 작년 줄(calc/prev.ts prevYearJournal 의 book, 여기서 다시 빼지 않음). until(YYYYMMDD)까지. cost = 원가 + 판관비(법인세 빼고). */
+export function prevYearPL(book: JournalLine[], until: string): PLSum {
+  const by = plSum(book, { to: until, key: (x) => x.sec });
   const g = (k: PLSection) => by.get(k) ?? 0;
   return { revenue: g("매출"), cost: g("원가") + g("판관비"), nonOpIncome: g("영업외수익"), nonOpExpense: g("영업외비용") };
 }

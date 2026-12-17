@@ -1,7 +1,7 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
 import { cnt, readPair, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
-import { groupOf } from "./accounts";
+import { groupOf, parentCode } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { toIso } from "./util";
 import { isOffDay } from "./bizday";
@@ -47,7 +47,7 @@ export function trialBalanceMatch(
 
   // 시산표는 앞 세 자리 묶음(64300)에 세목(64301~)을 합쳐 보이므로 묶음끼리 맞춘다(accounts.ts 가정 4).
   // 묶음은 상위 코드(64300)로 부른다.
-  const key = (code: string) => `${groupOf(code) ?? code}00`;
+  const key = parentCode;
   const computed = new Map<string, { balance: number }>();
   for (const [code, b] of accountBalances(opening, lines, asOf)) {
     const k = key(code), prev = computed.get(k);

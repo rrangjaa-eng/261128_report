@@ -7,7 +7,7 @@ import type { JournalLine, RawRow } from "../calc/journal";
 import { plRows } from "../calc/profit";
 import { normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
-import { withoutClosingTransfer } from "../calc/statement";
+import { bookYears, joinYears } from "../calc/prev";
 import { toIso } from "../calc/util";
 import type { LedgerEdit } from "./model";
 
@@ -32,7 +32,9 @@ export interface NonOpLine { date: string; deptCode: string; deptName: string; a
 /** 올해·작년 분개장 원문 → 영업외 수익 줄. 1월에 여는 작년 업무 보고도 작년 장부로 센다(코덱스 검토 업무일지 M03).
  *  작년 12/31 결산 마감 대체 전표(손익 → 400)는 영업외 수익을 0으로 지우므로 뺀다. */
 export function nonOpOfBooks(cur: RawRow[], prev: RawRow[] | null | undefined): NonOpLine[] {
-  return nonOpFrom(withoutClosingTransfer(normalizeJournal([...cur, ...(prev ?? [])]).lines));
+  // 작년 분개장은 결산·대표 보고와 같은 점검을 거친 줄만(calc/prev.ts bookYears·joinYears).
+  const b = bookYears(cur, prev);
+  return nonOpFrom(b.year ? joinYears(b.prev?.book ?? null, b.lines, b.year) : b.lines);
 }
 export function nonOpFrom(lines: JournalLine[]): NonOpLine[] {
   return plRows(lines).filter((x) => x.sec === "영업외수익").map(({ line: l, v }) => ({
