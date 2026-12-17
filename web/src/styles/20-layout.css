@@ -38,7 +38,9 @@
 @media (max-width: 860px) {
   .home-steps { grid-template-columns: minmax(0, 1fr); }
   .home-grid { grid-template-columns: minmax(0, 1fr); height: auto; }
-  #summary { overflow: visible; }
+  /* 휴대폰 첫 화면 순서(2026-12-17 디자인 개선 6단계, 코덱스 휴대폰 흐름): 위 3단계 → 요약(대표 보고·법인세·이번 주 자금) → 확인할 것 목록.
+     넓은 화면은 목록 왼쪽·요약 오른쪽 그대로. */
+  #summary { overflow: visible; order: -1; }
 }
 
 /* ── 찾기에서 바로 답 ── */
@@ -203,8 +205,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .pay-out .pay-form-row td { white-space: normal; max-width: none; }
   [data-ft="stages"] td details.how { display: inline-block; vertical-align: top; margin: 0 0 0 8px; }
   [data-ft="stages"] td details.how[open] p { white-space: normal; width: 280px; margin: 2px 0 0; }
-  /* 결산 표: 둘째 줄(연말 어림 계산식)은 같은 줄 옆으로 */
-  .closing .est td > div.meta { display: inline; margin-left: 8px; }
 }
 /* 비용표: 숫자를 눌러 근거 전표를 열면 근거 표만 보인다(「닫기」로 비용표로). 두 표를 위아래로 쌓으면 화면 안에서 다시 스크롤해야 했다. */
 @media screen and (min-width: 861px) {
@@ -255,7 +255,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-st { grid-column: 1; grid-row: 2; }
   :is([data-ft="proj"], [data-ft="projp"]) tr[data-ft-row] > td.c-st .sub { display: inline; margin-left: 4px; }
 }
-/* 14. 휴대폰 결산 법인세 표: 첫 칸(항목·연말 어림 계산식)이 113px에 6~7줄로 꺾였다 → 항목은 한 층 전체, 두 금액은 그 아래 나란히. */
+/* 14. 휴대폰 결산 법인세 표: 첫 칸(항목 이름)이 좁은 칸에 여러 줄로 꺾였다 → 항목은 한 층 전체, 두 금액은 그 아래 나란히. */
 @media (max-width: 860px) {
   .closing table.est thead tr, .closing table.est tbody tr { display: grid; grid-template-columns: 1fr 1fr; }
   .closing table.est tr > :first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
@@ -381,7 +381,13 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
    좁은 화면(1100px 미만)은 위아래로 쌓는다. 두 칸은 같은 높이에서 시작(STANDARD 「견주는 두 칸」). */
 @media (min-width: 1100px) {
   .md-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
+  /* 본 표가 왼쪽 2, 고른 줄 풀이가 오른쪽 1(법인세 예상, 2026-12-17 코덱스 04). 같은 격자에 비율만 바꿈. */
+  .md-cols.md-main { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 }
+/* 법인세 예상 오른쪽 「선택한 항목」: 고른 줄 이름·쉬운 풀이·계산식, 그 아래 계산에 쓴 자료 */
+.est-side > h4, .est-help > h4 { margin: 14px 0 6px; font-size: 15px; }
+.est-help > p { margin: 0 0 8px; }
+.est-side > p.meta:first-child { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
 /* 고를 수 있는 줄(.pick)·고른 줄(.is-sel): 점검 목록·경영 살핌 목록과 자세히 표가 한 모양. 줄을 고를 수 있는지는 그리는 쪽이 .pick 으로 정한다
    (점검은 나란히 볼 때만 — 좁은 화면은 줄 아래 펼침이라 고르지 않음, 경영 살핌은 모든 너비). */
 .md-cols tr.pick { cursor: pointer; }

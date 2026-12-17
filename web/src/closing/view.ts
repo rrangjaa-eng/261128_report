@@ -13,6 +13,7 @@ import { PRIOR_FIELDS } from "./oldinput";
 import { NO_WAGE, OWN_WAGE } from "./shareholders";
 import { sameEmp } from "./headcount";
 import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
+import { estimateHtml } from "./estview";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
 import { amt, cnt, pct, pctPtT, pctT, signedAmt, signedPct, wonT } from "../calc/money";
@@ -32,18 +33,6 @@ export function lineTableHtml(all: LineRef[], max = 20) {
     `<tr><td>${esc(day(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName || l.account)}</td><td>${esc(l.remark)}</td><td class="n">${wonT(l.amount, "모름")}</td></tr>`).join("");
   return `<details class="lines"><summary>근거 자료 ${cnt(ls.length)}행${ls.length > max ? ` (큰 순 ${cnt(max)}행만)` : ""}</summary>
 <table><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${rows}</tbody></table></details>`;
-}
-
-function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, howRemain: string) {
-  const row = (s: TaxEstimate["steps"][number], i: number) => {
-    const t = b.steps[i]!;
-    const strong = s.label.startsWith("=") ? ' class="sum"' : "";
-    return `<tr${strong}><td>${esc(s.label)}${t.note && /남은 \d+달 예상/.test(t.note) ? `<div class="meta">연말 추정: ${esc(t.note)}</div>` : ""}</td><td class="n">${wonT(s.amount, "모름")}</td><td class="n">${wonT(t.amount, "모름")}</td></tr>`;
-  };
-  const head = `<thead><tr><th></th><th class="n">지금까지(1~${months}월)</th><th class="n">연말 추정</th></tr></thead>`;
-  const meta = `<p class="meta">${howRemain} 결산 때 반영할 감가상각비·대손충당금도 반영했습니다. 감면·공제는 연말 추정에만 반영했습니다.</p>`;
-  // 세전이익 → 과세표준 → 산출세액 → 공제·감면 → 추가 납부세액은 한 계산 흐름이라 한 표로 둔다(사용자 2026-12-02 「한 페이지에」). 길면 이 묶음 안에서 스크롤.
-  return `<table class="est">${head}<tbody>${a.steps.map(row).join("")}</tbody></table>\n${meta}`;
 }
 
 // ───────────── 회계·세법 나란히(세무조정 탭, 사용자 2026-12-17 시안 승인) ─────────────
@@ -355,7 +344,7 @@ ${selfCheckHtml(m)}${warn}
 <div class="csteps-wrap"><nav class="csteps" role="group" aria-label="결산 단계">${seg}</nav><div class="cdetail">
 ${cpart("law", lawHtml)}
 ${cpart("pay", payHtml)}
-${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateTable(m.now, m.yearEnd, st.months, remainHow(m))}
+${cpart("tax", `<h3 id="c-tax">법인세 예상</h3>${estimateHtml(m.now, m.yearEnd, st.months, remainHow(m))}
 ${opsHtml(m)}
 ${remainHtml(m)}
 ${scheduleHtml(m)}
