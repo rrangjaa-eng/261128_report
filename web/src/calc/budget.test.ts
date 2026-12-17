@@ -213,3 +213,25 @@ describe("budgetOutlook — 남은 예산은 오늘까지 장부로(기준일 �
     });
   }
 });
+
+// 중복 계산 묶음 3(금요일 출금일 한 곳): 남은 금요일 나누기도 bizday payDayFrom 을 쓴다. 옛 날짜 고르기(아래 손으로 옮긴 옛 규칙)와 2025~2030 모든 날 같은 날짜.
+describe("budgetDueDates 남은 금요일 = 출금일 한 곳(payDayFrom)", () => {
+  it("2025~2030 모든 기준일에서 옛 규칙과 같은 날짜, 모두 기준일 뒤 영업일", async () => {
+    const { addDays, addMonths, endOfMonth, monthOf, weekdayOf } = await import("./util");
+    const { payFriday, isOffDay } = await import("./bizday");
+    const lastFri = (m: string) => { const e = endOfMonth(m); return addDays(e, -((weekdayOf(e) - 5 + 7) % 7)); };
+    const old = (asOf: string) => {
+      const first = addDays(asOf, ((5 - weekdayOf(asOf) + 7) % 7) || 7);
+      let end = lastFri(monthOf(first));
+      if (end <= first) end = lastFri(addMonths(monthOf(first), 1));
+      const days: string[] = [];
+      for (let d = first; d <= end; d = addDays(d, 7)) { const p = payFriday(d); if (p > asOf) days.push(p); }
+      return days.length ? days : [first];
+    };
+    for (let d = "20250101"; d <= "20301231"; d = addDays(d, 1)) {
+      const got = budgetDueDates("20240101", 1_000_000, d).map((x) => x.date);
+      expect(got, d).toEqual(old(d));
+      for (const g of got) { expect(g > d).toBe(true); expect(isOffDay(`${g.slice(0, 4)}-${g.slice(4, 6)}-${g.slice(6)}`), g).toBe(false); }
+    }
+  });
+});

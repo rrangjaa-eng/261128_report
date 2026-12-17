@@ -5,7 +5,7 @@
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW } from "./docs";
-import { expectedCarry, isRough, planWindow, payGroups, projectRates, shownProjects, withExpected } from "./derive";
+import { expectedCarry, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, figT, record, md, month, pct, ref, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
@@ -94,42 +94,40 @@ const sumOf = (xs: { amount: Won }[]) => xs.reduce((a, x) => a + x.amount, 0);
 /** 자금 줄 하나(4주·6개월 근거). */
 interface CashRow { date: string; kind: "들어옴" | "나감"; label: string; src: string; amount: Won }
 
-/** 날짜 순 입출금 줄로 잔액을 다시 낸다. 기간(구간)마다 끝 잔액·입금·출금 예정과 가장 적은 날. */
-function runCash(opening: Won, rows: CashRow[], spans: { from: string; to: string }[]) {
-  let bal = opening;
-  let low = { date: spans[0]?.from ?? "", balance: opening };
-  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === "들어옴" ? -1 : 1));
-  const out = spans.map((s) => {
+interface CashSpan { from: string; to: string; in: Won; out: Won; end: Won; lines: { row: CashRow; bal: Won | null }[] }
+const byDate = (a: CashRow, b: CashRow) => a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === "들어옴" ? -1 : 1);
+/** 기간(구간)마다 건별 줄. 입금·출금은 건별 줄 합, 끝 잔액은 앞 구간 끝 + 입금 − 출금(건별 줄로 대표 보고 숫자를 대조한다).
+ *  그날 끝 잔액(그날 마지막 줄에만)은 balOn 에서: 4주는 대표 보고와 같은 projectFourWeeks 한 벌, 달마다는 runCash. */
+function listCash(opening: Won, rows: CashRow[], spans: { from: string; to: string }[], balOn: (d: string) => Won): CashSpan[] {
+  const sorted = [...rows].sort(byDate);
+  let end = opening;
+  return spans.map((s) => {
     const rs = sorted.filter((r) => r.date >= s.from && r.date <= s.to);
-    const byDay = new Map<string, CashRow[]>();
-    for (const r of rs) (byDay.get(r.date) ?? byDay.set(r.date, []).get(r.date)!).push(r);
-    const lines: { row: CashRow; bal: Won | null }[] = [];
-    let i = 0, o = 0;
-    for (const [d, xs] of byDay) {
-      xs.forEach((r, k) => {
-        if (r.kind === "들어옴") { bal += r.amount; i += r.amount; } else { bal -= r.amount; o += r.amount; }
-        lines.push({ row: r, bal: k === xs.length - 1 ? bal : null });   // 그날 끝 잔액은 그날 마지막 줄에만
-      });
-      if (bal < low.balance) low = { date: d, balance: bal };
-    }
-    return { ...s, in: i, out: o, end: bal, lines };
+    const i = sumOf(rs.filter((r) => r.kind === "들어옴")), o = sumOf(rs.filter((r) => r.kind === "나감"));
+    end += i - o;
+    return { ...s, in: i, out: o, end, lines: rs.map((row, k) => ({ row, bal: rs[k + 1]?.date === row.date ? null : balOn(row.date) })) };
   });
-  return { spans: out, low };
 }
 
-function cashTable(sp: ReturnType<typeof runCash>["spans"][number], head: string, endRef: string | null, open = false): string {
+/** 달마다(6개월 근거): 날짜 순 입출금 줄로 그날 끝 잔액과 가장 적은 날을 낸다. */
+function runCash(opening: Won, rows: CashRow[], spans: { from: string; to: string }[]) {
+  const delta = new Map<string, Won>();
+  for (const r of rows) delta.set(r.date, (delta.get(r.date) ?? 0) + (r.kind === "들어옴" ? r.amount : -r.amount));
+  const from = spans[0]?.from ?? "", to = spans.at(-1)?.to ?? "";
+  const bal = new Map<string, Won>();
+  let b = opening, low = { date: from, balance: opening };
+  for (const d of [...delta.keys()].sort()) {
+    if (d < from || d > to) continue;
+    b += delta.get(d)!; bal.set(d, b);
+    if (b < low.balance) low = { date: d, balance: b };
+  }
+  return { spans: listCash(opening, rows, spans, (d) => bal.get(d)!), low };
+}
+
+function cashTable(sp: CashSpan, head: string, endRef: string | null, open = false): string {
   const rows = sp.lines.map(({ row, bal }) => `<tr><td class="nowrap">${md(row.date)}</td><td>${row.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(row.label)}<span class="sub">${esc(row.src)}</span></td>${n(row.kind === "들어옴" ? amt(row.amount) : "")}${n(row.kind === "나감" ? amt(row.amount) : "")}${n(bal == null ? "" : amt(bal))}</tr>`);
   const endCell = endRef ? fig(endRef, sp.end) : amt(sp.end);
   return `<details class="mg-fold"${open ? " open" : ""}><summary><span>${head}</span><span class="mg-sum">들어올 ${amt(sp.in)} · 나갈 ${amt(sp.out)} · 끝 잔액 ${amt(sp.end)}</span></summary>${g(["날짜", "구분", "내용", "입금 예정|n", "출금 예정|n", "그날 끝 잔액|n"], rows, `<tr><th colspan="3">${cnt(sp.lines.length)}건 · 끝 잔액</th>${n(amt(sp.in))}${n(amt(sp.out))}${n(endCell)}</tr>`)}</details>`;
-}
-
-/** 예상 입출금(잔액에 넣지 않는 것)을 더한 가장 적은 날. 대표 보고(derive)와 같은 규칙: 예상은 그날 확정 움직임 뒤에 더한다. */
-function lowWithExpected(opening: Won, rows: CashRow[], exp: CashRow[], from: string, to: string) {
-  const delta = new Map<string, Won>();
-  for (const r of [...rows, ...exp]) if (r.date >= from && r.date <= to) delta.set(r.date, (delta.get(r.date) ?? 0) + (r.kind === "들어옴" ? r.amount : -r.amount));
-  let bal = opening, low = { date: from, balance: opening };
-  for (const d of [...delta.keys()].sort()) { bal += delta.get(d)!; if (bal < low.balance) low = { date: d, balance: bal }; }
-  return low;
 }
 
 // ───────── 근거 묶음(사용자 2026-12-17) ─────────
@@ -275,17 +273,18 @@ function weekCash(m: ReportModel, st: ViewState): string {
     const rs = rows.filter((r) => r.date === f.date);
     return Math.abs(sumOf(rs.filter((r) => r.kind === "들어옴")) - f.in) > 0.5 || Math.abs(sumOf(rs.filter((r) => r.kind === "나감")) - f.out) > 0.5;
   }) : [];
-  if (payTotal) rows.push({ date: fw.payDate, kind: "나감", label: `${day(fw.payDate)} 출금 ${cnt(pays.length)}건`, src: "1항 합계", amount: payTotal });
+  if (payTotal) rows.push({ date: payDayIn(fw), kind: "나감", label: `${day(fw.payDate)} 출금 ${cnt(pays.length)}건`, src: "1항 합계", amount: payTotal });
   // 확실한 예상(지급 요청·고정 지출·세금 등)은 확정에 넣는다(사용자 2026-12-04). 체크해 금요일 출금에 넣은 요청은 뺀다.
   const taken = new Set(pays.map((p) => `req_${p.id}`));
   for (const e of fw.expected) if (!taken.has(e.id) && !isRough(e)) rows.push({ date: e.date, kind: e.kind, label: e.label, src: e.cat ?? "예상", amount: e.amount });
-  const r = runCash(fw.opening, rows, fw.weeks);
+  // 그날 끝 잔액·가장 적은 날은 대표 보고 4주 표와 같은 한 벌(projectFourWeeks). 주 합·끝 잔액은 위 건별 줄을 더해 대표 보고와 대조.
+  const pj = projectFourWeeks(fw, payoutsOf(m, st)), dayBal = new Map(pj.days.map((d) => [d.date, d.bal]));
+  const r = { spans: listCash(fw.opening, rows, fw.weeks, (d) => dayBal.get(d) ?? NaN), low: pj.low };
   const tbl = () => r.spans.map((s, i) => cashTable(s, `${weekName(s.from)} (${md(s.from)}~${md(s.to)})`, `fw-w${i}`, i === 0)).join("");   // 묶음 안에서 그려야 대조 숫자가 묶음에 든다
   // 다·라. 어림 예상(잔액에 넣지 않음): 프로젝트 남은 예산은 프로젝트마다, 그 밖(미수 입금 등)은 건별
   const roughAll = fw.expected.filter((e) => !taken.has(e.id) && isRough(e));
   const exp: CashRow[] = roughAll.map((e) => ({ date: e.date, kind: e.kind, label: e.label, src: "예상", amount: e.amount }));
-  const from = fw.weeks[0]?.from ?? fw.payDate, to = fw.weeks.at(-1)?.to ?? fw.payDate;
-  const lowE = lowWithExpected(fw.opening, rows, exp, from, to);
+  const lowE = pj.lowExp;
   const lowV = r.low.balance;   // 대표 보고는 확정분(그래프·표와 같은 값, 사용자 2026-12-04)
   parts.push(basis(1, "w-weeks", "날짜별 입금·출금 예정(자금계획 + 확실한 예상)", () => tbl() +
     remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${wonT(r.low.balance)}${exp.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${wonT(lowE.balance)}` : ""} → 대표 보고 금액 ${figT("fw-low", lowV)}.${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}.` : ""}` +

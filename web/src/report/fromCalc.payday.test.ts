@@ -6,6 +6,10 @@ import { buildOwn } from "./fromCalc";
 import { projectFourWeeks } from "./derive";
 import { payDayFrom } from "../calc/bizday";
 import { thisWeekFriday } from "../calc/inflow";
+import { renderCeoWeek } from "./docs";
+import { renderMgmtWeek } from "./mgmtDocs";
+import { weekRows } from "./proofs";
+import { collectFigures } from "./format";
 
 const at = "2026-12-11T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "") =>
@@ -45,5 +49,40 @@ describe("금요일 당일 = 이번 지급일", () => {
     expect(m.fourWeeks.payDate).toBe("2026-12-18");
     expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["D", 50]]);
     expect(m.fourWeeks.expected.filter((e) => e.amount === 300).map((e) => e.date)).toEqual(["2026-12-18"]);
+  });
+  it("금요일 당일: 경영관리 보고 4주 근거·주 서랍 건별 줄이 대표 보고 4주 표와 같은 값(금요일 출금은 4주 첫날에)", () => {
+    const m = buildOwn(caps(), "20261211", { minCash: 800, loanDue: null, loanState: null } as never)!.model;
+    const st = { added: new Set<string>() };
+    const pj = projectFourWeeks(m.fourWeeks, m.payouts);
+    const d = renderMgmtWeek(m, st, { ceo: collectFigures(() => renderCeoWeek(m, st)).figs, edits: [], missing: [] });
+    expect(d.rec.filter((r) => !r.ok).map((r) => [r.ref, r.ceo, r.mgmt])).toEqual([]);
+    expect(d.rec.some((r) => r.ref === "fw-low")).toBe(true);
+    pj.weeks.forEach((w, i) => {
+      const rs = weekRows(m, st, w).filter((r) => !r.rough);
+      expect(rs.filter((r) => r.sign === "−").reduce((a, r) => a + r.amount, 0), `주 ${i}`).toBe(w.out);
+      expect(rs.filter((r) => r.sign === "+").reduce((a, r) => a + r.amount, 0), `주 ${i}`).toBe(w.in);
+    });
+    expect(weekRows(m, st, pj.weeks[0]!).some((r) => r.pay && r.amount === 300)).toBe(true);
+  });
+  it("금요일 당일인데 그 자금계획 지급이 장부에 이미 나갔으면 금요일 출금에도 4주 잔액에도 넣지 않음", () => {
+    const c = caps();
+    // C 미지급금: 12-01 매입 300(원전표 2026120101) → 12-11 지급 300(잔액 0). 자금계획 줄 비고에 원전표.
+    (c.wehago_journal!.parts.a!.rows as unknown[]).push(
+      j("20261201", "1", "11", "83100", "지급수수료", 300, 0), j("20261201", "1", "12", "25300", "미지급금", 0, 300, "3", "C"),
+      j("20261211", "5", "13", "25300", "미지급금", 300, 0, "3", "C"), j("20261211", "5", "14", "10300", "보통예금", 0, 300, "9", "가은행"));
+    (c.wehago_plan_detail!.parts["date=202612&cd_fitem=1"]!.rows[0] as Record<string, string>).rmk_fplan = "매입 - 0000000003-2026120101-[지급예정일:2026.12.11]-";
+    const m = buildOwn(c, "20261211", { minCash: null, loanDue: null, loanState: null } as never)!.model;
+    expect(m.payouts.map((p) => p.client)).toEqual([]);
+    expect(projectFourWeeks(m.fourWeeks, m.payouts).payTotal).toBe(0);
+  });
+  it("공휴일 앞 목요일 당일(12-24, 12-25 금 공휴일)도 그날이 지급일", () => {
+    const c = caps();
+    const rows = c.wehago_plan_detail!.parts["date=202612&cd_fitem=1"]!.rows as Record<string, string>[];
+    rows.push({ date: "20261224", yn_inout: "지급", nm_fitem: "외주비", cd_trade: "5", nm_trade: "E", mn_fplan: "70" });
+    (c.wehago_journal!.parts.a!.rows as unknown[]).push(j("20261224", "6", "21", "83100", "지급수수료", 1, 0, "2", "B"), j("20261224", "6", "22", "10300", "보통예금", 0, 1, "9", "가은행"));
+    (c.wehago_trial_balance!.parts.t as { info: Record<string, string> }).info["기준일"] = "20261224";
+    const m = buildOwn(c, "20261224", { minCash: null, loanDue: null, loanState: null } as never)!.model;
+    expect(m.fourWeeks.payDate).toBe("2026-12-24");
+    expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["E", 70]]);
   });
 });

@@ -31,7 +31,7 @@ import type { CashEvent } from "./cashflow";
 export const BUDGET_CAT = "프로젝트 남은 예산";
 import { addDays, addMonths, endOfMonth, monthOf, weekdayOf } from "./util";
 import type { CostPayLag, PayTiming } from "./paytiming";
-import { payFriday } from "./bizday";
+import { payDayFrom, payFriday } from "./bizday";
 import { thisWeekFriday } from "./inflow";
 import { cnt, ratePct, wonT } from "./money";
 
@@ -40,7 +40,6 @@ const md = (d: string) => `${+d.slice(4, 6)}/${+d.slice(6, 8)}`;
 const VAT = VAT_RATE;
 const weekday = weekdayOf;
 const lastFriday = (m: string) => { const e = endOfMonth(m); return addDays(e, -((weekday(e) - 5 + 7) % 7)); };
-const nextFriday = (d: string) => addDays(d, ((5 - weekday(d) + 7) % 7) || 7);
 
 /** 프로젝트 코드별 실제 매입 부가세 비율(부가세대급금 ÷ 원가). 한 전표에 여러 프로젝트 원가가 있으면 원가 비율로 나눈다. */
 export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, number>; company: number | null } {
@@ -73,12 +72,12 @@ export function budgetDueDates(eventDate: string | null, amount: number, asOf: s
   // 금요일이 공휴일이면 그 전 영업일(payFriday): 대량이체·대표 보고와 같은 날.
   const due = payFriday(lastFriday(addMonths(monthOf(eventDate), lag)));
   if (due > asOf) return [{ date: due, amount }];
-  const first = nextFriday(asOf);
-  let end = lastFriday(monthOf(first));
-  if (end <= first) end = lastFriday(addMonths(monthOf(first), 1));
+  // 기준일 뒤 출금일부터 그달 마지막 출금일까지(첫 출금일이 그달 마지막이면 다음 달 마지막까지). 출금일은 bizday payDayFrom 한 곳.
+  const first = thisWeekFriday(asOf);
+  let end = payFriday(lastFriday(monthOf(first)));
+  if (end <= first) end = payFriday(lastFriday(addMonths(monthOf(first), 1)));
   const days: string[] = [];
-  for (let d = first; d <= end; d = addDays(d, 7)) { const p = payFriday(d); if (p > asOf) days.push(p); }
-  if (!days.length) days.push(first);
+  for (let d = first; d <= end; d = payDayFrom(addDays(d, 1))) days.push(d);
   const each = Math.floor(amount / days.length);
   // 나눈 몫이 0원인 날은 넣지 않는다(실제: 남은 예산 몇 원이 금요일 셋에 0원씩 잡혔음).
   return days.map((date, i) => ({ date, amount: i === days.length - 1 ? amount - each * (days.length - 1) : each })).filter((d) => d.amount > 0);
