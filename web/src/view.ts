@@ -4,6 +4,7 @@ import type { Summary } from "./profile";
 import type { IntegrityReport } from "./calc/integrity";
 import { share } from "./calc/keys";
 import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
+import { seoulWhen, toIso } from "./calc/util";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -33,11 +34,7 @@ export const ALL_SOURCES: Record<string, string> = {
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const when = (iso: string) => {
-  const d = new Date(iso);
-  if (Number.isNaN(+d)) return "";
-  return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
-};
+const when = (iso: string) => seoulWhen(iso) ?? "";
 
 const metaOf = (s: Summary) => {
   const meta = [`${s.rows.toLocaleString("ko-KR")}줄`];
@@ -126,7 +123,7 @@ export function renderRun(st: RunStatus): string {
 const STATE = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 const TABLE_MAX = 30;
 const num = (n: number | null) => (n === null ? "—" : n.toLocaleString("ko-KR"));
-const isoDay = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const isoDay = toIso;
 
 const RANK: Record<string, number> = { fail: 0, unknown: 1, note: 2, ok: 3 };
 function checkLine(cls: string, state: string, title: string, note: string, more = "") {

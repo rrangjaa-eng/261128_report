@@ -11,7 +11,7 @@
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { parseLooseAmount } from "./money";
 import { isCost, isRevenue } from "./accounts";
-import { daysBetween } from "./util";
+import { daysBetween, toIso } from "./util";
 import { payProject } from "./payments";
 import type { Project, ProjectResults } from "./projects";
 import { payIdOf } from "./payreq";
@@ -19,7 +19,7 @@ import { provisionalFrom } from "./provisional";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
 /** 1원 안쪽은 없는 것으로 본다(취소 전표로 0이 된 프로젝트). */
 const has = (n: number) => n >= 0.5;
 

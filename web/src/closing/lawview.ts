@@ -4,9 +4,10 @@ import { articleLabel } from "./lawcheck";
 import { creditLawState, creditLaws, creditNumbers } from "./creditlaw";
 import { watchList, type WatchRow, type WatchStore } from "./lawwatch";
 import { RULE_KEYS, linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleKey, type RuleStatus } from "./rules";
+import { toIso } from "../calc/util";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const iso = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d || "모름");
+const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
 
 export interface LawRow { key: RuleKey; label: string; shown: string; value: unknown; kind: string; status: RuleStatus; note: string; article: string; watch: string }
 export interface LawModel {

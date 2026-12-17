@@ -25,6 +25,11 @@ describe("entryLag", () => {
     expect(v).toHaveLength(60);
     expect(v[0]).toMatchObject({ date: "2026-05-10", kind: "매입·비용 전표", insert: "2026-06-03" });
   });
+  it("기준일은 계산 꼴(YYYYMMDD)로 받아도 같다(대표 보고가 YYYYMMDD 로 넘김, 연도 넘어갈 때 점검 다)", () => {
+    const a = entryLag(fake(), "20261201"), b = entryLag(fake(), "2026-12-01");
+    expect(a.months).toEqual(["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]);
+    expect(a).toEqual(b);
+  });
   it("중앙값·90% 날·지금 들어온 비율·90% 예상일", () => {
     const r = entryLag(fake(), "2026-12-01");
     const c = r.kinds.find((k) => k.kind === "매입·비용 전표")!;

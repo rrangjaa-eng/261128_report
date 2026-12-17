@@ -6,6 +6,7 @@ import { ALL_SOURCES } from "../view";
 import { pickSettings } from "./settings";
 import { readSavedAt, type SavedAt } from "./savedAt";
 import { readLogs, type LogEntry } from "../transfer/history";
+import { seoulStamp } from "../calc/util";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -79,12 +80,9 @@ export function readBackup(text: string): ReadResult {
   return { ok: true, backup: makeBackup({ extension: j.extension, uploads, now: new Date(j.madeAt), extensionSkipped: j.extensionSkipped === true, reportEdits: isObj(j.reportEdits) ? j.reportEdits : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : null, settings: isObj(j.settings) ? j.settings : null, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) }) };
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** report-backup-YYYYMMDD-HHmm.json (이 PC 시각) */
+/** report-backup-YYYYMMDD-HHmm.json (서울 날짜·시각 — PC 시간대가 달라도 같은 이름) */
 export function backupFileName(now: Date): string {
-  const d = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-  return `report-backup-${d}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+  return `report-backup-${seoulStamp(now)}.json`;
 }
 
 /** 백업 안에 든 것: 자료 이름과 줄 수만. 값(금액 등)은 보이지 않는다. */

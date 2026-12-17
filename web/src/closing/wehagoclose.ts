@@ -14,6 +14,7 @@ import { ACCOUNT_CODES, groupOf, isCode, kindOf, naturalAmount } from "../calc/a
 import { parseAmount } from "../calc/money";
 import type { YearSurplus } from "./surplusbook";
 import { withoutClosingTransfer } from "./statements";
+import { toIso } from "../calc/util";
 
 export type RawRow = Record<string, unknown>;
 export interface CloseLine { label: string; wehago: number | null; ledger: number | null; diff: number | null; same: boolean | null; note?: string }
@@ -187,7 +188,7 @@ export function compareSurplusStatement(rows: RawRow[], book: YearSurplus | unde
   ];
   const unread = w.other;
   const lines = [...ls].sort((a, b) => Number(a.same !== false) - Number(b.same !== false));
-  return { kind: "이익잉여금처분계산서", year, at, basis: `장부(분개장의 결산·처분 전표와 초기이월)로 계산한 처분계산서${w.date ? ` · 위하고 처분확정일 ${w.date.slice(0, 4)}-${w.date.slice(4, 6)}-${w.date.slice(6, 8)}` : ""}`, lines, unread, ...tally(lines) };
+  return { kind: "이익잉여금처분계산서", year, at, basis: `장부(분개장의 결산·처분 전표와 초기이월)로 계산한 처분계산서${w.date ? ` · 위하고 처분확정일 ${toIso(w.date)}` : ""}`, lines, unread, ...tally(lines) };
 }
 
 /** 받은 결산 화면 모두를 장부와 견준다. 올해: 초기이월 + 올해 분개장. 작년: 올해 초기이월(= 작년 말 장부 잔액). */

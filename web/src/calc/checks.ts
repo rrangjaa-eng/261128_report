@@ -3,6 +3,7 @@ import { readPair } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { groupOf } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
+import { toIso } from "./util";
 
 export type CheckStatus = "ok" | "fail" | "unknown";
 export interface CheckResult {
@@ -22,13 +23,13 @@ export interface EvTable { title: string; note?: string; heads: string[]; rows: 
 export interface Evidence { facts: [string, string][]; tables: EvTable[] }
 /** 근거 글에 쓰는 금액(원, 쉼표). */
 export const evWon = (n: number | null | undefined) => (n === null || n === undefined ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
-export const evIso = (d: string | null | undefined) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : String(d ?? ""));
+export const evIso = (d: string | null | undefined) => (d && /^\d{8}$/.test(d) ? toIso(d) : String(d ?? ""));
 
 // 원 단위 금액 합에서 생길 수 있는 부동소수 찌꺼기만 무시한다(사실상 0원 차이).
 const EPS = 1e-6;
 const same = (a: number, b: number) => Math.abs(a - b) < EPS;
 const round = (n: number) => Math.round(n * 100) / 100 + 0;
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const iso = toIso;
 
 /**
  * 시산표 대사: 기준일(asOf, YYYYMMDD 포함)까지 앞 세 자리 묶음마다 (초기이월 + 분개장 증감) 잔액 = 시산표 llp − rrp.

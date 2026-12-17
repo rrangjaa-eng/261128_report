@@ -189,8 +189,4 @@ export function planChanges(log: PlanLog, now: { at: string; lines: Record<strin
 }
 
 /** 그 주 월요일(YYYYMMDD). */
-export function mondayOf(d: string): string {
-  const t = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
-  const wd = (new Date(t).getUTCDay() + 6) % 7;
-  return new Date(t - wd * 86_400_000).toISOString().slice(0, 10).replace(/-/g, "");
-}
+export { mondayOf } from "./util";

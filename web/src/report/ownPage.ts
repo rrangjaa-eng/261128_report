@@ -23,6 +23,7 @@ import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
 import { evidenceHtml } from "./evidenceView";
 import { isGoalRate } from "../calc/targets";
+import { toIso } from "../calc/util";
 
 const MIN_CASH = "minCash";
 /** 팀 목표: { "2026": { 팀 id: 한 해 매출 목표(원) } }. 이 브라우저 저장소에만. */
@@ -79,7 +80,7 @@ function syncPicks(box: ParentNode) {
 }
 /** 직접 넣은 예정 출금 표와 넣는 줄. asOf = YYYY-MM-DD(장부 기준일): 그날까지는 전망에서 빠진다. */
 function manualOutForm(xs: ManualOut[], asOf: string): string {
-  const d = (x: string) => `${x.slice(0, 4)}-${x.slice(4, 6)}-${x.slice(6, 8)}`, cut = asOf.replace(/-/g, "");
+  const d = (x: string) => toIso(x), cut = asOf.replace(/-/g, "");
   const rows = xs.map((x) => `<tr${x.date <= cut ? ' class="is-past"' : ""}><td>${d(x.date)}${x.date <= cut ? `<span class="sub">지남 · 전망에서 빠짐</span>` : ""}</td><td>${esc(x.label)}</td><td class="n">${won(x.amount)}</td><td><button type="submit" class="link-btn" name="del" value="${esc(x.id)}" formnovalidate>삭제</button></td></tr>`).join("");
   return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용"></td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">반영한 금액·날짜 그대로 예상 출금에 들어갑니다. 장부에 들어오면 지워 주세요.</span></form>`;
 }

@@ -8,6 +8,7 @@ import { plSection } from "../calc/accounts";
 import { normalizeJournal } from "../calc/journal";
 import { readPair } from "../calc/money";
 import { withoutClosingTransfer } from "../calc/statement";
+import { toIso } from "../calc/util";
 import type { LedgerEdit } from "./model";
 
 export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
@@ -35,7 +36,7 @@ export function nonOpOfBooks(cur: RawRow[], prev: RawRow[] | null | undefined): 
 }
 export function nonOpFrom(lines: JournalLine[]): NonOpLine[] {
   return lines.filter((l) => plSection(l.account) === "영업외수익").map((l) => ({
-    date: `${l.date.slice(0, 4)}-${l.date.slice(4, 6)}-${l.date.slice(6, 8)}`, deptCode: l.deptCode ?? "", deptName: l.deptCode ? l.deptName || l.deptCode : "부서 없음",
+    date: toIso(l.date), deptCode: l.deptCode ?? "", deptName: l.deptCode ? l.deptName || l.deptCode : "부서 없음",
     account: l.account, accountName: l.accountName, amount: l.credit - l.debit }));
 }
 /** 기간 안 영업외 수익을 부서 코드·계정으로 묶는다. 금액 큰 부서 먼저. */
@@ -76,7 +77,7 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     const num = (r: RawRow) => { const p = readPair(r.mn_bungae1, r.mn_bungae2); return "error" in p ? 0 : p.debit; };
     const main = [...dr].filter((r) => str(r.nm_acctit) !== "부가세대급금").sort((a, b) => num(b) - num(a))[0] ?? dr[0] ?? rs[0]!;
     const d = k.slice(0, 8);
-    facts.set(k, { date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, no: k.slice(9), account: str(main.nm_acctit), trade: str(main.nm_trade) || str(rs.find((r) => str(r.nm_trade))?.nm_trade), amount: dr.reduce((a, r) => a + num(r), 0) });
+    facts.set(k, { date: toIso(d), no: k.slice(9), account: str(main.nm_acctit), trade: str(main.nm_trade) || str(rs.find((r) => str(r.nm_trade))?.nm_trade), amount: dr.reduce((a, r) => a + num(r), 0) });
     years.add(d.slice(0, 4));
   }
   const vouchers: LedgerVoucher[] = [];

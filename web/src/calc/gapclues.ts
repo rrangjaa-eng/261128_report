@@ -5,7 +5,7 @@
 import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { tradeKey } from "./keys";
-import { lineId } from "./util";
+import { lineId, toIso } from "./util";
 import { payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon, WITHHOLD_RATES } from "./projects";
 import { VAT_IN as VAT, vatOfGross } from "./vat";
@@ -91,7 +91,7 @@ export function fitsBundle(line: number, pays: number[]): boolean {
   });
 }
 const projLabel = (l: JournalLine) => l.projectCode ? `[${l.projectCode}]` : "코드 없음";
-const isoD = (d: string) => /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : d;
+const isoD = (d: string) => /^\d{8}$/.test(d) ? toIso(d) : d;
 const vk = (l: JournalLine) => `${l.date}|${l.voucher}`;   // 전표번호는 날마다 새로 매김
 const asLine = (l: JournalLine, amount: number): ClueLine => ({ id: lineId(l), date: isoD(l.date), account: l.accountName, trade: l.tradeName, project: projLabel(l), amount: r0(amount) });
 const topAcc = (ls: JournalLine[], a: (l: JournalLine) => number) => {

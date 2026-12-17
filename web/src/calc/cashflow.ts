@@ -5,7 +5,7 @@ import { parseAmount, readPair } from "./money";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
-import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween } from "./util";
+import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, toIso } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
 import { nextBizDay } from "../worklog/bizday";
 
@@ -402,7 +402,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
 
   // 납부월 범위: 장부일 다음 날의 달 ~ to 의 달. 납부일이 토·일·공휴일이면 다음 영업일.
   const from = addDays(asOf, 1);
-  const biz = (d: string) => nextBizDay(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`).replace(/-/g, "");
+  const biz = (d: string) => nextBizDay(toIso(d)).replace(/-/g, "");
   const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
   for (let m = monthOf(from); m <= monthOf(to); m = addMonths(m, 1)) {
     // 예수금(원천세·지방소득세·4대보험): 거래처(납부처)별로, 그 거래처의 실제 납부 주기대로.

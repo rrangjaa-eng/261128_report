@@ -27,7 +27,9 @@ const STAFF = [
 
 /** 오늘(Date) → 확장 getAll 이 돌려주는 Captures 모양 { 이름: { label, parts: { 열쇠: { at, rows, info? } } } }. */
 export function makeCaptures(now = new Date()) {
-  const Y = now.getFullYear(), curM = now.getMonth() + 1;
+  // 날짜는 사이트와 같이 서울 날짜로(검사 기계 시간대가 UTC 여도 1일 0~9시·12/31 밤에 어긋나지 않게, 연도 넘어갈 때 점검 #12).
+  const kst = new Date(now.getTime() + 9 * 3600 * 1000);
+  const Y = kst.getUTCFullYear(), curM = kst.getUTCMonth() + 1;
   const at = now.toISOString();
   const lastDay = (m) => new Date(Date.UTC(Y, m, 0)).getUTCDate();
   const ymd = (m, d) => `${Y}${pad(m)}${pad(Math.min(d, lastDay(m)))}`;
@@ -56,7 +58,7 @@ export function makeCaptures(now = new Date()) {
     rows.push(j(ymd(m, 28), no, seq++, "10300", "보통예금", 50_000, 0), j(ymd(m, 28), no++, seq++, "90100", "이자수익", 0, 50_000));
     cash += 50_000;
   }
-  const asOf = ymd(curM, now.getDate());
+  const asOf = ymd(curM, kst.getUTCDate());
   const nm = curM === 12 ? 1 : curM + 1, ny = curM === 12 ? Y + 1 : Y;
   const planDate = (d) => `${ny}${pad(nm)}${pad(d)}`;
   // 작년 분개장: 작년에 끝난 가상 프로젝트(올해 표에는 없고 「작년」 표에만) + 해를 넘긴 P01 작년 몫. 차변 합 = 대변 합.
@@ -104,4 +106,12 @@ export function makeCaptures(now = new Date()) {
 /** /api/latest 가 돌려주는 백업 파일(web/src/backup/format.ts Backup) — 읽기 전용 보기용. */
 export function makeLatest(now = new Date()) {
   return { kind: "report-261128-backup", version: 1, madeAt: now.toISOString(), extension: makeCaptures(now), uploads: {} };
+}
+
+/** 월/일 → 오늘(서울)에 가장 가까운 해의 YYYY-MM-DD(작년·올해·내년 중). */
+export function nearDate(m, d, now = new Date()) {
+  const t = Date.parse(new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10));
+  const y = new Date(t).getUTCFullYear();
+  const c = [y - 1, y, y + 1].map((yy) => `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+  return c.reduce((a, b) => (Math.abs(Date.parse(b) - t) < Math.abs(Date.parse(a) - t) ? b : a));
 }

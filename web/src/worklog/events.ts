@@ -2,13 +2,14 @@
 // 사이트 기록은 일지 "후보"이고, 처리량 표에는 누르지 않아도 「사이트 기록」으로 들어간다(검토 결정 라-2, 일지로 옮긴 것은 한 번만).
 import type { CheckLog, Entry, Evidence, SiteEvent, Worklog } from "./model";
 import { EVENT_AREA, evDismissed, hiddenEvent } from "./model";
+import { seoulIso, isoAddDays, toIso } from "../calc/util";
 
-const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
+const day = (iso: string) => seoulIso(iso);
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 
 // ───────── 사이트 기록 만들기 ─────────
 export function transferEvent(x: { madeAt: string; payDate: string; file: string; items: { sig: string; amount: number }[] }): SiteEvent {
-  const pd = /^\d{8}$/.test(x.payDate) ? `${x.payDate.slice(0, 4)}-${x.payDate.slice(4, 6)}-${x.payDate.slice(6, 8)}` : x.payDate;
+  const pd = /^\d{8}$/.test(x.payDate) ? toIso(x.payDate) : x.payDate;
   return { id: `이체 파일|${x.madeAt}`, type: "이체 파일", at: x.madeAt, date: day(x.madeAt), label: `대량이체 파일 작성(지급일 ${md(pd)}, ${x.items.length}건)`,
     qty: { item: "지급", amount: x.items.length, unit: "건" }, amount: x.items.reduce((a, i) => a + i.amount, 0), due: pd, keys: [`지급일:${pd}`] };
 }
@@ -48,7 +49,7 @@ export const OLD_OFF_UNTIL = "2026-12-04";
 /** 최근 days일 사이트 기록 중 아직 일지로 만들지 않은 것(최근 것 먼저). 「안 씀」 누른 것도 숨기지 않는다(사용자 2026-12-08). 단 OLD_OFF_UNTIL 까지의 안 씀은 숨김. */
 export function candidates(wl: Worklog, today: string, days = 7): SiteEvent[] {
   const used = new Set(wl.entries.filter((e) => !e.deleted && e.fromEvent).map((e) => e.fromEvent));
-  const from = new Date(Date.parse(today + "T00:00:00Z") - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const from = isoAddDays(today, -(days - 1));
   return (wl.events ?? []).filter((e) => e.date >= from && e.date <= today && !used.has(e.id) && !hiddenEvent(e.id) && !(e.date <= OLD_OFF_UNTIL && evDismissed(wl, e.id))).sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 /** 금액도 함께 옮긴다(일지로 옮긴 사이트 기록은 집계에서 빠지므로, 코덱스 검토 업무일지 M05). */

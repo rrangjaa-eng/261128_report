@@ -2,11 +2,12 @@
 // 순서: 한 줄 결론(건강 점검) → 까닭(세 가지 질문) → 회사 상태 판정 → 근거 표(현금흐름표·이익과 현금 맞추기·달별) → 이 표로 알 수 있는 것 → 할 일과 효과 → 쉬운 뜻 → 세무사에게 물을 것.
 import { ITEMS, REC, type CashStatement, type Section } from "./cashstmt";
 import { GLOSSARY, SIGN_WORD, diagnose, health, improve, insights, type Level } from "./cashread";
+import { toIso } from "../calc/util";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(Math.round(n)).toLocaleString("ko-KR")}원`;
-const day = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const day = toIso;
 const TAG: Record<Level, [string, string]> = { ok: ["양호", "is-in"], info: ["참고", "is-in"], warn: ["주의", "is-check"] };
 const tag = (l: Level) => `<span class="tag ${TAG[l][1]}">${TAG[l][0]}</span>`;
 const SEC: [Section, string, string][] = [["op", "① 영업활동 현금흐름", "행사 대금 회수액에서 협력업체·카드·급여·세금 지급액을 제외한 것"], ["inv", "② 투자활동 현금흐름", "정기예금·보증금·고정자산처럼 현금은 나가도 회사 자산으로 남는 지출과 그 회수액"], ["fin", "③ 재무활동 현금흐름", "금융기관·대표이사·주주와의 자금 거래(차입·상환·증자·배당)"]];
