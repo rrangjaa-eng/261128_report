@@ -1,6 +1,6 @@
 // 그림 글씨가 선과 겹치지 않게(사용자 2026-12-01).
 import { describe, it, expect } from "vitest";
-import { lineChart } from "./charts";
+import { lineChart, bulletChart, columnsChart, FS } from "./charts";
 
 describe("꺾은선 「가장 적음」 이름표", () => {
   it("낮은 곳 뒤로 같은 높이 선이 이어져도 이름표가 선 위에 놓이지 않는다", () => {
@@ -9,7 +9,7 @@ describe("꺾은선 「가장 적음」 이름표", () => {
     const circle = h.match(/<circle cx="([\d.]+)" cy="([\d.]+)" r="4.5"/)!;
     const t = h.match(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>가장 적음/)!;
     const lineY = +circle[2], textY = +t[2];
-    expect(textY - 11 > lineY + 1 || textY + 3 < lineY - 1).toBe(true);   // 글자 칸이 선 높이를 지나지 않음
+    expect(textY - FS > lineY + 1 || textY + 3 < lineY - 1).toBe(true);   // 글자 칸이 선 높이를 지나지 않음
     expect(h).toContain('paint-order="stroke"');
   });
 });
@@ -58,5 +58,17 @@ describe("올해 전망 쌓은 막대(확정 · 확보 · 목표까지)", () => 
     expect(h).not.toContain("sb-hatch");
     const fills = [...h.matchAll(/<rect [^>]*fill="([^"]+)" stroke=/g)].map((m) => m[1]);
     expect(fills.slice(0, 3)).toEqual(["#3a3a3a", "#a8a8a8", "#fff"]);   // 막대 세 칸(뒤는 같은 색 범례)
+  });
+});
+
+describe("그림 글씨는 인쇄 최소 9pt(STANDARD 5절, 2026-12-17)", () => {
+  it("모든 그림의 글자 크기는 12 이상(종이 본문 너비에서 거의 1:1로 그려짐)", () => {
+    const outs = [
+      lineChart({ label: "a", x: ["1", "2", "3"], series: [{ label: "확정", values: [1e8, 2e8, 3e8] }, { label: "예상", values: [null, 2e8, 4e8] }] }),
+      bulletChart({ label: "b", rows: [{ name: "1팀", value: 1e8, target: 2e8, note: "50%" }] }),
+      columnsChart({ label: "c", x: ["1월"], a: { label: "매출", values: [1e8] }, b: { label: "이익", values: [1e7] } }),
+      stackBar({ label: "d", parts: [{ label: "확정", value: 1e8 }], target: null }),
+    ];
+    for (const h of outs) for (const m of h.matchAll(/font-size="([\d.]+)"/g)) expect(+m[1]!).toBeGreaterThanOrEqual(12);
   });
 });

@@ -11,6 +11,7 @@ import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { aheadRows, decisionRows, leadSummary, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
 import { deadlineRows } from "./events";
 import { esc } from "../report/format";
+import { FS } from "../report/charts";
 
 /** 업무 보고 표: 모든 줄이 비었거나 「–」뿐인 칸은 뺀다(빈 칸이 자리만 차지하지 않게). 합계 줄·합친 칸이 있는 표는 그대로. */
 const CELL = /<td(?=[\s>])[^>]*>[\s\S]*?<\/td>/g;
@@ -321,8 +322,8 @@ function bars(us: Unit[], end: string): string {
   const one = ({ u, m }: { u: Unit; m: Metric }) => {
     const max = Math.max(m.before!, m.after!, 1), w = (v: number) => Math.max(2, Math.round((v / max) * 180));
     return `<figure class="wl-bar"><figcaption>${esc(u.title)} · ${esc(m.name)}</figcaption><svg viewBox="0 0 300 46" width="300" height="46" role="img" aria-label="${esc(m.name)} 전 ${m.before}${esc(m.unit)}, 후 ${m.after}${esc(m.unit)}">
-<text x="0" y="15" font-size="11">전</text><rect x="22" y="5" width="${w(m.before!)}" height="13" fill="#888"/><text x="${28 + w(m.before!)}" y="15" font-size="11">${esc(withUnit(m.before!, m.unit))}</text>
-<text x="0" y="37" font-size="11">후</text><rect x="22" y="27" width="${w(m.after!)}" height="13" fill="#000"/><text x="${28 + w(m.after!)}" y="37" font-size="11">${esc(withUnit(m.after!, m.unit))}</text></svg></figure>`;
+<text x="0" y="15" font-size="${FS}">전</text><rect x="22" y="5" width="${w(m.before!)}" height="13" fill="#888"/><text x="${28 + w(m.before!)}" y="15" font-size="${FS}">${esc(withUnit(m.before!, m.unit))}</text>
+<text x="0" y="37" font-size="${FS}">후</text><rect x="22" y="27" width="${w(m.after!)}" height="13" fill="#000"/><text x="${28 + w(m.after!)}" y="37" font-size="${FS}">${esc(withUnit(m.after!, m.unit))}</text></svg></figure>`;
   };
   return sub(7, "전후 비교", `<div class="wl-bars">${ms.map(one).join("")}</div>`);
 }

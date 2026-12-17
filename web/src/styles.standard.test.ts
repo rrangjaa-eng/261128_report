@@ -94,6 +94,13 @@ describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절
     }
     expect(bad).toEqual([]);
   });
+  it("코드로 그리는 그림(SVG)은 글자 크기를 숫자로 박지 않는다 — report/charts.ts FS 한 곳(12 = 인쇄 9pt)", () => {
+    const src = new URL("./", import.meta.url);
+    const all = (fs as unknown as { readdirSync(p: URL, o: { recursive: true }): string[] }).readdirSync(src, { recursive: true })
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    const bad = all.flatMap((f) => [...fs.readFileSync(new URL(f, src), "utf8").matchAll(/font-size(?:="|:\s*)(\d[\d.]*)/g)].map((m) => `${f}: ${m[0]}`));
+    expect(bad).toEqual([]);
+  });
   it("종이 문서 CSS(03·06·18)의 @media 밖 규칙도 인쇄에 그대로 쓰이므로 12px 이상", () => {
     const outside = (s: string) => {
       let out = "", i = 0;
@@ -111,6 +118,13 @@ describe("인쇄 글씨는 9pt(12px) 아래로 줄이지 않는다(STANDARD 5절
       const v = px(m[2]!);
       if (v !== null && v < 11.99) bad.push(`${f}: ${m[1]!.trim()} → ${m[2]}`);
     }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("인쇄 쪽 넘김: 「뒤에서 넘기지 않음」은 제목에만(2026-12-17)", () => {
+  it("break-after: avoid 는 표 밑 설명(.remark)까지 잡는 넓은 「.sub-item > p」 에 걸지 않는다", () => {
+    const bad = files.flatMap((f) => [...css(f).matchAll(/([^{}]+)\{[^{}]*break-after:\s*avoid/g)].flatMap((m) => m[1]!.split(",").map((x) => x.trim()).filter((x) => /\.sub-item\s*>\s*p$/.test(x)).map((x) => `${f}: ${x}`)));
     expect(bad).toEqual([]);
   });
 });

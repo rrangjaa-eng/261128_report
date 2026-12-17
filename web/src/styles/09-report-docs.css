@@ -98,7 +98,8 @@
   .kdoc .sub-item { margin: 8px 0; }
   /* 쪽 나눔(점검 2026-12-02): 표 밑 설명 한 줄만 다음 쪽 맨 위에 남지 않게, 항목 제목이 쪽 끝에 홀로 남지 않게 */
   .kdoc .remark, .kdoc .note { break-before: avoid; orphans: 3; widows: 3; }
-  .kdoc .item > h2, .kdoc .sub-item > h3, .kdoc .annex-title { break-after: avoid; }
+  /* 항목 제목(가. …)은 sub-item 의 첫 p 뿐 — 표 밑 .remark 도 p 이므로 「> p」 로 넓게 잡으면 설명 뒤에서도 쪽을 못 넘겨 다음 항목까지 통째로 밀림(2026-12-17 월간 3개월 표). */
+  .kdoc .item > h2, .kdoc .sub-item > p:first-child, .kdoc .sub-item > h3, .kdoc .annex-title { break-after: avoid; }
 }
 @media print { .kdoc .grid th.n { width: auto; } }
 .kdoc .grid .mg-evt td, .kdoc .grid .mg-evt th { word-break: normal; }
