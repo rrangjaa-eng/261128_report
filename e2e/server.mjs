@@ -11,3 +11,56 @@ export async function startServer(root = fileURLToPath(new URL("../dist", import
   const { port } = server.address();
   return { url: `http://127.0.0.1:${port}`, close: () => new Promise((ok) => server.close(ok)) };
 }
+
+/** 확장 흉내(검사 run.mjs·겉모양 비교 style-diff.mjs 가 함께 씀, 중복 계산 묶음 12-다). */
+export async function fakeExtension(page, captures) {
+  // 확장 흉내: main.ts ask() 가 보내는 ping·getAll·status·collect·restore·law 에 background.js onMessageExternal 과 같은 모양으로 답한다.
+  await page.addInitScript((captures) => {
+    const runtime = { lastError: undefined, sendMessage(_id, msg, cb) {
+      const t = msg && msg.type;
+      const v = t === "ping" ? { ok: true, version: "9.9.9" }
+        : t === "getAll" ? (window.__getAll = (window.__getAll || 0) + 1, { ok: true, captures: structuredClone(captures) })
+        : t === "status" ? { ok: true, running: false, finishedAt: "", steps: [] }
+        : t === "collect" ? (window.__collects = [...(window.__collects || []), msg], { ok: true, started: false })
+        : t === "restore" ? { ok: true }
+        : t === "law" ? { status: 503, error: "검사용 확장" }
+        : undefined;
+      setTimeout(() => cb(v), 5);
+    } };
+    window.chrome = Object.assign(window.chrome || {}, { runtime });
+  }, captures);
+}
+
+/** 서버 API 가짜 응답(server/app.mjs 와 같은 모양). extension = 확장이 있으면 /api/latest 는 없음, saved = 되살릴 값, log = {unknownApi, worklogPosts}. */
+export async function fakeApi(page, { latest, extension, saved = null, log }) {
+  await page.route("**/api/**", (route) => {
+    const req = route.request(), u = new URL(req.url()), p = u.pathname, get = req.method() === "GET";
+    const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body) });
+    switch (p) {
+      case "/api/me": return json({ email: "tester@example.com" });
+      case "/api/save": return json({ status: 200, saved: true });
+      case "/api/worklog": case "/api/accounts":
+        if (p === "/api/worklog" && !get) log.worklogPosts.push(req.postData() ?? "");
+        return json(get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" });
+      case "/api/latest": return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);
+      case "/api/law": {
+        const q = u.searchParams;
+        return json({ status: 200, law: q.get("law"), jo: Number(q.get("jo")), sub: Number(q.get("sub") || 0), title: "검사용 조문", mst: "0",
+          effective: "20260101", text: "검사용 가짜 조문입니다.", hash: "e2e", fetchedAt: new Date().toISOString() });
+      }
+      case "/api/law-delegated": {
+        // 그 조문을 부르는 시행령·시행규칙(검사용): 통합고용(조특법 29조의8)만 시행령 조문 하나.
+        const q = u.searchParams, hire = q.get("law") === "조세특례제한법" && q.get("jo") === "29" && q.get("sub") === "8";
+        return json({ status: 200, law: q.get("law"), jo: Number(q.get("jo")), sub: Number(q.get("sub") || 0), none: [], cut: false, hash: hire ? "e2e-d" : "",
+          items: hire ? [{ law: "조세특례제한법 시행령", jo: 26, sub: 8, title: "제26조의8", effective: "20260918", text: "법 제29조의8제1항 검사용 가짜 시행령: 400만원, 900만원, 1천만원" }] : [] });
+      }
+      case "/api/law-oc": return json({ oc: "" });
+      case "/api/saved-values": return json({ status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {}, ...(saved ?? {}) });
+      case "/api/saved-points": return json({ status: 200, points: [] });
+      // 자금계획 줄 기록(server/planlog.mjs 모양): 지금 자금계획에 없는 줄 하나 → 「없어짐」 한 줄
+      case "/api/planlog": return json({ status: 200, more: false, log: { version: 1, from: "2026-11-30T00:00:00.000Z", at: "2026-11-30T00:00:00.000Z", last: "",
+        lines: { "999-2026110101": { t: "999", tn: "검사상사", f: "1", io: "지급", h: [["2026-11-30T00:00:00.000Z", "20261226", 1000000]] } } } });
+      default: log.unknownApi.push(`${req.method()} ${p}`); return json({ error: "검사에 없는 API" }, 404);
+    }
+  });
+}

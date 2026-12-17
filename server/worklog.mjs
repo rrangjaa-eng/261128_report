@@ -6,19 +6,36 @@ export const WORKLOG = "worklog/worklog.json";
 // 한도: 한 해 약 1MB씩 늘어 5MB 는 몇 해 안에 찬다(연도 넘어갈 때 점검 #31) → 30MB(백업 압축 본문 한도와 같은 크기, Cloud Run 요청 한도 32MB 안).
 // 사이트 web/src/worklog/importFile.ts IMPORT_MAX 가 이 값을 그대로 쓴다.
 export const WORKLOG_MAX = 30 * 1024 * 1024;
-const API = "https://storage.googleapis.com";
+/** 구글 클라우드 버킷 주소. 버킷을 읽고 쓰는 서버 파일이 모두 이것을 쓴다(중복 계산 묶음 12-다). */
+export const GCS_API = "https://storage.googleapis.com";
+const API = GCS_API;
 
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+/** 배열이 아닌 객체인지(서버·planrow 가 함께 씀). */
+export const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** 버킷 목록(prefix 아래)을 쪽을 넘기며 모두 읽는다. fields 는 주소에 그대로 넣는 꼴(예: "items(name)"). → [{name, …}] */
+export async function listNames({ fetchFn = globalThis.fetch, bucket, auth, prefix, fields = "items(name)", what = "목록" }) {
+  const out = [];
+  let page = "";
+  do {
+    const r = await fetchFn(`${API}/storage/v1/b/${encodeURIComponent(bucket)}/o?prefix=${encodeURIComponent(prefix)}&fields=${fields},nextPageToken${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`, { headers: { authorization: auth } });
+    if (!r.ok) throw new Error(`${what} 실패(${r.status})`);
+    const j = await r.json();
+    out.push(...(j.items ?? []));
+    page = j.nextPageToken ?? "";
+  } while (page);
+  return out;
+}
+
+/** 버킷 JSON 칸의 사본 이름 「<칸>/history/<서울 시각>.json」(업무일지·계좌). */
+export const jsonHistoryName = (dir, now) => `${dir}/history/${seoulStamp(now).slice(0, 23).replace(/[:.]/g, "-")}.json`;
 /** 일지 모양인지(서버는 모양만 본다. 칸 검사는 화면에서). 화면 readWorklog 도 이 함수로 겉모양을 본다(중복 계산 묶음 11). */
 export function goodWorklog(v) {
   return isObj(v) && v.version === 1 && Array.isArray(v.entries) && Array.isArray(v.cases) && Array.isArray(v.reports)
     && (v.todos === undefined || Array.isArray(v.todos)) && (v.checks === undefined || isObj(v.checks)) && (v.events === undefined || Array.isArray(v.events)) && (v.dismissed === undefined || Array.isArray(v.dismissed)) && (v.routines === undefined || Array.isArray(v.routines)) && (v.months === undefined || isObj(v.months));
 }
 
-export function worklogHistoryName(now) {
-  const s = seoulStamp(now).slice(0, 23).replace(/[:.]/g, "-");
-  return `worklog/history/${s}.json`;
-}
+export const worklogHistoryName = (now) => jsonHistoryName("worklog", now);
 
 export function makeWorklogStore({ bucket, token, fetchFn, now }) {
   return makeJsonStore({ bucket, token, fetchFn, now, name: WORKLOG, max: WORKLOG_MAX, valid: goodWorklog, historyName: worklogHistoryName, what: "일지" });

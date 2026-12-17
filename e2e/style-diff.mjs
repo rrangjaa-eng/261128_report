@@ -6,7 +6,7 @@
 // 화면: PC 1280·1920, 태블릿 768, 휴대폰 390, 낮은 화면 1280×480 에서 아래 주소들 + 보고서 4종은 인쇄(print) 모양도. 마우스를 올린 모양(:hover)·열린 창은 보지 않는다.
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { startServer } from "./server.mjs";
+import { fakeApi, fakeExtension, startServer } from "./server.mjs";
 import { makeCaptures, makeLatest } from "./fixtures.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -107,26 +107,8 @@ async function open(url, vp) {
     ...(vp.name === "phone" ? { isMobile: true, hasTouch: true } : {}) });
   const page = await ctx.newPage();
   if (process.env.SD_LOOK) await page.addInitScript(() => { window.__sdLook = true; });
-  await page.addInitScript((captures) => {
-    const runtime = { lastError: undefined, sendMessage(_id, msg, cb) {
-      const t = msg && msg.type;
-      const v = t === "ping" ? { ok: true, version: "9.9.9" } : t === "getAll" ? { ok: true, captures: structuredClone(captures) }
-        : t === "status" ? { ok: true, running: false, finishedAt: "", steps: [] } : t === "collect" ? { ok: true, started: false }
-        : t === "restore" ? { ok: true } : t === "law" ? { status: 503, error: "검사용 확장" } : undefined;
-      setTimeout(() => cb(v), 5);
-    } };
-    window.chrome = Object.assign(window.chrome || {}, { runtime });
-  }, captures);
-  await page.route("**/api/**", (route) => {
-    const p = new URL(route.request().url()).pathname, get = route.request().method() === "GET";
-    const body = p === "/api/me" ? { email: "tester@example.com" }
-      : p === "/api/worklog" || p === "/api/accounts" ? (get ? { status: 200, data: null, generation: "0" } : { status: 200, generation: "1" })
-      : p === "/api/saved-values" ? { status: 200, name: "latest", madeAt: null, checkFixes: {}, settings: {}, reportEdits: {} }
-      : p === "/api/saved-points" ? { status: 200, points: [] }
-      : p === "/api/planlog" ? { status: 200, more: false, log: { version: 1, from: "2026-11-30T00:00:00.000Z", at: "2026-11-30T00:00:00.000Z", last: "", lines: {} } }
-      : p === "/api/latest" ? null : { status: 200 };
-    return route.fulfill({ status: body ? 200 : 404, contentType: "application/json; charset=utf-8", body: JSON.stringify(body ?? { error: "없음" }) });
-  });
+  await fakeExtension(page, captures);
+  await fakeApi(page, { latest: null, extension: true, log: { unknownApi: [], worklogPosts: [] } });
   await page.goto(url + "/#today");
   await page.waitForFunction(() => /수집|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list table"), null, { timeout: 20000 });
   return page;

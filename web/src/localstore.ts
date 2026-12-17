@@ -5,6 +5,13 @@ import { failed } from "./failNote";
 
 export type Captures = Record<string, Capture>;
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** 조각 설명(info)은 없거나, 글자·숫자 값만 든 객체. */
+const goodInfo = (i: unknown) => i === undefined || (isObj(i) && Object.values(i).every((v) => typeof v === "string" || typeof v === "number"));
+/** 자료 하나({label, parts:{열쇠:{at, rows:[], info?}}})가 맞는 모양인지. 백업 읽기(backup/format.ts)와 확장 되살리기(restore-lib.js)가 함께 쓴다(중복 계산 묶음 12-다). */
+export const goodCapture = (c: unknown): c is Capture => isObj(c) && typeof c.label === "string" && isObj(c.parts)
+  && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows) && goodInfo(p.info));
+
 /** 키 하나에 값 하나를 두는 저장 칸. 실제는 IndexedDB, 시험은 메모리. */
 export interface Backend { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> }
 

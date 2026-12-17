@@ -1,14 +1,10 @@
 // 백업에서 되살릴 자료의 모양을 살핀다(순수 함수, 시험 가능).
 import { SOURCES, scrub } from "./lib.js";
+import { goodCapture } from "../../web/src/localstore.ts";
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** 조각 설명(info, 0.4.0: 기준일·받은 시각·줄 수 등)은 없거나, 글자·숫자 값만 든 객체. */
-const goodInfo = (i) => i === undefined || (isObj(i) && Object.values(i).every((v) => typeof v === "string" || typeof v === "number"));
-
-/** 자료 하나({label, parts:{열쇠:{at, rows:[], info?}}})가 맞는 모양인지. */
-const goodCapture = (c) => isObj(c) && typeof c.label === "string" && isObj(c.parts)
-  && Object.values(c.parts).every((p) => isObj(p) && typeof p.at === "string" && Array.isArray(p.rows) && goodInfo(p.info));
+// 자료 하나의 모양(조각 at·rows·info)은 화면 백업 읽기와 같은 함수(web/src/localstore.ts goodCapture, 중복 계산 묶음 12-다).
 
 /** 되살릴 자료 전체를 살핀다. 아는 자료 이름(SOURCES)만 받고, 이름표는 확장 것을 쓰며, 줄은 다시 개인정보를 걸러 낸다. */
 export function checkRestore(captures) {

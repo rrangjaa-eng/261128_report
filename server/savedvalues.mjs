@@ -2,19 +2,12 @@
 // 2026-12-01: 브라우저 사이트 데이터를 지우자 직접 정한 값(거래처 잇기 93건·결산 답 37개)이 사라지고,
 // 빈 값이 다시 클라우드에 올라가 최신본도 비었다. 사이트는 열 때 최신본에서 빈 칸을 채우고(되살리기),
 // 본인은 기록(history/)에서 고른 시점의 값을 되살릴 수 있다. 받은 자료(extension·uploads)는 돌려주지 않는다.
-import { gunzip } from "node:zlib";
-import { promisify } from "node:util";
-
-const gunzipAsync = promisify(gunzip);
 // 백업 하나(20MB)를 읽는 동안 다른 요청이 기다리지 않게: 압축 풀기는 따로(비동기), 읽은 뒤 차례를 양보한다(2026-12-04 느림 고침).
 const yieldTurn = () => new Promise((ok) => setImmediate(ok));
-import { LATEST } from "./cloudsave.mjs";
+import { HISTORY_NAME as NAME, LATEST, SNAPSHOT_NAME as FIXED, unzipJson } from "./cloudsave.mjs";
+import { GCS_API as API, isObj, listNames } from "./worklog.mjs";
 
-const API = "https://storage.googleapis.com";
-// 시각 이름(모은 자료가 바뀐 저장)과 그날 「정한 값」 기록(<날짜>-edits, cloudsave.mjs editsName — 그날 안에서는 덮어써짐).
-const NAME = /^history\/\d{4}-\d{2}-\d{2}(T\d{2}-\d{2}-\d{2}|-edits)\.json\.gz$/;
-const FIXED = /T\d{2}-\d{2}-\d{2}\.json\.gz$/;   // 바뀌지 않는 기록만 담아 둔다
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// 기록 이름 규칙(시각 이름 = 바뀌지 않아 담아 둠, 그날 「정한 값」 -edits = 그날 안에서 덮어써짐)은 cloudsave.mjs 한 곳.
 
 /** 백업 → 본인이 정한 값만. */
 export function valuesOf(b) {
@@ -44,23 +37,13 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch, max
     const r = await fetchFn(`${API}/storage/v1/b/${b}/o/${encodeURIComponent(name)}?alt=media`, { headers: { authorization: auth } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`읽기 실패(${r.status})`);
-    let buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b) buf = await gunzipAsync(buf, { maxOutputLength: 200 * 1024 * 1024 });
-    const v = valuesOf(JSON.parse(buf.toString("utf8")));
+    const v = valuesOf(await unzipJson(Buffer.from(await r.arrayBuffer())));
     await yieldTurn();
     return v;
   }
 
   async function names(auth) {
-    const out = [];
-    let page = "";
-    do {
-      const r = await fetchFn(`${API}/storage/v1/b/${b}/o?prefix=history%2F&fields=items(name),nextPageToken${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`, { headers: { authorization: auth } });
-      if (!r.ok) throw new Error(`목록 실패(${r.status})`);
-      const j = await r.json();
-      for (const it of j.items ?? []) if (NAME.test(it.name)) out.push(it.name);
-      page = j.nextPageToken ?? "";
-    } while (page);
+    const out = (await listNames({ fetchFn, bucket, auth, prefix: "history/", what: "목록" })).map((it) => it.name).filter((n) => NAME.test(n));
     return out.sort().reverse().slice(0, max);
   }
 

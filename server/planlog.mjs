@@ -5,19 +5,15 @@
 // 줄 하나: { t: 거래처코드, tn: 거래처, f: 자금항목 코드, io: 입금/지급, h: [[받은 시각, 예정일 YYYYMMDD, 금액], …], x?: 없어진 것을 처음 본 시각 }
 // 받은 시각 = 그 수집에서 자금계획 조각을 받은 시각(저장 시각 아님). at = 넣은 것 중 가장 늦은 받은 시각, last = 마지막으로 본 history 이름.
 // 없어짐은 그 줄의 마지막 예정월을 그 수집이 실제로 받았을 때만 적는다(그 달·그 자금항목을 안 받았으면 모름으로 둔다).
-import { gunzip } from "node:zlib";
-import { promisify } from "node:util";
 import { planLines, planOriginKey } from "./planrow.mjs";
-
-const gunzipAsync = promisify(gunzip);
+import { GCS_API as API, isObj, listNames } from "./worklog.mjs";
+import { SNAPSHOT_NAME as FIXED, unzipJson } from "./cloudsave.mjs";
 // 백업 하나를 풀고 읽는 데 서버 CPU 가 0.17초쯤 든다(실제 20MB, 2026-12-04 잼). 216개를 한 요청에 몰아 하면
 // 그동안 다른 화면 요청이 기다려 사이트 전체가 느려졌다 → 파일마다 차례를 양보하고, 한 요청은 budgetMs 안에서만 채운다.
 const yieldTurn = () => new Promise((ok) => setImmediate(ok));
 
 export const PLANLOG = "planlog/planlog.json";
-const API = "https://storage.googleapis.com";
-const FIXED = /^history\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json\.gz$/;   // 모은 자료가 바뀐 저장만(-edits 는 자료가 같음)
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// 읽는 기록은 모은 자료가 바뀐 저장(시각 이름, cloudsave.mjs SNAPSHOT_NAME)만(-edits 는 자료가 같음).
 /** 원전표 열쇠·거래처코드 비교는 화면 계산과 같은 server/planrow.mjs 한 곳(예전엔 여기 따로 적고 planlogParity.test 로 맞춤). */
 export { tradeKey } from "./planrow.mjs";
 export const lineKey = (r) => planOriginKey(r.rmk_fplan, r.cd_trade);
@@ -76,16 +72,7 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
     return true;
   }
   async function names(auth, after) {
-    const out = [];
-    let page = "";
-    do {
-      const r = await fetchFn(`${API}/storage/v1/b/${b}/o?prefix=history%2F&fields=items(name),nextPageToken${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`, { headers: { authorization: auth } });
-      if (!r.ok) throw new Error(`기록 목록 실패(${r.status})`);
-      const j = await r.json();
-      for (const it of j.items ?? []) if (FIXED.test(it.name) && it.name > after) out.push(it.name);
-      page = j.nextPageToken ?? "";
-    } while (page);
-    return out.sort();
+    return (await listNames({ fetchFn, bucket, auth, prefix: "history/", what: "기록 목록" })).map((it) => it.name).filter((n) => FIXED.test(n) && n > after).sort();
   }
   /** 백업 하나 읽기. 잠깐의 실패(연결·5xx·408·429)와 권한 실패(401·403 — 권한을 고치면 다시 읽어야 함)는 transient 로 던져 다음에 같은 기록부터 다시 읽는다.
    *  그 밖의 실패(압축·모양이 망가짐, 너무 큼, 다른 4xx)는 다시 읽어도 같으므로 transient 없이 던진다 → 건너뛴 기록으로 남긴다(사후 검토 2026-12-17). */
@@ -97,8 +84,7 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
     if (!r.ok) { const e = new Error(`기록 읽기 실패(${r.status})`); throw r.status >= 500 || [401, 403, 408, 429].includes(r.status) ? again(e) : e; }
     let buf;
     try { buf = Buffer.from(await r.arrayBuffer()); } catch (e) { throw again(new Error(`기록 받기 끊김(${e?.message || e})`)); }
-    if (buf.length > 1 && buf[0] === 0x1f && buf[1] === 0x8b) buf = await gunzipAsync(buf, { maxOutputLength: 200 * 1024 * 1024 });
-    return JSON.parse(buf.toString("utf8"));
+    return unzipJson(buf);
   }
 
   /** 백업 하나를 기록에 넣는다(자금계획을 받지 않은 수집, 이미 넣은 것보다 새 자금계획이 아닌 저장(다른 기기의 예전 자료 등)은 넘긴다). */
