@@ -26,7 +26,7 @@ const at = "2026-11-30T00:00:00Z";
 const j = (d: string, no: string, seq: string, acct: string, nm: string, dr: number, cr: number, t = "", tn = "", pj = "") =>
   ({ da_date: d, no_acct: no, sq_acttax2: seq, cd_acctit: acct, nm_acctit: nm, mn_bungae1: dr, mn_bungae2: cr, cd_trade: t, nm_trade: tn, nm_project: pj, nm_remark: "" });
 const prj = (i: number) => ({ 행사명: `[P${i}] 행사${i}`, 클라이언트: "A", 팀: i % 2 ? "1팀" : "2팀", 행사일: `2026-11-${String(i + 1).padStart(2, "0")}`, 계산서: "", 견적금액: String(i * 1_000_000), 실행가: String(i * 50), pro_num: String(70 + i) });
-const pay = (i: number) => ({ 번호: String(i), 파트너: "B", 금액: String(i * 10), 지급예정일: "2026-12-04", 행사명: `[P${i}] 행사${i}`, pro_num: String(70 + i), quo_num: "1" });
+const pay = (i: number) => ({ 번호: String(i), 파트너: "B", 금액: String(i * 10), 지급예정일: "2026-12-04", 행사명: `[P${i}] 행사${i}`, pro_num: String(70 + i), quo_num: String(i) });
 /** 2026-11-30 실제 모양: page=1,2,3…이 한 줄씩 밀린 쪽(쪽마다 3줄)이라 같은 줄이 여러 쪽에 걸림. */
 const sliding = <T,>(xs: T[], size = 3) => Object.fromEntries(xs.map((_, i) => [`page=${i + 1}`, { at, rows: xs.slice(i, i + size) }]));
 const caps: Captures = {

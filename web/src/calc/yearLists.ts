@@ -1,0 +1,79 @@
+// 인트라넷 연도별 목록(프로젝트·지급요청) 공통 규칙(사용자 2026-12-17: 내년 지급요청도 읽고, 1월에도 2026년 것이 이어지게, 땜빵 말고 한 곳에서).
+// 인트라넷 목록은 해마다 따로 보인다. 확장은 기본 목록(그때의 올해)과 작년·내년 목록을 받는다(조각 열쇠에 gyear=YYYY).
+// 규칙:
+//   · 조각의 해 = 열쇠의 gyear, 없으면(기본 목록) 받은 때의 서울 해. 1월에 기본 목록이 새해가 되어도 해가 섞이지 않는다.
+//   · 한 해 목록은 그 해를 가장 늦게 받은 자료 하나로만 본다(12월에 「내년」으로 받은 것과 1월에 기본으로 받은 것이 같은 해면 1월 것).
+//     오래된 자료에만 남은 줄(그새 지운 요청)이 계속 남지 않게.
+//   · 해 목록끼리 같은 것(열쇠가 같음)은 한 번만, 늦게 받은 것. 열쇠는 프로젝트 pro_num, 지급요청 quo_num(payreq.ts).
+//   · 줄마다 목록연도를 붙인다. 지급요청 번호는 해 목록마다 1번부터라 기본 목록이 아닌 해는 「2027-5」처럼 해를 붙여 보인다(구분은 열쇠로만).
+//   · 「진단」 조각(못 받은 까닭)은 자료가 아니다.
+import { seoulDayOf } from "./util";
+import type { Captures } from "../localstore";
+import type { RawRow } from "./journal";
+import { dedupeAcrossParts, paymentKey, projectKey } from "./parts";
+import { dropTotalRows } from "./listgaps";
+
+/** 기본(그때의 올해) → 내년 → 작년. 같은 것이 남으면 이 차례로 보인다. */
+export const YEAR_LIST_SOURCES = {
+  project: ["intranet_projects", "intranet_projects_next", "intranet_projects_prev"],
+  payment: ["intranet_payments", "intranet_payments_next", "intranet_payments_prev"],
+} as const;
+export type YearListKind = keyof typeof YEAR_LIST_SOURCES;
+
+/** 조각의 해. gyear 가 없으면 받은 때의 서울 해 + offset(기본 0, 내년 목록 1, 작년 목록 -1). 모르면 "". */
+export const listYearOf = (partKey: string, at: string, offset = 0): string => {
+  const g = /(?:^|&)gyear=(\d{4})(?:&|$)/.exec(partKey)?.[1];
+  if (g) return g;
+  const y = /^\d{4}/.exec(seoulDayOf(String(at ?? "")))?.[0];
+  return y ? String(+y + offset) : "";
+};
+
+export interface YearListResult {
+  /** 세 해 목록을 합친 줄(목록연도 붙음, 지급요청은 기본 목록이 아닌 해의 번호에 해를 붙임). */
+  rows: RawRow[];
+  /** 목록마다 그 목록에서 쓴 줄(번호는 원래대로) — 번호 빠짐 점검용. 자료가 있는 목록만. */
+  bySource: { source: string; rows: RawRow[] }[];
+  /** 기본 목록의 해(가장 늦게 받은 조각 기준). 기본 목록이 없으면 "". */
+  baseYear: string;
+  /** 조각끼리 겹쳐 뺀 줄 수(자료별). */
+  dropped: Record<string, number>;
+  /** 내년 목록이 기본 목록과 같은 줄뿐일 때 그 줄 수(내년 목록을 못 받은 것). */
+  nextSame?: number;
+}
+
+const keyOfKind = { project: projectKey, payment: paymentKey } as const;
+
+export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
+  const sources = YEAR_LIST_SOURCES[kind], keyOf = keyOfKind[kind];
+  type P = { source: string; key: string; at: string; year: string; rows: RawRow[] };
+  const parts: P[] = sources.flatMap((source) => Object.entries(c[source]?.parts ?? {}).filter(([k]) => k !== "진단")
+    .map(([key, p]) => ({ source, key, at: String(p.at ?? ""), year: listYearOf(key, String(p.at ?? ""), [0, 1, -1][sources.indexOf(source as never)]), rows: p.rows as RawRow[] })));
+  const newest = (ps: P[]) => ps.reduce((m, p) => (p.at > m ? p.at : m), "");
+  const base = parts.filter((p) => p.source === sources[0]);
+  const baseYear = base.length ? base.reduce((m, p) => (p.at > m.at ? p : m)).year : "";
+  // 해마다 가장 늦게 받은 자료 하나.
+  const owner = new Map<string, string>();
+  for (const y of new Set(parts.map((p) => p.year))) {
+    const by = sources.map((s) => ({ s, at: newest(parts.filter((p) => p.year === y && p.source === s)) })).filter((x) => x.at);
+    owner.set(y, by.reduce((m, x) => (x.at > m.at ? x : m)).s);
+  }
+  const used = parts.filter((p) => owner.get(p.year) === p.source);
+  // 줄마다 목록연도(조각마다 새 줄 객체: 원자료는 그대로).
+  const sourceOf = new Map<object, string>();
+  const tagged = used.map((p) => ({ key: p.key, at: p.at, rows: p.rows.map((r) => { const t = { ...r, 목록연도: p.year }; sourceOf.set(t, p.source); return t; }) }));
+  const dropped: Record<string, number> = {};
+  const bySource = sources.filter((s) => used.some((p) => p.source === s)).map((s) => {
+    const d = dedupeAcrossParts(tagged.filter((_, i) => used[i].source === s), keyOf);
+    if (d.dropped) dropped[s] = d.dropped;
+    return { source: s as string, rows: dropTotalRows(d.rows) };
+  });
+  // 해 목록끼리: 같은 열쇠는 늦게 받은 것 하나(목록별로 이미 겹침을 뺀 줄에서).
+  const all = dedupeAcrossParts(bySource.map((b) => ({ key: b.source, at: newest(used.filter((p) => p.source === b.source)), rows: b.rows })), keyOf).rows;
+  const order = (r: RawRow) => sources.indexOf(sourceOf.get(r) as never);
+  const merged = all.map((r, i) => ({ r, i })).sort((a, b) => order(a.r) - order(b.r) || a.i - b.i).map((x) => x.r);
+  const rows = kind === "payment" ? (merged as RawRow[]).map((r) => (r.목록연도 !== baseYear && baseYear && /^\d+$/.test(String(r.번호 ?? "").trim()) ? { ...r, 번호: `${r.목록연도}-${String(r.번호).trim()}` } : r)) : merged;
+  const baseKeys = new Set(bySource.find((b) => b.source === sources[0])?.rows.map((r) => keyOf(r)) ?? []);
+  const next = bySource.find((b) => b.source === sources[1])?.rows.filter((r) => String(r.목록연도) > baseYear) ?? [];
+  const nextSame = next.length && next.every((r) => baseKeys.has(keyOf(r))) ? next.length : undefined;
+  return { rows, bySource, baseYear, dropped, ...(nextSame ? { nextSame } : {}) };
+}

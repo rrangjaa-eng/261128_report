@@ -3,7 +3,7 @@
 //  - 분개장: 전표일(da_date)+전표번호(no_acct). 줄은 normalizeJournal 로 읽어 중복을 한 번만 센다.
 //  - 자금계획 상세: 받을 때마다 줄 번호가 바뀔 수 있어(report/changes.ts) 번호는 쓰지 않는다. 입출금·거래처코드·자금항목 코드로 묶고
 //    그 안에서 일자·금액이 같은 것끼리 짝을 짓는다(planFromParts: 조각끼리 겹친 같은 줄은 한 번만).
-//  - 인트라넷 지급요청: 번호(paymentKey).
+//  - 인트라넷 지급요청: quo_num(요청 고유번호, paymentKey). 목록 번호는 다시 매겨져 쓰지 않는다.
 import type { Captures } from "./localstore";
 import type { RawRow } from "./calc/journal";
 import { normalizeJournal, normDate } from "./calc/journal";

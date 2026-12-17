@@ -6,6 +6,7 @@ import type { JournalLine } from "./journal";
 import { isRevenue, isCost, plSection } from "./accounts";
 import { tradeKey } from "./keys";
 import { lineId } from "./util";
+import { payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon, VAT_IN as VAT, WITHHOLD_RATES } from "./projects";
 export { fitsPay };
 
@@ -44,7 +45,7 @@ export const CLUE_RULES: { key: ClueRule; side: "매출" | "원가" | "기간"; 
 
 export interface ClueRow { code: string; quote: number; budget: number; revenue: number; cost: number; diff: number; parts: { key: string; amount: number }[];
   event: string | null; /** 원가 쪽 원인을 보는 프로젝트(팀장 승인, 사용자 2026-12-04). */ costScope: boolean }
-export interface CluePay { id: string; code: string | null; trade: string | null; amount: number; partner: string;
+export interface CluePay { id: string; /** 화면에 보이는 목록 번호 */ no?: string; code: string | null; trade: string | null; amount: number; partner: string;
   status: "matched" | "liab" | "stale" | "pending" | "ambiguous" | "rejected" | "other" }
 export interface ClueInput {
   asOf: string;
@@ -58,7 +59,7 @@ export interface ClueInput {
   linked: Set<JournalLine>;
 }
 export interface ClueLine { id: string; date: string; account: string; trade: string; project: string; amount: number }
-export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; partner: string; amount: number }[] }
+export interface Clue { rule: ClueRule; text: string; amount: number; lines: ClueLine[]; reqs: { id: string; no?: string; partner: string; amount: number }[] }
 
 const r0 = (v: number) => Math.round(v) + 0;
 const W = (v: number) => (r0(v)).toLocaleString("ko-KR");
@@ -96,8 +97,8 @@ const topAcc = (ls: JournalLine[], a: (l: JournalLine) => number) => {
   const m = new Map<string, number>(); for (const l of ls) m.set(l.accountName, (m.get(l.accountName) ?? 0) + a(l));
   return [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k]) => k).join("·");
 };
-const reqOf = (p: CluePay) => ({ id: p.id, partner: p.partner, amount: p.amount });
-const no = (id: string) => id.replace(/^pay:/, "#");
+const reqOf = (p: CluePay) => ({ id: p.id, ...(p.no ? { no: p.no } : {}), partner: p.partner, amount: p.amount });
+const no = (p: CluePay) => payLabel(p.no, p.id);
 
 /** 차이 있는 프로젝트마다 건별 추정 원인. 영향 금액이 큰 순. */
 export function gapClues(inp: ClueInput): Map<string, Clue[]> {
@@ -146,7 +147,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
         if (pick.length >= 2 && fitsBundle(costA(l), pick.map((p) => p.amount))) found = pick;
       }
       if (found) { used.add(l); found.forEach((p) => usedReq.add(p.id)); add({ rule: "req_bundle", amount: costA(l), lines: [asLine(l, costA(l))], reqs: found.map(reqOf),
-        text: `원가 줄 ${W(costA(l))}원 = 요청 ${found.map((p) => no(p.id)).join("·")} 합계 → 여러 요청을 한 번에 지급해 요청과 하나씩 안 이어짐(같은 건)` }); }
+        text: `원가 줄 ${W(costA(l))}원 = 요청 ${found.map((p) => no(p)).join("·")} 합계 → 여러 요청을 한 번에 지급해 요청과 하나씩 안 이어짐(같은 건)` }); }
     }
     for (const l of un) {
       if (used.has(l)) continue;
@@ -156,7 +157,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       const p = near[0]!, base = [p.amount, p.amount / VAT].sort((a, b) => Math.abs(costA(l) - a) - Math.abs(costA(l) - b))[0]!;
       used.add(l); usedReq.add(p.id);
       add({ rule: "req_amount_off", amount: Math.abs(costA(l) - base), lines: [asLine(l, costA(l))], reqs: [reqOf(p)],
-        text: `요청 ${no(p.id)} ${W(p.amount)}원${base !== p.amount ? `(부가세 뺀 ${W(base)}원)` : ""}과 장부 줄 ${W(costA(l))}원이 ${W(Math.abs(costA(l) - base))}원 다름 → 끝수·할인·원천세·부분 지급으로 금액이 달라 같은 건으로 안 이어짐` });
+        text: `요청 ${no(p)} ${W(p.amount)}원${base !== p.amount ? `(부가세 뺀 ${W(base)}원)` : ""}과 장부 줄 ${W(costA(l))}원이 ${W(Math.abs(costA(l) - base))}원 다름 → 끝수·할인·원천세·부분 지급으로 금액이 달라 같은 건으로 안 이어짐` });
     }
     // 이어지지 않은 이 코드 원가 줄이 다른 프로젝트의 못 찾은 요청과 거래처 코드·금액이 같음
     for (const l of un) {
@@ -165,7 +166,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       if (hit.length !== 1) continue;
       used.add(l); usedReq.add(hit[0]!.id);
       add({ rule: "cost_other_req", amount: costA(l), lines: [asLine(l, costA(l))], reqs: [reqOf(hit[0]!)],
-        text: `원가 줄 ${W(costA(l))}원이 [${hit[0]!.code}] 요청 ${no(hit[0]!.id)}(${hit[0]!.partner})과 거래처·금액이 같음 → 그 프로젝트 원가가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${hit[0]!.code}](으)로)` });
+        text: `원가 줄 ${W(costA(l))}원이 [${hit[0]!.code}] 요청 ${no(hit[0]!)}(${hit[0]!.partner})과 거래처·금액이 같음 → 그 프로젝트 원가가 이 코드로 들어온 것으로 보임(전표 프로젝트를 [${hit[0]!.code}](으)로)` });
     }
     // 이 프로젝트의 못 찾은 요청 → 다른 코드·코드 없는 원가 줄
     for (const p of myUnfound) {
@@ -174,7 +175,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       if (hit.length !== 1) continue;
       used.add(hit[0]!); usedReq.add(p.id);
       add({ rule: "req_elsewhere", amount: costA(hit[0]!), lines: [asLine(hit[0]!, costA(hit[0]!))], reqs: [reqOf(p)],
-        text: `요청 ${no(p.id)}(${p.partner} ${W(p.amount)}원)이 장부에서는 ${projLabel(hit[0]!)}(으)로 입력됨 → 전표 프로젝트를 [${r.code}](으)로 고치면 이 차이가 줄어듦` });
+        text: `요청 ${no(p)}(${p.partner} ${W(p.amount)}원)이 장부에서는 ${projLabel(hit[0]!)}(으)로 입력됨 → 전표 프로젝트를 [${r.code}](으)로 고치면 이 차이가 줄어듦` });
     }
   }
 
@@ -270,7 +271,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
       for (const [st, rule, t] of [["pending", "req_pending", "승인 전 지급요청"], ["stale", "req_stale", "대표 승인까지 끝났는데 장부에 없는 요청"], ["ambiguous", "req_ambiguous", "같은 금액 원가 줄이 여럿이라 하나로 못 고른 요청"]] as const) {
         const ps = mine.filter((p) => p.status === st && !usedReq.has(p.id));
         if (ps.length) put({ rule, amount: ps.reduce((a, p) => a + p.amount / VAT, 0), lines: [], reqs: ps.slice(0, 5).map(reqOf),
-          text: `${t} ${ps.length}건 ${W(ps.reduce((a, p) => a + p.amount, 0))}원(${ps.slice(0, 3).map((p) => `${no(p.id)} ${p.partner}`).join(", ")}${ps.length > 3 ? " 외" : ""})${st === "pending" ? " → 지급 뒤 전표가 들어오면 맞춰짐" : st === "stale" ? " → 원가 전표 입력 누락이나 프로젝트 빠짐 확인" : " → 어느 줄인지 정하면 맞춰짐"}` });
+          text: `${t} ${ps.length}건 ${W(ps.reduce((a, p) => a + p.amount, 0))}원(${ps.slice(0, 3).map((p) => `${no(p)} ${p.partner}`).join(", ")}${ps.length > 3 ? " 외" : ""})${st === "pending" ? " → 지급 뒤 전표가 들어오면 맞춰짐" : st === "stale" ? " → 원가 전표 입력 누락이나 프로젝트 빠짐 확인" : " → 어느 줄인지 정하면 맞춰짐"}` });
       }
       // 나머지 원가 차이와 같은 금액 줄(다른 코드·코드 없음)이 하나
       const myTrades = new Set([...costL.map((l) => tradeKey(l.tradeCode)), ...mine.map((p) => p.trade ?? "")].filter(Boolean));

@@ -83,6 +83,12 @@ describe("프로젝트 차이 건별 추정 원인(사용자 2026-12-08)", () =>
     expect(c.text).toContain("[B]");
     expect(c.amount).toBe(400_000);
   });
+  it("요청은 화면 번호로 적는다: 고유 키(quo_num)가 아니라 목록 번호(2026-12-17)", () => {
+    const cs = run(row({ cost: 6_600_000 }), [L({ kind: "cost", amt: 400_000, code: "B", trade: "00200" })], [pay({ id: "pay:q4836_4837", no: "2027-3", amount: 440_000, trade: "00200", status: "stale", partner: "가상협력사" })]);
+    const c = cs.find((x) => x.rule === "req_elsewhere")!;
+    expect(c.text).toContain("#2027-3");
+    expect(c.text).not.toContain("q4836");
+  });
   it("이 코드 원가 줄이 다른 프로젝트 요청 건", () => {
     const l = L({ kind: "cost", amt: 500_000, trade: "00300" });
     const cs = run(row({ cost: 7_500_000 }), [l], [pay({ id: "pay:8", code: "B", amount: 550_000, trade: "00300", status: "pending" })]);

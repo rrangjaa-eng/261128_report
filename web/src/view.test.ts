@@ -78,7 +78,7 @@ describe("자료 수집: 받을 때 추천 표(2026-12-08 시안)", () => {
     const h = renderSources([s], Date.parse("2026-11-30T03:00:00Z"));
     expect(h.match(/<tr class/g)?.length).toBe(12);
     expect(h).toContain('data-collect-steps="journal,trial_balance"');
-    expect(h).toContain('data-collect-steps="intranet_payments,intranet_payment_details"');
+    expect(h).toContain('data-collect-steps="intranet_payments,intranet_payments_prev,intranet_payments_next,intranet_payment_details"');
   });
   it("올린 엑셀 줄에 자료별 한 줄(계산에 쓴 달)을 붙인다", () => {
     const h = renderSources([sum("upload_journal", "2026-12-08T00:30:00Z")], Date.parse("2026-12-08T03:00:00Z"), { upload_journal: "계산에 씀: 2026년 11월" });

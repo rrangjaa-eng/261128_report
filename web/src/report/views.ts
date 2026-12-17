@@ -11,6 +11,7 @@ import { bigMoves, cashLine, ownFigures, weekItems } from "./proofs";
 import { CAT_HOW, eventsText, expectedByCat, monthCell, payoutsOf, pend, profitTable, projection, requestCell, table, teamName, type ViewState } from "./docs";
 import { TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
+import { payLabel } from "../calc/payreq";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 // ───────── 본인 확인표: 모든 숫자 + 근거 전표 + 조언 ─────────
@@ -126,7 +127,7 @@ export function clueList(cs: ProfitGapRow["clues"], show = 3): string {
   const one = (c: (typeof cs)[number]) => {
     const r = CLUE.get(c.rule);
     const ev = [...c.lines.map((l) => `<tr><td>${md(l.date)}</td><td>${esc(l.project)}</td><td class="c-name">${esc(l.account)}<span class="sub">${esc(l.trade)}</span></td><td class="n">${won(l.amount)}</td></tr>`),
-      ...c.reqs.map((q) => `<tr><td>요청 ${esc(q.id.replace(/^pay:/, "#"))}</td><td></td><td class="c-name">${esc(q.partner)}</td><td class="n">${won(q.amount)}</td></tr>`)];
+      ...c.reqs.map((q) => `<tr><td>요청 ${esc(payLabel(q.no, q.id))}</td><td></td><td class="c-name">${esc(q.partner)}</td><td class="n">${won(q.amount)}</td></tr>`)];
     const head = `<b>${esc(r?.name ?? c.rule)}</b> <span class="clue-amt">${won(c.amount)}</span> <span class="clue-side">${esc(r?.side ?? "")}</span><span class="clue-text">${esc(c.text)}</span>`;
     return `<li class="clue">${ev.length ? `<details><summary>${head} <span class="clue-ev">근거 ${ev.length}</span></summary><table class="ev clue-tb"><thead><tr><th>일자·번호</th><th>프로젝트</th><th>계정 · 거래처</th><th class="n">금액(원)</th></tr></thead><tbody>${ev.join("")}</tbody></table></details>` : `<div class="clue-plain">${head}</div>`}</li>`;
   };

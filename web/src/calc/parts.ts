@@ -35,8 +35,9 @@ export const planMonthOf = (partKey: string) => {
 };
 /** 자금계획 상세 줄: 줄에 날짜(date)가 없으면 일(da_fplan)만 있어 계획월이 있어야 같은 줄인지 안다. */
 export const planRowKey = (r: RawRow, part: string) => `${normDate(r.date) ? "" : `${planMonthOf(part) ?? part}|`}${rowKey(r)}`;
-/** 인트라넷 지급 요청: 요청 번호(인트라넷 고유번호). 번호가 없으면 줄 전체. */
-export const paymentKey = (r: RawRow) => (str(r.번호) ? `no:${str(r.번호)}` : rowKey(r));
+/** 인트라넷 지급 요청: quo_num(요청 고유번호, payreq.ts). 목록 「번호」는 다시 매겨져 열쇠가 아니다.
+ *  quo_num 이 없는 예전 줄만 목록 해+번호, 그것도 없으면 줄 전체. */
+export const paymentKey = (r: RawRow) => (str(r.quo_num) ? `q:${str(r.quo_num)}` : str(r.번호) ? `no:${str(r.목록연도)}-${str(r.번호)}` : rowKey(r));
 /** 인트라넷 프로젝트: pro_num(인트라넷 고유번호). 없으면 줄 전체. */
 export const projectKey = (r: RawRow) => (str(r.pro_num) ? `pro:${str(r.pro_num)}` : rowKey(r));
 

@@ -55,7 +55,7 @@ describe("직접 정한 것이 계산에 쓰이는 곳", () => {
     expect(f.row.지급요청일).toBe("2026.03.05");
     expect(f.fixes[0]).toMatchObject({ no: "157", raw: "2006.03.0d", fixed: "2026.03.05", user: true });
     expect(row.지급요청일).toBe("2006.03.0d");
-    expect(fixPaymentDates([row], { "157": { date: "20260305" } }).rows[0]!.지급요청일).toBe("2026.03.05");
+    expect(fixPaymentDates([row], { n157: { date: "20260305" } }).rows[0]!.지급요청일).toBe("2026.03.05");
   });
   it("확인함: 중복 의심 전표 묶음은 점검에서 내려가고 따로 센다(전표는 그대로)", () => {
     const L = (v: string, acct: string, dr: number, cr: number) => ({ ...line("20261105", v, acct, dr, cr), tradeCode: "7", tradeName: "가" });
@@ -136,7 +136,7 @@ describe("관리팀 칸 「반려」 = 관리팀이 승인한 요청(단추 글�
 
   it("반려로 보이지 않고, 승인 전 요청으로 예상 출금에 들어가며, 점검·할 일을 만들지 않는다", () => {
     const d = build();
-    expect(reqEvents(d)).toContain("req_pay_1");
+    expect(reqEvents(d)).toContain("req_pay_q1");
     expect(d.model.checks.some((c) => c.title.includes("반려"))).toBe(false);
     expect(d.model.requests!.find((r) => r.id.endsWith("1"))).toMatchObject({ state: "승인 전", approval: "관리팀 승인함 · 대표 승인 전" });
     expect(d.model.requests!.find((r) => r.id.endsWith("2"))).toMatchObject({ state: "승인 전", approval: "관리팀 승인 전" });
@@ -145,7 +145,7 @@ describe("관리팀 칸 「반려」 = 관리팀이 승인한 요청(단추 글�
     expect(html).toContain("관리팀 승인함 · 대표 승인 전");
   });
   it("자금계획 지급 줄과 짝지은 요청은 요청분 예상 지급에 한 번 더 넣지 않는다", () => {
-    expect(reqEvents(build())).not.toContain("req_pay_2");   // 자금계획 12/11 70원과 같은 거래처코드·같은 금액
+    expect(reqEvents(build())).not.toContain("req_pay_q2");   // 자금계획 12/11 70원과 같은 거래처코드·같은 금액
   });
   it("승인 칸에 처음 보는 글자가 있으면 알린다", () => {
     expect(ck(build(), "지급 요청 · 처음 보는 승인 글자")).toMatchObject({ status: "fail", rows: [expect.objectContaining({ 번호: "3", 대표승인: "결재중" })] });

@@ -24,8 +24,9 @@ export interface CollectGroup {
 export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "journal", label: "위하고 분개장 · 합계잔액시산표", sub: "함께 받음(같은 때여야 맞춰 봄)", steps: ["journal", "trial_balance"], sources: ["wehago_journal", "wehago_trial_balance"], every: "day", everyLabel: "매일" },
   { key: "plan", label: "위하고 자금계획", sub: "목록·상세", steps: ["plan"], sources: ["wehago_plan", "wehago_plan_detail"], every: "day", everyLabel: "매일" },
-  { key: "pay", label: "인트라넷 지급 요청 · 상세", sub: "", steps: ["intranet_payments", "intranet_payment_details"], sources: ["intranet_payments", "intranet_payment_details"], every: "day", everyLabel: "매일" },
-  { key: "proj", label: "인트라넷 프로젝트 목록", sub: "", steps: ["intranet_projects"], sources: ["intranet_projects"], every: "day", everyLabel: "매일" },
+  // 올해 ± 1년(사용자 2026-12-17): 지급요청은 작년·내년 목록도 매일(상세는 세 해 요청을 함께 읽으므로 맨 뒤), 프로젝트는 작년 목록도 매일(1월에 작년 프로젝트 정산이 이어짐).
+  { key: "pay", label: "인트라넷 지급 요청 · 상세", sub: "작년·올해·내년", steps: ["intranet_payments", "intranet_payments_prev", "intranet_payments_next", "intranet_payment_details"], sources: ["intranet_payments", "intranet_payments_prev", "intranet_payments_next", "intranet_payment_details"], every: "day", everyLabel: "매일" },
+  { key: "proj", label: "인트라넷 프로젝트 목록", sub: "작년·올해", steps: ["intranet_projects", "intranet_projects_prev"], sources: ["intranet_projects", "intranet_projects_prev"], every: "day", everyLabel: "매일" },
   { key: "card", label: "위하고 신용카드(카드사 매입)", sub: "", steps: ["card"], sources: ["wehago_card"], every: "week", everyLabel: "매주" },
   { key: "projnext", label: "인트라넷 프로젝트 목록(내년)", sub: "", steps: ["intranet_projects_next"], sources: ["intranet_projects_next"], every: "week", everyLabel: "매주" },
   { key: "hr", label: "위하고 인사 4종", sub: "급여·사업소득·기타소득·원천세 신고", steps: ["payroll", "biz_income", "other_income", "wht_filings"], sources: ["wehago_payroll", "wehago_biz_income", "wehago_other_income", "wehago_wht_filings"], every: "month", everyLabel: "매달 1~9일" },
