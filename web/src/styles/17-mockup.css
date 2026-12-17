@@ -119,9 +119,10 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
    좁은 화면(860px 이하)은 예전처럼 아래에서 올라오는 꽉 찬 창. */
 .scrim { position: fixed; inset: 0; z-index: 39; background: rgba(31, 39, 49, .35); }
 @media (min-width: 861px) {
-  #log-drawer { top: 50%; left: 50%; right: auto; bottom: auto; width: min(880px, calc(100vw - 48px)); max-height: calc(100vh - 48px); border: 1px solid var(--rule); border-radius: 8px;
-    transform: translate(-50%, -46%); opacity: 0; box-shadow: 0 12px 40px rgba(0, 0, 0, .2); transition: transform .18s ease, opacity .18s ease, visibility 0s .18s; }
-  #log-drawer.open { transform: translate(-50%, -50%); opacity: 1; transition: transform .18s ease, opacity .18s ease; }
+  /* 위쪽 자리는 고정(2026-12-17 적기 창 3탭): 탭을 바꾸거나 줄을 더해 창 높이가 바뀌어도 머리·탭이 움직이지 않게. 가로는 가운데. */
+  #log-drawer { top: 24px; left: 50%; right: auto; bottom: auto; width: min(880px, calc(100vw - 48px)); max-height: calc(100vh - 48px); border: 1px solid var(--rule); border-radius: 8px;
+    transform: translate(-50%, 12px); opacity: 0; box-shadow: 0 12px 40px rgba(0, 0, 0, .2); transition: transform .18s ease, opacity .18s ease, visibility 0s .18s; }
+  #log-drawer.open { transform: translate(-50%, 0); opacity: 1; transition: transform .18s ease, opacity .18s ease; }
 }
 @media (max-width: 860px) { .scrim { display: none; } }
 @media print { .scrim { display: none !important; } }

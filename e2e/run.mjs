@@ -599,6 +599,35 @@ async function navChecks(page, log, vp) {
     if (!r.open || !r.form) problems.push(`일지 팝업이 안 열림 open=${r.open} form=${r.form}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   });
+  // 적기 창 3탭(사용 편의성 5단계, 2026-12-17 코덱스 05): 창 안 작은 탭 「1. 한 일 · 2. 다음 할 일 · 3. 결과 확인」, 한 일 탭은 내용 칸(무엇을 했나)이 맨 앞.
+  // 다른 탭 칸은 숨고, 「다음 할 일 적기 →」로 2번 탭이 열린다. 저장 단추는 탭 밖이라 늘 보인다.
+  await step(`업무일지 · ${vp.name} · 적기 창 3탭`, page, log, async (problems) => {
+    await go("#log");
+    await page.keyboard.press("Control+k"); await page.keyboard.type("일지 작성"); await page.waitForTimeout(150);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+    const f = page.locator("#log-drawer-body #wl-form");
+    const r = await f.evaluate((x) => {
+      const vis = (q) => { const e = x.querySelector(q); return !!e && !!e.getClientRects().length; };
+      const first = [...x.querySelectorAll("fieldset.wl-sec:not(.wl-step) input:not([type=hidden]), fieldset.wl-sec:not(.wl-step) textarea, fieldset.wl-sec:not(.wl-step) button")][0];
+      return { tabs: [...x.querySelectorAll(".stabs [role=tab]")].map((b) => b.textContent.trim()), sel: x.querySelector(".stabs [aria-selected=true]")?.textContent.trim(),
+        text: vis("[name=text]"), next: vis("[name=nextWhat]"), res: vis("[name=result]"), save: vis("button.primary[type=submit]"), first: first?.getAttribute("name") ?? first?.textContent };
+    });
+    if (r.tabs.join("|") !== "1. 한 일|2. 다음 할 일|3. 결과 확인") problems.push(`탭 ${r.tabs.join("|")}`);
+    if (r.sel !== "1. 한 일" || !r.text || r.next || r.res || !r.save) problems.push(`처음 보이는 것 ${JSON.stringify(r)}`);
+    if (r.first !== "text") problems.push(`한 일 탭 첫 칸 ${r.first}(무엇을 했나여야 함)`);
+    await f.locator("[data-wlgo=next]").click(); await page.waitForTimeout(150);
+    const r2 = await f.evaluate((x) => ({ next: !!x.querySelector("[name=nextWhat]")?.getClientRects().length, text: !!x.querySelector("[name=text]")?.getClientRects().length, focus: document.activeElement?.getAttribute("name") }));
+    if (!r2.next || r2.text || r2.focus !== "nextWhat") problems.push(`「다음 할 일 적기」 뒤 ${JSON.stringify(r2)}`);
+    // 저장이 막히면 막힌 칸이 든 탭이 열린다: 한 일 탭에서 저장 → 결과 확인 탭의 「결과」가 빠졌다는 오류 → 3번 탭·결과 칸에 초점.
+    const tab = (t) => f.locator(".stabs [role=tab]", { hasText: t }).click();
+    await tab("3. 결과 확인"); await f.locator("[name=resultDate]").fill("2026-01-02");
+    await tab("1. 한 일"); await f.locator("[name=text]").fill("E2E 탭 오류 확인");
+    await f.locator("button.primary[type=submit]").click(); await page.waitForTimeout(200);
+    const r3 = await f.evaluate((x) => ({ sel: x.querySelector(".stabs [aria-selected=true]")?.textContent.trim(), focus: document.activeElement?.getAttribute("name") }));
+    if (r3.sel !== "3. 결과 확인" || r3.focus !== "result") problems.push(`막힌 칸 탭 ${JSON.stringify(r3)}`);
+    await f.locator("[name=resultDate]").fill(""); await tab("1. 한 일"); await f.locator("[name=text]").fill("");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+  });
   // 다음 할 일 여러 개(사용자 2026-12-07): 줄을 더해 두 건 적고 저장하면 할 일 두 건이 이 일지에서 올라간다.
   await step(`업무일지 · ${vp.name} · 다음 할 일 여러 개`, page, log, async (problems) => {
     await go("#log");
@@ -606,6 +635,7 @@ async function navChecks(page, log, vp) {
     await page.keyboard.press("Enter"); await page.waitForTimeout(400);
     const f = page.locator("#log-drawer-body #wl-form");
     await f.locator("[name=text]").fill("E2E 증빙 요청 메일 발송");
+    await f.locator(".stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
     await f.locator(".wl-nrow [name=nextWhat]").first().fill("E2E 증빙 수령 확인");
     await f.locator("[data-add=next]").click();
     await f.locator(".wl-nrow").nth(1).locator("[data-duechip=next]").click();
@@ -626,6 +656,7 @@ async function navChecks(page, log, vp) {
     await go("#log"); await page.locator(`[data-edit="${mine[0]?.fromEntry}"]`).first().click(); await page.waitForTimeout(500);
     const g = page.locator("#log-drawer-body #wl-form");
     if (await g.locator(".wl-nrow").count() !== 2) problems.push(`고치기 창 줄 ${await g.locator(".wl-nrow").count()}개`);
+    await g.locator(".stabs [role=tab]", { hasText: "2. 다음 할 일" }).click();
     await g.locator(".wl-nrow").first().locator("[data-nxdel]").click();
     await g.locator("[data-add=next]").click();
     await g.locator(".wl-nrow [name=nextWhat]").last().fill("E2E 세무사에 전달");
