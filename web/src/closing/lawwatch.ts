@@ -50,11 +50,14 @@ export function numbers(text: string): { won: number[]; ratio: number[] } {
 }
 const near = (pool: number[], v: number, tol = 1e-6 * Math.max(1, Math.abs(v))) => pool.some((p) => Math.abs(p - v) < tol);
 
+/** 지방소득세 비율 키 → 그 비율을 곱하는 국세 세율 구간 키. */
+const LOCAL_BASE: Partial<Record<RuleKey, RuleKey>> = { 지방소득세비율: "법인세율", 개인지방소득세비율: "소득세율" };
 /** 지금 값이 조문 숫자에 있는가. 표·어림 비율은 보지 않는다(true). */
 export function valueInText(key: RuleKey, value: unknown, nums: { won: number[]; ratio: number[] }, year: number, strict = false): boolean {
   const kind = ruleKind(key);
-  // 법인지방소득세: 조문에는 세율 구간(1%·2%·…)이 적힌다 → 그해 법인세율 × 이 비율이 모두 있으면 확인됨.
-  if (strict && key === "지방소득세비율") return rule<[number, number][]>("법인세율", year).value.every(([, r]) => near(nums.ratio, r * Number(value), 1e-6));
+  // 지방소득세: 조문에는 세율 구간(1%·2%·…)이 적힌다 → 그해 법인세율(개인은 소득세율) × 이 비율이 모두 있으면 확인됨.
+  const base = LOCAL_BASE[key];
+  if (strict && base) return rule<[number, number][]>(base, year).value.every(([, r]) => near(nums.ratio, r * Number(value), 1e-6));
   if (kind === "표" || !ruleInText(key)) return !strict;
   if (kind === "원") return near(nums.won, Number(value));
   if (kind === "구간") return (value as [number, number][]).every(([hi, r]) => near(nums.ratio, r) && (!Number.isFinite(hi) || near(nums.won, hi)));
@@ -64,7 +67,7 @@ export function valueInText(key: RuleKey, value: unknown, nums: { won: number[];
 }
 
 /** 조문 숫자로 확인할 수 있는 값인가(표·어림 비율은 아님. 법인지방소득세 비율은 세율 구간으로 확인). */
-export const provable = (key: RuleKey) => ruleKind(key) !== "표" && (ruleInText(key) || key === "지방소득세비율");
+export const provable = (key: RuleKey) => ruleKind(key) !== "표" && (ruleInText(key) || key in LOCAL_BASE);
 
 // ───────────── 지켜보는 조문 ─────────────
 export interface Watch { tag: string; ref: ArticleRef; keys: RuleKey[]; credits: CreditLaw[] }

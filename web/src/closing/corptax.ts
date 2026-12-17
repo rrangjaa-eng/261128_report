@@ -6,10 +6,10 @@ import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
 import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
-import { corpTax, localTax, progressive, rule } from "./rules";
-import { monthsIn, type DepChoice, type DepSource } from "./fixedassets";
+import { corpLocalRate, corpTax, localTax, progressive, rule } from "./rules";
+import { monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
-import { cnt, eokExact, pctT, wonT } from "../calc/money";
+import { cnt, eok, eokExact, pctT, wonT } from "../calc/money";
 
 export interface LineRef { date: string; voucher: string; account: string; accountName: string; remark: string; amount: number }
 /** 차이 성격: 그해로 끝나는 차이(사외유출) · 뒤 해에 반대로 돌아오는 차이(유보). */
@@ -191,7 +191,7 @@ function depAdjustment(st: Statements, assets: DepAsset[], scope: Scope): Adjust
   const rows: string[] = [];
   for (const x of assets) {
     // 취득가를 모르는 자산(작년 전에 산 자산을 누계액으로만 본 것)은 한도를 셀 수 없어 장부 그대로 둔다.
-    const lim = x.cost > 0 && x.life > 0 ? Math.max(0, Math.min(Math.floor(x.cost / x.life * monthsIn(x.acquired, st.year) / 12), x.cost - x.before)) : x.annual;
+    const lim = x.cost > 0 && x.life > 0 ? straightIn(x.cost, x.life, x.acquired, st.year, x.before) : x.annual;
     book += x.annual * part; tax += Math.min(x.annual, lim) * part;
     rows.push(`${x.name} ${wonT(x.annual)} · 한도 ${wonT(lim)}${x.cost > 0 ? `(취득가 ${wonT(x.cost)} ÷ ${x.life}년)` : "(취득가 모름 → 장부 그대로)"}`);
   }
@@ -232,7 +232,7 @@ function carYears(assets: CarAsset[], year: number, now: { book: number; limit: 
     for (const c of cars) {
       if (y < c.start) continue;
       const m = monthsIn(c.a.acquired, y);
-      const dep = Math.max(0, Math.min(Math.floor(c.a.cost / c.a.life * m / 12), c.a.cost - c.done));
+      const dep = straightIn(c.a.cost, c.a.life, c.a.acquired, y, c.done);
       c.done += dep;
       const lim = cap(y) * (dep > 0 ? m : 12) / 12;   // 상각이 끝난 뒤에도 그 차 한도만큼 해마다 돌아온다
       const over = Math.max(0, Math.round(dep - lim));
@@ -364,7 +364,7 @@ export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<
 /**
  * 과세표준 = 세전이익 + 넣은 세무조정 − 이월결손금. 산출세액에서 감면 → 넘어온 공제 → 올해 공제 순으로 빼되(조특법 144조 이월공제 먼저),
  * 최저한세 대상(minTax)은 과세표준의 최저한세율 아래로 내리지 않는다. 못 쓴 공제는 다음 해로, 감면은 사라진다.
- * 농어촌특별세 = 쓴 공제 중 nong 인 것 × 20%. 지방소득세 = 감면 전 산출세액 × 10%(10원 아래 버림).
+ * 농어촌특별세 = 쓴 공제 중 nong 인 것 × 20%. 지방소득세 = 감면 전 산출세액 × 기준표 비율(rules.ts localTax, 10원 아래 버림).
  * 2025 실제 신고서로 확인: 산출세액·최저한세·감면·고용공제·농특세·지방세 모두 신고서와 같음.
  */
 export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean; dep?: DepInput; badDebt?: number; remain?: RemainSum } = {}): TaxEstimate {
@@ -418,7 +418,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   tax = Math.max(0, Math.round(tax));
   const carryNext = creditLines.filter((c) => !c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
   const nong = Math.floor(creditLines.filter((c) => c.nong).reduce((n, c) => n + c.used, 0) * rule<number>("농어촌특별세율", st.year).value);
-  // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액의 10%(10원 아래 버림).
+  // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액 × 기준표 비율(10원 아래 버림).
   const local = localTax(computed, st.year);
   const prepaid = Math.max(0, st.prepaidTax);
   const payable = tax + nong + local - prepaid;
@@ -449,7 +449,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
       { label: `산출세액(${rateLabel(brackets, base)})`, amount: computed, note: `${st.year}년 세율 구간` },
       { label: "− 감면·공제", amount: -usedSum + 0, note: creditLines.length ? `${creditLines.map((c) => `${c.name} ${wonT(c.used)}`).join(", ")}${creditLines.some((c) => c.minTax) ? ` · 최저한세(${sme ? "중소기업 7%" : "일반 기업"}) ${wonT(floor)} 아래로는 못 내림` : ""}${carryNext ? ` · 못 쓴 공제 ${wonT(carryNext)}은 다음 해로` : ""}${lost ? ` · 못 쓴 감면 ${wonT(lost)}은 사라짐` : ""}` : "반영한 감면·공제 없음" },
       { label: "+ 농어촌특별세", amount: nong, note: nong ? "쓴 고용·투자 공제 등의 20%" : "붙는 공제를 사용하지 않음" },
-      { label: "+ 지방소득세", amount: local, note: "감면·공제 전 산출세액의 10%(지방소득세에는 법인세 감면·공제가 적용되지 않음)" },
+      { label: "+ 지방소득세", amount: local, note: `감면·공제 전 산출세액의 ${pctT(corpLocalRate(st.year))}(지방소득세에는 법인세 감면·공제가 적용되지 않음)` },
       { label: "− 기납부 세금(선납세금)", amount: -prepaid, note: "중간예납·이자 원천징수" },
       { label: "= 추가 납부세액", amount: payable, note: payable < 0 ? "환급세액" : "" },
       { label: "− 법인세 등(법인세 + 지방소득세 + 농어촌특별세)", amount: -taxTotal + 0, note: "감면·공제 뒤 법인세 + 지방소득세 + 농어촌특별세. 기납부 세금도 들어간 한 해 세금" },

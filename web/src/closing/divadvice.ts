@@ -1,11 +1,13 @@
 // 배당·이월·보류 판단(옛 ceo_report/dividend.py advise·signals). AI 없이 규칙과 문장틀에 장부 숫자를 넣는다.
 //   0. 꼭 넣을 값(★)이 비면 보류.  1. 미처분이익잉여금을 모르면 보류.
 //   2. 배당에 쓸 현금 = 끝난 달 말 현금·예금 − 최소 보유현금 − 배당 지급일까지 낼 법인세·지방소득세 − (연장 안 된다고 답하면) 차입금 만기 − 큰 지출 − 퇴직금 유보.
-//   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·세율 15.4% 선 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
+//   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·배당 세율 선(dividendLineRate) 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
 import type { JournalLine } from "../calc/journal";
 import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
-import { cnt, signedPct, wonT } from "../calc/money";
+import { cnt, pctT, signedPct, wonT } from "../calc/money";
+import { dividendLineRate } from "./dividend";
+import { rule } from "./rules";
 
 export type Verdict = "배당" | "이월" | "보류";
 export type SignalLevel = "warn" | "info" | "ok" | "hold";
@@ -94,7 +96,7 @@ export interface AdviceInput {
   answers: DivAnswers;
   /** 현금흐름 유형과 재무 건전성 점검. */
   health: { name: string; level: "ok" | "warn" | "info"; healthLevel: "ok" | "warn" | "info"; basis: string } | null;
-  /** 주주별 세율이 15.4%를 넘지 않는 가장 큰 배당(주주를 안 넣었으면 null). */
+  /** 주주별 세율이 배당 세율 선(dividendLineRate)을 넘지 않는 가장 큰 배당(주주를 안 넣었으면 null). */
   taxBest: number | null;
   signals: Signal[];
 }
@@ -136,8 +138,9 @@ export function adviseDividend(i: AdviceInput): Advice {
   const cash = i.cash - minus.reduce((n, m) => n + m.amount, 0);
   facts.push({ label: "= 배당에 쓸 수 있는 현금", amount: cash });
   if (i.health) facts.push({ label: `현금흐름 유형(${i.health.basis})`, amount: null, note: i.health.name });
-  if (i.taxBest === null) reasons.push("주주·지분율을 반영하지 않아 세율 15.4% 기준 권장액은 계산하지 않았습니다(한도와 현금만 봄).");
-  else facts.push({ label: "주주별 세율 15.4% 이하인 최대 배당", amount: i.taxBest });
+  const line = pctT(dividendLineRate(y));
+  if (i.taxBest === null) reasons.push(`주주·지분율을 반영하지 않아 세율 ${line} 기준 권장액은 계산하지 않았습니다(한도와 현금만 봄).`);
+  else facts.push({ label: `주주별 세율 ${line} 이하인 최대 배당`, amount: i.taxBest });
 
   const cands = [limit, cash, ...(i.taxBest === null ? [] : [i.taxBest])];
   const amount = Math.floor(Math.max(Math.min(...cands), 0) / MIN) * MIN;
@@ -149,10 +152,10 @@ export function adviseDividend(i: AdviceInput): Advice {
   else if (cash < MIN) { verdict = "이월"; reasons.unshift("배당 지급일까지 나갈 법인세·큰 지출 등을 차감하면 배당에 쓸 현금이 남지 않습니다."); }
   else if (amount >= MIN) {
     verdict = "배당";
-    const by = i.taxBest !== null && amount === i.taxBest ? "주주별 세율이 15.4%로 끝나는 선" : amount === Math.floor(cash / MIN) * MIN ? "배당에 쓸 수 있는 현금" : "배당 한도";
+    const by = i.taxBest !== null && amount === i.taxBest ? `주주별 세율이 ${line}로 끝나는 선` : amount === Math.floor(cash / MIN) * MIN ? "배당에 쓸 수 있는 현금" : "배당 한도";
     reasons.unshift(`한도·현금·현금흐름 유형 모두 양호합니다. 금액은 ${by}에 맞췄습니다.`);
   } else { verdict = "이월"; reasons.unshift("배당할 수 있는 금액이 1,000,000원보다 작습니다."); }
-  if (verdict === "이월" && !bad && i.taxBest && cash >= i.taxBest) reasons.push("참고: 주주별 금융소득 20,000,000원 기준은 해마다 새로 적용되어, 배당하지 않은 해의 15.4% 한도는 다음 해로 이월되지 않습니다.");
+  if (verdict === "이월" && !bad && i.taxBest && cash >= i.taxBest) reasons.push(`참고: 주주별 금융소득 ${wonT(rule<number>("금융소득기준", y).value)} 기준은 해마다 새로 적용되어, 배당하지 않은 해의 ${line} 한도는 다음 해로 이월되지 않습니다.`);
   if (a.gift === "있음") reasons.push("자녀에게 주식을 증여할 계획이 있으면, 잉여금이 쌓일수록 주식 가치가 올라 증여세가 커질 수 있습니다. 해마다 한도 안에서 배당하는 쪽이 유리할 수 있습니다.");
   if (a.wage === "올림" || a.wage === "내림") reasons.push(`대표 급여를 ${a.wage === "올림" ? "올릴" : "내릴"} 계획이면 근로소득이 바뀌어 배당 세금도 달라집니다. 바뀐 급여가 장부에 반영된 뒤 다시 확인하세요.`);
   const infoSig = i.signals.filter((s) => s.level === "info").map((s) => s.name);

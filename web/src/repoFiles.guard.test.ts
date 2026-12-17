@@ -1,4 +1,5 @@
 // 저장소에 셸 찌꺼기 파일이 들어가지 않게 막는다(2026-12-17: 「amt(」 빈 파일이 리디렉션 실수로 main 에 들어감).
+// 같은 PR로 자기 자신을 가리키는 심볼릭 링크 「node_modules」도 들어감(.gitignore 의 「node_modules/」는 폴더만 막고 링크 파일은 못 막음) → .gitignore 는 「node_modules」, 링크 파일은 아래 검사가 막는다.
 // 파일 이름에 셸 특수 글자( ( ) < > | & ; $ ` ' " * ? \ 공백 )가 있거나, 맨 위에 빈 파일이 있으면 걸린다.
 import { describe, expect, it } from "vitest";
 
@@ -14,5 +15,9 @@ describe("저장소 파일", () => {
     expect(files.length).toBeGreaterThan(50);
     const bad = files.filter((f) => /[()<>|&;$`'"*?\\ ]/.test(f) || (!f.includes("/") && !f.startsWith(".") && fs.statSync(repo + f).size === 0));
     expect(bad).toEqual([]);
+  });
+  it("심볼릭 링크를 올리지 않는다(node_modules 링크 등)", () => {
+    const links = cp.execFileSync("git", ["ls-files", "-s", "-z"], { cwd: repo, encoding: "utf8" }).split("\0").filter((l) => l.startsWith("120000 ")).map((l) => l.split("\t")[1]);
+    expect(links).toEqual([]);
   });
 });

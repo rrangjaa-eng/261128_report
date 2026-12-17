@@ -60,6 +60,12 @@ describe("결산 칸 — 신용평가·처분·배당·예산·대표 요약", (
     expect(m.annual.gradeRange).toContain("추정");
     expect(Object.keys(m.annual)).toEqual(["gradeRange", "todo"]);
   });
+  it("신용평가 매출 규모는 올해 전망 연말 매출(법인세 예상과 같은 한 값)이다", () => {
+    const m = buildClosing(caps, {}, "20261130")!;
+    const size = m.credit.ratios.find((r) => r.key === "size")!;
+    expect(size.value).toBe(m.outlook.end.revenue);
+    expect(size.formula).toContain("남은 달");
+  });
   it("주주를 넣으면 배당 권장, 안 넣으면 null", () => {
     expect(buildClosing(caps, {}, "20261130")!.dividend).toBeNull();
     const m = buildClosing(caps, { shareholders: "가 / 100 / 아니오 / 50,000,000 / 0" }, "20261130")!;

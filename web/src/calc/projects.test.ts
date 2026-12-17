@@ -152,9 +152,9 @@ describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
     expect(r.projects.find((p) => p.code === "P1")!.pending.amount).toBe(0);
   });
   it("원천세를 뗀 금액으로 요청한 것도 같은 건(800,000 − 3.3% = 773,600)", () => {
-    expect(afterWithholding(800_000, 0.03)).toBe(773_600);
-    expect(afterWithholding(3_583_860, 0.03)).toBe(3_465_600);
-    expect(afterWithholding(1_000_000, 0.08)).toBe(912_000);
+    expect(afterWithholding(800_000, 0.03, 0.1)).toBe(773_600);
+    expect(afterWithholding(3_583_860, 0.03, 0.1)).toBe(3_465_600);
+    expect(afterWithholding(1_000_000, 0.08, 0.1)).toBe(912_000);
     const lines = [L("20261101", "1", "45100", 800_000, 0, "P1", "가 상사", "", "X1"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
     const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "773,600" }], "20261130");
     expect(r.projects.find((p) => p.code === "P1")!.pending.amount).toBe(0);

@@ -6,7 +6,8 @@ import type { JournalLine } from "../calc/journal";
 import type { CashEvent } from "../calc/cashflow";
 import type { TaxEstimate } from "./corptax";
 import type { PriorReturn } from "./credits";
-import { wonT } from "../calc/money";
+import { wonT, pctT } from "../calc/money";
+import { corpLocalRate } from "./rules";
 
 export interface TaxDue extends CashEvent { paid: boolean }
 /** 아직 낼 세금만(환급 = 받을 돈은 뺌). 납부 일정을 「낼 세금」으로 쓰는 곳은 모두 이것으로 거른다. */
@@ -89,7 +90,7 @@ export function corpTaxSchedule(year: number, e: TaxEstimate, prior: PriorReturn
   // 환급이면 날짜는 확정 신고 기한(받는 날은 세무서 결정에 따라 달라 모름) — 자금 전망에는 넣지 않는다(report/fromCalc.ts).
   out.push(ev(`final:${year}`, dueOn(`${year + 1}0331`), corp, corp < 0 ? `법인세 ${year} 환급(확정 신고)` : `법인세 ${year}(확정 신고)`,
     `연말 추정 법인세 ${wonT(e.afterCredits)} + 농어촌특별세 ${wonT(e.nong)} − 선납세금 ${wonT(e.prepaid)}${pending ? ` − 장부에 아직 없는 중간예납 ${wonT(pending)}` : ""}${corp < 0 ? ` = 환급 ${wonT(-corp)}(확정 신고 뒤 받으며 받는 날은 모름)` : ""}`, false));
-  out.push(ev(`local:${year}`, dueOn(`${year + 1}0430`), e.local, `법인지방소득세 ${year}`, `연말 추정 산출세액 ${wonT(e.computed)} × 10%`, false));
+  out.push(ev(`local:${year}`, dueOn(`${year + 1}0430`), e.local, `법인지방소득세 ${year}`, `연말 추정 산출세액 ${wonT(e.computed)} × ${pctT(corpLocalRate(year))}`, false));
 
   // 다음 해 중간예납(다음 해 8/31): 올해 총부담 − 원천징수(선납세금 − 장부의 중간예납)의 절반.
   // 선납세금에는 장부에 넣은 중간예납만 들어 있다: 장부에 없는 예상 중간예납까지 빼면 원천징수를 작게 센다.

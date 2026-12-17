@@ -255,7 +255,6 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
   const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prevForProj.lines ? withoutClosingTransfer(prevForProj.lines) : null });
-  const revenueYear = stY.revenue + remain.revenue;
   // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(끝난 달까지 장부) + 확보(위 남은 달 예상, 인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다. 대표 보고가 이 값을 그대로 쓴다.
   const outlook = (() => {
     const tg = ext.teamTargets?.[String(st.year)] ?? null;
@@ -264,6 +263,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       projects: remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null };
     return o;
   })();
+  // 올해 매출 한 값 = 올해 전망의 연말 매출(확정 + 확보). 법인세 예상·감면·중소기업 판단·신용평가가 모두 이것을 쓴다(따로 셈하지 않음).
+  const revenueYear = outlook.end.revenue;
   // 법인세 계산은 「중소기업 아님」이 확실할 때만 일반 기업으로 센다(판단 못 함은 중소기업으로).
   const sme = smeStatus(revenueYear, answers.independent).ok !== false;
   const revenueYearOf = { amount: revenueYear, detail: remain.noIntranet
@@ -389,6 +390,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
   const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);
   const credit = creditPreview(st, {
+    revenueYear: revenueYearOf,
     prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
     prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.asOf.slice(4)}`).revenue : null,
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
@@ -450,7 +452,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const eP = estimateTax(stP, taxAdjustments(stP, pl, { sme }), { sme });
     backCalc = { pretax: eP.pretax, base: eP.base, computed: eP.computed, local: eP.local };
   }
-  const back = prior || backCalc ? backtestRows(backCalc, prior) : [];
+  const back = prior || backCalc ? backtestRows(backCalc, prior, st.year - 1) : [];
   // ③ 이 해의 신고서 값(다음 해 답의 「작년 신고서」 칸)
   const filed = priorFrom(answersFor(stored, st.year + 1) as Record<string, unknown>);
   const badDebt = badDebtHint(stY, yearEnd.base + badDebtUse, badDebtBook); // 세금 차이는 빼기 전 과세표준으로
@@ -482,7 +484,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
       health: { name: dg.name, level: dg.level, healthLevel: hl.level, basis: dg.basis },
       taxBest: dividend ? dividend.recommended : null, signals,
     });
-    // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 세율 15.4% 선 권장액으로 견준다.
+    // 실제로 할 현금배당: 넣은 답 > 판단 제안 금액(이월·보류면 0). 배당과 급여 견주기는 넣은 답이 없으면 배당 세율 선 권장액으로 견준다.
     const cashDividend = typeof answers.cashDividend === "number" ? answers.cashDividend : advice.amount;
     const surplus = surplusPlan({ ...si, carriedForward: book.cur.carried, netIncome, interimDividend: book.cur.interim, cashDividend, year: st.year });
     return {

@@ -1,10 +1,11 @@
 // 「이익잉여금·배당 판단」: 한 줄 결론(배당·이월·보류) → 까닭 → 근거 표(판단 근거·함께 본 것·처분계산서·장부 대조·지난 해 처리) → 할 일 → 판단에 쓰는 값 → 처리 방법·순서·정관 → 쉬운 뜻 → 세무사에게 확인할 것.
 import type { ClosingModel } from "./build";
-import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, SURPLUS_CHOICES, SURPLUS_WORDS, articleTodos, closingSteps } from "./articles";
+import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, SURPLUS_WORDS, surplusChoices, articleTodos, closingSteps } from "./articles";
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
 import { seoulWhen, toIso } from "../calc/util";
-import { cnt, signedWonT, wonT } from "../calc/money";
+import { cnt, pctT, signedAmt, signedWonT, wonT } from "../calc/money";
+import { dividendLineRate } from "./dividend";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const when = (iso: string) => seoulWhen(iso) ?? "";
@@ -81,7 +82,7 @@ export function renderSurplus(m: ClosingModel): string {
 <div class="fig"><dt>배당 한도</dt><dd>${wonT(m.divLimit, "모름")}</dd></div>
 </dl>
 ${facts ? `<h4 data-pg-with>근거: 판단 근거 표</h4><div class="tw"><table class="est"><thead><tr><th>항목</th><th class="n">금액</th></tr></thead><tbody>${facts}</tbody></table></div>
-<p class="meta">계산식: 배당에 쓸 수 있는 현금 = 마감 월 말 현금·예금(장부) − 최소 보유현금 − 배당 지급일까지 낼 법인세·법인지방소득세 − 큰 지출 − 퇴직금 유보(− 연장 안 되는 차입금 만기). 권장 금액 = 배당 한도·배당에 쓸 현금·세율 15.4% 선 가운데 가장 작은 값(1,000,000원 단위).</p>` : ""}
+<p class="meta">계산식: 배당에 쓸 수 있는 현금 = 마감 월 말 현금·예금(장부) − 최소 보유현금 − 배당 지급일까지 낼 법인세·법인지방소득세 − 큰 지출 − 퇴직금 유보(− 연장 안 되는 차입금 만기). 권장 금액 = 배당 한도·배당에 쓸 현금·세율 ${pctT(dividendLineRate(y))} 선 가운데 가장 작은 값(1,000,000원 단위).</p>` : ""}
 <h4 data-pg-with>참고 자료</h4>
 <div class="tw"><table><thead><tr><th>항목</th><th>숫자</th><th>판단</th></tr></thead><tbody>${signals}</tbody></table></div>
 <h4 data-sec="처분계산서">근거: ${y}년 이익잉여금처분계산서(안)</h4>
@@ -94,7 +95,7 @@ ${wehagoHtml}
 <h4 data-sec="잉여금 할 일">할 일과 효과</h4>
 <ol class="notes">${todos.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
 <details class="lines" data-key="surplus-q"${a.missing.length ? " open" : ""}><summary>판단에 사용하는 값${a.missing.length ? ` — 꼭 입력할 값 ${cnt(a.missing.length)}개 비어 있음` : ""}</summary>${questionsHtml()}</details>
-<details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(SURPLUS_CHOICES.length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${SURPLUS_CHOICES.map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${esc(g)}</td><td class="lbl">${esc(w)}</td></tr>`).join("")}</tbody></table></div></details>
+<details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(surplusChoices(y).length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${surplusChoices(y).map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${esc(g)}</td><td class="lbl">${esc(w)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-steps"><summary>결산 때 처리 순서 ${steps.length}단계</summary><ol class="notes">${steps.map(([w, t]) => `<li><b>${esc(w)}</b> · ${esc(t)}</li>`).join("")}</ol></details>
 <details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${cnt(ARTICLE_RULES.length)}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${esc(p)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-words"><summary>용어 설명 ${cnt(SURPLUS_WORDS.length)}개</summary><dl class="tax-words">${SURPLUS_WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>

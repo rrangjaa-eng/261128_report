@@ -29,6 +29,7 @@ const BAD = [
   new RegExp(`["'][+−-]["']\\s*\\}\\$\\{(${FNS})\\(`),   // 「${나감 ? "−" : "+"}${amt(x)}」 — signedAmt
   /\$\{(?!cnt\(|withUnit\()[^{}`]+\}\s?(\/\s?\$\{cnt\(|(건|개|행|명|곳|쪽|줄|회)(?![가-힣]))/,   // 「${a}/${cnt(b)}」·「${n} 건」 — 쌍과 띄운 단위도 cnt
   /=>\s*\(?\s*\w+\s*===?\s*null\s*\?[^:]*:\s*`\$\{\w+\}[가-힣]+`/,   // 「n === null ? "–" : `${n}일`」 — withUnit(n, "일", "–")
+  /Math\.round\([^\n]*\* 1000\) \/ 10\}%/,   // 비율 글자는 calc/money.ts pctT 한 벌
 ];
 // 비율 꼴은 pct·pctT·pctPt·signedPct·signedPctPt(3-라). CSS 너비(width:${x}%)와 저장 글(SAVE_FORM)은 뺀다.
 const PCT = [/(?<![\w-]:\s*)\$\{(?!(pct|pctT|pctPt|pctPtT|signedPct|signedPctPt)\()[^{}`]+\}%/, /\+\s*["'`]%["'`]/,

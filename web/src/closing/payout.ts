@@ -4,7 +4,7 @@
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { progressive, rule, taxCut, type RuleKey } from "./rules";
-import { LAW_KEYS, healthExtra, healthFor, lawFor, personTax, wageDeduction, byYear, type Law, type Shareholder } from "./dividend";
+import { LAW_KEYS, healthExtra, healthFor, lawFor, personIncomeTax, withLocal, wageDeduction, byYear, type Law, type Shareholder } from "./dividend";
 import { pctT, wonT } from "../calc/money";
 
 export interface PayoutInput {
@@ -72,16 +72,16 @@ export function personTotalTax(law: Law, s: { wage: number; otherIncome: number;
   const otherBase = Math.max(0, income - law.personal);
   // 근로소득 산출세액 = 금융소득 뺀 과세표준의 세액 × 근로소득 몫(간이)
   const wageTax = income > 0 ? progressive(otherBase, law.brackets) * (wageIncome / income) : 0;
-  const credit = Math.round(wageCredit(s.wage, wageTax, law.year) * (1 + law.local));
-  return Math.max(0, personTax(law, otherBase, s.interest, div) - credit);
+  // 근로소득세액공제는 소득세에서 빼고, 지방소득세는 공제 뒤 소득세에 매긴다.
+  return withLocal(law, Math.max(0, personIncomeTax(law, otherBase, s.interest, div) - wageCredit(s.wage, wageTax, law.year)));
 }
 
 export function payoutCompare(input: PayoutInput): PayoutCompare {
   const { year } = input;
   const law = lawFor(year);
-  const health = rule<number>("건강보험료율", year).value * (1 + rule<number>("장기요양보험료비율", year).value); // 회사·본인 합
-  const half = health / 2;
   const hl = healthFor(year);
+  const health = hl.rate; // 건강보험료율 × (1 + 장기요양 비율), 회사·본인 합(dividend.ts healthFor 한 벌)
+  const half = health / 2;
   const none = (headline: string, why: string[], todo: string[] = []): PayoutCompare =>
     ({ verdict: "보류", headline, why, budget: 0, scenarios: [], best: null, hold: null, todo, assumptions: [] });
 

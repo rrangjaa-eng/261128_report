@@ -55,13 +55,13 @@ describe("인트라넷 지급요청 목록 한 함수로 읽기", () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-17T02:00:00Z")); });
   afterEach(() => { vi.useRealTimers(); delete globalThis.chrome; });
 
-  it("연도 칸이 올해면 쪽 주소로 끝까지 읽어 올해 자리에 둔다(쪽 이름 page=N 그대로)", async () => {
+  it("연도 칸이 올해면 쪽 주소로 끝까지 읽어 올해 자리에 둔다(쪽 이름 page=N 에 그 해 gyear)", async () => {
     const intra = fakeIntranet({ data: { 2026: 5, 2027: 1 }, sticky: 2026 });
     const { col, saved } = setup(intra);
     col.start(["intranet_payments"]);
     await vi.advanceTimersByTimeAsync(5000);
     expect(col.status().steps[0].state).toBe("끝");
-    expect(Object.keys(saved[0].intranet_payments)).toEqual(["page=1", "page=2", "page=3"]);
+    expect(Object.keys(saved[0].intranet_payments)).toEqual(["page=1&gyear=2026", "page=2&gyear=2026", "page=3&gyear=2026"]);
     expect(Object.values(saved[0].intranet_payments).flat().map((r) => r.번호)).toEqual(["5", "4", "3", "2", "1"]);
     expect(intra.st.year).toBe(2026);
   });
@@ -94,7 +94,16 @@ describe("인트라넷 지급요청 목록 한 함수로 읽기", () => {
     col.start(["intranet_payments_prev"]);
     await vi.advanceTimersByTimeAsync(5000);
     expect(col.status().steps[0].state).toBe("끝");
-    expect(Object.keys(saved[0].intranet_payments_prev)).toEqual(["없음"]);
+    expect(Object.keys(saved[0].intranet_payments_prev)).toEqual(["없음&gyear=2027"]);
+  });
+
+  it("12/31 밤에 시작해 자정을 넘겨 저장해도 「없음」 조각은 그 자리의 해(작년 자리 = 시작할 때 올해 − 1)로 남는다", async () => {
+    vi.setSystemTime(new Date("2026-12-31T14:59:59Z"));   // 서울 12/31 23:59:59, 새 인트라넷 첫 해라 작년 자리는 받을 해 없음
+    const intra = fakeIntranet({ data: { 2026: 2, 2027: 1 }, sticky: 2026 });
+    const { col, saved } = setup(intra);
+    col.start(["intranet_payments_prev"]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(Object.keys(saved[0].intranet_payments_prev)).toEqual(["없음&gyear=2025"]);
   });
 
   it("올해 보기가 없으면 올해 자리는 덮어쓰지 않고 「못 함」", async () => {

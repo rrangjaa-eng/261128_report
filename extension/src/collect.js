@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
+import { intranetPartKey, sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 
@@ -496,11 +496,12 @@ export function makeCollector({ replaceSources: save }) {
   // ④ 쪽마다 번호가 1씩 이어지는지(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
   // ⑤ 끝나면(실패해도) 연도 칸을 처음 해로 돌려 둔다: 본인이 보던 화면·다음 수집이 바뀌지 않게.
   // 올해가 아닌 자리만: 받은 것이 올해 목록과 같으면 그 해 목록이 아니므로 비우고, 실패하면 까닭을 「진단」 조각으로 남긴다(올해 자리는 실패해도 건드리지 않음).
-  async function intranetList(s, kind, year, store) {
+  // slot: 이 자리의 해(올해·내년·작년 = 시작할 때 정한 해, 받을 해가 없어도). 「없음」 조각 열쇠에 붙인다(0.11.28).
+  async function intranetList(s, kind, year, store, slot) {
     const source = kind === "project" ? "intranet_projects" : "intranet_payments";
     const own = store === source;   // 올해 자리
     // 받을 것이 없을 때도 줄 없는 조각 하나를 남긴다: 사이트 「받을 때」가 받은 것으로 알아보게(진단 조각과 달리 받은 것).
-    const none = (why) => replaceSources({ [store]: { 없음: { rows: [], info: { 없음: why } } } });
+    const none = (why) => replaceSources({ [store]: { [intranetPartKey("없음", slot)]: { rows: [], info: { 없음: why } } } });
     if (year === null) { await none("새 인트라넷 첫 해 전"); s.note = "받을 해 없음(새 인트라넷 첫 해 전)"; return; }
     const idKey = kind === "project" ? "pro_num" : "quo_num";
     const tab = await openTab({ url: "about:blank", active: false });
@@ -561,9 +562,9 @@ export function makeCollector({ replaceSources: save }) {
         const gap = pageGap(last, m.rows);
         if (gap) throw new Error(`${cnt(n)}쪽: ${gap}. 이번 목록은 저장하지 않았습니다`);
         seen.add(sig);
-        // 쪽 이름: 주소로 읽었으면 화면이 준 이름(page=N), 링크로 읽었으면 주소가 바뀌지 않으므로 지어 붙인다. 올해가 아닌 자리·고른 해는 gyear 를 붙인다(사이트가 해를 알아봄).
+        // 쪽 이름: 주소로 읽었으면 화면이 준 이름(page=N), 링크로 읽었으면 주소가 바뀌지 않으므로 지어 붙인다. 어느 자리든 그 해 gyear 를 붙인다(사이트가 받은 시각이 아니라 열쇠로 해를 앎, 0.11.28).
         const base = picked ? `page=${kind === "project" ? (n === 1 ? 1 : rows) : n}` : m.key;
-        parts[own && !picked ? base : `${base}&gyear=${year}`] = m.rows;
+        parts[intranetPartKey(base, year)] = m.rows;
         rows += m.rows.length;
         const ln = listNo(m.rows.at(-1));
         if (ln !== null) last = ln;
@@ -692,12 +693,12 @@ export function makeCollector({ replaceSources: save }) {
       biz_income: (s, src) => hr(s, src, "biz_income"),
       other_income: (s, src) => hr(s, src, "other_income"),
       wht_filings: (s, src) => hr(s, src, "wht_filings"),
-      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects"),
-      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next"),
-      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev"),
-      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments"),
-      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next"),
-      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev"),
+      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects", yrs.now),
+      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next", yrs.next),
+      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev", yrs.now - 1),
+      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments", yrs.now),
+      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next", yrs.next),
+      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev", yrs.now - 1),
       intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.

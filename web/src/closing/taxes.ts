@@ -13,12 +13,13 @@ import { prevYearJournal } from "../calc/prev";
 import { parsePlan, taxPayments, vatNet, vatDue, type TaxItem } from "../calc/cashflow";
 import { inAny, inGroup, isCode } from "../calc/accounts";
 import { taxToPay } from "./schedule";
-import { cnt, parseAmount, wonT } from "../calc/money";
+import { cnt, parseAmount, pctT, wonT } from "../calc/money";
+import { personLocalRate } from "./rules";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
 import { dueOn } from "../calc/bizday";
 import { filingCalendar, type Filing } from "./calendar";
-import { buildWhtForm, renderWhtForm, WHT_ASK, WHT_WORDS, type WhtForm } from "./whtform";
+import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./whtform";
 
 const biz = dueOn;
 
@@ -182,10 +183,10 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const day = toIso;
 
-const GLOSSARY: [string, string][] = [
+const glossary = (y: number): [string, string][] => [
   ["부가가치세(부가세)", "물건·용역을 팔 때 값의 10%를 고객에게 더 받아 두었다가 나라에 내는 세금. 살 때 낸 10%(매입 세금계산서)는 제외하고 납부합니다. 회사 자금이 아니라 맡아 둔 세금입니다."],
   ["예정·확정 신고", "부가세는 3개월마다 납부합니다. 1~3월·7~9월분은 예정 신고(4월·10월 25일), 4~6월·10~12월분은 확정 신고(7월·1월 25일). 예정 때 환급세액이 생기면 따로 받지 않고 확정 때 납부세액에서 제외합니다."],
-  ["원천세", "직원 급여나 프리랜서 사업소득을 줄 때 회사가 소득세를 미리 떼어 두었다가 대신 내는 세금. 소득세의 10%인 지방소득세도 같이 떼어 구청에 납부합니다."],
+  ["원천세", `직원 급여나 프리랜서 사업소득을 줄 때 회사가 소득세를 미리 떼어 두었다가 대신 내는 세금. 소득세의 ${pctT(personLocalRate(y))}인 지방소득세도 같이 떼어 구청에 납부합니다.`],
   ["반기 납부", "직원이 20명 이하인 회사가 승인을 받으면 원천세를 매월이 아니라 6개월 치를 모아 1월 10일·7월 10일에 납부합니다."],
   ["4대보험", "국민연금·건강보험·고용보험·산재보험. 직원 급여에서 뗀분과 회사가 별도 부담분을 합쳐 익월 10일에 공단에 납부합니다."],
   ["예수금", "대신 납부할 금액을 잠시 맡아 둔 것(직원에게서 뗀 세금·보험료). 장부 계정 254."],
@@ -199,10 +200,11 @@ const ASK = [
   "법인세·지방소득세 금액은 추정입니다. 3월 신고 전에 세무사가 계산한 금액으로 바꿔 보세요.",
 ];
 
-const WORDS = [...GLOSSARY, ...WHT_WORDS], ASKS = [...ASK, ...WHT_ASK];
+const ASKS = [...ASK, ...WHT_ASK];
 
 export function renderTaxes(m: TaxesModel | null): string {
   if (!m) return `<p class="meta">분개장을 수집하면 납부할 세금을 계산합니다.</p>`;
+  const y = +m.asOf.slice(0, 4), words = [...glossary(y), ...whtWords(y)];
   const head = m.soon.count
     ? `앞으로 30일 안에 납부할 세금·4대보험은 <b>${wonT(m.soon.amount, "모름")}</b>(${cnt(m.soon.count)}건)입니다.`
     : `앞으로 30일 안에 새로 챙길 세금 납부는 없습니다.`;
@@ -233,7 +235,7 @@ ${m.vat.length ? `<div class="ft-stack"><table><thead><tr><th>분기</th><th>납
 <p class="meta">납부처는 장부의 거래처 코드로 나눕니다(이름으로 짐작하지 않음). 납부 주기는 올해 실제로 낸 달을 보고 정합니다.</p>
 ${m.payees.length ? `<div class="ft-stack"><table><thead><tr><th>납부처</th><th>납부 주기</th><th class="n">예수금 잔액</th><th class="n">미지급비용 잔액</th><th class="n">마지막 납부</th></tr></thead><tbody>${payRows}</tbody></table></div>` : `<p class="meta">거래처 코드가 붙은 예수금 행이 없습니다.</p>`}
 ${renderWhtForm(m.wht)}
-<details class="lines" data-key="tax-words"><summary>용어 설명 ${cnt(WORDS.length)}개</summary><dl class="tax-words">${WORDS.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+<details class="lines" data-key="tax-words"><summary>용어 설명 ${cnt(words.length)}개</summary><dl class="tax-words">${words.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
 <details class="lines" data-key="tax-ask"><summary>세무사에게 확인할 것 ${cnt(ASKS.length)}개</summary><ul class="notes">${ASKS.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>
 </div>`;
 }

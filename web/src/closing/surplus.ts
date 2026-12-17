@@ -3,7 +3,8 @@
 import { reserveFor, reserveNeed, reserveRoom } from "./reserve";
 import type { Statements } from "./statements";
 import { isCode } from "../calc/accounts";
-import { wonT } from "../calc/money";
+import { pctT, wonT } from "../calc/money";
+import { dividendLineRate } from "./dividend";
 
 export interface SurplusInput {
   /** 전기이월 미처분이익잉여금(작년까지 남긴 돈). 모르면 null. */
@@ -42,7 +43,7 @@ export function surplusPlan(i: SurplusInput) {
     { label: "Ⅲ. 이익잉여금 처분액", amount: appropriated, plain: "이번에 배당하거나 적립하기로 정하는 금액" },
     { label: "  1. 이익준비금", amount: reserve, plain: room <= 0 ? "자본금의 절반까지 이미 쌓여 더 쌓지 않아도 됨" : "법에 따라 현금배당의 10% 이상을 회사 안에 남겨 둠" },
     { label: "  2. 배당금", amount: i.cashDividend + stock, plain: "주주에게 지급하는 금액" },
-    { label: "    가. 현금배당", amount: i.cashDividend, plain: "현금으로 지급하는 배당(15.4% 떼고 지급)" },
+    { label: "    가. 현금배당", amount: i.cashDividend, plain: `현금으로 지급하는 배당(${pctT(dividendLineRate(i.year))} 떼고 지급)` },
     { label: "    나. 주식배당", amount: stock, plain: "새 주식으로 주는 배당" },
     { label: "  3. 임의적립금", amount: vol, plain: "회사가 스스로 정해 적립하는 금액(예: 시설 투자용)" },
     { label: "Ⅳ. 차기이월 미처분이익잉여금", amount: next, plain: "사용하지 않고 내년으로 이월하는 금액" },
@@ -68,7 +69,7 @@ export function surplusPlan(i: SurplusInput) {
     `${n}년 3월 31일까지: 정기 주주총회에서 재무제표 승인과 배당·적립을 결의합니다. 그날 장부에 처분 전표를 반영합니다.`,
     `${n}년 3월 31일까지: 법인세 신고·납부(지방소득세는 4월 30일까지).`,
   ];
-  if (i.cashDividend > 0) steps.push("주총 뒤 1달 안: 배당금 지급 — 15.4%를 떼고 주고, 익월 10일까지 원천세를 신고·납부합니다.");
+  if (i.cashDividend > 0) steps.push(`주총 뒤 1달 안: 배당금 지급 — ${pctT(dividendLineRate(i.year))}를 떼고 주고, 익월 10일까지 원천세를 신고·납부합니다.`);
   return { rows, warnings, steps };
 }
 

@@ -4,6 +4,7 @@
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
 import { parseAmount } from "./money";
+import { dataParts, receivedAt } from "../profile";
 
 interface Part { at: string; rows: RawRow[] }
 interface Src { parts?: Record<string, Part> }
@@ -51,9 +52,9 @@ export function journalWithExcel(ext: Src | undefined, excel: Src | undefined): 
 }
 
 function build(ext: Src | undefined, excel: Src | undefined): Out {
-  const extParts = Object.values(ext?.parts ?? {});
+  const extParts = dataParts(ext).map(([, p]) => p);
   const extRows = extParts.length === 1 ? extParts[0]!.rows : extParts.flatMap((p) => p.rows);
-  const newest = extParts.map((p) => p.at).sort().at(-1) ?? "";
+  const newest = receivedAt(ext);
   const years = new Set<string>();
   const widths = new Set<number>();
   for (const r of extRows) {

@@ -84,3 +84,12 @@ describe("배당과 급여(상여) 견주기", () => {
     expect(a).toContain("세무사 확인");
   });
 });
+
+describe("주주 세금 끝수", () => {
+  it("근로소득세액공제를 뺀 뒤 낼 소득세에서 10원 아래를 한 번 버린다(지방소득세도 그 뒤)", () => {
+    for (const wage of [23_456_789, 37_000_123, 61_234_567, 88_888_888]) {
+      const t = personTotalTax(lawFor(2026), { wage, otherIncome: 0, interest: 0 }, 0);
+      expect(t % 10).toBe(0);
+    }
+  });
+});

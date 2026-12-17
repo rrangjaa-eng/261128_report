@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { JournalLine } from "../calc/journal";
 import { line } from "../calc/testdata";
-import { chooseDepreciation, journalAssets, ledgerAssets } from "./fixedassets";
+import { chooseDepreciation, journalAssets, ledgerAssets, straightIn } from "./fixedassets";
 
 // 손자료(실제 금액 아님). 차를 10월 1일에 사고 9월에 취득세를 따로 냄.
 const L = (date: string, v: string, account: string, d: number, c: number, remark = ""): JournalLine => ({ ...line(date, v, account, d, c), remark });
@@ -68,5 +68,23 @@ describe("자산마다 내용연수·올해 전까지 상각한 금액(세법 �
   it("작년 전에 산 자산(원가 모름)은 내용연수·누계도 모름", () => {
     const { assets } = journalAssets([], 2026);
     expect(assets).toEqual([]);
+  });
+});
+
+describe("정액 상각 한 해 몫 한 곳", () => {
+  it("원가 ÷ 내용연수 × 가진 달/12, 원 아래 버림, 남은 장부가액까지", () => {
+    expect(straightIn(10_000_001, 5, "20251001", 2025, 0)).toBe(500_000);
+    expect(straightIn(10_000_001, 5, "20251001", 2026, 0)).toBe(2_000_000);
+    expect(straightIn(10_000_001, 5, "20251001", 2030, 9_000_000)).toBe(1_000_001);
+    expect(straightIn(10_000_001, 5, "20251001", 2031, 10_000_001)).toBe(0);
+  });
+});
+
+
+describe("내용연수를 넘긴 자산", () => {
+  it("작년 몫은 음수가 아니라 0, 올해 0, 올해 전 누계는 원가까지", () => {
+    const buy = [L("20180101", "1", "20800", 10_000_000, 0, "오래된 차"), L("20180101", "1", "25300", 0, 10_000_000)];
+    const a = journalAssets(buy, 2026).assets[0]!;
+    expect(a).toMatchObject({ prevAnnual: 0, annual: 0, before: 10_000_000 });
   });
 });
