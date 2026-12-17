@@ -36,14 +36,14 @@ import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, projectFourWeeks, shownProjects } from "./derive";
-import { monthlyPL, plRows } from "../calc/profit";
+import { monthlyPL, opProfit, plRows } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
 import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
 import { provisionalOf } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
-import { profitGap, gapSummary, gapScope, GAP_CAUSES } from "../calc/profitgap";
+import { profitGap, gapSummary, gapScope, gapTotals, GAP_CAUSES } from "../calc/profitgap";
 import { gapClues, type Clue, type CluePay } from "../calc/gapclues";
 import { requestsVsPlan, requestsVsJournal, planVsActual, reconcileCheck, cashMoves as cashMovesAll } from "../calc/reconcile";
 import { applySeen, checkLevelRow, isCollectCheck, seenCols, seenName } from "./checkActs";
@@ -497,13 +497,17 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
 
   // 그 앞 달(월간 보고의 "지난달보다"): 장부로 바로 계산한 확정 숫자. 밀린 돈은 그때의 자금계획이 있어야 해서 모름(null).
   const prevM = addMonths(thisMonth, -1);
+  // 달말 현금·예금 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값(앞 달·올해 달마다·지난달 보고가 함께 씀).
+  // 작년 분개장(prevSpan)은 모두 그 달 말 앞이라 lines 만 보면 된다.
+  const netAfter = (d: string) => lines.filter((l) => isCash(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
+  const cashEndOf = (ym: string) => (start.balance ?? 0) - netAfter(endOfMonth(ym));
   const prevPl = monthlyPL(span, [prevM], { annualDepreciation: null, asOf, asBooked: true })[0]!;
   const pmv = cashMoves(`${prevM}01`, endOfMonth(prevM));
   const sumMv = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
   const prevMonth: ReportModel["prevMonth"] = span.some((l) => monthOf(l.date) === prevM)
     ? { month: isoM(prevM), in: sumMv(pmv.ins), out: sumMv(pmv.outs), sales: salesTotal(span, `${prevM}01`, endOfMonth(prevM)).amount,
-        profit: prevPl.revenue - prevPl.cost - prevPl.sga,
-        end: (start.balance ?? 0) - span.filter((l) => isCash(l.account) && l.date > endOfMonth(prevM) && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0),
+        profit: opProfit(prevPl),
+        end: cashEndOf(prevM),
         overdue: null, provisional: provisional(prevM) }
     : null;
 
@@ -605,7 +609,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
         event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
   })() : new Map<string, Clue[]>();
   const profitGapOut = gap && gapKept ? {
-    excluded: { n: gapOut.length, diffN: gapOut.filter((r) => r.diff).length, iProfit: gapOut.reduce((a, r) => a + r.iProfit, 0), bProfit: gapOut.reduce((a, r) => a + r.bProfit, 0) },
+    excluded: (({ n, diffN, iProfit, bProfit }) => ({ n, diffN, iProfit, bProfit }))(gapTotals(gapOut)),
     rows: gapKept.rows.map((g) => ({
       id: rid(g.code), code: g.code, name: g.name || projByCode.get(g.code)?.name || g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost,
       iProfit: g.iProfit, bProfit: g.bProfit, diff: g.diff, closed: g.closed,
@@ -621,14 +625,13 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
         g.ambiguous ? `장부에 있는지 못 정한 요청 ${cnt(g.ambiguous)}건(같은 프로젝트·금액 원가 줄이 여럿)` : "",
       ].filter(Boolean).join(" · "),
     })),
-    summary: gapSummary(gapKept),
+    summary: gapSummary(gapKept.rows),
     uncompared: gap.uncompared.filter((u) => !mgmtOf(u.code)).map((u) => ({ id: rid(u.code), name: `[${u.code}] ${u.name}`, reason: u.reason })),
     unassigned: gap.unassigned, balanced: gapKept.rows.every((x) => Math.abs(x.parts.reduce((a, p) => a + p.amount, 0) - x.diff) < 1),
   } : null;
 
   // ── 달마다 자금 ──
   // 올해 실제: 달마다 현금·예금 들고 남(계좌 간 이체 빼고). 달말 잔액 = 오늘 잔액에서 그 뒤 움직임을 거꾸로 뺀 값.
-  const netAfter = (d: string) => lines.filter((l) => isCash(l.account) && l.date > d && l.date <= asOf).reduce((s, l) => s + l.debit - l.credit, 0);
   // 정기예금·적금 잔액(달말): 시산표의 정기예금 계정 잔액에서 그 뒤 분개장 움직임을 거꾸로 뺀다(달말 잔액과 같은 방법). 시산표가 없으면 모름.
   const stmtAll = statementRows(inp.trial?.rows ?? null, inp.trial?.asOf ?? null, bookLines, asOf);
   // 보고서 재무 상태 표: 손익과 같은 끝 날(넣은 그해 전표 전부). 정기예금 달말 잔액(depositNow)은 기준일 것으로.
@@ -639,11 +642,17 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     const mv = cashMoves(`${m}01`, endOfMonth(m));
     const sum = (x: Map<string, { amount: number }>) => [...x.values()].reduce((s, v) => s + v.amount, 0);
     return {
-      month: isoM(m), in: sum(mv.ins), out: sum(mv.outs), end: (start.balance ?? 0) - netAfter(endOfMonth(m)),
+      month: isoM(m), in: sum(mv.ins), out: sum(mv.outs), end: cashEndOf(m),
       expIn: 0, expOut: 0, events: [], complete: monthDone(m), deposit: mv.deposit,
       ...(depositNow === null ? {} : { depositEnd: depositNow - depositAfter(endOfMonth(m)) }),
     };
   });
+  // 지난달(보고 달) 자금 수지: 월말은 올해 달마다 자금의 그 달(1월에 여는 작년 12월도 같은 셈), 월초는 월말에서 거꾸로.
+  const lastMonthOut: ReportModel["lastMonth"] = (() => {
+    const inTotal = inItems.reduce((s, x) => s + x.amount, 0), outTotal = outItems.reduce((s, x) => s + x.amount, 0);
+    const end = cashEndOf(lastMonthM);
+    return { month: isoM(lastMonthM), inItems, outItems, inTotal, outTotal, deposit: lm.deposit, complete: monthDone(lastMonthM), start: end - inTotal + outTotal + (lm.deposit ?? 0), end };
+  })();
   const planMonths = new Set(plan.items.filter((p) => p.date > asOf).map((p) => monthOf(p.date)));
   // 자금계획을 받은 달(요약 조각 date=YYYYMM, 없으면 상세 조각). 받지 않은 달은 '다 안 들어옴'(실제: 2027년 5·6월이 빈 계획인데 끝난 것처럼 보였음).
   const planGot = new Set(Object.keys((c.wehago_plan ?? c.wehago_plan_detail)?.parts ?? {}).map(planMonthOf).filter((x): x is string => !!x));
@@ -1077,7 +1086,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     overdue,
     monthSales: { month: isoM(thisMonth), sales: sales.amount, invoicesDue, complete: monthDone(thisMonth) },
     lastWeek: null,
-    lastMonth: { month: isoM(lastMonthM), inItems, outItems, inTotal: inItems.reduce((s, x) => s + x.amount, 0), outTotal: outItems.reduce((s, x) => s + x.amount, 0), deposit: lm.deposit, complete: monthDone(lastMonthM) },
+    lastMonth: lastMonthOut,
     sixMonths: past ? [] : sixMonths, prevMonth, teams,
     profit: {
       month: { label: `${+thisMonth.slice(4)}월`, revenue: cur.revenue, cost: exDep(cur), depreciation: depOf(cur), complete: monthDone(thisMonth), provisional: provisional(thisMonth), nonOpIncome: cur.nonOpIncome, nonOpExpense: cur.nonOpExpense },

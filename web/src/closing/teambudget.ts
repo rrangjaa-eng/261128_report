@@ -6,7 +6,7 @@
 import { STAFF_WAGE } from "../calc/accounts";
 import { plRows } from "../calc/profit";
 import type { JournalLine } from "../calc/journal";
-import { isTeam, sgaKind, teamProfit } from "../calc/teamprofit";
+import { isTeam, sgaKind, teamGp, teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
 import { cnt, pctT, wonT } from "../calc/money";
 import { staffPayOf } from "./headcount";
@@ -94,7 +94,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   let noGrowth = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
   for (const d of tp.depts) {
     if (!isTeam(d)) continue;
-    const gpNow = d.revenue - d.cost - d.sgaProject;
+    const gpNow = teamGp(d);
     const own = numAns(A, `bg_g_${d.code}`);
     const g = own ?? growthAll;
     if (g === null) noGrowth++;
@@ -204,7 +204,7 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
     monthly: B.map((m, k) => ({ month: m.month, revenue: row("매출", m.revenue, Ac[k]!.revenue), profit: row("영업이익", m.profit, profitOf(Ac[k]!)) })),
     teams: [...codes].map(([code, name]) => {
       const b = c.teams.find((t) => t.code === code)?.monthly.slice(0, upto) ?? [], d = tp.depts.find((x) => x.code === code);
-      return { code, name, revenue: row("매출", b.reduce((n, x) => n + x.revenue, 0), d?.revenue ?? 0), gp: row("팀 총이익", b.reduce((n, x) => n + x.gp, 0), d ? d.revenue - d.cost - d.sgaProject : 0) };
+      return { code, name, revenue: row("매출", b.reduce((n, x) => n + x.revenue, 0), d?.revenue ?? 0), gp: row("팀 총이익", b.reduce((n, x) => n + x.gp, 0), d ? teamGp(d) : 0) };
     }),
   };
 }

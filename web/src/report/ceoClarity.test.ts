@@ -48,11 +48,13 @@ describe("대표 보고: 이해하기 쉽게(2026-12-04)", () => {
     const m = makeSample(), lm = m.lastMonth, net = lm.inTotal - lm.outTotal;
     expect(text(renderCeoMonth(m, st()))).not.toContain("예금 예치");
     lm.deposit = net + 30_000_000;   // 입금−출금은 늘었지만 예치가 더 커서 잔액은 3,000만 줄어듦
+    lm.start = lm.end - lm.inTotal + lm.outTotal + lm.deposit;   // 모델(fromCalc)이 월말에서 거꾸로 셈한 월초
     const t = text(renderCeoMonth(m, st()));
     expect(t).toMatch(/\d+월 말 잔액\*? 줄었음 월초보다 3,000만 적음/);
     expect(t).toMatch(/월초 잔액 입금 출금 예금 예치 월말 잔액/);
     expect(t).toContain(eok(lm.deposit));
     lm.deposit = -5_000_000;
+    lm.start = lm.end - lm.inTotal + lm.outTotal + lm.deposit;
     const off = text(renderCeoMonth(m, st()));
     expect(off).toMatch(/월초 잔액 입금 출금 예금 해지 월말 잔액/);
     expect(off).toContain(`월초보다 ${eok(net + 5_000_000)} 많음`);   // 해지한 만큼 잔액이 더 늘어남

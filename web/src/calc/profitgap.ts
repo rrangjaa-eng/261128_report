@@ -148,10 +148,17 @@ export function gapScope<R extends { code: string; parts: { key: GapCause; amoun
 }
 
 /** 원인별 합계: 프로젝트 수(겹침), 금액. 금액 합 = 모든 줄 차이 합. */
-export function gapSummary(g: ProfitGap): { key: GapCause; name: string; stays: string; todo: string; n: number; amount: number }[] {
+/** 원인별 수·금액(차이 나는 줄의 까닭을 원인마다 더함). rows 는 전체든 일부(팀장 보고)든 같은 셈. */
+export function gapSummary(rows: readonly { parts: readonly { key: string; amount: number }[] }[]): { key: GapCause; name: string; stays: string; todo: string; n: number; amount: number }[] {
   return GAP_CAUSES.map((c) => {
-    const ps = g.rows.flatMap((r) => r.parts.filter((p) => p.key === c.key));
+    const ps = rows.flatMap((r) => r.parts.filter((p) => p.key === c.key));
     return { ...c, n: ps.length, amount: ps.reduce((s, p) => s + p.amount, 0) };
   }).filter((c) => c.n);
 }
 
+
+/** 프로젝트 차이 합(수·차이 있는 수·인트라넷 이익·장부 이익·차이): 첫 화면 요약·본인 확인표·경영관리 근거·뺀 프로젝트가 함께 쓴다(보고서 안 다시 빼기 묶음). */
+export interface GapTotals { n: number; diffN: number; iProfit: number; bProfit: number; diff: number }
+export function gapTotals(rows: readonly { iProfit: number; bProfit: number; diff: number }[]): GapTotals {
+  return rows.reduce<GapTotals>((a, r) => ({ n: a.n + 1, diffN: a.diffN + (r.diff ? 1 : 0), iProfit: a.iProfit + r.iProfit, bProfit: a.bProfit + r.bProfit, diff: a.diff + r.diff }), { n: 0, diffN: 0, iProfit: 0, bProfit: 0, diff: 0 });
+}

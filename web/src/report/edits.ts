@@ -6,6 +6,7 @@
 import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
 import { cnt } from "../calc/money";
 import { payGroups } from "./derive";
+import { esc } from "./format";
 
 export type EditKind = "pay" | "payg" | "req" | "ar" | "inv" | "proj";
 export type Val = string | number | boolean | null;
@@ -34,6 +35,17 @@ export const FIELDS: Record<EditKind, { title: string; fields: FieldDef[] }> = {
     { field: "planRevenue", label: "계약 금액", type: "won" }, { field: "planCost", label: "실행가(원가 예산)", type: "won" },
     { field: "done", label: "완료", type: "bool" }] },
 };
+
+/** 고친 값 한 칸을 글로(대표 보고의 고친 목록·경영관리 「고친 것」 붙임이 함께 씀, 보고서 안 다시 빼기 묶음). 금액 꼴만 화면이 고른다. */
+export function editValueText(m: Pick<ReportModel, "projects" | "teams">, kind: EditKind, field: string, v: unknown, won: (n: number) => string): string {
+  const t = FIELDS[kind].fields.find((f) => f.field === field)?.type;
+  if (v === null || v === "") return "없음";
+  if (t === "bool") return v ? "예" : "아니오";
+  if (t === "won" && typeof v === "number") return won(v);
+  if (t === "project") return esc(m.projects.find((p) => p.id === v)?.name ?? String(v));
+  if (t === "team") return esc(m.teams.find((x) => x.id === v)?.name ?? String(v));
+  return esc(String(v));
+}
 
 /** 글자 칸은 줄바꿈·겹친 빈칸을 한 칸으로(입력 칸이 줄바꿈을 못 담아, 안 고쳤는데 고친 것으로 잡히지 않게). */
 const one = (s: string) => s.replace(/\s+/g, " ").trim();

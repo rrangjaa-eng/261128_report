@@ -1,7 +1,7 @@
 // 세무조정과 법인세 예상(어림). 장부로 셀 수 있는 것만 넣고, 사람이 판단할 것은 '확인 필요'로 보이기만 한다.
 // 모든 결과는 세무사 확인 전 어림값이다.
 import type { JournalLine } from "../calc/journal";
-import { plValue } from "../calc/profit";
+import { opProfitCogs, plValue } from "../calc/profit";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
@@ -388,7 +388,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const depAdj = Math.round(depScaled - depYear);
   // 대손충당금: 결산 때 쌓기로 고를 때만 연말 어림에서 뺀다(사용자 결정 2026-12-01, 작년처럼 기본은 빼지 않음).
   const badDebt = o.yearEnd ? Math.max(0, Math.round(o.badDebt ?? 0)) : 0;
-  const rmPretax = rm ? rm.revenue - rm.cogs - rm.sga : 0;
+  const rmPretax = rm ? opProfitCogs(rm) : 0;
   const pretax = Math.round(st.pretax) + rmPretax + depAdj - badDebt;
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
   const sme = o.sme !== false;
@@ -483,7 +483,7 @@ function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps
     { label: "매출", amount: r(st.revenue) + x.revenue, note: plus(st.revenue, x.revenue, "견적 − 장부 매출") ?? note },
     { label: "− 매출원가", amount: -(r(st.cogs) + x.cogs), note: plus(st.cogs, x.cogs, rm?.costBasis === "실행가" ? "장부에 없는 지급 요청 + 남은 실행가" : "장부에 없는 지급 요청") ?? "외주·제작 등 원가 계정(451~799)" },
     { label: "− 판관비", amount: -(r(st.sga) + x.sga), note: plus(st.sga, x.sga, `${rm?.sgaMonth}월 실제 × ${cnt(rm?.months)}달, 감가상각비 제외`) ?? "급여·임차료 등(800~900)" },
-    { label: "= 영업이익", amount: r(st.operating) + x.revenue - x.cogs - x.sga, note: "" },
+    { label: "= 영업이익", amount: r(st.operating) + opProfitCogs(x), note: "" },
     { label: "+ 영업외수익", amount: r(st.nonOpIn), note: "이자수익 등" },
     { label: "− 영업외비용", amount: -r(st.nonOpOut), note: "이자비용·기부금 등(법인세 계정 제외)" },
   ];

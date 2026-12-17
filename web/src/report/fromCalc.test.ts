@@ -265,6 +265,9 @@ describe("정기예금 오간 돈(사용자 결정 2026-11-30: 빼고 따로)", 
     expect(m.lastMonth.inItems).toContainEqual(expect.objectContaining({ label: "이자수익", amount: 5 }));
     const nov = m.yearMonths.find((f) => f.month === "2026-11")!;
     expect(nov.deposit).toBe(100);
+    // 월초·월말 잔액은 모델에 한 번(보고서 안 다시 빼기 묶음): 월말 = 올해 달마다 자금의 그 달, 월초 = 월말 − 입금 + 출금 + 예치.
+    expect(m.lastMonth.end).toBe(nov.end);
+    expect(m.lastMonth.start).toBe(nov.end - m.lastMonth.inTotal + m.lastMonth.outTotal + 100);
   });
 });
 
@@ -460,5 +463,24 @@ describe("법인세 환급은 자금 전망에 넣지 않고 알린다", () => {
     expect(missing.some((t) => t.startsWith("법인세 2026 환급(확정 신고) 400원은 받는 날을 몰라"))).toBe(true);
     const none = buildOwn(caps(), "20261130", { minCash: null, corpTax: corpTax.slice(1) })!;
     expect(none.missing.some((t) => t.includes("환급"))).toBe(false);
+  });
+});
+
+describe("지난달 월말 잔액은 1월에도 그 달 말 잔액(보고서 안 다시 빼기 묶음, 2027년 날짜)", () => {
+  it("1월 기준 보고의 지난달(작년 12월) 월말 = 오늘 잔액 − 1월 움직임", () => {
+    const jj = [
+      j("20270110", "1", "1", "10300", "보통예금", 500, 0, "1", "A"), j("20270110", "1", "2", "10800", "외상매출금", 0, 500, "1", "A"),
+      j("20270112", "2", "3", "25300", "미지급금", 200, 0, "2", "B"), j("20270112", "2", "4", "10300", "보통예금", 0, 200, "2", "B"),
+    ];
+    const at27 = "2027-01-15T00:00:00Z";
+    const c = caps({
+      wehago_journal: { label: "분개장", parts: { a: { at: at27, rows: jj } } },
+      wehago_trial_balance: { label: "시산표", parts: { t: { at: at27, rows: [{ cd_acctit: "10300", nm_acctit: "보통예금", llp: 1300, rrp: 0 }], info: { 기준일: "20270115" } } } },
+    } as Captures);
+    const { model: m } = buildOwn(c, "20270115", { minCash: null })!;
+    expect(m.lastMonth.month).toBe("2026-12");
+    const jan = m.yearMonths.find((f) => f.month === "2027-01")!;
+    expect(m.lastMonth.end).toBe(jan.end - (jan.in - jan.out - (jan.deposit ?? 0)));
+    expect(m.lastMonth.end).toBe(1000);
   });
 });
