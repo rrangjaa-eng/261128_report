@@ -136,3 +136,19 @@ describe("1월 본인 확인표의 지난달(작년 12월)은 작년 분개장�
     expect(own.fourWeeks.cashAt).toMatchObject({ "2026-12-19": 1000, "2026-12-20": 800, "2027-01-05": 790 });
   });
 });
+
+// 월간 보고는 보고하는 달까지 자료가 다 들어온 뒤 내므로 그 달·누계를 잠정(*)으로 보지 않는다(사용자 2026-12-17).
+// 본인 확인표(기준일 규칙)는 이번 달·지난달이 잠정 그대로.
+describe("월간 보고의 잠정 표시는 보고하는 달 기준", () => {
+  it("1월에 여는 12월 월간: 12월·누계 모두 확정", () => {
+    const m = buildOwn(jan, "20270112", { minCash: null, focus: "month" })!.model;
+    expect(m.profit.month.provisional).toBe(false);
+    expect(m.profit.ytd).toMatchObject({ complete: true, provisional: false });
+    expect(m.plMonths.filter((p) => p.provisional)).toEqual([]);
+  });
+  it("12월 31일 본인 확인표: 이번 달·누계는 잠정", () => {
+    const own = buildOwn(dec, "20261231", { minCash: null })!.model;
+    expect(own.profit.month.provisional).toBe(true);
+    expect(own.profit.ytd.provisional).toBe(true);
+  });
+});

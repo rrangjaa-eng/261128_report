@@ -2,17 +2,17 @@
 // 매출총이익률 = (올해 매출 − 올해 매출원가) ÷ 올해 매출. 모두 장부(profit.ts monthlyPL 결과) 값 그대로.
 // 영업외 손익·세금은 넣지 않는다. 본인 화면 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다(사용자 카드 2026-12-11).
 import type { MonthPL } from "./profit";
-import { isProvisionalMonth } from "./provisional";
 import { esc, won } from "../report/format";
 
 /** month: "YYYY-MM"(또는 YYYYMM). complete: 그 달 장부가 다 들어온 달. */
 export interface BreakevenMonth { month: string; revenue: number; cost: number; sga: number; complete: boolean }
 
 /**
- * monthlyPL 결과(buildOwn 안의 pl)를 입력으로 바꾼다. 「다 들어온 달」 = 잠정 달이 아닌 달(provisional.ts 한 규칙).
+ * monthlyPL 결과(buildOwn 안의 pl)를 입력으로 바꾼다. 「다 들어온 달」 = 잠정 달이 아닌 달. provisional 은 보고가 쓰는 판정 함수
+ * (provisional.ts provisionalOf 한 규칙: 월간 보고는 보고하는 달까지 마감, 2026-12-17).
  */
-export function monthsFromPL(pl: MonthPL[], asOf: string): BreakevenMonth[] {
-  return pl.map((p) => ({ month: iso(p.month), revenue: p.revenue, cost: p.cost, sga: p.sga, complete: !isProvisionalMonth(p.month, asOf) }));
+export function monthsFromPL(pl: MonthPL[], provisional: (month: string) => boolean): BreakevenMonth[] {
+  return pl.map((p) => ({ month: iso(p.month), revenue: p.revenue, cost: p.cost, sga: p.sga, complete: !provisional(p.month) }));
 }
 
 export interface Breakeven {
@@ -31,11 +31,20 @@ export interface Breakeven {
   /** 달 평균 매출 − 손익분기 매출. +면 위(남음), −면 아래(모자람). */
   gap: number | null;
   how: string;
+  /** 보고용 한 줄(대표 월간 「한 달 고정비 · 손익분기 매출」 아래, 사용자 2026-12-17). 계산할 수 없으면 빈 글. */
+  brief: string;
   plain: string;
 }
 
 const iso = (m: string) => (m.includes("-") ? m : `${m.slice(0, 4)}-${m.slice(4, 6)}`);
 const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
+/** 쓴 달 이름: 「9~11월」, 해를 넘으면 「2026년 11월~2027년 1월」, 한 달이면 「11월」. */
+const span = (ms: string[]) => {
+  if (!ms.length) return "";
+  const a = ms[0]!, b = ms[ms.length - 1]!, mo = (m: string) => `${+m.slice(5, 7)}월`;
+  if (a === b) return mo(a);
+  return a.slice(0, 4) === b.slice(0, 4) ? `${+a.slice(5, 7)}~${mo(b)}` : `${a.slice(0, 4)}년 ${mo(a)}~${b.slice(0, 4)}년 ${mo(b)}`;
+};
 
 /** year: 매출총이익률·달 평균 매출을 셀 해(YYYY). months 에는 그 해 달(1월부터)과, 필요하면 판관비만 쓰일 앞선 달을 넣어도 된다. */
 export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
@@ -55,11 +64,14 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
   const amount = reason ? null : Math.round(sgaAvg! / gm!);
   const gap = amount !== null && avgRevenue !== null ? Math.round(avgRevenue - amount) : null;
   const usedTxt = used.length ? used.map((u) => `${+u.month.slice(5, 7)}월 ${won(u.sga)}원`).join(", ") : "없음";
+  const usedSpan = span(used.map((u) => u.month));
   const how = `달 손익분기 매출 = 최근 3개월 판관비 달 평균 ÷ ${year}년 매출총이익률. `
     + `매출총이익률 = (${year}년 매출 − 매출원가) ÷ 매출 = (${won(revenue)} − ${won(cost)}) ÷ ${won(revenue)}${gm === null ? "" : ` = ${pc(gm)}`}. `
-    + `사용한 3개월(장부가 다 들어온 최근 달; 당월·전월은 전표가 덜 들어와 잠정이라 제외했습니다): ${usedTxt}${sgaAvg === null ? "" : ` → 평균 ${won(sgaAvg)}원`}. `
-    + `올해 달 평균 매출은 장부가 다 들어온 ${doneYr.length}개월 평균. 감가상각은 장부 금액 그대로 원가·판관비에 들어 있습니다. 영업외 손익(이자 등)·세금은 반영하지 않았습니다. 본인 확인용이며 대표 보고에는 반영하지 않습니다.`;
-  return { amount, reason, used, sgaAvg, grossMargin: gm, ytd: { revenue, cost, months: yr.length }, avgRevenue, gap, how,
+    + `사용한 3개월(장부가 다 들어온 최근 달${usedSpan ? `, ${usedSpan}` : ""}; 전표가 아직 덜 들어온 잠정 달은 뺐습니다): ${usedTxt}${sgaAvg === null ? "" : ` → 평균 ${won(sgaAvg)}원`}. `
+    + `올해 달 평균 매출은 장부가 다 들어온 ${doneYr.length}개월 평균. 감가상각은 장부 금액 그대로 원가·판관비에 들어 있습니다. 영업외 손익(이자 등)·세금은 반영하지 않았습니다. 대표 월간 보고의 「한 달 고정비 · 손익분기 매출」도 이 값입니다.`;
+  const brief = amount === null || gm === null ? ""
+    : `한 달 고정비 = ${usedSpan} 판관비 평균. 손익분기 매출 = 매출총이익(매출 − 원가)으로 한 달 고정비를 메우는 데 필요한 매출(고정비 ÷ 올해 매출총이익률 ${pc(gm)}).`;
+  return { amount, reason, used, sgaAvg, grossMargin: gm, ytd: { revenue, cost, months: yr.length }, avgRevenue, gap, how, brief,
     plain: "이 매출을 넘어야 판관비(월급·임대료 같은 고정 비용)를 내고도 남습니다. 그보다 적으면 그 달은 손실입니다." };
 }
 
