@@ -44,9 +44,14 @@ describe("남은 달 예상", () => {
     expect(f("요청").sgaMonthly).toBe(4_000_000);
     expect(remainingForecast({ year: 2026, basis: "20261031", lines, projects, res: r, budget, costBasis: "요청" }).sga).toBe(9_000_000 * 2);
   });
-  it("12월 말 장부면 남은 달이 없고, 인트라넷 자료가 없으면 예전처럼 늘린다", () => {
+  it("12월 말 장부면 남은 달이 없고, 인트라넷 자료가 없으면 남은 매출 0(늘리지 않음, 새 일감 넣지 않음 2026-12-17)", () => {
     expect(remainingForecast({ year: 2026, basis: "20261231", lines, projects, res: r, budget, costBasis: "요청" }).method).toBe("없음");
-    expect(remainingForecast({ year: 2026, basis: "20261130", lines, projects: [], res: null, budget: [], costBasis: "요청" }).method).toBe("늘림");
+    const x = remainingForecast({ year: 2026, basis: "20261130", lines, projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(x.method).toBe("예상");
+    expect(x.noIntranet).toBe(true);
+    expect(x.revenue).toBe(0);
+    expect(x.cogs).toBe(0);
+    expect(x.sga).toBe(remainingForecast({ year: 2026, basis: "20261130", lines, projects, res: r, budget, costBasis: "요청" }).sga);
   });
 });
 
@@ -63,8 +68,8 @@ describe("연말 어림 = 끝난 달 장부 + 남은 달 예상", () => {
     expect(e.steps[0]!.amount).toBe(140_000_000);
     expect(e.steps[0]!.note).toMatch(/1~11월 장부 110,000,000원 \+ 남은 1달 예상 30,000,000원/);
   });
-  it("남은 달 예상이 없으면 예전처럼 12 ÷ 지난 달 수를 곱한다", () => {
-    expect(estimateTax(st, [], { yearEnd: true }).steps[0]!.amount).toBe(120_000_000);
+  it("남은 달 예상이 없으면 장부 그대로(12달로 늘리지 않음, 새 일감 어림 금지 2026-12-17)", () => {
+    expect(estimateTax(st, [], { yearEnd: true }).steps[0]!.amount).toBe(st.revenue);
   });
 });
 

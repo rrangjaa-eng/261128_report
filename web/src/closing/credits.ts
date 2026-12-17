@@ -8,7 +8,7 @@ import { inAny, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import type { CreditUse, LineRef } from "./corptax";
-import { won, annualFactor } from "./corptax";
+import { won } from "./corptax";
 import { headText, hireCredit, type Headcount } from "./headcount";
 import { smeStatus } from "./sme";
 
@@ -87,8 +87,9 @@ interface Ctx {
   use?: Record<string, { mode?: UseMode; amount?: number | null }>;
   /** 급여 자료로 센 상시근로자 수(headcount.ts). now·prev 가 null 이면 답(headcountNow·headcountPrev)을 쓴다. */
   hire?: { now: Headcount | null; prev: Headcount | null } | null;
-  /** 결산의 한 해 매출 예상과 그 설명(build.ts 한 곳에서 셈). 없으면 지금까지 매출을 1년으로 늘린 값. */
-  revenueYear?: { amount: number; detail: string };
+  /** 결산의 한 해 매출 예상(확정 + 확보)과 그 설명 — build.ts 한 곳에서 셈. 매출을 12달로 늘리지 않는다
+   *  (늘리면 인트라넷에 등록되지 않은 일감까지 넣는 셈, 사용자 2026-12-17). */
+  revenueYear: { amount: number; detail: string };
 }
 /** 쓴 금액에 농어촌특별세(기준표 「농어촌특별세율」)가 붙는 것(농특세법 5조·비과세 4조: 중소기업 특별감면·창업감면·연구개발비 공제는 붙지 않음). */
 const NONG = new Set(["employment", "carry", "investment", "wage", "profit-share", "winwin", "video", "venture-invest"]);
@@ -112,10 +113,10 @@ export function judgeCredits(ctx: Ctx) {
     ({ label, ok, fixable, source: ans(k) === null ? "모름" : "답", detail: ans(k) === null ? "모름 — 답해 주세요" : `${detail}(답: ${ans(k)})`, ask: [k] });
 
   // ── 회사 자료에서 바로 읽는 값 ──
-  const year = st.year, f = annualFactor(st);
+  const year = st.year;
   const nongRate = rule<number>("농어촌특별세율", year).value;
-  const revenueYear = Math.round(ctx.revenueYear?.amount ?? st.revenue * f);
-  const revenueDetail = ctx.revenueYear?.detail ?? `1~${st.months}월 매출 ${won(st.revenue)}을 1년으로 늘림 = 연 ${won(revenueYear)}(추정)`;
+  const revenueYear = Math.round(ctx.revenueYear.amount);
+  const revenueDetail = ctx.revenueYear.detail;
   const ind = ans("industry") === null ? null : INDUSTRIES[String(ans("industry"))] ?? INDUSTRIES["그 밖의 업종"]!;
   const region = ans("region") as (typeof REGIONS)[number] | null;
   const foundedYear = ans("founded") === null ? null : Number(String(ans("founded")).slice(0, 4));

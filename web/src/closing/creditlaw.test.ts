@@ -42,7 +42,7 @@ describe("조문 대조와 판정", () => {
   it("대조하지 못한 후보는 「해당」이어도 「확인 필요」로 낮아져 계산에 스스로 들어가지 않는다", async () => {
     const { judgeCredits } = await import("./credits");
     const st = { year: 2026, months: 12, asOf: "20261231", revenue: 1e9 } as never;
-    const ctx = { st, lines: [], answers: {}, computedTax: 10_000_000, prior: { carry: 1_000_000 } };
+    const ctx = { st, lines: [], answers: {}, computedTax: 10_000_000, prior: { carry: 1_000_000 }, revenueYear: { amount: 1e9, detail: "장부 매출" } };
     expect(judgeCredits(ctx).results.find((r) => r.id === "carry")).toMatchObject({ verdict: "해당", inCalc: true });
     setCreditLaw(undefined);
     const r = judgeCredits(ctx).results.find((x) => x.id === "carry")!;

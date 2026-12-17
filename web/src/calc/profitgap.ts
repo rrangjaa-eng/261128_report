@@ -100,8 +100,11 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
     const revenue = r0(r.whole.revenue), cost = r0(r.whole.cost);
     const iProfit = r0(quote - budget), bProfit = r0(revenue - cost), diff = r0(bProfit - iProfit);
     const sn = stale.get(r.code) ?? { ids: [], amount: 0 };
+    // 미리 넣은 원가 줄에 이미 들어간 요청(ahead)은 장부 원가에 있으므로 「승인 전 요청」으로 세지 않는다(사용자 카드 2026-12-17).
+    const aheadIds = new Set(r.pending.items.filter((q) => q.ahead).map((q) => q.id));
+    const pend = aheadIds.size ? { ids: r.pending.ids.filter((id) => !aheadIds.has(id)), amount: r.pending.amount - r.pending.items.filter((q) => q.ahead).reduce((a, q) => a + q.amount, 0) } : { ids: r.pending.ids, amount: r.pending.amount };
     const row: GapRow = { code: r.code, name: r.name, quote, budget, revenue, cost, iProfit, bProfit, diff, parts: [],
-      paidNotBooked: sn, pending: { ids: r.pending.ids, amount: r.pending.amount }, ambiguous: r.ambiguous.length, closed: opts.closedOf(r.code) };
+      paidNotBooked: sn, pending: pend, ambiguous: r.ambiguous.length, closed: opts.closedOf(r.code) };
     rows.push(row);
     if (!diff) continue;
     const put = (key: GapCause, amount: number) => { const a = r0(amount); if (a) row.parts.push({ key, amount: a }); };
@@ -112,7 +115,7 @@ export function profitGap(res: ProjectResults, opts: { asOf: string; hasPrev: bo
     let gap = budget - cost;   // + 면 장부 원가가 적음(장부 이익이 큼)
     if (gap > 0) {
       const a = Math.min(gap, r0(sn.amount / VAT)); put("paid_not_booked", a); gap -= r0(a);
-      const b = Math.min(gap, r0(r.pending.amount / VAT)); put("pending", b); gap -= r0(b);
+      const b = Math.min(gap, r0(pend.amount / VAT)); put("pending", b); gap -= r0(b);
     }
     // 원가 차이는 계산한 그대로(실행가 − 장부 원가 − 요청 몫). 남은 차이를 원가에 몰지 않는다(땜빵 조사 묶음 5):
     // 원인별 합이 차이와 다르면 「원인 모름」 줄로 남겨 보인다.

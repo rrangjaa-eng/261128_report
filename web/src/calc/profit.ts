@@ -28,12 +28,13 @@ export interface MonthPL {
  * - asBooked: 원장 우선(사용자 지시 2026-11-30). 감가상각을 달마다 나누거나 추정하지 않고 그달 장부 금액 그대로 쓴다. 보고서는 이 방식만 쓴다.
  * - 그 뒤 달은 annualDepreciation ÷ 12 를 그해 장부 비율대로 원가·판관비에 더한다(장부가 없으면 판관비). annualDepreciation 이 null 이면 그 달 이익은 null.
  */
-export function monthlyPL(lines: JournalLine[], months: string[], opts: { annualDepreciation: number | null; asOf: string; asBooked?: boolean }): MonthPL[] {
+export function monthlyPL(lines: JournalLine[], months: string[], opts: { annualDepreciation: number | null; asOf: string; to?: string; asBooked?: boolean }): MonthPL[] {
+  const to = opts.to ?? opts.asOf;   // 줄을 셀 끝 날(기준일 뒤 날짜로 미리 넣은 전표까지 셀 때). 잠정 달은 asOf 로.
   const lastBooked = new Map<string, string>(); // 연도 → 감가상각 전표가 있는 마지막 달
   const costShare = new Map<string, { cost: number; all: number }>(); // 연도 → 장부 감가상각 중 원가 쪽
   const bookedMonths = new Map<string, Set<string>>(); // 연도 → 감가상각 전표가 있는 달
   for (const l of lines) {
-    if (l.date > opts.asOf || !inGroup(l.account, "depreciation") || l.debit - l.credit === 0) continue;
+    if (l.date > to || !inGroup(l.account, "depreciation") || l.debit - l.credit === 0) continue;
     const y = l.date.slice(0, 4), m = monthOf(l.date);
     if ((lastBooked.get(y) ?? "") < m) lastBooked.set(y, m);
     (bookedMonths.get(y) ?? bookedMonths.set(y, new Set()).get(y)!).add(m);
@@ -46,7 +47,7 @@ export function monthlyPL(lines: JournalLine[], months: string[], opts: { annual
     const r = { revenue: 0, cost: 0, sga: 0, nonOpIncome: 0, nonOpExpense: 0, booked: 0, bookedCost: 0 };
     const evidence: string[] = [];
     for (const l of lines) {
-      if (monthOf(l.date) !== month || l.date > opts.asOf) continue;
+      if (monthOf(l.date) !== month || l.date > to) continue;
       const s = plSection(l.account, l.accountName);
       if (!s || s === "법인세") continue;
       const dr = l.debit - l.credit;

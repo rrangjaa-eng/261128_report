@@ -42,7 +42,8 @@ export interface CarInfo {
 }
 /** 남은 달 예상의 합(remaining.ts Remaining 에서 계산에 쓰는 칸). */
 export type RemainSum = Pick<Remaining, "method" | "months" | "revenue" | "cogs" | "sga" | "sgaMonth" | "costBasis">;
-export interface Scope { yearEnd?: boolean }
+/** revenueYear: 연말 어림의 연 매출(확정 + 확보, build.ts). 매출은 지금 속도로 늘리지 않는다 — 인트라넷에 등록되지 않은 새 일감을 넣는 셈(사용자 2026-12-17). */
+export interface Scope { yearEnd?: boolean; revenueYear?: number }
 
 const PENALTY = /벌금|과태료|가산세|과징금|범칙금|교통위반|주정차/;
 const EXPENSE = new Set(["원가", "판관비", "영업외비용"]);
@@ -50,7 +51,7 @@ const EXPENSE = new Set(["원가", "판관비", "영업외비용"]);
 const ref = (l: JournalLine, amount: number): LineRef =>
   ({ date: l.date, voucher: l.voucher, account: l.account, accountName: l.accountName, remark: l.remark, amount });
 const yearLines = (st: Statements, lines: JournalLine[]) =>
-  lines.filter((l) => l.date >= (st.from ?? `${st.year}0101`) && l.date <= st.asOf);
+  lines.filter((l) => l.date >= (st.from ?? `${st.year}0101`) && l.date <= (st.to ?? st.asOf));
 const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 /** 연말 어림의 기간 말: 최근 1년 장부(1월)면 그 기간, 아니면 지금 추세로 12개월. */
 const yearEndWhen = (st: Statements) => (st.from ? `연말 추정(최근 1년 장부 ${iso(st.from)} ~ ${iso(st.asOf)})` : "연말 추정(현재 추세로 12개월)");
@@ -64,7 +65,7 @@ const tiers = (base: number, brackets: [number, number][]) => {
 
 /** 1년으로 늘리는 배수: 12 ÷ 지난 달 수(달 중간이면 소수 — 12월 2일을 12달로 보면 12월 매출이 통째로 빠진다). */
 export const annualFactor = (st: Pick<Statements, "elapsed" | "months">) => { const e = st.elapsed ?? st.months; return e > 0 ? 12 / e : 1; };
-/** 연말 어림이면 올해 손익을 12달로 늘리는 배수, 아니면 1. */
+/** 연말 어림이면 올해 비용을 12달로 늘리는 배수(지금 속도), 아니면 1. 매출·이익에는 쓰지 않는다(연 매출은 Scope.revenueYear). */
 export const scaleOf = (st: Statements, s: Scope = {}) => (s.yearEnd ? annualFactor(st) : 1);
 
 export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswers, scope: Scope = {}): Adjustment[] {
@@ -79,7 +80,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   const entSum = ent.reduce((n, l) => n + l.debit - l.credit, 0) * f;
   const sme = a.sme !== false;
   const basic = rule<number>(sme ? "접대비기본한도_중소" : "접대비기본한도_일반", st.year).value * part;
-  const byRevenue = tiers(st.revenue * f, rule<[number, number][]>("접대비수입비율", st.year).value);
+  const byRevenue = tiers(scope.yearEnd ? scope.revenueYear ?? st.revenue : st.revenue, rule<[number, number][]>("접대비수입비율", st.year).value);
   const limit = Math.round(basic + byRevenue);
   const over = Math.max(0, Math.round(entSum - limit));
   out.push({
@@ -238,16 +239,16 @@ export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<
  * 2025 실제 신고서로 확인: 산출세액·최저한세·감면·고용공제·농특세·지방세 모두 신고서와 같음.
  */
 export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carryLoss?: number | null; credits?: CreditUse[]; sme?: boolean; dep?: DepInput; badDebt?: number; remain?: RemainSum } = {}): TaxEstimate {
-  // 연말 어림: 남은 달 예상(remaining.ts)이 있으면 장부 누계 + 남은 달 예상, 없으면 예전처럼 12달로 늘린다.
+  // 연말 어림 = 장부 누계 + 남은 달 예상(remaining.ts). 남은 달 예상이 없으면 장부 그대로 — 손익을 12달로 늘리지 않는다
+  // (늘리면 인트라넷에 등록되지 않은 일감까지 넣는 셈, 사용자 2026-12-17). 예전 「늘림」 값은 쓰지 않는다.
   const rm = o.yearEnd && o.remain && o.remain.method !== "늘림" ? o.remain : null;
-  const f = rm ? 1 : scaleOf(st, o);
   const fAll = scaleOf(st, o); // 감가상각비 한 해 금액을 모를 때 쓰는 「지금 속도로 12달」
   // 감가상각비는 결산 때 한꺼번에 넣는 회사가 많아 '지금 속도로 12달'이 맞지 않는다.
   // 한 해 금액(대장·장부 계산·직접 입력)을 알면 연말 = max(한 해 금액, 올해 장부), 지금까지 = max(올해 장부, 한 해 금액 × 지난 달/12).
   // 작년 장부만 알면 예전처럼 max(늘린 값, 작년, 올해 장부).
   const d = o.dep;
   const booked = d?.booked ?? 0;
-  const depScaled = booked * f;       // 손익 줄에 이미 들어간 감가상각비(남은 달 예상에는 감가상각비가 없음)
+  const depScaled = booked;       // 손익 줄에 이미 들어간 감가상각비(남은 달 예상에는 감가상각비가 없음)
   const depPace = d?.pace ?? booked * fAll;   // 1월(끝난 달 없음)은 최근 1년 장부의 감가상각비(build.ts trailingYear)
   const part = (st.elapsed ?? st.months) / 12;
   let depYear = depPace;
@@ -259,7 +260,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   // 대손충당금: 결산 때 쌓기로 고를 때만 연말 어림에서 뺀다(사용자 결정 2026-12-01, 작년처럼 기본은 빼지 않음).
   const badDebt = o.yearEnd ? Math.max(0, Math.round(o.badDebt ?? 0)) : 0;
   const rmPretax = rm ? rm.revenue - rm.cogs - rm.sga : 0;
-  const pretax = Math.round(st.pretax * f) + rmPretax + depAdj - badDebt;
+  const pretax = Math.round(st.pretax) + rmPretax + depAdj - badDebt;
   const added = adj.filter((x) => x.include).reduce((n, x) => n + (x.amount ?? 0), 0);
   const sme = o.sme !== false;
   // 익금불산입은 각 사업연도 소득에서 빼고(이월결손금 앞), 감면·공제 줄에는 넣지 않는다.
@@ -297,7 +298,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const lost = creditLines.filter((c) => c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
   const depNote = !d ? "장부 그대로"
     : d.annual === null ? `${d.why}`
-    : o.yearEnd ? `한 해 ${won(depYear)}(${d.source}: ${d.why}) − ${rm ? "장부에 이미 넣은" : "장부 지금 속도로 늘린"} 값 ${won(depScaled)}`
+    : o.yearEnd ? `한 해 ${won(depYear)}(${d.source}: ${d.why}) − 장부에 이미 넣은 값 ${won(depScaled)}`
     : d.source === "작년 장부" ? "장부 그대로(작년 장부만 있어 지금까지 항목은 수정하지 않음)"
     : `한 해 ${won(d.annual)} × 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달/12 − 장부 ${won(booked)}(${d.source})`;
   return {
@@ -305,11 +306,11 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
     credits: usedSum, afterCredits: tax, minTaxFloor: floor, nong, carryNext, creditLines, local, prepaid, payable, taxTotal, netIncome,
     dep: { booked, year: Math.round(depYear), adj: depAdj, source: d?.source ?? null, why: d?.why ?? "" },
     steps: [
-      ...plRows(st, f, rm),
+      ...plRows(st, rm),
       { label: "± 감가상각비(결산 때 반영할 것)", amount: depAdj, note: depNote },
       { label: "− 대손상각비(충당금 설정)", amount: -badDebt + 0, note: o.yearEnd ? (badDebt ? "결산 때 쌓기로 고름: 매출채권 × 1% − 이미 쌓은 것" : "미설정(작년처럼). 쌓기로 선택하면 제외") : "장부 그대로" },
       { label: "= 세전이익", amount: pretax, note: rm ? `1~${st.months}월 장부 ${won(st.pretax)}${rm.months ? ` + 남은 ${rm.months}달 예상 ${won(rmPretax)}` : ""}${depAdj || badDebt ? " + 위 두 결산 줄" : ""}`
-        : o.yearEnd ? `1~${st.months}월 누계 × ${Math.round(f * 1000) / 1000}(12 ÷ 지난 ${Math.round((st.elapsed ?? st.months) * 100) / 100}달)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
+        : o.yearEnd ? `1~${st.months}월 장부 그대로(남은 달 예상 없음, 12달로 늘리지 않음)${depAdj || badDebt ? " + 위 두 결산 줄" : ""}` : `1~${st.months}월 누계(법인세 계정 제외)${depAdj ? " + 감가상각비 줄" : ""}` },
       { label: "+ 세무조정(반영한 것)", amount: added, note: "'확인 필요'는 제외" },
       ...(exclusion ? [{ label: "− 익금불산입", amount: -exclusion, note: (o.credits ?? []).filter((c) => c.exclusion && c.amount > 0).map((c) => `${c.name ?? c.id} ${won(c.amount)}`).join(", ") }] : []),
       { label: "− 이월결손금", amount: -carryLoss + 0, note: carryLoss ? "입력한 값" : "없음 또는 미확인" },
@@ -327,9 +328,9 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
 }
 
 /** 세전이익까지의 손익 줄(장부 누계 × 배수). 매입은 매출원가·판관비에 들어 있다. */
-function plRows(st: Statements, f: number, rm: RemainSum | null = null): TaxEstimate["steps"] {
-  const r = (n: number) => Math.round(n * f);
-  const note = f === 1 ? `1~${st.months}월 장부 누계` : "장부 누계 × 12 ÷ 지난 달 수";
+function plRows(st: Statements, rm: RemainSum | null = null): TaxEstimate["steps"] {
+  const r = (n: number) => Math.round(n);
+  const note = `1~${st.months}월 장부 누계`;
   const plus = (book: number, more: number, what: string) => (rm && rm.months ? `1~${st.months}월 장부 ${won(book)} + 남은 ${rm.months}달 예상 ${won(more)}(${what})` : null);
   const x = rm ?? { revenue: 0, cogs: 0, sga: 0 };
   return [
