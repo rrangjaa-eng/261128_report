@@ -23,18 +23,27 @@ const STEP = 1_000_000;
 
 /** 근로소득공제(한도 2천만 원). */
 /** 근로소득공제 표(소득세법 제47조): [총급여 상한, 그 구간 공제율, 앞 구간까지 공제액]. 조문 대조는 tablelaw.ts. */
-export const WAGE_DED: readonly [number, number, number][] = [
-  [5_000_000, 0.7, 0], [15_000_000, 0.4, 3_500_000], [45_000_000, 0.15, 7_500_000], [100_000_000, 0.05, 12_000_000], [Infinity, 0.02, 14_750_000],
-];
-export const WAGE_DED_CAP = 20_000_000;
-export function wageDeduction(gross: number): number {
+/** 해별 근로소득공제 표. 해마다 세법 기준표(rules.ts 근로소득공제)의 해와 같이 더한다(연도 넘어갈 때 점검 #27). */
+export const WAGE_DED_YEARS: Record<number, { table: readonly [number, number, number][]; cap: number }> = {
+  2026: {
+    table: [[5_000_000, 0.7, 0], [15_000_000, 0.4, 3_500_000], [45_000_000, 0.15, 7_500_000], [100_000_000, 0.05, 12_000_000], [Infinity, 0.02, 14_750_000]],
+    cap: 20_000_000,
+  },
+};
+/** 그해에 쓸 표: 그해 것, 없으면 가장 가까운 앞 해(그보다 앞이면 가장 이른 해) 것. 세법 기준표 baseRule 과 같은 규칙. */
+export function byYear<T>(t: Record<number, T>, year: number): T {
+  const ys = Object.keys(t).map(Number).sort((a, b) => b - a);
+  return t[ys.find((y) => y <= year) ?? ys[ys.length - 1]!]!;
+}
+export function wageDeduction(gross: number, year: number): number {
+  const { table, cap } = byYear(WAGE_DED_YEARS, year);
   const g = Math.max(0, gross);
   let lo = 0, d = 0;
-  for (const [hi, rate, base] of WAGE_DED) { if (g <= hi) { d = base + (g - lo) * rate; break; } lo = hi; }
-  return Math.round(Math.min(d, WAGE_DED_CAP));
+  for (const [hi, rate, base] of table) { if (g <= hi) { d = base + (g - lo) * rate; break; } lo = hi; }
+  return Math.round(Math.min(d, cap));
 }
 
-export interface Law { limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][]; /** 본인 기본공제 */ personal: number }
+export interface Law { /** 세법 해 */ year: number; limit: number; withhold: number; grossUp: number; local: number; brackets: [number, number][]; /** 본인 기본공제 */ personal: number }
 
 /** 소득세 + 지방소득세. otherBase = 금융소득 뺀 과세표준, interest = 다른 금융소득, div = 배당. */
 export function personTax(law: Law, otherBase: number, interest: number, div: number): number {
@@ -69,6 +78,7 @@ export function healthExtra(h: HealthLaw, p: { wage: number; interest: number; o
 
 export const LAW_KEYS: RuleKey[] = ["금융소득기준", "배당원천세율", "배당가산율", "지방소득세비율", "소득세율", "기본공제"];
 export const lawFor = (year: number): Law => ({
+  year,
   limit: rule<number>("금융소득기준", year).value,
   withhold: rule<number>("배당원천세율", year).value,
   grossUp: rule<number>("배당가산율", year).value,
@@ -92,7 +102,7 @@ export function dividendPlan(input: DividendInput) {
     if (s.otherIncome === null) unknown.push("기타 소득");
     if (unknown.length) assumptions.push(`${s.name}: ${unknown.join("·")} 미확인 → 0으로 보고 계산했습니다. 반영하면 권장액이 바뀔 수 있습니다.`);
     const wage = s.wage ?? 0;
-    const otherBase = Math.max(0, wage - wageDeduction(wage) + (s.otherIncome ?? 0) - law.personal);
+    const otherBase = Math.max(0, wage - wageDeduction(wage, law.year) + (s.otherIncome ?? 0) - law.personal);
     return { s, otherBase, interest: s.otherFinancial ?? 0, hp: { wage, interest: s.otherFinancial ?? 0, otherIncome: s.otherIncome ?? 0 } };
   });
   const shareSum = input.shareholders.reduce((n, s) => n + s.share, 0);

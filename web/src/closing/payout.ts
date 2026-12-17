@@ -4,7 +4,7 @@
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { corpTax, progressive, rule, type RuleKey } from "./rules";
-import { LAW_KEYS, healthExtra, healthFor, lawFor, personTax, wageDeduction, type Law, type Shareholder } from "./dividend";
+import { LAW_KEYS, healthExtra, healthFor, lawFor, personTax, wageDeduction, byYear, type Law, type Shareholder } from "./dividend";
 
 export interface PayoutInput {
   year: number; shareholders: Shareholder[];
@@ -51,12 +51,15 @@ const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */
 /** 근로소득세액공제 표(소득세법 제59조): 산출세액 기준선·공제율, 총급여 구간별 한도 [구간 상한, 시작 한도, 줄이는 비율, 최소 한도]. 조문 대조는 tablelaw.ts. */
-export const WAGE_CREDIT = {
-  split: 1_300_000, low: 0.55, base: 715_000, high: 0.3,
-  caps: [[33_000_000, 740_000, 0, 740_000], [70_000_000, 740_000, 0.008, 660_000], [120_000_000, 660_000, 0.5, 500_000], [Infinity, 500_000, 0.5, 200_000]] as readonly [number, number, number, number][],
+/** 해별 근로소득세액공제 표. 해마다 세법 기준표(rules.ts 근로소득세액공제)의 해와 같이 더한다(연도 넘어갈 때 점검 #27). */
+export const WAGE_CREDIT_YEARS: Record<number, { split: number; low: number; base: number; high: number; caps: readonly [number, number, number, number][] }> = {
+  2026: {
+    split: 1_300_000, low: 0.55, base: 715_000, high: 0.3,
+    caps: [[33_000_000, 740_000, 0, 740_000], [70_000_000, 740_000, 0.008, 660_000], [120_000_000, 660_000, 0.5, 500_000], [Infinity, 500_000, 0.5, 200_000]],
+  },
 };
-export function wageCredit(gross: number, wageTax: number): number {
-  const t = WAGE_CREDIT;
+export function wageCredit(gross: number, wageTax: number, year: number): number {
+  const t = byYear(WAGE_CREDIT_YEARS, year);
   const c = wageTax <= t.split ? wageTax * t.low : t.base + (wageTax - t.split) * t.high;
   let lo = 0, cap = 0;
   for (const [hi, start, cut, floor] of t.caps) { if (gross <= hi) { cap = Math.max(floor, start - (gross - lo) * cut); break; } lo = hi; }
@@ -65,12 +68,12 @@ export function wageCredit(gross: number, wageTax: number): number {
 
 /** 한 사람의 한 해 소득세 + 지방소득세(근로·그 밖의 소득·금융소득 모두). */
 export function personTotalTax(law: Law, s: { wage: number; otherIncome: number; interest: number }, div: number): number {
-  const wageIncome = s.wage - wageDeduction(s.wage);
+  const wageIncome = s.wage - wageDeduction(s.wage, law.year);
   const income = wageIncome + s.otherIncome;
   const otherBase = Math.max(0, income - law.personal);
   // 근로소득 산출세액 = 금융소득 뺀 과세표준의 세액 × 근로소득 몫(간이)
   const wageTax = income > 0 ? progressive(otherBase, law.brackets) * (wageIncome / income) : 0;
-  const credit = Math.round(wageCredit(s.wage, wageTax) * (1 + law.local));
+  const credit = Math.round(wageCredit(s.wage, wageTax, law.year) * (1 + law.local));
   return Math.max(0, personTax(law, otherBase, s.interest, div) - credit);
 }
 
