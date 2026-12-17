@@ -1,7 +1,7 @@
 // 인트라넷 목록·지급 요청서 보기 쪽이 열리면(본인이 열었거나 「지금 모으기」가 열었거나) 보이는 값만 읽는다.
 // 누르는 것은 「지금 모으기」가 내년 목록을 받을 때의 연도 조회·쪽 넘기기뿐이다(0.9.2). 자료를 바꾸는 것은 누르지 않는다.
 import { listNo } from "./auto-lib.js";
-import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, previewRow } from "./lib.js";
+import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, previewRow, listTableIndex } from "./lib.js";
 
 (() => {
   const source = intranetSourceOf(location.pathname);
@@ -22,13 +22,13 @@ import { intranetSourceOf, intranetKey, tableRows, rowIds, previewQuery, preview
     return;
   }
 
-  // 칸이 가장 많은 표를 목록으로 본다.
-  const tables = [...document.querySelectorAll("table")];
-  const table = tables.sort((a, b) => (b.rows[0]?.cells.length || 0) - (a.rows[0]?.cells.length || 0))[0];
   // 표가 없어도 빈 줄로 알린다(지금 모으기가 "끝쪽"을 알아보게). 빈 줄은 저장하지 않는다.
   // 줄마다 링크(href)·onclick 글자도 읽어 고유번호(pro_num·quo_num)를 붙인다. 표 글자에 안 보이는 키라 버리면 안 된다.
   const kind = source === "intranet_projects" ? "project" : "payment";
   const refsOf = (tr) => [...tr.querySelectorAll("a[href], [onclick]")].flatMap((el) => [el.getAttribute("href"), el.getAttribute("onclick")]).filter(Boolean);
+  // 목록 표 = 줄마다 고유번호(pro_num)가 붙는 줄이 가장 많은 표(묶음 6: 예전에는 칸이 가장 많은 표 — 넓은 표가 하나 더 생기면 다른 표를 읽었다).
+  const tables = [...document.querySelectorAll("table")];
+  const table = tables[listTableIndex(tables.map((t) => ({ cols: t.rows[0]?.cells.length || 0, idRows: [...t.rows].slice(1).filter((tr) => rowIds(kind, refsOf(tr)).pro_num).length })))];
   const body = table && table.rows.length >= 2 ? [...table.rows].slice(1) : [];
   const rows = body.length
     ? tableRows([...table.rows[0].cells].map(text), body.map((tr) => [...tr.cells].map(text)), body.map((tr) => rowIds(kind, refsOf(tr))))

@@ -1,7 +1,7 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, AUTO_ONLY_SOURCES } from "./lib.js";
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, reqCounts, AUTO_ONLY_SOURCES, HR_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
@@ -11,6 +11,9 @@ let cardSent = 0;   // 이번 카드 조회에서 배경으로 보낸 카드 목
 // 거래처별초기이월(0.9.7): "detail" 동안 온 sabm0109 응답은 계정별 거래처 값(wehago_opening_trade)으로 보고 어느 계정 것인지 붙인다.
 let openingPhase = "";
 let openingAccts = [];
+// 보낸 응답 번호(묶음 6, 2026-12-17): 응답마다 붙이고 답(reply)에 「몇 번까지 보냈나」(sent)를 싣는다. 배경은 그만큼 받을 때까지 기다린다(시간 짐작 대신).
+let seq = 0;
+const page = Math.random().toString(36).slice(2, 10);   // 이 화면 표(다시 읽히면 번호가 1부터라 배경이 화면마다 센다)
 
 window.addEventListener("message", (e) => {
   const m = e.data;
@@ -26,11 +29,18 @@ window.addEventListener("message", (e) => {
   const c = { type: "captured", source, key: captureKey(source, m.url, typeof m.body === "string" ? m.body : ""), rows, total: wehagoTotal(m.text), auto, cno: requestCno(m.url, m.body, location.href) };   // cno: 이 응답의 위하고 회사 번호(배경이 다른 회사 자료를 버림, 저장하지 않음)
   if (source === "wehago_opening_trade") c.acct = openingAccountOf(c.key, rows, openingAccts);
   if (auto) recent.push(c);
+  // 사업·기타소득 등 인사 화면(묶음 6): 요청의 값 이름과 목록 개수만 남긴다(소득자를 몇 명 골라 조회했는지 보려고, 값은 남기지 않음).
+  if (auto && HR_SOURCES.includes(source)) {
+    const b = typeof m.body === "string" ? m.body : "";
+    c.shape = [reqShape(m.url, b), reqCounts(m.url, b)].filter(Boolean).join(" | ").slice(0, 800);
+  }
   if (source === "wehago_card") {   // cond: 조회 조건(진단용), shape: 요청 경로와 값 이름(0.11.12 진단용 — 「구분」 값이 요청 어디에 있는지 확인)
     cardSent += 1;
     c.cond = condNote(m.url, typeof m.body === "string" ? m.body : "");
     c.shape = reqShape(m.url, typeof m.body === "string" ? m.body : "");
   }
+  c.seq = ++seq;
+  c.page = page;
   chrome.runtime.sendMessage(c);
 });
 
@@ -45,6 +55,13 @@ async function waitFor(fn, ms, step = 150) {
   for (const t0 = Date.now(); ; ) { const v = fn(); if (v) return v; if (Date.now() - t0 >= ms) return null; await sleep(step); }
 }
 const visible = (el) => el.getBoundingClientRect().width > 0;
+/** 받은 응답 수(count)가 quiet ms 동안 그대로일 때까지 더 받는다(최대 max ms). 응답이 끝났다는 신호가 없어 「조용해짐」을 끝으로 본다(묶음 6: 세 곳이 따로 세던 것을 하나로). */
+async function settle(count, quiet, max) {
+  for (let n = count(), q = 0, t0 = Date.now(); q < quiet && Date.now() - t0 < max; ) {
+    await sleep(100);
+    if (count() !== n) { n = count(); q = 0; } else q += 100;
+  }
+}
 
 function queryButton() {
   const el = [...document.querySelectorAll("button, a, span, div")]
@@ -91,8 +108,9 @@ async function collectMonth(ym) {
   q.click();
   const listed = await waitFor(() => recent.slice(mark).some((c) => c.source === "wehago_plan" && inMonth(c, ym)), 15000);
   if (!listed) throw new Error("자금항목 목록이 오지 않았습니다");
-  await sleep(500);   // 달을 고를 때 온 목록까지 다 받은 뒤 마지막 것을 쓴다
-  const cats = recent.slice(mark).filter((c) => c.source === "wehago_plan" && inMonth(c, ym)).at(-1).rows;
+  const plans = () => recent.slice(mark).filter((c) => c.source === "wehago_plan" && inMonth(c, ym));
+  await settle(() => plans().length, 500, 5000);   // 달을 고를 때 온 목록까지 다 받은 뒤 마지막 것을 쓴다
+  const cats = plans().at(-1).rows;
   if (!cats.length) return;
   const canvas = document.querySelectorAll("canvas")[1];
   if (!canvas) throw new Error("자금항목 표를 찾지 못했습니다");
@@ -136,11 +154,7 @@ async function queryScreen(source, ms, press = true) {
   const b = found && found !== "data" ? found : null;
   if (b) b.click();
   for (const t0 = Date.now(); Date.now() - t0 < ms && !mine(); ) { dialog = clickLoadDialog() || dialog; await sleep(300); }
-  for (let n = -1, quiet = 0, t1 = Date.now(); mine() && quiet < 2000 && Date.now() - t1 < ms; ) {
-    dialog = clickLoadDialog() || dialog;
-    await sleep(250);
-    if (mine() !== n) { n = mine(); quiet = 0; } else quiet += 250;
-  }
+  if (mine()) await settle(() => { dialog = clickLoadDialog() || dialog; return mine(); }, 2000, ms);
   if (!mine() && !press) return { ok: false, clicked: false, dialog, error: "목록이 오지 않았습니다" };
   if (!mine() && !b) return { ok: false, clicked: false, dialog, error: `[조회] 버튼을 찾지 못했고 자료도 오지 않았습니다(보이는 단추: ${buttonLabels()})` };
   return { ok: mine() > 0, clicked: !!b, count: mine(), dialog };
@@ -496,16 +510,18 @@ async function queryOpening(ms) {
   const r = await queryScreen("wehago_opening", ms);
   if (!r.ok) { openingPhase = ""; return r; }
   const lists = recent.filter((c) => c.source === "wehago_opening");
-  const list = lists.filter((c) => c.key.split("&")[0] === "bsflist_01").at(-1) || lists.at(-1);
+  // 계정 목록은 bsflist_01 응답만(묶음 6: 예전에는 없으면 마지막 응답을 썼다 — 다른 목록을 계정 목록으로 읽을 수 있었다).
+  const list = lists.filter((c) => c.key.split("&")[0] === "bsflist_01").at(-1);
+  if (!list) { openingPhase = ""; return { ...r, ok: false, noList: true, error: `초기이월 계정 목록(bsflist_01) 응답이 오지 않았습니다(온 것: ${[...new Set(lists.map((c) => c.key.split("&")[0]))].join(",") || "없음"})` }; }
   const accts = openingAccounts(list.rows);
   openingAccts = accts;
   openingPhase = "detail";
   const trail = [];
   const det = () => recent.filter((c) => c.source === "wehago_opening_trade");
   // 누른 뒤 새 응답이 오면 조용해질 때까지(0.8초) 더 받는다. 안 오면 ms 뒤 빈 목록.
-  const settle = async (n0, wait) => {
+  const afterClick = async (n0, wait) => {
     if (!(await waitFor(() => det().length > n0, wait))) return [];
-    for (let n = det().length, q = 0; q < 800; ) { await sleep(200); if (det().length !== n) { n = det().length; q = 0; } else q += 200; }
+    await settle(() => det().length, 800, 10000);
     return det().slice(n0);
   };
   const note = (step, news, extra) => trail.push({ step, ...extra, 받음: news.map((c) => ({ 열쇠: c.key.slice(0, 160), 계정: c.acct, 줄: c.rows.length, 칸: Object.keys(c.rows[0] || {}).slice(0, 30) })) });
@@ -521,7 +537,7 @@ async function queryOpening(ms) {
       for (const dy of [42, 50]) {
         const n0 = det().length, x = g.c.getBoundingClientRect();
         clickAt(g.c, x.x + Math.min(120, x.width / 3), x.y + dy);
-        const news = await settle(n0, 6000);
+        const news = await afterClick(n0, 6000);
         note("첫 줄 누르기", news, { 표: gi, 높이: dy });
         take(news);
         const hit = news.find((c) => c.acct);
@@ -534,7 +550,7 @@ async function queryOpening(ms) {
       if (got.has(accts[i].code)) continue;
       let n0 = det().length;
       pressDown(first.g.c);
-      let news = await settle(n0, 4000);
+      let news = await afterClick(n0, 4000);
       note(`아래로(${accts[i].code})`, news);
       take(news);
       if (got.has(accts[i].code)) continue;
@@ -542,7 +558,7 @@ async function queryOpening(ms) {
       if (y > x.y + x.height - 10) continue;
       n0 = det().length;
       clickAt(first.g.c, x.x + Math.min(120, x.width / 3), y);
-      news = await settle(n0, 4000);
+      news = await afterClick(n0, 4000);
       note(`줄 누르기(${accts[i].code})`, news);
       take(news);
     }
@@ -554,32 +570,33 @@ async function queryOpening(ms) {
 }
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  const send = (v) => reply({ ...v, sent: seq, page });   // 답에 「몇 번까지 보냈나」(묶음 6)
   if (m?.type === "clickQuery") {
     // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
     // 화면 스크립트(다른 세계)에는 문서 이벤트로 알린다(postMessage 는 보낸 쪽 창이 달라 보여 걸러짐).
     if (m.range) document.dispatchEvent(new CustomEvent("r261128-range", { detail: JSON.stringify({ start: m.range.start, end: m.range.end }) }));
-    waitFor(queryButton, 20000).then((b) => { if (b) { auto = true; b.click(); } reply({ ok: !!b }); });
+    waitFor(queryButton, 20000).then((b) => { if (b) { auto = true; b.click(); } send({ ok: !!b }); });
     return true;
   }
   if (m?.type === "queryScreen") {
-    queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
+    queryScreen(m.source, Math.min(+m.ms || 60000, 180000)).then(send, (e) => send({ ok: false, clicked: false, error: String(e.message || e) }));
     return true;
   }
   if (m?.type === "queryHr") {
-    queryHr(m, Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
+    queryHr(m, Math.min(+m.ms || 60000, 180000)).then(send, (e) => send({ ok: false, clicked: false, error: String(e.message || e) }));
     return true;
   }
   if (m?.type === "queryOpening") {
-    queryOpening(Math.min(+m.ms || 60000, 180000)).then(reply, (e) => { openingPhase = ""; reply({ ok: false, clicked: false, error: String(e.message || e) }); });
+    queryOpening(Math.min(+m.ms || 60000, 180000)).then(send, (e) => { openingPhase = ""; send({ ok: false, clicked: false, error: String(e.message || e) }); });
     return true;
   }
   if (m?.type === "queryCard") {
-    queryCard(Math.min(+m.ms || 60000, 180000)).then(reply, (e) => reply({ ok: false, clicked: false, error: String(e.message || e) }));
+    queryCard(Math.min(+m.ms || 60000, 180000)).then(send, (e) => send({ ok: false, clicked: false, error: String(e.message || e) }));
     return true;
   }
   if (m?.type === "collectMonth") {
     auto = true;
-    collectMonth(m.ym).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e.message || e) }));
+    collectMonth(m.ym).then(() => send({ ok: true }), (e) => send({ ok: false, error: String(e.message || e) }));
     return true;
   }
   return false;

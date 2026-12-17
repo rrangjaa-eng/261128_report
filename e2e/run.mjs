@@ -32,7 +32,8 @@ const ROUTES = [
   { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
   { hash: "#results/clients", page: "results", title: "손익·프로젝트", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금 현황", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
-  { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr" },   // 주별 예상 옆 이번 주 건별
+  // 주별 예상 옆 이번 주 건별. has: 접힌 작은 탭 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
+  { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr", has: "h3#r-cardwait" },
   { hash: "#money/pchg", page: "money", title: "자금 현황", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
   { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
   { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
@@ -647,6 +648,7 @@ async function checkRoute(page, r, problems) {
     const others = [...document.querySelectorAll("main > .page")].filter((p) => p !== pg && !p.hidden).map((p) => p.id);
     if (others.length) out.push(`다른 쪽도 보임: ${others.join(", ")}`);
     if (r.must) { const el = document.querySelector(r.must); if (!visible(el) || !el.textContent.trim()) out.push(`${r.must} 가 비었거나 안 보임`); }
+    if (r.has && !document.querySelector(r.has)?.textContent.trim()) out.push(`${r.has} 가 그려지지 않음`);
     // 메뉴 이름과 화면 제목이 같아야 한다(사용자 2026-12-02 「요약 할일에 회사 현황이 나오잖아」). 보고서 보기처럼 제목 줄을 숨긴 화면은 뺀다.
     const h1 = [...pg.querySelectorAll(":scope > .page-head h1, :scope .closing > .block-head h2")].filter(visible)[0];
     const cur = document.querySelector('nav.rail [data-tab][aria-current="page"] span');
