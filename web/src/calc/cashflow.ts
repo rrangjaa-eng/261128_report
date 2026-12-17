@@ -70,8 +70,8 @@ export interface CashEvent {
   cat?: string;
   /** 이 금액·날짜를 어떻게 냈는지: 계산식·쓴 자료·기간·숫자(사용자 지시 2026-11-30: 추정은 계산 방법을 다 볼 수 있게). */
   how?: string;
-  /** 프로젝트 코드(프로젝트에서 나온 예상일 때: 남은 예산). 근거를 프로젝트별로 묶을 때 id 글자를 풀지 않고 이것을 쓴다. */
-  project?: string;
+  /** 이 예상이 나온 프로젝트(남은 예산). 근거를 프로젝트별로 묶고 이름을 보일 때 id·label 글자를 풀지 않고 이것을 쓴다. */
+  project?: { code: string; name: string };
 }
 export interface PlanItem extends CashEvent {
   source: "plan";

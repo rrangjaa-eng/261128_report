@@ -5,6 +5,7 @@
 import type { Evidence } from "../calc/checks";
 
 import type { Clue } from "../calc/gapclues";
+import type { PlanChange } from "./changes";
 export type Won = number;
 
 /** 아직 자료가 다 안 들어온 기간이면 false. 화면에 "아직 다 안 입금"이 붙는다. */
@@ -50,7 +51,7 @@ export interface SettledFlow { key: string; date: string; kind: "들어옴" | "�
 
 /** 예상 금액 한 건(프로젝트 지급 예상·예상 입금 등, 자금계획에 아직 없는 것). */
 /** cat: 추정 종류(대표 보고 붙임의 묶음). how: 이 금액·날짜를 어떻게 냈는지(계산식·쓴 자료·기간·숫자). */
-export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: string; /** 프로젝트 코드(남은 예산 예상) */ project?: string }
+export interface ExpectedItem { id: string; date: string; kind: "들어옴" | "나감"; label: string; amount: Won; cat?: string; how?: string; /** 이 예상이 나온 프로젝트(남은 예산, calc/cashflow CashEvent.project) */ project?: { code: string; name: string } }
 
 /** 6개월 전망 잔액에 넣은 입출금 한 건(자금계획 줄·대출 만기·세금). key = 거래처코드(t:) · 자금항목(item:) · 대출·세금 id. */
 export interface ForecastLine { date: string; kind: "들어옴" | "나감"; source: "자금계획" | "대출 상환" | "세금" | "그 밖"; key: string; label: string; amount: Won }
@@ -268,7 +269,7 @@ export interface ReportModel {
   /** 지난 예상과 실제(예상 기록 fclog): made일에 예상한 on일 잔액과 그날 실제 잔액. 대표 주간 「향후 4주 자금」 아래 한 줄. */
   fcCheck?: { made: string; on: string; predicted: Won; actual: Won } | null;
   /** early: 지난 보고 뒤 장부에 일찍 들고 나 잔액 차이에서 뺀 몫(changes.ts). */
-  planChanges?: { kind: "들어옴" | "나감"; label: string; before: Won; after: Won; diff: Won; early?: Won }[] | null;
+  planChanges?: PlanChange[] | null;
 }
 
 export interface PLSum { revenue: Won; cost: Won; nonOpIncome: Won; nonOpExpense: Won }

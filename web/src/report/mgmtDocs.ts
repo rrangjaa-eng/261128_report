@@ -206,9 +206,9 @@ function weekPay(m: ReportModel, st: ViewState): string {
   const total = sumOf(pays);
   const groups = [...payGroups(pays)];
   const noReq = pays.filter((p) => !p.request).length;
-  const groupNote = groups.length ? remark(`대표 보고에서 한 줄로 묶은 것(지급요청서 없고 같은 자금항목 3건 이상): ${groups.map(([k, gs]) => `${esc(gs[0]!.itemName || k)} ${gs.length}건 ${(record(`payg-${k}`, sumOf(gs)), w(sumOf(gs)))}`).join(" · ")}`) : "";
+  const groupNote = () => groups.length ? remark(`대표 보고에서 한 줄로 묶은 것(지급요청서 없고 같은 자금항목 3건 이상): ${groups.map(([k, gs]) => `${esc(gs[0]!.itemName || k)} ${gs.length}건 ${(record(`payg-${k}`, sumOf(gs)), w(sumOf(gs)))}`).join(" · ")}`) : "";
   return basis(0, "w-pay", `대표 보고에 넣은 출금 ${pays.length}건`, () => g(cols, pays.map((p, i) => row(p, i, true)), `<tr><th colspan="5">합계 ${pays.length}건</th>${n(fig("pay", total))}</tr>`) +
-      remark("근거: 자금계획은 위하고 비고의 원 전표(거래처코드-날짜번호), 지급요청은 인트라넷 요청 번호로 이음. 지급요청서는 자금계획 줄과 짝지은 요청.") + groupNote,
+      remark("근거: 자금계획은 위하고 비고의 원 전표(거래처코드-날짜번호), 지급요청은 인트라넷 요청 번호로 이음. 지급요청서는 자금계획 줄과 짝지은 요청.") + groupNote(),
     () => {
       const big = biggest(pays);
       return { sum: `${pays.length}건 ${w(total)}원`,
@@ -227,10 +227,13 @@ function weekPay(m: ReportModel, st: ViewState): string {
 /** 프로젝트 남은 예산으로 어림한 예상 출금(사용자 2026-12-17 질문 「프로젝트 예산으로 계산한 예상 출금액은 볼 수 없나」).
  *  계산은 calc/budget.ts 가 한 번 하고, 여기서는 그 예상 줄(날짜·금액·계산식 how)을 프로젝트마다 묶어 보인다. 잔액에는 넣지 않는 어림값. */
 function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[], span: string): string {
+  // 지난 보고: 예상 출금은 지금 자료라 그때 것을 다시 내지 않는다(fromCalc expectedAll 을 비움). 「없다」로 읽히지 않게 그 까닭을 말한다.
+  if (m.past) return basis(idx, id, "프로젝트 남은 예산 예상 출금", () => `<p class="plain">${PAST_NOTE}</p>`,
+    () => ({ sum: "지난 보고", say: "지난 보고라 프로젝트 남은 예산 예상 출금은 다시 내지 않습니다(그때의 예산·지급 요청이 남아 있지 않음)." }));
   const list = xs.filter((e) => e.cat === BUDGET_CAT).sort((a, b) => a.date.localeCompare(b.date));
   const by = new Map<string, ExpectedItem[]>();
-  for (const e of list) { const c = e.project ?? e.label; (by.get(c) ?? by.set(c, []).get(c)!).push(e); }
-  const groups = [...by].map(([code, es]) => ({ code, es, amount: sumOf(es), name: m.projects.find((p) => p.id === code)?.name ?? es[0]!.label.replace(/^\[[^\]]*\]\s*/, "") }))
+  for (const e of list) { const c = e.project?.code ?? e.id; (by.get(c) ?? by.set(c, []).get(c)!).push(e); }
+  const groups = [...by].map(([code, es]) => ({ code, es, amount: sumOf(es), name: es[0]!.project?.name ?? es[0]!.label }))
     .sort((a, b) => b.amount - a.amount);
   const total = sumOf(list);
   return basis(idx, id, `프로젝트 남은 예산 예상 출금(어림, 잔액에 넣지 않음) ${groups.length}개`, () =>
@@ -304,7 +307,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
       asks: [ask("확실히 들어오나요?", "아직 자금계획에 잡히지 않은 것이라 어림입니다. 자금계획에 날짜가 잡히면 위 날짜별 표로 옮겨 갑니다.")] })));
   }
   if (m.planChanges?.length) parts.push(basis(4, "w-changes", `지난주 보고보다 바뀐 일정 ${m.planChanges.length}건(전부)`, () =>
-    g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges!.map((x) => `<tr${pick(`${x.kind}:${x.label}`, esc(x.label), x.diff)}><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}${earlyWord(x) ? ` ${earlyWord(x)}` : ""}</td>${n(w(x.before))}${n(w(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${w(Math.abs(x.diff))}`)}</tr>`)),
+    g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges!.map((x) => `<tr${pick(`${x.kind}|${x.key}`, esc(x.label), x.diff)}><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}${earlyWord(x) ? ` ${earlyWord(x)}` : ""}</td>${n(w(x.before))}${n(w(x.after))}${n(`${x.diff >= 0 ? "+" : "−"}${w(Math.abs(x.diff))}`)}</tr>`)),
   () => {
     const net = m.planChanges!.reduce((a, x) => a + x.diff, 0);
     return { sum: `${m.planChanges!.length}건 잔액에 ${net >= 0 ? "+" : "−"}${w(Math.abs(net))}원`,

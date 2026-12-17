@@ -263,10 +263,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   let edits: Edits = {};
   let editing = false;
   let editsOpen = false;   // 「고친 것」 서랍(다시 그려도 열린 채로)
-  let lastRaw: ReportModel | null = null;
-  let lastMgmt: MgmtDoc | null = null;
+  let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
+  let lastMgmt: MgmtDoc | null = null;   // 마지막으로 그린 경영관리 보고(목차·고른 것 인쇄가 씀)
   const picked: Picked = new Map();   // 경영관리 보고에서 고른 근거 묶음·줄(종류·기간을 바꿔도 같은 묶음이면 남음)
-  let pickUi: { drawn: () => void } | null = null;   // 마지막으로 그린 경영관리 보고(인쇄 기록용)   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
+  let pickUi: { drawn: () => void } | null = null;   // 목차·고르기(그린 뒤 줄 고르기 칸을 붙임)
 
   const route = (tab: "report" | "mgmt" = "report"): { screen: Screen; arg: string } | null => {
     const [t, s = "week", ...rest] = location.hash.slice(1).split("/");

@@ -366,29 +366,38 @@ async function mgmtPick(page, log, vp) {
     if (await arRow.count()) await arRow.check();
     const btn = await page.evaluate(() => { const b = document.querySelector("#mgmt-print-pick"); return { dis: b?.disabled, n: b?.textContent }; });
     if (btn.dis !== false) problems.push(`「고른 N개 인쇄」 단추가 켜지지 않음(${JSON.stringify(btn)})`);
-    await page.evaluate(() => { window.print = () => dispatchEvent(new Event("beforeprint")); });
-    await page.click("#mgmt-print-pick");
-    // 브라우저는 인쇄 미리보기에서 beforeprint 를 또 보낼 수 있다(PDF 저장 등): 요약은 한 번만, 문서 정보 표 바로 아래
-    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
-    const sumAt = await page.evaluate(() => { const s = document.querySelectorAll("#mgmt .mg-picksum"); return { n: s.length, after: s[0]?.parentElement?.previousElementSibling?.className ?? "" }; });
-    if (sumAt.n !== 1) problems.push(`「고른 근거 요약」이 ${sumAt.n}번 들어감(beforeprint 두 번)`);
-    if (!/kdoc-info/.test(sumAt.after)) problems.push(`「고른 근거 요약」이 문서 정보 표 아래가 아님(앞: ${sumAt.after})`);
+    // 인쇄 창이 떠 있는 동안의 모습은 print() 안에서 잰다(진짜 브라우저는 print 가 창이 닫힐 때까지 멈춤).
+    // 미리보기는 beforeprint 를 또 보낼 수 있다(PDF 저장 등): 요약은 한 번만, 문서 정보 표 바로 아래.
     await page.emulateMedia({ media: "print" });
-    const pr = await page.evaluate(() => {
-      const shown = (el) => !!el && el.getClientRects().length > 0;
-      const q = (s) => document.querySelector(s);
-      return { sum: shown(q("#mgmt .mg-picksum")), say: [...document.querySelectorAll("#mgmt .mg-say")].some(shown), toc: shown(q("#mgmt .mg-toc")),
-        pay: shown(q("#mgb-w-pay")), sales: shown(q("#mgb-w-sales")), gist: shown(q("#mgmt .gist-sec")),
-        arShown: [...document.querySelectorAll("#mgb-w-ar tr[data-pick]")].filter(shown).length, box: [...document.querySelectorAll("#mgmt .mg-rowpick")].some(shown) };
+    await page.evaluate(() => {
+      window.print = () => {
+        dispatchEvent(new Event("beforeprint"));
+        dispatchEvent(new Event("beforeprint"));
+        const shown = (el) => !!el && el.getClientRects().length > 0;
+        const q = (s) => document.querySelector(s);
+        const sums = document.querySelectorAll("#mgmt .mg-picksum");
+        window.__pr = { sumN: sums.length, sumAfter: sums[0]?.parentElement?.previousElementSibling?.className ?? "",
+          sum: shown(sums[0]), say: [...document.querySelectorAll("#mgmt .mg-say")].some(shown), toc: shown(q("#mgmt .mg-toc")),
+          pay: shown(q("#mgb-w-pay")), sales: shown(q("#mgb-w-sales")), gist: shown(q("#mgmt .gist-sec")),
+          arShown: [...document.querySelectorAll("#mgb-w-ar tr[data-pick]")].filter(shown).length, box: [...document.querySelectorAll("#mgmt .mg-rowpick")].some(shown) };
+      };
     });
-    await page.locator("#mgmt .report-doc").screenshot({ path: `${OUT}mgmt_pick_print_${vp.name}.png` }).catch(() => {});
+    await page.evaluate(() => document.querySelector("#mgmt-print-pick")?.click());   // 인쇄 매체에선 단추가 숨으므로 직접 누름
+    const pr = await page.evaluate(() => window.__pr);
     await page.emulateMedia({ media: "screen" });
-    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
-    if (!pr.sum) problems.push("고른 것만 인쇄에 「고른 근거 요약」이 없음");
-    if (pr.say || pr.toc || pr.box) problems.push(`인쇄에 화면 전용(설명 ${pr.say}·목차 ${pr.toc}·고르기 칸 ${pr.box})이 나옴`);
-    if (!pr.pay || pr.sales || pr.gist) problems.push(`고른 것만 인쇄가 고른 묶음만이 아님(출금 ${pr.pay}·매출 ${pr.sales}·보고 요약 ${pr.gist})`);
-    if (await arRow.count() && pr.arShown !== 1) problems.push(`매출채권 줄 하나만 골랐는데 인쇄 줄 ${pr.arShown}`);
-    if (await page.locator("#mgmt .mg-picksum").count()) problems.push("인쇄 뒤에도 「고른 근거 요약」이 화면에 남음");
+    if (!pr) problems.push("「고른 N개 인쇄」가 인쇄를 부르지 않음");
+    else {
+      if (pr.sumN !== 1) problems.push(`「고른 근거 요약」이 ${pr.sumN}번 들어감(beforeprint 두 번)`);
+      if (!/kdoc-info/.test(pr.sumAfter)) problems.push(`「고른 근거 요약」이 문서 정보 표 아래가 아님(앞: ${pr.sumAfter})`);
+      if (!pr.sum) problems.push("고른 것만 인쇄에 「고른 근거 요약」이 없음");
+      if (pr.say || pr.toc || pr.box) problems.push(`인쇄에 화면 전용(설명 ${pr.say}·목차 ${pr.toc}·고르기 칸 ${pr.box})이 나옴`);
+      if (!pr.pay || pr.sales || pr.gist) problems.push(`고른 것만 인쇄가 고른 묶음만이 아님(출금 ${pr.pay}·매출 ${pr.sales}·보고 요약 ${pr.gist})`);
+      if (await arRow.count() && pr.arShown !== 1) problems.push(`매출채권 줄 하나만 골랐는데 인쇄 줄 ${pr.arShown}`);
+    }
+    // afterprint 가 오지 않는 브라우저도 있다: 인쇄 창이 닫히면(print 가 돌아오면) 스스로 되돌린다.
+    await page.waitForTimeout(50);
+    if (await page.locator("#mgmt .mg-picksum").count()) problems.push("인쇄 창이 닫힌 뒤에도 「고른 근거 요약」이 남음(afterprint 없이)");
+    if (await page.evaluate(() => document.querySelector("#mgmt .report-doc")?.dataset.print ?? "")) problems.push("인쇄 창이 닫힌 뒤에도 고른 것만 인쇄 상태가 남음(다음 Ctrl+P 가 고른 것만 찍음)");
     await page.evaluate(() => { document.querySelector("[data-pickall='0']")?.click(); });
   });
 }

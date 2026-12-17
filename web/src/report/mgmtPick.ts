@@ -96,8 +96,8 @@ export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked
       refresh();
       return;
     }
-    if (t.id === "mgmt-print-pick" && picked.size) { mode = "pick"; onPrint("pick"); print(); }
-    if (t.id === "mgmt-print") { mode = "all"; onPrint("all"); print(); }
+    if (t.id === "mgmt-print-pick" && picked.size) run("pick");
+    if (t.id === "mgmt-print") run("all");
   });
   root.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
@@ -163,6 +163,10 @@ export function mountPicker(root: HTMLElement, doc: () => PickDoc | null, picked
       if (ev) open("details.mg-ev");
     }
   });
-  addEventListener("afterprint", () => { restore(); mode = "all"; });
+  const reset = () => { restore(); mode = "all"; };
+  addEventListener("afterprint", reset);
+  // afterprint 가 오지 않는 브라우저도 있다(closing/printsheet.ts 와 같음): 인쇄 창이 닫힌 뒤(print 는 닫힐 때까지 멈춤) 한 번 더 되돌린다.
+  // 안 그러면 「고른 것 인쇄」 뒤 Ctrl+P 가 고른 것만 찍는다.
+  function run(md: "pick" | "all") { mode = md; onPrint(md); print(); setTimeout(reset, 0); }
   return { drawn };
 }

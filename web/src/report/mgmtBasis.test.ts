@@ -78,7 +78,7 @@ describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 �
     const d = docs(m).week!;
     const b = d.bases.find((x) => x.id === "w-budget")!;
     expect(b).toBeTruthy();
-    const want = m.fourWeeks.expected.filter((e) => e.cat === "프로젝트 남은 예산");
+    const want = m.fourWeeks.expected.filter((e) => e.cat === BUDGET_CAT);
     expect(b.rows.map((r) => r.amount).reduce((a, x) => a + x, 0)).toBe(want.reduce((a, e) => a + e.amount, 0));
     const sec = sectionOf(d.html, "w-budget");
     expect(sec).toContain("P2604");
@@ -89,7 +89,7 @@ describe("프로젝트 남은 예산 예상 출금 근거(사용자 2026-12-17 �
     const m = makeSample();
     // 실제 길: calc/budget.ts 의 예상 출금(CashEvent) → toExpected(id 는 rid 로 바뀜) → 근거 묶음. id 글자 꼴에 기대지 않는다.
     const how = "예산 3,000,000원 − 장부 원가 2,000,000원 = 남은 예산 1,000,000원. 부가세 10.0%";
-    const ev = (n: number, date: string, amount: number): CashEvent => ({ id: `budget:P2604:${n}`, project: "P2604", date, direction: "out", amount, source: "budget", label: "[P2604] 축제 남은 예산", cat: BUDGET_CAT, how });
+    const ev = (n: number, date: string, amount: number): CashEvent => ({ id: `budget:P2604:${n}`, project: { code: "P2604", name: "지역 축제 운영" }, date, direction: "out", amount, source: "budget", label: "[P2604] 축제 남은 예산", cat: BUDGET_CAT, how });
     m.expectedAll = [ev(1, "20270129", 1_100_000), ev(2, "20270226", 550_000)].map(toExpected);
     const all = docs(m);
     for (const [k, id] of [["month", "m-budget"], ["year", "y-budget"]] as const) {
@@ -128,5 +128,46 @@ describe("고른 것만 인쇄: 요약 표와 목차", () => {
       expect(html).toContain(`data-basis="${b.id}"`);
       expect(html).toContain(`data-go="mgb-${b.id}"`);   // 주소(#mgmt/…)를 바꾸지 않고 그 자리로 내린다
     }
+  });
+});
+
+describe("리뷰에서 찾은 것(2026-12-17): 근거 묶음 밖으로 새는 숫자·글자 풀기·지난 보고·같은 이름 줄", () => {
+  it("대표 보고에서 한 줄로 묶은 지급(지급요청서 없고 같은 자금항목 3건 이상)도 금요일 출금 근거 묶음에 들어간다", () => {
+    const m = makeSample();
+    m.payouts = [...m.payouts, ...[1, 2, 3].map((i) => ({ id: `g${i}`, client: `가상카드${i}`, amount: 100_000 * i, checked: true, request: null, item: "카드대금" }))];
+    const d = docs(m).week!;
+    const pay = d.bases.find((b) => b.id === "w-pay")!;
+    const payg = d.rec.filter((r) => r.ref.startsWith("payg-"));
+    expect(payg.length).toBeGreaterThan(0);
+    for (const r of payg) expect(pay.refs, r.ref).toContain(r.ref);
+  });
+
+  it("남은 예산: 프로젝트 이름은 예상 줄 자료로 받는다(프로젝트 목록에 없는 코드도 이름이 바로 나옴)", () => {
+    const m = makeSample();
+    const ev: CashEvent = { id: "budget:Z9999", project: { code: "Z9999", name: "가상 박람회" }, date: "20270129", direction: "out", amount: 1_100_000, source: "budget", label: "[Z9999] 가상 박람회 남은 예산", cat: BUDGET_CAT, how: "예산 − 장부 원가" };
+    m.expectedAll = [ev].map(toExpected);
+    const d = docs(m).month!;
+    const b = d.bases.find((x) => x.id === "m-budget")!;
+    expect(b.rows.map((r) => r.label)).toEqual(["Z9999 가상 박람회"]);
+    expect(b.say).toContain("Z9999 가상 박람회 ");
+  });
+
+  it("지난 보고(past)의 남은 예산 묶음은 「지난 보고」라고 말하고, 정산이 끝나서 없다고 하지 않는다", () => {
+    const m: ReportModel = { ...makeSample(), past: { latest: "2026-12-17" } };
+    for (const [k, id] of [["month", "m-budget"], ["year", "y-budget"]] as const) {
+      const b = docs(m)[k]!.bases.find((x) => x.id === id)!;
+      expect(b.say, k).toContain("지난 보고");
+      expect(b.say, k).not.toContain("정산이 끝났거나");
+    }
+  });
+
+  it("바뀐 일정: 이름이 같은 두 일정도 줄 열쇠가 다르다(거래처·자금항목 열쇠로 고름)", () => {
+    const m = makeSample();
+    m.planChanges = [
+      { key: "t:1001", kind: "나감", label: "카드 대금", before: 100, after: 200, diff: -100, early: 0 },
+      { key: "t:1002", kind: "나감", label: "카드 대금", before: 300, after: 100, diff: 200, early: 0 },
+    ];
+    const b = docs(m).week!.bases.find((x) => x.id === "w-changes")!;
+    expect(new Set(b.rows.map((r) => r.key)).size).toBe(2);
   });
 });
