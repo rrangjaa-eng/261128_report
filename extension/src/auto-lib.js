@@ -308,7 +308,7 @@ export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { �
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
 const badCardShape = (rows) => {
   if (!rows.length) return "카드 목록이 비었습니다";
-  const bad = rows.filter((r) => !/^[1-6]$/.test(String(r.ty_jungstat ?? "")) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
+  const bad = rows.filter((r) => !/^[1-6]$/.test(cardStateOf(r)) || !("cd_ctrade" in r) || !/^\d{8}$/.test(String(r.da_sbook ?? "")));
   return bad.length ? `전표상태·카드 거래처코드·날짜가 없는 줄이 ${cnt(bad.length)}줄 있습니다(매입·카드사 목록이 아닐 수 있음)` : "";
 };
 export function checkCardRows(rows) {
@@ -533,6 +533,9 @@ export function cardRunPlan(r) {
   return { how: "목록 고르기", error };
 }
 
+/** 남겨 둘 옛 조각 하나: at·rows·info 만(중복 계산 묶음 12-다). */
+export const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
+
 /**
  * 계정별 거래처 값(초기이월): 이번에 못 받은 계정은 예전 조각(받은 시각 포함)을 그대로 둔다(코덱스 검토 확장 M03).
  * 예전에는 받은 계정만으로 통째로 바꿔, 못 받은 계정의 예전 거래처 값이 사라졌다. 진단 조각은 예전 것을 쓰지 않는다.
@@ -541,7 +544,7 @@ export function keepMissingOpening(parts, oldParts, missing) {
   const out = { ...parts };
   for (const code of missing) {
     const p = oldParts?.[code];
-    if (p && !(code in out)) out[code] = { at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) };
+    if (p && !(code in out)) out[code] = keepPart(p);
   }
   return out;
 }
@@ -557,7 +560,6 @@ const journalYearOf = (k, p) => num(journalPartYear(k, p));
 const trialYearOf = (k, p) => num(trialPartYear(k, p));
 const partGisu = (k, p) => num(openingPartGisu(k, p));
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
-const keepPart = (p) => ({ at: p.at, rows: p.rows || [], ...(p.info ? { info: p.info } : {}) });
 /** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
 export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
 

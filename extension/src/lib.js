@@ -2,6 +2,7 @@
 import { parseAmount, parseLooseAmount } from "../../server/amount.mjs";
 import { payDue } from "../../web/src/calc/payreq.ts";
 import { scrub } from "../../web/src/upload/scrub.ts";
+import { isObj } from "../../server/worklog.mjs";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -98,7 +99,6 @@ export function intranetKey(pathname, search) {
   return [`page=${page}`, ...rest.map(([k, v]) => `${k}=${v}`)].join("&");
 }
 
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 /** {data:{...}} 로 싸여 왔으면 안쪽, 아니면 그대로. */
 const inner = (j) => (isObj(j) && isObj(j.data) ? j.data : j);
 // 줄이 든 칸: 시산표 main_rows(계정 줄), 차입금현황 group01(대출 줄). 예전 확장·프로그램이 읽던 칸과 같다.

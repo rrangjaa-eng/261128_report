@@ -10,7 +10,8 @@ import { FIXES_KEY, FIX_KINDS, readFixes } from "../calc/fixes";
 import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
-import { SAVED_AT_KEY, cell, emptyValue, isObj, objectMode, readSavedAt, type SavedAt, type Stamp } from "./savedAt";
+import { SAVED_AT_KEY, cell, emptyValue, objectMode, readSavedAt, type SavedAt, type Stamp } from "./savedAt";
+import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
 
 export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }

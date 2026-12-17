@@ -3,7 +3,7 @@
 // 파일 안에서 같은 id가 또 나오면 처음 것만. 보고서·사이트 기록·점검 등 다른 칸은 가져오지 않는다. 합친 크기가 서버 한도(30MB)를 넘으면 넣지 않는다.
 import { entryProblems, nextsOf, readWorklog, type Case, type Entry, type Todo, type Worklog } from "./model";
 import { migrateAreas } from "./area";
-import { WORKLOG_MAX } from "../../../server/worklog.mjs";
+import { WORKLOG_MAX, isObj } from "../../../server/worklog.mjs";
 
 /** 서버 저장 한도(server/worklog.mjs WORKLOG_MAX 한 값). */
 export const IMPORT_MAX = WORKLOG_MAX;
@@ -13,7 +13,6 @@ export type ImportResult =
   | { ok: true; wl: Worklog; added: { entries: number; cases: number; todos: number }; skipped: number; bad: { id: string; why: string }[]; bytes: number; nexts: number }
   | { ok: false; why: string };
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 export function importWorklog(current: Worklog, raw: unknown, today: string): ImportResult {
   const bad: { id: string; why: string }[] = [];

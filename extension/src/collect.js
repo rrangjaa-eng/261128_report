@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
+import { keepPart, keptParts, intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
 import { sameYearList } from "../../web/src/calc/parts.ts";
@@ -661,7 +661,7 @@ export function makeCollector({ replaceSources: save }) {
           // 못 읽은 건: 예전에 읽은 상세가 있으면 지우지 않고 그대로 둔다(못읽음 표시는 남김, 제안서 2차 5-2 5번).
           const where = await fresh(), prev = oldDetails[q];
           failed.push(q);
-          parts[q] = prev ? { at: prev.at, rows: prev.rows || [], info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
+          parts[q] = prev ? { ...keepPart(prev), info: { ...(prev.info || {}), 못읽음: 1, 열린주소: where } } : { rows: [], info: { 못읽음: 1, 열린주소: where } };
           if (prev?.rows?.length) kept++;
         }
         s.note = `${cnt(i + 1)} / ${cnt(queries.length)}건${failed.length ? ` · 못 읽음 ${cnt(failed.length)}` : ""}`;

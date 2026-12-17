@@ -1,8 +1,8 @@
 // 백업에서 되살릴 자료의 모양을 살핀다(순수 함수, 시험 가능).
 import { SOURCES, scrub } from "./lib.js";
 import { goodCapture } from "../../web/src/localstore.ts";
+import { isObj } from "../../server/worklog.mjs";
 
-const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 // 자료 하나의 모양(조각 at·rows·info)은 화면 백업 읽기와 같은 함수(web/src/localstore.ts goodCapture, 중복 계산 묶음 12-다).
 

@@ -8,6 +8,7 @@ import { readSavedAt, type SavedAt } from "./savedAt";
 import { readLogs, type LogEntry } from "../transfer/history";
 import { seoulStamp } from "../calc/util";
 import { cnt } from "../calc/money";
+import { isObj } from "../../../server/worklog.mjs";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -46,7 +47,6 @@ export function makeBackup(a: { extension: Captures; uploads: Captures; now: Dat
   return b;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** {이름: {label, parts:{열쇠:{at, rows:[], info?}}}} 모양인지. */
 function goodCaptures(v: unknown): v is Captures {

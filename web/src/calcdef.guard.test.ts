@@ -96,18 +96,18 @@ describe("계산 정의 한 곳", () => {
     const hits: string[] = [];
     const rules: [RegExp, string][] = [
       [/storage\.googleapis\.com|nextPageToken/, "server/worklog.mjs"],                     // 버킷 주소·목록 쪽 넘기기
-      [/gunzipAsync\(|gunzipSync\(buf|\/\^history\\\/\\d/, "server/cloudsave.mjs"],      // 압축 풀기(unzipJson)·기록 이름 규칙
+      [/\bgunzip(?:Sync)?\b|\/\^history\\\/\\d|T\\d\{2\}-|\\\.json\\\.gz\$/, "server/cloudsave.mjs"], // 압축 풀기(unzipJson)·기록 이름 규칙(HISTORY_NAME·SNAPSHOT_NAME)
       [/history\/\$\{seoulStamp/, "server/worklog.mjs"],                                   // 칸 사본 이름(jsonHistoryName)
-      [/\["2", "4"\]|\["1", "5"\]|자료: "엑셀"|=== "엑셀"/, "web/src/calc/recurring.ts"],     // 카드 전표상태·엑셀 표시
-      [/const goodInfo|const goodCapture/, "web/src/localstore.ts"],                          // 자료 모양 검사
-      [/k !== "진단"\)/, "extension/src/auto-lib.js"],                                        // 옛 조각 남기기(keptParts)
+      [/\.ty_jungstat\b|자료: "엑셀"|=== "엑셀"/, "web/src/calc/recurring.ts"],                // 카드 전표상태(cardStateOf)·엑셀 표시
+      [/(?:const|function) (?:goodInfo|goodCapture)\b/, "web/src/localstore.ts"],            // 자료 모양 검사
+      [/k !== "진단"\)|at: \w+\.at, rows: \w+\.rows \|\| \[\]/, "extension/src/auto-lib.js"],          // 옛 조각 남기기(keepPart·keptParts)
       [/split\("\?"\)\[1\]/, "extension/src/lib.js"],                                       // 요청 값 읽기(reqTexts)
+      [/(?:const|function) isObj\b/, "server/worklog.mjs"],                                  // 배열 아닌 객체 판정(서버·화면·확장 한 함수)
       [/"mousedown", "mouseup", "click"/, "extension/src/wehago-relay.js"],                   // 누르기 이벤트(press)
     ];
     for (const f of files) {
       const src = fs.readFileSync(path.join(ROOT, f), "utf8");
       for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
-      if (f.startsWith("server/") && f !== "server/worklog.mjs" && /const isObj\s*=/.test(src)) hits.push(`${f} (server/worklog.mjs isObj)`);
     }
     for (const f of ["e2e/run.mjs", "e2e/style-diff.mjs"]) if (/page\.route\("\*\*\/api|const runtime = \{/.test(fs.readFileSync(path.join(ROOT, f), "utf8"))) hits.push(`${f} (e2e/server.mjs)`);
     expect(hits).toEqual([]);
