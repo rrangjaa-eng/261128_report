@@ -7,6 +7,8 @@ const KEY = "transferLog";
 export const TRANSFER_KEY = KEY;
 const KEEP_DAYS = 400;
 export const REPEAT_DAYS = 45;
+/** 이 때(ISO)보다 KEEP_DAYS 앞부터 남긴다. 저장·합치기가 함께 쓴다. */
+export const logCut = (at: string) => new Date(Date.parse(at) - KEEP_DAYS * 86_400_000).toISOString();
 
 export interface LogEntry { madeAt: string; payDate: string; file: string; items: { sig: string; tradeName: string; amount: number }[] }
 
@@ -15,7 +17,7 @@ export async function readLog(b: Backend): Promise<LogEntry[]> {
 }
 
 export async function addLog(b: Backend, e: LogEntry): Promise<void> {
-  const cut = new Date(Date.parse(e.madeAt) - 400 * 86_400_000).toISOString();
+  const cut = logCut(e.madeAt);
   await b.set(KEY, [...(await readLog(b)).filter((x) => x.madeAt >= cut), e]);
 }
 
@@ -38,8 +40,7 @@ export function mergeLogs(local: LogEntry[], cloud: LogEntry[]): { merged: LogEn
   const have = new Set(local.map((e) => `${e.madeAt}|${e.file}`));
   const add = cloud.filter((e) => !have.has(`${e.madeAt}|${e.file}`));
   const all = [...local, ...add].sort((a, b) => a.madeAt.localeCompare(b.madeAt));
-  const last = all.length ? Date.parse(all[all.length - 1].madeAt) : 0;
-  const cut = new Date(last - KEEP_DAYS * 86_400_000).toISOString();
+  const cut = all.length ? logCut(all[all.length - 1].madeAt) : "";
   return { merged: all.filter((e) => e.madeAt >= cut), added: add.filter((e) => e.madeAt >= cut).length };
 }
 

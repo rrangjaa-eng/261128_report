@@ -27,6 +27,10 @@ export function payReviewsFrom(rows: RawRow[], asOf: string | null = null): PayR
   return { dates: [...by.values()].sort(), asOf, regs: Object.fromEntries(by), ...(Object.keys(legacy).length ? { legacy } : {}) };
 }
 /** 요청별 승인 확인일: 남긴 날이 있으면 그날, 없으면 등록일. */
+/** 관리팀 승인 확인한 날 기록: 같은 열쇠는 먼저 확인한 날이 이긴다. 다른 기기와 합치기(store.ts)·예전 번호 열쇠 옮기기가 함께 쓴다. */
+export function keepEarlier(o: Record<string, string>, key: string, day: string): void {
+  if (!o[key] || day < o[key]!) o[key] = day;
+}
 export function approvalDates(p: PayReviews, seen?: Record<string, string>): string[] {
   if (!p.regs) return p.dates;
   return Object.entries(p.regs).map(([no, reg]) => seen?.[no] ?? reg).sort();
@@ -43,7 +47,7 @@ export function recordPayApprovals(wl: Worklog, p: PayReviews, seenDay: string):
     const nk = /^\d+$/.test(k) ? p.legacy?.[k] : undefined;
     if (nk) moved = true;
     const key = nk ?? k;
-    if (!have[key] || v < have[key]!) have[key] = v;
+    keepEarlier(have, key, v);
   }
   for (const [key, reg] of Object.entries(p.regs ?? {})) if (!(key in have)) add[key] = first || reg > seenDay ? reg : seenDay;
   return Object.keys(add).length || moved ? { ...wl, payApproved: { ...have, ...add } } : wl;

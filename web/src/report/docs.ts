@@ -5,7 +5,7 @@ import { LOANS, inAny } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { teamGross, teamGrossRate } from "./model";
 import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, topBottomProfit, withExpected, type Projection } from "./derive";
-import { day, esc, fig, figE, md, month, PENDING, rateGap, record, ref } from "./format";
+import { day, docNo, esc, fig, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, stackBar } from "./charts";
 import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
@@ -124,7 +124,6 @@ export function weekName(from: string): string {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
   return `${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`;
 }
-const docNo = (kind: string, d: string) => `재무-${d.replace(/-/g, "").slice(2)}-${kind}`;
 
 /** 괘선 표: 위·아래 굵은 선, 안쪽 가는 선. 금액 단위는 문서 정보에 한 번만 적는다(표마다 안 붙임).
  *  칸마다 칸 이름(data-l)을 붙여 둔다: 휴대폰에서 4칸 이상 표는 줄마다 한 덩이로 쌓고(stack) 「칸 이름 값」으로 보인다.
@@ -175,7 +174,7 @@ export function paper(o: Paper): string {
   return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}${o.kind === "주간" ? " kdoc-week" : ""}${o.cls ? ` ${o.cls}` : ""}">
 ${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
-<tr><th>문서번호</th><td>${docNo(o.kind, m.asOf)}${m.sample ? " (시안·가짜 숫자)" : ""}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>
+<tr><th>문서번호</th><td>${docNo("재무", m.asOf, o.kind)}${m.sample ? " (시안·가짜 숫자)" : ""}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>
 <tr><th>수신</th><td>${o.to}</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>보고 기간</th><td>${o.period}</td><th>금액 단위</th><td>${o.unit ?? "억·만 원"}</td></tr>
 </table>

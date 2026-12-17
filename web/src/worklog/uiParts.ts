@@ -12,6 +12,8 @@ import { suggestAreas, type AreaGuess } from "./area";
 import type { PickProject } from "./projpick";
 import { cnt } from "../calc/money";
 
+/** 일지 근거 링크(쉼표로 이음): 사이트 안(#)은 같은 창, 밖 주소는 새 창, 주소 없으면 이름만. 일지 목록·사안 근거 일지가 함께 쓴다. */
+export const evidenceLinks = (xs: readonly Evidence[]) => xs.map((x) => x.url ? `<a href="${esc(x.url)}" target="${x.url.startsWith("#") ? "_self" : "_blank"}" rel="noopener">${esc(x.label)}</a>` : esc(x.label)).join(", ");
 export const opt = (v: string, label = v, sel = false) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 /** 기한 칩: 내일(쉬는 날이면 다음 영업일) · 이번 주(금요일, 공휴일이면 그 전 영업일, 지났으면 오늘) · 다음 주(금요일, 공휴일이면 그 전 영업일). 제안서 2차 6-2 4번. */
 export function dueOf(k: string, t: string): string {

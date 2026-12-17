@@ -18,7 +18,8 @@ async function gzip(text: string): Promise<Blob> {
   return new Response(s).blob();
 }
 
-const count = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys(s.parts).length, 0);
+/** 받은 조각 수(줄 수 아님). */
+const partCount = (c: Captures) => Object.values(c).reduce((n, s) => n + Object.keys(s.parts).length, 0);
 
 const SENT_KEY = "report.cloudSentSig";
 const readSent = () => { try { return localStorage.getItem(SENT_KEY) ?? ""; } catch { return ""; } };
@@ -35,7 +36,7 @@ const partsSig = (c: Captures) => Object.keys(c).sort().map((s) => [s, Object.ke
 let lastSentSig = "";
 let lastSent: { extension: Captures; small: string } | null = null;
 export async function saveToCloud(a: { extension: Captures; uploads: Captures; now: Date; post?: Post; reportEdits?: Record<string, unknown>; checkFixes?: Record<string, unknown>; settings?: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }): Promise<CloudResult | null> {
-  if (count(a.extension) + count(a.uploads) === 0) return null;
+  if (partCount(a.extension) + partCount(a.uploads) === 0) return null;
   // 확장에서 받은 자료(20MB 남짓)가 같은 객체이고 올린 파일·직접 정한 값도 같으면 큰 글로 바꾸지도 않는다(2026-12-04: 열 때·화면 옮길 때 0.65초씩 듦).
   const small = JSON.stringify([a.uploads, a.reportEdits ?? null, a.checkFixes ?? null, a.settings ?? null, a.savedAt ?? null, a.transferLog ?? null]);
   if (!a.post && lastSent && lastSent.extension === a.extension && lastSent.small === small) return { ok: true, saved: false, at: a.now.toISOString() };

@@ -19,6 +19,10 @@ const WORDS: [Area, string[]][] = [
 /** 근거 번호 종류 → 분야. */
 const BY_KEY: Record<string, Area> = { 지급요청: "자금·지급", 전표: "회계·증빙", 프로젝트: "경영 보고·분석", "세금 신고": "세무·신고" };
 
+/** 점검 줄 열쇠 → 업무일지 분야(점검 줄을 할 일로 올릴 때). 분야 판단은 이 파일에서만 한다. */
+export function checkArea(key: string): Area {
+  return /^(notplan|apnoplan|pastreq|noactual|stale|vouchers|planPairs)/.test(key) ? "자금·지급" : /^(noproj|nodept|unplanned|dup)/.test(key) ? "회계·증빙" : "기타";
+}
 /** 기억용 표현: 숫자·날짜·기호를 빼고 띄어쓰기 하나로. */
 export const phraseKey = (text: string) => text.replace(/[0-9０-９]+/g, " ").replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
 

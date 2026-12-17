@@ -3,10 +3,10 @@
 import { seoulIso } from "../calc/util";
 import type { Area, Routine, Todo, Worklog, WorkKind } from "./model";
 import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, nextsOf, type ImpactType } from "./model";
-import { addDays, aggregate, periodOf, stateAt, units, type Period, type Unit } from "./aggregate";
+import { addDays, aggregate, nextKey, periodOf, stateAt, units, type Period, type Unit } from "./aggregate";
 import { story } from "./draft";
 import { deadlineRows } from "./events";
-import { liveParts } from "./todos";
+import { liveParts, nextTodoKey, todoFromNext, todoNextKey } from "./todos";
 import { isOffDay, nextBizDay } from "../calc/bizday";
 
 const seoulDay = (iso: string) => seoulIso(iso);
@@ -24,6 +24,16 @@ export function occurrence(r: Routine, today: string): string {
   const last = +end.slice(8, 10);
   return start.slice(0, 8) + String(Math.min(r.day, last)).padStart(2, "0");
 }
+/** 반복 업무 할 일 열쇠 「틀 id|회차 날」(syncRoutineTodos)의 틀 id. */
+export const routineIdOf = (t: { fromRoutine?: string }): string | null => (t.fromRoutine ? t.fromRoutine.split("|")[0]! : null);
+/** 자료 받을 곳이 있는 반복 업무 틀(없거나 받을 곳이 비었으면 undefined). */
+export const sourceRoutineOf = (wl: Worklog, t: { fromRoutine?: string }): Routine | undefined => {
+  const id = routineIdOf(t), r = id ? (wl.routines ?? []).find((x) => x.id === id) : undefined;
+  return r?.source?.trim() ? r : undefined;
+};
+/** 자료 대기: 자료 받을 곳이 있는 반복 업무인데 기한이 지나도록 받은 날·완료가 없음. 준수 판정·할 일 목록이 함께 쓴다. */
+export const waitsForSource = (wl: Worklog, t: { fromRoutine?: string; due?: string; doneOn?: string; gotOn?: string }, today: string): boolean =>
+  !!sourceRoutineOf(wl, t) && !t.doneOn && !t.gotOn && !!t.due && t.due < today;
 /** 틀을 만든 뒤 오늘 회차까지 빠진 회차를 할 일로 올린다(한 번만). 약속한 기한 = 그날.
  *  사이트를 안 연 주·달 회차도 소급해 만든다(검토 2026-11-30 나-8). 지운 할 일은 다시 만들지 않는다. */
 export function syncRoutineTodos(wl: Worklog, today: string, now: string, mkId: () => string): Worklog {
@@ -72,7 +82,7 @@ export function keptRows(wl: Worklog, start: string, end: string, today: string)
   const ev: KeptRow[] = deadlineRows(wl, start, end).map((r) => ({ task: NAME[r.type] ?? r.type, group: `ev:${r.type}`, due: r.due, done: r.date, kept: r.onTime }));
   const rts = new Map((wl.routines ?? []).map((r) => [r.id, r]));
   const rt = wl.todos.filter((t) => !t.deleted && t.fromRoutine && t.due && t.due >= start && t.due <= end).map((t): KeptRow => {
-    const rid = t.fromRoutine!.split("|")[0]!, r = rts.get(rid), due = t.due!;
+    const rid = routineIdOf(t)!, r = rts.get(rid), due = t.due!;
     // 판정용 처리일(고친 날)이 있으면 그것, 없으면 완료를 누른 날(검토 결정 라-3).
     const done = t.doneOn ? t.doneFor ?? t.doneOn : null, fx = t.doneOn && t.doneFor && t.doneFor !== t.doneOn ? { fixed: true } : {};
     const ps = liveParts(wl, t), pp = ps.length ? { parts: ps } : {};
@@ -83,7 +93,7 @@ export function keptRows(wl: Worklog, start: string, end: string, today: string)
     // 자료 받을 곳이 있는 일: 자료가 기한 뒤에 왔으면 받은 날 + 처리 날수까지면 준수.
     const got = t.gotOn ?? null, late = !!got && got > due;
     const dueEff = late ? nextBizDay(addDays(got!, r.turnDays ?? 0)) : biz;
-    const waiting = !done && !got && due < today;   // 자료 받은 날을 아직 안 적음(자료 대기)
+    const waiting = waitsForSource(wl, t, today);   // 자료 받은 날을 아직 안 적음(자료 대기)
     return { ...base, ...(!late ? mv : {}), source: r.source.trim(), got, dueEff, late, waiting, ...(ps.length ? { partsBeforeGot: ps.filter((d) => !got || d < got).length } : {}), kept: done ? done <= dueEff : waiting ? null : dueEff < today ? false : null };
   });
   return [...ev, ...rt].sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.task.localeCompare(b.task, "ko")));
@@ -103,7 +113,7 @@ export function todoLead(wl: Worklog, t: Todo): number | null {
   if (t.deleted || !t.doneOn) return null;
   const kst = (d: string) => Date.parse(`${d}T00:00:00+09:00`);
   let from: number | null;
-  if (t.fromRoutine) { const r = (wl.routines ?? []).find((x) => x.id === t.fromRoutine!.split("|")[0]); from = r?.source?.trim() && t.gotOn ? kst(t.gotOn) : null; }
+  if (t.fromRoutine) from = sourceRoutineOf(wl, t) && t.gotOn ? kst(t.gotOn) : null;
   else if (t.due) return null;   // 기한을 정해 둔 할 일(먼 일정)은 기다린 날까지 소요일로 잡혀 빼다(검토 나-11)
   else from = Date.parse(t.createdAt);
   if (from === null) return null;
@@ -269,7 +279,7 @@ export function textSuggestions(wl: Worklog, limit = 40): string[] {
 /** 기한 지난 사안·일지의 다음 조치 중 열린 할 일로 올라 있지 않은 것(할 일을 지웠거나 예전 일지 등) — 오늘 할 일에 올린다(제안서 2차 6-2 8번).
  *  다음 조치 줄마다(일지 + 줄 번호) 따로 본다. 끝낸 다음 조치(할 일 완료)는 뺀다. */
 export function lateNexts(wl: Worklog, today: string): { entryId: string; idx: number; title: string; what: string; due: string }[] {
-  const open = new Set(wl.todos.filter((t) => !t.deleted && !t.doneOn && t.fromEntry).map((t) => `${t.fromEntry}#${t.fromIdx ?? 0}`));
+  const open = new Set(wl.todos.filter((t) => !t.deleted && !t.doneOn && t.fromEntry).map(todoNextKey));
   const out: { entryId: string; idx: number; title: string; what: string; due: string }[] = [];
   for (const u of units(wl)) {
     const s = stateAt(u, today);
@@ -278,8 +288,7 @@ export function lateNexts(wl: Worklog, today: string): { entryId: string; idx: n
     for (const e of u.entries) if (e.date <= today && nextsOf(e.detail).length) last = e;
     if (!last) continue;
     for (const n of nextsOf(last.detail)) {
-      const k = n.idx ? `${last.id}#${n.idx}` : last.id;
-      if (u.nextDone?.[k] || !n.due || n.due >= today || open.has(`${last.id}#${n.idx}`)) continue;
+      if (u.nextDone?.[nextKey(last.id, n.idx)] || !n.due || n.due >= today || open.has(nextTodoKey(last.id, n.idx))) continue;
       out.push({ entryId: last.id, idx: n.idx, title: u.title, what: n.what.trim(), due: n.due });
     }
   }
@@ -295,7 +304,7 @@ export function reviveNextTodo(wl: Worklog, entryId: string, idx: number, now: s
   const old = wl.todos.find(same);
   if (old) return { wl: old.deleted ? { ...wl, todos: wl.todos.map((t) => (t === old ? (({ deleted: _d, ...r }) => ({ ...r, updatedAt: now }))(t) : t)) } : wl, id: old.id };
   const id = mkId();
-  const t: Todo = { id, kind: entryKind(e), title: n.what.trim() + (n.who?.trim() ? ` (${n.who.trim()})` : ""), ...(n.due ? { due: n.due } : {}), area: e.area, caseId: e.caseId, fromEntry: e.id, ...(idx ? { fromIdx: idx } : {}), createdAt: now, updatedAt: now };
+  const t = todoFromNext(e, n, id, now);
   return { wl: { ...wl, todos: [...wl.todos, t] }, id };
 }
 

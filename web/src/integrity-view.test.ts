@@ -84,3 +84,15 @@ describe("정합성 점검 요약", () => {
     expect(h).toContain("오류 2 · 미확인 1 · 통과 3");
   });
 });
+
+import { homeFigures } from "./view";
+describe("현황 위 숫자 = 점검 칸 머리 숫자(같은 줄 목록)", () => {
+  it("오류·미확인 수가 같다(못 이은 키·자료 없는 키·이름 엇갈림 포함)", () => {
+    const r = rep({ links: [{ id: "a", title: "가", key: "k", ok: 1, of: 2, note: "", misses: [] }, { id: "b", title: "나", key: "k", ok: 0, of: 0, note: "", misses: [] }] as never,
+      nameChecks: [{ code: "1", name: "x", problem: "p" }] as never });
+    const head = /오류 (\d+) · 미확인 (\d+)/.exec(renderIntegrity(r))!;
+    const hf = homeFigures([], r, null);
+    expect([hf.problems, hf.unknown]).toEqual([Number(head[1]), Number(head[2])]);
+    expect(hf.problems).toBe(4);
+  });
+});

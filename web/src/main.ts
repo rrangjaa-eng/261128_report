@@ -44,7 +44,8 @@ import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from ".
 import { normalizeJournal, type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
-import { addLedgerEdit, newId, type Area, type SiteEvent } from "./worklog/model";
+import { addLedgerEdit, newId, type SiteEvent } from "./worklog/model";
+import { checkArea } from "./worklog/area";
 import { makeRecalc, type Change } from "./recalc";
 import { failed, setFailSink } from "./failNote";
 import { makePayoutChecks } from "./payouts/checks";
@@ -499,7 +500,7 @@ const recalc = makeRecalc([
     const r = lastIntegrity;
     const hf = homeFigures(summaries, r && !("error" in r) ? r : null, closingModel ? closingModel.yearEnd.payable : null, closingModel?.lawNeeds ?? 0);
     // 자료 수집 숫자 3칸 → 탭 옆 작은 숫자(제안 6). 점검 문제 수는 점검 표의 「어긋남」과 같은 셈.
-    const fails = own.state().data?.model.checks.filter((c) => c.status === "fail").length ?? null;
+    const fails = own.state().data ? ownFails().length : null;
     const sn = (id: string, txt: string) => { const e = $(id); e.textContent = txt; e.hidden = !txt; };
     sn("sn-sources", `${hf.have}/${hf.total}`);
     sn("sn-checks", fails ? `불일치 ${cnt(fails)}개` : "");
@@ -601,7 +602,9 @@ async function watchRun(idleSkip = false) {
 
 const COLLECT_DIFF = "lastCollectDiff";
 let failsBefore: Set<string> | null = null;
-const failTitles = () => new Set((own.state().data?.model.checks ?? []).filter((c) => c.status === "fail").map((c) => c.title));
+/** 본인 확인 점검 중 어긋남(점검 표 「불일치」): 메뉴 옆 숫자·수집 뒤 「새 문제」가 함께 쓴다. */
+function ownFails() { return (own.state().data?.model.checks ?? []).filter((c) => c.status === "fail"); }
+const failTitles = () => new Set(ownFails().map((c) => c.title));
 /** 위 줄 자료 기준 시각 옆 「새 문제 n건」: 누르면 문제만 거른 점검으로. 누르거나 10분 지나면 사라진다. */
 function showNewProblems(before: Set<string>) {
   failsBefore = null;
@@ -673,10 +676,6 @@ async function applySaved(v: SavedValues | null, restore = false): Promise<Merge
   return r;
 }
 
-/** 점검 줄 열쇠 → 업무일지 분야. */
-function checkArea(key: string): Area {
-  return /^(notplan|apnoplan|pastreq|noactual|stale|vouchers|planPairs)/.test(key) ? "자금·지급" : /^(noproj|nodept|unplanned|dup)/.test(key) ? "회계·증빙" : "기타";
-}
 async function start() {
   // 사이트 데이터를 지운 브라우저라도 직접 정한 값(거래처 잇기·결산 답 등)을 클라우드 최신본에서 먼저 채운다.
   // 이것보다 먼저 클라우드에 올리면 빈 값이 최신본을 덮는다(2026-12-01 사고).
