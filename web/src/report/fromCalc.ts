@@ -1096,7 +1096,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   model.checks.push(repeatsCheck(model));
   attachEvidence(model.checks, c);
   // 손익분기: 본인 확인표 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다.
-  const be = breakeven(monthsFromPL(pl, provisional), year);
+  // 3달이 해를 넘으면(1·2월) 작년 분개장(결산 대체 뺀 것)의 11·12월 판관비도 쓴다. 작년 분개장이 없으면 올해 달만(0원 달을 지어내지 않음).
+  // 매출총이익률·달 평균 매출은 breakeven 이 보고하는 해 것만 센다.
+  const priorStart = addMonths(yearStart.slice(0, 6), -2);
+  const bePrior = prevSpan.length ? monthlyPL(prevSpan.filter((l) => l.date >= `${priorStart}01`), [priorStart, addMonths(priorStart, 1)], { annualDepreciation: null, asOf, asBooked: true }) : [];
+  const be = breakeven(monthsFromPL([...bePrior, ...pl], provisional), year);
   model.breakeven = past ? null : be;
   // 팀 확정 값은 전망의 기준일(끝난 달 말일)까지로 센다: 그 뒤 장부 줄은 확보(남은 달 예상)에 이미 들어 있다.
   // 결산이 넘긴 전망 가운데 보고하는 해의 것(1월엔 작년·올해 두 해가 온다). 지난 보고는 쓰지 않는다.

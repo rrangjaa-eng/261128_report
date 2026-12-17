@@ -152,3 +152,17 @@ describe("월간 보고의 잠정 표시는 보고하는 달 기준", () => {
     expect(own.profit.ytd.provisional).toBe(true);
   });
 });
+
+// 1·2월 보고의 손익분기 3달은 해를 넘는다: 작년 분개장(결산 대체 뺀 것)의 11·12월도 쓴다(검토 2026-12-17).
+describe("손익분기 3달이 해를 넘을 때", () => {
+  const feb: Captures = { ...jan, wehago_trial_balance: trial("20270210", 790, 1200) } as Captures;
+  it("2월에 여는 1월 월간: 2026년 11월~2027년 1월", () => {
+    const m = buildOwn(feb, "20270210", { minCash: null, focus: "month" })!.model;
+    expect(m.breakeven!.used.map((u) => u.month)).toEqual(["2026-11", "2026-12", "2027-01"]);
+  });
+  it("작년 분개장이 없으면 올해 달만(0원 달을 지어내지 않음)", () => {
+    const { wehago_journal_prev: _drop, ...noPrev } = feb as Record<string, unknown>;
+    const m = buildOwn(noPrev as Captures, "20270210", { minCash: null, focus: "month" })!.model;
+    expect(m.breakeven!.used.map((u) => u.month)).toEqual(["2027-01"]);
+  });
+});
