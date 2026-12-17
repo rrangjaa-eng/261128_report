@@ -37,8 +37,19 @@ export function makeCollector({ replaceSources: save }) {
     return s;
   };
 
+  // 화면이 보낸 응답 번호(묶음 6, 2026-12-17): 탭마다 받은 가장 큰 seq. 화면 답(reply)의 sent 만큼 받을 때까지 기다린다(예전: 300ms 잠깐 기다림).
+  const heardSeq = new Map();
+  function heard(tabId, seq) { if (Number.isFinite(seq) && seq > (heardSeq.get(tabId) || 0)) heardSeq.set(tabId, seq); }
+  /** 화면이 답하기 전에 보낸 응답(sent 번까지)이 배경에 다 올 때까지. 번호가 없는 답(예전 화면 스크립트)은 기다리지 않는다. 시간은 상한(5초)으로만. */
+  async function drained(tabId, r, ms = 5000) {
+    const want = Number(r?.sent);
+    if (!(want > 0)) return;
+    for (const t0 = Date.now(); (heardSeq.get(tabId) || 0) < want && Date.now() - t0 < ms && !stopped(); ) await sleep(50);
+  }
+
   /** 탭에서 온 captured 를 단계가 가로챘으면 true(저장소에 바로 쓰지 않음). */
   function intercept(tabId, msg) {
+    heard(tabId, msg?.seq);
     // 멈춘 수집의 탭에서 늦게 온 응답은 받지도 쓰지도 않는다(평소 조회로 저장되지 않게).
     if (dropTabs.has(tabId)) return true;
     const f = listeners.get(tabId);
@@ -162,8 +173,8 @@ export function makeCollector({ replaceSources: save }) {
     try {
       await loaded(tab.id, 30000);
       listeners.set(tab.id, (m) => { if (m.source === "wehago_trial_balance" && m.auto === true) got.push(m); });
-      await tell(tab.id, { type: "queryScreen", source: "wehago_trial_balance", ms: SCREEN_MS }).catch(() => null);
-      await sleep(300);
+      const r = await tell(tab.id, { type: "queryScreen", source: "wehago_trial_balance", ms: SCREEN_MS }).catch(() => null);
+      await drained(tab.id, r);
     } finally {
       listeners.delete(tab.id);
       closeTab(tab.id);
@@ -208,7 +219,7 @@ export function makeCollector({ replaceSources: save }) {
       // 거래처별초기이월(0.9.7): 목록을 받은 뒤 계정 줄을 차례로 눌러 계정마다 거래처별 값도 받는다.
       const type = id === "opening" ? "queryOpening" : "queryScreen";
       r = await tell(tab.id, { type, source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-      await sleep(300);   // 화면이 답하기 전에 보낸 마지막 응답까지
+      await drained(tab.id, r);   // 화면이 답하기 전에 보낸 마지막 응답까지
     } finally {
       listeners.delete(tab.id);
       closeTab(tab.id);
@@ -294,7 +305,7 @@ export function makeCollector({ replaceSources: save }) {
         await loaded(tab.id, 30000);
         listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
         r = await tell(tab.id, { type: "queryHr", source: def.source, ms: SCREEN_MS, fill: def.fill || "", tab: def.tab || "" }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-        await sleep(300);
+        await drained(tab.id, r);
       } finally {
         listeners.delete(tab.id);
         closeTab(tab.id);
@@ -306,7 +317,8 @@ export function makeCollector({ replaceSources: save }) {
       if (r?.year && r.year !== String(year)) { fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`); continue; }
       const m = got.at(-1);   // 마지막 조회(조건을 고른 뒤 누른 것)
       if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
-      results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "" } } });
+      // 요청모양(묶음 6): 값 이름과 목록 개수만 — 소득자를 몇 명 골라 조회했는지 다음 고침에서 확인하려고(값·이름은 남기지 않음).
+      results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "", ...(m.shape ? { 요청모양: m.shape } : {}) } } });
     }
     const done = settleYears(results, old, () => true);
     if (done.error) throw new Error(done.error);
@@ -337,7 +349,7 @@ export function makeCollector({ replaceSources: save }) {
         await loaded(tab.id, 30000);
         listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
         r = await tell(tab.id, { type: "queryScreen", source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-        await sleep(300);
+        await drained(tab.id, r);
       } finally {
         listeners.delete(tab.id);
         closeTab(tab.id);
@@ -388,7 +400,7 @@ export function makeCollector({ replaceSources: save }) {
       const live = [];
       stepNotes.set(tab.id, (t) => { if (live.length < 200) live.push(t); });
       r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-      await sleep(300);
+      await drained(tab.id, r);
       // 화면이 돌려준 기록이 없으면(연결이 끊김) 그때그때 받은 기록을 쓴다
       dg.trail = [...(r?.trail?.length ? r.trail : live), `받은 응답: ${cardCapturesNote(caps)}`];
     } finally {
@@ -407,7 +419,9 @@ export function makeCollector({ replaceSources: save }) {
     const plan = cardRunPlan(r);
     if (plan.error) throw new Error(plan.error);
     const how = plan.how;
-    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사", 받은방법: how, ...(m.cond ? { 요청조건: m.cond } : {}), ...(m.shape ? { 요청모양: m.shape } : {}) } } };
+    // 받았을 때도 화면에서 한 일을 남긴다(묶음 6, 2026-12-17): 전표상태를 어떤 방법으로 바꿨는지가 성공 때는 남지 않아 겹겹 대안을 줄이지 못했다. 조건 이름·줄 수뿐.
+    const done = (dg.trail || []).join(" / ").slice(0, 8000);
+    const parts = { [m.key]: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 자료: "카드사", 받은방법: how, ...(m.cond ? { 요청조건: m.cond } : {}), ...(m.shape ? { 요청모양: m.shape } : {}), ...(done ? { 한일: done } : {}) } } };
     // 엑셀로 올린 카드 자료(0.11.2): 항목이 있고 목록이 왔으면 다른 열쇠 조각으로 함께 둔다. 항목이 없거나 0줄이면 카드사 목록만.
     // 항목은 있는데 못 받았으면(고르기 실패·응답 없음·엑셀 목록이 아님) 단계를 실패로 둔다 — 통째로 바꾸면 전에 받은 엑셀 조각이 사라진다.
     const xr = ex?.found ? excelResult(sp.excel) : ex?.error ? { error: ex.error } : { capture: null };
@@ -445,7 +459,7 @@ export function makeCollector({ replaceSources: save }) {
             s.note = `${ym.slice(0, 4)}년 ${+ym.slice(4)}월 받는 중`;
             const r = await tell(tab.id, { type: "collectMonth", ym }).catch((e) => ({ ok: false, error: String(e.message || e) }));
             if (!r?.ok) throw new Error(`${ym.slice(0, 4)}년 ${+ym.slice(4)}월: ${r?.error || "화면과 연결하지 못함"}`);
-            await sleep(300);
+            await drained(tab.id, r);
           }
         } finally {
           listeners.delete(tab.id);
@@ -712,6 +726,7 @@ export function makeCollector({ replaceSources: save }) {
 
   return {
     intercept,
+    heard,
     /** 카드 화면이 한 일을 적는 즉시 받는다(0.11.13): 작업 화면이 떠나 응답이 끊겨도 진단에 남는다. */
     cardStep: (tabId, t) => { const f = stepNotes.get(tabId); if (f) f(String(t).slice(0, 1600)); },
     paymentDetails,   // 시험용(단계 하나만 돌려 봄)

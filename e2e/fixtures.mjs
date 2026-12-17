@@ -89,6 +89,12 @@ export function makeCaptures(now = new Date()) {
       { date: planDate(10), yn_inout: "입금", nm_fitem: "매출", cd_trade: PROJECTS[0].trade, nm_trade: PROJECTS[0].client, mn_fplan: String(5 * M) },
       { date: planDate(18), yn_inout: "입금", nm_fitem: "매출", cd_trade: PROJECTS[3].trade, nm_trade: PROJECTS[3].client, mn_fplan: String(8 * M) },
     ] } } },
+    // 위하고 신용카드 카드사 목록(묶음 6, 2026-12-17: 예전에는 카드 자료가 없어 카드 화면을 고쳐도 검사하지 못했다).
+    // ty_trade 15 = 카드사 목록. ty_jungstat 2 = 전표확정(장부에 듦), 1 = 확정가능(장부에 아직 안 듦 → 카드 확정 대기).
+    wehago_card: { label: "위하고 신용카드(카드사 매입)", parts: { [`dt_from=${Y}0101&dt_to=${Y}1231&gisu=2`]: { at, rows: [
+      { ty_trade: "15", ty_jungstat: "2", da_sbook: ymd(curM, 2), mn_total: String(110000), cd_ctrade: "99601", nm_trade: "가상식당", cd_acctit_cha: "81100", nm_acctit_cha: "복리후생비" },
+      { ty_trade: "15", ty_jungstat: "1", da_sbook: ymd(curM, 3), mn_total: String(55000), cd_ctrade: "99601", nm_trade: "가상문구", cd_acctit_cha: "83000", nm_acctit_cha: "소모품비" },
+    ] } } },
     intranet_projects: { label: "프로젝트", parts: { p: { at, rows: PROJECTS.map((p, i) => ({
       행사명: `[${p.code}] ${p.name}`, 클라이언트: p.client, 팀: p.dept.replace(/^\[\d+\]/, ""), 행사일: `${Y}-${pad(Math.min(curM, 1 + i * 2))}-10`,
       계산서: "발행", 견적금액: String(p.rev), 실행가: String(p.cost), pro_num: String(100 + i),

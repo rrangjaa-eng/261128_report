@@ -70,6 +70,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
 });
 
 function onCaptured(m, sender, reply) {
+  collector.heard(sender.tab.id, m.seq);   // 버리는 응답도 번호는 센다(모으기가 「다 왔나」를 번호로 본다, 묶음 6)
   if (otherCompany(savedCno, m)) { reply({ ok: false, skipped: "다른 회사" }); return false; }
   if (collector.intercept(sender.tab.id, m)) { reply({ ok: true }); return false; }
   // 거래처별초기이월은 「지금 모으기」가 받은 것만 둔다(0.9.7): 손으로 계정을 누를 때 오는 계정별 값이 목록에 섞여 두 번 세지 않게.

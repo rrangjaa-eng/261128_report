@@ -262,6 +262,37 @@ export function reqShape(url, body) {
   return `${path} ? ${names}`.slice(0, 600);
 }
 
+/**
+ * 진단용 요청 목록 개수(묶음 6, 2026-12-17): 값 이름과 그 값이 몇 개를 담는지만(쉼표·세로줄로 이은 값, JSON 배열).
+ * 하나뿐인 값은 적지 않는다. 값 자체는 남기지 않는다(소득자 번호 등이 섞이지 않게). 사업·기타소득 조회에서 소득자를 몇 명 골랐는지 보려고 쓴다.
+ */
+export function reqCounts(url, body) {
+  const out = [];
+  const add = (k, n) => { if (n > 1 && !SESSION_KEY.test(k)) out.push(`${k}:${n}`); };
+  for (const src of [typeof body === "string" ? body : "", String(url).split("?")[1] || ""]) {
+    const t = src.trim();
+    if (t.startsWith("{")) {
+      try {
+        const j = JSON.parse(t);
+        if (isObj(j)) for (const [k, v] of Object.entries(j)) add(k, Array.isArray(v) ? v.length : typeof v === "string" ? v.split(/[,|]/).filter(Boolean).length : 1);
+        continue;
+      } catch { /* 아래로 */ }
+    }
+    for (const [k, v] of new URLSearchParams(t)) add(k, String(v).split(/[,|]/).filter(Boolean).length);
+  }
+  return [...new Set(out)].join(",").slice(0, 600);
+}
+
+/** 인트라넷 목록 표 고르기(묶음 6): 줄마다 고유번호(pro_num)가 붙는 줄이 가장 많은 표. 어디에도 없으면(빈 목록) 칸이 가장 많은 표. 표가 없으면 -1. */
+export function listTableIndex(cands) {
+  let best = -1;
+  cands.forEach((c, i) => {
+    const b = cands[best];
+    if (!b || c.idRows > b.idRows || (c.idRows === b.idRows && c.cols > b.cols)) best = i;
+  });
+  return best;
+}
+
 /** 받은 응답의 열쇠. 시산표는 조회 날짜(기준일을 알려고), 초기이월은 응답 주소 끝(bsflist_01 등)까지. */
 export function captureKey(source, url, body) {
   if (source === "wehago_trial_balance") return dateKey(url, body);
