@@ -38,10 +38,9 @@
   </header>
   <main>
     <div class="page" id="page-today">
-      <div class="page-head"><h1>현황</h1><span class="meta" id="today-meta"><span id="today-date"></span></span><div class="today-slot no-print" id="today-slot"></div><div class="seg menu-seg no-print" role="group" aria-label="현황 부분"><button type="button" class="seg-btn" data-go="today/sum">요약</button><button type="button" class="seg-btn" data-go="today/todo">할 일<span class="sn bad" id="sn-todo" hidden></span></button></div></div>
+      <div class="page-head"><h1>현황</h1><span class="meta" id="today-meta"><span id="today-date"></span>이번 주 일: 자료 수집 → 확인할 것 → 주간 보고</span></div>
       <div id="wl-alert"></div>
-      <div class="pane" data-pane="sum"><div id="summary"></div></div>
-      <div class="pane" data-pane="todo" hidden><div data-own="todo"><div id="own"></div></div><div id="today-list"></div></div>
+      <div class="pane" data-pane="sum"><div id="today-steps" class="no-print"></div><div class="home-grid"><div class="home-main"><div data-own="todo"><div id="own"></div></div><div id="today-list"></div></div><aside id="summary"></aside></div></div>
     </div>
     <div class="page" id="page-log" hidden>
       <div class="page-head"><h1>업무일지</h1><span class="meta">어느 화면에서든 위 「+ 일지 작성」(J 키)로 바로 적습니다 · 휴대폰은 아래 가운데 「+ 일지」</span></div>

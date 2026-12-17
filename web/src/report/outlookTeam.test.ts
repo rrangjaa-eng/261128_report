@@ -23,7 +23,8 @@ describe("팀 연말 예상 수익률", () => {
       ytd: { revenue: 1000, operating: 400 }, low: { revenue: 1500, operating: 600 }, mid: { revenue: 1500, operating: 600 }, high: { revenue: 1500, operating: 600 },
       toTarget: null, newMid: 0, projects: [{ code: "P1", revenue: 500, cost: 0 }], prev: null,
     };
-    const d = buildOwn(caps, "20261211", { minCash: null, outlook: o })!;
+    // 다른 해 전망이 함께 와도(1월: 작년·올해) 보고하는 해의 것만 쓴다.
+    const d = buildOwn(caps, "20261211", { minCash: null, outlooks: [{ ...o, year: 2027 }, o] })!;
     const t = d.model.outlook!.teams[0]!;
     // 11월까지 매출 1,000 − 원가 600 + 확보 500 = 총이익 900, 매출 1,500(12/5 줄 500을 또 세면 2,000)
     expect(t.revenue).toBe(1500);

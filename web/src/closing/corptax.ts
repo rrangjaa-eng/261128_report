@@ -50,7 +50,10 @@ const EXPENSE = new Set(["원가", "판관비", "영업외비용"]);
 const ref = (l: JournalLine, amount: number): LineRef =>
   ({ date: l.date, voucher: l.voucher, account: l.account, accountName: l.accountName, remark: l.remark, amount });
 const yearLines = (st: Statements, lines: JournalLine[]) =>
-  lines.filter((l) => l.date >= `${st.year}0101` && l.date <= st.asOf);
+  lines.filter((l) => l.date >= (st.from ?? `${st.year}0101`) && l.date <= st.asOf);
+const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+/** 연말 어림의 기간 말: 최근 1년 장부(1월)면 그 기간, 아니면 지금 추세로 12개월. */
+const yearEndWhen = (st: Statements) => (st.from ? `연말 추정(최근 1년 장부 ${iso(st.from)} ~ ${iso(st.asOf)})` : "연말 추정(현재 추세로 12개월)");
 const isExpense = (l: JournalLine) => EXPENSE.has(groupOf(l.account, l.accountName) ?? "");
 const byAmount = (a: LineRef, b: LineRef) => b.amount - a.amount;
 const tiers = (base: number, brackets: [number, number][]) => {
@@ -69,7 +72,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
   const part = scope.yearEnd ? 1 : 1 / annualFactor(st); // 한도를 셀 기간(연의 몇 분의 몇)
   const ys = yearLines(st, lines).filter(isExpense);
   const out: Adjustment[] = [];
-  const when = scope.yearEnd ? "연말 추정(현재 추세로 12개월)" : `1~${st.months}월 누계`;
+  const when = scope.yearEnd ? yearEndWhen(st) : `1~${st.months}월 누계`;
 
   // 1) 기업업무추진비 한도 초과
   const ent = ys.filter((l) => isCode(l.account, "entertain"));
@@ -220,7 +223,9 @@ export interface TaxEstimate {
 }
 
 /** 감가상각비: 올해 장부에 넣은 것(기준일까지)과 한 해 금액(fixedassets.ts chooseDepreciation 이 고름). */
-export interface DepInput { booked: number; annual: number | null; source: DepSource; why: string }
+export interface DepInput { booked: number; annual: number | null; source: DepSource; why: string;
+  /** 한 해 감가상각 속도(한 해 금액을 모르거나 작년 장부일 때): 1월은 최근 1년 장부 합. 없으면 올해 장부 × 12 ÷ 지난 달. */
+  pace?: number }
 export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<DepChoice, "annual" | "source" | "why">): DepInput {
   const booked = yearLines(st, lines).filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + l.debit - l.credit, 0);
   return { booked, annual: c.annual, source: c.source, why: c.why };
@@ -243,7 +248,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const d = o.dep;
   const booked = d?.booked ?? 0;
   const depScaled = booked * f;       // 손익 줄에 이미 들어간 감가상각비(남은 달 예상에는 감가상각비가 없음)
-  const depPace = booked * fAll;
+  const depPace = d?.pace ?? booked * fAll;   // 1월(끝난 달 없음)은 최근 1년 장부의 감가상각비(build.ts trailingYear)
   const part = (st.elapsed ?? st.months) / 12;
   let depYear = depPace;
   if (d && d.annual !== null) {

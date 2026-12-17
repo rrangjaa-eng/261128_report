@@ -34,11 +34,12 @@ describe("업무일지 파일 가져오기(테스트 자료)", () => {
     expect(r.wl.entries.map((x) => x.id)).toEqual(["x3"]);
     expect(r.bad.map((b) => b.id)).toEqual(["x1", "x2"]);
   });
-  it("합친 크기가 5MB를 넘으면 넣지 않는다", () => {
-    const big = "가".repeat(2_000_000);
+  it("합친 크기가 서버 저장 한도를 넘으면 넣지 않는다(서버와 같은 값인지는 server/test/worklog.test.mjs)", () => {
+    // 연도 넘어갈 때 점검 #31: 한 해 약 1MB씩 늘어 5MB 는 몇 해 안에 찬다 → 30MB(백업 압축 본문 한도와 같은 크기)
+    expect(IMPORT_MAX).toBe(30 * 1024 * 1024);
+    const big = "가".repeat(6_000_000);
     const r = importWorklog(emptyWorklog(), { ...emptyWorklog(), entries: [e("b1", { text: big }), e("b2", { text: big })] }, "2026-12-11");
     expect(r.ok).toBe(false);
-    expect(IMPORT_MAX).toBe(5 * 1024 * 1024);
   });
   it("가져온 파일의 보고서·사이트 기록 등 다른 칸은 건드리지 않는다", () => {
     const cur: Worklog = { ...emptyWorklog(), dismissed: ["d"] };
