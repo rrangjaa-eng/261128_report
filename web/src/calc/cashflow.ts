@@ -6,6 +6,7 @@ import { tenWon, vatDueDate, whtDueDate } from "../closing/rules";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
+import { rollLines, trialNets } from "./statement";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
 
@@ -35,23 +36,20 @@ export function startingCash(trial: RawRow[] | null, trialAsOf: string | null, l
   const none = (reason: string): StartingCash => ({ asOf, trialAsOf, trialCash: null, journalDelta: null, balance: null, evidence: [], reason });
   if (!trial || !trialAsOf) return none("시산표 또는 기준일이 없습니다.");
   const evidence: string[] = [];
-  let trialCash = 0, rows = 0;
-  for (const t of trial) {
-    const code = str(t.cd_acctit);
-    if (!inGroup(code, "cash")) continue;
-    const p = readPair(t.llp, t.rrp);
-    if ("error" in p) return none(`시산표 ${code} 금액을 읽을 수 없습니다.`);
-    trialCash += p.debit - p.credit; rows++;
-    evidence.push(`tb:${code}`);
+  let trialCash = 0;
+  const isCashCode = (c: string) => inGroup(c, "cash");
+  const nets = trialNets(trial, { keep: isCashCode });
+  for (const [code, t] of nets) {
+    if (t.net === null) return none(`시산표 ${code} 금액을 읽을 수 없습니다.`);
+    trialCash += t.net;
+    evidence.push(...t.codes.map((c) => `tb:${c}`));
   }
-  if (!rows) return none("시산표에 현금·예금 계정 행이 없습니다.");
+  if (!nets.size) return none("시산표에 현금·예금 계정 행이 없습니다.");
   // 장부일이 시산표 기준일보다 앞이면(지난 달 보고) 그 사이 움직임을 거꾸로 뺀다: 잔액(장부일) = 시산표 − (장부일, 기준일] 증감.
   let journalDelta = 0;
-  const back = asOf < trialAsOf;
-  for (const l of lines) {
-    if (!inGroup(l.account, "cash")) continue;
-    if (back ? l.date <= asOf || l.date > trialAsOf : l.date <= trialAsOf || l.date > asOf) continue;
-    journalDelta += back ? l.credit - l.debit : l.debit - l.credit;
+  const roll = rollLines(lines, trialAsOf, asOf, isCashCode);
+  for (const l of roll.lines) {
+    journalDelta += roll.sign * (l.debit - l.credit);
     evidence.push(lineId(l));
   }
   return { asOf, trialAsOf, trialCash, journalDelta, balance: trialCash + journalDelta, evidence };

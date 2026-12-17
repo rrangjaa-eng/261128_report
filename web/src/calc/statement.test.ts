@@ -85,3 +85,25 @@ describe("마감 대체 전표 판별(한 곳)", () => {
     expect(withoutClosingTransfer(ls).map((l) => l.voucher)).toEqual(["7", "7", "7", "7", "8", "8", "8"]);
   });
 });
+
+describe("시산표 읽기 한 곳(trialNets·rollLines, 중복 계산 묶음 6)", () => {
+  it("5자리 계정 줄만, 열쇠로 묶어 차변 − 대변, 이름은 처음 읽힌 것", async () => {
+    const { trialNets } = await import("./statement");
+    const m = trialNets(trial, { key: (c) => c.slice(0, 3) + "00" });
+    expect(m.get("45100")).toEqual({ name: "행사외주비", net: 400, codes: ["45101", "45102"] });
+    expect(m.has("")).toBe(false);
+    expect([...trialNets(trial, { keep: (c) => c.startsWith("1") }).keys()]).toEqual(["10300", "10800"]);
+  });
+  it("한쪽만 빈 칸은 0, 못 읽는 줄이 든 열쇠는 null(0으로 채우지 않음)", async () => {
+    const { trialNets } = await import("./statement");
+    const m = trialNets([{ cd_acctit: "10300", llp: "1,000", rrp: "" }, { cd_acctit: "10800", llp: "1,00", rrp: 0 }, { cd_acctit: "10801", llp: 5, rrp: 0 }], { key: (c) => c.slice(0, 3) });
+    expect(m.get("103")!.net).toBe(1000);
+    expect(m.get("108")!.net).toBeNull();
+  });
+  it("기준일 사이 분개장 줄: 뒤로 가면 −1, 앞으로 가면 +1", async () => {
+    const { rollLines } = await import("./statement");
+    const ls = [L("20261130", "1", "10300", 10, 0), L("20261205", "2", "10300", 20, 0), L("20261210", "3", "10300", 40, 0)];
+    expect(rollLines(ls, "20261201", "20261205")).toEqual({ sign: 1, lines: [ls[1]] });
+    expect(rollLines(ls, "20261210", "20261205")).toEqual({ sign: -1, lines: [ls[2]] });
+  });
+});
