@@ -10,6 +10,7 @@ import { journalWithExcel } from "../calc/excelJournal";
 import { newWorkShare, yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer, lastYearEnd, trailingYear } from "./statements";
+import { bookedTo } from "../calc/statement";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, won, type TaxAnswers, type CarInfo } from "./corptax";
 import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
@@ -233,12 +234,13 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const year = typeof stored.closingYear === "number" && lineYears.includes(stored.closingYear) ? stored.closingYear : null;
   const asOf = pickAsOf(lines.map((l) => l.date), today, year);
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
-  const st = statementsFrom(opening, lines, asOf);
+  // 지금까지 손익·재무상태 = 장부에 넣은 그해 전표 전부(기준일 뒤 날짜로 미리 넣은 것도, 사용자 카드 2026-12-17). 위하고 결산자료입력·재무상태표와 같게.
+  const st = statementsFrom(opening, lines, asOf, undefined, bookedTo(lines, asOf));
   const answers = answersFor(stored, st.year);
   const selfCheck = closingSelfCheck(st, opening, lines, inp.trial);
-  // 연말 어림은 끝난 달까지의 손익·잔액(stY)으로. 지금까지(now)와 재무상태는 기준일(st) 그대로.
+  // 연말 어림은 끝난 달까지의 손익·잔액(stY)으로(그 뒤 날짜 전표는 남은 달 예상이 대신함). 지금까지(now)와 재무상태는 st.
   const yearBasis = yearBasisDate(asOf);
-  const stY = yearBasis.date === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
+  const stY = yearBasis.date === asOf && st.to === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
   // 남은 달 예상(remaining.ts): 끝난 달 말일 기준으로 프로젝트별 장부 매출·원가와 장부에 없는 지급 요청을 다시 센다(인트라넷은 견적·실행가·지급 요청만 씀).
   const prevForProj = prevYearJournal(inp.prevJournalRows ?? null, st.year);
   const projects = parseProjects(inp.projectRows ?? []).items;
@@ -366,7 +368,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const habitAmt = habits.reduce((n, h) => n + h.amount, 0);
   const revBy = new Map<string, number>(), staffBy = new Map<string, Set<string>>();
   for (const l of lines) {
-    if (l.date < `${st.year}0101` || l.date > st.asOf) continue;
+    if (l.date < `${st.year}0101` || l.date > st.to) continue;
     if (groupOf(l.account, l.accountName) === "매출" && tradeKey(l.tradeCode)) revBy.set(tradeKey(l.tradeCode), (revBy.get(tradeKey(l.tradeCode)) ?? 0) + l.credit - l.debit);
     // 신용평가 상시 직원 수: 직원급여(802)만. 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
     if (l.empCode && isCode(l.account, "staffPay")) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
@@ -381,7 +383,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${toIso(cash.from)} ~ ${toIso(cash.to)}`,
     collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
-    loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.asOf, dueInput: ext.loanDue ?? null }), st.asOf, st.year),
+    loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.to, st.year),
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
     staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),

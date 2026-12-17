@@ -92,6 +92,8 @@ export interface ProjectResult {
   prior: { revenue: number; cost: number; evidence: string[] } | null;
   /** 프로젝트 전체(작년 + 올해). 작년 분개장이 없으면 올해 숫자와 같다. 수익률·실행가 대비는 이 숫자로 본다. */
   whole: { revenue: number; cost: number; profit: number; rate: number | null };
+  /** whole 과 같되 올해 몫은 asOf(오늘)까지만. 남은 예산(자금 전망)의 바탕 — 잔액·예상은 오늘 기준(사용자 카드 2026-12-17). plTo 가 없으면 whole 과 같다. */
+  wholeToday: { revenue: number; cost: number };
   plan: { quote: number | null; budget: number | null; profit: number | null; rate: number | null };
   /** 확정 원가(작년 + 올해) ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
@@ -129,8 +131,12 @@ export interface ProjectResults {
  * prevLines(작년 분개장, 있으면): 올해 목록에 있는 프로젝트의 작년 매출·원가를 prior·whole 에 더한다. 올해 숫자(revenue·cost)와 전사 합 점검에는 넣지 않는다.
  * 작년에만 있고 올해 줄도 인트라넷 목록에도 없는 프로젝트는 만들지 않는다. 지급 요청이 작년 장부에 이미 있는지도 함께 본다.
  * 장부 줄 하나는 요청 하나에만 맞춘다. 후보가 둘 이상이면 맞추지 않고 ambiguous(확인 필요). 점검 6: 프로젝트 원가 합 + 미지정 = 전사 원가(따로 셈).
+ * plTo(asOf 뒤, 그해 안): 손익 숫자(revenue·cost·profit·rate·근거·미지정·전사 합)는 그날까지 넣은 전표 전부(사용자 카드 2026-12-17: 보고·결산 손익 = 넣은 전표 전부).
+ *   whole(작년+올해)도 그날까지. 남은 예산(자금 전망)은 wholeToday(asOf 까지), 지급 요청 맞추기도 asOf 까지 그대로(잔액·예상은 오늘 기준).
  */
-export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}): ProjectResults {
+export function projectResults(lines: JournalLine[], projects: Project[], payments: RawRow[], asOf: string, prevLines: JournalLine[] | null = null, links: TradeLinks = {}, plTo?: string): ProjectResults {
+  const to = plTo && plTo > asOf ? plTo : asOf;
+  const toNow = new Map<string, { revenue: number; cost: number }>();   // asOf 까지 올해 몫(whole 바탕)
   const intranet = new Map(projects.map((p) => [p.code, p]));
   const by = new Map<string, ProjectResult>();
   const get = (code: string) => {
@@ -138,7 +144,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (!r) {
       const p = intranet.get(code);
       r = { code, name: p?.name ?? "", teamCode: null, team: "", inIntranet: !!p, revenue: 0, cost: 0, profit: 0, rate: null,
-        prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null },
+        prior: prevLines ? { revenue: 0, cost: 0, evidence: [] } : null, whole: { revenue: 0, cost: 0, profit: 0, rate: null }, wholeToday: { revenue: 0, cost: 0 },
         plan: { quote: null, budget: null, profit: null, rate: null }, budgetUse: null, pending: { amount: 0, ids: [], items: [] }, ambiguous: [], evidence: { revenue: [], cost: [] } };
       by.set(code, r);
     }
@@ -149,7 +155,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const costLines = new Map<string, JournalLine[]>();
   const depts = new Map<ProjectResult, Map<string, string>>();
   for (const l of lines) {
-    if (l.date > asOf) continue;
+    if (l.date > to) continue;
     const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
     if (!rev && !cost) continue;
     if (!l.projectCode) {
@@ -161,10 +167,11 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     // 인트라넷 목록에 없는 프로젝트(3월 이전 예전 인트라넷 등)는 분개장 프로젝트 칸의 이름을 쓴다(표시용).
     if (!r.name) r.name = l.project.replace(/^\s*(?:\[[^\]]*\]\s*)*/, "");
     if (l.deptCode) (depts.get(r) ?? depts.set(r, new Map()).get(r)!).set(l.deptCode, l.deptName || l.deptCode);
-    if (rev) { r.revenue += l.credit - l.debit; r.evidence.revenue.push(lineId(l)); }
+    const now = l.date <= asOf ? (toNow.get(r.code) ?? toNow.set(r.code, { revenue: 0, cost: 0 }).get(r.code)!) : null;
+    if (rev) { r.revenue += l.credit - l.debit; r.evidence.revenue.push(lineId(l)); if (now) now.revenue += l.credit - l.debit; }
     else {
       r.cost += l.debit - l.credit; r.evidence.cost.push(lineId(l));
-      (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l);
+      if (now) { now.cost += l.debit - l.credit; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
     }
   }
 
@@ -315,6 +322,8 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     r.rate = Math.abs(r.revenue) > EPS ? r.profit / r.revenue : null;
     const wr = r.revenue + (r.prior?.revenue ?? 0) + 0, wc = r.cost + (r.prior?.cost ?? 0) + 0;
     r.whole = { revenue: wr, cost: wc, profit: wr - wc + 0, rate: Math.abs(wr) > EPS ? (wr - wc) / wr : null };
+    const now = toNow.get(r.code) ?? { revenue: 0, cost: 0 };
+    r.wholeToday = { revenue: now.revenue + (r.prior?.revenue ?? 0) + 0, cost: now.cost + (r.prior?.cost ?? 0) + 0 };
     const p = intranet.get(r.code);
     if (p) {
       const profit = p.quote !== null && p.budget !== null ? p.quote - p.budget : null;
@@ -325,7 +334,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
 
   const totals = { revenue: 0, cost: 0 };
   for (const l of lines) {
-    if (l.date > asOf) continue;
+    if (l.date > to) continue;
     if (isRevenue(l.account)) totals.revenue += l.credit - l.debit;
     else if (isCost(l.account, l.accountName)) totals.cost += l.debit - l.credit;
   }
@@ -337,7 +346,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     id: "project-cost", title: "프로젝트별 원가·매출 합", status: ok ? "ok" : "fail",
     detail: ok ? `프로젝트 ${list.length}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
     evidence: {
-      facts: [["견준 것", "프로젝트별 장부 매출·원가 합 + 프로젝트 코드 없는 몫 = 전사 매출·원가(기준일까지 분개장)"], ["기준일", evIso(asOf)], ["전사 매출", evWon(totals.revenue)], ["프로젝트 합 + 미지정 매출", evWon(sumRev)], ["전사 원가", evWon(totals.cost)], ["프로젝트 합 + 미지정 원가", evWon(sumCost)]],
+      facts: [["견준 것", "프로젝트별 장부 매출·원가 합 + 프로젝트 코드 없는 몫 = 전사 매출·원가(기준일까지 분개장)"], ["기준일", evIso(to)], ["전사 매출", evWon(totals.revenue)], ["프로젝트 합 + 미지정 매출", evWon(sumRev)], ["전사 원가", evWon(totals.cost)], ["프로젝트 합 + 미지정 원가", evWon(sumCost)]],
       tables: [{ title: `프로젝트 ${list.length}개`, heads: ["코드", "프로젝트", "매출(원)", "원가(원)"], rows: [...list.map((r) => [r.code, r.name, r.revenue, r.cost]), ["", "프로젝트 코드 없음", unassigned.revenue, unassigned.cost], ["", "합계", sumRev, sumCost]] }],
     },
   };

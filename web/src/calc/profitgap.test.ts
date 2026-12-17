@@ -5,7 +5,7 @@ import type { ProjectResult, ProjectResults } from "./projects";
 const P = (code: string, o: { quote: number | null; budget: number | null; rev: number; cost: number; lines?: number; pending?: number; old?: boolean }): ProjectResult => ({
   code, name: `가상 ${code}`, inIntranet: !o.old, teamCode: null, team: "",
   revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null, prior: { revenue: 0, cost: 0, evidence: [] },
-  whole: { revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null },
+  whole: { revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null }, wholeToday: { revenue: o.rev, cost: o.cost },
   plan: { quote: o.quote, budget: o.budget, profit: null, rate: null }, budgetUse: null,
   pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: [] }, ambiguous: [],
   evidence: { revenue: Array(o.lines ?? 1).fill("r"), cost: [] },

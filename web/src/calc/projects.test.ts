@@ -288,3 +288,27 @@ describe("행사일 기간 꼴(2026-12-17 실제: 「2027.02.01-2027.02.01」)",
     expect(st("")).toEqual([null, null]);
   });
 });
+
+describe("projectResults plTo — 손익은 넣은 전표 전부, 남은 예산 바탕(wholeToday)은 asOf(사용자 카드 2026-12-17)", () => {
+  for (const y of [2026, 2027, 2028, 2029, 2030]) {
+    it(`${y}년: 기준일 뒤 그해 원가 줄은 cost·whole·전사 합에만, wholeToday 와 다음 해 줄은 빼고`, () => {
+      const projects = parseProjects([{ 행사명: "[P1]가", 팀: "가팀", 행사일: `${y}-12-01`, 견적금액: "1,000", 실행가: "600" }]).items;
+      const lines = [
+        L(`${y}1201`, "1", "40100", 0, 1_000, "P1", "갑"),
+        L(`${y}1210`, "2", "45100", 100, 0, "P1", "을"),
+        L(`${y}1218`, "3", "45100", 50, 0, "P1", "을"),
+        L(`${y}1219`, "4", "45100", 7, 0, null, "병"),
+        L(`${y + 1}0105`, "5", "45100", 999, 0, "P1", "을"),
+      ];
+      const r = projectResults(lines, projects, [], `${y}1217`, null, {}, `${y}1219`);
+      const p = r.projects.find((x) => x.code === "P1")!;
+      expect([p.revenue, p.cost, p.profit]).toEqual([1_000, 150, 850]);
+      expect([p.whole.revenue, p.whole.cost]).toEqual([1_000, 150]);
+      expect(p.wholeToday).toEqual({ revenue: 1_000, cost: 100 });
+      expect([r.unassigned.cost, r.totals.cost]).toEqual([7, 157]);
+      expect(r.check.status).toBe("ok");
+      const base = projectResults(lines, projects, [], `${y}1217`, null, {});
+      expect(base.projects.find((x) => x.code === "P1")!.cost).toBe(100);
+    });
+  }
+});

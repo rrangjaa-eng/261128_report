@@ -47,6 +47,17 @@ export function statementRows(trial: RawRow[] | null, trialAsOf: string | null, 
   return out;
 }
 
+/**
+ * 손익·재무상태를 셀 끝 날짜(사용자 카드 2026-12-17 「대표 보고도 전표 전부로」): 기준일 뒤 날짜로 이미 넣은 그해 전표가 있으면 그 가장 늦은 날짜, 없으면 기준일.
+ * 위하고 결산자료입력·재무상태표처럼 장부에 넣은 올해 전표를 날짜와 상관없이 다 센다. 통장 잔액·앞으로의 예상은 이 날짜가 아니라 기준일(오늘)로 센다.
+ */
+export function bookedTo(lines: readonly { date: string }[], asOf: string): string {
+  const end = `${asOf.slice(0, 4)}1231`;
+  let to = asOf;
+  for (const l of lines) if (l.date > to && l.date <= end) to = l.date;
+  return to;
+}
+
 /** 시산표의 자산·부채 총계(작년 말 비교용). 못 읽으면 null. */
 export function trialTotals(trial: RawRow[] | null): { assets: number; liabilities: number } | null {
   const rows = statementRows(trial, "00000000", [], "00000000");
