@@ -13,7 +13,7 @@ import { NO_WAGE, OWN_WAGE } from "./shareholders";
 import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
-import { amt, wonT } from "../calc/money";
+import { amt, signedAmt, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const won = (n: number | null | undefined) => wonT(n, "모름");
@@ -45,8 +45,6 @@ function estimateTable(a: TaxEstimate, b: TaxEstimate, months: number, howRemain
 }
 
 // ───────────── 회계·세법 나란히(세무조정 탭, 사용자 2026-12-17 시안 승인) ─────────────
-const sn = (n: number | null) => (n === null ? "—" : n === 0 ? "0" : `${n < 0 ? "−" : ""}${num(Math.abs(n))}`);
-const signed = (n: number | null) => (n === null ? "—" : n === 0 ? "0" : `${n > 0 ? "+" : "−"}${num(Math.abs(n))}`);
 
 /** 맨 위 요약 세 줄 + 읽는 법 + 결과 표(장부대로라면 | 세법 기준 | 차이). */
 function taxResultHtml(b: TaxBook) {
@@ -56,7 +54,7 @@ function taxResultHtml(b: TaxBook) {
 <tr><td>그중 뒤 해에 비용으로 인정돼 그해 세금이 줄어드는 몫${s.laterFrom ? ` <span class="sum-mut">${s.laterFrom}년부터</span>` : ""}</td><td>${won(s.later)}</td></tr>
 <tr><td>다시 비용으로 인정되지 않는 몫</td><td>${won(s.never)}</td></tr></tbody></table>
 <p class="meta">읽는 법 ① 장부(결산)에는 비용을 전부 넣습니다. 장부는 고치지 않습니다.<br>② 법인세 신고서에서만 세법 한도를 넘은 비용을 이익에 더해 세금을 셉니다. 그래서 올해 세금이 늘 수 있습니다.<br>③ 「뒤 해에 비용으로 인정」 항목은 더한 금액이 뒤 해에 비용으로 인정돼 그해 세금을 줄여 줍니다. 없어지는 돈이 아니라 세금 내는 때가 늦춰지는 것입니다.</p>`;
-  const rows = b.result.map((r) => `<tr${r.label === "당기순이익" ? ' class="tb-net"' : ""}><td>${r.strong ? `<b>${esc(r.label)}</b>` : esc(r.label)}</td><td class="n">${sn(r.book)}</td><td class="n">${r.strong ? `<b>${sn(r.tax)}</b>` : sn(r.tax)}</td><td class="n">${r.diff ? signed(r.diff) : "—"}</td></tr>`).join("");
+  const rows = b.result.map((r) => `<tr${r.label === "당기순이익" ? ' class="tb-net"' : ""}><td>${r.strong ? `<b>${esc(r.label)}</b>` : esc(r.label)}</td><td class="n">${amt(r.book)}</td><td class="n">${r.strong ? `<b>${amt(r.tax)}</b>` : amt(r.tax)}</td><td class="n">${r.diff ? signedAmt(r.diff) : "—"}</td></tr>`).join("");
   return `${sum}
 <table class="tb-result"><thead><tr><th>단계</th><th class="n">장부대로라면(원)</th><th class="n">세법 기준(실제 신고)(원)</th><th class="n">차이(원)</th></tr></thead><tbody>${rows}</tbody></table>
 <p class="meta">세법 기준 칸은 「법인세 예상」 탭의 연말 추정과 같은 값입니다. 차이가 어느 항목에서 생겼는지는 「항목별」.</p>`;
@@ -65,20 +63,20 @@ function taxResultHtml(b: TaxBook) {
 function bookRowHtml(r: BookRow, i: string) {
   const tag = r.status === "확인 필요" ? ` <span class="tag is-check">확인 필요</span>` : "";
   const more = `<tr class="tb-more" data-tb="${i}" hidden><td colspan="7"><p>${esc(r.explain)}</p><p class="meta">${esc(r.why)} ${r.ref ? lawBtn(r.ref) : ""}</p>${lineTableHtml(r.lines)}</td></tr>`;
-  return `<tr class="tb-row"><td class="clip"><button type="button" class="tb-open" data-tb="${i}" aria-expanded="false" title="${esc(r.name)}"><b>${esc(r.name)}</b></button>${tag}</td><td class="n">${sn(r.book)}</td><td class="n">${sn(r.tax)}</td><td class="n">${sn(r.diff)}</td><td class="n"><b>${signed(r.effect)}</b></td><td class="clip" title="${esc(r.when)}">${esc(r.when)}</td><td class="n">${sn(r.close)}</td></tr>${more}`;
+  return `<tr class="tb-row"><td class="clip"><button type="button" class="tb-open" data-tb="${i}" aria-expanded="false" title="${esc(r.name)}"><b>${esc(r.name)}</b></button>${tag}</td><td class="n">${amt(r.book)}</td><td class="n">${amt(r.tax)}</td><td class="n">${amt(r.diff)}</td><td class="n"><b>${signedAmt(r.effect)}</b></td><td class="clip" title="${esc(r.when)}">${esc(r.when)}</td><td class="n">${amt(r.close)}</td></tr>${more}`;
 }
 
 function bookTableHtml(b: TaxBook, scope: string) {
   const groups = GROUPS.map((g) => b.rows.filter((r) => r.group === g)).map((rs, gi) => rs.length
     ? `<tbody><tr class="grp"><th colspan="7" scope="rowgroup">${esc(GROUPS[gi])} ${rs.length}개</th></tr>${rs.map((r, k) => bookRowHtml(r, `${scope}-${gi}-${k}`)).join("")}</tbody>` : "").join("");
   return `<table class="tb-items"><thead><tr><th>항목</th><th class="n">장부 비용(원)</th><th class="n">세법 인정(원)</th><th class="n">이익에 더함(원)</th><th class="n">세금에 주는 영향(원)</th><th class="tb-when">언제 비용 인정</th><th class="n">연말 남은 금액(원)</th></tr></thead>${groups}
-<tfoot><tr><td><b>합계</b></td><td></td><td></td><td class="n"><b>${sn(b.total.diff)}</b></td><td class="n"><b>${signed(b.total.effect)}</b></td><td></td><td class="n"><b>${sn(b.total.close)}</b></td></tr></tfoot></table>`;
+<tfoot><tr><td><b>합계</b></td><td></td><td></td><td class="n"><b>${amt(b.total.diff)}</b></td><td class="n"><b>${signedAmt(b.total.effect)}</b></td><td></td><td class="n"><b>${amt(b.total.close)}</b></td></tr></tfoot></table>`;
 }
 
 function carryYearsHtml(name: string, ys: CarryYear[]) {
   const label = (y: CarryYear) => `${y.year}${y.months < 12 ? `(${y.months}달)` : ""}${y.when === "올해" ? " 올해" : ""}`;
   const why = (y: CarryYear) => (y.when === "지난 해" ? "고정자산관리대장으로 계산(작년 신고서로 확인 안 됨)" : y.when === "올해" ? "연말 추정" : "지금 차가 그대로일 때 예상");
-  const rows = ys.map((y) => `<tr${y.when === "올해" ? ' class="tb-now"' : ""}><td>${label(y)}</td><td class="n">${sn(y.book)}</td><td class="n">${sn(y.limit)}</td><td class="n">${sn(y.add)}</td><td class="n">${sn(y.use)}</td><td class="clip" title="${why(y)}">${why(y)}</td><td class="n">${sn(y.close)}</td></tr>`).join("");
+  const rows = ys.map((y) => `<tr${y.when === "올해" ? ' class="tb-now"' : ""}><td>${label(y)}</td><td class="n">${amt(y.book)}</td><td class="n">${amt(y.limit)}</td><td class="n">${amt(y.add)}</td><td class="n">${amt(y.use)}</td><td class="clip" title="${why(y)}">${why(y)}</td><td class="n">${amt(y.close)}</td></tr>`).join("");
   return `<div class="grp"><h4>${esc(name)}</h4><p class="meta">한도를 넘은 감가상각비는 장부 상각이 끝난 뒤 해마다 한도만큼 비용으로 인정됩니다. 차를 팔면 남은 금액은 세무사와 확인하세요.</p>
 <table class="tb-carry"><thead><tr><th>해</th><th class="n">장부 감가상각비(원)</th><th class="n">세법 한도(원)</th><th class="n">넘어 더한 금액(원)</th><th class="n">비용으로 인정한 금액(원)</th><th class="tb-why">근거</th><th class="n">연말 남은 금액(원)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -87,7 +85,7 @@ function carryOneHtml(r: BookRow) {
   const c = r.carry!;
   return `<div class="grp"><h4>${esc(r.name)}</h4><p class="meta">${esc(r.plain)}</p>
 <table class="tb-carry"><thead><tr><th>해</th><th class="n">작년에서 넘어온 금액(원)</th><th class="n">올해 새로 생긴 금액(원)</th><th class="n">올해 쓴 금액(원)</th><th class="tb-why">근거</th><th class="n">연말 남은 금액(원)</th></tr></thead>
-<tbody><tr class="tb-now"><td>올해</td><td class="n">${sn(c.open)}</td><td class="n">${sn(c.add)}</td><td class="n">${sn(c.use)}</td><td class="clip" title="${esc(c.openFrom)}">${esc(c.openFrom)}</td><td class="n">${sn(c.close)}</td></tr></tbody></table></div>`;
+<tbody><tr class="tb-now"><td>올해</td><td class="n">${amt(c.open)}</td><td class="n">${amt(c.add)}</td><td class="n">${amt(c.use)}</td><td class="clip" title="${esc(c.openFrom)}">${esc(c.openFrom)}</td><td class="n">${amt(c.close)}</td></tr></tbody></table></div>`;
 }
 
 /** 세무조정 탭 셋: 결과 · 항목별(연말 추정 | 지금까지) · 해마다 남은 금액. */

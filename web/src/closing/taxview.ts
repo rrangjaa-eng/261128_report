@@ -5,6 +5,7 @@ import { carryRows, sideTotal, type Adjustment, type SideRow, type TaxEstimate }
 import type { ArticleRef } from "./lawcheck";
 import type { LineRef } from "./corptax";
 import { taxCut } from "./rules";
+import { wonT } from "../calc/money";
 
 export type BookGroup = "확인 필요" | "세금에 영향 있음" | "세금에 영향 없음";
 export const GROUPS: BookGroup[] = ["확인 필요", "세금에 영향 있음", "세금에 영향 없음"];
@@ -32,7 +33,6 @@ export interface TaxBook {
   year: number;
 }
 
-const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 
 /** 승용차처럼 해마다 남은 금액을 아는 줄: 장부 상각이 끝나 비용으로 인정되기 시작하는 해와 그해 금액. */
 function firstUse(r: SideRow, year: number): { year: number; amount: number } | null {
@@ -47,14 +47,14 @@ function whenOf(r: SideRow, year: number): string {
   if (r.diff <= 0) return "—";
   if (r.nature === "올해로 끝") return "다시 인정 안 됨";
   const u = firstUse(r, year);
-  return u ? `${u.year}년부터 해마다 ${won(u.amount)}씩` : "뒤 해에 한도가 남을 때";
+  return u ? `${u.year}년부터 해마다 ${wonT(u.amount)}씩` : "뒤 해에 한도가 남을 때";
 }
 
 function explainOf(r: SideRow, when: string): string {
   if (r.diff === null || r.book === null || r.tax === null || r.diff === 0) return r.plain;
   const head = r.diff > 0
-    ? `장부 비용 ${won(r.book)} 중 세법은 ${won(r.tax)}까지만 인정해 ${won(r.diff)}을 이익에 더했습니다.`
-    : `장부 비용 ${won(r.book)}보다 세법이 ${won(-r.diff)} 더 인정해 그만큼 이익에서 뺐습니다.`;
+    ? `장부 비용 ${wonT(r.book)} 중 세법은 ${wonT(r.tax)}까지만 인정해 ${wonT(r.diff)}을 이익에 더했습니다.`
+    : `장부 비용 ${wonT(r.book)}보다 세법이 ${wonT(-r.diff)} 더 인정해 그만큼 이익에서 뺐습니다.`;
   if (r.diff < 0 || r.nature === "올해로 끝") return r.diff > 0 ? `${head} 이 금액은 뒤 해에도 비용으로 인정되지 않습니다.` : head;
   return `${head} 이 금액은 ${when === "뒤 해에 한도가 남을 때" ? "뒤 해에 한도가 남을 때" : when} 비용으로 인정됩니다.`;
 }
