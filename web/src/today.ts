@@ -1,7 +1,9 @@
-// 오늘 할 일(사이트 틀 2, 사용자 승인 시안 2026-12-01): 본인 확인표·업무일지·결산·세금에 흩어진 할 일을 한 표로.
-// 묶음: 오늘(기한 지남·오늘·주의) → 이번 주(이번 주 기한·확인) → 나중. 줄마다 그 일을 하는 단추.
+// 현황 「확인할 것」 한 목록(2026-12-17 한 화면): 프로젝트 차이·본인 확인표·업무일지·결산·세금에 흩어진 할 일을 한 표로.
+// 묶음 머리 줄(HOME_GROUPS 순서), 묶음 안은 기한 지남·오늘 → 이번 주 → 나중(금액 묶음은 금액 큰 순). 줄마다 그 일을 하는 단추.
 // 숫자는 각 화면의 값을 그대로 옮긴다(여기서 다시 계산하지 않음).
 import { isoAddDays, weekdayOf } from "./calc/util";
+import type { ProfitGapModel } from "./report/model";
+import { gapRows } from "./summary";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
@@ -11,32 +13,9 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
   grp?: string; amt?: number }
 
-/** 손익·프로젝트 묶음(이름은 짧게 — 사용자 2026-12-02 「묶음명을 간소화」). 순서 = 화면 순서. */
-export const GAP_GROUPS = ["계산서 미발행", "장부에 원가 없음", "장부 원가가 실행가보다 많음", "매출 차이", "실행가 미입력", "입력 대기", "기타"] as const;
-type GapRowIn = { id: string; code: string; name: string; quote: number; budget: number; revenue: number; cost: number; event?: string; parts: { key: string; amount: number }[]; note?: string };
 const wn = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
-/** 프로젝트 이익 차이(손익·프로젝트 화면과 같은 판정)에서 손볼 것만 원인 묶음으로. 시간이 지나면 맞는 것(승인 전 요청·작년 자료 없음)은 뺀다(행사 시작 전·전표 없는 프로젝트는 차이 목록에 없음).
- *  프로젝트는 코드로만 잇는다(차이 표 그대로). 근거 한 줄 = 판정에 쓴 숫자. */
-export function gapTodos(rows: GapRowIn[], today: string, invoiced: ReadonlySet<string> = new Set()): TodayItem[] {
-  const out: TodayItem[] = [];
-  for (const r of rows) {
-    const past = !!r.event && r.event < today;
-    for (const p of r.parts) {
-      // 계산서 낼 것(invoiceTodo)에 이미 있는 프로젝트는 계산서 쪽 원인(매출 0·매출이 견적보다 적음)을 한 줄로만(사용자 2026-12-04).
-      // 장부 전표가 하나도 없는 프로젝트는 차이 목록에 없다(사용자 2026-12-17) — 계산서를 안 냈으면 invoiceTodo 한 줄로만 나온다.
-      if (invoiced.has(r.code) && (p.key === "revenue_not_yet" || (p.key === "revenue_diff" && p.amount < 0 && past))) continue;
-      const one = (grp: string, sub: string, level: "주의" | "확인" = "확인") => out.push({ id: `gap-${r.code}-${p.key}`, kind: "손익·프로젝트", grp, amt: Math.abs(p.amount), level, title: `[${r.code}] ${r.name}`, sub,
-        acts: [{ label: "프로젝트 보기", hash: `#own/proj-${r.id}`, pri: true }] });
-      if (p.key === "revenue_not_yet" && past) one("계산서 미발행", `행사 ${md(r.event!)} 지남 · 장부 매출 0 · 견적 ${wn(r.quote)}`, "주의");
-      else if (p.key === "paid_not_booked") one("장부에 원가 없음", `대표 승인 완료된 지급요청 ${wn(p.amount)}(부가세 제외한 값)이 장부 원가에 없음`, "주의");
-      else if (p.key === "cost_more") one("장부 원가가 실행가보다 많음", `장부 원가 ${wn(r.cost)} · 실행가 ${wn(r.budget)} · 차이 ${wn(-p.amount)}`);
-      else if (p.key === "revenue_diff") one("매출 차이", `장부 매출 ${wn(r.revenue)} · 견적 ${wn(r.quote)} · 차이 ${p.amount > 0 ? "+" : "−"}${wn(Math.abs(p.amount))}`);
-      else if (p.key === "intranet_blank") one("실행가 미입력", `인트라넷 실행가 ${wn(r.budget)} · 견적 ${wn(r.quote)}`);
-    }
-  }
-  return out;
-}
+// 프로젝트 차이는 원인마다가 아니라 프로젝트마다 한 줄(projectGapTodos, 사용자 카드 2026-12-17 「프로젝트마다 한 줄」). 원인은 「근거 보기」에서.
 
 /** 계산서 미발행 한 줄(사용자 2026-12-04 「계산서 안 낸 것으로 보이는 것도 전부 계산서 미발행」): 행사가 지났는데 장부 매출이 견적보다 적은 프로젝트.
  *  전부 안 낸 것(장부 매출 0)과 일부만 낸 것을 같이 둔다. amount = 견적 − 장부 매출(모르면 null). */
@@ -47,12 +26,20 @@ export function invoiceTodo(x: { client: string; date: string; amount: number | 
     acts: [{ label: "근거 보기", hash: `#own/${ref}`, pri: true }] };
 }
 
-/** 분류 탭(사용자 2026-12-02 「카테고리별로 분류」, 결정 카드 안 A): 종류 → 분류. 한 번에 한 분류만 보여 스크롤을 줄인다. */
-const FILTER: Record<TodayKind, string> = { 자금: "자금·미수", 미수: "자금·미수", 점검: "점검", 세금: "보고·세금", 보고: "보고·세금", 일지: "내 할 일", "손익·프로젝트": "손익·프로젝트", 기타: "손익·프로젝트" };
-const FILTERS = ["자금·미수", "점검", "보고·세금", "내 할 일", "손익·프로젝트"];
-/** 처음 열 분류: 오늘(기한 지남·오늘·주의)이 있는 첫 분류, 없으면 건이 있는 첫 분류. */
-export function firstTab(items: TodayItem[], today: string): string {
-  return FILTERS.find((f) => items.some((x) => FILTER[x.kind] === f && groupOf(x, today) === "오늘")) ?? FILTERS.find((f) => items.some((x) => FILTER[x.kind] === f)) ?? FILTERS[0]!;
+/** 「확인할 것」 한 목록의 묶음(현황 한 화면, 사용자 카드 2026-12-17). 순서 = 화면 순서, 프로젝트 차이가 첫 묶음.
+ *  예전 분류 탭(자금·미수·점검·보고·세금·내 할 일·손익·프로젝트)은 묶음 머리 줄이 되었다. */
+export const HOME_GROUPS = ["프로젝트 차이", "계산서 미발행", "자금·미수", "점검", "보고·세금", "입력 대기", "손익·프로젝트", "내 할 일"] as const;
+export type HomeGroup = (typeof HOME_GROUPS)[number];
+const FILTER: Record<TodayKind, HomeGroup> = { 자금: "자금·미수", 미수: "자금·미수", 점검: "점검", 세금: "보고·세금", 보고: "보고·세금", 일지: "내 할 일", "손익·프로젝트": "손익·프로젝트", 기타: "손익·프로젝트" };
+/** 한 줄이 드는 묶음: 원인 묶음 이름이 목록 묶음이면 그것, 아니면 종류로. */
+export function groupKey(x: Pick<TodayItem, "kind" | "grp">): HomeGroup {
+  return x.grp && (HOME_GROUPS as readonly string[]).includes(x.grp) ? (x.grp as HomeGroup) : FILTER[x.kind];
+}
+/** 프로젝트 차이: 장부·인트라넷 이익이 다른 프로젝트마다 한 줄(차이 큰 순, 손익·프로젝트 화면 판정 그대로). 근거 = 그 프로젝트의 차이 줄. */
+export function projectGapTodos(gap: ProfitGapModel | null | undefined): TodayItem[] {
+  return gapRows(gap).map((r) => ({ id: `pgap-${r.code}`, kind: "손익·프로젝트" as const, grp: "프로젝트 차이", amt: Math.abs(r.diff), level: "확인" as const, title: `[${r.code}] ${r.name}`,
+    sub: `차이 ${r.diff > 0 ? "+" : r.diff < 0 ? "−" : ""}${wn(Math.abs(r.diff))}${r.why ? ` · ${r.why}` : ""} · 인트라넷 이익 ${wn(r.iProfit)} · 장부 이익 ${wn(r.bProfit)}`,
+    acts: [{ label: "근거 보기", hash: `#own/gap-${encodeURIComponent(r.id)}`, pri: true }] }));
 }
 const LV: Record<string, number> = { 주의: 0, 확인: 1, 참고: 2 };
 
@@ -74,14 +61,9 @@ export function sortToday(items: TodayItem[], today: string) {
     .sort((a, b) => (a.due ?? "9999") .localeCompare(b.due ?? "9999") || LV[a.level ?? "확인"]! - LV[b.level ?? "확인"]!) })).filter((x) => x.rows.length);
 }
 
-/** page·per: 쪽 나누기(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」). per=0 이면 나누지 않음. */
-export function renderToday(items: TodayItem[], today: string, doneToday: number, filter: string, sub = "", page = 0, per = 0): string {
-  const tab = FILTERS.includes(filter) ? filter : firstTab(items, today);
-  const shown = items.filter((x) => FILTER[x.kind] === tab);
-  const tabs = `<div class="today-tabs" role="tablist" aria-label="할 일 분류">${FILTERS.map((f) => {
-    const xs = items.filter((x) => FILTER[x.kind] === f), late = xs.some((x) => groupOf(x, today) === "오늘");
-    return `<button type="button" role="tab" data-tf="${esc(f)}" aria-pressed="${f === tab}" aria-selected="${f === tab}">${esc(f)} <span class="n${late ? " late" : ""}"${late ? ' title="오늘 할 것 있음"' : ""}>${xs.length}건</span></button>`;
-  }).join("")}${doneToday ? `<span class="today-done">오늘 끝낸 일 ${doneToday}건</span>` : ""}</div>`;
+/** 「확인할 것」 한 목록: 묶음 머리 줄(이름·건수·묶음 설명) 아래 그 묶음 줄들. 묶음 안은 프로젝트 차이·계산서 미발행은 금액 큰 순, 나머지는 급한 순.
+ *  page·per: 쪽 나누기(사용자 2026-12-02 「스크롤 계속 내리게 하지 마」, per=0 이면 나누지 않음). 쪽 첫 줄이 묶음 중간이면 머리를 다시 단다. */
+export function renderToday(items: TodayItem[], today: string, doneToday: number, page = 0, per: number | readonly number[] = 0, notes: Partial<Record<HomeGroup, string>> = {}): string {
   const dueCell = (x: TodayItem) => {
     if (!x.due) return x.level === "주의" ? `<span class="today-late" title="주의">오늘</span>` : x.level === "참고" ? `<span title="참고">-</span>` : `<span title="확인">이번 주</span>`;
     if (x.due < today) return `<span class="today-late">${mdw(x.due)} 지남</span>`;
@@ -94,23 +76,39 @@ export function renderToday(items: TodayItem[], today: string, doneToday: number
     : a.link ? `<a class="today-link" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`
     : `<a class="btn sm${a.pri ? " pri" : ""}" href="${esc(a.hash ?? "#today")}">${esc(a.label)}</a>`;
   const row = (x: TodayItem) => `<tr><td class="today-t"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</td><td class="today-d">${dueCell(x)}</td><td class="today-a">${x.acts.map(act).join("")}</td></tr>`;
-  // 분류 안에서는 급한 순(오늘 → 이번 주 → 나중), 묶음 제목 줄은 두지 않는다(기한 칸이 같은 뜻).
-  const rows = sortToday(shown, today).flatMap((g) => g.rows);
-  // 원인 묶음이 있는 분류(손익·프로젝트): 원인별 작은 탭으로 한 묶음만(사용자 2026-12-02 「스크롤로 다 내리지 말고 카테고리마다 나눠서」). 안에서는 금액 큰 순.
-  let subTabs = "", body: string, list: TodayItem[];
-  if (rows.some((x) => x.grp)) {
-    const gs = GAP_GROUPS.map((g) => { const xs = rows.filter((x) => (x.grp ?? "기타") === g).sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0)); return { g, xs, amt: xs.reduce((s, x) => s + (x.amt ?? 0), 0) }; }).filter((x) => x.xs.length);
-    const cur = gs.find((x) => x.g === sub) ?? gs[0]!;
-    subTabs = `<div class="today-sub" role="tablist" aria-label="원인">${gs.map((x) => `<button type="button" role="tab" data-tsub="${esc(x.g)}" aria-pressed="${x === cur}" aria-selected="${x === cur}">${esc(x.g)} <b>${x.xs.length}건</b>${x.amt ? `<small>${wn(x.amt)}</small>` : ""}</button>`).join("")}</div>`;
-    list = cur.xs;
-  } else list = rows;
-  const pages = per > 0 ? Math.max(1, Math.ceil(list.length / per)) : 1, pg = Math.min(Math.max(0, page), pages - 1);
-  const pager = pages > 1 ? `<nav class="ft-pager today-pager" aria-label="쪽"><button type="button" class="tool-btn" data-tpg="${pg - 1}"${pg ? "" : " disabled"}>‹ 이전</button><span class="ft-pn">${pg + 1} / ${pages}쪽 · ${list.length.toLocaleString("ko-KR")}건</span><button type="button" class="tool-btn" data-tpg="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>다음 ›</button></nav>` : "";
-  body = list.length ? (per > 0 ? list.slice(pg * per, pg * per + per) : list).map(row).join("")
-    : `<tr><td colspan="3" class="meta">${items.length ? "이 분류에는 할 일이 없습니다." : "지금 할 일이 없습니다."}</td></tr>`;
-  // 「미처리 n건」 줄은 없앴다(위 「할 일」 탭 숫자와 같음, 사용자 2026-12-02 「상단이 차지하는 공간이 너무 커」).
-  return `<section class="today" id="today-box">${tabs}${subTabs}
-<div class="today-scroll"><table class="today-tbl"><thead><tr><th>할 일</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table>${pager}</div></section>`;
+  const groups = homeGroups(items, today);
+  const head = (g: HomeGroup, n: number, cont: boolean) => `<tr class="today-g" data-tg="${esc(g)}"><th colspan="3">${esc(g)} <b>${n}건</b>${cont ? " <small>이어서</small>" : ""}${notes[g] ? `<span class="today-gn">${notes[g]}</span>` : ""}</th></tr>`;
+  const flat = groups.flatMap((x) => x.rows.map((r) => ({ g: x.g, n: x.rows.length, r })));
+  // per: 한 쪽 줄 수, 또는 쪽마다 첫 줄 번호(cutPages, 잰 높이로 나눈 것)
+  const cuts = typeof per === "number" ? (per > 0 ? Array.from({ length: Math.max(1, Math.ceil(flat.length / per)) }, (_, i) => i * per) : [0]) : per.length ? per : [0];
+  const pages = cuts.length, pg = Math.min(Math.max(0, page), pages - 1);
+  const shown = flat.slice(cuts[pg], cuts[pg + 1] ?? flat.length);
+  let body = "";
+  shown.forEach((x, i) => { if (i === 0 || shown[i - 1]!.g !== x.g) body += head(x.g, x.n, i === 0 && flat.indexOf(x) > 0 && flat[flat.indexOf(x) - 1]!.g === x.g); body += row(x.r); });
+  if (!body) body = `<tr><td colspan="3" class="meta">지금 확인할 것이 없습니다.</td></tr>`;
+  const pager = pages > 1 ? `<nav class="ft-pager today-pager" aria-label="쪽"><button type="button" class="tool-btn" data-tpg="${pg - 1}"${pg ? "" : " disabled"}>‹ 이전</button><span class="ft-pn">${pg + 1} / ${pages}쪽 · ${flat.length.toLocaleString("ko-KR")}건</span><button type="button" class="tool-btn" data-tpg="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>다음 ›</button></nav>` : "";
+  return `<section class="today" id="today-box"><div class="today-h"><h2>확인할 것 <small>한 목록 · 처리하면 빠짐</small></h2>${doneToday ? `<span class="today-done">오늘 끝낸 일 ${doneToday}건</span>` : ""}</div>
+<div class="today-scroll"><table class="today-tbl"><thead><tr><th>무엇</th><th>기한</th><th class="today-a">처리</th></tr></thead><tbody>${body}</tbody></table>${pager}</div></section>`;
+}
+/** 잰 줄 높이로 쪽을 나눈다: 쪽마다 첫 줄 번호. 쪽 첫 줄과 묶음이 바뀌는 줄 앞에는 묶음 머리 줄 높이를 더한다. 한 줄도 안 들어가도 쪽마다 한 줄은 싣는다. */
+export function cutPages(rows: readonly { g: string; h: number }[], headH: (g: string) => number, room: number): number[] {
+  const cuts = [0];
+  let used = 0;
+  rows.forEach((r, i) => {
+    const start = cuts[cuts.length - 1] === i;
+    const need = r.h + (start || rows[i - 1]!.g !== r.g ? headH(r.g) : 0);
+    if (!start && used + need > room) { cuts.push(i); used = headH(r.g) + r.h; }
+    else used += need;
+  });
+  return cuts;
+}
+/** 묶음별 줄(빈 묶음은 뺌). 위 3단계 칸의 「묶음별 건수」도 이것으로 센다. */
+export function homeGroups(items: TodayItem[], today: string): { g: HomeGroup; rows: TodayItem[] }[] {
+  const byAmt = (g: HomeGroup) => g === "프로젝트 차이" || g === "계산서 미발행";
+  return HOME_GROUPS.map((g) => {
+    const xs = items.filter((x) => groupKey(x) === g);
+    return { g, rows: byAmt(g) ? [...xs].sort((a, b) => (b.amt ?? 0) - (a.amt ?? 0)) : sortToday(xs, today).flatMap((x) => x.rows) };
+  }).filter((x) => x.rows.length);
 }
 
 /** 본인 확인표 「확인할 것」의 ref → 종류·단추 이름. */
@@ -124,48 +122,44 @@ export function adviceKind(ref: string): { kind: TodayKind; act: string } {
   return { kind: "손익·프로젝트", act: "근거 보기" };
 }
 
-/** 화면 붙이기: 거르기 단추·「끝내기」(일지 서랍)는 여기서 받는다. */
+/** 화면 붙이기: 쪽 넘기기·「끝내기」(일지 서랍)는 여기서 받는다. 한 쪽 줄 수 = 지금 화면에 다 들어가는 줄 수(그려 보고 잰다). */
 export function mountToday(el: HTMLElement, onFinishTodo: (id: string, how?: "part" | "cont") => void, onFix?: (kindKey: string) => void, onOwn?: (a: TodayOwnAct) => void) {
-  let filter = "", sub = "", page = 0, per = 0, last: { items: TodayItem[]; today: string; done: number } = { items: [], today: "", done: 0 };
-  // 한 쪽 줄 수 = 지금 화면에 다 들어가는 줄 수(그려 보고 잰다). 화면에 안 보일 때(다른 메뉴)는 나누지 않고, 보이면 다시 그린다.
-  // 넓은 화면은 분류 탭을 「현황」 제목 줄(#today-slot)로 올려 한 줄을 아낀다(사용자 2026-12-02). 휴대폰은 그대로.
-  const slot = document.getElementById("today-slot");
-  const place = () => {
-    if (!slot) return;
-    slot.innerHTML = "";
-    const tabs = el.querySelector(".today-tabs");
-    if (tabs && !matchMedia("(max-width: 860px)").matches) slot.append(tabs);
-  };
+  let page = 0, cuts: number[] = [0], last: { items: TodayItem[]; today: string; done: number; notes: Partial<Record<HomeGroup, string>> } = { items: [], today: "", done: 0, notes: {} };
   const draw = () => {
-    if (!last.today) { el.innerHTML = ""; if (slot) slot.innerHTML = ""; return; }
-    el.innerHTML = renderToday(last.items, last.today, last.done, filter, sub, 0, 0);
-    place();
-    const sc = el.closest<HTMLElement>(".fit-scroll"), trs = Array.from(el.querySelectorAll<HTMLElement>(".today-tbl tbody tr")), first = trs[0];
-    per = 0;
-    if (sc && first && sc.clientHeight > 0 && sc.scrollHeight > sc.clientHeight + 4) {
-      const top = first.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
-      const rowH = trs.reduce((a, r) => a + r.getBoundingClientRect().height, 0) / trs.length;
-      const narrow = matchMedia("(max-width: 860px)").matches;
-      per = Math.max(narrow ? 3 : 4, Math.floor((sc.clientHeight - top - 60) / rowH));
-      el.innerHTML = renderToday(last.items, last.today, last.done, filter, sub, page, per);
-      place();
+    if (!last.today) { el.innerHTML = ""; return; }
+    el.innerHTML = renderToday(last.items, last.today, last.done, 0, 0, last.notes);
+    const sc = el.querySelector<HTMLElement>(".today-scroll");
+    cuts = [0];
+    if (sc && sc.clientHeight > 0 && sc.scrollHeight > sc.clientHeight + 4) {
+      // 다 그려 보고 줄마다 높이를 잰 뒤, 표 머리·쪽 넘김 줄 몫을 뺀 높이에 들어가는 만큼씩 나눈다(묶음 머리 줄도 잰 높이로).
+      const heads: Record<string, number> = {}, rows: { g: string; h: number }[] = [];
+      let g = "";
+      for (const tr of Array.from(el.querySelectorAll<HTMLElement>(".today-tbl tbody tr"))) {
+        const h = tr.getBoundingClientRect().height;
+        if (tr.classList.contains("today-g")) { g = tr.dataset.tg ?? ""; heads[g] = h; } else rows.push({ g, h });
+      }
+      const thead = el.querySelector<HTMLElement>(".today-tbl thead")?.getBoundingClientRect().height ?? 0;
+      cuts = cutPages(rows, (x) => heads[x] ?? 32, sc.clientHeight - thead - 48);
+      el.innerHTML = renderToday(last.items, last.today, last.done, page, cuts, last.notes);
     }
   };
   let seen = 0;
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => { const h = el.closest<HTMLElement>(".fit-scroll")?.clientHeight ?? 0; if (h && h !== seen) { seen = h; draw(); } }).observe(el.closest(".fit-scroll") ?? el);
-  const onClick = (e: Event) => {
-    const t = e.target as HTMLElement, f = t.closest<HTMLElement>("[data-tf]"), g = t.closest<HTMLElement>("[data-tsub]"), d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]"), o = t.closest<HTMLButtonElement>("[data-own-act]");
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => { const h = el.clientHeight; if (h && h !== seen) { seen = h; draw(); } }).observe(el);
+  el.addEventListener("click", (e: Event) => {
+    const t = e.target as HTMLElement, d = t.closest<HTMLElement>("[data-todo-done]"), x = t.closest<HTMLElement>("[data-todo-fix]"), o = t.closest<HTMLButtonElement>("[data-own-act]");
     const p = t.closest<HTMLElement>("[data-tpg]");
     if (o) { if (o.dataset.ownAct === "seen" || o.dataset.ownAct === "todo") o.disabled = true; onOwn?.({ act: o.dataset.ownAct as TodayOwnAct["act"], key: o.dataset.key ?? "", sig: o.dataset.sig ?? "", todo: o.dataset.todo ?? "" }); }
-    else if (f) { filter = f.dataset.tf!; page = 0; draw(); }
-    else if (g) { sub = g.dataset.tsub!; page = 0; draw(); }
     else if (p) { page = Number(p.dataset.tpg); draw(); }
     else if (x) onFix?.(x.dataset.todoFix!);
     else if (d) onFinishTodo(d.dataset.todoDone!, (d.dataset.how as "part" | "cont" | undefined) || undefined);
+  });
+  return {
+    show(items: TodayItem[], today: string, done: number, notes: Partial<Record<HomeGroup, string>> = {}) { last = { items, today, done, notes }; draw(); },
+    /** 그 묶음이 시작하는 쪽으로(위 3단계 칸에서). */
+    goGroup(g: string) {
+      if (cuts.length < 2) { el.querySelector(`[data-tg="${CSS.escape(g)}"]`)?.scrollIntoView({ block: "start" }); return; }
+      const i = homeGroups(last.items, last.today).flatMap((x) => x.rows.map(() => x.g)).indexOf(g as HomeGroup);
+      if (i >= 0) { page = cuts.filter((c) => c <= i).length - 1; draw(); }
+    },
   };
-  el.addEventListener("click", onClick);
-  slot?.addEventListener("click", onClick);
-  // 휴대폰 ↔ 넓은 화면으로 바뀌면 탭 자리를 다시 정한다.
-  matchMedia("(max-width: 860px)").addEventListener?.("change", () => draw());
-  return { show(items: TodayItem[], today: string, done: number) { last = { items, today, done }; if (filter && !items.some((x) => FILTER[x.kind] === filter)) filter = ""; draw(); } };
 }

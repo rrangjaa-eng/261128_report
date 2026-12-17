@@ -140,24 +140,7 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 @media (max-width: 1100px) { .wl-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) { .wl-wide-head > .tool-btn { display: none; } }
 
-/* 오늘 할 일 분류 탭(사용자 2026-12-02 결정 카드 안 A): 탭에 건수, 오늘 할 것이 있으면 빨강. 고른 분류만 아래 표에. */
-.today-tabs { display: flex; border: 1px solid var(--ink); border-radius: 4px; overflow: hidden; margin: 8px 0 6px; }
-.today-tabs > button { flex: 1 1 0; min-height: 48px; font: inherit; font-size: 14px; font-weight: 600; border: 0; border-left: 1px solid var(--ink); background: var(--bg); color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; }
-.today-tabs > button:first-child { border-left: 0; }
-.today-tabs > button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.today-tabs .n { font-size: 12px; min-width: 20px; height: 20px; border-radius: 10px; background: #e8e8e8; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
-.today-tabs .n.late { background: var(--bad); color: #fff; }
-.today-tabs > button[aria-pressed="true"] .n:not(.late) { background: #fff; }
-@media (max-width: 600px) { .today-tabs { flex-wrap: wrap; } .today-tabs > button { flex: 1 1 33%; border-top: 1px solid var(--ink); font-size: 13px; min-height: 44px; } }
-/* 손익·프로젝트 안 원인별 작은 탭(사용자 2026-12-02 「카테고리마다 나눠서 볼 수 있게」): 한 묶음만 아래 표에. 건수·금액은 탭에. */
-.today-sub { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-.today-sub > button { font: inherit; font-size: 13px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.today-sub > button b { font-weight: 600; }
-.today-sub > button small { font-size: 12px; color: var(--muted); }
-.today-sub > button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); font-weight: 600; }
-@media (max-width: 600px) { .today-sub > button { flex: 1 1 calc(50% - 6px); justify-content: space-between; } }
-
-/* 긴 칸 안 작은 탭(secTabs.ts, 사용자 2026-12-02 「스크롤 계속 내리게 하지 마」): 위에 붙어 있고 한 묶음만 보인다. 모양은 오늘 할 일 원인 탭과 같다. */
+/* 긴 칸 안 작은 탭(secTabs.ts, 사용자 2026-12-02 「스크롤 계속 내리게 하지 마」): 위에 붙어 있고 한 묶음만 보인다.  */
 .stabs { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 8px; margin: 0 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .stabs > button { font: inherit; font-size: 13px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; }
 .stabs > button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); font-weight: 600; }
