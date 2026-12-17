@@ -3,7 +3,7 @@
 // 쓰는 칸(원 줄 RawRow): da_date(전표일 YYYYMMDD), no_acct(전표번호), dt_insert(위하고가 적어 둔 입력 시각), cd_acctit(계정코드).
 // 정규화된 JournalLine(journal.ts)에는 dt_insert 가 없다 → fromCaptures 의 journalRows(원 줄)를 넘긴다.
 import type { RawRow } from "./journal";
-import { normDate } from "./journal";
+import { leadDate, normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
 import { addMonths, isoMonthEnd, toIso } from "./util";
@@ -50,12 +50,7 @@ const dn = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(
 const fromDn = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10);
 const monthOf = (s: string) => s.slice(0, 7);
 const monthEnd = isoMonthEnd;
-const insertDay = (v: unknown): string | null => {
-  const m = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(v == null ? "" : String(v));
-  if (!m) return null;
-  const s = `${m[1]}-${m[2]}-${m[3]}`;
-  return fromDn(dn(s)) === s ? s : null;
-};
+const insertDay = (v: unknown): string | null => { const d = leadDate(v); return d ? toIso(d) : null; };   // 앞 날짜 읽기는 server/ymd.mjs 한 곳
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2]! : (s[n / 2 - 1]! + s[n / 2]!) / 2) : null; };
 /** 90번째 백분위(가장 가까운 순위): 작은 쪽부터 세어 90%가 되는 값. */
 const p90of = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.ceil(s.length * 0.9) - 1]! : null; };

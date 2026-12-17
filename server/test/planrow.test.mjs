@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { leadDate, normDate } from "../ymd.mjs";
-import { planDirection, planDue, planItemIndex, planLines, planMonthOf, planOriginKey } from "../planrow.mjs";
+import { planDirection, planDue, planItemIndex, planLines, planMonthOf, planOriginKey, planRowItem } from "../planrow.mjs";
 
 describe("날짜 칸 읽기(ymd.mjs)", () => {
   it("normDate: 꼴 네 가지, 달력에 없는 날은 null", () => {
@@ -54,5 +54,13 @@ describe("자금계획 줄 규칙(planrow.mjs)", () => {
     expect(s.lines).toEqual({ "101-2026110101": { t: "101", tn: "", f: "7", io: "지급", d: "20270109", a: 1000 } });
     expect(s.noKey).toBe(1);
     expect(planOriginKey(rmk("2026023101"), "101")).toBeNull();
+  });
+});
+
+describe("planRowItem", () => {
+  it("줄의 cd_fitem, 없으면 조각 열쇠의 것", () => {
+    expect(planRowItem({ cd_fitem: "A1" }, "ym=202612&cd_fitem=B2")).toBe("A1");
+    expect(planRowItem({}, "ym=202612&cd_fitem=B2")).toBe("B2");
+    expect(planRowItem({}, "202612")).toBe("");
   });
 });

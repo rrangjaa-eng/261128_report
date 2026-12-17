@@ -55,6 +55,9 @@ export function planDirection(io) {
 }
 
 /** 자금계획 목록 조각들 → (계획월, 자금항목 코드) → { io, name } | null. 같은 달 목록 먼저, 없으면 모든 달에서 그 코드 값이 하나뿐일 때만. */
+/** 상세 줄의 자금항목 코드: 줄의 cd_fitem, 없으면 조각 열쇠(cd_fitem=…)의 것. */
+export const planRowItem = (r, partKey) => str(r?.cd_fitem) || str(new URLSearchParams(String(partKey ?? "")).get("cd_fitem"));
+
 export function planItemIndex(listParts) {
   const byMonth = new Map();
   const any = new Map();   // null = 달마다 달라 정할 수 없음
@@ -101,7 +104,7 @@ export function planLines(ext) {
       const n = (inPart[base] = (inPart[base] ?? 0) + 1);
       const key = n > 1 ? `${base}#${n}` : base;
       if (lines[key]) continue;   // 늦게 받은 조각이 먼저
-      const f = str(r.cd_fitem) || fi;
+      const f = planRowItem(r, k);
       lines[key] = { t: tradeKey(r.cd_trade), tn: str(r.nm_trade), f, io: str(r.yn_inout) || itemOf(ym, f)?.io || "", d, a };
     }
   }

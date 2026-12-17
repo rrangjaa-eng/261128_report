@@ -89,6 +89,7 @@ describe("지급 날·등록일·겹친 줄 열쇠 한 곳(중복 계산 묶음 
     expect(payDue({ 지급예정일: "2026.12.20", 지급요청일: "2026.12.10" })).toBe("20261220");
     expect(payDue({ 지급요청일: "2026-12-10" })).toBe("20261210");
     expect(payDue({ 지급요청일: "2026.02.31" })).toBeNull();
+    expect(payDue({ 지급예정일: "미정", 지급요청일: "2026-12-10" })).toBe("20261210");   // 예정일을 못 읽으면 요청일
     expect(payDue(undefined)).toBeNull();
     expect(payReg({ 등록일: "2026-12-01 10:20:00" })).toBe("20261201");
     expect(payReg({ 등록일: "" })).toBeNull();

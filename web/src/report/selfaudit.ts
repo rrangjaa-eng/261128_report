@@ -27,6 +27,7 @@ import { readPayoutChecks } from "../payouts/checks";
 import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
 import { payReqKey } from "../calc/payreq";
+import { planMonthOf } from "../../../server/planrow.mjs";
 import { isoAddDays, endOfMonth, toIso } from "../calc/util";
 import { amt, cnt, eok, isBlank, parseAmount, wonT } from "../calc/money";
 
@@ -190,7 +191,7 @@ chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMont
   const last6 = m.sixMonths.at(-1)!;
   const ny = m.nextYear;
   chain("대표 연간 / 내년 상반기", ny, m.sixMonths.find((f) => f.month === `${Y}-12`)?.end ?? null, false);
-  const planMonths = Object.keys(all.wehago_plan?.parts ?? {}).map((k) => { const d = /date=(\d{6})/.exec(k)?.[1]; return d ? `${d.slice(0, 4)}-${d.slice(4)}` : ""; }).filter(Boolean).sort();
+  const planMonths = Object.keys(all.wehago_plan?.parts ?? {}).map((k) => { const d = planMonthOf(k); return d ? `${d.slice(0, 4)}-${d.slice(4)}` : ""; }).filter(Boolean).sort();
   const outside = ny.filter((f) => f.month > planMonths.at(-1)! && f.complete !== false);
   ok("대표 연간 / 내년 상반기", "기간 경계: 자금계획을 안 받은 달은 '다 안 들어옴'으로 표시", outside.length === 0, `받은 자금계획 ${planMonths[0]}~${planMonths.at(-1)}, 표시 없이 나온 달 ${outside.map((f) => f.month).join(",") || "없음"}`);
   void last6;

@@ -8,6 +8,7 @@ export declare function planOriginKey(rmk: unknown, cdTrade: unknown): string | 
 export declare function planMonthOf(partKey: string): string | undefined;
 export declare function planDue(r: Record<string, unknown>, ym: string | undefined): string | null;
 export declare function planDirection(io: unknown): "in" | "out" | null;
+export declare function planRowItem(r: Record<string, unknown>, partKey: string): string;
 export declare function planItemIndex(listParts: unknown): (ym: string | undefined, code: string) => { io: string; name: string } | null;
 export interface PlanNowLine { t: string; tn: string; f: string; io: string; d: string; a: number }
 export declare function planLines(ext: unknown): {

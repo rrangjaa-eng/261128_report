@@ -6,7 +6,7 @@
 //   · 연도가 1년만 다르고 등록일보다 반년 넘게 앞선 날짜면 고치지 않고 '확인 필요'(작년 날짜일 수도 있어 자료로 정할 수 없음).
 //   · 날짜로 읽을 수 없는 값(예: 2006.03.0d)도 '확인 필요'. 그 줄은 지급요청일이 없는 요청처럼 다룬다(지금까지와 같음).
 import { normDate, type RawRow } from "./journal";
-import { payReg, payReqKey } from "./payreq";
+import { payDueText, payReg, payReqKey } from "./payreq";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const DAY = 86400000;
@@ -22,7 +22,7 @@ export function fixPaymentDate(row: RawRow, byUser?: string): { row: RawRow; fix
   let out = row;
   if (byUser && normDate(byUser)) {
     // 본인이 넣은 날짜가 가장 우선. 지급예정일 칸이 있으면 계산이 그 칸을 먼저 읽으므로 함께 맞춘다.
-    const raw = str(row.지급예정일) || str(row.지급요청일);
+    const raw = payDueText(row);
     out = { ...row, 지급요청일: dot(byUser), ...(str(row.지급예정일) ? { 지급예정일: dot(byUser) } : {}) };
     return { row: out, fixes: [{ key: payReqKey(row), no: str(row.번호), field: "지급요청일", raw, fixed: dot(byUser), reg: reg ? dot(reg) : "", why: "직접 반영", user: true }] };
   }

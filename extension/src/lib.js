@@ -1,5 +1,6 @@
 // 확장에서 쓰는 순수 함수(시험 가능). 화면·저장소에 손대지 않는다.
 import { parseAmount, parseLooseAmount } from "../../server/amount.mjs";
+import { payDue } from "../../web/src/calc/payreq.ts";
 
 /** 모으는 자료 종류. 위하고는 응답 주소, 인트라넷은 쪽 주소로 알아본다. */
 export const SOURCES = {
@@ -441,9 +442,7 @@ export function previewRow({ query, inputs, cells, items = [] }) {
   });
 }
 
-const ymd = (v) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(0, 8) : ""; };
-
-/** 상세를 읽을 지급 요청: 목록 줄의 pro_num·quo_num(rowIds)이 있고 지급요청일이 기준일(YYYYMMDD) 90일 전부터(날짜를 모르면 읽음). 같은 주소는 한 번. */
+/** 상세를 읽을 지급 요청: 목록 줄의 pro_num·quo_num(rowIds)이 있고 지급 날(지급예정일, 없으면 지급요청일)이 기준일(YYYYMMDD) 90일 전부터(날짜를 모르면 읽음). 같은 주소는 한 번. */
 export function pickDetails(rows, today) {
   const t = new Date(Date.UTC(+today.slice(0, 4), +today.slice(4, 6) - 1, +today.slice(6, 8) - 90));
   const from = t.toISOString().slice(0, 10).replace(/-/g, "");
@@ -451,7 +450,7 @@ export function pickDetails(rows, today) {
   for (const r of rows) {
     const q = r?.pro_num && r?.quo_num ? `pro_num=${r.pro_num}&quo_num=${r.quo_num}&cmd=check` : "";
     if (!q || !previewQuery(`/preview/paymentwrite?${q}`) || out.includes(q)) continue;
-    const d = ymd(r.지급요청일);
+    const d = payDue(r);   // 지급 날 읽기는 web/src/calc/payreq.ts 한 곳
     if (d && d < from) continue;
     out.push(q);
   }

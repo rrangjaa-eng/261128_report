@@ -13,7 +13,7 @@
 import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, projectCode } from "./journal";
-import { planDirection, planOriginOf, tradeKey } from "../../../server/planrow.mjs";
+import { planDirection, planOriginOf, tradeKey, type PlanOrigin } from "../../../server/planrow.mjs";
 import { cnt, parseAmount, parseLooseAmount, pctT, wonT } from "./money";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -33,9 +33,7 @@ export const cardCompanyOf = (tradeName: string): string | null => /^([^_\s]+)_\
 /** 거래처코드가 없는 줄을 묶는 이름. 이름 글자로 거래처를 가르지 않는다(매출·매입·미수·미지급 모두, 땜빵 조사 묶음 2). */
 export const NO_TRADE = "거래처 코드 없음";
 
-export type OriginResult =
-  | { ok: true; date: string; seq: string }
-  | { ok: false; reason: "비고 없음" | "원전표 모양 아님" | "비고 거래처코드가 줄과 다름" | "원전표 날짜를 읽을 수 없음" };
+export type OriginResult = { ok: true; date: string; seq: string } | Extract<PlanOrigin, { ok: false }>;
 
 /** 자금계획 비고 → 원전표 일자·순번. */
 export function planOrigin(rmk: unknown, cdTrade: unknown): OriginResult {

@@ -5,7 +5,7 @@ import type { RawRow } from "./journal";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 // 같은 달 목록 먼저, 없으면 모든 달에서 그 코드 값이 하나뿐일 때만 — 규칙은 server/planrow.mjs planItemIndex 한 곳(서버 자금계획 기록과 같은 한 벌).
-import { planItemIndex, planMonthOf } from "../../../server/planrow.mjs";
+import { planItemIndex, planMonthOf, planRowItem } from "../../../server/planrow.mjs";
 
 // 같은 받은 자료면 같은 결과(새 객체를 매번 만들면 뒤의 계산 담아 두기(fromCaptures.ts)가 안 맞는다, 2026-12-04).
 /** 상세 줄에 yn_inout 이 비었으면 같은 달 목록의 같은 cd_fitem 값을, 그 달 목록에 없으면 모든 달에서 그 코드의 값이 하나뿐일 때만 붙인다. */
@@ -24,7 +24,7 @@ function withPlanDirectionOnce(c: Captures): Captures {
     const ym = planMonthOf(key);
     const rows = (p.rows as RawRow[]).map((r) => {
       if (str(r.yn_inout)) return r;
-      const it = itemOf(ym, str(r.cd_fitem));
+      const it = itemOf(ym, planRowItem(r, key));
       return it ? { ...r, yn_inout: it.io, nm_fitem: str(r.nm_fitem) || it.name } : r;
     });
     return [key, { ...p, rows }];
