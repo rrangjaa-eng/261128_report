@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { nowBookDate } from "./fromCalcUtil";
+import { nowBookDate } from "../calc/journal";
 import { line } from "../calc/testdata";
 
 describe("nowBookDate (장부일: 대표 보고·비용표가 함께 씀)", () => {

@@ -6,11 +6,11 @@ import { termShow } from "../termShow";
 import type { Captures } from "../localstore";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
-import { normalizeJournal, type JournalLine } from "../calc/journal";
+import { normalizeJournal, nowBookDate, type JournalLine } from "../calc/journal";
 import { normalizeOpening } from "../calc/ledger";
 import { openingByTrade } from "../calc/openingtrade";
 import { prevYearJournal } from "../calc/prev";
-import { parsePlan, taxPayments, vatNet, vatDue, type TaxItem } from "../calc/cashflow";
+import { parsePlan, taxPayments, vatBookLines, vatQuarterRaw, vatDue, type TaxItem } from "../calc/cashflow";
 import { inAny, inGroup, isCode } from "../calc/accounts";
 import { taxToPay } from "./schedule";
 import { cnt, parseAmount, pctT, wonT } from "../calc/money";
@@ -87,11 +87,8 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const inp = inputsFromCaptures(raw, fixes);
   if (!inp.journalRows.length) return null;
   const lines = normalizeJournal(inp.journalRows).lines;
-  let jDate = "";
-  for (const l of lines) if (l.date <= today && l.date > jDate) jDate = l.date;
-  if (!jDate) return null;
-  const tDate = inp.trial?.asOf && inp.trial.asOf <= today ? inp.trial.asOf : null;
-  const asOf = tDate && tDate > jDate ? tDate : jDate;
+  const asOf = nowBookDate(lines, inp.trial?.asOf, today);
+  if (!asOf) return null;
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +asOf.slice(0, 4)).lines ?? [];
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const openingAll = openingByTrade(inp.openingAllRows ?? [], prev, inp.openingTrades, inp.prevOpening?.byTrade).rows;
@@ -111,17 +108,15 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   due.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
 
   // ── 지난 분기 부가세: 계산값과 실제 납부 ──
-  const all = [...prev, ...lines].filter((l) => l.date <= asOf);
+  const all = vatBookLines(lines, prev, asOf).filter((l) => l.date <= asOf);
   const byVoucher = new Map<string, JournalLine[]>();
   for (const l of all) { const k = voucherKey(l); (byVoucher.get(k) ?? byVoucher.set(k, []).get(k)!).push(l); }
-  const vatSum = (from: string, upTo: string) => vatNet(all, from, upTo);
   const first = all.reduce((a, l) => (l.date < a ? l.date : a), asOf);
   const vat: VatRow[] = [];
   for (let m = `${first.slice(0, 4)}${String(Math.floor((+first.slice(4, 6) - 1) / 3) * 3 + 1).padStart(2, "0")}`; endOfMonth(addMonths(m, 2)) <= asOf; m = addMonths(m, 3)) {
     const qEnd = endOfMonth(addMonths(m, 2)), q = Math.ceil(+qEnd.slice(4, 6) / 3), dueDay = biz(`${addMonths(m, 3)}25`);
     if (monthOf(first) > addMonths(m, 1)) continue;   // 자료가 분기 셋째 달부터면 견주지 않는다
-    const carry = q % 2 === 0 ? Math.min(0, vatSum(`${addMonths(m, -3)}01`, endOfMonth(addMonths(m, -1)))) : 0;
-    const rawSum = vatSum(`${m}01`, qEnd) + carry;
+    const rawSum = vatQuarterRaw(all, `${m}01`, qEnd).raw;
     const calc = vatDue(rawSum);
     let paid = 0, paidDate: string | null = null;
     for (const l of all) {

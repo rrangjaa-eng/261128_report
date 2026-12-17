@@ -265,6 +265,23 @@ export function vatNet(lines: JournalLine[], from: string, upTo: string, evidenc
   }
   return sum + 0;
 }
+/** 부가세 셈에 쓰는 장부 줄: 작년 분개장(올해 1/1 앞 줄) + 올해 분개장. 1월엔 작년 4분기가 올해 분개장에 없다. 자금 전망·결산 「지난 분기 부가세」가 같이 쓴다. */
+export function vatBookLines(lines: JournalLine[], prevLines: JournalLine[], asOf: string): JournalLine[] {
+  const prev = prevLines.filter((l) => l.date < `${asOf.slice(0, 4)}0101`);
+  return prev.length ? [...prev, ...lines] : lines;
+}
+/**
+ * 분기 부가세(10원 버림 전) = qStart~upTo vatNet + carry. 확정 분기(2·4분기)는 앞 예정 분기가 환급(음수)이면 그만큼 뺀다
+ * (예정 분기 환급은 따로 받지 않고 확정 때 정산, 실제 2025 1→2분기). 자금 전망·결산 「지난 분기 부가세」가 같이 쓴다.
+ */
+export function vatQuarterRaw(vatLines: JournalLine[], qStart: string, upTo: string, evidence?: string[]): { raw: number; carry: number } {
+  const carry = vatCarry(vatLines, qStart);
+  return { raw: vatNet(vatLines, qStart, upTo, evidence) + carry, carry };
+}
+function vatCarry(vatLines: JournalLine[], qStart: string): number {
+  const m = monthOf(qStart), q = Math.ceil(+m.slice(4, 6) / 3);
+  return q % 2 === 0 ? Math.min(0, vatNet(vatLines, `${addMonths(m, -3)}01`, endOfMonth(addMonths(m, -1)))) + 0 : 0;
+}
 /** 낼 부가세: 10원 미만 버림(환급·0은 그대로). */
 export const vatDue = (raw: number) => (raw > 0 ? tenWon(raw) : raw);   // 세금 끝수 10원 아래 버림(rules.ts tenWon 한 벌)
 
@@ -274,10 +291,8 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
   const outs = plan.filter((p) => p.direction === "out");
   const links = new Map(linkPlanToJournal(outs, lines, prevLines).map((l) => [l.planId, l]));
   const sameMonth = (p: PlanItem, due: string) => !used.has(p.id) && monthOf(p.date) === monthOf(due);
-  // 1월엔 작년 4분기가 올해 분개장에 없다 → 작년 분개장(올해 1/1 앞 줄)도 함께 센다.
-  const prevVat = prevLines.filter((l) => l.date < `${asOf.slice(0, 4)}0101`);
-  const vatLines = prevVat.length ? [...prevVat, ...lines] : lines;
-  const vatSum = (from: string, upTo: string, evidence: string[]) => vatNet(vatLines, from, upTo, evidence);
+  const vatLines = vatBookLines(lines, prevLines, asOf);
+  const prevVat = vatLines === lines ? [] : vatLines.slice(0, vatLines.length - lines.length);
   const settle = (it: Omit<TaxItem, "status" | "planId">, trade = "") => {
     let status: TaxItem["status"], planId: string | null = null, candidates: string[] | undefined;
     if (it.amount === null) status = "unknown";
@@ -459,8 +474,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       let amount: number | null = null;
       const evidence: string[] = [];
       let accrued: number | undefined;
-      // 확정 분기(2·4분기)는 앞 예정 분기가 환급(음수)이면 그만큼 뺀다(예정 분기 환급은 따로 받지 않고 확정 때 정산, 실제 2025 1→2분기).
-      const carry = q % 2 === 0 ? Math.min(0, vatSum(`${addMonths(m, -6)}01`, endOfMonth(addMonths(m, -4)), [])) : 0;
+      const carry = vatCarry(vatLines, qStart);   // 확정 분기의 앞 예정 분기 환급(vatQuarterRaw 와 같은 값, 설명 글에만)
       const carryText = carry < 0 ? ` 앞 분기 환급 ${wonT(-carry)}을 제외(환급을 따로 받았다면 그만큼 더 납부합니다).` : "";
       let how: string;
       // 작년 분기(1월의 4분기)인데 작년 분개장이 없거나 분기 마지막 달 줄이 없으면 금액을 모른다(0으로 두면 큰 출금이 빠진다).
@@ -470,13 +484,13 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       if (noBooks) {
         how = `작년 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 장부(작년 분개장)가 없거나 ${+qEnd.slice(4, 6)}월까지 받지 않아 금액을 모릅니다. 작년 분개장을 다시 받으면 계산합니다.${dueText(due25, `${m}25`)}`;
       } else if (qEnd <= asOf) {
-        const raw = vatSum(qStart, qEnd, evidence) + carry;
+        const { raw } = vatQuarterRaw(vatLines, qStart, qEnd, evidence);
         const base = vatDue(raw);
         const st = vatSettled(qEnd), done = st.paid + st.moved - st.waiting;
         amount = base > 0 && done > 0 ? Math.max(0, base - done) : base;
         how = `장부 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 부가세예수금(255) 대변 − 부가세대급금(135) 차변${carryText ? "," : ""}${carryText} 10원 미만 버림 = ${wonT(base)}.${done > 0 ? ` 분기 뒤 이미 낸 ${wonT(done)}을 빼 ${wonT(amount)}.` : ""}${st.waiting > 0 ? ` 미지급비용으로 옮겨 둔 ${wonT(st.waiting)}은 아직 안 냄.` : ""} 다음 분기 첫 달 25일 납부.${dueText(due25, `${m}25`)}`;
       } else {
-        if (qStart <= asOf) { const s = vatSum(qStart, asOf, evidence) + carry; if (s > 0) accrued = s; }
+        if (qStart <= asOf) { const s = vatQuarterRaw(vatLines, qStart, asOf, evidence).raw; if (s > 0) accrued = s; }
         how = `장부 ${+qStart.slice(4, 6)}~${+qEnd.slice(4, 6)}월 부가세예수금(255) 대변 − 부가세대급금(135) 차변, 장부일까지 ${wonT(accrued ?? 0)}(분기가 안 끝나 더 변경).${carryText} 다음 분기 첫 달 25일 납부.${dueText(due25, `${m}25`)}`;
       }
       settle({ id: `tax:vat:${y}Q${q}`, kind: "vat", period: `${y}Q${q}`, due: due25, amount, evidence, how, ...(accrued !== undefined ? { accrued } : {}) });
