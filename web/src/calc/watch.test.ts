@@ -274,12 +274,12 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   it("지급 요청 늦게 들어옴(운영 효율 사): 등록 달별 행사일 아는 요청·행사 뒤 등록·몫·가장 늦은 날수, 달을 고르면 그 달 행사 뒤 요청", () => {
     const R = (id: string, code: string, reg: string, event: string, days: number, amount: number | null = 100) => ({ id, code, amount, reg, event, days });
     const reqs = [R("pay:n1", "A", "20260110", "20260101", 9), R("pay:n2", "B", "20260115", "20260120", -5), R("pay:n3", "C", "20260203", "20260101", 33, null),
-      R("pay:n4", "A", "20250110", "20250101", 9), R("pay:n5", "A", "20260301", "20260101", 59)];
+      R("pay:n4", "A", "20250110", "20250101", 9), R("pay:n6", "A", "20260120", "20260120", 0), R("pay:n5", "A", "20260301", "20260101", 59)];
     const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: reqs });
-    expect(x.rows.find((q) => q.key === "pay-late")).toMatchObject({ now: 2 / 3, prev: null, unit: "%" });
+    expect(x.rows.find((q) => q.key === "pay-late")).toMatchObject({ now: 2 / 4, prev: null, unit: "%" });
     const d = x.detail("pay-late")!;
     expect(d.cols.map((c) => c.label)).toEqual(["등록한 달", "행사일 아는 요청", "행사 뒤 등록", "몫", "행사 뒤 가장 늦은 날수"]);
-    expect(d.rows.map((q) => q.cells)).toEqual([["1월", 2, 1, 0.5, 9], ["2월", 1, 1, 1, 33]]);
+    expect(d.rows.map((q) => q.cells)).toEqual([["1월", 3, 1, 1 / 3, 9], ["2월", 1, 1, 1, 33]]);
     const p = x.detail("pay-late", "2")!;
     expect(p.why![0]!.rows.map((q) => q.cells)).toEqual([["#n3", "C", "2026-01-01", "2026-02-03", 33, null]]);
   });
