@@ -142,3 +142,7 @@
 /* 할 일 끝내기: 다 끝남 / 일부만 됨 · 이어서(2026-12-02) */
 .wl-fin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; }
 .wl-fin .lab { font-size: 13px; color: var(--muted); }
+/* 적기 창 3탭(2026-12-17): 탭 끝 「다음 탭 적기 →」 한 줄(왼쪽 안내, 오른쪽 링크) */
+.wl-go { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--hair); }
+.wl-go > .link-btn { margin-left: auto; }
+.wl-tabbox > .stabs { margin-top: 6px; }
