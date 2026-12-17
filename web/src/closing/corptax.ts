@@ -5,7 +5,7 @@ import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
 import { inAny, inGroup, isCode, LOANS } from "../calc/accounts";
-import { corpTax, progressive, rule } from "./rules";
+import { corpTax, localTax, progressive, rule } from "./rules";
 import { monthsIn, type DepChoice, type DepSource } from "./fixedassets";
 import type { Remaining } from "./remaining";
 
@@ -413,7 +413,7 @@ export function estimateTax(st: Statements, adj: Adjustment[], o: Scope & { carr
   const carryNext = creditLines.filter((c) => !c.reduction).reduce((n, c) => n + c.amount - c.used, 0);
   const nong = Math.floor(creditLines.filter((c) => c.nong).reduce((n, c) => n + c.used, 0) * rule<number>("농어촌특별세율", st.year).value);
   // 법인지방소득세는 과세표준에 따로 세율을 매기는 독립세라 법인세 감면·공제가 적용되지 않는다 → 감면 전 산출세액의 10%(10원 아래 버림).
-  const local = Math.floor(computed * rule<number>("지방소득세비율", st.year).value / 10) * 10;
+  const local = localTax(computed, st.year);
   const prepaid = Math.max(0, st.prepaidTax);
   const payable = tax + nong + local - prepaid;
   const brackets = rule<[number, number][]>("법인세율", st.year).value;

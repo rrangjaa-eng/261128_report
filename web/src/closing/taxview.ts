@@ -4,7 +4,7 @@
 import { carryRows, sideTotal, type Adjustment, type SideRow, type TaxEstimate } from "./corptax";
 import type { ArticleRef } from "./lawcheck";
 import type { LineRef } from "./corptax";
-import { corpTax, rule } from "./rules";
+import { taxCut } from "./rules";
 
 export type BookGroup = "확인 필요" | "세금에 영향 있음" | "세금에 영향 없음";
 export const GROUPS: BookGroup[] = ["확인 필요", "세금에 영향 있음", "세금에 영향 없음"];
@@ -60,9 +60,7 @@ function explainOf(r: SideRow, when: string): string {
 }
 
 export function taxBook(adj: Adjustment[], e: TaxEstimate, book: TaxEstimate): TaxBook {
-  const local = rule<number>("지방소득세비율", e.year).value;
-  const T = (b: number) => corpTax(Math.max(0, b), e.year) * (1 + local);
-  const effectOf = (diff: number) => Math.round(T(e.base) - T(e.base - diff));
+  const effectOf = (diff: number) => taxCut(e.base, diff, e.year);
   const raw: { r: SideRow; include: boolean; why: string; ref: ArticleRef | null; lines: LineRef[] }[] = [
     ...adj.flatMap((a) => a.side.map((r) => ({ r, include: a.include, why: a.why, ref: a.ref, lines: a.lines }))),
     ...carryRows(e).map((r) => ({ r, include: true, why: r.plain, ref: null, lines: [] as LineRef[] })),

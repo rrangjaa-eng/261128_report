@@ -184,3 +184,15 @@ export function progressive(base: number, brackets: Bracket[]): number {
 
 /** 법인세 산출세액(과세표준 → 원). */
 export const corpTax = (base: number, year: number) => progressive(base, rule<Bracket[]>("법인세율", year).value);
+
+/** 법인지방소득세: 감면 전 산출세액 × 비율, 10원 아래 버림. 법인세 예상·대손·배당·세무조정 화면이 모두 이것만 쓴다. */
+export const localTax = (computed: number, year: number) => Math.floor(computed * rule<number>("지방소득세비율", year).value / 10) * 10;
+
+/** 과세표준 하나에 매기는 법인세 + 지방소득세(감면·공제 앞). */
+export function taxWithLocal(base: number, year: number) {
+  const c = corpTax(Math.max(0, base), year);
+  return c + localTax(c, year);
+}
+
+/** 과세표준에서 amount 를 뺄 때 줄어드는 법인세+지방소득세(이 회사가 걸린 세율 구간 = 한계세율). amount 가 음수면 늘어나는 몫의 음수. */
+export const taxCut = (base: number, amount: number, year: number) => taxWithLocal(base, year) - taxWithLocal(base - amount, year);
