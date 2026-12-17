@@ -1,6 +1,7 @@
 // 세무조정과 법인세 예상(어림). 장부로 셀 수 있는 것만 넣고, 사람이 판단할 것은 '확인 필요'로 보이기만 한다.
 // 모든 결과는 세무사 확인 전 어림값이다.
 import type { JournalLine } from "../calc/journal";
+import { plValue } from "../calc/profit";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
@@ -99,7 +100,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
 
   // 1) 기업업무추진비 한도 초과
   const ent = ys.filter((l) => isCode(l.account, "entertain"));
-  const entSum = ent.reduce((n, l) => n + l.debit - l.credit, 0) * f;
+  const entSum = ent.reduce((n, l) => n + plValue(l), 0) * f;
   const sme = a.sme !== false;
   const basic = rule<number>(sme ? "접대비기본한도_중소" : "접대비기본한도_일반", st.year).value * part;
   const byRevenue = tiers(scope.yearEnd ? scope.revenueYear ?? st.revenue : st.revenue, rule<[number, number][]>("접대비수입비율", st.year).value);
@@ -109,29 +110,29 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
     id: "entertain", name: "기업업무추진비(접대비) 한도 초과", plain: "접대비는 한도까지만 비용으로 인정돼, 초과액은 이익에 다시 더합니다.",
     amount: over, include: true, status: "넣음",
     why: `${when} 접대비 ${won(entSum)} − 한도 ${won(limit)}(기본 ${won(basic)}${sme ? "·중소기업" : ""} + 매출 기준 ${won(byRevenue)}). 30,000원 넘는 접대비에 법정 증빙이 없으면 한도와 상관없이 비용이 안 되니 따로 확인하세요.`,
-    ref: { law: "법인세법", jo: 25 }, lines: ent.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+    ref: { law: "법인세법", jo: 25 }, lines: ent.map((l) => ref(l, plValue(l))).sort(byAmount),
     side: [{ key: "entertain", name: "기업업무추진비(접대비)", plain: "거래처 접대비는 한도까지만 비용으로 인정", book: Math.round(entSum), tax: Math.round(entSum) - over, diff: over, nature: "올해로 끝" }],
   });
 
   // 2) 벌금·과태료·가산세
   const pen = ys.filter((l) => PENALTY.test(l.remark));   // 벌과금은 계정이 따로 없어 적요 글자로 후보만 찾음(아래 why 에 밝힘)
-  const penSum = Math.round(pen.reduce((n, l) => n + l.debit - l.credit, 0) * f);
+  const penSum = Math.round(pen.reduce((n, l) => n + plValue(l), 0) * f);
   out.push({
     id: "penalty", name: "벌금·과태료·가산세", plain: "벌금·과태료·가산세는 세법상 비용이 아니라 이익에 다시 더합니다.",
     amount: penSum, include: true, status: "넣음",
     why: `적요에 벌금·과태료·가산세 등이 든 비용 ${pen.length}행${f !== 1 ? "(연말 추정은 같은 속도로 늘림)" : ""}. 적요에 그런 말이 없으면 놓칠 수 있습니다.`,
-    ref: { law: "법인세법", jo: 21 }, lines: pen.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+    ref: { law: "법인세법", jo: 21 }, lines: pen.map((l) => ref(l, plValue(l))).sort(byAmount),
     side: [{ key: "penalty", name: "벌금·과태료·가산세", plain: "세법상 비용이 아님", book: penSum, tax: 0, diff: penSum, nature: "올해로 끝" }],
   });
 
   // 3) 기부금 — 종류별 한도라 세무사 확인
   const don = ys.filter((l) => isCode(l.account, "donation"));
-  const donSum = Math.round(don.reduce((n, l) => n + l.debit - l.credit, 0) * f);
+  const donSum = Math.round(don.reduce((n, l) => n + plValue(l), 0) * f);
   if (don.length) out.push({
     id: "donation", name: "기부금 한도", plain: "기부금은 받는 곳의 종류에 따라 한도가 달라 세무사가 정합니다.",
     amount: donSum, include: false, status: "확인 필요",
     why: `기부금 ${won(donSum)}. 특례·일반·비지정 기부금 구분이 필요해 합계에 반영하지 않았습니다.`,
-    ref: { law: "법인세법", jo: 24 }, lines: don.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+    ref: { law: "법인세법", jo: 24 }, lines: don.map((l) => ref(l, plValue(l))).sort(byAmount),
     side: [{ key: "donation", name: "기부금", plain: "받는 곳 종류에 따라 한도, 넘으면 10년 안에 이월", book: donSum, tax: null, diff: null, nature: "다음 해로 넘어감" }],
   });
 
@@ -164,7 +165,7 @@ export function taxAdjustments(st: Statements, lines: JournalLine[], a: TaxAnswe
       amount: no ? 0 : amount, include: yes, status: yes || no ? "넣음" : "확인 필요",
       why: no ? "가지급금이 대표·임직원 대여금이 아니라고 답함."
         : `${when} 이자비용 ${won(st.interest * f)} × 가지급금 ${won(st.officerLoan)} ÷ 차입금 ${won(debt)}(${Math.round(share * 1000) / 10}%, 기준일 잔액 비율로 본 추정 — 실제는 날마다의 잔액으로 계산). ${yes ? "" : "대표·임직원 대여금인지 답하면 반영합니다."}`,
-      ref: { law: "법인세법", jo: 28 }, lines: intLines.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+      ref: { law: "법인세법", jo: 28 }, lines: intLines.map((l) => ref(l, plValue(l))).sort(byAmount),
       side: [{ key: "officer-loan-interest", name: "가지급금 관련 지급이자", plain: "대여금 비율만큼의 차입금 이자는 비용이 아님", book: Math.round(st.interest * f), tax: Math.round(st.interest * f) - (no ? 0 : amount), diff: no ? 0 : amount, nature: "올해로 끝" }],
     });
   }
@@ -259,7 +260,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const depCap = rule<number>("승용차감가상각한도", st.year).value, costCap = rule<number>("승용차비용한도_기록없음", st.year).value;
   const base = {
     id: "car", name: "업무용 승용차 비용 한도", plain: `승용차는 감가상각비가 1대 연 ${won(depCap)}까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 ${won(costCap)}까지만 비용입니다.`,
-    ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => ref(l, l.debit - l.credit)).sort(byAmount),
+    ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => ref(l, plValue(l))).sort(byAmount),
   };
   const sideOf = (book: number | null, tax: number | null, diff: number | null, cost: number | null, costTax: number | null, costDiff: number | null, carry?: Carry): SideRow[] => [
     { key: "car-dep", name: "업무용 승용차 감가상각비", plain: `1대 연 ${won(depCap)}까지만 올해 비용, 넘은 몫은 뒤 해로`, book, tax, diff, nature: "다음 해로 넘어감", ...(carry ? { carry } : {}) },
@@ -279,7 +280,7 @@ function carAdjustment(st: Statements, ys: JournalLine[], c: CarInfo | undefined
   const depLimit = months.reduce((n, m) => n + depCap * m / 12, 0) * part;
   const costLimit = months.reduce((n, m) => n + costCap * m / 12, 0) * part;
   const dep = c.dep * part;
-  const cost = car.reduce((n, l) => n + l.debit - l.credit, 0) * f + dep;
+  const cost = car.reduce((n, l) => n + plValue(l), 0) * f + dep;
   const ratio = log === "아니오" ? Math.min(1, costLimit / Math.max(1, cost)) : 1;
   const nonBiz = Math.round(cost * (1 - ratio));
   const bizDep = dep * ratio;
@@ -356,7 +357,7 @@ export interface DepInput { booked: number; annual: number | null; source: DepSo
   /** 한 해 감가상각 속도(한 해 금액을 모르거나 작년 장부일 때): 1월은 최근 1년 장부 합. 없으면 올해 장부 × 12 ÷ 지난 달. */
   pace?: number }
 export function depreciationInput(st: Statements, lines: JournalLine[], c: Pick<DepChoice, "annual" | "source" | "why">): DepInput {
-  const booked = yearLines(st, lines).filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + l.debit - l.credit, 0);
+  const booked = yearLines(st, lines).filter((l) => inGroup(l.account, "depreciation")).reduce((n, l) => n + plValue(l), 0);
   return { booked, annual: c.annual, source: c.source, why: c.why };
 }
 

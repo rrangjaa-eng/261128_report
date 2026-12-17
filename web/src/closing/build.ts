@@ -36,7 +36,7 @@ import { bookOpeningByTrade } from "../calc/openingtrade";
 import { headcountOf } from "./headcount";
 import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
-import { tradeKey } from "../calc/keys";
+import { byTrade } from "../calc/sales";
 
 import { surplusInputsFrom, surplusPlan } from "./surplus";
 import { surplusBook, dividendLimit } from "./surplusbook";
@@ -48,7 +48,6 @@ import { dividendPlan, type Shareholder } from "./dividend";
 import { payoutCompare } from "./payout";
 import { budgetPlan, compareBudget, type BudgetStore } from "./teambudget";
 import { annualClosingSummary } from "./annual";
-import { groupOf } from "./classify";
 import { closingSelfCheck } from "./selfcheck";
 import { parseProjects, projectResults } from "../calc/projects";
 import { budgetOutlook } from "../calc/budget";
@@ -378,14 +377,15 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const habits = collectionHabits(receivables(lines, openingAll.length ? openingAll : null, yearBasis.date, prev.lines).trades,
     `${month3.getUTCFullYear()}${mm(month3.getUTCMonth() + 1)}01`).habits;
   const habitAmt = habits.reduce((n, h) => n + h.amount, 0);
-  const revBy = new Map<string, number>(), staffBy = new Map<string, Set<string>>();
+  // 거래처 쏠림: 거래처별 매출은 calc/sales.ts byTrade 한 곳(대표 보고·경영 살핌과 같은 값).
+  const revBy = byTrade(lines, `${st.year}0101`, st.to, "sales").filter((r) => r.tradeCode).map((r) => r.amount);
+  const staffBy = new Map<string, Set<string>>();
   for (const l of lines) {
     if (l.date < `${st.year}0101` || l.date > st.to) continue;
-    if (groupOf(l.account, l.accountName) === "매출" && tradeKey(l.tradeCode)) revBy.set(tradeKey(l.tradeCode), (revBy.get(tradeKey(l.tradeCode)) ?? 0) + l.credit - l.debit);
     // 신용평가 상시 직원 수: 직원급여(802)만. 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
     if (l.empCode && isCode(l.account, "staffPay")) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
   }
-  const revTop = [...revBy.values()].filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
+  const revTop = revBy.filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
   const staffMonth = [...staffBy.keys()].sort().pop();
   const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
   const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);

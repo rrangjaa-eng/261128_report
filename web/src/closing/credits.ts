@@ -4,6 +4,7 @@
 import { creditLawState, CREDIT_NUM } from "./creditlaw";
 import { confirmedOf, rule } from "./rules";
 import type { JournalLine } from "../calc/journal";
+import { plValue } from "../calc/profit";
 import { inAny, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
@@ -134,7 +135,7 @@ export function judgeCredits(ctx: Ctx) {
 
   const thisYear = lines.filter((l) => l.date >= `${year}0101` && l.date <= st.asOf);
   const rndLines = thisYear.filter((l) => isCode(l.account, "rnd"));
-  const rndSpend = Math.round(rndLines.reduce((n, l) => n + l.debit - l.credit, 0));
+  const rndSpend = Math.round(rndLines.reduce((n, l) => n + plValue(l), 0));
   const assetLines = thisYear.filter((l) => {
     return isFixedAsset(l.account) && l.debit > 0 && !isCode(l.account, "accumDep") && !isCode(l.account, "allowance");
   });
@@ -291,7 +292,7 @@ export function judgeCredits(ctx: Ctx) {
       said("labApproved", "연구소·전담부서 인정", lab, lab ? "인정받음" : "인정 안 받음", true), smeCheck,
     ];
     push({ id: "rnd", name: "연구·인력개발비 세액공제", kind: "공제", plain: `연구소·전담부서의 연구 인건비 등을 쓰면 중소기업은 그 ${P(CREDIT_NUM.rnd)}를 공제합니다.`,
-      checks, ref: { law: "조세특례제한법", jo: 10 }, minTax: false, lines: rndLines.map((l) => ref(l, l.debit - l.credit)),
+      checks, ref: { law: "조세특례제한법", jo: 10 }, minTax: false, lines: rndLines.map((l) => ref(l, plValue(l))),
       amount: rndSpend > 0 ? Math.round(rndSpend * CREDIT_NUM.rnd) : null, amountNote: `올해 연구개발비 × ${P(CREDIT_NUM.rnd)}(중소기업 당기분 방식, 증가분 방식이 더 클 수 있음). 중소기업은 최저한세를 적용하지 않음`,
       howTo: "기업부설연구소나 연구개발전담부서를 인정받고, 연구원 인건비 등을 장부에서 연구개발비 계정으로 나눠 입력하면 자동으로 계산합니다(지금은 급여 계정에 섞여 있으면 셀 수 없습니다)." });
   }
@@ -350,7 +351,7 @@ export function judgeCredits(ctx: Ctx) {
   // 15. 수입배당금 익금불산입(법인세법 18조의2)
   push({ id: "dividend-in", name: "수입배당금 익금불산입", kind: "익금불산입", plain: "다른 회사에서 받은 배당금 일부는 이익에서 제외합니다(지분율별).",
     checks: [{ label: "받은 배당금", ok: divLines.length ? null : false, source: "자료", detail: divLines.length ? `배당금수익 ${divLines.length}줄 — 지분율 확인 필요` : "장부에 배당금수익 없음" }],
-    ref: { law: "법인세법", jo: 18, sub: 2 }, minTax: false, lines: divLines.map((l) => ref(l, l.credit - l.debit)), amount: null, amountNote: "지분율에 따라 30~100%" });
+    ref: { law: "법인세법", jo: 18, sub: 2 }, minTax: false, lines: divLines.map((l) => ref(l, plValue(l))), amount: null, amountNote: "지분율에 따라 30~100%" });
 
   // ── 고르기: 감면(6조·7조·63조 등)은 하나만, 감면과 통합투자 공제는 같은 해 함께 못 받음(조특법 127조) ──
   const ok = R.filter((r) => r.verdict === "해당" && r.amount !== null && r.amount > 0);
