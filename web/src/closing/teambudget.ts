@@ -3,7 +3,8 @@
 //   · 팀 총이익 = 매출 − 원가 − 프로젝트 코드가 붙은 판관비(대표 월간 팀 표와 같은 기준). 총이익률은 팀 목표 수익률(있으면) 또는 올해 실적률.
 //   · 그 밖의 판관비 = 급여(801~806) × (1 + 급여 인상률) + 나머지(프로젝트 코드 붙은 것 뺌) × (1 + 물가). 늘릴 인원은 입사 달부터 1명당 급여를 더한다.
 //   · 모두 어림값. 숫자마다 계산식·쓴 자료·기간을 basis 에 적는다.
-import { inAny, isCode, isRevenue, plSection, SALARY, STAFF_WAGE } from "../calc/accounts";
+import { inAny, SALARY, STAFF_WAGE } from "../calc/accounts";
+import { plRows } from "../calc/profit";
 import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
@@ -66,11 +67,11 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   // 팀(매출 있는 부서)의 총이익에 들어가는 프로젝트 코드 붙은 판관비만 급여·기타에서 뺀다. 매출 없는 부서·부서 없는 것은 급여·기타에 남긴다.
   const tp = teamProfit(i.lines, from, to);
   const teamCodes = new Set(tp.depts.filter((d) => d.revenue > 0).map((d) => d.code));
-  for (const l of i.lines) {
-    if (l.date < from || l.date > to) continue;
-    if (isRevenue(l.account)) { byMonth[Number(l.date.slice(4, 6)) - 1]! += l.credit - l.debit; continue; }
-    if (plSection(l.account) !== "판관비") continue;
-    const v = l.debit - l.credit;
+  for (const x of plRows(i.lines)) {
+    if (x.date < from || x.date > to) continue;
+    const l = x.line, v = x.v;
+    if (x.sec === "매출") { byMonth[Number(x.date.slice(4, 6)) - 1]! += v; continue; }
+    if (x.sec !== "판관비") continue;
     // 프로젝트 코드가 붙은 판관비(급여 포함)는 팀 총이익에서 이미 뺐다(teamProfit sgaProject) → 급여·기타에 다시 넣지 않는다(코덱스 검토 M08).
     if ((l.wehagoProject || l.projectCode) && teamCodes.has(l.deptCode ?? "")) { /* 팀 총이익 쪽 */ }
     else if (inAny(l.account, SALARY)) salary += v;
@@ -179,11 +180,11 @@ export function compareBudget(c: ConfirmedBudget, lines: JournalLine[], basis: s
   if (!(upto >= 1)) return null;
   const act = Array.from({ length: 12 }, () => ({ revenue: 0, gp: 0, salary: 0, other: 0 }));
   const budgetTeams = new Set(c.teams.map((t) => t.code));
-  for (const l of lines) {
-    if (!l.date.startsWith(String(c.year)) || l.date > basis) continue;
-    const a = act[Number(l.date.slice(4, 6)) - 1]!;
-    if (isRevenue(l.account)) { const v = l.credit - l.debit; a.revenue += v; a.gp += v; continue; }
-    const sec = plSection(l.account), v = l.debit - l.credit;
+  for (const x of plRows(lines)) {
+    if (!x.date.startsWith(String(c.year)) || x.date > basis) continue;
+    const a = act[Number(x.date.slice(4, 6)) - 1]!;
+    const l = x.line, sec = x.sec, v = x.v;
+    if (sec === "매출") { a.revenue += v; a.gp += v; continue; }
     if (sec === "원가") a.gp -= v;
     else if (sec === "판관비") {
       if ((l.wehagoProject || l.projectCode) && budgetTeams.has(l.deptCode ?? "")) a.gp -= v;   // 예산 팀의 프로젝트 코드 붙은 판관비(급여 포함)는 팀 총이익 쪽(예산과 같은 기준)

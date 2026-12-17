@@ -24,7 +24,7 @@ import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { teamProfit } from "../calc/teamprofit";
-import { AP_LINES, inAny, inGroup, isRevenue, plSection } from "../calc/accounts";
+import { AP_LINES, inAny, inGroup } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
@@ -34,7 +34,7 @@ import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
-import { monthlyPL } from "../calc/profit";
+import { monthlyPL, plRows } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
 import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
@@ -351,7 +351,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 직접 넣은 예정 출금 중 이번 금요일 것: 금요일 출금 표 줄·합계에(사용자 카드 2026-12-17). 체크 열쇠 manual:<id>.
   for (const x of friManual) payouts.push({ id: `manual-${x.id}`, client: x.label, amount: x.amount, key: null, pick: `manual:${x.id}`, request: null, checked: true, project: null, what: MANUAL_OUT_CAT, manual: true });
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제 자료: 올해 요청이 전부 들어가 있었음).
-  // ① 장부에서 이미 나간 것으로 찾은 요청은 뺀다. ② 지급요청일이 오늘~이번 금요일. ③ 지급요청일이 비었으면 등록일이 2주 안.
+  // ① 장부에서 이미 나간 것으로 찾은 요청은 뺀다. ② 지급요청일이 오늘~이번 금요일. ③ 지급요청일이 비었으면 등록일이 기준일 2주 전~이번 금요일.
   // 지난 지급요청일인데 장부에서 출금을 못 찾은 요청은 목록에 넣지 않고 점검에 건수로 알린다(이름으로 거래처를 못 찾아 못 맞춘 것이 많음).
   const rj = reuse("rj", () => requestsVsJournal(payRows, span, asOf, { links: fx.trades, pairs: fx.vouchers }));
   // 장부에 있는 요청 = 프로젝트 코드 + 금액으로 장부 원가 줄과 이어진 것(projects.ts matched). 이름으로 찾은 것(rj.paid)은 그대로 더한다.
@@ -367,7 +367,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const notInPlan = rvp.requestsNotInPlan.filter((q) => !paidReq.has(q.payId) && !approvedReq(q.payId));
   const pickReq = notInPlan.filter((q) => {
     const { due, reg } = reqWhen(q.payId);
-    return due ? due >= asOf && due <= payDate.replace(/-/g, "") : !!reg && reg >= addDays(asOf, -14) && reg <= asOf;
+    return due ? due >= asOf && due <= payDate.replace(/-/g, "") : !!reg && reg >= addDays(asOf, -14) && reg <= payDate.replace(/-/g, "");   // 금요일까지 등록된 것(기준일 뒤 등록도, 지급 주 고르기 2026-12-17)
   });
   const pastUnfound = notInPlan.filter((q) => { const { due } = reqWhen(q.payId); return !!due && due < asOf; });
   const dateFixes = inp.payDateFixes ?? [];
@@ -701,12 +701,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const freePlans = (payId: string) => { const code = reqTrade(payId); return code ? plan.items.filter((p) => freePlanIds.has(p.id) && tradeKey(p.tradeCode) === code) : []; };
   // 부서 칸이 빈 손익 줄(올해): 계정별 묶음. 서로 지워져 0원인 계정은 뺀다.
   const noDeptBy = new Map<string, { account: string; name: string; n: number; last: string; amount: number }>();
-  for (const l of lines) {
-    if (l.deptCode || l.date < yearStart || l.date > ytdEnd) continue;
-    const sec = isRevenue(l.account) ? "매출" : plSection(l.account);
-    if (sec !== "매출" && sec !== "원가" && sec !== "판관비") continue;
+  for (const r of plRows(lines)) {
+    const l = r.line;
+    if (l.deptCode || r.date < yearStart || r.date > ytdEnd || (r.sec !== "매출" && r.sec !== "원가" && r.sec !== "판관비")) continue;
     let x = noDeptBy.get(l.account); if (!x) noDeptBy.set(l.account, x = { account: l.account, name: l.accountName, n: 0, last: "", amount: 0 });
-    x.n++; x.amount += sec === "매출" ? l.credit - l.debit : l.debit - l.credit; if (l.date > x.last) x.last = l.date;
+    x.n++; x.amount += r.v; if (r.date > x.last) x.last = r.date;
   }
   const noDept = [...noDeptBy.values()].filter((x) => Math.abs(x.amount) >= 1).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const calcChecks: CheckResult[] = [

@@ -3,7 +3,7 @@
 //   2. 배당에 쓸 현금 = 끝난 달 말 현금·예금 − 최소 보유현금 − 배당 지급일까지 낼 법인세·지방소득세 − (연장 안 된다고 답하면) 차입금 만기 − 큰 지출 − 퇴직금 유보.
 //   3. 현금흐름 유형이나 재무 건전성 점검이 「주의」면 이월.  4. 한도·현금·세율 15.4% 선 가운데 가장 작은 값이 1,000,000원 이상이면 배당.
 import type { JournalLine } from "../calc/journal";
-import { groupOf } from "./classify";
+import { plRows } from "../calc/profit";
 import { toIso } from "../calc/util";
 import { cnt, wonT } from "../calc/money";
 
@@ -57,13 +57,11 @@ export function missingAnswers(a: DivAnswers): string[] {
 /** 매출·원가 흐름: 끝난 최근 3달과 그 앞 3달, 작년 같은 3달(장부). basis = 끝난 달 말일. */
 export function flowSignals(lines: JournalLine[], prevLines: JournalLine[] | null, basis: string): Signal[] {
   const by = new Map<string, { rev: number; cost: number }>();
-  for (const l of [...(prevLines ?? []), ...lines]) {
-    if (l.date > basis) continue;
-    const g = groupOf(l.account, l.accountName);
-    if (g !== "매출" && g !== "원가") continue;
-    const m = l.date.slice(0, 6), r = by.get(m) ?? { rev: 0, cost: 0 };
-    if (g === "매출") r.rev += l.credit - l.debit; else r.cost += l.debit - l.credit;
-    by.set(m, r);
+  for (const ls of [prevLines ?? [], lines]) for (const x of plRows(ls)) {
+    if (x.date > basis || (x.sec !== "매출" && x.sec !== "원가")) continue;
+    const r = by.get(x.ym) ?? { rev: 0, cost: 0 };
+    if (x.sec === "매출") r.rev += x.v; else r.cost += x.v;
+    by.set(x.ym, r);
   }
   const shift = (ym: string, k: number) => { const t = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(4, 6) - 1 + k, 1)); return `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, "0")}`; };
   const last = basis.slice(0, 6);

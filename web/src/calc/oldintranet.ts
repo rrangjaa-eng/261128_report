@@ -11,7 +11,7 @@ import type { Captures } from "../localstore";
 import type { CheckResult } from "./checks";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { eventDateOf, parseProjects, type Project, type ProjectResults } from "./projects";
-import { isRevenue } from "./accounts";
+import { plSum } from "./profit";
 import { cnt, parseLooseAmount } from "./money";
 import { toIso } from "./util";
 
@@ -56,10 +56,10 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
   const cur = new Set(current.map((p) => p.code));
   // 분개장 두 해의 코드 중 지금 인트라넷에 없는 것의 장부 매출 합(두 해). 예전 계산서 금액과 견줘 코드가 맞는지 본다.
   const rev = new Map<string, number>();
-  for (const l of [...(prevLines ?? []), ...lines]) {
-    const c = l.projectCode;
-    if (!c || cur.has(c)) continue;
-    rev.set(c, (rev.get(c) ?? 0) + (isRevenue(l.account) ? l.credit - l.debit : 0));
+  const oldCode = (c: string | null) => (c && !cur.has(c) ? c : null);
+  for (const ls of [prevLines ?? [], lines]) {
+    for (const l of ls) { const c = oldCode(l.projectCode); if (c && !rev.has(c)) rev.set(c, 0); }
+    for (const [c, v] of plSum(ls, { secs: ["매출"], key: (x) => oldCode(x.line.projectCode) })) rev.set(c, rev.get(c)! + v);
   }
   const old = new Map(parsed.items.filter((p) => count.get(p.code) === 1).map((p) => [p.code, p]));
   // 예전 목록에 같은 코드가 둘 이상이면: 코드가 같고 계산서 금액이 그 코드의 장부 매출과 같은 줄이 꼭 하나일 때만 그 줄로 잇는다(코드 + 금액).

@@ -2,7 +2,8 @@
 // 예전 프로그램(teamprofit.py, 사용자 2026-11-03): 팀 순수익 = 팀 매출총이익 − 그 팀 부서로 잡힌 급여 − 그 팀 판관비.
 // 여기서는 판관비에 급여가 들어 있다(같은 계정 묶음). 매출이 없는 부서(경영관리 등)의 비용은 팀에 나누지 않고 따로 줄로 둔다.
 // 감가상각비는 장부에 들어온 금액 그대로(회사 이익 표의 월할 감가상각과 다를 수 있음).
-import { isCode, isRevenue, plSection } from "./accounts";
+import { isCode } from "./accounts";
+import { plRows } from "./profit";
 import type { JournalLine } from "./journal";
 import { evIso, type CheckResult } from "./checks";
 import { cnt, wonT } from "./money";
@@ -40,23 +41,22 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
   const tot = { revenue: 0, cost: 0, sga: 0, profit: 0 };
   // 인원: 부서 → 달 → 사원 코드 → 그 달 급여 합. 사원 코드 없는 급여 줄이 있는 부서·달은 nameless.
   const pay = new Map<string, Map<string, Map<string, number>>>(), nameless = new Set<string>();
-  for (const l of lines) {
-    if (l.date < from || l.date > to) continue;
-    const rev = isRevenue(l.account);
-    const sec = rev ? null : plSection(l.account);
-    if (!rev && sec !== "원가" && sec !== "판관비" && sec !== "영업외수익" && sec !== "영업외비용") continue;
+  for (const x of plRows(lines)) {
+    if (x.date < from || x.date > to) continue;
+    const sec = x.sec, l = x.line, v = x.v;
+    if (sec === "법인세") continue;
     const code = l.deptCode ?? "";
     let d = by.get(code);
     if (!d) { d = { code, name: code ? l.deptName || code : "부서 없음", revenue: 0, cost: 0, sga: 0, sgaProject: 0, nonOpIn: 0, nonOpOut: 0, salary: 0, heads: null, profit: 0 }; by.set(code, d); }
-    if (rev) { const v = l.credit - l.debit; d.revenue += v; tot.revenue += v; }
-    else if (sec === "영업외수익") d.nonOpIn += l.credit - l.debit;
-    else if (sec === "영업외비용") d.nonOpOut += l.debit - l.credit;
-    else if (sec === "원가") { const v = l.debit - l.credit; d.cost += v; tot.cost += v; }
+    if (sec === "매출") { d.revenue += v; tot.revenue += v; }
+    else if (sec === "영업외수익") d.nonOpIn += v;
+    else if (sec === "영업외비용") d.nonOpOut += v;
+    else if (sec === "원가") { d.cost += v; tot.cost += v; }
     else {
-      const v = l.debit - l.credit; d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v;
+      d.sga += v; tot.sga += v; if (l.wehagoProject || l.projectCode) d.sgaProject += v;
       if (isCode(l.account, "staffPay")) { // 급여: 직원급여(802). 예전 프로그램 salary_codes 80200.
         d.salary += v;
-        const ym = l.date.slice(0, 6);
+        const ym = x.ym;
         if (!l.empCode) nameless.add(`${code}|${ym}`);
         else { const byM = pay.get(code) ?? pay.set(code, new Map()).get(code)!; const e = byM.get(ym) ?? byM.set(ym, new Map()).get(ym)!; const k = l.empCode.replace(/^0+/, ""); e.set(k, (e.get(k) ?? 0) + v); }
       }
