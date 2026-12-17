@@ -57,6 +57,13 @@ describe("자료 출처·입력 소요일(테스트 자료)", () => {
     expect(ledgerLag(l, "2099-03").find((x) => x.src === "전자세금계산서")).toEqual({ src: "전자세금계산서", n: 3, median: 4 });
     expect(ledgerLag(l, "2099-03").find((x) => x.src === "카드")!.median).toBe(32);
   });
+  it("계산서·카드 입력 소요일은 다음 달 말일이 지난 달만(업무 보고·경영 살핌 한 규칙 inputLag)", async () => {
+    const { inputLag } = await import("./ledger");
+    const row = (date: string, no: string, ins: string, ex: string) => ({ da_date: date, no_acct: no, dt_insert: ins, nm_yuh: "매입전표", no_exter2: ex });
+    const l = ledgerFrom([row("20990301", "1", "2099-03-03T09:00:00", "86"), row("20990310", "4", "2099-04-11T09:00:00", "88"), row("20990311", "5", "2099-03-11T09:00:00", "0")] as never);
+    expect(inputLag(l, "2099-03", "2099-04-30")).toEqual([]);   // 4월 말일이 아직 지나지 않음
+    expect(inputLag(l, "2099-03", "2099-05-01").map((x) => [x.src, x.median])).toEqual([["카드", 32], ["전자세금계산서", 2]]);   // 직접 입력은 뺌
+  });
 });
 
 describe("기타소득(테스트 자료)", () => {
