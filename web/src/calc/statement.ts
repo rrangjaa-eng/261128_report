@@ -29,7 +29,7 @@ export function trialNets(rows: readonly RawRow[] | null | undefined, o: { key?:
     const k = o.key ? o.key(code) : code, p = readPair(t.llp, t.rrp);
     const b = out.get(k) ?? { name: "", net: 0, codes: [] };
     b.net = "error" in p || b.net === null ? null : b.net + p.debit - p.credit;
-    b.name ||= String(t.nm_acctitpr ?? t.nm_acctit ?? "").trim();
+    b.name ||= (String(t.nm_acctitpr ?? "").trim() || String(t.nm_acctit ?? "").trim());
     b.codes.push(code);
     out.set(k, b);
   }

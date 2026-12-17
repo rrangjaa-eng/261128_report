@@ -12,6 +12,13 @@ const hits = fs.readdirSync(root, { recursive: true }).map(String)
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !ALLOW.has(f))
   .filter((f) => /\.(llp|rrp)\b/.test(fs.readFileSync(new URL(f, root), "utf8")));
 
+/** 계정 잔액에서 손익을 내는 반복(손익 계정 잔액 더하기)은 calc/profit.ts balanceProfit 한 곳. */
+const PL_LOOP = /\b(pl|profit|p)\s*[+-]=\s*\w+\.balance\b/;
+const plHits = fs.readdirSync(root, { recursive: true }).map(String)
+  .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "calc/profit.ts" && f !== "report/selfaudit.ts")
+  .filter((f) => PL_LOOP.test(fs.readFileSync(new URL(f, root), "utf8")));
+
 describe("시산표 금액 읽기는 calc/statement.ts 한 곳", () => {
   it("다른 파일이 .llp·.rrp 를 직접 읽지 않는다", () => { expect(hits).toEqual([]); });
+  it("계정 잔액 → 손익 반복은 calc/profit.ts balanceProfit 밖에 없다", () => { expect(plHits).toEqual([]); });
 });

@@ -1,7 +1,7 @@
 // 자금: 시작 잔액, 4주(날짜별)·6개월(달별) 전망, 차입금 만기·세금 납부 대조.
 // 원칙(사용자 결정 2026-11-30): 4주 전망의 나갈 돈은 자금계획만. 지급 요청은 본인이 체크한 것만 더한다.
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
-import { cnt, parseAmount, readPair, wonT } from "./money";
+import { cnt, parseAmount, wonT } from "./money";
 import { tenWon, vatDueDate, whtDueDate } from "../closing/rules";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";

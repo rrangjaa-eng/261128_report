@@ -11,6 +11,7 @@ import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import { normalizeJournal, normDate, type RawRow } from "./journal";
 import { normalizeOpening, accountBalances } from "./ledger";
+import { balanceProfit } from "./profit";
 import { ACCOUNT_CODES, groupOf, kindOf, naturalAmount, openingToBalance } from "./accounts";
 /** 이월이익잉여금 묶음(375). */
 const RET = ACCOUNT_CODES.retained.prefixes[0];
@@ -172,15 +173,13 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
 export function carryForward(prevOpeningRows: RawRow[], prevJournalRows: RawRow[], prevTrades: Entry[]): { opening: RawRow[]; trades: Map<string, RawRow[]> } {
   const op = normalizeOpening(prevOpeningRows).entries, lines = normalizeJournal(prevJournalRows).lines;
   const bal = accountBalances(op, lines);
-  const names = new Map<string, string>();
-  for (const o of op) names.set(o.account, o.name);
-  for (const l of lines) if (!names.has(l.account) && l.accountName) names.set(l.account, l.accountName);
-  let pl = 0;
+  // 계정 이름·잔액은 calc/ledger.ts accountBalances 한 곳, 손익 합은 calc/profit.ts balanceProfit 한 곳(중복 계산 묶음 6).
+  const names = new Map([...bal].filter(([, b]) => b.name).map(([code, b]) => [code, b.name]));
+  const pl = -balanceProfit(bal);   // 차변−대변(이익이면 음수)
   const bs: [string, number][] = [];
   for (const [code, b] of bal) {
     const k = kindOf(code);
     if (k === "자산" || k === "부채" || k === "자본") bs.push([code, b.balance]);
-    else if (k) pl += b.balance;
   }
   // 손익 합(차변−대변)이 남았으면 이월이익잉여금(375)에 넘긴다: 이익이면 대변(−).
   if (Math.abs(pl) >= 0.5) {
@@ -231,8 +230,5 @@ export function carryForward(prevOpeningRows: RawRow[], prevJournalRows: RawRow[
 /** 초기이월 줄 + 올해 전표(asOf 까지) → 시산표 줄(cd_acctit·nm_acctitpr·llp 차변 잔액·rrp 대변 잔액). */
 function trialRows(opening: RawRow[], curRows: RawRow[], asOf: string): RawRow[] {
   const bal = accountBalances(normalizeOpening(opening).entries, normalizeJournal(curRows).lines, asOf);
-  const names = new Map<string, string>();
-  for (const r of opening) names.set(str(r.cd_acctit), str(r.nm_acctit));
-  for (const l of normalizeJournal(curRows).lines) if (!names.has(l.account)) names.set(l.account, l.accountName);
-  return [...bal].sort(([a], [b]) => a.localeCompare(b)).map(([code, b]) => ({ cd_acctit: code, nm_acctitpr: names.get(code) ?? "", llp: b.balance > 0 ? b.balance : 0, rrp: b.balance < 0 ? -b.balance + 0 : 0 }));
+  return [...bal].sort(([a], [b]) => a.localeCompare(b)).map(([code, b]) => ({ cd_acctit: code, nm_acctitpr: b.name, llp: b.balance > 0 ? b.balance : 0, rrp: b.balance < 0 ? -b.balance + 0 : 0 }));
 }
