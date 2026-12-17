@@ -122,7 +122,9 @@ ok("본인·자금 / 4주 전망", "시작 잔액 = 계좌 합", eq(m.fourWeeks.
   const t = "본인·자금 / 이번 금요일 출금";
   const u = uniq(m.payouts.map((p) => p.id)); ok(t, "id 겹침 없음", u.pass, u.detail);
   const planPay = S((m.fourWeeks.plan ?? []).filter((p) => p.kind === "나감" && p.date === m.fourWeeks.payDate).map((p) => p.amount));
-  ok(t, "합 = 자금계획 그날 지급 합", eq(S(m.payouts.map((p) => p.amount)), planPay), `${fmt(S(m.payouts.map((p) => p.amount)))} vs ${fmt(planPay)}`);
+  // 직접 넣은 예정 출금 줄(manual)은 자금계획에 없다: 자금계획과 견줄 때는 뺀다.
+  const planPays = m.payouts.filter((p) => !p.manual);
+  ok(t, "합 = 자금계획 그날 지급 합", eq(S(planPays.map((p) => p.amount)), planPay), `${fmt(S(planPays.map((p) => p.amount)))} vs ${fmt(planPay)}`);
   ok(t, "금액 0 이하 없음", m.payouts.every((p) => p.amount > 0));
   const reqIds = m.payouts.map((p) => p.request?.id).filter(Boolean) as string[];
   const u2 = uniq(reqIds); ok(t, "지급 요청 하나가 두 출금에 붙지 않음", u2.pass, u2.detail);
@@ -419,7 +421,8 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   });
   // 금요일 출금 체크: 본인 확인표(대표 보고)와 지급(대량이체)이 같은 줄을 같은 체크로 본다.
   const pc = readPayoutChecks(opts.payoutChecks), pd = m.fourWeeks.payDate.replace(/-/g, ""), off = new Set(pc[pd]?.off ?? []);
-  const ownOn = m.payouts.filter((p) => !(p.pick && off.has(p.pick))).map((p) => `${p.pick}|${p.amount}`).sort();
+  // 직접 넣은 출금(manual)은 자금계획에 없어 대량이체에도 없다.
+  const ownOn = m.payouts.filter((p) => !p.manual && !(p.pick && off.has(p.pick))).map((p) => `${p.pick}|${p.amount}`).sort();
   const tr = payoutsOn(withPlanDirection(all).wehago_plan_detail?.parts ?? {}, pd).picks;
   const trOn = tr.filter((p) => !off.has(p.key)).map((p) => `${p.key}|${p.amount}`).sort();
   ok(L, "금요일 출금: 본인 확인표 = 지급(대량이체) 같은 행·같은 체크", JSON.stringify(ownOn) === JSON.stringify(trOn), `${pd} 본인 확인표 ${ownOn.length}건, 지급 ${trOn.length}건, 제외 행 ${off.size}건`);
