@@ -9,7 +9,7 @@ import { normalizeJournal, type RawRow } from "../calc/journal";
 import { journalWithExcel } from "../calc/excelJournal";
 import { newWorkShare, yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
-import { statementsFrom, withoutClosingTransfer } from "./statements";
+import { statementsFrom, withoutClosingTransfer, lastYearEnd } from "./statements";
 import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
@@ -293,10 +293,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const mm = (n: number) => String(n).padStart(2, "0");
   const prevMonths = new Set((prevPl ?? []).map((l) => l.date.slice(0, 6)));
   const prevFull = !!prevPl && Array.from({ length: st.months }, (_, k) => `${st.year - 1}${mm(k + 1)}`).every((m) => prevMonths.has(m));
-  // 작년 12월 31일 장부: 작년 분개장만으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(작년 분개장이 처음부터 있다는 뜻).
-  const lastStRaw = prevPl ? statementsFrom([], prevPl, `${st.year - 1}1231`) : null, openSt = statementsFrom(opening, [], `${st.year}0101`);
-  const lastSt = lastStRaw && opening.length && lastStRaw.totalAssets === openSt.totalAssets && lastStRaw.totalLiab === openSt.totalLiab
-    && lastStRaw.currentAssets === openSt.currentAssets && lastStRaw.currentLiab === openSt.currentLiab ? lastStRaw : null;
+  // 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 분개장으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(statements.ts lastYearEnd).
+  const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
   const month3 = new Date(Date.UTC(st.year, Number(yearBasis.date.slice(4, 6)) - 3, 1));
   const habits = collectionHabits(receivables(lines, inp.openingAllRows?.length ? inp.openingAllRows : null, yearBasis.date, prev.lines).trades,
     `${month3.getUTCFullYear()}${mm(month3.getUTCMonth() + 1)}01`).habits;

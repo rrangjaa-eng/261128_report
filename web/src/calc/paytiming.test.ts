@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { requestPayTiming } from "./paytiming";
+import { requestPayTiming, liabStartOf } from "./paytiming";
 import { line } from "./testdata";
 
 const T = (d: string, v: string, acct: string, dr: number, cr: number, code = "") => ({ ...line(d, v, acct, dr, cr), tradeCode: code });
@@ -71,5 +71,22 @@ describe("costPayLag (프로젝트 원가가 행사 달 뒤 몇 달에 나가는
       ...PAY("20260320", `r${i}`, 99, `Z${i}`),
     ]).flat();
     expect(costPayLag(lines, ev, "20261130")).toMatchObject({ months: 2 });
+  });
+});
+
+// 연도 넘어갈 때 점검 19번: 줄의 첫 해 초에 이미 있던 미지급(작년 말 잔액)이 먼저 지워져야 한다. 모르면 첫 지급이 그해 세운 것을 지운 것으로 잡혀 지급일이 앞당겨진다.
+describe("시작 잔액(liabStartOf): 줄 첫날 앞에 있던 거래처별 미지급을 먼저 지운다", () => {
+  const cost = T("20260201", "1", "45100", 100, 0, "X1");
+  const lines = [cost, T("20260201", "1", "25300", 0, 100, "X1"),
+    T("20260215", "2", "25300", 100, 0, "X1"), T("20260215", "2", "10300", 0, 100),   // 2/15: 작년 말 잔액 100 갚음
+    T("20260310", "3", "25300", 100, 0, "X1"), T("20260310", "3", "10300", 0, 100)];
+  const ms = [1, 2, 3, 4, 5].map((i) => ({ payId: `pay:${i}`, partner: "가", reg: "20260201", line: cost }));
+  it("시작 잔액을 모르면 2/1 원가가 2/15에 다 갚은 것으로 잡힘(14일)", () => {
+    expect(requestPayTiming(ms, lines).company).toEqual({ days: 14, count: 5 });
+  });
+  it("시작 잔액 100을 먼저 지우면 3/10(37일)", () => {
+    const start = liabStartOf([{ cd_acctit: "25300", mn_amt: 100, cd_trade: "X1" }, { cd_acctit: "10800", mn_amt: 999, cd_trade: "X1" }]);
+    expect([...start]).toEqual([["X1", 100]]);
+    expect(requestPayTiming(ms, lines, start).company).toEqual({ days: 37, count: 5 });
   });
 });

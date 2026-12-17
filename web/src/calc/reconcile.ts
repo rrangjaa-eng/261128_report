@@ -51,7 +51,8 @@ export interface ReqFixes { links?: TradeLinks; pairs?: Record<string, { key: st
  * 지급 요청 ↔ 자금계획 지급: 파트너 이름으로 거래처코드를 찾고(분개장·자금계획 이름→코드 표), 코드와 금액이 같으면 같은 건.
  * 이름에 코드가 여럿이거나 후보가 여럿이면 ambiguous. 표에 없는 이름은 자금계획에 없는 요청.
  */
-export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: JournalLine[] = [], projects: ProjRef[] = [], fx: ReqFixes = {}): RequestsVsPlan {
+/** prevLines: 작년 분개장. 원전표가 작년인 자금계획 줄(1월)도 원전표의 프로젝트 코드를 읽게 함께 찾는다. */
+export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: JournalLine[] = [], projects: ProjRef[] = [], fx: ReqFixes = {}, prevLines: JournalLine[] | null = null): RequestsVsPlan {
   const idx = buildTradeIndex(lines, plan, fx.links);
   const used = new Set<string>();
   const matched: RequestsVsPlan["matched"] = [];
@@ -65,8 +66,8 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
   const originProjects = new Map<string, Set<string>>();
   if (lines.length) {
     const byV = new Map<string, JournalLine[]>();
-    for (const l of lines) { const k = voucherKey(l); (byV.get(k) ?? byV.set(k, []).get(k)!).push(l); }
-    for (const k of linkPlanToJournal(plan.filter((x) => x.direction === "out"), lines)) {
+    for (const l of [...(prevLines ?? []), ...lines]) { const k = voucherKey(l); (byV.get(k) ?? byV.set(k, []).get(k)!).push(l); }
+    for (const k of linkPlanToJournal(plan.filter((x) => x.direction === "out"), lines, prevLines)) {
       if (k.status !== "하나") continue;
       const ps = new Set((byV.get(k.vouchers[0]!) ?? []).map((l) => l.projectCode).filter((x): x is string => !!x));
       if (ps.size) originProjects.set(k.planId, ps);
@@ -96,9 +97,9 @@ export function requestsVsPlan(payments: RawRow[], plan: PlanItem[], lines: Jour
   const left = plan.filter((x) => x.direction === "out" && !used.has(x.id) && !reserved.has(x.id));
   if (left.length && requestsNotInPlan.length) {
     const origin = new Map<string, { projects: Set<string>; vat: number }>();
-    for (const k of linkPlanToJournal(left, lines)) {
+    for (const k of linkPlanToJournal(left, lines, prevLines)) {
       if (k.status !== "하나") continue;
-      const ls = lines.filter((l) => voucherKey(l) === k.vouchers[0]);
+      const ls = [...(prevLines ?? []), ...lines].filter((l) => voucherKey(l) === k.vouchers[0]);
       origin.set(k.planId, { projects: new Set(ls.map((l) => l.projectCode).filter((x): x is string => !!x)), vat: ls.filter((l) => isCode(l.account, "vatReceivable")).reduce((s, l) => s + l.debit, 0) });
     }
     const want = new Map<string, Req[]>(), got = new Map<string, PlanItem[]>();

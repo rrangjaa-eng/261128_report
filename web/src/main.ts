@@ -10,6 +10,7 @@ import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type R
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, type Captures } from "./localstore";
+import { yearView } from "./calc/yearview";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
@@ -479,9 +480,13 @@ const recalc = makeRecalc([
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
     const at = hf.coreAt, stale = !!at && isStale(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? `${whenKo(at)} 수집${agoKo(at)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함"), at ? `자료 기준 <b>${whenKo(at)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>` : "", stale);
+    // 1월 첫 전표 전·위하고 이월 전이면 무엇을 기준으로 셌는지 한 줄(calc/yearview.ts).
+    const book = lastAll ? yearView(lastAll, todaySeoul()).book : null;
+    const bookTag = book && book.year !== book.todayYear ? ` · ${book.year}년 말 기준` : book?.selfCarried ? ` · ${+book.year - 1}년 말 잔액으로 이월` : "";
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? `${whenKo(at)} 수집${agoKo(at)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함") + bookTag, (at ? `자료 기준 <b>${whenKo(at)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>` : "") + (book?.note ? `<br>${book.note}` : ""), stale);
   } },
-], () => ({ all: lastAll, fixes: own.fixes() }));
+  // 계산은 해별로 가른 자료로(calc/yearview.ts). 받은 자료(lastAll)는 자료 화면·수집 차이·클라우드에 그대로 쓴다.
+], () => ({ all: lastAll && yearView(lastAll, todaySeoul()).captures, fixes: own.fixes() }));
 
 /** 배당 판단 「함께 본 것」: 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 달말 잔액을 결산 칸에 넘긴다(값이 같으면 결산 칸은 다시 그리지 않음). */
 async function pushForecast() {

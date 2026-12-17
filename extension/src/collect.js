@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -144,7 +144,9 @@ export function makeCollector({ replaceSources: save }) {
     // 응답의 total 은 줄 수라고 믿을 수 없다(카드 화면은 카드 수였음). 0.7.4~0.9.0 은 이 값이 줄 수와 다르면
     // 저장을 막아 분개장을 계속 못 받았다. 막지 않고 값만 남긴다(빠짐은 사이트가 같은 때 시산표와 원 단위로 맞춰 봄).
     const info = { 받은시각: m.at, 받은줄수: m.rows.length, ...(typeof m.total === "number" ? { 응답total: m.total } : {}) };
-    await replaceSources({ wehago_journal: { [m.key]: { rows: m.rows, info } } });
+    // 해가 바뀌면 자리에 있던 작년 분개장을 작년 자리로 옮긴다(1월에 작년 것을 잃지 않게, yearSave).
+    const all = (await chrome.storage.local.get("captures")).captures || {};
+    await replaceSources(yearSave(all, "wehago_journal", { [m.key]: { rows: m.rows, info } }).save);
     s.note = `${m.rows.length.toLocaleString("ko-KR")}줄`;
     return m.at;
   }
@@ -175,16 +177,16 @@ export function makeCollector({ replaceSources: save }) {
     const year = new Date().getFullYear() - 1;
     const tb = await prevTrial(src, year).catch(() => null);
     // 작년 말 시산표 줄도 남긴다(계산 쪽이 올해 초기이월과 맞춰 봄). 기준일이 작년 12/31일 때만.
-    if (tb?.fp && tb.asOf === `${year}-12-31`) {
-      await replaceSources({ wehago_trial_balance_prev: { [tb.key]: { rows: tb.rows, info: { 받은시각: tb.at, 받은줄수: tb.rows.length, 기준일: tb.asOf, 지문: tb.fp } } } });
-    }
     const all = (await chrome.storage.local.get("captures")).captures || {};
-    const stored = Object.values(all.wehago_journal_prev?.parts || {})[0] || null;
+    if (tb?.fp && tb.asOf === `${year}-12-31`) {
+      await replaceSources(yearSave(all, "wehago_trial_balance_prev", { [tb.key]: { rows: tb.rows, info: { 받은시각: tb.at, 받은줄수: tb.rows.length, 기준일: tb.asOf, 지문: tb.fp } } }).save);
+    }
+    const stored = storedPrevJournal(all, year);   // 작년 자리에 여러 해가 있을 수 있어 그해 것을 고른다
     const d = decidePrevJournal({ stored, tb, prevYear: year, now: new Date() });
     if (d.reuse) { s.note = `바뀐 것 없음 · 보관한 ${stored.rows.length.toLocaleString("ko-KR")}줄 그대로 씀`; return; }
     const m = await fetchJournal(src, year, true);
     const info = { 받은시각: m.at, 받은줄수: m.rows.length, 지문: tb?.fp ?? "", 지문기준일: tb?.asOf ?? "", 받은까닭: d.why };
-    await replaceSources({ wehago_journal_prev: { [m.key]: { rows: m.rows, info } } });
+    await replaceSources(yearSave(all, "wehago_journal_prev", { [m.key]: { rows: m.rows, info } }).save);
     s.note = `${m.rows.length.toLocaleString("ko-KR")}줄 · ${d.why}`;
   }
 
@@ -222,7 +224,11 @@ export function makeCollector({ replaceSources: save }) {
       if (typeof m.total === "number") { total = (total ?? 0) + m.total; counted += m.rows.length; }
     }
     if (total !== null && counted < total) throw new Error(`화면 전체 ${total.toLocaleString("ko-KR")}건 중 ${counted.toLocaleString("ko-KR")}줄만 받았습니다. 이번 것은 저장하지 않았습니다`);
-    await replaceSources({ [def.source]: parts });
+    // 시산표·초기이월은 해(기수)가 바뀌면 자리에 있던 작년 것을 작년 자리로 옮긴다(yearSave).
+    const kept = (await chrome.storage.local.get("captures")).captures || {};
+    const ys = yearSave(kept, def.source, parts);
+    await replaceSources(ys.save);
+    if (id === "opening") ctx.openingYearChanged = ys.changed;
     const bits = [`${rows.toLocaleString("ko-KR")}줄`];
     if (total !== null) bits.push(counted >= total ? `화면 전체 ${total.toLocaleString("ko-KR")}건` : `화면 전체 ${total.toLocaleString("ko-KR")}건 중 ${counted.toLocaleString("ko-KR")}줄만 받음`);
     if (id === "trial_balance") {
@@ -231,13 +237,14 @@ export function makeCollector({ replaceSources: save }) {
       if (!ctx.journalAt) bits.push("분개장을 못 받아 같은 때 비교는 안 됨");
     }
     if (r.dialog) bits.push(`'${r.dialog}' 확인`);
-    if (id === "opening") bits.push(await openingTrade(r?.detail, trade, parts, s));
+    if (id === "opening") bits.push(await openingTrade(r?.detail, trade, parts, s, ctx.openingYearChanged));
     s.note = bits.join(" · ");
   }
 
   // 계정별 거래처 값: 계정마다 조각 하나(열쇠 = 계정코드). 못 받은 계정이 있거나 하나도 못 받으면 「진단」 조각에 한 일을 남긴다(화면 짜임만, 자료 값 아님).
   // 하나도 못 받으면 예전 것을 그대로 둔다.
-  async function openingTrade(detail, msgs, listParts, s) {
+  // yearChanged: 이번에 초기이월 기수가 바뀜 → 예전 조각은 작년 것이라 새해 자리에 남기지 않는다(작년 자리로 옮겨 둠).
+  async function openingTrade(detail, msgs, listParts, s, yearChanged = false) {
     const names = new Map(Object.values(listParts).flatMap((p) => p.rows).map((x) => [String(x.cd_acctit ?? "").trim(), String(x.nm_acctit ?? "").trim()]));
     const last = new Map();
     for (const m of msgs) if (m.acct) last.set(m.acct, m);   // 같은 계정은 마지막 것
@@ -249,7 +256,7 @@ export function makeCollector({ replaceSources: save }) {
     if (!last.size) {
       // 예전 조각은 두고 진단만 바꾼다.
       const all = (await chrome.storage.local.get("captures")).captures || {};
-      const old = Object.fromEntries(Object.entries(all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+      const old = Object.fromEntries(Object.entries(yearChanged ? {} : all.wehago_opening_trade?.parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
       await replaceSources({ wehago_opening_trade: { ...old, 진단: { rows: [], info: diag } } });
       return `계정별 거래처 값 못 받음(${detail?.why || "응답 없음"})`;
     }
@@ -257,7 +264,7 @@ export function makeCollector({ replaceSources: save }) {
     // 못 받은 계정은 예전 조각을 그대로 두고 단계는 「일부 못 함」(코덱스 검토 확장 M03: 예전엔 그 계정의 거래처 값이 사라졌다).
     if (missing.length) {
       const all = (await chrome.storage.local.get("captures")).captures || {};
-      Object.assign(parts, keepMissingOpening(parts, all.wehago_opening_trade?.parts, missing));
+      if (!yearChanged) Object.assign(parts, keepMissingOpening(parts, all.wehago_opening_trade?.parts, missing));
       if (s) s.partial = (s.partial || 0) + missing.length;
     }
     await replaceSources({ wehago_opening_trade: parts });
