@@ -9,7 +9,7 @@
 //
 // 「예산 넘음」(실행가 대비)은 기준으로 쓰지 않는다(RULES 3). 인트라넷은 견적 금액과 지급요청만 쓴다(행사일·계산서 칸은 쓰지 않음).
 import { normDate, type JournalLine, type RawRow } from "./journal";
-import { parseLooseAmount, wonT } from "./money";
+import { cnt, parseLooseAmount, wonT } from "./money";
 import { isCost, isRevenue } from "./accounts";
 import { daysBetween, toIso } from "./util";
 import { payProject } from "./payments";
@@ -18,7 +18,6 @@ import { payIdOf } from "./payreq";
 import { provisionalFrom } from "./provisional";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-const won = (n: number | null | undefined) => wonT(n);
 const iso = toIso;
 /** 1원 안쪽은 없는 것으로 본다(취소 전표로 0이 된 프로젝트). */
 const has = (n: number) => n >= 0.5;
@@ -145,10 +144,10 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
     const L = led.get(p.code) ?? { any: null, rev: null, cost: null };
     const R = reqs.get(p.code) ?? { n: 0, amount: 0, last: null };
     let stage: Stage, stageWhy: string;
-    if (has(p.revenue)) { stage = "매출 발행"; stageWhy = `장부 매출 ${won(p.revenue)}${L.rev ? `, 마지막 매출 전표 ${iso(L.rev)}` : ""}`; }
-    else if (has(p.cost)) { stage = "원가 발생"; stageWhy = `장부 원가 ${won(p.cost)}${L.cost ? `, 마지막 원가 전표 ${iso(L.cost)}` : ""} · 장부 매출 없음`; }
-    else if (R.n) { stage = "지급요청만 있음"; stageWhy = `지급요청 ${R.n}건 ${won(R.amount)}${R.last ? `, 마지막 요청 ${iso(R.last)}` : ""} · 장부 원가·매출 없음`; }
-    else if (p.quote !== null && p.quote > 0) { stage = "견적만 있음"; stageWhy = `견적 ${won(p.quote)}(인트라넷 ${p.quoteFrom ?? "견적금액"}) · 장부 전표·지급요청 없음`; }
+    if (has(p.revenue)) { stage = "매출 발행"; stageWhy = `장부 매출 ${wonT(p.revenue)}${L.rev ? `, 마지막 매출 전표 ${iso(L.rev)}` : ""}`; }
+    else if (has(p.cost)) { stage = "원가 발생"; stageWhy = `장부 원가 ${wonT(p.cost)}${L.cost ? `, 마지막 원가 전표 ${iso(L.cost)}` : ""} · 장부 매출 없음`; }
+    else if (R.n) { stage = "지급요청만 있음"; stageWhy = `지급요청 ${cnt(R.n)}건 ${wonT(R.amount)}${R.last ? `, 마지막 요청 ${iso(R.last)}` : ""} · 장부 원가·매출 없음`; }
+    else if (p.quote !== null && p.quote > 0) { stage = "견적만 있음"; stageWhy = `견적 ${wonT(p.quote)}(인트라넷 ${p.quoteFrom ?? "견적금액"}) · 장부 전표·지급요청 없음`; }
     else { stage = "자료 없음"; stageWhy = "견적 금액도 장부 매출·원가도 지급요청도 없음"; }
 
     const [lastMove, lastMoveFrom] = L.any && (!R.last || L.any >= R.last) ? [L.any, "장부" as const] : R.last ? [R.last, "지급요청" as const] : [null, null];
@@ -163,7 +162,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
       else if (stage === "지급요청만 있음") kind = "request-only";
       else if (stage === "매출 발행") kind = p.cost > p.revenue ? "loss" : "after-sales";
     }
-    const gap = stage === "매출 발행" && p.quote !== null && p.quote - p.revenue >= 0.5 ? ` 견적보다 장부 매출이 ${won(p.quote - p.revenue)} 적음.` : "";
+    const gap = stage === "매출 발행" && p.quote !== null && p.quote - p.revenue >= 0.5 ? ` 견적보다 장부 매출이 ${wonT(p.quote - p.revenue)} 적음.` : "";
     const how = `단계: ${stageWhy}.${gap} 마지막 움직임: ${lastMove ? `${iso(lastMove)}(${lastMoveFrom}${lastMoveFrom === "장부" ? `, 프로젝트 코드 [${p.code}]가 붙은 마지막 전표` : ", 지급요청일(없으면 등록일)"})` : "날짜 근거 없음"}`
       + (days !== null ? ` → 기준일 ${iso(asOf)}까지 ${days}일.` : ".")
       + (provisional ? ` 잠정 구간(${iso(fromDay)} 이후) 안이라 멈춤으로 보지 않음.` : days !== null ? ` ${stalled ? `${stallDays}일 이상이라 멈춤.` : `${stallDays}일 미만이라 진행 중.`}` : "");
@@ -182,7 +181,7 @@ export function projectStages(projects: StageProject[], lines: JournalLine[], re
     + `마지막 움직임 = 그 프로젝트 코드가 붙은 마지막 장부 전표일과 마지막 지급요청일(없으면 등록일) 중 늦은 날. 멈춘 날 = 기준일(장부일 ${iso(asOf)}) − 마지막 움직임. `
     + `오늘이 아니라 장부일로 세서, 장부가 아직 안 입금일만큼 멈춘 날이 늘지 않게 했습니다. 또 마지막 움직임이 잠정 구간(당월·전월, ${iso(fromDay)} 이후)이면 날 수와 관계없이 멈춤으로 보지 않습니다. `
     + `멈춤 기준 ${stallDays}일 이상. ${STALL_DAYS_WHY} 견적만 있는 프로젝트는 날짜 근거가 없어(인트라넷은 견적·지급요청만 씀) 며칠째인지 알 수 없습니다. `
-    + `「예산 넘음」은 기준으로 사용하지 않습니다. ${includeDone ? "완료된 프로젝트도 반영했습니다." : `완료된 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${excludedDone}개는 제외했습니다.`}`;
+    + `「예산 넘음」은 기준으로 사용하지 않습니다. ${includeDone ? "완료된 프로젝트도 반영했습니다." : `완료된 프로젝트(관리팀·대표 승인 또는 예전 인트라넷) ${cnt(excludedDone)}개는 제외했습니다.`}`;
   return { asOf, stallDays, provisionalFrom: fromDay, rows, included: rows.length, excludedDone, includeDone, byKind, byStage, how };
 }
 

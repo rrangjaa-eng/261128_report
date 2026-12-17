@@ -24,6 +24,7 @@ import { RULE_KEYS, parseRule, rule, ruleLabel, setRuleState, showRule, type Con
 import { FIXES_KEY, readFixes } from "../calc/fixes";
 import { LOAN_DUE_KEY, LOAN_STATE_KEY, readLoanDue, readLoanState } from "../calc/loans";
 import { corpTaxCsvAnswers, creditSettingsAnswers, dividendSettingsAnswers, fixedAssetCsvAnswers, oldFileKind, shareholderCsvAnswers } from "./oldinput";
+import { cnt } from "../calc/money";
 
 /** 예전 프로그램 파일 → 답에 합칠 것. 주주는 기존 주주 칸을 모두 바꾼다. */
 export function importAnswers(kind: string, text: string, year: number): { answers: Record<string, string | number>; note: string; clear: string[]; store?: Record<string, unknown> } {
@@ -305,7 +306,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       if (!r.ok) { msg.textContent = r.error; return; }
       await redraw();
       const m2 = el.querySelector<HTMLElement>("[data-law-msg]");
-      if (m2) m2.textContent = `${r.n}개 저장했습니다. 계산에 바로 반영했습니다.`;
+      if (m2) m2.textContent = `${cnt(r.n)}개 저장했습니다. 계산에 바로 반영했습니다.`;
       return;
     }
     if (!formEl.matches("form.closing-form")) return;

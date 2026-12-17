@@ -3,8 +3,8 @@ import type { JournalLine } from "./journal";
 import { plRows, type PLRow } from "./profit";
 import { lineId } from "./util";
 import { NO_TRADE, tradeKey } from "./keys";
-import { evIso, evWon, type CheckResult } from "./checks";
-import { wonT } from "./money";
+import { evIso, type CheckResult } from "./checks";
+import { cnt, wonT } from "./money";
 
 const EPS = 1e-6;
 /** 기간(from~to 포함)의 손익 줄 가운데 secs 구분만. 금액 방향은 profit.ts plRows 한 곳. */
@@ -70,11 +70,11 @@ export function teamSales(lines: JournalLine[], from: string, to: string): TeamS
     id: "team-sales", title: "팀별 매출 합(분개장 부서 코드)",
     status: !ok ? "fail" : hasUnknown ? "unknown" : "ok",
     detail: !ok ? `팀 합 + 미확인(${sum})이 전사 매출(${total})과 다릅니다.`
-      : hasUnknown ? `팀 ${teams.length}개 합과 부서 미지정을 더하면 전사 매출과 같습니다. 부서 코드가 없는 매출 ${unknown.evidence.length}행 ${wonT(unknown.amount)}은 부서 미지정.`
-      : `팀 ${teams.length}개 합이 전사 매출과 같습니다.`,
+      : hasUnknown ? `팀 ${cnt(teams.length)}개 합과 부서 미지정을 더하면 전사 매출과 같습니다. 부서 코드가 없는 매출 ${cnt(unknown.evidence.length)}행 ${wonT(unknown.amount)}은 부서 미지정.`
+      : `팀 ${cnt(teams.length)}개 합이 전사 매출과 같습니다.`,
     evidence: {
-      facts: [["견준 것", "분개장 매출 행을 부서 코드로 나눈 합 + 부서 없는 매출 = 전사 매출"], ["기간", `${evIso(from)} ~ ${evIso(to)}`], ["전사 매출", evWon(total)], ["팀 합 + 부서 없음", evWon(sum)], ["차이", evWon(sum - total)]],
-      tables: [{ title: `팀 ${teams.length}개`, heads: ["부서 코드", "팀", "매출 행", "매출(원)"], rows: [...teams.map((t) => [t.code, t.team, String(t.evidence.length), t.amount]), ...(hasUnknown || unknown.evidence.length ? [["", "부서 없음", String(unknown.evidence.length), unknown.amount]] : []), ["", "합계", "", sum]] }],
+      facts: [["견준 것", "분개장 매출 행을 부서 코드로 나눈 합 + 부서 없는 매출 = 전사 매출"], ["기간", `${evIso(from)} ~ ${evIso(to)}`], ["전사 매출", wonT(total, "모름")], ["팀 합 + 부서 없음", wonT(sum, "모름")], ["차이", wonT(sum - total, "모름")]],
+      tables: [{ title: `팀 ${cnt(teams.length)}개`, heads: ["부서 코드", "팀", "매출 행", "매출(원)"], rows: [...teams.map((t) => [t.code, t.team, String(t.evidence.length), t.amount]), ...(hasUnknown || unknown.evidence.length ? [["", "부서 없음", String(unknown.evidence.length), unknown.amount]] : []), ["", "합계", "", sum]] }],
     },
   };
   return { teams, total, unknown: { amount: unknown.amount + 0, evidence: unknown.evidence }, unknownShare: Math.abs(total) > EPS ? unknown.amount / total : null, check };

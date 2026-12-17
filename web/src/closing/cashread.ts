@@ -3,10 +3,9 @@
 // 용어는 업무 용어로 쓴다(사용자 2026-12-01: 「돈」 같은 말 대신 업무 용어). 쉬운 뜻은 설명 문장으로만 붙인다.
 // 옛 프로그램과 다른 곳: 매출채권 회수기간(최근 3달 ↔ 그 전) 문장은 뺐다 — 회수기간은 자금 화면이 따로 계산한다.
 import { ITEMS, type CashKey, type CashStatement } from "./cashstmt";
-import { wonT } from "../calc/money";
+import { cnt, signedWonT, wonT } from "../calc/money";
 
 export type Level = "ok" | "warn" | "info";
-const W = (n: number | null | undefined) => wonT(n);
 const BIG = 10_000_000;
 const label = (k: CashKey) => ITEMS.find(([x]) => x === k)![2];
 
@@ -15,16 +14,16 @@ export interface Health { verdict: string; level: Level; rows: HealthRow[]; runw
 /** 재무 건전성 점검: 수익성(세전이익) · 현금 창출(영업활동 현금흐름) · 유동성(현금 보유 개월 수). */
 export function health(cf: CashStatement): Health {
   const P = cf.Y, r = P.rec, rows: HealthRow[] = [];
-  rows.push(r.profit > 0 ? { q: "수익성 (세전이익)", a: `흑자 — 세전이익 ${W(r.profit)}`, level: "ok" } : { q: "수익성 (세전이익)", a: `적자 — 세전손실 ${W(r.profit)}`, level: "warn" });
-  if (P.op > 0 && P.op >= r.profit * 0.8) rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `양호 — 영업활동 현금흐름 ${W(P.op)}`, level: "ok" });
-  else rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `미흡 — 영업활동 현금흐름 ${W(P.op)} (매출채권 ${r.ar < 0 ? W(-r.ar) : "0원"} 증가)`, level: r.profit <= 0 ? "warn" : "info" });
+  rows.push(r.profit > 0 ? { q: "수익성 (세전이익)", a: `흑자 — 세전이익 ${wonT(r.profit)}`, level: "ok" } : { q: "수익성 (세전이익)", a: `적자 — 세전손실 ${wonT(r.profit)}`, level: "warn" });
+  if (P.op > 0 && P.op >= r.profit * 0.8) rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `양호 — 영업활동 현금흐름 ${wonT(P.op)}`, level: "ok" });
+  else rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `미흡 — 영업활동 현금흐름 ${wonT(P.op)} (매출채권 ${r.ar < 0 ? wonT(-r.ar) : "0원"} 증가)`, level: r.profit <= 0 ? "warn" : "info" });
   const runway = cf.spendMonthly > 0 ? cf.end / cf.spendMonthly : null;
   if (runway !== null) {
     // 정기예금·적금은 현금 잔액에 없지만 회사 자산이라, 더하면 넉넉할 때는 「주의」 대신 「참고」로 낮춘다.
     const withDep = (cf.end + Math.max(cf.deposit, 0)) / cf.spendMonthly;
     const level: Level = runway >= 3 ? "ok" : runway >= 1.5 || withDep >= 3 ? "info" : "warn";
-    rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${W(cf.end)} ÷ 최근 ${cf.spendMonths}개월 평균 영업활동 지출(월 ${W(cf.spendMonthly)}) = ${runway.toFixed(1)}개월분${cf.deposit > 0 ? `. 정기예금·적금 ${W(cf.deposit)}을 포함하면 ${withDep.toFixed(1)}개월분` : ""}`, level });
-  } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${W(cf.end)}`, level: "info" });
+    rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${wonT(cf.end)} ÷ 최근 ${cnt(cf.spendMonths)}개월 평균 영업활동 지출(월 ${wonT(cf.spendMonthly)}) = ${cnt(runway, 1)}개월분${cf.deposit > 0 ? `. 정기예금·적금 ${wonT(cf.deposit)}을 포함하면 ${cnt(withDep, 1)}개월분` : ""}`, level });
+  } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: `현금 잔액 ${wonT(cf.end)}`, level: "info" });
   const warn = rows.filter((x) => x.level === "warn");
   if (!warn.length && rows.every((x) => x.level === "ok")) return { verdict: "양호합니다 — 흑자이고, 영업활동 현금흐름이 이익을 뒷받침하며, 현금 보유도 충분합니다.", level: "ok", rows, runway };
   if (!warn.length) return { verdict: "흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.", level: "info", rows, runway };
@@ -54,13 +53,13 @@ export function diagnose(cf: CashStatement): Diagnosis {
   const key = signs[0].replace("0", "+") + signs[1].replace("0", "-") + signs[2].replace("0", "-");
   const [name, level, what, look] = STATES[key]!;
   const why: string[] = [];
-  if (P.op < 0 && r.ar < 0) why.push(`영업활동 현금흐름이 마이너스인 주된 원인은 매출채권이 ${W(-r.ar)} 증가했기 때문입니다. 세전이익은 ${W(r.profit)}입니다.`);
-  else if (P.op < 0 && r.profit < 0) why.push(`영업활동 현금흐름이 마이너스인 원인은 세전손실(${W(r.profit)})입니다.`);
-  else if (P.op > 0) why.push(`영업활동에서 ${W(P.op)}이 순유입되었습니다(세전이익 ${W(r.profit)}).`);
+  if (P.op < 0 && r.ar < 0) why.push(`영업활동 현금흐름이 마이너스인 주된 원인은 매출채권이 ${wonT(-r.ar)} 증가했기 때문입니다. 세전이익은 ${wonT(r.profit)}입니다.`);
+  else if (P.op < 0 && r.profit < 0) why.push(`영업활동 현금흐름이 마이너스인 원인은 세전손실(${wonT(r.profit)})입니다.`);
+  else if (P.op > 0) why.push(`영업활동에서 ${wonT(P.op)}이 순유입되었습니다(세전이익 ${wonT(r.profit)}).`);
   const finIn = P.cash["대출받음"] + Math.max(P.cash["자본"], 0);
-  if (finIn > 0) why.push(`차입·증자로 ${W(finIn)}이 유입되었고, 상환액은 ${W(-(P.fin - finIn))}입니다.`);
-  else if (P.fin < 0) why.push(`차입금·가수금 ${W(-P.fin)}을 상환했습니다.`);
-  if (signs[1] === "0") why.push(`투자활동 현금흐름은 규모가 작아(${W(P.inv)}) 판정에 영향이 거의 없습니다.`);
+  if (finIn > 0) why.push(`차입·증자로 ${wonT(finIn)}이 유입되었고, 상환액은 ${wonT(-(P.fin - finIn))}입니다.`);
+  else if (P.fin < 0) why.push(`차입금·가수금 ${wonT(-P.fin)}을 상환했습니다.`);
+  if (signs[1] === "0") why.push(`투자활동 현금흐름은 규모가 작아(${wonT(P.inv)}) 판정에 영향이 거의 없습니다.`);
   return { name, level, what, look, signs, why, basis: `${cf.year}년 1월~${cf.months.length}월 누적`, threshold: Math.round(th) };
 }
 
@@ -71,29 +70,29 @@ export function insights(cf: CashStatement): Insight[] {
   const span = `${cf.year}년 1월~${cf.months.length}월`;
   if (r.profit > 0) {
     const ratio = P.op / r.profit;
-    if (ratio >= 0.8) out.push({ title: "이익이 현금으로 회수되고 있습니다", body: `${span} 세전이익 ${W(r.profit)} 대비 영업활동 현금흐름은 ${W(P.op)}입니다(이익 대비 현금 전환율 ${Math.round(ratio * 100)}%).`, look: "행사 종료 후 대금이 기한 내 회수되는지 계속 확인하세요.", level: "ok" });
-    else out.push({ title: "이익 대비 현금 회수가 부족합니다", body: `${span} 세전이익은 ${W(r.profit)}인데 영업활동 현금흐름은 ${W(P.op)}입니다. ${P.op > 0 ? `이익 대비 현금 전환율 ${Math.round(ratio * 100)}%입니다. ` : "흑자이지만 영업활동에서는 현금이 순유출되었습니다. "}자금이 매출채권 등에 묶여 있다는 뜻입니다.`, look: "「매출채권 증감」 행과 미수금 목록을 함께 확인하세요.", level: "warn" });
-  } else if (r.profit < 0) out.push({ title: "세전손실입니다", body: `${span} 세전손실 ${W(r.profit)}, 영업활동 현금흐름 ${W(P.op)}입니다.`, look: "손실이 이어지면 현금 잔액이 줄어듭니다. 비용 항목을 점검하세요.", level: "warn" });
-  if (r.ar < 0 && -r.ar >= Math.max(Math.abs(r.profit) * 0.3, BIG)) out.push({ title: "매출채권이 증가했습니다", body: `${span} 미회수 매출채권이 ${W(-r.ar)} 증가했습니다. 그만큼 매출은 인식했지만 현금은 아직 회수되지 않았습니다.`, look: "회수 기한이 지난 거래처가 있는지 미수금 목록에서 확인하세요.", level: "warn" });
-  else if (r.ar >= BIG) out.push({ title: "매출채권을 많이 회수했습니다", body: `${span} 이전에 인식한 매출채권 중 ${W(r.ar)}이 회수되어 채권 잔액이 감소했습니다.`, look: "이번 기간 현금흐름이 이익보다 큰 이유입니다. 다음 기간에도 같은 수준을 기대하기는 어렵습니다.", level: "info" });
-  if (r.ap >= BIG) out.push({ title: "미지급금이 증가했습니다", body: `${span} 협력업체·카드·급여 미지급액이 ${W(r.ap)} 증가했습니다. 현재 현금 잔액에는 이 금액이 포함되어 있습니다.`, look: "자금 전망의 지급 일정에 이 금액이 반영되어 있는지 확인하세요.", level: "info" });
+    if (ratio >= 0.8) out.push({ title: "이익이 현금으로 회수되고 있습니다", body: `${span} 세전이익 ${wonT(r.profit)} 대비 영업활동 현금흐름은 ${wonT(P.op)}입니다(이익 대비 현금 전환율 ${Math.round(ratio * 100)}%).`, look: "행사 종료 후 대금이 기한 내 회수되는지 계속 확인하세요.", level: "ok" });
+    else out.push({ title: "이익 대비 현금 회수가 부족합니다", body: `${span} 세전이익은 ${wonT(r.profit)}인데 영업활동 현금흐름은 ${wonT(P.op)}입니다. ${P.op > 0 ? `이익 대비 현금 전환율 ${Math.round(ratio * 100)}%입니다. ` : "흑자이지만 영업활동에서는 현금이 순유출되었습니다. "}자금이 매출채권 등에 묶여 있다는 뜻입니다.`, look: "「매출채권 증감」 행과 미수금 목록을 함께 확인하세요.", level: "warn" });
+  } else if (r.profit < 0) out.push({ title: "세전손실입니다", body: `${span} 세전손실 ${wonT(r.profit)}, 영업활동 현금흐름 ${wonT(P.op)}입니다.`, look: "손실이 이어지면 현금 잔액이 줄어듭니다. 비용 항목을 점검하세요.", level: "warn" });
+  if (r.ar < 0 && -r.ar >= Math.max(Math.abs(r.profit) * 0.3, BIG)) out.push({ title: "매출채권이 증가했습니다", body: `${span} 미회수 매출채권이 ${wonT(-r.ar)} 증가했습니다. 그만큼 매출은 인식했지만 현금은 아직 회수되지 않았습니다.`, look: "회수 기한이 지난 거래처가 있는지 미수금 목록에서 확인하세요.", level: "warn" });
+  else if (r.ar >= BIG) out.push({ title: "매출채권을 많이 회수했습니다", body: `${span} 이전에 인식한 매출채권 중 ${wonT(r.ar)}이 회수되어 채권 잔액이 감소했습니다.`, look: "이번 기간 현금흐름이 이익보다 큰 이유입니다. 다음 기간에도 같은 수준을 기대하기는 어렵습니다.", level: "info" });
+  if (r.ap >= BIG) out.push({ title: "미지급금이 증가했습니다", body: `${span} 협력업체·카드·급여 미지급액이 ${wonT(r.ap)} 증가했습니다. 현재 현금 잔액에는 이 금액이 포함되어 있습니다.`, look: "자금 전망의 지급 일정에 이 금액이 반영되어 있는지 확인하세요.", level: "info" });
   let run = 0;
   for (let i = cf.months.length - 1; i >= 0 && cf.months[i]!.op < 0; i--) run++;
-  if (run >= 2) out.push({ title: `영업활동 현금흐름이 ${run}개월 연속 마이너스입니다`, body: `최근 ${run}개월 동안 영업활동 수입보다 지출이 많았습니다(합계 ${W(cf.months.slice(-run).reduce((n, m) => n + m.op, 0))}).`, look: "행사가 몰려 비용이 선집행된 것인지, 채권 회수가 지연된 것인지 매출채권 증감과 함께 확인하세요.", level: "warn" });
-  if (P.op < 0 && P.fin > 0) out.push({ title: "영업활동 부족분을 차입금으로 충당했습니다", body: `${span} 영업활동 현금흐름은 ${W(P.op)}인데 재무활동으로 ${W(P.fin)}이 순유입되었습니다.`, look: "차입금은 상환 의무가 있습니다. 만기·상환 일정과 향후 채권 회수 계획을 함께 확인하세요.", level: "warn" });
-  else if (P.op < 0 && P.total < 0) out.push({ title: "영업활동 유출만큼 현금 잔액이 감소했습니다", body: `${span} 영업활동 현금흐름 ${W(P.op)}, 현금 잔액은 ${W(-P.total)} 감소했습니다.`, look: "현금 보유 개월 수를 자금 전망과 함께 확인하세요.", level: "warn" });
-  else if (P.op > 0 && P.fin < 0) out.push({ title: "영업 현금으로 차입금을 상환했습니다", body: `${span} 영업활동 현금흐름 ${W(P.op)} 중 ${W(-P.fin)}을 차입금·가수금 상환에 사용했습니다.`, look: "부채가 줄어 이자 부담이 감소합니다.", level: "ok" });
+  if (run >= 2) out.push({ title: `영업활동 현금흐름이 ${cnt(run)}개월 연속 마이너스입니다`, body: `최근 ${cnt(run)}개월 동안 영업활동 수입보다 지출이 많았습니다(합계 ${wonT(cf.months.slice(-run).reduce((n, m) => n + m.op, 0))}).`, look: "행사가 몰려 비용이 선집행된 것인지, 채권 회수가 지연된 것인지 매출채권 증감과 함께 확인하세요.", level: "warn" });
+  if (P.op < 0 && P.fin > 0) out.push({ title: "영업활동 부족분을 차입금으로 충당했습니다", body: `${span} 영업활동 현금흐름은 ${wonT(P.op)}인데 재무활동으로 ${wonT(P.fin)}이 순유입되었습니다.`, look: "차입금은 상환 의무가 있습니다. 만기·상환 일정과 향후 채권 회수 계획을 함께 확인하세요.", level: "warn" });
+  else if (P.op < 0 && P.total < 0) out.push({ title: "영업활동 유출만큼 현금 잔액이 감소했습니다", body: `${span} 영업활동 현금흐름 ${wonT(P.op)}, 현금 잔액은 ${wonT(-P.total)} 감소했습니다.`, look: "현금 보유 개월 수를 자금 전망과 함께 확인하세요.", level: "warn" });
+  else if (P.op > 0 && P.fin < 0) out.push({ title: "영업 현금으로 차입금을 상환했습니다", body: `${span} 영업활동 현금흐름 ${wonT(P.op)} 중 ${wonT(-P.fin)}을 차입금·가수금 상환에 사용했습니다.`, look: "부채가 줄어 이자 부담이 감소합니다.", level: "ok" });
   const outs = ITEMS.filter(([k, s]) => s === "op" && c[k] < 0).map(([k]) => [k, -c[k]] as [CashKey, number]);
   const totOut = outs.reduce((n, [, v]) => n + v, 0);
   if (totOut > 0) {
     const [k, v] = outs.reduce((a, b) => (b[1] > a[1] ? b : a));
-    out.push({ title: `영업활동 지출 중 비중이 가장 큰 항목은 「${label(k)}」입니다`, body: `${span} 영업활동 지출 ${W(totOut)} 중 ${W(v)}(${Math.round((v * 100) / totOut)}%)입니다.`, look: k === "카드" ? "법인카드 대금이 크면 결제일에 현금이 일시에 유출됩니다." : "이 항목이 매출과 같은 비율로 움직이는지 월별로 확인하세요.", level: "info" });
+    out.push({ title: `영업활동 지출 중 비중이 가장 큰 항목은 「${label(k)}」입니다`, body: `${span} 영업활동 지출 ${wonT(totOut)} 중 ${wonT(v)}(${Math.round((v * 100) / totOut)}%)입니다.`, look: k === "카드" ? "법인카드 대금이 크면 결제일에 현금이 일시에 유출됩니다." : "이 항목이 매출과 같은 비율로 움직이는지 월별로 확인하세요.", level: "info" });
   }
   const dep = c["정기넣음"] + c["정기찾음"];
-  if (c["정기넣음"] && Math.abs(dep) >= 1_000_000) out.push({ title: "정기예금·적금 가입·해지가 있었습니다", body: `${span} 정기예금·적금에 ${W(-c["정기넣음"])}을 가입하고 ${W(c["정기찾음"])}을 회수했습니다(순증감 ${dep > 0 ? "+" : ""}${W(dep)}).`, look: "정기예금은 현금 잔액에서 제외되지만 회사 자산입니다. 중도 해지 가능 여부(만기)를 확인해 두세요.", level: "info" });
+  if (c["정기넣음"] && Math.abs(dep) >= 1_000_000) out.push({ title: "정기예금·적금 가입·해지가 있었습니다", body: `${span} 정기예금·적금에 ${wonT(-c["정기넣음"])}을 가입하고 ${wonT(c["정기찾음"])}을 회수했습니다(순증감 ${signedWonT(dep)}).`, look: "정기예금은 현금 잔액에서 제외되지만 회사 자산입니다. 중도 해지 가능 여부(만기)를 확인해 두세요.", level: "info" });
   if (cf.months.length > 1) {
     const low = cf.months.reduce((a, b) => (b.end < a.end ? b : a)), last = cf.months.at(-1)!;
-    out.push({ title: `월말 현금 잔액이 가장 낮았던 달은 ${low.month}월입니다`, body: `${low.month}월 말 잔액 ${W(low.end)}, 현재(${last.month}월 말) 잔액 ${W(last.end)}입니다.`, look: "행사 대금 회수 전 달에 잔액이 낮아지는지 매년 같은 시기를 비교하세요.", level: "info" });
+    out.push({ title: `월말 현금 잔액이 가장 낮았던 달은 ${low.month}월입니다`, body: `${low.month}월 말 잔액 ${wonT(low.end)}, 현재(${last.month}월 말) 잔액 ${wonT(last.end)}입니다.`, look: "행사 대금 회수 전 달에 잔액이 낮아지는지 매년 같은 시기를 비교하세요.", level: "info" });
   }
   return out;
 }
@@ -104,15 +103,15 @@ export function improve(cf: CashStatement): Improve[] {
   const P = cf.Y, r = P.rec, c = P.cash, out: Improve[] = [];
   const span = `${cf.year}년 1월~${cf.months.length}월`;
   const y = Number(cf.to.slice(0, 4)), days = Math.max(1, Math.round((Date.UTC(y, Number(cf.to.slice(4, 6)) - 1, Number(cf.to.slice(6, 8))) - Date.UTC(y, 0, 1)) / 86_400_000) + 1), weeks = days / 7;
-  if (r.ar < 0 && -r.ar >= BIG) out.push({ todo: "매출채권 회수기간 단축", why: `${span} 매출채권이 ${W(-r.ar)} 증가했습니다. 영업활동 현금흐름이 이익보다 적은 주된 원인입니다.`, effect: `행사 종료 즉시 세금계산서를 발행하고, 회수 기한이 지난 건은 매주 거래처에 확인합니다. 회수액만큼 영업활동 현금흐름이 개선됩니다(예: 증가분의 절반 회수 시 ${W(Math.floor(-r.ar / 2))}).` });
-  if (P.op < 0 || r.pre < 0) out.push({ todo: "대형 행사는 고객사 선수금(계약금) 수령", why: `${r.pre < 0 ? `협력업체 선급금이 ${W(-r.pre)} 증가했습니다. ` : ""}${span} 영업활동 현금흐름은 ${W(P.op)}입니다. 협력업체 대금은 행사 전에 지급되고 고객사 대금은 행사 후에 회수됩니다.`, effect: "계약 시 고객사 선수금을 받으면 협력업체 선급금을 자체 자금 대신 선수금으로 충당할 수 있습니다. 계약서·견적서 조건에 반영하는 것이 시작입니다." });
+  if (r.ar < 0 && -r.ar >= BIG) out.push({ todo: "매출채권 회수기간 단축", why: `${span} 매출채권이 ${wonT(-r.ar)} 증가했습니다. 영업활동 현금흐름이 이익보다 적은 주된 원인입니다.`, effect: `행사 종료 즉시 세금계산서를 발행하고, 회수 기한이 지난 건은 매주 거래처에 확인합니다. 회수액만큼 영업활동 현금흐름이 개선됩니다(예: 증가분의 절반 회수 시 ${wonT(Math.floor(-r.ar / 2))}).` });
+  if (P.op < 0 || r.pre < 0) out.push({ todo: "대형 행사는 고객사 선수금(계약금) 수령", why: `${r.pre < 0 ? `협력업체 선급금이 ${wonT(-r.pre)} 증가했습니다. ` : ""}${span} 영업활동 현금흐름은 ${wonT(P.op)}입니다. 협력업체 대금은 행사 전에 지급되고 고객사 대금은 행사 후에 회수됩니다.`, effect: "계약 시 고객사 선수금을 받으면 협력업체 선급금을 자체 자금 대신 선수금으로 충당할 수 있습니다. 계약서·견적서 조건에 반영하는 것이 시작입니다." });
   const biz = -c["업체"];
-  if (P.op < 0 && biz > 0) { const wk = Math.round(biz / weeks); out.push({ todo: "협력업체 지급일을 고객사 입금일에 맞추기", why: `${span} 외주·매입 대금 지급액이 ${W(biz)}, 주 평균 ${W(wk)}입니다.`, effect: `협력업체와 「행사 후 ○일 지급」처럼 지급 기한을 정해 고객사 대금 회수 후에 지급하면, 지급을 1주만 늦춰도 현금 잔액이 약 ${W(wk)} 늘어납니다(거래처와의 계약 범위 안에서).` }); }
+  if (P.op < 0 && biz > 0) { const wk = Math.round(biz / weeks); out.push({ todo: "협력업체 지급일을 고객사 입금일에 맞추기", why: `${span} 외주·매입 대금 지급액이 ${wonT(biz)}, 주 평균 ${wonT(wk)}입니다.`, effect: `협력업체와 「행사 후 ○일 지급」처럼 지급 기한을 정해 고객사 대금 회수 후에 지급하면, 지급을 1주만 늦춰도 현금 잔액이 약 ${wonT(wk)} 늘어납니다(거래처와의 계약 범위 안에서).` }); }
   const card = -c["카드"], outs = ITEMS.reduce((n, [k, s]) => n + (s === "op" && c[k] < 0 ? -c[k] : 0), 0);
-  if (card > 0 && outs && card / outs >= 0.15) out.push({ todo: "법인카드 결제일 조정", why: `${span} 법인카드 결제액이 ${W(card)}으로 영업활동 지출의 ${Math.round((card * 100) / outs)}%입니다.`, effect: "카드사별 결제일을 고객사 대금이 많이 회수되는 날 이후로 맞추면 결제일의 현금 부족을 막을 수 있습니다." });
+  if (card > 0 && outs && card / outs >= 0.15) out.push({ todo: "법인카드 결제일 조정", why: `${span} 법인카드 결제액이 ${wonT(card)}으로 영업활동 지출의 ${Math.round((card * 100) / outs)}%입니다.`, effect: "카드사별 결제일을 고객사 대금이 많이 회수되는 날 이후로 맞추면 결제일의 현금 부족을 막을 수 있습니다." });
   const paid = -c["이자낸"], got = c["이자받"];
-  if (c["대출받음"] > 0 || (paid > 0 && P.fin > 0)) out.push({ todo: "차입금 상환 계획을 채권 회수에 연동", why: `${span} 차입금 ${W(c["대출받음"])}이 유입되었고, 이자 ${W(paid)}을 지급했습니다.${c["정기넣음"] && got ? ` 같은 기간 이자 수령액은 ${W(got)}입니다.` : ""}`, effect: "매출채권이 회수되면 차입금 원금을 우선 상환하는 순서를 정해 두면 이자 비용이 줄고 「차입 의존형」에서 벗어납니다. 차입금이 있는 상태에서 여유 자금을 정기예금에 넣으면 보통 이자 수익보다 이자 비용이 큽니다." });
-  if (P.op > 0 && P.fin >= 0 && P.inv >= 0 && P.total > 0) out.push({ todo: "여유 자금 운용 계획 수립", why: `${span} 영업활동에서 ${W(P.op)}이 순유입되어 현금 잔액이 ${W(P.total)} 증가했습니다.`, effect: "향후 3개월 지급 예정액은 보통예금에 두고, 초과분은 차입금 상환이나 단기 정기예금으로 운용하면 유휴 자금이 줄어듭니다." });
+  if (c["대출받음"] > 0 || (paid > 0 && P.fin > 0)) out.push({ todo: "차입금 상환 계획을 채권 회수에 연동", why: `${span} 차입금 ${wonT(c["대출받음"])}이 유입되었고, 이자 ${wonT(paid)}을 지급했습니다.${c["정기넣음"] && got ? ` 같은 기간 이자 수령액은 ${wonT(got)}입니다.` : ""}`, effect: "매출채권이 회수되면 차입금 원금을 우선 상환하는 순서를 정해 두면 이자 비용이 줄고 「차입 의존형」에서 벗어납니다. 차입금이 있는 상태에서 여유 자금을 정기예금에 넣으면 보통 이자 수익보다 이자 비용이 큽니다." });
+  if (P.op > 0 && P.fin >= 0 && P.inv >= 0 && P.total > 0) out.push({ todo: "여유 자금 운용 계획 수립", why: `${span} 영업활동에서 ${wonT(P.op)}이 순유입되어 현금 잔액이 ${wonT(P.total)} 증가했습니다.`, effect: "향후 3개월 지급 예정액은 보통예금에 두고, 초과분은 차입금 상환이나 단기 정기예금으로 운용하면 유휴 자금이 줄어듭니다." });
   return out;
 }
 

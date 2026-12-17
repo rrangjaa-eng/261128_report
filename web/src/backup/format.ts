@@ -7,6 +7,7 @@ import { pickSettings } from "./settings";
 import { readSavedAt, type SavedAt } from "./savedAt";
 import { readLogs, type LogEntry } from "../transfer/history";
 import { seoulStamp } from "../calc/util";
+import { cnt } from "../calc/money";
 
 export const BACKUP_KIND = "report-261128-backup";
 export const BACKUP_VERSION = 1;
@@ -88,7 +89,7 @@ export function backupFileName(now: Date): string {
 /** 백업 안에 든 것: 자료 이름과 줄 수만. 값(금액 등)은 보이지 않는다. */
 export function describeBackup(b: Backup): string[] {
   const line = (where: string, c: Captures) => Object.values(c).map((x) =>
-    `${where}: ${x.label} ${Object.values(x.parts).reduce((n, p) => n + p.rows.length, 0)}행`);
+    `${where}: ${x.label} ${cnt(Object.values(x.parts).reduce((n, p) => n + p.rows.length, 0))}행`);
   const lines = [...line("확장", b.extension), ...line("올린 파일", b.uploads)];
   return lines.length ? lines : ["(자료 없음)"];
 }

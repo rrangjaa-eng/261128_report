@@ -11,6 +11,7 @@ import { EDITS_KEY, readEdits } from "../report/edits";
 import { TRANSFER_KEY, mergeLogs, readLog, readLogs, type LogEntry } from "../transfer/history";
 import { SETTINGS_KEYS, type SettingKey } from "./settings";
 import { SAVED_AT_KEY, cell, emptyValue, isObj, objectMode, readSavedAt, type SavedAt, type Stamp } from "./savedAt";
+import { cnt } from "../calc/money";
 
 export interface SavedValues { madeAt: string | null; checkFixes: Record<string, unknown>; settings: Record<string, unknown>; reportEdits: Record<string, unknown>; savedAt?: SavedAt; transferLog?: LogEntry[] }
 export interface SavedPoint { name: string; madeAt: string | null; counts: { fixes: Record<string, number>; settings: string[]; edits: number } }
@@ -158,7 +159,7 @@ export async function fetchPoints(fetchFn: typeof fetch = fetch): Promise<{ poin
 const FIX_NAME: Record<string, string> = { trades: "거래처 연결", projects: "프로젝트 연결", payDates: "지급요청일", planPairs: "자금계획 짝", vouchers: "출금 전표 짝", seen: "확인 완료" };
 /** 목록 한 줄 설명: 「거래처 잇기 93 · 확인함 7 · 결산 질문 답」 */
 export function describePoint(p: SavedPoint): string {
-  const f = Object.entries(p.counts.fixes).filter(([, n]) => n > 0).map(([k, n]) => `${FIX_NAME[k] ?? k} ${n}건`);
+  const f = Object.entries(p.counts.fixes).filter(([, n]) => n > 0).map(([k, n]) => `${FIX_NAME[k] ?? k} ${cnt(n)}건`);
   const s = p.counts.settings.map((k) => SETTINGS_KEYS[k as SettingKey] ?? k);
   return [...f, ...s, ...(p.counts.edits ? [`대표 보고 수정값 ${p.counts.edits}항목`] : [])].join(" · ") || "직접 정한 값 없음";
 }

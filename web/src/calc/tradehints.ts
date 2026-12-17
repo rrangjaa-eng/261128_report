@@ -10,6 +10,7 @@
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
 import { bankCode } from "../transfer/bank";
+import { cnt } from "./money";
 
 /** 거래처 계좌 한 줄(본인 버킷 계좌 목록의 줄과 같은 칸). number 는 원문이지만 여기서는 끝 4자리만 쓴다. */
 export interface HintAccount { code: string; bank: string; number: string; name?: string; deleted?: boolean }
@@ -89,6 +90,6 @@ export function tradeHints(details: RawRow[], payments: RawRow[], accounts: Hint
 
 /** 후보 한 개를 한 줄 글로(계좌번호는 끝 4자리만). 점검 표 「후보(계좌 일치)」 칸과 고르기 창이 쓴다. */
 export function hintText(h: TradeHint): string {
-  return [`${h.name || "이름 모름"} (${h.code})`, `${h.bank || "은행 모름"} 끝 ${h.last4}`, `요청 상세 ${h.of}건 중 ${h.matched}건 일치`,
+  return [`${h.name || "이름 모름"} (${h.code})`, `${h.bank || "은행 모름"} 끝 ${h.last4}`, `요청 상세 ${cnt(h.of)}건 중 ${cnt(h.matched)}건 일치`,
     h.multi ? "여러 곳" : "", h.bankSure ? "" : "은행 표기 다름"].filter(Boolean).join(" · ");
 }
