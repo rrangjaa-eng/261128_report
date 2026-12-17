@@ -229,7 +229,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     }
     // 대표 월간·연간 「지난달 전망과 견줌」: 같은 해 이번 달 앞의 마지막 연말 어림(확정 + 확보 매출).
     // 계산 결과는 같은 입력이면 함께 쓰는 값이라 고치지 않고 사본에 붙인다.
-    //   대표 보고는 보고하는 해의 전망(outlooks)을 고르므로 해마다 그 해 기록에서 붙인다(1월: 작년 전망엔 작년 12월 어림).
+    //   대표 보고는 보고하는 해의 전망(outlooks)을 고르므로 해마다 그 해 기록에서 붙인다(해마다 그 해 기록의 지난달 어림).
     const ym = today.slice(0, 6);
     m = { ...m, outlook: { ...m.outlook, prev: prevEstimate(log, m.outlook.year, ym) }, outlooks: m.outlooks.map((o) => ({ ...o, prev: prevEstimate(log, o.year, ym) })) };
     model = m;

@@ -150,7 +150,7 @@ export function buildClosing(c: Captures, stored: ClosingAnswers, today: string,
   if (!model) return null;
   const cur = model.st.year === cy ? model : ownNow && ownNow.st.year === cy ? ownNow : null;
   const thisYearEst = cur ? estOf(cur) : null;
-  // 대표 보고는 보고하는 해의 전망을 고른다(1월 월간 = 작년 12월 → 작년 전망, 본인 확인표 = 장부의 해). 해마다 하나, 작년 먼저.
+  // 대표 보고는 보고하는 해의 전망을 고른다(본인 확인표·대표 보고 = 장부의 해. 1월에 여는 작년 12월 보고는 지난 보고라 전망을 넣지 않음). 해마다 하나, 작년 먼저.
   const outlooks = [model, ownNow].filter((x): x is ReturnType<Finish> => !!x).map((x) => x.outlook)
     .filter((o, i, a) => a.findIndex((p) => p.year === o.year) === i).sort((a, b) => a.year - b.year);
   return { ...model, thisYearEst, outlooks, yearPicked: picked !== null && picked === model.closingYear };
@@ -282,7 +282,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 1월처럼 끝난 달이 없으면 연말 어림의 세무조정·감가상각 속도·주주 급여를 며칠 치 × 12달 대신 최근 1년 장부(작년 분개장 + 올해)로 센다
   //   (사용자 카드 2026-12-17 「최근 1년 장부로」). 작년 분개장이 없거나 점검에서 어긋나면 예전처럼 올해 장부 속도로.
   const pacePrev = !yearBasis.closedOnly && prev.lines?.length && prev.check.status !== "fail" ? withoutClosingTransfer(prev.lines) : null;
-  const paceLines = pacePrev ? [...pacePrev, ...lines] : lines;
+  //   올해 분개장에 작년 줄이 섞여 있을 수 있어(엑셀로 합친 분개장 등) 올해 쪽은 올해 날짜만 잇는다(두 번 세지 않음).
+  const paceLines = pacePrev ? [...pacePrev.filter((l) => l.date < `${st.year}0101`), ...lines.filter((l) => l.date >= `${st.year}0101`)] : lines;
   const stP = pacePrev ? trailingYear(stY, paceLines) : stY;
   const depY = { ...depreciationInput(stY, lines, depChoice), ...(pacePrev ? { pace: depreciationInput(stP, paceLines, depChoice).booked } : {}) };
   const depNow = depreciationInput(st, lines, depChoice);

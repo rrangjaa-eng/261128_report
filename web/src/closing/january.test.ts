@@ -43,7 +43,7 @@ describe("1월 연말 추정: 며칠 치를 12달로 늘리지 않는다", () =>
       expect(d.outlook.year).toBe(y - 1);          // 결산 모델 안은 한 해로 맞춘다
       expect(d.outlooks[1]?.method).toBe("예상");     // 올해 전망은 올해 결산 것
       expect(d.thisYearEst).toMatchObject({ year: y, method: "예상", revenue: 130_000_000 });
-      // 대표 보고는 보고하는 해의 전망을 골라 쓴다(1월 월간은 작년 12월 = 작년 전망, 본인 확인표는 올해 장부가 있으면 올해).
+      // 대표 보고는 보고하는 해의 전망을 골라 쓴다(올해 장부가 있으면 올해 것, 작년 결산을 보이는 동안에도).
       expect(d.outlooks.map((o) => o.year)).toEqual([y - 1, y]);
     });
     it(`${y}년 2월: 고르지 않았으면 올해 결산 그대로`, () => {
@@ -116,5 +116,24 @@ describe("1월 연말 추정: 세무조정은 최근 1년 장부로", () => {
     const m = buildClosing(feb, { closingYear: 2027 }, "20270215")!;
     expect(m.yearBasis.closedOnly).toBe(true);
     expect(m.adjYear.find((a) => a.id === "entertain")!.why).not.toContain("최근 1년");
+  });
+});
+
+describe("최근 1년 장부: 올해 분개장에 작년 줄이 섞여 있어도 두 번 세지 않는다(검토 2026-12-17)", () => {
+  it("2027년 1월: 올해 분개장에도 작년 접대비 줄이 있으면 한 번만", () => {
+    const prevE = [...prevRows(2026), j("20260610", "3", "81300", "접대비", 12_000_000, 0), j("20260610", "3", "10300", "보통예금", 0, 12_000_000)];
+    const cur = [...prevE, ...curRows(2027)];   // 엑셀로 합친 분개장처럼 작년 줄이 함께 든 경우
+    const c: Captures = { ...cap(2027), wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: cur as never[] } } }, wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "x", rows: prevE as never[] } } } };
+    const m = buildClosing(c, { closingYear: 2027 }, "20270115")!;
+    expect(m.adjYear.find((a) => a.id === "entertain")!.why).toContain("접대비 12,000,000원");
+  });
+});
+
+import { employeesFrom } from "./shareholders";
+describe("주주 급여(최근 1년): 올해 급여가 없는 사람(작년에 그만둔 사람)은 넣지 않는다", () => {
+  const pay = (d: string, code: string, amt: number) => ({ date: d, voucher: "1", account: "80200", accountName: "직원급여", debit: amt, credit: 0, remark: "", projectCode: null, tradeCode: null, empCode: code, empName: code }) as never;
+  it("2027-01-15 기준 최근 1년", () => {
+    const e = employeesFrom([pay("20260625", "A", 3_000_000), pay("20260625", "B", 3_000_000), pay("20270110", "A", 3_000_000)], 2027, "20270115", 1, "20260116");
+    expect(e.map((x) => [x.code, x.paid])).toEqual([["A", 6_000_000]]);
   });
 });
