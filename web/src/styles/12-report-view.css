@@ -40,11 +40,12 @@
 .rn-i .rl-st, .rn-d { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; }
 .rn-d { color: var(--muted); font-variant-numeric: tabular-nums; }
 @media screen and (min-width: 861px) {
-  #page-reports:has(> .pane[data-pane="list"]:not([hidden]), > .pane[data-pane="report"]:not([hidden])) { display: grid; grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "nav head" "nav pane"; column-gap: 24px; }
+  #page-reports:has(> .pane[data-pane="list"]:not([hidden]), > .pane[data-pane="report"]:not([hidden])) { display: grid; grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "back back" "nav head" "nav pane"; column-gap: 24px; }
   #page-reports:has(> .pane[data-pane="report"]:not([hidden])) > #report-list { display: block; }
   #page-reports > #report-list { grid-area: nav; padding-top: 4px; }
   #page-reports > .page-head { grid-area: head; }
   #page-reports > .pane { grid-area: pane; }
+  #page-reports > .backbar { grid-area: back; }   /* 돌아가기 줄(shell 이 쪽 맨 앞에 붙임)은 목록·보고 위 한 줄 */
   /* 목록이 옆에 있으니 보고 위 종류 고르기·「← 보고서 목록」은 두지 않는다(휴대폰은 그대로). */
   #page-reports > .pane[data-pane="report"] .rv-kinds, #page-reports > .pane[data-pane="report"] .rv-head .back { display: none; }
 }

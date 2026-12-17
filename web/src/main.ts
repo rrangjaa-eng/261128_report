@@ -229,26 +229,37 @@ const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) =>
 /** 보고서 왼쪽 목록(시안 C): 이번에 낼 것·낸 것·다른 보고. 안 낸 대표 보고 수를 메뉴에.
  *  넓은 화면은 목록과 보고(A4)를 나란히 — 메뉴로 오면(#reports·#reports/list) 먼저 낼 보고를 오른쪽에 연다. 휴대폰은 목록만 한 화면. */
 const wideReports = matchMedia("(min-width: 861px)");
-function drawReportList() {
+function reportRowsNow() {
   const rows = reportPage.list();
   // 업무 보고 상태: 오늘 일지를 적었는지(시안 「어제 일 안 적음」 자리)
   const wr = rows.find((r) => r.log), n = worklog.todayCount();
   if (wr) Object.assign(wr, n ? { status: `오늘 ${cnt(n)}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
-  if (/^#reports(\/list)?$/.test(location.hash) && wideReports.matches && rows.length) {
+  return rows;
+}
+/** 왼쪽 목록만(보고서 주소를 오갈 때). 넓은 화면에서 메뉴로 오면 먼저 낼 보고로 바로 간다. */
+function drawReportNav(rows = reportRowsNow()): boolean {
+  if (/^#reports(\/(?!report|mgmt)[^/]*)?$/.test(location.hash) && wideReports.matches && rows.length) {   // 목록 칸 주소(#reports·#reports/list·모르는 하위)
     const first = rows.find((r) => r.open.startsWith("#report/") && r.tone !== "ok") ?? rows[0]!;
-    location.replace(first.open);
-    return;
+    shell.redirect(first.open);
+    return false;
   }
   $("report-list").innerHTML = reportNav(rows, reportPage.printed(), location.hash);
+  return true;
+}
+/** 목록·현황 요약·메뉴 배지(계산이 끝났을 때, 인쇄·고친 값 저장 뒤). */
+function drawReportList() {
+  const rows = reportRowsNow();
+  if (!drawReportNav(rows)) return;
   drawSummary();
   // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
   const wk = rows.find((r) => r.open === "#report/week");
   shell.badge("reports", wk && wk.tone !== "ok" ? "금요일" : "");
 }
-addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportList(); });
-wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
+addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportNav(); });
+wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
+// 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·요약·배지를 다시 그린다(나란히 보이는 왼쪽 목록이 옛 상태로 남지 않게).
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { drawReportList(); saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") drawReportList(); void saveCloudAgain(); });
 reportRows = () => reportPage.list();
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); }, onSplits: () => { void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });

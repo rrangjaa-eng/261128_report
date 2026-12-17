@@ -132,6 +132,9 @@ export function mountShell(h: ShellHooks) {
   // ── 돌아가기 줄(제안 5): 쪽 안의 링크·찾기·오늘 할 일로 다른 화면에 건너갔을 때만 ──
   let jump: { from: string; what: string } | null = null;   // 다음 hashchange 가 건너가기인지
   let back: { hash: string; label: string; what: string; y: number } | null = null;
+  // 화면이 주소를 바로 다른 주소로 바꾼 곳(replace): 그 주소에서 떠나는 hashchange 는 돌아가기 줄을 지우지 않는다.
+  // 바꾸기가 앞 hashchange 가 오기 전에 일어날 수 있어(두 이벤트 모두 바뀐 주소를 봄) 떠난 주소(oldURL)로 가린다.
+  let redirectFrom: string | null = null;
   const scrollBox = (page: Element | null) => page?.querySelector<HTMLElement>(".pane:not([hidden]) .fit-scroll, :scope > .fit-scroll") ?? null;
   const curPage = () => document.querySelector<HTMLElement>("main > .page:not([hidden])");
   document.addEventListener("click", (e) => {
@@ -147,11 +150,13 @@ export function mountShell(h: ShellHooks) {
     setTimeout(() => { if (e.defaultPrevented) jump = null; }, 0);
   }, true);
   addEventListener("hashchange", (e) => {
-    const from = jump?.from ?? new URL((e as HashChangeEvent).oldURL).hash;
+    const old = new URL((e as HashChangeEvent).oldURL).hash, from = jump?.from ?? old;
+    const redirected = redirectFrom !== null && old === redirectFrom;
+    if (redirected) redirectFrom = null;
     const a = routeOf(from, ownPartOf), b = routeOf(location.hash, ownPartOf);
     if (jump && (a.menu !== b.menu || a.pane !== b.pane) && !/^#own\//.test(from)) {
       back = { hash: from, label: labelOf(from), what: jump.what, y: scrollBox(document.getElementById(`page-${a.menu}`))?.scrollTop || scrollY || 0 };
-    } else if (!jump && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
+    } else if (!jump && !redirected && back && location.hash !== back.hash) back = null;   // 메뉴로 옮기면 지움
     jump = null;
   }, true);
   function drawBack(page: HTMLElement) {
@@ -251,6 +256,8 @@ export function mountShell(h: ShellHooks) {
     /** 본인 확인표를 다시 그린 뒤(#own/<항목>이면 그 항목이 든 메뉴로) */
     refresh() { const r = routeOf(location.hash, ownPartOf); if (r.menu !== cur.menu || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },
     route: () => cur,
+    /** 화면이 지금 주소를 다른 주소로 바로 바꿀 때(보고서 메뉴 → 먼저 낼 보고): 방문 기록을 늘리지 않고, 돌아가기 줄은 그대로. */
+    redirect(to: string) { if (location.hash === to) return; redirectFrom = location.hash; location.replace(to); },
     /** 메뉴 옆 작은 숫자·글(없으면 숨김) */
     badge(id: "today" | "log" | "reports" | "closing" | "data" | "watch", text: string, title = "") { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; el.title = text ? title : ""; },
     /** 위 줄 자료 기준 시각과 왼쪽 메뉴 아래 */

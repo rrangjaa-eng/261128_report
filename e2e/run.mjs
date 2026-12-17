@@ -113,6 +113,11 @@ async function withExtension(vp) {
     });
     if (vp.name === "phone") { if (s.hash !== "#reports" || !s.nav || s.doc) problems.push(`휴대폰 보고서 메뉴가 목록 한 화면이 아님: ${JSON.stringify(s)}`); return; }
     if (!/^#report\//.test(s.hash) || !s.nav || !s.doc || s.on !== s.hash || s.kinds) problems.push(`넓은 화면 보고서 메뉴가 목록+보고가 아님: ${JSON.stringify(s)}`);
+    // 현황 「보고서 목록」 링크로 오면 먼저 낼 보고로 바로 가도 돌아가기 줄은 남는다(검토 지적: replace 가 돌아가기 줄을 지움), 줄은 목록·보고 위.
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(500);
+    await page.locator('#page-today a[href="#reports/list"]').first().click(); await page.waitForTimeout(700);
+    const b = await page.evaluate(() => { const x = document.querySelector("#page-reports > .backbar"), n = document.querySelector("#report-list"); return { hash: location.hash, back: x?.textContent ?? "", above: !!x && !!n && x.getBoundingClientRect().bottom <= n.getBoundingClientRect().top + 1 }; });
+    if (!/^#report\//.test(b.hash) || !b.back.includes("현황") || !b.above) problems.push(`현황에서 온 보고서 돌아가기 줄 ${JSON.stringify(b)}`);
   });
   if (vp.name === "phone") await step(`휴대폰 · 작은 탭을 바꾸면 쪽 맨 위로`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(400);

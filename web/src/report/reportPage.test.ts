@@ -235,7 +235,7 @@ describe("보고서 위 안내 두 줄 정리(2026-12-04 제안서 14번)", () =
 
 describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
   const rows: ReportRow[] = [
-    { kind: "대표 주간 보고", period: "12/18 지급 주", status: "금요일 제출 · 제출 전", tone: "warn", open: "#report/week" },
+    { kind: "대표 주간 보고", period: "12/18 지급 주", status: "금요일 제출 · 제출 전", tone: "warn", open: "#report/week", key: "2026-12-18" },
     { kind: "대표 월간 보고", period: "11월", status: "제출함 12/2", tone: "ok", open: "#report/month" },
     { kind: "대표 연간 보고", period: "2026년 누계", status: "만들지 못함 · 분개장 없음", tone: "bad", open: "#report/year" },
     { kind: "경영관리 보고", period: "대표 보고 근거", status: "근거 대조 5/6 맞음", tone: "warn", open: "#mgmt/week" },
@@ -263,8 +263,11 @@ describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
     expect(h).toMatch(/<a class="rn-i" href="#report\/week\/2026-12-12\/p" aria-current="page">/);
     expect(h).not.toMatch(/href="#report\/week" aria-current/);   // 인쇄본을 볼 때는 인쇄본 줄만
     expect(h).toContain("data-log-open");
-    expect(reportNav(rows, [], "#report/week/2026-12-11")).toMatch(/href="#report\/week" aria-current="page"/);   // 다시 셈 주도 주간 줄
+    expect(reportNav(rows, [], "#report/week/2026-12-18")).toMatch(/href="#report\/week" aria-current="page"/);   // 이번 기간을 기간 칸으로 연 주소도 주간 줄
+    expect(reportNav(rows, [], "#report/week/2026-12-04")).not.toContain("aria-current");   // 지난 기간(인쇄본 아님)은 표시 없음(검토 지적)
+    expect(reportNav(rows, [], "#report/week/2026-11-27/p")).not.toContain("aria-current");   // 목록 밖 옛 인쇄본도
+    expect(reportNav([], [], "#reports")).toContain('href="#report/team"');   // 자료가 없어도 팀장 보고 링크
     expect(reportNav(rows, [], "#report/week")).toContain("아직 인쇄한 보고가 없습니다");
-    expect(reportNav([], [], "#reports/list")).toContain("분개장을 수집하면 만듭니다");
+    expect(reportNav([], [], "#reports/list")).toContain("분개장을 수집하면 대표 보고를 만듭니다");
   });
 });
