@@ -2,7 +2,7 @@
 // 숫자는 본인 확인표와 같은 모델·같은 체크(금요일 출금)를 쓰고, 숫자·글자를 누르면 #own/<항목> 으로 간다.
 // 지난달 잔액·매출·이익은 분개장에서 바로 계산한다(fromCalc). [인쇄] 때 남긴 숫자는
 // ①그때 계산할 수 없는 값(지난주 밀린 돈) ②그때의 예상 잔액과 오늘 실제 잔액 비교(예상 오차)에만 쓴다.
-import { failed } from "../failNote";
+import { failed, refuseInput } from "../failNote";
 import { updateStored, guardedStore, type Backend } from "../localstore";
 import type { ReportModel } from "./model";
 import type { ViewState } from "./docs";
@@ -23,7 +23,7 @@ import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { isoAddDays, toIso } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
-import { amt, cnt, pctPt, signedAmt, wonT } from "../calc/money";
+import { amt, cnt, isBlank, parseLooseAmount, pctPt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -216,13 +216,20 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
   return `<form method="dialog" class="ed-form" data-kind="${kind}" data-key="${esc(key)}"><h2>${row.title} 수정</h2><p class="meta">${esc(raw.label)}</p>${row.fields.map((f) => `<div class="ed-field">${input(f)}</div>`).join("")}<div class="ed-btns"><button type="submit" class="tool-btn primary" value="save">저장</button><button type="submit" class="tool-btn" value="reset">원래대로</button><button type="submit" class="tool-btn" value="cancel" formnovalidate>닫기</button></div></form>`;
 }
 
+/** 금액 칸 가운데 못 읽는 글(비우지 않았는데 금액으로 못 읽음)이 든 첫 칸 이름. 없으면 null. */
+export function wonFieldBad(kind: EditKind, get: (name: string) => string | null): string | null {
+  const f = FIELDS[kind].fields.find((x) => x.type === "won" && !isBlank(get(x.field)) && parseLooseAmount(get(x.field) ?? "") === null);
+  return f ? f.field : null;
+}
+
 /** 입력 창 값 → 칸 값(원자료 모양으로). */
 export function formValues(kind: EditKind, get: (name: string) => string | null, checked: (name: string) => boolean): Record<string, Val> {
   const out: Record<string, Val> = {};
   for (const f of FIELDS[kind].fields) {
     if (f.type === "bool") { out[f.field] = checked(f.field); continue; }
     const v = (get(f.field) ?? "").trim();
-    if (f.type === "won") { const d = v.replace(/[^\d-]/g, ""); out[f.field] = d && d !== "-" ? Number(d) : kind === "inv" ? null : 0; }
+    // 금액 칸: 금액 읽기 한 곳. 비우면 계산서는 없음·그 밖은 0. 못 읽는 글은 저장 전에 막는다(wonFieldBad).
+    if (f.type === "won") out[f.field] = isBlank(v) ? (kind === "inv" ? null : 0) : parseLooseAmount(v);
     else out[f.field] = v.replace(/\s+/g, " ");
   }
   return out;
@@ -550,6 +557,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (!f.classList.contains("ed-form")) return;
     e.preventDefault();
     const how = ((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? "save";
+    if (how === "save") {
+      const bad = wonFieldBad(f.dataset.kind as EditKind, (n) => (new FormData(f).get(n) as string | null));
+      if (bad) { refuseInput(f.querySelector<HTMLInputElement>(`[name="${bad}"]`), "금액은 1,000 꼴 원 단위 숫자로 넣어 주세요."); return; }
+    }
     f.closest("dialog")?.close?.();
     f.closest("dialog")?.removeAttribute("open");
     const base = lastRaw;

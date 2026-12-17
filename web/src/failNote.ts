@@ -17,3 +17,10 @@ export function failed(what: string) {
     sink(`${what}(${why(e)}).`);
   };
 }
+
+/** 못 읽는 입력: 저장하지 않고 그 칸에 까닭을 띄운다. 칸을 고치면 알림이 풀린다(금액 칸 등). */
+export function refuseInput(i: HTMLInputElement | null, why: string): void {
+  if (!i) return;
+  i.setCustomValidity(why); i.reportValidity();
+  i.addEventListener("input", () => i.setCustomValidity(""), { once: true });
+}

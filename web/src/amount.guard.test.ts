@@ -7,20 +7,25 @@ import { describe, expect, it } from "vitest";
 type Fs = { readFileSync(p: URL, e: "utf8"): string; readdirSync(p: URL, o: { recursive: true }): string[] };
 const fs = (await import("node:" + "fs")) as Fs;
 const DIRS = ["web/src/", "extension/src/", "server/"];
-const SRC = /\.(ts|js|mjs)$/, TEST = /\.test\.|\/test\/|^test\//;
+const SRC = /\.(ts|tsx|js|mjs|cjs)$/, TEST = /\.test\.|\/test\/|^test\//;
 
-/** 쉼표(와 단위)를 지워 숫자로 읽기: .replace(/,/g, "") · .replace(/[,\s원]/g, "") 꼴, 쉼표 든 숫자 꼴 검사 /[\d,]+/. */
-const COPY = /\.replace\(\/(?:,|\[[^\]]*,[^\]]*\])\/g,\s*""\)|\[\\d,\]\+/;
+/** 쉼표·숫자 아닌 글자를 지워 숫자로 읽기, 쉼표 든 숫자 꼴 검사. 따옴표·u 깃발·replaceAll·split/join 꼴도. (\D 는 날짜·번호 다듬기라 뺌) */
+const COPY = [
+  /\.replace\(\s*\/(?:,|\[[^\]]*,[^\]]*\]|\[\^\\d[^\]]*\])\/[gu]*,\s*(?:""|''|``)\s*\)/,
+  /\.replaceAll\(\s*["'`],["'`]/,
+  /\.split\(\s*["'`],["'`]\s*\)\.join\(\s*(?:""|''|``)\s*\)/,
+  /\[\\d,\]\+|\[,\\d\]\+|\[0-9,\]\+|\[,0-9\]\+/,
+];
 
 const ONE = "server/amount.mjs";
-/** 다른 꼴이라 남는 곳(파일 → 줄 수 고정): 조문 글의 한글 단위 금액(「1천450만원」·「2억원」, korAmount) 읽기. 쉼표 든 숫자 금액은 parseAmount 로 읽는다. */
-const ALLOW: Record<string, number> = { "web/src/closing/lawwatch.ts": 1 };
-const hits = DIRS.flatMap((dir) => { const d = new URL(`../../${dir}`, import.meta.url); return fs.readdirSync(d, { recursive: true }).map(String)
+/** 다른 꼴이라 남는 곳(파일 + 그 줄 글자): 조문 글의 한글 단위 금액(「1천450만원」·「2억원」, korAmount) 읽기. 쉼표 든 숫자 금액은 parseAmount 로 읽는다. */
+const ALLOW: { file: string; text: string }[] = [{ file: "web/src/closing/lawwatch.ts", text: 'let rest = text.replace(/[\\s,]/g, "").replace("원", ""), total = 0;' }];
+const over = DIRS.flatMap((dir) => { const d = new URL(`../../${dir}`, import.meta.url); return fs.readdirSync(d, { recursive: true }).map(String)
   .filter((f) => SRC.test(f) && !TEST.test(f) && !f.includes("node_modules") && dir + f !== ONE)
-  .flatMap((f) => fs.readFileSync(new URL(f, d), "utf8").split("\n").map((l, i) => ({ at: `${dir}${f}:${i + 1}`, l })))
-  .filter(({ l }) => COPY.test(l)).map((h) => h.at); });
-const fileOf = (at: string) => at.replace(/:\d+$/, "");
-const over = hits.filter((at) => hits.filter((h) => fileOf(h) === fileOf(at)).length > (ALLOW[fileOf(at)] ?? 0));
+  .flatMap((f) => fs.readFileSync(new URL(f, d), "utf8").split("\n").map((l, i) => ({ file: dir + f, at: `${dir}${f}:${i + 1}`, l })))
+  .filter(({ l }) => COPY.some((re) => re.test(l)))
+  .filter(({ file, l }) => !ALLOW.some((a) => a.file === file && l.trim() === a.text))
+  .map((h) => h.at); });
 
 describe("금액 글 읽기는 server/amount.mjs 한 곳", () => {
   it("쉼표를 지워 숫자로 읽는 사본이 없다", () => {

@@ -5,7 +5,7 @@ import type { ViewState } from "./docs";
 import { projection } from "./docs";
 import { day, esc, md } from "./format";
 import { isoAddDays as addDays } from "../calc/util";
-import { amt, pctPtT, signedAmt, wonT } from "../calc/money";
+import { amt, parseLooseAmount, pctPtT, signedAmt, wonT } from "../calc/money";
 
 export interface WhatIf {
   /** 입금 예정이 모두 며칠 늦어지나(0~60) */
@@ -22,13 +22,14 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, N
 
 /** 입력 글자 → 가정(범위를 벗어나면 가장 가까운 값). */
 export function readWhatIf(get: (name: string) => string | null, m: ReportModel): WhatIf {
-  const num = (s: string | null) => Number(String(s ?? "").replace(/[^\d.-]/g, "")) || 0;
+  /** 비우거나 못 읽으면 가정 없음(dflt). */
+  const num = (s: string | null, dflt = 0) => parseLooseAmount(String(s ?? ""), ["원", "%", "일"]) ?? dflt;
   const from = m.fourWeeks.weeks[0]?.from ?? m.asOf, to = m.fourWeeks.weeks.at(-1)?.to ?? m.asOf;
   const d = get("extraDate") ?? "";
   const pct = get("inPct");
   return {
     delayDays: Math.round(clamp(num(get("delayDays")), 0, 60)),
-    inPct: pct === null || pct.trim() === "" ? 100 : clamp(num(pct), 0, 100),
+    inPct: clamp(num(pct, 100), 0, 100),
     extraOut: Math.max(0, Math.round(num(get("extraOut")))),
     extraDate: /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= from && d <= to ? d : from,
   };

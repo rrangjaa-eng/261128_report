@@ -19,15 +19,6 @@ export function readPair(debitRaw: unknown, creditRaw: unknown): { debit: number
   return { debit, credit };
 }
 
-/** 비율 '12.5%' → 12.5. 못 읽으면 null. */
-export function parsePercent(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v !== "string") return null;
-  const s = v.trim().replace(/\s*%$/, "").replace(/^-\s+/, "-");
-  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
-  return Number(s) + 0;
-}
-
 // ── 금액 꼴 하나(사용 편의성 3-나, 2026-12-17). 화면·보고·근거 글이 모두 이것만 쓴다(moneyFormat.standard.test 가 막음).
 //    표 칸 = amt(숫자만, 원 단위), 글 = wonT(「N원」), 증감 = signedAmt(「+·−」), 요약·카드 = eok(「억·만」).
 type Amount = number | null | undefined;

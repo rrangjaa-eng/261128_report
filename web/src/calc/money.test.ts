@@ -49,7 +49,7 @@ describe("readPair(차변, 대변)", () => {
   });
 });
 
-import { parseLooseAmount, parsePercent } from "./money";
+import { parseLooseAmount } from "./money";
 describe("인트라넷 금액·비율", () => {
   it("끝의 '원'과 공백을 떼고 읽는다", () => {
     expect(parseLooseAmount("1,000원")).toBe(1000);
@@ -66,10 +66,10 @@ describe("인트라넷 금액·비율", () => {
     expect(parseLooseAmount(1500)).toBe(1500);
   });
   it("비율 '12.5%' → 12.5", () => {
-    expect(parsePercent("12.5%")).toBe(12.5);
-    expect(parsePercent("-3 %")).toBe(-3);
-    expect(parsePercent("")).toBeNull();
-    expect(parsePercent("x")).toBeNull();
+    expect(parseLooseAmount("12.5%", ["%"])).toBe(12.5);
+    expect(parseLooseAmount("-3 %", ["%"])).toBe(-3);
+    expect(parseLooseAmount("", ["%"])).toBeNull();
+    expect(parseLooseAmount("x", ["%"])).toBeNull();
   });
 });
 
