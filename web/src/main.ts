@@ -10,14 +10,14 @@ import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
-import { makeStore, indexedDbBackend, mergeCaptures, readNoted, updateStored, guardedStore, type Captures } from "./localstore";
+import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
-import { mountReport, renderReportList } from "./report/reportPage";
+import { mountReport, reportNav } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
@@ -38,6 +38,7 @@ import { mountProof } from "./proof";
 import { shownYear, defaultPeriod, mountCosts } from "./costs/ui";
 import { costLines } from "./costs/table";
 import { flagCount, mountWatch } from "./watch/view";
+import { writeNotesKind } from "./watch/notesForm";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
@@ -227,31 +228,50 @@ function toast(msg: string) {
 }
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
 const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(failed("업무일지에 기록하지 못했습니다")); };
-/** 보고서 목록 칸: 대표 주간·월간·연간·경영관리 보고의 기간·제출 상태. 안 낸 대표 보고 수를 메뉴에. */
-function drawReportList() {
+/** 보고서 왼쪽 목록(시안 C): 이번에 낼 것·낸 것·다른 보고. 안 낸 대표 보고 수를 메뉴에.
+ *  넓은 화면은 목록과 보고(A4)를 나란히 — 메뉴로 오면(#reports·#reports/list) 먼저 낼 보고를 오른쪽에 연다. 휴대폰은 목록만 한 화면. */
+const wideReports = matchMedia("(min-width: 861px)");
+function reportRowsNow() {
   const rows = reportPage.list();
   // 업무 보고 상태: 오늘 일지를 적었는지(시안 「어제 일 안 적음」 자리)
   const wr = rows.find((r) => r.log), n = worklog.todayCount();
   if (wr) Object.assign(wr, n ? { status: `오늘 ${cnt(n)}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
-  $("report-list").innerHTML = renderReportList(rows);
+  return rows;
+}
+/** 왼쪽 목록만(보고서 주소를 오갈 때). 넓은 화면에서 메뉴로 오면 먼저 낼 보고로 바로 간다. */
+function drawReportNav(rows = reportRowsNow()): boolean {
+  if (/^#reports(\/(?!report|mgmt)[^/]*)?$/.test(location.hash) && wideReports.matches && rows.length) {   // 목록 칸 주소(#reports·#reports/list·모르는 하위)
+    const first = rows.find((r) => r.open.startsWith("#report/") && r.tone !== "ok") ?? rows[0]!;
+    shell.redirect(first.open);
+    return false;
+  }
+  $("report-list").innerHTML = reportNav(rows, reportPage.printed(), location.hash);
+  return true;
+}
+/** 목록·현황 요약·메뉴 배지(계산이 끝났을 때, 인쇄·고친 값 저장 뒤). */
+function drawReportList() {
+  const rows = reportRowsNow();
+  if (!drawReportNav(rows)) return;
   drawSummary();
   // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
   const wk = rows.find((r) => r.open === "#report/week");
   shell.badge("reports", wk && wk.tone !== "ok" ? "금요일" : "");
 }
-addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
+addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportNav(); });
+wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportNav(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
-const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
+// 인쇄·고친 값 저장은 목록 상태(제출함·수정값·낸 것)를 바꾸므로 목록·요약·배지를 다시 그린다(나란히 보이는 왼쪽 목록이 옛 상태로 남지 않게).
+const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { drawReportList(); saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") drawReportList(); void saveCloudAgain(); });
 reportRows = () => reportPage.list();
 const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); void saveCloudAgain(); }, onSplits: () => { void saveCloudAgain(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
 // 경영 살핌(#watch): 왼쪽 요약 목록 + 오른쪽 자세히·왜 늘었나. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
-// 경영 살핌 직접 넣는 칸(정부지원금 조건): 저장 직전에 다시 읽어 쓰고(updateStored), 경영 살핌만 다시 계산한다.
+// 경영 살핌 직접 넣는 칸: 저장 직전 값에 고친 종류만 바꿔 쓰고(writeNotesKind), 경영 살핌만 다시 계산한다.
 const watchStore = guardedStore(backend);
 const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!, {
-  write: async (n) => { await updateStored(backend, WATCH_NOTES, readWatchNotes, () => n); },
+  write: (kind, list) => writeNotesKind(backend, kind, list),
   refresh: () => recalc("notes"),
 });
 // 자금계획 변동(#pchg): 줄마다 처음 기록된 예정일·금액 ↔ 지금(서버 줄 기록 /api/planlog).
@@ -496,7 +516,7 @@ const recalc = makeRecalc([
     // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나.
     // 못 읽었으면(null) 계산은 빈 값, 입력 표는 잠근다(빈 표를 저장해 저장된 조건을 지우지 않게). 못 읽음 판정은 guardedStore 한 곳.
     const read = await watchStore.get(WATCH_NOTES, "경영 살핌에 직접 넣은 칸");
-    const shownNotes = watchStore.ok(WATCH_NOTES) ? readWatchNotes(read) : null, notes = shownNotes ?? { subsidy: [] };
+    const shownNotes = watchStore.ok(WATCH_NOTES) ? readWatchNotes(read) : null, notes = shownNotes ?? readWatchNotes(null);
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
       ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams, requests: om.requestVsEvent ?? null, loans: om.loans ?? null, minCash: om.minCash, cards: om.cardUses ?? null } : { breakeven: null, scorecard: null, projects: null, teams: null, requests: null, loans: null, minCash: null, cards: null }), worklog: worklog.current(), ledger: getLedger() }) : null;

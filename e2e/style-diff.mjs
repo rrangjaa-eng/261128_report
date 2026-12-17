@@ -110,7 +110,7 @@ async function open(url, vp) {
   await fakeExtension(page, captures);
   await fakeApi(page, { latest: null, extension: true, log: { unknownApi: [], worklogPosts: [] } });
   await page.goto(url + "/#today");
-  await page.waitForFunction(() => /수집|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list table"), null, { timeout: 20000 });
+  await page.waitForFunction(() => /수집|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list .rep-nav, #report-list table"), null, { timeout: 20000 });
   return page;
 }
 
