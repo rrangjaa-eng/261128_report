@@ -138,7 +138,7 @@ describe("통합고용 3년차(#26): 재작년에 늘어난 몫도 센다", () =
       const L = (d: string, a: string, dr: number, cr: number, nm: string): JournalLine => ({ ...line(d, "1", a, dr, cr), accountName: nm });
       const ls = [L(`${y}0105`, "10800", 1_000_000_000, 0, "외상매출금"), L(`${y}0105`, "40100", 0, 1_000_000_000, "용역매출")];
       const A = { founded: "2015-03-02", industry: "전시·행사 대행업", region: "수도권 안(과밀억제권역 밖)", independent: "아니오", headcountNow: 8, headcountPrev: 7 };
-      const run = (a: object) => judgeCredits({ st: statementsFrom([], ls, `${y}1130`), lines: ls, answers: a as never, computedTax: 50_000_000 }).results.find((x) => x.id === "employment")!;
+      const run = (a: object) => judgeCredits({ st: statementsFrom([], ls, `${y}1130`), lines: ls, answers: a as never, computedTax: 50_000_000, revenueYear: { amount: 1_000_000_000, detail: "장부 매출" } }).results.find((x) => x.id === "employment")!;
       const ask = run(A);
       expect(ask.checks.flatMap((c) => c.ask ?? [])).toEqual(expect.arrayContaining(["hcPrevPrev", "hcPrev3"]));
       const all = run({ ...A, hcPrevPrev: 6, hcPrev3: 4 });
@@ -150,7 +150,7 @@ describe("통합고용 3년차(#26): 재작년에 늘어난 몫도 센다", () =
       const L = (d: string, a: string, dr: number, cr: number, nm: string): JournalLine => ({ ...line(d, "1", a, dr, cr), accountName: nm });
       const ls = [L(`${y}0105`, "10800", 1_000_000_000, 0, "외상매출금"), L(`${y}0105`, "40100", 0, 1_000_000_000, "용역매출")];
       const A = { founded: "2015-03-02", industry: "전시·행사 대행업", region: "수도권 안(과밀억제권역 밖)", independent: "아니오", headcountNow: 7, headcountPrev: 7 };
-      const run = (a: object) => judgeCredits({ st: statementsFrom([], ls, `${y}1130`), lines: ls, answers: a as never, computedTax: 50_000_000 }).results.find((x) => x.id === "employment")!;
+      const run = (a: object) => judgeCredits({ st: statementsFrom([], ls, `${y}1130`), lines: ls, answers: a as never, computedTax: 50_000_000, revenueYear: { amount: 1_000_000_000, detail: "장부 매출" } }).results.find((x) => x.id === "employment")!;
       expect(run(A).checks.flatMap((c) => c.ask ?? [])).toEqual(expect.arrayContaining(["hcPrevPrev", "hcPrev3"]));
       const r = run({ ...A, hcPrevPrev: 4, hcPrev3: 4 });
       expect(r.amount).toBe(3 * perHead("수도권", y - 1, 2, false));

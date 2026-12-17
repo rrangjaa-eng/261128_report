@@ -172,16 +172,16 @@ describe("손계산 장부 ↔ 시산표(합계잔액)", () => {
     expect(h.saving).toBe(27_500);
     expect(st.pretax).toBe(before);
   });
-  it("법인세 연말 어림: 3달 세전이익 × 4, 접대비는 한도 안(조정 0)", () => {
+  it("법인세 연말 어림: 남은 달 예상이 없으면 3달 세전이익 그대로(12달로 늘리지 않음), 접대비는 한도 안(조정 0)", () => {
     const st = statementsFrom(opening, lines, asOf);
     const adj = taxAdjustments(st, lines, {}, { yearEnd: true });
     expect(adj.find((a) => a.id === "entertain")!.amount).toBe(0);
     const e = estimateTax(st, adj, { yearEnd: true });
-    expect(e.pretax).toBe(130_600_000);
-    // 1억 3,060만 × 10%(2억 이하, 2026년 세율) = 13,060,000. 지방소득세 10% = 1,306,000.
-    expect(e.computed).toBe(13_060_000);
-    expect(e.local).toBe(1_306_000);
-    expect(e.payable).toBe(14_366_000);
+    expect(e.pretax).toBe(32_650_000);
+    // 3,265만 × 10%(2억 이하, 2026년 세율) = 3,265,000. 지방소득세 10% = 326,500.
+    expect(e.computed).toBe(3_265_000);
+    expect(e.local).toBe(326_500);
+    expect(e.payable).toBe(3_591_500);
   });
   it("부가세 1분기 = 예수금 500만 − 대급금 120만 = 380만(4/25). 3월 말 예수금 잔액 0 이라 원천세 없음", () => {
     const r = taxPayments(lines, [], asOf, "20260430", opening);

@@ -51,7 +51,7 @@ function teamSection(m: ReportModel): string {
   const gapTxt = (r: number | null, g: number | null) => (r == null || g == null ? "–" : r >= g ? `+${(r - g).toFixed(1)}% 달성` : `<b>${(r - g).toFixed(1).replace("-", "−")}% 미달</b>`);
   const pc1 = (r: number | null) => (r == null ? "–" : `${r.toFixed(1)}%`);
   const rateCells = (t: ReportModel["teams"][number]) => !hasR ? "" : `<td class="n">${pc1(t.targetRate ?? null)}</td><td class="n">${pc1(nowRate(t))}<span class="sub">${gapTxt(nowRate(t), t.targetRate ?? null)}</span></td>${hasY ? `<td class="n">${pc1(yo(t))}</td><td class="n">${gapTxt(yo(t), t.targetRate ?? null)}</td>` : ""}`;
-  const head = ["팀", "당월 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 비용|n", "올해 이익|n", ...(hasR ? ["목표 수익률|n", "지금 수익률|n", ...(hasY ? ["연말 예상 수익률(보통)|n", "연말 달성|n"] : [])] : [])];
+  const head = ["팀", "당월 매출|n", hasT ? "올해 매출 / 목표|n" : "올해 매출|n", ...(hasT ? ["달성|n"] : []), "올해 비용|n", "올해 이익|n", ...(hasR ? ["목표 수익률|n", "지금 수익률|n", ...(hasY ? ["연말 예상 수익률|n", "연말 달성|n"] : [])] : [])];
   // 올해 비용 = 같은 부서 손익(deptPL)의 원가 + 판관비 → 매출 − 비용 = 이익.
   const costYtd = (t: ReportModel["teams"][number]) => { const d = m.deptPL?.find((x) => x.id === t.id); return d ? d.ytd.cost + d.ytd.sga : null; };
   const body = m.teams.map((t) =>

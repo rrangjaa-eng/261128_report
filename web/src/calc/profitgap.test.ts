@@ -5,7 +5,7 @@ import type { ProjectResult, ProjectResults } from "./projects";
 const P = (code: string, o: { quote: number | null; budget: number | null; rev: number; cost: number; lines?: number; pending?: number; old?: boolean }): ProjectResult => ({
   code, name: `가상 ${code}`, inIntranet: !o.old, teamCode: null, team: "",
   revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null, prior: { revenue: 0, cost: 0, evidence: [] },
-  whole: { revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null },
+  whole: { revenue: o.rev, cost: o.cost, profit: o.rev - o.cost, rate: null }, wholeToday: { revenue: o.rev, cost: o.cost },
   plan: { quote: o.quote, budget: o.budget, profit: null, rate: null }, budgetUse: null,
   pending: { amount: o.pending ?? 0, ids: o.pending ? ["pay:1"] : [], items: [] }, ambiguous: [], prepaid: { amount: 0, evidence: [] },
   evidence: { revenue: Array(o.lines ?? 1).fill("r"), cost: [] },
@@ -13,7 +13,7 @@ const P = (code: string, o: { quote: number | null; budget: number | null; rev: 
 });
 const R = (ps: ProjectResult[], stale: ProjectResults["stalePayments"] = []): ProjectResults => ({
   projects: ps, unassigned: { revenue: 0, cost: 500, evidence: ["x"] }, totals: { revenue: 0, cost: 0 }, unassignedShare: { revenue: null, cost: null },
-  unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], prepaid: { items: [], open: [] }, check: { id: "", title: "", status: "ok", detail: "" },
+  unreadablePayments: [], projectConflicts: [], stalePayments: stale, bookedByLiability: [], matched: [], matchedAhead: [], prepaid: { items: [], open: [] }, check: { id: "", title: "", status: "ok", detail: "" },
 });
 /** 행사일: 「YYYYMMDD」(하루) 또는 「시작-끝」(기간). */
 const opt = (ev: Record<string, string>, hasPrev = true) => ({ asOf: "20261130", hasPrev, closedOf: () => false,
@@ -118,4 +118,14 @@ it("「원인 모름」은 관리팀 승인 끝난 프로젝트에서도 접지 
   const rows = [{ code: "A", parts: [{ key: "cost_less" as const, amount: 5 }, { key: "unknown" as const, amount: 1 }] }];
   const { kept } = gapScope(rows, () => ({ lead: true, mgmt: true }));
   expect(kept[0]!.parts.map((p) => p.key)).toEqual(["unknown", "out_mgmt"]);
+});
+
+describe("프로젝트 이익 차이: 미리 넣은 원가 줄에 들어간 요청(ahead)은 「승인 전 요청」으로 세지 않음(사용자 카드 2026-12-17)", () => {
+  it("ahead 요청은 원인에서 빼고 나머지로", () => {
+    const p = P("A", { quote: 2_000, budget: 1_000, rev: 2_000, cost: 900, pending: 330 });
+    p.pending.items = [{ id: "pay:1", amount: 330, date: null, partner: "병", ahead: true }];
+    const g = profitGap(R([p]), opt({ A: "20261001" }));
+    expect(parts(g, "A")).toEqual({ cost_less: 100 });
+    expect(g.rows[0]!.pending).toEqual({ ids: [], amount: 0 });
+  });
 });

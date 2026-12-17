@@ -50,3 +50,13 @@ describe("lineChart x 글씨", () => {
     expect(svg).toContain(">d21<"); expect(svg).toContain(">d27<");
   });
 });
+
+import { stackBar } from "./charts";
+describe("올해 전망 쌓은 막대(확정 · 확보 · 목표까지)", () => {
+  it("세 번째 칸 「목표까지 나머지」는 빗금 없이 흰 칸 — 빗금은 어림(새 일감)처럼 읽혀 쓰지 않는다", () => {
+    const h = stackBar({ label: "t", parts: [{ label: "확정", value: 30 }, { label: "확보", value: 10 }, { label: "목표까지 나머지", value: 10 }], target: { label: "목표", value: 50 } });
+    expect(h).not.toContain("sb-hatch");
+    const fills = [...h.matchAll(/<rect [^>]*fill="([^"]+)" stroke=/g)].map((m) => m[1]);
+    expect(fills.slice(0, 3)).toEqual(["#3a3a3a", "#a8a8a8", "#fff"]);   // 막대 세 칸(뒤는 같은 색 범례)
+  });
+});

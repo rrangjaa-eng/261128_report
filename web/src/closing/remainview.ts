@@ -14,9 +14,9 @@ const diff = (a: number | null, b: number | null) => (a === null || b === null ?
 export function remainHow(m: ClosingModel): string {
   const r = m.remain, bm = +r.basis.slice(4, 6);
   if (r.method === "없음") return "한 해가 완료된 장부라 연말 추정은 장부 누계 그대로입니다.";
-  if (r.method === "늘림") return `인트라넷 프로젝트 자료가 없어 예전 방법대로 지금까지 속도로 12개월을 채웠습니다.`;
-  if (r.open) return `연말 추정 = ${bm}월 지금까지 장부 + 남은 ${r.months}달 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.`;
-  return `연말 추정 = 마감 월(${bm}월)까지 장부 + 남은 ${r.months}달 예상입니다.${m.asOf !== r.basis ? ` 진행 중인 ${+m.asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 장부 대신 예상으로 셉니다.` : ""}`;
+  const none = r.noIntranet ? " 인트라넷 프로젝트 자료가 없어 남은 매출·원가는 넣지 않았습니다(판관비만)." : "";
+  if (r.open) return `연말 추정 = ${bm}월 지금까지 장부 + 남은 ${r.months}달 예상입니다. 끝난 달이 없어 판관비는 ${r.sgaFrom ? `${r.sgaFrom.slice(0, 4)}년 ${+r.sgaFrom.slice(4, 6)}월 실제로` : `${bm}월 지금까지 속도로`} 셉니다.${none}`;
+  return `연말 추정 = 마감 월(${bm}월)까지 장부 + 남은 ${r.months}달 예상입니다.${m.asOf !== r.basis ? ` 진행 중인 ${+m.asOf.slice(4, 6)}월은 전표가 덜 들어왔을 수 있어 장부 대신 예상으로 셉니다.` : ""}${none}`;
 }
 
 const WORDS: [string, string][] = [
