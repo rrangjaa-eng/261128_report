@@ -1,8 +1,8 @@
 // 엿본 응답을 개인정보를 뺀 줄 목록으로 바꿔 확장 배경에 넘긴다.
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
-import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, reqCounts, AUTO_ONLY_SOURCES, HR_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, reqCounts, reqListCount, AUTO_ONLY_SOURCES, HR_SOURCES } from "./lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, HR_SCREENS, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -33,6 +33,8 @@ window.addEventListener("message", (e) => {
   if (auto && HR_SOURCES.includes(source)) {
     const b = typeof m.body === "string" ? m.body : "";
     c.shape = [reqShape(m.url, b), reqCounts(m.url, b)].filter(Boolean).join(" | ").slice(0, 800);
+    const ek = Object.values(HR_SCREENS).find((d) => d.source === source)?.earnerKey;
+    if (ek) c.earners = reqListCount(m.url, b, ek);   // 묶음 6-2: 고른 소득자 수(0이면 받는 쪽이 그해를 받지 않음)
   }
   if (source === "wehago_card") {   // cond: 조회 조건(진단용), shape: 요청 경로와 값 이름(0.11.12 진단용 — 「구분」 값이 요청 어디에 있는지 확인)
     cardSent += 1;

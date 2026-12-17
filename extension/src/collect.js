@@ -323,8 +323,10 @@ export function makeCollector({ replaceSources: save }) {
       if (r?.year && r.year !== String(year)) { fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`); continue; }
       const m = got.at(-1);   // 마지막 조회(조건을 고른 뒤 누른 것)
       if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
-      // 요청모양(묶음 6): 값 이름과 목록 개수만 — 소득자를 몇 명 골라 조회했는지 다음 고침에서 확인하려고(값·이름은 남기지 않음).
-      results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "", ...(m.shape ? { 요청모양: m.shape } : {}) } } });
+      // 묶음 6-2: 소득자를 고르는 화면은 요청에 소득자가 실렸는지로 확인한다(머리줄 체크를 누른 것만 믿지 않음). 0명이면 그해는 받지 않는다.
+      if (def.earnerKey && !(m.earners > 0)) { fail("소득자를 고르지 못한 채 조회되어(요청에 소득자 0명) 받지 않았습니다"); continue; }
+      // 요청모양(묶음 6): 값 이름과 목록 개수만(값·이름은 남기지 않음).
+      results.push({ year, part: { rows: m.rows, info: { 받은시각: m.at, 받은줄수: m.rows.length, 기준연도: String(year), 화면연도: r?.year || "", ...(def.earnerKey ? { 고른소득자수: m.earners } : {}), ...(m.shape ? { 요청모양: m.shape } : {}) } } });
     }
     const done = settleYears(results, old, () => true);
     if (done.error) throw new Error(done.error);
