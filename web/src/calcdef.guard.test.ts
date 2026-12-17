@@ -110,4 +110,26 @@ describe("계산 정의 한 곳", () => {
     if ((view.match(/<option value="">미확인<\/option>\$\{q\.options/g) ?? []).length > 1) hits.push("web/src/closing/view.ts (qField)");
     expect(hits).toEqual([]);
   });
+  it("보고서 화면은 모델·원래 파일 값을 읽고 다시 빼지 않는다(보고서 안 다시 빼기 묶음)", () => {
+    const hits: string[] = [];
+    const rules: [RegExp, string][] = [
+      [/\.revenue - [\w.]+\.cost - [\w.]+\.sga\b/, "web/src/calc/profit.ts"],                         // 영업이익(opProfit)
+      [/\+ \w+\.(?:iProfit|bProfit), 0\)|\.filter\(\(\w+\) => \w+\.diff\)\.length/, "web/src/calc/profitgap.ts"], // 프로젝트 차이 합(gapTotals)
+      [/causes\.set\(c\.key|c\.n\+\+; c\.amount \+=/, "web/src/calc/profitgap.ts"],                    // 원인별 합(gapSummary)
+      [/f\.month === (?:lm|m\.lastMonth)\.month\)\?\.end\b|- \w+\.inTotal \+ \w+\.outTotal/, "web/src/report/fromCalc.ts"], // 월초·월말 잔액(lastMonth.start·end)
+      [/isCash\(\w+\.account\) && \w+\.date > /, "web/src/report/fromCalc.ts"],                           // 달말 잔액 거꾸로 빼기(cashEndOf)
+      [/getUTCDay\(\) \+ 6\) % 7\) \+ 3/, "web/src/report/docs.ts"],                                       // 주차의 목요일(weekThu)
+      [/(?:monthEnd|monthLast|isoMonthEnd)\([^)]*\) < [\w.]*asOf \? (?:monthEnd|monthLast|isoMonthEnd)\(/, "web/src/report/docs.ts"],             // 보고 기간 끝(periodEnd)
+      [/if \(t === "bool"\) return v \? "예" : "아니오"/, "web/src/report/edits.ts"],                         // 고친 값 보이기(editValueText)
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      for (const [re, own] of rules) if (f !== own && re.test(src)) hits.push(`${f} (${own})`);
+    }
+    // 한 파일 안에서도 한 번만: 주차 목요일·달말 잔액·지난 달 고르기.
+    const once: [string, RegExp][] = [["web/src/report/docs.ts", /getUTCDay\(\) \+ 6\) % 7\) \+ 3/g], ["web/src/report/fromCalc.ts", /isCash\(\w+\.account\) && \w+\.date > /g],
+      ["web/src/report/reportPage.ts", /period < \w+ \? endOfMonth\(|period < \(monthModel/g]];
+    for (const [f, re] of once) if ((fs.readFileSync(path.join(ROOT, f), "utf8").match(re) ?? []).length > 1) hits.push(`${f} (한 번만)`);
+    expect(hits).toEqual([]);
+  });
 });

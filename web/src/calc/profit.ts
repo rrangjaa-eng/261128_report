@@ -46,6 +46,9 @@ export function plSum<K>(lines: readonly JournalLine[], q: { from?: string; to?:
   return out;
 }
 
+/** 영업이익 = 매출 − 원가 − 판관비(부서 손익·달 손익 모두 이 셈 하나, 보고서 안 다시 빼기 묶음). */
+export const opProfit = (x: { revenue: number; cost: number; sga: number }): number => x.revenue - x.cost - x.sga;
+
 export interface MonthPL {
   month: string;
   revenue: number; cost: number;

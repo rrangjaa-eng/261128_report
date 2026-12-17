@@ -14,6 +14,8 @@ import { TODO_LABEL } from "./checkActs";
 import { CLUE_RULES } from "../calc/gapclues";
 import { payLabel } from "../calc/payreq";
 import { pct, amt, cnt, pctPt, signedAmt, signedWonT, wonT } from "../calc/money";
+import { opProfit } from "../calc/profit";
+import { gapTotals } from "../calc/profitgap";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
 /** 올해 프로젝트 표의 계산 방법: 화면엔 그리지 않고(표가 위에서 바로 시작, 시안) 줄을 누르면 서랍에 보인다. */
@@ -57,13 +59,12 @@ function teamSection(m: ReportModel): string {
   const body = m.teams.map((t) =>
     `<tr id="r-team-${esc(t.id)}"><td>${esc(t.name)}</td><td class="n">${amt(t.actualMonth)}</td><td class="n">${amt(t.actualYtd)}${t.targetYear ? `<span class="sub">목표 ${amt(t.targetYear)}</span>` : ""}</td>${hasT ? `<td class="n">${t.targetYear ? `${pct(t.actualYtd / t.targetYear, 0)}` : "–"}</td>` : ""}<td class="n">${costYtd(t) == null ? "–" : amt(costYtd(t)!)}</td><td class="n">${t.profitYtd == null ? "–" : amt(t.profitYtd)}</td>${rateCells(t)}</tr>`);
   const d = m.deptPL ?? [];
-  const pl = (x: { revenue: number; cost: number; sga: number }) => x.revenue - x.cost - x.sga;
   const gp = teamGross;
   const depts = d.length ? `<details class="more" id="r-o-dept"><summary>부서별 손익 ${cnt(d.length)}곳 (올해)</summary>
 <p class="meta">분개장 부서 코드로 나눈 매출 − 원가 − 판관비(급여 포함), 모두 장부 값 그대로. 부서 합계는 회사 이익 표와 같습니다. 매출이 없는 부서 비용은 팀에 나누지 않았습니다. 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것(월간 대표 보고 팀 표).</p>
 ${table(["부서", "매출|n", "원가 + 판관비|n", "팀 총이익|n", "이익|n"], d.map((x) =>
-  `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${amt(x.ytd.revenue)}</td><td class="n">${amt(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${amt(x.ytd.sga)}</span></td><td class="n">${amt(gp(x.ytd))}<span class="sub">프로젝트 판관비 ${amt(x.ytd.sgaProject ?? 0)}</span></td><td class="n"><b>${amt(pl(x.ytd))}</b></td></tr>`),
-  `<tr><th>합계</th><td class="n">${amt(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${amt(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${amt(d.reduce((a, x) => a + gp(x.ytd), 0))}</td><td class="n">${amt(d.reduce((a, x) => a + pl(x.ytd), 0))}</td></tr>`)}
+  `<tr id="r-dept-${esc(x.id)}"><td>${esc(x.name)}${x.team ? "" : `<span class="sub">매출 없는 부서</span>`}</td><td class="n">${amt(x.ytd.revenue)}</td><td class="n">${amt(x.ytd.cost + x.ytd.sga)}<span class="sub">판관비 ${amt(x.ytd.sga)}</span></td><td class="n">${amt(gp(x.ytd))}<span class="sub">프로젝트 판관비 ${amt(x.ytd.sgaProject ?? 0)}</span></td><td class="n"><b>${amt(opProfit(x.ytd))}</b></td></tr>`),
+  `<tr><th>합계</th><td class="n">${amt(d.reduce((a, x) => a + x.ytd.revenue, 0))}</td><td class="n">${amt(d.reduce((a, x) => a + x.ytd.cost + x.ytd.sga, 0))}</td><td class="n">${amt(d.reduce((a, x) => a + gp(x.ytd), 0))}</td><td class="n">${amt(d.reduce((a, x) => a + opProfit(x.ytd), 0))}</td></tr>`)}
 </details>` : "";
   return table(head, body) + `<p class="meta no-print">팀 목표(매출·수익률)는 <a href="#own/team-goal">프로젝트 탭</a>에서 반영합니다.</p>` + depts;
 }
@@ -143,7 +144,7 @@ function gapOwn(m: ReportModel): string {
   const g = m.profitGap;
   if (!g) return "";
   const diffRows = g.rows.filter((r) => r.diff);
-  const sI = g.rows.reduce((a, r) => a + r.iProfit, 0), sB = g.rows.reduce((a, r) => a + r.bProfit, 0);
+  const { iProfit: sI, bProfit: sB } = gapTotals(g.rows);
   const ex = g.excluded;
   const fixKeys = new Set(g.summary.filter((c) => c.stays === "수정하면 없어짐").map((c) => c.key));
   const fixN = diffRows.filter((r) => r.parts.some((p) => fixKeys.has(p.key))).length;
