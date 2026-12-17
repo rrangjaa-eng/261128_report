@@ -9,6 +9,7 @@ import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
 import { wonT } from "../calc/money";
+import { staffPayOf, staffCount, hasNameless } from "./headcount";
 
 const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
 const W = (n: number | null | undefined) => wonT(n);
@@ -62,9 +63,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
 
   // 달별 매출 비중(회사 전체): 실적 없는 달은 실적 달 평균만큼.
   const byMonth = Array(12).fill(0) as number[];
-  let salary = 0, other = 0, lastWage = 0;
-  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, lastEmp = new Set<string>();
-  let lastNoCode = false;
+  let salary = 0, other = 0;
   // 팀(매출 있는 부서)의 총이익에 들어가는 프로젝트 코드 붙은 판관비만 급여·기타에서 뺀다. 매출 없는 부서·부서 없는 것은 급여·기타에 남긴다.
   const tp = teamProfit(i.lines, from, to);
   const teamCodes = new Set(tp.depts.filter((d) => d.revenue > 0).map((d) => d.code));
@@ -77,7 +76,6 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
     if ((l.wehagoProject || l.projectCode) && teamCodes.has(l.deptCode ?? "")) { /* 팀 총이익 쪽 */ }
     else if (inAny(l.account, SALARY)) salary += v;
     else other += v;
-    if (inAny(l.account, STAFF_WAGE) && l.date.startsWith(lastYm) && l.debit > 0) { lastWage += l.debit; if (l.empCode) lastEmp.add(l.empCode); else lastNoCode = true; }
   }
   const known = byMonth.slice(0, closed).filter((v) => v > 0);
   const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
@@ -91,7 +89,11 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   }
 
   // 팀(부서 코드)별
-  const perHead = lastEmp.size && !lastNoCode ? lastWage / lastEmp.size : null;
+  // 1명당 급여 = 마감 달 직원 인건비(STAFF_WAGE 802~805) ÷ 그 달 직원 수 — 직원 수 세기 한 곳(headcount.ts).
+  const lastYm = `${Y}${String(closed).padStart(2, "0")}`, sp = staffPayOf(i.lines, STAFF_WAGE, `${lastYm}01`, `${lastYm}31`);
+  const lastHeads = staffCount(sp, lastYm);
+  const lastWage = [...(sp.byMonth.get(lastYm)?.values() ?? [])].reduce((n, e) => n + [...e.values()].reduce((a, v) => a + Math.max(0, v), 0), 0);
+  const perHead = lastHeads && !hasNameless(sp, lastYm) ? lastWage / lastHeads : null;
   const teams: TeamPlan[] = [];
   let noGrowth = 0, hireCost = Array(12).fill(0) as number[], hiresAsked = 0;
   for (const d of tp.depts) {
@@ -118,7 +120,7 @@ export function budgetPlan(i: BudgetInput): BudgetPlan {
   basis.push(`급여 = 올해 급여·상여·퇴직급여(계정 801~806, 프로젝트 코드가 붙은 것은 팀 총이익에서 뺐으므로 제외) ${W(salary)}을 연환산해 × (1 + 급여 인상률 ${pctText(raise)}), 12개월에 똑같이 나눔.`);
   basis.push(`기타 판관비 = 팀 총이익에 넣지 않은 나머지 판관비(매출 없는 부서의 프로젝트 코드 붙은 것 포함) ${W(other)}을 연환산해 × (1 + 물가 ${pctText(infl)}), 12개월에 똑같이 나눔(감가상각비는 장부에 반영된 금액).`);
   if (hiresAsked) {
-    if (perHead !== null) basis.push(`늘릴 인원 ${hiresAsked}명은 입사 달부터 1명당 한 달 ${W(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${W(lastWage)} ÷ ${lastEmp.size}명 × (1 + 급여 인상률))을 더했습니다.`);
+    if (perHead !== null) basis.push(`늘릴 인원 ${hiresAsked}명은 입사 달부터 1명당 한 달 ${W(perHead * (1 + raise))}(${Y}년 ${closed}월 직원 급여 ${W(lastWage)} ÷ ${lastHeads}명 × (1 + 급여 인상률))을 더했습니다.`);
     else missing.push(`늘릴 인원 ${hiresAsked}명의 급여를 넣지 못했습니다 — ${Y}년 ${closed}월 급여 전표에 사원 코드가 없어 1명당 급여를 알 수 없습니다.`);
   }
   if (numAns(A, "bg_raise") === null || numAns(A, "bg_inflation") === null) missing.push("급여 인상률·물가 상승률을 반영하지 않은 항목은 0%로 셌습니다.");

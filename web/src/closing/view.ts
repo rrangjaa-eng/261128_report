@@ -10,6 +10,7 @@ import type { CreditResult, Question, Verdict } from "./credits";
 import { articleLabel, type ArticleRef } from "./lawcheck";
 import { PRIOR_FIELDS } from "./oldinput";
 import { NO_WAGE, OWN_WAGE } from "./shareholders";
+import { sameEmp } from "./headcount";
 import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
@@ -214,7 +215,7 @@ function creditCalcHtml(m: ClosingModel) {
 /** 주주 칸: 한 줄에 한 명. 회사 급여는 장부 급여 줄의 사원 코드로 고른다. */
 function shareholderHtml(m: ClosingModel) {
   const empOpts = (sel: string) => [`<option value="">미확인</option>`, `<option value="${NO_WAGE}"${sel === NO_WAGE ? " selected" : ""}>${termShow(NO_WAGE)}</option>`,
-    ...m.employees.map((e) => `<option value="${esc(e.code)}"${sel === e.code ? " selected" : ""}>[${esc(e.code)}] ${esc(e.name)} · 연 ${won(e.paid)}</option>`),
+    ...m.employees.map((e) => `<option value="${esc(e.code)}"${sameEmp(sel, e.code) ? " selected" : ""}>[${esc(e.code)}] ${esc(e.name)} · 연 ${won(e.paid)}</option>`),
     `<option${sel === OWN_WAGE ? " selected" : ""}>${OWN_WAGE}</option>`].join("");
   const v = (n: number | null) => (n === null ? "" : String(n));
   const row = (i: number, r: ClosingModel["shareholderForm"][number] | null) => `<fieldset class="sh-row" data-sh-row="${i}"><details class="lines" data-key="sh-${i}"${r?.name ? "" : " open"}><summary>주주 ${i + 1}${r?.name ? ` · ${esc(r.name)} · 지분 ${esc(v(r.share ?? null) || "모름")}%` : ""}</summary>

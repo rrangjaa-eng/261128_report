@@ -33,7 +33,7 @@ import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
 import { loanBooks } from "../calc/loans";
 import { bookOpeningByTrade } from "../calc/openingtrade";
-import { headcountOf } from "./headcount";
+import { headcountOf, staffPayOf, staffCount } from "./headcount";
 import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
 import { byTrade } from "../calc/sales";
@@ -379,14 +379,10 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const habitAmt = habits.reduce((n, h) => n + h.amount, 0);
   // 거래처 쏠림: 거래처별 매출은 calc/sales.ts byTrade 한 곳(대표 보고·경영 살핌과 같은 값).
   const revBy = byTrade(lines, `${st.year}0101`, st.to, "sales").filter((r) => r.tradeCode).map((r) => r.amount);
-  const staffBy = new Map<string, Set<string>>();
-  for (const l of lines) {
-    if (l.date < `${st.year}0101` || l.date > st.to) continue;
-    // 신용평가 상시 직원 수: 직원급여(802)만. 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
-    if (l.empCode && isCode(l.account, "staffPay")) (staffBy.get(l.date.slice(0, 6)) ?? staffBy.set(l.date.slice(0, 6), new Set()).get(l.date.slice(0, 6))!).add(l.empCode);
-  }
+  // 신용평가 상시 직원 수: 직원급여(802)만, 직원 수 세기 한 곳(headcount.ts). 임원급여(801)는 뺀다(사용자 카드 2026-12-16). 잡급 일용직·상여만 받은 사람은 세지 않는다.
+  const staffPay = staffPayOf(lines, ["staffPay"], `${st.year}0101`, st.to);
   const revTop = revBy.filter((x) => x > 0).sort((a, b) => b - a), revSum = revTop.reduce((a, b) => a + b, 0);
-  const staffMonth = [...staffBy.keys()].sort().pop();
+  const staffMonth = [...staffPay.byMonth.keys()].sort().pop();
   const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
   const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);
   const credit = creditPreview(st, {
@@ -397,7 +393,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
     loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.asOf, st.year),   // 잔액은 센 마지막 날, 만기 지남은 오늘 기준
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
-    staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
+    staff: staffMonth ? { n: staffCount(staffPay, staffMonth), month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),
     lastYear: { agency: crS("lastAgency"), date: crS("lastDate"), year: crN("lastYear"), grade: crS("lastGrade"), cr: crS("lastCR"), note: crS("lastNote"),
       debt: crN("lastDebt"), equity: crN("lastEquity"), borrow: crN("lastBorrow"), current: crN("lastCurrent"), opm: crN("lastOpm"), icr: crN("lastIcr"), revenue: crN("lastRevenue") },
