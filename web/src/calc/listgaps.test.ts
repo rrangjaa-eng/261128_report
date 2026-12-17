@@ -15,5 +15,8 @@ describe("인트라넷 목록 줄 번호·합계 줄", () => {
     const base = [{ 번호: "0" }, { 번호: "2", pro_num: "5" }, { 번호: "1", pro_num: "6" }];
     expect(sameYearList([{ 번호: "0" }, { 번호: "1", pro_num: "5" }], base, "project")).toBe(true);
     expect(sameYearList([{ 번호: "0" }], base, "project")).toBe(false);
+    // 고유번호를 못 읽은 지급요청 목록: 번호 1..k 가 올해 1..M 안에 들어도 같은 목록이 아니다(리뷰 지적).
+    expect(sameYearList([{ 번호: "1", quo_num: "" }], [{ 번호: "2", quo_num: "" }, { 번호: "1", quo_num: "" }], "payment")).toBe(false);
+    expect(sameYearList([{ 번호: "0" }], [{ 번호: "0" }], "project")).toBe(false);
   });
 });
