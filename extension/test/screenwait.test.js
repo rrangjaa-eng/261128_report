@@ -54,8 +54,10 @@ describe("화면 답이 응답보다 먼저 와도 보낸 응답을 다 받는�
         onUpdated: { addListener: (f) => queueMicrotask(() => f(nextId - 1, { status: "complete" })), removeListener: () => {} },
         sendMessage: async (id) => {
           const year = +urls.get(id).match(/yminsa=(\d{4})/)[1];
-          setTimeout(() => col.intercept(id, { type: "captured", source: "wehago_payroll", auto: true, key: `k${year}`, rows: [{ 달: `${year}01`, 금액: 1 }], seq: 1 }), 1500);
-          return { ok: true, year: String(year), sent: 1 };
+          // 다시 읽힌 화면(page B)은 번호가 1부터다. 앞 화면(page A)이 보낸 큰 번호로 「다 왔다」고 보면 안 된다.
+          col.heard(id, 9, "A");
+          setTimeout(() => col.intercept(id, { type: "captured", source: "wehago_payroll", auto: true, key: `k${year}`, rows: [{ 달: `${year}01`, 금액: 1 }], seq: 1, page: "B" }), 1500);
+          return { ok: true, year: String(year), sent: 1, page: "B" };
         },
       },
     };

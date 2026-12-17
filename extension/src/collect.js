@@ -39,17 +39,21 @@ export function makeCollector({ replaceSources: save }) {
 
   // 화면이 보낸 응답 번호(묶음 6, 2026-12-17): 탭마다 받은 가장 큰 seq. 화면 답(reply)의 sent 만큼 받을 때까지 기다린다(예전: 300ms 잠깐 기다림).
   const heardSeq = new Map();
-  function heard(tabId, seq) { if (Number.isFinite(seq) && seq > (heardSeq.get(tabId) || 0)) heardSeq.set(tabId, seq); }
+  // 화면이 다시 읽히면 번호가 1부터 다시 시작하므로 화면 표(page)마다 센다.
+  function heard(tabId, seq, page = "") {
+    const k = `${tabId}|${page}`;
+    if (Number.isFinite(seq) && seq > (heardSeq.get(k) || 0)) heardSeq.set(k, seq);
+  }
   /** 화면이 답하기 전에 보낸 응답(sent 번까지)이 배경에 다 올 때까지. 번호가 없는 답(예전 화면 스크립트)은 기다리지 않는다. 시간은 상한(5초)으로만. */
   async function drained(tabId, r, ms = 5000) {
-    const want = Number(r?.sent);
+    const want = Number(r?.sent), k = `${tabId}|${r?.page || ""}`;
     if (!(want > 0)) return;
-    for (const t0 = Date.now(); (heardSeq.get(tabId) || 0) < want && Date.now() - t0 < ms && !stopped(); ) await sleep(50);
+    for (const t0 = Date.now(); (heardSeq.get(k) || 0) < want && Date.now() - t0 < ms && !stopped(); ) await sleep(50);
   }
 
   /** 탭에서 온 captured 를 단계가 가로챘으면 true(저장소에 바로 쓰지 않음). */
   function intercept(tabId, msg) {
-    heard(tabId, msg?.seq);
+    heard(tabId, msg?.seq, msg?.page);
     // 멈춘 수집의 탭에서 늦게 온 응답은 받지도 쓰지도 않는다(평소 조회로 저장되지 않게).
     if (dropTabs.has(tabId)) return true;
     const f = listeners.get(tabId);
@@ -226,6 +230,8 @@ export function makeCollector({ replaceSources: save }) {
     }
     if (!got.length && r?.error) throw new Error(r.error);
     if (!got.length) throw new Error(`${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다(조건·오류 응답만 왔을 수 있음)`);
+    // 초기이월은 계정 목록(bsflist_01)이 와야 받는다(묶음 6): 다른 목록만 왔으면 화면이 알린 까닭으로 단계를 실패로 두고 예전 자료를 그대로 둔다.
+    if (r?.noList) throw new Error(r.error);
     const last = new Map();
     for (const m of got) last.set(m.key, m);   // 같은 열쇠는 마지막 것
     // 받은 응답이 올해 것인지(연 화면의 기수·요청의 연도 칸): 1월에 위하고가 작년 기수로 답하면 작년 값을 올해 자리에 두지 않는다.

@@ -13,6 +13,7 @@ let openingPhase = "";
 let openingAccts = [];
 // 보낸 응답 번호(묶음 6, 2026-12-17): 응답마다 붙이고 답(reply)에 「몇 번까지 보냈나」(sent)를 싣는다. 배경은 그만큼 받을 때까지 기다린다(시간 짐작 대신).
 let seq = 0;
+const page = Math.random().toString(36).slice(2, 10);   // 이 화면 표(다시 읽히면 번호가 1부터라 배경이 화면마다 센다)
 
 window.addEventListener("message", (e) => {
   const m = e.data;
@@ -39,6 +40,7 @@ window.addEventListener("message", (e) => {
     c.shape = reqShape(m.url, typeof m.body === "string" ? m.body : "");
   }
   c.seq = ++seq;
+  c.page = page;
   chrome.runtime.sendMessage(c);
 });
 
@@ -450,7 +452,7 @@ async function fillEarners() {
   if (!a || !z || !ok1) throw new Error("달력에서 1월·12월·[확인]을 찾지 못했습니다");
   a.click(); await sleep(150); z.click(); await sleep(150);
   ok1.click();
-  await waitFor(() => !visible(cal), 3000);   // 달력이 닫힐 때까지(예전: 0.4초)
+  await sleep(400);
   const field = [...document.querySelectorAll(".LS_ngh_input2.righticon")].filter(visible).find((e) => !e.classList.contains("datedisabled") && e.querySelector("button"));
   if (!field) throw new Error("소득자 칸을 찾지 못했습니다");
   field.querySelector("button").click();
@@ -467,7 +469,7 @@ async function fillEarners() {
   const ok2 = [...dlg.querySelectorAll("button")].filter(visible).find((b) => /^확인/.test(b.textContent.trim()));
   if (!ok2) throw new Error("코드도움 [확인]을 찾지 못했습니다");
   ok2.click();
-  await waitFor(() => !dlg.isConnected || !visible(canvas), 3000);   // 코드도움 창이 닫힐 때까지(예전: 0.5초)
+  await sleep(500);
 }
 async function queryHr(m, ms) {
   let r;
@@ -510,14 +512,14 @@ async function queryOpening(ms) {
   const lists = recent.filter((c) => c.source === "wehago_opening");
   // 계정 목록은 bsflist_01 응답만(묶음 6: 예전에는 없으면 마지막 응답을 썼다 — 다른 목록을 계정 목록으로 읽을 수 있었다).
   const list = lists.filter((c) => c.key.split("&")[0] === "bsflist_01").at(-1);
-  if (!list) { openingPhase = ""; return { ...r, ok: false, error: `초기이월 계정 목록(bsflist_01) 응답이 오지 않았습니다(온 것: ${[...new Set(lists.map((c) => c.key.split("&")[0]))].join(",") || "없음"})` }; }
+  if (!list) { openingPhase = ""; return { ...r, ok: false, noList: true, error: `초기이월 계정 목록(bsflist_01) 응답이 오지 않았습니다(온 것: ${[...new Set(lists.map((c) => c.key.split("&")[0]))].join(",") || "없음"})` }; }
   const accts = openingAccounts(list.rows);
   openingAccts = accts;
   openingPhase = "detail";
   const trail = [];
   const det = () => recent.filter((c) => c.source === "wehago_opening_trade");
   // 누른 뒤 새 응답이 오면 조용해질 때까지(0.8초) 더 받는다. 안 오면 ms 뒤 빈 목록.
-  const settle = async (n0, wait) => {
+  const afterClick = async (n0, wait) => {
     if (!(await waitFor(() => det().length > n0, wait))) return [];
     await settle(() => det().length, 800, 10000);
     return det().slice(n0);
@@ -535,7 +537,7 @@ async function queryOpening(ms) {
       for (const dy of [42, 50]) {
         const n0 = det().length, x = g.c.getBoundingClientRect();
         clickAt(g.c, x.x + Math.min(120, x.width / 3), x.y + dy);
-        const news = await settle(n0, 6000);
+        const news = await afterClick(n0, 6000);
         note("첫 줄 누르기", news, { 표: gi, 높이: dy });
         take(news);
         const hit = news.find((c) => c.acct);
@@ -548,7 +550,7 @@ async function queryOpening(ms) {
       if (got.has(accts[i].code)) continue;
       let n0 = det().length;
       pressDown(first.g.c);
-      let news = await settle(n0, 4000);
+      let news = await afterClick(n0, 4000);
       note(`아래로(${accts[i].code})`, news);
       take(news);
       if (got.has(accts[i].code)) continue;
@@ -556,7 +558,7 @@ async function queryOpening(ms) {
       if (y > x.y + x.height - 10) continue;
       n0 = det().length;
       clickAt(first.g.c, x.x + Math.min(120, x.width / 3), y);
-      news = await settle(n0, 4000);
+      news = await afterClick(n0, 4000);
       note(`줄 누르기(${accts[i].code})`, news);
       take(news);
     }
@@ -568,7 +570,7 @@ async function queryOpening(ms) {
 }
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  const send = (v) => reply({ ...v, sent: seq });   // 답에 「몇 번까지 보냈나」(묶음 6)
+  const send = (v) => reply({ ...v, sent: seq, page });   // 답에 「몇 번까지 보냈나」(묶음 6)
   if (m?.type === "clickQuery") {
     // range 가 오면(분개장) 화면의 조회 요청 기간만 그 값으로 바꾸게 한다(사용자 결정 2026-11-30, 읽기 전용 조회).
     // 화면 스크립트(다른 세계)에는 문서 이벤트로 알린다(postMessage 는 보낸 쪽 창이 달라 보여 걸러짐).
