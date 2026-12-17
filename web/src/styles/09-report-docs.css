@@ -43,7 +43,7 @@
 /* 휴대폰(600px 이하): A4를 줄인 그림이 아니라 같은 문서를 폭에 맞춰 다시 놓는다 */
 @media (max-width: 600px) {
   .kdoc-top { margin-bottom: -4px; }
-  .kdoc .approve th, .kdoc .approve td { min-width: 52px; font-size: 11px; }
+  .kdoc .approve th, .kdoc .approve td { min-width: 52px; font-size: 12px; }
   .kdoc .approve tr:last-child td { height: 34px; }
   /* 문서 정보: 이름 | 값 두 칸으로 쌓기 */
   .kdoc-info, .kdoc-info tbody { display: block; }
@@ -77,7 +77,7 @@
   /* 그림: 글자가 작아지지 않게 옆으로 밀어 보기 */
   .kdoc figure.chart-scroll { overflow-x: auto; margin-left: -2px; margin-right: -2px; }
   .kdoc figure.chart-scroll svg { min-width: 600px; max-width: none; }
-  .kdoc figure.chart-scroll::after { content: "← 옆으로 밀어 보기"; display: block; font-size: 11.5px; color: var(--muted); text-align: right; position: sticky; left: 0; }
+  .kdoc figure.chart-scroll::after { content: "← 옆으로 밀어 보기"; display: block; font-size: 12px; color: var(--muted); text-align: right; position: sticky; left: 0; }
   .report-nav a.report-basis { margin-left: auto; }
 }
 @media print {
@@ -98,7 +98,8 @@
   .kdoc .sub-item { margin: 8px 0; }
   /* 쪽 나눔(점검 2026-12-02): 표 밑 설명 한 줄만 다음 쪽 맨 위에 남지 않게, 항목 제목이 쪽 끝에 홀로 남지 않게 */
   .kdoc .remark, .kdoc .note { break-before: avoid; orphans: 3; widows: 3; }
-  .kdoc .item > h2, .kdoc .sub-item > h3, .kdoc .annex-title { break-after: avoid; }
+  /* 항목 제목(가. …)은 sub-item 의 첫 p 뿐 — 표 밑 .remark 도 p 이므로 「> p」 로 넓게 잡으면 설명 뒤에서도 쪽을 못 넘겨 다음 항목까지 통째로 밀림(2026-12-17 월간 3개월 표). */
+  .kdoc .item > h2, .kdoc .sub-item > p:first-child, .kdoc .sub-item > h3, .kdoc .annex-title { break-after: avoid; }
 }
 @media print { .kdoc .grid th.n { width: auto; } }
 .kdoc .grid .mg-evt td, .kdoc .grid .mg-evt th { word-break: normal; }

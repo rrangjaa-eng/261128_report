@@ -85,6 +85,13 @@ describe("경영관리 보고", () => {
     expect(out.team!.html).toContain("12,345");
     expect(out.team!.html).not.toContain("대표 보고에서 고친 것 없음");
   });
+  it("붙임 「고친 것」: 금액만 숫자 칸(오른쪽·한 줄), 이름 같은 글 값은 글 칸(길면 줄바꿈 — 인쇄에서 표가 종이 밖으로 나가지 않게)", () => {
+    const M = buildOwn(caps, "20261130", { minCash: null })!.model, key = M.projects[0]!.id;
+    const edits = setRow(M, {}, "proj", key, { ...rowOf(M, "proj", key)!.values, planRevenue: 12345, name: "아주 긴 이름".repeat(20) }, new Date("2026-11-30T01:00:00Z"));
+    const h = both(edits).out.team!.html;
+    expect(h).toMatch(/<td class="n[^"]*"[^>]*>12,345<\/td>/);
+    expect(h).toMatch(/<td( data-l="[^"]*")?>(아주 긴 이름){20}<\/td>/);
+  });
   it("대표 보고 숫자가 근거와 다르면 어긋남을 잡고 요지에 밝힌다", () => {
     const M = buildOwn(caps, "20261130", { minCash: null })!.model, mh = withHistory(M, hist);
     const ceo = collectFigures(() => renderCeoWeek(mh, st)).figs.map((f) => (f.ref === "pay" ? { ...f, value: f.value + 1 } : f));

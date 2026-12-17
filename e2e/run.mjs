@@ -130,6 +130,7 @@ async function withExtension(vp) {
   await payWeek(page, log, vp);
   if (vp.name === "pc") await expNotes(page, log, vp);
   if (vp.name === "pc") await mgmtPick(page, log, vp);
+  if (vp.name === "pc") await printSizes(page, log, vp);
   // E2E_SHOTS=1: 접어 둔 참고 표를 모두 펼친 모습을 e2e/out/ 에 남긴다(화면 점검표의 근거 캡처용, 검사 결과와 무관).
   if (process.env.E2E_SHOTS) for (const hash of ["#money", "#results", "#data", "#report/week"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
@@ -361,6 +362,36 @@ async function expNotes(page, log, vp) {
     if (st.note > 1) problems.push(`「예상까지 계산한」 안내가 ${st.note}줄(한 줄이어야 함)`);
     if (st.months) problems.push("「앞으로 6개월」이 남아 있음(3개월 뒤까지만)");
     await page.locator("#report .report-doc").screenshot({ path: `${OUT}exp_${hash.slice(8)}_${vp.name}.png` }).catch(() => {});
+  });
+}
+
+/** 인쇄 글씨 9pt(12px) 아래 없음(STANDARD 5절, 2026-12-17): 인쇄 매체·A4 본문 너비로 종이마다 실제 그려진 글자 크기를 잰다.
+ *  CSS 글을 읽는 검사(styles.standard.test)가 못 보는 em·%·상속·미디어 조건과, 비율로 줄어드는 그림(SVG) 글자까지 본다. */
+async function printSizes(page, log, vp) {
+  for (const [hash, sel] of [["#report/week", "#report .kdoc"], ["#report/month", "#report .kdoc"], ["#report/year", "#report .kdoc"], ["#report/team", "#report .kdoc"], ["#mgmt/week", "#mgmt .kdoc"], ["#log/report", ".wl-doc"]]) await step(`인쇄 글씨 9pt 이상 · ${hash}`, page, log, async (problems) => {
+    await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(500);
+    // 업무 보고는 초안이 있어야 종이가 나온다(검사 자료엔 없음): 초안을 만든다.
+    if (hash === "#log/report" && !(await page.locator(".wl-doc").count())) { await page.locator('[data-ract="new"]').first().click().catch(() => {}); await page.waitForTimeout(800); }
+    await page.emulateMedia({ media: "print" }); await page.setViewportSize({ width: 718, height: 1000 });
+    try {
+      const r = await page.evaluate((sel) => {
+        const doc = document.querySelector(sel);
+        if (!doc) return { none: true, small: [] };
+        const small = [];
+        for (const e of doc.querySelectorAll("*")) {
+          if (![...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
+          const cs = getComputedStyle(e);
+          if (cs.display === "none" || cs.visibility === "hidden" || e.closest(".no-print, title, script, style")) continue;
+          let px = parseFloat(cs.fontSize);
+          const svg = e.closest("svg");
+          if (svg && svg.viewBox.baseVal && svg.viewBox.baseVal.width) px *= svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+          if (px < 11.9) small.push(`${e.tagName.toLowerCase()}.${[...e.classList].join(".")} ${px.toFixed(1)}px 「${e.textContent.trim().slice(0, 12)}」`);
+        }
+        return { none: false, small };
+      }, sel);
+      if (r.none) problems.push(`${sel} 종이가 없음`);
+      problems.push(...[...new Set(r.small)].slice(0, 8).map((x) => `인쇄 글씨가 9pt 아래: ${x}`));
+    } finally { await page.emulateMedia({ media: "screen" }); await page.setViewportSize({ width: vp.width, height: vp.height }); }
   });
 }
 
