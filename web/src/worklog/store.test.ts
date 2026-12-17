@@ -20,7 +20,8 @@ describe("일지 저장(테스트 자료)", () => {
       return new Response(JSON.stringify({ generation: String(server.gen) }), { status: 200 });
     }) as typeof fetch;
     const st = makeWorklogStore(memoryBackend(), fake);
-    const { wl } = await st.load();
+    const { wl, read } = await st.load();
+    expect(read).toBe(true);
     const r = await st.save({ ...wl, entries: [...wl.entries, e("m", "t2")] });
     expect(r.note).toContain("합쳐");
     expect(server.data.entries.map((x) => x.id).sort()).toEqual(["m", "s"]);
@@ -135,7 +136,9 @@ describe("일지 저장(테스트 자료)", () => {
       puts++; return new Response(JSON.stringify({ data: { 이상한: 1 }, generation: "7" }), { status: 409 });
     }) as typeof fetch;
     const st = makeWorklogStore(memoryBackend(), bad);
-    expect((await st.load()).note).toContain("못 읽었습니다");
+    const r0 = await st.load();
+    expect(r0.note).toContain("못 읽었습니다");
+    expect(r0.read).toBe(false);   // 경영 살핌이 빈 일지를 0건으로 보이지 않게(ui current() = null)
     const r = await st.save({ ...emptyWorklog(), entries: [e("n", "t")] });
     expect(r.note).toContain("못 보냈습니다");
     expect(puts).toBe(1);

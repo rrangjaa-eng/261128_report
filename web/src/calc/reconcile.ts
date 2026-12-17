@@ -142,7 +142,7 @@ export function cashMoves(lines: JournalLine[], from: string, to: string): CashM
     const net = cash.reduce((s, l) => s + l.debit - l.credit, 0);
     if (Math.abs(net) < 1e-6) continue;
     const l = cash[0]!;
-    out.push({ key: `${l.date}-${l.voucher}`, date: l.date, voucher: l.voucher, direction: net > 0 ? "in" : "out", amount: Math.abs(net), trades, projects: [...new Set(ls.map((x) => x.projectCode).filter((x): x is string => !!x))] });
+    out.push({ key: voucherKey(l), date: l.date, voucher: l.voucher, direction: net > 0 ? "in" : "out", amount: Math.abs(net), trades, projects: [...new Set(ls.map((x) => x.projectCode).filter((x): x is string => !!x))] });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

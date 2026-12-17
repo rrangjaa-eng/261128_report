@@ -92,7 +92,7 @@ const own = mountOwn(document.getElementById("own")!, backend, () => todaySeoul(
 // 업무일지(#log): 서버(본인 버킷)에 저장. 현황 맨 위에 기한 지난 할 일 한 줄.
 const logDrawer = document.getElementById("log-drawer")!, logScrim = document.getElementById("log-scrim")!;
 const worklog = mountWorklog(document.getElementById("worklog")!, backend, {
-  onChange: () => { const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); drawToday(); },
+  onChange: () => { const n = worklog.todayCount(); shell.badge("log", n ? `오늘 ${n}` : ""); drawToday(); void recalc("worklog"); },   // 경영 살핌 운영 효율 마가 업무일지를 셈
   // 일지 적기 서랍: 어느 화면에서든 열고, 저장하면 닫고 한 줄 알림(지금 화면을 떠나지 않음)
   drawer: { body: document.getElementById("log-drawer-body")!,
     show: (on) => { logDrawer.classList.toggle("open", on); logDrawer.setAttribute("aria-hidden", String(!on)); logScrim.hidden = !on; },
@@ -479,7 +479,7 @@ const recalc = makeRecalc([
     shell.refresh();
     await pushForecast();
   } },
-  // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표·프로젝트·팀 목록. 셋 다 이미 계산한 것을 받기만 한다.
+  // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표·프로젝트·팀 목록 + 업무일지 화면이 읽은 일지. 모두 이미 계산·읽은 것을 받기만 한다.
   // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
   { name: "경영 살핌", run: async () => {
     const c = lastCost;
@@ -489,7 +489,7 @@ const recalc = makeRecalc([
     const notes = readWatchNotes(await readNoted(backend, WATCH_NOTES, "경영 살핌에 직접 넣은 칸"));
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
-      ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams } : { breakeven: null, scorecard: null, projects: null, teams: null }) }) : null;
+      ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams } : { breakeven: null, scorecard: null, projects: null, teams: null }), worklog: worklog.current() }) : null;
     watch.show(w, { year, ...per });
     const n = w ? flagCount(w.rows) : 0;
     shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);

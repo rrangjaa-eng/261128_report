@@ -10,8 +10,10 @@ export function decodeText(buf: ArrayBuffer): string {
   }
 }
 
-/** 따옴표("…", 안의 "" 는 ") 와 줄바꿈이 든 칸을 읽는다. 끝 빈 줄은 버린다. */
-export function parseCsv(text: string): unknown[][] {
+/** 따옴표("…", 안의 "" 는 ") 와 줄바꿈이 든 칸을 읽는다. 맨 앞 BOM 은 빼고 끝 빈 줄은 버린다. 가운데 빈 줄은 남긴다(버릴지는 쓰는 곳이 정함).
+ *  CSV 읽기는 이 한 곳: 올리기·계좌 파일·예전 입력 파일이 함께 쓴다(중복 계산 묶음 10). */
+export function parseCsv(text0: string): string[][] {
+  const text = text0.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [], cell = "", q = false;
   for (let i = 0; i < text.length; i++) {
