@@ -16,11 +16,4 @@
 .closing .cpart[data-part="law"] .tax-words dt, .closing .cpart[data-part="cash"] .tax-words dt, .closing .cpart[data-part="credit"] .tax-words dt { font-weight: 600; margin-top: 8px; font-size: 14px; }
 .closing .cpart[data-part="law"] .tax-words dd, .closing .cpart[data-part="cash"] .tax-words dd, .closing .cpart[data-part="credit"] .tax-words dd { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 /* 2026-12-01: 좁은 화면(휴대폰·작은 창)에서 메뉴를 옆으로 숨기지 않는다. 9개를 모두 줄바꿈해 보인다(결산·세금·자료가 안 보이던 문제). */
-@media (max-width: 999px) {
-  .tabs { flex-wrap: wrap; overflow: visible; row-gap: 0; }
-  .tabs a { min-height: 40px; }
-}
-@media (max-width: 640px) {
-  .tabs a { padding: 0 9px; font-size: 14px; min-height: 38px; }
-}
 

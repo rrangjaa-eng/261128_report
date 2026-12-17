@@ -105,8 +105,6 @@
 .cash-line-more { margin-left: 6px; color: var(--muted); }
 
 /* ── 프로젝트 표: 표가 위에서 바로 시작, 줄은 한 줄(35px) ── */
-/* 안내 문단·계산 방법은 17번 파일에서 이미 접었는데, 연도 칸이 생긴 뒤 선택자가 안 맞아 다시 보이던 것. 근거는 줄을 누르면 서랍에. */
-#r-o-proj .stab-body > p.meta:first-of-type, #r-o-proj .stab-body > details.how { display: none; }
 @media (min-width: 861px) {
   #r-o-proj { position: relative; }
   #r-o-proj > .pyear-seg { position: absolute; right: 0; top: 10px; z-index: 6; margin: 0; }
@@ -305,14 +303,6 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   main td a, main .sum-h > a, main li a { padding-top: 5px; padding-bottom: 5px; }
   main .ft-sort { min-width: 24px; }
 }
-/* 휴대폰 팀장 보고 「보고 요약」 상자(실적·연 목표·달성률): 요약 상자 규칙(td.n 오른쪽)과 쌓기 규칙이 겹쳐 「실적」「연 목표」가 한 자리에 포개졌다.
-   줄 이름 → 실적 → 연 목표를 왼쪽에 차례로, 달성률은 오른쪽에. */
-@media screen and (max-width: 860px) {
-  .kdoc .gist-box table.grid.stack > tbody > tr > td:first-child { grid-column: 1; grid-row: 1; }
-  .kdoc .gist-box table.grid.stack > tbody > tr > td.n:not(.key) { grid-column: 1; grid-row: auto; font-size: 14px; }
-  .kdoc .gist-box table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
-}
-
 /* 자금계획 변동(시안3 2026-12-04, 사용자 「구분·거래처 칸이 너무 좁다」): 구분·날짜·금액은 한 줄, 거래처는 정한 너비에서 말줄임, 차이·까닭만 남는 너비를 씀. */
 .pchg-sum { margin: 8px 0; padding: 6px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); line-height: 1.7; }
 .pchg .ft-chips2 { margin-left: 12px; }
@@ -371,37 +361,18 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .ft-stack:has(.ft-sortsel) thead { display: none !important; }
 }
 
-/* ── 휴대폰(860px 이하): 쪽 전체가 위아래로 흐른다, 아래 메뉴 줄만 고정(사용자 2026-12-05 시안 A) ──
-   낮은 화면·인쇄(11-site-frame.css·13-closing-scroll.css 의 max-height: 520px)와 같은 흐름. 본문 안에 따로 구르는 칸을 두지 않는다. */
+/* ── 휴대폰(860px 이하): 쪽 전체가 위아래로 흐른다(화면 고정 틀이 넓고 높은 화면에만 있어서), 아래 메뉴 줄만 고정(사용자 2026-12-05 시안 A) ── */
 @media screen and (max-width: 860px) {
-  html, body { height: auto; }
-  body { display: block !important; overflow: visible; padding-bottom: calc(54px + env(safe-area-inset-bottom, 0px)); }
-  body .shell, body .maincol { display: block !important; height: auto; overflow: visible; }
-  body main, body main > .page:not([hidden]), body .fit-flow:not([hidden]) { display: block !important; overflow: visible; min-height: 0; }
-  body .fit-flow > .fit-scroll, body .closing > .fit-scroll, body .closing > .fit-scroll > .chead[open] { overflow: visible; min-height: 0; max-height: none; }
-  body .fit-scroll thead th { position: static; }
-  body .closing > .fit-scroll, body .closing .cdetail, body .closing .cpart:not([hidden]), body .closing > .fit-scroll > .csteps-wrap { display: block !important; overflow: visible; }
-  body .closing .csec:not([hidden]) { overflow: visible; max-height: none; }
-  body .drawer-b { overscroll-behavior: contain; }   /* 근거 서랍 안을 끝까지 굴려도 뒤 쪽이 따라 구르지 않게 */
-  body .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; }
+  body { padding-bottom: calc(54px + env(safe-area-inset-bottom, 0px)); }
+  .drawer-b { overscroll-behavior: contain; }   /* 근거 서랍 안을 끝까지 굴려도 뒤 쪽이 따라 구르지 않게 */
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; }
   /* 결산 단계: 옆으로 밀던 한 줄 → 두 칸 격자(7단계가 한눈에) */
-  body .closing .csteps { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; max-height: none; }
-  body .closing .cstep { min-width: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  body .closing .cstep:nth-child(2n) { border-right: 0; }
-  body .closing .cstep:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }   /* 홀수 개면 마지막 단계는 한 줄 전체 */
-  body .closing .cstep-t { min-width: 0; }
-  body .closing .cstep-t b, body .closing .cstep-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 보고 요약 상자: 한 건 = 위 줄(확인할 것 · 금액), 아래 줄(판단) */
-  body .gist-box table.grid, body .gist-box table.grid > tbody { display: block !important; }
-  body .gist-box table.grid > thead { display: none !important; }
-  body .gist-box table.grid > tbody > tr { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 10px; border-bottom: 1px solid var(--line); }
-  body .gist-box table.grid > tbody > tr > td { display: block !important; padding: 0; border: 0; width: auto; }
-  body .gist-box .grid td.q { grid-column: 1; grid-row: 1; font-weight: 600; }
-  body .gist-box .grid td.n { grid-column: 2; grid-row: 1; text-align: right; }
-  body .gist-box .grid td.a { grid-column: 1 / -1; grid-row: 2; }
-  body .gist-box .grid td.a:empty { display: none !important; }
-  body .gist-box .grid tr.key-amt { background: #ececec; }   /* 강조 줄 바탕은 칸마다가 아니라 줄 한 덩어리로 */
-  body .gist-box .grid tr.key-amt > td { background: none; }
+  .closing .csteps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .closing .cstep { min-width: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .closing .cstep:nth-child(2n) { border-right: 0; }
+  .closing .cstep:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }   /* 홀수 개면 마지막 단계는 한 줄 전체 */
+  .closing .cstep-t { min-width: 0; }
+  .closing .cstep-t b, .closing .cstep-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* 주별 예상 날짜 칸은 한 줄 */
   body [data-own="cash"] table tbody td:first-child { white-space: nowrap; }
 }

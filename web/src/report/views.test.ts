@@ -324,3 +324,20 @@ describe("자금 현황: 카드 확정 대기 건별 목록(2026-12-07 제안서
     expect(renderOwn(m, st(), "cash")).toContain('<p class="meta" id="r-cardwait">장부에 아직 없는 카드 사용은 없습니다');
   });
 });
+
+describe("프로젝트 표의 안내·계산 방법(묶음 7: 그린 뒤 CSS로 숨기던 것)", () => {
+  const paneOf = (h: string, k: string) => h.match(new RegExp(`<div class="pyear-pane" data-pyear-pane="${k}"[^>]*>`))?.[0] ?? "";
+  it("올해 표: 화면에 안 보일 안내 문단·계산 방법 접기는 그리지 않고, 계산 방법은 서랍이 읽을 data-how 로만 둔다", () => {
+    const h = renderOwn(makeSample(), { added: new Set<string>() }, "proj");
+    expect(h).not.toContain("살펴볼 것 = 장부 원가가 장부 매출보다 많음");
+    const sec = h.slice(h.indexOf('id="r-o-proj"'), h.indexOf("data-ft=\"proj\""));
+    expect(sec).not.toContain('<details class="how">');
+    expect(paneOf(h, "cur")).toMatch(/data-how="예산 = 인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽/);
+  });
+  it("작년 표: 계산 방법은 화면에 보이고, 서랍도 작년 것(data-how)을 읽는다(올해 것을 읽던 것)", () => {
+    const m = makeSample();
+    m.projectsPrev = { year: "2025", rows: [{ id: "p1", code: "P1", name: "가", client: "나", team: "다", revenue: 100, cost: 50, quote: null, budget: null, carried: false }] } as never;
+    const h = renderOwn(m, { added: new Set<string>() }, "proj");
+    expect(paneOf(h, "prev")).toMatch(/data-how="2025년 분개장 행의 프로젝트 항목/);
+  });
+});

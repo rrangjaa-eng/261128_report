@@ -61,7 +61,7 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 .drop.is-over { border-color: var(--ink); background: var(--head); }
 .drop .lnk { color: var(--ink); }
 .src-block table.sources td.what b { font-weight: 600; }
-.src-block table.sources td.what small { display: block; color: var(--muted); font-size: 12.5px; }
+.src-block table.sources td.what small { color: var(--muted); font-size: 12.5px; }
 .src-block table.sources td.bad { color: var(--bad); font-weight: 600; }
 .src-block table.sources td.act { text-align: right; white-space: nowrap; width: 1%; }
 .src-block table.sources tr.is-missing td.what b { color: var(--ink); }
@@ -88,8 +88,6 @@ td.c-big { color: var(--muted); font-size: 13.5px; }
 /* 스크롤 칸 안의 화면 읽기용 숨은 제목(.vh, position:absolute)이 칸 밖으로 빠져 쪽 전체가 스크롤되던 것(#results/proj +196px) */
 .fit-scroll { position: relative; }
 
-/* 프로젝트: 위 설명·계산 방법은 줄을 눌렀을 때 서랍에(시안: 거르기 줄 바로 표) */
-#r-o-proj > p.meta:first-of-type, #r-o-proj > details.how { display: none; }
 .ft-hint { font-size: 13px; white-space: nowrap; align-self: center; margin-right: 6px; }
 @media (max-width: 860px) { .ft-hint { display: none; } }
 

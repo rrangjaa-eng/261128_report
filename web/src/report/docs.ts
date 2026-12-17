@@ -46,8 +46,13 @@ export const pend = (complete: boolean) => (complete ? "" : ` ${PENDING}`);
 const lastOf = <T,>(xs: T[]) => xs[xs.length - 1];
 const mark = (complete: boolean) => (complete ? "" : "*");
 
+/** 머리칸 꼴: 「이름|n」(숫자 칸), 「이름|클래스 …」(그 클래스를 머리칸에 — 칸을 자리 번호가 아닌 이름으로 고르게). */
+const headCell = (c: string) => {
+  const m = /\|([a-z][\w-]*(?: [a-z][\w-]*)*)$/.exec(c);
+  return m ? `<th class="${m[1]}">${c.slice(0, m.index)}</th>` : `<th>${c}</th>`;
+};
 export const table = (cols: string[], rows: string[], foot = "") =>
-  `<table><thead><tr>${cols.map((c) => `<th${c.endsWith("|n") ? ` class="n"` : ""}>${c.replace(/\|n$/, "")}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`;
+  `<table><thead><tr>${cols.map(headCell).join("")}</tr></thead><tbody>${rows.join("")}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ""}</table>`;
 export const eventsText = (f: MonthFlow) => f.events.map((e) => `${md(e.date)} ${e.kind} ${won(e.amount)}`).join(", ");
 export const monthCell = (f: MonthFlow, y: string) =>
   `<span class="nowrap">${month(f.month, y)}${mark(f.complete)}</span>${f.noPlan ? ` <span class="pending">계획 없음</span>` : ""}${f.events.length ? `<span class="sub">${esc(eventsText(f))}</span>` : ""}`;
@@ -154,6 +159,8 @@ export interface Paper {
   approve: string[]; gist: string; body: string; attach: { title: string; body: string }[]; pending: boolean; lead?: string;
   /** 문서 정보에 한 번 적는 금액 단위. 기본 「억·만 원」 */
   unit?: string;
+  /** article 에 더 붙일 클래스(예: 경영관리 보고 mgdoc). */
+  cls?: string;
 }
 
 export function paper(o: Paper): string {
@@ -163,7 +170,7 @@ export function paper(o: Paper): string {
     ? `<div class="attach"><span class="attach-h">붙임</span><ol>${o.attach.map((a, i) => `<li>${i + 1}. ${a.title} 1부.</li>`).join("")}</ol></div>`
     : "";
   const annex = o.attach.map((a, i) => `<section class="annex"><p class="annex-h">붙임 ${i + 1}</p><h2 class="annex-title">${a.title}</h2>${a.body}</section>`).join("");
-  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}${o.kind === "주간" ? " kdoc-week" : ""}">
+  return `<article class="doc kdoc${String(o.kind ?? "").startsWith("팀") ? " kdoc-team" : ""}${o.kind === "주간" ? " kdoc-week" : ""}${o.cls ? ` ${o.cls}` : ""}">
 ${o.lead ?? ""}<header class="kdoc-head"><h1 class="kdoc-title">${esc(o.title)}</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
 <tr><th>문서번호</th><td>${docNo(o.kind, m.asOf)}${m.sample ? " (시안·가짜 숫자)" : ""}</td><th>작성일</th><td>${dot(m.asOf)}</td></tr>

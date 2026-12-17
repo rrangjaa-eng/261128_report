@@ -32,8 +32,7 @@
 .pay-lhead, .pay-tabs { box-sizing: border-box; height: 52px; }
 .pay-lhead { display: flex; align-items: center; gap: 8px; padding: 6px 0 0; margin: 0 0 6px; border-bottom: 1px solid var(--line); }
 .pay-lhead .count { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pay-tabs { flex-wrap: nowrap; }
-.pay-tabs { align-items: center; }
+.pay-tabs { flex-wrap: nowrap; align-items: center; }
 .pay-tabs > button.warn { color: var(--warn); }
 .pay-tabs .pay-make { margin: 0 0 0 auto; min-height: 40px; padding: 0 18px; }
 .pay-saved-head { justify-content: space-between; align-items: center; margin: 0 0 6px; }
@@ -105,7 +104,7 @@
   .pay-split td { display: block; border: 0; padding: 0; background: none; text-align: left; }
   .pay-split input { max-width: none; }
 }
-@media print { .kdoc .grid th, .kdoc .grid td { padding-top: 3px; padding-bottom: 3px; } .kdoc .item { margin-top: 14px; } }
+@media print { .kdoc .item { margin-top: 14px; } }
 .closing-check { margin: 12px 0 4px; }
 .closing-check h4 { margin: 0; font-size: 14px; }
 .check.is-unknown .check-state { color: #8a4b00; }

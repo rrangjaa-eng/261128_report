@@ -5,7 +5,7 @@
 .own-todo { padding: 4px 0 8px; border-bottom: 0; }
 .own-todo h2 { font-size: 15px; margin: 8px 0 6px; }
 .todo { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.todo-tag { flex: 0 0 auto; font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 3px; border: 1px solid currentColor; }
+.todo-tag { flex: 0 0 auto; font-weight: 700; }
 .todo.is-bad .todo-tag { color: var(--bad); }
 .todo.is-warn .todo-tag { color: var(--warn); }
 .todo.is-info .todo-tag { color: var(--muted); }
@@ -55,10 +55,5 @@
   .mgdoc .grid td:first-child { min-width: 7em; }
 }
 /* 메뉴가 일곱 개라 폰에서는 메뉴 줄만 옆으로 민다(쪽 전체는 밀리지 않게). */
-@media (max-width: 600px) {
-  .tabs { overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tabs a { flex: 0 0 auto; padding: 0 8px; }
-}
 @media print { .mgdoc tfoot { display: table-row-group; } }
 

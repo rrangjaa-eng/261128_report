@@ -82,7 +82,10 @@
 - 새 규칙의 색은 1절 변수로 쓴다. `web/src/styles`의 CSS에 지금 쓰는 색값(#…) 목록 밖의 값을 더하지 않는다.
 - `!important`는 숨기기(`display`)에만 쓴다. 다른 속성은 선택자와 순서로 이긴다.
 - 색값 목록과 `!important`는 `web/src/styles.standard.test.ts`가 검사한다(`web/src/style.css`와 `web/src/styles/*.css`의 #… 값만 본다. rgb()·이름 색·TS 안의 색은 보지 않는다). 어기면 `npm test`가 실패한다. 색값 목록을 늘리는 것은 사용자 결정이다.
-- 겉모양을 바꾸지 않는 정리는 `node e2e/style-diff.mjs <전 dist> <후 dist>`로 모든 요소의 계산된 스타일이 같은지 확인한다.
+- 겉모양을 바꾸지 않는 정리는 `node e2e/style-diff.mjs <전 dist> <후 dist>`로 모든 요소의 계산된 스타일이 같은지 확인한다. `SD_LOOK=1`은 자리·크기와 그리는 속성만, `SD_SHOT=폴더`는 실제 화면 크기로 쪽 끝까지 찍은 사진도 견준다.
+- 화면 높이 고정 틀(높이 100%, 한 칸만 스크롤)은 `11-site-frame.css`·`13-closing-scroll.css`의 `@media screen and (min-width: 861px) and (min-height: 521px)` 안에서만 정의한다. 휴대폰·낮은 화면·인쇄를 되돌리는 규칙을 따로 두지 않는다.
+- 칸을 숨길 때는 자리 번호(`:nth-child`)가 아니라 그 칸의 클래스로 고른다. 표 머리칸은 `table()`에 「이름|클래스」로 준다(예: 「내용|c-note」).
+- 어느 화면에서도 안 보일 것은 그린 뒤 CSS로 숨기지 않고 처음부터 그리지 않는다. 서랍이 읽을 글은 `data-` 속성으로 둔다(예: 프로젝트 표 계산 방법 `data-how`).
 - 겉모양을 바꾸는 고침은 시안을 먼저 보이고 확인받은 뒤, 실제 화면 사진과 대조한다.
 
 ## 7. 시안

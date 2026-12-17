@@ -1,25 +1,10 @@
 /* ── 업무 도구형(2026-11-30 사용자 선택 B): PC 왼쪽 메뉴, 차가운 회색 바탕에 흰 판 ── */
-body { background: #f2f4f6; }
-.bar { background: #fff; border-bottom-color: #d5dae0; }
-.block, .closing, .tool, .collect { background: #fff; border: 1px solid #d5dae0; border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; }
 .tools { margin-top: 0; }
-.figs { border: 0; gap: 12px; }
-.fig, .fig:first-child { background: #fff; border: 1px solid #d5dae0; border-radius: 6px; padding: 14px 16px; }
+.figs { border: 0; }
 @media (min-width: 1000px) {
-  .bar { position: fixed; left: 0; top: 0; bottom: 0; width: 208px; border: 0; background: #1f2731; }
-  .bar-in { flex-direction: column; align-items: stretch; padding: 20px 12px; gap: 20px; max-width: none; height: 100%; }
-  .brand { color: #fff; padding: 0 10px; align-self: stretch; }
-  .tabs { flex-direction: column; gap: 2px; flex: 0 0 auto; }
-  .tabs a { min-height: 40px; border: 0; border-radius: 4px; color: #c4ccd6; padding: 0 10px; margin: 0; }
-  .tabs a:hover { color: #fff; }
-  .tabs a[aria-current="page"] { background: rgba(255, 255, 255, 0.12); color: #fff; }
-  .bar .who { margin-top: auto; color: #9aa5b1; align-self: stretch; padding: 0 10px; font-size: 12px; overflow-wrap: anywhere; }
-  main { margin-left: 208px; max-width: 1180px; padding: 28px 32px 48px; }
+  .bar { left: 0; top: 0; bottom: 0; }
+  .bar .who { overflow-wrap: anywhere; }
   html { scroll-padding-top: 16px; }
-}
-@media (max-width: 600px) {
-  .figs { gap: 8px; }
-  .block, .closing, .tool, .collect { padding: 14px 12px; }
 }
 
 @media (max-width: 600px) {
@@ -27,7 +12,5 @@ body { background: #f2f4f6; }
   .sources th.n, .sources td.n { width: 6em; }
 }
 @media (max-width: 600px) {
-  .figs { gap: 0; background: #fff; border: 1px solid #d5dae0; border-radius: 6px; }
-  .fig, .fig:first-child { border: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 10px 14px; background: none; }
-  .fig:first-child { border-top: 0; }
+  .figs { border: 1px solid #d5dae0; }
 }
