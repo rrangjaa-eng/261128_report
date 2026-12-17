@@ -24,7 +24,7 @@ import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./sh
 export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
 import { isCode } from "../calc/accounts";
 import type { UseMode } from "./credits";
-import { prevYearJournal } from "../calc/prev";
+import { coversMonths, joinYears, prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
 import { judgeCredits, answeredQuestions, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
@@ -53,7 +53,7 @@ import { parseProjects, projectResults } from "../calc/projects";
 import { budgetOutlook } from "../calc/budget";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { remainingForecast, backtestRows, type CostBasis } from "./remaining";
-import { toIso } from "../calc/util";
+import { addMonths, monthOf, toIso } from "../calc/util";
 
 export type ClosingAnswers = Answers & TaxAnswers & {
   carryLoss?: number | null;
@@ -244,19 +244,20 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const yearBasis = yearBasisDate(asOf);
   const stY = yearBasis.date === asOf && st.to === asOf ? st : statementsFrom(opening, lines, yearBasis.date);
   // 남은 달 예상(remaining.ts): 끝난 달 말일 기준으로 프로젝트별 장부 매출·원가와 장부에 없는 지급 요청을 다시 센다(인트라넷은 견적·실행가·지급 요청만 씀).
-  const prevForProj = prevYearJournal(inp.prevJournalRows ?? null, st.year);
+  // 작년 분개장은 여기서 한 번만 읽는다(점검 통과한 줄 lines, 손익에 쓰는 줄 book — calc/prev.ts).
+  const prev = prevYearJournal(inp.prevJournalRows ?? null, st.year);
   const projects = parseProjects(inp.projectRows ?? []).items;
   let res = null, budgetRows: ReturnType<typeof budgetOutlook>["projects"] = [];
   // 1월처럼 끝난 달이 없어도(closedOnly false) 기준일까지 장부로 남은 달을 예상한다(사용자 카드 2026-12-17: 며칠 치를 12달로 늘리지 않음).
   if (projects.length) {
     // 점검에서 직접 이은 거래처도 쓴다(대표 보고와 같은 맞추기, 사용자 카드 2026-12-16).
-    res = projectResults(lines, projects, inp.paymentRows ?? [], yearBasis.date, prevForProj.lines, ext.fixes?.trades ?? {});
-    applyOldProjects(res, oldProjectRows(c), projects, lines, prevForProj.lines);
+    res = projectResults(lines, projects, inp.paymentRows ?? [], yearBasis.date, prev.lines, ext.fixes?.trades ?? {});
+    applyOldProjects(res, oldProjectRows(c), projects, lines, prev.lines);
     budgetRows = budgetOutlook(res, projects, yearBasis.date).projects;
   }
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
-  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prevForProj.lines ? withoutClosingTransfer(prevForProj.lines) : null });
+  const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prev.book });
   // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(끝난 달까지 장부) + 확보(위 남은 달 예상, 인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다. 대표 보고가 이 값을 그대로 쓴다.
   const outlook = (() => {
     const tg = ext.teamTargets?.[String(st.year)] ?? null;
@@ -278,16 +279,15 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const numA = (k: string) => (typeof A[k] === "number" ? (A[k] as number) : null);
 
   // 감가상각비 한 해 금액: 직접 입력 > 고정자산관리대장(결산할 해에 받은 것만) > 장부로 계산 > 작년 장부.
-  // 작년 분개장은 자산 취득 줄과 작년 상각비를 보는 데만 쓴다(올해 손익에 줄을 합치지 않음).
-  const prev = prevYearJournal(inp.prevJournalRows ?? null, st.year);
+  // 작년 분개장(위 prev)은 자산 취득 줄과 작년 상각비를 보는 데만 쓴다(올해 손익에 줄을 합치지 않음).
   const fa = inp.fixedAssets && inp.fixedAssets.year === st.year ? inp.fixedAssets.rows : null;
   const depChoice = chooseDepreciation({ year: st.year, manual: numA("depAnnual"), manualCar: numA("depCar"), ledgerRows: fa, lines, prevLines: prev.lines });
   if (prev.check.status === "fail") depChoice.checks.push("작년 분개장이 점검에서 어긋나 계산에 사용하지 않았습니다.");
   // 1월처럼 끝난 달이 없으면 연말 어림의 세무조정·감가상각 속도·주주 급여를 며칠 치 × 12달 대신 최근 1년 장부(작년 분개장 + 올해)로 센다
   //   (사용자 카드 2026-12-17 「최근 1년 장부로」). 작년 분개장이 없거나 점검에서 어긋나면 예전처럼 올해 장부 속도로.
-  const pacePrev = !yearBasis.closedOnly && prev.lines?.length && prev.check.status !== "fail" ? withoutClosingTransfer(prev.lines) : null;
-  //   올해 분개장에 작년 줄이 섞여 있을 수 있어(엑셀로 합친 분개장 등) 올해 쪽은 올해 날짜만 잇는다(두 번 세지 않음).
-  const paceLines = pacePrev ? [...pacePrev.filter((l) => l.date < `${st.year}0101`), ...lines.filter((l) => l.date >= `${st.year}0101`)] : lines;
+  const pacePrev = !yearBasis.closedOnly && prev.book?.length ? prev.book : null;
+  //   올해 분개장에 작년 줄이 섞여 있을 수 있어(엑셀로 합친 분개장 등) 올해 쪽은 올해 날짜만 잇는다(두 번 세지 않음, calc/prev.ts joinYears).
+  const paceLines = joinYears(pacePrev, lines, st.year);
   const stP = pacePrev ? trailingYear(stY, paceLines) : stY;
   const depY = { ...depreciationInput(stY, lines, depChoice), ...(pacePrev ? { pace: depreciationInput(stP, paceLines, depChoice).booked } : {}) };
   const depNow = depreciationInput(st, lines, depChoice);
@@ -367,17 +367,14 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     const v = answers[`cr_${k}`];
     if (v !== undefined && v !== "") nonfin[k] = String(v);
   }
-  const prevPl = prev.lines?.length && prev.check.status !== "fail" ? withoutClosingTransfer(prev.lines) : null;
-  const mm = (n: number) => String(n).padStart(2, "0");
-  const prevMonths = new Set((prevPl ?? []).map((l) => l.date.slice(0, 6)));
-  const prevFull = !!prevPl && Array.from({ length: st.months }, (_, k) => `${st.year - 1}${mm(k + 1)}`).every((m) => prevMonths.has(m));
+  const prevPl = prev.book?.length ? prev.book : null;
+  const prevFull = coversMonths(prevPl, String(st.year - 1), 1, st.months);
   // 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 분개장으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(statements.ts lastYearEnd).
   const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
-  const month3 = new Date(Date.UTC(st.year, Number(yearBasis.date.slice(4, 6)) - 3, 1));
   // 거래처별 초기이월은 대표 보고와 같은 한 함수(bookOpeningByTrade)로 나눈다: 미수 회수 습관·차입금 잔액이 자금 현황과 같은 값.
   const openingAll = bookOpeningByTrade(inp, prev.lines).rows;
   const habits = collectionHabits(receivables(lines, openingAll.length ? openingAll : null, yearBasis.date, prev.lines).trades,
-    `${month3.getUTCFullYear()}${mm(month3.getUTCMonth() + 1)}01`).habits;
+    `${addMonths(monthOf(yearBasis.date), -2)}01`).habits;   // 최근 3달(기준 달 포함)
   const habitAmt = habits.reduce((n, h) => n + h.amount, 0);
   // 거래처 쏠림: 거래처별 매출은 calc/sales.ts byTrade 한 곳(대표 보고·경영 살핌과 같은 값).
   const revBy = byTrade(lines, `${st.year}0101`, st.to, "sales").filter((r) => r.tradeCode).map((r) => r.amount);
@@ -444,8 +441,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
 
   // 예상과 실제 대조 ①: 작년 분개장에 같은 계산을 돌려 작년 신고서와 견준다(감면·공제 앞까지). 재무상태가 필요한 조정(가지급금 등)은 작년 초기이월이 없어 빠진다.
   let backCalc: { pretax: number; base: number; computed: number; local: number } | null = null;
-  if (prev.lines?.length && prev.check.status !== "fail") {
-    const pl = withoutClosingTransfer(prev.lines); // 마감 대체 전표를 빼야 작년 손익이 남는다
+  if (prev.book?.length) {
+    const pl = prev.book; // 마감 대체 전표를 뺀 작년 손익 줄
     const stP = statementsFrom([], pl, `${st.year - 1}1231`);
     const eP = estimateTax(stP, taxAdjustments(stP, pl, { sme }), { sme });
     backCalc = { pretax: eP.pretax, base: eP.base, computed: eP.computed, local: eP.local };
@@ -460,7 +457,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   ];
   const dg = diagnose(cash), hl = health(cash);
   const annual = annualClosingSummary({ credit, todos });
-  const flows = flowSignals(lines, prev.lines ? withoutClosingTransfer(prev.lines) : null, yearBasis.date);
+  const flows = flowSignals(lines, prev.book, yearBasis.date);
   const lawNeeds = RULE_KEYS.filter((k) => rule(k, st.year).status === "확인 필요").length + creditNeedsConfirm(st.year);
   const paidTax = corpTaxPaid(st.year, lines, prev.lines ?? [], prior, today), answered = answeredQuestions(answers);
   return (low: ClosingExt["forecastLow"], extraTaxes: TaxDue[] = []) => {

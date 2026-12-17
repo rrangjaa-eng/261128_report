@@ -156,3 +156,12 @@ describe("계정 묶음 한 표(땜빵 조사 묶음 3)", () => {
     expect(dup).toEqual([]);
   });
 });
+
+describe("parentCode (계정 묶음 코드 한 곳)", () => {
+  it("다섯 자리 계정은 앞 세 자리 + 00, 그 밖은 코드 + 00", async () => {
+    const { parentCode } = await import("./accounts");
+    expect(parentCode("81101")).toBe("81100");
+    expect(parentCode("81100")).toBe("81100");
+    expect(parentCode("abc")).toBe("abc00");
+  });
+});

@@ -55,10 +55,13 @@ describe("작년 손익(작년 분개장)", () => {
     L("20251231", "99", "40100", 1500, 0), L("20251231", "99", "45100", 0, 600), L("20251231", "99", "37500", 0, 900),
   ];
   it("자본 계정 줄이 낀 전표는 통째로 빼고 손익 계정을 더한다", () => {
-    expect(prevYearPL(lines, "20251231")).toEqual({ revenue: 1500, cost: 700, nonOpIncome: 10, nonOpExpense: 30 });
+    expect(prevYearPL(withoutClosingTransfer(lines), "20251231")).toEqual({ revenue: 1500, cost: 700, nonOpIncome: 10, nonOpExpense: 30 });
+  });
+  it("마감 대체 전표는 부르는 쪽이 뺀 줄(prevYearJournal 의 book)을 준다: 여기서 다시 빼지 않는다", () => {
+    expect(prevYearPL(lines, "20251231").revenue).toBe(0);
   });
   it("until 날까지만", () => {
-    expect(prevYearPL(lines, "20251201")).toEqual({ revenue: 1000, cost: 700, nonOpIncome: 0, nonOpExpense: 0 });
+    expect(prevYearPL(withoutClosingTransfer(lines), "20251201")).toEqual({ revenue: 1000, cost: 700, nonOpIncome: 0, nonOpExpense: 0 });
   });
 });
 

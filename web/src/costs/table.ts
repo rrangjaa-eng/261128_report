@@ -3,12 +3,27 @@
 // 숫자는 장부(분개장) 값 그대로: 계정마다 차변 − 대변. 다른 자료로 보정하지 않는다.
 // 계정 판단은 계정코드로만(accounts.ts). 세목(64301 등)은 앞 세 자리 묶음(64300) 아래 「세부」 줄이 된다.
 // 부서는 분개장 부서 코드(nm_dept 맨 앞 대괄호)로만 거른다.
-import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection } from "../calc/accounts";
+import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection, parentCode } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
 import { readPair } from "../calc/money";
+import { NO_TRADE, tradeKey } from "../calc/keys";
+import { bookYears, coversMonths } from "../calc/prev";
+import { salesTotal } from "../calc/sales";
+import { inputsFromCaptures } from "../calc/fromCaptures";
+import type { CheckFixes } from "../calc/fixes";
+import type { Captures } from "../localstore";
 import type { RawRow } from "../calc/journal";
+
+/** 비용을 셀 장부 줄 한 곳: 올해·작년 분개장, 마감 대체 전표는 뺀다(작년 분개장 12/31 마감 전표가 수익·비용을 0 으로 지우고,
+ *  올해 장부도 다음 해 초 결산 뒤엔 같은 전표가 들어옴). 작년 분개장이 없으면 prevLines null. 비용표 메뉴·경영 살핌이 같이 쓴다. */
+export function costLines(all: Captures, fixes: CheckFixes | null) {
+  const inp = inputsFromCaptures(all, fixes);
+  // 작년 줄은 대표 보고·결산과 같은 점검(calc/prev.ts: 모두 작년 날짜·못 읽는 줄 없음·차변 = 대변)을 거친 book 만. 어긋나면 모름.
+  const b = bookYears(inp.journalRows, inp.prevJournalRows);
+  return { lines: b.lines, prevLines: b.prev?.book ?? null, trial: inp.trial };
+}
 
 export type GroupKey = "cost" | "exp";
 export const GROUP_LABEL: Record<GroupKey, string> = { cost: "행사비용(원가)", exp: "경비(판관비·영업외)" };
@@ -77,7 +92,7 @@ export function buildCostTable(lines: JournalLine[], o: BuildOpt): CostTable {
   }
   const byParent = new Map<string, string[]>();
   for (const code of [...cells.keys()].sort()) {
-    const p = `${groupOf(code) ?? code}00`;
+    const p = parentCode(code);
     byParent.set(p, [...(byParent.get(p) ?? []), code]);
   }
   const sum = (a: number[]) => round(a.reduce((s, v) => s + v, 0));
@@ -102,22 +117,86 @@ export function buildCostTable(lines: JournalLine[], o: BuildOpt): CostTable {
 /** 세부 줄을 따로 보일 묶음인가: 세목이 둘 이상이거나, 하나뿐인데 묶음 코드 자신이 아닌 것. */
 export const hasSubs = (p: CostParent) => p.subs.length > 1 || (p.subs.length === 1 && p.subs[0]!.code !== p.code);
 
+/** 묶음 제목 없이 계정을 한 줄씩 늘어놓을 때의 이름: 같은 이름 계정이 있으면 구분을 붙이고(행사진행비 64300 원가·85200 판관비),
+ *  구분까지 같으면 계정 코드를 붙인다. 대표 보고 계정별 비용·경영 살핌 아낄 곳이 같이 쓴다. */
+function listNames(parents: readonly CostParent[]): (p: CostParent) => string {
+  const secOf = (p: CostParent) => plSection(p.code) ?? GROUP_LABEL[p.group];
+  const count = (k: (p: CostParent) => string) => { const m = new Map<string, number>(); for (const p of parents) m.set(k(p), (m.get(k(p)) ?? 0) + 1); return m; };
+  const byName = count((p) => p.name), bySec = count((p) => `${p.name}|${secOf(p)}`);
+  return (p) => byName.get(p.name)! < 2 ? p.name
+    : bySec.get(`${p.name}|${secOf(p)}`)! < 2 ? `${p.name}(${secOf(p)})` : `${p.name}(${secOf(p)} ${p.code})`;
+}
+
 /** 대표 보고 「비용 계정별」: 같은 비용표를 계정과목(묶음) 한 줄씩, 그 달(ym)·누계, 누계 많은 순. 세목은 세목이 있는 묶음만(세목 없이 묶음 코드에 바로 적힌 것은 맨 끝). */
 export function accountList(t: CostTable, ym: string): CostAccount[] {
   const at = t.months.indexOf(ym);   // 표 기간 밖의 달이면 그 달 칸은 0
   const line = (r: CostRow) => ({ code: r.code, name: r.name, month: at >= 0 ? r.months[at]! : 0, ytd: r.total });
-  const parents = t.groups.flatMap((g) => g.parents);
-  // 묶음 제목이 없는 한 줄 목록: 같은 이름 계정이 있으면 구분을 붙이고(행사진행비 64300 원가·85200 판관비),
-  // 구분까지 같으면 계정 코드를 붙인다.
-  const secOf = (p: CostParent) => plSection(p.code) ?? GROUP_LABEL[p.group];
-  const count = (k: (p: CostParent) => string) => { const m = new Map<string, number>(); for (const p of parents) m.set(k(p), (m.get(k(p)) ?? 0) + 1); return m; };
-  const byName = count((p) => p.name), bySec = count((p) => `${p.name}|${secOf(p)}`);
-  const nameOf = (p: CostParent) => byName.get(p.name)! < 2 ? p.name
-    : bySec.get(`${p.name}|${secOf(p)}`)! < 2 ? `${p.name}(${secOf(p)})` : `${p.name}(${secOf(p)} ${p.code})`;
+  const parents = t.groups.flatMap((g) => g.parents), nameOf = listNames(parents);
   return parents.map((p) => ({
     ...line(p), name: nameOf(p),
     subs: hasSubs(p) ? p.subs.map(line).sort((a, b) => (a.code === p.code ? 1 : 0) - (b.code === p.code ? 1 : 0) || b.ytd - a.ytd) : [],
   })).sort((a, b) => b.ytd - a.ytd);
+}
+
+// ───────── 경영 살핌 ① 아낄 곳(사용자 2026-12-17, 설계 https://claude.ai/artifact/KWd4bzAXPszehzdE5DunXt) ─────────
+/** 아낄 곳에서 보는 비용: 원가·판관비·영업외비용(법인세는 줄일 비용이 아니라 뺌). */
+export const SAVE_SECS: readonly PLSection[] = ["원가", "판관비", "영업외비용"];
+export interface Period { year: string; from: number; to: number }
+const ymd = (year: string, m: number, d: string) => `${year}${String(m).padStart(2, "0")}${d}`;
+/** 작년 장부: 그 달들을 다 덮지 않으면 모름(null). 0원과 가른다. */
+const prevOf = (prevLines: JournalLine[] | null, py: string, o: Period) => (coversMonths(prevLines, py, o.from, o.to) ? prevLines : null);
+/** 그 기간 장부 매출(calc/sales.ts salesTotal 한 곳). */
+const salesOf = (lines: JournalLine[], year: string, o: Period) => Math.round(salesTotal(lines, ymd(year, o.from, "01"), ymd(year, o.to, "31")).amount);
+/** 매출 대비. 매출이 0 이하(반품이 더 많은 기간)면 비율이 뜻이 없어 null. */
+const share = (v: number | null, sales: number | null) => (v === null || sales === null || sales <= 0 ? null : v / sales);
+
+export interface Saving {
+  code: string; name: string;
+  now: number; prev: number | null; diff: number | null;
+  /** 늘어난 비율(늘어난 금액 ÷ 작년). 작년이 0 이하면 null. */
+  rate: number | null;
+  /** 매출 대비(그 기간 장부 매출). 매출이 없으면 null. */
+  shareNow: number | null; sharePrev: number | null;
+  /** 늘었고 매출 대비 비율도 오름(매출이 는 만큼 는 것은 아님). 화면에만. */
+  flag: "주의" | null;
+}
+/** 같은 달(from~to) 올해 비용표 ↔ 작년 비용표를 계정(묶음)마다 견준다. 늘어난 금액 큰 순(작년 모르면 올해 큰 순). */
+export function costSavings(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period) {
+  const py = String(+o.year - 1), pl = prevOf(prevLines, py, o);
+  const tNow = buildCostTable(lines, { ...o, secs: SAVE_SECS });
+  const tPrev = pl ? buildCostTable(pl, { ...o, year: py, secs: SAVE_SECS }) : null;
+  const salesNow = salesOf(lines, o.year, o), salesPrev = pl ? salesOf(pl, py, o) : null;
+  const nowP = tNow.groups.flatMap((g) => g.parents), prevP = tPrev ? tPrev.groups.flatMap((g) => g.parents) : [];
+  const all = [...nowP, ...prevP.filter((p) => !nowP.some((x) => x.code === p.code))], nameOf = listNames(all);
+  const rows: Saving[] = all.map((p): Saving => {
+    const now = nowP.find((x) => x.code === p.code)?.total ?? 0;
+    const prev = tPrev ? prevP.find((x) => x.code === p.code)?.total ?? 0 : null;
+    const diff = prev === null ? null : now - prev;
+    const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev);
+    const up = diff !== null && diff > 0 && shareNow !== null && sharePrev !== null && shareNow - sharePrev > 1e-9;
+    return { code: p.code, name: nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: up ? "주의" : null };
+  }).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
+  return { rows, salesNow, salesPrev, now: tNow.total, prev: tPrev ? tPrev.total : null };
+}
+
+export type WhyBy = "trade" | "dept" | "project";
+export interface WhyRow { key: string; name: string; now: number; prev: number | null; diff: number | null }
+/** 왜 늘었나: 고른 계정(묶음 코드)을 거래처·팀(부서)·프로젝트 코드로 나눠 올해·작년 같은 기간. 늘어난 금액 큰 순. */
+export function costWhy(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period & { code: string }, by: WhyBy): WhyRow[] {
+  const py = String(+o.year - 1), pl = prevOf(prevLines, py, o), names = new Map<string, string>();
+  const keyOf = (l: JournalLine): [string, string] =>
+    by === "trade" ? ((k) => [k, k ? l.tradeName || k : NO_TRADE] as [string, string])(tradeKey(l.tradeCode))
+    : by === "dept" ? [l.deptCode ?? "", l.deptCode ? l.deptName || l.deptCode : "부서 없음"]
+    // 프로젝트: 인트라넷 코드(둘째 대괄호), 없으면 위하고 코드(첫 대괄호뿐인 옛 프로젝트) — 두 코드가 겹치지 않게 앞에 「위하고」.
+    : l.projectCode ? [l.projectCode, l.project] : l.wehagoProject ? [`위하고 ${l.wehagoProject}`, l.project] : ["", "프로젝트 없음"];
+  const sum = (ls: JournalLine[], year: string) => plSum(ls, { from: ymd(year, o.from, "01"), to: ymd(year, o.to, "31"), secs: SAVE_SECS,
+    key: (r) => { if (parentCode(r.line.account) !== o.code) return null; const [k, n] = keyOf(r.line); if (!names.has(k)) names.set(k, n); return k; } });
+  const now = sum(lines, o.year), prev = pl ? sum(pl, py) : null;
+  const keys = [...new Set([...now.keys(), ...(prev?.keys() ?? [])])];
+  return keys.map((k) => {
+    const n = Math.round(now.get(k) ?? 0), p = prev ? Math.round(prev.get(k) ?? 0) : null;
+    return { key: k, name: names.get(k)!, now: n, prev: p, diff: p === null ? null : n - p };
+  }).filter((r) => r.now !== 0 || (r.prev ?? 0) !== 0).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
 }
 
 /** 분개장의 부서(코드·이름·줄 수). 코드 없는 줄은 코드 "". */
@@ -151,11 +230,11 @@ export function trialCheck(lines: JournalLine[], trial: { rows: RawRow[]; asOf: 
   if (!trial?.asOf) return null;
   const year = trial.asOf.slice(0, 4);
   const j = new Map<string, number>(), t = new Map<string, number | null>(), names = new Map<string, string>();
-  for (const [p, v] of plSum(lines, { from: `${year}0101`, to: trial.asOf, secs: EXPENSE_SECS, key: (x) => `${groupOf(x.line.account)}00` })) j.set(p, v);
+  for (const [p, v] of plSum(lines, { from: `${year}0101`, to: trial.asOf, secs: EXPENSE_SECS, key: (x) => parentCode(x.line.account) })) j.set(p, v);
   for (const r of trial.rows) {
     const code = String(r.cd_acctit ?? "").trim();
     if (!/^\d{5}$/.test(code) || !isExpense(code)) continue;
-    const p = `${groupOf(code)}00`, v = readPair(r.llp, r.rrp);
+    const p = parentCode(code), v = readPair(r.llp, r.rrp);
     const prev = t.get(p);
     t.set(p, "error" in v || prev === null ? null : (prev ?? 0) + v.debit - v.credit);
     names.set(p, String(r.nm_acctitpr ?? code));
