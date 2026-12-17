@@ -3,7 +3,7 @@
 // 숫자는 장부(분개장) 값 그대로: 계정마다 차변 − 대변. 다른 자료로 보정하지 않는다.
 // 계정 판단은 계정코드로만(accounts.ts). 세목(64301 등)은 앞 세 자리 묶음(64300) 아래 「세부」 줄이 된다.
 // 부서는 분개장 부서 코드(nm_dept 맨 앞 대괄호)로만 거른다.
-import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection, parentCode } from "../calc/accounts";
+import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection, parentCode, inGroup } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
@@ -11,6 +11,7 @@ import { readPair } from "../calc/money";
 import { NO_TRADE, tradeKey } from "../calc/keys";
 import { bookYears, coversMonths } from "../calc/prev";
 import { salesTotal } from "../calc/sales";
+import { sgaYearEndByAccount, type Remaining } from "../closing/remaining";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import type { Captures } from "../localstore";
@@ -250,3 +251,34 @@ export function trialCheck(lines: JournalLine[], trial: { rows: RawRow[]; asOf: 
 }
 
 function round(v: number) { return Math.round(v); }
+
+// ───────── 경영 살핌 ② 계정별 추이·연말 예상(사용자 2026-12-17) ─────────
+export interface TrendRow {
+  code: string; name: string;
+  /** 올해 달별(months 순서). */
+  months: number[]; now: number;
+  /** 작년 같은 기간·작년 한 해. 작년 장부가 그 달들을 다 덮지 않으면 null. */
+  prev: number | null; prevYear: number | null;
+  /** 연말 예상: 판관비(감가상각비 뺌)만 = 결산 기준일까지 장부 + 남은 판관비 나눔(closing/remaining.ts sgaYearEndByAccount). 그 밖은 결산이 계정별로 세지 않아 null. */
+  yearEnd: number | null;
+}
+/** 같은 비용표(buildCostTable)를 올해·작년으로 세고, 연말 예상은 결산의 남은 달 예상(remain, 결산 계산이 한 번 낸 것)을 계정별로 나눈 것만 쓴다(다시 셈하지 않음). */
+export function costTrend(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period, remain: Remaining | null) {
+  const py = String(+o.year - 1);
+  const tNow = buildCostTable(lines, { ...o, secs: SAVE_SECS });
+  const pSame = prevOf(prevLines, py, o), pYear = prevOf(prevLines, py, { year: py, from: 1, to: 12 });
+  const tPrev = pSame ? buildCostTable(pSame, { ...o, year: py, secs: SAVE_SECS }) : null;
+  const tYear = pYear ? buildCostTable(pYear, { year: py, from: 1, to: 12, secs: SAVE_SECS }) : null;
+  const use = remain && remain.method !== "늘림" && remain.basis.slice(0, 4) === o.year ? remain : null;
+  const ye = use ? sgaYearEndByAccount(lines, use) : null;
+  const ps = (t: CostTable | null) => (t ? t.groups.flatMap((g) => g.parents) : []);
+  const nowP = ps(tNow), all = [...nowP, ...[...ps(tPrev), ...ps(tYear)].filter((p, i, a) => !nowP.some((x) => x.code === p.code) && a.findIndex((y) => y.code === p.code) === i)];
+  const nameOf = listNames(all), total = (t: CostTable | null, code: string) => (t ? ps(t).find((x) => x.code === code)?.total ?? 0 : null);
+  const sgaOnly = (code: string) => plSection(code) === "판관비" && !inGroup(code, "depreciation");
+  const rows: TrendRow[] = all.map((p) => {
+    const n = nowP.find((x) => x.code === p.code);
+    return { code: p.code, name: nameOf(p), months: n ? n.months : tNow.months.map(() => 0), now: n?.total ?? 0,
+      prev: total(tPrev, p.code), prevYear: total(tYear, p.code), yearEnd: ye && sgaOnly(p.code) ? ye.get(p.code) ?? 0 : null };
+  }).sort((a, b) => b.now - a.now);
+  return { months: tNow.months, rows, cogsRest: use ? use.cogs : null, basis: use?.basis ?? null };
+}

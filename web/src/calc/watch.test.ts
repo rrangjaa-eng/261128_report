@@ -9,9 +9,18 @@ const now = normalizeJournal([r("20260110", "83100", "지급수수료(판)", 900
 const prev = normalizeJournal([r("20250110", "83100", "지급수수료(판)", 200), r("20250110", "81100", "복리후생비(판)", 150), r("20250120", "41200", "용역매출", 0, 5000)]).lines;
 
 describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(WatchRow·WatchDetail)", () => {
-  const w = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1 });
-  it("비용 아낄 곳 줄: 올해·작년 같은 기간 비용 합, 주의 계정이 있으면 주의", () => {
-    expect(w.rows).toEqual([{ key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: 1000, prev: 350, unit: "원", flag: "주의" }]);
+  const w = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null });
+  it("비용 줄: 아낄 곳(올해·작년 같은 기간 비용 합, 주의 계정이 있으면 주의), 계정별 추이·연말 예상", () => {
+    expect(w.rows).toEqual([
+      { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: 1000, prev: 350, unit: "원", flag: "주의" },
+      { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: 1000, prev: 350, unit: "원", flag: null },
+    ]);
+  });
+  it("계정별 추이 자세히: 계정·달별·올해·작년 같은 기간·작년 한 해·연말 예상, 결산 남은 달 예상이 없으면 연말 예상 비움", () => {
+    const d = w.detail("cost-trend")!;
+    expect(d.cols.map((c) => c.label)).toEqual(["계정", "1월", "올해", "작년 같은 기간", "작년 한 해", "연말 예상"]);
+    expect(d.rows.map((x) => x.cells)).toEqual([["지급수수료", 900, 900, 200, null, null], ["복리후생비", 100, 100, 150, null, null]]);
+    expect(d.how).toContain("연말 예상");
   });
   it("자세히: 계정 줄(늘어난 순)·칸 단위, 고른 계정은 거래처·팀·프로젝트별 원인 표, 계산식 설명", () => {
     const d = w.detail("cost-save", "83100")!;

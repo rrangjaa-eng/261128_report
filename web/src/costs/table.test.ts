@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "../calc/journal";
 import type { Captures } from "../localstore";
-import { accountList, buildCostTable, costLines, costSavings, costWhy, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
+import { accountList, buildCostTable, costLines, costSavings, costTrend, costWhy, deptsOf, evidenceOf, hasSubs, subName, trialCheck } from "./table";
 import { costSheet } from "./xlsx";
 import { defaultPeriod } from "./ui";
+import { remainingForecast } from "../closing/remaining";
 
 let sq = 0;
 const row = (date: string, code: string, name: string, debit: number, credit = 0, dept = "[0002]기획1팀"): RawRow =>
@@ -198,5 +199,39 @@ describe("비용을 셀 장부 줄 한 곳(costLines): 비용표 메뉴·경영 
     expect(c.lines.length).toBe(2);
     expect(costSavings(c.lines, c.prevLines, { year: "2026", from: 1, to: 1 }).prev).toBe(70);
     expect(costLines(cap(false), null).prevLines).toBeNull();
+  });
+});
+
+describe("경영 살핌 ② 계정별 추이·연말 예상(costTrend)", () => {
+  const tr = (date: string, code: string, name: string, debit: number, credit = 0): RawRow => ({ ...row(date, code, name, debit, credit, "[0002]기획1팀") });
+  const now = normalizeJournal([
+    tr("20260110", "80100", "급여", 2000), tr("20260210", "80100", "급여", 3000), tr("20260215", "81100", "복리후생비(판)", 1000),
+    tr("20260220", "81800", "감가상각비", 400), tr("20260120", "45500", "외주용역비(도)", 7000), tr("20260125", "93100", "이자비용", 50),
+  ]).lines;
+  const prev = normalizeJournal([
+    tr("20250110", "80100", "급여", 1500), tr("20250210", "80100", "급여", 1500), tr("20251210", "80100", "급여", 9),
+    ...[3, 4, 5, 6, 7, 8, 9, 10, 11].map((m) => tr(`2025${String(m).padStart(2, "0")}05`, "10300", "보통예금", 1)),
+  ]).lines;
+  const o = { year: "2026", from: 1, to: 2 };
+  const remain = remainingForecast({ year: 2026, basis: "20260228", lines: now, projects: [], res: null, budget: [], costBasis: "요청" });
+  const t = costTrend(now, prev, o, { ...remain, cogs: 12_345 });
+  it("계정 × 달(올해), 작년 같은 기간·작년 한 해, 비용표와 같은 묶음", () => {
+    expect(t.months).toEqual(["202601", "202602"]);
+    const g = t.rows.find((r) => r.code === "80100")!;
+    expect([g.months, g.now, g.prev, g.prevYear]).toEqual([[2000, 3000], 5000, 3000, 3009]);
+  });
+  it("연말 예상: 판관비(감가상각비 뺌)만 = 지금까지 + 남은 판관비 나눔, 합 = 결산 남은 판관비 + 지금까지", () => {
+    const ye = (c: string) => t.rows.find((r) => r.code === c)!.yearEnd;
+    expect([ye("81800"), ye("45500"), ye("93100")]).toEqual([null, null, null]);
+    expect(ye("80100")! + ye("81100")!).toBe(5000 + 1000 + remain.sga);
+    expect(t.cogsRest).toBe(12_345);
+  });
+  it("결산 남은 달 예상이 없거나 다른 해면 연말 예상은 모름", () => {
+    expect(costTrend(now, prev, o, null).rows.every((r) => r.yearEnd === null)).toBe(true);
+    expect(costTrend(now, prev, o, null).cogsRest).toBeNull();
+    expect(costTrend(now, prev, { ...o, year: "2025" }, remain).rows.every((r) => r.yearEnd === null)).toBe(true);
+  });
+  it("작년 장부가 그 달들을 다 덮지 않으면 작년 칸은 모름", () => {
+    expect(costTrend(now, prev.filter((l) => l.date.slice(4, 6) !== "02"), o, null).rows.every((r) => r.prev === null && r.prevYear === null)).toBe(true);
   });
 });
