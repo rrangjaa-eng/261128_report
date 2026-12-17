@@ -390,6 +390,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   const crS = (k: string) => (typeof answers[`cr_${k}`] === "string" && answers[`cr_${k}`] ? String(answers[`cr_${k}`]) : undefined);
   const crN = (k: string) => (typeof answers[`cr_${k}`] === "number" ? (answers[`cr_${k}`] as number) : undefined);
   const credit = creditPreview(st, {
+    revenueYear: revenueYearOf,
     prevYearRevenueSameRange: typeof answers.prevRevenue === "number" ? answers.prevRevenue : null,
     prevLedgerRevenue: prevFull ? statementsFrom([], prevPl!, `${st.year - 1}${st.asOf.slice(4)}`).revenue : null,
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
