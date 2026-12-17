@@ -9,7 +9,7 @@ import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
-import { makeStore, indexedDbBackend, mergeCaptures, readNoted, type Captures } from "./localstore";
+import { makeStore, indexedDbBackend, mergeCaptures, readNoted, updateStored, guardedStore, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
@@ -245,7 +245,12 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
 // 경영 살핌(#watch): 왼쪽 요약 목록 + 오른쪽 자세히·왜 늘었나. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
-const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!);
+// 경영 살핌 직접 넣는 칸(정부지원금 조건): 저장 직전에 다시 읽어 쓰고(updateStored), 경영 살핌만 다시 계산한다.
+const watchStore = guardedStore(backend);
+const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!, {
+  write: async (n) => { await updateStored(backend, WATCH_NOTES, readWatchNotes, () => n); },
+  refresh: () => recalc("notes"),
+});
 // 자금계획 변동(#pchg): 줄마다 처음 기록된 예정일·금액 ↔ 지금(서버 줄 기록 /api/planlog).
 const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul() });
 let extensionReady = false;
@@ -485,12 +490,14 @@ const recalc = makeRecalc([
     const c = lastCost;
     const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
     const om = own.state().data?.model;
-    // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나. 못 읽으면 화면 아래에 알리고 빈 칸으로(여기서는 쓰지 않음).
-    const notes = readWatchNotes(await readNoted(backend, WATCH_NOTES, "경영 살핌에 직접 넣은 칸"));
+    // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나.
+    // 못 읽었으면(null) 계산은 빈 값, 입력 표는 잠근다(빈 표를 저장해 저장된 조건을 지우지 않게). 못 읽음 판정은 guardedStore 한 곳.
+    const read = await watchStore.get(WATCH_NOTES, "경영 살핌에 직접 넣은 칸");
+    const shownNotes = watchStore.ok(WATCH_NOTES) ? readWatchNotes(read) : null, notes = shownNotes ?? { subsidy: [] };
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
       ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams, requests: om.requestVsEvent ?? null } : { breakeven: null, scorecard: null, projects: null, teams: null, requests: null }), worklog: worklog.current(), ledger: getLedger() }) : null;
-    watch.show(w, { year, ...per });
+    watch.show(w, { year, ...per }, shownNotes);
     const n = w ? flagCount(w.rows) : 0;
     shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
   } },

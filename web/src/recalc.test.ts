@@ -55,6 +55,9 @@ describe("값이 바뀌면 그 값을 쓰는 화면이 모두 다시 그려진�
   it("최소 보유현금·팀 목표 → 본인 확인표·대표 보고·현황 숫자", async () => {
     expect(await make().recalc("settings")).toEqual(expect.arrayContaining(["본인 확인표", "대표 보고", "현황 숫자"]));
   });
+  it("경영 살핌에 직접 넣은 칸(정부지원금 조건) → 경영 살핌만 다시(다른 화면은 그 값을 쓰지 않음)", async () => {
+    expect(await make().recalc("notes")).toEqual(["경영 살핌"]);
+  });
   it("결산 답 → 현황 「법인세 더 낼 돈」", async () => {
     expect(await make().recalc("closing")).toContain("현황 숫자");
   });
