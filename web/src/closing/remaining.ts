@@ -12,7 +12,7 @@ import type { Project, ProjectResults } from "../calc/projects";
 import type { BudgetRow } from "../calc/budget";
 import { addDays } from "../calc/util";
 import { VAT_IN } from "../calc/vat";
-import { groupOf } from "./classify";
+import { plSum } from "../calc/profit";
 
 export type CostBasis = "요청" | "실행가";
 export interface RemainProject {
@@ -63,8 +63,8 @@ export function remainingForecast(i: {
   const empty = { noIntranet, basis: i.basis, months, revenue: 0, cogs: 0, sga: 0, sgaMonth: bm, sgaMonthly: 0, sgaFrom: open ? null : i.basis.slice(0, 6), open, sgaSoFar: 0, costBasis: i.costBasis, projects: [] as RemainProject[], noDate: 0 };
   if (months <= 0) return { ...empty, method: "없음" };
 
-  const sgaIn = (ls: JournalLine[], from: string, to: string) => ls.filter((l) => l.date >= from && l.date <= to && groupOf(l.account, l.accountName) === "판관비" && !inGroup(l.account, "depreciation"))
-    .reduce((n, l) => n + l.debit - l.credit, 0);
+  const sgaIn = (ls: JournalLine[], from: string, to: string) =>
+    plSum(ls, { from, to, secs: ["판관비"], key: (x) => (inGroup(x.line.account, "depreciation") ? null : 0) }).get(0) ?? 0;
   let sgaMonthly: number, sga: number, sgaFrom: string | null, sgaMonth = bm, sgaSoFar = 0;
   if (!open) {
     const mm = i.basis.slice(0, 6);

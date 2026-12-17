@@ -5,6 +5,7 @@
 // 부서는 분개장 부서 코드(nm_dept 맨 앞 대괄호)로만 거른다.
 import { groupOf, inAny, isCost as isCostCode, kindOf, SALARY } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
+import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import { readPair } from "../calc/money";
 import type { RawRow } from "../calc/journal";
 
@@ -59,13 +60,14 @@ export function buildCostTable(lines: JournalLine[], o: BuildOpt): CostTable {
   const cells = new Map<string, number[]>();
   const names = new Map<string, string>();
   let used = 0;
-  for (const l of lines) {
-    if (!isCost(l.account) || l.date.slice(0, 4) !== o.year) continue;
+  for (const x of plRows(lines)) {
+    const l = x.line;
+    if (!EXPENSE_SECS.includes(x.sec) || l.date.slice(0, 4) !== o.year) continue;
     const m = Number(l.date.slice(4, 6));
     if (m < o.from || m > o.to) continue;
     if (dept !== null && (l.deptCode ?? "") !== dept) continue;
     const c = cells.get(l.account) ?? Array(n).fill(0);
-    c[m - o.from] += l.debit - l.credit;
+    c[m - o.from] += x.v;
     cells.set(l.account, c);
     if (l.accountName && !names.has(l.account)) names.set(l.account, l.accountName);
     used++;
@@ -128,11 +130,7 @@ export function trialCheck(lines: JournalLine[], trial: { rows: RawRow[]; asOf: 
   if (!trial?.asOf) return null;
   const year = trial.asOf.slice(0, 4);
   const j = new Map<string, number>(), t = new Map<string, number | null>(), names = new Map<string, string>();
-  for (const l of lines) {
-    if (!isCost(l.account) || l.date.slice(0, 4) !== year || l.date > trial.asOf) continue;
-    const p = `${groupOf(l.account)}00`;
-    j.set(p, (j.get(p) ?? 0) + l.debit - l.credit);
-  }
+  for (const [p, v] of plSum(lines, { from: `${year}0101`, to: trial.asOf, secs: EXPENSE_SECS, key: (x) => `${groupOf(x.line.account)}00` })) j.set(p, v);
   for (const r of trial.rows) {
     const code = String(r.cd_acctit ?? "").trim();
     if (!/^\d{5}$/.test(code) || !isCost(code)) continue;

@@ -24,7 +24,7 @@ import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { teamProfit } from "../calc/teamprofit";
-import { AP_LINES, inAny, inGroup, isRevenue, plSection } from "../calc/accounts";
+import { AP_LINES, inAny, inGroup } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
 import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
@@ -34,7 +34,7 @@ import { prepayments } from "../calc/prepaid";
 import { fridayManualOut, isTransfer, MANUAL_OUT_CAT, manualOutEvents, type ManualOut } from "../calc/manualout";
 import { bankTransfers, cashBanks, transferState } from "../calc/transfers";
 import { isRough, shownProjects } from "./derive";
-import { monthlyPL } from "../calc/profit";
+import { monthlyPL, plRows } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
 import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
@@ -701,12 +701,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const freePlans = (payId: string) => { const code = reqTrade(payId); return code ? plan.items.filter((p) => freePlanIds.has(p.id) && tradeKey(p.tradeCode) === code) : []; };
   // 부서 칸이 빈 손익 줄(올해): 계정별 묶음. 서로 지워져 0원인 계정은 뺀다.
   const noDeptBy = new Map<string, { account: string; name: string; n: number; last: string; amount: number }>();
-  for (const l of lines) {
-    if (l.deptCode || l.date < yearStart || l.date > ytdEnd) continue;
-    const sec = isRevenue(l.account) ? "매출" : plSection(l.account);
-    if (sec !== "매출" && sec !== "원가" && sec !== "판관비") continue;
+  for (const r of plRows(lines)) {
+    const l = r.line;
+    if (l.deptCode || r.date < yearStart || r.date > ytdEnd || (r.sec !== "매출" && r.sec !== "원가" && r.sec !== "판관비")) continue;
     let x = noDeptBy.get(l.account); if (!x) noDeptBy.set(l.account, x = { account: l.account, name: l.accountName, n: 0, last: "", amount: 0 });
-    x.n++; x.amount += sec === "매출" ? l.credit - l.debit : l.debit - l.credit; if (l.date > x.last) x.last = l.date;
+    x.n++; x.amount += r.v; if (r.date > x.last) x.last = r.date;
   }
   const noDept = [...noDeptBy.values()].filter((x) => Math.abs(x.amount) >= 1).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const calcChecks: CheckResult[] = [

@@ -21,6 +21,7 @@
 //   그달 남은 금요일에 나누고, 남은 금요일이 하나뿐이면 다음 달 끝까지 나눈다.
 import { projectCode, type JournalLine } from "./journal";
 import { inGroup, isCost } from "./accounts";
+import { plValue } from "./profit";
 import { voucherKey } from "./keys";
 import { type Project, type ProjectResult, type ProjectResults } from "./projects";
 import { VAT_RATE, VAT_IN } from "./vat";
@@ -46,13 +47,13 @@ export function projectVatRates(lines: JournalLine[]): { byCode: Map<string, num
   let allCost = 0, allVat = 0;
   for (const ls of vouchers.values()) {
     const cs = ls.filter((l) => !!l.projectCode && isCost(l.account, l.accountName));
-    const c = cs.reduce((a, l) => a + l.debit - l.credit, 0);
+    const c = cs.reduce((a, l) => a + plValue(l), 0);
     if (c <= 0) continue;
     const v = ls.filter((l) => inGroup(l.account, "vatReceivable")).reduce((a, l) => a + l.debit - l.credit, 0);
     allCost += c; allVat += v;
     for (const l of cs) {
-      const k = l.projectCode!, share = (l.debit - l.credit) / c;
-      cost.set(k, (cost.get(k) ?? 0) + (l.debit - l.credit));
+      const k = l.projectCode!, share = plValue(l) / c;
+      cost.set(k, (cost.get(k) ?? 0) + plValue(l));
       vat.set(k, (vat.get(k) ?? 0) + v * share);
     }
   }

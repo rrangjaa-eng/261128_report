@@ -1,7 +1,7 @@
 // 프로젝트: 계획(인트라넷 견적금액·실행가·수익률) 대 실제(분개장 nm_project 코드의 매출·원가).
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
 import { parseLooseAmount, parsePercent, isBlank } from "./money";
-import { inAny, isCost, isRevenue, PAYABLES } from "./accounts";
+import { inAny, PAYABLES } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
@@ -12,6 +12,7 @@ import { payIdOf } from "./payreq";
 import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
 import { VAT_IN } from "./vat";
 import { prepayments, type Prepaid } from "./prepaid";
+import { plRows, plSum } from "./profit";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -165,12 +166,12 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const costLines = new Map<string, JournalLine[]>();
   const aheadLines = new Map<string, JournalLine[]>();   // asOf 뒤 plTo 까지 원가 줄(미리 넣은 전표)
   const depts = new Map<ProjectResult, Map<string, string>>();
-  for (const l of lines) {
-    if (l.date > to) continue;
-    const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
-    if (!rev && !cost) continue;
+  for (const x of plRows(lines)) {
+    const l = x.line;
+    if (l.date > to || (x.sec !== "매출" && x.sec !== "원가")) continue;
+    const rev = x.sec === "매출";
     if (!l.projectCode) {
-      if (rev) unassigned.revenue += l.credit - l.debit; else unassigned.cost += l.debit - l.credit;
+      if (rev) unassigned.revenue += x.v; else unassigned.cost += x.v;
       unassigned.evidence.push(lineId(l));
       continue;
     }
@@ -179,10 +180,10 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     if (!r.name) r.name = l.project.replace(/^\s*(?:\[[^\]]*\]\s*)*/, "");
     if (l.deptCode) (depts.get(r) ?? depts.set(r, new Map()).get(r)!).set(l.deptCode, l.deptName || l.deptCode);
     const now = l.date <= asOf ? (toNow.get(r.code) ?? toNow.set(r.code, { revenue: 0, cost: 0 }).get(r.code)!) : null;
-    if (rev) { r.revenue += l.credit - l.debit; r.evidence.revenue.push(lineId(l)); if (now) now.revenue += l.credit - l.debit; }
+    if (rev) { r.revenue += x.v; r.evidence.revenue.push(lineId(l)); if (now) now.revenue += x.v; }
     else {
-      r.cost += l.debit - l.credit; r.evidence.cost.push(lineId(l));
-      if (now) { now.cost += l.debit - l.credit; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
+      r.cost += x.v; r.evidence.cost.push(lineId(l));
+      if (now) { now.cost += x.v; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
       else (aheadLines.get(l.projectCode) ?? aheadLines.set(l.projectCode, []).get(l.projectCode)!).push(l);
     }
   }
@@ -190,13 +191,12 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   for (const [r, d] of depts) if (d.size === 1) { const [c, n] = [...d.entries()][0]!; r.teamCode = c; r.team = n; }
 
   // 작년 분개장: 올해 줄이 있거나 인트라넷 목록에 있는 프로젝트만.
-  for (const l of prevLines ?? []) {
-    if (!l.projectCode || !by.has(l.projectCode)) continue;
-    const rev = isRevenue(l.account), cost = !rev && isCost(l.account, l.accountName);
-    if (!rev && !cost) continue;
+  for (const x of plRows(prevLines ?? [])) {
+    const l = x.line;
+    if (!l.projectCode || !by.has(l.projectCode) || (x.sec !== "매출" && x.sec !== "원가")) continue;
     const pr = by.get(l.projectCode)!.prior!;
-    if (rev) pr.revenue += l.credit - l.debit;
-    else { pr.cost += l.debit - l.credit; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
+    if (x.sec === "매출") pr.revenue += x.v;
+    else { pr.cost += x.v; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
     pr.evidence.push(lineId(l));
   }
 
@@ -378,12 +378,8 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     }
   }
 
-  const totals = { revenue: 0, cost: 0 };
-  for (const l of lines) {
-    if (l.date > to) continue;
-    if (isRevenue(l.account)) totals.revenue += l.credit - l.debit;
-    else if (isCost(l.account, l.accountName)) totals.cost += l.debit - l.credit;
-  }
+  const bySec = plSum(lines, { to, secs: ["매출", "원가"], key: (x) => x.sec });
+  const totals = { revenue: bySec.get("매출") ?? 0, cost: bySec.get("원가") ?? 0 };
   const list = [...by.values()].sort((a, b) => b.revenue - a.revenue || a.code.localeCompare(b.code));
   const sumCost = list.reduce((s, r) => s + r.cost, 0) + unassigned.cost;
   const sumRev = list.reduce((s, r) => s + r.revenue, 0) + unassigned.revenue;
