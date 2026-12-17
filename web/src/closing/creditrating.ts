@@ -104,7 +104,7 @@ function judge(key: FinKey, v: number): Level {
 export function fmt(key: FinKey, v: number | null): string {
   if (v === null) return "모름";
   const unit = FIN.find((f) => f[0] === key)![6];
-  return unit === "원" ? wonT(v) : unit === "%" ? p1(v) : unit === "배" ? `${v.toFixed(1)}배` : unit === "회" ? `${v.toFixed(2)}회` : withUnit(Math.round(v), unit);
+  return unit === "원" ? wonT(v) : unit === "%" ? p1(v) : unit === "배" ? `${cnt(v, 1)}배` : unit === "회" ? `${cnt(v, 2)}회` : withUnit(Math.round(v), unit);
 }
 function thresholdText(key: FinKey): string {
   const [, , , , dir, cuts, unit] = FIN.find((f) => f[0] === key)!;

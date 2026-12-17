@@ -192,7 +192,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
   const lowV = r.low.balance;   // 대표 보고는 확정분(그래프·표와 같은 값, 사용자 2026-12-04)
   parts.push(sub(1, "날짜별 입금·출금 예정(자금계획 + 확실한 예상)", tbl +
     remark(`4주 중 가장 적은 잔액: ${md(r.low.date)} ${wonT(r.low.balance)}${exp.length ? `, 예상까지 넣으면 ${md(lowE.date)} ${wonT(lowE.balance)}` : ""} → 대표 보고 금액 ${figT("fw-low", lowV)}.${m.minCash ? ` 최소 보유현금 ${wonT(m.minCash)}.` : ""}` +
-      (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${flowGap.length}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : ""))));
+      (flowGap.length ? `<br><span class="warn">자금계획 건별 합이 날짜별 합과 다른 날 ${cnt(flowGap.length)}일: ${flowGap.slice(0, 5).map((f) => md(f.date)).join(", ")}.</span>` : ""))));
   parts.push(sub(2, `어림 예상(프로젝트 남은 예산·미수 입금, 잔액에 넣지 않음) ${cnt(exp.length)}건`,
     g(["날짜", "구분", "내용", "금액|n"], exp.sort((a, b) => a.date.localeCompare(b.date)).map((e) => `<tr><td class="nowrap">${md(e.date)}</td><td>${e.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(e.label)}</td>${n(amt(e.amount))}</tr>`),
       exp.length ? `<tr><th colspan="3">들어올 ${amt(sumOf(exp.filter((e) => e.kind === "들어옴")))} · 나갈</th>${n(amt(sumOf(exp.filter((e) => e.kind === "나감"))))}</tr>` : "")));

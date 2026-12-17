@@ -3,6 +3,7 @@
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, reqCounts, reqListCount, AUTO_ONLY_SOURCES, HR_SOURCES } from "./lib.js";
 import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, HR_SCREENS, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { cnt } from "../../web/src/calc/money.ts";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -117,7 +118,7 @@ async function collectMonth(ym) {
   const canvas = document.querySelectorAll("canvas")[1];
   if (!canvas) throw new Error("자금항목 표를 찾지 못했습니다");
   const r = canvas.getBoundingClientRect();
-  if (42 + 28 * cats.length > r.height) throw new Error(`자금항목이 ${cats.length}개라 표에 다 보이지 않습니다`);
+  if (42 + 28 * cats.length > r.height) throw new Error(`자금항목이 ${cnt(cats.length)}개라 표에 다 보이지 않습니다`);
   for (let i = 0; i < cats.length; i++) {
     const before = recent.length;
     clickAt(canvas, r.x + Math.min(200, r.width - 20), r.y + 42 + 28 * i);   // 머리글 28px 아래 줄(28px)의 가운데 — 실제 위하고에서 쓰던 값
@@ -344,7 +345,7 @@ async function pickCond(name, re, optional = false) {
       const all = [...document.querySelectorAll("li.LSnghSelectResult_listitem a")];
       const boxes = [...document.querySelectorAll("[class*=SelectResult]:not(li), [class*=smartselect_result], ul.result_list")];
       const st = (e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return `${e.tagName.toLowerCase()}.${String(e.className || "").trim().split(/\s+/).slice(0, 2).join(".")}(${Math.round(r.width)}x${Math.round(r.height)} ${c.display}/${c.visibility}/${c.opacity})`; };
-      cardMark(`'${name}' 목록 안 보임 ${n + 1}회: 문서의 항목 ${all.length}개(크기 있는 것 ${all.filter(visible).length}) · 목록 상자 ${boxes.length ? boxes.slice(0, 4).map(st).join(",") : "없음"} · 단추 ${st(btn)} · 화면 그리기 ${document.visibilityState}`);
+      cardMark(`'${name}' 목록 안 보임 ${cnt(n + 1)}회: 문서의 항목 ${cnt(all.length)}개(크기 있는 것 ${all.filter(visible).length}) · 목록 상자 ${boxes.length ? boxes.slice(0, 4).map(st).join(",") : "없음"} · 단추 ${st(btn)} · 화면 그리기 ${document.visibilityState}`);
       // 항목이 문서에는 있는데 그려지지 않았으면(크기 0) 그 항목을 바로 누른다(누르기는 그리기와 상관없다)
       const hid = all.find((a) => re.test(a.textContent.trim()));
       if (hid) {
@@ -414,7 +415,7 @@ async function queryCardByPicking(ms, mark) {
     await pick();
     await sleep(600);
     await pick();   // 고른 값이 그 사이 바뀌었으면 다시 고른다(그대로면 아무것도 누르지 않는다)
-    mark(`${n + 1}회 조건 고름(구분 ${condText("구분")} · 자료 ${condText("자료")})`);
+    mark(`${cnt(n + 1)}회 조건 고름(구분 ${condText("구분")} · 자료 ${condText("자료")})`);
     // 전표상태가 걸러져 있으면 확장이 「전체」로 바꾼다. 못 바꾸면 받지 않는다(걸러진 목록이면 확정된 사용이 빠진다).
     const st = await pickStatusAll();
     status = st.status; statusOptions = st.options;

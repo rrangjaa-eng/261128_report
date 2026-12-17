@@ -7,6 +7,9 @@ const fs = (await import("node:" + "fs")) as Fs;
 const root = new URL("./", import.meta.url);
 const files = fs.readdirSync(root, { recursive: true }).map(String)
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.endsWith(".d.ts") && f !== "calc/money.ts");
+// 확장(extension/src)도 같은 money.ts 를 묶어 쓴다(확장 0.11.27) — 같은 규칙으로 본다.
+const extRoot = new URL("../../extension/src/", import.meta.url);
+const extFiles = fs.readdirSync(extRoot, { recursive: true }).map(String).filter((f) => f.endsWith(".js") && !f.endsWith(".test.js"));
 // 금액을 숫자 글자로 바꾸는 줄: 「원」을 붙이거나, 반올림한 값을 쉼표 글자로 바꾸거나, 금액 꼴 이름의 함수를 만드는 줄.
 const FNS = "amt|wonT|eok|eokT|signedAmt|signedWonT|signedEok|signedEokT|eokAxis|eokExact|cnt|withUnit";
 const BAD = [
@@ -22,7 +25,8 @@ const BAD = [
   /export\s*\{[^}]*\b(amt|wonT|eok|cnt)\b[^}]*\}/,   // money.ts 함수를 다른 파일에서 다시 내보내기(가져오는 길 두 벌)
   /toFixed\([^)]*\)\}?\s*["'`]?\s*(억|만)/,   // 짧은 억·만 꼴은 eokAxis
   new RegExp(`=>\\s*\\(?\\s*\\w+\\s*===?\\s*null\\s*\\?[^:]*:\\s*\`?(\\$\\{)?(${FNS})\\(`),   // 빈 값 글만 바꾸는 얇은 함수 — money 함수의 empty 인자로
-  /\$\{(?!cnt\(|withUnit\()[^{}`]+\}(건|개|행|명|곳|쪽|줄)/,   // 건수·인원 꼴은 cnt(1,000 넘으면 쉼표, 소수 자릿수는 cnt(n, 2))
+  /\$\{(?!cnt\(|withUnit\()[^{}`]+\}(건|개|행|명|곳|쪽|줄|회)/,   // 건수·인원 꼴은 cnt(1,000 넘으면 쉼표, 소수 자릿수는 cnt(n, 2)). 「장」은 직함(팀장)과 겹쳐 뺌
+  new RegExp(`["'][+−-]["']\\s*\\}\\$\\{(${FNS})\\(`),   // 「${나감 ? "−" : "+"}${amt(x)}」 — signedAmt
 ];
 // 함수 결과·값 뒤에 「원」 손으로 붙이기 — 글 속 금액은 wonT·eokT·signedWonT·figT. 사용자 입력을 저장 글로 되돌리는 줄만 SAVE_FORM 으로 뺀다.
 const WON = /\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s?원(?![가-힣])/;
@@ -32,7 +36,10 @@ const DATE = /new Date\([^)]*\)\.toLocaleString\("ko-KR"(,\s*\{[^}]*timeZone[^}]
 describe("금액 꼴 한 곳", () => {
   it("calc/money.ts 밖에서 금액 꼴을 따로 만들지 않는다", () => {
     const hits: string[] = [];
-    for (const f of files) fs.readFileSync(new URL(f, root), "utf8").split("\n").forEach((l, i) => {
+    expect(extFiles.length).toBeGreaterThan(5);   // 확장 파일도 실제로 읽는지
+    const all = [...files.map((f) => new URL(f, root)), ...extFiles.map((f) => new URL(f, extRoot))];
+    for (const u of all) fs.readFileSync(u, "utf8").split("\n").forEach((l, i) => {
+      const f = u.pathname.split("/").slice(-3).join("/");
       if (BAD.some((re) => re.test(l.replace(DATE, ""))) || (!l.includes(SAVE_FORM) && WON.test(l))) hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
     });
     expect(hits).toEqual([]);
@@ -56,6 +63,8 @@ describe("금액 꼴 한 곳", () => {
       "const people = (n: number | null) => (n === null ? \"—\" : withUnit(n, \"명\"));",
       "`합계 ${xs.length}건`",
       "`${(m).toFixed(1)}개월`",
+      "`${e.kind === \"나감\" ? \"−\" : \"+\"}${amt(e.amount)}`",
+      "`${reps.length}회`",
     ];
     const good = [
       "new Date(x).toLocaleString(\"ko-KR\")",

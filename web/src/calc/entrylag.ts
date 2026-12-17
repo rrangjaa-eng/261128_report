@@ -7,7 +7,7 @@ import { normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
 import { addMonths, isoMonthEnd, toIso } from "./util";
-import { cnt } from "./money";
+import { cnt, withUnit } from "./money";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
 export const ENTRY_KINDS: EntryKind[] = ["매출 전표", "매입·비용 전표", "기타 전표"];
@@ -142,7 +142,7 @@ function summaryOf(kinds: KindLag[], prev: string, cur: string, asOf: string): s
 export function renderEntryLag(r: EntryLagResult): string {
   const pc = (e: MonthEst | null) => (e && e.pctNow !== null ? `${e.pctNow}%` : "–");
   const dt = (e: MonthEst | null) => (e && e.p90Date ? md(e.p90Date) : "–");
-  const days = (x: number | null) => (x === null ? "–" : `${Math.round(x * 10) / 10}일`);
+  const days = (x: number | null) => withUnit(x === null ? null : Math.round(x * 10) / 10, "일", "–");
   const prevM = mon(monthOf(addMonths(r.asOf, -1))), curM = mon(monthOf(r.asOf));
   const rows = r.kinds.map((k) => k.low
     ? `<tr><td>${esc(k.kind)}</td><td class="n">${cnt(k.n)}건</td><td colspan="6">판단하기에 기록이 적음</td></tr>`

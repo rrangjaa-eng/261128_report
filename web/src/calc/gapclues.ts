@@ -197,10 +197,10 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
         text: `장부 매출 ${wonT(r.revenue)} = 견적 ${wonT(r.quote)} ÷ 1.1 → 인트라넷 견적을 부가세 포함으로 적은 것으로 보임(견적을 공급가로 고침)` });
     } else if (short > 1) {
       put({ rule: "rev_partial", amount: short, lines: [...revL].sort((a, b) => revA(b) - revA(a)).slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
-        text: `계산서 ${bills}장 ${wonT(r.revenue)}만 발행 → 남은 ${wonT(short)}은 아직 발행 전(나눠 발행 중)이거나 할인` });
+        text: `계산서 ${cnt(bills)}장 ${wonT(r.revenue)}만 발행 → 남은 ${wonT(short)}은 아직 발행 전(나눠 발행 중)이거나 할인` });
     } else if (short < -1) {
       put({ rule: "rev_over", amount: -short, lines: [...revL].sort((a, b) => revA(b) - revA(a)).slice(0, 5).map((l) => asLine(l, revA(l))), reqs: [],
-        text: `계산서 ${bills}장이 견적보다 ${wonT(-short)} 많음 → 추가 작업 계산서인지, 다른 프로젝트 계산서가 이 코드로 들어왔는지 확인` });
+        text: `계산서 ${cnt(bills)}장이 견적보다 ${wonT(-short)} 많음 → 추가 작업 계산서인지, 다른 프로젝트 계산서가 이 코드로 들어왔는지 확인` });
       // 계산서 한 장(전표) 금액이 다른 프로젝트 견적과 같고 그 프로젝트 매출이 모자람
       const perV = new Map<string, JournalLine[]>(); for (const l of revL) (perV.get(vk(l)) ?? perV.set(vk(l), []).get(vk(l))!).push(l);
       for (const ls of perV.values()) {
