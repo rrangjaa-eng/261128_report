@@ -6,14 +6,13 @@
 import { inAny, inGroup, isCost, PAYABLES } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey, voucherKey } from "./keys";
-import { daysBetween, lineId } from "./util";
+import { daysBetween, lineId, median } from "./util";
 import { openingTradeBalances } from "./openingtrade";
 
 export interface PayTiming { byPartner: Map<string, { days: number; count: number }>; company: { days: number; count: number } | null }
 export interface MatchedRequest { payId: string; partner: string; reg: string | null; line: JournalLine }
 
 const isLiab = (l: JournalLine) => inAny(l.account, PAYABLES);
-const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
 
 /** 거래처별 시작 잔액(외상매입금·미지급금·미지급비용, 대변 쪽 양수): 줄 첫날 앞에 이미 있던 몫. 초기이월 줄(cd_trade·정상 방향 금액)에서. */
 export type LiabStart = ReadonlyMap<string, number>;
@@ -83,8 +82,8 @@ export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]
     if (m.partner) (samples.get(m.partner) ?? samples.set(m.partner, []).get(m.partner)!).push(d);
   }
   const byPartner = new Map<string, { days: number; count: number }>();
-  for (const [p, xs] of samples) if (xs.length >= 2) byPartner.set(p, { days: median(xs), count: xs.length });
-  return { byPartner, company: all.length >= 5 ? { days: median(all), count: all.length } : null };
+  for (const [p, xs] of samples) if (xs.length >= 2) byPartner.set(p, { days: median(xs)!, count: xs.length });
+  return { byPartner, company: all.length >= 5 ? { days: median(all)!, count: all.length } : null };
 }
 
 // ── 프로젝트 원가가 행사 달 뒤 몇 달에 나가는지(사용자 2026-12-05 「실제 습관에 맞춤」) ──
@@ -99,7 +98,7 @@ function costPaidDate(vls: JournalLine[], date: string, paidOn: Map<string, stri
   return paidDate(vls, date, paidOn);
 }
 /** lines: 작년 + 올해 분개장(장부일까지). eventOf: 인트라넷 프로젝트 코드 → 행사일. 표본이 COST_LAG_MIN 보다 적으면 null.
- *  한 전표에 프로젝트가 여럿이면 프로젝트마다 제 행사 달로 센다. 무게가 반반으로 갈리면 짧은 쪽(median 과 같음). */
+ *  한 전표에 프로젝트가 여럿이면 프로젝트마다 제 행사 달로 센다. 무게가 반반으로 갈리면 짧은 쪽(달 수 무게 중앙값이라 건수 중앙값 calc/util median 과 다른 셈). */
 export function costPayLag(lines: readonly JournalLine[], eventOf: Map<string, string>, asOf: string, start: LiabStart | null = null): CostPayLag | null {
   const { vouchers, paidOn } = paidIndex(lines, start);
   const mo = (d: string) => +d.slice(0, 4) * 12 + +d.slice(4, 6);

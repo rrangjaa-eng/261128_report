@@ -46,6 +46,15 @@ export function plSum<K>(lines: readonly JournalLine[], q: { from?: string; to?:
   return out;
 }
 
+/** 이익률(비율, 0.2 = 20%) = (매출 − 비용) ÷ 매출. 매출이 0이거나 비용이 아직 0(전표가 안 들어온 달·프로젝트)이면 null → 화면 「–」
+ *  (사용자 카드 2026-12-17: 100%로 잘 된 것처럼 읽히지 않게). 모든 수익률·이익률이 이 판정 하나를 쓴다. */
+export const marginRatio = (revenue: number, cost: number): number | null => (revenue && cost ? (revenue - cost) / revenue : null);
+/** 이익률(%, 20 = 20%). */
+export const marginPct = (revenue: number, cost: number): number | null => { const m = marginRatio(revenue, cost); return m === null ? null : m * 100; };
+/** 이익으로 받는 곳: 비용 = 매출 − 이익. */
+export const profitRatio = (revenue: number, profit: number): number | null => marginRatio(revenue, revenue - profit);
+export const profitPct = (revenue: number, profit: number): number | null => marginPct(revenue, revenue - profit);
+
 /** 영업이익 = 매출 − 원가 − 판관비(부서 손익·달 손익 모두 이 셈 하나, 보고서 안 다시 빼기 묶음). */
 /** 원가 이름이 cogs 인 모양(결산·시산표)은 cost: x.cogs 로 넘긴다(두 이름을 함께 가진 모양이 있어 고르지 않음). */
 export const opProfit = (x: { revenue: number; cost: number; sga: number }): number => x.revenue - x.cost - x.sga;

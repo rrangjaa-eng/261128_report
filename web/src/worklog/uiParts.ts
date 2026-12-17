@@ -96,7 +96,7 @@ export function nowHtmlOf(wl: Worklog, today: () => string) {
   const cards = ths.filter((th) => { const st = th.case ? units(wl).find((u) => u.key === `c:${th.case!.id}`) : undefined; return th.todos.some((x) => !x.doneOn && !x.fromRoutine) || (th.case && !th.case.endedOn && st && !["결과 확인", "완료"].includes(stateAt(st, t))); })
     .sort((a, b) => ((a.entries.at(-1)?.date ?? "") < (b.entries.at(-1)?.date ?? "") ? 1 : -1));
   const loose = L.open.filter((x) => !x.fromRoutine && !keyOf.has(x.id));
-  const routine = L.open.filter((x) => x.fromRoutine && (!x.due || x.due <= addDays(t, 3)));
+  const routine = L.shown.filter((x) => x.fromRoutine);
   if (!cards.length && !loose.length && !routine.length) return "";
   // 한 일에 두 줄: 제목 + 마지막 경과 한 줄. 지난 경과 전부는 끝내기·이어서 창 위에 보인다(사용자 2026-12-04 「진행 중인 일이 자리를 많이 차지해 적은 일지가 밀림」).
   const card = (th: Thread) => { const open = th.todos.filter((x) => !x.doneOn && !x.fromRoutine), title = th.case?.title ?? th.root?.text ?? "", last = th.entries.at(-1);

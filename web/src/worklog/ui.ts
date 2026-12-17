@@ -14,7 +14,7 @@ import { fixEntryEvidence, isLink, joinCase, linkUrl, moveResult } from "./tidy"
 import { confirm, copyReport, editLine, isStale, lines, lint, newReport, orphanEdits, regenerate } from "./draft";
 import { buildHtml, deadlineTable, reportHtml } from "./paper";
 import { bindCandidates, completeTodoWith, dupOf, liveParts, mergeDone, partTodo, editTodo, reopenGuard, reopenTodo, syncNextTodos, todoList } from "./todos";
-import { candidates, checkSpan, entryFromEvent } from "./events";
+import { candidates, checkSpan, entryFromEvent, madeTransfer } from "./events";
 import { makeWorklogStore, type WorklogStore } from "./store";
 import { importWorklog, IMPORT_MAX_MB } from "./importFile";
 import { flowHtml } from "./flow";
@@ -969,9 +969,9 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   });
   return {
     store, ready, openDrawer: () => openDrawer(), closeDrawer,
-    todos: () => { const t = today(), L = todoList(wl, t); return { open: L.open.filter((x) => !x.fromRoutine || !x.due || x.due <= addDays(t, 7)), doneToday: L.done.filter((x) => x.doneOn === t).length }; },
+    todos: () => { const t = today(), L = todoList(wl, t); return { open: L.shown, doneToday: L.done.filter((x) => x.doneOn === t).length }; },
     current: () => (loaded ? wl : null),
-    madeTransfer: (pd) => (wl.events ?? []).some((e) => e.type === "이체 파일" && e.due === pd),
+    madeTransfer: (pd) => madeTransfer(wl, pd),
     partTodo: (id) => partDialog(id), continueFrom: (id, idx) => { void continueFrom(id, idx); }, lateNexts: () => lateNexts(wl, today()),
     finishTodo(id) { const td = wl.todos.find((x) => x.id === id && !x.doneOn); if (td) openDrawer({ todoId: td.id, text: td.title, caseId: td.caseId ?? null, ...(td.kind ? { kind: td.kind } : {}), ...(td.area ? { area: td.area } : {}) }); },
     todayCount: () => wl.entries.filter((e) => !e.deleted && e.date === today()).length,

@@ -2,6 +2,11 @@
 import type { FourWeeks, Payout, Project, ProfitPeriod, Won } from "./model";
 import { isoAddDays } from "../calc/util";
 import { BUDGET_CAT } from "../calc/budget";
+import { marginPct, profitRatio } from "../calc/profit";
+
+/** 「30일 넘게 연체」 = 31일째부터(30일째는 빼기, 사용자 카드 2026-12-17). 대표 보고·본인 확인표·경과 구간이 이것 하나. */
+export const LATE_DAYS = 30;
+export const isLongLate = (r: { daysLate: number }): boolean => r.daysLate > LATE_DAYS;
 
 export const sum = (xs: { amount: Won }[]) => xs.reduce((a, x) => a + x.amount, 0);
 
@@ -69,11 +74,6 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
   return { days, weeks, low, lowExp, payTotal };
 }
 
-/** 수익률(%), 매출이 0 이면 null. */
-/** 수익률(비율, 0.2 = 20%) = (매출 − 원가) ÷ 매출, 매출 0 이면 null. 묶음 합(여러 프로젝트)도 이것으로. */
-export const marginRatio = (revenue: Won, cost: Won): number | null => (revenue ? (revenue - cost) / revenue : null);
-/** 수익률(%, 20 = 20%). marginRatio × 100. */
-export const rate = (revenue: Won, cost: Won): number | null => { const m = marginRatio(revenue, cost); return m === null ? null : m * 100; };
 
 /** 예산 계산(옛 프로그램 규칙):
  *  남은 예산 = 예산(max(실행가, 사전견적 × 원가율)) − 쓴 돈 − 요청(0 아래면 0, 끝난 프로젝트는 0) → 자금 전망에 '예상' 지출로 따로.
@@ -101,9 +101,9 @@ export interface ProjectRates { plan: number | null; actual: number | null; ledg
  *  수익률은 원장의 프로젝트 매출·원가로만 낸다. 예상 원가(예산·요청으로 어림한 값)는 쓰지 않는다(사용자 원칙 2026-11-30).
  *  장부 매출이 아직 없으면 null(매출 전). */
 export const projectRates = (p: Project): ProjectRates => ({
-  plan: rate(p.planRevenue, p.planCost),
-  actual: rate(p.actualRevenue, p.actualCost),
-  ledger: rate(ledgerRevenue(p), ledgerCost(p)),
+  plan: marginPct(p.planRevenue, p.planCost),
+  actual: marginPct(p.actualRevenue, p.actualCost),
+  ledger: marginPct(ledgerRevenue(p), ledgerCost(p)),
 });
 /** 장부 매출(올해 + 작년 몫). 프로젝트 전체 매출은 이것 하나로. */
 export function ledgerRevenue(p: Project): Won { return p.actualRevenue + (p.prior?.revenue ?? 0); }
@@ -118,7 +118,7 @@ export function projectSizeBands(ps: readonly Project[]): { bands: SizeBand[]; t
   const xs = done.filter((p) => !isNoCost(p)).map((p) => ({ r: ledgerRevenue(p), c: ledgerCost(p) })).sort((a, b) => a.r - b.r);
   const band = (g: { r: number; c: number }[]): SizeBand => {
     const revenue = g.reduce((n, x) => n + x.r, 0), profit = g.reduce((n, x) => n + x.r - x.c, 0);
-    return { min: g[0]!.r, max: g[g.length - 1]!.r, n: g.length, revenue, profit, rate: marginRatio(revenue, revenue - profit), loss: g.filter((x) => x.r < x.c).length };
+    return { min: g[0]!.r, max: g[g.length - 1]!.r, n: g.length, revenue, profit, rate: profitRatio(revenue, profit), loss: g.filter((x) => x.r < x.c).length };
   };
   const k = Math.min(4, xs.length);
   const bands = Array.from({ length: k }, (_, j) => band(xs.slice(Math.floor((j * xs.length) / k), Math.floor(((j + 1) * xs.length) / k))));
@@ -156,7 +156,7 @@ export function teamCostRates(ps: readonly Project[]): { teams: (TeamCostRate & 
 /** 수익률(장부) 높은·낮은 프로젝트. 장부 매출이 없는 프로젝트는 수익률을 못 내 순위에 없다.
  *  장부 매출은 있는데 장부 원가가 0이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */
 /** 장부 매출은 있는데 장부 원가(쓴 금액)가 0: 수익률이 100%로 보여 순위·규모별 수익률에서 빼고 따로 센다. */
-export const isNoCost = (p: Project): boolean => projectRates(p).ledger != null && projectBudget(p).spent === 0;
+export const isNoCost = (p: Project): boolean => ledgerRevenue(p) !== 0 && projectBudget(p).spent === 0;
 export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {
   const noCost = ps.filter(isNoCost);
   const scored = ps.filter((p) => !noCost.includes(p)).map((p) => ({ p, r: projectRates(p).ledger })).filter((x): x is { p: Project; r: number } => x.r != null).sort((a, b) => b.r - a.r);

@@ -6,6 +6,7 @@ import { isCode, type CodeSet } from "../calc/accounts";
 import type { Statements } from "./statements";
 import { movedToCurrent, type LoanAt } from "./creditloans";
 import { toIso } from "../calc/util";
+import { profitPct } from "../calc/profit";
 import { cnt, eok, parseLooseAmount, pct, pctPt, pctPtT, withUnit, wonT } from "../calc/money";
 import { foundedOf } from "./credits";
 
@@ -136,7 +137,7 @@ function finRaw(st: Statements, x: { annual: number; growth: Raw; ocf: number | 
     equity: st.totalAssets > 0 ? { v: (st.equity / st.totalAssets) * 100 } : { v: null, why: "총자산 없음" },
     borrow: st.totalAssets > 0 ? { v: (Math.max(st.borrowings, 0) / st.totalAssets) * 100 } : { v: null, why: "총자산 없음" },
     current: cl > 0 ? { v: (st.currentAssets / cl) * 100 } : { v: null, fixed: st.currentAssets > 0 ? "좋음" : undefined, why: "유동부채 없음" },
-    opm: st.revenue > 0 ? { v: (st.operating / st.revenue) * 100 } : { v: null, why: "매출 없음" },
+    opm: st.revenue > 0 ? ((v) => (v === null ? { v, why: "비용 없음" } : { v }))(profitPct(st.revenue, st.operating)) : { v: null, why: "매출 없음" },
     icr: st.interest > 0 ? { v: st.operating / st.interest } : { v: null, fixed: "좋음", why: "이자비용이 없어 양호로 봄" },
     fin: st.revenue > 0 ? { v: (st.interest / st.revenue) * 100 } : { v: null, why: "매출 없음" },
     growth: x.growth,

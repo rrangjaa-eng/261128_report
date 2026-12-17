@@ -62,3 +62,11 @@ describe("쓴 금액·원가 없는 프로젝트는 한 규칙", () => {
     expect(topBottomProfit([p("a", 100, 0), p("b", 100, 50)]).noCost.map((y) => y.id)).toEqual(["a"]);
   });
 });
+
+describe("「30일 넘게 연체」 한 판정(사용자 카드 2026-12-17: 31일째부터)", () => {
+  it("30일째는 빼고 31일째부터", async () => {
+    const { isLongLate, LATE_DAYS } = await import("./derive");
+    expect(LATE_DAYS).toBe(30);
+    expect([29, 30, 31, 60].map((d) => isLongLate({ daysLate: d }))).toEqual([false, false, true, true]);
+  });
+});

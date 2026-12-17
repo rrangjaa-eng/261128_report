@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { COLLECT_GROUPS, collectPlan, dueSteps, bundleSteps } from "./collectPlan";
+import { COLLECT_GROUPS, collectPlan, dueSteps, bundleSteps, isOldData } from "./collectPlan";
 import { ALL_SOURCES } from "./view";
 
 // 서울 시각으로 만든 순간(UTC+9)
@@ -80,5 +80,15 @@ describe("받을 때 추천(2026-12-08 시안)", () => {
     expect(week).toEqual([...day, "card", "intranet_projects_next"]);
     expect(month).toEqual([...week, "payroll", "biz_income", "other_income", "wht_filings", "loans", "fixed_assets", "close_bs", "close_surplus"]);
     for (const s of ["journal_prev", "opening"]) expect(month).not.toContain(s);
+  });
+});
+
+describe("오래된 자료 = 서울 날짜가 바뀌면(사용자 카드 2026-12-17)", () => {
+  it("같은 서울 날은 오래되지 않음, 자정을 넘기면 오래됨", () => {
+    const now = Date.parse("2026-12-05T15:30:00Z");                 // 서울 12-06 00:30
+    expect(isOldData("2026-12-05T14:59:00Z", now)).toBe(true);     // 서울 12-05 23:59
+    expect(isOldData("2026-12-05T15:00:00Z", now)).toBe(false);    // 서울 12-06 00:00
+    expect(isOldData("2026-12-04T16:00:00Z", Date.parse("2026-12-05T14:00:00Z"))).toBe(false);   // 22시간 지났어도 같은 서울 날(12-05)
+    expect(isOldData("", now)).toBe(false);
   });
 });

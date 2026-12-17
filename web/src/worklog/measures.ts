@@ -1,6 +1,6 @@
 // 채택된 제안(2026-11-30 사용자 "추천 전부"): 지킨 것(가-6), 시작 계기(가-4), 대표 결정 표(가-5), 매달 같은 지표(가-7),
 // 연간 기한 격자(가-8), 반복 업무 틀(나-1), 금요일 마무리(나-2), 나중에 적음(나-3). 숫자는 일지·사이트 기록에서 다시 센 것만.
-import { seoulIso } from "../calc/util";
+import { median, seoulIso } from "../calc/util";
 import type { Area, Routine, Todo, Worklog, WorkKind } from "./model";
 import { TRIGGERS, REDO_CAUSES, MONEY_IN, entryKind, nextsOf, type ImpactType } from "./model";
 import { addDays, aggregate, nextKey, periodOf, stateAt, units, type Period, type Unit } from "./aggregate";
@@ -129,8 +129,7 @@ export const leadText = (h: number) => (h < 24 ? `${Math.max(1, Math.round(h))}�
 export function leadSummary(wl: Worklog, start: string, end: string): { n: number; median: number } | null {
   const xs = wl.todos.filter((t) => t.doneOn && t.doneOn >= start && t.doneOn <= end).map((t) => todoLead(wl, t)).filter((x): x is number => x !== null).sort((a, b) => a - b);
   if (!xs.length) return null;
-  const h = xs.length >> 1;
-  return { n: xs.length, median: xs.length % 2 ? xs[h]! : (xs[h - 1]! + xs[h]!) / 2 };
+  return { n: xs.length, median: median(xs)! };
 }
 
 // ───────── 가-4 시작 계기 ─────────

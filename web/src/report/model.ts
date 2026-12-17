@@ -3,6 +3,7 @@
 // 모양은 "보고서가 답하는 질문" 그대로: 금액은 모두 원(정수), 날짜는 "YYYY-MM-DD", 달은 "YYYY-MM".
 // 합계·잔액 흐름·수익률처럼 다른 값에서 나오는 숫자는 넣지 않는다(report/derive.ts 가 계산).
 import type { Evidence } from "../calc/checks";
+import { profitPct } from "../calc/profit";
 
 import type { Clue } from "../calc/gapclues";
 import type { PlanChange } from "./changes";
@@ -98,8 +99,8 @@ export interface DeptPL { id: string; name: string; team: boolean; month: DeptPL
 export interface DeptPLPeriod { revenue: Won; cost: Won; sga: Won; sgaProject?: Won; nonOpIn?: Won; nonOpOut?: Won; salary?: Won; heads?: number | null }
 /** 팀 총이익 = 매출 − 원가 − 프로젝트 코드 붙은 판관비(월간 대표 보고 팀 표). 모든 화면이 이것만 쓴다. */
 export const teamGross = (x: { revenue: Won; cost: Won; sgaProject?: Won }) => x.revenue - x.cost - (x.sgaProject ?? 0);
-/** 팀 총이익률(%). 매출이 0이면 null. */
-export const teamGrossRate = (x: { revenue: Won; cost: Won; sgaProject?: Won }) => (x.revenue ? (teamGross(x) / x.revenue) * 100 : null);
+/** 팀 총이익률(%). 매출 0·비용 0이면 null(calc/profit 이익률 판정 하나). */
+export const teamGrossRate = (x: { revenue: Won; cost: Won; sgaProject?: Won }) => profitPct(x.revenue, teamGross(x));
 
 /** 8. 이익. cost 에는 감가상각비가 들어 있지 않다(따로 depreciation). */
 /** 숫자는 모두 원장(분개장) 값 그대로. provisional: 비용 전표가 아직 들어오는 중(그 달과 다음 달 말까지) — 숫자를 고치지 않고 '잠정'만 붙인다. */

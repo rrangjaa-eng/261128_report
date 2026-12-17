@@ -153,4 +153,23 @@ describe("계산 정의 한 곳", () => {
     for (const [f, re] of once) if ((fs.readFileSync(path.join(ROOT, f), "utf8").match(re) ?? []).length > 1) hits.push(`${f} (한 번만)`);
     expect(hits).toEqual([]);
   });
+  // 다음 해 예산의 총이익률 어림(값이 있어야 곱함, 「–」로 둘 수 없음): 표시 이익률이 아니라 예외. 이 파일의 ×12 규칙은 사용자에게 물을 것.
+  const BUDGET_RATE = "web/src/closing/teambudget.ts";
+  it("판정 기준 일곱은 원래 파일 하나(정할 규칙 묶음, 사용자 카드 2026-12-17)", () => {
+    const hits: string[] = [];
+    const rules: [RegExp, string][] = [
+      [/(?:const|function) median\b|\.length % 2 \?|s\.length >> 1|Math\.floor\(\(?\w+\.length(?: - 1\))? \/ 2\)/, "web/src/calc/util.ts"],     // 중앙값
+      [/daysLate\s*(?:>=?|<=?)\s*[1-9]\d|[1-9]\d\s*(?:>=?|<=?)\s*[\w.]*daysLate/, "web/src/report/derive.ts"],                          // 30일 넘게 연체
+      [/(?:[Pp]rofit\w*|\bgp\w*|\bop|operating|[Gg]ross\w*)(?:\([^()]*\))? \/ \(?[\w.]*\b(?:revenue|rev|quote)\b|\((\w+) - \w+\) \/ \1\b|(?:revenue|rev)\w* - [\w.]*cost\w*\) \/ [\w.]*(?:revenue|rev)\b/, "web/src/calc/profit.ts"], // 이익률
+      [/type\s*===\s*"이체 파일"[^;\n]*\.due\s*===|\.due\s*===[^;\n]*type\s*===\s*"이체 파일"/, "web/src/worklog/events.ts"],              // 이체 파일 만듦
+      [/now - \w+ > \w*DAY\w*|> 24 \* 60 \* 60 \* 1000|> 864e5\b|> 86400000\b/, "web/src/collectPlan.ts"],                             // 오래된 자료
+      [/due\s*<=\s*(?:addDays|isoAddDays)\(\w+(?:\(\))?, \d+\)/, "web/src/worklog/todos.ts"],                                                              // 곧 할 일
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+      for (const [re, own] of rules) if (f !== own && !(f === BUDGET_RATE && own.endsWith("profit.ts")) && re.test(src)) hits.push(`${f} (${own})`);
+    }
+    expect(hits).toEqual([]);
+  });
 });
+

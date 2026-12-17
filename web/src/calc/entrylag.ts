@@ -6,7 +6,7 @@ import type { RawRow } from "./journal";
 import { leadDate, normDate } from "./journal";
 import { isCost, isExpense, isRevenue } from "./accounts";
 import { esc, md } from "../report/format";
-import { addMonths, isoMonthEnd, toIso } from "./util";
+import { addMonths, isoMonthEnd, median, toIso } from "./util";
 import { cnt, pctPt, withUnit } from "./money";
 
 export type EntryKind = "매출 전표" | "매입·비용 전표" | "기타 전표";
@@ -51,7 +51,6 @@ const fromDn = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10);
 const monthOf = (s: string) => s.slice(0, 7);
 const monthEnd = isoMonthEnd;
 const insertDay = (v: unknown): string | null => { const d = leadDate(v); return d ? toIso(d) : null; };   // 앞 날짜 읽기는 server/ymd.mjs 한 곳
-const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2]! : (s[n / 2 - 1]! + s[n / 2]!) / 2) : null; };
 /** 90번째 백분위(가장 가까운 순위): 작은 쪽부터 세어 90%가 되는 값. */
 const p90of = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.ceil(s.length * 0.9) - 1]! : null; };
 

@@ -1,5 +1,6 @@
 // 결산·세금 준비 칸(본인 화면, 위 메뉴 「결산·세금」). 맨 위 요약·목차, 모르는 조건은 접어 둔다. 모든 숫자는 세무사 확인 필요 추정값.
 import { termShow } from "../termShow";
+import { profitRatio } from "../calc/profit";
 import { renderCash } from "./cashview";
 import { renderCredit } from "./creditview";
 import { renderSurplus } from "./surplusview";
@@ -402,7 +403,7 @@ function renderBudget(m: ClosingModel) {
 <details class="lines" data-key="bg-cmp-month"><summary>달마다 ${cnt(cmp.monthly.length)}달</summary><div class="tw"><table class="budget">${head}<tbody>${cmp.monthly.map((x) => cr(x.revenue, `${x.month}월 매출`) + cr(x.profit, `${x.month}월 영업이익`)).join("")}</tbody></table></div></details>`
     : `<h4 data-sec="실적 비교">${m.st.year}년 확정 예산과 실적</h4><p class="meta">${m.st.year}년에 확정해 둔 예산이 없어 견줄 것이 없습니다. 아래에서 ${p.year}년 예산을 확정해 두면 ${p.year}년 장부가 모일 때 매월 비교합니다.</p>`;
   return `<h3 id="c-budget">${p.year}년 예산</h3>
-<p><b>${p.year}년 예산(추정): 매출 ${wonT(p.total.revenue, "모름")}, 영업이익 ${wonT(p.total.profit, "모름")}${p.total.revenue ? `(영업이익률 ${pct(p.total.profit / p.total.revenue)})` : ""}.</b> ${p.baseYear}년을 1년으로 늘린 값과 비교하면 매출 ${signedPct(p.base.revenue ? p.total.revenue / p.base.revenue - 1 : null, 1, "—")}, 영업이익 ${wonT(p.total.profit - p.base.profit, "모름")} 차이입니다.</p>
+<p><b>${p.year}년 예산(추정): 매출 ${wonT(p.total.revenue, "모름")}, 영업이익 ${wonT(p.total.profit, "모름")}${p.total.revenue ? `(영업이익률 ${pct(profitRatio(p.total.revenue, p.total.profit))})` : ""}.</b> ${p.baseYear}년을 1년으로 늘린 값과 비교하면 매출 ${signedPct(p.base.revenue ? p.total.revenue / p.base.revenue - 1 : null, 1, "—")}, 영업이익 ${wonT(p.total.profit - p.base.profit, "모름")} 차이입니다.</p>
 <p class="meta">사유: ${p.baseYear}년 1~${p.closedMonths}월 장부를 부서 코드로 나눠 1년으로 늘리고, 팀별 성장률·늘릴 인원과 급여 인상률·물가를 넣었습니다. ${c ? (same ? `${esc(day(c.at))}에 확정한 예산과 같습니다.` : `${esc(day(c.at))}에 확정한 예산과 다릅니다(기준이나 장부가 변경). 맞으면 다시 확정하세요.`) : "아직 확정하지 않은 초안입니다."}</p>
 ${p.missing.map((t) => `<p class="tool-warn">${esc(t)}</p>`).join("")}
 <h4>팀별 예산</h4>

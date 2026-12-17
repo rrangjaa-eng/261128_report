@@ -35,14 +35,13 @@ import type { CashEvent, PlanItem } from "./cashflow";
 import type { JournalLine } from "./journal";
 import { cardCompanyOf, tradeKey, voucherKey } from "./keys";
 import { thisWeekFriday } from "./inflow";
-import { addMonths, endOfMonth, monthOf } from "./util";
+import { addMonths, endOfMonth, median, monthOf } from "./util";
 import type { RawRow } from "./journal";
 import { dueOn } from "./bizday";
 import { openingTradeBalances } from "./openingtrade";
 
 const SMALL = 100_000;
 const REST = 0.3; // 이번 달: 평균의 30% 이상이 아직 안 나갔으면 남은 만큼 넣는다
-const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
 const isAccrual = (l: JournalLine) => inAny(l.account, OWED);
 /** 카드 전표 줄: 미지급금(253) 또는 미지급비용(262, 예전 프로그램 실제 자료는 이쪽) 중 거래처 이름이 '카드사_끝번호'. */
 const cardOf = (l: JournalLine) => (isAccrual(l) ? cardCompanyOf(l.tradeName) : null);
@@ -309,7 +308,7 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     const costShare = s.accrued > 0 ? s.accruedCost / s.accrued : 0;
     const average = Math.round((paid.reduce((a, p) => a + p.amount, 0) / 3) * (1 - costShare));
     if (average < SMALL) continue;
-    const usualDay = median(base.map((m) => s.per.get(m)!.lastDay));
+    const usualDay = median(base.map((m) => s.per.get(m)!.lastDay))!;
     const trades = [...s.trades].sort();
     const net = (v: number) => Math.round(v * (1 - costShare));
     const lastMonth = net(paid[2]!.amount);

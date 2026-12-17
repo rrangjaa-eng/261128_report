@@ -1,4 +1,4 @@
-import { opProfitCogs } from "./profit";
+import { opProfitCogs, profitPct } from "./profit";
 // 올해 전망(제안서 2차 3장, 사용자 카드 2026-12-11): 연말 매출·영업이익 = 확정 + 확보.
 //   확정 = 끝난 달까지 장부. 확보 = 결산 「연말 어림」의 남은 달 예상(closing/remaining.ts, 같은 값을 그대로 받음).
 //   인트라넷에는 확정된 프로젝트만 등록하므로 등록된 프로젝트만 넣고, 아직 등록되지 않은 새 일감은 어림해 넣지 않는다
@@ -39,5 +39,5 @@ export function prevEstimate(log: { year: number; month: string; revenue: number
 /** 팀 연말 예상 수익률: 확정(팀 매출·총이익) + 그 팀 프로젝트의 확보(새 일감 없음, 사용자 2026-12-17). */
 export function teamYearEnd(ytd: { revenue: number; gp: number }, remain: { revenue: number; cost: number }) {
   const revenue = ytd.revenue + remain.revenue, gp = ytd.gp + remain.revenue - remain.cost;
-  return { revenue, gp, rate: revenue ? (gp / revenue) * 100 : null };
+  return { revenue, gp, rate: profitPct(revenue, gp) };
 }

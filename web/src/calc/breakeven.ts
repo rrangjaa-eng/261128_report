@@ -2,6 +2,7 @@
 // 매출총이익률 = (올해 매출 − 올해 매출원가) ÷ 올해 매출. 모두 장부(profit.ts monthlyPL 결과) 값 그대로.
 // 영업외 손익·세금은 넣지 않는다. 본인 화면 참고 표와 대표 월간 「올해 전망」이 같은 계산을 함께 쓴다(사용자 카드 2026-12-11).
 import type { MonthPL } from "./profit";
+import { marginRatio } from "./profit";
 import { esc } from "../report/format";
 import { amt, cnt, pct, wonT } from "./money";
 
@@ -51,7 +52,7 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
   const all = months.map((m) => ({ ...m, month: iso(m.month) })).sort((a, b) => a.month.localeCompare(b.month));
   const yr = all.filter((m) => m.month.startsWith(year));
   const revenue = yr.reduce((s, m) => s + m.revenue, 0), cost = yr.reduce((s, m) => s + m.cost, 0);
-  const gm = revenue > 0 ? (revenue - cost) / revenue : null;
+  const gm = revenue > 0 ? marginRatio(revenue, cost) : null;   // 원가가 아직 0이면 null(이익률 판정 하나)
   const done = all.filter((m) => m.complete);
   const used = done.slice(-3).map((m) => ({ month: m.month, sga: m.sga }));
   const doneYr = yr.filter((m) => m.complete);
@@ -59,7 +60,7 @@ export function breakeven(months: BreakevenMonth[], year: string): Breakeven {
   const sgaAvg = used.length ? used.reduce((s, u) => s + u.sga, 0) / used.length : null;
   let reason: string | null = null;
   if (used.length < 3) reason = `장부가 다 들어온 달이 ${cnt(used.length)}개뿐이라 최근 3개월 판관비를 산출할 수 없습니다.`;
-  else if (gm === null) reason = `${year}년 장부 매출이 없어 매출총이익률을 산출할 수 없습니다.`;
+  else if (gm === null) reason = `${year}년 장부 ${revenue > 0 ? "원가가" : "매출이"} 없어 매출총이익률을 산출할 수 없습니다.`;
   else if (gm <= 0) reason = `${year}년 매출총이익률이 ${pct(gm)}(0 이하)라 판관비를 덮을 수 없습니다.`;
   const amount = reason ? null : Math.round(sgaAvg! / gm!);
   const gap = amount !== null && avgRevenue !== null ? Math.round(avgRevenue - amount) : null;

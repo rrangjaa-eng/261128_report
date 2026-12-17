@@ -1,6 +1,7 @@
 // 프로젝트: 계획(인트라넷 견적금액·실행가·수익률) 대 실제(분개장 nm_project 코드의 매출·원가).
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
 import { cnt, isBlank, parseLooseAmount, wonT } from "./money";
+import { marginRatio, profitRatio } from "./profit";
 import { inAny, PAYABLES } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
@@ -45,7 +46,7 @@ export interface Project {
 /** 인트라넷 견적·실행가 → 프로젝트 계획 칸(계획 이익·이익률·계산서 안 낸 매출). 지금·예전 인트라넷이 함께 쓴다. */
 export function planOf(quote: number | null, budget: number | null, wholeRevenue: number): ProjectResult["plan"] {
   const profit = quote !== null && budget !== null ? quote - budget : null;
-  return { quote, budget, profit, rate: profit !== null && quote ? profit / quote : null, unbilled: quote !== null ? quote - wholeRevenue + 0 : null };
+  return { quote, budget, profit, rate: profit !== null && quote !== null ? profitRatio(quote, profit) : null, unbilled: quote !== null ? quote - wholeRevenue + 0 : null };
 }
 
 export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: Unreadable[] } {
@@ -373,9 +374,9 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   for (const r of by.values()) {
     r.revenue += 0; r.cost += 0;
     r.profit = r.revenue - r.cost + 0;
-    r.rate = Math.abs(r.revenue) > EPS ? r.profit / r.revenue : null;
+    r.rate = marginRatio(r.revenue, r.cost);
     const wr = r.revenue + (r.prior?.revenue ?? 0) + 0, wc = r.cost + (r.prior?.cost ?? 0) + 0;
-    r.whole = { revenue: wr, cost: wc, profit: wr - wc + 0, rate: Math.abs(wr) > EPS ? (wr - wc) / wr : null };
+    r.whole = { revenue: wr, cost: wc, profit: wr - wc + 0, rate: marginRatio(wr, wc) };
     const now = toNow.get(r.code) ?? { revenue: 0, cost: 0 };
     r.wholeToday = { revenue: now.revenue + (r.prior?.revenue ?? 0) + 0, cost: now.cost + (r.prior?.cost ?? 0) + 0 };
     const p = intranet.get(r.code);
