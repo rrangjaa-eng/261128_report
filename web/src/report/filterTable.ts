@@ -168,7 +168,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   s.page = Math.min(Math.max(0, s.page), pages - 1);
   const from = cuts[s.page]!, to = cuts[s.page + 1] ?? hit;
   const on = new Set(hits.slice(from, to));
-  for (const r of ord) { r.classList.toggle("ft-off", !on.has(r)); delete r.dataset.want; }
+  for (const r of ord) r.classList.toggle("ft-off", !on.has(r));
   const total = rows.length;
   const count = box.querySelector<HTMLElement>(".ft-count");
   if (count) count.textContent = hit === total ? `${total.toLocaleString("ko-KR")}건` : `${total.toLocaleString("ko-KR")}건 중 ${hit.toLocaleString("ko-KR")}건`;
@@ -190,6 +190,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
     const over = sc ? ownOverflow(pg && !pg.hidden ? pg : box, sc, heightBelow(box, sc)) : 0;
     if (over > 2) { box.dataset.fitCut = String(Math.round(over)); box.dataset.fitFix = "1"; s.page = ask; ftApply(box, s); delete box.dataset.fitFix; return; }
   }
+  for (const r of ord) delete r.dataset.want;   // 한 번 더 맞춘 뒤에 지운다(그 전에 지우면 #own 으로 온 줄을 다시 못 찾음)
   const pager = box.querySelector<HTMLElement>(".ft-pager");
   if (pager) {
     pager.hidden = pages <= 1;

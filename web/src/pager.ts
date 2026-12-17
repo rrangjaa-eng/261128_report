@@ -45,14 +45,16 @@ export function ownOverflow(last: Element, sc: Element, below: number): number {
   return last.getBoundingClientRect().bottom + (below < sc.clientHeight * 0.4 ? below : 0) + trailGap(last, sc) - end;
 }
 
-/** last 부터 sc 까지 감싼 것들의 아래 여백(안쪽 여백·테두리·끝 것의 아래 바깥 여백): 감싼 것의 아래 끝 − 그 안 마지막으로 보이는 것의 아래 끝을 더한다.
+/** last 부터 sc 까지 감싼 것들의 아래 여백(감싼 것의 안쪽 여백·테두리 + 그 안 끝 것의 아래 바깥 여백)을 더한다.
  *  heightBelow 는 형제 높이만 세므로 이 몫이 빠지면 칸 아래가 몇 px 넘친다(2026-12-17 #own/gap-rows). */
 export function trailGap(last: Element, sc: Element): number {
+  // 감싼 것의 아래 끝 − 안의 것 아래 끝으로 재면 격자·줄 맞춤으로 늘어난 칸(.two 의 짧은 쪽)까지 세므로, 여백·테두리 값만 더한다(리뷰 2026-12-17).
+  const px = (e: Element, k: "paddingBottom" | "borderBottomWidth" | "marginBottom") => parseFloat(getComputedStyle(e)[k]) || 0;
   let gap = 0;
   for (let c: Element = last, p = c.parentElement; p && p !== sc; c = p, p = p.parentElement) {
-    let end = c.getBoundingClientRect().bottom;
-    for (let n = c.nextElementSibling as HTMLElement | null; n; n = n.nextElementSibling as HTMLElement | null) if (n.offsetParent) end = Math.max(end, n.getBoundingClientRect().bottom);
-    gap += Math.max(0, p.getBoundingClientRect().bottom - end);
+    let end: Element = c;
+    for (let n = c.nextElementSibling as HTMLElement | null; n; n = n.nextElementSibling as HTMLElement | null) if (n.offsetParent) end = n;
+    gap += px(end, "marginBottom") + px(p, "paddingBottom") + px(p, "borderBottomWidth");
   }
   return gap;
 }
