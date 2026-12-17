@@ -133,3 +133,11 @@ export function tradeStartCovers(openingRows: RawRow[], start: TradeStart, pick:
     return !pick(code) || !amt || start.has(code);
   });
 }
+
+/**
+ * 올해 초기이월을 거래처별로 나눈 줄 — 대표 보고(fromCalc)와 결산(closing/build)이 이 한 함수로 같은 값을 쓴다.
+ * inp: inputsFromCaptures 결과(초기이월 전체·위하고 계정별 거래처 값·작년 초기이월), prevLines: 작년 분개장.
+ */
+export function bookOpeningByTrade(inp: { openingAllRows?: RawRow[] | null; openingTrades?: Map<string, RawRow[]> | null; prevOpening?: { byTrade: TradeStart } | null }, prevLines: JournalLine[] | null) {
+  return openingByTrade(inp.openingAllRows ?? [], prevLines, inp.openingTrades, inp.prevOpening?.byTrade);
+}

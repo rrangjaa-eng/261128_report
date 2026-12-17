@@ -10,6 +10,7 @@ import { payProject } from "./payments";
 import { evIso, evWon, type CheckResult } from "./checks";
 import { payIdOf } from "./payreq";
 import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
+import { VAT_IN } from "./vat";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -343,9 +344,6 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   };
 }
 
-/** 부가세율(부가가치세법 30조 10%). 지급요청서 금액은 부가세 포함이라 장부 공급가와 견줄 때 VAT_IN(1.1)으로 나눈다. 맞추기·추정 원인·남은 예산이 함께 쓴다. */
-export const VAT_RATE = 0.1;
-export const VAT_IN = 1 + VAT_RATE;
 /** 원천세: 사업소득 3.3%(소득세 3%), 기타소득 8.8%(필요경비 60% 뒤 20% = 8%). */
 export const WITHHOLD_RATES = [0.03, 0.08] as const;
 /** 원 단위 끝수 차이(1원 미만)인지. ÷1.1 은 끝수를 버리거나 올려 적으므로 이만큼만 같은 금액으로 본다. */

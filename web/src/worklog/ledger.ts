@@ -6,6 +6,7 @@
 import type { JournalLine, RawRow } from "../calc/journal";
 import { plSection } from "../calc/accounts";
 import { normalizeJournal } from "../calc/journal";
+import { readPair } from "../calc/money";
 import { withoutClosingTransfer } from "../calc/statement";
 import type { LedgerEdit } from "./model";
 
@@ -70,11 +71,12 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
   const lines = new Map<string, RawRow[]>();
   for (const r of rows) { const date = str(r.da_date), no = str(r.no_acct); if (!date || !no) continue; const k = `${date.replace(/-/g, "")}-${no.padStart(5, "0")}`; const xs = lines.get(k); if (xs) xs.push(r); else lines.set(k, [r]); }
   for (const [k, rs] of lines) {
-    const dr = rs.filter((r) => str(r.nm_gubun_bungae) === "차변");
-    const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
-    const main = [...dr].filter((r) => str(r.nm_acctit) !== "부가세대급금").sort((a, b) => num(b.mn_bungae1) - num(a.mn_bungae1))[0] ?? dr[0] ?? rs[0]!;
+    // 금액은 장부 계산과 같은 읽기(readPair): 못 읽는 줄은 장부 계산(normalizeJournal)도 빼고 점검에 알리므로 여기서도 뺀다(예전엔 0으로 셈).
+    const dr = rs.filter((r) => str(r.nm_gubun_bungae) === "차변" && !("error" in readPair(r.mn_bungae1, r.mn_bungae2)));
+    const num = (r: RawRow) => { const p = readPair(r.mn_bungae1, r.mn_bungae2); return "error" in p ? 0 : p.debit; };
+    const main = [...dr].filter((r) => str(r.nm_acctit) !== "부가세대급금").sort((a, b) => num(b) - num(a))[0] ?? dr[0] ?? rs[0]!;
     const d = k.slice(0, 8);
-    facts.set(k, { date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, no: k.slice(9), account: str(main.nm_acctit), trade: str(main.nm_trade) || str(rs.find((r) => str(r.nm_trade))?.nm_trade), amount: dr.reduce((a, r) => a + num(r.mn_bungae1), 0) });
+    facts.set(k, { date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, no: k.slice(9), account: str(main.nm_acctit), trade: str(main.nm_trade) || str(rs.find((r) => str(r.nm_trade))?.nm_trade), amount: dr.reduce((a, r) => a + num(r), 0) });
     years.add(d.slice(0, 4));
   }
   const vouchers: LedgerVoucher[] = [];

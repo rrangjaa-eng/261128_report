@@ -10,6 +10,7 @@ import type { Statements } from "./statements";
 import type { CreditUse, LineRef } from "./corptax";
 import { won, annualFactor } from "./corptax";
 import { headText, hireCredit, type Headcount } from "./headcount";
+import { smeStatus } from "./sme";
 
 /** 비율 → 「25%」. */
 const P = (r: number) => `${+(r * 100).toFixed(4)}%`;
@@ -83,6 +84,8 @@ interface Ctx {
   use?: Record<string, { mode?: UseMode; amount?: number | null }>;
   /** 급여 자료로 센 상시근로자 수(headcount.ts). now·prev 가 null 이면 답(headcountNow·headcountPrev)을 쓴다. */
   hire?: { now: Headcount | null; prev: Headcount | null } | null;
+  /** 결산의 한 해 매출 예상과 그 설명(build.ts 한 곳에서 셈). 없으면 지금까지 매출을 1년으로 늘린 값. */
+  revenueYear?: { amount: number; detail: string };
 }
 /** 쓴 금액에 농어촌특별세(기준표 「농어촌특별세율」)가 붙는 것(농특세법 5조·비과세 4조: 중소기업 특별감면·창업감면·연구개발비 공제는 붙지 않음). */
 const NONG = new Set(["employment", "carry", "investment", "wage", "profit-share", "winwin", "video", "venture-invest"]);
@@ -108,21 +111,16 @@ export function judgeCredits(ctx: Ctx) {
   // ── 회사 자료에서 바로 읽는 값 ──
   const year = st.year, f = annualFactor(st);
   const nongRate = rule<number>("농어촌특별세율", year).value;
-  const revenueYear = Math.round(st.revenue * f);
-  const revenueDetail = `1~${st.months}월 매출 ${won(st.revenue)}을 1년으로 늘림 = 연 ${won(revenueYear)}(추정)`;
+  const revenueYear = Math.round(ctx.revenueYear?.amount ?? st.revenue * f);
+  const revenueDetail = ctx.revenueYear?.detail ?? `1~${st.months}월 매출 ${won(st.revenue)}을 1년으로 늘림 = 연 ${won(revenueYear)}(추정)`;
   const ind = ans("industry") === null ? null : INDUSTRIES[String(ans("industry"))] ?? INDUSTRIES["그 밖의 업종"]!;
   const region = ans("region") as (typeof REGIONS)[number] | null;
   const foundedYear = ans("founded") === null ? null : Number(String(ans("founded")).slice(0, 4));
   const age = foundedYear === null ? null : year - foundedYear; // 0 = 창업한 해
 
   const smeCheck = ((): Check => {
-    const indep = ans("independent");
-    if (revenueYear >= 1500e8) return { label: "중소기업(매출 기준)", ok: false, source: "자료", detail: `${revenueDetail} — 어느 업종이든 중소기업 기준을 넘음` };
-    if (indep === "예") return { label: "중소기업(독립성)", ok: false, source: "답", detail: "대기업 계열·다른 회사 지분 30% 이상이라고 답함" };
-    const byRevenue = revenueYear < 400e8;
-    if (!byRevenue) return { label: "중소기업(매출 기준)", ok: null, source: "자료", detail: `${revenueDetail} — 업종별 기준(40,000,000,000원~150,000,000,000원) 확인 필요` };
-    if (indep === null) return { label: "중소기업", ok: null, source: "자료", detail: `${revenueDetail} — 매출 기준은 맞음. 계열·지분 여부를 답해 주세요`, ask: ["independent"] };
-    return { label: "중소기업", ok: true, source: "자료", detail: `${revenueDetail} — 매출 기준 맞음, 계열 아님(답)` };
+    const v = smeStatus(revenueYear, ans("independent"));
+    return { label: v.label, ok: v.ok, source: v.label === "중소기업(독립성)" ? "답" : "자료", detail: v.label === "중소기업(독립성)" ? v.why : `${revenueDetail} — ${v.why}`, ...(v.ok === null && v.label === "중소기업" ? { ask: ["independent"] } : {}) };
   })();
   const smallCheck = ((): Check => {
     if (!ind) return { label: "소기업(매출 기준)", ok: null, source: "모름", detail: "업종을 알아야 소기업 기준을 압니다", ask: ["industry"] };

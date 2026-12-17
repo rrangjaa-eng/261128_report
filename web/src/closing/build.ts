@@ -10,7 +10,8 @@ import { journalWithExcel } from "../calc/excelJournal";
 import { newWorkShare, yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer, lastYearEnd } from "./statements";
-import { taxAdjustments, estimateTax, annualFactor, depreciationInput, type TaxAnswers, type CarInfo } from "./corptax";
+import { taxAdjustments, estimateTax, annualFactor, depreciationInput, won, type TaxAnswers, type CarInfo } from "./corptax";
+import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
 import { corpTaxSchedule, corpTaxPaid, type TaxDue } from "./schedule";
@@ -27,6 +28,8 @@ import { badDebtHint } from "./baddebt";
 import { corpTax, rule, RULE_KEYS, ruleStateText } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
 import { loansAt } from "./creditloans";
+import { loanBooks } from "../calc/loans";
+import { bookOpeningByTrade } from "../calc/openingtrade";
 import { headcountOf } from "./headcount";
 import { receivables } from "../calc/receivables";
 import { collectionHabits } from "../calc/collection";
@@ -87,9 +90,6 @@ export function parseShareholders(text: string): Shareholder[] {
 }
 
 export { pickAsOf, yearBasisDate };
-
-/** 중소기업 매출 상한(업종과 상관없이 넘으면 아님). */
-const SME_CEILING = 1500e8;
 
 /**
  * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
@@ -211,7 +211,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     return { ...yearOutlook({ ytd: { revenue: stY.revenue, operating: stY.operating }, remain: rm, grossMargin, share: pattern.share, target }), pattern: { share: pattern.share, cutoff: pattern.cutoff }, target, grossMargin, year: st.year, basis: yearBasis.date, method: remain.method,
       projects: remain.method === "늘림" ? [] : remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null } as ReportOutlook;
   })();
-  const sme = !(answers.independent === "예" || revenueYear >= SME_CEILING);
+  // 법인세 계산은 「중소기업 아님」이 확실할 때만 일반 기업으로 센다(판단 못 함은 중소기업으로).
+  const sme = smeStatus(revenueYear, answers.independent).ok !== false;
+  const revenueYearOf = { amount: revenueYear, detail: remain.method === "늘림" ? `1~${stY.months}월 매출 ${won(stY.revenue)}을 1년으로 늘림 = 연 ${won(Math.round(revenueYear))}(추정)` : `1~${stY.months}월 매출 ${won(stY.revenue)} + 남은 달 예상 ${won(Math.round(remain.revenue))} = 연 ${won(Math.round(revenueYear))}(추정)` };
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
   const A = answers as Record<string, unknown>;
   const prior = priorFrom(A);
@@ -262,12 +264,12 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     prev: founded && founded.y >= st.year ? null
       : headcountOf({ ...hcArg, year: st.year - 1, lines: prev.lines ?? [], payroll: payrollOf(st.year - 1), uptoMonth: 12, firstMonth: founded?.y === st.year - 1 ? founded.m : 1 }),
   } : null;
-  let credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use, hire });
+  let credits = judgeCredits({ st: stY, lines, answers, computedTax: corpTax(plainYear.base, st.year), prior, use, hire, revenueYear: revenueYearOf });
   // 익금불산입(과세표준에서 뺌)을 넣으면 산출세액이 줄어든다 → 감면율로 세는 감면도 줄어든 산출세액으로 다시 센다(검토 2026-12-16).
   const exclusions = credits.chosen.filter((x) => x.exclusion);
   if (exclusions.length) {
     const ex = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: exclusions, sme, dep: depY, badDebt: badDebtUse, remain });
-    credits = judgeCredits({ st: stY, lines, answers, computedTax: ex.computed, prior, use, hire });
+    credits = judgeCredits({ st: stY, lines, answers, computedTax: ex.computed, prior, use, hire, revenueYear: revenueYearOf });
   }
   const yearEnd = estimateTax(stY, adjYear, { yearEnd: true, carryLoss, credits: credits.chosen, sme, dep: depY, badDebt: badDebtUse, remain });
   const now = estimateTax(st, adjNow, { carryLoss, sme, dep: depNow });
@@ -296,7 +298,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 작년 12월 31일 장부: 작년 초 잔액(작년 초기이월) + 작년 분개장으로 센 잔액이 올해 초기이월과 같을 때만 쓴다(statements.ts lastYearEnd).
   const lastSt = lastYearEnd(inp.prevOpening ? normalizeOpening(inp.prevOpening.rows).entries : [], prevPl, opening, st.year);
   const month3 = new Date(Date.UTC(st.year, Number(yearBasis.date.slice(4, 6)) - 3, 1));
-  const habits = collectionHabits(receivables(lines, inp.openingAllRows?.length ? inp.openingAllRows : null, yearBasis.date, prev.lines).trades,
+  // 거래처별 초기이월은 대표 보고와 같은 한 함수(bookOpeningByTrade)로 나눈다: 미수 회수 습관·차입금 잔액이 자금 현황과 같은 값.
+  const openingAll = bookOpeningByTrade(inp, prev.lines).rows;
+  const habits = collectionHabits(receivables(lines, openingAll.length ? openingAll : null, yearBasis.date, prev.lines).trades,
     `${month3.getUTCFullYear()}${mm(month3.getUTCMonth() + 1)}01`).habits;
   const habitAmt = habits.reduce((n, h) => n + h.amount, 0);
   const revBy = new Map<string, number>(), staffBy = new Map<string, Set<string>>();
@@ -316,7 +320,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${cash.from.slice(0, 4)}-${cash.from.slice(4, 6)}-${cash.from.slice(6, 8)} ~ ${cash.to.slice(0, 4)}-${cash.to.slice(4, 6)}-${cash.to.slice(6, 8)}`,
     collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
-    loans: loansAt(inp.loanRows ?? [], lines, inp.openingTrades ?? null, st.asOf, st.year, ext.loanDue ?? null),
+    loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.asOf, dueInput: ext.loanDue ?? null }), st.asOf, st.year),
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
     staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),

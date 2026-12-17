@@ -1,10 +1,10 @@
 // 차입금별 잔액·만기와 「결산일부터 1년 안에 갚을 금액」(옛 ceo_report/credit.py loans_at).
-//   · 잔액은 장부(단기차입금 260·유동성장기부채 264·사채 291·장기차입금 293)의 거래처 코드별 잔액 = 거래처별 초기이월 + 분개장.
-//   · 만기일은 사이트에서 직접 넣은 날(loanDue)이 먼저, 없으면 위하고 차입금현황(cd_trade 로 잇는다). 상환 방식은 차입금현황. 장부에 그 거래처 잔액이 없으면 차입금현황 잔액을 쓴다.
+//   · 잔액·장기 몫·상환·만기는 calc/loans.ts loanBooks 한 곳에서 센다(자금 현황 차입금 표와 같은 값).
+//     만기 = 사이트에서 직접 넣은 날 → 없으면 위하고 차입금현황(거래처코드로 잇는다). 차입금 계정끼리 대체(장기 → 유동성)는 상환으로 세지 않는다.
+//   · 한 거래처에 차입금현황 줄이 여럿이면 장부 잔액을 나눌 수 없어 차입금현황 줄별 잔액·만기로 본다. 장부에 없는 차입금도 차입금현황 잔액으로 본다.
 //   · 1년 안에 갚을 장기차입금(291·293)은 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨진다 → 유동비율 계산에 넣는다.
-import { LOANS, LONG_LOANS, inAny } from "../calc/accounts";
-import { normDate, type JournalLine, type RawRow } from "../calc/journal";
-import { tradeKey } from "../calc/keys";
+import { normDate, type RawRow } from "../calc/journal";
+import type { LoanBooks } from "../calc/loans";
 import { parseAmount } from "../calc/money";
 
 export type LoanStatus = "만기 지남" | "1년 안" | "분할 일부" | "1년 넘음" | "만기 모름";
@@ -20,34 +20,10 @@ export interface LoanAt {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-/** dueInput: 사이트에서 직접 넣은 만기일(거래처 코드 → YYYYMMDD, calc/loans.ts readLoanDue). 차입금현황 만기일보다 우선한다(위하고에는 연장된 만기일을 넣을 수 없음). */
-export function loansAt(loanRows: RawRow[], lines: JournalLine[], openingTrades: Map<string, RawRow[]> | null, asOf: string, year: number, dueInput: Record<string, string> | null = null): LoanAt[] {
-  const dueOf = (k: string, listed: string | null) => dueInput?.[k] ?? listed;
-  interface Book { bal: number; long: number; name: string; repaid: Map<string, number> }
-  const book = new Map<string, Book>();
-  const get = (k: string) => book.get(k) ?? book.set(k, { bal: 0, long: 0, name: "", repaid: new Map() }).get(k)!;
-  for (const [account, rows] of openingTrades ?? []) {
-    if (!inAny(account, LOANS)) continue;
-    for (const r of rows) {
-      const k = tradeKey(r.cd_trade), amt = parseAmount(r.mn_tr);
-      if (!k || amt === null) continue;
-      const b = get(k);
-      b.bal += amt; if (inAny(account, LONG_LOANS)) b.long += amt;
-    }
-  }
-  for (const l of lines) {
-    if (l.date > asOf || !inAny(l.account, LOANS)) continue;
-    const k = tradeKey(l.tradeCode);
-    if (!k) continue;
-    const b = get(k), x = l.credit - l.debit;
-    b.bal += x; if (inAny(l.account, LONG_LOANS)) b.long += x;
-    if (!b.name) b.name = l.tradeName;
-    if (l.debit > 0) b.repaid.set(l.date.slice(0, 6), (b.repaid.get(l.date.slice(0, 6)) ?? 0) + l.debit);
-  }
+/** lb: loanBooks 결과(장부 잔액·만기는 거기서만 센다). asOf: 기준일, year: 결산 연도(1년 = 다음 해 12-31까지). */
+export function loansAt(lb: LoanBooks, asOf: string, year: number): LoanAt[] {
   const edge = `${year + 1}1231`;
   const out: LoanAt[] = [];
-  const rowsBy = new Map<string, RawRow[]>();
-  for (const r of loanRows) { const k = tradeKey(r.cd_trade); if (k) (rowsBy.get(k) ?? rowsBy.set(k, []).get(k)!).push(r); }
   const one = (name: string, trade: string, balance: number, from: LoanAt["balanceFrom"], long: number, due: string | null, kind: string, lastRepay: number) => {
     if (balance <= 0) return;
     let within = 0, status: LoanStatus;
@@ -58,19 +34,18 @@ export function loansAt(loanRows: RawRow[], lines: JournalLine[], openingTrades:
     else status = "1년 넘음";
     out.push({ name, trade, balance, balanceFrom: from, long: Math.min(Math.max(long, 0), balance), due, kind, within, status });
   };
-  for (const [k, rows] of rowsBy) {
-    const b = book.get(k);
-    const lastMonth = b ? [...b.repaid.keys()].sort().pop() : undefined;
-    const lastRepay = b && lastMonth ? b.repaid.get(lastMonth)! : 0;
-    if (rows.length === 1) {
-      const r = rows[0]!, janac = parseAmount(r.mn_janac) ?? 0;
-      one(str(r.nm_trade) || b?.name || `거래처 코드 ${k}`, k, b ? b.bal : janac, b ? "장부" : "차입금현황", b ? b.long : 0, dueOf(k, normDate(r.da_expire)), str(r.ty_refund2), lastRepay);
-    } else {
-      // 한 거래처에 차입금이 여럿이면 장부 잔액을 나눌 수 없어 차입금현황 잔액으로 본다.
-      for (const r of rows) one(str(r.nm_trade) || `거래처 코드 ${k}`, k, parseAmount(r.mn_janac) ?? 0, "차입금현황", 0, normDate(r.da_expire), str(r.ty_refund2), 0);
-    }
+  const fromRows = (k: string, rows: RawRow[]) => {
+    for (const r of rows) one(str(r.nm_trade) || `거래처 코드 ${k}`, k, parseAmount(r.mn_janac) ?? 0, "차입금현황", 0, normDate(r.da_expire), str(r.ty_refund2), 0);
+  };
+  for (const b of lb.loans) {
+    const rows = lb.listedRows.get(b.key) ?? [];
+    // 한 거래처에 차입금이 여럿이고 직접 넣은 만기도 없으면 장부 잔액을 나눌 수 없어 차입금현황 줄별로 본다.
+    if (rows.length > 1 && b.dueFrom !== "입력") { fromRows(b.key, rows); continue; }
+    const last = b.repayments.at(-1)?.date.slice(0, 6);
+    const lastRepay = last ? b.repayments.filter((x) => x.date.startsWith(last)).reduce((a, x) => a + x.amount, 0) : 0;
+    one(b.name || `거래처 코드 ${b.key}`, b.key, b.balance, "장부", b.long, b.due, b.kind, lastRepay);
   }
-  for (const [k, b] of book) if (!rowsBy.has(k)) one(b.name || `거래처 코드 ${k}`, k, b.bal, "장부", b.long, dueOf(k, null), "", 0);
+  for (const o of lb.onlyListed) fromRows(o.key, o.rows);
   return out.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
 }
 

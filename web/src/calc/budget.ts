@@ -22,7 +22,8 @@
 import { projectCode, type JournalLine } from "./journal";
 import { inGroup, isCost } from "./accounts";
 import { voucherKey } from "./keys";
-import { VAT_RATE, VAT_IN, type Project, type ProjectResult, type ProjectResults } from "./projects";
+import { type Project, type ProjectResult, type ProjectResults } from "./projects";
+import { VAT_RATE, VAT_IN } from "./vat";
 import type { CashEvent } from "./cashflow";
 import { addDays, addMonths, endOfMonth, monthOf } from "./util";
 import type { CostPayLag, PayTiming } from "./paytiming";

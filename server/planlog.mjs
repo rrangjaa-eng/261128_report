@@ -24,7 +24,19 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 export const tradeKey = (v) => { const s = str(v); return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s; };
 const monthOfKey = (k) => { const ym = (new URLSearchParams(k).get("date") ?? "").replace(/\D/g, "").slice(0, 6); return /^\d{6}$/.test(ym) ? ym : ""; };
 const fitemOfKey = (k) => str(new URLSearchParams(k).get("cd_fitem"));
-const amountOf = (v) => { if (typeof v === "number") return Number.isFinite(v) ? v : null; const s = str(v).replace(/,/g, ""); return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
+/** 금액 읽기(web/src/calc/money.ts parseAmount 와 같음, planlogParity.test 가 막음): 세 자리 쉼표·괄호 음수만, 못 읽으면 null. */
+const AMOUNT_BODY = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?$/;
+export function parseAmount(v) {
+  if (typeof v === "number") return Number.isFinite(v) ? v + 0 : null;
+  if (typeof v !== "string") return null;
+  let s = v.trim(), neg = false;
+  if (s.startsWith("(") && s.endsWith(")")) { neg = true; s = s.slice(1, -1).trim(); }
+  else if (s.startsWith("-")) { neg = true; s = s.slice(1).trim(); }
+  if (!AMOUNT_BODY.test(s)) return null;
+  const n = Number(s.replace(/,/g, ""));
+  if (!Number.isFinite(n)) return null;
+  return neg ? -n + 0 : n + 0;
+}
 const okDate = (d) => /^\d{8}$/.test(d) && +d.slice(4, 6) >= 1 && +d.slice(4, 6) <= 12 && +d.slice(6) >= 1 && +d.slice(6) <= 31;
 /** 예정일: date 칸이 있으면 그것, 없으면 계획월 + da_fplan(일). da_fplan 이 8자리면 그대로(cashflow.ts parsePlan 과 같음). */
 function dueOf(r, ym) {
@@ -64,7 +76,7 @@ export function extractPlan(b) {
     if (ym && fi && months[ym]) months[ym].got[fi] = true;
     const inPart = {};
     for (const r of Array.isArray(p?.rows) ? p.rows : []) {
-      const base = lineKey(r), d = dueOf(r, ym), a = amountOf(r.mn_fplan);
+      const base = lineKey(r), d = dueOf(r, ym), a = parseAmount(r.mn_fplan);
       if (!base || !d || a === null) { noKey++; continue; }
       if (a === 0) continue;
       const n = (inPart[base] = (inPart[base] ?? 0) + 1);

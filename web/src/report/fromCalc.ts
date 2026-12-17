@@ -27,7 +27,7 @@ import { teamProfit } from "../calc/teamprofit";
 import { AP_LINES, inAny, inGroup, isRevenue, plSection } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
-import { openingByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
+import { bookOpeningByTrade, tradeStartRows, tradeStartCovers } from "../calc/openingtrade";
 import { costPayLag, isLiabStartAcct, liabStartOf, requestPayTiming } from "../calc/paytiming";
 import { payablesNotInPlan, payableEvidence } from "../calc/unplannedpay";
 import { manualOutEvents, type ManualOut } from "../calc/manualout";
@@ -197,7 +197,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const span = prevSpan.length ? [...prevSpan, ...lines] : lines;
   const bookSpan = prevSpan.length ? [...prevSpan, ...bookLines] : bookLines;   // 지난 날 잔액을 시산표에서 거꾸로 낼 때(1월의 12월 날들)
   const openingRaw = inp.openingAllRows ?? [];
-  const openingSplit = openingByTrade(openingRaw, prev.lines, inp.openingTrades, inp.prevOpening?.byTrade);
+  const openingSplit = bookOpeningByTrade(inp, prev.lines);
   const openingAll = openingSplit.rows;
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   if (!inp.opening) missing.push("거래처별초기이월이 없어 작년에서 넘어온 미수·현금을 알 수 없습니다.");
