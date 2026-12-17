@@ -14,7 +14,7 @@ import { decodeText } from "../upload/csv";
 import { addAccount, bookOf, editAccount, importBook, live, removeAccount, setMain, type AccountsFile, type SavedAccount } from "./book";
 import { makeAccountStore, type AccountStore } from "./accountStore";
 import { accountWarnings, kstMmDd } from "./warn";
-import { BANK_CODES, HEADER, SHEET, bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
+import { BANK_CODES, HEADER, SHEET, acctDigits, acctNumberOk, bankCode, holderOk } from "./bank";
 import { payDayFrom } from "../calc/bizday";
 import { buildTransfer, fileRows, maskNumber, payoutsOn, type Blocked, type Splits, type TransferLine, type TransferPick } from "./build";
 import { addLog, logItems, readLog, repeats, type LogEntry } from "./history";
@@ -254,10 +254,10 @@ function renderSaved(s: TransferState): string {
 
 /** 입력한 계좌 칸 검사(이체 파일이 받는 모양). 문제면 까닭. */
 export function checkInput(bank: string, number: string, holder: string, needNumber: boolean): string {
-  const n = number.replace(/[\s-]/g, "");
+  const n = acctDigits(number);
   if (!bankCode(bank)) return `은행 「${bank || "빈칸"}」의 코드를 모릅니다. 목록에서 골라 주세요.`;
-  if (needNumber || n) { if (!/^\d+$/.test(n) || n.length > MAX_BYTES.account) return "계좌번호는 숫자 16자리 이하로 입력해 주세요."; }
-  if (holder.trim() && (!holderCharsOk(holder.trim()) || nbytes(holder.trim()) > MAX_BYTES.holder)) return "예금주는 한글 10자(영문 20자) 이하, 특수문자 없이 입력해 주세요.";
+  if (needNumber || n) { if (!acctNumberOk(n)) return "계좌번호는 숫자 16자리 이하로 입력해 주세요."; }
+  if (holder.trim() && !holderOk(holder.trim())) return "예금주는 한글 10자(영문 20자) 이하, 특수문자 없이 입력해 주세요.";
   return "";
 }
 

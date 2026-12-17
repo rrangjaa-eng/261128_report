@@ -3,7 +3,7 @@
 // 일지(적은 시각) · 사이트 기록(이체 파일·대표 보고 인쇄 등). 누르지 않은 일(통화·회의·확인만 한 것)은 잡히지 않는다.
 import { evDismissed, forReport, type Entry, type LedgerEdit, type Worklog } from "./model";
 import { SRC_ORDER, type Ledger, type VoucherFact } from "./ledger";
-import { esc } from "../report/format";
+import { docNo, esc } from "../report/format";
 import { grid, item } from "../report/docs";
 import { dot, md, rootSeg } from "./aggregate";
 import { doneBy, rootOfThread } from "./thread";
@@ -118,7 +118,7 @@ export function flowHtml(wl: Worklog, lg: Ledger | null, day: string, today: str
   return `<article class="doc kdoc wl-doc">
 <header class="kdoc-head"><h1 class="kdoc-title">일일 업무 흐름</h1><div class="kdoc-top">${approve}</div></header>
 <table class="kdoc-info">
-<tr><th>문서번호</th><td>업무-${day.slice(2).replace(/-/g, "")}-D</td><th>작성일</th><td>${dot(today)}</td></tr>
+<tr><th>문서번호</th><td>${docNo("업무", day, "D")}</td><th>작성일</th><td>${dot(today)}</td></tr>
 <tr><th>수신</th><td>대표이사</td><th>작성</th><td>재무 담당</td></tr>
 <tr><th>대상 일자</th><td colspan="3">${dot(day)} (${wd})${day === today ? ` ${seoul(new Date().toISOString())[1]} 기준` : ""}</td></tr>
 </table>

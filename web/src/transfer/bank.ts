@@ -51,6 +51,12 @@ export const nbytes = (t: string) => [...t].reduce((n, c) => n + (c.charCodeAt(0
 
 /** 예금주로 쓸 수 있는 글자인가: ASCII 와 완성형 한글만(CP949 로 못 바꾸는 글자는 은행이 거절). */
 export const holderCharsOk = (t: string) => /^[\x20-\x7e가-힣]+$/.test(t);
+/** 계좌번호 숫자만(띄어쓰기·「-」 뺌). 계좌 저장·파일 만들기·확인 필요 표시·자릿수 점검이 함께 쓴다. */
+export const acctDigits = (t: string) => t.replace(/[\s-]/g, "");
+/** 이체 파일이 받는 계좌번호 꼴: 숫자만, 16자리 이하. */
+export const acctNumberOk = (n: string) => /^\d+$/.test(n) && n.length <= MAX_BYTES.account;
+/** 이체 파일이 받는 예금주: 한글·영문 글자만, 한글 10자(영문 20자) 이하. */
+export const holderOk = (h: string) => holderCharsOk(h) && nbytes(h) <= MAX_BYTES.holder;
 
 // 은행별로 쓰이는 계좌번호 자릿수(옛 번호·가상계좌 포함). 출처: 금융결제원 CMS 계좌번호체계를 옮긴 공개 자료
 // (npm korean-account 0.5.1 registry, 2026-12-16 확인 — 코드는 가져오지 않고 자릿수만 옮김). 표에 없는 은행·증권사는 점검하지 않는다.
@@ -66,5 +72,5 @@ export const ACCOUNT_LENGTHS: Record<string, number[]> = {
 /** 계좌번호 자릿수가 그 은행에서 쓰이는 것인가. 표에 없는 은행이면 null(점검 안 함). */
 export function accountLengthOk(bank: string, number: string): boolean | null {
   const lens = ACCOUNT_LENGTHS[bankCode(bank) ?? ""];
-  return lens ? lens.includes(number.replace(/[\s-]/g, "").length) : null;
+  return lens ? lens.includes(acctDigits(number).length) : null;
 }

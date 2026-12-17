@@ -7,13 +7,15 @@ export type TidyKind = "겹침" | "잃은 결과" | "같은 날 같은 일" | "�
 export interface Tidy { id: string; kind: TidyKind; text: string; entries: Entry[]; todoId?: string }
 
 export const isLink = (s: string) => /^(https?:\/\/|#)/i.test(s.trim()) || /^[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*/i.test(s.trim());
+/** 근거 주소 꼴: 주소(http·https)·사이트 안(#)은 그대로, 나머지는 https:// 를 붙인다. 근거 적기·바로잡기가 함께 쓴다. */
+export const linkUrl = (s: string) => (/^(https?:\/\/|#)/i.test(s) ? s : `https://${s}`);
 /** 근거 한 줄이 칸을 바꿔 넣었는지: 이름 칸에 주소, 주소 칸에 주소가 아닌 글. 바로잡은 값(없으면 null). */
 export function fixEvidence(x: Evidence): Evidence | null {
   if (x.key || x.mail) return null;
   const l = x.label.trim(), u = x.url.trim();
-  if (!u && isLink(l)) return { label: "링크", url: /^https?:\/\/|^#/i.test(l) ? l : `https://${l}` };
+  if (!u && isLink(l)) return { label: "링크", url: linkUrl(l) };
   if (u && !isLink(u)) return { label: l && l !== "링크" ? `${l}: ${u}` : u, url: "" };
-  if (u && !/^(https?:\/\/|#)/i.test(u)) return { label: l || "링크", url: `https://${u}` };
+  if (u && linkUrl(u) !== u) return { label: l || "링크", url: linkUrl(u) };
   return null;
 }
 
