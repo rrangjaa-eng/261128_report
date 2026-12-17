@@ -19,9 +19,9 @@ const caps = {
 describe("팀 연말 예상 수익률", () => {
   it("팀 확정 값은 전망 기준일까지", () => {
     const o: ReportOutlook = {
-      year: 2026, basis: "20261130", method: "예상", target: null, grossMargin: 0.4, pattern: { share: null, cutoff: "20251130" },
-      ytd: { revenue: 1000, operating: 400 }, low: { revenue: 1500, operating: 600 }, mid: { revenue: 1500, operating: 600 }, high: { revenue: 1500, operating: 600 },
-      toTarget: null, newMid: 0, projects: [{ code: "P1", revenue: 500, cost: 0 }], prev: null,
+      year: 2026, basis: "20261130", method: "예상", target: null,
+      ytd: { revenue: 1000, operating: 400 }, end: { revenue: 1500, operating: 600 },
+      toTarget: null, projects: [{ code: "P1", revenue: 500, cost: 0 }], prev: null,
     };
     // 다른 해 전망이 함께 와도(1월: 작년·올해) 보고하는 해의 것만 쓴다.
     const d = buildOwn(caps, "20261211", { minCash: null, outlooks: [{ ...o, year: 2027 }, o] })!;

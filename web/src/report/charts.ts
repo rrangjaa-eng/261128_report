@@ -167,7 +167,7 @@ export function columnsChart(o: { label: string; x: string[]; a: { label: string
   return svg(H, o.label, grid + cols + `<g transform="translate(${pl},4)">${legend([{ label: o.a.label, fill: LIGHT }, { label: o.b.label, fill: INK }])}</g>`);
 }
 
-/** 쌓은 가로 막대 하나(올해 전망: 확정 · 확보 · 새 일감 · 목표까지). 흑백: 짙은 회색 → 옅은 회색 → 빗금 → 흰 칸. target 이 있으면 세로 먹선. */
+/** 쌓은 가로 막대 하나(올해 전망: 확정 · 확보 · 목표까지). 흑백: 짙은 회색 → 옅은 회색 → 빗금 → 흰 칸. target 이 있으면 세로 먹선. */
 export function stackBar(o: { label: string; parts: { label: string; value: number }[]; target?: { label: string; value: number } | null }) {
   const FILLS = ["#3a3a3a", "#a8a8a8", "url(#sb-hatch)", "#fff"];
   const parts = o.parts.filter((p) => p.value > 0);

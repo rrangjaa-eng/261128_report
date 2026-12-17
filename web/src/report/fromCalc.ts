@@ -1132,7 +1132,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   return { model, missing, fixOptions };
 }
 
-/** 올해 전망(결산 모델이 계산한 값 그대로) + 팀 연말 예상 수익률(보통). 지난 보고·다른 해면 없음. */
+/** 올해 전망(결산 모델이 계산한 값 그대로) + 팀 연말 예상 수익률. 지난 보고·다른 해면 없음. */
 function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: ReportModel, rs: { code: string; teamCode?: string | null }[], atBasis: Map<string, { revenue: number; cost: number; sgaProject?: number }> | null): ReportModel["outlook"] {
   if (!o || past || o.year !== year) return null;
   const teamOf = new Map(rs.map((r) => [r.code, r.teamCode ? teamIdOf(r.teamCode) : "unknown"]));
@@ -1142,7 +1142,7 @@ function outlookFor(o: ReportOutlook | null, past: boolean, year: number, m: Rep
     const ps = o.projects.filter((p) => teamOf.get(p.code) === t.id);
     const rm = { revenue: ps.reduce((a, p) => a + p.revenue, 0), cost: ps.reduce((a, p) => a + p.cost, 0) };
     const ytd = { revenue: d.revenue, gp: teamGross(d) };
-    return [{ id: t.id, ...teamYearEnd(ytd, rm, { lowRevenue: o.low.revenue, newMid: o.newMid, grossMargin: o.grossMargin }) }];
+    return [{ id: t.id, ...teamYearEnd(ytd, rm) }];
   });
   return { ...o, teams };
 }

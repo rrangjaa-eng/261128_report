@@ -7,7 +7,7 @@ import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normalizeJournal, type RawRow } from "../calc/journal";
 import { journalWithExcel } from "../calc/excelJournal";
-import { newWorkShare, yearOutlook, type ReportOutlook } from "../calc/outlook";
+import { yearOutlook, type ReportOutlook } from "../calc/outlook";
 import { normalizeOpening } from "../calc/ledger";
 import { statementsFrom, withoutClosingTransfer, lastYearEnd, trailingYear } from "./statements";
 import { bookedTo } from "../calc/statement";
@@ -255,21 +255,17 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 남은 달 원가: 기본은 남은 실행가까지(실제 2026-11-30: 끝난 프로젝트 55건의 원가 ÷ 실행가 99.8% — 실행가는 거의 다 쓴다). 「요청」을 고르면 장부에 없는 지급 요청만.
   const costBasis: CostBasis = answers.remainCost === "요청" ? "요청" : "실행가";
   const remain = remainingForecast({ year: st.year, basis: yearBasis.date, lines, projects, res, budget: budgetRows, costBasis, open: !yearBasis.closedOnly, prevLines: prevForProj.lines ? withoutClosingTransfer(prevForProj.lines) : null });
-  const revenueYear = remain.method === "늘림" ? stY.revenue * annualFactor(stY) : stY.revenue + remain.revenue;
-  // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(끝난 달까지 장부) + 확보(위 남은 달 예상) + 가정(작년 패턴·팀 목표). 대표 보고가 이 값을 그대로 쓴다.
+  const revenueYear = stY.revenue + remain.revenue;
+  // 올해 전망(제안서 2차 3장, calc/outlook.ts): 확정(끝난 달까지 장부) + 확보(위 남은 달 예상, 인트라넷에 등록된 프로젝트만). 새 일감은 넣지 않는다. 대표 보고가 이 값을 그대로 쓴다.
   const outlook = (() => {
-    const f = remain.method === "늘림" ? annualFactor(stY) - 1 : 0;
-    const rm = remain.method === "늘림" ? { revenue: stY.revenue * f, cogs: stY.cogs * f, sga: stY.sga * f } : remain;
     const tg = ext.teamTargets?.[String(st.year)] ?? null;
     const target = tg ? Object.entries(tg).filter(([k, v]) => !k.includes(":") && typeof v === "number" && v > 0).reduce((n, [, v]) => n + (v as number), 0) || null : null;
-    const pattern = newWorkShare(withoutClosingTransfer(prevForProj.lines ?? []), yearBasis.date.slice(4, 8));
-    const grossMargin = stY.revenue > 0 ? (stY.revenue - stY.cogs) / stY.revenue : null;
-    return { ...yearOutlook({ ytd: { revenue: stY.revenue, operating: stY.operating }, remain: rm, grossMargin, share: pattern.share, target }), pattern: { share: pattern.share, cutoff: pattern.cutoff }, target, grossMargin, year: st.year, basis: yearBasis.date, method: remain.method,
-      projects: remain.method === "늘림" ? [] : remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null } as ReportOutlook;
+    return { ...yearOutlook({ ytd: { revenue: stY.revenue, operating: stY.operating }, remain, target }), target, year: st.year, basis: yearBasis.date, method: remain.method,
+      projects: remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null } as ReportOutlook;
   })();
   // 법인세 계산은 「중소기업 아님」이 확실할 때만 일반 기업으로 센다(판단 못 함은 중소기업으로).
   const sme = smeStatus(revenueYear, answers.independent).ok !== false;
-  const revenueYearOf = { amount: revenueYear, detail: remain.method === "늘림" ? `1~${stY.months}월 매출 ${won(stY.revenue)}을 1년으로 늘림 = 연 ${won(Math.round(revenueYear))}(추정)` : `1~${stY.months}월 매출 ${won(stY.revenue)} + 남은 달 예상 ${won(Math.round(remain.revenue))} = 연 ${won(Math.round(revenueYear))}(추정)` };
+  const revenueYearOf = { amount: revenueYear, detail: `1~${stY.months}월 매출 ${won(stY.revenue)} + 남은 달 예상 ${won(Math.round(remain.revenue))} = 연 ${won(Math.round(revenueYear))}(추정)` };
   const carryLoss = typeof answers.carryLoss === "number" ? answers.carryLoss : null;
   const A = answers as Record<string, unknown>;
   const prior = priorFrom(A);
