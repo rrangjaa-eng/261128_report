@@ -137,6 +137,12 @@ describe("남은 판관비를 계정별로(sgaByAccount)", () => {
     expect(x.sga).toBe(35);
     expect(x.sgaByAccount.map((a) => a.amount)).toEqual([12, 12, 11]);
   });
+  it("근거 달 판관비가 음수(환입이 더 큼)여도 나눈 합 = sga", () => {
+    const ls = [L("20261110", "1", "80100", 300, 0), L("20261111", "2", "81100", 0, 500)];
+    const x = remainingForecast({ year: 2026, basis: "20261031", lines: [...ls.map((l) => ({ ...l, date: l.date.replace("1110", "1010").replace("1111", "1011") }))], projects: [], res: null, budget: [], costBasis: "요청" });
+    expect(x.sga).toBe(-400);
+    expect(x.sgaByAccount.reduce((n, a) => n + a.amount, 0)).toBe(-400);
+  });
   it("남은 달이 없으면 빈 목록", () => {
     expect(remainingForecast({ year: 2026, basis: "20261231", lines, projects: [], res: null, budget: [], costBasis: "요청" }).sgaByAccount).toEqual([]);
   });

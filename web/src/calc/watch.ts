@@ -3,7 +3,7 @@
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
 import type { JournalLine } from "./journal";
-import { costSavings, costTrend, costWhy, type Period, type WhyBy } from "../costs/table";
+import { costPair, costSavings, costTrend, costWhy, type Period, type WhyBy } from "../costs/table";
 import type { Remaining } from "../closing/remaining";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
@@ -40,13 +40,12 @@ const col = (label: string, unit: WatchUnit | null): WatchCol => ({ label, unit 
 
 export function buildWatch(i: WatchInput): Watch {
   const p: Period = { year: i.year, from: i.from, to: i.to };
-  const save = costSavings(i.lines, i.prevLines, p);
-  const trend = costTrend(i.lines, i.prevLines, p, i.remain);
-  const tSum = (f: (r: (typeof trend.rows)[number]) => number | null) => (trend.rows.some((r) => f(r) === null) ? null : trend.rows.reduce((n, r) => n + f(r)!, 0));
+  const pair = costPair(i.lines, i.prevLines, p);   // 비용표 한 벌을 두 탭이 같이 씀
+  const save = costSavings(pair), trend = costTrend(pair, i.remain);
   const span = i.from === i.to ? `${i.from}월` : `${i.from}~${i.to}월`;
   const rows: WatchRow[] = [
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
-    { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: tSum((r) => r.now), prev: tSum((r) => r.prev), unit: "원", flag: null },
+    { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
   ];
   const details: Record<string, (pick?: string) => WatchDetail> = {
     "cost-save": (pick) => ({
@@ -64,11 +63,11 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("계정", null), ...trend.months.map((m) => col(`${+m.slice(4)}월`, "원")), col("올해", "원"), col("작년 같은 기간", "원"), col("작년 한 해", "원"), col("연말 예상", "원")],
       rows: [
         ...trend.rows.map((r) => ({ key: r.code, cells: [r.name, ...r.months, r.now, r.prev, r.prevYear, r.yearEnd], flag: null })),
-        ...(trend.cogsRest !== null ? [{ key: "cogs-rest", cells: ["원가 남은 달 예상(프로젝트별)", ...trend.months.map(() => null), null, null, null, trend.cogsRest], flag: null }] : []),
+        ...(trend.cogsRest !== null ? [{ key: "cogs-rest", cells: ["원가 남은 달 예상(프로젝트별, 남은 달만)", ...trend.months.map(() => null), null, null, null, trend.cogsRest], flag: null }] : []),
       ],
       how: `${i.year}년 ${span} 계정별 비용(원가·판관비·영업외비용, 비용표와 같은 묶음)과 ${+i.year - 1}년 같은 달·한 해. `
         + (trend.basis
-          ? `연말 예상 = ${trend.basis.slice(0, 4)}-${trend.basis.slice(4, 6)}-${trend.basis.slice(6)}까지 장부 + 결산·세금의 남은 판관비를 같은 근거 달의 계정 비율로 나눈 것(판관비만, 감가상각비 뺌). 원가는 프로젝트별 남은 달 예상 한 줄, 영업외비용·감가상각비는 결산 연말 어림에 계정별로 없어 비움. `
+          ? `연말 예상 = ${trend.basis.slice(0, 4)}-${trend.basis.slice(4, 6)}-${trend.basis.slice(6)}까지 장부 + 결산·세금의 남은 판관비를 같은 근거 달의 계정 비율로 나눈 것(판관비만, 감가상각비 뺌, 「올해」 칸과 끝 날이 다를 수 있음). 원가는 프로젝트별 남은 달 예상 한 줄, 영업외비용·감가상각비는 결산 연말 어림에 계정별로 없어 비움. `
           : "결산·세금의 남은 달 예상이 없어 연말 예상은 비움. ")
         + (trend.rows.some((r) => r.prev === null) ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장."),
     }),

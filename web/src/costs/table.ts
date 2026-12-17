@@ -161,23 +161,34 @@ export interface Saving {
   /** 늘었고 매출 대비 비율도 오름(매출이 는 만큼 는 것은 아님). 화면에만. */
   flag: "주의" | null;
 }
-/** 같은 달(from~to) 올해 비용표 ↔ 작년 비용표를 계정(묶음)마다 견준다. 늘어난 금액 큰 순(작년 모르면 올해 큰 순). */
-export function costSavings(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period) {
-  const py = String(+o.year - 1), pl = prevOf(prevLines, py, o);
+/** 경영 살핌 비용 탭이 같이 쓰는 비용표 한 벌: 올해 from~to, 작년 같은 기간·작년 한 해(작년 장부가 그 달들을 다 덮을 때만), 세 표를 합친 계정 묶음 목록과 이름.
+ *  아낄 곳(costSavings)·계정별 추이(costTrend)는 이것을 받아 쓴다(표를 두 번 만들지 않음). */
+export function costPair(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period) {
+  const py = String(+o.year - 1), pl = prevOf(prevLines, py, o), plYear = prevOf(prevLines, py, { year: py, from: 1, to: 12 });
   const tNow = buildCostTable(lines, { ...o, secs: SAVE_SECS });
   const tPrev = pl ? buildCostTable(pl, { ...o, year: py, secs: SAVE_SECS }) : null;
-  const salesNow = salesOf(lines, o.year, o), salesPrev = pl ? salesOf(pl, py, o) : null;
-  const nowP = tNow.groups.flatMap((g) => g.parents), prevP = tPrev ? tPrev.groups.flatMap((g) => g.parents) : [];
-  const all = [...nowP, ...prevP.filter((p) => !nowP.some((x) => x.code === p.code))], nameOf = listNames(all);
-  const rows: Saving[] = all.map((p): Saving => {
-    const now = nowP.find((x) => x.code === p.code)?.total ?? 0;
-    const prev = tPrev ? prevP.find((x) => x.code === p.code)?.total ?? 0 : null;
+  const tYear = plYear ? buildCostTable(plYear, { year: py, from: 1, to: 12, secs: SAVE_SECS }) : null;
+  const ps = (t: CostTable | null) => (t ? t.groups.flatMap((g) => g.parents) : []);
+  const seen = new Set<string>(), parents: CostParent[] = [];
+  for (const p of [...ps(tNow), ...ps(tPrev), ...ps(tYear)]) if (!seen.has(p.code)) { seen.add(p.code); parents.push(p); }
+  const totals = (t: CostTable | null) => (t ? new Map(ps(t).map((p) => [p.code, p.total])) : null);
+  return { o, py, lines, pl, tNow, tPrev, tYear, parents, nameOf: listNames(parents), now: totals(tNow)!, prev: totals(tPrev), prevYear: totals(tYear) };
+}
+export type CostPair = ReturnType<typeof costPair>;
+
+/** 같은 달(from~to) 올해 비용표 ↔ 작년 비용표를 계정(묶음)마다 견준다. 늘어난 금액 큰 순(작년 모르면 올해 큰 순). */
+export function costSavings(c: CostPair) {
+  const { o, py, pl } = c;
+  const salesNow = salesOf(c.lines, o.year, o), salesPrev = pl ? salesOf(pl, py, o) : null;
+  const rows: Saving[] = c.parents.filter((p) => c.now.has(p.code) || c.prev?.has(p.code)).map((p): Saving => {
+    const now = c.now.get(p.code) ?? 0;
+    const prev = c.prev ? c.prev.get(p.code) ?? 0 : null;
     const diff = prev === null ? null : now - prev;
     const shareNow = share(now, salesNow), sharePrev = share(prev, salesPrev);
     const up = diff !== null && diff > 0 && shareNow !== null && sharePrev !== null && shareNow - sharePrev > 1e-9;
-    return { code: p.code, name: nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: up ? "주의" : null };
+    return { code: p.code, name: c.nameOf(p), now, prev, diff, rate: diff !== null && prev! > 0 ? diff / prev! : null, shareNow, sharePrev, flag: up ? "주의" : null };
   }).sort((a, b) => (b.diff ?? b.now) - (a.diff ?? a.now));
-  return { rows, salesNow, salesPrev, now: tNow.total, prev: tPrev ? tPrev.total : null };
+  return { rows, salesNow, salesPrev, now: c.tNow.total, prev: c.tPrev ? c.tPrev.total : null };
 }
 
 export type WhyBy = "trade" | "dept" | "project";
@@ -262,23 +273,26 @@ export interface TrendRow {
   /** 연말 예상: 판관비(감가상각비 뺌)만 = 결산 기준일까지 장부 + 남은 판관비 나눔(closing/remaining.ts sgaYearEndByAccount). 그 밖은 결산이 계정별로 세지 않아 null. */
   yearEnd: number | null;
 }
-/** 같은 비용표(buildCostTable)를 올해·작년으로 세고, 연말 예상은 결산의 남은 달 예상(remain, 결산 계산이 한 번 낸 것)을 계정별로 나눈 것만 쓴다(다시 셈하지 않음). */
-export function costTrend(lines: JournalLine[], prevLines: JournalLine[] | null, o: Period, remain: Remaining | null) {
-  const py = String(+o.year - 1);
-  const tNow = buildCostTable(lines, { ...o, secs: SAVE_SECS });
-  const pSame = prevOf(prevLines, py, o), pYear = prevOf(prevLines, py, { year: py, from: 1, to: 12 });
-  const tPrev = pSame ? buildCostTable(pSame, { ...o, year: py, secs: SAVE_SECS }) : null;
-  const tYear = pYear ? buildCostTable(pYear, { year: py, from: 1, to: 12, secs: SAVE_SECS }) : null;
-  const use = remain && remain.method !== "늘림" && remain.basis.slice(0, 4) === o.year ? remain : null;
-  const ye = use ? sgaYearEndByAccount(lines, use) : null;
-  const ps = (t: CostTable | null) => (t ? t.groups.flatMap((g) => g.parents) : []);
-  const nowP = ps(tNow), all = [...nowP, ...[...ps(tPrev), ...ps(tYear)].filter((p, i, a) => !nowP.some((x) => x.code === p.code) && a.findIndex((y) => y.code === p.code) === i)];
-  const nameOf = listNames(all), total = (t: CostTable | null, code: string) => (t ? ps(t).find((x) => x.code === code)?.total ?? 0 : null);
+/** 비용표 한 벌(costPair)에 연말 예상을 붙인다: 결산의 남은 달 예상(remain, 결산 계산이 한 번 낸 것)을 계정별로 나눈 것만 쓴다(다시 셈하지 않음).
+ *  연말 예상이 있는 계정(근거 달에만 있는 계정 포함)은 모두 줄로 둬서 칸 합 = 결산 기준일까지 판관비(감가상각비 뺌) + 남은 판관비. */
+export function costTrend(c: CostPair, remain: Remaining | null) {
+  const use = remain && remain.basis.slice(0, 4) === c.o.year ? remain : null;
+  const ye = use ? sgaYearEndByAccount(c.lines, use) : null;
   const sgaOnly = (code: string) => plSection(code) === "판관비" && !inGroup(code, "depreciation");
-  const rows: TrendRow[] = all.map((p) => {
-    const n = nowP.find((x) => x.code === p.code);
-    return { code: p.code, name: nameOf(p), months: n ? n.months : tNow.months.map(() => 0), now: n?.total ?? 0,
-      prev: total(tPrev, p.code), prevYear: total(tYear, p.code), yearEnd: ye && sgaOnly(p.code) ? ye.get(p.code) ?? 0 : null };
+  const codes = [...c.parents.map((p) => ({ code: p.code, name: c.nameOf(p) })),
+    ...[...(ye?.keys() ?? [])].filter((k) => !c.parents.some((p) => p.code === k)).map((k) => ({ code: k, name: nameIn(c.lines, k) }))];
+  const byCode = new Map(c.tNow.groups.flatMap((g) => g.parents).map((p) => [p.code, p]));
+  const rows: TrendRow[] = codes.map(({ code, name }) => {
+    const n = byCode.get(code);
+    return { code, name, months: n ? n.months : c.tNow.months.map(() => 0), now: c.now.get(code) ?? 0,
+      prev: c.prev ? c.prev.get(code) ?? 0 : null, prevYear: c.prevYear ? c.prevYear.get(code) ?? 0 : null,
+      yearEnd: ye && sgaOnly(code) ? ye.get(code) ?? 0 : null };
   }).sort((a, b) => b.now - a.now);
-  return { months: tNow.months, rows, cogsRest: use ? use.cogs : null, basis: use?.basis ?? null };
+  // 인트라넷 프로젝트 자료가 없으면 원가 남은 달은 0 이 아니라 모름.
+  return { months: c.tNow.months, rows, cogsRest: use && !use.noIntranet ? use.cogs : null, basis: use?.basis ?? null };
+}
+/** 표에 없는 계정 묶음의 이름: 그 묶음 줄의 계정 이름(끝 (도)·(판) 뺌), 없으면 코드. */
+function nameIn(lines: JournalLine[], code: string): string {
+  const l = lines.find((x) => parentCode(x.account) === code && x.accountName);
+  return l ? shortName(l.accountName).split("_")[0]! : code;
 }

@@ -67,11 +67,11 @@ export function sgaYearEndByAccount(lines: JournalLine[], r: Remaining): Map<str
   return new Map([...out].filter(([, v]) => v !== 0).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/** total 을 base 비율로 나눠 원 단위로(끝수 큰 쪽부터 1원씩, 합 = total). base 합이 0 이하면 나누지 않음. */
+/** total 을 base 비율로 나눠 원 단위로(끝수 큰 쪽부터 1원씩, 합 = total). 음수 합(환입이 더 큰 달)도 같은 비율로. base 합이 0 이면 나눌 근거가 없어 빈 목록. */
 function splitByBase(total: number, base: Map<string, number>): { code: string; amount: number }[] {
   const all = [...base].filter(([, v]) => v !== 0).sort(([a], [b]) => a.localeCompare(b));
   const sum = all.reduce((n, [, v]) => n + v, 0);
-  if (!total || sum <= 0) return [];
+  if (!total || sum === 0) return [];
   const raw = all.map(([code, v]) => ({ code, x: (total * v) / sum }));
   const out = raw.map((r) => ({ code: r.code, amount: Math.floor(r.x) }));
   let rest = total - out.reduce((n, o) => n + o.amount, 0);
