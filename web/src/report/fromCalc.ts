@@ -68,7 +68,8 @@ export type { FixTable, FixSubject, FixOption, FixOptions, OwnData } from "./fro
 import type { FixOption, FixOptions, FixSubject, OwnData } from "./fromCalcTypes";
 
 import { str, iso, isoM, rid, rows, isCash, isDeposit, nowBookDate, planItems, reportMonthOf, toExpected } from "./fromCalcUtil";
-import { cashMoveList, cashMovesIn, trialRecon, costAccountsOf, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
+import { cashMoveList, cashMovesIn, trialRecon, hintOptionsOf, forecastLinesOf } from "./fromCalcParts";
+import { accountList, buildCostTable } from "../costs/table";
 
 /** 지급 요청 목록 상태 아래 작은 글자. 인트라넷 칸 글자(단추 글자)를 그대로 보이지 않는다(「반려」 단추가 반려로 읽힘, 2026-12-04). */
 const APPROVAL_TEXT: Record<PayStage, string> = { "승인 끝남": "", "관리팀 승인함": "관리팀 승인함 · 대표 승인 전", "관리팀 승인 전": "관리팀 승인 전", "모름": "승인 항목 글자 미확인" };
@@ -506,8 +507,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
         overdue: null, provisional: provisional(prevM) }
     : null;
 
-  // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00)
-  const costAccounts = costAccountsOf(lines, yearStart, ytdEnd, thisMonth);
+  // 비용 계정별(올해, 계정과목 = 앞 세 자리 + 00): 비용표 한 곳(costs/table.ts)에서 이익 표 비용(원가·판관비)만.
+  // 1월~ytdEnd 달. lines 는 plEnd(=ytdEnd 이상) 뒤 전표가 없어 달로만 끊어도 이익 표와 같은 기간(fromCalc.test 「비용 계정별은 이익 표 비용과」).
+  const costAccounts = accountList(buildCostTable(lines, { year, from: 1, to: Number(ytdEnd.slice(4, 6)), secs: ["원가", "판관비"] }), thisMonth);
 
   // ── 팀 ──
   // 팀 = 분개장 부서 코드(이름으로 잇지 않음). id 는 코드에서.

@@ -63,6 +63,26 @@ describe("buildOwn: 모은 자료 → 본인 확인표", () => {
     expect(m.costAccounts.map((c) => [c.code, c.ytd])).toEqual([["45500", 200]]);
   });
 
+  it("비용 계정별은 이익 표 비용과 같은 기간·같은 합(월간은 보고 달까지, 기준일 뒤 같은 해 전표는 이번 달 칸에 안 섞음)", () => {
+    // 12/3 복리후생비 50(보고 달 11월 뒤), 12/15 외주 70(기준일 11/30 뒤, 같은 해)
+    const more = [...journal,
+      j("20261203", "3", "5", "81100", "복리후생비", 50, 0), j("20261203", "3", "6", "10300", "보통예금", 0, 50),
+      j("20261215", "4", "7", "45500", "외주용역비", 70, 0, "2", "B", "[W1][P1] 행사"), j("20261215", "4", "8", "10300", "보통예금", 0, 70)];
+    const c = caps({ wehago_journal: { label: "분개장", parts: { a: { at, rows: more } } } } as Captures);
+    const sum = (m: ReturnType<typeof buildOwn>) => {
+      const x = m!.model;
+      return { month: x.costAccounts.reduce((s, a) => s + a.month, 0), ytd: x.costAccounts.reduce((s, a) => s + a.ytd, 0),
+        plMonth: x.profit.month.cost + x.profit.month.depreciation, plYtd: x.profit.ytd.cost + x.profit.ytd.depreciation };
+    };
+    const mm = sum(buildOwn(c, "20261205", { minCash: null, focus: "month" }));
+    expect([mm.month, mm.ytd]).toEqual([200, 200]);
+    expect([mm.month, mm.ytd]).toEqual([mm.plMonth, mm.plYtd]);
+    const own = buildOwn(c, "20261130")!;
+    expect(own.model.costAccounts.find((a) => a.code === "45500")!.month).toBe(200);
+    const o = sum(own);
+    expect([o.month, o.ytd]).toEqual([o.plMonth, o.plYtd]);
+  });
+
   it("지급 요청: 프로젝트는 pro_num 코드, 품목·세부사항은 상세(pro_num·quo_num 으로 이음), 코드가 엇갈리면 null", () => {
     const c = caps({
       intranet_payments: { label: "지급", parts: { p: { at, rows: [

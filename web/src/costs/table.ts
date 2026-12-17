@@ -3,9 +3,10 @@
 // 숫자는 장부(분개장) 값 그대로: 계정마다 차변 − 대변. 다른 자료로 보정하지 않는다.
 // 계정 판단은 계정코드로만(accounts.ts). 세목(64301 등)은 앞 세 자리 묶음(64300) 아래 「세부」 줄이 된다.
 // 부서는 분개장 부서 코드(nm_dept 맨 앞 대괄호)로만 거른다.
-import { groupOf, inAny, isCost as isCostCode, isExpense, SALARY } from "../calc/accounts";
+import { groupOf, inAny, isCost as isCostCode, isExpense, plSection, SALARY, type PLSection } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
+import type { CostAccount } from "../report/model";
 import { readPair } from "../calc/money";
 import type { RawRow } from "../calc/journal";
 
@@ -48,19 +49,23 @@ function parentName(code: string, names: Map<string, string>, subs: string[]): s
   return i >= 0 ? first.slice(0, i) : first;
 }
 
-export interface BuildOpt { year: string; from: number; to: number; dept?: string | null }
+export interface BuildOpt {
+  year: string; from: number; to: number; dept?: string | null;
+  /** 더할 손익 구분(기본: 비용 전부 EXPENSE_SECS). 대표 보고 이익 표 비용은 ["원가", "판관비"]. */
+  secs?: readonly PLSection[];
+}
 
 /** 분개장 줄 → 비용표. dept 가 "" 이면 부서 코드 없는 줄만, null/undefined 이면 전체. */
 export function buildCostTable(lines: JournalLine[], o: BuildOpt): CostTable {
   const n = o.to - o.from + 1;
   const months = Array.from({ length: n }, (_, i) => `${o.year}${String(o.from + i).padStart(2, "0")}`);
-  const dept = o.dept === undefined ? null : o.dept;
+  const dept = o.dept === undefined ? null : o.dept, secs = o.secs ?? EXPENSE_SECS;
   const cells = new Map<string, number[]>();
   const names = new Map<string, string>();
   let used = 0;
   for (const x of plRows(lines)) {
     const l = x.line;
-    if (!EXPENSE_SECS.includes(x.sec) || l.date.slice(0, 4) !== o.year) continue;
+    if (!secs.includes(x.sec) || l.date.slice(0, 4) !== o.year) continue;
     const m = Number(l.date.slice(4, 6));
     if (m < o.from || m > o.to) continue;
     if (dept !== null && (l.deptCode ?? "") !== dept) continue;
@@ -96,6 +101,24 @@ export function buildCostTable(lines: JournalLine[], o: BuildOpt): CostTable {
 
 /** 세부 줄을 따로 보일 묶음인가: 세목이 둘 이상이거나, 하나뿐인데 묶음 코드 자신이 아닌 것. */
 export const hasSubs = (p: CostParent) => p.subs.length > 1 || (p.subs.length === 1 && p.subs[0]!.code !== p.code);
+
+/** 대표 보고 「비용 계정별」: 같은 비용표를 계정과목(묶음) 한 줄씩, 그 달(ym)·누계, 누계 많은 순. 세목은 세목이 있는 묶음만(세목 없이 묶음 코드에 바로 적힌 것은 맨 끝). */
+export function accountList(t: CostTable, ym: string): CostAccount[] {
+  const at = t.months.indexOf(ym);   // 표 기간 밖의 달이면 그 달 칸은 0
+  const line = (r: CostRow) => ({ code: r.code, name: r.name, month: at >= 0 ? r.months[at]! : 0, ytd: r.total });
+  const parents = t.groups.flatMap((g) => g.parents);
+  // 묶음 제목이 없는 한 줄 목록: 같은 이름 계정이 있으면 구분을 붙이고(행사진행비 64300 원가·85200 판관비),
+  // 구분까지 같으면 계정 코드를 붙인다.
+  const secOf = (p: CostParent) => plSection(p.code) ?? GROUP_LABEL[p.group];
+  const count = (k: (p: CostParent) => string) => { const m = new Map<string, number>(); for (const p of parents) m.set(k(p), (m.get(k(p)) ?? 0) + 1); return m; };
+  const byName = count((p) => p.name), bySec = count((p) => `${p.name}|${secOf(p)}`);
+  const nameOf = (p: CostParent) => byName.get(p.name)! < 2 ? p.name
+    : bySec.get(`${p.name}|${secOf(p)}`)! < 2 ? `${p.name}(${secOf(p)})` : `${p.name}(${secOf(p)} ${p.code})`;
+  return parents.map((p) => ({
+    ...line(p), name: nameOf(p),
+    subs: hasSubs(p) ? p.subs.map(line).sort((a, b) => (a.code === p.code ? 1 : 0) - (b.code === p.code ? 1 : 0) || b.ytd - a.ytd) : [],
+  })).sort((a, b) => b.ytd - a.ytd);
+}
 
 /** 분개장의 부서(코드·이름·줄 수). 코드 없는 줄은 코드 "". */
 export function deptsOf(lines: JournalLine[], year: string): { code: string; name: string; n: number }[] {

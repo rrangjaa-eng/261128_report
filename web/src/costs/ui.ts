@@ -91,7 +91,9 @@ ${s.q ? `<p class="meta" aria-live="polite">찾은 계정 ${cnt(found)}개 · �
 function evidence(lines: JournalLine[], t: CostTable, e: { code: string; ym: string | null; parent: boolean }): string {
   const rows = evidenceOf(lines, t, e.code, e.ym, e.parent);
   const sum = rows.reduce((a, l) => a + plValue(l), 0);
-  const name = rows[0] ? (e.parent ? rows[0].accountName.split("_")[0]! : rows[0].accountName) : e.code;
+  // 계정 이름: 묶음 계정은 비용표가 정한 이름(앞부분 잘라 다시 만들지 않음), 세목은 전표의 계정 이름.
+  const parentName = e.parent ? t.groups.flatMap((g) => g.parents).find((p) => p.code === e.code)?.name : undefined;
+  const name = parentName ?? rows[0]?.accountName ?? e.code;
   const shown = rows.slice(0, 300);
   return `<section class="cost-evb" tabindex="-1"><div class="block-head"><h3>근거 전표 · ${esc(name)} ${esc(e.code)}${e.parent ? " (세부 포함)" : ""} · ${e.ym ? esc(ymLabel(e.ym)) : "기간 전체"}</h3><button type="button" class="ev-btn" data-act="evclose">닫기</button></div>
 <p class="meta">${cnt(rows.length)}행 · 합계 ${wonT(sum)}${rows.length > shown.length ? ` · 앞 ${cnt(shown.length)}행만 보임` : ""}</p>
