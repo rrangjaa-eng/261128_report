@@ -171,6 +171,14 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.rows.map((q) => q.cells)).toEqual([["기획1팀", 3000, 2000, 8000 / 1.5, 1.5, 4000]]);
     expect(d.how).toContain("802");
   });
+  it("팀별 1인당 매출총이익: 인원 0명인 팀이 있으면 그 줄은 비우고 합계도 모름(줄과 합계가 같은 규칙)", () => {
+    const e = (date: string, code: string, name: string, debit: number, credit = 0, emp = "", dept = "[0002]기획1팀"): RawRow => ({ ...r(date, code, name, debit, credit, "5"), nm_emp: emp, nm_dept: dept });
+    const cur = normalizeJournal([e("20260110", "41200", "용역매출", 0, 6000), e("20260125", "80200", "직원급여(판)", 300, 0, "[0001]가"),
+      e("20260110", "41200", "용역매출", 0, 1000, "", "[0003]기획2팀")]).lines;
+    const x = buildWatch({ lines: cur, prevLines: null, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null });
+    expect(x.rows.find((q) => q.key === "team-gp-head")!.now).toBeNull();
+    expect(x.detail("team-gp-head")!.rows.map((q) => [q.cells[0], q.cells[2]])).toEqual([["기획1팀", 6000], ["기획2팀", null]]);
+  });
   it("계정별 추이 자세히: 계정·달별·올해·작년 같은 기간·작년 한 해·연말 예상, 결산 남은 달 예상이 없으면 연말 예상 비움", () => {
     const d = w.detail("cost-trend")!;
     expect(d.cols.map((c) => c.label)).toEqual(["계정", "1월", "올해", "작년 같은 기간", "작년 한 해", "연말 예상"]);
