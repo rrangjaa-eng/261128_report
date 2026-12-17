@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { recurringOutflows } from "./recurring";
+import { cardUses, CARD_USED, recurringOutflows } from "./recurring";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 import type { PlanItem } from "./cashflow";
@@ -146,7 +146,7 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     ];
     const pay = (d: string, v: string, amt: number, trade = "K1", name = "가상카드_1111") => [L(d, v, "25300", amt, 0, trade, name), L(d, v, "10300", 0, amt)];
     const base = [...lines, ...pay("20261115", "p11", 400_000)];
-    const card = (ls: JournalLine[], to = "20270131") => recurringOutflows(ls, [], "20261130", to, [], null, [...booked, ...nov]);
+    const card = (ls: JournalLine[], to = "20270131") => recurringOutflows(ls, [], "20261130", to, [], null, cardUses([...booked, ...nov], CARD_USED, "20261130"));
     const ev = (q: ReturnType<typeof card>) => q.events.filter((e) => e.id.startsWith("rec:card:")).map((e) => [e.date, e.amount]);
     it("안 낸 금액을 최근 쓴 달부터 채워(원가 줄 몫 뺌), 끝난 달 몫은 그대로, 안 끝난 달은 평균과 견줘 큰 것", () => {
       // 10·11월 사용 1,200,000 − 11월에 낸 돈 400,000 = 800,000(cardGross), 원가 몫 25% 빼면 600,000
@@ -177,13 +177,13 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
     });
     it("카드 한 장씩 세고, 두 달 사용의 두 배·100만 원 넘게 더 낸 카드(선결제)는 0으로 두고 다른 카드에서 빼지 않는다", () => {
       const k3 = pay("20261110", "k3p", 5_000_000, "K3", "가상카드_3333");
-      const q = recurringOutflows([...base, ...k3], [], "20261130", "20261231", [], null, [...booked, ...nov, C("20261010", 2, 100_000, "K3")]);
+      const q = recurringOutflows([...base, ...k3], [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, C("20261010", 2, 100_000, "K3")], CARD_USED, "20261130"));
       expect(q.items.find((i) => i.key === "card:가상카드")).toMatchObject({ cardGross: 800_000, cardIrregular: ["K3"] });
       expect(ev(q)).toEqual([["20261215", 600_000]]);
     });
     it("오래전 사용과 결제가 어긋나도(오래전 달) 다음 결제에 남지 않는다", () => {
       const old = [C("20260315", 2, 8_000_000)]; // 3월 사용, 장부엔 결제 없음
-      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, [...booked, ...nov, ...old]);
+      const q = recurringOutflows(base, [], "20261130", "20261231", [], null, cardUses([...booked, ...nov, ...old], CARD_USED, "20261130"));
       expect(ev(q)).toEqual([["20261215", 600_000]]);
     });
     it("장부에만 있는, 카드가 아닌 미지급비용 대변(가상 카드)은 카드 대금에 넣지 않는다", () => {
@@ -216,5 +216,22 @@ describe("미지급비용 잔액 설명 글의 거래처 이름", () => {
     const r = recurringOutflows(ls, [], "20261110", "20261231", [], opening);
     const ev = r.events.find((e) => e.id.includes("acc:A1"))!;
     expect(ev.how).toContain("장부 미지급비용(262) 가상용역 미지급비용 지급 장부일 잔액");
+  });
+});
+
+describe("cardUses: 위하고 카드 목록 줄 읽기 한 곳(예상 카드 대금·경영 살핌 반복 결제가 함께 씀)", () => {
+  it("전표상태로 고르고, 날짜 8자리·금액 읽힘·기준일까지만. 카드·가맹점 거래처코드는 앞 0 뺀 열쇠, 원가 차변 표시", () => {
+    const rows = [
+      { da_sbook: "2026-11-05", ty_jungstat: 1, mn_total: "1,000", cd_ctrade: "0012", cd_trade: "0000345", nm_trade: " 가맹점가 ", cd_acctit_cha: "81100", nm_acctit_cha: "복리후생비" },
+      { da_sbook: "20261106", ty_jungstat: "2", mn_total: 500, cd_ctrade: "12", cd_trade: "", nm_trade: "나", cd_acctit_cha: "45100", nm_acctit_cha: "원재료비" },
+      { da_sbook: "20261107", ty_jungstat: 3, mn_total: 9, cd_ctrade: "12" },
+      { da_sbook: "20261201", ty_jungstat: 1, mn_total: 9, cd_ctrade: "12" },
+      { da_sbook: "202611", ty_jungstat: 1, mn_total: 9, cd_ctrade: "12" },
+      { da_sbook: "20261108", ty_jungstat: 1, mn_total: "가", cd_ctrade: "12" },
+    ];
+    expect(cardUses(rows, CARD_USED, "20261130")).toEqual([
+      { date: "20261105", card: "12", shop: "345", shopName: "가맹점가", acct: "81100", acctName: "복리후생비", state: "1", amount: 1000, cost: false },
+      { date: "20261106", card: "12", shop: "", shopName: "나", acct: "45100", acctName: "원재료비", state: "2", amount: 500, cost: true },
+    ]);
   });
 });

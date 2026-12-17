@@ -22,7 +22,7 @@ import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
 import { runwayOf } from "../closing/cashshare";
-import { recurringOutflows } from "../calc/recurring";
+import { CARD_USED, cardUses, recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
 import { isTeam, teamProfit } from "../calc/teamprofit";
@@ -284,7 +284,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const payDate = past ? thisWeekFriday(asOf) : payDayFrom(today > asOf ? today : asOf);
   const lateOut = reuse("lateOut", () => latePlanOutflows(plan.items, asOf, book, payDate));
   // 자금계획에 없는 매달 꼭 나갈 돈(카드 대금·급여·임차료 등) → 직전 달·작년 같은 달·안 낸 카드 대금·평균 중 맞는 근거로 예상 출금(사용자 결정 2026-11-30). 확정 잔액에는 넣지 않는다.
-  const recurring = reuse("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, inp.cardRows ?? null));
+  // 위하고 카드 목록 읽기 한 번(cardUses): 예상 카드 대금과 경영 살핌 반복 카드 결제가 함께 씀.
+  const cards = reuse("cards", () => (inp.cardRows ? cardUses(inp.cardRows, CARD_USED, asOf) : null));
+  const recurring = reuse("recurring", () => recurringOutflows(lines, plan.items, asOf, endOfMonth(addMonths(monthOf(addDays(asOf, 1)), 5)), prev.lines ?? [], book.openingRows, cards));
   if (inp.cardNotCompany) missing.push("받은 위하고 신용카드 목록이 카드사 목록이 아니어서 쓰지 않았습니다. 자료 수집에서 다시 받아 주세요");
   else if (!inp.cardRows) missing.push("위하고 신용카드(카드사 매입) 목록이 없어 장부에 아직 안 들어간 카드 사용은 예상 카드 대금에 넣지 못했습니다");
   else if (recurring.cardPending?.unlinked.count) missing.push(`장부에 아직 없는 카드 사용 ${cnt(recurring.cardPending.unlinked.count)}건(${wonT(recurring.cardPending.unlinked.amount)})은 카드 거래처코드가 장부의 카드 거래처와 이어지지 않아 예상 카드 대금에 넣지 못했습니다`);
@@ -1130,6 +1132,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 지급 요청 한 줄씩(코드·등록일): 진행 단계 표와 경영 살핌 「행사 뒤 등록」이 같은 목록을 씀.
   const stageReqs = stageRequestsFromRows(payRows, projects.map((p) => ({ code: p.code, proNum: p.proNum }))).requests;
   model.requestVsEvent = requestsVsEvent(stageReqs, eventOf);
+  model.cardUses = cards;
   model.extra = {
     scorecard: scorecardHtml(model.scorecard),
     backlog: renderBacklog(backlog({ ...model, projects: shownProjects(model.projects) })),
