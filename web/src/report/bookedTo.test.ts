@@ -39,3 +39,19 @@ describe("대표 보고 손익 = 넣은 올해 전표 전부", () => {
     });
   }
 });
+
+describe("기준일 다음 달 날짜로 미리 넣은 전표: 그 달은 손익 달 표에 나오되 끝나지 않은 달", () => {
+  for (const y of [2026, 2027, 2028, 2029, 2030]) {
+    it(`${y}: 11/17 기준, 12/18 전표 → 12월 줄은 잠정, 당월 이익 표는 11월`, () => {
+      const c = caps(y);
+      (c.wehago_trial_balance!.parts.a as { info: Record<string, string> }).info.기준일 = `${y}-11-17`;
+      const rows = (c.wehago_journal!.parts.a!.rows as { da_date: string }[]).filter((r) => r.da_date !== `${y}1210` && r.da_date !== `${y}1221`);
+      c.wehago_journal!.parts.a!.rows = rows as never[];
+      const d = buildOwn(c, `${y}1117`, { minCash: null })!;
+      const dec = d.model.plMonths.find((m) => m.month === `${y}-12`)!;
+      expect(dec.cost).toBe(5_000);
+      expect(dec.provisional).toBe(true);
+      expect(d.model.profit.month.label).toBe("11월");
+    });
+  }
+});

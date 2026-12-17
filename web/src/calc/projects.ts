@@ -98,7 +98,9 @@ export interface ProjectResult {
   /** 확정 원가(작년 + 올해) ÷ 실행가. 실행가를 모르면 null. */
   budgetUse: number | null;
   /** 장부에 아직 없는 지급 요청. items = 요청마다 금액(부가세 포함 원문)·예정일(지급예정일, 없으면 지급요청일, 둘 다 없으면 null)·거래처. */
-  pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string; /** 등록일 */ reg?: string | null }[] };
+  pending: { amount: number; ids: string[]; items: { id: string; amount: number; date: string | null; partner: string; /** 등록일 */ reg?: string | null;
+    /** 기준일 뒤 날짜로 미리 넣은 원가 줄에 이미 들어감(matchedAhead). 자금 전망(남은 예산의 요청 몫)에는 그대로 남기고, 장부와 견주는 곳(차이·「장부에 없는 요청」)에서는 뺀다. */
+    ahead?: true }[] };
   /** 장부 원가 줄 후보가 둘 이상이라 장부에 있는지 정하지 못한 요청(확인 필요). 예정 비용에 넣지 않음. */
   ambiguous: string[];
   evidence: { revenue: string[]; cost: string[] };
@@ -122,6 +124,9 @@ export interface ProjectResults {
   bookedByLiability: { payId: string; line: JournalLine }[];
   /** 장부 원가 줄과 하나로 이어진 요청(프로젝트 코드 + 금액, 후보가 여럿이면 거래처로 좁혀 하나일 때). */
   matched: { payId: string; partner: string; reg: string | null; line: JournalLine }[];
+  /** 기준일(asOf) 뒤 plTo 까지 날짜로 미리 넣은 원가 줄과 이어진 요청(같은 규칙: 프로젝트 코드 + 금액, 거래처로 좁혀 하나). asOf 까지 맞추기가 끝난 뒤 남은 요청만 본다.
+   *  승인 전 요청은 pending 에 ahead 표시로 남고(자금 전망 그대로), 대표 승인 끝난 요청은 stalePayments 에서 빠진다(사용자 카드 2026-12-17). */
+  matchedAhead: { payId: string; line: JournalLine }[];
   check: CheckResult;
 }
 
@@ -153,6 +158,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   for (const p of projects) get(p.code);
   const unassigned = { revenue: 0, cost: 0, evidence: [] as string[] };
   const costLines = new Map<string, JournalLine[]>();
+  const aheadLines = new Map<string, JournalLine[]>();   // asOf 뒤 plTo 까지 원가 줄(미리 넣은 전표)
   const depts = new Map<ProjectResult, Map<string, string>>();
   for (const l of lines) {
     if (l.date > to) continue;
@@ -172,6 +178,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     else {
       r.cost += l.debit - l.credit; r.evidence.cost.push(lineId(l));
       if (now) { now.cost += l.debit - l.credit; (costLines.get(l.projectCode) ?? costLines.set(l.projectCode, []).get(l.projectCode)!).push(l); }
+      else (aheadLines.get(l.projectCode) ?? aheadLines.set(l.projectCode, []).get(l.projectCode)!).push(l);
     }
   }
 
@@ -316,6 +323,28 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   }
   if (joined.size) { const keep = stalePayments.filter((_, i) => !joined.has(i)); stalePayments.length = 0; stalePayments.push(...keep); }
 
+  // 기준일 뒤 날짜로 미리 넣은 원가 줄(plTo 까지)에 이미 들어간 요청. asOf 까지 맞춘 결과는 그대로 두고(자금 전망이 바뀌지 않게) 남은 요청만 같은 규칙으로 본다.
+  const matchedAhead: ProjectResults["matchedAhead"] = [];
+  const aheadOf = (code: string, amt: number, partner: string): JournalLine | null => {
+    const fits = (aheadLines.get(code) ?? []).filter((l) => !used.has(l) && fitsPay(l.debit, amt));
+    const key = squash(partner);
+    const named = fits.filter((l) => personOf(l) && key.includes(personOf(l)));
+    if (named.length === 1) return named[0]!;
+    const cands = fits.filter((l) => !personOf(l) || key.includes(personOf(l)));
+    const t = resolveTrade(idx, partner);
+    const narrowed = t.status === "ok" ? cands.filter((l) => tradeKey(l.tradeCode) === t.code) : [];
+    if (narrowed.length === 1) return narrowed[0]!;
+    return cands.length === 1 && (t.status !== "ok" || /^법인카드/.test(partner)) ? cands[0]! : null;
+  };
+  if (aheadLines.size) {
+    for (const r of by.values()) for (const q of r.pending.items) {
+      const l = aheadOf(r.code, q.amount, q.partner);
+      if (l) { used.add(l); q.ahead = true; matchedAhead.push({ payId: q.id, line: l }); }
+    }
+    const keep = stalePayments.filter((x) => { const l = aheadOf(x.code, x.amount, x.partner ?? ""); if (!l) return true; used.add(l); matchedAhead.push({ payId: x.id, line: l }); return false; });
+    stalePayments.length = 0; stalePayments.push(...keep);
+  }
+
   for (const r of by.values()) {
     r.revenue += 0; r.cost += 0;
     r.profit = r.revenue - r.cost + 0;
@@ -351,7 +380,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
     },
   };
   return {
-    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, bookedByLiability, matched, check,
+    projects: list, unassigned, totals, unreadablePayments, projectConflicts, stalePayments, bookedByLiability, matched, matchedAhead, check,
     unassignedShare: {
       revenue: Math.abs(totals.revenue) > EPS ? unassigned.revenue / totals.revenue : null,
       cost: Math.abs(totals.cost) > EPS ? unassigned.cost / totals.cost : null,

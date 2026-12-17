@@ -10,3 +10,6 @@ export function isProvisionalMonth(month: string, asOf: string): boolean {
 }
 /** 잠정 구간 첫날(전월 1일, YYYYMMDD): 이 날 이후의 줄은 잠정 달에 든다. */
 export const provisionalFrom = (asOf: string) => `${addMonths(monthOf(asOf), -1)}01`;
+/** 아직 끝나지 않은 달: 잠정 달이거나 기준일 뒤의 달. 손익을 넣은 전표 전부로 세면(사용자 카드 2026-12-17) 기준일 뒤 날짜로 미리 넣은 전표가 있는 달이 손익 달 표에 나오는데, 그 달은 확정이 아니다.
+ *  isProvisionalMonth(비용 표의 「잠정」 꼬리표, 장부 없는 뒤 달은 붙이지 않음)는 그대로 둔다. */
+export const isMonthOpen = (month: string, asOf: string): boolean => isProvisionalMonth(month, asOf) || month.replace("-", "").slice(0, 6) > monthOf(asOf);

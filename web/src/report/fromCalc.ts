@@ -37,7 +37,7 @@ import { monthlyPL } from "../calc/profit";
 import { parseProjects, projectResults } from "../calc/projects";
 import { isCeoRejected, isPaidApproval, oddPayApproval, payStage, type PayStage } from "../calc/approval";
 import { goalRateOf, isGoalRate, teamIdOf } from "../calc/targets";
-import { isProvisionalMonth } from "../calc/provisional";
+import { isMonthOpen } from "../calc/provisional";
 import { applyOldProjects, oldProjectRows } from "../calc/oldintranet";
 import { budgetOutlook, projectVatRates } from "../calc/budget";
 import { profitGap, gapSummary, gapScope, GAP_CAUSES } from "../calc/profitgap";
@@ -479,7 +479,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const pl = monthlyPL(lines, plMonthsAll, { annualDepreciation: null, asOf, to: ytdEnd, asBooked: true });
   const depOf = (p: (typeof pl)[number]) => p.depreciation.booked;
   // 잠정: 비용 전표가 아직 들어오는 달 = 이번 달과 지난달(다음 달 말일까지. 실제 2026년 4~10월: 달 끝에 그 달 비용의 13~81%, 다음 달 25일에 78~100%가 장부에 있었음).
-  const provisional = (mo: string) => isProvisionalMonth(mo, asOf);
+  const provisional = (mo: string) => isMonthOpen(mo, asOf);   // 잠정 달 + 기준일 뒤 날짜로 미리 넣은 전표만 있는 달
   const exDep = (p: (typeof pl)[number]) => p.cost + p.sga - depOf(p);
   const cur = pl.find((p) => p.month === thisMonth)!;
   const ytdOf = (ps: typeof pl) => ps.reduce((a, p) => ({ revenue: a.revenue + p.revenue, cost: a.cost + exDep(p), dep: a.dep + depOf(p), cogs: a.cogs + p.cost, sga: a.sga + p.sga, noi: a.noi + p.nonOpIncome, noe: a.noe + p.nonOpExpense }), { revenue: 0, cost: 0, dep: 0, cogs: 0, sga: 0, noi: 0, noe: 0 });
@@ -589,10 +589,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     for (const x of res.bookedByLiability) st.set(x.payId, "liab");
     for (const x of res.stalePayments) st.set(x.id, "stale");
     for (const r of res.projects) { for (const id of r.pending.ids) st.set(id, "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
+    for (const x of res.matchedAhead) st.set(x.payId, "matched");   // 미리 넣은 원가 줄에 이미 들어간 요청(장부와 견줄 때는 장부에 있음)
     const pays: CluePay[] = payRows.map((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너));
       return { id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount: parseLooseAmount(pay.금액) ?? 0, partner: str(pay.파트너),
         status: isCeoRejected(pay) ? "rejected" : st.get(id) ?? "other" }; });
-    return gapClues({ asOf, pays, linked: new Set(res.matched.map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
+    return gapClues({ asOf, pays, linked: new Set([...res.matched, ...res.matchedAhead].map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
       quoteOf: new Map(res.projects.filter((r) => r.plan.quote !== null).map((r) => [r.code, r.plan.quote!])), revOf: new Map(res.projects.map((r) => [r.code, r.whole.revenue])),
       rows: gapKept.rows.filter((g) => g.diff).map((g) => ({ code: g.code, quote: g.quote, budget: g.budget, revenue: g.revenue, cost: g.cost, diff: g.diff, parts: g.parts, costScope: leadOk(g.code),
         event: projByCode.get(g.code)?.eventDate ?? res.projects.find((r) => r.code === g.code)?.old?.eventDate ?? null })) });
@@ -663,9 +664,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 본인이 출금 전표를 골라 준 건(출금 전표 고르기)도 내린다.
   const pinnedPaid = new Set(rj.paid.filter((x) => fx.vouchers[x.payId]).map((x) => x.payId));
   const stale = res.stalePayments.filter((x) => !(`stale:${x.id}` in fx.seen) && !pinnedPaid.has(x.id));
-  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
+  // 장부에 아직 없는 지급 요청(이익·비용에 넣지 않는 참고 목록): 대표 승인 전(pending, 미리 넣은 원가 줄에 이미 들어간 ahead 는 뺌) + 대표 승인이 끝났는데 장부에서 못 찾은 것(stale, 확인함·전표 고른 건 뺌).
   const unbooked: UnbookedRequest[] = [
-    ...res.projects.flatMap((r) => r.pending.items.map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
+    ...res.projects.flatMap((r) => r.pending.items.filter((q) => !q.ahead).map((q) => ({ id: rid(q.id), date: iso(q.reg ?? q.date ?? asOf), client: q.partner, project: `[${r.code}] ${r.name}`, amount: q.amount, approved: false }))),
     ...stale.map((x) => ({ id: rid(x.id), date: iso(x.date ?? asOf), client: x.partner ?? "", project: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, amount: x.amount, approved: true })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
 

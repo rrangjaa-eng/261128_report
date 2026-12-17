@@ -383,7 +383,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     nonfin, founded: answers.founded ? String(answers.founded) : undefined,
     ocf: cash.Y.op, ocfBasis: `${toIso(cash.from)} ~ ${toIso(cash.to)}`,
     collectDays: habitAmt > 0 ? Math.round(habits.reduce((n, h) => n + h.avgDays * h.amount, 0) / habitAmt) : null,
-    loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.to, st.year),
+    loans: loansAt(loanBooks({ lines, openingRows: openingAll, loanRows: inp.loanRows ?? [], asOf: st.to, dueInput: ext.loanDue ?? null }), st.asOf, st.year),   // 잔액은 센 마지막 날, 만기 지남은 오늘 기준
     conc: revSum > 0 ? { n: revTop.length, top1: (100 * revTop[0]!) / revSum, top3: (100 * revTop.slice(0, 3).reduce((a, b) => a + b, 0)) / revSum } : null,
     staff: staffMonth ? { n: staffBy.get(staffMonth)!.size, month: staffMonth } : null,
     leaseDeposit: [...st.balances].some(([c, b]) => isCode(c, "leaseDeposit") && b.balance > 0),

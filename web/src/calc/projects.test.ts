@@ -312,3 +312,26 @@ describe("projectResults plTo — 손익은 넣은 전표 전부, 남은 예산 
     });
   }
 });
+
+describe("projectResults plTo — 미리 넣은 원가 줄에 이미 들어간 요청(matchedAhead, 사용자 카드 2026-12-17)", () => {
+  for (const y of [2026, 2027, 2028, 2029, 2030]) {
+    it(`${y}년: 승인 전 요청은 자금용 pending 에 남기고 ahead 표시, 대표 승인 끝난 요청은 못 찾음에서 빠짐`, () => {
+      const projects = parseProjects([{ 행사명: "[P1]가", 행사일: `${y}-12-01`, 실행가: "1,000" }]).items;
+      const lines = [L(`${y}1210`, "1", "45100", 600, 0, "P1", "을"), L(`${y}1220`, "2", "45100", 300, 0, "P1", "병"), L(`${y}1221`, "3", "45100", 50, 0, "P1", "정")];
+      const pays = [
+        { 번호: "1", 행사명: "[P1]가", 파트너: "병", 금액: "330" },
+        { 번호: "2", 행사명: "[P1]가", 파트너: "정", 금액: "55", 사장님승인: "수락완료" },
+      ];
+      const r = projectResults(lines, projects, pays, `${y}1217`, null, {}, `${y}1221`);
+      const p = r.projects[0]!;
+      expect(p.pending.amount).toBe(330);
+      expect(p.pending.items.map((q) => !!q.ahead)).toEqual([true]);
+      expect(r.matchedAhead.map((m) => m.line.date)).toEqual([`${y}1220`, `${y}1221`]);
+      expect(r.stalePayments).toEqual([]);
+      const base = projectResults(lines, projects, pays, `${y}1217`, null, {});
+      expect(base.matchedAhead).toEqual([]);
+      expect(base.stalePayments.length).toBe(1);
+      expect(base.projects[0]!.pending.items.map((q) => !!q.ahead)).toEqual([false]);
+    });
+  }
+});

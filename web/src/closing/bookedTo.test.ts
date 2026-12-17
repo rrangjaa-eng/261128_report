@@ -30,6 +30,7 @@ describe("결산 「지금까지」 = 넣은 올해 전표 전부", () => {
       expect(m.st.asOf).toBe(`${y}1210`);
       expect(m.st.to).toBe(`${y}1221`);
       expect(m.st.months).toBe(12);
+      expect(m.st.elapsed).toBeCloseTo(11 + 21 / 31, 6);   // 지난 기간도 센 마지막 날(12/21)까지(한도 나누기와 센 전표 기간이 같게)
     });
     it(`${y}: 재무상태도 넣은 전표 전부(미지급비용)`, () => {
       expect(m.st.balances.get("26200")?.balance).toBe(5_000_000);
