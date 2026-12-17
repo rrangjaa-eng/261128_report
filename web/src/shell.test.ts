@@ -10,6 +10,10 @@ describe("메뉴만 누른 주소 → 마지막 본 곳", () => {
     expect(restoreHash("", "#today/todo")).toBeNull();
     expect(restoreHash("home", "#today/todo")).toBeNull();
   });
+  it("마지막으로 본 곳이 메뉴 첫 탭(메뉴만 적힌 주소)이면 첫 탭을 연다", () => {
+    expect(restoreHash("money", "#money")).toBeNull();
+    expect(restoreHash("closing", "#closing")).toBeNull();
+  });
   it("다른 메뉴는 마지막 본 곳 그대로", () => {
     expect(restoreHash("data", "#data/checks")).toBe("#data/checks");
     expect(restoreHash("money", "#money/pay")).toBe("#money/pay");

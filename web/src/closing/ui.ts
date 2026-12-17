@@ -370,7 +370,8 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
       return;
     }
     const seg = t.closest<HTMLButtonElement>("button[data-part]");
-    if (seg) { pick(seg.dataset.part as Part); history.replaceState(null, "", `#closing/${part}`); return; }
+    // 주소만 바꾼다: 단계 고르기·마지막 본 곳 기억은 hashchange 한 길로(다른 메뉴의 부분 단추와 같게, 뒤로 가기 됨)
+    if (seg) { location.hash = `#closing/${seg.dataset.part}`; return; }
     const ok = t.closest<HTMLButtonElement>("button.law-ok");
     if (ok) {
       ok.disabled = true;

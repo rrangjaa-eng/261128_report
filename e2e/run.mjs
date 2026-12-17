@@ -349,6 +349,17 @@ async function navChecks(page, log, vp) {
     await page.locator('nav.rail a[data-tab="closing"]:visible, .tabbar a[data-tab="closing"]:visible').first().click(); await page.waitForTimeout(400);
     const m = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
     if (m.hash !== "#closing/credit" || m.on !== "credit") problems.push(`왼쪽 메뉴 결산·세금이 마지막 본 곳을 못 되살림(${m.hash}, ${m.on})`);
+    // 단계 단추로 고른 단계도 기억(주소를 바꾸는 길이 하나)
+    await page.locator('#page-closing button[data-part="pay"]').click(); await page.waitForTimeout(300);
+    await go("#money/cash");
+    await page.locator('nav.rail a[data-tab="closing"]:visible, .tabbar a[data-tab="closing"]:visible').first().click(); await page.waitForTimeout(400);
+    const k = await page.evaluate(() => document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part"));
+    if (k !== "pay") problems.push(`단계 단추로 고른 납부 단계를 메뉴가 못 되살림(${k})`);
+    // 메뉴만 적힌 링크로 본 곳(첫 탭)도 「마지막 본 곳」
+    await go("#money/pchg"); await go("#money"); await go("#today");
+    await page.locator('nav.rail a[data-tab="money"]:visible, .tabbar a[data-tab="money"]:visible').first().click(); await page.waitForTimeout(400);
+    const mh = await page.evaluate(() => location.hash);
+    if (mh === "#money/pchg") problems.push(`메뉴만 적힌 주소로 본 뒤에도 메뉴가 그 전 탭(${mh})을 되살림`);
   });
   await step(`이동 · ${vp.name} · 할 일 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
     await go("#today/todo");

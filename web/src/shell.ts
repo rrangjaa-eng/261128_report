@@ -123,7 +123,7 @@ export function mountShell(h: ShellHooks) {
   const lastMap = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(LAST) ?? "{}") ?? {}; } catch { return {}; } };
   function lastOf(menu: string): string | null { const v = lastMap()[menu]; return typeof v === "string" && v.startsWith("#") ? v : null; }
   function remember(menu: string, hash: string) {
-    if (!hash || hash === "#" + menu) return;
+    if (!hash) return;   // 메뉴만 적힌 주소(첫 탭)도 본 곳이다 — 메뉴로 다시 오면 restoreHash 가 그 첫 탭을 연다
     try { const m = lastMap(); m[menu] = hash; localStorage.setItem(LAST, JSON.stringify(m)); } catch { /* 저장 못 해도 괜찮음 */ }
   }
 
@@ -134,7 +134,11 @@ export function mountShell(h: ShellHooks) {
   const curPage = () => document.querySelector<HTMLElement>("main > .page:not([hidden])");
   document.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='#']");
-    if (a?.closest("nav.rail, .tabbar, #more-menu") && !(e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) { const to = menuTarget(a.getAttribute("href") ?? ""); if (to !== a.getAttribute("href")) { e.preventDefault(); if (location.hash !== to) location.hash = to; } }
+    // 메뉴를 고름: 마지막 본 곳으로(새 탭으로 여는 누르기는 브라우저에 맡김)
+    if (a?.closest("nav.rail, .tabbar, #more-menu") && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+      const href = a.getAttribute("href") ?? "", to = menuTarget(href);
+      if (to !== href) { e.preventDefault(); if (location.hash !== to) location.hash = to; }
+    }
     if (!a || a.closest("nav.rail, .tabbar, #more-menu, .backbar, .menu-seg")) return;
     jump = { from: location.hash || "#today", what: (a.closest("tr")?.querySelector("td, th")?.textContent ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) };
     // 근거 서랍이 받아 주소가 안 바뀐 누르기는 건너가기가 아니다
