@@ -18,19 +18,6 @@ export const rows = (c: Captures, s: string): [string, RawRow[]][] => Object.ent
 export const isCash = (code: string) => inGroup(code, "cash");
 export const isDeposit = (code: string) => inGroup(code, "deposit");
 
-/** 장부일: 오늘까지의 분개장 마지막 날. 분개장이 없으면 null. */
-export function bookDate(lines: JournalLine[], today: string): string | null {
-  let d = "";
-  for (const l of lines) if (l.date <= today && l.date > d) d = l.date;
-  return d || null;
-}
-
-/** 지금 장부일: 분개장 마지막 날, 시산표 기준일이 더 늦으면(그 사이 전표 없음) 그 날. 오늘보다 뒤는 쓰지 않는다. 대표 보고·비용표가 같이 쓴다. */
-export function nowBookDate(lines: JournalLine[], trialAsOf: string | null | undefined, today: string): string | null {
-  const j = bookDate(lines, today), t = trialAsOf && trialAsOf <= today ? trialAsOf : null;
-  return j && t ? (t > j ? t : j) : j;
-}
-
 /** 자금계획 상세: 조각 열쇠의 date(YYYYMM…)가 계획월. 같은 줄이 다른 조각에 또 들어 있으면 한 번만(parts.ts). */
 export function planItems(c: Captures): { items: PlanItem[]; unreadable: number; dropped: number; zero: number } {
   return planFromParts(Object.entries(c.wehago_plan_detail?.parts ?? {}).map(([key, p]) => ({ key, at: p.at, rows: p.rows as RawRow[] })));

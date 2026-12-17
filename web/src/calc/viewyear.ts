@@ -1,7 +1,7 @@
 // 「보는 해」 한 곳(2026-12-17 연도 넘어갈 때 점검 「나」).
 // 보고·결산·법령 대조·팀 목표·인쇄본 보관은 「오늘의 해」가 아니라 지금 보는 보고·결산의 해를 쓴다.
 // 오늘의 해는 기간 이름(「올해」「이번 달」)을 붙일지 정할 때만 쓴다.
-import { dueOn } from "./bizday";
+import { interimDue } from "../closing/rules";
 
 /** 작년을 함께 보는 마지막 달: 작년 결산·작년 법인세(3/31)·지방소득세(4/30)·성실신고(5/31)까지. */
 export const PRIOR_UNTIL_MONTH = 5;
@@ -16,7 +16,7 @@ export function closingYears(today: string, bookYear: number): number[] {
 }
 
 /** 작년을 다시 결산해야 하는 날인가(작년 세금 일정·작년 결산 고르기): 올해 중간예납 기한(8/31, 쉬는 날이면 다음 영업일)까지. */
-export const priorYearNeeded = (today: string) => today <= dueOn(`${today.slice(0, 4)}0831`);
+export const priorYearNeeded = (today: string) => today <= interimDue(+today.slice(0, 4));
 
 export type PeriodKind = "week" | "month" | "year";
 /** 기간 이름: 오늘이 그 기간 안이면 「이번 주」「이번 달」「올해」, 아니면 「2026년」「12월」「12/1~12/5 주」처럼 그 기간 자체.
