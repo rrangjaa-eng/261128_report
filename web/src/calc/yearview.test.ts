@@ -176,3 +176,29 @@ describe("yearView: 자료가 모자랄 때 알림(코드 검토 2026-12-17)", (
     expect(book.note).toContain("2027년 초기이월이 비어");
   });
 });
+
+// 조각의 해·기수 읽기는 확장(작년 자리로 옮기기)과 화면(해 가르기)이 같은 함수(중복 계산 묶음 11). 손으로 만든 값.
+import { journalPartYear, trialPartYear, openingPartGisu } from "./yearview";
+// @ts-expect-error 확장은 JS(타입 없음)
+import { yearSave } from "../../../extension/src/auto-lib.js";
+describe("조각의 해·기수: 확장과 화면이 한 규칙", () => {
+  it("분개장: 열쇠의 시작일, 없으면 줄 날짜에 가장 많은 해", () => {
+    expect(journalPartYear("start_date=20250101&end_date=20251231", { rows: [] })).toBe("2025");
+    expect(journalPartYear("x=1", { rows: [{ da_date: "20250301" }, { da_date: "20250302" }, { da_date: "20260101" }] })).toBe("2025");
+  });
+  it("시산표: 기준일, 없으면 열쇠의 search_date", () => {
+    expect(trialPartYear("search_date=20251231", { rows: [] })).toBe("2025");
+    expect(trialPartYear("search_date=20251231", { rows: [], info: { 기준일: "2026-01-31" } })).toBe("2026");
+  });
+  it("초기이월 기수: 열쇠, 없으면 줄이 모두 같을 때만", () => {
+    expect(openingPartGisu("bsflist_01&gisu=7", { rows: [] })).toBe("7");
+    expect(openingPartGisu("bsflist_01", { rows: [{ gisu: "6" }, { gisu: "6" }] })).toBe("6");
+    expect(openingPartGisu("bsflist_01", { rows: [{ gisu: "6" }, { gisu: "7" }] })).toBe(null);
+  });
+  it("확장 작년 자리 옮기기: 열쇠에 시작일 없는 작년 분개장도 줄 날짜로 옮긴다", () => {
+    const all = { wehago_journal: { parts: { old: { at: "2025-12-31T00:00:00Z", rows: [{ da_date: "20251230" }] } } } };
+    const r = yearSave(all, "wehago_journal", { "start_date=20260101": { at: "2026-01-02T00:00:00Z", rows: [] } });
+    expect(r.changed).toBe(true);
+    expect(Object.keys(r.save.wehago_journal_prev)).toEqual(["old"]);
+  });
+});

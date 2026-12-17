@@ -1,4 +1,4 @@
-// 개인정보 거르기. 확장(extension/src/lib.js)의 scrub 과 같은 규칙이다. scrub.test.ts 가 두 쪽을 같은 입력으로 돌려 같은 결과인지 막는다.
+// 개인정보 거르기 한 곳: 화면(올린 파일·백업)과 확장(extension/src/lib.js 가 다시 내보냄)이 이 scrub 하나를 쓴다(중복 계산 묶음 11).
 
 // 칸 이름이 이렇게 생기면 칸째 버린다.
 const DROP_KEY = /(passw|^pw_|token|secret|^tel_|^cel_|phone|mobile|email|^em_|^zip|addr|^add_|account_no|acnum|bnkacct|card_no|no_card|ftnumber|profile_url|^ip_|social|jumin|no_res|연락처|전화|휴대|핸드폰|이메일|메일|주소|계좌|카드|주민|비밀번호)/i;
@@ -18,7 +18,12 @@ export function maskValue(v: unknown): unknown {
   return typeof v === "string" ? v.replace(RRN, "$1-$2******").replace(ACCT_TAIL, "") : v;
 }
 
-/** 줄 하나: 개인정보 칸은 버리고 나머지 값은 가린다. */
-export function scrubRow(r: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(r).filter(([k]) => !isPersonalKey(k)).map(([k, v]) => [k, maskValue(v)]));
+/** 값 전체(안쪽 칸·목록까지): 개인정보 칸은 버리고 나머지 값은 가린다. */
+export function scrub(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(scrub);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([k]) => !isPersonalKey(k)).map(([k, x]) => [k, scrub(x)]));
+  return maskValue(v);
 }
+
+/** 줄 하나(= scrub). */
+export const scrubRow = (r: Record<string, unknown>): Record<string, unknown> => scrub(r) as Record<string, unknown>;

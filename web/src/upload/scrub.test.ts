@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scrubRow } from "./scrub";
+import { scrub, scrubRow } from "./scrub";
 // @ts-expect-error 확장은 JS(타입 없음). 같은 규칙인지 같은 입력으로 견준다.
 import { scrub as extScrub } from "../../../extension/src/lib.js";
 
@@ -20,5 +20,11 @@ describe("개인정보 거르기: 화면(올린 파일·백업)과 확장이 같
     expect(scrubRow(rows[0]!).nm_trade).toBe("가은행대출_보증기관");
     expect(scrubRow(rows[1]!).nm_trade).toBe("나상사_20261231");
     expect(scrubRow(rows[3]!).nm_trade).toBe("라_123456789");
+  });
+  it("안쪽 칸까지 거른다(확장과 한 함수, 중복 계산 묶음 11)", () => {
+    const nested = { a: { email: "x", ok: "800101-1234567" }, list: [{ tel_no: "1", nm: "가_123456789012" }] };
+    expect(scrub(nested)).toEqual({ a: { ok: "800101-1******" }, list: [{ nm: "가" }] });
+    expect(scrubRow(nested)).toEqual(scrub(nested));
+    expect(extScrub).toBe(scrub);
   });
 });

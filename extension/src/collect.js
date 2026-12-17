@@ -1,8 +1,9 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { intranetPartKey, sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
+import { intranetPartKey, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, storedPrevJournal, yearSave, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY, seoulYear, seoulYmd8, settleYears, responseYearProblem, journalEmptyProblem } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 import { cnt } from "../../web/src/calc/money.ts";
+import { sameYearList } from "../../web/src/calc/parts.ts";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
 // 자금계획 화면은 달 단위로만 고르므로 3개월 뒤 달은 그 달 끝까지 받는다.
@@ -503,7 +504,6 @@ export function makeCollector({ replaceSources: save }) {
     // 받을 것이 없을 때도 줄 없는 조각 하나를 남긴다: 사이트 「받을 때」가 받은 것으로 알아보게(진단 조각과 달리 받은 것).
     const none = (why) => replaceSources({ [store]: { [intranetPartKey("없음", slot)]: { rows: [], info: { 없음: why } } } });
     if (year === null) { await none("새 인트라넷 첫 해 전"); s.note = "받을 해 없음(새 인트라넷 첫 해 전)"; return; }
-    const idKey = kind === "project" ? "pro_num" : "quo_num";
     const tab = await openTab({ url: "about:blank", active: false });
     // 한 일을 차례로 적어 둔다(화면 짜임만. 자료 값은 아님, 0.9.3). 올해가 아닌 자리에서 실패하면 「진단」으로 남겨 까닭을 찾는다.
     const trail = [];
@@ -592,7 +592,7 @@ export function makeCollector({ replaceSources: save }) {
       if (!own) {
         // 내용으로 확인한다: 올해 목록과 같으면 그 해 목록이 아니다. 저장하지 않고, 예전에 잘못 저장된 것도 비운다.
         const all = (await chrome.storage.local.get("captures")).captures || {};
-        if (sameAsThisYear(flat(parts), flat(all[source]?.parts), idKey)) {
+        if (sameYearList(flat(parts), flat(all[source]?.parts), kind)) {
           await replaceSources({ [store]: {} });
           cleared = true;
           throw new Error(`${year}년 목록을 받지 못했습니다(올해 목록과 같음). ${year}년 목록은 비워 두었습니다`);
@@ -606,7 +606,7 @@ export function makeCollector({ replaceSources: save }) {
         try {
           const all = (await chrome.storage.local.get("captures")).captures || {};
           const old = all[store]?.parts || {};
-          const keep = cleared || sameAsThisYear(flat(old), flat(all[source]?.parts), idKey) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+          const keep = cleared || sameYearList(flat(old), flat(all[source]?.parts), kind) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
           await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
         } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
       }

@@ -4,12 +4,12 @@
 import { seoulStamp } from "./seoul.mjs";
 export const WORKLOG = "worklog/worklog.json";
 // 한도: 한 해 약 1MB씩 늘어 5MB 는 몇 해 안에 찬다(연도 넘어갈 때 점검 #31) → 30MB(백업 압축 본문 한도와 같은 크기, Cloud Run 요청 한도 32MB 안).
-// 사이트 web/src/worklog/importFile.ts IMPORT_MAX 와 같은 값(importFile.test 가 맞춰 본다).
+// 사이트 web/src/worklog/importFile.ts IMPORT_MAX 가 이 값을 그대로 쓴다.
 export const WORKLOG_MAX = 30 * 1024 * 1024;
 const API = "https://storage.googleapis.com";
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-/** 일지 모양인지(서버는 모양만 본다. 칸 검사는 화면에서). */
+/** 일지 모양인지(서버는 모양만 본다. 칸 검사는 화면에서). 화면 readWorklog 도 이 함수로 겉모양을 본다(중복 계산 묶음 11). */
 export function goodWorklog(v) {
   return isObj(v) && v.version === 1 && Array.isArray(v.entries) && Array.isArray(v.cases) && Array.isArray(v.reports)
     && (v.todos === undefined || Array.isArray(v.todos)) && (v.checks === undefined || isObj(v.checks)) && (v.events === undefined || Array.isArray(v.events)) && (v.dismissed === undefined || Array.isArray(v.dismissed)) && (v.routines === undefined || Array.isArray(v.routines)) && (v.months === undefined || isObj(v.months));

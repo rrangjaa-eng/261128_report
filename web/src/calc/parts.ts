@@ -31,6 +31,7 @@ export const rowKey = (r: RawRow) => JSON.stringify(Object.keys(r).sort().map((k
 /** 자금계획 조각 열쇠의 계획월(YYYYMM, 없으면 undefined). 원천은 server/planrow.mjs(서버 자금계획 기록·확장과 같은 한 벌). */
 import { planMonthOf } from "../../../server/planrow.mjs";
 import { payReqKey } from "./payreq";
+import { dropTotalRows } from "./listgaps";
 export { planMonthOf };
 /** 자금계획 상세 줄: 줄에 날짜(date)가 없으면 일(da_fplan)만 있어 계획월이 있어야 같은 줄인지 안다. */
 export const planRowKey = (r: RawRow, part: string) => `${normDate(r.date) ? "" : `${planMonthOf(part) ?? part}|`}${rowKey(r)}`;
@@ -39,6 +40,13 @@ export const planRowKey = (r: RawRow, part: string) => `${normDate(r.date) ? "" 
 export const paymentKey = (r: RawRow) => { const k = payReqKey(r); return !k ? rowKey(r) : str(r.quo_num) ? k : `${str(r.목록연도)}|${k}`; };   // 요청 열쇠는 payreq.ts payReqKey 한 벌, 번호 열쇠는 해 목록마다 1번부터라 해를 붙여 겹친 줄만 지운다
 /** 인트라넷 프로젝트: pro_num(인트라넷 고유번호). 없으면 줄 전체. */
 export const projectKey = (r: RawRow) => (str(r.pro_num) ? `pro:${str(r.pro_num)}` : rowKey(r));
+/** 다른 해로 받은 인트라넷 목록이 기준(올해) 목록과 같은 줄뿐인지(인트라넷이 그 해 대신 올해 목록을 돌려준 것): 합계 줄을 빼고 열쇠(프로젝트 pro_num, 지급요청 quo_num)가 모두 기준 목록에 있으면 같다. 빈 목록은 같지 않다.
+ *  확장(받을 때 저장 여부)과 화면(합칠 때 「내년 목록 못 받음」)이 이 하나를 쓴다(중복 계산 묶음 11). */
+export function sameYearList(next: RawRow[], base: RawRow[], kind: "project" | "payment"): boolean {
+  const key = kind === "project" ? projectKey : paymentKey;
+  const have = new Set(dropTotalRows(base).map(key)), xs = dropTotalRows(next);
+  return xs.length > 0 && xs.every((r) => have.has(key(r)));
+}
 
 /** 자금계획 상세 조각들 → 계획 줄(조각끼리 겹친 같은 줄은 한 번만). part = 그 줄이 나온 조각 열쇠.
  *  같은 줄 = 예정일·입출금·자금항목·거래처코드·금액·비고가 모두 같은 줄(예정일이 다르면 다른 줄). */
