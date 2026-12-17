@@ -178,7 +178,7 @@ ${table(["무엇", "차이 사유"], [
   `<tr><td>장부에만 있는 손익</td><td>프로젝트가 아닌 매출·원가, 감가상각, 이자 같은 것은 인트라넷에 없음</td></tr>`,
 ])}
 </details>
-${g.uncompared.length ? `<details class="more"><summary>비교하지 못한 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
+${g.uncompared.length ? `<details class="more"><summary>비교하지 않은 프로젝트 ${g.uncompared.length}개</summary><ul class="check-list">${g.uncompared.map((u) => `<li>${esc(u.name)} · ${esc(u.reason)}</li>`).join("")}</ul></details>` : ""}`;
 }
 
 /** 주별 예상 표 옆 「이번 주 건별」: 그 주 입출금 전부(날짜 순). 화면에 안 들어가는 줄은 쪽으로 넘긴다(ownPage 의 pageTable). */

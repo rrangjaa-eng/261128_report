@@ -547,7 +547,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // ── 프로젝트 이익 차이(인트라넷 ↔ 장부) ── 장부가 기준, 인트라넷 이익은 대어 보는 값만. 원인별 금액 합 = 차이.
   const gap = projects.length || res.projects.some((r) => r.old) ? profitGap(res, {
     asOf, hasPrev: prev.lines !== null,
-    eventOf: (code) => projByCode.get(code)?.eventDate ?? res.projects.find((r) => r.code === code)?.old?.eventDate ?? null,
+    eventOf: (code) => { const p = projByCode.get(code) ?? res.projects.find((r) => r.code === code)?.old;
+      return p?.eventDate && p.eventStart ? { start: p.eventStart, end: p.eventDate } : null; },
     closedOf: (code) => bRow.get(code)?.closed ?? !!res.projects.find((r) => r.code === code)?.old,
   }) : null;
   const causeName = new Map(GAP_CAUSES.map((c) => [c.key, c.name]));
