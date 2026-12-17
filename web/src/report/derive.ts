@@ -161,7 +161,7 @@ export function topBottom(ps: Project[], n = 5): { top: Project[]; bottom: Proje
 }
 
 /** 장부 이익(장부 매출 − 장부 원가, 작년 몫 포함). */
-export const ledgerProfit = (p: Project): Won => ledgerRevenue(p) - projectBudget(p).spent;
+export const ledgerProfit = (p: Project): Won => ledgerRevenue(p) - ledgerCost(p);
 /** 이익 금액(장부) 큰·작은 프로젝트. 수익률 순은 몇십만 원짜리가 위에 올라 회사 이익과 동떨어진다(2026-12-01 검토).
  *  장부 매출이 없는 프로젝트는 순위에 없다. 장부 매출은 있는데 장부 원가가 0이면 이익이 매출 그대로라 빼고 noCost 로 센다. */
 export function topBottomProfit(ps: Project[], n = 5): { top: Project[]; bottom: Project[]; noCost: Project[] } {

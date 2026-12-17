@@ -122,12 +122,14 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   it("팀별 실행가율·장부 원가율: teamCostRates 한 값, 팀 이름은 보고 모델 팀 목록, 전체 줄", () => {
     const pj = (id: string, team: string, quote: number, exec: number, rev: number, cost: number) => ({ id, name: id, teamId: team, client: "", planRevenue: quote, planCost: exec, actualRevenue: rev, actualCost: cost, requested: 0, done: true });
     const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null),
-      projects: [pj("a", "d0002", 1000, 700, 1000, 600), pj("b", "d0003", 2000, 1000, 2000, 1500)], teams: [{ id: "d0002", name: "기획1팀" }] });
+      projects: [pj("a", "d0002", 1000, 700, 1000, 600), pj("b", "d0003", 2000, 1000, 2000, 1500), pj("c", "unknown", 0, 0, 500, 0)], teams: [{ id: "d0002", name: "기획1팀" }] });
     expect(x.rows.find((q) => q.key === "proj-costrate")).toMatchObject({ now: 2100 / 3000, flag: null });
     const d = x.detail("proj-costrate")!;
     expect(d.cols.map((c) => c.label)).toEqual(["팀", "견적 건수", "사전견적 합", "실행가 합", "실행가율", "장부 건수", "장부 매출 합", "장부 원가 합", "장부 원가율"]);
     expect(d.rows.map((q) => q.cells)).toEqual([["기획1팀", 1, 1000, 700, 0.7, 1, 1000, 600, 0.6], ["d0003", 1, 2000, 1000, 0.5, 1, 2000, 1500, 0.75], ["전체", 2, 3000, 1700, 1700 / 3000, 2, 3000, 2100, 0.7]]);
     expect(d.how).toContain("잇지 않");
+    expect(d.how).toContain("1건은 뺌");   // 장부 원가 없는 c
+    expect(d.how).toContain("관리팀·대표 승인");
   });
   it("입금까지 걸린 날: 회수 성적표(scorecard) 값을 그대로, 최근 느려진 거래처는 주의", () => {
     const sc = { rows: [
