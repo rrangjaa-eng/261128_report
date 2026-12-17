@@ -263,6 +263,8 @@ export interface ReportModel {
   statement?: Statement | null;
   /** 거래처별 회수 성적표(calc/scorecard.ts, 올해 1월 1일~기준일). 본인 확인표 표와 경영 살핌이 함께 씀. */
   scorecard?: import("../calc/scorecard").Scorecard | null;
+  /** 지급 요청 등록일 ↔ 행사일(calc/stages.ts requestsVsEvent). 경영 살핌 「행사가 끝난 뒤 등록한 지급 요청」. */
+  requestVsEvent?: import("../calc/stages").RequestVsEvent[];
   /** 본인 확인표 각 부분 맨 아래에 접어 두는 참고 표(그려 둔 HTML). 대표 보고·자금 전망 숫자에는 쓰지 않는다. */
   extra?: { scorecard?: string; backlog?: string; breakeven?: string; stages?: string; entryLag?: string };
   /** 올해 전망(결산 모델 outlook 그대로, 대표 월간·연간 본문 1번) + 팀 연말 예상 수익률. 지난 보고·결산 모델이 없으면 null. */
