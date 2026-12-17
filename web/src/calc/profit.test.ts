@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { monthlyPL } from "./profit";
+import { balanceProfit, monthlyPL } from "./profit";
 import { line } from "./testdata";
 
 // 매출 40100, 원가 45100, 판관비 81100, 감가상각비 81800(판관비), 영업외수익 90100, 영업외비용 95100.
@@ -86,5 +86,20 @@ describe("monthlyPL asBooked (원장 우선: 장부 값 그대로)", () => {
     expect([r[2]!.nonOpIncome, r[2]!.nonOpExpense, r[2]!.ordinary]).toEqual([7, 3, 384]);
     // 달 합 = 장부 합(추정이 끼지 않음)
     expect(r.reduce((a, x) => a + (x.operating ?? 0), 0)).toBe(1500 - 300 - 120);
+  });
+});
+
+describe("balanceProfit(계정 잔액 → 그해 손익)", () => {
+  it("손익 계정 잔액(차변−대변)의 부호를 뒤집어 더한다: 매출·영업외수익 − 원가·판관비·영업외비용·법인세, 자산·부채·자본은 뺀다", () => {
+    const bal = new Map([
+      ["40100", { balance: -10_000 }], ["45100", { balance: 4_000 }], ["81100", { balance: 1_000 }],
+      ["90100", { balance: -50 }], ["95100", { balance: 30 }], ["99800", { balance: 500 }],
+      ["10300", { balance: 99_999 }], ["25300", { balance: -7 }], ["37500", { balance: -3 }],
+    ]);
+    expect(balanceProfit(bal)).toBe(10_000 - 4_000 - 1_000 + 50 - 30 - 500);
+  });
+  it("결산 대체로 손익 계정이 0이면 0, 반올림", () => {
+    expect(balanceProfit(new Map([["40100", { balance: 0 }]]))).toBe(0);
+    expect(balanceProfit(new Map([["40100", { balance: -0.6 }]]))).toBe(1);
   });
 });
