@@ -3,6 +3,7 @@
 // 그해 값이 없으면 가장 가까운 앞 해 값을 쓰되 '확인 필요'로 바꾼다. 조문이 바뀌었는지는 lawcheck.ts 로 본다.
 import type { ArticleRef } from "./lawcheck";
 import { toIso } from "../calc/util";
+import { dueOn, prevBizDay } from "../calc/bizday";
 import { pctT, wonT } from "../calc/money";
 
 export type RuleStatus = "세무사 확인" | "자료확인" | "확인 필요";
@@ -51,6 +52,7 @@ const DEFS = {
     2026: [true, "2026년부터 늘어난 인원은 1·2·3년차 금액이 다름(수도권 4,000,000·9,000,000·10,000,000원, 청년 등 7,000,000·16,000,000·17,000,000원 / 수도권 밖 7,000,000·12,000,000·13,000,000원, 청년 등 10,000,000·19,000,000·20,000,000원). 이 금액이 조문(시행령·시행규칙 포함)에 있는지는 「지금 전부 확인」 때 이 표에서 직접 대조합니다"],
   } },
   이익준비금비율: { label: "이익준비금(현금배당의 비율, 자본금 1/2까지)", ref: { law: "상법", jo: 458 }, years: { 2025: [0.1] } },
+  중간예납최소: { label: "법인세 중간예납을 안 내는 금액(이 금액 미만)", ref: { law: "법인세법", jo: 63 }, years: { 2025: [500_000] } },
 } satisfies Record<string, Def>;
 
 /** 기준표를 마지막으로 살펴본 해. 해마다 1월에 값을 살펴 이 숫자를 올린다. */
@@ -205,3 +207,20 @@ export function taxWithLocal(base: number, year: number) {
 
 /** 과세표준에서 amount 를 뺄 때 줄어드는 법인세+지방소득세(이 회사가 걸린 세율 구간 = 한계세율). amount 가 음수면 늘어나는 몫의 음수. */
 export const taxCut = (base: number, amount: number, year: number) => taxWithLocal(base, year) - taxWithLocal(base - amount, year);
+
+// ── 신고·납부 기한(12월 결산 법인). 기한이 쉬는 날이면 다음 영업일(국세기본법 5조, calc/bizday dueOn). YYYYMMDD.
+//    자금 예상(cashflow)·결산 세금(taxes)·납부 일정(schedule)·신고 일정(calendar)·원천세 서식(whtform)이 이것만 쓴다.
+/** y 사업연도 법인세 신고·납부: 다음 해 3월 31일(법인세법 60조). */
+export const corpTaxDue = (y: number) => dueOn(`${y + 1}0331`);
+/** y 사업연도 법인지방소득세: 다음 해 4월 30일(지방세법 103조의23, 법인세 기한 + 1달). */
+export const corpLocalDue = (y: number) => dueOn(`${y + 1}0430`);
+/** 중간예납을 내는 최소 금액(이 금액 미만이면 없음). */
+export const interimMin = (y: number) => rule<number>("중간예납최소", y).value;
+/** y 사업연도 법인세 중간예납: 그해 8월 31일(법인세법 63조, 사업연도 시작 6개월 뒤 2개월 안). */
+export const interimDue = (y: number) => dueOn(`${y}0831`);
+/** 부가세: 분기 다음 달(payMonth YYYYMM) 25일(부가가치세법 48·49조). */
+export const vatDueDate = (payMonth: string) => dueOn(`${payMonth}25`);
+/** 원천세(매달은 다음 달, 반기는 7·1월) 10일(소득세법 128조). payMonth YYYYMM. */
+export const whtDueDate = (payMonth: string) => dueOn(`${payMonth}10`);
+/** y 사업연도 정기 주주총회 기본 날짜: 다음 해 3월 31일(결산일부터 3달 안, 정관), 쉬는 날이면 그 전 영업일(기한을 넘기지 않게). */
+export const agmDay = (y: number) => prevBizDay(`${y + 1}-03-31`).replace(/-/g, "");

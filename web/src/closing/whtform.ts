@@ -11,8 +11,7 @@ import { inGroup } from "../calc/accounts";
 import { cnt, parseAmount, pct, pctT, withUnit, wonT } from "../calc/money";
 import { WITHHOLD_RATES } from "../calc/projects";
 import { tradeKey } from "../calc/keys";
-import { dueOn } from "../calc/bizday";
-import { personLocalRate } from "./rules";
+import { personLocalRate, whtDueDate } from "./rules";
 
 export interface WhtCell {
   /** 인원(달마다 센 사람 수의 합). 모르면 null. */
@@ -139,7 +138,7 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
       return { people: s("people"), pay: s("pay"), tax: s("tax"), local: s("local"), ...(est ? { estimate: true } : {}) };
     };
     const dueYm = addM(to, 1);
-    return { label: `${y}년 ${h === 1 ? "상" : "하"}반기(${h === 1 ? "1~6" : "7~12"}월)`, from, to, due: dueOn(`${dueYm}10`), partial: asM <= to, wage: sum((m) => m.wage, true), biz: sum((m) => m.biz), other: sum((m) => m.other), months };
+    return { label: `${y}년 ${h === 1 ? "상" : "하"}반기(${h === 1 ? "1~6" : "7~12"}월)`, from, to, due: whtDueDate(dueYm), partial: asM <= to, wage: sum((m) => m.wage, true), biz: sum((m) => m.biz), other: sum((m) => m.other), months };
   };
   const y = +asOf.slice(0, 4), h: 1 | 2 = +asOf.slice(4, 6) <= 6 ? 1 : 2;
   const halves = [half(y, h), h === 2 ? half(y, 1) : half(y - 1, 2)].filter((x) => x.months.length);

@@ -14,14 +14,12 @@ import { parsePlan, taxPayments, vatBookLines, vatQuarterRaw, vatDue, type TaxIt
 import { inAny, inGroup, isCode } from "../calc/accounts";
 import { taxToPay } from "./schedule";
 import { cnt, parseAmount, pctT, wonT } from "../calc/money";
-import { personLocalRate } from "./rules";
+import { personLocalRate, vatDueDate } from "./rules";
 import { tradeKey, voucherKey } from "../calc/keys";
 import { addDays, addMonths, daysBetween, endOfMonth, monthOf, toIso } from "../calc/util";
-import { dueOn } from "../calc/bizday";
 import { filingCalendar, type Filing } from "./calendar";
 import { buildWhtForm, renderWhtForm, WHT_ASK, whtWords, type WhtForm } from "./whtform";
 
-const biz = dueOn;
 
 export type DueState = "낼 것" | "자금계획에 있음" | "어림" | "확인 필요" | "냄";
 export interface DueRow {
@@ -114,7 +112,7 @@ function taxesOnce(raw: Captures, today: string, corp: CorpDue[], fixes: CheckFi
   const first = all.reduce((a, l) => (l.date < a ? l.date : a), asOf);
   const vat: VatRow[] = [];
   for (let m = `${first.slice(0, 4)}${String(Math.floor((+first.slice(4, 6) - 1) / 3) * 3 + 1).padStart(2, "0")}`; endOfMonth(addMonths(m, 2)) <= asOf; m = addMonths(m, 3)) {
-    const qEnd = endOfMonth(addMonths(m, 2)), q = Math.ceil(+qEnd.slice(4, 6) / 3), dueDay = biz(`${addMonths(m, 3)}25`);
+    const qEnd = endOfMonth(addMonths(m, 2)), q = Math.ceil(+qEnd.slice(4, 6) / 3), dueDay = vatDueDate(addMonths(m, 3));
     if (monthOf(first) > addMonths(m, 1)) continue;   // 자료가 분기 셋째 달부터면 견주지 않는다
     const rawSum = vatQuarterRaw(all, `${m}01`, qEnd).raw;
     const calc = vatDue(rawSum);

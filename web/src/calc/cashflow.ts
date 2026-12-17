@@ -2,13 +2,12 @@
 // 원칙(사용자 결정 2026-11-30): 4주 전망의 나갈 돈은 자금계획만. 지급 요청은 본인이 체크한 것만 더한다.
 // 모르는 값은 0 으로 채우지 않는다: 시작 잔액을 모르면 흐름만 세고 잔액은 null.
 import { cnt, parseAmount, readPair, wonT } from "./money";
-import { tenWon } from "../closing/rules";
+import { tenWon, vatDueDate, whtDueDate } from "../closing/rules";
 import { inGroup, isCode, naturalAmount, openingToBalance } from "./accounts";
 import { normDate, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import type { OpeningEntry } from "./ledger";
 import { addDays, addMonths, endOfMonth, lineId, monthOf, daysBetween, weekdayOf } from "./util";
 import { linkPlanToJournal, planRefOf, planTaxKind, tradeKey, voucherKey } from "./keys";
-import { dueOn } from "./bizday";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 /** 초기이월 항목의 잔액(차변−대변). naturalAmount 에 넘길 값. */
@@ -404,11 +403,10 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
 
   // 납부월 범위: 장부일 다음 날의 달 ~ to 의 달. 납부일이 토·일·공휴일이면 다음 영업일.
   const from = addDays(asOf, 1);
-  const biz = dueOn;
   const dueText = (d: string, nominal: string) => (d === nominal ? "" : ` ${+nominal.slice(6, 8)}일이 휴일이라 ${+d.slice(4, 6)}/${+d.slice(6, 8)}로 잡음.`);
   for (let m = monthOf(from); m <= monthOf(to); m = addMonths(m, 1)) {
     // 예수금(원천세·지방소득세·4대보험): 거래처(납부처)별로, 그 거래처의 실제 납부 주기대로.
-    const due10 = biz(`${m}10`);
+    const due10 = whtDueDate(m);
     if (due10 >= from && due10 <= to) {
       const pm = addMonths(m, -1), end = endOfMonth(pm);
       for (const g of whtGroups) {
@@ -467,7 +465,7 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
     }
     // 부가세: 1·4·7·10월 25일, 앞 분기 몫.
     const mm = +m.slice(4, 6);
-    const due25 = biz(`${m}25`);
+    const due25 = vatDueDate(m);
     if ([1, 4, 7, 10].includes(mm) && due25 >= from && due25 <= to) {
       const qEnd = endOfMonth(addMonths(m, -1)), qStart = `${addMonths(m, -3)}01`;
       const y = +qEnd.slice(0, 4), q = Math.ceil(+qEnd.slice(4, 6) / 3);
