@@ -10,6 +10,7 @@ import { daysBetween } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeIndex, type TradeLinks } from "./trades";
 import { planKey } from "./fixes";
 import { tradeKey, linkPlanToJournal, voucherKey } from "./keys";
+import { payIdOf } from "./payreq";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -22,7 +23,7 @@ function readRequests(rows: RawRow[], projects: ProjRef[] = []): Req[] {
     const amount = parseLooseAmount(r.금액);
     if (amount === null) continue; // 금액 못 읽는 요청은 projects.ts unreadablePayments 에서 보여 줌
     const pp = payProject(r, projects);
-    const q: Req = { payId: `pay:${str(r.번호)}`, partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: pp.code };
+    const q: Req = { payId: payIdOf(r), partner: str(r.파트너), amount, date: normDate(str(r.지급예정일) || str(r.지급요청일)), projectCode: pp.code };
     const reg = normDate(str(r.등록일).slice(0, 10));
     if (reg) q.reg = reg;
     if (pp.conflict) q.projectConflict = true;

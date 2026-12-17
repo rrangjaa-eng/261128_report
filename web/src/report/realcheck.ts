@@ -3,6 +3,8 @@
 import { auditAll, type AuditRow } from "./selfaudit";
 import { mergeCaptures, type Captures } from "../localstore";
 import { readFixes } from "../calc/fixes";
+import { migratePayFixes } from "../calc/payreq";
+import { yearListRows } from "../calc/yearLists";
 
 export interface Snapshot { pages: Record<string, string>; audit: Record<string, string> }
 export interface Diff { kind: "화면" | "점검"; key: string; before: string | undefined; after: string | undefined }
@@ -15,7 +17,8 @@ export function snapshot(backup: unknown, T: string): Snapshot | null {
   const all = mergeCaptures((b.extension ?? {}) as Captures, (b.uploads ?? {}) as Captures);
   const pages: Record<string, string> = {};
   const rows = auditAll(all, T, {
-    fixes: readFixes(b.checkFixes),
+    // 사이트처럼 번호로 저장된 예전 값은 요청 고유번호 열쇠로 옮겨 쓴다(ownPage movePayKeys).
+    fixes: migratePayFixes(readFixes(b.checkFixes), yearListRows(all, "payment").rows).fixes,
     minCash: typeof set.minCash === "number" ? set.minCash : null,
     targets: ((set.teamTargets as Record<string, Record<string, number>> | undefined) ?? {})[T.slice(0, 4)],
     targetsByYear: (set.teamTargets as Record<string, Record<string, number>> | undefined) ?? {},

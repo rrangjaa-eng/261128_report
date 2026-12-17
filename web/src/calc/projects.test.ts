@@ -62,7 +62,7 @@ describe("projectResults (점검 6: 프로젝트 원가 합 + 미지정 = 전사
     expect(p1.evidence.cost).toEqual(["jl:20261006-2-45100-300-0", "jl:20261007-3-61100-100-0"]);
   });
   it("지급 요청 중 장부에 없는 것만 예정 비용(확정 원가와 섞지 않음)", () => {
-    expect(p1.pending).toMatchObject({ amount: 200, ids: ["pay:12"] });
+    expect(p1.pending).toMatchObject({ amount: 200, ids: ["pay:n12"] });
     expect(p1.cost).toBe(400);
     expect(r.unreadablePayments.length).toBe(1);
   });
@@ -111,7 +111,7 @@ describe("지급 요청 ↔ 장부: 후보가 여럿이면 맞추지 않고 확�
     const r = projectResults(lines, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
     const p1 = r.projects.find((p) => p.code === "P1")!;
     expect(p1.pending).toMatchObject({ amount: 0, ids: [] });
-    expect(p1.ambiguous).toEqual(["pay:5"]);
+    expect(p1.ambiguous).toEqual(["pay:n5"]);
   });
 });
 
@@ -121,13 +121,13 @@ describe("지급 요청 ↔ 장부: 후보 여럿 좁히기(같은 프로젝트�
   it("요청 2건 ↔ 원가 줄 2줄이면 둘 다 장부에 있음. 등록일 순 ↔ 전표일 순으로 짝", () => {
     const r = projectResults(two, parseProjects(rows).items, [req("6", "2026-11-25 10:00:00"), req("5", "2026-10-25 10:00:00")], "20261231");
     expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual([]);
-    expect(r.matched.map((m) => [m.payId, m.line.date]).sort()).toEqual([["pay:5", "20261101"], ["pay:6", "20261201"]]);
+    expect(r.matched.map((m) => [m.payId, m.line.date]).sort()).toEqual([["pay:n5", "20261101"], ["pay:n6", "20261201"]]);
   });
   it("요청이 줄보다 많거나 적으면 그대로 확인 필요", () => {
     const three = projectResults(two, parseProjects(rows).items, [req("5", "2026-10-25"), req("6", "2026-11-25"), req("7", "2026-11-26")], "20261231");
-    expect(three.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5", "pay:6", "pay:7"]);
+    expect(three.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:n5", "pay:n6", "pay:n7"]);
     const one = projectResults(two, parseProjects(rows).items, [req("5", "2026-10-25")], "20261231");
-    expect(one.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
+    expect(one.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:n5"]);
   });
 });
 
@@ -141,10 +141,10 @@ describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "가", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
     const r = projectResults(ls, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
     expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual([]);
-    expect(r.matched.map((x) => x.payId)).toEqual(["pay:5"]);
+    expect(r.matched.map((x) => x.payId)).toEqual(["pay:n5"]);
     // 같은 금액 줄이 둘이면 확인 필요
     const two = [...ls, L("20261102", "2", "45100", 300, 0, "P1", "가", "", "X3")];
-    expect(projectResults(two, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130").projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
+    expect(projectResults(two, parseProjects(rows).items, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130").projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:n5"]);
   });
   it("÷1.1 끝수가 1원 안쪽으로 달라도 같은 금액(87,909 vs 96,700÷1.1=87,909.09)", () => {
     const lines = [L("20261101", "1", "45100", 87_910, 0, "P1", "가 상사", "", "X1"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
@@ -161,7 +161,7 @@ describe("지급 요청 ↔ 장부: 거래처코드로 맞춤", () => {
   });
   it("장부·자금계획에 없는 이름이면 장부에 없는 요청(예정 비용)", () => {
     const r = projectResults([], parseProjects(rows).items, [{ 번호: "6", 행사명: "[P1]a", 파트너: "처음 보는 곳", 금액: "110" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 110, ids: ["pay:6"] });
+    expect(r.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 110, ids: ["pay:n6"] });
   });
 });
 
@@ -173,17 +173,17 @@ describe("검수 반영: 프로젝트 코드·금액이 기준, 이름은 좁히
     const p1 = r.projects.find((p) => p.code === "P1")!;
     expect(p1.pending).toMatchObject({ amount: 0, ids: [] });
     expect(p1.ambiguous).toEqual([]);
-    expect(r.matched.map((x) => x.payId)).toEqual(["pay:7"]);
+    expect(r.matched.map((x) => x.payId)).toEqual(["pay:n7"]);
   });
   it("이름으로 찾은 코드와 다른 코드의 줄만 있으면 확인 필요", () => {
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "나", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
     const r = projectResults(ls, ps, [{ 번호: "8", 행사명: "[P1]a", 파트너: "가", 금액: "300" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:8"]);
+    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:n8"]);
   });
   it("요청의 프로젝트는 pro_num 으로, 행사명 [코드]와 다르면 확인 필요 목록", () => {
     const r = projectResults([], ps, [{ 번호: "9", 행사명: "", pro_num: "102", 파트너: "가", 금액: "100" }, { 번호: "10", 행사명: "[P1]a", pro_num: "102", 파트너: "가", 금액: "100" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P2")!.pending).toMatchObject({ amount: 100, ids: ["pay:9"] });
-    expect(r.projectConflicts).toEqual(["pay:10"]);
+    expect(r.projects.find((p) => p.code === "P2")!.pending).toMatchObject({ amount: 100, ids: ["pay:n9"] });
+    expect(r.projectConflicts).toEqual(["pay:n10"]);
   });
 });
 
@@ -194,8 +194,8 @@ describe("대표 승인까지 끝난 지급 요청 = 이미 출금됨(사용자 
       { 번호: "22", 행사명: "[P1]a", 파트너: "나", 금액: "700", 지급요청일: "2026.12.20", 사장님승인: "미승인" },
     ];
     const r = projectResults([], parseProjects(rows).items, pays, "20261130");
-    expect(r.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 700, ids: ["pay:22"] });
-    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:21"]);
+    expect(r.projects.find((p) => p.code === "P1")!.pending).toMatchObject({ amount: 700, ids: ["pay:n22"] });
+    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:n21"]);
   });
   it("원가 줄 금액이 끝수로 달라도 같은 프로젝트 코드·꼭 같은 금액의 미지급금 줄이 있으면 장부에 있음(2026-12-02)", () => {
     const pays = [
@@ -206,8 +206,8 @@ describe("대표 승인까지 끝난 지급 요청 = 이미 출금됨(사용자 
     // 원가 368,175 + 부가세 36,825 = 미지급금 405,000 (÷1.1 이면 368,182). P1 에만 미지급금 줄 하나.
     const ls = [L("20261007", "1", "45100", 368175, 0, "P1", "가"), L("20261007", "1", "25300", 0, 405000, "P1", "가")];
     const r = projectResults(ls, parseProjects(rows).items, pays, "20261130");
-    expect(r.bookedByLiability.map((x) => x.payId)).toEqual(["pay:31"]);
-    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:32", "pay:33"]);
+    expect(r.bookedByLiability.map((x) => x.payId)).toEqual(["pay:n31"]);
+    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:n32", "pay:n33"]);
   });
   it("같은 프로젝트·같은 거래처 코드 요청 여러 건의 합이 미지급금 한 줄과 꼭 같으면 함께 장부에 있음", () => {
     const pays = [
@@ -219,9 +219,9 @@ describe("대표 승인까지 끝난 지급 요청 = 이미 출금됨(사용자 
     const ls = [L("20261001", "1", "45100", 10560000, 0, "P1", "가"), L("20261001", "1", "25300", 0, 11616000, "P1", "가"),
       L("20261020", "2", "25300", 11616000, 0, "P1", "가")];
     const r = projectResults(ls, parseProjects(rows).items, pays, "20261130");
-    expect(r.bookedByLiability.map((x) => x.payId).sort()).toEqual(["pay:41", "pay:42", "pay:43"]);
+    expect(r.bookedByLiability.map((x) => x.payId).sort()).toEqual(["pay:n41", "pay:n42", "pay:n43"]);
     expect(r.bookedByLiability[0]!.line.debit).toBe(11616000);
-    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:44"]);
+    expect(r.stalePayments.map((x) => x.id)).toEqual(["pay:n44"]);
   });
   it("합이 맞는 묶음이 둘 이상이면 잇지 않음", () => {
     const pays = ["51", "52", "53"].map((n) => ({ 번호: n, 행사명: "[P1]a", 파트너: "가", 금액: "100", 사장님승인: "수락완료" }));
@@ -239,29 +239,45 @@ describe("지급 요청 ↔ 장부: 프로젝트 안에서 줄 고르기(2026-12
     const ls = [L("20261101", "50002", "45100", 300, 0, "P1", "가", "", "X1"), L("20261101", "50003", "45100", -300, 0, "P1", "가", "", "X1"), L("20261101", "50004", "45100", 300, 0, "P1", "가", "", "X1")];
     const r = projectResults(ls, ps, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "330" }], "20261130");
     expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual([]);
-    expect(r.matched.map((m) => [m.payId, m.line.voucher])).toEqual([["pay:5", "50004"]]);
+    expect(r.matched.map((m) => [m.payId, m.line.voucher])).toEqual([["pay:n5", "50004"]]);
     expect(r.projects.find((p) => p.code === "P1")!.cost).toBe(300);
   });
   it("음수 줄이 다른 날이면 취소로 보지 않는다(확인 필요 그대로)", () => {
     const ls = [L("20261101", "50002", "45100", 300, 0, "P1", "가", "", "X1"), L("20261105", "50003", "45100", -300, 0, "P1", "가", "", "X1"), L("20261101", "50004", "45100", 300, 0, "P1", "가", "", "X1")];
     const r = projectResults(ls, ps, [{ 번호: "5", 행사명: "[P1]a", 파트너: "가", 금액: "330" }], "20261130");
-    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:5"]);
+    expect(r.projects.find((p) => p.code === "P1")!.ambiguous).toEqual(["pay:n5"]);
   });
   it("원천세 줄(거래처 사업소득·기타소득)은 적요 끝의 이름이 파트너에 있는 줄과 잇고, 다른 사람 줄은 잡지 않는다", () => {
     const ls = [R(L("20261101", "1", "45100", 500000, 0, "P1", "사업소득", "", "147"), "사업소득정산_가나다"), R(L("20261108", "1", "45100", 500000, 0, "P1", "기타소득", "", "148"), "행사강연료_라마바")];
     const pays = [{ 번호: "9", 행사명: "[P1]a", 파트너: "강사_라마바", 금액: "483500" }, { 번호: "8", 행사명: "[P1]a", 파트너: "강사_가나다", 금액: "483500" }];
     const r = projectResults(ls, ps, pays, "20261130");
-    expect(r.matched.map((m) => [m.payId, m.line.date]).sort()).toEqual([["pay:8", "20261101"], ["pay:9", "20261108"]]);
+    expect(r.matched.map((m) => [m.payId, m.line.date]).sort()).toEqual([["pay:n8", "20261101"], ["pay:n9", "20261108"]]);
   });
   it("법인카드로 낸 요청은 장부 거래처(가맹점)와 코드가 달라도 같은 프로젝트·금액 줄이 하나면 잇는다", () => {
     const ls = [L("20261101", "1", "45100", 300, 0, "P1", "호텔", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "법인카드(1234)", "", "X9")];
     const r = projectResults(ls, ps, [{ 번호: "8", 행사명: "[P1]a", 파트너: "법인카드(1234)", 금액: "330" }], "20261130");
-    expect(r.matched.map((m) => m.payId)).toEqual(["pay:8"]);
+    expect(r.matched.map((m) => m.payId)).toEqual(["pay:n8"]);
   });
   it("대표 승인 끝난 요청을 미지급금 줄로 찾을 때 거래처코드가 다른 줄은 잇지 않는다", () => {
     const ls = [L("20261101", "1", "25300", 0, 330, "P1", "나", "", "X2"), L("20261001", "9", "25300", 0, 1, null, "가", "", "X1")];
     const r = projectResults(ls, ps, [{ 번호: "8", 행사명: "[P1]a", 파트너: "가", 금액: "330", 사장님승인: "수락완료" }], "20261130");
     expect(r.bookedByLiability).toEqual([]);
-    expect(r.stalePayments.map((s) => s.id)).toEqual(["pay:8"]);
+    expect(r.stalePayments.map((s) => s.id)).toEqual(["pay:n8"]);
+  });
+});
+
+describe("행사일 기간 꼴(2026-12-17 실제: 「2027.02.01-2027.02.01」)", () => {
+  it("기간이면 끝나는 날을 행사일로 읽는다(해 넘김·여러 해 포함)", () => {
+    const ev = (d: string) => parseProjects([{ 행사명: "[P1]가", 행사일: d }]).items[0]!.eventDate;
+    expect(ev("2027.02.01-2027.02.01")).toBe("20270201");
+    expect(ev("2027.07.04-2027.07.05")).toBe("20270705");
+    expect(ev("2028.12.30 - 2029.01.02")).toBe("20290102");
+    expect(ev("2030.02.28~2030.03.01")).toBe("20300301");
+    expect(ev("2029.12.31")).toBe("20291231");
+  });
+  it("끝나는 날이 시작보다 앞서거나 달력에 없으면 모름", () => {
+    const ev = (d: string) => parseProjects([{ 행사명: "[P1]가", 행사일: d }]).items[0]!.eventDate;
+    expect(ev("2027.03.01-2027.02.01")).toBeNull();
+    expect(ev("2027.02.01-2027.02.30")).toBeNull();
   });
 });

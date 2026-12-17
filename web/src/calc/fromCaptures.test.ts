@@ -62,13 +62,13 @@ describe("inputsFromCaptures", () => {
     expect(e.trial).toMatchObject({ part: "전체", asOf: null, asOfFrom: "" });
   });
   it("내년 프로젝트 목록도 함께 읽는다(같은 pro_num 은 한 번만, 번호 빠짐 점검은 목록마다 따로)", () => {
-    const part = (rows: Record<string, string>[]) => ({ label: "p", parts: { "page=1": { at: "a", rows } } });
+    const part = (rows: Record<string, string>[]) => ({ label: "p", parts: { "page=1": { at: "2026-12-16T00:00:00Z", rows } } });
     const e = inputsFromCaptures({
       intranet_projects: part([{ 번호: "2", 행사명: "[26002]나", pro_num: "12" }, { 번호: "1", 행사명: "[26001]가", pro_num: "11" }]),
       intranet_projects_next: part([{ 번호: "1", 행사명: "[27001]내년", pro_num: "21" }, { 번호: "2", 행사명: "[26002]나", pro_num: "12" }]),
     });
     expect(e.projectRows!.map((r) => r.pro_num)).toEqual(["12", "11", "21"]);
-    expect(e.listGaps!.map((g) => [g.label, g.max, g.missing])).toEqual([["p", 2, []], ["p", 1, []]]);
+    expect(e.listGaps!.map((g) => [g.label, g.max, g.missing])).toEqual([["p", 2, []], ["p", 2, []]]);
     expect(e.nextListSame).toBeUndefined();
     // 내년 목록이 올해 목록과 같으면(2026-12-01 실제) 못 받은 것으로 알린다.
     const same = inputsFromCaptures({
@@ -77,6 +77,44 @@ describe("inputsFromCaptures", () => {
     });
     expect(same.nextListSame).toBe(2);
     expect(same.projectRows!.map((r) => r.pro_num)).toEqual(["12", "11"]);
+  });
+});
+
+describe("올해 ± 1년 인트라넷 목록(확장 0.11.19, 사용자 2026-12-17)", () => {
+  const P = (key: string, at: string, rows: Record<string, string>[]) => ({ label: "지급", parts: { [key]: { at, rows } } });
+  const nos = (e: ReturnType<typeof inputsFromCaptures>) => e.paymentRows!.map((r) => `${r.번호}/${r.quo_num}`);
+  it("2026년 12월: 기본 목록 요청은 번호 그대로, 내년 요청은 「2027-번호」로 보인다(구분은 quo_num)", () => {
+    const e = inputsFromCaptures({
+      intranet_payments: P("page=1", "2026-12-17T01:45:00Z", [{ 번호: "2", quo_num: "100" }, { 번호: "1", quo_num: "101" }]),
+      intranet_payments_next: P("page=1&gyear=2027", "2026-12-17T01:46:00Z", [{ 번호: "1", quo_num: "200" }]),
+      intranet_payments_prev: { label: "지급(작년)", parts: { 없음: { at: "2026-12-17T01:46:00Z", rows: [], info: { 없음: "새 인트라넷 첫 해 전" } } } },
+    }, emptyFixes());
+    expect(nos(e)).toEqual(["2/100", "1/101", "2027-1/200"]);
+  });
+  it("2027년 1월: 기본 목록이 2027로 바뀌면 2026 요청은 작년 목록에서 「2026-번호」로 이어지고, 12월에 받은 2027 목록은 새로 받은 기본 목록이 대신한다", () => {
+    const e = inputsFromCaptures({
+      intranet_payments: P("page=1", "2027-01-05T01:00:00Z", [{ 번호: "2", quo_num: "201" }, { 번호: "1", quo_num: "200" }]),
+      intranet_payments_prev: P("page=1&gyear=2026", "2027-01-05T01:01:00Z", [{ 번호: "2", quo_num: "100" }, { 번호: "1", quo_num: "101" }]),
+      // 12월에 받아 둔 내년 목록(2027)이 아직 남아 있어도 같은 요청은 한 번만
+      intranet_payments_next: P("page=1&gyear=2027", "2026-12-30T01:00:00Z", [{ 번호: "1", quo_num: "200" }]),
+    }, emptyFixes());
+    expect(nos(e)).toEqual(["2/201", "1/200", "2026-2/100", "2026-1/101"]);
+  });
+  it("여러 해 뒤(2029·2030)에도: 받은 때의 서울 해가 기본 목록의 해", () => {
+    const e = inputsFromCaptures({
+      intranet_payments: P("page=1", "2029-12-31T16:00:00Z", [{ 번호: "1", quo_num: "900" }]),   // 서울은 2030-01-01
+      intranet_payments_prev: P("page=1&gyear=2029", "2029-12-31T16:01:00Z", [{ 번호: "1", quo_num: "800" }]),
+      intranet_payments_next: P("page=1&gyear=2031", "2029-12-31T16:02:00Z", [{ 번호: "1", quo_num: "990" }]),
+    }, emptyFixes());
+    expect(nos(e)).toEqual(["1/900", "2031-1/990", "2029-1/800"]);
+  });
+  it("작년 프로젝트 목록도 함께(같은 pro_num 은 올해 것 우선)", () => {
+    const part = (rows: Record<string, string>[]) => ({ label: "p", parts: { "page=1": { at: "2027-01-05T00:00:00Z", rows } } });
+    const e = inputsFromCaptures({
+      intranet_projects: part([{ 번호: "1", 행사명: "[27001]가", pro_num: "21" }]),
+      intranet_projects_prev: part([{ 번호: "2", 행사명: "[26002]나", pro_num: "12" }, { 번호: "1", 행사명: "[27001]가", pro_num: "21" }]),
+    }, emptyFixes());
+    expect(e.projectRows!.map((r) => r.pro_num)).toEqual(["21", "12"]);
   });
 });
 

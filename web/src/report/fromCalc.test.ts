@@ -267,7 +267,7 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
       pay("1", "2026.12.04"), pay("2", "2026.11.13"), pay("3", "", "2026-11-27 09:00:00"), pay("4", "", "2026-10-01 09:00:00"), pay("5", "2060.09.18"), pay("6", "2026.12.11"),
     ] } } } } as Captures);
     const { model: m } = buildOwn(c, "20261130")!;
-    expect(m.unplannedRequests.map((q) => [q.id, q.date])).toEqual([["pay_1", "2026-12-04"], ["pay_3", "2026-11-27"]]);
+    expect(m.unplannedRequests.map((q) => [q.id, q.date])).toEqual([["pay_q1", "2026-12-04"], ["pay_q3", "2026-11-27"]]);
     // 할 일 조언 건수도 같은 2건(예전: 지난·승인 끝난 요청까지 6건으로 셈, 2026-12-02 점검 1).
     expect(m.advice.find((a) => a.ref === "req")?.text).toContain("지급 요청 2건");
     // 5번(2060.09.18)은 등록일(2026-11-01) 근거로 2026.09.18 로 바로잡혀 지난 요청이 된다(2번과 함께 2건).
@@ -290,7 +290,7 @@ describe("자금계획에 없는 지급 요청: 이번 금요일에 고를 것�
       ok(pay("1", "2026.12.04")), pay("7", "2026.12.04"), ok(pay("2", "2026.11.13")),
     ] } } } } as Captures);
     const { model: m } = buildOwn(c, "20261130")!;
-    expect(m.unplannedRequests.map((q) => q.id)).toEqual(["pay_7"]);
+    expect(m.unplannedRequests.map((q) => q.id)).toEqual(["pay_q7"]);
     expect(m.checks.find((x) => x.title === "지난 지급 요청 · 출금 미확인")?.status).toBe("ok");
   });
 
@@ -362,7 +362,7 @@ describe("buildOwn: 확인함으로 표시한 승인 끝난 요청은 「장부�
     ] } } } } as Captures);
     const base = buildOwn(c, "20261130")!.model;
     expect(base.unbooked!.map((x) => x.client)).toEqual(["처음 보는 곳", "다른 곳"]);
-    const fixes = { ...emptyFixes(), seen: { "stale:pay:2": { at } } };
+    const fixes = { ...emptyFixes(), seen: { "stale:pay:n2": { at } } };
     const m = buildOwn(c, "20261130", { minCash: 0, fixes })!.model;
     expect(m.unbooked!.map((x) => [x.client, x.approved])).toEqual([["처음 보는 곳", false]]);
   });

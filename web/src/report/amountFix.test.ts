@@ -38,26 +38,26 @@ describe("금액 다름: 「이 금액으로 확인함」", () => {
   it("고치기 전: 금액 다름 줄에 [금액 확인] 버튼과 두 금액이 든 고르기 창 자료", () => {
     const d = build();
     expect(diff(d).status).toBe("fail");
-    expect(diff(d).rows?.[0]).toMatchObject({ "요청서 금액(원)": 1_000, "원장 금액(원)": 1_100, _fix: "amounts|pay:9" });
-    expect(d.fixOptions.amounts).toEqual({ "pay:9": { request: 1_000, ledger: 1_100 } });
-    expect(d.fixOptions.subjects["amounts|pay:9"]!.facts.slice(0, 2)).toEqual([["요청서 금액", "1,000원"], ["장부(원장) 금액", "1,100원"]]);
-    expect(renderOwn(d.model, { added: new Set() }, "check")).toContain(`data-fix="amounts" data-key="pay:9">금액 확인</button>`);
+    expect(diff(d).rows?.[0]).toMatchObject({ "요청서 금액(원)": 1_000, "원장 금액(원)": 1_100, _fix: "amounts|pay:q1" });
+    expect(d.fixOptions.amounts).toEqual({ "pay:q1": { request: 1_000, ledger: 1_100 } });
+    expect(d.fixOptions.subjects["amounts|pay:q1"]!.facts.slice(0, 2)).toEqual([["요청서 금액", "1,000원"], ["장부(원장) 금액", "1,100원"]]);
+    expect(renderOwn(d.model, { added: new Set() }, "check")).toContain(`data-fix="amounts" data-key="pay:q1">금액 확인</button>`);
   });
   it("확인함을 남기면 점검에서 내려가고 「직접 정한 것」에 남으며 계산은 그대로다", () => {
     const before = build();
     for (const side of ["ledger", "request"] as const) {
-      const fixes = setFix(emptyFixes(), "amounts", "pay:9", { side, request: 1_000, ledger: 1_100, at });
+      const fixes = setFix(emptyFixes(), "amounts", "pay:q1", { side, request: 1_000, ledger: 1_100, at });
       const d = build(fixes);
       expect(diff(d).status).toBe("ok");
       expect(diff(d).detail).toContain("직접 확인함 1건");
       const mine = d.model.checks.find((c) => c.title === "직접 정한 것")!;
-      expect(mine.rows).toEqual([{ 종류: "금액 확인", 대상: "요청 9번", "설정값": `${side === "ledger" ? "장부 금액 1,100원" : "요청서 금액 1,000원"}`, 상태: "점검에서 내림", _undo: "amounts|pay:9" }]);
+      expect(mine.rows).toEqual([{ 종류: "금액 확인", 대상: "요청 9번", "설정값": `${side === "ledger" ? "장부 금액 1,100원" : "요청서 금액 1,000원"}`, 상태: "점검에서 내림", _undo: "amounts|pay:q1" }]);
       expect(d.model.fourWeeks).toEqual(before.model.fourWeeks);
       expect(d.model.profit).toEqual(before.model.profit);
     }
   });
   it("확인한 뒤 두 금액이 바뀌면 다시 점검에 나온다", () => {
-    const fixes = setFix(emptyFixes(), "amounts", "pay:9", { side: "request", request: 900, ledger: 1_100, at });
+    const fixes = setFix(emptyFixes(), "amounts", "pay:q1", { side: "request", request: 900, ledger: 1_100, at });
     const d = build(fixes);
     expect(diff(d).status).toBe("fail");
     expect(d.model.checks.find((c) => c.title === "직접 정한 것")!.rows?.[0]).toMatchObject({ 상태: "금액이 바뀌어 다시 확인 필요" });

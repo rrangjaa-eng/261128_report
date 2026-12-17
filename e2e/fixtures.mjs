@@ -94,7 +94,7 @@ export function makeCaptures(now = new Date()) {
     intranet_payments: { label: "지급", parts: { p: { at, rows: [
       { 번호: "1", 파트너: VENDOR.name, 금액: String(3 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "1" },
       // 장부·자금계획에 없는 거래처(이름으로 잇지 않음) → 점검 「거래처 잇기」와 오늘 할 일 [잇기]
-      { 번호: "2", 파트너: "가짜상사(미등록)", 금액: String(1 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "1" },
+      { 번호: "2", 파트너: "가짜상사(미등록)", 금액: String(1 * M), 지급예정일: `${ny}-${pad(nm)}-04`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "2" },
       // 관리팀 칸 「반려」 = 관리팀이 승인한 요청(단추 글자, 2026-12-04) → 지급 요청 표에 「승인 전 · 관리팀 승인함 · 대표 승인 전」
       { 번호: "3", 파트너: VENDOR.name, 금액: String(2 * M), 지급예정일: `${ny}-${pad(nm)}-11`, 행사명: `[${PROJECTS[1].code}] ${PROJECTS[1].name}`, pro_num: "101", quo_num: "3", 사장님승인: "미승인", 관리팀승인: "반려" },
     ] } } },

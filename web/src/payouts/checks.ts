@@ -2,6 +2,7 @@
 // 본인 확인표·대표 보고·지급(대량이체)이 같은 체크를 쓴다. 지급일(YYYYMMDD)마다 「뺀 자금계획 줄」과 「더한 지급 요청」만 저장한다(기본은 자금계획 줄 모두 체크).
 // 자금계획 줄 열쇠는 calc/fixes.ts planKey(원전표, 없으면 예정일·거래처코드·금액·자금항목). 줄 번호처럼 다시 모으면 바뀌는 값은 쓰지 않는다.
 import { updateStored, type Backend } from "../localstore";
+import { migrateRidList } from "../calc/payreq";
 
 export const PAYOUT_CHECKS = "payoutChecks";
 export type PayoutChecks = Record<string, { off: string[]; add: string[] }>;
@@ -32,6 +33,14 @@ export function setPayoutCheck(c: PayoutChecks, payDate: string, kind: "off" | "
   return out;
 }
 
+/** 「더한 지급 요청」의 예전 열쇠(목록 번호 pay_12)를 요청 고유번호 열쇠로(calc/payreq.ts). idx = 2026년 목록 번호 → 열쇠. 바뀐 게 없으면 같은 객체. */
+export function migratePayoutAdds(c: PayoutChecks, idx: Record<string, string>): PayoutChecks {
+  let moved = 0;
+  const out: PayoutChecks = {};
+  for (const [d, x] of Object.entries(c)) { const m = migrateRidList(x.add, idx); moved += m.moved; out[d] = { off: x.off, add: m.ids }; }
+  return moved ? out : c;
+}
+
 /** 두 화면이 함께 쓰는 체크 저장소. 바꾸면 저장한 뒤 onChange(다시 계산)를 부른다. */
 export function makePayoutChecks(backend: Backend, onChange: () => void = () => {}) {
   let c: PayoutChecks = {};
@@ -46,6 +55,13 @@ export function makePayoutChecks(backend: Backend, onChange: () => void = () => 
     ready: () => loaded,
     off: (payDate: string) => new Set(c[payDate]?.off ?? []),
     added: (payDate: string) => new Set(c[payDate]?.add ?? []),
+    /** 예전 열쇠가 있으면 한 번 옮겨 저장한다. 못 읽으면 아무것도 하지 않는다. */
+    async movePayKeys(idx: Record<string, string>) {
+      if (!loaded) await this.load();
+      if (migratePayoutAdds(c, idx) === c) return;
+      c = await updateStored(backend, PAYOUT_CHECKS, readPayoutChecks, (cur) => migratePayoutAdds(cur, idx));
+      onChange();
+    },
     async set(payDate: string, kind: "off" | "add", key: string, on: boolean) {
       // 저장 직전 다시 읽어 그 위에 바꾼다: 다른 탭이 저장한 체크를 덮어 지우지 않게.
       if (!loaded) await this.load();   // 못 읽었으면 여기서 멈춘다(빈 체크 위에 저장하지 않음)

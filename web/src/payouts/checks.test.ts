@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { makePayoutChecks, readPayoutChecks, setPayoutCheck } from "./checks";
+import { makePayoutChecks, migratePayoutAdds, readPayoutChecks, setPayoutCheck } from "./checks";
 import { memoryBackend } from "../localstore";
 import { makeBackup, readBackup } from "../backup/format";
 import { readSettings, restoreSettings } from "../backup/settings";
@@ -21,6 +21,14 @@ describe("금요일 출금 체크(본인 확인표·대표 보고·지급이 함
     await a.load(); await a.set("20261204", "off", "ref:1", false);
     const again = makePayoutChecks(b); await again.load();
     expect([...again.off("20261204")]).toEqual(["ref:1"]);
+  });
+  it("예전 번호 열쇠(pay_12)로 더한 요청은 한 번 고유번호 열쇠로 옮겨 저장한다(2026-12-17)", async () => {
+    const b = memoryBackend();
+    await b.set("payoutChecks", { "20261218": { off: ["ref:1"], add: ["pay_12", "pay_q9"] } });
+    const a = makePayoutChecks(b);
+    await a.movePayKeys({ "12": "q4836" });
+    expect(await b.get("payoutChecks")).toEqual({ "20261218": { off: ["ref:1"], add: ["pay_q4836", "pay_q9"] } });
+    expect(migratePayoutAdds(a.get(), { "12": "q4836" })).toBe(a.get());
   });
   it("모양이 틀린 값은 버린다", () => {
     expect(readPayoutChecks({ x: { off: ["a"] }, "20261204": { off: [1, "a", "a"], add: "no" } })).toEqual({ "20261204": { off: ["a"], add: [] } });

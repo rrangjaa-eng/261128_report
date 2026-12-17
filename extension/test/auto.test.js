@@ -132,3 +132,50 @@ describe("계정별 거래처 값: 못 받은 계정은 예전 것 그대로(코
     expect(got.진단).toBeUndefined();
   });
 });
+
+describe("올해 ± 1년 인트라넷 목록(0.11.19, 2026-12-17 사용자: 1월에 기본 연도가 바뀌어도 작년 것이 계속 보이게)", () => {
+  it("내년 = 올해 + 1, 작년 = 올해 − 1(새 인트라넷 첫 해 2026 이전은 없음). 서울 날짜 기준", async () => {
+    const { intranetYears } = await import("../src/auto-lib.js");
+    expect(intranetYears(new Date("2026-12-17T02:00:00Z"))).toEqual({ prev: null, now: 2026, next: 2027 });
+    // 서울은 이미 1월 1일(UTC 12/31 15시 넘음)
+    expect(intranetYears(new Date("2026-12-31T15:30:00Z"))).toEqual({ prev: 2026, now: 2027, next: 2028 });
+    expect(intranetYears(new Date("2027-01-02T00:00:00Z"))).toEqual({ prev: 2026, now: 2027, next: 2028 });
+    expect(intranetYears(new Date("2028-12-31T14:59:00Z"))).toEqual({ prev: 2027, now: 2028, next: 2029 });
+    expect(intranetYears(new Date("2029-06-30T00:00:00Z"))).toEqual({ prev: 2028, now: 2029, next: 2030 });
+    expect(intranetYears(new Date("2030-01-01T00:00:00Z"))).toEqual({ prev: 2029, now: 2030, next: 2031 });
+  });
+  it("연도 고르는 칸이 화면에 있는지(그 연도 보기가 없어도)", async () => {
+    const { hasYearSelect } = await import("../src/auto-lib.js");
+    const yo = (...ys) => ys.map((y) => ({ value: String(y), text: String(y) }));
+    expect(hasYearSelect([{ name: "gyear", value: "2027", options: yo(2027, 2028) }])).toBe(true);
+    expect(hasYearSelect([{ name: "x", value: "2027", options: yo(2026, 2027) }])).toBe(true);
+    expect(hasYearSelect([{ name: "team", value: "", options: [{ value: "a", text: "가팀" }] }])).toBe(false);
+    expect(hasYearSelect([])).toBe(false);
+  });
+  it("작년 목록도 올해 목록과 같으면 다른 해 목록이 아님", () => {
+    expect(sameAsThisYear([{ 번호: "1", pro_num: "5" }], [{ 번호: "2", pro_num: "5" }, { 번호: "1", pro_num: "6" }])).toBe(true);
+    expect(sameAsThisYear([{ 번호: "1", pro_num: "7" }], [{ 번호: "1", pro_num: "5" }])).toBe(false);
+  });
+});
+
+describe("지급요청 다른 해 목록이 올해와 같은지(0.11.19)", () => {
+  it("지급요청은 요청 고유번호 quo_num 으로 본다(같은 프로젝트 요청이 두 해에 걸칠 수 있음)", () => {
+    const thisY = [{ 번호: "2", pro_num: "5", quo_num: "100" }, { 번호: "1", pro_num: "5", quo_num: "101" }];
+    expect(sameAsThisYear([{ 번호: "1", pro_num: "5", quo_num: "200" }], thisY, "quo_num")).toBe(false);
+    expect(sameAsThisYear([{ 번호: "1", pro_num: "5", quo_num: "101" }], thisY, "quo_num")).toBe(true);
+  });
+});
+
+describe("본인이 인트라넷에서 다른 해를 골라 볼 때(0.11.19)", () => {
+  it("올해가 아닌 해를 고른 목록 화면은 올해 목록 자리에 저장하지 않는다", async () => {
+    const { passiveIntranetOk } = await import("../src/auto-lib.js");
+    const sel = (v) => [{ name: "gyear", value: String(v), options: [2026, 2027, 2028].map((y) => ({ value: String(y), text: String(y) })) }];
+    const now = new Date("2027-01-05T00:00:00Z");
+    expect(passiveIntranetOk({ source: "intranet_payments", selects: sel(2027) }, now)).toBe(true);
+    expect(passiveIntranetOk({ source: "intranet_payments", selects: sel(2026) }, now)).toBe(false);
+    expect(passiveIntranetOk({ source: "intranet_projects", selects: sel(2028) }, now)).toBe(false);
+    // 연도 칸이 없는 화면·다른 자료는 그대로 저장
+    expect(passiveIntranetOk({ source: "intranet_projects", selects: [] }, now)).toBe(true);
+    expect(passiveIntranetOk({ source: "wehago_journal" }, now)).toBe(true);
+  });
+});

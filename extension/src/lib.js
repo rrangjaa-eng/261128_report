@@ -35,7 +35,11 @@ export const SOURCES = {
   intranet_projects: { label: "인트라넷 프로젝트 목록", re: /^\/project\/index(\/\d+)?\/?$/ },
   // 0.9.0: 내년 프로젝트 목록(gyear=내년). 장부에 이미 내년 프로젝트 코드(27001 등)가 쓰이기 때문. 「지금 모으기」가 이 이름으로 둔다.
   intranet_projects_next: { label: "인트라넷 프로젝트 목록(내년)", re: /(?!)/ },
+  // 0.11.19: 올해 ± 1년(사용자 2026-12-17). 1월에 기본 연도가 바뀌어도 작년 것이 계속 들어오게. 「지금 모으기」만 이 이름으로 둔다.
+  intranet_projects_prev: { label: "인트라넷 프로젝트 목록(작년)", re: /(?!)/ },
   intranet_payments: { label: "인트라넷 지급 요청", re: /^\/payment\/index(\/\d+)?\/?$/ },
+  intranet_payments_next: { label: "인트라넷 지급 요청(내년)", re: /(?!)/ },
+  intranet_payments_prev: { label: "인트라넷 지급 요청(작년)", re: /(?!)/ },
   // 0.5.0: 지급 요청서 보기(cmd=check, 읽기만). 프로젝트·업체·금액·지급일·품목·세부사항, 계좌는 은행과 끝 4자리만.
   intranet_payment_details: { label: "인트라넷 지급 요청 상세", re: /^\/preview\/paymentwrite\/?$/ },
 };

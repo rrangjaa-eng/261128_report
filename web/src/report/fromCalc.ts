@@ -7,6 +7,7 @@ import type { Account, DeptPL, PlanFlow, EvidenceLine, ExpectedItem, FlowItem, M
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
+import { payIdOf, payLabel, payReqKey } from "../calc/payreq";
 import { dupKey } from "../calc/dupvouchers";
 import { withPlanDirection } from "../calc/plandir";
 import { runIntegrity } from "../calc/integrity";
@@ -286,7 +287,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const payDate = thisWeekFriday(asOf);
 
   // 지급 요청 ↔ 자금계획
-  const payById = new Map(payRows.map((r) => [`pay:${str(r.번호)}`, r]));
+  const payById = new Map(payRows.map((r) => [payIdOf(r), r]));
+  // 요청 id(pay:q<quo_num>) → 화면에 보이는 목록 번호. 지금 자료에 없으면 id 뒷부분.
+  const noOf = (payId: string) => str(payById.get(payId)?.번호) || payId.replace(/^pay:/, "");
+  const noByRid = new Map([...payById].map(([id, r]) => [rid(id), str(r.번호)]));
   const withDetail = new Set<string>();   // 상세가 들어온 요청(화면 id)
   const toRequest = (payId: string): PaymentRequest | null => {
     const r = payById.get(payId);
@@ -541,8 +545,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     for (const x of res.bookedByLiability) st.set(x.payId, "liab");
     for (const x of res.stalePayments) st.set(x.id, "stale");
     for (const r of res.projects) { for (const id of r.pending.ids) st.set(id, "pending"); for (const id of r.ambiguous) st.set(id, "ambiguous"); }
-    const pays: CluePay[] = payRows.map((pay) => { const id = `pay:${str(pay.번호)}`, t = resolveTrade(idx, str(pay.파트너));
-      return { id, code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount: parseLooseAmount(pay.금액) ?? 0, partner: str(pay.파트너),
+    const pays: CluePay[] = payRows.map((pay) => { const id = payIdOf(pay), t = resolveTrade(idx, str(pay.파트너));
+      return { id, no: str(pay.번호), code: payProject(pay, projects).code, trade: t.status === "ok" ? t.code : null, amount: parseLooseAmount(pay.금액) ?? 0, partner: str(pay.파트너),
         status: isCeoRejected(pay) ? "rejected" : st.get(id) ?? "other" }; });
     return gapClues({ asOf, pays, linked: new Set(res.matched.map((x) => x.line)), lines: [...(prev.lines ?? []), ...lines],
       quoteOf: new Map(res.projects.filter((r) => r.plan.quote !== null).map((r) => [r.code, r.plan.quote!])), revOf: new Map(res.projects.map((r) => [r.code, r.whole.revenue])),
@@ -561,7 +565,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
       parts: g.parts.map((p) => ({ key: p.key, name: causeName.get(p.key) ?? p.key, amount: p.amount })),
       clues: clues.get(g.code) ?? [],
       note: [
-        g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => x.replace(/^pay:/, "#")).join(", ")})` : "",
+        g.paidNotBooked.ids.length ? `대표 승인 끝났는데 장부에 없는 요청 ${g.paidNotBooked.ids.length}건 ${wonT(g.paidNotBooked.amount)}(부가세 포함 원문, ${g.paidNotBooked.ids.map((x) => payLabel(noOf(x), x)).join(", ")})` : "",
         g.pending.ids.length ? `승인 전 요청 ${g.pending.ids.length}건 ${wonT(g.pending.amount)}(부가세 포함 원문)` : "",
         g.ambiguous ? `장부에 있는지 못 정한 요청 ${g.ambiguous}건(같은 프로젝트·금액 원가 줄이 여럿)` : "",
       ].filter(Boolean).join(" · "),
@@ -661,7 +665,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   ];
   // 점검에 걸린 건 전체(화면에서 항목 아래 펼쳐 봄). 계산 모듈이 rows 를 주면 그대로, 아니면 여기서 그 점검이 센 목록을 붙인다.
   // 지급요청일이 빈 요청(인트라넷에 날짜 없음)은 등록일이 2주 안이라 들어온 것: 빈 칸 대신 그 까닭을 보인다(사용자 2026-12-08 「왜 이렇게 나와」).
-  const reqRow = (payId: string) => { const r = payById.get(payId); const { due, reg } = reqWhen(payId); return { 번호: payId.replace("pay:", ""), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : reg ? `없음(등록 ${iso(reg).slice(5)})` : "없음", "금액(원)": parseLooseAmount(r?.금액) ?? 0 }; };
+  const reqRow = (payId: string) => { const r = payById.get(payId); const { due, reg } = reqWhen(payId); return { 번호: noOf(payId), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : reg ? `없음(등록 ${iso(reg).slice(5)})` : "없음", "금액(원)": parseLooseAmount(r?.금액) ?? 0 }; };
   const n0 = (v: number | null) => (v === null ? "모름" : (Math.round(v) || 0).toLocaleString("ko-KR"));
   const moreRows: Record<string, NonNullable<Check["rows"]>> = {
     // 시산표 어긋난 계정: 한글 머리·쉼표(점검 목록 하나로 합침, 2026-12-02). 잔액은 차변 +, 대변 −.
@@ -680,7 +684,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 구분은 짧은 이름(칸이 넓어져 행사명이 잘리지 않게, 2026-12-08). 긴 뜻은 점검 내용 칸에 그대로.
     reconcile: [
       ...pickReq.map((q) => ({ 구분: "계획에 없는 요청", ...reqRow(q.payId), ...(freePlans(q.payId).length ? { _fix: `planPairs|${q.payId}` } : {}),
-        ...seenCols(seenLabels, `notplan:${q.payId}`, q.amount, `자금계획에 없는 지급 요청 ${q.payId.replace("pay:", "")}번`, { todo: `위하고 자금계획에 지급 요청 ${q.payId.replace("pay:", "")}번 입력` }) })),
+        ...seenCols(seenLabels, `notplan:${q.payId}`, q.amount, `자금계획에 없는 지급 요청 ${noOf(q.payId)}번`, { todo: `위하고 자금계획에 지급 요청 ${noOf(q.payId)}번 입력` }) })),
       ...rvp.ambiguous.map((id) => ({ 구분: "계획 후보 여럿", ...reqRow(id), ...(rvp.candidates[id]?.length ? { _fix: `planPairs|${id}` } : {}) })),
       ...(rj.ambiguous ?? []).map((id) => ({ 구분: "전표 후보 여럿", ...reqRow(id), ...(rj.candidates[id]?.length ? { _fix: `vouchers|${id}` } : {}) })),
       ...pa.items.filter((i) => i.actual === null).map((i) => { const p = planById.get(i.planId)!; return { 구분: `실제 ${p.direction === "in" ? "입금" : "출금"} 못 찾음`, 번호: "", 거래처: p.tradeName, 행사명: p.itemName, 지급요청일: iso(p.date), "금액(원)": p.amount,
@@ -746,40 +750,40 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const staleCands = (x: (typeof stale)[number]) => { const code = reqTrade(x.id), d = x.date ?? asOf;
     return outMoves.filter((m) => Math.abs(daysBetween(d, m.date)) <= 60 && ((code && m.trades.includes(code)) || m.projects.includes(x.code))); };
   checks.push(stale.length
-    ? { status: "unknown", title: "대표 승인 완료된 지급 요청 · 장부에서 미확인", detail: `${stale.length}건, ${stale.reduce((a, x) => a + x.amount, 0).toLocaleString("ko-KR")}원(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${x.id.replace("pay:", "")}번 ${x.amount.toLocaleString("ko-KR")}원`).join(", ")}). 대표 승인이 끝나 이미 출금된 건이라 예상 출금에 반영하지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 기재된 것입니다.`,
-        rows: stale.map((x) => ({ 번호: x.id.replace("pay:", ""), 프로젝트: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, 거래처: x.partner ?? "", 날짜: x.date ? iso(x.date) : "", "금액(원)": x.amount, ...(staleCands(x).length ? { _fix: `vouchers|${x.id}` } : {}), ...seenCols(seenLabels, `stale:${x.id}`, "", `장부에서 못 찾은 승인 완료된 요청 ${x.id.replace("pay:", "")}번`, { look: true }) })) }
+    ? { status: "unknown", title: "대표 승인 완료된 지급 요청 · 장부에서 미확인", detail: `${stale.length}건, ${stale.reduce((a, x) => a + x.amount, 0).toLocaleString("ko-KR")}원(예: ${stale.slice(0, 3).map((x) => `[${x.code}] ${noOf(x.id)}번 ${x.amount.toLocaleString("ko-KR")}원`).join(", ")}). 대표 승인이 끝나 이미 출금된 건이라 예상 출금에 반영하지 않았습니다. 장부에 금액이 다르게 적혔거나 아직 안 기재된 것입니다.`,
+        rows: stale.map((x) => ({ 번호: noOf(x.id), 프로젝트: `[${x.code}] ${projByCode.get(x.code)?.name ?? ""}`, 거래처: x.partner ?? "", 날짜: x.date ? iso(x.date) : "", "금액(원)": x.amount, ...(staleCands(x).length ? { _fix: `vouchers|${x.id}` } : {}), ...seenCols(seenLabels, `stale:${x.id}`, "", `장부에서 못 찾은 승인 완료된 요청 ${noOf(x.id)}번`, { look: true }) })) }
     : { status: "ok", title: "대표 승인 완료된 지급 요청 · 장부에서 미확인", detail: "없음" });
   // 승인 칸에 처음 보는 글자: 「대표 승인 끝남 = 수락완료」로만 판단하므로 인트라넷이 글자를 바꾸면 모든 요청이 승인 전으로 보인다.
   const KNOWN_APPROVAL = new Set(["", "수락완료", "미승인", "승인", "반려", "수락요청중"]);
   const oddApproval = payRows.filter((r) => !KNOWN_APPROVAL.has(str(r.사장님승인)) || !KNOWN_APPROVAL.has(str(r.관리팀승인)));
   if (payRows.length) checks.push(oddApproval.length
     ? { status: "fail", title: "지급 요청 · 처음 보는 승인 글자", detail: `승인 항목에 처음 보는 값이 있는 요청 ${oddApproval.length}건: ${[...new Set(oddApproval.flatMap((r) => [str(r.사장님승인), str(r.관리팀승인)]).filter((v) => !KNOWN_APPROVAL.has(v)))].slice(0, 5).map((v) => `「${v}」`).join(", ")}. 이 요청들은 승인 전으로 셌습니다. 인트라넷이 글자를 바꿨는지 확인이 필요합니다.`,
-        rows: oddApproval.map((r) => ({ ...reqRow(`pay:${str(r.번호)}`), 관리팀승인: str(r.관리팀승인), 대표승인: str(r.사장님승인), ...seenCols(seenLabels, `oddapproval:pay:${str(r.번호)}`, `${str(r.관리팀승인)}:${str(r.사장님승인)}`, `처음 보는 승인 글자 요청 ${str(r.번호)}번`, { todo: `인트라넷 지급 요청 ${str(r.번호)}번 승인 상태 확인` }) })) }
+        rows: oddApproval.map((r) => ({ ...reqRow(payIdOf(r)), 관리팀승인: str(r.관리팀승인), 대표승인: str(r.사장님승인), ...seenCols(seenLabels, `oddapproval:${payIdOf(r)}`, `${str(r.관리팀승인)}:${str(r.사장님승인)}`, `처음 보는 승인 글자 요청 ${str(r.번호)}번`, { todo: `인트라넷 지급 요청 ${str(r.번호)}번 승인 상태 확인` }) })) }
     : { status: "ok", title: "지급 요청 · 처음 보는 승인 글자", detail: "없음" });
   // 대표 승인이 끝난(= 이미 출금된) 요청인데 자금계획 지급 줄과 짝지어진 것: 그 자금계획 줄이 이미 낸 것이면 예상 출금에 한 번 더 들어 있다.
   const paidInPlan = rvp.matched.filter((m) => approvedReq(m.payId));
   checks.push(paidInPlan.length
     ? { status: "unknown", title: "대표 승인 완료된 지급 요청 · 자금계획에 남음", label: "승인 끝난 지급 요청이 자금계획에 남음",
         brief: `자금계획에 남은 승인 끝난 요청 ${paidInPlan.length}건 · ${paidInPlan.reduce((a, m) => a + (planById.get(m.planId)?.amount ?? 0), 0).toLocaleString("ko-KR")}원\n이미 낸 건이면 위하고 자금계획에서 정리하고, 다른 건이면 「확인함」으로 내립니다.`, detail: `대표 승인이 완료된 요청 ${paidInPlan.length}건이 자금계획 지급 행과 같은 거래처코드·같은 금액으로 짝지어졌습니다(자금계획 합계 ${paidInPlan.reduce((a, m) => a + (planById.get(m.planId)?.amount ?? 0), 0).toLocaleString("ko-KR")}원). 기납부 건이면 위하고 자금계획에서 그 행을 정리해야 예상 출금에서 빠집니다. 같은 거래처의 다른 건이라 그대로 출금 예정액이면 「확인함」으로 내리세요.`,
-        rows: paidInPlan.map((m) => { const p = planById.get(m.planId); return { ...reqRow(m.payId), "자금계획 예정일": p ? iso(p.date) : "", "자금계획 금액(원)": p?.amount ?? 0, ...seenCols(seenLabels, `paidplan:${m.payId}`, p?.amount ?? 0, `자금계획에 남은 승인 완료된 요청 ${m.payId.replace("pay:", "")}번`, { todo: `위하고 자금계획에서 지급 요청 ${m.payId.replace("pay:", "")}번 행 정리` }) }; }) }
+        rows: paidInPlan.map((m) => { const p = planById.get(m.planId); return { ...reqRow(m.payId), "자금계획 예정일": p ? iso(p.date) : "", "자금계획 금액(원)": p?.amount ?? 0, ...seenCols(seenLabels, `paidplan:${m.payId}`, p?.amount ?? 0, `자금계획에 남은 승인 완료된 요청 ${noOf(m.payId)}번`, { todo: `위하고 자금계획에서 지급 요청 ${noOf(m.payId)}번 행 정리` }) }; }) }
     : { status: "ok", title: "대표 승인 완료된 지급 요청 · 자금계획에 남음", detail: "없음" });
   checks.push(pastUnfound.length
     ? { status: "unknown", title: "지난 지급 요청 · 출금 미확인", detail: `대표 승인 전인데 지급요청일이 지났고 자금계획에도 장부 출금에도 없는 요청 ${pastUnfound.length.toLocaleString("ko-KR")}건, ${pastUnfound.reduce((a, q) => a + q.amount, 0).toLocaleString("ko-KR")}원. 대부분 거래처 이름으로 위하고 거래처코드를 못 찾아 못 맞춘 것입니다. 금요일 출금 목록에는 반영하지 않았습니다.`,
-        rows: pastUnfound.map((q) => { const r = payById.get(q.payId); const { due } = reqWhen(q.payId); return { 번호: q.payId.replace("pay:", ""), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : "", "금액(원)": q.amount,
-          ...seenCols(seenLabels, `pastreq:${q.payId}`, `${due ?? ""}:${q.amount}`, `출금 못 찾은 지난 지급 요청 ${q.payId.replace("pay:", "")}번`, { todo: `지급 요청 ${q.payId.replace("pay:", "")}번 출금 여부 확인` }) }; }) }
+        rows: pastUnfound.map((q) => { const r = payById.get(q.payId); const { due } = reqWhen(q.payId); return { 번호: noOf(q.payId), 거래처: str(r?.파트너), 행사명: str(r?.행사명), 지급요청일: due ? iso(due) : "", "금액(원)": q.amount,
+          ...seenCols(seenLabels, `pastreq:${q.payId}`, `${due ?? ""}:${q.amount}`, `출금 못 찾은 지난 지급 요청 ${noOf(q.payId)}번`, { todo: `지급 요청 ${noOf(q.payId)}번 출금 여부 확인` }) }; }) }
     : { status: "ok", title: "지난 지급 요청 · 출금 미확인", detail: "없음" });
   // 지급 요청 날짜: 연도가 잘못 적힌 것은 같은 줄의 등록일로 바로잡아 계산한다(calc/paydate.ts). 원래 값·고친 값·근거를 건별로 보인다.
   const fixedDates = dateFixes.filter((x) => x.fixed && !x.user), askDates = dateFixes.filter((x) => !x.fixed);
-  const stateOf = (no: string) => { const r = payById.get(`pay:${no}`); return r ? (isPaidApproval(r) ? "승인 완료(출금됨)" : isCeoRejected(r) ? "대표 반려(예상 출금에서 뺌)" : "승인 전") : ""; };
+  const stateOf = (key: string) => { const r = payById.get(`pay:${key}`); return r ? (isPaidApproval(r) ? "승인 완료(출금됨)" : isCeoRejected(r) ? "대표 반려(예상 출금에서 뺌)" : "승인 전") : ""; };
   if (fixedDates.length) checks.push({ status: "ok", title: "지급 요청 · 연도 바로잡음", brief: `연도를 바로잡은 요청 ${fixedDates.length}건\n같은 줄 등록일에 가장 가까운 해로 계산했습니다(인트라넷 원자료는 그대로).`, detail: `연도가 잘못 기재된 요청 ${fixedDates.length}건을 같은 행의 등록일을 근거로 바로잡아 계산했습니다(월·일은 그대로, 연도만 등록일에 가장 가까운 해로. 인트라넷 원자료는 그대로): ${fixedDates.slice(0, 5).map((x) => `${x.no}번 ${x.raw} → ${x.fixed}`).join(", ")}${fixedDates.length > 5 ? ` 외 ${fixedDates.length - 5}건` : ""}.`,
-    rows: fixedDates.map((x) => ({ 번호: x.no, "원래 값": x.raw, "수정값": x.fixed, "근거(등록일)": x.reg, 대표승인: stateOf(x.no) })) });
+    rows: fixedDates.map((x) => ({ 번호: x.no, "원래 값": x.raw, "수정값": x.fixed, "근거(등록일)": x.reg, 대표승인: stateOf(x.key) })) });
   if (askDates.length) checks.push({ status: "unknown", title: "지급 요청 · 날짜 확인 필요", detail: `자료로 날짜를 정할 수 없는 요청 ${askDates.length}건: ${askDates.slice(0, 5).map((x) => `${x.no}번 ${x.raw}`).join(", ")}. 날짜로 못 읽는 값은 지급요청일이 없는 요청처럼, 나머지는 기재된 날짜 그대로 계산했습니다.`,
-    rows: askDates.map((x) => ({ 번호: x.no, "적힌 값": x.raw, 등록일: x.reg, 대표승인: stateOf(x.no), 까닭: x.why, _fix: `payDates|${x.no}` })) });
+    rows: askDates.map((x) => ({ 번호: x.no, "적힌 값": x.raw, 등록일: x.reg, 대표승인: stateOf(x.key), 까닭: x.why, _fix: `payDates|${x.key}` })) });
   // 화면에 보이는 지급 요청(금요일 출금 짝 + 자금계획에 없는 요청)마다 상세(프로젝트·품목·세부)가 들어왔는지.
   const shownReq = [...payouts.map((p) => p.request).filter((q): q is PaymentRequest => !!q), ...unplannedRequests];
   const noDetail = shownReq.filter((q) => !withDetail.has(q.id));
   if (c.intranet_payment_details) checks.push(noDetail.length
-    ? { status: "fail", title: "지급 요청 상세 · 화면에 보이는 요청", detail: `${shownReq.length}건 중 ${noDetail.length}건은 상세(프로젝트·품목·세부)가 없습니다. 「지금 모으기」로 상세를 다시 받으세요.`, rows: noDetail.map((q) => ({ 번호: q.id, 거래처: q.client, 날짜: q.date, "금액(원)": q.amount, _collect: 1, ...seenCols(seenLabels, `nodetail:${q.id}`, q.amount, `상세 없는 지급 요청 ${q.id}`) })) }
+    ? { status: "fail", title: "지급 요청 상세 · 화면에 보이는 요청", detail: `${shownReq.length}건 중 ${noDetail.length}건은 상세(프로젝트·품목·세부)가 없습니다. 「지금 모으기」로 상세를 다시 받으세요.`, rows: noDetail.map((q) => ({ 번호: noByRid.get(q.id) ?? q.id, 거래처: q.client, 날짜: q.date, "금액(원)": q.amount, _collect: 1, ...seenCols(seenLabels, `nodetail:${q.id}`, q.amount, `상세 없는 지급 요청 ${noByRid.get(q.id) ?? q.id}번`) })) }
     : { status: "ok", title: "지급 요청 상세 · 화면에 보이는 요청", detail: `${shownReq.length}건 모두 상세가 있습니다.` });
   // 지급 요청 상세: 확장 0.7.3 은 못 읽은 건을 조각(info.못읽음)으로 남긴다. 0.11.14부터는 예전에 읽은 상세가 있으면 그 줄을 그대로 두고, 없으면 빈 조각이다.
   // 요청서 열쇠(인트라넷 주소 뒷부분 pro_num=…&quo_num=…)를 화면에는 업무 말로(열쇠는 그대로 확인함에 씀).
@@ -819,11 +823,11 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const mine: NonNullable<Check["rows"]> = [
     ...Object.entries(fx.trades).map(([name, x]) => ({ 종류: "거래처 연결", 대상: name, "설정값": `${x.code} ${x.name}`, 상태: partnerUsed.has(name) ? "적용 중" : "지금 자료에 그 이름 없음", _undo: `trades|${name}` })),
     ...Object.entries(fx.projects).map(([code, x]) => ({ 종류: "프로젝트 연결", 대상: `장부 [${code}]`, "설정값": proName.get(x.proNum) ?? `인트라넷 ${x.proNum}번`, 상태: proName.has(x.proNum) ? "적용 중" : "지금 자료에 그 프로젝트 없음", _undo: `projects|${code}` })),
-    ...Object.entries(fx.payDates).map(([no, x]) => ({ 종류: "지급요청일 입력", 대상: `요청 ${no}번`, "설정값": iso(x.date), 상태: payById.has(`pay:${no}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${no}` })),
-    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planByKey.get(x.key); return { 종류: "자금계획 짝", 대상: `요청 ${id.replace("pay:", "")}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
-    ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: "출금 전표 짝", 대상: `요청 ${id.replace("pay:", "")}번`, "설정값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && `${m.date}-${m.voucher}` === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
-    ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: "금액 확인", 대상: `요청 ${id.replace("pay:", "")}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${(a.side === "ledger" ? a.ledger : a.request).toLocaleString("ko-KR")}원`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
-    ...Object.keys(fx.seen).map((k) => ({ 종류: "확인 완료(문제 없음)", 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${k.replace("stale:pay:", "")}번`, "설정값": "확인함", 상태: "점검에서 내림", _undo: `seen|${k}` })),
+    ...Object.entries(fx.payDates).map(([key, x]) => ({ 종류: "지급요청일 입력", 대상: `요청 ${noOf(`pay:${key}`)}번`, "설정값": iso(x.date), 상태: payById.has(`pay:${key}`) ? "적용 중" : "지금 자료에 그 요청 없음", _undo: `payDates|${key}` })),
+    ...Object.entries(fx.planPairs).map(([id, x]) => { const p = planByKey.get(x.key); return { 종류: "자금계획 짝", 대상: `요청 ${noOf(id)}번`, "설정값": p ? planLabel(p) : x.key, 상태: p && rvp.matched.some((m) => m.payId === id && m.planId === p.id) ? "적용 중" : "지금 자료에 그 행 없음", _undo: `planPairs|${id}` }; }),
+    ...Object.entries(fx.vouchers).map(([id, x]) => ({ 종류: "출금 전표 짝", 대상: `요청 ${noOf(id)}번`, "설정값": `${iso(x.key.slice(0, 8))} 전표 ${x.key.slice(9)}`, 상태: rj.paid.some((m) => m.payId === id && `${m.date}-${m.voucher}` === x.key) ? "적용 중" : "지금 자료에 그 전표 없음", _undo: `vouchers|${id}` })),
+    ...Object.entries(fx.amounts).map(([id, a]) => { const d = rvp.amountDiff[id]; return { 종류: "금액 확인", 대상: `요청 ${noOf(id)}번`, "설정값": `${a.side === "ledger" ? "장부 금액" : "요청서 금액"} ${(a.side === "ledger" ? a.ledger : a.request).toLocaleString("ko-KR")}원`, 상태: !d ? "지금 자료에 그 건 없음" : amtDone(id, d) ? "점검에서 내림" : "금액이 바뀌어 다시 확인 필요", _undo: `amounts|${id}` }; }),
+    ...Object.keys(fx.seen).map((k) => ({ 종류: "확인 완료(문제 없음)", 대상: !k.startsWith("dup:") && !k.startsWith("stale:") ? seenName(k, seenLabels) : k.startsWith("dup:") ? `중복 의심 전표 ${iso(k.split(":")[1] ?? "")} ${(k.split(":")[2] ?? "").replace(/,/g, " · ")}` : `장부에서 못 찾은 요청 ${noOf(k.replace(/^stale:/, ""))}번`, "설정값": "확인함", 상태: "점검에서 내림", _undo: `seen|${k}` })),
   ];
   if (mine.length) checks.push({ status: "ok", title: "직접 정한 것", detail: `본인이 점검에서 직접 정한 ${mine.length}건을 계산에 썼습니다. 장부 값은 바꾸지 않았고, 행마다 되돌릴 수 있습니다.`, rows: mine });
   // 「없음」으로 끝난 점검도 무엇을 몇 건 살펴봤는지 근거에 남긴다(2026-12-08).
@@ -859,10 +863,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const lineRow = (l: JournalLine) => [`${iso(l.date)} ${l.voucher}`, l.accountName, l.debit, l.credit, l.tradeName, l.remark];
   const LINE_HEADS = ["전표", "계정", "차변(원)", "대변(원)", "거래처", "적요"];
   // 지급 요청 한 건의 원자료(인트라넷 지급요청서 줄 + 상세).
-  const dateFixOf = new Map(dateFixes.map((x) => [x.no, x]));
+  const dateFixOf = new Map(dateFixes.map((x) => [x.key, x]));
   const reqFacts = (payId: string): [string, string][] => {
-    const r = payById.get(payId); if (!r) return [["요청", `${payId.replace("pay:", "")}번(지금 자료에 없음)`]];
-    const no = str(r.번호), d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`), f = dateFixOf.get(no), { due } = reqWhen(payId);
+    const r = payById.get(payId); if (!r) return [["요청", `${noOf(payId)}번(지금 자료에 없음)`]];
+    const no = str(r.번호), d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`), f = dateFixOf.get(payReqKey(r)), { due } = reqWhen(payId);
     const out: [string, string][] = [["요청 번호", `${no}번`], ["거래처(파트너)", str(r.파트너)], ["행사명", str(r.행사명)], ["금액", wonS(parseLooseAmount(r.금액) ?? 0)],
       ["지급요청일", f ? `기재된 값 ${f.raw}${f.fixed ? ` → ${f.fixed}` : ""}` : due ? iso(due) : "없음"], ["등록일", str(r.등록일)], ["대표 승인", isPaidApproval(r) ? "승인 완료(출금됨)" : isCeoRejected(r) ? "대표 반려(예상 출금에서 뺌)" : "승인 전"],
       ["품목", itemsOf(d?.품목)], ["세부사항", str(d?.세부사항)]];
@@ -983,7 +987,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   }, rid, iso);
   const reqFrom = addDays(asOf, -90);
   const requests: RequestRow[] = payRows.map((r): RequestRow | null => {
-    const payId = `pay:${str(r.번호)}`, q = toRequest(payId);
+    const payId = payIdOf(r), q = toRequest(payId);
     if (!q) return null;
     const paid = isPaidApproval(r), reg = normDate(str(r.등록일).slice(0, 10)), due = normDate(str(r.지급예정일) || str(r.지급요청일));
     if (paid && (!reg || reg < reqFrom)) return null;

@@ -5,10 +5,11 @@ import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import type { RawRow } from "./journal";
 import { normDate } from "./journal";
-import { dedupeAcrossParts, paymentKey, planRowKey, projectKey, rowKey } from "./parts";
+import { dedupeAcrossParts, planRowKey, rowKey } from "./parts";
+import { yearListRows } from "./yearLists";
 import { withPlanDirection } from "./plandir";
 import { paymentRow } from "./intranetRows";
-import { dropTotalRows, listGaps } from "./listgaps";
+import { listGaps } from "./listgaps";
 import { fixPaymentDates, type PayDateFix } from "./paydate";
 import { applyProjectLinks, type CheckFixes } from "./fixes";
 import { oldProjectRows } from "./oldintranet";
@@ -156,20 +157,18 @@ function inputsOnce(c: Captures, fixes?: CheckFixes | null): CheckInputs {
     if (r.dropped) overlap.push({ source: s, label: c[s]!.label, dropped: r.dropped });
     return r.rows;
   };
-  // 인트라넷 목록: 맨 위 합계 줄은 줄이 아니다(뺌). 번호가 1부터 빠짐없는지 본다.
-  // 올해 목록 + 내년 목록(확장 0.9.0). 장부에 내년 프로젝트 코드가 먼저 쓰이므로 함께 본다. 같은 pro_num 은 한 번만(올해 것 우선).
-  const thisYear = dropTotalRows(once("intranet_projects", projectKey));
-  const seenPro = new Set(thisYear.map(projectKey));
-  const nextAll = c.intranet_projects_next ? dropTotalRows(once("intranet_projects_next", projectKey)) : [];
-  const nextYear = nextAll.filter((r) => !seenPro.has(projectKey(r)));
-  const nextListSame = nextAll.length > 0 && nextYear.length === 0 ? nextAll.length : undefined;
-  const projectRows = applyProjectLinks([...thisYear, ...nextYear], fixes?.projects ?? {});
-  const payRaw = dropTotalRows(once("intranet_payments", paymentKey));
+  // 인트라넷 목록(프로젝트·지급요청): 올해 ± 1년을 한 규칙으로 합친다(yearLists.ts). 맨 위 합계 줄은 뺌. 번호가 1부터 빠짐없는지는 목록마다 원래 번호로.
   const gaps: NonNullable<CheckInputs["listGaps"]> = [];
-  for (const [s, rows] of [["intranet_projects", thisYear], ["intranet_projects_next", nextYear], ["intranet_payments", payRaw]] as const) {
-    const g = c[s] ? listGaps(rows) : null;
-    if (g) gaps.push({ label: c[s]!.label, ...g });
-  }
+  const lists = (kind: "project" | "payment") => {
+    const r = yearListRows(c, kind);
+    for (const [s, n] of Object.entries(r.dropped)) overlap.push({ source: s, label: c[s]!.label, dropped: n });
+    for (const b of r.bySource) { const g = listGaps(b.rows); if (g) gaps.push({ label: c[b.source]!.label, ...g }); }
+    return r;
+  };
+  const proj = lists("project");
+  const projectRows = applyProjectLinks(proj.rows, fixes?.projects ?? {});
+  const nextListSame = proj.nextSame;
+  const payRaw = lists("payment").rows;
   // 신용카드: 카드사 목록(줄의 조회 조건 값 ty_trade 15)만 쓴다. 다른 조건 목록(국세청 등)이 섞였으면 통째로 쓰지 않는다 — 전표상태가 장부와 달라 확정 대기·카드 대금이 틀린다(2026-12-08 실제).
   const card = c.wehago_card ? cardRowsOf(c.wehago_card) : null;
   if (card?.dropped) overlap.push({ source: "wehago_card", label: c.wehago_card!.label, dropped: card.dropped });

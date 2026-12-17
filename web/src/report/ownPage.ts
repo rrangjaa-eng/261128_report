@@ -17,6 +17,8 @@ import { NO_WHATIF, readWhatIf, whatIfBlock, whatIfResult, type WhatIf } from ".
 import type { HintAccount } from "../calc/tradehints";
 import { pageTable, secTabs, stabReveal } from "../secTabs";
 import { FIXES_KEY, emptyFixes, readFixes, setFix, type CheckFixes, type FixKind } from "../calc/fixes";
+import { hasLegacyPayKeys, legacyPayIndex, migratePayFixes } from "../calc/payreq";
+import { yearListRows } from "../calc/yearLists";
 import { TODO_HAVE, TODO_LABEL } from "./checkActs";
 import { closeProof, openProofHtml } from "../proof";
 import { evidenceHtml } from "./evidenceView";
@@ -230,6 +232,20 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   async function loadFixes() {
     fixes = readFixes(await backend.get(FIXES_KEY));   // 못 읽으면 오류를 넘긴다(빈 값으로 보이거나 클라우드에 올리지 않게)
     fixesLoaded = true;
+  }
+  /** 지급 요청을 목록 번호로 저장한 예전 값(직접 정한 것·금요일 출금 체크)을 요청 고유번호(quo_num) 열쇠로 한 번 옮겨 저장한다(calc/payreq.ts, 2026-12-17).
+   *  2026년 목록이 아직 없으면 하지 않는다. 못 읽거나 못 저장하면 이번 계산에만 옮긴 값을 쓰고 다음에 다시 한다. */
+  let payKeysDone = false;
+  async function movePayKeys() {
+    if (payKeysDone) return;
+    const rows = yearListRows(all, "payment").rows, idx = legacyPayIndex(rows), legacyFixes = hasLegacyPayKeys(fixes);
+    if (!Object.keys(idx).length) return;
+    payKeysDone = true;
+    if (legacyFixes && migratePayFixes(fixes, rows).moved) {
+      fixes = migratePayFixes(fixes, rows).fixes;
+      try { fixes = await updateStored(backend, FIXES_KEY, readFixes, (f) => migratePayFixes(f, rows).fixes); onChange("fixes"); } catch { /* 알림은 updateStored */ }
+    }
+    if (checks) await checks.movePayKeys(idx).catch(() => {});
   }
   /** 직접 정한 것 한 건을 넣거나(value) 지우고(null) 저장한 뒤 다시 계산한다. 원자료·장부 값은 건드리지 않는다. */
   async function saveFix<K extends FixKind>(kind: K, key: string, value: CheckFixes[K][string] | null) {
@@ -490,7 +506,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     /** 팀 목표를 바꾸면 결산이 올해 전망을 다시 세는데, 이 칸은 그 전에 다시 계산했다: 지금 전망과 다르면 true. */
     outlookStale() { return JSON.stringify(outlook() ?? null) !== usedOutlook; },
     /** 백업·클라우드에서 되살릴 때. */
-    async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; await backend.set(FIXES_KEY, fixes).catch(failed("점검에서 직접 정한 것을 저장하지 못했습니다")); if (loaded) rebuild(); },
+    async restoreFixes(v: unknown) { fixes = readFixes(v); fixesLoaded = true; payKeysDone = false; await backend.set(FIXES_KEY, fixes).catch(failed("점검에서 직접 정한 것을 저장하지 못했습니다")); if (loaded) rebuild(); },
     async show(captures: Captures) {
       all = captures;
       if (!loaded) {
@@ -502,6 +518,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         loaded = true;
       }
       if (!fixesLoaded) await loadFixes();
+      await movePayKeys();
       rebuild();
     },
   };

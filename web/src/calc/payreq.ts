@@ -1,0 +1,75 @@
+// 인트라넷 지급 요청 한 건을 가리키는 열쇠(사용자 2026-12-17 「땜빵 말고 근원부터」).
+// 목록의 「번호」는 요청이 지워지거나 고쳐지면 다시 매겨진다(2026-12-08 백업 대비 761건 중 42건이 다른 요청을 가리킴). 해 목록마다 1번부터이기도 하다.
+// 그래서 요청은 quo_num(인트라넷 요청 고유번호, 요청서 주소의 quo_num)으로만 구분한다. 「번호」는 화면에 보이는 이름으로만 쓴다.
+//   열쇠 = q<quo_num>. 여러 견적을 묶은 요청은 quo_num 이 「4836,4837」꼴이라 그대로 붙인다(그 글 전체가 하나의 고유번호).
+//   quo_num 이 없는 줄(확장 0.4.2 이전 자료·시험 자료)만 n<번호>.
+// 화면·저장에 쓰는 요청 id 는 pay:<열쇠>, 지급요청일 직접 입력(fixes.payDates)의 열쇠는 <열쇠>.
+import type { RawRow } from "./journal";
+import type { CheckFixes } from "./fixes";
+
+const str = (v: unknown) => (v == null ? "" : String(v).trim());
+
+export const payReqKey = (r: RawRow): string => (str(r.quo_num) ? `q${str(r.quo_num)}` : str(r.번호) ? `n${str(r.번호)}` : "");
+export const payIdOf = (r: RawRow) => `pay:${payReqKey(r)}`;
+/** 화면·문구에 쓰는 요청 이름: 목록 번호(#12, 다른 해 목록이면 #2027-3). 번호를 모르면 고유 키. 열쇠로 쓰지 않는다. */
+export const payLabel = (no: string | undefined, id: string): string => `#${no || id.replace(/^pay:/, "")}`;
+
+// ── 예전(번호) 열쇠 옮기기 ──
+// 이 고침 전에는 기본 목록(2026년, 새 인트라넷 첫 해)만 받았으므로 번호로 저장된 값은 모두 2026년 목록 번호다.
+export const LEGACY_PAY_YEAR = "2026";
+/** 2026년 목록의 번호 → 고유 열쇠(지금 받은 자료 기준). */
+export function legacyPayIndex(rows: RawRow[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const r of rows) {
+    // 2026년이 기본 연도가 아니게 되면(2027년 1월부터) 2026년 줄 번호는 「2026-5」꼴로 보이므로 앞의 해를 떼고 견준다.
+    const y = str(r.목록연도), k = payReqKey(r);
+    const no = y === LEGACY_PAY_YEAR ? str(r.번호).replace(new RegExp(`^${LEGACY_PAY_YEAR}-`), "") : str(r.번호);
+    if ((y === LEGACY_PAY_YEAR || !y) && /^\d+$/.test(no) && k.startsWith("q") && !(no in out)) out[no] = k;
+  }
+  return out;
+}
+
+const LEGACY_ID = /^pay:(\d+)$/;
+/** 화면 id(rid: 글자·숫자 밖은 _)꼴 요청 id. 금요일 출금 체크(payouts/checks.ts add)·확인함 nodetail 이 쓴다. */
+const ridOf = (key: string) => `pay_${key.replace(/[^\w가-힣-]/g, "_")}`;
+/** 화면 id 목록(pay_12)을 새 열쇠(pay_q4836)로. 지금 목록에 없는 번호는 그대로. */
+export function migrateRidList(ids: string[], idx: Record<string, string>): { ids: string[]; moved: number } {
+  let moved = 0;
+  const out = ids.map((id) => { const m = /^pay_(\d+)$/.exec(id), q = m ? idx[m[1]] : undefined; if (q) { moved++; return ridOf(q); } return id; });
+  return { ids: moved ? [...new Set(out)] : ids, moved };
+}
+const LEGACY_SEEN = /^([a-z]+):pay([:_])(\d+)$/;
+/** 예전 열쇠가 하나라도 남았는지(옮길 것이 없으면 저장하지 않게). */
+export const hasLegacyPayKeys = (f: CheckFixes) =>
+  Object.keys(f.payDates).some((k) => /^\d+$/.test(k)) || (["planPairs", "vouchers", "amounts"] as const).some((kind) => Object.keys(f[kind]).some((k) => LEGACY_ID.test(k))) || Object.keys(f.seen).some((k) => LEGACY_SEEN.test(k));
+
+/** 직접 정한 것의 번호 열쇠를 고유 열쇠로 옮긴다. 지금 목록에 없는 번호는 그대로 둔다(left, 다음에 다시). 바뀐 게 없으면 같은 객체. */
+export function migratePayFixes(f: CheckFixes, rows: RawRow[]): { fixes: CheckFixes; moved: number; left: string[] } {
+  if (!hasLegacyPayKeys(f)) return { fixes: f, moved: 0, left: [] };
+  const idx = legacyPayIndex(rows), left: string[] = [];
+  let moved = 0;
+  const move = <T>(kind: keyof CheckFixes, src: Record<string, T>, to: (k: string) => string | null | undefined): Record<string, T> => {
+    const out: Record<string, T> = {};
+    // 새 열쇠가 이미 있으면(옮긴 뒤 다시 정한 것) 새 것을 둔다.
+    for (const [k, v] of Object.entries(src)) if (to(k) === undefined) out[k] = v;
+    for (const [k, v] of Object.entries(src)) {
+      const nk = to(k);
+      if (nk === undefined) continue;
+      if (nk === null) { left.push(`${kind} ${k}`); out[k] = v; continue; }
+      moved++;
+      if (!(nk in out)) out[nk] = v;
+    }
+    return out;
+  };
+  const byNo = (no: string) => idx[no] ?? null;
+  const id = (k: string) => { const m = LEGACY_ID.exec(k); if (!m) return undefined; const q = byNo(m[1]); return q ? `pay:${q}` : null; };
+  const fixes: CheckFixes = {
+    ...f,
+    payDates: move("payDates", f.payDates, (k) => (/^\d+$/.test(k) ? byNo(k) : undefined)),
+    planPairs: move("planPairs", f.planPairs, id),
+    vouchers: move("vouchers", f.vouchers, id),
+    amounts: move("amounts", f.amounts, id),
+    seen: move("seen", f.seen, (k) => { const m = LEGACY_SEEN.exec(k); if (!m) return undefined; const q = byNo(m[3]); return q ? `${m[1]}:${m[2] === "_" ? ridOf(q) : `pay:${q}`}` : null; }),
+  };
+  return { fixes, moved, left };
+}
