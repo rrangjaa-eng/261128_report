@@ -43,7 +43,7 @@
 /* 휴대폰(600px 이하): A4를 줄인 그림이 아니라 같은 문서를 폭에 맞춰 다시 놓는다 */
 @media (max-width: 600px) {
   .kdoc-top { margin-bottom: -4px; }
-  .kdoc .approve th, .kdoc .approve td { min-width: 52px; font-size: 11px; }
+  .kdoc .approve th, .kdoc .approve td { min-width: 52px; font-size: 12px; }
   .kdoc .approve tr:last-child td { height: 34px; }
   /* 문서 정보: 이름 | 값 두 칸으로 쌓기 */
   .kdoc-info, .kdoc-info tbody { display: block; }
@@ -77,7 +77,7 @@
   /* 그림: 글자가 작아지지 않게 옆으로 밀어 보기 */
   .kdoc figure.chart-scroll { overflow-x: auto; margin-left: -2px; margin-right: -2px; }
   .kdoc figure.chart-scroll svg { min-width: 600px; max-width: none; }
-  .kdoc figure.chart-scroll::after { content: "← 옆으로 밀어 보기"; display: block; font-size: 11.5px; color: var(--muted); text-align: right; position: sticky; left: 0; }
+  .kdoc figure.chart-scroll::after { content: "← 옆으로 밀어 보기"; display: block; font-size: 12px; color: var(--muted); text-align: right; position: sticky; left: 0; }
   .report-nav a.report-basis { margin-left: auto; }
 }
 @media print {

@@ -92,7 +92,7 @@ a.ref:hover { text-decoration-style: solid; }
 }
 .doc .warn { color: #8a4b00; font-weight: 600; }
 .doc .sub.warn { font-weight: 400; }
-@media (max-width: 560px) { .doc td.n .sub { font-size: 10.5px; letter-spacing: -0.02em; } }
+@media (max-width: 560px) { .doc td.n .sub { letter-spacing: -0.02em; } }
 @media (max-width: 560px) {
   .paper table { font-size: 12.5px; }
   .paper th, .paper td { padding: 6px 3px; }
@@ -154,7 +154,6 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .sub-item > .chart { margin-left: 1.7em; }
 .kdoc .chart svg { display: block; max-width: 100%; height: auto; }
 @media (max-width: 560px) { .sub-item > .chart { margin-left: 0; } }
-@media print { .kdoc .chart { break-inside: avoid; } }
 
 /* 보고 요약·항목을 표 위주로 */
 .gist-sec { margin: 14px 0 4px; }
@@ -166,7 +165,7 @@ table.grid { width: 100%; border-collapse: collapse; border-top: 2px solid #000;
 .grid td.q { width: 30%; font-weight: 700; }
 .grid td.a { line-height: 1.5; }
 .grid tr.strong td.a { font-weight: 400; }
-.kdoc .note, .kdoc .attach { break-before: avoid; }
+.kdoc .attach { break-before: avoid; }   /* .note 는 09 인쇄 규칙(.remark 와 함께) 한 곳 */
 @media print { html, body, main, #report-view { margin-bottom: 0; padding-bottom: 0; min-height: 0; height: auto; } .kdoc { padding-bottom: 0; } }
 
 

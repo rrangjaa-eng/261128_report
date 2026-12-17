@@ -51,11 +51,13 @@ const legend = (items: { label: string; dashed?: boolean; dotted?: boolean; fill
 
 /** 글자 자리(FS 글꼴 기준 어림): 한글 = FS, 그 밖 = FS × 0.6. y 는 글자 바닥선. */
 interface Box { x0: number; x1: number; y0: number; y1: number }
-const textW = (t: string) => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e80 ? FS : FS * 0.6), 0);
+export const textW = (t: string) => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e80 ? FS : FS * 0.6), 0);
 function box(x: number, y: number, t: string, anchor: "start" | "end"): Box {
   const w = textW(t);
   return anchor === "start" ? { x0: x - 2, x1: x + w + 2, y0: y - FS, y1: y + 3 } : { x0: x - w - 2, x1: x + 2, y0: y - FS, y1: y + 3 };
 }
+/** 왼쪽 여백: 오른쪽 끝을 맞춘 글씨(눈금·이름)가 그림 왼쪽 밖으로 잘리지 않게 가장 긴 글씨 폭 + gap, 적어도 min. */
+const leftPad = (labels: string[], gap: number, min: number) => Math.max(min, Math.ceil(Math.max(0, ...labels.map(textW))) + gap);
 const overlap = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 /** 선분이 글자 자리를 지나는지(선분을 잘게 나눠 점으로 본다). */
 function hitSeg(b: Box, [x1, y1, x2, y2]: [number, number, number, number]) {
@@ -73,13 +75,13 @@ export interface LineSeries { label: string; values: (number | null)[]; dashed?:
  * low: 가장 낮은 곳에 점과 이름표. floor: 0 아래로 내려가면 0 선을 진하게.
  */
 export function lineChart(o: { label: string; x: string[]; series: LineSeries[]; low?: { i: number; text: string }; xEvery?: number; height?: number; floor?: { value: number; label: string } }) {
-  const H = o.height ?? 220, pl = 46, pr = 64, pt = o.series.length > 1 || o.floor ? 26 : 12, pb = 24;
+  const H = o.height ?? 220, pr = 64, pt = o.series.length > 1 || o.floor ? 26 : 12, pb = 24;
   const vals = [...o.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...(o.floor ? [o.floor.value] : [])];
   const { lo, hi, ticks } = scale(vals, false);
+  const tl = tickLabels(ticks), pl = leftPad(tl, 8, 46);
   const n = o.x.length;
   const X = (i: number) => pl + (n === 1 ? (W - pl - pr) / 2 : (i * (W - pl - pr)) / (n - 1));
   const Y = (v: number) => pt + ((hi - v) * (H - pt - pb)) / (hi - lo);
-  const tl = tickLabels(ticks);
   const grid = ticks.map((t, i) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 && lo < 0 ? INK : GRID}" stroke-width="1"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${tl[i]}</text>`).join("");
   const every = o.xEvery ?? Math.max(1, Math.ceil(n / 12));
   // 끝 글씨는 늘 보이고, 그 바로 앞 정기 글씨가 끝 글씨와 겹치면(숫자 글자 폭 어림 FS × 0.6) 앞 것을 뺀다(실제 2026-12-04: 12/26·12/27 겹침).
@@ -127,7 +129,7 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
 
 /** 가로 막대 + 목표 눈금(팀 실적 대 목표). 막대 = 실적(진회색), 세로 눈금 = 목표(검정). */
 export function bulletChart(o: { label: string; rows: { name: string; value: number; target: number; note: string }[] }) {
-  const rh = 30, pt = 24, pl = 84, pr = 150, H = pt + rh * o.rows.length + 4;
+  const rh = 30, pt = 24, pl = leftPad(o.rows.map((r) => r.name), 10, 84), pr = 150, H = pt + rh * o.rows.length + 4;
   const max = Math.max(...o.rows.flatMap((r) => [r.value, r.target])) * 1.05 || 1;
   const X = (v: number) => pl + (v * (W - pl - pr)) / max;
   const rows = o.rows.map((r, i) => {
@@ -143,11 +145,11 @@ export function bulletChart(o: { label: string; rows: { name: string; value: num
 
 /** 달마다 매출(옅은 회색 기둥)과 이익(검정 기둥). 한 축(원). */
 export function columnsChart(o: { label: string; x: string[]; a: { label: string; values: number[] }; b: { label: string; values: number[] }; pendingLast?: boolean }) {
-  const H = 220, pl = 46, pr = 10, pt = 26, pb = 24;
+  const H = 220, pr = 10, pt = 26, pb = 24;
   const { lo, hi, ticks } = scale([...o.a.values, ...o.b.values], true);
+  const tl = tickLabels(ticks), pl = leftPad(tl, 8, 46);
   const n = o.x.length, gw = (W - pl - pr) / n, bw = Math.min(18, (gw - 8) / 2);
   const Y = (v: number) => pt + ((hi - v) * (H - pt - pb)) / (hi - lo);
-  const tl = tickLabels(ticks);
   const grid = ticks.map((t, i) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 ? INK : GRID}"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end" fill="${TXT}">${tl[i]}</text>`).join("");
   const bar = (v: number, x: number, fill: string, title: string) => {
     const y0 = Y(0), y1 = Y(v);

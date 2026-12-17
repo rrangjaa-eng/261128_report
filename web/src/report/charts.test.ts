@@ -1,6 +1,6 @@
 // 그림 글씨가 선과 겹치지 않게(사용자 2026-12-01).
 import { describe, it, expect } from "vitest";
-import { lineChart, bulletChart, columnsChart, FS } from "./charts";
+import { lineChart, bulletChart, columnsChart, FS, textW } from "./charts";
 
 describe("꺾은선 「가장 적음」 이름표", () => {
   it("낮은 곳 뒤로 같은 높이 선이 이어져도 이름표가 선 위에 놓이지 않는다", () => {
@@ -70,5 +70,22 @@ describe("그림 글씨는 인쇄 최소 9pt(STANDARD 5절, 2026-12-17)", () => 
       stackBar({ label: "d", parts: [{ label: "확정", value: 1e8 }], target: null }),
     ];
     for (const h of outs) for (const m of h.matchAll(/font-size="([\d.]+)"/g)) expect(+m[1]!).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe("그림 왼쪽 글씨가 잘리지 않는다(2026-12-17 리뷰: 글씨 12로 키운 뒤 「5,000만」 눈금)", () => {
+  const starts = (h: string) => [...h.matchAll(/<text x="([\d.-]+)"[^>]*text-anchor="end"[^>]*>([^<]+)</g)].map((m) => +m[1]! - textW(m[2]!));
+  it("꺾은선·기둥: 눈금 글씨 왼쪽 끝이 그림 안(0 이상)", () => {
+    const vals = [-4.5e7, 1.2e7, 4.8e7];
+    for (const h of [lineChart({ label: "a", x: ["1", "2", "3"], series: [{ label: "확정", values: vals }] }),
+      columnsChart({ label: "c", x: ["1월", "2월", "3월"], a: { label: "매출", values: vals }, b: { label: "이익", values: vals } })]) {
+      const s = starts(h);
+      expect(s.length).toBeGreaterThan(2);
+      for (const x of s) expect(x).toBeGreaterThanOrEqual(0);
+    }
+  });
+  it("막대: 긴 팀 이름도 왼쪽 끝이 그림 안", () => {
+    const h = bulletChart({ label: "b", rows: [{ name: "기획본부 사업개발팀", value: 1e8, target: 2e8, note: "50%" }] });
+    for (const x of starts(h)) expect(x).toBeGreaterThanOrEqual(0);
   });
 });
