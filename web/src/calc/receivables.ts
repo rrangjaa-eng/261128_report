@@ -1,7 +1,7 @@
 // 받을 돈(외상매출금)·줄 돈(외상매입금·미지급금). 초기이월 + 분개장.
 // 미수 경과일: 거래처마다 먼저 난 매출부터 들어온 돈으로 지운다(먼저 들어온 돈은 작년 잔액부터).
 import { parseAmount } from "./money";
-import { inGroup, openingToBalance, type Group } from "./accounts";
+import { inAny, inGroup, openingToBalance, TRADE_PAYABLES, type Group } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { evIso, evWon, type CheckResult, type Evidence } from "./checks";
@@ -169,14 +169,14 @@ export function payables(lines: JournalLine[], openingRows: RawRow[] | null, asO
   let unknownOpening: number | null = null;
   if (openingRows) {
     unknownOpening = 0;
-    for (const g of ["payable", "accrued"] as const) {
+    for (const g of TRADE_PAYABLES) {
       const o = openingFor(openingRows, g);
       for (const [, v] of o.byTrade) add(v.code, v.name, v.amount);
       unknownOpening += o.unknown;
     }
   }
   for (const l of lines) {
-    if (l.date > asOf || !(inGroup(l.account, "payable") || inGroup(l.account, "accrued"))) continue;
+    if (l.date > asOf || !inAny(l.account, TRADE_PAYABLES)) continue;
     add(l.tradeCode, l.tradeName, l.credit - l.debit);
   }
   const trades = [...m.values()].filter((t) => Math.abs(t.balance) > EPS).sort((a, b) => b.balance - a.balance);

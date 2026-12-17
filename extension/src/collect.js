@@ -44,11 +44,14 @@ export function makeCollector({ replaceSources: save }) {
     const k = `${tabId}|${page}`;
     if (Number.isFinite(seq) && seq > (heardSeq.get(k) || 0)) heardSeq.set(k, seq);
   }
-  /** 화면이 답하기 전에 보낸 응답(sent 번까지)이 배경에 다 올 때까지. 번호가 없는 답(예전 화면 스크립트)은 기다리지 않는다. 시간은 상한(5초)으로만. */
+  /** 화면이 답하기 전에 보낸 응답(sent 번까지)이 배경에 다 올 때까지. 번호가 없는 답(예전 화면 스크립트)은 기다리지 않는다.
+   *  상한(5초)이 지나도 다 안 오면 던진다 — 빠진 응답으로 만든 자료를 저장하지 않게(검토 2026-12-17, 예전: 조용히 넘어감). */
   async function drained(tabId, r, ms = 5000) {
     const want = Number(r?.sent), k = `${tabId}|${r?.page || ""}`;
     if (!(want > 0)) return;
     for (const t0 = Date.now(); (heardSeq.get(k) || 0) < want && Date.now() - t0 < ms && !stopped(); ) await sleep(50);
+    const got = heardSeq.get(k) || 0;
+    if (got < want && !stopped()) throw new Error(`화면이 보낸 응답 ${want}개 중 ${got}개만 왔습니다(${ms / 1000}초 기다림)`);
   }
 
   /** 탭에서 온 captured 를 단계가 가로챘으면 true(저장소에 바로 쓰지 않음). */
@@ -306,12 +309,12 @@ export function makeCollector({ replaceSources: save }) {
       if (!url) throw new Error("열린 위하고 회계 화면 주소를 읽지 못했습니다");
       const tab = await workTab(url);
       const got = [];
-      let r;
+      let r, short = "";
       try {
         await loaded(tab.id, 30000);
         listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
         r = await tell(tab.id, { type: "queryHr", source: def.source, ms: SCREEN_MS, fill: def.fill || "", tab: def.tab || "" }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-        await drained(tab.id, r);
+        short = await drained(tab.id, r).then(() => "", (e) => String(e.message || e));   // 응답이 모자라면 그해만 실패
       } finally {
         listeners.delete(tab.id);
         closeTab(tab.id);
@@ -319,6 +322,7 @@ export function makeCollector({ replaceSources: save }) {
       // 해마다 따로 실패한다(settleYears): 한 해를 못 받아도 받은 해는 저장하고, 못 받은 해는 예전 조각을 그대로 두며 단계는 「일부 못 함」.
       // 0.9.11·제안서 2차 5-2 5번은 작년만, 연도 넘어갈 때 점검 「마」(2026-12-17)는 올해도(1월에 새해 화면이 아직 안 열려도 작년 급여 합계는 받게).
       const fail = (error) => results.push({ year, error });
+      if (short) { fail(short); continue; }
       if (!got.length) { fail(r?.error || "자료 응답이 오지 않았습니다"); continue; }
       if (r?.year && r.year !== String(year)) { fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`); continue; }
       // 마지막 조회(조건을 고른 뒤 누른 것). 소득자를 고르는 화면은 소득자가 실린 마지막 응답(뒤늦게 온 다른 응답 하나로 그해를 버리지 않게).
@@ -353,16 +357,17 @@ export function makeCollector({ replaceSources: save }) {
       if (!url) { fail("열린 위하고 회계 화면 주소를 읽지 못했습니다"); continue; }
       const tab = await workTab(url);
       const got = [];
-      let r;
+      let r, short = "";
       try {
         await loaded(tab.id, 30000);
         listeners.set(tab.id, (m) => { if (m.source === def.source && m.auto === true) got.push(m); });
         r = await tell(tab.id, { type: "queryScreen", source: def.source, ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-        await drained(tab.id, r);
+        short = await drained(tab.id, r).then(() => "", (e) => String(e.message || e));   // 응답이 모자라면 그해만 실패
       } finally {
         listeners.delete(tab.id);
         closeTab(tab.id);
       }
+      if (short) { fail(short); continue; }
       const m = got.at(-1);
       if (!m) { fail(r?.error || `${Math.round(SCREEN_MS / 1000)}초 안에 자료 응답이 오지 않았습니다`); continue; }
       if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 읽지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
@@ -409,9 +414,9 @@ export function makeCollector({ replaceSources: save }) {
       const live = [];
       stepNotes.set(tab.id, (t) => { if (live.length < 200) live.push(t); });
       r = await tell(tab.id, { type: "queryCard", ms: SCREEN_MS }).catch((e) => ({ ok: false, error: String(e.message || e) }));
-      await drained(tab.id, r);
-      // 화면이 돌려준 기록이 없으면(연결이 끊김) 그때그때 받은 기록을 쓴다
+      // 화면이 돌려준 기록이 없으면(연결이 끊김) 그때그때 받은 기록을 쓴다. 응답이 모자라 아래에서 실패해도 진단 기록에 남게 먼저 적는다.
       dg.trail = [...(r?.trail?.length ? r.trail : live), `받은 응답: ${cardCapturesNote(caps)}`];
+      await drained(tab.id, r);
     } finally {
       stepNotes.delete(tab.id);
       listeners.delete(tab.id);
@@ -440,7 +445,7 @@ export function makeCollector({ replaceSources: save }) {
     // 전표상태 「전체」로 받은 목록인지 한 곳(cardListProblem)에서 본다: 칸 글자, 못 읽었으면 받은 줄의 상태.
     const stored = Object.entries(((await chrome.storage.local.get("captures")).captures || {})[CARD_SCREEN.source]?.parts || {});
     const hadRows = stored.some(([k, p]) => cardYearOf(k) === year && (p.rows || []).length > 0);
-    const listProblem = cardListProblem(r?.status, m.rows, hadRows);
+    const listProblem = cardListProblem(r?.status, m.rows, hadRows, r?.statusOptions);
     if (listProblem) throw new Error(listProblem);
     const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
     await replaceSources({ [CARD_SCREEN.source]: parts });

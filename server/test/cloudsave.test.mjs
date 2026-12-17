@@ -262,9 +262,28 @@ describe("뺀 조각은 시계가 아니라 뺀 기록으로 안다", () => {
     const sent = { label: "카드", at: "2026-12-05T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
     expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
   });
-  it("뺀 뒤 다른 PC가 새로 받은 조각(받은 시각이 다름)은 남긴다", () => {
-    const latest = { label: "카드", parts: { a: part("2026-12-11T00:00:00Z") } };
+  // 사후 검토(2026-12-17): 받은 시각이 다르다고 되살리면, 두 PC가 같은 조각을 따로 받은 경우 뺀 조각(열쇠가 바뀐 옛 조각 등)이 되살아나 두 번 센다.
+  // 뺀 기록에 있는 조각은 받은 시각과 상관없이 뺀다. 다른 PC가 그 조각을 정말 새로 받았으면 그 PC가 다음에 보낼 때 자기 조각으로 다시 넣는다.
+  // 검토(2026-12-17): 뺀 기록은 그 PC가 다시 받을 때까지 남으므로, 「언제나 뺌」이면 뺀 뒤 다른 PC가 새로 받은 조각이 저장마다 생겼다 없어진다.
+  // 자료를 통째로 늦게 받은 쪽(at)의 조각 모음을 따른다: 보낸 쪽이 통째로 받은 뒤에 다른 PC가 받은 조각만 남긴다.
+  it("뺀 뒤 다른 PC가 새로 받은 조각(보낸 쪽이 통째로 받은 때보다 늦음)은 남긴다", () => {
+    const latest = { label: "카드", parts: { a: part("2026-12-13T00:00:00Z") } };
     const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
     expect(mergeSource(sent, latest).kept).toBe(1);
+  });
+  it("다른 PC가 따로 받은 같은 조각이라도 보낸 쪽이 통째로 받은 때보다 앞이면 되살리지 않는다(두 번 세지 않게)", () => {
+    const latest = { label: "카드", parts: { a: part("2026-12-11T00:00:00Z") } };
+    const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
+    expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
+  });
+  it("보낸 쪽에 통째로 받은 때도 조각 시각도 없으면 뺀 조각을 되살리지 않는다", () => {
+    const latest = { label: "카드", parts: { a: part("2026-12-13T00:00:00Z") } };
+    const sent = { label: "카드", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
+    expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
+  });
+  it("뺀 기록이 있어도 보낸 쪽이 몰랐던 다른 조각은 남긴다", () => {
+    const latest = { label: "카드", parts: { b: part("2026-12-01T00:00:00Z") } };
+    const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
+    expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual(["b"]);
   });
 });

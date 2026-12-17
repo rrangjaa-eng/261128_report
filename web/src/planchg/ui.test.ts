@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { renderPlanChanges } from "./ui";
+import { fetchPlanLog, renderPlanChanges } from "./ui";
 import type { ChangeRow } from "../calc/planchanges";
 
 const row: ChangeRow = {
@@ -17,5 +17,14 @@ describe("자금계획 변동 표: 해를 넘긴 날짜(연도 넘어갈 때 점
     expect(jan).toContain("2026/12/28(월)");
     expect(jan).toContain("01/04(월)");
     expect(jan).toContain("2026/12/30");
+  });
+});
+
+describe("서버가 기록을 끝까지 못 채웠을 때(사후 검토 2026-12-17)", () => {
+  it("이미 채운 기록은 쓰고, 서버 알림을 함께 넘긴다", async () => {
+    const log = { version: 1, from: "2026-12-01T00:00:00Z", at: "2026-12-01T00:00:00Z", last: "x", lines: {} };
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ status: 200, log, more: false, warn: "더 채우지 못했습니다" }), { status: 200 })) as typeof fetch;
+    try { expect(await fetchPlanLog()).toEqual({ log, error: "더 채우지 못했습니다" }); } finally { globalThis.fetch = orig; }
   });
 });

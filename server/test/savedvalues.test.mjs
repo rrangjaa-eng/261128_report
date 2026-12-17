@@ -3,11 +3,12 @@ import { gzipSync } from "node:zlib";
 import { makeSavedValues } from "../savedvalues.mjs";
 
 const bk = (fx, settings = {}) => ({ kind: "report-261128-backup", version: 1, madeAt: "2026-12-01T11:20:11.000Z", extension: { big: 1 }, uploads: {}, checkFixes: fx, settings });
-function fake(objs) {
+function fake(objs, bad = () => false) {
   const fetchFn = async (url) => {
     if (url.includes("/o?prefix=")) return { ok: true, status: 200, json: async () => ({ items: Object.keys(objs).filter((n) => n.startsWith("history/")).map((name) => ({ name })) }) };
     const name = decodeURIComponent(url.split("/o/")[1].split("?")[0]);
     if (!objs[name]) return { ok: false, status: 404 };
+    if (bad(name)) return { ok: false, status: 503 };
     const raw = Buffer.from(JSON.stringify(objs[name]));
     const body = name.includes("T20") ? gzipSync(raw) : raw;   // 압축된 것·풀린 것 둘 다
     return { ok: true, status: 200, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) };
@@ -56,5 +57,16 @@ describe("직접 정한 값 꺼내기", () => {
     o["history/2026-12-02-edits.json.gz"] = at("2026-12-02T04:00:00.000Z", { trades: { 가: { code: "1" }, 나: { code: "2" }, 다: { code: "3" } } });
     expect(Object.keys((await s.get("history/2026-12-02-edits.json.gz")).checkFixes.trades)).toHaveLength(3);
     expect((await s.points()).points[0].counts.fixes.trades).toBe(3);
+  });
+});
+
+// 사후 검토(2026-12-17): 백업 하나를 못 읽으면 그 시점이 목록에서 조용히 빠지던 것 → 빠진 수를 알린다.
+describe("시점 목록: 못 읽은 기록", () => {
+  it("못 읽은 기록 수를 warn 으로 알리고, 읽은 것만 보인다", async () => {
+    const objs = { "history/2026-12-01T20-15-40.json.gz": bk({ trades: { 가: { code: "1" } } }), "history/2026-12-02T00-44-06.json.gz": bk({ trades: {} }) };
+    const r = await fake(objs, (n) => n.includes("12-02T")).points();
+    expect(r.status).toBe(200);
+    expect(r.points.map((p) => p.name)).toEqual(["history/2026-12-01T20-15-40.json.gz"]);
+    expect(r.warn).toContain("1곳");
   });
 });

@@ -56,7 +56,7 @@ export const AUTO_ONLY_SOURCES = [...HR_SOURCES, ...CLOSE_SOURCES, "wehago_card"
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
 /**
  * 한 자료를 통째로 바꾼 모습(background replaceSources). 조각은 줄 목록, 또는 {rows, info, at}(예전 조각을 그대로 남길 땐 at 으로 받은 때를 지킨다).
- * at = 자료를 통째로 바꾼 시각(조각이 0개여도 남음). removed = 이번에 뺀 옛 조각과 그 조각의 받은 시각 — 서버가 다른 PC 최신본에서 그 조각을 되살리지 않게(시계 견주기 없이).
+ * at = 자료를 통째로 바꾼 시각(조각이 0개여도 남음). removed = 이번에 뺀 옛 조각과 그 조각의 받은 시각 — 서버가 다른 PC 최신본에서 그 조각을 되살리지 않게. 이 PC가 통째로 받은 뒤(at)에 다른 PC가 새로 받은 같은 조각만 남긴다(server/cloudsave.mjs mergeSource).
  */
 export function replacedSource(old, parts, at, label) {
   const next = Object.fromEntries(Object.entries(parts).map(([k, p]) =>

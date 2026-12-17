@@ -10,7 +10,7 @@
 //   인트라넷 pro_num(링크 속 고유번호, 확장 0.4.2).
 // - 팀: 분개장 nm_dept 앞 [부서 코드](journal.ts deptOf).
 // - 계정: cd_acctit(accounts.ts).
-import { TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
+import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, normDate, projectCode } from "./journal";
 import { parseAmount, parseLooseAmount } from "./money";
@@ -245,9 +245,9 @@ export function linkStats(x: LinkRaw): LinkStat[] {
     why: plan.length - pt.length ? `거래처 코드가 빈 자금계획 줄 ${plan.length - pt.length}줄은 세지 않았습니다.` : "", ok: pt.length - ptMiss.length, of: pt.length,
     note: `거래처코드가 빈 자금계획 행 ${plan.length - pt.length}행`, misses: [...new Set(ptMiss.map((p) => tradeKey(p.tradeCode)))].slice(0, MISS_MAX) });
 
-  // 5. 차입금현황 → 분개장 차입금(260·293) 거래처. 올해 장부에 없으면(올해 빌리거나 갚은 적 없음) 작년 장부의 차입금 줄, 그래도 없으면
+  // 5. 차입금현황 → 분개장 차입금(accounts.ts LOANS: 단기·유동성장기·사채·장기) 거래처. 올해 장부에 없으면(올해 빌리거나 갚은 적 없음) 작년 장부의 차입금 줄, 그래도 없으면
   //    올해 초기이월의 거래처별 차입금 줄에서 찾는다(두 해 넘게 움직임이 없는 차입금, 연도 넘어갈 때 점검).
-  const isLoanAcct = (a: unknown) => inAny(str(a), ["shortLoan", "longLoan"]);
+  const isLoanAcct = (a: unknown) => inAny(str(a), LOANS);
   const loanTrades = new Set(x.journal.filter((l) => isLoanAcct(l.account)).map((l) => tradeKey(l.tradeCode)).filter(Boolean));
   const prevLoanTrades = new Set([
     ...(x.prevJournalRows ?? []).filter((r) => isLoanAcct(r.cd_acctit)).map((r) => tradeKey(r.cd_trade)),

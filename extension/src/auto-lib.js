@@ -397,14 +397,14 @@ export function cardStatusProblem(st, options = 0, strict = false) {
 }
 /**
  * 받은 카드 목록이 전표상태 「전체」로 조회한 것인가 → 문제 글(없으면 빈 글자). 받는 쪽(collect.js)의 한 곳 판단.
- * 칸 글자를 읽었으면 그 글자로(cardStatusProblem). 못 읽었으면 받은 줄로 본다: 「전체」 목록이면 장부 반영 줄(2 전표확정·4 중복전표)과
+ * 칸 글자를 읽었으면 그 글자와 위하고 화면에서 센 항목 수로(cardStatusProblem — 위하고 화면 쪽과 같은 함수·같은 값). 못 읽었으면 받은 줄로 본다: 「전체」 목록이면 장부 반영 줄(2 전표확정·4 중복전표)과
  * 미반영 줄(1 확정가능·5 미추천)이 함께 있다. 한쪽만 있으면 걸러진 목록일 수 있어 받지 않는다(이전 자료를 그대로 둠).
  */
-export function cardListProblem(status, rows, hadRows = false) {
+export function cardListProblem(status, rows, hadRows = false, options = 0) {
   const t = status === null || status === undefined ? "" : String(status).trim();
   // 0줄(그해 카드 자료가 아직 없음): 이 해 자료가 전에 없었으면 받는다. 있었는데 0줄이면 잠깐 온 빈 응답일 수 있어 받지 않는다.
   if (!rows.length && hadRows) return "카드사 목록이 0줄로 왔습니다(이 해 자료가 전에는 있었음). 받지 않고 이전 자료를 그대로 둡니다";
-  if (t) return cardStatusProblem(t);
+  if (t) return cardStatusProblem(t, options);   // 「○○ 외 n 건」은 위하고 화면에서 센 항목 수(options)가 있어야 「전체」로 본다(보낸 쪽과 같은 판단)
   if (!rows.length) return "";
   const has = (set) => rows.some((r) => set.includes(String(r.ty_jungstat)));
   if (has(["2", "4"]) && has(["1", "5"])) return "";

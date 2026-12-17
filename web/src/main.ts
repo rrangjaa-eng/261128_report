@@ -605,12 +605,13 @@ async function collect(only?: string[]) {
   syncSrcButtons();
   beforeCollect = lastAll;
   failsBefore = failTitles();
-  const r = await ask<{ ok: boolean; started: boolean }>(only ? { type: "collect", only } : { type: "collect" });
+  const r = await ask<{ ok: boolean; started?: boolean; error?: string }>(only ? { type: "collect", only } : { type: "collect" });
   if (!r.ok || !r.value?.ok) {
     // 실패 까닭마다 다르게 알린다(예전: 무엇이든 「예전 확장」, 2026-12-02 점검 21).
     $("status").textContent = !r.ok && r.error === "없음" ? "확장 프로그램이 없습니다. 아래 「확장 다운로드」에서 내려받아 설치하고 새로고침하세요."
       : !r.ok ? `확장 프로그램과 연결하지 못했습니다(${r.error}). 크롬 확장 관리에서 켜져 있는지 보고 새로고침하세요.`
       : r.value == null ? "확장 프로그램이 예전 것입니다. 아래 「확장 다운로드」에서 새 확장을 내려받아 바꾼 뒤 새로고침하세요."
+      : r.value.error ? `확장 프로그램이 모으기를 시작하지 못했습니다: ${r.value.error}`
       : "확장 프로그램이 모으기를 시작하지 못했습니다. 잠시 뒤 다시 누르세요.";
     btn.disabled = false;
     syncSrcButtons();
