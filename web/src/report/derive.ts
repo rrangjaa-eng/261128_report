@@ -95,10 +95,27 @@ export interface ProjectRates { plan: number | null; actual: number | null; ledg
 export const projectRates = (p: Project): ProjectRates => ({
   plan: rate(p.planRevenue, p.planCost),
   actual: rate(p.actualRevenue, p.actualCost),
-  ledger: rate(p.actualRevenue + (p.prior?.revenue ?? 0), p.actualCost + (p.prior?.cost ?? 0)),
+  ledger: rate(ledgerRevenue(p), ledgerCost(p)),
 });
-/** 장부 매출(올해 + 작년 몫). */
-export const ledgerRevenue = (p: Project): Won => p.actualRevenue + (p.prior?.revenue ?? 0);
+/** 장부 매출(올해 + 작년 몫). 프로젝트 전체 매출은 이것 하나로. */
+export function ledgerRevenue(p: Project): Won { return p.actualRevenue + (p.prior?.revenue ?? 0); }
+/** 장부 원가(올해 + 작년 몫). */
+export function ledgerCost(p: Project): Won { return p.actualCost + (p.prior?.cost ?? 0); }
+
+export interface SizeBand { min: Won; max: Won; n: number; revenue: Won; profit: Won; rate: number | null; loss: number }
+/** 프로젝트 규모별 수익률(경영 살핌 운영 효율 가): 끝난 프로젝트(done) 가운데 장부 매출 > 0 을 매출 작은 순으로 건수가 같게 넷(적으면 건수만큼)으로 나눔.
+ *  나누는 금액 기준을 정하지 않는다(자료로 나눔). 수익률 = 이익 합 ÷ 매출 합(비율, 0.2 = 20%). smallWorse = 가장 작은 묶음 수익률이 전체보다 낮음. */
+export function projectSizeBands(ps: readonly Project[]): { bands: SizeBand[]; total: SizeBand | null; smallWorse: boolean } {
+  const xs = ps.filter((p) => p.done && ledgerRevenue(p) > 0).map((p) => ({ r: ledgerRevenue(p), c: ledgerCost(p) })).sort((a, b) => a.r - b.r);
+  const band = (g: { r: number; c: number }[]): SizeBand => {
+    const revenue = g.reduce((n, x) => n + x.r, 0), profit = g.reduce((n, x) => n + x.r - x.c, 0), rt = rate(revenue, revenue - profit);
+    return { min: g[0]!.r, max: g[g.length - 1]!.r, n: g.length, revenue, profit, rate: rt === null ? null : rt / 100, loss: g.filter((x) => x.r < x.c).length };
+  };
+  const k = Math.min(4, xs.length);
+  const bands = Array.from({ length: k }, (_, j) => band(xs.slice(Math.floor((j * xs.length) / k), Math.floor(((j + 1) * xs.length) / k))));
+  const total = xs.length ? band(xs) : null;
+  return { bands, total, smallWorse: !!(total && bands.length > 1 && bands[0]!.rate !== null && total.rate !== null && bands[0]!.rate < total.rate - 1e-9) };
+}
 
 /** 수익률(장부) 높은·낮은 프로젝트. 장부 매출이 없는 프로젝트는 수익률을 못 내 순위에 없다.
  *  장부 매출은 있는데 장부 원가가 0이면 수익률이 100%로 보여 순위에서 빼고 noCost 로 센다. */

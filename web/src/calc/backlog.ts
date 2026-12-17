@@ -4,6 +4,7 @@
 import type { Project, ReportModel, Won } from "../report/model";
 import { esc } from "../report/format";
 import { amt, cnt, pct, pctPt } from "./money";
+import { ledgerRevenue } from "../report/derive";
 
 export interface BacklogRow {
   /** 프로젝트 번호(코드). */
@@ -44,7 +45,7 @@ export function backlog(m: Pick<ReportModel, "projects" | "teams">): Backlog {
   for (const p of m.projects) {
     if (p.done) { doneCount++; continue; }
     if (!(p.planRevenue > 0)) { noQuoteCount++; continue; }
-    const revenue = whole(p), diff = p.planRevenue - revenue;
+    const revenue = ledgerRevenue(p), diff = p.planRevenue - revenue;
     const row: BacklogRow = {
       code: p.id, name: p.name, teamId: p.teamId, team: teamName(p.teamId) || "팀 모름",
       quote: p.planRevenue, revenue, remain: Math.max(0, diff), over: Math.max(0, -diff),
@@ -69,7 +70,6 @@ export function backlog(m: Pick<ReportModel, "projects" | "teams">): Backlog {
   };
 }
 
-const whole = (p: Project) => p.actualRevenue + (p.prior?.revenue ?? 0);
 
 
 /** 표 HTML. 팀별 소계와 합계. 숫자 칸은 td.n, 계산 방법은 details.how. */
