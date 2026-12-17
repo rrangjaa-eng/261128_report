@@ -8,7 +8,7 @@ import { payDayFrom } from "../calc/bizday";
 import { thisWeekFriday } from "../calc/inflow";
 import { renderCeoWeek } from "./docs";
 import { renderMgmtWeek } from "./mgmtDocs";
-import { weekRows } from "./proofs";
+import { bigMoves, weekRows } from "./proofs";
 import { collectFigures } from "./format";
 
 const at = "2026-12-11T00:00:00Z";
@@ -84,5 +84,13 @@ describe("금요일 당일 = 이번 지급일", () => {
     const m = buildOwn(c, "20261224", { minCash: null, loanDue: null, loanState: null } as never)!.model;
     expect(m.fourWeeks.payDate).toBe("2026-12-24");
     expect(m.payouts.map((p) => [p.client, p.amount])).toEqual([["E", 70]]);
+  });
+  it("금요일에 자금계획 입금이 있으면 주 「크게 움직이는 것」에도 나옴(빼는 건 금요일 출금 줄만, weekRows 와 같은 규칙)", () => {
+    const c = caps();
+    (c.wehago_plan_detail!.parts["date=202612&cd_fitem=1"]!.rows as Record<string, string>[]).push({ date: "20261218", yn_inout: "입금", nm_fitem: "매출", cd_trade: "6", nm_trade: "F", mn_fplan: "900" });
+    const m = buildOwn(c, "20261212", { minCash: null, loanDue: null, loanState: null } as never)!.model;
+    const w = projectFourWeeks(m.fourWeeks, m.payouts).weeks.find((x) => x.from <= "2026-12-18" && "2026-12-18" <= x.to)!;
+    expect(m.fourWeeks.payDate).toBe("2026-12-18");
+    expect(bigMoves(m, { added: new Set() }, w.from, w.to)).toContain("입금");
   });
 });

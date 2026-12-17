@@ -4,7 +4,7 @@
 // 값은 같은 모델·같은 계산(projection)을 쓰고 여기서 새로 추정하지 않는다.
 import type { ReportModel } from "./model";
 import type { Projection } from "./derive";
-import { isRough, payDayIn, profitOf, projectRates, shownProjects, sum } from "./derive";
+import { isFridayPlanOut, isRough, payDayIn, profitOf, projectRates, shownProjects, sum } from "./derive";
 import { day, esc, md, month } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
@@ -22,7 +22,7 @@ export function bigMoves(m: ReportModel, st: ViewState, from: string, to: string
   const out: { label: string; amount: number }[] = [];
   const pays = payoutsOf(m, st).filter((p) => p.checked), pd = payDayIn(m.fourWeeks);
   if (pd >= from && pd <= to && pays.length) out.push({ label: `지급 ${cnt(pays.length)}건`, amount: sum(pays) });
-  const plan = (m.fourWeeks.plan ?? []).filter((p) => p.date >= from && p.date <= to && p.date !== m.fourWeeks.payDate);
+  const plan = (m.fourWeeks.plan ?? []).filter((p) => p.date >= from && p.date <= to && !isFridayPlanOut(m.fourWeeks, p));
   for (const p of plan) out.push({ label: `${p.label} ${p.kind === "들어옴" ? "입금" : "출금"}`, amount: p.amount });
   return out.sort((a, b) => b.amount - a.amount).slice(0, 2).map((x) => esc(x.label)).join(" · ");
 }
@@ -33,7 +33,7 @@ export function weekRows(m: ReportModel, st: ViewState, w: { from: string; to: s
   const fw = m.fourWeeks, pays = payoutsOf(m, st).filter((p) => p.checked), pd = payDayIn(fw);
   const inWeek = (d: string) => d >= w.from && d <= w.to;
   const plan: WeekRow[] = fw.plan
-    ? fw.plan.filter((p) => inWeek(p.date) && !(p.kind === "나감" && p.date === fw.payDate)).map((p) => ({ date: p.date, label: p.label, sign: p.kind === "들어옴" ? "+" : "−", amount: p.amount, rough: false }))
+    ? fw.plan.filter((p) => inWeek(p.date) && !isFridayPlanOut(fw, p)).map((p) => ({ date: p.date, label: p.label, sign: p.kind === "들어옴" ? "+" : "−", amount: p.amount, rough: false }))
     : fw.flows.filter((f) => inWeek(f.date)).flatMap((f): WeekRow[] => [...(f.in ? [{ date: f.date, label: "자금계획 입금(건별 없음)", sign: "+" as const, amount: f.in, rough: false }] : []), ...(f.out ? [{ date: f.date, label: "자금계획 출금(건별 없음)", sign: "−" as const, amount: f.out, rough: false }] : [])]);
   const taken = new Set(pays.map((p) => `req_${p.id}`));
   return [

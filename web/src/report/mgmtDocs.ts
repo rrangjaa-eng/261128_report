@@ -5,7 +5,7 @@
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, Won } from "./model";
 import { teamGross } from "./model";
 import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, remark, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW } from "./docs";
-import { expectedCarry, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected } from "./derive";
+import { expectedCarry, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, withExpected } from "./derive";
 import { collectFigures, day, esc, fig, figT, record, md, month, pct, ref, type Figure } from "./format";
 import { editId, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
@@ -266,7 +266,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
     asks: [ask("어디 잔액인가요?", "장부(위하고 시산표)의 예금 계좌별 잔액입니다. 정기예금은 따로 둡니다.")] })));
   // 나. 날짜별 자금계획 + 금요일 출금
   const rows: CashRow[] = fw.plan
-    ? fw.plan.filter((p) => !(p.kind === "나감" && p.date === fw.payDate)).map((p) => ({ date: p.date, kind: p.kind, label: p.label, src: `자금계획 ${p.key.replace(/^t:/, "거래처 ").replace(/^item:/, "항목 ")}`, amount: p.amount }))
+    ? fw.plan.filter((p) => !isFridayPlanOut(fw, p)).map((p) => ({ date: p.date, kind: p.kind, label: p.label, src: `자금계획 ${p.key.replace(/^t:/, "거래처 ").replace(/^item:/, "항목 ")}`, amount: p.amount }))
     : fw.flows.flatMap((f) => [...(f.in ? [{ date: f.date, kind: "들어옴" as const, label: "자금계획 입금(건별 없음)", src: "", amount: f.in }] : []), ...(f.out ? [{ date: f.date, kind: "나감" as const, label: "자금계획 출금(건별 없음)", src: "", amount: f.out }] : [])]);
   // 자금계획 건별 합이 대표 보고가 쓴 날짜별 합과 같은지(같은 원자료에서 나왔으니 다르면 계산 오류)
   const flowGap = fw.plan ? fw.flows.filter((f) => {

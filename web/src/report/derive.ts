@@ -17,10 +17,13 @@ export interface Projection { days: { date: string; bal: Won; balExp: Won }[]; w
 
 /** 금요일 출금이 4주 잔액에서 빠지는 날. 금요일 당일(지급일 = 장부일)이면 4주 첫날(장부일 잔액에는 아직 없음, 사용자 카드 2026-12-17).
  *  4주 표(projectFourWeeks)·주 서랍 건별 줄(proofs weekRows·bigMoves)·경영관리 4주 근거(mgmtDocs)가 모두 이 날을 쓴다. */
+const fourWeekStart = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => fw.weeks[0]?.from ?? fw.payDate;
 export const payDayIn = (fw: Pick<FourWeeks, "payDate" | "weeks">): string => {
-  const start = fw.weeks[0]?.from ?? fw.payDate;
+  const start = fourWeekStart(fw);
   return fw.payDate < start ? start : fw.payDate;
 };
+/** 금요일 출금(payouts)으로 갈음해 4주 건별 줄에서 빼는 자금계획 줄: 그날 「나감」만(입금은 그대로). 주 서랍·크게 움직이는 것·경영관리 근거가 함께 씀. */
+export const isFridayPlanOut = (fw: Pick<FourWeeks, "payDate">, p: { kind: string; date: string }): boolean => p.kind === "나감" && p.date === fw.payDate;
 
 /** 4주 잔액. 체크된 금요일 출금만 payDayIn 날에 나가는 것으로 더한다. 가장 낮은 날은 그날 움직임 뒤 잔액 기준. */
 export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
@@ -43,7 +46,7 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
   }
 
   let bal = fw.opening, balExp = fw.opening;
-  const start = fw.weeks[0]?.from ?? fw.payDate;
+  const start = fourWeekStart(fw);
   let low = { date: start, balance: fw.opening }, lowExp = { ...low };
   const days: Projection["days"] = [];
   const weeks = fw.weeks.map((w) => {
