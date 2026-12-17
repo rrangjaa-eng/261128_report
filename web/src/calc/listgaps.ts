@@ -6,7 +6,7 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 /** 목록 줄 번호(1부터의 정수). 맨 위 합계 줄(번호 칸에 '1,234,567,890' 같은 금액)은 null.
  *  합계가 0원이면 합계 줄의 번호 칸이 '0'이다(2026-12-01 실제: 2027년 목록 = 합계 줄 '0' + 프로젝트 1줄). 번호는 1부터라 0 은 줄이 아니다.
  *  확장도 이것을 쓴다(중복 계산 묶음 11). */
-export const listNo = (r: RawRow | undefined): number | null => (/^[1-9]\d*$/.test(str(r?.번호)) ? Number(str(r?.번호)) : null);
+export const listNo = (r: RawRow | undefined): number | null => { const s = str(r?.번호), n = /^\d+$/.test(s) ? Number(s) : 0; return n > 0 ? n : null; };
 
 /** 번호 칸이 있는 목록에서 번호가 정수가 아닌 줄(합계 줄)을 뺀다. 번호 칸이 없는 목록은 그대로. */
 export function dropTotalRows<T extends RawRow>(rows: T[]): T[] {
