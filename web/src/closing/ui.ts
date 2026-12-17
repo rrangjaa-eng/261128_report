@@ -147,7 +147,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   let today = todaySeoul();
   /** 주소 #closing/<단계> → 단계(오늘 할 일·다른 화면에서 바로 옴). */
   const partOf = (h: string): Part | null => { const k = /^#closing\/(\w+)/.exec(h)?.[1]; return PARTS.some(([p]) => p === k) ? (k as Part) : null; };
-  let part: Part = partOf(location.hash) ?? "tax";
+  /** 주소에 단계가 없으면(#closing) 늘 이 단계. 마지막 본 단계 기억은 메뉴를 고를 때 shell 이 주소로 바꿔 준다. */
+  const FIRST: Part = "tax";
+  let part: Part = partOf(location.hash) ?? FIRST;
   /** 단계마다 고른 묶음(다시 그려도 그 묶음에 머문다). */
   const secs: Partial<Record<Part, string>> = {};
   const pickSec = (cp: HTMLElement, id: string) => {
@@ -181,7 +183,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   /** 긴 묶음을 쪽으로(화면 안 스크롤 없애기). 그린 뒤·단계나 묶음을 바꾼 뒤에 부른다. */
   const repage = watchBlocks(el);
   let firstSec = partOf(location.hash) ? secOf(location.hash) : null;   // 처음 열 때 주소에 묶음이 있으면 첫 그리기 뒤 한 번
-  addEventListener("hashchange", () => { const p = partOf(location.hash); if (!p) return; pick(p); const s = secOf(location.hash); if (s) goSec(p, s); });
+  addEventListener("hashchange", () => { const p = partOf(location.hash) ?? (location.hash === "#closing" ? FIRST : null); if (!p) return; pick(p); const s = secOf(location.hash); if (s) goSec(p, s); });
   let taxesM: TaxesModel | null = null;
   let model: ClosingModel | null = null;
   let watchRows: WatchRow[] | undefined, busy = "", autoTried = false;
