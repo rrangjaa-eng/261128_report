@@ -2,7 +2,7 @@
 // 자료 종류는 메시지가 말하는 값이 아니라 응답 주소로 다시 정한다(다른 스크립트가 인트라넷 자료인 척 못 하게).
 // 「지금 모으기」 때는 배경의 부탁으로 [조회]·달 고르기·자금항목 줄 고르기·'불러오시겠습니까' 읽기 확인만 한다(저장·입력은 하지 않음).
 import { wehagoSourceOf, wehagoRows, wehagoTotal, captureKey, condNote, reqShape, AUTO_ONLY_SOURCES } from "./lib.js";
-import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
+import { monthLabel, isQueryLabel, CARD_SCREEN, hasCompanyList, onlyEmptyCompanyList, cardCapturesNote, pickFailNote, cardStatusProblem, isStatusAllItem, isStatusOption, statusPickFailNote, openingAccounts, openingAccountOf, requestCno } from "./auto-lib.js";
 
 // 「지금 모으기」 동안만 받은 것을 잠깐 들고 있는다(평소에는 쌓지 않음).
 let recent = [];
@@ -409,6 +409,8 @@ async function queryCardByPicking(ms, mark) {
     if (!r.ok) break;
     // 마지막 차례는 끝까지(ms) 기다린다: 큰 카드사 목록이 다른 목록보다 한참 늦게 올 수 있다.
     got = hasCompanyList(cards()) || !!(await waitFor(() => hasCompanyList(cards()), n < 2 ? 10000 : ms, 300));
+    // 카드사 조건의 0줄 응답만 왔으면(1월 등 그해 카드 자료 없음) 줄 있는 목록을 끝까지 기다린 뒤 0줄 목록으로 받는다.
+    if (!got && onlyEmptyCompanyList(cards())) { got = !!(await waitFor(() => hasCompanyList(cards()), ms, 300)) || onlyEmptyCompanyList(cards()); if (got) mark("카드사 목록 0줄"); }
     mark(got ? "카드사 목록 옴" : "카드사 목록 안 옴");
     if (got) { await sleep(500); break; }
   }

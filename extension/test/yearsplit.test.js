@@ -1,7 +1,7 @@
 // 연도 넘어갈 때 점검 「마」(2026-12-17): 확장 수집을 해마다 따로 받고 따로 실패, 응답이 그해 것인지 확인, 빈 목록도 정상. 값은 가짜.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { makeCollector } from "../src/collect.js";
-import { settleYears, responseYearProblem, journalEmptyProblem, splitCardCaptures, cardListProblem, hasCompanyList } from "../src/auto-lib.js";
+import { settleYears, responseYearProblem, journalEmptyProblem, splitCardCaptures, cardListProblem, hasCompanyList, onlyEmptyCompanyList } from "../src/auto-lib.js";
 
 describe("해마다 따로 받기 결과(settleYears)", () => {
   const part = (n) => ({ at: "t", rows: Array.from({ length: n }, (_, i) => ({ i })), info: { 받은줄수: n } });
@@ -28,7 +28,7 @@ describe("해마다 따로 받기 결과(settleYears)", () => {
 describe("응답이 그해 것인지(responseYearProblem)", () => {
   const url = "https://smarta.wehago.com/#/smarta/account/SAFM0109?gisu=3&yminsa=2027";
   it("요청 기수가 연 화면 기수와 다르면 문제", () => {
-    expect(responseYearProblem("gisu=2", 2027, url)).toMatch(/2027년.*기수 2/);
+    expect(responseYearProblem("gisu=2", 2027, url)).toMatch(/받은 기수 2/);
     expect(responseYearProblem("bsflist_01&gisu=3", 2027, url)).toBe("");
   });
   it("요청의 연도 칸(ym_insa·ac_start_date·start_date·dt_from)이 그해가 아니면 문제", () => {
@@ -59,12 +59,19 @@ describe("빈 카드사 목록", () => {
   it("카드사 조건(15)으로 조회한 빈 응답은 카드사 목록(0줄)", () => {
     expect(splitCardCaptures([empty], 1, 2027).company).toBe(empty);
     expect(splitCardCaptures([{ ...empty, shape: "/smarta/saac0105/6/ ? dt_from" }], 1, 2027).company).toBe(null);
-    expect(hasCompanyList([empty])).toBe(true);   // 화면 스크립트가 카드사 목록을 끝까지 기다리지 않게
+    expect(hasCompanyList([empty])).toBe(false);   // 화면 스크립트는 줄 있는 목록을 끝까지 기다린 뒤
+    expect(onlyEmptyCompanyList([empty])).toBe(true);   // 0줄 목록으로 받는다
+  });
+  it("줄 있는 카드사 목록이 0줄 응답보다 먼저(언제 왔든)", () => {
+    const full = { key: empty.key, rows: [{ ty_jungstat: "2", cd_ctrade: "1", da_sbook: "20270105", ty_trade: "15" }], shape: empty.shape };
+    expect(splitCardCaptures([full, empty], 2, 2027).company).toBe(full);
+    expect(onlyEmptyCompanyList([full, empty])).toBe(false);
   });
   it("0줄 목록: 이 해 자료가 없었으면 받고, 있었는데 전표상태를 못 읽었으면 받지 않는다", () => {
     expect(cardListProblem(null, [], false)).toBe("");
     expect(cardListProblem(null, [], true)).toMatch(/0줄/);
-    expect(cardListProblem("전체", [], true)).toBe("");
+    expect(cardListProblem("전체", [], true)).toMatch(/0줄/);   // 전표상태가 「전체」여도 전에 줄이 있었으면 받지 않음
+    expect(cardListProblem("전체", [], false)).toBe("");
   });
 });
 
@@ -118,7 +125,7 @@ describe("결산·인사 단계를 해마다 따로", () => {
     await vi.advanceTimersByTimeAsync(5000);
     await job;
     expect(Object.keys(saved[0].wehago_bs)).toEqual(["year=2026"]);
-    expect(s.note).toMatch(/2027년 못 받음\(.*기수/);
+    expect(s.note).toMatch(/2027년 못 받음\(다른 해 화면의 응답/);
   });
 
   it("결산: 두 해 모두 못 받으면 단계 실패(예전 것 그대로)", async () => {

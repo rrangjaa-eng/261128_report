@@ -354,16 +354,19 @@ export function cardCapturesOfYear(got, year) {
 /** 카드사 조건(15)으로 조회한 빈 응답(그해 카드 자료가 아직 없음, 1월 등): 요청 경로 /saac0105/15/ 로 알아본다. */
 const emptyCompanyList = (m) => !(m.rows || []).length && new RegExp(`/saac0105/${CARD_SCREEN.trade}/`).test(String(m.shape ?? ""));
 /** 받은 응답 가운데 카드사 목록(조건 값 15)이 있는가. 화면 스크립트가 카드사 목록이 올 때까지 기다리는 데 쓴다. */
-export const hasCompanyList = (caps) => caps.some((m) => !checkCardRows(m.rows) || emptyCompanyList(m));
+export const hasCompanyList = (caps) => caps.some((m) => !checkCardRows(m.rows));
+/** 카드사 조건으로 조회한 0줄 응답만 왔는가(줄 있는 목록은 없음). 화면 스크립트는 이때 끝까지 기다린 뒤 0줄 목록으로 받는다. */
+export const onlyEmptyCompanyList = (caps) => !hasCompanyList(caps) && caps.some(emptyCompanyList);
 /**
  * 받은 카드 응답 나누기(0.11.4). 2026-12-08 실제: 조건 값 6 목록이 먼저 오고 카드사 목록이 늦게 와, 온 자리만으로 나누면 카드사 목록을 놓친다.
  * company = 올해 기간의 카드사 목록인 마지막 응답(언제 왔든). excel = 엑셀 항목을 고른 뒤(cut 자리부터) 온 올해 응답 가운데 카드사 목록이 아닌 것.
  * other = 올해가 아닌 응답의 연도.
  */
 export function splitCardCaptures(caps, cut, year) {
-  const mine = (m) => cardYearOf(m.key) === year, isCo = (m) => !checkCardRows(m.rows) || emptyCompanyList(m);
+  const mine = (m) => cardYearOf(m.key) === year, isCo = (m) => !checkCardRows(m.rows);
   return {
-    company: caps.findLast((m) => mine(m) && isCo(m)) ?? null,
+    // 줄 있는 카드사 목록이 먼저, 없을 때만 0줄 카드사 목록(그해 카드 자료가 아직 없음): 잠깐 온 빈 응답이 실제 목록을 밀어내지 않게.
+    company: caps.findLast((m) => mine(m) && isCo(m)) ?? caps.findLast((m) => mine(m) && emptyCompanyList(m)) ?? null,
     excel: caps.slice(cut).filter((m) => mine(m) && !isCo(m)),
     other: cardCapturesOfYear(caps, year).other,
   };
@@ -398,9 +401,10 @@ export function cardStatusProblem(st, options = 0, strict = false) {
  */
 export function cardListProblem(status, rows, hadRows = false) {
   const t = status === null || status === undefined ? "" : String(status).trim();
+  // 0줄(그해 카드 자료가 아직 없음): 이 해 자료가 전에 없었으면 받는다. 있었는데 0줄이면 잠깐 온 빈 응답일 수 있어 받지 않는다.
+  if (!rows.length && hadRows) return "카드사 목록이 0줄로 왔습니다(이 해 자료가 전에는 있었음). 받지 않고 이전 자료를 그대로 둡니다";
   if (t) return cardStatusProblem(t);
-  // 0줄(그해 카드 자료가 아직 없음): 이 해 자료가 전에 없었으면 받는다. 있었는데 전표상태도 못 읽었으면 걸러진 목록일 수 있어 받지 않는다.
-  if (!rows.length) return hadRows ? "전표상태 칸을 읽지 못했고 카드사 목록이 0줄로 왔습니다(전에는 줄이 있었음). 받지 않고 이전 자료를 그대로 둡니다" : "";
+  if (!rows.length) return "";
   const has = (set) => rows.some((r) => set.includes(String(r.ty_jungstat)));
   if (has(["2", "4"]) && has(["1", "5"])) return "";
   return "전표상태 칸을 읽지 못했고 받은 줄이 장부 반영·미반영 한쪽뿐입니다(걸러진 목록일 수 있음). 받지 않고 이전 자료를 그대로 둡니다";
@@ -627,10 +631,10 @@ export function responseYearProblem(key, year, url) {
   const k = String(key ?? "");
   const want = +((String(url ?? "").match(/[?&]gisu=(\d+)/) || [])[1]);
   const got = gisuOf(k);
-  if (want && got && want !== got) return `화면이 다른 해로 열려 ${year}년 자료를 받지 못했습니다(받은 응답 기수 ${got}, 연 화면 기수 ${want})`;
+  if (want && got && want !== got) return `다른 해 화면의 응답(받은 기수 ${got}, 연 화면 기수 ${want})`;
   for (const name of ["ym_insa", "ac_start_date", "start_date", "dt_from"]) {
     const y = yearIn(k, name);
-    if (y && y !== year) return `${year}년이 아닌 ${y}년 응답이 왔습니다(${name}). 이번 것은 저장하지 않았습니다`;
+    if (y && y !== year) return `${year}년이 아닌 ${y}년 응답(${name})`;
   }
   return "";
 }
@@ -640,5 +644,5 @@ export function journalEmptyProblem(all, key, rows) {
   if (rows > 0) return "";
   const y = journalYearOf(String(key ?? ""));
   const had = Object.entries(all?.wehago_journal?.parts || {}).some(([k, p]) => journalYearOf(k) === y && (p.rows || []).length > 0);
-  return had ? `${y}년 분개장이 0줄로 왔습니다(전에는 줄이 있었음). 받지 않고 예전 것을 그대로 둡니다` : "";
+  return had ? `${y}년 분개장이 0줄로 왔습니다(전에는 줄이 있었음). 받지 않고 예전 것을 그대로 둡니다. 위하고에서 그해 전표를 정말 모두 지웠다면 분개장 화면에서 조회가 0건인지 확인해 주세요` : "";
 }
