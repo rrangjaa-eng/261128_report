@@ -8,6 +8,13 @@ import { isCode } from "../calc/accounts";
 import { reserveBp, reserveFor, reserveNeed, reserveRoom } from "./reserve";
 import { wonT } from "../calc/money";
 
+/** 처분계산서 식(한 곳): Ⅰ 미처분이익잉여금 = 전기이월 − 중간배당 + 당기순이익. 모르는 값이 있으면 null. 계획(surplus.ts)·장부(이 파일)·위하고 대조(wehagoclose.ts)가 함께 쓴다. */
+export const unappropriatedOf = (carried: number | null, interim: number, netIncome: number | null): number | null =>
+  carried === null || netIncome === null ? null : carried - interim + netIncome;
+/** Ⅳ 차기이월 미처분이익잉여금 = Ⅰ + 임의적립금 이입액 − 처분액. */
+export const nextCarriedOf = (unappropriated: number | null, transfer: number, appropriated: number): number | null =>
+  unappropriated === null ? null : unappropriated + transfer - appropriated;
+
 const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
 
 export type SurplusState = "확정" | "예상" | "모름";
@@ -88,9 +95,9 @@ export function surplusBook(i: SurplusBookInput): SurplusBook {
     else { netIncome = null; state = "모름"; netWhy = "결산 전표가 없음"; }
 
     const decided = !!(nx.reserve || nx.dividend || nx.voluntary || nx.transfer);
-    const unappropriated: number | null = carried === null || netIncome === null ? null : carried - r.interim + netIncome;
+    const unappropriated = unappropriatedOf(carried, r.interim, netIncome);
     const appropriated = nx.reserve + nx.dividend + nx.voluntary;
-    const next: number | null = unappropriated === null ? null : unappropriated + nx.transfer - appropriated;
+    const next = nextCarriedOf(unappropriated, nx.transfer, appropriated);
     years.push({
       year: y, carried, carriedWhy, interim: r.interim, netIncome, state, netWhy,
       reserve: nx.reserve, dividend: nx.dividend, voluntary: nx.voluntary, transfer: nx.transfer, decided,

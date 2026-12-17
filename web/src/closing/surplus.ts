@@ -5,6 +5,7 @@ import type { Statements } from "./statements";
 import { isCode } from "../calc/accounts";
 import { pctT, wonT } from "../calc/money";
 import { dividendLineRate } from "./dividend";
+import { nextCarriedOf, unappropriatedOf } from "./surplusbook";
 
 export interface SurplusInput {
   /** 전기이월 미처분이익잉여금(작년까지 남긴 돈). 모르면 null. */
@@ -22,17 +23,16 @@ export interface SurplusInput {
 }
 export interface SurplusRow { label: string; amount: number | null; plain: string }
 
-const add = (a: number | null, b: number) => (a === null ? null : a + b);
 
 export function surplusPlan(i: SurplusInput) {
   const interim = i.interimDividend ?? 0, stock = i.stockDividend ?? 0, vol = i.voluntary ?? 0;
   // 상법 458조: 이익준비금 계산은 reserve.ts 한 곳.
   const room = reserveRoom(i.capital, i.legalReserve);
   const reserve = reserveFor(i.cashDividend, i.capital, i.legalReserve, i.year);
-  const unappropriated = add(i.carriedForward, i.netIncome - interim);
+  const unappropriated = unappropriatedOf(i.carriedForward, interim, i.netIncome);
   const transfer = 0;
   const appropriated = reserve + i.cashDividend + stock + vol;
-  const next = add(unappropriated, transfer - appropriated);
+  const next = nextCarriedOf(unappropriated, transfer, appropriated);
 
   const rows: SurplusRow[] = [
     { label: "Ⅰ. 미처분이익잉여금", amount: unappropriated, plain: "이번 주총에서 처분할 수 있는 금액 전체(전기이월 잉여금 + 올해 이익 − 중간배당)" },

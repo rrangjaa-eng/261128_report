@@ -7,7 +7,7 @@ import type { Account, DeptPL, PlanFlow, SettledFlow, EvidenceLine, ExpectedItem
 import { teamGross } from "./model";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import { emptyFixes, planKey, type CheckFixes } from "../calc/fixes";
-import { payDue, payIdOf, payLabel, payReg, payReqKey } from "../calc/payreq";
+import { payDetailKey, payDue, payIdOf, payLabel, payReg, payReqKey } from "../calc/payreq";
 import { dupKey } from "../calc/dupvouchers";
 import { withPlanDirection } from "../calc/plandir";
 import { runIntegrity } from "../calc/integrity";
@@ -17,7 +17,7 @@ import { planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { startingCash, forecastWeeks, forecastMonths, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
-import { expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
+import { AR_DAYS, expectedInflows, latePlanOutflows, thisWeekFriday } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
 import { prevYearJournal, carryForwardMatch } from "../calc/prev";
 import { priorYearCaptures } from "../closing/prioryear";
@@ -320,7 +320,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     const r = payById.get(payId);
     if (!r) return null;
     const due = payDue(r);
-    const d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`);
+    const d = detailOf.get(payDetailKey(r));
     const pp = payProject(r, projRef);
     if (d) withDetail.add(rid(payId));
     return {
@@ -335,7 +335,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 지급요청서 상세(intranet_payment_details): 목록 줄과 pro_num·quo_num(인트라넷 고유번호)으로만 잇는다.
   const detailOf = new Map<string, RawRow>();
   for (const [, rs] of rows(c, "intranet_payment_details")) for (const d of rs) {
-    const k = `${str(d.pro_num)}|${str(d.quo_num)}`;
+    const k = payDetailKey(d);
     if (str(d.pro_num) && str(d.quo_num)) detailOf.set(k, d);
   }
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
@@ -727,7 +727,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     // 부서 칸이 빈 손익 줄(팀별 이익에서 「부서 없음」): 계정별로 묶는다. 확인함 = 이 계정은 부서 없이 쓰는 비용(공통비)이 맞음(금액이 늘어도 다시 묻지 않음).
     "team-profit": noDept.map((x) => ({ 계정: `${x.account} ${x.name}`.trim(), "줄 수": String(x.n), "마지막 전표": iso(x.last), "금액(원)": x.amount,
       ...seenCols(seenLabels, `nodept:${x.account}`, "", `부서 없는 손익 계정 ${x.account} ${x.name}`, { look: true, todo: `위하고에서 ${x.account} ${x.name} 전표에 부서 입력(${cnt(x.n)}행)` }) })),
-    "collection-days": coll.habits.filter((h) => h.avgDays > 60).map((h) => ({ 거래처코드: h.tradeCode, 거래처: h.tradeName, "다 받은 건수": String(h.count), "평균 걸린 날": String(Math.round(h.avgDays)), "가장 늦은 날": String(h.maxDays), "금액(원)": h.amount,
+    "collection-days": coll.habits.filter((h) => h.avgDays > AR_DAYS).map((h) => ({ 거래처코드: h.tradeCode, 거래처: h.tradeName, "다 받은 건수": String(h.count), "평균 걸린 날": String(Math.round(h.avgDays)), "가장 늦은 날": String(h.maxDays), "금액(원)": h.amount,
       ...seenCols(seenLabels, `slow:${tradeKey(h.tradeCode)}`, `${h.count}:${Math.round(h.avgDays)}`, `입금이 늦은 거래처 ${h.tradeName}`, { look: true }) })),
     // 구분은 짧은 이름(칸이 넓어져 행사명이 잘리지 않게, 2026-12-08). 긴 뜻은 점검 내용 칸에 그대로.
     reconcile: [
@@ -911,7 +911,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const dateFixOf = new Map(dateFixes.map((x) => [x.key, x]));
   const reqFacts = (payId: string): [string, string][] => {
     const r = payById.get(payId); if (!r) return [["요청", `${noOf(payId)}번(지금 자료에 없음)`]];
-    const no = str(r.번호), d = detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`), f = dateFixOf.get(payReqKey(r)), { due } = reqWhen(payId);
+    const no = str(r.번호), d = detailOf.get(payDetailKey(r)), f = dateFixOf.get(payReqKey(r)), { due } = reqWhen(payId);
     const out: [string, string][] = [["요청 번호", `${no}번`], ["거래처(파트너)", str(r.파트너)], ["행사명", str(r.행사명)], ["금액", wonT(parseLooseAmount(r.금액) ?? 0)],
       ["지급요청일", f ? `기재된 값 ${f.raw}${f.fixed ? ` → ${f.fixed}` : ""}` : due ? iso(due) : "없음"], ["등록일", str(r.등록일)], ["대표 승인", isPaidApproval(r) ? "승인 완료(출금됨)" : isCeoRejected(r) ? "대표 반려(예상 출금에서 뺌)" : "승인 전"],
       ["품목", itemsOf(d?.품목)], ["세부사항", str(d?.세부사항)]];
@@ -927,7 +927,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
     subjects[`trades|${name}`] = {
       from: `${REQ_FROM}의 거래처(파트너) 이름`, to: "위하고 거래처코드(장부·자금계획에 나온 거래처)",
       facts: [["인트라넷 거래처", name], ["이 이름의 지급 요청", `${cnt(rs.length)}건 · 합계 ${wonT(rs.reduce((t, r) => t + (parseLooseAmount(r.금액) ?? 0), 0))}`], ["지금 상태", String(row.result ?? "") + (row.codes ? ` (${row.codes})` : "")]],
-      table: { heads: ["번호", "등록일", "금액(원)", "행사명", "품목"], rows: rs.slice(0, TOP).map((r) => [str(r.번호), str(r.등록일).slice(0, 10), parseLooseAmount(r.금액) ?? 0, str(r.행사명), itemsOf(detailOf.get(`${str(r.pro_num)}|${str(r.quo_num)}`)?.품목)]), ...(rs.length > TOP ? { more: rs.length - TOP } : {}) },
+      table: { heads: ["번호", "등록일", "금액(원)", "행사명", "품목"], rows: rs.slice(0, TOP).map((r) => [str(r.번호), str(r.등록일).slice(0, 10), parseLooseAmount(r.금액) ?? 0, str(r.행사명), itemsOf(detailOf.get(payDetailKey(r))?.품목)]), ...(rs.length > TOP ? { more: rs.length - TOP } : {}) },
     };
   }
   // 프로젝트: 장부에서 그 코드로 적힌 것(프로젝트명 원문, 기간, 매출·원가, 거래처)

@@ -24,7 +24,7 @@ import { inGroup, isCost } from "./accounts";
 import { plValue } from "./profit";
 import { voucherKey } from "./keys";
 import { type Project, type ProjectResult, type ProjectResults } from "./projects";
-import { VAT_RATE, VAT_IN } from "./vat";
+import { VAT_RATE, netOfGross } from "./vat";
 import type { CashEvent } from "./cashflow";
 
 /** 남은 예산 예상 출금의 추정 종류(보고서 붙임 묶음 이름). 이 이름은 여기 한 곳에서만 정한다. */
@@ -157,7 +157,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
     const closed = p.mgmtApproved || p.ceoApproved;
     // 예산(실행가)은 프로젝트 전체 몫이므로 작년에 쓴 원가도 쓴 돈에 넣는다(whole = 올해 + 작년).
     // 아직 원가로 대체되지 않은 선급금도 이미 쓴 돈이다(prepaid.ts, 대체되면 원가로 옮겨 한 번만 셈). 둘 다 오늘(asOf)까지 — 남은 예산은 앞으로 나갈 출금 예상이다.
-    const spent = r.wholeToday.cost + r.prepaid.amount, requested = Math.round(r.pending.amount / VAT_IN);
+    const spent = r.wholeToday.cost + r.prepaid.amount, requested = Math.round(netOfGross(r.pending.amount));
     const committed = spent + requested;
     const amountUnknown = unknown.has(r.code);
     const costRate = rateOf(r);

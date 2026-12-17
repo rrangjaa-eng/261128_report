@@ -26,7 +26,7 @@ import { isCode } from "../calc/accounts";
 import type { UseMode } from "./credits";
 import { coversMonths, joinYears, prevYearJournal } from "../calc/prev";
 import { compareCloseScreens } from "./wehagoclose";
-import { judgeCredits, answeredQuestions, type Answers } from "./credits";
+import { judgeCredits, answeredQuestions, foundedOf, type Answers } from "./credits";
 import { badDebtHint } from "./baddebt";
 import { corpTax, rule, RULE_KEYS, ruleStateText } from "./rules";
 import { creditPreview, type NonfinKey } from "./creditrating";
@@ -112,6 +112,11 @@ export function answersFor(stored: ClosingAnswers, year: number): ClosingAnswers
   // 맨 위에 남은 해마다 다른 답은 2026년 것(뒤에 해별로 옮긴 열쇠도). 2026년 칸에 같은 열쇠가 있으면 그 칸이 이긴다.
   const legacy = year === LEGACY_YEAR ? pick(s, true) : {};
   return { ...pick(s, false), ...legacy, ...(s.byYear?.[String(year)] ?? {}) } as ClosingAnswers;
+}
+
+/** 줄을 빼고 더하는 칸(주주 등)의 답 지우기: clear 의 열쇠와 같거나, 「_」로 끝나는 열쇠로 시작하는 답을 지운다. 칸 저장·예전 파일 가져오기가 함께 쓴다. */
+export function dropCleared(answers: Record<string, unknown>, clear: readonly string[]): void {
+  for (const k of Object.keys(answers)) if (clear.some((c) => k === c || (c.endsWith("_") && k.startsWith(c)))) delete answers[k];
 }
 
 /** 그해 답(flat, answersFor 모양) → 저장할 답. 다른 해 답은 그대로 둔다. */
@@ -326,7 +331,7 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   }
   // 상시근로자 수(통합고용 세액공제·중소기업 특별감면 한도): 끝난 달까지. 주주는 주주 칸에서 고른 사원 코드로 뺀다(이름으로 잇지 않음).
   const shCodes = Object.entries(A).flatMap(([k, v]) => (/^sh_\d+_wage$/.test(k) && typeof v === "string" && /^\d+$/.test(v) ? [v] : []));
-  const founded = typeof A.founded === "string" && /^\d{4}-\d{2}/.test(A.founded) ? { y: Number(A.founded.slice(0, 4)), m: Number(A.founded.slice(5, 7)) } : null;
+  const founded = foundedOf(A.founded);
   const payrollOf = (y: number) => c.wehago_payroll?.parts?.[`year=${y}`]?.rows?.filter((r) => !r.진단) ?? null;
   const hcArg = { excludeCodes: shCodes, other: numA("hcOther") ?? 0 };
   const hire = yearBasis.closedOnly ? {
@@ -395,9 +400,8 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
     lastSt,
   });
   const si = surplusInputsFrom(st);
-  const foundedYear = answers.founded ? Number(String(answers.founded).slice(0, 4)) : null;
   const book = surplusBook({
-    lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: Number.isFinite(foundedYear) ? foundedYear : null,
+    lines: allLines, prevLines: prev.lines, opening, year: st.year, foundedYear: foundedOf(answers.founded)?.y ?? null,
     estimate: taxAdvised !== null ? { amount: taxAdvised, why: `세무사 예상 당기순이익(답). 장부 연말 추정은 ${wonT(estIncome)}` }
       : { amount: estIncome, why: `${st.year}년 연말 추정: 세전이익 ${wonT(yearEnd.pretax)} − 법인세 ${wonT(yearEnd.afterCredits)} − 법인지방소득세 ${wonT(yearEnd.local)}` },
   });

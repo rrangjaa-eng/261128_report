@@ -12,6 +12,13 @@ import type { CreditUse, LineRef } from "./corptax";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 import { headText, hireCredit, type Headcount } from "./headcount";
 import { smeStatus } from "./sme";
+import { normDate } from "../calc/journal";
+
+/** 설립일 답 → 날짜(YYYYMMDD)·해·달. 감면 기간·신용평가 업력·잉여금 첫 해·상시근로자 첫 달이 모두 이것을 쓴다. */
+export function foundedOf(v: unknown): { ymd: string; y: number; m: number } | null {
+  const ymd = normDate(v);
+  return ymd ? { ymd, y: Number(ymd.slice(0, 4)), m: Number(ymd.slice(4, 6)) } : null;
+}
 
 /** 비율 → 「25%」. */
 
@@ -119,7 +126,7 @@ export function judgeCredits(ctx: Ctx) {
   const revenueDetail = ctx.revenueYear.detail;
   const ind = ans("industry") === null ? null : INDUSTRIES[String(ans("industry"))] ?? INDUSTRIES["그 밖의 업종"]!;
   const region = ans("region") as (typeof REGIONS)[number] | null;
-  const foundedYear = ans("founded") === null ? null : Number(String(ans("founded")).slice(0, 4));
+  const foundedYear = foundedOf(ans("founded"))?.y ?? null;
   const age = foundedYear === null ? null : year - foundedYear; // 0 = 창업한 해
 
   const smeCheck = ((): Check => {

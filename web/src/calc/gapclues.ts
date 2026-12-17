@@ -8,7 +8,7 @@ import { plValue } from "./profit";
 import { tradeKey } from "./keys";
 import { lineId, toIso } from "./util";
 import { duplicateLines } from "./dupvouchers";
-import { payLabel } from "./payreq";
+import { isCardPay, payLabel } from "./payreq";
 import { afterWithholding, fitsPay, sameWon, WITHHOLD_RATES } from "./projects";
 import { personLocalRate } from "../closing/rules";
 import { VAT_IN as VAT, vatOfGross } from "./vat";
@@ -260,7 +260,7 @@ export function gapClues(inp: ClueInput): Map<string, Clue[]> {
         text: `이 프로젝트 전표 안에 프로젝트 코드가 빠진 줄 ${cnt(nocode.length)}줄 → 같은 전표라 이 프로젝트 몫일 가능성이 큼(전표 프로젝트 넣기)` });
       if (cd.length) put({ rule: "cost_dup", amount: cd.reduce((a, l) => a + costA(l), 0), lines: cd.slice(0, 5).map((l) => asLine(l, costA(l))), reqs: [],
         text: `같은 날·같은 계정·거래처·금액 원가 전표 ${cnt(cd.length)}줄이 전표번호만 다름 → 같은 증빙을 두 번 입력했는지 확인` });
-      const isCard = (p: CluePay) => /^법인카드/.test(p.partner);   // 카드 요청은 거래처 코드가 없어 요청서의 지급처 글자로만 가린다(줄을 잇는 데는 쓰지 않음)
+      const isCard = (p: CluePay) => isCardPay(p.partner);   // 카드 요청은 거래처 코드가 없어 요청서의 지급처 글자로만 가린다(줄을 잇는 데는 쓰지 않음)
       const cardP = mine.filter((p) => p.status !== "rejected" && isCard(p));
       const cardVat = cardP.reduce((a, p) => a + vatOfGross(p.amount), 0);
       if (cardVat >= 1 && r.cost < r.budget) put({ rule: "card_vat", amount: cardVat, lines: [], reqs: cardP.slice(0, 5).map(reqOf),

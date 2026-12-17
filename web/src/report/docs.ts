@@ -4,7 +4,8 @@
 import { LOANS, inAny } from "../calc/accounts";
 import type { DeptPLPeriod, ExpectedItem, Loan, MonthFlow, Payout, Project, ReportModel, Statement, StatementSection } from "./model";
 import { teamGross, teamGrossRate } from "./model";
-import { addMonthsIso, expectedCarry, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, topBottomProfit, withExpected, type Projection } from "./derive";
+import { cardTradeOf } from "../calc/keys";
+import { addMonthsIso, expectedCarry, isReqExp, takenReqIds, hasBudget, planWindow, ledgerProfit, ledgerRevenue, payGroups, projectBudget, projectFourWeeks, projectRates, preTaxOf, profitOf, shownProjects, sum, topBottomProfit, withExpected, type Projection } from "./derive";
 import { day, esc, fig, figE, md, month, PENDING, rateGap, record, ref } from "./format";
 import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, stackBar } from "./charts";
@@ -32,8 +33,8 @@ export const projection = (m: ReportModel, st: ViewState): Projection => project
 /** 첫 화면 「이번 주 자금」: 자금 현황과 같은 전망(체크해 넣은 계획 없는 지급 요청까지)의 첫 주, 아직 금요일 출금에 넣지 않은 지급 요청(사용자 카드 2026-12-16). */
 export function summaryWeek(m: ReportModel, st: ViewState) {
   const ps = payoutsOf(m, st), w = projectFourWeeks(m.fourWeeks, ps).weeks[0];
-  const taken = new Set(ps.filter((p) => p.checked).map((p) => `req_${p.id}`));
-  const reqs = (m.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && e.id.startsWith("req_") && !taken.has(e.id));
+  const taken = takenReqIds(ps);
+  const reqs = (m.fourWeeks.expected ?? []).filter((e) => e.kind !== "들어옴" && isReqExp(e) && !taken.has(e.id));
   return {
     week: w ? { from: w.from, to: w.to, in: w.in, out: w.out, end: w.end, opening: m.fourWeeks.opening, expIn: w.expIn, expOut: w.expOut } : null,
     req: { n: reqs.length, amount: reqs.reduce((s, e) => s + e.amount, 0) },
@@ -666,8 +667,8 @@ function loanTable(m: ReportModel) {
     // 상세 안내는 지우고(사용자 2026-12-02) 장부끼리 안 맞을 때 경고 한 줄만
     (led !== null && Math.abs(rest) >= 0.5 ? remark(`<b>시산표 차입금 잔액이 차입처별 합계와 ${wonT(Math.abs(rest))} 다름</b>`) : "");
 }
-/** 카드사 거래처 이름(「카드사_끝번호」, calc/recurring 과 같은 규칙)을 대표가 읽는 말로: 「카드 대금(카드사 끝번호)」(사용자 2026-12-04). */
-const cardLabel = (s: string) => { const c = /^([^_\s]+)_(\d{3,4})$/.exec(s.trim()); return c ? `카드 대금(${c[1]} ${c[2]})` : s; };
+/** 카드사 거래처 이름(「카드사_끝번호」, calc/keys cardTradeOf 한 규칙)을 대표가 읽는 말로: 「카드 대금(카드사 끝번호)」(사용자 2026-12-04). */
+const cardLabel = (s: string) => { const c = cardTradeOf(s); return c ? `카드 대금(${c.company} ${c.tail})` : s; };
 function inOutAnnex(m: ReportModel) {
   const lm = m.lastMonth;
   const rows = (xs: { id: string; label: string; amount: number }[], pre: string, kind: string) =>

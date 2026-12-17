@@ -7,6 +7,7 @@
 // - 같은 (은행, 끝 4자리) 계좌가 여러 거래처코드에 있으면 모두 후보로 내고 「여러 곳」(multi)으로 표시한다.
 // - 요청 상세 줄은 지급 요청 목록 줄과 pro_num·quo_num(인트라넷 고유번호)으로만 잇는다. 그 목록 줄의 파트너 이름이 점검 줄의 열쇠다.
 // 계좌번호 원문은 돌려주지 않는다(끝 4자리만).
+import { payDetailKey } from "./payreq";
 import type { RawRow } from "./journal";
 import { tradeKey } from "./keys";
 import { bankCode } from "../transfer/bank";
@@ -58,13 +59,13 @@ export function tradeHints(details: RawRow[], payments: RawRow[], accounts: Hint
   // 목록 줄: pro_num|quo_num → (파트너, 번호)
   const listOf = new Map<string, { name: string; no: string }>();
   for (const r of payments) {
-    const k = `${str(r.pro_num)}|${str(r.quo_num)}`;
+    const k = payDetailKey(r);
     if (str(r.pro_num) && str(r.quo_num) && str(r.파트너)) listOf.set(k, { name: str(r.파트너), no: str(r.번호) });
   }
   // 이름마다 요청 상세(같은 상세가 여러 번 들어와도 한 번만)
   const byName = new Map<string, Map<string, { bank: string; last4: string; ref: string }>>();
   for (const d of details) {
-    const k = `${str(d.pro_num)}|${str(d.quo_num)}`, l = listOf.get(k);
+    const k = payDetailKey(d), l = listOf.get(k);
     const last4 = /^\d{4}$/.test(str(d.번호끝4)) ? str(d.번호끝4) : "";
     if (!l || !last4) continue;
     const m = byName.get(l.name) ?? byName.set(l.name, new Map()).get(l.name)!;
