@@ -57,7 +57,7 @@ const FIN: [FinKey, Area, string, string, "hi" | "lo", Cuts, string, string][] =
   ["icr", "수익성", "이자보상배율", "영업이익 ÷ 이자비용", "hi", [3, 1.5, 1], "배", "영업이익으로 이자를 몇 번 낼 수 있는지(1배 미만이면 이자도 못 냄)"],
   ["fin", "수익성", "금융비용 대 매출", "이자비용 ÷ 매출", "lo", [2, 3, 5], "%", "매출 가운데 이자로 나가는 비율"],
   ["growth", "성장성", "매출액증가율", "올해 ÷ 작년 같은 기간 − 1", "hi", [10, 0, -10], "%", "매출이 작년보다 얼마나 늘었는지"],
-  ["size", "성장성", "매출 규모(올해)", "끝난 달 장부 매출 + 남은 달 예상", "hi", [10_000_000_000, 3_000_000_000, 1_000_000_000], "원", "규모가 클수록 경기 변동을 견디는 힘이 크다고 봄"],
+  ["size", "성장성", "매출 규모(한 해)", "끝난 달 장부 매출 + 남은 달 예상", "hi", [10_000_000_000, 3_000_000_000, 1_000_000_000], "원", "규모가 클수록 경기 변동을 견디는 힘이 크다고 봄"],
   ["collect", "활동성", "매출채권 회수 날수", "세금계산서 발행 → 입금(최근 3달 평균)", "lo", [60, 90, 120], "일", "매출 대금을 며칠 만에 회수하는지"],
   ["turn", "활동성", "총자산회전율", "올해 매출 ÷ 총자산", "hi", [1.5, 1.0, 0.5], "회", "보유 자산으로 매출을 얼마나 일으키는지"],
   ["ocf", "현금흐름", "영업활동 현금흐름", "현금흐름표의 영업활동 합계(올해 누적)", "hi", null, "원", "이익이 실제 현금으로 들어오는지"],
@@ -144,7 +144,7 @@ function finRaw(st: Statements, x: { annual: number; growth: Raw; ocf: number | 
     icr: st.interest > 0 ? { v: st.operating / st.interest } : { v: null, fixed: "좋음", why: "이자비용이 없어 양호로 봄" },
     fin: st.revenue > 0 ? { v: (st.interest / st.revenue) * 100 } : { v: null, why: "매출 없음" },
     growth: x.growth,
-    size: st.revenue > 0 ? { v: annual } : { v: null, why: "매출 없음" },
+    size: annual > 0 ? { v: annual } : { v: null, why: "매출 없음" },
     collect: x.collect === null ? { v: null, why: "최근 3달에 회수가 완료된 매출이 없음" } : { v: x.collect },
     turn: st.totalAssets > 0 ? { v: annual / st.totalAssets } : { v: null, why: "총자산 없음" },
     ocf: x.ocf === null ? { v: null, why: "현금흐름표 자료 없음" } : { v: x.ocf },
@@ -241,7 +241,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
     const lm = f.length === 8 && Number(f.slice(0, 4)) === lyYear ? 12 - (Number(f.slice(4, 6)) - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산
     const base = (lastRev * 12) / lm;
     growth = { v: (annual / base - 1) * 100 };
-    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${won(lastRev)}${lm !== 12 ? `(${lm}개월 → 12개월 환산 ${won(base)})` : ""} 대비 올해 매출(끝난 달 장부 + 남은 달 예상) ${won(annual)}`;
+    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${won(lastRev)}${lm !== 12 ? `(${lm}개월 → 12개월 환산 ${won(base)})` : ""} 대비 올해 ${input.revenueYear.detail}`;
   } else growth = { v: null, why: "작년 같은 기간 장부가 모두 있지 않음(작년 매출을 반영하면 계산)" };
 
   const raw = finRaw(st, { annual, growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
