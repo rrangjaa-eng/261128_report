@@ -14,6 +14,9 @@ import { CLUE_RULES } from "../calc/gapclues";
 import { payLabel } from "../calc/payreq";
 export { payoutsOf, projection, renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, type ViewState } from "./docs";
 
+/** 올해 프로젝트 표의 계산 방법: 화면엔 그리지 않고(표가 위에서 바로 시작, 시안) 줄을 누르면 서랍에 보인다. */
+const PROJ_HOW = "예산 = 인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽(실행가는 쓸 때마다 늘어 미리 보는 예산으로 모자라서). 팀장 승인(정산 끝)이 난 프로젝트는 남은 예산을 예상 출금에 반영하지 않습니다. 원가율 = 1 − 팀 목표 수익률, 없으면 그 팀 완료된 프로젝트의 장부 원가 ÷ 장부 매출(3개 이상), 없으면 회사 전체 같은 비율, 없으면 70%. 남은 예산 = 예산 − 사용액 − 요청(완료된 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출(위하고 장부의 프로젝트 행, 해를 넘긴 프로젝트는 작년분 포함). 장부 매출이 아직 없으면 –. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다. 인트라넷 목록의 프로젝트는 팀장 승인까지 완료된 것만 반영합니다.";
+
 // ───────── 본인 확인표: 모든 숫자 + 근거 전표 + 조언 ─────────
 
 function evBtn(m: ReportModel, r: string) {
@@ -286,10 +289,12 @@ export function renderOwn(m: ReportModel, st: ViewState, part: OwnPart = "todo")
     }).sort((a, b) => Number(b.bad) - Number(a.bad) || a.x.code.localeCompare(b.x.code));
     const sum = (f: (x: PrevYearProject) => number) => rows.reduce((a, q) => a + f(q.x), 0);
     const rev = sum((x) => x.revenue), cost = sum((x) => x.cost);
+    // 계산 방법: 화면에 보이고, 줄 서랍도 이 표의 것(data-how)을 읽는다.
+    const prevHow = `${pv.year}년 분개장 행의 프로젝트 항목 두 번째 [코드]로 연결합니다(올해 표와 같은 키). 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 견적·예산은 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 올려 둔 예전 인트라넷 목록(코드가 글자 그대로 같을 때만)이고 참고만 합니다. 프로젝트 항목이 빈 행과 연말 결산 대체 전표는 어느 프로젝트에도 반영하지 않습니다.`;
     const n = (k: string) => rows.filter((q) => (k === "loss" ? q.bad : k === "low" ? q.rate != null && q.rate < 10 : q.x.carried)).length;
-    return `<div class="pyear-pane" data-pyear-pane="prev"${py === "prev" ? "" : " hidden"}>
+    return `<div class="pyear-pane" data-pyear-pane="prev" data-how="${esc(prevHow)}"${py === "prev" ? "" : " hidden"}>
 <p class="meta">${esc(pv.year)}년 장부(1/1~12/31)의 프로젝트 ${rows.length}개 · 매출 ${won(rev)}원 · 장부 원가 ${won(cost)}원 · 수익률 ${pct(rev ? ((rev - cost) / rev) * 100 : null)}. 해를 넘긴 프로젝트는 ${esc(pv.year)}년 몫만 보입니다.</p>
-${how(`${esc(pv.year)}년 분개장 행의 프로젝트 항목 두 번째 [코드]로 연결합니다(올해 표와 같은 키). 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 견적·예산은 지금 인트라넷에 같은 코드가 있으면 그것, 없으면 올려 둔 예전 인트라넷 목록(코드가 글자 그대로 같을 때만)이고 참고만 합니다. 프로젝트 항목이 빈 행과 연말 결산 대체 전표는 어느 프로젝트에도 반영하지 않습니다.`)}
+${how(esc(prevHow))}
 ${ftWrap("projp", { hint: "행을 누르면 근거가 옆에 열립니다", ph: "번호·이름·거래처", sort: ["rate", 1], chips: [{ k: "all", label: "전부", n: rows.length }, { k: "loss", label: "손실", n: n("loss") }, { k: "low", label: "수익률 10% 아래", n: n("low") }, { k: "carried", label: `${esc(m.asOf.slice(0, 4))}년에도 이어짐`, n: n("carried") }], find: "번호·이름·거래처·팀", limit: 30, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("견적", "quote")}|n`, `${ftSort("예산", "bud")}|n`, ""], rows.map(({ x, rate, bad }) => {
   const k = [...(bad ? ["loss"] : []), ...(rate != null && rate < 10 ? ["low"] : []), ...(x.carried ? ["carried"] : [])];
@@ -460,10 +465,8 @@ ${m.extra?.breakeven ? `<details class="more" id="r-o-bep"><summary>손익분기
 </section>`)}
 
 ${opart("proj", `<section class="doc-sec" id="r-o-proj"><h2 class="vh">프로젝트</h2>
-${yearSeg}<div class="pyear-pane" data-pyear-pane="cur"${py === "prev" ? " hidden" : ""}>
-<p class="meta">살펴볼 것 = 장부 원가가 장부 매출보다 많음(손실). 처음 순서는 살펴볼 것 → 진행 중 → 완료이고, 금액 머리칸을 누르면 큰 순·작은 순으로 바뀝니다.</p>
+${yearSeg}<div class="pyear-pane" data-pyear-pane="cur" data-how="${esc(PROJ_HOW)}"${py === "prev" ? " hidden" : ""}>
 ${teamGoalForm(m)}
-${how("예산 = 인트라넷 실행가와 사전견적 × 원가율 중 큰 쪽(실행가는 쓸 때마다 늘어 미리 보는 예산으로 모자라서). 팀장 승인(정산 끝)이 난 프로젝트는 남은 예산을 예상 출금에 반영하지 않습니다. 원가율 = 1 − 팀 목표 수익률, 없으면 그 팀 완료된 프로젝트의 장부 원가 ÷ 장부 매출(3개 이상), 없으면 회사 전체 같은 비율, 없으면 70%. 남은 예산 = 예산 − 사용액 − 요청(완료된 프로젝트는 0)이고, 부가세를 더해 자금 전망에 '예상' 지출로 따로 들어갑니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출(위하고 장부의 프로젝트 행, 해를 넘긴 프로젝트는 작년분 포함). 장부 매출이 아직 없으면 –. 전표는 매출 +, 원가 −로 보여 합계가 지금까지 이익입니다. 인트라넷 목록의 프로젝트는 팀장 승인까지 완료된 것만 반영합니다.")}
 ${ftWrap("proj", { hint: "행을 누르면 근거가 옆에 열립니다", ph: "번호·이름·거래처", sort: ["rate", 1], chips: [{ k: "all", label: "전부", n: projRows.length }, { k: "run", label: "진행 중", n: projRows.filter((q) => !q.x.done).length }, { k: "done", label: "완료", n: projRows.filter((q) => q.x.done).length }, { k: "low", label: "수익률 10% 아래", n: projRows.filter((q) => q.r.ledger != null && q.r.ledger < 10).length }], group: { label: "팀", options: m.teams.filter((t) => projRows.some((q) => q.x.teamId === t.id)).map((t) => [t.id, t.name] as [string, string]) }, find: "번호·이름·거래처·팀", limit: 30, stack: true },
   table([ftSort("번호", "code", 1), ftSort("프로젝트", "name", 1), ftSort("팀", "team", 1), ftSort("상태", "st", 1), `${ftSort("매출", "rev")}|n`, `${ftSort("장부 원가", "cost")}|n`, `${ftSort("수익률", "rate")}|n`, `${ftSort("예산", "bud")}|n`, `${ftSort("남은 예산", "left")}|n`, ""], projRows.map(({ x, r, b, bad, score }) => {
   const st = x.done ? "완료" : "진행 중";
@@ -481,7 +484,7 @@ ${m.extra?.backlog ? `<details class="more" id="r-o-backlog"><summary>수주 잔
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
 <p class="meta no-print">점검 줄을 고르면 오른쪽에서 바로 처리합니다. 장부는 바뀌지 않고, 「직접 정한 것」에서 되돌립니다.</p>
 <div class="chk-md">${ftWrap("check", { chips: [{ k: "issue", label: "검토할 것", n: fails.length + unknowns.length }, { k: "fail", label: "불일치", n: fails.length }, { k: "unknown", label: "미확인", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
-  table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}<aside class="chk-detail no-print" aria-live="polite"></aside></div>
+  table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용|c-note", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}<aside class="chk-detail no-print" aria-live="polite"></aside></div>
 <dialog id="fix-dialog" class="fix-dialog"></dialog>
 </section>`)}
 </article>`;

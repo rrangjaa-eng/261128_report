@@ -30,7 +30,6 @@ tr.check.is-target + tr > td { background: var(--head); }
 .bar .newprob.ok { color: var(--muted); border-color: var(--rule); font-weight: 500; }
 
 /* 찾기 결과: 「어느 메뉴 › 어느 부분」을 오른쪽에, 기능은 굵게 */
-.find-list { max-height: min(480px, 70vh); }
 .find-list .fk.k-fn { color: var(--ink); font-weight: 700; }
 .find-list li.hint { display: block; color: var(--muted); font-size: 12px; cursor: default; background: none; }
 
@@ -42,7 +41,7 @@ tr.check.is-target + tr > td { background: var(--head); }
 @media (min-width: 1100px) {
   /* 목록 1 : 오른쪽 상세 2(사용자 2026-12-07 「오른쪽 창이 더 자리를 차지하게」, 예전 4:6). */
   .chk-md { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
-  .chk-md > :first-child .check-note, .chk-md > :first-child thead th:nth-child(3), .chk-md tr.check-sub-row { display: none; }
+  .chk-md > :first-child .check-note, .chk-md > :first-child th.c-note, .chk-md tr.check-sub-row { display: none; }
   .chk-md tr.check { cursor: pointer; }
   .chk-md tr.check:hover > td { background: var(--head); }
   .chk-md tr.check.is-sel > td { background: var(--head); }

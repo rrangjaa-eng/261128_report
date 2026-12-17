@@ -32,8 +32,8 @@ export function renderSummary(x: SummaryIn): string {
   const ip = all.reduce((s, r) => s + r.iProfit, 0), bp = all.reduce((s, r) => s + r.bProfit, 0);
   const causes = [...(x.gap?.summary ?? [])].filter((c) => c.n > 0 && !c.key.startsWith("out_")).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2);
   const gapHtml = !x.gap ? `<p class="meta">분개장과 인트라넷 프로젝트 목록을 수집하면 나옵니다.</p>`
-    : `<div class="tw"><table class="today-tbl sum-gap"><thead><tr><th>번호</th><th>프로젝트</th><th class="n">인트라넷 이익</th><th class="n">장부 이익</th><th class="n">차이</th><th>가장 큰 사유</th></tr></thead><tbody>${
-      rows.map((r) => `<tr><td>${esc(r.code)}</td><td class="sum-name"><a href="#own/gap-${esc(encodeURIComponent(r.id))}">${esc(r.name)}</a></td><td class="n">${won(r.iProfit)}</td><td class="n">${won(r.bProfit)}</td><td class="n"><b>${sg(r.diff)}</b></td><td class="sum-mut">${esc(r.why)}</td></tr>`).join("")
+    : `<div class="tw"><table class="today-tbl sum-gap"><thead><tr><th>번호</th><th>프로젝트</th><th class="n c-wide">인트라넷 이익</th><th class="n c-wide">장부 이익</th><th class="n">차이</th><th class="c-wide">가장 큰 사유</th></tr></thead><tbody>${
+      rows.map((r) => `<tr><td>${esc(r.code)}</td><td class="sum-name"><a href="#own/gap-${esc(encodeURIComponent(r.id))}">${esc(r.name)}</a></td><td class="n c-wide">${won(r.iProfit)}</td><td class="n c-wide">${won(r.bProfit)}</td><td class="n"><b>${sg(r.diff)}</b></td><td class="sum-mut c-wide">${esc(r.why)}</td></tr>`).join("")
       || `<tr><td colspan="6" class="meta">장부와 인트라넷 이익이 다른 프로젝트가 없습니다.</td></tr>`}</tbody></table></div>
 <div class="sum-foot"><div class="sum-line"><span>인트라넷 이익 <b>${won(ip)}</b></span><span>장부 이익 <b>${won(bp)}</b></span><span>차이 <b>${sg(bp - ip)}</b></span><span class="sum-unit">단위: 원 · 차이 큰 순</span></div>
 ${causes.length ? `<div class="sum-line sum-why"><span>사유</span>${causes.map((c) => `<span>${esc(c.name)} <b>${sg(c.amount)}</b> · ${c.n}개</span>`).join("")}</div>` : ""}</div>`;

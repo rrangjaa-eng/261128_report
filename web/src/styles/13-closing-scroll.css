@@ -1,12 +1,19 @@
 /* ── 결산·세금 스크롤 줄이기(2026-12-01, 사이트 틀 위): 단계 안을 묶음으로 나눠 한 번에 하나만 보이고,
    머리(요약·결산할 해)·단계 목록·묶음 이름 줄은 고정, 묶음 안(.csec)만 스크롤. 새 색 없음 ── */
-.closing > .fit-scroll { display: flex; flex-direction: column; overflow: hidden; }
-.closing > .fit-scroll > * { flex: none; }
-.closing > .fit-scroll > .csteps-wrap { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; margin-top: 8px; }
-.closing .csteps { position: static; align-self: start; max-height: 100%; overflow: auto; }
-.closing .cdetail { min-height: 0; display: flex; flex-direction: column; }
-.closing .cpart:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.closing .csec:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-right: 2px; }
+.closing > .fit-scroll > .csteps-wrap { margin-top: 8px; }
+.closing .csteps { position: static; }
+.closing .csec:not([hidden]) { padding-right: 2px; }
+/* 고정 틀(넓고 높은 화면만, 11-site-frame.css 와 같은 조건). 휴대폰·낮은 화면·인쇄는 이 규칙이 먹지 않아 흐른다.
+   머리를 펴도 내용 칸이 눌리지 않게 머리는 화면의 2/5까지만, 그 안에서 스크롤. */
+@media screen and (min-width: 861px) and (min-height: 521px) {
+  .closing > .fit-scroll { display: flex; flex-direction: column; overflow: hidden; }
+  .closing > .fit-scroll > * { flex: none; }
+  .closing > .fit-scroll > .csteps-wrap { flex: 1 1 auto; min-height: 0; align-items: stretch; display: flex; flex-direction: column; gap: 0; }
+  .closing .cdetail { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .closing .cpart:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .closing .csec:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .closing > .fit-scroll > .chead[open] { max-height: 40%; overflow: auto; }
+}
 .closing .csec > h3:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 .closing .csec > h4:first-child { margin-top: 0; }
 .subnav { flex: none; display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 0 10px; border-bottom: 1px solid var(--rule); }
@@ -24,30 +31,20 @@
 @media (min-width: 1100px) { .law-form .items { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; } }
 .closing-form .sh-row > details > summary { font-weight: 600; }
 @media (max-width: 860px) {
-  .closing > .fit-scroll > .csteps-wrap { display: flex; flex-direction: column; gap: 0; }
   .closing .csteps { flex: none; align-self: stretch; margin-bottom: 8px; scrollbar-width: none; }
   .closing .csteps::-webkit-scrollbar { display: none; }
   .closing .cstep { min-width: 0; padding: 6px 10px; min-height: 40px; }
-  .closing .cdetail { flex: 1 1 auto; }
   .subnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
   .subnav::-webkit-scrollbar { display: none; }
   .sub-btn { flex: 0 0 auto; white-space: nowrap; padding: 0 8px; font-size: 13px; }
   /* 좁은 화면: 위 요약 세 숫자는 단계 목록의 상태 줄과 같은 값이라 숨긴다(내용 칸을 넓히려고) */
   .closing > .figs { display: none; }
 }
-/* 낮은 화면·인쇄: 고정하지 않고 흐른다. 인쇄는 고른 단계의 묶음을 모두 편다. */
-@media (max-height: 520px), print {
-  .closing > .fit-scroll, .closing .cdetail, .closing .cpart:not([hidden]) { display: block; overflow: visible; }
-  .closing > .fit-scroll > .csteps-wrap { display: block; }
-  .closing .csec:not([hidden]) { overflow: visible; }
-}
+/* 인쇄는 고른 단계의 묶음을 모두 편다. */
 @media print {
   .closing .cpart:not([hidden]) .csec[hidden] { display: block; }
   .closing .subnav, .closing .sec-next, .closing .csteps { display: none; }
 }
-/* 머리를 펴도 내용 칸이 눌리지 않게: 머리는 화면의 2/5까지만, 그 안에서 스크롤 */
-.closing > .fit-scroll > .chead[open] { max-height: 40%; overflow: auto; }
-@media (max-height: 520px), print { .closing > .fit-scroll > .chead[open] { max-height: none; overflow: visible; } }
 /* 좁은 화면 납부 일정: 한 건을 두 줄로(날짜·종류·금액 / 상태·이름) */
 @media (max-width: 640px) {
   .taxpay .ft-stack tbody > tr[data-ft-row]:has(> td[data-l="납부일"]) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 0; align-items: baseline; }
@@ -60,10 +57,6 @@
   .taxpay .ft-stack tr > td[data-l="납부일"] ~ td.c-name > details > summary { font-size: 12px; }
 }
 /* 넓은 화면: 단계 목록을 왼쪽 기둥이 아니라 위 가로 한 줄로(자료 칸을 화면 너비 가득 쓰려고). 이름·상태가 잘리면 title 로 보인다. */
-@media screen and (min-width: 861px) and (min-height: 521px) {
-  .closing > .fit-scroll > .csteps-wrap { display: flex; flex-direction: column; gap: 0; }
-  .closing .cdetail { flex: 1 1 auto; }
-}
 @media screen and (min-width: 861px) {
   .closing .csteps { flex-direction: row; align-self: stretch; margin-bottom: 8px; overflow: visible; max-height: none; flex: none; }
   .closing .cstep { flex: 1 1 0; min-width: 0; border-bottom: 0; border-right: 1px solid var(--line); padding: 7px 10px; min-height: 0; gap: 8px; }

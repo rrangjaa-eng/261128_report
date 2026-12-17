@@ -12,18 +12,17 @@
 .rv-step { display: flex; align-items: center; gap: 10px; }
 .rv-per select { height: 34px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); padding: 0 8px; font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .kdoc b.bad { color: var(--bad); }
-.rv-btn { height: 32px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.rv-btn { height: 32px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rv-btn.ink { border-color: var(--ink); font-weight: 600; }
-.rv-btn.pri { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
-.rv-btn:disabled { opacity: .45; }
+.rv-btn.pri { background: var(--ink); border-color: var(--ink); font-weight: 600; }
+.rv-btn:disabled { opacity: .45; cursor: default; }
 .rv-state { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--rule); margin-bottom: 16px; font-size: 13px; color: var(--muted); }
 .rv-state b { color: var(--ink); }
 .rv-state .sp { flex: 1; }
 .rv-state a { color: var(--ink); text-underline-offset: 3px; }
 .rv-team { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.rv-btn { cursor: pointer; color: var(--ink); font-family: inherit; }
+.rv-btn { color: var(--ink); font-family: inherit; }
 .rv-btn.pri { color: var(--paper); }
-.rv-btn:disabled { cursor: default; }
 
 /* 종이: 거의 흰 바탕 위 흰 종이, 회색 괘선 한 줄 테두리(둥근 모서리·그림자 없음) */
 .report-doc { max-width: 860px; margin: 0 auto 24px; background: var(--paper); border: 1px solid var(--rule); border-radius: 0; box-shadow: none; padding: 36px 44px 44px; }
@@ -32,7 +31,7 @@
 .kdoc .approve th, .kdoc .approve td { border-color: var(--rule); }
 .kdoc .approve th, .kdoc .approve .approve-side { color: var(--muted); }
 .kdoc-title { font-size: 26px; letter-spacing: 0; margin: 10px 0 18px; padding-bottom: 12px; border-bottom: 2px solid var(--ink); }
-.kdoc-info { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.kdoc-info { border-bottom: 1px solid var(--ink); }
 .kdoc-info th, .kdoc-info td { border: 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .kdoc-info th { background: none; color: var(--muted); font-weight: 500; text-align: left; width: 12%; padding-left: 0; }
 .kdoc-info tr:last-child th, .kdoc-info tr:last-child td { border-bottom: 0; }
@@ -50,7 +49,6 @@
 .gist-box .grid td.a .why { display: inline; margin: 0 0 0 8px; font-size: 12.5px; color: var(--muted); }
 .gist-box .grid td.n, .gist-box .grid:has(td.a) td.n { font-size: 14px; font-weight: 700; width: 15%; white-space: nowrap; }
 .gist-box .gist-line { margin: 0 0 8px; font-size: 13.5px; }
-@media screen and (max-width: 860px) { .gist-box table.grid thead, .gist-box table.grid.stack > thead { display: none; } .gist-box table.grid tr, .gist-box table.grid.stack > tbody > tr, .gist-box table.grid.stack > tfoot > tr { padding: 4px 10px; } .gist-box .grid td.q, .gist-box .grid td.n { width: auto; } .gist-box .grid td.a .why { display: block; margin: 2px 0 0; } }
 /* 항목 제목·괘선 표: 사이트 표와 같은 값 */
 .kdoc .item > h2, .kdoc .annex-title { font-size: 17px; margin: 32px 0 10px; padding-bottom: 6px; border-bottom: 1.5px solid var(--ink); }
 .kdoc .grid { border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--ink); }
@@ -66,8 +64,6 @@
 .kdoc .warn, .kdoc .bad { color: var(--bad); }
 
 @media screen and (max-width: 860px) {
-  .rv-head h1 { font-size: 20px; }
-  .rv-ctl { gap: 8px; }
   .rv-head { gap: 10px; } .rv-head h1 { font-size: 18px; }
   .rv-ctl { margin: 8px 0 4px; gap: 6px; }
   .rv-ctl .seg { flex: 1 1 100%; } .rv-ctl .seg a { flex: 1; padding: 0 6px; height: 34px; }
@@ -77,8 +73,6 @@
   .report-doc { border: 0; padding: 14px 2px 28px; margin: 0; }
   .kdoc-info th { width: auto; }
   .kdoc .grid th, .kdoc .grid td { padding-left: 6px; padding-right: 6px; }
-  .gist-box .grid td { padding: 0; }
-  .gist-box table.grid tr:last-child { border-bottom: 0; }
 }
 @media print {
   .rv-head, .rv-ctl, .rv-state { display: none; }
@@ -109,4 +103,39 @@
   .kdoc-week .chart { margin: 4px 0; }
 }
 /* 휴대폰 너비(600px 이하, 인쇄 포함): 보고 요약 칸 너비는 내용대로(09 의 쌓기 모양과 맞춤) */
-@media (max-width: 600px) { .gist-box .grid td.q, .gist-box .grid td.n, .gist-box .grid:has(td.a) td.n { width: auto; } }
+/* 휴대폰(860px 이하) 보고 요약 상자 — 이 상자의 휴대폰 규칙은 여기 한 곳(예전 09·12·20 네 곳에 나뉘어 !important 로 덮던 것).
+   한 건 = 위 줄(확인할 것 · 금액), 아래 줄(판단). 칸이 많은 요약 표(stack, 팀장 보고 실적·연 목표·달성률)는 줄 이름 → 값을 왼쪽에 차례로, 강조 값(key)은 오른쪽. */
+@media screen and (max-width: 860px) {
+  .gist-box table.grid, .gist-box table.grid > tbody { display: block; }
+  .gist-box table.grid > thead, .gist-box table.grid.stack > thead { display: none; }
+  .gist-box table.grid > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  .gist-box table.grid.stack > tbody > tr, .gist-box table.grid.stack > tfoot > tr { padding: 4px 10px; }
+  .gist-box table.grid > tbody > tr:last-child { border-bottom: 0; }
+  .gist-box table.grid > tbody > tr > td { display: block; padding: 0; border: 0; width: auto; }
+  .gist-box .grid td.q { grid-column: 1; grid-row: 1; font-weight: 600; width: auto; }
+  .gist-box .grid td.n { grid-column: 2; grid-row: 1; text-align: right; width: auto; }
+  .gist-box .grid td.a { grid-column: 1 / -1; grid-row: 2; }
+  .gist-box .grid td.a:empty { display: none; }
+  .gist-box .grid td.a .why { display: block; margin: 2px 0 0; }
+  .gist-box .grid tr.key-amt { background: #ececec; }   /* 강조 줄 바탕은 칸마다가 아니라 줄 한 덩어리로 */
+  .gist-box .grid tr.key-amt > td { background: none; }
+  .kdoc .gist-box table.grid.stack > tbody > tr > td:first-child { grid-column: 1; grid-row: 1; }
+  .kdoc .gist-box table.grid.stack > tbody > tr > td.n:not(.key) { grid-column: 1; grid-row: auto; font-size: 14px; }
+  .kdoc .gist-box table.grid.stack > tbody > tr > td.key { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+}
+@media screen and (max-width: 600px) {
+  .gist-box .grid td.q { font-size: 14px; }
+  .gist-box .grid:has(td.a) td.n { width: auto; }
+  .gist-box .grid td:not(.q):not(.a):not(.n) { grid-column: 1 / -1; }   /* 확인할 것·판단·금액이 아닌 칸은 한 줄 전체 */
+}
+/* 휴대폰에서 인쇄(종이 너비 600px 이하): 화면 규칙 대신 종이 괘선 모양 — 줄마다 [확인할 것 ……… 금액] / 판단 / 까닭 */
+@media print and (max-width: 600px) {
+  .gist-box table.grid, .gist-box table.grid tbody { display: block; border-bottom: 0; }
+  .gist-box table.grid tr { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+  .gist-box table.grid tr:last-child { border-bottom: 1.5px solid #000; }
+  .gist-box .grid td { border: 0; width: auto; }
+  .gist-box .grid td.q { grid-column: 1; grid-row: 1; font-size: 14px; width: auto; }
+  .gist-box .grid td.n, .gist-box .grid:has(td.a) td.n { grid-column: 2; grid-row: 1 / span 2; width: auto; }
+  .gist-box .grid td.a { grid-column: 1; grid-row: 2; }
+  .gist-box .grid td:not(.q):not(.a):not(.n) { grid-column: 1 / -1; }
+}

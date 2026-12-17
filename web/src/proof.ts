@@ -107,7 +107,9 @@ export function mountProof(drawer: HTMLElement, scopes: HTMLElement[]) {
     const pairs = rowPairs(row);
     const name = pairs.slice(0, 2).map((p) => p.html.replace(/<span class="sub">.*?<\/span>/g, "").replace(/<[^>]+>/g, "").trim()).filter(Boolean).join(" ");
     const sec = row.closest("section, .opart, .own-sec");
-    const how = sec?.querySelector<HTMLElement>("details.how p, .how p")?.textContent?.trim();
+    // 계산 방법: 줄이 든 부분(연도 칸 등)이 data-how 를 가지면 그것, 아니면 그 칸에 그려진 「계산 방법」 접기.
+    const pane = row.closest<HTMLElement>("[data-how]");
+    const how = (pane && sec?.contains(pane) ? pane.dataset.how : sec?.querySelector<HTMLElement>("details.how p, .how p")?.textContent)?.trim();
     const h = sec?.querySelector("h2:not(.vh), h3:not(.vh)")?.textContent?.trim() ?? sec?.querySelector("h2, h3")?.textContent?.trim();
     const ev = ref ? document.getElementById(`ev-${ref}`) : null;
     const evTable = ev?.querySelector("table.ev")?.outerHTML ?? "";

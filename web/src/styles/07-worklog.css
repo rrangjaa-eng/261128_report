@@ -12,7 +12,6 @@
 .wl-grid4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .wl-line { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
 #wl-met .wl-line { grid-template-columns: 2fr 1fr 1fr 1fr; }
-#wl-ev .wl-line { grid-template-columns: 1fr 1.4fr; }
 .wl-line input { width: 100%; min-width: 0; }
 .wl-more { margin: 14px 0 0; border: 1px solid var(--line); border-radius: 4px; padding: 0 12px; }
 .wl-more > summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
@@ -87,13 +86,12 @@
 .wl-alert { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
 .wl-alert a { color: var(--warn); }
 .wl-paper { margin-top: 8px; }
-.wl-doc .wl-draft { margin: 0; float: left; border: 2px solid #000; padding: 2px 10px; font-weight: 700; letter-spacing: 0.2em; }
+.wl-doc .wl-draft { margin: 0; float: left; border: 2px solid #000; padding: 2px 10px; font-weight: 700; letter-spacing: .3em; }
 .wl-doc .grid td .a, .wl-doc .grid td { overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .wl-grid, .wl-grid3, .wl-grid4 { grid-template-columns: minmax(0, 1fr); }
   .wl-line, #wl-met .wl-line { grid-template-columns: 1fr 1fr; }
   .wl-line input:first-child { grid-column: 1 / -1; }
-  #wl-ev .wl-line { grid-template-columns: minmax(0, 1fr); }
   .wl-acts { margin-left: 0; }
 }
 @media print {
