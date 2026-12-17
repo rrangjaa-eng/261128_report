@@ -1,7 +1,7 @@
 // 차입금별 잔액·만기와 「결산일부터 1년 안에 갚을 금액」(옛 ceo_report/credit.py loans_at).
 //   · 잔액·장기 몫·상환·만기는 calc/loans.ts loanBooks 한 곳에서 센다(자금 현황 차입금 표와 같은 값).
 //     만기 = 사이트에서 직접 넣은 날 → 없으면 위하고 차입금현황(거래처코드로 잇는다). 차입금 계정끼리 대체(장기 → 유동성)는 상환으로 세지 않는다.
-//   · 한 거래처에 차입금현황 줄이 여럿이면 장부 잔액을 나눌 수 없어 차입금현황 줄별 잔액·만기로 본다. 장부에 없는 차입금도 차입금현황 잔액으로 본다.
+//   · 한 거래처에 차입금현황 줄이 여럿이면 장부 잔액을 나눌 수 없어 차입금현황 줄별 잔액·만기로 본다. 장부에 없는 차입금은 차입금현황 잔액(만기는 직접 넣은 날 먼저).
 //   · 1년 안에 갚을 장기차입금(291·293)은 결산 재무상태표에서 유동부채(유동성장기부채)로 옮겨진다 → 유동비율 계산에 넣는다.
 import { normDate, type RawRow } from "../calc/journal";
 import type { LoanBooks } from "../calc/loans";
@@ -34,18 +34,20 @@ export function loansAt(lb: LoanBooks, asOf: string, year: number): LoanAt[] {
     else status = "1년 넘음";
     out.push({ name, trade, balance, balanceFrom: from, long: Math.min(Math.max(long, 0), balance), due, kind, within, status });
   };
-  const fromRows = (k: string, rows: RawRow[]) => {
-    for (const r of rows) one(str(r.nm_trade) || `거래처 코드 ${k}`, k, parseAmount(r.mn_janac) ?? 0, "차입금현황", 0, normDate(r.da_expire), str(r.ty_refund2), 0);
-  };
+  const fromRow = (k: string, r: RawRow, due: string | null) =>
+    one(str(r.nm_trade) || `거래처 코드 ${k}`, k, parseAmount(r.mn_janac) ?? 0, "차입금현황", 0, due, str(r.ty_refund2), 0);
+  for (const [k, rows] of lb.listedRows) {
+    // 한 거래처에 차입금현황 줄이 여럿이면 장부 잔액을 나눌 수 없어 줄별 잔액·만기로 본다.
+    if (rows.length > 1) { for (const r of rows) fromRow(k, r, normDate(r.da_expire)); continue; }
+    // 장부에 없는 차입금은 차입금현황 잔액, 만기는 직접 넣은 날 → 차입금현황.
+    if (!lb.booked.has(k)) fromRow(k, rows[0]!, lb.dueInput[k] ?? normDate(rows[0]!.da_expire));
+  }
   for (const b of lb.loans) {
-    const rows = lb.listedRows.get(b.key) ?? [];
-    // 한 거래처에 차입금이 여럿이고 직접 넣은 만기도 없으면 장부 잔액을 나눌 수 없어 차입금현황 줄별로 본다.
-    if (rows.length > 1 && b.dueFrom !== "입력") { fromRows(b.key, rows); continue; }
+    if ((lb.listedRows.get(b.key)?.length ?? 0) > 1) continue;
     const last = b.repayments.at(-1)?.date.slice(0, 6);
     const lastRepay = last ? b.repayments.filter((x) => x.date.startsWith(last)).reduce((a, x) => a + x.amount, 0) : 0;
     one(b.name || `거래처 코드 ${b.key}`, b.key, b.balance, "장부", b.long, b.due, b.kind, lastRepay);
   }
-  for (const o of lb.onlyListed) fromRows(o.key, o.rows);
   return out.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
 }
 

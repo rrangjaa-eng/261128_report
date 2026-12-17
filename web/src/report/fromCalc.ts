@@ -485,7 +485,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const tpY = teamProfit(lines, yearStart, ytdEnd), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
   const profitOfDept = (tp: typeof tpY, code: string) => tp.depts.find((d) => d.code === code)?.profit ?? 0;
   const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
-  // 목표 수익률(팀 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0~100 만.
+  // 목표 수익률(팀 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0 이상 100 미만만(calc/targets.ts).
   const goalRate = (id: string) => { const v = opts.targets?.[`${id}:rate`]; return isGoalRate(v) ? v : null; };
   const teams: Team[] = teamCodes.map(([code, name]) => {
     const id = teamIdOf(code), g = goal(id);

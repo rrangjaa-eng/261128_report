@@ -74,6 +74,10 @@ export interface LoanBooks {
   onlyListed: { key: string; name: string; listed: number; rows: RawRow[] }[];
   /** 차입금현황 줄(거래처코드별). 한 거래처에 여러 줄이면 만기·방식을 장부 잔액에 붙일 수 없어 여기서 줄별로 본다. */
   listedRows: Map<string, RawRow[]>;
+  /** 장부(초기이월·분개장)에 차입금 줄이 있는 거래처코드(잔액 0 포함). */
+  booked: Set<string>;
+  /** 직접 넣은 만기일(거래처코드 → YYYYMMDD). 장부에 없는 차입금에도 쓴다. */
+  dueInput: LoanDue;
 }
 
 /**
@@ -104,6 +108,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
     if (l.tradeName) b.name = l.tradeName;
   }
   const noTrade = m.get("")?.balance ?? 0;
+  const booked = new Set([...m.keys()].filter(Boolean));
   m.delete("");
   // 차입금현황: 거래처코드로만 잇는다. 같은 거래처코드가 여러 줄이면 어느 줄의 만기인지 알 수 없어 만기·방식은 쓰지 않는다.
   const listed = new Map<string, RawRow[]>();
@@ -127,7 +132,7 @@ export function loanBooks(inp: { lines: JournalLine[]; openingRows: RawRow[]; lo
     if (!b.name) b.name = b.key;
   }
   const loans = [...m.values()].filter((b) => Math.abs(b.balance) >= 0.5).sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
-  return { loans, noTrade, onlyListed, listedRows: listed };
+  return { loans, noTrade, onlyListed, listedRows: listed, booked, dueInput };
 }
 
 /** 6개월 전망(loanMaturities)에 넘길 줄: 잔액은 장부, 만기는 쓰는 만기일(입력 우선). 만기를 모르는 건은 뺀다(noDue 로 따로 알림). */

@@ -9,7 +9,8 @@ export const SME_SURE = 400e8;
 
 export interface SmeStatus { ok: boolean | null; label: string; why: string }
 /** revenueYear = 결산의 한 해 매출 예상(build.ts 한 곳에서 셈). independent = 답 「대기업 계열·지분 30% 이상」(예/아니오/모름). */
-export function smeStatus(revenueYear: number, independent: unknown): SmeStatus {
+export function smeStatus(revenueYear0: number, independent: unknown): SmeStatus {
+  const revenueYear = Math.round(revenueYear0);   // 원 단위로 반올림한 뒤 견줌(결산·감면 판단이 같은 값)
   if (revenueYear >= SME_CEILING) return { ok: false, label: "중소기업(매출 기준)", why: "어느 업종이든 중소기업 기준을 넘음" };
   if (independent === "예") return { ok: false, label: "중소기업(독립성)", why: "대기업 계열·다른 회사 지분 30% 이상이라고 답함" };
   if (revenueYear >= SME_SURE) return { ok: null, label: "중소기업(매출 기준)", why: "업종별 기준(40,000,000,000원~150,000,000,000원) 확인 필요" };
