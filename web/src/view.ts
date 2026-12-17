@@ -5,6 +5,7 @@ import type { IntegrityReport } from "./calc/integrity";
 import { share } from "./calc/keys";
 import { collectPlan, seoulDay, BUNDLES, bundleGroups, bundleSteps, dueSteps } from "./collectPlan";
 import { seoulWhen, toIso } from "./calc/util";
+import { amt } from "./calc/money";
 
 /** 확장이 모으는 자료(확장 extension/src/lib.js 의 SOURCES 와 같은 순서·이름, 시험이 맞춰 봄). */
 export const ALL_SOURCES: Record<string, string> = {
@@ -122,7 +123,7 @@ export function renderRun(st: RunStatus): string {
 
 const STATE = { ok: "통과", fail: "불일치", unknown: "미확인" } as const;
 const TABLE_MAX = 30;
-const num = (n: number | null) => (n === null ? "—" : n.toLocaleString("ko-KR"));
+const num = (n: number | null) => amt(n);   // 금액 칸(calc/money 한 곳)
 const isoDay = toIso;
 
 const RANK: Record<string, number> = { fail: 0, unknown: 1, note: 2, ok: 3 };

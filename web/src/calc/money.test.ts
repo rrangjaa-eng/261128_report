@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { eokT } from "./money";
 import { parseAmount, readPair } from "./money";
 
 describe("parseAmount", () => {
@@ -93,5 +94,12 @@ describe("금액 꼴", () => {
     expect(eok(-84_100_000)).toBe("−8,410만");
     expect(eok(9000)).toBe("9,000원");
     expect(eok(0)).toBe("0");
+    expect(eok(NaN)).toBe("—");
+  });
+  it("글 속 요약: 억·만 뒤에 「원」 한 번(만 원 미만도 「원원」 안 됨)", () => {
+    expect(eokT(447_700_000)).toBe("4억 4,770만원");
+    expect(eokT(3000)).toBe("3,000원");
+    expect(eokT(-3000)).toBe("−3,000원");
+    expect(eokT(0)).toBe("0원");
   });
 });

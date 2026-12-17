@@ -10,7 +10,7 @@ import { editId, paygKey, paygName, paygWhat, type EditKind } from "./edits";
 import { bulletChart, columnsChart, lineChart, short, stackBar } from "./charts";
 import { isoMonthEnd as monthEnd, toIso } from "../calc/util";
 import { earlyWord } from "./changes";
-import { wonT } from "../calc/money";
+import { eokT, wonT } from "../calc/money";
 
 /** 대표 보고의 프로젝트 이름: 앞에 [번호]를 붙인다(2026-12-01 사용자). 번호는 줄이 바뀌어도 쪼개지지 않게. */
 /** 긴 이름 줄임표(사용자 2026-12-02 점검: 모든 보고 표에서 프로젝트명·거래처명은 일정 폭에서 …, 전체 이름은 마우스를 올리면). */
@@ -216,7 +216,7 @@ const vs = (label: string, now: number, prev: number | null | undefined) =>
 
 /** 최소 보유현금 기준으로 돈이 모자라는지 */
 const spare = (m: ReportModel, low: number) => low - m.minCash;
-const keepText = (m: ReportModel) => `최소 보유현금 ${eok(m.minCash)}원`;
+const keepText = (m: ReportModel) => `최소 보유현금 ${eokT(m.minCash)}`;
 /** "(최소 보유현금 N원 포함)" — 정하지 않았으면(0) 빈 글자 */
 /** 판단은 확정분(그래프·표와 같은 값)으로 한다. 어림 예상(남은 예산·미수)은 표 아래 한 줄에만(사용자 2026-12-04 「전부 고쳐」: 요약·그래프·표 숫자를 하나로). */
 interface Low { when: string; bal: number }
@@ -224,8 +224,8 @@ const lowAnswer = (m: ReportModel, w: Low) => {
   const ok = spare(m, w.bal) >= 0;
   const head = ok ? `<b>부족하지 않음.</b>` : `<b>부족.</b>`;
   // 상세 안내(예상 넣으면·최소 보유현금 포함)는 지움(사용자 2026-12-02).
-  const base = `가장 적은 ${w.when}에 ${eok(w.bal)}원 남음.`;
-  const keep = ok ? "" : m.minCash ? ` 최소 보유현금보다 ${eok(-spare(m, w.bal))}원 적음.` : ` ${eok(-w.bal)}원 부족.`;
+  const base = `가장 적은 ${w.when}에 ${eokT(w.bal)} 남음.`;
+  const keep = ok ? "" : m.minCash ? ` 최소 보유현금보다 ${eokT(-spare(m, w.bal))} 적음.` : ` ${eokT(-w.bal)} 부족.`;
   return `${head} ${base}${keep}`;
 };
 
@@ -305,7 +305,7 @@ export function fcLine(m: ReportModel): string {
   if (!f) return "";
   const d = f.actual - f.predicted;
   const r = f.predicted ? `, 오차 ${((Math.abs(d) / Math.abs(f.predicted)) * 100).toFixed(1)}%` : "";
-  return `지난 예상과 실제: ${md(f.made)}에 예상한 ${md(f.on)} 잔액 ${eok(f.predicted)}원, 실제 ${eok(f.actual)}원${d === 0 ? "(예상과 같음)" : `(예상보다 ${eok(Math.abs(d))}원 ${d > 0 ? "많음" : "적음"}${r})`}.`;
+  return `지난 예상과 실제: ${md(f.made)}에 예상한 ${md(f.on)} 잔액 ${eokT(f.predicted)}, 실제 ${eokT(f.actual)}${d === 0 ? "(예상과 같음)" : `(예상보다 ${eokT(Math.abs(d))} ${d > 0 ? "많음" : "적음"}${r})`}.`;
 }
 function fourWeeks(m: ReportModel, pj: Projection) {
   const hasExp = m.fourWeeks.expected.length > 0;
@@ -321,7 +321,7 @@ function fourWeeks(m: ReportModel, pj: Projection) {
   const lw = lastOf(pj.weeks);
   return chart + grid(["기간", "입금 예정|n", "출금 예정|n", "주말 잔액|n"],
     pj.weeks.map((w, i) => `<tr>${wk(w)}${n(eok(w.in))}${n(eok(w.out))}${n(figE(`fw-w${i}`, w.end))}</tr>`)) +
-    (lw && lw.endExp !== lw.end ? remark(`예상까지 계산한 ${weekName(lw.from)} 주말 잔액 ${eok(lw.endExp)}원.`) : "") +
+    (lw && lw.endExp !== lw.end ? remark(`예상까지 계산한 ${weekName(lw.from)} 주말 잔액 ${eokT(lw.endExp)}.`) : "") +
     (fcLine(m) ? remark(fcLine(m)) : "");
 }
 
@@ -371,9 +371,9 @@ function monthsParts(m: ReportModel, ms: MonthFlow[], y: string, chartLabel = "�
   const [inL, outL] = o.mixed ? ["입금(예정 포함)", "출금(예정 포함)"] : ["입금 예정", "출금 예정"];
   return { chart, table: grid(["달", `${inL}|n`, `${outL}|n`, ...(hasDep ? ["정기예금 잔액|n"] : []), "월말 잔액|n"], rows.map((f) => `<tr>${mc(f)}${n(eok(f.in))}${n(eok(f.out))}${hasDep ? n(f.depositEnd == null ? "" : eok(f.depositEnd)) : ""}${n(figE(`flow-${f.month}`, f.end))}</tr>`)) +
     // 「예상까지」는 표 칸이 아니라 한 줄: 3개월 뒤 달(자금계획을 받는 마지막 달) 말 잔액(사용자 2026-12-04). 지난 달 섞인 표(연간)는 넣지 않는다.
-    (() => { if (o.mixed || !hasExp) return ""; const t = addMonthsIso(m.asOf.slice(0, 7), 3), f = rows.find((x) => x.month === t) ?? lastOf(rows); return f.endExp !== f.end ? remark(`예상까지 계산한 ${month(f.month, y)} 말 잔액 ${eok(f.endExp)}원.`) : ""; })() +
+    (() => { if (o.mixed || !hasExp) return ""; const t = addMonthsIso(m.asOf.slice(0, 7), 3), f = rows.find((x) => x.month === t) ?? lastOf(rows); return f.endExp !== f.end ? remark(`예상까지 계산한 ${month(f.month, y)} 말 잔액 ${eokT(f.endExp)}.`) : ""; })() +
     // 상세 안내(월말 잔액 정의·정기예금·예상 넣으면)는 지우고 큰 지출 한 줄만(사용자 2026-12-02)
-    (ev.length ? remark(`큰 지출(${eok(BIG_EVENT)}원 이상): ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.`) : "") };
+    (ev.length ? remark(`큰 지출(${eokT(BIG_EVENT)} 이상): ${ev.map((e) => `${md(e.date)} ${e.kind}(${esc(e.label)}) ${eok(e.amount)}`).join(", ")}.`) : "") };
 }
 
 // ───────── 대표 주간 ─────────

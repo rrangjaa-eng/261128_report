@@ -55,7 +55,7 @@ import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
-import { wonT } from "./calc/money";
+import { amt, wonT } from "./calc/money";
 setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화면 아래 한 줄로(failNote.ts)
 mountEllipsisTitle();
 
@@ -150,7 +150,7 @@ function drawToday() {
       // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
       const whole = r.내용 === "이 점검 전체";
       const vis = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim()))).slice(0, 3)
-        .map(([, v]) => (typeof v === "number" ? v.toLocaleString("ko-KR") : String(v)));
+        .map(([, v]) => (typeof v === "number" ? amt(v) : String(v)));
       const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
       const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
       if (fx) acts.push({ label: FIX_TODO[kind]![1], fix: fx });

@@ -345,9 +345,11 @@ function plRows(st: Statements, f: number, rm: RemainSum | null = null): TaxEsti
 
 const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
 /** 세율 구간 이름: 과세표준이 닿는 구간까지만(최소 둘째 구간까지). 예: 「2억 이하 10%, 넘는 금액 20%」. */
+/** 구간 경계는 정확해야 한다: 억 단위로 딱 떨어지면 「2억」, 아니면 원 단위까지(검토 2026-12-17). */
+const edge = (n: number) => (n % 1e8 === 0 ? eok(n) : wonT(n));
 export function rateLabel(brackets: [number, number][], base: number): string {
   let n = brackets.findIndex(([hi]) => base <= hi) + 1;
   n = Math.max(2, n || brackets.length);
-  return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${eok(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${eok(hi)}까지 ${pct(r)}`)).join(", ");
+  return brackets.slice(0, n).map(([hi, r], i) => (i === 0 ? `${edge(hi)} 이하 ${pct(r)}` : i === n - 1 ? `넘는 금액 ${pct(r)}` : `${edge(hi)}까지 ${pct(r)}`)).join(", ");
 }
 export const won = (n: number | null | undefined) => wonT(n);

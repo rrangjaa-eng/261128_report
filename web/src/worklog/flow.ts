@@ -8,7 +8,7 @@ import { grid, item } from "../report/docs";
 import { dot, md, rootSeg } from "./aggregate";
 import { doneBy, rootOfThread } from "./thread";
 import { entryDetailSegs } from "./draft";
-import { wonT } from "../calc/money";
+import { amt } from "../calc/money";
 
 /** 전표 줄의 건별 목록(사용자 2026-12-01 「전표별 목록 펼쳐 보기」): 입력 시각·전표 열쇠·장부 사실(계정·거래처·금액, 원문 그대로). */
 export interface FlowVoucher { time: string; key: string; fact?: VoucherFact }
@@ -86,7 +86,7 @@ const nf = (v: number) => v.toLocaleString("ko-KR");
 /** 시간 줄 아래 펼쳐 보는 전표별 목록. 화면에서만(인쇄는 시간 요약만, 사용자 2026-12-01 선택). */
 function voucherList(xs: FlowVoucher[]): string {
   const day = (k: string) => `${+k.slice(4, 6)}. ${+k.slice(6, 8)}.`;
-  const rows = xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${day(v.key)} ${+v.key.slice(9)}번</td><td>${esc(v.fact?.account || "-")}</td><td>${esc(v.fact?.trade || "-")}</td><td class="n">${v.fact ? `${wonT(v.fact.amount)}` : "-"}</td></tr>`);
+  const rows = xs.map((v) => `<tr><td class="d">${v.time}</td><td class="d">${day(v.key)} ${+v.key.slice(9)}번</td><td>${esc(v.fact?.account || "-")}</td><td>${esc(v.fact?.trade || "-")}</td><td class="n">${v.fact ? amt(v.fact.amount) : "-"}</td></tr>`);
   return `<details class="wl-vlist no-print"><summary>전표 ${nf(xs.length)}건 보기</summary>${grid(["입력 시각", "전표(일자·번호)", "계정", "거래처", "금액|n"], rows)}<p class="note">계정 = 차변 중 가장 큰 줄(부가세대급금 제외), 금액 = 차변 합계. 분개장 원문 값 그대로.</p></details>`;
 }
 /** 고친·지운 전표 펼쳐 보기(화면에서만). */
