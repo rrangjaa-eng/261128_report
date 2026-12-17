@@ -5,6 +5,7 @@ import { creditLawState, creditLaws, creditNumbers } from "./creditlaw";
 import { itemsFor, watchList, type WatchRow, type WatchStore } from "./lawwatch";
 import { RULE_KEYS, linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleCause, type RuleKey, type RuleStatus } from "./rules";
 import { toIso } from "../calc/util";
+import { amt } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
@@ -50,7 +51,7 @@ const ASK = [
 ];
 
 // 값 고치기(2026-12-01 사용자: 글로 고치지 말고 숫자 등으로): 원·비율은 숫자 칸 하나, 구간은 「상한 원까지 세율 %」 줄들과 줄 더하기·빼기.
-const won = (n: number) => (Number.isFinite(n) ? n.toLocaleString("ko-KR") : "");
+const won = (n: number | null | undefined) => amt(n, "");
 const pctNum = (r: number) => String(+(r * 100).toFixed(4));
 const wonIn = (attr: string, v: string, label: string) =>
   `<input ${attr} type="text" inputmode="numeric" autocomplete="off" value="${v}" aria-label="${esc(label)}" class="law-won">`;

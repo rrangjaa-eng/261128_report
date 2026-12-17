@@ -3,11 +3,12 @@
 import type { FindItem } from "./shell";
 import type { ReportModel } from "./report/model";
 import { projectRates } from "./report/derive";
+import { wonT } from "./calc/money";
 
 const PENDING = "팀장 승인 전";
 /** 그릴 줄이 없는 프로젝트(팀장 승인 전인데 차이가 없음 등): 차이표는 차이 있는 줄만, 프로젝트 표는 승인 끝난 것만 그리므로 화면에 그 줄이 없다. 찾기 오른쪽 숫자로 답하고 Enter 는 손익·프로젝트로. */
 const NO_ROW = "#results/proj";
-const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
+const w = (n: number | null | undefined) => wonT(n);
 const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
 const diffW = (n: number) => (n > 0 ? "+" : "") + w(n);
 

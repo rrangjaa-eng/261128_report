@@ -4,6 +4,7 @@ import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
 import { cutPages, heightBelow, ownOverflow, pageOf, pagerText } from "../pager";
+import { amt } from "../calc/money";
 
 export interface FtChip { k: string; label: string; n: number }
 export interface FtOpt {
@@ -179,7 +180,7 @@ export function ftApply(box: HTMLElement, s: FtState) {
   // 합계 줄(tfoot 의 [data-ft-sum="칸"]·[data-ft-n]): 쪽이 아니라 거른 줄 전부의 합과 건수. 거르기·찾기를 따라 바뀐다.
   box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-sum]").forEach((c) => {
     const col = c.dataset.ftSum!, key = `s${col.charAt(0).toUpperCase()}${col.slice(1)}`;
-    c.textContent = Math.round(hits.reduce((a, r) => a + (Number(r.dataset[key]) || 0), 0)).toLocaleString("ko-KR").replace(/^-/, "−");
+    c.textContent = amt(hits.reduce((a, r) => a + (Number(r.dataset[key]) || 0), 0));
   });
   box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-n]").forEach((c) => { c.textContent = hit === total ? `${total.toLocaleString("ko-KR")}` : `${hit.toLocaleString("ko-KR")}`; });
   markWords(box, [...on], words);

@@ -24,6 +24,7 @@ import { setFacts, type FactsOf } from "./draft";
 import { guessArea, learnArea } from "./area";
 import { findProjects, recentProjects, type PickProject } from "./projpick";
 import { opt, nf, dueOf, nextRow as nextRowOf, nCount, nCountText, projPickHtml, projListHtml, qtyRow, evRow, mRow, tabCounts, stepsHtmlOf, caseTodosHtml, nowHtmlOf, tidyHtmlOf, areaCellHtml, routinePartHtml, ledgerSnapOf, wrapHtmlOf, yearPicksHtml } from "./uiParts";
+import { wonT } from "../calc/money";
 export { dueOf };
 
 type Part = "write" | "todo" | "case" | "past" | "flow" | "report";
@@ -375,7 +376,7 @@ ${routinePart()}`;
     for (const c of vs) if (c.text) xs.push(c.text);
     const warn = vs.map((c) => c.note).filter((x): x is string => !!x);
     const amt = e.detail?.impact?.amount;
-    if (amt != null && vs.length && vs.every((c) => c.fact)) { const sum = vs.reduce((a, c) => a + c.fact!.amount, 0); if (sum !== amt) warn.push(`적은 금액 ${nf(amt)}원 · 장부 ${nf(sum)}원`); }
+    if (amt != null && vs.length && vs.every((c) => c.fact)) { const sum = vs.reduce((a, c) => a + c.fact!.amount, 0); if (sum !== amt) warn.push(`적은 금액 ${wonT(amt)} · 장부 ${wonT(sum)}`); }
     return (xs.length ? `<span class="meta wl-sub">원자료: ${xs.map(esc).join("; ")}</span>` : "") + (warn.length ? `<span class="meta wl-sub"><strong class="wl-warn">${warn.map(esc).join(" · ")}</strong></span>` : "");
   }
   function ledgerSnap(r: Report): Record<string, string> { return ledgerSnapOf(wl, r); }

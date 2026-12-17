@@ -19,9 +19,10 @@ import { TRANSFER_SPLITS, readSavedSplits, splitsOn, saveSplits, type SavedSplit
 import { textSheetXlsx } from "./xlsx";
 import type { PayoutCheckStore } from "../payouts/checks";
 import { toIso } from "../calc/util";
+import { amt, wonT } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number) => (n || 0).toLocaleString("ko-KR");
+const won = (n: number | null | undefined) => amt(n);
 const isoDay = toIso;
 
 /** 열린 입력 칸: 계좌 넣기(거래처코드) · 고치기(계좌 id) · 나누기(거래처코드). */
@@ -75,7 +76,7 @@ export function renderTransfer(s: TransferState): string {
   <h2 class="sr">대량이체 파일(신한)</h2>
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${s.unreadable}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
   ${s.done && s.accounts && !s.accError ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
-  <div class="pay-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label><span class="count">${won(total)}원</span></div>${list}</div>
+  <div class="pay-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">지급일 <input type="date" id="pay-date" value="${isoDay(s.payDate)}"></label><span class="count">${wonT(total)}</span></div>${list}</div>
   <div class="pay-col pay-right">${result}</div></div>
 </section>`;
 }
@@ -134,7 +135,7 @@ function renderResult(s: TransferState, lines: TransferLine[], blocked: Blocked[
   const bsum = blocked.reduce((a, b) => a + b.amount, 0);
   const sentKeys = [...new Set(lines.filter((l) => l.picks.some((p) => sent.has(p.sig))).map((l) => l.key))];
   const tb = (t: PayTab, label: string, cls = "") => `<button type="button" role="tab" data-pay-tab="${t}"${cls ? ` class="${cls}"` : ""} aria-pressed="${tab === t}" aria-selected="${tab === t}">${label}</button>`;
-  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일 반영 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}행 · ${won(useSum)}원`)}${tb("no", `미반영 ${blocked.length}건${blocked.length ? ` · ${won(bsum)}원` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
+  const tabs = `<div class="stabs pay-tabs no-print" role="tablist">${tb("put", `파일 반영 ${use.length < lines.length ? `${use.length}/${lines.length}` : lines.length}행 · ${wonT(useSum)}`)}${tb("no", `미반영 ${blocked.length}건${blocked.length ? ` · ${wonT(bsum)}` : ""}`, blocked.length ? "warn" : "")}${tb("saved", `저장된 계좌 ${won(accN)}곳`)}
   ${tab === "put" && sentKeys.length && sentKeys.some((k) => !skip.has(k)) ? `<button type="button" class="link-btn pay-skip-sent" data-act="skip-sent" data-keys="${esc(sentKeys.join("\u001f"))}">만든 파일에 있는 ${sentKeys.length}행 제외</button>` : ""}<button type="button" class="tool-btn is-main pay-make" id="pay-make"${use.length ? "" : " disabled"}>이체 파일 만들기${use.length ? ` (${use.length}행)` : ""}</button></div>`;
   const body = tab === "put" ? put : tab === "no" ? no + (accN ? "" : renderSaved(s)) : renderSaved(s);
   return `<div class="pay-result">${tabs}${body}</div>`;
@@ -195,7 +196,7 @@ function renderForm(s: TransferState): string {
   const one = accs[0];
   const mains = accs.length > 1 ? `<p class="pay-mains meta">기본 계좌: ${accs.map((a) => a.main ? `${accLabel(a)} <span class="pay-main">기본</span>` : `<button type="button" class="link-btn" data-act="main" data-id="${esc(a.id)}">${accLabel(a)}을 기본으로</button>`).join(" · ")}</p>` : "";
   return `<form class="pay-form" data-form="split" data-need="${need}">
-  <p class="pay-form-head"><b>${esc(one?.name || "거래처")}</b> <span class="meta">지급액 ${won(need)}원을 나눠 보내기(다른 계좌로, 또는 같은 계좌에 여러 번)</span></p>
+  <p class="pay-form-head"><b>${esc(one?.name || "거래처")}</b> <span class="meta">지급액 ${wonT(need)}을 나눠 보내기(다른 계좌로, 또는 같은 계좌에 여러 번)</span></p>
   <table class="pay-split"><tbody>${rows.map((r) => splitRow(accs, r.id, r.amount)).join("")}</tbody></table>
   <div class="tool-row pay-split-tools"><button type="button" class="tool-btn is-small" data-act="addrow">행 추가</button><span class="pay-even"><label>첫 행 계좌로 <input name="times" inputmode="numeric" autocomplete="off" placeholder="2" aria-label="몇 번에 나눌지"> 번</label><button type="button" class="tool-btn is-small" data-act="even">같은 금액으로 나누기</button></span></div>
   <p class="pay-left meta" aria-live="polite">${leftText(need, given)}</p>
@@ -218,7 +219,7 @@ export function evenParts(need: number, n: number): number[] {
 }
 
 const leftText = (need: number, given: number) =>
-  given === need ? `나눈 합계 ${won(given)}원 — 지급액과 같습니다.` : `나눈 합계 ${won(given)}원 · 남은 금액 <b>${won(need - given)}원</b>`;
+  given === need ? `나눈 합계 ${wonT(given)} — 지급액과 같습니다.` : `나눈 합계 ${wonT(given)} · 남은 금액 <b>${wonT(need - given)}</b>`;
 
 /** 체크한 지급 중 그 거래처코드의 합계. */
 function sumFor(s: TransferState, key: string) {
@@ -405,7 +406,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       if (parts.some((p) => Number.isNaN(p.amount) || p.amount < 0)) { formError("금액은 0 이상 원 단위 숫자로 입력해 주세요."); return; }
       const use = parts.filter((p) => p.amount > 0);
       const sum = use.reduce((a, p) => a + p.amount, 0);
-      if (sum !== need) { formError(`나눈 합계 ${won(sum)}원이 지급액 ${won(need)}원과 다릅니다.`); return; }
+      if (sum !== need) { formError(`나눈 합계 ${wonT(sum)}이 지급액 ${wonT(need)}과 다릅니다.`); return; }
       if (use.length === 1) {
         // 한 계좌에 전액이면 나누기가 아니라 그 계좌를 기본으로 쓰는 것.
         s.splits.delete(o.key);
@@ -483,7 +484,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     await addLog(d.backend, entry).catch(failed("이체 파일 기록을 저장하지 못했습니다"));
     s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다(「이미 만든 파일에 있음」 표시가 늦을 수 있음)")(e); return s.log; });
     d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
-    s.done = `${file} 내려받음 — ${lines.length}행 ${won(lines.reduce((x, l) => x + l.amount, 0))}원`;
+    s.done = `${file} 내려받음 — ${lines.length}행 ${wonT(lines.reduce((x, l) => x + l.amount, 0))}`;
     draw();
   }
 

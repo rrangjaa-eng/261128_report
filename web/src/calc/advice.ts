@@ -2,6 +2,7 @@
 // 모르는 값(null)은 규칙을 건너뛴다. 0 으로 보지 않는다.
 import type { CheckResult } from "./checks";
 import { tradeKey } from "./keys";
+import { wonT } from "./money";
 
 export type Level = "주의" | "확인" | "참고";
 export interface Advice { id: string; level: Level; text: string }
@@ -28,7 +29,7 @@ export interface AdviceRules {
   invoiceDays?: number;    // 기본 7일
 }
 
-const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+const won = (n: number | null | undefined) => wonT(n);
 const md = (d: string) => `${+d.slice(4, 6)}월 ${+d.slice(6, 8)}일`;
 const ORDER: Record<Level, number> = { 주의: 0, 확인: 1, 참고: 2 };
 

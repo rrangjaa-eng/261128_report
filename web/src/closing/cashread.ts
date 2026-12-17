@@ -3,9 +3,10 @@
 // 용어는 업무 용어로 쓴다(사용자 2026-12-01: 「돈」 같은 말 대신 업무 용어). 쉬운 뜻은 설명 문장으로만 붙인다.
 // 옛 프로그램과 다른 곳: 매출채권 회수기간(최근 3달 ↔ 그 전) 문장은 뺐다 — 회수기간은 자금 화면이 따로 계산한다.
 import { ITEMS, type CashKey, type CashStatement } from "./cashstmt";
+import { wonT } from "../calc/money";
 
 export type Level = "ok" | "warn" | "info";
-const W = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(Math.round(n)).toLocaleString("ko-KR")}원`;
+const W = (n: number | null | undefined) => wonT(n);
 const BIG = 10_000_000;
 const label = (k: CashKey) => ITEMS.find(([x]) => x === k)![2];
 

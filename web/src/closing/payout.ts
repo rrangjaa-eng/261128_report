@@ -5,6 +5,7 @@
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { corpTax, progressive, rule, type RuleKey } from "./rules";
 import { LAW_KEYS, healthExtra, healthFor, lawFor, personTax, wageDeduction, byYear, type Law, type Shareholder } from "./dividend";
+import { wonT } from "../calc/money";
 
 export interface PayoutInput {
   year: number; shareholders: Shareholder[];
@@ -46,7 +47,7 @@ export interface PayoutCompare {
 }
 
 const STEP = 1_000_000;
-const won = (v: number) => `${(Math.round(v) || 0).toLocaleString()}원`;
+const won = (n: number | null | undefined) => wonT(n);
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */

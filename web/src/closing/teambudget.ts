@@ -7,9 +7,10 @@ import { inAny, isCode, isRevenue, plSection, SALARY, STAFF_WAGE } from "../calc
 import type { JournalLine } from "../calc/journal";
 import { teamProfit } from "../calc/teamprofit";
 import { goalRateOf } from "../calc/targets";
+import { wonT } from "../calc/money";
 
 const pctText = (r: number) => `${Math.round(r * 1000) / 10}%`;
-const W = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+const W = (n: number | null | undefined) => wonT(n);
 
 export interface TeamPlan {
   code: string; name: string;

@@ -5,6 +5,7 @@ import { articleLabel, type ArticleRef } from "./lawcheck";
 import { perHead } from "./headcount";
 import { confirmedOf, confirmText, linkedRule } from "./rules";
 import { toIso } from "../calc/util";
+import { wonT } from "../calc/money";
 
 export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
 
@@ -49,7 +50,7 @@ export function creditLaws(year: number): CreditLaw[] {
 }
 
 const near = (pool: number[], v: number) => pool.some((p) => Math.abs(p - v) < 1e-6 * Math.max(1, Math.abs(v)));
-const show = (won: number[], ratio: number[]) => [...won.map((x) => `${x.toLocaleString("ko-KR")}원`), ...ratio.map((x) => `${+(x * 100).toFixed(4)}%`)].join(", ");
+const show = (won: number[], ratio: number[]) => [...won.map((x) => `${wonT(x)}`), ...ratio.map((x) => `${+(x * 100).toFixed(4)}%`)].join(", ");
 /** 계산에 쓰는 숫자 가운데 조문 숫자에 없는 것(글). 다 있으면 "". */
 export function creditMiss(c: Pick<CreditLaw, "won" | "ratio">, nums: { won: number[]; ratio: number[] }): string {
   return show(c.won.filter((v) => !near(nums.won, v)), c.ratio.filter((v) => !near(nums.ratio, v)));
@@ -59,7 +60,7 @@ export const creditNumbers = (c: CreditLaw) => show(c.won, c.ratio);
 export function creditWhere(c: Pick<CreditLaw, "won" | "ratio">, srcs: { label: string; nums: { won: number[]; ratio: number[] } }[]): string {
   const by = new Map<string, string[]>();
   const put = (v: string, at: string[]) => { if (at.length) { const k = at.join(", "); (by.get(k) ?? by.set(k, []).get(k)!).push(v); } };
-  for (const v of c.won) put(`${v.toLocaleString("ko-KR")}원`, srcs.filter((s) => near(s.nums.won, v)).map((s) => s.label));
+  for (const v of c.won) put(`${wonT(v)}`, srcs.filter((s) => near(s.nums.won, v)).map((s) => s.label));
   for (const v of c.ratio) put(`${+(v * 100).toFixed(4)}%`, srcs.filter((s) => near(s.nums.ratio, v)).map((s) => s.label));
   return [...by].map(([at, vs]) => `${vs.join(", ")}: ${at}`).join("; ");
 }

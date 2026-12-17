@@ -9,6 +9,7 @@ import { planKey } from "../calc/fixes";
 import type { RawRow } from "../calc/journal";
 import type { AccountBook, AccountRow } from "./accounts";
 import { bankCode, holderCharsOk, MAX_BYTES, nbytes } from "./bank";
+import { wonT } from "../calc/money";
 
 export interface TransferPick {
   /** 화면 체크 열쇠(자료 조각 + 줄 번호). */
@@ -83,7 +84,7 @@ export function buildTransfer(picks: TransferPick[], book: AccountBook, splits: 
       const gone = use.find((u) => !u.a);
       if (gone) { block("split", "나누기에 사용한 계좌가 지워졌습니다. 다시 나눠 주세요"); continue; }
       if (split.some((x) => x.amount < 0 || !Number.isInteger(x.amount))) { block("split", "나눈 금액은 0보다 큰 원 단위로"); continue; }
-      if (sum !== amount) { block("split", `나눈 합계 ${sum.toLocaleString("ko-KR")}원이 지급액과 ${(amount - sum).toLocaleString("ko-KR")}원 다릅니다`); continue; }
+      if (sum !== amount) { block("split", `나눈 합계 ${wonT(sum)}이 지급액과 ${wonT((amount - sum))} 다릅니다`); continue; }
       const why = use.map((u) => ({ u, why: accountProblem(u.a!, u.x.amount) })).find((v) => v.why);
       if (why) { block("bad", `${why.u.a!.holder || "계좌"}: ${why.why}`, why.u.a!.id); continue; }
       use.forEach((u, i) => lines.push({ ...head, amount: u.x.amount, bank: bankCode(u.a!.bank)!, bankName: u.a!.bank, number: digits(u.a!.number), holder: u.a!.holder, accountId: u.a!.id, part: [i + 1, use.length] }));
