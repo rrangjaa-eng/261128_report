@@ -106,7 +106,9 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let loanState: LoanStates = {};
   let manualOut: ManualOut[] = [];
   let goals: TeamTargets = {};
-  const goalsNow = () => goals[today().slice(0, 4)] ?? {};
+  // 팀 목표는 보고(장부)의 해 것(연도 넘어갈 때 점검 #24): 1월에 올해 장부가 아직 없으면 작년 목표를 보고 고친다.
+  const goalYear = () => data?.model.asOf.slice(0, 4) ?? today().slice(0, 4);
+  const goalsNow = () => goals[goalYear()] ?? {};
   let loaded = false;
   const st: ViewState = { added: new Set(), projYear: keepGet<"cur" | "prev">("projYear") };
   let part: OwnPart = "todo";
@@ -227,7 +229,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     const moreOf = (tr: Element) => (tr.nextElementSibling?.classList.contains("check-sub-row") ? tr.nextElementSibling.querySelector<HTMLDetailsElement>("details.check-more") : null);
     const open = keep ? Array.from(el.querySelectorAll<HTMLElement>("tr[data-check]")).filter((tr) => moreOf(tr)?.open).map((tr) => tr.dataset.check ?? "") : [];
     usedOutlook = JSON.stringify(outlook() ?? null);
-    try { data = buildOwn(all, today(), { minCash, targets: goalsNow(), fixes, corpTax: corpTax(), outlook: outlook(), loanDue, loanState, accounts: accounts(), manualOut }); }
+    try { data = buildOwn(all, today(), { minCash, targetsByYear: goals, fixes, corpTax: corpTax(), outlook: outlook(), loanDue, loanState, accounts: accounts(), manualOut }); }
     catch (e) { data = null; el.innerHTML = `<section class="block"><h2>자금·손익 계산</h2><p class="meta">계산하다 멈췄습니다: ${esc(String((e as Error).message ?? e))}</p></section>`; return; }
     applyChecks();
     draw(keep);
@@ -451,7 +453,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (f?.id === "whatif") { e.preventDefault(); return; }
     if (f?.id === "own-targets") {
       e.preventDefault();
-      const y = today().slice(0, 4), next: Record<string, number> = {};
+      const y = f.dataset.year || goalYear(), next: Record<string, number> = {};   // 칸 제목에 보인 해(views.ts teamGoalForm)
       let badRate = false;
       f.querySelectorAll<HTMLInputElement>("input[name]").forEach((i) => {
         // 수익률(%)은 소수점까지, 0 이상 100 미만(calc/targets.ts 한 곳). 범위 밖이면 저장하지 않고 알린다. 매출 목표(원)는 숫자만, 0보다 클 때.

@@ -13,11 +13,12 @@ export function transferEvent(x: { madeAt: string; payDate: string; file: string
   return { id: `이체 파일|${x.madeAt}`, type: "이체 파일", at: x.madeAt, date: day(x.madeAt), label: `대량이체 파일 작성(지급일 ${md(pd)}, ${x.items.length}건)`,
     qty: { item: "지급", amount: x.items.length, unit: "건" }, amount: x.items.reduce((a, i) => a + i.amount, 0), due: pd, keys: [`지급일:${pd}`] };
 }
-export function reportPrintEvent(x: { at: string; screen: "week" | "month" | "year" | "team"; payDate?: string; month?: string; team?: string }): SiteEvent {
+/** year: 연간 보고의 해(인쇄본 보관과 같은 해). 1월에 작년 연간 보고를 인쇄해도 그 해 열쇠로(연도 넘어갈 때 점검 #33). 없으면 인쇄한 날의 해. */
+export function reportPrintEvent(x: { at: string; screen: "week" | "month" | "year" | "team"; payDate?: string; month?: string; year?: string; team?: string }): SiteEvent {
   const nm = { week: "주간", month: "월간", year: "연간", team: "팀장" }[x.screen];
-  const base = x.screen === "week" ? x.payDate ?? "" : x.screen === "month" ? x.month ?? "" : x.screen === "team" ? x.team ?? "" : day(x.at).slice(0, 4);
+  const base = x.screen === "week" ? x.payDate ?? "" : x.screen === "month" ? x.month ?? "" : x.screen === "team" ? x.team ?? "" : x.year ?? day(x.at).slice(0, 4);
   return { id: `대표 보고 인쇄|${x.screen}|${base}|${day(x.at)}`, type: "대표 보고 인쇄", at: x.at, date: day(x.at),
-    label: `${nm} 대표 보고 작성·인쇄${x.screen === "week" && x.payDate ? `(지급일 ${md(x.payDate)})` : x.screen === "month" && x.month ? `(${+x.month.slice(5, 7)}월)` : ""}`,
+    label: `${nm} 대표 보고 작성·인쇄${x.screen === "week" && x.payDate ? `(지급일 ${md(x.payDate)})` : x.screen === "month" && x.month ? `(${+x.month.slice(5, 7)}월)` : x.screen === "year" ? `(${base}년)` : ""}`,
     qty: { item: "대표 보고", amount: 1, unit: "회" }, ...(x.screen === "week" && x.payDate ? { due: x.payDate } : {}), keys: [`보고:${x.screen}:${base}`] };
 }
 export function mgmtPrintEvent(x: { at: string; screen: string; figures: number; ok: number }): SiteEvent {

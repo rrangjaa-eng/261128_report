@@ -1,0 +1,136 @@
+import { describe, it, expect } from "vitest";
+import { hireCredit, perHead } from "./headcount";
+import { judgeCredits } from "./credits";
+import { statementsFrom } from "./statements";
+import { line } from "../calc/testdata";
+import type { JournalLine } from "../calc/journal";
+import { buildClosing } from "./build";
+import { closingYears, periodWord } from "../calc/viewyear";
+import type { Captures } from "../localstore";
+
+// 손자료(실제 금액 아님). 연도 넘어갈 때 점검 「나」: 보는 해 한 곳.
+const j = (da_date: string, no_acct: string, cd_acctit: string, nm_acctit: string, mn_bungae1: number, mn_bungae2: number) =>
+  ({ da_date, no_acct, cd_acctit, nm_acctit, mn_bungae1, mn_bungae2, nm_remark: "" });
+const rowsOf = (y: number) => [
+  j(`${y}0105`, "1", "10800", "외상매출금", 900_000_000, 0), j(`${y}0105`, "1", "40100", "용역매출", 0, 900_000_000),
+  j(`${y}0110`, "2", "81300", "접대비", 10_000_000, 0), j(`${y}0110`, "2", "10300", "보통예금", 0, 10_000_000),
+];
+const cap = (cur: unknown[], prev: unknown[]): Captures => ({
+  wehago_journal: { label: "분개장", parts: { a: { at: "x", rows: cur as never[] } } },
+  wehago_journal_prev: { label: "작년 분개장", parts: { a: { at: "x", rows: prev as never[] } } },
+});
+const small = (y: number) => [j(`${y}0105`, "1", "81300", "접대비", 1_000_000, 0), j(`${y}0105`, "1", "10300", "보통예금", 0, 1_000_000)];
+
+describe("결산할 해 고르기(#15): 1~5월엔 작년도 고를 수 있다", () => {
+  for (const y of [2027, 2028, 2030]) {
+    it(`${y}년 2월: 목록에 ${y - 1}·${y}, ${y - 1}을 고르면 작년 분개장으로 결산`, () => {
+      const c = cap(small(y), rowsOf(y - 1));
+      const now = buildClosing(c, {}, `${y}0215`)!;
+      expect(now.years).toEqual([y - 1, y]);
+      expect(now.st.year).toBe(y);
+      const prev = buildClosing(c, { closingYear: y - 1 }, `${y}0215`)!;
+      expect(prev.st.year).toBe(y - 1);
+      expect(prev.closingYear).toBe(y - 1);
+      expect(prev.years).toEqual([y - 1, y]);
+      expect(prev.st.revenue).toBe(900_000_000);
+    });
+  }
+  it("작년을 골라도 올해 장부에서 낸 작년 법인세는 낸 것으로", () => {
+    const base = buildClosing(cap(small(2027), rowsOf(2026)), { closingYear: 2026 }, "20270320")!;
+    const amt = base.schedule.find((x) => x.id === "tax:corp:final:2026")!.amount;
+    const paid = [...small(2027), j("20270325", "9", "26100", "미지급세금", amt, 0), j("20270325", "9", "10300", "보통예금", 0, amt)];
+    const m = buildClosing(cap(paid, rowsOf(2026)), { closingYear: 2026 }, "20270328")!;
+    expect(m.st.year).toBe(2026);
+    expect(m.schedule.find((x) => x.id === "tax:corp:final:2026")!.paid).toBe(true);
+  });
+  it("6월부터는 올해만(작년 고른 답은 올해로 돌아감)", () => {
+    const m = buildClosing(cap(small(2027), rowsOf(2026)), { closingYear: 2026 }, "20270610")!;
+    expect(m.years).toEqual([2027]);
+    expect(m.st.year).toBe(2027);
+  });
+});
+
+describe("올해 중간예납(#18): 올해 신고서·장부 값이 없어도 1~8월엔 작년 연말 추정으로 남는다", () => {
+  for (const y of [2027, 2029]) {
+    for (const day of ["0102", "0415", "0720"]) {
+      it(`${y}-${day}`, () => {
+        const m = buildClosing(cap(small(y), rowsOf(y - 1)), {}, `${y}${day}`)!;
+        const it2 = m.schedule.find((x) => x.id === `tax:corp:interim:${y}`);
+        expect(it2).toMatchObject({ date: `${y}0831`, paid: false });
+        expect(it2!.amount).toBeGreaterThan(0);
+      });
+    }
+  }
+  it("9월이 되면 더하지 않는다(납부일 지남)", () => {
+    const m = buildClosing(cap(small(2027), rowsOf(2026)), {}, "20270905")!;
+    expect(m.schedule.filter((x) => !x.paid).map((x) => x.id)).not.toContain("tax:corp:interim:2027");
+  });
+  it("올해 장부에 중간예납 전표가 있으면 그 값(작년 추정을 쓰지 않음)", () => {
+    const booked = [...small(2027), j("20270830", "5", "13600", "선납세금", 7_000_000, 0), j("20270830", "5", "10300", "보통예금", 0, 7_000_000)];
+    const m = buildClosing(cap(booked, rowsOf(2026)), {}, "20270831")!;
+    expect(m.schedule.find((x) => x.id === "tax:corp:interim:2027")!.amount).toBe(7_000_000);
+  });
+});
+
+describe("보는 해 도우미", () => {
+  it("closingYears", () => {
+    expect(closingYears("20270115", 2027)).toEqual([2026, 2027]);
+    expect(closingYears("20270102", 2026)).toEqual([2026]);
+    expect(closingYears("20270601", 2027)).toEqual([2027]);
+    expect(closingYears("20261217", 2026)).toEqual([2026]);
+  });
+  it("periodWord: 오늘이 든 기간만 「올해·이번 달·이번 주」", () => {
+    expect(periodWord("year", "2026-01-01", "2026-12-31", "2026-12-17")).toBe("올해");
+    expect(periodWord("year", "2026-01-01", "2026-12-31", "2027-01-08")).toBe("2026년");
+    expect(periodWord("month", "2026-12-01", "2026-12-31", "2027-01-08")).toBe("2026년 12월");
+    expect(periodWord("month", "2027-01-01", "2027-01-31", "2027-02-03")).toBe("1월");
+    expect(periodWord("week", "2026-12-28", "2027-01-01", "2026-12-30")).toBe("이번 주");
+    expect(periodWord("week", "2026-12-21", "2026-12-25", "2027-01-04")).toBe("2026년 12/21~12/25 주");
+  });
+});
+
+describe("해마다 바뀌는 답은 해별로(#20 신용평가, #26 통합고용)", async () => {
+  const { answersFor, storeAnswers, isYearly } = await import("./build");
+  it("대표 경력·연체·체납·소송·대표 신용점수는 해마다 따로", () => {
+    for (const k of ["cr_exp", "cr_delinq", "cr_tax", "cr_suit", "cr_ceo"]) expect(isYearly(k)).toBe(true);
+    for (const k of ["cr_cert", "cr_audit", "cr_site"]) expect(isYearly(k)).toBe(false);
+    const stored = { cr_exp: 10, cr_delinq: "없음", cr_cert: "벤처" } as never;
+    expect(answersFor(stored, 2026)).toMatchObject({ cr_exp: 10, cr_delinq: "없음", cr_cert: "벤처" });
+    const y27 = answersFor(stored, 2027) as Record<string, unknown>;
+    expect(y27.cr_exp).toBeUndefined();
+    expect(y27.cr_delinq).toBeUndefined();
+    expect(y27.cr_cert).toBe("벤처");
+    const saved = storeAnswers(stored, { ...y27, cr_exp: 11 }, 2027);
+    expect(answersFor(saved, 2026)).toMatchObject({ cr_exp: 10 });
+    expect(answersFor(saved, 2027)).toMatchObject({ cr_exp: 11 });
+  });
+  it("재작년·3년 전 인원 답도 해마다 따로", () => {
+    for (const k of ["hcPrevPrev", "hcPrev3", "hcYouthPrev2"]) expect(isYearly(k)).toBe(true);
+  });
+});
+
+describe("통합고용 3년차(#26): 재작년에 늘어난 몫도 센다", () => {
+  for (const y of [2027, 2028, 2029]) {
+    it(`${y}년: ${y - 2}년에 늘어난 인원(3년차)까지`, () => {
+      // 3년 전 4명 → 재작년 6명 → 작년 7명 → 올해 8명
+      const c = hireCredit({ year: y, zone: "수도권", now: 8, prev: 7, prevPrev: 6, prev3: 4 });
+      expect(c.lines.map((x) => [x.cohort, x.nth, x.people])).toEqual([[y, 1, 1], [y - 1, 2, 1], [y - 2, 3, 2]]);
+      expect(c.lines[2]!.amount).toBe(2 * perHead("수도권", y - 2, 3, false));
+      // 올해 인원이 재작년보다 줄면 3년차 몫은 없다
+      expect(hireCredit({ year: y, zone: "수도권", now: 5, prev: 7, prevPrev: 6, prev3: 4 }).lines.some((x) => x.nth === 3)).toBe(false);
+      // 3년 전 인원을 모르면 3년차 몫은 세지 않는다
+      expect(hireCredit({ year: y, zone: "수도권", now: 8, prev: 7, prevPrev: 6, prev3: null }).lines.some((x) => x.nth === 3)).toBe(false);
+    });
+    it(`${y}년: 재작년·3년 전 인원 답으로 판정, 모르면 묻는다`, () => {
+      const L = (d: string, a: string, dr: number, cr: number, nm: string): JournalLine => ({ ...line(d, "1", a, dr, cr), accountName: nm });
+      const ls = [L(`${y}0105`, "10800", 1_000_000_000, 0, "외상매출금"), L(`${y}0105`, "40100", 0, 1_000_000_000, "용역매출")];
+      const A = { founded: "2015-03-02", industry: "전시·행사 대행업", region: "수도권 안(과밀억제권역 밖)", independent: "아니오", headcountNow: 8, headcountPrev: 7 };
+      const run = (a: object) => judgeCredits({ st: statementsFrom([], ls, `${y}1130`), lines: ls, answers: a as never, computedTax: 50_000_000 }).results.find((x) => x.id === "employment")!;
+      const ask = run(A);
+      expect(ask.checks.flatMap((c) => c.ask ?? [])).toEqual(expect.arrayContaining(["hcPrevPrev", "hcPrev3"]));
+      const all = run({ ...A, hcPrevPrev: 6, hcPrev3: 4 });
+      expect(all.amountNote).toContain(`${y - 2}년에 늘어난 2.00명(3년차)`);
+      expect(all.amount).toBe(perHead("수도권", y, 1, false) + perHead("수도권", y - 1, 2, false) + 2 * perHead("수도권", y - 2, 3, false));
+    });
+  }
+});

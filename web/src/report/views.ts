@@ -70,7 +70,7 @@ function teamGoalForm(m: ReportModel): string {
   const goalOf = (t: ReportModel["teams"][number]) => t.targetYear;
   const real = m.teams.filter((t) => t.id !== "unknown");
   const form = real.length ? `<details class="more no-print" id="r-team-goal"><summary>팀 목표 ${hasT ? "수정" : "입력"} (${m.asOf.slice(0, 4)}년 매출·수익률)</summary>
-<form class="own-goals" id="own-targets">${real.map((t) => `<label><span>${esc(t.name)} 매출</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label><label><span>${esc(t.name)} 수익률</span><input name="${esc(t.id)}:rate" inputmode="decimal" autocomplete="off" value="${t.targetRate != null ? t.targetRate : ""}" placeholder="없음"><span>%</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button><span class="meta own-targets-msg" role="status"></span></form>
+<form class="own-goals" id="own-targets" data-year="${m.asOf.slice(0, 4)}">${real.map((t) => `<label><span>${esc(t.name)} 매출</span><input name="${esc(t.id)}" inputmode="numeric" autocomplete="off" value="${goalOf(t) ? won(goalOf(t)) : ""}" placeholder="없음"><span>원</span></label><label><span>${esc(t.name)} 수익률</span><input name="${esc(t.id)}:rate" inputmode="decimal" autocomplete="off" value="${t.targetRate != null ? t.targetRate : ""}" placeholder="없음"><span>%</span></label>`).join("")}<button type="submit" class="tool-btn">저장</button><span class="meta own-targets-msg" role="status"></span></form>
 <p class="meta">수익률 목표는 프로젝트 예산(사전견적 × (1 − 목표 수익률))에도 사용합니다. 매출: 한 해 매출 목표(대표 보고는 연 목표 대비 올해 누계 실적만 보입니다). 수익률: 팀 총이익률 목표(%). 팀 총이익 = 매출 − 원가 − 판관비 중 프로젝트 코드가 붙은 것. 월간 대표 보고 팀 표에서 실제와 비교합니다.</p></details>` : "";
   return form;
 }

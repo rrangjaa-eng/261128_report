@@ -78,12 +78,13 @@ const W = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
 /**
  * 올해 공제액 = 올해 늘어난 인원 × 1년차 금액 + 작년에 늘어난 인원 × 2년차 금액(올해 인원이 작년보다 줄지 않았을 때).
  * prevPrev = 재작년 월평균(작년이 설립한 해면 0). 모르면 작년에 늘어난 몫은 세지 않는다.
+ * prev3 = 3년 전 월평균(재작년 이후 설립이면 0). 재작년에 늘어난 몫(3년차)은 올해·작년 인원이 재작년보다 줄지 않았을 때만. 모르면 세지 않는다.
  * youthNow = 올해 늘어난 인원 가운데 청년 등(답). 모르면 모두 일반 금액(작은 쪽)으로.
  */
-export function hireCredit(o: { year: number; zone: Zone; now: number; prev: number; prevPrev: number | null; youthNow?: number | null; youthPrev?: number | null }): HireCredit {
+export function hireCredit(o: { year: number; zone: Zone; now: number; prev: number; prevPrev: number | null; prev3?: number | null; youthNow?: number | null; youthPrev?: number | null; youthPrev2?: number | null }): HireCredit {
   const r = rule("통합고용공제액", o.year);
   const lines: HireLine[] = [];
-  const add = (cohort: number, nth: 1 | 2, people: number, youthIn: number | null | undefined) => {
+  const add = (cohort: number, nth: 1 | 2 | 3, people: number, youthIn: number | null | undefined) => {
     if (!(people > 0)) return;
     const youth = Math.min(Math.max(youthIn ?? 0, 0), people), base = people - youth;
     const a = Math.round(base * perHead(o.zone, cohort, nth, false) + youth * perHead(o.zone, cohort, nth, true));
@@ -93,5 +94,6 @@ export function hireCredit(o: { year: number; zone: Zone; now: number; prev: num
   add(o.year, 1, o.now - o.prev, o.youthNow);
   const kept = o.now >= o.prev - 1e-9;
   if (kept && o.prevPrev !== null) add(o.year - 1, 2, o.prev - o.prevPrev, o.youthPrev);
+  if (o.prevPrev !== null && o.prev3 != null && o.now >= o.prevPrev - 1e-9 && o.prev >= o.prevPrev - 1e-9) add(o.year - 2, 3, o.prevPrev - o.prev3, o.youthPrev2);
   return { lines, amount: lines.reduce((n, x) => n + x.amount, 0), kept, ruleOk: r.status !== "확인 필요", ruleNote: r.note };
 }

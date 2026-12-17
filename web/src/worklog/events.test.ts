@@ -59,4 +59,11 @@ describe("연간 대표 보고 인쇄의 해는 서울 날짜로", () => {
     expect(e.keys).toEqual([`보고:year:${y}`]);
     expect(e.date).toBe(`${y}-01-01`);
   });
+  // 연도 넘어갈 때 점검 #33: 1월에 인쇄한 작년 연간 보고는 보고의 해(인쇄본 보관과 같은 해) 열쇠로.
+  it.each([2027, 2028, 2030])("%i년 1월에 인쇄한 작년 연간 보고는 작년 열쇠", (y) => {
+    const e = reportPrintEvent({ at: `${y}-01-10T01:00:00Z`, screen: "year", year: String(y - 1) });
+    expect(e.keys).toEqual([`보고:year:${y - 1}`]);
+    expect(e.label).toContain(`${y - 1}년`);
+    expect(e.date).toBe(`${y}-01-10`);
+  });
 });

@@ -55,13 +55,14 @@ const rows = (s: string) => Object.values((all as any)[s]?.parts ?? {}).flatMap(
 
   // 결산 화면은 사이트처럼 저장된 결산 답(settings["closing-answers"])을 넣어 만든다. 없으면 빈 답.
   // 사이트처럼 결산 모델을 먼저 만들어 올해 전망(outlook)을 대표 보고에 넘긴다(main.ts mountOwn 과 같음).
-  const closingM = buildClosing(all, (opts.closingAnswers && typeof opts.closingAnswers === "object" ? opts.closingAnswers : {}) as any, T, { fixes, teamTargets: targets ? { [Y]: targets } : null });
+  const closingM = buildClosing(all, (opts.closingAnswers && typeof opts.closingAnswers === "object" ? opts.closingAnswers : {}) as any, T, { fixes, teamTargets: opts.targetsByYear ?? (targets ? { [Y]: targets } : null) });
   if (!closingM) return null;
 const outlook = closingM.outlook;
-const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook });
+const byYear = opts.targetsByYear ? { targetsByYear: opts.targetsByYear } : {};   // 사이트처럼 보고(장부)의 해 팀 목표로(#24)
+const own = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook, ...byYear });
   if (!own) return null;
 // 월간(지난달) 보고는 사이트처럼 그 달의 해 팀 목표로. 1월에 작년 분개장이 없으면 null(자료 없음) → 월간 점검은 '확인 못 함' 한 줄.
-const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook, focus: "month", ...(opts.targetsByYear ? { targetsByYear: opts.targetsByYear } : {}) });
+const mon = buildOwn(all, T, { minCash, targets, fixes, loanDue, loanState, manualOut, outlook, focus: "month", ...byYear });
 const m = own.model, mm = mon?.model ?? null;
 if (!mm) ok("대표 월간", "작년 분개장(지난달 자료)", null, "작년 분개장이 없어 월간 보고를 만들지 못함");
 const inp = inputsFromCaptures(all, fixes);

@@ -16,7 +16,7 @@ import { dividendSheet } from "./divprint";
 import type { ClosingModel } from "./build";
 import { buildTaxes, renderTaxes, type TaxesModel } from "./taxes";
 import { compareArticle, fetchArticle, fetchDelegated, type ArticleResult, type Ask } from "./lawcheck";
-import { checkAll, flagsOf, proofsOf, tablesUnchecked, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
+import { checkAll, flagsOf, proofsOf, storeYears, tablesUnchecked, watchDue, type WatchRow, type WatchStore } from "./lawwatch";
 import { BUDGET_KEY, confirmBudget, readBudgetStore } from "./teambudget";
 import { creditLaws, creditLawMissing, setCreditLaw } from "./creditlaw";
 import { lawModel, readRuleInput, renderLaw, wireLaw } from "./lawview";
@@ -45,8 +45,9 @@ const ANSWERS = "closing-answers", ARTICLES = "closing-articles", RULES = "closi
 export async function loadRuleState(b: Backend): Promise<{ confirms: Confirms; watch: WatchStore | undefined }> {
   const confirms = ((await readNoted(b, RULES, "세법 확인 값")) as Confirms | null) ?? {};
   const watch = ((await readNoted(b, WATCH, "조문 기록")) ?? undefined) as WatchStore | undefined;
-  const y = watch?.lastTry?.year ?? 0;
-  setRuleState(confirms, flagsOf(watch, y), proofsOf(watch, y));
+  // 기록에 든 해마다(1~5월엔 작년·올해) 그해 값으로 대조한 알림·확인을 넣는다(연도 넘어갈 때 점검 17).
+  const ys = storeYears(watch);
+  setRuleState(confirms, ys.map((y) => flagsOf(watch, y)), ys.map((y) => proofsOf(watch, y)));
   setCreditLaw(watch); // 감면·공제 후보는 조문 대조를 거친 것만 스스로 계산에 넣는다
   return { confirms, watch };
 }
@@ -79,7 +80,7 @@ export async function confirmRules(
   await b.set(RULES, { ...all, [String(year)]: { ...(all[String(year)] ?? {}), ...add } });
   return { ok: true, n: picks.length };
 }
-const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcYouth", "hcYouthPrev", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
+const NUMERIC = new Set(["closingYear", "carryLoss", "headcountNow", "headcountPrev", "hcOther", "hcYouth", "hcYouthPrev", "hcPrevPrev", "hcPrev3", "hcYouthPrev2", "cr_exp", "prevRevenue", "bg_growth", "bg_raise", "bg_inflation", "cashDividend", "depAnnual", "depCar"]);
 /** 숫자 칸: 위 목록, 작년 신고서(pr_*)·고친 공제 금액(ca_*)·주주 숫자 칸. */
 const isNumeric = (k: string) => NUMERIC.has(k) || /^(pr_|ca_)/.test(k) || /^sh_\d+_(share|wageAmt|fin|other)$/.test(k) || /^dv_(bigAmt|retireAmt|netIncome)$/.test(k) || /^bg_(g|h|hm)_/.test(k) || /^cr_last(Year|Debt|Equity|Borrow|Current|Opm|Icr|Revenue)$/.test(k);
 
@@ -259,13 +260,14 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
   /** 조문을 전부 받아 견준다(단추 또는 스스로). 한 번에 하나만. */
   const runWatch = async () => {
     if (busy || !model) return;
-    const year = model.st.year;
+    // 결산할 해와 함께 고를 수 있는 해(1~5월엔 작년·올해)를 한 번에 대조한다. 화면에 보이는 해가 먼저.
+    const year = model.st.year, years = [year, ...model.years.filter((y) => y !== year && y >= year - 1 && y <= year + 1)];
     busy = "조문 받는 중…";
     const say = (t: string) => { const s = el.querySelector<HTMLElement>("[data-law-all-msg]"); if (s) s.textContent = t; const b = el.querySelector<HTMLButtonElement>("[data-law-all]"); if (b) b.disabled = true; };
     say(busy);
     try {
       const prev = (await backend.get(WATCH)) as WatchStore | undefined; // 못 읽으면 덮어쓰지 않고 아래 catch 로
-      const r = await checkAll(year, today, prev, (ref) => fetchArticle(ref, { ask }), (d, n) => { busy = `조문(시행령·시행규칙 포함) 받는 중… ${d}/${n}`; say(busy); },
+      const r = await checkAll(years, today, prev, (ref) => fetchArticle(ref, { ask }), (d, n) => { busy = `조문(시행령·시행규칙 포함) 받는 중… ${d}/${n}`; say(busy); },
         (ref) => fetchDelegated(ref, { ask }));
       watchRows = r.rows;
       await backend.set(WATCH, r.store);
@@ -400,8 +402,9 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     captures = c; today = day; await draw();
     // 스스로 확인: 1월·7월 첫 열기, 또는 결산 해 값이 「확인 필요」인데 그 해로 전부 받은 적이 없을 때(하루 한 번까지).
     if (model) {
-      const year = model.st.year, watch = ((await readNoted(backend, WATCH, "조문 기록")) ?? undefined) as WatchStore | undefined;
-      if (!autoTried && watchDue(watch, today, year, RULE_KEYS.some((k) => rule(k, year).status === "확인 필요"), creditLawMissing(year) || tablesUnchecked(watch, year))) { autoTried = true; void runWatch(); }
+      const watch = ((await readNoted(backend, WATCH, "조문 기록")) ?? undefined) as WatchStore | undefined;
+      const due = (year: number) => watchDue(watch, today, year, RULE_KEYS.some((k) => rule(k, year).status === "확인 필요"), creditLawMissing(year) || tablesUnchecked(watch, year));
+      if (!autoTried && [model.st.year, ...model.years.filter((y) => y >= model!.st.year - 1)].some(due)) { autoTried = true; void runWatch(); }
     }
     return model;
   },

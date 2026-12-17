@@ -69,20 +69,26 @@ export type CreditLawState = { ok: boolean; text: string; confirmed?: boolean };
 interface Item { effective: string; checkedAt: string; changedAt?: string; until?: number; cmiss?: Record<string, string>; cyear?: number; deleg?: string[]; cwhere?: Record<string, string> }
 const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d || "모름");
 
-let items: Record<string, Item> | null = null;
+type Store = { items: Record<string, Item>; byYear?: Record<string, Record<string, Item>> };
+let store: Store | null = null;
+/** 그해 값으로 대조한 기록: 해별 기록(연도 넘어갈 때 점검 17), 없으면(옛 기록) 맨 위 기록 — 그 줄의 cyear 로 다른 해 대조인지 가린다. */
+export function itemsFor<T>(s: { items: Record<string, T>; byYear?: Record<string, Record<string, T>> } | undefined | null, year: number): Record<string, T> {
+  return s?.byYear?.[String(year)] ?? s?.items ?? {};
+}
+const itemsOf = (year: number): Record<string, Item> => itemsFor(store, year);
 /** 사이트가 조문 기록을 읽은 뒤 부른다(기록이 없어도 부른다 → 모든 후보가 「조문 대조 전」). 부르지 않거나 null 을 넘기면 대조를 하지 않는다(계산 검사용). */
 let itemsText = "null";
-export function setCreditLaw(store: { items: Record<string, Item> } | undefined | null) { items = store === null ? null : store?.items ?? {}; itemsText = JSON.stringify(items); }
+export function setCreditLaw(s: Store | undefined | null) { store = s === null ? null : { items: s?.items ?? {}, ...(s?.byYear ? { byYear: s.byYear } : {}) }; itemsText = JSON.stringify(store === null ? null : store); }
 /** 지금 쓰는 조문 기록(글). 결산 계산을 함께 쓸지 견줄 때 쓴다(closing/build.ts). */
 export const creditLawText = () => itemsText;
 
 /** 후보별 조문 대조 결과. 대조를 켜지 않았으면 null.
  *  조문(시행령·시행규칙 포함)에 값이 없어도 「세법 기준 → 값 확인하고 저장」에서 확인해 저장했으면(그 뒤 조문이 바뀌지 않았으면) 확인함. */
 export function creditLawState(id: string, year: number): CreditLawState | null {
-  if (items === null) return null;
+  if (store === null) return null;
   const c = creditLaws(year).find((x) => x.id === id);
   if (!c) return null;
-  const tag = articleLabel(c.ref), it = items[tag];
+  const tag = articleLabel(c.ref), it = itemsOf(year)[tag];
   const todo = "「세법 기준」에서 「지금 전부 확인」을 누르면 받습니다(사이트를 열 때 스스로도 합니다)";
   const conf = confirmedOf(year, `credit:${id}`);
   const confOk = conf && !(it?.changedAt && it.changedAt > conf.at);
@@ -107,12 +113,12 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
   return { ok: true, text: `${head} · ${numbers ? where : "금액은 세무사 계산이라 조문을 받았는지만 봄"}${changed}${confOk ? ` · 확인함(${confirmText(conf!)})` : ""}` };
 }
 /** 조문을 아직 못 받았거나, 다른 해 값으로 대조했거나, 시행령까지 보지 않은 후보가 있는가(스스로 확인할 때를 정함). */
-export const creditLawMissing = (year: number) => items !== null && creditLaws(year).some((c) => {
-  const it = items![articleLabel(c.ref)];
+export const creditLawMissing = (year: number) => store !== null && creditLaws(year).some((c) => {
+  const it = itemsOf(year)[articleLabel(c.ref)];
   return !it || it.cmiss === undefined || it.deleg === undefined || (creditNumbers(c) !== "" && it.cyear !== year);
 });
 /** 조문(시행령·시행규칙 포함)에 값이 안 보였고 아직 확인해 저장하지 않은 감면·공제 수(「세법 기준」 확인 필요에 더함). */
-export const creditNeedsConfirm = (year: number) => items === null ? 0 : creditLaws(year).filter((c) => !linkedRule(c.id)).filter((c) => {
-  const it = items![articleLabel(c.ref)];
+export const creditNeedsConfirm = (year: number) => store === null ? 0 : creditLaws(year).filter((c) => !linkedRule(c.id)).filter((c) => {
+  const it = itemsOf(year)[articleLabel(c.ref)];
   return !!it?.cmiss?.[c.id] && it.cyear === year && creditLawState(c.id, year)?.ok === false;
 }).length;

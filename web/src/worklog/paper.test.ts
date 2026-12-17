@@ -56,3 +56,25 @@ describe("업무 보고 문서(테스트 자료)", () => {
     expect(h).not.toMatch(/기획팀(이|의) (늦|지연)|탓/);
   });
 });
+
+// 연도 넘어갈 때 점검 #11: 1월에 쓰는 작년 연간·12월 보고는 「올해」「이번 달」 대신 그 기간 이름.
+describe("기간 이름은 오늘이 든 기간만 「올해·이번 달」", () => {
+  for (const y of [2027, 2028, 2030]) {
+    const at = `${y - 1}-12-10T01:00:00Z`;
+    const w: Worklog = { ...emptyWorklog(), entries: [{ id: "x1", date: `${y - 1}-12-10`, area: "회계·증빙", text: "전표 검토", qty: [{ item: "전표", amount: 3, unit: "건" }], caseId: null, createdAt: at, updatedAt: at }] };
+    it(`${y}년 1월에 쓰는 ${y - 1}년 연간 보고`, () => {
+      const h = reportHtml(newReport(w, "year", `${y - 1}-12-10`, "ry", at), w, `${y}-01-10`);
+      expect(h).toContain(`${y - 1}년 결과가 확인된 성과 없음`);
+      expect(h).not.toMatch(/올해 결과가|>올해</);
+    });
+    it(`${y}년 1월에 쓰는 ${y - 1}년 12월 보고`, () => {
+      const h = reportHtml(newReport(w, "month", `${y - 1}-12-10`, "rm", at), w, `${y}-01-05`);
+      expect(h).toContain(`${y - 1}년 12월 결과가 확인된 성과 없음`);
+      expect(h).not.toMatch(/이번 달 결과가|>이번 달</);
+    });
+    it(`${y - 1}년 12월 안에 쓰면 그대로 「올해·이번 달」`, () => {
+      expect(reportHtml(newReport(w, "year", `${y - 1}-12-10`, "ry2", at), w, `${y - 1}-12-20`)).toContain("올해 결과가 확인된 성과 없음");
+      expect(reportHtml(newReport(w, "month", `${y - 1}-12-10`, "rm2", at), w, `${y - 1}-12-20`)).toContain("이번 달 결과가 확인된 성과 없음");
+    });
+  }
+});

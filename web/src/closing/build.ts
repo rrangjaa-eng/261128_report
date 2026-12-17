@@ -15,7 +15,8 @@ import { smeStatus } from "./sme";
 import { chooseDepreciation, monthsIn } from "./fixedassets";
 import { priorFrom } from "./oldinput";
 import { corpTaxSchedule, corpTaxPaid, type TaxDue } from "./schedule";
-import { priorYearCaptures, priorTaxPaid, PRIOR_UNTIL_MONTH } from "./prioryear";
+import { priorYearCaptures, priorTaxPaid } from "./prioryear";
+import { closingYears, priorYearNeeded, PRIOR_UNTIL_MONTH } from "../calc/viewyear";
 import { employeesFrom, shareholdersFrom, shareholderRows, OWN_WAGE } from "./shareholders";
 
 export interface ShareholderField { name: string; share: number | null; minor: string; wage: string; wageAmt: number | null; fin: number | null; other: number | null }
@@ -96,7 +97,9 @@ export { pickAsOf, yearBasisDate };
  * 해마다 다른 답: 작년 신고서(pr_*)·감면 공제 고르기(cu_*·ca_*)·직접 넣은 감가상각비·이월결손금·실제로 할 현금배당.
  * 저장할 때 byYear[결산할 해]에 따로 두어, 해가 바뀌면 지난해 답이 새 해 계산에 섞이지 않는다.
  */
-export const isYearly = (k: string) => /^(pr_|cu_|ca_|cr_last)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Youth|YouthPrev)$/.test(k)
+export const isYearly = (k: string) => /^(pr_|cu_|ca_|cr_last)/.test(k) || k === "depAnnual" || k === "depCar" || k === "carryLoss" || k === "cashDividend" || /^hc(Other|Youth|YouthPrev|YouthPrev2|PrevPrev|Prev3)$/.test(k)
+  // 신용평가 답 가운데 해마다 바뀌는 것(연도 넘어갈 때 점검 20): 대표 경력 연수·최근 1년 연체·체납·소송·대표 신용점수. 인증·결산 방식·사업장은 그대로 둔다.
+  || /^cr_(exp|delinq|tax|suit|ceo)$/.test(k)
   // 그해에 매인 답(코덱스 검토 결산 H10): 세무사 예상 순이익·주총일·배당 지급일·큰 지출·임원 보수 한도·인원·대손 선택·작년 같은 기간 매출.
   || YEARLY_KEYS.has(k);
 const YEARLY_KEYS = new Set(["dv_netIncome", "dv_meet", "dv_pay", "dv_big", "dv_bigAmt", "dv_bigDate", "dv_payCap", "headcountNow", "headcountPrev", "badDebtBook", "prevRevenue"]);
@@ -129,34 +132,51 @@ export interface ClosingExt { minCash?: number | null; forecastLow?: { month: st
   /** 팀 목표(본인 확인표, teamTargets): 해 → { "<팀 id>:rate": 목표 수익률 % }. 확정한 예산(closing-budget): 해 → 확정 예산. */
   teamTargets?: Record<string, Record<string, unknown>> | null; budgetStore?: BudgetStore | null;
   /** 점검에서 직접 이은 프로젝트·거래처(checkFixes). 결산 계산(남은 달 예상의 프로젝트별 장부 매출·원가)에도 쓴다(사용자 2026-12-02). */
-  fixes?: CheckFixes | null }
+  fixes?: CheckFixes | null;
+  /** 「결산할 해」로 고를 수 있는 해(1~5월의 작년·올해, calc/viewyear.ts closingYears). 없으면 분개장에 있는 해. buildClosing 이 넣는다. */
+  yearChoices?: number[] }
 
 // 같은 자료·같은 답·같은 바깥 값이면 무거운 계산은 한 번만 하고 함께 쓴다(2026-12-04 되풀이 계산 고침).
 // 6개월 자금 전망의 가장 낮은 잔액(forecastLow)은 본인 확인표가 결산 뒤에 넘겨 주므로, 그 값에 달린 배당 판단만 다시 한다.
 type Finish = NonNullable<ReturnType<typeof closingBase>>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
-  const own = buildClosingYear(c, stored, today, ext);
-  // 1~5월: 작년 분개장으로 작년을 한 번 더 결산해 아직 안 낸 작년 법인세·지방소득세를 일정에 더한다(사용자 2026-12-04).
-  const pc = Number(today.slice(4, 6)) <= PRIOR_UNTIL_MONTH ? priorYearCaptures(c) : null;
+  const cy = Number(today.slice(0, 4)), py = cy - 1, month = Number(today.slice(4, 6));
+  // 1~8월: 작년 분개장으로 작년을 한 번 더 결산한다(보는 해 한 곳, calc/viewyear.ts).
+  //   1~5월: 아직 안 낸 작년 법인세·지방소득세를 일정에 더하고(사용자 2026-12-04), 「결산할 해」에서 작년도 고를 수 있다(연도 넘어갈 때 점검 15).
+  //   1~8월: 올해 신고서·장부에 올해 중간예납 값이 아직 없으면 작년 연말 추정으로 센 올해 중간예납(8/31)을 남긴다(점검 18).
+  const pc = priorYearNeeded(today) ? priorYearCaptures(c) : null;
+  const ownLines = pc ? normalizeJournal(journalWithExcel(c.wehago_journal, c.upload_journal).rows).lines : [];
+  const ownYear = ownLines.some((l) => l.date.startsWith(String(cy))) ? cy : py;
+  const choices = pc ? closingYears(today, ownYear) : null;
+  const ext2: ClosingExt = choices && choices.length > 1 ? { ...ext, yearChoices: choices } : ext;
+  const wantPrior = !!choices && choices.length > 1 && stored.closingYear === py;
+  const own = wantPrior ? null : buildClosingYear(c, stored, today, ext2);
   if (!pc) return own;
-  const cy = Number(today.slice(0, 4)), py = cy - 1;
   if (own && own.st.year !== cy) return own;
-  const prior = buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext);
-  if (!own) return prior;   // 올해 분개장이 아직 비어 있음(1월 초): 작년으로 계산
+  const prior = buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2);
   if (!prior || prior.st.year !== py) return own;
-  // 올해 장부에서 이미 낸 작년 세금(261 차변)을 법인세·지방소득세로 갈라 낸 것으로 본다(검토 2026-12-04: 서로 넘기지 않음).
-  // 올해 장부는 계산과 같은 줄(엑셀로 바꾼 달 포함, excelJournal.ts — 검토 2026-12-11).
-  const thisYear = normalizeJournal(journalWithExcel(c.wehago_journal, c.upload_journal).rows).lines;
-  const paid = priorTaxPaid(cy, thisYear, normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines, today);
-  const due = prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
-    const got = x.id.includes(":final:") ? paid.corp : paid.local;
-    if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
-    if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
-    return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
-  });
+  // 작년을 골랐거나 올해 분개장이 아직 비어 있으면(1월 초) 작년 결산이 화면의 결산이다. 아니면 올해 결산에 작년 세금을 더한다.
+  const showPrior = !own;
+  const base = own ?? prior;
+  const due: TaxDue[] = [];
+  if (month <= PRIOR_UNTIL_MONTH) {
+    // 올해 장부에서 이미 낸 작년 세금(261 차변)을 법인세·지방소득세로 갈라 낸 것으로 본다(검토 2026-12-04: 서로 넘기지 않음).
+    // 올해 장부는 계산과 같은 줄(엑셀로 바꾼 달 포함, excelJournal.ts — 검토 2026-12-11).
+    const paid = priorTaxPaid(cy, ownLines, normalizeJournal(Object.values(c.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as RawRow[])).lines, today);
+    due.push(...prior.schedule.filter((x) => x.id === `tax:corp:final:${py}` || x.id === `tax:corp:local:${py}`).map((x) => {
+      const got = x.id.includes(":final:") ? paid.corp : paid.local;
+      if (got >= x.amount - 0.5) return { ...x, paid: true, how: `${x.how}. 올해 장부 미지급세금(261) 납부 전표로 납부한 것으로 봄` };
+      if (x.paid || got <= 0) return x;   // 납부일이 지난 것은 예전처럼 낸 것으로 본다
+      return { ...x, amount: Math.round(x.amount - got), how: `${x.how}. 올해 장부에서 기납부 ${Math.round(got).toLocaleString("ko-KR")}원을 제외` };
+    }));
+  }
+  const interimId = `tax:corp:interim:${cy}`;
+  if (!showPrior && !base.schedule.some((x) => x.id === interimId))
+    due.push(...prior.schedule.filter((x) => x.id === interimId).map((x) => ({ ...x, how: `${x.how}. 올해 신고서·장부에 ${cy}년 중간예납 값이 아직 없어 작년 연말 추정으로 계산` })));
+  if (!due.length) return base;
   // 배당 판단도 같은 일정(작년 세금 포함)으로 다시 한다(코덱스 검토 결산 H11). 무거운 계산은 메모에서 함께 쓴다.
-  return buildClosingYear(c, stored, today, ext, due);
+  return showPrior ? buildClosingYear(pc, { ...stored, closingYear: py } as ClosingAnswers, today, ext2, due) : buildClosingYear(c, stored, today, ext2, due);
 }
 
 function buildClosingYear(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}, extraTaxes: TaxDue[] = []): ReturnType<Finish> | null {
@@ -177,8 +197,9 @@ function closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: Cl
   // 결산이 끝난 해의 분개장에는 손익 대체 전표(계정 400)가 있어 그대로 세면 손익이 0이 된다 → 손익·재무상태 계산에서는 빼고, 이익잉여금 읽기(surplusBook)에만 쓴다.
   const { lines: allLines } = normalizeJournal(inp.journalRows);
   const lines = withoutClosingTransfer(allLines);
-  const years = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();
-  const year = typeof stored.closingYear === "number" && years.includes(stored.closingYear) ? stored.closingYear : null;
+  const lineYears = [...new Set(lines.map((l) => Number(l.date.slice(0, 4))))].sort();
+  const years = ext.yearChoices ?? lineYears;
+  const year = typeof stored.closingYear === "number" && lineYears.includes(stored.closingYear) ? stored.closingYear : null;
   const asOf = pickAsOf(lines.map((l) => l.date), today, year);
   const opening = inp.opening ? normalizeOpening(inp.opening.rows).entries : [];
   const st = statementsFrom(opening, lines, asOf);

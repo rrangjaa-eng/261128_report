@@ -2,7 +2,7 @@
 // 순서: 한 줄 결론 → 까닭 → 할 일과 효과 → 근거(값 목록) → 쉬운 뜻 → 세무사에게 물을 것.
 import { articleLabel } from "./lawcheck";
 import { creditLawState, creditLaws, creditNumbers } from "./creditlaw";
-import { watchList, type WatchRow, type WatchStore } from "./lawwatch";
+import { itemsFor, watchList, type WatchRow, type WatchStore } from "./lawwatch";
 import { RULE_KEYS, linkedRule, rule, ruleKind, ruleLabel, ruleRef, showRule, type RuleKey, type RuleStatus } from "./rules";
 import { toIso } from "../calc/util";
 
@@ -22,7 +22,7 @@ export interface LawModel {
 export function lawModel(year: number, store: WatchStore | undefined, rows?: WatchRow[]): LawModel {
   const failed = new Map((rows ?? []).filter((r) => r.state === "실패").map((r) => [r.tag, r.note]));
   const out: LawRow[] = RULE_KEYS.map((key) => {
-    const r = rule(key, year), article = articleLabel(ruleRef(key)), it = store?.items[article];
+    const r = rule(key, year), article = articleLabel(ruleRef(key)), it = itemsFor(store, year)[article];
     const watch = failed.has(article) ? `조문을 못 받음: ${failed.get(article)}`
       : !it ? "조문을 아직 미수령"
       : `${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)} · ${it.tmiss?.[key] ? `표의 값 일부가 법률·시행령·시행규칙에 안 보임` : it.miss[key] ? `지금 값이 법률·시행령·시행규칙에 안 보임(조문 숫자 ${it.nums})` : it.changedAt ? `${iso(it.changedAt)}에 글이 바뀐 것을 봄` : it.where?.[key] ? `${ruleKind(key) === "표" ? "표의 값이 있는 곳" : "지금 값이 있는 곳"}: ${it.where[key]}` : ruleKind(key) === "표" ? (it.tmiss === undefined ? "표의 값은 아직 조문과 대조하지 않음" : "글이 그대로임") : "지금 값이 조문에 있음"}${it.deleg === undefined ? " · 시행령은 아직 보지 않음" : it.deleg.length ? ` · 함께 본 시행령·시행규칙: ${it.deleg.slice(0, 6).join(", ")}${it.deleg.length > 6 ? ` 외 ${it.deleg.length - 6}개` : ""}` : ""}`;

@@ -228,7 +228,8 @@ describe("계산표도 조문과 대조(사용자 2026-12-02: 1명당 금액표�
   });
   it("조문과 아직 대조하지 않은 표(옛 기록)는 자료확인이라 하지 않는다", async () => {
     const { store } = await checkAll(2026, "20261202", undefined, good);
-    const old: WatchStore = { ...store, items: Object.fromEntries(Object.entries(store.items).map(([k, v]) => { const { tmiss: _t, ...rest } = v; return [k, rest]; })) };
+    const { byYear: _b, ...before } = store;   // 옛 기록: 해별 칸도 없음
+    const old: WatchStore = { ...before, items: Object.fromEntries(Object.entries(store.items).map(([k, v]) => { const { tmiss: _t, ...rest } = v; return [k, rest]; })) };
     setRuleState({}, flagsOf(old, 2026));
     expect(rule("근로소득공제", 2026).status).toBe("확인 필요");
     expect(rule("근로소득공제", 2026).note).toContain("아직 대조하지 않은 표");

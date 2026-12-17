@@ -81,6 +81,15 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     const t = buildOwn(dj, "20270112", { minCash: null, focus: "month", targets: { d0002: 9 }, targetsByYear: { "2026": { d0002: 5000 }, "2027": { d0002: 9 } } })!.model;
     expect(t.teams.find((x) => x.name === "기획1팀")?.targetYear).toBe(5000);
   });
+  // 연도 넘어갈 때 점검 #24: 팀 목표는 오늘의 해가 아니라 보고(장부)의 해 것. 1월에 올해 장부가 아직 없으면 작년 목표.
+  for (const y of [2027, 2028, 2030]) it(`팀 목표는 장부의 해 것(${y}년 1월, 장부는 ${y - 1}년)`, () => {
+    const shift = (rows: Record<string, unknown>[]) => rows.map((r) => ({ ...r, nm_dept: "[0002]기획1팀", da_date: String(y - 1) + String(r.da_date).slice(4), sq_acttax2: String(y - 1) + String(r.sq_acttax2).slice(4) }));
+    const only = { ...dec, wehago_journal: { label: "분개장", parts: { a: { at, rows: shift(y2026) } } }, wehago_trial_balance: trial(`${y - 1}1231`, 800, 1200) } as Captures;
+    const goals: Record<string, Record<string, number>> = { [String(y - 1)]: { d0002: 5000, "d0002:rate": 30 }, [String(y)]: { d0002: 9 } };
+    const t = buildOwn(only, `${y}0105`, { minCash: null, targetsByYear: goals })!.model;
+    expect(t.asOf.slice(0, 4)).toBe(String(y - 1));
+    expect(t.teams.find((x) => x.name === "기획1팀")).toMatchObject({ targetYear: 5000, targetRate: 30 });
+  });
   it("1월에 지난 달(11월)을 골라도 작년 분개장으로 센다", () => {
     const n = buildOwn(jan, "20270112", { minCash: null, focus: "month", until: "20261130" })!.model;
     expect(n.monthSales).toMatchObject({ month: "2026-11", sales: 500 });
