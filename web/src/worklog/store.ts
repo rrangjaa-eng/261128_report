@@ -85,7 +85,7 @@ export function makeWorklogStore(backend: Backend, fetchFn: typeof fetch = fetch
     }
     if (!r.ok) throw new Error(j.error ?? `저장 실패(${r.status})`);
     gen = String(j.generation);
-    return "저장했습니다.";
+    return j.warn ? `${j.warn}.` : "저장했습니다.";
   }
   async function flush(note: string): Promise<{ wl: Worklog; note: string }> {
     try { const msg = await put(wl); await backend.set(KEY, undefined).catch(() => {}); return { wl, note: msg === "저장했습니다." ? note : msg }; }

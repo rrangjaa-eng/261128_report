@@ -3,7 +3,7 @@
 export type Kind = "날짜" | "숫자" | "글자" | "빈칸";
 /** info: 확장 0.4.0이 화면 조각에 붙이는 설명(기준일·받은시각·받은줄수·전체건수 등). */
 export interface Part { at: string; rows: Record<string, unknown>[]; info?: Record<string, string | number> }
-export interface Capture { label: string; parts: Record<string, Part> }
+export interface Capture { label: string; parts: Record<string, Part>; at?: string; removed?: Record<string, string> }
 export interface Column { name: string; filled: number; kind: Kind }
 export interface Summary {
   source: string; label: string; rows: number; parts: number; updatedAt: string;

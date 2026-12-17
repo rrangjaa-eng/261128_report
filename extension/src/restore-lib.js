@@ -19,7 +19,9 @@ export function checkRestore(captures) {
     if (!goodCapture(c)) return { ok: false, error: `자료 모양이 맞지 않습니다: ${k}` };
     const parts = {};
     for (const [pk, p] of Object.entries(c.parts)) parts[pk] = p.info ? { at: p.at, rows: scrub(p.rows), info: { ...p.info } } : { at: p.at, rows: scrub(p.rows) };
-    out[k] = { label: SOURCES[k].label, parts };
+    // 자료를 통째로 바꾼 시각(at)·뺀 조각 기록(removed)도 그대로 — 서버가 뺀 조각을 되살리지 않게(lib.js replacedSource).
+    const removed = isObj(c.removed) ? Object.fromEntries(Object.entries(c.removed).filter(([, v]) => typeof v === "string")) : {};
+    out[k] = { label: SOURCES[k].label, ...(typeof c.at === "string" ? { at: c.at } : {}), parts, ...(Object.keys(removed).length ? { removed } : {}) };
   }
   return { ok: true, captures: out };
 }

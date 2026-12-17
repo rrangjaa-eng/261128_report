@@ -1,6 +1,7 @@
 // 거래처 계좌 저장: 서버(/api/accounts → 본인 버킷 accounts/accounts.json). PC·휴대폰이 같은 계좌를 본다.
 // 동시에 고치면 서버가 409 + 최신본을 준다 → id 별로 나중에 고친 것을 남겨 합친 뒤 다시 보낸다.
 // 계좌 원문은 브라우저 저장소(IndexedDB 등)에 남기지 않는다. 못 보내면 화면에 알리고 메모리에만 둔다.
+import { failed } from "../failNote";
 import { emptyAccounts, mergeAccounts, readAccountsFile, type AccountsFile } from "./book";
 
 export interface AccountStore {
@@ -37,6 +38,7 @@ export function makeAccountStore(fetchFn: typeof fetch = (...a) => fetch(...a), 
     if (!r.ok) throw new Error(j.error ?? `저장 실패(${r.status})`);
     gen = String(j.generation);
     file = v;
+    if (j.warn) failed("거래처 계좌 사본")(new Error(j.warn));
     return false;
   }
   return {

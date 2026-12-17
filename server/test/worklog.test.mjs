@@ -2,13 +2,14 @@ import { describe, it, expect } from "vitest";
 import { makeWorklogStore, WORKLOG } from "../worklog.mjs";
 
 // 가짜 버킷: 판 번호(generation)가 맞을 때만 쓴다.
-function fakeGcs() {
+function fakeGcs(failName = () => false) {
   const store = new Map(); let gen = 100; const calls = [];
   const fetchFn = async (url, init = {}) => {
     calls.push({ url, method: init.method || "GET" });
     const u = new URL(url);
     if (u.pathname.includes("/upload/")) {
       const name = u.searchParams.get("name"), want = u.searchParams.get("ifGenerationMatch");
+      if (failName(name)) return { ok: false, status: 503, json: async () => ({}) };
       const cur = store.get(name);
       if (want !== null && String(cur?.gen ?? 0) !== want) return { ok: false, status: 412, json: async () => ({}) };
       const g = ++gen; store.set(name, { text: init.body, gen: g });
@@ -43,6 +44,15 @@ describe("업무일지 저장", () => {
     const late = await s.put(body(3), a.generation);
     expect(late.status).toBe(409);
     expect(late.data.entries).toHaveLength(2);
+  });
+  it("본 저장은 됐는데 사본만 못 남기면 저장 성공(새 판 번호)으로 알리고, 그 판 번호로 다음 저장이 된다", async () => {
+    const g = fakeGcs((n) => n.includes("/history/"));
+    const s = makeWorklogStore({ bucket: "b", token: async () => "T", fetchFn: g.fetchFn });
+    const a = await s.put(body(1), "0");
+    expect(a.status).toBe(200);
+    expect(a.generation).toMatch(/^\d+$/);
+    expect(a.warn).toMatch(/사본/);
+    expect((await s.put(body(2), a.generation)).status).toBe(200);
   });
   it("모양이 틀리거나 판 번호가 없으면 받지 않는다", async () => {
     const s = makeWorklogStore({ bucket: "b", token: async () => "T", fetchFn: fakeGcs().fetchFn });

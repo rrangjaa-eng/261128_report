@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -410,9 +410,10 @@ export function makeCollector({ replaceSources: save }) {
     if (xr.error) throw new Error(`엑셀로 올린 카드 자료를 받지 못했습니다: ${xr.error}`);
     const x = xr.capture;
     if (x) parts[excelCardKey(x.key)] = { rows: x.rows, info: { 받은시각: x.at, 받은줄수: x.rows.length, 자료: "엑셀", 받은방법: how, ...(x.cond ? { 요청조건: x.cond } : {}), ...(x.shape ? { 요청모양: x.shape } : {}) } };
-    // 전표확정·중복전표 줄이 하나도 없으면 전표상태가 걸러진 목록일 수 있다(2026-12-08 실제). 전표상태 칸까지 못 읽었으면 받지 않는다.
+    // 전표상태 「전체」로 받은 목록인지 한 곳(cardListProblem)에서 본다: 칸 글자, 못 읽었으면 받은 줄의 상태.
+    const listProblem = cardListProblem(r?.status, m.rows);
+    if (listProblem) throw new Error(listProblem);
     const booked = m.rows.filter((y) => ["2", "4"].includes(String(y.ty_jungstat))).length;
-    if (r?.status == null && !booked) throw new Error("전표상태 칸을 읽지 못했고 전표확정 줄도 없습니다(걸러진 목록일 수 있음). 받지 않고 이전 자료를 그대로 둡니다");
     await replaceSources({ [CARD_SCREEN.source]: parts });
     dg.saved = true;
     const all = [...m.rows, ...(x ? x.rows : [])];

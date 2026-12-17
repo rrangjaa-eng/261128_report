@@ -7,6 +7,10 @@ describe("백업에서 되살리기(확장)", () => {
   it("맞는 모양이면 그대로 받는다", () => {
     expect(checkRestore(good)).toEqual({ ok: true, captures: good });
   });
+  it("자료를 바꾼 시각·뺀 조각 기록도 그대로 받는다(뺀 조각을 서버가 되살리지 않게)", () => {
+    const c = { wehago_card: { label: "위하고 신용카드(카드사 매입)", at: "2026-12-16T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } } };
+    expect(checkRestore(c).captures.wehago_card).toMatchObject({ at: "2026-12-16T00:00:00Z", removed: { a: "2026-12-10T00:00:00Z" } });
+  });
   it("빈 자료도 받는다", () => {
     expect(checkRestore({})).toEqual({ ok: true, captures: {} });
   });

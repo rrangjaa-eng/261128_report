@@ -1,6 +1,6 @@
 // 모은 자료를 이 PC 브라우저(chrome.storage.local)에만 둔다. 밖으로 보내는 곳은 없다.
 // 허용한 사이트 한 곳(manifest externally_connectable)이 물으면 모은 자료를 넘긴다.
-import { SOURCES } from "./lib.js";
+import { SOURCES, replacedSource } from "./lib.js";
 import { makeCollector } from "./collect.js";
 import { checkRestore } from "./restore-lib.js";
 import { otherCompany, COMPANY_KEY } from "./auto-lib.js";
@@ -50,10 +50,8 @@ function replaceSources(bySource) {
     const at = new Date().toISOString();
     for (const [source, parts] of Object.entries(bySource)) {
       if (!SOURCES[source]) continue;
-      // 조각은 줄 목록, 또는 {rows, info}(0.4.0 화면: 기준일·받은 시각·줄 수 등). 예전 조각을 그대로 남길 땐 at 도 넘겨 받은 때를 지킨다(0.11.0).
-      // at = 자료를 통째로 바꾼 시각. 조각이 0개(정상으로 비워짐)여도 남아, 서버가 옛 조각을 되살리지 않게 한다(코덱스 검토 서버 H03).
-      all[source] = { label: SOURCES[source].label, at, parts: Object.fromEntries(Object.entries(parts).map(([k, p]) =>
-        [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }])) };
+      // 조각 모양·at·뺀 조각 기록(removed)은 lib.js replacedSource 한 곳에서(코덱스 검토 서버 H03, 땜빵 조사 묶음 1).
+      all[source] = replacedSource(all[source], parts, at, SOURCES[source].label);
     }
     await chrome.storage.local.set({ [STORE]: all, [REV]: Date.now() });
   });
