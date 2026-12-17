@@ -106,17 +106,28 @@ export function hasYearSelect(selects) {
   return (selects || []).some((s) => s.name === "gyear" || (s.options || []).filter(isYear).length >= 2);
 }
 
-/** 본인이 인트라넷 목록을 볼 때 저절로 저장해도 되는가(0.11.19). 연도 칸에서 올해가 아닌 해를 골라 둔 화면은
- *  주소가 올해 목록과 같아 올해 목록 자리를 덮어쓰게 되므로 저장하지 않는다(다른 해 목록은 「지금 모으기」가 따로 받음). */
-export function passiveIntranetOk(m, now = new Date()) {
-  if (!/^intranet_(projects|payments)$/.test(String(m?.source || ""))) return true;
+/** 인트라넷 목록 조각 열쇠 = 쪽 열쇠 + 그 목록의 해(gyear=YYYY, 0.11.28). 사이트는 열쇠의 해로 목록을 가른다(받은 시각으로 해를 짐작하지 않음 —
+ *  12/31 밤에 시작한 수집이 1/1 에 저장되어도 그 해 목록으로 읽힘). 올해·내년·작년 자리 모두 같다. 이미 붙은 gyear 는 바꾼다. */
+export function intranetPartKey(key, year) {
+  const rest = String(key ?? "").split("&").filter((x) => x && !/^gyear=\d{4}$/.test(x));
+  return [...rest, `gyear=${year}`].join("&");
+}
+
+/** 본인이 인트라넷 목록을 볼 때 저절로 저장할 열쇠(0.11.19, 0.11.28). 연도 칸에서 올해가 아닌 해를 골라 둔 화면은
+ *  주소가 올해 목록과 같아 올해 목록 자리를 덮어쓰게 되므로 저장하지 않는다(null, 다른 해 목록은 「지금 모으기」가 따로 받음).
+ *  저장하는 목록은 그때의 올해(서울)를 열쇠에 붙인다. 목록이 아닌 자료는 열쇠 그대로. */
+export function passiveIntranetKey(m, now = new Date()) {
+  if (!/^intranet_(projects|payments)$/.test(String(m?.source || ""))) return m?.key;
+  const year = intranetYears(now).now;
   const sels = (m.selects || []).filter((x) => hasYearSelect([x]));
   const sel = sels.find((x) => x.name === "gyear") || (sels.length === 1 ? sels[0] : null);
-  if (!sel) return true;
-  const cur = (sel.options || []).find((o) => String(o.value) === String(sel.value));
+  const cur = sel ? (sel.options || []).find((o) => String(o.value) === String(sel.value)) : null;
   const y = (/^\s*(20\d{2})/.exec(String(cur?.value ?? "")) || /^\s*(20\d{2})/.exec(String(cur?.text ?? "")) || [])[1];
-  if (!y) return true;
-  return Number(y) === intranetYears(now).now;
+  if (y && Number(y) !== year) return null;
+  // 연도 칸을 못 찾았어도 주소에 다른 해가 적혀 있으면 그 해 목록이다(올해 자리에 두지 않음).
+  const inKey = /(?:^|&)gyear=(\d{4})(?:&|$)/.exec(String(m.key ?? ""))?.[1];
+  if (inKey && Number(inKey) !== year) return null;
+  return intranetPartKey(m.key, year);
 }
 
 /** 연도 고르는 칸 찾기(0.9.2). 인트라넷 프로젝트 목록은 연도를 주소가 아니라 화면의 고르는 칸으로 바꾼다(2026-12-01 사용자 확인: 2027 조회해도 주소에 ? 없음).

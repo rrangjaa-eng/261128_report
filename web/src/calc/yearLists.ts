@@ -1,7 +1,7 @@
 // 인트라넷 연도별 목록(프로젝트·지급요청) 공통 규칙(사용자 2026-12-17: 내년 지급요청도 읽고, 1월에도 2026년 것이 이어지게, 땜빵 말고 한 곳에서).
 // 인트라넷 목록은 해마다 따로 보인다. 확장은 기본 목록(그때의 올해)과 작년·내년 목록을 받는다(조각 열쇠에 gyear=YYYY).
 // 규칙:
-//   · 조각의 해 = 열쇠의 gyear, 없으면(기본 목록) 받은 때의 서울 해. 1월에 기본 목록이 새해가 되어도 해가 섞이지 않는다.
+//   · 조각의 해 = 열쇠의 gyear(확장 0.11.28 부터 올해 목록·본인이 본 화면도 붙임). 받은 시각으로 짐작하는 것은 그 전 판이 받은 조각만.
 //   · 한 해 목록은 그 해를 가장 늦게 받은 자료 하나로만 본다(12월에 「내년」으로 받은 것과 1월에 기본으로 받은 것이 같은 해면 1월 것).
 //     오래된 자료에만 남은 줄(그새 지운 요청)이 계속 남지 않게.
 //   · 해 목록끼리 같은 것(열쇠가 같음)은 한 번만, 늦게 받은 것. 열쇠는 프로젝트 pro_num, 지급요청 quo_num(payreq.ts).
@@ -9,6 +9,7 @@
 //   · 「진단」 조각(못 받은 까닭)은 자료가 아니다.
 import { seoulDayOf } from "./util";
 import type { Captures } from "../localstore";
+import { dataParts } from "../profile";
 import type { RawRow } from "./journal";
 import { dedupeAcrossParts, paymentKey, projectKey } from "./parts";
 import { dropTotalRows } from "./listgaps";
@@ -20,7 +21,8 @@ export const YEAR_LIST_SOURCES = {
 } as const;
 export type YearListKind = keyof typeof YEAR_LIST_SOURCES;
 
-/** 조각의 해. gyear 가 없으면 받은 때의 서울 해 + offset(기본 0, 내년 목록 1, 작년 목록 -1). 모르면 "". */
+/** 조각의 해 = 열쇠의 gyear(확장 0.11.28 부터 모든 목록 조각에 붙음). 열쇠에 해가 없는 조각(0.11.27 까지 받은 올해 목록·본인이 본 화면)만
+ *  받은 때의 서울 해 + offset(기본 0, 내년 목록 1, 작년 목록 -1)으로 본다 — 새 판으로 한 번 모으면 모두 열쇠의 해로 바뀐다. 모르면 "". */
 export const listYearOf = (partKey: string, at: string, offset = 0): string => {
   const g = /(?:^|&)gyear=(\d{4})(?:&|$)/.exec(partKey)?.[1];
   if (g) return g;
@@ -46,7 +48,7 @@ const keyOfKind = { project: projectKey, payment: paymentKey } as const;
 export function yearListRows(c: Captures, kind: YearListKind): YearListResult {
   const sources = YEAR_LIST_SOURCES[kind], keyOf = keyOfKind[kind];
   type P = { source: string; key: string; at: string; year: string; rows: RawRow[] };
-  const parts: P[] = sources.flatMap((source) => Object.entries(c[source]?.parts ?? {}).filter(([k]) => k !== "진단")
+  const parts: P[] = sources.flatMap((source) => dataParts(c[source])
     .map(([key, p]) => ({ source, key, at: String(p.at ?? ""), year: listYearOf(key, String(p.at ?? ""), [0, 1, -1][sources.indexOf(source as never)]), rows: p.rows as RawRow[] })));
   const newest = (ps: P[]) => ps.reduce((m, p) => (p.at > m ? p.at : m), "");
   const base = parts.filter((p) => p.source === sources[0]);

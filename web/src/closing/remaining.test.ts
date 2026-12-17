@@ -86,7 +86,8 @@ describe("달마다 남기는 연말 어림·작년 대조", () => {
     expect(log.map((x) => [x.month, x.pretax])).toEqual([["202611", 2], ["202612", 3]]);
   });
   it("총부담세액은 계산하지 않고 보류로 둔다", () => {
-    const rows = backtestRows({ pretax: 10, base: 12, computed: 1, local: 0 }, { base: 11, total: 5 });
+    const rows = backtestRows({ pretax: 10, base: 12, computed: 1, local: 0 }, { base: 11, total: 5 }, 2025);
+    expect(rows.find((r) => r.label === "지방소득세")?.note).toBe("산출세액의 10%");
     expect(rows.find((r) => r.label === "과세표준")).toMatchObject({ calc: 12, filed: 11 });
     expect(rows.find((r) => r.label === "총부담세액")).toMatchObject({ calc: null, filed: 5 });
   });

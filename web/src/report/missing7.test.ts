@@ -1,6 +1,6 @@
 // 대표 보고 막기·바뀐 일정·팀 이익 칸(예전 프로그램 대비 빠진 기능, 2026-11-30).
 import { describe, it, expect } from "vitest";
-import { reportBlocks } from "./gate";
+import { reportBlocks, planReceivedOn } from "./gate";
 import { planChanges } from "./changes";
 import { renderCeoMonth, renderCeoWeek } from "./docs";
 import { makeSample as sampleModel } from "../mock/sample";
@@ -74,5 +74,17 @@ describe("대표 보고에 붙인 칸", () => {
     const html = renderCeoWeek({ ...m, planChanges: [{ key: "t:2", kind: "들어옴", label: "다라", before: 3_000_000, after: 0, diff: 0, early: 3_000_000 }] }, { added: new Set() });
     expect(html).toContain("다라 일찍 들어옴");
     expect(html).not.toContain("다라 빠짐");
+  });
+});
+
+describe("자금계획 받은 날(받은 때 한 곳)", () => {
+  it("「진단」 조각은 받은 날이 아니고, 줄 없는 자료 조각은 받은 것", () => {
+    const c: Captures = { wehago_plan_detail: { label: "자금계획", parts: {
+      "date=202612": { at: "2026-12-01T00:00:00Z", rows: [] },
+      진단: { at: "2026-12-09T00:00:00Z", rows: [] },
+    } } };
+    expect(planReceivedOn(c)).toBe("20261201");
+    expect(planReceivedOn({ wehago_plan_detail: { label: "x", parts: { 진단: { at: "2026-12-09T00:00:00Z", rows: [] } } } })).toBeNull();
+    expect(planReceivedOn({})).toBeNull();
   });
 });

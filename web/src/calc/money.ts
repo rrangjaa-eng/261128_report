@@ -100,3 +100,5 @@ export const cnt = (n: Amount, digits?: number, empty = "—"): string =>
 export const withUnit = (n: Amount, unit: string, empty = "—"): string => (!ok(n) ? empty : unit === "원" ? wonT(n) : `${cnt(n)}${unit}`);
 /** 정확해야 하는 경계 금액(세율 구간 등): 억 단위로 딱 떨어지면 「2억」, 아니면 원 단위까지 「200,000,001원」. */
 export const eokExact = (n: number): string => (n % 1e8 === 0 ? eok(n) : wonT(n));
+/** 비율 글자(0.1 → 「10%」, 0.25 → 「25%」, 소수 한 자리까지, 0은 뗌). 세율·기준표 비율을 글에 쓸 때 쓴다. 표 칸의 소수 고정 꼴(toFixed)은 아직 화면마다 따로 있다. */
+export const ratePct = (r: number): string => `${Math.round(r * 1000) / 10}%`;

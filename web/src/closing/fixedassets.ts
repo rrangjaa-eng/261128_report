@@ -63,10 +63,12 @@ export const monthsIn = (acquired: string, y: number) => {
 
 /** 원가를 내용연수로 나눈 정액 상각의 y 해 몫(원 아래 버림, 취득한 달부터). */
 const straightPer = (cost: number, life: number, acquired: string, y: number) => Math.floor((cost / life) * monthsIn(acquired, y) / 12);
+/** 정액 상각 y 해 몫 한 벌: 원가 ÷ 내용연수 × 가진 달/12(원 아래 버림), 남은 장부가액(원가 − 이미 상각한 done)까지. 장부 계산·세법 한도·승용차 해마다 표가 모두 이것을 쓴다. */
+export const straightIn = (cost: number, life: number, acquired: string, y: number, done: number) => Math.max(0, Math.min(straightPer(cost, life, acquired, y), cost - done));
 /** 올해(year) 전까지 정액으로 상각한 합(원가까지). */
 export function straightBefore(cost: number, life: number, acquired: string, year: number): number {
   let done = 0;
-  for (let y = Number(acquired.slice(0, 4)); y < year; y++) done = Math.min(cost, done + straightPer(cost, life, acquired, y));
+  for (let y = Number(acquired.slice(0, 4)); y < year; y++) done += straightIn(cost, life, acquired, y, done);
   return done;
 }
 
@@ -91,12 +93,9 @@ export function journalAssets(all: JournalLine[], year: number): { assets: Asset
   if (groups.length < buys.length) checks.push(`취득 ${cnt(buys.length)}행을 같은 계정·31일 안끼리 묶어 자산 ${cnt(groups.length)}개로 봤습니다(취득세·운송비 등 부대비용은 본체에 붙임).`);
   const assets = groups.map(({ head: l, cost }) => {
     const life = LIFE[lifeSet(l.account)!]!;
-    const per = (y: number) => straightPer(cost, life, l.date, y);
-    const start = Number(l.date.slice(0, 4));
-    let done = 0;
-    for (let y = start; y < year - 1; y++) done += per(y);
-    const prev = year - 1 >= start ? Math.min(per(year - 1), cost - done) : 0;
-    const annual = Math.max(0, Math.min(per(year), cost - done - prev));
+    const done = straightBefore(cost, life, l.date, year - 1);
+    const prev = straightIn(cost, life, l.date, year - 1, done);
+    const annual = straightIn(cost, life, l.date, year, done + prev);
     return { name: l.remark || l.accountName, account: l.account, acquired: l.date, cost, annual, prevAnnual: prev, life, before: done + prev };
   });
   return { assets, checks };

@@ -39,4 +39,9 @@ describe("점검 근거", () => {
     expect(sourceLine(caps, "wehago_journal")).toMatch(/^분개장 · 4행 · .+ 받음$/);
     expect(sourceLine(caps, "wehago_loans")).toBe("위하고 차입금현황 · 받은 자료 없음");
   });
+  it("「진단」 조각(못 받은 까닭)은 받은 때·행 수에 넣지 않고, 그것뿐이면 받은 자료 없음", () => {
+    const c = { intranet_payments_next: { label: "내년 지급요청", parts: { "page=1&gyear=2027": { at: "2026-12-01T00:00:00Z", rows: [{ a: 1 }] }, 진단: { at: "2026-12-09T03:00:00Z", rows: [{ b: 1 }] } } } };
+    expect(sourceLine(c, "intranet_payments_next")).toMatch(/^내년 지급요청 · 1행 · 12월 1일/);
+    expect(sourceLine({ x: { label: "엑스", parts: { 진단: { at: "2026-12-09T03:00:00Z", rows: [] } } } }, "x")).toBe("엑스 · 받은 자료 없음");
+  });
 });

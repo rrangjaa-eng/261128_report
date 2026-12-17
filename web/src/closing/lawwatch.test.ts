@@ -282,3 +282,12 @@ describe("확인 필요 까닭은 글자가 아니라 까닭 칸으로 센다", 
     expect(renderLaw(lawModel(2026, old))).toMatch(/아직 대조하지 않은 표 \d+개/);
   });
 });
+
+describe("개인지방소득세 비율 조문 대조", () => {
+  it("그해 소득세율 × 비율이 92조 세율 구간에 모두 있으면 확인됨", () => {
+    const t = "1천분의 6, 1천분의 15, 1천분의 24, 1천분의 35, 1천분의 38, 1천분의 40, 1천분의 42, 1천분의 45";
+    expect(valueInText("개인지방소득세비율", 0.1, numbers(t), 2026, true)).toBe(true);
+    expect(valueInText("개인지방소득세비율", 0.1, numbers("1천분의 6"), 2026, true)).toBe(false);
+  });
+});
+

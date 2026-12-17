@@ -18,6 +18,16 @@ describe("목록의 해", () => {
 });
 
 describe("연도별 목록 공통 규칙", () => {
+  it("12/31 밤에 시작해 1/1(서울)에 저장된 올해 목록도 열쇠의 해(gyear)로 본다(확장 0.11.28)", () => {
+    const c: Captures = {
+      // 2026-12-31T15:05Z = 서울 2027-01-01 00:05. 받은 시각으로 짐작하면 2027 이 되어 내년 목록과 섞인다.
+      intranet_payments: src("지급", { "page=1&gyear=2026": { at: "2026-12-31T15:05:00Z", rows: [pay("1", "100")] } }),
+      intranet_payments_next: src("내년", { "page=1&gyear=2027": { at: "2026-12-31T15:06:00Z", rows: [pay("1", "300")] } }),
+    };
+    const r = yearListRows(c, "payment");
+    expect(r.baseYear).toBe("2026");
+    expect(r.rows.map((x) => [x.quo_num, x.목록연도])).toEqual([["100", "2026"], ["300", "2027"]]);
+  });
   it("세 해 목록을 합치고 줄마다 목록연도를 붙인다", () => {
     const c: Captures = {
       intranet_payments: src("지급", { "page=1": { at: "2026-12-17T00:00:00Z", rows: [pay("2", "200"), pay("1", "100")] } }),

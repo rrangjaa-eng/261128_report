@@ -21,6 +21,8 @@ export interface LastYearInput {
   debt?: number; equity?: number; borrow?: number; current?: number; opm?: number; icr?: number; revenue?: number;
 }
 export interface CreditInput {
+  /** 올해 매출 = 끝난 달 장부 + 남은 달 예상(확보). 결산 build.ts 가 법인세 예상과 같은 한 값을 넘긴다. 12달로 늘리지 않는다. */
+  revenueYear: { amount: number; detail: string };
   /** 답으로 넣은 작년 같은 기간(1월~기준 달) 매출. */
   prevYearRevenueSameRange?: number | null;
   /** 작년 장부의 같은 기간 매출(그 달들 장부가 모두 있을 때만). */
@@ -55,9 +57,9 @@ const FIN: [FinKey, Area, string, string, "hi" | "lo", Cuts, string, string][] =
   ["icr", "수익성", "이자보상배율", "영업이익 ÷ 이자비용", "hi", [3, 1.5, 1], "배", "영업이익으로 이자를 몇 번 낼 수 있는지(1배 미만이면 이자도 못 냄)"],
   ["fin", "수익성", "금융비용 대 매출", "이자비용 ÷ 매출", "lo", [2, 3, 5], "%", "매출 가운데 이자로 나가는 비율"],
   ["growth", "성장성", "매출액증가율", "올해 ÷ 작년 같은 기간 − 1", "hi", [10, 0, -10], "%", "매출이 작년보다 얼마나 늘었는지"],
-  ["size", "성장성", "매출 규모(1년 환산)", "올해 매출 ÷ 한 해 가운데 지난 기간", "hi", [10_000_000_000, 3_000_000_000, 1_000_000_000], "원", "규모가 클수록 경기 변동을 견디는 힘이 크다고 봄"],
+  ["size", "성장성", "매출 규모(한 해)", "끝난 달 장부 매출 + 남은 달 예상", "hi", [10_000_000_000, 3_000_000_000, 1_000_000_000], "원", "규모가 클수록 경기 변동을 견디는 힘이 크다고 봄"],
   ["collect", "활동성", "매출채권 회수 날수", "세금계산서 발행 → 입금(최근 3달 평균)", "lo", [60, 90, 120], "일", "매출 대금을 며칠 만에 회수하는지"],
-  ["turn", "활동성", "총자산회전율", "매출(1년 환산) ÷ 총자산", "hi", [1.5, 1.0, 0.5], "회", "보유 자산으로 매출을 얼마나 일으키는지"],
+  ["turn", "활동성", "총자산회전율", "올해 매출 ÷ 총자산", "hi", [1.5, 1.0, 0.5], "회", "보유 자산으로 매출을 얼마나 일으키는지"],
   ["ocf", "현금흐름", "영업활동 현금흐름", "현금흐름표의 영업활동 합계(올해 누적)", "hi", null, "원", "이익이 실제 현금으로 들어오는지"],
 ];
 export const AREA_W: Record<Area, number> = { 안정성: 30, 수익성: 25, 현금흐름: 20, 활동성: 15, 성장성: 10 };
@@ -128,10 +130,9 @@ const balOf = (st: Statements, set: CodeSet) =>
   [...st.balances].filter(([c]) => isCode(c, set)).reduce((n, [, x]) => n + x.balance, 0);
 
 interface Raw { v: number | null; fixed?: Level; why?: string }
-/** 재무 12항목의 값. moved = 유동부채로 옮겨질 장기차입금. */
-function finRaw(st: Statements, x: { growth: Raw; ocf: number | null; collect: number | null; moved: number }): Record<FinKey, Raw> {
-  const e = st.elapsed ?? st.months;
-  const annual = e > 0 ? (st.revenue * 12) / e : st.revenue;
+/** 재무 12항목의 값. annual = 한 해 매출(올해는 넘겨받은 revenueYear, 작년은 결산 매출). moved = 유동부채로 옮겨질 장기차입금. */
+function finRaw(st: Statements, x: { annual: number; growth: Raw; ocf: number | null; collect: number | null; moved: number }): Record<FinKey, Raw> {
+  const annual = x.annual;
   const cl = st.currentLiab + x.moved;
   return {
     debt: st.equity > 0 ? { v: (st.totalLiab / st.equity) * 100 } : { v: null, fixed: st.totalLiab > 0 || st.equity < 0 ? "나쁨" : undefined, why: "자본이 0 이하(자본잠식)" },
@@ -142,7 +143,7 @@ function finRaw(st: Statements, x: { growth: Raw; ocf: number | null; collect: n
     icr: st.interest > 0 ? { v: st.operating / st.interest } : { v: null, fixed: "좋음", why: "이자비용이 없어 양호로 봄" },
     fin: st.revenue > 0 ? { v: (st.interest / st.revenue) * 100 } : { v: null, why: "매출 없음" },
     growth: x.growth,
-    size: st.revenue > 0 ? { v: annual } : { v: null, why: "매출 없음" },
+    size: annual > 0 ? { v: annual } : { v: null, why: "매출 없음" },
     collect: x.collect === null ? { v: null, why: "최근 3달에 회수가 완료된 매출이 없음" } : { v: x.collect },
     turn: st.totalAssets > 0 ? { v: annual / st.totalAssets } : { v: null, why: "총자산 없음" },
     ocf: x.ocf === null ? { v: null, why: "현금흐름표 자료 없음" } : { v: x.ocf },
@@ -225,28 +226,27 @@ export const unknownNote = (n: number) => (n > 0 ? ` 미확인 항목(${cnt(n)}�
 export function creditPreview(st: Statements, input: CreditInput) {
   const loans = input.loans ?? [];
   const moved = movedToCurrent(loans);
-  const e = st.elapsed ?? st.months;
-  const annual = e > 0 ? (st.revenue * 12) / e : st.revenue;
+  const annual = input.revenueYear.amount;
   const ly = input.lastYear, lyYear = ly?.year ?? st.year - 1;
-  // 매출액증가율: 작년 장부 같은 기간 → 답 → 작년 평가서 매출(1년 환산끼리)
+  // 매출액증가율: 작년 장부 같은 기간 → 답 → 작년 한 해 매출과 올해 매출
   let growth: Raw, growthSrc = "";
   const pl = input.prevLedgerRevenue, pa = input.prevYearRevenueSameRange;
   if (pl && pl > 0) { growth = { v: (st.revenue / pl - 1) * 100 }; growthSrc = `작년 장부 같은 기간 매출 ${wonT(pl)}`; }
   else if (pa && pa > 0) { growth = { v: (st.revenue / pa - 1) * 100 }; growthSrc = `답으로 반영한 작년 같은 기간 매출 ${wonT(pa)}`; }
   else if (((ly?.revenue && ly.revenue > 0) || (input.lastSt && input.lastSt.revenue > 0)) && lyYear === st.year - 1) {
-    // 작년 같은 기간 장부가 모두 있지 않을 때(설립한 해 등): 작년 한 해 매출(평가서 값, 없으면 작년 장부)과 올해 1년 환산을 견준다.
+    // 작년 같은 기간 장부가 모두 있지 않을 때(설립한 해 등): 작년 한 해 매출(평가서 값, 없으면 작년 장부)과 올해 매출(끝난 달 장부 + 남은 달 예상)을 견준다.
     const fromReport = !!(ly?.revenue && ly.revenue > 0), lastRev = fromReport ? ly!.revenue! : input.lastSt!.revenue;
     const f = (input.founded ?? "").replace(/\D/g, "");
     const lm = f.length === 8 && Number(f.slice(0, 4)) === lyYear ? 12 - (Number(f.slice(4, 6)) - 1) : 12; // 설립한 해는 영업한 달 수로 1년 환산
     const base = (lastRev * 12) / lm;
     growth = { v: (annual / base - 1) * 100 };
-    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} 대비 올해 1년 환산 ${wonT(annual)}`;
+    growthSrc = `${fromReport ? "작년 평가서" : "작년 장부"} 매출 ${wonT(lastRev)}${lm !== 12 ? `(${cnt(lm)}개월 → 12개월 환산 ${wonT(base)})` : ""} 대비 올해 ${input.revenueYear.detail}`;
   } else growth = { v: null, why: "작년 같은 기간 장부가 모두 있지 않음(작년 매출을 반영하면 계산)" };
 
-  const raw = finRaw(st, { growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
+  const raw = finRaw(st, { annual, growth, ocf: input.ocf ?? null, collect: input.collectDays ?? null, moved });
   const ratios: Ratio[] = FIN.map(([key, area, name, formula, , , , plain]) => {
     const r = raw[key];
-    return { key, area, name, value: r.v, text: fmt(key, r.v), level: levelOf(key, r), formula, threshold: thresholdText(key), plain, why: r.v === null ? r.why ?? "" : "" };
+    return { key, area, name, value: r.v, text: fmt(key, r.v), level: levelOf(key, r), formula: key === "size" ? input.revenueYear.detail : formula, threshold: thresholdText(key), plain, why: r.v === null ? r.why ?? "" : "" };
   });
   const { rows: nonfin, age } = nonfinRows(st, input);
   const capped = input.nonfin.delinq?.trim() === "있음" || input.nonfin.tax?.trim() === "있음";
@@ -262,7 +262,7 @@ export function creditPreview(st: Statements, input: CreditInput) {
   } = null;
   if (ly && Object.values(ly).some((v) => v !== undefined && v !== "")) {
     const ls = input.lastSt ?? null;
-    const lraw = ls ? finRaw(ls, { growth: { v: null }, ocf: null, collect: null, moved: 0 }) : null;
+    const lraw = ls ? finRaw(ls, { annual: ls.revenue, growth: { v: null }, ocf: null, collect: null, moved: 0 }) : null;
     const values: Partial<Record<FinKey, number>> = {}, src: Partial<Record<FinKey, string>> = {};
     for (const [k] of FIN) { const v = lraw?.[k].v; if (v !== null && v !== undefined) { values[k] = v; src[k] = "장부"; } }
     for (const k of ["debt", "equity", "borrow", "current", "opm", "icr"] as const) if (typeof ly[k] === "number") { values[k] = ly[k]!; src[k] = "평가서"; }
