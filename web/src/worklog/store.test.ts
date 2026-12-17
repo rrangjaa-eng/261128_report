@@ -108,7 +108,7 @@ describe("일지 저장(테스트 자료)", () => {
       await b.set("worklogUnsent", { wl: { bad: true } });
       const st = makeWorklogStore(b, down);
       await st.load();
-      await st.save({ ...emptyWorklog(), entries: [e("y", "t")] });
+      expect((await st.save({ ...emptyWorklog(), entries: [e("y", "t")] })).note).toContain("따로 옮겨 두었습니다");
       expect((await b.get("worklogUnsent") as { wl: Worklog }).wl.entries.map((x) => x.id)).toEqual(["y"]);
       expect(await b.get("worklogUnsentUnreadable")).toEqual([{ wl: { bad: true } }]);
     });

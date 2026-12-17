@@ -115,9 +115,11 @@ export function needMerge(cur, b) {
 export function mergeSource(sent, latest) {
   const sp = isObj(sent?.parts) ? sent.parts : {}, lp = isObj(latest?.parts) ? latest.parts : {};
   const newest = newestAt(sent), removed = isObj(sent?.removed) ? sent.removed : null;
+  // 보낸 쪽이 통째로 받은 때. 없으면 가장 늦은 조각 시각, 그것도 없으면 뺀 조각을 되살리지 않는다.
+  const sentAt = String(sent?.at || newest);
   const onlyLatest = (k, b) => (!removed ? String(b.at ?? "") > newest
     : !Object.hasOwn(removed, k) ? true
-    : removed[k] !== String(b.at ?? "") && String(b.at ?? "") > String(sent?.at ?? ""));
+    : removed[k] !== String(b.at ?? "") && !!sentAt && String(b.at ?? "") > sentAt);
   const parts = {};
   let kept = 0;
   for (const k of [...Object.keys(lp), ...Object.keys(sp).filter((k) => !(k in lp))]) {

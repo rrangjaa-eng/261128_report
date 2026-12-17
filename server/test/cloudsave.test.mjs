@@ -276,6 +276,11 @@ describe("뺀 조각은 시계가 아니라 뺀 기록으로 안다", () => {
     const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
     expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
   });
+  it("보낸 쪽에 통째로 받은 때도 조각 시각도 없으면 뺀 조각을 되살리지 않는다", () => {
+    const latest = { label: "카드", parts: { a: part("2026-12-13T00:00:00Z") } };
+    const sent = { label: "카드", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
+    expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
+  });
   it("뺀 기록이 있어도 보낸 쪽이 몰랐던 다른 조각은 남긴다", () => {
     const latest = { label: "카드", parts: { b: part("2026-12-01T00:00:00Z") } };
     const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };

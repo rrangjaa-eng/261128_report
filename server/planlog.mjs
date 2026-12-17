@@ -238,7 +238,7 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
         const r = await once();
         // 건너뛴 백업은 기록에만 두지 않고 화면 알림으로 보인다(검토 2026-12-17).
         const n = r.log?.skipped?.length ?? 0;
-        const skip = n ? `망가져 읽지 못해 건너뛴 백업 ${n}개(${r.log.skipped.at(-1).name} 등)는 자금계획 기록에서 빠졌습니다` : "";
+        const skip = n ? `읽지 못해 건너뛴 백업 ${n}개(${r.log.skipped.at(-1).name} 등: ${r.log.skipped.at(-1).why})는 자금계획 기록에서 빠졌습니다` : "";
         const warn = [r.warn, skip].filter(Boolean).join(". ");
         return { status: 200, ...r, ...(warn ? { warn } : {}) };
       }
