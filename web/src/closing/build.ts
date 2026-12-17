@@ -144,9 +144,9 @@ type Finish = NonNullable<ReturnType<typeof closingBase>>;
 const baseMemo = new WeakMap<object, Map<string, Finish | null>>();
 export function buildClosing(c: Captures, stored: ClosingAnswers, today: string, ext: ClosingExt = {}): ReturnType<Finish> | null {
   const cy = Number(today.slice(0, 4)), py = cy - 1, month = Number(today.slice(4, 6));
-  // 1~8월: 작년 분개장으로 작년을 한 번 더 결산한다(보는 해 한 곳, calc/viewyear.ts).
+  // 1월~올해 중간예납 기한(8/31, 쉬는 날이면 다음 영업일): 작년 분개장으로 작년을 한 번 더 결산한다(보는 해 한 곳, calc/viewyear.ts).
   //   1~5월: 아직 안 낸 작년 법인세·지방소득세를 일정에 더하고(사용자 2026-12-04), 「결산할 해」에서 작년도 고를 수 있다(연도 넘어갈 때 점검 15).
-  //   1~8월: 올해 신고서·장부에 올해 중간예납 값이 아직 없으면 작년 연말 추정으로 센 올해 중간예납(8/31)을 남긴다(점검 18).
+  //   중간예납 기한까지: 올해 신고서·장부에 올해 중간예납 값이 아직 없으면 작년 연말 추정으로 센 올해 중간예납(8/31)을 남긴다(점검 18).
   const pc = priorYearNeeded(today) ? priorYearCaptures(c) : null;
   const ownLines = pc ? normalizeJournal(journalWithExcel(c.wehago_journal, c.upload_journal).rows).lines : [];
   const ownYear = ownLines.some((l) => l.date.startsWith(String(cy))) ? cy : py;

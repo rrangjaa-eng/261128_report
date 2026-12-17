@@ -1,6 +1,6 @@
 // 신고 일정(앞으로 1년): 12월 결산 법인이 해마다 챙기는 세금 신고·납부 기한. 기한이 쉬는 날이면 다음 영업일(결산일 12/31 은 기한이 아니라 옮기지 않음).
 // 금액은 「납부 일정」 표에 있고, 여기는 언제 무엇을 해야 하는지만 보인다. 원천세는 반기 납부 회사 기준(매달 내는 회사는 다음 달 10일).
-import { dueOn } from "../calc/bizday";
+import { dueOn, holidaysKnown } from "../calc/bizday";
 
 export interface Filing { date: string; what: string; plain: string; who: "세무사" | "회사" }
 const biz = (y: number, m: number, d: number) => dueOn(`${y}${String(m).padStart(2, "0")}${String(d).padStart(2, "0")}`);
@@ -28,5 +28,7 @@ function yearly(y: number, halfYearWht: boolean): Filing[] {
 export function filingCalendar(asOf: string, halfYearWht = true): Filing[] {
   const y = +asOf.slice(0, 4);
   const end = `${y + 1}${asOf.slice(4)}`;
-  return [...yearly(y, halfYearWht), ...yearly(y + 1, halfYearWht)].filter((f) => f.date > asOf && f.date <= end).sort((a, b) => a.date.localeCompare(b.date) || a.what.localeCompare(b.what));
+  // 공휴일 표가 아직 없는 해의 기한은 토·일만 옮긴 날짜라 그렇다고 적는다(해마다 bizday.ts 에 더함, ROUTINE 매년).
+  const noted = (f: Filing): Filing => (holidaysKnown(+f.date.slice(0, 4)) || f.who === "회사" ? f : { ...f, plain: `${f.plain} (${f.date.slice(0, 4)}년 공휴일 표가 아직 없어 토·일만 옮긴 날짜입니다.)` });
+  return [...yearly(y, halfYearWht), ...yearly(y + 1, halfYearWht)].filter((f) => f.date > asOf && f.date <= end).map(noted).sort((a, b) => a.date.localeCompare(b.date) || a.what.localeCompare(b.what));
 }

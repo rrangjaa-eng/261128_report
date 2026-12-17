@@ -29,3 +29,11 @@ describe("결산일은 옮기지 않는다", () => {
     expect(c.find((f) => f.what.startsWith("2028년 법인세 신고"))!.date).toBe("20290402");
   });
 });
+
+describe("공휴일 표가 없는 해의 기한은 알린다(점검 라)", () => {
+  it("2028년 기한은 토·일만 옮겼다고 적고, 2027년 기한은 적지 않는다", () => {
+    const c = filingCalendar("20270601");
+    expect(c.find((f) => f.date.startsWith("2028"))!.plain).toContain("2028년 공휴일 표가 아직 없어");
+    expect(c.find((f) => f.date.startsWith("2027"))!.plain).not.toContain("공휴일 표가 아직 없어");
+  });
+});
