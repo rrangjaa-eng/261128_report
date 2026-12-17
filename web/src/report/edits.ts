@@ -5,6 +5,7 @@
 // 합계·잔액·판단은 고친 줄로 다시 계산된다(derive 가 모델에서 계산하므로). 합계 자체는 고치지 않는다.
 import type { Payout, PaymentRequest, Project, ReportModel } from "./model";
 import { cnt } from "../calc/money";
+import { payGroups } from "./derive";
 
 export type EditKind = "pay" | "payg" | "req" | "ar" | "inv" | "proj";
 export type Val = string | number | boolean | null;
@@ -43,11 +44,11 @@ export const paygName = (itemName: string, n: number) => `${itemName} ${cnt(n)}�
 export const paygWhat = (n: number) => `자금계획 같은 항목 ${cnt(n)}건을 묶음(지급요청서 없음)`;
 /** 묶은 출금 줄 열쇠 = 자금항목 코드 + 그 주 금요일(지급일). 자금항목만 열쇠로 쓰면 고친 이름이 다음 주·다음 달 같은 항목 묶음에도 붙었다(땜빵 조사 묶음 2). */
 export const paygKey = (m: ReportModel, item: string) => `${item}@${m.fourWeeks.payDate}`;
+/** 묶음 줄의 건들: 대표 주간 표와 같은 묶음 판정(derive.ts payGroups, 3건 이상)만 쓴다(중복 계산 묶음 9). */
 const paygOf = (m: ReportModel, key: string) => {
   const at = key.lastIndexOf("@");
   if (at < 0 || key.slice(at + 1) !== m.fourWeeks.payDate) return [];
-  const item = key.slice(0, at);
-  return m.payouts.filter((p) => p.checked && !p.request && p.item === item);
+  return payGroups(m.payouts.filter((p) => p.checked)).get(key.slice(0, at)) ?? [];
 };
 
 /** 원자료(고치기 전 모델)에서 그 줄의 칸 값과 줄 이름. 줄이 없으면 null. */

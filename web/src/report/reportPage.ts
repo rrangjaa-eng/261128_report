@@ -119,21 +119,22 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}): Report
   const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd,
     // 지난 보고 뒤 장부에 일찍 들고 난 몫은 잔액 차이가 아니다. 기준일을 남기지 않은 옛 기록은 금요일 7일 전으로 본다.
     m.fourWeeks.settled ? { since: lw.asOf ?? isoAddDays(lw.payDate, -7), moves: m.fourWeeks.settled } : undefined) : null;
-  // 지난 예상과 실제: 수집 때마다 남긴 예상 기록의 1주 전 예상. 없으면 앞선 인쇄 기록.
-  const a1 = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
-  const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : forecastCheck(m, h);
+  // 지난 예상과 실제: 1주 전 예상을 fclog.accuracy 한 규칙(장부 7일 지난 날 채점)으로. 예상 기록이 없는 날은 그 장부일 인쇄 기록의 예상(중복 계산 묶음 9).
+  const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
+  const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
   return { ...m, fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales } : null, prevMonth };
 }
 
 
-/** 예상과 실제: 오늘보다 앞선 보고 중 가장 늦은 것이 오늘 잔액을 얼마로 예상했나. */
-export function forecastCheck(m: ReportModel, h: History): { made: string; on: string; predicted: number; actual: number } | null {
-  const snaps = Object.values(h.weeks).filter((w) => w.asOf && w.asOf < m.asOf && w.fc?.[m.asOf] != null).sort((a, b) => (a.asOf! < b.asOf! ? -1 : 1));
-  const w = snaps.at(-1);
-  return w ? { made: w.asOf!, on: m.asOf, predicted: w.fc![m.asOf]!, actual: m.fourWeeks.opening } : null;
+/** 채점에 쓸 예상 기록: 수집 때마다 남긴 예상 기록, 그 장부일 것이 없으면 그날 인쇄한 주간 보고의 예상(같은 꼴로). */
+function scoreLog(log: FcLog, h: History): FcLog {
+  const out: FcLog = {};
+  for (const w of Object.values(h.weeks)) if (w.asOf && w.fc) out[w.asOf] = { asOf: w.asOf, at: "", opening: w.opening, fc: w.fc, ...(w.plan ? { plan: w.plan } : {}) };
+  return { ...out, ...log };
 }
 /** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
-export function accuracyNote(m: ReportModel, log: FcLog): string {
+export function accuracyNote(m: ReportModel, fclog: FcLog, h: History = { weeks: {}, months: {} }): string {
+  const log = scoreLog(fclog, h);   // 보고서 「지난 예상과 실제」 줄과 같은 기록
   const rows = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt);
   const on = rows[0]!.on;
   const n = Object.keys(log).length;
@@ -385,7 +386,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     const m = applyEdits(raw, edits);
     const mh = withHistory(m, hist, fclog);
     const doc = r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg);
-    const fc = r.screen === "week" ? accuracyNote(m, fclog) : "";
+    const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 위 「고친 것」 단추로 한눈에 봅니다.</p>` : "";
     const nEdits = raw.past ? 0 : editStatus(raw, edits).length;
     if (!nEdits) editsOpen = false;
