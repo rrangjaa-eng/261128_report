@@ -24,7 +24,7 @@ import { runwayOf } from "../closing/cashshare";
 import { recurringOutflows } from "../calc/recurring";
 import { installments, loanBooks, loanForecastRows, type LoanDue, type LoanStates } from "../calc/loans";
 import { salesTotal, byTrade, teamSales } from "../calc/sales";
-import { teamProfit } from "../calc/teamprofit";
+import { isTeam, teamProfit } from "../calc/teamprofit";
 import { AP_LINES, inAny, inGroup } from "../calc/accounts";
 import { duplicateVouchers } from "../calc/dupvouchers";
 import { collectionHabits } from "../calc/collection";
@@ -534,7 +534,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   });
   const deptPL: DeptPL[] = tpY.depts.map((d) => {
     const mo = tpM.depts.find((x) => x.code === d.code);
-    return { id: d.code ? teamIdOf(d.code) : "nodept", name: d.name, team: d.revenue > 0 || teamCodes.some(([c]) => c === d.code),
+    return { id: d.code ? teamIdOf(d.code) : "nodept", name: d.name, team: isTeam(d) || teamCodes.some(([c]) => c === d.code),
       month: { revenue: mo?.revenue ?? 0, cost: mo?.cost ?? 0, sga: mo?.sga ?? 0, sgaProject: mo?.sgaProject ?? 0, nonOpIn: mo?.nonOpIn ?? 0, nonOpOut: mo?.nonOpOut ?? 0, salary: mo?.salary ?? 0, heads: mo ? mo.heads : 0 },
       ytd: { revenue: d.revenue, cost: d.cost, sga: d.sga, sgaProject: d.sgaProject, nonOpIn: d.nonOpIn, nonOpOut: d.nonOpOut, salary: d.salary, heads: d.heads } };
   });
