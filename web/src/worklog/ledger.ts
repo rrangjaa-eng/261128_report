@@ -9,6 +9,7 @@ import { leadDate, normalizeJournal } from "../calc/journal";
 import { readPair, wonT } from "../calc/money";
 import { bookYears, joinYears } from "../calc/prev";
 import { isoAddDays, isoMonthEnd, toIso } from "../calc/util";
+import { normDate } from "../../../server/ymd.mjs";
 import type { LedgerEdit } from "./model";
 
 export const LEDGER_EXCLUDED = ["결산전표", "잉여금관련전표"];
@@ -59,20 +60,28 @@ export function nonOpByDept(xs: NonOpLine[], start: string, end: string) {
 export const typeName = (t: string) => (/\[일반\]$/.test(t) ? "일반전표" : t || "유형 없음");
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
+/** 업무일지 전표 열쇠 「YYYYMMDD-NNNNN」(날짜는 달력 검사한 읽기, 번호는 다섯 자리). 근거 전표·장부 사실·고친 전표가 모두 이것만 쓴다(중복 계산 묶음 10). */
+export function ledgerVoucherId(date: unknown, no: unknown): string | null {
+  const d = normDate(date), n = str(no);
+  return d && n ? `${d}-${n.padStart(5, "0")}` : null;
+}
+
 /** 분개장 원문 줄(올해·작년 모두 넣어도 됨, 같은 전표는 한 번만) → 전표 목록. */
 export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
   const by = new Map<string, { ins: string; type: string; date: string; no: string; card: boolean; ex: string; oi: boolean }>();
   for (const r of rows) {
     const date = str(r.da_date), no = str(r.no_acct);
     if (!date || !no) continue;
-    const k = `${date}-${no}`, ins = str(r.dt_insert), cur = by.get(k), ex = str(r.no_exter2) || "0", card = ex === CARD_EXTER, oi = OTHER_INCOME.test(str(r.nm_remark));
+    const k = ledgerVoucherId(date, no);
+    if (!k) continue;   // 달력에 없는 날짜는 전표 열쇠를 만들지 않는다(장부 계산 normalizeJournal 도 빼고 알림)
+    const ins = str(r.dt_insert), cur = by.get(k), ex = str(r.no_exter2) || "0", card = ex === CARD_EXTER, oi = OTHER_INCOME.test(str(r.nm_remark));
     if (!cur) by.set(k, { ins, type: str(r.nm_yuh), date, no, card, ex, oi });
     else { if (ins && (!cur.ins || ins < cur.ins)) cur.ins = ins; if (card) cur.card = true; if (cur.ex === "0" && ex !== "0") cur.ex = ex; if (oi) cur.oi = true; }
   }
   // 근거 전표용 사실: 대표 계정 = 부가세대급금을 뺀 차변 줄 중 가장 큰 금액, 거래처 = 그 줄(없으면 처음 나오는 거래처).
   const facts = new Map<string, VoucherFact>(), years = new Set<string>();
   const lines = new Map<string, RawRow[]>();
-  for (const r of rows) { const date = str(r.da_date), no = str(r.no_acct); if (!date || !no) continue; const k = `${date.replace(/-/g, "")}-${no.padStart(5, "0")}`; const xs = lines.get(k); if (xs) xs.push(r); else lines.set(k, [r]); }
+  for (const r of rows) { const k = ledgerVoucherId(r.da_date, r.no_acct); if (!k) continue; const xs = lines.get(k); if (xs) xs.push(r); else lines.set(k, [r]); }
   for (const [k, rs] of lines) {
     // 금액은 장부 계산과 같은 읽기(readPair): 못 읽는 줄은 장부 계산(normalizeJournal)도 빼고 점검에 알리므로 여기서도 뺀다(예전엔 0으로 셈).
     const dr = rs.filter((r) => str(r.nm_gubun_bungae) === "차변" && !("error" in readPair(r.mn_bungae1, r.mn_bungae2)));
@@ -90,7 +99,7 @@ export function ledgerFrom(rows: RawRow[], asOf: string | null = null): Ledger {
     if (!d) { noInsert++; continue; }
     const dd = leadDate(v.date);
     const tm = /[T ](\d{2}):(\d{2})/.exec(v.ins);
-    const key = `${v.date.replace(/-/g, "")}-${v.no.padStart(5, "0")}`;
+    const key = ledgerVoucherId(v.date, v.no)!;
     vouchers.push({ inserted: toIso(d), key, ...(tm ? { time: `${tm[1]}:${tm[2]}` } : {}), type: typeName(v.type), ...(dd ? { date: toIso(dd) } : {}), ...(v.card ? { card: true } : {}), src: v.ex === "0" && v.oi ? "기타소득" : srcName(v.ex) });
   }
   return { vouchers, noInsert, excluded, asOf, facts, years };
@@ -149,9 +158,7 @@ export const getLedger = () => current;
 export function voucherKey(id: string): string | null {
   const m = /^(\d{4})[-./]?(\d{1,2})[-./]?(\d{1,2})[\s\-#/·]+(?:no\.?\s*)?(\d{1,5})(?:번)?$/i.exec(id.trim());
   if (!m) return null;
-  const [y, mo, d, no] = [m[1]!, m[2]!.padStart(2, "0"), m[3]!.padStart(2, "0"), m[4]!.padStart(5, "0")];
-  if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return null;
-  return `${y}${mo}${d}-${no}`;
+  return ledgerVoucherId(`${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}`, m[4]);
 }
 /** 장부 값 한 줄(보고서·화면 공용). */
 export const voucherText = (f: VoucherFact) => `전표 ${+f.date.slice(5, 7)}. ${+f.date.slice(8, 10)}. ${+f.no}번 · ${f.account}${f.trade ? ` · ${f.trade}` : ""} · ${wonT(f.amount)}`;
@@ -179,7 +186,7 @@ export function ledgerEditsOf(before: RawRow[], after: RawRow[], at: string): Le
   const sigs = (rows: RawRow[]) => {
     const m = new Map<string, string[]>();
     for (const l of normalizeJournal(rows).lines) {
-      const k = `${l.date}-${l.voucher.padStart(5, "0")}`, xs = m.get(k) ?? [];
+      const k = ledgerVoucherId(l.date, l.voucher)!, xs = m.get(k) ?? [];
       xs.push([l.account, l.debit, l.credit, l.tradeCode, l.project, l.remark].join("\u0000")); m.set(k, xs);
     }
     return new Map([...m].map(([k, xs]) => [k, xs.sort().join("\u0001")]));

@@ -39,7 +39,7 @@ const isoNow = () => new Date().toISOString();
 const hm = (iso?: string) => { if (!iso) return ""; const d = new Date(iso); return isNaN(+d) ? "" : new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(d); };
 const todayIso = () => seoulIso(Date.now());
 
-export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>; homeAlert(): string;
+export interface WorklogPage { setData(f: FactsOf | null): void; store: WorklogStore; ready: Promise<void>; update(f: (wl: Worklog) => Worklog): Promise<void>;
   /** 어느 화면에서든 일지 적기(서랍). 업무일지 기록 화면이면 그 칸으로 간다. */
   openDrawer(): void; closeDrawer(keep?: boolean): void; todayCount(): number;
   /** 오늘 할 일 화면에 올릴 할 일(안 끝난 것)과 오늘 끝낸 수. */
@@ -230,9 +230,9 @@ ${nextBox(2) + resBox(3).replace(/<\/details>$/, "")}
         return m.who || m.subject || m.gist || v ? { label: mailLabel(m), url: v && isLink(v) ? (/^https?:|^#/i.test(v) ? v : `https://${v}`) : "", mail: m } : null;
       }
       if (k) return { label: label || `${k} ${v}`, url: "", key: { kind: k, id: v, ...(k === "전표" ? seenOf(v) : {}) } };
-      // 자동: 주소 → 링크, 날짜-번호 → 전표, 그 밖의 글(예: 유선 지시) → 이름 칸.
+      // 자동: 주소 → 링크, 날짜-번호(숫자·점·줄표만, 띄어 쓴 글은 아님) → 전표, 그 밖의 글(예: 유선 지시) → 이름 칸.
       if (!v) return label ? { label, url: "" } : null;
-      if (/^\d{4}-\d{2}-\d{2}-\d+$/.test(v)) return { label: label || `전표 ${v}`, url: "", key: { kind: "전표", id: v, ...seenOf(v) } };
+      if (/^[\d.-]+$/.test(v) && voucherKey(v)) return { label: label || `전표 ${v}`, url: "", key: { kind: "전표", id: v, ...seenOf(v) } };
       if (isLink(v)) return { label: label || "링크", url: /^https?:|^#/i.test(v) ? v : `https://${v}` };
       return { label: label ? `${label}: ${v}` : v, url: "" };
     }).filter((x): x is Evidence => !!x);
@@ -438,7 +438,7 @@ ${us.length ? `<ul class="wl-list wl-cases">${us.map(row).join("")}</ul>` : `<p 
     const head = `<div class="rv-ctl no-print">${seg}${step}${ver}${close}</div>`;
     const bar = (s: string, btns: string) => `<div class="rv-bar no-print">${head}<div class="rv-state no-print"><span class="s">${s}</span><span class="sp"></span>${btns}</div></div>`;
     const msg = note ? `<p class="tool-msg no-print" role="status">${esc(note)}</p>` : "";
-    const inPeriod = wl.entries.filter((e) => !e.deleted && e.date >= start && e.date <= end).length;
+    const inPeriod = aggregate(wl, rKind, start, end).entries.length;   // 보고서 요약과 같은 거르기(forReport)
     if (!r) return bar(`<b>초안 없음</b> · 이 기간 일지 ${cnt(inPeriod)}건`, `<button type="button" class="rv-btn pri" data-ract="new">초안 만들기</button>`)
       + `${msg}<p class="rv-empty">이 기간 보고서가 아직 없습니다. 「초안 만들기」를 누르면 일지에서 다시 세어 만듭니다(주간을 이어 붙이지 않음).</p><dialog class="ed-dialog" id="wl-dialog"></dialog>`;
     const conf = !!r.confirmed;
@@ -952,11 +952,5 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
     todayCount: () => wl.entries.filter((e) => !e.deleted && e.date === today()).length,
     setData(f: FactsOf | null) { facts = f; setFacts(f); if (location.hash.startsWith("#log")) render(); },
     async update(f) { await ready; const next = f(wl); if (next !== wl) await commit(next); },
-    homeAlert() {
-      const t = today(), L = todoList(wl, t);
-      const late = units(wl).filter((u) => stateAt(u, t) !== "결과 확인" && stateAt(u, t) !== "끝남").map((u) => latestNext(u, t)).filter((n) => n?.due && n.due < t).length;
-      const n = L.overdue.length;
-      return n || late ? `<p class="wl-alert"><a href="#log/todo">기한 지난 할 일 ${cnt(n)}건${late && late !== n ? ` · 사안 다음 조치 ${cnt(late)}건` : ""}</a></p>` : "";
-    },
   };
 }

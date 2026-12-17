@@ -2,27 +2,11 @@
 // 파일은 이 브라우저에서만 읽고 답(이 브라우저 저장소)에만 넣는다. 저장소(코드)에는 회사 숫자를 두지 않는다.
 import type { PriorReturn } from "./credits";
 import { cnt, parseLooseAmount } from "../calc/money";
+import { parseCsv } from "../upload/csv";
 
-/** 따옴표를 아는 간단한 CSV 읽기. 맨 앞 BOM 은 뺀다. */
+/** 예전 입력 CSV → 머리글 이름으로 된 줄(빈 줄 버림). CSV 읽기는 upload/csv.ts 한 곳. */
 export function readCsv(text: string): Record<string, string>[] {
-  const rows: string[][] = [];
-  let row: string[] = [], cell = "", q = false;
-  const t = text.replace(/^﻿/, "");
-  for (let i = 0; i < t.length; i++) {
-    const ch = t[i]!;
-    if (q) {
-      if (ch === '"' && t[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') q = false;
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ",") { row.push(cell); cell = ""; }
-    else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && t[i + 1] === "\n") i++;
-      row.push(cell); rows.push(row); row = []; cell = "";
-    } else cell += ch;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  const [head, ...body] = rows.filter((r) => r.some((c) => c.trim()));
+  const [head, ...body] = parseCsv(text).filter((r) => r.some((c) => c.trim()));
   if (!head) return [];
   return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
 }

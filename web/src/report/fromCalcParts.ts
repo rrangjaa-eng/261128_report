@@ -8,7 +8,7 @@ import type { TradeHint } from "../calc/tradehints";
 import { plSection } from "../calc/accounts";
 import { amt, cnt, wonT } from "../calc/money";
 import { trialNets } from "../calc/statement";
-import { tradeKey } from "../calc/keys";
+import { tradeKey, voucherKey } from "../calc/keys";
 import { lineId } from "../calc/util";
 import { iso, isCash, isDeposit, str } from "./fromCalcUtil";
 import { isBankTransfer } from "../calc/transfers";
@@ -26,7 +26,7 @@ export function cashMoveList(lines: JournalLine[], byVoucher: Map<string, Journa
   const doneV = new Set<string>();
   for (const l of lines) {
     if (l.date < from || l.date > to || !isCash(l.account)) continue;
-    const vk = `${l.date}-${l.voucher}`;
+    const vk = voucherKey(l);
     const vls = byVoucher.get(vk)!;
     const others = vls.filter((x) => !isCash(x.account) && !isDeposit(x.account));
     // 예금 줄 자기 거래처는 은행(신한은행 등)이라 묶는 열쇠로 쓰지 않는다(쓰면 한 달 돈이 '신한은행' 한 줄로 묶였음). 상대 줄 거래처, 없으면 상대 계정.
