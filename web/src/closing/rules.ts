@@ -73,11 +73,20 @@ export type Flags = Record<string, { year: number; since: string; why: string; c
 export type Proofs = Record<string, { year: number; where: string; effective: string; at: string }>;
 
 let confirms: Confirms = {};
-let flags: Flags = {};
-let proofs: Proofs = {};
-/** 저장해 둔 확인 값·조문 알림·조문 확인을 계산에 쓴다(결산 칸이 그리기 전에 부른다). */
+/** 해 → 열쇠 → 알림·조문 확인. 1~5월엔 작년·올해를 함께 결산하므로 해마다 따로 둔다(연도 넘어갈 때 점검 17). */
+let flags: Record<string, Flags> = {};
+let proofs: Record<string, Proofs> = {};
+const byYear = <T extends { year: number }>(xs: Record<string, T>[]) => {
+  const out: Record<string, Record<string, T>> = {};
+  for (const x of xs) for (const [k, v] of Object.entries(x)) (out[String(v.year)] ??= {})[k] = v;
+  return out;
+};
+/** 저장해 둔 확인 값·조문 알림·조문 확인을 계산에 쓴다(결산 칸이 그리기 전에 부른다). 알림·조문 확인은 해마다 하나씩 넘겨도 된다. */
 let stateText = "[{},{},{}]";
-export function setRuleState(c?: Confirms | null, f?: Flags | null, p?: Proofs | null) { confirms = c ?? {}; flags = f ?? {}; proofs = p ?? {}; stateText = JSON.stringify([confirms, flags, proofs]); }
+export function setRuleState(c?: Confirms | null, f?: Flags | Flags[] | null, p?: Proofs | Proofs[] | null) {
+  confirms = c ?? {}; flags = byYear(Array.isArray(f) ? f : f ? [f] : []); proofs = byYear(Array.isArray(p) ? p : p ? [p] : []);
+  stateText = JSON.stringify([confirms, flags, proofs]);
+}
 /** 지금 쓰는 확인 값·조문 알림·조문 확인(글). 결산 계산을 함께 쓸지 견줄 때 쓴다(closing/build.ts). */
 export const ruleStateText = () => stateText;
 /** 화면에서 확인해 저장한 것(감면·공제 후보는 「credit:<id>」). */
@@ -115,12 +124,12 @@ const iso = (d: string) => (/^\d{8}$/.test(d) ? toIso(d) : d);
 export function rule<T = unknown>(key: RuleKey, year: number): Rule<T> {
   let r = baseRule<T>(key, year);
   const c = confirmedOf(year, key);
-  const p = proofs[key];
+  const p = proofs[String(year)]?.[key];
   if (c) r = { value: revive(c.value) as T, status: c.by === "세무사" ? "세무사 확인" : "자료확인", ref: r.ref, note: confirmText(c), cause: null };
   // 코드에 그해 값이 없어 앞 해 값을 빌려 써도, 그해로 받은 최신 조문에 같은 값이 있으면 그해 값으로 확인된 것이다.
   else if (p && p.year === year) r = { ...r, status: "자료확인", cause: null,
     note: `${year}년 값 — ${iso(p.at)}에 받은 최신 조문(${p.where}, 시행 ${iso(p.effective)})에 같은 값이 있음${r.status === "확인 필요" ? "" : r.note ? ` · ${r.note}` : ""}` };
-  const f = flags[key];
+  const f = flags[String(year)]?.[key];
   if (f && f.year === year && !(c && c.at >= (f.changed ?? ""))) r = { ...r, status: "확인 필요", cause: f.cause, note: f.since ? `${f.why} (${iso(f.since)} 조문 확인)` : f.why };
   return r;
 }

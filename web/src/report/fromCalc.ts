@@ -106,7 +106,7 @@ function reuseFor(raw: object, fx: object, key: string): <T>(name: string, fn: (
 /** accounts: 거래처 계좌(본인 버킷 accounts/accounts.json). 있으면 지급 요청 거래처 잇기 점검에 「후보(계좌 일치)」를 붙인다. 없으면 예전과 같다. */
 /** until: 지난 보고 보기(월간 지난 달 등) — 그 날까지만 장부로 센다. 오늘 이후 자료(자금계획)로만 낼 수 있는 앞날 숫자는 비운다(model.past). */
 type OwnOpts = { minCash: number | null; focus?: "month"; targets?: Record<string, number>;
-  /** 해 → 팀 목표. 1월에 여는 작년 달 보고는 그해 목표를 쓴다(코덱스 검토 보고 M03). 없으면 targets 그대로. */
+  /** 해 → 팀 목표. 보고(장부)의 해 것을 쓴다: 1월에 여는 작년 달 보고·올해 장부가 아직 없을 때는 작년 목표(코덱스 검토 보고 M03, 연도 넘어갈 때 점검 #24). 없으면 targets 그대로. */
   targetsByYear?: Record<string, Record<string, number>>; fixes?: CheckFixes; corpTax?: CashEvent[]; outlook?: ReportOutlook | null; until?: string; loanDue?: LoanDue | null; loanState?: LoanStates | null; accounts?: HintAccount[] | null; manualOut?: ManualOut[] | null };
 // 1월에 여는 12월(또는 그 앞 달) 월간 보고(사용자 2026-12-04): 확장은 1월부터 올해 분개장만 모으므로 그 달 숫자는
 // 「작년 분개장」·「작년 말 시산표」로 센다(closing/prioryear.ts 와 같은 자료). 지금 보고면 앞날 숫자(금요일 출금·6개월·차입금 등)는 지금 장부로.
@@ -123,7 +123,7 @@ export function buildOwn(raw: Captures, today: string, opts: OwnOpts = { minCash
   const inPy = !!pc && Object.values(pc.wehago_journal?.parts ?? {}).some((p) => (p.rows as RawRow[]).some((r) => normDate(r.da_date)?.startsWith(py)));   // 장부 정리는 한 번만(여기선 날짜만 봄)
   // 작년 달 보고인데 작년 분개장이 없으면 0원 보고 대신 자료 없음(지금 보고도 같게, 코덱스 검토 보고 H04).
   if (!pc || !inPy) return null;
-  const pm = buildOwnYear(pc, today, { ...opts, targets: opts.targetsByYear ? opts.targetsByYear[py] ?? {} : opts.targets, until: opts.until ?? endOfMonth(target) });
+  const pm = buildOwnYear(pc, today, { ...opts, until: opts.until ?? endOfMonth(target) });
   if (!pm || opts.until || !cur) return pm ?? cur;   // 지난 달을 고름(또는 올해 분개장이 아직 없음): 그 달 보고 그대로
   // 앞날 숫자는 본인 확인표와 같은 올해 모델에서(월간 모델은 해가 보고 달의 해라 작년 분개장을 못 읽는다).
   const now = buildOwnYear(raw, today, { ...opts, focus: undefined }) ?? cur;
@@ -163,6 +163,8 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const monthDone = (mo: string) => endOfMonth(mo) <= asOf;
   const toInMonth = endOfMonth(thisMonth) < asOf ? endOfMonth(thisMonth) : asOf;
   const yearStart = `${year}0101`;
+  // 팀 목표는 이 보고의 해 것(오늘의 해가 아님, 연도 넘어갈 때 점검 #24).
+  const targets = opts.targetsByYear ? opts.targetsByYear[year] ?? {} : opts.targets;
   // 「올해 누계」 끝날: 월간 보고는 보고하는 달 말일까지(이익 표와 같은 기간). 그 뒤 전표(예: 12/1 매출)는 다음 달 보고에.
   // 본인 확인표·주간은 장부일까지. 예전엔 월간 근거 표(거래처·계정·팀)만 장부일까지 세어 이익 표와 어긋났음(2026-12-01).
   const ytdEnd = opts.focus === "month" ? toInMonth : asOf;
@@ -189,7 +191,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const prev = prevYearJournal(inp.prevJournalRows ?? null, +year);
   const reuse = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}`);
   // 바깥 값(팀 목표·법인세 일정·차입금 만기·직접 넣은 출금)에 달린 예산·자금 전망은 그 값까지 같을 때만 함께 쓴다.
-  const reuseOut = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}|${JSON.stringify([opts.targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null])}`);
+  const reuseOut = reuseFor(raw, fx, `${today}|${asOf}|${year}|${past}|${JSON.stringify([targets ?? null, opts.corpTax ?? null, opts.loanDue ?? null, opts.loanState ?? null, opts.manualOut ?? null])}`);
   // 초기이월에 거래처 칸이 없으면 작년 원장의 거래처별 순증감으로 나눈다(합이 초기이월과 같을 때만, calc/openingtrade.ts).
   // 지난 기간을 날짜로 잘라 보는 계산(지난달 들고 남·계획 대비 실제·지급 요청 출금 찾기·전표 보기)은 작년 분개장 줄도 함께 본다:
   // 1월의 「지난달」은 작년 12월이고, 12월에 낸 요청·12월 계획은 작년 장부에 있다(연도 넘어갈 때 점검 4번). 잔액·올해 손익에는 쓰지 않는다.
@@ -268,7 +270,7 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const costLag = reuse("costLag", () => costPayLag(paidLines, new Map(projects.filter((p) => p.eventDate).map((p) => [p.code, p.eventDate!])), asOf, liabStart));
   // 자금계획 지급 줄과 짝지은 요청(covered)은 자금계획 쪽에서 이미 나갈 금액으로 세므로 요청분 예상 지급에서 뺀다(두 번 세던 것, 실제 3건).
   // 예산 = max(실행가, 사전견적 × 원가율). 원가율의 팀 목표 수익률은 손익·프로젝트 › 매출·이익 › 팀 목표의 "<팀 id>:rate"(팀 id = d<부서 코드>).
-  const teamGoalRate = (code: string) => goalRateOf(opts.targets, code);
+  const teamGoalRate = (code: string) => goalRateOf(targets, code);
   const budget = reuseOut("budget", () => budgetOutlook(res, projects, asOf, { vat: projectVatRates([...(prev.lines ?? []), ...lines]), timing, lag: costLag, covered: rvp.matched.map((m) => m.payId), goalRate: teamGoalRate }));
   const bRow = new Map(budget.projects.map((b) => [b.code, b]));
   // 계산서 안 낸 매출(견적 − 장부 매출)은 자금 전망에 넣지 않는다(사용자 2026-12-04: 확정에도 예상에도 넣지 말 것).
@@ -491,9 +493,9 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   // 팀 수익: 같은 부서 코드로 매출 − 원가 − 판관비(급여 포함).
   const tpY = teamProfit(lines, yearStart, ytdEnd), tpM = teamProfit(lines, `${thisMonth}01`, toInMonth);
   const profitOfDept = (tp: typeof tpY, code: string) => tp.depts.find((d) => d.code === code)?.profit ?? 0;
-  const goal = (id: string) => { const v = opts.targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
+  const goal = (id: string) => { const v = targets?.[id]; return typeof v === "number" && v > 0 ? v : 0; };
   // 목표 수익률(팀 총이익률 %): targets 의 "<팀 id>:rate" 칸(예전 프로그램 팀목표.csv 목표수익률). 0 이상 100 미만만(calc/targets.ts).
-  const goalRate = (id: string) => { const v = opts.targets?.[`${id}:rate`]; return isGoalRate(v) ? v : null; };
+  const goalRate = (id: string) => { const v = targets?.[`${id}:rate`]; return isGoalRate(v) ? v : null; };
   const teams: Team[] = teamCodes.map(([code, name]) => {
     const id = teamIdOf(code), g = goal(id);
     return {

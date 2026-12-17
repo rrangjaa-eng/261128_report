@@ -52,8 +52,8 @@ export function addArchive(a: Archive, screen: ArchScreen, period: string, x: Ar
   return { ...a, [screen]: cur };
 }
 /** 「보고 기간」 고르기 목록. cur: 지금 보고의 기간(주간 지급일·월간 YYYY-MM·연간 YYYY). 값 ""는 지금 보고. */
-/** o.prevYear: 작년 분개장이 있어 작년 연간 보고를 장부로 다시 셀 수 있음(사용자 2026-12-04). */
-export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { prevYear?: boolean } = {}): { value: string; label: string }[] {
+/** o.prevYear: 작년 분개장의 해. 지금 보고의 바로 앞 해면 그해 연간·달 보고를 장부로 다시 셀 수 있음(사용자 2026-12-04, 연도 넘어갈 때 점검 #25). */
+export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { prevYear?: string } = {}): { value: string; label: string }[] {
   const arch = a[screen] ?? {};
   const printed = (k: string, label: string) => (arch[k] ? [{ value: `${k}/p`, label: `${label} 인쇄본(${md(seoulDayOf(arch[k]!.at))} 인쇄)` }] : []);
   if (screen === "month") {
@@ -63,14 +63,19 @@ export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { 
       const k = `${y}-${String(mo).padStart(2, "0")}`;
       out.push({ value: k === cur ? "" : k, label: k === cur ? `${mo}월(지금)` : `${mo}월 · 장부로 재계산` }, ...printed(k, `${mo}월`));
     }
-    for (const k of Object.keys(arch).filter((k) => k < `${y}-01`).sort().reverse()) out.push(...printed(k, `${k.slice(0, 4)}년 ${+k.slice(5, 7)}월`));
+    const py = String(+y - 1);
+    if (o.prevYear === py) for (let mo = 12; mo >= 1; mo--) {
+      const k = `${py}-${String(mo).padStart(2, "0")}`;
+      out.push({ value: k, label: `${py}년 ${mo}월 · 장부로 재계산` }, ...printed(k, `${py}년 ${mo}월`));
+    }
+    for (const k of Object.keys(arch).filter((k) => k < `${y}-01` && !(o.prevYear === py && k.startsWith(py))).sort().reverse()) out.push(...printed(k, `${k.slice(0, 4)}년 ${+k.slice(5, 7)}월`));
     return out;
   }
   const now = { value: "", label: screen === "week" ? "이번 주(지금)" : "올해(지금)" };
   const keys = Object.keys(arch).sort().reverse();
   if (screen === "year") {
     const py = String(+cur - 1);
-    const again = o.prevYear ? [{ value: py, label: `${py}년 · 장부로 재계산` }] : [];
+    const again = o.prevYear === py ? [{ value: py, label: `${py}년 · 장부로 재계산` }] : [];
     const pr = (ks: string[]) => ks.flatMap((k) => printed(k, `${k}년`));
     return [now, ...pr(keys.filter((k) => k >= cur)), ...again, ...pr(keys.filter((k) => k < cur))];   // 작년: 다시 셈 → 작년 인쇄본 순
   }
@@ -299,8 +304,10 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
   function periodOpts(screen: Screen, data: OwnData): { value: string; label: string }[] {
     if (screen === "team") return [];
     const cur = currentPeriod(screen, data);
-    const prevYear = screen === "year" && Object.values(own.state().captures.wehago_journal_prev?.parts ?? {}).some((p) => p.rows.length > 0);
-    return cur ? periodOptions(screen, cur, arch, { prevYear }) : [];
+    // 작년 분개장의 해(첫 줄의 날짜). 지금 보고의 바로 앞 해일 때만 그해 보고를 다시 센다.
+    const row = Object.values(own.state().captures.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as Record<string, unknown>[]).find((x) => /^\d{4}/.test(String(x.da_date ?? "")));
+    const prevYear = row ? String(row.da_date).slice(0, 4) : undefined;
+    return cur ? periodOptions(screen, cur, arch, prevYear ? { prevYear } : {}) : [];
   }
 
   function draw() {
@@ -346,7 +353,7 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     if (!nEdits) editsOpen = false;
     const ed = raw.past ? false : editing;
     const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
-    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past ? "report-reprint" : "report-print", edits: nEdits, miss: data.missing.length });
+    const bar = reportBar({ tab: "report", screen: r.screen, ...per, state, link: raw.past ? "" : link, edit: raw.past ? null : editing, printId: raw.past && !yp ? "report-reprint" : "report-print", edits: nEdits, miss: data.missing.length });
     el.innerHTML = `${bar}${past}${fc}${ed ? tip : ""}<div class="report-doc${ed ? " editing" : ""}">${doc}</div>${raw.past ? "" : editsList(raw, edits, editsOpen)}<dialog class="ed-dialog" id="ed-dialog"></dialog>`;
     el.querySelector("[data-edits-open]")?.setAttribute("aria-expanded", String(editsOpen));
     document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
@@ -388,11 +395,14 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
-  async function saveSnap(): Promise<{ payDate?: string; month?: string } | null> {
+  async function saveSnap(): Promise<{ payDate?: string; month?: string; year?: string } | null> {
     const r = route(); const { data, st, captures } = own.state();
     if (!r || !data) return null;
     if (reportBlocks(captures, data.model.asOf, today(), r.screen === "team" ? "team" : "ceo").length) return null;
-    const out: { payDate?: string; month?: string } = {};
+    const out: { payDate?: string; month?: string; year?: string } = {};
+    // 연간: 1월에 장부로 다시 센 작년 보고도 인쇄본으로 남긴다(연도 넘어갈 때 점검 #23). 열쇠·장부일은 그 보고의 해·장부일.
+    const yUntil = r.screen === "year" ? chosen(r).until : undefined;
+    if (r.screen === "year") out.year = yUntil ? yUntil.slice(0, 4) : data.model.asOf.slice(0, 4);
     // 남기는 숫자는 대표에게 낸 그대로(고친 값 포함).
     if (r.screen === "week") { const w = weekSnap(applyEdits(data.model, edits), st); hist.weeks[w.payDate] = w; out.payDate = w.payDate; }
     if (r.screen === "month") { const m = monthModel(); if (m) { const s = monthSnap(applyEdits(m, edits)); hist.months[s.month] = s; out.month = s.month; } }
@@ -400,8 +410,8 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     // 인쇄본: 대표에게 낸 문서 그대로 남긴다(지난 보고 보기).
     const html = el.querySelector(".report-doc")?.innerHTML;
     if (html && r.screen !== "team") {
-      const key = r.screen === "week" ? out.payDate : r.screen === "month" ? out.month : data.model.asOf.slice(0, 4);
-      const asOf = r.screen === "month" ? monthModel()?.asOf ?? data.model.asOf : data.model.asOf;
+      const key = r.screen === "week" ? out.payDate : r.screen === "month" ? out.month : out.year;
+      const asOf = r.screen === "month" ? monthModel()?.asOf ?? data.model.asOf : yUntil ? monthModel(yUntil)?.asOf ?? data.model.asOf : data.model.asOf;
       if (key) { arch = addArchive(arch, r.screen, key, { html, at: new Date().toISOString(), asOf }); await g.set(ARCH, arch, "낸 보고서를 보관하지 못했습니다"); }
     }
     return out;

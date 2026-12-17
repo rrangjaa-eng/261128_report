@@ -159,7 +159,7 @@ function drawToday() {
   // 기다리는 입력(제안 9): 팀 목표·차입금 만기일·내년 예산 확정. 넣으면 내려간다. 최소 보유현금은 「확인할 것」(ref mincash)에서 온다.
   const tg = own.state().targets;
   if (m && (m.teams?.length ?? 0) > 0 && !Object.values(tg ?? {}).some((v) => Number(v) > 0))
-    items.push({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${t.slice(0, 4)}년 팀 목표 입력`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "입력", hash: "#own/team-goal", pri: true }] });
+    items.push({ id: "need-team-goal", kind: "손익·프로젝트", grp: "입력 대기", title: `${m.asOf.slice(0, 4)}년 팀 목표 입력`, sub: "팀별 매출 목표가 없어 대표 월간 보고의 목표·달성률이 비어 있습니다.", level: "확인", acts: [{ label: "입력", hash: "#own/team-goal", pri: true }] });
   // 차입금 만기일(점검 2026-12-02): 잔액이 남았는데 만기일을 모르거나, 차입금현황 만기가 지났거나, 연장 예정으로 넣은 날짜가 지났으면 넣으라고 올린다.
   for (const x of m?.loans ?? []) {
     if (!(x.balance > 0)) continue;

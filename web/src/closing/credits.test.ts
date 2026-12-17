@@ -57,7 +57,7 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     const up = find(run(base, { ...A, headcountNow: 12, headcountPrev: 10 }), "employment");
     expect(up.verdict).toBe("해당");
     expect(up.amount).toBe(8_000_000); // 2026년에 늘어난 2명 × 수도권 1년차 4,000,000원. 재작년 인원을 몰라 작년 몫은 넣지 않음
-    expect(up.checks.map((c) => c.detail).join(" ")).toContain("재작년 인원 자료가 없어");
+    expect(up.checks.map((c) => c.detail).join(" ")).toContain("재작년 인원을 몰라");
     expect(find(run(base, { ...A, headcountNow: 9, headcountPrev: 10 }), "employment").verdict).toBe("조건 되면 가능");
     expect(find(run(base, { headcountNow: 12, headcountPrev: 10 }), "employment").verdict).toBe("확인 필요"); // 본점 위치 모름
   });

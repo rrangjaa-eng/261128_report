@@ -7,8 +7,8 @@ import { interimLines } from "./schedule";
 import { readPair } from "../calc/money";
 import { groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
 
-/** 작년 결산을 더하는 마지막 달(작년 법인세 3/31, 지방소득세 4/30, 성실신고 등 늦은 납부 5/31까지). */
-export const PRIOR_UNTIL_MONTH = 5;
+/** 작년 결산을 더하는 마지막 달은 보는 해 한 곳(calc/viewyear.ts)에서 정한다. */
+export { PRIOR_UNTIL_MONTH } from "../calc/viewyear";
 
 const first = (c: Captures, s: string) => Object.values(c[s]?.parts ?? {})[0] ?? null;
 const rowsOf = (c: Captures, s: string) => Object.values(c[s]?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);

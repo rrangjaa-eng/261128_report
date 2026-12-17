@@ -1,6 +1,7 @@
 // 업무 보고 문서(사용자 2026-11-30 「성과」는 주요 성과 절에만): 대표 보고와 같은 결재 양식(결재란·제목·문서 정보·보고 요약·1. 2. 3.·괘선 표, 끝. 없음).
 // 대표가 성과로 알아보게(사용자 2026-11-30): 확인된 성과를 맨 앞, 업무량은 뒤. 숫자는 원본 일지에서 다시 센 것만.
 // 인쇄에는 원본 일지 글·메모·증빙 주소를 넣지 않는다(보고 줄과 근거 이름만).
+import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, evDismissed, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
@@ -99,7 +100,8 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     const dec = mi.decided.length ? `<p class="note">결정·미확정(미입금·신고 전 예상, 합계 제외): ${mi.decided.map((x) => `${esc(x.title)} ${nf(x.amount)}원${x.rest ? "(일부 확정 뒤 남은 금액)" : ""}`).join(", ")}</p>` : "";
     return sub(0, `지원금 수령·세액·비용 감면(확정)${miLine ? ` — ${miLine}` : ""}`, tbl + `<p class="note">확정 금액은 입금 전표·세금 신고 등 근거 번호가 있는 것만, 결과 확인일(들어오거나 반영된 날) 기간에 셉니다. 연간 환산하지 않습니다.</p>` + dec);
   };
-  const word = r.kind === "week" ? "이번 주" : r.kind === "month" ? "이번 달" : "올해";
+  // 기간 이름: 오늘이 든 기간만 「이번 주·이번 달·올해」, 지난 기간은 그 기간 이름(1월에 쓰는 작년 보고, 연도 넘어갈 때 점검 #11).
+  const word = periodWord(r.kind, r.start, r.end, today);
   // 장부 전표(사용자 2026-11-30): 분개장 입력일 기준 건수. 성과와 더하지 않는다.
   const lg = getLedger(), lc = lg ? ledgerCount(lg, r.start, r.end) : null;
   const lgTypes = (c: { byType: { type: string; n: number }[] }) => c.byType.map((x) => `${esc(x.type.replace(/전표/, ""))} ${nf(x.n)}`).join(" · ");
@@ -255,7 +257,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
 
   if (!ls.length && !p.entries.length && !kept.length && !mi.rows.length && !ahead.length && !(lc && lc.n)) add("이 기간 기록 없음", `<p class="plain">이 기간에 적은 업무일지가 없습니다.</p>`);
   else if (r.kind === "week") {
-    add("주요 성과", achSec(sec("1c"), sec("1l")) + (notAch(sec("1d")).length ? sub(5, "대표 결정 사항", decList(notAch(sec("1d")))) : "") || `<p class="plain">이번 주 결과가 확인된 성과 없음</p>`);
+    add("주요 성과", achSec(sec("1c"), sec("1l")) + (notAch(sec("1d")).length ? sub(5, "대표 결정 사항", decList(notAch(sec("1d")))) : "") || `<p class="plain">${word} 결과가 확인된 성과 없음</p>`);
     add("결재·결정 요청", reqTable(sec("4")));
     attach();
     add("이슈 및 조치", issueTable(notAch(sec("2"))));
@@ -265,13 +267,13 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("주간 업무 내역", logTable(sec("1")));
     add("근거 메일", mailHtml());
   } else if (r.kind === "month") {
-    add("주요 성과", achSec(ls.filter((l) => l.item.sec === "2" && l.item.key.startsWith("a:")), sec("2l")) || `<p class="plain">이번 달 결과가 확인된 성과 없음</p>`);
+    add("주요 성과", achSec(ls.filter((l) => l.item.sec === "2" && l.item.key.startsWith("a:")), sec("2l")) || `<p class="plain">${word} 결과가 확인된 성과 없음</p>`);
     add("영업외 수익(장부, 부서별)", nonOpHtml());
     add("결재·결정 요청", needHtml());
     add("대표 결정 사항", decHtml());
     attach();
     add("자체 수행 업무", aheadHtml());
-    add("정기 업무 처리 현황", routine(["기한 준수", keptHtml()], ["분야별 정기 업무", kvTable(sec("1"), ["분야", "내용"])], qtyHtml(wl, r), ["장부 전표 처리", ledgerHtml()], redoHtml(wl, r, allLines)) + trig());
+    add("정기 업무 처리 현황", routine(["기한 준수", keptHtml()], ["분야별 정기 업무", kvTable(sec("1"), ["분야", "내용"])], qtyHtml(wl, r, today), ["장부 전표 처리", ledgerHtml()], redoHtml(wl, r, allLines, today)) + trig());
     add("월별 관리 지표", metrics(6));
     add("개선 과제 진행", kvTable(sec("4"), ["업무", "내용"]));
     add("완료·종료 사안 후속 기록", kvTable(sec("4f"), ["업무", "내용"]));
@@ -279,7 +281,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("근거 메일", mailHtml());
   } else {
     const yg = yearGrid(wl, r.start.slice(0, 4), kAsOf);
-    add("주요 성과 사례", achSec(sec("2")) || `<p class="plain">올해 결과가 확인된 성과 없음</p>`);
+    add("주요 성과 사례", achSec(sec("2")) || `<p class="plain">${word} 결과가 확인된 성과 없음</p>`);
     add("영업외 수익(장부, 부서별)", nonOpHtml());
     add("대표 결정 사항", decHtml());
     attach();
@@ -288,7 +290,7 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     add("정기 업무 기한 준수(월별)", yg.length ? grid(["업무", ...Array.from({ length: 12 }, (_, i) => `${i + 1}`)], yg.map((g) => `<tr><td>${esc(g.task)}</td>${g.months.map((m) => `<td class="c">${m}</td>`).join("")}</tr>`)) + `<p class="note">● 모두 기한 내 · ○ 지연 회차 있음 · 빈칸 기록 없음</p>` : "");
     add("월별 관리 지표", metrics(12));
     add("장부 전표 처리(월별)", ledgerYearHtml());
-    add("처리량·재작업(연 합계)", qtyHtml(wl, r) + redoHtml(wl, r, allLines));
+    add("처리량·재작업(연 합계)", qtyHtml(wl, r, today) + redoHtml(wl, r, allLines, today));
     add("담당 업무 범위", kvTable(sec("1"), ["분야", "내용"]));
     add("이월 과제", openTable(sec("4")));
   }
@@ -327,14 +329,14 @@ function bars(us: Unit[], end: string): string {
 
 /** 처리량(월간·연간): 같은 항목·단위끼리만. 앞 기간에 같은 항목이 있을 때만 비교 칸을 채운다.
  *  사이트 기록에서 온 양은 출처 칸에 나눠 적는다(검토 결정 라-2). */
-function qtyHtml(wl: Worklog, r: Report): string {
+function qtyHtml(wl: Worklog, r: Report, today: string): string {
   const kind = r.kind === "year" ? "year" : "month";
   const p = aggregate(wl, kind, r.start, r.end);
   if (!p.qty.length) return "";
   const pv = prevPeriod(kind, r.start), prev = aggregate(wl, kind, pv.start, pv.end);
   const cmp = new Map(compareQty(p.qty, prev.qty).map((c) => [`${c.item}|${c.unit}`, c.prev]));
   const site = p.qty.some((q) => q.site);
-  const [now, before] = kind === "year" ? ["올해", "전년"] : ["이번 달", "전월"];
+  const [now, before] = [periodWord(kind, r.start, r.end, today), kind === "year" ? "전년" : "전월"];
   const src = (q: (typeof p.qty)[number]) => (!q.site ? "일지" : q.site === q.amount ? "처리 기록" : `일지 ${nf(q.amount - q.site)} · 처리 기록 ${nf(q.site)}`);
   return sub(0, "처리량(같은 항목끼리만, 서로 더하지 않음)", grid(["항목", `${now}|n`, `${before}|n`, ...(site ? ["출처"] : [])], p.qty.map((q) => {
     const pvv = cmp.get(`${q.item}|${q.unit}`);
@@ -342,7 +344,7 @@ function qtyHtml(wl: Worklog, r: Report): string {
   })) + (site ? `<p class="note">처리 기록: 대량이체 처리·대표 보고 작성·근거 대조·보고 수정 횟수를 그대로 셉니다. 일지로 옮긴 기록은 한 번만 셉니다.</p>` : ""));
 }
 /** 다시 작업: 원인별. 두 달 모두 기록이 있을 때만 전월 칸. 사람 이름은 넣지 않는다. */
-function redoHtml(wl: Worklog, r: Report, ls: Line[]): string {
+function redoHtml(wl: Worklog, r: Report, ls: Line[], today: string): string {
   const kind = r.kind === "year" ? "year" : "month";
   const p = aggregate(wl, kind, r.start, r.end);
   if (!p.redo.length) return "";
@@ -353,7 +355,7 @@ function redoHtml(wl: Worklog, r: Report, ls: Line[]): string {
   const off = new Set(rl.filter((l) => l.hidden).map((l) => l.item.key.slice(4)));
   const pv = prevPeriod(kind, r.start), prev = aggregate(wl, kind, pv.start, pv.end);
   const both = prev.redo.length > 0;
-  const [now, before] = kind === "year" ? ["올해", "전년"] : ["이번 달", "전월"];
+  const [now, before] = [periodWord(kind, r.start, r.end, today), kind === "year" ? "전년" : "전월"];
   // 네 원인(내 실수 포함)을 모두 싣는다(검토 반영 2026-11-30). 사람 이름은 넣지 않는다.
   return sub(1, "다시 작업(원인별 기록 수)", grid(["원인", `${now}|n`, ...(both ? [`${before}|n`] : [])], REDO_CAUSES.filter((c) => !off.has(c)).map((c) =>
     `<tr><td>${esc(c)}</td><td class="n">${nf(p.redo.find((y) => y.cause === c)?.entries ?? 0)}건</td>${both ? `<td class="n">${nf(prev.redo.find((y) => y.cause === c)?.entries ?? 0)}건</td>` : ""}</tr>`)));

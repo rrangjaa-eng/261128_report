@@ -82,8 +82,20 @@ describe("지난 보고 보기(사용자 2026-12-01)", () => {
   });
   it("연간: 작년 분개장이 있으면 작년을 장부로 다시 세어 고를 수 있다(사용자 2026-12-04)", async () => {
     const { periodOptions } = await import("./reportPage");
-    expect(periodOptions("year", "2027", {}, { prevYear: true })).toEqual([{ value: "", label: "올해(지금)" }, { value: "2026", label: "2026년 · 장부로 재계산" }]);
+    expect(periodOptions("year", "2027", {}, { prevYear: "2026" })).toEqual([{ value: "", label: "올해(지금)" }, { value: "2026", label: "2026년 · 장부로 재계산" }]);
     expect(periodOptions("year", "2027", {})).toEqual([{ value: "", label: "올해(지금)" }]);
+    expect(periodOptions("year", "2027", {}, { prevYear: "2025" })).toEqual([{ value: "", label: "올해(지금)" }]);   // 작년 분개장이 그 해 것이 아니면 안 보임
+  });
+  // 연도 넘어갈 때 점검 #25: 월간 목록에 작년 1~12월도(작년 분개장이 바로 작년 것일 때).
+  for (const y of [2027, 2028, 2030]) it(`월간: ${y}년 2월 목록에 ${y - 1}년 12월~1월도 장부로 다시 셈`, async () => {
+    const { periodOptions, addArchive } = await import("./reportPage");
+    const a = addArchive({}, "month", `${y - 1}-12`, { html: "<p>12월</p>", at: `${y}-01-05T01:00:00Z`, asOf: `${y - 1}-12-31` });
+    const mo = periodOptions("month", `${y}-01`, a, { prevYear: String(y - 1) });
+    expect(mo.map((o) => o.value)).toEqual(["", `${y - 1}-12`, `${y - 1}-12/p`, ...[11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((m) => `${y - 1}-${String(m).padStart(2, "0")}`)]);
+    expect(mo[1]!.label).toBe(`${y - 1}년 12월 · 장부로 재계산`);
+    expect(mo[2]!.label).toBe(`${y - 1}년 12월 인쇄본(1/5 인쇄)`);
+    // 작년 분개장이 없으면 인쇄본만
+    expect(periodOptions("month", `${y}-01`, a).map((o) => o.value)).toEqual(["", `${y - 1}-12/p`]);
   });
   it("인쇄본은 화면마다 최근 60개만(같은 기간은 새 것으로)", async () => {
     const { addArchive } = await import("./reportPage");

@@ -130,3 +130,41 @@ describe.each([2027, 2028, 2030])("%i년 결산의 적용기한", (year) => {
     expect(creditLawState("investment", year)!.text).not.toContain("적용기한");
   });
 });
+
+describe("법령 대조를 해마다 따로 남긴다(연도 넘어갈 때 점검 17)", () => {
+  // 통합고용 1명당 금액은 늘어난 해마다 다르다: 2026년·2027년 값이 모두 든 조문 글.
+  const hire = (y: number) => creditLaws(y).find((c) => c.id === "employment")!.won;
+  const both = [...new Set([...hire(2026), ...hire(2027)])].map((v) => `${v.toLocaleString("ko-KR")}원`).join(", ");
+  const fetch = async (ref: { jo: number }) => art(ref.jo === 29 ? both : "글");
+  for (const [py, cy] of [[2026, 2027], [2028, 2029]] as const) {
+    it(`${cy}년 1월 대조가 ${py}년 대조를 지우지 않는다(두 해를 한 번에)`, async () => {
+      const dec = await checkAll(py, `${py}1210`, undefined, fetch);
+      const jan = await checkAll([py, cy], `${cy}0105`, dec.store, fetch);
+      setCreditLaw(jan.store);
+      expect(creditLawState("employment", py)).toMatchObject({ ok: true });
+      expect(creditLawState("employment", cy)).toMatchObject({ ok: true });
+      expect(creditLawMissing(py)).toBe(false);
+    });
+    it(`${cy}년만 대조해도 ${py}년 기록은 남는다`, async () => {
+      const dec = await checkAll(py, `${py}1210`, undefined, fetch);
+      const jan = await checkAll(cy, `${cy}0105`, dec.store, fetch);
+      setCreditLaw(jan.store);
+      expect(creditLawState("employment", py)).toMatchObject({ ok: true });
+    });
+  }
+  it("기록은 최근 세 해만 둔다", async () => {
+    let s = (await checkAll(2026, "20261210", undefined, fetch)).store;
+    for (const y of [2027, 2028, 2029]) s = (await checkAll(y, `${y}0105`, s, fetch)).store;
+    expect(Object.keys(s.byYear ?? {}).sort()).toEqual(["2027", "2028", "2029"]);
+  });
+});
+
+describe("세법 기준 알림·조문 확인도 해마다(연도 넘어갈 때 점검 17)", () => {
+  it("두 해의 알림을 함께 넣으면 해마다 제 것을 본다", async () => {
+    const { setRuleState, rule } = await import("./rules");
+    setRuleState({}, [{ 법인세율: { year: 2026, since: "20261201", why: "가", cause: "조문 바뀜" } }, { 법인세율: { year: 2027, since: "20270105", why: "나", cause: "조문 바뀜" } }]);
+    expect(rule("법인세율", 2026).note).toContain("가");
+    expect(rule("법인세율", 2027).note).toContain("나");
+    setRuleState();
+  });
+});

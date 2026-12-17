@@ -44,6 +44,9 @@ const Q: Record<string, Omit<Question, "key" | "affects">> = {
   hcOther: { label: "급여를 수령인 가운데 주주가 아닌 임원, 계약 기간 1년 미만, 1주 15시간 미만 근로자는 몇 명인가요? (없으면 0)", why: "상시근로자 수에서 빼야 합니다. 주주는 주주 항목의 사원 코드로 이미 제외했습니다.", input: "number" },
   hcYouth: { label: "올해 늘어난 인원 가운데 청년(15~34세)·장애인·60세 이상·경력단절 근로자는 몇 명인가요? (없으면 0)", why: "이 인원은 통합고용 세액공제 금액이 더 큽니다.", input: "number" },
   hcYouthPrev: { label: "작년에 늘어난 인원 가운데 청년(15~34세)·장애인·60세 이상·경력단절 근로자는 몇 명인가요? (없으면 0)", why: "작년에 늘어난 인원의 2년차 공제 금액이 더 큽니다.", input: "number" },
+  hcPrevPrev: { label: "재작년 상시근로자 수(월평균, 명)", why: "작년에 늘어난 인원의 2년차 공제를 계산합니다.", input: "number" },
+  hcPrev3: { label: "3년 전 상시근로자 수(월평균, 명)", why: "재작년에 늘어난 인원의 3년차 공제를 계산합니다.", input: "number" },
+  hcYouthPrev2: { label: "재작년에 늘어난 인원 가운데 청년(15~34세)·장애인·60세 이상·경력단절 근로자는 몇 명인가요? (없으면 0)", why: "재작년에 늘어난 인원의 3년차 공제 금액이 더 큽니다.", input: "number" },
   labApproved: { label: "기업부설연구소나 연구개발전담부서를 인정받았나요?", why: "인정받아야 연구개발비 세액공제를 받습니다.", options: ["예", "아니오"] },
   venture: { label: "벤처기업 확인을 받았나요?", why: "창업 3년 안에 받으면 벤처 창업감면을 받습니다.", options: ["예", "아니오"] },
   wageGrowth: { label: "올해 직원 평균 임금 상승률이 지난 3년 평균보다 높나요?", why: "근로소득 증대 세액공제 조건입니다.", options: ["예", "아니오"] },
@@ -248,21 +251,26 @@ export function judgeCredits(ctx: Ctx) {
   // 4. 통합고용 세액공제(29조의8): 급여 자료로 센 월평균 인원으로 올해 늘어난 몫(1년차)과 작년에 늘어난 몫(2년차)을 계산한다.
   {
     const zone = region === null ? null : region === "수도권 밖" ? "지방" as const : "수도권" as const;
-    // 재작년 인원: 작년이 설립한 해면 0. 그 밖에는 자료가 없어 작년에 늘어난 몫을 세지 않는다.
-    const prevPrev = foundedYear !== null && foundedYear >= year - 1 ? 0 : null;
-    const num0 = (k: "hcYouth" | "hcYouthPrev") => (ans(k) === null ? null : Number(ans(k)));
-    const hc = hcNow !== null && hcPrev !== null && zone ? hireCredit({ year, zone, now: hcNow, prev: hcPrev, prevPrev, youthNow: num0("hcYouth"), youthPrev: num0("hcYouthPrev") }) : null;
-    const checks: Check[] = [hcUp];
+    // 재작년·3년 전 인원: 그 해 뒤에 설립했으면 0, 아니면 답. 모르면 그 해에 늘어난 몫(2·3년차)을 세지 않는다.
+    const num0 = (k: "hcYouth" | "hcYouthPrev" | "hcYouthPrev2" | "hcPrevPrev" | "hcPrev3") => (ans(k) === null ? null : Number(ans(k)));
+    const prevPrev = foundedYear !== null && foundedYear >= year - 1 ? 0 : num0("hcPrevPrev");
+    const prev3 = foundedYear !== null && foundedYear >= year - 2 ? 0 : num0("hcPrev3");
+    const hc = hcNow !== null && hcPrev !== null && zone ? hireCredit({ year, zone, now: hcNow, prev: hcPrev, prevPrev, prev3, youthNow: num0("hcYouth"), youthPrev: num0("hcYouthPrev"), youthPrev2: num0("hcYouthPrev2") }) : null;
+    // 올해 늘지 않아도 작년·재작년에 늘어난 인원을 유지하면 2·3년차 공제는 받는다.
+    const carried = !!hc && hc.amount > 0 && hcUp.ok === false;
+    const checks: Check[] = [carried ? { ...hcUp, ok: true, detail: `${hcUp.detail}. 올해는 늘지 않았지만 작년·재작년에 늘어난 인원을 유지해 2·3년차 공제를 받습니다` } : hcUp];
     if (zone === null) checks.push({ label: "본점 위치(1명당 금액)", ok: null, source: "모름", detail: "본점 위치를 답해 주세요", ask: ["region"] });
     if (hNow || hPrev) checks.push({ label: "상시근로자에서 뺄 사람", ok: true, soft: true, source: ans("hcOther") === null ? "자료" : "답", ask: ["hcOther"],
       detail: ans("hcOther") === null ? "주주(주주 칸의 사원 코드)와 임원급여 계정은 제외했습니다. 주주가 아닌 임원·계약 1년 미만·단시간 근로자는 0명으로 보았습니다" : `주주와 답한 ${ans("hcOther")}명을 제외했습니다` });
     if (hc && hc.lines.length) {
-      checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: ans("hcYouth") === null ? "자료" : "답", ask: hc.lines.some((x) => x.nth === 2) ? ["hcYouth", "hcYouthPrev"] : ["hcYouth"],
+      checks.push({ label: "청년 등 우대 금액", ok: true, soft: true, source: ans("hcYouth") === null ? "자료" : "답", ask: ["hcYouth", ...(hc.lines.some((x) => x.nth === 2) ? ["hcYouthPrev"] : []), ...(hc.lines.some((x) => x.nth === 3) ? ["hcYouthPrev2"] : [])],
         detail: ans("hcYouth") === null ? "청년 등 인원을 몰라 모두 일반 금액(작은 쪽)으로 계산했습니다" : `올해 늘어난 인원 중 청년 등 ${ans("hcYouth")}명(답)` });
       checks.push({ label: "1명당 금액 기준", ok: hc.ruleOk ? true : null, source: "자료", detail: hc.ruleNote || `${year}년 기준` });
       if (!hc.kept) checks.push({ label: "작년에 늘어난 인원 유지", ok: true, source: "자료", detail: "올해 인원이 작년보다 줄어 작년에 늘어난분(2년차)은 반영하지 않았습니다" });
-      else if (prevPrev === null && !foundedThisYear) checks.push({ label: "작년에 늘어난 몫(2년차)", ok: true, source: "모름", detail: "재작년 인원 자료가 없어 넣지 않았습니다. 세무사 계산 금액이 있으면 금액을 고쳐 넣으세요" });
     }
+    // 재작년·3년 전 인원은 올해 늘었는지와 상관없이 묻는다(올해 그대로여도 2·3년차 몫이 있을 수 있음).
+    if (hc && prevPrev === null && !foundedThisYear) checks.push({ label: "작년에 늘어난 몫(2년차)", ok: true, source: "모름", ask: ["hcPrevPrev"], detail: "재작년 인원을 몰라 넣지 않았습니다. 재작년 월평균 인원을 답하면 계산합니다" });
+    if (hc && prev3 === null) checks.push({ label: "재작년에 늘어난 몫(3년차)", ok: true, source: "모름", ask: prevPrev === null ? ["hcPrevPrev", "hcPrev3"] : ["hcPrev3"], detail: "재작년·3년 전 인원을 몰라 넣지 않았습니다. 두 해 월평균 인원을 답하면 계산합니다" });
     checks.push(smeCheck);
     push({ id: "employment", name: "통합고용 세액공제", kind: "공제", plain: "상시근로자가 작년보다 늘면 늘어난 1명당 정해진 금액을 공제합니다(청년 등은 더 큼). 늘어난 인원을 유지하면 3년 동안 받습니다.",
       checks, ref: { law: "조세특례제한법", jo: 29, sub: 8 }, minTax: true, lines: [], amount: hc && hc.amount > 0 ? hc.amount : null,
