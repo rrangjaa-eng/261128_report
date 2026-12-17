@@ -480,7 +480,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     const entry = { madeAt: now.toISOString(), payDate: s.payDate, file, items: logItems(lines) };
     await addLog(d.backend, entry).catch(failed("이체 파일 기록을 저장하지 못했습니다"));
-    s.log = await readLog(d.backend).catch(() => s.log);
+    s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다(「이미 만든 파일에 있음」 표시가 늦을 수 있음)")(e); return s.log; });
     d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
     s.done = `${file} 내려받음 — ${lines.length}행 ${won(lines.reduce((x, l) => x + l.amount, 0))}원`;
     draw();
@@ -492,7 +492,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     /** 모은 자료가 바뀔 때마다 부른다. */
     show(c: Captures) { all = withPlanDirection(c); refresh(); },
     /** 클라우드에서 이체 파일 기록을 합친 뒤 다시 읽는다. */
-    async reloadLog() { s.log = await readLog(d.backend).catch(() => s.log); draw(); },
+    async reloadLog() { s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다")(e); return s.log; }); draw(); },
     /** 클라우드에서 나누기를 합친 뒤 다시 읽는다. */
     async reloadSplits() { await readSplits(); draw(); },
   };

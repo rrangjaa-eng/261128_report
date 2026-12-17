@@ -118,3 +118,16 @@ describe("rowIds: 인트라넷 줄 링크 속 고유번호", () => {
     expect(rows).toEqual([{ pro_num: "10", 번호: "1", 행사명: "[A1]행사" }]);
   });
 });
+
+import { replacedSource } from "../src/lib.js";
+describe("자료 통째로 바꾸기: 뺀 조각을 적는다(땜빵 조사 묶음 1)", () => {
+  const AT = "2026-12-17T00:00:00.000Z";
+  it("새 조각에 없는 옛 조각은 그 조각의 받은 시각으로 removed 에 남고, 다시 받으면 지운다", () => {
+    const old = { label: "카드", parts: { a: { at: "2026-12-10T00:00:00Z", rows: [1] }, b: { at: "2026-12-11T00:00:00Z", rows: [2] } } };
+    const s = replacedSource(old, { a: [9] }, AT, "카드");
+    expect(s).toEqual({ label: "카드", at: AT, parts: { a: { at: AT, rows: [9] } }, removed: { b: "2026-12-11T00:00:00Z" } });
+    const s2 = replacedSource(s, { a: [9], b: { rows: [3] } }, AT, "카드");
+    expect(s2.removed).toBeUndefined();
+  });
+  it("처음 받는 자료는 removed 가 없다", () => expect(replacedSource(undefined, { a: [1] }, AT, "카드").removed).toBeUndefined());
+});

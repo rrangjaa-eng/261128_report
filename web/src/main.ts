@@ -8,7 +8,7 @@ import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
-import { makeStore, indexedDbBackend, mergeCaptures, type Captures } from "./localstore";
+import { makeStore, indexedDbBackend, mergeCaptures, readNoted, type Captures } from "./localstore";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
@@ -400,7 +400,7 @@ async function showOverview(extensionOk = true) {
   await payChecks.load().catch(failed("금요일 출금 체크를 읽지 못했습니다"));
   await recalc("data");
   // 예상 기록: 확장에서 자료를 받았을 때만 남기고, 새로 남겼으면 클라우드에도 올린다.
-  if (extensionOk && ok && (await reportPage.record().catch(() => false))) void saveCloudAgain();
+  if (extensionOk && ok && (await reportPage.record().catch((e) => { failed("예상 기록을 남기지 못했습니다")(e); return false; }))) void saveCloudAgain();
   return ok;
 }
 
@@ -440,7 +440,7 @@ const recalc = makeRecalc([
       setPayReviews(pr);
       // 승인 확인일 남기기(사용자 2026-12-01): 수집한 날(서울)에 처음 수락완료로 본 번호.
       if (pr && pat) { const seen = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(pat)); worklog.update((wl) => recordPayApprovals(wl, pr, seen)).catch(failed("업무일지에 기록하지 못했습니다")); }
-    } catch { setLedger(null); setPayReviews(null); }
+    } catch (e) { setLedger(null); setPayReviews(null); failed("업무 보고용 장부·지급 요청을 계산하지 못했습니다")(e); }
     worklog.setData(factsFrom(all, fixes));
   } },
   { name: "점검", run: ({ all, fixes }) => {
@@ -719,7 +719,7 @@ async function start() {
     b.disabled = true; b.textContent = "멈추는 중…";
     void ask({ type: "stop" });
   });
-  showCollectDiff(await backend.get(COLLECT_DIFF).catch(() => null));
+  showCollectDiff(await readNoted(backend, COLLECT_DIFF, "지난 수집과 달라진 것"));
   watchRun(true);   // 이미 모으는 중이면 이어서 보여 준다
 }
 

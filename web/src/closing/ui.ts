@@ -7,7 +7,7 @@ import { watchBlocks } from "./blockPager";
 import { pageToTop } from "../fit";
 import { logEstimate, type EstimateLog } from "./remaining";
 import { prevEstimate } from "../calc/outlook";
-import type { Backend, Captures } from "../localstore";
+import { readNoted, type Backend, type Captures } from "../localstore";
 import { answersFor, buildClosing, storeAnswers, type ClosingAnswers, type ClosingExt } from "./build";
 import { renumberShareholders } from "./shareholders";
 import { renderClosing, PARTS, type Part } from "./view";
@@ -43,8 +43,8 @@ const ANSWERS = "closing-answers", ARTICLES = "closing-articles", RULES = "closi
 
 /** 저장해 둔 세법 확인 값·조문 기록을 읽어 계산에 쓰게 한다(rules.ts setRuleState). */
 export async function loadRuleState(b: Backend): Promise<{ confirms: Confirms; watch: WatchStore | undefined }> {
-  const confirms = ((await b.get(RULES).catch(() => undefined)) as Confirms | undefined) ?? {};
-  const watch = (await b.get(WATCH).catch(() => undefined)) as WatchStore | undefined;
+  const confirms = ((await readNoted(b, RULES, "세법 확인 값")) as Confirms | null) ?? {};
+  const watch = ((await readNoted(b, WATCH, "조문 기록")) ?? undefined) as WatchStore | undefined;
   const y = watch?.lastTry?.year ?? 0;
   setRuleState(confirms, flagsOf(watch, y), proofsOf(watch, y));
   setCreditLaw(watch); // 감면·공제 후보는 조문 대조를 거친 것만 스스로 계산에 넣는다
@@ -202,12 +202,12 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     const stored = await loadAnswers(backend);
     const rs = await loadRuleState(backend);
     let m;
-    const mc = await backend.get("minCash").catch(() => null); // 자금 화면에서 정한 최소 보유현금(ownPage MIN_CASH)
+    const mc = await readNoted(backend, "minCash", "최소 보유현금"); // 자금 화면에서 정한 최소 보유현금(ownPage MIN_CASH)
     // 본인 확인표 「자금」에서 넣은 차입처별 만기일. 「연장 예정(미확정)」은 확정 전이라 쓰지 않는다(수집한 만기일 그대로).
-    const loanDue = settledLoanDue(readLoanDue(await backend.get(LOAN_DUE_KEY).catch(() => null)), readLoanState(await backend.get(LOAN_STATE_KEY).catch(() => null)));
-    const tt = await backend.get("teamTargets").catch(() => null); // 본인 확인표의 팀 목표(목표 수익률)
-    const fixes = readFixes(await backend.get(FIXES_KEY).catch(() => null)); // 점검에서 직접 이은 프로젝트·거래처
-    const budgetStore = readBudgetStore(await backend.get(BUDGET_KEY).catch(() => null));
+    const loanDue = settledLoanDue(readLoanDue(await readNoted(backend, LOAN_DUE_KEY, "차입금 만기")), readLoanState(await readNoted(backend, LOAN_STATE_KEY, "차입금 상환 상태")));
+    const tt = await readNoted(backend, "teamTargets", "팀 목표"); // 본인 확인표의 팀 목표(목표 수익률)
+    const fixes = readFixes(await readNoted(backend, FIXES_KEY, "점검에서 직접 정한 것")); // 점검에서 직접 이은 프로젝트·거래처
+    const budgetStore = readBudgetStore(await readNoted(backend, BUDGET_KEY, "예산 기준"));
     try { m = buildClosing(captures, stored, today, { minCash: typeof mc === "number" ? mc : null, forecastLow, loanDue, teamTargets: tt && typeof tt === "object" ? (tt as Record<string, Record<string, unknown>>) : null, budgetStore, fixes }); }
     catch (e) { model = null; el.innerHTML = `<section class="closing"><h2>결산·세금</h2><p class="meta">계산하다 멈췄습니다: ${String((e as Error).message ?? e).replace(/[<>&]/g, "")}</p></section>`; return; }
     model = m;
@@ -270,7 +270,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
         (ref) => fetchDelegated(ref, { ask }));
       watchRows = r.rows;
       await backend.set(WATCH, r.store);
-    } catch { /* 저장 못 함: 다음에 다시 */ }
+    } catch (e) { failed("조문을 받거나 저장하지 못했습니다(다음에 다시 시도)")(e); }
     busy = "";
     await redraw();
   };
@@ -401,7 +401,7 @@ export function makeClosing(el: HTMLElement, backend: Backend, ask: Ask, onModel
     captures = c; today = day; await draw();
     // 스스로 확인: 1월·7월 첫 열기, 또는 결산 해 값이 「확인 필요」인데 그 해로 전부 받은 적이 없을 때(하루 한 번까지).
     if (model) {
-      const year = model.st.year, watch = (await backend.get(WATCH).catch(() => undefined)) as WatchStore | undefined;
+      const year = model.st.year, watch = ((await readNoted(backend, WATCH, "조문 기록")) ?? undefined) as WatchStore | undefined;
       if (!autoTried && watchDue(watch, today, year, RULE_KEYS.some((k) => rule(k, year).status === "확인 필요"), creditLawMissing(year) || tablesUnchecked(watch, year))) { autoTried = true; void runWatch(); }
     }
     return model;

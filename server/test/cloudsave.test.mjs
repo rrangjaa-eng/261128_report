@@ -253,3 +253,18 @@ describe("비워진 자료는 되살리지 않는다", () => {
     expect(mergeSource(sent, later).kept).toBe(1);
   });
 });
+
+// 땜빵 조사 묶음 1(2026-12-17): 일부러 뺀 조각인지를 두 PC 시계로 짐작하지 않는다 — 뺀 조각의 받은 시각(removed)으로 바로 안다.
+describe("뺀 조각은 시계가 아니라 뺀 기록으로 안다", () => {
+  const part = (at) => ({ at, rows: [{ x: 1 }] });
+  it("시계가 늦은 PC가 뺀 조각을 다른 PC 최신본에서 되살리지 않는다", () => {
+    const latest = { label: "카드", parts: { a: part("2026-12-10T00:00:00Z") } };
+    const sent = { label: "카드", at: "2026-12-05T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
+    expect(Object.keys(mergeSource(sent, latest).source.parts)).toEqual([]);
+  });
+  it("뺀 뒤 다른 PC가 새로 받은 조각(받은 시각이 다름)은 남긴다", () => {
+    const latest = { label: "카드", parts: { a: part("2026-12-11T00:00:00Z") } };
+    const sent = { label: "카드", at: "2026-12-12T00:00:00Z", parts: {}, removed: { a: "2026-12-10T00:00:00Z" } };
+    expect(mergeSource(sent, latest).kept).toBe(1);
+  });
+});

@@ -287,7 +287,7 @@ export function screenInfo({ id, key, rows, total, at, journalAt, now }) {
 }
 
 /** 신용카드 화면(SAAC0105) 조회 조건: 구분 2.매입, 자료 2.카드사(사용자 2026-11-30: 국세청이 아니라 카드사), 전표상태 전체. */
-export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: "15", excel: /^\d+\.\s*엑셀$/, other: /^1\./, notExcel: ["6"] };   // notExcel: 2026-12-01·12-07 에 카드사 목록 대신 저장됐던 목록의 값(국세청 자료로 보임, 사용자 2026-12-08: 쓰지 않음)
+export const CARD_SCREEN = { code: "SAAC0105", source: "wehago_card", pick: { 구분: /^2\.\s*매입$/, 자료: /^2\.\s*카드사$/ }, trade: "15", excel: /^\d+\.\s*엑셀$/, other: /^1\./, excelValue: "206" };   // excelValue: 엑셀로 올린 카드 목록의 조회 조건 값(2026-12-16 실제 수집 116줄 모두 206)
 
 /** 카드 목록 줄을 받아도 되는가: 줄마다 전표상태(1~6)·카드 거래처코드 칸·날짜가 있어야 매입 카드사 목록. 문제가 없으면 빈 글자. */
 const badCardShape = (rows) => {
@@ -306,15 +306,15 @@ export function checkCardRows(rows) {
 
 
 // ── 엑셀로 올린 카드 자료(0.11.2, 사용자 2026-12-08: 롯데카드는 엑셀로 올림) ──
-// 자료 칸에서 「엑셀」 항목을 골라 한 번 더 조회한다(2026-12-08 실제 항목: 4. 엑셀 — 「엑셀(국세청)」「엑셀(화물복지)」는 아님). 조회 조건 값은 실제 화면에서 확인하지 못해 정하지 않는다:
-// 한 목록의 값이 하나이고 카드사 값(15)이 아니면 받는다.
+// 자료 칸에서 「엑셀」 항목을 골라 한 번 더 조회한다(2026-12-08 실제 항목: 4. 엑셀 — 「엑셀(국세청)」「엑셀(화물복지)」는 아님).
+// 받는 값으로 고른다(빼는 목록 아님): 조회 조건 값이 모두 엑셀 값(CARD_SCREEN.excelValue)인 목록만.
 export function checkExcelCardRows(rows) {
   const shape = badCardShape(rows);
   if (shape) return shape;
   const trades = [...new Set(rows.map((r) => String(r.ty_trade ?? "")))];
   if (trades.length > 1) return `조회 조건 값이 다른 줄이 섞여 있습니다(${trades.join("·")})`;
   if (trades[0] === CARD_SCREEN.trade) return "엑셀 목록이 아니라 카드사 목록입니다";
-  if (CARD_SCREEN.notExcel.includes(trades[0])) return `엑셀 목록이 아닙니다(조회 조건 값 ${trades[0]})`;
+  if (trades[0] !== CARD_SCREEN.excelValue) return `엑셀 목록이 아닙니다(조회 조건 값 ${trades[0]})`;
   return "";
 }
 /** 엑셀 항목을 고른 뒤 온 응답 가운데 엑셀 목록인 마지막 것. 없으면 null(엑셀 자료 0줄이면 응답에 줄이 없어 오지 않는다). */
@@ -378,6 +378,18 @@ export function cardStatusProblem(st, options = 0, strict = false) {
   const m = t.match(/^\S+\s*외\s*(\d+)\s*건$/);
   if (m && options > 0 && Number(m[1]) + 1 === options) return "";
   return `전표상태가 '${t.slice(0, 40)}'(으)로 걸러져 있습니다. 위하고 신용카드 화면에서 전표상태를 「전체」로 바꿔 조회한 뒤 다시 받아 주세요`;
+}
+/**
+ * 받은 카드 목록이 전표상태 「전체」로 조회한 것인가 → 문제 글(없으면 빈 글자). 받는 쪽(collect.js)의 한 곳 판단.
+ * 칸 글자를 읽었으면 그 글자로(cardStatusProblem). 못 읽었으면 받은 줄로 본다: 「전체」 목록이면 장부 반영 줄(2 전표확정·4 중복전표)과
+ * 미반영 줄(1 확정가능·5 미추천)이 함께 있다. 한쪽만 있으면 걸러진 목록일 수 있어 받지 않는다(이전 자료를 그대로 둠).
+ */
+export function cardListProblem(status, rows) {
+  const t = status === null || status === undefined ? "" : String(status).trim();
+  if (t) return cardStatusProblem(t);
+  const has = (set) => rows.some((r) => set.includes(String(r.ty_jungstat)));
+  if (has(["2", "4"]) && has(["1", "5"])) return "";
+  return "전표상태 칸을 읽지 못했고 받은 줄이 장부 반영·미반영 한쪽뿐입니다(걸러진 목록일 수 있음). 받지 않고 이전 자료를 그대로 둡니다";
 }
 /** 전표상태 목록의 「전체」 항목 글자인가(「전체거래처」 같은 다른 칸 글자는 아니다). */
 export const isStatusAllItem = (t) => /^(\d+\.\s*)?전체(\s*선택)?$/.test(String(t ?? "").trim());

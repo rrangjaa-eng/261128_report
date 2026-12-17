@@ -22,6 +22,11 @@ export async function updateStored<T>(backend: Backend, key: string, read: (v: u
   return next;
 }
 
+/** 계산에만 쓰는 저장 값 읽기: 못 읽으면 화면 아래에 알리고 null(빈 값으로 조용히 계산하지 않게). 다시 쓰는 값은 guardedStore·updateStored 로. */
+export async function readNoted(backend: Backend, key: string, label: string): Promise<unknown> {
+  try { return await backend.get(key); } catch (e) { failed(`${label}을(를) 읽지 못했습니다`)(e); return null; }
+}
+
 /** 읽기에 실패한 키는 다시 읽힐 때까지 쓰지 않는 저장 칸(보고 기록·예상 기록처럼 통째로 다시 쓰는 것).
  *  get: 못 읽으면 알리고 null. set: 못 읽은 키면 알리고 쓰지 않은 채 false. */
 export function guardedStore(backend: Backend) {

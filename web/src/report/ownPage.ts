@@ -2,7 +2,7 @@ import { failed } from "../failNote";
 import { keepGet, keepSet } from "../keep";
 // 「본인 확인표」 칸(#own, #own/<항목>): 모은 자료로 계산한 ReportModel 을 PR 9 의 renderOwn 으로 그린다.
 // 숫자 옆 [전표 n줄]을 누르면 근거 분개장 줄이 펼쳐지고, #own/<항목> 으로 오면 그 줄로 내려가 강조한다.
-import { updateStored, type Backend, type Captures } from "../localstore";
+import { guardedStore, updateStored, type Backend, type Captures } from "../localstore";
 import type { CashEvent } from "../calc/cashflow";
 import type { ViewState } from "./docs";
 import { renderOwn, OWN_PARTS, type OwnPart } from "./views";
@@ -86,6 +86,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   let data: OwnData | null = null;
   let fixes: CheckFixes = emptyFixes();
   let fixesLoaded = false;
+  const settings = guardedStore(backend);   // 최소 보유현금·차입금·직접 넣은 출금·팀 목표
   let all: Captures = {};
   let minCash: number | null = null;
   let loanDue: LoanDue = {};
@@ -444,7 +445,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         const d = i.value.replace(/[^\d]/g, ""); if (d && Number(d) > 0) next[i.name] = Number(d);
       });
       goals = { ...goals, [y]: next };
-      await backend.set(TEAM_TARGETS, goals).catch(failed("팀 목표를 저장하지 못했습니다"));
+      await settings.set(TEAM_TARGETS, goals, "팀 목표를 저장하지 못했습니다");
       rebuild();
       onChange("settings");
       return;
@@ -458,7 +459,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
         if (!/^\d{8}$/.test(date) || !label || !(amount > 0)) { f.querySelector<HTMLElement>(".own-manual-msg")?.replaceChildren("날짜·내용·금액을 모두 입력해 주세요."); return; }
         manualOut = readManualOut([...manualOut, { id: `m${Date.now().toString(36)}`, date, label, amount }]);
       }
-      await backend.set(MANUAL_OUT_KEY, manualOut).catch(failed("직접 넣은 출금을 저장하지 못했습니다"));
+      await settings.set(MANUAL_OUT_KEY, manualOut, "직접 넣은 출금을 저장하지 못했습니다");
       rebuild(true);
       onChange("settings");
       return;
@@ -470,8 +471,8 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
       const ns: LoanStates = {};
       f.querySelectorAll<HTMLSelectElement>("select[name^='st:']").forEach((i) => { const k = i.name.slice(3); if (next[k] && (i.value === "예정" || i.value === "상환")) ns[k] = i.value; });
       loanDue = next; loanState = ns;
-      await backend.set(LOAN_DUE_KEY, loanDue).catch(failed("차입금 만기를 저장하지 못했습니다"));
-      await backend.set(LOAN_STATE_KEY, loanState).catch(failed("차입금 상환 상태를 저장하지 못했습니다"));
+      await settings.set(LOAN_DUE_KEY, loanDue, "차입금 만기를 저장하지 못했습니다");
+      await settings.set(LOAN_STATE_KEY, loanState, "차입금 상환 상태를 저장하지 못했습니다");
       rebuild(true);
       onChange("settings");
       return;
@@ -480,7 +481,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     e.preventDefault();
     const raw = String(new FormData(f).get("minCash") ?? "").replace(/[^\d]/g, "");
     minCash = raw ? Number(raw) : null;
-    await backend.set(MIN_CASH, minCash).catch(failed("최소 보유현금을 저장하지 못했습니다"));
+    await settings.set(MIN_CASH, minCash, "최소 보유현금을 저장하지 못했습니다");
     rebuild();
     onChange("settings");
   });
@@ -510,12 +511,13 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     async show(captures: Captures) {
       all = captures;
       if (!loaded) {
-        const v = await backend.get(MIN_CASH).catch(() => null); minCash = typeof v === "number" ? v : null;
-        loanDue = readLoanDue(await backend.get(LOAN_DUE_KEY).catch(() => null));
-        loanState = readLoanState(await backend.get(LOAN_STATE_KEY).catch(() => null));
-        manualOut = readManualOut(await backend.get(MANUAL_OUT_KEY).catch(() => null));
-        const g = await backend.get(TEAM_TARGETS).catch(() => null); goals = g && typeof g === "object" ? (g as TeamTargets) : {};
-        loaded = true;
+        // 못 읽은 값은 알리고(guardedStore), 그 키는 다시 읽힐 때까지 저장하지 않는다 — 빈 값에 한 칸만 넣어 저장하면 나머지가 지워진다.
+        const v = await settings.get(MIN_CASH, "최소 보유현금"); minCash = typeof v === "number" ? v : null;
+        loanDue = readLoanDue(await settings.get(LOAN_DUE_KEY, "차입금 만기"));
+        loanState = readLoanState(await settings.get(LOAN_STATE_KEY, "차입금 상환 상태"));
+        manualOut = readManualOut(await settings.get(MANUAL_OUT_KEY, "직접 넣은 출금"));
+        const g = await settings.get(TEAM_TARGETS, "팀 목표"); goals = g && typeof g === "object" ? (g as TeamTargets) : {};
+        loaded = [MIN_CASH, LOAN_DUE_KEY, LOAN_STATE_KEY, MANUAL_OUT_KEY, TEAM_TARGETS].every(settings.ok);   // 하나라도 못 읽었으면 다음에 다시 읽는다
       }
       if (!fixesLoaded) await loadFixes();
       await movePayKeys();

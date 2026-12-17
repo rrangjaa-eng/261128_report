@@ -223,21 +223,22 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
     expect(CARD_SCREEN.excel.test("5. 엑셀(국세청)")).toBe(false);
     expect(CARD_SCREEN.excel.test("6. 엑셀(화물복지)")).toBe(false);
   });
-  it("엑셀 목록은 조회 조건 값이 하나이고 카드사 값(15)이 아니어야 받는다", () => {
+  it("엑셀 목록은 조회 조건 값이 엑셀 값(206, 2026-12-16 실제 116줄 모두)일 때만 받는다(빼는 목록이 아니라 받는 값으로)", () => {
     const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000963", da_sbook: "20261102", ty_trade: t });
-    expect(checkExcelCardRows([row(7), row("7")])).toBe("");
+    expect(checkExcelCardRows([row(206), row("206")])).toBe("");
     expect(checkExcelCardRows([row(15)])).toContain("카드사 목록");
-    expect(checkExcelCardRows([row(7), row(6)])).toContain("섞여");
+    expect(checkExcelCardRows([row(206), row(6)])).toContain("섞여");
     expect(checkExcelCardRows([row(6)])).toContain("엑셀 목록이 아닙니다");   // 2026-12-01·12-07 에 잘못 저장됐던 목록의 값
-    expect(checkExcelCardRows([{ cd_ctrade: "1", da_sbook: "20261102", ty_trade: 7 }])).toContain("1줄");
-    const a = { rows: [row(15)] }, b = { rows: [row(7)] };
+    expect(checkExcelCardRows([row(7)])).toContain("엑셀 목록이 아닙니다");   // 본 적 없는 값도 받지 않는다
+    expect(checkExcelCardRows([{ cd_ctrade: "1", da_sbook: "20261102", ty_trade: 206 }])).toContain("1줄");
+    const a = { rows: [row(15)] }, b = { rows: [row(206)] };
     expect(pickExcelCapture([a, b, a])).toBe(b);
     expect(pickExcelCapture([a])).toBeNull();
     expect(pickExcelCapture([])).toBeNull();
   });
   it("엑셀 조회 결과: 목록이 오면 그것, 빈 목록이 오면 0줄, 아무것도 안 오거나 엑셀 목록이 아니면 오류(이전 자료를 지우지 않게)", () => {
     const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000963", da_sbook: "20261102", ty_trade: t });
-    const b = { rows: [row(7)] };
+    const b = { rows: [row(206)] };
     expect(excelResult([b])).toEqual({ capture: b });
     expect(excelResult([{ rows: [] }])).toEqual({ capture: null });
     expect(excelResult([]).error).toContain("응답이 오지 않았습니다");
@@ -255,7 +256,7 @@ describe("신용카드(카드사 매입) 0.8.0", () => {
   it("카드사 목록이 다른 목록보다 늦게 와도 받는다(2026-12-08: 조건 값 6 목록이 먼저 와 카드사 목록을 기다리지 않고 실패)", () => {
     const K = "dt_from=20260101&dt_to=20261231&gisu=2";
     const row = (t) => ({ ty_jungstat: 1, cd_ctrade: "0000000139", da_sbook: "20261102", ty_trade: t });
-    const six = { key: K, rows: [row(6), row(6)] }, co = { key: K, rows: [row(15)] }, xl = { key: K, rows: [row(7)] }, old = { key: "dt_from=20250101&dt_to=20251231&gisu=1", rows: [row(15)] };
+    const six = { key: K, rows: [row(6), row(6)] }, co = { key: K, rows: [row(15)] }, xl = { key: K, rows: [row(206)] }, old = { key: "dt_from=20250101&dt_to=20251231&gisu=1", rows: [row(15)] };
     // 카드사 목록이 엑셀 항목을 고른 뒤(자리 1 뒤)에 왔어도 카드사 목록으로 쓰고, 엑셀 후보에는 넣지 않는다
     expect(splitCardCaptures([six, co], 1, 2026)).toEqual({ company: co, excel: [], other: [] });
     expect(splitCardCaptures([six, co, xl], 1, 2026)).toEqual({ company: co, excel: [xl], other: [] });
@@ -376,5 +377,16 @@ describe("거래처별초기이월 계정별 거래처 값(0.9.7)", () => {
     expect(wehagoRows('{"data":{"grid":[{"cd_trade":"1","mn_amt":5}],"x":1}}', "wehago_opening_trade")).toEqual([{ cd_trade: "1", mn_amt: 5 }]);
     expect(wehagoRows('{"data":[{"cd_trade":"1"}]}', "wehago_opening_trade")).toEqual([{ cd_trade: "1" }]);
     expect(wehagoRows('{"data":{"x":1}}', "wehago_opening_trade")).toEqual([]);
+  });
+});
+
+import { cardListProblem } from "../src/auto-lib.js";
+describe("카드 목록이 전표상태 「전체」로 받은 것인가(땜빵 조사 묶음 1, 2026-12-17)", () => {
+  const r = (st) => ({ ty_jungstat: st });
+  it("전표상태 칸을 「전체」로 읽었으면 받는다", () => expect(cardListProblem("전체", [r(2)])).toBe(""));
+  it("칸을 못 읽었으면 받은 줄로 본다: 장부 반영 줄과 미반영 줄이 함께 있어야 받는다", () => {
+    expect(cardListProblem(null, [r(2), r(1), r(5)])).toBe("");
+    expect(cardListProblem(null, [r(2), r(2)])).toContain("걸러진");   // 확정 줄만 = 확정만 고른 목록일 수 있음
+    expect(cardListProblem(null, [r(1), r(5)])).toContain("걸러진");   // 미확정만
   });
 });

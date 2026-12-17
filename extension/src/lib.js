@@ -51,6 +51,19 @@ export const CLOSE_SOURCES = ["wehago_bs", "wehago_surplus"];
 // 「지금 모으기」가 누른 조회만 받는 자료. 신용카드(0.11.2): 위하고에서 직접 조건을 걸어 본 일부 목록·다른 자료(국세청) 목록이 전체 목록을 덮지 않게.
 export const AUTO_ONLY_SOURCES = [...HR_SOURCES, ...CLOSE_SOURCES, "wehago_card"];
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
+/**
+ * 한 자료를 통째로 바꾼 모습(background replaceSources). 조각은 줄 목록, 또는 {rows, info, at}(예전 조각을 그대로 남길 땐 at 으로 받은 때를 지킨다).
+ * at = 자료를 통째로 바꾼 시각(조각이 0개여도 남음). removed = 이번에 뺀 옛 조각과 그 조각의 받은 시각 — 서버가 다른 PC 최신본에서 그 조각을 되살리지 않게(시계 견주기 없이).
+ */
+export function replacedSource(old, parts, at, label) {
+  const next = Object.fromEntries(Object.entries(parts).map(([k, p]) =>
+    [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }]));
+  const removed = { ...(old?.removed ?? {}) };
+  for (const [k, p] of Object.entries(old?.parts ?? {})) if (!(k in next) && p?.at) removed[k] = String(p.at);
+  for (const k of Object.keys(next)) delete removed[k];
+  return { label, at, parts: next, ...(Object.keys(removed).length ? { removed } : {}) };
+}
+
 export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 

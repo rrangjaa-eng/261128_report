@@ -187,7 +187,7 @@ async function pickStatusAll() {
     return a ? a.getAttribute("aria-checked") === "true" : null;
   };
   let options = 0, shown = [], pressed = false, touched = false, error = "", way = 0;
-  await waitFor(() => statusText(), 5000, 200);   // 칸이 늦게 그려질 수 있다. 끝내 못 읽으면 받는 쪽이 받은 줄로 가린다(전표확정 줄이 없으면 받지 않음)
+  await waitFor(() => statusText(), 5000, 200);   // 칸이 늦게 그려질 수 있다. 끝내 못 읽으면 받는 쪽이 받은 줄로 가린다(auto-lib cardListProblem)
   const notes = [], note = (t) => { notes.push(String(t).slice(0, 1500)); cardMark(String(t).slice(0, 1500)); };   // 0.11.13: 바로 적는다
   // 칸 모양(진단용): 칸 안 요소의 태그·클래스·짧은 글자(조건 이름일 뿐 자료 값이 아니다)
   const cls = (e) => (e.getAttribute("class") || "").trim().split(/\s+/).slice(0, 2).join(".");
