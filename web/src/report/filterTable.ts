@@ -3,7 +3,7 @@
 import { esc } from "./format";
 import { fitBox } from "../secTabs";
 import { keepGet, keepSet } from "../keep";
-import { cutPages, heightBelow, pageOf, pagerText } from "../pager";
+import { cutPages, heightBelow, ownOverflow, pageOf, pagerText } from "../pager";
 
 export interface FtChip { k: string; label: string; n: number }
 export interface FtOpt {
@@ -156,9 +156,11 @@ export function ftApply(box: HTMLElement, s: FtState) {
   const okOf = (r: HTMLElement) => (s.k === "all" || (r.dataset.k ?? "").split(" ").includes(s.k)) && gOk(r, s.g) && words.every((w) => (r.dataset.q ?? "").includes(w));
   const hits = ord.filter(okOf), hit = hits.length;
   // 쪽 나누기(공용 pager.ts): PC는 줄마다 잰 높이로 칸을 꽉 채운다(딸린 줄·합계 줄·쪽 넘기기 줄 몫까지). 휴대폰과 아직 안 보이는 표는 정한 줄 수.
+  if (!box.dataset.fitFix) delete box.dataset.fitCut;
   const cuts = cutsOf(box, hits, rowsPerPage(isNarrow(), lim), lim);
   const pages = cuts.length;
   // 고른 줄을 지킨다: #own/<항목>으로 온 줄(want), 없으면 지금 고른 줄(is-target·is-sel)이 든 쪽. 거르기·정렬·찾기를 바꿔도(page = -1) 그 줄이 보인다.
+  const ask = s.page;   // 한 번 더 맞출 때도 같은 요청(-1 = 고른 줄이 든 쪽)으로 쪽을 다시 고른다
   if (s.page < 0) {
     const i = hits.findIndex((r) => r.dataset.want === "1"), j = i >= 0 ? i : hits.findIndex((r) => r.classList.contains("is-target") || r.classList.contains("is-sel"));
     s.page = j < 0 ? 0 : pageOf(cuts, j);
@@ -182,9 +184,11 @@ export function ftApply(box: HTMLElement, s: FtState) {
   box.querySelectorAll<HTMLElement>(":scope > .ft-scroll > table > tfoot [data-ft-n]").forEach((c) => { c.textContent = hit === total ? `${total.toLocaleString("ko-KR")}` : `${hit.toLocaleString("ko-KR")}`; });
   markWords(box, [...on], words);
   // 맞춘 뒤에도 칸이 넘치면(재는 사이 모양이 바뀜) 넘친 만큼 덜고 한 번 더 맞춘다.
+  // 덜어 낼 높이는 맞출 때마다 새로 잰다(쌓지 않음). 이 표 몫(쪽 넘김 줄·바로 아래 짧은 것)이 넘친 만큼만.
   if (!isNarrow() && pages > 1 && box.dataset.fitW && !box.dataset.fitFix) {
-    const sc = fitBox(box), over = sc ? sc.scrollHeight - sc.clientHeight : 0;
-    if (over > 2) { box.dataset.fitCut = String(Number(box.dataset.fitCut ?? 0) + over); box.dataset.fitFix = "1"; ftApply(box, s); delete box.dataset.fitFix; return; }
+    const sc = fitBox(box), pg = box.querySelector<HTMLElement>(".ft-pager");
+    const over = sc ? ownOverflow(pg && !pg.hidden ? pg : box, sc, heightBelow(box, sc)) : 0;
+    if (over > 2) { box.dataset.fitCut = String(Math.round(over)); box.dataset.fitFix = "1"; s.page = ask; ftApply(box, s); delete box.dataset.fitFix; return; }
   }
   const pager = box.querySelector<HTMLElement>(".ft-pager");
   if (pager) {

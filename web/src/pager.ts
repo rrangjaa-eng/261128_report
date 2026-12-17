@@ -36,3 +36,23 @@ export function heightBelow(anchor: Element, sc: Element, skip?: Element | null)
   }
   return below;
 }
+
+/** 이 표 몫만큼 칸 아래로 넘친 높이: 표의 마지막 것(쪽 넘김 줄)과 그 아래 짧은 것(칸 높이 40% 미만)이 칸 보이는 아래 끝을 넘은 만큼.
+ *  칸 전체 넘침(scrollHeight)을 쓰면 같은 칸의 다른 긴 것 몫까지 이 표가 떠안아 쪽이 한 줄씩이 된다(리뷰 2026-12-17). */
+export function ownOverflow(last: Element, sc: Element, below: number): number {
+  const cs = getComputedStyle(sc), sb = sc.getBoundingClientRect();
+  const end = sb.top + (parseFloat(cs.borderTopWidth) || 0) + sc.clientHeight - (parseFloat(cs.paddingBottom) || 0);
+  return last.getBoundingClientRect().bottom + (below < sc.clientHeight * 0.4 ? below : 0) + trailGap(last, sc) - end;
+}
+
+/** last 부터 sc 까지 감싼 것들의 아래 여백(안쪽 여백·테두리·끝 것의 아래 바깥 여백): 감싼 것의 아래 끝 − 그 안 마지막으로 보이는 것의 아래 끝을 더한다.
+ *  heightBelow 는 형제 높이만 세므로 이 몫이 빠지면 칸 아래가 몇 px 넘친다(2026-12-17 #own/gap-rows). */
+export function trailGap(last: Element, sc: Element): number {
+  let gap = 0;
+  for (let c: Element = last, p = c.parentElement; p && p !== sc; c = p, p = p.parentElement) {
+    let end = c.getBoundingClientRect().bottom;
+    for (let n = c.nextElementSibling as HTMLElement | null; n; n = n.nextElementSibling as HTMLElement | null) if (n.offsetParent) end = Math.max(end, n.getBoundingClientRect().bottom);
+    gap += Math.max(0, p.getBoundingClientRect().bottom - end);
+  }
+  return gap;
+}

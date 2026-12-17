@@ -1,7 +1,7 @@
 // 긴 칸을 작은 탭으로 나눠 한 번에 한 묶음만 보인다(사용자 2026-12-02 「모든 화면에서 스크롤을 계속 내리게 하지 마」, 결정 카드 「보고서는 빼고 진행」).
 import { keepGet, keepSet } from "./keep";
 import { pageToTop } from "./fit";
-import { cutPages, heightBelow, pageOf, pagerText } from "./pager";
+import { cutPages, heightBelow, ownOverflow, pageOf, pagerText } from "./pager";
 // 화면을 다시 그린 뒤 부른다. 묶음은 box 의 바로 아래 자식 중 start 선택자에 맞는 것부터 다음 묶음 전까지. 첫 묶음 앞의 것은 첫 묶음에 든다.
 // 고른 묶음은 key 마다 기억해 다시 그려도 그대로다. 묶음을 여는 <details> 는 펼쳐 둔다(탭 안에서는 접을 까닭이 없다).
 
@@ -99,7 +99,7 @@ function fitEnd(el: Element): number {
   for (let p = el.parentElement?.closest<HTMLElement>(".fit-scroll, .drawer-b") ?? null; p; p = p.parentElement?.closest<HTMLElement>(".fit-scroll, .drawer-b") ?? null) end = Math.min(end, p.getBoundingClientRect().bottom);
   return end;
 }
-const twoPeers = new WeakMap<Element, Map<Element, { per: () => number; set: (n: number) => void }>>();
+const twoPeers = new WeakMap<Element, Map<Element, { nat: number; set: (n: number) => void }>>();
 const narrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
 const keptPage = new Map<string, number>();   // 다시 그려도 기억할 「지금 쪽 첫 줄 번호」
 /** 줄(과 딸린 줄)을 쪽으로 나눈다. PC는 줄마다 잰 높이로 감싼 칸을 꽉 채우고(pager.ts cutPages), 휴대폰·fixed 는 per0 줄씩.
@@ -127,7 +127,7 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
     nav.querySelectorAll<HTMLButtonElement>("[data-tp]").forEach((x) => { x.disabled = x.dataset.tp === "-1" ? page === 0 : page >= pages - 1; });
   };
   // PC: 모든 줄을 보인 채 높이를 재고, 표가 든 스크롤 칸 아래 끝까지(쪽 넘기기 줄·표 아래 짧은 것 몫을 빼고) 들어가는 만큼씩 싣는다.
-  const measure = (): number[] | null => {
+  const measure = (max = Infinity): number[] | null => {
     if (opt.fixed || narrow() || !(anchor as HTMLElement).offsetParent) return null;
     const sc = fitBox(anchor);
     if (!sc || sc.clientHeight <= 0) return null;
@@ -140,23 +140,33 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
     // 줄 묶음(tbody) 아래 표 끝까지(합계 줄 tfoot·감싼 칸 여백·테두리)도 쪽마다 붙으므로 뺀다.
     const tailOfTable = Math.max(0, anchor.getBoundingClientRect().bottom - rows[0]!.parentElement!.getBoundingClientRect().bottom);
     const room = end - rows[0]!.getBoundingClientRect().top - tailOfTable - navH - (below < sc.clientHeight * 0.4 ? below : 0) - cut - 4;
-    return cutPages(hs, () => 0, room);
+    return cutPages(hs, () => 0, room, max);
   };
-  const refit = () => {
-    const m = measure();
+  let peerMax = Infinity;   // 나란히 놓인 짝 표에 맞춘 한 쪽 줄 수 상한
+  const fitOnce = () => {
+    cut = 0;   // 덜어 낼 높이는 맞출 때마다 새로 잰다(쌓지 않음)
+    let m = measure(peerMax);
     if (m) cuts = m;
     draw();
-    // 나란히 놓인 두 표(.two)는 한 쪽 줄 수를 같게 한다(작은 쪽에 맞춤).
+    // 그래도 넘치면(재는 사이 모양이 바뀜) 이 표 몫(쪽 넘김 줄·바로 아래 짧은 것)이 넘친 만큼만 덜고 한 번 더.
+    const sc = m ? fitBox(anchor) : null;
+    const over = sc ? ownOverflow(nav.hidden ? anchor : nav, sc, heightBelow(anchor, sc, nav)) : 0;
+    if (sc && over > 2 && cuts.length > 1) { cut = Math.round(over); m = measure(peerMax); if (m) { cuts = m; draw(); } }
+    return m;
+  };
+  const refit = () => {
+    peerMax = Infinity;
+    const m = fitOnce();
+    // 나란히 놓인 두 표(.two)는 한 쪽 줄 수를 같게 한다: 각자 들어가는 줄 수(nat) 가운데 작은 쪽에 맞추고, 줄 높이는 다시 잰다.
     const two = anchor.closest(".two");
     if (two && m) {
-      const g = twoPeers.get(two) ?? new Map<Element, { per: () => number; set: (n: number) => void }>();
-      twoPeers.set(two, g); g.set(anchor, { per: () => cuts[1] ?? rows.length, set: (n: number) => { cuts = even(n); draw(); } });
-      const least = Math.min(...[...g.values()].map((x) => x.per()));
-      g.forEach((x) => { if (x.per() !== least) x.set(least); });
+      const g = twoPeers.get(two) ?? new Map<Element, { nat: number; set: (n: number) => void }>();
+      twoPeers.set(two, g);
+      for (const k of [...g.keys()]) if (!k.isConnected) g.delete(k);   // 다시 그려 떨어진 표는 뺀다
+      g.set(anchor, { nat: cuts[1] ?? rows.length, set: (n: number) => { peerMax = n; fitOnce(); } });
+      const least = Math.min(...[...g.values()].map((x) => x.nat));
+      g.forEach((x) => x.set(least));
     }
-    // 그래도 칸이 넘치면(재는 사이 모양이 바뀜) 넘친 만큼 덜고 한 번 더.
-    const sc = m ? fitBox(anchor) : null, over = sc ? sc.scrollHeight - sc.clientHeight : 0;
-    if (sc && over > 2 && cuts.length > 1 && cut < sc.clientHeight) { cut += over; const n = measure(); if (n) { cuts = n; draw(); } }
   };
   nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tp]"); if (!b) return; const p = Math.max(0, Math.min(cuts.length - 1, page + Number(b.dataset.tp))); first = cuts[p]!; draw(); });
   anchor.after(nav);
@@ -169,6 +179,6 @@ function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Ma
   if (typeof ResizeObserver === "function") {
     // 표 너비가 바뀔 때(탭이 열려 보이게 됨·창 크기 바뀜)만 다시 맞춘다. 쪽을 넘겨 높이가 바뀌는 것에는 반응하지 않는다.
     let w = -1;
-    new ResizeObserver((es) => { const nw = Math.round(es[0]?.contentRect.width ?? 0); if (nw !== w) { w = nw; cut = 0; if (nw > 0) refit(); } }).observe(anchor);
+    new ResizeObserver((es) => { const nw = Math.round(es[0]?.contentRect.width ?? 0); if (nw !== w) { w = nw; if (nw > 0) refit(); } }).observe(anchor);
   }
 }

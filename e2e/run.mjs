@@ -252,7 +252,8 @@ async function pagerFill(page, log, vp) {
     for (const h of ["#money/req", "#results/proj", "#results/cost", "#money/in"]) {
       await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(700);
       const b = page.locator(".page:visible .ft:visible").filter({ has: page.locator('.ft-pager:not([hidden]) [data-ftp="1"]:not([disabled])') }).filter({ has: page.locator('.ft-chip[aria-pressed="true"]') }).first();
-      if (await b.count()) { box = b; at = h; break; }
+      // 거르기를 누르면 둘째 쪽 단추 조건이 바뀔 수 있으므로 찾은 표를 표시로 못 박아 다시 찾는다.
+      if (await b.count()) { await b.evaluate((x) => { x.dataset.e2eBox = "1"; }); box = page.locator('[data-e2e-box="1"]'); at = h; break; }
     }
     if (!box) { problems.push("둘째 쪽이 있는 표가 없음(가짜 자료)"); return; }
     await box.locator('[data-ftp="1"]').click(); await page.waitForTimeout(200);
@@ -268,6 +269,8 @@ async function pagerFill(page, log, vp) {
       return { shown: !!r && !!r.offsetParent && !r.classList.contains("ft-off"), foot: !f ? null : fb.height > 0 && (!sb || fb.bottom <= sb.bottom + 1) }; });
     if (!st.shown) problems.push(`${at} 둘째 쪽에서 고른 줄이 정렬 뒤 안 보임`);
     if (st.foot === false) problems.push(`${at} 합계 줄이 칸 안에 안 보임`);
+    // 정렬은 저장되므로 처음 순서로 되돌려 둔다(누를 때마다 처음 방향 → 반대 → 처음 순서).
+    for (let i = 0; i < 2; i++) { await box.locator(".ft-sort").first().click(); await page.waitForTimeout(150); }
   });
 }
 
