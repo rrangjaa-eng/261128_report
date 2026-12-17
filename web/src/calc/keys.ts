@@ -22,14 +22,21 @@ export function tradeKey(v: unknown): string {
   return /^\d+$/.test(s) ? s.replace(/^0+/, "") : s;
 }
 
+/** 카드 거래처 → 카드사. 카드사는 위하고 거래처 이름 「카드사_끝번호」에만 있다(카드 목록 cd_ctrade 에도 카드사 칸 없음).
+ *  카드인지·어느 카드사인지는 여기 한 곳에서만 정한다(자금 전망 recurring.ts·현금흐름표 cashstmt.ts). 2026-12-17 실제 장부: 카드 거래처코드 13개가 모두 한 카드사에만 붙음. */
+export const cardCompanyOf = (tradeName: string): string | null => /^([^_\s]+)_\d{3,4}$/.exec(tradeName.trim())?.[1] ?? null;
+
+/** 거래처코드가 없는 줄을 묶는 이름. 이름 글자로 거래처를 가르지 않는다(매출·매입·미수·미지급 모두, 땜빵 조사 묶음 2). */
+export const NO_TRADE = "거래처 코드 없음";
+
 const ORIGIN = /-\s*(\d{10})\s*-\s*(\d{8})(\d{2})\s*-/;
 
 export type OriginResult =
   | { ok: true; date: string; seq: string }
   | { ok: false; reason: "비고 없음" | "원전표 모양 아님" | "비고 거래처코드가 줄과 다름" | "원전표 날짜를 읽을 수 없음" };
 
-/** 자금계획 비고 → 원전표 일자. 비고 속 거래처코드가 그 줄 cd_trade 와 같을 때만 믿는다. */
-export function planOrigin(rmk: unknown, cdTrade: unknown): OriginResult {
+/** 자금계획 비고 → 원전표. 비고 속 거래처코드가 그 줄 cd_trade 와 같을 때만 믿는다. 원전표를 읽는 곳은 여기 하나다(서버 planlog.mjs 는 TS 를 못 읽어 따로 두고 planlogParity.test 가 같은지 막음). */
+function originOf(rmk: unknown, cdTrade: unknown): { ok: true; code10: string; date: string; seq: string } | { ok: false; reason: Exclude<OriginResult, { ok: true }>["reason"] } {
   const s = str(rmk);
   if (!s) return { ok: false, reason: "비고 없음" };
   const m = ORIGIN.exec(s);
@@ -37,7 +44,25 @@ export function planOrigin(rmk: unknown, cdTrade: unknown): OriginResult {
   if (tradeKey(m[1]) !== tradeKey(cdTrade) || !tradeKey(cdTrade)) return { ok: false, reason: "비고 거래처코드가 줄과 다름" };
   const date = normDate(m[2]);
   if (!date) return { ok: false, reason: "원전표 날짜를 읽을 수 없음" };
-  return { ok: true, date, seq: m[3]! };
+  return { ok: true, code10: m[1]!, date, seq: m[3]! };
+}
+
+/** 자금계획 비고 → 원전표 일자·순번. */
+export function planOrigin(rmk: unknown, cdTrade: unknown): OriginResult {
+  const o = originOf(rmk, cdTrade);
+  return o.ok ? { ok: true, date: o.date, seq: o.seq } : o;
+}
+
+/** 원전표 열쇠, 서버 자금계획 기록(planlog.json) 꼴 "거래처코드(앞 0 뗌)-YYYYMMDDNN". 지난 기록과 견주는 열쇠라 꼴을 바꾸지 않는다. */
+export function planOriginKey(rmk: unknown, cdTrade: unknown): string | null {
+  const o = originOf(rmk, cdTrade);
+  return o.ok ? `${tradeKey(cdTrade)}-${o.date}${o.seq}` : null;
+}
+
+/** 원전표 열쇠, 사이트 저장값(확인함·짝·금요일 출금 체크·대표 보고 고친 값) 꼴 "거래처코드10자리-YYYYMMDDNN"(비고에 적힌 그대로). 저장된 값과 맞추는 열쇠라 꼴을 바꾸지 않는다. */
+export function planRefOf(rmk: unknown, cdTrade: unknown): string | null {
+  const o = originOf(rmk, cdTrade);
+  return o.ok ? `${o.code10}-${o.date}${o.seq}` : null;
 }
 
 /** 자금계획 줄을 이을 때 필요한 칸만. cashflow.ts PlanItem 과 원문 줄 모두에서 만들 수 있다. */

@@ -112,7 +112,7 @@ function yearViewOnce(c: Captures, today: string): { captures: Captures; book: B
   put(TBP, jl(TBP, "위하고 작년 말 시산표"), tbPrev ? [tbPrev] : []);
 
   // 초기이월: 기수로 해를 안다. 기수를 모르는 조각은 그 자리의 해로 둔다(올해 자리 = 계산할 해, 작년 자리 = 앞 해: 예전과 같게).
-  // 확장(0.11.20)은 기수가 바뀐 받기에서 예전 초기이월을 작년 자리(wehago_opening_prev·_trade_prev)로 옮겨 둔다.
+  // 확장(0.11.21)은 기수가 바뀐 받기에서 예전 초기이월을 작년 자리(wehago_opening_prev·_trade_prev)로 옮겨 둔다.
   const ops = [...entriesOf(c, OP), ...entriesOf(c, OPP)];
   const opYear = (e: Entry) => openingYear(e, gy) ?? (e.source === OPP ? py : year);
   const opCur = ops.filter((e) => opYear(e) === year), opPrev = ops.filter((e) => opYear(e) === py);

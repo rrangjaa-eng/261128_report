@@ -212,3 +212,18 @@ describe("linkPlanToJournal: 원전표가 작년인 자금계획 줄(연도 넘�
     expect(linkPlanToJournal(plan, cur)[0]!.status).toBe("장부에 없음");
   });
 });
+
+describe("자금계획 원전표 열쇠는 한 곳에서 읽는다(땜빵 조사 묶음 2)", () => {
+  const rmk = "매입 - 0000000101-2026100603-[지급예정일:2026.12.04]-(세금계산서교부분)";
+  it("planOriginKey(서버 기록 꼴)와 planRef(사이트 저장값 꼴)는 같은 원전표를 가리킨다", async () => {
+    const { planOriginKey, planRefOf } = await import("./keys");
+    expect(planOriginKey(rmk, "101")).toBe("101-2026100603");
+    expect(planRefOf(rmk, "0000000101")).toBe("0000000101-2026100603");
+  });
+  it("비고의 거래처코드가 그 줄 거래처코드와 다르면 열쇠 없음(어느 꼴이든)", async () => {
+    const { planOriginKey, planRefOf } = await import("./keys");
+    expect(planOriginKey(rmk, "102")).toBeNull();
+    expect(planRefOf(rmk, "102")).toBeNull();
+    expect(planRefOf("메모", "101")).toBeNull();
+  });
+});

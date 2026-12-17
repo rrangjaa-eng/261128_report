@@ -222,3 +222,28 @@ describe("클라우드 값 더하기: 이 브라우저 값을 못 읽으면", ()
     expect(sets).toBe(0);
   });
 });
+
+describe("고친 시각 적기: 못 읽으면 덮어쓰지 않는다(땜빵 조사 묶음 1)", () => {
+  const T0 = new Date("2026-12-17T00:00:00Z");
+  it("시각 목록을 못 읽으면 옛 시각 목록을 이 칸 하나로 덮지 않는다", async () => {
+    const inner = memoryBackend();
+    await inner.set(SAVED_AT_KEY, { "s:minCash": { at: T1 }, "s:teamTargets": { at: T1 } });
+    let fail = false;
+    const flaky = { get: async (k: string) => { if (fail && k === SAVED_AT_KEY) throw new Error("x"); return inner.get(k); }, set: inner.set };
+    const b = trackedBackend(flaky, () => T0);
+    fail = true;
+    await b.set("minCash", 7);
+    expect(await inner.get("minCash")).toBe(7);
+    expect(readSavedAt(await inner.get(SAVED_AT_KEY))).toEqual({ "s:minCash": { at: T1 }, "s:teamTargets": { at: T1 } });
+  });
+  it("옛 값을 못 읽으면 모든 칸을 지금 고친 것으로 적지 않는다", async () => {
+    const inner = memoryBackend();
+    await inner.set(FIXES_KEY, { trades: { 가: { code: "1", name: "가", at: "x" } } });
+    let fail = false;
+    const flaky = { get: async (k: string) => { if (fail && k === FIXES_KEY) throw new Error("x"); return inner.get(k); }, set: inner.set };
+    const b = trackedBackend(flaky, () => T0);
+    fail = true;
+    await b.set(FIXES_KEY, { trades: { 가: { code: "1", name: "가", at: "x" }, 나: { code: "2", name: "나", at: "y" } } });
+    expect(readSavedAt(await inner.get(SAVED_AT_KEY))["f:trades/가"]).toBeUndefined();
+  });
+});

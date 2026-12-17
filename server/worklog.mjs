@@ -65,8 +65,9 @@ export function makeJsonStore({ bucket, token, fetchFn = globalThis.fetch, now =
         const auth = `Bearer ${await token()}`;
         const w = await put(auth, FILE, text, ifGen);
         if (w.conflict) { const cur = await read(auth); return { status: 409, error: "다른 기기에서 먼저 고쳤습니다", ...cur }; }
-        await put(auth, historyName(now()), text);
-        return { status: 200, generation: w.generation };
+        // 본 파일은 이미 바뀌었다: 사본(history)만 못 남겨도 저장 성공과 새 판 번호를 돌려준다(실패로 알리면 다시 보내다 판 번호가 어긋난다).
+        const copy = await put(auth, historyName(now()), text).then(() => null, (e) => String(e?.message || e));
+        return { status: 200, generation: w.generation, ...(copy ? { warn: `저장했지만 사본을 남기지 못했습니다(${copy})` } : {}) };
       } catch (e) { return { status: 502, error: String(e?.message || e) }; }
     },
   };

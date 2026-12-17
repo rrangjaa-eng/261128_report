@@ -23,7 +23,7 @@ export const SOURCES = {
   // 0.9.7: 거래처별초기이월에서 계정 줄을 누르면 오는 그 계정의 거래처별 값. 응답 주소를 아직 모르므로 sabm0109 아래 다른 응답을 모두 후보로 보고,
   // 「지금 모으기」가 계정을 차례로 누르는 동안(relay 의 detail 단계) 온 것만 이 이름으로 둔다(그 밖에는 버림).
   wehago_opening_trade: { label: "위하고 거래처별초기이월(계정별 거래처)", re: /\/smarta\/sabm0109\/(?!bsflist)[^?]+/ },
-  // 0.11.20: 기수가 바뀐 받기에서 옮겨 둔 작년 초기이월(연도 넘어갈 때 점검 「가」). 화면 응답으로는 받지 않고 「지금 모으기」가 옮긴다.
+  // 0.11.21: 기수가 바뀐 받기에서 옮겨 둔 작년 초기이월(연도 넘어갈 때 점검 「가」). 화면 응답으로는 받지 않고 「지금 모으기」가 옮긴다.
   wehago_opening_prev: { label: "위하고 작년 거래처별초기이월", re: /(?!)/ },
   wehago_opening_trade_prev: { label: "위하고 작년 거래처별초기이월(계정별 거래처)", re: /(?!)/ },
   // 0.8.0: 신용카드(SAAC0105) 구분 2.매입·자료 2.카드사 목록. 실제 응답 주소 /smarta/saac0105/15/(2026-11-30 확인, 끝 숫자는 화면 조건).
@@ -54,6 +54,19 @@ export const CLOSE_SOURCES = ["wehago_bs", "wehago_surplus"];
 // 「지금 모으기」가 누른 조회만 받는 자료. 신용카드(0.11.2): 위하고에서 직접 조건을 걸어 본 일부 목록·다른 자료(국세청) 목록이 전체 목록을 덮지 않게.
 export const AUTO_ONLY_SOURCES = [...HR_SOURCES, ...CLOSE_SOURCES, "wehago_card"];
 const pick = (keys, s) => keys.find((k) => SOURCES[k].re.test(s)) ?? null;
+/**
+ * 한 자료를 통째로 바꾼 모습(background replaceSources). 조각은 줄 목록, 또는 {rows, info, at}(예전 조각을 그대로 남길 땐 at 으로 받은 때를 지킨다).
+ * at = 자료를 통째로 바꾼 시각(조각이 0개여도 남음). removed = 이번에 뺀 옛 조각과 그 조각의 받은 시각 — 서버가 다른 PC 최신본에서 그 조각을 되살리지 않게(시계 견주기 없이).
+ */
+export function replacedSource(old, parts, at, label) {
+  const next = Object.fromEntries(Object.entries(parts).map(([k, p]) =>
+    [k, Array.isArray(p) ? { at, rows: p } : { at: p.at || at, rows: p.rows, ...(p.info ? { info: p.info } : {}) }]));
+  const removed = { ...(old?.removed ?? {}) };
+  for (const [k, p] of Object.entries(old?.parts ?? {})) if (!(k in next) && p?.at) removed[k] = String(p.at);
+  for (const k of Object.keys(next)) delete removed[k];
+  return { label, at, parts: next, ...(Object.keys(removed).length ? { removed } : {}) };
+}
+
 export const wehagoSourceOf = (url) => pick(["wehago_journal", "wehago_plan_detail", "wehago_plan", "wehago_trial_balance", "wehago_loans", "wehago_fixed_assets", "wehago_opening", "wehago_opening_trade", "wehago_card", ...HR_SOURCES, ...CLOSE_SOURCES], String(url));
 export const intranetSourceOf = (pathname) => pick(["intranet_projects", "intranet_payments", "intranet_payment_details"], pathname);
 

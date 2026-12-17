@@ -116,7 +116,7 @@ describe("carryForward", () => {
   });
 });
 
-// 확장 0.11.20 이 1월 첫 받기 뒤 남기는 모양: 올해 자리는 새해(3기) 것, 작년 자리에 옮겨 둔 2026(2기) 것.
+// 확장 0.11.21 이 1월 첫 받기 뒤 남기는 모양: 올해 자리는 새해(3기) 것, 작년 자리에 옮겨 둔 2026(2기) 것.
 const janStore = (): Captures => ({
   wehago_journal: { label: "위하고 분개장", parts: { [jkey(2027, 3)]: part("2027-01-02T00:00:00Z", []) } },
   wehago_journal_prev: { label: "위하고 작년 분개장", parts: { [jkey(2025, 1)]: part("2026-02-01T00:00:00Z", j25), [jkey(2026, 2)]: part("2026-12-30T00:00:00Z", j26) } },
@@ -131,7 +131,7 @@ const janStore = (): Captures => ({
   wehago_plan: { label: "자금계획", parts: { "gisu=3&date=202701": part("2027-01-02T00:00:00Z", []) } },
 });
 
-describe("yearView: 확장이 작년 자리로 옮겨 둔 자료(0.11.20)", () => {
+describe("yearView: 확장이 작년 자리로 옮겨 둔 자료(0.11.21)", () => {
   it("새해 전표 전: 작년 자리의 2026 분개장·시산표·초기이월·거래처 값으로 2026년 말 기준", () => {
     const { captures: v, book } = yearView(janStore(), "20270102");
     expect(book.year).toBe("2026");

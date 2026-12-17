@@ -33,6 +33,12 @@ export const emptyFixes = (): CheckFixes => ({ trades: {}, projects: {}, payDate
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** 점검 이름·내용 글을 바꿔 열쇠가 달라진 확인함: 읽을 때 지금 열쇠·값으로 옮긴다(저장값 옮기기는 여기 한 곳).
+ *  [예전 열쇠, 지금 열쇠, [예전 값 글자 → 지금 글자]]. 2026-12-05 화면 문구 업무 용어화. */
+const SEEN_MOVES: [string, string, [string, string][]][] = [
+  ["chk:잇는 키 · 거래처별초기이월 거래처 줄 → 거래처코드", "chk:잇는 키 · 거래처별초기이월 거래처 행 → 거래처코드", [["칸이 없음", "항목이 없음"]]],
+];
+
 /** 저장소·백업에서 읽은 값을 형태가 맞는 것만 남긴다(모르는 값은 버림). */
 export function readFixes(v: unknown): CheckFixes {
   const out = emptyFixes();
@@ -45,6 +51,13 @@ export function readFixes(v: unknown): CheckFixes {
   each("vouchers", (k, x) => { if (s(x.key)) out.vouchers[k] = { key: s(x.key), at: s(x.at) }; });
   each("amounts", (k, x) => { const side = x.side === "ledger" || x.side === "request" ? x.side : null; if (side && Number.isFinite(x.request) && Number.isFinite(x.ledger)) out.amounts[k] = { side, request: Number(x.request), ledger: Number(x.ledger), at: s(x.at) }; });
   each("seen", (k, x) => { out.seen[k] = { at: s(x.at), ...(s(x.sig) ? { sig: s(x.sig) } : {}) }; });
+  for (const [from, to, words] of SEEN_MOVES) {
+    const x = out.seen[from];
+    if (!x) continue;
+    delete out.seen[from];
+    if (out.seen[to]) continue;
+    out.seen[to] = { at: x.at, ...(x.sig ? { sig: words.reduce((t, [a, b]) => t.split(a).join(b), x.sig) } : {}) };
+  }
   return out;
 }
 

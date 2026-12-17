@@ -34,10 +34,12 @@ function dueOf(r, ym) {
   if (/^\d{1,2}$/.test(str(r.da_fplan)) && ym) { const x = ym + f.padStart(2, "0"); return okDate(x) ? x : null; }
   return okDate(f) ? f : null;
 }
-/** 원전표 열쇠 "거래처코드-YYYYMMDDNN"(비고의 거래처코드가 그 줄 cd_trade 와 같을 때만, keys.ts planOrigin 과 같음). */
+/** 달력에 있는 날짜인지(web/src/calc/journal.ts normDate 와 같음: 2월 31일 같은 날도 막음). */
+const realDate = (d) => { if (!/^\d{8}$/.test(d)) return false; const y = +d.slice(0, 4), m = +d.slice(4, 6), dd = +d.slice(6); const t = new Date(Date.UTC(y, m - 1, dd)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === dd; };
+/** 원전표 열쇠 "거래처코드-YYYYMMDDNN"(비고의 거래처코드가 그 줄 cd_trade 와 같고 원전표 날짜가 달력에 있을 때만, keys.ts planOriginKey 와 같음 — planlogParity.test). */
 export function lineKey(r) {
   const m = ORIGIN.exec(str(r.rmk_fplan));
-  if (!m || !tradeKey(r.cd_trade) || tradeKey(m[1]) !== tradeKey(r.cd_trade)) return null;
+  if (!m || !tradeKey(r.cd_trade) || tradeKey(m[1]) !== tradeKey(r.cd_trade) || !realDate(m[2])) return null;
   return `${tradeKey(r.cd_trade)}-${m[2]}${m[3]}`;
 }
 
@@ -168,12 +170,17 @@ export function makePlanLog({ bucket, token, fetchFn = globalThis.fetch, max = 1
       if (!todo.length) return { log, more: false };
       const start = now();
       let done = 0;
+      let failed = null;
       for (const n of todo) {
         if (done && now() - start > budgetMs) break;
-        add(log, n, await readBackup(auth, n).catch(() => null));
+        // 읽기 실패(404 아님)는 그 기록을 건너뛰지 않는다: 여기서 멈추고 다음 읽기 때 같은 기록부터 다시 시도.
+        let bk;
+        try { bk = await readBackup(auth, n); } catch (e) { failed = e; break; }
+        add(log, n, bk);
         done++;
         await yieldTurn();
       }
+      if (!done) throw failed;
       if (await writeLog(auth, log, generation)) return { log, more: all.length > done };
     }
     throw new Error("자금계획 기록을 다른 곳에서 같이 고치고 있습니다");

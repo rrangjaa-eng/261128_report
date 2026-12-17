@@ -9,7 +9,7 @@ import { LOAN_GROUPS } from "../calc/loans";
 import { groupOf, inGroup, isCode, isCost, kindOf, openingToBalance } from "../calc/accounts";
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
-import { tradeKey } from "../calc/keys";
+import { cardCompanyOf, tradeKey } from "../calc/keys";
 import { withoutClosingTransfer } from "./statements";
 
 export type Section = "op" | "inv" | "fin";
@@ -53,7 +53,6 @@ const TAX = ["135", "136", "254", "255", "261"]; // 부가세대급금·선납�
 const LOAN = LOAN_GROUPS;      // 단기차입금·유동성장기부채·사채·장기차입금
 const LENT = ["107", "114", "134"];             // 단기매매증권·단기대여금·가지급금
 const INTEREST_IN = "901", SUBSIDY = "922";     // 이자수익·정부지원금수익(이 회사 장부, accounts.ts 영업외수익 경계 주석)
-const cardCompany = (name: string) => /^([^_\s]+)_\d{3,4}$/.exec(name.trim())?.[1] ?? null;
 
 type Kind = "pl" | "cash" | "inv" | "fin" | "ar" | "ap" | "pre" | "tax" | "other";
 function kindOfLine(code: string): Kind {
@@ -110,7 +109,7 @@ export function itemOf(l: JournalLine, x: number, r: Roles): CashKey {
   if (["135", "136", "255", "261"].includes(g) || n >= 998) return "세금";
   if (g === "254" || (t && r.payees.has(t))) return "원천";
   if (g === "253" || g === "262") {
-    if (cardCompany(l.tradeName)) return "카드";
+    if (cardCompanyOf(l.tradeName)) return "카드";
     if (t && r.salary.has(t)) return "급여";
     if (t && r.fee.has(t)) return "보수";
     return "업체";

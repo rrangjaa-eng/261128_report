@@ -82,7 +82,8 @@ export function latePlanOutflows(plan: PlanItem[], asOf: string, book: Book | nu
 }
 
 export interface ExpectedOut extends CashEvent { lateFrom: string }
-export interface ExpectedIn extends CashEvent { lateFrom?: string }
+/** client: 보일 거래처(없으면 자금항목). 보고는 label 글을 잘라 쓰지 않고 이 칸을 쓴다(땜빵 조사 묶음 2). */
+export interface ExpectedIn extends CashEvent { lateFrom?: string; client?: string }
 export interface InflowMismatch { tradeCode: string; tradeName: string; open: number[]; plan: { planId: string; date: string; amount: number }[] }
 
 /** 거래처코드(tradeKey)별 실제 입금 습관. collection.ts collectionHabits 의 결과를 넘긴다. */
@@ -120,7 +121,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
   // 장부에서 이미 들어온 것으로 확인되는 지난 입금은 다시 세지 않는다(book 을 줄 때만).
   const settled = inp.book ? settledPlanIds(inp.plan, inp.book.lines, inp.book.openingRows, asOf, inp.book.prevLines) : new Set<string>();
   for (const { p } of planIn) if (p.date <= asOf && !settled.has(p.id)) {
-    events.push({ id: `late:${p.id}`, date: fri, direction: "in", amount: p.amount, source: "plan", label: `${p.label} (예정일 지남)`, lateFrom: p.date, cat: "예정일 지난 자금계획",
+    events.push({ id: `late:${p.id}`, date: fri, direction: "in", amount: p.amount, source: "plan", label: `${p.label} (예정일 지남)`, client: p.tradeName || p.itemName, lateFrom: p.date, cat: "예정일 지난 자금계획",
       how: `자금계획 입금 예정일 ${md(p.date)}이 지났는데 자금계획에 남아 있고, 장부에서 이미 들어온 것으로 확인되지 않음. 금액은 자금계획 그대로, 날짜는 이번 주 금요일.` });
   }
 
@@ -163,7 +164,7 @@ export function expectedInflows(inp: { plan: PlanItem[]; receivables: Receivable
     const age = daysBetween(o.date, asOf);
     if (age > d.limit) { stale.push({ id: o.id, tradeName: o.t.tradeName, date: o.date, amount: o.amount, days: age, limit: d.limit }); continue; }
     const due = addDays(o.date, d.days);
-    const ev: ExpectedIn = { id: o.id, date: due > asOf ? due : fri, direction: "in", amount: o.amount, source: "receivable", label: `${o.t.tradeName} 미수(매출 ${o.date}, 자금계획에 없음, ${d.basis})`, dateAssumed: true, cat: "자금계획에 없는 미수",
+    const ev: ExpectedIn = { id: o.id, date: due > asOf ? due : fri, direction: "in", amount: o.amount, source: "receivable", client: o.t.tradeName, label: `${o.t.tradeName} 미수(매출 ${o.date}, 자금계획에 없음, ${d.basis})`, dateAssumed: true, cat: "자금계획에 없는 미수",
       how: `금액: 장부 외상매출금(108) 이 거래처의 남은 미수(먼저 난 매출부터 입금으로 지움). 날짜: 매출일 ${md(o.date)} + ${d.basis}${due <= asOf ? "이 이미 지나 이번 주 금요일" : ""}. 자금계획에 이 거래처 입금이 없어 날짜를 이렇게 잡음.` };
     if (due <= asOf) ev.lateFrom = due;
     events.push(ev);
