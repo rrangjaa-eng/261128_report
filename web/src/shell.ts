@@ -1,9 +1,10 @@
-// 사이트 틀(2026-12-01 사용자 승인 「쓰기 편한 걸 먼저 생각한 시안」): 메뉴 7개 · 위 줄(찾기·일지 적기·자료 수집·바뀐 점) · 휴대폰 아래 메뉴 5칸.
+// 사이트 틀(2026-12-01 사용자 승인 「쓰기 편한 걸 먼저 생각한 시안」): 메뉴 8개 · 위 줄(찾기·일지 적기·자료 수집·바뀐 점) · 휴대폰 아래 메뉴 5칸.
 // 각 화면 모듈은 그대로 두고, 주소(#…)를 메뉴·부분으로 바꿔 그 부분만 보인다. 본인 확인표(#own) 한 덩어리는 부분마다 필요한 메뉴로 옮겨 단다.
 // 예전 주소(#home·#own/<항목>·#pay·#report/…·#mgmt·#cost)도 그대로 열린다.
 
 // 순서(사용자 2026-12-02 「이 시스템의 목적은 결국 보고서」): 요약·할 일 → 보고서 → 보고서의 재료(손익·프로젝트·자금·결산) → 업무일지 → 자료 수집.
-export const MENUS = ["data", "today", "reports", "log", "money", "closing", "results"] as const;
+// 경영 살핌(2026-12-17 사용자 「이 기능도 디자인 개선 작업에 포함」): 손익·프로젝트 다음 8번째.
+export const MENUS = ["data", "today", "reports", "log", "money", "closing", "results", "watch"] as const;
 export type Menu = (typeof MENUS)[number];
 export interface Route { menu: Menu; pane: string | null }
 export type OwnPart = "todo" | "cash" | "in" | "pl" | "proj" | "check" | "client" | "req";
@@ -29,6 +30,7 @@ export function routeOf(hash: string, ownPartOf: (ref: string) => OwnPart | null
     case "report": return { menu: "reports", pane: "report" };
     case "mgmt": return { menu: "reports", pane: "mgmt" };
     case "closing": return { menu: "closing", pane: null };
+    case "watch": return { menu: "watch", pane: null };   // 고른 항목(#watch/<key>)은 화면 안에서(watch/view.ts)
     case "data": return { menu: "data", pane: ["sources", "checks", "upload"].includes(b) ? b : "sources" };
     case "own": { const ref = decodeURIComponent([b, ...rest].filter(Boolean).join("/")); const p = ref ? ownPartOf(ref) : null; return OWN_HOME[p ?? "todo"]; }
     default: return { menu: "today", pane: "sum" };
@@ -54,7 +56,7 @@ export function labelOf(hash: string): string {
   if (a === "log" && b === "report") return "업무 보고";
   const r = routeOf(hash);
   const P: Record<string, string> = { "money/pay": "대량이체 파일", "money/pchg": "자금계획 변동", "money/in": "입금 예정", "money/req": "지급 요청", "results/clients": "거래처", "results/proj": "프로젝트", "results/cost": "비용표", "data/checks": "점검", "data/upload": "엑셀 업로드·백업", "reports/list": "보고서 목록" };
-  const M: Record<Menu, string> = { today: "현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집" };
+  const M: Record<Menu, string> = { today: "현황", log: "업무일지", money: "자금 현황", results: "손익·프로젝트", reports: "보고서", closing: "결산·세금", data: "자료 수집", watch: "경영 살핌" };
   return P[`${r.menu}/${r.pane}`] ?? M[r.menu];
 }
 
@@ -240,7 +242,7 @@ export function mountShell(h: ShellHooks) {
     const t = e.target as HTMLElement;
     if (e.ctrlKey || e.metaKey || e.altKey || t.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
     if (e.key === "/") { e.preventDefault(); find.focus(); }
-    else if (/^[1-7]$/.test(e.key)) { e.preventDefault(); location.hash = menuTarget(`#${MENUS[Number(e.key) - 1]}`); }
+    else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); location.hash = menuTarget(`#${MENUS[Number(e.key) - 1]}`); }
     else if (e.key === "j" || e.key === "J" || e.key === "ㅓ") { e.preventDefault(); h.openLog(); }
   });
 
@@ -250,7 +252,7 @@ export function mountShell(h: ShellHooks) {
     refresh() { const r = routeOf(location.hash, ownPartOf); if (r.menu !== cur.menu || r.pane !== cur.pane || location.hash.startsWith("#own")) show(); },
     route: () => cur,
     /** 메뉴 옆 작은 숫자·글(없으면 숨김) */
-    badge(id: "today" | "log" | "reports" | "closing" | "data", text: string, title = "") { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; el.title = text ? title : ""; },
+    badge(id: "today" | "log" | "reports" | "closing" | "data" | "watch", text: string, title = "") { const el = $(`#rn-${id}`)!; el.textContent = text; el.hidden = !text; el.title = text ? title : ""; },
     /** 위 줄 자료 기준 시각과 왼쪽 메뉴 아래 */
     asOf(text: string, foot: string, stale = false) { const a = $("#asof")!; a.textContent = text; a.classList.toggle("is-stale", stale); $("#rail-foot")!.innerHTML = foot; },
   };

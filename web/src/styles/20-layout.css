@@ -182,8 +182,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 }
 @media (min-width: 1100px) {
   /* 대량이체: 고를 줄(왼쪽) · 파일에 넣을 줄과 저장된 계좌(오른쪽) */
-  /* 오른쪽(넣을 줄·못 넣은 건·저장된 계좌)이 화면의 3분의 2(사용자 결정: 오른쪽 칸은 3분의 2). 한 번에 탭 하나의 표만. */
-  .pay-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
+  /* 오른쪽(넣을 줄·못 넣은 건·저장된 계좌)이 화면의 3분의 2(사용자 결정: 오른쪽 칸은 3분의 2). 한 번에 탭 하나의 표만. 격자는 .md-cols. */
   .pay-col > :first-child { margin-top: 0; }
   .pay-col > table.pay-list, .pay-result > table.pay-out { margin-top: 0; }
   .pay-tabs .pay-make { min-height: 32px; }
@@ -376,3 +375,28 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   /* 주별 예상 날짜 칸은 한 줄 */
   body [data-own="cash"] table tbody td:first-child { white-space: nowrap; }
 }
+
+/* ══════ 목록 1 : 오른쪽 자세히 2 — 한 곳(2026-12-17) ══════
+   점검(.chk-md)·대량이체(.pay-cols)·경영 살핌이 같은 격자를 쓴다(예전엔 두 벌, 간격도 16·24px 로 달랐음).
+   좁은 화면(1100px 미만)은 위아래로 쌓는다. 두 칸은 같은 높이에서 시작(STANDARD 「견주는 두 칸」). */
+@media (min-width: 1100px) {
+  .md-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: start; }
+}
+/* 고른 줄(점검 목록·경영 살핌 목록과 자세히 표): 한 모양 */
+.md-cols tr.is-sel > td { background: var(--head); }
+.md-cols tr.is-sel > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+/* 표 안 묶음 머리줄(세무조정 항목별·경영 살핌 목록): 한 모양 */
+tr.grp > th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 10px; }
+
+/* ══════ 경영 살핌(#watch, 2026-12-17 시안 「섞기」): 왼쪽 요약 목록(시안 B) · 오른쪽 자세히 + 왜 늘었나(시안 C) ══════ */
+.w-left > table, .w-right > table { width: 100%; }
+.w-list tr.w-row, .w-detail tr.w-pick { cursor: pointer; }
+.w-list tr.w-row:hover > td, .w-detail tr.w-pick:hover > td { background: var(--head); }
+.w-list td.c-name { max-width: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-list td.c-name a { color: inherit; text-decoration: none; }
+.w-list td.w-f { width: 1%; white-space: nowrap; }
+.w-h { margin: 0 0 6px; font-size: 15px; }
+.w-h3 { margin: 16px 0 6px; font-size: 13px; }
+.w-right > .meta, .w-how { margin: 6px 0 0; }
+.w-how > summary { cursor: pointer; }
+@media (max-width: 1099px) { .w-right { margin-top: 16px; } }

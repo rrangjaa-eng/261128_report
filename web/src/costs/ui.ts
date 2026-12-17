@@ -6,7 +6,7 @@ import { pageTable } from "../secTabs";
 import { plValue } from "../calc/profit";
 import type { CheckFixes } from "../calc/fixes";
 import { nowBookDate, type JournalLine } from "../calc/journal";
-import { buildCostTable, costLines, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostTable, type TrialCheck } from "./table";
+import { buildCostTable, deptsOf, evidenceOf, hasSubs, trialCheck, type CostParent, type CostRow, type CostLines, type CostTable, type TrialCheck } from "./table";
 import { costXlsx } from "./xlsx";
 import { isProvisionalMonth } from "../calc/provisional";
 import { toIso } from "../calc/util";
@@ -171,8 +171,8 @@ export function mountCosts(root: HTMLElement, today: () => string) {
     }
   });
   return {
-    show(all: Captures, fixes: CheckFixes | null) {
-      const c = costLines(all, fixes);
+    /** c = costLines(all, fixes) 한 번 정리한 분개장 줄. 다시 계산 단계가 한 번 만들어 비용표·경영 살핌에 함께 넘긴다(같은 정리 되풀이 금지). */
+    show(c: CostLines) {
       lines = c.lines; prevLines = c.prevLines ?? [];
       trial = trialCheck(lines, c.trial ? { rows: c.trial.rows, asOf: c.trial.asOf } : null);
       if (!lines.length && !prevLines.length) { s = null; draw(); return; }

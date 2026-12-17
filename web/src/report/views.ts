@@ -479,7 +479,7 @@ ${m.extra?.backlog ? `<details class="more" id="r-o-backlog"><summary>수주 잔
 
 ${opart("check", `<section class="doc-sec" id="r-o-check"><h2 class="vh">정합성 점검</h2>
 <p class="meta no-print">점검 줄을 고르면 오른쪽에서 바로 처리합니다. 장부는 바뀌지 않고, 「직접 정한 것」에서 되돌립니다.</p>
-<div class="chk-md">${ftWrap("check", { chips: [{ k: "issue", label: "검토할 것", n: fails.length + unknowns.length }, { k: "fail", label: "불일치", n: fails.length }, { k: "unknown", label: "미확인", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
+<div class="chk-md md-cols">${ftWrap("check", { chips: [{ k: "issue", label: "검토할 것", n: fails.length + unknowns.length }, { k: "fail", label: "불일치", n: fails.length }, { k: "unknown", label: "미확인", n: unknowns.length }, ...(mineChecks.length ? [{ k: "mine", label: "직접 정한 것", n: mineChecks.length }] : []), { k: "ok", label: "통과", n: oks.length }, { k: "all", label: "전체", n: m.checks.length }], def: fails.length + unknowns.length ? "issue" : "all", find: "점검 이름·내용", limit: 200, stack: true },
   table([ftSort("상태", "st", 1), ftSort("점검 항목", "title", 1), "내용|c-note", `${ftSort("걸린 건", "n")}|n`], [...fails, ...unknowns, ...mineChecks, ...oks].map(checkTr)))}<aside class="chk-detail no-print" aria-live="polite"></aside></div>
 <dialog id="fix-dialog" class="fix-dialog"></dialog>
 </section>`)}

@@ -1,7 +1,7 @@
 // 화면 자동 검사: 만든 사이트(dist/)를 실제 브라우저(Chromium)로 열어 주요 화면이 오류 없이 그려지는지 본다.
 //   npm run build && npm run e2e
 // - 자료는 가짜(e2e/fixtures.mjs). 크롬 확장은 chrome.runtime.sendMessage 를 가짜로 넣고, 서버 API(/api/*)는 가짜 응답으로 가로챈다.
-// - PC 1280×800, 휴대폰 390×844 두 크기로, 메뉴 7개·대표 보고 주간·월간·연간·경영관리 보고를 차례로 연다.
+// - PC 1280×800, 휴대폰 390×844 두 크기로, 메뉴 8개·대표 보고 주간·월간·연간·경영관리 보고를 차례로 연다.
 // - 화면마다: ① 콘솔 오류·페이지 오류 없음 ② 핵심 제목·표가 있음 ③ 본문이 가로로 넘치지 않음(표 감싸개 안에서 밀리는 것은 허용)
 // - 확장이 없는 경우: 「확장 받기」 안내와 읽기 전용 보기(/api/latest)가 뜨는지.
 // 실패하면 e2e/out/ 에 스크린샷을 남기고 종료 코드 1.
@@ -30,6 +30,7 @@ const ROUTES = [
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
   { hash: "#money", page: "money", title: "자금 현황", table: "#page-money" },
   { hash: "#results", page: "results", title: "손익·프로젝트", table: "#page-results" },
+  { hash: "#watch", page: "watch", title: "경영 살핌", must: "#watch .md-cols .w-left" },   // 8번째 메뉴(2026-12-17): 왼쪽 요약 목록 · 오른쪽 자세히
   { hash: "#results/clients", page: "results", title: "손익·프로젝트", must: "#r-o-client tbody tr[id^='r-cl-']" },   // 거래처 한눈에
   { hash: "#money/req", page: "money", title: "자금 현황", must: "#r-o-req tbody tr[id^='r-rq-']:not(.ft-off)" },   // 지급 요청 한눈에
   // 주별 예상 옆 이번 주 건별. has: 접힌 작은 탭 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)

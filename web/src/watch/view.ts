@@ -1,0 +1,90 @@
+// 경영 살핌(8번째 메뉴, 2026-12-17 사용자 시안 「섞기」): 왼쪽 = 항목 요약 목록(시안 B), 오른쪽 = 고른 항목의 자세히 표 +
+// 고른 줄의 「왜 늘었나」 원인 표(시안 C). 계산은 calc/watch.ts buildWatch 하나(이 파일은 그리기만, 새 합계를 만들지 않는다).
+import type { Watch, WatchCol, WatchDetail, WatchRow, WatchUnit } from "../calc/watch";
+import { amt, eok, pct, withUnit } from "../calc/money";
+import { pageTable, secTabs } from "../secTabs";
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const tag = (f: string | null) => (f ? ` <span class="tag">${esc(f)}</span>` : "");
+
+/** 단위별 꼴(모두 money.ts): 요약 목록의 원은 억·만(eok), 표 칸의 원은 원 단위(amt). %는 비율 값. */
+export function unitText(v: number | null, unit: WatchUnit, where: "sum" | "cell"): string {
+  if (unit === "원") return where === "sum" ? eok(v, "–") : amt(v, "–");
+  if (unit === "%") return pct(v);
+  return withUnit(v, unit, "–");
+}
+const cellText = (v: string | number | null, c: WatchCol) =>
+  v === null ? "–" : typeof v === "string" || c.unit === null ? esc(String(v)) : unitText(v, c.unit, "cell");
+
+/** 주의 표시 개수(왼쪽 메뉴 옆 「주의 N」). */
+export const flagCount = (rows: readonly WatchRow[]) => rows.filter((r) => r.flag).length;
+
+/** 왼쪽 요약 목록: 묶음(group) 머리줄 + 항목 줄. 줄을 누르면 #watch/<key>. */
+export function listHtml(rows: readonly WatchRow[], sel: string | null): string {
+  if (!rows.length) return `<p class="meta">위하고 분개장(올해·작년)을 수집하면 살필 항목이 나옵니다.</p>`;
+  const groups = [...new Set(rows.map((r) => r.group))];
+  const body = groups.map((g) => `<tr class="grp"><th colspan="4" scope="rowgroup">${esc(g)}</th></tr>` + rows.filter((r) => r.group === g).map((r) =>
+    `<tr class="w-row${r.key === sel ? " is-sel" : ""}" data-w="${esc(r.key)}"><td class="c-name" title="${esc(r.label)}"><a href="#watch/${encodeURIComponent(r.key)}">${esc(r.label)}</a></td><td class="n">${unitText(r.now, r.unit, "sum")}</td><td class="n">${unitText(r.prev, r.unit, "sum")}</td><td class="w-f">${tag(r.flag)}</td></tr>`).join("")).join("");
+  return `<table class="w-list"><thead><tr><th>항목</th><th class="n">지금</th><th class="n">작년</th><th><span class="sr">표시</span></th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+// 휴대폰(600px 이하)은 공용 줄마다 쌓기(.ft-stack: 줄 data-ft-row, 칸 data-l) — 넓은 표의 이름 칸이 글자 하나 너비로 세로가 되지 않게.
+const tableHtml = (cls: string, d: { cols: WatchCol[]; rows: WatchDetail["rows"] }, pick: string | null, pickable: boolean) =>
+  `<div class="ft-stack"><table class="${cls}"><thead><tr>${d.cols.map((c) => `<th${c.unit === null ? "" : ' class="n"'}>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((l) =>
+    `<tr data-ft-row${pickable ? ` class="w-pick${l.key === pick ? " is-sel" : ""}" data-pick="${esc(l.key)}" tabindex="0"` : ""}>${l.cells.map((v, i) => {
+      const c = d.cols[i]!;
+      return c.unit === null ? `<td class="c-name">${cellText(v, c)}${i === 0 ? tag(l.flag) : ""}</td>` : `<td class="n" data-l="${esc(c.label)}">${cellText(v, c)}</td>`;
+    }).join("")}</tr>`).join("")}</tbody></table></div>`;
+
+/** 오른쪽 자세히: 고른 항목 표(줄을 누르면 그 줄의 원인 표), 원인 표(거래처·팀·프로젝트), 계산 방법 한 줄(화면 전용). */
+export function detailHtml(row: WatchRow | null, d: WatchDetail | null, pick: string | null): string {
+  if (!row) return "";
+  if (!d) return `<h2 class="w-h">${esc(row.label)}</h2><p class="meta">자세히 볼 자료가 없습니다.</p>`;
+  const pickName = pick ? d.rows.find((l) => l.key === pick)?.cells[0] : null;
+  const why = pick && d.why?.length
+    // 거래처·팀·프로젝트별 표는 작은 탭 하나씩(secTabs, 긴 스크롤 없앰). 탭 이름은 「거래처별」처럼 by 에서.
+    ? `<h3 class="w-h3">${esc(String(pickName ?? ""))} · 왜 늘었나</h3><div class="w-why-box">${d.why.map((t) => `<section data-by="${esc(t.by)}">${t.rows.length ? tableHtml("w-why", t, null, false) : `<p class="meta">나눠 볼 줄이 없습니다.</p>`}</section>`).join("")}</div>`
+    : d.rows.length ? `<p class="meta w-hint">줄을 누르면 거래처·팀·프로젝트별로 왜 늘었는지 봅니다.</p>` : "";
+  return `<h2 class="w-h">${esc(row.label)}</h2>${d.rows.length ? tableHtml("w-detail", d, pick, true) : `<p class="meta">해당하는 줄이 없습니다.</p>`}${why}<details class="w-how meta"><summary>계산 방법</summary>${esc(d.how)}</details>`;
+}
+
+/** 경영 살핌 화면을 단다(메뉴 옆 「주의 N」은 main.ts 가 shell.badge 로). show(w) 로 계산 결과를 받고, 주소(#watch/<key>)와 고른 줄(pick)로 다시 그린다. */
+/** 머리 줄 글: 「… · 2026-11-30 마감 기준」(기간 끝 달의 말일). */
+export function periodText(p: { year: string; to: number }): string {
+  const last = new Date(Date.UTC(Number(p.year), p.to, 0)).getUTCDate();
+  return `한 줄에 한 항목 · 누르면 오른쪽에 자세히 · ${p.year}-${String(p.to).padStart(2, "0")}-${last} 마감 기준`;
+}
+
+export function mountWatch(root: HTMLElement, meta: HTMLElement) {
+  let w: Watch | null = null, pick: string | null = null, shownKey: string | null = null;
+  const keyOf = () => { const m = /^#watch\/([^/]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]!) : null; };
+  const draw = () => {
+    const rows = w?.rows ?? [];
+    const key = rows.some((r) => r.key === keyOf()) ? keyOf() : rows[0]?.key ?? null;
+    if (key !== shownKey) { pick = null; shownKey = key; }
+    const row = rows.find((r) => r.key === key) ?? null;
+    const d = row && w ? w.detail(row.key, pick ?? undefined) : null;
+    root.innerHTML = `<div class="md-cols"><div class="w-left">${listHtml(rows, key)}</div><div class="w-right">${detailHtml(row, d, pick)}</div></div>`;
+    // 긴 표는 화면 높이에 맞춘 쪽으로(공용 pager). 다시 그려도 보던 쪽을 기억한다.
+    pageTable(root.querySelector<HTMLTableElement>("table.w-list"), 15, { key: "w-list" });
+    // 줄을 고르면 아래에 왜 늘었나 표가 붙으므로 자세히 표는 6줄씩(고른 줄이 든 쪽), 아니면 화면 높이만큼.
+    pageTable(root.querySelector<HTMLTableElement>("table.w-detail"), pick ? 6 : 15, { key: `w-detail-${key ?? ""}`, fixed: !!pick });
+    const box = root.querySelector<HTMLElement>(".w-why-box");
+    secTabs(box, "w-why", (pick ? d?.why ?? [] : []).map((t) => ({ title: `${t.by}별`, start: `[data-by="${CSS.escape(t.by)}"]` })));
+    root.querySelectorAll<HTMLTableElement>("table.w-why").forEach((t) => pageTable(t, 10));
+  };
+  const choose = (k: string) => { pick = pick === k ? null : k; draw(); root.querySelector<HTMLElement>(`tr[data-pick="${CSS.escape(k)}"]`)?.focus(); };
+  root.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const tr = t.closest<HTMLElement>("tr.w-pick");
+    if (tr?.dataset.pick) { choose(tr.dataset.pick); return; }
+    const row = t.closest<HTMLElement>("tr.w-row");
+    if (row?.dataset.w && !t.closest("a")) location.hash = `#watch/${encodeURIComponent(row.dataset.w)}`;
+  });
+  root.addEventListener("keydown", (e) => {
+    const tr = (e.target as HTMLElement).closest<HTMLElement>("tr.w-pick");
+    if (tr?.dataset.pick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(tr.dataset.pick); }
+  });
+  addEventListener("hashchange", () => { if (/^#watch/.test(location.hash)) draw(); });
+  return { show(next: Watch | null, per: { year: string; to: number }) { w = next; meta.textContent = periodText(per); draw(); } };
+}

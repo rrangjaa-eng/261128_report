@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { detailHtml, flagCount, listHtml, periodText, unitText } from "./view";
+import { labelOf, MENUS, routeOf } from "../shell";
+import type { WatchDetail, WatchRow } from "../calc/watch";
+
+const row = (o: Partial<WatchRow>): WatchRow => ({ key: "k", group: "비용", label: "항목", now: 1, prev: 1, unit: "원", flag: null, ...o });
+
+describe("경영 살핌 메뉴 자리", () => {
+  it("손익·프로젝트 다음 8번째 메뉴, 주소 #watch·#watch/<항목>", () => {
+    expect(MENUS.indexOf("watch")).toBe(MENUS.indexOf("results") + 1);
+    expect(MENUS.length).toBe(8);
+    expect(routeOf("#watch")).toEqual({ menu: "watch", pane: null });
+    expect(routeOf("#watch/cost-save").menu).toBe("watch");
+    expect(labelOf("#watch/cost-save")).toBe("경영 살핌");
+  });
+});
+
+describe("경영 살핌 그리기(계산은 calc/watch.ts, 이 파일은 꼴만)", () => {
+  it("단위별 꼴은 money.ts: 요약의 원은 억·만, 표 칸의 원은 원 단위, %는 비율 값", () => {
+    expect(unitText(4_520_000_000, "원", "sum")).toBe("45억 2,000만");   // 요약 꼴은 금액 꼴 기준(eok) 그대로 — 시안의 「45.2억」 아님
+    expect(unitText(1_234_567, "원", "cell")).toBe("1,234,567");
+    expect(unitText(0.65, "%", "sum")).toBe("65.0%");
+    expect(unitText(74, "일", "sum")).toBe("74일");
+    expect(unitText(null, "곳", "sum")).toBe("–");
+  });
+  it("목록: 묶음 머리줄 아래 항목 줄, 고른 줄 표시, 주의 꼬리표", () => {
+    const rows = [row({ key: "a", group: "비용", label: "아낄 곳", flag: "주의" }), row({ key: "b", group: "사람·운영과 자금", label: "미수 회수", unit: "일", now: 74, prev: 60 })];
+    const h = listHtml(rows, "a");
+    expect(h.match(/<tr class="grp">/g)).toHaveLength(2);
+    expect(h).toMatch(/<tr class="w-row is-sel" data-w="a">.*아낄 곳.*<span class="tag">주의<\/span>/);
+    expect(h).toContain('href="#watch/b"');
+    expect(h).toContain(">74일<");
+    expect(flagCount(rows)).toBe(1);
+  });
+  it("자료가 없으면 목록 대신 한 줄 안내", () => {
+    expect(listHtml([], null)).toContain("분개장");
+  });
+  it("자세히: 줄을 고르기 전엔 안내, 고르면 그 줄의 왜 늘었나 표(거래처·팀·프로젝트별)", () => {
+    const d: WatchDetail = {
+      cols: [{ label: "계정", unit: null }, { label: "올해", unit: "원" }, { label: "늘어난 비율", unit: "%" }],
+      rows: [{ key: "831", cells: ["지급수수료", 1_000_000, 0.25], flag: "주의" }],
+      why: [{ by: "거래처", cols: [{ label: "거래처", unit: null }, { label: "올해", unit: "원" }], rows: [{ key: "t1", cells: ["가상거래처", 500_000], flag: null }] }],
+      how: "작년 같은 기간과 견줌",
+    };
+    const r = row({ key: "cost-save", label: "아낄 곳" });
+    const before = detailHtml(r, d, null);
+    expect(before).toContain('class="w-pick" data-pick="831"');
+    expect(before).toContain("줄을 누르면");
+    expect(before).not.toContain("w-why");
+    const after = detailHtml(r, d, "831");
+    expect(after).toContain('class="w-pick is-sel" data-pick="831"');
+    expect(after).toContain("지급수수료 · 왜 늘었나");
+    expect(after).toContain('<section data-by="거래처">');   // 거래처·팀·프로젝트별은 작은 탭(secTabs)으로 나뉨
+    expect(after).toContain("500,000");
+    expect(after).toContain("25.0%");
+    expect(after).toMatch(/<details class="w-how meta"><summary>계산 방법<\/summary>작년 같은 기간과 견줌<\/details>/);   // 계산식은 늘 볼 수 있게(접어 둠)
+  });
+  it("머리 줄: 기간 끝 달 말일 마감 기준", () => {
+    expect(periodText({ year: "2026", to: 11 })).toMatch(/2026-11-30 마감 기준$/);
+    expect(periodText({ year: "2028", to: 2 })).toMatch(/2028-02-29 마감 기준$/);
+  });
+});

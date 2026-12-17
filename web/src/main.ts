@@ -34,7 +34,10 @@ import { figureFindItems } from "./findFigures";
 import { projection, summaryWeek } from "./report/docs";
 import { adviceKind, homeGroups, invoiceTodo, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
-import { mountCosts } from "./costs/ui";
+import { defaultPeriod, mountCosts } from "./costs/ui";
+import { costLines } from "./costs/table";
+import { flagCount, mountWatch } from "./watch/view";
+import { buildWatch } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
 import { ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
@@ -240,6 +243,8 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
+// 경영 살핌(#watch): 왼쪽 요약 목록 + 오른쪽 자세히·왜 늘었나. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
+const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!);
 // 자금계획 변동(#pchg): 줄마다 처음 기록된 예정일·금액 ↔ 지금(서버 줄 기록 /api/planlog).
 const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul() });
 let extensionReady = false;
@@ -251,7 +256,7 @@ declare const chrome: { runtime?: { sendMessage?: (id: string, msg: unknown, cb:
 
 const $ = (id: string) => document.getElementById(id)!;
 
-// 사이트 틀(shell.ts): 메뉴 7개, 위 줄(찾기·일지 적기·자료 수집·바뀐 점). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
+// 사이트 틀(shell.ts): 메뉴 8개, 위 줄(찾기·일지 적기·자료 수집·바뀐 점). 예전 주소(#home·#own/…·#pay·#report/…)도 그대로 열린다.
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
@@ -264,7 +269,7 @@ watchFit(MENUS.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["현황 · 확인할 것", "#today"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
+  const screens: FindItem[] = ([["현황 · 확인할 것", "#today"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"], ["경영 살핌", "#watch"],
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
@@ -463,11 +468,22 @@ const recalc = makeRecalc([
     if (report && !("error" in report)) worklog.update((wl) => recordChecks(wl, todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), report.checks.map((c) => ({ id: c.id, title: c.title, status: c.status })))).catch(failed("업무일지에 기록하지 못했습니다"));
   } },
   // 결산은 장부·시산표·초기이월과 본인이 정한 값(최소 보유현금·팀 목표·차입금 만기)을 쓴다(직접 정한 것·금요일 출금과 무관). 결산 답은 결산 칸이 스스로 다시 그린다.
-  // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
-  { name: "비용표", run: ({ all, fixes }) => costs.show(all, fixes) },
   { name: "자금계획 변동", run: ({ all, fixes, change }) => planChg.show(all, fixes, change) },
   // 최소 보유현금·팀 목표·차입금 만기만 바뀐 때는 결산 칸에 적던 글을 지키며 다시 그린다.
   { name: "결산", run: async ({ all, change }) => { closingModel = await (change === "settings" ? closing.refresh() : closing.show(all)).catch((e) => { failed("결산을 다시 계산하지 못했습니다")(e); return null; }); } },
+  // 비용표는 분개장·시산표만 쓴다(직접 정한 것과 무관).
+  // 결산 다음(경영 살핌 연말 예상이 결산 모델의 남은 달 예상 closingModel.remain 을 나눠 씀 — 결산을 다시 셈하지 않음).
+  // 경영 살핌도 같은 분개장 줄: costLines 한 번 정리해 둘에 함께 넘긴다. 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수).
+  { name: "비용표·경영 살핌", run: ({ all, fixes }) => {
+    const c = costLines(all, fixes);
+    costs.show(c);
+    // 해는 오늘이 아니라 장부의 해(bookYears): 1월 초 결산 전엔 작년 장부라 작년 1~12월을 본다(연도 넘김).
+    const year = c.year ? String(c.year) : todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
+    const w = c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per }) : null;
+    watch.show(w, { year, ...per });
+    const n = w ? flagCount(w.rows) : 0;
+    shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
+  } },
   { name: "본인 확인표", run: async ({ all }) => {
     await own.show(all).catch(failed("현황을 다시 계산하지 못했습니다"));
     shell.refresh();
