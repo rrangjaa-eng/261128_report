@@ -193,7 +193,7 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
   const ex = num(a.exp);
   out.push({ key: "exp", value: ex === null ? "입력 필요" : `${ex}년`, src: "답", level: ex === null ? "모름" : years(ex) });
   const c = i.conc;
-  out.push(c ? { key: "conc", value: `${cnt(c.n)}곳 · 상위 1곳 ${pctPt(c.top1, 1)} · 상위 3곳 ${pctPt(c.top3, 1)}`, src: "장부", level: c.top1 < 20 ? "좋음" : c.top1 < 30 ? "보통" : c.top1 < 50 ? "주의" : "나쁨" }
+  out.push(c ? { key: "conc", value: `${cnt(c.n)}곳 · 상위 1곳 ${pctPt(c.top1, 1)} · 상위 3곳 ${pctPt(c.top3, 1)}`, src: "장부", level: concLevel(c.top1) }
     : { key: "conc", value: "거래처 코드가 붙은 매출 없음", src: "장부", level: "모름" });
   const s = i.staff;
   out.push(s ? { key: "staff", value: `${cnt(s.n)}명(${s.month.slice(0, 4)}년 ${Number(s.month.slice(4, 6))}월 급여 기준)`, src: "장부", level: s.n >= 50 ? "좋음" : s.n >= 10 ? "보통" : s.n >= 5 ? "주의" : "나쁨" }
@@ -366,3 +366,8 @@ export function creditPreview(st: Statements, input: CreditInput) {
   };
 }
 const iso = toIso;
+
+/** 매출 거래처 집중도 등급(상위 1곳 몫 %): 20 미만 좋음 · 30 미만 보통 · 50 미만 주의 · 그 위 나쁨. 신용평가와 경영 살핌이 이 한 기준을 쓴다. */
+export function concLevel(top1Pct: number): "좋음" | "보통" | "주의" | "나쁨" {
+  return top1Pct < 20 ? "좋음" : top1Pct < 30 ? "보통" : top1Pct < 50 ? "주의" : "나쁨";
+}

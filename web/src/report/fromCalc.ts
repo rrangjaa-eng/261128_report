@@ -259,11 +259,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const inflow = reuse("inflow", () => {
     // 1월엔 올해 다 받은 매출이 거의 없다: 작년에 다 받은 매출도 함께(작년 초 거래처별 미수를 알 때만. 모르면 작년 초 잔액 입금이 작년 매출을 지운 것으로 잘못 잡힘).
     const prior = prev.lines && inp.prevOpening?.byTrade.size && tradeStartCovers(inp.prevOpening.rows, inp.prevOpening.byTrade, (a) => inGroup(a, "receivable")) ? calcReceivables(prev.lines, tradeStartRows(inp.prevOpening.byTrade), `${+year - 1}1231`).trades : null;
-    const habitAll = collectionHabits(withPriorSettled(ar.trades, prior), addDays(asOf, -365)).habits;
-    const habitAmt = habitAll.reduce((a, h) => a + h.amount, 0);
+    const { habits: habitAll, companyDays } = collectionHabits(withPriorSettled(ar.trades, prior), addDays(asOf, -365));
     return expectedInflows({ plan: plan.items, receivables: ar, asOf, book, habits: {
       byTrade: new Map(habitAll.map((h) => [tradeKey(h.tradeCode), { avgDays: h.avgDays, maxDays: h.maxDays, count: h.count }])),
-      companyDays: habitAmt ? Math.round(habitAll.reduce((a, h) => a + h.avgDays * h.amount, 0) / habitAmt) : null,
+      companyDays,
     } });
   });
   if (inflow.stale.length) missing.push(`자금계획에 없는 미수 ${cnt(inflow.stale.length)}건(${wonT(inflow.stale.reduce((a, x) => a + x.amount, 0))})은 그 거래처가 지금까지 받은 것보다 더 밀려 예상 입금에 반영하지 않았습니다: ${inflow.stale.slice(0, 3).map((x) => `${x.tradeName} ${x.days}일`).join(", ")}${inflow.stale.length > 3 ? ` 외 ${cnt(inflow.stale.length - 3)}건` : ""}`);
@@ -1130,8 +1129,10 @@ function buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: n
   const tpB = ob && !past ? (ob === ytdEnd ? tpY : teamProfit(lines, yearStart, ob)) : null;
   model.outlook = outlookFor(o, past, +year, model, res.projects, tpB ? new Map(tpB.depts.map((d) => [d.code ? teamIdOf(d.code) : "nodept", d])) : null);
   // 참고 표(사용자 2026-12-02 승인, 제안 13·15·16): 회수 성적표·수주 잔고·손익분기 매출. 본인 확인표에만 접어 둔다.
+  // 회수 성적표는 한 번 셈: 본인 확인표(그린 표)와 경영 살핌(model.scorecard)이 같은 값.
+  model.scorecard = scorecard(ar.trades, lines, yearStart, asOf);
   model.extra = {
-    scorecard: scorecardHtml(scorecard(ar.trades, lines, yearStart, asOf)),
+    scorecard: scorecardHtml(model.scorecard),
     backlog: renderBacklog(backlog({ ...model, projects: shownProjects(model.projects) })),
     breakeven: renderBreakeven(be),
     // 제안 14: 프로젝트 진행 단계·멈춘 곳(프로젝트 코드로만 이음, 기준일은 장부일, 「예산 넘음」은 기준 아님).

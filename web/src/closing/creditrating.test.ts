@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { creditPreview, unknownNote, type NonfinKey } from "./creditrating";
+import { concLevel, creditPreview, unknownNote, type NonfinKey } from "./creditrating";
 import { scoreText } from "./creditview";
 import type { Statements } from "./statements";
 import type { Group } from "./classify";
@@ -222,5 +222,11 @@ describe("신용평가 문구(2026-12-07 제안서 25번)", () => {
     expect(r.todos[0]!.text).toContain("(현금흐름 「미흡」)");
     expect(ratio(r, "ocf").threshold).toBe("0보다 크면 양호 · 0 이하면 미흡");
     expect(ratio(r, "debt").threshold).not.toMatch(/좋음|나쁨/);
+  });
+});
+
+describe("concLevel: 매출 거래처 집중도 등급 한 기준(신용평가·경영 살핌)", () => {
+  it("상위 1곳 몫 20 미만 좋음 · 30 미만 보통 · 50 미만 주의 · 그 위 나쁨", () => {
+    expect([19.9, 20, 29.9, 30, 49.9, 50].map(concLevel)).toEqual(["좋음", "보통", "보통", "주의", "주의", "나쁨"]);
   });
 });

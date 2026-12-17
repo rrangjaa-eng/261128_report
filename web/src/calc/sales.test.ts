@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { salesTotal, byTrade, teamSales } from "./sales";
+import { salesTotal, byTrade, teamSales, salesConcentration } from "./sales";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
 
@@ -66,5 +66,23 @@ describe("거래처 묶기는 코드로만(땜빵 조사 묶음 2)", () => {
   it("코드 없는 줄은 이름이 달라도 「거래처 코드 없음」 한 줄로 묶는다(이름으로 거래처를 가르지 않음)", () => {
     const ls = [L("20261103", "1", "40100", 0, 100, { tradeCode: "", tradeName: "가" }), L("20261104", "2", "40100", 0, 50, { tradeCode: "", tradeName: "나" })];
     expect(byTrade(ls, "20261101", "20261130", "sales").map((r) => [r.tradeName, r.amount])).toEqual([["거래처 코드 없음", 150]]);
+  });
+});
+
+describe("salesConcentration: 매출 거래처 쏠림 한 곳(신용평가 집중도·경영 살핌이 함께 씀)", () => {
+  const xs = [
+    L("20260105", "v1", "40100", 0, 600, { tradeCode: "1", tradeName: "가" }),
+    L("20260106", "v2", "40100", 0, 300, { tradeCode: "2", tradeName: "나" }),
+    L("20260107", "v3", "40100", 0, 100, { tradeCode: "3", tradeName: "다" }),
+    L("20260108", "v4", "40100", 0, 500, { tradeCode: "", tradeName: "" }),
+    L("20260109", "v5", "40100", 50, 0, { tradeCode: "4", tradeName: "라" }),
+  ];
+  it("거래처 코드 있고 매출이 0보다 큰 곳만, 큰 순, 몫은 비율", () => {
+    const c = salesConcentration(xs, "20260101", "20261231")!;
+    expect(c.rows.map((r) => r.tradeName)).toEqual(["가", "나", "다"]);
+    expect([c.n, c.sum, c.top1, c.top3, c.top5]).toEqual([3, 1000, 0.6, 1, 1]);
+  });
+  it("그런 매출이 없으면 null", () => {
+    expect(salesConcentration(xs, "20250101", "20251231")).toBeNull();
   });
 });
