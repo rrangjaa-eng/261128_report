@@ -2,6 +2,7 @@
 // 화면 틀(디자인 작업)은 이 파일의 WatchRow·WatchDetail 꼴과 buildWatch 하나만 읽는다.
 // 여기서는 숫자를 새로 더하지 않는다: 비용은 costs/table.ts(비용표·plSum)의 결과를 화면 꼴로 옮기기만 한다.
 // 「주의」는 화면에만 보인다(할 일·점검에 넣지 않음, 사용자 카드 2026-12-17).
+import { cnt } from "./money";
 import type { JournalLine } from "./journal";
 import { costFixedVar, costLabor, costPair, ymd, costSavings, costTrend, costWhy, monthSales, share, type Period, type WhyBy } from "../costs/table";
 import { staffPayOf } from "../closing/headcount";
@@ -16,6 +17,8 @@ import type { CashStatement } from "../closing/cashstmt";
 import { tradeKey } from "./keys";
 import type { Scorecard } from "./scorecard";
 import { concLevel } from "../closing/creditrating";
+import type { Project } from "../report/model";
+import { projectSizeBands } from "../report/derive";
 
 /** 칸 단위. "%" 값은 비율(0.123 = 12.3%) — 글자로 바꾸는 일은 money.ts pct. */
 export type WatchUnit = "원" | "%" | "일" | "곳" | "명" | "달" | "건";
@@ -65,6 +68,8 @@ export interface WatchInput {
   today: string;
   /** 직접 넣은 칸(readWatchNotes 로 읽은 값). */
   notes: WatchNotes;
+  /** 프로젝트 목록(report 모델의 projects — 손익·프로젝트 표와 같은 값, 장부 매출·원가·끝남). 못 냈으면 null. */
+  projects: Project[] | null;
   /** 현금흐름표(closing/cashstmt.ts — 결산 모델의 cash, 자금 현황 보유 개월 수와 같은 값). 못 냈으면 null. */
   cash: CashStatement | null;
 }
@@ -120,6 +125,8 @@ export function buildWatch(i: WatchInput): Watch {
     return { key: String(k), cells: [n.name, n.start ? `${n.start.slice(0, 4)}-${n.start.slice(4)}` : null, n.until ? toIso(n.until) : null, left, n.terms, a, b],
       flag: left !== null && left >= 0 && a !== null && b !== null && b < a ? "주의" as const : null };
   });
+  // 운영 효율 가: 프로젝트 규모별 수익률(report/derive projectSizeBands 한 곳).
+  const sizes = i.projects ? projectSizeBands(i.projects) : null;
   const rows: WatchRow[] = [
     { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: conc?.top1 ?? null, prev: concPrev?.top1 ?? null, unit: "%",
       flag: conc && ["주의", "나쁨"].includes(concLevel(100 * conc.top1)) ? "주의" : null },
@@ -127,6 +134,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: sc?.total.avgDays ?? null, prev: null, unit: "일", flag: sc?.rows.some((r) => r.slowing) ? "주의" : null },
     { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: labor.now, prev: labor.prev, unit: "원", flag: labor.flag },
     { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: subSum(subNow), prev: subSum(subPrev), unit: "원", flag: subNotes.some((n) => n.flag) ? "주의" : null },
+    { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: sizes?.bands[0]?.rate ?? null, prev: null, unit: "%", flag: sizes?.smallWorse ? "주의" : null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -183,6 +191,17 @@ export function buildWatch(i: WatchInput): Watch {
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
         + (subPrev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
+    "proj-size": () => {
+      const bs = sizes?.bands ?? [], name = (k: number) => (k === 0 && bs.length > 1 ? "1(작은 쪽)" : k === bs.length - 1 && bs.length > 1 ? `${k + 1}(큰 쪽)` : String(k + 1));
+      const line = (key: string, label: string, b: NonNullable<typeof sizes>["bands"][number], flag: WatchFlag) => ({ key, cells: [label, b.min, b.max, b.n, b.revenue, b.profit, b.rate, b.loss], flag });
+      return {
+        cols: [col("묶음", null), col("가장 작은 매출", "원"), col("가장 큰 매출", "원"), col("건수", "건"), col("매출 합", "원"), col("이익 합", "원"), col("수익률", "%"), col("적자 건수", "건")],
+        rows: [...bs.map((b, k) => line(String(k + 1), name(k), b, k === 0 && sizes!.smallWorse ? "주의" : null)), ...(sizes?.total ? [line("total", "전체", sizes.total, null)] : [])],
+        how: sizes ? `끝난 프로젝트(인트라넷 팀장 승인 = 정산 끝, 예전 인트라넷 프로젝트 포함) 가운데 장부 매출이 있는 ${cnt(sizes.total?.n ?? 0)}건을 장부 매출(작년 몫 포함) 작은 순으로 건수가 같게 넷으로 나눔(나누는 금액 기준은 정하지 않음, 넷보다 적으면 건수만큼). `
+          + `장부 원가가 아직 없는 프로젝트(${cnt(sizes.noCost)}건)는 수익률 순위처럼 뺌. 이익 = 장부 매출 − 장부 원가(손익·프로젝트 수익률과 같은 값), 수익률 = 이익 합 ÷ 매출 합. 「주의」 = 가장 작은 묶음 수익률이 전체보다 낮음(작은 행사가 손은 들고 남는 것이 적은지 보는 근거).`
+          : "프로젝트 목록이 없어 비움.",
+      };
+    },
     "cost-save": (pick) => ({
       cols: [col("계정", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col("매출 대비(올해)", "%"), col("매출 대비(작년)", "%")],
       rows: save.rows.map((r) => ({ key: r.code, cells: [r.name, r.now, r.prev, r.diff, r.rate, r.shareNow, r.sharePrev], flag: r.flag })),
