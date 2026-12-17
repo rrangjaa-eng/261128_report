@@ -321,7 +321,8 @@ export function makeCollector({ replaceSources: save }) {
       const fail = (error) => results.push({ year, error });
       if (!got.length) { fail(r?.error || "자료 응답이 오지 않았습니다"); continue; }
       if (r?.year && r.year !== String(year)) { fail(`화면이 ${r.year}년으로 열려 ${year}년 자료를 받지 못했습니다`); continue; }
-      const m = got.at(-1);   // 마지막 조회(조건을 고른 뒤 누른 것)
+      // 마지막 조회(조건을 고른 뒤 누른 것). 소득자를 고르는 화면은 소득자가 실린 마지막 응답(뒤늦게 온 다른 응답 하나로 그해를 버리지 않게).
+      const m = (def.earnerKey && got.filter((x) => x.earners > 0).at(-1)) || got.at(-1);
       if (m.rows.some((x) => x.진단)) { fail(`화면 칸 이름이 달라 달별 합계를 만들지 못했습니다(칸: ${String(m.rows[0].칸).slice(0, 300)})`); continue; }
       // 묶음 6-2: 소득자를 고르는 화면은 요청에 소득자가 실렸는지로 확인한다(머리줄 체크를 누른 것만 믿지 않음). 0명이면 그해는 받지 않는다.
       if (def.earnerKey && !(m.earners > 0)) { fail("소득자를 고르지 못한 채 조회되어(요청에 소득자 0명) 받지 않았습니다"); continue; }

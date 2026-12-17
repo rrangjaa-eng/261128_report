@@ -262,13 +262,9 @@ export function reqShape(url, body) {
   return `${path} ? ${names}`.slice(0, 600);
 }
 
-/**
- * 진단용 요청 목록 개수(묶음 6, 2026-12-17): 값 이름과 그 값이 몇 개를 담는지만(쉼표·세로줄로 이은 값, JSON 배열).
- * 하나뿐인 값은 적지 않는다. 값 자체는 남기지 않는다(소득자 번호 등이 섞이지 않게). 사업·기타소득 조회에서 소득자를 몇 명 골랐는지 보려고 쓴다.
- */
 /** 요청에 실린 한 칸(key)의 값 개수(배열 길이, 「,」「|」로 나눈 개수). 칸이 없거나 비면 0. 묶음 6-2: 소득자를 고른 채 조회됐는지 확인. */
 export function reqListCount(url, body, key) {
-  const n = (v) => (Array.isArray(v) ? v.length : v == null ? 0 : String(v).split(/[,|]/).map((x) => x.trim()).filter(Boolean).length);
+  const n = (v) => (Array.isArray(v) ? v.reduce((a, x) => a + n(x), 0) : v == null || typeof v === "object" ? 0 : String(v).split(/[,|]/).map((x) => x.trim()).filter(Boolean).length);
   for (const src of [typeof body === "string" ? body : "", String(url).split("?")[1] || ""]) {
     const t = src.trim();
     if (t.startsWith("{")) {
@@ -279,6 +275,10 @@ export function reqListCount(url, body, key) {
   }
   return 0;
 }
+/**
+ * 진단용 요청 목록 개수(묶음 6, 2026-12-17): 값 이름과 그 값이 몇 개를 담는지만(쉼표·세로줄로 이은 값, JSON 배열).
+ * 하나뿐인 값은 적지 않는다. 값 자체는 남기지 않는다(소득자 번호 등이 섞이지 않게). 사업·기타소득 조회에서 소득자를 몇 명 골랐는지 보려고 쓴다.
+ */
 export function reqCounts(url, body) {
   const out = [];
   const add = (k, n) => { if (n > 1 && !SESSION_KEY.test(k)) out.push(`${k}:${n}`); };
