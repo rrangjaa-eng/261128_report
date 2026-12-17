@@ -289,7 +289,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const b = normalizeJournal([r("20250110", "93100", "이자비용", 100), r("20250210", "83100", "지급수수료(판)", 10)]).lines;
     const months = [1, 2].map((m) => ({ month: m, op: 0, inv: 0, fin: 0, total: 0, end: m * 1000, cash: Object.fromEntries(ITEMS.map((k) => [k, 0])) as Record<CashKey, number> }));
     const cf = { year: 2026, months } as unknown as CashStatement;
-    const loans = [{ key: "7", name: "은행가", balance: 5000, due: "20270301", expired: false, kind: "", interest: 600 }];
+    const loans = [{ key: "7", name: "은행가", balance: 5000, due: "2027-03-01", expired: false, kind: "", interest: 600 }];
     const x = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: cf, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null, ledger: null, requests: null, loans, minCash: 1500 });
     expect(x.rows.find((q) => q.key === "interest")).toMatchObject({ now: 550, prev: 100, unit: "원" });
     const d = x.detail("interest")!;
