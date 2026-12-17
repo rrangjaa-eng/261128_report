@@ -11,7 +11,7 @@ import { plSum } from "./profit";
 import { addDays, daysBetween, toIso } from "./util";
 import type { Breakeven } from "./breakeven";
 import type { Remaining } from "../closing/remaining";
-import { teamCosts, teamProfit } from "./teamprofit";
+import { isTeam, teamCosts, teamMonths, teamProfit, type TeamProfit } from "./teamprofit";
 import { salesConcentration } from "./sales";
 import type { CashStatement } from "../closing/cashstmt";
 import { tradeKey } from "./keys";
@@ -92,6 +92,14 @@ export function buildWatch(i: WatchInput): Watch {
   const tp = teamProfit(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31"));
   const tpPrev = pair.prev && i.prevLines ? teamProfit(i.prevLines, ymd(py, i.from, "01"), ymd(py, i.to, "31")) : null;
   const team = teamCosts(tp);
+  // 운영 효율 나: 팀 1인당 매출총이익 = 팀 총이익(teamCosts gp) ÷ 인원(teamProfit heads). 팀 = 올해 isTeam(자세히 표 줄과 같은 팀, 작년 칸도 그 팀들).
+  // 합계는 그 팀들의 총이익 합 ÷ 인원 합. 인원을 모르거나 0명인 팀(줄에서 비우는 팀)이 하나라도 있으면 합계도 모름.
+  const teamRows = team.filter(isTeam), prevTeam = new Map(tpPrev ? teamCosts(tpPrev).map((t) => [t.code, t]) : []);
+  const gpHead = (ts: ({ gp: number; heads: number | null } | undefined)[]): number | null => {
+    if (!ts.length || ts.some((x) => !x || !x.heads)) return null;
+    return ts.reduce((a, x) => a + x!.gp, 0) / ts.reduce((a, x) => a + x!.heads!, 0);
+  };
+  const perGp = (x: { gp: number; heads: number | null } | undefined) => (x && x.heads ? x.gp / x.heads : null);
   // 거래처별: 「왜 늘었나」와 같은 셈(costWhy)을 계정을 고르지 않고 모든 비용으로. 쓴 달 = 그 거래처 비용이 0 아닌 달 수.
   const nMonths = i.to - i.from + 1;
   // 쓴 달 = 그 거래처 비용이 0보다 큰 달(돌려받기만 한 달은 뺌). 거래처 코드 없는 줄(급여·감가상각 등)은 표에 한 줄로 두되 「곳」 수와 「매달 나간 거래처」에서는 뺀다(해지·재협상할 거래처가 아님).
@@ -135,6 +143,7 @@ export function buildWatch(i: WatchInput): Watch {
     { key: "labor", group: "인건비", label: "인건비 추세(급여·상여·퇴직급여)", now: labor.now, prev: labor.prev, unit: "원", flag: labor.flag },
     { key: "subsidy", group: "인건비", label: "정부지원금(받은 금액·조건)", now: subSum(subNow), prev: subSum(subPrev), unit: "원", flag: subNotes.some((n) => n.flag) ? "주의" : null },
     { key: "proj-size", group: "운영 효율", label: "프로젝트 규모별 수익률(가장 작은 묶음)", now: sizes?.bands[0]?.rate ?? null, prev: null, unit: "%", flag: sizes?.smallWorse ? "주의" : null },
+    { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: gpHead(teamRows), prev: tpPrev ? gpHead(teamRows.map((t) => prevTeam.get(t.code))) : null, unit: "원", flag: null },
     { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: save.now, prev: save.prev, unit: "원", flag: save.rows.some((r) => r.flag) ? "주의" : null },
     { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: save.now, prev: save.prev, unit: "원", flag: null },
     { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: tp.total.cost + tp.total.sga, prev: tpPrev ? tpPrev.total.cost + tpPrev.total.sga : null, unit: "원", flag: null },
@@ -191,6 +200,16 @@ export function buildWatch(i: WatchInput): Watch {
         + `「주의」 = 유지 기한이 아직 안 지났는데 지금 직원 수가 받기 시작한 달보다 적음(고용 유지 조건을 어길 수 있음, 지원금마다 조건이 달라 조건 글을 함께 봄). `
         + (subPrev === null ? "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움." : "작년은 작년 분개장 같은 달."),
     }),
+    "team-gp-head": () => {
+      const ms = teamMonths(i.lines, ymd(i.year, i.from, "01"), ymd(i.year, i.to, "31")).map((m) => ({ ym: m.ym, by: new Map(teamCosts(m.tp).map((t) => [t.code, t])) }));
+      return {
+        cols: [col("팀", null), ...ms.map((m) => col(`${+m.ym.slice(4)}월`, "원")), col("기간", "원"), col("평균 인원", "명"), col("작년 같은 기간", "원")],
+        rows: teamRows.map((t) => ({ key: t.code, cells: [t.name, ...ms.map((m) => perGp(m.by.get(t.code))), perGp(t), t.heads, tpPrev ? perGp(prevTeam.get(t.code)) : null], flag: null })),
+        how: `${i.year}년 ${span} 장부를 부서 코드로 나눈 팀(매출 있는 부서)마다 달별. 1인당 매출총이익 = 팀 총이익(매출 − 원가 − 프로젝트 코드 붙은 판관비, 대표 월간 팀 표와 같음) ÷ 인원. `
+          + `인원 = 그 달 그 부서 직원급여(802)를 받은 사원 수, 기간은 달 평균(팀별 비용의 평균 인원과 같음). 사원 코드 없는 급여가 있거나 0명이면 비움(그런 팀이 있으면 목록의 합계도 모름). 작년 칸은 올해 팀과 같은 부서 코드. `
+          + (tpPrev ? "작년은 작년 분개장 같은 달." : "작년 장부가 그 달들을 다 덮지 않아 작년 칸은 비움."),
+      };
+    },
     "proj-size": () => {
       const bs = sizes?.bands ?? [], name = (k: number) => (k === 0 && bs.length > 1 ? "1(작은 쪽)" : k === bs.length - 1 && bs.length > 1 ? `${k + 1}(큰 쪽)` : String(k + 1));
       const line = (key: string, label: string, b: NonNullable<typeof sizes>["bands"][number], flag: WatchFlag) => ({ key, cells: [label, b.min, b.max, b.n, b.revenue, b.profit, b.rate, b.loss], flag });
