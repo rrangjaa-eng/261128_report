@@ -1,9 +1,11 @@
 // 보고 화면 공통 표기: 금액은 원 단위 쉼표, 날짜는 "12월 4일(금)".
 import type { Won } from "./model";
+import { amt, eok } from "../calc/money";
+export { eok };
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export const won = (n: Won) => (Math.round(n) < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("ko-KR");   // −0.4 → 「0」(「−0」 안 씀)
+export const won = (n: Won) => amt(n);   // 표 칸 금액(calc/money.ts 한 곳)
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (d: string) => DOW[new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay()];
@@ -32,14 +34,6 @@ export const fig = (r: string, n: Won) => (record(r, n), ref(r, won(n)));
 
 export const PENDING = `<span class="pending">아직 다 안 입금</span>`;
 
-/** 대표 보고용 읽기 쉬운 금액: 4억 4,770만 · 8,410만 · 0. 만 원 아래는 반올림(1만 원 미만은 원 그대로). */
-export const eok = (n: Won) => {
-  const a = Math.abs(n), s = n < 0 ? "−" : "";
-  if (a > 0 && a < 1e4) return `${s}${won(a)}원`;
-  const r = Math.round(a / 1e4), e = Math.floor(r / 1e4), m = r % 1e4;
-  if (!e && !m) return "0";
-  return s + [e ? `${e.toLocaleString("ko-KR")}억` : "", m ? `${m.toLocaleString("ko-KR")}만` : ""].filter(Boolean).join(" ");
-};
 export const figE = (r: string, n: Won) => (record(r, n), ref(r, eok(n)));
 /** 점검 항목 한 줄의 주소 열쇠(#own/chk-…). 제목에서 글자·숫자만 남긴다(주소에 그대로 넣을 수 있게). */
 export const chkRef = (title: string) => "chk-" + title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");

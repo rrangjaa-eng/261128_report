@@ -11,7 +11,7 @@ import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 import { normDate, type JournalLine } from "./journal";
 import { inGroup } from "./accounts";
-import { parseAmount } from "./money";
+import { amt, parseAmount } from "./money";
 import { isOriginAccount, planOriginKey, tradeKey, voucherKey } from "./keys";
 import { planMonthOf } from "./parts";
 import { withPlanDirection } from "./plandir";
@@ -74,7 +74,7 @@ export interface ChangeRow {
 /** ISO 시각 → 서울 날짜 YYYYMMDD. */
 export const seoulDay = (iso: string) => seoulYmd(iso);
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
-const won = (n: number) => Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−");
+const won = (n: number | null | undefined) => amt(n);
 const dirOf = (io: string): "in" | "out" => (io === "입금" ? "in" : "out");
 
 /** 앞 값 → 뒤 값 한 줄 설명. */

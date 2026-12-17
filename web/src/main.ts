@@ -55,6 +55,7 @@ import { PARTS as CLOSING_PARTS } from "./closing/view";
 import { chkRef } from "./report/format";
 import { mountEllipsisTitle } from "./ellipsisTitle";
 import { TODO_HAVE, TODO_LABEL } from "./report/checkActs";
+import { amt, wonT } from "./calc/money";
 setFailSink((m) => toast(m));   // 저장·읽기·다시 계산 실패를 화면 아래 한 줄로(failNote.ts)
 mountEllipsisTitle();
 
@@ -132,7 +133,7 @@ function drawToday() {
   for (const x of closing.taxes()?.due ?? []) {
     const d = x.date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
     if (x.state === "냄" || d > d30) continue;
-    items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : `${x.amount.toLocaleString("ko-KR")}원`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
+    items.push({ id: `tax${x.id}`, kind: "세금", title: `${x.label} 납부`, sub: `${x.amount == null ? "금액 미확인" : `${wonT(x.amount)}`} · ${x.state}`, due: d, acts: [{ label: "세금 납부 보기", hash: "#closing/pay" }] });
   }
   // 점검에서 바로 처리할 건(사용자 2026-12-02 「점검을 했으면 처리를 바로」): 점검 「건별로 보기」의 단추를 그대로 한 줄씩.
   // 종류(고치기 종류, 없으면 확인함 열쇠 앞머리)마다 3건까지, 나머지는 점검마다 「n건 더」 한 줄(규칙 10). 고르는 것은 본인(이름으로 짐작하지 않음).
@@ -149,7 +150,7 @@ function drawToday() {
       // 할 일 제목: 그 줄의 보이는 칸 앞 3개(날짜·거래처·금액 등). 점검 전체 한 줄이면 점검 이름.
       const whole = r.내용 === "이 점검 전체";
       const vis = Object.entries(r).filter(([k, v]) => !k.startsWith("_") && (typeof v === "number" || (typeof v === "string" && v.trim()))).slice(0, 3)
-        .map(([, v]) => (typeof v === "number" ? v.toLocaleString("ko-KR") : String(v)));
+        .map(([, v]) => (typeof v === "number" ? amt(v) : String(v)));
       const what = whole ? `점검 「${c.label ?? c.title}」` : vis.length ? vis.join(" · ") : undefined;
       const sig = String(r._sig ?? ""), todoKey = seen || fx, acts: TodayAct[] = [];
       if (fx) acts.push({ label: FIX_TODO[kind]![1], fix: fx });
@@ -298,7 +299,7 @@ function findIndex(): FindItem[] {
     document.querySelectorAll<HTMLElement>(`#${id} h2, #${id} h3`).forEach((h) => { const t = (h.textContent ?? "").replace(/\s+/g, " ").trim(); if (t && t.length <= 40 && !seen.has(t)) { seen.add(t); reportItems.push({ kind: "보고서 표", title: t, sub: id === "report" ? labelOf(hash) : label, hash }); } });
   }
   // 프로젝트·거래처·미회수 채권·대표 보고는 찾기 목록에서 바로 답이 보인다(사용자 선택 2026-12-02). 값은 각 화면과 같은 모델에서.
-  const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
+  const w = (n: number | null | undefined) => wonT(n);
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
   const projects = projectFindItems(m);
   const named = (t: { client: string }) => !!t.client && t.client !== NO_TRADE;

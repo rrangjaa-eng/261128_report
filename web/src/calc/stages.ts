@@ -9,7 +9,7 @@
 //
 // 「예산 넘음」(실행가 대비)은 기준으로 쓰지 않는다(RULES 3). 인트라넷은 견적 금액과 지급요청만 쓴다(행사일·계산서 칸은 쓰지 않음).
 import { normDate, type JournalLine, type RawRow } from "./journal";
-import { parseLooseAmount } from "./money";
+import { parseLooseAmount, wonT } from "./money";
 import { isCost, isRevenue } from "./accounts";
 import { daysBetween, toIso } from "./util";
 import { payProject } from "./payments";
@@ -18,7 +18,7 @@ import { payIdOf } from "./payreq";
 import { provisionalFrom } from "./provisional";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+const won = (n: number | null | undefined) => wonT(n);
 const iso = toIso;
 /** 1원 안쪽은 없는 것으로 본다(취소 전표로 0이 된 프로젝트). */
 const has = (n: number) => n >= 0.5;

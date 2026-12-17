@@ -4,9 +4,10 @@ import { ARTICLES_DATE, ARTICLE_RULES, SURPLUS_ASK, SURPLUS_CHOICES, SURPLUS_WOR
 import { DIV_QUESTIONS, type SignalLevel } from "./divadvice";
 import type { CloseCompare, CloseLine } from "./wehagoclose";
 import { seoulWhen, toIso } from "../calc/util";
+import { signedAmt, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
+const won = (n: number | null | undefined) => wonT(n, "모름");
 const when = (iso: string) => seoulWhen(iso) ?? "";
 const day = toIso;
 const TAG: Record<SignalLevel, [string, string]> = { warn: ["주의", "is-check"], info: ["살펴봄", "is-in"], ok: ["양호", "is-in"], hold: ["보류", "is-check"] };
@@ -23,7 +24,7 @@ ${groups.map((g) => `<fieldset><legend>${esc(g)}</legend>${DIV_QUESTIONS.filter(
 <button type="submit" class="tool-btn">저장하고 재계산</button></form>`;
 }
 
-const signed = (n: number | null) => (n === null ? "" : n === 0 ? "0원" : `${n > 0 ? "+" : "−"}${Math.abs(Math.round(n)).toLocaleString("ko-KR")}원`);
+const signed = (n: number | null) => (n === null ? "" : `${signedAmt(n)}원`);
 /** 위하고 결산 화면(재무상태표·이익잉여금처분계산서) ↔ 장부 대조. 다른 줄을 먼저 보이고, 같은 줄은 접어 둔다. 받은 것이 없으면 보류 한 줄. */
 export function closeChecksHtml(list: CloseCompare[]): string {
   const head = `<h4 data-sec="위하고 대조">근거: 위하고 결산 화면과 장부 대조</h4>`;

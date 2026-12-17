@@ -13,7 +13,7 @@
 import { LOANS, TRADE_RECEIVABLE, inAny, isCode, plSection, type CodeSet } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { normalizeJournal, normDate, projectCode } from "./journal";
-import { parseAmount, parseLooseAmount } from "./money";
+import { parseAmount, parseLooseAmount, wonT } from "./money";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
@@ -187,7 +187,6 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const jProjects = new Set(x.journal.map((l) => l.projectCode).filter((c): c is string => !!c));
 
   // 서로 지워지는 줄: 키가 빈 줄을 계정 + 거래처코드로 묶어 차변 − 대변 합이 0이면 넣었다가 되돌린 줄이다(금액에 영향 없음). 남는 줄만 손봐야 한다.
-  const won = (v: number) => (Math.round(v) || 0).toLocaleString("ko-KR");
   const split = (ls: JournalLine[]) => {
     const sum = new Map<string, number>();
     const k = (l: JournalLine) => `${l.account}|${tradeKey(l.tradeCode)}`;
@@ -195,7 +194,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
     const left = ls.filter((l) => sum.get(k(l)) !== 0);
     return { left, cancelled: ls.length - left.length, amount: left.reduce((t, l) => t + l.debit - l.credit, 0) };
   };
-  const lineId = (l: JournalLine) => `${l.date} 전표 ${l.voucher} 계정 ${l.account} ${won(l.debit - l.credit)}원`;
+  const lineId = (l: JournalLine) => `${l.date} 전표 ${l.voucher} 계정 ${l.account} ${wonT(l.debit - l.credit)}`;
 
   // 1. 분개장 안: 거래처가 있어야 하는 계정 줄에 거래처코드가 있나.
   const needTrade = x.journal.filter((l) => inAny(l.account, [...TRADE_RECEIVABLE, "payable", "notesPayable", "accrued", "advanceReceived", "shortLoan", "longLoan"]));
@@ -203,7 +202,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const nt = split(noTrade);
   out.push({ id: "journal-trade", title: "분개장 채권·채무·차입금 행 → 거래처코드", key: "cd_trade", label: "장부 채권·채무·차입금 줄 → 거래처 코드", what: "거래처 코드가 붙은 줄",
     why: noTrade.length ? `코드가 없는 줄은 거래처별 채권·채무에서 빠집니다. 0원 줄 ${nt.cancelled}줄은 뺐습니다.` : "", ok: needTrade.length - noTrade.length, of: needTrade.length,
-    note: `외상매출금·받을어음·미수금·외상매입금·지급어음·미지급금·선수금·차입금 행${noTrade.length ? ` · 코드 없는 줄 가운데 서로 지워져 0원인 줄 ${nt.cancelled}줄 · 금액이 남는 줄 ${nt.left.length}줄 ${won(nt.amount)}원` : ""}`,
+    note: `외상매출금·받을어음·미수금·외상매입금·지급어음·미지급금·선수금·차입금 행${noTrade.length ? ` · 코드 없는 줄 가운데 서로 지워져 0원인 줄 ${nt.cancelled}줄 · 금액이 남는 줄 ${nt.left.length}줄 ${wonT(nt.amount)}` : ""}`,
     misses: (nt.left.length ? nt.left : noTrade).slice(0, MISS_MAX).map(lineId) });
 
   // 2. 분개장 매출·원가 줄 → 프로젝트 [코드].
@@ -212,7 +211,7 @@ export function linkStats(x: LinkRaw): LinkStat[] {
   const np = split(noProj);
   out.push({ id: "journal-project", title: "분개장 매출·원가 행 → 프로젝트 코드", key: "nm_project 맨 앞 [코드]", label: "장부 매출·원가 줄 → 프로젝트 코드", what: "프로젝트 코드가 붙은 줄",
     why: noProj.length ? `코드가 없는 줄은 프로젝트·팀 수익률에서 「프로젝트 미확인」으로 빠집니다. 0원 줄 ${np.cancelled}줄은 뺐습니다.` : "", ok: pl.length - noProj.length, of: pl.length,
-    note: `코드가 없는 행은 프로젝트·팀 수익률에서 '프로젝트 미확인'으로 빠짐${noProj.length ? ` · 그중 서로 지워져 0원인 줄 ${np.cancelled}줄 · 금액이 남는 줄 ${np.left.length}줄 ${won(np.amount)}원(위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어짐)` : ""}`,
+    note: `코드가 없는 행은 프로젝트·팀 수익률에서 '프로젝트 미확인'으로 빠짐${noProj.length ? ` · 그중 서로 지워져 0원인 줄 ${np.cancelled}줄 · 금액이 남는 줄 ${np.left.length}줄 ${wonT(np.amount)}(위하고에서 프로젝트를 넣으면 다음 수집부터 자동으로 이어짐)` : ""}`,
     misses: (np.left.length ? np.left : noProj).slice(0, MISS_MAX).map(lineId), lines: np.left });
 
   // 2-1. 그중 매출 줄만(팀별 매출은 이 코드로 인트라넷 팀을 찾음).

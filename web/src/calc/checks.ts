@@ -1,5 +1,5 @@
 // 정합성 점검. 자료가 모자라 판단할 수 없으면 'unknown' — 모르는 값을 0 으로 보고 'ok' 라 하지 않는다.
-import { readPair } from "./money";
+import { readPair, wonT } from "./money";
 import { accountBalances, type OpeningEntry } from "./ledger";
 import { groupOf } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
@@ -23,7 +23,7 @@ export interface CheckResult {
 export interface EvTable { title: string; note?: string; heads: string[]; rows: (string | number)[][] }
 export interface Evidence { facts: [string, string][]; tables: EvTable[] }
 /** 근거 글에 쓰는 금액(원, 쉼표). */
-export const evWon = (n: number | null | undefined) => (n === null || n === undefined ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
+export const evWon = (n: number | null | undefined) => wonT(n, "모름");
 export const evIso = (d: string | null | undefined) => (d && /^\d{8}$/.test(d) ? toIso(d) : String(d ?? ""));
 
 // 원 단위 금액 합에서 생길 수 있는 부동소수 찌꺼기만 무시한다(사실상 0원 차이).

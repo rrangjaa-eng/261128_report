@@ -41,6 +41,6 @@ describe("하루 흐름 전표별 목록(테스트 자료)", () => {
     const h = flowHtml(emptyWorklog(), lg, "2099-03-05", "2099-03-05");
     expect(h).toContain(`<details class="wl-vlist no-print"><summary>전표 2건 보기</summary>`);
     expect(h).toContain("3. 4. 7번");
-    expect(h).toContain("1,100,000원");
+    expect(h).toContain(">1,100,000</td>");
   });
 });

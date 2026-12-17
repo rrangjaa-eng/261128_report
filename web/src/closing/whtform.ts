@@ -8,7 +8,7 @@ import type { Captures } from "../localstore";
 import type { Part } from "../profile";
 import type { JournalLine } from "../calc/journal";
 import { inGroup } from "../calc/accounts";
-import { parseAmount } from "../calc/money";
+import { parseAmount, wonT } from "../calc/money";
 import { tradeKey } from "../calc/keys";
 import { dueOn } from "../calc/bizday";
 
@@ -161,7 +161,7 @@ export function buildWhtForm(raw: Captures, lines: JournalLine[], asOf: string, 
 
 // ── 화면 ──
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null) => (n === null ? "—" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
+const won = (n: number | null | undefined) => wonT(n);
 const cnt = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("ko-KR")}명`);
 const day = toIso;
 

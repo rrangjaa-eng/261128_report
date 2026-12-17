@@ -5,6 +5,7 @@ import type { Entry, EvidenceKey, Impact, Item, ItemEdit, Metric, Report, Report
 import { AREAS, TRIGGER_NAME, impactName, STATE_LABEL, entryKind, forReport, nextsOf } from "./model";
 import { aggregate, compareQty, confirmedText, latestNext, md, pendingDecision, periodOf, prevPeriod, stateAt, units, type Period, type Unit } from "./aggregate";
 import { doneBy, threadKeys, threads } from "./thread";
+import { wonT } from "../calc/money";
 
 const n = (v: number) => v.toLocaleString("ko-KR");
 export const qtyText = (q: { item: string; amount: number; unit: string }) => `${q.item} ${n(q.amount)}${q.unit}`;
@@ -71,7 +72,7 @@ const it = (key: string, sec: string, text: string, refs: string[]): Item => ({ 
 
 /** 대표에게 주는 의미 꼬리표: [돈 · 1,234,000원(이체 파일 12/5)]. 금액은 적은 원자료 값 하나만. */
 // 금액 옆 근거: 적은 원자료 → 없으면 근거 번호 → 둘 다 없으면 「본인 기록」(검토 나-9).
-export const impactTag = (x: Impact | null, keys: string[] = []) => x ? `[${x.type === "기타" ? `기타: ${impactName(x)}` : impactName(x)}${x.amount != null ? ` · ${x.status ? `${x.status} ` : ""}${n(x.amount)}원(${x.basis?.trim() || keys.join(", ") || "본인 기록"})` : ""}] ` : "";
+export const impactTag = (x: Impact | null, keys: string[] = []) => x ? `[${x.type === "기타" ? `기타: ${impactName(x)}` : impactName(x)}${x.amount != null ? ` · ${x.status ? `${x.status} ` : ""}${wonT(x.amount)}(${x.basis?.trim() || keys.join(", ") || "본인 기록"})` : ""}] ` : "";
 /** 단위의 회사에 남은 것(가-1). */
 export const impactOf = (u: Unit, end: string) => story(u, end).impact;
 

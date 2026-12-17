@@ -5,6 +5,7 @@
 import { isCode, isRevenue, plSection } from "./accounts";
 import type { JournalLine } from "./journal";
 import { evIso, evWon, type CheckResult } from "./checks";
+import { wonT } from "./money";
 
 const EPS = 1e-6;
 /** from~to(YYYYMMDD) 사이의 달 YYYYMM 목록. */
@@ -78,7 +79,7 @@ export function teamProfit(lines: JournalLine[], from: string, to: string): Team
     id: "team-profit", title: "팀별 이익 합(분개장 부서 코드)",
     status: !ok ? "fail" : none ? "unknown" : "ok",
     detail: !ok ? `부서 합(${sum})이 회사 매출 − 원가 − 판관비(${tot.profit})와 다릅니다.`
-      : none ? `부서 ${depts.length - 1}곳과 부서 없음을 더하면 회사 매출 − 원가 − 판관비와 같습니다. 부서 항목이 빈 매출 ${Math.round(none.revenue).toLocaleString("ko-KR")}원, 비용 ${Math.round(none.cost + none.sga).toLocaleString("ko-KR")}원.`
+      : none ? `부서 ${depts.length - 1}곳과 부서 없음을 더하면 회사 매출 − 원가 − 판관비와 같습니다. 부서 항목이 빈 매출 ${wonT(none.revenue)}, 비용 ${wonT(none.cost + none.sga)}.`
       : `부서 ${depts.length}곳 합이 회사 매출 − 원가 − 판관비와 같습니다.`,
     evidence: {
       facts: [["견준 것", "분개장 손익 행을 부서 코드로 나눈 (매출 − 원가 − 판관비) 합 = 회사 매출 − 원가 − 판관비"], ["기간", `${evIso(from)} ~ ${evIso(to)}`], ["회사 매출 − 원가 − 판관비", evWon(tot.profit)], ["부서 합", evWon(sum)], ["차이", evWon(sum - tot.profit)]],

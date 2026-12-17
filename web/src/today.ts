@@ -5,6 +5,7 @@ import { isoAddDays, weekdayOf } from "./calc/util";
 import type { ProfitGapModel } from "./report/model";
 import { gapRows } from "./summary";
 import { cutPages, pagerText } from "./pager";
+import { wonT } from "./calc/money";
 
 export type TodayKind = "자금" | "미수" | "점검" | "세금" | "보고" | "일지" | "손익·프로젝트" | "기타";
 /** own: 점검 줄 바로 처리(확인함·보기·할 일로·지금 모으기, 사용자 2026-12-02). */
@@ -14,7 +15,7 @@ export interface TodayItem { id: string; kind: TodayKind; title: string; sub?: s
   /** 분류 안 원인 묶음(손익·프로젝트, 사용자 2026-12-02 「계산서 안 낸 것으로 보임 이런 식으로 원인을 카테고리화」). amt = 묶음 금액 합에 더할 값. */
   grp?: string; amt?: number }
 
-const wn = (v: number) => `${(Math.round(v) || 0).toLocaleString("ko-KR")}원`;
+const wn = (n: number | null | undefined) => wonT(n);
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 // 프로젝트 차이는 원인마다가 아니라 프로젝트마다 한 줄(projectGapTodos, 사용자 카드 2026-12-17 「프로젝트마다 한 줄」). 원인은 「근거 보기」에서.
 

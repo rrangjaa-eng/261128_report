@@ -8,9 +8,10 @@ import { normalizeJournal } from "../calc/journal";
 import { mondayOf, nowPlan, planChanges, seoulDay, type ChangeRow, type PlanLog } from "../calc/planchanges";
 import { ftAttrs, ftMount, ftSort, ftWrap, type FtState } from "../report/filterTable";
 import { shortDate, weekdayOf } from "../calc/util";
+import { amt } from "../calc/money";
 
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const won = (n: number | null) => (n === null ? "—" : Math.round(n).toLocaleString("ko-KR").replace(/^-/, "−"));
+const won = (n: number | null | undefined) => amt(n);
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 /** 짧은 날짜 MM/DD(요일). 오늘(서울)의 해와 다른 해면 YYYY/MM/DD(해를 넘긴 변경이 헷갈리지 않게, 연도 넘어갈 때 점검 #32). */
 const fmtFor = (refYear: number) => ({

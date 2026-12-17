@@ -5,6 +5,7 @@ import type { ViewState } from "./docs";
 import { projection } from "./docs";
 import { day, esc, md, won } from "./format";
 import { isoAddDays as addDays } from "../calc/util";
+import { wonT } from "../calc/money";
 
 export interface WhatIf {
   /** 입금 예정이 모두 며칠 늦어지나(0~60) */
@@ -74,10 +75,10 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
   const endOf = (wk: (typeof base.weeks)[number]) => (hasExp ? wk.endExp : wk.end);
   const short = m.minCash ? lowA.balance - m.minCash : lowA.balance;
   const verdict = lowA.balance < 0
-    ? `<b class="bad">이 가정이면 ${day(lowA.date)}에 잔액이 ${won(-lowA.balance)}원 모자랍니다.</b> 그 전에 입금 독촉·지급일 조정·차입 여부를 정해야 합니다.`
+    ? `<b class="bad">이 가정이면 ${day(lowA.date)}에 잔액이 ${wonT(-lowA.balance)} 모자랍니다.</b> 그 전에 입금 독촉·지급일 조정·차입 여부를 정해야 합니다.`
     : m.minCash && short < 0
-      ? `<b class="warn">이 가정이면 ${day(lowA.date)}에 최소 보유현금보다 ${won(-short)}원 적어집니다.</b> 잔액이 바닥나지는 않습니다.`
-      : `이 가정에서도 4주 동안 잔액이 ${m.minCash ? "최소 보유현금 위에" : "0원 위에"} 있습니다(가장 적은 날 ${day(lowA.date)} ${won(lowA.balance)}원).`;
+      ? `<b class="warn">이 가정이면 ${day(lowA.date)}에 최소 보유현금보다 ${wonT(-short)} 적어집니다.</b> 잔액이 바닥나지는 않습니다.`
+      : `이 가정에서도 4주 동안 잔액이 ${m.minCash ? "최소 보유현금 위에" : "0원 위에"} 있습니다(가장 적은 날 ${day(lowA.date)} ${wonT(lowA.balance)}).`;
   const rows = base.weeks.map((wk, i) => {
     const a = alt.weeks[i]!;
     return `<tr><td>${md(wk.from)}~${md(wk.to)}</td><td class="n">${won(endOf(wk))}</td><td class="n"><b>${won(endOf(a))}</b></td><td class="n">${signed(endOf(a) - endOf(wk))}</td></tr>`;
@@ -85,12 +86,12 @@ export function whatIfResult(m: ReportModel, st: ViewState, w: WhatIf): string {
   const parts = [
     w.delayDays ? `입금 예정일을 모두 ${w.delayDays}일 뒤로` : "",
     w.inPct !== 100 ? `입금 예정 금액의 ${w.inPct}%만` : "",
-    w.extraOut ? `${md(w.extraDate)}에 ${won(w.extraOut)}원 더 출금` : "",
+    w.extraOut ? `${md(w.extraDate)}에 ${wonT(w.extraOut)} 더 출금` : "",
   ].filter(Boolean).join(", ");
   return `<p>${verdict}</p>
 <table><thead><tr><th>주</th><th class="n">지금 전망 주말 잔액</th><th class="n">가정한 주말 잔액</th><th class="n">차이</th></tr></thead><tbody>${rows}</tbody>
 <tfoot><tr><th>가장 적은 날</th><td class="n">${md(lowB.date)} ${won(lowB.balance)}</td><td class="n"><b>${md(lowA.date)} ${won(lowA.balance)}</b></td><td class="n">${signed(lowA.balance - lowB.balance)}</td></tr></tfoot></table>
-<p class="meta">계산: 지금 4주 전망(자금계획${hasExp ? " + 예상 입출금" : ""}, 체크한 금요일 출금 포함)에서 ${esc(parts)} 바꿔 다시 더했습니다.${x.moved ? ` 4주 밖으로 밀려 이 기간에 안 들어오는 입금 ${won(x.moved)}원.` : ""}${x.less ? ` 덜 들어오는 것으로 본 금액 ${won(x.less)}원.` : ""} 출금 예정은 그대로 두었습니다. 이 화면에서만 보는 계산이며 장부·자금계획·대표 보고는 바뀌지 않고, 가정은 저장되지 않습니다.</p>`;
+<p class="meta">계산: 지금 4주 전망(자금계획${hasExp ? " + 예상 입출금" : ""}, 체크한 금요일 출금 포함)에서 ${esc(parts)} 바꿔 다시 더했습니다.${x.moved ? ` 4주 밖으로 밀려 이 기간에 안 들어오는 입금 ${wonT(x.moved)}.` : ""}${x.less ? ` 덜 들어오는 것으로 본 금액 ${wonT(x.less)}.` : ""} 출금 예정은 그대로 두었습니다. 이 화면에서만 보는 계산이며 장부·자금계획·대표 보고는 바뀌지 않고, 가정은 저장되지 않습니다.</p>`;
 }
 
 /** 가정 넣는 칸 + 결과 자리. 본인 확인표 「자금」 부분 맨 아래에 접어 둔다. */

@@ -34,7 +34,7 @@ describe("정합성 점검 칸", () => {
     const h = renderIntegrity(rep());
     expect(h).toContain("<details");
     expect(h).toContain("차입&lt;금&gt;");
-    expect(h).toContain("-500");
+    expect(h).toContain("−500");
     expect(h).toContain("800");
     expect(h).toMatch(/2개 중 1개\(50%\)/);
   });

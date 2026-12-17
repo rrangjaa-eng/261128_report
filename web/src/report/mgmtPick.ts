@@ -1,7 +1,8 @@
 // 경영관리 보고 근거 고르기(사용자 2026-12-17, 시안 A): 왼쪽 목차와 「고른 근거 요약」.
 // 근거 묶음(mgmtDocs Basis)만 읽는다. 숫자는 묶음이 그린 그 값(sum·rows)이라 다시 계산하지 않는다.
 import type { Basis, Recon } from "./mgmtDocs";
-import { esc, won } from "./format";
+import { esc } from "./format";
+import { wonT } from "../calc/money";
 
 /** 고른 것: 묶음 id → 전부("all") 또는 고른 줄 열쇠. */
 export type Picked = Map<string, "all" | Set<string>>;
@@ -20,7 +21,7 @@ function pickedText(b: Basis, p: "all" | Set<string>): string {
   if (p === "all") return esc(b.sum);
   const rs = b.rows.filter((r) => p.has(r.key));
   const total = rs.reduce((a, r) => a + r.amount, 0);
-  return `고른 ${rs.length}줄 합계 ${won(total)}원 — ${rs.map((r) => `<span>${esc(r.label)}</span>`).join(", ")}`;
+  return `고른 ${rs.length}줄 합계 ${wonT(total)} — ${rs.map((r) => `<span>${esc(r.label)}</span>`).join(", ")}`;
 }
 
 /** 고른 것만 인쇄할 때 맨 앞에 붙는 한 장 요약(인쇄용, 설명 글은 넣지 않는다). */

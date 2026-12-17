@@ -6,6 +6,7 @@
 import { inAny, STAFF_WAGE } from "../calc/accounts";
 import type { JournalLine, RawRow } from "../calc/journal";
 import { rule } from "./rules";
+import { wonT } from "../calc/money";
 
 export interface HeadMonth { ym: string; n: number; from: "장부" | "급여 화면" }
 export interface Headcount {
@@ -73,7 +74,7 @@ export function perHead(zone: Zone, cohort: number, nth: 1 | 2 | 3, youth: boole
 export interface HireLine { cohort: number; nth: 1 | 2 | 3; people: number; youth: number; amount: number; text: string }
 export interface HireCredit { lines: HireLine[]; amount: number; kept: boolean; ruleOk: boolean; ruleNote: string }
 
-const W = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+const W = (n: number | null | undefined) => wonT(n);
 
 /**
  * 올해 공제액 = 올해 늘어난 인원 × 1년차 금액 + 작년에 늘어난 인원 × 2년차 금액(올해 인원이 작년보다 줄지 않았을 때).
