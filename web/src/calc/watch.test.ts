@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeJournal, type RawRow } from "./journal";
+import { emptyWorklog } from "../worklog/model";
 import { buildWatch, readWatchNotes } from "./watch";
 import { breakeven } from "./breakeven";
 import { ITEMS, type CashKey, type CashStatement } from "../closing/cashstmt";
@@ -11,7 +12,7 @@ const now = normalizeJournal([r("20260110", "83100", "지급수수료(판)", 900
 const prev = normalizeJournal([r("20250110", "83100", "지급수수료(판)", 200), r("20250110", "81100", "복리후생비(판)", 150), r("20250120", "41200", "용역매출", 0, 5000)]).lines;
 
 describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(WatchRow·WatchDetail)", () => {
-  const w = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+  const w = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
   it("비용 줄: 아낄 곳(올해·작년 같은 기간 비용 합, 주의 계정이 있으면 주의), 계정별 추이·연말 예상", () => {
     expect(w.rows).toEqual([
       { key: "sales-conc", group: "매출", label: "매출 거래처 쏠림(상위 1곳 몫)", now: 1, prev: 1, unit: "%", flag: "주의" },
@@ -23,6 +24,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       { key: "team-gp-head", group: "운영 효율", label: "팀별 1인당 매출총이익", now: null, prev: null, unit: "원", flag: null },
       { key: "proj-costrate", group: "운영 효율", label: "견적 대비 실행가율·장부 원가율(팀별, 전체 장부 원가율)", now: null, prev: null, unit: "%", flag: null },
       { key: "vendor-compare", group: "운영 효율", label: "같은 계정을 여러 거래처에 맡김(계정 수)", now: 0, prev: null, unit: "개", flag: null },
+      { key: "work-kind", group: "운영 효율", label: "업무일지 중 요청·이슈 대응 몫", now: null, prev: null, unit: "%", flag: null },
       { key: "cost-save", group: "비용", label: "아낄 곳(작년 같은 기간 대비)", now: 1000, prev: 350, unit: "원", flag: "주의" },
       { key: "cost-trend", group: "비용", label: "계정별 추이·연말 예상", now: 1000, prev: 350, unit: "원", flag: null },
       { key: "cost-team", group: "비용", label: "팀별 비용(원가 + 판관비)", now: 1000, prev: 350, unit: "원", flag: null },
@@ -40,20 +42,20 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   });
   it("쏠림 작년 칸은 거래처 코드 앞 0을 무시하고 잇는다(keys.ts tradeKey)", () => {
     const p0 = normalizeJournal([r("20250110", "83100", "지급수수료(판)", 200), r("20250120", "41200", "용역매출", 0, 4000, "001")]).lines;
-    const x = buildWatch({ lines: now, prevLines: p0, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: now, prevLines: p0, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.detail("sales-conc")!.rows[0]!.cells[4]).toBe(4000);
   });
   it("행사 대금 시차: 달별 장부 매출·원가와 현금흐름표(통장)의 고객 입금·업체 지급·본업 증감·달 말 잔액, 업체 지급이 더 많은 달 수", () => {
     const zero = () => Object.fromEntries(ITEMS.map(([k]) => [k, 0])) as Record<CashKey, number>;
     const m1 = { month: 1, op: -300, inv: 0, fin: 0, total: -300, end: 700, cash: { ...zero(), 고객: 200, 업체: -500 } };
     const cf = { year: 2026, months: [m1] } as unknown as CashStatement;
-    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: cf, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: cf, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "event-gap")!.now).toBe(1);
     const d = x.detail("event-gap")!;
     expect(d.cols.map((c) => c.label)).toEqual(["달", "장부 매출", "장부 원가", "고객 입금", "업체 지급(외주·매입·경비)", "입금 − 지급", "본업 현금 증감", "달 말 통장 잔액"]);
     expect(d.rows).toEqual([{ key: "1", cells: ["1월", 5000, 0, 200, 500, -300, -300, 700], flag: "주의" }]);
     // 다른 해의 현금흐름표는 붙이지 않는다
-    const y = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: { ...cf, year: 2025 } as CashStatement, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const y = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: { ...cf, year: 2025 } as CashStatement, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(y.rows.find((q) => q.key === "event-gap")!.now).toBeNull();
     expect(y.detail("event-gap")!.rows).toEqual([]);
   });
@@ -66,7 +68,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     ]).lines;
     const b = normalizeJournal([e("20250125", "80200", "직원급여(판)", 500, 0, "[0001]가"), e("20250225", "80200", "직원급여(판)", 500, 0, "[0001]가"),
       e("20250120", "41200", "용역매출", 0, 5000), e("20250220", "41200", "용역매출", 0, 5000)]).lines;
-    const x = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "labor")).toMatchObject({ now: 2200, prev: 1000, flag: "주의" });
     const d = x.detail("labor")!;
     expect(d.cols.map((c) => c.label)).toEqual(["달", "인건비", "작년 같은 달", "직원 수", "작년 직원 수", "직원 1인당 급여", "매출", "매출 대비"]);
@@ -89,7 +91,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
       e("20260130", "92200", "정부지원금수익", 0, 300), e("20260227", "92200", "정부지원금수익", 0, 200),
     ]).lines;
     const notes = readWatchNotes({ subsidy: [{ name: "고용지원", start: "202601", until: "20261231", terms: "1년 고용 유지" }, { name: "끝난 것", start: "202601", until: "20260131", terms: "" }] });
-    const x = buildWatch({ lines: a, prevLines: null, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301", notes, projects: null, teams: null });
+    const x = buildWatch({ lines: a, prevLines: null, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301", notes, projects: null, teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "subsidy")).toMatchObject({ now: 500, prev: null, flag: "주의" });
     const d = x.detail("subsidy")!;
     expect(d.cols.map((c) => c.label)).toEqual(["달", "받은 금액", "작년 같은 달", "직원 수"]);
@@ -103,18 +105,18 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     ]);
     // 받기 시작한 달이 장부가 덮지 않는 달이면 시작 달 직원 수는 모름(0명이 아님)·주의 없음
     const y = buildWatch({ lines: a, prevLines: null, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301",
-      notes: readWatchNotes({ subsidy: [{ name: "옛것", start: "202406", until: "20261231", terms: "" }] }), projects: null, teams: null });
+      notes: readWatchNotes({ subsidy: [{ name: "옛것", start: "202406", until: "20261231", terms: "" }] }), projects: null, teams: null, worklog: null });
     expect(y.detail("subsidy")!.extra![0]!.rows.map((q) => [q.cells[5], q.cells[6], q.flag])).toEqual([[null, 1, null]]);
     // 작년 장부가 그 달들을 덮으면 작년 같은 달 받은 금액
     const b = normalizeJournal([e("20250130", "92200", "정부지원금수익", 0, 100), e("20250228", "10300", "보통예금", 1)]).lines;
-    const z = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301", notes: readWatchNotes(null), projects: null, teams: null });
+    const z = buildWatch({ lines: a, prevLines: b, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20260301", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(z.rows.find((q) => q.key === "subsidy")).toMatchObject({ now: 500, prev: 100 });
     expect(z.detail("subsidy")!.rows.map((q) => q.cells[2])).toEqual([100, 0]);
   });
   it("프로젝트 규모별 수익률: 끝난 프로젝트를 매출 크기로 넷으로(projectSizeBands 한 값), 작은 묶음이 전체보다 낮으면 주의", () => {
     const pj = (id: string, rev: number, cost: number) => ({ id, name: id, teamId: "t", client: "", planRevenue: 0, planCost: 0, actualRevenue: rev, actualCost: cost, requested: 0, done: true });
     const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null),
-      projects: [pj("a", 100, 90), pj("b", 200, 150), pj("c", 300, 100), pj("d", 400, 100)], teams: null });
+      projects: [pj("a", 100, 90), pj("b", 200, 150), pj("c", 300, 100), pj("d", 400, 100)], teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "proj-size")).toMatchObject({ now: 0.1, flag: "주의" });
     const d = x.detail("proj-size")!;
     expect(d.cols.map((c) => c.label)).toEqual(["묶음", "가장 작은 매출", "가장 큰 매출", "건수", "매출 합", "이익 합", "수익률", "적자 건수"]);
@@ -123,7 +125,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   it("팀별 실행가율·장부 원가율: teamCostRates 한 값, 팀 이름은 보고 모델 팀 목록, 전체 줄", () => {
     const pj = (id: string, team: string, quote: number, exec: number, rev: number, cost: number) => ({ id, name: id, teamId: team, client: "", planRevenue: quote, planCost: exec, actualRevenue: rev, actualCost: cost, requested: 0, done: true });
     const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null),
-      projects: [pj("a", "d0002", 1000, 700, 1000, 600), pj("b", "d0003", 2000, 1000, 2000, 1500), pj("c", "unknown", 0, 0, 500, 0)], teams: [{ id: "d0002", name: "기획1팀" }] });
+      projects: [pj("a", "d0002", 1000, 700, 1000, 600), pj("b", "d0003", 2000, 1000, 2000, 1500), pj("c", "unknown", 0, 0, 500, 0)], teams: [{ id: "d0002", name: "기획1팀" }], worklog: null });
     expect(x.rows.find((q) => q.key === "proj-costrate")).toMatchObject({ now: 2100 / 3000, flag: null });
     const d = x.detail("proj-costrate")!;
     expect(d.cols.map((c) => c.label)).toEqual(["팀", "견적 건수", "사전견적 합", "실행가 합", "실행가율", "장부 건수", "장부 매출 합", "장부 원가 합", "장부 원가율"]);
@@ -134,7 +136,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   });
   it("같은 계정 여러 거래처: 거래처 코드 있는 곳이 둘 이상인 계정, 고르면 거래처별 금액·건수·1건당·몫·작년(costWhy 한 셈)", () => {
     const more = normalizeJournal([r("20260112", "83100", "지급수수료(판)", 300, 0, "2"), r("20260113", "83100", "지급수수료(판)", 100, 0, "2"), r("20260114", "83100", "지급수수료(판)", 50, 0, "")]).lines;
-    const x = buildWatch({ lines: [...now, ...more], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: [...now, ...more], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "vendor-compare")).toMatchObject({ now: 1, unit: "개" });
     const d = x.detail("vendor-compare")!;
     expect(d.cols.map((c) => c.label)).toEqual(["계정", "거래처 수", "올해", "가장 큰 거래처", "가장 큰 거래처 몫"]);
@@ -148,7 +150,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const sc = { rows: [
       { tradeCode: "1", tradeName: "거래처1", sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30, recentAvg: 70, slowing: true },
     ], total: { sales: 5000, settledCount: 6, settledAmount: 5500, avgDays: 40, maxDays: 90, overRatio: 0.2, openBalance: 1000, oldestAge: 30 }, noCode: 0, how: "성적표 설명" };
-    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: sc, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: sc, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "sales-days")).toEqual({ key: "sales-days", group: "매출", label: "입금까지 걸린 날(금액 가중 평균)", now: 40, prev: null, unit: "일", flag: "주의" });
     const d = x.detail("sales-days")!;
     expect(d.cols.map((c) => c.label)).toEqual(["거래처", "올해 매출", "다 받은 건", "평균 회수일", "가장 오래 걸린 날", "60일 넘김 비율", "남은 매출채권", "가장 오래된 경과일", "최근 3건 평균", "최근 느려짐"]);
@@ -162,7 +164,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     expect(d.rows.map((x) => x.cells)).toEqual([["거래처1", 1000, 350, 650, 1, 1000]]);
     // 거래처 코드 없는 줄은 표에 한 줄로 두지만 「곳」 수·매달 목록에서는 뺀다
     const nt = normalizeJournal([r("20260110", "80200", "직원급여(판)", 500, 0, "")]).lines;
-    const x = buildWatch({ lines: [...now, ...nt], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: [...now, ...nt], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "cost-trade")!.now).toBe(1);
     expect(x.detail("cost-trade")!.rows.map((q) => q.cells[0])).toEqual(["거래처1", "거래처 코드 없음"]);
     expect(x.detail("cost-monthly")!.rows.map((q) => q.cells[0])).toEqual(["거래처1"]);
@@ -172,7 +174,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   });
   it("되돌려 받기만 한 거래처(비용이 0보다 큰 달 없음)는 쓴 달 0·달 평균 비움", () => {
     const rf = normalizeJournal([r("20260115", "83100", "지급수수료(판)", 0, 300, "9")]).lines;
-    const x = buildWatch({ lines: [...now, ...rf], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: [...now, ...rf], prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.detail("cost-trade")!.rows.find((q) => q.cells[0] === "거래처9")!.cells.slice(4)).toEqual([0, null]);
   });
   it("팀별 자세히: 팀 × 인건비·행사 원가·팀 경비, 매출 대비·평균 인원·1인당·팀 총이익(teamProfit 한 규칙)", () => {
@@ -189,7 +191,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     ]).lines;
     const old = normalizeJournal([e("20250110", "41200", "용역매출", 0, 2000), e("20250125", "80200", "직원급여(판)", 300, 0, "[0001]가"),
       e("20250210", "41200", "용역매출", 0, 2000), e("20250225", "80200", "직원급여(판)", 300, 0, "[0001]가")]).lines;
-    const x = buildWatch({ lines: cur, prevLines: old, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: cur, prevLines: old, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     // 기간: 팀 총이익 8000 ÷ 평균 인원 1.5 ; 작년 4000 ÷ 1
     expect(x.rows.find((q) => q.key === "team-gp-head")).toMatchObject({ now: 8000 / 1.5, prev: 4000, unit: "원", flag: null });
     const d = x.detail("team-gp-head")!;
@@ -201,7 +203,7 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
     const e = (date: string, code: string, name: string, debit: number, credit = 0, emp = "", dept = "[0002]기획1팀"): RawRow => ({ ...r(date, code, name, debit, credit, "5"), nm_emp: emp, nm_dept: dept });
     const cur = normalizeJournal([e("20260110", "41200", "용역매출", 0, 6000), e("20260125", "80200", "직원급여(판)", 300, 0, "[0001]가"),
       e("20260110", "41200", "용역매출", 0, 1000, "", "[0003]기획2팀")]).lines;
-    const x = buildWatch({ lines: cur, prevLines: null, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: cur, prevLines: null, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.rows.find((q) => q.key === "team-gp-head")!.now).toBeNull();
     expect(x.detail("team-gp-head")!.rows.map((q) => [q.cells[0], q.cells[2]])).toEqual([["기획1팀", 6000], ["기획2팀", null]]);
   });
@@ -231,12 +233,28 @@ describe("경영 살핌 입구 buildWatch: 목록 줄 + 고른 줄 자세히(Wat
   it("손익분기: 계산한 값을 그대로(한 달 고정비·매출총이익률·손익분기 매출·올해 달 평균 매출·차이), 못 내면 까닭", () => {
     const M = (mo: number) => ({ month: `2026-0${mo}`, revenue: 1000, cost: 600, sga: 300, complete: true });
     const be = breakeven([M(1), M(2), M(3)], "2026");
-    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: be, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null });
+    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: be, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: null });
     expect(x.rows.find((r) => r.key === "cost-breakeven")!.now).toBe(750);
     const d = x.detail("cost-breakeven")!;
     expect(d.cols.map((c) => [c.label, c.unit])).toEqual([["한 달 고정비", "원"], ["매출총이익률", "%"], ["손익분기 매출", "원"], ["올해 달 평균 매출", "원"], ["차이", "원"]]);
     expect(d.rows.map((r) => r.cells)).toEqual([[300, be.grossMargin, 750, 1000, 250]]);
     expect(d.how).toBe(be.how);
     expect(w.detail("cost-breakeven")!.rows).toEqual([]);
+  });
+  it("업무일지 구분별 몫(운영 효율 마): 올해·작년 같은 달, 달별 표", () => {
+    const E = (id: string, date: string, kind?: "이슈" | "개선") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });
+    const wl = { ...emptyWorklog(), entries: [E("a", "2026-01-05"), E("b", "2026-01-06", "이슈"), E("c", "2026-01-07", "개선"), E("d", "2026-01-08", "이슈"), E("p", "2025-01-08", "이슈"), E("q", "2025-01-09")] };
+    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 1, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: wl });
+    expect(x.rows.find((q) => q.key === "work-kind")).toMatchObject({ now: 0.5, prev: 0.5, unit: "%" });
+    const d = x.detail("work-kind")!;
+    expect(d.cols.map((c) => c.label)).toEqual(["달", "정기 업무", "요청·이슈 대응", "개선", "계", "요청·이슈 몫", "재작업", "할 일 처리 소요일(중앙값)"]);
+    expect(d.rows[0]!.cells).toEqual(["1월", 1, 2, 1, 4, 0.5, 0, null]);
+  });
+  it("업무일지 작년 칸: 작년 첫 달부터 일지를 쓰지 않았으면 비움(그 달들을 다 덮을 때만)", () => {
+    const E = (id: string, date: string, kind?: "이슈") => ({ id, date, area: "자금·지급" as const, text: id, qty: [], caseId: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...(kind ? { kind } : {}) });
+    const wl = { ...emptyWorklog(), entries: [E("a", "2026-01-05", "이슈"), E("p", "2025-02-08", "이슈")] };
+    const x = buildWatch({ lines: now, prevLines: prev, year: "2026", from: 1, to: 2, remain: null, breakeven: null, scorecard: null, cash: null, today: "20261217", notes: readWatchNotes(null), projects: null, teams: null, worklog: wl });
+    expect(x.rows.find((q) => q.key === "work-kind")).toMatchObject({ now: 1, prev: null });
+    expect(x.detail("work-kind")!.how).toContain("작년 칸은 비움");
   });
 });
