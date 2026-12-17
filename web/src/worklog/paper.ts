@@ -5,7 +5,7 @@ import { periodWord } from "../calc/viewyear";
 import type { Metric, Report, Worklog } from "./model";
 import { AREAS, EVENT_AREA, IMPACTS, IMPACT_TITLE, KIND_LABEL, MONEY_IN, REDO_CAUSES, STATE_LABEL, TRIGGER_NAME, evDismissed, forReport } from "./model";
 import { getPayReviews, payReviewCount } from "./payreview";
-import { cardByUseMonth, getLedger, ledgerCount, ledgerLag, nonOpByDept, SRC_ORDER } from "./ledger";
+import { cardByUseMonth, getLedger, inputLag, ledgerCount, nonOpByDept, SRC_ORDER } from "./ledger";
 import { addDays, aggregate, compareQty, dot, latestNext, md, pendingDecision, periodLabel, periodOf, prevPeriod, units, type Unit } from "./aggregate";
 import { impactOf, lines, priorityCheck, story, type Line } from "./draft";
 import { aheadRows, decisionRows, leadText, moneyIn, keptRows, keptSummary, monthMetrics, triggerCounts, yearGrid } from "./measures";
@@ -237,9 +237,8 @@ export function buildHtml(r: Report, wl0: Worklog, today: string, draft: boolean
     const lgOf = (ym: string) => (lg ? ledgerCount(lg, ...monthRange(ym)).n : null);
     const dl = ms.some((m) => m.dataLate);
     // 입력 소요일(사용자 2026-11-30 「입력 습관」): 전표일자 달 기준 중앙값. 세금계산서·카드만(직접 입력은 성격이 섞여 뺌).
-    // 다음 달 말일이 지나지 않은 달은 아직 안 넣은 전표가 빠져 짧게 나오므로 셈하지 않는다(카드는 보통 다음 달 중순에 입력).
-    const lagReady = (ym: string) => addDays(monthRange(addDays(monthRange(ym)[1], 1).slice(0, 7))[1], 0) < asOf;
-    const lagOf = (ym: string) => (lg && lagReady(ym) ? ledgerLag(lg, ym).filter((x) => x.src === "전자세금계산서" || x.src === "카드") : []);
+    // 입력 소요일: 계산서·카드, 다음 달 말일이 지난 달만 — 규칙은 ledger.ts inputLag 한 곳(경영 살핌도 씀).
+    const lagOf = (ym: string) => (lg ? inputLag(lg, ym, asOf) : []);
     const lagOn = ms.some((m) => lagOf(m.month).length);
     const leadOn = ms.some((m) => m.lead);
     return grid(["월", "월 결산 소요일|n", "재작업|n", "오지급 방지|n", "기한 준수|n", ...(dl ? ["자료 늦음|n"] : []), ...(pr ? ["지급요청 승인|n"] : []), ...(lg ? ["장부 전표|n"] : []), ...(lagOn ? ["입력 소요일|n"] : []), ...(leadOn ? ["할 일 처리 소요일|n"] : [])], ms.map((m) => `<tr><td>${+m.month.slice(5, 7)}월</td><td class="n">${m.closeDays == null ? "–" : `${cnt(m.closeDays)}일`}</td><td class="n">${cnt(m.redo)}건</td><td class="n">${cnt(m.corrected)}건</td><td class="n">${m.keptTotal ? `${cnt(m.kept)}/${cnt(m.keptTotal)}` : "–"}</td>${dl ? `<td class="n">${cnt(m.dataLate)}회</td>` : ""}${pr ? `<td class="n">${cnt(payReviewCount(pr, ...monthRange(m.month), wl.payApproved))}건</td>` : ""}${lg ? `<td class="n">${cnt(lgOf(m.month)!)}건</td>` : ""}${lagOn ? `<td class="n sm">${lagOf(m.month).map((x) => `${x.src === "카드" ? "카드" : "계산서"} ${cnt(x.median)}일`).join("<br>") || "–"}</td>` : ""}${leadOn ? `<td class="n">${(() => { const x = m.lead; return x ? `${leadText(x.median)}(${cnt(x.n)}건)` : "–"; })()}</td>` : ""}</tr>`))

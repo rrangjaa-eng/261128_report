@@ -9,7 +9,7 @@ import { labelOf, mountShell, MENUS, type FindItem } from "./shell";
 import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type RunStatus } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
-import { makeStore, indexedDbBackend, mergeCaptures, readNoted, type Captures } from "./localstore";
+import { makeStore, indexedDbBackend, mergeCaptures, readNoted, updateStored, guardedStore, type Captures } from "./localstore";
 import { yearView } from "./calc/yearview";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
@@ -40,7 +40,7 @@ import { flagCount, mountWatch } from "./watch/view";
 import { buildWatch, readWatchNotes, WATCH_NOTES } from "./calc/watch";
 import { mountPlanChanges } from "./planchg/ui";
 import { factsFrom } from "./worklog/facts";
-import { ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
+import { getLedger, ledgerEditsOf, ledgerFrom, nonOpOfBooks, setLedger } from "./worklog/ledger";
 import { normalizeJournal, type RawRow } from "./calc/journal";
 import { payReviewsFrom, recordPayApprovals, setPayReviews } from "./worklog/payreview";
 import { addEvents, collectEvent, recordChecks, transferEvent } from "./worklog/events";
@@ -245,7 +245,12 @@ const transfer = mountTransfer(document.getElementById("transfer")!, { backend, 
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀.
 const costs = mountCosts(document.getElementById("cost")!, () => todaySeoul());
 // 경영 살핌(#watch): 왼쪽 요약 목록 + 오른쪽 자세히·왜 늘었나. 계산은 calc/watch.ts 하나, 분개장 줄은 비용표가 읽은 것.
-const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!);
+// 경영 살핌 직접 넣는 칸(정부지원금 조건): 저장 직전에 다시 읽어 쓰고(updateStored), 경영 살핌만 다시 계산한다.
+const watchStore = guardedStore(backend);
+const watch = mountWatch(document.getElementById("watch")!, document.getElementById("watch-meta")!, {
+  write: async (n) => { await updateStored(backend, WATCH_NOTES, readWatchNotes, () => n); },
+  refresh: () => recalc("notes"),
+});
 // 자금계획 변동(#pchg): 줄마다 처음 기록된 예정일·금액 ↔ 지금(서버 줄 기록 /api/planlog).
 const planChg = mountPlanChanges(document.getElementById("pchg")!, { today: () => todaySeoul() });
 let extensionReady = false;
@@ -479,18 +484,20 @@ const recalc = makeRecalc([
     shell.refresh();
     await pushForecast();
   } },
-  // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표·프로젝트·팀 목록 + 업무일지 화면이 읽은 일지. 모두 이미 계산·읽은 것을 받기만 한다.
+  // 경영 살핌: 비용표가 정리한 장부 줄 + 결산 모델의 남은 달 예상(remain)·현금흐름표(cash) + 본인 확인표 모델의 손익분기·회수 성적표·프로젝트·팀 목록 + 업무일지 화면이 읽은 일지 + 업무일지 단계가 만든 장부 전표 목록(getLedger). 모두 이미 계산·읽은 것을 받기만 한다.
   // 기간 = 올해 1월 ~ 마감한 지난달(비용표 기본 기간과 같은 함수). 해는 장부의 해(1월 초 결산 전엔 작년). 다른 해를 보고 있는 결과는 쓰지 않는다.
   { name: "경영 살핌", run: async () => {
     const c = lastCost;
     const year = (c && shownYear(c)) ?? todaySeoul().slice(0, 4), per = defaultPeriod(year, todaySeoul());
     const om = own.state().data?.model;
-    // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나. 못 읽으면 화면 아래에 알리고 빈 칸으로(여기서는 쓰지 않음).
-    const notes = readWatchNotes(await readNoted(backend, WATCH_NOTES, "경영 살핌에 직접 넣은 칸"));
+    // 직접 넣은 칸(정부지원금 조건 등)은 설정의 한 값, 꼴 검사는 readWatchNotes 하나.
+    // 못 읽었으면(null) 계산은 빈 값, 입력 표는 잠근다(빈 표를 저장해 저장된 조건을 지우지 않게). 못 읽음 판정은 guardedStore 한 곳.
+    const read = await watchStore.get(WATCH_NOTES, "경영 살핌에 직접 넣은 칸");
+    const shownNotes = watchStore.ok(WATCH_NOTES) ? readWatchNotes(read) : null, notes = shownNotes ?? { subsidy: [] };
     const w = c && c.lines.length ? buildWatch({ lines: c.lines, prevLines: c.prevLines, year, ...per, today: todaySeoul(), notes,
       ...(closingModel && String(closingModel.st.year) === year ? { remain: closingModel.remain, cash: closingModel.cash ?? null } : { remain: null, cash: null }),
-      ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams } : { breakeven: null, scorecard: null, projects: null, teams: null }), worklog: worklog.current() }) : null;
-    watch.show(w, { year, ...per });
+      ...(om && om.asOf.slice(0, 4) === year ? { breakeven: om.breakeven ?? null, scorecard: om.scorecard ?? null, projects: om.projects, teams: om.teams } : { breakeven: null, scorecard: null, projects: null, teams: null }), worklog: worklog.current(), ledger: getLedger() }) : null;
+    watch.show(w, { year, ...per }, shownNotes);
     const n = w ? flagCount(w.rows) : 0;
     shell.badge("watch", n ? `주의 ${cnt(n)}` : "", `주의 표시 ${cnt(n)}개`);
   } },

@@ -10,7 +10,7 @@ export interface Backend { get(key: string): Promise<unknown>; set(key: string, 
 
 /**
  * 저장 직전에 저장소 값을 다시 읽어 바꿀 것만 더해 쓴다. 같은 브라우저의 다른 탭이 그 사이 저장한 것을 지우지 않게(2026-12-04 화면 점검).
- * 읽기가 실패하면 알리고 저장하지 않은 채 오류를 넘긴다. 돌려준 값이 새 값이다.
+ * 읽기·쓰기가 실패하면 알리고 오류를 넘긴다. 돌려준 값이 새 값이다.
  */
 export async function updateStored<T>(backend: Backend, key: string, read: (v: unknown) => T, apply: (cur: T) => T): Promise<T> {
   // 읽기에 실패하면 저장하지 않는다: 들고 있던 값(처음부터 못 읽었으면 빈 값)으로 덮으면 저장된 것이 지워진다(코덱스 검토 2026-12-16).
@@ -18,7 +18,8 @@ export async function updateStored<T>(backend: Backend, key: string, read: (v: u
   try { cur = read(await backend.get(key)); }
   catch (e) { failed("저장된 값을 읽지 못해 저장하지 않았습니다. 새로고침한 뒤 다시 해 주세요")(e); throw e; }
   const next = apply(cur);
-  await backend.set(key, next).catch(failed("이 브라우저에 저장하지 못했습니다"));
+  // 쓰기 실패도 알리고 오류를 넘긴다: 부르는 쪽이 저장 안 된 값을 「저장됨」으로 여기지 않게(2026-12-17 리뷰).
+  try { await backend.set(key, next); } catch (e) { failed("이 브라우저에 저장하지 못했습니다")(e); throw e; }
   return next;
 }
 

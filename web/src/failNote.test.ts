@@ -16,14 +16,14 @@ describe("실패 알림(점검 7단계: 오류를 조용히 버리지 않음)", 
     expect(console.error).toHaveBeenCalledTimes(3);
   });
 
-  it("이 브라우저 저장이 실패하면 알린다(예전: 조용히 버림)", async () => {
+  it("이 브라우저 저장이 실패하면 알리고 오류를 넘긴다(예전: 조용히 버림)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const got: string[] = [];
     setFailSink((m) => got.push(m));
     const b = memoryBackend();
     b.set = async () => { throw new Error("QuotaExceededError"); };
-    const next = await updateStored(b, "k", (v) => (v as number) ?? 0, (c) => c + 1);
-    expect(next).toBe(1);
+    // 알리고 오류를 넘긴다: 부르는 쪽이 「저장됨」으로 여겨 저장 안 된 값을 화면에 그리지 않게(경영 살핌 리뷰 2026-12-17).
+    await expect(updateStored(b, "k", (v) => (v as number) ?? 0, (c) => c + 1)).rejects.toThrow("QuotaExceededError");
     expect(got).toEqual(["이 브라우저에 저장하지 못했습니다(QuotaExceededError)."]);
   });
 });

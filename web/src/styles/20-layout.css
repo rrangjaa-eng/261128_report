@@ -399,4 +399,6 @@ tr.grp > th { text-align: left; font-size: 12px; font-weight: 600; color: var(--
 .w-h3 { margin: 16px 0 6px; font-size: 13px; }
 .w-right > .meta, .w-how { margin: 6px 0 0; }
 .w-how > summary { cursor: pointer; }
+.w-notes > summary { cursor: pointer; margin: 8px 0 6px; }
+.w-notes-form .own-loans-t input { width: 100%; }   /* 오른쪽 자세히 칸 너비 안에(입력 칸이 칸을 밀어내지 않게) */
 @media (max-width: 1099px) { .w-right { margin-top: 16px; } }
