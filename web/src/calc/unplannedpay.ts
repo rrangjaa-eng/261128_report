@@ -8,6 +8,7 @@ import { tradeKey } from "./keys";
 import { AP_LINES, inAny } from "./accounts";
 import type { JournalLine } from "./journal";
 import { toIso } from "./util";
+import { wonT } from "./money";
 
 export interface UnplannedPayable { tradeCode: string; tradeName: string; balance: number; planned: number; gap: number }
 
@@ -33,13 +34,12 @@ export function payablesNotInPlan(
   }
   items.sort((a, b) => b.gap - a.gap);
   const total = items.reduce((s, x) => s + x.gap, 0);
-  const won = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR");
   const check: CheckResult = {
     id: "payables-not-in-plan", title: "장부의 미지급 채무 · 자금계획에 없음",
-    ...(items.length ? { brief: `자금계획 지급이 없거나 모자란 거래처 ${items.length}곳 · ${won(total)}원\n4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산과 겹칠 수 있음).` } : {}),
+    ...(items.length ? { brief: `자금계획 지급이 없거나 모자란 거래처 ${items.length}곳 · ${wonT(total)}\n4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산과 겹칠 수 있음).` } : {}),
     status: items.length ? "unknown" : "ok",
     detail: items.length
-      ? `외상매입금·미지급금이 남았는데 자금계획 지급이 없거나 모자란 거래처 ${items.length}곳, ${won(total)}원: ${items.slice(0, 3).map((x) => `${x.tradeName || x.tradeCode} ${won(x.gap)}원`).join(", ")}${items.length > 3 ? ` 외 ${items.length - 3}곳` : ""}. 4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산 예상 출금과 겹칠 수 있음).`
+      ? `외상매입금·미지급금이 남았는데 자금계획 지급이 없거나 모자란 거래처 ${items.length}곳, ${wonT(total)}: ${items.slice(0, 3).map((x) => `${x.tradeName || x.tradeCode} ${wonT(x.gap)}`).join(", ")}${items.length > 3 ? ` 외 ${items.length - 3}곳` : ""}. 4주 전망에는 들어 있지 않습니다(프로젝트 남은 예산 예상 출금과 겹칠 수 있음).`
       : "장부에 남은 미지급 채무는 모두 자금계획에 지급이 잡혀 있습니다(거래처코드 기준).",
     evidence: {
       facts: [["견준 것", "거래처마다 장부 미지급 잔액(외상매입금·미지급금) − 아직 안 낸 자금계획 지급 합(거래처코드로 이음). 0원보다 크면 자금계획에 없는 몫"], ["잔액이 남은 거래처", `${payables.filter((t) => t.balance > 0).length}곳`], ["자금계획에 없는 몫이 있는 거래처", `${items.length}곳 · ${evWon(total)}`], ["거래처마다 자세히", "건별 표의 거래처를 누르면 자금계획 줄·원전표·남은 전표가 보입니다"]],

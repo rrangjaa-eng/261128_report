@@ -4,7 +4,7 @@ import type { Captures } from "../localstore";
 import { inputsFromCaptures } from "../calc/fromCaptures";
 import type { CheckFixes } from "../calc/fixes";
 import { normDate } from "../calc/journal";
-import { parseLooseAmount } from "../calc/money";
+import { parseLooseAmount, wonT } from "../calc/money";
 import { payIdOf } from "../calc/payreq";
 import type { FactsOf } from "./draft";
 import { checkVoucher, getLedger } from "./ledger";
@@ -27,6 +27,6 @@ export function factsFrom(all: Captures, fixes: CheckFixes | undefined): FactsOf
     if (!r) return null;
     const due = normDate(str(r.지급예정일) || str(r.지급요청일)), amt = parseLooseAmount(r.금액);
     if (!due && amt == null) return null;
-    return `지급요청 ${str(r.번호)}번${due ? ` ${md(due)} 지급 예정` : ""}${amt != null ? ` ${amt.toLocaleString("ko-KR")}원` : ""}`;
+    return `지급요청 ${str(r.번호)}번${due ? ` ${md(due)} 지급 예정` : ""}${amt != null ? ` ${wonT(amt)}` : ""}`;
   };
 }

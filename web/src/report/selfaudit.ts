@@ -28,6 +28,7 @@ import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
 import { payReqKey } from "../calc/payreq";
 import { isoAddDays, endOfMonth, toIso } from "../calc/util";
+import { amt } from "../calc/money";
 
 export interface AuditRow { table: string; rule: string; status: "통과" | "실패" | "확인 못 함"; detail: string }
 
@@ -47,7 +48,7 @@ const twoWeeksAgo = isoAddDays(T, -14);
 const ok = (table: string, rule: string, pass: boolean | null, detail = "") => R.push({ table, rule, status: pass === null ? "확인 못 함" : pass ? "통과" : "실패", detail });
 const S = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/,/g, "")) || 0);
-const fmt = (x: number) => (Math.round(x) || 0).toLocaleString("ko-KR");
+const fmt = (n: number | null | undefined) => amt(n);
 const eq = (a: number, c: number, tol = 1) => Math.abs(a - c) <= tol;
 const uniq = (xs: string[]) => { const d = xs.filter((x, i) => xs.indexOf(x) !== i); return { pass: d.length === 0, detail: d.length ? `겹침 ${[...new Set(d)].slice(0, 5).join(", ")}` : `${xs.length}개 모두 다름` }; };
 const bad = (x: number) => !Number.isFinite(x);
@@ -359,7 +360,7 @@ for (const [k, h] of Object.entries(pages)) {
   }
 }
 // 대표 주간: 금요일 출금 합 = 본인 표
-{ const h = pages["대표 주간"]; const pj = projectFourWeeks(m.fourWeeks, m.payouts); const r0 = Math.round(pj.payTotal / 1e4), e = Math.floor(r0 / 1e4), r = r0 % 1e4; const want = [e ? e + "억" : "", r ? r.toLocaleString("ko-KR") + "만" : ""].filter(Boolean).join(" "); ok("대표 주간 / 금요일 출금", "합계 = 본인 확인표 출금 예정 합계", h.replace(/<[^>]+>/g, " ").includes(want), fmt(pj.payTotal) + " → " + want); }
+{ const h = pages["대표 주간"]; const pj = projectFourWeeks(m.fourWeeks, m.payouts); const want = eok(pj.payTotal); ok("대표 주간 / 금요일 출금", "합계 = 본인 확인표 출금 예정 합계", h.replace(/<[^>]+>/g, " ").includes(want), fmt(pj.payTotal) + " → " + want); }
 // 대표 월간·연간: 누계 매출·이익이 시산표와 같은 글자로 찍힘. 월간 누계는 그 달 말까지이므로 시산표에서 그 뒤 분개장 줄을 뺀 값과 견준다.
 {
   const text = (k: string) => (pages[k] ?? "").replace(/<[^>]+>/g, " ");

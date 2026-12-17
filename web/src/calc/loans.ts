@@ -6,7 +6,7 @@ import { LOANS, LONG_LOANS, inAny, isCode } from "./accounts";
 import type { CashEvent, PlanItem } from "./cashflow";
 import { normDate, type JournalLine, type RawRow } from "./journal";
 import { tradeKey } from "./keys";
-import { parseAmount } from "./money";
+import { parseAmount, wonT } from "./money";
 import { addMonths, endOfMonth, monthOf } from "./util";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -180,7 +180,7 @@ export function installments(loans: LoanBook[], plan: PlanItem[], asOf: string, 
     const amount = last[2].amount, day = last.map((r) => +r.date.slice(6, 8)).sort((x, y) => x - y)[1];
     const events: CashEvent[] = [];
     let left = b.balance;
-    const how = `장부의 원금 상환 전표 ${reps.length}회${reps.length > b.repayments.length ? `(작년 ${reps.length - b.repayments.length}회 포함)` : ""} 중 최근 3회(${last.map((r) => `${+r.date.slice(4, 6)}/${+r.date.slice(6, 8)} ${Math.round(r.amount).toLocaleString("ko-KR")}원`).join(", ")})가 매월 이어져, 직전 상환액을 매월 ${day}일에 상환한다고 봄. 이자는 고정 지출에 따로 있음.`;
+    const how = `장부의 원금 상환 전표 ${reps.length}회${reps.length > b.repayments.length ? `(작년 ${reps.length - b.repayments.length}회 포함)` : ""} 중 최근 3회(${last.map((r) => `${+r.date.slice(4, 6)}/${+r.date.slice(6, 8)} ${wonT(r.amount)}`).join(", ")})가 매월 이어져, 직전 상환액을 매월 ${day}일에 상환한다고 봄. 이자는 고정 지출에 따로 있음.`;
     for (let mo = addMonths(ms[2], 1); mo <= monthOf(to) && left >= 0.5; mo = addMonths(mo, 1)) {
       const end = endOfMonth(mo), date = `${mo}${String(day).padStart(2, "0")}` > end ? end : `${mo}${String(day).padStart(2, "0")}`;
       if (date <= asOf || date > to) continue;

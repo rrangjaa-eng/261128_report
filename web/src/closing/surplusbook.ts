@@ -6,6 +6,7 @@ import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { isCode } from "../calc/accounts";
 import { reserveBp, reserveFor, reserveNeed, reserveRoom } from "./reserve";
+import { wonT } from "../calc/money";
 
 const key = (l: JournalLine) => `${l.date}|${l.voucher}`;
 
@@ -77,7 +78,7 @@ export function surplusBook(i: SurplusBookInput): SurplusBook {
       // 초기이월 잔액은 작년 결산 뒤 금액이다. 올해 주총에서 작년 이익을 처분했으면 그만큼 뺀 것이 올해 계산서의 전기이월이다.
       const disp = r.reserve + r.dividend + r.voluntary - r.transfer;
       carried = openSum - disp;
-      carriedWhy = disp ? `${y}년 초기이월 이익잉여금 ${openSum.toLocaleString("ko-KR")}원 − ${y}년에 적힌 처분 ${disp.toLocaleString("ko-KR")}원` : `${y}년 초기이월의 이익잉여금 계정 잔액`;
+      carriedWhy = disp ? `${y}년 초기이월 이익잉여금 ${wonT(openSum)} − ${y}년에 적힌 처분 ${wonT(disp)}` : `${y}년 초기이월의 이익잉여금 계정 잔액`;
     } else if (i.foundedYear !== null && y <= i.foundedYear) { carried = 0; carriedWhy = `회사 첫 사업연도(${i.foundedYear}년)`; }
     else { carried = null; carriedWhy = y === i.year ? "초기이월에 이익잉여금 계정이 없음" : `${y}년 이전 장부가 없고 설립 연도 답도 없음`; }
 

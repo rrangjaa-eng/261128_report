@@ -13,10 +13,11 @@ import { NO_WAGE, OWN_WAGE } from "./shareholders";
 import { remainHow, remainHtml, compareHtml, opsHtml } from "./remainview";
 import type { EstimateLog } from "./remaining";
 import { toIso } from "../calc/util";
+import { amt, wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
-const num = (n: number) => (Math.round(n) || 0).toLocaleString("ko-KR");
+const won = (n: number | null | undefined) => wonT(n, "모름");
+const num = (n: number | null | undefined) => amt(n);
 const day = toIso;
 
 function lawBtn(ref: ArticleRef) {

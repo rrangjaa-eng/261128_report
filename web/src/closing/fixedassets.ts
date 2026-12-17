@@ -3,7 +3,7 @@
 import type { JournalLine, RawRow } from "../calc/journal";
 import { ACCOUNT_CODES, inGroup, isCode, isFixedAsset, type CodeSet } from "../calc/accounts";
 import { normDate } from "../calc/journal";
-import { parseAmount } from "../calc/money";
+import { parseAmount, wonT } from "../calc/money";
 
 /** 장부로 계산할 수 있는 자산(정액법, 법인세법 시행규칙 별표5 기준내용연수 5년): 차량운반구·공구와기구·비품. */
 export const LIFE: Partial<Record<CodeSet, number>> = { vehicle: 5, tools: 5, fixtures: 5 };
@@ -35,7 +35,7 @@ export interface DepChoice {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v: unknown) => parseAmount(v) ?? 0;
-const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+const won = (n: number | null | undefined) => wonT(n);
 const group = (code: string | null) => (code ? code.slice(0, 3) : "");
 
 /**

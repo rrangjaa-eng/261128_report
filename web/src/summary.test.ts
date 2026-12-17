@@ -22,10 +22,17 @@ describe("회사 현황 요약", () => {
       tax: { nowPretax: 1000, yearPretax: 2000, nowPay: 100, yearPay: null, lawNeeds: 2 }, week: { from: "2026-12-03", to: "2026-12-09", in: 5, out: 3, end: 12, opening: 10, expIn: 0, expOut: 0 }, req: { n: 2, amount: 700 } });
     expect(h).toContain("<b>주간</b>");
     expect(h).not.toContain("업무 보고");
-    expect(h).toContain("1,000 / 2,000");
+    // 요약 칸 금액은 억·만 꼴 하나, 한 칸에 값 하나(3-나 2026-12-17)
+    expect(h).toMatch(/<td>세금 계산용 세전이익 <span class="sum-mut">결산 조정 포함 · 지금까지<\/span><\/td><td>1,000원<\/td>/);
+    expect(h).toMatch(/<td>세금 계산용 세전이익 <span class="sum-mut">연말 추정<\/span><\/td><td>2,000원<\/td>/);
+    expect(h).not.toMatch(/<td>[^<]* \/ [^<]*<\/td>/);
     expect(h).toContain("<b>모름</b>");
     expect(h).toContain("12/3 ~ 12/9");
-    expect(h).toContain("2건 · 700");
+    expect(h).toContain("2건 · 700원");
+    const big = renderSummary({ ...base, week: { from: "2026-12-03", to: "2026-12-09", in: 3.5e8, out: 1.2e8, end: 4.4e8, opening: 2.1e8, expIn: 0, expOut: 0 }, req: { n: 1, amount: 2.5e7 } });
+    expect(big).toContain("<td>3억 5,000만</td>");
+    expect(big).toContain("<b>4억 4,000만</b>");
+    expect(big).toContain("1건 · 2,500만");
   });
   it("자료가 없으면 빈 숫자 대신 안내", () => {
     expect(renderSummary(base)).toContain("수집하면 나옵니다");

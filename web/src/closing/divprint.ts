@@ -2,9 +2,10 @@
 // 화면에 이미 계산된 값만 옮긴다(다시 계산하지 않음). 길어지면 한 장을 넘으므로 목록은 앞의 몇 줄만 싣고, 실은 줄 수를 적는다.
 import type { ClosingModel } from "./build";
 import { articleTodos } from "./articles";
+import { wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number | null) => (n === null ? "모름" : `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`);
+const won = (n: number | null | undefined) => wonT(n, "모름");
 const dot = (d: string) => `${d.slice(0, 4)}. ${Number(d.slice(4, 6))}. ${Number(d.slice(6, 8))}.`;
 const pct = (r: number) => `${(r * 100).toFixed(1)}%`;
 

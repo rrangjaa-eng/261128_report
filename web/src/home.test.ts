@@ -57,9 +57,12 @@ describe("위 3단계와 프로젝트 차이 합계", () => {
   it("합계는 견준 프로젝트 전체, 사유는 금액 큰 순 두 개", () => {
     const n = gapNote(gap);
     expect(n).toContain("3개 중 2개 다름");
-    expect(n).toContain("인트라넷 이익 1,100");
-    expect(n).toContain("차이 −500");
-    expect(n.indexOf("원가 많음 −1,000")).toBeLessThan(n.indexOf("매출 다름 +500"));
+    // 요약 줄 금액은 억·만 꼴 하나(calc/money eok, 3-나 2026-12-17). 1만 원 아래는 「N원」.
+    expect(n).toContain("인트라넷 이익 1,100원");
+    expect(n).toContain("차이 −500원");
+    expect(n.indexOf("원가 많음 −1,000원")).toBeLessThan(n.indexOf("매출 다름 +500원"));
+    expect(gapNote({ ...gap, rows: [row("A", 3e8, 1.5e8, [["원가 많음", -1.5e8]])], summary: [{ key: "c", name: "원가 많음", n: 1, amount: -1.5e8 }] } as unknown as ProfitGapModel))
+      .toContain("인트라넷 이익 3억 · 장부 이익 1억 5,000만 · 차이 −1억 5,000만 · 사유 원가 많음 −1억 5,000만");
     expect(n).toContain('href="#own/gap-rows">차이 표 전부');   // 프로젝트별 차이 표 전체는 그 줄로(2026-12-17 1단계 링크 유지)
     expect(gapNote({ ...gap, rows: [gap.rows[0]!] } as ProfitGapModel)).toContain('href="#results/proj"');
   });

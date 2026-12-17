@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { eokT } from "./money";
 import { parseAmount, readPair } from "./money";
 
 describe("parseAmount", () => {
@@ -61,5 +62,44 @@ describe("인트라넷 금액·비율", () => {
     expect(parsePercent("-3 %")).toBe(-3);
     expect(parsePercent("")).toBeNull();
     expect(parsePercent("x")).toBeNull();
+  });
+});
+
+// 금액 꼴 하나(사용 편의성 3-나, 2026-12-17): 표 칸 = 숫자만(원 단위), 글 = 「N원」, 요약·카드 = 「억·만」.
+import { amt, wonT, signedAmt, eok } from "./money";
+describe("금액 꼴", () => {
+  it("표 칸: 원 단위 반올림, 쉼표, 음수는 「−」, −0 은 0, 빈 값은 정한 글자", () => {
+    expect(amt(1234567.4)).toBe("1,234,567");
+    expect(amt(-1500)).toBe("−1,500");
+    expect(amt(-0.4)).toBe("0");
+    expect(amt(null)).toBe("—");
+    expect(amt(undefined, "모름")).toBe("모름");
+    expect(amt(NaN, "")).toBe("");
+  });
+  it("글: 「N원」", () => {
+    expect(wonT(98000)).toBe("98,000원");
+    expect(wonT(-98000)).toBe("−98,000원");
+    expect(wonT(null, "모름")).toBe("모름");
+  });
+  it("부호 붙임: +·−, 0 은 부호 없음", () => {
+    expect(signedAmt(1200)).toBe("+1,200");
+    expect(signedAmt(-1200)).toBe("−1,200");
+    expect(signedAmt(0)).toBe("0");
+    expect(signedAmt(0.3)).toBe("0");
+  });
+  it("요약: 억·만(만 원 아래 반올림, 만 원 미만은 원)", () => {
+    expect(eok(447_700_000)).toBe("4억 4,770만");
+    expect(eok(84_100_000)).toBe("8,410만");
+    expect(eok(200_000_000)).toBe("2억");
+    expect(eok(-84_100_000)).toBe("−8,410만");
+    expect(eok(9000)).toBe("9,000원");
+    expect(eok(0)).toBe("0");
+    expect(eok(NaN)).toBe("—");
+  });
+  it("글 속 요약: 억·만 뒤에 「원」 한 번(만 원 미만도 「원원」 안 됨)", () => {
+    expect(eokT(447_700_000)).toBe("4억 4,770만원");
+    expect(eokT(3000)).toBe("3,000원");
+    expect(eokT(-3000)).toBe("−3,000원");
+    expect(eokT(0)).toBe("0원");
   });
 });

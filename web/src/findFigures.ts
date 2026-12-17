@@ -1,13 +1,14 @@
 // 위 찾기 목록의 핵심 숫자 줄(2026-12-04 제안서 13번): 법인세 예상·현재 잔액·이번 금요일 출금.
 // 새 계산은 하지 않는다. 결산 모델과 자금 현황이 쓰는 projection 값을 옮겨 적기만 한다.
 import type { FindItem } from "./shell";
+import { wonT } from "./calc/money";
 
 export interface FigureIn {
   tax: { nowPretax: number; yearPretax: number; nowPay: number | null; yearPay: number | null } | null;
   cash: { opening: number; payDate: string; payTotal: number; low: { date: string; balance: number } } | null;
 }
 
-const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
+const w = (n: number | null | undefined) => wonT(n);
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const pay = (n: number | null) => (n == null ? "미확인" : w(n));
 

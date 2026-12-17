@@ -4,7 +4,7 @@
 // ③ 묶음을 모르는 계정이 없을 것
 import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
-import { readPair } from "../calc/money";
+import { readPair, wonT } from "../calc/money";
 import { debitNormal, groupOf, type Group } from "./classify";
 import { statementsFrom, type Statements } from "./statements";
 import { toIso } from "../calc/util";
@@ -13,7 +13,7 @@ export interface SelfCheck { id: "balance" | "trial-pl" | "unknown"; status: "ok
 type TrialRow = Record<string, unknown>;
 
 const TOL = 0.5; // 원 단위 반올림 차이만 허용
-const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+const won = (n: number | null | undefined) => wonT(n);
 const iso = toIso;
 const PL: { g: Group; key: keyof Statements }[] = [
   { g: "매출", key: "revenue" }, { g: "원가", key: "cogs" }, { g: "판관비", key: "sga" },

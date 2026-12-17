@@ -3,6 +3,7 @@
 // 그해 값이 없으면 가장 가까운 앞 해 값을 쓰되 '확인 필요'로 바꾼다. 조문이 바뀌었는지는 lawcheck.ts 로 본다.
 import type { ArticleRef } from "./lawcheck";
 import { toIso } from "../calc/util";
+import { wonT } from "../calc/money";
 
 export type RuleStatus = "세무사 확인" | "자료확인" | "확인 필요";
 /** 「확인 필요」 까닭(글자가 아니라 이 칸으로 센다 — 땜빵 조사 묶음 5: 화면이 「조문이 바뀜」을 찾는데 글은 「조문이 변경」이라 세지 못했다). */
@@ -147,9 +148,9 @@ const pct = (r: number) => `${+(r * 100).toFixed(4)}%`;
 export function showRule(key: RuleKey, value: unknown): string {
   const k = ruleKind(key);
   if (k === "표") return "계산표(코드)";
-  if (k === "원") return `${Number(value).toLocaleString("ko-KR")}원`;
+  if (k === "원") return `${wonT(Number(value))}`;
   if (k === "비율") return pct(Number(value));
-  return (value as Bracket[]).map(([hi, rate]) => `${Number.isFinite(hi) ? `${hi.toLocaleString("ko-KR")}원까지` : "그 위"} ${pct(rate)}`).join(" / ");
+  return (value as Bracket[]).map(([hi, rate]) => `${Number.isFinite(hi) ? `${wonT(hi)}까지` : "그 위"} ${pct(rate)}`).join(" / ");
 }
 /** 화면 글을 값으로. 못 읽으면 null. */
 export function parseRule(key: RuleKey, text: string): unknown | null {

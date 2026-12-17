@@ -11,7 +11,7 @@ import type { JournalLine } from "../calc/journal";
 import type { OpeningEntry } from "../calc/ledger";
 import { accountBalances } from "../calc/ledger";
 import { ACCOUNT_CODES, groupOf, isCode, kindOf, naturalAmount } from "../calc/accounts";
-import { parseAmount } from "../calc/money";
+import { parseAmount, wonT } from "../calc/money";
 import type { YearSurplus } from "./surplusbook";
 import { withoutClosingTransfer } from "./statements";
 import { toIso } from "../calc/util";
@@ -113,7 +113,7 @@ export function compareBalanceSheet(rows: RawRow[], bal: Map<string, { balance: 
     const wv = w.groups.get(k)?.amount ?? 0, lv = Math.round(led.get(k) ?? 0);
     if (!w.groups.has(k) && lv === 0) continue;
     lines.push(line(`${k} ${w.groups.get(k)?.name ?? (k === RET_KEY ? "이익잉여금(당기순이익 포함)" : names.get(k) ?? "")}`.trim(), w.groups.has(k) ? wv : 0, lv,
-      !w.groups.has(k) ? "위하고 재무상태표에 없는 계정" : k === RET_KEY ? `장부 이익잉여금 + ${year}년 손익 ${profit.toLocaleString("ko-KR")}원` : undefined));
+      !w.groups.has(k) ? "위하고 재무상태표에 없는 계정" : k === RET_KEY ? `장부 이익잉여금 + ${year}년 손익 ${wonT(profit)}` : undefined));
   }
   const tot: [string, number][] = [["자산총계", assets], ["부채총계", liab], ["자본총계", equity]];
   for (const [name, lv] of tot) if (w.totals.has(name)) lines.push(line(name, w.totals.get(name)!, Math.round(lv)));
@@ -156,8 +156,8 @@ export function readSurplusStatement(rows: RawRow[]): SurplusRead {
     else if (/이익준비금/.test(body) && (sect === "Ⅲ" || sect === "III")) r.reserve = v;
     else if (/현금배당/.test(body)) r.dividend = v;
     else if (/적립금/.test(body) && (sect === "Ⅲ" || sect === "III")) add("voluntary", v);
-    else if (/^배당금$|주식배당/.test(body)) { if (/주식배당/.test(body) && v) r.other.push(`${name} ${v.toLocaleString("ko-KR")}원`); }
-    else if (v) r.other.push(`${name} ${v.toLocaleString("ko-KR")}원`);
+    else if (/^배당금$|주식배당/.test(body)) { if (/주식배당/.test(body) && v) r.other.push(`${name} ${wonT(v)}`); }
+    else if (v) r.other.push(`${name} ${wonT(v)}`);
   }
   return r;
 }

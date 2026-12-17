@@ -2,9 +2,10 @@
 import type { ClosingModel } from "./build";
 import { AREA_W, CAP, CUTS, FIN_W, NONFIN_W, UNK, type Area, type Level } from "./creditrating";
 import { toIso } from "../calc/util";
+import { wonT } from "../calc/money";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
+const won = (n: number | null | undefined) => wonT(n);
 const day = toIso;
 const LV_SHOW: Partial<Record<Level, string>> = { 좋음: "양호", 나쁨: "미흡" };
 const lvShow = (lv: Level) => LV_SHOW[lv] ?? lv;

@@ -60,6 +60,6 @@ describe("업무 실적 및 성과 보고: 부서별 영업외 수익(장부)", 
     const h = buildHtml(r, wl, "2099-01-31", true).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     setLedger(null);
     expect(h).toContain("영업외 수익(장부, 부서별)");
-    expect(h).toMatch(/경영관리 \S+ 3,000,000원/);
+    expect(h).toMatch(/경영관리 \S+ 3,000,000/);
   });
 });
