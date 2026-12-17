@@ -36,7 +36,8 @@ const ROUTES = [
   // 주별 예상 옆 이번 주 건별. has: 접힌 작은 탭 안에 있어도 그려졌는지만 본다 — 카드 확정 대기(제목 h3 은 대기 줄이 있을 때만 그린다, 카드사 목록 자료로 땜빵 조사 묶음 6)
   { hash: "#money/cash", page: "money", title: "자금 현황", must: "#r-o-week0 tbody tr", has: "h3#r-cardwait" },
   { hash: "#money/pchg", page: "money", title: "자금 현황", must: "#pchg tbody tr.pchg-row" },   // 자금계획 변동(줄 기록 ↔ 지금)
-  { hash: "#reports", page: "reports", title: "보고서", table: "#report-list", must: "#report-list a[href='#log/report']" },   // 업무 보고 줄은 업무일지 탭으로 연다
+  // 보고서 왼쪽 목록(시안 C): 넓은 화면은 먼저 낼 보고를 오른쪽에 함께 연다. 업무 보고 줄은 업무일지 탭으로 연다
+  { hash: "#reports", page: "reports", title: "이번에 낼 것", must: "#report-list .rep-nav a[href='#log/report']" },
   { hash: "#closing", page: "closing", title: "결산", table: "#closing" },
   { hash: "#data", page: "data", title: "자료 수집", table: "#sources", must: "#extget" },
   { hash: "#report/week", page: "reports", title: "주간", table: "#report" },
@@ -102,6 +103,17 @@ async function withExtension(vp) {
       await checkRoute(page, r, problems);
     });
   }
+  // 보고서 시안 C: 넓은 화면은 메뉴로 오면 먼저 낼 보고를 오른쪽에 열고 왼쪽 목록에 그 줄을 표시, 휴대폰은 목록 한 화면.
+  await step(`보고서 · ${vp.name} · 왼쪽 목록과 보고`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#reports"; }); await page.waitForTimeout(600);
+    const s = await page.evaluate(() => {
+      const nav = document.querySelector("#report-list .rep-nav"), on = nav?.querySelector('a[aria-current="page"]');
+      const vis = (el) => !!el && el.getClientRects().length > 0;
+      return { hash: location.hash, nav: vis(nav), on: on?.getAttribute("href") ?? null, kinds: vis(document.querySelector("#report .rv-kinds")), doc: vis(document.querySelector("#report .report-doc")) };
+    });
+    if (vp.name === "phone") { if (s.hash !== "#reports" || !s.nav || s.doc) problems.push(`휴대폰 보고서 메뉴가 목록 한 화면이 아님: ${JSON.stringify(s)}`); return; }
+    if (!/^#report\//.test(s.hash) || !s.nav || !s.doc || s.on !== s.hash || s.kinds) problems.push(`넓은 화면 보고서 메뉴가 목록+보고가 아님: ${JSON.stringify(s)}`);
+  });
   if (vp.name === "phone") await step(`휴대폰 · 작은 탭을 바꾸면 쪽 맨 위로`, page, log, async (problems) => {
     await page.evaluate(() => { location.hash = "#money/cash"; }); await page.waitForTimeout(400);
     await page.evaluate(() => scrollTo(0, 400)); await page.waitForTimeout(100);
@@ -773,7 +785,7 @@ async function openPage(vp, { extension, saved = null }) {
 /** 첫 그리기(확장·클라우드 자료 받기 → 다시 계산)가 끝날 때까지: 위 줄 자료 기준 시각이 채워지고 대표 보고가 그려짐. */
 async function waitReady(page, problems) {
   try {
-    await page.waitForFunction(() => /수집|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list table"), null, { timeout: 15000 });
+    await page.waitForFunction(() => /수집|읽기 전용/.test(document.getElementById("asof")?.textContent ?? "") && !!document.querySelector("#report-list .rep-nav"), null, { timeout: 15000 });
   } catch { problems.push("15초 안에 첫 화면 계산이 끝나지 않음(위 줄 자료 기준 시각·보고서 목록이 비어 있음)"); }
 }
 

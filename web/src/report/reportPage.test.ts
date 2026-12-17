@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { withHistory, weekSnap, monthSnap, accuracyNote, reportBar, type History } from "./reportPage";
+import { withHistory, weekSnap, monthSnap, accuracyNote, reportBar, reportNav, printedList, type History, type ReportRow } from "./reportPage";
 import { MATURE_DAYS } from "../calc/fclog";
 import { isoAddDays } from "../calc/util";
 import { makeSample } from "../mock/sample";
@@ -230,5 +230,41 @@ describe("보고서 위 안내 두 줄 정리(2026-12-04 제안서 14번)", () =
   it("예상 정확도는 견줄 기록이 생기기 전에는 안내 줄을 내지 않는다", () => {
     const m = makeSample();
     expect(accuracyNote(m, {})).toBe("");
+  });
+});
+
+describe("보고서 목록 칸(시안 C: 왼쪽 목록 + 오른쪽 A4)", () => {
+  const rows: ReportRow[] = [
+    { kind: "대표 주간 보고", period: "12/18 지급 주", status: "금요일 제출 · 제출 전", tone: "warn", open: "#report/week" },
+    { kind: "대표 월간 보고", period: "11월", status: "제출함 12/2", tone: "ok", open: "#report/month" },
+    { kind: "대표 연간 보고", period: "2026년 누계", status: "만들지 못함 · 분개장 없음", tone: "bad", open: "#report/year" },
+    { kind: "경영관리 보고", period: "대표 보고 근거", status: "근거 대조 5/6 맞음", tone: "warn", open: "#mgmt/week" },
+    { kind: "업무 보고", period: "주간·월간·연간", status: "오늘 2건 적음", tone: "ok", open: "#log/report", log: true },
+  ];
+  it("낸 것: 인쇄본을 인쇄한 때 늦은 순으로, 화면·기간 이름과 인쇄본 주소", () => {
+    const at = (d: string) => `${d}T03:00:00.000Z`;
+    const x = { html: "", asOf: "" };
+    const p = printedList({ week: { "2026-12-12": { ...x, at: at("2026-12-12") }, "2026-12-05": { ...x, at: at("2026-12-05") } }, month: { "2026-11": { ...x, at: at("2026-12-02") }, "2025-12": { ...x, at: at("2026-01-03") } }, year: { "2026": { ...x, at: at("2026-11-28") } } }, 4);
+    expect(p.map((r) => [r.label, r.date, r.href])).toEqual([
+      ["주간 · 12/12 지급 주", "12/12", "#report/week/2026-12-12/p"],
+      ["주간 · 12/5 지급 주", "12/5", "#report/week/2026-12-05/p"],
+      ["월간 · 11월", "12/2", "#report/month/2026-11/p"],
+      ["연간 · 2026년", "11/28", "#report/year/2026/p"],
+    ]);
+    expect(printedList({ month: { "2025-12": { ...x, at: at("2026-01-03") } } })[0]!.label).toBe("월간 · 2025년 12월");
+  });
+  it("세 묶음(이번에 낼 것·낸 것·다른 보고), 상태는 앞 토막만, 지금 보는 것 표시", () => {
+    const h = reportNav(rows, printedList({ week: { "2026-12-12": { html: "", asOf: "", at: "2026-12-12T03:00:00.000Z" } } }), "#report/week/2026-12-12/p");
+    const sec = [...h.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
+    expect(sec).toEqual(["이번에 낼 것", "낸 것", "다른 보고"]);
+    expect(h).toContain(">주간 · 12/18 지급 주<");
+    expect(h).toContain('<span class="rl-st is-warn" title="금요일 제출 · 제출 전">금요일 제출</span>');
+    expect(h).toContain('href="#report/team"');
+    expect(h).toMatch(/<a class="rn-i" href="#report\/week\/2026-12-12\/p" aria-current="page">/);
+    expect(h).not.toMatch(/href="#report\/week" aria-current/);   // 인쇄본을 볼 때는 인쇄본 줄만
+    expect(h).toContain("data-log-open");
+    expect(reportNav(rows, [], "#report/week/2026-12-11")).toMatch(/href="#report\/week" aria-current="page"/);   // 다시 셈 주도 주간 줄
+    expect(reportNav(rows, [], "#report/week")).toContain("아직 인쇄한 보고가 없습니다");
+    expect(reportNav([], [], "#reports/list")).toContain("분개장을 수집하면 만듭니다");
   });
 });

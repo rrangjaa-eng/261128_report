@@ -16,7 +16,7 @@ import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
 import { withExpected } from "./report/derive";
 import { mountOwn } from "./report/ownPage";
-import { mountReport, renderReportList } from "./report/reportPage";
+import { mountReport, reportNav } from "./report/reportPage";
 import { mountTransfer } from "./transfer/ui";
 import { makeAccountStore, type AccountStore } from "./transfer/accountStore";
 import { live } from "./transfer/book";
@@ -226,19 +226,27 @@ function toast(msg: string) {
 }
 /** 사이트에서 한 일(이체 파일·보고 인쇄·고침·수집·점검)을 업무일지 후보로 남긴다. 누르기 전에는 어떤 숫자에도 들지 않는다. */
 const logEvents = (evs: SiteEvent[]) => { if (evs.length) worklog.update((wl) => addEvents(wl, evs, new Date().toISOString())).catch(failed("업무일지에 기록하지 못했습니다")); };
-/** 보고서 목록 칸: 대표 주간·월간·연간·경영관리 보고의 기간·제출 상태. 안 낸 대표 보고 수를 메뉴에. */
+/** 보고서 왼쪽 목록(시안 C): 이번에 낼 것·낸 것·다른 보고. 안 낸 대표 보고 수를 메뉴에.
+ *  넓은 화면은 목록과 보고(A4)를 나란히 — 메뉴로 오면(#reports·#reports/list) 먼저 낼 보고를 오른쪽에 연다. 휴대폰은 목록만 한 화면. */
+const wideReports = matchMedia("(min-width: 861px)");
 function drawReportList() {
   const rows = reportPage.list();
   // 업무 보고 상태: 오늘 일지를 적었는지(시안 「어제 일 안 적음」 자리)
   const wr = rows.find((r) => r.log), n = worklog.todayCount();
   if (wr) Object.assign(wr, n ? { status: `오늘 ${cnt(n)}건 적음`, tone: "ok" } : { status: "오늘 일 아직 안 적음", tone: "warn" });
-  $("report-list").innerHTML = renderReportList(rows);
+  if (/^#reports(\/list)?$/.test(location.hash) && wideReports.matches && rows.length) {
+    const first = rows.find((r) => r.open.startsWith("#report/") && r.tone !== "ok") ?? rows[0]!;
+    location.replace(first.open);
+    return;
+  }
+  $("report-list").innerHTML = reportNav(rows, reportPage.printed(), location.hash);
   drawSummary();
   // 시안: 대표 주간 보고를 아직 안 냈으면 제출 요일을 메뉴에.
   const wk = rows.find((r) => r.open === "#report/week");
   shell.badge("reports", wk && wk.tone !== "ok" ? "금요일" : "");
 }
-addEventListener("hashchange", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
+addEventListener("hashchange", () => { if (/^#(reports|report)(\/|$)/.test(location.hash)) drawReportList(); });
+wideReports.addEventListener("change", () => { if (/^#reports/.test(location.hash)) drawReportList(); });
 document.getElementById("report-list")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-log-open]")) worklog.openDrawer(); });
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, () => { saveCloudAgain(); }, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); void saveCloudAgain(); });
 reportRows = () => reportPage.list();
