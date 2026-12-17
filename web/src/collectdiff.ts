@@ -213,7 +213,7 @@ function oneLine(d: Diff): string {
 }
 const when = (iso: string) => seoulWhen(iso) ?? iso;
 /** 짧은 날짜 M/D. 받은 날(서울)의 해와 다른 해면 앞에 「YYYY/」(해를 넘긴 변경이 헷갈리지 않게). */
-const mdYear = (refYear: number | null) => (d: string) => { const i = toIso(d); return `${refYear === null ? "" : yearPrefix(i, refYear)}${md(i)}`; };
+const mdYear = (refYear: number | null) => (d: string) => { const i = toIso(d); return `${refYear === null || !/^\d{4}-/.test(i) ? "" : yearPrefix(i, refYear)}${md(i)}`; };
 const big = (xs: BigItem[], head: string, mdY: (d: string) => string) => xs.length
   ? `<table><thead><tr><th>${head}</th><th>내용</th><th class="n">금액</th></tr></thead><tbody>${xs.map((x) => `<tr><td>${/^\d{4}-\d{2}-\d{2}$/.test(x.date) ? mdY(x.date) : esc(x.date)}</td><td>${esc(x.text)}</td><td class="n">${won(x.amount)}</td></tr>`).join("")}</tbody></table>` : "";
 
