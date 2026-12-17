@@ -3,6 +3,7 @@
 import type { CheckLog, Entry, Evidence, SiteEvent, Worklog } from "./model";
 import { EVENT_AREA, evDismissed, hiddenEvent } from "./model";
 import { seoulIso, isoAddDays, toIso } from "../calc/util";
+import { cnt } from "../calc/money";
 
 const day = (iso: string) => seoulIso(iso);
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
@@ -10,7 +11,7 @@ const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 // ───────── 사이트 기록 만들기 ─────────
 export function transferEvent(x: { madeAt: string; payDate: string; file: string; items: { sig: string; amount: number }[] }): SiteEvent {
   const pd = /^\d{8}$/.test(x.payDate) ? toIso(x.payDate) : x.payDate;
-  return { id: `이체 파일|${x.madeAt}`, type: "이체 파일", at: x.madeAt, date: day(x.madeAt), label: `대량이체 파일 작성(지급일 ${md(pd)}, ${x.items.length}건)`,
+  return { id: `이체 파일|${x.madeAt}`, type: "이체 파일", at: x.madeAt, date: day(x.madeAt), label: `대량이체 파일 작성(지급일 ${md(pd)}, ${cnt(x.items.length)}건)`,
     qty: { item: "지급", amount: x.items.length, unit: "건" }, amount: x.items.reduce((a, i) => a + i.amount, 0), due: pd, keys: [`지급일:${pd}`] };
 }
 /** year: 연간 보고의 해(인쇄본 보관과 같은 해). 1월에 작년 연간 보고를 인쇄해도 그 해 열쇠로(연도 넘어갈 때 점검 #33). 없으면 인쇄한 날의 해. */
@@ -23,7 +24,7 @@ export function reportPrintEvent(x: { at: string; screen: "week" | "month" | "ye
 }
 export function mgmtPrintEvent(x: { at: string; screen: string; figures: number; ok: number }): SiteEvent {
   return { id: `경영관리 보고 인쇄|${x.screen}|${day(x.at)}`, type: "경영관리 보고 인쇄", at: x.at, date: day(x.at),
-    label: `경영관리 보고(${x.screen}) 근거 대조: 대표 보고 숫자 ${x.figures}개 중 ${x.ok}개 원 단위 일치`,
+    label: `경영관리 보고(${x.screen}) 근거 대조: 대표 보고 숫자 ${cnt(x.figures)}개 중 ${cnt(x.ok)}개 원 단위 일치`,
     qty: { item: "근거 대조 숫자", amount: x.figures, unit: "개" }, keys: [`근거:${x.screen}`] };
 }
 export function editEvent(x: { at: string; kind: string; key: string; title: string; label: string }): SiteEvent {
@@ -31,7 +32,7 @@ export function editEvent(x: { at: string; kind: string; key: string; title: str
     label: `대표 보고 ${x.title} 수정: ${x.label}`, qty: { item: "대표 보고 고친 줄", amount: 1, unit: "건" }, keys: [`${x.kind}:${x.key}`] };
 }
 export function collectEvent(x: { at: string; sources: number }): SiteEvent {
-  return { id: `자료 수집|${day(x.at)}`, type: "자료 수집", at: x.at, date: day(x.at), label: `위하고·인트라넷 자료 수집(${x.sources}가지)`, qty: { item: "자료 수집", amount: 1, unit: "회" } };
+  return { id: `자료 수집|${day(x.at)}`, type: "자료 수집", at: x.at, date: day(x.at), label: `위하고·인트라넷 자료 수집(${cnt(x.sources)}가지)`, qty: { item: "자료 수집", amount: 1, unit: "회" } };
 }
 
 /** 같은 열쇠는 한 번만. 바뀐 게 없으면 같은 객체(저장하지 않게). 400일 지났고 작년 1월 1일보다 앞인 것만 버림(연간 보고 1월이 빠지지 않게, 검토 다-8). */

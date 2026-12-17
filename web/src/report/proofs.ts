@@ -8,7 +8,7 @@ import { isRough, profitOf, projectRates, shownProjects, sum } from "./derive";
 import { day, esc, md, month } from "./format";
 import type { ViewState } from "./docs";
 import { payoutsOf } from "./docs";
-import { eok, wonT } from "../calc/money";
+import { cnt, eok, signedWonT, wonT } from "../calc/money";
 
 // 위 숫자 칸은 요약 꼴(억·만), 서랍 내역은 원 단위까지(calc/money, 3-나 2026-12-17).
 type Pair = [string, string];
@@ -21,7 +21,7 @@ export function proofTemplate(key: string, title: string, plain: string, pairs: 
 export function bigMoves(m: ReportModel, st: ViewState, from: string, to: string): string {
   const out: { label: string; amount: number }[] = [];
   const pays = payoutsOf(m, st).filter((p) => p.checked);
-  if (m.fourWeeks.payDate >= from && m.fourWeeks.payDate <= to && pays.length) out.push({ label: `지급 ${pays.length}건`, amount: sum(pays) });
+  if (m.fourWeeks.payDate >= from && m.fourWeeks.payDate <= to && pays.length) out.push({ label: `지급 ${cnt(pays.length)}건`, amount: sum(pays) });
   const plan = (m.fourWeeks.plan ?? []).filter((p) => p.date >= from && p.date <= to && p.date !== m.fourWeeks.payDate);
   for (const p of plan) out.push({ label: `${p.label} ${p.kind === "들어옴" ? "입금" : "출금"}`, amount: p.amount });
   return out.sort((a, b) => b.amount - a.amount).slice(0, 2).map((x) => esc(x.label)).join(" · ");
@@ -51,12 +51,11 @@ export function weekItems(m: ReportModel, st: ViewState, w: { from: string; to: 
 /** 주 서랍 본문: 「확정」 묶음과 소계를 먼저, 「어림」 묶음은 소계와 함께 접어 둔다(2026-12-04 제안서 6번: 섞인 54줄에 줄마다 「(잔액에 넣음)」 꼬리말). 확정·어림 규칙은 isRough 그대로. */
 export function weekGroups(rows: { label: string; sign: "+" | "−"; amount: number; rough: boolean }[], endHtml: string): string {
   const net = (xs: typeof rows) => xs.reduce((a, r) => a + (r.sign === "+" ? r.amount : -r.amount), 0);
-  const sg = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${wonT(Math.abs(n))}`;
-  const dl = (xs: typeof rows) => `<dl class="proof-dl">${xs.map((r) => `<dt>${r.label}</dt><dd>${r.sign}${wonT(r.amount)}</dd>`).join("")}</dl>`;
+  const dl = (xs: typeof rows) => `<dl class="proof-dl">${xs.map((r) => `<dt>${r.label}</dt><dd>${signedWonT(r.sign === "+" ? r.amount : -r.amount)}</dd>`).join("")}</dl>`;
   const sure = rows.filter((r) => !r.rough), rough = rows.filter((r) => r.rough);
   if (!rows.length) return `<p class="meta">이 주에 남은 입출금이 없습니다.</p><dl class="proof-dl wk-sum"><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`;
-  return `<h3 class="proof-why">확정 <small>잔액에 반영 · ${sure.length}행</small></h3>${sure.length ? dl(sure) : ""}<dl class="proof-dl wk-sum"><dt>소계</dt><dd><b>${sg(net(sure))}</b></dd><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`
-    + (rough.length ? `<details class="wk-rough"><summary>추정 <small>잔액 미반영 · ${rough.length}행 · ${sg(net(rough))}</small></summary>${dl(rough)}</details>` : "");
+  return `<h3 class="proof-why">확정 <small>잔액에 반영 · ${cnt(sure.length)}행</small></h3>${sure.length ? dl(sure) : ""}<dl class="proof-dl wk-sum"><dt>소계</dt><dd><b>${signedWonT(net(sure))}</b></dd><dt>주말 잔액</dt><dd>${endHtml}</dd></dl>`
+    + (rough.length ? `<details class="wk-rough"><summary>추정 <small>잔액 미반영 · ${cnt(rough.length)}행 · ${signedWonT(net(rough))}</small></summary>${dl(rough)}</details>` : "");
 }
 
 /** 주 서랍 줄 끝의 종류 꼬리. 이름에 종류의 첫 낱말이 이미 있으면 되풀이하지 않는다(「지급 요청 … 지급 요청」). */
@@ -69,7 +68,7 @@ export function catTail(label: string, cat: string): string {
 export function weekProof(m: ReportModel, st: ViewState, i: number, w: Projection["weeks"][number]): string {
   const all = weekRows(m, st, w), pays = all.filter((r) => r.pay);
   const rows = [
-    ...(pays.length ? [{ date: pays[0]!.date, label: `${md(pays[0]!.date)} 금요일 출금 ${pays.length}건`, sign: "−" as const, amount: sum(pays), rough: false }] : []),
+    ...(pays.length ? [{ date: pays[0]!.date, label: `${md(pays[0]!.date)} 금요일 출금 ${cnt(pays.length)}건`, sign: "−" as const, amount: sum(pays), rough: false }] : []),
     ...all.filter((r) => !r.pay).map((r) => ({ date: r.date, label: `${md(r.date)} ${esc(r.label)}${r.tail ?? ""}`, sign: r.sign, amount: r.amount, rough: r.rough })),
   ].sort((x, y) => x.date.localeCompare(y.date));
   const end = `<b>${wonT(w.end)}</b>${w.endExp !== w.end ? `<span class="sub">예상 포함 ${wonT(w.endExp)}</span>` : ""}`;
@@ -95,7 +94,7 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     fig("for-cash", "fw-in", "4주 입금 예정액", eok(fin), "자금계획 날짜 · 예상 제외"),
     fig("for-cash", "fw-out", "4주 출금 예정액", eok(fout), "급여·카드 포함 · 예상 제외"),
     fig("for-cash", "fw-low", "4주 최저 잔액(확정)", eok(pj.low.balance), day(pj.low.date), lowCls),
-    ...(rw ? [fig("for-cash", "runway", "현금 보유 개월 수", `${rw.months.toFixed(1)}개월분`, `${+rw.to.slice(4, 6)}월 말 잔액 ÷ 월평균 영업활동 지출`, rw.level === "warn" ? " is-warn" : "")] : []),
+    ...(rw ? [fig("for-cash", "runway", "현금 보유 개월 수", `${cnt(rw.months, 1)}개월분`, `${+rw.to.slice(4, 6)}월 말 잔액 ÷ 월평균 영업활동 지출`, rw.level === "warn" ? " is-warn" : "")] : []),
   ].join("")}</dl>`;
 
   const t: string[] = [];
@@ -106,9 +105,9 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     [["현재 예금 잔액", wonT(m.fourWeeks.opening)], ["+ 입금 예정(자금계획 날짜)", wonT(fin)], ["− 출금 예정(자금계획·금요일 출금)", wonT(fout)], [`${day(pj.low.date)} 잔액`, `<b>${wonT(pj.low.balance)}</b>`]],
     "위하고 자금계획 · 계좌 잔액 · 이번 금요일 출금 체크", "#own/fw-low"));
   t.push(proofTemplate("fw-in", "4주 입금 예정액", "위하고 자금계획에 날짜가 잡힌 입금을 주마다 더했습니다. 예상(추정) 입금은 반영하지 않았습니다.",
-    pj.weeks.map((w) => [`${md(w.from)} ~ ${md(w.to)}`, `${wonT(w.in)}${w.expIn ? `<span class="sub">예상 +${wonT(w.expIn)}</span>` : ""}`] as Pair).concat([["합", `<b>${wonT(fin)}</b>`]]), "위하고 자금계획"));
+    pj.weeks.map((w) => [`${md(w.from)} ~ ${md(w.to)}`, `${wonT(w.in)}${w.expIn ? `<span class="sub">예상 ${signedWonT(w.expIn)}</span>` : ""}`] as Pair).concat([["합", `<b>${wonT(fin)}</b>`]]), "위하고 자금계획"));
   t.push(proofTemplate("fw-out", "4주 출금 예정액", "위하고 자금계획에 날짜가 잡힌 출금과 이번 금요일 출금(체크한 것)을 주마다 더했습니다. 예상(추정) 출금은 반영하지 않았습니다.",
-    pj.weeks.map((w) => [`${md(w.from)} ~ ${md(w.to)}`, `${wonT(w.out)}${w.expOut ? `<span class="sub">예상 −${wonT(w.expOut)}</span>` : ""}`] as Pair).concat([["합", `<b>${wonT(fout)}</b>`]]), "위하고 자금계획 · 이번 금요일 출금 체크"));
+    pj.weeks.map((w) => [`${md(w.from)} ~ ${md(w.to)}`, `${wonT(w.out)}${w.expOut ? `<span class="sub">예상 ${signedWonT(-w.expOut)}</span>` : ""}`] as Pair).concat([["합", `<b>${wonT(fout)}</b>`]]), "위하고 자금계획 · 이번 금요일 출금 체크"));
   // 새로 계산하지 않는다: 결산·세금 현금흐름표의 유동성 줄(closing/cashshare.ts)을 그대로 옮긴다.
   if (rw) t.push(proofTemplate("runway", "현금 보유 개월 수", `${esc(rw.basis)}.<br>${+rw.to.slice(0, 4)}년 ${+rw.to.slice(4, 6)}월 말 기준입니다. 결산·세금 › 현금흐름표(올해)의 재무 건전성 점검과 같은 계산을 함께 씁니다. 3개월분 이상이면 양호, 1.5개월분보다 적으면 주의로 봅니다(정기예금·적금을 포함해 3개월분 이상이면 참고).`,
     [], "분개장 · 거래처별초기이월"));
@@ -117,14 +116,14 @@ export function ownFigures(m: ReportModel, st: ViewState, pj: Projection): strin
     [...pays.map((x) => [esc(x.client), wonT(x.amount)] as Pair), ...added.map((q) => [`${esc(q.client)} <span class="sub">자금계획에 없는 요청</span>`, wonT(q.amount)] as Pair), ["합", `<b>${wonT(pj.payTotal)}</b>`]],
     "위하고 자금계획 · 인트라넷 지급요청서", "#own/pay"));
   t.push(proofTemplate("ar", "회수 기일 경과 채권", "입금 예정일이 지난 매출채권입니다. 매출 입금은 보통 세금계산서 작성일로부터 60일 뒤입니다. 금액이 큰 곳부터 연락합니다.",
-    [...[...m.overdue].sort((a, b) => b.amount - a.amount).map((r) => [esc(r.client), `${wonT(r.amount)}<span class="sub">약속일 ${md(r.dueDate)} · ${r.daysLate}일 지남</span>`] as Pair), ["합", `<b>${wonT(sum(m.overdue))}</b>`]],
+    [...[...m.overdue].sort((a, b) => b.amount - a.amount).map((r) => [esc(r.client), `${wonT(r.amount)}<span class="sub">약속일 ${md(r.dueDate)} · ${cnt(r.daysLate)}일 지남</span>`] as Pair), ["합", `<b>${wonT(sum(m.overdue))}</b>`]],
     "분개장 외상매출금 · 위하고 자금계획 · 거래처 코드로 이음", "#money/in"));
   t.push(proofTemplate("ytd-sales", `${y}년 매출`, "위하고 장부(원장)의 매출 계정 값 그대로입니다. 추정·보정하지 않습니다.",
     [...m.plMonths.map((x) => [`${month(x.month)}${x.provisional ? " (잠정)" : ""}`, wonT(x.revenue)] as Pair), ["합", `<b>${wonT(p.ytd.revenue)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
   t.push(proofTemplate("ytd-profit", `${y}년 영업이익`, "영업이익 = 매출 − 원가·판관비 − 감가상각. 모두 장부 값 그대로이고, 당월·전월은 비용 입력이 진행 중이라 잠정입니다.",
     [["매출", wonT(p.ytd.revenue)], ["− 원가·판관비", wonT(p.ytd.cost)], ["− 감가상각", wonT(p.ytd.depreciation)], ["영업이익", `<b>${wonT(pYtd)}</b>`]], `분개장 ${p.ytd.label}`, "#own/o-profit"));
   t.push(proofTemplate("proj-run", "진행 프로젝트", "끝나지 않은 프로젝트입니다. 수익률 = (장부 매출 − 장부 원가) ÷ 장부 매출. 10%보다 낮은 것을 아래에 적었습니다.",
-    [["진행 중", `${runs.length}개`], ...lowRate.map((x) => [`${esc(x.id)} ${esc(x.name)}`, `${projectRates(x).ledger!.toFixed(1)}%`] as Pair)], "분개장 · 프로젝트 코드로 이음", "#results/proj"));
+    [["진행 중", `${cnt(runs.length)}개`], ...lowRate.map((x) => [`${esc(x.id)} ${esc(x.name)}`, `${projectRates(x).ledger!.toFixed(1)}%`] as Pair)], "분개장 · 프로젝트 코드로 이음", "#results/proj"));
   t.push(proofTemplate("unbooked", "미계상 비용", "인트라넷 지급 요청은 있는데 장부(분개장)에는 아직 없는 비용입니다. 이익·비용에는 반영하지 않았습니다.",
     [...ub.map((x) => [`${md(x.date)} ${esc(x.client)}<span class="sub">${esc(x.project)}</span>`, `${wonT(x.amount)}<span class="sub">승인 ${x.approved ? "완료" : "전"}</span>`] as Pair), ...(ub.length ? [["합", `<b>${wonT(sum(ub))}</b>`] as Pair] : [])],
     "인트라넷 지급요청서 · 분개장", "#own/unbooked"));

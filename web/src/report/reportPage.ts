@@ -9,7 +9,7 @@ import type { ViewState } from "./docs";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, teamOf, teamPicker, unlinkOtherMonth } from "./docs";
 import { buildOwn, type OwnData } from "./fromCalc";
 import { profitOf, sum } from "./derive";
-import { esc, md, won, collectFigures } from "./format";
+import { esc, md, collectFigures } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type MgmtCtx, type MgmtDoc } from "./mgmtDocs";
 import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtPick";
 import { planReceivedOn, reportBlocks } from "./gate";
@@ -23,7 +23,7 @@ import { isoM, reportMonthOf } from "./fromCalcUtil";
 import { FCLOG, accuracy, addSnap, causes, sameSnap, type FcLog } from "../calc/fclog";
 import { isoAddDays, toIso } from "../calc/util";
 import { prevPayFriday } from "../calc/inflow";
-import { wonT } from "../calc/money";
+import { amt, cnt, signedAmt, wonT } from "../calc/money";
 
 type Screen = "week" | "month" | "year" | "team";
 const SCREENS: [Screen, string][] = [["week", "주간"], ["month", "월간"], ["year", "연간"], ["team", "팀장"]];
@@ -132,7 +132,6 @@ export function forecastCheck(m: ReportModel, h: History): { made: string; on: s
   const w = snaps.at(-1);
   return w ? { made: w.asOf!, on: m.asOf, predicted: w.fc![m.asOf]!, actual: m.fourWeeks.opening } : null;
 }
-const signed = (n: number) => `${n > 0 ? "+" : ""}${won(n)}`;
 /** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
 export function accuracyNote(m: ReportModel, log: FcLog): string {
   const rows = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt);
@@ -142,11 +141,11 @@ export function accuracyNote(m: ReportModel, log: FcLog): string {
   if (!rows.some((r) => r.made)) return "";
   const head = rows.find((r) => r.made)!;
   const tr = rows.map((r) => r.made
-    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${won(r.predicted!)}</td><td class="n">${won(r.actual)}</td><td class="n">${signed(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${r.n}번)`}</td></tr>`
+    ? `<tr><td>${r.label}(${md(r.made)})</td><td class="n">${amt(r.predicted!)}</td><td class="n">${amt(r.actual)}</td><td class="n">${signedAmt(r.diff!)}</td><td class="n">${r.pct == null ? "–" : `${r.pct.toFixed(1)}%`}</td><td class="n">${r.avgPct == null ? "–" : `${r.avgPct.toFixed(1)}% (${cnt(r.n)}번)`}</td></tr>`
     : `<tr><td>${r.label}</td><td colspan="5" class="meta">그때 남긴 예상 기록이 없습니다.</td></tr>`).join("");
   const s1 = rows[0]!.made ? log[rows[0]!.made] : undefined;
   const cs = s1 && rows[0]!.diff ? causes(s1, m.fourWeeks.plan ?? [], on, rows[0]!.diff) : null;
-  const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signed(c.amount)}</td><td class="meta">${esc(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
+  const why = cs ? `<table><thead><tr><th>1주 전 예상과 달라진 원인(추정)</th><th class="n">잔액에 준 영향(원)</th><th>계산 방법</th></tr></thead><tbody>${cs.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${signedAmt(c.amount)}</td><td class="meta">${esc(c.how)}</td></tr>`).join("")}</tbody></table>` : "";
   return `<details class="no-print report-fc"><summary>예상 정확도: ${head.label}(${md(head.made!)}) 예상보다 실제 잔액이 ${head.diff === 0 ? "같음" : `${wonT(Math.abs(head.diff!))} ${head.diff! > 0 ? "많음" : "적음"}${head.pct == null ? "" : `(오차 ${head.pct.toFixed(1)}%)`}`} <span class="meta">눌러서 표 보기</span></summary>
 <table><thead><tr><th>예상한 때</th><th class="n">그때 예상한 ${md(on)} 잔액</th><th class="n">실제 잔액(장부)</th><th class="n">차이(실제−예상)</th><th class="n">오차율</th><th class="n">지금까지 평균 오차율</th></tr></thead><tbody>${tr}</tbody></table>${why}
 <p class="meta">계산: 자료를 모을 때마다 그날 본 4주 예상 잔액(자금계획 + 예상 입출금)을 장부일마다 한 줄 남기고, 장부 입력이 늦으므로 7일 지난 날만 지금 장부 잔액과 견줍니다. 그 날짜에 남긴 기록이 없으면 최대 3일 더 앞 기록을 씁니다. 오차율 = |차이| ÷ |예상|. 평균은 기록된 모든 날의 같은 간격 예상으로 냅니다(기록 ${n}일치). 장부 숫자는 바꾸지 않습니다.</p></details>`;
@@ -186,8 +185,8 @@ export function editsList(base: ReportModel, edits: Edits, open = false): string
     return `<tr class="${x.state === "적용" ? "" : "warn-row"}${i ? "" : " ed-first"}">${head}<td class="ed-f" title="${f}">${f}</td><td class="n ed-v ed-o" title="${o.replace(/<[^>]+>/g, "")}">${o}${now}</td><td class="n ed-v" title="${v.replace(/<[^>]+>/g, "")}"><b>${v}</b><span class="sub ed-was">원래 ${o}</span>${x.state === "원자료 바뀜" ? `<span class="sub warn ed-was">지금 ${show(x.edit.kind, x.edit.field, x.now)}</span>` : ""}${state}</td><td class="ed-a"><button type="button" class="btn sm" data-undo="${esc(x.id)}" aria-label="되돌리기: ${esc(name)} ${f}">되돌리기</button></td></tr>`;
   }));
   const bad = st.filter((x) => x.state !== "적용").length;
-  const sum = `<p class="meta ed-sum">${list.length}행 ${st.length}건${bad ? ` · <span class="warn">손볼 것 ${bad}칸</span>(맨 위)` : " · 모두 적용"}. 원자료는 그대로 두고 대표 보고에만 사용합니다. 되돌리면 원래 값으로 돌아갑니다.</p>`;
-  return `<aside class="drawer proof ed-drawer no-print${open ? " open" : ""}" id="ed-drawer" aria-hidden="${!open}" aria-label="수정 내역"><div class="drawer-h"><h2>대표 보고에서 수정 내역 ${st.length}건</h2><button type="button" class="btn sm" data-edits-close>닫기</button></div><div class="drawer-b">${sum}<table class="ed-tbl"><thead><tr><th>줄</th><th>칸</th><th class="n ed-o">원래 값</th><th class="n">수정값</th><th class="ed-a" aria-label="되돌리기"></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></aside>`;
+  const sum = `<p class="meta ed-sum">${cnt(list.length)}행 ${cnt(st.length)}건${bad ? ` · <span class="warn">손볼 것 ${bad}칸</span>(맨 위)` : " · 모두 적용"}. 원자료는 그대로 두고 대표 보고에만 사용합니다. 되돌리면 원래 값으로 돌아갑니다.</p>`;
+  return `<aside class="drawer proof ed-drawer no-print${open ? " open" : ""}" id="ed-drawer" aria-hidden="${!open}" aria-label="수정 내역"><div class="drawer-h"><h2>대표 보고에서 수정 내역 ${cnt(st.length)}건</h2><button type="button" class="btn sm" data-edits-close>닫기</button></div><div class="drawer-b">${sum}<table class="ed-tbl"><thead><tr><th>줄</th><th>칸</th><th class="n ed-o">원래 값</th><th class="n">수정값</th><th class="ed-a" aria-label="되돌리기"></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></aside>`;
 }
 
 /** 줄 하나를 고치는 입력 창. */
@@ -207,7 +206,7 @@ export function editForm(base: ReportModel, edits: Edits, kind: EditKind, key: s
     const id = `ed-${f.field}`;
     switch (f.type) {
       case "bool": return `<label class="ed-check"><input type="checkbox" id="${id}" name="${f.field}"${v ? " checked" : ""}> ${f.label}</label>${was}`;
-      case "won": return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" inputmode="numeric" autocomplete="off" value="${typeof v === "number" ? won(v) : ""}">${was}`;
+      case "won": return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" inputmode="numeric" autocomplete="off" value="${typeof v === "number" ? amt(v) : ""}">${was}`;
       case "date": return `<label for="${id}">${f.label}</label><input id="${id}" name="${f.field}" type="date" value="${esc(String(v ?? ""))}">${was}`;
       case "project": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}"><option value="">없음</option>${base.projects.map((p) => `<option value="${esc(p.id)}"${p.id === v ? " selected" : ""}>${esc(p.name)} [${esc(p.id)}]</option>`).join("")}</select>${was}`;
       case "team": return `<label for="${id}">${f.label}</label><select id="${id}" name="${f.field}">${base.teams.map((t) => `<option value="${esc(t.id)}"${t.id === v ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>${was}`;
@@ -251,7 +250,7 @@ export function reportBar(o: BarOpts): string {
   const edit = o.edit == null ? "" : `<button type="button" class="rv-btn ink" id="report-edit" aria-pressed="${o.edit}">${o.edit ? "수정 끝" : "수정"}</button>`;
   const eds = o.edits ? `<button type="button" class="rv-btn" data-edits-open aria-haspopup="dialog" title="대표 보고에서 고친 것 ${o.edits}칸 보기">고친 것<span class="w"> 보기</span> <b>${o.edits}</b></button>` : "";
   const print = o.printId ? `<button type="button" class="rv-btn pri" id="${o.printId}">${o.printLabel ?? "PDF·인쇄"}</button>` : "";
-  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${o.miss}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
+  return `<div class="rv-bar no-print"><div class="rv-head no-print"><a class="back" href="#reports/list">← 보고서 목록</a><h1>${base}</h1></div><div class="rv-ctl no-print">${seg}${step}${o.extra ?? ""}</div><div class="rv-state no-print"><span class="s" title="${esc(o.state.replace(/<[^>]+>/g, ""))}">${o.state}</span>${o.link ?? ""}${o.miss ? `<button type="button" class="lnk rv-miss" data-proof="missing"><span class="rv-miss-p">계산에 </span>빠진 것 ${cnt(o.miss)}가지</button>` : ""}<span class="sp"></span>${eds}${edit}${print}</div></div>`;
 }
 /** 문서 제목(h1) — 브라우저 제목이자 「PDF로 저장」 때 파일 이름. */
 const docTitle = (root: ParentNode) => root.querySelector(".kdoc-title")?.textContent?.trim() || null;
@@ -419,17 +418,17 @@ export function mountReport(el: HTMLElement, backend: Backend, today: () => stri
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
     const picker = r.screen === "team" && mh.teams.length ? teamPicker(mh, teamOf(mh, r.arg)?.id ?? r.arg, "mgmt-team-pick", "rv-per rv-team", true) : "";
-    const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${bad}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
+    const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">대표 보고 숫자 ${cnt(bad)}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.</p>` : "";
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
     const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : ch.week ? weekNote(ch.week, captures) : "";
-    const state = `<b>${bad ? `어긋남 ${bad}개` : `대조 ${doc.rec.length}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
+    const state = `<b>${bad ? `어긋남 ${cnt(bad)}개` : `대조 ${cnt(doc.rec.length)}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
     prunePicked(picked, doc.bases);
     // 고른 것만 인쇄·근거 전표 줄까지(사용자 2026-12-17). 어긋남이 있으면 인쇄를 모두 막는다.
     // 왼쪽 칸: 인쇄 고르기(고른 것만 인쇄·근거 전표 줄까지) + 근거 목차. 위 줄은 「전체 인쇄」만(위 줄이 넘치지 않게).
     const tools = bad ? "" : `<div class="mg-print"><button type="button" class="rv-btn pri" id="mgmt-print-pick"${picked.size ? "" : " disabled"}>고른 <b>${picked.size}</b>개 인쇄</button><label class="rv-chk" title="켜면 전체 인쇄에도 근거 전표 목록을 펼칩니다(고른 것만 인쇄는 늘 펼침)"><input type="checkbox" id="mgmt-ev"> 근거 전표 줄까지 <span class="mg-evn" id="mgmt-ev-n"></span></label></div>`;
     mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${doc.html}</div></div>`;
     const evN = mgEl.querySelectorAll(".mgdoc table.mg-evt tbody tr").length, evEl = mgEl.querySelector("#mgmt-ev-n");
-    if (evEl) evEl.textContent = evN ? `(${evN.toLocaleString("ko-KR")}줄, 약 ${evPages(evN)}쪽 더)` : "(없음)";
+    if (evEl) evEl.textContent = evN ? `(${cnt(evN)}줄, 약 ${cnt(evPages(evN))}쪽 더)` : "(없음)";
     pickUi?.drawn();
     document.title = docTitle(mgEl) ?? `경영관리 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }

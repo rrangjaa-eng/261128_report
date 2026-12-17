@@ -5,7 +5,7 @@ import { articleLabel, type ArticleRef } from "./lawcheck";
 import { perHead } from "./headcount";
 import { confirmedOf, confirmText, linkedRule } from "./rules";
 import { toIso } from "../calc/util";
-import { wonT } from "../calc/money";
+import { cnt, wonT } from "../calc/money";
 
 export interface CreditLaw { id: string; name: string; ref: ArticleRef; won: number[]; ratio: number[] }
 
@@ -103,7 +103,7 @@ export function creditLawState(id: string, year: number): CreditLawState | null 
     const why = `${tag}의 적용기한이 ${it.until}년 12월 31일 이전에 끝나는 과세연도까지라 ${year}년에는 적용되지 않을 수 있습니다`;
     return confOk ? confirmed(why) : { ok: false, text: `${why}. 연장됐는지 세무사와 확인한 뒤 「세법 기준 → 값 확인하고 저장」에서 이 항목을 체크해 근거와 함께 저장하세요` };
   }
-  const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${it.deleg.length}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
+  const deleg = it.deleg === undefined ? " · 시행령은 아직 보지 않음(다음 확인 때 봄)" : it.deleg.length ? ` · 함께 본 시행령·시행규칙 ${cnt(it.deleg.length)}개` : " · 이 조문을 부르는 시행령·시행규칙 조문 없음";
   const head = `${tag} · ${iso(it.checkedAt)} 받음 · 시행 ${iso(it.effective)}${deleg}`;
   if (it.cmiss[id]) {
     const found = it.cwhere?.[id] ? ` · 찾은 값: ${it.cwhere[id]}` : "";

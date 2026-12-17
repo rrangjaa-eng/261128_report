@@ -1,13 +1,13 @@
 // 프로젝트: 계획(인트라넷 견적금액·실행가·수익률) 대 실제(분개장 nm_project 코드의 매출·원가).
 // 지급 요청 중 아직 장부에 없는 것은 예정 비용으로 따로 적고, 확정 원가와 더하지 않는다.
-import { parseLooseAmount, parsePercent, isBlank } from "./money";
+import { cnt, isBlank, parseLooseAmount, parsePercent, wonT } from "./money";
 import { inAny, PAYABLES } from "./accounts";
 import { normDate, projectCode, type JournalLine, type RawRow, type Unreadable } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
 import { tradeKey } from "./keys";
 import { payProject } from "./payments";
-import { evIso, evWon, type CheckResult } from "./checks";
+import { evIso, type CheckResult } from "./checks";
 import { payIdOf } from "./payreq";
 import { isCeoRejected, isPaidApproval, isProjectApproved } from "./approval";
 import { VAT_IN } from "./vat";
@@ -386,10 +386,10 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const ok = Math.abs(sumCost - totals.cost) < EPS && Math.abs(sumRev - totals.revenue) < EPS;
   const check: CheckResult = {
     id: "project-cost", title: "프로젝트별 원가·매출 합", status: ok ? "ok" : "fail",
-    detail: ok ? `프로젝트 ${list.length}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
+    detail: ok ? `프로젝트 ${cnt(list.length)}개 합과 미지정을 더하면 전사 원가·매출과 같습니다.` : `프로젝트 합 + 미지정(원가 ${sumCost}, 매출 ${sumRev})이 전사(원가 ${totals.cost}, 매출 ${totals.revenue})와 다릅니다.`,
     evidence: {
-      facts: [["견준 것", "프로젝트별 장부 매출·원가 합 + 프로젝트 코드 없는 몫 = 전사 매출·원가(기준일까지 분개장)"], ["기준일", evIso(to)], ["전사 매출", evWon(totals.revenue)], ["프로젝트 합 + 미지정 매출", evWon(sumRev)], ["전사 원가", evWon(totals.cost)], ["프로젝트 합 + 미지정 원가", evWon(sumCost)]],
-      tables: [{ title: `프로젝트 ${list.length}개`, heads: ["코드", "프로젝트", "매출(원)", "원가(원)"], rows: [...list.map((r) => [r.code, r.name, r.revenue, r.cost]), ["", "프로젝트 코드 없음", unassigned.revenue, unassigned.cost], ["", "합계", sumRev, sumCost]] }],
+      facts: [["견준 것", "프로젝트별 장부 매출·원가 합 + 프로젝트 코드 없는 몫 = 전사 매출·원가(기준일까지 분개장)"], ["기준일", evIso(to)], ["전사 매출", wonT(totals.revenue, "모름")], ["프로젝트 합 + 미지정 매출", wonT(sumRev, "모름")], ["전사 원가", wonT(totals.cost, "모름")], ["프로젝트 합 + 미지정 원가", wonT(sumCost, "모름")]],
+      tables: [{ title: `프로젝트 ${cnt(list.length)}개`, heads: ["코드", "프로젝트", "매출(원)", "원가(원)"], rows: [...list.map((r) => [r.code, r.name, r.revenue, r.cost]), ["", "프로젝트 코드 없음", unassigned.revenue, unassigned.cost], ["", "합계", sumRev, sumCost]] }],
     },
   };
   return {

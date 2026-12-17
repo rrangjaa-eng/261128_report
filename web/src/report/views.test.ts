@@ -139,7 +139,7 @@ describe("프로젝트 예산", () => {
 
 describe("대표가 한 번에 알아보는 보고", () => {
   it("금액은 억·만 원, 여유 = 가장 적을 때 잔액 − 최소 보유현금", async () => {
-    const { eok } = await import("./format");
+    const { eok } = await import("../calc/money");
     expect(eok(447_700_000)).toBe("4억 4,770만");
     expect(eok(84_100_000)).toBe("8,410만");
     expect(eok(100_000_000)).toBe("1억");

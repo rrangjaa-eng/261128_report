@@ -1,29 +1,20 @@
 // 결재 보고서 안 그림(SVG). 인쇄용 흑백·회색: 확정 = 검정 실선, 예상·계획 = 회색 점선.
 // 축은 한 개(원 단위, 눈금은 "4억"처럼), 격자는 옅은 실선, 점마다 숫자를 달지 않고 끝·가장 낮은 곳만 적는다.
 // 점에는 <title>을 달아 화면에서 올리면 금액이 보인다(인쇄엔 안 나옴).
-import { esc, won } from "./format";
-import { amt, wonT } from "../calc/money";
+import { esc } from "./format";
+import { amt, eokAxis, wonT } from "../calc/money";
 
 const W = 680;
 const INK = "#000", MID = "#6b6b6b", LIGHT = "#b5b5b5", GRID = "#e2e2e2", TXT = "#444";
 
-/** 축·끝 이름표용 짧은 금액: 4.2억, 3,500만 */
-export const short = (v: number) => {
-  const a = Math.abs(v), s = v < 0 ? "−" : "";
-  if (a >= 1e8) return `${s}${+(a / 1e8).toFixed(a >= 1e9 ? 0 : 1)}억`;
-  if (a >= 1e4) return `${s}${amt(a / 1e4)}만`;
-  return `${s}${a.toLocaleString("ko-KR")}`;
-};
 /** 눈금 글자: 눈금 간격에 맞춰 자릿수를 늘린다(값이 거의 일정할 때 「2.4억」이 여러 번 나오던 것 고침).
- *  간격이 1억 단위보다 잘면 소수 자리를 늘리고, 그래도 같으면 「만」 단위로 적는다. */
+ *  간격이 1억 단위보다 잘면 소수 자리를 늘리고, 그래도 같으면 「만」 단위로 적는다. 꼴은 calc/money eokAxis 한 곳. */
 export function tickLabels(ticks: number[]): string[] {
-  const plain = ticks.map(short);
-  if (new Set(plain).size === plain.length) return plain;
-  for (const d of [2, 3]) {
-    const t = ticks.map((v) => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a >= 1e8 ? `${s}${+(a / 1e8).toFixed(d)}억` : short(v); });
+  for (const d of [undefined, 2, 3] as const) {
+    const t = ticks.map((v) => eokAxis(v, d));
     if (new Set(t).size === t.length) return t;
   }
-  return ticks.map((v) => `${v < 0 ? "−" : ""}${amt(Math.abs(v) / 1e4)}만`);
+  return ticks.map((v) => eokAxis(v, "만"));
 }
 function niceStep(raw: number) {
   const p = 10 ** Math.floor(Math.log10(raw || 1));
@@ -102,7 +93,7 @@ export function lineChart(o: { label: string; x: string[]; series: LineSeries[];
     const path = segs.filter((g) => g.length > 1).map((g) => `<polyline points="${g.join(" ")}" fill="none" stroke="${dashed ? MID : INK}" stroke-width="2"${dashed ? ` stroke-dasharray="5 3"` : dotted ? ` stroke-dasharray="0.1 4" stroke-linecap="round"` : ""} stroke-linejoin="round"/>`).join("");
     const dots = n <= 14 ? s.values.map((v, i) => (v == null ? "" : dotted ? `<rect x="${X(i) - 2.5}" y="${Y(v) - 2.5}" width="5" height="5" fill="#fff" stroke="${INK}" stroke-width="1.5"/>` : `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="${dashed ? "#fff" : INK}" stroke="${dashed ? MID : INK}" stroke-width="1.5"/>`)).join("") : "";
     const li = s.values.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0).pop();
-    if (li != null) ends.push({ x: X(li) + 6, y: Y(s.values[li]!) + 4, text: short(s.values[li]!), dashed, dotted });
+    if (li != null) ends.push({ x: X(li) + 6, y: Y(s.values[li]!) + 4, text: eokAxis(s.values[li]!), dashed, dotted });
     const end = "";
     const hits = s.values.map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="8" fill="transparent"><title>${esc(o.x[i])} ${esc(s.label)}: ${wonT(v)}</title></circle>`)).join("");
     return path + dots + end + hits;
@@ -179,15 +170,15 @@ export function stackBar(o: { label: string; parts: { label: string; value: numb
   let x = x0;
   const segs = parts.map((p, i) => {
     const sw = (p.value / max) * w, fi = FILLS[o.parts.indexOf(p)] ?? "#fff";
-    const r = `<rect x="${x.toFixed(1)}" y="${y}" width="${sw.toFixed(1)}" height="${h}" fill="${fi}" stroke="${INK}" stroke-width="1"><title>${esc(p.label)} ${won(p.value)}</title></rect>` +
-      (i === 0 && o.parts.indexOf(p) === 0 && sw > 90 ? `<text x="${(x + 8).toFixed(1)}" y="${y + 19}" fill="#fff">${esc(p.label)} ${short(p.value)}</text>` : "");
+    const r = `<rect x="${x.toFixed(1)}" y="${y}" width="${sw.toFixed(1)}" height="${h}" fill="${fi}" stroke="${INK}" stroke-width="1"><title>${esc(p.label)} ${amt(p.value)}</title></rect>` +
+      (i === 0 && o.parts.indexOf(p) === 0 && sw > 90 ? `<text x="${(x + 8).toFixed(1)}" y="${y + 19}" fill="#fff">${esc(p.label)} ${eokAxis(p.value)}</text>` : "");
     x += sw;
     return r;
   }).join("");
   const tx = o.target ? x0 + (o.target.value / max) * w : null;
   const tgt = tx == null ? "" : `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${y - 8}" y2="${y + h + 6}" stroke="${INK}" stroke-width="2"/>` +
-    `<text x="${(tx < 120 ? tx + 4 : Math.min(tx, W - 4)).toFixed(1)}" y="${y - 12}" text-anchor="${tx < 120 ? "start" : "end"}" fill="${TXT}">${esc(o.target!.label)} ${short(o.target!.value)}</text>`;
-  const leg = legendRow(o.parts.flatMap((p, i) => (p.value > 0 ? [{ label: `${p.label} ${short(p.value)}`, fill: FILLS[i]! }] : [])), y + h + 24);
+    `<text x="${(tx < 120 ? tx + 4 : Math.min(tx, W - 4)).toFixed(1)}" y="${y - 12}" text-anchor="${tx < 120 ? "start" : "end"}" fill="${TXT}">${esc(o.target!.label)} ${eokAxis(o.target!.value)}</text>`;
+  const leg = legendRow(o.parts.flatMap((p, i) => (p.value > 0 ? [{ label: `${p.label} ${eokAxis(p.value)}`, fill: FILLS[i]! }] : [])), y + h + 24);
   return svg(y + h + 34, o.label, `${segs}${tgt}${leg}`);
 }
 function legendRow(items: { label: string; fill: string }[], y: number) {

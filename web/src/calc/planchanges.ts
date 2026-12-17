@@ -11,7 +11,7 @@ import type { Captures } from "../localstore";
 import type { RawRow } from "./journal";
 import { normDate, type JournalLine } from "./journal";
 import { inGroup } from "./accounts";
-import { amt, parseAmount } from "./money";
+import { amt, parseAmount, signedAmt } from "./money";
 import { isOriginAccount, planOriginKey, tradeKey, voucherKey } from "./keys";
 import { planMonthOf } from "./parts";
 import { withPlanDirection } from "./plandir";
@@ -74,14 +74,13 @@ export interface ChangeRow {
 /** ISO 시각 → 서울 날짜 YYYYMMDD. */
 export const seoulDay = (iso: string) => seoulYmd(iso);
 const md = (d: string) => `${d.slice(4, 6)}/${d.slice(6, 8)}`;
-const won = (n: number | null | undefined) => amt(n);
 const dirOf = (io: string): "in" | "out" => (io === "입금" ? "in" : "out");
 
 /** 앞 값 → 뒤 값 한 줄 설명. */
 export function stepNote(p: { d: string; a: number } | null, n: { d: string; a: number }): string {
   if (!p) return "처음 본 날";
   const out: string[] = [];
-  if (p.a !== n.a) out.push(`${n.a > p.a ? "+" : "−"}${won(Math.abs(n.a - p.a))}`);
+  if (p.a !== n.a) out.push(`${signedAmt(n.a - p.a)}`);
   if (p.d !== n.d) { const g = daysBetween(p.d, n.d); out.push(g > 0 ? `${g}일 미뤄짐` : `${-g}일 당겨짐`); }
   return out.join(" · ") || "그대로";
 }
@@ -119,7 +118,7 @@ export function classifyGone(p: { tradeCode: string; dir: "in" | "out"; amount: 
   if (hit) {
     used.add(voucherKey(hit));
     const dep = DEP(hit.account) ? hit : (byV.get(voucherKey(hit)) ?? []).find((x) => DEP(x.account));
-    return { kind: "입출금됨", note: `${md(hit.date)} ${dep?.accountName || "예금"} ${p.dir === "out" ? "출금" : "입금"} ${won(p.amount)}` };
+    return { kind: "입출금됨", note: `${md(hit.date)} ${dep?.accountName || "예금"} ${p.dir === "out" ? "출금" : "입금"} ${amt(p.amount)}` };
   }
   const orig = mine.some((l) => l.date === p.origin && originAcc(l) && (p.dir === "out" ? l.credit : l.debit) > 0);
   if (orig) return { kind: "아직 안 나감", note: "원전표 장부에 있음 · 입출금 없음 · 예정일이 수집 범위 밖일 수 있음" };
