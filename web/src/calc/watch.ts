@@ -28,7 +28,8 @@ export interface WatchCol { label: string; unit: WatchUnit | null }
 export interface WatchLine { key: string; cells: (string | number | null)[]; flag: WatchFlag }
 export interface WatchTable { cols: WatchCol[]; rows: WatchLine[] }
 /** 오른쪽 자세히: 고른 목록 줄의 표 + (표에서 한 줄을 고르면) 아래 「왜 늘었나」 원인 표들 + 계산식·쓴 자료·기간 설명. */
-export interface WatchDetail extends WatchTable { why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
+/** pickWhy: 표에서 줄을 고르면 why(원인 표)가 나오는 항목(지금은 아낄 곳). 없으면 화면은 줄을 고르게 하지 않는다. */
+export interface WatchDetail extends WatchTable { pickWhy?: true; why?: (WatchTable & { by: string })[]; extra?: (WatchTable & { title: string })[]; how: string }
 
 /** 장부에 없어 직접 넣는 칸(사용자 카드 2026-12-17: 장부 + 직접 넣는 칸). 저장은 이 브라우저 설정의 WATCH_NOTES 한 값. */
 export const WATCH_NOTES = "watchNotes";
@@ -185,6 +186,7 @@ export function buildWatch(i: WatchInput): Watch {
     "cost-save": (pick) => ({
       cols: [col("계정", null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원"), col("늘어난 비율", "%"), col("매출 대비(올해)", "%"), col("매출 대비(작년)", "%")],
       rows: save.rows.map((r) => ({ key: r.code, cells: [r.name, r.now, r.prev, r.diff, r.rate, r.shareNow, r.sharePrev], flag: r.flag })),
+      pickWhy: true,
       ...(pick && save.rows.some((r) => r.code === pick) ? { why: WHY.map((w) => ({
         by: w.label, cols: [col(w.label, null), col("올해", "원"), col("작년 같은 기간", "원"), col("늘어난 금액", "원")],
         rows: costWhy(i.lines, i.prevLines, { ...p, code: pick }, w.by).map((x) => ({ key: x.key, cells: [x.name, x.now, x.prev, x.diff], flag: null })),

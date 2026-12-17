@@ -74,7 +74,6 @@
 .closing .tb-carry th.tb-why { width: 32%; }
 .closing .tb-items th.tb-when { width: 14%; }
 .closing td.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; }
-.closing .tb-items tr.grp th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 10px; }
 .closing .tb-open { all: unset; cursor: pointer; }
 .closing .tb-open:focus-visible { outline: 2px solid var(--ink); }
 .closing .tb-result tr.tb-net td, .closing .tb-items tfoot td { border-top: 1px solid var(--ink); }

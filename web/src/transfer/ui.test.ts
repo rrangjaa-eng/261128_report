@@ -25,7 +25,7 @@ describe("지급 화면", () => {
   });
   it("고를 줄(왼쪽)과 파일에 넣을 줄(오른쪽)을 두 칸으로 나눔", () => {
     const h = renderTransfer(base());
-    expect(h).toMatch(/<div class="pay-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">.*<\/div><table class="pay-list">/);
+    expect(h).toMatch(/<div class="pay-cols md-cols"><div class="pay-col"><div class="pay-lhead"><label class="pay-date">.*<\/div><table class="pay-list">/);
     expect(h.indexOf('class="pay-result"')).toBeGreaterThan(h.indexOf('</table></div>'));
   });
   it("계좌 없는 거래처는 그 줄에 「계좌 넣기」, 누르면 바로 아래 입력 칸", () => {

@@ -103,14 +103,15 @@ const twoPeers = new WeakMap<Element, Map<Element, { nat: number; set: (n: numbe
 const narrow = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
 const keptPage = new Map<string, number>();   // 다시 그려도 기억할 「지금 쪽 첫 줄 번호」
 /** 줄(과 딸린 줄)을 쪽으로 나눈다. PC는 줄마다 잰 높이로 감싼 칸을 꽉 채우고(pager.ts cutPages), 휴대폰·fixed 는 per0 줄씩.
- *  first = 지금 쪽의 첫 줄 번호: 쪽 크기가 바뀌어도(다시 잼) 이 줄이 든 쪽을 보인다. 고른 줄(is-target)이 있으면 그 줄이 든 쪽. */
+ *  first = 지금 쪽의 첫 줄 번호: 쪽 크기가 바뀌어도(다시 잼) 이 줄이 든 쪽을 보인다. 고른 줄(is-target·is-sel)이 있으면 그 줄이 든 쪽. */
 function pageRows(rows: HTMLElement[], anchor: Element, per0: number, tails?: Map<HTMLElement, HTMLElement[]>, opt: PageOpt = {}): void {
   const key = opt.key;
   if (rows.length <= Math.min(per0, 3)) return;
   const even = (n: number) => Array.from({ length: Math.max(1, Math.ceil(rows.length / n)) }, (_, i) => i * n);
   let cuts = even(per0), page = 0, cut = 0;   // cut = 그래도 넘쳐 덜어 낸 높이
   let first = key ? keptPage.get(key) ?? 0 : 0;
-  const target = rows.findIndex((r) => r.classList.contains("is-target"));
+  // 고른 줄은 filterTable 과 같게 is-target·is-sel 둘 다(STANDARD 「스크롤」: 고른 줄이 있는 쪽을 연다).
+  const target = rows.findIndex((r) => r.classList.contains("is-target") || r.classList.contains("is-sel"));
   if (target >= 0) first = target;
   const nav = document.createElement("nav");
   nav.className = "ft-pager no-print"; nav.setAttribute("aria-label", "페이지");
