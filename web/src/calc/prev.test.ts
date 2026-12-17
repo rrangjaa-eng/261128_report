@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { prevYearJournal, carryForwardMatch, coversMonths, joinYears } from "./prev";
+import { prevYearJournal, carryForwardMatch, coversMonths, joinYears, bookYears } from "./prev";
 import { receivables } from "./receivables";
 import { expectedInflows } from "./inflow";
 import { projectResults, parseProjects } from "./projects";
@@ -42,6 +42,16 @@ describe("prevYearJournal (작년 분개장 점검)", () => {
     const c = [line("20251215", "2", "81100", 7, 0), line("20260105", "3", "81100", 2, 0)];
     expect(joinYears(p, c, 2026).map((l) => l.debit)).toEqual([1, 2]);
     expect(joinYears(null, c, 2026)).toBe(c);
+  });
+  it("bookYears: 해는 올해 분개장의 가장 늦은 날의 해(엑셀로 합친 분개장 첫 줄이 작년 12월이어도), 작년 분개장이 있으면 올해 쪽에 섞인 작년 줄은 뺌", () => {
+    const r = (d: string, no: string, acct: string, dr: number, cr: number) => ({ da_date: d, no_acct: no, sq_acttax2: `${d}${no}${acct}`, cd_acctit: acct, nm_acctit: "", mn_bungae1: dr, mn_bungae2: cr });
+    const cur = [r("20251215", "1", "83100", 7, 0), r("20251215", "1", "10300", 0, 7), r("20260105", "1", "83100", 2, 0), r("20260105", "1", "10300", 0, 2)];
+    const prev = [r("20251210", "1", "83100", 1, 0), r("20251210", "1", "10300", 0, 1)];
+    const b = bookYears(cur, prev);
+    expect(b.year).toBe(2026);
+    expect(b.prev?.check.status).toBe("ok");
+    expect(b.lines.map((l) => l.date)).toEqual(["20260105", "20260105"]);
+    expect(bookYears(cur, null).lines.length).toBe(4);   // 작년 분개장이 없으면 올해 분개장 그대로
   });
   it("모은 자료에서 올해 분개장과 따로 꺼냄", () => {
     const part = (rows: unknown[]) => ({ label: "", parts: { k: { at: "2026-11-30T00:00:00Z", rows } } });

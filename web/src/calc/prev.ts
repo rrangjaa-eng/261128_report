@@ -54,12 +54,16 @@ export function joinYears(prevBook: readonly JournalLine[] | null, lines: Journa
 }
 
 /** 올해·작년 분개장 원문 → 손익에 쓰는 두 해 줄 한 곳(올해는 마감 대체 전표 뺀 줄, 작년은 prevYearJournal 의 book).
- *  해 = 올해 분개장 첫 줄의 해, 올해 분개장이 없으면(1월 초) 작년 분개장 첫 줄의 해 + 1. 비용표·경영 살핌·업무 보고가 같이 쓴다. */
+ *  해 = 올해 분개장의 가장 늦은 날의 해(엑셀로 합친 분개장 첫 줄이 작년 12월일 수 있음), 올해 분개장이 없으면(1월 초) 작년 분개장 가장 늦은 해 + 1.
+ *  작년 분개장을 쓸 수 있으면 올해 쪽은 올해 날짜만(섞인 작년 줄을 두 번 세지 않음, joinYears 와 같은 규칙). 비용표·경영 살핌·업무 보고가 같이 쓴다. */
 export function bookYears(cur: RawRow[], prevRows: RawRow[] | null | undefined): { lines: JournalLine[]; year: number | null; prev: PrevJournal | null } {
-  const lines = withoutClosingTransfer(normalizeJournal(cur).lines);
-  const firstPrev = prevRows?.length ? normalizeJournal(prevRows.slice(0, 50)).lines[0] : undefined;
-  const year = lines[0] ? +lines[0].date.slice(0, 4) : firstPrev ? +firstPrev.date.slice(0, 4) + 1 : null;
-  return { lines, year, prev: year ? prevYearJournal(prevRows ?? null, year) : null };
+  const all = withoutClosingTransfer(normalizeJournal(cur).lines);
+  const last = (ls: JournalLine[]) => ls.reduce((m, l) => (l.date > m ? l.date : m), "");
+  const lc = last(all), lp = lc ? "" : prevRows?.length ? last(normalizeJournal(prevRows).lines) : "";
+  const year = lc ? +lc.slice(0, 4) : lp ? +lp.slice(0, 4) + 1 : null;
+  const prev = year ? prevYearJournal(prevRows ?? null, year) : null;
+  const lines = year && prev?.book?.length ? all.filter((l) => l.date >= `${year}0101`) : all;
+  return { lines, year, prev };
 }
 
 /** lines 에 year 해 from~to 달(1~12)마다 줄이 하나라도 있는가. 일부 달만 있는 작년 장부로 「작년 같은 기간」을 0원이라 하지 않으려고(결산·비용 같이 씀). */

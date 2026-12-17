@@ -9,7 +9,7 @@ import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
 import { renderClosing } from "../closing/view";
 import { groupOf } from "../closing/classify";
-import { groupOf as acctGroup } from "../calc/accounts";
+import { parentCode } from "../calc/accounts";
 import { isCode } from "../calc/accounts";
 import { statementRows } from "../calc/statement";
 import { normalizeJournal } from "../calc/journal";
@@ -80,7 +80,7 @@ const tbBal = new Map(tb.map((r) => [String(r.cd_acctit), n(r.llp) - n(r.rrp)]))
   if (/^\d{8}$/.test(tbDay0)) for (const l of normalizeJournal(inp.journalRows).lines) {   // 계산에 쓴 줄(엑셀로 바꾼 달 포함)
     if (l.date <= tbDay0 || l.date > `${tbDay0.slice(0, 4)}1231` || !PLG.has(groupOf(l.account) ?? "")) continue;
     // 시산표는 세목을 계정(앞 세 자리 + 00)으로 묶어 내기도 한다: 시산표에 있는 코드로 더한다.
-    const parent = `${acctGroup(l.account) ?? l.account}00`;
+    const parent = parentCode(l.account);
     const k = tbBal.has(l.account) || !tbBal.has(parent) ? l.account : parent;
     tbBal.set(k, (tbBal.get(k) ?? 0) + l.debit - l.credit);
   }

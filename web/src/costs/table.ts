@@ -9,8 +9,6 @@ import { EXPENSE_SECS, plRows, plSum } from "../calc/profit";
 import type { CostAccount } from "../report/model";
 import { readPair } from "../calc/money";
 import { NO_TRADE, tradeKey } from "../calc/keys";
-import { normalizeJournal } from "../calc/journal";
-import { withoutClosingTransfer } from "../calc/statement";
 import { bookYears, coversMonths } from "../calc/prev";
 import { salesTotal } from "../calc/sales";
 import { inputsFromCaptures } from "../calc/fromCaptures";
@@ -149,7 +147,8 @@ const ymd = (year: string, m: number, d: string) => `${year}${String(m).padStart
 const prevOf = (prevLines: JournalLine[] | null, py: string, o: Period) => (coversMonths(prevLines, py, o.from, o.to) ? prevLines : null);
 /** 그 기간 장부 매출(calc/sales.ts salesTotal 한 곳). */
 const salesOf = (lines: JournalLine[], year: string, o: Period) => Math.round(salesTotal(lines, ymd(year, o.from, "01"), ymd(year, o.to, "31")).amount);
-const share = (v: number | null, sales: number | null) => (v === null || !sales ? null : v / sales);
+/** 매출 대비. 매출이 0 이하(반품이 더 많은 기간)면 비율이 뜻이 없어 null. */
+const share = (v: number | null, sales: number | null) => (v === null || sales === null || sales <= 0 ? null : v / sales);
 
 export interface Saving {
   code: string; name: string;

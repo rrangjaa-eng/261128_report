@@ -90,9 +90,9 @@ export function withoutClosingTransfer(lines: JournalLine[]): JournalLine[] {
   return closing.size ? lines.filter((l) => !closing.has(key(l))) : lines;
 }
 
-/** 작년 손익(작년 분개장). until(YYYYMMDD)까지. 마감 대체 전표는 뺀다(withoutClosingTransfer). cost = 원가 + 판관비(법인세 빼고). */
-export function prevYearPL(lines: JournalLine[], until: string): PLSum {
-  const by = plSum(withoutClosingTransfer(lines), { to: until, key: (x) => x.sec });
+/** 작년 손익. book = 마감 대체 전표를 뺀 작년 줄(calc/prev.ts prevYearJournal 의 book, 여기서 다시 빼지 않음). until(YYYYMMDD)까지. cost = 원가 + 판관비(법인세 빼고). */
+export function prevYearPL(book: JournalLine[], until: string): PLSum {
+  const by = plSum(book, { to: until, key: (x) => x.sec });
   const g = (k: PLSection) => by.get(k) ?? 0;
   return { revenue: g("매출"), cost: g("원가") + g("판관비"), nonOpIncome: g("영업외수익"), nonOpExpense: g("영업외비용") };
 }
