@@ -1,6 +1,6 @@
 // 「지금 모으기」: 확장이 위하고·인트라넷 화면을 열고 [조회]·줄 고르기·쪽 넘기기만 한다.
 // 저장·입력·승인 버튼은 누르지 않는다. 한 단계가 끝까지 받아졌을 때만 그 자료를 바꿔 넣는다(중간에 멈추면 예전 자료 유지).
-import { sameAsThisYear, pickYearSelect, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
+import { sameAsThisYear, pickYearSelect, hasYearSelect, intranetYears, pageShape, nextPagerIndex, planMonths, monthsByYear, smartaScreenUrl, intranetPageUrl, pageSig, pageGap, listNo, STEPS, pickSteps, WEHAGO_SCREENS, HR_SCREENS, hrYears, CLOSE_SCREENS, closeYears, seoulYearOf, closeYearMismatch, keepMissingOpening, CARD_SCREEN, cardDiagParts, cardRunPlan, cardListProblem, excelResult, excelCardKey, thisYearScreenUrl, yearScreenUrl, cardYearOf, splitCardCaptures, cardCapturesNote, screenInfo, baseDate, trialFingerprint, decidePrevJournal, pickSmartaTab, companyCheck, cnoOf, COMPANY_KEY } from "./auto-lib.js";
 import { pickDetails } from "./lib.js";
 
 // 사용자 결정(2026-12-02): 지난달 + 이번 달 + 오늘 기준 3개월 뒤 달까지(12/2 → 11월~3월). 예전(2026-11-30)은 이번 달부터 6개월.
@@ -454,65 +454,30 @@ export function makeCollector({ replaceSources: save }) {
     } finally { /* 탭은 위에서 닫음 */ }
   }
 
-  // 인트라넷 목록: 첫 쪽부터 차례로 열어 표만 읽는다. 빈 쪽이나 앞 쪽과 같은 쪽이 나오면 끝.
-  // 쪽마다 번호가 1씩 이어지는지 보고(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
-  async function intranet(s, kind, source, store = source) {
+  // 인트라넷 목록(프로젝트·지급요청) 읽기는 이 함수 하나다(0.11.19, 2026-12-17 사용자 「땜빵 말고 근원부터」: 올해·내년·작년 목록이 같은 길).
+  // kind: project | payment, year: 읽을 해(서울 날짜 기준), store: 저장 자리(올해 = intranet_projects·intranet_payments, 그 밖 = …_next·…_prev).
+  // ① 1쪽을 주소로 연다. ② 연도 칸이 그 해가 아니면 그 해를 고른다(인트라넷은 연도를 주소가 아니라 화면 칸으로 바꾸고, 고른 해를 로그인에 기억한다,
+  //    2026-12-01·12-17 사용자 확인). ③ 고르지 않았으면 쪽 주소로, 골랐으면 화면의 쪽 링크를 눌러 끝까지 읽는다(주소로 넘기면 기억된 해로 돌아갈 수 있음).
+  // ④ 쪽마다 번호가 1씩 이어지는지(pageGap), 끝에서 마지막 번호가 1인지 본다. 어긋나면 이번 것은 버리고 예전 자료를 둔다(빠진 목록을 저장하지 않음).
+  // ⑤ 끝나면(실패해도) 연도 칸을 처음 해로 돌려 둔다: 본인이 보던 화면·다음 수집이 바뀌지 않게.
+  // 올해가 아닌 자리만: 받은 것이 올해 목록과 같으면 그 해 목록이 아니므로 비우고, 실패하면 까닭을 「진단」 조각으로 남긴다(올해 자리는 실패해도 건드리지 않음).
+  async function intranetList(s, kind, year, store) {
+    const source = kind === "project" ? "intranet_projects" : "intranet_payments";
+    const own = store === source;   // 올해 자리
+    // 받을 것이 없을 때도 줄 없는 조각 하나를 남긴다: 사이트 「받을 때」가 받은 것으로 알아보게(진단 조각과 달리 받은 것).
+    const none = (why) => replaceSources({ [store]: { 없음: { rows: [], info: { 없음: why } } } });
+    if (year === null) { await none("새 인트라넷 첫 해 전"); s.note = "받을 해 없음(새 인트라넷 첫 해 전)"; return; }
+    const idKey = kind === "project" ? "pro_num" : "quo_num";
     const tab = await openTab({ url: "about:blank", active: false });
-    const parts = {};
-    const seen = new Set();
-    let rows = 0, ended = false, last = null;
-    try {
-      for (let n = 1; n <= MAX_PAGES && !ended; n++) {
-        const wait = waitCaptured(tab.id, (m) => m.source === source, 30000);
-        await chrome.tabs.update(tab.id, { url: intranetPageUrl(kind, n, rows) });
-        const got = await wait;
-        if (!got) {
-          if (n === 1) throw new Error("목록을 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음)");
-          throw new Error(`${n}쪽을 읽지 못했습니다`);
-        }
-        const m = got.at(-1);
-        // 첫 쪽에 목록 표가 없으면(로그인 화면·오류 화면·화면 모양 바뀜) 빈 목록이 아니라 읽기 실패다. 예전 목록을 지우지 않는다(코덱스 검토 확장 H06).
-        if (n === 1 && !m.rows?.length && m.listed === false) throw new Error("목록 표를 찾지 못했습니다(화면 모양이 바뀌었거나 로그인이 풀렸을 수 있음). 예전 목록은 그대로 둡니다");
-        const sig = pageSig(m.rows);
-        if (!sig || seen.has(sig)) {
-          // 2쪽이 1쪽과 같으면 쪽 넘기기가 안 먹은 것: 1쪽만 남기면 자료가 줄어드니 멈춘다.
-          if (sig && n === 2) throw new Error("2쪽이 1쪽과 같습니다(쪽 넘기기가 안 됨)");
-          ended = true;
-          break;
-        }
-        const gap = pageGap(last, m.rows);
-        if (gap) throw new Error(`${n}쪽: ${gap}. 이번 목록은 저장하지 않았습니다`);
-        seen.add(sig);
-        parts[m.key] = m.rows;
-        rows += m.rows.length;
-        const ln = listNo(m.rows.at(-1));
-        if (ln !== null) last = ln;
-        s.note = `${n}쪽 · ${rows.toLocaleString("ko-KR")}줄`;
-      }
-      if (!ended) throw new Error(`${MAX_PAGES}쪽을 넘겨도 끝이 나오지 않았습니다`);
-      if (last !== null && last !== 1) throw new Error(`마지막 번호가 ${last}입니다(1까지 와야 함). 이번 목록은 저장하지 않았습니다`);
-      await replaceSources({ [store]: parts });
-    } finally {
-      chrome.tabs.remove(tab.id).catch(() => {});
-    }
-  }
-
-  // 내년 프로젝트 목록(0.9.2). 인트라넷은 연도를 주소가 아니라 화면의 고르는 칸으로 바꾼다(2026-12-01 사용자 확인).
-  // 0.9.0·0.9.1 은 주소에 gyear 를 붙였고, 인트라넷이 올해 목록을 그대로 돌려줘 올해 목록이 내년 것으로 저장됐다.
-  // ① 목록을 열어 연도 칸을 찾고 내년을 골라 조회 ② 화면의 쪽 링크를 눌러 끝까지 ③ 내용이 올해 목록과 같으면 저장하지 않음
-  // ④ 끝나면(실패해도) 연도 칸을 원래대로 돌려 둔다: 연도가 로그인에 남는 방식이면 다음 수집·본인 화면이 내년으로 열리기 때문.
-  async function intranetYear(s, year, store) {
-    const source = "intranet_projects", list = intranetPageUrl("project", 1, 0);
-    const tab = await openTab({ url: "about:blank", active: false });
-    // 0.9.3: 한 일을 차례로 적어 둔다(화면 짜임만. 자료 값은 아님). 실패하면 내년 목록 자리에 「진단」으로 남겨 까닭을 찾는다.
+    // 한 일을 차례로 적어 둔다(화면 짜임만. 자료 값은 아님, 0.9.3). 올해가 아닌 자리에서 실패하면 「진단」으로 남겨 까닭을 찾는다.
     const trail = [];
-    let cleared = false;   // 내년 목록을 비웠음(쓰기는 단계 끝에 한꺼번에 하므로 아래 진단이 저장소 대신 이것을 본다, 0.11.5)
+    let cleared = false;   // 그 해 목록을 비웠음(쓰기는 단계 끝에 한꺼번에 하므로 아래 진단이 저장소 대신 이것을 본다, 0.11.5)
     const mark = (step, m, extra) => trail.push({ step, ...(m ? pageShape(m, year) : {}), ...(extra || {}) });
-    const open = async () => {
+    const load = async (url, label) => {
       const wait = waitCaptured(tab.id, (m) => m.source === source, 30000);
-      await chrome.tabs.update(tab.id, { url: list });
+      await chrome.tabs.update(tab.id, { url });
       const m = (await wait)?.at(-1) ?? null;
-      mark("목록 열기", m);
+      mark(label, m);
       return m;
     };
     const pick = async (m, y) => {
@@ -529,65 +494,94 @@ export function makeCollector({ replaceSources: save }) {
       if (now !== String(y)) throw new Error(`${y}년을 골랐는데 화면은 ${now || "알 수 없는 연도"}입니다`);
       return got;
     };
+    const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
     let before = "";
     try {
-      const m0 = await open();
+      const m0 = await load(intranetPageUrl(kind, 1, 0), "목록 열기");
       if (!m0) throw new Error("목록을 읽지 못했습니다(인트라넷 로그인이 필요할 수 있음)");
-      before = pickYearSelect(m0.selects, year)?.now || "";
-      let m = await pick(m0, year);
+      // 첫 쪽에 목록 표가 없으면(로그인 화면·오류 화면·화면 모양 바뀜) 빈 목록이 아니라 읽기 실패다. 예전 목록을 지우지 않는다(코덱스 검토 확장 H06).
+      if (!m0.rows?.length && m0.listed === false) throw new Error("목록 표를 찾지 못했습니다(화면 모양이 바뀌었거나 로그인이 풀렸을 수 있음). 예전 목록은 그대로 둡니다");
+      const sel = pickYearSelect(m0.selects, year);
+      before = sel?.now || "";
+      if (!sel && hasYearSelect(m0.selects)) {
+        // 연도 칸은 있는데 그 해 보기가 없다: 그 해 목록이 없는 것(올해가 아닌 자리). 올해 보기가 없는 것은 화면이 바뀐 것이다.
+        if (own) throw new Error(`연도 칸에 ${year}년 보기가 없습니다(화면 모양이 바뀌었을 수 있음). 예전 목록은 그대로 둡니다`);
+        await none(`${year}년 보기가 없음`);
+        s.note = `${year}년 보기가 없음(그 해 목록 없음)`;
+        return;
+      }
+      const picked = !!sel && sel.now !== String(year);
+      let m = picked ? await pick(m0, year) : m0;
       const parts = {}, seen = new Set();
-      let rows = 0, last = null;
+      let rows = 0, last = null, ended = false;
       for (let n = 1; n <= MAX_PAGES; n++) {
         const sig = pageSig(m.rows);
-        if (!sig || !m.rows.some((r) => listNo(r) !== null)) break;   // 그 연도에 프로젝트가 없거나(합계 줄만) 끝쪽
-        if (seen.has(sig)) throw new Error(`${n}쪽이 앞 쪽과 같습니다(쪽 넘기기가 안 됨)`);
+        if (!sig || !m.rows.some((r) => listNo(r) !== null)) { ended = true; break; }   // 그 해에 줄이 없거나(합계 줄만) 끝 쪽
+        if (seen.has(sig)) {
+          // 쪽 주소로 넘길 때 끝을 지나면 마지막 쪽이 다시 올 수 있다. 2쪽이 1쪽과 같거나 링크로 넘겼는데 같으면 쪽 넘기기가 안 된 것.
+          if (picked || n === 2) throw new Error(`${n}쪽이 앞 쪽과 같습니다(쪽 넘기기가 안 됨)`);
+          ended = true;
+          break;
+        }
         const gap = pageGap(last, m.rows);
         if (gap) throw new Error(`${n}쪽: ${gap}. 이번 목록은 저장하지 않았습니다`);
         seen.add(sig);
-        parts[`page=${n === 1 ? 1 : rows}&gyear=${year}`] = m.rows;
+        // 쪽 이름: 주소로 읽었으면 화면이 준 이름(page=N), 링크로 읽었으면 주소가 바뀌지 않으므로 지어 붙인다. 올해가 아닌 자리·고른 해는 gyear 를 붙인다(사이트가 해를 알아봄).
+        const base = picked ? `page=${kind === "project" ? (n === 1 ? 1 : rows) : n}` : m.key;
+        parts[own && !picked ? base : `${base}&gyear=${year}`] = m.rows;
         rows += m.rows.length;
         const ln = listNo(m.rows.at(-1));
         if (ln !== null) last = ln;
-        s.note = `${year}년 ${n}쪽 · ${rows.toLocaleString("ko-KR")}줄`;
-        if (last === 1) break;                             // 번호 1까지 왔으면 끝
-        const i = nextPagerIndex(m.pager, rows, n + 1);
-        if (i < 0) break;
-        const wait = waitCaptured(tab.id, (x) => x.source === source, 30000);
-        const r = await tell(tab.id, { type: "goPage", index: i });
-        const got = r?.ok ? (await wait)?.at(-1) ?? null : null;
-        mark(`${n + 1}쪽`, got, { 누른링크: m.pager?.[i] || null });
-        if (!got) throw new Error(`${n + 1}쪽을 읽지 못했습니다`);
-        if (pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${n + 1}쪽으로 넘기자 ${year}년 조회가 풀렸습니다. 이번 목록은 저장하지 않았습니다`);
-        m = got;
+        s.note = `${own ? "" : `${year}년 `}${n}쪽 · ${rows.toLocaleString("ko-KR")}줄`;
+        if (last === 1) { ended = true; break; }   // 번호 1까지 왔으면 끝
+        if (picked) {
+          const i = nextPagerIndex(m.pager, kind === "project" ? rows : n + 1, n + 1);
+          if (i < 0) { ended = true; break; }
+          const wait = waitCaptured(tab.id, (x) => x.source === source, 30000);
+          const r = await tell(tab.id, { type: "goPage", index: i });
+          const got = r?.ok ? (await wait)?.at(-1) ?? null : null;
+          mark(`${n + 1}쪽`, got, { 누른링크: m.pager?.[i] || null });
+          if (!got) throw new Error(`${n + 1}쪽을 읽지 못했습니다`);
+          if (pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${n + 1}쪽으로 넘기자 ${year}년 조회가 풀렸습니다. 이번 목록은 저장하지 않았습니다`);
+          m = got;
+        } else {
+          const got = await load(intranetPageUrl(kind, n + 1, rows), `${n + 1}쪽`);
+          if (!got) throw new Error(`${n + 1}쪽을 읽지 못했습니다`);
+          if (sel && pickYearSelect(got.selects, year)?.now !== String(year)) throw new Error(`${n + 1}쪽이 ${year}년 목록이 아닙니다. 이번 목록은 저장하지 않았습니다`);
+          m = got;
+        }
       }
+      if (!ended) throw new Error(`${MAX_PAGES}쪽을 넘겨도 끝이 나오지 않았습니다`);
       if (last !== null && last !== 1) throw new Error(`마지막 번호가 ${last}입니다(1까지 와야 함). 이번 목록은 저장하지 않았습니다`);
-      // 내용으로 확인한다: 올해 목록과 같으면 내년 목록이 아니다. 저장하지 않고, 예전에 잘못 저장된 것도 비운다.
-      const all = (await chrome.storage.local.get("captures")).captures || {};
-      const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
-      if (sameAsThisYear(flat(parts), flat(all[source]?.parts))) {
-        await replaceSources({ [store]: {} });
-        cleared = true;
-        throw new Error(`${year}년 목록을 받지 못했습니다(올해 목록과 같음). 내년 목록은 비워 두었습니다`);
+      if (!own) {
+        // 내용으로 확인한다: 올해 목록과 같으면 그 해 목록이 아니다. 저장하지 않고, 예전에 잘못 저장된 것도 비운다.
+        const all = (await chrome.storage.local.get("captures")).captures || {};
+        if (sameAsThisYear(flat(parts), flat(all[source]?.parts), idKey)) {
+          await replaceSources({ [store]: {} });
+          cleared = true;
+          throw new Error(`${year}년 목록을 받지 못했습니다(올해 목록과 같음). ${year}년 목록은 비워 두었습니다`);
+        }
       }
       await replaceSources({ [store]: parts });
-      s.note = `${year}년 ${rows.toLocaleString("ko-KR")}줄`;
+      if (!own) s.note = `${year}년 ${rows.toLocaleString("ko-KR")}줄`;
     } catch (e) {
-      // 못 받은 까닭을 내년 목록 자리에 남긴다(줄 없는 조각 「진단」). 앞서 제대로 받아 둔 내년 목록이 있으면 그대로 둔다.
-      try {
-        const all = (await chrome.storage.local.get("captures")).captures || {};
-        const flat = (ps) => Object.values(ps || {}).flatMap((p) => (Array.isArray(p) ? p : p.rows || []));
-        const old = all[store]?.parts || {};
-        const keep = cleared || sameAsThisYear(flat(old), flat(all[source]?.parts)) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
-        await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
-      } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
+      // 올해가 아닌 자리: 못 받은 까닭을 「진단」 조각으로 남긴다. 앞서 제대로 받아 둔 그 해 목록이 있으면 그대로 둔다.
+      if (!own) {
+        try {
+          const all = (await chrome.storage.local.get("captures")).captures || {};
+          const old = all[store]?.parts || {};
+          const keep = cleared || sameAsThisYear(flat(old), flat(all[source]?.parts), idKey) ? {} : Object.fromEntries(Object.entries(old).filter(([k]) => k !== "진단").map(([k, p]) => [k, { at: p.at, rows: p.rows || [], info: p.info }]));
+          await replaceSources({ [store]: { ...keep, 진단: { rows: [], info: { 버전: chrome.runtime.getManifest().version, 연도: year, 오류: String(e?.message || e), 한일: JSON.stringify(trail).slice(0, 60000) } } } });
+        } catch { /* 진단을 못 남겨도 오류는 그대로 알린다 */ }
+      }
       throw e;
     } finally {
       // 연도 칸을 원래대로: 목록을 다시 열어 지금 연도가 처음과 다르면 처음 연도로 조회해 둔다.
       try {
-        const m = before ? await open() : null;
+        const m = before && before !== String(year) ? await load(intranetPageUrl(kind, 1, 0), "목록 다시 열기") : null;
         const now = m ? pickYearSelect(m.selects, before)?.now : "";
         if (m && now && now !== before) await pick(m, before);
-      } catch { /* 돌려놓기 실패는 다음 수집의 올해 목록 번호 검사가 잡는다 */ }
+      } catch { /* 돌려놓기 실패는 다음 수집이 연도 칸을 보고 다시 고른다 */ }
       chrome.tabs.remove(tab.id).catch(() => {});
     }
   }
@@ -598,7 +592,8 @@ export function makeCollector({ replaceSources: save }) {
   // 모두 못 읽으면(로그인 끊김 등) 예전 것을 둔다.
   async function paymentDetails(s) {
     const all = (await chrome.storage.local.get("captures")).captures || {};
-    const rows = Object.values(all.intranet_payments?.parts || {}).flatMap((p) => p.rows || []);
+    // 올해 ± 1년 목록의 요청 모두(0.11.19). 상세 열쇠는 pro_num·quo_num 이라 해가 달라도 겹치지 않는다.
+    const rows = ["intranet_payments", "intranet_payments_next", "intranet_payments_prev"].flatMap((k) => Object.values(all[k]?.parts || {}).flatMap((p) => p.rows || []));
     const d = new Date();
     const today = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
     const queries = pickDetails(rows, today);
@@ -647,6 +642,7 @@ export function makeCollector({ replaceSources: save }) {
   async function run(only) {
     status = { running: true, stopping: false, steps: [], finishedAt: "" };
     const ctx = { journalAt: "" };   // 분개장을 받은 시각(시산표 조각에 함께 남김)
+    const yrs = intranetYears();     // 올해·내년·작년은 한 번만 정한다(12/31 자정을 넘기는 수집도 같은 해로)
     const work = {
       journal: async (s, src) => { ctx.journalAt = (await journal(s, src)) || ""; },
       trial_balance: (s, src) => screen(s, src, "trial_balance", ctx),
@@ -662,9 +658,12 @@ export function makeCollector({ replaceSources: save }) {
       biz_income: (s, src) => hr(s, src, "biz_income"),
       other_income: (s, src) => hr(s, src, "other_income"),
       wht_filings: (s, src) => hr(s, src, "wht_filings"),
-      intranet_projects: (s) => intranet(s, "project", "intranet_projects"),
-      intranet_projects_next: (s) => intranetYear(s, new Date().getFullYear() + 1, "intranet_projects_next"),
-      intranet_payments: (s) => intranet(s, "payment", "intranet_payments"),
+      intranet_projects: (s) => intranetList(s, "project", yrs.now, "intranet_projects"),
+      intranet_projects_next: (s) => intranetList(s, "project", yrs.next, "intranet_projects_next"),
+      intranet_projects_prev: (s) => intranetList(s, "project", yrs.prev, "intranet_projects_prev"),
+      intranet_payments: (s) => intranetList(s, "payment", yrs.now, "intranet_payments"),
+      intranet_payments_next: (s) => intranetList(s, "payment", yrs.next, "intranet_payments_next"),
+      intranet_payments_prev: (s) => intranetList(s, "payment", yrs.prev, "intranet_payments_prev"),
       intranet_payment_details: (s) => paymentDetails(s),
     };
     // 단계 순서는 auto-lib STEPS(시험함): 분개장 바로 뒤에 시산표.

@@ -74,10 +74,39 @@ export function intranetPageUrl(kind, n, skip, gyear) {
 
 /** 내년 목록이라고 받은 것이 올해 목록과 같은 것인지: 번호 있는 줄의 pro_num 이 모두 올해 목록에 있으면 같다(0.9.2).
  *  2026-11-30 실제: gyear=2027 로 열었는데 인트라넷이 올해 목록 153줄을 그대로 돌려줬고, 주소만 보고 저장했다. */
-export function sameAsThisYear(nextRows, thisRows) {
-  const ids = (rows) => rows.filter((r) => listNo(r) !== null).map((r) => String(r.pro_num ?? "").trim()).filter(Boolean);
+/*  idKey: 줄 고유번호 칸. 프로젝트 = pro_num, 지급요청 = quo_num(같은 프로젝트 요청이 두 해 목록에 걸칠 수 있어 pro_num 으로는 못 가림, 0.11.19). */
+export function sameAsThisYear(nextRows, thisRows, idKey = "pro_num") {
+  const ids = (rows) => rows.filter((r) => listNo(r) !== null).map((r) => String(r[idKey] ?? "").trim()).filter(Boolean);
   const a = new Set(ids(thisRows)), b = ids(nextRows);
   return b.length > 0 && b.every((x) => a.has(x));
+}
+
+/** 새 인트라넷 첫 해(2026년 3월 시작). 그 전 프로젝트는 예전 인트라넷 파일로 들어오므로 이보다 앞선 해 목록은 읽지 않는다. */
+export const INTRANET_FIRST_YEAR = 2026;
+/** 올해 ± 1년(0.11.19, 2026-12-17 사용자): 인트라넷 기본 목록은 올해만 보이므로 내년·작년 목록을 따로 읽는다.
+ *  해는 서울 날짜로(12/31 밤에도 한국은 이미 새해일 수 있음). 작년이 새 인트라넷 첫 해보다 앞서면 null. */
+export function intranetYears(now = new Date()) {
+  const y = Number(new Date(now.getTime() + 9 * 3600000).toISOString().slice(0, 4));
+  return { prev: y - 1 >= INTRANET_FIRST_YEAR ? y - 1 : null, now: y, next: y + 1 };
+}
+
+/** 화면에 연도 고르는 칸이 있는지(그 연도 보기가 없어도): 이름이 gyear 이거나 연도 보기가 둘 이상인 칸. */
+export function hasYearSelect(selects) {
+  const isYear = (o) => /^\s*20\d{2}/.test(String(o?.value ?? "")) || /^\s*20\d{2}/.test(String(o?.text ?? ""));
+  return (selects || []).some((s) => s.name === "gyear" || (s.options || []).filter(isYear).length >= 2);
+}
+
+/** 본인이 인트라넷 목록을 볼 때 저절로 저장해도 되는가(0.11.19). 연도 칸에서 올해가 아닌 해를 골라 둔 화면은
+ *  주소가 올해 목록과 같아 올해 목록 자리를 덮어쓰게 되므로 저장하지 않는다(다른 해 목록은 「지금 모으기」가 따로 받음). */
+export function passiveIntranetOk(m, now = new Date()) {
+  if (!/^intranet_(projects|payments)$/.test(String(m?.source || ""))) return true;
+  const sels = (m.selects || []).filter((x) => hasYearSelect([x]));
+  const sel = sels.find((x) => x.name === "gyear") || (sels.length === 1 ? sels[0] : null);
+  if (!sel) return true;
+  const cur = (sel.options || []).find((o) => String(o.value) === String(sel.value));
+  const y = (/^\s*(20\d{2})/.exec(String(cur?.value ?? "")) || /^\s*(20\d{2})/.exec(String(cur?.text ?? "")) || [])[1];
+  if (!y) return true;
+  return Number(y) === intranetYears(now).now;
 }
 
 /** 연도 고르는 칸 찾기(0.9.2). 인트라넷 프로젝트 목록은 연도를 주소가 아니라 화면의 고르는 칸으로 바꾼다(2026-12-01 사용자 확인: 2027 조회해도 주소에 ? 없음).
@@ -209,7 +238,10 @@ export const STEPS = [
   { id: "wht_filings", label: HR_SCREENS.wht_filings.label, wehago: true },
   { id: "intranet_projects", label: "인트라넷 프로젝트 목록", wehago: false },
   { id: "intranet_projects_next", label: "인트라넷 프로젝트 목록(내년)", wehago: false },
+  { id: "intranet_projects_prev", label: "인트라넷 프로젝트 목록(작년)", wehago: false },
   { id: "intranet_payments", label: "인트라넷 지급 요청", wehago: false },
+  { id: "intranet_payments_next", label: "인트라넷 지급 요청(내년)", wehago: false },
+  { id: "intranet_payments_prev", label: "인트라넷 지급 요청(작년)", wehago: false },
   { id: "intranet_payment_details", label: "인트라넷 지급 요청 상세", wehago: false },
 ];
 

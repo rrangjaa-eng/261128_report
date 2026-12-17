@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { LEGACY_PAY_YEAR, legacyPayIndex, migratePayFixes, migrateRidList, payIdOf, payLabel, payReqKey } from "./payreq";
+import { emptyFixes } from "./fixes";
+
+const row = (번호: string, quo_num: string, 목록연도 = "2026") => ({ 번호, quo_num, pro_num: "1", 목록연도 });
+
+describe("지급 요청 고유 열쇠", () => {
+  it("quo_num(요청 고유번호)으로 구분한다. 목록 번호가 바뀌어도 같은 요청", () => {
+    expect(payReqKey(row("12", "4836"))).toBe("q4836");
+    expect(payReqKey(row("11", "4836"))).toBe("q4836");
+    expect(payIdOf(row("12", "4836"))).toBe("pay:q4836");
+  });
+  it("여러 견적을 묶은 요청(4836,4837)도 한 열쇠", () => {
+    expect(payReqKey(row("3", "4836,4837"))).toBe("q4836,4837");
+  });
+  it("다른 해 목록의 같은 번호는 다른 요청", () => {
+    expect(payReqKey(row("5", "5100", "2027"))).not.toBe(payReqKey(row("5", "4000", "2026")));
+  });
+  it("quo_num 이 없는 줄(예전 자료)만 번호로", () => {
+    expect(payReqKey({ 번호: "7" })).toBe("n7");
+    expect(payReqKey({})).toBe("");
+  });
+});
+
+describe("화면에 보이는 요청 이름", () => {
+  it("목록 번호가 있으면 #번호, 없으면 고유 키", () => {
+    expect(payLabel("2027-3", "pay:q4836_4837")).toBe("#2027-3");
+    expect(payLabel("", "pay:q12")).toBe("#q12");
+    expect(payLabel(undefined, "pay:n5")).toBe("#n5");
+  });
+});
+
+describe("번호로 저장된 값 옮기기(한 번)", () => {
+  it("2027년이 기본 연도가 되어 2026년 줄 번호가 「2026-5」꼴로 바뀌어도 옮길 수 있다", () => {
+    const idx = legacyPayIndex([
+      { 번호: "2026-5", quo_num: "100", 목록연도: "2026" },
+      { 번호: "5", quo_num: "900", 목록연도: "2027" },
+      { 번호: "2027-5", quo_num: "901", 목록연도: "2027" },
+    ]);
+    expect(idx).toEqual({ "5": "q100" });
+  });
+
+  const rows = [row("12", "4836"), row("13", "4900"), row("12", "5100", "2027")];
+  it("예전 값은 모두 2026년 목록 번호다", () => {
+    expect(LEGACY_PAY_YEAR).toBe("2026");
+    expect(legacyPayIndex(rows)).toEqual({ "12": "q4836", "13": "q4900" });
+  });
+  it("2027년 목록이 「2027-12」처럼 붙은 번호여도 2026년 번호만 쓴다", () => {
+    expect(legacyPayIndex([{ ...row("12", "4836") }, { 번호: "2027-12", quo_num: "5100", 목록연도: "2027" }])).toEqual({ "12": "q4836" });
+  });
+  it("직접 정한 것의 요청 열쇠를 고유번호로 옮긴다", () => {
+    const f = {
+      ...emptyFixes(),
+      payDates: { "12": { date: "20260529", at: "a" } },
+      planPairs: { "pay:12": { key: "ref:1", at: "a" } },
+      vouchers: { "pay:13": { key: "20260515-00002", at: "a" } },
+      amounts: { "pay:12": { side: "ledger" as const, request: 1, ledger: 2, at: "a" } },
+      seen: { "stale:pay:12": { at: "a" }, "oddapproval:pay:13": { at: "a", sig: "x" }, "nodetail:pay_12": { at: "a" }, "dup:20260224:00003,00004": { at: "a" }, "notplan:pay:99": { at: "a" } },
+    };
+    const r = migratePayFixes(f, rows);
+    expect(r.fixes.payDates).toEqual({ q4836: { date: "20260529", at: "a" } });
+    expect(Object.keys(r.fixes.planPairs)).toEqual(["pay:q4836"]);
+    expect(Object.keys(r.fixes.vouchers)).toEqual(["pay:q4900"]);
+    expect(Object.keys(r.fixes.amounts)).toEqual(["pay:q4836"]);
+    expect(Object.keys(r.fixes.seen).sort()).toEqual(["dup:20260224:00003,00004", "nodetail:pay_q4836", "notplan:pay:99", "oddapproval:pay:q4900", "stale:pay:q4836"]);
+    expect(r.fixes.seen["oddapproval:pay:q4900"]).toEqual({ at: "a", sig: "x" });
+    expect(r.moved).toBe(7);
+    // 지금 목록에 없는 번호는 지우지 않고 그대로 둔다(다음에 다시 옮긴다).
+    expect(r.left).toEqual(["seen notplan:pay:99"]);
+  });
+  it("옮길 것이 없으면 같은 객체(저장하지 않음)", () => {
+    const f = { ...emptyFixes(), planPairs: { "pay:q4836": { key: "ref:1", at: "a" } } };
+    expect(migratePayFixes(f, rows).fixes).toBe(f);
+  });
+  it("새 열쇠가 이미 있으면 새 것을 둔다", () => {
+    const f = { ...emptyFixes(), vouchers: { "pay:12": { key: "old", at: "a" }, "pay:q4836": { key: "new", at: "b" } } };
+    expect(migratePayFixes(f, rows).fixes.vouchers).toEqual({ "pay:q4836": { key: "new", at: "b" } });
+  });
+  it("금요일 출금 체크의 화면 id(pay_12)도 옮긴다", () => {
+    expect(migrateRidList(["pay_12", "plan_1", "pay_99"], { "12": "q4836,4837" })).toEqual({ ids: ["pay_q4836_4837", "plan_1", "pay_99"], moved: 1 });
+    const same = ["pay_q1"];
+    expect(migrateRidList(same, { "12": "q1" }).ids).toBe(same);
+  });
+});

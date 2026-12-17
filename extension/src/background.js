@@ -3,7 +3,7 @@
 import { SOURCES, replacedSource } from "./lib.js";
 import { makeCollector } from "./collect.js";
 import { checkRestore } from "./restore-lib.js";
-import { otherCompany, COMPANY_KEY } from "./auto-lib.js";
+import { otherCompany, COMPANY_KEY, passiveIntranetOk } from "./auto-lib.js";
 import { lawForOc } from "../../server/lawwatch.mjs";
 
 const STORE = "captures";
@@ -76,6 +76,8 @@ function onCaptured(m, sender, reply) {
   if (/^wehago_opening/.test(m.source || "") && !m.auto) { reply({ ok: true }); return false; }
   // 신용카드도 「지금 모으기」가 받은 것만 둔다(0.11.2). 모으기 창에서 온 것은 위 intercept 가 이미 받았다.
   if (m.source === "wehago_card") { reply({ ok: true }); return false; }
+  // 인트라넷에서 본인이 올해가 아닌 해를 골라 본 목록은 올해 목록 자리를 덮어쓰지 않게 저장하지 않는다(0.11.19).
+  if (!passiveIntranetOk(m)) { reply({ ok: true, skipped: "다른 해 목록" }); return false; }
   if (m.rows?.length) { save(m.source, m.key, m.rows).then(() => { saveOk(); reply({ ok: true }); }, (e) => reply({ ok: false, error: saveFailed(e) })); return true; }
   reply({ ok: true });
   return false;

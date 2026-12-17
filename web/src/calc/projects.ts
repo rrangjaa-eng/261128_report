@@ -8,6 +8,7 @@ import { buildTradeIndex, resolveTrade, type TradeLinks } from "./trades";
 import { tradeKey } from "./keys";
 import { payProject } from "./payments";
 import { evIso, evWon, type CheckResult } from "./checks";
+import { payIdOf } from "./payreq";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -55,13 +56,22 @@ export function parseProjects(rows: RawRow[]): { items: Project[]; unreadable: U
     const [quote, quoteFrom] = q !== null && q !== 0 ? [q, "견적금액" as const] : qBlank && pre !== null ? [pre, "사전견적" as const] : [null, null];
     items.push({
       code, name: str(r.행사명).replace(/^\s*\[[^\]]*\]\s*/, ""), client: str(r.클라이언트), dept: str(r.국), team: str(r.팀),
-      eventDate: normDate(r.행사일), invoicedRaw: str(r.계산서),
+      eventDate: eventDateOf(r.행사일), invoicedRaw: str(r.계산서),
       quote, quoteFrom, pre, budget, planRate,
       // 대표이사 칸은 늘 글자가 있다(실제 2026-11-30: 미승인 112·승인완료 40). '승인…'만 승인(예전엔 칸이 차 있으면 승인으로 봐 모두 끝난 것이 됐음).
       ceoApproved: /^승인/.test(str(r.대표이사)), mgmtApproved: /^승인/.test(str(r.관리팀)), leadApproved: r.팀장 === undefined || /^승인/.test(str(r.팀장)), leadDone: /^승인/.test(str(r.팀장)), proNum: str(r.pro_num), warnings,
     });
   }
   return { items, unreadable };
+}
+
+/** 인트라넷 행사일. 기간(「2027.02.01-2027.02.01」, 2026-12-17 실제 5건)이면 끝나는 날: 행사 뒤 대금 지급·계산서 기준이 행사가 끝난 날이라서.
+ *  끝이 시작보다 앞서거나 달력에 없는 날이면 모름(null). */
+export function eventDateOf(v: unknown): string | null {
+  const m = /^\s*(\d{4}[-./]?\d{1,2}[-./]?\d{1,2})\s*[-~]\s*(\d{4}[-./]?\d{1,2}[-./]?\d{1,2})\s*$/.exec(String(v ?? ""));
+  if (!m) return normDate(v);
+  const a = normDate(m[1]), b = normDate(m[2]);
+  return a && b && b >= a ? b : null;
 }
 
 export interface ProjectResult {
@@ -210,7 +220,7 @@ export function projectResults(lines: JournalLine[], projects: Project[], paymen
   const projectConflicts: string[] = [];
   const amb: { pid: string; code: string; trade: string; amt: number; partner: string; reg: string | null; cands: JournalLine[] }[] = [];
   for (const pay of payments) {
-    const pid = `pay:${str(pay.번호)}`;
+    const pid = payIdOf(pay);
     const pp = payProject(pay, projects);
     if (pp.conflict) { projectConflicts.push(pid); continue; }
     const code = pp.code;

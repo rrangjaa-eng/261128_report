@@ -24,6 +24,7 @@ import { factsFrom } from "../worklog/facts";
 import { readPayoutChecks } from "../payouts/checks";
 import { payoutsOn } from "../transfer/build";
 import { withPlanDirection } from "../calc/plandir";
+import { payReqKey } from "../calc/payreq";
 
 export interface AuditRow { table: string; rule: string; status: "통과" | "실패" | "확인 못 함"; detail: string }
 
@@ -406,12 +407,12 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
   const idle = mine.filter((r) => !["적용 중", "점검에서 내림"].includes(String(r.상태)));
   ok(L, "지금 자료에 대상이 있음", idle.length ? null : true, idle.length ? `${idle.length}건: ${idle.slice(0, 5).map((r) => `${r.종류} ${r.대상}(${r.상태})`).join(", ")}` : `${want}건 모두 적용`);
   const facts = factsFrom(all, fixes);
-  const byNo = new Map((inp.paymentRows ?? []).map((r) => [String(r.번호 ?? "").trim(), r]));
+  const byKey = new Map((inp.paymentRows ?? []).map((r) => [payReqKey(r), r]));
   const md = (d: string) => `${+d.slice(4, 6)}. ${+d.slice(6, 8)}.`;
-  const wrong = Object.keys(fixes.payDates).filter((no) => {
-    const r = byNo.get(no); if (!r) return false;
+  const wrong = Object.keys(fixes.payDates).filter((key) => {
+    const r = byKey.get(key); if (!r) return false;
     const due = String(r.지급예정일 ?? "").trim() || String(r.지급요청일 ?? "").trim(), d = due.replace(/\D/g, "").slice(0, 8);
-    const t = facts?.("지급요청", no) ?? "";
+    const t = facts?.("지급요청", `pay:${key}`) ?? "";
     return d.length === 8 && !t.includes(md(d));
   });
   // 금요일 출금 체크: 본인 확인표(대표 보고)와 지급(대량이체)이 같은 줄을 같은 체크로 본다.

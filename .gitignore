@@ -4,3 +4,4 @@ dist-ext/
 *.pem
 .claude/worktrees/
 e2e/out/
+latest.json*

@@ -14,6 +14,7 @@ import { isCost, isRevenue } from "./accounts";
 import { addMonths, daysBetween, monthOf } from "./util";
 import { payProject } from "./payments";
 import type { Project, ProjectResults } from "./projects";
+import { payIdOf } from "./payreq";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const won = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR")}원`;
@@ -207,7 +208,7 @@ export function stageRequestsFromRows(payRows: RawRow[], intranet: { code: strin
   for (const r of payRows) {
     const pp = payProject(r, intranet);
     if (!pp.code) { skipped++; continue; }
-    requests.push({ id: `pay:${str(r.번호)}`, code: pp.code, amount: parseLooseAmount(r.금액),
+    requests.push({ id: payIdOf(r), code: pp.code, amount: parseLooseAmount(r.금액),
       date: normDate(str(r.지급요청일)) ?? normDate(str(r.등록일).slice(0, 10)) });
   }
   return { requests, skipped };

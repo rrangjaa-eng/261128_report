@@ -40,7 +40,8 @@ export function projListHtml(ps: PickProject[]): string {
 /** 다음 할 일 한 줄(사용자 2026-12-07 「여러 개」): 할 일 · 기한(내일/이번 주/다음 주/날짜) · 기다리는 것 · 지우기. 이름이 같은 칸을 줄마다 둔다(저장은 줄 차례대로). */
 export const nextRow = (today: string, idx: number, n?: Next, defWeek = true, ph = "예: 증빙 수령 확인") => {
   const due = n?.due ?? (defWeek ? dueOf("week", today) : "");
-  const chips = [["1", "내일"], ["week", "이번 주"], ["next", "다음 주"]].map(([k, l]) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="${!!due && !n?.due && dueOf(k!, today) === due ? "true" : "false"}">${l}</button>`).join("");
+  // 새 줄은 기본 「이번 주」만 눌린 채로. 날짜로 견주면 목요일엔 「내일」과 같은 날이라 「내일」이 눌렸다(2026-12-17).
+  const chips = [["1", "내일"], ["week", "이번 주"], ["next", "다음 주"]].map(([k, l]) => `<button type="button" class="chip" data-duechip="${k}" aria-pressed="${!n?.due && defWeek && k === "week" ? "true" : "false"}">${l}</button>`).join("");
   const whos = [...new Set(["담당자 회신", "거래처 회신", "대표 결재", "세무사", "나", ...(n?.who ? [n.who] : [])])];
   return `<div class="wl-nrow"><input type="hidden" name="nextIdx" value="${idx}"><input name="nextWhat" value="${esc(n?.what ?? "")}" placeholder="${esc(ph)}" aria-label="다음에 할 일" title="입력하면 할 일에 올라가고, 끝낼 때 이 일과 이어집니다">
  <div class="wl-chips wl-due" role="group" aria-label="기한">${chips}<input type="date" name="nextDue" value="${esc(due)}" aria-label="기한 날짜"></div>
