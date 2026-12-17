@@ -25,7 +25,7 @@ const BAD = [
   /export\s*\{[^}]*\b(amt|wonT|eok|cnt)\b[^}]*\}/,   // money.ts 함수를 다른 파일에서 다시 내보내기(가져오는 길 두 벌)
   /toFixed\([^)]*\)\}?\s*["'`]?\s*(억|만)/,   // 짧은 억·만 꼴은 eokAxis
   new RegExp(`=>\\s*\\(?\\s*\\w+\\s*===?\\s*null\\s*\\?[^:]*:\\s*\`?(\\$\\{)?(${FNS})\\(`),   // 빈 값 글만 바꾸는 얇은 함수 — money 함수의 empty 인자로
-  /\$\{(?!cnt\(|withUnit\()[^{}`]+\}(건|개|행|명|곳|쪽|줄|회|묶음|가지|달)/,   // 건수·인원 꼴은 cnt(1,000 넘으면 쉼표, 소수 자릿수는 cnt(n, 2)). 「장」은 직함(팀장), 「번」은 번호(요청 12번)와 겹쳐 뺌
+  /\$\{(?!cnt\(|withUnit\()[^{}`]+\}(건|개|행|명|곳|쪽|줄|회|묶음|가지|달|배)/,   // 건수·인원 꼴은 cnt(1,000 넘으면 쉼표, 소수 자릿수는 cnt(n, 2)). 「장」은 직함(팀장), 「번」은 번호(요청 12번)와 겹쳐 뺌
   new RegExp(`["'][+−-]["']\\s*\\}\\$\\{(${FNS})\\(`),   // 「${나감 ? "−" : "+"}${amt(x)}」 — signedAmt
   /\$\{(?!cnt\(|withUnit\()[^{}`]+\}\s?(\/\s?\$\{cnt\(|(건|개|행|명|곳|쪽|줄|회)(?![가-힣]))/,   // 「${a}/${cnt(b)}」·「${n} 건」 — 쌍과 띄운 단위도 cnt
   /=>\s*\(?\s*\w+\s*===?\s*null\s*\?[^:]*:\s*`\$\{\w+\}[가-힣]+`/,   // 「n === null ? "–" : `${n}일`」 — withUnit(n, "일", "–")
@@ -80,6 +80,8 @@ describe("금액 꼴 한 곳", () => {
       "`${kOk}/${cnt(kAll)}`",
       "const days = (n: number | null) => (n === null ? \"–\" : `${n}일`);",
       "`${(r * 100).toFixed(1)}%`",
+      "`${(x.op / x.salary).toFixed(1).replace(\"-\", \"−\")}배`",
+      "`부채가 자기자본의 ${(v / 100).toFixed(1)}배`",
       "`${ratio(a, b)}%`",
       "const pc = (r: number) => pct(r);",
       "`${r >= g ? \"+\" : \"−\"}${pct(r - g)}`",
@@ -101,6 +103,7 @@ describe("금액 꼴 한 곳", () => {
       "`합계 ${cnt(xs.length)}건 · ${withUnit(n, \"명\")}`",
       "`${pct(r)} · ${signedPctPt(g, 0)} · ${pctPtT(t, 4)} · ${pctT(a, 4)}~${pctT(b, 4)}`",
       "style=\"width:${w}%\"",
+      "`${cnt(x.op / x.salary, 1)}배`",
     ];
     expect(bad.filter((l) => !hit(l))).toEqual([]);
     expect(good.filter(hit)).toEqual([]);

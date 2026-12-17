@@ -137,6 +137,9 @@ describe("금액 꼴", () => {
     expect(cnt(3.5, 2)).toBe("3.50");   // 인원 평균 등 소수 자릿수 고정(옛 toFixed(2)와 같음)
     expect(cnt(1234.56, 1)).toBe("1,234.6");
     expect(cnt(null)).toBe("—");
+    expect(cnt(-1.46, 1)).toBe("−1.5");   // 음수는 빼기 기호(금액 amt 와 같게). 옛 「배」 꼴은 toFixed+replace("-")로 손으로 바꿨다
+    expect(cnt(-0.04, 1)).toBe("0.0");    // 반올림해 0 이면 부호 없음
+    expect(cnt(-1234)).toBe("−1,234");
     expect(withUnit(null, "명")).toBe("—");
     expect(withUnit(1200, "명")).toBe("1,200명");
     expect(eokExact(200_000_000)).toBe("2억");

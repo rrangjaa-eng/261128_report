@@ -474,7 +474,7 @@ function teamOpTable(m: ReportModel, k: "month" | "ytd"): string {
     sga: xs.reduce((a, x) => a + x.sga, 0), op: xs.reduce((a, x) => a + x.op, 0), heads: xs.some((x) => x.heads == null) ? null : xs.reduce((a, x) => a + x.heads!, 0) });
   const hd = (h: number | null) => (h == null ? "모름" : k === "month" && Number.isInteger(h) ? `${cnt(h)}명` : `${cnt(h, 1)}명`);
   const per = (x: V) => (x.heads ? eok(Math.round(x.op / x.heads)) : "–");
-  const times = (x: V) => (x.salary ? `${(x.op / x.salary).toFixed(1).replace("-", "−")}배` : "–");
+  const times = (x: V) => (x.salary ? `${cnt(x.op / x.salary, 1)}배` : "–");
   const row = (label: string, x: V, cls = "", full = true) => `<tr${cls ? ` class="${cls}"` : ""}><td>${label}</td>` +
     (full ? n(eok(x.rev)) + n(eok(x.gp)) + n(pct(profitRatio(x.rev, x.gp))) : n("") + n("") + n("")) +
     n(eok(x.salary)) + n(eok(x.sga)) + n(`<b>${eok(x.op)}</b>`) + n(hd(x.heads)) + (full ? n(x.heads ? `<b>${per(x)}</b>` : per(x)) + n(times(x)) : n("") + n("")) + "</tr>";

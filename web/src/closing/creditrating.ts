@@ -185,7 +185,7 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
   if (f) {
     const d = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
     age = Math.max(0, (d(st.asOf) - d(f)) / 86_400_000 / 365.25);
-    ageText = `${f.slice(0, 4)}년 설립 · ${age.toFixed(1)}년`;
+    ageText = `${f.slice(0, 4)}년 설립 · ${cnt(age, 1)}년`;
   } else if (num(a.age) !== null) { age = num(a.age)!; ageText = `${age}년`; }
   out.push({ key: "age", value: ageText, src: "답", level: age === null ? "모름" : years(age) });
   const ceo = (a.ceo ?? "").trim(), cn = num(ceo);
@@ -212,7 +212,7 @@ function nonfinRows(st: Statements, i: CreditInput): { rows: Nonfin[]; age: numb
 }
 
 const PLAIN: Partial<Record<FinKey, (v: number) => string>> = {
-  debt: (v) => `부채가 자기자본의 ${(v / 100).toFixed(1)}배`,
+  debt: (v) => `부채가 자기자본의 ${cnt(v / 100, 1)}배`,
   equity: (v) => `총자산 가운데 자기자본 ${pctPt(v, 0)}`,
   borrow: (v) => `총자산 가운데 차입금 ${pctPt(v, 0)}`,
   current: (v) => `1년 안에 상환할 부채 대비 1년 안에 현금화되는 자산 ${pctPt(v, 0)}`,
