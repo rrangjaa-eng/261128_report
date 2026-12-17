@@ -41,6 +41,7 @@
 | 표 칸 | 14px |
 | 단추 | `.tool-btn` 14px, `.btn` 13.5px, 작은 단추 12.5~13px |
 | 숫자 칸(`td.n`) | 오른쪽 정렬, 같은 너비 숫자(`tabular-nums`) |
+| 표 첫 칸(팀·구분 이름) | 낱말 안에서 끊지 않는다(`word-break: keep-all` + `overflow-wrap: break-word`). `overflow-wrap: anywhere` 는 칸이 글자 하나 너비까지 줄어 이름이 세로로 쌓이므로 표 칸에 쓰지 않는다(예외: 업무일지 긴 글 칸, 휴대폰 쌓는 표)(2026-12-17, styles.standard.test.ts 가 막음) |
 
 ## 3. 화면 틀
 

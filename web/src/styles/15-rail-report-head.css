@@ -80,7 +80,7 @@
 .kdoc .grid td.cl .cl-t { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media screen and (max-width: 860px) { .kdoc table.grid.stack td.cl { width: auto; white-space: normal; } .kdoc table.grid.stack td.cl .cl-t { max-width: 100%; white-space: normal; } }
 /* 대표 주간 「입금 예정일이 지난 것」: 거래처명은 전체를 보임(사용자 2026-12-02). 칸이 모자라면 낱말 단위로 줄바꿈, 날짜·일수·금액은 한 줄 */
-.kdoc .grid td.cl.full { width: auto; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.kdoc .grid td.cl.full { width: auto; white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
 /* 출금 표 내용 칸: 요청 항목 한 줄, 넘치면 말줄임(사용자 2026-12-04) */
 .kdoc .grid td.wt .wt-t { display: inline-block; max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media print { .kdoc .grid td.wt .wt-t { max-width: 16em; } }

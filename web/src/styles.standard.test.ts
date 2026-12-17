@@ -57,4 +57,15 @@ describe("디자인 기준: CSS 쓰는 법", () => {
     const all = files.map(css).join("\n");
     expect(all).toMatch(/\.chk-md\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*2fr\)/);
   });
+  it("표 첫 칸(팀·구분 이름)은 글자마다 끊지 않는다(사용자 2026-12-17 「팀 이름이 세로로 나와서 표가 뚱뚱해졌잖아」)", () => {
+    // overflow-wrap: anywhere 는 칸의 가장 좁은 너비를 글자 하나로 만든다. 숫자 칸이 많은 표에서 첫 칸이 글자 하나 너비로 줄어
+    // 이름이 세로로 쌓였다. 긴 덩어리만 넘칠 때 끊는 break-word 를 쓴다(가장 좁은 너비는 가장 긴 낱말).
+    // 표 칸(td)에는 anywhere 를 쓰지 않는다. 클래스로 이름 칸을 고른 규칙(td.cl.full 등)도 같다.
+    // 예외: 업무일지 문서의 긴 글 칸(첫 칸은 07-worklog.css 에서 overflow-wrap: normal 로 따로 막음),
+    // 휴대폰 600px 이하 쌓는 표(칸이 표 칸이 아니라 격자 칸이라 너비를 나누지 않음).
+    const OK = new Set([".wl-doc .grid td .a, .wl-doc .grid td", ".kdoc table.grid.stack > tbody > tr > td"]);
+    const bad: string[] = [];
+    for (const f of files) for (const m of css(f).matchAll(/([^{}]*\btd\b[^{}]*)\{([^{}]*)\}/g)) if (/overflow-wrap:\s*anywhere/.test(m[2]) && !OK.has(m[1].trim())) bad.push(`${f}: ${m[1].trim()}`);
+    expect(bad).toEqual([]);
+  });
 });

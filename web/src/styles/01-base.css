@@ -95,7 +95,7 @@ td:first-child { word-break: break-all; }
 .check-more summary { cursor: pointer; color: var(--ink); padding: 4px 0; }
 .check-more table { margin-top: 4px; }
 .check-more .meta { margin-top: 2px; }
-.mm td:first-child { word-break: normal; overflow-wrap: anywhere; }
+.mm td:first-child { word-break: normal; overflow-wrap: break-word; }
 .mm-kind { display: block; color: var(--muted); font-size: 12px; }
 .mm.is-flip .mm-kind { color: #8a4b00; }
 .check-reasons { margin: 4px 0 0; padding-left: 1.2em; color: var(--muted); overflow-wrap: anywhere; }
