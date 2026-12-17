@@ -14,6 +14,8 @@ export interface CollectGroup {
   steps: string[];
   /** 이 묶음이 채우는 자료(받은 시각을 볼 곳). */
   sources: string[];
+  /** 받을 때 확장이 새해 자료가 오면 예전 해 것을 옮겨 두는 자리(확장 0.11.21, 작년 초기이월). 따로 받지 않아 받을 때 판단에는 쓰지 않는다. */
+  moved?: string[];
   every: Every;
   /** 화면의 「받는 주기」 글자. */
   everyLabel: string;
@@ -34,7 +36,7 @@ export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "fixed", label: "위하고 고정자산관리대장", sub: "", steps: ["fixed_assets"], sources: ["wehago_fixed_assets"], every: "month", everyLabel: "매달" },
   { key: "close", label: "위하고 재무상태표 · 이익잉여금처분계산서", sub: "올해·작년", steps: ["close_bs", "close_surplus"], sources: ["wehago_bs", "wehago_surplus"], every: "month", everyLabel: "매달" },
   { key: "prev", label: "위하고 작년 분개장 · 작년 말 시산표", sub: "작년 시산표가 그대로면 다시 받지 않음", steps: ["journal_prev"], sources: ["wehago_journal_prev", "wehago_trial_balance_prev"], every: "year", everyLabel: "해마다 1~3월", by: "newest" },
-  { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 거래처 값 포함", steps: ["opening"], sources: ["wehago_opening", "wehago_opening_trade"], every: "year", everyLabel: "해마다 1~3월" },
+  { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 거래처 값 포함", steps: ["opening"], sources: ["wehago_opening", "wehago_opening_trade"], moved: ["wehago_opening_prev", "wehago_opening_trade_prev"], every: "year", everyLabel: "해마다 1~3월" },
 ];
 
 export interface CollectPlanRow extends CollectGroup {

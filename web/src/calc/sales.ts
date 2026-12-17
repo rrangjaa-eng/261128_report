@@ -2,7 +2,7 @@
 import { isRevenue, plSection } from "./accounts";
 import type { JournalLine } from "./journal";
 import { lineId } from "./util";
-import { tradeKey } from "./keys";
+import { NO_TRADE, tradeKey } from "./keys";
 import { evIso, evWon, type CheckResult } from "./checks";
 
 const EPS = 1e-6;
@@ -27,9 +27,9 @@ export function byTrade(lines: JournalLine[], from: string, to: string, side: "s
     const sec = side === "sales" ? null : plSection(l.account);
     const ok = side === "sales" ? isRevenue(l.account) : sec === "원가" || sec === "판관비";
     if (!ok) continue;
-    const key = tradeKey(l.tradeCode) || l.tradeName || "";
+    const key = tradeKey(l.tradeCode);
     let r = m.get(key);
-    if (!r) { r = { tradeCode: l.tradeCode, tradeName: l.tradeName || (key ? key : "거래처 없음"), amount: 0, evidence: [] }; m.set(key, r); }
+    if (!r) { r = { tradeCode: key ? l.tradeCode : "", tradeName: key ? l.tradeName || key : NO_TRADE, amount: 0, evidence: [] }; m.set(key, r); }
     r.amount += side === "sales" ? revenueOf(l) : l.debit - l.credit;
     r.evidence.push(lineId(l));
   }

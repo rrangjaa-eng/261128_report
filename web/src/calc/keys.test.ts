@@ -180,7 +180,10 @@ describe("새로 들어온 자료도 코드로 자동으로 이어진다", () =>
     const after = linkStats({ ...x, prevJournalRows: [{ cd_acctit: "29300", cd_trade: "00256" }, { cd_acctit: "93100", cd_trade: "00300" }] }).find((s) => s.id === "loan-trade")!;
     expect([after.ok, after.of]).toEqual([1, 2]);
     expect(after.misses).toEqual(["300"]); // 이자(931) 줄만으로는 잇지 않는다
-    expect(after.note).toContain("작년 장부 1건");
+    expect(after.note).toContain("작년 장부·초기이월 1건");
+    // 두 해 넘게 움직임이 없는 차입금: 작년 장부에도 없지만 올해 초기이월의 거래처별 차입금 줄에 있으면 이어진다.
+    const op = linkStats({ ...x, openingRows: [{ cd_acctit: "26000", cd_trade: "300", mn_amt: 500 }, { cd_acctit: "26000", cd_trade: "256", mn_amt: 0 }] }).find((s) => s.id === "loan-trade")!;
+    expect([op.ok, op.misses]).toEqual([1, ["256"]]);   // 0원 줄은 잇지 않는다
   });
   it("프로젝트 코드가 빈 원가 줄: 넣었다가 되돌려 0원인 줄과 금액이 남는 줄을 나눠 보여 준다", () => {
     const ls = [
@@ -195,5 +198,32 @@ describe("새로 들어온 자료도 코드로 자동으로 이어진다", () =>
     // 위하고에서 코드를 넣어 다시 모으면 손대지 않아도 이어진다
     const fixed = ls.map((l) => (l.voucher === "50003" ? { ...l, projectCode: "26002" } : l));
     expect(linkStats({ ...base, journal: fixed, projectRows: [] }).find((x) => x.id === "journal-project")!.note).toContain("금액이 남는 줄 0줄 0원");
+  });
+});
+
+describe("linkPlanToJournal: 원전표가 작년인 자금계획 줄(연도 넘어갈 때 점검 「가」 #3)", () => {
+  const prev = [jl("20261215", "31", "25300", 0, 550_000, "777")];
+  const cur = [jl("20270105", "1", "25300", 0, 100_000, "888")];
+  const plan: PlanKeyRow[] = [{ id: "a", direction: "out", amount: 550_000, tradeCode: "777", remark: rmk("0000000777", "20261215") }];
+  it("작년 분개장을 함께 주면 작년 원전표로 잇는다", () => {
+    expect(linkPlanToJournal(plan, cur, prev)[0]).toMatchObject({ status: "하나", vouchers: ["20261215-31"], account: "253" });
+  });
+  it("작년 분개장이 없으면 예전처럼 장부에 없음", () => {
+    expect(linkPlanToJournal(plan, cur)[0]!.status).toBe("장부에 없음");
+  });
+});
+
+describe("자금계획 원전표 열쇠는 한 곳에서 읽는다(땜빵 조사 묶음 2)", () => {
+  const rmk = "매입 - 0000000101-2026100603-[지급예정일:2026.12.04]-(세금계산서교부분)";
+  it("planOriginKey(서버 기록 꼴)와 planRef(사이트 저장값 꼴)는 같은 원전표를 가리킨다", async () => {
+    const { planOriginKey, planRefOf } = await import("./keys");
+    expect(planOriginKey(rmk, "101")).toBe("101-2026100603");
+    expect(planRefOf(rmk, "0000000101")).toBe("0000000101-2026100603");
+  });
+  it("비고의 거래처코드가 그 줄 거래처코드와 다르면 열쇠 없음(어느 꼴이든)", async () => {
+    const { planOriginKey, planRefOf } = await import("./keys");
+    expect(planOriginKey(rmk, "102")).toBeNull();
+    expect(planRefOf(rmk, "102")).toBeNull();
+    expect(planRefOf("메모", "101")).toBeNull();
   });
 });

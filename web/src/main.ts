@@ -1,4 +1,5 @@
 // 확장에서 모은 자료를 이 브라우저에서 받아 요약해 보인다. 계산은 브라우저에서 하고, 자료 사본은 본인 버킷에 둔다(cloud.ts).
+import { NO_TRADE } from "./calc/keys";
 import { seoulYmd } from "./calc/util";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"; // 사이트 글꼴 하나(Pretendard)를 함께 실어 어느 PC에서나 같게 보이게
 import { profile, type Capture } from "./profile";
@@ -9,6 +10,7 @@ import { renderOverview, renderRun, renderSources, homeFigures, stopNote, type R
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { runIntegrity, type IntegrityReport } from "./calc/integrity";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, type Captures } from "./localstore";
+import { yearView } from "./calc/yearview";
 import { mountDrop, mountUpload, uploadFiles } from "./upload/ui";
 import { mountBackup } from "./backup/ui";
 import { makeClosing } from "./closing/ui";
@@ -113,7 +115,7 @@ function drawToday() {
   const invoiced = new Set<string>();
   for (const [i, a] of (m?.advice ?? []).entries()) {
     const inv = a.ref.startsWith("inv-") ? m?.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref) : undefined;
-    if (inv) { invoiced.add(inv.client.match(/^\[([^\]]+)\]/)?.[1] ?? ""); items.push(invoiceTodo(inv, a.ref, t)); continue; }
+    if (inv) { invoiced.add(inv.code); items.push(invoiceTodo(inv, a.ref, t)); continue; }
     const k = adviceKind(a.ref); items.push({ id: `adv${i}`, kind: k.kind, title: a.text, level: a.level ?? "확인", acts: [{ label: k.act, hash: `#own/${a.ref}`, pri: true }] }); }
   if (m && m.payouts.some((x) => x.checked) && m.fourWeeks.payDate >= t && !worklog.madeTransfer(m.fourWeeks.payDate))
     items.push({ id: "pay", kind: "자금", title: `${+m.fourWeeks.payDate.slice(5, 7)}월 ${+m.fourWeeks.payDate.slice(8, 10)}일 출금 대량이체 파일`, sub: "출금할 건을 확인하고 이체 파일을 만듭니다(금액은 위 「이번 금요일 출금」).", due: m.fourWeeks.payDate, acts: [{ label: "대량이체 파일", hash: "#money/pay", pri: true }] });
@@ -288,7 +290,7 @@ function findIndex(): FindItem[] {
   const w = (n: number) => `${(Math.round(n) || 0).toLocaleString("ko-KR").replace(/^-/, "−")}원`;
   const pc1 = (n: number | null) => (n == null ? "–" : `${n.toFixed(1).replace(/^-/, "−")}%`);
   const projects = projectFindItems(m);
-  const named = (t: { client: string }) => !!t.client && t.client !== "거래처 없음";
+  const named = (t: { client: string }) => !!t.client && t.client !== NO_TRADE;
   // 거래처 탭과 같은 줄(코드로 이은 것)이 있으면 미수·다음 입금·미지급까지. 없으면 이름으로 미수를 다시 셈하지 않는다(코드로만 잇기, 코덱스 검토 화면 틀 M15).
   const clientMore = (id: string): [string, string][] => { const c = m?.clients?.find((q) => q.id === id);
     return c ? [["미수", c.ar ? w(c.ar) : "없음"], ["약속일 지난 미수", c.arLate ? w(c.arLate) : "없음"], ["다음 입금 예정", c.nextIn ? `${c.nextIn.date.slice(5).replace("-", "/")} · ${w(c.nextIn.amount)}` : "없음"], ["미지급", c.ap ? w(c.ap) : "없음"]] : []; };
@@ -478,9 +480,13 @@ const recalc = makeRecalc([
     // 기준 시각 = 분개장·자금계획·지급요청서 중 가장 오래된 것(제안서 2차 5-2 4번). 자료별 「n시간 전」은 왼쪽 아래에.
     const at = hf.coreAt, stale = !!at && isStale(at);
     const each = hf.core.map((c) => `${c.label} ${c.at ? agoKo(c.at).replace(/^ · /, "") : "없음"}`).join("<br>");
-    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? `${whenKo(at)} 수집${agoKo(at)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함"), at ? `자료 기준 <b>${whenKo(at)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>` : "", stale);
+    // 1월 첫 전표 전·위하고 이월 전이면 무엇을 기준으로 셌는지 한 줄(calc/yearview.ts).
+    const book = lastAll ? yearView(lastAll, todaySeoul()).book : null;
+    const bookTag = book && book.year !== book.todayYear ? ` · ${book.year}년 말 기준` : book?.selfCarried ? ` · ${+book.year - 1}년 말 잔액으로 이월` : "";
+    shell.asOf((cloudView ? "읽기 전용 · " : "") + (at ? `${whenKo(at)} 수집${agoKo(at)}${stale ? " · 자료가 오래됨" : ""}` : "아직 수집 안 함") + bookTag, (at ? `자료 기준 <b>${whenKo(at)}</b><br><span title="수집 자료 ${hf.have} / ${hf.total}">${each}</span>` : "") + (book?.note ? `<br>${book.note}` : ""), stale);
   } },
-], () => ({ all: lastAll, fixes: own.fixes() }));
+  // 계산은 해별로 가른 자료로(calc/yearview.ts). 받은 자료(lastAll)는 자료 화면·수집 차이·클라우드에 그대로 쓴다.
+], () => ({ all: lastAll && yearView(lastAll, todaySeoul()).captures, fixes: own.fixes() }));
 
 /** 배당 판단 「함께 본 것」: 6개월 자금 전망에서 예상 입출금까지 넣은 가장 낮은 달말 잔액을 결산 칸에 넘긴다(값이 같으면 결산 칸은 다시 그리지 않음). */
 async function pushForecast() {

@@ -3,8 +3,9 @@
 // 잇는 키는 확실한 것만: 요청 ↔ 장부 원가 줄 = 프로젝트 코드 + 금액(projects.ts matched). 그 원가 전표의 외상매입금·미지급금·미지급비용 대변을
 // 그 거래처코드의 지급(차변)으로 먼저 생긴 것부터 지워, 다 지워진 날을 지급일로 본다. 전표에 예금 대변이 바로 있으면 그 전표일.
 // 파트너별 습관은 인트라넷 파트너 칸 글자가 똑같은 요청끼리만 묶는다(인트라넷 안의 같은 값, 장부 거래처와 이름으로 잇지 않음).
-import { groupOf, inGroup, isCost } from "./accounts";
-import type { JournalLine } from "./journal";
+import { groupOf, inGroup, isCost, openingToBalance } from "./accounts";
+import type { JournalLine, RawRow } from "./journal";
+import { parseAmount } from "./money";
 import { tradeKey, voucherKey } from "./keys";
 import { daysBetween, lineId } from "./util";
 
@@ -14,13 +15,28 @@ export interface MatchedRequest { payId: string; partner: string; reg: string | 
 const isLiab = (l: JournalLine) => inGroup(l.account, "payable") || inGroup(l.account, "accrued") || groupOf(l.account) === "262";
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]!; };
 
-/** lines: 작년 + 올해 분개장(장부일까지). */
+/** 거래처별 시작 잔액(외상매입금·미지급금·미지급비용, 대변 쪽 양수): 줄 첫날 앞에 이미 있던 몫. 초기이월 줄(cd_trade·정상 방향 금액)에서. */
+export type LiabStart = ReadonlyMap<string, number>;
+/** 지급 시기 시작 잔액에 쓰는 계정(외상매입금·미지급금 등 채무, 미지급비용 262). */
+export const isLiabStartAcct = (code: string) => inGroup(code, "payable") || inGroup(code, "accrued") || groupOf(code) === "262";
+export function liabStartOf(rows: RawRow[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    const code = String(r.cd_acctit ?? "").trim(), t = tradeKey(r.cd_trade), amt = parseAmount(r.mn_amt);
+    if (!t || amt === null || !isLiabStartAcct(code)) continue;
+    const bal = openingToBalance(code, amt);
+    if (bal !== null) out.set(t, (out.get(t) ?? 0) - bal);
+  }
+  return out;
+}
+
+/** lines: 작년 + 올해 분개장(장부일까지). start: 줄 첫날 앞 거래처별 미지급(있으면 먼저 지운다, 연도 넘어갈 때 점검 19번). */
 interface PaidIndex { vouchers: Map<string, JournalLine[]>; paidOn: Map<string, string> }
-// 같은 줄 배열이면 한 번만 계산(지급 요청 습관·원가 지급 습관이 함께 씀).
-const paidMemo = new WeakMap<readonly JournalLine[], PaidIndex>();
-function paidIndex(lines: readonly JournalLine[]): PaidIndex {
+// 같은 줄 배열·같은 시작 잔액이면 한 번만 계산(지급 요청 습관·원가 지급 습관이 함께 씀).
+const paidMemo = new WeakMap<readonly JournalLine[], { start: LiabStart | null; idx: PaidIndex }>();
+function paidIndex(lines: readonly JournalLine[], start: LiabStart | null = null): PaidIndex {
   const hit = paidMemo.get(lines);
-  if (hit) return hit;
+  if (hit && hit.start === start) return hit.idx;
   const vouchers = new Map<string, JournalLine[]>();
   const byTrade = new Map<string, JournalLine[]>();
   for (const l of lines) {
@@ -31,21 +47,24 @@ function paidIndex(lines: readonly JournalLine[]): PaidIndex {
   }
   // 거래처별: 세운 줄(대변) → 다 갚은 날
   const paidOn = new Map<string, string>();
-  for (const ls of byTrade.values()) {
+  for (const t of start?.keys() ?? []) if (!byTrade.has(t)) byTrade.set(t, []);
+  for (const [t, ls] of byTrade) {
     const sorted = [...ls].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (b.credit > 0 ? 1 : 0) - (a.credit > 0 ? 1 : 0)));
     const queue: { id: string; left: number }[] = [];
+    const s0 = start?.get(t) ?? 0;
+    if (s0 > 1e-6) queue.push({ id: "", left: s0 });   // 시작 잔액: 지워져도 지급일로 남기지 않는다(그 전표는 이 줄들에 없음)
     for (const l of sorted) {
       if (l.credit > 0) queue.push({ id: lineId(l), left: l.credit });
       let pay = Math.max(l.debit, 0);
       while (pay > 1e-6 && queue.length) {
         const q = queue[0]!, use = Math.min(q.left, pay);
         q.left -= use; pay -= use;
-        if (q.left <= 1e-6) { queue.shift(); paidOn.set(q.id, l.date); }
+        if (q.left <= 1e-6) { queue.shift(); if (q.id) paidOn.set(q.id, l.date); }
       }
     }
   }
   const out = { vouchers, paidOn };
-  paidMemo.set(lines, out);
+  paidMemo.set(lines, { start, idx: out });
   return out;
 }
 
@@ -57,8 +76,8 @@ function paidDate(vls: JournalLine[], date: string, paidOn: Map<string, string>,
   return liab.length && ds.every((d): d is string => !!d) ? ds.sort().at(-1) : undefined;
 }
 
-export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[]): PayTiming {
-  const { vouchers, paidOn } = paidIndex(lines);
+export function requestPayTiming(matched: MatchedRequest[], lines: JournalLine[], start: LiabStart | null = null): PayTiming {
+  const { vouchers, paidOn } = paidIndex(lines, start);
   const samples = new Map<string, number[]>(), all: number[] = [];
   for (const m of matched) {
     if (!m.reg) continue;
@@ -88,8 +107,8 @@ function costPaidDate(vls: JournalLine[], date: string, paidOn: Map<string, stri
 }
 /** lines: 작년 + 올해 분개장(장부일까지). eventOf: 인트라넷 프로젝트 코드 → 행사일. 표본이 COST_LAG_MIN 보다 적으면 null.
  *  한 전표에 프로젝트가 여럿이면 프로젝트마다 제 행사 달로 센다. 무게가 반반으로 갈리면 짧은 쪽(median 과 같음). */
-export function costPayLag(lines: readonly JournalLine[], eventOf: Map<string, string>, asOf: string): CostPayLag | null {
-  const { vouchers, paidOn } = paidIndex(lines);
+export function costPayLag(lines: readonly JournalLine[], eventOf: Map<string, string>, asOf: string, start: LiabStart | null = null): CostPayLag | null {
+  const { vouchers, paidOn } = paidIndex(lines, start);
   const mo = (d: string) => +d.slice(0, 4) * 12 + +d.slice(4, 6);
   const xs: { k: number; w: number }[] = [];
   for (const vls of vouchers.values()) {

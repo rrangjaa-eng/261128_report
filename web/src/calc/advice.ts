@@ -1,6 +1,7 @@
 // 조언: 계산 결과에 규칙을 대어 PC(브라우저) 안에서 만든다. 자료를 밖으로 보내지 않는다.
 // 모르는 값(null)은 규칙을 건너뛴다. 0 으로 보지 않는다.
 import type { CheckResult } from "./checks";
+import { tradeKey } from "./keys";
 
 export type Level = "주의" | "확인" | "참고";
 export interface Advice { id: string; level: Level; text: string }
@@ -10,7 +11,7 @@ export interface AdviceInput {
   months?: { lowest: { date: string; balance: number } | null };
   /** 가수금(대표 등) 잔액. 모르면 null. */
   suspense?: number | null;
-  receivables?: { tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
+  receivables?: { tradeCode: string; tradeName: string; open: { date: string | null; amount: number; ageDays: number | null }[] }[];
   uninvoiced?: { code: string; name: string; eventDate: string; days: number }[];
   requestsNotInPlan?: { payId: string; partner: string; amount: number }[];
   checks?: CheckResult[];
@@ -56,7 +57,7 @@ export function advise(inp: AdviceInput, rules: AdviceRules): Advice[] {
     if (!late.length) continue;
     const sum = late.reduce((s, o) => s + o.amount, 0);
     const oldest = Math.max(...late.map((o) => o.ageDays!));
-    out.push({ id: `aging:${t.tradeName}`, level: "확인", text: `${t.tradeName} 미수 ${won(sum)}이 ${agingDays}일 넘게 남아 있습니다(가장 오래된 것 ${oldest}일).` });
+    out.push({ id: `aging:${tradeKey(t.tradeCode)}`, level: "확인", text: `${t.tradeName} 미수 ${won(sum)}이 ${agingDays}일 넘게 남아 있습니다(가장 오래된 것 ${oldest}일).` });
   }
 
   for (const u of inp.uninvoiced ?? []) if (u.days > invoiceDays) {

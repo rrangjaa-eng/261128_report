@@ -237,6 +237,38 @@ describe("taxPayments", () => {
     // 12/5 에 미리 냄 → 12/10 줄 없음.
     expect(taxPayments([...ls, ...pay("20261205", 240)], [], "20261205", "20261231").items.find((i) => i.id === "tax:wht:202611:N1")).toBeUndefined();
   });
+  it("1월: 작년 10~12월에 미지급비용으로 옮긴 납부처(4대보험)는 작년 분개장으로 알아보고 12월분을 1/11에, 1월분은 12월분으로 어림(2026-12-17 연도 점검 6번)", () => {
+    const T = (d: string, v: string, a: string, dr: number, cr: number, t = "") => ({ ...line(d, v, a, dr, cr), tradeCode: t, tradeName: t ? "공단" : "" });
+    const month = (m: string, emp: number) => [
+      T(`${m}25`, `s${m}`, "25400", 0, emp, "N1"),
+      T(`${m}30`, `a${m}`, "25400", emp, 0, "N1"), T(`${m}30`, `a${m}`, "81700", emp, 0, "N1"), T(`${m}30`, `a${m}`, "26200", 0, emp * 2, "N1"),
+    ];
+    const pay = (d: string, amt: number) => [T(d, `p${d}`, "26200", amt, 0, "N1"), T(d, `p${d}`, "10300", 0, amt)];
+    const prev = [...month("202610", 100), ...pay("20261110", 200), ...month("202611", 110), ...pay("20261210", 220), ...month("202612", 120)];
+    const open = [{ cd_acctit: "26200", mn_amt: 240, cd_trade: "N1" }];
+    // 올해(2027) 전표 없음 + 기초 미지급비용 240(12월분).
+    const r = taxPayments([], [], "20270105", "20270228", [], open, prev);
+    expect(r.items.find((i) => i.id === "tax:wht:202612:N1")).toMatchObject({ amount: 240, due: "20270111" });
+    expect(r.expected.filter((e) => e.id.includes(":N1")).map((e) => [e.id, e.date, e.amount])).toEqual([["tax:wht:202701:N1:accrued", "20270210", 240]]);
+    // 작년 분개장이 없으면 예전처럼 알아보지 못한다(고치기 전 동작 확인용).
+    expect(taxPayments([], [], "20270105", "20270228", [], open).items.find((i) => i.id === "tax:wht:202612:N1")).toBeUndefined();
+  });
+  it("1월: 원천세 등 매달 납부처의 2월 몫 어림은 작년 12월 실제로 채운다", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T2", tradeName: "공단" });
+    const prev = ["10", "11", "12"].flatMap((m, i) => [W(`2026${m}10`, `e${i}`, 5, 0), W(`2026${m}25`, `d${i}`, 0, 7)]);
+    const open = [{ cd_acctit: "25400", mn_amt: 7, cd_trade: "T2" }];
+    const r = taxPayments([], [], "20270105", "20270228", [], open, prev);
+    expect(r.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ amount: 7, due: "20270111" });
+    expect([...r.items, ...r.expected].find((e) => e.id.startsWith("tax:wht:202701:T2"))).toMatchObject({ estimate: 7 });
+  });
+  it("2월: 지난 마감 달(1월)이 올해면 어림은 올해 1월 실제로(YYYYMM 과 YYYYMMDD 견줌 실수 막음)", () => {
+    const W = (d: string, v: string, dr: number, cr: number) => ({ ...line(d, v, "25400", dr, cr), tradeCode: "T2", tradeName: "공단" });
+    const prev = ["10", "11", "12"].flatMap((m, i) => [W(`2026${m}10`, `e${i}`, 5, 0), W(`2026${m}25`, `d${i}`, 0, 7)]);
+    const cur = [W("20270111", "f0", 7, 0), W("20270126", "f1", 0, 9)];
+    const open = [{ cd_acctit: "25400", mn_amt: 7, cd_trade: "T2" }];
+    const r = taxPayments(cur, [], "20270215", "20270331", [], open, prev);
+    expect([...r.items, ...r.expected].find((e) => e.id.startsWith("tax:wht:202702:T2"))).toMatchObject({ estimate: 9 });
+  });
   it("예수금은 납부처(거래처코드)별로: 1·7월에만 내 온 납부처는 반기 납부로 보고 1·7월 10일에만 잡는다", () => {
     const W = (d: string, v: string, dr: number, cr: number, code: string, name: string) => ({ ...line(d, v, "25400", dr, cr), tradeCode: code, tradeName: name });
     const ls = [
@@ -253,6 +285,8 @@ describe("taxPayments", () => {
     const t1 = jan.items.find((i) => i.id === "tax:wht:202612:T1")!;
     expect(t1).toMatchObject({ due: "20270111", amount: 60, period: "2026 하반기" });   // 60(기초) − 60 − 60 + 120 = 60
     expect(t1.how).toContain("반기 납부");
+    expect(t1).toMatchObject({ cycle: "semiannual", viaAccrual: false, payee: { code: "T1" } });
+    expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ cycle: "monthly", viaAccrual: false });
     expect(jan.items.find((i) => i.id === "tax:wht:202612:T2")).toMatchObject({ amount: 5, due: "20270111" });
   });
   it("반기 납부 추정 설명: 지난 마감 달 말 잔액을 적어 글의 숫자로 합이 맞는다(2026-12-07 제안서 21번)", () => {

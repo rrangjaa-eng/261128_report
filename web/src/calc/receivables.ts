@@ -5,7 +5,7 @@ import { inGroup, openingToBalance, type Group } from "./accounts";
 import type { JournalLine, RawRow } from "./journal";
 import { daysBetween, lineId } from "./util";
 import { evIso, evWon, type CheckResult, type Evidence } from "./checks";
-import { tradeKey } from "./keys";
+import { NO_TRADE, tradeKey } from "./keys";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const EPS = 1e-6;
@@ -96,8 +96,8 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
   const by = new Map<string, { code: string; name: string; lines: JournalLine[] }>();
   for (const l of lines) {
     if (l.date > asOf || !inGroup(l.account, "receivable")) continue;
-    const k = tradeKey(l.tradeCode) || l.tradeName;
-    const x = by.get(k) ?? { code: l.tradeCode || l.tradeName, name: l.tradeName, lines: [] };
+    const k = tradeKey(l.tradeCode);
+    const x = by.get(k) ?? { code: k ? l.tradeCode : "", name: k ? l.tradeName : NO_TRADE, lines: [] };
     if (!x.name) x.name = l.tradeName;
     x.lines.push(l); by.set(k, x);
   }
@@ -162,8 +162,8 @@ export function receivables(lines: JournalLine[], openingRows: RawRow[] | null, 
 export function payables(lines: JournalLine[], openingRows: RawRow[] | null, asOf: string): { trades: { tradeCode: string; tradeName: string; balance: number }[]; total: number; unknownOpening: number | null } {
   const m = new Map<string, { tradeCode: string; tradeName: string; balance: number }>();
   const add = (code: string, name: string, v: number) => {
-    const k = tradeKey(code) || code;
-    const x = m.get(k) ?? { tradeCode: code, tradeName: name, balance: 0 };
+    const k = tradeKey(code);
+    const x = m.get(k) ?? { tradeCode: k ? code : "", tradeName: k ? name : NO_TRADE, balance: 0 };
     x.balance += v; if (!x.tradeName) x.tradeName = name; m.set(k, x);
   };
   let unknownOpening: number | null = null;
@@ -177,8 +177,25 @@ export function payables(lines: JournalLine[], openingRows: RawRow[] | null, asO
   }
   for (const l of lines) {
     if (l.date > asOf || !(inGroup(l.account, "payable") || inGroup(l.account, "accrued"))) continue;
-    add(l.tradeCode || l.tradeName, l.tradeName, l.credit - l.debit);
+    add(l.tradeCode, l.tradeName, l.credit - l.debit);
   }
   const trades = [...m.values()].filter((t) => Math.abs(t.balance) > EPS).sort((a, b) => b.balance - a.balance);
   return { trades, total: trades.reduce((s, t) => s + t.balance, 0) + (unknownOpening ?? 0), unknownOpening };
+}
+
+/**
+ * 입금 습관(지난 1년, collection.ts)용: 작년 분개장으로 센 거래처별 「다 받은 매출」을 올해 것 앞에 붙인다(연도 넘어갈 때 점검 13번).
+ * 1월엔 올해 다 받은 매출이 거의 없어 습관이 비었다. 잔액·남은 매출(open)은 올해 것 그대로, 작년에만 있던 거래처는 잔액 0.
+ * 올해 계산이 작년 매출일을 붙여 지운 것(작년 말 잔액 → 올해 입금)은 올해 settled 에 있고, 작년 settled 는 작년 안 입금만이라 겹치지 않는다.
+ */
+export function withPriorSettled(trades: TradeReceivable[], prior: TradeReceivable[] | null): TradeReceivable[] {
+  if (!prior?.length) return trades;
+  const keyOf = (t: TradeReceivable) => tradeKey(t.tradeCode) || t.tradeCode;
+  const past = new Map<string, TradeReceivable>();
+  for (const t of prior) if (t.settled.length) past.set(keyOf(t), t);
+  if (!past.size) return trades;
+  const out = trades.map((t) => { const p = past.get(keyOf(t)); return p ? { ...t, settled: [...p.settled, ...t.settled] } : t; });
+  const seen = new Set(trades.map(keyOf));
+  for (const [k, p] of past) if (!seen.has(k)) out.push({ tradeCode: p.tradeCode, tradeName: p.tradeName, balance: 0, open: [], settled: p.settled, lastYearCollected: 0 });
+  return out;
 }

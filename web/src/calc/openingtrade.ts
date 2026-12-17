@@ -2,7 +2,7 @@
 // 작년 분개장(원장)에서 그 계정의 거래처별 순증감을 구해, 그 합이 초기이월 금액과 정확히 같을 때만 초기이월 줄을 거래처별 줄로 나눈다.
 // (작년이 첫 회계연도라 작년 초 잔액이 0 이면 같아진다. 다르면 작년 초 잔액을 모르는 것이라 나누지 않고 그대로 둔다 = 거래처 모름.)
 // 금액 합은 초기이월 그대로이고, 거래처코드가 없는 작년 줄이 있는 계정도 나누지 않는다. 이름으로 잇지 않는다.
-import { groupOf, openingToBalance } from "./accounts";
+import { groupOf, naturalAmount, openingToBalance } from "./accounts";
 import { parseAmount } from "./money";
 import type { JournalLine, RawRow } from "./journal";
 import { tradeKey } from "./keys";
@@ -30,11 +30,45 @@ export function wehagoTradeSplit(rows: RawRow[], amt: number): { code: string; n
   return null;
 }
 
+/** 계정 → 거래처(tradeKey) → 잔액(차변 − 대변). */
+export type TradeStart = Map<string, Map<string, { code: string; name: string; v: number }>>;
+
+/** 계정별 거래처 값 조각(확장 0.9.7): 조각 열쇠(또는 info.계정코드)가 계정코드. 「진단」 조각은 뺀다. 같은 계정이 여럿이면 늦게 받은 것. 없으면 null. */
+export function openingTradesOf(es: [string, { at: string; rows: unknown[]; info?: Record<string, unknown> }][]): Map<string, RawRow[]> | null {
+  const by = new Map<string, { at: string; rows: unknown[] }>();
+  for (const [k, p] of es) {
+    const code = String(p.info?.계정코드 ?? k).trim();
+    if (k === "진단" || !/^\d{3,}$/.test(code)) continue;
+    const old = by.get(code);
+    if (!old || p.at > old.at) by.set(code, p);
+  }
+  return by.size ? new Map([...by].map(([k, p]) => [k, p.rows as RawRow[]])) : null;
+}
+
+/**
+ * 어느 해 초기이월 → 거래처별로 나뉜 계정의 거래처별 잔액(차변 − 대변). 위하고 계정별 거래처 값으로 나뉜 계정만(합이 초기이월과 같을 때).
+ * 다음 해 초기이월을 「이 잔액 + 그해 전표 거래처별 증감」으로 나눌 때 쓴다(둘째 해부터는 작년 초 잔액이 0 이 아니다).
+ */
+export function tradeStartOf(openingRows: RawRow[], wehagoTrades: Map<string, RawRow[]> | null): TradeStart {
+  const out: TradeStart = new Map();
+  if (!wehagoTrades?.size) return out;
+  const split = openingByTrade(openingRows, null, wehagoTrades);
+  const done = new Set(split.split.map((x) => x.account));
+  for (const r of split.rows) {
+    const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt);
+    if (!done.has(code) || amt === null) continue;
+    const m = out.get(code) ?? out.set(code, new Map()).get(code)!;
+    m.set(tradeKey(r.cd_trade), { code: str(r.cd_trade), name: str(r.nm_trade), v: openingToBalance(code, amt, str(r.nm_acctit)) ?? amt });
+  }
+  return out;
+}
+
 /**
  * wehagoTrades: 위하고 거래처별초기이월에서 계정마다 받은 거래처별 값(계정코드 → 줄). 있으면 이것을 먼저 쓴다(장부 값 그대로).
  * 합이 초기이월과 다르면 쓰지 않고 작년 분개장으로 나누는 방법으로 넘어간다.
+ * prevStart: 작년 초 거래처별 잔액(tradeStartOf). 있으면 작년 순증감에 더한다(작년이 첫 해가 아니어도 나눌 수 있게).
  */
-export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] | null, wehagoTrades?: Map<string, RawRow[]> | null): { rows: RawRow[]; split: { account: string; trades: number; amount: number; from?: string }[]; kept: { account: string; reason: string }[] } {
+export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] | null, wehagoTrades?: Map<string, RawRow[]> | null, prevStart?: TradeStart | null): { rows: RawRow[]; split: { account: string; trades: number; amount: number; from?: string }[]; kept: { account: string; reason: string }[] } {
   const split: { account: string; trades: number; amount: number; from?: string }[] = [], kept: { account: string; reason: string }[] = [];
   if (wehagoTrades?.size) {
     const rest: RawRow[] = [], done: RawRow[] = [];
@@ -46,12 +80,13 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
       for (const x of xs) done.push({ ...r, mn_amt: x.v + 0, cd_trade: x.code, nm_trade: x.name });
       split.push({ account: code, trades: xs.length, amount: amt, from: "위하고" });
     }
-    const more = openingByTrade(rest, prevLines);
+    const more = openingByTrade(rest, prevLines, null, prevStart);
     return { rows: [...done, ...more.rows], split: [...split, ...more.split], kept: [...kept, ...more.kept] };
   }
   if (!prevLines?.length) return { rows: openingRows, split, kept };
   // 작년 원장: 계정코드(다섯 자리) → 거래처 → 차변 − 대변
-  const net = new Map<string, Map<string, { code: string; name: string; v: number }>>();
+  const net: TradeStart = new Map();
+  for (const [acct, m] of prevStart ?? []) net.set(acct, new Map([...m].map(([k, x]) => [k, { ...x }])));
   for (const l of prevLines) {
     if (!OPENING_BY_TRADE.includes(groupOf(l.account) ?? "")) continue;
     const m = net.get(l.account) ?? net.set(l.account, new Map()).get(l.account)!;
@@ -79,4 +114,22 @@ export function openingByTrade(openingRows: RawRow[], prevLines: JournalLine[] |
     split.push({ account: code, trades: n, amount: amt, from: "작년 분개장" });
   }
   return { rows, split, kept };
+}
+
+/** 거래처별 시작 잔액(tradeStartOf)을 초기이월 줄 꼴(계정·거래처·정상 방향 금액)로. 작년 거래처별 계산(작년 미수 등)에 초기이월로 넣을 때 쓴다. */
+export function tradeStartRows(start: TradeStart): RawRow[] {
+  const out: RawRow[] = [];
+  for (const [acct, m] of start) for (const t of m.values()) out.push({ cd_acctit: acct, cd_trade: t.code, nm_trade: t.name, mn_amt: naturalAmount(acct, t.v) ?? t.v });
+  return out;
+}
+
+/**
+ * 거래처별 시작 잔액(start)이 초기이월의 그 계정들(pick)을 모두 나눴나. 0원 아닌 계정이 하나라도 빠졌으면 false.
+ * 빠진 계정을 시작 잔액 0으로 보면, 작년 초 잔액을 받은 입금·낸 지급이 작년 새 매출·매입을 지운 것처럼 셈해진다.
+ */
+export function tradeStartCovers(openingRows: RawRow[], start: TradeStart, pick: (acct: string) => boolean): boolean {
+  return openingRows.every((r) => {
+    const code = str(r.cd_acctit), amt = parseAmount(r.mn_amt);
+    return !pick(code) || !amt || start.has(code);
+  });
 }

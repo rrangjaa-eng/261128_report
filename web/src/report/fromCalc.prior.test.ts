@@ -111,3 +111,19 @@ describe("1월에 여는 12월 월간 보고는 작년 분개장으로 센다", 
     expect(buildOwn(jan, "20270112", { minCash: null, focus: "month", until: "20251231" })).toBeNull();   // 2년 전 해
   });
 });
+
+// 연도 넘어갈 때 점검 4번: 1월 본인 확인표·주간의 「지난달」(작년 12월)은 작년 분개장에 있다. 0원으로 보이면 안 된다.
+describe("1월 본인 확인표의 지난달(작년 12월)은 작년 분개장으로 센다", () => {
+  const own = buildOwn(jan, "20270112", { minCash: null })!.model;
+  it("지난달 들고 남: 12/20 외주 출금 200", () => {
+    expect(own.lastMonth.month).toBe("2026-12");
+    expect(own.lastMonth.outTotal).toBe(200);
+    expect(own.evidence["out-out0"]?.map((e) => e.date)).toContain("2026-12-20");   // 근거 줄도 작년 줄로
+  });
+  it("지난달보다(12월): 매출 700·이익 500·출금 200", () => {
+    expect(own.prevMonth).toMatchObject({ month: "2026-12", sales: 700, profit: 500, out: 200 });
+  });
+  it("예상 채점용 지난 날 잔액(12월 날들)은 작년 줄로 거꾸로 낸다: 12/19 끝 1000, 12/20 끝 800", () => {
+    expect(own.fourWeeks.cashAt).toMatchObject({ "2026-12-19": 1000, "2026-12-20": 800, "2027-01-05": 790 });
+  });
+});

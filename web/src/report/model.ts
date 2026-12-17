@@ -62,7 +62,7 @@ export interface Receivable {
 export interface MonthSales extends Completeness {
   month: string; sales: Won;
   /** amount: 인트라넷 견적금액(없으면 사전견적). 둘 다 없으면 null(금액 모름, 0원으로 보이지 않게). */
-  invoicesDue: { id: string; date: string; client: string; amount: Won | null }[];
+  invoicesDue: { id: string; /** 프로젝트 코드(인트라넷 행사명 [코드]). client 글에서 다시 뽑지 않는다. */ code: string; date: string; client: string; amount: Won | null }[];
 }
 
 /** 5. 지난달 들고 남(큰 항목). */
