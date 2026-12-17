@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { line } from "./testdata";
 import type { JournalLine } from "./journal";
-import { projectStages, stageProjectsFromResults, stageRequestsFromRows, STALL_DAYS, type StageProject } from "./stages";
+import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequestsFromRows, STALL_DAYS, type StageProject } from "./stages";
 import { stagesView } from "./stagesView";
 
 // 가짜 자료(실제 회사·금액 아님).
@@ -16,7 +16,7 @@ describe("projectStages", () => {
   it("단계는 자료로 확인되는 것만: 매출 > 원가 > 지급요청 > 견적", () => {
     const lines = [L("20260810", "45100", 300, 0, "A"), L("20260910", "40100", 0, 500, "B"), L("20260905", "45100", 200, 0, "B")];
     const r = projectStages([P("A", { cost: 300 }), P("B", { revenue: 500, cost: 200 }), P("C"), P("D"), P("E", { quote: null })], lines,
-      [{ id: "pay:n1", code: "C", amount: 50, date: "20260701" }], asOf);
+      [{ id: "pay:n1", code: "C", amount: 50, date: "20260701", reg: null }], asOf);
     const by = new Map(r.rows.map((x) => [x.code, x]));
     expect(by.get("A")!.stage).toBe("원가 발생");
     expect(by.get("A")!.stageWhy).toContain("2026-08-10");
@@ -34,7 +34,7 @@ describe("projectStages", () => {
     const lines = [L("20260801", "45100", 300, 0, "A"), L("20260701", "40100", 0, 100, "L"), L("20260702", "45100", 400, 0, "L"),
       L("20260601", "40100", 0, 900, "S"), L("20260601", "45100", 100, 0, "S")];
     const r = projectStages([P("A", { cost: 300 }), P("L", { revenue: 100, cost: 400 }), P("S", { revenue: 900, cost: 100 }), P("R"), P("Q")], lines,
-      [{ id: "pay:n1", code: "R", amount: 10, date: "20260815" }, { id: "pay:n2", code: "A", amount: 10, date: "20260901" }], asOf);
+      [{ id: "pay:n1", code: "R", amount: 10, date: "20260815", reg: null }, { id: "pay:n2", code: "A", amount: 10, date: "20260901", reg: null }], asOf);
     const by = new Map(r.rows.map((x) => [x.code, x]));
     expect(by.get("A")!.lastMove).toBe("20260901");     // 지급요청이 장부보다 늦음
     expect(by.get("A")!.lastMoveFrom).toBe("지급요청");
@@ -88,8 +88,21 @@ describe("어댑터", () => {
     ], intranet);
     expect(r.skipped).toBe(1);
     expect(r.requests).toEqual([
-      { id: "pay:n1", code: "A", amount: 1000, date: "20260801" },
-      { id: "pay:n3", code: "B", amount: 20, date: "20260902" },
+      { id: "pay:n1", code: "A", amount: 1000, date: "20260801", reg: null },
+      { id: "pay:n3", code: "B", amount: 20, date: "20260902", reg: "20260902" },
+    ]);
+  });
+
+  it("행사 뒤 등록: 등록일·행사일 둘 다 아는 요청만, 날수 = 행사 끝난 날 → 등록일(앞이면 음수)", () => {
+    const reqs = [
+      { id: "pay:n1", code: "A", amount: 1000, date: "20260801", reg: "20260810" },
+      { id: "pay:n2", code: "A", amount: 10, date: null, reg: null },
+      { id: "pay:n3", code: "B", amount: 20, date: "20260902", reg: "20260720" },
+      { id: "pay:n4", code: "C", amount: 30, date: null, reg: "20260905" },
+    ];
+    expect(requestsVsEvent(reqs, new Map([["A", "20260801"], ["B", "20260725"]]))).toEqual([
+      { id: "pay:n1", code: "A", amount: 1000, reg: "20260810", event: "20260801", days: 9 },
+      { id: "pay:n3", code: "B", amount: 20, reg: "20260720", event: "20260725", days: -5 },
     ]);
   });
 
