@@ -77,7 +77,7 @@ export function applyOldProjects(res: ProjectResults, rows: RawRow[] | null, cur
     r.name = p.name || r.name;
     const profit = p.quote !== null && p.budget !== null ? p.quote - p.budget : null;
     r.plan = { quote: p.quote, budget: p.budget, profit, rate: profit !== null && p.quote ? profit / p.quote : null };
-    r.old = { client: p.client, eventDate: p.eventDate, mgmtApproved: p.mgmtApproved, ceoApproved: p.ceoApproved };
+    r.old = { client: p.client, eventDate: p.eventDate, eventStart: p.eventStart, mgmtApproved: p.mgmtApproved, ceoApproved: p.ceoApproved };
   }
 
   const codes = [...rev.keys()].sort();
