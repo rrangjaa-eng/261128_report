@@ -97,3 +97,19 @@ describe("원인별 대상 프로젝트(사용자 2026-12-04)", () => {
   });
   it("줄마다 원인별 합 = 차이", () => { for (const r of kept) expect(r.parts.reduce((s, p) => s + p.amount, 0)).toBe(r.diff); });
 });
+
+// 땜빵 조사 묶음 5: 남은 차이를 원가 차이에 몰아 늘 「맞음」이던 것 — 원가 차이는 계산한 그대로, 맞지 않는 몫은 「원인 모름」.
+describe("남은 차이를 원가에 몰지 않는다", () => {
+  it("예산 어림이 소수여도 원 단위로 먼저 맞춰 원가 차이 = 실행가 − 장부 원가 − 요청 몫, 원인 모름 없음", () => {
+    const g = profitGap(R([P("F", { quote: 15_000_000, budget: 9_999_999.6, rev: 15_000_000, cost: 6_000_000, pending: 1_100_000 })]), opt({ F: "20261001" }));
+    const r = g.rows[0]!;
+    expect(r.budget).toBe(10_000_000);
+    expect(parts(g, "F")).toEqual({ pending: 1_000_000, cost_less: 3_000_000 });
+    expect(r.parts.reduce((s, p) => s + p.amount, 0)).toBe(r.diff);
+    expect(g.balanced).toBe(true);
+  });
+  it("「원인 모름」은 원인 표에 있다(합이 어긋나면 이 줄로 보인다)", async () => {
+    const { GAP_CAUSES } = await import("./profitgap");
+    expect(GAP_CAUSES.find((c) => c.key === "unknown")!.name).toBe("원인 모름");
+  });
+});
