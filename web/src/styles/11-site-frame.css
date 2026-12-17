@@ -148,7 +148,7 @@ main { flex: 1; padding: 18px 28px 0; }
   background: var(--rail); color: #fff; padding: 10px 16px; border-radius: 6px; font-size: 14px; transition: opacity .2s, transform .2s; margin: 0; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 /* 오늘 할 일(시안 2026-12-01): 한 표, 오늘·이번 주·나중 */
-[data-pane="todo"] .own-todo { display: none; }
+[data-own="todo"] .own-todo { display: none; }
 .today { margin-top: 14px; }
 a.btn { text-decoration: none; }
 .today-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }

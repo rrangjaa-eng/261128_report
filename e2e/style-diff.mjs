@@ -15,7 +15,7 @@ if (!A || !B) { console.error("쓰기: node e2e/style-diff.mjs <전 dist> <후 d
 const VPS = [{ name: "pc", width: 1280, height: 800 }, { name: "wide", width: 1920, height: 1080 }, { name: "tablet", width: 768, height: 1024 }, { name: "phone", width: 390, height: 844 },
   // 종이(A4)는 약 700px 너비로 인쇄되므로, 인쇄 모양만 이 너비에서 따로 본다.
   { name: "paper", width: 700, height: 1000, printOnly: true }];
-const HASHES = ["#today", "#today/todo", "#log", "#log/todo", "#log/past", "#log/flow", "#log/report",
+const HASHES = ["#today", "#log", "#log/todo", "#log/past", "#log/flow", "#log/report",
   "#money", "#money/req", "#money/cash", "#money/in", "#money/pay", "#money/pchg", "#results", "#results/proj", "#results/pl", "#results/cost", "#results/clients",
   "#reports", "#closing", "#closing/pay", "#closing/law", "#data", "#data/checks", "#data/sources", "#data/upload",
   "#report/week", "#report/month", "#report/year", "#report/team", "#mgmt/week", "#mgmt/month",

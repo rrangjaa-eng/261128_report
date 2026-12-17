@@ -28,11 +28,11 @@ import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, localExtras, type MergeResult, type SavedValues } from "./backup/saved";
 import { EDITS_KEY } from "./report/edits";
 import { pageTable, secTabs } from "./secTabs";
-import { mountSummary } from "./summary";
+import { gapNote, mountSummary, type StepsIn } from "./summary";
 import { projectFindItems } from "./findProjects";
 import { figureFindItems } from "./findFigures";
 import { projection, summaryWeek } from "./report/docs";
-import { adviceKind, gapTodos, invoiceTodo, mountToday, type TodayAct, type TodayItem } from "./today";
+import { adviceKind, homeGroups, invoiceTodo, mountToday, projectGapTodos, type TodayAct, type TodayItem } from "./today";
 import { mountProof } from "./proof";
 import { mountCosts } from "./costs/ui";
 import { mountPlanChanges } from "./planchg/ui";
@@ -100,7 +100,15 @@ document.getElementById("log-close")!.addEventListener("click", () => worklog.cl
 // 숫자 근거 서랍: 자금 현황·손익·프로젝트의 [전표 n줄]을 누르면 오른쪽에(표를 떠나지 않음)
 mountProof(document.getElementById("proof-drawer")!, [document.getElementById("page-money")!, document.getElementById("page-results")!]);
 // 오늘 할 일: 본인 확인표 「확인할 것」 + 업무일지 할 일 + 결산·세금(세법 기준·30일 안 납부) + 이번 금요일 이체 파일
-const summary = mountSummary(document.getElementById("summary")!);
+const summary = mountSummary(document.getElementById("summary")!, document.getElementById("today-steps")!);
+// 위 3단계의 「확인할 것」 칸: 묶음 이름을 누르면 그 묶음이 시작하는 쪽으로(이 화면 안)
+document.getElementById("today-steps")!.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement, g = t.closest<HTMLElement>("[data-home-group]"), s = t.closest<HTMLElement>("[data-home-step]");
+  if (!g && !s) return;
+  e.preventDefault();
+  if (g) today.goGroup(g.dataset.homeGroup!);
+  else today.goGroup();   // 「확인할 것」 칸 제목: 첫 묶음으로
+});
 const today = mountToday(document.getElementById("today-list")!, (id, how) => (how === "part" ? worklog.partTodo(id) : how === "cont" ? worklog.continueFrom(id.split("#")[0]!, Number(id.split("#")[1] ?? 0)) : worklog.finishTodo(id)), (kk) => { const [k, ...key] = kk.split("|"); own.openFix(k as FixKind, key.join("|")); }, (a) => {
   if (a.act === "seen") own.seen(a.key, a.sig ?? "");
   else if (a.act === "look") own.look(a.key, a.sig ?? "", a.todo ?? "");
@@ -112,7 +120,7 @@ const FIX_TODO: Record<string, [string, string]> = { trades: ["거래처 연결"
 function drawToday() {
   const t = todaySeoul().replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), m = own.state().data?.model;
   const items: TodayItem[] = [];
-  const invoiced = new Set<string>();
+  const invoiced = new Set<string>();   // 「계산서 미발행」에 오른 프로젝트(프로젝트 차이에서 계산서 쪽 원인만이면 한 줄로)
   for (const [i, a] of (m?.advice ?? []).entries()) {
     const inv = a.ref.startsWith("inv-") ? m?.monthSales.invoicesDue.find((x) => `inv-${x.id}` === a.ref) : undefined;
     if (inv) { invoiced.add(inv.code); items.push(invoiceTodo(inv, a.ref, t)); continue; }
@@ -170,34 +178,37 @@ function drawToday() {
   }
   if (closingModel && !closingModel.planConfirmed)
     items.push({ id: "need-budget", kind: "보고", title: `${closingModel.plan.year}년 예산 확정`, sub: "팀 성장률·늘릴 인원을 넣고 「이 예산으로 확정」을 누르면 실적과 비교할 수 있습니다.", level: "참고", acts: [{ label: "입력", hash: `#closing/budget/${encodeURIComponent("기준 입력·확정")}`, pri: true }] });
-  // 손익·프로젝트: 프로젝트 이익 차이의 원인을 묶음으로(계산서 미발행·장부에 원가 없음…). 손익·프로젝트 화면 판정 그대로.
-  items.push(...gapTodos(m?.profitGap?.rows ?? [], t, invoiced));
+  // 프로젝트 차이(첫 묶음): 장부·인트라넷 이익이 다른 프로젝트마다 한 줄, 손익·프로젝트 화면 판정 그대로(사용자 카드 2026-12-17).
+  const gapItems = projectGapTodos(m?.profitGap, invoiced);
+  items.push(...gapItems);
   const wt = worklog.todos();
   for (const x of wt.open) items.push({ id: x.id, kind: "일지", title: x.title, sub: x.fromRoutine ? "반복 업무" : x.fromEntry ? "일지의 다음 할 일" : "업무일지 할 일", ...(x.due ? { due: x.due } : { level: "참고" as const }), acts: [{ label: "완료 처리", todo: x.id }, ...(x.fromRoutine ? [{ label: "일부 처리", todo: x.id, todoHow: "part" as const, pri: false }] : [])] });
   // 기한 지난 사안 다음 조치(할 일로 올라 있지 않은 것, 제안서 2차 6-2 8번): 누르면 그 일을 이어서 적는다.
   for (const n of worklog.lateNexts()) items.push({ id: `late:${n.entryId}#${n.idx}`, kind: "일지", title: n.what, sub: `지난 다음 조치 · ${n.title}`, due: n.due, acts: [{ label: "완료 처리", todo: `${n.entryId}#${n.idx}`, todoHow: "cont" }] });
   const td = document.getElementById("today-date");
   if (td && t) td.textContent = `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일 ${"일월화수목금토"[new Date(t + "T00:00:00Z").getUTCDay()]}요일 · `;
-  today.show(items, t, wt.doneToday);
-  // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 할 일은 건, 점검은 어긋난 점검 개수
-  shell.badge("today", items.length ? `${items.length}건` : "", `처리 안 한 할 일 ${items.length}건`);
-  const sn = document.getElementById("sn-todo");
-  if (sn) { sn.textContent = items.length ? `${items.length}건` : ""; sn.hidden = !items.length; }
-  drawSummary(items.length);
+  today.show(items, t, wt.doneToday, { "프로젝트 차이": gapNote(m?.profitGap, projectGapTodos(m?.profitGap).length - gapItems.length) });
+  // 숫자마다 단위를 붙여 무엇을 센 것인지 보이게(2026-12-04 제안서 2번): 확인할 것은 건, 점검은 어긋난 점검 개수
+  shell.badge("today", items.length ? `${items.length}건` : "", `확인할 것 ${items.length}건`);
+  homeCount = homeGroups(items, t).map((x) => [x.g, x.rows.length] as [string, number]);
+  drawSummary();
 }
-/** 회사 현황 › 요약: 각 화면이 쓰는 모델 값 그대로(프로젝트 차이·대표 보고 상태·법인세 예상·이번 주 자금). */
-let todoCount = 0;
+/** 현황 오른쪽 칸(대표 보고·법인세 예상·이번 주 자금)과 위 3단계: 각 화면이 쓰는 모델 값 그대로. */
+let homeCount: [string, number][] = [];
+let homeCollect: Pick<StepsIn, "have" | "total" | "at" | "stale"> = { have: 0, total: 0, at: null, stale: false };   // 「현황 숫자」에서 채움
 let reportRows: () => ReturnType<typeof reportPage.list> = () => [];   // 대표 보고 화면이 준비된 뒤에 채운다
-function drawSummary(todo = todoCount) {
-  todoCount = todo;
+function drawSummary() {
   const os = own.state(), m = os.data?.model;
   const sw = m ? summaryWeek(m, os.st) : null;   // 자금 현황과 같은 전망(체크해 넣은 계획 없는 요청까지)
+  const reports = reportRows();
   summary.show({
-    gap: m?.profitGap, reports: reportRows(),
+    gap: m?.profitGap, reports,
     tax: closingModel ? { nowPretax: closingModel.now.pretax, yearPretax: closingModel.yearEnd.pretax, nowPay: closingModel.now.payable, yearPay: closingModel.yearEnd.payable, lawNeeds: closingModel.lawNeeds ?? 0 } : null,
     week: sw?.week ?? null,
-    req: sw?.req ?? { n: 0, amount: 0 }, todo,
+    req: sw?.req ?? { n: 0, amount: 0 },
   });
+  const wk = reports.find((r) => r.open === "#report/week");
+  summary.steps({ ...homeCollect, groups: homeCount, week: wk ? { period: wk.period, status: wk.status, tone: wk.tone, open: wk.open } : null });
 }
 addEventListener("keydown", (e) => { if (e.key === "Escape" && logDrawer.classList.contains("open") && !document.querySelector("dialog[open]")) worklog.closeDrawer(true); });   // Esc: 적던 글은 남김
 /** 화면 아래 한 줄 알림(잠깐 보이고 사라짐). */
@@ -243,7 +254,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const shell = mountShell({
   ownEl: $("own"),
   setOwnPart: (p) => own.setPart(p),
-  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (page.id === "page-today") summary.fit(); if (!/^#own\//.test(location.hash)) resetFit(page); },
+  onShow: (page) => { window.scrollTo(0, 0); fitPage(page); if (!/^#own\//.test(location.hash)) resetFit(page); },
   openLog: () => worklog.openDrawer(),
   findIndex,
 });
@@ -252,7 +263,7 @@ watchFit(MENUS.map((t) => $(`page-${t}`)));
 
 /** 어디서든 찾기(제안 4): 화면·기능·점검 항목·결산 단계와 묶음·보고서 표 이름·프로젝트·장부 거래처·미회수 채권. sub 는 「어느 메뉴 › 어느 부분」. */
 function findIndex(): FindItem[] {
-  const screens: FindItem[] = ([["현황 요약", "#today"], ["오늘 할 일", "#today/todo"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
+  const screens: FindItem[] = ([["현황 · 확인할 것", "#today"], ["업무일지", "#log"], ["자금 현황", "#money"], ["대량이체 파일", "#money/pay"], ["자금계획 변동", "#money/pchg"], ["매출·이익", "#results/pl"], ["프로젝트 수익률", "#results/proj"], ["비용표", "#results/cost"],
     ["보고서", "#reports"], ["대표 주간 보고", "#report/week"], ["대표 월간 보고", "#report/month"], ["대표 연간 보고", "#report/year"], ["경영관리 보고", "#mgmt"], ["업무 보고", "#log/report"], ["결산·세금", "#closing"], ["자료 수집", "#data"], ["점검", "#data/checks"], ["엑셀 올리기·백업", "#data/upload"]] as const)
     .map(([title, hash]) => ({ kind: "화면", title, hash }));
   // 일지 적기: 어디서든 가운데 팝업(사용자 결정 「안 2」), 화면은 그대로
@@ -474,6 +485,7 @@ const recalc = makeRecalc([
     sn("sn-checks", fails ? `불일치 ${fails}개` : "");
     $("sn-checks").title = fails ? `불일치 점검 ${fails}개` : "";
     // 메뉴 옆 작은 표시와 위 줄 자료 기준 시각
+    homeCollect = { have: hf.have, total: hf.total, at: hf.coreAt ?? null, stale: !!hf.coreAt && isStale(hf.coreAt) };
     drawToday();
     shell.badge("closing", closingModel?.lawNeeds ? `확인 ${closingModel.lawNeeds}` : "");
     shell.badge("data", fails ? `불일치 ${fails}개` : "", `불일치 점검 ${fails}개`);

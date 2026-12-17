@@ -8,7 +8,7 @@
 | 위치 | 역할 |
 | --- | --- |
 | `web/src` | 화면과 계산(Vite+TS). 계산은 브라우저 안에서 한다. |
-| `web/src/shell.ts` | 메뉴 7개(data → today 현황(요약·할 일) → reports → log → money → closing → results, 사용자가 정한 순서)와 주소 규칙. 첫 화면은 `#today`(요약, `web/src/summary.ts`), 할 일은 `#today/todo`. 메뉴는 여기서 정한다. |
+| `web/src/shell.ts` | 메뉴 7개(data → today 현황 → reports → log → money → closing → results, 사용자가 정한 순서)와 주소 규칙. 첫 화면은 `#today` 한 화면: 위 3단계·오른쪽 요약은 `web/src/summary.ts`, 왼쪽 「확인할 것」 한 목록은 `web/src/today.ts`(예전 `#today/todo` 도 같은 화면). 메뉴는 여기서 정한다. |
 | `web/src/recalc.ts` | 자료가 바뀌면 자동으로 다시 계산하는 모듈. 전체를 다시 계산하는 단추는 없다(결산의 「저장하고 다시 계산」은 그 칸의 저장 단추). 새 메뉴·화면(`web/index.html`의 `#page-…`)은 `RECALC_PAGES`·`NEEDS`에 등록해야 한다. `recalc.test.ts`가 강제한다. |
 | `web/src/calc` | 장부·자금·프로젝트 계산. |
 | `web/src/closing` | 결산·세금. |

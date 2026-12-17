@@ -23,8 +23,8 @@ const SLACK = 2;   // 가로 넘침 허용 오차(px, 반올림)
 
 // 열어 볼 화면: 주소 → 보여야 할 쪽(#page-…)·제목 글·표가 있어야 할 곳
 const ROUTES = [
-  { hash: "#today", page: "today", title: "현황", must: "#summary .sum-gap tbody tr" },   // 첫 화면 = 요약(프로젝트 차이·대표 보고·법인세 예상)
-  { hash: "#today/todo", page: "today", title: "현황", must: "#today-list" },
+  { hash: "#today", page: "today", title: "현황", must: "#today-list .today-tbl tbody tr.today-g" },   // 첫 화면 한 화면(2026-12-17): 위 3단계 · 왼쪽 확인할 것(프로젝트 차이 첫 묶음) · 오른쪽 대표 보고·법인세·이번 주 자금
+  { hash: "#today/todo", page: "today", title: "현황", must: "#today-list" },   // 예전 「할 일」 주소도 같은 한 화면
   { hash: "#log", page: "log", title: "업무일지", must: "#worklog" },
   // 업무 보고는 업무일지 메뉴의 탭(사용자 2026-12-02): 업무일지에 불, 탭 줄에서 「업무 보고」가 눌림, 보고서 메뉴 위 단추에는 없음.
   { hash: "#log/report", page: "log", title: "업무일지", must: ".wl-rv .wl-parts a[href='#log/report'][aria-pressed='true']", cur: "log", notIn: ["#page-reports .menu-seg [data-go='log/report']"] },
@@ -199,12 +199,11 @@ async function checkActs(page, log, vp) {
     if (after.still) problems.push(`[확인함] 뒤에도 그 줄(${key})이 남음`);
     if (vp.width > 860 && after.doc > 2) problems.push(`쪽 전체가 ${after.doc}px 구름`);
     await shot("3_after");
-    // 오늘 할 일 점검 탭: 같은 단추가 있고 [보기]는 원자료 창을 연다.
-    await page.evaluate(() => { location.hash = "#today/todo"; }); await page.waitForTimeout(300);
-    await page.locator('[data-tf="점검"]').click().catch(() => {}); await page.waitForTimeout(250);
+    // 현황 「확인할 것」 점검 묶음: 같은 단추가 있고 [보기]는 원자료 창을 연다.
+    await page.evaluate(() => { location.hash = "#today"; }); await page.waitForTimeout(300);
     await shot("4_today");
     const tl = await todayFind(page, page.locator("#today-list [data-own-act]").filter({ hasText: /^보기$/ }).filter({ visible: true }).first());
-    if (!(await tl.count())) problems.push("오늘 할 일 점검 탭에 [보기] 단추가 없음");
+    if (!(await tl.count())) problems.push("현황 확인할 것에 점검 [보기] 단추가 없음");
     else {
       await tl.click(); await page.waitForTimeout(300);
       const d = await page.evaluate(() => { const x = [document.querySelector("#proof-drawer.open")].find((e) => e && visible(e)); const r = x?.getBoundingClientRect(); return { open: !!x, rows: x?.querySelectorAll("tbody tr").length ?? 0, inView: !!r && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1 }; });
@@ -325,7 +324,7 @@ async function editsDrawer(page, log, vp) {
 async function navChecks(page, log, vp) {
   const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(250); };
   // 현황 링크는 지난번 본 탭이 아니라 그 숫자가 있는 곳으로(2026-12-17 코덱스 제안서 지적: 「계산 근거」가 신용평가를 열었음).
-  await step(`이동 · ${vp.name} · 현황 「계산 근거」·「전부 보기」는 지난번 본 탭과 상관없이 그 자리로`, page, log, async (problems) => {
+  await step(`이동 · ${vp.name} · 현황 「계산 근거」·「차이 표 전부」는 지난번 본 탭과 상관없이 그 자리로`, page, log, async (problems) => {
     await go("#closing/credit"); await go("#results/proj");
     await page.locator('#page-results button[data-pyear="prev"]').click().catch(() => {});
     await go("#today");
@@ -333,9 +332,9 @@ async function navChecks(page, log, vp) {
     const tax = await page.evaluate(() => ({ hash: location.hash, on: document.querySelector('#page-closing button[data-part][aria-pressed="true"]')?.getAttribute("data-part") }));
     if (tax.on !== "tax") problems.push(`「계산 근거」를 누르자 결산 ${tax.on} 단계가 열림(${tax.hash}, 법인세여야 함)`);
     await go("#today");
-    await page.locator('#summary a:text-is("전부 보기")').click(); await page.waitForTimeout(500);
+    await page.locator('#today-list a:text-is("차이 표 전부")').click(); await page.waitForTimeout(500);
     const g = await page.evaluate(() => { const b = document.querySelector('#page-results .stabs button[data-stab="차이 사유"][aria-pressed="true"]'), c = document.querySelector('#page-results [data-pyear-pane="cur"]'); return { hash: location.hash, shown: !!b && visible(b) && !!c && visible(c) }; });
-    if (!g.shown) problems.push(`「전부 보기」를 누르자 프로젝트별 차이 사유가 안 보임(${g.hash}, 작년 표를 보던 중)`);
+    if (!g.shown) problems.push(`「차이 표 전부」를 누르자 프로젝트별 차이 사유가 안 보임(${g.hash}, 작년 표를 보던 중)`);
     await page.locator('#page-results button[data-pyear="cur"]').click().catch(() => {});
   });
   // 공용 규칙(2026-12-17): 「마지막 본 탭 기억」은 왼쪽 메뉴·숫자 키로 메뉴를 고를 때만. 쪽 안 링크는 적힌 주소 그대로 연다.
@@ -361,14 +360,13 @@ async function navChecks(page, log, vp) {
     const mh = await page.evaluate(() => location.hash);
     if (mh === "#money/pchg") problems.push(`메뉴만 적힌 주소로 본 뒤에도 메뉴가 그 전 탭(${mh})을 되살림`);
   });
-  await step(`이동 · ${vp.name} · 할 일 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
-    await go("#today/todo");
-    await page.locator('[data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
-    const a = page.locator('#today-list a.today-link[href^="#own/chk-"]').first();
+  await step(`이동 · ${vp.name} · 확인할 것 → 서랍 → 점검 그 줄 → 돌아가기`, page, log, async (problems) => {
+    await go("#today");
+    const a = await todayFind(page, page.locator('#today-list a.today-link[href^="#own/chk-"]').first());
     if (!(await a.count())) { problems.push("오늘 할 일에 「그 줄 보기」(#own/chk-…)가 없음"); return; }
     await a.click(); await page.waitForTimeout(400);
     const d = await page.evaluate(() => ({ hash: location.hash, open: !!document.querySelector("#proof-drawer.open") }));
-    if (d.hash !== "#today/todo") problems.push(`「그 줄 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
+    if (d.hash !== "#today") problems.push(`「그 줄 보기」를 누르자 주소가 ${d.hash}로 바뀜(서랍이어야 함)`);
     if (!d.open) { problems.push("「그 줄 보기」를 눌러도 오른쪽 서랍이 안 열림"); return; }
     await page.locator("#proof-drawer .proof-go a").first().click(); await page.waitForTimeout(400);
     const r = await page.evaluate(() => { const t = document.querySelector("tr.check.is-target"); const sub = t?.nextElementSibling; return { hash: location.hash, row: !!t && visible(t), open: !sub?.querySelector("details") || !!sub.querySelector("details[open]"), back: [...document.querySelectorAll(".backbar")].some((b) => visible(b)) }; });
@@ -377,14 +375,13 @@ async function navChecks(page, log, vp) {
     if (!r.open) problems.push("점검 줄 아래 「건별로 보기」가 안 펼쳐짐");
     if (!r.back) problems.push("돌아가기 줄이 안 보임");
     const b = page.locator(".backbar a[data-back]").filter({ visible: true }).first();
-    if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today/todo") problems.push(`돌아가기 뒤 주소 ${h}`);
+    if (await b.count()) { await b.click(); await page.waitForTimeout(300); const h = await page.evaluate(() => location.hash); if (h !== "#today") problems.push(`돌아가기 뒤 주소 ${h}`);
       // 할 일 칸 안의 본인 확인표 스크롤 칸이 보이는 글 없이 높이를 차지하면 빈칸(보이는 줄이 있으면 괜찮음)
       const gap = await page.evaluate(() => { const fs = document.querySelector('[data-own="todo"] .fit-scroll'); return fs && !fs.innerText.trim() ? Math.round(fs.getBoundingClientRect().height) : 0; }).catch(() => 0);
       if (gap > 4) problems.push(`돌아온 뒤 할 일 위에 본인 확인표 빈칸 ${gap}px`); }
   });
   await step(`이동 · ${vp.name} · 할 일 [잇기] → 고르기 창`, page, log, async (problems) => {
-    await go("#today/todo");
-    await page.locator('[data-tf="점검"]').click().catch(() => {});   // 분류 탭(점검)
+    await go("#today");
     await page.waitForTimeout(200);
     const f = await todayFind(page, page.locator("#today-list [data-todo-fix]").first());
     if (!(await f.count())) { problems.push(`오늘 할 일에 직접 고칠 건([잇기] 등)이 없음 · 점검 표의 고치기 단추 ${await page.evaluate(() => [...document.querySelectorAll("button[data-fix]")].map((b) => b.dataset.fix).join(","))} · 할 일 ${await page.evaluate(() => document.querySelectorAll("#today-list tbody tr").length)}줄`); return; }
@@ -541,7 +538,7 @@ async function navChecks(page, log, vp) {
     if (await page.locator(".wl-today-flow").count()) problems.push("작성한 일지 탭으로 돌아가지 않음");
   });
   await step(`이동 · ${vp.name} · 숫자 키·마지막 부분 기억`, page, log, async (problems) => {
-    await go("#data/checks"); await go("#today/todo");
+    await go("#data/checks"); await go("#today");
     await page.locator("body").click({ position: { x: 600, y: 5 } }).catch(() => {});
     await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
     await page.keyboard.press("1"); await page.waitForTimeout(300);

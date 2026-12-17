@@ -1,38 +1,44 @@
 /* 배치·구조·밀도(2026-12-02 사용자 선택). 색·선·단추 모양은 여기서 정하지 않는다(19-ink-line.css 몫). */
 
-/* ── 회사 현황 › 요약 ── */
-.sum-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.sum-grid section { min-width: 0; }
-.sum-side { display: grid; gap: 14px; min-width: 0; }
-.sum-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 1.5px solid var(--ink); padding-bottom: 5px; }
+/* ── 현황 한 화면(2026-12-17 사용자 「한 화면으로 합치기」): 위 3단계 · 왼쪽 확인할 것 · 오른쪽 요약 ── */
+.home-steps { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-steps li { min-width: 0; }
+.home-steps a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: baseline; padding: 8px 12px; text-decoration: none; color: var(--ink); height: 100%; box-sizing: border-box; }
+.home-steps .hs-n { grid-row: span 2; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.home-steps b { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-steps small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-steps [data-home-group] { cursor: pointer; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; align-items: stretch; height: 100%; min-height: 0; }
+.home-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.home-main > #today-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#today-list > .today { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; }
+#today-list .today-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+#summary { min-width: 0; min-height: 0; overflow: auto; }
+.home-grid section { border-bottom: 0; padding: 0; }
+.today-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 5px; }
+.today-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.today-h h2 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.today-tbl tr.today-g th { text-align: left; font-size: 13px; font-weight: 700; padding: 10px 10px 5px; position: static; }
+.today-tbl tr.today-g th b { font-weight: 700; margin-left: 2px; }
+.today-tbl tr.today-g th small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.today-gn { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.today-pager { margin-top: 6px; }
+.sum-side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.sum-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 5px; }
 .sum-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
 .sum-h h2 small { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
 .sum-h a { font-size: 12px; color: var(--ink); text-underline-offset: 3px; white-space: nowrap; }
-.sum-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
-.sum-line .sum-unit { margin-left: auto; font-size: 12px; color: var(--muted); }
-.sum-why { border-bottom: 0; }
-.sum-foot { margin-top: 2px; }   /* 합계·까닭 줄은 표 아래(두 칸 표가 같은 높이에서 시작, 사용자 2026-12-04) */
-.sum-gap { font-variant-numeric: tabular-nums; }
-.sum-gap thead th { padding: 6px 8px; position: static; }
-.sum-gap thead th.n, .sum-gap td.n { text-align: right; white-space: nowrap; }
-.sum-gap td { padding: 6px 8px; }
-.sum-gap td:first-child, .sum-gap th:first-child { white-space: nowrap; width: 1%; }
-.sum-gap .sum-name { max-width: 0; width: 26%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sum-gap .sum-name a { color: var(--ink); text-underline-offset: 3px; }
 .sum-mut { color: var(--muted); }
-.sum-gap td.sum-mut { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 32%; }
 .sum-kv { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.sum-kv td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.sum-kv td { padding: 6px 4px; vertical-align: middle; }
 .sum-kv td:last-child { text-align: right; white-space: nowrap; }
 .sum-kv a:not(.btn) { color: var(--ink); text-underline-offset: 3px; }
-.sum-kv a.sum-bad { color: var(--bad); font-weight: 700; }
+.sum-kv a.sum-bad { font-weight: 700; }
+@media (max-width: 1100px) { .home-grid { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px; } }
 @media (max-width: 860px) {
-  .sum-grid { grid-template-columns: minmax(0, 1fr); }
-  .sum-gap thead th:nth-child(3), .sum-gap td:nth-child(3), .sum-gap thead th:nth-child(4), .sum-gap td:nth-child(4), .sum-gap thead th:nth-child(6), .sum-gap td:nth-child(6) { display: none; }
-  .sum-gap thead { display: table-header-group; }
-  .sum-gap tr:not(.today-g) { display: table-row; padding: 0; }
-  .sum-gap tr:not(.today-g) td { border-bottom: 1px solid var(--line); padding: 8px 6px; }
-  .sum-gap .sum-name { width: auto; }
+  .home-steps { grid-template-columns: minmax(0, 1fr); }
+  .home-grid { grid-template-columns: minmax(0, 1fr); height: auto; }
+  #summary { overflow: visible; }
 }
 
 /* ── 찾기에서 바로 답 ── */
@@ -226,27 +232,10 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
   .drawer .fit-scroll thead th, .drawer-b thead th { background: var(--paper); }
 }
 
-/* ── 현황 › 할 일 위쪽 줄이기(2026-12-02 사용자 「상단이 차지하는 공간이 너무 커」) ──
-   분류 탭은 「현황」 제목 줄로 올리고(today.ts place), 「미처리 n건」 줄은 없앴다. 원인 작은 탭·표 머리는 낮게. 크기·배치만, 선·색은 19번 파일. */
-.today-slot:empty { display: none; }
+/* 현황 「확인할 것」 머리·표(2026-12-17 한 화면). 크기·배치만, 선·색은 19번 파일. */
 .today-done { margin-left: auto; align-self: center; font-size: 12.5px; white-space: nowrap; }
-#page-today #today-box { margin-top: 4px; padding-top: 0; }
-#today-box .today-tbl { margin-top: 4px; }
-@media (min-width: 861px) {
-  #page-today .today-slot { display: none; }
-  #page-today:has(> .pane[data-pane="todo"]:not([hidden])) .today-slot:not(:empty) { display: flex; flex: 1 1 auto; min-width: 0; align-self: stretch; }
-  .today-slot .today-tabs { margin: 0; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; align-items: stretch; gap: 22px; }
-  .today-slot .today-tabs > button { min-height: 34px; white-space: nowrap; }
-  .today-sub { margin: 0 0 4px; gap: 4px; }
-  .today-sub > button { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
-  .today-sub > button small { font-size: 11.5px; }
-  .today-tbl thead th { padding: 5px 10px; }
-}
-@media (min-width: 861px) and (max-width: 1180px) {
-  #page-today .page-head { flex-wrap: wrap; row-gap: 0; }
-  #page-today .today-slot { order: 9; flex-basis: 100%; }
-  .today-slot .today-tabs { gap: 16px; }
-}
+#today-box .today-tbl { margin-top: 0; }
+@media (min-width: 861px) { .today-tbl thead th { padding: 5px 10px; } }
 /* ── 2026-12-02 사용성 점검 수정 ── */
 /* 2. 휴대폰 주별 예상: 「크게 움직이는 것」 칸이 25px로 눌려 줄이 수백 px로 늘었다 → 휴대폰에선 그 칸을 빼고(줄을 누르면 근거에 건별로 나옴) 주 칸은 한 줄 */
 @media (max-width: 860px) {
@@ -299,7 +288,7 @@ mark.ft-hl { background: none; color: inherit; font-weight: 700; text-decoration
 /* 16. 화면 글씨는 12px 아래로 내리지 않는다(2026-12-02 점검: 바로 처리 N·예상 금액·견적·칸 이름·차트 눈금·「고침」이 10~11.5px). 인쇄는 그대로. */
 @media screen {
   .doc td.n .sub, .ed-tbl .sub, .ed-tbl .ed-kind, .ft-dir, .ft-stack td[data-l]::before, .cost-t thead .pending, .cstep-n, .seg-btn .sn,
-  .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub, .today-sub > button small, nav.rail .rn, nav.rail .rail-foot { font-size: 12px; }
+  .report-doc sup.ed, .closing .src, .pay-main, .grid.teamop td:first-child .sub, nav.rail .rn, nav.rail .rail-foot { font-size: 12px; }
   figure.chart svg text { font-size: 12px; }
 }
 /* 19. 휴대폰: 누르는 것이 24px보다 작았다(뒤로·근거 링크·글자 단추·접는 제목·체크 상자). 누를 자리만 넓히고 글씨·배치는 그대로. */
